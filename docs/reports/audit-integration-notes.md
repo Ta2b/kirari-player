@@ -1,0 +1,29 @@
+# Passe d'intégration de l'audit : notes
+
+Branche `integration/v0.10`, vers `cloud/vulkan`. Suite complète : 1180 tests, 0 échec, sous Vulkan logiciel (lavapipe). Seuls les tests qui exigent un vrai GPU, un SDK fabricant ou Windows/macOS sont ignorés (« Skipped »).
+
+## Traité (sans test matériel)
+- **Lecteur et session** : Pipeline, Session, wiring, bridges, chaîne, `player_run`, écran d'accueil, réglages, options, hôte, étage d'agrandissement, ui, installation des moteurs. Mise en pause conservée à l'application des réglages, retour à l'accueil sur échec, persistance PL-04 déplacée après `session.begin`, `unsaved` des moteurs, `text_fit.h` (troncature des textes de l'interface).
+- **Raccourcis (UI-01)** : Ctrl+G (grade), Ctrl+I (interpolation) et Ctrl+0 (source telle quelle) agissent, en direct si la chaîne le permet, sinon par réouverture. `.`/`,` (image par image) affichent « pas encore disponible » au lieu de ne rien faire.
+- **Médias** : choix des pistes (sous-titres lisibles, dialogues complets, titres signs/songs/SDH), reprise de position après erreur de lecture, couleur de la source lue depuis les paramètres du codec (RD-01/RD-19) avec approximations signalées, HDR10 invalide ignoré, rapport d'aspect des pixels (SAR) transmis au rendu et aux sous-titres ASS, SRT : cues ignorées journalisées.
+- **Export** : fichier écrit en `.partial` puis renommé seulement à la fin réussie (un fichier existant n'est jamais détruit par un export refusé ou annulé), erreur de copie des pistes remontée dans l'avis, fermeture du fichier vérifiée.
+- **IR / noyaux / runtimes** : formes, types ONNX, unshuffle, descriptions, GMFSS (splat, référence, spec de rééchantillonnage), CUDA/TensorRT, autotune et noyaux Vulkan (VK-05, VK-08), MIGraphX (fermeture de descripteur), OpenVINO, WinML, Core ML.
+- **Préparation** : refus des liens symboliques qui sortent du dossier du modèle, vérification du journal.
+- **Dépendances** : libcurl retirée (vcpkg, CMake, versions.env).
+
+## Non traité, et pourquoi
+- **Décisions humaines** : DS-01 à 05, 08, 13, 16, 17 (licence, poids redistribuables, signatures).
+- **Fonctions ou idées nouvelles** : NM-05/Q-27 (sous-titres externes), NM-06, NM-09/10, MD-03, MD-04 au-delà du SAR, RD-14, RD-12 (métadonnées de plage et HDR à l'export : demande le chemin de conversion), NE-01, pas à pas image par image.
+- **Exige un GPU ou une mesure** : IR-05 (PQ avant le réseau : décision produit), IR-12, VK-06, VK-09 à 11, RT-02/05/06, RD-04 à 09, MD-14/15/16 (politique de décodeur : flux abîmés, hwaccel), PL-12, PL-17.
+- **Décision à prendre avant** : IR-04 (heuristique de hauteur des noyaux contre la règle de l'app), DS-14 (`--disable-autodetect` de ffmpeg : risque pour la version livrée), DS-11 (dossier système Windows : invérifiable ici).
+- **Reste de l'audit, non entrepris** (faible valeur ou risque sans test) : UI-02, UI-07/08/10/12/17, PL-07 à 09, PL-14/15/18, DS-20, MD-08/11/18, NE-02 à 08, VK-01 à 04, VK-07, VK-12 à 16, RT-03/04/07 à 11, IR-01/06/07/08/11/15, DS-06/07/09/10/18/21/23, NC-02 à 08, NA-03/04/07/08, NM-01 à 04.
+
+## Tests à faire sur du vrai matériel
+- Compiler et lancer les builds CUDA/TensorRT, HIP/MIGraphX, OpenVINO, WinML et Core ML : aucun n'a pu être compilé dans le cloud.
+- Windows, macOS, NVIDIA, AMD, Intel : lecture, changement de réglages, retour à l'accueil sur échec.
+- Écran HDR : sortie PQ ; source PQ/HLG ; source BT.601 ; rip DVD en SAR non carré (vidéo et sous-titres ASS).
+- Export : exporter vers un fichier existant puis annuler (l'ancien doit rester intact) ; export d'un fichier dont l'audio est illisible (avis de troncature).
+- Appliquer des réglages en pause (la pause doit rester) ; glisser-déposer d'un `.srt`.
+- Raccourcis Ctrl+G, Ctrl+I, Ctrl+0 avec et sans RIFE chargé.
+- Autotune Vulkan (VK-05/08) sur RDNA3/4, Intel Arc et NVIDIA : sortie identique à la référence.
+- Modèle avec lien symbolique sortant du dossier : refusé.
