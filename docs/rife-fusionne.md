@@ -33,6 +33,7 @@ Prototype et banc : `tools/bench/fp8/rife_fusion/` de la branche `prototype-rife
 - Deux sorties : l'image (RIFE image) ou le flot et le masque (variante mouvement, le chemin par défaut du lecteur).
   L'image peut aussi sortir en `image-cubic` : le même noyau de fin, son warp en Catmull-Rom (option « Warp de
   l'interpolation plus net », `docs/interpolation.md`), sous une clé de moteur distincte.
+- Natif (essai, `--rife-native`) : l'encodeur et les blocs par nos noyaux CUDA au lieu des six moteurs, même colle ([`rife-natif.md`](rife-natif.md)).
 - Colle (lot E) : écrite sur la bibliothèque de warp, relèvement des Y par bloc et réduction par échange de registres ([`warp-lib.md`](warp-lib.md)).
 - Grille des warps (A03-20) : la colle, CUDA comme Vulkan, ne lit plus le maillage FP16 des plans 7 à 10. Elle prend la
   position en pixels `x + flot` en FP32 (`pixel_tap`), ce que vaut la grille normalisée du graphe une fois ramenée en
