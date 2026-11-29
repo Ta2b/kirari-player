@@ -18,6 +18,7 @@
 
 #include "gpu/cuda/backend/native_sums.h"
 #include "gpu/cuda/backend/rife_fused_kernels.h"
+#include "gpu/cuda/backend/rife_native_tuning.h"
 
 namespace kirari::gpu::cuda {
 
@@ -33,22 +34,6 @@ struct RifeNativeConv {
   std::vector<float> scale;  // vide : pas de résiduel
 };
 using RifeNativePiece = std::vector<RifeNativeConv>;
-
-// La forme qu'un réglage a retenue pour une couche (rife_native_plan.h) : un réseau créé après un autre de
-// même taille reprend celle des couches de mêmes sommes sans les chronométrer de nouveau.
-struct RifeNativeTuned {
-  int piece = 0;
-  int layer = 0;
-  RifeNativeSums sums = RifeNativeSums::kF16;
-  int kc = 16;
-  int ct = 16;
-  int rows = 2;
-  int ksplit = 1;
-  bool ahead = false;  // poids une prise à l'avance (rife_native_kernels.cuh, accumulate)
-  int bands = 0;       // bandes par bloc en flux ; 0 pour les tuiles
-  bool compact_encoder = false;
-  bool resident_residual = false;
-};
 
 class RifeNativeNet {
  public:
@@ -94,6 +79,7 @@ class RifeNativeNet {
   virtual void use_glue(int k, bool on) = 0;
   // Choisit la forme étroite de la colle D1, si le réseau la propose.
   virtual bool use_staged_glue(int k, bool on) = 0;
+  virtual bool staged_glue(int k) const = 0;
   // Le profil d'un morceau (0 : l'encodeur, 1 + k : le bloc k) : ses couches comme encode ou block (glue
   // comme pour block), marks[0] enregistré avant la première et marks[i + 1] après la couche i
   // (cudaEventRecordExternal : la capture d'un graphe les garde). marks.size() doit valoir layers(piece) + 1.

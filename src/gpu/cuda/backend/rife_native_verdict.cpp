@@ -11,7 +11,7 @@ namespace kirari::gpu::cuda::rife_verdict {
 namespace {
 
 // L'en-tête du fichier : un autre format (une version qui garde autre chose) ne se lit pas.
-constexpr std::string_view kHeader = "kirari-rife-natif-verdict 2";
+constexpr std::string_view kHeader = "kirari-rife-natif-verdict 3";
 
 // La ligne suivante de text à partir de at, sans son saut de ligne ; at passe après.
 std::string_view next_line(std::string_view text, std::size_t& at) {
@@ -65,9 +65,15 @@ bool all_trt(const Verdict& verdict) {
 }
 
 std::string text_of(const Verdict& verdict) {
-  return std::format("{}\noptions {}\nfused_end {}\ntrt_db {:.3f}\napart {}\n", kHeader,
-                     joined(verdict.options), verdict.fused_end ? 1 : 0, verdict.trt_db,
-                     joined(verdict.apart));
+  std::string out =
+      std::format("{}\noptions {}\nfused_end {}\ntrt_db {:.3f}\napart {}\nstaged {}\ntuned {}\n", kHeader,
+                  joined(verdict.options), verdict.fused_end ? 1 : 0, verdict.trt_db, joined(verdict.apart),
+                  verdict.staged ? 1 : 0, verdict.tuned.size());
+  for (const auto& t : verdict.tuned)
+    out += std::format("{} {} {} {} {} {} {} {} {} {} {}\n", t.piece, t.layer, static_cast<int>(t.sums), t.kc,
+                       t.ct, t.rows, t.ksplit, t.ahead ? 1 : 0, t.bands, t.compact_encoder ? 1 : 0,
+                       t.resident_residual ? 1 : 0);
+  return out;
 }
 
 std::optional<Verdict> parse(std::string_view text, std::size_t pieces, int options_max) {
@@ -77,13 +83,18 @@ std::optional<Verdict> parse(std::string_view text, std::size_t pieces, int opti
   const auto fused = value_of(next_line(text, at), "fused_end");
   const auto db = value_of(next_line(text, at), "trt_db");
   const auto apart = value_of(next_line(text, at), "apart");
-  if (!options || !fused || !db || !apart) return std::nullopt;
+  const auto staged = value_of(next_line(text, at), "staged");
+  const auto count = value_of(next_line(text, at), "tuned");
+  if (!options || !fused || !db || !apart || !staged || !count) return std::nullopt;
   auto chosen = integers(*options, 0, options_max, false);
   auto blocks = integers(*apart, 0, static_cast<int>(pieces) - 2, true);
   const auto fused_end = number<int>(*fused);
   const auto trt_db = number<double>(*db);
+  const auto staged_glue = number<int>(*staged);
+  const auto n = number<std::size_t>(*count);
   if (!chosen || chosen->size() != pieces || !blocks || !fused_end || (*fused_end != 0 && *fused_end != 1) ||
-      !trt_db || !std::isfinite(*trt_db))
+      !trt_db || !std::isfinite(*trt_db) || !staged_glue || *staged_glue < 0 || *staged_glue > 1 || !n ||
+      *n > 4096)
     return std::nullopt;
   // Un bloc à part : croissants, sans doublon, et natif (la colle à part d'un bloc de TensorRT ne veut rien
   // dire).
@@ -91,10 +102,42 @@ std::optional<Verdict> parse(std::string_view text, std::size_t pieces, int opti
     if ((i > 0 && (*blocks)[i] <= (*blocks)[i - 1]) ||
         (*chosen)[static_cast<std::size_t>((*blocks)[i]) + 1] == 0)
       return std::nullopt;
+  std::vector<RifeNativeTuned> tuned;
+  for (std::size_t i = 0; i < *n; ++i) {
+    const auto v = integers(next_line(text, at), 0, 4096, false);
+    if (!v || v->size() != 11) return std::nullopt;
+    const auto& a = *v;
+    const auto tile = [](int x) { return x == 16 || x == 32 || x == 64; };
+    if (static_cast<std::size_t>(a[0]) >= pieces || a[1] >= 256 || a[2] > 2 || !tile(a[3]) || !tile(a[4]) ||
+        a[5] < 1 || a[5] > 2 || a[6] < 1 || a[7] > 1 || a[9] > 1 || a[10] > 1)
+      return std::nullopt;
+    const auto sums = static_cast<RifeNativeSums>(a[2]);
+    if (std::ranges::any_of(tuned, [&](const RifeNativeTuned& t) {
+          return t.piece == a[0] && t.layer == a[1] && t.sums == sums;
+        }))
+      return std::nullopt;
+    tuned.push_back({.piece = a[0],
+                     .layer = a[1],
+                     .sums = sums,
+                     .kc = a[3],
+                     .ct = a[4],
+                     .rows = a[5],
+                     .ksplit = a[6],
+                     .ahead = a[7] == 1,
+                     .bands = a[8],
+                     .compact_encoder = a[9] == 1,
+                     .resident_residual = a[10] == 1});
+  }
+  if (at != text.size() ||
+      (*staged_glue &&
+       (chosen->back() == 0 || std::ranges::find(*blocks, static_cast<int>(pieces) - 2) != blocks->end())))
+    return std::nullopt;
   return Verdict{.options = std::move(*chosen),
                  .fused_end = *fused_end == 1,
                  .trt_db = *trt_db,
-                 .apart = std::move(*blocks)};
+                 .apart = std::move(*blocks),
+                 .staged = *staged_glue == 1,
+                 .tuned = std::move(tuned)};
 }
 
 std::string file_name(std::string_view identity) {

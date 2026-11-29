@@ -10,6 +10,32 @@
 
 namespace verdict = kirari::gpu::cuda::rife_verdict;
 
+TEST_CASE("rife natif, verdict : les choix exacts de calcul sont relus") {
+  const std::string text =
+      "kirari-rife-natif-verdict 3\noptions 0 1 1\nfused_end 1\n"
+      "trt_db 47.600\napart -\nstaged 1\n"
+      "tuned 1\n1 0 0 32 16 2 1 0 0 0 0\n";
+  const auto saved = verdict::parse(text, 3, 4);
+  REQUIRE(saved.has_value());
+  CHECK(verdict::text_of(*saved) == text);
+  CHECK_FALSE(verdict::parse(text.substr(0, text.find("staged")), 3, 4).has_value());
+  const auto replaced = [&](std::string_view from, std::string_view to) {
+    auto copy = text;
+    copy.replace(copy.find(from), from.size(), to);
+    return copy;
+  };
+  CHECK_FALSE(verdict::parse(replaced("options 0 1 1", "options 0 1 0"), 3, 4).has_value());
+  CHECK_FALSE(verdict::parse(replaced("apart -", "apart 1"), 3, 4).has_value());
+  CHECK_FALSE(verdict::parse(replaced("32 16 2 1", "31 16 2 1"), 3, 4).has_value());
+  CHECK_FALSE(verdict::parse(replaced("32 16 2 1", "32 16 2 0"), 3, 4).has_value());
+  CHECK_FALSE(verdict::parse(text + "extra\n", 3, 4).has_value());
+  const std::string duplicate =
+      "kirari-rife-natif-verdict 3\noptions 0 1 1\nfused_end 1\n"
+      "trt_db 47.600\napart -\nstaged 1\ntuned 2\n"
+      "1 0 0 32 16 2 1 0 0 0 0\n1 0 0 16 16 2 1 0 0 0 0\n";
+  CHECK_FALSE(verdict::parse(duplicate, 3, 4).has_value());
+}
+
 TEST_CASE("rife natif, verdict : relu tel qu'écrit") {
   const verdict::Verdict kept{
       .options = {4, 0, 0, 0, 1, 1}, .fused_end = true, .trt_db = 48.512, .apart = {3, 4}};
@@ -39,24 +65,25 @@ TEST_CASE("rife natif, verdict : un fichier abîmé ou d'un autre modèle ne se 
                        std::string_view db, std::string_view apart) {
     return std::string("kirari-rife-natif-verdict ") + std::string(version) + "\noptions " +
            std::string(options) + "\nfused_end " + std::string(fused) + "\ntrt_db " + std::string(db) +
-           "\napart " + std::string(apart) + "\n";
+           "\napart " + std::string(apart) + "\nstaged 0\ntuned 0\n";
   };
-  CHECK(verdict::parse(text("2", "1 0 1", "1", "47.6", "-"), 3, 4).has_value());
-  CHECK(verdict::parse(text("2", "1 0 1", "1", "47.6", "1"), 3, 4).has_value());
+  CHECK(verdict::parse(text("3", "1 0 1", "1", "47.6", "-"), 3, 4).has_value());
+  CHECK(verdict::parse(text("3", "1 0 1", "1", "47.6", "1"), 3, 4).has_value());
   // Le format d'avant (sans les blocs à part) ne se relit pas : l'essai se refait.
   CHECK_FALSE(verdict::parse("kirari-rife-natif-verdict 1\noptions 1 0 1\nfused_end 1\ntrt_db 47.6\n", 3, 4)
                   .has_value());
   CHECK_FALSE(verdict::parse(text("1", "1 0 1", "1", "47.6", "-"), 3, 4).has_value());
-  CHECK_FALSE(verdict::parse(text("2", "1 0 x", "1", "47.6", "-"), 3, 4).has_value());
-  CHECK_FALSE(verdict::parse(text("2", "1 0 1", "2", "47.6", "-"), 3, 4).has_value());
-  CHECK_FALSE(verdict::parse(text("2", "1 0 1", "1", "nan", "-"), 3, 4).has_value());
-  CHECK_FALSE(verdict::parse(text("2", "1  1", "1", "47.6", "-"), 3, 4).has_value());
-  CHECK_FALSE(verdict::parse(text("2", "1 0 1", "1", "47.6", ""), 3, 4).has_value());
-  CHECK_FALSE(verdict::parse(text("2", "1 0 1", "1", "47.6", "2"), 3, 4).has_value());    // pas de bloc 2
-  CHECK_FALSE(verdict::parse(text("2", "1 0 1", "1", "47.6", "0"), 3, 4).has_value());    // bloc 0 : TensorRT
-  CHECK_FALSE(verdict::parse(text("2", "1 1 1", "1", "47.6", "1 0"), 3, 4).has_value());  // désordre
-  CHECK_FALSE(verdict::parse(text("2", "1 1 1", "1", "47.6", "1 1"), 3, 4).has_value());  // doublon
-  CHECK(verdict::parse(text("2", "1 1 1", "1", "47.6", "0 1"), 3, 4).has_value());
+  CHECK_FALSE(verdict::parse(text("2", "1 0 1", "1", "47.6", "-"), 3, 4).has_value());
+  CHECK_FALSE(verdict::parse(text("3", "1 0 x", "1", "47.6", "-"), 3, 4).has_value());
+  CHECK_FALSE(verdict::parse(text("3", "1 0 1", "2", "47.6", "-"), 3, 4).has_value());
+  CHECK_FALSE(verdict::parse(text("3", "1 0 1", "1", "nan", "-"), 3, 4).has_value());
+  CHECK_FALSE(verdict::parse(text("3", "1  1", "1", "47.6", "-"), 3, 4).has_value());
+  CHECK_FALSE(verdict::parse(text("3", "1 0 1", "1", "47.6", ""), 3, 4).has_value());
+  CHECK_FALSE(verdict::parse(text("3", "1 0 1", "1", "47.6", "2"), 3, 4).has_value());    // pas de bloc 2
+  CHECK_FALSE(verdict::parse(text("3", "1 0 1", "1", "47.6", "0"), 3, 4).has_value());    // bloc 0 : TensorRT
+  CHECK_FALSE(verdict::parse(text("3", "1 1 1", "1", "47.6", "1 0"), 3, 4).has_value());  // désordre
+  CHECK_FALSE(verdict::parse(text("3", "1 1 1", "1", "47.6", "1 1"), 3, 4).has_value());  // doublon
+  CHECK(verdict::parse(text("3", "1 1 1", "1", "47.6", "0 1"), 3, 4).has_value());
 }
 
 TEST_CASE("rife natif, verdict : un nom par identité, la chaîne reprise rejugée") {

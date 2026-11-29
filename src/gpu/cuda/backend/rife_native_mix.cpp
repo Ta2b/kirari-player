@@ -174,8 +174,7 @@ std::expected<void, Refusal> make_pair(Pair& pair, int h, int w, bool motion) {
 // forme déjà réglée pour un cran d'avant.
 std::expected<std::vector<std::unique_ptr<RifeNativeNet>>, Refusal> ladder_nets(
     const std::vector<RifeNativePiece>& pieces, const std::vector<int>& reduce, int h, int w,
-    cudaStream_t stream, const std::vector<std::size_t>& rungs) {
-  std::vector<RifeNativeTuned> tuned;
+    cudaStream_t stream, const std::vector<std::size_t>& rungs, std::vector<RifeNativeTuned>& tuned) {
   std::vector<std::unique_ptr<RifeNativeNet>> nets;
   for (const std::size_t rung : rungs) {
     std::string error;
@@ -275,8 +274,9 @@ std::expected<RifeFusedEngine::NativeTrial, Refusal> RifeFusedEngine::try_native
   const auto seconds = [&] {
     return std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count();
   };
+  std::vector<RifeNativeTuned> tuned;
   auto nets = ladder_nets(pieces, std::vector<int>(plan_.reduce.begin(), plan_.reduce.begin() + plan_.blocks),
-                          h, w, stream, {0, 1, 2, 3});
+                          h, w, stream, {0, 1, 2, 3}, tuned);
   if (!nets) return abandon(std::move(nets.error()));
   natives_ = std::move(*nets);
   const double tuning = seconds();
@@ -361,6 +361,11 @@ std::expected<RifeFusedEngine::NativeTrial, Refusal> RifeFusedEngine::try_native
   auto recorded =
       faster ? rife_verdict::Verdict{mix->options, !separate, trt_db, apart_blocks(mix->options, natives_)}
              : rife_verdict::Verdict{.options = Options(times->size(), 0)};
+  if (faster) {
+    if (const int last = mix->options.back(); last > 0)
+      recorded.staged = natives_[static_cast<std::size_t>(last - 1)]->staged_glue(plan_.blocks - 1);
+    recorded.tuned = std::move(tuned);
+  }
   settle(faster ? route_of(mix->options) : std::vector<int>{}, !separate);
   return NativeTrial{.lines = std::move(lines), .verdict = std::move(recorded)};
 }
@@ -410,9 +415,13 @@ std::expected<RifeFusedEngine::CachedTrial, Refusal> RifeFusedEngine::try_cached
       refusal = fused_trial::merge(std::move(refusal), std::move(drained.error()));
     return std::unexpected(std::move(refusal));
   };
+  auto tuned = verdict.tuned;
   auto nets = ladder_nets(pieces, std::vector<int>(plan_.reduce.begin(), plan_.reduce.begin() + plan_.blocks),
-                          h, w, stream, rungs);
+                          h, w, stream, rungs, tuned);
   if (!nets) return abandon(std::move(nets.error()));
+  if (tuned.size() != verdict.tuned.size())
+    return CachedTrial{.held = false,
+                       .lines = {"RIFE natif : verdict incomplet ou forme refusée, essai refait"}};
   natives_ = std::move(*nets);
   for (const auto& net : natives_) own_activation_ = std::max(own_activation_, net->workspace_bytes());
   // La colle que l'essai avait gardée à part, bloc par bloc, sur le réseau de ce bloc (parse l'a vérifié
@@ -422,10 +431,12 @@ std::expected<RifeFusedEngine::CachedTrial, Refusal> RifeFusedEngine::try_cached
   set_route({});
   auto reference = trial_output(stream, shared, pair.input, pair.outputs, pair.elements);
   if (!reference) return abandon(std::move(reference.error()));
-  RifeNativeTrial trial(*this, stream, shared, pair.input);
   if (const int last = route.back(); last >= 0) {
-    if (auto ok = trial.tune_staged_glue(*natives_[static_cast<std::size_t>(last)]); !ok)
-      return abandon(std::move(ok.error()));
+    auto& net = *natives_[static_cast<std::size_t>(last)];
+    if (!net.use_staged_glue(plan_.blocks - 1, verdict.staged) && verdict.staged) {
+      settle({}, true);
+      return CachedTrial{.held = false, .lines = {"RIFE natif : colle gardée indisponible, essai refait"}};
+    }
   }
   set_route(route);
   set_fused_end(verdict.fused_end);
@@ -436,7 +447,8 @@ std::expected<RifeFusedEngine::CachedTrial, Refusal> RifeFusedEngine::try_cached
   const double seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count();
   const bool held = rife_verdict::still_holds(verdict, db);
   settle(held ? route : std::vector<int>{}, verdict.fused_end);
-  std::vector<std::string> lines = trial.notes();
+  std::vector<std::string> lines{std::format("RIFE natif : {} formes gardées, colle {}", verdict.tuned.size(),
+                                             verdict.staged ? "16 × 4" : "32 × 4 ou à part")};
   lines.push_back(
       std::format("RIFE natif {} ({}×{}, {}, fin {} ; chaîne contre TensorRT {:.1f} dB, {:.1f} au "
                   "verdict ; {} réseau(x) réglé(s), {:.1f} s)",

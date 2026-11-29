@@ -3,8 +3,9 @@
 // vérifié). Son verdict ne dépend que de la carte, du pilote, des moteurs TensorRT de la chaîne, de la
 // taille, de la variante et des noyaux natifs eux-mêmes : la même identité rend le même verdict. Le fichier,
 // un par identité dans le dossier des moteurs, garde l'option de chaque morceau, la fin fondue et la justesse
-// de la chaîne contre TensorRT ; au chargement suivant, seuls les réseaux du mélange sont réglés, et la
-// chaîne est rejugée une fois contre TensorRT avant d'être reprise. En C++ pur : testé sans CUDA
+// de la chaîne contre TensorRT, les formes exactes des couches et le choix de colle du dernier bloc ; au
+// chargement suivant, seuls les réseaux du mélange sont reconstruits sans nouveau réglage, et la chaîne
+// est rejugée une fois contre TensorRT avant d'être reprise. En C++ pur : testé sans CUDA
 // (tests/unit/gpu/rife_native_verdict_test.cpp).
 #pragma once
 
@@ -13,6 +14,8 @@
 #include <string>
 #include <string_view>
 #include <vector>
+
+#include "gpu/cuda/backend/rife_native_tuning.h"
 
 namespace kirari::gpu::cuda::rife_verdict {
 
@@ -25,6 +28,8 @@ struct Verdict {
   bool fused_end = true;
   double trt_db = 0.0;
   std::vector<int> apart;
+  bool staged = false;
+  std::vector<RifeNativeTuned> tuned;
 };
 
 // L'option la plus haute : les quatre crans de l'échelle des précisions (rife_native_mix.cpp).
@@ -44,8 +49,7 @@ std::optional<Verdict> parse(std::string_view text, std::size_t pieces, int opti
 std::string file_name(std::string_view identity);
 
 // La chaîne reprise du verdict tient-elle encore : sa justesse contre TensorRT, mesurée au chargement, à
-// moins de kTolerance dB sous celle du verdict (les réglages d'un chargement à l'autre peuvent couper K
-// autrement, et l'ordre des sommes avec).
+// moins de kTolerance dB sous celle du verdict. Le même ordre des sommes est gardé au chargement.
 inline constexpr double kTolerance = 1.0;
 bool still_holds(const Verdict& verdict, double measured_db);
 
