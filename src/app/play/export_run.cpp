@@ -224,13 +224,15 @@ ExportOutcome run_export(Player& p, const ExportJob& job) {
     return ExportOutcome{.end = ExportEnd::Failed,
                          .notice = i18n::ui_tr_format("Export stopped: {}", visible_error(refusal))};
   };
+  const media::TrackInfo& video = p.video;
+  const ExportSize source_size{video.width, video.height};
+  // Avant les moteurs, l'encodeur ou toute création de fichier, même pour une sortie paire ou sans SPAN.
+  if (const auto problem = export_source_problem(source_size)) return stopped(*problem);
   // Le dossier de destination avant la préparation des moteurs, qui dure : un refus tardif la perdrait.
   if (auto problem = destination_problem(job.output, p.options.file)) return stopped(*problem);
   std::vector<std::string> unavailable;
   const PlaySettings settings = within_engines(export_chain(job.chain), p.engines, unavailable);
   for (const std::string& line : unavailable) log->warn("{}", line);
-  const media::TrackInfo& video = p.video;
-  const ExportSize source_size{video.width, video.height};
   if (const auto problem = export_size_problem(
           export_size(chain_output(settings, video.width, video.height), source_size, job.height)))
     return stopped(*problem);
@@ -328,8 +330,8 @@ ExportOutcome run_export(Player& p, const ExportJob& job) {
                               .subtitles = false};
   auto pipeline = Pipeline::open(
       config, [&](VideoStageInit stage) -> std::expected<std::unique_ptr<VideoStage>, Refusal> {
-        const int width = stage.track->width;
-        const int height = stage.track->height;
+        const int width = stage.track->decoded_width();
+        const int height = stage.track->decoded_height();
         const WorkSize sized = chain_work_size(settings, width, height);
         const ExportSize output{.width = sized.width * c.factor, .height = sized.height * c.factor};
         std::vector<RingSlotDesc> slots;

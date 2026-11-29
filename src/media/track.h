@@ -57,8 +57,12 @@ struct TrackInfo {
   bool original = false;          // langue originale du contenu (FlagOriginal de Matroska)
   std::int64_t duration_us = 0;   // 0 si inconnue
 
-  int width = 0;  // vidéo, ramenée à une valeur paire comme les images (chain_dimension, core/frame.h)
+  int width = 0;  // vidéo : taille logique du flux, sans recadrage ni arrondi
   int height = 0;
+  // Taille des pixels remis à la chaîne par wrap_frame (frame_data.cpp), éventuellement recadrés.
+  constexpr int decoded_width() const { return chain_dimension(width); }
+  constexpr int decoded_height() const { return chain_dimension(height); }
+  constexpr bool decoded_crop() const { return decoded_width() != width || decoded_height() != height; }
   Rational frame_rate;  // fréquence moyenne, {0, 1} si inconnue ; celle d'après l'IVTC si inverse_telecine
   // A15-02 : entrelacé à 29,97 i/s, du télécinéma 3:2 qui sort à 23,976 (Deinterlacer, InverseTelecine).
   bool inverse_telecine = false;

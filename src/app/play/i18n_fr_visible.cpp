@@ -147,6 +147,8 @@ constexpr std::array kVisibleTexts{
           "ce modèle SPAN demande des dimensions de travail paires : choisissez ArtCNN ou une taille paire"},
     Entry{"export needs even width and height: choose a fixed output resolution",
           "l'export demande une largeur et une hauteur paires : choisissez une résolution de sortie fixe"},
+    Entry{"export is unavailable for an odd-sized source because decoding would crop it",
+          "export indisponible pour une source de taille impaire car le décodage la recadrerait"},
     Entry{"temporal stabilization needs even work dimensions (multiples of four at half size)",
           "la stabilisation temporelle demande des dimensions paires (multiples de quatre à demi-taille)"},
     Entry{"Temporal stabilization unavailable at this work size: playing without it",

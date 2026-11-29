@@ -138,9 +138,9 @@ class FrameData {
   virtual std::shared_ptr<const void> native_pool() const { return nullptr; }
 };
 
-// La chaîne ne travaille que sur des dimensions paires (chroma 4:2:0, noyaux Vulkan et CUDA) : une
-// source impaire (853×480, 1279×720) perd sa dernière colonne ou sa dernière ligne à l'ingestion,
-// ce qui ne se voit pas, au lieu d'être refusée.
+// Le repli de décodage travaille sur des dimensions paires (chroma 4:2:0, noyaux Vulkan et CUDA) : une
+// source impaire perd sa dernière colonne ou ligne à l'ingestion. TrackInfo garde sa dimension logique ;
+// seule la géométrie des pixels traités utilise cette conversion, dont le lecteur signale le recadrage.
 constexpr int chain_dimension(int n) {
   return n - (n & 1);
 }

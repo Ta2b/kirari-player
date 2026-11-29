@@ -119,6 +119,37 @@ TEST_CASE("VideoDecoder : pixels FFV1 exacts, pts et durées en microsecondes", 
   }
 }
 
+TEST_CASE("FFV1 4:4:4 impair : le flux garde sa géométrie, le repli de décodage reste explicite",
+          "[media][decoder][geometry]") {
+  const test::ClipSpec odd{.name = "ffv1-yuv444-impair.mkv",
+                           .pixel_format = AV_PIX_FMT_YUV444P,
+                           .width = 65,
+                           .height = 49,
+                           .frames = 2};
+  auto demuxer = Demuxer::open(test::require_clip(odd));
+  REQUIRE(demuxer);
+  const TrackInfo& track = demuxer->tracks()[0];
+  CHECK(track.width == 65);
+  CHECK(track.height == 49);
+  CHECK(track.decoded_crop());
+  CHECK(track.decoded_width() == 64);
+  CHECK(track.decoded_height() == 48);
+  auto decoder = VideoDecoder::open(track, software());
+  REQUIRE(decoder);
+  const auto frames = drain(*demuxer, *decoder);
+  REQUIRE(frames.size() == 2);
+  for (const auto& frame : frames) {
+    CHECK(frame.width == track.decoded_width());
+    CHECK(frame.height == track.decoded_height());
+    CHECK(frame.format == PixelFormat::Yuv420p);
+  }
+  // Une source paire n'est pas déclarée recadrée.
+  const TrackInfo even{.width = 64, .height = 48};
+  CHECK_FALSE(even.decoded_crop());
+  CHECK(even.decoded_width() == even.width);
+  CHECK(even.decoded_height() == even.height);
+}
+
 TEST_CASE("VideoDecoder : une source non étiquetée reçoit la couleur devinée comme mpv", "[media][decoder]") {
   const std::vector<DecodedFrame> frames = decode_all(test::full_clip());
   REQUIRE_FALSE(frames.empty());

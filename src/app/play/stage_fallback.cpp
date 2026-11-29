@@ -12,6 +12,7 @@
 #include "app/play/precision.h"
 #include "app/play/pumped_task.h"
 #include "app/play/visible_error.h"
+#include "core/frame.h"
 #include "core/log.h"
 #include "core/utf8_path.h"
 
@@ -44,7 +45,9 @@ std::string stage_signature(ChainStage stage, const PlaySettings& s, int source_
   // L'interpolation dépend aussi de SPAN : l'ordre du warp, que le facteur le plus haut et la sortie fixent,
   // calculé comme la chaîne le calcule (order_factor, C09-03). Pas le facteur brut, que l'Auto récrit selon
   // l'écran : un refus retenu à ×5 vaut à ×4 (même ordre), et ×5 et ×2,5 ne se confondent plus (B09-05).
-  const int output_height = chain_work_size(s, source_width, source_height).height * kSpanFactor;
+  // La clé garde les dimensions logiques (common) ; l'ordre effectif suit le travail réellement décodé.
+  const int output_height =
+      chain_work_size(s, chain_dimension(source_width), chain_dimension(source_height)).height * kSpanFactor;
   const bool after = s.upscale && warp_after_span(s.span_order, output_height,
                                                   order_factor(s, rates.display_hz, rates.source_fps));
   // L'échelle par paire charge un second RIFE et réduit a et b : son refus ne vaut pas sans elle (la décocher

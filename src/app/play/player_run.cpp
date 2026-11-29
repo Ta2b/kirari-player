@@ -269,8 +269,8 @@ std::expected<std::optional<Reopen>, Refusal> run_chain(Player& p, PlaySettings 
   auto pipeline = Pipeline::open(
       config,
       [&](VideoStageInit stage) -> std::expected<std::unique_ptr<VideoStage>, Refusal> {
-        const int width = stage.track->width;
-        const int height = stage.track->height;
+        const int width = stage.track->decoded_width();
+        const int height = stage.track->decoded_height();
         const WorkSize sized = chain_work_size(played, width, height);
         // Anneau RGBA16 ; RGB10A2 derrière --ring-rgb10a2 tant que la porte de banding n'est pas mesurée (ADR
         // 0008).

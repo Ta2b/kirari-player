@@ -50,4 +50,13 @@ TEST_CASE("Une taille d'export exacte ne la transforme pas implicitement en tail
   CHECK(problem->key == kExportOddSizeKey);
   CHECK_FALSE(export_size_problem({1920, 1080}));
   CHECK(export_size_problem({0, 1080}));
+  // Un fichier de sortie pair ne suffit pas : le décodage recadrerait une source impaire avant export.
+  const auto source_problem = export_source_problem(odd);
+  REQUIRE(source_problem);
+  CHECK(source_problem->key == kExportOddSourceKey);
+  CHECK(source_problem->code == kirari::RefusalCode::ShapeInvalid);
+  CHECK_FALSE(export_size_problem(export_size(odd, odd, 1080)));
+  CHECK(export_source_problem({1919, 1080}));
+  CHECK(export_source_problem({1920, 1079}));
+  CHECK_FALSE(export_source_problem({1920, 1080}));
 }

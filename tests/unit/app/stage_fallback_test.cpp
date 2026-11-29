@@ -7,6 +7,7 @@
 
 #include "app/play/links.h"
 #include "app/play/player_engines.h"
+#include "app/play/visible_error.h"
 
 namespace kirari::app::play {
 namespace {
@@ -47,6 +48,29 @@ TEST_CASE("Étages : rien de refusé, la chaîne demandée telle quelle", "[app]
   REQUIRE(tried);
   CHECK(tried->settings == wanted);
   CHECK(tried->notes.empty());
+}
+
+TEST_CASE("Étages : le refus SPAN d'une source impaire ne vaut pas pour sa taille de recadrage paire",
+          "[app][stages][geometry]") {
+  PlaySettings wanted = chain(PrecisionTier::Balanced, PrecisionTier::Balanced);
+  wanted.work_height = 0;
+  StageMemory memory;
+  const auto odd = stage_signature(ChainStage::Upscale, wanted, 1919, 1079, kLibrary);
+  const auto even = stage_signature(ChainStage::Upscale, wanted, 1918, 1078, kLibrary);
+  CHECK(odd != even);
+  memory.remember({.stage = ChainStage::Upscale,
+                   .signature = odd,
+                   .refusal = {.code = RefusalCode::ShapeInvalid,
+                               .detail = "SPAN : taille logique impaire",
+                               .key = std::string(kSpanOddSizeKey)},
+                   .file = "ep01.mkv"});
+  const auto rejected = plan_stages(wanted, memory, 1919, 1079, kLibrary, "ep01.mkv", true);
+  REQUIRE(rejected);
+  CHECK_FALSE(rejected->settings.upscale);
+  const auto allowed = plan_stages(wanted, memory, 1918, 1078, kLibrary, "ep01.mkv", true);
+  REQUIRE(allowed);
+  CHECK(allowed->settings.upscale);
+  CHECK(allowed->notes.empty());
 }
 
 TEST_CASE("Étages : un arrêt de préparation n'autorise aucun autre moteur", "[app][stages]") {

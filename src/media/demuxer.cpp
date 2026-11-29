@@ -216,9 +216,9 @@ std::expected<TrackInfo, Refusal> describe(const AVStream& stream, TrackKind kin
   };
   if (info.language == "und") info.language.clear();  // « indéterminée » : absente
   if (kind == TrackKind::Video) {
-    // Comme les images décodées (core/frame.h) : la chaîne se prépare pour la taille qu'elle recevra.
-    info.width = chain_dimension(par.width);
-    info.height = chain_dimension(par.height);
+    // Taille logique du flux ; le recadrage du décodage ne doit ni masquer la source ni autoriser un export.
+    info.width = par.width;
+    info.height = par.height;
     info.frame_rate = frame_rate_of(stream);
     // A15-02 : 29,97 i/s entrelacé, le télécinéma d'un anime 23,976 : la chaîne reçoit les images d'origine.
     const bool interlaced = par.field_order != AV_FIELD_UNKNOWN && par.field_order != AV_FIELD_PROGRESSIVE;
