@@ -399,7 +399,7 @@ python3 -I tools/bench/qualite/scintillement.py sans_tf.mkv avec_tf.mkv --source
 - Les sorties doivent être les images de la source, une pour une : l'outil refuse une sortie d'une autre cadence
   (interpolation restée allumée) ou décalée d'images (`--source-debut` si l'extrait commence plus tôt), et le
   rapport signale des longueurs différentes (seul le début commun est mesuré).
-- Pour chaque paire N, N+1, un flux recale les images : NVOF (`tools/nvof_interp/nvof_dump`, le flux arrière,
+- Pour chaque paire N, N+1, un flux recale les images : NVOF (oracle externe `nvof_dump`, branche `dev/nvof`, le flux arrière,
   l'aller servant à la cohérence) ou RIFE (ses deux flux vers le milieu de la paire, estimés à 720p). Les deux images
   font chacune la moitié du chemin vers le milieu : le flou du rééchantillonnage est le même des deux côtés.
 - Une translation d'ensemble sous-pixel corrige ensuite le flux sur la source (Lucas-Kanade global). RIFE ne voit pas

@@ -6,7 +6,8 @@
 # RÉF_A et RÉF_B : des révisions git du dépôt. Il faut g++ (C++23), ffmpeg et ffprobe.
 # Une version dont shot_cutter.h lit le flux optique (media/probe_motion.h) se construit avec la session NVOF
 # de la pré-analyse (media/probe_flow.h) : il faut alors les en-têtes de FFmpeg (pkg-config libavutil) et une
-# carte NVIDIA. BANC_SANS_FLUX=1 l'éteint à l'exécution (les coupes doivent alors être celles d'avant).
+# carte NVIDIA. Les en-têtes du SDK viennent de la révision comparée, plus du lecteur stable.
+# BANC_SANS_FLUX=1 l'éteint à l'exécution (les coupes doivent alors être celles d'avant).
 # Sortie : SORTIE/<vidéo>.a et .b (les coupes), SORTIE/<vidéo>.a.flux et .b.flux (la part de blocs sans
 # correspondance de chaque image, si la version lit le flux), SORTIE/desaccords.tsv (vidéo, image, version
 # qui coupe seule), SORTIE/bandes/<vidéo>-<image>-<a|b>.jpg.
@@ -36,9 +37,12 @@ build() {  # build RÉF NOM
     git -C "$root" show "$1:src/media/cuda_driver.cpp" > "$work/$2/cuda_driver.cpp"
     mkdir -p "$work/$2/nvof_cuda"
     git -C "$root" show "$1:src/media/nvof_cuda/cuda.h" > "$work/$2/nvof_cuda/cuda.h"
+    for f in nvOpticalFlowCommon.h nvOpticalFlowCuda.h; do
+      git -C "$root" show "$1:third_party/nvidia-optical-flow/$f" > "$work/$2/nvof_cuda/$f"
+    done
     for f in probe_flow.cpp probe_flow_nvof.cpp; do git -C "$root" show "$1:src/media/$f" > "$work/$2/$f"; done
     # shellcheck disable=SC2207 # les options de pkg-config, mot à mot
-    flux=(-DKIRARI_BANC_FLUX -I"$work/$2/nvof_cuda" -I"$root/third_party/nvidia-optical-flow"
+    flux=(-DKIRARI_BANC_FLUX -I"$work/$2/nvof_cuda"
       $(pkg-config --cflags libavutil libavcodec) "$work/$2/probe_flow.cpp" "$work/$2/probe_flow_nvof.cpp"
       "$work/$2/cuda_driver.cpp" -ldl)
   fi
