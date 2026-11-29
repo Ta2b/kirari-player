@@ -28,11 +28,10 @@ bool matches(const Tensor& t, const Shape& shape) {
 
 std::expected<std::unique_ptr<TrtEngine>, Refusal> load_piece(
     nvinfer1::IRuntime& runtime, const std::filesystem::path& cache_dir, const std::string& file,
-    const Shape& in, const Shape& out, const std::shared_ptr<SharedActivations>& shared) {
+    const TfixPieceShapes& shapes, const std::shared_ptr<SharedActivations>& shared) {
   auto engine = TrtEngine::load(runtime, cache_dir / core::path_from_utf8(file), shared);
   if (!engine) return std::unexpected(std::move(engine.error()));
-  if (!((*engine)->input_shape(0) == in) || !((*engine)->output_shape(0) == out) ||
-      (*engine)->input_pitch(0) != 0 || (*engine)->output_pitch(0) != 0)
+  if (!tfix_piece_matches(**engine, shapes))
     return refuse(RefusalCode::ShapeInvalid,
                   std::format("TemporalFix fusionné : moteur {} de forme inattendue", file));
   return engine;
@@ -48,6 +47,24 @@ Shape dims_shape(std::int64_t n, const kernels::TfixDims& d) {
 
 }  // namespace
 
+TfixPieceShapes tfix_piece_shapes(bool window, int piece, int h, int w) {
+  if (!window)
+    return {.input = {.dims = {1, kernels::kTfixImage, h, w}},
+            .output = {.dims = {1, kernels::kTfixTraits, h, w}}};
+  if (piece < kernels::kTfixLevels)
+    return {.input = dims_shape(kernels::kTfixSupports, kernels::tfix_block_x(piece, h, w)),
+            .output = dims_shape(kernels::kTfixSupports, kernels::tfix_block_y(piece, h, w))};
+  const auto level = kernels::tfix_level(2, h, w, kernels::kTfixConf);
+  return {.input = dims_shape(kernels::kTfixSupports, level),
+          .output = {.dims = {kernels::kTfixSupports, 1, level.height, level.width}}};
+}
+
+bool tfix_piece_matches(const TrtEngine& engine, const TfixPieceShapes& shapes) {
+  return engine.input_names().size() == 1 && engine.output_names().size() == 1 && engine.static_inputs() &&
+         engine.input_shape(0) == shapes.input && engine.output_shape(0) == shapes.output &&
+         engine.input_pitch(0) == 0 && engine.output_pitch(0) == 0;
+}
+
 // --- L'encodeur ---
 
 std::expected<std::unique_ptr<TfixEncoderEngine>, Refusal> TfixEncoderEngine::load(
@@ -60,8 +77,7 @@ std::expected<std::unique_ptr<TfixEncoderEngine>, Refusal> TfixEncoderEngine::lo
   engine->width_ = key.width;
   engine->half_ = key.half;
   auto encode = load_piece(runtime, cache_dir, key.engines[0],
-                           {.dims = {1, kernels::kTfixImage, key.height, key.width}},
-                           {.dims = {1, kernels::kTfixTraits, key.height, key.width}}, shared);
+                           tfix_piece_shapes(false, 0, key.height, key.width), shared);
   if (!encode) return std::unexpected(std::move(encode.error()));
   engine->encode_ = std::move(*encode);
   return engine;
@@ -152,16 +168,12 @@ std::expected<std::unique_ptr<TfixWindowEngine>, Refusal> TfixWindowEngine::load
   std::int64_t activation = 0;
   for (int b = 0; b < kernels::kTfixLevels; ++b) {
     const auto i = static_cast<std::size_t>(b);
-    auto block = load_piece(runtime, cache_dir, key.engines[i],
-                            dims_shape(kernels::kTfixSupports, kernels::tfix_block_x(b, h, w)),
-                            dims_shape(kernels::kTfixSupports, kernels::tfix_block_y(b, h, w)), shared);
+    auto block = load_piece(runtime, cache_dir, key.engines[i], tfix_piece_shapes(true, b, h, w), shared);
     if (!block) return std::unexpected(std::move(block.error()));
     activation = std::max(activation, (*block)->activation_bytes());
     engine->blocks_[i] = std::move(*block);
   }
-  const kernels::TfixDims half_level = kernels::tfix_level(2, h, w, kernels::kTfixConf);
-  auto conf = load_piece(runtime, cache_dir, key.engines[3], dims_shape(kernels::kTfixSupports, half_level),
-                         {.dims = {kernels::kTfixSupports, 1, half_level.height, half_level.width}}, shared);
+  auto conf = load_piece(runtime, cache_dir, key.engines[3], tfix_piece_shapes(true, 3, h, w), shared);
   if (!conf) return std::unexpected(std::move(conf.error()));
   activation = std::max(activation, (*conf)->activation_bytes());
   engine->conf_ = std::move(*conf);

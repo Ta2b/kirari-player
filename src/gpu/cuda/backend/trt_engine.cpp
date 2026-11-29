@@ -123,6 +123,12 @@ std::int64_t TrtEngine::activation_bytes() const {
   return static_cast<std::int64_t>(engine_->getDeviceMemorySizeV2());
 }
 
+bool TrtEngine::static_inputs() const {
+  return std::ranges::all_of(inputs_, [this](const std::string& name) {
+    return fixed_shape(engine_->getTensorShape(name.c_str())).has_value();
+  });
+}
+
 void TrtEngine::drop_graphs() {
   for (cudaGraphExec_t exec : execs_) {
     if (exec != nullptr) cudaGraphExecDestroy(exec);
