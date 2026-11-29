@@ -12,6 +12,7 @@
 #include "core/utf8_path.h"
 #include "gpu/cuda/backend/cuda_status.h"
 #include "gpu/cuda/backend/cuda_warn.h"
+#include "prepare/sha256.h"
 
 namespace kirari::gpu::cuda {
 namespace {
@@ -121,6 +122,22 @@ TrtEngine::~TrtEngine() {
 
 std::int64_t TrtEngine::activation_bytes() const {
   return static_cast<std::int64_t>(engine_->getDeviceMemorySizeV2());
+}
+
+std::expected<std::string, Refusal> TrtEngine::inspector_sha256() const {
+  std::unique_ptr<nvinfer1::IEngineInspector> inspector(engine_->createEngineInspector());
+  if (!inspector || !inspector->setExecutionContext(context_.get())) {
+    if (const auto lost = clear_error(); lost != cudaSuccess)
+      return std::unexpected(lost_refusal(lost, "IEngineInspector"));
+    return refuse(RefusalCode::VendorCallFailed, "TensorRT : inspection du moteur impossible");
+  }
+  const char* report = inspector->getEngineInformation(nvinfer1::LayerInformationFormat::kJSON);
+  if (report == nullptr || *report == '\0') {
+    if (const auto lost = clear_error(); lost != cudaSuccess)
+      return std::unexpected(lost_refusal(lost, "IEngineInspector"));
+    return refuse(RefusalCode::VendorCallFailed, "TensorRT : rapport du moteur vide");
+  }
+  return prepare::sha256_hex(report);
 }
 
 bool TrtEngine::static_inputs() const {

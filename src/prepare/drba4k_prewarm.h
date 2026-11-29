@@ -23,22 +23,29 @@ inline bool drba4k_prefers_classic(const gpu::ModelSpec& model, const TrtexecCon
          shapes.min == exact && shapes.opt == exact && shapes.max == exact;
 }
 
-inline std::expected<gpu::Artifact, Refusal> build_preferred_classic(const TrtexecConfig& config,
-                                                                     const gpu::ModelSpec& model,
-                                                                     const gpu::ShapeSet& shapes,
-                                                                     gpu::Progress& progress,
-                                                                     const EngineCheck& check) {
+inline std::expected<gpu::Artifact, Refusal> build_preferred_classic(
+    const TrtexecConfig& config, const gpu::ModelSpec& model, const gpu::ShapeSet& shapes,
+    gpu::Progress& progress, const EngineCheck& legacy_check, const EngineCheck& compact_check) {
+  if (progress.stop.stop_requested()) return refuse(RefusalCode::Cancelled, "recette classique annulée");
   auto classic = config;
   classic.classic_prewarm = classic.prewarm_cache = classic.cache_only = true;
-  auto compact = TrtexecBuilder(classic, {}, check).build(model, shapes, progress);
-  if (compact || compact.error().code != RefusalCode::FieldMissing) return compact;
+  auto compact = TrtexecBuilder(classic, {}, compact_check).build(model, shapes, progress);
+  if (!compact && compact.error().code != RefusalCode::DeviceLost && progress.stop.stop_requested())
+    return refuse(RefusalCode::Cancelled, "recette classique annulée");
+  if (compact || (compact.error().code != RefusalCode::FieldMissing &&
+                  compact.error().code != RefusalCode::ModelMismatch))
+    return compact;
   // Conserver la compatibilité locale et signée, sans reconstruire un plan historique volumineux.
   auto legacy = config;
   legacy.cache_only = true;
-  auto existing = TrtexecBuilder(legacy, {}, check).build(model, shapes, progress);
-  if (existing || existing.error().code != RefusalCode::FieldMissing || config.cache_only) return existing;
+  auto existing = TrtexecBuilder(legacy, {}, legacy_check).build(model, shapes, progress);
+  if (existing || existing.error().code != RefusalCode::FieldMissing) return existing;
+  // Une garde a refusé un plan compact signé : pas de nouvelle construction en guise de contournement.
+  if (compact.error().code != RefusalCode::FieldMissing) return compact;
+  if (config.cache_only) return existing;
+  if (progress.stop.stop_requested()) return refuse(RefusalCode::Cancelled, "recette classique annulée");
   classic.cache_only = false;
-  return TrtexecBuilder(classic, check, check).build(model, shapes, progress);
+  return TrtexecBuilder(classic, compact_check, compact_check).build(model, shapes, progress);
 }
 
 }  // namespace kirari::prepare

@@ -75,6 +75,9 @@ class TrtEngine final : public Engine {
   // La mémoire d'activation que ce moteur demande à sa zone.
   std::int64_t activation_bytes() const;
 
+  // Empreinte des tactiques et formats extraite du moteur réel, jamais d'un rapport à côté du cache.
+  std::expected<std::string, Refusal> inspector_sha256() const;
+
   // Le mot du moteur pour le journal du backend (graphes CUDA coupés après kCaptureAttempts
   // captures refusées), une fois ; vide sinon.
   std::string take_notice() { return book_.take_notice(); }

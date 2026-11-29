@@ -60,13 +60,12 @@ StoredDigest stored_digest(const CacheEntry& entry) {
 }
 
 // Écrit l'empreinte par un temporaire renommé ; un échec la laisse absente, la reprise suivante la refait.
-void store_digest(const CacheEntry& entry, const std::string& digest) {
+std::expected<void, Refusal> store_digest(const CacheEntry& entry, const std::string& digest) {
   std::uintmax_t size = 0;
   std::int64_t modified = 0;
   std::string text = digest;
   if (stamp_of(entry.destination, size, modified)) text += std::format(" {} {}", size, modified);
-  std::ignore =
-      core::write_text_atomically(entry.digest_file(), text + '\n');  // « \n » seul, sous Windows aussi
+  return core::write_text_atomically(entry.digest_file(), text + '\n');  // « \n » seul, sous Windows aussi
 }
 
 // Réécrit l'empreinte avec l'estampille actuelle du moteur dont le hachage vient de concorder. Hors du verrou
@@ -74,12 +73,12 @@ void store_digest(const CacheEntry& entry, const std::string& digest) {
 // publié entre-temps et rien n'est écrit (A05-06).
 void refresh_stamp(const CacheEntry& entry, const std::string& digest, bool locked) {
   if (locked) {
-    store_digest(entry, digest);
+    std::ignore = store_digest(entry, digest);
     return;
   }
   auto lock = KeyLock::acquire(entry.lock_file(), {}, LockWait::TryOnly);
   if (!lock) return;
-  if (stored_digest(entry).digest == digest) store_digest(entry, digest);
+  if (stored_digest(entry).digest == digest) std::ignore = store_digest(entry, digest);
 }
 
 // L'entrée publiée a-t-elle encore les octets de sa publication (P2.31) ? Une entrée d'avant l'empreinte
@@ -89,17 +88,18 @@ void refresh_stamp(const CacheEntry& entry, const std::string& digest, bool lock
 // Une empreinte qui porte la taille et la date du fichier et les retrouve intactes se croit sans relecture.
 std::expected<bool, Refusal> intact(const CacheEntry& entry, bool locked) {
   const StoredDigest stored = stored_digest(entry);
-  if (stored.digest.empty() && !locked) return false;
-  if (stored.stamped) {
+  if (stored.digest.empty() && (!locked || entry.require_digest)) return false;
+  if (stored.stamped && !entry.require_digest) {
     std::uintmax_t size = 0;
     std::int64_t modified = 0;
     if (stamp_of(entry.destination, size, modified) && size == stored.size && modified == stored.modified)
       return true;
   }
-  auto digest = sha256_file_known(entry.destination);
+  // Un plan certifié compact est petit : son reçu doit prouver les octets, pas seulement l'estampille.
+  auto digest = entry.require_digest ? sha256_file(entry.destination) : sha256_file_known(entry.destination);
   if (!digest) return std::unexpected(digest.error());
   if (stored.digest.empty()) {
-    store_digest(entry, *digest);
+    std::ignore = store_digest(entry, *digest);
     return true;
   }
   if (stored.digest != *digest) return false;
@@ -208,7 +208,8 @@ std::expected<Production, Refusal> produce_once(const CacheEntry& entry, const P
   if (auto published = publish_file(output, entry.destination); !published) {
     return std::unexpected(published.error());
   }
-  store_digest(entry, *digest);
+  if (auto stored = store_digest(entry, *digest); !stored && entry.require_digest)
+    return std::unexpected(std::move(stored.error()));
   return Production::Produced;
 }
 

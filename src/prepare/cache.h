@@ -35,6 +35,9 @@ struct CacheEntry {
   // Appelé une fois quand le verrou de la clé est tenu par un autre : l'attente qui suit peut durer toute la
   // construction de l'autre (C05-05). Vide : on attend sans rien dire.
   std::function<void()> on_wait;
+  // Une nouvelle recette certifiée n'a jamais de plan antérieur au reçu. Ne pas lui fabriquer un reçu
+  // lors d'une reprise : il faut repasser par le producteur et sa garde si l'empreinte manque.
+  bool require_digest = false;
 
   std::filesystem::path lock_file() const;  // « <destination>.key-lock », jamais supprimé
   // « <destination>.sha256 » : l'empreinte écrite à la publication, revérifiée à chaque reprise (P2.31).

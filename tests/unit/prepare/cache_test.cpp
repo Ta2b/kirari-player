@@ -309,3 +309,30 @@ TEST_CASE("produce_once : une entrée abîmée depuis sa publication est refaite
   CHECK(produce_once(entry, produce) == Production::Reused);
   CHECK(test::fs::exists(entry.digest_file()));
 }
+
+TEST_CASE("Cache certifié : une corruption à taille et date inchangées est refusée",
+          "[prepare][cache][certified-cache]") {
+  test::TempDir dir;
+  const CacheEntry entry{.destination = dir / "certifie.engine", .require_digest = true};
+  REQUIRE(produce_once(entry, [](const auto& output) { return write_output(output, "moteur"); }) ==
+          Production::Produced);
+  const auto stamp = test::fs::last_write_time(entry.destination);
+  test::write_file(entry.destination, "moteuR");
+  test::fs::last_write_time(entry.destination, stamp);
+  const auto refused = produce_once(entry, [](const auto&) -> std::expected<void, kirari::Refusal> {
+    return kirari::refuse(RefusalCode::FieldMissing, "aucun producteur autorisé");
+  });
+  CHECK_FALSE(refused);
+  if (!refused) CHECK(refused.error().code == RefusalCode::FieldMissing);
+}
+
+TEST_CASE("Cache certifié : une publication sans reçu écrit ne rend pas un succès",
+          "[prepare][cache][certified-cache]") {
+  test::TempDir dir;
+  const CacheEntry entry{.destination = dir / "certifie.engine", .require_digest = true};
+  test::fs::create_directory(entry.digest_file());  // interdit le renommage atomique du reçu
+  const auto produced =
+      produce_once(entry, [](const auto& output) { return write_output(output, "moteur"); });
+  CHECK_FALSE(produced);
+  CHECK(test::fs::is_directory(entry.digest_file()));
+}
