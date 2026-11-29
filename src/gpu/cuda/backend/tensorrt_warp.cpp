@@ -151,6 +151,13 @@ std::expected<void, Refusal> TensorRtBackend::warp_blend_poses_ring(const Tensor
   return warp(a, b, motion, Poses{.keep = true, .previous = previous}, t, Target{.ring = &ring});
 }
 
+void TensorRtBackend::invalidate_warp_pack(std::span<const std::uintptr_t> writes) {
+  if (warp_rgb_memory_ == nullptr || writes.empty()) return;
+  for (auto& source : warp_rgb_sources_) {
+    if (source.handle != 0 && std::ranges::find(writes, source.handle) != writes.end()) source = {};
+  }
+}
+
 std::expected<bool, Refusal> TensorRtBackend::alloc_warp_pack() {
   if (warp_rgb_memory_ != nullptr) return true;
   const auto result = cudaMallocAsync(&warp_rgb_memory_, 2 * kPackedPixels * sizeof(uint2), stream_);
