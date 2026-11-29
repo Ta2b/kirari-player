@@ -166,7 +166,7 @@ std::filesystem::path conv_hint_path(std::filesystem::path mix_path) {
 std::vector<GmfssConvTuned> read_conv_hints(const std::filesystem::path& hint_path) {
   if (hint_path.empty()) return {};
   std::ifstream file(conv_hint_path(hint_path), std::ios::binary);
-  std::string text(64 * 1024, '\0');
+  std::string text(std::size_t{64} * 1024, '\0');
   file.read(text.data(), static_cast<std::streamsize>(text.size()));
   if (!file.eof() || file.bad()) return {};
   text.resize(static_cast<std::size_t>(file.gcount()));
