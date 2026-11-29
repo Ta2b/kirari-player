@@ -58,8 +58,8 @@ std::expected<Artifact, Refusal> TensorRtBackend::build_gmfss_pair(const ModelSp
     const GmfssFusedKey direct{.height = h, .width = w, .engines = {kGmfssCudaTag, model.sha256}};
     return Artifact{.cache_key = gmfss_pair_artifact_key(direct), .path = model.onnx_path};
   }
-  auto engines = build_gmfss_pieces(model.onnx_path.parent_path(), manifest->pieces, manifest->digests,
-                                    expected, false, progress);
+  auto engines = build_gmfss_pieces(model.onnx_path.parent_path(), manifest->pieces, manifest->digests, h, w,
+                                    &manifest->cut, progress);
   if (!engines) return std::unexpected(std::move(engines.error()));
   const GmfssFusedKey key{.height = h, .width = w, .engines = std::move(*engines)};
   return Artifact{.cache_key = gmfss_pair_artifact_key(key), .path = model.onnx_path};

@@ -13,6 +13,7 @@
 #include "gpu/cuda/backend/cuda_status.h"
 #include "gpu/cuda/backend/fused_trial_refusal.h"
 #include "gpu/cuda/backend/gmfss_fused_engine.h"
+#include "gpu/cuda/backend/gmfss_pair_engine.h"
 #include "gpu/cuda/backend/gmfss_trial.h"
 #include "gpu/cuda/backend/tensorrt_backend.h"
 #include "prepare/gmfss_fused.h"
@@ -100,17 +101,17 @@ std::expected<std::unique_ptr<GmfssFusedEngine>, Refusal> load_direct_fusion(
 
 std::expected<std::vector<std::string>, Refusal> TensorRtBackend::build_gmfss_pieces(
     const std::filesystem::path& dir, std::span<const std::string> pieces,
-    std::span<const std::string> digests, const Shape& shape, bool second_tuned, Progress& progress) {
-  const prepare::EngineCheck check =
-      [this](const std::filesystem::path& engine) -> std::expected<void, Refusal> {
-    if (auto ok = bind(); !ok) return ok;
-    auto loaded = TrtEngine::load(*runtime_, engine);
-    if (!loaded) return std::unexpected(std::move(loaded.error()));
-    return {};
-  };
+    std::span<const std::string> digests, int h, int w, const prepare::GmfssPairCut* cut,
+    Progress& progress) {
+  const bool pair = cut != nullptr;
+  const Shape shape =
+      pair ? Shape{.dims = {1, 6, 2 * std::int64_t{h}, 2 * std::int64_t{w}}} : Shape{.dims = {1, 3, h, w}};
+  const ShapeSet shapes{.min = shape, .opt = shape, .max = shape};
   std::vector<std::string> engines;
   const std::size_t count = pieces.size();
-  for (std::size_t i = 0; i < count && i < digests.size(); ++i) {
+  if (count != 2 || digests.size() != count)
+    return refuse(RefusalCode::GraphInvalid, "GMFSS natif : empreintes du manifeste");
+  for (std::size_t i = 0; i < count; ++i) {
     const std::filesystem::path onnx = dir / core::path_from_utf8(pieces[i]);
     auto sha = prepare::sha256_file_known(onnx);
     if (!sha) return std::unexpected(std::move(sha.error()));
@@ -122,7 +123,20 @@ std::expected<std::vector<std::string>, Refusal> TensorRtBackend::build_gmfss_pi
                           .onnx_path = onnx,
                           .sha256 = *sha,
                           .precision = TensorType::F16,
-                          .tuned = second_tuned && i != 0};
+                          .tuned = !pair && i != 0};
+    const auto config = trtexec_config(piece.sha256);
+    const prepare::EngineCheck check =
+        [&](const std::filesystem::path& engine) -> std::expected<void, Refusal> {
+      if (auto ok = bind(); !ok) return ok;
+      auto loaded = TrtEngine::load(*runtime_, engine);
+      if (!loaded) return std::unexpected(std::move(loaded.error()));
+      auto contract = pair ? GmfssPairEngine::check_piece(**loaded, h, w, i == 0 ? nullptr : cut)
+                           : GmfssFusedEngine::check_piece(**loaded, h, w, i != 0);
+      if (!contract)
+        return refuse(RefusalCode::ModelMismatch,
+                      "GMFSS : contrat du plan préconstruit différent : " + contract.error().detail);
+      return check_plan_source(**loaded, piece, config.input_name, shapes);
+    };
     Progress part{.report =
                       [&progress, i, count](float fraction, const std::string& stage) {
                         if (!progress.report) return;
@@ -130,13 +144,11 @@ std::expected<std::vector<std::string>, Refusal> TensorRtBackend::build_gmfss_pi
                                         std::format("GMFSS natif {}/{} : {}", i + 1, count, stage));
                       },
                   .stop = progress.stop};
-    const prepare::TrtexecBuilder builder(trtexec_config(piece.sha256), check);
-    auto built = builder.build(piece, ShapeSet{.min = shape, .opt = shape, .max = shape}, part);
+    const prepare::TrtexecBuilder builder(config, check, check);
+    auto built = builder.build(piece, shapes, part);
     if (!built) return std::unexpected(std::move(built.error()));
     engines.push_back(core::to_utf8(built->path.filename()));
   }
-  if (engines.size() != count)
-    return refuse(RefusalCode::GraphInvalid, "GMFSS natif : empreintes du manifeste");
   return engines;
 }
 
@@ -159,8 +171,8 @@ std::expected<Artifact, Refusal> TensorRtBackend::build_gmfss_fused(const ModelS
     const GmfssFusedKey direct{.height = h, .width = w, .engines = {kGmfssCudaTag, model.sha256}};
     return Artifact{.cache_key = gmfss_fused_artifact_key(direct), .path = model.onnx_path};
   }
-  auto engines = build_gmfss_pieces(model.onnx_path.parent_path(), manifest->pieces, manifest->digests,
-                                    expected, true, progress);
+  auto engines = build_gmfss_pieces(model.onnx_path.parent_path(), manifest->pieces, manifest->digests, h, w,
+                                    nullptr, progress);
   if (!engines) return std::unexpected(std::move(engines.error()));
   const GmfssFusedKey key{.height = h, .width = w, .engines = std::move(*engines)};
   return Artifact{.cache_key = gmfss_fused_artifact_key(key), .path = model.onnx_path};

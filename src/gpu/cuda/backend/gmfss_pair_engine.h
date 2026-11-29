@@ -34,6 +34,11 @@ class GmflowPairFlowNet;
 
 class GmfssPairEngine final : public Engine {
  public:
+  // Contrat des liaisons de la paire entière (cut nul) ou du flot. map, si fourni, reçoit les
+  // indices de sortie dans l'ordre attendu par les noyaux. Même contrôle à l'import et au chargement.
+  static std::expected<void, Refusal> check_piece(const TrtEngine& engine, int height, int width,
+                                                  const prepare::GmfssPairCut* cut,
+                                                  std::span<std::size_t> map = {});
   // Les deux moteurs du cache, de formes vérifiées (la fusion à key.height × key.width, les images au
   // double) ; cut : les noms des sorties du flot, relus dans le manifeste.
   static std::expected<std::unique_ptr<GmfssPairEngine>, Refusal> load(

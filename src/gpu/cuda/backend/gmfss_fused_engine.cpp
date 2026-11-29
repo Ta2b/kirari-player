@@ -61,6 +61,31 @@ GmfssFusedEngine::~GmfssFusedEngine() {
   if (rife_ != nullptr) static_cast<void>(cudaFree(rife_));
 }
 
+std::expected<void, Refusal> GmfssFusedEngine::check_piece(const TrtEngine& engine, int h, int w, bool ifnet,
+                                                           std::span<std::size_t> map) {
+  const auto bad = [](std::string_view what) {
+    return refuse(RefusalCode::ShapeInvalid, std::format("GMFSS natif : {} de forme inattendue", what));
+  };
+  const std::size_t count = ifnet ? std::size_t{3} : static_cast<std::size_t>(kInputs);
+  if (engine.input_names().size() != count || !engine.static_inputs() || !planar(engine) ||
+      (!map.empty() && map.size() != count))
+    return bad("moteurs");
+  for (std::size_t i = 0; i < count; ++i) {
+    auto at = find_input(engine, kNames[i]);
+    if (!at) return std::unexpected(std::move(at.error()));
+    if (engine.input_shape(*at) != expected_shape(i, h, w)) return bad(kNames[i]);
+    if (!map.empty()) {
+      if (ifnet)
+        map[*at] = i;
+      else
+        map[i] = *at;
+    }
+  }
+  const std::int64_t scale = ifnet ? 1 : 2;
+  if (engine.output_shape(0) != Shape{.dims = {1, 3, scale * h, scale * w}}) return bad("sortie");
+  return {};
+}
+
 std::expected<std::unique_ptr<GmfssFusedEngine>, Refusal> GmfssFusedEngine::load(
     nvinfer1::IRuntime& runtime, const std::filesystem::path& cache_dir, const GmfssFusedKey& key,
     const std::shared_ptr<SharedActivations>& shared) {
@@ -74,30 +99,10 @@ std::expected<std::unique_ptr<GmfssFusedEngine>, Refusal> GmfssFusedEngine::load
   if (!ifnet) return std::unexpected(std::move(ifnet.error()));
   engine->full_ = std::move(*full);
   engine->ifnet_ = std::move(*ifnet);
-  const TrtEngine& f = *engine->full_;
-  const TrtEngine& r = *engine->ifnet_;
-  const auto bad = [](std::string_view what) {
-    return refuse(RefusalCode::ShapeInvalid, std::format("GMFSS natif : {} de forme inattendue", what));
-  };
-  if (f.input_names().size() != kInputs || r.input_names().size() != 3 || !planar(f) || !planar(r))
-    return bad("moteurs");
-  for (std::size_t i = 0; i < kInputs; ++i) {
-    auto at = find_input(f, kNames[i]);
-    if (!at) return std::unexpected(std::move(at.error()));
-    engine->at_[i] = *at;
-    if (!(f.input_shape(*at) == expected_shape(i, key.height, key.width))) return bad(kNames[i]);
-  }
-  for (std::size_t j = 0; j < 3; ++j) {
-    const auto found = std::ranges::find(kNames.begin(), kNames.begin() + 3, r.input_names()[j]);
-    if (found == kNames.begin() + 3) return bad("IFNet (entrées)");
-    const auto input = static_cast<std::size_t>(found - kNames.begin());
-    engine->ifnet_from_[j] = input;
-    if (!(r.input_shape(j) == expected_shape(input, key.height, key.width))) return bad("IFNet (entrées)");
-  }
-  if (!(f.output_shape(0) ==
-        Shape{.dims = {1, 3, 2 * std::int64_t{key.height}, 2 * std::int64_t{key.width}}}))
-    return bad("sortie");
-  if (!(r.output_shape(0) == Shape{.dims = {1, 3, key.height, key.width}})) return bad("IFNet (sortie)");
+  if (auto ok = check_piece(*engine->full_, key.height, key.width, false, engine->at_); !ok)
+    return std::unexpected(std::move(ok.error()));
+  if (auto ok = check_piece(*engine->ifnet_, key.height, key.width, true, engine->ifnet_from_); !ok)
+    return std::unexpected(std::move(ok.error()));
   const auto bytes =
       std::size_t{3} * static_cast<std::size_t>(key.height) * static_cast<std::size_t>(key.width) * 2;
   if (auto ok = cuda_check(cudaMalloc(&engine->rife_, bytes), "GMFSS natif : image de l'IFNet"); !ok) {
