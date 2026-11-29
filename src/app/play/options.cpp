@@ -154,7 +154,7 @@ constexpr std::string_view kTrialOptions[]{
     "--effect-mask-view", "--pause-at", "--span-tiles", "--tfix-native", "--no-scene-map",
     "--effect-highlights", "--no-rife-native", "--nvof-roundtrip", "--fused-layers",
     "--span-fp8-native-blocks", "--gmfss-feature-reuse", "--no-gmfss-feature-reuse",
-    "--gmfss-budget", "--nvof-layer-guard"};
+    "--gmfss-budget", "--nvof-layer-guard", "--trt-cache-only"};
 // clang-format on
 
 bool is_trial(std::string_view arg) {
@@ -221,6 +221,7 @@ constexpr Flag kFlags[]{
     {"--no-gmfss-feature-reuse", &PlayOptions::gmfss_feature_reuse, false},
     {"--tfix-native", &PlayOptions::tfix_native, true},
     {"--no-tfix-fused", &PlayOptions::temporal_fix_fused, false},
+    {"--trt-cache-only", &PlayOptions::trt_cache_only, true},
     {"--rife-warm", &PlayOptions::rife_warm, true},
     {"--rife-encode-all", &PlayOptions::rife_encode_all, true},
     {"--rife-at-slot", &PlayOptions::rife_at_slot, true},

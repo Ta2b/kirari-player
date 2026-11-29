@@ -56,8 +56,8 @@ struct WarpBlendParams;
 class TensorRtBackend final : public Backend, public KernelOps {
  public:
   // trtexec : le constructeur de moteurs livré avec le backend.
-  static std::expected<std::unique_ptr<TensorRtBackend>, Refusal> create(const BackendInit& init,
-                                                                         std::filesystem::path trtexec);
+  static std::expected<std::unique_ptr<TensorRtBackend>, Refusal> create(
+      const BackendInit& init, std::filesystem::path trtexec, std::span<const PrebuiltPlan> plans = {});
   ~TensorRtBackend() override;
   TensorRtBackend(const TensorRtBackend&) = delete;
   TensorRtBackend& operator=(const TensorRtBackend&) = delete;
@@ -393,8 +393,10 @@ class TensorRtBackend final : public Backend, public KernelOps {
   bool tfix_native_ = false;  // convolutions de TemporalFix fusionné par les noyaux natifs (kTrialTfixNative)
   bool warp_l2_ = false;      // kTrialWarpL2 (--warp-l2, essai) : le flot du warp en L2 persistant
   std::optional<std::size_t> l2_persisting_;  // persisting_l2, une fois
+  bool cache_only_ = false;
   std::filesystem::path trtexec_;
   std::string trtexec_sha256_;  // relevé à create (A05-05)
+  std::shared_ptr<const std::vector<PrebuiltPlan>> prebuilt_plans_;
   BackendLog log_;
   cudaStream_t stream_ = nullptr;  // la file de la voie courante, l'une de streams_
  public:

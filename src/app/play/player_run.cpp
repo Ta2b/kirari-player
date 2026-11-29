@@ -362,8 +362,10 @@ std::expected<std::optional<Reopen>, Refusal> run_chain(Player& p, PlaySettings 
       c.model
           ? make_span_prepare(
                 p.library,
-                gpu::BackendInit{
-                    .render = &p.screen.device(), .cache_dir = p.paths.engines, .log = backend_log()},
+                gpu::BackendInit{.render = &p.screen.device(),
+                                 .cache_dir = p.paths.engines,
+                                 .log = backend_log(),
+                                 .trials = p.options.trt_cache_only ? gpu::kTrialTrtCacheOnly : 0U},
                 fp8_facts.capability, c.model->path, paths::derived_models(p.paths), p.options.file,
                 fp8_reason, span_still_reduce(work.width, work.height, settings.downscale),
                 SpanFp8Context{.gpu_arch = c.backend ? c.backend->capabilities().gpu_arch : std::string(),

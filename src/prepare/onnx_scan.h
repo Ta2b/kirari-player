@@ -48,6 +48,9 @@ std::expected<std::vector<std::string>, Refusal> onnx_external_locations(std::sp
 
 std::expected<OnnxSummary, Refusal> scan_onnx(std::span<const std::byte> model);
 
+// Sorties du graphe principal, dans l'ordre des ValueInfoProto et avec les dimensions déclarées.
+std::expected<std::vector<OnnxInput>, Refusal> onnx_declared_outputs(std::span<const std::byte> model);
+
 // L'empreinte (SHA-256 du type, des dimensions et des octets) de chaque initialiseur de ce nom du graphe
 // principal. Un nom absent n'y figure pas. Sert à savoir si deux noms portent les mêmes poids (C04-05).
 std::expected<std::map<std::string, std::string, std::less<>>, Refusal> initializer_digests(

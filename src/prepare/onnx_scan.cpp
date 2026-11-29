@@ -234,6 +234,26 @@ std::expected<OnnxSummary, Refusal> scan_onnx(Bytes model) {
   return summary;
 }
 
+std::expected<std::vector<OnnxInput>, Refusal> onnx_declared_outputs(Bytes model) {
+  std::vector<OnnxInput> outputs;
+  Reader top(model);
+  Field field;
+  while (top.next(field)) {
+    if (!field.delimited || field.number != 7) continue;
+    Reader graph(field.payload);
+    Field item;
+    while (graph.next(item)) {
+      if (!item.delimited || item.number != 12) continue;  // GraphProto.output
+      OnnxInput output;
+      if (!read_input(item.payload, output)) return malformed("sortie ONNX malformée");
+      outputs.push_back(std::move(output));
+    }
+    if (!graph.ok()) return malformed("graphe ONNX malformé");
+  }
+  if (!top.ok() || outputs.empty()) return malformed("ONNX sans sorties déclarées");
+  return outputs;
+}
+
 std::expected<std::map<std::string, std::string, std::less<>>, Refusal> initializer_digests(
     Bytes model, const std::set<std::string, std::less<>>& names) {
   std::map<std::string, std::string, std::less<>> digests;

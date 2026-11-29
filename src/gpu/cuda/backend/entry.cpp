@@ -9,6 +9,7 @@
 #include <filesystem>
 #include <format>
 #include <mutex>
+#include <span>
 #include <string>
 
 #include "core/thread.h"
@@ -16,6 +17,7 @@
 #include "gpu/cuda/backend/tensorrt_backend.h"
 #include "gpu/guarded_backend.h"
 #include "gpu/module_logs.h"
+#include "gpu/prebuilt_plan.h"
 #include "prepare/trtexec_command.h"
 
 namespace {
@@ -84,8 +86,10 @@ extern "C" KIRARI_BACKEND_EXPORT std::uint64_t kirari_backend_layout() noexcept 
   return kirari::gpu::kBackendLayout;
 }
 
-extern "C" KIRARI_BACKEND_EXPORT kirari::gpu::Backend* kirari_backend_create(
-    int abi, const kirari::gpu::BackendInit* init) noexcept {
+namespace {
+
+kirari::gpu::Backend* create_backend(int abi, const kirari::gpu::BackendInit* init,
+                                     std::span<const kirari::gpu::PrebuiltPlan> plans) noexcept {
   if (init == nullptr) return nullptr;
   if (abi != kirari::gpu::kBackendAbi) {
     tell(init,
@@ -96,7 +100,9 @@ extern "C" KIRARI_BACKEND_EXPORT kirari::gpu::Backend* kirari_backend_create(
   try {
     // Les canaux de la bibliothèque (prepare, tensorrt) vers le journal du lecteur, comme pour Vulkan.
     kirari::gpu::route_module_logs(init->log);
-    auto backend = kirari::gpu::cuda::TensorRtBackend::create(*init, trtexec_path());
+    const auto trtexec =
+        (init->trials & kirari::gpu::kTrialTrtCacheOnly) != 0 ? std::filesystem::path{} : trtexec_path();
+    auto backend = kirari::gpu::cuda::TensorRtBackend::create(*init, trtexec, plans);
     if (!backend) {
       tell(init, std::move(backend.error()));
       return nullptr;
@@ -106,6 +112,20 @@ extern "C" KIRARI_BACKEND_EXPORT kirari::gpu::Backend* kirari_backend_create(
     tell(init, kirari::refusal_from_exception(kirari::RefusalCode::LibraryUnavailable, "backend tensorrt"));
     return nullptr;
   }
+}
+
+}  // namespace
+
+extern "C" KIRARI_BACKEND_EXPORT kirari::gpu::Backend* kirari_backend_create(
+    int abi, const kirari::gpu::BackendInit* init) noexcept {
+  return create_backend(abi, init, {});
+}
+
+extern "C" KIRARI_BACKEND_EXPORT kirari::gpu::Backend* kirari_backend_create_prebuilt_v1(
+    int abi, const kirari::gpu::BackendInit* init, const kirari::gpu::PrebuiltPlan* plans,
+    std::size_t count) noexcept {
+  if (plans == nullptr && count != 0) return nullptr;
+  return create_backend(abi, init, std::span<const kirari::gpu::PrebuiltPlan>(plans, count));
 }
 
 extern "C" KIRARI_BACKEND_EXPORT void kirari_backend_destroy(kirari::gpu::Backend* backend) noexcept {

@@ -482,8 +482,9 @@ std::expected<std::shared_ptr<BackendLibrary>, Refusal> open_backend(const Engin
   // pompée (P2.12).
   // Des copies : la croix laisse ce thread à son sort, l'appelant rend la main (pumped_task.h).
   auto library = run_pumped<std::shared_ptr<BackendLibrary>>(
-      "backend", [within = backends_within(candidates, engines), probe] {
-        return BackendLibrary::choose(within, probe);
+      "backend",
+      [within = backends_within(candidates, engines), probe, update_state = paths::update_state(paths.data)] {
+        return BackendLibrary::choose(within, probe, update_state);
       });
   // Un moteur préféré qui refuse l'appareil laisse sa place sans bruit : sa raison va au journal.
   // Le module avec le dossier de sa version (<moteurs>/<moteur>/<version>/<module>) : quel paquet est
@@ -530,8 +531,10 @@ std::expected<bool, Refusal> handle_engine_change(Player& p, const EngineChange&
     return false;
   }
   show_loading(p.screen, p.ui, i18n::ui_tr("Loading the engine"));
-  const gpu::BackendInit probe{
-      .render = &p.screen.device(), .cache_dir = p.paths.engines, .log = backend_log()};
+  const gpu::BackendInit probe{.render = &p.screen.device(),
+                               .cache_dir = p.paths.engines,
+                               .log = backend_log(),
+                               .trials = p.options.trt_cache_only ? gpu::kTrialTrtCacheOnly : 0U};
   // Le module en service remplacé par l'écran des moteurs (mise à jour) : le nouveau ne se chargerait pas
   // dans ce processus, le lecteur se relance.
   if (p.library->replaced_on_disk() && p.paths.relaunch != nullptr) {
