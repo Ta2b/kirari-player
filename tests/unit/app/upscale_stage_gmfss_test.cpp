@@ -6,6 +6,7 @@
 #include <cstdint>
 #include <format>
 #include <mutex>
+#include <optional>
 #include <string>
 #include <thread>
 #include <utility>
@@ -83,23 +84,32 @@ TEST_CASE("Étage gpu : GMFSS seul, la fusion à chaque instant, la paire une fo
 TEST_CASE("Étage gpu : GMFSS seul n'anticipe pas derrière l'horloge et reprend à la demande",
           "[app][stage][gmfss]") {
   const bool relock = GENERATE(false, true);
+  // À la seconde valeur, la source droite (160 ms) reste future, mais le milieu (140 ms)
+  // serait en retard avec la période de sortie (20 ms). L'horloge ne doit pas anticiper cette paire.
+  const std::int64_t expired_media = GENERATE(5 * kPeriodUs, 3 * kPeriodUs + kPeriodUs / 8);
+  CAPTURE(relock, expired_media);
   Rig rig;
   GmfssEngines gmfss;
   struct ClockOnFusion final : MasterClock {
-    ClockOnFusion(const test::FakeBackend& gpu, bool relocks) : backend(gpu), relock(relocks) {}
+    ClockOnFusion(const test::FakeBackend& gpu, bool relocks, std::int64_t expired_at)
+        : backend(gpu), relock(relocks), expired_media(expired_at) {}
     const test::FakeBackend& backend;
     bool relock;
+    std::int64_t expired_media;
     mutable bool advanced = false;
+    mutable std::optional<std::size_t> pairs_at_relock;
     ClockSnapshot snapshot() const override {
       const bool expired =
           backend.count("engine gmfss_fusion") >= 2 && (!relock || !std::exchange(advanced, true));
-      return {.media_us = expired ? 5 * kPeriodUs : 0,
+      if (relock && advanced && !expired && !pairs_at_relock)
+        pairs_at_relock = backend.count("engine gmfss_pair");
+      return {.media_us = expired ? expired_media : 0,
               .host_us = host_now_us(),
               .rate = 1.0,
               .epoch = 0,
               .valid = true};
     }
-  } clock{rig.backend, relock};
+  } clock{rig.backend, relock, expired_media};
   UpscaleSetup s = rig.setup(true, Factor{.num = 2, .den = 1}, 1);
   s.rife = nullptr;
   s.clock = &clock;
@@ -120,6 +130,12 @@ TEST_CASE("Étage gpu : GMFSS seul n'anticipe pas derrière l'horloge et reprend
   CHECK(shape_of(rig.sink.frames()) == expected);
   CHECK(rig.backend.count("engine gmfss_pair") == (relock ? 3 : 2));
   CHECK(rig.backend.count("engine gmfss_fusion") == (relock ? 3 : 2));
+  if (relock) {
+    // Au recalage, la troisième paire n'a pas été calculée : elle est reprise à la demande.
+    REQUIRE(clock.pairs_at_relock);
+    CHECK(*clock.pairs_at_relock == 2);
+  }
+  CHECK(rig.backend.count("engine rife") == 0);
   CHECK(rig.reported().empty());
 }
 
@@ -154,6 +170,36 @@ TEST_CASE("Étage gpu : GMFSS seul en Instantané attend le verdict avant de lan
   CHECK(shape_of(rig.sink.frames()) == expected);
   CHECK(rig.backend.count("engine gmfss_pair") == (expires ? 0 : 1));
   CHECK(rig.backend.count("engine gmfss_fusion") == (expires ? 0 : 1));
+  CHECK(rig.reported().empty());
+}
+
+TEST_CASE("Étage gpu : GMFSS en Instantané reprend à la demande après une grille sans intermédiaire",
+          "[app][stage][gmfss][free]") {
+  Rig rig;
+  HeldClock clock;
+  GmfssEngines gmfss;
+  auto s = rig.setup(true, Factor{.num = 2, .den = 1}, 1);
+  s.rife = nullptr;
+  s.clock = &clock;
+  s.late_fate = true;
+  s.gmfss = gmfss.setup(GmfssUse::Only);
+  rig.live->set_free(true, kPeriodUs / 2, host_now_us());
+  rig.start(std::move(s), &clock);
+  rig.feed(1, 1);
+  REQUIRE(rig.collect(1));
+  clock.hold(3 * kPeriodUs / 2);
+  rig.feed(2, 2);
+  REQUIRE(rig.collect(2));  // La source peut être écrite, mais la grille n'a pas d'instant interpolé.
+  CHECK(rig.backend.count("engine gmfss_pair") == 0);
+  CHECK(rig.backend.count("engine gmfss_fusion") == 0);
+  clock.hold(0);
+  rig.feed(3, 3);
+  REQUIRE(rig.collect(4));
+  rig.stage.reset();
+  CHECK(shape_of(rig.sink.frames()) == std::vector<std::string>{"1", "2", "2-3", "3"});
+  CHECK(rig.backend.gmfss_pairs() == std::vector<std::pair<std::uint32_t, std::uint32_t>>{{2, 3}});
+  CHECK(rig.backend.count("engine gmfss_fusion") == 1);
+  CHECK(rig.backend.count("engine rife") == 0);
   CHECK(rig.reported().empty());
 }
 

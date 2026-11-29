@@ -352,6 +352,11 @@ reprise tardive et 138 fusions. La fusion reste possible à la demande après un
 Le contrôle du binaire final avec l'option activée a évité 25 avances, repris une avance tardive et
 rendu 137 fusions.
 
+Le garde-fou de la grille fixe est désormais appliqué sans option expérimentale. Il ne modifie ni les
+instants demandés ni les calculs de GMFSS : une paire dont tous les intermédiaires sont déjà hors
+échéance n'est pas anticipée mais reste calculable à la demande si l'horloge se recale. En Instantané,
+le lecteur attend déjà la décision sur l'instant avant de lancer la fusion ; ce garde-fou n'y change rien.
+
 Dans un A/B/B/A Wayland sur une source 48 i/s interpolée à ×2, la garde avec prévision a éliminé
 29–36 reprises tardives et ramené le p95 des intervalles d'affichage de 66,7–71,5 à 54,6 ms. La
 cadence des images nouvelles est passée de 28,8–29,8 à 27,7–28,3 i/s. Le résultat dépend de la
