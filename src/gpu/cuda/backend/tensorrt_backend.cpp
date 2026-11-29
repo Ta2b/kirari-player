@@ -450,6 +450,15 @@ prepare::TrtexecConfig TensorRtBackend::trtexec_config(std::string_view model_sh
   return config;
 }
 
+std::expected<void, Refusal> TensorRtBackend::check_plan_source(const TrtEngine& engine,
+                                                                const ModelSpec& model,
+                                                                std::string_view input_name,
+                                                                const ShapeSet& shapes) const {
+  const auto source = prepare::read_model(model, input_name);
+  if (!source) return std::unexpected(source.error());
+  return check_imported_full_plan(engine, *source, shapes);
+}
+
 std::expected<Artifact, Refusal> TensorRtBackend::build(const ModelSpec& model, const ShapeSet& shapes,
                                                         Progress& progress) {
   // Une variante du SPAN en paquet de poids FP8 : pas de trtexec, les noyaux CUTLASS la lisent telle quelle.
@@ -474,9 +483,7 @@ std::expected<Artifact, Refusal> TensorRtBackend::build(const ModelSpec& model, 
     if (auto ok = bind(); !ok) return ok;
     auto loaded = TrtEngine::load(*runtime_, path);
     if (!loaded) return std::unexpected(std::move(loaded.error()));
-    const auto source = prepare::read_model(model, config.input_name);
-    if (!source) return std::unexpected(source.error());
-    return check_imported_full_plan(**loaded, *source, shapes);
+    return check_plan_source(**loaded, model, config.input_name, shapes);
   };
   return prepare::TrtexecBuilder(config, {}, check).build(model, shapes, progress);
 }

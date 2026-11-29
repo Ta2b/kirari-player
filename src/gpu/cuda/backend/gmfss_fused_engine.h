@@ -33,6 +33,10 @@ class SharedActivations;
 
 class GmfssFusedEngine final : public Engine {
  public:
+  // Contrat de liaison de la fusion entière ou de l'IFNet. map reçoit les indices d'entrée :
+  // ordre canonique → moteur (fusion), moteur → ordre canonique (IFNet).
+  static std::expected<void, Refusal> check_piece(const TrtEngine& engine, int height, int width, bool ifnet,
+                                                  std::span<std::size_t> map = {});
   // Les deux moteurs du cache, de formes vérifiées (entrées de la fusion à key.height × key.width).
   static std::expected<std::unique_ptr<GmfssFusedEngine>, Refusal> load(
       nvinfer1::IRuntime& runtime, const std::filesystem::path& cache_dir, const GmfssFusedKey& key,

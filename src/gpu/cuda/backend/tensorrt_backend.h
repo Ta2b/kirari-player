@@ -37,6 +37,10 @@ namespace nvinfer1 {
 class IRuntime;
 }
 
+namespace kirari::prepare {
+struct GmfssPairCut;
+}
+
 namespace kirari::gpu::cuda {
 
 class TrtLog;
@@ -50,6 +54,7 @@ class RifeFusedEngine;
 class DrbaFusedEngine;
 class GmfssFusedEngine;
 class GmfssPairEngine;
+class TrtEngine;
 struct IngestParams;
 struct WarpBlendParams;
 
@@ -260,14 +265,17 @@ class TensorRtBackend final : public Backend, public KernelOps {
   std::expected<std::unique_ptr<Engine>, Refusal> load_gmfss_pair(const Artifact& artifact);
   std::expected<void, Refusal> enqueue_gmfss_pair(GmfssPairEngine& engine, std::span<const Tensor> inputs,
                                                   std::span<Tensor> outputs);
-  // Les morceaux d'un manifeste de GMFSS (dossier dir), chacun vérifié par son empreinte puis construit par
-  // trtexec à la forme fixe shape (le second avec les réglages de RIFE si second_tuned) : les noms des
-  // fichiers du cache, dans l'ordre des morceaux.
+  // Les morceaux du manifeste GMFSS, paire (cut non nul) ou fusion. Même contrat de liaison à l'import
+  // et au chargement ; l'IFNet de la fusion prend les réglages de RIFE.
   std::expected<std::vector<std::string>, Refusal> build_gmfss_pieces(const std::filesystem::path& dir,
                                                                       std::span<const std::string> pieces,
                                                                       std::span<const std::string> digests,
-                                                                      const Shape& shape, bool second_tuned,
+                                                                      int height, int width,
+                                                                      const prepare::GmfssPairCut* cut,
                                                                       Progress& progress);
+  // Liaison au graphe source : noms, type, dimensions déclarées et profil attendu.
+  std::expected<void, Refusal> check_plan_source(const TrtEngine& engine, const ModelSpec& model,
+                                                 std::string_view input_name, const ShapeSet& shapes) const;
   // Le seuil de l'essai des réseaux natifs de GMFSS contre TensorRT FP16 (docs/gmfss-natif.md) ; la séance
   // finale vise 50 dB.
   static constexpr double kGmfssNativeMinDb = 45.0;

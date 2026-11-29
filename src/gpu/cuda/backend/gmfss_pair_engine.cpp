@@ -66,6 +66,39 @@ GmfssPairEngine::~GmfssPairEngine() {
   if (metric_in_ != nullptr) static_cast<void>(cudaFree(metric_in_));
 }
 
+std::expected<void, Refusal> GmfssPairEngine::check_piece(const TrtEngine& engine, int h, int w,
+                                                          const prepare::GmfssPairCut* cut,
+                                                          std::span<std::size_t> map) {
+  const auto bad = [](std::string_view what) {
+    return refuse(RefusalCode::ShapeInvalid, std::format("GMFSS natif : {} de forme inattendue", what));
+  };
+  const std::size_t count = cut ? kFlowOutputs : kOutputs;
+  const Shape frames{.dims = {1, 2 * kImagePlanes, 2 * std::int64_t{h}, 2 * std::int64_t{w}}};
+  if (engine.input_names().size() != 1 || engine.output_names().size() != count || !engine.static_inputs() ||
+      !planar(engine) || engine.input_names()[0] != "frames" || engine.input_shape(0) != frames ||
+      (!map.empty() && map.size() != count))
+    return bad("paire ou flot");
+  std::array<bool, kOutputs> seen{};
+  for (std::size_t j = 0; j < count; ++j) {
+    const bool flow_j = cut && j >= 1 && j <= prepare::kGmfssPairFlows;
+    const std::string_view name = !cut     ? kOutputNames[j]
+                                  : j == 0 ? std::string_view(cut->metric_input)
+                                  : flow_j ? std::string_view(cut->flows[j - 1])
+                                           : kOutputNames[j - 1 - prepare::kGmfssPairFlows];
+    auto at = find_name(engine.output_names(), name, cut ? "du flot" : "de la paire");
+    if (!at) return std::unexpected(std::move(at.error()));
+    if (seen[*at]) return bad(name);
+    seen[*at] = true;
+    const Shape want = !cut     ? output_shape_of(j, h, w)
+                       : j == 0 ? planes_at(prepare::kGmfssMetricPlanes, h, w, 0)
+                       : flow_j ? planes_at(kFlowPlanes, h, w, static_cast<int>((j - 1) % 3))
+                                : planes_at(kImagePlanes, h, w, 0);
+    if (engine.output_shape(*at) != want) return bad(name);
+    if (!map.empty()) map[j] = *at;
+  }
+  return {};
+}
+
 std::expected<std::unique_ptr<GmfssPairEngine>, Refusal> GmfssPairEngine::load(
     nvinfer1::IRuntime& runtime, const std::filesystem::path& cache_dir, const GmfssFusedKey& key,
     const prepare::GmfssPairCut& cut, const std::shared_ptr<SharedActivations>& shared, bool feature_reuse) {
@@ -82,36 +115,10 @@ std::expected<std::unique_ptr<GmfssPairEngine>, Refusal> GmfssPairEngine::load(
   if (!flow) return std::unexpected(std::move(flow.error()));
   engine->full_ = std::move(*full);
   engine->flow_ = std::move(*flow);
-  const TrtEngine& f = *engine->full_;
-  const TrtEngine& r = *engine->flow_;
-  const auto bad = [](std::string_view what) {
-    return refuse(RefusalCode::ShapeInvalid, std::format("GMFSS natif : {} de forme inattendue", what));
-  };
-  const Shape frames{.dims = {1, 2 * kImagePlanes, 2 * std::int64_t{h}, 2 * std::int64_t{w}}};
-  if (f.input_names().size() != 1 || r.input_names().size() != 1 || f.output_names().size() != kOutputs ||
-      r.output_names().size() != kFlowOutputs || !planar(f) || !planar(r) || !(f.input_shape(0) == frames) ||
-      !(r.input_shape(0) == frames))
-    return bad("paire ou flot");
-  for (std::size_t o = 0; o < kOutputs; ++o) {
-    auto at = find_name(f.output_names(), kOutputNames[o], "de la paire");
-    if (!at) return std::unexpected(std::move(at.error()));
-    engine->at_[o] = *at;
-    if (!(f.output_shape(*at) == output_shape_of(o, h, w))) return bad(kOutputNames[o]);
-  }
-  // Le flot : l'entrée du MetricNet, les six flots (rangés k · 3 + l - 1), half0, half1.
-  for (std::size_t j = 0; j < kFlowOutputs; ++j) {
-    const bool flow_j = j >= 1 && j <= prepare::kGmfssPairFlows;
-    const std::string_view name = j == 0   ? std::string_view(cut.metric_input)
-                                  : flow_j ? std::string_view(cut.flows[j - 1])
-                                           : kOutputNames[j - 1 - prepare::kGmfssPairFlows];
-    auto at = find_name(r.output_names(), name, "du flot");
-    if (!at) return std::unexpected(std::move(at.error()));
-    engine->flow_at_[j] = *at;
-    const Shape want = j == 0   ? planes_at(prepare::kGmfssMetricPlanes, h, w, 0)
-                       : flow_j ? planes_at(kFlowPlanes, h, w, static_cast<int>((j - 1) % 3))
-                                : planes_at(kImagePlanes, h, w, 0);
-    if (!(r.output_shape(*at) == want)) return bad(std::format("flot ({})", name));
-  }
+  if (auto ok = check_piece(*engine->full_, h, w, nullptr, engine->at_); !ok)
+    return std::unexpected(std::move(ok.error()));
+  if (auto ok = check_piece(*engine->flow_, h, w, &cut, engine->flow_at_); !ok)
+    return std::unexpected(std::move(ok.error()));
   const auto bytes = static_cast<std::size_t>(prepare::kGmfssMetricPlanes) * static_cast<std::size_t>(h) *
                      static_cast<std::size_t>(w) * 2;
   if (auto ok = cuda_check(cudaMalloc(&engine->metric_in_, bytes), "GMFSS natif : entrée du MetricNet");
