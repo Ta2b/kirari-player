@@ -189,6 +189,8 @@ inline constexpr std::uint32_t kTrialGmfssFeatureReuse = 1U << 11U;
 inline constexpr std::uint32_t kDisableSharp1Winograd = 1U << 13U;
 inline constexpr std::uint32_t kDisableDrbaNativeTail = 1U << 14U;
 inline constexpr std::uint32_t kDisableGmfssFoldedTail = 1U << 15U;
+// Cache TensorRT seul, option de diagnostic ; les bits 16 à 19 ont d'autres usages historiques.
+inline constexpr std::uint32_t kTrialTrtCacheOnly = 1U << 20U;
 // Bit 17 : ancien guide NVOF, réservé.
 
 // Ce que le lecteur passe à kirari_backend_create. Le backend garde ce qu'il lui faut de render,

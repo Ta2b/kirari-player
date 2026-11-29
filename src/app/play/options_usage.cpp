@@ -138,6 +138,7 @@ std::string trial_usage() {
          "  --no-gmfss-native      GMFSS union wholly by TensorRT and off the menu (default: its small\n"
          "                         nets by our CUDA kernels where they pass their load-time trial)\n"
          "  --tfix-native          trial: fused stabilization by our CUDA kernels instead of TensorRT\n"
+         "  --trt-cache-only       trial: reuse TensorRT plans, never launch their builder\n"
          "  --no-span-tiles        measurement: whole-frame SPAN only (--span-tiles-check: 1 in 24 tiled\n"
          "                         frames also computed whole and compared)\n"
          "  --rife-at-slot         measurement: each RIFE pass of a strong pair waits for the ring slot\n"

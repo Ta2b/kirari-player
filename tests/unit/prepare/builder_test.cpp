@@ -266,6 +266,49 @@ TEST_CASE("TrtexecBuilder : trtexec absent", "[prepare][builder]") {
   CHECK(test::stage_count(bench.cache()) == 0);
 }
 
+TEST_CASE("TrtexecBuilder : un plan valide reste chargeable sans constructeur", "[prepare][builder]") {
+  Bench bench("ok");
+  Steps steps;
+  auto progress = steps.progress();
+  const auto built = TrtexecBuilder(bench.config).build(bench.model, kHd, progress);
+  REQUIRE(built);
+  bench.config.trtexec.clear();
+  const auto cached = TrtexecBuilder(bench.config).build(bench.model, kHd, progress);
+  REQUIRE(cached);
+  CHECK(cached->reused);
+  CHECK(cached->path == built->path);
+  CHECK(bench.builder_calls() == 1);
+  CHECK(test::refusal(TrtexecBuilder(bench.config).build(bench.model, fixed(3, 720, 1280), progress)) ==
+        RefusalCode::FieldMissing);
+  CHECK(bench.builder_calls() == 1);
+  CHECK(test::stage_count(bench.cache()) == 0);
+}
+
+TEST_CASE("TrtexecBuilder : le cache seul interdit un constructeur pourtant disponible",
+          "[prepare][builder]") {
+  Bench bench("ok");
+  Steps steps;
+  auto progress = steps.progress();
+  bench.config.cache_only = true;
+  const auto missing = TrtexecBuilder(bench.config).build(bench.model, kHd, progress);
+  CHECK_FALSE(missing);
+  CHECK(bench.builder_calls() == 0);
+  if (!missing) {
+    CHECK(missing.error().code == RefusalCode::FieldMissing);
+    CHECK(missing.error().detail.find("construction locale désactivée") != std::string::npos);
+  }
+  bench.config.cache_only = false;
+  const auto built = TrtexecBuilder(bench.config).build(bench.model, kHd, progress);
+  REQUIRE(built);
+  bench.config.cache_only = true;
+  const auto cached = TrtexecBuilder(bench.config).build(bench.model, kHd, progress);
+  REQUIRE(cached);
+  CHECK(cached->reused);
+  CHECK(cached->path == built->path);
+  CHECK(bench.builder_calls() == 1);
+  CHECK(test::stage_count(bench.cache()) == 0);
+}
+
 TEST_CASE("TrtexecBuilder : ONNX statique, aucun profil de formes", "[prepare][builder]") {
   Bench bench("ok", {.inputs = {{.dims = {1, 3, 720, 1280}}}});
   const ShapeSet shapes = fixed(3, 720, 1280);

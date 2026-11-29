@@ -6,6 +6,7 @@
 #include <expected>
 #include <filesystem>
 #include <memory>
+#include <mutex>
 #include <optional>
 #include <span>
 #include <string>
@@ -48,7 +49,8 @@ class BackendLibrary {
   // instance aussitôt détruite ; un candidat absent, d'une autre ABI ou qui refuse l'appareil
   // laisse sa place au suivant. Refus : LibraryUnavailable, avec la raison de chaque candidat.
   static std::expected<std::shared_ptr<BackendLibrary>, Refusal> choose(
-      std::span<const std::filesystem::path> candidates, const gpu::BackendInit& init);
+      std::span<const std::filesystem::path> candidates, const gpu::BackendInit& init,
+      const std::filesystem::path& update_state = {});
 
   // Garde library ouverte jusqu'au prochain choose (P2.12) : open du même fichier, inchangé, la rend au lieu
   // de recharger TensorRT (plusieurs secondes sous Windows) entre la vérification de version et le choix.
@@ -68,6 +70,9 @@ class BackendLibrary {
   std::uintmax_t size_ = 0;  // la taille du fichier à l'ouverture, avec stamp_ (C21-03)
   gpu::BackendCreateFn create_ = nullptr;
   gpu::BackendDestroyFn destroy_ = nullptr;
+  // Le fichier des révocations du lecteur choisi. Relu pour chaque nouvelle instance, pas pour chaque plan.
+  std::mutex prebuilt_mutex_;
+  std::filesystem::path prebuilt_update_state_;
 };
 
 }  // namespace kirari::app::play

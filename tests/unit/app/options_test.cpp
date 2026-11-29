@@ -438,6 +438,10 @@ TEST_CASE("kirari play : l'aide ne cite aucune option inconnue de l'analyseur", 
   REQUIRE_FALSE(refused);
   CHECK(refused.error().code == RefusalCode::OptionUnknown);
   CHECK(play_usage().find("--one-lane") == std::string::npos);
+  CHECK_FALSE(parse_play_options(std::vector<std::string_view>{"video.mkv", "--trt-cache-only"}));
+  CHECK_FALSE(parse({"video.mkv"})->trt_cache_only);
+  CHECK(parse({"video.mkv", "--trt-cache-only"})->trt_cache_only);
+  CHECK(play_usage().find("--trt-cache-only") == std::string::npos);
   // Une ancienne option d'essai est reconnue avec --debug, mais n'est plus dans l'aide.
   CHECK_FALSE(parse_play_options(std::vector<std::string_view>{"video.mkv", "--pair-triage"}));
   CHECK(parse({"video.mkv", "--scene-map", "--pair-triage"}));

@@ -33,6 +33,20 @@ TEST_CASE("scan_onnx : une entrée entièrement fixée est statique", "[prepare]
   CHECK(summary->inputs[0].elem_type == static_cast<int>(OnnxType::Float));
 }
 
+TEST_CASE("onnx_declared_outputs : sorties ordonnées et dimensions déclarées", "[prepare][onnx]") {
+  const std::string graph =
+      test::field(12, test::value_info({.name = "flow", .elem_type = 10, .dims = {1, 4, -1, -1}})) +
+      test::field(12, test::value_info({.name = "mask", .elem_type = 10, .dims = {1, 1, 720, 1280}}));
+  const auto outputs = onnx_declared_outputs(test::as_bytes(test::field(7, graph)));
+  REQUIRE(outputs);
+  REQUIRE(outputs->size() == 2);
+  CHECK((*outputs)[0].name == "flow");
+  CHECK((*outputs)[0].elem_type == static_cast<int>(OnnxType::Float16));
+  CHECK((*outputs)[0].dims == std::vector<std::int64_t>{1, 4, -1, -1});
+  CHECK((*outputs)[1].name == "mask");
+  CHECK((*outputs)[1].is_static());
+}
+
 TEST_CASE("onnx_external_locations : triés, dédoublonnés", "[prepare][onnx]") {
   const std::string model = test::onnx({.external = {"poids/b.bin", "a.bin", "poids/b.bin"}});
   const auto locations = onnx_external_locations(test::as_bytes(model));

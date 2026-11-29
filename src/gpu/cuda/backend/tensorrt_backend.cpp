@@ -118,6 +118,51 @@ DeviceUuid uuid_of(const cudaDeviceProp& properties) {
   return uuid;
 }
 
+// Le plan signé doit aussi présenter le contrat du graphe qu'il remplace, pas seulement se désérialiser.
+// TrtEngine::load résout OPT et exige déjà FP16/NCHW de rang 4. Ici on contrôle noms, formes et rangement.
+std::expected<void, Refusal> check_imported_full_plan(const TrtEngine& engine,
+                                                      const prepare::ModelSource& source,
+                                                      const ShapeSet& shapes) {
+  const auto outputs = prepare::onnx_declared_outputs(source.graph);
+  if (!outputs) return std::unexpected(outputs.error());
+  const auto matches = [](const prepare::OnnxInput& value, const std::string& name, const Shape& shape,
+                          int pitch) {
+    if (value.name != name || value.elem_type != static_cast<int>(prepare::OnnxType::Float16) || pitch != 0 ||
+        dense_tensor_bytes(TensorType::F16, shape) == 0)
+      return false;
+    if (value.dims.empty()) return true;  // la dérivation peut ne déclarer que le type de sortie
+    if (value.dims.size() != shape.dims.size()) return false;
+    for (std::size_t i = 0; i < value.dims.size(); ++i)
+      if (value.dims[i] > 0 && value.dims[i] != shape.dims[i]) return false;
+    return true;
+  };
+  if (engine.input_names().size() != source.summary.inputs.size() ||
+      engine.output_names().size() != outputs->size())
+    return refuse(RefusalCode::ModelMismatch, "plan préconstruit : nombre d'entrées ou sorties différent");
+  for (std::size_t i = 0; i < source.summary.inputs.size(); ++i) {
+    const auto& input = source.summary.inputs[i];
+    const Shape actual = engine.input_shape(i);
+    if (!matches(input, engine.input_names()[i], actual, engine.input_pitch(i)))
+      return refuse(RefusalCode::ModelMismatch,
+                    std::format("plan préconstruit : entrée {} différente", input.name));
+    if (input.name == source.input.name && actual != shapes.opt)
+      return refuse(RefusalCode::ShapeInvalid, "plan préconstruit : profil OPT différent");
+    if (const auto twin = std::ranges::find(source.twins, input.name, &prepare::ShapeTwin::name);
+        twin != source.twins.end()) {
+      Shape wanted = shapes.opt;
+      if (twin->channels != 0) wanted.dims[1] = twin->channels;
+      if (actual != wanted)
+        return refuse(RefusalCode::ShapeInvalid,
+                      "plan préconstruit : profil OPT d'une entrée jumelle différent");
+    }
+  }
+  for (std::size_t i = 0; i < outputs->size(); ++i)
+    if (!matches((*outputs)[i], engine.output_names()[i], engine.output_shape(i), engine.output_pitch(i)))
+      return refuse(RefusalCode::ModelMismatch,
+                    std::format("plan préconstruit : sortie {} différente", (*outputs)[i].name));
+  return {};
+}
+
 // Tenseur alloué dans le pool de l'appareil, rendu à sa destruction : en file derrière toutes les voies
 // tant que le backend vit (sans synchroniser l'appareil), par cudaFree ensuite.
 class CudaTensorBuffer final : public TensorBuffer {
@@ -147,10 +192,12 @@ class CudaTensorBuffer final : public TensorBuffer {
 }  // namespace
 
 std::expected<std::unique_ptr<TensorRtBackend>, Refusal> TensorRtBackend::create(
-    const BackendInit& init, std::filesystem::path trtexec) {
+    const BackendInit& init, std::filesystem::path trtexec, std::span<const PrebuiltPlan> plans) {
   std::unique_ptr<TensorRtBackend> backend(new TensorRtBackend());
   backend->log_ = init.log;
   backend->cache_dir_ = init.cache_dir;
+  if (!plans.empty())
+    backend->prebuilt_plans_ = std::make_shared<const std::vector<PrebuiltPlan>>(plans.begin(), plans.end());
   backend->filtered_warp_ = init.filtered_warp;
   backend->packed_warp_ = (init.trials & kTrialPackedWarp) != 0;
   backend->l2_keep_ = (init.trials & kTrialL2Keep) != 0;
@@ -168,7 +215,12 @@ std::expected<std::unique_ptr<TensorRtBackend>, Refusal> TensorRtBackend::create
   backend->gmfss_folded_tail_ = (init.trials & kDisableGmfssFoldedTail) == 0;
   backend->span_fp8_native_blocks_ = (init.trials & kTrialSpanFp8NativeBlocks) != 0;
   backend->tfix_native_ = (init.trials & kTrialTfixNative) != 0;
-  backend->trtexec_ = std::move(trtexec);
+  backend->cache_only_ = (init.trials & kTrialTrtCacheOnly) != 0;
+  if (backend->cache_only_) {
+    backend->log(BackendLogLevel::Info, "TensorRT : plans en cache uniquement, constructeur désactivé");
+  } else {
+    backend->trtexec_ = std::move(trtexec);
+  }
   if (!backend->trtexec_.empty()) {
     // Son empreinte d'ouverture, revérifiée avant chaque construction (A05-05).
     if (auto sha = prepare::sha256_file_known(backend->trtexec_)) backend->trtexec_sha256_ = std::move(*sha);
@@ -388,6 +440,10 @@ prepare::TrtexecConfig TensorRtBackend::trtexec_config() const {
                  .uuid = uuid_},
       .cuda_device = device_,  // C37-01 : trtexec construit sur la carte du rendu, pas sur l'appareil 0
       .trtexec_sha256 = trtexec_sha256_,
+      .cache_only = cache_only_,
+      .prebuilt_builder_sha256 = KIRARI_TRTEXEC_SHA256,
+      .prebuilt_runtime_build = getInferLibBuildVersion(),
+      .prebuilt_plans = prebuilt_plans_,
   };
 }
 
@@ -408,7 +464,18 @@ std::expected<Artifact, Refusal> TensorRtBackend::build(const ModelSpec& model, 
   // Pas de vérification ici : désérialiser le plan sur le GPU juste après sa construction, pour le jeter et
   // le charger de nouveau à l'ouverture, coûtait un chargement de trop (C05-03). Un plan refusé à ce
   // chargement est mis de côté et reconstruit par le lecteur (player_engines.cpp, Artifact::reused, C05-01).
-  return prepare::TrtexecBuilder(trtexec_config()).build(model, shapes, progress);
+  // En revanche, un plan venant du paquet doit être validé avant sa publication. Ne pas ajouter ce
+  // second chargement au chemin historique construit localement.
+  const auto config = trtexec_config();
+  const prepare::EngineCheck check = [&](const std::filesystem::path& path) -> std::expected<void, Refusal> {
+    if (auto ok = bind(); !ok) return ok;
+    auto loaded = TrtEngine::load(*runtime_, path);
+    if (!loaded) return std::unexpected(std::move(loaded.error()));
+    const auto source = prepare::read_model(model, config.input_name);
+    if (!source) return std::unexpected(source.error());
+    return check_imported_full_plan(**loaded, *source, shapes);
+  };
+  return prepare::TrtexecBuilder(config, {}, check).build(model, shapes, progress);
 }
 
 std::expected<std::unique_ptr<Engine>, Refusal> TensorRtBackend::load(const Artifact& artifact) {
