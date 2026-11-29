@@ -105,6 +105,7 @@ struct Tuner {
   cudaStream_t stream = nullptr;
   GmfssTuning& tuning;
   std::uint64_t fixed_large_mask = 0;
+  std::span<const GmfssConvTuned> known{};
 };
 
 // Les lignes lancées : toutes celles de la couche, ou au banc une bande de ses premières lignes de sortie, et

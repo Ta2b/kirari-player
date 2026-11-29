@@ -382,33 +382,52 @@ bool ConvNet::tune_fixed(std::uint64_t wide_mask, std::size_t s, Layer& layer, s
   return false;
 }
 
-// La forme de la convolution pour les sommes kSums[s] : la seule possible, sinon la plus rapide au banc (sur
-// la bande de band_of) parmi celles qui rendent la sortie de la forme de référence.
-bool ConvNet::tune(const Tuner& tuner, std::size_t s, Layer& layer, std::string& error) {
+namespace {
+
+GmfssConvTuned record_shape(int layer, std::size_t s, const rn::Config& c) {
+  return {.layer = layer,
+          .sums = static_cast<int>(s),
+          .kc = c.kc,
+          .ct = c.ct,
+          .rows = c.rows,
+          .ksplit = c.ksplit,
+          .bands = c.bands,
+          .ahead = c.ahead,
+          .compact_encoder = c.compact_encoder,
+          .resident_residual = c.resident_residual};
+}
+
+// Une forme gardée doit encore appartenir à l'espace de recherche de cette couche et rendre la sortie
+// de la référence du banc. Rien : indice inutilisable, refaire la recherche ; faux : erreur CUDA.
+std::optional<bool> restore_shape(const Tuner& tuner, const Layer& layer, int index, std::size_t s,
+                                  const std::vector<rn::Config>& configs, Rows band, Shape& best,
+                                  std::string& error) {
+  const auto known = std::ranges::find_if(tuner.known, [&](const GmfssConvTuned& k) {
+    return k.layer == index && k.sums == static_cast<int>(s);
+  });
+  if (known == tuner.known.end()) return std::nullopt;
+  const auto cfg =
+      std::ranges::find_if(configs, [&](const rn::Config& c) { return record_shape(index, s, c) == *known; });
+  if (cfg == configs.end()) return std::nullopt;
   const RifeNativeSums sums = kSums[s];
-  if (tuner.bench == nullptr) return tune_fixed(tuner.fixed_large_mask, s, layer, error);
-  const rn::Extent extent{
-      .cin = layer.cin, .cout = layer.cout, .oh = layer.oh, .ow = layer.ow, .phases = layer.phases};
-  std::vector<rn::Config> configs = rn::configs(sums, layer.kind, extent, sms_);
-  const std::vector<rn::Config> stream = rn::stream_configs(sums, layer.kind, extent, sms_);
-  configs.insert(configs.end(), stream.begin(), stream.end());
-  const rn::Config* reference = reference_of(configs, layer.kind);
-  if (reference == nullptr) {
-    error = std::string("aucune forme en sommes ") + rn::sums_name(sums);
-    return false;
-  }
-  Shape& best = layer.shapes[s];
-  best = shape_for(layer, sums, *reference, layer.oh);
-  if (configs.size() == 1) {
-    ++tuner.tuning.single;
-    return true;
-  }
+  const Shape shape = shape_for(layer, sums, *cfg, band.oh);
+  const auto timed = tuner.bench->time(
+      shot_of(layer, band, shape, sums, layer.packs[pack_index(cfg->ct)].as<const void>()), error);
+  if (!timed) return false;
+  ++tuner.tuning.measured;
+  if (timed->differs || !std::isfinite(timed->ms)) return std::nullopt;
+  best = shape_for(layer, sums, *cfg, layer.oh);
+  best.ms = timed->ms;
+  ++tuner.tuning.restored;
+  return true;
+}
+
+bool measure_shapes(const Tuner& tuner, const Layer& layer, RifeNativeSums sums,
+                    const std::vector<rn::Config>& configs, const rn::Config* reference, Rows band,
+                    Shape& best, std::string& error) {
   const auto weights = [&](const rn::Config& cfg) {
     return layer.packs[pack_index(cfg.ct)].as<const void>();
   };
-  const Rows band = band_of(layer, configs);
-  const Shape first = shape_for(layer, sums, *reference, band.oh);
-  if (!tuner.bench->reference(shot_of(layer, band, first, sums, weights(*reference)), error)) return false;
   best.ms = std::numeric_limits<float>::infinity();
   int rejected = 0;
   float tiled = best.ms, streamed = best.ms;
@@ -440,6 +459,43 @@ bool ConvNet::tune(const Tuner& tuner, std::size_t s, Layer& layer, std::string&
     error = std::string("aucune forme ne se lance en sommes ") + rn::sums_name(sums);
     return false;
   }
+  return true;
+}
+
+}  // namespace
+
+// La forme de la convolution : la seule possible, la forme retestée, ou la plus rapide au banc (sur la
+// même bande) parmi celles qui rendent la sortie de la référence. Les variantes groupées restent essayées.
+bool ConvNet::tune(const Tuner& tuner, std::size_t s, Layer& layer, std::string& error) {
+  const RifeNativeSums sums = kSums[s];
+  if (tuner.bench == nullptr) return tune_fixed(tuner.fixed_large_mask, s, layer, error);
+  const rn::Extent extent{
+      .cin = layer.cin, .cout = layer.cout, .oh = layer.oh, .ow = layer.ow, .phases = layer.phases};
+  std::vector<rn::Config> configs = rn::configs(sums, layer.kind, extent, sms_);
+  const std::vector<rn::Config> stream = rn::stream_configs(sums, layer.kind, extent, sms_);
+  configs.insert(configs.end(), stream.begin(), stream.end());
+  const rn::Config* reference = reference_of(configs, layer.kind);
+  if (reference == nullptr) {
+    error = std::string("aucune forme en sommes ") + rn::sums_name(sums);
+    return false;
+  }
+  Shape& best = layer.shapes[s];
+  best = shape_for(layer, sums, *reference, layer.oh);
+  if (configs.size() == 1) {
+    ++tuner.tuning.single;
+    return true;
+  }
+  const Rows band = band_of(layer, configs);
+  const Shape first = shape_for(layer, sums, *reference, band.oh);
+  if (!tuner.bench->reference(
+          shot_of(layer, band, first, sums, layer.packs[pack_index(reference->ct)].as<const void>()), error))
+    return false;
+  const int index = tuner.tuning.layers + static_cast<int>(&layer - layers_.data());
+  const auto restored = restore_shape(tuner, layer, index, s, configs, band, best, error);
+  if (restored ? !*restored : !measure_shapes(tuner, layer, sums, configs, reference, band, best, error))
+    return false;
+  // Ne garder que la forme ordinaire : les noyaux groupés, anneaux et queues ont leur propre essai.
+  tuner.tuning.chosen.push_back(record_shape(index, s, best.cfg));
   return sums != RifeNativeSums::kF16 ||
          (tune_shuffle(tuner, layer, band, best, error) && tune_up192(tuner, layer, band, best, error));
 }

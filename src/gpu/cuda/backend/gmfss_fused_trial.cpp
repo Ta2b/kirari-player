@@ -321,14 +321,16 @@ std::expected<std::vector<std::string>, Refusal> GmfssFusedEngine::try_native(
   const std::string_view layout = packed != nullptr ? packed : "";
   features_c8_ = direct_splats || layout == "2";
   direct_splats_ = features_c8_ || layout == "1";
+  const auto shapes = gmfss_trial::read_conv_hints(hint_path);
   std::unique_ptr<GmfssNativeNet> net =
-      GmfssNativeNet::create(grid, height_, width_, scratch.stream, error, features_c8_);
+      GmfssNativeNet::create(grid, height_, width_, scratch.stream, error, features_c8_, true, shapes);
   if (!net) {
     Refusal reason{RefusalCode::FormatUnsupported, "GMFSS natif : " + error};
     if (const cudaError_t lost = clear_error(); lost != cudaSuccess)
       reason = lost_refusal(lost, "GMFSS natif : réglage de la fusion");
     auto drained = drain_trial(scratch.stream, "GMFSS natif : fin du réglage de la fusion");
     if (!drained) reason = fused_trial::merge(std::move(reason), std::move(drained.error()));
+    gmfss_trial::discard_failed_conv_hints(hint_path, !shapes.empty(), drained.has_value(), reason);
     return std::unexpected(std::move(reason));
   }
   const double tuning = std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count();
@@ -357,7 +359,12 @@ std::expected<std::vector<std::string>, Refusal> GmfssFusedEngine::try_native(
     full_->forget_trial_graphs();
     ifnet_->forget_trial_graphs();
   }
+  const bool drain_clean = drained.has_value();
   outcome = fused_trial::finish_outcome(std::move(outcome), std::move(drained));
+  if (outcome)
+    gmfss_trial::finish_conv_hints(hint_path, native_->tuning(), *outcome);
+  else
+    gmfss_trial::discard_failed_conv_hints(hint_path, !shapes.empty(), drain_clean, outcome.error());
   if (!outcome && fused_trial::fatal(outcome.error().code))
     return std::unexpected(std::move(outcome.error()));
   if (!outcome || !outcome->keep) native_.reset();

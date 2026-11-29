@@ -6,6 +6,15 @@
 
 namespace kirari::gpu::cuda {
 
+TEST_CASE("Essai composé : un indice fautif n'est oublié que sur un refus récupérable et drainé",
+          "[gpu][fused-trial-refusal]") {
+  CHECK(fused_trial::may_discard_hint(RefusalCode::FormatUnsupported, true, true));
+  CHECK_FALSE(fused_trial::may_discard_hint(RefusalCode::FormatUnsupported, false, true));
+  CHECK_FALSE(fused_trial::may_discard_hint(RefusalCode::FormatUnsupported, true, false));
+  CHECK_FALSE(fused_trial::may_discard_hint(RefusalCode::DeviceLost, true, true));
+  CHECK_FALSE(fused_trial::may_discard_hint(RefusalCode::Cancelled, true, true));
+}
+
 TEST_CASE("Essai composé : le drainage ne déclassifie jamais un DeviceLost", "[gpu][fused-trial-refusal]") {
   using Outcome = std::expected<std::string, Refusal>;
   using Result = std::expected<void, Refusal>;

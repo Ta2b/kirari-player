@@ -8,10 +8,12 @@
 
 #include <array>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <vector>
 
+#include "gpu/cuda/backend/gmfss_native_parts.h"
 #include "gpu/cuda/backend/native_mix.h"
 #include "gpu/cuda/backend/native_sums.h"
 
@@ -48,6 +50,10 @@ std::string hint_text(const Hint& hint);
 std::optional<Hint> parse_hint(std::string_view text, const std::vector<bool>& heads);
 bool hint_quality_holds(const Hint& hint, double min_db, double measured_db);
 bool hint_holds(const Hint& hint, double min_db, double measured_db, double trt_ms, double native_ms);
+
+// Les formes ordinaires sont des indices locaux, pas des décisions exécutables de confiance.
+std::string conv_hints_text(std::span<const GmfssConvTuned> shapes);
+std::optional<std::vector<GmfssConvTuned>> parse_conv_hints(std::string_view text);
 
 // Les options de chaque morceau (heads : a-t-il une tête ?) : chaque cran, « f16 et tête f32 » seulement
 // avec une tête.
