@@ -477,13 +477,16 @@ TEST_CASE("SourceThread : après une fin sur erreur, un seek relit le fichier", 
 TEST_CASE("SourceThread : une source aux dimensions impaires arrive paire, sans refus", "[media][source]") {
   ClipSpec spec = full_clip();
   spec.name = "odd.mkv";
-  spec.width = 65;  // comme 853×480 : la chaîne refuse une largeur ou une hauteur impaire
+  spec.width = 65;  // comme 853×480 : la chaîne traite des pixels pairs, sans masquer la taille logique
   spec.height = 49;
   const std::filesystem::path path = require_clip(spec);
   auto demuxer = Demuxer::open(path);
   REQUIRE(demuxer.has_value());
-  CHECK(demuxer->tracks().front().width == 64);
-  CHECK(demuxer->tracks().front().height == 48);
+  CHECK(demuxer->tracks().front().width == 65);
+  CHECK(demuxer->tracks().front().height == 49);
+  CHECK(demuxer->tracks().front().decoded_width() == 64);
+  CHECK(demuxer->tracks().front().decoded_height() == 48);
+  CHECK(demuxer->tracks().front().decoded_crop());
   Running source(path, 4);
   const DecodedFrame first = source.pop();
   CHECK(first.width == 64);
