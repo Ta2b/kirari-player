@@ -96,6 +96,26 @@ std::vector<int> apart_blocks(const Options& options,
   return out;
 }
 
+// Les options du verdict indexent encore le banc complet, avant que la route de lecture le compacte.
+rife_verdict::Verdict record_native_verdict(const Options& options, std::size_t pieces, bool faster,
+                                            bool separate, double trt_db, int last_block,
+                                            const std::vector<std::unique_ptr<RifeNativeNet>>& nets,
+                                            std::vector<RifeNativeTuned>& tuned) {
+  if (!faster) return {.options = Options(pieces, 0)};
+  rife_verdict::Verdict recorded{options, !separate, trt_db, apart_blocks(options, nets)};
+  if (const int last = options.back(); last > 0)
+    recorded.staged = nets[static_cast<std::size_t>(last - 1)]->staged_glue(last_block);
+  recorded.tuned = std::move(tuned);
+  return recorded;
+}
+
+void append_end_timing(std::vector<std::string>& lines, const std::vector<double>& chain, bool separate) {
+  if (chain.size() == 3)
+    lines.push_back(
+        std::format("RIFE natif, fin du dernier bloc : fondue {:.3f} ms, à part {:.3f} ms, {} gardée",
+                    chain[1], chain[2], separate ? "à part" : "fondue"));
+}
+
 std::string option_name(int o) {
   return o == 0 ? std::string("TensorRT") : std::string(kLadderNames[static_cast<std::size_t>(o - 1)]);
 }
@@ -352,20 +372,10 @@ std::expected<RifeFusedEngine::NativeTrial, Refusal> RifeFusedEngine::try_native
       rife_mix::worst_psnr(*reference, mix->out, plane, motion_),
       rife_mix::worst_psnr(*exact, mix->out, plane, motion_),
       rife_mix::worst_psnr(*exact, *reference, plane, motion_), (*chain)[0], native_ms, seconds()));
-  if (can_fuse)
-    lines.push_back(
-        std::format("RIFE natif, fin du dernier bloc : fondue {:.3f} ms, à part {:.3f} ms, {} gardée",
-                    (*chain)[1], (*chain)[2], separate ? "à part" : "fondue"));
+  append_end_timing(lines, *chain, separate);
   const double trt_db = rife_mix::worst_psnr(*reference, mix->out, plane, motion_);
-  // Les options du verdict indexent le banc complet. settle compacte les réseaux retenus pour la lecture.
-  auto recorded =
-      faster ? rife_verdict::Verdict{mix->options, !separate, trt_db, apart_blocks(mix->options, natives_)}
-             : rife_verdict::Verdict{.options = Options(times->size(), 0)};
-  if (faster) {
-    if (const int last = mix->options.back(); last > 0)
-      recorded.staged = natives_[static_cast<std::size_t>(last - 1)]->staged_glue(plan_.blocks - 1);
-    recorded.tuned = std::move(tuned);
-  }
+  auto recorded = record_native_verdict(mix->options, times->size(), faster, separate, trt_db,
+                                        plan_.blocks - 1, natives_, tuned);
   settle(faster ? route_of(mix->options) : std::vector<int>{}, !separate);
   return NativeTrial{.lines = std::move(lines), .verdict = std::move(recorded)};
 }

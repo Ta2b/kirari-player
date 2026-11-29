@@ -191,6 +191,24 @@ class CudaTensorBuffer final : public TensorBuffer {
 
 }  // namespace
 
+std::expected<void, Refusal> TensorRtBackend::create_events() {
+  for (Held& held : held_) {
+    if (auto ok = cuda_check(cudaEventCreateWithFlags(&held.done, cudaEventDisableTiming), "cudaEventCreate");
+        !ok)
+      return std::unexpected(ok.error());
+  }
+  if (auto ok =
+          cuda_check(cudaEventCreateWithFlags(&retired_done_, cudaEventDisableTiming), "cudaEventCreate");
+      !ok)
+    return std::unexpected(ok.error());
+  for (cudaEvent_t& fence : fences_) {
+    if (auto ok = cuda_check(cudaEventCreateWithFlags(&fence, cudaEventDisableTiming), "cudaEventCreate");
+        !ok)
+      return std::unexpected(ok.error());
+  }
+  return {};
+}
+
 std::expected<std::unique_ptr<TensorRtBackend>, Refusal> TensorRtBackend::create(
     const BackendInit& init, std::filesystem::path trtexec, std::span<const PrebuiltPlan> plans) {
   std::unique_ptr<TensorRtBackend> backend(new TensorRtBackend());
@@ -261,23 +279,7 @@ std::expected<std::unique_ptr<TensorRtBackend>, Refusal> TensorRtBackend::create
   cuda_warn(cudaRuntimeGetVersion(&backend->runtime_version_), "cudaRuntimeGetVersion");
   cuda_warn(cudaDriverGetVersion(&backend->driver_version_), "cudaDriverGetVersion");
   if (auto ok = backend->create_lanes(); !ok) return std::unexpected(ok.error());
-  for (Held& held : backend->held_) {
-    if (auto ok = cuda_check(cudaEventCreateWithFlags(&held.done, cudaEventDisableTiming), "cudaEventCreate");
-        !ok) {
-      return std::unexpected(ok.error());
-    }
-  }
-  if (auto ok = cuda_check(cudaEventCreateWithFlags(&backend->retired_done_, cudaEventDisableTiming),
-                           "cudaEventCreate");
-      !ok) {
-    return std::unexpected(ok.error());
-  }
-  for (cudaEvent_t& fence : backend->fences_) {
-    if (auto ok = cuda_check(cudaEventCreateWithFlags(&fence, cudaEventDisableTiming), "cudaEventCreate");
-        !ok) {
-      return std::unexpected(ok.error());
-    }
-  }
+  if (auto ok = backend->create_events(); !ok) return std::unexpected(ok.error());
   const GpuTiming::Report report = [log = init.log](std::string_view text) {
     if (log) log(BackendLogLevel::Info, text);
   };
@@ -448,6 +450,28 @@ prepare::TrtexecConfig TensorRtBackend::trtexec_config(std::string_view model_sh
   config.prewarm_cache = prepare::gmfss_fusion_needs_prewarm(model_sha, config.runtime, config.device,
                                                              config.prebuilt_runtime_build);
   return config;
+}
+
+prepare::EngineCheck TensorRtBackend::make_single_piece_check(ModelSpec piece, std::string input_name,
+                                                              std::string label,
+                                                              std::function<bool(const TrtEngine&)> matches) {
+  return [this, piece = std::move(piece), input_name = std::move(input_name), label = std::move(label),
+          matches = std::move(matches)](const std::filesystem::path& path) -> std::expected<void, Refusal> {
+    auto source = prepare::read_model(piece, input_name);
+    if (!source) return std::unexpected(std::move(source.error()));
+    auto outputs = prepare::onnx_declared_outputs(source->graph);
+    if (!outputs) return std::unexpected(std::move(outputs.error()));
+    if (source->summary.inputs.size() != 1 || outputs->size() != 1 ||
+        (*outputs)[0].elem_type != static_cast<int>(prepare::OnnxType::Float16))
+      return refuse(RefusalCode::ModelMismatch, label + " : contrat ONNX du plan préconstruit différent");
+    if (auto ok = bind(); !ok) return ok;
+    auto loaded = TrtEngine::load(*runtime_, path);
+    if (!loaded) return std::unexpected(std::move(loaded.error()));
+    if (!matches(**loaded) || (*loaded)->input_names()[0] != source->input.name ||
+        (*loaded)->output_names()[0] != (*outputs)[0].name)
+      return refuse(RefusalCode::ModelMismatch, label + " : contrat du plan préconstruit différent");
+    return {};
+  };
 }
 
 std::expected<void, Refusal> TensorRtBackend::check_plan_source(const TrtEngine& engine,

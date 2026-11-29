@@ -14,6 +14,7 @@
 #include <expected>
 #include <filesystem>
 #include <format>
+#include <functional>
 #include <initializer_list>
 #include <map>
 #include <memory>
@@ -198,6 +199,7 @@ class TensorRtBackend final : public Backend, public KernelOps {
   std::expected<void, Refusal> apply(const LaneHazards::Op& op);
   std::expected<void, Refusal> record(std::size_t lane);  // l'événement en attente de lane
   std::expected<void, Refusal> create_lanes();
+  std::expected<void, Refusal> create_events();
   void destroy_lanes();         // et rend au pilote ce que la réserve CUDA ne prête plus (A33-01)
   bool any_lane() const;        // une file au moins créée, même par une création interrompue (B01-04)
   void log_profile() noexcept;  // le profil GPU de la séance au journal
@@ -276,6 +278,9 @@ class TensorRtBackend final : public Backend, public KernelOps {
   // Liaison au graphe source : noms, type, dimensions déclarées et profil attendu.
   std::expected<void, Refusal> check_plan_source(const TrtEngine& engine, const ModelSpec& model,
                                                  std::string_view input_name, const ShapeSet& shapes) const;
+  // Contrat des pièces fusionnées à une entrée et une sortie, y compris les rangements spécialisés.
+  prepare::EngineCheck make_single_piece_check(ModelSpec piece, std::string input_name, std::string label,
+                                               std::function<bool(const TrtEngine&)> matches);
   // Le seuil de l'essai des réseaux natifs de GMFSS contre TensorRT FP16 (docs/gmfss-natif.md) ; la séance
   // finale vise 50 dB.
   static constexpr double kGmfssNativeMinDb = 45.0;

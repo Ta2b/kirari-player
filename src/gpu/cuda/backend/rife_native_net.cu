@@ -350,14 +350,13 @@ class Net final : public RifeNativeNet {
   // La forme de la couche : celle que tuned garde déjà pour ces sommes, sinon la plus rapide au banc parmi
   // celles qui rendent la sortie de la forme de référence (tranche et tuile de 16, sans découpe de K : la
   // plus simple), chacune avec ses poids rangés pour sa tuile.
-  bool tune(const Tuning& at, const RifeNativeConv& conv, const rn::Dense& dense, Layer& layer,
-            std::string& error) const {
-    const Config reference{.kc = 16, .ct = 16, .rows = rn::stride_of(layer.kind) == 2 ? 1 : 2, .ksplit = 1};
+  // Rien : la forme gardée ne convient pas, le réglage ordinaire prend la suite. Faux : forme acceptée,
+  // mais envoi des poids refusé (ne pas essayer de masquer cette erreur par un autre noyau).
+  std::optional<bool> restore_tuned(const Tuning& at, const rn::Dense& dense, Layer& layer,
+                                    const rn::Extent& extent, std::string& error) const {
     const auto known = std::ranges::find_if(at.tuned, [&](const RifeNativeTuned& t) {
       return t.piece == at.piece && t.layer == at.layer && t.sums == layer.sums;
     });
-    const rn::Extent extent{
-        .cin = layer.cin, .cout = layer.cout, .oh = layer.oh, .ow = layer.ow, .phases = layer.phases};
     if (known != at.tuned.end()) {
       const Config cfg{.kc = known->kc,
                        .ct = known->ct,
@@ -381,6 +380,15 @@ class Net final : public RifeNativeNet {
           shape(layer, cfg))
         return upload_weights(layer.w, dense, layer.cfg.ct, error);
     }
+    return std::nullopt;
+  }
+
+  bool tune(const Tuning& at, const RifeNativeConv& conv, const rn::Dense& dense, Layer& layer,
+            std::string& error) const {
+    const Config reference{.kc = 16, .ct = 16, .rows = rn::stride_of(layer.kind) == 2 ? 1 : 2, .ksplit = 1};
+    const rn::Extent extent{
+        .cin = layer.cin, .cout = layer.cout, .oh = layer.oh, .ow = layer.ow, .phases = layer.phases};
+    if (const auto restored = restore_tuned(at, dense, layer, extent, error)) return *restored;
     if (!autotune_) {
       if (!shape(layer, reference)) {
         error = "pas de forme de référence";

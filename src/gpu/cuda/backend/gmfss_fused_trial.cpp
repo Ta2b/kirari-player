@@ -363,25 +363,35 @@ std::expected<std::vector<std::string>, Refusal> GmfssFusedEngine::try_native(
   if (!outcome || !outcome->keep) native_.reset();
   native_on_ = native_ != nullptr;
   if (!outcome) return std::unexpected(std::move(outcome.error()));
+  if (auto checked = try_native_variants(ifnet, scratch.stream, shared, inputs, *out, min_db, outcome->lines);
+      !checked)
+    return std::unexpected(std::move(checked.error()));
+  return std::move(outcome->lines);
+}
+
+std::expected<void, Refusal> GmfssFusedEngine::try_native_variants(
+    const std::array<RifeNativePiece, 4>* ifnet, cudaStream_t stream,
+    const std::shared_ptr<SharedActivations>& shared, std::span<const Tensor> inputs, const Tensor& out,
+    double min_db, std::vector<std::string>& lines) {
   if (native_on_ && ifnet != nullptr) {
-    auto tested = try_ifnet(*ifnet, scratch.stream, shared, inputs, *out, min_db);
-    auto ifnet_drained = drain_trial(scratch.stream, "GMFSS natif : fin de l'essai IFNet");
+    auto tested = try_ifnet(*ifnet, stream, shared, inputs, out, min_db);
+    auto ifnet_drained = drain_trial(stream, "GMFSS natif : fin de l'essai IFNet");
     if (ifnet_drained) {
       full_->forget_trial_graphs();
       ifnet_->forget_trial_graphs();
     }
     tested = fused_trial::finish_outcome(std::move(tested), std::move(ifnet_drained));
     if (tested) {
-      outcome->lines.push_back(std::move(*tested));
+      lines.push_back(std::move(*tested));
     } else {
       if (fused_trial::fatal(tested.error().code)) return std::unexpected(std::move(tested.error()));
       native_ifnet_.reset();
-      outcome->lines.push_back("GMFSS natif, IFNet : " + tested.error().detail);
+      lines.push_back("GMFSS natif, IFNet : " + tested.error().detail);
     }
   }
   if (native_on_) {
-    auto checked = try_grid_variants(scratch.stream, shared, inputs, *out, min_db, outcome->lines);
-    auto grid_drained = drain_trial(scratch.stream, "GMFSS natif : fin de l'essai du GridNet");
+    auto checked = try_grid_variants(stream, shared, inputs, out, min_db, lines);
+    auto grid_drained = drain_trial(stream, "GMFSS natif : fin de l'essai du GridNet");
     if (grid_drained) {
       full_->forget_trial_graphs();
       ifnet_->forget_trial_graphs();
@@ -396,7 +406,7 @@ std::expected<std::vector<std::string>, Refusal> GmfssFusedEngine::try_native(
       return std::unexpected(std::move(checked.error()));
     }
   }
-  return std::move(outcome->lines);
+  return {};
 }
 
 std::expected<void, Refusal> GmfssFusedEngine::try_grid_variants(
