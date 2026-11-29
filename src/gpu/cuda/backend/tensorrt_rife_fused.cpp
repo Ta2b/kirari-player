@@ -19,6 +19,7 @@
 #include "prepare/model_source.h"
 #include "prepare/onnx_split.h"
 #include "prepare/rife_native.h"
+#include "prepare/rife_prewarm.h"
 #include "prepare/rife_split.h"
 #include "prepare/sha256.h"
 
@@ -121,6 +122,7 @@ std::expected<std::string, Refusal> build_lite_encoder_body(const std::filesyste
   auto body = lite_encoder_body(source, key.height, key.width);
   if (!body) return std::unexpected(std::move(body.error()));
   config.hwc8_output = true;
+  config.prewarm_cache = prepare::rife_encoder_needs_prewarm(*body, config);
   const auto contract = rife_encoder_body_contract(key);
   const auto check = make_check(*body, config.input_name, contract);
   const prepare::TrtexecBuilder builder(std::move(config), check, check);
@@ -207,7 +209,8 @@ std::expected<Artifact, Refusal> TensorRtBackend::build_rife_fused(const ModelSp
     if (!sha) return std::unexpected(std::move(sha.error()));
     const ModelSpec piece{
         .id = core::to_utf8(onnx.stem()), .onnx_path = onnx, .sha256 = *sha, .precision = TensorType::F16};
-    const auto& piece_config = i == 0 ? config : block_config;
+    auto piece_config = i == 0 ? config : block_config;
+    if (i == 0) piece_config.prewarm_cache = prepare::rife_encoder_needs_prewarm(piece, piece_config);
     const auto contract = rife_piece_contract(key, i, piece_config.hwc8_io);
     const auto check = make_check(piece, piece_config.input_name, contract);
     const prepare::TrtexecBuilder builder(piece_config, check, check);

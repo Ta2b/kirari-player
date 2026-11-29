@@ -14,6 +14,7 @@
 #include "bench.h"
 #include "prepare/gmfss_fused.h"
 #include "prepare/key_lock.h"
+#include "prepare/rife_prewarm.h"
 #include "prepare/sha256.h"
 #include "support.h"
 
@@ -48,6 +49,62 @@ TEST_CASE("TrtexecBuilder : préchauffage réservé à la fusion GMFSS qualifié
   other_device = device;
   other_device.sm_minor = 6;
   CHECK_FALSE(gmfss_fusion_needs_prewarm(kGmfssFusion1080T2Sha, runtime, other_device, 99));
+}
+
+TEST_CASE("TrtexecBuilder : deux encodeurs RIFE préchauffés seulement dans leur recette qualifiée",
+          "[prepare][builder][prewarm]") {
+  TrtexecConfig base;
+  base.runtime = {.major = 11, .minor = 3, .patch = 0, .headers_build = 99};
+  base.device = {.name = "NVIDIA GeForce RTX 4070 Ti", .sm_major = 8, .sm_minor = 9};
+  base.prebuilt_runtime_build = 99;
+  const kirari::gpu::ModelSpec encoder{
+      .sha256 = "259e83faeffe18555ddbb522e3efe68a4d95410bce5da3e699332a5b421ac774"};
+  const kirari::gpu::ModelSpec body{
+      .sha256 = "bf6af8a55c7d53b70c9ef9eeea2c088bd1218516afdaf2965bde257f491c4f09", .tuned = false};
+  auto body_config = base;
+  body_config.hwc8_output = true;
+#if defined(__linux__)
+  CHECK(rife_encoder_needs_prewarm(encoder, base));
+  CHECK(rife_encoder_needs_prewarm(body, body_config));
+#else
+  CHECK_FALSE(rife_encoder_needs_prewarm(encoder, base));
+  CHECK_FALSE(rife_encoder_needs_prewarm(body, body_config));
+#endif
+  CHECK_FALSE(rife_encoder_needs_prewarm(encoder, body_config));
+  CHECK_FALSE(rife_encoder_needs_prewarm(body, base));
+  auto bad_config = body_config;
+  bad_config.hwc8_io = true;
+  CHECK_FALSE(rife_encoder_needs_prewarm(body, bad_config));
+  bad_config = base;
+  bad_config.hwc8_io = true;
+  CHECK_FALSE(rife_encoder_needs_prewarm(encoder, bad_config));
+  auto other = encoder;
+  other.sha256[0] = '0';
+  CHECK_FALSE(rife_encoder_needs_prewarm(other, base));
+  other = encoder;
+  other.tuned = false;
+  CHECK_FALSE(rife_encoder_needs_prewarm(other, base));
+  other = body;
+  other.tuned = true;
+  CHECK_FALSE(rife_encoder_needs_prewarm(other, body_config));
+  other = encoder;
+  other.precision = TensorType::F32;
+  CHECK_FALSE(rife_encoder_needs_prewarm(other, base));
+  bad_config = base;
+  bad_config.runtime.minor = 5;
+  CHECK_FALSE(rife_encoder_needs_prewarm(encoder, bad_config));
+  bad_config = base;
+  bad_config.runtime.headers_build = 63;
+  CHECK_FALSE(rife_encoder_needs_prewarm(encoder, bad_config));
+  bad_config = body_config;
+  bad_config.prebuilt_runtime_build = 63;
+  CHECK_FALSE(rife_encoder_needs_prewarm(body, bad_config));
+  bad_config = base;
+  bad_config.device.name = "NVIDIA GeForce RTX 4090";
+  CHECK_FALSE(rife_encoder_needs_prewarm(encoder, bad_config));
+  bad_config = base;
+  bad_config.device.sm_minor = 6;
+  CHECK_FALSE(rife_encoder_needs_prewarm(encoder, bad_config));
 }
 
 TEST_CASE("TrtexecBuilder : préchauffe sans écrire le plan froid", "[prepare][builder][prewarm]") {
