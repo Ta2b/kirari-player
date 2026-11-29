@@ -14,7 +14,6 @@
 #include "app/play/first_run.h"
 #include "app/play/gmfss_model.h"
 #include "app/play/host_facts.h"
-#include "app/play/interp_retired.h"
 #include "app/play/model_choice.h"
 #include "app/play/paths.h"
 #include "app/play/placebo_screen.h"
@@ -56,7 +55,7 @@ SettingsChoices chain_choices(Player& p, const ChainEngines& c, const SpanPrepar
   const bool rife_loaded = c.interpolates();
   const bool fp8_engine = c.backend && c.backend->capabilities().fp8;
   const std::optional<DrbaModel> drba_file = find_distil_drba(c.model_places);
-  const bool gmfss_supported = gmfss_kept() && c.backend && c.backend->capabilities().gmfss;
+  const bool gmfss_supported = c.backend && c.backend->capabilities().gmfss;
   GmfssMenuProbe probe;
   const GmfssAvailability gmfss = gmfss_supported ? probe.read(c.model_places) : GmfssAvailability{};
   // Les modèles du poste, que SPAN tourne ou non : un agrandissement désactivé ne vide pas le menu.

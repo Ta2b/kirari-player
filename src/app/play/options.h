@@ -203,7 +203,7 @@ struct PlayOptions {
   bool gmflow_fast = false;
   bool gmfss_direct_splats = false;
   bool gmfss_feature_reuse = true;  // reprend FeatureNet quand deux paires partagent la même source
-  // --gmfss-budget : coûts mesurés à la taille de l'essai.
+  // --gmfss-budget : ancien mélange, accepté pour la compatibilité des commandes, ignoré.
   struct GmfssBudget {
     std::int64_t pair_us;
     std::int64_t key_us;

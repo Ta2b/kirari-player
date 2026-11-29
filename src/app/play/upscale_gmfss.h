@@ -19,40 +19,14 @@
 
 namespace kirari::app::play {
 
-// Le choix de l'étage (UpscaleSetup::gmfss) : rien, le mélange (une fusion au milieu des paires qui bougent
-// fort, RIFE 4.26 sur chaque demi-paire), ou GMFSS seul (une fusion à chaque instant, sans RIFE).
-enum class GmfssUse : std::uint8_t { Off, Middle, Only };
-
-// Le mélange : au plus trois clés par paire, aux instants k / (n + 1) ; RIFE fait les sous-intervalles.
-inline constexpr std::uint32_t kGmfssMaxKeys = 3;
+// Le choix de l'étage (UpscaleSetup::gmfss) : rien ou GMFSS seul, une fusion à chaque instant.
+enum class GmfssUse : std::uint8_t { Off, Only };
 
 struct GmfssSetup {
   GmfssUse use = GmfssUse::Off;
-  gpu::Engine* pair = nullptr;    // le graphe « paire », à rife_geometry(taille de RIFE, 64)
-  gpu::Engine* fusion = nullptr;  // le graphe « fusion », mêmes plans remplis
-  // Le mélange : le mouvement de la paire, en pixels à 720 lignes (mis à la hauteur de RIFE), à partir duquel
-  // la fusion fait le milieu.
-  float strong_px = 15.0F;
-  float floor_px = 0.0F;  // aucune clé sous ce mouvement (PlaySettings::gmfss_key_floor), à 720 lignes
-  // Le mélange en travail plus grand que RIFE : M composée à la taille de travail (kernels/spec/gmfss.h),
-  // au lieu de la sortie de la fusion agrandie.
-  bool compose = false;
+  gpu::Engine* pair = nullptr;
+  gpu::Engine* fusion = nullptr;
   bool direct_splats = false;
-  // Le coût d'une paire GMFSS au-delà de RIFE (paire, fusion, splats), en µs de temps réel : le mélange la
-  // laisse à RIFE si son premier instant serait alors en retard (upscale_late.cpp).
-  std::int64_t cost_us = 0;
-  std::int64_t pair_us = 0;  // la part du graphe « paire » dans cost_us
-  // Le mélange : le nombre de clés au plus par paire ; la paire en pose une de plus à chaque doublement du
-  // mouvement au-delà du seuil (kGmfssKeyStepPx), tant que le crédit la paie.
-  std::uint32_t max_keys = kGmfssMaxKeys;
-};
-
-// Une clé du mélange : l'image GMFSS à son instant, à la taille de RIFE, de travail, et après SPAN.
-struct GmfssKey {
-  std::unique_ptr<gpu::TensorBuffer> middle;
-  std::unique_ptr<gpu::TensorBuffer> work;
-  std::unique_ptr<gpu::TensorBuffer> spanned;
-  std::uint64_t serial = 0;  // comme une source (l'encodage de RIFE)
 };
 
 struct GmfssBuffers {
@@ -85,45 +59,10 @@ struct GmfssBuffers {
   std::vector<gpu::KernelOps::SplatJob> jobs;
   gpu::Tensor time;                        // l'entrée « time » de la fusion
   std::unique_ptr<gpu::TensorBuffer> out;  // sortie de la fusion, 1 × 3 × ph × pw
-  // Le mélange : les clés de la paire (work si RIFE est plus petit que le travail, spanned si le warp suit
-  // SPAN).
-  std::array<GmfssKey, kGmfssMaxKeys> keys;
-  // La composition (GmfssSetup::compose) : par côté, la source de travail et celle de RIFE splattées avec
-  // leur couverture (4 plans) ; vide sans composition ou après un refus du backend.
-  std::array<std::unique_ptr<gpu::TensorBuffer>, 2> high;
-  std::array<std::unique_ptr<gpu::TensorBuffer>, 2> low;
-  std::unique_ptr<gpu::TensorBuffer> input;  // l'entrée de RIFE d'une demi-paire
-  bool pair_ready = false;                   // la paire en cours est passée par le graphe « paire »
-  std::uint32_t frame_id = 0;                // l'image de la paire en cours (LiveSettings::auto_fixed)
-  std::uint32_t keys_made = 0;               // les clés faites de la paire en cours (le mélange)
-  std::array<std::uint64_t, 2> in_images{};
-  bool in_pair = false;  // input tient la demi-paire in_images
-  float in_t = 0.0F;
+  bool pair_ready = false;
   std::uint64_t pairs = 0;            // passes du graphe « paire »
   std::uint64_t last_pair_right = 0;  // numéro de B à la dernière passe, zéro tant qu'elle est en avance
   std::uint64_t fusions = 0;          // passes de la fusion
-  std::uint64_t halves = 0;           // passes de RIFE sur une demi-paire
-  std::uint64_t composed = 0;         // M composées à la taille de travail
-  // Le mélange sans le temps de GMFSS (upscale_late.cpp, plan_gaps) : la paire forte dont le premier instant
-  // serait passé reste à RIFE, en quelques ms, au lieu de figer l'image derrière une paire GMFSS de 50 ms.
-  bool behind = false;
-  std::uint64_t behind_pairs = 0;  // paires fortes laissées à RIFE faute de temps
-  // Le crédit déborde (kGmfssSpareUs au-delà d'une M) : une paire qui bouge sous le seuil strong_px a aussi
-  // sa clé GMFSS. Le seuil ne fait plus que donner la priorité aux paires fortes. Décidé à l'arrivée de la
-  // paire (plan_gaps), avant que sa M ne prenne sur le crédit.
-  bool spare = false;
-  std::uint64_t spare_keys = 0;  // clés posées sur une paire sous le seuil
-  // Les clés au-delà de la première que le crédit paie pour cette paire (plan_gaps), et celles posées.
-  std::uint32_t extra_keys = 0;
-  std::uint64_t more_keys = 0;
-  // Le crédit de temps de GMFSS : chaque image source lui donne kGmfssShare de sa durée, chaque M lui coûte
-  // GmfssSetup::cost_us ; sans crédit, la paire forte reste à RIFE. Le coût moyen tient dans la cadence, quel
-  // que soit le retard que mesure l'horloge (elle le voit trop tard : la file du GPU l'a déjà pris). Plafonné
-  // à kGmfssCreditMaxUs, l'avance de l'anneau : les dessins tenus en remplissent assez pour les paires
-  // fortes.
-  std::int64_t credit_us = 0;
-  std::int64_t credit_step_us = 0;  // ce que la dernière image a donné : la paire en avance s'y fie
-  std::int64_t credit_pts = std::numeric_limits<std::int64_t>::min();
   // La paire suivante en avance (upscale_gmfss.cpp, run_gmfss_ahead) : dès que l'image d'après est ingérée en
   // avance, son graphe « paire » part dans l'autre jeu, derrière le travail de la paire en cours. À son
   // arrivée, la paire n'attend plus ses 12 à 35 ms : le pic tombe pendant la paire d'avant.

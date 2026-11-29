@@ -508,7 +508,7 @@ bool disproportionate_zero_plan(const fs::path& path, const gpu::ModelSpec& mode
   if (size / 4 <= source_bytes) return false;
   std::ifstream file(path, std::ios::binary);
   if (!file) return false;
-  constexpr std::size_t kSamples = 16, kBytes = 64U * 1024U;
+  constexpr std::size_t kSamples = 16, kBytes = std::size_t{64} * 1024U;
   std::array<char, kBytes> block{};
   std::size_t zeros = 0;
   for (std::size_t i = 0; i < kSamples; ++i) {

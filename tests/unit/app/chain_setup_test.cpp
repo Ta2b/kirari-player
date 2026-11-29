@@ -32,10 +32,10 @@ TEST_CASE("Rapide : le warp et l'anneau suivent l'écran, pas le facteur demand�
   CHECK(ring_depth(s, factor_of(s), 90.0, 23.976) == 6U);
   CHECK(ring_depth(s, factor_of(s), 0.0, 23.976) == 8U);
   CHECK(ring_depth(s, Factor{}, 165.0, 23.976) == 4U);  // sans interpolation chargée
-  PlaySettings mixed = s;  // GMFSS : dix images d'avance pour emprunter le temps des dessins tenus
-  mixed.gmfss_middle = true;
-  CHECK(ring_depth(mixed, factor_of(mixed), 60.0, 23.976) == kGmfssRingSlots);
-  CHECK(ring_depth(mixed, Factor{}, 60.0, 23.976) == 4U);
+  PlaySettings gmfss = s;                               // GMFSS : dix images d'avance
+  gmfss.motion_engine = MotionEngine::Gmfss;
+  CHECK(ring_depth(gmfss, factor_of(gmfss), 60.0, 23.976) == kGmfssRingSlots);
+  CHECK(ring_depth(gmfss, Factor{}, 60.0, 23.976) == 4U);
 
   s.auto_free = false;  // Stable : le facteur demandé borne toujours
   CHECK(top_factor(s, 165.0, 23.976) == 2);
@@ -48,7 +48,6 @@ TEST_CASE("GMFSS seul prend la taille de travail sans moteur RIFE", "[app][chain
   chain.rife_size = {.width = 960, .height = 540};  // une variante réduite réglée auparavant
   PlaySettings settings;
   settings.motion_engine = MotionEngine::Gmfss;
-  settings.gmfss_every_instant = true;
   settings.work_height = 720;
   const auto stage = chain.upscale(settings, nullptr, nullptr, 1920, 1080, {});
   CHECK(stage.rife_motion == nullptr);

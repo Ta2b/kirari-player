@@ -161,15 +161,11 @@ struct ChainEngines {
   // fort ; nul sans l'option ou si sa préparation est refusée.
   std::unique_ptr<gpu::Engine> rife_motion_half;
   WorkSize rife_half_size;
-  // GMFSS Fortuna Union (chain_gmfss.cpp) : ses deux graphes, le mélange ou seul ; gmfss_px, le seuil du
-  // mélange en pixels à 720 lignes.
+  // GMFSS Fortuna Union (chain_gmfss.cpp) : ses deux graphes.
   std::unique_ptr<gpu::Engine> gmfss_pair;
   std::unique_ptr<gpu::Engine> gmfss_fusion;
   GmfssUse gmfss_use = GmfssUse::Off;
   bool gmfss_half_loaded = false;
-  float gmfss_px = 15.0F;
-  std::int64_t gmfss_cost_us = 0;  // GmfssSetup::cost_us et pair_us
-  std::int64_t gmfss_pair_us = 0;
   bool rife_fused = false;        // rife ou rife_motion suit le découpage fusionné
   bool rife_cuda_direct = false;  // les poids ont été chargés directement dans nos noyaux CUDA
   bool drba_fused = false;        // drba est DistilDRBA fusionné (quatre moteurs et noyaux de colle)
@@ -239,28 +235,19 @@ std::expected<bool, StageFailure> load_half_rife(Player& p, const gpu::BackendIn
                                                  const std::string& library,
                                                  const std::filesystem::path& models_dir, bool cuda_direct);
 
-// GMFSS (chain_gmfss.cpp) : ce que settings demande (le mélange avec RIFE, ou GMFSS seul), puis ses deux
-// moteurs dans c, à c.rife_size pour le mélange (après load_rife), à c.work seul (avant). Rien si
+// GMFSS (chain_gmfss.cpp) : ses deux moteurs à c.work, chargés avant RIFE. Rien si
 // l'utilisateur ferme la fenêtre ; un refus (moteur autre que TensorRT, graphes absents, construction) laisse
 // RIFE, la raison au journal, retenu pour la séance dans inner.
 GmfssUse gmfss_wanted(const PlaySettings& settings);
-// Le coût d'une paire GMFSS du mélange au-delà de RIFE, à la taille size (GmfssSetup::cost_us, pair_us).
-struct GmfssCost {
-  std::int64_t total_us = 0;
-  std::int64_t pair_us = 0;  // le graphe « paire » seul
-};
-GmfssCost gmfss_cost(WorkSize size, bool half);
 // Le plafond de la cadence Auto (Hz, 0 : l'écran) quand GMFSS tourne, ce qu'une RTX 4070 Ti tient en travail
 // 720p (une fusion de 11 à 13 ms par instant, une paire de 35 ms, 12 au demi-flot) au lieu de monter à ×8 :
-// GMFSS seul, ×2 de la source (×2,5 au demi-flot) ; le mélange, budgété comme si chaque paire était forte,
-// ×3 (×4 au demi-flot, à mesurer), là où l'Auto Stable se posait sur un anime nerveux au lieu d'osciller de
-// ×1 à ×7 entre scènes calmes et fortes. cap, le plafond choisi.
+// GMFSS seul, ×2 de la source (×2,5 au demi-flot). cap, le plafond choisi.
 int gmfss_auto_cap(const ChainEngines& c, int cap, double source_fps);
 std::expected<bool, StageFailure> load_gmfss(Player& p, const gpu::BackendInit& init, ChainEngines& c,
                                              const PlaySettings& settings, InnerFallbacks& inner,
                                              const std::string& library);
-// L'interpolation entière : GMFSS seul d'abord (RIFE ne se charge que s'il est refusé), puis RIFE, puis le
-// mélange sur le RIFE chargé. Faux : la fenêtre fermée.
+// L'interpolation entière : GMFSS seul d'abord (RIFE ne se charge que s'il est refusé), sinon RIFE.
+// Faux : la fenêtre fermée.
 std::expected<bool, StageFailure> load_motion(Player& p, const gpu::BackendInit& init, ChainEngines& c,
                                               const PlaySettings& settings, InnerFallbacks& inner,
                                               const std::string& library);

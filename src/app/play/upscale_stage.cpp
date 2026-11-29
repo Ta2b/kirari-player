@@ -337,10 +337,6 @@ core::FreeInputs UpscaleStage::free_inputs(const DecodedFrame& frame) const {
   inputs.max_instants = free_instants_limit(engine_kind());
   if (running) {
     inputs.ready_us = ready_media_us(now, at, inputs.min_gap_us, latency_us());
-    // Les clés GMFSS de la paire passent avant sa première image (gmfss_lead_us), sans prendre son dernier
-    // instant : la place qui reste avant la source droite, en temps réel.
-    const std::int64_t room = frame.pts_us == kNoPts ? 0 : frame.pts_us - inputs.ready_us - inputs.min_gap_us;
-    inputs.ready_us += media(gmfss_lead_us(static_cast<std::int64_t>(static_cast<double>(room) / rate)));
     // Écran à fréquence fixe : la grille des vsyncs en temps de contenu, calée sur la dernière phase mesurée.
     if (const auto grid = setup_.live->vsync_grid(at); grid.period_us > 0) {
       inputs.vsync_period_us = media(grid.period_us);

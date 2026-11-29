@@ -122,16 +122,6 @@ constexpr std::array kImageTabs{
           "RTX.",
           "Le RIFE le plus précis, pour environ 15 % de calcul en plus que RIFE 4.22 lite. Conseillé sur "
           "NVIDIA RTX."},
-    Entry{"RIFE 4.25 for most frames, GMFSS union for the middle of fast motion: holds fast pans and "
-          "rotations better. Heavier than RIFE. NVIDIA RTX (TensorRT) only; a trial.",
-          "RIFE 4.25 pour la plupart des images, GMFSS union pour le milieu des mouvements rapides : tient "
-          "mieux "
-          "les panoramiques et les rotations rapides. Plus lourd que RIFE. NVIDIA RTX (TensorRT) seulement ; "
-          "un essai."},
-    Entry{"Prioritizes GMFSS keys on every moving pair, with RIFE when time is short. The GMFSS options "
-          "also offer a mode without RIFE. NVIDIA RTX (TensorRT) only.",
-          "Privilégie une clé GMFSS sur chaque paire en mouvement et utilise RIFE quand le temps manque. "
-          "Les options GMFSS proposent aussi un mode sans RIFE. NVIDIA RTX (TensorRT) seulement."},
     Entry{
         "Adds frames between the video's own frames for smoother motion, as many as the display and the "
         "graphics card allow. DistilDRBA v2 lite keeps the rhythm of the animation; RIFE 4.22 lite is the "
@@ -141,11 +131,6 @@ constexpr std::array kImageTabs{
         "est le plus léger ; RIFE 4.25 est le RIFE le plus précis."},
     Entry{"High", "Élevé"},
     Entry{"GMFSS motion at half size", "Mouvement de GMFSS à demi-taille"},
-    Entry{"GMFSS keeps the source detail", "GMFSS garde le détail de la source"},
-    Entry{"GMFSS and RIFE at 540p", "GMFSS et RIFE en 540p"},
-    Entry{"GMFSS at every instant, without RIFE", "GMFSS à chaque instant, sans RIFE"},
-    Entry{" + GMFSS union on fast motion", " + GMFSS union sur les mouvements rapides"},
-    Entry{" + GMFSS union on every pair", " + GMFSS union sur chaque paire"},
     Entry{"GMFSS (pair)", "GMFSS (paire)"},
     Entry{"GMFSS (fusion)", "GMFSS (fusion)"},
     Entry{"Update the NVIDIA driver to use Smooth Motion on this GPU.",

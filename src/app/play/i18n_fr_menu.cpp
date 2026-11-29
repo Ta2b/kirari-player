@@ -161,19 +161,9 @@ constexpr std::array kMenuTexts{
     Entry{"GMFlow measures motion at half size to save GPU time. Very small movements can be less precise.",
           "GMFlow estime le mouvement à demi-taille pour économiser du temps GPU. Les très petits "
           "mouvements peuvent être moins précis."},
-    Entry{"Every interpolated instant uses GMFSS. It costs more than sharing the work with RIFE, and "
-          "playback can miss instants when the GPU falls behind.",
-          "Chaque instant interpolé utilise GMFSS. Cela coûte plus cher que le mélange avec RIFE et la "
-          "lecture peut sauter des instants si le GPU prend du retard."},
-    Entry{"Limits the working size of the hybrid motion models to 540p. Saves GPU time, which can allow "
-          "more GMFSS keys, with less precise motion and softer keys.",
-          "Limite les modèles de mouvement du mélange à 540p. Le temps GPU gagné peut permettre plus "
-          "de clés GMFSS, avec un mouvement moins précis et des clés plus douces."},
-    Entry{"When the hybrid models work below the working image size, add source detail to the GMFSS keys. "
-          "This costs two extra splats per input image.",
-          "Quand le mélange travaille sur une taille inférieure à la résolution de travail, ajoute du "
-          "détail des sources aux clés GMFSS. Cela coûte deux projections supplémentaires par image "
-          "source."},
+    Entry{
+        "Uses GMFSS for every interpolated frame. Heavier than RIFE. NVIDIA RTX (TensorRT) only.",
+        "Utilise GMFSS pour chaque image interpolée. Plus lourd que RIFE. NVIDIA RTX (TensorRT) seulement."},
     Entry{"The NVIDIA driver can add intermediate frames on compatible GPUs. The gain depends on the "
           "display refresh rate and frames can look rougher. Recommended: off.",
           "Le pilote NVIDIA peut ajouter des images intermédiaires sur les cartes compatibles. Le gain "

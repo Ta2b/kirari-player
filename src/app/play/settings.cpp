@@ -262,12 +262,10 @@ std::string_view badge_text(Badge badge) {
   return {};
 }
 
-std::optional<InterpLevel> interp_level(MotionEngine engine, std::string_view rife_model, bool gmfss_middle) {
-  // Le milieu des paires fortes n'a de sens qu'avec RIFE (chain_gmfss.cpp : gmfss_wanted).
-  const bool middle = engine == MotionEngine::Rife && gmfss_middle;
+std::optional<InterpLevel> interp_level(MotionEngine engine, std::string_view rife_model) {
   for (const InterpChoice& choice : kInterpLevels) {
-    if (choice.engine != engine || choice.gmfss_middle != middle) continue;
-    if (engine == MotionEngine::Rife && !middle && choice.rife_model != rife_model) continue;
+    if (choice.engine != engine) continue;
+    if (engine == MotionEngine::Rife && choice.rife_model != rife_model) continue;
     return choice.level;
   }
   return std::nullopt;
@@ -406,8 +404,11 @@ PlaySettings live_part(const PlaySettings& running, const PlaySettings& wanted, 
     s.motion_720p = wanted.motion_720p;
     s.pan_lock = wanted.pan_lock;
     s.pair_scale = wanted.pair_scale;
-    s.gmfss_middle = wanted.gmfss_middle;
   }
+  // Le demi-flot est sans effet tant que GMFSS n'est pas chargé.
+  if (wanted.rife_factor < 2 ||
+      (running.motion_engine != MotionEngine::Gmfss && wanted.motion_engine != MotionEngine::Gmfss))
+    s.gmfss_half_flow = wanted.gmfss_half_flow;
   // Le modèle RIFE ne sert pas à un autre moteur du mouvement : le changer ne recharge rien.
   if (running.motion_engine == wanted.motion_engine && wanted.motion_engine != MotionEngine::Rife)
     s.rife_model = wanted.rife_model;
@@ -484,12 +485,7 @@ PlaySettings follow_running(const PlaySettings& draft, const PlaySettings& seen,
   keep(&PlaySettings::motion_720p);
   keep(&PlaySettings::pan_lock);
   keep(&PlaySettings::pair_scale);
-  keep(&PlaySettings::gmfss_middle);
   keep(&PlaySettings::gmfss_half_flow);
-  keep(&PlaySettings::gmfss_compose);
-  keep(&PlaySettings::gmfss_every_instant);
-  keep(&PlaySettings::gmfss_light);
-  keep(&PlaySettings::gmfss_key_floor);
   keep(&PlaySettings::span_precision);
   keep(&PlaySettings::experimental);
   return s;
@@ -543,28 +539,10 @@ void add_rife_option_reasons(std::vector<std::string>& reopen, const PlaySetting
 void add_gmfss_option_reasons(std::vector<std::string>& reopen, const PlaySettings& base,
                               const PlaySettings& wanted) {
   if (wanted.rife_factor < 2) return;
-  const bool rife = wanted.motion_engine == MotionEngine::Rife;
-  if (!rife && wanted.motion_engine != MotionEngine::Gmfss) return;
-  if (rife && base.gmfss_middle != wanted.gmfss_middle) {
-    reopen.emplace_back(wanted.gmfss_middle ? i18n::tr("GMFSS union makes the middle of fast motion")
-                                            : i18n::tr("RIFE alone on fast motion"));
-  }
+  if (wanted.motion_engine != MotionEngine::Gmfss) return;
   if (base.gmfss_half_flow != wanted.gmfss_half_flow) {
     reopen.emplace_back(wanted.gmfss_half_flow ? i18n::tr("GMFSS estimates motion at half size")
                                                : i18n::tr("GMFSS estimates motion at full size"));
-  }
-  if (base.gmfss_every_instant != wanted.gmfss_every_instant) {
-    reopen.emplace_back(wanted.gmfss_every_instant
-                            ? i18n::tr("GMFSS union at every instant, without RIFE")
-                            : i18n::tr("GMFSS union on every pair, RIFE when time runs short"));
-  }
-  if (base.gmfss_light != wanted.gmfss_light) {
-    reopen.emplace_back(wanted.gmfss_light ? i18n::tr("GMFSS and RIFE estimate at 540p")
-                                           : i18n::tr("GMFSS and RIFE estimate at 720p"));
-  }
-  if (base.gmfss_compose != wanted.gmfss_compose) {
-    reopen.emplace_back(wanted.gmfss_compose ? i18n::tr("GMFSS keeps the detail of the working size")
-                                             : i18n::tr("GMFSS middle frame enlarged"));
   }
 }
 
@@ -637,11 +615,7 @@ static PlaySettings loaded_base(const PlaySettings& running, bool rife_loaded, c
   base.motion_720p = opened->loaded->motion_720p;
   base.pan_lock = opened->loaded->pan_lock;
   base.pair_scale = opened->loaded->pair_scale;
-  base.gmfss_middle = opened->loaded->gmfss_middle;
   base.gmfss_half_flow = opened->loaded->gmfss_half_flow;
-  base.gmfss_compose = opened->loaded->gmfss_compose;
-  base.gmfss_light = opened->loaded->gmfss_light;
-  base.gmfss_every_instant = opened->loaded->gmfss_every_instant;
   return base;
 }
 

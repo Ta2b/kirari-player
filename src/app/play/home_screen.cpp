@@ -39,7 +39,6 @@
 #include "app/play/host_facts.h"
 #include "app/play/i18n.h"
 #include "app/play/input.h"
-#include "app/play/interp_retired.h"
 #include "app/play/latest_writer.h"
 #include "app/play/model_choice.h"
 #include "app/play/paths.h"
@@ -149,7 +148,7 @@ bool native_span_here(const HomeScreen& h, bool tensorrt) {
 
 // Le moteur effectif n'est connu qu'à l'ouverture. Vérifier les fichiers seulement si TensorRT est choisi.
 bool home_gmfss_supported(const HomeState& st, const SpanFp8Facts& facts) {
-  return gmfss_kept() && facts.tensorrt_present && facts.vendor == GpuVendor::Nvidia &&
+  return facts.tensorrt_present && facts.vendor == GpuVendor::Nvidia &&
          chosen(st.engines, core::EngineId::TensorRt);
 }
 

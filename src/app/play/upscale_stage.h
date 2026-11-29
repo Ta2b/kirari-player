@@ -133,7 +133,7 @@ struct UpscaleSetup {
   // gardées ; l'étage lit alors jusqu'à kSmoothMaxHold - 1 images en avance (frames_ahead). Une tenue plus
   // longue, ou coupée, garde le rythme des sources.
   bool smooth_drawings = false;
-  GmfssSetup gmfss;  // GMFSS Fortuna Union (upscale_gmfss.cpp) : avec rife_motion, ou seul
+  GmfssSetup gmfss;  // GMFSS Fortuna Union (upscale_gmfss.cpp)
   // Le filtre qui lit les images au warp de la variante mouvement de RIFE (PlaySettings::cubic_warp).
   kernels::RifeWarp warp = kernels::RifeWarp::Bilinear;
   bool pan_lock = false;  // mouvement d'ensemble au même warp (PlaySettings::pan_lock, spec/warp_pan.h)
@@ -190,10 +190,10 @@ class UpscaleStage final : public RingStage {
                                                   const Target& out);
   // warp_blend et warp_blend_poses vers out (KernelOps, ou leurs variantes _ring).
   std::expected<void, Refusal> blend(const gpu::Tensor& a, const gpu::Tensor& b, const gpu::Motion& motion,
-                                     float t, const Target& out);
+                                     float t, const Target& out) const;
   std::expected<void, Refusal> blend_poses(const gpu::Tensor& a, const gpu::Tensor& b,
                                            const gpu::Motion& motion, const gpu::Motion* previous, float t,
-                                           const Target& out);
+                                           const Target& out) const;
   // Le warp et la composition écrivent l'image intermédiaire directement dans le slot
   // (BackendCaps::ring_targets, étude 1) : après SPAN, ou sans SPAN par la variante mouvement.
   // middle_outs_ et middles_ ne sont alors pas alloués.
@@ -328,8 +328,7 @@ class UpscaleStage final : public RingStage {
   void next_source() {
     current_ ^= 1U;
     source_serial_[current_] = ++serials_;
-    gmfss_.pair_ready = false;  // GMFSS : la paire et ses clés sont à refaire
-    gmfss_.keys_made = 0;
+    gmfss_.pair_ready = false;  // GMFSS : la paire est à refaire
   }
   std::uint64_t serials_ = 0;
   // Les images de chaque tampon de rife_ins_ par leur numéro, A puis B ; 0 pour une image qui n'est pas une
@@ -514,37 +513,17 @@ class UpscaleStage final : public RingStage {
   HalfRife half_;
   bool halves() const { return setup_.rife_motion_half != nullptr && by_motion(); }
   std::expected<void, Refusal> allocate_half();
-  // GMFSS (upscale_gmfss.cpp) : ses tenseurs ; la paire forte qui prend le mélange ; l'image à t du mélange
-  // (M, ou RIFE sur la demi-paire puis le warp) ; GMFSS seul, l'image à t dans middle().
+  // GMFSS (upscale_gmfss.cpp) : ses tenseurs, une fusion à chaque instant dans middle().
   GmfssBuffers gmfss_;
   bool gmfss_only() const { return setup_.gmfss.use == GmfssUse::Only; }
   std::expected<void, Refusal> allocate_gmfss();
-  bool gmfss_pair() const;
-  bool gmfss_strong() const;  // la paire forte du mélange, en retard ou non (gmfss_.behind)
-  bool gmfss_moving() const;  // la paire du mélange qui bouge assez pour une clé
   std::expected<void, Refusal> run_gmfss(float t, const gpu::Tensor& into);
   std::expected<void, Refusal> fuse_gmfss(float t, const gpu::Tensor& padded);  // la fusion, sans recadrage
   std::expected<void, Refusal> run_gmfss_pair();   // le graphe « paire », sur sa voie, dans l'autre jeu
-  std::expected<void, Refusal> run_gmfss_early();  // à l'arrivée : les fusions (seul) ou M (le mélange)
+  std::expected<void, Refusal> run_gmfss_early();  // à l'arrivée : les fusions
   std::expected<void, Refusal> run_gmfss_ahead();  // la paire suivante en avance, dans l'autre jeu
   bool gmfss_ahead_expired() const;
-  std::expected<void, Refusal> allocate_compose();  // les splats de la composition, si elle est demandée
-  std::expected<void, Refusal> compose_key(const GmfssKey& key, float t);  // clé composée au travail
-  void adopt_gmfss_ahead(const DecodedFrame& frame, bool taken);           // à l'arrivée de l'image d'après
-  std::expected<void, Refusal> interpolate_middle(float t, const gpu::Tensor& a, const gpu::Tensor& b,
-                                                  const Target& out);
-  std::uint32_t gmfss_keys() const;         // les clés de la paire en cours
-  std::uint32_t gmfss_motion_keys() const;  // les clés que demande le mouvement seul (1 à kGmfssMaxKeys)
-  std::int64_t gmfss_lead_us(std::int64_t room_us) const;  // Rapide libre : les clés avant la 1re image
-  std::expected<void, Refusal> make_keys();                // les clés, une fois par paire
-  std::expected<void, Refusal> make_key(std::uint32_t k, float t);
-  std::expected<void, Refusal> keep_still(const GmfssKey& key, float t);  // le décor fixe de la clé
-  // RIFE mouvement entre deux images voisines (source ou clé) à l'instant u du sous-intervalle.
-  struct KeySide {
-    const gpu::Tensor* rife = nullptr;  // à la taille de RIFE
-    std::uint64_t serial = 0;
-  };
-  std::expected<void, Refusal> span_rife(const KeySide& left, const KeySide& right, float u);
+  void adopt_gmfss_ahead(const DecodedFrame& frame, bool taken);  // à l'arrivée de l'image d'après
   gpu::Motion half_motion() const;
   // La source du tampon index de rgb_ (ou B lissée, smooth) réduite pour le second RIFE.
   std::expected<const gpu::Tensor*, Refusal> half_source(std::uint32_t index, bool smooth);
@@ -715,7 +694,6 @@ class UpscaleStage final : public RingStage {
   // L'instant de la sortie serait passé quand une image soumise maintenant paraîtrait.
   // margin_us : le temps réel qu'un travail de plus ajouterait avant l'image (le coût de GMFSS).
   bool instant_late(const DecodedFrame& frame, std::uint32_t output, std::int64_t margin_us = 0) const;
-  void credit_gmfss(std::int64_t pts_us);  // le crédit de temps de GMFSS (GmfssBuffers::credit_us)
   // Annonce la paire en cours au compte du mode auto ou du Rapide (`free`), avec ce qu'elle vaut si elle
   // n'a qu'une image (LonePair, A12-12). `runs` : l'interpolation tourne sur cette paire.
   void expect_pair(std::uint32_t id, int written, std::int64_t lead_us, bool free, bool steady, bool runs);
