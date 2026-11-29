@@ -8,6 +8,7 @@
 #include <utility>
 
 #include "core/sha256_blocks.h"
+#include "core/text.h"
 #include "core/toml_fields.h"
 #include "core/utf8_path.h"
 
@@ -154,9 +155,8 @@ std::expected<EnginePackage, Refusal> parse_package(const toml::table& table, co
                        .license = license->value_or("")};
 }
 
-std::expected<VendorFile, Refusal> parse_vendor_file(const toml::table& table, const std::string& where,
-                                                     const std::vector<VendorFile>& previous) {
-  VendorFile file;
+std::expected<void, Refusal> parse_vendor_identity(const toml::table& table, const std::string& where,
+                                                   VendorFile& file) {
   auto id = fields::required<std::string>(table, "id", where);
   if (!id) return std::unexpected(id.error());
   const std::optional<EngineId> engine = parse_engine(*id);
@@ -176,11 +176,54 @@ std::expected<VendorFile, Refusal> parse_vendor_file(const toml::table& table, c
   auto name = fields::required<std::string>(table, "name", where);
   if (!name) return std::unexpected(name.error());
   if (!safe_name(*name)) return refuse(RefusalCode::FieldType, std::format("{}.name = « {} »", where, *name));
+  // Sous Windows ces variantes écraseraient le même fichier que le constructeur canonique (ou rendraient
+  // son nom ambigu lors du lancement). Le constructeur Linux reste sensible à la casse de son membre.
+  if (file.platform == Os::Windows && (iequal(*name, "trtexec") || iequal(*name, "trtexec.exe")) &&
+      *name != "trtexec.exe")
+    return refuse(RefusalCode::FieldType, where + ".name (constructeur Windows : trtexec.exe seulement)");
   file.name = std::move(*name);
   auto sha = fields::required<std::string>(table, "sha256", where);
   if (!sha) return std::unexpected(sha.error());
   if (!hex_digest(*sha)) return refuse(RefusalCode::FieldType, where + ".sha256");
   file.sha256 = std::move(*sha);
+  return {};
+}
+
+// Inventaire du runtime TensorRT 11.3 / CUDA 13.4, celui de nos locks Linux et Windows.
+// Une entrée supplémentaire d'un index signé ne peut pas faire télécharger un autre backend, un modèle
+// ou une bibliothèque hors de ceux dont le module a besoin. Une ressource GPU doit nommer son arch.
+bool production_vendor_file(const VendorFile& file) {
+  if (file.engine != EngineId::TensorRt) return false;
+  constexpr std::array<std::string_view, 6> kLinux{
+      "libnvinfer.so.11",      "libnvinfer_plugin.so.11",
+      "libnvonnxparser.so.11", "libnvinfer_builder_resource_ptx.so.11.3.0",
+      "libnvrtc.so.13",        "libnvrtc-builtins.so.13.4"};
+  constexpr std::array<std::string_view, 6> kWindows{
+      "nvinfer_11.dll",      "nvinfer_plugin_11.dll",
+      "nvonnxparser_11.dll", "nvinfer_builder_resource_ptx_11.dll",
+      "nvrtc64_130_0.dll",   "nvrtc-builtins64_134.dll"};
+  constexpr std::array<std::string_view, 7> architectures{"sm75", "sm80",  "sm86", "sm89",
+                                                          "sm90", "sm100", "sm120"};
+  if (file.arch.empty()) {
+    if (file.platform == Os::Linux)
+      return file.name == "trtexec" ? file.deb_trtexec : std::ranges::contains(kLinux, file.name);
+    if (file.platform == Os::Windows)
+      return file.name == "trtexec.exe" ||
+             std::ranges::any_of(kWindows, [&](std::string_view name) { return iequal(file.name, name); });
+    return false;
+  }
+  if (!std::ranges::contains(architectures, file.arch)) return false;
+  if (file.platform == Os::Linux)
+    return file.name == std::format("libnvinfer_builder_resource_{}.so.11.3.0", file.arch);
+  return file.platform == Os::Windows &&
+         iequal(file.name, std::format("nvinfer_builder_resource_{}_11.dll", file.arch));
+}
+
+std::expected<VendorFile, Refusal> parse_vendor_file(const toml::table& table, const std::string& where,
+                                                     const std::vector<VendorFile>& previous) {
+  VendorFile file;
+  if (auto identity = parse_vendor_identity(table, where, file); !identity)
+    return std::unexpected(identity.error());
   const auto number = [&](std::string_view key, Range<std::int64_t> range,
                           std::uint64_t& out) -> std::expected<void, Refusal> {
     auto value = fields::required<std::int64_t>(table, key, where);
@@ -197,18 +240,31 @@ std::expected<VendorFile, Refusal> parse_vendor_file(const toml::table& table, c
   if (auto r = number("size", limits::kDownloadSize, file.size); !r) return std::unexpected(r.error());
   auto method = fields::required<std::string>(table, "method", where);
   if (!method) return std::unexpected(method.error());
-  if (*method != "deflate" && *method != "stored")
+  if (*method != "deflate" && *method != "stored" && *method != "deb-trtexec")
     return refuse(RefusalCode::FieldOutOfRange, std::format("{}.method = « {} »", where, *method));
   file.deflated = *method == "deflate";
-  if (!file.deflated && file.packed_size != file.size)
+  file.deb_trtexec = *method == "deb-trtexec";
+  if (*method == "stored" && file.packed_size != file.size)
     return refuse(RefusalCode::FieldOutOfRange, where + " (stocké : packed_size et size diffèrent)");
   auto arch = fields::optional<std::string>(table, "arch", where);
   if (!arch) return std::unexpected(arch.error());
   file.arch = arch->value_or("");
   if (!file.arch.empty() && !safe_name(file.arch))
     return refuse(RefusalCode::FieldType, std::format("{}.arch = « {} »", where, file.arch));
+  if (file.deb_trtexec) {
+    auto archive_sha = fields::required<std::string>(table, "archive_sha256", where);
+    if (!archive_sha) return std::unexpected(archive_sha.error());
+    if (!hex_digest(*archive_sha)) return refuse(RefusalCode::FieldType, where + ".archive_sha256");
+    file.archive_sha256 = std::move(*archive_sha);
+    if (!valid_deb_trtexec(file))
+      return refuse(RefusalCode::FieldOutOfRange, where + " (deb-trtexec : constructeur Linux seulement)");
+  }
+  if (!production_vendor_file(file))
+    return refuse(RefusalCode::FieldOutOfRange,
+                  where + " (fichier hors runtime TensorRT : " + file.name + ")");
   const auto twin = std::ranges::find_if(previous, [&](const VendorFile& other) {
-    return other.engine == file.engine && other.platform == file.platform && other.name == file.name;
+    return other.engine == file.engine && other.platform == file.platform &&
+           (file.platform == Os::Windows ? iequal(other.name, file.name) : other.name == file.name);
   });
   if (twin != previous.end()) return refuse(RefusalCode::FieldOutOfRange, where + " (nom déjà défini)");
   return file;
@@ -232,6 +288,13 @@ std::string_view find_name(E value, const std::array<std::pair<std::string_view,
 }
 
 }  // namespace
+
+bool valid_deb_trtexec(const VendorFile& file) {
+  return file.deb_trtexec && !file.deflated && file.engine == EngineId::TensorRt &&
+         file.platform == Os::Linux && file.name == "trtexec" && file.arch.empty() && file.data_offset == 0 &&
+         file.packed_size > 0 && file.packed_size <= kDebTrtexecMaxBytes && file.size > 0 &&
+         file.size <= kDebTrtexecMaxBytes && hex_digest(file.archive_sha256) && hex_digest(file.sha256);
+}
 
 // --- SHA-256. ---
 

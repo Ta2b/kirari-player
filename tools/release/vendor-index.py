@@ -17,12 +17,15 @@ module.
 """
 import argparse
 import hashlib
+from pathlib import Path
 import re
 import struct
 import sys
 import time
 import urllib.request
 import zlib
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from vendor_range import MAX_RANGE, read_response
 
 
 class Source:
@@ -34,21 +37,30 @@ class Source:
                 self.size = f.tell()
         else:
             req = urllib.request.Request(url, method="HEAD")
-            with urllib.request.urlopen(req) as r:
+            with urllib.request.urlopen(req, timeout=60) as r:
+                if r.status != 200:
+                    raise ValueError(f"réponse {r.status} au HEAD")
                 self.size = int(r.headers["Content-Length"])
+                if self.size <= 0:
+                    raise ValueError("taille de l'archive invalide")
 
     def read(self, start, length):
+        if start < 0 or not 0 < length <= MAX_RANGE or start + length > self.size:
+            raise ValueError("plage d'archive hors limites")
         if self.local:
             with open(self.local, "rb") as f:
                 f.seek(start)
-                return f.read(length)
+                data = f.read(length)
+                if len(data) != length:
+                    raise ValueError("archive locale tronquée")
+                return data
         req = urllib.request.Request(self.url, headers={"Range": f"bytes={start}-{start + length - 1}"})
         # Le CDN de NVIDIA coupe parfois une connexion (« Connection reset by peer ») : une plage se
         # redemande, la lecture complète n'a pas à recommencer.
         for attempt in range(6):
             try:
                 with urllib.request.urlopen(req, timeout=60) as r:
-                    return r.read()
+                    return read_response(r, start, start + length - 1, self.size)
             except OSError:
                 if attempt == 5:
                     raise

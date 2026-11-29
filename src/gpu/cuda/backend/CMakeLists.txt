@@ -105,6 +105,17 @@ target_link_libraries(kirari_backend_tensorrt PRIVATE
 set(kirari_trtexec_sha256 "")
 set(kirari_trtexec_path "")
 set(kirari_trtexec_packaged "")
+option(KIRARI_TRTEXEC_RAW_VENDOR "Constructeur officiel Linux brut, acquis par le lecteur" OFF)
+if(KIRARI_TRTEXEC_RAW_VENDOR)
+  if(NOT CMAKE_SYSTEM_NAME STREQUAL "Linux" OR NOT KIRARI_TRTEXEC OR NOT EXISTS "${KIRARI_TRTEXEC}")
+    message(FATAL_ERROR "KIRARI_TRTEXEC_RAW_VENDOR exige le constructeur officiel Linux épinglé")
+  endif()
+  # Les mêmes octets sont acquis par l'installateur : ne jamais modifier ce binaire à la configuration.
+  set(kirari_versions "${PROJECT_SOURCE_DIR}/tools/release/versions.env")
+  set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${kirari_versions}")
+  file(STRINGS "${kirari_versions}" kirari_builder_pin REGEX "^TENSORRT_LINUX_BUILDER_SHA256=[0-9a-f]+$")
+  string(REPLACE "TENSORRT_LINUX_BUILDER_SHA256=" "" kirari_builder_pin "${kirari_builder_pin}")
+endif()
 if(KIRARI_TRTEXEC AND EXISTS "${KIRARI_TRTEXEC}")
   set(kirari_trtexec_path "${KIRARI_TRTEXEC}")
   set(kirari_trtexec_packaged "${KIRARI_TRTEXEC}")
@@ -115,7 +126,9 @@ if(KIRARI_TRTEXEC AND EXISTS "${KIRARI_TRTEXEC}")
   # rangée est faite ici, une fois, et c'est son SHA-256 qui entre dans le module ; package-linux.sh livre cette
   # copie telle quelle (KIRARI_TRTEXEC_PACKAGED). Patcher après coup changeait l'empreinte (0.10.0).
   find_program(KIRARI_PATCHELF patchelf)
-  if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND KIRARI_PATCHELF)
+  if(KIRARI_TRTEXEC_RAW_VENDOR)
+    # Le chargeur du constructeur reçoit le dossier du backend dans son seul processus enfant.
+  elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND KIRARI_PATCHELF)
     set(kirari_trtexec_packaged "${CMAKE_BINARY_DIR}/trtexec-paquet/trtexec")
     file(MAKE_DIRECTORY "${CMAKE_BINARY_DIR}/trtexec-paquet")
     file(COPY_FILE "${KIRARI_TRTEXEC}" "${kirari_trtexec_packaged}")
@@ -129,9 +142,13 @@ if(KIRARI_TRTEXEC AND EXISTS "${KIRARI_TRTEXEC}")
   endif()
   set(KIRARI_TRTEXEC_PACKAGED "${kirari_trtexec_packaged}" CACHE INTERNAL "trtexec livré, celui dont le module garde l'empreinte")
   file(SHA256 "${kirari_trtexec_packaged}" kirari_trtexec_sha256)
+  if(KIRARI_TRTEXEC_RAW_VENDOR AND NOT "${kirari_trtexec_sha256}" STREQUAL "${kirari_builder_pin}")
+    message(FATAL_ERROR "Constructeur Linux brut : empreinte ${kirari_trtexec_sha256}, attendue ${kirari_builder_pin}")
+  endif()
 endif()
 target_compile_definitions(kirari_backend_tensorrt PRIVATE KIRARI_TRTEXEC_SHA256="${kirari_trtexec_sha256}"
-  KIRARI_TRTEXEC_PATH="${kirari_trtexec_path}" $<$<CONFIG:Release>:KIRARI_TRTEXEC_NO_FALLBACK>)
+  KIRARI_TRTEXEC_PATH="${kirari_trtexec_path}" $<$<CONFIG:Release>:KIRARI_TRTEXEC_NO_FALLBACK>
+  $<$<BOOL:${KIRARI_TRTEXEC_RAW_VENDOR}>:KIRARI_TRTEXEC_RAW_VENDOR>)
 
 # Les tests et les outils ouvrent le module dans son propre dossier. Le constructeur à l'empreinte
 # scellée doit déjà y être, même en Release (aucun repli vers le SDK). Le lecteur reprend les mêmes

@@ -325,6 +325,19 @@ TEST_CASE("Installation : un paquet complet depuis une archive locale", "[app][i
   CHECK(f.stages.back() == "tensorrt installé");
 }
 
+TEST_CASE("Installation : archive TensorRT refusée avec un modèle ou un autre backend", "[app][install]") {
+  for (const auto extra :
+       {"rife_v4.26.onnx", "kirari_backend_zml.so", "kirari_backend_triton.dll", "trtexec"}) {
+    Fixture f("archive-extra");
+    f.engine_package();
+    write_all(f.root / "source" / extra, "fichier hors production");
+    const auto package =
+        f.package_of(core::EngineId::TensorRt, pack(f.root / "source", f.root / "extra.tar.gz"));
+    require_refused(install_package(f.catalog, package, f.progress()), RefusalCode::FieldOutOfRange);
+    CHECK_FALSE(installed(f.catalog, package));
+  }
+}
+
 TEST_CASE("Installation : le paquet installé et sa licence restent notés à côté du moteur",
           "[app][install]") {
   kirari::app::play::FrenchUi french;
@@ -437,7 +450,8 @@ TEST_CASE("Fichiers tiers : les index de NVIDIA se téléchargent et se vérifie
     for (const auto& skipped : index->skipped) WARN("écartée : " << skipped.detail);
     const auto files = core::vendor_files_for(index->vendor_files, core::EngineId::TensorRt, os, arch);
     CAPTURE(lock);
-    REQUIRE(files.size() == 7);  // libnvinfer, plugin, onnxparser, ptx, sm89, nvrtc, nvrtc-builtins
+    REQUIRE(files.size() ==
+            8);  // constructeur, libnvinfer, plugin, onnxparser, ptx, sm89, nvrtc, nvrtc-builtins
     std::uint64_t packed = 0;
     for (const auto& file : files) packed += file.packed_size;
     INFO(std::format("{} : {} fichiers, {} Mo à télécharger", lock, files.size(), packed >> 20));

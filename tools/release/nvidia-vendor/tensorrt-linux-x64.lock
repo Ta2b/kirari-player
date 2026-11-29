@@ -5,6 +5,18 @@
 [[vendor_file]]
 id = "tensorrt"
 platform = "linux"
+url = "https://developer.download.nvidia.com/compute/cuda/repos/ubuntu2404/x86_64/libnvinfer-bin_11.3.0.99-1+cuda13.4_amd64.deb"
+name = "trtexec"
+data_offset = 0
+packed_size = 805470
+size = 2446792
+method = "deb-trtexec"
+sha256 = "d49f72d015be669c1ba584a3ed3bd02b245414f8b13073841c3d625daab56ac2"
+archive_sha256 = "7e8ca0e614318edeeda5ac511f0084081fbfed566b5883c2eeaf83d60a41b05f"
+
+[[vendor_file]]
+id = "tensorrt"
+platform = "linux"
 url = "https://pypi.nvidia.com/tensorrt-cu13-libs/tensorrt_cu13_libs-11.3.0.99-py3-none-manylinux_2_28_x86_64.whl"
 name = "libnvinfer.so.11"
 data_offset = 15564

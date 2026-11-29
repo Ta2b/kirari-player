@@ -211,22 +211,34 @@ void clear_strike(const fs::path& timing_cache) {
   fs::remove(strike_file(timing_cache), error);
 }
 
+// Seule la nouvelle voie Linux change les clés locales. L'empreinte attendue est disponible même sans
+// constructeur installé, contrairement à celle relevée à l'ouverture.
+std::string builder_namespace(const TrtexecConfig& config) {
+  return config.raw_vendor ? "\nraw-vendor:" + config.prebuilt_builder_sha256 : "";
+}
+
+std::filesystem::path timing_cache_for(const TrtexecConfig& config, std::string_view suffix) {
+  const std::string id =
+      sha256_hex(config.runtime.token() + "\n" + config.device.token() + std::string(suffix)).substr(0, 16);
+  return config.cache_dir / std::format("aji-timing-{}.cache", id);
+}
+
 }  // namespace
 
 std::filesystem::path device_timing_cache(const TrtexecConfig& config) {
-  const std::string id = sha256_hex(config.runtime.token() + "\n" + config.device.token()).substr(0, 16);
-  return config.cache_dir / std::format("aji-timing-{}.cache", id);
+  return timing_cache_for(config, builder_namespace(config));
 }
 
 std::filesystem::path recipe_timing_cache(const TrtexecConfig& config) {
   if (!config.classic_prewarm) return device_timing_cache(config);
-  const auto id =
-      sha256_hex(config.runtime.token() + "\n" + config.device.token() + "\nDRBA4K classic 2").substr(0, 16);
-  return config.cache_dir / std::format("aji-timing-{}.cache", id);
+  return timing_cache_for(config, "\nDRBA4K classic 2" + builder_namespace(config));
 }
 
 std::expected<BuildPlan, Refusal> plan_build(const TrtexecConfig& config, const gpu::ModelSpec& model,
                                              const ModelSource& source, const gpu::ShapeSet& shapes) {
+  if (config.raw_vendor && !is_sha256_hex(config.prebuilt_builder_sha256))
+    return std::unexpected(
+        Refusal{RefusalCode::FieldMissing, "empreinte du constructeur TensorRT brut absente"});
   auto recipe = recipe_for(model, source.summary);
   if (!recipe) return std::unexpected(recipe.error());
   if (config.classic_prewarm) {
@@ -263,8 +275,9 @@ std::expected<BuildPlan, Refusal> plan_build(const TrtexecConfig& config, const 
   }
   // Les plans compacts v1 n'avaient pas de garde de tactiques et de sortie numérique. Ne jamais les
   // reprendre sous la nouvelle recette, même si leur reçu local est valide. Les autres clés restent.
-  const std::string environment =
-      command_line_version() + (config.classic_prewarm ? "+drba4k-certified-v2" : "");
+  const std::string environment = command_line_version() +
+                                  (config.classic_prewarm ? "+drba4k-certified-v2" : "") +
+                                  builder_namespace(config);
   const EngineIdentity identity{.content = source.content_key,
                                 .settings = plan.settings,
                                 .runtime = config.runtime.token(),
@@ -405,13 +418,27 @@ namespace {
 
 // trtexec changé depuis l'ouverture du moteur : son empreinte n'est plus celle qu'on a vérifiée.
 std::optional<Refusal> trtexec_replaced(const TrtexecConfig& config) {
-  if (config.trtexec_sha256.empty()) return std::nullopt;
-  const auto now = sha256_file_known(config.trtexec);
-  if (now && *now == config.trtexec_sha256) return std::nullopt;
+  const auto& expected = config.raw_vendor ? config.prebuilt_builder_sha256 : config.trtexec_sha256;
+  if (expected.empty() && !config.raw_vendor) return std::nullopt;
+  const auto now = config.raw_vendor ? sha256_file(config.trtexec) : sha256_file_known(config.trtexec);
+  if (now && *now == expected && (config.trtexec_sha256.empty() || *now == config.trtexec_sha256))
+    return std::nullopt;
   return Refusal{
       RefusalCode::FieldMissing,
       "trtexec remplacé depuis l'ouverture du moteur : réinstallez le moteur TensorRT, puis rouvrez "
       "la vidéo"};
+}
+
+std::expected<std::vector<std::string>, Refusal> builder_environment(const TrtexecConfig& config) {
+  if (!config.raw_vendor) return std::vector<std::string>{};
+  const std::string runtime_dir = utf8_path(config.raw_runtime_dir);
+  std::error_code error;
+  // Le chargeur Linux interprète ces séparateurs et jetons ; refuser plutôt que chercher ailleurs.
+  if (!config.raw_runtime_dir.is_absolute() || runtime_dir.find_first_of(":;$") != std::string::npos ||
+      !fs::is_directory(config.raw_runtime_dir, error))
+    return std::unexpected(
+        Refusal{RefusalCode::FieldOutOfRange, "dossier du runtime TensorRT brut invalide"});
+  return std::vector<std::string>{"LD_LIBRARY_PATH=" + runtime_dir};
 }
 
 // C37-01 : un moteur construit sur une autre carte que celle du rendu serait refusé au chargement, et son
@@ -536,6 +563,8 @@ std::expected<void, Refusal> run_attempt(const ProcessSpec& spec, const BuildPla
                                          const TrtexecConfig& config, gpu::Progress& progress,
                                          spdlog::logger& log, AttemptState& state, std::ios::openmode mode,
                                          bool final_pass) {
+  // Même un nouvel essai après un cache fautif ne doit jamais lancer un constructeur remplacé.
+  if (auto replaced = trtexec_replaced(config)) return std::unexpected(std::move(*replaced));
   std::ofstream log_file(plan.log_file, mode);
   state.reported_version.clear();  // chaque processus doit annoncer son propre runtime
   TrtexecProgress parsed;
@@ -612,7 +641,6 @@ std::expected<void, Refusal> serialize_warm(const ProcessSpec& spec, const Build
     return std::unexpected(Refusal{RefusalCode::Cancelled, "construction annulée après préchauffage"});
   if (!is_published(staged_cache))
     return std::unexpected(Refusal{RefusalCode::BuilderFailed, "préchauffage TensorRT sans timing cache"});
-  if (auto replaced = trtexec_replaced(config)) return std::unexpected(std::move(*replaced));
   report(progress, 0.85F, "Preparing");
   if (progress.stop.stop_requested())
     return std::unexpected(Refusal{RefusalCode::Cancelled, "construction annulée après préchauffage"});
@@ -646,9 +674,12 @@ std::expected<void, Refusal> TrtexecBuilder::run(const BuildPlan& plan, const gp
                                                  const ModelSource& source, const fs::path& output,
                                                  gpu::Progress& progress) const {
   const fs::path timing_cache = recipe_timing_cache(config_);
-  auto device = lock_device(device_timing_cache(config_), progress);
+  // Le verrou n'a volontairement aucun espace de noms de constructeur : anciens et nouveaux builds
+  // chronomètrent sur le même GPU, jamais en concurrence.
+  auto device = lock_device(timing_cache_for(config_, ""), progress);
   if (!device) return std::unexpected(std::move(device.error()));
-  if (auto replaced = trtexec_replaced(config_)) return std::unexpected(std::move(*replaced));
+  const auto extra_env = builder_environment(config_);
+  if (!extra_env) return std::unexpected(extra_env.error());
   const fs::path staged_cache = output.parent_path() / "timing.cache";
   const fs::path staged_layers = output.parent_path() / "layers.json";
   const fs::path prewarm_layers = output.parent_path() / "prewarm.layers.json";
@@ -670,6 +701,7 @@ std::expected<void, Refusal> TrtexecBuilder::run(const BuildPlan& plan, const gp
                                  .layer_info = staged_layers},
                                 plan.command.kept, config_.cuda_device),
       .timeout = config_.timeout,
+      .extra_env = *extra_env,
       .max_file_bytes = config_.classic_prewarm ? (std::uint64_t{64} << 20U) : 0,
   };
   const ProcessSpec prewarm_spec{
@@ -678,6 +710,7 @@ std::expected<void, Refusal> TrtexecBuilder::run(const BuildPlan& plan, const gp
           {.onnx = model.onnx_path, .engine = {}, .timing_cache = staged_cache, .layer_info = prewarm_layers},
           plan.command.kept, config_.cuda_device),
       .timeout = config_.timeout,
+      .extra_env = *extra_env,
       .max_file_bytes = config_.classic_prewarm ? (std::uint64_t{64} << 20U) : 0,
   };
   const bool prewarm = config_.prewarm_cache;

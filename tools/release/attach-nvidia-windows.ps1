@@ -23,14 +23,11 @@ if (-not (Test-Path $archive)) { throw "$archive absent : le paquet TensorRT n'a
 if (-not (Test-Path $lock)) { throw "$lock absent" }
 $repo = if ($env:KIRARI_RELEASE_REPO) { $env:KIRARI_RELEASE_REPO } else { (gh repo view --json nameWithOwner -q .nameWithOwner) }
 
-# Rien de NVIDIA dans l'archive : seulement notre module et trtexec.exe (liste blanche : B51-10).
-$members = tar tzf $archive
-$allowed = @("kirari_backend_tensorrt.dll", "trtexec.exe")
-$foreign = $members | ForEach-Object { ($_ -replace '^\./', '').TrimEnd('/') } | Where-Object { $_ -and $_ -ne "." -and ($allowed -notcontains $_) }
-if ($foreign) { throw ("L'archive contient autre chose que notre module et trtexec.exe (un fichier de NVIDIA ?) :`n" + ($foreign -join "`n")) }
-foreach ($want in $allowed) {
-  if (-not ($members | Where-Object { ($_ -replace '^\./', '') -eq $want })) { throw "$want absent de l'archive" }
-}
+# Même contrôle de liste blanche et du verrou exact que sous Linux.
+python "$PSScriptRoot/check-engine-archive.py" $archive $lock
+if ($LASTEXITCODE -ne 0) { throw "archive ou verrou NVIDIA refusé" }
+python "$PSScriptRoot/check-vendor.py" --release-lock $repo $lock
+if ($LASTEXITCODE -ne 0) { throw "index de release refusé" }
 
 $sha = (Get-FileHash $archive -Algorithm SHA256).Hash.ToLower()
 $size = (Get-Item $archive).Length
@@ -54,6 +51,8 @@ foreach ($block in $blocks) {
 if (-not ($kept -match '(?m)^id = "tensorrt"$')) { throw "$out n'a aucun bloc tensorrt : $lock mal lu" }
 if (-not ($kept -match '(?m)^\[\[vendor_file\]\]$')) { throw "$out n'a aucun [[vendor_file]] : $lock mal lu" }
 Set-Content -Path $out -Value $kept -Encoding utf8NoBOM
+python "$PSScriptRoot/check-vendor.py" --release-lock $repo $out
+if ($LASTEXITCODE -ne 0) { throw "index NVIDIA filtré refusé" }
 Write-Host "archive      : $archive ($size octets, sha256 $sha)"
 Write-Host "index NVIDIA : $out"
 Write-Host "release      : $repo $Tag"
@@ -71,6 +70,8 @@ if ($LASTEXITCODE -eq 0 -and (Test-Path $previous)) {
   foreach ($block in $others) { Add-Content -Path $out -Value @("", $block.TrimEnd()) -Encoding utf8NoBOM }
   Remove-Item $previous
 }
+python "$PSScriptRoot/check-vendor.py" --release-lock $repo $out
+if ($LASTEXITCODE -ne 0) { throw "index NVIDIA fusionné refusé" }
 # Les releases fixes trt-win-<empreinte> sont immuables : leur SHA-256 est déjà dans l'index signé de releases du
 # lecteur. Une archive refaite (celle-ci n'est jamais reproductible : dates des fichiers) ne la remplace jamais (B51-02).
 if ($Tag -like "trt-*") {

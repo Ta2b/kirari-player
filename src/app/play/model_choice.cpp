@@ -5,6 +5,7 @@
 #include <system_error>
 #include <utility>
 
+#include "app/play/interp_retired.h"
 #include "app/play/paths.h"
 #include "app/play/player.h"
 #include "core/dir_entries.h"
@@ -75,8 +76,8 @@ std::expected<ModelChoice, Refusal> choose_rife_model(const PlayOptions& options
   if (!found) return std::unexpected(std::move(found.error()));
   note_outside_bundle(*found, bundled.empty() ? bundled : bundled / "rife",
                       options.was_given("--rife-model"));
-  const std::string chosen =
-      std::ranges::contains(kRifeCatalogue, settings.rife_model) ? settings.rife_model : "";
+  const std::string_view wanted = nearest_rife_model(settings.rife_model);
+  const std::string chosen = std::ranges::contains(kRifeForRtx, wanted) ? std::string(wanted) : "";
   return choose_in(*found, "rife_v", chosen, options.was_given("--rife-model"));
 }
 

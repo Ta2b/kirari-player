@@ -8,29 +8,96 @@ avant les utilisateurs.
 
   python3 tools/release/check-vendor.py tools/release/nvidia-vendor/*.lock
 
-Chaque adresse est interrogée (HEAD) ; et, par index, le plus petit fichier est relu par plage, décompressé et comparé
+Chaque adresse est interrogée (HEAD) ; et, par index, le plus petit fichier de bibliothèque est relu par plage, décompressé et comparé
 à sa taille et à son SHA-256 (les plus gros pèsent des centaines de Mo : un seul par index suffit à voir qu'une roue
-a changé). Code de sortie 1 au premier écart. --selftest essaie la lecture sans réseau.
+a changé). Le constructeur exact est toujours contrôlé séparément (ZIP Windows, archive Debian Linux).
+Code de sortie 1 au premier écart. --selftest essaie la lecture sans réseau.
 """
 import hashlib
+from pathlib import Path
 import sys
+import tomllib
 import urllib.request
 import zlib
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from vendor_range import MAX_RANGE, read_response
+
+
+# Coordonnées observées indépendamment dans les deux archives NVIDIA épinglées.
+BUILDERS = {
+    "linux": dict(id="tensorrt", platform="linux", name="trtexec", data_offset=0,
+                  packed_size=805470, size=2446792, method="deb-trtexec",
+                  url="https://developer.download.nvidia.com/compute/cuda/repos/ubuntu2404/x86_64/libnvinfer-bin_11.3.0.99-1+cuda13.4_amd64.deb",
+                  archive_sha256="7e8ca0e614318edeeda5ac511f0084081fbfed566b5883c2eeaf83d60a41b05f",
+                  sha256="d49f72d015be669c1ba584a3ed3bd02b245414f8b13073841c3d625daab56ac2"),
+    "windows": dict(id="tensorrt", platform="windows", name="trtexec.exe", data_offset=1174183655,
+                    packed_size=436628, size=956528, method="deflate",
+                    url="https://developer.nvidia.com/downloads/compute/machine-learning/tensorrt/11.3.0/zip/TensorRT-Enterprise-11.3.0.99-Windows-amd64-cuda-13.4-Release-external.zip",
+                    sha256="d32899c4a9fcd254e626092a34ab83631222c1d7904bb61da6a1801feef62139"),
+}
 
 
 def read_entries(text):
     """Les tables [[vendor_file]] d'un index : une liste de dictionnaires clé -> valeur."""
-    entries, current = [], None
-    for line in text.replace("\r", "").split("\n"):
-        line = line.strip()
-        if line.startswith("["):
-            current = {} if line == "[[vendor_file]]" else None
-            if current is not None:
-                entries.append(current)
-        elif current is not None and "=" in line:
-            key, value = (part.strip() for part in line.split("=", 1))
-            current[key] = value.strip('"')
+    entries = tomllib.loads(text).get("vendor_file", [])
+    if not isinstance(entries, list) or any(not isinstance(entry, dict) for entry in entries):
+        raise ValueError("tables [[vendor_file]] invalides")
     return entries
+
+
+def check_builder(entries, platform):
+    expected = BUILDERS[platform]
+    # Les locks fusionnés peuvent aussi porter le constructeur de l'autre plateforme.
+    builders = [e for e in entries if e.get("platform") == platform and
+                (e.get("name", "").lower() in ("trtexec", "trtexec.exe") or e.get("method") == "deb-trtexec")]
+    if len(builders) != 1 or builders[0] != expected:
+        return f"constructeur {expected['name']} absent ou différent du verrou NVIDIA exact ({platform})"
+    return None
+
+
+def check_release_lock(text, repo):
+    """Contrat de l'index complet qui sera embarqué ou signé (sans réseau)."""
+    document = tomllib.loads(text)
+    entries = read_entries(text)
+    engines = document.get("engine", [])
+    if not isinstance(engines, list) or any(not isinstance(entry, dict) for entry in engines):
+        raise ValueError("tables [[engine]] invalides")
+    # Vulkan est livré, pas téléchargé. Les moteurs de recherche et plateformes hors cible ne sont
+    # jamais présents dans un index que la release publie ou signe.
+    for entry in engines:
+        if entry.get("id") != "tensorrt" or entry.get("platform") not in BUILDERS:
+            raise ValueError(f"moteur hors production : {entry.get('id')} ({entry.get('platform')})")
+    for entry in entries:
+        if entry.get("id") != "tensorrt" or entry.get("platform") not in BUILDERS:
+            raise ValueError(f"fichier vendor hors production : {entry.get('id')} ({entry.get('platform')})")
+    platforms = {e.get("platform") for e in engines if e.get("id") == "tensorrt"}
+    for platform in platforms:
+        if platform not in BUILDERS:
+            raise ValueError("plateforme TensorRT inconnue")
+        if not any(e.get("platform") == platform for e in entries):
+            raise ValueError(f"{platform} : aucun [[vendor_file]]")
+        problem = check_builder(entries, platform)
+        if problem:
+            raise ValueError(problem)
+    # Seul le bloc constructeur EXACT permet l'exception aux roues pypi.nvidia.com.
+    for entry in entries:
+        url = entry.get("url", "")
+        if entry.get("platform") not in platforms:
+            raise ValueError("fichier NVIDIA sans moteur TensorRT de sa plateforme")
+        if entry not in BUILDERS.values() and not (isinstance(url, str) and url.startswith("https://pypi.nvidia.com/")):
+            raise ValueError(f"liens hors du dépôt des releases : {url}")
+    prefix = f"https://github.com/{repo}/releases/download/"
+    for entry in engines:
+        url = entry.get("url", "")
+        if not isinstance(url, str) or not url.startswith(prefix):
+            raise ValueError(f"liens hors du dépôt des releases : {url}")
+    for platform in platforms:
+        # La liste des artefacts vendor de la version a une source : le verrou épinglé du dépôt.
+        reference = Path(__file__).resolve().parent / "nvidia-vendor" / f"tensorrt-{platform}-x64.lock"
+        expected = read_entries(reference.read_text(encoding="utf-8"))
+        actual = [entry for entry in entries if entry.get("platform") == platform and entry.get("id") == "tensorrt"]
+        if len(actual) != len(expected) or any(entry not in expected for entry in actual) or any(entry not in actual for entry in expected):
+            raise ValueError(f"{platform} : inventaire NVIDIA différent du verrou de production")
 
 
 def check_range(entry, read_range):
@@ -40,6 +107,11 @@ def check_range(entry, read_range):
     data = read_range(entry["url"], start, start + packed - 1)
     if len(data) != packed:
         return f"{entry['name']} : {len(data)} octets lus au lieu de {packed}"
+    if entry.get("method") == "deb-trtexec":
+        # L'empreinte de l'archive exacte scelle aussi le membre déjà inspecté et épinglé.
+        if hashlib.sha256(data).hexdigest() != entry["archive_sha256"]:
+            return f"{entry['name']} : SHA-256 de l'archive Debian différent de l'index"
+        return None
     if entry.get("method") == "deflate":
         data = zlib.decompressobj(-15).decompress(data)
     if len(data) != int(entry["size"]):
@@ -50,11 +122,11 @@ def check_range(entry, read_range):
 
 
 def http_range(url, first, last):
+    if first < 0 or not 0 < last - first + 1 <= MAX_RANGE:
+        raise ValueError("plage HTTP hors limites")
     request = urllib.request.Request(url, headers={"Range": f"bytes={first}-{last}"})
     with urllib.request.urlopen(request, timeout=120) as answer:
-        if answer.status != 206:
-            raise OSError(f"{url} : réponse {answer.status} à une demande de plage")
-        return answer.read()
+        return read_response(answer, first, last)
 
 
 def http_head(url):
@@ -66,6 +138,11 @@ def http_head(url):
 def check_index(name, entries, read_range, head):
     """Les écarts d'un index (liste de messages) : une adresse qui ne répond plus, ou la plus petite plage qui a changé."""
     problems = []
+    platforms = {e.get("platform") for e in entries if e.get("id") == "tensorrt"}
+    for platform in sorted(platforms & BUILDERS.keys()):
+        problem = check_builder(entries, platform)
+        if problem:
+            problems.append(f"{name} : {problem}")
     for url in sorted({e["url"] for e in entries}):
         try:
             if head(url) != 200:
@@ -73,13 +150,17 @@ def check_index(name, entries, read_range, head):
         except OSError as error:
             problems.append(f"{name} : {url} : {error}")
     if entries and not problems:
-        smallest = min(entries, key=lambda e: int(e["packed_size"]))
-        try:
-            problem = check_range(smallest, read_range)
-        except OSError as error:
-            problem = f"{smallest['name']} : {error}"
-        if problem:
-            problems.append(f"{name} : {problem}")
+        selected = [e for e in entries if e.get("name") in ("trtexec", "trtexec.exe")]
+        libraries = [e for e in entries if e not in selected]
+        if libraries:
+            selected.append(min(libraries, key=lambda e: int(e["packed_size"])))
+        for entry in selected:
+            try:
+                problem = check_range(entry, read_range)
+            except (OSError, ValueError, zlib.error) as error:
+                problem = f"{entry['name']} : {error}"
+            if problem:
+                problems.append(f"{name} : {problem}")
     return problems
 
 
@@ -107,6 +188,22 @@ def selftest():
 
 
 def main(paths):
+    if len(paths) == 3 and paths[0] == "--release-lock":
+        try:
+            check_release_lock(Path(paths[2]).read_text(encoding="utf-8"), paths[1])
+        except (OSError, ValueError, TypeError) as error:
+            print(error, file=sys.stderr)
+            return 1
+        return 0
+    if len(paths) == 3 and paths[0] == "--lock-only" and paths[1] in BUILDERS:
+        try:
+            problem = check_builder(read_entries(Path(paths[2]).read_text(encoding="utf-8")), paths[1])
+        except (OSError, ValueError, TypeError) as error:
+            problem = str(error)
+        if problem:
+            print(problem, file=sys.stderr)
+            return 1
+        return 0
     if paths == ["--selftest"]:
         selftest()
         return 0

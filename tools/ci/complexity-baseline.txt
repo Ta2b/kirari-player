@@ -22,7 +22,6 @@ src/app/play/upscale_stage.cpp	kirari::app::play::UpscaleStage::outputs	142	234
 src/app/play/upscale_stage.cpp	kirari::app::play::UpscaleStage::produce	37	88
 src/app/play/upscale_start.cpp	kirari::app::play::UpscaleStage::allocate	48	73
 src/app/play/upscale_start.cpp	kirari::app::play::UpscaleStage::start	39	62
-src/core/model_index.cpp	kirari::core::parse_vendor_file	27	59
 src/export/av_handles.cpp	kirari::exporter::color_of	34	105
 src/export/muxer.cpp	kirari::exporter::Muxer::begin	39	122
 src/gpu/cuda/backend/ring_slot.cpp	kirari::gpu::cuda::ImportedSlot::import	27	115

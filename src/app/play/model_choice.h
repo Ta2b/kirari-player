@@ -59,7 +59,7 @@ std::expected<ModelChoice, Refusal> choose_model(const PlayOptions& options,
 // Les versions de RIFE que le lecteur connaît. Le menu n'en nomme que deux, RIFE 4.25 (le plus précis : 7,1
 // ms par passe à 720p sur une 4070 Ti) et RIFE 4.22 lite (le plus léger, aux traits fins). 4.26 et 4.25 lite
 // ont quitté le menu (interp_retired.h) : un ancien play.toml qui les nomme tombe sur le plus proche, et ils
-// ne servent plus qu'en dernier recours ou par --rife-model. Les exports ONNX de vs-mlrt à 11 plans d'entrée,
+// ne servent plus que par --rife-model, pour les essais. Les exports ONNX de vs-mlrt à 11 plans d'entrée,
 // en FP16 : 4.26, 4.25 et 4.22 lite tels que convertis par animejanai-inference
 // (tools/release/fetch-models.sh), 4.25 lite par tools/rife/convert_rife_fp16.py. Chez animejanai, la grille
 // est en FP32 et une partie des Resize lit du FP16. Perte mesurée (docs/banc-qualite.md, B09-06) : 0,9 dB
@@ -70,13 +70,10 @@ inline constexpr std::array<std::string_view, 4> kRifeCatalogue{
     "rife_v4.26.onnx", "rife_v4.25.onnx", "rife_v4.22_lite.onnx", "rife_v4.25_lite.onnx"};
 
 // Le modèle par défaut, le premier présent dans cet ordre : 4.25 sur une RTX, 4.22 lite s'il
-// manque ; 4.22 lite, plus légère, sur les autres cartes (AMD, Intel, GTX), 4.25 si elle manque. 4.26 et
-// 4.25 lite, retirés du menu (interp_retired.h), ne servent qu'en dernier recours, à un dossier sans les
-// deux.
-inline constexpr std::array<std::string_view, 4> kRifeForRtx{"rife_v4.25.onnx", "rife_v4.22_lite.onnx",
-                                                             "rife_v4.26.onnx", "rife_v4.25_lite.onnx"};
-inline constexpr std::array<std::string_view, 4> kRifeForOthers{"rife_v4.22_lite.onnx", "rife_v4.25.onnx",
-                                                                "rife_v4.25_lite.onnx", "rife_v4.26.onnx"};
+// manque ; 4.22 lite, plus légère, sur les autres cartes (AMD, Intel, GTX), 4.25 si elle manque. Aucun
+// modèle historique n'est repris automatiquement si les deux modèles publics manquent.
+inline constexpr std::array<std::string_view, 2> kRifeForRtx{"rife_v4.25.onnx", "rife_v4.22_lite.onnx"};
+inline constexpr std::array<std::string_view, 2> kRifeForOthers{"rife_v4.22_lite.onnx", "rife_v4.25.onnx"};
 std::span<const std::string_view> rife_preference(const GpuFacts& gpu);
 
 // RIFE : --rife-model, sinon settings.rife_model s'il est au catalogue, sinon le premier de

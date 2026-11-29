@@ -26,6 +26,8 @@ for f in kirari-linux-x64.tar.gz kirari-windows-x64.zip engines.lock; do
 done
 [ -s "$dir/kirari-macos-arm64.zip" ] || echo "::warning::$tag : pas d'archive macOS (hors cible) : publiée sans elle"
 [ "$fail" -eq 0 ] || exit 1
+python3 "$root/tools/release/check-production-package.py" --archive "$dir/kirari-linux-x64.tar.gz" linux
+python3 "$root/tools/release/check-production-package.py" --archive "$dir/kirari-windows-x64.zip" windows
 
 # L'engines.lock de Linux est lu dans l'archive vérifiée, comme celui de Windows ci-dessous : le fichier joint à
 # part à la release n'est lié à aucune construction, et c'est lui qui nomme le module que l'index signé fera
@@ -68,17 +70,20 @@ has_tensorrt() {  # index plateforme
 # Les archives des moteurs TensorRT d'un index : adresse, taille et SHA-256 relus sur le serveur.
 check_archives() {  # index plateforme
   [ "${KIRARI_CHECK_ARCHIVES:-1}" = 0 ] && return 0
-  local line url sha size tmp
+  local line url sha size tmp tempdir
   while IFS='|' read -r url sha size; do
-    tmp="$(mktemp)"
+    tempdir="$(mktemp -d)"
+    tmp="$tempdir/kirari-engine-tensorrt-$2-x64.tar.gz"
     if ! curl -fsSL --proto =https --retry 5 --retry-delay 5 -o "$tmp" "$url"; then
       error "$2 : archive introuvable : $url"
     elif [ "$(wc -c < "$tmp" | tr -d ' ')" != "$size" ] || [ "$(sha256sum "$tmp" | cut -d' ' -f1)" != "$sha" ]; then
       error "$2 : $url n'a pas la taille ou le SHA-256 de l'index (paquet réécrit après coup ?)"
+    elif ! "$root/tools/release/check-engine-archive.sh" "$tmp" "$1"; then
+      error "$2 : archive du moteur ou verrou NVIDIA refusé ($url)"
     else
       echo "$2 : archive vérifiée ($url)"
     fi
-    rm -f "$tmp"
+    rm -f "$tmp"; rmdir "$tempdir"
   done < <(awk -v want="$2" '
     function flush() { if (inside && id == "tensorrt" && platform == want) print url "|" sha "|" size; id = platform = url = sha = size = "" }
     /^\[\[/ { flush(); inside = ($0 == "[[engine]]"); next }
@@ -93,9 +98,10 @@ check_archives() {  # index plateforme
 for pair in "engines.lock:linux" "engines-windows.lock:windows"; do
   lock="$dir/${pair%%:*}" platform="${pair#*:}"
   tr -d '\r' < "$lock" > "$lock.lf"
-  bad="$(sed -n 's/^url = "\(.*\)"$/\1/p' "$lock.lf" \
-    | grep -v "^https://github.com/$repo/releases/download/" | grep -v '^https://pypi\.nvidia\.com/' || true)"
-  [ -z "$bad" ] || error "$platform : liens hors du dépôt des releases : $bad"
+  if ! python3 "$root/tools/release/check-vendor.py" --release-lock "$repo" "$lock.lf"; then
+    error "$platform : index de release refusé"
+    continue  # aucune URL d'un index refusé n'est téléchargée
+  fi
   if has_tensorrt "$lock.lf" "$platform"; then
     echo "$platform : paquet TensorRT présent"
     # Des fichiers de NVIDIA à tirer pour cette plateforme (B51-16).

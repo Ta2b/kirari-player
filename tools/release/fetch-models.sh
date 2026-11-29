@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Les modèles livrés avec le lecteur, téléchargés et vérifiés par leur SHA-256 :
+# Les modèles téléchargés et vérifiés par leur SHA-256. --production limite le paquet public à models-production.txt ;
+# sans ce commutateur, les modèles historiques restent disponibles pour les bancs et la recherche :
 #
 #   <dest>/onnx/   SPAN AnimeJaNai HD V3.1 (Sharp1 et normal, Performance et Balanced), depuis le
 #                  dépôt mpv-AnimeJaNai-HDR à un commit fixé ; licence CC BY-NC-SA 4.0
@@ -9,7 +10,7 @@
 #                  models-rife-fp16-1 d'animejanai-inference ; RIFE 4.25 lite en fp16, converti par
 #                  tools/rife/convert_rife_fp16.py depuis l'export de vs-mlrt (workflow
 #                  export-interpolation-models.yml), depuis la release models-interp-1 du dépôt des releases : les
-#                  quatre que le menu propose (kRifeCatalogue) ; RIFE est sous licence MIT
+#                  deux publics (4.25, 4.22 lite) et deux historiques de recherche ; RIFE est sous licence MIT
 #                  DistilDRBA v2 lite en fp16, flot entier et demi-flot (_s05), exportés par le workflow
 #                  export-interpolation-models.yml (tools/drba/export_distil_drba.py, depuis
 #                  routineLife1/DistilDRBA db51bde, weights/v2_lite.pkl), depuis la release
@@ -20,11 +21,16 @@
 #                  Forte), depuis pifroggi/vs_temporalfix à un commit fixé ; licence Apache 2.0, son texte
 #                  à côté
 #
-#   tools/release/fetch-models.sh <dest> [dossier-de-cache]
+#   tools/release/fetch-models.sh [--production] <dest> [dossier-de-cache]
 #
 # L'archive RIFE (322 Mo, 7z) reste dans le cache : un second appel ne la retélécharge pas.
 set -euo pipefail
 
+PRODUCTION=0
+if [ "${1:-}" = --production ]; then PRODUCTION=1; shift; fi
+MANIFEST="$(cd "$(dirname "$0")" && pwd)/models-production.txt"
+selected() { [ "$PRODUCTION" = 0 ] || grep -Fxq -- "$1" "$MANIFEST"; }
+[ "$PRODUCTION" = 0 ] || [ -s "$MANIFEST" ] || { echo "manifeste de production absent" >&2; exit 1; }
 DEST="${1:?dossier de destination}"
 CACHE="${2:-${XDG_CACHE_HOME:-$HOME/.cache}/kirari-release-models}"
 # 7z (p7zip) ou 7zz (7-Zip, Homebrew sous macOS) ; sha256sum ou, sous macOS, shasum.
@@ -69,6 +75,7 @@ check() {  # sha256 fichier
 
 for entry in "${SPAN[@]}"; do
   read -r sha name <<<"$entry"
+  selected "onnx/$name" || continue
   curl -fsSL --retry 5 --retry-delay 5 -o "$DEST/onnx/$name" "$SPAN_URL/$name"
   check "$sha" "$DEST/onnx/$name"
 done
@@ -80,6 +87,7 @@ if ! echo "$RIFE_ARCHIVE_SHA  $archive" | "${SHA256[@]}" -c --status - >/dev/nul
 fi
 for entry in "${RIFE[@]}"; do
   read -r sha name <<<"$entry"
+  selected "rife/$name" || continue
   "$SEVENZ" e -y -bso0 -o"$DEST/rife" "$archive" "$name"
   check "$sha" "$DEST/rife/$name"
 done
@@ -94,6 +102,7 @@ ARTCNN=(
 )
 for entry in "${ARTCNN[@]}"; do
   read -r sha name <<<"$entry"
+  selected "onnx/$name" || continue
   cp "$ARTCNN_DIR/$name" "$DEST/onnx/"
   check "$sha" "$DEST/onnx/$name"
 done
@@ -103,11 +112,15 @@ cp "$ARTCNN_DIR/ArtCNN-LICENSE.txt" "$DEST/onnx/"
 # Les graphes facultatifs FP8 de DistilDRBA restent hors paquet.
 for entry in "${INTERP[@]}"; do
   read -r sha name <<<"$entry"
+  selected "rife/$name" || continue
   curl -fsSL --retry 5 --retry-delay 5 -o "$DEST/rife/$name" "$INTERP_URL/$name"
   check "$sha" "$DEST/rife/$name"
 done
 GMFSS_LICENCES="$(cd "$(dirname "${BASH_SOURCE[0]}")/../gmfss/licenses" && pwd)"
-cp "$GMFSS_LICENCES/"*.txt "$DEST/rife/"
+for licence in "$GMFSS_LICENCES/"*.txt; do
+  selected "rife/$(basename "$licence")" || continue
+  cp "$licence" "$DEST/rife/"
+done
 
 # TemporalFix (docs/temporalfix.md) : les trois forces que le menu propose ; s0, plus faible que s1, n'est pas
 # prise. La licence Apache 2.0 demande son texte avec chaque copie.
@@ -119,6 +132,7 @@ TEMPORALFIX=(
 )
 for entry in "${TEMPORALFIX[@]}"; do
   read -r sha name <<<"$entry"
+  selected "temporalfix/$name" || continue
   curl -fsSL --retry 5 --retry-delay 5 -o "$DEST/temporalfix/$name" "$TEMPORALFIX_URL/vs_temporalfix/models/$name"
   check "$sha" "$DEST/temporalfix/$name"
 done
@@ -134,8 +148,8 @@ onnx/  AnimeJaNai HD V3.1 (SPAN), par the-database : Creative Commons BY-NC-SA 4
        ArtCNN C4F32 et C4F16 (João Chrisóstomo), enveloppés en RGB par kirari : licence MIT
        (texte complet dans onnx/ArtCNN-LICENSE.txt).
        https://github.com/Artoriuz/ArtCNN
-rife/  RIFE 4.26, 4.25, 4.22 lite et 4.25 lite (Practical-RIFE, hzwer), conversions ONNX de
-       vs-mlrt passées en fp16 par animejanai-inference (4.25 lite : par kirari) : licence MIT.
+rife/  RIFE 4.25 et 4.22 lite (Practical-RIFE, hzwer), conversions ONNX de
+       vs-mlrt passées en fp16 par animejanai-inference : licence MIT.
        https://github.com/hzwer/Practical-RIFE
        DistilDRBA v2 lite (routineLife1, « neko »), converti en ONNX fp16 par kirari : licence MIT.
        https://github.com/routineLife1/DistilDRBA
@@ -147,5 +161,37 @@ rife/  RIFE 4.26, 4.25, 4.22 lite et 4.25 lite (Practical-RIFE, hzwer), conversi
 temporalfix/  TemporalFix s1, s2 et s3 (pifroggi), tels que publiés : licence Apache 2.0
        (texte complet dans temporalfix/LICENSE.txt).
        https://github.com/pifroggi/vs_temporalfix
+
+MIT License — Practical-RIFE et DistilDRBA
+
+Copyright (c) 2021 hzwer (Practical-RIFE, https://github.com/hzwer/Practical-RIFE/blob/main/LICENSE)
+Copyright (c) 2025 neko (DistilDRBA, https://github.com/routineLife1/DistilDRBA/blob/main/LICENSE)
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
 TXT
+if [ "$PRODUCTION" = 0 ]; then
+  printf '\nRecherche : RIFE 4.26 (conversion animejanai-inference) et 4.25 lite (conversion Kirari), licence MIT.\n' >> "$DEST/LICENCES.txt"
+else
+  # Ne jamais recycler un dossier de recherche en paquet de production, ni effacer ses fichiers.
+  if ! diff -u <(sed '/^#/d; /^$/d' "$MANIFEST" | LC_ALL=C sort) \
+               <(cd "$DEST" && find . -type f -print | sed 's|^\./||' | LC_ALL=C sort); then
+    echo "contenu des modèles différent du manifeste de production" >&2; exit 1
+  fi
+fi
 echo "modèles : $DEST"

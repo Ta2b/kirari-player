@@ -17,7 +17,7 @@ kirari_add_unit_tests(app
     anime_shots_test.cpp wayland_stamp_test.cpp look_v2_test.cpp cut_book_test.cpp shot_plan_test.cpp subtitle_queue_test.cpp sample_demand_test.cpp ui_fonts_test.cpp session_subtitles_test.cpp latest_writer_test.cpp video_rate_test.cpp wiring_test.cpp attached_fonts_test.cpp subtitle_lead_test.cpp edition_plan_test.cpp ../media/clip_writer.cpp bridges_test.cpp engine_space_test.cpp prebuilt_bundle_test.cpp
   DEPS kirari::dep::ffmpeg kirari::dep::sdl3)
 target_include_directories(kirari_app_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/../media" "${CMAKE_CURRENT_SOURCE_DIR}/../gpu_ir")
-target_sources(kirari_app_tests PRIVATE span_derive_reject_test.cpp)
+target_sources(kirari_app_tests PRIVATE span_derive_reject_test.cpp engine_vendor_deb_test.cpp)
 if(TARGET kirari_backend_tensorrt)
   target_compile_definitions(kirari_app_tests PRIVATE KIRARI_BACKEND_TENSORRT="$<TARGET_FILE:kirari_backend_tensorrt>")
   add_dependencies(kirari_app_tests kirari_backend_tensorrt)

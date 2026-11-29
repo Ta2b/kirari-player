@@ -25,6 +25,7 @@ mkdir -p "$APPDIR/usr/lib/kirari"
 tar -xzf "$ARCHIVE" -C "$WORK"
 STAGE="$WORK/kirari-linux-x64"
 [ -x "$STAGE/kirari" ] || { echo "$ARCHIVE : pas de kirari exécutable à la racine" >&2; exit 1; }
+python3 "$HERE/check-production-package.py" --stage "$STAGE" linux
 cp -a "$STAGE"/. "$APPDIR/usr/lib/kirari/"
 
 cat > "$APPDIR/AppRun" <<'RUN'

@@ -3,7 +3,7 @@
 #
 #   kirari-windows-x64.zip                     le lecteur, le backend Vulkan, leurs DLL, engines.lock
 #                                           et les modèles (models/, sauf KIRARI_WITHOUT_MODELS)
-#   kirari-engine-tensorrt-windows-x64.tar.gz  backend TensorRT et trtexec (NVIDIA), si
+#   kirari-engine-tensorrt-windows-x64.tar.gz  notre module TensorRT seul, si
 #                                           construit (KIRARI_WITH_CUDA=ON, TensorRT installé)
 #
 #   $env:VCPKG_ROOT = "C:\vcpkg"; [$env:KIRARI_WITH_CUDA = "ON"]; [$env:KIRARI_RELEASE_TAG = "v0.2.0"]
@@ -29,6 +29,7 @@ $Repo = if ($env:KIRARI_RELEASE_REPO) { $env:KIRARI_RELEASE_REPO } else {
 $BaseUrl = "https://github.com/$Repo/releases/download/$Tag"
 $Cuda = if ($env:KIRARI_WITH_CUDA) { $env:KIRARI_WITH_CUDA } else { "OFF" }
 if ($TensorRtOnly -and $Cuda -ne "ON") { throw "-TensorRtOnly demande KIRARI_WITH_CUDA=ON" }
+if ($Cuda -eq "ON" -and $env:KIRARI_NVIDIA_BUNDLE) { throw "KIRARI_NVIDIA_BUNDLE : distribution NVIDIA non autorisée" }
 if ($env:KIRARI_PREBUILT_BUNDLE_DIR -and $Cuda -ne "ON") { throw "KIRARI_PREBUILT_BUNDLE_DIR demande KIRARI_WITH_CUDA=ON" }
 
 $Extra = @()
@@ -100,8 +101,7 @@ Set-Content -Path $Lock -Value "version = 1" -Encoding utf8NoBOM
 
 function Add-Engine([string]$Id, [string]$EngineVersion, [string]$License, [string]$Dir) {
   $archive = "kirari-engine-$Id-windows-x64.tar.gz"
-  # Notre module est signé comme le reste (B51-05) ; trtexec.exe est celui de NVIDIA, laissé tel quel : le module en
-  # garde l'empreinte. Sans compte de signature, sign.ps1 ne fait rien.
+  # Notre module est signé comme le reste (B51-05). Sans compte de signature, sign.ps1 ne fait rien.
   $module = Join-Path $Dir "kirari_backend_$Id.dll"
   if (Test-Path $module) {
     pwsh (Join-Path $PSScriptRoot "windows/sign.ps1") $module
@@ -126,13 +126,46 @@ if ($Cuda -eq "ON") {
   New-Item -ItemType Directory -Force -Path $dir | Out-Null
   Copy-Item $TrtModule $dir
   $cache = Get-Content "$Build/CMakeCache.txt" -Raw
-  $trtRoot = [regex]::Match($cache, '(?m)^KIRARI_TENSORRT_ROOT:PATH=([^\r\n]*)').Groups[1].Value
-  # Le fichier archivé doit être celui dont CMake a gravé le SHA-256 dans le module.
+  # Le constructeur téléchargé par le lecteur doit être celui dont CMake a gravé le SHA-256 dans le module.
   $trtexec = [regex]::Match($cache, '(?m)^KIRARI_TRTEXEC_PACKAGED:INTERNAL=([^\r\n]*)').Groups[1].Value
   if (-not $trtexec -or -not (Test-Path -LiteralPath $trtexec -PathType Leaf)) {
     throw "trtexec.exe absent de la configuration du module TensorRT ($trtexec)"
   }
-  Copy-Item -LiteralPath $trtexec -Destination (Join-Path $dir "trtexec.exe")
+  $vendor = "$Root/tools/release/nvidia-vendor/tensorrt-windows-x64.lock"
+  python "$PSScriptRoot/check-vendor.py" --lock-only windows $vendor
+  if ($LASTEXITCODE -ne 0) { throw "constructeur absent ou différent du lock NVIDIA" }
+  $expected = (Select-String -Path "$PSScriptRoot/versions.env" -Pattern '^TENSORRT_WINDOWS_BUILDER_SHA256=([0-9a-f]{64})$').Matches[0].Groups[1].Value
+  $actual = (Get-FileHash -LiteralPath $trtexec -Algorithm SHA256).Hash.ToLower()
+  if (-not $expected -or $actual -cne $expected -or -not ((Get-Content $vendor) -contains "sha256 = `"$actual`"")) {
+    throw "trtexec.exe : SHA-256 NVIDIA inattendu"
+  }
+  # Le SHA littéral est gravé dans le module ; ne jamais signer ni réécrire le constructeur NVIDIA.
+  $moduleBytes = [System.Text.Encoding]::ASCII.GetString([System.IO.File]::ReadAllBytes($TrtModule))
+  if (-not $moduleBytes.Contains($actual)) { throw "trtexec.exe : empreinte absente du module" }
+  # Les importations NVIDIA doivent être déclarées dans le catalogue. Les DLL système et le CRT
+  # livré avec le lecteur restent pris en charge par Windows et le paquet de base.
+  $vendorNames = (Select-String -Path $vendor -Pattern '^name = "(.*)"$').Matches | ForEach-Object { $_.Groups[1].Value }
+  foreach ($bin in @($TrtModule, $trtexec)) {
+    $dependencies = & dumpbin /dependents $bin
+    if ($LASTEXITCODE -ne 0) { throw "importations illisibles : $bin" }
+    $count = 0
+    foreach ($line in $dependencies) {
+      if ($line -match '^\s+([^\s]+\.dll)\s*$') {
+        $name = $Matches[1]
+        $count++
+        if ($vendorNames -contains $name -or $name -match '^(nvcuda|nvml)\.dll$') { continue }
+        if ($name -match '^(nv|cu)') {
+          throw "$bin demande $name absent du lock NVIDIA"
+        }
+        # Le CRT dynamique est livré par le paquet de base ; le reste doit provenir de Windows.
+        if ($name -match '^(api-ms-win-|ext-ms-win-)' -or $name -match '^(msvcp140|vcruntime140|concrt140)(_[a-z0-9]+)?\.dll$') { continue }
+        if (Test-Path (Join-Path "$env:SystemRoot/System32" $name) -PathType Leaf) { continue }
+        if (-not $TensorRtOnly -and (Test-Path (Join-Path $Stage $name) -PathType Leaf)) { continue }
+        throw "$bin demande $name absent du système, du lecteur et du lock NVIDIA"
+      }
+    }
+    if ($count -eq 0) { throw "aucune importation PE trouvée : $bin" }
+  }
   if ($env:KIRARI_PREBUILT_BUNDLE_DIR) {
     python "$Root/tools/release/make_prebuilt_bundle.py" stage --source $env:KIRARI_PREBUILT_BUNDLE_DIR --tag "v$Version$Suffix" --out (Join-Path $dir "prebuilt")
     if ($LASTEXITCODE -ne 0) { throw "paquet de plans TensorRT préconstruits" }
@@ -141,29 +174,16 @@ if ($Cuda -eq "ON") {
   # du lecteur par défaut (A28-09). Elle nomme le dossier d'installation.
   $trtVersion = (Select-String -Path "$PSScriptRoot/versions.env" -Pattern '^TENSORRT_LIBS_VERSION=(.+)$').Matches[0].Groups[1].Value
   if (-not $trtVersion) { throw "TENSORRT_LIBS_VERSION absent de versions.env" }
-  $vendor = "$Root/tools/release/nvidia-vendor/tensorrt-windows-x64.lock"
-  if (-not $env:KIRARI_NVIDIA_BUNDLE -and (Test-Path $vendor)) {
-    # Lien direct : le paquet ne porte que le module ; les bibliothèques de NVIDIA et trtexec se
-    # tirent des archives de NVIDIA elles-mêmes, après l'acceptation de sa licence à l'écran
-    # (entrées [[vendor_file]], tools/release/vendor-index.py).
-    Add-Engine "tensorrt" $trtVersion "https://docs.nvidia.com/deeplearning/tensorrt/latest/reference/sla.html" $dir
-    Add-Content -Path $Lock -Value (@("") + (Get-Content $vendor)) -Encoding utf8NoBOM
-  } else {
-    # TensorRT et ses ressources du constructeur, depuis le dossier lib de KIRARI_TENSORRT_ROOT.
-    foreach ($pattern in "nvinfer*.dll", "nvonnxparser*.dll") {
-      Copy-Item "$trtRoot/lib/$pattern" $dir -ErrorAction SilentlyContinue
-      Copy-Item "$trtRoot/bin/$pattern" $dir -ErrorAction SilentlyContinue
-    }
-    # Le runtime CUDA lié au backend (cudart64_*.dll), du kit CUDA.
-    if ($env:CUDA_PATH) {
-      Copy-Item "$env:CUDA_PATH/bin/cudart64_*.dll" $dir -ErrorAction SilentlyContinue
-      Copy-Item "$env:CUDA_PATH/bin/x64/cudart64_*.dll" $dir -ErrorAction SilentlyContinue
-    }
-    Add-Engine "tensorrt" $trtVersion "https://docs.nvidia.com/deeplearning/tensorrt/latest/reference/sla.html" $dir
-  }
+  # Aucun binaire NVIDIA : constructeur et bibliothèques se tirent après consentement.
+  Add-Engine "tensorrt" $trtVersion "https://docs.nvidia.com/deeplearning/tensorrt/latest/reference/sla.html" $dir
+  Add-Content -Path $Lock -Value (@("") + (Get-Content $vendor)) -Encoding utf8NoBOM
+  python "$PSScriptRoot/check-engine-archive.py" (Join-Path $Out "kirari-engine-tensorrt-windows-x64.tar.gz") $Lock
+  if ($LASTEXITCODE -ne 0) { throw "archive TensorRT ou verrou NVIDIA refusé" }
 }
 
 if ($TensorRtOnly) {
+  python "$PSScriptRoot/check-vendor.py" --release-lock $Repo $Lock
+  if ($LASTEXITCODE -ne 0) { throw "index de release refusé" }
   Write-Host "Paquet TensorRT : $Out"
   return
 }
@@ -174,7 +194,7 @@ if (-not $env:KIRARI_WITHOUT_MODELS) {
   if (-not (Test-Path $bash)) { $bash = "bash" }
   $script = "$Root/tools/release/fetch-models.sh".Replace('\', '/')
   $models = (Join-Path $Stage "models").Replace('\', '/')
-  & $bash $script $models
+  & $bash $script --production $models
   if ($LASTEXITCODE -ne 0) { throw "modèles" }
 }
 
@@ -196,7 +216,13 @@ if ($env:KIRARI_ENGINES_LOCK) {
   }
   Write-Host ("moteurs d'engines.lock : " + (([regex]::Matches(((Get-Content $Lock -Raw) -replace "`r`n", "`n"), '(?m)^id = "(.*)"$') | ForEach-Object { $_.Groups[1].Value } | Sort-Object -Unique) -join " "))
 }
+python "$PSScriptRoot/check-vendor.py" --release-lock $Repo $Lock
+if ($LASTEXITCODE -ne 0) { throw "index de release refusé" }
 Copy-Item $Lock (Join-Path $Out "engines.lock") -Force
+$modelCheck = @()
+if ($env:KIRARI_WITHOUT_MODELS) { $modelCheck += "--without-models" }
+python "$PSScriptRoot/check-production-package.py" --stage $Stage windows @modelCheck
+if ($LASTEXITCODE -ne 0) { throw "inventaire de production refusé" }
 
 # Signature Authenticode du lecteur et de ses DLL avant l'archive (P7.1 ; sans effet sans certificat).
 pwsh (Join-Path $PSScriptRoot "windows/sign.ps1") $Stage

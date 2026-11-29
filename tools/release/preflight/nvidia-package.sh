@@ -7,8 +7,9 @@
 #   tools/release/attach-nvidia-linux.sh ~/kirari-work/rel-v0.5.0-nv/package v0.5.0 --publish
 #
 # Entrées : le dépôt à l'étiquette (monté en lecture seule), l'étiquette, le dossier de sortie.
-# Variables : KIRARI_TRT_ROOT (défaut ~/kirari-trt-release : bin/trtexec construit en conteneur, lib/ des ressources du
-# constructeur), KIRARI_RELEASE_REPO (défaut : celui de versions.env), CUDA_DIR (défaut /opt/cuda), CCCL_DIR (/usr/include/cccl).
+# Variables : KIRARI_TRT_ROOT (défaut ~/kirari-trt-release : SDK TensorRT épinglé), KIRARI_TRTEXEC (constructeur brut
+# officiel déjà acquis, facultatif), KIRARI_RELEASE_REPO (défaut : versions.env), CUDA_DIR (défaut /opt/cuda), CCCL_DIR.
+# Si le SDK ne porte pas le constructeur brut exact, seul le petit .deb NVIDIA est acquis ; le SDK reste intact.
 #
 # L'IMAGE EST RECONSTRUITE d'abord (comme run.sh) : une image plus ancienne que tools/deps/linux-from-source.sh embarque
 # un FFmpeg d'avant --disable-bzlib, et le contrôle de portabilité de package-linux.sh (libbz2.so.1.0 n'existe que sous
@@ -19,20 +20,23 @@ REPO="${1:?dépôt a la version etiquetee (worktree)}"
 TAG="${2:?etiquette, par exemple v0.5.0}"
 OUT="$(mkdir -p "${3:?dossier de sortie}" && cd "$3" && pwd)"
 REPO="$(cd "$REPO" && pwd)"
-HERE="$(cd "$(dirname "$0")" && pwd)"
-ROOT="$(cd "$HERE/../../.." && pwd)"
 TRT="${KIRARI_TRT_ROOT:-$HOME/kirari-trt-release}"
-RELEASE_REPO="${KIRARI_RELEASE_REPO:-$(sed -n 's/^KIRARI_RELEASE_REPO=//p' "$ROOT/tools/release/versions.env")}"
+RELEASE_REPO="${KIRARI_RELEASE_REPO:-$(sed -n 's/^KIRARI_RELEASE_REPO=//p' "$REPO/tools/release/versions.env")}"
 CUDA="${CUDA_DIR:-/opt/cuda}"
 CCCL="${CCCL_DIR:-/usr/include/cccl}"
 IMAGE=kirari-preflight
 STAGE=deps
 
-[ -x "$TRT/bin/trtexec" ] || { echo "$TRT/bin/trtexec absent (KIRARI_TRT_ROOT)" >&2; exit 1; }
 [ -d "$CUDA" ] || { echo "$CUDA absent (CUDA_DIR)" >&2; exit 1; }
 # Le paquet de ce poste et celui de trt-package.yml partent sous le même nom trt-<empreinte> (A28-10) : le
 # TensorRT et la série CUDA d'ici doivent être ceux de versions.env, que les [[vendor_file]] font tirer au client.
-. "$ROOT/tools/release/versions.env"
+. "$REPO/tools/release/versions.env"
+: "${TENSORRT_LINUX_BUILDER_URL:?}" "${TENSORRT_LINUX_BUILDER_ARCHIVE_SIZE:?}" "${TENSORRT_LINUX_BUILDER_ARCHIVE_SHA256:?}" "${TENSORRT_LINUX_BUILDER_SHA256:?}"
+builder="${KIRARI_TRTEXEC:-$TRT/bin/trtexec}"
+if [ ! -x "$builder" ] || [ "$(sha256sum "$builder" | cut -d' ' -f1)" != "$TENSORRT_LINUX_BUILDER_SHA256" ]; then
+  [ -z "${KIRARI_TRTEXEC:-}" ] || { echo "empreinte constructeur brut inattendue : $builder" >&2; exit 1; }
+  builder=""  # ancien SDK intact : on prendra le petit .deb épinglé, pas le binaire historique
+fi
 header="$(find "$TRT" -maxdepth 3 -name NvInferVersion.h | head -1)"
 [ -n "$header" ] || { echo "NvInferVersion.h introuvable sous $TRT" >&2; exit 1; }
 IFS=. read -r want_major want_minor want_patch _ <<<"$TENSORRT_LIBS_VERSION"
@@ -54,7 +58,30 @@ fi
 
 # L'image, depuis les fichiers du dépôt à l'étiquette (le contexte de run.sh).
 CTX="$(mktemp -d)"
-trap 'rm -rf "$CTX"' EXIT
+builder_stage=""
+cleanup() {
+  rm -rf "$CTX"
+  if [ -n "$builder_stage" ]; then
+    rm -f "$builder_stage/trtexec" "$builder_stage/trtexec.deb"
+    rmdir "$builder_stage"
+  fi
+}
+trap cleanup EXIT
+if [ -z "$builder" ]; then
+  builder_stage="$(mktemp -d)"
+  curl -fsSL --proto =https --proto-redir =https --max-filesize "$TENSORRT_LINUX_BUILDER_ARCHIVE_SIZE" \
+    "$TENSORRT_LINUX_BUILDER_URL" -o "$builder_stage/trtexec.deb"
+  [ "$(stat -c %s "$builder_stage/trtexec.deb")" = "$TENSORRT_LINUX_BUILDER_ARCHIVE_SIZE" ] ||
+    { echo "taille archive constructeur inattendue" >&2; exit 1; }
+  [ "$(sha256sum "$builder_stage/trtexec.deb" | cut -d' ' -f1)" = "$TENSORRT_LINUX_BUILDER_ARCHIVE_SHA256" ] ||
+    { echo "empreinte archive constructeur inattendue" >&2; exit 1; }
+  builder="$builder_stage/trtexec"
+  ar p "$builder_stage/trtexec.deb" data.tar.xz | tar -xJOf - ./usr/bin/trtexec > "$builder"
+  [ "$(sha256sum "$builder" | cut -d' ' -f1)" = "$TENSORRT_LINUX_BUILDER_SHA256" ] ||
+    { echo "empreinte constructeur brut inattendue" >&2; exit 1; }
+  chmod 755 "$builder"
+fi
+builder="$(realpath "$builder")"
 mkdir -p "$CTX/tools/deps" "$CTX/tools/release"
 cp "$REPO/tools/release/preflight/Dockerfile" "$CTX/"
 cp "$REPO/tools/deps/linux-from-source.sh" "$CTX/tools/deps/"
@@ -70,6 +97,7 @@ docker run --rm \
   -v "$REPO:/src:ro" -v "$OUT:/out" \
   -v kirari-preflight-work-cuda:/home/runner/work -v kirari-preflight-cache:/home/runner/.cache \
   -v "$CUDA:/opt/cuda:ro" -v "$CUDA:/usr/local/cuda:ro" -v "$CCCL:/usr/include/cccl:ro" -v "$TRT:/trt:ro" \
+  -v "$builder:/trtexec:ro" -e KIRARI_TRTEXEC=/trtexec \
   -e KIRARI_WITH_CUDA=ON -e KIRARI_TENSORRT_ROOT=/trt -e KIRARI_WITHOUT_MODELS=1 -e KIRARI_PACKAGE_NVIDIA=1 \
   -e KIRARI_RELEASE_REPO="$RELEASE_REPO" -e KIRARI_RELEASE_TAG="$TAG" \
   "$IMAGE:$STAGE" bash -c '

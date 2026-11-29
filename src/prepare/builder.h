@@ -29,7 +29,7 @@ class logger;
 namespace kirari::prepare {
 
 struct TrtexecConfig {
-  std::filesystem::path trtexec;    // exécutable livré avec le backend TensorRT
+  std::filesystem::path trtexec;    // exécutable acquis avec le backend TensorRT
   std::filesystem::path cache_dir;  // dossier des moteurs
   TrtRuntime runtime;               // 11.3 au moins
   CudaDevice device;
@@ -57,6 +57,10 @@ struct TrtexecConfig {
   // TensorRT 11.x peut sinon produire des plans disproportionnés avec de grands tenseurs pointwise.
   bool prewarm_cache = false;
   bool classic_prewarm = false;  // recette 3/0, cache de tactiques isolé, taille contrôlée
+  // Constructeur Linux brut : l'empreinte attendue ci-dessus distingue ses caches locaux, même cache seul.
+  bool raw_vendor = false;
+  // Dossier du backend authentifié, seul chemin de bibliothèques ajouté à chaque processus enfant.
+  std::filesystem::path raw_runtime_dir;
   [[nodiscard]] constexpr int maximum_build_attempts() const { return prewarm_cache ? 3 : 2; }
 };
 
@@ -77,9 +81,9 @@ struct BuildPlan {
 
 // Timing cache de l'appareil (étude 4, 6.2) : « aji-timing-<16 hex>.cache » dans le dossier des
 // moteurs, un par GPU et par version de TensorRT et de CUDA (les jetons de la clé des moteurs),
-// partagé par tous les modèles et toutes les tailles : une nouvelle taille de travail reprend les temps
-// déjà mesurés au lieu de tout remesurer. Le verrou « <cache>.build-lock » ne laisse tourner qu'un trtexec
-// à la fois sur ce GPU :
+// partagé par tous les modèles et toutes les tailles, avec un espace distinct pour le constructeur brut.
+// Une nouvelle taille reprend les temps déjà mesurés. Le verrou historique « <cache>.build-lock » reste
+// commun aux constructeurs et ne laisse tourner qu'un trtexec à la fois sur ce GPU :
 // la copie de travail se publie sans perdre les temps d'une
 // autre construction, et deux constructions simultanées fausseraient chacune les mesures de
 // l'autre (le GPU alterne entre leurs contextes pendant les chronométrages). Le fork gardait un

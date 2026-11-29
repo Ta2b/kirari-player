@@ -60,6 +60,10 @@ endforeach()
 if(WIN32)
   target_link_libraries(kirari_app PRIVATE setupapi dxgi advapi32 shell32 shlwapi winmm user32 dbghelp winhttp ole32)
 endif()
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+  target_sources(kirari_app PRIVATE play/engine_vendor_deb.cpp)
+  target_link_libraries(kirari_app PRIVATE kirari::dep::lzma)
+endif()
 # wp_presentation (placebo_wayland.cpp) et xdg_activation_v1 (wayland_activation.cpp, C34-15) : le code
 # client des protocoles, produit par wayland-scanner depuis third_party/wayland-protocols/.
 if(TARGET kirari::dep::wayland)

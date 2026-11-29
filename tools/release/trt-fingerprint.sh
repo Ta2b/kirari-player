@@ -30,11 +30,13 @@ fi
 root="${1:-$(cd "$(dirname "$0")/../.." && pwd)}"
 cd "$root"
 paths=(src/core src/gpu src/kernels src/prepare third_party/cutlass cmake
-  CMakeLists.txt CMakePresets.json tools/release/versions.env)
+  CMakeLists.txt CMakePresets.json tools/release/versions.env
+  tools/release/check-engine-archive.py tools/release/check-vendor.py tools/release/vendor_range.py
+  tools/release/make_prebuilt_bundle.py)
 if [ "$platform" = linux ]; then
   paths+=(tools/deps/linux-from-source.sh tools/deps/linux-tensorrt.sh tools/release/package-linux.sh
     tools/release/trt-package.sh tools/release/attach-nvidia-linux.sh
-    tools/release/preflight/Dockerfile tools/release/nvidia-vendor/tensorrt-linux-x64.lock
+    tools/release/preflight/Dockerfile tools/release/preflight/nvidia-package.sh tools/release/nvidia-vendor/tensorrt-linux-x64.lock
     .github/workflows/trt-package.yml)
 else
   paths+=(vcpkg.json ports tools/deps/windows-tensorrt.ps1 tools/release/package-windows.ps1

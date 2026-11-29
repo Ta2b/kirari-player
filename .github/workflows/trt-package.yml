@@ -1,6 +1,6 @@
 # Le paquet TensorRT Linux construit par la CI (P1.19), sur un runner jetable : notre module (le kit CUDA compile sans
-# carte) et trtexec, sorti de l'archive Linux de TensorRT à l'empreinte épinglée (tools/deps/linux-tensorrt.sh
-# --trtexec). Rien de NVIDIA d'autre dans l'archive (package-linux.sh, lien direct). Le paquet part en artefact avec
+# carte). Aucun binaire NVIDIA dans l'archive (package-linux.sh, lien direct) ; le constructeur de build brut
+# est extrait du .deb épinglé (tools/deps/linux-tensorrt.sh --trtexec --raw-vendor). Le paquet part en artefact avec
 # son empreinte. Avec « publier », il est joint à la release « trt-<empreinte> » (attach-nvidia-linux.sh --publish,
 # secret AJP_RELEASE_TOKEN), que Release Linux lit pour toutes les étiquettes de la même empreinte.
 #
@@ -92,7 +92,7 @@ jobs:
         run: tools/deps/linux-from-source.sh "$KIRARI_DEPS_PREFIX" "$RUNNER_TEMP/deps-src"
       - name: CUDA, TensorRT et trtexec
         if: env.SKIP != '1'
-        run: tools/deps/linux-tensorrt.sh --trtexec "$RUNNER_TEMP/nvidia"
+        run: tools/deps/linux-tensorrt.sh --trtexec --raw-vendor "$RUNNER_TEMP/nvidia"
       - name: Paquet
         if: env.SKIP != '1'
         env:
@@ -105,10 +105,10 @@ jobs:
           # Les liens de l'index nomment la release fixe de l'empreinte, celle que lit Release Linux.
           KIRARI_RELEASE_TAG="trt-$FP" tools/release/package-linux.sh "$RUNNER_TEMP/out"
           archive="$RUNNER_TEMP/out/kirari-engine-tensorrt-linux-x64.tar.gz"
-          # Un paquet sans module ni trtexec ne sert à rien : refusé ici plutôt que chez l'utilisateur (TRT-04).
+          # Le constructeur doit être dans le verrou livré, pas dans l'archive.
           # Et rien d'autre : ni fichier de NVIDIA, ni bibliothèque copiée par une dépendance (liste blanche, B51-10).
           tar -tzf "$archive" >>"$GITHUB_STEP_SUMMARY"
-          tools/release/check-engine-archive.sh "$archive"
+          tools/release/check-engine-archive.sh "$archive" "$RUNNER_TEMP/out/engines.lock"
           sha="$(sha256sum "$archive" | cut -d' ' -f1)"
           { echo; echo "empreinte des entrées : $FP ; archive : $sha"; } | tee -a "$GITHUB_STEP_SUMMARY"
           echo "SHA=$sha" >>"$GITHUB_ENV"

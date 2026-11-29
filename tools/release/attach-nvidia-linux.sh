@@ -27,9 +27,11 @@ lock="$dir/engines.lock"
 [ -f "$lock" ] || { echo "$lock absent" >&2; exit 1; }
 
 repo="${KIRARI_RELEASE_REPO:-$(gh variable get KIRARI_RELEASE_REPO 2>/dev/null || gh repo view --json nameWithOwner -q .nameWithOwner)}"
+here="$(dirname "$0")"
+python3 "$here/check-vendor.py" --release-lock "$repo" "$lock"
 
-# Rien de NVIDIA dans l'archive : seulement notre module et trtexec (liste blanche : B51-10).
-"$(dirname "$0")/check-engine-archive.sh" "$archive"
+# Rien de NVIDIA dans l'archive ; le verrou livré doit porter le constructeur exact.
+"$(dirname "$0")/check-engine-archive.sh" "$archive" "$lock"
 
 sha="$(sha256sum "$archive" | cut -d' ' -f1)"
 size="$(stat -c %s "$archive")"
@@ -51,6 +53,7 @@ awk '
   inside && /^id = / { id = $3; gsub(/"/, "", id) }
   inside && NF { block = block $0 "\n" }
   END { flush() }' "$lock" > "$out"
+python3 "$here/check-vendor.py" --release-lock "$repo" "$out"
 echo "archive      : $archive ($size octets, sha256 $sha)"
 echo "index NVIDIA : $out ($(grep -c '^\[\[engine\]\]' "$out") moteur(s), $(grep -c '^\[\[vendor_file\]\]' "$out") fichier(s) NVIDIA)"
 echo "release      : $repo $tag"
@@ -73,6 +76,7 @@ if gh release download "$tag" -R "$repo" -p engines-nvidia.lock -O "$previous" -
     END { flush() }' "$previous" >> "$out"
 fi
 rm -f "$previous"
+python3 "$here/check-vendor.py" --release-lock "$repo" "$out"
 # Les releases fixes trt-<empreinte> sont immuables : leur SHA-256 est déjà dans l'index signé de releases du lecteur.
 # Une archive refaite (une construction n'est pas reproductible à l'octet) ne la remplace jamais (B51-02).
 clobber=(--clobber)

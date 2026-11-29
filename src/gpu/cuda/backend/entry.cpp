@@ -52,12 +52,16 @@ std::filesystem::path pick_trtexec_path() {
 #else
   constexpr const char* kTrtexec = "trtexec";
 #endif
-#ifdef KIRARI_TRTEXEC_NO_FALLBACK
+#if defined(KIRARI_TRTEXEC_NO_FALLBACK) || defined(KIRARI_TRTEXEC_RAW_VENDOR)
   const std::filesystem::path fallback;
 #else
   const std::filesystem::path fallback = KIRARI_TRTEXEC_PATH;
 #endif
-  const std::filesystem::path self = own_file();
+  std::filesystem::path self = own_file();
+#ifdef KIRARI_TRTEXEC_RAW_VENDOR
+  // Le chemin absolu du dossier du module sera passé au chargeur du constructeur, sans repli SDK.
+  if (!self.empty()) self = std::filesystem::absolute(self);
+#endif
   return kirari::prepare::pick_trtexec(self.empty() ? std::filesystem::path{} : self.parent_path() / kTrtexec,
                                        KIRARI_TRTEXEC_SHA256, fallback);
 }

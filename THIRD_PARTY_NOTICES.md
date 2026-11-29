@@ -8,7 +8,7 @@ Source de chaque fichier : `tools/release/fetch-models.sh` (SHA-256 vérifiés).
 | Modèle | Auteur | Licence | Remarque |
 |---|---|---|---|
 | AnimeJaNai HD V3.1 (SPAN), dossier `onnx/` | the-database | **CC BY-NC-SA 4.0** | Attribution, usage non commercial, partage à l'identique des dérivés (dont les poids quantifiés par `tools/span/quantize_span.py`). https://github.com/the-database/mpv-upscale-2x_animejanai |
-| RIFE 4.25, 4.26, 4.22 lite et 4.25 lite, dossier `rife/` | hzwer (Practical-RIFE) | MIT, © 2021 hzwer | Conversions ONNX fp16 de vs-mlrt (4.25, 4.26, 4.22 lite), reprises de la release `models-rife-fp16-1` de `the-database/animejanai-inference`. 4.25 lite (niveau « Très rapide ») est converti par `tools/rife/convert_rife_fp16.py` de ce dépôt. |
+| RIFE 4.25 et 4.22 lite, dossier `rife/` | hzwer (Practical-RIFE) | MIT, © 2021 hzwer | Conversions ONNX fp16 de vs-mlrt, reprises de la release `models-rife-fp16-1` de `the-database/animejanai-inference`. Les 4.26 et 4.25 lite (conversion `tools/rife/convert_rife_fp16.py`) restent des graphes de recherche non livrés. |
 | DistilDRBA v2 lite, dossier `rife/` | neko (routineLife1) | MIT, © 2025 neko | Converti en ONNX fp16 par `tools/drba/export_distil_drba.py`. Le dépôt DRBA d'origine est aussi sous MIT. |
 | TemporalFix s1, s2 et s3, dossier `temporalfix/` | pifroggi (vs_temporalfix) | Apache 2.0 | Les ONNX fp16 publiés, tels quels (commit `bc3d5d8`) ; le lecteur en dérive, à la lecture, une variante à la taille de travail et à sept entrées (`src/app/play/temporal_fix_model.h`). Texte de la licence dans `temporalfix/LICENSE.txt`. |
 

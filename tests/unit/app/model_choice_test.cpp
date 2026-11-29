@@ -88,7 +88,25 @@ TEST_CASE("Modèle RIFE introuvable : refus qui cite les chemins essayés", "[ap
   const auto refused = choose_rife_model(PlayOptions{}, home, PlaySettings{});
   REQUIRE_FALSE(refused);
   CHECK(refused.error().code == RefusalCode::ModelUnreadable);
-  CHECK(refused.error().detail.find("rife_v4.26.onnx") != std::string::npos);
+  CHECK(refused.error().detail.find("rife_v4.25.onnx") != std::string::npos);
+  CHECK(refused.error().detail.find("rife_v4.26.onnx") == std::string::npos);
+}
+
+TEST_CASE("RIFE retiré : choix public de repli, recherche explicite seulement", "[app][model_choice]") {
+  const FakeHome fake("rife-retired");
+  const auto retired = fake.rife / "rife_v4.26.onnx";
+  std::ofstream(retired) << "recherche";
+  PlaySettings settings;
+  settings.rife_model = "rife_v4.26.onnx";
+  REQUIRE(choose_rife_model(PlayOptions{}, fake.home, settings));
+  CHECK(choose_rife_model(PlayOptions{}, fake.home, settings)->path == fake.rife / "rife_v4.22_lite.onnx");
+  std::filesystem::remove(fake.rife / "rife_v4.22_lite.onnx");
+  CHECK_FALSE(choose_rife_model(PlayOptions{}, fake.home, settings));
+  PlayOptions research;
+  research.rife_model = retired;
+  research.given.emplace_back("--rife-model");
+  REQUIRE(choose_rife_model(research, fake.home, settings));
+  CHECK(choose_rife_model(research, fake.home, settings)->path == retired);
 }
 
 TEST_CASE("Modèle RIFE par défaut : 4.25 sur une RTX, 4.22 lite ailleurs, sinon le suivant présent",
