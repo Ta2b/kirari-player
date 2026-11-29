@@ -1,0 +1,8 @@
+load("@rules_zig//zig:defs.bzl", "zig_binary")
+
+zig_binary(
+    name = "distil_corps",
+    main = "main.zig",
+    srcs = ["trace.zig", "motion_conv.zig", "rife_activation.zig", "rife_blocks.zig"],
+    deps = ["//zml/core", "//mlir", "//mlir/dialects/func"],
+)
