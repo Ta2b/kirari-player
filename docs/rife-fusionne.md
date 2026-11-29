@@ -7,6 +7,13 @@ convolutions à basse résolution) reliés par des noyaux CUDA maison pour tout 
 le RIFE entier reprend sinon. Réglage : `interpolation.rife_fused` de `play.toml`
 (le menu ne le montre plus ; l'onglet Interpolation dit seulement quand la découpe est refusée).
 
+Le moteur **Vulkan stable** n'annonce plus cette découpe et refuse aussi les manifestes et artefacts
+fusionnés déjà présents. Le banc RTX 4070 Ti du 29 novembre 2026, sur le chemin Vulkan sans autotuner,
+a mesuré pour RIFE 4.25 des fidélités de 9,92 et 19,11 dB à ONNX Runtime FP32 sur deux extraits et
+23,27 dB sur le dessin difficile ; RIFE 4.22 lite descend aussi à 25,39 dB sur ce dessin. Les entrées
+du banc étaient celles de `rife_input`, bit-identiques. Les tests de la découpe restent disponibles
+avec une option interne réservée au banc, sans exposition dans le lecteur. TensorRT n'est pas concerné.
+
 Prototype et banc : `tools/bench/fp8/rife_fusion/` de la branche `prototype-rife/colle-pleine-resolution-fusionnee` (768×1280 fixe,
 4.25 seul : 2,20 ms contre 6,46 ms pour le réseau entier). Ce document dit ce qui en est devenu produit.
 

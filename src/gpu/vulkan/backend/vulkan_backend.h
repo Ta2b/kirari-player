@@ -55,7 +55,8 @@ struct BackendOptions {
   // rendu) : ses messages vont au journal et à validation_sink (tests : chaque erreur en échec).
   bool validation = false;
   std::function<void(bool error, std::string_view message)> validation_sink;
-  bool alias_lanes = false;  // tests : CreateOptions::alias_lanes
+  bool alias_lanes = false;           // tests : CreateOptions::alias_lanes
+  bool rife_fused_for_tests = false;  // voie expérimentale non qualifiée, inaccessible au lecteur
   // Tests de derive_span_fp8 sous lavapipe : la dérivation sans matrices FP8 (le noyau direct calcule le même
   // arrondi E4M3 en float), et le côté des tuiles de sa calibration (0 : celui du lecteur, 512).
   bool span_fp8_emulated = false;
