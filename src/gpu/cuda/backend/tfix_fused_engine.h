@@ -60,6 +60,7 @@ class TfixEncoderEngine final : public Engine {
                                                  const std::shared_ptr<SharedActivations>& shared,
                                                  double min_db);
   bool native() const { return native_on_; }
+  bool trial_clean() const { return trial_clean_; }
 
  private:
   TfixEncoderEngine() = default;
@@ -69,6 +70,7 @@ class TfixEncoderEngine final : public Engine {
   std::unique_ptr<TrtEngine> encode_;
   std::unique_ptr<TfixNativeNet> native_;  // actif à la place de encode_ (qui reste chargé) si native_on_
   bool native_on_ = false;
+  bool trial_clean_ = true;
   int height_ = 0;  // le réseau
   int width_ = 0;
   bool half_ = false;
@@ -107,6 +109,7 @@ class TfixWindowEngine final : public Engine {
                                                  const std::shared_ptr<SharedActivations>& shared,
                                                  double min_db);
   bool native() const { return native_on_; }
+  bool trial_clean() const { return trial_clean_; }
 
  private:
   TfixWindowEngine() = default;
@@ -129,6 +132,7 @@ class TfixWindowEngine final : public Engine {
   kernels::TfixLayout layout_;
   std::unique_ptr<TfixNativeNet> native_;  // actif à la place de blocks_ et conf_ (chargés) si native_on_
   bool native_on_ = false;
+  bool trial_clean_ = true;
   std::int64_t trt_activation_ = 0;  // les activations des moteurs TensorRT
   std::size_t scratch_offset_ = 0;
   std::int64_t own_activation_ = 0;

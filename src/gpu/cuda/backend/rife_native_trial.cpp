@@ -17,6 +17,7 @@
 #include <utility>
 
 #include "gpu/cuda/backend/cuda_status.h"
+#include "gpu/cuda/backend/fused_trial_refusal.h"
 #include "gpu/cuda/backend/rife_mix_choice.h"
 
 namespace kirari::gpu::cuda {
@@ -28,8 +29,7 @@ constexpr int kRounds = 5;
 constexpr int kProfileRuns = 3;
 
 std::unexpected<Refusal> failed(cudaError_t error, const char* step) {
-  static_cast<void>(cudaGetLastError());
-  return std::unexpected(cuda_refusal(error, std::format("RIFE natif : essai par morceau ({})", step)));
+  return std::unexpected(trial_cuda_refusal(error, std::format("RIFE natif : essai par morceau ({})", step)));
 }
 
 double median(std::vector<double> of) {
@@ -133,9 +133,10 @@ RifeNativeTrial::Io RifeNativeTrial::io(int piece) const {
 }
 
 std::expected<std::vector<float>, Refusal> RifeNativeTrial::output(int piece, const RifeNativeNet* net) {
-  if (auto ok = engine_.run_piece(stream_, shared_, input_, piece, net); !ok)
-    return std::unexpected(std::move(ok.error()));
-  if (const cudaError_t e = cudaStreamSynchronize(stream_); e != cudaSuccess) return failed(e, "passe");
+  auto queued = engine_.run_piece(stream_, shared_, input_, piece, net);
+  auto checked =
+      fused_trial::finish_outcome(std::move(queued), drain_trial(stream_, "RIFE natif : fin de la passe"));
+  if (!checked) return std::unexpected(std::move(checked.error()));
   // L'encodage : 4 plans ; Y_k : par pixel au pas HWC8, dont les canaux de rembourrage sont écartés.
   const int h = engine_.height_;
   const int w = engine_.width_;
@@ -196,10 +197,10 @@ std::expected<RifeNativeTrial::Exec, Refusal> RifeNativeTrial::capture(int piece
   if (graph != nullptr) static_cast<void>(cudaGraphDestroy(graph));
   if (queued && e == cudaSuccess) return Exec(exec);
   // Une capture refusée sans perte du contexte : le morceau se chronomètre en passes directes.
-  if (!queued && queued.error().code == RefusalCode::DeviceLost)
-    return std::unexpected(std::move(queued.error()));
   if (sticky(e)) return failed(e, "capture");
-  static_cast<void>(cudaGetLastError());
+  if (const cudaError_t lost = clear_error(); lost != cudaSuccess)
+    return std::unexpected(lost_refusal(lost, "RIFE natif : capture de l'essai"));
+  if (!queued && fused_trial::fatal(queued.error().code)) return std::unexpected(std::move(queued.error()));
   notes_.push_back(std::format("RIFE natif : {} chronométré sans graphe par {} (capture refusée : {})",
                                piece_name(piece), who, queued ? cudaGetErrorName(e) : queued.error().detail));
   return Exec(nullptr);
@@ -264,8 +265,10 @@ std::expected<void, Refusal> RifeNativeTrial::tune_staged_glue(RifeNativeNet& ne
   };
   auto measured = attempt();
   if (measured) return {};
+  measured = fused_trial::finish_outcome(std::move(measured),
+                                         drain_trial(stream_, "RIFE natif : fin de l'essai de colle"));
+  if (fused_trial::fatal(measured.error().code)) return measured;
   net.use_staged_glue(block, false);
-  if (measured.error().code == RefusalCode::DeviceLost) return measured;
   notes_.push_back(
       std::format("RIFE natif, {} : colle 32 × 4 gardée ({})", piece_name(piece), measured.error().detail));
   return {};
@@ -339,8 +342,11 @@ std::expected<std::vector<std::string>, Refusal> RifeNativeTrial::profile(const 
   for (int p = 0; p < pieces(); ++p) {
     auto piece = profile_piece(net, name, p);
     // Le profil n'éclaire que le journal : seule la perte du contexte arrête l'essai.
-    if (!piece && piece.error().code == RefusalCode::DeviceLost)
-      return std::unexpected(std::move(piece.error()));
+    if (!piece) {
+      piece =
+          fused_trial::finish_outcome(std::move(piece), drain_trial(stream_, "RIFE natif : fin du profil"));
+      if (fused_trial::fatal(piece.error().code)) return std::unexpected(std::move(piece.error()));
+    }
     if (piece)
       std::ranges::move(*piece, std::back_inserter(lines));
     else

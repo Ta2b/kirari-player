@@ -7,6 +7,7 @@
 #include "core/utf8_path.h"
 #include "gpu/cuda/backend/cuda_status.h"
 #include "gpu/cuda/backend/drba_fused_kernels.h"
+#include "gpu/cuda/backend/fused_trial_refusal.h"
 
 namespace kirari::gpu::cuda {
 namespace {
@@ -173,10 +174,8 @@ std::expected<void, Refusal> DrbaFusedEngine::check_loaded(const std::shared_ptr
   void*& scratch_input12 = scratch.buffers[1];
   void*& scratch_output = scratch.buffers[2];
   const auto failed = [](cudaError_t error, const char* step) {
-    static_cast<void>(cudaGetLastError());
-    return refuse(
-        RefusalCode::VendorCallFailed,
-        std::format("DistilDRBA fusionné : essai au chargement ({}) : {}", step, cudaGetErrorString(error)));
+    return std::unexpected(
+        trial_cuda_refusal(error, std::format("DistilDRBA fusionné : essai au chargement ({})", step)));
   };
   for (void** buffer : {&scratch_input01, &scratch_input12}) {
     if (cudaError_t e = cudaMalloc(buffer, in_bytes); e != cudaSuccess) return failed(e, "cudaMalloc");
@@ -191,11 +190,10 @@ std::expected<void, Refusal> DrbaFusedEngine::check_loaded(const std::shared_ptr
   // L'essai écrit dans la zone d'activation partagée de la voie, sur un flux à lui : le travail encore
   // en vol sur les voies (SPAN, un autre moteur) finit avant (A03-05). enqueue déclare ce qu'il y écrit :
   // un autre moteur qui y gardait ses tampons les refait.
-  if (cudaError_t e = cudaDeviceSynchronize(); e != cudaSuccess) return failed(e, "cudaDeviceSynchronize");
+  if (auto ok = drain_trial_device("DistilDRBA fusionné : fin des voies avant essai"); !ok) return ok;
   if (packed_tail_ && !native_tail.empty()) {
     auto trial = try_native_tail(scratch.stream, shared, native_tail);
-    if (!trial && trial.error().code == RefusalCode::DeviceLost)
-      return std::unexpected(std::move(trial.error()));
+    if (!trial && fused_trial::fatal(trial.error().code)) return std::unexpected(std::move(trial.error()));
     tail_notice_ = trial ? std::move(*trial) : std::move(trial.error().detail);
   }
   const auto out = reinterpret_cast<std::uintptr_t>(scratch_output);
@@ -210,15 +208,15 @@ std::expected<void, Refusal> DrbaFusedEngine::check_loaded(const std::shared_ptr
   for (const std::span<const Tensor> outputs :
        {std::span<const Tensor>(image), std::span<const Tensor>(motion)}) {
     for (int pass = 0; pass < 3; ++pass) {
-      if (auto ok = enqueue(scratch.stream, shared, inputs, outputs); !ok)
-        return std::unexpected(std::move(ok.error()));
-      if (cudaError_t e = cudaStreamSynchronize(scratch.stream); e != cudaSuccess)
-        return failed(e, "exécution");
+      auto queued = enqueue(scratch.stream, shared, inputs, outputs);
+      auto checked = fused_trial::finish_outcome(
+          std::move(queued), drain_trial(scratch.stream, "DistilDRBA fusionné : fin de l'essai"));
+      if (!checked) return checked;
     }
   }
   if (tail_) {
     const auto trial = verify_glue(scratch.stream, shared, inputs, motion);
-    if (!trial && trial.error().code == RefusalCode::DeviceLost) return std::unexpected(trial.error());
+    if (!trial && fused_trial::fatal(trial.error().code)) return std::unexpected(trial.error());
     tail_notice_ += cold_glue_  ? ", colles froide et chaude exactes XOR"
                     : hot_xor_  ? ", colle chaude exacte XOR"
                     : hot_glue_ ? ", colle chaude exacte"

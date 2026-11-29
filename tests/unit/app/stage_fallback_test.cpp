@@ -3,6 +3,7 @@
 #include "app/play/stage_fallback.h"
 
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
 
 #include "app/play/links.h"
 #include "app/play/player_engines.h"
@@ -46,6 +47,61 @@ TEST_CASE("Étages : rien de refusé, la chaîne demandée telle quelle", "[app]
   REQUIRE(tried);
   CHECK(tried->settings == wanted);
   CHECK(tried->notes.empty());
+}
+
+TEST_CASE("Étages : un arrêt de préparation n'autorise aucun autre moteur", "[app][stages]") {
+  CHECK_FALSE(engine_may_retry({RefusalCode::DeviceLost, "appareil perdu"}));
+  CHECK_FALSE(engine_may_retry({RefusalCode::Cancelled, "arrêt"}));
+  CHECK_FALSE(engine_may_retry(dropped_video_refusal()));
+  CHECK_FALSE(engine_may_retry(settings_changed_refusal()));
+  CHECK(engine_may_retry({RefusalCode::FormatUnsupported, "forme"}));
+  CHECK(engine_may_retry({RefusalCode::GpuMemoryExhausted, "mémoire"}));
+}
+
+TEST_CASE("Étages : annuler TemporalFix sans SPAN ne relance ni TemporalFix ni mouvement", "[app][stages]") {
+  PlaySettings wanted = chain(PrecisionTier::Balanced, PrecisionTier::Balanced);
+  wanted.upscale = false;
+  wanted.temporal_fix = TemporalFix::Light;
+  StageMemory memory;
+  memory.remember({.stage = ChainStage::Upscale,
+                   .signature = temporal_cancel_signature(kLibrary),
+                   .refusal = {RefusalCode::Cancelled, "annulé"},
+                   .cancelled = true,
+                   .file = "ep01.mkv"});
+  const auto tried = plan(wanted, memory);
+  REQUIRE(tried);
+  CHECK(tried->settings.temporal_fix == TemporalFix::Off);
+  CHECK(tried->settings.rife_factor == 0);
+  CHECK_FALSE(tried->settings.upscale);
+  CHECK_FALSE(plan(wanted, memory, false));
+}
+
+TEST_CASE("Étages : annulation TemporalFix après un refus SPAN permanent reste propre à la vidéo",
+          "[app][stages]") {
+  PlaySettings wanted = chain(PrecisionTier::Balanced, PrecisionTier::Balanced);
+  wanted.temporal_fix = TemporalFix::Light;
+  wanted.work_height = GENERATE(0, 720);
+  StageMemory memory;
+  refuse(memory, ChainStage::Upscale, wanted);
+  const auto without_span = plan(wanted, memory);
+  REQUIRE(without_span);
+  CHECK_FALSE(without_span->settings.upscale);
+  CHECK(without_span->settings.temporal_fix == TemporalFix::Light);
+  CHECK(without_span->settings.work_height == 0);
+  memory.remember({.stage = ChainStage::Upscale,
+                   .signature = temporal_cancel_signature(kLibrary),
+                   .refusal = {RefusalCode::Cancelled, "annulé"},
+                   .cancelled = true,
+                   .file = "ep01.mkv"});
+  const auto cancelled = plan(wanted, memory);
+  REQUIRE(cancelled);
+  CHECK(cancelled->settings.temporal_fix == TemporalFix::Off);
+  CHECK(cancelled->settings.rife_factor == 0);
+  const auto next = plan(wanted, memory, true, "ep02.mkv");
+  REQUIRE(next);
+  CHECK_FALSE(next->settings.upscale);
+  CHECK(next->settings.temporal_fix == TemporalFix::Light);
+  CHECK(next->settings.rife_factor == 2);
 }
 
 TEST_CASE("Étages : RIFE refusé, la lecture continue avec SPAN seul (A29-01, A31-04)", "[app][stages]") {

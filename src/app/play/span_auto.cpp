@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <chrono>
 #include <format>
+#include <utility>
 
 #include "app/play/i18n.h"
 #include "core/log.h"
@@ -54,21 +55,40 @@ void poll_prepare(PrepareNote& note) {
   note.stop.reset();
   if (done) {
     note.text = *done;
+    note.failure.reset();
   } else {
+    note.failure = done.error();
     // Le détail technique va au journal ; l'écran dit une phrase, dans la langue de l'interface.
     log_channel("app")->warn("SPAN Performance, preparation : {} {}",
                              name(done.error().code),  // i18n-ok : journal
                              done.error().detail);
-    note.text = i18n::tr("Performance mode could not be prepared on this machine; playback stays in FP16.");
+    note.text =
+        done.error().code == RefusalCode::DeviceLost
+            ? i18n::tr("the graphics card stopped responding: restart the player")
+            : i18n::tr("Performance mode could not be prepared on this machine; playback stays in FP16.");
   }
   note.refused = !done;
   note.completed = true;
 }
 
+std::optional<Refusal> span_device_loss(PrepareNote& note) {
+  poll_prepare(note);
+  return note.failure && note.failure->code == RefusalCode::DeviceLost ? note.failure : std::nullopt;
+}
+
 void stop_and_wait(PrepareNote& note) {
   if (note.stop) note.stop->request_stop();
-  if (note.pending) note.pending->wait();  // le fil rend la main vite : les étapes regardent l'arrêt
-  note.pending.reset();
+  if (auto pending = std::exchange(note.pending, {})) {
+    // get attend comme avant ; ne pas jeter une perte de l'appareil qui coïncide avec notre annulation.
+    // Le destructeur de SpanJob passe ici aussi : aucune exception du futur ne peut en sortir.
+    try {
+      auto done = pending->get();
+      if (!done && done.error().code == RefusalCode::DeviceLost) note.failure = std::move(done.error());
+    } catch (...) {  // NOLINT(bugprone-empty-catch) : un futur arrêté ne doit pas faire lever le destructeur
+    }
+  }
+  note.progress.reset();
+  note.stop.reset();
 }
 
 i18n::Translated span_progress_text(float fraction) {
@@ -91,7 +111,10 @@ SpanAutoTick tick_span_auto(PrecisionTier precision, const SpanPrepare& prepare,
                             std::string_view key, bool quiet) {
   SpanAutoTick tick;
   PrepareNote& note = *job.note;
-  poll_prepare(note);
+  if (auto lost = span_device_loss(note)) {
+    tick.device_lost = std::move(*lost);
+    return tick;
+  }
   if (note.completed) {
     note.completed = false;
     if (quiet) {

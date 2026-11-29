@@ -8,8 +8,7 @@
 namespace kirari::app::play {
 
 inline bool gmfss_may_retry(const Refusal& refusal) {
-  return refusal.code != RefusalCode::DeviceLost && refusal.code != RefusalCode::Cancelled &&
-         !watch_now(refusal) && !preparation_stopped(refusal);
+  return engine_may_retry(refusal);
 }
 
 // attempt(native) rend une valeur (éventuellement vide : fenêtre fermée) ou un refus.

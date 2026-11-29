@@ -240,7 +240,9 @@ void updates_page(PlaySettings& d, const PlayerPlace& place, UpdateNote& result)
 }
 
 bool start_span_prepare(const SpanPrepare& prepare, PrepareNote& state) {
-  if (!prepare.offered || !prepare.run || state.pending) return false;
+  if (!prepare.offered || !prepare.run || state.pending ||
+      (state.failure && state.failure->code == RefusalCode::DeviceLost))
+    return false;
   auto progress = std::make_shared<SpanDeriveProgress>();
   auto stop = std::make_shared<std::stop_source>();
   state.progress = progress;
@@ -256,6 +258,7 @@ bool start_span_prepare(const SpanPrepare& prepare, PrepareNote& state) {
   state.text.clear();
   state.refused = false;
   state.completed = false;
+  state.failure.reset();
   return true;
 }
 

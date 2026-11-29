@@ -345,8 +345,11 @@ std::expected<std::optional<ChainEngines>, Refusal> prepare_chain(Player& p, con
     // La fin du journal de construction part avec « Signaler un problème » (B39-03). Une annulation n'est pas
     // un échec à signaler.
     if (!watch_now(failure.refusal)) note_build_failure(name(failure.refusal.code), failure.refusal.detail);
+    const std::string signature = failure.temporal_fix && watch_now(failure.refusal)
+                                      ? temporal_cancel_signature(library)
+                                      : stage_signature(stage, plan->settings, width, height, library, rates);
     refused.remember({.stage = stage,
-                      .signature = stage_signature(stage, plan->settings, width, height, library, rates),
+                      .signature = signature,
                       .refusal = failure.refusal,
                       .cancelled = watch_now(failure.refusal),
                       .file = p.options.file});
@@ -426,12 +429,13 @@ std::expected<bool, StageFailure> prepare_manual_fp8(Player& p, const gpu::Backe
                                                      const PlaySettings& settings,
                                                      const SpanFp8Context& fp8_context) {
   if (!c.model || p.options.file.empty() || p.options.bench_out) return true;
-  const std::optional<bool> ready =
+  auto ready =
       prepare_span_fp8(p, init, c.model->path, paths::derived_models(p.paths),
                        span_still_reduce(c.work.width, c.work.height, settings.downscale), fp8_context);
-  if (!ready && p.dropped_video) return stage_refused(dropped_video_refusal(), std::nullopt);
-  if (!ready && p.loading.stops()) return stage_refused(settings_changed_refusal(), std::nullopt);
-  if (!ready) return false;
+  if (!ready) return stage_refused(std::move(ready.error()), ChainStage::Upscale);
+  if (!*ready && p.dropped_video) return stage_refused(dropped_video_refusal(), std::nullopt);
+  if (!*ready && p.loading.stops()) return stage_refused(settings_changed_refusal(), std::nullopt);
+  if (!*ready) return false;
   p.span_job.attempted = prepare::utf8_path(c.model->path) + "|" + prepare::utf8_path(p.options.file);
   return true;
 }
@@ -506,7 +510,8 @@ std::expected<bool, StageFailure> load_span(Player& p, const gpu::BackendInit& i
     loaded = prepare_span();
     if (*loaded) break;
     // « Annuler et regarder » n'est pas un refus de la variante : aucune autre ne se construit (A08-01).
-    if (watch_now(loaded->error())) return stage_refused(std::move(loaded->error()), ChainStage::Upscale);
+    if (!engine_may_retry(loaded->error()))
+      return stage_refused(std::move(loaded->error()), ChainStage::Upscale);
     log->warn("SPAN {} refusé ({}) : variante suivante ou SPAN FP16", variant_text(kind),
               loaded->error().detail);
     inner.failed(ChainStage::Upscale, key, loaded->error());
@@ -594,7 +599,7 @@ std::expected<bool, StageFailure> load_drba(Player& p, const gpu::BackendInit& i
       inner.failed(ChainStage::Motion, fused_key, Refusal{*fused.refused, fused.declined});
   }
   // Annulée, la construction ne passe pas la main à RIFE : l'interpolation part, SPAN reste (A31-15).
-  if (!loaded && (direct || watch_now(loaded.error())))
+  if (!loaded && (direct || !engine_may_retry(loaded.error())))
     return stage_refused(std::move(loaded.error()), ChainStage::Motion);
   if (!loaded) {
     log->warn("{} ; {}", loaded.error().detail, c.rife_model ? "RIFE à la place" : "sans interpolation");
@@ -743,7 +748,9 @@ Prepared prepare_chain_once(Player& p, const PlaySettings& settings) {
   c.rife_size = motion_size(video, c.work, settings, p.options.rife_image);
   InnerFallbacks inner(p.stages, c.stage_notes, c.fallback_fresh);
   const std::string library = library_name(p);
-  if (!load_temporal_fix(p, init, c, settings, inner, library)) return std::nullopt;
+  auto temporal = load_temporal_fix(p, init, c, settings, inner, library);
+  if (!temporal) return std::unexpected(std::move(temporal.error()));
+  if (!*temporal) return std::nullopt;
   if (want_drba) {
     auto drba = load_drba(p, init, c, settings, inner, library);
     if (!drba) return std::unexpected(std::move(drba.error()));

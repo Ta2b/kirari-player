@@ -6,6 +6,7 @@
 
 #include "core/utf8_path.h"
 #include "gpu/cuda/backend/cuda_status.h"
+#include "gpu/cuda/backend/fused_trial_refusal.h"
 #include "gpu/cuda/backend/tfix_fused_kernels.h"
 #include "prepare/onnx_cache.h"
 #include "prepare/onnx_frames.h"
@@ -179,10 +180,8 @@ std::expected<std::unique_ptr<TfixWindowEngine>, Refusal> TfixWindowEngine::load
       static_cast<std::size_t>(kernels::tfix_packed_planes(h, w, key.half)) * plane;
   FusedScratch scratch;
   const auto failed = [](cudaError_t error, const char* step) {
-    static_cast<void>(cudaGetLastError());
-    return refuse(
-        RefusalCode::VendorCallFailed,
-        std::format("TemporalFix fusionné : essai au chargement ({}) : {}", step, cudaGetErrorString(error)));
+    return std::unexpected(
+        trial_cuda_refusal(error, std::format("TemporalFix fusionné : essai au chargement ({})", step)));
   };
   const std::array<std::size_t, 3> sizes{image_bytes, packed_bytes, image_bytes};
   for (std::size_t i = 0; i < sizes.size(); ++i) {
@@ -193,7 +192,8 @@ std::expected<std::unique_ptr<TfixWindowEngine>, Refusal> TfixWindowEngine::load
   }
   if (cudaError_t e = cudaStreamCreateWithFlags(&scratch.stream, cudaStreamNonBlocking); e != cudaSuccess)
     return failed(e, "cudaStreamCreate");
-  if (cudaError_t e = cudaDeviceSynchronize(); e != cudaSuccess) return failed(e, "cudaDeviceSynchronize");
+  if (auto ok = drain_trial_device("TemporalFix fusionné : fin des voies avant essai"); !ok)
+    return std::unexpected(std::move(ok.error()));
   const Shape image = engine->image_shape();
   const Shape packed = engine->packed_shape();
   std::vector<Tensor> inputs;
@@ -213,10 +213,11 @@ std::expected<std::unique_ptr<TfixWindowEngine>, Refusal> TfixWindowEngine::load
                    .handle = reinterpret_cast<std::uintptr_t>(scratch.buffers[2]),
                    .offset = 0};
   for (int pass = 0; pass < 3; ++pass) {
-    if (auto ok = engine->enqueue(scratch.stream, shared, inputs, std::span(&out, 1)); !ok)
-      return std::unexpected(std::move(ok.error()));
-    if (cudaError_t e = cudaStreamSynchronize(scratch.stream); e != cudaSuccess)
-      return failed(e, "exécution");
+    auto queued = engine->enqueue(scratch.stream, shared, inputs, std::span(&out, 1));
+    auto checked = fused_trial::finish_outcome(
+        std::move(queued),
+        drain_trial(scratch.stream, "TemporalFix fusionné : fin de l'essai au chargement"));
+    if (!checked) return std::unexpected(std::move(checked.error()));
   }
   engine->graphs_.clear();
   static_cast<void>(engine->graphs_.take_notice());

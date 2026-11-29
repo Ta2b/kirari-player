@@ -62,6 +62,9 @@ struct SpanJob {
 // Range le résultat d'une tâche finie dans note (text, refused, completed) ; sans effet si elle tourne
 // encore.
 void poll_prepare(PrepareNote& note);
+// Un appareil perdu pendant cet essai partage le contexte de lecture ; le refus reste mémorisé jusqu'à
+// la relance, même si aucun SPAN ne joue au tour suivant.
+std::optional<Refusal> span_device_loss(PrepareNote& note);
 // Arrête la tâche en cours et l'attend.
 void stop_and_wait(PrepareNote& note);
 
@@ -79,6 +82,7 @@ bool should_start_span_auto(PrecisionTier precision, const SpanPrepare& prepare,
 // Ce que la boucle du lecteur doit faire de la tâche à ce tour.
 struct SpanAutoTick {
   std::optional<i18n::Translated> notify;  // à afficher à l'écran (prêt : il sert à la vidéo suivante)
+  std::optional<Refusal> device_lost;
 };
 // quiet (cran posé par un préréglage, étape 3.6) : rien à l'écran et pas de réouverture, le paquet sert à
 // l'ouverture suivante ; le journal dit tout.

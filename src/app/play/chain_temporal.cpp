@@ -84,7 +84,7 @@ FusedLoad load_fused(Player& p, const gpu::BackendInit& init, ChainEngines& c,
   };
   const auto declined = [&](Refusal refusal) {
     // Une préparation arrêtée n'est pas un refus du moteur : le graphe ne se construit pas à sa place.
-    if (watch_now(refusal) || preparation_stopped(refusal) || refusal.code == RefusalCode::DeviceLost) {
+    if (!engine_may_retry(refusal)) {
       stopped = std::move(refusal);
       return FusedLoad::Stopped;
     }
@@ -114,9 +114,11 @@ FusedLoad load_fused(Player& p, const gpu::BackendInit& init, ChainEngines& c,
 
 // Le graphe à cache de l'encodeur (ou, whole, le graphe en un morceau), construit puis chargé ; refused dit
 // un refus et rend la lecture sans la stabilisation.
-std::optional<bool> load_graph(Player& p, const gpu::BackendInit& init, ChainEngines& c,
-                               const std::filesystem::path& found, TemporalFix fix, bool half, bool whole,
-                               const std::function<bool(const Refusal&)>& refused) {
+using TemporalLoad = std::expected<bool, StageFailure>;
+
+TemporalLoad load_graph(Player& p, const gpu::BackendInit& init, ChainEngines& c,
+                        const std::filesystem::path& found, TemporalFix fix, bool half, bool whole,
+                        const std::function<TemporalLoad(const Refusal&)>& refused) {
   const auto log = log_channel("app");
   auto graph = temporal_fix_graph(found, half, paths::derived_models(p.paths), whole);
   if (!graph) return refused(graph.error());
@@ -138,7 +140,7 @@ std::optional<bool> load_graph(Player& p, const gpu::BackendInit& init, ChainEng
   };
   auto engine = build(*graph, kTemporalFixFirstBuildS);
   if (!engine) return refused(engine.error());
-  if (!*engine) return std::nullopt;  // fenêtre fermée pendant la construction
+  if (!*engine) return false;  // fenêtre fermée pendant la construction
   const int inputs = whole ? kTemporalFixFrames : 2 * kTemporalFixFrames;
   if ((**engine)->input_names().size() != static_cast<std::size_t>(inputs)) {
     return refused(
@@ -156,7 +158,7 @@ std::optional<bool> load_graph(Player& p, const gpu::BackendInit& init, ChainEng
   if (!encoder_graph) return refused(encoder_graph.error());
   auto encoder = build(*encoder_graph, kTemporalFixEncoderFirstBuildS);
   if (!encoder) return refused(encoder.error());
-  if (!*encoder) return std::nullopt;
+  if (!*encoder) return false;
   if ((**encoder)->input_names().size() != 1) {
     return refused(Refusal{RefusalCode::ModelMismatch, std::format("encodeur à {} entrées au lieu d'une",
                                                                    (**encoder)->input_names().size())});
@@ -175,9 +177,9 @@ std::vector<std::filesystem::path> temporal_fix_dirs(const PlayerPaths& paths) {
   return {paths.models / kTemporalFixDir};
 }
 
-std::optional<bool> load_temporal_fix(Player& p, const gpu::BackendInit& init, ChainEngines& c,
-                                      const PlaySettings& settings, InnerFallbacks& inner,
-                                      const std::string& library) {
+std::expected<bool, StageFailure> load_temporal_fix(Player& p, const gpu::BackendInit& init, ChainEngines& c,
+                                                    const PlaySettings& settings, InnerFallbacks& inner,
+                                                    const std::string& library) {
   const TemporalFix fix = settings.temporal_fix;
   if (fix == TemporalFix::Off) return true;
   const auto log = log_channel("app");
@@ -201,7 +203,10 @@ std::optional<bool> load_temporal_fix(Player& p, const gpu::BackendInit& init, C
     log->info("stabilisation temporelle refusée plus tôt dans la séance : lecture sans elle");
     return true;
   }
-  const auto refused = [&](const Refusal& refusal) {
+  const auto refused = [&](const Refusal& refusal) -> TemporalLoad {
+    if (!engine_may_retry(refusal))
+      return std::unexpected(
+          StageFailure{.refusal = refusal, .stage = ChainStage::Upscale, .temporal_fix = true});
     log->warn("stabilisation temporelle refusée ({}) : lecture sans elle", refusal.detail);
     inner.failed(ChainStage::Upscale, key, refusal);
     return true;
@@ -230,7 +235,7 @@ std::optional<bool> load_temporal_fix(Player& p, const gpu::BackendInit& init, C
     case FusedLoad::Stopped:
       return refused(*stopped);
     case FusedLoad::Closed:
-      return std::nullopt;
+      return false;
     case FusedLoad::Declined:
       break;
   }

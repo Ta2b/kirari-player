@@ -34,6 +34,7 @@ struct SystemNote {
 struct PrepareNote {
   std::string text;
   bool refused = false;
+  std::optional<Refusal> failure;
   bool completed = false;  // la tâche vient de finir : la boucle du lecteur le lit une fois (span_auto.h)
   std::shared_ptr<std::future<std::expected<std::string, Refusal>>> pending;
   std::shared_ptr<SpanDeriveProgress> progress;

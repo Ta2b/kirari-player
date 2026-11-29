@@ -12,6 +12,7 @@
 
 #include "core/file_sync.h"
 #include "core/utf8_path.h"
+#include "gpu/cuda/backend/fused_trial_refusal.h"
 #include "gpu/cuda/backend/rife_fused_engine.h"
 #include "gpu/cuda/backend/tensorrt_backend.h"
 #include "prepare/derived_files.h"
@@ -214,7 +215,7 @@ std::expected<Artifact, Refusal> TensorRtBackend::build_rife_fused(const ModelSp
                                         trtexec_config(), check, progress);
     if (body)
       key.encode_body = std::move(*body);
-    else if (body.error().code == RefusalCode::Cancelled)
+    else if (fused_trial::fatal(body.error().code))
       return std::unexpected(std::move(body.error()));
     else
       log(BackendLogLevel::Warn, "RIFE Lite : préfixe hybride écarté : " + body.error().detail);
@@ -248,8 +249,7 @@ std::expected<std::unique_ptr<Engine>, Refusal> TensorRtBackend::load_rife_fused
     // pendant l'essai (accès hors limites) le perd, TensorRT n'y peut plus rien non plus, le chargement
     // échoue au lieu de rendre une chaîne morte.
     auto kept = settle_rife_native(**engine, artifact);
-    if (!kept && kept.error().code == RefusalCode::DeviceLost)
-      return std::unexpected(std::move(kept.error()));
+    if (!kept && fused_trial::fatal(kept.error().code)) return std::unexpected(std::move(kept.error()));
     if (!kept)
       log(BackendLogLevel::Warn, "RIFE natif refusé, TensorRT garde la chaîne : " + kept.error().detail);
   }
@@ -270,8 +270,7 @@ std::expected<void, Refusal> TensorRtBackend::settle_rife_native(RifeFusedEngine
   const auto finish = [&]() -> std::expected<void, Refusal> {
     if (!engine.can_try_hybrid_encoder()) return {};
     auto hybrid = engine.try_hybrid_encoder(pieces->front().back(), arena());
-    if (!hybrid && hybrid.error().code == RefusalCode::DeviceLost)
-      return std::unexpected(std::move(hybrid.error()));
+    if (!hybrid && fused_trial::fatal(hybrid.error().code)) return std::unexpected(std::move(hybrid.error()));
     if (hybrid)
       log(BackendLogLevel::Info, *hybrid);
     else

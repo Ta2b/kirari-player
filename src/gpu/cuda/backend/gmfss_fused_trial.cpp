@@ -17,6 +17,7 @@
 
 #include "gpu/cuda/backend/cuda_status.h"
 #include "gpu/cuda/backend/fused_graphs.h"
+#include "gpu/cuda/backend/fused_trial_refusal.h"
 #include "gpu/cuda/backend/gmfss_fused_engine.h"
 #include "gpu/cuda/backend/gmfss_mix.h"
 #include "gpu/cuda/backend/gmfss_trial.h"
@@ -84,16 +85,13 @@ std::expected<void, Refusal> verify_tail_speed(GmfssNativeNet& native, const Swi
   const bool keep = timed && captures.captures == 2 && captures.replays >= 2 &&
                     captures.capture_failures == 0 && captures.launch_failures == 0 &&
                     gmfss_mix::beats((*timed)[0], (*timed)[1]) && gmfss_mix::beats((*timed)[2], (*timed)[3]);
-  use(keep);
   if (!timed) {
-    if (timed.error().code == RefusalCode::DeviceLost) return std::unexpected(std::move(timed.error()));
     // Une soumission partielle peut rester en vol quand la mesure renonce avant l'événement d'arrêt.
-    if (auto drained = cuda_check(cudaStreamSynchronize(stream), "GMFSS natif : fin de l'essai de la queue");
-        !drained) {
-      if (drained.error().code == RefusalCode::DeviceLost) return drained;
-      timed = std::unexpected(std::move(drained.error()));
-    }
+    timed =
+        fused_trial::finish_outcome(std::move(timed), drain_trial(stream, "GMFSS natif : fin de la queue"));
+    if (fused_trial::fatal(timed.error().code)) return std::unexpected(std::move(timed.error()));
   }
+  use(keep);
   if (const cudaError_t lost = clear_error(); lost != cudaSuccess)
     return std::unexpected(lost_refusal(lost, "GMFSS natif : essai du PixelShuffle"));
   if (timed) {
@@ -113,7 +111,7 @@ std::expected<void, Refusal> verify_folded_tail(GmfssNativeNet& native, const Pa
                                                 std::vector<std::string>& lines) {
   const auto trt = full();
   if (!trt) {
-    if (trt.error().code == RefusalCode::DeviceLost) return std::unexpected(trt.error());
+    if (fused_trial::fatal(trt.error().code)) return std::unexpected(trt.error());
     if (const cudaError_t lost = clear_error(); lost != cudaSuccess)
       return std::unexpected(lost_refusal(lost, "GMFSS natif : référence de la queue composée"));
     lines.push_back("GMFSS natif, queue composée écartée : " + trt.error().detail);
@@ -123,8 +121,7 @@ std::expected<void, Refusal> verify_folded_tail(GmfssNativeNet& native, const Pa
   use(true);
   const auto candidate = pass(0x7e);
   use(false);
-  if (!candidate && candidate.error().code == RefusalCode::DeviceLost)
-    return std::unexpected(candidate.error());
+  if (!candidate && fused_trial::fatal(candidate.error().code)) return std::unexpected(candidate.error());
   if (const cudaError_t lost = clear_error(); lost != cudaSuccess)
     return std::unexpected(lost_refusal(lost, "GMFSS natif : essai de la queue composée"));
   if (!candidate) {
@@ -160,7 +157,7 @@ std::expected<void, Refusal> verify_grid_variants(GmfssNativeNet& native, const 
                                                   std::vector<std::string>& lines) {
   const auto reference = pass(0xff);
   if (!reference) {
-    if (reference.error().code == RefusalCode::DeviceLost) return std::unexpected(reference.error());
+    if (fused_trial::fatal(reference.error().code)) return std::unexpected(reference.error());
     if (const cudaError_t lost = clear_error(); lost != cudaSuccess)
       return std::unexpected(lost_refusal(lost, "GMFSS natif : essai du GridNet"));
     lines.push_back("GMFSS natif, référence des variantes du GridNet indisponible : " +
@@ -178,8 +175,7 @@ std::expected<void, Refusal> verify_grid_variants(GmfssNativeNet& native, const 
       return true;
     }
     switch_on(false);
-    if (!candidate && candidate.error().code == RefusalCode::DeviceLost)
-      return std::unexpected(candidate.error());
+    if (!candidate && fused_trial::fatal(candidate.error().code)) return std::unexpected(candidate.error());
     if (const cudaError_t lost = clear_error(); lost != cudaSuccess)
       return std::unexpected(lost_refusal(lost, "GMFSS natif : essai du GridNet"));
     lines.push_back(std::string(refused) + (candidate ? "sortie FP16 différente" : candidate.error().detail));
@@ -238,7 +234,7 @@ std::expected<std::string, Refusal> GmfssFusedEngine::try_ifnet(
   const auto down = 3U * static_cast<std::size_t>(height_) * static_cast<std::size_t>(width_);
   const auto pass = [&](std::size_t v) { return enqueue_ifnet(stream, shared, inputs, v != 0); };
   const auto fetch = [&](const void* addr, std::size_t count) -> std::expected<std::vector<__half>, Refusal> {
-    if (auto ok = cuda_check(cudaStreamSynchronize(stream), "GMFSS natif : essai IFNet"); !ok)
+    if (auto ok = drain_trial(stream, "GMFSS natif : essai IFNet"); !ok)
       return std::unexpected(std::move(ok.error()));
     std::vector<__half> host(count);
     if (auto ok = cuda_check(cudaMemcpy(host.data(), addr, count * sizeof(__half), cudaMemcpyDeviceToHost),
@@ -313,7 +309,7 @@ std::expected<std::vector<std::string>, Refusal> GmfssFusedEngine::try_native(
       !ok)
     return std::unexpected(std::move(ok.error()));
   // Le travail en vol sur les voies finit avant : l'essai écrit dans la zone partagée (comme load).
-  if (auto ok = cuda_check(cudaDeviceSynchronize(), "GMFSS natif : essai"); !ok)
+  if (auto ok = drain_trial_device("GMFSS natif : fin des voies avant essai"); !ok)
     return std::unexpected(std::move(ok.error()));
   // Quoi qu'il arrive, l'essai laisse la fusion à TensorRT ou au natif retenu.
   native_.reset();
@@ -328,9 +324,12 @@ std::expected<std::vector<std::string>, Refusal> GmfssFusedEngine::try_native(
   std::unique_ptr<GmfssNativeNet> net =
       GmfssNativeNet::create(grid, height_, width_, scratch.stream, error, features_c8_);
   if (!net) {
+    Refusal reason{RefusalCode::FormatUnsupported, "GMFSS natif : " + error};
     if (const cudaError_t lost = clear_error(); lost != cudaSuccess)
-      return std::unexpected(lost_refusal(lost, "GMFSS natif : réglage de la fusion"));
-    return refuse(RefusalCode::FormatUnsupported, "GMFSS natif : " + error);
+      reason = lost_refusal(lost, "GMFSS natif : réglage de la fusion");
+    auto drained = drain_trial(scratch.stream, "GMFSS natif : fin du réglage de la fusion");
+    if (!drained) reason = fused_trial::merge(std::move(reason), std::move(drained.error()));
+    return std::unexpected(std::move(reason));
   }
   const double tuning = std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count();
   const Tensor outputs[]{*out};
@@ -353,23 +352,49 @@ std::expected<std::vector<std::string>, Refusal> GmfssFusedEngine::try_native(
           [&](int piece) { return cuda_check(native_->run_piece(scratch.stream, piece), "GMFSS natif"); },
       .fetch = [&](std::size_t) { return read_trial_output(*out); }};
   auto outcome = gmfss_trial::try_mix(unit, min_db, tuning);
+  auto drained = drain_trial(scratch.stream, "GMFSS natif : fin de l'essai de la fusion");
+  if (drained) {
+    full_->forget_trial_graphs();
+    ifnet_->forget_trial_graphs();
+  }
+  outcome = fused_trial::finish_outcome(std::move(outcome), std::move(drained));
+  if (!outcome && fused_trial::fatal(outcome.error().code))
+    return std::unexpected(std::move(outcome.error()));
   if (!outcome || !outcome->keep) native_.reset();
   native_on_ = native_ != nullptr;
   if (!outcome) return std::unexpected(std::move(outcome.error()));
   if (native_on_ && ifnet != nullptr) {
     auto tested = try_ifnet(*ifnet, scratch.stream, shared, inputs, *out, min_db);
+    auto ifnet_drained = drain_trial(scratch.stream, "GMFSS natif : fin de l'essai IFNet");
+    if (ifnet_drained) {
+      full_->forget_trial_graphs();
+      ifnet_->forget_trial_graphs();
+    }
+    tested = fused_trial::finish_outcome(std::move(tested), std::move(ifnet_drained));
     if (tested) {
       outcome->lines.push_back(std::move(*tested));
     } else {
+      if (fused_trial::fatal(tested.error().code)) return std::unexpected(std::move(tested.error()));
       native_ifnet_.reset();
-      if (tested.error().code == RefusalCode::DeviceLost) return std::unexpected(std::move(tested.error()));
       outcome->lines.push_back("GMFSS natif, IFNet : " + tested.error().detail);
     }
   }
   if (native_on_) {
-    if (auto checked = try_grid_variants(scratch.stream, shared, inputs, *out, min_db, outcome->lines);
-        !checked)
+    auto checked = try_grid_variants(scratch.stream, shared, inputs, *out, min_db, outcome->lines);
+    auto grid_drained = drain_trial(scratch.stream, "GMFSS natif : fin de l'essai du GridNet");
+    if (grid_drained) {
+      full_->forget_trial_graphs();
+      ifnet_->forget_trial_graphs();
+    }
+    checked = fused_trial::finish_outcome(std::move(checked), std::move(grid_drained));
+    if (!checked) {
+      if (!fused_trial::fatal(checked.error().code)) {
+        native_ifnet_.reset();
+        native_.reset();
+        native_on_ = false;
+      }
       return std::unexpected(std::move(checked.error()));
+    }
   }
   return std::move(outcome->lines);
 }
@@ -387,8 +412,8 @@ std::expected<void, Refusal> GmfssFusedEngine::try_grid_variants(
         !ok)
       return std::unexpected(std::move(ok.error()));
     auto launched = enqueue_native(stream, shared, inputs, out);
-    if (auto ok = cuda_check(cudaStreamSynchronize(stream), "GMFSS natif : essai du GridNet"); !ok)
-      return std::unexpected(std::move(ok.error()));
+    launched = fused_trial::finish_outcome(std::move(launched),
+                                           drain_trial(stream, "GMFSS natif : essai du GridNet"));
     if (!launched) return std::unexpected(std::move(launched.error()));
     return read_trial_output(out);
   };
@@ -397,8 +422,8 @@ std::expected<void, Refusal> GmfssFusedEngine::try_grid_variants(
     native_on_ = false;
     auto launched = enqueue(stream, shared, inputs, std::span(&out, 1));
     native_on_ = was_native;
-    if (auto ok = cuda_check(cudaStreamSynchronize(stream), "GMFSS natif : référence de la queue"); !ok)
-      return std::unexpected(std::move(ok.error()));
+    launched = fused_trial::finish_outcome(std::move(launched),
+                                           drain_trial(stream, "GMFSS natif : référence de la queue"));
     if (!launched) return std::unexpected(std::move(launched.error()));
     return read_trial_output(out);
   };

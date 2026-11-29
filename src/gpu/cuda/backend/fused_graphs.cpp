@@ -6,6 +6,7 @@
 #include "core/log.h"
 #include "gpu/cuda/backend/cuda_status.h"
 #include "gpu/cuda/backend/cuda_warn.h"
+#include "gpu/cuda/backend/fused_trial_refusal.h"
 
 namespace kirari::gpu::cuda {
 
@@ -52,8 +53,10 @@ std::expected<bool, Refusal> FusedGraphs::instantiate(std::size_t index, cudaErr
     return true;
   }
   execs_[index] = nullptr;
+  if (sticky(error)) return std::unexpected(cuda_refusal(error, std::format("{} : capture du graphe", who_)));
   if (const cudaError_t lost = clear_error(); lost != cudaSuccess)
     return std::unexpected(lost_refusal(lost, std::format("{} : capture du graphe", who_)));
+  if (!queued && fused_trial::fatal(queued.error().code)) return std::unexpected(queued.error());
   book_.captured(false, !queued                ? std::string_view(queued.error().detail)
                         : error != cudaSuccess ? std::string_view(cudaGetErrorString(error))
                                                : std::string_view("graphe vide"));

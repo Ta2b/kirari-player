@@ -233,4 +233,41 @@ TEST_CASE("fermer le lecteur arrête et attend la tâche", "[span_auto]") {
   REQUIRE(start_span_prepare(prepare, note));
   stop_and_wait(note);
   CHECK(note.pending == nullptr);
+  CHECK_FALSE(span_device_loss(note));  // annulation ordinaire, pas un appareil perdu
+}
+
+TEST_CASE("un DeviceLost de la préparation SPAN automatique reste fatal et empêche un nouvel essai",
+          "[span_auto]") {
+  SpanPrepare prepare;
+  prepare.offered = true;
+  prepare.run = [](SpanDeriveProgress&, const std::stop_token&) -> std::expected<std::string, Refusal> {
+    return std::unexpected(Refusal{RefusalCode::DeviceLost, "appareil perdu"});
+  };
+  SpanJob job;
+  tick_span_auto(PrecisionTier::Performance, prepare, job, "m|v", true);
+  REQUIRE(job.note->pending);
+  job.note->pending->wait();
+  const SpanAutoTick done = tick_span_auto(PrecisionTier::Performance, prepare, job, "m|v", true);
+  REQUIRE(done.device_lost);
+  CHECK(done.device_lost->code == RefusalCode::DeviceLost);
+  CHECK_FALSE(done.notify);
+  CHECK(span_device_loss(*job.note));  // un autre tour de la lecture ne perd pas la cause
+  CHECK_FALSE(start_span_prepare(prepare, *job.note));
+}
+
+TEST_CASE("arrêter et attendre SPAN conserve une perte de l'appareil plutôt que l'annulation demandée",
+          "[span_auto]") {
+  PrepareNote note;
+  SpanPrepare prepare;
+  prepare.offered = true;
+  prepare.run = [](SpanDeriveProgress&, const std::stop_token& stop) -> std::expected<std::string, Refusal> {
+    while (!stop.stop_requested()) std::this_thread::sleep_for(std::chrono::milliseconds(5));
+    return std::unexpected(Refusal{RefusalCode::DeviceLost, "fin non prouvée"});
+  };
+  REQUIRE(start_span_prepare(prepare, note));
+  stop_and_wait(note);
+  CHECK(note.pending == nullptr);
+  const auto lost = span_device_loss(note);
+  REQUIRE(lost);
+  CHECK(lost->code == RefusalCode::DeviceLost);
 }

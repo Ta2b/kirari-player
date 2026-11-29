@@ -79,7 +79,7 @@ std::expected<Plan, Refusal> read_plan(const std::filesystem::path& path) {
 std::unexpected<Refusal> deserialize_failed(const std::filesystem::path& path, std::size_t plan_size) {
   const cudaError_t pending = clear_error();
   if (pending != cudaSuccess)
-    return std::unexpected(cuda_refusal(pending, "IRuntime::deserializeCudaEngine"));
+    return std::unexpected(lost_refusal(pending, "IRuntime::deserializeCudaEngine"));
   std::size_t free_bytes = 0;
   std::size_t total_bytes = 0;
   if (cudaMemGetInfo(&free_bytes, &total_bytes) == cudaSuccess && free_bytes < plan_size) {
@@ -88,7 +88,8 @@ std::unexpected<Refusal> deserialize_failed(const std::filesystem::path& path, s
                               "un plan de {} Mo)",
                               core::to_utf8(path.filename()), free_bytes >> 20U, plan_size >> 20U));
   }
-  static_cast<void>(clear_error());
+  if (const auto lost = clear_error(); lost != cudaSuccess)
+    return std::unexpected(lost_refusal(lost, "IRuntime::deserializeCudaEngine"));
   return refuse(RefusalCode::VendorCallFailed,
                 std::format("IRuntime::deserializeCudaEngine({}) a échoué", core::to_utf8(path.filename())));
 }
@@ -100,6 +101,7 @@ std::expected<void, Refusal> make_aux_streams(int count, std::vector<cudaStream_
     cudaStream_t aux = nullptr;
     if (const cudaError_t made = cudaStreamCreateWithFlags(&aux, cudaStreamNonBlocking);
         made != cudaSuccess) {
+      if (sticky(made)) return std::unexpected(cuda_refusal(made, "cudaStreamCreateWithFlags"));
       if (const cudaError_t lost = clear_error(); lost != cudaSuccess)
         return std::unexpected(lost_refusal(lost, "cudaStreamCreateWithFlags (file auxiliaire)"));
       return refuse(RefusalCode::VendorCallFailed, "cudaStreamCreateWithFlags (file auxiliaire)");
@@ -143,6 +145,8 @@ std::expected<std::unique_ptr<TrtEngine>, Refusal> TrtEngine::load(
                                       nvinfer1::ExecutionContextAllocationStrategy::kUSER_MANAGED)
                                 : engine->engine_->createExecutionContext());
   if (!engine->context_) {
+    if (const auto lost = clear_error(); lost != cudaSuccess)
+      return std::unexpected(lost_refusal(lost, "ICudaEngine::createExecutionContext"));
     return refuse(RefusalCode::VendorCallFailed, "ICudaEngine::createExecutionContext a échoué");
   }
   if (auto made = make_aux_streams(engine->engine_->getNbAuxStreams(), engine->aux_streams_); !made)
@@ -274,8 +278,11 @@ std::expected<void, Refusal> TrtEngine::enqueue_plain(cudaStream_t stream,
                                                       std::span<const Tensor> outputs) {
   if (auto ok = match_aux_priority(stream); !ok) return ok;
   if (auto ok = place(arena, inputs, outputs); !ok) return ok;
-  if (!context_->enqueueV3(stream))
+  if (!context_->enqueueV3(stream)) {
+    if (const cudaError_t lost = clear_error(); lost != cudaSuccess)
+      return std::unexpected(lost_refusal(lost, "IExecutionContext::enqueueV3"));
     return refuse(RefusalCode::VendorCallFailed, "IExecutionContext::enqueueV3 a échoué");
+  }
   return {};
 }
 
@@ -296,8 +303,11 @@ std::expected<void, Refusal> TrtEngine::enqueue(cudaStream_t stream,
 std::expected<void, Refusal> TrtEngine::launch(cudaStream_t stream,
                                                const GraphBook<std::vector<std::uintptr_t>>::Pick& pick) {
   const auto direct = [&]() -> std::expected<void, Refusal> {
-    if (!context_->enqueueV3(stream))
+    if (!context_->enqueueV3(stream)) {
+      if (const cudaError_t lost = clear_error(); lost != cudaSuccess)
+        return std::unexpected(lost_refusal(lost, "IExecutionContext::enqueueV3"));
       return refuse(RefusalCode::VendorCallFailed, "IExecutionContext::enqueueV3 a échoué");
+    }
     return {};
   };
   if (pick.step == GraphStep::Direct || pick.step == GraphStep::Overflow || pick.step == GraphStep::Warm)
@@ -337,6 +347,7 @@ std::expected<void, Refusal> TrtEngine::launch(cudaStream_t stream,
     // travail et l'erreur est effacée. Le lancement suivant réessaie ; après kCaptureAttempts refus, le
     // registre coupe les graphes et le backend le dit dans le journal.
     exec = nullptr;
+    if (sticky(error)) return std::unexpected(cuda_refusal(error, "capture du graphe"));
     if (const cudaError_t lost = clear_error(); lost != cudaSuccess)
       return std::unexpected(lost_refusal(lost, "capture du graphe"));
     book_.captured(false, !queued                ? "enqueueV3 a échoué pendant la capture"

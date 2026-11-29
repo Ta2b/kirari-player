@@ -69,8 +69,8 @@ std::expected<std::vector<double>, Refusal> times(cudaStream_t stream, std::size
   constexpr int kWarmup = 1;
   constexpr int kRuns = 2;
   const auto failed = [](cudaError_t error, const char* step) {
-    static_cast<void>(cudaGetLastError());
-    return std::unexpected(cuda_refusal(error, std::format("essai natif : mesure du temps ({})", step)));
+    return std::unexpected(
+        trial_cuda_refusal(error, std::format("essai natif : mesure du temps ({})", step)));
   };
   Event start;
   Event stop;
