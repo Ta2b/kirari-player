@@ -109,6 +109,7 @@ constexpr std::array kMessages{
     Entry{"Source {}x{}: playback crops to {}x{}; export unavailable",
           "Source {}x{} : lecture recadrée à {}x{} ; export indisponible"},
     Entry{"{}x{} → {}x{} (decoder crop)", "{}x{} → {}x{} (recadrage de décodage)"},
+    Entry{"; decoder crop {}x{}", " ; recadrage de décodage {}x{}"},
     Entry{"Interpolation off: the graphics card cannot keep up",
           "Interpolation coupée : la carte ne suit pas"},
     Entry{"Interpolation is off for this video: the graphics card could not keep up. It comes back with the "

@@ -73,4 +73,29 @@ TEST_CASE("Éclats des effets : une lueur vue dans l'image monte sans la carte",
   CHECK(view[16][1] == Catch::Approx(view[16][0]).epsilon(0.05));
 }
 
+TEST_CASE("Éclats des effets : extinction sans trace dans les images suivantes", "[render][gpu]") {
+  Gpu gpu;
+  require_device(gpu);
+  REQUIRE(gpu.grade);
+  const std::vector<std::uint16_t> source = halo();
+  std::vector<std::uint16_t> dark = source;
+  for (std::size_t i = 0; i < dark.size(); i += 4) {
+    dark[i] = source[0];
+    dark[i + 1] = source[1];
+    dark[i + 2] = source[2];
+  }
+  GradeParams p = params();
+  const std::vector<Rgb> inactive = graded_rgb(gpu, source, p);
+  p.fx_glow = 1.0;
+  const auto before = graded_image(gpu, dark, p);
+  const std::vector<Rgb> active = graded_rgb(gpu, source, p);
+  REQUIRE(active[128][0] > 1.05 * inactive[128][0]);
+  // Le même renderer et le même grade restent vivants. La lueur disparue ne doit plus influencer
+  // le rendu, ni sur l'image immédiatement suivante ni sur celles qui la suivent.
+  const auto after = graded_image(gpu, dark, p);
+  CHECK(after == before);
+  CHECK(graded_image(gpu, dark, p) == before);
+  CHECK(graded_image(gpu, dark, p) == before);
+}
+
 }  // namespace kirari::render
