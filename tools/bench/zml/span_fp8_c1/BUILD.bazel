@@ -1,0 +1,8 @@
+load("@rules_zig//zig:defs.bzl", "zig_binary")
+
+zig_binary(
+    name = "c1_fp8",
+    main = "main.zig",
+    srcs = ["trace.zig"],
+    deps = ["//zml/core", "//mlir", "//mlir/dialects/func", "//mlir/dialects/stablehlo"],
+)

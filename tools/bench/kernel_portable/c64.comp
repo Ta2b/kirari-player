@@ -1,0 +1,93 @@
+#version 460
+#extension GL_EXT_control_flow_attributes : require
+#ifdef COOPERATIVE
+#extension GL_KHR_cooperative_matrix : require
+#extension GL_KHR_memory_scope_semantics : require
+#extension GL_KHR_shader_subgroup_basic : require
+#extension GL_EXT_shader_explicit_arithmetic_types_float16 : require
+#extension GL_EXT_shader_16bit_storage : require
+#pragma use_vulkan_memory_model
+#endif
+layout(local_size_x_id = 31) in;
+layout(push_constant) uniform Params { uint width; uint height; } p;
+layout(set = 0, binding = 0, std430) readonly buffer Pixels { uvec4 data[]; } image;
+layout(set = 0, binding = 2, std430) readonly buffer Bias { float data[]; } bias;
+layout(set = 0, binding = 3, std430) writeonly buffer Output { uint data[]; } result;
+
+float finish(float sum, uint channel) {
+    float bounded = isnan(sum) ? 0.0 : clamp(sum, -65504.0, 65504.0);
+    return clamp(bounded + bias.data[channel], 0.0, 65504.0);
+}
+
+#ifdef COOPERATIVE
+layout(set = 0, binding = 1, std430) readonly buffer Filter { float16_t data[]; } weights;
+// Un halo commun de 18×6 positions pour 16×4 résultats. Huit valeurs FP16 par transaction.
+shared uvec4 halo[18 * 6 * 8];
+shared float16_t sums[4 * 16 * 64];
+
+void main() {
+    const uint x0 = gl_WorkGroupID.x * 16u;
+    const uint y0 = gl_WorkGroupID.y * 4u;
+    const uint sg = gl_SubgroupID;
+    for (uint i = gl_LocalInvocationIndex; i < 18u * 6u * 8u; i += gl_WorkGroupSize.x) {
+        uint point = i / 8u;
+        int x = int(x0 + point % 18u) - 1;
+        int y = int(y0 + point / 18u) - 1;
+        halo[i] = x >= 0 && y >= 0 && x < int(p.width) && y < int(p.height)
+            ? image.data[(uint(y) * p.width + uint(x)) * 8u + (i % 8u)] : uvec4(0);
+    }
+    barrier();
+    coopmat<float16_t, gl_ScopeSubgroup, 16, TILE_N, gl_MatrixUseAccumulator> sum[64 / TILE_N];
+    [[unroll]] for (uint j = 0; j < 64 / TILE_N; ++j)
+        sum[j] = coopmat<float16_t, gl_ScopeSubgroup, 16, TILE_N, gl_MatrixUseAccumulator>(0);
+    for (uint tap = 0; tap < 9; ++tap) {
+        uint point = (sg + tap / 3u) * 18u + tap % 3u;
+        [[unroll]] for (uint k = 0; k < 64; k += 16) {
+            coopmat<float16_t, gl_ScopeSubgroup, 16, 16, gl_MatrixUseA> a;
+            coopMatLoad(a, halo, point * 8u + k / 8u, 8u, gl_CooperativeMatrixLayoutRowMajor);
+            [[unroll]] for (uint j = 0; j < 64 / TILE_N; ++j) {
+                coopmat<float16_t, gl_ScopeSubgroup, 16, TILE_N, gl_MatrixUseB> b;
+                coopMatLoad(b, weights.data, j * TILE_N * 576u + tap * 64u + k, 576u, gl_CooperativeMatrixLayoutColumnMajor);
+                sum[j] = coopMatMulAdd(a, b, sum[j]);
+            }
+        }
+    }
+    [[unroll]] for (uint j = 0; j < 64 / TILE_N; ++j)
+        coopMatStore(sum[j], sums, sg * 1024u + j * TILE_N, 64u, gl_CooperativeMatrixLayoutRowMajor);
+    barrier();
+    for (uint i = gl_SubgroupInvocationID; i < 16u * 32u; i += gl_SubgroupSize) {
+        uint x = x0 + i / 32u;
+        uint y = y0 + sg;
+        uint c = (i % 32u) * 2u;
+        uint src = sg * 1024u + i * 2u;
+        if (x < p.width && y < p.height)
+            result.data[(y * p.width + x) * 32u + c / 2u] = packHalf2x16(vec2(finish(float(sums[src]), c), finish(float(sums[src + 1u]), c + 1u)));
+    }
+}
+#else
+layout(set = 0, binding = 1, std430) readonly buffer Filter { uint data[]; } weights;
+void main() {
+    for (uint i = gl_LocalInvocationIndex; i < 16u * 4u * 32u; i += gl_WorkGroupSize.x) {
+        uint x = gl_WorkGroupID.x * 16u + (i / 32u) % 16u;
+        uint y = gl_WorkGroupID.y * 4u + i / 512u;
+        if (x >= p.width || y >= p.height) continue;
+        uint c = (i % 32u) * 2u;
+        vec2 sum = vec2(0);
+        for (int dy = -1; dy <= 1; ++dy) for (int dx = -1; dx <= 1; ++dx) {
+            int nx = int(x) + dx, ny = int(y) + dy;
+            if (nx < 0 || nx >= int(p.width) || ny < 0 || ny >= int(p.height)) continue;
+            uint tap = uint((dy+1)*3 + dx+1);
+            for (uint k = 0; k < 64; k += 16) {
+                for (uint u = 0; u < 16; u += 2) {
+                    uint pair = (k + u) / 2u;
+                    vec2 v = unpackHalf2x16(image.data[(uint(ny) * p.width + uint(nx)) * 8u + pair / 4u][pair % 4u]);
+                    sum.x += dot(v, unpackHalf2x16(weights.data[c * 288u + tap * 32u + pair]));
+                    sum.y += dot(v, unpackHalf2x16(weights.data[(c+1u) * 288u + tap * 32u + pair]));
+                }
+                sum = unpackHalf2x16(packHalf2x16(sum));
+            }
+        }
+        result.data[(y*p.width+x)*32u + c/2u] = packHalf2x16(vec2(finish(sum.x,c),finish(sum.y,c+1u)));
+    }
+}
+#endif

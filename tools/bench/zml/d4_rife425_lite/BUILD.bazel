@@ -1,0 +1,8 @@
+load("@rules_zig//zig:defs.bzl", "zig_binary")
+
+zig_binary(
+    name = "compact",
+    main = "main.zig",
+    srcs = ["trace.zig", "motion_sampling.zig", "rife_warp_d2.zig"],
+    deps = ["//zml/core", "//mlir", "//mlir/dialects/func"],
+)

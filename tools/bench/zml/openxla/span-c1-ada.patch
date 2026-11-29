@@ -1,0 +1,174 @@
+diff --git a/xla/backends/gpu/transforms/cudnn_fusion_compiler.cc b/xla/backends/gpu/transforms/cudnn_fusion_compiler.cc
+--- a/xla/backends/gpu/transforms/cudnn_fusion_compiler.cc
++++ b/xla/backends/gpu/transforms/cudnn_fusion_compiler.cc
+@@ -928,10 +928,94 @@
+                              .set_compute_data_type(compute_dtype));
+ }
+ 
++// Only the explicitly annotated operation in the SPAN c1 benchmark is eligible.
++// Check the device, precision, dimensions and epilogue on the final HLO.
++const HloInstruction* SpanC1HalfAccumulator(
++    const HloComputation& computation, const se::DeviceDescription& device) {
++#if defined(KIRARI_SPAN_C1_HALF_ACCUMULATOR) && KIRARI_SPAN_C1_HALF_ACCUMULATOR
++  const auto* cc = device.gpu_compute_capability().cuda_compute_capability();
++  if (cc == nullptr || cc->major != 8 || cc->minor != 9) return nullptr;
++
++  const HloInstruction* conv = hlo_query::GetFirstInstructionWithOpcode(
++      computation, HloOpcode::kConvolution);
++  if (!conv || conv->get_frontend_attribute("kirari_span_c1_accumulator") !=
++                   "fp16_ada_v1") return nullptr;
++  const auto* fprop = DynCast<HloConvolutionInstruction>(conv);
++  const Shape& x = conv->operand(0)->shape();
++  const Shape& w = conv->operand(1)->shape();
++  const Shape& y = conv->shape();
++  if (fprop->convolution_kind() != CONVOLUTION_KIND_FPROP ||
++      conv->feature_group_count() != 1 || conv->batch_group_count() != 1 ||
++      x.element_type() != F16 || w.element_type() != F16 ||
++      y.element_type() != F16 || x.dimensions().size() != 4 ||
++      w.dimensions().size() != 4 || y.dimensions().size() != 4 ||
++      conv->precision_config().algorithm() != PrecisionConfig::ALG_UNSET ||
++      !absl::c_all_of(conv->precision_config().operand_precision(), [](int p) {
++        return p == PrecisionConfig::DEFAULT;
++      })) return nullptr;
++  const auto& d = fprop->convolution_dimension_numbers();
++  if (d.input_spatial_dimensions_size() != 2 ||
++      d.kernel_spatial_dimensions_size() != 2 ||
++      d.output_spatial_dimensions_size() != 2 ||
++      x.dimensions(d.input_batch_dimension()) != 1 ||
++      y.dimensions(d.output_batch_dimension()) != 1 ||
++      x.dimensions(d.input_feature_dimension()) != 64 ||
++      w.dimensions(d.kernel_output_feature_dimension()) != 64 ||
++      w.dimensions(d.kernel_input_feature_dimension()) != 64 ||
++      y.dimensions(d.output_feature_dimension()) != 64 ||
++      !x.has_layout() || !w.has_layout() || !y.has_layout() ||
++      x.layout().minor_to_major_size() != 4 ||
++      w.layout().minor_to_major_size() != 4 ||
++      y.layout().minor_to_major_size() != 4 ||
++      x.layout().minor_to_major(0) != d.input_feature_dimension() ||
++      w.layout().minor_to_major(0) != d.kernel_input_feature_dimension() ||
++      y.layout().minor_to_major(0) != d.output_feature_dimension() ||
++      fprop->window().dimensions_size() != 2) return nullptr;
++  for (int i = 0; i < 2; ++i) {
++    const auto& axis = fprop->window().dimensions(i);
++    const int extent = i == 0 ? 540 : 960;
++    if (x.dimensions(d.input_spatial_dimensions(i)) != extent ||
++        y.dimensions(d.output_spatial_dimensions(i)) != extent ||
++        w.dimensions(d.kernel_spatial_dimensions(i)) != 3 ||
++        axis.size() != 3 || axis.padding_low() != 1 ||
++        axis.padding_high() != 1 || axis.stride() != 1 ||
++        axis.base_dilation() != 1 || axis.window_dilation() != 1 ||
++        axis.window_reversal()) return nullptr;
++  }
++
++  if (conv->user_count() != 1) return nullptr;
++  const HloInstruction* add = conv->users().front();
++  if (add->opcode() != HloOpcode::kAdd || add->user_count() != 1 ||
++      add->shape().element_type() != F16) return nullptr;
++  const HloInstruction* bias = add->operand(add->operand(0) == conv ? 1 : 0);
++  if (bias->opcode() != HloOpcode::kBroadcast ||
++      bias->dimensions().size() != 1 ||
++      bias->dimensions(0) != d.output_feature_dimension() ||
++      bias->operand(0)->shape().dimensions().size() != 1 ||
++      bias->operand(0)->shape().dimensions(0) != 64 ||
++      bias->operand(0)->shape().element_type() != F16) return nullptr;
++  const HloInstruction* relu = add->users().front();
++  if (relu->opcode() != HloOpcode::kMaximum ||
++      relu->shape().element_type() != F16) return nullptr;
++  const HloInstruction* zero = relu->operand(relu->operand(0) == add ? 1 : 0);
++  if (zero->opcode() == HloOpcode::kBroadcast) zero = zero->operand(0);
++  if (!zero->IsConstant() || !ShapeUtil::IsScalar(zero->shape()) ||
++      !zero->literal().IsAll(0)) return nullptr;
++  const HloInstruction* root = computation.root_instruction();
++  if (root != relu && !(IsWorkspaceAllocationRoot(*root) &&
++                         root->operand_count() == 2 && root->operand(0) == relu))
++    return nullptr;
++  return conv;
++#else
++  return nullptr;
++#endif
++}
++
+ // Traverses fusion computations and creates cuDNN graphs out of them.
+ absl::StatusOr<se::gpu::CudnnGraph> HloFusionToCuDnnGraph(
+-    const HloFusionInstruction& fusion) {
++    const HloFusionInstruction& fusion, const se::DeviceDescription& device) {
+   const HloComputation& computation = *fusion.fused_instructions_computation();
++  const HloInstruction* half_conv = SpanC1HalfAccumulator(computation, device);
+   VLOG(5) << fusion.ToString();
+   VLOG(5) << computation.ToString();
+   graph::Graph graph;
+@@ -1308,7 +1392,8 @@
+         dilation.insert(dilation.begin(), 1);
+       }
+       const auto compute_dtype =
+-          GetComputeDataType(hlo->shape().element_type());
++          hlo == half_conv ? std::optional(fe::DataType_t::HALF)
++                           : GetComputeDataType(hlo->shape().element_type());
+       if (!compute_dtype.has_value()) {
+         return absl::UnimplementedError(
+             absl::StrCat("Unsupported compute data type for: ",
+@@ -1570,7 +1655,7 @@
+         /*contents=*/dump.dump(1));
+   }
+ 
+-  return se::gpu::CudnnGraph(std::move(graph));
++  return se::gpu::CudnnGraph(std::move(graph), half_conv != nullptr);
+ }
+ 
+ // Returns true when the fusion computation contains no GEMM-like hero
+@@ -1610,7 +1695,7 @@
+     se::dnn::DnnSupport* dnn_support,
+     const se::DeviceDescription& gpu_device_info,
+     const HloFusionInstruction& hlo) {
+-  ABSL_ASSIGN_OR_RETURN(se::gpu::CudnnGraph graph, HloFusionToCuDnnGraph(hlo));
++  ABSL_ASSIGN_OR_RETURN(se::gpu::CudnnGraph graph, HloFusionToCuDnnGraph(hlo, gpu_device_info));
+   ABSL_RETURN_IF_ERROR(
+       graph.Prepare(dnn_support, gpu_device_info, GetEngineOptions(hlo)));
+   return graph;
+@@ -1787,7 +1872,7 @@
+         }
+         if (!hlo->GetModule()->config().debug_options().xla_dump_to().empty()) {
+           // Converting the fusion dumps its cuDNN graph.
+-          ABSL_RETURN_IF_ERROR(HloFusionToCuDnnGraph(*fusion).status());
++          ABSL_RETURN_IF_ERROR(HloFusionToCuDnnGraph(*fusion, gpu_device_info_).status());
+         }
+         return *std::move(cached);
+       }
+diff --git a/xla/stream_executor/cuda/cuda_dnn.h b/xla/stream_executor/cuda/cuda_dnn.h
+--- a/xla/stream_executor/cuda/cuda_dnn.h
++++ b/xla/stream_executor/cuda/cuda_dnn.h
+@@ -56,8 +56,9 @@
+ 
+ class CudnnGraph : public dnn::DnnGraph {
+  public:
+-  explicit CudnnGraph(cudnn_frontend::graph::Graph&& graph)
+-      : graph_(std::move(graph)) {}
++  explicit CudnnGraph(cudnn_frontend::graph::Graph&& graph,
++                      bool try_heuristic_b = false)
++      : graph_(std::move(graph)), try_heuristic_b_(try_heuristic_b) {}
+   // Prepares a graph and checks whether it is generally supported.
+   absl::Status Prepare(dnn::DnnSupport*,
+                        const DeviceDescription& gpu_device_info,
+@@ -87,6 +88,7 @@
+ 
+  private:
+   cudnn_frontend::graph::Graph graph_;
++  bool try_heuristic_b_;
+   // Set by Prepare() from EngineOptions::force_tensor_ir, and consulted by
+   // Build() (which isn't itself passed EngineOptions) to decide whether the
+   // TensorIR-specific context-deactivation workaround applies. See the
+diff --git a/xla/stream_executor/cuda/cuda_dnn.cc b/xla/stream_executor/cuda/cuda_dnn.cc
+--- a/xla/stream_executor/cuda/cuda_dnn.cc
++++ b/xla/stream_executor/cuda/cuda_dnn.cc
+@@ -7022,7 +7022,10 @@
+   auto create_and_filter_plans = [&]() -> absl::Status {
+     ABSL_RETURN_IF_ERROR(PlanEnumerationStatus(
+         deviceless,
+-        graph_.create_execution_plans({cudnn_frontend::HeurMode_t::A}),
++        try_heuristic_b_
++            ? graph_.create_execution_plans({cudnn_frontend::HeurMode_t::B,
++                                             cudnn_frontend::HeurMode_t::A})
++            : graph_.create_execution_plans({cudnn_frontend::HeurMode_t::A}),
+         "create_execution_plans"));
+     if (engine_options.require_determinism) {
+       graph_.deselect_numeric_notes(
