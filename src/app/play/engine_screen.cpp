@@ -544,6 +544,8 @@ std::expected<bool, Refusal> handle_engine_change(Player& p, const EngineChange&
   }
   auto library = open_backend(p.catalog, p.paths, p.engines, probe);
   if (!library) {
+    if (library.error().code == RefusalCode::DeviceLost || library.error().code == RefusalCode::Cancelled)
+      return std::unexpected(std::move(library.error()));
     log->warn("moteurs : {} ; {} reste en service", library.error().detail,
               core::to_utf8(p.library->path().filename()));
     p.notice = i18n::ui_tr("Engine unchanged: no other one opens (see log)");

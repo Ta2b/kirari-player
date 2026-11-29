@@ -28,8 +28,9 @@ std::unexpected<StageFailure> stage_refused(Refusal refusal, std::optional<Chain
 // remplissage, une dérivation ou une construction refusée la laissent de côté, la raison au journal (essai :
 // un refus n'arrête pas la lecture). C08-12 : un refus de construction est retenu pour la séance (inner_key),
 // la réouverture suivante ne la refait pas. Faux : la fenêtre fermée pendant la construction.
-bool load_calm_rife(Player& p, const gpu::BackendInit& init, ChainEngines& c, InnerFallbacks& inner,
-                    const std::string& library, const std::filesystem::path& models_dir, bool cuda_direct) {
+std::expected<bool, StageFailure> load_calm_rife(Player& p, const gpu::BackendInit& init, ChainEngines& c,
+                                                 InnerFallbacks& inner, const std::string& library,
+                                                 const std::filesystem::path& models_dir, bool cuda_direct) {
   if (!c.rife_motion || !p.options.rife_calm_model) return true;
   const auto log = log_channel("app");
   const std::filesystem::path& calm = *p.options.rife_calm_model;
@@ -42,6 +43,8 @@ bool load_calm_rife(Player& p, const gpu::BackendInit& init, ChainEngines& c, In
   auto derived =
       cuda_direct ? std::expected<std::filesystem::path, Refusal>(calm) : motion_model(calm, models_dir);
   if (!derived) {
+    if (!engine_may_retry(derived.error()))
+      return stage_refused(std::move(derived.error()), ChainStage::Motion);
     log->warn("RIFE des paires calmes ignoré : {}", derived.error().detail);
     return true;
   }
@@ -60,6 +63,8 @@ bool load_calm_rife(Player& p, const gpu::BackendInit& init, ChainEngines& c, In
                                        .height = g.padded_height},
                            gpu::Lane::Interpolate);
   if (!loaded) {
+    if (!engine_may_retry(loaded.error()))
+      return stage_refused(std::move(loaded.error()), ChainStage::Motion);
     log->warn("RIFE des paires calmes ignoré : {}", loaded.error().detail);
     inner.failed(ChainStage::Motion, key, loaded.error());
     return true;
@@ -72,7 +77,7 @@ bool load_calm_rife(Player& p, const gpu::BackendInit& init, ChainEngines& c, In
 
 // Rien (fenêtre fermée pendant la construction) : « arrêt » ; un refus : journal et RIFE entier ; une
 // annulation (« Annuler et regarder ») : l'interpolation part sans autre construction (A08-01, A31-15).
-enum class Fused : std::uint8_t { Loaded, Declined, Closed, Cancelled };
+enum class Fused : std::uint8_t { Loaded, Declined, Closed, Stopped };
 
 // Un chargement de RIFE : ce que partagent le fusionné, la variante mouvement et RIFE image.
 struct RifeLoad {
@@ -85,7 +90,7 @@ struct RifeLoad {
   std::filesystem::path models_dir;
   std::filesystem::path rife_model;  // le RIFE de la chaîne : appelé seulement quand c.rife_model en a un
   bool fused_wanted = false;
-  std::optional<Refusal> cancelled;
+  std::optional<Refusal> stopped;
 
   // RIFE fusionné (kernels/spec/rife_fused.h) à la place du moteur entier, à la géométrie g.
   Fused try_fused(const kernels::RifeGeometry& g, bool motion, std::unique_ptr<gpu::Engine>& into);
@@ -112,9 +117,9 @@ Fused RifeLoad::try_fused(const kernels::RifeGeometry& g, bool motion, std::uniq
     return Fused::Declined;
   }
   auto fused = prepare_rife_fused(p, init, *c.backend, rife_model, models_dir, g, output);
-  if (!fused && watch_now(fused.error())) {
-    cancelled = std::move(fused.error());
-    return Fused::Cancelled;
+  if (!fused && !engine_may_retry(fused.error())) {
+    stopped = std::move(fused.error());
+    return Fused::Stopped;
   }
   if (!fused) {
     log->warn("RIFE fusionné indisponible ({}) : RIFE entier", fused.error().detail);
@@ -144,12 +149,14 @@ std::expected<bool, StageFailure> RifeLoad::motion_variant() {
   const auto log = log_channel("app");
   auto derived = motion_model(rife_model, models_dir);
   if (!derived) {
+    if (!engine_may_retry(derived.error()))
+      return stage_refused(std::move(derived.error()), ChainStage::Motion);
     log->warn("RIFE mouvement indisponible ({}) : RIFE image", derived.error().detail);
     return true;
   }
   const Fused tried = try_fused(c.geometry, true, c.rife_motion);
   if (tried == Fused::Closed) return false;
-  if (tried == Fused::Cancelled) return stage_refused(std::move(*cancelled), ChainStage::Motion);
+  if (tried == Fused::Stopped) return stage_refused(std::move(*stopped), ChainStage::Motion);
   if (tried == Fused::Loaded) return true;
   const std::string key =
       inner_key("rife-motion", library, *derived, c.geometry.padded_width, c.geometry.padded_height);
@@ -158,7 +165,7 @@ std::expected<bool, StageFailure> RifeLoad::motion_variant() {
     return true;
   }
   auto loaded = engine(*derived, c.geometry);
-  if (!loaded && watch_now(loaded.error()))
+  if (!loaded && !engine_may_retry(loaded.error()))
     return stage_refused(std::move(loaded.error()), ChainStage::Motion);
   if (!loaded) {
     // La variante mouvement refusée (construction, mémoire) : RIFE image reste à essayer (A29-01).
@@ -174,7 +181,7 @@ std::expected<bool, StageFailure> RifeLoad::motion_variant() {
 std::expected<bool, StageFailure> RifeLoad::image() {
   const Fused tried = try_fused(c.image_geometry, false, c.rife);
   if (tried == Fused::Closed) return false;
-  if (tried == Fused::Cancelled) return stage_refused(std::move(*cancelled), ChainStage::Motion);
+  if (tried == Fused::Stopped) return stage_refused(std::move(*stopped), ChainStage::Motion);
   if (c.rife) return true;
   auto loaded = engine(rife_model, c.image_geometry);
   if (!loaded) return stage_refused(std::move(loaded.error()), ChainStage::Motion);
@@ -193,8 +200,9 @@ std::expected<bool, StageFailure> RifeLoad::cuda_direct() {
   (motion ? c.rife_motion : c.rife) = std::move(**loaded);
   c.rife_fused = true;
   c.rife_cuda_direct = true;
-  if (!load_calm_rife(p, init, c, inner, library, models_dir, true)) return false;
-  return load_half_rife(p, init, c, settings, inner, library, models_dir, true).value_or(false);
+  auto calm = load_calm_rife(p, init, c, inner, library, models_dir, true);
+  if (!calm || !*calm) return calm;
+  return load_half_rife(p, init, c, settings, inner, library, models_dir, true);
 }
 
 std::expected<bool, StageFailure> RifeLoad::selected(bool use_rife) {
@@ -214,8 +222,10 @@ std::expected<bool, StageFailure> RifeLoad::selected(bool use_rife) {
     auto motion = motion_variant();
     if (!motion || !*motion) return motion;
   }
-  if (!load_calm_rife(p, init, c, inner, library, models_dir, false)) return false;
-  if (!load_half_rife(p, init, c, settings, inner, library, models_dir, false)) return false;
+  auto calm = load_calm_rife(p, init, c, inner, library, models_dir, false);
+  if (!calm || !*calm) return calm;
+  auto half = load_half_rife(p, init, c, settings, inner, library, models_dir, false);
+  if (!half || !*half) return half;
   if (use_rife && !c.rife_motion) {
     auto loaded = image();
     if (!loaded || !*loaded) return loaded;

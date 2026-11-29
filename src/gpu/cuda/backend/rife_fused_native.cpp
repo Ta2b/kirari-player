@@ -11,6 +11,7 @@
 #include <utility>
 
 #include "gpu/cuda/backend/cuda_status.h"
+#include "gpu/cuda/backend/fused_trial_refusal.h"
 #include "gpu/cuda/backend/rife_fused_engine.h"
 
 namespace kirari::gpu::cuda {
@@ -84,10 +85,10 @@ std::expected<std::vector<float>, Refusal> RifeFusedEngine::trial_output(
         return std::unexpected(std::move(ok.error()));
     }
     const Tensor inputs[]{input};
-    if (auto ok = enqueue(stream, shared, inputs, outputs); !ok)
-      return std::unexpected(std::move(ok.error()));
-    if (auto ok = cuda_check(cudaStreamSynchronize(stream), "RIFE natif : essai"); !ok)
-      return std::unexpected(std::move(ok.error()));
+    auto queued = enqueue(stream, shared, inputs, outputs);
+    auto checked =
+        fused_trial::finish_outcome(std::move(queued), drain_trial(stream, "RIFE natif : fin de l'essai"));
+    if (!checked) return std::unexpected(std::move(checked.error()));
   }
   // En variante mouvement, la fin sort le flot tel quel : un NaN s'y voit déjà, la relecture n'y sert pas.
   bool unwritten = false;

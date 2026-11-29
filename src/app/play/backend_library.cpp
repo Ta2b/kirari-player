@@ -149,6 +149,12 @@ std::expected<std::shared_ptr<BackendLibrary>, Refusal> BackendLibrary::choose(
       (*library)->prebuilt_update_state_ = update_state;
     }
     if (auto probe = create(*library, init); !probe) {
+      // Un contexte primaire perdu ne redevient pas valide en choisissant un autre moteur dans ce
+      // processus. Les refus locaux de disponibilité continuent en revanche vers Vulkan.
+      if (probe.error().code == RefusalCode::DeviceLost || probe.error().code == RefusalCode::Cancelled) {
+        release_kept();
+        return std::unexpected(std::move(probe.error()));
+      }
       tried += std::format("\n  {} : {} ({})", core::to_utf8(path), probe.error().detail,
                            name(probe.error().code));
       if (!first_code) first_code = probe.error().code;

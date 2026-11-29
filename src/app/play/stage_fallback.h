@@ -30,10 +30,15 @@ enum class ChainStage : std::uint8_t { Upscale, Motion };
 struct StageFailure {
   Refusal refusal;
   std::optional<ChainStage> stage;
+  bool temporal_fix = false;  // annulation du sous-étage, même si SPAN a déjà été retiré
 };
 
 // « Annuler et regarder » : jamais un refus du moteur, aucun repli ne doit le prendre pour un échec.
 bool watch_now(const Refusal& refusal);
+// Un refus local peut essayer un autre réseau ; une interruption ou un appareil perdu, jamais.
+bool engine_may_retry(const Refusal& refusal);
+// Pour la vidéo seulement, sans collision avec le refus permanent d'un SPAN à la même taille.
+std::string temporal_cancel_signature(std::string_view library);
 
 // L'écran et la cadence de la source d'une ouverture : en Auto, ils fixent l'ordre du warp (order_factor,
 // chain_shape.h). 0 : inconnus.

@@ -17,6 +17,7 @@
 #include <utility>
 #include <vector>
 
+#include "gpu/cuda/backend/fused_trial_refusal.h"
 #include "gpu/cuda/backend/gmfss_mix.h"
 #include "gpu/cuda/backend/native_mix.h"
 
@@ -29,8 +30,10 @@ using native_mix::Options;
 // Trois passes (directe, capture du graphe de TensorRT, rejeu) ; la sortie relue est celle de la dernière.
 std::expected<void, Refusal> settled(const Unit& u, bool native) {
   for (int i = 0; i < 3; ++i) {
-    if (auto ok = u.pass(native); !ok) return ok;
-    if (auto ok = cuda_check(cudaStreamSynchronize(u.stream), "GMFSS natif : essai"); !ok) return ok;
+    auto queued = u.pass(native);
+    auto checked =
+        fused_trial::finish_outcome(std::move(queued), drain_trial(u.stream, "GMFSS natif : fin de l'essai"));
+    if (!checked) return checked;
   }
   return {};
 }

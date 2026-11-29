@@ -9,6 +9,7 @@
 
 #include "gpu/cuda/backend/cuda_status.h"
 #include "gpu/cuda/backend/drba_fused_engine.h"
+#include "gpu/cuda/backend/fused_trial_refusal.h"
 #include "gpu/cuda/backend/gmfss_trial.h"
 
 namespace kirari::gpu::cuda {
@@ -91,7 +92,12 @@ std::expected<std::string, Refusal> DrbaFusedEngine::try_native_tail(
   };
   cudaError_t result = cudaSuccess;
   auto native = DrbaTailNative::create(recipe, stream, result);
-  if (!native) return std::unexpected(cuda_refusal(result, "DistilDRBA : préparation du bloc natif"));
+  const auto reject = [&](Refusal reason) -> std::expected<std::string, Refusal> {
+    auto drained = drain_trial(stream, "DistilDRBA : fin de l'essai du bloc natif");
+    return fused_trial::finish_outcome(
+        std::expected<std::string, Refusal>(std::unexpected(std::move(reason))), std::move(drained));
+  };
+  if (!native) return reject(trial_cuda_refusal(result, "DistilDRBA : préparation du bloc natif"));
   FusedScratch scratch;
   FusedGraphs graphs(3, "DistilDRBA : essai du bloc natif");
   const TrialDrain drain{stream};
@@ -100,7 +106,7 @@ std::expected<std::string, Refusal> DrbaFusedEngine::try_native_tail(
     if (auto ok = cuda_check(cudaMalloc(&scratch.buffers[i], sizes[i] * sizeof(__half)),
                              "DistilDRBA : tampons de l'essai du bloc 2");
         !ok)
-      return std::unexpected(std::move(ok.error()));
+      return reject(std::move(ok.error()));
   }
 
   const auto input =
@@ -117,8 +123,9 @@ std::expected<std::string, Refusal> DrbaFusedEngine::try_native_tail(
   const auto output_at = [&](std::size_t slot, std::vector<__half>& host) -> std::expected<void, Refusal> {
     auto error = cudaMemcpyAsync(host.data(), scratch.buffers[slot], sizes[slot] * sizeof(__half),
                                  cudaMemcpyDeviceToHost, stream);
-    if (error == cudaSuccess) error = cudaStreamSynchronize(stream);
-    return cuda_check(error, "DistilDRBA : récupération du bloc 2");
+    if (error != cudaSuccess)
+      return std::unexpected(trial_cuda_refusal(error, "DistilDRBA : récupération du bloc 2"));
+    return drain_trial(stream, "DistilDRBA : récupération du bloc 2");
   };
   const auto verify_pass = [&](std::size_t slot, auto&& pass, std::vector<__half>& host) {
     // Une valeur de sortie oubliée doit rester non finie, même si une passe précédente l'avait écrite.
@@ -138,15 +145,15 @@ std::expected<std::string, Refusal> DrbaFusedEngine::try_native_tail(
                                              cudaMemcpyHostToDevice, stream),
                              "DistilDRBA : mire du bloc 2");
         !ok)
-      return std::unexpected(std::move(ok.error()));
-    if (auto ok = cuda_check(cudaStreamSynchronize(stream), "DistilDRBA : copie de la mire"); !ok)
-      return std::unexpected(std::move(ok.error()));
-    if (auto ok = verify_pass(1, trt_pass, reference); !ok) return std::unexpected(std::move(ok.error()));
+      return reject(std::move(ok.error()));
+    if (auto ok = drain_trial(stream, "DistilDRBA : copie de la mire"); !ok)
+      return reject(std::move(ok.error()));
+    if (auto ok = verify_pass(1, trt_pass, reference); !ok) return reject(std::move(ok.error()));
     if (auto ok = verify_pass(2, [&] { return native_pass(instant != 0); }, candidate); !ok)
-      return std::unexpected(std::move(ok.error()));
+      return reject(std::move(ok.error()));
     if (instant == 1) {
       if (auto ok = verify_pass(2, [&] { return native_pass(false); }, rebuilt); !ok)
-        return std::unexpected(std::move(ok.error()));
+        return reject(std::move(ok.error()));
       if (!same_tail_fields(candidate, rebuilt))
         return "DistilDRBA : bloc natif écarté, réemploi différent du recalcul";
     }
@@ -166,7 +173,7 @@ std::expected<std::string, Refusal> DrbaFusedEngine::try_native_tail(
                              [&] { return mode == 0 ? trt_pass() : native_pass(mode == 2); });
       },
       gmfss_trial::kPieceRounds);
-  if (!timed) return std::unexpected(timed.error());
+  if (!timed) return reject(timed.error());
   const double trt = (*timed)[0], cold = (*timed)[1], reused = (*timed)[2];
   const bool keep = graphs.counters().captures == 3 && cold <= 1.03 * trt && reused <= 0.95 * trt;
   if (keep) tail_ = std::move(native);
@@ -193,12 +200,14 @@ std::expected<void, Refusal> DrbaFusedEngine::verify_glue(cudaStream_t stream,
         !ok)
       return ok;
     if (auto ok = run(stream, arena, inputs, outputs, reuse, true); !ok) {
-      const auto drained = cuda_check(cudaStreamSynchronize(stream), "DistilDRBA : fin de l'essai de colle");
-      return drained ? ok : drained;
+      return fused_trial::finish_outcome(std::move(ok),
+                                         drain_trial(stream, "DistilDRBA : fin de l'essai de colle"));
     }
     auto result = cudaMemcpyAsync(host.data(), output, bytes, cudaMemcpyDeviceToHost, stream);
-    if (result == cudaSuccess) result = cudaStreamSynchronize(stream);
-    return cuda_check(result, "DistilDRBA : relire Y2 pour l'essai de colle");
+    if (result == cudaSuccess) return drain_trial(stream, "DistilDRBA : relire Y2 pour l'essai de colle");
+    auto failed = fused_trial::Result(std::unexpected(trial_cuda_refusal(result, "DistilDRBA : relire Y2")));
+    return fused_trial::finish_outcome(std::move(failed),
+                                       drain_trial(stream, "DistilDRBA : fin de l'essai de colle"));
   };
 
   std::vector<__half> reference(elements), candidate(elements);

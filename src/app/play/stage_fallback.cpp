@@ -24,6 +24,15 @@ bool watch_now(const Refusal& refusal) {
          (refusal.code == RefusalCode::Cancelled && refusal.key != kWindowClosedKey);
 }
 
+bool engine_may_retry(const Refusal& refusal) {
+  return refusal.code != RefusalCode::DeviceLost && refusal.code != RefusalCode::Cancelled &&
+         !watch_now(refusal) && !preparation_stopped(refusal);
+}
+
+std::string temporal_cancel_signature(std::string_view library) {
+  return std::format("temporal-fix-cancelled|{}", library);
+}
+
 std::string stage_signature(ChainStage stage, const PlaySettings& s, int source_width, int source_height,
                             std::string_view library, const StageRates& rates) {
   // La taille de travail et la source fixent la forme des moteurs ; le modèle, le cran et le module, le
@@ -109,7 +118,7 @@ const Refusal* InnerFallbacks::refused(ChainStage stage, const std::string& key)
 void InnerFallbacks::failed(ChainStage stage, std::string key, const Refusal& refusal) {
   // « Annuler et regarder », une vidéo glissée ou un appareil perdu ne sont pas des refus du moteur : rien
   // n'est retenu.
-  if (watch_now(refusal) || preparation_stopped(refusal) || refusal.code == RefusalCode::DeviceLost) return;
+  if (!engine_may_retry(refusal)) return;
   fresh_ = true;
   note(stage, refusal);
   if (memory_ != nullptr)
@@ -126,8 +135,7 @@ std::optional<ChainStage> retreat_stage(StageMemory* memory, const Refusal& refu
                                         const PlaySettings& played, bool motion, bool upscale,
                                         int source_width, int source_height, std::string_view library,
                                         const std::filesystem::path& file, const StageRates& rates) {
-  if (memory == nullptr || watch_now(refusal) || refusal.code == RefusalCode::DeviceLost ||
-      refusal.code == RefusalCode::SourceResized || preparation_stopped(refusal))
+  if (memory == nullptr || !engine_may_retry(refusal) || refusal.code == RefusalCode::SourceResized)
     return std::nullopt;
   const bool motion_on = motion && played.rife_factor >= 2;
   const bool upscale_on = upscale && played.upscale;
@@ -186,6 +194,18 @@ std::optional<StagePlan> plan_stages(const PlaySettings& wanted, const StageMemo
   StagePlan plan{.settings = wanted, .notes = {}};
   // SPAN d'abord : le retirer change la taille de travail, donc la signature de l'interpolation.
   for (const ChainStage stage : {ChainStage::Upscale, ChainStage::Motion}) {
+    // TemporalFix peut tourner après un refus permanent de SPAN qui a changé la taille de travail.
+    // Sa propre annulation s'applique après ce repli, avant tout nouveau modèle de mouvement.
+    if (stage == ChainStage::Motion && plan.settings.temporal_fix != TemporalFix::Off) {
+      const auto* refused = memory.find(ChainStage::Upscale, temporal_cancel_signature(library), file);
+      if (refused != nullptr && refused->cancelled) {
+        if (!allow_drop) return std::nullopt;
+        plan.settings.temporal_fix = TemporalFix::Off;
+        if (plan.settings.upscale) drop(ChainStage::Upscale, plan.settings);
+        plan.notes.push_back(
+            {.stage = ChainStage::Upscale, .change = StageChange::Cancelled, .refusal = refused->refusal});
+      }
+    }
     // « Annuler et regarder » vaut pour toute la préparation de cette vidéo (B29-02) : SPAN annulé, la
     // taille de travail change et l'interpolation demanderait une construction de plus, avec un second écran
     // de préparation et un second bouton. Elle part avec lui.
@@ -210,6 +230,7 @@ std::optional<StagePlan> plan_stages(const PlaySettings& wanted, const StageMemo
         continue;
       }
       if (!allow_drop) return std::nullopt;
+      if (stage == ChainStage::Upscale && refused->cancelled) plan.settings.temporal_fix = TemporalFix::Off;
       drop(stage, plan.settings);
       plan.notes.push_back({.stage = stage,
                             .change = refused->cancelled ? StageChange::Cancelled : StageChange::Dropped,

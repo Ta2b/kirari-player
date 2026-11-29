@@ -21,6 +21,7 @@
 #include <utility>
 
 #include "gpu/cuda/backend/cuda_status.h"
+#include "gpu/cuda/backend/fused_trial_refusal.h"
 #include "gpu/cuda/backend/rife_fused_engine.h"
 #include "gpu/cuda/backend/rife_mix_choice.h"
 #include "gpu/cuda/backend/rife_native_trial.h"
@@ -142,8 +143,7 @@ struct Pair {
 std::expected<void, Refusal> make_pair(Pair& pair, int h, int w, bool motion) {
   // Une erreur collante (contexte perdu) le dit comme telle : l'appelant ne garde pas la chaîne pour autant.
   const auto failed = [](cudaError_t error, const char* step) {
-    static_cast<void>(cudaGetLastError());
-    return std::unexpected(cuda_refusal(error, std::format("RIFE natif : essai ({})", step)));
+    return std::unexpected(trial_cuda_refusal(error, std::format("RIFE natif : essai ({})", step)));
   };
   const auto plane = static_cast<std::size_t>(h) * static_cast<std::size_t>(w);
   pair.elements = (motion ? 5 : 3) * plane;
@@ -159,7 +159,7 @@ std::expected<void, Refusal> make_pair(Pair& pair, int h, int w, bool motion) {
   if (cudaError_t e = cudaStreamCreateWithFlags(&scratch.stream, cudaStreamNonBlocking); e != cudaSuccess)
     return failed(e, "cudaStreamCreate");
   // Le travail en vol sur les voies finit avant : l'essai écrit dans la zone partagée (comme load).
-  if (cudaError_t e = cudaDeviceSynchronize(); e != cudaSuccess) return failed(e, "cudaDeviceSynchronize");
+  if (auto ok = drain_trial_device("RIFE natif : fin des voies avant essai"); !ok) return ok;
   const auto in = reinterpret_cast<std::uintptr_t>(scratch.buffers[0]);
   const auto out = reinterpret_cast<std::uintptr_t>(scratch.buffers[1]);
   pair.input = fused_tensor(in, 0, kernels::kFusedInputPlanes, h, w);
@@ -181,9 +181,12 @@ std::expected<std::vector<std::unique_ptr<RifeNativeNet>>, Refusal> ladder_nets(
     std::string error;
     auto net = RifeNativeNet::create(pieces, reduce, h, w, kLadder[rung], stream, tuned, error);
     if (!net) {
+      Refusal reason{RefusalCode::FormatUnsupported, "RIFE natif : " + error};
       if (const cudaError_t lost = clear_error(); lost != cudaSuccess)
-        return std::unexpected(lost_refusal(lost, "RIFE natif : réglage"));
-      return std::unexpected(Refusal{RefusalCode::FormatUnsupported, "RIFE natif : " + error});
+        reason = lost_refusal(lost, "RIFE natif : réglage");
+      auto drained = drain_trial(stream, "RIFE natif : fin du réglage");
+      if (!drained) reason = fused_trial::merge(std::move(reason), std::move(drained.error()));
+      return std::unexpected(std::move(reason));
     }
     nets.push_back(std::move(net));
   }
@@ -199,23 +202,22 @@ std::expected<std::string, Refusal> RifeFusedEngine::try_hybrid_encoder(
   std::string error;
   encode_tail_ = RifeNativeNet::create_encode_tail(tail, height_, width_, pair.scratch.stream, error);
   if (!encode_tail_) {
+    Refusal reason{RefusalCode::FormatUnsupported, std::move(error)};
     if (const cudaError_t lost = clear_error(); lost != cudaSuccess)
-      return std::unexpected(lost_refusal(lost, "RIFE Lite : transposée de l'encodeur hybride"));
-    return refuse(RefusalCode::FormatUnsupported, std::move(error));
+      reason = lost_refusal(lost, "RIFE Lite : transposée de l'encodeur hybride");
+    auto drained = drain_trial(pair.scratch.stream, "RIFE Lite : fin du réglage de l'encodeur hybride");
+    if (!drained) reason = fused_trial::merge(std::move(reason), std::move(drained.error()));
+    return std::unexpected(std::move(reason));
   }
   RifeNativeTrial trial(*this, pair.scratch.stream, shared, pair.input);
   auto accepted = trial.hybrid_encoder();
+  auto drained = drain_trial(pair.scratch.stream, "RIFE Lite : fin de l'essai de l'encodeur hybride");
+  if (!drained) return fused_trial::finish_outcome(std::move(accepted), std::move(drained));
   encode_hybrid_ = accepted.has_value();
   forget_passes();
   if (!accepted) {
-    // Un refus d'enfilage peut laisser le préfixe ou la transposée en vol.
-    const cudaError_t drained = cudaStreamSynchronize(pair.scratch.stream);
     encode_tail_.reset();
     encode_body_.reset();
-    constexpr std::string_view operation = "RIFE Lite : essai de l'encodeur hybride";
-    if (const cudaError_t lost = clear_error(); lost != cudaSuccess)
-      return std::unexpected(lost_refusal(lost, operation));
-    if (drained != cudaSuccess) return std::unexpected(cuda_refusal(drained, operation));
   }
   return accepted;
 }
@@ -261,7 +263,11 @@ std::expected<RifeFusedEngine::NativeTrial, Refusal> RifeFusedEngine::try_native
     encodes_ = saved_encodes;
   };
   const auto abandon = [&](Refusal refusal) {
-    settle({});
+    auto drained = drain_trial(stream, "RIFE natif : fin de l'essai");
+    if (drained)
+      settle({});
+    else
+      refusal = fused_trial::merge(std::move(refusal), std::move(drained.error()));
     return std::unexpected(std::move(refusal));
   };
   settle({});
@@ -397,7 +403,11 @@ std::expected<RifeFusedEngine::CachedTrial, Refusal> RifeFusedEngine::try_cached
   if (auto ok = make_pair(pair, h, w, motion_); !ok) return std::unexpected(std::move(ok.error()));
   cudaStream_t stream = pair.scratch.stream;
   const auto abandon = [&](Refusal refusal) {
-    settle({}, true);
+    auto drained = drain_trial(stream, "RIFE natif : fin de l'essai gardé");
+    if (drained)
+      settle({}, true);
+    else
+      refusal = fused_trial::merge(std::move(refusal), std::move(drained.error()));
     return std::unexpected(std::move(refusal));
   };
   auto nets = ladder_nets(pieces, std::vector<int>(plan_.reduce.begin(), plan_.reduce.begin() + plan_.blocks),

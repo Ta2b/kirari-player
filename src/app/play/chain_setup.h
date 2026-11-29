@@ -234,10 +234,10 @@ std::expected<std::optional<ChainEngines>, Refusal> prepare_chain(Player& p, con
 // Échelle par paire (chain_half.cpp) : le second RIFE mouvement, à demi-taille, dans c.rife_motion_half quand
 // settings.pair_scale le demande et que c a un RIFE mouvement. Rien si l'utilisateur ferme la fenêtre ; un
 // refus laisse la lecture à pleine taille (journal), retenu pour la séance dans inner (C08-12).
-std::optional<bool> load_half_rife(Player& p, const gpu::BackendInit& init, ChainEngines& c,
-                                   const PlaySettings& settings, InnerFallbacks& inner,
-                                   const std::string& library, const std::filesystem::path& models_dir,
-                                   bool cuda_direct);
+std::expected<bool, StageFailure> load_half_rife(Player& p, const gpu::BackendInit& init, ChainEngines& c,
+                                                 const PlaySettings& settings, InnerFallbacks& inner,
+                                                 const std::string& library,
+                                                 const std::filesystem::path& models_dir, bool cuda_direct);
 
 // GMFSS (chain_gmfss.cpp) : ce que settings demande (le mélange avec RIFE, ou GMFSS seul), puis ses deux
 // moteurs dans c, à c.rife_size pour le mélange (après load_rife), à c.work seul (avant). Rien si
@@ -276,9 +276,9 @@ void settle_shot_plan(ChainEngines& c);
 // c.temporal_fix, sous TensorRT. Rien si l'utilisateur ferme la fenêtre ; un refus (autre moteur, modèle
 // absent, construction) laisse la lecture sans elle, la raison au journal, retenu pour la séance dans inner.
 std::vector<std::filesystem::path> temporal_fix_dirs(const PlayerPaths& paths);
-std::optional<bool> load_temporal_fix(Player& p, const gpu::BackendInit& init, ChainEngines& c,
-                                      const PlaySettings& settings, InnerFallbacks& inner,
-                                      const std::string& library);
+std::expected<bool, StageFailure> load_temporal_fix(Player& p, const gpu::BackendInit& init, ChainEngines& c,
+                                                    const PlaySettings& settings, InnerFallbacks& inner,
+                                                    const std::string& library);
 
 // RIFE (chain_rife.cpp) : c.rife_size, la géométrie, puis le fusionné, la variante mouvement ou RIFE image,
 // au cran de précision de settings. Faux : la fenêtre fermée pendant une construction ; un refus de l'étage

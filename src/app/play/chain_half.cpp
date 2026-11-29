@@ -14,10 +14,10 @@ namespace kirari::app::play {
 // Facultatif, comme le RIFE des paires calmes : un refus (découpe, construction, mémoire) laisse la lecture à
 // pleine taille, la raison au journal. Le fusionné d'abord quand le RIFE principal l'est, sinon la variante
 // mouvement entière.
-std::optional<bool> load_half_rife(Player& p, const gpu::BackendInit& init, ChainEngines& c,
-                                   const PlaySettings& settings, InnerFallbacks& inner,
-                                   const std::string& library, const std::filesystem::path& models_dir,
-                                   bool cuda_direct) {
+std::expected<bool, StageFailure> load_half_rife(Player& p, const gpu::BackendInit& init, ChainEngines& c,
+                                                 const PlaySettings& settings, InnerFallbacks& inner,
+                                                 const std::string& library,
+                                                 const std::filesystem::path& models_dir, bool cuda_direct) {
   if (!settings.pair_scale || !c.rife_motion || !c.rife_model) return true;
   const auto log = log_channel("app");
   const WorkSize half{.width = pair_scale_side(c.rife_size.width),
@@ -32,8 +32,10 @@ std::optional<bool> load_half_rife(Player& p, const gpu::BackendInit& init, Chai
   if (c.rife_fused) {
     auto fused = prepare_rife_fused(p, init, *c.backend, *c.rife_model, models_dir, g,
                                     prepare::RifeFusedOutput::Motion);
+    if (!fused && !engine_may_retry(fused.error()))
+      return std::unexpected(StageFailure{.refusal = std::move(fused.error()), .stage = ChainStage::Motion});
     if (fused) {
-      if (!*fused) return std::nullopt;
+      if (!*fused) return false;
       engine = std::move(**fused);
     } else if (cuda_direct) {
       log->warn("échelle par paire ignorée : {}", fused.error().detail);
@@ -46,6 +48,9 @@ std::optional<bool> load_half_rife(Player& p, const gpu::BackendInit& init, Chai
   if (!engine) {
     auto derived = motion_model(*c.rife_model, models_dir);
     if (!derived) {
+      if (!engine_may_retry(derived.error()))
+        return std::unexpected(
+            StageFailure{.refusal = std::move(derived.error()), .stage = ChainStage::Motion});
       log->warn("échelle par paire ignorée : {}", derived.error().detail);
       return true;
     }
@@ -57,11 +62,14 @@ std::optional<bool> load_half_rife(Player& p, const gpu::BackendInit& init, Chai
                                              .height = g.padded_height},
                                  gpu::Lane::Interpolate);
     if (!loaded) {
+      if (!engine_may_retry(loaded.error()))
+        return std::unexpected(
+            StageFailure{.refusal = std::move(loaded.error()), .stage = ChainStage::Motion});
       log->warn("échelle par paire ignorée : {}", loaded.error().detail);
       inner.failed(ChainStage::Motion, key, loaded.error());
       return true;
     }
-    if (!*loaded) return std::nullopt;
+    if (!*loaded) return false;
     engine = std::move(**loaded);
   }
   c.rife_motion_half = std::move(*engine);

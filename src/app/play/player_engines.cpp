@@ -306,10 +306,11 @@ std::expected<std::optional<std::unique_ptr<gpu::Engine>>, Refusal> prepare_engi
   }
 }
 
-std::optional<bool> prepare_span_fp8(Player& p, const gpu::BackendInit& init,
-                                     const std::filesystem::path& model,
-                                     const std::filesystem::path& models_dir,
-                                     const media::StillReduce& reduce, const SpanFp8Context& context) {
+std::expected<std::optional<bool>, Refusal> prepare_span_fp8(Player& p, const gpu::BackendInit& init,
+                                                             const std::filesystem::path& model,
+                                                             const std::filesystem::path& models_dir,
+                                                             const media::StillReduce& reduce,
+                                                             const SpanFp8Context& context) {
   const auto log = log_channel("app");
   const SpanPrepare prepare =
       make_span_prepare(p.library, init, true, model, models_dir, p.options.file, {}, reduce, context);
@@ -321,6 +322,10 @@ std::optional<bool> prepare_span_fp8(Player& p, const gpu::BackendInit& init,
   log->info("SPAN FP8 : preparation a l'ouverture ({})", prepare.note);
   PrepareNote note;
   if (!start_span_prepare(prepare, note)) return false;
+  const auto stopped_device = [&]() {
+    stop_and_wait(note);
+    return span_device_loss(note);
+  };
   const core::KeyMap& keys = configured_keys();
   std::vector<Input> actions;
   bool watch_now = false;  // A08-08 : « Annuler et regarder » aussi pendant la préparation du FP8
@@ -329,13 +334,15 @@ std::optional<bool> prepare_span_fp8(Player& p, const gpu::BackendInit& init,
     if (std::exchange(open_settings, false)) actions.emplace_back(ToggleSettings{});
     if (watch_now) {
       log->info("SPAN FP8 : préparation annulée, la vidéo part sans elle");
-      stop_and_wait(note);
-      return false;
+      if (auto lost = stopped_device()) return std::unexpected(std::move(*lost));
+      return std::unexpected(Refusal{.code = RefusalCode::Cancelled,
+                                     .detail = i18n::tr("engine build cancelled"),
+                                     .key = std::string(kWatchNowKey)});
     }
     SDL_Event event;
     while (SDL_PollEvent(&event)) {
       if (keep_drop(event, p.dropped_video, p.options.file)) {
-        stop_and_wait(note);
+        if (auto lost = stopped_device()) return std::unexpected(std::move(*lost));
         return std::nullopt;
       }
       if (p.ui.handle(event, host_now_us(), actions)) continue;
@@ -343,13 +350,13 @@ std::optional<bool> prepare_span_fp8(Player& p, const gpu::BackendInit& init,
     }
     take_loading_inputs(p.ui, actions, p.loading);
     if (p.loading.stops()) {
-      stop_and_wait(note);
+      if (auto lost = stopped_device()) return std::unexpected(std::move(*lost));
       return std::nullopt;
     }
     for (const Input& input : actions) {
       const auto* command = std::get_if<Command>(&input);
       if (command != nullptr && std::holds_alternative<cmd::Quit>(*command)) {
-        stop_and_wait(note);
+        if (auto lost = stopped_device()) return std::unexpected(std::move(*lost));
         return std::nullopt;
       }
     }
@@ -362,11 +369,17 @@ std::optional<bool> prepare_span_fp8(Player& p, const gpu::BackendInit& init,
                            .watch_now = &watch_now,
                            .open_settings = &open_settings};
     if (auto shown = p.screen.show(ShowRequest{.ui = p.ui.preparation(host_now_us(), view, &actions)});
-        !shown)
+        !shown) {
+      if (!engine_may_retry(shown.error())) {
+        if (auto lost = stopped_device()) return std::unexpected(std::move(*lost));
+        return std::unexpected(std::move(shown.error()));
+      }
       log->warn("SPAN FP8 : {}", shown.error().detail);
+    }
     (void)SDL_WaitEventTimeout(nullptr, kBuildFrameMs);
     poll_prepare(note);
   }
+  if (note.failure && !engine_may_retry(*note.failure)) return std::unexpected(std::move(*note.failure));
   if (!note.refused) log->info("SPAN FP8 : {}", note.text);
   return !note.refused;
 }
@@ -476,6 +489,7 @@ std::expected<std::optional<std::unique_ptr<gpu::Engine>>, Refusal> prepare_dist
     auto manifest = prepare::derive_drba_fused(found->path, paths::derived_models(p.paths), g.padded_height,
                                                g.padded_width);
     if (!manifest) {
+      if (!engine_may_retry(manifest.error())) return std::unexpected(std::move(manifest.error()));
       fused->declined = manifest.error().detail;
       fused->refused = manifest.error().code;
     } else {
@@ -485,7 +499,7 @@ std::expected<std::optional<std::unique_ptr<gpu::Engine>>, Refusal> prepare_dist
                                                .width = g.padded_width,
                                                .height = g.padded_height},
                                    gpu::Lane::Interpolate);
-      if (!engine && watch_now(engine.error())) return engine;  // A31-15 : aucun repli sur l'entier
+      if (!engine && !engine_may_retry(engine.error())) return engine;  // aucun repli sur l'entier
       if (!engine) {
         fused->declined = engine.error().detail;
         fused->refused = engine.error().code;
@@ -510,6 +524,7 @@ std::expected<std::optional<std::unique_ptr<gpu::Engine>>, Refusal> prepare_dist
     if (derived) {
       source = *derived;
     } else {
+      if (!engine_may_retry(derived.error())) return std::unexpected(std::move(derived.error()));
       *motion = false;
       log_channel("app")->warn("DistilDRBA mouvement indisponible ({}) : l'image du graphe",
                                derived.error().detail);

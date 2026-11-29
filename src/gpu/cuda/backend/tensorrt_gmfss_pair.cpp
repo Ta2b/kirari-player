@@ -15,6 +15,7 @@
 
 #include "core/utf8_path.h"
 #include "gpu/cuda/backend/cuda_status.h"
+#include "gpu/cuda/backend/fused_trial_refusal.h"
 #include "gpu/cuda/backend/gmfss_pair_engine.h"
 #include "gpu/cuda/backend/gmfss_trial.h"
 #include "gpu/cuda/backend/tensorrt_backend.h"
@@ -105,8 +106,7 @@ std::expected<std::unique_ptr<Engine>, Refusal> TensorRtBackend::load_gmfss_pair
         nets ? (*engine)->try_native(*nets, *bytes, arena(), kGmfssNativeMinDb, gmflow_fast_)
              : std::expected<std::vector<std::string>, Refusal>(std::unexpected(std::move(nets.error())));
     // Comme pour la fusion : un contexte perdu fait échouer le chargement, tout autre refus garde TensorRT.
-    if (!kept && kept.error().code == RefusalCode::DeviceLost)
-      return std::unexpected(std::move(kept.error()));
+    if (!kept && fused_trial::fatal(kept.error().code)) return std::unexpected(std::move(kept.error()));
     if (kept) {
       for (std::size_t i = 0; i < kept->size(); ++i)
         log(i + 1 == kept->size() && !(*engine)->native() ? BackendLogLevel::Warn : BackendLogLevel::Info,

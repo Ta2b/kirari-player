@@ -15,6 +15,7 @@
 
 #include "gpu/cuda/backend/cuda_status.h"
 #include "gpu/cuda/backend/fused_graphs.h"
+#include "gpu/cuda/backend/fused_trial_refusal.h"
 #include "gpu/cuda/backend/gmflow_pair_flow_net.h"
 #include "gpu/cuda/backend/gmfss_mix.h"
 #include "gpu/cuda/backend/gmfss_pair_engine.h"
@@ -54,13 +55,9 @@ std::expected<std::vector<__half>, Refusal> read_output(const Tensor& output) {
 }
 
 std::unexpected<Refusal> drain_failed_flow_trial(cudaStream_t stream, Refusal error) {
-  if (error.code == RefusalCode::DeviceLost) return std::unexpected(std::move(error));
   // Une soumission partielle doit finir avant de libérer le candidat ou de réutiliser la zone partagée.
-  constexpr std::string_view operation = "GMFlow : fin de l'essai";
-  const cudaError_t drained = cudaStreamSynchronize(stream);
-  if (const cudaError_t lost = clear_error(); lost != cudaSuccess)
-    return std::unexpected(lost_refusal(lost, operation));
-  if (drained != cudaSuccess) return std::unexpected(cuda_refusal(drained, operation));
+  auto drained = drain_trial(stream, "GMFlow : fin de l'essai");
+  if (!drained) error = fused_trial::merge(std::move(error), std::move(drained.error()));
   return std::unexpected(std::move(error));
 }
 
@@ -115,7 +112,7 @@ std::expected<std::vector<std::string>, Refusal> GmfssPairEngine::try_native(
       !ok)
     return std::unexpected(std::move(ok.error()));
   // Le travail en vol sur les voies finit avant : l'essai écrit dans la zone partagée (comme load).
-  if (auto ok = cuda_check(cudaDeviceSynchronize(), "GMFSS natif : essai de la paire"); !ok)
+  if (auto ok = drain_trial_device("GMFSS natif : fin des voies avant essai de la paire"); !ok)
     return std::unexpected(std::move(ok.error()));
   // Quoi qu'il arrive, l'essai laisse la paire à TensorRT ou au natif retenu.
   gmflow_.reset();
@@ -126,9 +123,12 @@ std::expected<std::vector<std::string>, Refusal> GmfssPairEngine::try_native(
   std::unique_ptr<GmfssPairNativeNet> net =
       GmfssPairNativeNet::create(nets_in, height_, width_, scratch.stream, error);
   if (!net) {
+    Refusal reason{RefusalCode::FormatUnsupported, "GMFSS natif : paire : " + error};
     if (const cudaError_t lost = clear_error(); lost != cudaSuccess)
-      return std::unexpected(lost_refusal(lost, "GMFSS natif : réglage de la paire"));
-    return refuse(RefusalCode::FormatUnsupported, "GMFSS natif : paire : " + error);
+      reason = lost_refusal(lost, "GMFSS natif : réglage de la paire");
+    auto drained = drain_trial(scratch.stream, "GMFSS natif : fin du réglage de la paire");
+    if (!drained) reason = fused_trial::merge(std::move(reason), std::move(drained.error()));
+    return std::unexpected(std::move(reason));
   }
   const double tuning = std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count();
   native_ = std::move(net);
@@ -148,15 +148,27 @@ std::expected<std::vector<std::string>, Refusal> GmfssPairEngine::try_native(
       .piece = [&](int piece) { return enqueue_piece(scratch.stream, piece, frames, outputs); },
       .fetch = [&](std::size_t i) { return read_output(outputs[i]); }};
   auto outcome = gmfss_trial::try_mix(unit, min_db, tuning);
+  auto drained = drain_trial(scratch.stream, "GMFSS natif : fin de l'essai de la paire");
+  if (drained) {
+    full_->forget_trial_graphs();
+    flow_->forget_trial_graphs();
+  }
+  outcome = fused_trial::finish_outcome(std::move(outcome), std::move(drained));
+  if (!outcome && fused_trial::fatal(outcome.error().code))
+    return std::unexpected(std::move(outcome.error()));
   if (!outcome || !outcome->keep) native_.reset();
   native_on_ = native_ != nullptr;
   if (!outcome) return std::unexpected(std::move(outcome.error()));
   if (!outcome->keep) return std::move(outcome->lines);
 
   // Juger GMFlow isolément, avec les mêmes FeatureNet et MetricNet et le même dessin.
-  if (auto result = try_flow_native(pair, scratch.stream, shared, frames, outputs, min_db, fast); result)
+  auto result = try_flow_native(pair, scratch.stream, shared, frames, outputs, min_db, fast);
+  auto flow_drained = drain_trial(scratch.stream, "GMFlow : fin de l'essai de la paire");
+  if (flow_drained) flow_->forget_trial_graphs();
+  result = fused_trial::finish_outcome(std::move(result), std::move(flow_drained));
+  if (result)
     outcome->lines.push_back(std::move(*result));
-  else if (result.error().code == RefusalCode::DeviceLost)
+  else if (fused_trial::fatal(result.error().code))
     return std::unexpected(std::move(result.error()));
   else
     outcome->lines.push_back("GMFlow natif refusé, flot TensorRT : " + result.error().detail);
@@ -177,7 +189,7 @@ std::expected<std::string, Refusal> GmfssPairEngine::try_flow_native(
   const auto verify_pass = [&](const GmflowPairFlowNet* gmflow, std::string_view stage) {
     if (auto ok = prepare_flow_trial(stream, outputs, metric_in_, metric_bytes); !ok) return ok;
     if (auto ok = run(gmflow); !ok) return ok;
-    return cuda_check(cudaStreamSynchronize(stream), stage);
+    return drain_trial(stream, stage);
   };
   if (auto ok = verify_pass(nullptr, "GMFlow : référence"); !ok)
     return drain_failed_flow_trial(stream, std::move(ok.error()));

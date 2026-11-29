@@ -83,6 +83,34 @@ inline std::expected<void, Refusal> cuda_check(cudaError_t error, std::string_vi
   return std::unexpected(cuda_refusal(error, call));
 }
 
+// À l'échec d'un essai, conserver le code collant initial avant de lire l'état du runtime.
+inline Refusal trial_cuda_refusal(cudaError_t error, std::string_view call) {
+  if (sticky(error)) return cuda_refusal(error, call);
+  if (const auto lost = clear_error(); lost != cudaSuccess) return lost_refusal(lost, call);
+  return cuda_refusal(error, call);
+}
+
+// Fin obligatoire d'un essai temporaire avant libération des poids, tampons et graphes. Un flux qui
+// n'a pas prouvé sa fin interdit la réutilisation du backend partagé, même avec un code non collant.
+inline std::expected<void, Refusal> trial_drain_result(cudaError_t drained, std::string_view call) {
+  if (sticky(drained)) return std::unexpected(cuda_refusal(drained, call));
+  if (const auto lost = clear_error(); lost != cudaSuccess) return std::unexpected(lost_refusal(lost, call));
+  if (drained != cudaSuccess)
+    return refuse(RefusalCode::DeviceLost,
+                  std::format("{} : fin de l'essai CUDA non prouvée ({})", call, cudaGetErrorName(drained)));
+  return {};
+}
+
+inline std::expected<void, Refusal> drain_trial(cudaStream_t stream, std::string_view call) {
+  return stream == nullptr ? std::expected<void, Refusal>{}
+                           : trial_drain_result(cudaStreamSynchronize(stream), call);
+}
+
+// L'essai partage la zone des autres voies ; avant de l'écrire, leur fin doit aussi être prouvée.
+inline std::expected<void, Refusal> drain_trial_device(std::string_view call) {
+  return trial_drain_result(cudaDeviceSynchronize(), call);
+}
+
 // Emplacement de relecture (device, host, done) : prend chaque morceau qui manque encore. Un échec
 // partiel (mémoire épinglée refusée une fois) laisse les morceaux pris et reprend les autres au ticket
 // suivant, au lieu de garder un emplacement à moitié prêt pour toute la séance (A01-04).

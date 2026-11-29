@@ -8,6 +8,7 @@
 
 #include "core/utf8_path.h"
 #include "gpu/cuda/backend/cuda_status.h"
+#include "gpu/cuda/backend/fused_trial_refusal.h"
 #include "gpu/cuda/backend/rife_fused_kernels.h"
 
 namespace kirari::gpu::cuda {
@@ -206,9 +207,8 @@ std::expected<void, Refusal> RifeFusedEngine::check_loaded(const std::shared_ptr
   void*& scratch_input = scratch.buffers[0];
   void*& scratch_output = scratch.buffers[1];
   const auto failed = [](cudaError_t error, const char* step) {
-    static_cast<void>(cudaGetLastError());
-    return refuse(RefusalCode::VendorCallFailed, std::format("RIFE fusionné : essai au chargement ({}) : {}",
-                                                             step, cudaGetErrorString(error)));
+    return std::unexpected(
+        trial_cuda_refusal(error, std::format("RIFE fusionné : essai au chargement ({})", step)));
   };
   if (cudaError_t e = cudaMalloc(&scratch_input, in_bytes); e != cudaSuccess) return failed(e, "cudaMalloc");
   if (cudaError_t e = cudaMalloc(&scratch_output, out_bytes); e != cudaSuccess)
@@ -222,7 +222,7 @@ std::expected<void, Refusal> RifeFusedEngine::check_loaded(const std::shared_ptr
   // L'essai écrit dans la zone d'activation partagée de la voie, sur un flux à lui : le travail encore
   // en vol sur les voies (SPAN, un autre moteur) finit avant (A03-05). enqueue déclare ce qu'il y écrit :
   // un autre moteur qui y gardait ses tampons les refait.
-  if (cudaError_t e = cudaDeviceSynchronize(); e != cudaSuccess) return failed(e, "cudaDeviceSynchronize");
+  if (auto ok = drain_trial_device("RIFE fusionné : fin des voies avant essai"); !ok) return ok;
   const auto in = reinterpret_cast<std::uintptr_t>(scratch_input);
   const auto out = reinterpret_cast<std::uintptr_t>(scratch_output);
   const Tensor input = fused_tensor(in, 0, kernels::kFusedInputPlanes, h, w);
@@ -236,10 +236,10 @@ std::expected<void, Refusal> RifeFusedEngine::check_loaded(const std::shared_ptr
   }
   for (int pass = 0; pass < 3; ++pass) {
     const Tensor inputs[]{input};
-    if (auto ok = enqueue(scratch.stream, shared, inputs, outputs); !ok)
-      return std::unexpected(std::move(ok.error()));
-    if (cudaError_t e = cudaStreamSynchronize(scratch.stream); e != cudaSuccess)
-      return failed(e, "exécution");
+    auto queued = enqueue(scratch.stream, shared, inputs, outputs);
+    auto checked = fused_trial::finish_outcome(std::move(queued),
+                                               drain_trial(scratch.stream, "RIFE fusionné : fin de l'essai"));
+    if (!checked) return checked;
   }
   // Une capture refusée pendant l'essai laisse la chaîne tourner sans graphe : ce n'est pas un refus. Les
   // graphes de l'essai, sur des adresses qui disparaissent, ne servent plus ; les séries d'échecs repartent

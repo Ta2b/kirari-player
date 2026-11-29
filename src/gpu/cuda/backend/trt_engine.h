@@ -78,6 +78,8 @@ class TrtEngine final : public Engine {
   std::string take_notice() { return book_.take_notice(); }
   // Les compteurs des graphes (chantier 0.4).
   const GraphCounters& graph_counters() const { return book_.counters(); }
+  // Au chargement seulement, après la fin prouvée du flux d'essai : ses adresses sont temporaires.
+  void forget_trial_graphs() { drop_graphs(); }
 
  private:
   TrtEngine() = default;

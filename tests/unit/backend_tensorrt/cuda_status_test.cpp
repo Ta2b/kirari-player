@@ -25,4 +25,17 @@ TEST_CASE("CUDA : une erreur collante est un appareil perdu, les autres un appel
   CHECK(clear_error() == cudaSuccess);  // aucune erreur en attente dans ce processus
 }
 
+TEST_CASE("CUDA : l'erreur collante de l'essai est conservée sans état runtime ni flux",
+          "[backend_tensorrt][cuda]") {
+  CHECK(trial_cuda_refusal(cudaErrorIllegalAddress, "essai").code == RefusalCode::DeviceLost);
+  CHECK(trial_cuda_refusal(cudaErrorLaunchTimeout, "essai").code == RefusalCode::DeviceLost);
+  CHECK(drain_trial(nullptr, "aucun flux"));
+  const auto lost = trial_drain_result(cudaErrorIllegalAddress, "fin non prouvée");
+  REQUIRE_FALSE(lost);
+  CHECK(lost.error().code == RefusalCode::DeviceLost);
+  const auto unproven = trial_drain_result(cudaErrorInvalidValue, "fin non prouvée");
+  REQUIRE_FALSE(unproven);
+  CHECK(unproven.error().code == RefusalCode::DeviceLost);
+}
+
 }  // namespace kirari::gpu::cuda

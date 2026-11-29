@@ -13,6 +13,7 @@
 
 #include "core/utf8_path.h"
 #include "gpu/cuda/backend/drba_fused_engine.h"
+#include "gpu/cuda/backend/fused_trial_refusal.h"
 #include "gpu/cuda/backend/tensorrt_backend.h"
 #include "prepare/drba_split.h"
 #include "prepare/model_source.h"
@@ -173,7 +174,7 @@ std::expected<Artifact, Refusal> TensorRtBackend::build_drba_fused(const ModelSp
     const ShapeSet fixed{.min = input, .opt = input, .max = input};
     const bool packed_tail = measured_hwc8 && i + 1 == count;
     auto built = (packed_tail ? tail_builder : builder).build(piece, fixed, part);
-    if (!built && packed_tail && !part.stop.stop_requested()) {
+    if (!built && packed_tail && !part.stop.stop_requested() && !fused_trial::fatal(built.error().code)) {
       log(BackendLogLevel::Warn, "DistilDRBA : bloc final HWC8 refusé, essai en plans");
       built = builder.build(piece, fixed, part);
     }
