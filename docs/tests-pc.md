@@ -344,12 +344,27 @@ Rien de ce chantier n'a été compilé avec CUDA : construire d'abord avec `AJP_
 ## Plan NVIDIA, chantier 3 : SPAN basse précision (novembre, écrit dans le cloud sans compilateur CUDA)
 
 - **3.0, banc de départ** : le protocole de `docs/reports/span-lowp-base.md`, ABAB × 3 sous verrou.
-- **Tests cachés** : `ajp_backend_tensorrt_tests "[.span_derive]"` (dérivation, porte durcie, et un paquet aux
-  échelles divisées par 4 qui échoue) ; `ajp_span_fp8_kernel_tests` (épilogue de `to_pixel` au bit près).
-- **3.6, Auto** : une première lecture prépare le paquet en silence (journal « SPAN Performance (prereglage) ») ;
-  la seconde dit « SPAN FP8 (noyaux CUTLASS) chargé ». SPAN −30 % et J par image −25 % à 24 i/s.
-- **Seuils de la porte** : relever les centiles du b8f64 accepté et ramener `kMaxErrorP999`,
-  `kMaxDarkErrorP999`, `kMinHardPsnrWorstDb` à 1,25 × ces valeurs.
+- **Tests cachés, poste de référence** : configurer `KIRARI_HARDWARE_TESTS=ON` et
+  `KIRARI_HARDWARE_TESTS_STRICT=ON`. Avec `KIRARI_SPAN_FP8_MODEL`, fournir deux corpus distincts :
+  `KIRARI_SPAN_DERIVE_VIDEO` (la vidéo positive préqualifiée de `span_prepare`, ou les PPM préqualifiés
+  `KIRARI_SPAN_DERIVE_IMAGES`) et `KIRARI_SPAN_DERIVE_REJECT_IMAGES` (PPM séparés par des virgules,
+  contenant des observations sombres en validation dont les deux centiles dépassent la porte).
+  `KIRARI_SPAN_DERIVE_REJECT_IMAGE` reste le PPM négatif du test lecteur. Relever les SHA-256 du modèle,
+  des fichiers et de la calibration, sans distribuer les sources vidéo avec le dépôt. Exécuter les quatre tests :
+
+  ```sh
+  ctest --test-dir <build> -R '^nvidia: kirari_(backend_tensorrt_tests span_derive(_reject)?|app_tests span_prepare(_reject)?)$' --output-on-failure -V
+  ```
+
+  Les quatre doivent avoir réellement tourné et réussi, sans saut. Le positif conserve la porte complète
+  et son banc de débit ; le négatif exige un refus de fidélité locale malgré PSNR/SSIM satisfaisants, ne
+  charge pas son paquet et ne revendique aucun gain. Le témoin aux échelles divisées par 4 reste refusé dans
+  les deux corpus. Le test du lecteur négatif vérifie aussi l'absence de paquet utilisable.
+- **3.6, état de la release** : le chemin FP8 est réservé aux essais explicites ; le profil Performance
+  revient à Balanced en lecture stable. Un corpus de recherche admissible ne qualifie pas le contenu suivant.
+- **Seuils de la porte** : conserver `kMaxErrorP999` et `kMaxDarkErrorP999` (respectivement 10 et 4,5 codes
+  sur 255). Les cas durs synthétiques sont documentés à part ; une bonne moyenne PSNR ne remplace pas les
+  centiles de validation ni le refus du lecteur.
 - **À décider après mesure** : 3.4c (dégroupage fondu, si ≥ 4 % du SPAN FP8 en 1080p), 3.5b (accumulation f16
   dans les blocs, gardée si ≥ −10 %).
 
