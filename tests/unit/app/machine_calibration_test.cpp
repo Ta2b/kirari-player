@@ -564,6 +564,19 @@ holds = true
         CalibrationUse::OldVersion);
 }
 
+TEST_CASE("la nouvelle voie RIFE ne périme que la calibration Vulkan", "[calibration-machine]") {
+  MachineCalibration measure{.gpu = "RTX 4070 Ti", .display_height = 1440, .version = 6, .engine = "vulkan"};
+  CalibrationHost host{.gpu = measure.gpu, .display_height = measure.display_height, .tensorrt = false};
+  CHECK(calibration_use(measure, host) == CalibrationUse::OldVersion);
+  measure.version = kCalibrationVersion;
+  CHECK(calibration_use(measure, host) == CalibrationUse::Followed);
+  measure.engine = "tensorrt";
+  measure.version = 6;
+  host.tensorrt = true;
+  CHECK(calibration_use(measure, host) == CalibrationUse::Followed);
+  CHECK(format_calibration(measure).find("version = 6") != std::string::npos);
+}
+
 TEST_CASE("calibration : le dossier des essais est propre au lancement, sous les données (A25-11)",
           "[app][calibration]") {
   const std::filesystem::path data = std::filesystem::temp_directory_path() / "kirari-donnees";

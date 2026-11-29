@@ -5,6 +5,7 @@
 #pragma once
 
 #include <string>
+#include <string_view>
 
 #include "app/play/settings.h"
 
@@ -16,5 +17,9 @@ namespace kirari::app::play {
 // (A31-06).
 std::string rife_fused_declined(const PlaySettings& settings, bool backend_does_it, int rife_planes,
                                 PrecisionTier tier);
+
+// La voie image du RIFE entier est la seule qualifiée pour Vulkan stable. L'option explicite du banc
+// la demande toujours aussi sur les autres moteurs (notamment TensorRT).
+bool rife_image_required(bool explicit_image, std::string_view backend_name);
 
 }  // namespace kirari::app::play

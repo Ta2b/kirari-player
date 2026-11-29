@@ -93,7 +93,16 @@ TEST_CASE("bench.toml : aller-retour, refus, fichier absent", "[auto_bench]") {
   // B07-06 : un bench.toml d'une version plus ancienne (d'autres chaînes) ne décide plus.
   CHECK_FALSE(parse_bench("version = 1\nlevel = 3\ngpu = \"x\""));
   CHECK_FALSE(parse_bench("level = 3\ngpu = \"x\""));
-  CHECK(parse_bench("version = 5\nlevel = 3\ngpu = \"x\""));
+  CHECK(parse_bench("version = 6\nlevel = 3\ngpu = \"x\""));
+  CHECK_FALSE(parse_bench("version = 5\nlevel = 3\ngpu = \"x\""));
+  CHECK_FALSE(parse_bench("version = 5\nlevel = 3\ngpu = \"x\"\nengine = \"vulkan\""));
+  CHECK(parse_bench("version = 5\nlevel = 3\ngpu = \"x\"\nengine = \"tensorrt\""));
+  auto trt = result;
+  trt.engine = "tensorrt";
+  CHECK(format_bench(trt).find("version = 5") != std::string::npos);
+  auto vulkan = result;
+  vulkan.engine = "vulkan";
+  CHECK(format_bench(vulkan).find("version = 6") != std::string::npos);
   // Les chaînes stables FP16 ne sont plus celles des anciens bancs, sur aucun moteur.
   CHECK_FALSE(parse_bench("version = 4\nlevel = 3\ngpu = \"x\""));
   CHECK_FALSE(parse_bench("version = 3\nlevel = 3\ngpu = \"x\"\nengine = \"vulkan\""));
@@ -300,13 +309,13 @@ TEST_CASE("bench.toml garde l'exploration et relit les anciens fichiers", "[auto
   CHECK(back->rife_model == "rife_v4.25.onnx");
   // Un bench.toml sans exploration : rien d'exploré.
   const auto bare =
-      parse_bench("version = 5\ngpu = \"x\"\ndriver = \"y\"\nlevel = 2\ndate = \"2026-10-28\"\n");
+      parse_bench("version = 6\ngpu = \"x\"\ndriver = \"y\"\nlevel = 2\ndate = \"2026-10-28\"\n");
   REQUIRE(bare);
   CHECK(bare->work_height == 0);
   CHECK(bare->rife_model.empty());
   // B07-06 : celui d'une version d'avant (d'autres chaînes) se lit sans planter, mais ne décide plus.
   CHECK_FALSE(parse_bench("version = 1\ngpu = \"x\"\ndriver = \"y\"\nlevel = 2\n").has_value());
-  CHECK_FALSE(parse_bench("version = 5\ngpu = \"x\"\nlevel = 2\nwork_height = 99999\n").has_value());
+  CHECK_FALSE(parse_bench("version = 6\ngpu = \"x\"\nlevel = 2\nwork_height = 99999\n").has_value());
 }
 
 TEST_CASE("la lecture d'un essai garde la hauteur et le modèle joués", "[auto_bench][exploration]") {

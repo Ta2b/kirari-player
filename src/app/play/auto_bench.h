@@ -106,7 +106,8 @@ std::optional<std::string> next_rife_model(const std::string& tenu);
 // 3 : le verdict de la calibration et le moteur noté (C07-06). 4 : Vulkan deux fois plus rapide, sa mesure
 // de version 3 sous-estime la carte ; celle de TensorRT reste valable (kTensorRtBenchVersion).
 // 5 : chaînes des niveaux en SPAN FP16, sans promotion du modèle destiné au FP8.
-inline constexpr std::int64_t kBenchVersion = 5;
+// 6 : RIFE Vulkan entier calculé en float, sans découpage ni warp mouvement ; le débit change.
+inline constexpr std::int64_t kBenchVersion = 6;
 inline constexpr std::int64_t kTensorRtBenchVersion = 5;
 std::string format_bench(const BenchResult& result);
 std::expected<BenchResult, Refusal> parse_bench(std::string_view toml);

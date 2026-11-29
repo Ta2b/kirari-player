@@ -218,7 +218,10 @@ std::expected<bool, StageFailure> RifeLoad::selected(bool use_rife) {
   fused_wanted = fused_declined.empty();
   if (use_rife && settings.rife_fused && !fused_wanted)
     log->info("RIFE fusionné non utilisé : {}", fused_declined);
-  if (use_rife && !p.options.rife_image) {
+  const bool image_only = rife_image_required(p.options.rife_image, c.backend->capabilities().name);
+  if (use_rife && image_only && !p.options.rife_image)
+    log->info("RIFE Vulkan : image du réseau entier (voie mouvement non qualifiée)");
+  if (use_rife && !image_only) {
     auto motion = motion_variant();
     if (!motion || !*motion) return motion;
   }

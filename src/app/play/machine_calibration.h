@@ -47,7 +47,8 @@ namespace kirari::app::play {
 // mesure Vulkan de version 4 borne la carte trop bas. TensorRT n'a pas changé : sa version 4 reste suivie
 // (kTensorRtCalibrationVersion).
 // 6 : SPAN FP16 pour tous les préréglages ; les temps des variantes quantifiées ne bornent plus Auto.
-inline constexpr int kCalibrationVersion = 6;
+// 7 : RIFE Vulkan entier calculé en float, sans découpage ni warp mouvement.
+inline constexpr int kCalibrationVersion = 7;
 inline constexpr int kTensorRtCalibrationVersion = 6;
 // Un essai avec RIFE tient si les images neuves obtenues, créditées des instants laissés sans image à dessein
 // (coupes et dessins tenus de la séquence), font au moins cette part de la cadence doublée. En dessous, le

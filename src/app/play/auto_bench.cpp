@@ -73,7 +73,7 @@ Tier best_level(const std::vector<BenchRun>& runs) {
 
 std::string format_bench(const BenchResult& result) {
   toml::table root;
-  root.insert("version", std::int64_t{kBenchVersion});
+  root.insert("version", result.engine == "tensorrt" ? kTensorRtBenchVersion : kBenchVersion);
   root.insert("gpu", result.gpu);
   root.insert("driver", result.driver);
   root.insert("level", static_cast<std::int64_t>(result.level));
