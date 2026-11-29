@@ -18,6 +18,7 @@
 #include "core/utf8_path.h"
 #include "gpu/cuda/backend/cuda_status.h"
 #include "gpu/cuda/backend/cuda_warn.h"
+#include "gpu/cuda/backend/drba4k_guard.h"
 #include "gpu/cuda/backend/drba_fused_engine.h"
 #include "gpu/cuda/backend/gmfss_fused_engine.h"
 #include "gpu/cuda/backend/gmfss_pair_engine.h"
@@ -504,14 +505,31 @@ std::expected<Artifact, Refusal> TensorRtBackend::build(const ModelSpec& model, 
   // En revanche, un plan venant du paquet doit être validé avant sa publication. Ne pas ajouter ce
   // second chargement au chemin historique construit localement.
   const auto config = trtexec_config(model.sha256);
-  const prepare::EngineCheck check = [&](const std::filesystem::path& path) -> std::expected<void, Refusal> {
-    if (auto ok = bind(); !ok) return ok;
+  const auto load_checked =
+      [&](const std::filesystem::path& path) -> std::expected<std::unique_ptr<TrtEngine>, Refusal> {
+    if (auto ok = bind(); !ok) return std::unexpected(std::move(ok.error()));
     auto loaded = TrtEngine::load(*runtime_, path);
     if (!loaded) return std::unexpected(std::move(loaded.error()));
-    return check_plan_source(**loaded, model, config.input_name, shapes);
+    if (auto ok = check_plan_source(**loaded, model, config.input_name, shapes); !ok)
+      return std::unexpected(std::move(ok.error()));
+    return loaded;
   };
-  if (prepare::drba4k_prefers_classic(model, config, shapes))
-    return prepare::build_preferred_classic(config, model, shapes, progress, check);
+  const prepare::EngineCheck check = [&](const std::filesystem::path& path) -> std::expected<void, Refusal> {
+    auto loaded = load_checked(path);
+    if (!loaded) return std::unexpected(std::move(loaded.error()));
+    return {};
+  };
+  if (prepare::drba4k_prefers_classic(model, config, shapes)) {
+    const prepare::EngineCheck compact_check =
+        [&](const std::filesystem::path& path) -> std::expected<void, Refusal> {
+      auto loaded = load_checked(path);
+      if (!loaded) return std::unexpected(std::move(loaded.error()));
+      auto result = check_drba4k_compact(**loaded, progress.stop);
+      if (result) log(BackendLogLevel::Info, "DistilDRBA 4K : tactiques et deux mires certifiées");
+      return result;
+    };
+    return prepare::build_preferred_classic(config, model, shapes, progress, check, compact_check);
+  }
   return prepare::TrtexecBuilder(config, {}, check).build(model, shapes, progress);
 }
 

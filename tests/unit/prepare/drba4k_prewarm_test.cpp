@@ -4,6 +4,8 @@
 #include <catch2/generators/catch_generators.hpp>
 
 #include "bench.h"
+#include "prepare/cache.h"
+#include "prepare/prebuilt_plan.h"
 #include "support.h"
 
 using namespace kirari::prepare;
@@ -55,6 +57,60 @@ TEST_CASE("DistilDRBA 4K : recette classique réservée au graphe et à l'appare
 }
 
 #if defined(__linux__)
+TEST_CASE("Recette classique : un plan compact v1 non qualifié ne peut pas être repris",
+          "[prepare][builder][prewarm][drba4k-guard]") {
+  Bench bench("ok", {.inputs = {{.dims = {1, 7, 2176, 3840}}}, .ops = {"Conv", "GridSample"}});
+  bench.config.prebuilt_builder_sha256 = std::string(64, 'a');
+  bench.config.prebuilt_runtime_build = 99;
+  bench.config.cache_only = true;
+  const auto shape = fixed(7, 2176, 3840);
+  auto classic = bench.config;
+  classic.classic_prewarm = classic.prewarm_cache = true;
+  const auto source = read_model(bench.model, "input").value();
+  const auto plan = plan_build(classic, bench.model, source, shape).value();
+  const EngineIdentity previous{.content = source.content_key,
+                                .settings = plan.settings,
+                                .runtime = classic.runtime.token(),
+                                .device = classic.device.token(),
+                                .build_environment = command_line_version()};
+  const auto old = classic.cache_dir / engine_name(previous).value();
+  REQUIRE(produce_once({.destination = old}, [](const auto& path) -> std::expected<void, kirari::Refusal> {
+    test::write_file(path, "plan compact v1 non qualifié");
+    return {};
+  }));
+  Steps steps;
+  auto progress = steps.progress();
+  const auto result = build_preferred_classic(bench.config, bench.model, shape, progress, {}, {});
+  CHECK_FALSE(result);
+  if (!result) CHECK(result.error().code == RefusalCode::FieldMissing);
+  CHECK(bench.builder_calls() == 0);
+  CHECK(test::fs::exists(old));
+  CHECK(plan.engine != old);
+  const auto old_portable =
+      prebuilt_engine_name(previous, classic.device, prebuilt_platform(), classic.prebuilt_builder_sha256,
+                           classic.prebuilt_runtime_build)
+          .value();
+  CHECK(plan.prebuilt_file != old_portable);
+}
+
+TEST_CASE("Recette classique : un plan compact sans reçu n'est pas une qualification",
+          "[prepare][builder][prewarm][drba4k-receipt]") {
+  Bench bench("ok", {.inputs = {{.dims = {1, 7, 2176, 3840}}}, .ops = {"Conv", "GridSample"}});
+  const auto shape = fixed(7, 2176, 3840);
+  auto classic = bench.config;
+  classic.classic_prewarm = classic.prewarm_cache = true;
+  const auto plan = plan_build(classic, bench.model, read_model(bench.model, "input").value(), shape).value();
+  test::write_file(plan.engine, "plan copié sans reçu");
+  bench.config.cache_only = true;
+  Steps steps;
+  auto progress = steps.progress();
+  const auto result = build_preferred_classic(bench.config, bench.model, shape, progress, {}, {});
+  CHECK_FALSE(result);
+  if (!result) CHECK(result.error().code == RefusalCode::FieldMissing);
+  CHECK(bench.builder_calls() == 0);
+  CHECK_FALSE(test::fs::exists(CacheEntry{.destination = plan.engine}.digest_file()));
+}
+
 TEST_CASE("Recette classique : clé distincte, cache de tactiques isolé, deux passes sans plan froid",
           "[prepare][builder][prewarm]") {
   Bench bench("prewarm-needed", {.inputs = {{.dims = {1, 7, 2176, 3840}}}, .ops = {"Conv", "GridSample"}});
@@ -65,7 +121,7 @@ TEST_CASE("Recette classique : clé distincte, cache de tactiques isolé, deux p
   test::write_file(device_timing_cache(bench.config), "historique\n");
   Steps steps;
   auto progress = steps.progress();
-  const auto made = build_preferred_classic(bench.config, bench.model, shape, progress, {});
+  const auto made = build_preferred_classic(bench.config, bench.model, shape, progress, {}, {});
   REQUIRE(made);
   CHECK(bench.builder_calls() == 2);
   CHECK(made->path != old.engine);
@@ -94,7 +150,7 @@ TEST_CASE("Recette classique : le plan historique valide reste réutilisable san
   REQUIRE(old);
   bench.config.cache_only = true;
   auto again = steps.progress();
-  const auto reused = build_preferred_classic(bench.config, bench.model, shape, again, {});
+  const auto reused = build_preferred_classic(bench.config, bench.model, shape, again, {}, {});
   REQUIRE(reused);
   CHECK(reused->path == old->path);
   CHECK(reused->reused);
@@ -109,18 +165,47 @@ TEST_CASE("Recette classique : cache seul sans plan, et rapport de préchauffage
   bench.config.cache_only = true;
   Steps steps;
   auto progress = steps.progress();
-  CHECK(test::refusal(build_preferred_classic(bench.config, bench.model, shape, progress, {})) ==
+  CHECK(test::refusal(build_preferred_classic(bench.config, bench.model, shape, progress, {}, {})) ==
         RefusalCode::FieldMissing);
   CHECK(bench.builder_calls() == 0);
   bench.config.cache_only = false;
   auto again = steps.progress();
-  CHECK(test::refusal(build_preferred_classic(bench.config, bench.model, shape, again, {})) ==
+  CHECK(test::refusal(build_preferred_classic(bench.config, bench.model, shape, again, {}, {})) ==
         RefusalCode::BuilderFailed);
   CHECK(bench.builder_calls() == 2);
   CHECK_FALSE(test::fs::exists(bench.plan(shape).engine));
   auto classic = bench.config;
   classic.classic_prewarm = classic.prewarm_cache = true;
   const auto plan = plan_build(classic, bench.model, read_model(bench.model, "input").value(), shape).value();
+  CHECK_FALSE(test::fs::exists(plan.engine));
+  CHECK_FALSE(test::fs::exists(recipe_timing_cache(classic)));
+  CHECK(test::stage_count(bench.cache()) == 0);
+}
+
+TEST_CASE("Recette classique : un contrôle numérique refusé ne publie ni plan ni tactiques",
+          "[prepare][builder][prewarm][drba4k-guard]") {
+  Bench bench("prewarm-needed", {.inputs = {{.dims = {1, 7, 2176, 3840}}}, .ops = {"Conv", "GridSample"}});
+  const auto shape = fixed(7, 2176, 3840);
+  auto classic = bench.config;
+  classic.classic_prewarm = classic.prewarm_cache = true;
+  const auto plan = plan_build(classic, bench.model, read_model(bench.model, "input").value(), shape).value();
+  int compact_checks = 0, legacy_checks = 0;
+  Steps steps;
+  auto progress = steps.progress();
+  const auto result = build_preferred_classic(
+      bench.config, bench.model, shape, progress,
+      [&](const auto&) -> std::expected<void, kirari::Refusal> {
+        ++legacy_checks;
+        return {};
+      },
+      [&](const auto&) -> std::expected<void, kirari::Refusal> {
+        ++compact_checks;
+        return kirari::refuse(RefusalCode::ModelMismatch, "mire différente");
+      });
+  CHECK(test::refusal(result) == RefusalCode::ModelMismatch);
+  CHECK(compact_checks == 1);
+  CHECK(legacy_checks == 0);
+  CHECK(bench.builder_calls() == 2);
   CHECK_FALSE(test::fs::exists(plan.engine));
   CHECK_FALSE(test::fs::exists(recipe_timing_cache(classic)));
   CHECK(test::stage_count(bench.cache()) == 0);

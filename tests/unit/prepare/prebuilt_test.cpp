@@ -54,13 +54,16 @@ TEST_CASE("Recette classique : le plan historique signé reste admissible, sauf 
   }
   int checked = 0;
   gpu::Progress progress;
-  const auto result = build_preferred_classic(bench.config, bench.model, shape, progress,
-                                              [&](const auto&) -> std::expected<void, Refusal> {
-                                                ++checked;
-                                                if (fatal)
-                                                  return refuse(RefusalCode::DeviceLost, "appareil perdu");
-                                                return {};
-                                              });
+  const auto result = build_preferred_classic(
+      bench.config, bench.model, shape, progress,
+      [&](const auto&) -> std::expected<void, Refusal> {
+        ++checked;
+        if (fatal) return refuse(RefusalCode::DeviceLost, "appareil perdu");
+        return {};
+      },
+      [](const auto&) -> std::expected<void, Refusal> {
+        return refuse(RefusalCode::ModelMismatch, "contrôle compact interdit");
+      });
   CHECK(checked == 1);
   CHECK(bench.builder_calls() == 0);
   if (fatal) {
@@ -71,6 +74,98 @@ TEST_CASE("Recette classique : le plan historique signé reste admissible, sauf 
     CHECK(result->path == legacy.engine);
     CHECK(test::fs::exists(legacy.engine));
   }
+}
+
+TEST_CASE("Recette classique : un plan compact signé doit réussir sa garde spécifique",
+          "[prepare][prebuilt][prewarm][drba4k-guard]") {
+  Bench bench("ok", {.inputs = {{.dims = {1, 7, 2176, 3840}}}, .ops = {"Conv", "GridSample"}});
+  eligible(bench.config);
+  const auto shape = fixed(7, 2176, 3840);
+  auto classic = bench.config;
+  classic.classic_prewarm = classic.prewarm_cache = true;
+  const auto plan = plan_build(classic, bench.model, read_model(bench.model, "input").value(), shape).value();
+  allow(bench.config, plan_in_package(bench, plan));
+  bench.config.cache_only = true;
+  bool qualified = true;
+  SECTION("tactiques qualifiées") {}
+  SECTION("tactiques refusées") {
+    qualified = false;
+  }
+  int checked = 0;
+  gpu::Progress progress;
+  const auto result = build_preferred_classic(
+      bench.config, bench.model, shape, progress,
+      [](const auto&) -> std::expected<void, Refusal> {
+        return refuse(RefusalCode::DeviceLost, "garde historique interdite");
+      },
+      [&](const auto&) -> std::expected<void, Refusal> {
+        ++checked;
+        if (!qualified) return refuse(RefusalCode::ModelMismatch, "tactiques différentes");
+        return {};
+      });
+  CHECK(checked == 1);
+  CHECK(bench.builder_calls() == 0);
+  if (qualified) {
+    REQUIRE(result);
+    CHECK(result->path == plan.engine);
+  } else {
+    CHECK(test::refusal(result) == RefusalCode::ModelMismatch);
+    CHECK_FALSE(test::fs::exists(plan.engine));
+  }
+}
+
+TEST_CASE("Recette classique : le plan historique signé reste disponible si le compact est refusé",
+          "[prepare][prebuilt][prewarm][certified-cache]") {
+  Bench bench("ok", {.inputs = {{.dims = {1, 7, 2176, 3840}}}, .ops = {"Conv", "GridSample"}});
+  eligible(bench.config);
+  const auto shape = fixed(7, 2176, 3840);
+  const auto legacy = bench.plan(shape);
+  auto classic = bench.config;
+  classic.classic_prewarm = classic.prewarm_cache = true;
+  const auto compact =
+      plan_build(classic, bench.model, read_model(bench.model, "input").value(), shape).value();
+  bench.config.prebuilt_plans = std::make_shared<const std::vector<gpu::PrebuiltPlan>>(
+      std::vector<gpu::PrebuiltPlan>{plan_in_package(bench, compact), plan_in_package(bench, legacy)});
+  bench.config.cache_only = true;
+  gpu::Progress progress;
+  const auto result = build_preferred_classic(
+      bench.config, bench.model, shape, progress,
+      [](const auto&) -> std::expected<void, Refusal> { return {}; },
+      [](const auto&) -> std::expected<void, Refusal> {
+        return refuse(RefusalCode::ModelMismatch, "tactiques différentes");
+      });
+  REQUIRE(result);
+  CHECK(result->path == legacy.engine);
+  CHECK_FALSE(test::fs::exists(compact.engine));
+  CHECK(bench.builder_calls() == 0);
+}
+
+TEST_CASE("Recette classique : une annulation pendant la garde interdit le repli historique",
+          "[prepare][prebuilt][prewarm][certified-cancel]") {
+  Bench bench("ok", {.inputs = {{.dims = {1, 7, 2176, 3840}}}, .ops = {"Conv", "GridSample"}});
+  eligible(bench.config);
+  const auto shape = fixed(7, 2176, 3840);
+  const auto legacy = bench.plan(shape);
+  gpu::Progress first;
+  REQUIRE(TrtexecBuilder(bench.config).build(bench.model, shape, first));
+  auto classic = bench.config;
+  classic.classic_prewarm = classic.prewarm_cache = true;
+  const auto compact =
+      plan_build(classic, bench.model, read_model(bench.model, "input").value(), shape).value();
+  allow(bench.config, plan_in_package(bench, compact));
+  bench.config.cache_only = true;
+  std::stop_source stop;
+  gpu::Progress progress{.stop = stop.get_token()};
+  const auto result = build_preferred_classic(
+      bench.config, bench.model, shape, progress,
+      [](const auto&) -> std::expected<void, Refusal> { return {}; },
+      [&](const auto&) -> std::expected<void, Refusal> {
+        stop.request_stop();
+        return refuse(RefusalCode::ModelMismatch, "tactiques différentes");
+      });
+  CHECK(test::refusal(result) == RefusalCode::Cancelled);
+  CHECK(test::fs::exists(legacy.engine));
+  CHECK(bench.builder_calls() == 1);
 }
 #endif
 

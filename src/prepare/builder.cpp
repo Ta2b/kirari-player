@@ -221,7 +221,7 @@ std::filesystem::path device_timing_cache(const TrtexecConfig& config) {
 std::filesystem::path recipe_timing_cache(const TrtexecConfig& config) {
   if (!config.classic_prewarm) return device_timing_cache(config);
   const auto id =
-      sha256_hex(config.runtime.token() + "\n" + config.device.token() + "\nDRBA4K classic 1").substr(0, 16);
+      sha256_hex(config.runtime.token() + "\n" + config.device.token() + "\nDRBA4K classic 2").substr(0, 16);
   return config.cache_dir / std::format("aji-timing-{}.cache", id);
 }
 
@@ -261,11 +261,15 @@ std::expected<BuildPlan, Refusal> plan_build(const TrtexecConfig& config, const 
     plan.settings += format;
     plan.command.kept += format;
   }
+  // Les plans compacts v1 n'avaient pas de garde de tactiques et de sortie numérique. Ne jamais les
+  // reprendre sous la nouvelle recette, même si leur reçu local est valide. Les autres clés restent.
+  const std::string environment =
+      command_line_version() + (config.classic_prewarm ? "+drba4k-certified-v2" : "");
   const EngineIdentity identity{.content = source.content_key,
                                 .settings = plan.settings,
                                 .runtime = config.runtime.token(),
                                 .device = config.device.token(),
-                                .build_environment = command_line_version()};
+                                .build_environment = environment};
   auto name = engine_name(identity);
   if (!name) return std::unexpected(name.error());
   plan.engine_file = std::move(*name);
@@ -352,7 +356,8 @@ std::expected<gpu::Artifact, Refusal> TrtexecBuilder::build(const gpu::ModelSpec
       .destination = plan->engine,
       .max_wait = std::chrono::duration_cast<std::chrono::milliseconds>(
           kMaxLockWait + config_.maximum_build_attempts() * config_.timeout + std::chrono::minutes(1)),
-      .on_wait = [&progress] { report(progress, 0.0F, "Waiting for another build of this engine"); }};
+      .on_wait = [&progress] { report(progress, 0.0F, "Waiting for another build of this engine"); },
+      .require_digest = config_.classic_prewarm};
   bool built_locally = false;
   auto produced = produce_once(
       entry,
