@@ -38,6 +38,18 @@ class IRuntime;
 
 namespace kirari::gpu::cuda {
 
+struct RifePieceContract {
+  Shape input;
+  Shape output;
+  int input_pitch = 0;
+  int output_pitch = 0;
+};
+
+// Contrat de la pièce 0 (encodeur) ou des pièces 1 à N (blocs), partagé par le constructeur et le lecteur.
+RifePieceContract rife_piece_contract(const RifeFusedKey& key, std::size_t piece, bool hwc8);
+RifePieceContract rife_encoder_body_contract(const RifeFusedKey& key);
+bool rife_piece_matches(const TrtEngine& engine, const RifePieceContract& contract);
+
 class RifeFusedEngine final : public Engine {
  public:
   // Charge les 1 + blocs moteurs (chacun leurs activations dans shared), vérifie leurs formes, prend la place
