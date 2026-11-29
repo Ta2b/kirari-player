@@ -113,16 +113,18 @@ bool supports_lite_encoder_body(const cudaDeviceProp& device, const RifeFusedKey
          core::to_utf8(manifest.stem()).ends_with("-8b30b93ef8ab0b3c-motion");
 }
 
+template <class MakeCheck>
 std::expected<std::string, Refusal> build_lite_encoder_body(const std::filesystem::path& source,
                                                             const RifeFusedKey& key,
                                                             prepare::TrtexecConfig config,
-                                                            const prepare::EngineCheck& check,
-                                                            Progress& progress) {
+                                                            const MakeCheck& make_check, Progress& progress) {
   auto body = lite_encoder_body(source, key.height, key.width);
   if (!body) return std::unexpected(std::move(body.error()));
   config.hwc8_output = true;
-  const prepare::TrtexecBuilder builder(std::move(config), check);
-  const Shape in{.dims = {1, 3, key.height, key.width}};
+  const auto contract = rife_encoder_body_contract(key);
+  const auto check = make_check(*body, config.input_name, contract);
+  const prepare::TrtexecBuilder builder(std::move(config), check, check);
+  const Shape& in = contract.input;
   const auto count = static_cast<float>(key.engines.size());
   Progress part{.report =
                     [&progress, count](float fraction, const std::string& stage) {
@@ -166,20 +168,33 @@ std::expected<Artifact, Refusal> TensorRtBackend::build_rife_fused(const ModelSp
     return Artifact{.cache_key = std::format("{}{}", kRifeCudaArtifact, model.sha256),
                     .path = model.onnx_path};
   }
-  // Un moteur publié doit se désérialiser ici : sinon le constructeur le refait.
-  const prepare::EngineCheck check =
-      [this](const std::filesystem::path& engine) -> std::expected<void, Refusal> {
-    if (auto ok = bind(); !ok) return ok;
-    auto loaded = TrtEngine::load(*runtime_, engine);
-    if (!loaded) return std::unexpected(std::move(loaded.error()));
-    return {};
+  // Un plan importé ou construit doit présenter exactement le contrat du consommateur, pas seulement se
+  // charger.
+  const auto make_check = [this](ModelSpec piece, std::string input_name, RifePieceContract contract) {
+    return prepare::EngineCheck{
+        [this, piece = std::move(piece), input_name = std::move(input_name),
+         contract](const std::filesystem::path& path) -> std::expected<void, Refusal> {
+          auto source = prepare::read_model(piece, input_name);
+          if (!source) return std::unexpected(std::move(source.error()));
+          auto outputs = prepare::onnx_declared_outputs(source->graph);
+          if (!outputs) return std::unexpected(std::move(outputs.error()));
+          if (source->summary.inputs.size() != 1 || outputs->size() != 1 ||
+              (*outputs)[0].elem_type != static_cast<int>(prepare::OnnxType::Float16))
+            return refuse(RefusalCode::ModelMismatch, "RIFE : contrat ONNX du plan préconstruit différent");
+          if (auto ok = bind(); !ok) return ok;
+          auto loaded = TrtEngine::load(*runtime_, path);
+          if (!loaded) return std::unexpected(std::move(loaded.error()));
+          if (!rife_piece_matches(**loaded, contract) || (*loaded)->input_names()[0] != source->input.name ||
+              (*loaded)->output_names()[0] != (*outputs)[0].name)
+            return refuse(RefusalCode::ModelMismatch, "RIFE : contrat du plan préconstruit différent");
+          return {};
+        }};
   };
-  const prepare::TrtexecBuilder builder(trtexec_config(), check);
+  const auto config = trtexec_config();
   // Les blocs, sous --rife-hwc8, en E/S HWC8 (kTrialRifeHwc8) ; l'encodeur reste en plans : sa sortie est
   // relue par plans par les noyaux de colle, et ses copies ne pèsent que 2 % de la passe.
-  prepare::TrtexecConfig block_config = trtexec_config();
+  auto block_config = config;
   block_config.hwc8_io = rife_hwc8_ || rife_native_;  // le natif lit et écrit X et Y en HWC8
-  const prepare::TrtexecBuilder block_builder(std::move(block_config), check);
   const std::filesystem::path folder = model.onnx_path.parent_path();
   const std::size_t count = manifest->pieces.size();
   RifeFusedKey key = rife_key(*manifest);
@@ -192,11 +207,11 @@ std::expected<Artifact, Refusal> TensorRtBackend::build_rife_fused(const ModelSp
     if (!sha) return std::unexpected(std::move(sha.error()));
     const ModelSpec piece{
         .id = core::to_utf8(onnx.stem()), .onnx_path = onnx, .sha256 = *sha, .precision = TensorType::F16};
-    Shape input{.dims = {1, 3, h, w}};  // l'encodeur, une image à la fois (fusion3)
-    if (i > 0) {
-      const kernels::FusedDims x = kernels::rife_fused_x(manifest->plan, static_cast<int>(i) - 1, h, w);
-      input = {.dims = {1, x.channels, x.height, x.width}};
-    }
+    const auto& piece_config = i == 0 ? config : block_config;
+    const auto contract = rife_piece_contract(key, i, piece_config.hwc8_io);
+    const auto check = make_check(piece, piece_config.input_name, contract);
+    const prepare::TrtexecBuilder builder(piece_config, check, check);
+    const Shape& input = contract.input;
     // La progression de la chaîne : le morceau i occupe le i-ième sixième.
     Progress part{.report =
                       [&progress, i, total](float fraction, const std::string& stage) {
@@ -205,14 +220,13 @@ std::expected<Artifact, Refusal> TensorRtBackend::build_rife_fused(const ModelSp
                                         std::format("RIFE fusionné {}/{} : {}", i + 1, total, stage));
                       },
                   .stop = progress.stop};
-    auto built = (i == 0 ? builder : block_builder)
-                     .build(piece, ShapeSet{.min = input, .opt = input, .max = input}, part);
+    auto built = builder.build(piece, ShapeSet{.min = input, .opt = input, .max = input}, part);
     if (!built) return std::unexpected(std::move(built.error()));
     key.engines.push_back(core::to_utf8(built->path.filename()));
   }
   if (try_body) {
-    auto body = build_lite_encoder_body(folder / core::path_from_utf8(manifest->pieces.front()), key,
-                                        trtexec_config(), check, progress);
+    auto body = build_lite_encoder_body(folder / core::path_from_utf8(manifest->pieces.front()), key, config,
+                                        make_check, progress);
     if (body)
       key.encode_body = std::move(*body);
     else if (fused_trial::fatal(body.error().code))

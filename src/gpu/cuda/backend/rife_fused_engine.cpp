@@ -12,6 +12,35 @@
 #include "gpu/cuda/backend/rife_fused_kernels.h"
 
 namespace kirari::gpu::cuda {
+
+RifePieceContract rife_piece_contract(const RifeFusedKey& key, std::size_t piece, bool hwc8) {
+  if (piece == 0)
+    return {.input = {.dims = {1, 3, key.height, key.width}},
+            .output = {.dims = {1, 4, key.height, key.width}}};
+  const auto b = static_cast<int>(piece) - 1;
+  const auto x = kernels::rife_fused_x(key.plan, b, key.height, key.width);
+  const auto y = kernels::rife_fused_y(key.plan, b, key.height, key.width);
+  return {.input = {.dims = {1, x.channels, x.height, x.width}},
+          .output = {.dims = {1, y.channels, y.height, y.width}},
+          .input_pitch = hwc8 ? kernels::rife_fused_hwc8_pitch(x.channels) : 0,
+          .output_pitch = hwc8 ? kernels::rife_fused_hwc8_pitch(y.channels) : 0};
+}
+
+RifePieceContract rife_encoder_body_contract(const RifeFusedKey& key) {
+  return {.input = {.dims = {1, 3, key.height, key.width}},
+          .output = {.dims = {1, 16, key.height / 2, key.width / 2}},
+          .output_pitch = 16};
+}
+
+static bool rife_piece_shapes_match(const TrtEngine& engine, const RifePieceContract& contract) {
+  return engine.input_names().size() == 1 && engine.output_names().size() == 1 && engine.static_inputs() &&
+         engine.input_shape(0) == contract.input && engine.output_shape(0) == contract.output;
+}
+
+bool rife_piece_matches(const TrtEngine& engine, const RifePieceContract& contract) {
+  return rife_piece_shapes_match(engine, contract) && engine.input_pitch(0) == contract.input_pitch &&
+         engine.output_pitch(0) == contract.output_pitch;
+}
 namespace {
 
 // Pose la fenêtre d'accès persistante du flux (bytes 0 : la retire) ; les noyaux enfilés ou capturés ensuite
@@ -137,15 +166,12 @@ std::expected<std::unique_ptr<RifeFusedEngine>, Refusal> RifeFusedEngine::load(
     return refuse(RefusalCode::GraphInvalid,
                   "RIFE fusionné : découpage ou taille que les noyaux ne prennent pas");
   auto engine = for_key(key);
-  const int h = key.height;
-  const int w = key.width;
   std::int64_t activation = 0;
 
   auto encode = TrtEngine::load(runtime, cache_dir / core::path_from_utf8(key.engines[0]), shared);
   if (!encode) return std::unexpected(std::move(encode.error()));
   // Une image à la fois (fusion3) : un moteur d'encodage de l'ancienne découpe, en lot de 2, est refusé.
-  const bool encode_ok = (*encode)->input_shape(0) == Shape{.dims = {1, 3, h, w}} &&
-                         (*encode)->output_shape(0) == Shape{.dims = {1, 4, h, w}};
+  const bool encode_ok = rife_piece_matches(**encode, rife_piece_contract(key, 0, false));
   if (!encode_ok)
     return refuse(RefusalCode::ShapeInvalid, "RIFE fusionné : moteur d'encodage de forme inattendue");
   activation = std::max(activation, (*encode)->activation_bytes());
@@ -155,9 +181,7 @@ std::expected<std::unique_ptr<RifeFusedEngine>, Refusal> RifeFusedEngine::load(
   activation = std::max(activation, *blocks);
   if (!key.encode_body.empty()) {
     auto body = TrtEngine::load(runtime, cache_dir / core::path_from_utf8(key.encode_body), shared);
-    if (body && (*body)->input_names().size() == 1 && (*body)->output_names().size() == 1 &&
-        (*body)->input_shape(0) == Shape{.dims = {1, 3, h, w}} && (*body)->input_pitch(0) == 0 &&
-        (*body)->output_shape(0) == Shape{.dims = {1, 16, h / 2, w / 2}} && (*body)->output_pitch(0) == 16 &&
+    if (body && rife_piece_matches(**body, rife_encoder_body_contract(key)) &&
         (*body)->activation_bytes() <= activation)
       engine->encode_body_ = std::move(*body);
   }
@@ -259,18 +283,14 @@ std::expected<std::int64_t, Refusal> RifeFusedEngine::load_blocks(
     auto block = TrtEngine::load(
         runtime, cache_dir / core::path_from_utf8(key.engines[static_cast<std::size_t>(b) + 1]), shared);
     if (!block) return std::unexpected(std::move(block.error()));
-    const kernels::FusedDims x = kernels::rife_fused_x(key.plan, b, key.height, key.width);
-    const kernels::FusedDims y = kernels::rife_fused_y(key.plan, b, key.height, key.width);
-    const bool ok = (*block)->input_shape(0) == Shape{.dims = {1, x.channels, x.height, x.width}} &&
-                    (*block)->output_shape(0) == Shape{.dims = {1, y.channels, y.height, y.width}};
-    if (!ok)
-      return refuse(RefusalCode::ShapeInvalid,
-                    std::format("RIFE fusionné : moteur du bloc {} de forme inattendue", b));
     // Tous les blocs en plans, ou tous en HWC8 (construits ensemble, --inputIOFormats=hwc8) : les noyaux
     // écrivent X et lisent Y comme les moteurs les rangent.
-    const bool hwc8 = (*block)->input_pitch(0) == kernels::rife_fused_hwc8_pitch(x.channels) &&
-                      (*block)->output_pitch(0) == kernels::rife_fused_hwc8_pitch(y.channels);
-    const bool planes = (*block)->input_pitch(0) == 0 && (*block)->output_pitch(0) == 0;
+    const auto piece = static_cast<std::size_t>(b) + 1;
+    if (!rife_piece_shapes_match(**block, rife_piece_contract(key, piece, false)))
+      return refuse(RefusalCode::ShapeInvalid,
+                    std::format("RIFE fusionné : moteur du bloc {} de forme inattendue", b));
+    const bool hwc8 = rife_piece_matches(**block, rife_piece_contract(key, piece, true));
+    const bool planes = rife_piece_matches(**block, rife_piece_contract(key, piece, false));
     if (!(hwc8 || planes) || (b > 0 && hwc8 != hwc8_))
       return refuse(RefusalCode::FormatUnsupported,
                     std::format("RIFE fusionné : bloc {} rangé autrement que les autres", b));
