@@ -33,7 +33,7 @@ namespace kirari::gpu::vk::test {
 namespace {
 
 // Le modèle du banc, où l'installation locale le range.
-constexpr const char* kRifeModel = "/home/ta2b/kirari/models/rife/rife_v4.25.onnx";
+const std::filesystem::path kRifeModel = std::filesystem::path(KIRARI_RIFE_MODEL_DIR) / "rife_v4.25.onnx";
 constexpr std::uint32_t kWarmup = 5;
 constexpr std::uint32_t kTimedRuns = 20;
 
