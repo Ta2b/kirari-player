@@ -122,8 +122,7 @@ TEST_CASE("Export : le grade HDR anime suit, en HDR10 ou en SDR selon le codec",
   CHECK(hdr->hdr->max_cll == static_cast<float>(kExportPeakNits));
 }
 
-TEST_CASE("Export : taille encodée de la chaîne, de la source ou d'une hauteur fixe, paire",
-          "[app][export]") {
+TEST_CASE("Export : taille exacte de la chaîne ou de la source, hauteur fixe paire", "[app][export]") {
   kirari::app::play::FrenchUi french;
   const ExportSize chain{.width = 2560, .height = 1440};
   const ExportSize source{.width = 1920, .height = 1080};
@@ -131,14 +130,17 @@ TEST_CASE("Export : taille encodée de la chaîne, de la source ou d'une hauteur
   CHECK(export_size(chain, source, kExportSourceHeight) == source);
   CHECK(export_size(chain, source, 2160) == ExportSize{.width = 3840, .height = 2160});
   CHECK(export_size(chain, source, 720) == ExportSize{.width = 1280, .height = 720});
-  // 853x480 (16:9 arrondi) : chaque côté pair pour le 4:2:0.
+  // La taille exacte ne devient pas 854x480 sans choix explicite : le 4:2:0 la refuse.
   CHECK(export_size({.width = 853, .height = 480}, source, kExportChainHeight) ==
-        ExportSize{.width = 854, .height = 480});
+        ExportSize{.width = 853, .height = 480});
+  CHECK(export_size_problem({.width = 853, .height = 480}));
   CHECK(export_size({.width = 1706, .height = 960}, source, 1080) ==
         ExportSize{.width = 1920, .height = 1080});
-  // Jamais sous 2 × 2.
+  // Le 4:2:0 exige des dimensions paires, au moins 2 × 2.
   CHECK(export_size({.width = 1, .height = 1}, source, kExportChainHeight) ==
-        ExportSize{.width = 2, .height = 2});
+        ExportSize{.width = 1, .height = 1});
+  CHECK(export_size_problem({.width = 1, .height = 1}));
+  CHECK_FALSE(export_size_problem({.width = 2, .height = 2}));
 }
 
 TEST_CASE("Export : fréquence de la source multipliée par l'interpolation, réduite", "[app][export]") {

@@ -43,6 +43,12 @@ inline constexpr std::array<std::string_view, 6> kSpanCatalogue{
     kLightSpanModel,
     kLightestSpanModel};
 
+// Les modèles du catalogue avec dégroupage 2×2 demandent deux dimensions paires.
+// Une forme logique impaire est refusée tant que le remplissage dédié n'est pas qualifié.
+constexpr bool span_unshuffle_fits(std::string_view filename, WorkSize work) {
+  return !filename.contains("_unshuffle") || even_dimensions(work.width, work.height);
+}
+
 // SPAN : --model, sinon settings.model s'il est au catalogue, sinon le modèle par défaut ; le menu propose le
 // catalogue présent dans le dossier. bundled : les modèles livrés avec le lecteur (default_model_candidates),
 // cherchés en dernier.

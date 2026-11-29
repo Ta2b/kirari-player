@@ -22,6 +22,7 @@
 #include <SDL3/SDL_timer.h>
 
 #include "app/play/i18n.h"
+#include "app/play/temporal_fix_model.h"
 #include "app/play/visible_error.h"
 
 extern "C" {
@@ -228,14 +229,27 @@ ExportOutcome run_export(Player& p, const ExportJob& job) {
   std::vector<std::string> unavailable;
   const PlaySettings settings = within_engines(export_chain(job.chain), p.engines, unavailable);
   for (const std::string& line : unavailable) log->warn("{}", line);
+  const media::TrackInfo& video = p.video;
+  const ExportSize source_size{video.width, video.height};
+  if (const auto problem = export_size_problem(
+          export_size(chain_output(settings, video.width, video.height), source_size, job.height)))
+    return stopped(*problem);
+  const WorkSize work = chain_work_size(settings, video.width, video.height);
+  if (settings.temporal_fix != TemporalFix::Off &&
+      !temporal_fix_fits(work.width, work.height, !settings.temporal_fix_full))
+    return stopped(Refusal{.code = RefusalCode::ShapeInvalid,
+                           .detail = std::format("export : stabilisation demandée mais travail {}x{} "
+                                                 "incompatible, pas de repli implicite",
+                                                 work.width, work.height),
+                           .key = std::string(kTemporalFixSizeKey)});
   const RingRelease ring_release(p.screen);             // après le backend de l'export (A33-01)
   auto prepared = prepare_chain(p, settings, nullptr);  // l'export rejoue la chaîne demandée, ou rien
   if (!prepared) return stopped(prepared.error());
   if (!*prepared) return {.end = ExportEnd::Quit};
   ChainEngines& c = **prepared;
-  const media::TrackInfo& video = p.video;
   const ExportSize chain_size{.width = c.work.width * c.factor, .height = c.work.height * c.factor};
-  const ExportSize size = export_size(shaded_output(c), ExportSize{video.width, video.height}, job.height);
+  const ExportSize size = export_size(shaded_output(c), source_size, job.height);
+  if (const auto problem = export_size_problem(size)) return stopped(*problem);
   const Factor factor = c.interpolates() ? factor_of(settings) : Factor{};
   media::Rational rate = export_rate(video.frame_rate, factor);
   if (rate.num <= 0) rate = export_rate({.num = 24'000, .den = 1'001}, factor);  // fréquence inconnue

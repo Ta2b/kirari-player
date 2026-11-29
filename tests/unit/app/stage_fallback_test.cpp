@@ -73,6 +73,8 @@ TEST_CASE("Étages : SPAN refusé, la source gardée à sa taille, l'interpolati
   CHECK_FALSE(tried->settings.upscale);
   CHECK(tried->settings.work_height == 0);  // la source n'est plus réduite pour un SPAN absent
   CHECK(tried->settings.rife_factor == 2);
+  CHECK(chain_work_size(tried->settings, 1919, 1079) == WorkSize{1919, 1079});
+  CHECK_FALSE(plan(wanted, memory, false));  // l'export refuse la chaîne demandée, pas de repli silencieux
 }
 
 TEST_CASE("Étages : un cran refusé ne fait retomber que son étage (A08-16)", "[app][stages]") {

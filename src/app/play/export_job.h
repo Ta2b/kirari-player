@@ -62,9 +62,11 @@ struct ExportSize {
 // La sortie de la chaîne pour une source : la taille de travail (chain_work_size), doublée quand SPAN tourne.
 ExportSize chain_output(const PlaySettings& chain, int source_width, int source_height);
 
-// La taille encodée : la sortie de la chaîne (kExportChainHeight), la source (kExportSourceHeight),
-// ou height lignes au rapport de la sortie de la chaîne. Paire (4:2:0), au moins 2 × 2.
+// La taille demandée : sortie de la chaîne ou source exacte, ou height lignes au rapport de la
+// chaîne (seul ce redimensionnement demandé arrondit aux dimensions paires du 4:2:0).
 ExportSize export_size(ExportSize chain, ExportSize source, int height);
+// Tous les formats de sortie actuels sont en 4:2:0, de dimensions positives et paires.
+std::optional<Refusal> export_size_problem(ExportSize size);
 
 // La fréquence des images exportées : celle de la source multipliée par l'interpolation (rien de
 // plus sans elle), réduite. {0, 1} si celle de la source est inconnue.

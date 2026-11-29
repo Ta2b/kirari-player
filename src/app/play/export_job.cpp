@@ -20,6 +20,7 @@
 
 #include "app/play/i18n.h"
 #include "app/play/source_fit.h"
+#include "app/play/visible_error.h"
 #include "core/text.h"
 #include "prepare/utf8.h"
 
@@ -101,11 +102,19 @@ ExportSize chain_output(const PlaySettings& chain, int source_width, int source_
 }
 
 ExportSize export_size(ExportSize chain, ExportSize source, int height) {
-  if (height == kExportSourceHeight) return {.width = even(source.width), .height = even(source.height)};
-  if (height == kExportChainHeight || chain.height <= 0)
-    return {.width = even(chain.width), .height = even(chain.height)};
+  if (height == kExportSourceHeight) return source;
+  if (height == kExportChainHeight || chain.height <= 0) return chain;
   const double aspect = static_cast<double>(chain.width) / static_cast<double>(chain.height);
   return {.width = even(aspect * height), .height = even(height)};
+}
+
+std::optional<Refusal> export_size_problem(ExportSize size) {
+  if (even_dimensions(size.width, size.height)) return std::nullopt;
+  return Refusal{
+      .code = RefusalCode::ShapeInvalid,
+      .detail = std::format("export 4:2:0 : taille {}x{} non paire, pas de redimensionnement implicite",
+                            size.width, size.height),
+      .key = std::string(kExportOddSizeKey)};
 }
 
 media::Rational export_rate(media::Rational source, Factor factor) {

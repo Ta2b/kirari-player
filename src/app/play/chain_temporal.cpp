@@ -210,6 +210,8 @@ std::optional<bool> load_temporal_fix(Player& p, const gpu::BackendInit& init, C
   if (!temporal_fix_fits(c.work.width, c.work.height, half)) {
     log->info("stabilisation temporelle : taille de travail {}x{} impaire{}, lecture sans elle", c.work.width,
               c.work.height, half ? " à demi-taille" : "");
+    if (p.notice.empty())
+      p.notice = i18n::ui_tr("Temporal stabilization unavailable at this work size: playing without it");
     return true;
   }
   // --no-tfix-cache : le graphe en un morceau, sans cache de l'encodeur (le retour en arrière).
