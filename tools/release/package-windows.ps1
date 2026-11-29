@@ -73,7 +73,8 @@ if (-not $TensorRtOnly) {
   Remove-Item -Recurse -Force $Stage -ErrorAction SilentlyContinue
   New-Item -ItemType Directory -Force -Path $Stage | Out-Null
   Copy-Item "$Build/src/app/kirari.exe" $Stage
-  Copy-Item "$Build/src/app/*.dll" $Stage
+  # Un build Windows réutilisé peut encore contenir un ancien moteur ; seul Vulkan est copié ci-dessous.
+  Copy-Item "$Build/src/app/*.dll" $Stage -Exclude "kirari_backend_*"
   Copy-Item "$Root/LICENSE", "$Root/THIRD_PARTY_NOTICES.md" $Stage
   Copy-Item (Join-Path $PSScriptRoot "windows/LISEZMOI.txt") $Stage
   Copy-Item "$Build/src/gpu/vulkan/backend/kirari_backend_vulkan.dll" $Stage

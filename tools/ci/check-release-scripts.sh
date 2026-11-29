@@ -27,6 +27,10 @@ engine() { printf '\n[[engine]]\nid = "tensorrt"\nplatform = "%s"\nurl = "https:
 # B51-01 : l'index du jour nomme les paquets embarqués ; un ancien index joint ne passe plus devant.
 { echo 'version = 1'; engine linux trt-NEW aaa 1; } > linux.lock
 { echo 'version = 1'; engine windows trt-win-NEW bbb 2; } > windows.lock
+# Le ZIP de base Windows reçoit les bibliothèques communes, mais pas les moteurs résiduels d'un build recyclé.
+expect 0 "paquet Windows : exclut les anciens modules de moteur" "" grep -Fq \
+  'Copy-Item "$Build/src/app/*.dll" $Stage -Exclude "kirari_backend_*"' "$R/package-windows.ps1"
+
 { echo 'version = 1'; engine linux trt-OLD aaa 1; } > joint.lock
 KIRARI_RELEASE_TAG=v1.0.0 "$R/nvidia-index.sh" index.lock linux.lock windows.lock >/dev/null
 expect 0 "index d'après les paquets embarqués" "" "$R/check-nvidia-index.sh" index.lock linux.lock windows.lock
