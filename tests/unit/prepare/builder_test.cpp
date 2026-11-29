@@ -12,6 +12,7 @@
 #include <catch2/generators/catch_generators.hpp>
 
 #include "bench.h"
+#include "prepare/gmfss_fused.h"
 #include "prepare/key_lock.h"
 #include "prepare/sha256.h"
 #include "support.h"
@@ -23,6 +24,142 @@ using kirari::gpu::TensorType;
 using namespace std::chrono_literals;
 
 using namespace kirari::prepare::test_bench;
+
+TEST_CASE("TrtexecBuilder : préchauffage réservé à la fusion GMFSS qualifiée",
+          "[prepare][builder][prewarm]") {
+  const TrtRuntime runtime{.major = 11, .minor = 3, .patch = 0, .headers_build = 99};
+  const CudaDevice device{.name = "NVIDIA GeForce RTX 4070 Ti", .sm_major = 8, .sm_minor = 9};
+#if defined(__linux__)
+  CHECK(gmfss_fusion_needs_prewarm(kGmfssFusion1080T2Sha, runtime, device, 99));
+#else
+  CHECK_FALSE(gmfss_fusion_needs_prewarm(kGmfssFusion1080T2Sha, runtime, device, 99));
+#endif
+  CHECK_FALSE(gmfss_fusion_needs_prewarm("76b14e6b8fc49cc12b914f82bc8accfbc5ff0abc684b902ec056e762c1320f9d",
+                                         runtime, device, 99));
+  CHECK_FALSE(gmfss_fusion_needs_prewarm("", runtime, device, 99));
+  CHECK_FALSE(gmfss_fusion_needs_prewarm("rife_v4.25", runtime, device, 99));
+  CHECK_FALSE(gmfss_fusion_needs_prewarm(kGmfssFusion1080T2Sha, runtime, device, 63));
+  auto other_runtime = runtime;
+  other_runtime.minor = 5;
+  CHECK_FALSE(gmfss_fusion_needs_prewarm(kGmfssFusion1080T2Sha, other_runtime, device, 99));
+  auto other_device = device;
+  other_device.name = "NVIDIA GeForce RTX 4090";
+  CHECK_FALSE(gmfss_fusion_needs_prewarm(kGmfssFusion1080T2Sha, runtime, other_device, 99));
+  other_device = device;
+  other_device.sm_minor = 6;
+  CHECK_FALSE(gmfss_fusion_needs_prewarm(kGmfssFusion1080T2Sha, runtime, other_device, 99));
+}
+
+TEST_CASE("TrtexecBuilder : préchauffe sans écrire le plan froid", "[prepare][builder][prewarm]") {
+  Bench bench("prewarm-needed");
+  bench.config.prewarm_cache = true;
+  Steps steps;
+  auto progress = steps.progress();
+  auto artifact = TrtexecBuilder(bench.config).build(bench.model, kHd, progress);
+  REQUIRE(artifact);
+  CHECK(bench.builder_calls() == 2);
+  CHECK(test::fs::exists(artifact->path));
+  CHECK(bench.timing_cache() == std::vector<std::string>{"passe", "passe"});
+  const auto args = bench.logged_args(kHd);
+  CHECK(std::ranges::count_if(args, [](const auto& a) { return a.starts_with("--saveEngine="); }) == 1);
+  CHECK(test::stage_count(bench.cache()) == 0);
+  CHECK(std::ranges::is_sorted(steps.seen, {}, &std::pair<float, std::string>::first));
+  Steps again;
+  auto second = again.progress();
+  REQUIRE(TrtexecBuilder(bench.config).build(bench.model, kHd, second));
+  CHECK(bench.builder_calls() == 2);  // un plan publié n'est jamais préchauffé de nouveau
+}
+
+TEST_CASE("TrtexecBuilder : préchauffage puis échec, aucun plan ni cache incomplet publié",
+          "[prepare][builder][prewarm]") {
+  const auto mode = GENERATE("prewarm-final-fail", "prewarm-changed-inspector", "prewarm-bloated");
+  Bench bench(mode);
+  bench.config.prewarm_cache = true;
+  test::write_file(device_timing_cache(bench.config), "ancien\n");
+  Steps steps;
+  auto progress = steps.progress();
+  const auto result = TrtexecBuilder(bench.config).build(bench.model, kHd, progress);
+  CHECK_FALSE(result);
+  CHECK(bench.builder_calls() == 2);
+  CHECK_FALSE(test::fs::exists(bench.plan(kHd).engine));
+  CHECK_FALSE(test::fs::exists(bench.plan(kHd).layer_info));
+  CHECK(bench.timing_cache() == std::vector<std::string>{"ancien"});
+  CHECK(test::stage_count(bench.cache()) == 0);
+}
+
+TEST_CASE("TrtexecBuilder : préchauffage sans timing cache, pas de sérialisation froide",
+          "[prepare][builder][prewarm]") {
+  Bench bench("prewarm-missing-cache");
+  bench.config.prewarm_cache = true;
+  Steps steps;
+  auto progress = steps.progress();
+  const auto result = TrtexecBuilder(bench.config).build(bench.model, kHd, progress);
+  CHECK(test::refusal(result) == RefusalCode::BuilderFailed);
+  CHECK(bench.builder_calls() == 1);
+  CHECK_FALSE(test::fs::exists(bench.plan(kHd).engine));
+  CHECK_FALSE(test::fs::exists(device_timing_cache(bench.config)));
+  CHECK(test::stage_count(bench.cache()) == 0);
+}
+
+TEST_CASE("TrtexecBuilder : modèle ou runtime modifié pendant le préchauffage, pas de plan",
+          "[prepare][builder][prewarm]") {
+  const auto mode = GENERATE("mutate", "old-tensorrt");
+  Bench bench(mode);
+  bench.config.prewarm_cache = true;
+  const auto destination = bench.plan(kHd).engine;
+  Steps steps;
+  auto progress = steps.progress();
+  CHECK_FALSE(TrtexecBuilder(bench.config).build(bench.model, kHd, progress));
+  CHECK(bench.builder_calls() == 1);
+  CHECK_FALSE(test::fs::exists(destination));
+  CHECK_FALSE(test::fs::exists(device_timing_cache(bench.config)));
+  CHECK(test::stage_count(bench.cache()) == 0);
+}
+
+TEST_CASE("TrtexecBuilder : cache corrompu avant préchauffage, nouvelle semence et plan chaud",
+          "[prepare][builder][prewarm]") {
+  Bench bench("prewarm-bad-cache");
+  CHECK(bench.config.maximum_build_attempts() == 2);
+  bench.config.prewarm_cache = true;
+  CHECK(bench.config.maximum_build_attempts() == 3);
+  test::write_file(device_timing_cache(bench.config), "abîmé\n");
+  Steps steps;
+  auto progress = steps.progress();
+  REQUIRE(TrtexecBuilder(bench.config).build(bench.model, kHd, progress));
+  CHECK(bench.builder_calls() == static_cast<std::size_t>(bench.config.maximum_build_attempts()));
+  CHECK(bench.timing_cache() == std::vector<std::string>{"passe", "passe"});
+  CHECK(test::stage_count(bench.cache()) == 0);
+}
+
+TEST_CASE("TrtexecBuilder : rapport de couches absent ne rend pas le plan inutilisable",
+          "[prepare][builder][prewarm]") {
+  Bench bench("no-layers");
+  bench.config.prewarm_cache = true;
+  Steps steps;
+  auto progress = steps.progress();
+  REQUIRE(TrtexecBuilder(bench.config).build(bench.model, kHd, progress));
+  CHECK(bench.builder_calls() == 2);
+  CHECK_FALSE(test::fs::exists(bench.plan(kHd).layer_info));
+}
+
+TEST_CASE("TrtexecBuilder : annulation entre les deux passes préserve le cache",
+          "[prepare][builder][prewarm]") {
+  Bench bench("prewarm-needed");
+  bench.config.prewarm_cache = true;
+  test::write_file(device_timing_cache(bench.config), "ancien\n");
+  std::stop_source stop;
+  kirari::gpu::Progress progress{.report =
+                                     [&](float fraction, const std::string&) {
+                                       if (fraction >= 0.85F) stop.request_stop();
+                                     },
+                                 .stop = stop.get_token()};
+  const auto result = TrtexecBuilder(bench.config).build(bench.model, kHd, progress);
+  CHECK(test::refusal(result) == RefusalCode::Cancelled);
+  CHECK(bench.builder_calls() == 1);
+  CHECK_FALSE(test::fs::exists(bench.plan(kHd).engine));
+  CHECK(bench.timing_cache() == std::vector<std::string>{"ancien"});
+  CHECK(test::stage_count(bench.cache()) == 0);
+}
 
 TEST_CASE("TrtexecBuilder : construit, publie, puis réutilise le moteur", "[prepare][builder]") {
   Bench bench("ok");

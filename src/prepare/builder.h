@@ -53,6 +53,10 @@ struct TrtexecConfig {
   int prebuilt_runtime_build = 0;  // getInferLibBuildVersion de la bibliothèque chargée, pas des en-têtes
   // Seulement les entrées autorisées pour cette instance par le lecteur (manifeste signé).
   std::shared_ptr<const std::vector<gpu::PrebuiltPlan>> prebuilt_plans;
+  // Le premier passage chronomètre les tactiques sans sérialiser sur disque le plan froid.
+  // TensorRT 11.x peut sinon produire des plans disproportionnés avec de grands tenseurs pointwise.
+  bool prewarm_cache = false;
+  [[nodiscard]] constexpr int maximum_build_attempts() const { return prewarm_cache ? 3 : 2; }
 };
 
 // Vérifie un moteur avant sa publication, par exemple en le désérialisant.

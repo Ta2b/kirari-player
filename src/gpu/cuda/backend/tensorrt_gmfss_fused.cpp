@@ -44,12 +44,10 @@ std::expected<prepare::GmfssGrid, Refusal> native_grid(const std::filesystem::pa
   auto grid = prepare::gmfss_grid(*bytes);
   // Le graphe de models-interp-1, préparé pour 1920 × 1152 par la dérivation t2. La queue composée
   // a été vérifiée sur cette version, y compris le PixelShuffle et les deux convolutions.
-  constexpr std::string_view kVerifiedFusion =
-      "76b14e6b8fc49cc12b914f82bc8accfbc5ff0abc684b902ec056e762c1320f9e";
-  if (folded_tail && grid && manifest->digests[0] == kVerifiedFusion) {
+  if (folded_tail && grid && manifest->digests[0] == prepare::kGmfssFusion1080T2Sha) {
     prepare::Sha256 sha;
     sha.update(*bytes);
-    grid->folded_tail_verified = sha.hex() == kVerifiedFusion;
+    grid->folded_tail_verified = sha.hex() == prepare::kGmfssFusion1080T2Sha;
   }
   return grid;
 }
@@ -110,7 +108,6 @@ std::expected<std::vector<std::string>, Refusal> TensorRtBackend::build_gmfss_pi
     if (!loaded) return std::unexpected(std::move(loaded.error()));
     return {};
   };
-  const prepare::TrtexecBuilder builder(trtexec_config(), check);
   std::vector<std::string> engines;
   const std::size_t count = pieces.size();
   for (std::size_t i = 0; i < count && i < digests.size(); ++i) {
@@ -133,6 +130,7 @@ std::expected<std::vector<std::string>, Refusal> TensorRtBackend::build_gmfss_pi
                                         std::format("GMFSS natif {}/{} : {}", i + 1, count, stage));
                       },
                   .stop = progress.stop};
+    const prepare::TrtexecBuilder builder(trtexec_config(piece.sha256), check);
     auto built = builder.build(piece, ShapeSet{.min = shape, .opt = shape, .max = shape}, part);
     if (!built) return std::unexpected(std::move(built.error()));
     engines.push_back(core::to_utf8(built->path.filename()));

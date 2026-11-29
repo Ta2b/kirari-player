@@ -422,8 +422,8 @@ DeviceMatch TensorRtBackend::match(const DeviceUuid& render_device) const {
   return render_device == uuid_ ? DeviceMatch::Same : DeviceMatch::Different;
 }
 
-prepare::TrtexecConfig TensorRtBackend::trtexec_config() const {
-  return prepare::TrtexecConfig{
+prepare::TrtexecConfig TensorRtBackend::trtexec_config(std::string_view model_sha) const {
+  prepare::TrtexecConfig config{
       .trtexec = trtexec_,
       .cache_dir = cache_dir_,
       .runtime =
@@ -445,6 +445,9 @@ prepare::TrtexecConfig TensorRtBackend::trtexec_config() const {
       .prebuilt_runtime_build = getInferLibBuildVersion(),
       .prebuilt_plans = prebuilt_plans_,
   };
+  config.prewarm_cache = prepare::gmfss_fusion_needs_prewarm(model_sha, config.runtime, config.device,
+                                                             config.prebuilt_runtime_build);
+  return config;
 }
 
 std::expected<Artifact, Refusal> TensorRtBackend::build(const ModelSpec& model, const ShapeSet& shapes,
@@ -466,7 +469,7 @@ std::expected<Artifact, Refusal> TensorRtBackend::build(const ModelSpec& model, 
   // chargement est mis de côté et reconstruit par le lecteur (player_engines.cpp, Artifact::reused, C05-01).
   // En revanche, un plan venant du paquet doit être validé avant sa publication. Ne pas ajouter ce
   // second chargement au chemin historique construit localement.
-  const auto config = trtexec_config();
+  const auto config = trtexec_config(model.sha256);
   const prepare::EngineCheck check = [&](const std::filesystem::path& path) -> std::expected<void, Refusal> {
     if (auto ok = bind(); !ok) return ok;
     auto loaded = TrtEngine::load(*runtime_, path);

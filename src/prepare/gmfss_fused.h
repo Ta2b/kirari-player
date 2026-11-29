@@ -14,6 +14,7 @@
 #include <vector>
 
 #include "core/types.h"
+#include "prepare/identity.h"
 #include "prepare/rife_native.h"
 
 namespace kirari::prepare {
@@ -22,6 +23,23 @@ namespace kirari::prepare {
 // de la fusion (la moitié des plans remplis), puis ses deux fichiers dans le dossier du manifeste, la fusion
 // entière et l'IFNet, avec leurs tailles et leurs SHA-256.
 inline constexpr std::string_view kGmfssFusedExtension = ".gmfssfused";
+
+// Seule la fusion 1920 × 1152 t2 a reproduit le gonflement à froid et passé la qualification
+// du préchauffage sur RTX 4070 Ti/TensorRT 11.3/Linux. Ne pas changer la sélection historique
+// des tactiques des autres graphes ou configurations sans qualification.
+inline constexpr std::string_view kGmfssFusion1080T2Sha =
+    "76b14e6b8fc49cc12b914f82bc8accfbc5ff0abc684b902ec056e762c1320f9e";
+inline constexpr bool gmfss_fusion_needs_prewarm(std::string_view sha, const TrtRuntime& runtime,
+                                                 const CudaDevice& device, int loaded_build) {
+#if defined(__linux__)
+  constexpr bool qualified_os = true;
+#else
+  constexpr bool qualified_os = false;
+#endif
+  return qualified_os && sha == kGmfssFusion1080T2Sha && runtime.major == 11 && runtime.minor == 3 &&
+         runtime.patch == 0 && runtime.headers_build == 99 && loaded_build == 99 &&
+         device.name == "NVIDIA GeForce RTX 4070 Ti" && device.sm_major == 8 && device.sm_minor == 9;
+}
 
 struct GmfssFusedManifest {
   int height = 0;
