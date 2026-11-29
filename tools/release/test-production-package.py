@@ -35,6 +35,8 @@ class ProductionTests(unittest.TestCase):
     def stage(self, root, platform):
         ext = "so" if platform == "linux" else "dll"
         (root / f"kirari_backend_vulkan.{ext}").write_bytes(b"module")
+        if platform == "windows":
+            (root / "spdlog.dll").write_bytes(b"vcpkg")
         for name in PUBLIC:
             path = root / "models" / name
             path.parent.mkdir(exist_ok=True, parents=True)
@@ -105,6 +107,31 @@ class ProductionTests(unittest.TestCase):
                 result = self.check("--archive", archive, "windows")
                 self.assertEqual(result.returncode, 1, result.stderr)
                 self.assertIn(name, result.stderr)
+
+    def test_windows_shared_spdlog_requires_regular_file_at_root(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "kirari"
+            root.mkdir()
+            self.stage(root, "windows")
+            (root / "spdlog.dll").unlink()
+            (root / "lib").mkdir()
+            (root / "lib/spdlog.dll").write_bytes(b"wrong location")
+            result = self.check("--stage", root, "windows")
+            self.assertEqual(result.returncode, 1, result.stderr)
+            self.assertIn("spdlog.dll", result.stderr)
+            (root / "spdlog.dll").mkdir()
+            result = self.check("--stage", root, "windows")
+            self.assertEqual(result.returncode, 1, result.stderr)
+            self.assertIn("spdlog.dll", result.stderr)
+            archive = root.with_suffix(".zip")
+            with zipfile.ZipFile(archive, "w") as dest:
+                for path in root.rglob("*"):
+                    if path.is_file():
+                        dest.write(path, path.relative_to(root.parent).as_posix())
+                dest.writestr("kirari/spdlog.dll/", b"")
+            result = self.check("--archive", archive, "windows")
+            self.assertEqual(result.returncode, 1, result.stderr)
+            self.assertIn("spdlog.dll", result.stderr)
 
     def test_appimage_inventory_only_checks_extracted_payload_without_starting_player(self):
         if os.name != "posix":

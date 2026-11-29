@@ -55,6 +55,7 @@ def archive_entries(archive, platform):
 
 def check(entries, platform, without_models):
     required = set() if without_models else manifest()
+    shared_dlls = {"spdlog.dll"} if platform == "windows" else set()
     model_dirs = {parent.as_posix() for name in required for parent in PurePosixPath(name).parents if parent.name}
     module = "kirari_backend_vulkan." + ("so" if platform == "linux" else "dll")
     seen = set()
@@ -69,6 +70,13 @@ def check(entries, platform, without_models):
         if key in seen:
             raise ValueError(f"entrée de paquet dupliquée : {name}")
         seen.add(key)
+
+        # Le module TensorRT acquis séparément partage ce runtime applicatif, à côté de kirari.exe.
+        if key in shared_dlls:
+            if entry_kind != "file":
+                raise ValueError(f"DLL commune non régulière : {name}")
+            actual.add(key)
+            continue
 
         if path.parts[0].casefold() == "models":
             if entry_kind == "directory" and name in model_dirs:
@@ -92,7 +100,7 @@ def check(entries, platform, without_models):
                  "libnvfatbin", "nvfatbin", "libcufft", "cufft", "libcurand", "curand", "libcusolver", "cusolver",
                  "libcusparse", "cusparse")):
             raise ValueError(f"fichier hors du périmètre du lecteur : {name}")
-    missing = (required | {module}) - actual
+    missing = (required | {module} | shared_dlls) - actual
     if missing:
         raise ValueError("fichiers de production manquants : " + ", ".join(sorted(missing)))
 

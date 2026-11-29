@@ -67,6 +67,22 @@ cmake --preset windows-release -S $Root -B $Build "-DKIRARI_WITH_CUDA=$Cuda" "-D
 if ($LASTEXITCODE -ne 0) { throw "configuration" }
 cmake --build $Build @BuildTargets -- -k 0  # toutes les erreurs de MSVC en une passe
 if ($LASTEXITCODE -ne 0) { throw "construction" }
+$cache = Get-Content "$Build/CMakeCache.txt" -Raw
+
+# Le lecteur et ses modules utilisent le même spdlog dynamique du manifeste vcpkg (format std, pas fmt).
+# En TensorRtOnly le lecteur n'est pas construit : seule cette copie app-local du port configuré est admissible.
+function Test-PlayerSpdlog([string]$Copy) {
+  $installed = [regex]::Match($cache, '(?m)^VCPKG_INSTALLED_DIR:PATH=([^\r\n]+)').Groups[1].Value
+  $triplet = [regex]::Match($cache, '(?m)^VCPKG_TARGET_TRIPLET:STRING=([^\r\n]+)').Groups[1].Value
+  if (-not $installed -or $triplet -notmatch '^x64-windows(-release)?$') { return $false }
+  $source = Join-Path $installed "$triplet/bin/spdlog.dll"
+  foreach ($path in @($source, $Copy)) {
+    if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { return $false }
+    $file = Get-Item -LiteralPath $path
+    if ($file.Length -le 0 -or ($file.Attributes -band [IO.FileAttributes]::ReparsePoint)) { return $false }
+  }
+  return (Get-FileHash -LiteralPath $source -Algorithm SHA256).Hash -ceq (Get-FileHash -LiteralPath $Copy -Algorithm SHA256).Hash
+}
 
 # --- Le lecteur. ---
 $Stage = Join-Path $Out "kirari"
@@ -80,6 +96,7 @@ if (-not $TensorRtOnly) {
   Copy-Item (Join-Path $PSScriptRoot "windows/LISEZMOI.txt") $Stage
   Copy-Item "$Build/src/gpu/vulkan/backend/kirari_backend_vulkan.dll" $Stage
   Copy-Item "$Build/src/gpu/vulkan/backend/*.dll" $Stage -Exclude "kirari_backend_*" -ErrorAction SilentlyContinue
+  if (-not (Test-PlayerSpdlog (Join-Path $Stage "spdlog.dll"))) { throw "spdlog.dll du lecteur absent ou différent du port vcpkg" }
   # Le runtime C++ de Visual Studio (CRT dynamique, triplet x64-windows-release) est déployé à côté de
   # kirari.exe. Ces DLL servent aussi aux modules chargés dans le même processus (C51-05).
   if (-not $env:VCToolsRedistDir) { throw "VCToolsRedistDir absent : lancer depuis une invite x64 Native Tools (runtime C++ à livrer)" }
@@ -125,7 +142,6 @@ if ($Cuda -eq "ON") {
   Remove-Item -Recurse -Force $dir -ErrorAction SilentlyContinue
   New-Item -ItemType Directory -Force -Path $dir | Out-Null
   Copy-Item $TrtModule $dir
-  $cache = Get-Content "$Build/CMakeCache.txt" -Raw
   # Le constructeur téléchargé par le lecteur doit être celui dont CMake a gravé le SHA-256 dans le module.
   $trtexec = [regex]::Match($cache, '(?m)^KIRARI_TRTEXEC_PACKAGED:INTERNAL=([^\r\n]*)').Groups[1].Value
   if (-not $trtexec -or -not (Test-Path -LiteralPath $trtexec -PathType Leaf)) {
@@ -153,6 +169,12 @@ if ($Cuda -eq "ON") {
       if ($line -match '^\s+([^\s]+\.dll)\s*$') {
         $name = $Matches[1]
         $count++
+        # spdlog n'est jamais une DLL de Windows ni du constructeur NVIDIA : prouver sa provenance vcpkg.
+        if ($name -eq "spdlog.dll") {
+          $playerCopy = if ($TensorRtOnly) { Join-Path (Split-Path $TrtModule -Parent) $name } else { Join-Path $Stage $name }
+          if ($bin -eq $TrtModule -and (Test-PlayerSpdlog $playerCopy)) { continue }
+          throw "$bin demande $name absent du système, du lecteur et du lock NVIDIA"
+        }
         if ($vendorNames -contains $name -or $name -match '^(nvcuda|nvml)\.dll$') { continue }
         if ($name -match '^(nv|cu)') {
           throw "$bin demande $name absent du lock NVIDIA"
