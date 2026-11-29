@@ -74,8 +74,7 @@ struct Machine {
   std::string explored_rife_model;
   std::optional<CalibratedChain> calibrated;  // Auto calibré : prime sur l'exploration et le niveau
   int display_width = 0;  // 0 : inconnue, l'image prend alors toute la hauteur de l'écran (A37-06)
-  // Les noyaux FP8 de SPAN présumés (span_fp8_default : Ada, TensorRT, paquet qui les porte) : le b8f64 en
-  // FP8 remplace le modèle par défaut (b5f48), dont le FP8 ne passe pas la porte de qualité.
+  // Capacité FP8 présumée ; elle ne change plus le modèle ni la précision du préréglage stable.
   bool span_fp8 = false;
 };
 

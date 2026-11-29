@@ -127,8 +127,6 @@ void image_tab(PlaySettings& d, const SettingsChoices& choices) {
         panel::Apply::Reload);
     panel::cell();
     sharp_checkbox(d, choices);
-    panel::cell();
-    fp8_checkbox(d, choices);
     panel::end_grid();
   }
   if (d.upscale && anime4k_size(d.model))
@@ -213,17 +211,11 @@ void upscale_advanced(PlaySettings& d, const SettingsChoices& choices) {
                i18n::tr("Tries selective Winograd for the verified Sharp1 Performance FP16 model at 1080p. "
                         "Turning it off restores direct convolution."),
                panel::Apply::Reload);
-    ImGui::Checkbox(i18n::tr("Native FP8 SPAN blocks (test)"), &d.experimental.span_fp8_native_blocks);
-    panel::tip(
-        i18n::tr("Native FP8 SPAN blocks (test)"),
-        i18n::tr("Tries native FP8 convolutions. The backend keeps them after a quality and speed check."),
-        panel::Apply::Reload);
   }
   if (choices.span_tiers.quality && !anime4k_size(d.model)) {
     TierSupport tiers = choices.span_tiers;
-    // Le FP8 se choisit dans la liste des modèles ; une fois choisi il se lit ici aussi, au lieu d'un faux
-    // « Équilibre · FP16 » (B23-02).
-    tiers.performance = tiers.performance && d.span_precision == PrecisionTier::Performance;
+    // Les recettes quantifiées ne sont pas des options du lecteur stable.
+    tiers.performance = false;
     ImGui::BeginDisabled(!upscale_on(d, choices));
     precision_combo(i18n::tr("SPAN precision"), d.span_precision, tiers);
     ImGui::EndDisabled();

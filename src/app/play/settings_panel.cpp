@@ -173,17 +173,7 @@ void SettingsPanel::draw_page(const PlaySettings& running, const SettingsChoices
     case Page::Upscaling: {
       image_tab(draft_, choices);
       panel::advanced_header();
-      // La réduction et la préparation du FP8 côte à côte ; la seconde ne sert qu'au FP8 choisi.
-      if (panel::begin_boxes()) {
-        panel::next_box();
-        upscale_advanced(draft_, choices);
-        panel::next_box();
-        ImGui::BeginDisabled(!fp8_in_use(draft_, choices));
-        span_prepare_section(choices.span_prepare, choices.span_job ? *choices.span_job : prepare_);
-        panel::end_group();
-        ImGui::EndDisabled();
-        panel::end_boxes();
-      }
+      upscale_advanced(draft_, choices);
       break;
     }
     case Page::Interpolation: {

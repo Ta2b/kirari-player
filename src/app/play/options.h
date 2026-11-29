@@ -324,6 +324,9 @@ struct PlayOptions {
   bool was_given(std::string_view name) const;
 };
 
+// Un paquet SPAN direct ne sert qu'au banc de recherche explicite ; aucune option sauvegardée ne suffit.
+bool span_package_research(const PlayOptions& options);
+
 // Taille de travail logique : la source telle quelle, ou réduite à work_height lignes en gardant
 // le rapport d'aspect (largeur paire à la réduction : 1920x1080 avec 720 donne 1280x720).
 struct WorkSize {

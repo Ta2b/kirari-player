@@ -261,6 +261,37 @@ TEST_CASE("Les options données remplacent play.toml pour cette lecture", "[app]
   CHECK(applied.rife_factor == 4);
 }
 
+TEST_CASE("le lecteur stable ne reprend jamais le SPAN FP8 d'un ancien play.toml", "[app][settings]") {
+  PlaySettings saved;
+  saved.preset = Preset::Custom;
+  saved.span_precision = PrecisionTier::Performance;
+  saved.experimental.span_fp8_native_blocks = true;
+  const auto reloaded = parse_settings(format_settings(saved));
+  REQUIRE(reloaded);
+  // La compatibilité du TOML reste ; c'est la politique d'exécution qui neutralise ses anciens choix.
+  CHECK(reloaded->span_precision == PrecisionTier::Performance);
+  auto options = PlayOptions{};
+  CHECK(settings_for(*reloaded, options).span_precision == PrecisionTier::Balanced);
+  CHECK_FALSE(settings_for(*reloaded, options).experimental.span_fp8_native_blocks);
+  options.bench_out = "essai.json";
+  CHECK(settings_for(*reloaded, options).span_precision == PrecisionTier::Balanced);
+  CHECK_FALSE(settings_for(*reloaded, options).experimental.span_fp8_native_blocks);
+  // Seul l'essai explicite des blocs natifs est encore possible au banc.
+  options.span_fp8_native_blocks = true;
+  CHECK_FALSE(settings_for(*reloaded, options).experimental.span_fp8_native_blocks);
+  options.debug = true;
+  CHECK_FALSE(settings_for(*reloaded, options).experimental.span_fp8_native_blocks);
+  options.model = "paquet.span8";
+  CHECK_FALSE(settings_for(*reloaded, options).experimental.span_fp8_native_blocks);
+  options.given.emplace_back("--model");
+  CHECK(settings_for(*reloaded, options).span_precision == PrecisionTier::Balanced);
+  CHECK(settings_for(*reloaded, options).experimental.span_fp8_native_blocks);
+  options.bench_out.reset();
+  CHECK_FALSE(settings_for(*reloaded, options).experimental.span_fp8_native_blocks);
+  saved.span_precision = PrecisionTier::Quality;
+  CHECK(settings_for(saved, options).span_precision == PrecisionTier::Quality);
+}
+
 TEST_CASE("Une option d'essai n'entre pas dans play.toml, un changement du menu oui", "[app][settings]") {
   PlaySettings file;
   file.rife_factor = 3;
