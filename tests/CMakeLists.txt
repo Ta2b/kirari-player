@@ -43,6 +43,19 @@ endif()
 set(KIRARI_MODELS_DIR "${KIRARI_TEST_HOME}/kirari/models/rife" CACHE PATH "Dossier des RIFE et DistilDRBA ONNX pour les tests de moteurs")
 set(KIRARI_ANIMEJANAI_ONNX_DIR "${KIRARI_ANIMEJANAI_ONNX_DEFAULT}"
     CACHE PATH "Dossier des SPAN ONNX d'AnimeJaNai pour les tests de moteurs")
+# Partagé par les tests de découpe et le test matériel du backend (enregistré avant prepare).
+# Garder l'ancien défaut si les modèles sont rangés dans le même dossier, sinon préférer
+# le rangement du lecteur : models/rife et models/temporalfix côte à côte.
+set(_kirari_tfix_base "${KIRARI_MODELS_DIR}")
+if(KIRARI_DRBA_MODEL_DIR)
+  set(_kirari_tfix_base "${KIRARI_DRBA_MODEL_DIR}")
+endif()
+get_filename_component(_kirari_tfix_parent "${_kirari_tfix_base}" DIRECTORY)
+set(_kirari_tfix_default "${_kirari_tfix_base}/temporalfix")
+if(IS_DIRECTORY "${_kirari_tfix_parent}/temporalfix")
+  set(_kirari_tfix_default "${_kirari_tfix_parent}/temporalfix")
+endif()
+set(KIRARI_TFIX_MODEL_DIR "${_kirari_tfix_default}" CACHE PATH "Dossier des TemporalFix ONNX du lecteur")
 
 # Support commun aux tests qui créent un appareil Vulkan (couche de validation, main).
 add_subdirectory(support)
