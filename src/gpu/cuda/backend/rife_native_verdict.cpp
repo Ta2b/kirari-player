@@ -76,8 +76,23 @@ std::string text_of(const Verdict& verdict) {
   return out;
 }
 
-std::optional<Verdict> parse(std::string_view text, std::size_t pieces, int options_max) {
-  std::size_t at = 0;
+namespace {
+
+struct ParsedHeader {
+  Verdict verdict;
+  std::size_t tuned_count = 0;
+};
+
+// Les blocs à part sont croissants, sans doublon, et natifs.
+bool valid_apart(const std::vector<int>& blocks, const std::vector<int>& chosen) {
+  for (std::size_t i = 0; i < blocks.size(); ++i)
+    if ((i > 0 && blocks[i] <= blocks[i - 1]) || chosen[static_cast<std::size_t>(blocks[i]) + 1] == 0)
+      return false;
+  return true;
+}
+
+std::optional<ParsedHeader> parse_header(std::string_view text, std::size_t& at, std::size_t pieces,
+                                         int options_max) {
   if (next_line(text, at) != kHeader || pieces == 0) return std::nullopt;
   const auto options = value_of(next_line(text, at), "options");
   const auto fused = value_of(next_line(text, at), "fused_end");
@@ -96,14 +111,19 @@ std::optional<Verdict> parse(std::string_view text, std::size_t pieces, int opti
       !trt_db || !std::isfinite(*trt_db) || !staged_glue || *staged_glue < 0 || *staged_glue > 1 || !n ||
       *n > 4096)
     return std::nullopt;
-  // Un bloc à part : croissants, sans doublon, et natif (la colle à part d'un bloc de TensorRT ne veut rien
-  // dire).
-  for (std::size_t i = 0; i < blocks->size(); ++i)
-    if ((i > 0 && (*blocks)[i] <= (*blocks)[i - 1]) ||
-        (*chosen)[static_cast<std::size_t>((*blocks)[i]) + 1] == 0)
-      return std::nullopt;
+  if (!valid_apart(*blocks, *chosen)) return std::nullopt;
+  return ParsedHeader{.verdict = {.options = std::move(*chosen),
+                                  .fused_end = *fused_end == 1,
+                                  .trt_db = *trt_db,
+                                  .apart = std::move(*blocks),
+                                  .staged = *staged_glue == 1},
+                      .tuned_count = *n};
+}
+
+std::optional<std::vector<RifeNativeTuned>> parse_tuned(std::string_view text, std::size_t& at,
+                                                        std::size_t pieces, std::size_t count) {
   std::vector<RifeNativeTuned> tuned;
-  for (std::size_t i = 0; i < *n; ++i) {
+  for (std::size_t i = 0; i < count; ++i) {
     const auto v = integers(next_line(text, at), 0, 4096, false);
     if (!v || v->size() != 11) return std::nullopt;
     const auto& a = *v;
@@ -128,16 +148,25 @@ std::optional<Verdict> parse(std::string_view text, std::size_t pieces, int opti
                      .compact_encoder = a[9] == 1,
                      .resident_residual = a[10] == 1});
   }
+  return tuned;
+}
+
+}  // namespace
+
+std::optional<Verdict> parse(std::string_view text, std::size_t pieces, int options_max) {
+  std::size_t at = 0;
+  auto header = parse_header(text, at, pieces, options_max);
+  if (!header) return std::nullopt;
+  auto tuned = parse_tuned(text, at, pieces, header->tuned_count);
+  if (!tuned) return std::nullopt;
+  auto& verdict = header->verdict;
   if (at != text.size() ||
-      (*staged_glue &&
-       (chosen->back() == 0 || std::ranges::find(*blocks, static_cast<int>(pieces) - 2) != blocks->end())))
+      (verdict.staged &&
+       (verdict.options.back() == 0 ||
+        std::ranges::find(verdict.apart, static_cast<int>(pieces) - 2) != verdict.apart.end())))
     return std::nullopt;
-  return Verdict{.options = std::move(*chosen),
-                 .fused_end = *fused_end == 1,
-                 .trt_db = *trt_db,
-                 .apart = std::move(*blocks),
-                 .staged = *staged_glue == 1,
-                 .tuned = std::move(tuned)};
+  verdict.tuned = std::move(*tuned);
+  return std::move(verdict);
 }
 
 std::string file_name(std::string_view identity) {

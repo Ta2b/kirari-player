@@ -173,24 +173,9 @@ std::expected<Artifact, Refusal> TensorRtBackend::build_rife_fused(const ModelSp
   // Un plan importé ou construit doit présenter exactement le contrat du consommateur, pas seulement se
   // charger.
   const auto make_check = [this](ModelSpec piece, std::string input_name, RifePieceContract contract) {
-    return prepare::EngineCheck{
-        [this, piece = std::move(piece), input_name = std::move(input_name),
-         contract](const std::filesystem::path& path) -> std::expected<void, Refusal> {
-          auto source = prepare::read_model(piece, input_name);
-          if (!source) return std::unexpected(std::move(source.error()));
-          auto outputs = prepare::onnx_declared_outputs(source->graph);
-          if (!outputs) return std::unexpected(std::move(outputs.error()));
-          if (source->summary.inputs.size() != 1 || outputs->size() != 1 ||
-              (*outputs)[0].elem_type != static_cast<int>(prepare::OnnxType::Float16))
-            return refuse(RefusalCode::ModelMismatch, "RIFE : contrat ONNX du plan préconstruit différent");
-          if (auto ok = bind(); !ok) return ok;
-          auto loaded = TrtEngine::load(*runtime_, path);
-          if (!loaded) return std::unexpected(std::move(loaded.error()));
-          if (!rife_piece_matches(**loaded, contract) || (*loaded)->input_names()[0] != source->input.name ||
-              (*loaded)->output_names()[0] != (*outputs)[0].name)
-            return refuse(RefusalCode::ModelMismatch, "RIFE : contrat du plan préconstruit différent");
-          return {};
-        }};
+    return make_single_piece_check(
+        std::move(piece), std::move(input_name), "RIFE",
+        [contract](const TrtEngine& engine) { return rife_piece_matches(engine, contract); });
   };
   const auto config = trtexec_config();
   // Les blocs, sous --rife-hwc8, en E/S HWC8 (kTrialRifeHwc8) ; l'encodeur reste en plans : sa sortie est

@@ -67,6 +67,26 @@ std::expected<Speed, Refusal> speed(cudaStream_t stream, Pass&& pass) {
   return Speed{.trt = (*ms)[0], .native = (*ms)[1]};
 }
 
+// Une bascule de voie vide les graphes : la passe de chauffe (hors mesure) bascule et joue deux fois
+// (directe, capturée) avant la passe chronométrée.
+template <typename Switch, typename Pass>
+std::expected<Speed, Refusal> window_speed(cudaStream_t stream,
+                                           const std::shared_ptr<SharedActivations>& shared,
+                                           const std::shared_ptr<SharedActivations>& own, Switch&& use,
+                                           Pass&& pass) {
+  std::size_t current = 1;
+  return speed(stream, [&](std::size_t v) -> std::expected<void, Refusal> {
+    const std::shared_ptr<SharedActivations>& zone = v == 1 ? own : shared;
+    if (v != current) {
+      current = v;
+      if (auto ok = use(v == 1, zone); !ok) return ok;
+      for (int warm = 0; warm < 2; ++warm)
+        if (auto ok = pass(zone); !ok) return ok;
+    }
+    return pass(zone);
+  });
+}
+
 // Le canal c de l'image r de la fenêtre au point (x, y), de 0 à 1.
 float drawing(int x, int y, int c, int r) {
   const auto fx = static_cast<float>(x - 2 * (r - kernels::kTfixCenter));
@@ -404,20 +424,10 @@ std::expected<std::string, Refusal> TfixWindowEngine::try_native(
   const std::size_t ends[] = {image, image + 2 * y2, image + size(kernels::kTfixY) * y2, reference->size()};
   // Les passes natives sur une zone à elles : la zone de la voie ne grandit que pour un natif retenu.
   const auto own = std::make_shared<SharedActivations>();
-  // Le temps contre TensorRT. Passer d'un côté à l'autre vide les graphes : la première passe d'un tour (de
-  // chauffe, hors mesure) bascule, puis passe deux fois (directe, capturée) avant celle du tour.
   const auto time_native = [&]() {
-    std::size_t current = 1;
-    return speed(scratch.stream, [&](std::size_t v) -> std::expected<void, Refusal> {
-      const std::shared_ptr<SharedActivations>& zone = v == 1 ? own : shared;
-      if (v != current) {
-        current = v;
-        if (auto ok = use_native(v == 1, zone); !ok) return ok;
-        for (int pass = 0; pass < 2; ++pass)
-          if (auto ok = enqueue(scratch.stream, zone, inputs, std::span(&out, 1)); !ok) return ok;
-      }
-      return enqueue(scratch.stream, zone, inputs, std::span(&out, 1));
-    });
+    return window_speed(
+        scratch.stream, shared, own, [&](bool native, const auto& zone) { return use_native(native, zone); },
+        [&](const auto& zone) { return enqueue(scratch.stream, zone, inputs, std::span(&out, 1)); });
   };
   std::string tried;
   for (const RifeNativeSums sums : kSums) {

@@ -135,24 +135,9 @@ std::expected<Artifact, Refusal> TensorRtBackend::build_drba_fused(const ModelSp
   if (rife_cuda_direct_) return direct_artifact(model, *manifest, progress);
   // Un plan importé ou construit doit respecter le contrat exact de sa pièce, y compris le rangement.
   const auto make_check = [this](ModelSpec piece, std::string input_name, DrbaPieceContract contract) {
-    return prepare::EngineCheck{[this, piece = std::move(piece), input_name = std::move(input_name),
-                                 contract](
-                                    const std::filesystem::path& path) -> std::expected<void, Refusal> {
-      auto source = prepare::read_model(piece, input_name);
-      if (!source) return std::unexpected(std::move(source.error()));
-      auto outputs = prepare::onnx_declared_outputs(source->graph);
-      if (!outputs) return std::unexpected(std::move(outputs.error()));
-      if (source->summary.inputs.size() != 1 || outputs->size() != 1 ||
-          (*outputs)[0].elem_type != static_cast<int>(prepare::OnnxType::Float16))
-        return refuse(RefusalCode::ModelMismatch, "DistilDRBA : contrat ONNX du plan préconstruit différent");
-      if (auto ok = bind(); !ok) return ok;
-      auto loaded = TrtEngine::load(*runtime_, path);
-      if (!loaded) return std::unexpected(std::move(loaded.error()));
-      if (!drba_piece_matches(**loaded, contract) || (*loaded)->input_names()[0] != source->input.name ||
-          (*loaded)->output_names()[0] != (*outputs)[0].name)
-        return refuse(RefusalCode::ModelMismatch, "DistilDRBA : contrat du plan préconstruit différent");
-      return {};
-    }};
+    return make_single_piece_check(
+        std::move(piece), std::move(input_name), "DistilDRBA",
+        [contract](const TrtEngine& engine) { return drba_piece_matches(engine, contract); });
   };
   const auto config = trtexec_config();
   const bool measured_hwc8 =
