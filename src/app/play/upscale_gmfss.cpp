@@ -266,13 +266,9 @@ bool UpscaleStage::gmfss_ahead_expired() const {
   const ClockSnapshot clock = setup_.clock->snapshot();
   if (!clock.valid || clock.epoch != after->epoch || !(clock.rate > 0.0)) return false;
   const auto host = host_now_us();
-  static const bool predict_deadline = [] {
-    const char* value = std::getenv("KIRARI_AB_GMFSS_AHEAD_DEADLINE");  // env: banc
-    return value != nullptr && std::string_view(value) == "1";
-  }();
   // Les intermédiaires de la grille fixe précèdent la source droite.
   if (after->pts_us < clock.media_at(host)) return true;
-  if (!predict_deadline || !cadence_ || (setup_.live && setup_.live->auto_active())) return false;
+  if (!cadence_ || (setup_.live && setup_.live->auto_active())) return false;
   // Rejouer la grille sur une copie laisse la voie à la demande disponible si l’horloge se recale.
   auto projected = *cadence_;
   const auto future = projected.push(core::stamp_of(*after));
