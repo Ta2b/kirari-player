@@ -107,15 +107,19 @@ bool take_meta(const std::string& in, std::size_t& at, ShotMeta& m) {
 }
 
 void put_rhythm(std::string& out, const ShotRhythm& r) {
-  for (const std::uint32_t v : {r.pairs, r.held, r.strong, r.flow_pairs}) put(out, v);
-  for (const float v : {r.changed, r.grain, r.still, r.camera, r.drawing, r.unmatched}) put(out, v);
+  // Garde la disposition binaire des anciens caches sans NVOF (quatre champs réservés à zéro).
+  for (const std::uint32_t v : {r.pairs, r.held, r.strong, 0U}) put(out, v);
+  for (const float v : {r.changed, r.grain, r.still, 0.0F, 0.0F, 0.0F}) put(out, v);
 }
 
 bool take_rhythm(const std::string& in, std::size_t& at, ShotRhythm& r) {
+  std::uint32_t reserved_count = 0;
+  float reserved_a = 0.0F, reserved_b = 0.0F, reserved_c = 0.0F;
   return take(in, at, r.pairs) && take(in, at, r.held) && take(in, at, r.strong) &&
-         take(in, at, r.flow_pairs) && r.held <= r.pairs && r.strong <= r.pairs && r.flow_pairs <= r.pairs &&
+         take(in, at, reserved_count) && r.held <= r.pairs && r.strong <= r.pairs && reserved_count == 0 &&
          take(in, at, r.changed) && take(in, at, r.grain) && take(in, at, r.still) &&
-         take(in, at, r.camera) && take(in, at, r.drawing) && take(in, at, r.unmatched);
+         take(in, at, reserved_a) && take(in, at, reserved_b) && take(in, at, reserved_c) &&
+         reserved_a == 0.0F && reserved_b == 0.0F && reserved_c == 0.0F;
 }
 
 bool take_shot(const std::string& in, std::size_t& at, Shot& shot, std::int64_t& previous_end) {

@@ -1,5 +1,5 @@
 # nvof_dump : les flux NVOF (grille 1, 2 ou 4, coût, temps GPU) de paires de lumas, pour
-# l'entraînement de FlowJaNai (precompute_nvof.py) et le banc de la porte 2.1 (nvof_scene.py). Hors du
+# les comparatifs hors ligne de scintillement et les données historiques des tuiles SPAN. Hors du
 # lecteur ; les en-têtes BSD de NVIDIA sont dans third_party/nvidia-optical-flow, la bibliothèque
 # vient du pilote. Il faut le kit CUDA (cuda.h et libcuda).
 #

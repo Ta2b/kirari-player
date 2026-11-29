@@ -2,7 +2,7 @@
 
 Le lecteur crée des images entre deux images de la source, pour suivre la fréquence de l'écran. Le réseau
 qui les calcule s'appelle ici le « moteur du mouvement » (`MotionEngine`, `src/app/play/settings.h`). Le moteur
-de calcul qui l'exécute (TensorRT, Vulkan, ZML, Core ML) est un autre choix décrit dans `docs/moteurs.md`.
+de calcul qui l'exécute (TensorRT hybride CUDA ou Vulkan) est un autre choix : voir `docs/moteurs.md`.
 
 ## Moteurs du mouvement
 
@@ -10,7 +10,6 @@ de calcul qui l'exécute (TensorRT, Vulkan, ZML, Core ML) est un autre choix dé
 |---|---|---|---|---|
 | RIFE (4.25 lite, 4.22 lite, 4.26, 4.25) | `rife` | oui, par défaut | oui | `src/app/play/rife_*`, `kernels/spec/rife*` |
 | DistilDRBA | `distil_drba` | oui | oui | `kernels/spec/distil_drba.h` |
-| Apple (VideoToolbox) | `apple` | macOS seulement | non | `gpu/system_interpolator.h` |
 
 ## Cadences interpolées (11/2026)
 
@@ -61,11 +60,11 @@ regroupe les essais de RIFE, les options de GMFSS et Smooth Motion.
 | RIFE 4.25 | le RIFE le plus précis (premier bloc au 1/8 : juste sur les barreaux) ; environ 15 % de calcul en plus que 4.22 lite (906 ms contre 776 sur processeur) ; le défaut sur une RTX, et l'Auto en Qualité et Ultra |
 | RIFE 4.25 + GMFSS union | avec ses deux graphes, sauf sous `--no-gmfss-native` : RIFE 4.25, et GMFSS union au milieu des paires fortes (l'ancien Élevé) ; NVIDIA RTX (TensorRT) |
 | GMFSS union | avec ses deux graphes, sauf sous `--no-gmfss-native` : GMFSS union à chaque image (l'ancien Très élevé), le plus lourd ; NVIDIA RTX (TensorRT) |
-| Système (macOS) | interpolation d'Apple, sur un Mac seulement |
 
 Retirés du menu : RIFE 4.25 lite (Très rapide) et RIFE 4.26 (Équilibré). Un `play.toml` ou une calibration qui
 les nomme se relit et tombe sur le plus proche (`src/app/play/interp_retired.h`) : 4.26 sur 4.25, 4.25 lite sur
-4.22 lite. Leurs moteurs restent dans le code ; `--rife-model` charge encore 4.26 ou 4.25 lite pour un essai.
+4.22 lite. Un ancien moteur `apple` se relit en RIFE. Leurs moteurs restent dans le code ;
+`--rife-model` charge encore 4.26 ou 4.25 lite pour un essai.
 GMFSS, retiré du menu en novembre 2026, y revient avec le natif, par défaut depuis le 19 novembre 2026
 ([`gmfss-natif.md`](gmfss-natif.md), étape 5) : le lecteur pose `keep_gmfss` avant de lire `play.toml`, qui garde
 GMFSS tel quel, et le menu propose ses deux niveaux quand ses deux graphes sont là. Sous `--no-gmfss-native`
@@ -533,14 +532,17 @@ novembre 2026.
 sur la 4070 Ti : la paire en 3 minutes ; la fusion à 640x384 en 218 s au lieu de 692 s, et 6 % plus rapide ; à
 960x576 (travail 1080p), le pavage faisait planter Myelin et la construction dépassait le délai.
 
-**Moteurs compatibles**. TensorRT et ZML déclarent `BackendCaps::gmfss`. ZML compile les réseaux de paire
-et de fusion avec PJRT. Le lecteur garde RIFE et consigne la raison si le moteur ne gère pas GMFSS ou si les
-deux graphes manquent. Les poids d'union sont MIT ; ils ne sont pas livrés sans l'accord de Tatoub. Un `play.toml` qui
+**TensorRT seulement** (`BackendCaps::gmfss`) : le compilateur de Vulkan n'a ni MatMul ni Softmax. Sans les
+deux graphes ou sans TensorRT, le niveau n'est pas proposé, et un `play.toml` qui le demande garde RIFE (raison
+au journal). Les poids d'union sont MIT ; ils ne sont pas livrés sans l'accord de Tatoub. Un `play.toml` qui
 nomme `gmfss` le garde avec le natif (le défaut) et se lit en RIFE 4.25 sous `--no-gmfss-native` ;
 `gmfss_fused`, `gmfss_quality` et `gmfss_precision` restent ignorés. Les temps mesurés sur la RTX 4070 Ti sont
 dans [`gmfss-natif.md`](gmfss-natif.md) (banc : `tools/gmfss/banc_temps.sh`).
 
 ## Tri des paires par la carte de la scène (`--pair-triage`, essai)
+
+**Historique :** cet essai et le runtime NVOF ont quitté la version stable ; seuls les réseaux et leurs warps
+ordinaires sont livrés. Les détails de ce chantier restent sur `dev/nvof`.
 
 La carte de la scène (`kernels/spec/scene_flow.h`, flux optique matériel de NVIDIA, allumée par défaut) ne
 déforme rien : elle décide. Avec `--pair-triage` (essai lui aussi, donc avec `--debug`), sur RIFE mouvement et

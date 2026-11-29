@@ -231,8 +231,6 @@
         "KIRARI_WARNINGS_AS_ERRORS": "ON",
         "CMAKE_OSX_DEPLOYMENT_TARGET": "14.0",
         "CMAKE_OSX_ARCHITECTURES": "arm64",
-        "KIRARI_WITH_COREML": "ON",
-        "KIRARI_ORT_ROOT": "$env{KIRARI_DEPS_PREFIX}/onnxruntime",
         "CMAKE_PREFIX_PATH": "$env{KIRARI_DEPS_PREFIX};/opt/homebrew"
       },
       "environment": {
@@ -543,7 +541,7 @@
       "name": "linux-release",
       "configurePreset": "linux-release",
       "output": {"outputOnFailure": true},
-      "filter": {"exclude": {"name": "^(backend_tensorrt|span_fp8_kernels|coreml_rt): "}},
+      "filter": {"exclude": {"name": "^(backend_tensorrt|span_fp8_kernels): "}},
       "execution": {"noTestsAction": "error"}
     },
     {
@@ -568,7 +566,7 @@
       "output": {
         "outputOnFailure": true
       },
-      "filter": {"exclude": {"name": "^(backend_tensorrt|span_fp8_kernels|coreml_rt): "}},
+      "filter": {"exclude": {"name": "^(backend_tensorrt|span_fp8_kernels): "}},
       "execution": {
         "noTestsAction": "error"
       }
@@ -581,7 +579,7 @@
       },
       "filter": {
         "include": {
-          "name": "^(core|core_log|media|prepare|subs|app|audio|render|export|kernels|gpu|gpu_ir|coreml_rt): "
+          "name": "^(core|core_log|media|prepare|subs|app|audio|render|export|kernels|gpu|gpu_ir): "
         }
       },
       "execution": {

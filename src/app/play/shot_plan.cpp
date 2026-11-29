@@ -46,14 +46,10 @@ std::string rhythm_text(const media::ShotRhythm& rhythm) {
   const auto pairs = static_cast<float>(std::max<std::uint32_t>(rhythm.pairs, 1));
   const int drawn = std::clamp(static_cast<int>(std::lround(cadence)), 1, 4);
   static constexpr const char* kCadence[] = {"en un", "en deux", "en trois", "plus lent"};
-  std::string out = std::format(
+  return std::format(
       "{} ({:.1f} images par dessin), {:.0f} % de paires fortes, grain {:.1f} sur {:.0f} % immobile",
       kCadence[drawn - 1], cadence, 100.0F * static_cast<float>(rhythm.strong) / pairs, rhythm.grain,
       100.0F * rhythm.still);
-  if (rhythm.flow_pairs > 0)
-    out += std::format(", flux : caméra {:.2f} % et dessins {:.2f} % de la hauteur par image",
-                       100.0F * rhythm.camera, 100.0F * rhythm.drawing);
-  return out;
 }
 
 void ShotPlanBook::set_shots(std::shared_ptr<const std::vector<media::Shot>> shots) {

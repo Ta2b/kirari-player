@@ -57,7 +57,7 @@ struct SettingsChoices {
   bool display_vrr_armed = false;   // le système l'a armé en ce moment
   bool display_oled = false;        // l'EDID dit OLED (vrai noir, soin de la barre)
   bool window_fullscreen = false;   // KDE n'arme le VRR qu'en plein écran
-  bool rife_available = false;      // une interpolation possible : RIFE, DistilDRBA, Apple (Mac)
+  bool rife_available = false;      // une interpolation possible : RIFE, DistilDRBA
   // Les crans de précision (precision.h) que le poste rend : Équilibre toujours ; Performance (FP8) et
   // Qualité (FP32) selon les graphes installés.
   TierSupport span_tiers;                  // pour le modèle SPAN en cours (span_int8.h)
@@ -82,9 +82,8 @@ struct SettingsChoices {
   bool hdr_output = true;     // l'écran reçoit du PQ (sinon ni HDR natif ni grade)
   int auto_peak = 0;          // pic automatique de l'écran, en nits
   std::vector<EngineBadge> engines;
-  std::string chosen_engines;              // « Vulkan, TensorRT » (settings.toml)
-  std::vector<core::EngineId> switchable;  // moteurs de SPAN et RIFE installés (engine_switch.h)
-  bool zml_needs_runtime = false;
+  std::string chosen_engines;                   // « Vulkan, TensorRT » (settings.toml)
+  std::vector<core::EngineId> switchable;       // moteurs de SPAN et RIFE installés (engine_switch.h)
   std::optional<core::EngineId> engine_in_use;  // celui de la bibliothèque chargée
   std::string engine_note;                      // le moteur préféré a refusé ce GPU : pourquoi
   std::string display_text;                     // l'écran selon son EDID (display_edid.h : describe)

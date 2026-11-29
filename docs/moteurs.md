@@ -1,7 +1,5 @@
 # Moteurs des réseaux
 
-Voir [Moteurs portables](moteurs-portables.md) pour les choix CUDA natif, HIP, Slang et Triton, leur préparation et la qualification par GPU.
-
 Le lecteur fait tourner ses réseaux (SPAN pour l'agrandissement, RIFE et DistilDRBA pour
 l'interpolation) sur l'un de ces moteurs. Le choix se fait à l'écran des moteurs du premier lancement, ou
 dans Vidéo > Général (moteur de calcul et carte graphique), et s'enregistre dans `settings.toml`.
@@ -10,22 +8,21 @@ dans Vidéo > Général (moteur de calcul et carte graphique), et s'enregistre d
 
 | Moteur | GPU | Livraison | Code |
 |---|---|---|---|
-| **TensorRT** et **CUDA natif** | NVIDIA RTX | module partagé, avec les bibliothèques NVIDIA | `src/gpu/cuda` |
-| **Vulkan** | tous | livré avec le lecteur | `src/gpu/vulkan` |
-| **ZML** | NVIDIA (CUDA), AMD (ROCm), Intel (oneAPI), Apple Silicon (Metal) selon le greffon livré | composant optionnel du paquet, mesuré sur RTX 4070 Ti | [Intégration et banc](zml.md) |
-| **Core ML** (Metal) | Apple | livré avec le lecteur macOS | `src/gpu/coreml` |
-| **HIP**, **Slang**, **Triton** | selon le GPU et le paquet de noyaux | modules et ressources optionnels | [Préparation](moteurs-portables.md) |
+| **TensorRT** (hybride CUDA, NVDEC) | NVIDIA RTX | téléchargé : notre module depuis la release, les bibliothèques NVIDIA depuis pypi.nvidia.com | `src/gpu/cuda` |
+| **Vulkan** | tous, et le seul pour AMD et Intel | livré avec le lecteur | `src/gpu/vulkan` |
 
-Vulkan sert de repli si le moteur choisi ne s'ouvre pas sur le GPU de rendu.
+Règle : une carte NVIDIA RTX prend TensorRT, toute autre carte prend Vulkan. Vulkan est aussi le repli de
+TensorRT quand son module ne s'ouvre pas.
 
 ### Voie CUDA spécialisée sur NVIDIA
 
-Le module NVIDIA conserve ses noyaux CUDA natifs et ses graphes CUDA. L'essai d'orchestration
+Le module NVIDIA conserve ses noyaux CUDA natifs et ses graphes CUDA. Il n'existe pas de choix CUDA natif
+séparé : TensorRT utilise les spécialisations validées par défaut. L'essai d'orchestration
 par ZML/PJRT a exécuté le même Winograd F2 FP16 de SPAN Balanced sur RTX 4070 Ti. Les
 33 177 600 valeurs de sortie sont identiques bit à bit. Dans deux séries sans composition,
 le prêt du résultat GPU via PJRT ajoute de 8 à 9 µs au délai médian apparié par rapport au
 graphe CUDA natif. Recopier le résultat ajoute environ 0,32 ms par rapport au prêt. Le
-chantier de portabilité se poursuit à partir des mêmes entrées et références de sortie.
+chantier de portabilité reste en développement hors de la branche de release.
 
 ## Ce qui est retiré
 
@@ -34,9 +31,13 @@ aucune mesure ne montrait qu'ils battent Vulkan sur une carte AMD ou Intel, et W
 une vidéo sur la seule machine AMD essayée (Ryzen AI 7 350).
 
 Ce qui en reste, pour les anciens fichiers :
-- les noms `migraphx`, `openvino` et `directml` se lisent encore (`EngineId`, `core::engine_plugged()` dit non) ;
-- au lancement, un `settings.toml` qui les avait choisis les perd (journal : « débranché de ce lecteur »),
+- les noms `migraphx`, `openvino`, `directml`, `metal`, `coreml`, `zml`, `hip`, `slang` et `triton`
+  sont reconnus comme retirés (`core::retired_engine()`) ;
+- au lancement, un `settings.toml` qui les avait choisis les perd sans bruit,
   Vulkan prend leur place ; un paquet installé par une version précédente ne s'ouvre plus.
+- l'ancien `cuda` devient `tensorrt` dans les réglages locaux, jamais dans un index de paquets.
+
+Core ML (macOS) et ZML, HIP, Slang et Triton sont réservés à des branches de développement.
 
 Pour en rebrancher un : l'historique git garde `src/gpu/migraphx`, `src/gpu/openvino` et `src/gpu/winml`
 (avant 0.10.0). Le faire seulement après une mesure qui le justifie, sur la carte visée, face à Vulkan

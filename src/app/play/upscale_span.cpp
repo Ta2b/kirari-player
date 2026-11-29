@@ -102,11 +102,6 @@ bool keeps_ungraded(const UpscaleSetup& setup, const SpanReuse& reuse) {
   return setup.engine != nullptr && reuse.tiles.active() && reuse.ungraded_ok && tiles_fit(setup);
 }
 
-// Le tampon buf de spanned_ ne tient plus la sortie de SPAN telle quelle : gradé ou plaqué sur place.
-bool rewritten(const std::array<bool, 2>& graded, const SpanReuse& reuse, std::uint32_t buf) {
-  return graded[buf] || reuse.plated[buf];
-}
-
 // Avant le warp, la sortie d'avant est dans l'autre tampon, si la source d'avant a vraiment eu son SPAN et
 // que le grade ne l'a pas réécrite, ou qu'il l'a été depuis sa copie d'avant le grade (keep_ungraded) ; sinon
 // dans output_, si aucune image créée ne l'a écrasée.
@@ -252,7 +247,7 @@ std::expected<bool, Refusal> UpscaleStage::reuses_span(const DecodedFrame& frame
   tile_facts(rf, setup_,
              TileContext{.before_warp = warps_spanned(),
                          .previous_spanned = reuse_.spanned_is(previous_),
-                         .previous_graded = rewritten(span_graded_, reuse_, span_of_[current_ ^ 1U]),
+                         .previous_graded = span_graded_[span_of_[current_ ^ 1U]],
                          .ungraded_kept = reuse_.ungraded_of == span_of_[current_ ^ 1U],
                          .output_has_source = output_has_source_,
                          .intermediates = intermediates_,
@@ -322,7 +317,7 @@ std::expected<void, Refusal> UpscaleStage::span_body() {
   const std::uint32_t before = span_of_[current_ ^ 1U];
   if (reuse_.ungraded_of == span_of_[current_]) reuse_.ungraded_of.reset();  // ce tampon va changer
   const gpu::Tensor* previous =
-      ungraded_previous(reuse_, spanned(current_ ^ 1U), before, rewritten(span_graded_, reuse_, before));
+      ungraded_previous(reuse_, spanned(current_ ^ 1U), before, span_graded_[before]);
   if (previous == nullptr) drop_plan(reuse_);
   const bool tiled = previous != nullptr && send_tiles(reuse_, *setup_.engine, previous);
   auto ok = blame_stage(setup_.backend->enqueue(*setup_.engine, inputs, results), kSpanRefusalKey);
@@ -356,16 +351,6 @@ std::expected<void, Refusal> UpscaleStage::span_current() {
     return ok;
   }
   auto ok = span_body_queued_ ? std::expected<void, Refusal>{} : span_body();
-  // La plaque de décor (layer_stage.h), avant le grade : le décor de b repris de l'image clé, sur place ; la
-  // sortie de SPAN est copiée juste avant, pour les tuiles de la suivante.
-  const std::uint32_t buf = span_of_[current_];
-  const gpu::Tensor& rgb = spanned(current_);
-  reuse_.plated[buf] = ok && layers_.rewrites(setup_.layers);
-  if (reuse_.plated[buf] && keeps_ungraded(setup_, reuse_))
-    ok = keep_ungraded(*setup_.backend, rgb, buf, reuse_);
-  if (ok)
-    ok =
-        layers_.after_span(*setup_.backend, setup_.layers, rgb, setup_.warp == kernels::RifeWarp::CatmullRom);
   if (ok) ok = grade_spanned(span_of_[current_], head_, debanded_);
   use_lane(back);
   return ok;
@@ -374,20 +359,15 @@ std::expected<void, Refusal> UpscaleStage::span_current() {
 std::expected<void, Refusal> UpscaleStage::grade_spanned(std::uint32_t buf, const Previous& at,
                                                          bool debanded) {
   span_graded_[buf] = false;
-  // Copiée avant la plaque, la sortie de SPAN l'est déjà.
-  if (reuse_.ungraded_of == buf && !reuse_.plated[buf]) reuse_.ungraded_of.reset();
+  if (reuse_.ungraded_of == buf) reuse_.ungraded_of.reset();
   if (!setup_.grader || setup_.yuv_slots) return {};
   KIRARI_TRACE("grade avant le warp");
   // La copie d'avant le grade, si les tuiles peuvent servir et que le grade a écrit l'image d'avant : un
   // grader qui ne grade pas (réglage, écran) ne coûte pas de copie.
-  if (!reuse_.plated[buf] && span_graded_[buf ^ 1U] && keeps_ungraded(setup_, reuse_)) {
+  if (span_graded_[buf ^ 1U] && keeps_ungraded(setup_, reuse_)) {
     if (auto ok = keep_ungraded(*setup_.backend, spanned_[buf]->tensor(), buf, reuse_); !ok) return ok;
   }
-  const GradedSource source{
-      .epoch = at.epoch,
-      .pts_us = at.pts_us,
-      .effects = setup_.live ? setup_.live->effect_book().for_source(at.epoch, at.pts_us) : std::nullopt,
-      .glow = take_source_glow(*setup_.backend->kernels(), at)};
+  const GradedSource source{.epoch = at.epoch, .pts_us = at.pts_us};
   auto graded = setup_.grader->grade(*setup_.backend->kernels(), spanned_[buf]->tensor(), debanded, source);
   if (!graded) {
     log_channel("gpu")->warn("grade avant le warp : {} {} ; l'écran reprend le grade",

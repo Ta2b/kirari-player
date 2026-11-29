@@ -13,7 +13,6 @@
 #include <utility>
 #include <vector>
 
-#include "render/effect_pass.h"
 #include "render/look_table.h"
 #include "render/output_tune.h"
 #include "render/shaders.h"
@@ -245,12 +244,6 @@ struct Grade::Impl {
   ParsedHook look;
   ParsedHook black;
   std::array<const pl_hook*, 3> hooks{};
-  // Les éclats sur les seuls effets (set_effect_mask) : la passe, créée au premier masque, devant les hooks.
-  std::unique_ptr<EffectPass> fx;
-  std::optional<Refusal> fx_refused;
-  bool fx_on = false;
-  std::vector<float> fx_codes;  // ce que la passe du masque reçoit (set_effect_mask)
-  mutable std::array<const pl_hook*, 4> listed{};
   GradeParams params;
   pl_gpu gpu = nullptr;
   Target target = Target::Display;
@@ -389,7 +382,7 @@ void Grade::Impl::write_params() {
     put("an_gate_hi", 0.95 * white);
     put("an_spark_lo", 0.6 * white);
     put("an_spark_hi", white);
-    // Sur un effet sûr (render/effect_mask.h), la porte s'ouvre dès 30 % du blanc, pleine à 60 %.
+    // Sur une lueur locale, la porte s'ouvre dès 30 % du blanc, pleine à 60 %.
     put("fx_gate_lo", 0.3 * white);
     put("fx_gate_hi", 0.6 * white);
   }
@@ -504,52 +497,7 @@ std::uint64_t Grade::look_table_builds() const {
 }
 
 std::span<const pl_hook* const> Grade::hooks() const {
-  if (!impl_->fx_on) return std::span<const pl_hook* const>(impl_->hooks.data(), impl_->hooks.size());
-  impl_->listed = {impl_->fx->hook(), impl_->hooks[0], impl_->hooks[1], impl_->hooks[2]};
-  return std::span<const pl_hook* const>(impl_->listed.data(), impl_->listed.size());
-}
-
-bool Grade::set_effect_mask(const EffectMask* mask, EffectGuide guide) {
-  Impl& s = *impl_;
-  const bool mask_wanted = mask != nullptr && !mask->neutral();
-  const bool guide_wanted =
-      guide.cols > 0 && guide.rows > 0 &&
-      guide.scores.size() == static_cast<std::size_t>(guide.cols) * static_cast<std::size_t>(guide.rows);
-  const bool wanted = mask_wanted || guide_wanted;
-  if (wanted && !s.fx && !s.fx_refused) {
-    auto made = EffectPass::create(s.gpu);
-    if (made) {
-      s.fx = std::move(*made);
-    } else {
-      s.fx_refused = std::move(made.error());
-    }
-  }
-  s.fx_on = wanted && s.fx;
-  if (s.fx_on && mask_wanted) {
-    // Les deux couches en une valeur (3-anime.hook) : codes 0 à 127 sur 255 pour la part de la marge gardée,
-    // 127 à 255 pour l'effet sûr. Un 8 bits garde ainsi exactement « tout gardé, aucun effet » (127).
-    const std::span<const float> keep = mask->values();
-    const std::span<const float> sure = mask->sure();
-    s.fx_codes.resize(keep.size());
-    for (std::size_t i = 0; i < keep.size(); ++i) {
-      const float on = i < sure.size() ? std::clamp(sure[i], 0.0F, 1.0F) : 0.0F;
-      s.fx_codes[i] = ((127.0F * std::clamp(keep[i], 0.0F, 1.0F)) + (128.0F * on)) / 255.0F;
-    }
-    s.fx->set(mask->cols(), mask->rows(), s.fx_codes, mask->cover_x(), mask->cover_y());
-  } else if (s.fx) {
-    s.fx->set(0, 0, {}, 1.0, 1.0);
-  }
-  if (s.fx && guide_wanted) {
-    s.fx->set_guide(guide.cols, guide.rows, guide.scores, guide.cover_x, guide.cover_y);
-  } else if (s.fx) {
-    s.fx->set_guide(0, 0, {}, 1.0, 1.0);
-  }
-  if (pl_var_data* data = find_param(*s.grade.hook, "fx_on")) data->f = s.fx_on ? 1.0F : 0.0F;
-  return s.fx_on;
-}
-
-const std::optional<Refusal>& Grade::effect_mask_refusal() const {
-  return impl_->fx_refused;
+  return std::span<const pl_hook* const>(impl_->hooks.data(), impl_->hooks.size());
 }
 
 }  // namespace kirari::render

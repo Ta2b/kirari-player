@@ -477,34 +477,5 @@ class AuditE16Fp8(unittest.TestCase):
         self.assertFalse(report.in_island("/Cast_1_output", {"/Cast_1"}))
 
 
-class AuditE16Nvof(unittest.TestCase):
-    def test_precompute_separe_les_champs_par_tabulation_et_compte_les_trous(self):  # C46-11, C46-12
-        try:
-            pre = load("precompute_nvof", "nvof_interp/precompute_nvof.py")
-        except ImportError as error:
-            raise unittest.SkipTest(str(error))
-        from PIL import Image
-        with tempfile.TemporaryDirectory(prefix="dossier avec espace ") as tmp:
-            t = Path(tmp)
-            tool = t / "outil.py"
-            tool.write_text(
-                "#!%s\nimport sys\nfor line in sys.stdin:\n    f = line.rstrip('\\n').split('\\t')\n"
-                "    assert len(f) == 5, f\n    w, h = int(f[0]), int(f[1])\n    if f[4].endswith('1.flow'):\n        continue\n"
-                "    open(f[4], 'wb').write(bytes(((w + 3) // 4) * ((h + 3) // 4) * 2 * 2 * 2))\n"
-                "    print('ok ' + f[4])\n" % sys.executable)
-            tool.chmod(0o755)
-            folders = []
-            for k in range(2):
-                d = t / f"t{k}"
-                d.mkdir()
-                for name in ("frame1", "frame3"):
-                    Image.new("RGB", (16, 8)).save(d / f"{name}.png")
-                folders.append(d)
-            holes = pre.run_chunk(folders, tool, 0)
-            self.assertEqual(holes, 1)
-            self.assertTrue((folders[0] / "nvof.npy").exists())
-            self.assertFalse((folders[1] / "nvof.npy").exists())
-
-
 if __name__ == "__main__":
     unittest.main()

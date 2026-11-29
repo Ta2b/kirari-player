@@ -25,8 +25,6 @@
 
 namespace kirari::app::play {
 
-void log_playback_energy(const LateTelemetry& telemetry, std::int64_t frames);
-
 // Les moteurs du cache, ceux de cette lecture en tête : loaded, les moteurs que la chaîne a construits
 // (B08-12 : la variante mouvement ou le fusionné de RIFE, pas seulement le modèle tel que livré).
 std::vector<EngineBadge> engine_badges(const std::filesystem::path& cache_dir,
@@ -75,9 +73,6 @@ class ChainStats final : public StatsSource {
   std::uint64_t skipped() const override { return live_.skipped(); }
   std::optional<PairVerdict> pair_verdict(std::uint32_t epoch, std::int64_t pts_us) const override {
     return live_.pair_marks().at(epoch, pts_us);
-  }
-  std::optional<EffectNote> effect_note(std::uint32_t epoch, std::int64_t pts_us) const override {
-    return live_.effect_book().at(epoch, pts_us);
   }
 
  private:

@@ -2,7 +2,6 @@
 
 #include <algorithm>
 
-#include "app/play/rife_triage.h"
 #include "kernels/spec/detect.h"
 
 namespace kirari::app::play {
@@ -37,8 +36,7 @@ bool pair_cut(const PairFacts& facts) {
 
 bool pair_held(const PairFacts& facts) {
   if (!facts.scores) return false;
-  return kernels::is_held(facts.scores->worst_block) ||
-         (facts.flow_triage && facts.scene && flow_held(*facts.scene));
+  return kernels::is_held(facts.scores->worst_block);
 }
 
 bool rife_runs(const PairFacts& facts) {

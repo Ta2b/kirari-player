@@ -22,45 +22,56 @@ TEST_CASE("Les essais se relisent et se rechargent sans rendre les drapeaux de b
   CHECK_FALSE(saved.experimental.gmflow_fast);
   CHECK_FALSE(saved.experimental.gmfss_direct_splats);
   CHECK_FALSE(saved.experimental.packed_warp);
-  CHECK_FALSE(saved.experimental.map_effects);
-  CHECK_FALSE(saved.experimental.guided_glows);
+  CHECK(saved.experimental.effect_glow);
   PlaySettings only_glow = saved;
-  only_glow.experimental.guided_glows = true;
-  CHECK(only_glow.experimental.glow_guidance());
+  only_glow.experimental.effect_glow = false;
   CHECK(change_between(saved, only_glow, true).cost == ChangeCost::Reopen);
   CHECK(live_part(saved, only_glow, true).experimental == saved.experimental);
   PlayOptions flags;
   flags.gmflow_fast = true;
   flags.gmfss_direct_splats = true;
   flags.packed_warp = true;
-  flags.nvof_layer_guard = true;
-  flags.guided_glows = true;
   flags.effect_highlights = false;
   const auto started = settings_for(saved, flags);
   CHECK(started.experimental.gmflow_fast);
   CHECK(started.experimental.gmfss_direct_splats);
   CHECK(started.experimental.packed_warp);
-  CHECK(started.experimental.nvof_layer_guard);
   CHECK_FALSE(started.experimental.effect_glow);
-  CHECK(started.experimental.guided_glows);
-  CHECK_FALSE(started.experimental.glow_guidance());
   CHECK(settings_to_save(started, saved, started, flags) == saved);
 
   PlaySettings wanted = started;
   wanted.experimental.sharp1_winograd = false;
   wanted.experimental.drba_native_tail = false;
   wanted.experimental.gmfss_folded_tail = false;
-  wanted.experimental.map_effects = true;
   CHECK(change_between(started, wanted, true).cost == ChangeCost::Reopen);
   CHECK(live_part(started, wanted, true).experimental == started.experimental);
   CHECK(follow_running(wanted, started, started, true).experimental == wanted.experimental);
   const auto reparsed = parse_settings(format_settings(wanted));
   REQUIRE(reparsed);
   CHECK(reparsed->experimental == wanted.experimental);
-  CHECK_FALSE(reparsed->experimental.map_highlights());
-  wanted.experimental.effect_glow = true;
-  CHECK(wanted.experimental.map_highlights());
-  CHECK(wanted.experimental.glow_guidance());
+}
+
+TEST_CASE("Les anciens réglages NVOF ne peuvent plus activer la carte ni les calques", "[app][settings]") {
+  const auto legacy = parse_settings(R"toml(
+[interpolation]
+layers = true
+background_plate = true
+[experimental]
+fused_layers = true
+nvof_layer_guard = true
+guided_glows = true
+map_effects = true
+effect_glow = true
+)toml");
+  REQUIRE(legacy);
+  CHECK(legacy->experimental == PlaySettings{}.experimental);
+  CHECK(legacy->experimental.effect_glow);
+  const auto saved = format_settings(*legacy);
+  CHECK(saved.find("background_plate") == std::string::npos);
+  CHECK(saved.find("layers") == std::string::npos);
+  CHECK(saved.find("nvof_layer_guard") == std::string::npos);
+  CHECK(saved.find("map_effects") == std::string::npos);
+  CHECK(saved.find("guided_glows") == std::string::npos);
 }
 
 // A22-01, A22-15 : chaque réglage que le menu change est appliqué en direct, ou annoncé par « Appliquer »

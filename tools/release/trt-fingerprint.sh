@@ -29,7 +29,7 @@ if [ "${1:-}" = "--span-fp16" ]; then
 fi
 root="${1:-$(cd "$(dirname "$0")/../.." && pwd)}"
 cd "$root"
-paths=(src/core src/gpu src/kernels src/prepare third_party/cutlass 'third_party/nvidia-optical-flow/*.h' cmake
+paths=(src/core src/gpu src/kernels src/prepare third_party/cutlass cmake
   CMakeLists.txt CMakePresets.json tools/release/versions.env)
 if [ "$platform" = linux ]; then
   paths+=(tools/deps/linux-from-source.sh tools/deps/linux-tensorrt.sh tools/release/package-linux.sh

@@ -50,7 +50,7 @@ ShotFrame lit(std::int64_t index, float level, std::optional<RhythmPair> rhythm)
 
 }  // namespace
 
-TEST_CASE("rythme : paire, flux, plan en deux et cache", "[media][shots]") {
+TEST_CASE("rythme : paire, plan en deux et cache", "[media][shots]") {
   // Une paire : la moitié gauche bouge de 20 codes, la droite garde un grain de 1 code.
   std::vector<float> a = plane(0.5F);
   std::vector<float> b = a;
@@ -65,15 +65,6 @@ TEST_CASE("rythme : paire, flux, plan en deux et cache", "[media][shots]") {
   CHECK_FALSE(held_pair(*pair));
   CHECK(strong_pair(*pair));  // la moitié de l'image : un grand changement, sans flux
   CHECK_FALSE(rhythm_pair_of(a, std::vector<float>(3, 0.0F), kW, kH));
-
-  // Le flux sépare le panoramique (grand changement, dessins immobiles face à la caméra) du sakuga.
-  const RhythmPair pan = with_flow(*pair, {.shift_x = 6.0F, .residual = 0.1F}, 144);
-  CHECK(pan.flow);
-  CHECK(pan.camera == Approx(6.0F / 144.0F));
-  CHECK_FALSE(held_pair(pan));
-  CHECK_FALSE(strong_pair(pan));
-  CHECK(strong_pair(with_flow(*pair, {.residual = 9.0F}, 144)));
-  CHECK(held_pair(with_flow(*pair, {.shift_x = 0.01F, .residual = 0.01F}, 144)));
 
   // La sonde : rien pour la première image ni après un saut.
   RhythmProbe probe;

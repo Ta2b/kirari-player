@@ -104,6 +104,6 @@ GpuFacts gpu_facts(const PlaceboScreen& screen);
 bool tensorrt_backend_present(const EngineCatalog& catalog, const PlayerPaths& paths);
 // Les backends présents ou téléchargeables (catalog).
 EnginesHere engines_here(const PlayOptions& options, const PlayerPaths& paths, const EngineCatalog& catalog,
-                         const GpuFacts& gpu);
+                         std::string_view gpu_name);
 
 }  // namespace kirari::app::play

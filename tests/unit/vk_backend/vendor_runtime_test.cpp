@@ -1,19 +1,14 @@
 // Sorties de référence par modèle. L'interpréteur de gpu_ir calcule une fois la sortie de chaque
 // modèle de référence (SPAN et RIFE en petit, le vrai SPAN d'AnimeJaNai s'il est installé) pour
 // une entrée déterministe, l'enregistre sous le dossier des références du build
-// (KIRARI_TEST_REFERENCE_DIR) et la relit ensuite. Chaque runtime des réseaux la retrouve à la
-// tolérance près : le moteur Vulkan sur l'appareil du système (lavapipe en CI), puis Core ML
-// quand ce build l'a et que son matériel est là ; sans lui, le cas le dit
-// et se saute. C'est la seule vérification numérique de ces runtimes, qui ne tournent que sur
-// leur GPU.
+// (KIRARI_TEST_REFERENCE_DIR) et la relit ensuite. Le moteur Vulkan sur l'appareil du système
+// (lavapipe en CI) doit la retrouver à la tolérance près.
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
 #include <filesystem>
 #include <format>
-#include <functional>
-#include <memory>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -24,26 +19,14 @@
 #include "core/model_index.h"
 #include "gpu/ir/ir.h"
 #include "gpu/vulkan/backend/net_build.h"
-#include "gpu/vulkan/backend/net_runtime.h"
-#include "kernels/ref/half.h"
 #include "net_rig.h"
 #include "test_models.h"
-
-#if defined(KIRARI_TEST_WITH_COREML)
-#include "gpu/coreml/coreml_runtime.h"
-#include "gpu/coreml/coreml_units.h"
-#endif
 
 using namespace kirari;
 using namespace kirari::gpu;
 using namespace kirari::gpu::vk::test;
 
 namespace {
-
-// Les runtimes des fabricants n'accumulent pas comme l'interpréteur ni comme le moteur Vulkan
-// (ordre des sommes, fusions, float16 partout) : 2 % relatifs et un centième absolu sur des
-// images dans [0, 1], soit deux pas et demi de 8 bits.
-constexpr Tolerance kVendor{.rtol = 2e-2F, .atol = 1e-2F};
 
 struct ReferenceModel {
   ModelSpec spec;
@@ -139,78 +122,6 @@ Reference reference_for(const ReferenceModel& m, const vk::net::Target& target) 
   return ref;
 }
 
-std::vector<std::byte> host_bytes(const ir::Value& value, TensorType type) {
-  const std::size_t element = type == TensorType::F16 ? 2 : 4;
-  std::vector<std::byte> out(value.f.size() * element);
-  if (type == TensorType::F32) {
-    std::memcpy(out.data(), value.f.data(), out.size());
-    return out;
-  }
-  for (std::size_t k = 0; k < value.f.size(); ++k) {
-    const std::uint16_t h = kernels::ref::float_to_half(value.f[k]);
-    std::memcpy(out.data() + 2 * k, &h, 2);
-  }
-  return out;
-}
-
-ir::Value host_value(std::span<const std::byte> bytes, TensorType type, const ir::Tensor& tensor) {
-  ir::Value out{.type = tensor.type, .dims = tensor.dims};
-  const std::size_t element = type == TensorType::F16 ? 2 : 4;
-  out.f.resize(bytes.size() / element);
-  for (std::size_t k = 0; k < out.f.size(); ++k) {
-    if (type == TensorType::F32) {
-      std::memcpy(&out.f[k], bytes.data() + 4 * k, 4);
-    } else {
-      std::uint16_t h = 0;
-      std::memcpy(&h, bytes.data() + 2 * k, 2);
-      out.f[k] = kernels::ref::half_to_float(h);
-    }
-  }
-  return out;
-}
-
-// Le modèle construit, chargé et exécuté deux fois par le runtime, sur des tenseurs hôte ; les
-// deux passages doivent rendre les mêmes octets.
-ir::Value run_on_vendor(vk::net::Runtime& runtime, const ReferenceModel& m, const Reference& ref,
-                        const std::filesystem::path& dir) {
-  const ir::Tensor& in = ref.graph.tensors[ref.graph.inputs[0]];
-  const ir::Tensor& out = ref.graph.tensors[ref.graph.outputs[0]];
-  const std::filesystem::path artifact =
-      dir / std::format("{}-{}.{}", m.spec.id, runtime.name(), runtime.extension());
-  Progress progress;
-  const std::vector<vk::net::InputShape> shapes{{.name = in.name, .dims = m.input}};
-  require_ok(runtime.build(m.spec, shapes, artifact, progress));
-  auto net = require_value(runtime.load(artifact));
-  REQUIRE(net->input_names().size() == 1);
-  REQUIRE(net->output_names().size() == 1);
-  const TensorType type = m.spec.precision;
-  std::vector<std::byte> in_bytes = host_bytes(ref.input, type);
-  std::vector<std::byte> out_bytes(count_of(out.dims) * (type == TensorType::F16 ? 2U : 4U));
-  const vk::net::HostBinding input{
-      .data = in_bytes.data(), .bytes = in_bytes.size(), .type = type, .shape = shape_of(m.input)};
-  const vk::net::HostBinding output{
-      .data = out_bytes.data(), .bytes = out_bytes.size(), .type = type, .shape = shape_of(out.dims)};
-  require_ok(net->run({{input}}, {{output}}));
-  const std::vector<std::byte> first = out_bytes;
-  std::ranges::fill(out_bytes, std::byte{0});
-  require_ok(net->run({{input}}, {{output}}));
-  CHECK(out_bytes == first);
-  return host_value(out_bytes, type, out);
-}
-
-struct Vendor {
-  std::string_view name;
-  std::expected<std::shared_ptr<vk::net::Runtime>, Refusal> (*make)(const vk::DeviceCaps& caps);
-};
-
-std::vector<Vendor> vendors() {
-  std::vector<Vendor> out;
-#if defined(KIRARI_TEST_WITH_COREML)
-  out.push_back({"coreml", &coreml_rt::make_runtime});
-#endif
-  return out;
-}
-
 }  // namespace
 
 TEST_CASE("Référence : le moteur Vulkan retrouve la sortie enregistrée de chaque modèle",
@@ -232,51 +143,3 @@ TEST_CASE("Référence : le moteur Vulkan retrouve la sortie enregistrée de cha
     require_close(got[0], ref.output, kFp16, m.spec.id);
   }
 }
-
-TEST_CASE("Référence : chaque runtime du fabricant retrouve la sortie enregistrée de chaque modèle",
-          "[vk_backend][reference][vendor]") {
-  const std::vector<Vendor> candidates = vendors();
-  if (candidates.empty()) SKIP("aucun runtime de fabricant dans ce build (Core ML)");
-  NetRig rig = make_net_rig();
-  require_f16(rig);
-  TempDir dir("reference-vendor");
-  const std::vector<ReferenceModel> models = reference_models(dir);
-  std::string absent;
-  std::size_t ran = 0;
-  for (const Vendor& vendor : candidates) {
-    auto runtime = vendor.make(rig.context->caps());
-    if (!runtime) {
-      const RefusalCode code = runtime.error().code;
-      if (code == RefusalCode::DeviceMismatch || code == RefusalCode::DeviceUnavailable ||
-          code == RefusalCode::LibraryUnavailable) {
-        absent +=
-            std::format("{}{} : {}", absent.empty() ? "" : " ; ", vendor.name, describe(runtime.error()));
-        continue;
-      }
-      FAIL(describe(runtime.error()));
-    }
-    for (const ReferenceModel& m : models) {
-      INFO(vendor.name << " : " << m.spec.id << " sur " << (*runtime)->device_name());
-      const Reference ref = reference_for(m, rig.target);
-      const ir::Value got = run_on_vendor(**runtime, m, ref, dir.path());
-      require_close(got, ref.output, kVendor, std::format("{} {}", vendor.name, m.spec.id));
-      ++ran;
-    }
-  }
-  if (ran == 0) SKIP("aucun matériel pour les runtimes de ce build : " << absent);
-}
-
-#if defined(KIRARI_TEST_WITH_COREML)
-// Les valeurs de MLComputeUnits qu'ONNX Runtime accepte (coreml_options.cc) : un nom d'Apple
-// (« MLComputeUnitsAll ») fait échouer la création de chaque session Core ML, sur tout Mac.
-TEST_CASE("Core ML : unités de calcul sous les noms d'ONNX Runtime", "[vk_backend][coreml]") {
-  using coreml_rt::Units;
-  CHECK(coreml_rt::units_option(Units::All) == "ALL");
-  CHECK(coreml_rt::units_option(Units::CpuAndGpu) == "CPUAndGPU");
-  CHECK(coreml_rt::units_option(Units::CpuAndNeuralEngine) == "CPUAndNeuralEngine");
-  for (const Units u : {Units::All, Units::CpuAndGpu, Units::CpuAndNeuralEngine}) {
-    CHECK(coreml_rt::units_from(coreml_rt::units_name(u)) == u);
-  }
-  CHECK_FALSE(coreml_rt::units_from("ALL").has_value());
-}
-#endif

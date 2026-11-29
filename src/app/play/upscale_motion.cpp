@@ -14,7 +14,6 @@
 #include <utility>
 
 #include "app/play/upscale_stage.h"
-#include "gpu/rife_features.h"
 #include "kernels/spec/rife.h"
 #include "kernels/spec/warp.h"
 
@@ -42,14 +41,11 @@ std::expected<void, Refusal> UpscaleStage::enqueue_on(gpu::Engine& engine, const
   // Le numéro d'une image ne revient jamais : des numéros égaux sont les mêmes pixels, dans le même tampon
   // d'entrée pour l'instant seul. Un autre moteur entre-temps (variante des paires calmes) a son propre
   // encodage : rien n'est annoncé.
-  auto request = gpu::RifeFeatureRequest::NewPair;
   if (!setup_.rife_encode_all && images[0] != 0 && images[1] != 0 && last.engine == &engine) {
     if (last.buffer == rife_pair_ && last.images == images) {
-      request = gpu::RifeFeatureRequest::SamePair;
       engine.next_times_only();
       ++encodes_kept_;
     } else if (last.images[1] == images[0]) {
-      request = gpu::RifeFeatureRequest::Following;
       engine.next_pair_follows();
       ++encodes_followed_;
     } else {
@@ -57,11 +53,6 @@ std::expected<void, Refusal> UpscaleStage::enqueue_on(gpu::Engine& engine, const
     }
   } else {
     ++encodes_cold_;
-  }
-  if (auto* reuse = dynamic_cast<gpu::RifeFeatureHints*>(&engine)) {
-    const bool eligible =
-        !setup_.rife_encode_all && cadence_ && cadence_factor_ == Factor{8, 1} && images[0] && images[1];
-    reuse->next_rife_features(eligible ? request : gpu::RifeFeatureRequest::Disabled);
   }
   const std::array inputs{input};
   auto queued = blame_stage(setup_.backend->enqueue(engine, inputs, results), kMotionRefusalKey);
@@ -111,7 +102,6 @@ void UpscaleStage::forget_motion() {
   warm_from_ = nullptr;   // ni les blocs grossiers d'une autre scène (P6.15)
   rife_encoded_ = {};     // ni l'encodage des images d'avant la coupe ou le saut
   half_.encoded = {};
-  triage_.reset();  // ni le doute de la carte (rife_triage.h)
 }
 
 std::expected<void, Refusal> UpscaleStage::settle_motion() {
@@ -146,41 +136,23 @@ std::expected<bool, Refusal> UpscaleStage::measure_first_pair(const gpu::Motion&
 }
 
 std::expected<void, Refusal> UpscaleStage::blend(const gpu::Tensor& a, const gpu::Tensor& b,
-                                                 const gpu::Motion& motion, float t, const Target& out,
-                                                 bool layered) {
+                                                 const gpu::Motion& motion, float t, const Target& out) {
   gpu::KernelOps& ops = *setup_.backend->kernels();
-  // Tri des paires (rife_triage.h) : le mouvement fondu là où la carte doute. Le masque du fondu : 1 − t pour
-  // un mouvement lu à l'instant, 0,5 pour celui du milieu (kernels/spec/motion_doubt.h).
-  gpu::Motion read = triage_.doubted(*setup_.backend, motion, motion.at_instant ? 1.0F - t : 0.5F);
+  gpu::Motion read = motion;
   read.warp = setup_.warp;
   read.pan_lock = setup_.pan_lock;
   if (out.ring != nullptr) return ops.warp_blend_ring(a, b, read, t, *out.ring);
-  if (layered) {
-    const auto fused = layers_.warp_pair(ops, a, b, *out.tensor, read, nullptr, t, false,
-                                         setup_.warp == kernels::RifeWarp::CatmullRom, out.layer_ring);
-    if (!fused) return std::unexpected(fused.error());
-    if (*fused) return {};
-  }
-  if (auto ok = ops.warp_blend(a, b, read, t, *out.tensor); !ok || !layered) return ok;
-  // Calques (layer_stage.h) : le décor repris de a et b au seul mouvement de caméra ; sans carte, rien. Pas
-  // pour DistilDRBA (a et b inversés après ½) ni GMFSS (a et b des clés intermédiaires).
-  return layers_.compose_pair(ops, a, b, *out.tensor, t, setup_.warp == kernels::RifeWarp::CatmullRom);
+  return ops.warp_blend(a, b, read, t, *out.tensor);
 }
 
 std::expected<void, Refusal> UpscaleStage::blend_poses(const gpu::Tensor& a, const gpu::Tensor& b,
                                                        const gpu::Motion& motion, const gpu::Motion* previous,
                                                        float t, const Target& out) {
   gpu::KernelOps& ops = *setup_.backend->kernels();
-  gpu::Motion read = triage_.doubted(*setup_.backend, motion, 0.5F);  // avec les poses : toujours du milieu
+  gpu::Motion read = motion;
   read.warp = setup_.warp;
   if (out.ring != nullptr) return ops.warp_blend_poses_ring(a, b, read, previous, t, *out.ring);
-  const auto fused = layers_.warp_pair(ops, a, b, *out.tensor, read, previous, t, true,
-                                       setup_.warp == kernels::RifeWarp::CatmullRom, out.layer_ring);
-  if (!fused) return std::unexpected(fused.error());
-  if (*fused) return {};
-  if (auto ok = ops.warp_blend_poses(a, b, read, previous, t, *out.tensor); !ok) return ok;
-  // Les poses gardent le rythme des dessins ; le décor suit la caméra à l'instant t (le rythme par calque).
-  return layers_.compose_pair(ops, a, b, *out.tensor, t, setup_.warp == kernels::RifeWarp::CatmullRom);
+  return ops.warp_blend_poses(a, b, read, previous, t, *out.tensor);
 }
 
 std::expected<void, Refusal> UpscaleStage::interpolate_direct(std::uint32_t output, float t,
@@ -206,7 +178,7 @@ std::expected<void, Refusal> UpscaleStage::interpolate_direct(std::uint32_t outp
   if (warps_spanned()) {
     if (auto ok = span_current(); !ok) return ok;
   }
-  return blend(a, b, at_instant(run->motion), t, out, true);
+  return blend(a, b, at_instant(run->motion), t, out);
 }
 
 // Le mouvement maximal du milieu relu par l'hôte (ticket 0 : mesuré sur-le-champ), son attente au profil de
@@ -338,7 +310,7 @@ std::expected<void, Refusal> UpscaleStage::interpolate_by_motion(std::uint32_t o
   if (const std::optional<bool> half = strong_half(t)) {
     auto run = strong_for(output, t, other, *half);
     if (!run) return std::unexpected(std::move(run.error()));
-    return blend(a, b, at_instant(run->motion), t, out, true);
+    return blend(a, b, at_instant(run->motion), t, out);
   }
   if (strong_motion_ && t != 0.5F) ++strong_derived_;
   // Paire forte : ses autres instants sont RIFE à l'instant exact (strong_half), sans poses ; son milieu suit
@@ -348,7 +320,7 @@ std::expected<void, Refusal> UpscaleStage::interpolate_by_motion(std::uint32_t o
     const gpu::Motion previous = mid_motion(mid_ ^ 1U);
     return blend_poses(a, b, middle, before_ == PairMotion::Moving ? &previous : nullptr, t, out);
   }
-  return blend(a, b, middle, t, out, true);
+  return blend(a, b, middle, t, out);
 }
 
 }  // namespace kirari::app::play

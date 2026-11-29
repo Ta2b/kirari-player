@@ -22,9 +22,8 @@
 
 namespace kirari::prepare {
 
-// Seul TensorRt entre dans une clé publiée ; les valeurs gardent leur rang (OrtProvider et MiGraphX, retirés
-// avec leurs moteurs, étaient les deux dernières).
-enum class ProgramFormat : std::uint8_t { OnnxExport, TensorRt, CoreMl };
+// Seul TensorRt entre dans une clé publiée ; les deux valeurs restantes gardent leur rang.
+enum class ProgramFormat : std::uint8_t { OnnxExport, TensorRt };
 enum class IoPolicy : std::uint8_t { SourceDefined, Specialized };
 
 struct Binding {

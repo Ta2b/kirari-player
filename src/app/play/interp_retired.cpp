@@ -26,6 +26,7 @@ std::string_view nearest_rife_model(std::string_view model) {
 
 void retire_interpolation(PlaySettings& settings) {
   settings.rife_model = std::string(nearest_rife_model(settings.rife_model));
+  if (settings.motion_engine == MotionEngine::Apple) settings.motion_engine = MotionEngine::Rife;
   if (gmfss_kept()) return;
   if (settings.motion_engine == MotionEngine::Gmfss || settings.gmfss_middle) {
     settings.motion_engine = MotionEngine::Rife;

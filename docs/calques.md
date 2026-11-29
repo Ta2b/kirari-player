@@ -1,5 +1,8 @@
 # Interpolation par calques et plaque de décor
 
+**Historique :** la version stable ne livre ni NVOF, ni les calques et la plaque qui en dépendent. Les anciennes
+clés `layers` et `background_plate` sont désormais ignorées ; le warp issu des réseaux reste actif.
+
 Phase 4 du plan du flux NVIDIA (« Usages du flux optique matériel NVIDIA »). Aucun modèle nouveau : RIFE et
 SPAN tels quels, plus un warp par le mouvement de caméra que donne la carte de la scène (`kernels/spec/scene_flow.h`,
 `PairFacts::scene`). Les deux se règlent dans `play.toml`. Les calques sont allumés par défaut. Depuis la rc.7,

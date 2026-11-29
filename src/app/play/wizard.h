@@ -21,7 +21,7 @@ enum class WizardStep : std::uint8_t {
   Welcome = 1,  // carte, tranche, écran, langue de l'interface
   Languages,    // sa langue, version originale ou doublée (Avancé : les pistes une à une)
   Updates,      // intégration : mises à jour (Me prévenir / Jamais), lecteur par défaut
-  Engines,      // moteurs à installer (TensorRT sur RTX, Core ML sur Mac)
+  Engines,      // moteurs à installer (TensorRT sur RTX)
   Summary,      // Prêt : ce qui a été choisi, les réglages de la carte
 };
 inline constexpr int kWizardSteps = 5;

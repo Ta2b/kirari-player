@@ -13,8 +13,6 @@ constexpr std::array kPlayer{
     Entry{" — warning: audio and subtitles stop early, the source could not be read again ({})",
           " — attention : l'audio et les sous-titres s'arrêtent avant la fin, la source n'a pas pu être "
           "relue ({})"},
-    Entry{"Apple interpolation unavailable", "Interpolation d'Apple indisponible"},
-    Entry{"Apple interpolation unavailable: using RIFE", "Interpolation d'Apple indisponible : RIFE"},
     Entry{"Arabic", "Arabe"},
     Entry{"Audio", "Audio"},
     Entry{"Audio track (a)", "Piste audio (a)"},

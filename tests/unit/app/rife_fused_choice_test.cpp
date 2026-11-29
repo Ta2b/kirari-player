@@ -22,7 +22,7 @@ TEST_CASE("RIFE fusionné : essayé par défaut, avec la raison de chaque renonc
   off.rife_fused = false;
   CHECK(rife_fused_declined(off, true, kernels::kRifeInputChannels, off.motion_precision) ==
         "réglage éteint");
-  // Un moteur qui ne le fait pas (Vulkan, Core ML…) : le RIFE entier, sans erreur.
+  // Un moteur qui ne le fait pas (Vulkan) : le RIFE entier, sans erreur.
   CHECK(rife_fused_declined(defaults, false, kernels::kRifeInputChannels, defaults.motion_precision) ==
         "ce moteur ne le fait pas");
   // Les crans FP8 et FP32 chargent un autre graphe (« _fp8 », « _fp32 ») que la découpe ne connaît pas.

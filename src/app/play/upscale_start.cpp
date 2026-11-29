@@ -35,10 +35,10 @@ gpu::Shape output_shape(const UpscaleSetup& s) {
 }
 
 // Sans SPAN, le grade avant le warp grade une copie de chaque source (warps_spanned), que RIFE ne lit pas.
-// Ni GMFSS, ni les calques, ni Smooth, ni TemporalFix : ils lisent les sources de travail (l'écran grade).
+// Ni GMFSS, ni Smooth, ni TemporalFix : ils lisent les sources de travail (l'écran grade).
 bool graded_copies(const UpscaleSetup& s) {
   return s.engine == nullptr && s.grader != nullptr && !s.yuv_slots && s.gmfss.use == GmfssUse::Off &&
-         !s.layers.layers && !s.layers.plate_on() && !s.smooth_drawings && s.temporal_fix == nullptr;
+         !s.smooth_drawings && s.temporal_fix == nullptr;
 }
 
 // L'écran grade chaque image de cette chaîne : le journal le dit, sans quoi seule l'absence de la ligne de
@@ -46,7 +46,7 @@ bool graded_copies(const UpscaleSetup& s) {
 void note_screen_grade(const UpscaleSetup& s, bool interpolates, bool spanned) {
   if (s.grader == nullptr || !interpolates || spanned) return;
   log_channel("gpu")->info(
-      "grade avant le warp : pas sur cette chaîne (GMFSS, calques, Smooth, TemporalFix ou warp avant SPAN), "
+      "grade avant le warp : pas sur cette chaîne (GMFSS, Smooth, TemporalFix ou warp avant SPAN), "
       "l'écran grade chaque image");
 }
 
@@ -56,12 +56,10 @@ UpscaleStage::UpscaleStage(VideoStageInit init, UpscaleSetup setup)
     : RingStage(
           std::move(init), static_cast<std::uint32_t>(setup.slots.size()), setup.slots.front().generation,
           smooth_extra_frames(setup.smooth_drawings) + temporal_extra_frames(setup.temporal_fix != nullptr)),
-      setup_(std::move(setup)),
-      scene_(setup_.scene_map, setup_.nvof_roundtrip) {
+      setup_(std::move(setup)) {
   graded_copies_ = graded_copies(setup_);
   note_screen_grade(setup_, interpolates(), warps_spanned());
   reuse_.enabled = setup_.span_reuse.whole;
-  triage_.for_gmfss(gmfss_only());
   reuse_.tiles.enabled = setup_.span_reuse.tiles;
   reuse_.check = setup_.span_reuse.check;
   if (setup_.engine != nullptr) reuse_.tiles.set_grid(setup_.engine->span_tile_grid());
@@ -85,8 +83,6 @@ UpscaleStage::~UpscaleStage() {
   stop();
   log_temporal();
   log_shots();
-  scene_.log_summary();
-  layers_.log_summary(setup_.layers);
   if (fences_mapped_) setup_.backend->kernels()->unmap_fences(setup_.yuv_slots->fence_block());
   log_interpolation();
   const char* motion = gmfss_only()                                            ? "GMFSS union"
@@ -130,7 +126,6 @@ void UpscaleStage::log_interpolation() const {
         "RIFE mouvement : {} passes ; {} paires à une passe, {} à plusieurs (dont {} sans passe au milieu)",
         rife_runs_, single_pairs_, multi_pairs_, direct_pairs_);
   }
-  triage_.log();  // --pair-triage : la ligne à comparer d'une séance à l'autre (rife_triage.h)
   if (strong_derived_ != 0)
     log_channel("gpu")->info("paires fortes : {} instants déduits du milieu (moins de passes RIFE)",
                              strong_derived_);
@@ -142,10 +137,10 @@ void UpscaleStage::log_interpolation() const {
     log_channel("gpu")->info(
         "GMFSS union : {} paires, {} fusions, {} passes de RIFE entre clés, {} paires fortes laissées à "
         "RIFE en retard, {} clés sous le seuil, {} clés de plus sur les grands mouvements, {} paires en "
-        "avance dont {} reprises et {} sans clé, {} clés composées, {} paires par la caméra ({} images)",
+        "avance dont {} reprises et {} sans clé, {} clés composées",
         gmfss_.pairs + gmfss_.ahead_pairs, gmfss_.fusions, gmfss_.halves, gmfss_.behind_pairs,
         gmfss_.spare_keys, gmfss_.more_keys, gmfss_.ahead_pairs, gmfss_.ahead_used, gmfss_.ahead_wasted,
-        gmfss_.composed, gmfss_.camera_pairs, gmfss_.camera_images);
+        gmfss_.composed);
     if (gmfss_only())
       log_channel("gpu")->info(
           "GMFSS seul : {} avances reprises sans instant à temps, {} avances évitées (échéance passée)",
@@ -282,10 +277,8 @@ std::expected<void, Refusal> UpscaleStage::allocate() {
     return refuse(RefusalCode::FormatUnsupported,
                   std::format("étage gpu : le backend {} n'écrit pas en YUV pour l'encodeur", caps.name));
   }
-  // Calques : l'image intermédiaire passe par un tenseur, composée sur place avant l'écriture du slot.
-  ring_direct_ =
-      layers_ring_direct(setup_.layers, caps.ring_targets && !setup_.yuv_slots &&
-                                            (warps_spanned() || (by_motion() && setup_.engine == nullptr)));
+  ring_direct_ = caps.ring_targets && !setup_.yuv_slots &&
+                 (warps_spanned() || (by_motion() && setup_.engine == nullptr));
   if (ring_direct_)
     log_channel("gpu")->info("images intermédiaires écrites directement dans le slot du ring");
   if (setup_.yuv_slots) map_yuv_fences();
@@ -320,8 +313,6 @@ std::expected<void, Refusal> UpscaleStage::allocate() {
       if (auto ok = alloc(middles_[i], planes(3, w, h)); !ok) return ok;
     }
   }
-  if (auto ok = layers_.allocate(backend, setup_.layers, planes(3, w, h), out_shape, warps_spanned()); !ok)
-    return ok;
   if (auto ok = allocate_temporal(); !ok) return ok;
   if (looks_ahead()) {  // plan par plan aussi : RIFE d'abord, DistilDRBA avec (allocate_ahead)
     if (auto ok = allocate_ahead(); !ok) return ok;

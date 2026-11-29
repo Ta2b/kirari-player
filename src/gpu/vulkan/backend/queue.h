@@ -77,7 +77,7 @@ class BackendQueue {
   // Soumet le lot : last() devient attendable par une autre file ou une autre API.
   Done flush() { return context_->flush(); }
 
-  // Une étape d'un runtime (Core ML), faite par l'hôte sur son propre fil : elle attend wait
+  // Une étape d'un runtime, faite par l'hôte sur son propre fil : elle attend wait
   // par wait_elsewhere et signale signal par signal_on_host. Les attentes de wait() restent à
   // la prochaine soumission : l'étape ne lit que du travail déjà soumis, que flush() a fait
   // partir.

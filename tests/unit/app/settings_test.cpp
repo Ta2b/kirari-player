@@ -67,22 +67,18 @@ TEST_CASE("play.toml relit à l'identique ce qu'il a écrit", "[app][settings]")
   REQUIRE(back);
   CHECK(*back == s);
   // L'ancien GMFSS et le niveau Élevé : settings_gmfss_test.cpp.
-  // L'interpolation d'Apple se garde partout ; elle n'est proposée que sur un Mac.
+  // L'interpolation d'Apple est retirée : l'ancien choix se lit en RIFE.
   s.motion_engine = MotionEngine::Apple;
-  CHECK(parse_settings(format_settings(s))->motion_engine == MotionEngine::Apple);
-#if defined(__APPLE__)
-  CHECK(offered(MotionEngine::Apple));
-#else
+  CHECK(parse_settings(format_settings(s))->motion_engine == MotionEngine::Rife);
   CHECK_FALSE(offered(MotionEngine::Apple));
-#endif
   CHECK(offered(MotionEngine::Rife));
-  // Le menu (novembre 2026) : DistilDRBA v2 lite, RIFE 4.22 lite, RIFE 4.25, par leur nom ; Apple sur un Mac.
+  // Le menu : DistilDRBA v2 lite, RIFE 4.22 lite, RIFE 4.25, par leur nom.
   CHECK(interp_level(MotionEngine::DistilDrba, "") == InterpLevel::DistilDrba);
   CHECK(interp_level(MotionEngine::Rife, "rife_v4.22_lite.onnx") == InterpLevel::Rife422Lite);
   CHECK(interp_level(MotionEngine::Rife, "rife_v4.25.onnx") == InterpLevel::Rife425);
   CHECK_FALSE(interp_level(MotionEngine::Rife, "rife_v4.26.onnx"));
   CHECK_FALSE(interp_level(MotionEngine::Rife, "rife_v4.25_lite.onnx"));
-  CHECK(interp_level(MotionEngine::Apple, "") == InterpLevel::System);
+  CHECK_FALSE(interp_level(MotionEngine::Apple, ""));
   CHECK_FALSE(interp_level(MotionEngine::Rife, "rife_v4.6.onnx"));
 }
 

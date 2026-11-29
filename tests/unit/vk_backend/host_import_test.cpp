@@ -30,7 +30,7 @@ using namespace kirari::gpu::vk;
 
 namespace {
 
-// Une mémoire hôte alignée, comme un runtime la donnerait (IOSurface de Core ML).
+// Une mémoire hôte alignée, comme un runtime la donnerait.
 class AlignedMemory final : public net::HostMemory {
  public:
   AlignedMemory(std::uint64_t bytes, std::uint64_t alignment)

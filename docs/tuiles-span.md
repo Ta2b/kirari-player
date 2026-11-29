@@ -1,5 +1,9 @@
 # Les tuiles qui bougent
 
+**Version stable :** SPAN conserve sa décision par écart des pixels, sans NVOF. L'ancien oracle NVOF ne
+reste que dans `tools/bench/qualite/tuiles_rejeu/oracle/`, compilé par le banc autonome pour comparer les
+mêmes extraits historiques ; aucun de ces fichiers n'est lié au lecteur. La plaque de décor est retirée.
+
 Novembre 2026, phase 3 du plan du flux optique matériel NVIDIA (suite du lot A, « Sauter les images tenues »).
 Quand une image n'est pas reprise entière, SPAN ne recalcule que les tuiles dont l'entrée a bougé ; le reste de
 sa sortie reprend celle de l'image d'avant. Aucun modèle nouveau : SPAN tel quel, et la règle du lot A tuile par

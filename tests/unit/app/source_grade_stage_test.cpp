@@ -25,20 +25,6 @@ namespace {
 
 enum class Answer { Graded, Nothing, Refused };
 
-TEST_CASE("Grade avant le warp : l'instantané retrouve le masque de l'image montrée par son pts", "[app]") {
-  SourceGradeShare share;
-  CHECK_FALSE(share.effects(1'000).on);  // rien de noté
-  for (std::int64_t i = 0; i < 8; ++i) {
-    share.note_effects(EffectSummary{.on = true, .sure = 0.1 * static_cast<double>(i), .pts_us = i * 41'708});
-  }
-  // Le grade va devant l'écran : l'image montrée retrouve le sien, pas celui de la dernière source.
-  CHECK(share.effects(3 * 41'708).pts_us == 3 * 41'708);
-  CHECK(share.effects(3 * 41'708).sure == 0.1 * 3.0);
-  // Une image inconnue (interpolée, trop ancienne) : le plus récent, que son pts trahit.
-  CHECK(share.effects(5).pts_us == 7 * 41'708);
-  CHECK(share.effects(kNoPts).pts_us == 7 * 41'708);
-}
-
 class CountingGrader final : public SourceGrader {
  public:
   explicit CountingGrader(Answer answer) : answer_(answer) {}
@@ -235,12 +221,9 @@ TEST_CASE("Étage gpu : grade avant le warp sans warp après SPAN, l'écran grad
 // L'essai du PC du 19 novembre : SPAN natif en 4K, warp après SPAN, grade avant le warp ; aucune image par
 // tuiles, le grade réécrivant sur place la sortie d'avant. Elle est maintenant copiée avant le grade, et les
 // tuiles partent de la copie : dès la troisième source (la première n'a pas d'avant, la deuxième suit un
-// grade sans copie), jamais d'un tampon gradé. La plaque de décor allumée ne les coupe plus (elle réécrit la
-// sortie comme le grade, docs/calques.md) ; sans carte, elle ne tourne pas.
+// grade sans copie), jamais d'un tampon gradé.
 TEST_CASE("Étage gpu : grade avant le warp, les tuiles de SPAN partent de la sortie d'avant le grade",
           "[app][stage]") {
-  const bool plate = GENERATE(false, true);
-  INFO("plaque " << plate);
   Rig rig;
   IdleClock clock;
   rig.span.offer_tiles(kTileGrid);
@@ -253,7 +236,6 @@ TEST_CASE("Étage gpu : grade avant le warp, les tuiles de SPAN partent de la so
   s.grader = grader;
   s.span_reuse.tiles = true;
   s.clock = &clock;
-  s.layers = {.plate = plate};
   rig.start(std::move(s), &clock);
   rig.feed(1, 6);
   REQUIRE(rig.collect(11));  // six sources et une image entre chaque paire

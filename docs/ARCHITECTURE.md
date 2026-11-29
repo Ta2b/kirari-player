@@ -288,12 +288,12 @@ spdlog en `SPDLOG_USE_STD_FORMAT`, par la cible `kirari::core_log` :
 
 ## Moteurs
 
-Seul notre moteur Vulkan est livré dans les paquets (Linux, Windows) ; Core ML
-se construit avec le lecteur sous macOS, qui n'est plus publié. TensorRT est un
+Seul notre moteur Vulkan est livré dans les paquets (Linux, Windows). TensorRT est un
 paquet facultatif : l'écran « Moteur » du premier lancement le propose sur une
-NVIDIA RTX (`core/engines.h`), et Vidéo > Général permet d'en changer. La
+NVIDIA RTX (`core/engines.h`), et Vidéo > Général permet d'en changer. Ses noyaux CUDA
+spécialisés restent intégrés au backend ; le CUDA natif n'est pas un choix indépendant. La
 stabilisation temporelle (TemporalFix, `docs/temporalfix.md`) ne tourne que sous
-TensorRT pour l'instant. Un moteur n'est retiré que s'il n'a plus d'intérêt nulle part.
+TensorRT pour l'instant. Les autres moteurs restent en développement sur des branches dédiées.
 
 ## Moteur de réseaux Vulkan : copies
 

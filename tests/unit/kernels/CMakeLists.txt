@@ -9,16 +9,11 @@ kirari_add_unit_tests(kernels
     gmfss_test.cpp
     drba_fused_test.cpp
     half_test.cpp
-    motion_camera_test.cpp
-    motion_doubt_test.cpp
-    layers_test.cpp
     parity_test.cpp
     resample_test.cpp
     rife_fused_test.cpp
     rife_test.cpp
     ring_pack_test.cpp
-    scene_camera_test.cpp
-    scene_flow_test.cpp
     tolerance_test.cpp
     transfer_test.cpp
     frame_stats_test.cpp

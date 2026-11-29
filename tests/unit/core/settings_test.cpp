@@ -36,8 +36,8 @@ void write(const fs::path& path, const std::string& text) {
 Settings full() {
   Settings settings;
   settings.first_run_done = true;
-  settings.chosen_engines = {EngineId::Vulkan, EngineId::TensorRt, EngineId::Metal};
-  settings.installed_engines = {EngineId::Vulkan, EngineId::TensorRt, EngineId::Metal};
+  settings.chosen_engines = {EngineId::Vulkan, EngineId::TensorRt};
+  settings.installed_engines = {EngineId::Vulkan, EngineId::TensorRt};
   settings.preferred = {EngineId::TensorRt, EngineId::Vulkan};
   settings.resume_position = false;
   return settings;
@@ -117,10 +117,34 @@ TEST_CASE("Réglages : écrire puis relire rend les mêmes valeurs", "[settings]
   CHECK(*reread == none);
 }
 
+TEST_CASE("Réglages : les anciens moteurs migrent vers le couple Vulkan et TensorRT", "[settings]") {
+  const std::string old =
+      "version = 1\n[engines]\nchosen = [\"metal\", \"cuda\", \"tensorrt\", \"zml\"]\n"
+      "installed = [\"coreml\", \"cuda\", \"hip\", \"slang\", \"triton\"]\n"
+      "preferred = { upscale = \"cuda\", interpolate = \"metal\" }\n";
+  std::vector<std::string> skipped;
+  const auto settings = parse_settings(old, &skipped);
+  REQUIRE(settings);
+  CHECK(skipped.empty());
+  CHECK(settings->chosen_engines == std::vector{EngineId::Vulkan, EngineId::TensorRt});
+  CHECK(settings->installed_engines == std::vector{EngineId::Vulkan, EngineId::TensorRt});
+  CHECK(settings->preferred[static_cast<std::size_t>(Usage::Upscale)] == EngineId::TensorRt);
+  CHECK_FALSE(settings->preferred[static_cast<std::size_t>(Usage::Interpolate)]);
+  const auto text = format_settings(*settings, old);
+  REQUIRE(text);
+  CHECK(text->find("\"cuda\"") == std::string::npos);
+  CHECK(text->find("\"metal\"") == std::string::npos);
+  CHECK(text->find("\"coreml\"") == std::string::npos);
+  CHECK(text->find("\"zml\"") == std::string::npos);
+  const auto reread = parse_settings(*text);
+  REQUIRE(reread);
+  CHECK(*reread == *settings);
+}
+
 TEST_CASE("Réglages : une valeur fausse est écartée seule, le fichier vaut (P2.21)", "[settings]") {
-  for (const char* text : {"first_run_done = \"yes\"", "[engines]\nchosen = [\"moteur-inconnu\"]",
-                           "[engines]\ninstalled = \"vulkan\"",
-                           "[engines]\npreferred = { upscale = \"tensorrt\" }", "playback = 3"}) {
+  for (const char* text :
+       {"first_run_done = \"yes\"", "[engines]\nchosen = [\"inconnu\"]", "[engines]\ninstalled = \"vulkan\"",
+        "[engines]\npreferred = { upscale = \"tensorrt\" }", "playback = 3"}) {
     INFO(text);
     CHECK(skipped_of(text).size() == 1);
   }
@@ -143,8 +167,8 @@ TEST_CASE("Réglages : une valeur fausse est écartée seule, le fichier vaut (P
   settings.installed_engines.push_back(EngineId::Vulkan);
   CHECK(invalid(settings) == RefusalCode::FieldOutOfRange);
   settings = full();
-  settings.installed_engines = {EngineId::Vulkan, EngineId::TensorRt};
-  settings.preferred[static_cast<std::size_t>(Usage::Upscale)] = EngineId::Metal;
+  settings.installed_engines = {EngineId::Vulkan};
+  settings.preferred[static_cast<std::size_t>(Usage::Upscale)] = EngineId::TensorRt;
   CHECK(invalid(settings) == RefusalCode::FieldOutOfRange);
 }
 

@@ -37,6 +37,10 @@ Le FP16 natif est disponible sur Ada et Blackwell grand public. Au cran Équilib
 TensorRT FP16 si la variante native est refusée. Le défaut `KIRARI_WITH_SPAN_FP16=AUTO` suit
 `KIRARI_WITH_SPAN_FP8`, désactivé dans le paquet Windows publié.
 
+Le workflow « Release Windows » permet aussi un artefact de qualification : sans étiquette, cocher
+`tensorrt` et `span_fp16` mais laisser `span_fp8` décoché. Son empreinte TensorRT distincte
+(`trt-fingerprint.sh --windows --span-fp16`) ne peut pas être publiée comme paquet standard.
+
 ## Sans poste Windows : par la CI
 
 C'est le chemin normal. `release.yml` (une étiquette poussée) lance `release-windows.yml`, qui construit le paquet

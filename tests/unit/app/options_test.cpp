@@ -120,9 +120,8 @@ TEST_CASE("kirari play : fichier et options", "[app][options]") {
   REQUIRE(nvdec);
   CHECK(nvdec->probe_nvdec);
   CHECK_FALSE(parse({"épisode.mkv", "--no-probe-nvdec"})->probe_nvdec);
-  CHECK(options->probe_flow);  // défaut, sans --debug
-  CHECK_FALSE(parse({"épisode.mkv", "--no-probe-flow"})->probe_flow);
-  CHECK(options->shot_cuts);  // défaut
+  CHECK(parse({"épisode.mkv", "--no-probe-flow"}));  // ancienne commande acceptée
+  CHECK(options->shot_cuts);                         // défaut
   const auto cuts = parse({"épisode.mkv", "--no-shot-cuts"});
   REQUIRE(cuts);
   CHECK_FALSE(cuts->shot_cuts);
@@ -130,15 +129,13 @@ TEST_CASE("kirari play : fichier et options", "[app][options]") {
   CHECK(options->anime_shots);  // défaut ; --no-anime-shots le coupe seul (audit F3)
   CHECK_FALSE(parse({"épisode.mkv", "--no-anime-shots"})->anime_shots);
   CHECK(options->effect_highlights);  // les lueurs vues dans l'image, par défaut
-  CHECK_FALSE(options->map_effects);  // les effets de la carte, éteints pour la première release
-  CHECK(options->scene_map);          // la carte est autorisée si la chaîne l'utilise
-  CHECK_FALSE(options->was_given("--scene-map"));
-  CHECK(parse({"épisode.mkv", "--scene-map"})->was_given("--scene-map"));
-  CHECK(parse({"épisode.mkv", "--effect-highlights"})->map_effects);
+  CHECK(parse({"épisode.mkv", "--scene-map"}));
+  CHECK(parse({"épisode.mkv", "--effect-highlights"})->effect_highlights);
   CHECK_FALSE(parse({"épisode.mkv", "--no-effect-highlights"})->effect_highlights);
-  CHECK_FALSE(parse({"épisode.mkv", "--no-scene-map"})->scene_map);
-  CHECK_FALSE(options->nvof_roundtrip);
-  CHECK(parse({"épisode.mkv", "--nvof-roundtrip"})->nvof_roundtrip);
+  CHECK(parse({"épisode.mkv", "--no-scene-map"}));
+  CHECK(parse({"épisode.mkv", "--nvof-roundtrip"}));
+  CHECK(parse({"épisode.mkv", "--nvof-layer-guard"}));
+  CHECK(parse({"épisode.mkv", "--guided-glows"}));
   CHECK_FALSE(options->effect_mask_view);  // défaut : l'image, pas le masque
   CHECK(parse({"épisode.mkv", "--effect-mask-view"})->effect_mask_view);
   CHECK_FALSE(options->pause_at_us);  // défaut : pas de pause
@@ -441,9 +438,10 @@ TEST_CASE("kirari play : l'aide ne cite aucune option inconnue de l'analyseur", 
   REQUIRE_FALSE(refused);
   CHECK(refused.error().code == RefusalCode::OptionUnknown);
   CHECK(play_usage().find("--one-lane") == std::string::npos);
-  // Le tri des paires ne vaut qu'avec la carte de la scène, une option d'essai : essai lui aussi.
+  // Une ancienne option d'essai est reconnue avec --debug, mais n'est plus dans l'aide.
   CHECK_FALSE(parse_play_options(std::vector<std::string_view>{"video.mkv", "--pair-triage"}));
-  CHECK(parse({"video.mkv", "--scene-map", "--pair-triage"})->pair_triage);
+  CHECK(parse({"video.mkv", "--scene-map", "--pair-triage"}));
+  CHECK(usage.find("--pair-triage") == std::string::npos);
   // GMFSS natif par défaut : --gmfss-native reste lu sans --debug, l'essai est de l'éteindre.
   CHECK(parse_play_options(std::vector<std::string_view>{"video.mkv"})->gmfss_native);
   CHECK(parse_play_options(std::vector<std::string_view>{"video.mkv", "--gmfss-native"})->gmfss_native);

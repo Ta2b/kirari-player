@@ -15,20 +15,10 @@
 
 #include "core/types.h"
 #include "render/cube_lut.h"
-#include "render/effect_mask.h"
 #include "render/grade_params.h"
 #include "render/output_tune.h"
 
 namespace kirari::render {
-
-// Grille de confirmations de lueurs de la source courante, lue pendant l'appel.
-struct EffectGuide {
-  int cols = 0;
-  int rows = 0;
-  std::span<const float> scores;
-  double cover_x = 1.0;
-  double cover_y = 1.0;
-};
 
 class Grade {
  public:
@@ -84,16 +74,7 @@ class Grade {
   // Les constructions de la table depuis sa création (tests).
   std::uint64_t look_table_builds() const;
 
-  // Éclats sur les seuls effets (render/effect_mask.h) : le masque de la paire montrée. nullptr ou neutre :
-  // la passe du masque s'ôte et fx_on retombe à 0, le grade d'aujourd'hui image pour image. Vrai si le masque
-  // s'applique ; faux aussi quand le GPU a refusé la passe, refus que garde effect_mask_refusal.
-  bool set_effect_mask(const EffectMask* mask, EffectGuide guide = {});
-  // Le refus de la passe du masque (créée au premier masque non neutre, jamais retentée), à journaliser par
-  // l'appelant.
-  const std::optional<Refusal>& effect_mask_refusal() const;
-
-  // Dans l'ordre d'exécution : la passe du masque des effets s'il s'applique, la passe du grade (ses trois
-  // passes dans un hook), le look, puis le vrai noir.
+  // Dans l'ordre d'exécution : le grade (ses trois passes dans un hook), le look, puis le vrai noir.
   std::span<const pl_hook* const> hooks() const;
   // La valeur posée d'un //!PARAM de la passe du grade (après set_params, set_video_fps, set_kwin_match),
   // nullopt s'il n'y est pas.

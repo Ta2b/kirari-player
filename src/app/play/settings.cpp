@@ -137,7 +137,7 @@ std::string_view label(MotionEngine engine) {
     case MotionEngine::DistilDrba:
       return "DistilDRBA";
     case MotionEngine::Apple:
-      return "Apple (VideoToolbox, macOS 15.4)";
+      return "Apple (retired)";
     case MotionEngine::Gmfss:
       return "GMFSS Fortuna Union";
   }
@@ -480,8 +480,6 @@ PlaySettings follow_running(const PlaySettings& draft, const PlaySettings& seen,
   keep(&PlaySettings::rife_fused);
   keep(&PlaySettings::drba_fused);
   keep(&PlaySettings::smooth_drawings);
-  keep(&PlaySettings::layers);
-  keep(&PlaySettings::background_plate);
   keep(&PlaySettings::cubic_warp);
   keep(&PlaySettings::motion_720p);
   keep(&PlaySettings::pan_lock);

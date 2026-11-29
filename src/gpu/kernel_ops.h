@@ -30,10 +30,6 @@
 #include "gpu/gpu_profile.h"
 #include "gpu/tensor.h"
 #include "kernels/spec.h"
-#include "kernels/spec/layers.h"
-#include "kernels/spec/scene_camera.h"
-#include "kernels/spec/scene_flow.h"
-#include "kernels/spec/scene_glow.h"
 
 namespace kirari::gpu {
 
@@ -128,8 +124,6 @@ struct PairScores {
 
 // Mesures lancées sans attente (scores_start, flow_max_start) et pas encore relues, par sorte.
 inline constexpr std::size_t kPendingReadbacks = 2;
-// Paires de la carte de la scène en vol (scene_flow_start), relues une paire plus tard.
-inline constexpr std::size_t kSceneFlowReadbacks = 3;
 
 // Images décodées qu'un backend garde au plus après ingest, le temps que le GPU finisse de les lire
 // en place (TensorRT avec NVDEC) : le décodeur leur réserve autant de surfaces.
@@ -317,25 +311,6 @@ class KernelOps {
   virtual std::expected<void, Refusal> gmfss_still(const StillJob& /*job*/) {
     return std::unexpected(Refusal{RefusalCode::FormatUnsupported, "gmfss_still : absent de ce backend"});
   }
-  // La composition par calques (spec layers.h, ref::compose_layers), sur place dans out : la source 0 dans a,
-  // la source 1 dans b (lue si params.count vaut 2, sinon b peut être vide). Trois images RGB FP16 de même
-  // taille ; out n'est ni a ni b.
-  struct LayerJob {
-    Tensor out;
-    Tensor a;
-    Tensor b;
-    kernels::LayerParams params;
-  };
-  virtual std::expected<void, Refusal> compose_layers(const LayerJob& /*job*/) {
-    return std::unexpected(Refusal{RefusalCode::FormatUnsupported, "compose_layers : absent de ce backend"});
-  }
-  // Warp puis composition sur les deux sources de job, avec le mouvement exact ou celui du milieu
-  // (poses). same_sources vaut vrai si les deux images du dernier appel n'ont pas été réécrites.
-  virtual std::expected<void, Refusal> warp_layered(const LayerJob& /*job*/, const Motion& /*motion*/,
-                                                    const Motion* /*previous*/, float /*t*/, bool /*poses*/,
-                                                    bool /*same_sources*/) {
-    return refuse(RefusalCode::FormatUnsupported, "warp_layered : absent de ce backend");
-  }
   // Mémoire de l'appareil, utilisée et totale, en octets, pour les statistiques ; appelable depuis
   // n'importe quel thread. Rien si le backend ne sait pas la lire.
   struct DeviceMemory {
@@ -354,65 +329,6 @@ class KernelOps {
       std::uint64_t /*ticket*/) {
     return std::unexpected(Refusal{RefusalCode::FormatUnsupported, "frame_stats : absent de ce backend"});
   }
-  // La carte de la scène (kernels/spec/scene_flow.h) : le flux optique matériel de NVIDIA entre deux images
-  // RGB de travail a et b (1 × 3 × H × W, FP16 ou FP32, même taille), réduit par tuile. scene_flow_start
-  // enfile sur la voie courante la seule lecture de a et b (la luma du flux), puis le flux et la réduction
-  // sur une file à part, que le travail des voies n'attend jamais ; restart coupe les indices temporels de
-  // NVOF (coupe, saut, nouvelle époque, début d'export : le résultat ne dépend alors pas de l'historique).
-  // Sans restart, a est l'image b de la paire lancée juste avant (ticket non nul) : le backend peut reprendre
-  // sa luma et ne lire que b. Ticket 0 : NVOF lit encore ce qu'il faudrait réécrire, la paire n'est pas
-  // lancée (rien n'attend NVOF ; la paire suivante repart avec restart). scene_flow_take relit sans jamais
-  // attendre (nullopt : pas encore fini).
-  // kSceneFlowReadbacks paires en vol au plus : un ticket dépassé est périmé (SequenceOrder). Un seul thread
-  // appelle les deux. Refus : backend sans NVOF (AMD, Intel, pilote sans la bibliothèque), GPU sans carte de
-  // coût (Turing), taille refusée.
-  virtual std::expected<std::uint64_t, Refusal> scene_flow_start(const Tensor& /*a*/, const Tensor& /*b*/,
-                                                                 bool /*restart*/, bool /*guide*/ = false) {
-    return std::unexpected(Refusal{RefusalCode::FormatUnsupported, "scene_flow : absent de ce backend"});
-  }
-  virtual std::expected<std::optional<kernels::SceneFlowTiles>, Refusal> scene_flow_take(
-      std::uint64_t /*ticket*/) {
-    return std::unexpected(Refusal{RefusalCode::FormatUnsupported, "scene_flow : absent de ce backend"});
-  }
-  // Le guide de lueurs de la source droite, lu sans attendre par ticket de flux.
-  virtual std::optional<kernels::SceneGlowTiles> scene_glow_take(std::uint64_t /*ticket*/) { return {}; }
-  // La grille compacte de l'aller-retour expérimental, relue sans attente par ticket de l'aller.
-  // SequenceOrder si ce retour a été sauté, consommé ou remplacé ; nullopt s'il est encore en vol.
-  virtual std::expected<std::optional<kernels::SceneRoundtripTiles>, Refusal> scene_roundtrip_take(
-      std::uint64_t /*ticket*/) {
-    return refuse(RefusalCode::FormatUnsupported, "scene_roundtrip : absent de ce backend");
-  }
-  // L'affinage de la caméra d'une paire de la carte (kernels/spec/scene_camera.h) : Lucas-Kanade sur les
-  // lumas du flux de la paire flow_ticket (celui de scene_flow_start), depuis le modèle de request et sur ses
-  // tuiles du décor, sur la file de NVOF, sans attente. Ticket 0 : rien de lancé (lumas déjà réécrites par
-  // une paire plus récente, paire trop ancienne, relectures toutes en vol) ; la caméra de NVOF reste.
-  // scene_camera_take relit sans jamais attendre (nullopt : pas encore fini). Refus : backend sans la carte,
-  // demande d'une autre grille (ShapeInvalid).
-  virtual std::expected<std::uint64_t, Refusal> scene_camera_start(
-      std::uint64_t /*flow_ticket*/, const kernels::SceneCameraRequest& /*request*/) {
-    return std::unexpected(Refusal{RefusalCode::FormatUnsupported, "scene_camera : absent de ce backend"});
-  }
-  virtual std::expected<std::optional<kernels::SceneCameraRefined>, Refusal> scene_camera_take(
-      std::uint64_t /*ticket*/) {
-    return std::unexpected(Refusal{RefusalCode::FormatUnsupported, "scene_camera : absent de ce backend"});
-  }
-  // Fondu local du mouvement (kernels/spec/motion_doubt.h) : motion tiré vers le fondu de masque fade selon
-  // la grille de doute (cols × rows poids, au plus kDoubtMaxCells de côté, posée sur motion.area), écrit dans
-  // out.flow et out.mask, de mêmes formes que motion.flow et motion.mask ; out.area et le reste ne sont pas
-  // lus. Refus : grille hors contrat, formes différentes, fade hors de [0, 1].
-  virtual std::expected<void, Refusal> motion_doubt(const Motion& /*motion*/,
-                                                    std::span<const std::uint8_t> /*weights*/, int /*cols*/,
-                                                    int /*rows*/, float /*fade*/, const Motion& /*out*/) {
-    return std::unexpected(Refusal{RefusalCode::FormatUnsupported, "motion_doubt : absent de ce backend"});
-  }
-  // Mouvement d'une caméra affine (kernels/spec/motion_camera.h) : le tri des paires de GMFSS fait un
-  // panoramique pur ou une paire impossible (caméra identité : le fondu) par le warp, sans réseau. Écrit dans
-  // out.flow et out.mask (FP16 1 × 4 et 1 × 1, mêmes plans), fenêtre out.area ; scale : pixels de la fenêtre
-  // par pixel de travail. Refus : formes, fenêtre hors des plans, scale ≤ 0, caméra non finie.
-  virtual std::expected<void, Refusal> motion_camera(const std::array<float, 6>& /*camera*/, float /*scale*/,
-                                                     const Motion& /*out*/) {
-    return std::unexpected(Refusal{RefusalCode::FormatUnsupported, "motion_camera : absent de ce backend"});
-  }
   // L'appareil répond-il encore (étape 11.5) ? Chaque file interrogée sans l'attendre ; DeviceLost quand le
   // contexte est perdu. RingStage le demande quand une image attend un slot depuis plus de 200 ms.
   virtual std::expected<void, Refusal> health() { return {}; }
@@ -424,14 +340,6 @@ class KernelOps {
   // attend les écritures en vol et rend le bloc ; à appeler avant de le libérer.
   virtual bool map_fences(std::span<std::byte> /*block*/) { return false; }
   virtual void unmap_fences(std::span<std::byte> /*block*/) {}
-  // Le même warp avec calques vers un slot RGB. job.out ne sert pas, le repli peut l'utiliser si le
-  // backend refuse FormatUnsupported avant d'attendre le slot. Un succès a signalé le slot sur la file.
-  virtual std::expected<void, Refusal> warp_layered_ring(const LayerJob& /*job*/, const Motion& /*motion*/,
-                                                         const Motion* /*previous*/, float /*t*/,
-                                                         bool /*poses*/, bool /*same_sources*/,
-                                                         const RingTarget& /*ring*/) {
-    return refuse(RefusalCode::FormatUnsupported, "warp_layered_ring : absent de ce backend");
-  }
   // Enfile les splats et la fusion native sur la même voie. Les caractéristiques peuvent rester dans
   // la zone du GridNet. FormatUnsupported signifie que l'appelant peut encore enchaîner les deux appels.
   virtual std::expected<void, Refusal> gmfss_fuse_splats(Engine& /*fusion*/,

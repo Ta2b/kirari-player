@@ -192,22 +192,6 @@ void hdr_page(PlaySettings& d, const SettingsChoices& choices) {
              i18n::tr("Gives more room to glows that stand out from their surroundings. Applies to playback "
                       "and export."),
              panel::Apply::Reload);
-  if (choices.tensor_cores) {
-    if (grid) panel::cell();
-    ImGui::BeginDisabled(!d.experimental.effect_glow);
-    ImGui::Checkbox(i18n::tr("Highlight effects using the scene map (test)"), &d.experimental.map_effects);
-    panel::tip(i18n::tr("Highlight effects using the scene map (test)"),
-               i18n::tr("Uses the NVIDIA optical-flow scene map to reserve more highlight range for effects "
-                        "during playback. Applies when a scene map is available."),
-               panel::Apply::Reload);
-    if (grid) panel::cell();
-    ImGui::Checkbox(i18n::tr("Guide moving glows (test)"), &d.experimental.guided_glows);
-    panel::tip(
-        i18n::tr("Guide moving glows (test)"),
-        i18n::tr("Confirms moving glows using NVIDIA optical flow when HDR is graded before interpolation."),
-        panel::Apply::Reload);
-    ImGui::EndDisabled();
-  }
   if (grid) panel::end_grid();
   ImGui::EndDisabled();
   if (ImGui::Button(i18n::tr("Defaults##hdr"))) {
@@ -217,8 +201,6 @@ void hdr_page(PlaySettings& d, const SettingsChoices& choices) {
     d.flash_guard = defaults.flash_guard;
     d.face_skin = defaults.face_skin;
     d.experimental.effect_glow = defaults.experimental.effect_glow;
-    d.experimental.map_effects = defaults.experimental.map_effects;
-    d.experimental.guided_glows = defaults.experimental.guided_glows;
   }
 }
 

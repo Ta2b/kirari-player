@@ -28,12 +28,19 @@ build() {  # build RÉF NOM
   git -C "$root" show "$1:src/media/shot_cutter.cpp" > "$work/$2/shot_cutter.cpp"
   local flux=()
   if grep -q 'probe_motion.h' "$work/$2/media/shot_cutter.h"; then
-    for f in probe_motion.h probe_flow.h; do git -C "$root" show "$1:src/media/$f" > "$work/$2/media/$f"; done
+    git -C "$root" show "$1:src/media/probe_motion.h" > "$work/$2/media/probe_motion.h"
+  fi
+  if git -C "$root" cat-file -e "$1:src/media/probe_flow_nvof.cpp" 2>/dev/null; then
+    git -C "$root" show "$1:src/media/probe_flow.h" > "$work/$2/media/probe_flow.h"
+    git -C "$root" show "$1:src/media/cuda_driver.h" > "$work/$2/media/cuda_driver.h"
+    git -C "$root" show "$1:src/media/cuda_driver.cpp" > "$work/$2/cuda_driver.cpp"
+    mkdir -p "$work/$2/nvof_cuda"
+    git -C "$root" show "$1:src/media/nvof_cuda/cuda.h" > "$work/$2/nvof_cuda/cuda.h"
     for f in probe_flow.cpp probe_flow_nvof.cpp; do git -C "$root" show "$1:src/media/$f" > "$work/$2/$f"; done
     # shellcheck disable=SC2207 # les options de pkg-config, mot à mot
-    flux=(-DKIRARI_BANC_FLUX -I"$root/src/media/nvof_cuda" -I"$root/third_party/nvidia-optical-flow"
+    flux=(-DKIRARI_BANC_FLUX -I"$work/$2/nvof_cuda" -I"$root/third_party/nvidia-optical-flow"
       $(pkg-config --cflags libavutil libavcodec) "$work/$2/probe_flow.cpp" "$work/$2/probe_flow_nvof.cpp"
-      "$root/src/media/cuda_driver.cpp" -ldl)
+      "$work/$2/cuda_driver.cpp" -ldl)
   fi
   g++ -std=c++23 -O2 -I"$work/$2" -I"$root/src" -o "$work/$2/banc" "$here/banc_coupes.cpp" \
     "$work/$2/shot_cutter.cpp" "$root/src/kernels/ref/frame_stats.cpp" "$root/src/kernels/ref/transfer.cpp" \

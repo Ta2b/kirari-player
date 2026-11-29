@@ -149,7 +149,6 @@ ce qui absorbe la demi-taille. Une place dans le budget de la calibration demand
   (calculs de forme, repliables à la taille fixée), Expand, CumSum, ReduceSum (la grille de base, construite
   depuis `flow * 0 + 1`), ReduceL2 et Abs. Tant qu'ils manquent, un autre moteur que TensorRT lit sans elle
   (une ligne au journal, une note dans le menu).
-- **Core ML** : pas essayé.
 - **Auto** : compter son coût dans la calibration (`auto_config`, `machine_calibration`).
 - **Dessins tenus** : une image identique à la précédente (un dessin tenu en deux ou en trois) pourrait reprendre
   la sortie de la précédente au lieu d'une passe : jusqu'à deux passes sur trois de moins en anime. Il faut

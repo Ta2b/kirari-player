@@ -1,5 +1,5 @@
-// Le modèle d'un interpolateur du système (prepare/onnx_blend.h) : l'interface de RIFE v2 que la
-// chaîne attend, la marque que le runtime reconnaît, et le fondu que l'interpréteur en calcule.
+// L'ONNX synthétique à l'interface RIFE v2 : l'interface, les métadonnées et le fondu calculé par
+// l'interpréteur.
 #include "prepare/onnx_blend.h"
 
 #include <cstddef>
@@ -8,19 +8,17 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include "gpu/ir/onnx_model.h"
-#include "gpu/system_interpolator.h"
 #include "kernels/spec/rife.h"
 #include "test_util.h"
 
 using namespace kirari::gpu::ir;
 
-TEST_CASE("onnx : modèle d'interpolateur à l'interface de RIFE v2, marqué", "[gpu_ir][onnx]") {
-  const std::vector<std::byte> bytes = kirari::prepare::blend_model(kirari::gpu::kSystemInterpolatorProducer,
-                                                                    kirari::gpu::kVideoToolboxFrameRate);
+TEST_CASE("onnx : modèle synthétique à l'interface de RIFE v2, marqué", "[gpu_ir][onnx]") {
+  const std::vector<std::byte> bytes = kirari::prepare::blend_model("kirari-test-blend", "1");
   auto model = onnx::read_onnx(bytes);
   REQUIRE(model);
-  CHECK(model->producer_name == kirari::gpu::kSystemInterpolatorProducer);
-  CHECK(model->producer_version == kirari::gpu::kVideoToolboxFrameRate);
+  CHECK(model->producer_name == "kirari-test-blend");
+  CHECK(model->producer_version == "1");
   const onnx::Graph& g = model->graph;
   REQUIRE(g.inputs.size() == 1);
   REQUIRE(g.outputs.size() == 1);

@@ -43,7 +43,6 @@ TEST_CASE("decoder_options : surfaces directes sous TensorRT seulement", "[app][
 #endif
 #if defined(__APPLE__)
   CHECK(vulkan.attempts.front() == media::HwApi::VideoToolbox);
-  CHECK(decoder_options("coreml", render, nullptr).attempts.front() == media::HwApi::VideoToolbox);
 #else
   CHECK(std::ranges::find(vulkan.attempts, media::HwApi::VideoToolbox) == vulkan.attempts.end());
 #endif

@@ -1,5 +1,9 @@
 # La carte de la scène (flux optique de NVIDIA)
 
+**Historique — version stable :** le runtime NVOF est retiré de la lecture et de la pré-analyse. Le chantier
+reste en développement séparé (`dev/nvof`). Les anciennes options et clés de réglage sont inactives.
+La suite décrit les essais d'avant ce retrait ; elle ne décrit plus la chaîne livrée.
+
 Étapes 2.2 et 2.3 du plan « Usages du flux optique matériel NVIDIA » (19 novembre 2026) : le flux de NVOF sert
 tel quel à décider, jamais à déplacer des pixels. Il est imprécis sur les mouvements rapides de l'anime (11 à
 45 pixels d'écart au-delà de 45 pixels de mouvement, mesure du 17 novembre) ; la carte ne dit donc que « ça

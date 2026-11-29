@@ -58,32 +58,25 @@ inline constexpr int kDefaultGmfssKeyFloor = 0;
 // Ce qui fait les images intermédiaires : RIFE (réseau, 4.25 ou 4.22 lite, avec ou sans garder les
 // poses), ou DistilDRBA (kernels/spec/distil_drba.h : un RIFE à trois images
 // entraîné à imiter DRBA, les poses gardées par le réseau lui-même, une image de retard), ou
-// l'interpolation d'Apple (VTFrameRateConversion de VideoToolbox, macOS 15.4, sous le backend Core
-// ML : gpu/system_interpolator.h), ou GMFSS Fortuna Union seul (upscale_gmfss.cpp, TensorRT seulement ; RIFE
+// GMFSS Fortuna Union seul (upscale_gmfss.cpp, TensorRT seulement ; RIFE
 // le remplace ailleurs ou sans ses graphes). Le mélange de RIFE et de GMFSS reste RIFE (gmfss_middle). Les
 // noms de l'ancien GMFSS (0.10.0) : « gmfss » se lit en RIFE, « gmfss_union » en GMFSS seul. La valeur
 // numérique n'est écrite nulle part : play.toml porte le nom.
 enum class MotionEngine : std::uint8_t { Rife, DistilDrba, Apple, Gmfss };
 inline constexpr int kMotionEngineCount = 4;
-// Proposé sur ce système : l'interpolation d'Apple sur un Mac seulement. play.toml garde le choix
-// partout ; ailleurs, la chaîne reprend RIFE.
-#if defined(__APPLE__)
-inline constexpr bool kAppleOffered = true;
-#else
-inline constexpr bool kAppleOffered = false;
-#endif
+// Apple n'est conservé que pour relire les anciens play.toml (interp_retired.h).
 constexpr bool offered(MotionEngine engine) {
-  return kAppleOffered || engine != MotionEngine::Apple;
+  return engine != MotionEngine::Apple;
 }
 std::string_view name(MotionEngine engine);   // « rife », la clé de play.toml
 std::string_view label(MotionEngine engine);  // « RIFE », pour le menu
 
 // Les modèles d'interpolation que montre le menu (docs/interpolation.md), par leur nom
-// : DistilDRBA v2 lite, RIFE 4.22 lite et RIFE 4.25 ; System : l'interpolation d'Apple, sur un Mac seulement.
+// : DistilDRBA v2 lite, RIFE 4.22 lite et RIFE 4.25.
 // Avec le natif de GMFSS (le défaut, interp_retired.h : gmfss_kept), RIFE 4.25 avec GMFSS union au milieu
 // des paires fortes, et GMFSS union seul. Les niveaux d'avant (4.25 lite, 4.26, GMFSS sous --no-gmfss-native)
 // se relisent sur le plus proche (interp_retired.h).
-enum class InterpLevel : std::uint8_t { DistilDrba, Rife422Lite, Rife425, GmfssMiddle, GmfssUnion, System };
+enum class InterpLevel : std::uint8_t { DistilDrba, Rife422Lite, Rife425, GmfssMiddle, GmfssUnion };
 inline constexpr std::string_view kRife422LiteFile = "rife_v4.22_lite.onnx";
 inline constexpr std::string_view kRife425File = "rife_v4.25.onnx";
 struct InterpChoice {
@@ -92,7 +85,7 @@ struct InterpChoice {
   std::string_view rife_model;  // vide hors RIFE
   bool gmfss_middle = false;    // RIFE avec GMFSS union au milieu des paires fortes (Élevé)
 };
-inline constexpr std::array<InterpChoice, 6> kInterpLevels{{
+inline constexpr std::array<InterpChoice, 5> kInterpLevels{{
     {.level = InterpLevel::DistilDrba, .engine = MotionEngine::DistilDrba, .rife_model = {}},
     {.level = InterpLevel::Rife422Lite, .engine = MotionEngine::Rife, .rife_model = kRife422LiteFile},
     {.level = InterpLevel::Rife425, .engine = MotionEngine::Rife, .rife_model = kRife425File},
@@ -101,7 +94,6 @@ inline constexpr std::array<InterpChoice, 6> kInterpLevels{{
      .rife_model = kRife425File,
      .gmfss_middle = true},
     {.level = InterpLevel::GmfssUnion, .engine = MotionEngine::Gmfss, .rife_model = {}},
-    {.level = InterpLevel::System, .engine = MotionEngine::Apple, .rife_model = {}},
 }};
 // Le choix d'un moteur et du modèle RIFE qu'il charge (le nom vide de play.toml déjà résolu) ; nullopt pour
 // un autre modèle RIFE seul, ou un moteur débranché. GMFSS au milieu des paires fortes est GmfssMiddle quel
@@ -215,15 +207,8 @@ struct ExperimentalSettings {
   bool gmflow_fast = false;
   bool gmfss_direct_splats = false;
   bool packed_warp = false;
-  bool fused_layers = false;
-  bool nvof_layer_guard = false;
   bool span_fp8_native_blocks = false;
   bool effect_glow = true;
-  bool map_effects = false;
-  bool guided_glows = false;
-  bool glow_guidance() const { return effect_glow && guided_glows; }
-
-  bool map_highlights() const { return effect_glow && map_effects; }
   bool operator==(const ExperimentalSettings&) const = default;
 };
 
@@ -275,13 +260,6 @@ struct PlaySettings {
   // (poses_kept), dont il est l'inverse. Éteint par défaut ; recharge la chaîne (l'étage lit cinq
   // images en avance).
   bool smooth_drawings = false;
-  // Interpolation par calques (layer_stage.h, docs/calques.md) : là où la carte de la scène voit du décor qui
-  // suit la caméra, l'image intermédiaire le reprend de a et b déplacées par la caméra au lieu du warp de
-  // RIFE. Plaque de décor : chaque source reprend son décor de la sortie de SPAN d'une image clé par plan.
-  // Les calques démarrent actifs. La plaque est désactivée par défaut à cause des contours fantômes.
-  // Les deux demandent la carte de la scène et rechargent la chaîne.
-  bool layers = true;
-  bool background_plate = false;
   // Échelle par paire (upscale_half.cpp) : une paire qui bouge fort, où RIFE passe à chaque instant, l'estime
   // sur une image deux fois plus petite que celle de RIFE, par un second moteur ; les autres paires ne
   // changent pas. Moins cher seulement, jamais plus grand. RIFE mouvement seulement. Essai, éteint par défaut

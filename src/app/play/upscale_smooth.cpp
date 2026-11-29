@@ -59,9 +59,6 @@ void UpscaleStage::smooth_advance(const DecodedFrame& frame, PairFacts& facts, b
   smooth_rank_ = rank;
   smooth_first_ = !last;
   smooth_second_ = last;
-  // La dernière paire va jusqu'à b, dessin nouveau pour la mesure des blocs (smooth_find_b) : le tri des
-  // paires (rife_triage.h) ne la tient ni ne la fond, comme les paires de tête.
-  if (last) facts.flow_triage = false;
 }
 
 std::expected<void, Refusal> UpscaleStage::smooth_decide(const DecodedFrame& frame,
@@ -149,7 +146,6 @@ std::expected<void, Refusal> UpscaleStage::span_smooth_b() {
   const std::array inputs{smooth_b_rgb()};
   std::array results{spanned_[span_ahead_buf_]->tensor()};
   auto ok = blame_stage(setup_.backend->enqueue(*setup_.engine, inputs, results), kSpanRefusalKey);
-  reuse_.plated[span_ahead_buf_] = false;  // SPAN seul, sans la plaque
   if (ok)
     ok = grade_spanned(span_ahead_buf_, smooth_b_, smooth_far_ ? smooth_far_debanded_ : ahead_.debanded);
   use_lane(back);

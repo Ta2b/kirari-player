@@ -184,7 +184,7 @@ struct PlaceboScreen::Impl {
   void take_snapshot(const pl_frame* image, const pl_frame& target, OutputSize out,
                      const ImDrawData* drawn_ui);
   // Ce que le masque des effets posait sur l'image de l'instantané (carte là ou non, part retenue).
-  void note_snapshot_effects(const std::string& name) const;
+  void note_snapshot_frame(const std::string& name) const;
   std::string device_choice;  // la carte préférée à l'ouverture (B37-01), lue par libplacebo
   std::shared_ptr<spdlog::logger> channel;
   SDL_Window* window = nullptr;
@@ -290,17 +290,9 @@ struct PlaceboScreen::Impl {
   // Avant chaque présentation, sur target_color : le grade en attente, le choix PQ ou SDR, KWin, puis la
   // publication au grade avant le warp.
   void ready_grade(const RingFrame* frame);
-  // Éclats HDR sur les seuls effets (effect_book.h) : le masque lissé de la paire montrée, posé dans le
-  // grade. Sans carte, il revient au neutre et le grade redevient celui d'aujourd'hui.
-  EffectFollower effects;
-  bool effects_on = false;
-  bool effects_refusal_noted = false;  // le refus de la passe du masque, journalisé une fois
-  EffectTally effects_tally;           // les images gradées à l'écran, une fois chacune (journal de fin)
-  std::int64_t effects_tally_pts = kNoPts;
   bool effects_view = false;  // --effect-mask-view : le grade peint le masque (GradeParams::fx_view)
   bool effects_glow = true;   // les lueurs vues dans l'image montent (GradeParams::fx_glow)
   int look_path_noted = -1;   // le chemin du look au journal (note_look_path) ; -1 : pas encore dit
-  void follow_effects(const ShowRequest& request);
   void take_frame_marks(const RingFrame* frame) {
     frame_debanded = frame != nullptr && frame->debanded;
     frame_graded = frame != nullptr && frame->graded;
@@ -370,9 +362,5 @@ struct PlaceboScreen::Impl {
   // Le profil GPU du grade : un échantillon uniforme sur toute la lecture au-delà de 2^20 images (A33-05).
   mutable core::SampleReservoir<std::uint32_t> grade_gpu_us{std::size_t{1} << 20};
 };
-
-// La ligne de fin des éclats sur les seuls effets (where : « écran », « grade avant le warp ») ; rien si
-// aucune image n'a eu de carte (pas de --scene-map, carte refusée, --no-effect-highlights).
-std::optional<std::string> effect_tally_line(std::string_view where, const EffectTally& tally);
 
 }  // namespace kirari::app::play

@@ -6,18 +6,6 @@
 
 namespace kirari::media {
 
-RhythmPair with_flow(RhythmPair pair, const FlowSummary& flow, int height) {
-  if (height < 1 || !std::isfinite(flow.shift_x) || !std::isfinite(flow.shift_y) ||
-      !std::isfinite(flow.residual) || !std::isfinite(flow.unmatched))
-    return pair;
-  const auto lines = static_cast<float>(height);
-  pair.flow = true;
-  pair.camera = std::hypot(flow.shift_x, flow.shift_y) / lines;
-  pair.drawing = std::max(flow.residual, 0.0F) / lines;
-  pair.unmatched = std::clamp(flow.unmatched, 0.0F, 1.0F);
-  return pair;
-}
-
 namespace {
 
 // Un bloc de la paire : son écart moyen |b − a| et sa luma moyenne la plus haute des deux images, en codes
@@ -79,17 +67,11 @@ std::optional<RhythmPair> rhythm_pair_of(std::span<const float> previous, std::s
 }
 
 bool held_pair(const RhythmPair& pair) {
-  if (pair.flow) return pair.drawing < rhythm::kHeldDrawing && pair.camera < rhythm::kHeldCamera;
   return pair.changed < rhythm::kHeldChanged;
 }
 
 bool strong_pair(const RhythmPair& pair) {
-  if (held_pair(pair)) return false;
-  if (pair.flow && (pair.drawing >= rhythm::kStrongDrawing || pair.unmatched >= rhythm::kStrongUnmatched))
-    return true;
-  // Sans le flux, un grand changement ; avec lui, un panoramique change toute l'image sans être fort : seuls
-  // les dessins comptent.
-  return !pair.flow && pair.changed >= rhythm::kStrongChanged;
+  return !held_pair(pair) && pair.changed >= rhythm::kStrongChanged;
 }
 
 float drawing_cadence(const ShotRhythm& rhythm) {
@@ -107,28 +89,16 @@ void RhythmTotals::add(const RhythmPair& pair) {
   if (!held) changed_ += pair.changed;
   grain_ += pair.grain;
   still_ += 1.0 - pair.changed;
-  if (pair.flow) {
-    ++flow_;
-    camera_ += pair.camera;
-    drawing_ += pair.drawing;
-    unmatched_ += pair.unmatched;
-  }
 }
 
 ShotRhythm RhythmTotals::rhythm() const {
-  ShotRhythm out{.pairs = pairs_, .held = held_, .strong = strong_, .flow_pairs = flow_};
+  ShotRhythm out{.pairs = pairs_, .held = held_, .strong = strong_};
   if (pairs_ == 0) return out;
   const auto n = static_cast<double>(pairs_);
   const std::uint32_t drawn = pairs_ - held_;
   out.changed = drawn > 0 ? static_cast<float>(changed_ / drawn) : 0.0F;
   out.grain = static_cast<float>(grain_ / n);
   out.still = static_cast<float>(still_ / n);
-  if (flow_ > 0) {
-    const auto f = static_cast<double>(flow_);
-    out.camera = static_cast<float>(camera_ / f);
-    out.drawing = static_cast<float>(drawing_ / f);
-    out.unmatched = static_cast<float>(unmatched_ / f);
-  }
   return out;
 }
 

@@ -83,9 +83,6 @@ struct EnginesHere {
   // Le système dont l'écran propose les moteurs : celui de l'hôte, ou celui qu'un test vérifie.
   core::Os os = core::kHostOs;
   bool tensorrt = false;  // backend kirari_backend_tensorrt trouvé
-  bool zml = false;
-  std::vector<core::EngineId> experimental;
-  bool coreml = false;  // kirari_backend_coreml (Mac : le moteur Metal de l'écran)
   std::vector<EngineDownload> downloads;
 };
 
@@ -150,7 +147,7 @@ core::Settings without_engine(core::Settings settings, core::EngineId id);
 // id fait partie des moteurs choisis à l'écran de bienvenue.
 bool chosen(const core::Settings& settings, core::EngineId id);
 
-// Les bibliothèques de backend à essayer, dans l'ordre : celles de TensorRT et de Core ML seulement si
+// Les bibliothèques de backend à essayer, dans l'ordre : celles de TensorRT seulement si
 // leur moteur a été choisi, Vulkan restant le recours.
 std::vector<std::filesystem::path> backends_within(std::span<const std::filesystem::path> candidates,
                                                    const core::Settings& engines);
