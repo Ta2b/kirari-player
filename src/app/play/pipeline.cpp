@@ -565,8 +565,8 @@ std::vector<std::string> Pipeline::describe() const {
   lines.push_back(std::format("{} {}x{} ({})", track_text("video", video_track_), video_track_.width,
                               video_track_.height, decoder_api_));
   if (video_track_.decoded_crop())
-    lines.front() += std::format(" ; recadrage de décodage {}x{}", video_track_.decoded_width(),
-                                 video_track_.decoded_height());
+    lines.front() +=
+        i18n::tr_format("; decoder crop {}x{}", video_track_.decoded_width(), video_track_.decoded_height());
   lines.push_back(audio_track_ ? track_text("audio", *audio_track_) : i18n::tr("audio: none, host clock"));
   lines.push_back(subtitle_track_ ? track_text("subtitles", *subtitle_track_) : i18n::tr("subtitles: none"));
   return lines;
