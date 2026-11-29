@@ -6,6 +6,18 @@ cache local historique → plan livré et compatible → construction locale →
 `--debug --trt-cache-only` interdit la construction TensorRT même quand `trtexec` est installé ; les
 chemins CUDA natifs et Vulkan gardent leur comportement. Sans cette option, le constructeur reste autorisé.
 
+Lors d'une construction locale, TensorRT 11 peut sérialiser un plan beaucoup plus grand que ses vrais
+poids, surtout si certaines tactiques ne sont pas encore dans le timing cache. Pour la fusion GMFSS
+1920 × 1152 t2 identifiée par ses octets, sur la configuration qualifiée RTX 4070 Ti / TensorRT 11.3 /
+Linux, le constructeur chauffe donc son cache de travail sous le verrou GPU sans écrire le premier plan,
+puis sérialise le moteur avec ce cache.
+Il garde le même modèle, le même runtime, les mêmes options et vérifie les rapports de couches quand les deux
+sont disponibles. Un échec, une annulation, un changement de modèle ou un plan final disproportionné et presque
+entièrement nul n'est pas publié. Le cache persistant antérieur et les plans signés valides restent intacts.
+Les plans déjà présents ne sont ni reconstruits ni modifiés. Les autres graphes et configurations conservent
+la construction historique : certaines tactiques RIFE peuvent changer entre les deux passages, donc ce
+contournement ne doit pas être généralisé sans qualification propre à chaque cas.
+
 Le nom `kirari-prebuilt-v1-<sha256>.engine` décrit le modèle et ses poids, la forme et la recette,
 les formats et réglages de construction, CUDA et TensorRT (dont le build du runtime chargé), le
 constructeur attendu et sa version de commande, l'OS/architecture hôte, le nom CUDA exact et le SM.

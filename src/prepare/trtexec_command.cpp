@@ -149,8 +149,8 @@ std::filesystem::path layer_info_for(const std::filesystem::path& engine) {
 
 std::vector<std::string> trtexec_arguments(const TrtexecPaths& paths, std::string_view command_settings,
                                            int cuda_device) {
-  std::vector<std::string> args{"--onnx=" + ansi_safe_path(paths.onnx),
-                                "--saveEngine=" + ansi_safe_path(paths.engine)};
+  std::vector<std::string> args{"--onnx=" + ansi_safe_path(paths.onnx)};
+  if (!paths.engine.empty()) args.push_back("--saveEngine=" + ansi_safe_path(paths.engine));
   if (cuda_device >= 0) args.push_back(std::format("--device={}", cuda_device));
   for (auto&& word : std::views::split(command_settings, ' ')) {
     if (!word.empty()) args.emplace_back(word.begin(), word.end());

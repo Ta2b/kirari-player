@@ -3,6 +3,8 @@
 // de sortie et place libre dans le refus, aucun moteur incomplet publié.
 #include "prepare/builder.h"
 
+#include <algorithm>
+#include <array>
 #include <cctype>
 #include <charconv>
 #include <chrono>
@@ -10,6 +12,7 @@
 #include <format>
 #include <fstream>
 #include <iterator>
+#include <limits>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -282,13 +285,13 @@ std::expected<gpu::Artifact, Refusal> TrtexecBuilder::build(const gpu::ModelSpec
   }
 
   report(progress, 0.0F, "Preparing");
-  // Le détenteur de la clé attend le GPU (kMaxLockWait au plus) puis lance trtexec, deux fois au pire (le
-  // nouvel essai sans timing cache) ; une minute de plus pour la vérification et la publication (A05-02,
-  // B05-07).
+  // Le détenteur de la clé attend le GPU (kMaxLockWait au plus) puis lance trtexec : un nouvel essai
+  // sans timing cache et éventuellement une sérialisation chaude. Une minute de plus pour la vérification
+  // et la publication (A05-02, B05-07).
   const CacheEntry entry{
       .destination = plan->engine,
-      .max_wait = std::chrono::duration_cast<std::chrono::milliseconds>(kMaxLockWait + 2 * config_.timeout +
-                                                                        std::chrono::minutes(1)),
+      .max_wait = std::chrono::duration_cast<std::chrono::milliseconds>(
+          kMaxLockWait + config_.maximum_build_attempts() * config_.timeout + std::chrono::minutes(1)),
       .on_wait = [&progress] { report(progress, 0.0F, "Waiting for another build of this engine"); }};
   bool built_locally = false;
   auto produced = produce_once(
@@ -437,8 +440,8 @@ std::optional<Refusal> runtime_mismatch(const std::string& reported_version, con
 // Après une construction réussie : le moteur est écrit, et le modèle n'a pas changé depuis son hachage.
 std::optional<Refusal> built_mismatch(const fs::path& output, const gpu::ModelSpec& model,
                                       const ModelSource& source, const std::string& input_name,
-                                      const fs::path& log_file) {
-  if (!is_published(output))
+                                      const fs::path& log_file, bool engine_expected = true) {
+  if (engine_expected && !is_published(output))
     return Refusal{RefusalCode::BuilderFailed,
                    "trtexec a réussi sans écrire de moteur ; journal : " + utf8_path(log_file)};
   auto after = read_model(model, input_name);
@@ -447,6 +450,134 @@ std::optional<Refusal> built_mismatch(const fs::path& output, const gpu::ModelSp
     return Refusal{RefusalCode::ModelMismatch,
                    utf8_path(model.onnx_path) + " a changé pendant la construction"};
   return std::nullopt;
+}
+
+// Un plan anormalement grand et presque entièrement nul ressemble au gonflement du plan à cache froid.
+// N'inspecter que quelques blocs régulièrement espacés : la garde n'ajoute pas une relecture de plusieurs
+// Gio.
+bool disproportionate_zero_plan(const fs::path& path, const gpu::ModelSpec& model,
+                                const ModelSource& source) {
+  std::error_code error;
+  const auto size = fs::file_size(path, error);
+  constexpr std::uintmax_t kLargePlan = std::uintmax_t{512} << 20U;
+  if (error || size < kLargePlan) return false;
+  std::uintmax_t source_bytes = source.graph.size();
+  for (const auto& location : source.summary.external_locations) {
+    const auto bytes = fs::file_size(model.onnx_path.parent_path() / path_from_utf8(location), error);
+    if (error || bytes > std::numeric_limits<std::uintmax_t>::max() - source_bytes) return false;
+    source_bytes += bytes;
+  }
+  if (size / 4 <= source_bytes) return false;
+  std::ifstream file(path, std::ios::binary);
+  if (!file) return false;
+  constexpr std::size_t kSamples = 16, kBytes = 64U * 1024U;
+  std::array<char, kBytes> block{};
+  std::size_t zeros = 0;
+  for (std::size_t i = 0; i < kSamples; ++i) {
+    const auto offset = (size - kBytes) / (kSamples + 1) * (i + 1);
+    file.seekg(static_cast<std::streamoff>(offset));
+    if (!file.read(block.data(), static_cast<std::streamsize>(block.size()))) return false;
+    zeros += static_cast<std::size_t>(std::ranges::count(block, '\0'));
+  }
+  return zeros * 100 >= kSamples * kBytes * 90;
+}
+
+std::optional<std::string> layer_report(const fs::path& path) {
+  std::ifstream in(path, std::ios::binary);
+  if (!in) return std::nullopt;
+  std::string text{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
+  return text.empty() ? std::nullopt : std::make_optional(std::move(text));
+}
+
+struct AttemptState {
+  bool cache_complaint = false;
+  std::string reported_version;
+};
+
+std::expected<void, Refusal> run_attempt(const ProcessSpec& spec, const BuildPlan& plan,
+                                         const TrtexecConfig& config, gpu::Progress& progress,
+                                         spdlog::logger& log, AttemptState& state, std::ios::openmode mode,
+                                         bool final_pass) {
+  std::ofstream log_file(plan.log_file, mode);
+  state.reported_version.clear();  // chaque processus doit annoncer son propre runtime
+  TrtexecProgress parsed;
+  std::optional<std::string> selected;  // la carte où trtexec dit construire
+  gpu::Progress phase{.report =
+                          [&](float fraction, const std::string& stage) {
+                            const float mapped = !config.prewarm_cache ? fraction
+                                                 : final_pass          ? 0.85F + 0.15F * fraction
+                                                                       : 0.85F * fraction;
+                            report(progress, mapped, stage);
+                          },
+                      .stop = progress.stop};
+  if (config.prewarm_cache)
+    log_file << (final_pass ? "[kirari] sérialisation à cache chaud\n"
+                            : "[kirari] préchauffage sans écrire de moteur\n");
+  auto exit = run_process(
+      spec,
+      [&](std::string_view line) {
+        read_trtexec_line(line, {.log_file = log_file,
+                                 .parsed = parsed,
+                                 .selected = selected,
+                                 .cache_complaint = state.cache_complaint,
+                                 .reported_version = state.reported_version,
+                                 .progress = phase});
+      },
+      progress.stop);
+  if (!exit) {
+    log_file << "[kirari] " << exit.error().detail << '\n';
+    return std::unexpected(exit.error());
+  }
+  log_file << "[kirari] trtexec : " << describe(*exit) << '\n';
+  log_file.flush();
+  if (!log_file)
+    log.warn("journal {} illisible ou incomplet (droits ou disque plein, voir la place libre)",
+             utf8_path(plan.log_file));
+  if (auto wrong = wrong_device(selected, config.device.name)) {
+    log_file << "[kirari] " << wrong->detail << '\n';
+    return std::unexpected(std::move(*wrong));
+  }
+  auto verdict = judge(*exit, parsed, plan, config.timeout);
+  if (!verdict) log_file << "[kirari] " << verdict.error().detail << '\n';
+  return verdict;
+}
+
+std::expected<void, Refusal> check_warm_plan(const fs::path& output, const fs::path& prewarm_layers,
+                                             const fs::path& staged_layers, const gpu::ModelSpec& model,
+                                             const ModelSource& source, const BuildPlan& plan,
+                                             spdlog::logger& log) {
+  const auto first = layer_report(prewarm_layers), second = layer_report(staged_layers);
+  if (first && second && *first != *second)
+    return std::unexpected(
+        Refusal{RefusalCode::BuilderFailed, "TensorRT : tactiques ou formats modifiés après préchauffage"});
+  if (!first || !second) log.warn("{} {} : rapport de préchauffage incomplet", model.id, plan.label);
+  if (disproportionate_zero_plan(output, model, source))
+    return std::unexpected(
+        Refusal{RefusalCode::BuilderFailed, "TensorRT : plan disproportionné malgré le timing cache chaud"});
+  return {};
+}
+
+std::expected<void, Refusal> serialize_warm(const ProcessSpec& spec, const BuildPlan& plan,
+                                            const TrtexecConfig& config, const gpu::ModelSpec& model,
+                                            const ModelSource& source, const fs::path& output,
+                                            const fs::path& staged_cache, const fs::path& prewarm_layers,
+                                            const fs::path& staged_layers, gpu::Progress& progress,
+                                            spdlog::logger& log, AttemptState& state) {
+  if (progress.stop.stop_requested())
+    return std::unexpected(Refusal{RefusalCode::Cancelled, "construction annulée après préchauffage"});
+  if (!is_published(staged_cache))
+    return std::unexpected(Refusal{RefusalCode::BuilderFailed, "préchauffage TensorRT sans timing cache"});
+  if (auto replaced = trtexec_replaced(config)) return std::unexpected(std::move(*replaced));
+  report(progress, 0.85F, "Preparing");
+  if (progress.stop.stop_requested())
+    return std::unexpected(Refusal{RefusalCode::Cancelled, "construction annulée après préchauffage"});
+  auto built = run_attempt(spec, plan, config, progress, log, state, std::ios::app, true);
+  if (!built) return built;  // ne jamais relancer la sérialisation sans cache
+  if (auto other = runtime_mismatch(state.reported_version, config.runtime, plan.log_file))
+    return std::unexpected(std::move(*other));
+  if (auto changed = built_mismatch(output, model, source, config.input_name, plan.log_file))
+    return std::unexpected(std::move(*changed));
+  return check_warm_plan(output, prewarm_layers, staged_layers, model, source, plan, log);
 }
 
 }  // namespace
@@ -460,7 +591,9 @@ std::expected<void, Refusal> TrtexecBuilder::run(const BuildPlan& plan, const gp
   if (auto replaced = trtexec_replaced(config_)) return std::unexpected(std::move(*replaced));
   const fs::path staged_cache = output.parent_path() / "timing.cache";
   const fs::path staged_layers = output.parent_path() / "layers.json";
-  if (auto unreachable = unreachable_refusal({model.onnx_path, output, staged_layers, staged_cache}))
+  const fs::path prewarm_layers = output.parent_path() / "prewarm.layers.json";
+  if (auto unreachable =
+          unreachable_refusal({model.onnx_path, output, staged_layers, staged_cache, prewarm_layers}))
     return std::unexpected(std::move(*unreachable));
   const bool cached = stage_timing_cache(timing_cache, staged_cache, *log_);
   // Un cache persistant qu'on n'a pas pu copier (fichier tenu par un antivirus) n'est pas remplacé par celui
@@ -478,45 +611,22 @@ std::expected<void, Refusal> TrtexecBuilder::run(const BuildPlan& plan, const gp
                                 plan.command.kept, config_.cuda_device),
       .timeout = config_.timeout,
   };
-  log_->info("{} {} : construction de {}", model.id, plan.label, plan.engine_file);
-  // Une ligne d'erreur de trtexec qui parle du cache : le cache est alors le coupable probable (B05-03).
-  bool cache_complaint = false;
-  std::string
-      reported_version;  // « v110300 » de la ligne RUNNING : le TensorRT que trtexec a chargé (C05-10)
-  // Un essai de trtexec, son journal ajouté à celui du moteur (vidé au premier).
-  const auto attempt = [&](std::ios::openmode mode) -> std::expected<void, Refusal> {
-    std::ofstream log_file(plan.log_file, mode);
-    TrtexecProgress parsed;
-    std::optional<std::string> selected;  // la carte où trtexec dit construire
-    auto exit = run_process(
-        spec,
-        [&](std::string_view line) {
-          read_trtexec_line(line, {.log_file = log_file,
-                                   .parsed = parsed,
-                                   .selected = selected,
-                                   .cache_complaint = cache_complaint,
-                                   .reported_version = reported_version,
-                                   .progress = progress});
-        },
-        progress.stop);
-    if (!exit) {
-      log_file << "[kirari] " << exit.error().detail << '\n';
-      return std::unexpected(exit.error());
-    }
-    log_file << "[kirari] trtexec : " << describe(*exit) << '\n';
-    log_file.flush();
-    if (!log_file)
-      log_->warn("journal {} illisible ou incomplet (droits ou disque plein, voir la place libre)",
-                 utf8_path(plan.log_file));
-    if (auto wrong = wrong_device(selected, config_.device.name)) {
-      log_file << "[kirari] " << wrong->detail << '\n';
-      return std::unexpected(std::move(*wrong));
-    }
-    auto verdict = judge(*exit, parsed, plan, config_.timeout);
-    if (!verdict) log_file << "[kirari] " << verdict.error().detail << '\n';
-    return verdict;
+  const ProcessSpec prewarm_spec{
+      .program = config_.trtexec,
+      .args = trtexec_arguments(
+          {.onnx = model.onnx_path, .engine = {}, .timing_cache = staged_cache, .layer_info = prewarm_layers},
+          plan.command.kept, config_.cuda_device),
+      .timeout = config_.timeout,
   };
-  auto built = attempt(std::ios::trunc);
+  const bool prewarm = config_.prewarm_cache;
+  const ProcessSpec& first_spec = prewarm ? prewarm_spec : spec;
+  log_->info("{} {} : construction de {}", model.id, plan.label, plan.engine_file);
+  AttemptState state;
+  const auto attempt = [&](const ProcessSpec& attempt_spec, std::ios::openmode mode,
+                           bool final_pass) -> std::expected<void, Refusal> {
+    return run_attempt(attempt_spec, plan, config_, progress, *log_, state, mode, final_pass);
+  };
+  auto built = attempt(first_spec, std::ios::trunc, false);
   // Le timing cache persistant n'est remplacé qu'après une réussite : s'il fait échouer ou planter trtexec
   // (abîmé, écrit par un autre build), chaque construction sur ce GPU échouerait. Un échec ou un plantage
   // avec lui se refait une fois sans lui, sur les deux systèmes (sous Windows un abort() sort en code 3, sous
@@ -528,28 +638,42 @@ std::expected<void, Refusal> TrtexecBuilder::run(const BuildPlan& plan, const gp
     const RefusalCode first = built.error().code;
     // Une plainte qui nomme le cache l'accuse tout de suite ; un plantage seul peut venir du pilote, d'un TDR
     // ou de la mémoire : le cache n'est écarté qu'au deuxième plantage de suite (C05-07).
-    cache_suspect = cache_complaint || (first == RefusalCode::BuilderCrashed && second_strike(timing_cache));
+    cache_suspect =
+        state.cache_complaint || (first == RefusalCode::BuilderCrashed && second_strike(timing_cache));
     log_->warn("{} {} : trtexec a échoué avec le timing cache {} ({}), nouvel essai sans lui", model.id,
                plan.label, utf8_path(timing_cache.filename()), name(first));
     std::error_code removed;
     fs::remove(staged_cache, removed);
+    // Ne jamais utiliser le rapport laissé par le préchauffage en échec comme témoin du nouvel essai.
+    if (prewarm) {
+      if (!removed) fs::remove(prewarm_layers, removed);
+      if (removed)
+        return std::unexpected(
+            Refusal{RefusalCode::FileUnwritable, "TensorRT : impossible de nettoyer le préchauffage échoué"});
+    }
     report(progress, 0.0F, "Preparing");
-    built = attempt(std::ios::app);
+    built = attempt(first_spec, std::ios::app, false);
     // Réussite sans le cache : un plantage ou une plainte sur le cache l'accuse ; un échec d'une autre sorte
     // (mémoire du GPU, pilote) est passager, et l'ancien cache, riche de toutes les mesures, reste.
     replace_cache = cache_suspect;
   }
   if (!built) return built;
-  if (cached && !cache_suspect && replace_cache) clear_strike(timing_cache);
   // trtexec peut charger un autre libnvinfer que le lecteur (LD_LIBRARY_PATH d'un autre outil CUDA, TensorRT
   // du système) : son plan serait refusé au chargement, à chaque ouverture, sans dire pourquoi (C05-10).
-  if (auto other = runtime_mismatch(reported_version, config_.runtime, plan.log_file))
+  if (auto other = runtime_mismatch(state.reported_version, config_.runtime, plan.log_file))
     return std::unexpected(std::move(*other));
-  if (auto changed = built_mismatch(output, model, source, config_.input_name, plan.log_file))
+  if (auto changed = built_mismatch(output, model, source, config_.input_name, plan.log_file, !prewarm))
     return std::unexpected(std::move(*changed));
+  if (prewarm) {
+    if (auto warm = serialize_warm(spec, plan, config_, model, source, output, staged_cache, prewarm_layers,
+                                   staged_layers, progress, *log_, state);
+        !warm)
+      return warm;
+  }
   if (check_) {
     if (auto usable = check_(output); !usable) return usable;
   }
+  if (cached && !cache_suspect && replace_cache) clear_strike(timing_cache);
   if (replace_cache) {
     if (cache_suspect) set_aside_bad_cache(timing_cache, *log_);
     keep_timing_cache(staged_cache, timing_cache, *log_);

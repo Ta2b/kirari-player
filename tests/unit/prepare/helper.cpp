@@ -63,6 +63,25 @@ int fake_trtexec(std::string_view mode, const std::vector<std::string>& args) {
   std::error_code cache_error;
   const bool has_cache =
       fs::exists(timing_cache, cache_error) && fs::file_size(timing_cache, cache_error) > 0;
+  if (mode == "prewarm-needed" && !engine.empty() && !has_cache) {
+    say("[E] Error[4]: plan froid disproportionné");
+    say("&&&& FAILED TensorRT.trtexec [TensorRT v110300] [b99]");
+    return 1;
+  }
+  if (mode == "prewarm-final-fail" && !engine.empty()) {
+    std::ofstream(engine, std::ios::binary) << "plan incomplet";
+    say("&&&& FAILED TensorRT.trtexec [TensorRT v110300] [b99]");
+    return 1;
+  }
+  if (mode == "prewarm-bad-cache" && engine.empty() && has_cache) {
+    // Le processus peut laisser un rapport de la tentative qui vient d'échouer.
+    const fs::path layers = value_of(args, "--exportLayerInfo=");
+    if (!layers.empty())
+      std::ofstream(layers) << R"j({"Layers":[{"Name":"perime","LayerType":"CaskConvolution"}]})j";
+    say("[E] Error[6]: Could not deserialize timing cache");
+    say("&&&& FAILED TensorRT.trtexec [TensorRT v110300] [b99]");
+    return 1;
+  }
   if (mode == "crash-with-cache" && has_cache) std::abort();
   if (mode == "fail-with-cache" && has_cache) {  // panne passagère : ne parle pas du cache
     say("[10/18/2026-15:29:26] [E] Error[2]: out of memory");
@@ -89,15 +108,22 @@ int fake_trtexec(std::string_view mode, const std::vector<std::string>& args) {
   if (mode == "mutate") append_line(value_of(args, "--onnx="), "octets ajoutés pendant la construction");
   say("[I] [TRT] Total Activation Memory: 1024 bytes");
   say("[I] [TRT] Engine generation completed in 0.01 seconds.");
-  {
+  if (!engine.empty()) {
     std::ofstream out(engine, std::ios::binary);
     if (mode != "empty") out << "moteur factice pour " << value_of(args, "--onnx=");
   }
-  append_line(timing_cache, "passe");  // le cache reçu, plus les temps de cette construction
-  if (const fs::path layers = value_of(args, "--exportLayerInfo="); !layers.empty() && mode != "no-layers") {
-    std::ofstream(layers) << R"j({"Layers": [{"Name": "input", "LayerType": "Reformat"},
+  if (mode == "prewarm-bloated" && !engine.empty()) fs::resize_file(engine, std::uintmax_t{600} << 20U);
+  if (mode != "prewarm-missing-cache")
+    append_line(timing_cache, "passe");  // le cache reçu, plus les temps de cette construction
+  if (const fs::path layers = value_of(args, "--exportLayerInfo=");
+      !layers.empty() && mode != "no-layers" && !(mode == "prewarm-bad-cache" && engine.empty())) {
+    if (mode == "prewarm-changed-inspector" && !engine.empty()) {
+      std::ofstream(layers) << R"j({"Layers":[{"Name":"different","LayerType":"CaskConvolution"}]})j";
+    } else {
+      std::ofstream(layers) << R"j({"Layers": [{"Name": "input", "LayerType": "Reformat"},
  {"Name": "/conv1/Conv + PWN(/act/PRelu)", "LayerType":"CaskConvolution"},
  {"Name": "output", "LayerType" : "Reformat"}], "Bindings": ["input", "output"]})j";
+    }
   }
   say("[I] Engine built in 0.02 sec.");
   say("&&&& PASSED TensorRT.trtexec [TensorRT v110300] [b99]");
