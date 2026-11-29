@@ -23,6 +23,30 @@ namespace {
 using native_mix::Eval;
 using native_mix::Options;
 
+TEST_CASE("GMFSS : verdict de mélange strict, adapté aux têtes du réseau", "[gpu][gmfss_mix]") {
+  const gmfss_mix::Hint hint{.options = {gmfss_mix::kF16, gmfss_mix::kHeadF32}, .db = 64.8125};
+  const auto text = gmfss_mix::hint_text(hint);
+  const auto parsed = gmfss_mix::parse_hint(text, {true, true});
+  REQUIRE(parsed);
+  CHECK(parsed->options == hint.options);
+  CHECK(parsed->db == hint.db);
+  CHECK_FALSE(gmfss_mix::parse_hint(text, {true, false}));
+  CHECK_FALSE(gmfss_mix::parse_hint(text, {true}));
+  CHECK_FALSE(gmfss_mix::parse_hint(text + "autre\n", {true, true}));
+  CHECK_FALSE(gmfss_mix::parse_hint("kirari-gmfss-mix 1\ndb nan\noptions 0 1\n", {true, true}));
+  CHECK_FALSE(gmfss_mix::parse_hint("kirari-gmfss-mix 1\ndb 64\noptions 0 4\n", {true, true}));
+  CHECK_FALSE(gmfss_mix::parse_hint("kirari-gmfss-mix 1\ndb 64\noptions 0\n", {true, true}));
+}
+
+TEST_CASE("GMFSS : un verdict gardé ne dispense ni du seuil ni du gain mesuré", "[gpu][gmfss_mix]") {
+  const gmfss_mix::Hint hint{.options = {gmfss_mix::kF16}, .db = 64.0};
+  CHECK(gmfss_mix::hint_holds(hint, 45.0, 63.0, 25.0, 24.0));
+  CHECK_FALSE(gmfss_mix::hint_holds(hint, 45.0, 62.99, 25.0, 24.0));
+  CHECK_FALSE(gmfss_mix::hint_holds(hint, 64.0, 63.5, 25.0, 24.0));
+  CHECK_FALSE(gmfss_mix::hint_holds(hint, 45.0, 64.0, 25.0, 24.6));
+  CHECK_FALSE(gmfss_mix::hint_holds(hint, 45.0, std::numeric_limits<double>::quiet_NaN(), 25.0, 24.0));
+}
+
 constexpr double kInf = std::numeric_limits<double>::infinity();
 
 // Une chaîne simulée de deux morceaux, un groupe de pic 1 : effect[p][o], l'erreur quadratique d'une option

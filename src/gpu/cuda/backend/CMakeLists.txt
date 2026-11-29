@@ -179,6 +179,22 @@ string(SHA256 kirari_rife_native_digest "${kirari_rife_native_digest}")
 string(SUBSTRING "${kirari_rife_native_digest}" 0 16 kirari_rife_native_digest)
 set_property(SOURCE tensorrt_rife_fused.cpp APPEND PROPERTY
   COMPILE_DEFINITIONS KIRARI_RIFE_NATIVE_SOURCES="${kirari_rife_native_digest}")
+# Le choix de précision GMFSS est un indice local, spécifique aux sources de ses noyaux et essais.
+file(GLOB kirari_gmfss_native_files CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/gmfss_*"
+  "${CMAKE_CURRENT_SOURCE_DIR}/gmflow_*" "${CMAKE_CURRENT_SOURCE_DIR}/native_mix*"
+  "${CMAKE_CURRENT_SOURCE_DIR}/native_sums*" "${CMAKE_CURRENT_SOURCE_DIR}/rife_native*"
+  "${CMAKE_CURRENT_SOURCE_DIR}/conv_stream*" "${CMAKE_CURRENT_SOURCE_DIR}/tensorrt_gmfss_*"
+  "${PROJECT_SOURCE_DIR}/src/prepare/gmfss_*")
+list(SORT kirari_gmfss_native_files)
+set(kirari_gmfss_native_digest "${CMAKE_CXX_COMPILER_VERSION}|${CMAKE_CUDA_COMPILER_VERSION}|${CMAKE_CUDA_ARCHITECTURES}")
+foreach(file ${kirari_gmfss_native_files})
+  file(SHA256 "${file}" kirari_file_digest)
+  string(APPEND kirari_gmfss_native_digest "${kirari_file_digest}")
+  set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${file}")
+endforeach()
+string(SHA256 kirari_gmfss_native_digest "${kirari_gmfss_native_digest}")
+set_property(SOURCE gmfss_trial.cpp APPEND PROPERTY
+  COMPILE_DEFINITIONS KIRARI_GMFSS_NATIVE_SOURCES="${kirari_gmfss_native_digest}")
 set_target_properties(kirari_backend_tensorrt PROPERTIES
   PREFIX "" CXX_VISIBILITY_PRESET hidden VISIBILITY_INLINES_HIDDEN ON)
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")

@@ -72,7 +72,8 @@ class GmfssFusedEngine final : public Engine {
   // l'essai n'a pas pu tourner (le moteur entier reste).
   std::expected<std::vector<std::string>, Refusal> try_native(
       const prepare::GmfssGrid& grid, const std::shared_ptr<SharedActivations>& shared, double min_db,
-      const std::array<RifeNativePiece, 4>* ifnet, bool direct_splats);
+      const std::array<RifeNativePiece, 4>* ifnet, bool direct_splats,
+      const std::filesystem::path& hint_path = {});
   bool native() const { return native_on_; }
 
  private:

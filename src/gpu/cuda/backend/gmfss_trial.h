@@ -10,9 +10,12 @@
 #include <cuda_fp16.h>
 #include <cuda_runtime_api.h>
 #include <expected>
+#include <filesystem>
 #include <format>
 #include <functional>
+#include <span>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -129,10 +132,18 @@ struct Outcome {
 // Écart de deux sorties FP16. Toute valeur non finie invalide la comparaison.
 double output_db(const std::vector<__half>& reference, const std::vector<__half>& candidate);
 
+// Fichier du choix de précision par carte, pilote, runtime, sources natives, plans et recette exacts.
+// Chemin vide si l'identité ne peut pas être établie ou si un forçage de banc est actif.
+std::filesystem::path mix_hint_path(const std::filesystem::path& cache, const cudaDeviceProp& device,
+                                    int driver, int runtime, std::string_view artifact,
+                                    const std::filesystem::path& manifest, std::span<const std::string> plans,
+                                    std::string_view route, double min_db);
+
 // Une référence TensorRT, puis le natif f32 (la base) ; le temps seul de chaque option de chaque morceau ; le
 // mélange le plus rapide dont chaque sortie tient min_db contre TensorRT (native_mix.h), gardé s'il bat
 // TensorRT d'au moins gmfss_mix::kMinGain sur une passe entière. tuning : les secondes du réglage. Refus :
 // l'essai n'a pas pu tourner.
-std::expected<Outcome, Refusal> try_mix(const Unit& unit, double min_db, double tuning);
+std::expected<Outcome, Refusal> try_mix(const Unit& unit, double min_db, double tuning,
+                                        const std::filesystem::path& hint_path = {});
 
 }  // namespace kirari::gpu::cuda::gmfss_trial

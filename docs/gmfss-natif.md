@@ -209,6 +209,14 @@ fusion et la paire sont chacune un seul moteur. Il reste la référence, et le r
 5. le mélange contre TensorRT, onze tours intercalés, la médiane : gardé s'il le bat d'au moins 2 %, les
    poids des tuiles que ses formes n'emploient pas alors libérés.
 
+Le choix positif de chaque unité est gardé dans `gmfss-mix-<empreinte>.verdict` (cache des moteurs). Cet indice
+local lie la carte et son UUID, le pilote, CUDA/TensorRT, les sources de calcul, le manifeste, les octets des
+plans et le trajet. Il ne remplace pas l'essai : au chargement suivant les convolutions sont de nouveau réglées,
+les sorties du mélange reprises sont comparées à celles du moteur TensorRT (45 dB au minimum, et à moins
+d'un dB sous le précédent verdict), puis le gain est remesuré par le même banc. Un indice absent, illisible,
+incompatible ou non confirmé entraîne la recherche complète ; un refus de calcul conserve le repli ordinaire.
+Les essais A/B forcés ne lisent ni n'écrivent ces indices.
+
 **Le réglage** (`gmfss_conv_tune.cu`, à la place du choix fixe de la tuile) : chaque convolution passe au banc
 du RIFE natif (`rife_native_bench.cu`) pour chacune des trois sommes, puisque l'essai en change sans rien
 reconstruire. La forme de référence (tuile de 16, K entier, sans avance, la plus petite tranche, deux lignes par
