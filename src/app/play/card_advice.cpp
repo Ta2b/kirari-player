@@ -63,9 +63,4 @@ std::string interpolation_level_advice(const CardAdvice& card) {
   return "RIFE 4.22 lite";
 }
 
-std::string light_motion_advice(const CardAdvice& card) {
-  return card.tier == Tier::Quality || card.tier == Tier::Ultra ? i18n::tr("turned off")
-                                                                : i18n::tr("turned on");
-}
-
 }  // namespace kirari::app::play

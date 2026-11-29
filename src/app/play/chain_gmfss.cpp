@@ -1,8 +1,7 @@
 // GMFSS Fortuna Union dans la chaîne (upscale_gmfss.cpp) : ses deux graphes trouvés à côté de RIFE, fixés aux
-// plans remplis de la lecture, construits puis chargés. Le mélange (niveau Élevé : RIFE 4.26 et GMFSS au
-// milieu des paires fortes) à la taille où RIFE mesure ; GMFSS seul à la taille de travail. TensorRT
-// seulement (BackendCaps::gmfss : GMFlow et ses transformeurs). Un refus laisse RIFE seul, la raison au
-// journal, retenu pour la séance (C08-12).
+// plans remplis de la lecture, construits puis chargés à la taille de travail. TensorRT seulement
+// (BackendCaps::gmfss : GMFlow et ses transformeurs). Un refus laisse RIFE seul, la raison au journal,
+// retenu pour la séance (C08-12).
 #include <algorithm>
 #include <cmath>
 #include <expected>
@@ -78,46 +77,18 @@ GmfssLoad build_gmfss_networks(Player& p, const gpu::BackendInit& init, gpu::Bac
   return GmfssNetworks{.pair = std::move(**pair), .fusion = std::move(**fusion)};
 }
 
-void configure_gmfss(ChainEngines& c, const PlaySettings& settings, const PlayOptions& options,
-                     const GmfssModels& chosen, WorkSize size, GmfssUse use) {
+void configure_gmfss(ChainEngines& c, const PlayOptions& options, const GmfssModels& chosen, WorkSize size) {
   const auto log = log_channel("app");
-  c.gmfss_use = use;
-  // Très élevé par le mélange : chaque paire qui bouge (seuil 0).
-  c.gmfss_px =
-      settings.motion_engine == MotionEngine::Gmfss ? 0.0F : static_cast<float>(settings.gmfss_motion);
+  c.gmfss_use = GmfssUse::Only;
   c.gmfss_half_loaded = !chosen.half_pair.empty() && chosen.pair == chosen.half_pair;
-  GmfssCost cost = gmfss_cost(size, c.gmfss_half_loaded);
-  if (const auto& budget = options.gmfss_budget) {
-    cost = {.total_us = budget->pair_us + budget->key_us, .pair_us = budget->pair_us};
-    log->info("GMFSS : budget d'essai paire {:.2f} ms et clé {:.2f} ms ({}×{})",
-              static_cast<double>(budget->pair_us) / 1000.0, static_cast<double>(budget->key_us) / 1000.0,
-              size.width, size.height);
-  }
-  c.gmfss_cost_us = cost.total_us;
-  c.gmfss_pair_us = cost.pair_us;
-  log->info("GMFSS union : {} en {}x{}",
-            use == GmfssUse::Only ? "à chaque instant"
-            : c.gmfss_px == 0.0F  ? "au milieu de chaque paire"
-                                  : "au milieu des paires fortes",
-            size.width, size.height);
+  if (options.gmfss_budget) log->info("GMFSS : --gmfss-budget ignoré depuis le retrait du mélange");
+  log->info("GMFSS union : à chaque instant en {}x{}", size.width, size.height);
 }
 
 }  // namespace
 
-GmfssCost gmfss_cost(WorkSize size, bool half) {
-  // Mesuré sur une RTX 4070 Ti à 1280x720 : paire 35 ms (12 au demi-flot), fusion 12 ms, splats 3,3 ms ;
-  // à l'échelle des pixels.
-  constexpr double kReference = 1280.0 * 720.0;
-  const double scale = static_cast<double>(size.width) * static_cast<double>(size.height) / kReference;
-  const auto us = [scale](double ms) { return static_cast<std::int64_t>(std::llround(ms * 1000.0 * scale)); };
-  const double pair_ms = half ? 12.0 : 35.0;
-  return {.total_us = us(pair_ms + 12.0 + 3.3), .pair_us = us(pair_ms)};
-}
-
 int gmfss_auto_cap(const ChainEngines& c, int cap, double source_fps) {
   // GMFSS à chaque instant : ×2, ×2,5 avec le demi-flot chargé (mesuré sur une RTX 4070 Ti).
-  // Le mélange (Élevé, Très élevé) vise l'écran : les clés GMFSS servent de sources à RIFE, qui fait
-  // toutes les autres images ; le crédit de temps décide des clés, une paire sans crédit reste à RIFE seul.
   if (c.gmfss_use != GmfssUse::Only || source_fps <= 0.0) return cap;
   const int most = gmfss_frame_limit(source_fps, c.gmfss_half_loaded);
   return cap > 0 ? std::min(cap, most) : most;
@@ -125,12 +96,7 @@ int gmfss_auto_cap(const ChainEngines& c, int cap, double source_fps) {
 
 GmfssUse gmfss_wanted(const PlaySettings& settings) {
   if (settings.rife_factor < 2) return GmfssUse::Off;
-  // Très élevé : le milieu de chaque paire par la chaîne du mélange (RIFE en secours), ou la fusion à chaque
-  // instant sans RIFE (gmfss_every_instant).
-  if (settings.motion_engine == MotionEngine::Gmfss)
-    return settings.gmfss_every_instant ? GmfssUse::Only : GmfssUse::Middle;
-  return settings.motion_engine == MotionEngine::Rife && settings.gmfss_middle ? GmfssUse::Middle
-                                                                               : GmfssUse::Off;
+  return settings.motion_engine == MotionEngine::Gmfss ? GmfssUse::Only : GmfssUse::Off;
 }
 
 // NOLINTNEXTLINE(readability-function-cognitive-complexity)
@@ -140,11 +106,7 @@ std::expected<bool, StageFailure> load_gmfss(Player& p, const gpu::BackendInit& 
   const GmfssUse use = gmfss_wanted(settings);
   if (use == GmfssUse::Off) return true;
   const auto log = log_channel("app");
-  const char* const without = use == GmfssUse::Only ? "RIFE à la place" : "RIFE seul";
-  if (use == GmfssUse::Middle && !c.rife_motion) {
-    log->warn("GMFSS au milieu des paires fortes : RIFE mouvement absent, {}", without);
-    return true;
-  }
+  const char* const without = "RIFE à la place";
   if (!c.backend->capabilities().gmfss) {
     log->warn("GMFSS union : le moteur {} ne le fait pas tourner (TensorRT seulement), {}", c.backend_name,
               without);
@@ -162,7 +124,7 @@ std::expected<bool, StageFailure> load_gmfss(Player& p, const gpu::BackendInit& 
   if (!dropped.empty())
     log->warn("GMFSS union : {} ; {} à sa place", dropped, core::to_utf8(usable->pair.filename()));
   const GmfssModels& chosen = *usable;
-  const WorkSize size = use == GmfssUse::Only ? c.work : c.rife_size;
+  const WorkSize size = c.work;
   const kernels::RifeGeometry g = kernels::rife_geometry(size.width, size.height, kernels::kGmfssAlign);
   const bool cuda_direct = settings.experimental.rife_cuda_direct;
   const std::string key =
@@ -199,7 +161,7 @@ std::expected<bool, StageFailure> load_gmfss(Player& p, const gpu::BackendInit& 
   if (!*loaded) return false;
   c.gmfss_pair = std::move((**loaded).pair);
   c.gmfss_fusion = std::move((**loaded).fusion);
-  configure_gmfss(c, settings, p.options, chosen, size, use);
+  configure_gmfss(c, p.options, chosen, size);
   return true;
 }
 
@@ -213,7 +175,6 @@ std::expected<bool, StageFailure> load_motion(Player& p, const gpu::BackendInit&
   }
   auto rife = load_rife(p, init, c, settings, inner, library);
   if (!rife || !*rife) return rife;
-  if (use == GmfssUse::Middle) return load_gmfss(p, init, c, settings, inner, library);
   return true;
 }
 

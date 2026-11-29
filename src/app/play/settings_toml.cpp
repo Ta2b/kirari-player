@@ -170,36 +170,25 @@ void read_auto_mode(const toml::table& table, PlaySettings& s,
   }
 }
 
-// Ce qui change les passes sur les mouvements rapides : les essais pair_scale et strong_middle, et le mélange
-// de GMFSS (gmfss_middle, gmfss_motion, borné, gmfss_half_flow, gmfss_compose,
-// gmfss_every_instant, gmfss_light, gmfss_key_floor, borné).
+// Les essais RIFE et le demi-flot de GMFSS.
 void read_motion_trials(const toml::table& table, PlaySettings& s,
                         std::vector<std::expected<void, Refusal>>& reads) {
   reads.push_back(read(table, "interpolation", "pair_scale", s.pair_scale));
   reads.push_back(read(table, "interpolation", "strong_middle", s.strong_middle));
   reads.push_back(read(table, "interpolation", "motion_720p", s.motion_720p));
-  reads.push_back(read(table, "interpolation", "gmfss_middle", s.gmfss_middle));
   reads.push_back(read(table, "interpolation", "gmfss_half_flow", s.gmfss_half_flow));
-  reads.push_back(read(table, "interpolation", "gmfss_compose", s.gmfss_compose));
-  reads.push_back(read(table, "interpolation", "gmfss_every_instant", s.gmfss_every_instant));
-  reads.push_back(read(table, "interpolation", "gmfss_light", s.gmfss_light));
-  int motion = s.gmfss_motion;
-  reads.push_back(read(table, "interpolation", "gmfss_motion", motion));
-  if (motion >= kGmfssMotionMin && motion <= kGmfssMotionMax) {
-    s.gmfss_motion = motion;
-  } else {
-    reads.emplace_back(
-        refuse_key(RefusalCode::FieldOutOfRange, "interpolation.gmfss_motion",
-                   std::format(" : {} (de {} à {})", motion, kGmfssMotionMin, kGmfssMotionMax)));
-  }
-  int floor = s.gmfss_key_floor;
-  reads.push_back(read(table, "interpolation", "gmfss_key_floor", floor));
-  if (floor >= 0 && floor <= kGmfssMotionMax) {
-    s.gmfss_key_floor = floor;
-  } else {
-    reads.emplace_back(refuse_key(RefusalCode::FieldOutOfRange, "interpolation.gmfss_key_floor",
-                                  std::format(" : {} (de 0 à {})", floor, kGmfssMotionMax)));
-  }
+}
+
+// Flux optique des RTX et GMFSS base retirés : RIFE ; « gmfss_union » : GMFSS seul.
+void read_motion_engine(const toml::table& table, PlaySettings& s,
+                        std::vector<std::expected<void, Refusal>>& reads) {
+  constexpr std::array<std::string_view, 2> kRetiredMotion{"optical_flow", "gmfss"};
+  reads.push_back(read_named(table, "interpolation", "engine", s.motion_engine, kMotionEngineCount,
+                             kRetiredMotion, MotionEngine::Rife));
+  // Ancien RIFE + GMFSS : RIFE 4.25 seul, même si le fichier nommait un autre modèle RIFE.
+  // L'ancien GMFSS union hybride reste GMFSS, maintenant seul. Toutes ses autres clés sont ignorées.
+  if (s.motion_engine == MotionEngine::Rife && table["gmfss_middle"].value_or(false))
+    s.rife_model = kRife425File;
 }
 
 // interpolation.rife : un entier (×3), ou un réel en moitié (×1.5).
@@ -386,10 +375,7 @@ std::expected<PlaySettings, Refusal> settings_from_table(const toml::table& root
     reads.push_back(read(*interpolation, "interpolation", "warp_after_span", legacy_after));
     if (legacy_after) s.span_order = SpanOrder::After;
     reads.push_back(read_named(*interpolation, "interpolation", "span_order", s.span_order, kSpanOrderCount));
-    // Flux optique des RTX et GMFSS base retirés (P5.2) : RIFE, sans plainte ; « gmfss_union » : GMFSS union.
-    constexpr std::array<std::string_view, 2> kRetiredMotion{"optical_flow", "gmfss"};
-    reads.push_back(read_named(*interpolation, "interpolation", "engine", s.motion_engine, kMotionEngineCount,
-                               kRetiredMotion, MotionEngine::Rife));
+    read_motion_engine(*interpolation, s, reads);
   }
   // Le pic du grade HDR et la sortie voulue ; hdr.engine, rtx_hdr (sauf son pic) et le HDR adaptatif :
   // ignorés.
@@ -716,6 +702,16 @@ std::expected<void, Refusal> save_settings(const std::filesystem::path& path, co
 
 namespace {
 
+// Ces anciennes clés ne sont pas des extensions inconnues : leur réapparition pourrait annuler
+// un nouveau choix du moteur au chargement suivant (gmfss_middle).
+void drop_retired_mix_keys(toml::table& merged) {
+  if (auto* interpolation = merged.get_as<toml::table>("interpolation")) {
+    for (const auto key : {"gmfss_middle", "gmfss_motion", "gmfss_compose", "gmfss_every_instant",
+                           "gmfss_light", "gmfss_key_floor"})
+      interpolation->erase(key);
+  }
+}
+
 std::expected<void, Refusal> save_settings_locked(const std::filesystem::path& path,
                                                   const PlaySettings& settings) {
   if (auto valid = validate(settings); !valid) return std::unexpected(valid.error());
@@ -766,6 +762,7 @@ std::expected<void, Refusal> save_settings_locked(const std::filesystem::path& p
         // La valeur écartée revient telle quelle tant que ce processus ne l'a pas changée (A22-06).
         if (disk) keep_rejected_values(merged, old.table(), pruned, disk.table());
       }
+      drop_retired_mix_keys(merged);
       // Jamais abaissée : la version récente, relancée, sait qu'un lecteur plus ancien est passé (A36-01).
       if (const auto version = old.table()["version"].value<std::int64_t>();
           version && *version > kSettingsVersion)

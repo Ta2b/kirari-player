@@ -5,7 +5,7 @@ FeatureNet, MetricNet et l'IFNet d'Union tournent par nos noyaux CUDA sur les fo
 reprise du 20 novembre. L'essai au chargement juge la paire, la fusion, l'IFNet et GMFlow contre les moteurs
 TensorRT correspondants. GMFlow a une chaîne CUDA complète qui doit encore franchir ce contrôle de fidélité
 pour le mode automatique.
-`--no-gmfss-native` choisit la voie TensorRT historique et retire GMFSS du menu. Une demande explicite de
+`--no-gmfss-native` choisit la voie TensorRT historique sans changer le choix GMFSS du menu. Une demande explicite de
 CUDA direct peut encore charger GMFSS depuis la ligne de commande. Les mesures de reprise et les anciennes
 estimations sont dans [`gmfss-bilan.md`](gmfss-bilan.md).
 
@@ -15,7 +15,8 @@ Le chantier s'est fait par étapes, chacune derrière `--gmfss-native` :
 2. les lectures des splats sur la bibliothèque de warp ([`warp-lib.md`](warp-lib.md)) ;
 3. **le GridNet de la fusion** (ce document) ;
 4. **FeatureNet et MetricNet de la paire** (ce document) ;
-5. **GMFSS union de retour au menu**, seulement derrière le natif (ce document) ;
+5. **GMFSS union de retour au menu**, initialement seulement derrière le natif (ce document) ; seul depuis le
+   retrait des modes mixtes le 29 novembre 2026 ;
 6. GMFlow natif, s'il égale TensorRT FP16 en qualité et en vitesse (GMFlow n'a pas de FP8) ; sinon TensorRT
    reste.
 
@@ -438,9 +439,8 @@ profil Nsight Systems (étape 3 de la séance) dit où sont les écarts.
 
 ## Séance finale (sur le PC, binaire `linux-release`)
 
-Avec le natif (le défaut), le menu propose de nouveau « RIFE 4.25 + GMFSS union » (l'ancien Élevé) et « GMFSS
-union » (l'ancien Très élevé), et `play.toml` les garde ; sous `--no-gmfss-native`, ils tombent sur RIFE 4.25 comme
-avant (`interp_retired.h`). `--motion=gmfss` joue GMFSS union seul pour une lecture, natif ou non : la comparaison
+Le menu propose uniquement « GMFSS Fortuna Union » pour GMFSS ; `play.toml` le garde aussi sous
+`--no-gmfss-native`. `--motion=gmfss` joue GMFSS union seul pour une lecture, natif ou non : la comparaison
 du natif et de TensorRT sur le même extrait. `kirari compare` passe `--debug` à ses deux variantes.
 
 ```sh
@@ -481,7 +481,7 @@ ffmpeg -i n.mkv -i t.mkv -lavfi psnr -f null - 2>&1 | tail -1
 #    morceau (KIRARI_TRACE, src/core/trace.h) : gmfss.paire.gmflow (le moteur TensorRT du flot, avec ce qui
 #    prépare l'entrée du MetricNet), gmfss.paire.featurenet, gmfss.paire.metricnet, ou gmfss.paire.tensorrt
 #    quand TensorRT garde la paire entière ; gmfss.fusion.ifnet, gmfss.fusion.gridnet, ou gmfss.fusion.tensorrt ;
-#    gmfss.splats (les huit splats d'un instant) ; gmfss.cle (une clé du mélange, hors --motion=gmfss).
+#    gmfss.splats (les huit splats d'un instant).
 #    --cuda-graph-trace=node : les moteurs TensorRT rejouent un graphe CUDA, dont chaque noyau compte alors
 #    dans sa plage. L'essai au chargement passe par les mêmes plages : --delay le laisse passer (les moteurs
 #    sont construits depuis l'étape 0).

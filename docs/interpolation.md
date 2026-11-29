@@ -8,8 +8,9 @@ de calcul qui l'exécute (TensorRT hybride CUDA ou Vulkan) est un autre choix : 
 
 | Moteur | Clé `play.toml` | Lecture | Export | Code |
 |---|---|---|---|---|
-| RIFE (4.25 lite, 4.22 lite, 4.26, 4.25) | `rife` | oui, par défaut | oui | `src/app/play/rife_*`, `kernels/spec/rife*` |
+| RIFE (4.22 lite, 4.25) | `rife` | oui, par défaut | oui | `src/app/play/rife_*`, `kernels/spec/rife*` |
 | DistilDRBA | `distil_drba` | oui | oui | `kernels/spec/distil_drba.h` |
+| GMFSS Fortuna Union | `gmfss_union` | NVIDIA RTX (TensorRT) | oui, même moteur | `src/app/play/upscale_gmfss.cpp` |
 
 ## Cadences interpolées (11/2026)
 
@@ -28,8 +29,7 @@ inconnue (0) ne change rien.
 | --- | --- |
 | Désactivée, RIFE 4.22 lite, RIFE 4.25 | Désactivée conserve les images source. Les deux versions de RIFE font un compromis différent sur les traits et le mouvement. Le modèle effectif dépend des fichiers présents. |
 | DistilDRBA v2 lite | Une autre façon de respecter le rythme des dessins. La variante mouvement est distincte du réseau qui produit l'image entière. Le panneau indique celle qui tourne et le repli éventuel du fusionné. |
-| RIFE 4.25 + GMFSS union, GMFSS union | Le premier réserve des clés GMFSS aux paires admises. Le second privilégie une clé par paire et conserve RIFE lorsque le débit manque. « À chaque instant » tourne sans RIFE. |
-| Système macOS | Option de plateforme. Les résultats GPU de cette séance concernent Linux et la RTX 4070 Ti. |
+| GMFSS Fortuna Union | GMFSS fait toutes les images intermédiaires, sans RIFE. NVIDIA RTX (TensorRT), si les graphes sont présents. |
 | Stable, Instantané, limite d'i/s | Stable choisit une cadence parmi des paliers. Instantané vise les instants de présentation, avec répétition possible sous charge. La limite agit en Auto. Une lecture explicitement à facteur fixe affiche ce facteur, puis choisir un mode réactive l'Auto. |
 | Couper si la carte ne suit pas | Garde d'Instantané. Après une coupure, un changement de plafond ou d'un réglage direct qui change le nombre de passes permet un nouvel essai. Les coupes de scène et dessins tenus sont exclus du compte. |
 | Garder les poses, lisser les dessins tenus | Choix de rythme. Le lissage des tenues remplace la conservation des poses et lit plusieurs images en avance. |
@@ -38,16 +38,9 @@ inconnue (0) ne change rien.
 | Estimer le mouvement en 720p | Compromis sur la grille du mouvement, pour RIFE et DistilDRBA Mouvement. Disponible quand la résolution de travail dépasse 720p. Le warp conserve la résolution de travail. |
 | RIFE rapide à demi-taille | Certaines passes de paires fortes utilisent le deuxième moteur. Le milieu que le lecteur calcule pour mesurer la paire garde sa taille normale. |
 | Moins de passes sur les mouvements rapides | Réutilise le flot du milieu sur certains instants voisins. Demande Garder les poses. |
-| GMFSS à demi-flot, GMFSS et RIFE en 540p | Le premier réduit le travail de GMFlow. Le second réduit la grille du mélange. Le budget et le plafond d'Auto suivent le modèle de paire retenu. |
-| GMFSS garde le détail de la source | Compose les clés à partir de détails de travail en plus de la fusion. Les splats de cette composition ont leur propre ligne de profil. |
+| GMFSS à demi-flot | Réduit le travail de GMFlow. Le plafond d'Auto suit le modèle de paire effectivement retenu. |
 | Smooth Motion | Couche de présentation du pilote NVIDIA sous Linux. Le réglage demande une relance et Kirari affiche le débit de ses propres présentations. Le profil Windows relève de l'application NVIDIA. |
 | Multiplicateur d'export | Le fichier emploie le facteur fixe affiché. Un profil de lecture Auto se traduit par ×2 à l'export. La fréquence de l'écran ne borne pas le fichier. |
-
-Trois contrôles méritent un essai produit. Un indicateur du mode effectif permettrait de lire côte à côte le
-modèle choisi, le modèle chargé, la résolution du flot et la part des clés GMFSS. Un budget de clés par seconde
-permettrait de régler le coût du mélange directement. Une résolution de flot adaptative pourrait utiliser la
-cohérence aller-retour de NVOF pour réserver l'estimation pleine taille aux bords fins, mouvements ambigus et
-occlusions, après vérification sur les paires de référence. Le réseau garderait ses poids.
 
 Depuis novembre 2026 (choix de Tatoub après le vote à l'aveugle et Kill Blue 4:08), le menu ne propose plus de
 niveaux. Il liste les modèles disponibles par leur nom (`kInterpLevels`, `settings.h`). Le mode avancé
@@ -58,18 +51,20 @@ regroupe les essais de RIFE, les options de GMFSS et Smooth Motion.
 | DistilDRBA v2 lite | garde le rythme de l'animation (poses tenues) ; juste sur les barreaux de Kill Blue (4:08,6) où 4.26 et 4.25 lite se trompent ; un réseau environ 5 fois plus léger que 4.22 lite (140 ms contre 776 par image en 720p sur processeur), mais refait à chaque image créée : plus léger que RIFE jusqu'à ×5, plus lourd au-delà ; une image de retard ; hors de l'Auto (`kDistilDrbaInAuto`) |
 | RIFE 4.22 lite | le RIFE le plus léger, traits fins ; le défaut hors RTX |
 | RIFE 4.25 | le RIFE le plus précis (premier bloc au 1/8 : juste sur les barreaux) ; environ 15 % de calcul en plus que 4.22 lite (906 ms contre 776 sur processeur) ; le défaut sur une RTX, et l'Auto en Qualité et Ultra |
-| RIFE 4.25 + GMFSS union | avec ses deux graphes, sauf sous `--no-gmfss-native` : RIFE 4.25, et GMFSS union au milieu des paires fortes (l'ancien Élevé) ; NVIDIA RTX (TensorRT) |
-| GMFSS union | avec ses deux graphes, sauf sous `--no-gmfss-native` : GMFSS union à chaque image (l'ancien Très élevé), le plus lourd ; NVIDIA RTX (TensorRT) |
+| GMFSS Fortuna Union | GMFSS à chaque image intermédiaire si les graphes sont présents ; NVIDIA RTX (TensorRT) |
 
 Retirés du menu : RIFE 4.25 lite (Très rapide) et RIFE 4.26 (Équilibré). Un `play.toml` ou une calibration qui
 les nomme se relit et tombe sur le plus proche (`src/app/play/interp_retired.h`) : 4.26 sur 4.25, 4.25 lite sur
 4.22 lite. Un ancien moteur `apple` se relit en RIFE. Leurs moteurs restent dans le code ;
 `--rife-model` charge encore 4.26 ou 4.25 lite pour un essai.
-GMFSS, retiré du menu en novembre 2026, y revient avec le natif, par défaut depuis le 19 novembre 2026
-([`gmfss-natif.md`](gmfss-natif.md), étape 5) : le lecteur pose `keep_gmfss` avant de lire `play.toml`, qui garde
-GMFSS tel quel, et le menu propose ses deux niveaux quand ses deux graphes sont là. Sous `--no-gmfss-native`
-(essai), GMFSS reste entier à TensorRT et tombe sur RIFE 4.25 comme avant. `--motion=gmfss` joue GMFSS union seul
-pour une lecture (la comparaison du natif et de TensorRT), sans l'écrire dans `play.toml`.
+GMFSS utilise ses petits réseaux CUDA par défaut depuis le 19 novembre 2026
+([`gmfss-natif.md`](gmfss-natif.md), étape 5). Sous `--no-gmfss-native`, les mêmes graphes restent calculés
+intégralement par TensorRT. `--motion=gmfss` sélectionne GMFSS union seul pour une lecture sans l'écrire dans
+`play.toml`. Si GMFSS ne se charge pas, le lecteur emploie RIFE pour la séance (le choix enregistré ne change pas).
+Le 29 novembre 2026, Tatoub a écarté les deux modes de mélange RIFE/GMFSS après des sautes de cadence en lecture :
+un ancien RIFE avec `gmfss_middle = true` devient RIFE 4.25, `engine = "gmfss_union"` devient toujours GMFSS seul.
+Les autres clés du mélange sont ignorées puis omises à l'écriture. Le code historique reste sur
+`codex/dev-gmfss-rife-hybrid` au commit `4b7e15a6` ; `--gmfss-budget` reste accepté mais sans effet.
 Un niveau dont le modèle manque n'est pas proposé. Le multiplicateur offre « Arrêt » et « Auto » en lecture.
 Les facteurs fixes (×1,5 à ×8) ne sont proposés qu'à l'export. En lecture, ils restent possibles par
 `--rife=N` ou par `play.toml`, pour le diagnostic.
@@ -452,8 +447,8 @@ tests sont retirés ; le bit `1U << 2U` des essais du backend reste libre.
 
 Les paquets Linux et Windows installent ses trois graphes FP16 dans `models/rife/`, avec RIFE et
 DistilDRBA. Sur NVIDIA RTX avec TensorRT actif, ouvrir Vidéo > Interpolation et sélectionner
-« GMFSS Fortuna Union » ou « RIFE 4.25 + GMFSS Fortuna Union ». La case « GMFSS à chaque instant, sans
-RIFE » choisit la variante seule. Le lecteur construit et met en cache les moteurs à la première utilisation.
+« GMFSS Fortuna Union ». Toutes les images intermédiaires utilisent ce modèle ; le lecteur construit et met
+en cache les moteurs à la première utilisation.
 Un ancien export local dont les deux paires sont périmées cède la place aux modèles du paquet.
 
 Retiré en 0.10.0, GMFSS revient en novembre 2026 à la demande de Tatoub, après la mesure de qualité
@@ -461,13 +456,15 @@ Retiré en 0.10.0, GMFSS revient en novembre 2026 à la demande de Tatoub, aprè
 LPIPS, mais union tient mieux les rotations et panoramiques rapides à l'œil. Seul union revient, flot entier
 (le demi-flot de l'ancien lecteur coûtait 0,5 dB) ; ni la base, ni le fusionné, ni le FP8.
 
-- **Élevé** (`gmfss_middle = true`, RIFE 4.26) : une paire dont le mouvement mesuré atteint `gmfss_motion`
+Les passages sur le mélange ci-dessous décrivent les essais historiques, pas le code livré depuis le 29
+novembre 2026.
+
+- **Élevé** (retiré, `gmfss_middle = true`, RIFE 4.26) : une paire dont le mouvement mesuré atteint `gmfss_motion`
   (15 px à 720p par défaut, de 4 à 60) a son image du milieu M par une fusion union ; chaque autre instant est
   RIFE mouvement sur la demi-paire (a, M) ou (M, b), puis le warp de l'étage. Les autres paires restent à RIFE
   seul. Mesuré : 30,12 dB / 0,0739 contre 30,40 / 0,0734 pour RIFE seul et 29,92 / 0,0745 pour union seul.
-- **Très élevé** (GMFSS union seul, `engine = "gmfss_union"`) : la fusion à chaque instant, sans RIFE. Proposé
-  hors du mode avancé depuis le 15 novembre 2026, à la demande de Tatoub : l'utilisateur choisit entre le mélange
-  (Élevé) et union seul (Très élevé).
+- **GMFSS Fortuna Union** (`engine = "gmfss_union"`) : la fusion à chaque instant, sans RIFE, seul choix
+  GMFSS conservé.
 
 Code : `src/app/play/upscale_gmfss.cpp` (l'étage), `chain_gmfss.cpp` (les deux moteurs),
 `src/kernels/spec/gmfss.h` et `ref/gmfss.cpp` (le softmax splatting), `src/gpu/cuda/backend/gmfss_kernels.cu`
@@ -512,7 +509,7 @@ voisines (l'eau de la fontaine de Tempal 08, 5:06), parce que le splat poussé �
 voisins. La composition pousse maintenant le flot, puis lit chaque source en Catmull-Rom là d'où vient le pixel,
 comme le warp de RIFE : même occultation, détail de la source intact.
 
-**Clés GMFSS du mélange** (novembre 2026) : une paire qui bouge reçoit une à trois images union, les clés, aux
+**Historique — clés GMFSS du mélange** (retiré le 29 novembre 2026) : une paire qui bouge recevait une à trois images union, les clés, aux
 instants k/(n+1) ; RIFE mouvement fait chaque autre instant entre les deux voisines (source ou clé), une passe
 par image créée. Une clé de plus à chaque doublement du mouvement au-delà de 30 px à 720p (`gmfss_keys`) ;
 aucune sous `gmfss_key_floor` (0 par défaut). En lecture, un crédit de temps (0,75 de la durée de chaque
@@ -608,13 +605,13 @@ tuile de dessin qui se déplace empêche le dessin tenu par le flux.
 Les seuils (`triage::` dans `rife_triage.h`) ne sont pas mesurés ; la porte : le test à l'aveugle gagné sur
 les passages de rife-fantomes, sans hausse du scintillement (outil 0.1).
 
-**GMFSS** (19 novembre 2026). GMFSS seul garde le dessin tenu copié ; la paire impossible et le
+**GMFSS — historique NVOF** (19 novembre 2026, absent de la version stable). GMFSS seul garde le dessin tenu copié ; la paire impossible et le
 **panoramique pur** (la caméra ajustée bouge, pas une seule tuile de dessin qui bouge hors d'elle ni d'effet,
 décor à moins d'un pixel du modèle, moins de 10 % de vecteurs sans correspondance : `flow_pan`) ne passent ni
 par la paire ni par la fusion. Un seul petit personnage qui marche suffit à laisser la paire à la fusion :
 décalé avec la caméra, il saccaderait, quand un vrai panoramique fusionné ne coûte que du calcul. `KernelOps::motion_camera` (ABI 53, `kernels/spec/motion_camera.h`, référence
 `kernels/ref/motion_camera.cpp`, noyau dans `doubt_kernels.cu`) écrit le mouvement de la caméra de la carte au
 format de RIFE (caméra identité pour le fondu), une fois par paire, et le warp de l'étage fait chaque instant.
-Pas de zone fondue par endroits : GMFSS y fait mieux que RIFE. Le mélange garde le tri de RIFE, sans clé GMFSS
+Pas de zone fondue par endroits : GMFSS y fait mieux que RIFE. Le mélange retiré gardait le tri de RIFE, sans clé GMFSS
 sur une paire fondue. Un backend sans `motion_camera` (Vulkan) garde la fusion. La ligne de fin de GMFSS compte
 les paires faites par la caméra.

@@ -46,20 +46,11 @@ std::string_view label(Downscale filter);  // « Area », pour le menu
 // Libellé lisible d'un modèle RIFE : « rife_v4.22_lite.onnx » devient « RIFE 4.22 lite ».
 std::string rife_label(const std::string& file);
 
-// Le seuil du mélange de GMFSS, en pixels de mouvement à 720 lignes : celui où RIFE passe déjà à chaque
-// instant (kernels::single_run_motion). Bornes de play.toml : [kGmfssMotionMin, kGmfssMotionMax].
-inline constexpr int kDefaultGmfssMotion = 15;
-inline constexpr int kGmfssMotionMin = 4;
-inline constexpr int kGmfssMotionMax = 60;
-// Le mouvement sous lequel le mélange ne pose aucune clé GMFSS, en pixels à 720 lignes ; 0 : une clé sur
-// toute paire qui bouge (Très élevé). Bornes de play.toml : [0, kGmfssMotionMax].
-inline constexpr int kDefaultGmfssKeyFloor = 0;
-
 // Ce qui fait les images intermédiaires : RIFE (réseau, 4.25 ou 4.22 lite, avec ou sans garder les
 // poses), ou DistilDRBA (kernels/spec/distil_drba.h : un RIFE à trois images
 // entraîné à imiter DRBA, les poses gardées par le réseau lui-même, une image de retard), ou
 // GMFSS Fortuna Union seul (upscale_gmfss.cpp, TensorRT seulement ; RIFE
-// le remplace ailleurs ou sans ses graphes). Le mélange de RIFE et de GMFSS reste RIFE (gmfss_middle). Les
+// le remplace ailleurs ou sans ses graphes, pour toute la séance). Les
 // noms de l'ancien GMFSS (0.10.0) : « gmfss » se lit en RIFE, « gmfss_union » en GMFSS seul. La valeur
 // numérique n'est écrite nulle part : play.toml porte le nom.
 enum class MotionEngine : std::uint8_t { Rife, DistilDrba, Apple, Gmfss };
@@ -72,34 +63,24 @@ std::string_view name(MotionEngine engine);   // « rife », la clé de play.tom
 std::string_view label(MotionEngine engine);  // « RIFE », pour le menu
 
 // Les modèles d'interpolation que montre le menu (docs/interpolation.md), par leur nom
-// : DistilDRBA v2 lite, RIFE 4.22 lite et RIFE 4.25.
-// Avec le natif de GMFSS (le défaut, interp_retired.h : gmfss_kept), RIFE 4.25 avec GMFSS union au milieu
-// des paires fortes, et GMFSS union seul. Les niveaux d'avant (4.25 lite, 4.26, GMFSS sous --no-gmfss-native)
-// se relisent sur le plus proche (interp_retired.h).
-enum class InterpLevel : std::uint8_t { DistilDrba, Rife422Lite, Rife425, GmfssMiddle, GmfssUnion };
+// : DistilDRBA v2 lite, RIFE 4.22 lite, RIFE 4.25 et GMFSS Fortuna Union seul.
+enum class InterpLevel : std::uint8_t { DistilDrba, Rife422Lite, Rife425, GmfssUnion };
 inline constexpr std::string_view kRife422LiteFile = "rife_v4.22_lite.onnx";
 inline constexpr std::string_view kRife425File = "rife_v4.25.onnx";
 struct InterpChoice {
   InterpLevel level;
   MotionEngine engine;
   std::string_view rife_model;  // vide hors RIFE
-  bool gmfss_middle = false;    // RIFE avec GMFSS union au milieu des paires fortes (Élevé)
 };
-inline constexpr std::array<InterpChoice, 5> kInterpLevels{{
+inline constexpr std::array<InterpChoice, 4> kInterpLevels{{
     {.level = InterpLevel::DistilDrba, .engine = MotionEngine::DistilDrba, .rife_model = {}},
     {.level = InterpLevel::Rife422Lite, .engine = MotionEngine::Rife, .rife_model = kRife422LiteFile},
     {.level = InterpLevel::Rife425, .engine = MotionEngine::Rife, .rife_model = kRife425File},
-    {.level = InterpLevel::GmfssMiddle,
-     .engine = MotionEngine::Rife,
-     .rife_model = kRife425File,
-     .gmfss_middle = true},
     {.level = InterpLevel::GmfssUnion, .engine = MotionEngine::Gmfss, .rife_model = {}},
 }};
 // Le choix d'un moteur et du modèle RIFE qu'il charge (le nom vide de play.toml déjà résolu) ; nullopt pour
-// un autre modèle RIFE seul, ou un moteur débranché. GMFSS au milieu des paires fortes est GmfssMiddle quel
-// que soit le modèle RIFE.
-std::optional<InterpLevel> interp_level(MotionEngine engine, std::string_view rife_model,
-                                        bool gmfss_middle = false);
+// un autre modèle RIFE seul, ou un moteur débranché.
+std::optional<InterpLevel> interp_level(MotionEngine engine, std::string_view rife_model);
 
 // Les repères des listes (docs/ux-parametres.md, 3) : une pastille à côté du choix, le détail en infobulle.
 enum class Badge : std::uint8_t { Recommended, Fastest, Finest, Experimental };
@@ -276,33 +257,11 @@ struct PlaySettings {
   // panoramique de moins d'un pixel par image la copie 720p fait coller le milieu de 4.25 lite à la source et
   // le panoramique ondule (docs/interpolation.md). Recharge la chaîne.
   bool motion_720p = false;
-  // Élevé (upscale_gmfss.cpp) : une paire dont le mouvement atteint gmfss_motion pixels (à 720 lignes) a son
-  // image du milieu par GMFSS Fortuna Union, ses autres instants par RIFE sur chaque demi-paire ; les autres
-  // paires restent à RIFE. TensorRT seulement ; recharge la chaîne (deux moteurs à construire).
-  bool gmfss_middle = false;
-  int gmfss_motion = kDefaultGmfssMotion;
   // La paire de GMFSS au demi-flot (gmfss_model.h, kGmfssHalfPairFile) : GMFlow sur les images réduites de
-  // moitié, environ trois fois moins cher, un peu moins juste sur les petits mouvements. Élevé et Très élevé
-  // ; recharge la chaîne (la paire a son propre moteur). Sans ce graphe, la paire au flot entier. Pris par
+  // moitié, environ trois fois moins cher, un peu moins juste sur les petits mouvements.
+  // Recharge la chaîne (la paire a son propre moteur). Sans ce graphe, la paire au flot entier. Pris par
   // défaut : c'est lui qui fait tenir la cadence, pour une perte mineure.
   bool gmfss_half_flow = true;
-  // Élevé en travail plus grand que RIFE (1080p) : l'image du milieu composée des sources de travail
-  // splattées par le flot de GMFSS, corrigées du résidu de sa fusion (kernels/spec/gmfss.h, composition), au
-  // lieu de la sortie 720p agrandie. Le détail de la source reste ; 4 splats et une composition de plus par
-  // paire forte. Recharge la chaîne.
-  bool gmfss_compose = false;
-  // Très élevé : faux (le défaut), GMFSS fait l'image du milieu de chaque paire qui bouge, par la chaîne du
-  // mélange (seuil 0) : à ×2 chaque image interpolée est de GMFSS, RIFE ne la remplace que si le temps
-  // manque, ou fait les autres instants au-delà de ×2 depuis M. Vrai : la fusion à chaque instant, sans RIFE
-  // (le Très élevé d'avant). Recharge la chaîne.
-  bool gmfss_every_instant = false;
-  // Élevé et Très élevé par le mélange : RIFE et GMFSS estiment en 540 lignes au lieu de 720
-  // (kGmfssLightHeight), environ 1,8 fois moins de pixels ; le flot un peu moins juste, l'image du milieu
-  // agrandie ou composée (gmfss_compose). Pour tenir ×2,5 au flot entier. Recharge la chaîne.
-  bool gmfss_light = false;
-  // Aucune clé GMFSS sous ce mouvement (kDefaultGmfssKeyFloor) : à juger à l'œil, les métriques de fidélité
-  // donnent RIFE seul devant sur les petits mouvements. play.toml seulement ; à la prochaine ouverture.
-  int gmfss_key_floor = kDefaultGmfssKeyFloor;
   // RIFE fusionné (kernels/spec/rife_fused.h) : le réseau coupé en six petits moteurs TensorRT reliés par des
   // noyaux CUDA, à la place du moteur RIFE entier (2,2 ms au lieu de 6,5 ms par passe à 768×1280 sur une RTX
   // 4070 Ti) ; seulement sous TensorRT et pour un RIFE dont la structure est reconnue (4.25, 4.22 lite), le
@@ -492,7 +451,6 @@ inline WorkSize chain_work_size(const PlaySettings& s, int width, int height) {
 // Hauteur où RIFE estime le mouvement quand la chaîne travaille plus haut (sortie 4K) : chain_setup et la
 // note du panneau lisent la même (C23-04).
 inline constexpr int kRifeMotionHeight = 720;
-inline constexpr int kGmfssLightHeight = 540;
 inline bool rife_motion_reduced(const WorkSize& work, bool at_720p) {
   return at_720p && work.height > kRifeMotionHeight;
 }

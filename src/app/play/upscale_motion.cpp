@@ -136,7 +136,8 @@ std::expected<bool, Refusal> UpscaleStage::measure_first_pair(const gpu::Motion&
 }
 
 std::expected<void, Refusal> UpscaleStage::blend(const gpu::Tensor& a, const gpu::Tensor& b,
-                                                 const gpu::Motion& motion, float t, const Target& out) {
+                                                 const gpu::Motion& motion, float t,
+                                                 const Target& out) const {
   gpu::KernelOps& ops = *setup_.backend->kernels();
   gpu::Motion read = motion;
   read.warp = setup_.warp;
@@ -147,7 +148,7 @@ std::expected<void, Refusal> UpscaleStage::blend(const gpu::Tensor& a, const gpu
 
 std::expected<void, Refusal> UpscaleStage::blend_poses(const gpu::Tensor& a, const gpu::Tensor& b,
                                                        const gpu::Motion& motion, const gpu::Motion* previous,
-                                                       float t, const Target& out) {
+                                                       float t, const Target& out) const {
   gpu::KernelOps& ops = *setup_.backend->kernels();
   gpu::Motion read = motion;
   read.warp = setup_.warp;
@@ -234,12 +235,8 @@ std::expected<void, Refusal> UpscaleStage::begin_motion_pair(float t) {
     // Warp après SPAN : SPAN de b enfilé entre la mesure et sa relecture, qui ne l'attend pas.
     auto ticket = ops.flow_max_start(middle);
     std::expected<float, Refusal> biggest;
-    // Le mélange (upscale_gmfss.cpp) décide d'après la paire elle-même : après une paire forte, la mesure est
-    // attendue, la paire calme suivante reprend la mesure en fond.
-    const bool own_measure = strong_motion_ && setup_.gmfss.use == GmfssUse::Middle;
-    if (ticket && motion_measured_ && !own_measure) {
-      // La paire précédente, calme, a décidé : celle-ci n'a qu'une passe ; sa mesure décide la suivante. Son
-      // mouvement reste celui de la paire (les clés du mélange sous le seuil le lisent).
+    if (ticket && motion_measured_) {
+      // La paire précédente, calme, a décidé : celle-ci n'a qu'une passe ; sa mesure décide la suivante.
       motion_ = PendingMotion{.ticket = *ticket, .scale = 1.0F, .known = true};
       biggest = pair_motion_;
     } else if (ticket) {
@@ -263,7 +260,6 @@ std::expected<void, Refusal> UpscaleStage::begin_motion_pair(float t) {
     }
   }
   now_ = PairMotion::Moving;
-  if (gmfss_.behind && gmfss_strong()) ++gmfss_.behind_pairs;
   return {};
 }
 
@@ -293,13 +289,6 @@ std::expected<void, Refusal> UpscaleStage::interpolate_by_motion(std::uint32_t o
   // La paire se décide à sa première image intermédiaire, sauf si son arrivée l'a déjà fait (run_early).
   if (first_middle() && !early_.ready) {
     if (auto ok = begin_motion_pair(t); !ok) return ok;
-  }
-  // Le mélange (upscale_gmfss.cpp) : M par GMFSS, RIFE sur les demi-paires ; b passée par SPAN avant.
-  if (gmfss_pair()) {
-    if (warps_spanned()) {
-      if (auto ok = span_current(); !ok) return ok;
-    }
-    return interpolate_middle(t, a, b, out);
   }
   if (direct_run_) return interpolate_direct(output, t, other, a, b, out);
   // Warp après SPAN : b agrandie ici (si la relecture du mouvement maximal ne l'a pas déjà enfilée),

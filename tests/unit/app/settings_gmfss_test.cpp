@@ -1,5 +1,4 @@
-// GMFSS Fortuna Union dans play.toml (settings_toml.cpp) : le niveau Élevé (gmfss_middle, gmfss_motion), le
-// demi-flot (gmfss_half_flow) et les noms de l'ancien GMFSS (0.10.0) ; la paire au demi-flot (gmfss_model.h).
+// GMFSS Fortuna Union dans play.toml, le demi-flot, les anciens noms et la migration des mélanges.
 #include <array>
 #include <cstdint>
 #include <filesystem>
@@ -23,120 +22,54 @@
 
 namespace kirari::app::play {
 
-TEST_CASE("GMFSS 540p attend Appliquer sans disparaître lors d'un changement de volume", "[app][gmfss]") {
+TEST_CASE("GMFSS demi-flot attend Appliquer sans disparaître lors d'un changement de volume",
+          "[app][gmfss]") {
   const PlaySettings seen;
   PlaySettings draft = seen;
-  draft.gmfss_light = true;
+  draft.gmfss_half_flow = false;
   PlaySettings running = seen;
   running.volume = 0.5F;
   const PlaySettings followed = follow_running(draft, seen, running, true);
-  CHECK(followed.gmfss_light);
+  CHECK_FALSE(followed.gmfss_half_flow);
   CHECK(followed.volume == running.volume);
 }
 
-TEST_CASE("GMFSS : les options avancées rouvrent la chaîne avec le moteur GMFSS", "[app][gmfss]") {
+TEST_CASE("GMFSS : le demi-flot rouvre la chaîne", "[app][gmfss]") {
   PlaySettings running;
   running.rife_factor = 3;
   running.motion_engine = MotionEngine::Gmfss;
-  for (auto option : {&PlaySettings::gmfss_half_flow, &PlaySettings::gmfss_every_instant,
-                      &PlaySettings::gmfss_light, &PlaySettings::gmfss_compose}) {
-    PlaySettings draft = running;
-    draft.*option = !(running.*option);
-    CHECK(change_between(running, draft, true).cost == ChangeCost::Reopen);
-    CHECK(change_between(draft, running, true).cost == ChangeCost::Reopen);
-  }
-  running.gmfss_every_instant = true;
   PlaySettings draft = running;
   draft.gmfss_half_flow = !running.gmfss_half_flow;
   CHECK(change_between(running, draft, true).cost == ChangeCost::Reopen);
+  CHECK(change_between(draft, running, true).cost == ChangeCost::Reopen);
 }
 
-TEST_CASE("play.toml : GMFSS union, le niveau Élevé et les noms de l'ancien GMFSS",
-          "[app][settings][gmfss]") {
-  // L'ancien GMFSS (0.10.0) : « gmfss » se lit en RIFE (A22-18). GMFSS union, retiré du menu en novembre
-  // 2026, tombe sur RIFE 4.25 (interp_retired.h).
+TEST_CASE("play.toml : GMFSS union et ses anciens noms", "[app][settings][gmfss]") {
   const auto old_gmfss = parse_settings("[interpolation]\nengine = \"gmfss\"\n");
   REQUIRE(old_gmfss);
   CHECK(old_gmfss->motion_engine == MotionEngine::Rife);
   const auto old_union = parse_settings("[interpolation]\nengine = \"gmfss_union\"\n");
   REQUIRE(old_union);
-  CHECK(old_union->motion_engine == MotionEngine::Rife);
-  CHECK(old_union->rife_model == "rife_v4.25.onnx");
-  // L'ancien niveau Élevé (GMFSS au milieu) tombe sur RIFE 4.25 ; son seuil se relit.
-  PlaySettings high;
-  high.gmfss_middle = true;
-  high.gmfss_motion = 22;
-  const auto high_back = parse_settings(format_settings(high));
-  REQUIRE(high_back);
-  CHECK_FALSE(high_back->gmfss_middle);
-  CHECK(high_back->motion_engine == MotionEngine::Rife);
-  CHECK(high_back->rife_model == "rife_v4.25.onnx");
-  CHECK(high_back->gmfss_motion == 22);
-  const auto without = parse_settings("version = 1\n[interpolation]\nengine = \"rife\"\n");
+  CHECK(old_union->motion_engine == MotionEngine::Gmfss);
+  const auto without = parse_settings("[interpolation]\nengine = \"rife\"\n");
   REQUIRE(without);
-  CHECK_FALSE(without->gmfss_middle);
-  CHECK(without->gmfss_motion == kDefaultGmfssMotion);
-  CHECK_FALSE(parse_settings("version = 1\n[interpolation]\ngmfss_motion = 200\n"));
-  CHECK(interp_level(MotionEngine::Rife, "rife_v4.25.onnx", true) == InterpLevel::GmfssMiddle);
-  CHECK(interp_level(MotionEngine::Rife, "rife_v4.22_lite.onnx", true) == InterpLevel::GmfssMiddle);
+  CHECK(without->gmfss_half_flow);
   CHECK(interp_level(MotionEngine::Gmfss, "") == InterpLevel::GmfssUnion);
-  CHECK(interp_level(MotionEngine::Gmfss, "", true) == InterpLevel::GmfssUnion);
-  // Le demi-flot se relit ; absent (un fichier d'avant), il est pris par défaut ; éteint, il le reste.
   PlaySettings half;
   half.motion_engine = MotionEngine::Gmfss;
   half.gmfss_half_flow = false;
   const auto half_back = parse_settings(format_settings(half));
   REQUIRE(half_back);
+  CHECK(half_back->motion_engine == MotionEngine::Gmfss);
   CHECK_FALSE(half_back->gmfss_half_flow);
-  CHECK(without->gmfss_half_flow);
-  // La composition à la taille de travail se relit ; absente (un fichier d'avant), éteinte.
-  PlaySettings composed;
-  composed.gmfss_middle = true;
-  composed.gmfss_compose = true;
-  const auto composed_back = parse_settings(format_settings(composed));
-  REQUIRE(composed_back);
-  CHECK(composed_back->gmfss_compose);
-  CHECK_FALSE(without->gmfss_compose);
-  // Le mélange léger en 540 lignes se relit ; absent, éteint.
-  PlaySettings light;
-  light.gmfss_middle = true;
-  light.gmfss_light = true;
-  const auto light_back = parse_settings(format_settings(light));
-  REQUIRE(light_back);
-  CHECK(light_back->gmfss_light);
-  CHECK_FALSE(without->gmfss_light);
-}
-
-TEST_CASE("play.toml avec le natif (défaut) : GMFSS union, seul ou au milieu, se relit tel quel",
-          "[app][settings][gmfss]") {
-  // keep_gmfss est posé par le lecteur au lancement ; le test le rend éteint quoi qu'il arrive.
-  struct Kept {
-    Kept() { keep_gmfss(true); }
-    ~Kept() { keep_gmfss(false); }
-    Kept(const Kept&) = delete;
-    Kept& operator=(const Kept&) = delete;
-  };
-  {
-    const Kept kept;
-    const auto alone = parse_settings("[interpolation]\nengine = \"gmfss_union\"\n");
-    REQUIRE(alone);
-    CHECK(alone->motion_engine == MotionEngine::Gmfss);
-    PlaySettings high;
-    high.gmfss_middle = true;
-    high.rife_model = "rife_v4.26.onnx";  // l'ancien Élevé : RIFE 4.26, retiré, tombe sur 4.25
-    const auto high_back = parse_settings(format_settings(high));
-    REQUIRE(high_back);
-    CHECK(high_back->gmfss_middle);
-    CHECK(high_back->motion_engine == MotionEngine::Rife);
-    CHECK(high_back->rife_model == "rife_v4.25.onnx");
-    CHECK(interp_level(high_back->motion_engine, high_back->rife_model, high_back->gmfss_middle) ==
-          InterpLevel::GmfssMiddle);
-  }
-  // Sous --no-gmfss-native, le même fichier retombe sur RIFE 4.25.
-  const auto alone = parse_settings("[interpolation]\nengine = \"gmfss_union\"\n");
-  REQUIRE(alone);
-  CHECK(alone->motion_engine == MotionEngine::Rife);
-  CHECK(alone->rife_model == "rife_v4.25.onnx");
+  const auto old = parse_settings(
+      "[interpolation]\nengine = \"gmfss_union\"\ngmfss_motion = 200\ngmfss_light = true\ngmfss_compose = "
+      "true\ngmfss_key_floor = 99\n");
+  REQUIRE(old);
+  CHECK(old->motion_engine == MotionEngine::Gmfss);
+  const auto settings = format_settings(*old);
+  for (const std::string_view key : {"gmfss_motion", "gmfss_light", "gmfss_compose", "gmfss_key_floor"})
+    CHECK(settings.find(key) == std::string::npos);
 }
 
 TEST_CASE("GMFSS : la paire au demi-flot trouvée à côté des deux graphes, choisie si demandée",
@@ -298,14 +231,11 @@ TEST_CASE("GMFSS : une paire d'avant le format 2 est écartée avant la construc
 
 namespace kirari::app::play {
 
-TEST_CASE(
-    "GMFSS : la cadence Auto plafonnée seul à ×2 de la source (×2,5 au demi-flot), le mélange à l'écran",
-    "[app][gmfss]") {
+TEST_CASE("GMFSS : la cadence Auto plafonnée à ×2 de la source (×2,5 au demi-flot)", "[app][gmfss]") {
   ChainEngines c;
   CHECK(gmfss_auto_cap(c, 0, 23.976) == 0);  // RIFE : l'écran
   c.gmfss_use = GmfssUse::Only;
   c.played.gmfss_half_flow = true;  // demandé, mais le flot entier a été chargé
-  c.played.gmfss_light = true;      // ce réglage ne change que le mélange
   CHECK(gmfss_auto_cap(c, 0, 23.976) == 48);
   CHECK(gmfss_auto_cap(c, 30, 23.976) == 30);  // un plafond choisi plus bas reste
   c.gmfss_half_loaded = true;
@@ -313,12 +243,6 @@ TEST_CASE(
   CHECK(gmfss_auto_cap(c, 0, 23.976) == 60);
   CHECK(gmfss_auto_cap(c, 165, 24.0) == 60);
   CHECK(gmfss_auto_cap(c, 90, 0.0) == 90);
-  // Le mélange, Élevé comme Très élevé : les clés guident RIFE jusqu'à l'écran, le plafond choisi reste.
-  c.gmfss_use = GmfssUse::Middle;
-  CHECK(gmfss_auto_cap(c, 0, 24.0) == 0);
-  CHECK(gmfss_auto_cap(c, 120, 24.0) == 120);
-  c.played.motion_engine = MotionEngine::Gmfss;
-  CHECK(gmfss_auto_cap(c, 0, 24.0) == 0);
   c.gmfss_use = GmfssUse::Off;
   CHECK(gmfss_auto_cap(c, 0, 24.0) == 0);
 }
@@ -330,42 +254,18 @@ TEST_CASE("GMFSS : l'Auto Rapide reste au choix", "[app][gmfss]") {
   CHECK(kirari::app::play::free_refusal(kirari::app::play::MotionEngine::Gmfss, true, true).empty());
 }
 
-TEST_CASE("GMFSS : le coût d'une paire du mélange, à l'échelle des pixels, moindre au demi-flot",
-          "[app][gmfss]") {
-  using kirari::app::play::gmfss_cost;
-  CHECK(gmfss_cost({.width = 1280, .height = 720}, false).total_us == 50300);
-  CHECK(gmfss_cost({.width = 1280, .height = 720}, false).pair_us == 35000);
-  CHECK(gmfss_cost({.width = 1280, .height = 720}, true).total_us == 27300);
-  CHECK(gmfss_cost({.width = 640, .height = 360}, true).total_us == 6825);
-}
-
-TEST_CASE("GMFSS : Très élevé par la chaîne du mélange, ou à chaque instant sans RIFE", "[app][gmfss]") {
+TEST_CASE("GMFSS : toujours seul ou désactivé", "[app][gmfss]") {
   using namespace kirari::app::play;
   PlaySettings s;
   s.motion_engine = MotionEngine::Gmfss;
   s.rife_factor = 2;
-  CHECK(gmfss_wanted(s) == GmfssUse::Middle);
-  s.gmfss_every_instant = true;
   CHECK(gmfss_wanted(s) == GmfssUse::Only);
   const auto back = parse_settings(format_settings(s));
   REQUIRE(back);
-  CHECK(back->gmfss_every_instant);
-  CHECK_FALSE(parse_settings("version = 1\n")->gmfss_every_instant);
-  // Très élevé par le mélange : l'écran, RIFE reprenant les paires que GMFSS ne tient pas.
-  ChainEngines c;
-  c.gmfss_use = GmfssUse::Middle;
-  c.played.motion_engine = MotionEngine::Gmfss;
-  CHECK(gmfss_auto_cap(c, 0, 24.0) == 0);
-}
-
-TEST_CASE("GMFSS : le plancher des clés dans play.toml, borné, 0 dans un ancien fichier", "[app][gmfss]") {
-  using kirari::app::play::format_settings;
-  using kirari::app::play::parse_settings;
-  CHECK(parse_settings("version = 1\n")->gmfss_key_floor == 0);
-  kirari::app::play::PlaySettings s;
-  s.gmfss_key_floor = 15;
-  const auto back = parse_settings(format_settings(s));
-  REQUIRE(back);
-  CHECK(back->gmfss_key_floor == 15);
-  CHECK_FALSE(parse_settings("version = 1\n[interpolation]\ngmfss_key_floor = 99\n"));
+  CHECK(gmfss_wanted(*back) == GmfssUse::Only);
+  s.rife_factor = 0;
+  CHECK(gmfss_wanted(s) == GmfssUse::Off);
+  s.rife_factor = 2;
+  s.motion_engine = MotionEngine::Rife;
+  CHECK(gmfss_wanted(s) == GmfssUse::Off);
 }

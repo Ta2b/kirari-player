@@ -26,7 +26,6 @@ std::string upscale_advice(const CardAdvice& card);      // « désactivé » en
 std::string model_advice(const CardAdvice& card);        // le modèle de la tranche
 std::string work_height_advice(const CardAdvice& card);  // 540p, 720p, la source jusqu'à 1080p
 std::string interpolation_level_advice(const CardAdvice& card);
-std::string light_motion_advice(const CardAdvice& card);  // GMFSS et RIFE en 540p
 
 // La phrase de recommandation d'une valeur conseillée pour la carte de choices.
 std::string advice_line(const SettingsChoices& choices, std::string (*value)(const CardAdvice&));

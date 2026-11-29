@@ -37,11 +37,8 @@ std::uint32_t ring_depth(const PlaySettings& settings, Factor factor, double dis
   const int den = std::max(factor.den, 1);
   const std::uint32_t depth = factor.num >= 5 * den ? 8U : factor.num >= 3 * den ? 6U : 4U;
   // GMFSS (gmfss_wanted) : une paire forte coûte plus qu'une période de source, une paire tenue presque rien.
-  // Dix images d'avance (167 ms à 60 i/s) laissent la paire forte emprunter le temps des dessins tenus
-  // autour d'elle au lieu de passer à RIFE.
-  const bool gmfss =
-      factor.num > den && (settings.motion_engine == MotionEngine::Gmfss ||
-                           (settings.motion_engine == MotionEngine::Rife && settings.gmfss_middle));
+  // Dix images d'avance (167 ms à 60 i/s) permettent de préparer les images coûteuses en avance.
+  const bool gmfss = factor.num > den && settings.motion_engine == MotionEngine::Gmfss;
   return gmfss ? std::max(depth, kGmfssRingSlots) : depth;
 }
 
@@ -65,11 +62,7 @@ OpenedChain::Loaded loaded_by(const PlaySettings& settings) {
           .motion_720p = settings.motion_720p,
           .pan_lock = settings.pan_lock,
           .pair_scale = settings.pair_scale,
-          .gmfss_middle = settings.gmfss_middle,
-          .gmfss_half_flow = settings.gmfss_half_flow,
-          .gmfss_compose = settings.gmfss_compose,
-          .gmfss_light = settings.gmfss_light,
-          .gmfss_every_instant = settings.gmfss_every_instant};
+          .gmfss_half_flow = settings.gmfss_half_flow};
 }
 
 bool fits(const OpenedChain& opened, const PlaySettings& wanted) {

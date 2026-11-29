@@ -32,6 +32,42 @@ void write_text(const std::filesystem::path& path, const std::string& text) {
   out << text;
 }
 
+TEST_CASE("play.toml : les anciens mélanges ne reviennent pas après un nouveau choix",
+          "[app][settings][gmfss][retired_persist]") {
+  for (const auto engine : {MotionEngine::Rife, MotionEngine::Gmfss}) {
+    CAPTURE(engine);
+    const auto path =
+        std::filesystem::temp_directory_path() /
+        (engine == MotionEngine::Rife ? "kirari-retired-rife-mix.toml" : "kirari-retired-union-mix.toml");
+    write_text(path,
+               std::format("future_option = 7\n[interpolation]\nengine = \"{}\"\n"
+                           "model = \"rife_v4.25.onnx\"\ngmfss_middle = true\ngmfss_motion = 15\n"
+                           "gmfss_compose = true\ngmfss_every_instant = false\ngmfss_light = true\n"
+                           "gmfss_key_floor = 0\ngmfss_half_flow = false\nfuture_interpolation = true\n",
+                           name(engine)));
+    auto settings = load_settings(path);
+    REQUIRE(settings);
+    CHECK(settings->motion_engine == engine);
+    settings->motion_engine = MotionEngine::Rife;
+    settings->rife_model = kRife422LiteFile;
+    REQUIRE(save_settings(path, *settings));
+    const auto saved = read_text(path);
+    for (const std::string_view key : {"gmfss_middle", "gmfss_motion", "gmfss_compose", "gmfss_every_instant",
+                                       "gmfss_light", "gmfss_key_floor"}) {
+      CAPTURE(key);
+      CHECK_FALSE(saved.contains(key));
+    }
+    CHECK(saved.contains("future_option = 7"));
+    CHECK(saved.contains("future_interpolation = true"));
+    CHECK(saved.contains("gmfss_half_flow = false"));
+    const auto back = load_settings(path);
+    REQUIRE(back);
+    CHECK(back->motion_engine == MotionEngine::Rife);
+    CHECK(back->rife_model == kRife422LiteFile);
+    std::filesystem::remove(path);
+  }
+}
+
 TEST_CASE("play.toml : une écriture refusée est reportée par la suivante (A22-02)", "[app][settings]") {
   const std::filesystem::path path = std::filesystem::temp_directory_path() / "kirari-play-refused.toml";
   std::filesystem::remove_all(path);

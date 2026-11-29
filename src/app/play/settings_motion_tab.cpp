@@ -15,7 +15,6 @@
 #include "app/play/export_job.h"
 #include "app/play/gmfss_model.h"
 #include "app/play/gpu_telemetry.h"
-#include "app/play/interp_retired.h"
 #include "app/play/panel_style.h"
 #include "app/play/settings_chain_tabs.h"
 #include "app/play/source_fit.h"
@@ -106,14 +105,9 @@ std::string motion_description(const InterpChoice& choice) {
       return i18n::tr(
           "The most precise RIFE, for about 15 % more computation than RIFE 4.22 lite. Recommended on NVIDIA "
           "RTX.");
-    case InterpLevel::GmfssMiddle:
-      return i18n::tr(
-          "RIFE 4.25 for most frames, GMFSS union for the middle of fast motion: holds fast pans and "
-          "rotations better. Heavier than RIFE. NVIDIA RTX (TensorRT) only; a trial.");
     case InterpLevel::GmfssUnion:
       return i18n::tr(
-          "Prioritizes GMFSS keys on every moving pair, with RIFE when time is short. The GMFSS options "
-          "also offer a mode without RIFE. NVIDIA RTX (TensorRT) only.");
+          "Uses GMFSS for every interpolated frame. Heavier than RIFE. NVIDIA RTX (TensorRT) only.");
   }
   return {};
 }
@@ -161,8 +155,6 @@ std::string level_name(InterpLevel level) {
       return std::string("RIFE 4.22 lite");
     case InterpLevel::Rife425:
       return std::string("RIFE 4.25");
-    case InterpLevel::GmfssMiddle:
-      return std::string("RIFE 4.25 + GMFSS Fortuna Union");
     case InterpLevel::GmfssUnion:
       return std::string("GMFSS Fortuna Union");
   }
@@ -170,7 +162,7 @@ std::string level_name(InterpLevel level) {
 }
 
 bool gmfss_available(const SettingsChoices& choices) {
-  return choices.gmfss_available && gmfss_kept();
+  return choices.gmfss_available;
 }
 
 bool interpolation_available(const SettingsChoices& choices) {
@@ -181,20 +173,15 @@ void gmfss_state_note(const PlaySettings& d, const SettingsChoices& choices) {
   const auto* chain = choices.chain();
   if (chain == nullptr || !chain->loaded || choices.gmfss_loaded || !choices.rife_loaded) return;
   const auto& loaded = *chain->loaded;
-  if (d.motion_engine != loaded.motion_engine || d.gmfss_middle != loaded.gmfss_middle ||
-      d.gmfss_every_instant != loaded.gmfss_every_instant)
-    return;
-  if (loaded.motion_engine == MotionEngine::Gmfss ||
-      (loaded.motion_engine == MotionEngine::Rife && loaded.gmfss_middle))
+  if (d.motion_engine != loaded.motion_engine) return;
+  if (loaded.motion_engine == MotionEngine::Gmfss)
     note(i18n::tr("GMFSS could not load for this video. RIFE is running instead."));
 }
 
-// Le choix se montre : son moteur est proposé ici, son modèle est là. GMFSS union, seul ou au milieu des
-// paires fortes, seulement avec le natif (interp_retired.h, sauf --no-gmfss-native) et ses deux graphes.
+// Le choix se montre : son moteur est proposé ici, son modèle est là.
 bool level_present(const InterpChoice& choice, const SettingsChoices& choices) {
   if (!offered(choice.engine)) return false;
-  if ((choice.engine == MotionEngine::Gmfss || choice.gmfss_middle) && !gmfss_available(choices))
-    return false;
+  if (choice.engine == MotionEngine::Gmfss && !gmfss_available(choices)) return false;
   if (choice.engine == MotionEngine::DistilDrba) return choices.distil_drba_available;
   if (choice.engine == MotionEngine::Rife)
     return std::ranges::find(choices.rife_models, choice.rife_model) != choices.rife_models.end();
@@ -209,9 +196,6 @@ void level_items(PlaySettings& d, const SettingsChoices& choices, bool exporting
     if (!level_present(choice, choices)) continue;
     if (ImGui::Selectable(level_text(choice).c_str(), on && level_now == choice.level)) {
       d.motion_engine = choice.engine;
-      d.gmfss_middle = choice.gmfss_middle;
-      if (choice.engine == MotionEngine::Gmfss && choices.default_rife_model.empty())
-        d.gmfss_every_instant = true;
       if (choice.engine == MotionEngine::Rife)
         d.rife_model =
             choice.rife_model == choices.default_rife_model ? std::string() : std::string(choice.rife_model);
@@ -232,13 +216,12 @@ void interpolation_combo(PlaySettings& d, const SettingsChoices& choices, bool e
   const bool chosen_here =
       choices.default_rife_model.empty() || std::ranges::contains(choices.rife_models, d.rife_model);
   const std::string& rife_now = chosen_here ? d.rife_model : choices.default_rife_model;
-  const std::optional<InterpLevel> level_now = interp_level(d.motion_engine, rife_now, d.gmfss_middle);
+  const std::optional<InterpLevel> level_now = interp_level(d.motion_engine, rife_now);
   const Factor now = exporting ? export_factor(d, choices.source_fps) : factor_of(d);
   const bool on = now.num > now.den;
   const auto level_text = [&](const InterpChoice& choice) {
     std::string text = level_name(choice.level);
-    if (choice.engine == MotionEngine::Rife && !choice.gmfss_middle &&
-        choice.rife_model == choices.default_rife_model)
+    if (choice.engine == MotionEngine::Rife && choice.rife_model == choices.default_rife_model)
       text += i18n::tr(" (recommended)");
     return text;
   };
@@ -271,7 +254,7 @@ void interpolation_combo(PlaySettings& d, const SettingsChoices& choices, bool e
              panel::Apply::Reload);
 }
 
-// Les options de GMFSS (Élevé et Très élevé), dans l'Avancé de l'onglet.
+// Les options de GMFSS, dans l'Avancé de l'onglet.
 void gmfss_options(PlaySettings& d, const SettingsChoices& choices) {
   section(i18n::tr("GMFSS"));
   ImGui::BeginDisabled(!choices.gmfss_half_flow_available && !d.gmfss_half_flow);
@@ -282,30 +265,6 @@ void gmfss_options(PlaySettings& d, const SettingsChoices& choices) {
       i18n::tr(
           "GMFlow measures motion at half size to save GPU time. Very small movements can be less precise."),
       panel::Apply::Reload);
-  const bool very_high = d.motion_engine == MotionEngine::Gmfss;
-  if (very_high) {
-    ImGui::BeginDisabled(choices.default_rife_model.empty() && d.gmfss_every_instant);
-    ImGui::Checkbox(i18n::tr("GMFSS at every instant, without RIFE"), &d.gmfss_every_instant);
-    ImGui::EndDisabled();
-    panel::tip(i18n::tr("GMFSS at every instant, without RIFE"),
-               i18n::tr("Every interpolated instant uses GMFSS. It costs more than sharing the work with "
-                        "RIFE, and playback can miss instants when the GPU falls behind."),
-               panel::Apply::Reload);
-  }
-  if (!very_high || !d.gmfss_every_instant) {
-    ImGui::Checkbox(i18n::tr("GMFSS and RIFE at 540p"), &d.gmfss_light);
-    panel::tip(i18n::tr("GMFSS and RIFE at 540p"),
-               std::string(i18n::tr(
-                   "Limits the working size of the hybrid motion models to 540p. Saves GPU time, which "
-                   "can allow more GMFSS keys, with less precise motion and softer keys.")) +
-                   " " + advice_line(choices, light_motion_advice),
-               panel::Apply::Reload);
-    ImGui::Checkbox(i18n::tr("GMFSS keeps the source detail"), &d.gmfss_compose);
-    panel::tip(i18n::tr("GMFSS keeps the source detail"),
-               i18n::tr("When the hybrid models work below the working image size, add source detail to "
-                        "the GMFSS keys. This costs two extra splats per input image."),
-               panel::Apply::Reload);
-  }
 }
 
 // Smooth Motion est une couche de l'écran, absente du fichier, et du seul pilote NVIDIA. Le lecteur ne sait
@@ -498,7 +457,7 @@ void load_notes(const PlaySettings& d, const SettingsChoices& choices, Factor no
 void auto_limit_note(const PlaySettings& d, const SettingsChoices& choices) {
   const double limit_hz = core::auto_limit_hz(choices.display_hz, d.auto_cap);
   int gmfss_cap = 0;
-  if (d.motion_engine == MotionEngine::Gmfss && d.gmfss_every_instant) {
+  if (d.motion_engine == MotionEngine::Gmfss) {
     gmfss_cap = choices.gmfss_only_auto_cap;
     if (choices.chain() == nullptr && gmfss_available(choices))
       gmfss_cap =
@@ -589,7 +548,7 @@ void motion_advanced(PlaySettings& d, const SettingsChoices& choices, bool expor
   const Factor now = exporting ? export_factor(d, choices.source_fps) : factor_of(d);
   const bool on = now.num > now.den && interpolation_available(choices);
   // Les options de GMFSS ne se montrent que si ce moteur peut être choisi.
-  const bool gmfss = (d.motion_engine == MotionEngine::Gmfss || d.gmfss_middle) && gmfss_available(choices);
+  const bool gmfss = d.motion_engine == MotionEngine::Gmfss && gmfss_available(choices);
   if (gmfss) {
     panel::next_box();
     ImGui::BeginDisabled(!on);

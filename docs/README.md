@@ -10,7 +10,7 @@ comment construire et tester, les pièges). Ensuite, selon le sujet :
 | [`ARCHITECTURE.md`](ARCHITECTURE.md) | Modules, threads, graphe des cibles, règles de dépendance |
 | [`adr/`](adr/README.md) | Décisions d'architecture, une page chacune |
 | [`moteurs.md`](moteurs.md) | Moteurs des réseaux : Vulkan et TensorRT hybride CUDA ; livraison de TensorRT et migration des anciens choix |
-| [`interpolation.md`](interpolation.md) | Moteurs du mouvement : RIFE, DistilDRBA, GMFSS union (TensorRT, expérimental) |
+| [`interpolation.md`](interpolation.md) | Les quatre modèles : DistilDRBA v2 lite, RIFE 4.22 lite, RIFE 4.25 et GMFSS Fortuna Union seul (TensorRT) |
 | [`auto-libre.md`](auto-libre.md) | Mode Auto de l'interpolation : Rapide et Stable (le § 3, mesures d'octobre 2026, est historique) |
 | [`hdr-anime.md`](hdr-anime.md) | Le grade HDR anime guidé ; la sortie HDR ou SDR qui suit le système |
 | [`luts.md`](luts.md) | Les LUT 3D du grade (le choix des looks n'est plus dans le menu) |
@@ -65,3 +65,4 @@ prendre pour l'état du code.
 | Arbre en trois catégories | menu à la manière de Dolphin | Général, Vidéo, Audio, Langues, Export ([`ux-parametres.md`](ux-parametres.md), section 0) |
 | MIGraphX, OpenVINO, Windows ML | 0.10.0 | Vulkan sur AMD et Intel |
 | GMFSS Fortuna (base, fusionné, FP8, demi-flot) | 0.10.0 | RIFE ; union revenu au flot entier (niveau Élevé, novembre 2026) |
+| Mélanges RIFE 4.25 + GMFSS et GMFSS avec RIFE de secours par paire | 29 novembre 2026, cadence variable constatée | RIFE 4.25 et GMFSS union seul ; historique sur `codex/dev-gmfss-rife-hybrid` à `4b7e15a6` |

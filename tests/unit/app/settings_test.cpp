@@ -342,10 +342,8 @@ TEST_CASE(
   REQUIRE(union_only);
   const PlaySettings only = settings_for(rife_file, *union_only);
   CHECK(only.motion_engine == MotionEngine::Gmfss);
-  CHECK(only.gmfss_every_instant);
   const PlaySettings restored = settings_to_save(only, rife_file, only, *union_only);
   CHECK(restored.motion_engine == MotionEngine::Rife);
-  CHECK_FALSE(restored.gmfss_every_instant);
   const std::array<std::string_view, 2> wrong{"film.mkv", "--motion=dain"};
   CHECK_FALSE(parse_play_options(wrong));
 }

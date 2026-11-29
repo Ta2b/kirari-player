@@ -120,13 +120,13 @@ std::string_view ChainEngines::motion_name() const {
 
 std::string ChainEngines::auto_memory_engine(std::string_view span_variant) const {
   std::string out(motion_name());
-  if (!use_drba() && rife_model) out += " " + core::to_utf8(rife_model->stem());
+  if (!use_drba() && rife_model && gmfss_use != GmfssUse::Only)
+    out += " " + core::to_utf8(rife_model->stem());
   if (rife_cuda_direct)
     out += " CUDA direct";
   else if (rife_fused || drba_fused)
     out += " fusionné";
   if (rife_motion || drba_motion) out += " mouvement";
-  if (gmfss_use == GmfssUse::Middle) out += " GMFSS au milieu";
   if (model) out += " " + core::to_utf8(model->path.stem());
   return std::format("{} {}", out, span_variant);
 }
@@ -153,10 +153,7 @@ std::string ChainEngines::motion_label(const PlaySettings& settings) const {
     const std::string_view implementation = rife_cuda_direct ? i18n::tr(" · Direct CUDA")
                                             : rife_fused     ? i18n::tr(" fused")
                                                              : "";
-    return std::format("RIFE {} · {}{}{}{} · ", cadence, core::to_utf8(rife_model->stem()), implementation,
-                       gmfss_use != GmfssUse::Middle ? ""
-                       : gmfss_px == 0.0F            ? i18n::tr(" + GMFSS union on every pair")
-                                                     : i18n::tr(" + GMFSS union on fast motion"),
+    return std::format("RIFE {} · {}{}{} · ", cadence, core::to_utf8(rife_model->stem()), implementation,
                        reduced);
   }
   return {};
@@ -224,12 +221,7 @@ UpscaleSetup ChainEngines::upscale(const PlaySettings& settings, std::shared_ptr
       .gmfss = {.use = gmfss_use,
                 .pair = gmfss_pair.get(),
                 .fusion = gmfss_fusion.get(),
-                .strong_px = gmfss_px,
-                .floor_px = static_cast<float>(settings.gmfss_key_floor),
-                .compose = settings.gmfss_compose,
-                .direct_splats = settings.experimental.gmfss_direct_splats,
-                .cost_us = gmfss_cost_us,
-                .pair_us = gmfss_pair_us},
+                .direct_splats = settings.experimental.gmfss_direct_splats},
       .warp =
           settings.cubic_warp && rife_motion ? kernels::RifeWarp::CatmullRom : kernels::RifeWarp::Bilinear,
       // Mouvement d'ensemble : le warp de RIFE mouvement et celui de DistilDRBA mouvement.
@@ -633,13 +625,10 @@ void announce_backend(spdlog::logger& log, const gpu::Backend& backend, const Gp
 
 // NOLINTNEXTLINE(readability-function-cognitive-complexity,readability-function-size)
 // Où RIFE mouvement estime. Au-delà de 720 lignes de travail (la 4K sans réduction), sur une copie réduite à
-// 720p, le warp déformant les images de travail : la variante mouvement seulement. Le mélange léger de GMFSS
-// (gmfss_light) : RIFE et GMFSS en 540 lignes.
+// 720p, le warp déformant les images de travail : la variante mouvement seulement.
 WorkSize motion_size(const media::TrackInfo& video, const WorkSize& work, const PlaySettings& settings,
                      bool rife_image) {
   if (rife_image) return work;
-  if (settings.gmfss_light && gmfss_wanted(settings) == GmfssUse::Middle && work.height > kGmfssLightHeight)
-    return work_size(video.decoded_width(), video.decoded_height(), kGmfssLightHeight);
   return rife_motion_reduced(work, settings.motion_720p)
              ? work_size(video.decoded_width(), video.decoded_height(), kRifeMotionHeight)
              : work;

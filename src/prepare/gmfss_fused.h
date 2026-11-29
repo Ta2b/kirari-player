@@ -29,8 +29,8 @@ inline constexpr std::string_view kGmfssFusedExtension = ".gmfssfused";
 // des tactiques des autres graphes ou configurations sans qualification.
 inline constexpr std::string_view kGmfssFusion1080T2Sha =
     "76b14e6b8fc49cc12b914f82bc8accfbc5ff0abc684b902ec056e762c1320f9e";
-inline constexpr bool gmfss_fusion_needs_prewarm(std::string_view sha, const TrtRuntime& runtime,
-                                                 const CudaDevice& device, int loaded_build) {
+constexpr bool gmfss_fusion_needs_prewarm(std::string_view sha, const TrtRuntime& runtime,
+                                          const CudaDevice& device, int loaded_build) {
 #if defined(__linux__)
   constexpr bool qualified_os = true;
 #else

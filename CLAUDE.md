@@ -8,7 +8,7 @@ documents décrivent le code actuel et lesquels sont historiques.
 `kirari` (Kirari Player, qui s'appelait ajp jusqu'à la 0.11 : [ADR 0016](docs/adr/0016-kirari-player.md)), un lecteur vidéo C++23 pour l'anime : agrandissement SPAN ×2 (AnimeJaNai), ou Anime4K en shaders pour
 les petites cartes ([`docs/anime4k.md`](docs/anime4k.md)), stabilisation temporelle avant SPAN (TemporalFix, TensorRT,
 [`docs/temporalfix.md`](docs/temporalfix.md)), interpolation (DistilDRBA v2 lite,
-RIFE 4.22 lite ou RIFE 4.25, nommés tels quels dans le menu) en mode Auto, grade HDR anime (surfaces fixes d'un plan à l'autre, marge des éclats par plan en SDR), export qui rejoue la même chaîne. Linux,
+RIFE 4.22 lite, RIFE 4.25 ou GMFSS Fortuna Union seul, nommés tels quels dans le menu) en mode Auto, grade HDR anime (surfaces fixes d'un plan à l'autre, marge des éclats par plan en SDR), export qui rejoue la même chaîne. Linux,
 Windows ; macOS est délaissé pour l'instant (plus construit par la CI ni par les releases, novembre 2026). Le propriétaire est Tatoub ; il écrit en français et décide des releases.
 
 Principes tenus depuis le tri de novembre 2026 ([ADR 0012](docs/adr/0012-lecteur-simple.md)) :
@@ -29,9 +29,10 @@ Principes tenus depuis le tri de novembre 2026 ([ADR 0012](docs/adr/0012-lecteur
   MIGraphX et OpenVINO sont retirés des sources : n'en remettre aucun sans une mesure face à Vulkan
   (`docs/moteurs.md`). RIFE 4.26 et 4.25 lite restent dans le code mais ont quitté le menu en
   novembre 2026 : un ancien `play.toml` tombe sur le plus proche (`src/app/play/interp_retired.h`,
-  `docs/interpolation.md`). GMFSS union (TensorRT seulement) est revenu au menu avec ses petits réseaux par nos
-  noyaux, par défaut, quand ses deux graphes sont là (`docs/gmfss-natif.md`, `--no-gmfss-native` pour l'en
-  retirer).
+  `docs/interpolation.md`). GMFSS union (TensorRT seulement) tourne seul, avec ses petits réseaux par nos
+  noyaux par défaut quand ses deux graphes sont là (`docs/gmfss-natif.md`). `--no-gmfss-native` garde GMFSS
+  intégralement sous TensorRT. Les deux mélanges RIFE/GMFSS ont été abandonnés le 29 novembre : cadence variable
+  constatée en lecture, code historique conservé sur `codex/dev-gmfss-rife-hybrid` à `4b7e15a6`.
 
 ## Où est quoi
 
