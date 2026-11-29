@@ -66,11 +66,6 @@ std::string dims_text(const ir::Dims& dims) {
   return out;
 }
 
-Shape shape_of(const ir::Dims& dims) {
-  REQUIRE(dims.size() == 4);
-  return Shape{{dims[0], dims[1], dims[2], dims[3]}};
-}
-
 // La référence d'un modèle : son graphe préparé comme le backend le prépare, l'entrée
 // déterministe dans [0, 1[, et la sortie de l'interpréteur, enregistrée ou relue.
 struct Reference {
