@@ -205,10 +205,6 @@ constexpr std::array kSettingsPages{
           "Turning it off restores direct convolution.",
           "Essaie Winograd sur certaines couches du modèle Sharp1 Performance FP16 vérifié en 1080p. "
           "Décocher rétablit la convolution directe."},
-    Entry{"Native FP8 SPAN blocks (test)", "Blocs SPAN FP8 natifs (essai)"},
-    Entry{"Tries native FP8 convolutions. The backend keeps them after a quality and speed check.",
-          "Essaie les convolutions FP8 natives. Le moteur les garde après contrôle de la qualité et de la "
-          "vitesse."},
     Entry{"Surface white", "Blanc des surfaces"},
     Entry{"Saturation", "Saturation"},
     Entry{"Scaler", "Filtre"},

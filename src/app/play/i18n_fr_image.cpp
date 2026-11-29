@@ -53,12 +53,6 @@ constexpr std::array kImageTabs{
     Entry{"Sharp lines (Sharp1)", "Traits nets (Sharp1)"},
     Entry{"ArtCNN, a light network for small graphics cards.",
           "ArtCNN, un réseau léger pour les petites cartes graphiques."},
-    Entry{"AnimeJaNai computes in 8-bit precision: prepared once the first time, then faster. Speed: about"
-          " +37 %. Quality impact: imperceptible. Recommended: on when offered. AnimeJaNai on an NVIDIA "
-          "RTX 40 or newer only.",
-          "AnimeJaNai calcule en précision 8 bits : préparé une fois la première fois, puis plus rapide. "
-          "Vitesse : environ +37 %. Impact sur la qualité : imperceptible. Recommandé : activé quand il "
-          "est proposé. AnimeJaNai sur une NVIDIA RTX 40 ou plus récente seulement."},
     Entry{"Redraws the video at twice its size with a model trained on anime: sharper lines and less blur "
           "on a big screen. Higher levels keep finer detail but need a stronger card; it is the heaviest "
           "step, lower it first if the video stutters. Very low is Anime4K, Low is ArtCNN, Medium and High"
