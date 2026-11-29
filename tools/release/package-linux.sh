@@ -18,6 +18,7 @@
 #     [KIRARI_RELEASE_TAG=v0.2.0] [KIRARI_BUILD_TESTS=OFF] tools/release/package-linux.sh [dossier-de-sortie]
 #
 # KIRARI_BUILD_TESTS=OFF (Release rapide) : les tests unitaires ne se compilent pas, le paquet est le même.
+# KIRARI_PREBUILT_BUNDLE_DIR : plans qualifiés et signés pour la version du lecteur (optionnel).
 #
 # patchelf range chaque binaire sur $ORIGIN : rien ne dépend du préfixe de construction.
 set -euo pipefail
@@ -226,6 +227,9 @@ engine_package() {  # id version licence dossier [intact : binaires laissés tel
 }
 
 TRT_MODULE="$BUILD/src/gpu/cuda/backend/kirari_backend_tensorrt.so"
+if [ -n "${KIRARI_PREBUILT_BUNDLE_DIR:-}" ] && { [ ! -f "$TRT_MODULE" ] || [ -z "${KIRARI_PACKAGE_NVIDIA:-}" ]; }; then
+  echo "KIRARI_PREBUILT_BUNDLE_DIR demande un paquet TensorRT explicite" >&2; exit 1
+fi
 # TensorRT et RTX HDR ne sont pas publiés (licence NVIDIA) : ils ne s'empaquettent que sur demande
 # expresse (KIRARI_PACKAGE_NVIDIA=1), pour qu'un poste NVIDIA qui construit le paquet ne les joigne pas
 # par mégarde. Le chemin normal est la construction sur la machine (docs/nvidia-linux.md).
@@ -247,6 +251,10 @@ if [ -f "$TRT_MODULE" ] && [ -n "${KIRARI_PACKAGE_NVIDIA:-}" ]; then
     exit 1
   fi
   copy_deps "$dir" "$dir"/*
+  if [ -n "${KIRARI_PREBUILT_BUNDLE_DIR:-}" ]; then
+    python3 "$ROOT/tools/release/make_prebuilt_bundle.py" stage --source "$KIRARI_PREBUILT_BUNDLE_DIR" \
+      --tag "v$VERSION$SUFFIX" --out "$dir/prebuilt"
+  fi
   # La version entière de TensorRT (11.3.0.99), celle de versions.env que les [[vendor_file]] tirent : jamais le
   # seul numéro majeur, ni la version du lecteur par défaut (A28-09). Elle nomme le dossier d'installation.
   TRT_VERSION="$(sed -n 's/^TENSORRT_LIBS_VERSION=//p' "$ROOT/tools/release/versions.env")"

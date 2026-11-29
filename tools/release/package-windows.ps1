@@ -11,6 +11,7 @@
 #
 # À lancer depuis une invite « x64 Native Tools » de Visual Studio (cl.exe dans le PATH). Les DLL
 # de vcpkg sont copiées à côté des binaires par la construction (VCPKG_APPLOCAL_DEPS).
+# KIRARI_PREBUILT_BUNDLE_DIR : plans qualifiés et signés pour la version du lecteur (optionnel).
 param([string]$Out = "", [switch]$TensorRtOnly)
 $ErrorActionPreference = "Stop"
 
@@ -28,6 +29,7 @@ $Repo = if ($env:KIRARI_RELEASE_REPO) { $env:KIRARI_RELEASE_REPO } else {
 $BaseUrl = "https://github.com/$Repo/releases/download/$Tag"
 $Cuda = if ($env:KIRARI_WITH_CUDA) { $env:KIRARI_WITH_CUDA } else { "OFF" }
 if ($TensorRtOnly -and $Cuda -ne "ON") { throw "-TensorRtOnly demande KIRARI_WITH_CUDA=ON" }
+if ($env:KIRARI_PREBUILT_BUNDLE_DIR -and $Cuda -ne "ON") { throw "KIRARI_PREBUILT_BUNDLE_DIR demande KIRARI_WITH_CUDA=ON" }
 
 $Extra = @()
 # Arbre de construction de vcpkg ailleurs (un chemin court : les sources de certains ports
@@ -130,6 +132,10 @@ if ($Cuda -eq "ON") {
     throw "trtexec.exe absent de la configuration du module TensorRT ($trtexec)"
   }
   Copy-Item -LiteralPath $trtexec -Destination (Join-Path $dir "trtexec.exe")
+  if ($env:KIRARI_PREBUILT_BUNDLE_DIR) {
+    python "$Root/tools/release/make_prebuilt_bundle.py" stage --source $env:KIRARI_PREBUILT_BUNDLE_DIR --tag "v$Version$Suffix" --out (Join-Path $dir "prebuilt")
+    if ($LASTEXITCODE -ne 0) { throw "paquet de plans TensorRT préconstruits" }
+  }
   # La version entière de TensorRT (11.3.0.99), celle de versions.env : jamais le seul numéro majeur, ni la version
   # du lecteur par défaut (A28-09). Elle nomme le dossier d'installation.
   $trtVersion = (Select-String -Path "$PSScriptRoot/versions.env" -Pattern '^TENSORRT_LIBS_VERSION=(.+)$').Matches[0].Groups[1].Value
