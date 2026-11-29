@@ -305,13 +305,17 @@ la chaîne à TensorRT, `--rife-native` reste accepté. Les six moteurs TensorRT
 avant (en E/S HWC8).
 
 **Verdict gardé** (`rife_native_verdict.h`) : l'essai complet coûte environ 4,5 s au chargement. Son verdict
-(l'option de chaque morceau, la fin fondue ou à part, la chaîne contre TensorRT en dB) se garde dans le dossier des
+(l'option de chaque morceau, la fin fondue ou à part, la chaîne contre TensorRT en dB, les formes exactes
+des couches et la variante de colle du dernier bloc) se garde dans le dossier des
 moteurs, un fichier `rife-natif-<empreinte>.verdict` par identité : carte (nom, architecture, UUID), version CUDA
 du pilote, clé d'artefact de la chaîne (taille, variante, warp, plan, noms des moteurs TensorRT), empreinte des
 sources du RIFE natif (`rife_*` et `warp_lib*` du backend, prise à la configuration) et seuil. Au chargement
-suivant, seuls les réseaux du mélange sont réglés, puis la chaîne passe une fois sur la paire de test et doit tenir,
+suivant, seuls les réseaux du mélange sont reconstruits avec les mêmes formes, sans chronométrage des variantes,
+puis la chaîne passe une fois sur la paire de test et doit tenir,
 contre TensorRT, au plus 1 dB sous la valeur du verdict ; sinon la chaîne revient à TensorRT et l'essai complet
-se refait. Un verdict « TensorRT garde tout » se garde aussi. Effacer le fichier refait l'essai.
+se refait. Le format v3 est incompatible avec les anciens verdicts ; ils sont ignorés et le premier essai
+v3 refait le réglage. Une forme absente ou devenue inapplicable entraîne également un nouvel essai.
+Un verdict « TensorRT garde tout » se garde aussi. Effacer le fichier refait l'essai.
 
 **Savoir lequel tourne** : l'affichage des statistiques dit « RIFE … fusionné » dans les deux cas (le « native »
 de la même ligne est celui de SPAN). Le journal (`kirari.log`, `docs/support.md`) le dit au chargement : les lignes
@@ -529,7 +533,7 @@ mélange par morceau (novembre 2026) : les 96 noyaux instanciés (contre 66) pas
 grilles de quelques blocs), à 1e-7 près ; le module grossit d'environ 3 Mo par
 architecture (9 Mo au lieu de 6 pour sm_89). Quand le réglage aura tourné sur le PC, les formes jamais retenues
 pourront quitter le module. L'essai dure plus longtemps (le journal donne la durée du réglage et de l'essai) :
-si c'est trop, garder les formes réglées d'un chargement à l'autre par carte et par taille.
+les verdicts v3 gardent désormais les formes réglées d'un chargement à l'autre par carte et par taille.
 
 RIFE 4.22 lite passe par le même chemin : ses cinq morceaux (encodeur, blocs de 192, 128, 64 et 32 canaux aux
 réductions 8, 4, 2, 1) se lisent et passent la vérification des couches (contrôlé sur le modèle du catalogue,

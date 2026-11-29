@@ -155,6 +155,10 @@ class Net final : public RifeNativeNet {
     first.stage_motion = on;
     return true;
   }
+  bool staged_glue(int k) const override {
+    return glues(k) &&
+           pieces_[static_cast<std::size_t>(k) + static_cast<std::size_t>(first_block_)][0].stage_motion;
+  }
   int layers(int piece) const override {
     return piece >= 0 && static_cast<std::size_t>(piece) < pieces_.size()
                ? static_cast<int>(pieces_[static_cast<std::size_t>(piece)].size())
@@ -352,15 +356,31 @@ class Net final : public RifeNativeNet {
     const auto known = std::ranges::find_if(at.tuned, [&](const RifeNativeTuned& t) {
       return t.piece == at.piece && t.layer == at.layer && t.sums == layer.sums;
     });
-    if (known != at.tuned.end() && shape(layer, Config{.kc = known->kc,
-                                                       .ct = known->ct,
-                                                       .rows = known->rows,
-                                                       .ksplit = known->ksplit,
-                                                       .ahead = known->ahead,
-                                                       .bands = known->bands,
-                                                       .compact_encoder = known->compact_encoder,
-                                                       .resident_residual = known->resident_residual}))
-      return upload_weights(layer.w, dense, layer.cfg.ct, error);
+    const rn::Extent extent{
+        .cin = layer.cin, .cout = layer.cout, .oh = layer.oh, .ow = layer.ow, .phases = layer.phases};
+    if (known != at.tuned.end()) {
+      const Config cfg{.kc = known->kc,
+                       .ct = known->ct,
+                       .rows = known->rows,
+                       .ksplit = known->ksplit,
+                       .ahead = known->ahead,
+                       .bands = known->bands,
+                       .compact_encoder = known->compact_encoder,
+                       .resident_residual = known->resident_residual};
+      // Les préréglages compilés sont un autre contrat que les formes lues du verdict.
+      if (!autotune_ && shape(layer, cfg)) return upload_weights(layer.w, dense, layer.cfg.ct, error);
+      Config base = cfg;
+      base.resident_residual = false;
+      const auto allowed = base.bands > 0 ? rn::stream_configs(layer.sums, layer.kind, extent, sms_)
+                                          : rn::configs(layer.sums, layer.kind, extent, sms_);
+      if ((!base.bands || rn::can_stream(layer)) &&
+          (!cfg.resident_residual ||
+           (ada_ && layer.sums == RifeNativeSums::kF16 && rn::can_reside(layer, base))) &&
+          std::ranges::any_of(allowed,
+                              [&](const Config& candidate) { return same_shape(base, candidate); }) &&
+          shape(layer, cfg))
+        return upload_weights(layer.w, dense, layer.cfg.ct, error);
+    }
     if (!autotune_) {
       if (!shape(layer, reference)) {
         error = "pas de forme de référence";
@@ -380,8 +400,6 @@ class Net final : public RifeNativeNet {
     }
     const void* w = packed(16);
     if (w == nullptr || !at.bench->reference(layer, w, error)) return false;
-    const rn::Extent extent{
-        .cin = layer.cin, .cout = layer.cout, .oh = layer.oh, .ow = layer.ow, .phases = layer.phases};
     auto configs = rn::configs(layer.sums, layer.kind, extent, sms_);
     if (rn::can_stream(layer)) {
       const auto streamed = rn::stream_configs(layer.sums, layer.kind, extent, sms_);
