@@ -74,7 +74,8 @@ class GmfssPairEngine final : public Engine {
   // paire entière reste).
   std::expected<std::vector<std::string>, Refusal> try_native(
       const prepare::GmfssPairNets& nets, std::span<const std::byte> pair,
-      const std::shared_ptr<SharedActivations>& shared, double min_db, bool fast = false);
+      const std::shared_ptr<SharedActivations>& shared, double min_db, bool fast = false,
+      const std::filesystem::path& hint_path = {});
   bool native() const { return native_on_; }
 
   // Les sorties de la paire, dans l'ordre de kOutputNames (gmfss_pair_engine.cpp) : half0, half1, puis par

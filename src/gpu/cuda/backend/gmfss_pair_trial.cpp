@@ -79,7 +79,8 @@ std::expected<void, Refusal> prepare_flow_trial(cudaStream_t stream, std::span<c
 
 std::expected<std::vector<std::string>, Refusal> GmfssPairEngine::try_native(
     const prepare::GmfssPairNets& nets_in, std::span<const std::byte> pair,
-    const std::shared_ptr<SharedActivations>& shared, double min_db, bool fast) {
+    const std::shared_ptr<SharedActivations>& shared, double min_db, bool fast,
+    const std::filesystem::path& hint_path) {
   gmfss_trial::Scratch scratch;
   const auto device = [&](std::size_t count) -> std::expected<void*, Refusal> {
     void* at = nullptr;
@@ -147,7 +148,7 @@ std::expected<std::vector<std::string>, Refusal> GmfssPairEngine::try_native(
           },
       .piece = [&](int piece) { return enqueue_piece(scratch.stream, piece, frames, outputs); },
       .fetch = [&](std::size_t i) { return read_output(outputs[i]); }};
-  auto outcome = gmfss_trial::try_mix(unit, min_db, tuning);
+  auto outcome = gmfss_trial::try_mix(unit, min_db, tuning, hint_path);
   auto drained = drain_trial(scratch.stream, "GMFSS natif : fin de l'essai de la paire");
   if (drained) {
     full_->forget_trial_graphs();

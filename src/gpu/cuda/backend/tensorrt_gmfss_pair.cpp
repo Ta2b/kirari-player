@@ -103,7 +103,12 @@ std::expected<std::unique_ptr<Engine>, Refusal> TensorRtBackend::load_gmfss_pair
         bytes ? prepare::gmfss_pair_nets(*bytes)
               : std::expected<prepare::GmfssPairNets, Refusal>(std::unexpected(std::move(bytes.error())));
     auto kept =
-        nets ? (*engine)->try_native(*nets, *bytes, arena(), kGmfssNativeMinDb, gmflow_fast_)
+        nets ? (*engine)->try_native(
+                   *nets, *bytes, arena(), kGmfssNativeMinDb, gmflow_fast_,
+                   gmfss_trial::mix_hint_path(cache_dir_, properties_, driver_version_, runtime_version_,
+                                              artifact.cache_key, artifact.path, key->engines,
+                                              std::format("paire|{}|{}", gmflow_fast_, gmfss_feature_reuse_),
+                                              kGmfssNativeMinDb))
              : std::expected<std::vector<std::string>, Refusal>(std::unexpected(std::move(nets.error())));
     // Comme pour la fusion : un contexte perdu fait échouer le chargement, tout autre refus garde TensorRT.
     if (!kept && fused_trial::fatal(kept.error().code)) return std::unexpected(std::move(kept.error()));

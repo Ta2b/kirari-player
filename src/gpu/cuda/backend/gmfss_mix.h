@@ -7,7 +7,9 @@
 #pragma once
 
 #include <array>
+#include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "gpu/cuda/backend/native_mix.h"
@@ -36,6 +38,16 @@ inline constexpr double kMinGain = 0.02;
 constexpr bool beats(double trt_ms, double native_ms) {
   return native_ms > 0.0 && native_ms <= trt_ms * (1.0 - kMinGain);
 }
+
+// Le choix de précision gardé est seulement une piste : son temps et sa justesse sont remesurés.
+struct Hint {
+  native_mix::Options options;
+  double db = 0.0;
+};
+std::string hint_text(const Hint& hint);
+std::optional<Hint> parse_hint(std::string_view text, const std::vector<bool>& heads);
+bool hint_quality_holds(const Hint& hint, double min_db, double measured_db);
+bool hint_holds(const Hint& hint, double min_db, double measured_db, double trt_ms, double native_ms);
 
 // Les options de chaque morceau (heads : a-t-il une tête ?) : chaque cran, « f16 et tête f32 » seulement
 // avec une tête.

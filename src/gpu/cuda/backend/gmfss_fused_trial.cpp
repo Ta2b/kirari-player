@@ -276,7 +276,7 @@ std::expected<std::string, Refusal> GmfssFusedEngine::try_ifnet(
 
 std::expected<std::vector<std::string>, Refusal> GmfssFusedEngine::try_native(
     const prepare::GmfssGrid& grid, const std::shared_ptr<SharedActivations>& shared, double min_db,
-    const std::array<RifeNativePiece, 4>* ifnet, bool direct_splats) {
+    const std::array<RifeNativePiece, 4>* ifnet, bool direct_splats, const std::filesystem::path& hint_path) {
   gmfss_trial::Scratch scratch;
   const auto upload = [&](const std::vector<__half>& host) -> std::expected<Tensor, Refusal> {
     void* device = nullptr;
@@ -351,7 +351,7 @@ std::expected<std::vector<std::string>, Refusal> GmfssFusedEngine::try_native(
       .piece =
           [&](int piece) { return cuda_check(native_->run_piece(scratch.stream, piece), "GMFSS natif"); },
       .fetch = [&](std::size_t) { return read_trial_output(*out); }};
-  auto outcome = gmfss_trial::try_mix(unit, min_db, tuning);
+  auto outcome = gmfss_trial::try_mix(unit, min_db, tuning, hint_path);
   auto drained = drain_trial(scratch.stream, "GMFSS natif : fin de l'essai de la fusion");
   if (drained) {
     full_->forget_trial_graphs();

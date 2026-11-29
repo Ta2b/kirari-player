@@ -202,7 +202,12 @@ std::expected<std::unique_ptr<Engine>, Refusal> TensorRtBackend::load_gmfss_fuse
     if (!ifnet) log(BackendLogLevel::Info, "GMFSS natif, IFNet : " + ifnet.error().detail);
     const auto try_layout = [&](bool direct) {
       if (!grid) return std::expected<std::vector<std::string>, Refusal>(std::unexpected(grid.error()));
-      return (*engine)->try_native(*grid, arena(), kGmfssNativeMinDb, ifnet ? &*ifnet : nullptr, direct);
+      const auto hint = gmfss_trial::mix_hint_path(
+          cache_dir_, properties_, driver_version_, runtime_version_, artifact.cache_key, artifact.path,
+          key->engines, std::format("fusion|{}|{}|{}", direct, gmfss_folded_tail_, static_cast<bool>(ifnet)),
+          kGmfssNativeMinDb);
+      return (*engine)->try_native(*grid, arena(), kGmfssNativeMinDb, ifnet ? &*ifnet : nullptr, direct,
+                                   hint);
     };
     auto kept = try_layout(splats);
     if (splats && kept && !(*engine)->native()) {
