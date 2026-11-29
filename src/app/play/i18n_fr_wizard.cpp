@@ -92,7 +92,6 @@ constexpr std::array kWizardTexts{
     Entry{"never", "jamais"},
     Entry{"not enough disk space: {} needed ({} to download), {} left",
           "espace disque insuffisant : il faut {} (dont {} à télécharger), il reste {}"},
-    Entry{"not in this package", "absent de ce paquet"},
     Entry{"not published for this version yet", "pas encore publié pour cette version"},
     Entry{"notify me", "me prévenir"},
     Entry{"to download ({}) · needs {} of space, {} free",
