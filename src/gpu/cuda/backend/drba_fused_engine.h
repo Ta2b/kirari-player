@@ -34,6 +34,17 @@ class IRuntime;
 
 namespace kirari::gpu::cuda {
 
+struct DrbaPieceContract {
+  Shape input;
+  Shape output;
+  int input_pitch = 0;
+  int output_pitch = 0;
+};
+
+// Pièce 0 : encodeur. Pièces 1 à 3 : blocs. Contrat commun à la construction et au chargement.
+DrbaPieceContract drba_piece_contract(const DrbaFusedKey& key, std::size_t piece, bool hwc8);
+bool drba_piece_matches(const TrtEngine& engine, const DrbaPieceContract& contract);
+
 class DrbaFusedEngine final : public Engine {
  public:
   // Charge les quatre moteurs (chacun leurs activations dans shared), vérifie leurs formes, prend la place

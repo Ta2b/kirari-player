@@ -18,6 +18,33 @@ constexpr int kLastBlock = kernels::kDrbaFusedBlocks - 1;
 
 }  // namespace
 
+DrbaPieceContract drba_piece_contract(const DrbaFusedKey& key, std::size_t piece, bool hwc8) {
+  const int h = key.height;
+  const int w = key.width;
+  const int t = key.plan.tail;
+  if (piece == 0)
+    return {.input = {.dims = {3, 3, h / t, w / t}},
+            .output = {.dims = {3, kernels::kDrbaFusedEncodeChannels, h / t, w / t}}};
+  const int b = static_cast<int>(piece) - 1;
+  const auto x = kernels::drba_fused_x(key.plan, b, h, w);
+  const auto y = kernels::drba_fused_y(key.plan, b, h, w);
+  const bool packed = hwc8 && b == kLastBlock && t == 4 && h == 1088 && w == 1920;
+  return {.input = {.dims = {1, x.channels, x.height, x.width}},
+          .output = {.dims = {1, y.channels, y.height, y.width}},
+          .input_pitch = packed ? kPackedX2 : 0,
+          .output_pitch = packed ? kPackedY2 : 0};
+}
+
+static bool drba_piece_shapes_match(const TrtEngine& engine, const DrbaPieceContract& contract) {
+  return engine.input_names().size() == 1 && engine.output_names().size() == 1 && engine.static_inputs() &&
+         engine.input_shape(0) == contract.input && engine.output_shape(0) == contract.output;
+}
+
+bool drba_piece_matches(const TrtEngine& engine, const DrbaPieceContract& contract) {
+  return drba_piece_shapes_match(engine, contract) && engine.input_pitch(0) == contract.input_pitch &&
+         engine.output_pitch(0) == contract.output_pitch;
+}
+
 DrbaFusedEngine::~DrbaFusedEngine() {
   if (zone_) zone_->drop_region(this);  // sa région ne repousse plus celles des autres moteurs fusionnés
 }
@@ -36,7 +63,6 @@ std::expected<std::unique_ptr<DrbaFusedEngine>, Refusal> DrbaFusedEngine::load(
   engine->width_ = key.width;
   const int h = key.height;
   const int w = key.width;
-  const int t = key.plan.tail;
   if (h == 1088 && w == 1920) {
     int device = 0, major = 0, minor = 0;
     engine->ada_1080p_ =
@@ -49,10 +75,7 @@ std::expected<std::unique_ptr<DrbaFusedEngine>, Refusal> DrbaFusedEngine::load(
 
   auto encode = TrtEngine::load(runtime, cache_dir / core::path_from_utf8(key.engines[0]), shared);
   if (!encode) return std::unexpected(std::move(encode.error()));
-  const bool encode_ok =
-      (*encode)->input_shape(0) == Shape{.dims = {3, 3, h / t, w / t}} &&
-      (*encode)->output_shape(0) == Shape{.dims = {3, kernels::kDrbaFusedEncodeChannels, h / t, w / t}} &&
-      (*encode)->input_pitch(0) == 0 && (*encode)->output_pitch(0) == 0;
+  const bool encode_ok = drba_piece_matches(**encode, drba_piece_contract(key, 0, false));
   if (!encode_ok)
     return refuse(RefusalCode::ShapeInvalid, "DistilDRBA fusionné : moteur d'encodage de forme inattendue");
   activation = std::max(activation, (*encode)->activation_bytes());
@@ -127,26 +150,21 @@ std::expected<std::unique_ptr<DrbaFusedEngine>, Refusal> DrbaFusedEngine::load_c
 std::expected<std::int64_t, Refusal> DrbaFusedEngine::load_blocks(
     nvinfer1::IRuntime& runtime, const std::filesystem::path& cache_dir, const DrbaFusedKey& key,
     const std::shared_ptr<SharedActivations>& shared) {
-  const int h = key.height;
-  const int w = key.width;
   const int t = key.plan.tail;
   std::int64_t activation = 0;
   for (int b = 0; b < kernels::kDrbaFusedBlocks; ++b) {
     auto block = TrtEngine::load(
         runtime, cache_dir / core::path_from_utf8(key.engines[static_cast<std::size_t>(b) + 1]), shared);
     if (!block) return std::unexpected(std::move(block.error()));
-    const kernels::DrbaFusedDims x = kernels::drba_fused_x(key.plan, b, h, w);
-    const kernels::DrbaFusedDims y = kernels::drba_fused_y(key.plan, b, h, w);
-    const bool ok = (*block)->input_shape(0) == Shape{.dims = {1, x.channels, x.height, x.width}} &&
-                    (*block)->output_shape(0) == Shape{.dims = {1, y.channels, y.height, y.width}};
+    const auto piece = static_cast<std::size_t>(b) + 1;
+    const auto planar = drba_piece_contract(key, piece, false);
+    const bool ok = drba_piece_shapes_match(**block, planar);
     if (!ok)
       return refuse(RefusalCode::ShapeInvalid,
                     std::format("DistilDRBA fusionné : moteur du bloc {} de forme inattendue", b));
-    const int x_pitch = (*block)->input_pitch(0);
-    const int y_pitch = (*block)->output_pitch(0);
-    const bool packed =
-        b == kLastBlock && t == 4 && ada_1080p_ && x_pitch == kPackedX2 && y_pitch == kPackedY2;
-    if (!packed && (x_pitch != 0 || y_pitch != 0)) {
+    const bool packed = b == kLastBlock && t == 4 && ada_1080p_ &&
+                        drba_piece_matches(**block, drba_piece_contract(key, piece, true));
+    if (!packed && !drba_piece_matches(**block, planar)) {
       return refuse(RefusalCode::FormatUnsupported,
                     std::format("DistilDRBA fusionné : rangement inattendu du bloc {}", b));
     }

@@ -133,23 +133,32 @@ std::expected<Artifact, Refusal> TensorRtBackend::build_drba_fused(const ModelSp
                               h, w, shape_text(shapes)));
   }
   if (rife_cuda_direct_) return direct_artifact(model, *manifest, progress);
-  // Un moteur publié doit se désérialiser ici : sinon le constructeur le refait.
-  const prepare::EngineCheck check =
-      [this](const std::filesystem::path& engine) -> std::expected<void, Refusal> {
-    if (auto ok = bind(); !ok) return ok;
-    auto loaded = TrtEngine::load(*runtime_, engine);
-    if (!loaded) return std::unexpected(std::move(loaded.error()));
-    return {};
+  // Un plan importé ou construit doit respecter le contrat exact de sa pièce, y compris le rangement.
+  const auto make_check = [this](ModelSpec piece, std::string input_name, DrbaPieceContract contract) {
+    return prepare::EngineCheck{[this, piece = std::move(piece), input_name = std::move(input_name),
+                                 contract](
+                                    const std::filesystem::path& path) -> std::expected<void, Refusal> {
+      auto source = prepare::read_model(piece, input_name);
+      if (!source) return std::unexpected(std::move(source.error()));
+      auto outputs = prepare::onnx_declared_outputs(source->graph);
+      if (!outputs) return std::unexpected(std::move(outputs.error()));
+      if (source->summary.inputs.size() != 1 || outputs->size() != 1 ||
+          (*outputs)[0].elem_type != static_cast<int>(prepare::OnnxType::Float16))
+        return refuse(RefusalCode::ModelMismatch, "DistilDRBA : contrat ONNX du plan préconstruit différent");
+      if (auto ok = bind(); !ok) return ok;
+      auto loaded = TrtEngine::load(*runtime_, path);
+      if (!loaded) return std::unexpected(std::move(loaded.error()));
+      if (!drba_piece_matches(**loaded, contract) || (*loaded)->input_names()[0] != source->input.name ||
+          (*loaded)->output_names()[0] != (*outputs)[0].name)
+        return refuse(RefusalCode::ModelMismatch, "DistilDRBA : contrat du plan préconstruit différent");
+      return {};
+    }};
   };
-  const prepare::TrtexecBuilder builder(trtexec_config(), check);
+  const auto config = trtexec_config();
   const bool measured_hwc8 =
       h == 1088 && w == 1920 && manifest->plan.tail == 4 && properties_.major == 8 && properties_.minor == 9;
-  prepare::TrtexecConfig tail_config = trtexec_config();
-  tail_config.hwc8_io = true;
-  const prepare::TrtexecBuilder tail_builder(std::move(tail_config), check);
   const std::filesystem::path folder = model.onnx_path.parent_path();
   const std::size_t count = manifest->pieces.size();
-  const int t = manifest->plan.tail;
   DrbaFusedKey key{.height = h, .width = w, .plan = manifest->plan};
   for (std::size_t i = 0; i < count; ++i) {
     const std::filesystem::path onnx =
@@ -158,11 +167,8 @@ std::expected<Artifact, Refusal> TensorRtBackend::build_drba_fused(const ModelSp
     if (!sha) return std::unexpected(std::move(sha.error()));
     const ModelSpec piece{
         .id = core::to_utf8(onnx.stem()), .onnx_path = onnx, .sha256 = *sha, .precision = TensorType::F16};
-    Shape input{.dims = {3, 3, h / t, w / t}};
-    if (i > 0) {
-      const kernels::DrbaFusedDims x = kernels::drba_fused_x(manifest->plan, static_cast<int>(i) - 1, h, w);
-      input = {.dims = {1, x.channels, x.height, x.width}};
-    }
+    const auto planar = drba_piece_contract(key, i, false);
+    const auto& input = planar.input;
     // La progression de la chaîne : le morceau i occupe le i-ième quart.
     Progress part{.report =
                       [&progress, i, count](float fraction, const std::string& stage) {
@@ -173,10 +179,15 @@ std::expected<Artifact, Refusal> TensorRtBackend::build_drba_fused(const ModelSp
                   .stop = progress.stop};
     const ShapeSet fixed{.min = input, .opt = input, .max = input};
     const bool packed_tail = measured_hwc8 && i + 1 == count;
-    auto built = (packed_tail ? tail_builder : builder).build(piece, fixed, part);
+    auto piece_config = config;
+    piece_config.hwc8_io = packed_tail;
+    const auto contract = drba_piece_contract(key, i, packed_tail);
+    const auto check = make_check(piece, piece_config.input_name, contract);
+    auto built = prepare::TrtexecBuilder(piece_config, check, check).build(piece, fixed, part);
     if (!built && packed_tail && !part.stop.stop_requested() && !fused_trial::fatal(built.error().code)) {
       log(BackendLogLevel::Warn, "DistilDRBA : bloc final HWC8 refusé, essai en plans");
-      built = builder.build(piece, fixed, part);
+      const auto planar_check = make_check(piece, config.input_name, planar);
+      built = prepare::TrtexecBuilder(config, planar_check, planar_check).build(piece, fixed, part);
     }
     if (!built) return std::unexpected(std::move(built.error()));
     key.engines.push_back(core::to_utf8(built->path.filename()));
