@@ -42,7 +42,7 @@ using std::chrono::milliseconds;
 constexpr milliseconds kPollSlice{20};
 
 // Les signaux que l'enfant reprend à leur action par défaut, quoi qu'en fasse le lecteur.
-constexpr std::array kDefaultSignals{SIGPIPE, SIGINT, SIGTERM, SIGQUIT, SIGHUP, SIGCHLD};
+constexpr std::array kDefaultSignals{SIGPIPE, SIGINT, SIGTERM, SIGQUIT, SIGHUP, SIGCHLD, SIGXFSZ};
 
 std::unexpected<Refusal> spawn_failure(const std::filesystem::path& program, int error) {
   return std::unexpected(Refusal{
@@ -191,7 +191,8 @@ bool drain(int fd, LineSplitter& lines) {
 }
 
 [[noreturn]] void exec_child(const char* program, char* const* argv, char* const* envp,
-                             const char* working_dir, int output, int report, pid_t parent) {
+                             const char* working_dir, int output, int report, pid_t parent,
+                             rlim_t file_limit) {
   const auto fail = [report] { child_failed(report); };
   // Le lecteur meurt (plantage, kill -9, session fermée) : l'enfant reçoit SIGKILL (A05-01). Le
   // signal suit le thread qui a forké ; run_process l'y garde jusqu'à la fin de l'enfant. Un
@@ -203,6 +204,14 @@ bool drain(int fd, LineSplitter& lines) {
   // à trtexec ni à curl, qui travaillent pour le fond. Comme sous Windows, où un enfant part en priorité
   // normale : jamais au-dessus du nice 0. getpriority ne peut échouer sur soi-même ; -1 est un nice valable.
   if (::getpriority(PRIO_PROCESS, 0) < 0) ::setpriority(PRIO_PROCESS, 0, 0);
+  if (file_limit != 0) {
+    struct rlimit limit{};
+    if (::getrlimit(RLIMIT_FSIZE, &limit) != 0) fail();
+    if (limit.rlim_cur > file_limit) {
+      limit.rlim_cur = file_limit;
+      if (::setrlimit(RLIMIT_FSIZE, &limit) != 0) fail();
+    }
+  }
   struct sigaction fallback{};
   fallback.sa_handler = SIG_DFL;
   sigemptyset(&fallback.sa_mask);
@@ -221,8 +230,8 @@ bool drain(int fd, LineSplitter& lines) {
 
 // Lance l'enfant ; rend son pid, ou l'errno de fork ou d'exec (comme posix_spawn).
 std::expected<pid_t, int> spawn_child(const std::filesystem::path& program, char* const* argv,
-                                      char* const* envp, const std::filesystem::path& working_dir,
-                                      int output) {
+                                      char* const* envp, const std::filesystem::path& working_dir, int output,
+                                      rlim_t file_limit) {
   std::array<int, 2> report{};
   if (::pipe2(report.data(), O_CLOEXEC) != 0) return std::unexpected(errno);
   const Fd report_read(above_stdio(report[0]));
@@ -236,7 +245,7 @@ std::expected<pid_t, int> spawn_child(const std::filesystem::path& program, char
   if (pid < 0) return std::unexpected(errno);
   if (pid == 0)
     exec_child(program.c_str(), argv, envp, working_dir.empty() ? nullptr : working_dir.c_str(), output,
-               report_write.get(), parent);
+               report_write.get(), parent, file_limit);
   report_write.reset();
   // exec réussi : le tube se ferme (O_CLOEXEC) et read rend 0.
   int error = 0;
@@ -260,8 +269,9 @@ std::expected<pid_t, int> spawn(const ProcessSpec& spec, char* const* argv, int 
   if (!spec.extra_env.empty()) env = environment_with(spec.extra_env);
   char** const envp = spec.extra_env.empty() ? inherited_environment() : env.pointers.data();
 #ifdef __linux__
-  return spawn_child(spec.program, argv, envp, spec.working_dir, output);
+  return spawn_child(spec.program, argv, envp, spec.working_dir, output, spec.max_file_bytes);
 #else
+  if (spec.max_file_bytes != 0) return std::unexpected(ENOTSUP);
   const SpawnSetup setup(output, spec.working_dir);
   pid_t pid = 0;
   const int error =

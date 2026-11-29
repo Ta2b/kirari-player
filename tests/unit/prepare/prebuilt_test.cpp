@@ -6,6 +6,7 @@
 #include "bench.h"
 #include "gpu/prebuilt_plan.h"
 #include "prepare/builder.h"
+#include "prepare/drba4k_prewarm.h"
 #include "prepare/prebuilt_plan.h"
 #include "prepare/sha256.h"
 #include "support.h"
@@ -36,6 +37,42 @@ void allow(TrtexecConfig& config, gpu::PrebuiltPlan entry) {
 }
 
 }  // namespace
+
+#if defined(__linux__)
+TEST_CASE("Recette classique : le plan historique signé reste admissible, sauf refus fatal",
+          "[prepare][prebuilt][prewarm]") {
+  Bench bench("ok", {.inputs = {{.dims = {1, 7, 2176, 3840}}}, .ops = {"Conv", "GridSample"}});
+  eligible(bench.config);
+  const auto shape = fixed(7, 2176, 3840);
+  const auto legacy = bench.plan(shape);
+  allow(bench.config, plan_in_package(bench, legacy));
+  bench.config.cache_only = true;
+  bool fatal = false;
+  SECTION("plan signé valide") {}
+  SECTION("appareil perdu") {
+    fatal = true;
+  }
+  int checked = 0;
+  gpu::Progress progress;
+  const auto result = build_preferred_classic(bench.config, bench.model, shape, progress,
+                                              [&](const auto&) -> std::expected<void, Refusal> {
+                                                ++checked;
+                                                if (fatal)
+                                                  return refuse(RefusalCode::DeviceLost, "appareil perdu");
+                                                return {};
+                                              });
+  CHECK(checked == 1);
+  CHECK(bench.builder_calls() == 0);
+  if (fatal) {
+    CHECK(test::refusal(result) == RefusalCode::DeviceLost);
+    CHECK_FALSE(test::fs::exists(legacy.engine));
+  } else {
+    REQUIRE(result);
+    CHECK(result->path == legacy.engine);
+    CHECK(test::fs::exists(legacy.engine));
+  }
+}
+#endif
 
 TEST_CASE("Plan préconstruit : la classe remplace l'UUID, sans modifier la clé locale",
           "[prepare][prebuilt]") {

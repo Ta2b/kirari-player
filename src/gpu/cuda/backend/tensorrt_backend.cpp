@@ -29,6 +29,7 @@
 #include "gpu/gmfss_trials.h"
 #include "gpu/rife_trials.h"
 #include "prepare/builder.h"
+#include "prepare/drba4k_prewarm.h"
 #include "prepare/drba_split.h"
 #include "prepare/gmfss_fused.h"
 #include "prepare/gmfss_pair_split.h"
@@ -509,6 +510,8 @@ std::expected<Artifact, Refusal> TensorRtBackend::build(const ModelSpec& model, 
     if (!loaded) return std::unexpected(std::move(loaded.error()));
     return check_plan_source(**loaded, model, config.input_name, shapes);
   };
+  if (prepare::drba4k_prefers_classic(model, config, shapes))
+    return prepare::build_preferred_classic(config, model, shapes, progress, check);
   return prepare::TrtexecBuilder(config, {}, check).build(model, shapes, progress);
 }
 

@@ -31,6 +31,7 @@ struct ProcessSpec {
   // « NOM=valeur » ajoutés à l'environnement hérité (une clé passée à un script sans paraître
   // dans sa ligne de commande) ; un nom déjà présent est remplacé.
   std::vector<std::string> extra_env;
+  std::uint64_t max_file_bytes = 0;  // Linux : limite par fichier de l'enfant, 0 = héritée
 };
 
 enum class ExitKind : std::uint8_t {
