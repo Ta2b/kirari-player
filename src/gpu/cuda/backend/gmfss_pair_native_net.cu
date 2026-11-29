@@ -234,7 +234,8 @@ class Net final : public GmfssPairNativeNet {
 
 std::unique_ptr<GmfssPairNativeNet> GmfssPairNativeNet::create(const prepare::GmfssPairNets& nets, int height,
                                                                int width, cudaStream_t stream,
-                                                               std::string& error, bool autotune) {
+                                                               std::string& error, bool autotune,
+                                                               std::span<const GmfssConvTuned> known) {
   if (height < 32 || width < 32 || height % 32 != 0 || width % 32 != 0) {
     error = "taille de la fusion : des multiples de 32 attendus";
     return nullptr;
@@ -250,7 +251,8 @@ std::unique_ptr<GmfssPairNativeNet> GmfssPairNativeNet::create(const prepare::Gm
   auto net = std::make_unique<Net>(height, width);
   if (!net->plan(
           nets,
-          gmfss_plan::Tuner{.bench = bench ? &*bench : nullptr, .stream = stream, .tuning = net->tuning()},
+          gmfss_plan::Tuner{
+              .bench = bench ? &*bench : nullptr, .stream = stream, .tuning = net->tuning(), .known = known},
           error))
     return nullptr;
   // Les envois sur stream finis avant qu'une autre voie (la lecture) lance les réseaux.

@@ -23,6 +23,29 @@ namespace {
 using native_mix::Eval;
 using native_mix::Options;
 
+TEST_CASE("GMFSS : formes gardées, format borné et ordonné", "[gpu][gmfss_mix]") {
+  const std::string text = "kirari-gmfss-conv 1\n0 0 64 32 1 1 8 0 0 0\n7 2 16 16 2 2 0 1 0 0\n";
+  const auto parsed = gmfss_mix::parse_conv_hints(text);
+  REQUIRE(parsed);
+  const std::vector<GmfssConvTuned> expected{
+      {.layer = 0, .sums = 0, .kc = 64, .ct = 32, .rows = 1, .ksplit = 1, .bands = 8},
+      {.layer = 7, .sums = 2, .kc = 16, .ct = 16, .rows = 2, .ksplit = 2, .ahead = true}};
+  CHECK(*parsed == expected);
+  CHECK(gmfss_mix::conv_hints_text(expected) == text);
+}
+
+TEST_CASE("GMFSS : une forme gardée tronquée, dupliquée ou hors contrat est refusée", "[gpu][gmfss_mix]") {
+  const std::string header = "kirari-gmfss-conv 1\n";
+  const std::string row = "0 0 64 32 1 1 8 0 0 0\n";
+  for (const auto& invalid :
+       {header, header + row + row, header + row + "\n", header + "0 0 64 32 1 1 8 0 0 0",
+        header + "0 3 64 32 1 1 8 0 0 0\n", header + "0 0 65 32 1 1 8 0 0 0\n",
+        header + "0 0 64 32 1 0 8 0 0 0\n", header + "0 0 64 32 1 1 8 2 0 0\n",
+        header + "512 0 64 32 1 1 8 0 0 0\n", header + "1 2 64 32 1 1 8 0 0 0\n" + row,
+        header + row + "0 1 64 32 1 1 8 0 0 0 1\n"})
+    CHECK_FALSE(gmfss_mix::parse_conv_hints(invalid));
+}
+
 TEST_CASE("GMFSS : verdict de mélange strict, adapté aux têtes du réseau", "[gpu][gmfss_mix]") {
   const gmfss_mix::Hint hint{.options = {gmfss_mix::kF16, gmfss_mix::kHeadF32}, .db = 64.8125};
   const auto text = gmfss_mix::hint_text(hint);

@@ -211,10 +211,15 @@ fusion et la paire sont chacune un seul moteur. Il reste la référence, et le r
 
 Le choix positif de chaque unité est gardé dans `gmfss-mix-<empreinte>.verdict` (cache des moteurs). Cet indice
 local lie la carte et son UUID, le pilote, CUDA/TensorRT, les sources de calcul, le manifeste, les octets des
-plans et le trajet. Il ne remplace pas l'essai : au chargement suivant les convolutions sont de nouveau réglées,
-les sorties du mélange reprises sont comparées à celles du moteur TensorRT (45 dB au minimum, et à moins
+plans, la configuration de compilation et le trajet. Le fichier associé `.formes` garde les formes ordinaires
+validées des convolutions (pas les pointeurs ni les chronos). Au chargement suivant, une forme encore admissible
+est comparée à la même référence du banc et chronométrée ; seule une forme confirmée évite la recherche complète.
+Les variantes groupées, les anneaux, les queues et l'IFNet conservent leurs essais. Les sorties du mélange
+reprises sont comparées à celles du moteur TensorRT (45 dB au minimum, et à moins
 d'un dB sous le précédent verdict), puis le gain est remesuré par le même banc. Un indice absent, illisible,
-incompatible ou non confirmé entraîne la recherche complète ; un refus de calcul conserve le repli ordinaire.
+incompatible ou non confirmé entraîne la recherche complète correspondante ; un refus de calcul conserve le
+repli ordinaire. Si un indice de formes était présent avant un refus récupérable et drainé, il est invalidé
+pour refaire le réglage au prochain chargement ; une perte de contexte ne modifie pas le cache.
 Les essais A/B forcés ne lisent ni n'écrivent ces indices.
 
 **Le réglage** (`gmfss_conv_tune.cu`, à la place du choix fixe de la tuile) : chaque convolution passe au banc

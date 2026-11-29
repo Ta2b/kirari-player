@@ -186,7 +186,11 @@ file(GLOB kirari_gmfss_native_files CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DI
   "${CMAKE_CURRENT_SOURCE_DIR}/conv_stream*" "${CMAKE_CURRENT_SOURCE_DIR}/tensorrt_gmfss_*"
   "${PROJECT_SOURCE_DIR}/src/prepare/gmfss_*")
 list(SORT kirari_gmfss_native_files)
-set(kirari_gmfss_native_digest "${CMAKE_CXX_COMPILER_VERSION}|${CMAKE_CUDA_COMPILER_VERSION}|${CMAKE_CUDA_ARCHITECTURES}")
+file(SHA256 "${CMAKE_CURRENT_LIST_FILE}" kirari_gmfss_build_digest)
+set(kirari_gmfss_native_digest "${CMAKE_CXX_COMPILER_VERSION}|${CMAKE_CUDA_COMPILER_VERSION}|${CMAKE_CUDA_ARCHITECTURES}|${kirari_gmfss_build_digest}|${CMAKE_CXX_FLAGS}|${CMAKE_CUDA_FLAGS}")
+foreach(config DEBUG RELEASE RELWITHDEBINFO MINSIZEREL)
+  string(APPEND kirari_gmfss_native_digest "|${CMAKE_CXX_FLAGS_${config}}|${CMAKE_CUDA_FLAGS_${config}}")
+endforeach()
 foreach(file ${kirari_gmfss_native_files})
   file(SHA256 "${file}" kirari_file_digest)
   string(APPEND kirari_gmfss_native_digest "${kirari_file_digest}")
@@ -194,7 +198,8 @@ foreach(file ${kirari_gmfss_native_files})
 endforeach()
 string(SHA256 kirari_gmfss_native_digest "${kirari_gmfss_native_digest}")
 set_property(SOURCE gmfss_trial.cpp APPEND PROPERTY
-  COMPILE_DEFINITIONS KIRARI_GMFSS_NATIVE_SOURCES="${kirari_gmfss_native_digest}")
+  COMPILE_DEFINITIONS KIRARI_GMFSS_NATIVE_SOURCES="${kirari_gmfss_native_digest}"
+    KIRARI_GMFSS_NATIVE_CONFIG="$<CONFIG>")
 set_target_properties(kirari_backend_tensorrt PROPERTIES
   PREFIX "" CXX_VISIBILITY_PRESET hidden VISIBILITY_INLINES_HIDDEN ON)
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")

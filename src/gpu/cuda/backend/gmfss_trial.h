@@ -138,6 +138,12 @@ std::filesystem::path mix_hint_path(const std::filesystem::path& cache, const cu
                                     int driver, int runtime, std::string_view artifact,
                                     const std::filesystem::path& manifest, std::span<const std::string> plans,
                                     std::string_view route, double min_db);
+// Même identité que le verdict de mélange ; cache séparé et non indispensable au réglage.
+std::vector<GmfssConvTuned> read_conv_hints(const std::filesystem::path& hint_path);
+void discard_failed_conv_hints(const std::filesystem::path& hint_path, bool had_hint, bool drain_clean,
+                               Refusal& reason);
+// Un résultat de l'essai n'est gardé qu'après son drainage réussi.
+void finish_conv_hints(const std::filesystem::path& hint_path, const GmfssTuning& tuning, Outcome& out);
 
 // Une référence TensorRT, puis le natif f32 (la base) ; le temps seul de chaque option de chaque morceau ; le
 // mélange le plus rapide dont chaque sortie tient min_db contre TensorRT (native_mix.h), gardé s'il bat

@@ -117,8 +117,9 @@ std::string tuning_line(const Unit& u, double seconds) {
   const GmfssTuning& t = u.parts->tuning();
   return std::format(
       "GMFSS natif, {} : {} convolutions réglées au banc pour les sommes f16, mixtes et f32 en {:.2f} s ({} "
-      "formes mesurées, {} écartées ; {} sans choix ; {} convolutions reprises d'une jumelle)",
-      u.name, t.layers, seconds, t.measured, t.rejected, t.single, t.reused);
+      "formes mesurées, {} écartées ; {} sans choix ; {} convolutions reprises d'une jumelle ; {} formes "
+      "reprises du cache)",
+      u.name, t.layers, seconds, t.measured, t.rejected, t.single, t.reused, t.restored);
 }
 
 // Une ligne par morceau : le temps seul de chaque option et son effet sur l'unité contre la base.
@@ -155,7 +156,45 @@ std::optional<gmfss_mix::Hint> read_hint(const std::filesystem::path& path, cons
   return gmfss_mix::parse_hint(std::string_view(text.data(), static_cast<std::size_t>(file.gcount())), heads);
 }
 
+std::filesystem::path conv_hint_path(std::filesystem::path mix_path) {
+  if (!mix_path.empty()) mix_path.replace_extension(".formes");
+  return mix_path;
+}
+
 }  // namespace
+
+std::vector<GmfssConvTuned> read_conv_hints(const std::filesystem::path& hint_path) {
+  if (hint_path.empty()) return {};
+  std::ifstream file(conv_hint_path(hint_path), std::ios::binary);
+  std::string text(64 * 1024, '\0');
+  file.read(text.data(), static_cast<std::streamsize>(text.size()));
+  if (!file.eof() || file.bad()) return {};
+  text.resize(static_cast<std::size_t>(file.gcount()));
+  auto shapes = gmfss_mix::parse_conv_hints(text);
+  return shapes ? std::move(*shapes) : std::vector<GmfssConvTuned>{};
+}
+
+void discard_failed_conv_hints(const std::filesystem::path& hint_path, bool had_hint, bool drain_clean,
+                               Refusal& reason) {
+  if (hint_path.empty() || !fused_trial::may_discard_hint(reason.code, drain_clean, had_hint)) return;
+  const auto saved = core::write_text_atomically(conv_hint_path(hint_path), "");
+  reason.detail += saved ? "; formes ignorées au prochain chargement"
+                         : "; formes non invalidées : " + saved.error().detail;
+}
+
+void finish_conv_hints(const std::filesystem::path& path, const GmfssTuning& tuning, Outcome& out) {
+  if (path.empty()) return;
+  if (out.keep && !tuning.chosen.empty()) {
+    const auto saved =
+        core::write_text_atomically(conv_hint_path(path), gmfss_mix::conv_hints_text(tuning.chosen));
+    if (!saved)
+      out.lines.push_back("GMFSS natif : formes non gardées, le réglage se refera : " + saved.error().detail);
+  } else if (!out.keep && tuning.restored != 0) {
+    // Un mélange qui ne tient plus le seuil ou ne bat plus TensorRT ne doit pas figer ses anciennes formes.
+    const auto saved = core::write_text_atomically(conv_hint_path(path), "");
+    if (!saved) out.lines.push_back("GMFSS natif : formes non invalidées : " + saved.error().detail);
+  }
+}
 
 double output_db(const std::vector<__half>& reference, const std::vector<__half>& candidate) {
   if (reference.empty() || reference.size() != candidate.size())
@@ -188,10 +227,10 @@ std::filesystem::path mix_hint_path(const std::filesystem::path& cache, const cu
   if (!manifest_sha || plans.empty()) return {};
   std::string uuid;
   for (const char byte : device.uuid.bytes) uuid += std::format("{:02x}", static_cast<std::uint8_t>(byte));
-  std::string identity =
-      std::format("GMFSS mix 1|{}|sm{}.{}|{}|{}|{}|{}|{}|{}|{}|{}|{:.17g}|{}", device.name, device.major,
-                  device.minor, uuid, driver, runtime, getInferLibVersion(), getInferLibBuildVersion(),
-                  artifact, *manifest_sha, route, min_db, KIRARI_GMFSS_NATIVE_SOURCES);
+  std::string identity = std::format("GMFSS mix 1|{}|sm{}.{}|{}|{}|{}|{}|{}|{}|{}|{}|{:.17g}|{}|{}",
+                                     device.name, device.major, device.minor, uuid, driver, runtime,
+                                     getInferLibVersion(), getInferLibBuildVersion(), artifact, *manifest_sha,
+                                     route, min_db, KIRARI_GMFSS_NATIVE_SOURCES, KIRARI_GMFSS_NATIVE_CONFIG);
   for (const auto& plan : plans) {
     const auto sha = prepare::sha256_file_known(cache / core::path_from_utf8(plan));
     if (!sha) return {};

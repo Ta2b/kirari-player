@@ -30,6 +30,11 @@ constexpr bool may_fallback(RefusalCode code, bool drain_clean) {
   return drain_clean && !fatal(code);
 }
 
+// Un indice de réglage peut être fautif ; ne l'invalider que si l'essai a rendu ses ressources.
+constexpr bool may_discard_hint(RefusalCode code, bool drain_clean, bool had_hint) {
+  return had_hint && may_fallback(code, drain_clean);
+}
+
 template <class T>
 std::expected<T, Refusal> finish_outcome(std::expected<T, Refusal>&& outcome, Result&& drained) {
   // Déplacer les seuls membres actifs (GCC16 -Wmaybe-uninitialized sur le move de certaines unions).
