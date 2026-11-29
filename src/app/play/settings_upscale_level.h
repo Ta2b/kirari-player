@@ -24,12 +24,10 @@ void upscale_combo(PlaySettings& d, const SettingsChoices& choices);
 // La variante Sharp1 d'AnimeJaNai ; grisée hors Medium et High.
 void sharp_checkbox(PlaySettings& d, const SettingsChoices& choices);
 // Le FP8 de SPAN ; grisé hors AnimeJaNai et hors carte qui le calcule (RTX 40 et plus).
-void fp8_checkbox(PlaySettings& d, const SettingsChoices& choices);
 bool is_sharp(std::string_view model);
 // L'agrandissement tourne : allumé, avec un modèle (rien d'installé : Désactivé).
 bool upscale_on(const PlaySettings& d, const SettingsChoices& choices);
 // Le FP8 tourne : l'agrandissement est allumé, sur AnimeJaNai, en précision Performance, sur une carte qui
 // le calcule.
-bool fp8_in_use(const PlaySettings& d, const SettingsChoices& choices);
 
 }  // namespace kirari::app::play

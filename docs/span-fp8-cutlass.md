@@ -1,5 +1,15 @@
 # SPAN entier en FP8 par noyaux CUTLASS (cran Performance)
 
+**Politique de la version stable :** le SPAN entier quantifié reste dans les outils et tests de
+qualification, pas dans la lecture ni l'export. Un reçu valide d'une vidéo ne qualifie pas les suivantes ;
+les anciens réglages Performance et reçus ne changent plus le SPAN FP16. Les préréglages et leur
+calibration mesurent le FP16 ; les anciennes calibrations sont invalidées. Le cran Qualité FP32 reste
+possible. Le seul accès du lecteur à un paquet `.span8` direct est le banc de recherche explicite :
+`--debug --bench-out=mesure.json --span-fp8-native-blocks --model=paquet.span8`. Les paquets FP16
+internes issus de l'ONNX continuent de servir normalement ; un ONNX tiers donné explicitement avec
+`--model` reste hors qualification du catalogue. Les descriptions du chemin Performance ci-dessous sont
+historiques.
+
 Le cran **Performance** de la précision de SPAN peut calculer le réseau entier par des noyaux CUTLASS en FP8
 (E4M3) à la place du moteur TensorRT FP16, sur une RTX 40 (sm 8.9). Depuis l'étape 3.6 (ADR 0007), les
 préréglages posent ce cran : le paquet sert dès qu'un reçu v2 de cette carte, de ces noyaux et de cette taille

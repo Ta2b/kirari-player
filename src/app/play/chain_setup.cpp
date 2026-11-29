@@ -462,19 +462,31 @@ std::expected<bool, StageFailure> load_span(Player& p, const gpu::BackendInit& i
   const auto log = log_channel("app");
   const std::filesystem::path variants = paths::derived_models(p.paths);
   const gpu::BackendCaps caps = c.backend->capabilities();
-  const PrecisionTier tier = settings.span_precision;
+  // Le paquet direct ne doit jamais contourner la sélection FP16. Les paquets FP16 internes, fabriqués
+  // plus bas à partir d'un ONNX du catalogue, ne sont pas des modèles directs.
+  const bool direct_package = c.model->path.extension() == ".span8";
+  if (direct_package && !span_package_research(p.options))
+    return stage_refused(
+        Refusal{RefusalCode::FormatUnsupported, "paquet SPAN direct réservé au banc de recherche"},
+        ChainStage::Upscale);
+  // Défense au chargement (lecture et export) : aucun ancien reçu quantifié ne choisit le moteur stable.
+  const PrecisionTier tier = settings.span_precision == PrecisionTier::Performance ? PrecisionTier::Balanced
+                                                                                   : settings.span_precision;
   // Un cran posé par un préréglage (Auto et les autres, auto_config.h) est strict : ni FP8 par Q/DQ, ni
   // reçu v1 du FP8 CUTLASS (étape 3.6).
   const bool strict = settings.preset != Preset::Custom;
   const bool aligned = even_dimensions(c.work.width, c.work.height);
   const bool cutlass = aligned && caps.span_fp8_cutlass && !hdr_source(p.video);
+  // Au banc, mesurer le paquet explicitement demandé, jamais construire une variante de ce paquet.
   const std::vector<SpanVariantKind> wanted =
-      span_variant_order(tier,
-                         SpanVariantCaps{.cutlass = cutlass,
-                                         .native16 = aligned && native_span(p, caps, *c.model),
-                                         .fp8 = caps.fp8,
-                                         .int8 = caps.int8},
-                         strict);
+      direct_package
+          ? std::vector<SpanVariantKind>{}
+          : span_variant_order(tier,
+                               SpanVariantCaps{.cutlass = cutlass,
+                                               .native16 = aligned && native_span(p, caps, *c.model),
+                                               .fp8 = caps.fp8,
+                                               .int8 = caps.int8},
+                               strict);
   if (tier == PrecisionTier::Performance && !caps.fp8)
     log->info("SPAN Performance (FP8) : ce moteur ne le calcule pas, variante INT8 ou FP16");
   const auto prepare_span = [&] {

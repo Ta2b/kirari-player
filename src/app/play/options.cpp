@@ -438,6 +438,11 @@ std::expected<PlayOptions, Refusal> parse_play_options(std::span<const std::stri
   if (options.registration != Registration::None && !options.file.empty()) {
     return refuse(RefusalCode::OptionUnknown, "--register and --unregister take no video file");
   }
+  if ((options.span_fp8_native_blocks || (options.model && options.model->extension() == ".span8")) &&
+      !span_package_research(options))
+    return refuse(RefusalCode::OptionUnknown,
+                  "SPAN package research requires --debug --bench-out=FILE --span-fp8-native-blocks "
+                  "--model=FILE.span8");
   return options;  // sans fichier : l'écran d'accueil (home_screen.h)
 }
 
@@ -457,6 +462,11 @@ std::string_view relaunched_name(RelaunchedFor reason) {
 
 bool PlayOptions::was_given(std::string_view name) const {
   return std::ranges::find(given, name) != given.end();
+}
+
+bool span_package_research(const PlayOptions& options) {
+  return options.debug && options.bench_out.has_value() && options.span_fp8_native_blocks &&
+         options.was_given("--model") && options.model && options.model->extension() == ".span8";
 }
 
 bool span_runs(bool upscale, bool restore_lines, int source_height, int work_height) {
@@ -681,7 +691,13 @@ std::expected<std::filesystem::path, Refusal> find_file(const std::optional<std:
 
 std::expected<std::filesystem::path, Refusal> find_model(const PlayOptions& options,
                                                          std::span<const std::filesystem::path> candidates) {
-  return find_file(options.model, "--model", "AnimeJaNai model", candidates);
+  auto found = find_file(options.model, "--model", "AnimeJaNai model", candidates);
+  // La garde de sélection vaut aussi sans passer par le parseur (options internes, candidat du catalogue).
+  if (found && found->extension() == ".span8" && !span_package_research(options))
+    return refuse(RefusalCode::OptionUnknown,
+                  "SPAN package research requires --debug --bench-out=FILE --span-fp8-native-blocks "
+                  "--model=FILE.span8");
+  return found;
 }
 
 std::expected<std::filesystem::path, Refusal> find_rife_model(

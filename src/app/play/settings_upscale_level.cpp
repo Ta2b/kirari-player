@@ -133,25 +133,4 @@ bool upscale_on(const PlaySettings& d, const SettingsChoices& choices) {
   return d.upscale && !current.empty();
 }
 
-bool fp8_in_use(const PlaySettings& d, const SettingsChoices& choices) {
-  const std::string current = d.model.empty() ? choices.default_model : d.model;
-  return d.upscale && is_animejanai(current) && choices.span_tiers.performance &&
-         d.span_precision == PrecisionTier::Performance;
-}
-
-void fp8_checkbox(PlaySettings& d, const SettingsChoices& choices) {
-  const std::string current = d.model.empty() ? choices.default_model : d.model;
-  const bool offered = choices.span_tiers.performance && is_animejanai(current);
-  ImGui::BeginDisabled(!upscale_on(d, choices) || !offered);
-  bool fp8 = offered && d.span_precision == PrecisionTier::Performance;
-  if (ImGui::Checkbox(i18n::tr("FP8"), &fp8))
-    d.span_precision = fp8 ? PrecisionTier::Performance : PrecisionTier::Balanced;
-  ImGui::EndDisabled();
-  panel::tip(i18n::tr("FP8"),
-             i18n::tr("AnimeJaNai computes in 8-bit precision: prepared once the first time, then faster. "
-                      "Speed: about +37 %. Quality impact: imperceptible. Recommended: on when offered. "
-                      "AnimeJaNai on an NVIDIA RTX 40 or newer only."),
-             panel::Apply::Reload);
-}
-
 }  // namespace kirari::app::play

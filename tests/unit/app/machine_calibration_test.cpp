@@ -125,15 +125,15 @@ TEST_CASE("les réglages d'une chaîne : Personnalisé, Hermite, modèles du niv
   CHECK(s.rife_auto);
   CHECK(s.auto_free);
   CHECK(s.rife_factor == 2);
-  CHECK(s.true_hdr_peak == 800);                          // le reste des réglages de l'utilisateur
-  CHECK(s.model.empty());                                 // SPAN par défaut (Performance Sharp)
-  CHECK(s.span_precision == PrecisionTier::Performance);  // ce que l'Auto joue (ADR 0007 reprise)
+  CHECK(s.true_hdr_peak == 800);                       // le reste des réglages de l'utilisateur
+  CHECK(s.model.empty());                              // SPAN par défaut (Performance Sharp)
+  CHECK(s.span_precision == PrecisionTier::Balanced);  // ce que l'Auto stable joue
   // Niveau Qualité : le b8f64 et RIFE 4.25, au même cran que l'Auto.
   const PlaySettings fine = candidate_settings({.span = true, .rife = true, .height = 1080}, base,
                                                calibration_models(Tier::Quality));
   CHECK(fine.model == kQualitySpanModel);
   CHECK(fine.rife_model == "rife_v4.25.onnx");
-  CHECK(fine.span_precision == PrecisionTier::Performance);
+  CHECK(fine.span_precision == PrecisionTier::Balanced);
   CHECK(fine.work_height == 1080);
   const PlaySettings plain = candidate_settings({.span = false, .rife = false, .height = 0}, base);
   CHECK_FALSE(plain.upscale);
@@ -529,7 +529,7 @@ target_fps = 48.0
         CalibrationUse::OldVersion);
 }
 
-TEST_CASE("une calibration Vulkan de version 4 se refait, celle de TensorRT reste suivie",
+TEST_CASE("une ancienne calibration Vulkan ou TensorRT se refait pour les chaînes FP16",
           "[calibration-machine]") {
   constexpr std::string_view kFour = R"(version = 4
 gpu = "RX 7900 XTX"
@@ -561,7 +561,7 @@ holds = true
   const auto tensorrt = parse("tensorrt");
   REQUIRE(tensorrt);
   CHECK(calibration_use(*tensorrt, {.gpu = "RX 7900 XTX", .display_height = 1440, .tensorrt = true}) ==
-        CalibrationUse::Followed);
+        CalibrationUse::OldVersion);
 }
 
 TEST_CASE("calibration : le dossier des essais est propre au lancement, sous les données (A25-11)",

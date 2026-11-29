@@ -50,6 +50,11 @@ PlaySettings settings_for(const PlaySettings& saved, const PlayOptions& options)
   if (options.smooth_drawings) s.smooth_drawings = true;
   for (const auto& flag : kExperimentalFlags)
     if (options.*flag.option == flag.value) s.experimental.*flag.setting = flag.value;
+  // Un reçu FP8 a été jugé sur une vidéo, pas sur toutes. Même un ancien réglage personnalisé ou de banc
+  // reste en FP16 ; le SPAN FP8 entier ne se qualifie que par les outils/tests dédiés.
+  if (s.span_precision == PrecisionTier::Performance) s.span_precision = PrecisionTier::Balanced;
+  // L'essai des blocs FP8 exige également une demande explicite au banc, jamais un TOML hérité.
+  s.experimental.span_fp8_native_blocks = span_package_research(options);
   if (options.was_given("--anime-contrast")) s.grade_values.anime_contrast = options.anime_contrast;
   if (options.was_given("--anime-saturation")) s.grade_values.anime_saturation = options.anime_saturation;
   if (options.was_given("--anime-highlights")) s.grade_values.anime_highlights = options.anime_highlights;

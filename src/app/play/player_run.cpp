@@ -146,16 +146,6 @@ void announce_start(Player& p, std::int64_t start_us, std::int64_t duration_us) 
                            host_now_us());
 }
 
-// Ce que le message du mode Performance de SPAN demande : le moteur, la carte et son fabricant.
-SpanFp8Facts span_fp8_facts(Player& p, const ChainEngines& c) {
-  const GpuFacts gpu = gpu_facts(p.screen);
-  return {.backend_name = c.backend_name,
-          .gpu_name = gpu.name,
-          .vendor = gpu.vendor,
-          .tensorrt_present = tensorrt_backend_present(p.catalog, p.paths),
-          .capability = c.backend->capabilities().span_fp8_cutlass};
-}
-
 }  // namespace
 
 // Le démontage qui suit se compte en secondes (jointure des fils, attente du GPU, moteurs TensorRT) :
@@ -214,10 +204,11 @@ std::expected<std::optional<Reopen>, Refusal> run_chain(Player& p, PlaySettings 
   const PlaySettings& played = c.played;
   // La variante de SPAN chargée, pour la mesure d'un essai du bench (--bench-out).
   const std::string span_variant = c.span_int8 ? std::string(variant_text(c.span_int8->kind))
-                                   : c.model   ? std::string("FP16")
-                                               : std::string();
+                                   : !c.model  ? std::string()
+                                   : c.model->path.extension() == ".span8"
+                                       ? std::string("direct SPAN package")
+                                       : std::string("FP16");
   const int factor = c.factor;
-  const WorkSize work = c.work;
   const bool rife_loaded = c.interpolates();
 
   settings.stats.all = p.details;  // Tab pendant la préparation
@@ -353,28 +344,8 @@ std::expected<std::optional<Reopen>, Refusal> run_chain(Player& p, PlaySettings 
   log->info("{}", session_config.output);
   Session session(std::move(session_config), (*pipeline)->stages(), out, (*pipeline)->clock());
   if (start_paused) session.command(cmd::Pause{});
-  // Le mode Performance de SPAN : ce que le moteur annonce, et sinon pourquoi (moteur absent ou autre carte).
-  const SpanFp8Facts fp8_facts = span_fp8_facts(p, c);
-  const std::string fp8_reason = span_fp8_unavailable_reason(fp8_facts);
-  log_channel("app")->info("SPAN Performance (FP8) : {} (moteur {}, capacite CUTLASS {})",
-                           fp8_reason.empty() ? "disponible" : fp8_reason, c.backend_name,
-                           fp8_facts.capability);
-  const SpanPrepare span_prepare =
-      c.model
-          ? make_span_prepare(
-                p.library,
-                gpu::BackendInit{.render = &p.screen.device(),
-                                 .cache_dir = p.paths.engines,
-                                 .log = backend_log(),
-                                 .trials = p.options.trt_cache_only ? gpu::kTrialTrtCacheOnly : 0U},
-                fp8_facts.capability, c.model->path, paths::derived_models(p.paths), p.options.file,
-                fp8_reason, span_still_reduce(work.width, work.height, settings.downscale),
-                SpanFp8Context{.gpu_arch = c.backend ? c.backend->capabilities().gpu_arch : std::string(),
-                               .kernels_version = c.backend ? c.backend->capabilities().span_fp8_kernels : 0,
-                               .width = work.width,
-                               .height = work.height},
-                settings.preset != Preset::Custom, true)
-          : SpanPrepare{};
+  // Pas de préparation de FP8 en lecture stable, même en présence d'un ancien reçu de dérivation.
+  const SpanPrepare span_prepare;
   p.ui.set_tracks((*pipeline)->tracks());
   SettingsChoices choices = chain_choices(p, c, span_prepare, auto_peak, source_hdr);
   fill_host_choices(choices, p.screen, p.paths, p.catalog, p.settings_path.parent_path());
