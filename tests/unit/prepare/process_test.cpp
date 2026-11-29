@@ -22,6 +22,25 @@ using namespace kirari::prepare;
 using kirari::RefusalCode;
 using namespace std::chrono_literals;
 
+#ifdef __linux__
+TEST_CASE("run_process : une limite de fichier protège l'espace sans limiter le parent",
+          "[prepare][process]") {
+  test::TempDir dir;
+  const auto child = dir / "grand.bin";
+  const auto ret = run_process({.program = test::helper_path(),
+                                .args = {"file-size", utf8_path(child)},
+                                .timeout = 10s,
+                                .max_file_bytes = 4096},
+                               {}, {});
+  REQUIRE(ret);
+  CHECK((ret->kind != ExitKind::Exited || ret->code != 0));
+  CHECK(test::fs::file_size(child) <= 4096);
+  const auto parent = dir / "parent.bin";
+  test::write_file(parent, std::string(8192, 'p'));
+  CHECK(test::fs::file_size(parent) == 8192);
+}
+#endif
+
 namespace {
 
 struct Run {

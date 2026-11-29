@@ -111,6 +111,8 @@ PipeState drain(HANDLE pipe, LineSplitter& lines) {
 
 std::expected<ProcessExit, Refusal> run_process(const ProcessSpec& spec, const LineSink& on_line,
                                                 const std::stop_token& stop) {
+  if (spec.max_file_bytes != 0)
+    return std::unexpected(Refusal{RefusalCode::FieldOutOfRange, "limite de fichier enfant non disponible"});
   if (spec.timeout <= milliseconds::zero()) {
     return std::unexpected(Refusal{RefusalCode::FieldOutOfRange, "délai du constructeur nul ou négatif"});
   }

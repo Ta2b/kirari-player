@@ -113,6 +113,7 @@ int fake_trtexec(std::string_view mode, const std::vector<std::string>& args) {
     if (mode != "empty") out << "moteur factice pour " << value_of(args, "--onnx=");
   }
   if (mode == "prewarm-bloated" && !engine.empty()) fs::resize_file(engine, std::uintmax_t{600} << 20U);
+  if (mode == "classic-too-large" && !engine.empty()) fs::resize_file(engine, 25'000'000);
   if (mode != "prewarm-missing-cache")
     append_line(timing_cache, "passe");  // le cache reçu, plus les temps de cette construction
   if (const fs::path layers = value_of(args, "--exportLayerInfo=");
@@ -200,6 +201,12 @@ int direct(std::string_view mode, const std::vector<std::string>& args) {
   if (mode == "args") {
     for (const std::string& arg : args) say("[" + arg + "]");
     return 0;
+  }
+  if (mode == "file-size") {
+    std::ofstream file(args.at(0), std::ios::binary);
+    file << std::string(8192, 'x');
+    file.flush();
+    return file ? 0 : 1;
   }
   if (mode == "cache-writer") return cache_writer(args);
   if (mode == "cache-orphan") return cache_orphan(args);

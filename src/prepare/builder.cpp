@@ -218,17 +218,35 @@ std::filesystem::path device_timing_cache(const TrtexecConfig& config) {
   return config.cache_dir / std::format("aji-timing-{}.cache", id);
 }
 
+std::filesystem::path recipe_timing_cache(const TrtexecConfig& config) {
+  if (!config.classic_prewarm) return device_timing_cache(config);
+  const auto id =
+      sha256_hex(config.runtime.token() + "\n" + config.device.token() + "\nDRBA4K classic 1").substr(0, 16);
+  return config.cache_dir / std::format("aji-timing-{}.cache", id);
+}
+
 std::expected<BuildPlan, Refusal> plan_build(const TrtexecConfig& config, const gpu::ModelSpec& model,
                                              const ModelSource& source, const gpu::ShapeSet& shapes) {
   auto recipe = recipe_for(model, source.summary);
   if (!recipe) return std::unexpected(recipe.error());
+  if (config.classic_prewarm) {
+    if (!config.prewarm_cache || source.summary.grid_samples == 0 ||
+        !source.summary.external_locations.empty() || model.precision != gpu::TensorType::F16)
+      return std::unexpected(Refusal{RefusalCode::FieldOutOfRange, "recette classique incompatible"});
+    recipe = Recipe::Fp32Islands;
+  }
   auto profile = profile_shapes(source.input, shapes);
   if (!profile) return std::unexpected(profile.error());
   BuildPlan plan;
   plan.settings = engine_settings(*recipe, source.input.name, *profile, source.twins);
   plan.label = shapes_label(shapes);
   plan.command = sanitize_trt11(plan.settings);
-  if (!model.tuned) {
+  if (config.classic_prewarm) {
+    constexpr std::string_view kLevel = " --builderOptimizationLevel=3";
+    plan.settings += kLevel;
+    plan.command.kept += kLevel;
+  }
+  if (!model.tuned || config.classic_prewarm) {
     // Haché dans la clé : un moteur pavé ne sert pas à sa place. trtexec_arguments n'ajoute alors pas
     // kTilingOption.
     constexpr std::string_view kNoTiling = " --tilingOptimizationLevel=0";
@@ -560,8 +578,15 @@ std::expected<void, Refusal> run_attempt(const ProcessSpec& spec, const BuildPla
 std::expected<void, Refusal> check_warm_plan(const fs::path& output, const fs::path& prewarm_layers,
                                              const fs::path& staged_layers, const gpu::ModelSpec& model,
                                              const ModelSource& source, const BuildPlan& plan,
-                                             spdlog::logger& log) {
+                                             spdlog::logger& log, bool classic) {
   const auto first = layer_report(prewarm_layers), second = layer_report(staged_layers);
+  if (classic) {
+    std::error_code error;
+    const auto size = fs::file_size(output, error);
+    if (!first || !second || error || size > 24'000'000 || layer_counts(*first).layers == 0)
+      return std::unexpected(
+          Refusal{RefusalCode::BuilderFailed, "TensorRT : plan classique non qualifiable"});
+  }
   if (first && second && *first != *second)
     return std::unexpected(
         Refusal{RefusalCode::BuilderFailed, "TensorRT : tactiques ou formats modifiés après préchauffage"});
@@ -592,7 +617,8 @@ std::expected<void, Refusal> serialize_warm(const ProcessSpec& spec, const Build
     return std::unexpected(std::move(*other));
   if (auto changed = built_mismatch(output, model, source, config.input_name, plan.log_file))
     return std::unexpected(std::move(*changed));
-  return check_warm_plan(output, prewarm_layers, staged_layers, model, source, plan, log);
+  return check_warm_plan(output, prewarm_layers, staged_layers, model, source, plan, log,
+                         config.classic_prewarm);
 }
 
 // Après validation du moteur seulement : garder la nouvelle copie, ou préserver le cache historique.
@@ -614,8 +640,8 @@ void finish_timing_cache(const fs::path& timing_cache, const fs::path& staged_ca
 std::expected<void, Refusal> TrtexecBuilder::run(const BuildPlan& plan, const gpu::ModelSpec& model,
                                                  const ModelSource& source, const fs::path& output,
                                                  gpu::Progress& progress) const {
-  const fs::path timing_cache = device_timing_cache(config_);
-  auto device = lock_device(timing_cache, progress);
+  const fs::path timing_cache = recipe_timing_cache(config_);
+  auto device = lock_device(device_timing_cache(config_), progress);
   if (!device) return std::unexpected(std::move(device.error()));
   if (auto replaced = trtexec_replaced(config_)) return std::unexpected(std::move(*replaced));
   const fs::path staged_cache = output.parent_path() / "timing.cache";
@@ -639,6 +665,7 @@ std::expected<void, Refusal> TrtexecBuilder::run(const BuildPlan& plan, const gp
                                  .layer_info = staged_layers},
                                 plan.command.kept, config_.cuda_device),
       .timeout = config_.timeout,
+      .max_file_bytes = config_.classic_prewarm ? (std::uint64_t{64} << 20U) : 0,
   };
   const ProcessSpec prewarm_spec{
       .program = config_.trtexec,
@@ -646,6 +673,7 @@ std::expected<void, Refusal> TrtexecBuilder::run(const BuildPlan& plan, const gp
           {.onnx = model.onnx_path, .engine = {}, .timing_cache = staged_cache, .layer_info = prewarm_layers},
           plan.command.kept, config_.cuda_device),
       .timeout = config_.timeout,
+      .max_file_bytes = config_.classic_prewarm ? (std::uint64_t{64} << 20U) : 0,
   };
   const bool prewarm = config_.prewarm_cache;
   const ProcessSpec& first_spec = prewarm ? prewarm_spec : spec;

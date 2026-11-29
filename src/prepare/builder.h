@@ -56,6 +56,7 @@ struct TrtexecConfig {
   // Le premier passage chronomètre les tactiques sans sérialiser sur disque le plan froid.
   // TensorRT 11.x peut sinon produire des plans disproportionnés avec de grands tenseurs pointwise.
   bool prewarm_cache = false;
+  bool classic_prewarm = false;  // recette 3/0, cache de tactiques isolé, taille contrôlée
   [[nodiscard]] constexpr int maximum_build_attempts() const { return prewarm_cache ? 3 : 2; }
 };
 
@@ -84,6 +85,7 @@ struct BuildPlan {
 // l'autre (le GPU alterne entre leurs contextes pendant les chronométrages). Le fork gardait un
 // cache par moteur (aji_trt.cpp:876-889).
 std::filesystem::path device_timing_cache(const TrtexecConfig& config);
+std::filesystem::path recipe_timing_cache(const TrtexecConfig& config);
 
 std::expected<BuildPlan, Refusal> plan_build(const TrtexecConfig& config, const gpu::ModelSpec& model,
                                              const ModelSource& source, const gpu::ShapeSet& shapes);
