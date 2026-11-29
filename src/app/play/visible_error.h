@@ -19,6 +19,9 @@ inline constexpr std::string_view kAudioOnlyKey = "audio-only";
 inline constexpr std::string_view kImageSubtitlesKey = "image-subtitles";  // A17-02
 inline constexpr std::string_view kSubtitlesLostKey = "subtitles-lost";    // B31-14
 inline constexpr std::string_view kSurfaceLostKey = "surface-lost";        // C31-06 : l'écran, pas la carte
+inline constexpr std::string_view kSpanOddSizeKey = "span.odd-size";
+inline constexpr std::string_view kExportOddSizeKey = "export.odd-size";
+inline constexpr std::string_view kTemporalFixSizeKey = "temporal-fix.size";
 
 namespace detail {
 
@@ -131,6 +134,12 @@ inline std::string keyed_error(std::string_view key) {
     return i18n::tr("the subtitles could not be drawn: playback continues without them");
   if (key == kSurfaceLostKey)
     return i18n::tr("the display was turned off or disconnected: restart the player");
+  if (key == kSpanOddSizeKey)
+    return i18n::tr("this SPAN model needs even work dimensions: choose ArtCNN or an even working size");
+  if (key == kExportOddSizeKey)
+    return i18n::tr("export needs even width and height: choose a fixed output resolution");
+  if (key == kTemporalFixSizeKey)
+    return i18n::tr("temporal stabilization needs even work dimensions (multiples of four at half size)");
   return {};
 }
 }  // namespace detail

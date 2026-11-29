@@ -324,13 +324,16 @@ struct PlayOptions {
   bool was_given(std::string_view name) const;
 };
 
-// Taille de travail de la chaîne : la source, ou réduite à work_height lignes en gardant le
-// rapport d'aspect, largeur paire (1920x1080 avec 720 donne 1280x720).
+// Taille de travail logique : la source telle quelle, ou réduite à work_height lignes en gardant
+// le rapport d'aspect (largeur paire à la réduction : 1920x1080 avec 720 donne 1280x720).
 struct WorkSize {
   int width = 0;
   int height = 0;
   friend bool operator==(const WorkSize&, const WorkSize&) = default;
 };
+constexpr bool even_dimensions(int width, int height) {
+  return width > 0 && height > 0 && width % 2 == 0 && height % 2 == 0;
+}
 WorkSize work_size(int width, int height, int work_height);
 // SPAN tourne-t-il sur cette source (P3.19) ? Pas sans « Restaurer les traits » quand il faudrait la réduire.
 bool span_runs(bool upscale, bool restore_lines, int source_height, int work_height);

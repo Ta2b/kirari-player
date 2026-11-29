@@ -18,6 +18,7 @@
 #include "app/play/pumped_task.h"
 #include "app/play/rife_fused_choice.h"
 #include "app/play/source_fit.h"
+#include "app/play/visible_error.h"
 #include "core/auto_rate.h"
 #include "core/clock.h"
 #include "core/log.h"
@@ -461,12 +462,15 @@ std::expected<bool, StageFailure> load_span(Player& p, const gpu::BackendInit& i
   // Un cran posé par un préréglage (Auto et les autres, auto_config.h) est strict : ni FP8 par Q/DQ, ni
   // reçu v1 du FP8 CUTLASS (étape 3.6).
   const bool strict = settings.preset != Preset::Custom;
-  const bool cutlass = caps.span_fp8_cutlass && !hdr_source(p.video);
-  const std::vector<SpanVariantKind> wanted = span_variant_order(
-      tier,
-      SpanVariantCaps{
-          .cutlass = cutlass, .native16 = native_span(p, caps, *c.model), .fp8 = caps.fp8, .int8 = caps.int8},
-      strict);
+  const bool aligned = even_dimensions(c.work.width, c.work.height);
+  const bool cutlass = aligned && caps.span_fp8_cutlass && !hdr_source(p.video);
+  const std::vector<SpanVariantKind> wanted =
+      span_variant_order(tier,
+                         SpanVariantCaps{.cutlass = cutlass,
+                                         .native16 = aligned && native_span(p, caps, *c.model),
+                                         .fp8 = caps.fp8,
+                                         .int8 = caps.int8},
+                         strict);
   if (tier == PrecisionTier::Performance && !caps.fp8)
     log->info("SPAN Performance (FP8) : ce moteur ne le calcule pas, variante INT8 ou FP16");
   const auto prepare_span = [&] {
@@ -666,6 +670,13 @@ Prepared prepare_chain_once(Player& p, const PlaySettings& settings) {
   if (span) {
     auto chosen = choose_model(p.options, p.paths.home, settings, p.paths.models);
     if (!chosen) return stage_refused(std::move(chosen.error()), ChainStage::Upscale);
+    if (!span_unshuffle_fits(core::to_utf8(chosen->path.filename()), c.work))
+      return stage_refused(
+          Refusal{.code = RefusalCode::ShapeInvalid,
+                  .detail = std::format("SPAN unshuffle : travail {}x{} impair ; pas de réduction implicite",
+                                        c.work.width, c.work.height),
+                  .key = std::string(kSpanOddSizeKey)},
+          ChainStage::Upscale);
     c.model = std::move(*chosen);
   }
   c.factor = c.model ? kSpanFactor : 1;

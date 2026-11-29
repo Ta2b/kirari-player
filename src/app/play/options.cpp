@@ -474,6 +474,9 @@ int span_height_cap(int width, int height) {
   constexpr int kHalfWidth = kMaxOutputWidth / 2;
   constexpr int kHalfHeight = kMaxOutputHeight / 2;
   if (width <= 0 || height <= 0) return kHalfHeight;
+  // La source tient déjà dans la moitié de la 4K. Le plafond ne doit pas la réduire d'une ligne
+  // quand sa hauteur est impaire ; les contraintes des réseaux se vérifient séparément.
+  if (width <= kHalfWidth && height <= kHalfHeight) return kHalfHeight;
   int lines = std::min(kHalfHeight, static_cast<int>(static_cast<long long>(kHalfWidth) * height / width));
   lines -= lines % 2;
   // work_size arrondit la largeur puis la rend paire : une ligne de moins tant qu'elle dépasse.

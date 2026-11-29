@@ -14,6 +14,7 @@
 #include "app/play/panel_style.h"
 #include "app/play/settings_chain_tabs.h"
 #include "app/play/text_fit.h"
+#include "app/play/visible_error.h"
 #include "export/container.h"
 #include "prepare/utf8.h"
 
@@ -185,7 +186,12 @@ void export_tab(ExportDraft& draft, const PlaySettings& running, const SettingsC
     ImGui::EndCombo();
   }
   const ExportSize size = export_size(chain, source, job.height);
-  if (size.height > chain.height) {
+  const auto size_problem = export_size_problem(size);
+  if (size_problem) {
+    ImGui::PushStyleColor(ImGuiCol_Text, kWarn);
+    panel::wrapped(visible_error(*size_problem).c_str());
+    ImGui::PopStyleColor();
+  } else if (size.height > chain.height) {
     note(
         i18n::tr("Above the playback output, libplacebo scales further (EWA Lanczos): a bigger file, no more "
                  "detail."));
@@ -255,7 +261,7 @@ void export_tab(ExportDraft& draft, const PlaySettings& running, const SettingsC
         i18n::tr("MP4 and MOV keep exact frame times, chapters and compatible audio, but no subtitles or "
                  "fonts. Use .mkv to keep everything. Esc cancels."));
   }
-  ImGui::BeginDisabled(!problem.empty());
+  ImGui::BeginDisabled(!problem.empty() || size_problem.has_value());
   // Un fichier existant n'est remplacé que sur un bouton qui le dit (P3.92).
   if (ImGui::Button(seen.exists ? i18n::tr("Replace the file and export") : i18n::tr("Export"))) {
     ExportJob start = job;
