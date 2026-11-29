@@ -288,8 +288,17 @@ std::expected<std::optional<ChainEngines>, Refusal> prepare_chain(Player& p, con
       p.spare_backend.reset();
     }
   } builder_release{p};
+  // La signature des refus conserve la source logique : un modèle refusé sur un flux impair ne doit pas
+  // être refusé sur un autre flux pair de la taille du recadrage.
   const int width = p.video.width;
   const int height = p.video.height;
+  if (p.video.decoded_crop()) {
+    log->warn("source {}x{} : recadrage de décodage à {}x{} (export indisponible)", width, height,
+              p.video.decoded_width(), p.video.decoded_height());
+    const auto crop = i18n::ui_tr_format("Source {}x{}: playback crops to {}x{}; export unavailable", width,
+                                         height, p.video.decoded_width(), p.video.decoded_height());
+    p.notice = p.notice.empty() ? crop : p.notice + i18n::Translated::data(" · ") + crop;
+  }
   const StageRates rates{display_refresh_hz(p.screen.window()), fps_of(p.video.frame_rate)};  // C09-03
   // L'interpolation à une cadence d'anime seulement (source_fit.h), pour la lecture comme pour l'export.
   // settings reste le choix de l'utilisateur : la vidéo suivante, à 23,976, est de nouveau interpolée.
@@ -646,9 +655,9 @@ WorkSize motion_size(const media::TrackInfo& video, const WorkSize& work, const 
                      bool rife_image) {
   if (rife_image) return work;
   if (settings.gmfss_light && gmfss_wanted(settings) == GmfssUse::Middle && work.height > kGmfssLightHeight)
-    return work_size(video.width, video.height, kGmfssLightHeight);
+    return work_size(video.decoded_width(), video.decoded_height(), kGmfssLightHeight);
   return rife_motion_reduced(work, settings.motion_720p)
-             ? work_size(video.width, video.height, kRifeMotionHeight)
+             ? work_size(video.decoded_width(), video.decoded_height(), kRifeMotionHeight)
              : work;
 }
 
@@ -682,34 +691,37 @@ Prepared prepare_chain_once(Player& p, const PlaySettings& settings) {
   take_trials(c, p.options);
   c.smooth_drawings =
       settings.rife_factor >= 2 && smooth_drawings_requested(settings) && !p.options.rife_image;
-  c.work = chain_work_size(settings, video.width, video.height);
+  const WorkSize logical_work = chain_work_size(settings, video.width, video.height);
+  const WorkSize decoded{video.decoded_width(), video.decoded_height()};
+  c.work = chain_work_size(settings, decoded.width, decoded.height);
   const bool span = take_upscaler(p, c, settings);
   if (span) {
     auto chosen = choose_model(p.options, p.paths.home, settings, p.paths.models);
     if (!chosen) return stage_refused(std::move(chosen.error()), ChainStage::Upscale);
-    if (!span_unshuffle_fits(core::to_utf8(chosen->path.filename()), c.work))
+    if (!span_unshuffle_fits(core::to_utf8(chosen->path.filename()), logical_work))
       return stage_refused(
           Refusal{.code = RefusalCode::ShapeInvalid,
                   .detail = std::format("SPAN unshuffle : travail {}x{} impair ; pas de réduction implicite",
-                                        c.work.width, c.work.height),
+                                        logical_work.width, logical_work.height),
                   .key = std::string(kSpanOddSizeKey)},
           ChainStage::Upscale);
     c.model = std::move(*chosen);
   }
   c.factor = c.model ? kSpanFactor : 1;
   c.order_factor = order_factor(settings, display_refresh_hz(p.screen.window()), fps_of(p.video.frame_rate));
-  const bool reduced = c.work != WorkSize{video.width, video.height};
-  c.reduce = reduced ? std::format("{}x{} → {} {}x{}", video.width, video.height, label(settings.downscale),
-                                   c.work.width, c.work.height)
-                     : std::format("{}x{}", video.width, video.height);
+  const bool reduced = c.work != decoded;
+  c.reduce = video.decoded_crop() ? i18n::tr_format("{}x{} → {}x{} (decoder crop)", video.width, video.height,
+                                                    decoded.width, decoded.height)
+                                  : std::format("{}x{}", video.width, video.height);
+  if (reduced) c.reduce += std::format(" → {} {}x{}", label(settings.downscale), c.work.width, c.work.height);
   // Spline36 ne tient que 32 prises : au-delà d'un rapport d'environ 5,3 le filtre est tronqué.
   constexpr double kSplineMaxRatio = 5.3;
   if (reduced && settings.downscale == Downscale::Spline36 &&
-      static_cast<double>(video.width) / c.work.width > kSplineMaxRatio)
+      static_cast<double>(decoded.width) / c.work.width > kSplineMaxRatio)
     log->warn(
         "réduction Spline36 de {}x{} vers {}x{} : rapport au-delà de 5,3, filtre tronqué ; Area ou une "
         "hauteur de travail plus haute l'évite",
-        video.width, video.height, c.work.width, c.work.height);
+        decoded.width, decoded.height, c.work.width, c.work.height);
   const GpuFacts gpu = gpu_facts(p.screen);
   log->info("GPU : {}", gpu_line(gpu));
   note_gpu_facts(gpu, settings, p.screen.device());

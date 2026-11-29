@@ -14,12 +14,14 @@ dans Vidéo > Général (moteur de calcul et carte graphique), et s'enregistre d
 Règle : une carte NVIDIA RTX prend TensorRT, toute autre carte prend Vulkan. Vulkan est aussi le repli de
 TensorRT quand son module ne s'ouvre pas.
 
-Une source de taille impaire qui tient dans 1920 × 1080 garde sa taille logique, sans redimensionnement
-implicite. Les SPAN du catalogue à dégroupage 2×2 demandent deux dimensions paires : tant que leur
-remplissage n'est pas qualifié, la lecture les retire et l'export demandé est refusé. Les sorties d'export
-4:2:0 exigent deux dimensions paires : une taille exacte impaire est refusée ; choisir explicitement une
-résolution fixe permet le redimensionnement. TemporalFix demande des dimensions paires (multiples de
-quatre à demi-taille) ; la lecture le retire si elles ne conviennent pas, l'export demandé le refuse.
+Une source de taille impaire garde sa taille logique dans la sonde, le menu et les journaux. Le décodage
+ne remet encore à la chaîne que des dimensions paires : en lecture, son recadrage d'au plus une ligne et
+une colonne est signalé explicitement. Les SPAN du catalogue à dégroupage 2×2 demandent deux dimensions
+paires : tant que leur remplissage n'est pas qualifié, la lecture les retire si le travail logique est
+impair. L'export d'une source impaire est refusé avant toute création de fichier, même vers une résolution
+fixe paire : il ne doit jamais perdre une ligne sans accord. Les sorties d'export 4:2:0 demandent aussi des
+dimensions paires. TemporalFix demande des dimensions paires (multiples de quatre à demi-taille) ; la
+lecture le retire si elles ne conviennent pas, l'export demandé le refuse.
 
 ### Voie CUDA spécialisée sur NVIDIA
 

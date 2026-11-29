@@ -67,6 +67,8 @@ ExportSize chain_output(const PlaySettings& chain, int source_width, int source_
 ExportSize export_size(ExportSize chain, ExportSize source, int height);
 // Tous les formats de sortie actuels sont en 4:2:0, de dimensions positives et paires.
 std::optional<Refusal> export_size_problem(ExportSize size);
+// Le décodage d'une source impaire la recadre ; refuser l'export même si la taille demandée est paire.
+std::optional<Refusal> export_source_problem(ExportSize source);
 
 // La fréquence des images exportées : celle de la source multipliée par l'interpolation (rien de
 // plus sans elle), réduite. {0, 1} si celle de la source est inconnue.

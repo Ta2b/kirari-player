@@ -21,6 +21,7 @@ inline constexpr std::string_view kSubtitlesLostKey = "subtitles-lost";    // B3
 inline constexpr std::string_view kSurfaceLostKey = "surface-lost";        // C31-06 : l'écran, pas la carte
 inline constexpr std::string_view kSpanOddSizeKey = "span.odd-size";
 inline constexpr std::string_view kExportOddSizeKey = "export.odd-size";
+inline constexpr std::string_view kExportOddSourceKey = "export.odd-source";
 inline constexpr std::string_view kTemporalFixSizeKey = "temporal-fix.size";
 
 namespace detail {
@@ -138,6 +139,8 @@ inline std::string keyed_error(std::string_view key) {
     return i18n::tr("this SPAN model needs even work dimensions: choose ArtCNN or an even working size");
   if (key == kExportOddSizeKey)
     return i18n::tr("export needs even width and height: choose a fixed output resolution");
+  if (key == kExportOddSourceKey)
+    return i18n::tr("export is unavailable for an odd-sized source because decoding would crop it");
   if (key == kTemporalFixSizeKey)
     return i18n::tr("temporal stabilization needs even work dimensions (multiples of four at half size)");
   return {};

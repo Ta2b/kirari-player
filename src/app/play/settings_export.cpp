@@ -186,7 +186,8 @@ void export_tab(ExportDraft& draft, const PlaySettings& running, const SettingsC
     ImGui::EndCombo();
   }
   const ExportSize size = export_size(chain, source, job.height);
-  const auto size_problem = export_size_problem(size);
+  auto size_problem = export_source_problem(source);
+  if (!size_problem) size_problem = export_size_problem(size);
   if (size_problem) {
     ImGui::PushStyleColor(ImGuiCol_Text, kWarn);
     panel::wrapped(visible_error(*size_problem).c_str());
