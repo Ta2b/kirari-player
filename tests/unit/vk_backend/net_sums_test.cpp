@@ -35,7 +35,7 @@ void measure(NetRig& rig, const std::string& name, const std::filesystem::path& 
     return;
   }
   const vk::net::BuildRequest request{
-      .onnx = onnx, .model_id = name, .model_sha256 = "", .input_shape = shape, .fp16 = true};
+      .onnx = onnx, .model_id = onnx.stem().string(), .model_sha256 = "", .input_shape = shape, .fp16 = true};
   const ir::Graph graph = require_value(vk::net::prepare_graph(request, rig.target));
   const auto reference = require_value(vk::net::reference_choices(graph, rig.target));
   std::vector<std::vector<vk::net::KernelChoice>> sets{reference};

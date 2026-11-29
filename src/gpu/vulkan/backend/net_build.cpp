@@ -17,10 +17,76 @@
 #include "gpu/vulkan/backend/net_hoist.h"
 #include "gpu/vulkan/backend/net_lower.h"
 #include "gpu/vulkan/backend/net_span8.h"
+#include "kernels/spec/rife.h"
 #include "kirari_vk_backend_spirv.h"
 
 namespace kirari::gpu::vk::net {
 namespace {
+
+// Le RIFE entier en FP16 n'est pas assez fidèle sur les plans difficiles. Les sorties de la forme
+// RIFE (image ou mouvement) gardent le contrat FP16 du lecteur, mais le calcul est promu avant toute
+// passe : aucun poids × beta ne doit être réarrondi à la demi-précision avant le calcul en float.
+bool rife_full_precision(const ir::Graph& graph, const std::string& model_id, bool fp16) {
+  if (!fp16 || !model_id.starts_with("rife_") || model_id.contains("_fp8") || graph.inputs.size() != 1 ||
+      graph.outputs.empty())
+    return false;
+  const ir::Tensor& input = graph.tensors[graph.inputs.front()];
+  return input.type == ir::DataType::F16 && input.dims.size() == 4 &&
+         kernels::is_rife_input_planes(input.dims[1]) &&
+         std::ranges::all_of(graph.outputs,
+                             [&](ir::TensorId id) { return graph.tensors[id].type == ir::DataType::F16; });
+}
+
+void promote_rife(ir::Graph& graph) {
+  for (ir::Tensor& t : graph.tensors) {
+    if (t.type == ir::DataType::F16) t.type = ir::DataType::F32;
+    if (t.value.type == ir::DataType::F16) t.value.type = ir::DataType::F32;
+  }
+  for (ir::Node& node : graph.nodes) {
+    if (auto* cast = std::get_if<ir::CastAttrs>(&node.attrs); cast && cast->to == ir::DataType::F16)
+      cast->to = ir::DataType::F32;
+  }
+}
+
+// Seulement après les passes float : convertir aux frontières du moteur, jamais entre deux couches.
+// Le nom et le type des interfaces restent ceux de l'ONNX que le lecteur a reçu.
+void restore_rife_interface(ir::Graph& graph) {
+  for (const ir::TensorId id : graph.inputs) {
+    const ir::Tensor original = graph.tensors[id];
+    const std::string name = original.name + "/rife32";
+    const ir::TensorId inner = ir::add_tensor(graph, ir::Tensor{.name = name,
+                                                                .kind = ir::TensorKind::Activation,
+                                                                .type = ir::DataType::F32,
+                                                                .dims = original.dims,
+                                                                .known = original.known,
+                                                                .layout = original.layout});
+    graph.tensors[id].type = ir::DataType::F16;
+    ir::replace_uses(graph, id, inner);
+    graph.nodes.insert(graph.nodes.begin(), ir::Node{.name = name,
+                                                     .op = ir::OpKind::Cast,
+                                                     .attrs = ir::CastAttrs{.to = ir::DataType::F32},
+                                                     .inputs = {id},
+                                                     .outputs = {inner}});
+  }
+  for (const ir::TensorId id : graph.outputs) {
+    const ir::Tensor original = graph.tensors[id];
+    const std::string name = original.name + "/rife32";
+    const ir::TensorId inner = ir::add_tensor(graph, ir::Tensor{.name = name,
+                                                                .kind = ir::TensorKind::Activation,
+                                                                .type = ir::DataType::F32,
+                                                                .dims = original.dims,
+                                                                .known = original.known,
+                                                                .layout = original.layout});
+    graph.tensors[id].type = ir::DataType::F16;
+    ir::replace_uses(graph, id, inner);
+    for (ir::Node& node : graph.nodes) std::ranges::replace(node.outputs, id, inner);
+    graph.nodes.push_back(ir::Node{.name = name,
+                                   .op = ir::OpKind::Cast,
+                                   .attrs = ir::CastAttrs{.to = ir::DataType::F16},
+                                   .inputs = {inner},
+                                   .outputs = {id}});
+  }
+}
 
 // Chaque sortie du graphe vient d'un nœud : une entrée ou une constante rendue telle quelle
 // n'a pas de noyau.
@@ -40,6 +106,12 @@ std::expected<void, Refusal> check_interface(const ir::Graph& graph) {
 
 std::expected<void, Refusal> engine_passes(ir::Graph& graph, const std::string& model_id, bool fp16,
                                            const Target& target, bool fold_casts) {
+  const bool guarded_rife = rife_full_precision(graph, model_id, fp16);
+  if (guarded_rife) {
+    if (!target.f16_storage)
+      return refuse(RefusalCode::FeatureUnavailable, "RIFE : stockage 16 bits aux interfaces indisponible");
+    promote_rife(graph);
+  }
   // La grille des GridSample en float (DistilDRBA des premiers exports : A44-01), avant que le
   // pliage des constantes n'arrondisse sa base à travers son Cast.
   (void)ir::promote_grid_chains(graph);
@@ -65,6 +137,11 @@ std::expected<void, Refusal> engine_passes(ir::Graph& graph, const std::string& 
   if (fold_casts && ir::fold_float_casts(graph) > 0) (void)ir::eliminate_dead_code(graph);
   // Les réductions remontées devant les Concat et les Split qui les précèdent (net_hoist.h).
   if (hoist_downscales(graph) > 0) (void)ir::eliminate_dead_code(graph);
+  if (guarded_rife) {
+    if (auto ok = check_interface(graph); !ok) return ok;
+    restore_rife_interface(graph);
+    if (auto ok = ir::validate(graph); !ok) return ok;
+  }
   return check_interface(graph);
 }
 
