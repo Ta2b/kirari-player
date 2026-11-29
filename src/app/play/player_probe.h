@@ -13,6 +13,9 @@
 
 namespace kirari::app::play {
 
+class PlaceboScreen;
+class PlayerUi;
+
 // Un partage réseau qui ne répond plus rend la main au bout de ce délai, avec une raison (P2.15).
 inline constexpr auto kProbeLimit = std::chrono::seconds(20);
 
@@ -30,5 +33,11 @@ std::expected<media::TrackInfo, Refusal> probe_video(const std::filesystem::path
 using GivenProbe = PumpedTask<media::TrackInfo>;
 std::optional<GivenProbe> start_given_probe(const std::filesystem::path& file);
 std::expected<media::TrackInfo, Refusal> finish_given_probe(GivenProbe& probe);
+
+// C18-01 : attendre la sonde fenêtre ouverte, puis transmettre sa piste ou son refus à l'accueil.
+// Faux si la fenêtre a été fermée pendant l'attente.
+bool settle_given_probe(std::optional<GivenProbe>& probe, PlaceboScreen& screen, PlayerUi& ui,
+                        const std::filesystem::path& file, std::optional<media::TrackInfo>& given,
+                        std::optional<Refusal>& unreadable_why);
 
 }  // namespace kirari::app::play

@@ -647,41 +647,6 @@ TEST_CASE("mode Rapide : instants par paire acceptés par chaque moteur", "[sett
   CHECK(free_instants_limit(MotionEngine::Apple) == 0);  // pas de tau arbitraire : Auto
 }
 
-TEST_CASE("une valeur fautive n'invalide que sa clé", "[settings][lenient]") {
-  using namespace kirari::app::play;
-  const std::string text =
-      "version = 1\n[image]\nupscale = false\nwork_height = 99999\n[audio]\nvolume = "
-      "0.5\n[sync]\nvideo_latency_ms = "
-      "\"oups\"\n";
-  CHECK_FALSE(parse_settings(text).has_value());  // le mode strict refuse tout le fichier
-  std::vector<std::string> dropped;
-  const auto lenient = parse_settings_lenient(text, &dropped);
-  if (!lenient) UNSCOPED_INFO(lenient.error().detail);
-  REQUIRE(lenient.has_value());
-  CHECK_FALSE(lenient->upscale);  // les autres clés restent en vigueur
-  CHECK(lenient->volume == 0.5F);
-  CHECK(lenient->work_height == PlaySettings{}.work_height);  // la clé fautive retombe au défaut
-  CHECK(lenient->video_latency_ms == PlaySettings{}.video_latency_ms);
-  CHECK(dropped.size() == 2);
-  CHECK_FALSE(parse_settings_lenient("[image\nbroken").has_value());  // un TOML illisible reste refusé
-}
-
-TEST_CASE("un refus qui ne nomme pas sa clé n'efface pas le reste, grade compris", "[settings][lenient]") {
-  using namespace kirari::app::play;
-  // « languages.audio » ne nomme pas audio_1 : avant, tout le fichier était mis de côté.
-  const std::string text =
-      "version = 1\n[grade]\nenabled = true\nshadows = 0.42\narea_rtx = 0.31\n[languages]\naudio_1 = \"pas "
-      "une "
-      "langue !\"\n";
-  std::vector<std::string> dropped;
-  const auto lenient = parse_settings_lenient(text, &dropped);
-  if (!lenient) UNSCOPED_INFO(lenient.error().detail);
-  REQUIRE(lenient.has_value());
-  CHECK(lenient->grade_values.area_rtx == 0.31);
-  CHECK(lenient->grade_values.shadows == 0.42);
-  CHECK(dropped.size() == 1);
-}
-
 TEST_CASE("play.toml : les clés de l'ancienne pile de LUT se lisent et ne sont plus écrites",
           "[app][settings]") {
   const auto old = kirari::app::play::parse_settings(

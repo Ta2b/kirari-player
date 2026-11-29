@@ -644,10 +644,10 @@ std::expected<PlaySettings, Refusal> load_settings(const std::filesystem::path& 
     if (const auto version = parsed.table()["version"].value<std::int64_t>();
         version && *version > kSettingsVersion)
       log_channel("app")->warn("{} : version {} plus récente que {}, clés inconnues gardées",
-                               core::to_utf8(path), *version, kSettingsVersion);
+                               core::to_utf8(path.filename()), *version, kSettingsVersion);
   }
   for (const std::string& why : dropped)
-    log_channel("app")->warn("{} : valeur écartée, défaut gardé ({})", core::to_utf8(path), why);
+    log_channel("app")->warn("{} : valeur écartée, défaut gardé ({})", core::to_utf8(path.filename()), why);
   if (ignored != nullptr) *ignored = std::move(dropped);
   if (!settings)
     return std::unexpected(

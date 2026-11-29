@@ -4,6 +4,12 @@
 #include <string>
 #include <utility>
 
+#include <SDL3/SDL_video.h>
+
+#include "app/play/i18n.h"
+#include "app/play/placebo_screen.h"
+#include "app/play/player_engines.h"
+#include "app/play/ui.h"
 #include "app/play/visible_error.h"
 #include "core/log.h"
 #include "core/utf8_path.h"
@@ -60,6 +66,29 @@ std::optional<GivenProbe> start_given_probe(const std::filesystem::path& file) {
 
 std::expected<media::TrackInfo, Refusal> finish_given_probe(GivenProbe& probe) {
   return probe.wait(kProbeLimit, true, true);
+}
+
+// C18-01 : la sonde du fichier donné, attendue la fenêtre ouverte. Faux : la fenêtre a été fermée pendant
+// l'attente. Lu, le titre de la fenêtre nomme le fichier ; illisible, la raison va à l'accueil.
+bool settle_given_probe(std::optional<GivenProbe>& probe, PlaceboScreen& screen, PlayerUi& ui,
+                        const std::filesystem::path& file, std::optional<media::TrackInfo>& given,
+                        std::optional<Refusal>& unreadable_why) {
+  if (!probe) return true;
+  show_loading(screen, ui, i18n::ui_tr("Loading"));
+  auto video = finish_given_probe(*probe);
+  probe.reset();
+  if (!video && video.error().code == RefusalCode::Cancelled) return false;
+  if (video) {
+    given = std::move(*video);
+    SDL_SetWindowTitle(screen.window(), std::format("kirari — {}", core::to_utf8(file.filename())).c_str());
+    ui.set_title(core::to_utf8(file.filename()));
+    return true;
+  }
+  // Lancé depuis le gestionnaire de fichiers (« Ouvrir avec »), sans terminal : un refus silencieux ne dirait
+  // rien. L'accueil s'ouvre avec la raison.
+  log_channel("app")->warn("{}", video.error().detail);
+  unreadable_why = std::move(video.error());
+  return true;
 }
 
 }  // namespace kirari::app::play
