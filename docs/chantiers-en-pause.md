@@ -2,6 +2,10 @@
 
 On ne relance aucun de ces chantiers sans son accord explicite. Ce qui est déjà fusionné dans main reste en place.
 
+## Autorisation du 29 novembre — Triton
+
+Tatoub a explicitement levé la pause de **Triton**, pour prototyper en parallèle les optimisations CUDA ambitieuses (fusions, pavages, réutilisations et stratégies Tensor Cores) sur les points chauds mesurés du plan NVIDIA. Chaque prototype se qualifie numériquement et se compare au meilleur chemin CUDA/TensorRT au même périmètre avant transposition ou promotion. Les bancs GPU restent séquentiels sous verrou. Cette autorisation ne vaut ni adoption d'un nouveau backend par défaut ni réactivation automatique des chemins natifs non qualifiés de GMFlow/GMFSS. **Slang reste en pause.** Les travaux NVOF de fidélité visuelle restent en parallèle ; aucun déploiement sans accord.
+
 Repris le 19/11 à 16:35 (Tatoub : « on vise tout ça pour RIFE aussi ») : la suite du RIFE natif (78bfe89 sur `claude/project-thread-i22zy2`), le GMFlow natif avec attention fondue (#930) et Winograd sur SPAN et GridNet (toujours en dernier). Objectifs et leviers dans la section « Viser les plafonds théoriques » du plan. Le PC sert d'abord aux chantiers dont la porte n'est pas passée.
 
 ## Reprise du 20 novembre
