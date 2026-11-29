@@ -306,6 +306,31 @@ std::expected<std::optional<std::unique_ptr<gpu::Engine>>, Refusal> prepare_engi
   }
 }
 
+SpanVariantCaps span_loading_caps(const Player& p, const gpu::BackendCaps& caps, const ModelChoice& model,
+                                  WorkSize work, bool direct_package) {
+  const bool aligned = even_dimensions(work.width, work.height);
+  const bool cutlass = aligned && caps.span_fp8_cutlass && !hdr_source(p.video);
+  // Le SPAN natif ne quantifie rien : une source HDR ne l'exclut pas. Un paquet de banc ne demande
+  // aucune autre variante du modèle.
+  bool native = false;
+  if (!direct_package && aligned) {
+    native = p.options.span_native && caps.span_fp16_cutlass && span_fp8_cutlass_model(model.path);
+    if (p.options.span_native && !native && caps.name == "tensorrt")
+      log_channel("app")->info("SPAN natif : pas sur ce moteur, cette carte ou ce modèle, TensorRT FP16");
+  }
+  return {.cutlass = cutlass, .native16 = native, .fp8 = caps.fp8, .int8 = caps.int8};
+}
+
+namespace {
+
+std::expected<std::optional<bool>, Refusal> stop_span_opening(PrepareNote& note) {
+  stop_and_wait(note);
+  if (auto lost = span_device_loss(note)) return std::unexpected(std::move(*lost));
+  return std::nullopt;
+}
+
+}  // namespace
+
 std::expected<std::optional<bool>, Refusal> prepare_span_fp8(Player& p, const gpu::BackendInit& init,
                                                              const std::filesystem::path& model,
                                                              const std::filesystem::path& models_dir,
@@ -341,24 +366,15 @@ std::expected<std::optional<bool>, Refusal> prepare_span_fp8(Player& p, const gp
     }
     SDL_Event event;
     while (SDL_PollEvent(&event)) {
-      if (keep_drop(event, p.dropped_video, p.options.file)) {
-        if (auto lost = stopped_device()) return std::unexpected(std::move(*lost));
-        return std::nullopt;
-      }
+      if (keep_drop(event, p.dropped_video, p.options.file)) return stop_span_opening(note);
       if (p.ui.handle(event, host_now_us(), actions)) continue;
       if (auto input = input_of(event, keys)) actions.push_back(*input);
     }
     take_loading_inputs(p.ui, actions, p.loading);
-    if (p.loading.stops()) {
-      if (auto lost = stopped_device()) return std::unexpected(std::move(*lost));
-      return std::nullopt;
-    }
+    if (p.loading.stops()) return stop_span_opening(note);
     for (const Input& input : actions) {
       const auto* command = std::get_if<Command>(&input);
-      if (command != nullptr && std::holds_alternative<cmd::Quit>(*command)) {
-        if (auto lost = stopped_device()) return std::unexpected(std::move(*lost));
-        return std::nullopt;
-      }
+      if (command != nullptr && std::holds_alternative<cmd::Quit>(*command)) return stop_span_opening(note);
     }
     actions.clear();
     const auto [fraction, stage] = note.progress ? note.progress->get() : std::pair<float, std::string>{};

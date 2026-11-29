@@ -214,6 +214,25 @@ FrameExportSetup frame_setup(exporter::ExportWriter& writer, ExportSize size, co
                           .video_fps = static_cast<double>(rate.num) / static_cast<double>(rate.den)};
 }
 
+// Sous TensorRT avec NVENC à la taille de la chaîne, l'étage gpu écrit les images de l'encodeur
+// lui-même (export_sink.h) ; sinon le ring, rendu par libplacebo (placebo_export.h).
+std::shared_ptr<ExportSink> try_export_sink(exporter::ExportWriter& writer, bool yuv_targets, ExportSize size,
+                                            ExportSize chain_size, const ExportDepth& depth,
+                                            const ExportGraded& graded) {
+  const auto log = log_channel("app");
+  if (const auto blocker = sink_blocker(yuv_targets, writer.cuda_frames() != nullptr, writer.layout(),
+                                        writer.color().matrix, size, chain_size, graded.params.has_value())) {
+    if (yuv_targets) log->info("export : rendu par libplacebo, {}", *blocker);
+  } else if (auto made = ExportSink::open(sink_setup(pool_frames(writer.cuda_frames()), size, writer.layout(),
+                                                     writer.color(), depth.ring_slots))) {
+    log->info("export : images écrites en YUV dans celles de l'encodeur, sans ring ni libplacebo");
+    return std::move(*made);
+  } else {
+    log->warn("export : puits CUDA refusé ({}), rendu par libplacebo", made.error().detail);
+  }
+  return {};
+}
+
 }  // namespace
 
 // NOLINTNEXTLINE(readability-function-cognitive-complexity,readability-function-size)
@@ -297,22 +316,8 @@ ExportOutcome run_export(Player& p, const ExportJob& job) {
                              .caller_frames = depth.buffers,
                              .constant_rate = job.constant_rate});
   if (!writer) return stopped(writer.error());
-  // Sous TensorRT avec NVENC à la taille de la chaîne, l'étage gpu écrit les images de l'encodeur
-  // lui-même (export_sink.h) ; sinon le ring, rendu par libplacebo (placebo_export.h).
-  std::shared_ptr<ExportSink> sink;
-  const bool yuv_targets = c.backend->capabilities().yuv_targets;
-  if (const auto blocker =
-          sink_blocker(yuv_targets, (*writer)->cuda_frames() != nullptr, (*writer)->layout(),
-                       (*writer)->color().matrix, size, chain_size, graded.params.has_value())) {
-    if (yuv_targets) log->info("export : rendu par libplacebo, {}", *blocker);
-  } else if (auto made =
-                 ExportSink::open(sink_setup(pool_frames((*writer)->cuda_frames()), size, (*writer)->layout(),
-                                             (*writer)->color(), depth.ring_slots))) {
-    sink = std::move(*made);
-    log->info("export : images écrites en YUV dans celles de l'encodeur, sans ring ni libplacebo");
-  } else {
-    log->warn("export : puits CUDA refusé ({}), rendu par libplacebo", made.error().detail);
-  }
+  auto sink =
+      try_export_sink(**writer, c.backend->capabilities().yuv_targets, size, chain_size, depth, graded);
   if (!sink) {
     auto opened = FrameExport::open(p.screen, frame_setup(**writer, size, depth, graded, rate));
     if (!opened) return stopped(opened.error());
