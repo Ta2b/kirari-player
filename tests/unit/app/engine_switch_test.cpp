@@ -91,3 +91,9 @@ TEST_CASE("BackendLibrary : une bibliothèque gardée se rend sans rechargement 
   again->reset();
   CHECK_FALSE(BackendLibrary::choose({}, {}));  // le choix relâche les bibliothèques gardées
 }
+
+TEST_CASE("BackendLibrary : créer sans bibliothèque est refusé", "[app][engines]") {
+  const auto created = BackendLibrary::create({}, {});
+  REQUIRE_FALSE(created);
+  CHECK(created.error().code == RefusalCode::LibraryUnavailable);
+}

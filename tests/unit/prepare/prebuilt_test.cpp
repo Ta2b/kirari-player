@@ -110,6 +110,39 @@ TEST_CASE("Plan préconstruit : un appareil perdu interdit aussi la construction
   CHECK_FALSE(std::filesystem::exists(plan.engine));
 }
 
+TEST_CASE("Plan préconstruit : la vérification de construction locale n'autorise pas son import",
+          "[prepare][prebuilt]") {
+  Bench bench("ok");
+  eligible(bench.config);
+  const auto plan = bench.plan(kHd);
+  allow(bench.config, plan_in_package(bench, plan));
+  SECTION("cache seul") {
+    bench.config.cache_only = true;
+  }
+  SECTION("construction locale permise") {}
+  int checked = 0;
+  gpu::Progress progress;
+  // Le callback historique des réseaux fractionnés vérifie la désérialisation, pas le contrat
+  // de ce sous-plan. Il ne doit jamais voir les octets importés, même s'ils sont signés.
+  const TrtexecBuilder builder(bench.config, [&](const auto& path) -> std::expected<void, Refusal> {
+    ++checked;
+    CHECK(test::read_file(path) != kBytes);
+    return {};
+  });
+  const auto result = builder.build(bench.model, kHd, progress);
+  if (bench.config.cache_only) {
+    CHECK_FALSE(result);
+    CHECK(checked == 0);
+    CHECK(bench.builder_calls() == 0);
+    CHECK_FALSE(test::fs::exists(plan.engine));
+  } else {
+    REQUIRE(result);
+    CHECK(checked == 1);
+    CHECK(bench.builder_calls() == 1);
+    CHECK(test::read_file(result->path) != kBytes);
+  }
+}
+
 TEST_CASE("Plan préconstruit : une version de runtime inconnue laisse seulement la clé locale",
           "[prepare][prebuilt]") {
   Bench bench("ok");

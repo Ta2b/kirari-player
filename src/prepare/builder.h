@@ -86,6 +86,8 @@ std::expected<BuildPlan, Refusal> plan_build(const TrtexecConfig& config, const 
 
 class TrtexecBuilder {
  public:
+  // check vérifie la construction locale ; seul import_check, avec le contrat complet du plan,
+  // autorise l'import ou l'annonce d'un plan livrable. Ne pas confondre les deux callbacks.
   explicit TrtexecBuilder(TrtexecConfig config, EngineCheck check = {}, EngineCheck import_check = {});
 
   // Contrat de Backend::build : un backend TensorRT y délègue sa construction.

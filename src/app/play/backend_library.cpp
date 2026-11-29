@@ -165,6 +165,8 @@ std::expected<std::shared_ptr<BackendLibrary>, Refusal> BackendLibrary::choose(
 
 std::expected<BackendLibrary::Instance, Refusal> BackendLibrary::create(
     const std::shared_ptr<BackendLibrary>& library, const gpu::BackendInit& init) {
+  if (!library || !library->handle_)
+    return refuse(RefusalCode::LibraryUnavailable, "bibliothèque de backend absente");
   Refusal refusal{RefusalCode::LibraryUnavailable, "kirari_backend_create sans refus"};
   gpu::BackendInit with_refusal = init;
   with_refusal.refusal = &refusal;

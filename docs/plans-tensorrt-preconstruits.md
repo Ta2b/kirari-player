@@ -24,7 +24,9 @@ La copie sous verrou est limitée à un fichier régulier du paquet, sans liens 
 sont vérifiés, désérialisés avec le runtime réel et contrôlés avant publication atomique à la clé locale.
 Les plans entiers doivent notamment présenter les noms ordonnés, types FP16, formes OPT/rangs et
 dimensions fixes déclarées de l'ONNX, en plans, y compris les sorties. Les plans de réseaux fractionnés
-gardent leurs vérifications habituelles. Un refus `DeviceLost` ou `Cancelled` ne lance aucun constructeur.
+restent exclusivement construits localement ou relus dans le cache local : leur vérification historique
+de désérialisation n'autorise pas l'import ni l'annonce d'un plan livrable tant que le contrat complet de
+chaque morceau n'a pas été vérifié. Un refus `DeviceLost` ou `Cancelled` ne lance aucun constructeur.
 La révocation interdit les nouvelles importations, pas les plans déjà publiés dans le cache privé.
 
 ## Qualification et livraison

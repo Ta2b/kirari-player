@@ -295,14 +295,14 @@ std::expected<gpu::Artifact, Refusal> TrtexecBuilder::build(const gpu::ModelSpec
       entry,
       [&](const fs::path& output) -> std::expected<void, Refusal> {
         // Le cache local prime : ce producteur n'est appelé que si sa clé locale n'est pas réutilisable.
-        if (config_.prebuilt_plans && !plan->prebuilt_file.empty()) {
+        // La vérification historique de construction locale ne suffit pas à valider un plan importé.
+        // En particulier, les sous-moteurs fusionnés ne doivent pas publier un plan de forme inconnue.
+        if (import_check_ && config_.prebuilt_plans && !plan->prebuilt_file.empty()) {
           for (const auto& prebuilt : *config_.prebuilt_plans) {
             if (prebuilt.name != plan->prebuilt_file) continue;
-            const auto& verify = import_check_ ? import_check_ : check_;
             auto imported = [&]() -> std::expected<void, Refusal> {
-              if (!verify) return refuse(RefusalCode::FieldMissing, "vérification du plan indisponible");
               if (auto copied = copy_prebuilt_plan(prebuilt, output, progress.stop); !copied) return copied;
-              if (auto loaded = verify(output); !loaded) return loaded;
+              if (auto loaded = import_check_(output); !loaded) return loaded;
               auto after = read_model(model, config_.input_name);
               if (!after) return std::unexpected(after.error());
               if (after->content_key != source->content_key)
@@ -353,7 +353,7 @@ std::expected<gpu::Artifact, Refusal> TrtexecBuilder::build(const gpu::ModelSpec
   // Sous le nom réellement publié et seulement après une construction neuve avec le trtexec prévu par le
   // module. Le fabricant peut reprendre cette association après qualification (jamais signer un simple
   // cache).
-  if (built_locally && !plan->prebuilt_file.empty() &&
+  if (built_locally && import_check_ && !plan->prebuilt_file.empty() &&
       config_.trtexec_sha256 == config_.prebuilt_builder_sha256)
     log_->info("plan portable : {} = {}", plan->prebuilt_file, utf8_path(plan->engine));
   return gpu::Artifact{
