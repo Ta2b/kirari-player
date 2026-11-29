@@ -72,6 +72,7 @@ chmod +x bin/curl
 public_stage() {  # dossier de lecteur, suffixe du backend
   mkdir -p "$1"
   touch "$1/kirari_backend_vulkan.$2"
+  if [ "$2" = dll ]; then touch "$1/spdlog.dll"; fi
   while IFS= read -r name; do
     case "$name" in ''|\#*) continue;; esac
     mkdir -p "$(dirname "$1/models/$name")"
