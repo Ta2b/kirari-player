@@ -5,8 +5,8 @@
 # (release-windows.yml), que les releases du lecteur lisent pour TOUTES les étiquettes : le paquet ne se reconstruit
 # que quand l'empreinte change, et la CI de release le construit elle-même s'il manque.
 #
-# Entrées communes : le code que le module lie (src/core, gpu, kernels, prepare), CUTLASS (noyaux SPAN FP8), les
-# en-têtes de l'API NVIDIA Optical Flow et les définitions CMake (cmake/, le CMakeLists.txt racine sans sa ligne
+# Entrées communes : le code que le module lie (src/core, gpu, kernels, prepare), CUTLASS (noyaux SPAN) et
+# les définitions CMake (cmake/, le CMakeLists.txt racine sans sa ligne
 # VERSION, et CMakePresets.json, qui porte les options du préréglage de livraison). De versions.env, seules les lignes
 # CUDA_*, TENSORRT_* et KIRARI_RELEASE_REPO entrent dans l'empreinte (C51-15).
 # Linux : la recette des dépendances, l'extraction de trtexec et des en-têtes TensorRT (linux-tensorrt.sh), le workflow

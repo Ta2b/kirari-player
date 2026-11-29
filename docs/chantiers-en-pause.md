@@ -3,7 +3,7 @@
 On ne relance aucun de ces chantiers sans son accord explicite. Ce qui est déjà fusionné dans main reste en place.
 
 Exception décidée pour la version stable : la carte NVOF, les calques, la plaque de décor, le tri des paires
-et le guide HDR sont retirés du lecteur et conservés sur `dev/nvof`. Les résultats ci-dessous sont historiques.
+et le guide HDR sont retirés du lecteur et conservés sur `codex/dev-nvof`, avec leurs outils propres. Les résultats ci-dessous sont historiques.
 
 Repris le 19/11 à 16:35 (Tatoub : « on vise tout ça pour RIFE aussi ») : la suite du RIFE natif (78bfe89 sur `claude/project-thread-i22zy2`), le GMFlow natif avec attention fondue (#930) et Winograd sur SPAN et GridNet (toujours en dernier). Objectifs et leviers dans la section « Viser les plafonds théoriques » du plan. Le PC sert d'abord aux chantiers dont la porte n'est pas passée.
 
@@ -34,7 +34,7 @@ Repris le 19/11 à 16:35 (Tatoub : « on vise tout ça pour RIFE aussi ») : la 
   face au témoin RGB converti séparément passe de 76 à 1 code 10 bits. Les exports de la mire
   en FFV1 et HEVC Vulkan décodent tous 48 images BT.2020/PQ en plage limitée.
 - **Éclats et NVOF**. Le [rejeu des lueurs](hdr-anime.md#rejeu-des-lueurs-fixes-sur-la-source-sdr)
-  et le banc des paires aller-retour dans [`tools/nvof_interp`](../tools/nvof_interp/README.md)
+  et le banc des paires aller-retour dans `tools/nvof_interp` sur `codex/dev-nvof`
   documentent les témoins qui empêchent d'élargir le masque HDR ou de remplacer des passes de RIFE.
 - **SPAN Performance FP8**. Les deux convolutions ReLU de chaque bloc C48 utilisent les poids E4M3 plats et
   reproduisent les groupes de sommes de CUTLASS. Sur une mire saturée et une image 1080p, le réseau donne les
@@ -46,7 +46,7 @@ Repris le 19/11 à 16:35 (Tatoub : « on vise tout ça pour RIFE aussi ») : la 
 | Depuis | Chantier | Fil | État au moment de la pause | Pour reprendre |
 |---|---|---|---|---|
 | 19/11, 14:44 | SPAN FP8 en noyaux natifs (cran Performance) | « Battre AnimeJaNai sur SPAN en FP16 » | Convolutions FP8 (mma m16n8k32 E4M3) en cours d'écriture, rien de fusionné. Le FP8 CUTLASS reste en service | Commit 41a4a2f sur `claude/project-thread-avpwom` (sans PR), copie dans `/mnt/project-files/span-native/fp8-natif-en-pause.patch` ; note de reprise dans `docs/span-native16.md`, section « FP8 natif (en pause) », avec les six étapes qui restent |
-| 19/11, 14:47 | Flux NVIDIA, perfectionnement après la porte 2.1 | « Évaluer le flux optique NVOF hors lecteur » | Porte 2.1 passée à 99 % (lk_bords). 4 paires ratées sur Spy 4:53 | Note dans `tools/nvof_interp/README.md`, section « Reprise » (#955) : paires 7, 12, 14 et 16, données, pistes dans l'ordre ; reste : extraire les 4 paires sur le PC, les étudier dans le cloud |
+| 19/11, 14:47 | Flux NVIDIA, perfectionnement après la porte 2.1 | « Évaluer le flux optique NVOF hors lecteur » | Porte 2.1 passée à 99 % (lk_bords). 4 paires ratées sur Spy 4:53 | Sur `codex/dev-nvof`, note dans `tools/nvof_interp/README.md`, section « Reprise » (#955) : paires 7, 12, 14 et 16, données, pistes dans l'ordre ; reste : extraire les 4 paires sur le PC, les étudier dans le cloud |
 | 19/11, 14:54 | Couleurs fausses de l'export (pas de la lecture) | « Corriger les couleurs des exports » | Bug trouvé par le PC à 14:46 : chroma fausse en FFV1 comme en HEVC (fond bleu-gris en brun-orange), captures du lecteur justes. Tatoub : l'export n'est pas une priorité | Note de reprise du fil ; aucune demande au PC |
 | 19/11, 15:37 | Test des horloges de SPAN (#941) | « Battre AnimeJaNai sur SPAN en FP16 » | Impossible : `sudo nvidia-smi -lgc` demande le mot de passe. Tatoub : « on verra ça plus tard » | Tatoub pose la règle sudoers limitée à `nvidia-smi -lgc`/`-rgc` (commande donnée dans le fil du plan, 15:36), puis le PC lance le test |
 | 19/11, 18:04 | Éclats HDR sur les effets et lueurs | « Faire briller les effets en HDR » | Ce qui est fusionné reste : la carte de la scène nourrit le masque des effets (#954, #967, #969) et les lueurs vues dans l'image (#974). Essai du blanc des surfaces à 60 % (#977) annulé, retour à 100 % (#979). Cause : la corne et le halo sont des blancs purs de la source (code 255), comme un mur blanc. Ils sont déjà au plafond de sortie, et les lueurs de #974 ne s'y déclenchent pas au PC (écart bloc-zone trop faible, surtout sur le halo) | `docs/hdr-anime.md`, section des lueurs (« Chantier en pause ») : rejouer la passe anime sur la source de 16:23 et 16:45, mesurer l'écart bloc-zone dans la source, puis reconnaître une lueur à sa forme (petit cœur blanc dans un dégradé coloré). Captures PQ : `/mnt/project-files/eclats-effets3` et `eclats-effets4.tar.zst.part*` |

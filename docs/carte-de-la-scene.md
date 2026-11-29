@@ -1,7 +1,7 @@
 # La carte de la scène (flux optique de NVIDIA)
 
 **Historique — version stable :** le runtime NVOF est retiré de la lecture et de la pré-analyse. Le chantier
-reste en développement séparé (`dev/nvof`). Les anciennes options et clés de réglage sont inactives.
+reste en développement séparé (`codex/dev-nvof`), avec ses outils et en-têtes SDK. Les anciennes options et clés de réglage sont inactives.
 La suite décrit les essais d'avant ce retrait ; elle ne décrit plus la chaîne livrée.
 
 Étapes 2.2 et 2.3 du plan « Usages du flux optique matériel NVIDIA » (19 novembre 2026) : le flux de NVOF sert
