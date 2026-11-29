@@ -48,7 +48,8 @@ Tatoub. Le workflow `release.yml` fait le reste :
    - un paquet TensorRT publié est **immuable** : `attach-nvidia-*` refuse de réécrire une release `trt-*` qui a déjà
      son index (le SHA-256 du paquet est dans l'index signé des releases), et un seul paquet de chaque système se
      construit à la fois (`concurrency`) ; la liste blanche de `check-engine-archive.sh` n'admet dans l'archive que
-     notre module et `trtexec` ;
+     notre module et, facultativement, les plans Kirari qualifiés, et exige l'entrée catalogue exacte de `trtexec`
+     téléchargé depuis NVIDIA ;
    - avant de joindre quoi que ce soit, chacune **lance son paquet** tel que l'utilisateur le recevra
      (`smoke-linux.sh` : bibliothèques trouvées, `--help`, clip joué en Vulkan logiciel jusqu'à un instantané, AppImage ;
      `smoke-windows.ps1` : zip et installeur, `--help`, désinstallation) ; un échec arrête la release ;

@@ -120,6 +120,7 @@ jobs:
           fp="$(tools/release/trt-fingerprint.sh)"
           if gh release download "trt-$fp" -R "$KIRARI_RELEASE_REPO" -p engines-nvidia.lock -D "$RUNNER_TEMP" \
              || gh release download "$KIRARI_TAG" -R "$KIRARI_RELEASE_REPO" -p engines-nvidia.lock -D "$RUNNER_TEMP"; then
+            python3 tools/release/check-vendor.py --lock-only linux "$RUNNER_TEMP/engines-nvidia.lock"
             echo "KIRARI_ENGINES_LOCK=$RUNNER_TEMP/engines-nvidia.lock" >>"$GITHUB_ENV"
           elif [[ "$KIRARI_TAG" == *-* ]]; then
             echo "::warning::pas de paquet TensorRT Linux pour l'empreinte $fp : préversion publiée sans lui"
@@ -169,14 +170,14 @@ jobs:
       - name: Tests sautés
         if: ${{ !inputs.sans_tests }}
         run: tools/ci/check-skips.sh "$GITHUB_WORKSPACE/junit.xml" linux-release
-      # Les modèles livrés passent la découpe du chemin fusionné (RIFE 4.26, 4.25, 4.22 lite, 4.25 lite, DistilDRBA et
+      # Les modèles livrés passent la découpe du chemin fusionné (RIFE 4.25, 4.22 lite, DistilDRBA et
       # son demi-flot, GMFSS Fortuna Union et TemporalFix s1 à s3) : un graphe que la découpe ne reconnaît plus arrête la release au lieu de ralentir l'utilisateur
       # (A28-07). Un saut compte comme un échec.
       - name: Découpe des modèles livrés
         if: env.KIRARI_TAG != '' && !inputs.sans_tests
         run: |
           models="$RUNNER_TEMP/package/kirari-linux-x64/models/rife"
-          for f in rife_v4.26.onnx rife_v4.25.onnx rife_v4.22_lite.onnx rife_v4.25_lite.onnx distil_drba_v2_lite.onnx \
+          for f in rife_v4.25.onnx rife_v4.22_lite.onnx distil_drba_v2_lite.onnx \
             distil_drba_v2_lite_s05.onnx gmfss_fortuna_union_pair.onnx gmfss_fortuna_union_s05_pair.onnx \
             gmfss_fortuna_union_fusion.onnx; do
             [ -f "$models/$f" ] || { echo "::error::modèle livré absent : $f"; exit 1; }
@@ -212,6 +213,11 @@ jobs:
           sudo apt-get install -y -qq $APT_TESTS ffmpeg
           tools/release/smoke-linux.sh "$RUNNER_TEMP/package/kirari-linux-x64.tar.gz" \
             "$RUNNER_TEMP/package/kirari-linux-x86_64.AppImage"
+      - name: Inventaire de production (release rapide)
+        if: ${{ inputs.sans_tests }}
+        run: |
+          tools/release/smoke-linux.sh "$RUNNER_TEMP/package/kirari-linux-x64.tar.gz" \
+            "$RUNNER_TEMP/package/kirari-linux-x86_64.AppImage" --inventory-only
       # Le quota de stockage des artefacts du compte peut être plein : le paquet est construit quand même.
       - name: Artefact
         if: env.KIRARI_TAG == ''

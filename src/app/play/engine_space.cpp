@@ -10,6 +10,7 @@
 #include <system_error>
 
 #include "app/play/engine_install.h"
+#include "app/play/engine_vendor.h"
 #include "app/play/i18n.h"
 #include "core/dir_entries.h"
 #include "core/utf8_path.h"
@@ -77,9 +78,7 @@ bool vendor_on_hand(const core::VendorFile& file, const std::filesystem::path& e
   for (; !error && it != std::filesystem::directory_iterator(); it.increment(error)) {
     std::error_code checked;
     const std::filesystem::path candidate = it->path() / file.name;
-    if (!std::filesystem::is_regular_file(candidate, checked) ||
-        std::filesystem::file_size(candidate, checked) != file.size || checked)
-      continue;
+    if (!vendor_file_usable(file, candidate, checked)) continue;
     // Un essai de lien sur le fichier lui-même, retiré aussitôt : le volume dit s'il en accepte.
     std::filesystem::path probe = candidate;
     probe += ".kirari-lien";
@@ -119,7 +118,7 @@ InstallSpace install_space(const EngineCatalog& catalog, const core::EnginePacka
       linked += file.size;
       continue;
     }
-    const std::uint64_t file_have = part_bytes(catalog, file.sha256, file.packed_size);
+    const std::uint64_t file_have = part_bytes(catalog, core::vendor_download_sha256(file), file.packed_size);
     space.download += file.packed_size - file_have;
     have += file_have;
     // Chaque fichier tiers : son téléchargement et sa copie décompressée coexistent avec ce qui est déjà

@@ -73,16 +73,15 @@ struct EnginePackage {
   friend bool operator==(const EnginePackage&, const EnginePackage&) = default;
 };
 
-// Un fichier que le lecteur tire d'une archive zip (une roue) que NVIDIA publie, sans la
-// télécharger entière : par une plage HTTP sur ses octets, puis décompressé. Rien de NVIDIA ne
-// passe par nos releases (licence de redistribution) ; le lien est direct, et c'est le SHA-256 du
-// fichier décompressé, écrit ici, qui fait foi (la roue change de hachage d'une version à l'autre,
-// pas ses membres). Le paquet du même moteur et de la même plateforme (EnginePackage) apporte notre
-// module ; ces fichiers se joignent à lui dans son dossier de version.
+// Un fichier que le lecteur tire d'une archive NVIDIA : une plage ZIP (roue ou constructeur Windows),
+// ou le petit .deb entier du constructeur Linux. Le lien est direct ; le SHA-256 du fichier posé fait
+// foi, et dans le cas Debian l'archive est aussi vérifiée avant ouverture. Le paquet du même moteur et
+// de la même plateforme (EnginePackage) apporte notre module ; ces fichiers se joignent à lui dans son
+// dossier de version.
 struct VendorFile {
   EngineId engine = EngineId::TensorRt;
   Os platform = Os::Linux;
-  std::string url;                // https : la roue
+  std::string url;                // https : l'archive
   std::string name;               // nom du fichier installé (lettres, chiffres, « . », « _ », « - »)
   std::uint64_t data_offset = 0;  // début des octets du membre dans la roue (après son en-tête local)
   std::uint64_t packed_size = 0;  // octets du membre dans la roue
@@ -90,8 +89,18 @@ struct VendorFile {
   std::uint64_t size = 0;         // octets du fichier décompressé
   std::string sha256;             // du fichier décompressé
   std::string arch;               // « sm89 » : seulement pour ce GPU ; vide : toujours
+  bool deb_trtexec = false;       // seul le membre régulier ./usr/bin/trtexec du .deb entier
+  std::string archive_sha256;     // requis pour deb_trtexec, vide pour les plages ZIP
   friend bool operator==(const VendorFile&, const VendorFile&) = default;
 };
+
+// Identité des octets téléchargés et donc de la reprise .part (pas celle du membre installé pour Debian).
+inline const std::string& vendor_download_sha256(const VendorFile& file) {
+  return file.deb_trtexec ? file.archive_sha256 : file.sha256;
+}
+
+inline constexpr std::uint64_t kDebTrtexecMaxBytes = 8ULL << 20;
+bool valid_deb_trtexec(const VendorFile& file);
 
 inline constexpr int kIndexVersion = 1;
 

@@ -9,15 +9,25 @@
 # fusionnées en un seul dossier ; TensorRT, de la roue tensorrt-cu13-libs de pypi.nvidia.com
 # (bibliothèques, empreinte épinglée) et des en-têtes de NVIDIA/TensorRT au commit épinglé. Avec
 # --trtexec, trtexec en plus, sorti de l'archive Linux de TensorRT (empreinte épinglée, lue en flux
-# sans être gardée sur le disque) : le paquet TensorRT le porte à côté du module (P1.19).
+# sans être gardée sur le disque). --raw-vendor choisit le membre brut du petit .deb officiel,
+# identique à celui acquis par le lecteur après consentement, pour construire le module de release.
 # Sous GitHub Actions, CUDACXX, CUDAToolkit_ROOT et KIRARI_TENSORRT_ROOT passent aux étapes suivantes.
 #
-#   tools/deps/linux-tensorrt.sh [--trtexec] ~/kirari-nvidia
+#   tools/deps/linux-tensorrt.sh [--trtexec [--raw-vendor]] ~/kirari-nvidia
 set -euo pipefail
 
 with_trtexec=0
-if [ "${1:-}" = "--trtexec" ]; then with_trtexec=1; shift; fi
-dir="${1:?usage : linux-tensorrt.sh [--trtexec] <dossier>}"
+raw_vendor=0
+while [[ "${1:-}" == --* ]]; do
+  case "$1" in
+    --trtexec) with_trtexec=1 ;;
+    --raw-vendor) raw_vendor=1 ;;
+    *) echo "option inconnue : $1" >&2; exit 1 ;;
+  esac
+  shift
+done
+dir="${1:?usage : linux-tensorrt.sh [--trtexec [--raw-vendor]] <dossier>}"
+(( ! raw_vendor || with_trtexec )) || { echo "--raw-vendor exige --trtexec" >&2; exit 1; }
 root="$(cd "$(dirname "$0")/../.." && pwd)"
 # shellcheck source=/dev/null
 source "$root/tools/release/versions.env"
@@ -115,7 +125,28 @@ cp -r "$headers/include/." "$trt_root/include/"
 grep -q "TRT_MINOR_ENTERPRISE $(echo "$TENSORRT_LIBS_VERSION" | cut -d. -f2)\b" "$trt_root/include/NvInferVersion.h" ||
   { echo "en-têtes et bibliothèques de TensorRT de versions différentes" >&2; exit 1; }
 
-if (( with_trtexec )); then
+if (( raw_vendor )); then
+  : "${TENSORRT_LINUX_BUILDER_URL:?}" "${TENSORRT_LINUX_BUILDER_ARCHIVE_SIZE:?}" "${TENSORRT_LINUX_BUILDER_ARCHIVE_SHA256:?}" "${TENSORRT_LINUX_BUILDER_SHA256:?}"
+  mkdir -p "$trt_root/bin"
+  # L'archive est petite : l'authentifier intégralement avant d'en lire le seul membre voulu.
+  # Aucun chemin de l'archive n'est extrait, aucun script de paquet n'est exécuté.
+  builder_stage="$(mktemp -d "$trt_root/bin/.trtexec.XXXXXX")"
+  trap 'rm -f "${builder_stage:?}/trtexec.deb" "$builder_stage/trtexec"; rmdir "$builder_stage"' EXIT
+  curl -fsSL --max-filesize "$TENSORRT_LINUX_BUILDER_ARCHIVE_SIZE" "$TENSORRT_LINUX_BUILDER_URL" -o "$builder_stage/trtexec.deb"
+  got_size="$(stat -c %s "$builder_stage/trtexec.deb")"
+  [ "$got_size" = "$TENSORRT_LINUX_BUILDER_ARCHIVE_SIZE" ] ||
+    { echo "archive constructeur TensorRT : taille $got_size, attendue $TENSORRT_LINUX_BUILDER_ARCHIVE_SIZE" >&2; exit 1; }
+  got="$(sha256sum "$builder_stage/trtexec.deb" | cut -d' ' -f1)"
+  [ "$got" = "$TENSORRT_LINUX_BUILDER_ARCHIVE_SHA256" ] ||
+    { echo "archive constructeur TensorRT : empreinte $got, attendue $TENSORRT_LINUX_BUILDER_ARCHIVE_SHA256" >&2; exit 1; }
+  ar p "$builder_stage/trtexec.deb" data.tar.xz | tar -xJOf - ./usr/bin/trtexec >"$builder_stage/trtexec"
+  got="$(sha256sum "$builder_stage/trtexec" | cut -d' ' -f1)"
+  [ "$got" = "$TENSORRT_LINUX_BUILDER_SHA256" ] ||
+    { echo "constructeur TensorRT : empreinte $got, attendue $TENSORRT_LINUX_BUILDER_SHA256" >&2; exit 1; }
+  chmod 755 "$builder_stage/trtexec"
+  mv -fT "$builder_stage/trtexec" "$trt_root/bin/trtexec"
+  echo "  trtexec brut ($got)"
+elif (( with_trtexec )); then
   : "${TENSORRT_LINUX_URL:?}" "${TENSORRT_LINUX_SHA256:?}"
   # L'archive fait près de 4 Go : lue en flux, seul bin/trtexec en sort ; son empreinte est celle du
   # flux entier, comparée avant de garder trtexec.

@@ -6,7 +6,7 @@ name: Release Windows
 # une étiquette, il reconstruit le paquet de cette étiquette au commit de l'étiquette (la garde refuse tout autre
 # commit) et le joint à sa release tant qu'elle n'est pas publiée.
 #
-# Le paquet TensorRT Windows (notre module et trtexec.exe, sans fichier de NVIDIA) vit dans la release
+# Le paquet TensorRT Windows (notre module, sans fichier de NVIDIA) vit dans la release
 # « trt-win-<empreinte de ses entrées> » (tools/release/trt-fingerprint.sh --windows), comme celui de Linux : il ne se
 # construit que quand l'empreinte change, ici même, avant le paquet du lecteur, qui reprend son index (A28-01, A28-17).
 # Pour une étiquette, le propriétaire du dépôt accepte les licences du kit CUDA et de TensorRT de NVIDIA en
@@ -223,10 +223,7 @@ jobs:
           $env:KIRARI_RELEASE_TAG = "trt-win-$env:FP"
           pwsh tools/release/package-windows.ps1 "$env:RUNNER_TEMP/package" -TensorRtOnly
           if ($LASTEXITCODE -ne 0) { throw "paquet TensorRT" }
-          # Un paquet sans module ni trtexec.exe ne sert à rien : refusé ici plutôt que chez l'utilisateur (TRT-04).
-          $members = tar tzf "$env:RUNNER_TEMP/package/kirari-engine-tensorrt-windows-x64.tar.gz"
-          if (-not ($members -match 'kirari_backend_tensorrt\.dll$')) { throw "module TensorRT absent de l'archive" }
-          if (-not ($members -match 'trtexec\.exe$')) { throw "trtexec.exe absent de l'archive" }
+          # Le contrôle refuse tout binaire NVIDIA dans l'archive et exige le constructeur exact dans le lock.
           pwsh tools/release/attach-nvidia-windows.ps1 "$env:RUNNER_TEMP/package" "trt-win-$env:FP"
           if ($LASTEXITCODE -ne 0) { throw "contrôle du paquet TensorRT" }
       - name: Sauver sccache
@@ -238,7 +235,7 @@ jobs:
         with:
           path: C:\sc
           key: ${{ steps.sccache.outputs.cache-primary-key }}
-      # Seulement l'archive du moteur (notre module et trtexec.exe) et son index : le contrôle
+      # Seulement l'archive du moteur (notre module) et son index : le contrôle
       # d'attach-nvidia-windows.ps1 refuse une archive qui contient un fichier de NVIDIA.
       - name: Publication dans trt-win-${{ env.FP }}
         if: env.SKIP != '1' && env.KIRARI_TAG != ''
@@ -300,6 +297,7 @@ jobs:
         run: |
           if gh release download "trt-win-$FP" -R "$KIRARI_RELEASE_REPO" -p engines-nvidia.lock -D "$RUNNER_TEMP" \
              || gh release download "$KIRARI_TAG" -R "$KIRARI_RELEASE_REPO" -p engines-nvidia.lock -D "$RUNNER_TEMP"; then
+            python tools/release/check-vendor.py --lock-only windows "$RUNNER_TEMP/engines-nvidia.lock"
             echo "KIRARI_ENGINES_LOCK=$RUNNER_TEMP/engines-nvidia.lock" >>"$GITHUB_ENV"
           elif [[ "$KIRARI_TAG" == *-* ]]; then
             echo "::warning::pas de paquet TensorRT Windows pour l'empreinte $FP : préversion publiée sans lui"
@@ -410,6 +408,12 @@ jobs:
         run: |
           pwsh tools/release/smoke-windows.ps1 "$env:RUNNER_TEMP/package/kirari-windows-x64.zip" "$env:RUNNER_TEMP/package/kirari-windows-x64-setup.exe"
           if ($LASTEXITCODE -ne 0) { throw "fumée du paquet" }
+      - name: Inventaire de production (release rapide)
+        if: ${{ inputs.sans_tests }}
+        shell: pwsh
+        run: |
+          pwsh tools/release/smoke-windows.ps1 "$env:RUNNER_TEMP/package/kirari-windows-x64.zip" "$env:RUNNER_TEMP/package/kirari-windows-x64-setup.exe" -InventoryOnly
+          if ($LASTEXITCODE -ne 0) { throw "inventaire du paquet" }
       # Les tests sans GPU du build même du paquet (préréglage de test windows-release-nogpu, la liste de windows-ci :
       # le runner n'a ni GPU ni Vulkan, les tests Vulkan et e2e passent sous lavapipe dans ci.yml) : un échec
       # arrête tout avant l'artefact et la release, préversions comprises (P1.15).

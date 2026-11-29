@@ -52,6 +52,10 @@ int fake_trtexec(std::string_view mode, const std::vector<std::string>& args) {
   const fs::path engine = value_of(args, "--saveEngine=");
   const fs::path timing_cache = value_of(args, "--timingCacheFile=");
   append_line(value_of(args, "--onnx=") + ".calls", "appel");
+  if (mode == "vendor-env") {
+    const char* value = std::getenv("LD_LIBRARY_PATH");
+    append_line(value_of(args, "--onnx=") + ".ld-path", value ? value : "<absent>");
+  }
   say("[10/18/2026-15:29:26] [I] Start parsing network model.");
   if (mode == "fail") {
     say("[10/18/2026-15:29:26] [E] Error[4]: fausse erreur de construction");

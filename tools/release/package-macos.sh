@@ -37,7 +37,8 @@ cp -R "$ROOT/data/luts" "$APP/Contents/Resources/luts"
 # SDL_GetBasePath, Contents/Resources dans un paquet .app (sauf KIRARI_WITHOUT_MODELS).
 if [ -z "${KIRARI_WITHOUT_MODELS:-}" ]; then
   command -v 7z >/dev/null || command -v 7zz >/dev/null || brew install --quiet sevenzip
-  "$ROOT/tools/release/fetch-models.sh" "$APP/Contents/Resources/models"
+  # Même inventaire de poids que les deux plateformes publiques, même pour ce paquet hors cible CI.
+  "$ROOT/tools/release/fetch-models.sh" --production "$APP/Contents/Resources/models"
 fi
 
 # Le chargeur Vulkan et MoltenVK, ouverts à l'exécution : copiés à la main depuis le préfixe, aux

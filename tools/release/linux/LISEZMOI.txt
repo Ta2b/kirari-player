@@ -7,7 +7,7 @@ Contenu
   lib/                      FFmpeg, libplacebo, SDL3, libass et leurs dépendances
   engines.lock              l'index des moteurs facultatifs téléchargeables
   models/onnx/              SPAN AnimeJaNai HD V3.1 (Sharp1 et normal, Performance et Balanced), ArtCNN C4F32 et C4F16
-  models/rife/              RIFE 4.26, 4.25, 4.22 lite et 4.25 lite, DistilDRBA v2 lite et son demi-flot (fp16)
+  models/rife/              RIFE 4.25, 4.22 lite, DistilDRBA v2 lite et son demi-flot (fp16)
                             GMFSS Fortuna Union, flot entier et demi-flot (fp16, TensorRT)
   models/temporalfix/       TemporalFix s1, s2 et s3 (fp16), la stabilisation temporelle (TensorRT)
   models/LICENCES.txt       licences des modèles (AnimeJaNai : CC BY-NC-SA 4.0 ; RIFE, DistilDRBA, ArtCNN : MIT ;

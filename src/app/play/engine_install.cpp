@@ -11,6 +11,7 @@
 #include <limits>
 #include <mutex>
 #include <optional>
+#include <stop_token>
 #include <string_view>
 #include <system_error>
 #include <utility>
@@ -25,6 +26,7 @@
 #include "core/log.h"
 #include "core/text.h"
 #include "core/utf8_path.h"
+#include "prepare/prebuilt_plan.h"
 #include "prepare/utf8.h"
 
 namespace kirari::app::play {
@@ -105,7 +107,8 @@ int purge_stale_downloads(const EngineCatalog& catalog, std::string_view keep) {
   namespace fs = std::filesystem;
   std::vector<std::string> known{std::string(keep)};
   for (const core::EnginePackage& package : catalog.packages) known.push_back(package.sha256);
-  for (const core::VendorFile& file : catalog.vendor_files) known.push_back(file.sha256);
+  for (const core::VendorFile& file : catalog.vendor_files)
+    known.push_back(core::vendor_download_sha256(file));
   int removed = 0;
   std::error_code error;
   fs::directory_iterator it(catalog.layout.downloads, error);
@@ -131,6 +134,37 @@ int purge_stale_downloads(const EngineCatalog& catalog, std::string_view keep) {
 
 namespace {
 
+// L'archive signée vient de Kirari, les binaires NVIDIA viennent exclusivement du catalogue vendor_file.
+// Les plans facultatifs ont leur propre manifeste signé, vérifié à l'ouverture par le lecteur.
+std::expected<void, Refusal> check_engine_payload(const std::filesystem::path& staging,
+                                                  const std::filesystem::path& module,
+                                                  std::string_view name) {
+  std::error_code error;
+  if (!std::filesystem::is_regular_file(module, error))
+    return refuse(RefusalCode::HashMismatch,
+                  i18n::tr_format("package {} without {}", name, core::to_utf8(module.filename())));
+  for (std::filesystem::recursive_directory_iterator it(staging, error), end; !error && it != end;
+       it.increment(error)) {
+    const auto relative = it->path().lexically_relative(staging);
+    const auto status = it->symlink_status(error);
+    if (error) break;
+    if (relative == "prebuilt" && std::filesystem::is_directory(status)) continue;
+    if (std::filesystem::is_regular_file(status)) {
+      const auto file = core::to_utf8(relative.filename());
+      if (relative.parent_path().empty() && (relative == module.filename() || file == "LICENCE.txt" ||
+                                             file == "LICENSE" || file == "THIRD_PARTY_NOTICES.md"))
+        continue;
+      if (relative.parent_path() == "prebuilt" &&
+          (file == "plans.toml" || file == "plans.toml.sig" || prepare::is_prebuilt_engine_name(file)))
+        continue;
+    }
+    return refuse(RefusalCode::FieldOutOfRange, i18n::tr_format("package {} contains an unauthorized file {}",
+                                                                name, core::to_utf8(relative)));
+  }
+  if (error) return refuse(RefusalCode::FileUnreadable, core::to_utf8(staging) + " : " + error.message());
+  return {};
+}
+
 std::unexpected<Refusal> deferred_swap(const std::filesystem::path& target, const std::error_code& error) {
   log_channel("app")->warn(
       "{} tenu ({}) : la nouvelle version attend le prochain lancement",  // i18n-ok : journal
@@ -143,10 +177,11 @@ std::unexpected<Refusal> deferred_swap(const std::filesystem::path& target, cons
 // Les étapes de l'installation ; `step` dit où elle en est, pour le journal si elle échoue. Une seule
 // progression globale (octets tirés, archive et fichiers tiers) au lieu d'une barre par fichier.
 // Chaque fichier d'un dossier extrait, sur le disque : FlushFileBuffers sous Windows, fsync ailleurs.
-std::expected<void, Refusal> sync_tree(const std::filesystem::path& root) {
+std::expected<void, Refusal> sync_tree(const std::filesystem::path& root, const std::stop_token& stop) {
   std::error_code error;
   std::filesystem::recursive_directory_iterator it(root, error);
   for (; !error && it != std::filesystem::recursive_directory_iterator(); it.increment(error)) {
+    if (stop.stop_requested()) return refuse(RefusalCode::Cancelled, core::to_utf8(root));
     std::error_code kind;
     if (!it->is_regular_file(kind) || it->is_symlink(kind)) continue;
     if (const std::error_code synced = core::sync_file(it->path()))
@@ -155,16 +190,28 @@ std::expected<void, Refusal> sync_tree(const std::filesystem::path& root) {
   }
   if (error)
     return refuse(RefusalCode::FileUnreadable, std::format("{} : {}", core::to_utf8(root), error.message()));
+  if (stop.stop_requested()) return refuse(RefusalCode::Cancelled, core::to_utf8(root));
   return {};
 }
 
-// Chaque fichier extrait sur le disque, puis la note du paquet en dernier, avec son dossier (A36-03).
+std::filesystem::path pending_note(const std::filesystem::path& staging) {
+  return staging / (std::string(kPackageNote) + ".partiel");
+}
+
+// Chaque fichier extrait sur le disque, puis la note provisoire en dernier, avec son dossier (A36-03).
+// Elle ne devient la note canonique (donc récupérable) qu'à l'entrée de la transaction de renommages.
 std::expected<void, Refusal> seal_staging(const std::filesystem::path& staging,
                                           const core::EnginePackage& package,
-                                          const std::vector<core::VendorFile>& vendor,
-                                          std::string_view arch) {
-  if (auto synced = sync_tree(staging); !synced) return synced;
-  const std::filesystem::path path = staging / std::string(kPackageNote);
+                                          const std::vector<core::VendorFile>& vendor, std::string_view arch,
+                                          const std::stop_token& stop) {
+  std::error_code error;
+  // La note vient uniquement du lecteur, jamais de l'archive, et n'est pas un lien vers un autre fichier.
+  const std::filesystem::path path = pending_note(staging);
+  std::filesystem::remove(staging / std::string(kPackageNote), error);
+  if (error) return refuse(RefusalCode::FileUnwritable, core::to_utf8(staging));
+  std::filesystem::remove(path, error);
+  if (error) return refuse(RefusalCode::FileUnwritable, core::to_utf8(path));
+  if (auto synced = sync_tree(staging, stop); !synced) return synced;
   std::ofstream note(path, std::ios::trunc);
   note << "sha256=" << package.sha256 << "\nlicence=" << package.license << '\n';
   // L'architecture pour laquelle les fichiers tiers ont été choisis : changer de carte (sm86 vers sm89) rend
@@ -176,6 +223,7 @@ std::expected<void, Refusal> seal_staging(const std::filesystem::path& staging,
   if (!note || core::sync_file(path))
     return refuse(RefusalCode::FileUnwritable, i18n::tr_format("{}: package note", core::to_utf8(staging)));
   core::sync_directory(staging);
+  if (stop.stop_requested()) return refuse(RefusalCode::Cancelled, core::to_utf8(staging));
   return {};
 }
 
@@ -184,15 +232,38 @@ std::expected<void, Refusal> seal_staging(const std::filesystem::path& staging,
 std::expected<void, Refusal> swap_in_place(const core::EnginePackage& package,
                                            const std::vector<core::VendorFile>& vendor, std::string_view arch,
                                            const std::filesystem::path& staging,
-                                           const std::filesystem::path& target) {
+                                           const std::filesystem::path& target,
+                                           const InstallProgress& progress, std::string& step) {
   std::error_code error;
+  if (progress.stop.stop_requested()) {
+    std::filesystem::remove_all(staging, error);
+    return refuse(RefusalCode::Cancelled, std::string(core::engine_name(package.engine)));
+  }
+  step = i18n::tr("replacing the installed version");
   // Chaque fichier sur le disque, puis la note en dernier (A36-03) : après une coupure, un dossier de version
   // (ou un « .partiel » qui a sa note, recover_interrupted_install) est entier, jamais fait de fichiers
   // vides.
-  if (const auto sealed = seal_staging(staging, package, vendor, arch); !sealed) {
+  if (const auto sealed = seal_staging(staging, package, vendor, arch, progress.stop); !sealed) {
     std::filesystem::remove_all(staging, error);
     return std::unexpected(sealed.error());
   }
+  // Dernière échéance d'annulation : supprimer le staging ne peut pas laisser un dossier récupérable,
+  // même si un fichier est tenu par l'antivirus, car sa note canonique n'existe pas encore.
+  if (progress.report) progress.report(0.99F, i18n::tr("replacing the installed version"));
+  if (progress.stop.stop_requested()) {
+    std::filesystem::remove_all(staging, error);
+    return refuse(RefusalCode::Cancelled, core::to_utf8(staging));
+  }
+  // Une fois commencé, cet échange (publication de la note puis des dossiers) n'est plus interruptible :
+  // en cas d'arrêt du processus, recover_interrupted_install peut désormais achever la transaction.
+  error = core::rename_retrying(pending_note(staging), staging / std::string(kPackageNote),
+                                kInstallRenamePatience);
+  if (error) {
+    const std::string detail = std::format("{} : {}", core::to_utf8(staging), error.message());
+    std::filesystem::remove_all(staging, error);
+    return refuse(RefusalCode::FileUnwritable, detail);
+  }
+  core::sync_directory(staging);
   // L'ancien dossier est mis de côté avant d'être remplacé, puis effacé : si l'un de ses fichiers est
   // encore ouvert (Windows), il ne reste pas à moitié supprimé, et il est remis en place sur échec.
   std::filesystem::path aside = target;
@@ -347,10 +418,9 @@ std::expected<std::filesystem::path, Refusal> install_steps(const EngineCatalog&
   // L'archive reste jusqu'à l'échange réussi : si un fichier tiers échoue (disque plein, réseau), la reprise
   // la retrouve vérifiée au lieu de retélécharger le moteur (C06-05). Son espace est déjà dans le pic estimé.
   const std::filesystem::path library = staging / core::backend_library(catalog.layout, package).filename();
-  if (!std::filesystem::is_regular_file(library, error)) {
+  if (auto allowed = check_engine_payload(staging, library, name); !allowed) {
     std::filesystem::remove_all(staging, error);
-    return refuse(RefusalCode::HashMismatch,
-                  i18n::tr_format("package {} without {}", name, core::to_utf8(library.filename())));
+    return std::unexpected(std::move(allowed.error()));
   }
   // Les fichiers que NVIDIA publie, tirés de ses archives et joints au module : ce qui est à nous
   // vient de notre release, le reste du lien direct (core::VendorFile).
@@ -382,8 +452,8 @@ std::expected<std::filesystem::path, Refusal> install_steps(const EngineCatalog&
     }
     done_bytes += static_cast<double>(file.packed_size);
   }
-  step = i18n::tr("replacing the installed version");
-  if (auto swapped = swap_in_place(package, vendor, progress.cuda_arch, staging, target); !swapped)
+  if (auto swapped = swap_in_place(package, vendor, progress.cuda_arch, staging, target, progress, step);
+      !swapped)
     return std::unexpected(swapped.error());
   std::filesystem::remove(part, error);
   report(1.0F, i18n::tr_format("{} installed", name));

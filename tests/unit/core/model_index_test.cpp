@@ -224,8 +224,8 @@ TEST_CASE("Fichiers tiers d'un moteur : lus avec leur architecture, choisis pour
            kSha + "\"\n" + extra;
   };
   const std::string lock = head + file("libnvinfer.so.11", "") +
-                           file("libnvinfer_builder_resource_sm89_11.3.0.so", "arch = \"sm89\"\n") +
-                           file("libnvinfer_builder_resource_sm120_11.3.0.so", "arch = \"sm120\"\n");
+                           file("libnvinfer_builder_resource_sm89.so.11.3.0", "arch = \"sm89\"\n") +
+                           file("libnvinfer_builder_resource_sm120.so.11.3.0", "arch = \"sm120\"\n");
   auto index = read_engine_index(lock);
   REQUIRE(index);
   CHECK(index->skipped.empty());
@@ -249,13 +249,120 @@ TEST_CASE("Fichiers tiers d'un moteur : lus avec leur architecture, choisis pour
   CHECK(read_engine_index(head)->vendor_files.empty());
 }
 
+TEST_CASE("Index : aucun modèle ONNX ni backend tiers dans les fichiers du moteur", "[model_index]") {
+  const auto file = [&](std::string_view name, std::string_view platform, std::string_view arch = "") {
+    return std::format(
+        "version = 1\n[[vendor_file]]\nid = \"tensorrt\"\nplatform = \"{}\"\n"
+        "url = \"https://pypi.nvidia.com/x.whl\"\nname = \"{}\"\narch = \"{}\"\n"
+        "data_offset = 0\npacked_size = 1\nsize = 1\nmethod = \"stored\"\nsha256 = \"{}\"\n",
+        platform, name, arch, kSha);
+  };
+  for (const auto name :
+       {"rife_v4.26.onnx", "kirari_backend_zml.so", "libslang.so", "libnvinfer_unknown.so"}) {
+    const auto index = read_engine_index(file(name, "linux"));
+    REQUIRE(index);
+    CHECK(index->vendor_files.empty());
+    CHECK(vendor_file_skipped(*index, EngineId::TensorRt, Os::Linux));
+  }
+  const auto correct = read_engine_index(file("libnvinfer_builder_resource_sm89.so.11.3.0", "linux", "sm89"));
+  REQUIRE(correct);
+  CHECK(correct->vendor_files.size() == 1);
+  const auto wrong = read_engine_index(file("libnvinfer_builder_resource_sm89.so.11.3.0", "linux", "sm120"));
+  REQUIRE(wrong);
+  CHECK(wrong->vendor_files.empty());
+  const auto windows = read_engine_index(file("nvinfer_11.dll", "windows"));
+  REQUIRE(windows);
+  CHECK(windows->vendor_files.size() == 1);
+}
+
+TEST_CASE("Constructeur Linux : archive officielle bornée", "[model_index][builder_direct]") {
+  const std::string entry =
+      "version = 1\n[[vendor_file]]\nid = \"tensorrt\"\nplatform = \"linux\"\n"
+      "url = "
+      "\"https://developer.download.nvidia.com/compute/cuda/repos/ubuntu2404/"
+      "x86_64/"
+      "libnvinfer-bin_11.3.0.99-1+cuda13.4_amd64.deb\"\n"
+      "name = \"trtexec\"\ndata_offset = 0\npacked_size = 805470\nsize = "
+      "2446792\n"
+      "method = \"deb-trtexec\"\n"
+      "sha256 = "
+      "\"d49f72d015be669c1ba584a3ed3bd02b245414f8b13073841c3d625daab56ac2\"\n"
+      "archive_sha256 = "
+      "\"7e8ca0e614318edeeda5ac511f0084081fbfed566b5883c2eeaf83d60a41b05f\"\n";
+  SECTION("membre Linux valable pour toutes les architectures") {
+    const auto index = read_engine_index(entry);
+    REQUIRE(index);
+    REQUIRE(index->vendor_files.size() == 1);
+    const auto ada = vendor_files_for(index->vendor_files, EngineId::TensorRt, Os::Linux, "sm89");
+    REQUIRE(ada.size() == 1);
+    CHECK(ada.front().name == "trtexec");
+    CHECK(ada.front().packed_size == 805470);
+    CHECK(ada.front().size == 2446792);
+    CHECK(ada.front().data_offset == 0);
+    CHECK(ada.front().arch.empty());
+    CHECK(ada.front().sha256 == "d49f72d015be669c1ba584a3ed3bd02b245414f8b13073841c3d625daab56ac2");
+    CHECK_FALSE(vendor_file_skipped(*index, EngineId::TensorRt, Os::Linux));
+  }
+  SECTION("champs incohérents écartés") {
+    const auto rejected = [&](std::string text, Os os = Os::Linux, EngineId engine = EngineId::TensorRt) {
+      const auto parsed = read_engine_index(text);
+      REQUIRE(parsed);
+      CHECK(parsed->vendor_files.empty());
+      CHECK(vendor_file_skipped(*parsed, engine, os));
+    };
+    const auto changed = [&](std::string_view old, std::string_view replacement) {
+      auto text = entry;
+      return text.replace(text.find(old), old.size(), replacement);
+    };
+    rejected(entry.substr(0, entry.find("archive_sha256")));
+    rejected(changed("7e8ca0e614318edeeda5ac511f0084081fbfed566b5883c2eeaf83d60a41b05f", "abc"));
+    rejected(changed("data_offset = 0", "data_offset = 1"));
+    rejected(changed("name = \"trtexec\"", "name = \"autre\""));
+    rejected(changed("platform = \"linux\"", "platform = \"windows\""), Os::Windows);
+    rejected(changed("id = \"tensorrt\"", "id = \"vulkan\""), Os::Linux, EngineId::Vulkan);
+    rejected(entry + "arch = \"sm89\"\n");
+    rejected(changed("packed_size = 805470", "packed_size = 8388609"));
+    rejected(changed("size = 2446792", "size = 8388609"));
+  }
+}
+
+TEST_CASE("Fichiers tiers Windows : noms réservés et doublons sans égard à la casse",
+          "[model_index][builder_direct]") {
+  const auto file = [](std::string_view platform, std::string_view name) {
+    return std::format(
+        "[[vendor_file]]\nid = \"tensorrt\"\nplatform = \"{}\"\n"
+        "url = \"https://pypi.nvidia.com/x.whl\"\nname = \"{}\"\n"
+        "data_offset = 10\npacked_size = 3\nsize = 3\nmethod = \"stored\"\nsha256 = \"{}\"\n",
+        platform, name, kSha);
+  };
+  constexpr std::string_view head = "version = 1\n";
+  const auto alternate = read_engine_index(std::string(head) + file("windows", "TRTEXEC.ExE"));
+  REQUIRE(alternate);
+  CHECK(alternate->vendor_files.empty());
+  CHECK(vendor_file_skipped(*alternate, EngineId::TensorRt, Os::Windows));
+
+  const auto windows = read_engine_index(std::string(head) + file("windows", "NvInfer_11.dll") +
+                                         file("windows", "nvinfer_11.DLL"));
+  REQUIRE(windows);
+  CHECK(windows->vendor_files.size() == 1);
+  CHECK(vendor_file_skipped(*windows, EngineId::TensorRt, Os::Windows));
+
+  // Sur Linux, la casse du nom de bibliothèque autorisé est significative.
+  const auto linux = read_engine_index(std::string(head) + file("linux", "libnvinfer.so.11") +
+                                       file("linux", "libNvInfer.so.11"));
+  REQUIRE(linux);
+  CHECK(linux->vendor_files.size() == 1);
+  CHECK(vendor_file_skipped(*linux, EngineId::TensorRt, Os::Linux));
+}
+
 TEST_CASE("Index des moteurs : un fichier tiers écarté se sait, pour son moteur et sa plateforme (B06-02)",
           "[model_index]") {
   const auto file = [&](const std::string& id, const std::string& platform, const std::string& method) {
     return "[[vendor_file]]\nid = \"" + id + "\"\nplatform = \"" + platform +
-           "\"\nurl = \"https://pypi.example/x.whl\"\nname = \"lib" + id + platform +
-           ".so\"\ndata_offset = 1000\npacked_size = 40\nsize = 100\nmethod = \"" + method +
-           "\"\nsha256 = \"" + kSha + "\"\n";
+           "\"\nurl = \"https://pypi.example/x.whl\"\nname = \"" +
+           (platform == "windows" ? "nvinfer_11.dll" : "libnvinfer.so.11") +
+           "\"\ndata_offset = 1000\npacked_size = 40\nsize = 100\nmethod = \"" + method + "\"\nsha256 = \"" +
+           kSha + "\"\n";
   };
   // Une méthode inconnue d'une release plus récente sur un fichier de TensorRT pour Linux ; un moteur inconnu
   // n'est pas un des nôtres.

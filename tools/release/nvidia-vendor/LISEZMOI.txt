@@ -1,4 +1,4 @@
-Fichiers de NVIDIA tirés de leurs roues (lien direct), pas republiés par nos releases.
+Fichiers de NVIDIA tirés de leurs archives (lien direct), pas republiés par nos releases.
 
 tensorrt-linux-x64.lock / tensorrt-windows-x64.lock : entrées [[vendor_file]] de TensorRT 11.3.0.99
 (roue tensorrt-cu13-libs) et de NVRTC 13.4.92 (roue nvidia-cuda-nvrtc), lues sur pypi.nvidia.com sans
@@ -18,4 +18,9 @@ Régénérer (une version de TensorRT ou de NVRTC qui change) :
 Vérifier avec le vrai lecteur, réseau, ~0,74 Go pour une carte sm89 (caché) :
   cd build/<préréglage> && ./tests/unit/app/kirari_app_tests "[.vendor]"
   (KIRARI_VENDOR_OUT=dossier garde les fichiers tirés.)
-Il n'y a pas de trtexec dans ces roues : il vient de notre paquet.
+Il n'y a pas de trtexec dans ces roues : trtexec.exe vient du ZIP NVIDIA Windows officiel (plage HTTP),
+et trtexec Linux vient du petit paquet Debian NVIDIA exact (méthode deb-trtexec, empreintes de l'archive
+et du membre ./usr/bin/trtexec). Aucun des deux n'est redistribué. Le paquet Linux n'est jamais installé
+comme paquet système ; seul ce membre est extrait par le lecteur. check-vendor.py contrôle explicitement
+les deux constructeurs, en plus du témoin des roues. En changeant de version, refaire les pins,
+la recette de génération et la qualification du constructeur et des plans.

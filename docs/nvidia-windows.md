@@ -1,7 +1,7 @@
 # TensorRT sous Windows (poste NVIDIA)
 
 Même principe que sous Linux (`docs/nvidia-linux.md`) : le paquet du moteur ne porte que **notre module**
-(`kirari_backend_tensorrt.dll`) et `trtexec.exe` ; les bibliothèques de NVIDIA (`nvinfer`, `nvonnxparser`, NVRTC, les ressources
+(`kirari_backend_tensorrt.dll`) ; le constructeur `trtexec.exe` et les bibliothèques de NVIDIA (`nvinfer`, `nvonnxparser`, NVRTC, les ressources
 par architecture) se tirent de chez NVIDIA par lien direct (entrées `[[vendor_file]]` de
 `tools/release/nvidia-vendor/tensorrt-windows-x64.lock`), après l'acceptation de la licence à l'écran du lecteur, et sont
 vérifiées par leur SHA-256.
@@ -21,7 +21,8 @@ git tag v0.5.0; git push origin v0.5.0                                        # 
 ```
 
 Le contrôle refuse une archive qui contient un fichier de NVIDIA, un index qui ne nomme pas cette archive (adresse, SHA-256,
-taille) ou sans `[[vendor_file]]`. La CI (`release-windows.yml`) télécharge `engines-nvidia.lock` de la release de
+taille) ou sans l'entrée `[[vendor_file]]` exacte du constructeur. Le constructeur de build doit posséder le même SHA-256
+que le membre ZIP acquis directement par le lecteur. La CI (`release-windows.yml`) télécharge `engines-nvidia.lock` de la release de
 l'étiquette, s'il existe, et en reprend les moteurs dans l'`engines.lock` qu'elle joint.
 
 ## Essayer le SPAN FP16 natif
@@ -62,7 +63,7 @@ de fin de lecture pour les horloges.
 
 ## À essayer sur le poste Windows (non fait : aucune machine Windows côté développement)
 
-1. `package-windows.ps1` sort `kirari-engine-tensorrt-windows-x64.tar.gz` avec `kirari_backend_tensorrt.dll` et `trtexec.exe`.
+1. `package-windows.ps1` sort `kirari-engine-tensorrt-windows-x64.tar.gz` avec `kirari_backend_tensorrt.dll`, sans `trtexec.exe`.
 2. Installer le moteur depuis l'écran des moteurs : licence, téléchargement des fichiers NVIDIA par plage HTTP, SHA-256 vérifiés.
 3. Lire une vidéo ×3 avec SPAN + RIFE : le moteur se construit (trtexec.exe) la première fois, puis la lecture tient.
 4. RTX HDR : le lecteur charge le pont `aji_rtx.dll` (pas de `rtx_video_api.dll`, qui n'existe pas dans le SDK). Importer un dossier qui contient `aji_rtx.dll`, `nvngx_truehdr.dll`, `nvngx_vsr.dll` et `cudart64_12.dll` ; vérifier que le SDK s'importe (version lue sur `nvngx_truehdr.dll`) et qu'une image HDR sort. Chargeur non exécuté sur Windows (rc.4).

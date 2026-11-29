@@ -449,6 +449,10 @@ prepare::TrtexecConfig TensorRtBackend::trtexec_config(std::string_view model_sh
       .prebuilt_runtime_build = getInferLibBuildVersion(),
       .prebuilt_plans = prebuilt_plans_,
   };
+#ifdef KIRARI_TRTEXEC_RAW_VENDOR
+  config.raw_vendor = true;
+  config.raw_runtime_dir = trtexec_.parent_path();
+#endif
   config.prewarm_cache = prepare::gmfss_fusion_needs_prewarm(model_sha, config.runtime, config.device,
                                                              config.prebuilt_runtime_build);
   return config;

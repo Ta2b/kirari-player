@@ -8,6 +8,11 @@ set -euo pipefail
 
 [ $# -eq 3 ] || { sed -n '2,7p' "$0"; exit 2; }
 index=$1 linux=$2 windows=$3
+here="$(cd "$(dirname "$0")" && pwd)"
+repo="${KIRARI_RELEASE_REPO:-$(sed -n 's/^KIRARI_RELEASE_REPO=//p' "$here/versions.env")}"
+for lock in "$index" "$linux" "$windows"; do
+  python3 "$here/check-vendor.py" --release-lock "$repo" "$lock"
+done
 
 # « plateforme|url|sha256|size » de chaque [[engine]] tensorrt.
 engines() {

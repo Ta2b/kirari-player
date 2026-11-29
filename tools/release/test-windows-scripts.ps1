@@ -11,7 +11,7 @@ $fail = $false
 $env:KIRARI_RELEASE_REPO = "o/r"
 
 # Un dossier de paquet : l'archive du moteur avec les fichiers donnés, et l'engines.lock qui la décrit.
-function New-Package([string]$Name, [string[]]$Files) {
+function New-Package([string]$Name, [string[]]$Files, [switch]$NoBuilder) {
   $dir = Join-Path $work $Name
   $content = Join-Path $dir "contenu"
   New-Item -ItemType Directory -Path $content -Force | Out-Null
@@ -24,8 +24,10 @@ function New-Package([string]$Name, [string[]]$Files) {
   $url = "https://github.com/o/r/releases/download/v1.0.0/kirari-engine-tensorrt-windows-x64.tar.gz"
   Set-Content -Path (Join-Path $dir "engines.lock") -Value @(
     "version = 1", "", "[[engine]]", 'id = "tensorrt"', 'platform = "windows"', "url = `"$url`"", "sha256 = `"$sha`"",
-    "size = $size", "", "[[vendor_file]]", 'id = "tensorrt"', 'platform = "windows"',
-    'url = "https://pypi.nvidia.com/x"', 'name = "n"')
+    "size = $size")
+  if (-not $NoBuilder) {
+    Add-Content -Path (Join-Path $dir "engines.lock") -Value (@("") + (Get-Content "$PSScriptRoot/nvidia-vendor/tensorrt-windows-x64.lock"))
+  }
   return $dir
 }
 
@@ -41,11 +43,14 @@ function Expect([int]$Want, [string]$What, [string]$Message, [string]$Dir) {
 }
 
 try {
-  Expect 0 "archive du moteur : module et trtexec.exe seulement" "" (New-Package "sain" @("kirari_backend_tensorrt.dll", "trtexec.exe"))
+  Expect 0 "archive du moteur : module seul, constructeur dans le lock" "" (New-Package "sain" @("kirari_backend_tensorrt.dll"))
   Expect 1 "archive du moteur : une bibliothèque de NVIDIA en plus est refusée" "autre chose que notre module" `
-    (New-Package "intrus" @("kirari_backend_tensorrt.dll", "trtexec.exe", "nvinfer_10.dll"))
-  Expect 1 "archive du moteur : trtexec.exe absent est refusé" "trtexec.exe absent" (New-Package "sans-trtexec" @("kirari_backend_tensorrt.dll"))
-  Expect 1 "archive du moteur : module absent est refusé" "kirari_backend_tensorrt.dll absent" (New-Package "sans-module" @("trtexec.exe"))
+    (New-Package "intrus" @("kirari_backend_tensorrt.dll", "nvinfer_10.dll"))
+  Expect 1 "archive du moteur : trtexec.exe livré est refusé" "autre chose que notre module" `
+    (New-Package "trtexec" @("kirari_backend_tensorrt.dll", "trtexec.exe"))
+  Expect 1 "archive du moteur : constructeur absent du lock" "constructeur trtexec.exe absent" `
+    (New-Package "sans-trtexec" @("kirari_backend_tensorrt.dll") -NoBuilder)
+  Expect 1 "archive du moteur : module absent est refusé" "module kirari_backend_tensorrt est absent" (New-Package "sans-module" @())
 } finally {
   Remove-Item -Recurse -Force $work -ErrorAction SilentlyContinue
 }

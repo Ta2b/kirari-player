@@ -4,7 +4,7 @@
 # logiciel jusqu'à un instantané non vide (GUIDE.md : xvfb-run kirari --software-gpu --snapshot=…). L'AppImage, si
 # donnée, passe les mêmes essais par --appimage-extract-and-run.
 #
-#   tools/release/smoke-linux.sh <kirari-linux-x64.tar.gz> [kirari-linux-x86_64.AppImage]
+#   tools/release/smoke-linux.sh <kirari-linux-x64.tar.gz> [kirari-linux-x86_64.AppImage] [--inventory-only]
 #
 # Demande xvfb-run, mesa-vulkan-drivers (lavapipe) et ffmpeg (pour le clip d'essai) ; sans ffmpeg ni xvfb-run, l'instantané
 # est sauté avec un avertissement (le reste compte).
@@ -12,11 +12,21 @@ set -euo pipefail
 
 [ $# -ge 1 ] || { sed -n '2,11p' "$0"; exit 2; }
 archive=$1 appimage=${2:-}
+inventory_only=${3:-}
+here="$(cd "$(dirname "$0")" && pwd)"
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
+python3 "$here/check-production-package.py" --archive "$archive" linux
 tar -xzf "$archive" -C "$work"
 root="$work/kirari-linux-x64"
 [ -x "$root/kirari" ] || { echo "::error::$archive : pas de kirari exécutable dans kirari-linux-x64/" >&2; exit 1; }
+if [ -n "$appimage" ]; then
+  appimage="$(realpath "$appimage")"
+  chmod +x "$appimage"
+  (cd "$work" && "$appimage" --appimage-extract >/dev/null)
+  python3 "$here/check-production-package.py" --stage "$work/squashfs-root/usr/lib/kirari" linux
+fi
+[ "$inventory_only" != --inventory-only ] || exit 0
 
 # 1. Aucune dépendance introuvable, pour le lecteur et son moteur Vulkan.
 for bin in "$root/kirari" "$root/kirari_backend_vulkan.so"; do

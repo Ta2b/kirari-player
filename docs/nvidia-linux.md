@@ -9,11 +9,10 @@ machine, et ce qu'il reste à mesurer.
 - **Vulkan** : livrée à tous. Décodage Vulkan Video, réseaux en shaders (matrices coopératives,
   préréglages Ada pour SPAN 720p et RIFE 4.25 dans `tools/vk/presets/`).
 - **TensorRT + CUDA + NVDEC** : la voie de performance maximale. Nos releases ne redistribuent pas
-  les bibliothèques de NVIDIA (licence TensorRT, clause 12.1 : seules libnvinfer et libnvinfer_plugin
-  sont redistribuables, avec des conditions). L'appli les **télécharge chez NVIDIA** (les roues
-  de pypi.nvidia.com) après l'acceptation de la licence à l'écran des moteurs : notre paquet ne
+  les binaires de NVIDIA. L'appli les **télécharge chez NVIDIA** (les roues
+  de pypi.nvidia.com et le petit paquet Debian du constructeur) après l'acceptation de la licence à l'écran des moteurs : notre paquet ne
   porte que le module et le lecteur n'en tire que les fichiers utiles à la carte (libnvinfer, le
-  lecteur ONNX, les ressources de l'architecture du GPU, NVRTC), par plages HTTP, chacun vérifié par
+  lecteur ONNX, les ressources de l'architecture du GPU, NVRTC, trtexec), par plages HTTP, chacun vérifié par
   son SHA-256 (`[[vendor_file]]` d'engines.lock ; `tools/release/vendor-index.py` les écrit). Sans
   index (une release sans paquet NVIDIA), la construction sur la machine reste possible.
 
@@ -84,7 +83,7 @@ Balanced aux Q/DQ posés à la main tourne 15 % plus lentement en FP8 (19,90 ms)
 
 ## Paquet TensorRT indépendant de l'étiquette (depuis la 0.6)
 
-Le paquet TensorRT (notre module et trtexec) ne change presque jamais d'une release à l'autre ; le joindre à chaque étiquette,
+Le paquet TensorRT (notre module) ne change presque jamais d'une release à l'autre ; le joindre à chaque étiquette,
 puis relancer Release Linux pour que son index entre dans l'`engines.lock`, coûtait plus de 30 minutes par release (v0.5.1).
 Il est donc versionné par **l'empreinte de ses entrées** (`tools/release/trt-fingerprint.sh` : le code que le module lie,
 les définitions CMake, la recette des dépendances et de l'image, l'empaquetage, l'index NVIDIA ; pas `src/app`, `src/audio`,
@@ -93,8 +92,9 @@ vit dans la release fixe `trt-<empreinte>` du dépôt des releases.
 
 La CI le construit elle-même sur un runner jetable, sans carte : `release-linux.yml` appelle « Paquet TensorRT Linux »
 (`.github/workflows/trt-package.yml`) avant le paquet du lecteur. S'il manque pour l'empreinte courante, ce workflow
-compile le module avec le kit CUDA, prend trtexec dans l'archive Linux de TensorRT à l'empreinte épinglée
-(`tools/deps/linux-tensorrt.sh --trtexec`, `versions.env`), vérifie que l'archive a le module et trtexec, et la publie
+compile le module avec le kit CUDA, prend trtexec brut dans le paquet Debian NVIDIA à l'empreinte épinglée
+(`tools/deps/linux-tensorrt.sh --trtexec --raw-vendor`, `versions.env`), vérifie son SHA et les dépendances dynamiques,
+puis publie notre module seul avec le verrou exact du constructeur
 dans `trt-<empreinte>`. La release Linux reprend ensuite son index ; une release finale sans TensorRT Linux échoue. Les
 tests sur GPU restent au poste NVIDIA. Le poste peut toujours construire le paquet lui-même :
 
@@ -103,15 +103,18 @@ tools/release/trt-package.sh --check   # dit si le paquet de l'empreinte courant
 tools/release/trt-package.sh           # le construit (préflight Docker) et le joint à trt-<empreinte>, une seule fois
 ```
 
-L'image Docker de préflight garde ses couches : seule une modification de `versions.env` ou de
+Le préflight vérifie avant Docker le constructeur déjà acquis (`KIRARI_TRTEXEC`, facultatif). Sans ce chemin,
+si le SDK local n'a que l'ancien constructeur, il acquiert le petit `.deb` épinglé et monte le seul `trtexec` brut
+vérifié en lecture seule, sans modifier le SDK. L'image Docker de préflight garde ses couches : seule une modification de `versions.env` ou de
 `tools/deps/linux-from-source.sh` la reconstruit (c'est ce qui a coûté ~30 minutes à la 0.5.1), et ces deux fichiers font
 justement partie de l'empreinte : le paquet et l'image changent ensemble, jamais l'un sans l'autre. L'ancienne méthode (paquet
 joint à l'étiquette elle-même) reste lue en second.
 
 ## Joindre le moteur TensorRT à une étiquette (ancienne méthode, poste NVIDIA)
 
-Le paquet TensorRT d'une release ne porte que notre module et trtexec ; libnvinfer, le lecteur ONNX, NVRTC
+Le paquet TensorRT d'une release ne porte que notre module ; trtexec, libnvinfer, le lecteur ONNX, NVRTC
 et les ressources du constructeur de la carte se tirent de chez NVIDIA (`tools/release/nvidia-vendor/`).
+Le constructeur brut est vérifié au build puis au téléchargement, sans `patchelf` ni gestionnaire de paquets système.
 Il se construit sur un poste NVIDIA et se joint à la release avant l'étiquette ; la CI fusionne ensuite son
 index dans l'`engines.lock` de la release :
 
@@ -119,6 +122,7 @@ index dans l'`engines.lock` de la release :
 # Depuis la 0.5, le paquet se construit dans le conteneur de préflight (image reconstruite d'abord, contrôle de portabilité intact) :
 #   tools/release/preflight/nvidia-package.sh <worktree à l'étiquette> v0.3.0 <sortie>
 # À la main, sur un poste dont les bibliothèques sont celles d'Ubuntu 24.04 :
+# Préparer le SDK avec tools/deps/linux-tensorrt.sh --trtexec --raw-vendor <dossier> ; utiliser son TensorRT.
 KIRARI_WITH_CUDA=ON KIRARI_TENSORRT_ROOT=$HOME/kirari-sdk/tensorrt KIRARI_PACKAGE_NVIDIA=1 KIRARI_DEPS_PREFIX=... \
 KIRARI_RELEASE_REPO=<dépôt des releases> KIRARI_RELEASE_TAG=v0.3.0 tools/release/package-linux.sh <dossier>
 tools/release/attach-nvidia-linux.sh <dossier> v0.3.0               # contrôle seulement
@@ -127,7 +131,7 @@ git tag v0.3.0 && git push origin v0.3.0                            # la CI fusi
 ```
 
 Le script refuse une archive qui contient des fichiers NVIDIA, un index qui ne nomme pas cette archive à cette
-étiquette et dans ce dépôt (hachage et taille compris), ou sans `[[vendor_file]]`. Le paquet ne doit pas
+étiquette et dans ce dépôt (hachage et taille compris), ou sans l'entrée `[[vendor_file]]` exacte du constructeur. Le paquet ne doit pas
 changer entre la construction et l'étiquette : son SHA-256 est dans l'index. Le test caché
 `kirari_app_tests "[.package]"` (`KIRARI_PACKAGE_DIR=<dossier>`) installe le paquet avec le vrai code du lecteur,
 fichiers de NVIDIA tirés pour de bon (~0,74 Go pour une carte sm89).

@@ -51,6 +51,11 @@ std::string_view os_name() {
                                             : "macos";
 }
 
+std::string_view runtime_name(core::Os os, bool parser = false) {
+  return os == core::Os::Windows ? (parser ? "nvonnxparser_11.dll" : "nvinfer_11.dll")
+                                 : (parser ? "libnvonnxparser.so.11" : "libnvinfer.so.11");
+}
+
 EngineCatalog empty_catalog() {
   return EngineCatalog{.layout =
                            core::install_layout(host_os(), fs::temp_directory_path() / "kirari-online")};
@@ -61,7 +66,7 @@ EngineCatalog empty_catalog() {
 TEST_CASE("Moteurs de la release : un paquet joint après coup rejoint le catalogue", "[app][install]") {
   const std::string url = std::string(kPrefix) + "kirari-engine-tensorrt.tar.gz";
   const std::string text = "version = 1\n" + engine(os_name(), url, std::string(64, 'a')) +
-                           vendor(os_name(), "https://pypi.nvidia.com/x.whl", "nvinfer.dll");
+                           vendor(os_name(), "https://pypi.nvidia.com/x.whl", runtime_name(host_os()));
   EngineCatalog catalog = empty_catalog();
   CHECK(merge_release_index(catalog, text, kPrefix) == 1);
   REQUIRE(catalog.packages.size() == 1);
@@ -70,12 +75,12 @@ TEST_CASE("Moteurs de la release : un paquet joint après coup rejoint le catalo
 
   // Un paquet plus récent du même moteur remplace le précédent et ses fichiers.
   const std::string newer = "version = 1\n" + engine(os_name(), url, std::string(64, 'b')) +
-                            vendor(os_name(), "https://pypi.nvidia.com/y.whl", "nvinfer2.dll");
+                            vendor(os_name(), "https://pypi.nvidia.com/y.whl", runtime_name(host_os(), true));
   CHECK(merge_release_index(catalog, newer, kPrefix) == 1);
   REQUIRE(catalog.packages.size() == 1);
   CHECK(catalog.packages[0].sha256 == std::string(64, 'b'));
   REQUIRE(catalog.vendor_files.size() == 1);
-  CHECK(catalog.vendor_files[0].name == "nvinfer2.dll");
+  CHECK(catalog.vendor_files[0].name == runtime_name(host_os(), true));
 }
 
 TEST_CASE("Moteurs de la release : hors de la release ou de pypi.nvidia.com, écarté", "[app][install]") {
@@ -88,7 +93,7 @@ TEST_CASE("Moteurs de la release : hors de la release ou de pypi.nvidia.com, éc
 
   const std::string url = std::string(kPrefix) + "m.tar.gz";
   const std::string bad_vendor = "version = 1\n" + engine(os_name(), url, std::string(64, 'a')) +
-                                 vendor(os_name(), "https://example.com/x.whl", "nvinfer.dll");
+                                 vendor(os_name(), "https://example.com/x.whl", runtime_name(host_os()));
   CHECK(merge_release_index(catalog, bad_vendor, kPrefix) == 0);
   CHECK(catalog.packages.empty());
 
@@ -96,6 +101,84 @@ TEST_CASE("Moteurs de la release : hors de la release ou de pypi.nvidia.com, éc
   const std::string other =
       "version = 1\n" + engine(os_name() == "linux" ? "windows" : "linux", url, std::string(64, 'a'));
   CHECK(merge_release_index(catalog, other, kPrefix) == 0);
+}
+
+TEST_CASE("Catalogue : seules les URL exactes constructeur sont admises", "[app][install][builder_direct]") {
+  const std::string package_url = std::string(kPrefix) + "m.tar.gz";
+  constexpr std::string_view linux_url =
+      "https://developer.download.nvidia.com/compute/cuda/repos/ubuntu2404/"
+      "x86_64/"
+      "libnvinfer-bin_11.3.0.99-1+cuda13.4_amd64.deb";
+  constexpr std::string_view windows_url =
+      "https://developer.nvidia.com/downloads/compute/machine-learning/"
+      "tensorrt/11.3.0/zip/"
+      "TensorRT-Enterprise-11.3.0.99-Windows-amd64-cuda-13.4-Release-external."
+      "zip";
+  const auto entry = [&](core::Os os) {
+    if (os == core::Os::Linux)
+      return std::format(
+          "\n[[vendor_file]]\nid = \"tensorrt\"\nplatform = "
+          "\"linux\"\nurl = \"{}\"\nname = \"trtexec\"\n"
+          "data_offset = 0\npacked_size = 805470\nsize = "
+          "2446792\nmethod = \"deb-trtexec\"\n"
+          "sha256 = "
+          "\"d49f72d015be669c1ba584a3ed3bd02b245414f8b13073841c3"
+          "d625daab56ac2\"\n"
+          "archive_sha256 = "
+          "\"7e8ca0e614318edeeda5ac511f0084081fbfed566b5883c2eea"
+          "f83d60a41b05f\"\n",
+          linux_url);
+    return std::format(
+        "\n[[vendor_file]]\nid = \"tensorrt\"\nplatform = "
+        "\"windows\"\nurl = \"{}\"\nname = \"trtexec.exe\"\n"
+        "data_offset = 1174183655\npacked_size = 436628\nsize = "
+        "956528\nmethod = \"deflate\"\n"
+        "sha256 = "
+        "\"d32899c4a9fcd254e626092a34ab83631222c1d7904bb61da6a18"
+        "01feef62139\"\n",
+        windows_url);
+  };
+  for (const auto os : {core::Os::Linux, core::Os::Windows}) {
+    CAPTURE(os == core::Os::Linux ? "Linux" : "Windows");
+    const std::string_view platform = os == core::Os::Linux ? "linux" : "windows";
+    const auto builder = entry(os);
+    const auto index = [&](const std::string& member) {
+      return "version = 1\n" + engine(platform, package_url, std::string(64, 'a')) + member +
+             vendor(platform, "https://pypi.nvidia.com/x.whl", runtime_name(os));
+    };
+    const auto check = [&](const std::string& member, bool accepted) {
+      auto catalog = empty_catalog();
+      catalog.layout.os = os;
+      CHECK(merge_release_index(catalog, index(member), kPrefix) == (accepted ? 1 : 0));
+      CHECK(catalog.vendor_files.size() == (accepted ? 2 : 0));
+      CHECK(catalog.packages.size() == (accepted ? 1 : 0));
+    };
+    const auto changed = [&](std::string_view old, std::string_view replacement) {
+      auto text = builder;
+      return text.replace(text.find(old), old.size(), replacement);
+    };
+    check(builder, true);
+    check(changed("https://developer.", "https://other."), false);
+    check(changed(os == core::Os::Linux ? linux_url : windows_url,
+                  std::string(os == core::Os::Linux ? linux_url : windows_url) + "?other=1"),
+          false);
+    check(changed("name = \"trtexec", "name = \"other"), false);
+    check(changed(os == core::Os::Linux ? "deb-trtexec" : "deflate", "stored"), false);
+    check(builder + "arch = \"sm89\"\n", false);
+    if (os == core::Os::Windows) {
+      const auto alternative = vendor(platform, "https://pypi.nvidia.com/x.whl", "TRTEXEC.ExE");
+      check(alternative, false);
+      check(builder + alternative, false);
+      check(alternative + builder, false);
+      check(changed("trtexec.exe", "TrtExec.EXE"), false);
+    }
+    // Une roue existante conserve son autorisation, même sans constructeur dans
+    // l'index historique.
+    auto historical = empty_catalog();
+    historical.layout.os = os;
+    CHECK(merge_release_index(historical, index(""), kPrefix) == 1);
+    REQUIRE(historical.vendor_files.size() == 1);
+  }
 }
 
 // L'index des trois plateformes signé par la clé de test kTestKey (signature kTestSignature, openssl

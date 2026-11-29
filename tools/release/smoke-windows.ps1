@@ -3,10 +3,11 @@
 # l'installeur, installé en silence dans un dossier neuf, l'kirari.exe installé répond, et la désinstallation retire le
 # dossier. Pas d'instantané : le runner n'a pas de Vulkan logiciel.
 #
-#   pwsh tools/release/smoke-windows.ps1 <kirari-windows-x64.zip> [kirari-windows-x64-setup.exe]
+#   pwsh tools/release/smoke-windows.ps1 <kirari-windows-x64.zip> [kirari-windows-x64-setup.exe] [-InventoryOnly]
 param(
   [Parameter(Mandatory = $true)][string]$Zip,
-  [string]$Setup
+  [string]$Setup,
+  [switch]$InventoryOnly
 )
 $ErrorActionPreference = "Stop"
 $work = Join-Path ([IO.Path]::GetTempPath()) "kirari-smoke-$([guid]::NewGuid().ToString('N'))"
@@ -20,18 +21,22 @@ function Test-Start([string]$Exe, [string]$What) {
 }
 
 try {
+  python "$PSScriptRoot/check-production-package.py" --archive $Zip windows
+  if ($LASTEXITCODE -ne 0) { throw "inventaire ZIP refusé" }
   $portable = Join-Path $work "zip"
   Expand-Archive -Path $Zip -DestinationPath $portable
   $exe = Get-ChildItem $portable -Recurse -Filter kirari.exe | Select-Object -First 1
   if (-not $exe) { throw "$Zip : pas de kirari.exe" }
-  Test-Start $exe.FullName "zip"
+  if (-not $InventoryOnly) { Test-Start $exe.FullName "zip" }
 
   if ($Setup) {
     $dir = Join-Path $work "installed"
     $log = Join-Path $work "setup.log"
     $p = Start-Process -FilePath $Setup -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/CURRENTUSER", "/DIR=`"$dir`"", "/LOG=`"$log`"" -Wait -PassThru
     if ($p.ExitCode -ne 0) { throw "installeur : code $($p.ExitCode) (journal : $log)" }
-    Test-Start (Join-Path $dir "kirari.exe") "installeur"
+    python "$PSScriptRoot/check-production-package.py" --stage $dir windows
+    if ($LASTEXITCODE -ne 0) { throw "inventaire de l'installation refusé" }
+    if (-not $InventoryOnly) { Test-Start (Join-Path $dir "kirari.exe") "installeur" }
     $uninstall = Get-ChildItem $dir -Filter "unins*.exe" | Select-Object -First 1
     if (-not $uninstall) { throw "installeur : pas de désinstalleur dans $dir" }
     $p = Start-Process -FilePath $uninstall.FullName -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART" -Wait -PassThru

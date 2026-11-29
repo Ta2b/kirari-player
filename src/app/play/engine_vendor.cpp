@@ -1,5 +1,7 @@
 // Les fichiers tiers de NVIDIA d'une installation de moteur (engine_install.h) : repris d'un dossier voisin
 // quand le même SHA-256 y est déjà, sinon tirés par plages d'une roue en ligne, décompressés et vérifiés.
+#include "app/play/engine_vendor.h"
+
 #include <algorithm>
 #include <array>
 #include <cstdint>
@@ -22,9 +24,34 @@
 #include "core/utf8_path.h"
 #include "prepare/utf8.h"
 
+#ifdef __linux__
+#include <unistd.h>
+#endif
+
 namespace kirari::app::play {
 
 using prepare::ansi_safe_path;  // curl relit sa ligne de commande en ANSI sous Windows
+
+bool vendor_file_usable(const core::VendorFile& file, const std::filesystem::path& candidate,
+                        std::error_code& error) {
+  namespace fs = std::filesystem;
+  const bool linux_builder =
+      file.engine == core::EngineId::TensorRt && file.platform == core::Os::Linux && file.name == "trtexec";
+  const bool windows_builder = file.engine == core::EngineId::TensorRt &&
+                               file.platform == core::Os::Windows && file.name == "trtexec.exe";
+  // Le constructeur doit être un fichier régulier lui-même, exécutable dans son dossier d'origine.
+  // Ne jamais corriger les droits d'un lien dur : ils changeraient pour l'ancien moteur aussi.
+  const auto status =
+      linux_builder || windows_builder ? fs::symlink_status(candidate, error) : fs::status(candidate, error);
+  if (error || !fs::is_regular_file(status) || fs::file_size(candidate, error) != file.size || error)
+    return false;
+  if (!linux_builder) return true;
+#ifdef __linux__
+  return ::access(candidate.c_str(), X_OK) == 0;
+#else
+  return false;
+#endif
+}
 
 bool reuse_vendor_file(const core::VendorFile& file, const std::filesystem::path& dest,
                        const std::filesystem::path& engines_root, const std::stop_token& stop) {
@@ -36,9 +63,7 @@ bool reuse_vendor_file(const core::VendorFile& file, const std::filesystem::path
     const std::filesystem::path candidate = it->path() / file.name;
     if (candidate.parent_path() == dest.parent_path()) continue;
     std::error_code checked;
-    if (!std::filesystem::is_regular_file(candidate, checked) ||
-        std::filesystem::file_size(candidate, checked) != file.size || checked)
-      continue;
+    if (!vendor_file_usable(file, candidate, checked)) continue;
     if (!core::verify_file(candidate, file.size, file.sha256, stop)) continue;
     std::error_code placed;
     std::filesystem::create_directories(dest.parent_path(), placed);
@@ -49,7 +74,7 @@ bool reuse_vendor_file(const core::VendorFile& file, const std::filesystem::path
       placed.clear();
       std::filesystem::copy_file(candidate, dest, std::filesystem::copy_options::overwrite_existing, placed);
     }
-    if (!placed) return true;
+    if (!placed && vendor_file_usable(file, dest, placed)) return true;
   }
   return false;
 }
@@ -151,6 +176,9 @@ std::expected<void, Refusal> unpack_vendor_file(const core::VendorFile& file,
                                                 const std::filesystem::path& packed,
                                                 const std::filesystem::path& partial,
                                                 const std::stop_token& stop) {
+#ifdef __linux__
+  if (file.deb_trtexec) return unpack_deb_trtexec(file, packed, partial, stop);
+#endif
   std::ifstream in(packed, std::ios::binary);
   std::ofstream out(partial, std::ios::binary | std::ios::trunc);
   const auto close = [&] {
@@ -237,13 +265,21 @@ std::expected<void, Refusal> fetch_vendor_file(const core::VendorFile& file,
                                                const std::filesystem::path& dest,
                                                const std::filesystem::path& scratch,
                                                const InstallProgress& progress) {
+  if (file.deb_trtexec) {
+#ifdef __linux__
+    if (!core::valid_deb_trtexec(file)) return refuse(RefusalCode::FieldOutOfRange, "deb-trtexec");
+#else
+    return refuse(RefusalCode::FieldOutOfRange, "deb-trtexec (Linux seulement)");
+#endif
+  }
   const auto curl = system_tool("curl");
   if (!curl) return refuse(RefusalCode::LibraryUnavailable, i18n::tr("curl not found on this system"));
   std::error_code error;
   std::filesystem::create_directories(scratch, error);
-  // Nommés par l'empreinte du fichier (A06-04) : un .part d'une autre version au même nom ne se reprend pas.
-  const std::filesystem::path packed = scratch / (file.sha256 + ".part");
-  const std::filesystem::path chunk = scratch / (file.sha256 + ".morceau");
+  // Nommés par l'identité du téléchargement (A06-04) : le .deb est repris selon le SHA de l'archive.
+  const auto& sha = core::vendor_download_sha256(file);
+  const std::filesystem::path packed = scratch / (sha + ".part");
+  const std::filesystem::path chunk = scratch / (sha + ".morceau");
   const auto cleanup = [&] {
     std::error_code ignored;
     std::filesystem::remove(packed, ignored);
@@ -277,6 +313,10 @@ std::expected<void, Refusal> fetch_vendor_file(const core::VendorFile& file,
         unpacked.error().code != RefusalCode::FileUnwritable)
       cleanup();
     return unpacked;
+  }
+  if (progress.stop.stop_requested()) {
+    std::filesystem::remove(partial, ignored);
+    return refuse(RefusalCode::Cancelled, file.name);
   }
   error = core::rename_retrying(partial, dest, kInstallRenamePatience);
   if (error) {

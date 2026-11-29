@@ -3,7 +3,7 @@
 #
 #   kirari-linux-x64.tar.gz                  le lecteur, le backend Vulkan, leurs bibliothèques et
 #                                         engines.lock (l'index haché des paquets ci-dessous)
-#   kirari-engine-tensorrt-linux-x64.tar.gz  backend TensorRT, TensorRT et trtexec (NVIDIA)
+#   kirari-engine-tensorrt-linux-x64.tar.gz  notre module TensorRT seul ; téléchargement NVIDIA à la demande
 #
 # Une release peut réunir deux constructions : la CI (le lecteur) et un poste NVIDIA ou le paquet
 # TensorRT de la CI (trt-package.yml). KIRARI_ENGINES_LOCK=<fichier ou lien de l'engines.lock de l'autre> reprend ses
@@ -24,6 +24,12 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
+RAW_VENDOR=OFF
+if [ -n "${KIRARI_PACKAGE_NVIDIA:-}" ]; then
+  [ "${KIRARI_WITH_CUDA:-OFF}" = ON ] || { echo "KIRARI_PACKAGE_NVIDIA demande KIRARI_WITH_CUDA=ON" >&2; exit 1; }
+  [ -z "${KIRARI_NVIDIA_BUNDLE:-}" ] || { echo "KIRARI_NVIDIA_BUNDLE : distribution NVIDIA non autorisée" >&2; exit 1; }
+  RAW_VENDOR=ON
+fi
 OUT="$(mkdir -p "${1:-$ROOT/build/package}" && cd "${1:-$ROOT/build/package}" && pwd)"
 : "${KIRARI_DEPS_PREFIX:?KIRARI_DEPS_PREFIX : le préfixe des dépendances}"
 command -v patchelf >/dev/null || { echo "patchelf manquant (apt install patchelf)" >&2; exit 1; }
@@ -47,6 +53,8 @@ SUFFIX=""
 case "$TAG" in "v$VERSION"-*) SUFFIX="${TAG#"v$VERSION"}" ;; esac
 cmake --preset linux-release -S "$ROOT" \
   -DKIRARI_WITH_CUDA="${KIRARI_WITH_CUDA:-OFF}" -DKIRARI_VERSION_SUFFIX="$SUFFIX" \
+  -DKIRARI_TRTEXEC_RAW_VENDOR="$RAW_VENDOR" \
+  ${KIRARI_TRTEXEC:+-DKIRARI_TRTEXEC="$KIRARI_TRTEXEC"} \
   ${KIRARI_TENSORRT_ROOT:+-DKIRARI_TENSORRT_ROOT="$KIRARI_TENSORRT_ROOT"} \
   ${KIRARI_BUILD_TESTS:+-DKIRARI_BUILD_TESTS="$KIRARI_BUILD_TESTS"}
 cmake --build --preset linux-release
@@ -107,18 +115,18 @@ check_portable() {  # dossier des binaires vérifiés, [autres dossiers livrés 
 # Lien direct (paquet TensorRT sans les bibliothèques de NVIDIA) : chaque NEEDED du module et de trtexec doit être
 # livré dans le dossier, tiré par un [[vendor_file]] du lock de NVIDIA, ou être un nom portable du système. Sans
 # ce contrôle, un paquet publié (release trt-* immuable) pouvait ne jamais se charger (C51-06).
-check_direct_needed() {  # dossier lock-vendor
-  local dir="$1" vendor="$2" bad=0 f soname
+check_direct_needed() {  # dossier lock-vendor constructeur
+  local dir="$1" vendor="$2" builder="$3" bad=0 f soname dynamic
   local names=" $(sed -n 's/^name = "\(.*\)"$/\1/p' "$vendor" | xargs -n1 basename | tr '\n' ' ')"
-  for f in "$dir/kirari_backend_tensorrt.so" "$dir/trtexec"; do
-    [ -e "$f" ] || continue
+  for f in "$dir/kirari_backend_tensorrt.so" "$builder"; do
+    dynamic="$(readelf -d "$f")" || return 1
     while read -r soname; do
       [ -e "$dir/$soname" ] && continue
       case "$names" in *" $soname "*) continue ;; esac
       case "$PORTABLE_SONAMES" in *" $soname "*) continue ;; esac
       echo "$(basename "$f") demande $soname : ni livré, ni tiré par un [[vendor_file]] de $(basename "$vendor"), ni portable : le moteur ne se chargerait pas chez l'utilisateur" >&2
       bad=1
-    done < <(readelf -d "$f" | sed -n 's/.*(NEEDED).*\[\(.*\)\]/\1/p')
+    done < <(sed -n 's/.*(NEEDED).*\[\(.*\)\]/\1/p' <<<"$dynamic")
   done
   return "$bad"
 }
@@ -145,18 +153,6 @@ copy_deps() {
       [ -e "$dest/$(basename "$lib")" ] || cp -L "$lib" "$dest/"
     done
   done
-}
-
-# ldd ne voit pas ce qu'une bibliothèque ouvre à l'exécution : copiés par motif depuis le
-# dossier d'une dépendance connue.
-copy_beside() {  # dossier binaire nom-de-la-dépendance motifs…
-  local dest="$1" known="$2" name="$3"; shift 3
-  local dir pattern f
-  dir="$(dirname "$(ldd "$known" | awk -v n="$name" 'index($1, n) == 1 {print $3; exit}')")"
-  for pattern in "$@"; do
-    for f in "$dir"/$pattern; do [ -e "$f" ] && cp -L "$f" "$dest/"; done
-  done
-  return 0
 }
 
 # --force-rpath partout : sans lui patchelf pose un DT_RUNPATH, que LD_LIBRARY_PATH devance. Le paquet
@@ -201,7 +197,7 @@ cp -R "$ROOT/data/luts" "$STAGE/luts"
 # La police japonaise de dernier recours (fonts/), pour un Linux sans police CJK (subtitle_fonts.h).
 "$ROOT/tools/release/fetch-fonts.sh" "$STAGE/fonts"
 # Les modèles SPAN et RIFE, pour lire dès l'extraction (KIRARI_WITHOUT_MODELS=1 pour s'en passer).
-[ -n "${KIRARI_WITHOUT_MODELS:-}" ] || "$ROOT/tools/release/fetch-models.sh" "$STAGE/models"
+[ -n "${KIRARI_WITHOUT_MODELS:-}" ] || "$ROOT/tools/release/fetch-models.sh" --production "$STAGE/models"
 
 # --- Les moteurs. ---
 LOCK="$STAGE/engines.lock"
@@ -236,21 +232,31 @@ fi
 if [ -f "$TRT_MODULE" ] && [ -z "${KIRARI_PACKAGE_NVIDIA:-}" ]; then
   echo "TensorRT trouvé, non empaqueté (KIRARI_PACKAGE_NVIDIA=1 pour le joindre)" >&2
 fi
-if [ -f "$TRT_MODULE" ] && [ -n "${KIRARI_PACKAGE_NVIDIA:-}" ]; then
+if [ -n "${KIRARI_PACKAGE_NVIDIA:-}" ]; then
+  [ -f "$TRT_MODULE" ] || { echo "module TensorRT absent : $TRT_MODULE" >&2; exit 1; }
   dir="$OUT/engine-tensorrt"; rm -rf "$dir"; mkdir -p "$dir"
   cp "$TRT_MODULE" "$dir/"
   TRTEXEC="$(sed -n 's/^KIRARI_TRTEXEC_PACKAGED:[A-Z]*=//p' "$BUILD/CMakeCache.txt")"
   # Sans trtexec, le moteur ne construit aucun réseau : le paquet ne part pas (TRT-04).
   [ -n "$TRTEXEC" ] && [ -x "$TRTEXEC" ] || { echo "trtexec introuvable (KIRARI_TRTEXEC_PACKAGED : « $TRTEXEC »)" >&2; exit 1; }
-  cp "$TRTEXEC" "$dir/trtexec"
+  VENDOR="$ROOT/tools/release/nvidia-vendor/tensorrt-linux-x64.lock"
+  python3 "$ROOT/tools/release/check-vendor.py" --lock-only linux "$VENDOR"
+  expected="$(sed -n 's/^TENSORRT_LINUX_BUILDER_SHA256=//p' "$ROOT/tools/release/versions.env")"
+  actual="$(sha256sum "$TRTEXEC" | cut -d' ' -f1)"
+  [ -n "$expected" ] && [ "$actual" = "$expected" ] || { echo "trtexec : SHA-256 NVIDIA brut inattendu" >&2; exit 1; }
+  grep -Fx "sha256 = \"$actual\"" "$VENDOR" >/dev/null || { echo "trtexec : empreinte absente du lock" >&2; exit 1; }
   # Le module ne lance que le trtexec dont il garde l'empreinte : un paquet où elle manque ne construirait rien.
   # Lire la sortie jusqu'au bout évite que strings reçoive SIGPIPE avec pipefail quand l'empreinte est présente.
-  if [ -f "$dir/trtexec" ] && ! strings "$dir/kirari_backend_tensorrt.so" |
-      grep -Fx "$(sha256sum "$dir/trtexec" | cut -d' ' -f1)" >/dev/null; then
+  if ! strings "$dir/kirari_backend_tensorrt.so" | grep -Fx "$actual" >/dev/null; then
     echo "trtexec : son SHA-256 n'est pas celui que le module attend (reconfigurer la construction)" >&2
     exit 1
   fi
-  copy_deps "$dir" "$dir"/*
+  # Vérifier les dépendances du constructeur source, sans le copier ni le modifier.
+  check_direct_needed "$dir" "$VENDOR" "$TRTEXEC" || exit 1
+  dynamic="$(readelf -d "$TRTEXEC")" || exit 1
+  if grep -E '\((RPATH|RUNPATH)\)' <<<"$dynamic" >/dev/null; then
+    echo "trtexec : RPATH/RUNPATH inattendu pour le constructeur brut" >&2; exit 1
+  fi
   if [ -n "${KIRARI_PREBUILT_BUNDLE_DIR:-}" ]; then
     python3 "$ROOT/tools/release/make_prebuilt_bundle.py" stage --source "$KIRARI_PREBUILT_BUNDLE_DIR" \
       --tag "v$VERSION$SUFFIX" --out "$dir/prebuilt"
@@ -259,26 +265,11 @@ if [ -f "$TRT_MODULE" ] && [ -n "${KIRARI_PACKAGE_NVIDIA:-}" ]; then
   # seul numéro majeur, ni la version du lecteur par défaut (A28-09). Elle nomme le dossier d'installation.
   TRT_VERSION="$(sed -n 's/^TENSORRT_LIBS_VERSION=//p' "$ROOT/tools/release/versions.env")"
   [ -n "$TRT_VERSION" ] || { echo "TENSORRT_LIBS_VERSION absent de versions.env" >&2; exit 1; }
-  VENDOR="$ROOT/tools/release/nvidia-vendor/tensorrt-linux-x64.lock"
-  if [ -z "${KIRARI_NVIDIA_BUNDLE:-}" ] && [ -f "$VENDOR" ]; then
-    # Lien direct : le paquet ne porte que ce qui est à nous (module, trtexec). Les bibliothèques de
-    # NVIDIA n'y entrent pas : le lecteur les tire des archives de NVIDIA elles-mêmes, après
-    # l'acceptation de sa licence à l'écran (entrées [[vendor_file]], tools/release/vendor-index.py).
-    rm -f "$dir"/libnvinfer* "$dir"/libnvonnxparser* "$dir"/libnvrtc* "$dir"/libcu*
-    check_direct_needed "$dir" "$VENDOR" || exit 1
-    engine_package tensorrt "$TRT_VERSION" \
-      "https://docs.nvidia.com/deeplearning/tensorrt/latest/reference/sla.html" "$dir"
-    { echo; cat "$VENDOR"; } >> "$LOCK"
-  else
-    # Les ressources du constructeur, ouvertes par libnvinfer selon l'architecture du GPU, et les
-    # bibliothèques que trtexec ouvre lui-même (dlopen, invisibles pour ldd) : greffons et lecteur ONNX.
-    copy_beside "$dir" "$dir/kirari_backend_tensorrt.so" libnvinfer 'libnvinfer_builder_resource*' \
-      'libnvinfer_plugin.so.[0-9]*' 'libnvonnxparser.so.[0-9]*'
-    for f in "$dir"/*; do [ -e "$STAGE/lib/$(basename "$f")" ] && [ "$f" != "$dir/kirari_backend_tensorrt.so" ] && rm "$f"; done
-    check_portable "$dir" "$STAGE/lib"
-    engine_package tensorrt "$TRT_VERSION" \
-      "https://docs.nvidia.com/deeplearning/tensorrt/latest/reference/sla.html" "$dir"
-  fi
+  # Aucun binaire NVIDIA : le constructeur et les bibliothèques se tirent après consentement.
+  engine_package tensorrt "$TRT_VERSION" \
+    "https://docs.nvidia.com/deeplearning/tensorrt/latest/reference/sla.html" "$dir"
+  { echo; cat "$VENDOR"; } >> "$LOCK"
+  "$ROOT/tools/release/check-engine-archive.sh" "$OUT/kirari-engine-tensorrt-linux-x64.tar.gz" "$LOCK"
 fi
 
 if [ -n "${KIRARI_ENGINES_LOCK:-}" ]; then
@@ -300,7 +291,12 @@ if [ -n "${KIRARI_ENGINES_LOCK:-}" ]; then
     END { flush() }' "$other" >> "$LOCK"
   echo "moteurs d'engines.lock : $(sed -n 's/^id = "\(.*\)"$/\1/p' "$LOCK" | tr '\n' ' ')"
 fi
+python3 "$ROOT/tools/release/check-vendor.py" --release-lock "$KIRARI_RELEASE_REPO" "$LOCK"
 cp "$LOCK" "$OUT/engines.lock"
+
+model_check=()
+[ -z "${KIRARI_WITHOUT_MODELS:-}" ] || model_check=(--without-models)
+python3 "$ROOT/tools/release/check-production-package.py" --stage "$STAGE" linux "${model_check[@]}"
 
 pack "$OUT" kirari-linux-x64 "$OUT/kirari-linux-x64.tar.gz"
 ( cd "$OUT" && sha256sum kirari-*.tar.gz engines.lock > SHA256SUMS )

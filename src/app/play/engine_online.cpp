@@ -13,6 +13,7 @@
 #include "app/play/ed25519.h"
 #include "core/file_sync.h"
 #include "core/log.h"
+#include "core/text.h"
 #include "core/toml_fields.h"
 #include "core/utf8_path.h"
 #include "prepare/cache_io.h"
@@ -22,8 +23,33 @@ namespace kirari::app::play {
 
 namespace {
 
-// Les fichiers de NVIDIA ne viennent que de là, comme dans l'engines.lock livré.
+// Les roues de NVIDIA ne viennent que de là, comme dans l'engines.lock livré. Les deux archives du
+// constructeur ont chacune une exception exacte, qui ne permet pas d'en tirer d'autres fichiers.
 constexpr std::string_view kVendorPrefix = "https://pypi.nvidia.com/";
+constexpr std::string_view kLinuxBuilderUrl =
+    "https://developer.download.nvidia.com/compute/cuda/repos/ubuntu2404/x86_64/"
+    "libnvinfer-bin_11.3.0.99-1+cuda13.4_amd64.deb";
+constexpr std::string_view kWindowsBuilderUrl =
+    "https://developer.nvidia.com/downloads/compute/machine-learning/tensorrt/11.3.0/zip/"
+    "TensorRT-Enterprise-11.3.0.99-Windows-amd64-cuda-13.4-Release-external.zip";
+
+bool allowed_vendor_file(const core::VendorFile& file) {
+  const bool builder_name = file.platform == core::Os::Windows
+                                ? core::iequal(file.name, "trtexec") || core::iequal(file.name, "trtexec.exe")
+                                : file.name == "trtexec" || file.name == "trtexec.exe";
+  if (!builder_name && !file.deb_trtexec) return file.url.starts_with(kVendorPrefix);
+  if (file.engine != core::EngineId::TensorRt || !file.arch.empty()) return false;
+  if (file.platform == core::Os::Linux) {
+    return core::valid_deb_trtexec(file) && file.url == kLinuxBuilderUrl && file.packed_size == 805470 &&
+           file.size == 2446792 &&
+           file.archive_sha256 == "7e8ca0e614318edeeda5ac511f0084081fbfed566b5883c2eeaf83d60a41b05f" &&
+           file.sha256 == "d49f72d015be669c1ba584a3ed3bd02b245414f8b13073841c3d625daab56ac2";
+  }
+  return file.platform == core::Os::Windows && file.name == "trtexec.exe" && file.url == kWindowsBuilderUrl &&
+         file.deflated && !file.deb_trtexec && file.data_offset == 1174183655 && file.packed_size == 436628 &&
+         file.size == 956528 &&
+         file.sha256 == "d32899c4a9fcd254e626092a34ab83631222c1d7904bb61da6a1801feef62139";
+}
 // Relu au plus une fois par jour : une copie gardée de cette version, fraîche, ne se redemande pas.
 constexpr auto kFreshFor = std::chrono::hours(24);
 // Un 404 se retient moins : le paquet TensorRT est joint à la release après coup, quelques minutes ou heures
@@ -100,14 +126,15 @@ int merge_release_index(EngineCatalog& catalog, std::string_view text, std::stri
       continue;
     }
     const auto mine = [&](const core::VendorFile& file) { return file.engine == engine; };
-    // Les fichiers NVIDIA du même moteur, tous de pypi.nvidia.com, ou aucun : un index à moitié cru
+    // Les fichiers NVIDIA du même moteur, tous d'une source autorisée, ou aucun : un index à moitié cru
     // installerait un moteur sans ses bibliothèques.
     const bool vendor_ok = std::ranges::all_of(parsed->vendor_files, [&](const core::VendorFile& file) {
-      return file.platform != catalog.layout.os || !mine(file) || file.url.starts_with(kVendorPrefix);
+      return file.platform != catalog.layout.os || !mine(file) || allowed_vendor_file(file);
     });
     if (!vendor_ok) {
-      catalog.problem += std::format("{}engines-nvidia.lock : fichiers NVIDIA hors de {}, écarté",
-                                     catalog.problem.empty() ? "" : " ; ", kVendorPrefix);
+      catalog.problem +=
+          std::format("{}engines-nvidia.lock : fichiers NVIDIA hors des sources autorisées, écarté",
+                      catalog.problem.empty() ? "" : " ; ");
       continue;
     }
     std::erase_if(catalog.packages, [&](const core::EnginePackage& p) { return p.engine == engine; });
