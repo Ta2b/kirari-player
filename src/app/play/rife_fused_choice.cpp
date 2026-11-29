@@ -4,6 +4,10 @@
 
 namespace kirari::app::play {
 
+bool rife_image_required(bool explicit_image, std::string_view backend_name) {
+  return explicit_image || backend_name == "vulkan";
+}
+
 std::string rife_fused_declined(const PlaySettings& settings, bool backend_does_it, int rife_planes,
                                 PrecisionTier tier) {
   if (!settings.rife_fused) return "réglage éteint";

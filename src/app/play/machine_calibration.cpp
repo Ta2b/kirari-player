@@ -577,6 +577,7 @@ std::expected<MachineCalibration, Refusal> calibrate_machine(const BenchPlan& pl
   out.gpu = std::move(trials->gpu);
   out.driver = std::move(trials->driver);
   out.engine = std::move(trials->engine);
+  out.version = out.engine == "tensorrt" ? kTensorRtCalibrationVersion : kCalibrationVersion;
   out.chosen = best_candidate(out.tried);
   if (out.chosen.finer) out.models = finer_models();  // la carte tient les modèles de Qualité (C07-03)
   log->info("calibration de la machine : recommandé {} (moteur {})", describe(out.chosen), out.engine);
