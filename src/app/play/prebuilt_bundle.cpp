@@ -20,7 +20,8 @@ std::expected<std::vector<gpu::PrebuiltPlan>, Refusal> read_verified_prebuilt_bu
   const auto status = fs::symlink_status(bundle, error);
   if (status.type() == fs::file_type::not_found) return std::vector<gpu::PrebuiltPlan>{};
   if (error || !fs::is_directory(status))
-    return refuse(RefusalCode::FileUnreadable, "dossier de plans préconstruits lié ou illisible");
+    return refuse(RefusalCode::FileUnreadable,
+                  "dossier de plans préconstruits lié ou illisible");  // i18n-ok : journal
   const fs::path directory = fs::absolute(bundle, error);
   if (error) return refuse(RefusalCode::FileUnreadable, "chemin du paquet de plans illisible");
 
@@ -38,7 +39,8 @@ std::expected<std::vector<gpu::PrebuiltPlan>, Refusal> read_verified_prebuilt_bu
   if ((*root)["version"].value_or(std::int64_t{0}) != 1 || root->size() != 3)
     return refuse(RefusalCode::FormatVersion, "format du manifeste des plans inconnu");
   if ((*root)["tag"].value_or(std::string{}) != std::format("v{}", version))
-    return refuse(RefusalCode::FieldOutOfRange, "étiquette du manifeste des plans différente du lecteur");
+    return refuse(RefusalCode::FieldOutOfRange,
+                  "étiquette du manifeste des plans différente du lecteur");  // i18n-ok : journal
   const auto* plans = (*root)["plan"].as_array();
   if (plans == nullptr) return refuse(RefusalCode::FieldType, "plans.toml : plan invalide");
   std::set<std::string> names;
@@ -46,7 +48,7 @@ std::expected<std::vector<gpu::PrebuiltPlan>, Refusal> read_verified_prebuilt_bu
   for (const auto& node : *plans) {
     const auto* plan = node.as_table();
     if (plan == nullptr || plan->size() != 3)
-      return refuse(RefusalCode::FieldType, "plans.toml : entrée de plan invalide");
+      return refuse(RefusalCode::FieldType, "plans.toml : entrée de plan invalide");  // i18n-ok : journal
     auto name = (*plan)["name"].value_exact<std::string>();
     auto digest = (*plan)["sha256"].value_exact<std::string>();
     auto size = (*plan)["size"].value_exact<std::int64_t>();
