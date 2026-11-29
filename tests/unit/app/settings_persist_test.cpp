@@ -397,6 +397,39 @@ TEST_CASE("settings.toml : lu par la boucle de réessais, absent = défauts (C22
   std::filesystem::remove_all(dir);
 }
 
+TEST_CASE("une valeur fautive n'invalide que sa clé", "[settings][lenient]") {
+  const std::string text =
+      "version = 1\n[image]\nupscale = false\nwork_height = 99999\n[audio]\nvolume = "
+      "0.5\n[sync]\nvideo_latency_ms = "
+      "\"oups\"\n";
+  CHECK_FALSE(parse_settings(text).has_value());  // le mode strict refuse tout le fichier
+  std::vector<std::string> dropped;
+  const auto lenient = parse_settings_lenient(text, &dropped);
+  if (!lenient) UNSCOPED_INFO(lenient.error().detail);
+  REQUIRE(lenient.has_value());
+  CHECK_FALSE(lenient->upscale);  // les autres clés restent en vigueur
+  CHECK(lenient->volume == 0.5F);
+  CHECK(lenient->work_height == PlaySettings{}.work_height);  // la clé fautive retombe au défaut
+  CHECK(lenient->video_latency_ms == PlaySettings{}.video_latency_ms);
+  CHECK(dropped.size() == 2);
+  CHECK_FALSE(parse_settings_lenient("[image\nbroken").has_value());  // un TOML illisible reste refusé
+}
+
+TEST_CASE("un refus qui ne nomme pas sa clé n'efface pas le reste, grade compris", "[settings][lenient]") {
+  // « languages.audio » ne nomme pas audio_1 : avant, tout le fichier était mis de côté.
+  const std::string text =
+      "version = 1\n[grade]\nenabled = true\nshadows = 0.42\narea_rtx = 0.31\n[languages]\naudio_1 = \"pas "
+      "une "
+      "langue !\"\n";
+  std::vector<std::string> dropped;
+  const auto lenient = parse_settings_lenient(text, &dropped);
+  if (!lenient) UNSCOPED_INFO(lenient.error().detail);
+  REQUIRE(lenient.has_value());
+  CHECK(lenient->grade_values.area_rtx == 0.31);
+  CHECK(lenient->grade_values.shadows == 0.42);
+  CHECK(dropped.size() == 1);
+}
+
 // B22-05 et B22-06 : une valeur fautive est écartée seule, et dite ; une langue fautive ne prend pas les
 // autres.
 TEST_CASE("play.toml : valeurs écartées dites, langues écartées une à une (B22-05, B22-06)",

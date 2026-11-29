@@ -153,7 +153,8 @@ bool stage_timing_cache(const fs::path& persistent, const fs::path& staged, spdl
   if (!fs::exists(persistent, error)) return false;
   fs::copy_file(persistent, staged, error);
   if (!error) return true;
-  log.warn("timing cache {} illisible ({}), construction sans lui", utf8_path(persistent), error.message());
+  log.warn("timing cache {} illisible ({}), construction sans lui", utf8_path(persistent.filename()),
+           error.message());
   fs::remove(staged, error);
   return false;
 }
@@ -183,7 +184,7 @@ void keep_layer_info(const fs::path& staged, const BuildPlan& plan, std::string_
     return;
   }
   log.info("{} {} : {} couches dont {} reformatages ; rapport {}", model, plan.label, counts.layers,
-           counts.reformats, utf8_path(plan.layer_info));
+           counts.reformats, utf8_path(plan.layer_info.filename()));
 }
 
 // Le marqueur du premier plantage « sans plainte » : le cache n'est écarté que s'il revient (C05-07).
@@ -532,7 +533,7 @@ std::expected<void, Refusal> run_attempt(const ProcessSpec& spec, const BuildPla
   log_file.flush();
   if (!log_file)
     log.warn("journal {} illisible ou incomplet (droits ou disque plein, voir la place libre)",
-             utf8_path(plan.log_file));
+             utf8_path(plan.log_file.filename()));
   if (auto wrong = wrong_device(selected, config.device.name)) {
     log_file << "[kirari] " << wrong->detail << '\n';
     return std::unexpected(std::move(*wrong));
