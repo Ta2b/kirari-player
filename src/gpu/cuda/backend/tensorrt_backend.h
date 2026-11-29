@@ -46,21 +46,18 @@ class SharedActivations;
 // refus de construction (C03-08).
 std::string shape_text(const ShapeSet& shapes);
 class SpanFp8Engine;
-class SceneFlow;
 class RifeFusedEngine;
 class DrbaFusedEngine;
 class GmfssFusedEngine;
 class GmfssPairEngine;
 struct IngestParams;
 struct WarpBlendParams;
-struct LayerArgs;
-struct LayerWarpBounds;
 
 class TensorRtBackend final : public Backend, public KernelOps {
  public:
-  using TrtexecLocator = std::filesystem::path (*)();
+  // trtexec : le constructeur de moteurs livré avec le backend.
   static std::expected<std::unique_ptr<TensorRtBackend>, Refusal> create(const BackendInit& init,
-                                                                         TrtexecLocator locate_trtexec);
+                                                                         std::filesystem::path trtexec);
   ~TensorRtBackend() override;
   TensorRtBackend(const TensorRtBackend&) = delete;
   TensorRtBackend& operator=(const TensorRtBackend&) = delete;
@@ -123,30 +120,10 @@ class TensorRtBackend final : public Backend, public KernelOps {
                                                  const Tensor& time, float t, std::span<const Tensor> inputs,
                                                  std::span<Tensor> outputs) override;
   std::expected<void, Refusal> gmfss_compose(const KernelOps::ComposeJob& job) override;
-  // La composition par calques (tensorrt_layers.cpp, kernels/spec/layers.h).
-  std::expected<void, Refusal> compose_layers(const LayerJob& job) override;
-  std::expected<void, Refusal> warp_layered(const LayerJob& job, const Motion& motion, const Motion* previous,
-                                            float t, bool poses, bool same_sources) override;
-  std::expected<void, Refusal> warp_layered_ring(const LayerJob& job, const Motion& motion,
-                                                 const Motion* previous, float t, bool poses,
-                                                 bool same_sources, const RingTarget& ring) override;
   // L'analyse d'une image pour le grade (tensorrt_stats.cpp), relue sans attente.
   std::expected<std::uint64_t, Refusal> frame_stats_start(const Tensor& rgb,
                                                           kernels::FrameTransfer transfer) override;
   std::expected<std::optional<kernels::FrameStats>, Refusal> frame_stats_take(std::uint64_t ticket) override;
-  // La carte de la scène par NVOF (tensorrt_scene_flow.cpp, scene_flow.h), relue sans attente.
-  std::expected<std::uint64_t, Refusal> scene_flow_start(const Tensor& a, const Tensor& b, bool restart,
-                                                         bool guide = false) override;
-  std::expected<std::optional<kernels::SceneFlowTiles>, Refusal> scene_flow_take(
-      std::uint64_t ticket) override;
-  std::optional<kernels::SceneGlowTiles> scene_glow_take(std::uint64_t ticket) override;
-  std::expected<std::optional<kernels::SceneRoundtripTiles>, Refusal> scene_roundtrip_take(
-      std::uint64_t ticket) override;
-  // L'affinage de la caméra de la carte (tensorrt_scene_flow.cpp, scene_camera.cpp), relu sans attente.
-  std::expected<std::uint64_t, Refusal> scene_camera_start(
-      std::uint64_t flow_ticket, const kernels::SceneCameraRequest& request) override;
-  std::expected<std::optional<kernels::SceneCameraRefined>, Refusal> scene_camera_take(
-      std::uint64_t ticket) override;
   std::expected<void, Refusal> warp_blend_poses(const Tensor& a, const Tensor& b, const Motion& motion,
                                                 const Motion* previous, float t, const Tensor& out) override;
   // Les mêmes, directement dans le slot (BackendCaps::ring_targets).
@@ -155,12 +132,6 @@ class TensorRtBackend final : public Backend, public KernelOps {
   std::expected<void, Refusal> warp_blend_poses_ring(const Tensor& a, const Tensor& b, const Motion& motion,
                                                      const Motion* previous, float t,
                                                      const RingTarget& ring) override;
-  // Fondu local du mouvement de RIFE (tensorrt_doubt.cpp).
-  std::expected<void, Refusal> motion_doubt(const Motion& motion, std::span<const std::uint8_t> weights,
-                                            int cols, int rows, float fade, const Motion& out) override;
-  // Mouvement d'une caméra affine (tensorrt_doubt.cpp) : le tri des paires de GMFSS.
-  std::expected<void, Refusal> motion_camera(const std::array<float, 6>& camera, float scale,
-                                             const Motion& out) override;
   // Export par puits CUDA (tensorrt_export.cpp) : RGB → NV12 ou P010 dans l'image de l'encodeur.
   std::expected<void, Refusal> write_yuv(const Tensor& rgb, const YuvTarget& target) override;
   // Étape 11.5 (tensorrt_export.cpp) : chaque voie interrogée par cudaStreamQuery ; les signaux de l'export
@@ -221,9 +192,6 @@ class TensorRtBackend final : public Backend, public KernelOps {
   std::expected<void, Refusal> join();
   std::expected<void, Refusal> apply(const LaneHazards::Op& op);
   std::expected<void, Refusal> record(std::size_t lane);  // l'événement en attente de lane
-  void configure_trials(std::uint32_t trials);
-  std::expected<nvinfer1::IRuntime*, Refusal> ensure_tensorrt();
-  void find_trtexec();
   std::expected<void, Refusal> create_lanes();
   void destroy_lanes();         // et rend au pilote ce que la réserve CUDA ne prête plus (A33-01)
   bool any_lane() const;        // une file au moins créée, même par une création interrompue (B01-04)
@@ -304,7 +272,7 @@ class TensorRtBackend final : public Backend, public KernelOps {
   // finale vise 50 dB.
   static constexpr double kGmfssNativeMinDb = 45.0;
   // Les réglages de trtexec de cet appareil (build, build_rife_fused, build_drba_fused).
-  prepare::TrtexecConfig trtexec_config();
+  prepare::TrtexecConfig trtexec_config() const;
   // La voie lane le temps d'une portée.
   class LaneScope {
    public:
@@ -354,18 +322,11 @@ class TensorRtBackend final : public Backend, public KernelOps {
     const Motion* previous = nullptr;
   };
   std::expected<void, Refusal> warp(const Tensor& a, const Tensor& b, const Motion& motion,
-                                    const Poses& poses, float t, const Target& target,
-                                    const LayerArgs* layers = nullptr);
-  std::expected<void, Refusal> warp_layered_into(const LayerJob& job, const Motion& motion,
-                                                 const Poses& poses, float t, bool same_sources,
-                                                 const Target& target);
-  std::expected<void, Refusal> certify_layered(const WarpBlendParams& p,
-                                               std::array<std::uintptr_t, 2> handles,
-                                               LayerWarpBounds& bounds);
+                                    const Poses& poses, float t, const Target& target);
   // Le noyau du warp, précédé de l'estimation du mouvement d'ensemble quand pan (kernels/spec/warp_pan.h).
   std::expected<void, Refusal> launch_warp(const WarpBlendParams& params, bool pan, bool packed);
   std::expected<bool, Refusal> pack_warp_sources(const Tensor& a, const Tensor& b, const Tensor* out,
-                                                 const LayerArgs* layers, WarpBlendParams& params);
+                                                 WarpBlendParams& params);
   bool can_pack_warp(const WarpBlendParams& params) const;
   std::expected<bool, Refusal> alloc_warp_pack();
   void invalidate_warp_pack(std::span<const std::uintptr_t> writes);
@@ -417,8 +378,6 @@ class TensorRtBackend final : public Backend, public KernelOps {
   std::array<PackedWarpSource, 2> warp_rgb_sources_{};
   // kTrialL2Keep (--l2-keep, essai) : l'encodage gardé de RIFE fusionné tenu en L2.
   bool l2_keep_ = false;
-  bool cuda_native_mode_ = false;
-  bool tensorrt_only_ = false;
   bool span_native_ = false;             // bords du SPAN FP8 par les noyaux du FP16 natif (kTrialSpanNative)
   bool span_fp8_native_blocks_ = false;  // convolutions avec ReLU du SPAN FP8 (kTrialSpanFp8NativeBlocks)
   bool rife_hwc8_ = false;    // blocs du RIFE fusionné en E/S HWC8 (kTrialRifeHwc8, allumé par le lecteur)
@@ -434,9 +393,8 @@ class TensorRtBackend final : public Backend, public KernelOps {
   bool tfix_native_ = false;  // convolutions de TemporalFix fusionné par les noyaux natifs (kTrialTfixNative)
   bool warp_l2_ = false;      // kTrialWarpL2 (--warp-l2, essai) : le flot du warp en L2 persistant
   std::optional<std::size_t> l2_persisting_;  // persisting_l2, une fois
-  TrtexecLocator locate_trtexec_ = nullptr;
   std::filesystem::path trtexec_;
-  std::string trtexec_sha256_;  // relevé à la découverte de trtexec (A05-05)
+  std::string trtexec_sha256_;  // relevé à create (A05-05)
   BackendLog log_;
   cudaStream_t stream_ = nullptr;  // la file de la voie courante, l'une de streams_
  public:
@@ -460,17 +418,6 @@ class TensorRtBackend final : public Backend, public KernelOps {
   std::array<cudaStream_t, kLanes> streams_{};
   std::array<std::array<cudaEvent_t, kLaneMarks>, kLanes> lane_events_{};
   std::array<std::uint64_t, kLanes> unrecorded_{};  // rang dont l'événement reste à poser ; 0 : aucun
-  // Par voie : le certificat des deux images (adresses et taille comprises) est relu par leurs instants.
-  // Ecrire dans un des handles l'invalide via order(). Le troisième mot est le certificat du masque,
-  // refait quand le warp le lit sans le borner.
-  struct LayerProof {
-    unsigned* flags = nullptr;
-    std::array<std::uintptr_t, 2> handles{};
-    std::array<const void*, 2> sources{};
-    std::size_t elements = 0;
-  };
-  std::array<LayerProof, kLanes> layer_proofs_{};
-  bool layer_certificates_ = false;
   Lane lane_ = Lane::Upscale;
   int lanes_ = 1;
   // Voies qui ont reçu du travail, un bit par voie : à plusieurs, le profil de fin dit que ses
@@ -587,10 +534,6 @@ class TensorRtBackend final : public Backend, public KernelOps {
   std::expected<void, Refusal> pair_launch(PairRead& slot, const Tensor& a, const Tensor& b);
   static void reserve_blocks(PairRead& slot, std::size_t count);
   std::expected<PairScores, Refusal> pair_read(const PairRead& slot);
-  // La session NVOF de la carte de la scène, créée au premier scene_flow_start ; détruite avant les voies.
-  std::unique_ptr<SceneFlow> scene_flow_;
-  bool nvof_roundtrip_ = false;
-  bool nvof_glow_ = false;
   // Lignes filtrées de l'ingestion à filtre étiré (slice_kernels.h, IngestParams::rows).
   float* ingest_rows_ = nullptr;
   // Sommes FP32 ou index du softmax splatting, ordonnés entre les voies par la même clé.

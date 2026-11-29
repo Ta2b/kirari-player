@@ -102,7 +102,7 @@ void PlaceboScreen::Impl::take_snapshot(const pl_frame* image, const pl_frame& t
     channel->warn("instantané {} : {}", core::to_utf8(path.filename()), saved.error().detail);
     return;
   }
-  note_snapshot_effects(core::to_utf8(path.filename()));
+  note_snapshot_frame(core::to_utf8(path.filename()));
 }
 
 namespace {
@@ -117,31 +117,10 @@ std::string clock_ms(std::int64_t pts_us) {
 
 }  // namespace
 
-// L'essai du PC du 19/11 ne pouvait pas dire d'une capture si la carte de la scène était déjà là, ni si deux
-// captures montraient la même image : le journal dit à chaque instantané l'image (son pts, source ou instant
-// interpolé) et son masque, celui de l'écran ou celui de la source gradée avant le warp.
-void PlaceboScreen::Impl::note_snapshot_effects(const std::string& name) const {
-  if (!grade) return;
-  EffectSummary seen =
-      frame_graded ? source_grade_share->effects(shown_pts) : effect_summary(effects.mask(), effects_on);
-  if (!frame_graded) seen.pts_us = shown_pts;
-  const std::string image =
-      std::format("image {} à {}", shown_source ? "source" : "interpolée", clock_ms(shown_pts));
-  const std::string where = !frame_graded ? std::string("écran")
-                            : seen.pts_us == shown_pts
-                                ? std::string("grade avant le warp")
-                                : std::format("grade avant le warp, source à {}", clock_ms(seen.pts_us));
-  if (!seen.on) {
-    channel->info(
-        "instantané {} ({}) : masque des effets ({}) neutre : pas encore de carte de la scène, ou rien "
-        "de retenu ni d'effet sûr",
-        name, image, where);
-    return;
-  }
-  channel->info(
-      "instantané {} ({}) : masque des effets ({}) de {} × {} tuiles, effet sûr sur {:.0f} % d'entre "
-      "elles, marge des éclats retenue sur {:.0f} %",
-      name, image, where, seen.cols, seen.rows, 100.0 * seen.sure, 100.0 * seen.held);
+// Le journal identifie toujours le PTS réel et le type de l'image, pour les comparatifs visuels.
+void PlaceboScreen::Impl::note_snapshot_frame(const std::string& name) const {
+  channel->info("instantané {} (image {} à {}) : {}", name, shown_source ? "source" : "interpolée",
+                clock_ms(shown_pts), frame_graded ? "grade avant le warp" : "écran");
 }
 
 }  // namespace kirari::app::play

@@ -10,16 +10,6 @@ project(kirari
 # CMAKE_CUDA_ARCHITECTURES pendant enable_language(), donc un repli
 # « if(NOT DEFINED) » ne s'exécuterait jamais.
 option(KIRARI_WITH_CUDA "Construire le backend TensorRT et les noyaux CUDA" OFF)
-set(KIRARI_ZML_BUNDLE "$ENV{KIRARI_ZML_BUNDLE}" CACHE PATH "Runtimes PJRT préparés sous cuda/, rocm/, oneapi/ ou metal/")
-set(kirari_zml_default OFF)
-if(KIRARI_ZML_BUNDLE)
-  set(kirari_zml_default ON)
-endif()
-option(KIRARI_WITH_ZML "Construire kirari_backend_zml (plugins PJRT de ZML)" ${kirari_zml_default})
-option(KIRARI_WITH_HIP "Construire le moteur HIP" OFF)
-option(KIRARI_WITH_SLANG "Construire le moteur Slang" OFF)
-option(KIRARI_WITH_TRITON "Construire le moteur Triton" OFF)
-option(KIRARI_WITH_COREML "Construire kirari_backend_coreml (réseaux par Core ML via ONNX Runtime, Mac Apple Silicon)" OFF)
 option(KIRARI_BUILD_TESTS "Construire les tests unitaires" ON)
 option(KIRARI_BUILD_PLAYER "Construire le lecteur ; OFF ne garde que core, kernels et leurs tests" ON)
 # Avertissements en erreurs : ON dans les préréglages de développement et de CI (base, prefix), OFF
@@ -46,12 +36,6 @@ endif()
 # Windows : l'icône de kirari.exe est une ressource (src/app/kirari.rc).
 if(WIN32)
   enable_language(RC)
-endif()
-
-# L'interpolation d'Apple (gpu/coreml/coreml_vt.mm) est en Objective-C++, pour VideoToolbox :
-# activé ici, au-dessus de toutes les cibles qui le lient (les tests du backend Vulkan compris).
-if(APPLE AND KIRARI_WITH_COREML)
-  enable_language(OBJCXX)
 endif()
 
 set(CMAKE_CXX_STANDARD 23)

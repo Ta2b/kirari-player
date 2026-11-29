@@ -25,7 +25,6 @@ src/app/play/upscale_start.cpp	kirari::app::play::UpscaleStage::start	39	62
 src/core/model_index.cpp	kirari::core::parse_vendor_file	27	59
 src/export/av_handles.cpp	kirari::exporter::color_of	34	105
 src/export/muxer.cpp	kirari::exporter::Muxer::begin	39	122
-src/gpu/coreml/coreml_measure.cpp	kirari::gpu::coreml_rt::direct_error	29	113
 src/gpu/cuda/backend/ring_slot.cpp	kirari::gpu::cuda::ImportedSlot::import	27	115
 src/gpu/cuda/backend/span_fp8_kernels.cuh	kirari::gpu::cuda::span_fp8_kernels::net_kernel	40	147
 src/gpu/cuda/backend/span_fp8_run.cpp	main	29	98

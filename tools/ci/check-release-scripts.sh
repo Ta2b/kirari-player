@@ -115,6 +115,11 @@ git init -q fingerprint && (
 )
 linux_fp="$("$R/trt-fingerprint.sh" fingerprint)"
 windows_fp="$("$R/trt-fingerprint.sh" --windows fingerprint)"
+expect 0 "empreinte TensorRT Windows explicite avec SPAN FP16" "" "$R/trt-fingerprint.sh" --windows --span-fp16 fingerprint
+windows_span_fp="$("$R/trt-fingerprint.sh" --windows --span-fp16 fingerprint)"
+expect 0 "empreinte TensorRT Windows distingue SPAN FP16" "" test "$windows_span_fp" != "$windows_fp"
+expect 0 "empreinte TensorRT Windows SPAN FP16 stable" "" test "$windows_span_fp" = "$("$R/trt-fingerprint.sh" --windows --span-fp16 fingerprint)"
+expect 1 "option SPAN FP16 Windows seulement" "--span-fp16 demande --windows" "$R/trt-fingerprint.sh" --span-fp16 fingerprint
 printf 'documentation modifiée\n' > fingerprint/third_party/nvidia-optical-flow/README.md
 expect 0 "empreinte TensorRT Linux stable après la documentation NVOF" "" test "$linux_fp" = "$("$R/trt-fingerprint.sh" fingerprint)"
 printf 'recette modifiée\n' > fingerprint/tools/release/trt-package.sh
@@ -122,8 +127,8 @@ expect 0 "empreinte TensorRT Linux sensible à sa recette de paquet" "" test "$l
 expect 0 "empreinte TensorRT Windows indépendante de la recette Linux" "" test "$windows_fp" = "$("$R/trt-fingerprint.sh" --windows fingerprint)"
 linux_fp="$("$R/trt-fingerprint.sh" fingerprint)"
 printf 'header modifié\n' > fingerprint/third_party/nvidia-optical-flow/nvOpticalFlowCuda.h
-expect 0 "empreinte TensorRT Linux sensible à l'en-tête NVOF" "" test "$linux_fp" != "$("$R/trt-fingerprint.sh" fingerprint)"
-expect 0 "empreinte TensorRT Windows sensible à l'en-tête NVOF" "" test "$windows_fp" != "$("$R/trt-fingerprint.sh" --windows fingerprint)"
+expect 0 "empreinte TensorRT Linux indépendante de l'en-tête NVOF" "" test "$linux_fp" = "$("$R/trt-fingerprint.sh" fingerprint)"
+expect 0 "empreinte TensorRT Windows indépendante de l'en-tête NVOF" "" test "$windows_fp" = "$("$R/trt-fingerprint.sh" --windows fingerprint)"
 linux_fp="$("$R/trt-fingerprint.sh" fingerprint)"
 windows_fp="$("$R/trt-fingerprint.sh" --windows fingerprint)"
 printf 'index Windows modifié\n' > fingerprint/tools/release/attach-nvidia-windows.ps1

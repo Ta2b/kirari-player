@@ -164,7 +164,7 @@ constexpr std::array kMatrixExclusions{
         [](GpuFamily f, DriverKind) { return f == GpuFamily::IntelXeLp || f == GpuFamily::IntelXeLpg; },
         "Intel Xe-LP et Xe-LPG : pas d'unités XMX"},
     MatrixExclusion{[](GpuFamily f, DriverKind) { return f == GpuFamily::Apple; },
-                    "MoltenVK : Core ML est le moteur du Mac"},
+                    "MoltenVK : matrices coopératives non qualifiées"},
     MatrixExclusion{[](GpuFamily f, DriverKind d) { return nvidia(f) && d != DriverKind::NvidiaProprietary; },
                     "NVIDIA hors pilote propriétaire (nouveau, NVK) : à qualifier"},
     MatrixExclusion{[](GpuFamily f, DriverKind d) { return amd(f) && d == DriverKind::Other; },

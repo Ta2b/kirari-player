@@ -1,5 +1,8 @@
 # L'Auto plan par plan (`--shot-plan`, essai)
 
+**Version stable :** la pré-analyse du rythme et des coupes repose sur les pixels de la grille, sans NVOF.
+Les mentions de sa carte de scène ou de son flux ci-dessous décrivent les essais archivés sur `dev/nvof`.
+
 Novembre 2026, étape « Chaîne planifiée par plan » du plan du flux NVIDIA. Aucun nouveau modèle : la chaîne
 choisit, plan par plan, entre ce qu'elle a déjà.
 

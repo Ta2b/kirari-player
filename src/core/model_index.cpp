@@ -18,19 +18,14 @@ namespace {
 
 // --- Index. ---
 
-constexpr std::array<std::pair<std::string_view, EngineId>, 8> kEngineNames{{
+constexpr std::array<std::pair<std::string_view, EngineId>, 2> kEngineNames{{
     {"vulkan", EngineId::Vulkan},
     {"tensorrt", EngineId::TensorRt},
-    {"cuda", EngineId::Cuda},
-    {"metal", EngineId::Metal},
-    {"zml", EngineId::Zml},
-    {"hip", EngineId::Hip},
-    {"slang", EngineId::Slang},
-    {"triton", EngineId::Triton},
 }};
 // Les moteurs retirés (engines.h), et les SDK de RTX HDR, retiré : un ancien fichier les nomme encore.
-constexpr std::array<std::string_view, 5> kRetiredEngines{"migraphx", "openvino", "directml", "rtx_video_sdk",
-                                                          "maxine_vfx"};
+constexpr std::array<std::string_view, 11> kRetiredEngines{
+    "migraphx", "openvino", "directml", "rtx_video_sdk", "maxine_vfx", "metal",
+    "coreml",   "zml",      "hip",      "slang",         "triton"};
 constexpr std::array<std::pair<std::string_view, Os>, 3> kOsNames{
     {{"windows", Os::Windows}, {"linux", Os::Linux}, {"macos", Os::MacOs}}};
 
@@ -116,7 +111,7 @@ std::expected<std::vector<Entry>, Refusal> parse_entries(std::string_view text, 
   return entries;
 }
 
-// Vulkan et Metal sont livrés avec le lecteur, jamais téléchargés.
+// Vulkan est livré avec le lecteur, jamais téléchargé.
 bool downloadable(EngineId engine) {
   return engine == EngineId::TensorRt;
 }

@@ -36,7 +36,7 @@ std::function<void(SettingsChoices&, const PlaySettings&)> motion_models_refresh
     const auto dirs = motion_model_dirs(paths, rife, options.gmfss_dir);
     const auto drba = find_distil_drba(dirs);
     const GmfssAvailability gmfss = gmfss_supported ? probe.read(dirs) : GmfssAvailability{};
-    choices.rife_available = rife || drba || offered(MotionEngine::Apple);
+    choices.rife_available = rife || drba;
     choices.distil_drba_available = drba.has_value();
     choices.gmfss_available = gmfss.available;
     choices.gmfss_half_flow_available = gmfss.half_flow;
@@ -75,7 +75,7 @@ SettingsChoices chain_choices(Player& p, const ChainEngines& c, const SpanPrepar
       .display_vrr = p.display && p.display->vrr.value_or(false),
       .display_vrr_armed = p.display && p.display->vrr_armed.value_or(false),
       .display_oled = p.display && p.display->oled,
-      .rife_available = c.rife_model.has_value() || c.drba_found || offered(MotionEngine::Apple),
+      .rife_available = c.rife_model.has_value() || c.drba_found,
       .span_tiers =
           span ? span_tiers(span->path, paths::derived_models(p.paths), fp8_engine,
                             c.backend && c.backend->capabilities().span_fp8_cutlass,
@@ -99,7 +99,7 @@ SettingsChoices chain_choices(Player& p, const ChainEngines& c, const SpanPrepar
       .auto_peak = auto_peak,
       .engines = engine_badges(p.paths.engines, c.loaded_engines),
       .chosen_engines = chosen_line(p.engines),
-      .engine_in_use = selected_engine(p.library->path(), p.engines),
+      .engine_in_use = engine_of_library(p.library->path()),
       .engine_note =
           fallback_note(p.engines, p.library->path(), gpu_facts(p.screen), p.library->passed_over_code()),
       .display_text = p.display ? describe(*p.display) : std::string("EDID illisible : OLED inconnu"),

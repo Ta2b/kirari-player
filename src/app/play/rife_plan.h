@@ -18,7 +18,6 @@
 
 #include "core/cadence.h"
 #include "gpu/kernel_ops.h"
-#include "kernels/spec/scene_flow.h"
 
 namespace kirari::app::play {
 
@@ -38,12 +37,6 @@ struct PairFacts {
   double useful_area = 1.0;
   // Une coupe mesurée par RIFE moins de kCutBurstUs avant la paire (CutBurst).
   bool cut_burst = false;
-  // La carte de la scène de la paire (kernels/spec/scene_flow.h, scene_map.h) ; absente (AMD, Intel, Turing
-  // sans coût, NVOF refusé, --scene-map éteint, pas encore relue) : chaque client se comporte exactement
-  // comme sans elle. Aucune fonction de ce fichier ne la lit encore.
-  std::optional<kernels::SceneMotion> scene;
-  // --pair-triage (rife_triage.h) : la carte trie les paires ; éteint, elle n'en change aucune.
-  bool flow_triage = false;
 };
 
 // Coupes de RIFE en rafale. Une vraie coupe que la pré-analyse manque est une paire isolée ; un mouvement
@@ -85,8 +78,7 @@ bool pair_cut(const PairFacts& facts);
 // désaccords compare aux plans (sur le score brut, toute vidéo à bandes comptait de faux désaccords, A09-01).
 bool measured_cut(const PairFacts& facts);
 
-// Dessin tenu : le pire bloc 16 × 16 sous kHeldBlock (kernels/spec/detect.h), ou, avec le tri des paires, la
-// carte de la scène qui ne voit rien bouger hors du grain (rife_triage.h, flow_held). Mesures présentes.
+// Dessin tenu : le pire bloc 16 × 16 sous kHeldBlock (kernels/spec/detect.h). Mesures présentes.
 bool pair_held(const PairFacts& facts);
 
 // Vrai si l'interpolation tourne sur la paire ; sinon b sort seul.

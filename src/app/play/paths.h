@@ -19,7 +19,7 @@ inline std::filesystem::path data_root(const PlayerPaths& p) {
 inline std::filesystem::path cache_root(const PlayerPaths& p) {
   return p.cache.empty() ? data_root(p) : p.cache;
 }
-// Les modèles dérivés (FP8, INT8, DistilDRBA fusionnés, Core ML) : « modeles ».
+// Les modèles dérivés (FP8, INT8, DistilDRBA fusionnés) : « modeles ».
 inline std::filesystem::path derived_models(const PlayerPaths& p) {
   return cache_root(p) / "modeles";
 }

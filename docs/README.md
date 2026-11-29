@@ -9,9 +9,8 @@ comment construire et tester, les pièges). Ensuite, selon le sujet :
 |---|---|
 | [`ARCHITECTURE.md`](ARCHITECTURE.md) | Modules, threads, graphe des cibles, règles de dépendance |
 | [`adr/`](adr/README.md) | Décisions d'architecture, une page chacune |
-| [`moteurs.md`](moteurs.md) | Moteurs des réseaux : Vulkan, TensorRT, ZML, Core ML ; MIGraphX et OpenVINO retirés ; livraison de TensorRT |
-| [`moteurs-portables.md`](moteurs-portables.md) | Sélection CUDA natif et TensorRT, installation de HIP, Slang, Triton et ZML, compatibilité et potentiel par système |
-| [`interpolation.md`](interpolation.md) | Moteurs du mouvement : RIFE, DistilDRBA, GMFSS union (TensorRT ou ZML, expérimental) |
+| [`moteurs.md`](moteurs.md) | Moteurs des réseaux : Vulkan et TensorRT hybride CUDA ; livraison de TensorRT et migration des anciens choix |
+| [`interpolation.md`](interpolation.md) | Moteurs du mouvement : RIFE, DistilDRBA, GMFSS union (TensorRT, expérimental) |
 | [`auto-libre.md`](auto-libre.md) | Mode Auto de l'interpolation : Rapide et Stable (le § 3, mesures d'octobre 2026, est historique) |
 | [`hdr-anime.md`](hdr-anime.md) | Le grade HDR anime guidé ; la sortie HDR ou SDR qui suit le système |
 | [`luts.md`](luts.md) | Les LUT 3D du grade (le choix des looks n'est plus dans le menu) |
@@ -21,7 +20,6 @@ comment construire et tester, les pièges). Ensuite, selon le sujet :
 | [`amd-windows.md`](amd-windows.md) | AMD et Windows : le profil RDNA4 du moteur Vulkan, D3D11VA |
 | [`span-fp8-cutlass.md`](span-fp8-cutlass.md) | SPAN entier en FP8 (cran Performance, RTX 40) |
 | [`span-native16.md`](span-native16.md) | SPAN par nos noyaux, le défaut sur RTX 40 et 50 : FP16, sommes f32 au cran Qualité (lot C du chantier AnimeJaNai) |
-| [`zml.md`](zml.md) | Moteur ZML, préparation des runtimes, modèles vérifiés et comparaison en lecture réelle |
 | [`span-bilan.md`](span-bilan.md) | Bilan du SPAN natif : fait et mesuré, pistes retenues ou écartées, plafonds et ce qui irait au-delà, ce qui reste, point de reprise |
 | [`fp8-interpolation.md`](fp8-interpolation.md) | Le FP8 de RIFE et DistilDRBA ; celui de GMFSS retiré |
 | [`rife-fusionne.md`](rife-fusionne.md), [`drba-fusionne.md`](drba-fusionne.md) | Réseaux coupés en moteurs TensorRT et noyaux CUDA |
@@ -36,7 +34,7 @@ comment construire et tester, les pièges). Ensuite, selon le sujet :
 | [`signature-des-releases.md`](signature-des-releases.md) | Signer le manifeste des mises à jour ; signature des exécutables Windows et macOS |
 | [`temporalfix.md`](temporalfix.md) | La stabilisation temporelle (TemporalFix, avant SPAN, TensorRT) : fenêtre de sept images, reflet aux bords, ce qui manque à Vulkan |
 | [`auto-par-plan.md`](auto-par-plan.md) | L'Auto plan par plan (`--shot-plan`, essai) : DistilDRBA ou RIFE et TemporalFix choisis par plan sur le rythme lu par la pré-analyse |
-| [`carte-de-la-scene.md`](carte-de-la-scene.md) | La carte de la scène par le flux optique de NVIDIA (NVOF, allumée par défaut, `--no-scene-map`) : session, ordre des files, tuiles, caméra, coupes, ce que les clients lisent |
+| [`carte-de-la-scene.md`](carte-de-la-scene.md) | Historique du chantier NVOF, absent de la version stable (branche `dev/nvof`) |
 | [`tuiles-span.md`](tuiles-span.md) | Les tuiles qui bougent : SPAN FP16 natif sur les seules tuiles dont l'entrée a bougé, jugées sur l'écart des blocs de la paire comme le lot A ; rejeu, contrôle et scintillement sur processeur des extraits du PC (par défaut, `--no-span-tiles` pour couper) |
 | [`anime4k.md`](anime4k.md) | Anime4K, l'agrandissement en shaders des petites cartes ; le banc des petites cartes |
 | [`banc-qualite.md`](banc-qualite.md) | Banc de qualité des réseaux contre leur référence FP32 et la vraie image, sans carte graphique |

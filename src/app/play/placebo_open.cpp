@@ -477,7 +477,6 @@ PlaceboScreen::Impl::~Impl() {
     channel->info("profil GPU · grade HDR · {} : moyenne {:.3f} ms ({} passes)", pass.what,
                   static_cast<double>(pass.ns) / 1e6 / static_cast<double>(pass.count), pass.count);
   log_gpu_profile(*channel, "Anime4K", anime4k_gpu_us);
-  if (const auto line = effect_tally_line("écran", effects_tally)) channel->info("{}", *line);
   if (recompositions + reuses > 0)
     channel->info("composition gardée : {} recompositions, {} recopies sans recomposition", recompositions,
                   reuses);
@@ -603,14 +602,6 @@ std::expected<std::unique_ptr<PlaceboScreen>, Refusal> PlaceboScreen::open(const
   if (present != PresentWanted::Open) compute.video2.pNext = present_features.head(nullptr);
   vk_params.features = &compute.features;
   std::vector<const char*> extensions(kOptionalExtensions.begin(), kOptionalExtensions.end());
-#if defined(__linux__)
-  if (std::ranges::none_of(extensions,
-                           [](std::string_view e) { return e == VK_KHR_EXTERNAL_MEMORY_FD_EXTENSION_NAME; }))
-    extensions.push_back(VK_KHR_EXTERNAL_MEMORY_FD_EXTENSION_NAME);
-  if (std::ranges::none_of(
-          extensions, [](std::string_view e) { return e == VK_KHR_EXTERNAL_SEMAPHORE_FD_EXTENSION_NAME; }))
-    extensions.push_back(VK_KHR_EXTERNAL_SEMAPHORE_FD_EXTENSION_NAME);
-#endif
   for (const char* extension : present_extensions(present)) extensions.push_back(extension);
   vk_params.opt_extensions = extensions.data();
   vk_params.num_opt_extensions = static_cast<int>(extensions.size());

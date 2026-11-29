@@ -44,8 +44,6 @@ constexpr std::array kVisibleTexts{
     Entry{", average {:.0f}", ", moyenne {:.0f}"},
     Entry{", black {:.5f} nit", ", noir {:.5f} nit"},
     Entry{", peak {:.0f} nits", ", pic {:.0f} nits"},
-    Entry{"Apple interpolation: Core ML backend only (here {})",
-          "interpolation d'Apple : backend Core ML seulement (ici {})"},
     Entry{"DistilDRBA: {} not found ({})", "DistilDRBA : {} introuvable ({})"},
     Entry{"External · {}", "Externe · {}"},
     Entry{"External · {} · {}", "Externe · {} · {}"},

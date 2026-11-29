@@ -21,7 +21,6 @@ std::vector<EngineOffer> recommend_engines(const SystemInfo& system) {
   const GpuInfo none;
   const GpuInfo& gpu = system.gpus.empty() ? none : system.gpus.front();
   const bool rtx = gpu.vendor == GpuVendor::Nvidia && gpu.tensor_cores;
-  const bool mac = system.os == Os::MacOs;
 
   std::vector<EngineOffer> offers;
   offers.push_back(EngineOffer{.id = EngineId::Vulkan,
@@ -31,24 +30,14 @@ std::vector<EngineOffer> recommend_engines(const SystemInfo& system) {
                                .relevant = true,
                                .preselected = true});
 
-  if (mac) {
-    offers.push_back(EngineOffer{.id = EngineId::Metal,
-                                 .delivery = Delivery::Bundled,
-                                 .badges = {Badge::Recommended, Badge::AppleOnly},
-                                 .reason = Reason::AlwaysIncluded,
-                                 .relevant = true,
-                                 .preselected = true});
-  } else {
-    // AMD et Intel passent par Vulkan (engines.h).
-    // TensorRT seulement sur une RTX (P3.5) : ailleurs, ni case ni écran Moteurs, Vulkan seul.
-    if (rtx) offers.push_back(vendor_engine(EngineId::TensorRt, Badge::NvidiaOnly, rtx));
-  }
+  // TensorRT seulement sur une RTX sous Linux et Windows ; ailleurs Vulkan seul.
+  if (rtx && system.os != Os::MacOs)
+    offers.push_back(vendor_engine(EngineId::TensorRt, Badge::NvidiaOnly, rtx));
 
   // Vulkan est recommandé quand aucun moteur plus rapide ne convient à ce GPU.
   bool faster_engine = false;
   for (const EngineOffer& offer : offers) {
     faster_engine |= offer.id != EngineId::Vulkan && offer.reason == Reason::FastestForThisGpu;
-    faster_engine |= offer.id == EngineId::Metal;
   }
   offers.front().badges = {faster_engine ? Badge::Compatibility : Badge::Recommended};
   return offers;

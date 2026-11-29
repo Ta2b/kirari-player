@@ -38,12 +38,8 @@ toml::table experimental_table(const ExperimentalSettings& s) {
                      {"gmflow_fast", s.gmflow_fast},
                      {"gmfss_direct_splats", s.gmfss_direct_splats},
                      {"packed_warp", s.packed_warp},
-                     {"fused_layers", s.fused_layers},
-                     {"nvof_layer_guard", s.nvof_layer_guard},
                      {"span_fp8_native_blocks", s.span_fp8_native_blocks},
-                     {"effect_glow", s.effect_glow},
-                     {"guided_glows", s.guided_glows},
-                     {"map_effects", s.map_effects}};
+                     {"effect_glow", s.effect_glow}};
 }
 
 }  // namespace
@@ -59,8 +55,6 @@ std::string format_settings(const PlaySettings& s) {
                             {"model", s.rife_model},
                             {"keep_poses", s.keep_poses},
                             {"smooth_drawings", s.smooth_drawings},
-                            {"layers", s.layers},
-                            {"background_plate", s.background_plate},
                             {"pair_scale", s.pair_scale},
                             {"strong_middle", s.strong_middle},
                             {"motion_720p", s.motion_720p},

@@ -136,25 +136,17 @@ struct ChainEngines {
   kernels::RifeGeometry image_geometry;  // de work
   int rife_align = kernels::kRifeAlign;
   int rife_planes = kernels::kRifeInputChannels;
-  bool skip_held = false;         // --skip-held (UpscaleSetup::skip_held)
-  bool span_reuse = true;         // --no-span-reuse (UpscaleSetup::span_reuse)
-  bool span_tiles = true;         // --no-span-tiles (UpscaleSetup::span_reuse)
-  bool span_tiles_check = false;  // --span-tiles-check (UpscaleSetup::span_reuse)
-  bool one_lane = false;          // --one-lane (UpscaleSetup::one_lane)
-  bool rife_warm = false;         // --rife-warm (UpscaleSetup::rife_warm)
-  bool rife_encode_all = false;   // --rife-encode-all (UpscaleSetup::rife_encode_all)
-  bool rife_at_slot = false;      // --rife-at-slot (UpscaleSetup::rife_at_slot)
-  bool span_b_ahead = false;      // --span-b-ahead (UpscaleSetup::span_b_ahead)
-  bool scene_map = false;         // --scene-map (UpscaleSetup::scene_map)
-  bool nvof_roundtrip = false;
-  bool guided_glows = false;
-  bool smooth_drawings = false;     // --smooth-drawings (UpscaleSetup::smooth_drawings)
-  bool temporal_fix_whole = false;  // --no-tfix-cache (chain_temporal.cpp)
-  bool pair_triage = false;         // --pair-triage (UpscaleSetup::pair_triage)
-  bool layers = false;              // calques (UpscaleSetup::layers, layer_stage.h)
-  bool fused_layers = false;        // --fused-layers
-  bool nvof_layer_guard = false;
-  bool plate = false;                   // plaque de décor (UpscaleSetup::layers, chain_layers.cpp)
+  bool skip_held = false;               // --skip-held (UpscaleSetup::skip_held)
+  bool span_reuse = true;               // --no-span-reuse (UpscaleSetup::span_reuse)
+  bool span_tiles = true;               // --no-span-tiles (UpscaleSetup::span_reuse)
+  bool span_tiles_check = false;        // --span-tiles-check (UpscaleSetup::span_reuse)
+  bool one_lane = false;                // --one-lane (UpscaleSetup::one_lane)
+  bool rife_warm = false;               // --rife-warm (UpscaleSetup::rife_warm)
+  bool rife_encode_all = false;         // --rife-encode-all (UpscaleSetup::rife_encode_all)
+  bool rife_at_slot = false;            // --rife-at-slot (UpscaleSetup::rife_at_slot)
+  bool span_b_ahead = false;            // --span-b-ahead (UpscaleSetup::span_b_ahead)
+  bool smooth_drawings = false;         // --smooth-drawings (UpscaleSetup::smooth_drawings)
+  bool temporal_fix_whole = false;      // --no-tfix-cache (chain_temporal.cpp)
   std::unique_ptr<gpu::Engine> engine;  // SPAN
   // La stabilisation temporelle avant SPAN (chain_temporal.cpp), à la taille de travail : la fenêtre et
   // l'encodeur de ses images (prepare/onnx_cache.h) ; nuls : éteinte ou refusée.
@@ -162,7 +154,7 @@ struct ChainEngines {
   std::unique_ptr<gpu::Engine> temporal_encoder;
   int temporal_features = 0;  // canaux d'une entrée de traits (prepare::feature_channels)
   std::unique_ptr<gpu::Engine> drba;
-  std::unique_ptr<gpu::Engine> rife;  // RIFE image, ou l'interpolation d'Apple (apple)
+  std::unique_ptr<gpu::Engine> rife;  // RIFE image
   std::unique_ptr<gpu::Engine> rife_motion;
   std::unique_ptr<gpu::Engine> rife_motion_calm;  // --rife-calm-model (P6.17), à la forme de rife_motion
   // Échelle par paire (PlaySettings::pair_scale) : rife_motion à rife_half_size, pour les paires à mouvement
@@ -175,20 +167,17 @@ struct ChainEngines {
   std::unique_ptr<gpu::Engine> gmfss_fusion;
   GmfssUse gmfss_use = GmfssUse::Off;
   bool gmfss_half_loaded = false;
-  bool gmfss_cuda_direct = false;
   float gmfss_px = 15.0F;
   std::int64_t gmfss_cost_us = 0;  // GmfssSetup::cost_us et pair_us
   std::int64_t gmfss_pair_us = 0;
   bool rife_fused = false;        // rife ou rife_motion suit le découpage fusionné
   bool rife_cuda_direct = false;  // les poids ont été chargés directement dans nos noyaux CUDA
   bool drba_fused = false;        // drba est DistilDRBA fusionné (quatre moteurs et noyaux de colle)
-  bool drba_cuda_direct = false;
   // Le fusionné essayé puis refusé, le réseau entier à sa place (A03-21) : voir OpenedChain.
   std::optional<RefusalCode> rife_fused_refused;
   std::optional<RefusalCode> drba_fused_refused;
   bool drba_motion = false;  // drba rend flot et masque (variante mouvement, warp après SPAN)
   WorkSize drba_size;        // où DistilDRBA estime : rife_size en variante mouvement, sinon work
-  bool apple = false;
   // Les réglages que la chaîne joue vraiment : ceux demandés, sans les étages refusés et avec les crans
   // ramenés à Équilibre (stage_fallback.h) ; stage_notes dit ce qui a changé.
   PlaySettings played;
@@ -201,9 +190,8 @@ struct ChainEngines {
   bool shot_plan = false;
   bool drba_by_shot = false;
   bool use_drba() const { return drba != nullptr && !drba_by_shot; }
-  bool use_apple() const { return apple && rife != nullptr; }
   bool interpolates() const { return rife || rife_motion || use_drba() || gmfss_use == GmfssUse::Only; }
-  // « DistilDRBA », « Apple » ou « RIFE », pour les compteurs.
+  // « DistilDRBA », « GMFSS » ou « RIFE », pour les compteurs.
   std::string_view motion_name() const;
   HeldExtras held_extras() const {
     return {.smooth_drawings = smooth_drawings && rife_motion != nullptr && gmfss_use != GmfssUse::Only,
@@ -268,13 +256,14 @@ GmfssCost gmfss_cost(WorkSize size, bool half);
 // ×3 (×4 au demi-flot, à mesurer), là où l'Auto Stable se posait sur un anime nerveux au lieu d'osciller de
 // ×1 à ×7 entre scènes calmes et fortes. cap, le plafond choisi.
 int gmfss_auto_cap(const ChainEngines& c, int cap, double source_fps);
-// GMFSS seul, RIFE seul, ou le mélange sur le RIFE chargé. Faux : la fenêtre fermée.
+std::expected<bool, StageFailure> load_gmfss(Player& p, const gpu::BackendInit& init, ChainEngines& c,
+                                             const PlaySettings& settings, InnerFallbacks& inner,
+                                             const std::string& library);
+// L'interpolation entière : GMFSS seul d'abord (RIFE ne se charge que s'il est refusé), puis RIFE, puis le
+// mélange sur le RIFE chargé. Faux : la fenêtre fermée.
 std::expected<bool, StageFailure> load_motion(Player& p, const gpu::BackendInit& init, ChainEngines& c,
                                               const PlaySettings& settings, InnerFallbacks& inner,
                                               const std::string& library);
-std::expected<bool, StageFailure> load_drba(Player& p, const gpu::BackendInit& init, ChainEngines& c,
-                                            const PlaySettings& settings, InnerFallbacks& inner,
-                                            const std::string& library);
 
 // L'Auto plan par plan (chain_shot_plan.cpp, --shot-plan). drba_for_shots : DistilDRBA est-il à charger en
 // plus de RIFE (RIFE choisi, DistilDRBA trouvé, warp après SPAN pour que les deux soient en variante
@@ -290,15 +279,6 @@ std::vector<std::filesystem::path> temporal_fix_dirs(const PlayerPaths& paths);
 std::optional<bool> load_temporal_fix(Player& p, const gpu::BackendInit& init, ChainEngines& c,
                                       const PlaySettings& settings, InnerFallbacks& inner,
                                       const std::string& library);
-
-// La plaque de décor (chain_layers.cpp), quand settings.background_plate le veut, que SPAN tourne et que la
-// carte de la scène est là : la sortie de SPAN de l'image clé, quelle que soit sa précision (un second SPAN
-// en FP16 retardait une image à chaque clé, essai du 19 novembre).
-void plan_plate(ChainEngines& c, const PlaySettings& settings);
-// Calques et plaque pour l'étage gpu (chain_layers.cpp) : en lecture seulement (l'export rejoue la chaîne au
-// bit près, la carte arrive quand elle peut), avec la carte de la scène (--scene-map) ; les calques avec RIFE
-// mouvement seul (ses warps sont ceux de la paire de la carte).
-LayerSetup layer_setup(const ChainEngines& c, const MasterClock* clock);
 
 // RIFE (chain_rife.cpp) : c.rife_size, la géométrie, puis le fusionné, la variante mouvement ou RIFE image,
 // au cran de précision de settings. Faux : la fenêtre fermée pendant une construction ; un refus de l'étage

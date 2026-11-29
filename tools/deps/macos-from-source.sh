@@ -211,21 +211,4 @@ if ! done_marker libass "$signature"; then
   mark libass "$signature"
 fi
 
-# ONNX Runtime (fournisseur CoreML) pour kirari_backend_coreml : la version publiée, vérifiée. Avant
-# 1.31, le fournisseur refusait chaque nœud FP16 (tools/ci/coreml_report.py : SPAN 2 nœuds sur 56,
-# RIFE 34 sur 247), qui tournaient alors sur le CPU ; en 1.31, 53 sur 56 et 247 sur 247.
-ORT_VERSION=1.31.0
-ORT_SHA256=1031b36dd3bdaa8d976a6130d9cf2a05e9be320b93ae804f8427b91dc3432afc
-if ! done_marker onnxruntime "$ORT_VERSION $ORT_SHA256"; then
-  ort="onnxruntime-osx-arm64-$ORT_VERSION"
-  curl -fsSL -o "$WORK/$ort.tgz" \
-    "https://github.com/microsoft/onnxruntime/releases/download/v$ORT_VERSION/$ort.tgz"
-  echo "$ORT_SHA256  $WORK/$ort.tgz" | shasum -a 256 -c -
-  rm -rf "$PREFIX/onnxruntime" "$WORK/$ort"
-  tar -xzf "$WORK/$ort.tgz" -C "$WORK"
-  mkdir -p "$PREFIX/onnxruntime"
-  cp -R "$WORK/$ort/include" "$WORK/$ort/lib" "$WORK/$ort/LICENSE" "$PREFIX/onnxruntime/"
-  mark onnxruntime "$ORT_VERSION $ORT_SHA256"
-fi
-
 echo "Dépendances prêtes dans $PREFIX"

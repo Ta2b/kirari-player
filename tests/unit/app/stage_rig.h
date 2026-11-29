@@ -27,14 +27,12 @@
 #include "core/ring.h"
 #include "gpu/backend.h"
 #include "gpu/kernel_ops.h"
-#include "gpu/rife_features.h"
-#include "kernels/spec/scene_flow.h"
 #include "kernels/spec/span_tiles.h"
 
 namespace kirari::app::play::test {
 
 // Un moteur nommé par ses entrées et sorties ; l'étage ne fait que l'enfiler.
-class FakeEngine final : public gpu::Engine, public gpu::RifeFeatureHints {
+class FakeEngine final : public gpu::Engine {
  public:
   FakeEngine(std::string name, std::vector<std::string> inputs, std::vector<std::string> outputs)
       : name_(std::move(name)), inputs_(std::move(inputs)), outputs_(std::move(outputs)) {}
@@ -51,8 +49,6 @@ class FakeEngine final : public gpu::Engine, public gpu::RifeFeatureHints {
   void next_pair_follows() override { ++follows_; }
   int times_only() const { return times_only_; }
   int follows() const { return follows_; }
-  void next_rife_features(gpu::RifeFeatureRequest request) override { features_.push_back(request); }
-  const auto& feature_requests() const { return features_; }
   void offer_gmfss_reuse() { gmfss_reuse_ = true; }
   bool next_gmfss_pair(bool follows) override { return gmfss_reuse_ && follows; }
   std::span<const std::string> input_names() const override { return inputs_; }
@@ -78,7 +74,6 @@ class FakeEngine final : public gpu::Engine, public gpu::RifeFeatureHints {
   bool warm_ = false;
   bool gmfss_reuse_ = false;
   int warm_asked_ = 0;
-  std::vector<gpu::RifeFeatureRequest> features_;
   int times_only_ = 0;
   int follows_ = 0;
 };
@@ -125,7 +120,6 @@ class FakeBackend final : public gpu::Backend, public gpu::KernelOps {
   // BackendCaps::ring_targets : warp_blend_ring et les autres écrivent le slot (written()) au lieu
   // d'un tenseur ; faux par défaut.
   void offer_ring_targets(bool on) { ring_targets_ = on; }
-  void offer_layered(bool on) { layered_ = on; }
   // BackendCaps::yuv_targets : write_yuv écrit la cible (yuv_written()) et la signale aussitôt ;
   // faux par défaut.
   void offer_yuv_targets(bool on) { yuv_targets_ = on; }
@@ -184,25 +178,6 @@ class FakeBackend final : public gpu::Backend, public gpu::KernelOps {
   // gpu::KernelOps
   std::expected<void, Refusal> ingest(const DecodedFrame& frame, const gpu::IngestSpec& spec,
                                       const gpu::Tensor& rgb) override;
-  // La composition des calques et de la plaque (layer_stage.h) : au journal seulement.
-  std::expected<void, Refusal> compose_layers(const LayerJob& /*job*/) override {
-    return note("compose_layers");
-  }
-  std::expected<void, Refusal> warp_layered(const LayerJob& job, const gpu::Motion& /*motion*/,
-                                            const gpu::Motion* /*previous*/, float /*t*/, bool /*poses*/,
-                                            bool same_sources) override {
-    if (!layered_) return refuse(RefusalCode::FormatUnsupported, "pas de warp avec calques");
-    return note(same_sources ? "warp_layered reprise" : "warp_layered", job.out.handle);
-  }
-  std::expected<void, Refusal> warp_layered_ring(const LayerJob& /*job*/, const gpu::Motion& /*motion*/,
-                                                 const gpu::Motion* /*previous*/, float /*t*/, bool /*poses*/,
-                                                 bool same_sources, const gpu::RingTarget& ring) override {
-    if (!layered_ || !ring_targets_)
-      return refuse(RefusalCode::FormatUnsupported, "pas de warp avec calques dans le ring");
-    if (ring.sync.signal_value <= ring.sync.wait_value)
-      return refuse(RefusalCode::SequenceOrder, "protocole de ring refusé");
-    return note_ring(same_sources ? "warp_layered_ring reprise" : "warp_layered_ring", ring);
-  }
   // La sortie porte l'image de l'entrée, comme SPAN (l'ancre de la reprise, upscale_reuse.h).
   std::expected<void, Refusal> resample(const gpu::Tensor& in, kernels::Filter filter,
                                         const gpu::Tensor& out) override;
@@ -318,30 +293,6 @@ class FakeBackend final : public gpu::Backend, public gpu::KernelOps {
     push("flow_max_take");
     return value;
   }
-  // La carte de la scène : chaque paire lancée au journal (« scene_flow_start a b »). Jamais relue, sauf avec
-  // offer_still_scene : relue aussitôt, une scène où rien n'est mesuré (ni mouvement, ni changement).
-  void offer_still_scene(bool on) { still_scene_ = on; }
-  std::expected<std::uint64_t, Refusal> scene_flow_start(const gpu::Tensor& a, const gpu::Tensor& b,
-                                                         bool /*restart*/, bool /*guide*/) override {
-    const std::scoped_lock lock(mutex_);
-    const gpu::PairScores ids = scores_of(a, b);
-    push(std::format("scene_flow_start {} {}", ids.left.value, ids.right.value));
-    flow_size_ = {static_cast<int>(a.shape.dims[3]), static_cast<int>(a.shape.dims[2])};
-    return next_ticket_++;
-  }
-  std::expected<std::optional<kernels::SceneFlowTiles>, Refusal> scene_flow_take(
-      std::uint64_t /*ticket*/) override {
-    if (!still_scene_) return std::optional<kernels::SceneFlowTiles>{};
-    const std::scoped_lock lock(mutex_);
-    const int cols = kernels::span_tiles_along(flow_size_.first, kernels::kSceneTileFlowPixels);
-    const int rows = kernels::span_tiles_along(flow_size_.second, kernels::kSceneTileFlowPixels);
-    return kernels::SceneFlowTiles{.flow_width = flow_size_.first,
-                                   .flow_height = flow_size_.second,
-                                   .cols = cols,
-                                   .rows = rows,
-                                   .tiles = std::vector<kernels::SceneTileSums>(
-                                       static_cast<std::size_t>(cols) * static_cast<std::size_t>(rows))};
-  }
   std::size_t pending_flow_tickets() const {
     const std::scoped_lock lock(mutex_);
     return flow_tickets_.size();
@@ -424,11 +375,8 @@ class FakeBackend final : public gpu::Backend, public gpu::KernelOps {
   bool ahead_ = true;
   bool rife_pair_ = false;
   bool ring_targets_ = false;
-  bool layered_ = false;
   bool yuv_targets_ = false;
   bool grade_ = false;
-  std::atomic<bool> still_scene_{false};
-  std::pair<int, int> flow_size_{0, 0};  // l'image de la dernière carte lancée
   std::optional<SourceId> refused_;
   std::string refused_engine_;
 };

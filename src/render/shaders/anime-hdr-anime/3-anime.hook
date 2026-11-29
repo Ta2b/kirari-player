@@ -194,19 +194,9 @@ vec4 hook() {
     float iso = smoothstep(0.05, 0.25, local_pq - area_pq);
     // C41-03 : les seuils ne dependent que des parametres, calcules une fois par Grade::write_params.
     float gate = smoothstep(an_gate_lo, an_gate_hi, local_pq);
-    // Eclats sur les seuls effets (fx_on, render/effect_mask.h) : la passe du masque a pose dans l'alpha ses
-    // deux couches, la part de la marge gardee (keep, codes 0 a 127 sur 255) et l'effet sur (sure, 127 a 255).
-    // Sur un effet sur, la porte s'ouvre plus bas (fx_gate_lo, une lueur de magie a 30 % du blanc) et sur un
-    // ecart plus faible a la zone ; hors effet, rien ne change ici.
-    // Un demi-code de marge de part et d'autre de 127 : « tout garde, aucun effet » relu d'une texture 8 bits
-    // (127 / 255, a l'arrondi pres) ne change aucun pixel.
-    float fx_code = fx_on > 0.5 ? clamp(px.a, 0.0, 1.0) * 255.0 : 127.0;
-    float keep = fx_code > 126.5 ? 1.0 : fx_code / 127.0;
-    float sure = clamp((fx_code - 127.5) / 127.5, 0.0, 1.0);
     // Une lueur vue dans l'image (fx_glow) : un bloc qui domine nettement sa zone (0,20 PQ au-dessus, pleine
-    // a 0,35) monte comme un effet sur. La carte de la scene ne voit que ce qui bouge : une corne lumineuse ou
-    // un halo immobiles n'y sont jamais des effets. La peau reste exclue (gate, plus bas).
-    if (fx_glow > 0.5) sure = max(sure, smoothstep(0.20, 0.35, local_pq - area_pq));
+    // a 0,35) monte comme un effet sur. La peau reste exclue (gate, plus bas).
+    float sure = fx_glow > 0.5 ? smoothstep(0.20, 0.35, local_pq - area_pq) : 0.0;
     if (sure > 0.0) {
         iso = mix(iso, smoothstep(0.02, 0.15, local_pq - area_pq), sure);
         gate = mix(gate, smoothstep(fx_gate_lo, fx_gate_hi, local_pq), sure);
@@ -233,12 +223,8 @@ vec4 hook() {
         float inked = 1.0 - smoothstep(0.004 * white, 0.015 * white, min(lx, ly));
         spark *= (1.0 - skin) * (1.0 - inked);
     }
-    // Hors effet (un ciel, une feuille blanche), une lumiere ne garde que fx_rest de sa montee ; une etincelle
-    // (une etoile, un reflet de 1 a 4 px) garde la sienne. Sans masque, emitter est celui d'aujourd'hui.
-    float lit = iso * gate;
-    float light = lit;
-    if (keep < 1.0) lit *= mix(fx_rest, 1.0, keep);
-    float emitter = max(lit, spark);
+    float light = iso * gate;
+    float emitter = max(light, spark);
     bool late = an_late > 0.5;
     // Hors emetteur (emitter = 0, la plupart des pixels), le gain vaut an_lift : mix(an_lift, x, 0) le rendait
     // deja exactement, le calcul de la montee est saute.
@@ -299,13 +285,11 @@ vec4 hook() {
     float m = max(max(c.r, c.g), c.b);
     if (m > 1e-4) c *= shoulder(m, 0.80 * peak, peak) / m;
     px.rgb = nits_to_pq(c);
-    // Vue de controle du masque (--effect-mask-view) : l'image en gris sombre, les lumieres (la carte des
-    // emetteurs avant le masque) en rouge, les effets surs en vert, la marge retenue (1 - keep) en bleu. Une
-    // lumiere d'effet sort jaune, une lumiere retenue magenta, un decor sans lumiere bleu ; sans masque, ni
-    // vert ni bleu.
+    // Vue de controle (--effect-mask-view) : l'image en gris sombre, les lumieres en rouge, les lueurs
+    // locales en vert. Une lueur sort jaune.
     if (fx_view > 0.5) {
         float g = 0.3 * min(y * an_lift, white);
-        px.rgb = nits_to_pq(vec3(g) + 0.8 * white * vec3(light, sure, 1.0 - keep));
+        px.rgb = nits_to_pq(vec3(g) + 0.8 * white * vec3(light, sure, 0.0));
         px.a = 1.0;
     }
     return px;

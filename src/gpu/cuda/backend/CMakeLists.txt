@@ -1,17 +1,15 @@
 # kirari_backend_tensorrt.so : le backend TensorRT (gpu/backend.h), chargé à l'exécution.
 # Il emporte prepare (constructeur trtexec) et sa propre copie de spdlog ; ses symboles
 # restent cachés, sauf les trois points d'entrée.
-add_library(kirari_backend_tensorrt_kernels STATIC deband_kernels.cu doubt_kernels.cu drba_fused_kernels.cu drba_tail_native.cu drba_coarse_native.cu drba_encoder_batch.cu export_kernels.cu
+add_library(kirari_backend_tensorrt_kernels STATIC deband_kernels.cu drba_fused_kernels.cu drba_tail_native.cu drba_coarse_native.cu drba_encoder_batch.cu export_kernels.cu
   gmflow_attention_net.cu gmflow_backbone_net.cu gmflow_convex_kernels.cu gmflow_convex_net.cu gmflow_global_kernels.cu gmflow_local_kernels.cu
   gmflow_mlp_net.cu gmflow_scale_kernels.cu gmfss_conv_plan.cu gmfss_conv_tune.cu gmfss_kernels.cu gmfss_splat_indexed.cu
-  gmfss_ifnet_native.cu gmfss_native_net.cu gmfss_pair_flow_glue.cu gmfss_pair_native_net.cu layer_kernels.cu rife_fused_kernels.cu rife_kernels.cu
+  gmfss_ifnet_native.cu gmfss_native_net.cu gmfss_pair_flow_glue.cu gmfss_pair_native_net.cu rife_fused_kernels.cu rife_kernels.cu
   rife_native_bench.cu rife_native_finish.cu rife_native_glue.cu rife_native_net.cu rife_native_pick.cu
-  rife_native_weights.cu scene_camera_kernels.cu scene_flow_kernels.cu scene_roundtrip_kernels.cu slice_kernels.cu stats_kernels.cu
+  rife_native_weights.cu slice_kernels.cu stats_kernels.cu
   tfix_blend_kernels.cu tfix_fused_kernels.cu tfix_head.cu tfix_native_net.cu warp_kernels.cu warp_lib.cu)
 target_include_directories(kirari_backend_tensorrt_kernels PRIVATE "${PROJECT_SOURCE_DIR}/src")
 target_link_libraries(kirari_backend_tensorrt_kernels PRIVATE kirari::dep::cudart)
-target_sources(kirari_backend_tensorrt_kernels PRIVATE scene_glow_kernels.cu scene_glow_anchors.cu)
-set_source_files_properties(scene_glow_kernels.cu scene_glow_anchors.cu PROPERTIES COMPILE_OPTIONS "--fmad=false")
 # -lineinfo pour ncu ; ptxas donne les registres de chaque noyau au journal de build, et un
 # débordement de registres en mémoire locale est une erreur (pixel_kernels.cuh) sous Linux, où le
 # PC de référence et la CI le vérifient ; le code de l'appareil est le même sous Windows, où les
@@ -93,19 +91,13 @@ endif()
 add_library(kirari_backend_tensorrt MODULE
   drba_fused_engine.cpp drba_fused_native.cpp entry.cpp fused_graphs.cpp gmflow_pair_flow_net.cpp gmflow_transformer_net.cpp gmfss_fused_engine.cpp gmfss_fused_trial.cpp gmfss_pair_engine.cpp gmfss_pair_trial.cpp gmfss_trial.cpp gpu_timing.cpp host_upload.cpp ring_slot.cpp rife_fused_engine.cpp rife_fused_native.cpp
   rife_native_mix.cpp rife_native_trial.cpp
-  ingest_chroma.cpp nvof_session.cpp scene_camera.cpp scene_flow.cpp scene_roundtrip.cpp shared_activations.cpp span_fp8_check.cpp span_fp8_engine.cpp span_fp8_tiles.cpp tensorrt_backend.cpp tensorrt_doubt.cpp tensorrt_export.cpp tensorrt_kernels.cpp
-  tensorrt_gmfss.cpp tensorrt_gmfss_fused.cpp tensorrt_gmfss_pair.cpp tensorrt_layers.cpp tensorrt_lanes.cpp tensorrt_drba_fused.cpp tensorrt_rife.cpp tensorrt_rife_fused.cpp tensorrt_scene_flow.cpp tensorrt_span_derive.cpp
+  ingest_chroma.cpp shared_activations.cpp span_fp8_check.cpp span_fp8_engine.cpp span_fp8_tiles.cpp tensorrt_backend.cpp tensorrt_export.cpp tensorrt_kernels.cpp
+  tensorrt_gmfss.cpp tensorrt_gmfss_fused.cpp tensorrt_gmfss_pair.cpp tensorrt_lanes.cpp tensorrt_drba_fused.cpp tensorrt_rife.cpp tensorrt_rife_fused.cpp tensorrt_span_derive.cpp
   span_timing.cpp tensorrt_span_fp8.cpp tensorrt_stats.cpp tensorrt_textures.cpp tensorrt_tfix_fused.cpp tensorrt_warp.cpp tfix_fused_engine.cpp tfix_fused_native.cpp
   trt_engine.cpp)
 target_include_directories(kirari_backend_tensorrt PRIVATE "${PROJECT_SOURCE_DIR}/src")
-target_sources(kirari_backend_tensorrt PRIVATE scene_glow.cpp)
-# En-têtes BSD de NVIDIA Optical Flow (nvof_session.cpp) : types et signatures seulement, la bibliothèque vient
-# du pilote ; aucun fichier de NVIDIA n'est livré.
-target_include_directories(kirari_backend_tensorrt SYSTEM PRIVATE "${PROJECT_SOURCE_DIR}/third_party/nvidia-optical-flow")
 target_link_libraries(kirari_backend_tensorrt PRIVATE
-  kirari::gpu kirari::core_os kirari::gpu_span_fp8 kirari::cuda_fused_keys kirari::cuda_native_mix
-  kirari::cuda_rife_mix kirari::prepare kirari::core_log kirari::dep::spdlog
-  kirari_backend_tensorrt_kernels kirari_backend_span_net
+  kirari::gpu kirari::gpu_span_fp8 kirari::cuda_fused_keys kirari::cuda_native_mix kirari::cuda_rife_mix kirari::prepare kirari::core_log kirari::dep::spdlog kirari_backend_tensorrt_kernels kirari_backend_span_net
   kirari::dep::tensorrt CUDA::cuda_driver ${CMAKE_DL_LIBS})
 # Le trtexec du paquet est celui de la configuration : son SHA-256 entre dans le module, qui refuse
 # tout autre fichier posé à côté de lui (P1.21). Le repli sur le trtexec de la machine est réservé

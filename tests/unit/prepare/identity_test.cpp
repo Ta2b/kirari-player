@@ -145,6 +145,9 @@ TEST_CASE("program_key : refus des programmes incomplets", "[prepare][identity]"
                      .runtime = "r",
                      .device = "d"};
   REQUIRE(program_key(base));
+  auto retired = base;
+  retired.format = static_cast<ProgramFormat>(2);  // ancien format Core ML
+  CHECK(test::refusal(program_key(retired)) == RefusalCode::FieldOutOfRange);
   auto without_device = base;
   without_device.device.clear();
   CHECK(test::refusal(program_key(without_device)) == RefusalCode::FieldMissing);

@@ -20,7 +20,6 @@
 #include "media/face_skin.h"
 #include "media/flash_guard.h"
 #include "media/log.h"
-#include "media/probe_flow.h"
 #include "media/shot_probe_steps.h"
 #include "media/shot_rhythm.h"
 #include "media/video_decoder.h"
@@ -34,41 +33,16 @@ namespace {
 // la lecture en ait montré une seconde.
 class Analysis {
  public:
-  // flow : le flux optique de NVIDIA (media/probe_flow.h) ; sans carte NVIDIA, l'analyse comme avant.
-  Analysis(ShotTimeline& timeline, double flash_gain, bool starts_at_cut, bool flow)
+  Analysis(ShotTimeline& timeline, double flash_gain, bool starts_at_cut)
       : timeline_(timeline), cutter_(starts_at_cut) {
     flashes_.set_gain(flash_gain);
-    if (!flow) return;
-    auto opened = ProbeFlow::open();
-    if (opened) {
-      flow_ = std::move(*opened);
-      make_logger()->info("pré-analyse des plans : flux optique NVIDIA en {}x{}", kProbeFlowWidth,
-                          kProbeFlowHeight);
-    } else {
-      make_logger()->info("pré-analyse des plans : sans flux optique NVIDIA ({})", opened.error());
-    }
   }
-  // La mesure de l'image décodée frame, avec son mouvement face à la précédente (le flux) ; la luma de sa
-  // grille est gardée pour son rythme (push, media/shot_rhythm.h).
+  // La luma de la grille de l'image décodée est gardée pour son rythme (push, media/shot_rhythm.h).
   std::expected<ShotFrame, Refusal> measure(const DecodedFrame& frame) {
-    auto measured = measure_frame(frame, &luma_);
-    if (!measured || !flow_) return measured;
-    measured->motion = flow_->push(frame);
-    if (auto failure = flow_->take_failure()) {
-      make_logger()->warn("pré-analyse des plans : flux optique NVIDIA arrêté ({})", *failure);
-      flow_.reset();
-    }
-    return measured;
+    return measure_frame(frame, &luma_);
   }
   void push(ShotFrame frame) {
     frame.rhythm = rhythm_.push(std::move(luma_), kernels::frame_stats::kGridW, kernels::frame_stats::kGridH);
-    if (frame.rhythm && frame.motion) {
-      const ProbeMotion& m = *frame.motion;
-      frame.rhythm = with_flow(
-          *frame.rhythm,
-          {.shift_x = m.shift_x, .shift_y = m.shift_y, .residual = m.residual, .unmatched = m.unmatched},
-          kProbeFlowHeight);
-    }
     if (flashes_.push(frame.pts_us, zone_nits_of(frame))) {
       if (const auto from = flashes_.danger_from())
         timeline_.add_flash({.from_us = *from, .until_us = flashes_.limited_until()});
@@ -84,7 +58,6 @@ class Analysis {
     cutter_ = ShotCutter(starts_at_cut);
     flashes_.reset();
     rhythm_.reset();
-    if (flow_) flow_->forget();
   }
 
  private:
@@ -93,7 +66,6 @@ class Analysis {
   FlashGuard flashes_;
   RhythmProbe rhythm_;
   std::vector<float> luma_;  // la grille de la dernière image mesurée
-  std::unique_ptr<ProbeFlow> flow_;
 };
 
 }  // namespace
@@ -372,7 +344,7 @@ void ShotProbe::State::run(const std::stop_token& stop, std::int64_t start_us) {
 
   // Repart de at_us : le plan en cours est clos là, un nouveau découpage commence (son premier plan n'a pas
   // de vraie coupe devant lui).
-  Analysis analysis(*timeline, options.flash_gain, start_us <= 0, options.flow);
+  Analysis analysis(*timeline, options.flash_gain, start_us <= 0);
   std::int64_t last_pts = start_us;
   std::int64_t last_duration = 0;
   // B42-04 : l'instant de la première image d'un découpage parti du début va à la chronologie.

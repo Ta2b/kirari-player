@@ -293,16 +293,18 @@ TEST_CASE("Index des moteurs : un nom de périphérique de Windows est écarté 
 }
 
 TEST_CASE("Noms des moteurs et des OS : stables et réciproques", "[model_index]") {
-  for (const EngineId id : {EngineId::Vulkan, EngineId::TensorRt, EngineId::Metal}) {
+  for (const EngineId id : {EngineId::Vulkan, EngineId::TensorRt}) {
     CHECK(parse_engine(engine_name(id)) == id);
     CHECK_FALSE(retired_engine(engine_name(id)));
   }
-  for (const char* retired : {"migraphx", "openvino", "directml", "rtx_video_sdk", "maxine_vfx"}) {
+  for (const char* retired : {"migraphx", "openvino", "directml", "rtx_video_sdk", "maxine_vfx", "metal",
+                              "coreml", "zml", "hip", "slang", "triton"}) {
     CHECK_FALSE(parse_engine(retired));
     CHECK(retired_engine(retired));
   }
   CHECK(engine_name(EngineId::TensorRt) == "tensorrt");
   CHECK_FALSE(parse_engine("TensorRT"));
+  CHECK_FALSE(parse_engine("cuda"));  // alias des réglages, pas d'un manifeste
   for (const Os os : {Os::Windows, Os::Linux, Os::MacOs}) CHECK(parse_os(os_name(os)) == os);
 }
 

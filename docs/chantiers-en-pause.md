@@ -2,6 +2,9 @@
 
 On ne relance aucun de ces chantiers sans son accord explicite. Ce qui est déjà fusionné dans main reste en place.
 
+Exception décidée pour la version stable : la carte NVOF, les calques, la plaque de décor, le tri des paires
+et le guide HDR sont retirés du lecteur et conservés sur `dev/nvof`. Les résultats ci-dessous sont historiques.
+
 Repris le 19/11 à 16:35 (Tatoub : « on vise tout ça pour RIFE aussi ») : la suite du RIFE natif (78bfe89 sur `rife/natif`), le GMFlow natif avec attention fondue (#930) et Winograd sur SPAN et GridNet (toujours en dernier). Objectifs et leviers dans la section « Viser les plafonds théoriques » du plan. Le PC sert d'abord aux chantiers dont la porte n'est pas passée.
 
 ## Reprise du 20 novembre

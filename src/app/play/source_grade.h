@@ -11,8 +11,6 @@
 // Ce qui change à l'image : le grade d'une image intermédiaire est le mélange des grades de ses deux sources
 // au lieu du grade de leur mélange ; un réglage changé en pause ne se voit qu'à l'image source suivante ; les
 // paramètres du plan sont ceux de l'écran au moment de l'agrandissement, une image source plus tôt environ.
-// Les éclats sur les seuls effets (effect_book.h) suivent la carte de la scène de chaque source gradée, à son
-// propre masque lissé, et non celui de l'écran.
 // Sortie HDR10 seulement : en SDR, la marge des éclats change à la coupe de plan et doit suivre l'image
 // affichée.
 #pragma once
@@ -27,7 +25,6 @@
 
 #include <libplacebo/colorspace.h>
 
-#include "app/play/effect_book.h"
 #include "core/frame.h"
 #include "core/types.h"
 #include "gpu/kernel_ops.h"
@@ -64,37 +61,16 @@ class SourceGradeShare {
     const std::scoped_lock lock(mutex_);
     return state_.params.has_value();
   }
-  // L'autre sens : le masque des effets des dernières sources gradées, pour le journal d'un instantané. Le
-  // grade avant le warp travaille en avance sur l'écran : l'image montrée retrouve le sien par son pts.
-  void note_effects(const EffectSummary& seen) {
-    const std::scoped_lock lock(mutex_);
-    effects_[next_effect_] = seen;
-    next_effect_ = (next_effect_ + 1) % effects_.size();
-  }
-  // Celui de la source de pts pts_us s'il est encore gardé, sinon le plus récent (son pts le dit).
-  EffectSummary effects(std::int64_t pts_us) const {
-    const std::scoped_lock lock(mutex_);
-    for (const EffectSummary& seen : effects_) {
-      if (pts_us != kNoPts && seen.pts_us == pts_us) return seen;
-    }
-    return effects_[(next_effect_ + effects_.size() - 1) % effects_.size()];
-  }
 
  private:
   mutable std::mutex mutex_;
   SourceGradeState state_;
-  std::array<EffectSummary, 64> effects_{};
-  std::size_t next_effect_ = 0;
 };
 
-// La source gradée : son époque, son pts (le journal de fin dit où voir le masque), et la note des éclats sur
-// les seuls effets de sa paire (EffectBook::for_source) ; rien sans carte, sans --scene-map ou avec
-// --no-effect-highlights.
+// La source gradée : son époque et son pts.
 struct GradedSource {
   std::uint32_t epoch = 0;
   std::int64_t pts_us = kNoPts;
-  std::optional<EffectNote> effects;
-  std::optional<kernels::SceneGlowTiles> glow;
 };
 
 class SourceGrader {

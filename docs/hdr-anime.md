@@ -1,5 +1,8 @@
 # Méthode « HDR anime » (--hdr-anime) : les essais du méga plan
 
+**Version stable :** les passages décrivant une carte de scène ou un guide par NVOF sont historiques. Le grade
+HDR anime et ses lueurs locales, en lecture comme à l'export, restent disponibles indépendamment de NVOF.
+
 La méthode garde les surfaces à un relèvement fixe et ne fait monter que les émetteurs
 (`src/render/shaders/anime-hdr-anime/3-anime.hook`). Chaque étape ci-dessous est un essai en ligne de
 commande ; sans son drapeau, rien ne change.

@@ -1,5 +1,5 @@
 // Les tenseurs d'un runtime dans sa propre mémoire hôte, importée par Vulkan (VK_EXT_external_memory_host) :
-// sur un GPU intégré, le runtime (Core ML, IOSurface) les lit et les écrit sans copie.
+// sur un GPU intégré, le runtime les lit et les écrit sans copie.
 #pragma once
 
 #include <cstdint>
@@ -13,10 +13,6 @@
 #include "gpu/vulkan/compute/context.h"
 
 namespace kirari::gpu::vk {
-
-std::expected<std::unique_ptr<TensorBuffer>, Refusal> device_shared_tensor(
-    VkContext& context, net::Runtime& runtime, TensorType type, const Shape& shape, std::uint64_t bytes,
-    std::shared_ptr<HostViews> views);
 
 // L'alignement des mémoires hôte que l'appareil importe (VK_EXT_external_memory_host activée,
 // minImportedHostPointerAlignment), ou 0 s'il n'en importe pas. Tous systèmes.

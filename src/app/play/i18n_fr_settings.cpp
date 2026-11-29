@@ -163,20 +163,10 @@ constexpr std::array kSettingsPages{
     Entry{"Limit rapid flashes", "Limiter les flashs rapides"},
     Entry{"Skin from faces (test)", "Peau des visages (essai)"},
     Entry{"Enhance local glows", "Renforcer les lueurs locales"},
-    Entry{"Guide moving glows (test)", "Guider les lueurs mobiles (essai)"},
-    Entry{"Confirms moving glows using NVIDIA optical flow when HDR is graded before interpolation.",
-          "Confirme les lueurs mobiles avec le flux optique NVIDIA quand le grade HDR précède "
-          "l’interpolation."},
     Entry{"Gives more room to glows that stand out from their surroundings. Applies to playback "
           "and export.",
           "Donne plus de marge aux lueurs qui ressortent de leur voisinage. S’applique en lecture et à "
           "l’export."},
-    Entry{"Highlight effects using the scene map (test)", "Éclats guidés par la carte de la scène (essai)"},
-    Entry{
-        "Uses the NVIDIA optical-flow scene map to reserve more highlight range for effects "
-        "during playback. Applies when a scene map is available.",
-        "La carte de la scène du flux optique NVIDIA réserve plus de marge aux éclats des effets en lecture, "
-        "quand cette carte est disponible."},
     Entry{"Combined GridNet output (test)", "Sortie GridNet combinée (essai)"},
     Entry{"Combines the last two GridNet convolutions on a verified model. Turning it off "
           "restores the PixelShuffle output path.",
@@ -193,6 +183,14 @@ constexpr std::array kSettingsPages{
           "Écrit les caractéristiques déformées directement dans GridNet sur les NVIDIA RTX 40 "
           "compatibles en 1080p. Décocher rétablit la conversion séparée de leur disposition."},
     Entry{"Native DistilDRBA final block (test)", "Dernier bloc DistilDRBA natif (essai)"},
+    Entry{"Direct CUDA interpolation (test)", "Interpolation CUDA directe (essai)"},
+    Entry{"Loads compatible RIFE, GMFSS and DistilDRBA weights into CUDA kernels without "
+          "building or comparing TensorRT plans. DistilDRBA requires Balanced precision "
+          "and a 1920×1088 model input. In a 1080p video, turn off 720p motion estimation.",
+          "Charge les poids compatibles de RIFE, GMFSS et DistilDRBA dans les noyaux CUDA, "
+          "sans construire ni comparer les plans TensorRT. DistilDRBA demande le cran Équilibre "
+          "et une entrée modèle de 1920×1088. Sur une vidéo 1080p, désactivez l’estimation du mouvement en "
+          "720p."},
     Entry{"Tries the CUDA Winograd final block after a quality and speed check. Turning it off "
           "uses TensorRT for that block.",
           "Essaie le dernier bloc Winograd CUDA après contrôle de la qualité et de la vitesse. "
@@ -202,14 +200,6 @@ constexpr std::array kSettingsPages{
           "Uses up to 127 MiB of extra video memory and keeps the same pixels.",
           "Accélère le warp cubique 4K avec RIFE à partir de ×3 sur les RTX 40. "
           "Utilise jusqu’à 127 Mio de mémoire vidéo supplémentaire et conserve les mêmes pixels."},
-    Entry{"Fused warp and layers (test)", "Warp et calques fusionnés (essai)"},
-    Entry{"Combines motion warping and layer composition on supported NVIDIA GPUs.",
-          "Fusionne le warp de mouvement et la composition des calques sur les GPU NVIDIA compatibles."},
-    Entry{"Protect motion edges with NVIDIA optical flow (test)",
-          "Protéger les contours avec le flux optique NVIDIA (essai)"},
-    Entry{
-        "Checks motion in both directions to protect confirmed edges from camera warping.",
-        "Vérifie le mouvement dans les deux sens pour protéger les contours confirmés du warp de la caméra."},
     Entry{"Sharp1 Performance Winograd (test)", "Sharp1 Performance Winograd (essai)"},
     Entry{"Tries selective Winograd for the verified Sharp1 Performance FP16 model at 1080p. "
           "Turning it off restores direct convolution.",

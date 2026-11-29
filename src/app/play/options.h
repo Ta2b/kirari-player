@@ -158,22 +158,13 @@ struct PlayOptions {
   // (render::steady_hdr).
   bool anime_shots = true;  // par défaut (jugé à l'image)
   // Éclats HDR : les lueurs vues dans l'image montent comme un effet sûr (GradeParams::fx_glow), à l'écran et
-  // à l'export ; --no-effect-highlights les coupe, avec les effets de la carte.
+  // à l'export ; --no-effect-highlights les coupe.
   bool effect_highlights = true;
-  // --effect-highlights (essai) : éclats aussi sur les effets de la carte de la scène (render/effect_mask.h,
-  // NVIDIA). Éteints par défaut pour la première release : la marge des éclats reste alors sur toute
-  // lumière hors des lueurs, comme sans carte.
-  bool map_effects = false;
-  bool guided_glows = false;
-  // --effect-mask-view (essai) : le grade peint le masque au lieu de l'image (lumières en rouge, effets sûrs
-  // en vert, marge retenue en bleu), pour le voir sur un instantané.
+  // --effect-mask-view (essai) : le grade montre les lumières en rouge et lueurs locales en vert.
   bool effect_mask_view = false;
   // La pré-analyse des plans décodée par NVDEC en 256 × 144 (8.8), repli logiciel, par défaut ;
   // --no-probe-nvdec : décodage logiciel.
   bool probe_nvdec = true;
-  // La pré-analyse départage les coupes par le flux optique de NVIDIA (media/probe_flow.h), par défaut ;
-  // --no-probe-flow : la découpe des autres cartes, sans lui.
-  bool probe_flow = true;
   // --profile-dispatches : temps GPU et nombre de dispatchs par shader des réseaux Vulkan, au journal
   // quand un réseau se décharge (BackendInit::profile_dispatches).
   bool profile_dispatches = false;
@@ -245,15 +236,6 @@ struct PlayOptions {
   bool rife_at_slot = false;
   // --span-b-ahead : enfile le SPAN de la source B quand le premier slot de la paire manque.
   bool span_b_ahead = false;
-  bool fused_layers = false;
-  bool nvof_layer_guard = false;
-  // La carte de la scène par le flux optique de NVIDIA (UpscaleSetup::scene_map, scene_map.h), allumée par
-  // défaut pour la caméra, les calques et la plaque de décor ; --no-scene-map (essai) l'éteint. Sans NVOF
-  // (AMD, Intel, avant RTX 30), elle se refuse et rien ne change ; la ligne « carte de la scène » du journal
-  // de fin dit ce qu'elle a fait.
-  bool scene_map = true;
-  bool nvof_roundtrip =
-      false;  // --nvof-roundtrip : mesure du retour de chaque paire, sans l'utiliser au rendu
   // --skip-held : en lecture, un instant identique à l'image affichée n'est ni calculé ni écrit (étapes 4.3
   // à 4.5). Éteint par défaut jusqu'à sa validation sur l'écran.
   bool skip_held = false;
@@ -276,11 +258,6 @@ struct PlayOptions {
   // (chantier 7.9, UpscaleSetup::smooth_drawings) ; pour cette lecture, l'option du menu
   // (PlaySettings::smooth_drawings, settings_for). RIFE mouvement seulement, éteint par défaut.
   bool smooth_drawings = false;
-  // --pair-triage : la carte de la scène (flux optique de NVIDIA) trie les paires de RIFE mouvement et de
-  // GMFSS : dessin tenu copié, paire impossible fondue, zone douteuse fondue par endroits (RIFE), panoramique
-  // pur par le warp de la caméra (GMFSS seul ; UpscaleSetup::pair_triage, rife_triage.h). Sans carte, sans
-  // effet. Éteint par défaut jusqu'à la porte du groupe 3.
-  bool pair_triage = false;
   // Un thread attend l'écriture des slots et réveille main (ring_watcher.h, 6.5), par défaut ;
   // --no-ring-watcher : main sonde l'anneau.
   bool ring_watcher = true;

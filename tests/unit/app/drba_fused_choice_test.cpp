@@ -18,7 +18,7 @@ TEST_CASE("DistilDRBA fusionné : essayé par défaut avec DistilDRBA, avec la r
   PlaySettings off = drba;
   off.drba_fused = false;
   CHECK(drba_fused_declined(off, true) == "réglage éteint");
-  // Un moteur qui ne le fait pas (Vulkan, Core ML…) : le DistilDRBA entier, sans erreur.
+  // Un moteur qui ne le fait pas (Vulkan) : le DistilDRBA entier, sans erreur.
   CHECK(drba_fused_declined(drba, false) == "ce moteur ne le fait pas");
   // Le cran ne se juge plus ici mais sur le modèle trouvé (drba_tier).
   PlaySettings fast = drba;

@@ -224,9 +224,7 @@ std::expected<bool, Refusal> update_stale_engines(PlaceboScreen& screen, PlayerU
                                                   bool& updated) {
   const auto log = log_channel("app");
   for (const core::EnginePackage& package : catalog.packages) {
-    const bool shared_nvidia =
-        package.engine == core::EngineId::TensorRt && chosen(engines, core::EngineId::Cuda);
-    if (!chosen(engines, package.engine) && !shared_nvidia) continue;
+    if (!chosen(engines, package.engine)) continue;
     recover_interrupted_install(catalog, package);
     // C37-02 : la carte du rendu d'aujourd'hui, pas celle de l'installation.
     const std::string arch =

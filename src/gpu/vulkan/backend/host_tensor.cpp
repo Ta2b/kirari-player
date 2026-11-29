@@ -1,5 +1,4 @@
-// Les tenseurs d'un runtime dans sa propre mémoire hôte, importée par Vulkan (host_tensor.h) : IOSurface de
-// Core ML sur un GPU intégré.
+// Les tenseurs d'un runtime dans sa propre mémoire hôte, importée par Vulkan (host_tensor.h).
 #include "gpu/vulkan/backend/host_tensor.h"
 
 #include <algorithm>

@@ -23,8 +23,6 @@ std::string_view format_name(ProgramFormat format) {
       return "onnx-export";
     case ProgramFormat::TensorRt:
       return "tensorrt-plan";
-    case ProgramFormat::CoreMl:
-      return "coreml-program";
   }
   return "";
 }

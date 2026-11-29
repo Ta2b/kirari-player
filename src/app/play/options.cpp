@@ -188,16 +188,12 @@ constexpr Flag kFlags[]{
     {"--no-ring-rgb10a2", &PlayOptions::ring_rgb10a2, false},
     {"--probe-nvdec", &PlayOptions::probe_nvdec, true},
     {"--no-probe-nvdec", &PlayOptions::probe_nvdec, false},
-    {"--no-probe-flow", &PlayOptions::probe_flow, false},
     {"--shot-cuts", &PlayOptions::shot_cuts, true},
     {"--no-shot-cuts", &PlayOptions::shot_cuts, false},  // les coupes de l'interpolation par RIFE seul
     {"--shot-plan", &PlayOptions::shot_plan, true},
     {"--anime-shots", &PlayOptions::anime_shots, true},
     // Le relèvement fixe, la lumière de la scène mesurée en direct.
     {"--no-anime-shots", &PlayOptions::anime_shots, false},
-    {"--effect-highlights", &PlayOptions::map_effects, true},
-    {"--guided-glows", &PlayOptions::guided_glows, true},
-    {"--no-guided-glows", &PlayOptions::guided_glows, false},
     {"--no-effect-highlights", &PlayOptions::effect_highlights, false},
     {"--effect-mask-view", &PlayOptions::effect_mask_view, true},
     {"--no-vrr", &PlayOptions::no_vrr, true},
@@ -229,11 +225,6 @@ constexpr Flag kFlags[]{
     {"--rife-encode-all", &PlayOptions::rife_encode_all, true},
     {"--rife-at-slot", &PlayOptions::rife_at_slot, true},
     {"--span-b-ahead", &PlayOptions::span_b_ahead, true},
-    {"--fused-layers", &PlayOptions::fused_layers, true},
-    {"--scene-map", &PlayOptions::scene_map, true},  // le défaut, gardé pour les anciennes commandes
-    {"--no-scene-map", &PlayOptions::scene_map, false},
-    {"--nvof-roundtrip", &PlayOptions::nvof_roundtrip, true},
-    {"--nvof-layer-guard", &PlayOptions::nvof_layer_guard, true},
     {"--skip-held", &PlayOptions::skip_held, true},
     {"--no-span-reuse", &PlayOptions::span_reuse, false},
     {"--span-tiles", &PlayOptions::span_tiles, true},  // le défaut, gardé pour les anciennes commandes
@@ -242,7 +233,6 @@ constexpr Flag kFlags[]{
     {"--fast-steady", &PlayOptions::fast_steady, true},
     {"--smooth-drawings", &PlayOptions::smooth_drawings, true},
     {"--no-tfix-cache", &PlayOptions::temporal_fix_whole, true},
-    {"--pair-triage", &PlayOptions::pair_triage, true},
     {"--ring-watcher", &PlayOptions::ring_watcher, true},
     {"--no-ring-watcher", &PlayOptions::ring_watcher, false},
     {"--precise-wait", &PlayOptions::precise_wait, true},
@@ -291,10 +281,14 @@ std::expected<void, Refusal> tuning(std::string_view name, std::string_view text
 }
 
 bool set_flag(std::string_view arg, PlayOptions& options) {
+  // Anciennes commandes NVOF acceptées sans effet, sans réglage ni chemin runtime correspondant.
+  constexpr std::string_view kRetiredNvofFlags[]{
+      "--no-probe-flow", "--effect-highlights", "--guided-glows",   "--no-guided-glows",  "--fused-layers",
+      "--scene-map",     "--no-scene-map",      "--nvof-roundtrip", "--nvof-layer-guard", "--pair-triage"};
+  if (std::ranges::find(kRetiredNvofFlags, arg) != std::ranges::end(kRetiredNvofFlags)) return true;
   const auto flag = std::ranges::find(kFlags, arg, &Flag::name);
   if (flag == std::ranges::end(kFlags)) return false;
   options.*(flag->field) = flag->value;
-  if (arg == "--scene-map") options.given.emplace_back(arg);
   return true;
 }
 

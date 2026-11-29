@@ -225,7 +225,6 @@ constexpr prepare::RifeFusedOutput rife_fused_output(bool motion, bool cubic_war
 // le moteur rendu est le fusionné.
 struct DrbaFusedUse {
   bool used = false;
-  bool cuda_direct = false;
   std::string declined;
   std::optional<RefusalCode> refused;  // le fusionné a été essayé et refusé : le code de ce refus (A03-21)
 };
@@ -244,14 +243,6 @@ std::expected<std::optional<std::unique_ptr<gpu::Engine>>, Refusal> prepare_dist
     std::span<const std::filesystem::path> dirs, int work_width, int work_height, int& align,
     PrecisionTier tier = PrecisionTier::Balanced, DrbaFusedUse* fused = nullptr, bool* motion = nullptr,
     bool image_elsewhere = false);
-
-// L'interpolation d'Apple pour des images de travail work_width × work_height, chargée comme RIFE
-// image (plans v2, remplis au multiple de 64) : son modèle (apple_model.h), essayé à la
-// construction par le runtime Core ML. Rien si l'utilisateur ferme la fenêtre. Refus
-// FeatureUnavailable : un autre backend que Core ML ; ceux du modèle et du runtime (macOS avant
-// 15.4, puce ou taille refusées).
-std::expected<std::optional<std::unique_ptr<gpu::Engine>>, Refusal> prepare_apple(
-    Player& p, const gpu::BackendInit& init, gpu::Backend& backend, int work_width, int work_height);
 
 // La lecture du fichier : décodeur du moteur, langues, sortie audio (A16-02) et pistes gardées d'une
 // réouverture.

@@ -29,13 +29,6 @@ std::unexpected<Refusal> cache_refusal(std::string text) {
 
 }  // namespace
 
-std::filesystem::path artifact_lock_path(const std::filesystem::path& artifact) {
-  auto lock = std::filesystem::path(".");
-  lock += artifact.filename();
-  lock += ".key-lock";
-  return artifact.parent_path() / lock;
-}
-
 std::expected<void, Refusal> write_io_names(const std::filesystem::path& artifact,
                                             std::span<const std::string> inputs,
                                             std::span<const std::string> outputs) {
@@ -93,7 +86,7 @@ std::expected<void, Refusal> publish_artifact(const std::filesystem::path& stage
     const std::filesystem::path target =
         final_path.parent_path() / (final_path.filename().string() + name.substr(stem.size()));
     std::error_code error;
-    // Un dossier (cache compilé de Core ML) ne remplace pas un dossier plein : l'ancien part.
+    // Un dossier de cache compilé ne remplace pas un dossier plein : l'ancien part.
     if (std::filesystem::is_directory(file, error) && std::filesystem::exists(target, error))
       std::filesystem::remove_all(target, error);
     std::filesystem::rename(file, target, error);
@@ -140,8 +133,7 @@ std::expected<void, Refusal> copy_converted(const std::byte* from, TensorType fr
                                  .detail = "conversion entre types entiers de tenseurs"});
 }
 
-std::expected<IoNames, Refusal> onnx_io_names(const std::filesystem::path& onnx,
-                                              std::vector<InputShape>* declared) {
+std::expected<IoNames, Refusal> onnx_io_names(const std::filesystem::path& onnx) {
   auto bytes = read_file(onnx);
   if (!bytes) return std::unexpected(bytes.error());
   auto model = ir::onnx::read_onnx(*bytes);
@@ -151,9 +143,7 @@ std::expected<IoNames, Refusal> onnx_io_names(const std::filesystem::path& onnx,
   for (const auto& w : model->graph.initializers) weights.insert(w.name);
   IoNames names;
   for (const auto& v : model->graph.inputs) {
-    if (weights.contains(v.name)) continue;
-    names.inputs.push_back(v.name);
-    if (declared != nullptr) declared->push_back({v.name, v.dims});
+    if (!weights.contains(v.name)) names.inputs.push_back(v.name);
   }
   for (const auto& v : model->graph.outputs) names.outputs.push_back(v.name);
   return names;

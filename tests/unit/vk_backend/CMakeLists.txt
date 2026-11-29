@@ -19,7 +19,6 @@ kirari_add_unit_tests(vk_backend
     family_test.cpp
     host_import_test.cpp
     kernel_ops_test.cpp
-    gmfss_test.cpp
     pan_warp_test.cpp
     kernel_planes_test.cpp
     net_alias_test.cpp
@@ -52,7 +51,7 @@ kirari_add_unit_tests(vk_backend
   MAIN kirari_test_vulkan)
 
 # Sorties de référence par modèle (vendor_runtime_test.cpp) : enregistrées sous le dossier du
-# build, puis comparées à chaque runtime des réseaux que ce build a (Core ML)
+# build, puis comparées au moteur Vulkan.
 # quand son matériel est là. KIRARI_SPAN_MODEL : le vrai SPAN d'AnimeJaNai installé sur le poste,
 # lu en place ; absent, seuls les modèles synthétiques servent.
 set(KIRARI_SPAN_MODEL "${KIRARI_ANIMEJANAI_ONNX_DIR}/2x_AnimeJaNai_HD_V3.1Sharp1_Performance_SPANF3_b5f48_unshuffle_fp16.onnx"
@@ -69,13 +68,6 @@ target_compile_definitions(kirari_vk_backend_tests PRIVATE
   KIRARI_TEST_REFERENCE_DIR="${CMAKE_CURRENT_BINARY_DIR}/reference"
   KIRARI_SPAN_MODEL="${KIRARI_SPAN_MODEL}")
 add_dependencies(kirari_vk_backend_tests kirari_backend_vulkan kirari_vk_backend_fake)
-foreach(vendor IN ITEMS coreml)
-  if(TARGET kirari_${vendor}_rt)
-    string(TOUPPER "${vendor}" upper)
-    target_link_libraries(kirari_vk_backend_tests PRIVATE kirari::${vendor}_rt)
-    target_compile_definitions(kirari_vk_backend_tests PRIVATE KIRARI_TEST_WITH_${upper}=1)
-  endif()
-endforeach()
 
 # Les tests cachés du repli Vulkan sur la vraie carte (B40-02) : RIFE et DistilDRBA fusionnés contre le moteur entier, le
 # profil de RIFE et les sommes des convolutions (`ctest -L gpu`, voir tests/CMakeLists.txt).

@@ -38,7 +38,6 @@ TEST_CASE("Moteurs : RTX 4070 Ti sous Windows", "[engines]") {
   CHECK(has(*trt, Badge::Recommended));
   CHECK(has(*trt, Badge::NvidiaOnly));
 
-  CHECK_FALSE(find(offers, EngineId::Metal));
   CHECK(offers.size() == 2);
 }
 
@@ -56,15 +55,12 @@ TEST_CASE("Moteurs : AMD et Intel passent par Vulkan, seul proposé", "[engines]
   }
 }
 
-TEST_CASE("Moteurs : Mac, Metal inclus et recommandé", "[engines]") {
+TEST_CASE("Moteurs : Mac, Vulkan seul recommandé", "[engines]") {
   SystemInfo system{.os = Os::MacOs, .gpus = {GpuInfo{.vendor = GpuVendor::Apple, .name = "M3"}}};
   auto offers = recommend_engines(system);
-  const EngineOffer* metal = find(offers, EngineId::Metal);
-  REQUIRE(metal);
-  CHECK(metal->delivery == Delivery::Bundled);
-  CHECK(has(*metal, Badge::Recommended));
+  CHECK(offers.size() == 1);
   CHECK_FALSE(find(offers, EngineId::TensorRt));
-  CHECK(has(*find(offers, EngineId::Vulkan), Badge::Compatibility));
+  CHECK(has(*find(offers, EngineId::Vulkan), Badge::Recommended));
 }
 
 TEST_CASE("Moteurs : sans GPU reconnu, Vulkan seul est recommandé", "[engines]") {

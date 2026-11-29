@@ -240,7 +240,7 @@ std::expected<PairScores, Refusal> TensorRtBackend::scores_take(std::uint64_t ti
 }
 
 // La place de l'écart des blocs, prise au premier besoin et reprise à une taille plus grande. Refusée, la
-// mesure se fait sans : count nul, les tuiles de SPAN n'ont que la carte de la scène ; l'erreur est lue
+// mesure se fait sans : count nul, les tuiles de SPAN ne peuvent pas être reprises ; l'erreur est lue
 // ici, sans quoi le cudaGetLastError du lancement suivant la prendrait pour la sienne. cudaFree et
 // cudaFreeHost attendent l'appareil : une copie en vol sur l'ancienne place finit avant.
 void TensorRtBackend::reserve_blocks(PairRead& slot, std::size_t count) {

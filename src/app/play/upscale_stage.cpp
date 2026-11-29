@@ -212,11 +212,10 @@ std::expected<std::uint32_t, Refusal> UpscaleStage::outputs(const DecodedFrame& 
     count_measured(facts);
     mark_pair(frame, facts);
   }
-  // La carte de la scène (scene_pair), puis Smooth (upscale_smooth.cpp), puis calques (layer_stage.h).
-  smooth_advance(frame, scene_pair(frame, facts), on_grid);
+  // Smooth : décisions à partir des mesures de la paire (upscale_smooth.cpp).
+  smooth_advance(frame, facts, on_grid);
   if (auto ok = smooth_decide(frame, spec, facts, on_grid); !ok)
     return std::unexpected(std::move(ok.error()));
-  layers_.arrive(facts, setup_.layers, smooth_first_, smooth_second_);
   // L'image seule si l'interpolation ne tourne pas ; la grille repart alors d'elle.
   outputs_ = 1;
   intermediates_ = 0;
@@ -248,7 +247,8 @@ std::expected<std::uint32_t, Refusal> UpscaleStage::outputs(const DecodedFrame& 
       setup_.live->auto_alive(at_us);
     }
   }
-  uninterpolated_ = triage_.settle(facts, on_grid, runs, smooth_first_);
+  uninterpolated_ =
+      on_grid && !runs && facts.factor > 1 && facts.scores && (pair_cut(facts) || pair_held(facts));
   resync_grids(on_grid && !runs, free_mode, steady);
   if (runs && step) {
     outputs_ = 0;
@@ -389,15 +389,13 @@ std::expected<RingStage::Output, Refusal> UpscaleStage::produce_source(const Dec
   return source_output(pts_us != kNoPts ? pts_us : frame.pts_us, frame.id);
 }
 
-std::expected<void, Refusal> UpscaleStage::interpolate_unspanned(std::uint32_t output, float t,
-                                                                 LayerRingOutput* layer_ring) {
+std::expected<void, Refusal> UpscaleStage::interpolate_unspanned(std::uint32_t output, float t) {
   if (!by_motion() && !drba()) return interpolate_image(t);
   if (drba_motion()) return interpolate_drba_motion(output, false, Target{.tensor = &middle()});
   if (drba()) return interpolate_drba(output);
   const gpu::Tensor& now = rgb_[current_]->tensor();
-  return interpolate_by_motion(
-      output, rgb_[current_ ^ 1U]->tensor(), smooth_first_ ? smooth_b_rgb() : now,
-      Target{.tensor = &middle(), .layer_ring = setup_.engine == nullptr ? layer_ring : nullptr});
+  return interpolate_by_motion(output, rgb_[current_ ^ 1U]->tensor(), smooth_first_ ? smooth_b_rgb() : now,
+                               Target{.tensor = &middle()});
 }
 
 // NOLINTNEXTLINE(readability-function-cognitive-complexity)
@@ -429,16 +427,8 @@ std::expected<RingStage::Output, Refusal> UpscaleStage::produce(const DecodedFra
   use_lane(gpu::Lane::Interpolate);
   next_middle();  // l'autre tampon : SPAN ou l'écriture du ring lit peut-être encore le précédent
   const gpu::RingTarget ring{.slot = &setup_.slots[slot], .sync = sync};
-  // Garde le tenseur en repli. Après SPAN et sans SPAN, le seul consommateur du RGB intermédiaire
-  // est write_slot. La plaque et les chemins qui agrandissent ce RGB ou l'exportent restent séparés.
-  LayerRingOutput layers_out{.target = ring};
-  LayerRingOutput* const layer_ring =
-      setup_.layers.fused && setup_.layers.layers && !setup_.layers.plate_on() && !setup_.yuv_slots
-          ? &layers_out
-          : nullptr;
   if (warps_spanned()) {
-    const Target out =
-        ring_direct_ ? Target{.ring = &ring} : Target{.tensor = &middle_out(), .layer_ring = layer_ring};
+    const Target out = ring_direct_ ? Target{.ring = &ring} : Target{.tensor = &middle_out()};
     if (smooth_first_) {
       if (auto ok = span_smooth_b(); !ok) return std::unexpected(std::move(ok.error()));
     }
@@ -449,7 +439,7 @@ std::expected<RingStage::Output, Refusal> UpscaleStage::produce(const DecodedFra
       return std::unexpected(std::move(ok.error()));
     }
     use_lane(gpu::Lane::Upscale);
-    if (out.tensor != nullptr && !layers_out.written) {
+    if (out.tensor != nullptr) {
       if (auto ok = write_slot(*out.tensor, slot, sync); !ok) return std::unexpected(std::move(ok.error()));
     }
     if (last) previous_ = Previous{.pts_us = frame.pts_us, .id = frame.id, .epoch = frame.epoch};
@@ -468,13 +458,11 @@ std::expected<RingStage::Output, Refusal> UpscaleStage::produce(const DecodedFra
     made.repeated = drba_held_;
     return held_b(made, frame, output);
   }
-  if (auto ok = interpolate_unspanned(output, instant.t, layer_ring); !ok) {
+  if (auto ok = interpolate_unspanned(output, instant.t); !ok) {
     return std::unexpected(std::move(ok.error()));
   }
   use_lane(gpu::Lane::Upscale);
-  if (!layers_out.written) {
-    if (auto ok = finish(middle(), slot, sync); !ok) return std::unexpected(std::move(ok.error()));
-  }
+  if (auto ok = finish(middle(), slot, sync); !ok) return std::unexpected(std::move(ok.error()));
   output_has_source_ = false;
   // ×1,5 : l'image n'est pas sur la grille de cette paire, elle sert seulement de suivante.
   if (last) previous_ = Previous{.pts_us = frame.pts_us, .id = frame.id, .epoch = frame.epoch};

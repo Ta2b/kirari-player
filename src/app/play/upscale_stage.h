@@ -28,13 +28,10 @@
 #include <vector>
 
 #include "app/play/free_engines.h"
-#include "app/play/layer_stage.h"
 #include "app/play/live_settings.h"
 #include "app/play/pipeline.h"
 #include "app/play/rife_plan.h"
-#include "app/play/rife_triage.h"
 #include "app/play/ring_stage.h"
-#include "app/play/scene_map.h"
 #include "app/play/shot_plan.h"
 #include "app/play/source_grade.h"
 #include "app/play/temporal_window.h"
@@ -136,21 +133,16 @@ struct UpscaleSetup {
   // gardées ; l'étage lit alors jusqu'à kSmoothMaxHold - 1 images en avance (frames_ahead). Une tenue plus
   // longue, ou coupée, garde le rythme des sources.
   bool smooth_drawings = false;
-  GmfssSetup gmfss;   // GMFSS Fortuna Union (upscale_gmfss.cpp) : avec rife_motion, ou seul
-  LayerSetup layers;  // l'interpolation par calques et la plaque de décor (layer_stage.h)
+  GmfssSetup gmfss;  // GMFSS Fortuna Union (upscale_gmfss.cpp) : avec rife_motion, ou seul
   // Le filtre qui lit les images au warp de la variante mouvement de RIFE (PlaySettings::cubic_warp).
   kernels::RifeWarp warp = kernels::RifeWarp::Bilinear;
-  bool pan_lock = false;     // mouvement d'ensemble au même warp (PlaySettings::pan_lock, spec/warp_pan.h)
-  bool pair_triage = false;  // --pair-triage : la carte de la scène trie les paires (rife_triage.h)
+  bool pan_lock = false;  // mouvement d'ensemble au même warp (PlaySettings::pan_lock, spec/warp_pan.h)
   std::vector<RingSlotDesc> slots;  // ring de render, à la taille de sortie de SPAN
   // Le grade avant le warp (source_grade.h) : chaque source gradée une fois, à sa sortie de SPAN quand le
   // warp le suit, ou sur sa copie sans SPAN (warps_spanned) ; nullptr : l'écran grade chaque image affichée.
   std::shared_ptr<SourceGrader> grader;
   // Export par puits CUDA : les images de l'encodeur derrière les slots, par write_yuv ; nullptr : le ring.
   std::shared_ptr<const YuvSlots> yuv_slots;
-  bool scene_map = false;  // --scene-map : la carte de la scène par NVOF (scene_map.h), PairFacts::scene
-  bool nvof_roundtrip = false;
-  bool guided_glows = false;
 };
 
 class UpscaleStage final : public RingStage {
@@ -181,13 +173,11 @@ class UpscaleStage final : public RingStage {
                                          std::uint64_t wait_value, std::uint64_t signal_value) override;
   std::expected<Output, Refusal> produce_source(const DecodedFrame& frame, std::int64_t pts_us,
                                                 std::uint32_t slot, const gpu::RingWrite& sync);
-  std::expected<void, Refusal> interpolate_unspanned(std::uint32_t output, float t,
-                                                     LayerRingOutput* layer_ring);
+  std::expected<void, Refusal> interpolate_unspanned(std::uint32_t output, float t);
   // Où va une image intermédiaire : un tenseur, ou directement le slot du ring (ring_direct_).
   struct Target {
     const gpu::Tensor* tensor = nullptr;
     const gpu::RingTarget* ring = nullptr;
-    LayerRingOutput* layer_ring = nullptr;  // sinon tensor reste la cible du warp avec calques
   };
   // Image intermédiaire output + 1 sur outputs_ par le mouvement de rife_motion, de a et b dans out
   // (les trois à une taille : celle de travail, ou de sortie après SPAN).
@@ -198,10 +188,9 @@ class UpscaleStage final : public RingStage {
   std::expected<void, Refusal> interpolate_direct(std::uint32_t output, float t, const gpu::Motion& other,
                                                   const gpu::Tensor& a, const gpu::Tensor& b,
                                                   const Target& out);
-  // warp_blend et warp_blend_poses vers out (KernelOps, ou leurs variantes _ring). layered : a et b sont la
-  // paire de la carte, dans l'ordre, et t son instant (RIFE mouvement) ; ses calques s'y composent.
+  // warp_blend et warp_blend_poses vers out (KernelOps, ou leurs variantes _ring).
   std::expected<void, Refusal> blend(const gpu::Tensor& a, const gpu::Tensor& b, const gpu::Motion& motion,
-                                     float t, const Target& out, bool layered = false);
+                                     float t, const Target& out);
   std::expected<void, Refusal> blend_poses(const gpu::Tensor& a, const gpu::Tensor& b,
                                            const gpu::Motion& motion, const gpu::Motion* previous, float t,
                                            const Target& out);
@@ -240,7 +229,6 @@ class UpscaleStage final : public RingStage {
   void count_free(const PairFacts& facts, int written, bool source_only);
   // Débogage des paires (pair_marks.h) : (previous_, frame) tenue ou coupée, au journal (Stats)
   void mark_pair(const DecodedFrame& frame, const PairFacts& facts);
-  PairFacts& scene_pair(const DecodedFrame& frame, PairFacts& facts);  // facts.scene (upscale_ahead.cpp)
   kernels::RifeGeometry drba_geometry() const;  // où DistilDRBA estime : la taille de RIFE
   std::expected<gpu::PairScores, Refusal> drba_scores(const DecodedFrame& frame);
   std::expected<void, Refusal> drba_next(const DecodedFrame& frame, const gpu::IngestSpec& spec,
@@ -342,7 +330,6 @@ class UpscaleStage final : public RingStage {
     source_serial_[current_] = ++serials_;
     gmfss_.pair_ready = false;  // GMFSS : la paire et ses clés sont à refaire
     gmfss_.keys_made = 0;
-    gmfss_.camera_ready = false;
   }
   std::uint64_t serials_ = 0;
   // Les images de chaque tampon de rife_ins_ par leur numéro, A puis B ; 0 pour une image qui n'est pas une
@@ -436,13 +423,6 @@ class UpscaleStage final : public RingStage {
     std::uint32_t epoch = 0;
   };
   std::optional<Previous> previous_;
-  struct GlowDestination {
-    SourceId left;
-    Previous right;
-  };
-  std::optional<GlowDestination> glow_destination_;
-  bool wants_source_glow(const DecodedFrame& frame) const;
-  std::optional<kernels::SceneGlowTiles> take_source_glow(gpu::KernelOps& ops, const Previous& source);
   // Les sorties de l'image en cours, dans l'ordre : instants de la grille, t = 1 pour l'image.
   struct Instant {
     float t = 1.0F;
@@ -462,7 +442,6 @@ class UpscaleStage final : public RingStage {
   std::uint32_t outputs_ = 1;
   std::uint32_t intermediates_ = 0;  // celles qui sont interpolées
   bool uninterpolated_ = false;      // la paire courante, laissée sans interpolation à dessein
-  mutable RifeTriage triage_;        // le tri de la paire par la carte, lu par les warps (blend)
   // Débandage avant SPAN (KernelOps::deband) : voulu quand le grade tourne, avec SPAN, DistilDRBA compris
   // (A09-07) ; deband_op_ tombe si le backend ne l'a pas, et l'écran garde alors le sien.
   bool deband_op_ = true;
@@ -538,7 +517,6 @@ class UpscaleStage final : public RingStage {
   // GMFSS (upscale_gmfss.cpp) : ses tenseurs ; la paire forte qui prend le mélange ; l'image à t du mélange
   // (M, ou RIFE sur la demi-paire puis le warp) ; GMFSS seul, l'image à t dans middle().
   GmfssBuffers gmfss_;
-  LayerStage layers_;  // calques et plaque de décor (layer_stage.h)
   bool gmfss_only() const { return setup_.gmfss.use == GmfssUse::Only; }
   std::expected<void, Refusal> allocate_gmfss();
   bool gmfss_pair() const;
@@ -772,7 +750,6 @@ class UpscaleStage final : public RingStage {
   };
   HostWaits scores_waits_;  // relecture des mesures de la paire (scores_now, scores_take)
   HostWaits motion_waits_;  // relecture du mouvement maximal du milieu (flow_max_take, flow_max_now)
-  SceneMap scene_{false};   // la carte de la scène (scene_map.h)
 };
 
 }  // namespace kirari::app::play

@@ -317,12 +317,9 @@ void read_experimental(const toml::table& root, ExperimentalSettings& t,
   reads.push_back(read(table, "experimental", "gmflow_fast", t.gmflow_fast));
   reads.push_back(read(table, "experimental", "gmfss_direct_splats", t.gmfss_direct_splats));
   reads.push_back(read(table, "experimental", "packed_warp", t.packed_warp));
-  reads.push_back(read(table, "experimental", "fused_layers", t.fused_layers));
-  reads.push_back(read(table, "experimental", "nvof_layer_guard", t.nvof_layer_guard));
+  // Les anciens essais NVOF sont ignorés en version stable.
   reads.push_back(read(table, "experimental", "span_fp8_native_blocks", t.span_fp8_native_blocks));
   reads.push_back(read(table, "experimental", "effect_glow", t.effect_glow));
-  reads.push_back(read(table, "experimental", "map_effects", t.map_effects));
-  reads.push_back(read(table, "experimental", "guided_glows", t.guided_glows));
 }
 
 // La table [image] : l'agrandissement et la stabilisation temporelle.
@@ -371,8 +368,7 @@ std::expected<PlaySettings, Refusal> settings_from_table(const toml::table& root
     reads.push_back(read(*interpolation, "interpolation", "model", s.rife_model));
     reads.push_back(read(*interpolation, "interpolation", "keep_poses", s.keep_poses));
     reads.push_back(read(*interpolation, "interpolation", "smooth_drawings", s.smooth_drawings));
-    reads.push_back(read(*interpolation, "interpolation", "layers", s.layers));
-    reads.push_back(read(*interpolation, "interpolation", "background_plate", s.background_plate));
+    // layers et background_plate : expériences NVOF, clés retirées.
     read_motion_trials(*interpolation, s, reads);
     reads.push_back(read(*interpolation, "interpolation", "rife_fused", s.rife_fused));
     reads.push_back(read(*interpolation, "interpolation", "cubic_warp", s.cubic_warp));

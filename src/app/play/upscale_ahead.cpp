@@ -10,7 +10,6 @@
 #include <memory>
 #include <utility>
 
-#include "app/play/effect_book.h"
 #include "app/play/pair_marks.h"
 #include "app/play/upscale_stage.h"
 #include "core/log.h"
@@ -117,11 +116,6 @@ std::expected<void, Refusal> UpscaleStage::look_ahead(const DecodedFrame& frame,
   ahead_.epoch = after->epoch;
   ahead_.reduce = spec.reduce;
   ahead_.ticket = 0;
-  // La carte de (frame, after), relue quand after sera l'image en cours (scene_map.h) ; jamais d'une époque à
-  // l'autre.
-  if (after->epoch == frame.epoch)
-    scene_.start(ops, rgb_[current_]->tensor(), ahead_.rgb->tensor(), frame.id, after->id, frame.epoch,
-                 wants_source_glow(frame) && wants_source_glow(*after));
   if (!ahead_scores_ || !(always_scores || reuse_.measures_pairs() || next_pair_measured())) return {};
   const gpu::Tensor& next_source = ahead_.small ? ahead_.small->tensor() : ahead_.rgb->tensor();
   auto ticket = ops.scores_start(rife_source(current_), next_source);
@@ -191,9 +185,6 @@ constexpr std::uint64_t kDisagreementsLogged = 100;  // désaccords écrits au j
 // 8.7 : les plans de la pré-analyse décident quand ils couvrent la paire ; RIFE ne fait que signaler, et ne
 // l'emporte sur « même plan » que par une coupe isolée (CutBurst, rife_plan.h).
 void UpscaleStage::judge_cuts(const DecodedFrame& frame, PairFacts& facts) {
-  // Tri des paires (rife_triage.h) : RIFE et GMFSS (seul : par la caméra ; le mélange : sans clé sur une
-  // paire fondue), pas DistilDRBA (une image de retard : le warp ne lit pas la paire triée ici).
-  facts.flow_triage = setup_.pair_triage && !drba();
   if (!setup_.live || !previous_ || !facts.scores || previous_->pts_us == kNoPts || frame.pts_us == kNoPts)
     return;
   facts.known_cut = setup_.live->cuts().cut_between(previous_->pts_us, frame.pts_us);
@@ -255,80 +246,6 @@ void UpscaleStage::mark_pair(const DecodedFrame& frame, const PairFacts& facts) 
                       .verdict = cut ? PairVerdict::Cut : PairVerdict::Held};
   setup_.live->pair_marks().add(mark);
   log_channel("gpu")->info("{}", pair_mark_line(mark, *facts.scores, facts.known_cut, useful_area_));
-}
-
-namespace {
-
-// Une coupe remet le masque au neutre même si le flux n'est pas prêt. Sans coupe ni carte pour la paire,
-// celle qui finit sur left peut servir pendant une image, le temps que le flux suivant arrive.
-void note_effects(LiveSettings& live, const SceneMap& map, SourceId left, std::int64_t from_us,
-                  const DecodedFrame& b, const PairFacts& facts, int width, int height, bool cut) {
-  if (!live.effect_highlights() || !facts.same_epoch || from_us == kNoPts || b.pts_us == kNoPts) return;
-  const kernels::SceneMotion* scene = facts.scene ? &*facts.scene : nullptr;
-  if (scene == nullptr && map.latest() && map.latest()->right == left) scene = &map.latest()->motion;
-  if (!cut && scene == nullptr) return;
-  render::EffectTiles tiles;
-  if (cut) {
-    tiles.cut = true;
-    tiles.span_us = facts.gap_us;
-  } else {
-    tiles = effect_tiles_of(*scene, width, height, facts.gap_us, cut);
-  }
-  live.effect_book().add(EffectNote{.epoch = b.epoch,
-                                    .from_us = from_us,
-                                    .to_us = b.pts_us,
-                                    .tiles = std::make_shared<const render::EffectTiles>(std::move(tiles))});
-}
-
-}  // namespace
-
-// La carte de la scène de la paire (previous_, frame), lancée en avance avec RIFE et GMFSS (look_ahead) et
-// avec DistilDRBA (drba_next). Sinon (sans interpolation, image suivante pas encore décodée), la paire est
-// lancée ici et sa carte n'arrive qu'à l'image suivante (SceneMap::latest) ; rgb_[current_ ^ 1U] tient alors
-// previous_ dans les trois cas (next_source, take_ahead, drba_arrive). D'une époque à l'autre : ni carte ni
-// lancement.
-PairFacts& UpscaleStage::scene_pair(const DecodedFrame& frame, PairFacts& facts) {
-  glow_destination_.reset();
-  if (!scene_.on() || !previous_ || !facts.same_epoch) return facts;
-  gpu::KernelOps& ops = *setup_.backend->kernels();
-  // La paire enjambe une coupe : sa carte ne dit rien, la suivante repart sans indices.
-  const bool cut = pair_cut(facts);
-  if (cut) scene_.cut(previous_->id, frame.id, frame.epoch);
-  facts.scene = scene_.for_pair(ops, previous_->id, frame.id, frame.epoch);
-  if (wants_source_glow(frame) && !cut && facts.scene && !facts.scene->cut_likely && !facts.scene->fade &&
-      previous_->pts_us != kNoPts && frame.pts_us != kNoPts && previous_->pts_us < frame.pts_us) {
-    glow_destination_ = GlowDestination{previous_->id, Previous{frame.pts_us, frame.id, frame.epoch}};
-  }
-  if (setup_.live != nullptr) {
-    note_effects(*setup_.live, scene_, previous_->id, previous_->pts_us, frame, facts,
-                 setup_.work_width > 0 ? setup_.work_width : setup_.source_width,
-                 setup_.work_height > 0 ? setup_.work_height : setup_.source_height, cut);
-  }
-  // Avec l'image suivante déjà là, look_ahead ou drba_next lance (frame, suivante) plus loin dans cette
-  // image : lancer aussi (previous_, frame) en retard, pour latest() seulement, prendrait NVOF à la paire à
-  // l'heure (passage 9 : 460 paires sautées sur 473, chacune lancée en retard faisant sauter la suivante).
-  const DecodedFrame* after = looks_ahead() || drba() ? next() : nullptr;
-  const bool ahead_due = after != nullptr && after->epoch == frame.epoch &&
-                         after->width == setup_.source_width && after->height == setup_.source_height;
-  if (!ahead_due && !scene_.started(previous_->id, frame.id, frame.epoch)) {
-    scene_.start(ops, rgb_[current_ ^ 1U]->tensor(), rgb_[current_]->tensor(), previous_->id, frame.id,
-                 frame.epoch);
-  }
-  return facts;
-}
-
-bool UpscaleStage::wants_source_glow(const DecodedFrame& frame) const {
-  return setup_.guided_glows && setup_.grader && !setup_.yuv_slots && warps_spanned() &&
-         frame.color.primaries == Primaries::Bt709 && frame.color.transfer == Transfer::Bt1886 &&
-         frame.pts_us != kNoPts && setup_.grader->available();
-}
-
-std::optional<kernels::SceneGlowTiles> UpscaleStage::take_source_glow(gpu::KernelOps& ops,
-                                                                      const Previous& source) {
-  if (!glow_destination_ || source.id != glow_destination_->right.id ||
-      source.epoch != glow_destination_->right.epoch || source.pts_us != glow_destination_->right.pts_us)
-    return std::nullopt;
-  return scene_.glow_for_pair(ops, glow_destination_->left, source.id, source.epoch);
 }
 
 }  // namespace kirari::app::play

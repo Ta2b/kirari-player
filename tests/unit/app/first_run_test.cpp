@@ -63,16 +63,12 @@ TEST_CASE("Une RTX de 12 Go : TensorRT coché, profil 1", "[app][first_run]") {
   const FirstRunView view = first_run_view(kRtx, kHere);
   const EngineRow* vulkan = row_of(view, core::EngineId::Vulkan);
   const EngineRow* tensorrt = row_of(view, core::EngineId::TensorRt);
-  const EngineRow* cuda = row_of(view, core::EngineId::Cuda);
   REQUIRE(vulkan != nullptr);
   REQUIRE(tensorrt != nullptr);
-  REQUIRE(cuda != nullptr);
   CHECK(vulkan->chosen);
   CHECK(tensorrt->chosen);
   CHECK(std::ranges::contains(tensorrt->offer.badges, core::Badge::Recommended));
-  CHECK(cuda->usable);
-  CHECK_FALSE(cuda->chosen);
-  CHECK(view.engines.size() == 3);
+  CHECK(view.engines.size() == 2);  // Vulkan et TensorRT seulement
 }
 
 TEST_CASE("Sous Windows, TensorRT coché, sans offre DirectML", "[app][first_run]") {
@@ -83,29 +79,17 @@ TEST_CASE("Sous Windows, TensorRT coché, sans offre DirectML", "[app][first_run
   const EngineRow* tensorrt = row_of(view, core::EngineId::TensorRt);
   REQUIRE(tensorrt != nullptr);
   CHECK(tensorrt->chosen);
-  const EngineRow* cuda = row_of(view, core::EngineId::Cuda);
-  REQUIRE(cuda != nullptr);
-  CHECK(cuda->usable);
-  CHECK(view.engines.size() == 3);
+  CHECK(view.engines.size() == 2);
 }
 
-TEST_CASE("Sur Mac, Core ML est livré et coché, sans moteur NVIDIA ni AMD", "[app][first_run]") {
+TEST_CASE("Sur Mac, seul Vulkan est proposé", "[app][first_run]") {
   kirari::app::play::FrenchUi french;
   const GpuFacts m2{.name = "Apple M2", .vendor = GpuVendor::Apple, .vram_bytes = 16 * kGiB};
-  const FirstRunView view = first_run_view(m2, EnginesHere{.os = core::Os::MacOs, .coreml = true});
-  const EngineRow* coreml = row_of(view, core::EngineId::Metal);
-  REQUIRE(coreml != nullptr);
-  CHECK(coreml->usable);
-  CHECK(coreml->chosen);
-  CHECK(row_of(view, core::EngineId::TensorRt) == nullptr);
-  CHECK(view.engines.size() == 2);  // Vulkan et Core ML
-
-  // Un paquet sans le backend Core ML ne le coche pas.
-  const FirstRunView bare = first_run_view(m2, EnginesHere{.os = core::Os::MacOs});
-  const EngineRow* missing = row_of(bare, core::EngineId::Metal);
-  REQUIRE(missing != nullptr);
-  CHECK_FALSE(missing->chosen);
-  CHECK(missing->status == "absent de ce paquet");
+  const FirstRunView view = first_run_view(m2, EnginesHere{.os = core::Os::MacOs});
+  REQUIRE(view.engines.size() == 1);
+  CHECK(view.engines.front().offer.id == core::EngineId::Vulkan);
+  CHECK(view.engines.front().chosen);
+  CHECK(view.engines.front().usable);
 }
 
 TEST_CASE("Unités matricielles AMD : RDNA3 et RDNA4 seulement", "[app][first_run]") {
@@ -193,16 +177,19 @@ TEST_CASE("TensorRT n'est essayé que s'il a été choisi", "[app][first_run]") 
   CHECK(backends_within(candidates, both).size() == 2);
 }
 
-TEST_CASE("Core ML n'est essayé que choisi", "[app][first_run]") {
+TEST_CASE("Les moteurs retirés ne sont jamais essayés", "[app][first_run]") {
   kirari::app::play::FrenchUi french;
   core::Settings settings;
   settings.chosen_engines = {core::EngineId::Vulkan};
-  // Core ML est le moteur Metal de l'écran (Mac).
-  const std::array<std::filesystem::path, 2> mac{"base/kirari_backend_coreml.so",
-                                                 "base/kirari_backend_vulkan.so"};
-  CHECK(backends_within(mac, settings).size() == 1);
-  settings.chosen_engines.push_back(core::EngineId::Metal);
-  CHECK(backends_within(mac, settings).size() == 2);
+  const std::array<std::filesystem::path, 5> candidates{
+      "base/kirari_backend_coreml.so", "base/kirari_backend_cuda.so", "base/kirari_backend_zml.so",
+      "base/kirari_backend_vulkan.so", "base/kirari_backend_tensorrt.so"};
+  CHECK(backends_within(candidates, settings).size() == 1);
+  settings.chosen_engines.push_back(core::EngineId::TensorRt);
+  const auto selected = backends_within(candidates, settings);
+  REQUIRE(selected.size() == 2);
+  CHECK(selected[0].filename() == "kirari_backend_vulkan.so");
+  CHECK(selected[1].filename() == "kirari_backend_tensorrt.so");
 }
 
 TEST_CASE("Moteur à télécharger : licence acceptée avant tout choix", "[app][first_run]") {

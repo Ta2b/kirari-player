@@ -17,12 +17,8 @@ constexpr std::array kExperimentalFlags{
     ExperimentalFlag{&PlayOptions::gmflow_fast, &ExperimentalSettings::gmflow_fast},
     ExperimentalFlag{&PlayOptions::gmfss_direct_splats, &ExperimentalSettings::gmfss_direct_splats},
     ExperimentalFlag{&PlayOptions::packed_warp, &ExperimentalSettings::packed_warp},
-    ExperimentalFlag{&PlayOptions::fused_layers, &ExperimentalSettings::fused_layers},
-    ExperimentalFlag{&PlayOptions::nvof_layer_guard, &ExperimentalSettings::nvof_layer_guard},
     ExperimentalFlag{&PlayOptions::span_fp8_native_blocks, &ExperimentalSettings::span_fp8_native_blocks},
     ExperimentalFlag{&PlayOptions::effect_highlights, &ExperimentalSettings::effect_glow, false},
-    ExperimentalFlag{&PlayOptions::map_effects, &ExperimentalSettings::map_effects},
-    ExperimentalFlag{&PlayOptions::guided_glows, &ExperimentalSettings::guided_glows},
 };
 
 }  // namespace

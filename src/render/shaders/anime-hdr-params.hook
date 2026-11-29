@@ -253,26 +253,12 @@
 //!MAXIMUM 10000.0
 1000.0
 
-//!PARAM fx_on
-//!DESC 1 = l'alpha de l'image porte le masque des effets (render/effect_mask.h, deux couches) : la marge des eclats suit les effets
-//!TYPE float
-//!MINIMUM 0.0
-//!MAXIMUM 1.0
-0.0
-
 //!PARAM fx_glow
 //!DESC 1 = une lueur vue dans l'image (bloc nettement au-dessus de sa zone) monte comme un effet sur, sans la carte de la scene
 //!TYPE float
 //!MINIMUM 0.0
 //!MAXIMUM 1.0
 0.0
-
-//!PARAM fx_rest
-//!DESC Masque des effets : la part de la montee qu'une lumiere hors effet garde (1 = toutes, le grade sans masque)
-//!TYPE float
-//!MINIMUM 0.0
-//!MAXIMUM 1.0
-0.4
 
 //!PARAM fx_gain
 //!DESC Masque des effets : montee en plus sur un effet sur (0,5 = une fois et demie celle du grade)
@@ -296,7 +282,7 @@
 0.5
 
 //!PARAM fx_view
-//!DESC 1 = vue du masque des effets (--effect-mask-view) : lumieres en rouge, effets surs en vert, marge retenue en bleu
+//!DESC 1 = vue des lumieres et lueurs (--effect-mask-view) : lumieres en rouge, lueurs en vert
 //!TYPE float
 //!MINIMUM 0.0
 //!MAXIMUM 1.0

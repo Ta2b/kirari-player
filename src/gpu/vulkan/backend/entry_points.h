@@ -1,5 +1,5 @@
 // Points d'entrée extern "C" d'une bibliothèque de backend bâtie sur VulkanBackend
-// (gpu/backend.h) : kirari_backend_vulkan, et kirari_backend_coreml dont les réseaux passent par Core ML.
+// (gpu/backend.h) : kirari_backend_vulkan.
 // Aucune exception ne traverse la frontière : le backend rendu est enveloppé par GuardedBackend
 // (gpu/guarded_backend.h), une exception interne devient un refus nommé. Les canaux de la bibliothèque
 // (core/log.h) vont au rappel BackendInit::log ; avec plusieurs backends créés, le dernier rappel reçoit

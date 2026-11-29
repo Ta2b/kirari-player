@@ -1,8 +1,7 @@
 // Le fil des étapes différées d'un réseau confié à un runtime de l'hôte (RuntimeNet::run_deferred) :
 // dans l'ordre des appels, ready (l'attente des entrées sur la timeline Vulkan), le calcul, done
 // (le signal de l'étape). Le fil du lecteur n'attend plus le réseau : le runtime calcule pendant
-// que le GPU fait le reste de la chaîne. Partagé par les réseaux d'ONNX Runtime de Core ML
-// (gpu/coreml) et par l'interpolation d'Apple.
+// que le GPU fait le reste de la chaîne. Le contrat est vérifié avec un runtime factice.
 #pragma once
 
 #include <cstddef>
@@ -27,7 +26,7 @@ class DeferredSteps {
   using Compute = std::function<std::expected<void, Refusal>(std::span<const HostBinding> inputs,
                                                              std::span<const HostBinding> outputs)>;
   // compute calcule une étape sur le fil thread (son nom), lancé à la première ; runtime nomme le
-  // runtime dans les refus (« Core ML »).
+  // runtime dans les refus.
   DeferredSteps(std::string thread, std::string runtime, Compute compute)
       : thread_(std::move(thread)), runtime_(std::move(runtime)), compute_(std::move(compute)) {}
   DeferredSteps(const DeferredSteps&) = delete;

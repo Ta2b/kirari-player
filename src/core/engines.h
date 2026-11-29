@@ -39,12 +39,6 @@ struct SystemInfo {
 enum class EngineId : std::uint8_t {
   Vulkan,
   TensorRt,
-  Metal,
-  Zml,
-  Hip,
-  Slang,
-  Triton,
-  Cuda,
 };
 
 enum class Delivery : std::uint8_t {
@@ -63,11 +57,9 @@ enum class Badge : std::uint8_t {
   LinuxOnly,
 };
 
-// Les moteurs que le lecteur propose, installe et ouvre : Vulkan, TensorRT et Core ML. MIGraphX et OpenVINO
-// sont retirés des sources (P5.1, ADR 0012), DirectML n'a jamais eu de backend : leurs noms, encore écrits
-// dans un ancien settings.toml, un ancien index ou une ancienne bibliothèque, sont reconnus et écartés
-// sans bruit (retired_engine, model_index.h). Tout GPU qui n'est pas NVIDIA passe par Vulkan, le seul chemin
-// mesuré fiable et rapide sur AMD et Intel (docs/moteurs.md).
+// Vulkan, livré partout, et TensorRT, le moteur NVIDIA hybride avec nos noyaux CUDA.
+// Les anciens moteurs sont reconnus et écartés sans bruit (retired_engine, model_index.h).
+// Tout GPU hors RTX passe par Vulkan (docs/moteurs.md).
 
 // Pourquoi une ligne est présélectionnée, proposée ou grisée.
 enum class Reason : std::uint8_t {

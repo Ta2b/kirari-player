@@ -121,21 +121,6 @@ class GuardedKernelOps final : public KernelOps {
   std::expected<void, Refusal> gmfss_still(const StillJob& job) override {
     return guarded_detail::call("gmfss_still", [&] { return in_->gmfss_still(job); });
   }
-  std::expected<void, Refusal> compose_layers(const LayerJob& job) override {
-    return guarded_detail::call("compose_layers", [&] { return in_->compose_layers(job); });
-  }
-  std::expected<void, Refusal> warp_layered(const LayerJob& job, const Motion& motion, const Motion* previous,
-                                            float t, bool poses, bool same_sources) override {
-    return guarded_detail::call(
-        "warp_layered", [&] { return in_->warp_layered(job, motion, previous, t, poses, same_sources); });
-  }
-  std::expected<void, Refusal> warp_layered_ring(const LayerJob& job, const Motion& motion,
-                                                 const Motion* previous, float t, bool poses,
-                                                 bool same_sources, const RingTarget& ring) override {
-    return guarded_detail::call("warp_layered_ring", [&] {
-      return in_->warp_layered_ring(job, motion, previous, t, poses, same_sources, ring);
-    });
-  }
   std::expected<void, Refusal> rife_pair(const Tensor& a, const Tensor& b, float t,
                                          const Tensor& input) override {
     return guarded_detail::call("rife_pair", [&] { return in_->rife_pair(a, b, t, input); });
@@ -193,40 +178,6 @@ class GuardedKernelOps final : public KernelOps {
   }
   std::expected<std::optional<kernels::FrameStats>, Refusal> frame_stats_take(std::uint64_t ticket) override {
     return guarded_detail::call("frame_stats_take", [&] { return in_->frame_stats_take(ticket); });
-  }
-  std::expected<std::uint64_t, Refusal> scene_flow_start(const Tensor& a, const Tensor& b, bool restart,
-                                                         bool guide = false) override {
-    return guarded_detail::call("scene_flow_start",
-                                [&] { return in_->scene_flow_start(a, b, restart, guide); });
-  }
-  std::expected<std::optional<kernels::SceneFlowTiles>, Refusal> scene_flow_take(
-      std::uint64_t ticket) override {
-    return guarded_detail::call("scene_flow_take", [&] { return in_->scene_flow_take(ticket); });
-  }
-  std::optional<kernels::SceneGlowTiles> scene_glow_take(std::uint64_t ticket) override {
-    return guarded_detail::call("scene_glow_take", [&] { return in_->scene_glow_take(ticket); });
-  }
-  std::expected<std::optional<kernels::SceneRoundtripTiles>, Refusal> scene_roundtrip_take(
-      std::uint64_t ticket) override {
-    return guarded_detail::call("scene_roundtrip_take", [&] { return in_->scene_roundtrip_take(ticket); });
-  }
-  std::expected<std::uint64_t, Refusal> scene_camera_start(
-      std::uint64_t flow_ticket, const kernels::SceneCameraRequest& request) override {
-    return guarded_detail::call("scene_camera_start",
-                                [&] { return in_->scene_camera_start(flow_ticket, request); });
-  }
-  std::expected<std::optional<kernels::SceneCameraRefined>, Refusal> scene_camera_take(
-      std::uint64_t ticket) override {
-    return guarded_detail::call("scene_camera_take", [&] { return in_->scene_camera_take(ticket); });
-  }
-  std::expected<void, Refusal> motion_doubt(const Motion& motion, std::span<const std::uint8_t> weights,
-                                            int cols, int rows, float fade, const Motion& out) override {
-    return guarded_detail::call("motion_doubt",
-                                [&] { return in_->motion_doubt(motion, weights, cols, rows, fade, out); });
-  }
-  std::expected<void, Refusal> motion_camera(const std::array<float, 6>& camera, float scale,
-                                             const Motion& out) override {
-    return guarded_detail::call("motion_camera", [&] { return in_->motion_camera(camera, scale, out); });
   }
   std::expected<void, Refusal> health() override {
     return guarded_detail::call("health", [&] { return in_->health(); });
