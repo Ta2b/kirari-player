@@ -2,6 +2,7 @@
 // importé contre l'interpréteur sur le graphe que le moteur abaisse, sur RIFE et SPAN en petit (A44-11).
 // L'entrée est une image lisse décalée d'une image à l'autre : sur du bruit, un réseau à flot optique
 // amplifie le moindre arrondi et la concordance ne mesure plus les passes.
+#include <algorithm>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -69,16 +70,16 @@ double passes_fidelity(const ir::test::ModelBuilder& model, bool half, bool matr
 
 // Le bloc résiduel de RIFE : Conv, Mul par une constante par canal, Add de l'entrée, LeakyRelu, deux fois.
 // Le Mul se fond dans les poids de la Conv (fuse_conv_bias), arrondis en float16 dans un modèle float16.
-ir::test::ModelBuilder scaled_blocks(bool half) {
+ir::test::ModelBuilder scaled_blocks(bool half, int channels = 8) {
   ir::test::ModelBuilder m(17);
   const std::int32_t type = half ? ir::onnx::kFloat16 : ir::onnx::kFloat;
-  m.input("x", {1, 8, 12, 16}, type);
+  m.input("x", {1, channels, 12, 16}, type);
   std::string from = "x";
   for (std::size_t block = 0; block < 2; ++block) {
     const std::string tag = std::to_string(block);
-    add_weight(m, "w" + tag, {8, 8, 3, 3}, half, 81 + (3 * block), 0.15F);
-    add_weight(m, "b" + tag, {8}, half, 82 + (3 * block), 0.1F);
-    add_weight(m, "beta" + tag, {1, 8, 1, 1}, half, 83 + (3 * block), 0.4F);
+    add_weight(m, "w" + tag, {channels, channels, 3, 3}, half, 81 + (3 * block), 0.15F);
+    add_weight(m, "b" + tag, {channels}, half, 82 + (3 * block), 0.1F);
+    add_weight(m, "beta" + tag, {1, channels, 1, 1}, half, 83 + (3 * block), 0.4F);
     m.node("Conv", {from, "w" + tag, "b" + tag}, {"c" + tag}, {ir::test::attr_ints("pads", {1, 1, 1, 1})});
     m.node("Mul", {"c" + tag, "beta" + tag}, {"s" + tag});
     m.node("Add", {"s" + tag, from}, {"r" + tag});
@@ -124,4 +125,31 @@ TEST_CASE("Réseau : les passes du moteur réécrivent la ConvTranspose pour les
   ir::Graph plain = ir::test::build(rife_like(false));
   require_ok(vk::net::engine_passes(plain, "essai", false, {.f16_storage = true, .matrix_units = false}));
   CHECK(ir::test::count_ops(plain, ir::OpKind::ConvTranspose) == 1);
+}
+
+TEST_CASE(
+    "RIFE Vulkan : les poids et le calcul passent en float avant les passes, interfaces FP16 inchangées",
+    "[vk_backend][net][passes]") {
+  const auto model = scaled_blocks(true, 11);
+  const auto before = ir::test::build(model);
+  auto stable = before;
+  const vk::net::Target target{.f16_storage = true, .matrix_units = true};
+  require_ok(vk::net::engine_passes(stable, "rife_v4.25", true, target));
+  REQUIRE(stable.inputs.size() == 1);
+  REQUIRE(stable.outputs.size() == 1);
+  const auto in = stable.inputs.front();
+  const auto out = stable.outputs.front();
+  CHECK(stable.tensors[in].name == before.tensors[before.inputs.front()].name);
+  CHECK(stable.tensors[out].name == before.tensors[before.outputs.front()].name);
+  CHECK(stable.tensors[in].type == ir::DataType::F16);
+  CHECK(stable.tensors[out].type == ir::DataType::F16);
+  for (std::size_t k = 0; k < stable.tensors.size(); ++k) {
+    if (k != in && k != out) CHECK(stable.tensors[k].type != ir::DataType::F16);
+  }
+  // Le même réseau d'une autre famille ne change pas de politique.
+  auto other = before;
+  require_ok(vk::net::engine_passes(other, "autre", true, target));
+  CHECK(std::ranges::any_of(other.tensors, [](const ir::Tensor& t) {
+    return t.kind == ir::TensorKind::Constant && t.type == ir::DataType::F16;
+  }));
 }

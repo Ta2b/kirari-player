@@ -163,6 +163,13 @@ sont vérifiés.
 
 ## Vulkan : la précision des noyaux
 
+Exception de RIFE (hors graphe FP8 explicitement demandé) : l'ONNX entier, image ou mouvement, garde
+ses entrées/sorties FP16 mais est promu en FP32 avant les passes du graphe. Le banc du 29 novembre 2026
+a montré que le repli des `beta` dans les poids FP16 à lui seul dégrade le jumeau en float à environ 54–55 dB.
+Le graphe promu avant import a rendu l'oracle ONNX Runtime FP32 à plus de 87 dB sur le dessin difficile ;
+le réseau FP16 entier n'atteignait pas le seuil des 55 dB. Le découpage fusionné Vulkan, encore moins
+fidèle sur RTX, est réservé aux tests. Cette mesure ne qualifie pas le débit du nouveau repli FP32.
+
 Le moteur Vulkan range ses tenseurs en float16. Chaque couche a plusieurs noyaux candidats, que l'autotuner
 mesure à la première construction (`src/gpu/vulkan/backend/net_autotune.cpp`). Certains font aussi leurs
 **sommes** en float16 (`direct_f16p`, `winograd_f16p`, `coopmat_acc16`) : plus rapides sur certaines cartes,
