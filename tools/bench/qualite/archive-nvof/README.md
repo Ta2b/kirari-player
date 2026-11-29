@@ -1,0 +1,7 @@
+# Sauvegarde source du chantier NVIDIA Optical Flow — 29/11/2026
+
+Le code de départ publié est préservé sur cette branche depuis `17b30e459c6c21dae806b76c848284ba077ebbb7`. Ce dossier contient en plus l'archive **textuelle non intégrée** du travail expérimental local récent sur les décors, plaques, parallaxe, lueurs, preuve photométrique et captures de validation.
+
+Le delta porte sur 135 fichiers source, tests, documentation et scripts d'expérimentation, depuis `198ac94cc23f990f4ae01fbea207ec763e7d5450` ; son SHA-256 est `157e819c8f929d327f4778f18273634cf939897bdae843c1892d0b72acb44ad1`. Aucun poids, film, capture, log, résultat de banc ou configuration secrète n'est inclus. Les scripts peuvent dépendre de données locales non publiées.
+
+Le patch a été appliqué et son arbre vérifié dans un index Git isolé sur **le commit historique exact**, sans modification de l'arbre de travail du développeur. Il contient aussi des fichiers partagés avec le chantier NVIDIA et n'est pas une version compilée ou qualifiée. Ne pas l'appliquer directement sur la tête de cette branche ni sur `main` : les contrats GPU/ABI et le bit d'essai 17 diffèrent. Pour reprendre le travail, reconstruire le delta à partir de son commit de base dans un checkout isolé, puis transférer uniquement les fonctions pertinentes avec une résolution explicite des contrats et des tests de stabilité. Le chemin de release reste sans NVOF tant que ces preuves ne sont pas acquises.
