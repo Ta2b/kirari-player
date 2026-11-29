@@ -37,15 +37,10 @@ target_compile_definitions(kirari_app_tests PRIVATE KIRARI_MEDIA_CLIP_DIR="${CMA
 # ([.e2e]) : seul ce test le lance, hors des préréglages filtrés (Windows, macOS sans GPU).
 target_compile_definitions(kirari_app_tests PRIVATE KIRARI_PLAYER_EXE="$<TARGET_FILE:kirari>")
 add_dependencies(kirari_app_tests kirari)
-# Sans les chemins de l'arbre de construction (Release, C18-06), le lecteur ne cherche ses backends qu'à côté de
-# lui, comme dans le paquet : le test y met une copie du backend Vulkan (package-linux.sh prend chaque fichier par
-# son nom, la copie n'entre pas dans l'archive).
-if(TARGET kirari_backend_vulkan AND NOT KIRARI_DEV_BACKEND_PATHS)
-  add_custom_command(TARGET kirari_app_tests POST_BUILD
-    COMMAND "${CMAKE_COMMAND}" -E copy_if_different "$<TARGET_FILE:kirari_backend_vulkan>" "$<TARGET_FILE_DIR:kirari>"
-    VERBATIM)
-  add_dependencies(kirari_app_tests kirari_backend_vulkan)
-endif()
+# Le lecteur du build a déjà ses modules à côté de lui (kirari_local_modules).
+add_test(NAME "app: ressources locales exactes du lecteur et des modules"
+  COMMAND "${CMAKE_COMMAND}" "-Dstage_script=${PROJECT_SOURCE_DIR}/cmake/StageLocalAsset.cmake"
+    "-Dwork=${CMAKE_CURRENT_BINARY_DIR}/stage-local-asset" -P "${CMAKE_CURRENT_SOURCE_DIR}/stage_local_asset_test.cmake")
 add_test(NAME "e2e: lecture de bout en bout et scénarios de recette" COMMAND kirari_app_tests "[e2e]")
 set_tests_properties("e2e: lecture de bout en bout et scénarios de recette" PROPERTIES TIMEOUT 400 RUN_SERIAL TRUE)
 

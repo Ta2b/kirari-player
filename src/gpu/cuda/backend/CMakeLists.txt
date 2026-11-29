@@ -104,6 +104,7 @@ target_link_libraries(kirari_backend_tensorrt PRIVATE
 # aux builds de développement.
 set(kirari_trtexec_sha256 "")
 set(kirari_trtexec_path "")
+set(kirari_trtexec_packaged "")
 if(KIRARI_TRTEXEC AND EXISTS "${KIRARI_TRTEXEC}")
   set(kirari_trtexec_path "${KIRARI_TRTEXEC}")
   set(kirari_trtexec_packaged "${KIRARI_TRTEXEC}")
@@ -131,6 +132,38 @@ if(KIRARI_TRTEXEC AND EXISTS "${KIRARI_TRTEXEC}")
 endif()
 target_compile_definitions(kirari_backend_tensorrt PRIVATE KIRARI_TRTEXEC_SHA256="${kirari_trtexec_sha256}"
   KIRARI_TRTEXEC_PATH="${kirari_trtexec_path}" $<$<CONFIG:Release>:KIRARI_TRTEXEC_NO_FALLBACK>)
+
+# Les tests et les outils ouvrent le module dans son propre dossier. Le constructeur à l'empreinte
+# scellée doit déjà y être, même en Release (aucun repli vers le SDK). Le lecteur reprend les mêmes
+# ressources à côté de son exécutable, sans changer les règles qui fabriquent les paquets.
+set(kirari_tensorrt_assets)
+if(kirari_trtexec_packaged)
+  list(APPEND kirari_tensorrt_assets "${kirari_trtexec_packaged}")
+endif()
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+  get_filename_component(nvinfer_dir "${KIRARI_NVINFER_LIBRARY}" DIRECTORY)
+  get_filename_component(parser_dir "${KIRARI_NVONNXPARSER_LIBRARY}" DIRECTORY)
+  file(GLOB trt_libraries CONFIGURE_DEPENDS "${nvinfer_dir}/libnvinfer*.so*" "${parser_dir}/libnvonnxparser*.so*")
+  list(APPEND kirari_tensorrt_assets ${trt_libraries})
+endif()
+# Sous Windows, le PATH du SDK apporte ses DLL : ne jamais les copier dans le dossier du lecteur.
+set_property(GLOBAL PROPERTY KIRARI_TENSORRT_LOCAL_ASSETS "${kirari_tensorrt_assets}")
+set(kirari_tensorrt_commands)
+foreach(asset IN LISTS kirari_tensorrt_assets)
+  get_filename_component(name "${asset}" NAME)
+  set(force_copy OFF)
+  if("${asset}" STREQUAL "${kirari_trtexec_packaged}" AND NOT "${asset}" STREQUAL "${KIRARI_TRTEXEC}")
+    # Le trtexec rangé sur $ORIGIN doit être un vrai fichier à côté du module, pas un lien vers trtexec-paquet.
+    set(force_copy ON)
+  endif()
+  list(APPEND kirari_tensorrt_commands COMMAND "${CMAKE_COMMAND}" "-Dsource=${asset}"
+    "-Ddestination=$<TARGET_FILE_DIR:kirari_backend_tensorrt>/${name}"
+    "-Dforce_copy=${force_copy}" -P "${PROJECT_SOURCE_DIR}/cmake/StageLocalAsset.cmake")
+endforeach()
+if(kirari_tensorrt_commands)
+  add_custom_target(kirari_tensorrt_local_assets ${kirari_tensorrt_commands} VERBATIM)
+  add_dependencies(kirari_backend_tensorrt kirari_tensorrt_local_assets)
+endif()
 # L'empreinte des sources du RIFE natif (noyaux, réseau, essai) entre dans l'identité du verdict gardé de son
 # essai (rife_native_verdict.h) : des noyaux changés refont l'essai. Une source modifiée refait la configuration.
 file(GLOB kirari_rife_native_files CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/rife_*"
