@@ -54,6 +54,8 @@ class TrtEngine final : public Engine {
   // (C arrondi au multiple de 8), pour un moteur construit avec --inputIOFormats=hwc8 (RIFE fusionné).
   int input_pitch(std::size_t i) const { return input_pitches_[i]; }
   int output_pitch(std::size_t i) const { return output_pitches_[i]; }
+  // Un profil OPT résolu ne suffit pas à prouver que les entrées sont statiques.
+  bool static_inputs() const;
 
   // Pose les adresses et lance le moteur sur stream. Les formes doivent être celles du moteur.
   // Les mêmes adresses une troisième fois : le lancement passe par un graphe CUDA capturé à la

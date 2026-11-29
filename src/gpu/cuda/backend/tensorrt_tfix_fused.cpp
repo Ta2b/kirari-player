@@ -96,14 +96,7 @@ std::expected<Artifact, Refusal> TensorRtBackend::build_tfix_fused(const ModelSp
                   std::format("TemporalFix fusionné : forme fixe 1×3×{}×{} attendue, demandée {}", h * scale,
                               w * scale, shape_text(shapes)));
   }
-  const prepare::EngineCheck check =
-      [this](const std::filesystem::path& engine) -> std::expected<void, Refusal> {
-    if (auto ok = bind(); !ok) return ok;
-    auto loaded = TrtEngine::load(*runtime_, engine);
-    if (!loaded) return std::unexpected(std::move(loaded.error()));
-    return {};
-  };
-  const prepare::TrtexecBuilder builder(trtexec_config(), check);
+  const auto config = trtexec_config();
   const std::filesystem::path folder = model.onnx_path.parent_path();
   const bool window = manifest->role == prepare::TfixRole::Window;
   TfixFusedKey key{.window = window, .height = h, .width = w, .half = manifest->half};
@@ -114,13 +107,28 @@ std::expected<Artifact, Refusal> TensorRtBackend::build_tfix_fused(const ModelSp
     if (!sha) return std::unexpected(std::move(sha.error()));
     const ModelSpec piece{
         .id = core::to_utf8(onnx.stem()), .onnx_path = onnx, .sha256 = *sha, .precision = TensorType::F16};
-    Shape input{.dims = {1, kernels::kTfixImage, h, w}};
-    if (window) {
-      const auto b = static_cast<int>(i);
-      const kernels::TfixDims x = b < kernels::kTfixLevels ? kernels::tfix_block_x(b, h, w)
-                                                           : kernels::tfix_level(2, h, w, kernels::kTfixConf);
-      input = {.dims = {kernels::kTfixSupports, x.channels, x.height, x.width}};
-    }
+    const auto contract = tfix_piece_shapes(window, static_cast<int>(i), h, w);
+    const prepare::EngineCheck check =
+        [this, &piece, &config,
+         &contract](const std::filesystem::path& path) -> std::expected<void, Refusal> {
+      auto source = prepare::read_model(piece, config.input_name);
+      if (!source) return std::unexpected(std::move(source.error()));
+      auto outputs = prepare::onnx_declared_outputs(source->graph);
+      if (!outputs) return std::unexpected(std::move(outputs.error()));
+      if (source->summary.inputs.size() != 1 || outputs->size() != 1 ||
+          (*outputs)[0].elem_type != static_cast<int>(prepare::OnnxType::Float16))
+        return refuse(RefusalCode::ModelMismatch,
+                      "TemporalFix : contrat ONNX du plan préconstruit différent");
+      if (auto ok = bind(); !ok) return ok;
+      auto loaded = TrtEngine::load(*runtime_, path);
+      if (!loaded) return std::unexpected(std::move(loaded.error()));
+      if (!tfix_piece_matches(**loaded, contract) || (*loaded)->input_names()[0] != source->input.name ||
+          (*loaded)->output_names()[0] != (*outputs)[0].name)
+        return refuse(RefusalCode::ModelMismatch, "TemporalFix : contrat du plan préconstruit différent");
+      return {};
+    };
+    const prepare::TrtexecBuilder builder(config, check, check);
+    const Shape& input = contract.input;
     Progress part{.report =
                       [&progress, i, count](float fraction, const std::string& stage) {
                         if (!progress.report) return;

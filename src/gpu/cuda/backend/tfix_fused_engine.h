@@ -36,6 +36,15 @@ class IRuntime;
 
 namespace kirari::gpu::cuda {
 
+struct TfixPieceShapes {
+  Shape input;
+  Shape output;
+};
+
+// Contrat commun à la construction, à l'import et au consommateur des morceaux.
+TfixPieceShapes tfix_piece_shapes(bool window, int piece, int height, int width);
+bool tfix_piece_matches(const TrtEngine& engine, const TfixPieceShapes& shapes);
+
 class TfixEncoderEngine final : public Engine {
  public:
   // Charge le moteur de l'encodeur et vérifie sa forme (1 × 3 × H × W → 1 × 4 × H × W).
