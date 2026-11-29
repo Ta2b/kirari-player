@@ -7,9 +7,11 @@ set(KIRARI_SPAN_MODEL "${KIRARI_ANIMEJANAI_ONNX_DIR}/2x_AnimeJaNai_HD_V3.1Sharp1
 # vient, pour le test caché [.span_fp8] (docs/span-fp8-cutlass.md) ; vides, il se SKIP.
 set(KIRARI_SPAN_FP8_PACKAGE "" CACHE FILEPATH "Paquet .span8 du SPAN FP8 (test caché [.span_fp8])")
 set(KIRARI_SPAN_FP8_MODEL "" CACHE FILEPATH "SPAN d'origine du paquet (test caché [.span_fp8])")
-# KIRARI_SPAN_DERIVE_IMAGES : des PPM P6 d anime de 1920×1088 au moins, séparés par des virgules, pour le test caché
-# [.span_derive] (dérivation native du paquet).
-set(KIRARI_SPAN_DERIVE_IMAGES "" CACHE STRING "Images PPM séparées par des virgules (test caché [.span_derive])")
+# Corpus positif préqualifié : PPM ou, à défaut, la même vidéo et les mêmes découpes que [.span_prepare].
+set(KIRARI_SPAN_DERIVE_IMAGES "" CACHE STRING "PPM positifs préqualifiés, séparés par des virgules ([.span_derive])")
+set(KIRARI_SPAN_DERIVE_VIDEO "" CACHE FILEPATH "Vidéo positive pour [.span_prepare] et [.span_derive]")
+# Corpus distinct, avec des images sombres en validation : la porte doit le refuser aux centiles.
+set(KIRARI_SPAN_DERIVE_REJECT_IMAGES "" CACHE STRING "PPM négatifs, séparés par des virgules ([.span_derive_reject])")
 set(KIRARI_SPAN_FP8_IMAGE "" CACHE FILEPATH "Image PPM d'anime pour le test caché [.span_fp8] (sinon un dessin synthétique)")
 # KIRARI_RIFE_MODEL_DIR : le dossier des RIFE du lecteur (rife_v4.25.onnx, rife_v4.22_lite.onnx), lus en place par le test
 # caché [.rife_fused] ; KIRARI_RIFE_IMAGE : une image d'anime en PPM pour sa paire (sinon un dessin synthétique).
@@ -25,7 +27,7 @@ add_executable(kirari_backend_tensorrt_tests backend_fixture.cpp backend_motion_
   ingest_chroma_test.cpp rife_fused_encode_test.cpp rife_fused_test.cpp span_derive_test.cpp span_fp8_test.cpp tfix_fused_test.cpp warp_lib_test.cpp
   ${kirari_trt_dir}/gpu_timing.cpp ${kirari_trt_dir}/host_upload.cpp ${kirari_trt_dir}/shared_activations.cpp)
 target_link_libraries(kirari_backend_tensorrt_tests PRIVATE
-  kirari::gpu kirari::gpu_ir kirari::gpu_span_fp8 kirari::gpu_span_fp8_onnx kirari::kernels kirari::prepare kirari::core_log kirari_backend_tensorrt_kernels kirari::dep::cudart ${CMAKE_DL_LIBS} Catch2::Catch2WithMain)
+  kirari::gpu kirari::gpu_ir kirari::gpu_span_fp8 kirari::gpu_span_fp8_onnx kirari::kernels kirari::media kirari::prepare kirari::core_log kirari_backend_tensorrt_kernels kirari::dep::cudart ${CMAKE_DL_LIBS} Catch2::Catch2WithMain)
 target_compile_definitions(kirari_backend_tensorrt_tests PRIVATE
   KIRARI_BACKEND_TENSORRT="$<TARGET_FILE:kirari_backend_tensorrt>"
   KIRARI_TEST_CACHE_DIR="${CMAKE_CURRENT_BINARY_DIR}/engines"
@@ -38,7 +40,9 @@ target_compile_definitions(kirari_backend_tensorrt_tests PRIVATE
   KIRARI_DRBA_MODEL_DIR="${KIRARI_DRBA_MODEL_DIR}"
   KIRARI_DRBA_IMAGE="${KIRARI_DRBA_IMAGE}"
   KIRARI_TFIX_MODEL_DIR="${KIRARI_TFIX_MODEL_DIR}"
-  KIRARI_SPAN_DERIVE_IMAGES="${KIRARI_SPAN_DERIVE_IMAGES}")
+  KIRARI_SPAN_DERIVE_IMAGES="${KIRARI_SPAN_DERIVE_IMAGES}"
+  KIRARI_SPAN_DERIVE_VIDEO="${KIRARI_SPAN_DERIVE_VIDEO}"
+  KIRARI_SPAN_DERIVE_REJECT_IMAGES="${KIRARI_SPAN_DERIVE_REJECT_IMAGES}")
 add_dependencies(kirari_backend_tensorrt_tests kirari_backend_tensorrt)
 kirari_set_warnings(kirari_backend_tensorrt_tests)
 catch_discover_tests(kirari_backend_tensorrt_tests TEST_PREFIX "backend_tensorrt: " DISCOVERY_MODE PRE_TEST)
@@ -47,4 +51,4 @@ catch_discover_tests(kirari_backend_tensorrt_tests TEST_PREFIX "backend_tensorrt
 # TemporalFix fusionné contre le graphe entier, SPAN FP8 dérivé et ses noyaux.
 # `ctest -L nvidia` les lance tous avant un tag (voir tests/CMakeLists.txt). Sans modèle ni
 # image (variables CMake ci-dessus), un groupe se saute avec sa raison.
-kirari_add_hardware_tests(kirari_backend_tensorrt_tests nvidia 3600 rife_fused drba_fused tfix_fused span_derive span_fp8)
+kirari_add_hardware_tests(kirari_backend_tensorrt_tests nvidia 3600 rife_fused drba_fused tfix_fused span_derive span_derive_reject span_fp8)
