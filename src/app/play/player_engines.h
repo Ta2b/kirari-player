@@ -29,6 +29,7 @@
 #include "app/play/player.h"
 #include "app/play/settings.h"
 #include "app/play/span_auto.h"
+#include "app/play/span_int8.h"
 #include "app/play/stage_fallback.h"
 #include "app/play/ui.h"
 #include "app/play/update_thread.h"
@@ -188,6 +189,10 @@ Refusal settings_changed_refusal();
 std::expected<std::optional<std::unique_ptr<gpu::Engine>>, Refusal> prepare_engine(
     Player& p, const gpu::BackendInit& init, gpu::Backend& backend, const std::filesystem::path& onnx,
     const gpu::Shape& shape, EngineLabel label, gpu::Lane lane);
+
+// Les chemins SPAN réellement offerts par cette carte, cette source et ce modèle.
+SpanVariantCaps span_loading_caps(const Player& p, const gpu::BackendCaps& caps, const ModelChoice& model,
+                                  WorkSize work, bool direct_package);
 
 // Le SPAN FP8 choisi dans la liste des modèles (cran Performance, réglage à la main) : sans paquet prêt pour
 // cette carte, ces noyaux et cette taille de travail, le lecteur le prépare ici, sur l'écran de chargement,

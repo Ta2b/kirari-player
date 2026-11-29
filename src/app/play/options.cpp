@@ -293,6 +293,19 @@ bool set_flag(std::string_view arg, PlayOptions& options) {
   return true;
 }
 
+// Les contraintes qui portent sur l'ensemble des options, une fois les arguments lus.
+std::expected<PlayOptions, Refusal> validate_play_options(PlayOptions options) {
+  if (options.registration != Registration::None && !options.file.empty()) {
+    return refuse(RefusalCode::OptionUnknown, "--register and --unregister take no video file");
+  }
+  if ((options.span_fp8_native_blocks || (options.model && options.model->extension() == ".span8")) &&
+      !span_package_research(options))
+    return refuse(RefusalCode::OptionUnknown,
+                  "SPAN package research requires --debug --bench-out=FILE --span-fp8-native-blocks "
+                  "--model=FILE.span8");
+  return options;  // sans fichier : l'écran d'accueil (home_screen.h)
+}
+
 }  // namespace
 
 // NOLINTNEXTLINE(readability-function-cognitive-complexity,readability-function-size)
@@ -435,15 +448,7 @@ std::expected<PlayOptions, Refusal> parse_play_options(std::span<const std::stri
       if (!known) return refuse(RefusalCode::OptionUnknown, std::format("unknown option: {}", arg));
     }
   }
-  if (options.registration != Registration::None && !options.file.empty()) {
-    return refuse(RefusalCode::OptionUnknown, "--register and --unregister take no video file");
-  }
-  if ((options.span_fp8_native_blocks || (options.model && options.model->extension() == ".span8")) &&
-      !span_package_research(options))
-    return refuse(RefusalCode::OptionUnknown,
-                  "SPAN package research requires --debug --bench-out=FILE --span-fp8-native-blocks "
-                  "--model=FILE.span8");
-  return options;  // sans fichier : l'écran d'accueil (home_screen.h)
+  return validate_play_options(std::move(options));
 }
 
 std::string_view relaunched_name(RelaunchedFor reason) {

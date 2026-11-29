@@ -93,6 +93,18 @@
 namespace kirari::app::play {
 namespace {
 
+void poll_chain_inputs(Player& p, Chain& chain, const core::KeyMap& keys, std::vector<Input>& actions) {
+  SDL_Event event;
+  while (SDL_PollEvent(&event)) {
+    if (auto drop = dropped(event)) {  // vidéo, sous-titres ou refus (P3.85)
+      take_drop(chain, *drop, host_now_us());
+      continue;
+    }
+    if (p.ui.handle(event, host_now_us(), actions)) continue;  // saisie dans l'interface
+    if (auto input = input_of(event, keys)) actions.push_back(*input);
+  }
+}
+
 // Seuils du vrai noir recalés au plus 5 fois par seconde pendant qu'on règle.
 constexpr std::int64_t kBlackRefreshUs = 200'000;
 // En pause, l'attente d'un événement SDL au plus (P4.7 : 33 ms, l'interface à 30 i/s ; une image réveille).
@@ -601,15 +613,7 @@ std::expected<std::optional<Reopen>, Refusal> run_chain(Player& p, PlaySettings 
     // Remis à faux avant de vider la file (P2.24) : un message arrivé pendant ce tour repousse son réveil, au
     // lieu de trouver pending vrai et de laisser l'attente suivante aller à son terme (jusqu'à 4 ms).
     wake.pending.store(false, std::memory_order_release);
-    SDL_Event event;
-    while (SDL_PollEvent(&event)) {
-      if (auto drop = dropped(event)) {  // vidéo, sous-titres ou refus (P3.85)
-        take_drop(chain, *drop, host_now_us());
-        continue;
-      }
-      if (p.ui.handle(event, host_now_us(), actions)) continue;  // saisie dans l'interface
-      if (auto input = input_of(event, keys)) actions.push_back(*input);
-    }
+    poll_chain_inputs(p, chain, keys, actions);
     // L'écran de la fenêtre peut changer (déplacement, mode d'affichage) : on relit sa cadence.
     if (host_now_us() - display_polled_at >= kDisplayPollUs || out.vrr_changed()) {  // 6.10 : sans attendre
       display_polled_at = host_now_us();

@@ -270,6 +270,47 @@ TrtexecBuilder::TrtexecBuilder(TrtexecConfig config, EngineCheck check, EngineCh
       import_check_(std::move(import_check)),
       log_(make_logger()) {}
 
+namespace {
+
+// Vrai : un plan signé compatible a été copié et validé ; faux : la construction locale peut prendre la
+// suite. Un refus fatal ou en cache seul ne doit jamais provoquer une construction.
+std::expected<bool, Refusal> import_prebuilt(const TrtexecConfig& config, const EngineCheck& check,
+                                             const BuildPlan& plan, const gpu::ModelSpec& model,
+                                             const ModelSource& source, const fs::path& output,
+                                             gpu::Progress& progress, spdlog::logger& log) {
+  // La vérification historique de construction locale ne suffit pas à valider un plan importé.
+  // En particulier, les sous-moteurs fusionnés ne doivent pas publier un plan de forme inconnue.
+  if (!check || !config.prebuilt_plans || plan.prebuilt_file.empty()) return false;
+  for (const auto& prebuilt : *config.prebuilt_plans) {
+    if (prebuilt.name != plan.prebuilt_file) continue;
+    auto imported = [&]() -> std::expected<void, Refusal> {
+      if (auto copied = copy_prebuilt_plan(prebuilt, output, progress.stop); !copied) return copied;
+      if (auto loaded = check(output); !loaded) return loaded;
+      auto after = read_model(model, config.input_name);
+      if (!after) return std::unexpected(after.error());
+      if (after->content_key != source.content_key)
+        return refuse(RefusalCode::ModelMismatch, "modèle modifié pendant l'import du plan");
+      return {};
+    }();
+    if (imported) {
+      log.info("{} {} : plan préconstruit {} validé", model.id, plan.label, prebuilt.name);
+      report(progress, 1.0F, "Done");
+      return true;
+    }
+    log.warn("{} {} : plan préconstruit refusé : {}", model.id, plan.label, imported.error().detail);
+    if (config.cache_only || imported.error().code == RefusalCode::Cancelled ||
+        imported.error().code == RefusalCode::DeviceLost)
+      return std::unexpected(std::move(imported.error()));
+    std::error_code error;
+    fs::remove(output, error);
+    if (error) return std::unexpected(io_refusal("retrait du plan préconstruit refusé", output, error));
+    break;  // le manifeste refuse les doublons ; le constructeur est le seul autre candidat
+  }
+  return false;
+}
+
+}  // namespace
+
 std::expected<gpu::Artifact, Refusal> TrtexecBuilder::build(const gpu::ModelSpec& model,
                                                             const gpu::ShapeSet& shapes,
                                                             gpu::Progress& progress) const {
@@ -299,37 +340,10 @@ std::expected<gpu::Artifact, Refusal> TrtexecBuilder::build(const gpu::ModelSpec
       entry,
       [&](const fs::path& output) -> std::expected<void, Refusal> {
         // Le cache local prime : ce producteur n'est appelé que si sa clé locale n'est pas réutilisable.
-        // La vérification historique de construction locale ne suffit pas à valider un plan importé.
-        // En particulier, les sous-moteurs fusionnés ne doivent pas publier un plan de forme inconnue.
-        if (import_check_ && config_.prebuilt_plans && !plan->prebuilt_file.empty()) {
-          for (const auto& prebuilt : *config_.prebuilt_plans) {
-            if (prebuilt.name != plan->prebuilt_file) continue;
-            auto imported = [&]() -> std::expected<void, Refusal> {
-              if (auto copied = copy_prebuilt_plan(prebuilt, output, progress.stop); !copied) return copied;
-              if (auto loaded = import_check_(output); !loaded) return loaded;
-              auto after = read_model(model, config_.input_name);
-              if (!after) return std::unexpected(after.error());
-              if (after->content_key != source->content_key)
-                return refuse(RefusalCode::ModelMismatch, "modèle modifié pendant l'import du plan");
-              return {};
-            }();
-            if (imported) {
-              log_->info("{} {} : plan préconstruit {} validé", model.id, plan->label, prebuilt.name);
-              report(progress, 1.0F, "Done");
-              return {};
-            }
-            log_->warn("{} {} : plan préconstruit refusé : {}", model.id, plan->label,
-                       imported.error().detail);
-            if (config_.cache_only || imported.error().code == RefusalCode::Cancelled ||
-                imported.error().code == RefusalCode::DeviceLost)
-              return imported;
-            std::error_code error;
-            fs::remove(output, error);
-            if (error)
-              return std::unexpected(io_refusal("retrait du plan préconstruit refusé", output, error));
-            break;  // le manifeste refuse les doublons ; le constructeur est le seul autre candidat
-          }
-        }
+        auto imported =
+            import_prebuilt(config_, import_check_, *plan, model, *source, output, progress, *log_);
+        if (!imported) return std::unexpected(std::move(imported.error()));
+        if (*imported) return {};
         // La désérialisation d'un plan déjà présent n'a pas besoin du constructeur. En revanche une
         // absence ou une empreinte de plan invalide ne doit jamais lancer un constructeur interdit.
         if (config_.cache_only)
@@ -581,6 +595,20 @@ std::expected<void, Refusal> serialize_warm(const ProcessSpec& spec, const Build
   return check_warm_plan(output, prewarm_layers, staged_layers, model, source, plan, log);
 }
 
+// Après validation du moteur seulement : garder la nouvelle copie, ou préserver le cache historique.
+void finish_timing_cache(const fs::path& timing_cache, const fs::path& staged_cache, bool cached,
+                         bool cache_suspect, bool replace_cache, std::string_view model,
+                         const BuildPlan& plan, spdlog::logger& log) {
+  if (cached && !cache_suspect && replace_cache) clear_strike(timing_cache);
+  if (replace_cache) {
+    if (cache_suspect) set_aside_bad_cache(timing_cache, log);
+    keep_timing_cache(staged_cache, timing_cache, log);
+  } else {
+    log.info("{} {} : l'échec avec le timing cache venait d'ailleurs (aucune mention du cache) : cache gardé",
+             model, plan.label);
+  }
+}
+
 }  // namespace
 
 std::expected<void, Refusal> TrtexecBuilder::run(const BuildPlan& plan, const gpu::ModelSpec& model,
@@ -674,15 +702,8 @@ std::expected<void, Refusal> TrtexecBuilder::run(const BuildPlan& plan, const gp
   if (check_) {
     if (auto usable = check_(output); !usable) return usable;
   }
-  if (cached && !cache_suspect && replace_cache) clear_strike(timing_cache);
-  if (replace_cache) {
-    if (cache_suspect) set_aside_bad_cache(timing_cache, *log_);
-    keep_timing_cache(staged_cache, timing_cache, *log_);
-  } else {
-    log_->info(
-        "{} {} : l'échec avec le timing cache venait d'ailleurs (aucune mention du cache) : cache gardé",
-        model.id, plan.label);
-  }
+  finish_timing_cache(timing_cache, staged_cache, cached, cache_suspect, replace_cache, model.id, plan,
+                      *log_);
   keep_layer_info(staged_layers, plan, model.id, *log_);
   return {};
 }
