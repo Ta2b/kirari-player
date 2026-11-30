@@ -33,6 +33,7 @@
 #include "prepare/drba4k_prewarm.h"
 #include "prepare/drba_split.h"
 #include "prepare/gmfss_fused.h"
+#include "prepare/gmfss_fusion_certified.h"
 #include "prepare/gmfss_pair_split.h"
 #include "prepare/identity.h"
 #include "prepare/rife_split.h"
@@ -508,7 +509,13 @@ std::expected<Artifact, Refusal> TensorRtBackend::build(const ModelSpec& model, 
   // chargement est mis de côté et reconstruit par le lecteur (player_engines.cpp, Artifact::reused, C05-01).
   // En revanche, un plan venant du paquet doit être validé avant sa publication. Ne pas ajouter ce
   // second chargement au chemin historique construit localement.
-  const auto config = trtexec_config(model.sha256);
+  auto config = trtexec_config(model.sha256);
+  const bool certified_gmfss = prepare::gmfss_fusion_requires_certified(model, config, shapes);
+  if (certified_gmfss) {
+    if (!prepare::certified_115_raw_identity(config) || !certified_runtime_wheel())
+      return refuse(RefusalCode::ModelMismatch, "GMFSS 11.5 : pile certifiée absente");
+    config = prepare::gmfss_certified_config(std::move(config));
+  }
   const auto load_checked =
       [&](const std::filesystem::path& path) -> std::expected<std::unique_ptr<TrtEngine>, Refusal> {
     if (auto ok = bind(); !ok) return std::unexpected(std::move(ok.error()));
@@ -519,19 +526,28 @@ std::expected<Artifact, Refusal> TensorRtBackend::build(const ModelSpec& model, 
     return loaded;
   };
   const prepare::EngineCheck check = [&](const std::filesystem::path& path) -> std::expected<void, Refusal> {
+    if (certified_gmfss) {
+      if (auto size = prepare::gmfss_certified_plan_size(path); !size) return size;
+    }
     auto loaded = load_checked(path);
     if (!loaded) return std::unexpected(std::move(loaded.error()));
-    return {};
+    return certified_gmfss ? certify_gmfss_fusion(**loaded, progress.stop) : std::expected<void, Refusal>{};
   };
-  if (prepare::drba4k_prefers_classic(model, config, shapes)) {
+  const bool certified_drba = prepare::drba4k_requires_certified_115(model, config, shapes);
+  if (certified_drba || prepare::drba4k_prefers_classic(model, config, shapes)) {
+    if (certified_drba && !certified_runtime_wheel())
+      return refuse(RefusalCode::ModelMismatch, "DistilDRBA 4K 11.5 : runtime certifié absent");
     const prepare::EngineCheck compact_check =
         [&](const std::filesystem::path& path) -> std::expected<void, Refusal> {
       auto loaded = load_checked(path);
       if (!loaded) return std::unexpected(std::move(loaded.error()));
-      auto result = check_drba4k_compact(**loaded, progress.stop);
+      auto result = certified_drba ? check_drba4k_compact_115(**loaded, progress.stop)
+                                   : check_drba4k_compact(**loaded, progress.stop);
       if (result) log(BackendLogLevel::Info, "DistilDRBA 4K : tactiques et deux mires certifiées");
       return result;
     };
+    if (certified_drba)
+      return prepare::build_certified_drba4k_115(config, model, shapes, progress, compact_check);
     return prepare::build_preferred_classic(config, model, shapes, progress, check, compact_check);
   }
   return prepare::TrtexecBuilder(config, {}, check).build(model, shapes, progress);

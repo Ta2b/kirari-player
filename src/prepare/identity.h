@@ -78,6 +78,16 @@ struct TrtRuntime {
   std::string token() const;
 };
 
+// Candidat de migration : vérifier les sérialisations chaudes RIFE/GMFSS sous 11.5.0.63 / CUDA 13.5,
+// sans étendre le certificat DistilDRBA 4K. Le manifeste de release fixe aussi le patch exact de CUDA.
+// La qualification numérique et la publication du paquet restent des étapes distinctes.
+inline constexpr bool prewarm_runtime_candidate(const TrtRuntime& runtime, int loaded_build) {
+  return runtime.major == 11 && runtime.patch == 0 &&
+         ((runtime.minor == 3 && runtime.headers_build == 99 && loaded_build == 99) ||
+          (runtime.minor == 5 && runtime.headers_build == 63 && loaded_build == 63 &&
+           runtime.cuda_runtime == 13050));
+}
+
 // Décode getInferLibVersion() : 110300 → 11.3.0, et l'ancien codage 8601 → 8.6.1.
 TrtRuntime decode_infer_lib_version(std::int32_t version);
 

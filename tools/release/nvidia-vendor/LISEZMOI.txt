@@ -1,7 +1,7 @@
 Fichiers de NVIDIA tirés de leurs archives (lien direct), pas republiés par nos releases.
 
-tensorrt-linux-x64.lock / tensorrt-windows-x64.lock : entrées [[vendor_file]] de TensorRT 11.3.0.99
-(roue tensorrt-cu13-libs) et de NVRTC 13.4.92 (roue nvidia-cuda-nvrtc), lues sur pypi.nvidia.com sans
+tensorrt-linux-x64.lock / tensorrt-windows-x64.lock : entrées [[vendor_file]] de TensorRT 11.5.0.63
+(roue tensorrt-cu13-libs) et de NVRTC 13.5.37 (roue nvidia-cuda-nvrtc), lues sur pypi.nvidia.com sans
 compte. package-linux.sh et package-windows.ps1 les ajoutent à engines.lock ; le lecteur tire pour
 chaque GPU libnvinfer, libnvinfer_plugin (trtexec la charge au démarrage), libnvonnxparser, NVRTC, la
 ressource ptx et celle de son architecture (smNN) par une plage HTTP, et vérifie le SHA-256.
@@ -14,6 +14,9 @@ Régénérer (une version de TensorRT ou de NVRTC qui change) :
   (NVRTC : libnvrtc\.so\.\d+$ et libnvrtc-builtins\.so ; Windows : ^nvinfer_\d+\.dll$,
    ^nvinfer_plugin_\d+\.dll$, ^nvonnxparser_\d+\.dll$, ^nvinfer_builder_resource_(?P<arch>sm\d+)_\d+\.dll$,
    ^nvinfer_builder_resource_ptx_\d+\.dll$, ^nvrtc64_\d+_\d+\.dll$, ^nvrtc-builtins64_\d+\.dll$)
+  Recalculer SHA-256 sur les octets décompressés de chaque membre, pas sur le RECORD de la roue : dans
+  TensorRT 11.5.0.63 Windows, les onze DLL retenues ont une taille et une empreinte différentes du RECORD
+  (+10 352 octets chacune). Les entrées du verrou viennent des octets ZIP effectivement servis.
 
 Vérifier avec le vrai lecteur, réseau, ~0,74 Go pour une carte sm89 (caché) :
   cd build/<préréglage> && ./tests/unit/app/kirari_app_tests "[.vendor]"

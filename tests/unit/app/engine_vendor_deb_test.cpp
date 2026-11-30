@@ -28,7 +28,7 @@ constexpr std::string_view kPayload = "abc";
 constexpr std::string_view kMemberSha = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
 constexpr std::string_view kDebUrl =
     "https://developer.download.nvidia.com/compute/cuda/repos/ubuntu2404/x86_64/"
-    "libnvinfer-bin_11.3.0.99-1+cuda13.4_amd64.deb";
+    "libnvinfer-bin_11.5.0.63-1+cuda13.5_amd64.deb";
 
 void write_all(const fs::path& path, std::string_view content) {
   fs::create_directories(path.parent_path());

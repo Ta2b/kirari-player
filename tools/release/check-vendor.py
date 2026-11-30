@@ -26,14 +26,14 @@ from vendor_range import MAX_RANGE, read_response
 # Coordonnées observées indépendamment dans les deux archives NVIDIA épinglées.
 BUILDERS = {
     "linux": dict(id="tensorrt", platform="linux", name="trtexec", data_offset=0,
-                  packed_size=805470, size=2446792, method="deb-trtexec",
-                  url="https://developer.download.nvidia.com/compute/cuda/repos/ubuntu2404/x86_64/libnvinfer-bin_11.3.0.99-1+cuda13.4_amd64.deb",
-                  archive_sha256="7e8ca0e614318edeeda5ac511f0084081fbfed566b5883c2eeaf83d60a41b05f",
-                  sha256="d49f72d015be669c1ba584a3ed3bd02b245414f8b13073841c3d625daab56ac2"),
-    "windows": dict(id="tensorrt", platform="windows", name="trtexec.exe", data_offset=1174183655,
-                    packed_size=436628, size=956528, method="deflate",
-                    url="https://developer.nvidia.com/downloads/compute/machine-learning/tensorrt/11.3.0/zip/TensorRT-Enterprise-11.3.0.99-Windows-amd64-cuda-13.4-Release-external.zip",
-                    sha256="d32899c4a9fcd254e626092a34ab83631222c1d7904bb61da6a1801feef62139"),
+                  packed_size=903518, size=2747640, method="deb-trtexec",
+                  url="https://developer.download.nvidia.com/compute/cuda/repos/ubuntu2404/x86_64/libnvinfer-bin_11.5.0.63-1+cuda13.5_amd64.deb",
+                  archive_sha256="6f29eaff8bfc658dd917c31701f09991e5fed6593781c32a9c5cbeb07a5289de",
+                  sha256="af9ed937b357eef04f7ce050f2a89cb8689ff407dc820ccb8653c5192b8ebb85"),
+    "windows": dict(id="tensorrt", platform="windows", name="trtexec.exe", data_offset=277928189,
+                    packed_size=458969, size=1005680, method="deflate",
+                    url="https://developer.nvidia.com/downloads/compute/machine-learning/tensorrt/11.5.0/zip/TensorRT-Enterprise-11.5.0.63-Windows-amd64-cuda-13.5-Release-external.zip",
+                    sha256="1cedc1738d4af0f3b4a5b517d019476a89a5b37ded0a725f6304395f8df4433f"),
 }
 
 
@@ -62,11 +62,17 @@ def check_release_lock(text, repo):
     engines = document.get("engine", [])
     if not isinstance(engines, list) or any(not isinstance(entry, dict) for entry in engines):
         raise ValueError("tables [[engine]] invalides")
+    version_pins = [line.split("=", 1)[1] for line in (Path(__file__).resolve().parent / "versions.env").read_text(encoding="utf-8").splitlines()
+                    if line.startswith("TENSORRT_LIBS_VERSION=")]
+    if len(version_pins) != 1 or not version_pins[0]:
+        raise ValueError("version TensorRT de production absente")
     # Vulkan est livré, pas téléchargé. Les moteurs de recherche et plateformes hors cible ne sont
     # jamais présents dans un index que la release publie ou signe.
     for entry in engines:
         if entry.get("id") != "tensorrt" or entry.get("platform") not in BUILDERS:
             raise ValueError(f"moteur hors production : {entry.get('id')} ({entry.get('platform')})")
+        if entry.get("version") != version_pins[0]:
+            raise ValueError(f"version du paquet TensorRT différente de celle épinglée : {entry.get('version')}")
     for entry in entries:
         if entry.get("id") != "tensorrt" or entry.get("platform") not in BUILDERS:
             raise ValueError(f"fichier vendor hors production : {entry.get('id')} ({entry.get('platform')})")

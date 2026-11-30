@@ -28,6 +28,9 @@ class logger;
 
 namespace kirari::prepare {
 
+// Classe de recette certifiée : identité distincte et garde d'import obligatoire, même sur le cache local.
+enum class CertifiedRecipe { None, GmfssFusion115, Drba4k115 };
+
 struct TrtexecConfig {
   std::filesystem::path trtexec;    // exécutable acquis avec le backend TensorRT
   std::filesystem::path cache_dir;  // dossier des moteurs
@@ -61,6 +64,7 @@ struct TrtexecConfig {
   bool raw_vendor = false;
   // Dossier du backend authentifié, seul chemin de bibliothèques ajouté à chaque processus enfant.
   std::filesystem::path raw_runtime_dir;
+  CertifiedRecipe certified_recipe = CertifiedRecipe::None;
   [[nodiscard]] constexpr int maximum_build_attempts() const { return prewarm_cache ? 3 : 2; }
 };
 
