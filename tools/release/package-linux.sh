@@ -261,7 +261,7 @@ if [ -n "${KIRARI_PACKAGE_NVIDIA:-}" ]; then
     python3 "$ROOT/tools/release/make_prebuilt_bundle.py" stage --source "$KIRARI_PREBUILT_BUNDLE_DIR" \
       --tag "v$VERSION$SUFFIX" --out "$dir/prebuilt"
   fi
-  # La version entière de TensorRT (11.3.0.99), celle de versions.env que les [[vendor_file]] tirent : jamais le
+  # La version entière de TensorRT (11.5.0.63), celle de versions.env que les [[vendor_file]] tirent : jamais le
   # seul numéro majeur, ni la version du lecteur par défaut (A28-09). Elle nomme le dossier d'installation.
   TRT_VERSION="$(sed -n 's/^TENSORRT_LIBS_VERSION=//p' "$ROOT/tools/release/versions.env")"
   [ -n "$TRT_VERSION" ] || { echo "TENSORRT_LIBS_VERSION absent de versions.env" >&2; exit 1; }

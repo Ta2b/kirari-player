@@ -10,6 +10,8 @@ import unittest
 import zipfile
 
 HERE = Path(__file__).resolve().parent
+TRT_VERSION = next(line.split("=", 1)[1] for line in (HERE / "versions.env").read_text().splitlines()
+                   if line.startswith("TENSORRT_LIBS_VERSION="))
 PUBLIC = {
     "onnx/2x_AnimeJaNai_HD_V3.1Sharp1_Performance_SPANF3_b5f48_unshuffle_fp16.onnx",
     "onnx/2x_AnimeJaNai_HD_V3.1Sharp1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx",
@@ -165,7 +167,8 @@ class ProductionTests(unittest.TestCase):
             path = Path(tmp) / "engines.lock"
             reference = (HERE / "nvidia-vendor/tensorrt-linux-x64.lock").read_text()
             path.write_text('version = 1\n[[engine]]\nid = "tensorrt"\nplatform = "linux"\n'
-                            'url = "https://github.com/o/r/releases/download/v1/m.tar.gz"\n' + reference +
+                            'url = "https://github.com/o/r/releases/download/v1/m.tar.gz"\n' +
+                            f'version = "{TRT_VERSION}"\n' + reference +
                             '\n[[vendor_file]]\nid = "tensorrt"\nplatform = "linux"\n'
                             'url = "https://pypi.nvidia.com/unused.whl"\nname = "rife_v4.26.onnx"\n')
             result = subprocess.run([sys.executable, str(HERE / "check-vendor.py"), "--release-lock", "o/r", str(path)],
@@ -176,7 +179,8 @@ class ProductionTests(unittest.TestCase):
     def test_index_refuses_nonproduction_engine_ids_and_platforms(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "engines.lock"
-            engine = '[[engine]]\nid = "{}"\nplatform = "{}"\nurl = "https://github.com/o/r/releases/download/v1/m.tar.gz"\n'
+            engine = ('[[engine]]\nid = "{}"\nplatform = "{}"\nurl = "https://github.com/o/r/releases/download/v1/m.tar.gz"\n'
+                      + f'version = "{TRT_VERSION}"\n')
             valid = 'version = 1\n' + engine.format("tensorrt", "linux") + (HERE / "nvidia-vendor/tensorrt-linux-x64.lock").read_text()
             for entry in (engine.format("vulkan", "linux"), engine.format("triton", "linux"), engine.format("tensorrt", "macos"),
                           '[[vendor_file]]\nid = "vulkan"\nplatform = "linux"\nurl = "https://pypi.nvidia.com/unused.whl"\nname = "bad"\n',

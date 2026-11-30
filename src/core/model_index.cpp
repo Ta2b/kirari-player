@@ -189,19 +189,19 @@ std::expected<void, Refusal> parse_vendor_identity(const toml::table& table, con
   return {};
 }
 
-// Inventaire du runtime TensorRT 11.3 / CUDA 13.4, celui de nos locks Linux et Windows.
+// Inventaire du runtime TensorRT 11.5 / CUDA 13.5, celui de nos locks Linux et Windows.
 // Une entrée supplémentaire d'un index signé ne peut pas faire télécharger un autre backend, un modèle
 // ou une bibliothèque hors de ceux dont le module a besoin. Une ressource GPU doit nommer son arch.
 bool production_vendor_file(const VendorFile& file) {
   if (file.engine != EngineId::TensorRt) return false;
   constexpr std::array<std::string_view, 6> kLinux{
       "libnvinfer.so.11",      "libnvinfer_plugin.so.11",
-      "libnvonnxparser.so.11", "libnvinfer_builder_resource_ptx.so.11.3.0",
-      "libnvrtc.so.13",        "libnvrtc-builtins.so.13.4"};
+      "libnvonnxparser.so.11", "libnvinfer_builder_resource_ptx.so.11.5.0",
+      "libnvrtc.so.13",        "libnvrtc-builtins.so.13.5"};
   constexpr std::array<std::string_view, 6> kWindows{
       "nvinfer_11.dll",      "nvinfer_plugin_11.dll",
       "nvonnxparser_11.dll", "nvinfer_builder_resource_ptx_11.dll",
-      "nvrtc64_130_0.dll",   "nvrtc-builtins64_134.dll"};
+      "nvrtc64_130_0.dll",   "nvrtc-builtins64_135.dll"};
   constexpr std::array<std::string_view, 7> architectures{"sm75", "sm80",  "sm86", "sm89",
                                                           "sm90", "sm100", "sm120"};
   if (file.arch.empty()) {
@@ -214,7 +214,7 @@ bool production_vendor_file(const VendorFile& file) {
   }
   if (!std::ranges::contains(architectures, file.arch)) return false;
   if (file.platform == Os::Linux)
-    return file.name == std::format("libnvinfer_builder_resource_{}.so.11.3.0", file.arch);
+    return file.name == std::format("libnvinfer_builder_resource_{}.so.11.5.0", file.arch);
   return file.platform == Os::Windows &&
          iequal(file.name, std::format("nvinfer_builder_resource_{}_11.dll", file.arch));
 }
