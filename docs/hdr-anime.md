@@ -560,7 +560,7 @@ l'effet 64 % du curseur.
 
 Demande de Tatoub : plus de bouton HDR. La « Méthode HDR » du menu, l'écran HDR de l'assistant et la clé
 `hdr.engine` de `play.toml` sont retirés (un ancien fichier se lit encore, la clé est ignorée). À chaque
-ouverture, `player_run.cpp` décide avec `system_hdr` (`src/app/play/chain/plan/host_facts.h`) :
+ouverture, `player_run.cpp` décide avec `system_hdr` (`src/app/play/chain/plan/hdr_output.h`) :
 
 | Situation | Sortie |
 |---|---|

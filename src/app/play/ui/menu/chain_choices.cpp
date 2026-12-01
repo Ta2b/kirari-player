@@ -1,11 +1,10 @@
 // Les choix du menu tirés d'une chaîne ouverte ; le contrat est dans chain_choices.h.
-#include "app/play/chain/plan/chain_choices.h"
+#include "app/play/ui/menu/chain_choices.h"
 
 #include <filesystem>
 #include <utility>
 #include <vector>
 
-#include "app/play/chain/plan/host_facts.h"
 #include "app/play/chain/plan/model_choice.h"
 #include "app/play/chain/run/chain.h"
 #include "app/play/chain/run/chain_stats.h"
@@ -14,8 +13,10 @@
 #include "app/play/engines/engine_switch.h"
 #include "app/play/engines/gmfss_model.h"
 #include "app/play/engines/span_int8.h"
+#include "app/play/player/model_lookup.h"
 #include "app/play/screen/display_contract.h"
 #include "app/play/screen/display_edid.h"
+#include "app/play/screen/host_facts.h"
 #include "app/play/screen/placebo_screen.h"
 #include "app/play/settings/paths.h"
 #include "app/play/settings/settings.h"

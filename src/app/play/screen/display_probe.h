@@ -20,7 +20,7 @@
 
 #include <SDL3/SDL_video.h>
 
-#include "app/play/chain/plan/host_facts.h"
+#include "app/play/screen/host_facts.h"
 
 namespace kirari::app::play {
 

@@ -10,9 +10,9 @@
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
 #include <spdlog/spdlog.h>
 
-#include "app/play/chain/plan/host_facts.h"
 #include "app/play/screen/display_contract.h"
 #include "app/play/screen/display_gpu.h"
+#include "app/play/screen/host_facts.h"
 #include "app/play/screen/system_peak.h"
 #include "app/play/screen/wayland_output.h"
 #include "french_ui.h"

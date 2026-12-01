@@ -1,5 +1,5 @@
 // Les conseils des infobulles selon la carte ; le contrat est dans card_advice.h.
-#include "app/play/chain/plan/card_advice.h"
+#include "app/play/ui/menu/card_advice.h"
 
 #include <algorithm>
 

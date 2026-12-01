@@ -17,6 +17,7 @@
 
 #include "app/play/engines/derived_model.h"
 #include "app/play/engines/drba_model.h"
+#include "app/play/player/model_lookup.h"
 #include "app/play/player/player.h"
 
 namespace kirari::app::play {

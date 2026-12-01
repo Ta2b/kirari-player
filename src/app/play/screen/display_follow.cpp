@@ -11,8 +11,8 @@
 #include <spdlog/spdlog.h>
 
 #include "app/play/chain/plan/auto_config.h"
-#include "app/play/chain/plan/host_facts.h"
 #include "app/play/i18n/i18n.h"
+#include "app/play/screen/host_facts.h"
 #include "core/clock.h"
 
 namespace kirari::app::play {
