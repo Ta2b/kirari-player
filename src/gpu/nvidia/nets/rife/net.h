@@ -1,10 +1,10 @@
 // Le RIFE natif (--rife-native, docs/rife-natif.md) : l'encodeur et les convolutions des blocs de RIFE
-// fusionné par les noyaux de rife_native_kernels.cuh, à la place des six moteurs TensorRT. Les formats sont
+// fusionné par les noyaux de nets/rife/native.cuh, à la place des six moteurs TensorRT. Les formats sont
 // ceux des moteurs en E/S HWC8 : l'encodeur lit les trois plans d'une image et écrit ses quatre plans
 // d'encodage, un bloc lit X_k rangé par pixel (pas 16 ou 32) et écrit Y_k par pixel au pas 56. La colle, les
-// warps et la fin restent ceux de rife_fused_kernels.h : RifeFusedEngine appelle ce réseau là où il appelait
+// warps et la fin restent ceux de nets/rife/kernels.h : RifeFusedEngine appelle ce réseau là où il appelait
 // TensorRT. La colle du dernier bloc (pleine résolution) et de l'avant-dernier (moitié) fait exception quand
-// la première couche du bloc sait la refaire à la volée (rife_native_glue.cu) et que l'essai garde cette
+// la première couche du bloc sait la refaire à la volée (nets/rife/glue.cu) et que l'essai garde cette
 // variante (use_glue). En-tête sans std::expected : il est lu par nvcc en C++20.
 #pragma once
 
@@ -17,8 +17,8 @@
 #include <vector>
 
 #include "gpu/nvidia/native_sums.h"
-#include "gpu/nvidia/rife_fused_kernels.h"
-#include "gpu/nvidia/rife_native_tuning.h"
+#include "gpu/nvidia/nets/rife/kernels.h"
+#include "gpu/nvidia/nets/rife/tuning.h"
 
 namespace kirari::gpu::cuda {
 

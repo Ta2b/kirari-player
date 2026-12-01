@@ -22,13 +22,13 @@
 // (blockIdx.y), chacun écrit sa part de O en f32 dans partial, et finish_kernel somme les parts dans un ordre
 // fixe (déterministe), puis fait LayerNorm et résiduel.
 //
-// Sommes (Acc de rife_native_kernels.cuh) : gmflow_mlp_net.cu n'instancie que kF32 ; kMixed reporterait en
+// Sommes (Acc de nets/rife/native.cuh) : gmflow_mlp_net.cu n'instancie que kF32 ; kMixed reporterait en
 // f32 tous les quatre pas k de la première GEMM et à la fin de chaque tranche de la seconde (promote).
 #include <cstdint>
 #include <cuda_fp16.h>
 #include <cuda_runtime_api.h>
 
-#include "gpu/nvidia/rife_native_kernels.cuh"
+#include "gpu/nvidia/nets/rife/native.cuh"
 
 namespace kirari::gpu::cuda::gmflow_mlp {
 

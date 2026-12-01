@@ -103,7 +103,7 @@ class TensorRtBackend final : public Backend, public KernelOps {
   // Le grade avant le warp : un emplacement RGBA16 relu dans un tenseur RGB FP16.
   std::expected<void, Refusal> read_ring(const RingSlotDesc& slot, const RingWrite& sync,
                                          const Tensor& rgb) override;
-  // Entrée de RIFE et mesures d'une paire (tensorrt_rife.cpp).
+  // Entrée de RIFE et mesures d'une paire (nets/rife/backend.cpp).
   std::expected<void, Refusal> rife_input(const Tensor& a, const Tensor& b, float t,
                                           const Tensor& input) override;
   std::expected<void, Refusal> rife_time(const Tensor& input, float t) override;
@@ -175,7 +175,7 @@ class TensorRtBackend final : public Backend, public KernelOps {
  private:
   TensorRtBackend() = default;
   std::expected<void, Refusal> bind() const;  // le device courant est propre à chaque thread
-  // rife_input, et rife_pair sans le maillage (tensorrt_rife.cpp).
+  // rife_input, et rife_pair sans le maillage (nets/rife/backend.cpp).
   std::expected<void, Refusal> fill_rife(const Tensor& a, const Tensor& b, float t, const Tensor& input,
                                          bool mesh, const char* op);
   // Voies (tensorrt_lanes.cpp). Avant une opération de la voie courante qui lit reads et écrit
@@ -218,7 +218,7 @@ class TensorRtBackend final : public Backend, public KernelOps {
   // signal.
   std::expected<void, Refusal> enqueue_span_fp8(SpanFp8Engine& engine, std::span<const Tensor> inputs,
                                                 std::span<Tensor> outputs, const RingTarget* ring = nullptr);
-  // RIFE fusionné (tensorrt_rife_fused.cpp) : un manifeste « .rifefused » à la place de l'ONNX, six moteurs
+  // RIFE fusionné (nets/rife/backend.cpp) : un manifeste « .rifefused » à la place de l'ONNX, six moteurs
   // construits par trtexec, chargés ensemble.
   std::expected<Artifact, Refusal> build_rife_fused(const ModelSpec& model, const ShapeSet& shapes,
                                                     Progress& progress);

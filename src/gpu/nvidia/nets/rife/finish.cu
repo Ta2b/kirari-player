@@ -1,15 +1,15 @@
-// La dernière couche du dernier bloc du RIFE natif, fin comprise (rife_native_plan.h, pick_finish). Cette
+// La dernière couche du dernier bloc du RIFE natif, fin comprise (nets/rife/plan.h, pick_finish). Cette
 // couche, la transposée 4 × 4 de pas 2, écrivait Y (52 canaux, 56 rangés, à la moitié de la pleine
 // résolution : 58 Mo en 1920 × 1088), dont la fin (fused_finish) ne relisait que les 20 premiers : le flot
 // du bloc et son masque, en quatre parités. Ici la couche ne calcule que sa première tuile de 32 canaux et
 // fait la fin dans son épilogue, depuis la mémoire partagée où stage l'a rangée : les sommes de conv_kernel
 // (même tuile, même ordre), le même arrondi FP16 qu'à l'écriture de Y, puis les fonctions de la fin
-// (rife_finish.cuh). La sortie est donc celle de la couche suivie de fused_finish, au bit près ; Y n'est pas
-// écrit.
+// (nets/rife/fused.cuh). La sortie est donc celle de la couche suivie de fused_finish, au bit près ; Y n'est
+// pas écrit.
 #include <cstddef>
 
-#include "gpu/nvidia/rife_finish.cuh"
-#include "gpu/nvidia/rife_native_plan.h"
+#include "gpu/nvidia/nets/rife/fused.cuh"
+#include "gpu/nvidia/nets/rife/plan.h"
 
 namespace kirari::gpu::cuda::rife_native {
 namespace {

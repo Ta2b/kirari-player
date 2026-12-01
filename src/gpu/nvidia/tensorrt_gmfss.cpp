@@ -18,7 +18,7 @@
 #include "gpu/nvidia/gmfss_fused_engine.h"
 #include "gpu/nvidia/gmfss_kernels.h"
 #include "gpu/nvidia/gmfss_splat_schedule.h"
-#include "gpu/nvidia/rife_kernels.h"
+#include "gpu/nvidia/nets/rife/kernels.h"
 #include "gpu/nvidia/tensorrt_backend.h"
 #include "kernels/spec/gmfss.h"
 #include "kernels/spec/rife.h"

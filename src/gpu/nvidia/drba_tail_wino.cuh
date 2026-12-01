@@ -1,6 +1,6 @@
 #pragma once
 
-#include "gpu/nvidia/rife_native_plan.h"
+#include "gpu/nvidia/nets/rife/plan.h"
 
 namespace kirari::gpu::cuda::drba_tail_wino {
 namespace rn = kirari::gpu::cuda::rife_native;

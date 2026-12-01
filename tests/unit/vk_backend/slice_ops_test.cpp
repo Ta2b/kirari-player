@@ -350,7 +350,7 @@ TEST_CASE("KernelOps : mesures d'une paire RGB rendues tout de suite", "[vk_back
 
   const auto got = ops.scores_now(ta->tensor(), tb->tensor());
   REQUIRE(got);
-  // La définition de rife_kernels.cu, en double : luma BT.709 du RGB, blocs 16 × 16 tronqués.
+  // La définition de nets/rife/v1_kernels.cu, en double : luma BT.709 du RGB, blocs 16 × 16 tronqués.
   constexpr int kBlock = 16;
   double total = 0.0;
   std::uint32_t worst = 0;

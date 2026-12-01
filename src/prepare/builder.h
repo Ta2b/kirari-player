@@ -46,7 +46,7 @@ struct TrtexecConfig {
   std::string trtexec_sha256;
   // Entrées et sorties au format HWC8 (FP16, canaux par pixel arrondis au multiple de 8) au lieu des plans :
   // les blocs du RIFE fusionné, dont les noyaux de colle écrivent et lisent ce format
-  // (gpu/nvidia/rife_fused_kernels.h). Haché dans la clé : un moteur en plans ne sert pas à sa place.
+  // (nets/rife/kernels.h). Haché dans la clé : un moteur en plans ne sert pas à sa place.
   bool hwc8_io = false;
   // Seulement la sortie en HWC8, l'entrée RGB reste en plans.
   bool hwc8_output = false;

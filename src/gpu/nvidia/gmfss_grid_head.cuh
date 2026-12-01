@@ -1,7 +1,7 @@
 #pragma once
 
 #include "gpu/nvidia/gmfss_grid_ring.cuh"
-#include "gpu/nvidia/rife_native_plan.h"
+#include "gpu/nvidia/nets/rife/plan.h"
 
 namespace kirari::gpu::cuda::gmfss_grid_head {
 namespace rn = rife_native;

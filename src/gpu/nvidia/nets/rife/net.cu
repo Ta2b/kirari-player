@@ -1,5 +1,5 @@
-// Le RIFE natif (rife_native_net.h) : les couches de chaque morceau planifiées une fois, leur forme
-// (rife_native_plan.h) choisie au chargement au chronomètre, puis un lancement par couche. Les activations
+// Le RIFE natif (nets/rife/net.h) : les couches de chaque morceau planifiées une fois, leur forme
+// (nets/rife/plan.h) choisie au chargement au chronomètre, puis un lancement par couche. Les activations
 // entre deux couches alternent entre deux tampons de la zone de travail ; l'entrée d'un ResConv reste donc
 // lisible pour son addition résiduelle. Une couche à K découpé range ses sommes partielles dans un troisième
 // tampon, après les deux.
@@ -16,7 +16,7 @@
 #include <utility>
 #include <vector>
 
-#include "gpu/nvidia/rife_native_layer.h"
+#include "gpu/nvidia/nets/rife/plan.h"
 
 namespace kirari::gpu::cuda {
 namespace {

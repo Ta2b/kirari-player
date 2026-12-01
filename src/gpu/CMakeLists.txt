@@ -22,5 +22,5 @@ kirari_add_module(cuda_fused_keys SOURCES nvidia/fused_keys.cpp DEPS kirari::ker
 # Le choix d'un mélange de morceaux natifs de GMFSS, sur native_mix (commun), en C++ pur : testé sans CUDA.
 kirari_add_module(cuda_native_mix SOURCES nvidia/native_mix.cpp nvidia/gmfss_mix.cpp)
 # Le choix du mélange du RIFE natif, sa référence et son verdict gardé, en C++ pur : testés sans CUDA.
-kirari_add_module(cuda_rife_mix SOURCES nvidia/rife_mix_choice.cpp nvidia/verdict/rife_native_verdict.cpp
+kirari_add_module(cuda_rife_mix SOURCES nvidia/nets/rife/mix_choice.cpp nvidia/verdict/rife_native_verdict.cpp
   DEPS kirari::core_types)

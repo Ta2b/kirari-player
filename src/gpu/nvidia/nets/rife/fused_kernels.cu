@@ -1,4 +1,4 @@
-// Noyaux de RIFE fusionné (voir rife_fused_kernels.h), écrits sur la bibliothèque de warp (warp.cuh).
+// Noyaux de RIFE fusionné (voir nets/rife/kernels.h), écrits sur la bibliothèque de warp (warp.cuh).
 //
 // Disposition des 28 canaux d'entrée des blocs 1 et suivants (celle du graphe ONNX,
 // kernels/spec/rife_fused.h) :
@@ -16,9 +16,8 @@
 #include <cuda_fp16.h>
 
 #include "gpu/nvidia/kernels/warp/warp.cuh"
-#include "gpu/nvidia/rife_finish.cuh"
-#include "gpu/nvidia/rife_fused_kernels.h"
-#include "gpu/nvidia/rife_glue.cuh"
+#include "gpu/nvidia/nets/rife/fused.cuh"
+#include "gpu/nvidia/nets/rife/kernels.h"
 
 namespace kirari::gpu::cuda {
 namespace {
@@ -203,8 +202,8 @@ __global__ void __maxnreg__(128) fused_glue(FusedGlueParams p) {
 }
 
 // Fin : flot du dernier bloc ajouté ; image (warp bilinéaire ou Catmull-Rom, masque sigmoïde, mélange) ou
-// flot et masque (rife_finish.cuh). Lectures groupées : les 4 canaux de flot de x_last en 8 octets, chaque
-// canal de Z en 8 octets (ses quatre parités), quand les tenseurs sont rangés par pixel.
+// flot et masque (nets/rife/fused.cuh). Lectures groupées : les 4 canaux de flot de x_last en 8 octets,
+// chaque canal de Z en 8 octets (ses quatre parités), quand les tenseurs sont rangés par pixel.
 __global__ void __maxnreg__(128) fused_finish(FusedFinishParams p) {  // même raison que fused_glue (sm_75)
   const int x = static_cast<int>(blockIdx.x * blockDim.x + threadIdx.x);
   const int y = static_cast<int>(blockIdx.y * blockDim.y + threadIdx.y);

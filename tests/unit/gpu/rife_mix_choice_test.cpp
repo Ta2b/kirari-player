@@ -1,10 +1,8 @@
-// Le choix du mélange du RIFE natif et sa référence (rife_mix_choice.h), sur une chaîne factice : une sortie
-// exacte plus le bruit de chaque morceau. Le bruit d'un morceau de TensorRT dépend des options des morceaux
-// d'avant (à travers des blocs FP16, tout changement en amont redistribue ses arrondis) ; celui d'un morceau
-// natif ne dépend que de lui. Les dB de chaque morceau f32 contre TensorRT sur la même entrée (pieces_db)
-// se mesurent ailleurs : le test les donne.
-#include "gpu/nvidia/rife_mix_choice.h"
-
+// Le choix du mélange du RIFE natif et sa référence (nets/rife/mix_choice.h), sur une chaîne factice : une
+// sortie exacte plus le bruit de chaque morceau. Le bruit d'un morceau de TensorRT dépend des options des
+// morceaux d'avant (à travers des blocs FP16, tout changement en amont redistribue ses arrondis) ; celui d'un
+// morceau natif ne dépend que de lui. Les dB de chaque morceau f32 contre TensorRT sur la même entrée
+// (pieces_db) se mesurent ailleurs : le test les donne.
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -13,6 +11,8 @@
 #include <vector>
 
 #include <catch2/catch_test_macros.hpp>
+
+#include "gpu/nvidia/nets/rife/mix_choice.h"
 
 namespace mix = kirari::gpu::cuda::rife_mix;
 

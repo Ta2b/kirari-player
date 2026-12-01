@@ -21,7 +21,7 @@ from dataclasses import dataclass
 PIC = {"fp16-f32": 80.0, "fp16-f16": 160.0, "fp8-f32": 160.0, "fp8-f16": 320.0}
 BANDE = 504.0  # Go/s
 PIC_FP32_SCALAIRE = 40.0  # Tflop/s, sous l'hypothèse de la même fréquence que les Tensor Cores
-# Rendements supposés : convolutions de la famille de rife_native_kernels.cuh, GEMM à la CUTLASS (SPAN FP8 : 76 à
+# Rendements supposés : convolutions de la famille de nets/rife/native.cuh, GEMM à la CUTLASS (SPAN FP8 : 76 à
 # 83 % du pic en f32), attention fondue (FlashAttention-2 tient 50 à 70 % sur Ampere ; une tête de 128, des
 # fenêtres courtes : prudence).
 RENDEMENT = {"conv": 0.50, "gemm": 0.70, "attn": 0.40, "mem": 1.0}
