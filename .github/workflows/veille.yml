@@ -1,0 +1,371 @@
+# Veille : les tâches qui gardent le dépôt et les releases en état, sans toucher au lecteur. Une tâche par job, chacune
+# lancée par sa planification ou à la main (Actions > Veille > Run workflow, puis la tâche).
+#
+#   dependances  lundi 05:23  retard de vcpkg et des références de linux-from-source.sh (P1.27), failles connues des
+#                             bibliothèques livrées (A35-01)
+#   nvidia       mercredi 05:43  les roues de NVIDIA que décrivent les index nvidia-vendor (B51-16)
+#   manifeste    lundi 06:17  re-signature du manifeste des mises à jour de la « latest » (SEC-24, C51-02, C51-03)
+#   codeql       à la main    CodeQL, C++ sans construction et les workflows (P1.36)
+#   fuzz         à la main    campagne libFuzzer de tests/fuzz (P1.29) ; le rejeu court du corpus tourne dans ctest
+#
+# CodeQL et le fuzz restent à la main, comme ci.yml (son en-tête dit pourquoi) : avec la CI d'un lot de PR fusionnées
+# et avant une release. Une tâche planifiée qui échoue ouvre une issue : personne ne lit un journal de planification
+# (B51-14).
+name: Veille
+
+on:
+  schedule:
+    - cron: "23 5 * * 1"  # dependances
+    - cron: "43 5 * * 3"  # nvidia
+    - cron: "17 6 * * 1"  # manifeste
+  workflow_dispatch:
+    inputs:
+      tache:
+        description: "Tâche à lancer"
+        type: choice
+        options: [dependances, nvidia, manifeste, codeql, fuzz]
+        default: dependances
+      seconds:
+        description: "fuzz : durée par cible, en secondes"
+        default: "600"
+
+permissions:
+  contents: read
+
+jobs:
+  # --- Dépendances en retard ---
+  # tools/ci/deps_lag.py compare la baseline de vcpkg.json au master de vcpkg et les références de
+  # tools/deps/linux-from-source.sh aux dernières étiquettes. En retard : une pull request deps/vcpkg-baseline pose la
+  # nouvelle baseline et dit le reste (les références de DEPS se changent à la main, avec leur commit). Une PR ouverte
+  # par GITHUB_TOKEN ne lance pas ci.yml : la tâche le lance elle-même sur la branche. Il faut que « Allow GitHub
+  # Actions to create and approve pull requests » soit coché dans les réglages du dépôt (Actions > General).
+  dependances:
+    if: ${{ github.event.schedule == '23 5 * * 1' || inputs.tache == 'dependances' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      pull-requests: write
+      actions: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        # Garde le jeton : la tâche pousse la branche deps/vcpkg-baseline.
+      - name: Relevé et pull request
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if python3 tools/ci/deps_lag.py --bump >"$RUNNER_TEMP/lag.md"; then
+            cat "$RUNNER_TEMP/lag.md"
+            exit 0
+          fi
+          cat "$RUNNER_TEMP/lag.md" | tee -a "$GITHUB_STEP_SUMMARY"
+          # Rien à changer dans vcpkg.json : la tâche échoue, son résumé dit quoi mettre à jour à la main.
+          if git diff --quiet vcpkg.json; then exit 1; fi
+          branch=deps/vcpkg-baseline
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -c "$branch"
+          git commit -am "vcpkg : baseline au master de vcpkg (relevé du $(date -u +%F))"
+          git push -f origin "$branch"
+          body="$(cat "$RUNNER_TEMP/lag.md")"
+          if [ "$(gh pr list --head "$branch" --state open --json number --jq length)" = 0 ]; then
+            gh pr create --head "$branch" --title "Dépendances en retard" --body "$body"
+          else
+            gh pr edit "$branch" --body "$body"
+          fi
+          gh workflow run ci.yml --ref "$branch"
+          # La pull request ne pose que la baseline de Windows : le reste du tableau (Linux, surcouches) reste à
+          # faire à la main, et la tâche le dit en échouant (A28-19).
+          exit 1
+
+  # Les failles connues (A35-01) : tools/ci/deps_vulns.py demande à OSV les avis qui touchent chaque bibliothèque
+  # livrée (FFmpeg, libass, dav1d, FreeType, HarfBuzz, fribidi, zlib, SDL, libplacebo) ; s'il y en a, une issue
+  # « Failles des dépendances livrées » les liste, tenue à jour chaque semaine.
+  failles:
+    if: ${{ github.event.schedule == '23 5 * * 1' || inputs.tache == 'dependances' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Bibliothèques du paquet Linux (versions d'Ubuntu)
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y --no-install-recommends libdav1d-dev libsvtav1enc-dev libfribidi-dev liblcms2-dev
+      - name: Avis de sécurité et issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          title="Failles des dépendances livrées"
+          number="$(gh issue list --state open --search "in:title \"$title\"" --json number --jq '.[0].number // empty')"
+          if python3 -I tools/ci/deps_vulns.py >"$RUNNER_TEMP/vulns.md"; then
+            cat "$RUNNER_TEMP/vulns.md"
+            [ -z "$number" ] || gh issue close "$number" --comment "Plus aucun avis ouvert au relevé du $(date -u +%F)."
+            exit 0
+          fi
+          tee -a "$GITHUB_STEP_SUMMARY" <"$RUNNER_TEMP/vulns.md"
+          {
+            echo "Relevé du $(date -u +%F) par \`tools/ci/deps_vulns.py\` (OSV). Corriger en montant la version"
+            echo "(\`tools/deps/linux-from-source.sh\`, baseline de \`vcpkg.json\`, \`ports/\`), puis publier une release : le"
+            echo "lecteur annonce la nouvelle version. Un avis sans objet pour nos constructions va dans"
+            echo "\`tools/ci/deps-vulns-ignore.txt\` avec sa raison."
+            echo
+            cat "$RUNNER_TEMP/vulns.md"
+          } >"$RUNNER_TEMP/body.md"
+          if [ -n "$number" ]; then
+            gh issue edit "$number" --body-file "$RUNNER_TEMP/body.md"
+          else
+            gh issue create --title "$title" --body-file "$RUNNER_TEMP/body.md"
+          fi
+          exit 1
+
+  # --- Fichiers de NVIDIA ---
+  # Le lecteur tire TensorRT de pypi.nvidia.com par plage d'octets (data_offset figé dans tools/release/nvidia-vendor).
+  # Si NVIDIA retire ou remplace la roue, toutes les releases passées perdent l'installation de TensorRT en même temps :
+  # chaque adresse est interrogée et le plus petit fichier de chaque index est relu et vérifié
+  # (tools/release/check-vendor.py).
+  nvidia:
+    if: ${{ github.event.schedule == '43 5 * * 3' || inputs.tache == 'nvidia' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Roues de NVIDIA
+        id: check
+        run: python3 -I tools/release/check-vendor.py tools/release/nvidia-vendor/*.lock
+      - name: Ouvrir une issue
+        if: ${{ failure() && steps.check.outcome == 'failure' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          title="Une roue de NVIDIA ne correspond plus à nvidia-vendor"
+          open="$(gh issue list -R "$REPO" --state open --search "\"$title\" in:title" --json number -q length)"
+          if [ "${open:-0}" -gt 0 ]; then echo "une issue est déjà ouverte"; exit 0; fi
+          gh issue create -R "$REPO" --title "$title" --body "La surveillance hebdomadaire de pypi.nvidia.com a échoué : $RUN_URL
+
+          Les index tools/release/nvidia-vendor/*.lock ne décrivent plus ce que NVIDIA publie : l'installation de TensorRT échoue pour toutes les releases. Régénérer les index avec tools/release/vendor-index.py sur la nouvelle roue."
+
+  # --- Manifeste des mises à jour ---
+  # Le manifeste expire 120 jours après sa signature (sign-manifest.sh) : sans release dans ce délai, tout le parc
+  # verrait une erreur (SEC-24). Chaque semaine, celui de la « latest » est re-signé quand il lui reste moins de 90 jours
+  # (signé depuis plus de 30 jours) : bien avant les 60 jours après lesquels GitHub arrête les planifications d'un dépôt
+  # public sans activité (C51-03). Les archives sont celles que l'ancien manifeste nomme, vérifiées contre lui avant
+  # d'être signées à nouveau (resign-manifest.sh, C51-02). À la main, il est re-signé sans condition. Chaque passage
+  # planifié réarme aussi la planification de tout ce workflow (étape « Planification »).
+  manifeste:
+    if: ${{ github.event.schedule == '17 6 * * 1' || inputs.tache == 'manifeste' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    environment: release
+    concurrency:
+      group: veille-manifeste
+      cancel-in-progress: false
+    # Pour réarmer la planification de ce workflow (étape « Planification »), rien d'autre.
+    permissions:
+      contents: read
+      actions: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Manifeste de la « latest »
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event_name }}
+        run: |
+          source tools/release/versions.env
+          echo "KIRARI_RELEASE_REPO=$KIRARI_RELEASE_REPO" >>"$GITHUB_ENV"
+          # Avant la première release de Kirari dans ce dépôt, rien à re-signer ici : le manifeste d'ajp 0.11 reste
+          # celui de l'ancien dépôt, que la première release de Kirari remplace par son relais (release.yml).
+          if ! tag="$(gh release view -R "$KIRARI_RELEASE_REPO" --json tagName -q .tagName 2>/dev/null)"; then
+            echo "::warning::aucune release dans $KIRARI_RELEASE_REPO : rien à re-signer" | tee -a "$GITHUB_STEP_SUMMARY"
+            echo "SKIP=1" >>"$GITHUB_ENV"
+            exit 0
+          fi
+          echo "TAG=$tag" >>"$GITHUB_ENV"
+          dir="$RUNNER_TEMP/release"
+          mkdir -p "$dir"
+          gh release download "$tag" -R "$KIRARI_RELEASE_REPO" -D "$dir" -p manifest.toml -p manifest.toml.sig
+          expires="$(sed -n 's/^expires = "\(.*\)"$/\1/p' "$dir/manifest.toml")"
+          left=$(( ( $(date -u -d "$expires" +%s) - $(date -u +%s) ) / 86400 ))
+          echo "$tag : le manifeste expire le $expires ($left jours)" | tee -a "$GITHUB_STEP_SUMMARY"
+          if [ "$EVENT" = schedule ] && [ "$left" -ge 90 ]; then echo "SKIP=1" >>"$GITHUB_ENV"; fi
+      - name: Signature
+        if: env.SKIP != '1'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          UPDATE_KEY: ${{ secrets.AJP_UPDATE_KEY }}
+        run: |
+          [ -n "$UPDATE_KEY" ] || { echo "::error::secret AJP_UPDATE_KEY absent de l'environnement release"; exit 1; }
+          dir="$RUNNER_TEMP/release"
+          # Le manifeste actuel, déjà dans le dossier, et ses archives : chacune est vérifiée contre lui avant
+          # d'être signée à nouveau (C51-02).
+          gh release download "$TAG" -R "$KIRARI_RELEASE_REPO" -D "$dir" \
+            -p kirari-linux-x64.tar.gz -p kirari-windows-x64.zip -p kirari-macos-arm64.zip \
+            -p kirari-linux-x86_64.AppImage -p kirari-windows-x64-setup.exe --skip-existing
+          key="$RUNNER_TEMP/kirari-update-key.pem"
+          trap 'rm -f "$key"' EXIT
+          # PEM normalisé et vérifié contre la clé publique du lecteur (collage abîmé, base64 : update-key.sh).
+          tools/release/update-key.sh "$key"
+          AJP_UPDATE_KEY="$key" tools/release/resign-manifest.sh "${TAG#v}" "$dir" \
+            "https://github.com/$KIRARI_RELEASE_REPO/releases/download/$TAG" \
+            "https://github.com/$KIRARI_RELEASE_REPO/releases/tag/$TAG"
+          pub="$(sed -n 's/^set(KIRARI_UPDATE_PUBKEY "\([0-9a-f]*\)".*/\1/p' src/app/CMakeLists.txt)"
+          for archive in "$dir"/kirari-*; do
+            KIRARI_UPDATE_PUBKEY="$pub" tools/release/verify-download.sh "$dir/manifest.toml" "$dir/manifest.toml.sig" "$archive"
+          done
+      - name: Remplacement dans la release
+        if: env.SKIP != '1'
+        env:
+          GH_TOKEN: ${{ secrets.AJP_RELEASE_TOKEN }}
+        run: |
+          dir="$RUNNER_TEMP/release"
+          gh release upload "$TAG" -R "$KIRARI_RELEASE_REPO" --clobber "$dir/manifest.toml" "$dir/manifest.toml.sig"
+          echo "manifeste de $TAG re-signé" | tee -a "$GITHUB_STEP_SUMMARY"
+      # GitHub désactive les planifications d'un dépôt public sans activité depuis 60 jours : « enable » sur un
+      # workflow déjà actif ne coûte rien, et sur un workflow désactivé le réactive (C51-03).
+      - name: Planification
+        if: ${{ always() && github.event_name == 'schedule' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow enable veille.yml -R "$GITHUB_REPOSITORY" || echo "::warning::planification non réarmée"
+
+  # Un échec de la re-signature (jeton expiré, environnement refusé, release sans manifeste) ne reste pas dans un
+  # journal : une issue, une seule tant qu'elle est ouverte (B51-14).
+  manifeste-alerte:
+    needs: manifeste
+    if: ${{ failure() }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      issues: write
+    steps:
+      - name: Ouvrir une issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          title="La re-signature du manifeste des mises à jour a échoué"
+          open="$(gh issue list -R "$REPO" --state open --search "\"$title\" in:title" --json number -q length)"
+          if [ "${open:-0}" -gt 0 ]; then echo "une issue est déjà ouverte"; exit 0; fi
+          gh issue create -R "$REPO" --title "$title" --body "Le manifeste de la « latest » expire dans moins de 90 jours et sa re-signature a échoué : $RUN_URL
+
+          Sans manifeste valide, tous les lecteurs affichent une erreur de mise à jour. Relancer Actions > Veille, tâche « manifeste », une fois la cause levée (secret AJP_UPDATE_KEY, jeton AJP_RELEASE_TOKEN, environnement release)."
+
+  # --- CodeQL ---
+  # C++ sans construction (build-mode none : les dépendances du lecteur ne sont pas installées ici) et les workflows.
+  codeql:
+    if: ${{ inputs.tache == 'codeql' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    concurrency:
+      group: veille-codeql-${{ matrix.language }}-${{ github.ref == 'refs/heads/main' && github.sha || github.ref }}
+      cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+    permissions:
+      contents: read
+      security-events: write
+    strategy:
+      fail-fast: false
+      matrix:
+        language: [c-cpp, actions]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: github/codeql-action/init@33d7b85da1a04171e211befe2c739303b9a4c066 # v4.39.3
+        with:
+          languages: ${{ matrix.language }}
+          build-mode: none
+      - uses: github/codeql-action/analyze@33d7b85da1a04171e211befe2c739303b9a4c066 # v4.39.3
+        with:
+          category: /language:${{ matrix.language }}
+
+  # --- Fuzz ---
+  # Chaque cible de tests/fuzz liée à libFuzzer, avec ASan et UBSan, et le code du lecteur instrumenté pour la
+  # couverture. 10 minutes par cible par défaut, quatre à la fois ; une entrée qui casse une cible part en artefact
+  # (crash-*, à ajouter au corpus avec le correctif).
+  fuzz:
+    if: ${{ inputs.tache == 'fuzz' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    concurrency:
+      group: veille-fuzz-${{ github.ref }}
+      cancel-in-progress: false
+    env:
+      KIRARI_DEPS_PREFIX: ${{ github.workspace }}-deps
+      CCACHE_DIR: ${{ github.workspace }}-ccache
+      CCACHE_BASEDIR: ${{ github.workspace }}
+      CCACHE_MAXSIZE: 600M
+      CMAKE_C_COMPILER_LAUNCHER: ccache
+      CMAKE_CXX_COMPILER_LAUNCHER: ccache
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Paquets système
+        run: |
+          source tools/release/versions.env
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq $APT_BUILD $APT_PLAYER ccache clang-20 libclang-rt-20-dev
+          pip install --user --require-hashes -r tools/ci/requirements/meson.txt
+      # Les dépendances de ci.yml (gcc 13) : des bibliothèques C ou à l'ABI de libstdc++, que clang lie.
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ env.KIRARI_DEPS_PREFIX }}
+          key: deps-player-gcc-13-${{ hashFiles('tools/deps/linux-from-source.sh', 'ports/libplacebo/*.patch', 'ports/libass/*.patch') }}
+          restore-keys: deps-player-gcc-13-
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ env.CCACHE_DIR }}
+          key: ccache-fuzz-${{ github.sha }}
+          restore-keys: ccache-fuzz-
+      # libass instrumenté par ASan (B35-02) : la cible ass_render lit des scripts forgés et les rend sur quatre fils ;
+      # l'instrumentation du lecteur s'arrête à la frontière de la bibliothèque, qui, sans elle, ne voit aucune
+      # écriture hors d'un tampon.
+      - run: tools/deps/linux-from-source.sh "$KIRARI_DEPS_PREFIX" "$RUNNER_TEMP/deps-src"
+        env:
+          CC: gcc-13
+          CXX: g++-13
+          KIRARI_LIBASS_CFLAGS: -fsanitize=address -fno-omit-frame-pointer -g -O1
+      - name: Construction
+        env:
+          CC: clang-20
+          CXX: clang++-20
+        run: |
+          cmake --preset linux-prefix -B build/fuzz -DCMAKE_BUILD_TYPE=RelWithDebInfo -DKIRARI_FUZZ_LIBFUZZER=ON \
+            "-DCMAKE_CXX_FLAGS=-fsanitize=fuzzer-no-link,address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer"
+          # Toutes les cibles déclarées, sur plusieurs lignes et plusieurs set() (C28-01) ; check-fuzz-targets.sh, des
+          # règles, vérifie que l'extraction ne perd rien.
+          targets="$(python3 -I tools/ci/fuzz-targets.py | tr '\n' ' ')"
+          echo "TARGETS=$targets" >>"$GITHUB_ENV"
+          cmake --build build/fuzz --target $(printf 'kirari_fuzz_%s ' $targets)
+      - name: Campagne
+        env:
+          SECONDS_PER_TARGET: ${{ inputs.seconds || '600' }}
+        run: |
+          mkdir -p crashes
+          # Le corpus du dépôt est lu, les entrées nouvelles vont dans un dossier jetable.
+          printf '%s\n' $TARGETS | xargs -P 4 -I{} sh -c '
+            mkdir -p "work/{}" &&
+            build/fuzz/tests/fuzz/kirari_fuzz_{} "work/{}" "tests/fuzz/corpus/{}" \
+              -max_total_time="$SECONDS_PER_TARGET" -rss_limit_mb=4096 -artifact_prefix="crashes/{}-" \
+              -print_final_stats=1 >"work/{}.log" 2>&1 || { echo "::error::cible {} : voir son journal"; tail -40 "work/{}.log"; exit 1; }'
+      - if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: fuzz-crashes
+          path: |
+            crashes/
+            work/*.log

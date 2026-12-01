@@ -77,9 +77,9 @@ Tatoub. Le workflow `release.yml` fait le reste :
 Relancer une étiquette : Actions > Release > Run workflow, avec l'étiquette. Une plateforme seule se relance aussi à
 la main (son workflow, avec l'étiquette) tant que la release est une préversion ; puis relancer Release pour publier.
 
-Gardes à part : `vendor-watch.yml` (chaque semaine) relit la roue de NVIDIA que chaque index `nvidia-vendor` décrit
-(`tools/release/check-vendor.py`) ; `resign-manifest.yml` (chaque semaine) re-signe le manifeste de la « latest » quand
-il lui reste moins de 45 jours. Un échec de l'un ou l'autre ouvre une issue dans ce dépôt.
+Gardes à part, dans `veille.yml` : la tâche `nvidia` (chaque mercredi) relit la roue de NVIDIA que chaque index
+`nvidia-vendor` décrit (`tools/release/check-vendor.py`) ; la tâche `manifeste` (chaque lundi) re-signe le manifeste de
+la « latest » quand il lui reste moins de 90 jours. Un échec de l'une ou l'autre ouvre une issue dans ce dépôt.
 
 ## Release rapide (sans tests)
 
@@ -126,8 +126,8 @@ Le dépôt des releases est écrit à un seul endroit, `tools/release/versions.e
 les scripts de paquet et CMake le lisent.
 
 **Expiration.** Le manifeste porte `expires`, 120 jours après sa signature : au-delà, le lecteur le refuse, pour
-qu'un ancien manifeste signé ne se rejoue pas. Le workflow `resign-manifest.yml` re-signe chaque semaine celui de la
-« latest » quand il lui reste moins de 90 jours (signé depuis plus de 30 jours : bien avant les 60 jours après lesquels GitHub arrête les planifications d'un dépôt sans activité) ; il vérifie d'abord les archives contre le manifeste actuel (`resign-manifest.sh`) et se lance aussi à la main. Chaque passage planifié réarme aussi la planification du workflow (`gh workflow enable`).
+qu'un ancien manifeste signé ne se rejoue pas. La tâche `manifeste` de `veille.yml` re-signe chaque semaine celui de la
+« latest » quand il lui reste moins de 90 jours (signé depuis plus de 30 jours : bien avant les 60 jours après lesquels GitHub arrête les planifications d'un dépôt sans activité) ; il vérifie d'abord les archives contre le manifeste actuel (`resign-manifest.sh`) et se lance aussi à la main. Chaque passage planifié réarme aussi la planification de `veille.yml` (`gh workflow enable`).
 
 ## Signer à la main (secours)
 
@@ -172,7 +172,7 @@ gh release upload <étiquette> -R Ta2b/kirari-player --clobber rel/manifest.toml
 `--revoke` écrit `revoked_keys` avant la signature (une ligne ajoutée après coup invaliderait la signature).
 `update-key.sh` accepte l'active ou la secours de `src/app/CMakeLists.txt`. Les lecteurs croient ce manifeste,
 retiennent la révocation dans `update.toml`, et ne croient plus aucun manifeste signé par l'ancienne clé. Retirer
-aussi le secret `AJP_UPDATE_KEY` de GitHub (sinon `resign-manifest.yml` re-signerait avec la clé volée, sans la
+aussi le secret `AJP_UPDATE_KEY` de GitHub (sinon la tâche `manifeste` de `veille.yml` re-signerait avec la clé volée, sans la
 révocation), puis préparer la release suivante avec une nouvelle active et une nouvelle secours.
 `tools/release/test-signing.sh` (CI, `rules.yml`) rejoue cette procédure avec deux paires jetables.
 
