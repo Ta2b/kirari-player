@@ -230,7 +230,7 @@ class TensorRtBackend final : public Backend, public KernelOps {
   std::expected<void, Refusal> settle_rife_native(RifeFusedEngine& engine, const Artifact& artifact);
   std::expected<void, Refusal> enqueue_rife_fused(RifeFusedEngine& engine, std::span<const Tensor> inputs,
                                                   std::span<Tensor> outputs);
-  // DistilDRBA fusionné (tensorrt_drba_fused.cpp) : un manifeste « .drbafused » à la place de l'ONNX, quatre
+  // DistilDRBA fusionné (nets/drba/backend.cpp) : un manifeste « .drbafused » à la place de l'ONNX, quatre
   // moteurs construits par trtexec, chargés ensemble.
   std::expected<Artifact, Refusal> build_drba_fused(const ModelSpec& model, const ShapeSet& shapes,
                                                     Progress& progress);

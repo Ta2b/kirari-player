@@ -1,6 +1,6 @@
 // DistilDRBA fusionné vu comme gpu::Engine (kernels/spec/drba_fused.h) : quatre petits moteurs TensorRT
 // (l'encodeur en lot de trois images, et les blocs 0 à 2, des convolutions à basse résolution) reliés par les
-// noyaux CUDA de drba_fused_kernels.h, le tout enfilé sur le flux du backend et capturé dans un seul graphe
+// noyaux CUDA de nets/drba/kernels.h, le tout enfilé sur le flux du backend et capturé dans un seul graphe
 // CUDA. L'interface est celle du moteur DistilDRBA entier : deux entrées « pair01 » et « pair12 » de
 // 1 × 7 × H × W (rife_input) et une sortie « out » de 1 × 3 × H × W. Les tampons intermédiaires vivent dans
 // la zone partagée de la voie (SharedActivations), au-dessus des activations de tous les moteurs entiers qui
@@ -20,11 +20,9 @@
 #include <vector>
 
 #include "gpu/backend.h"
-#include "gpu/nvidia/drba_coarse_native.h"
-#include "gpu/nvidia/drba_encoder_batch.h"
-#include "gpu/nvidia/drba_tail_native.h"
 #include "gpu/nvidia/fused_graphs.h"
 #include "gpu/nvidia/fused_keys.h"
+#include "gpu/nvidia/nets/drba/net.h"
 #include "gpu/nvidia/trt_engine.h"
 #include "kernels/spec/drba_fused.h"
 

@@ -1,4 +1,4 @@
-#include "gpu/nvidia/drba4k_guard.h"
+#include "gpu/nvidia/nets/drba/guard.h"
 
 #include <array>
 #include <cstddef>

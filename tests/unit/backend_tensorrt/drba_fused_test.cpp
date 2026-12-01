@@ -27,7 +27,7 @@
 #include <catch2/generators/catch_generators.hpp>
 
 #include "backend_fixture.h"
-#include "gpu/nvidia/drba_fused_kernels.h"
+#include "gpu/nvidia/nets/drba/kernels.h"
 #include "kernels/ref/half.h"
 #include "prepare/drba_split.h"
 #include "prepare/model_source.h"
