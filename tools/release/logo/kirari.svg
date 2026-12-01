@@ -1,14 +1,12 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
-  <!-- Logo de Kirari Player (piste A, « Étincelle ») : le bouton lecture et l'éclat kirari sur sa pointe.
-       Source de kirari.ico (Windows) et kirari.png (Linux) : tools/release/logo/render.mjs. -->
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 100 100">
+  <!-- Kirari Lumière. Le portrait et les deux cellulos viennent du visuel retenu, sans le lettrage. -->
   <defs>
-    <linearGradient id="fond" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#2a2150"/>
-      <stop offset="1" stop-color="#16112b"/>
-    </linearGradient>
+    <clipPath id="fond">
+      <rect width="100" height="100" rx="19"/>
+    </clipPath>
   </defs>
-  <rect width="100" height="100" rx="22" fill="url(#fond)"/>
-  <path d="M33 29 L70 51 L33 73Z" fill="#ffffff" stroke="#ffffff" stroke-width="11" stroke-linejoin="round"/>
-  <path transform="translate(74 25) scale(15)" fill="#ffc23d"
-        d="M0 -1 C0.12 -0.12 0.12 -0.12 1 0 C0.12 0.12 0.12 0.12 0 1 C-0.12 0.12 -0.12 0.12 -1 0 C-0.12 -0.12 -0.12 -0.12 0 -1Z"/>
+  <g clip-path="url(#fond)">
+    <rect width="100" height="100" fill="#fcf7f3"/>
+    <image x="1" y="9.9" width="98" height="80.2" xlink:href="kirari-lumiere.png"/>
+  </g>
 </svg>
