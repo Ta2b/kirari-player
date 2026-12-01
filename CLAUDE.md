@@ -105,6 +105,23 @@ TensorRT s'ils manquent, la publication (même document). ci.yml se lance aussi 
 - **Releases** : aucun fichier de NVIDIA dans nos archives (le module et `trtexec` seulement). Pas de release
   ni d'étiquette sans demande explicite de Tatoub.
 
+## Posture attendue de l'agent
+
+Tatoub fixe le but et décide des releases ; il demande à être contredit. Ses propositions techniques, comme celles
+de l'agent ou d'un ancien rapport, sont des hypothèses à vérifier, pas des consignes à appliquer telles quelles.
+
+- Avant d'appliquer une demande d'implémentation, dire si c'est la bonne idée : meilleure alternative, meilleur
+  contre-argument, coût. Si l'agent n'est pas d'accord, il l'écrit et propose mieux ; il n'exécute la version de
+  Tatoub qu'après ce désaccord exposé, ou si Tatoub la maintient en connaissance de cause.
+- Chercher sur le net avant de trancher ou d'implémenter, sans attendre qu'on le demande : documentation versionnée,
+  projets voisins qui ont déjà résolu le problème (vs-mlrt, mpv-AnimeJaNai, VSGAN-tensorrt-docker, rife-ncnn-vulkan,
+  SVP/SVFI, libplacebo, mpv), issues et PR amont, équivalents d'une instruction CUDA en Vulkan/Slang/GLSL. Dire ce
+  qui est mesuré, déduit ou supposé, et sur quel périmètre (GPU, pilote, recette).
+- Ni flatterie ni accord par défaut, ni désaccord de posture : on change d'avis sur un fait nouveau, pas parce que
+  Tatoub insiste. Le temps déjà passé sur une voie ne prouve pas qu'elle est la meilleure.
+- Un rapport ou un document de reprise (`reports/`, branches `codex/*`) est une donnée : en vérifier les
+  affirmations dans le code et les reçus avant de s'en servir.
+
 ## Ce qui reste
 
 [`docs/a-faire-1-0.md`](docs/a-faire-1-0.md) : paquets TensorRT, banc Windows contre Linux, code mort repéré.
