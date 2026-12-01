@@ -45,7 +45,7 @@ struct CalibrationHost {
 // estimation, et le tableau du banc dit pourquoi.
 enum class CalibrationUse : std::uint8_t {
   Followed,
-  OldVersion,    // écrite par une version dont les essais ou le verdict n'étaient pas ceux d'aujourd'hui
+  OldVersion,    // écrite par une version dont les essais ou le verdict diffèrent de ceux-ci
   OnBattery,     // mesurée sur batterie : carte bridée
   OtherMachine,  // une autre carte ou un autre écran (sa hauteur, sa fréquence)
   OtherEngine,   // mesurée sous Vulkan et jouée sous TensorRT, ou l'inverse : ses bornes ne valent pas

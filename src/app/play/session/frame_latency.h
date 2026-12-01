@@ -1,8 +1,8 @@
 // Le retard d'une image de sortie : de sa soumission par gpu (RingFrame::submitted_us) à l'instant
 // où main la voit écrite. main le mesure à chaque tour ; gpu le lit à chaque paire pour savoir
 // quels instants seront passés quand ils seront prêts. Sous surcharge, ce retard dépasse de loin
-// une période de sortie : l'estimer à une période laissait calculer des images déjà en retard, que
-// main jetait, et le GPU débordé prenait plus de retard encore.
+// une période de sortie : l'estimer à une période laisserait calculer des images déjà en retard, que
+// main jetterait, et le GPU débordé prendrait plus de retard encore.
 //
 // Médiane des kSamples dernières mesures : un à-coup isolé (premier passage d'un moteur, mémoire
 // reprise par le système) ne la déplace pas, une charge qui dure la déplace en quelques images.

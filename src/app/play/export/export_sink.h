@@ -1,7 +1,7 @@
 // L'export par puits CUDA (étude 1, 5.3) : sous TensorRT, quand l'encodeur lit la mémoire CUDA
 // (NVENC) et que le fichier a la taille de la sortie de la chaîne, l'étage gpu écrit chaque image en
 // NV12 ou P010 tramé (KernelOps::write_yuv) directement dans une image du pool de l'encodeur : ni
-// ring Vulkan, ni rendu libplacebo, ni copie, et l'export ne dépend plus de l'écran.
+// ring Vulkan, ni rendu libplacebo, ni copie, et l'export ne dépend pas de l'écran.
 //
 // Chaque slot de l'étage tient une image de l'encodeur. Le protocole des slots reste celui du ring
 // (core/ring.h) : l'étage écrit le slot puis poste son RingFrame ; main attend que le GPU ait fini
@@ -58,7 +58,7 @@ struct ExportSinkSetup {
 
 // Ce qui empêche le puits pour cet export, ou rien : backend sans write_yuv, encodeur qui ne lit
 // pas la mémoire CUDA, disposition autre que P010 ou NV12, flux étiqueté RGB, ou taille encodée
-// autre que la sortie de la chaîne (l'ancien chemin la met à l'échelle), ou un grade HDR à poser au rendu
+// autre que la sortie de la chaîne (le rendu libplacebo la met à l'échelle), ou un grade HDR à poser au rendu
 // (graded : le puits écrit l'anneau tel quel, sans libplacebo).
 std::optional<std::string> sink_blocker(bool yuv_targets, bool cuda_frames, exporter::Layout layout,
                                         ColorMatrix matrix, ExportSize size, ExportSize chain,

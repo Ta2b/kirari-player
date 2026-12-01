@@ -1,3 +1,4 @@
+// Le relevé de la cadence haute ; le contrat est dans cadence_watch.h.
 #include "app/play/session/cadence_watch.h"
 
 #include <cmath>
@@ -20,7 +21,7 @@ bool ReadySeen::before(const Key& key, std::int64_t tick_us) const {
   for (const Entry& e : entries_) {
     if (e.tick_us != 0 && e.key == key) return e.tick_us < tick_us;
   }
-  return false;  // inconnue : comptée comme avant, une perte du GPU
+  return false;  // inconnue : comptée comme une perte du GPU
 }
 
 std::int64_t CadenceWatch::take_losses(const LossCounts& totals) {

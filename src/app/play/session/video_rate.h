@@ -1,3 +1,4 @@
+// La cadence des images à l'écran, que l'écran (placebo_impl.h) donne au grade pour ses lissages.
 #pragma once
 
 #include <cstdint>

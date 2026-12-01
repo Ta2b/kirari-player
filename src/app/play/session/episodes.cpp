@@ -1,3 +1,5 @@
+// L'épisode voisin dans le dossier ; le contrat est dans episodes.h. Ce fichier ajoute la lecture des
+// noms : numéro d'épisode, bonus (NCOP, PV, menu) et version (« 01v2 »).
 #include "app/play/session/episodes.h"
 
 #include <algorithm>
@@ -14,6 +16,9 @@
 #include "prepare/utf8.h"
 
 namespace kirari::app::play {
+
+// --- Mots du nom : numéro, bonus, version ---
+
 namespace {
 
 // B35-07 : entrées lues au plus dans le dossier de la vidéo, pour trouver l'épisode voisin.
@@ -106,6 +111,8 @@ std::pair<std::string, int> without_version(std::string_view stem) {
 
 }  // namespace
 
+// --- Ordre naturel ---
+
 namespace {
 
 // Le chiffre qui commence en `i` (ASCII, ou pleine chasse U+FF10 à U+FF19 des noms japonais, EF BC 90..99
@@ -160,6 +167,8 @@ int natural_compare(std::string_view a, std::string_view b) {
   if (j < b.size()) return -1;
   return 0;
 }
+
+// --- Épisode voisin ---
 
 std::optional<std::filesystem::path> sibling_episode(const std::filesystem::path& current, int direction) {
   std::error_code error;
@@ -220,6 +229,8 @@ std::optional<std::filesystem::path> sibling_episode(const std::filesystem::path
   }
   return std::nullopt;
 }
+
+// --- Fichier en téléchargement ---
 
 GrowingFile GrowingFile::of(const std::filesystem::path& file) {
   std::error_code error;

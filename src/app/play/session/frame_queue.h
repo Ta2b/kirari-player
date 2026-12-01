@@ -19,9 +19,10 @@ namespace kirari::app::play {
 
 class FrameQueue {
  public:
-  // B13-08 : un vecteur réservé, pas une deque qui allouait et libérait un bloc toutes les quelques images
-  // sur le thread qui présente. Chaque image tient un slot du ring : jamais plus de kMaxRingSlots (16) d'une
-  // époque, et les époques passées sont rendues au seek ; la marge couvre un seek pendant que gpu livre.
+  // B13-08 : un vecteur réservé plutôt qu'une deque, qui allouerait et libérerait un bloc toutes les quelques
+  // images sur le thread qui présente. Chaque image tient un slot du ring : jamais plus de kMaxRingSlots (16)
+  // d'une époque, et les époques passées sont rendues au seek ; la marge couvre un seek pendant que gpu
+  // livre.
   static constexpr std::size_t kReserved = 64;
   FrameQueue() { frames_.reserve(kReserved); }
 

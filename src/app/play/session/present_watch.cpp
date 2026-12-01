@@ -1,3 +1,4 @@
+// Le garde de la présentation ; le contrat est dans present_watch.h.
 #include "app/play/session/present_watch.h"
 
 #include <format>
@@ -35,7 +36,7 @@ std::string read_present_stall(const std::filesystem::path& file) {
 
 PresentWatch::PresentWatch(std::filesystem::path file, std::string key, bool tell)
     : file_(std::move(file)), key_(std::move(key)), tell_(tell) {
-  // Sans thread (refus du système) : pas de garde, la présentation tourne comme avant.
+  // Sans thread (refus du système) : la présentation tourne sans garde.
   auto started = start_thread("garde de présentation", ThreadReport([](const Refusal&) {}),
                               [this](const std::stop_token& stop, const ThreadReport&) { run(stop); });
   if (started) thread_ = std::move(*started);

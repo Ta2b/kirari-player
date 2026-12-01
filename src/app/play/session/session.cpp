@@ -1,3 +1,6 @@
+// La session de lecture : commandes, seek, choix de l'image et tour de présentation ; le contrat est dans
+// session.h. La période de l'écran est dans session_display.cpp, l'OSD dans session_osd.cpp, la reprise,
+// l'image par image et la fin dans session_steps.cpp, la place des sous-titres dans session_subtitles.cpp.
 #include "app/play/session/session.h"
 
 #include <algorithm>
@@ -34,6 +37,8 @@ struct Overloaded : F... {
 };
 
 }  // namespace
+
+// --- Construction, commandes et réglages ---
 
 Session::Session(SessionConfig config, Stages& stages, Screen& screen, const MasterClock& clock)
     : config_(std::move(config)),
@@ -153,6 +158,8 @@ void Session::set_subtitles(bool on) {
 void Session::toggle_fullscreen() {
   screen_.set_fullscreen(!screen_.fullscreen());
 }
+
+// --- Seek et messages des étages ---
 
 void Session::seek_to(std::int64_t target_us, bool exact) {
   target_us = std::max<std::int64_t>(target_us, 0);
@@ -277,6 +284,8 @@ void Session::on_refusal(const StageRefusal& refusal) {
     seek_lost_at_us_ = last_tick_us_ + seek_lost_wait_us_;
 }
 
+// --- Horloge et reprises ---
+
 void Session::send_play(std::uint32_t epoch, std::int64_t media_us) {
   clock_retry_ =
       stages_.play(epoch, media_us) ? std::nullopt : std::optional(ClockRetry{true, epoch, media_us});
@@ -297,7 +306,7 @@ void Session::retry_pending(std::int64_t host_now) {
 }
 
 // A13-06 : un Play ou une Pause refusés (boîte audio pleine) sont redits à chaque tour, tant qu'ils valent
-// encore. Perdue, une pause laissait courir l'horloge audio sous une barre « en pause ».
+// encore. Perdue, une pause laisserait courir l'horloge audio sous une barre « en pause ».
 void Session::retry_clock() {
   if (!clock_retry_) return;
   const ClockRetry retry = *clock_retry_;
@@ -310,9 +319,11 @@ void Session::retry_clock() {
   }
 }
 
+// --- Demandes de sous-titres et retour des slots ---
+
 void Session::request_subtitles(const RingFrame& frame) {
   // Une image d'avant un seek (l'écran la garde pendant la préroulée) : subs jette sa demande sans répondre,
-  // et elle resterait comptée dans subtitle_requests_. Trois suffisaient à ne plus rien demander jusqu'au
+  // et elle resterait comptée dans subtitle_requests_. Trois suffiraient à ne plus rien demander jusqu'au
   // seek suivant : plus aucun sous-titre (barre qui paraît pendant la préroulée).
   if (!config_.subtitles || frame.pts_us == kNoPts || frame.epoch != epoch_) return;
   if (subtitle_requests_ >= kMaxSubtitleRequests) {
@@ -360,6 +371,8 @@ void Session::measure_latency(std::int64_t host_now) {
     return true;
   });
 }
+
+// --- Choix de l'image ---
 
 void Session::choose(std::int64_t host_now) {
   if (prerolling_) {
@@ -425,8 +438,8 @@ std::optional<RingFrame> Session::pick(const ClockSnapshot& now, std::int64_t ho
   const std::optional<core::VblankGrid> grid = config_.vsync_index ? screen_.vblank_grid() : std::nullopt;
   if (grid && grid->period_us > 0.0 && now.rate > 0.0) {
     // Le vblank où paraîtra l'image présentée maintenant : le premier après son rendu (et le compositeur ou
-    // la file), sans l'attente moyenne du vsync, que l'arrondi supérieur compte déjà (C13-04 : l'image
-    // paraissait un vblank trop tôt sur le son). L'image retenue est la dernière dont le vblank (arrondi avec
+    // la file), sans l'attente moyenne du vsync, que l'arrondi supérieur compte déjà (C13-04 : sinon l'image
+    // paraîtrait un vblank trop tôt sur le son). L'image retenue est la dernière dont le vblank (arrondi avec
     // hystérésis près du milieu) n'est pas après lui.
     const double next =
         std::ceil(grid->index_of(static_cast<double>(host_now + appear_delay_us(display_period()))));
@@ -447,6 +460,8 @@ std::optional<RingFrame> Session::pick(const ClockSnapshot& now, std::int64_t ho
       config_.vsync_index && picked && picked->pts_us != kNoPts && now.rate > 0.0 ? host_of(*picked) : 0;
   return picked;
 }
+
+// --- Sous-titres de l'image montrée ---
 
 Session::SubtitleLook Session::look_of(const subs::SubtitleFrame* frame) {
   if (frame == nullptr || !frame->atlas || frame->rects.empty()) return {};
@@ -492,6 +507,8 @@ void Session::follow_subtitles(std::int64_t host_now, const UiFrame& ui) {
     ++asked;
   }
 }
+
+// --- Tour de présentation ---
 
 bool Session::refresh_osd(std::int64_t host_now) {
   if (osd_at_us_ && host_now - *osd_at_us_ < kOsdPeriodUs) return false;
@@ -598,10 +615,10 @@ std::int64_t Session::floor_step_us_now(std::int64_t host_now) const {
     hold = host_now - shown_at_us_ + std::max<std::int64_t>(std::llround(media_wait / now.rate), 0);
   }
   // Une tenue sous le plancher ne se représente pas : l'image suivante, due mais pas encore écrite, paraît
-  // dès qu'elle l'est. floor_step_us rend alors la tenue elle-même, qui était échue aussitôt l'image due :
-  // la représentation partait tout de suite et tenait l'écran une période, et l'image neuve, écrite juste
-  // après, attendait le rafraîchissement d'après (séance du 19/11 en VRR à 165 Hz, plancher 48 Hz : une
-  // image neuve sur deux représentée, l'écran tenu à 165 Hz, 12 ms au lieu de 7).
+  // dès qu'elle l'est. floor_step_us rend alors la tenue elle-même, échue aussitôt l'image due : la
+  // représentation partirait tout de suite et tiendrait l'écran une période, et l'image neuve, écrite juste
+  // après, attendrait le rafraîchissement d'après (mesuré en VRR à 165 Hz, plancher 48 Hz : une image neuve
+  // sur deux représentée, l'écran tenu à 165 Hz, 12 ms au lieu de 7).
   const std::int64_t step = core::floor_step_us(hold, config_.vrr_floor_us, display_period());
   return step < hold ? step : 0;
 }
@@ -622,7 +639,7 @@ std::int64_t Session::idle_wait_us(std::int64_t host_now) {
   std::int64_t wait = std::llround(media_wait / now.rate) - kCadenceSlackUs;
   // B13-07 : par numéro de vblank, l'échéance est celle de pick() : l'image devient due quand le vblank où
   // paraîtrait une présentation faite maintenant dépasse le précédent du sien. Le seuil de pts, différent,
-  // réveillait main toutes les millisecondes jusque-là.
+  // réveillerait main toutes les millisecondes jusque-là.
   if (const std::optional<core::VblankGrid> grid = config_.vsync_index ? screen_.vblank_grid() : std::nullopt;
       grid && grid->period_us > 0.0) {
     const double head_host =
@@ -637,6 +654,8 @@ std::int64_t Session::idle_wait_us(std::int64_t host_now) {
     wait = std::min(wait, shown_at_us_ + step - kCadenceSlackUs - host_now);
   return std::clamp(wait, kPollUs, kIdleUs);
 }
+
+// --- Mesure et arrêt ---
 
 std::int64_t Session::pacing_period_us() const {
   // Un écran plus lent que la sortie saute des images par construction : sa période compte.

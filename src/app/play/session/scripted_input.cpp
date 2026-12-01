@@ -1,3 +1,4 @@
+// Les entrées d'essai de --keys ; le contrat est dans scripted_input.h.
 #include "app/play/session/scripted_input.h"
 
 #include <charconv>

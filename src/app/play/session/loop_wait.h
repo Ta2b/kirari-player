@@ -3,7 +3,7 @@
 // attente absolue sur l'horloge monotone : clock_nanosleep en TIMER_ABSTIME sous Linux, le relâchement des
 // minuteurs du thread ramené à 1 ns (quelques dizaines de µs) ; sous Windows, un minuteur à haute résolution
 // (CREATE_WAITABLE_TIMER_HIGH_RESOLUTION), sinon sleep_until à la milliseconde du minuteur système. Sans
-// l'essai : l'attente d'aujourd'hui, à la milliseconde, arrondie par défaut.
+// l'essai : une attente d'événement à la milliseconde, arrondie par défaut.
 #pragma once
 
 #include <atomic>

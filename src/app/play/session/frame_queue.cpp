@@ -1,3 +1,4 @@
+// La file des images du ring au thread main ; le contrat est dans frame_queue.h.
 #include "app/play/session/frame_queue.h"
 
 #include <algorithm>

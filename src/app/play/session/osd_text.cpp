@@ -1,3 +1,4 @@
+// Le texte de l'OSD par libass ; le contrat est dans osd_text.h.
 #include "app/play/session/osd_text.h"
 
 #include <algorithm>
@@ -80,8 +81,8 @@ std::expected<std::unique_ptr<OsdText>, Refusal> OsdText::create() {
   auto library = subs::AssLibrary::create();
   if (!library) return std::unexpected(std::move(library.error()));
   // La police de l'interface (ui_fonts.h), jointe avant le moteur de rendu qui la lit : le compteur de FPS a
-  // le même dessin partout. Avant, « sans-serif » passait par fontconfig, et sous Fedora les chiffres et les
-  // lettres pouvaient venir de deux polices de tailles différentes.
+  // le même dessin partout. Par « sans-serif », fontconfig choisirait, et sous Fedora les chiffres et les
+  // lettres pourraient venir de deux polices de tailles différentes.
   if (auto added = library->add_font("Inter-Regular.ttf", std::as_bytes(std::span(kUiFontTtf))); !added)
     return std::unexpected(std::move(added.error()));
   auto renderer =

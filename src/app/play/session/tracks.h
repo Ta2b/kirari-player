@@ -28,7 +28,7 @@ struct TrackMenu {
 struct Language {
   std::string_view code;
   const char* name;   // clé anglaise de i18n::tr
-  bool menu = false;  // proposée aux menus des langues préférées (onglets Son et Sous-titres)
+  bool menu = false;  // proposée aux menus des langues préférées (onglet Langues)
 };
 
 // Nom français d'une langue du conteneur (« jpn », « fr », « en-US ») ; la balise telle quelle si
