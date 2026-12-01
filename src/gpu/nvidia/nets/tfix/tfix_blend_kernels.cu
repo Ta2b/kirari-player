@@ -56,7 +56,9 @@ constexpr int kFullSide = 2 * kConfTile + 4;  // image : 2 × la tuile, deux de 
 
 __global__ void __launch_bounds__(kConfTile* kConfTile) conf_kernel(TfixShape s) {
   __shared__ float low[kLowSide][kLowSide][3];
-  __shared__ float full[kFullSide][kFullSide][6];  // flot x, y, masque, appui déplacé (3)
+  // Flot x, y, masque, appui déplacé (3) : des valeurs déjà arrondies en FP16, gardées en FP16 sans perte. La
+  // moitié de la mémoire partagée en float : quatre blocs par SM au lieu de deux.
+  __shared__ __half full[kFullSide][kFullSide][6];
   const int k = static_cast<int>(blockIdx.z);
   const Last l = last_of(s, k);
   const int tx0 = static_cast<int>(blockIdx.x) * kConfTile;
@@ -82,9 +84,9 @@ __global__ void __launch_bounds__(kConfTile* kConfTile) conf_kernel(TfixShape s)
   for (int i = tid; i < kFullSide * kFullSide; i += threads) {
     const int py = 2 * ty0 - 2 + i / kFullSide;
     const int px = 2 * tx0 - 2 + i % kFullSide;
-    float* cell = full[i / kFullSide][i % kFullSide];
+    __half* cell = full[i / kFullSide][i % kFullSide];
     if (py < 0 || py >= s.height || px < 0 || px >= s.width) {
-      for (int c = 0; c < 6; ++c) cell[c] = 0.0F;
+      for (int c = 0; c < 6; ++c) cell[c] = __float2half_rn(0.0F);
       continue;
     }
     const Axis ax = tfix::resize_axis(px, l.w2, s.width);
@@ -99,13 +101,13 @@ __global__ void __launch_bounds__(kConfTile* kConfTile) conf_kernel(TfixShape s)
       v[c] = warp::lerp2(low[r0][c0][c], low[r0][c1][c], low[r1][c0][c], low[r1][c1][c], ax, ay);
     const float fx = warp::rounded(2.0F * v[0]);
     const float fy = warp::rounded(2.0F * v[1]);
-    cell[0] = fx;
-    cell[1] = fy;
-    cell[2] = warp::rounded(v[2]);
+    cell[0] = __float2half_rn(fx);
+    cell[1] = __float2half_rn(fy);
+    cell[2] = __float2half_rn(v[2]);
     const tfix::ZeroTap tap =
         tfix::zero_tap(static_cast<float>(px) + fx, static_cast<float>(py) + fy, s.height, s.width);
     for (int c = 0; c < kernels::kTfixImage; ++c)
-      cell[3 + c] = warp::rounded(tfix::zero_sample(image + c * plane, tap));
+      cell[3 + c] = __float2half_rn(tfix::zero_sample(image + c * plane, tap));
   }
   __syncthreads();
 
@@ -118,8 +120,8 @@ __global__ void __launch_bounds__(kConfTile* kConfTile) conf_kernel(TfixShape s)
   for (int r = 0; r < 6; ++r) {
     for (int c = 0; c < 6; ++c) {
       const float w = tfix::half_kernel(r) * tfix::half_kernel(c);
-      const float* cell = full[2 * static_cast<int>(threadIdx.y) + r][2 * static_cast<int>(threadIdx.x) + c];
-      for (int ch = 0; ch < 6; ++ch) down[ch] += w * cell[ch];
+      const __half* cell = full[2 * static_cast<int>(threadIdx.y) + r][2 * static_cast<int>(threadIdx.x) + c];
+      for (int ch = 0; ch < 6; ++ch) down[ch] += w * __half2float(cell[ch]);
     }
   }
   const float hx = warp::rounded(0.5F * warp::rounded(down[0]));
