@@ -1,9 +1,9 @@
 // Noyaux de l'ingestion du backend TensorRT (voir slice_kernels.h).
 #include <cuda_fp16.h>
 
-#include "gpu/nvidia/deband_kernels.cuh"
-#include "gpu/nvidia/pixel_kernels.cuh"
-#include "gpu/nvidia/slice_kernels.h"
+#include "gpu/nvidia/io/deband_kernels.cuh"
+#include "gpu/nvidia/io/pixel_kernels.cuh"
+#include "gpu/nvidia/io/slice_kernels.h"
 
 namespace kirari::gpu::cuda {
 namespace {

@@ -19,7 +19,7 @@
 
 #include "../../support/span_fp8_synthetic.h"
 #include "../backend_tensorrt/node_parity.h"
-#include "gpu/nvidia/slice_kernels.h"
+#include "gpu/nvidia/io/slice_kernels.h"
 #include "gpu/nvidia/span_fp8_net.h"
 #include "gpu/nvidia/span_fp8_ref.h"
 #include "gpu/span_fp8/derive.h"

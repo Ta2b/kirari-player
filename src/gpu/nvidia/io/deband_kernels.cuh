@@ -5,7 +5,7 @@
 #include <cstdint>
 #include <cuda_runtime.h>
 
-#include "gpu/nvidia/deband_kernels.h"
+#include "gpu/nvidia/io/deband_kernels.h"
 
 namespace kirari::gpu::cuda {
 

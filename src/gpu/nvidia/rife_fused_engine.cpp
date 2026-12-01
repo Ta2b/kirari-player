@@ -8,8 +8,8 @@
 
 #include "core/utf8_path.h"
 #include "gpu/nvidia/cuda_status.h"
-#include "gpu/nvidia/fused_trial_refusal.h"
 #include "gpu/nvidia/rife_fused_kernels.h"
+#include "gpu/nvidia/verdict/fused_trial_refusal.h"
 
 namespace kirari::gpu::cuda {
 

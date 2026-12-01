@@ -15,11 +15,11 @@
 #include <utility>
 
 #include "gpu/nvidia/cuda_status.h"
-#include "gpu/nvidia/fused_trial_refusal.h"
 #include "gpu/nvidia/gmfss_mix.h"
-#include "gpu/nvidia/gmfss_trial.h"
 #include "gpu/nvidia/tfix_fused_engine.h"
 #include "gpu/nvidia/tfix_fused_kernels.h"
+#include "gpu/nvidia/verdict/fused_trial_refusal.h"
+#include "gpu/nvidia/verdict/gmfss_trial.h"
 
 namespace kirari::gpu::cuda {
 namespace {

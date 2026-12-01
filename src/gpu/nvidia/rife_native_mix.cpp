@@ -21,10 +21,10 @@
 #include <utility>
 
 #include "gpu/nvidia/cuda_status.h"
-#include "gpu/nvidia/fused_trial_refusal.h"
 #include "gpu/nvidia/rife_fused_engine.h"
 #include "gpu/nvidia/rife_mix_choice.h"
-#include "gpu/nvidia/rife_native_trial.h"
+#include "gpu/nvidia/verdict/fused_trial_refusal.h"
+#include "gpu/nvidia/verdict/rife_native_trial.h"
 
 namespace kirari::gpu::cuda {
 namespace {
