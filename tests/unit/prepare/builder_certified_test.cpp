@@ -82,6 +82,7 @@ TEST_CASE("Certificat GMFSS 11.5 : classe et politique exactes", "[prepare][buil
   CHECK(certified.certified_recipe == CertifiedRecipe::GmfssFusion115);
 }
 
+#if defined(__linux__)  // la voie brute est Linux seulement : builder_environment refuse un chemin à « : »
 TEST_CASE("Certificat : identité distincte et pas de reprise d'un plan froid homonyme",
           "[prepare][builder][certified115]") {
   Bench bench("ok");
@@ -107,6 +108,7 @@ TEST_CASE("Certificat : identité distincte et pas de reprise d'un plan froid ho
         RefusalCode::FieldMissing);
   CHECK(bench.builder_calls() == 1);
 }
+#endif
 
 TEST_CASE("Certificat : import signé simulé, reçu et garde sur chaque reprise",
           "[prepare][builder][certified115]") {
@@ -147,6 +149,7 @@ TEST_CASE("Certificat : import signé simulé, reçu et garde sur chaque reprise
   CHECK(bench.builder_calls() == 0);
 }
 
+#if defined(__linux__)  // la voie brute est Linux seulement : builder_environment refuse un chemin à « : »
 TEST_CASE("Certificat : production privée refusée ne publie ni plan ni timing",
           "[prepare][builder][certified115]") {
   Bench bench("prewarm-needed");
@@ -168,6 +171,7 @@ TEST_CASE("Certificat : production privée refusée ne publie ni plan ni timing"
   CHECK_FALSE(test::fs::exists(plan.engine));
   CHECK_FALSE(test::fs::exists(recipe_timing_cache(bench.config)));
 }
+#endif
 
 TEST_CASE("Certificat GMFSS : aucun plan vide ou au-delà de 64 Mio", "[prepare][builder][certified115]") {
   test::TempDir dir;
