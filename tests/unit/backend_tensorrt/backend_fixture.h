@@ -46,10 +46,13 @@ struct Loaded {
   Library library;
   gpu::Backend* backend = nullptr;
   Refusal refusal{};
-  std::filesystem::path cache = std::filesystem::path(KIRARI_TEST_CACHE_DIR);
+  std::filesystem::path cache;
 
-  // trials : BackendInit::trials.
-  explicit Loaded(std::uint32_t trials = 0) {
+  // trials : BackendInit::trials ; dir : le dossier des moteurs et des verdicts (un dossier neuf refait le
+  // réglage des noyaux natifs).
+  explicit Loaded(std::uint32_t trials = 0,
+                  std::filesystem::path dir = std::filesystem::path(KIRARI_TEST_CACHE_DIR))
+      : cache(std::move(dir)) {
     REQUIRE(library.handle != nullptr);
     std::filesystem::create_directories(cache);
     const gpu::BackendInit init{.cache_dir = cache, .trials = trials, .refusal = &refusal};
