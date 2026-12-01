@@ -630,7 +630,6 @@ void announce_backend(spdlog::logger& log, const gpu::Backend& backend, const Gp
     log.warn("Resizable BAR inactif : activer Above 4G Decoding et Resizable BAR dans le BIOS");
 }
 
-// NOLINTNEXTLINE(readability-function-cognitive-complexity,readability-function-size)
 // Où RIFE mouvement estime. Au-delà de 720 lignes de travail (la 4K sans réduction), sur une copie réduite à
 // 720p, le warp déformant les images de travail : la variante mouvement seulement.
 WorkSize motion_size(const media::TrackInfo& video, const WorkSize& work, const PlaySettings& settings,
