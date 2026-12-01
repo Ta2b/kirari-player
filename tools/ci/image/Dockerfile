@@ -1,0 +1,22 @@
+# L'image des tâches Linux de ci.yml (cœur, lecteur, fuzz) : les paquets Ubuntu de tools/release/versions.env, les
+# compilateurs et meson, posés une fois au lieu d'un « apt-get install » par tâche. Mesure du 1er décembre 2026,
+# lancement 46720185361 : l'étape « Paquets système » prenait 37 min sur clang-tidy et 6 sur asan-ubsan, l'attente
+# venant du miroir d'Ubuntu (apt-get install, pas update). L'image se tire de ghcr.io en une minute environ.
+#
+# Construite par .github/workflows/ci-image.yml, étiquetée par l'empreinte de ses entrées (ce fichier,
+# versions.env, requirements/meson.txt) : ci.yml nomme cette étiquette, et un changement d'entrée demande une
+# nouvelle image puis la nouvelle étiquette dans ci.yml (tools/ci/image/tag.sh la calcule).
+# Les dépendances construites (tools/deps/linux-from-source.sh) restent dans le cache d'actions/cache : leurs
+# variantes (tsan, asan, cœur) en font plusieurs préfixes.
+FROM ubuntu:24.04
+ARG DEBIAN_FRONTEND=noninteractive
+COPY tools/release/versions.env tools/ci/requirements/meson.txt /kirari/
+# Ce que l'image du runner fournit (gcc-13, git, curl, sudo, pip, CMake 3.31) puis les listes du workflow.
+RUN . /kirari/versions.env && apt-get update -qq && apt-get install -y -qq --no-install-recommends \
+      ca-certificates curl gpg git file xz-utils zstd unzip sudo make jq \
+      gcc g++ gcc-13 g++-13 python3 python3-pip python3-venv ccache \
+      $APT_BUILD $APT_PLAYER $APT_TESTS clang-20 clang-tidy-20 clang-format-20 libclang-rt-20-dev \
+ && rm -rf /var/lib/apt/lists/*
+ENV PIP_BREAK_SYSTEM_PACKAGES=1
+RUN pip install -q --require-hashes -r /kirari/meson.txt && pip install -q "cmake~=3.31.0" \
+ && cmake --version && meson --version && clang-20 --version && g++-13 --version

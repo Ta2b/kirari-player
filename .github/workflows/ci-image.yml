@@ -1,0 +1,45 @@
+name: Image de la CI
+
+# Construit et publie l'image des tâches Linux de ci.yml (tools/ci/image/Dockerfile) sur ghcr.io, étiquetée par
+# l'empreinte de ses entrées (tools/ci/image/tag.sh). Se lance à la main, et seule sur main quand une entrée change :
+# l'étiquette nouvelle existe alors avant que ci.yml la nomme. Une image déjà publiée ne se reconstruit pas.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - tools/ci/image/**
+      - tools/release/versions.env
+      - tools/ci/requirements/meson.txt
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: ci-image
+  cancel-in-progress: false
+
+jobs:
+  image:
+    name: Image
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Construire et publier
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="$(tools/ci/image/tag.sh)"
+          image="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/kirari-ci:$tag"
+          echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          if docker manifest inspect "$image" >/dev/null 2>&1; then
+            echo "$image existe déjà"
+            exit 0
+          fi
+          docker build -t "$image" -f tools/ci/image/Dockerfile .
+          docker push "$image"
+          echo "publiée : $image" >> "$GITHUB_STEP_SUMMARY"
