@@ -356,6 +356,13 @@ class UpscaleStage final : public RingStage {
   const gpu::Tensor& rife_source(std::uint32_t index) const {
     return small_[index] ? small_[index]->tensor() : rgb_[index]->tensor();
   }
+  // Ce que mesurent les décisions de la paire (dessin tenu, SPAN repris) : l'image brute d'avant la
+  // stabilisation temporelle quand t en est une sortie encore gardée, sinon t lui-même.
+  const gpu::Tensor& decision_source(const gpu::Tensor& t) const {
+    if (setup_.temporal_fix == nullptr) return t;
+    const auto raw = temporal_.origin_of(t);
+    return raw ? temporal_.rgb[*raw]->tensor() : t;
+  }
   // Le warp lit spanned_ : sources agrandies par SPAN, ou sans SPAN leurs copies gradées (graded_copies_).
   bool warps_spanned() const {
     const bool spanned = setup_.engine != nullptr ? setup_.warp_after_span : graded_copies_;

@@ -15,6 +15,7 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
+          fetch-depth: 0  # check-pr-mesure compare la branche à main
       - id: outils
         run: sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends clang-format-20 glslc spirv-tools xz-utils binutils
       - name: clang-format
@@ -39,6 +40,8 @@ jobs:
         run: tools/ci/check-release-scripts.sh
       - name: Contrôles de tools/ci essayés
         run: tools/ci/test-ci-scripts.sh
+      - name: Mesure citée pour src/gpu et src/kernels
+        run: tools/ci/check-pr-mesure.sh
       # La liste blanche des archives de moteur sous Windows, essayée comme celle de Linux (C28-12). pwsh est sur l'image.
       - name: Scripts de publication de Windows
         shell: pwsh
@@ -59,6 +62,8 @@ jobs:
         run: tools/ci/check-fuzz-targets.sh
       - name: Banc des petites cartes
         run: python3 -I tools/bench/petits_gpu.py --selftest
+      - name: Manifeste des clips de référence
+        run: python3 -I tools/bench/clips.py --selftest
       - name: Graphe des modules
         run: tools/ci/check-module-graph.py
       - name: Complexité des fonctions
