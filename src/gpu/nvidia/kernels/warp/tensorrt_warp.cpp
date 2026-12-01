@@ -1,4 +1,4 @@
-// Warp et mélange par le mouvement de RIFE (warp_kernels.h) dans le backend TensorRT : warp_blend
+// Warp et mélange par le mouvement de RIFE (warp.h) dans le backend TensorRT : warp_blend
 // du contrat de KernelOps, warp_blend_poses (garder les poses) et flow_max_now, extensions de la
 // tranche verticale ; leurs variantes _ring écrivent l'image directement dans le slot.
 #include <algorithm>
@@ -11,7 +11,7 @@
 #include <utility>
 
 #include "gpu/nvidia/cuda_status.h"
-#include "gpu/nvidia/kernels/warp/warp_kernels.h"
+#include "gpu/nvidia/kernels/warp/warp.h"
 #include "gpu/nvidia/tensorrt_backend.h"
 #include "kernels/spec/warp.h"
 

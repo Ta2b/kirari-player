@@ -1,6 +1,6 @@
 // Noyaux des extensions de la tranche verticale (gpu/kernel_ops.h) : entrée de RIFE depuis le
 // RGB, mesures d'une paire RGB, plus grand déplacement d'un mouvement. Mêmes calculs que les noyaux
-// CUDA du backend TensorRT (rife_kernels.cu, warp_kernels.cu).
+// CUDA du backend TensorRT (rife_kernels.cu, warp.cu).
 #include <array>
 #include <bit>
 #include <cstdint>

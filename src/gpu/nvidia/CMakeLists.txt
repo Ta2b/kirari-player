@@ -7,7 +7,7 @@ add_library(kirari_backend_tensorrt_kernels STATIC io/deband_kernels.cu drba_fus
   gmfss_ifnet_native.cu gmfss_native_net.cu gmfss_pair_flow_glue.cu gmfss_pair_native_net.cu rife_fused_kernels.cu rife_kernels.cu
   rife_native_bench.cu rife_native_finish.cu rife_native_glue.cu rife_native_net.cu rife_native_pick.cu
   rife_native_weights.cu io/slice_kernels.cu stats_kernels.cu
-  nets/tfix/tfix_blend_kernels.cu nets/tfix/tfix_fused_kernels.cu nets/tfix/tfix_head.cu nets/tfix/tfix_native_net.cu kernels/warp/warp_kernels.cu kernels/warp/warp_lib.cu)
+  nets/tfix/tfix_blend_kernels.cu nets/tfix/tfix_fused_kernels.cu nets/tfix/tfix_head.cu nets/tfix/tfix_native_net.cu kernels/warp/warp.cu)
 target_include_directories(kirari_backend_tensorrt_kernels PRIVATE "${PROJECT_SOURCE_DIR}/src")
 target_link_libraries(kirari_backend_tensorrt_kernels PRIVATE kirari::dep::cudart)
 # -lineinfo pour ncu ; ptxas donne les registres de chaque noyau au journal de build, et un
@@ -184,7 +184,7 @@ endif()
 # L'empreinte des sources du RIFE natif (noyaux, réseau, essai) entre dans l'identité du verdict gardé de son
 # essai (verdict/rife_native_verdict.h) : des noyaux changés refont l'essai. Une source modifiée refait la configuration.
 file(GLOB kirari_rife_native_files CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/rife_*"
-  "${CMAKE_CURRENT_SOURCE_DIR}/verdict/rife_*" "${CMAKE_CURRENT_SOURCE_DIR}/kernels/warp/warp_lib*")
+  "${CMAKE_CURRENT_SOURCE_DIR}/verdict/rife_*" "${CMAKE_CURRENT_SOURCE_DIR}/kernels/warp/warp.*")
 list(SORT kirari_rife_native_files)
 set(kirari_rife_native_digest "")
 foreach(file ${kirari_rife_native_files})

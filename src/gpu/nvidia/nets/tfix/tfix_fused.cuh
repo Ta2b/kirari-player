@@ -1,12 +1,12 @@
 // Les briques de périphérique de TemporalFix fusionné (tfix_fused_kernels.cu, tfix_blend_kernels.cu),
-// au-dessus de la bibliothèque de warp (warp_lib.cuh) : le Resize du graphe (bilinéaire demi-pixel, tailles
+// au-dessus de la bibliothèque de warp (warp.cuh) : le Resize du graphe (bilinéaire demi-pixel, tailles
 // quelconques), le GridSample à zéros dehors, la sigmoïde.
 #pragma once
 
 #include <cuda_fp16.h>
 #include <cuda_runtime.h>
 
-#include "gpu/nvidia/kernels/warp/warp_lib.cuh"
+#include "gpu/nvidia/kernels/warp/warp.cuh"
 #include "gpu/nvidia/nets/tfix/tfix_fused_kernels.h"
 
 namespace kirari::gpu::cuda::tfix {

@@ -4,7 +4,7 @@
 // de 1/4 de pixel (spec/warp.h, kFlowBins) ; un histogramme par groupe en mémoire partagée, ajouté
 // à result[0..255] remis à zéro par l'enregistrement. L'hôte en tire le percentile 99,9 %. NaN
 // compte pour 0.
-// Référence : kernels/ref/warp.cpp (flow_max) ; même calcul que warp_kernels.cu (flow_max).
+// Référence : kernels/ref/warp.cpp (flow_max) ; même calcul que warp.cu (flow_max).
 #extension GL_GOOGLE_include_directive : require
 #include "tensor.glsl"
 #include "kirari_kernels_spec.glsl"
