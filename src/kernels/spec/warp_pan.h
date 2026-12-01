@@ -7,7 +7,7 @@
 // ondulent, et la loi de mélange colle les instants à la source la plus proche (saccade). Une translation
 // mesurée au centième de pixel donne à tout ce qui glisse ensemble le même déplacement.
 //
-// Estimation (pan_estimate en ref, pan_global.comp, pan_global en CUDA (warp_kernels.cu)), une fois par appel
+// Estimation (pan_estimate en ref, pan_global.comp, pan_global en CUDA (warp.cu)), une fois par appel
 // du warp, sur la luma (kPanLumaR, kPanLumaG, kPanLumaB) des images a et b à la taille du warp (w × h) :
 //   mx = max(4, w / 12), my = max(4, h / 12) ; kPanGrid × kPanGrid points entiers
 //   px = mx + (i · (w − 2 mx)) / kPanGrid, py = my + (j · (h − 2 my)) / kPanGrid (divisions entières) ;

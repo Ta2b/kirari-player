@@ -1,4 +1,4 @@
-// Noyaux de RIFE fusionné (voir rife_fused_kernels.h), écrits sur la bibliothèque de warp (warp_lib.cuh).
+// Noyaux de RIFE fusionné (voir rife_fused_kernels.h), écrits sur la bibliothèque de warp (warp.cuh).
 //
 // Disposition des 28 canaux d'entrée des blocs 1 et suivants (celle du graphe ONNX,
 // kernels/spec/rife_fused.h) :
@@ -15,7 +15,7 @@
 #include <cstdint>
 #include <cuda_fp16.h>
 
-#include "gpu/nvidia/kernels/warp/warp_lib.cuh"
+#include "gpu/nvidia/kernels/warp/warp.cuh"
 #include "gpu/nvidia/rife_finish.cuh"
 #include "gpu/nvidia/rife_fused_kernels.h"
 #include "gpu/nvidia/rife_glue.cuh"

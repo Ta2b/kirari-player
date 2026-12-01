@@ -3,7 +3,7 @@
 Novembre 2026. L'encodeur et les convolutions des blocs de RIFE fusionné ([`rife-fusionne.md`](rife-fusionne.md))
 par nos propres noyaux CUDA, à la place des six moteurs TensorRT, ou de ceux d'entre eux qu'ils battent : l'essai au
 chargement choisit morceau par morceau. La colle entre blocs, les warps et la fin
-(`rife_fused_kernels.cu`, `warp_lib`) ne changent pas : le natif lit et écrit les mêmes tampons, dans les mêmes
+(`rife_fused_kernels.cu`, `kernels/warp/warp.*`) ne changent pas : le natif lit et écrit les mêmes tampons, dans les mêmes
 formats (X et Y en HWC8), sans reformatage. La première couche native des deux derniers blocs peut
 calculer sa colle à la volée, à demi-taille ou en pleine résolution. L'encodage d'une image reste
 calculé une fois pour deux paires, le tri des paires, l'Auto et `held_pair` ne voient aucune différence.
@@ -309,7 +309,7 @@ avant (en E/S HWC8).
 des couches et la variante de colle du dernier bloc) se garde dans le dossier des
 moteurs, un fichier `rife-natif-<empreinte>.verdict` par identité : carte (nom, architecture, UUID), version CUDA
 du pilote, clé d'artefact de la chaîne (taille, variante, warp, plan, noms des moteurs TensorRT), empreinte des
-sources du RIFE natif (`rife_*` et `warp_lib*` du backend, prise à la configuration) et seuil. Au chargement
+sources du RIFE natif (`rife_*` et `kernels/warp/warp.*` du backend, prise à la configuration) et seuil. Au chargement
 suivant, seuls les réseaux du mélange sont reconstruits avec les mêmes formes, sans chronométrage des variantes,
 puis la chaîne passe une fois sur la paire de test et doit tenir,
 contre TensorRT, au plus 1 dB sous la valeur du verdict ; sinon la chaîne revient à TensorRT et l'essai complet

@@ -1,10 +1,8 @@
-// Bibliothèque de warp CUDA (warp_lib.h, lot E) : un seul test, le warp générique contre une référence CPU en
+// Bibliothèque de warp CUDA (warp.h, lot E) : un seul test, le warp générique contre une référence CPU en
 // double, sur les cas que ses clients prendront. Un flot tensoriel grossier (grille 4, rangé par point, un
 // canal de départ décalé) avec confiance, image de repli, sortie de la confiance, réduction 4 et sortie par
 // pixel ; puis un flot affine (caméra) en Catmull-Rom dans une fenêtre, sortie en plans. La colle de RIFE,
 // spécialisée sur les mêmes briques, a son test (rife_fused_test.cpp).
-#include "gpu/nvidia/kernels/warp/warp_lib.h"
-
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
@@ -15,6 +13,7 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include "gpu/nvidia/kernels/warp/warp.h"
 #include "kernels/ref/half.h"
 
 namespace kirari::test {
