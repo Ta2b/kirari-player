@@ -356,6 +356,7 @@ std::expected<PlaySettings, Refusal> settings_from_table(const toml::table& root
     reads.push_back(read(*interpolation, "interpolation", "smooth_motion", s.smooth_motion));
     reads.push_back(read(*interpolation, "interpolation", "model", s.rife_model));
     reads.push_back(read(*interpolation, "interpolation", "keep_poses", s.keep_poses));
+    reads.push_back(read(*interpolation, "interpolation", "steady_pacing", s.steady_pacing));
     reads.push_back(read(*interpolation, "interpolation", "smooth_drawings", s.smooth_drawings));
     // layers et background_plate : expériences NVOF, clés retirées.
     read_motion_trials(*interpolation, s, reads);

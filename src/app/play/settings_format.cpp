@@ -54,6 +54,7 @@ std::string format_settings(const PlaySettings& s) {
   toml::table interpolation{{"engine", std::string(name(s.motion_engine))},
                             {"model", s.rife_model},
                             {"keep_poses", s.keep_poses},
+                            {"steady_pacing", s.steady_pacing},
                             {"smooth_drawings", s.smooth_drawings},
                             {"pair_scale", s.pair_scale},
                             {"strong_middle", s.strong_middle},

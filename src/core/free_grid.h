@@ -38,6 +38,12 @@ struct FreeInputs {
   // arrondit au plus proche) ; sans elle, une demi-période après (choix par seuil de pts).
   std::int64_t vsync_period_us = 0;
   std::int64_t vsync_origin_us = 0;
+  // Cadence « Stable » (play.toml interpolation.steady_pacing) : sur écran à fréquence fixe, le pas est
+  // arrondi à un nombre entier de périodes, avec une hystérésis (FreeGrid::kSteadyDown) ; un pas de 6,4 ms à
+  // 165 Hz devient 12,1 ms à chaque image au lieu d'une suite irrégulière de 6 et de 12 ms. Sans effet tant
+  // que le pas tient dans une période, ni en VRR. Faux : « Maximale », le pas moyen du GPU, calé vsync par
+  // vsync.
+  bool steady = false;
 };
 
 class FreeGrid {
@@ -60,7 +66,19 @@ class FreeGrid {
   // pas est tiré (FreeRate::starved, A12-12).
   bool starved() const { return starved_; }
 
+  // Cadence Stable : le nombre de périodes ne redescend que si le pas tient dans une période de moins avec
+  // cette marge (le pas mesuré oscille de quelques pour cent d'une paire à l'autre).
+  static constexpr double kSteadyDown = 0.92;
+  // Le nombre de périodes d'écran entre deux images en cadence Stable (1 hors du mode ou sans grille).
+  int steady_periods() const { return periods_; }
+
  private:
+  // Le pas d'une paire : le temps de service, la limite d'instants et l'écart minimal ; arrondi en cadence
+  // Stable.
+  std::int64_t pair_step(std::int64_t gap, const FreeInputs& inputs, std::int64_t vsync,
+                         std::int64_t min_gap);
+  // Le pas arrondi à un nombre entier de périodes, avec l'hystérésis ; met periods_ à jour.
+  std::int64_t steady_step(std::int64_t step, std::int64_t vsync);
   CadenceStep origin(const SourceStamp& source, GridEvent event);
   // La paire (left_, source) ; sans paire (époque périmée ou neuve, pts absent ou qui recule), l'étape à
   // rendre.
@@ -77,6 +95,7 @@ class FreeGrid {
   std::uint32_t epoch_ = 0;
   bool started_ = false;
   bool starved_ = false;
+  int periods_ = 1;
 };
 
 }  // namespace kirari::core

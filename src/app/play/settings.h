@@ -235,6 +235,10 @@ struct PlaySettings {
   // Garder les poses (DRBA, kernels/spec/poses.h) : un personnage animé en deux garde son rythme
   // pendant que le fond s'interpole ; en direct.
   bool keep_poses = true;
+  // Cadence du mode Instantané sur écran à fréquence fixe (core/free_grid.h, FreeInputs::steady) : Stable, un
+  // nombre entier de périodes entre deux images quand la carte ne tient pas chaque rafraîchissement ; faux :
+  // Maximale, le plus haut débit, au prix d'une cadence irrégulière. En direct ; sans effet en VRR.
+  bool steady_pacing = true;
   // « Lisser les dessins tenus » (upscale_smooth.cpp) : un dessin tenu de deux à six images, suivi d'un
   // dessin nouveau, se fond en un seul mouvement au lieu de rester figé puis de sauter ; une tenue plus
   // longue garde la copie, une coupe reste une coupe. RIFE seulement ; prend le pas sur keep_poses

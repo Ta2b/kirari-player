@@ -386,6 +386,22 @@ void keep_up_checkbox(PlaySettings& d) {
                       "upscaling keeps running, instead of stuttering. Recommended: on. Instant mode only."));
 }
 
+// En Instantané seulement, la cadence quand la carte ne tient pas chaque rafraîchissement
+// (FreeInputs::steady).
+void pacing_combo(PlaySettings& d) {
+  const char* shown = d.steady_pacing ? i18n::tr("Steady") : i18n::tr("Highest rate");
+  if (ImGui::BeginCombo(panel::left(i18n::tr("Frame pacing")).c_str(), shown)) {
+    if (ImGui::Selectable(i18n::tr("Steady"), d.steady_pacing)) d.steady_pacing = true;
+    if (ImGui::Selectable(i18n::tr("Highest rate"), !d.steady_pacing)) d.steady_pacing = false;
+    ImGui::EndCombo();
+  }
+  panel::tip(
+      i18n::tr("Frame pacing"),
+      i18n::tr("When the card can't render every refresh, Steady shows each frame for the same number "
+               "of refreshes (a lower but even rate); Highest rate keeps as many frames as possible, at "
+               "uneven intervals, which can look like stutter. No effect with VRR. Recommended: Steady."));
+}
+
 // Le multiplicateur de l'export : toujours fixe, indépendant de l'écran.
 void multiplier_combo(PlaySettings& d, double source_fps) {
   // Une liste déroulante plutôt qu'un bouton par facteur : ×1,5 puis ×2 à ×8 tiennent sur une ligne.
@@ -495,6 +511,10 @@ void fluidity_tab(PlaySettings& d, const SettingsChoices& choices, bool exportin
       keep_up_checkbox(d);
       panel::cell();
       mode_combo(d, choices);
+      if (d.rife_auto && d.auto_free) {
+        panel::cell();
+        pacing_combo(d);
+      }
       panel::cell();
       ImGui::BeginDisabled(!d.rife_auto);
       fps_limit_row(d, choices);
