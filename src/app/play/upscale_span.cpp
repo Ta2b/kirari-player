@@ -260,14 +260,14 @@ std::expected<bool, Refusal> UpscaleStage::reuses_span(const DecodedFrame& frame
   const int in_row = reuse_.in_row();
   // Les images de la mesure de la paire : la copie réduite de RIFE quand elle existe, où le seuil des dessins
   // tenus est réglé (A09-18) ; à la taille de travail, le bruit de compression couperait les séries.
-  const gpu::Tensor& previous = rife_source(current_ ^ 1U);
+  const gpu::Tensor& previous = decision_source(rife_source(current_ ^ 1U));
   // L'ancre est la précédente au début d'une série, sa copie ensuite, si elle est de cette série (une série
   // imposée par Smooth n'en copie pas). Sans mesure de la paire (SPAN seul), elle se mesure dès la première.
   const bool anchored = in_row == 0 || reuse_.anchor_ready();
   if (candidate && reuse_.anchor_measure && reuse_.wants_anchor(pair_measured) && anchored) {
     std::int64_t waited = 0;
     rf.anchor = measure_anchor(*setup_.backend->kernels(), in_row == 0 ? previous : reuse_.anchor->tensor(),
-                               rife_source(current_), block_px, reuse_, waited);
+                               decision_source(rife_source(current_)), block_px, reuse_, waited);
     keep_scores_wait(waited);
   }
   // Sans mesure du tout (SPAN seul, mesure refusée) : rien ne dit que l'image est tenue.
