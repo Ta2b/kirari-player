@@ -576,7 +576,9 @@ namespace {
 std::uint32_t warp_trials(const PlayOptions& options, const PlaySettings& settings, int order_factor) {
   const bool packed_warp =
       settings.experimental.packed_warp && settings.motion_engine == MotionEngine::Rife && order_factor >= 3;
-  return (options.warp_l2 ? gpu::kTrialWarpL2 : 0U) | (packed_warp ? gpu::kTrialPackedWarp : 0U);
+  const bool pose_field = settings.experimental.pose_field && settings.motion_engine == MotionEngine::Rife;
+  return (options.warp_l2 ? gpu::kTrialWarpL2 : 0U) | (packed_warp ? gpu::kTrialPackedWarp : 0U) |
+         (pose_field ? gpu::kTrialPoseField : 0U);
 }
 
 }  // namespace

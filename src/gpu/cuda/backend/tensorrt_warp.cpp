@@ -292,6 +292,25 @@ std::expected<void, Refusal> TensorRtBackend::launch_warp(const WarpBlendParams&
       return ok;
     params.pan = pan_estimate_;
   }
+  if (pose_field_on_ && params.keep_poses && params.from_middle) {
+    const auto points =
+        static_cast<std::size_t>(params.window_width) * static_cast<std::size_t>(params.window_height);
+    if (points > pose_field_points_) {
+      if (pose_field_ != nullptr) cudaFreeAsync(pose_field_, stream_);
+      pose_field_ = nullptr;
+      pose_field_points_ = 0;
+      if (auto ok = cuda_check(
+              cudaMallocAsync(reinterpret_cast<void**>(&pose_field_), points * sizeof(float), stream_),
+              "cudaMallocAsync");
+          !ok) {
+        return ok;
+      }
+      pose_field_points_ = points;
+    }
+    if (auto ok = cuda_check(launch_pose_field(params, pose_field_, stream_), "pose_field<<<>>>"); !ok)
+      return ok;
+    params.pose_field = pose_field_;
+  }
   if (packed) return cuda_check(launch_warp_blend_packed(params, stream_), "warp RGBA<<<>>>");
   return cuda_check(launch_warp_blend(params, stream_), "warp_blend<<<>>>");
 }

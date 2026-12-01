@@ -25,6 +25,14 @@ constexpr std::array kImageTabs{
     Entry{"Mode", "Mode"},
     Entry{"Max ({} fps)", "Max ({} i/s)"},
     Entry{"Turn off if the graphics card can't keep up", "Couper si la carte graphique ne suit pas"},
+    Entry{"Pose timing at motion resolution (test)",
+          "Instant des poses à la résolution du mouvement (essai)"},
+    Entry{
+        "With Keep poses, computes the timing of each pose once per motion pixel instead of once per output "
+        "pixel: faster 4K warping, with a slight change in the image. NVIDIA only.",
+        "Avec « Garder les poses », calcule l'instant de chaque pose une fois par point du mouvement au lieu "
+        "d'une fois par pixel de sortie : warp 4K plus rapide, avec un léger changement de l'image. NVIDIA "
+        "seulement."},
     Entry{"If the card can't keep up for about 10 s, interpolation stops for this video and upscaling "
           "keeps running, instead of stuttering. Recommended: on. Instant mode only.",
           "Si la carte ne suit pas pendant environ 10 s, l'interpolation s'arrête pour cette vidéo et "

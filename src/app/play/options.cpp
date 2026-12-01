@@ -205,6 +205,7 @@ constexpr Flag kFlags[]{
     {"--l2-keep", &PlayOptions::l2_keep, true},
     {"--warp-l2", &PlayOptions::warp_l2, true},
     {"--packed-warp", &PlayOptions::packed_warp, true},
+    {"--pose-field", &PlayOptions::pose_field, true},
     {"--rife-hwc8", &PlayOptions::rife_hwc8, true},
     {"--no-rife-hwc8", &PlayOptions::rife_hwc8, false},
     {"--span-native", &PlayOptions::span_native, true},  // le défaut, gardé pour les anciennes commandes

@@ -188,6 +188,7 @@ struct ExperimentalSettings {
   bool gmflow_fast = false;
   bool gmfss_direct_splats = false;
   bool packed_warp = false;
+  bool pose_field = false;  // instant des poses au flot (gpu::kTrialPoseField)
   bool span_fp8_native_blocks = false;
   bool effect_glow = true;
   bool operator==(const ExperimentalSettings&) const = default;
