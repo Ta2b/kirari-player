@@ -11,7 +11,7 @@
 #include <string_view>
 #include <vector>
 
-#include "app/play/ui/first_run.h"
+#include "app/play/chain/plan/gpu_facts.h"
 #include "core/gpu_device.h"
 #include "core/types.h"
 
