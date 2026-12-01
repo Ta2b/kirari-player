@@ -7,6 +7,20 @@ carte graphique (ONNX Runtime sur processeur), ici comme en CI (`.github/workflo
 Règle qu'il sert : une baisse de qualité faite pour la vitesse est un défaut, sauf mesure. Une correction de
 qualité donne sa mesure avant et après avec ce banc.
 
+## Clips de référence
+
+Les bancs de vitesse et de fidélité du lecteur partent des mêmes extraits : `tools/bench/clips.toml` les décrit
+(source désignée par son SHA256, début, durée, empreinte de l'extrait, ce que chacun met à l'épreuve : plan fixe,
+dessin tenu, fondu, coupe, mouvement rapide, texte, scène sombre). Les vidéos restent hors du dépôt (droits) :
+
+```sh
+tools/bench/clips.py extraire --source re-zero-s4e18=episode.mkv --dossier ~/kirari/clips
+tools/bench/clips.py verifier --dossier ~/kirari/clips
+```
+
+Un nouveau clip : l'ajouter au manifeste avec une empreinte nulle, l'extraire, puis
+`tools/bench/clips.py empreintes --dossier ~/kirari/clips`. Le contrôle du manifeste tourne dans `rules.yml`.
+
 ## Le lancer
 
 ```sh
