@@ -39,7 +39,7 @@
 // au décalage du pas d'avant (scene_check_settled) : ce que le recalage de la tuile en explique.
 // ref::scene_camera_apply tire l'écart de la caméra des seules tuiles du décor.
 //
-// Référence : ref::scene_camera_refine (kernels/ref/scene_camera.cpp) ; port : gpu/cuda/backend
+// Référence : ref::scene_camera_refine (kernels/ref/scene_camera.cpp) ; port : gpu/nvidia
 // (scene_camera_kernels.cu). Les sommes du port sont en float par fil puis en double : le résultat suit la
 // référence à l'arrondi près, pas au bit.
 #pragma once
