@@ -107,15 +107,6 @@ class RifeFusedEngine final : public Engine {
     return {.both = encodes_[0], .second = encodes_[1], .none = encodes_[2]};
   }
 
-  // --l2-keep (essai, éteint par défaut) : les deux emplacements de l'encodage gardé sont tenus en L2 le
-  // temps de la chaîne (fenêtre d'accès persistante sur le flux, capturée dans les graphes avec les noyaux) ;
-  // persisting : la part de L2 réservée (cudaLimitPersistingL2CacheSize), max_window : la fenêtre la plus
-  // grande que l'appareil accepte. 0 : rien n'est posé. Les graphes la portent dans leur clé.
-  void keep_in_l2(std::size_t persisting, std::size_t max_window) {
-    l2_persisting_ = persisting;
-    l2_max_window_ = max_window;
-  }
-
   // --rife-native (docs/rife-natif.md) : chaque morceau (pieces : l'encodeur puis les blocs) passe aux
   // noyaux natifs ou reste au moteur TensorRT déjà chargé, au plus rapide d'après son temps seul, tant que la
   // sortie de la chaîne, sur une paire de test, tient min_db contre celle de TensorRT : sinon le morceau le
@@ -327,8 +318,6 @@ class RifeFusedEngine final : public Engine {
   int warm_blocks_ = 0;      // blocs repris à chaud (next_warm)
   bool warm_ready_ = false;  // les Y de ces blocs sont ceux de l'appel précédent, mené au bout
   bool warm_next_ = false;
-  std::size_t l2_persisting_ = 0;  // keep_in_l2
-  std::size_t l2_max_window_ = 0;
   std::array<std::uint64_t, 3> encodes_{};  // appels par travail de l'encodeur (Encode), pour les tests
 };
 

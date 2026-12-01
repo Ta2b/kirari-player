@@ -228,8 +228,6 @@ class TensorRtBackend final : public Backend, public KernelOps {
   // Le RIFE natif sur la chaîne chargée : le verdict gardé de cette identité s'il tient encore, sinon l'essai
   // complet, dont le verdict est gardé (rife_native_verdict.h).
   std::expected<void, Refusal> settle_rife_native(RifeFusedEngine& engine, const Artifact& artifact);
-  // La réserve persistante de L2 pour --l2-keep, posée au premier RIFE fusionné ; 0 si refusée ou absente.
-  std::size_t persisting_l2();
   std::expected<void, Refusal> enqueue_rife_fused(RifeFusedEngine& engine, std::span<const Tensor> inputs,
                                                   std::span<Tensor> outputs);
   // DistilDRBA fusionné (tensorrt_drba_fused.cpp) : un manifeste « .drbafused » à la place de l'ONNX, quatre
@@ -363,15 +361,6 @@ class TensorRtBackend final : public Backend, public KernelOps {
     if (!launched || imported == nullptr) return launched;
     return finish_slot(*imported, target.ring->sync);
   }
-  // Objet texture d'un tenseur FP16 lu par le filtre bilinéaire (warp ;
-  // tensorrt_textures.cpp), créé à sa première lecture et gardé ; 0 quand le tenseur n'y est pas
-  // admissible (pitch, alignement, taille) : le noyau garde la lecture exacte.
-  cudaTextureObject_t texture(const Tensor& tensor);
-  // Au-delà de kTextures, les objets partent à la retraite derrière un événement par voie et sont
-  // détruits quand le GPU a fini de les lire, sans vider les files ; à appeler avant texture().
-  void trim_textures();
-  void reap_textures(bool wait);  // détruit les retraités finis ; wait : attend ceux en vol
-  void destroy_textures();        // tous, les files vidées d'abord
 
   int device_ = 0;
   cudaDeviceProp properties_{};
@@ -379,8 +368,6 @@ class TensorRtBackend final : public Backend, public KernelOps {
   int runtime_version_ = 0;
   int driver_version_ = 0;
   std::filesystem::path cache_dir_;
-  // BackendInit::filtered_warp (--filtered-warp, essai) : le warp lit par objets texture ; éteint, exact.
-  bool filtered_warp_ = false;
   bool packed_warp_ = false;
   struct PackedWarpSource {
     std::uintptr_t handle = 0;
@@ -392,8 +379,6 @@ class TensorRtBackend final : public Backend, public KernelOps {
   void* warp_rgb_memory_ = nullptr;
   cudaStream_t warp_rgb_stream_ = nullptr;
   std::array<PackedWarpSource, 2> warp_rgb_sources_{};
-  // kTrialL2Keep (--l2-keep, essai) : l'encodage gardé de RIFE fusionné tenu en L2.
-  bool l2_keep_ = false;
   bool span_native_ = false;             // bords du SPAN FP8 par les noyaux du FP16 natif (kTrialSpanNative)
   bool span_fp8_native_blocks_ = false;  // convolutions avec ReLU du SPAN FP8 (kTrialSpanFp8NativeBlocks)
   bool rife_hwc8_ = false;    // blocs du RIFE fusionné en E/S HWC8 (kTrialRifeHwc8, allumé par le lecteur)
@@ -407,8 +392,6 @@ class TensorRtBackend final : public Backend, public KernelOps {
   bool drba_native_tail_ = true;
   bool gmfss_folded_tail_ = true;
   bool tfix_native_ = false;  // convolutions de TemporalFix fusionné par les noyaux natifs (kTrialTfixNative)
-  bool warp_l2_ = false;      // kTrialWarpL2 (--warp-l2, essai) : le flot du warp en L2 persistant
-  std::optional<std::size_t> l2_persisting_;  // persisting_l2, une fois
   bool cache_only_ = false;
   std::filesystem::path trtexec_;
   std::string trtexec_sha256_;  // relevé à create (A05-05)
@@ -624,23 +607,8 @@ class TensorRtBackend final : public Backend, public KernelOps {
   std::uintptr_t mapped_fence(const void* done) const;
   std::expected<void, Refusal> yuv_tables(int width, int height, kernels::Siting siting);
   void release_yuv_tables(bool behind_lanes = false);  // true en lecture : derrière les voies (11.4)
-  // Objets texture par adresse et forme (texture()) ; au-delà de kTextures, tous détruits et
-  // recréés à la demande (changements de taille répétés).
-  struct TextureKey {
-    std::uintptr_t address = 0;
-    std::int64_t width = 0;
-    std::int64_t rows = 0;  // plans · hauteur
-    auto operator<=>(const TextureKey&) const = default;
-  };
-  static constexpr std::size_t kTextures = 256;
   float pair_levels_ = 219.0F;  // pas de luma 8 bits de la source ingérée : 219 limitée, 255 pleine
   kernels::Coefficients pair_k_ = kernels::coefficients(kernels::Matrix::Bt709);  // sa matrice (B03-06)
-  std::map<TextureKey, cudaTextureObject_t> textures_;
-  struct RetiredTextures {
-    std::vector<cudaTextureObject_t> objects;
-    std::vector<cudaEvent_t> events;  // un par voie, posé au départ à la retraite
-  };
-  std::vector<RetiredTextures> retired_textures_;
 };
 
 }  // namespace kirari::gpu::cuda

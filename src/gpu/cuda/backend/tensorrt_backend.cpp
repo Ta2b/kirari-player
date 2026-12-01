@@ -219,12 +219,9 @@ std::expected<std::unique_ptr<TensorRtBackend>, Refusal> TensorRtBackend::create
   backend->cache_dir_ = init.cache_dir;
   if (!plans.empty())
     backend->prebuilt_plans_ = std::make_shared<const std::vector<PrebuiltPlan>>(plans.begin(), plans.end());
-  backend->filtered_warp_ = init.filtered_warp;
   backend->packed_warp_ = (init.trials & kTrialPackedWarp) != 0;
   backend->pose_field_on_ = (init.trials & kTrialPoseField) != 0;
-  backend->l2_keep_ = (init.trials & kTrialL2Keep) != 0;
   backend->rife_hwc8_ = (init.trials & kTrialRifeHwc8) != 0;
-  backend->warp_l2_ = (init.trials & kTrialWarpL2) != 0;
   backend->span_native_ = (init.trials & kTrialSpanNative) != 0;
   backend->rife_native_ = (init.trials & kTrialRifeNative) != 0;
   backend->rife_cuda_direct_ = (init.trials & kRifeCudaDirect) != 0;
@@ -330,7 +327,10 @@ TensorRtBackend::~TensorRtBackend() {
   // la fin de create_lanes.
   if (!any_lane()) return;
   cudaSetDevice(device_);
-  destroy_textures();
+  // Un noyau en vol peut encore lire ce qui va être libéré : les files se vident d'abord.
+  for (cudaStream_t lane : streams_) {
+    if (lane != nullptr) cudaStreamSynchronize(lane);
+  }
   log_profile();
   stages_.clear();
   slots_.clear();

@@ -1,11 +1,7 @@
 // Lecture bilinéaire des tenseurs FP16 planaires des noyaux pixel (bilinear_at de ref/warp.cpp) :
 // coordonnées relatives au coin d'une fenêtre et bornées à elle. Deux lectures du même calcul :
-// Exact, quatre chargements et poids en float (le chemin par défaut, et le repli quand le tenseur
-// n'a pas d'objet texture), et Filtered, une prise de l'objet texture au filtre bilinéaire
-// matériel (étude 3) : la fraction y est sur 8 bits, l'erreur au plus le gradient local / 512. Filtered ne
-// sert qu'à l'essai --filtered-warp (BackendInit::filtered_warp), tant que son gain n'est pas mesuré.
-// Bornée à la fenêtre avant la prise, la texture ne lit jamais hors d'elle : au bord, la fraction
-// est nulle et le voisin hors fenêtre pèse 0.
+// Exact, quatre chargements et poids en float, et Catmull-Rom pour les images du warp final. La lecture
+// par objets texture (--filtered-warp, fraction sur 8 bits), jamais devenue le défaut, est retirée.
 #pragma once
 
 #include <cstddef>
@@ -14,11 +10,9 @@
 
 namespace kirari::gpu::cuda {
 
-// La fenêtre fw × fh au coin (ox, oy) des plans plane_w × plane_h d'un tenseur
-// 1 × C × plane_h × plane_w ; texture : le même tenseur vu en plane_w × (C · plane_h), ou 0.
+// La fenêtre fw × fh au coin (ox, oy) des plans plane_w × plane_h d'un tenseur 1 × C × plane_h × plane_w.
 struct Planes {
   const __half* data = nullptr;
-  cudaTextureObject_t texture = 0;
   int plane_w = 0;
   int plane_h = 0;
   int ox = 0;
@@ -82,7 +76,7 @@ struct Exact {
 
 // Catmull-Rom (kernels/spec/warp.h : RifeWarp), quatre × quatre chargements en float : position bornée à la
 // fenêtre, points répétés au bord, sortie bornée à [0, 1]. Pour les images seulement (le warp final) ;
-// toujours lue exactement, même quand le tenseur a un objet texture.
+// toujours lue exactement.
 struct CatmullRom {
   __device__ static void weights(float t, float (&w)[4]) {
     const float t2 = t * t;
@@ -157,22 +151,6 @@ struct CatmullRom {
     float value[1];
     sample_n(t, c, x, y, value);
     return value[0];
-  }
-};
-
-struct Filtered {
-  // Le centre du texel i est en i + 1/2.
-  __device__ static float sample(const Planes& t, int c, float x, float y) {
-    x = fminf(fmaxf(x, 0.0F), static_cast<float>(t.fw - 1));
-    y = fminf(fmaxf(y, 0.0F), static_cast<float>(t.fh - 1));
-    return tex2D<float>(t.texture, static_cast<float>(t.ox) + x + 0.5F,
-                        static_cast<float>(c * t.plane_h + t.oy) + y + 0.5F);
-  }
-
-  template <int N>
-  __device__ static void sample_n(const Planes& t, int first, float x, float y, float (&out)[N]) {
-#pragma unroll
-    for (int k = 0; k < N; ++k) out[k] = sample(t, first + k, x, y);
   }
 };
 

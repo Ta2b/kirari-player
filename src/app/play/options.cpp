@@ -147,8 +147,8 @@ constexpr std::string_view kTrialOptions[]{
     "--skip-held", "--no-anime-shots", "--smooth-drawings",
     "--no-ring-watcher", "--no-precise-wait", "--no-audio-pll",
     "--no-vsync-index", "--present", "--no-present", "--no-vrr", "--rife-calm-model",
-    "--rife-warm", "--profile-dispatches", "--rife-encode-all", "--rife-at-slot", "--span-b-ahead", "--filtered-warp",
-    "--warp-l2", "--packed-warp", "--no-rife-hwc8", "--no-tfix-cache", "--no-tfix-fused",
+    "--rife-warm", "--profile-dispatches", "--rife-encode-all", "--rife-at-slot", "--span-b-ahead",
+    "--packed-warp", "--no-rife-hwc8", "--no-tfix-cache", "--no-tfix-fused",
     "--no-effect-highlights", "--no-pose-field", "--shot-plan", "--no-span-reuse", "--no-span-tiles",
     "--span-tiles-check", "--no-gmfss-native", "--no-span-native", "--span-native-edges",
     "--effect-mask-view", "--pause-at", "--tfix-native", "--no-rife-native",
@@ -196,9 +196,6 @@ constexpr Flag kFlags[]{
     {"--one-lane", &PlayOptions::one_lane, true},
     {"--lanes", &PlayOptions::lanes, true},
     {"--profile-dispatches", &PlayOptions::profile_dispatches, true},
-    {"--filtered-warp", &PlayOptions::filtered_warp, true},
-    {"--l2-keep", &PlayOptions::l2_keep, true},
-    {"--warp-l2", &PlayOptions::warp_l2, true},
     {"--packed-warp", &PlayOptions::packed_warp, true},
     {"--no-pose-field", &PlayOptions::pose_field, false},
     {"--no-rife-hwc8", &PlayOptions::rife_hwc8, false},
@@ -274,7 +271,7 @@ constexpr std::string_view kRetiredFlags[]{
     "--scene-map", "--no-scene-map", "--nvof-roundtrip", "--nvof-layer-guard", "--pair-triage",
     "--probe-nvdec", "--shot-cuts", "--anime-shots", "--rife-hwc8", "--span-native", "--rife-native",
     "--gmfss-native", "--gmfss-feature-reuse", "--span-tiles", "--ring-watcher", "--precise-wait",
-    "--audio-pll", "--vsync-index", "--fast-steady"};
+    "--audio-pll", "--vsync-index", "--fast-steady", "--filtered-warp", "--l2-keep", "--warp-l2"};
 // clang-format on
 
 bool set_flag(std::string_view arg, PlayOptions& options) {

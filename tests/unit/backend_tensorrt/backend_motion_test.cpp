@@ -51,8 +51,7 @@ struct WarpCase {
   // Non nul : le warp avec poses (instant des poses au flot, interpolé entre les points du mouvement) se juge
   // à ce seuil de NMSE plutôt qu'au plus grand écart, qui se concentre sur les bords de mouvement du dessin.
   double poses_max_nmse = 0.0;
-  bool filtered = false;     // l'essai --filtered-warp (BackendInit::filtered_warp)
-  std::uint32_t trials = 0;  // BackendInit::trials (--warp-l2)
+  std::uint32_t trials = 0;  // BackendInit::trials
 };
 
 void check_warp(const WarpCase& wc) {
@@ -99,7 +98,7 @@ void check_warp(const WarpCase& wc) {
       }
     }
   }
-  Loaded loaded(wc.filtered, wc.trials);
+  Loaded loaded(wc.trials);
   REQUIRE(loaded.backend != nullptr);
   auto alloc = [&](std::int64_t c, std::int64_t hh, std::int64_t ww) {
     auto t = loaded.backend->alloc_tensor(gpu::TensorType::F16, {.dims = {1, c, hh, ww}});
@@ -217,42 +216,16 @@ TEST_CASE("Backend TensorRT : warp et mélange par le mouvement, contre la réf�
               .tolerance = 2e-3});
 }
 
-TEST_CASE("Backend TensorRT : warp exact par défaut, même aux largeurs des objets texture (C01-01)",
+TEST_CASE("Backend TensorRT : warp exact aux largeurs de 128 et 192 octets (C01-01)",
           "[backend_tensorrt][cuda]") {
   if (!has_cuda()) SKIP("pas de GPU NVIDIA");
-  // Largeurs de 128 et 192 octets, au pas des objets texture : sans --filtered-warp, la lecture reste exacte,
-  // à l'arrondi FP16 de la sortie près (le filtre matériel s'écartait jusqu'à kWarpFiltered).
+  // Largeurs de 128 et 192 octets : la lecture reste exacte, à l'arrondi FP16 de la sortie près.
   check_warp({.pw = 64,
               .ph = 48,
               .w = 96,
               .h = 48,
               .area = {.x = 0, .y = 8, .width = 64, .height = 32},
               .tolerance = 2e-3});
-}
-
-TEST_CASE("Backend TensorRT : warp par objets texture (--filtered-warp), deux pixels par fil",
-          "[backend_tensorrt][cuda]") {
-  if (!has_cuda()) SKIP("pas de GPU NVIDIA");
-  // Largeurs de 128 et 192 octets : le filtre bilinéaire matériel et la sortie half2, à l'essai seulement.
-  check_warp({.pw = 64,
-              .ph = 48,
-              .w = 96,
-              .h = 48,
-              .area = {.x = 0, .y = 8, .width = 64, .height = 32},
-              .tolerance = kernels::tolerance::kWarpFiltered,
-              .filtered = true});
-}
-
-TEST_CASE("Backend TensorRT : warp avec le flot en L2 persistant (--warp-l2), la même image",
-          "[backend_tensorrt][cuda]") {
-  if (!has_cuda()) SKIP("pas de GPU NVIDIA");
-  check_warp({.pw = 64,
-              .ph = 48,
-              .w = 96,
-              .h = 48,
-              .area = {.x = 0, .y = 8, .width = 64, .height = 32},
-              .tolerance = 2e-3,
-              .trials = gpu::kTrialWarpL2});
 }
 
 // L'instant des poses au flot (kTrialPoseField, le défaut du lecteur) : calculé aux points du mouvement puis
