@@ -214,6 +214,27 @@ TEST_CASE("play.toml : moins de passes sur les paires fortes, absent d'un ancien
   std::filesystem::remove(path);
 }
 
+// Un play.toml d'avant le choix de la cadence de l'Instantané se lit : Stable ; Maximale se relit.
+TEST_CASE("play.toml : la cadence de l'Instantané, absente d'un ancien fichier, s'enregistre",
+          "[app][settings][pacing]") {
+  const std::filesystem::path path = std::filesystem::temp_directory_path() / "kirari-play-pacing.toml";
+  REQUIRE(save_settings(path, PlaySettings{}));
+  std::string text = read_text(path);
+  const std::size_t line = text.find("steady_pacing = true\n");
+  REQUIRE(line != std::string::npos);
+  text.erase(line, std::string("steady_pacing = true\n").size());
+  write_text(path, text);
+  auto old = load_settings(path);
+  REQUIRE(old);
+  CHECK(old->steady_pacing);
+  old->steady_pacing = false;
+  REQUIRE(save_settings(path, *old));
+  const auto reread = load_settings(path);
+  REQUIRE(reread);
+  CHECK_FALSE(reread->steady_pacing);
+  std::filesystem::remove(path);
+}
+
 // Un play.toml d'avant le choix de la taille du mouvement se lit : le flot à la taille de travail ; le 720p
 // coché se relit.
 TEST_CASE("play.toml : mouvement estimé en 720p, absent d'un ancien fichier, s'enregistre",

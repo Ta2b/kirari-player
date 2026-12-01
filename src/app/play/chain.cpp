@@ -214,6 +214,12 @@ void apply_live_motion(Chain& to, const PlaySettings& wanted, std::int64_t now_u
     controls.notify(wanted.keep_poses ? i18n::ui_tr(("Keep poses: on")) : i18n::ui_tr(("Keep poses: off")),
                     now_us);
   }
+  if (wanted.steady_pacing != r.steady_pacing) {
+    to.live.set_steady_pacing(wanted.steady_pacing);
+    controls.notify(wanted.steady_pacing ? i18n::ui_tr("Frame pacing: steady")
+                                         : i18n::ui_tr("Frame pacing: highest rate"),
+                    now_us);
+  }
   if (wanted.strong_middle != r.strong_middle) {
     to.live.set_strong_middle(wanted.strong_middle);
     controls.notify(wanted.strong_middle ? i18n::ui_tr("Fewer RIFE passes on fast motion: on")
