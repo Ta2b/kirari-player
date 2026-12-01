@@ -66,6 +66,8 @@ jobs:
         run: tools/ci/check-module-graph.py
       - name: Essais datés
         run: python3 -I tools/ci/check-trial-options.py
+      - name: Image de la CI
+        run: tools/ci/check-ci-image.sh
       - name: Complexité des fonctions
         run: pip install --user -q --require-hashes -r tools/ci/requirements/regles.txt && tools/ci/check-complexity.py
       - name: Shaders
