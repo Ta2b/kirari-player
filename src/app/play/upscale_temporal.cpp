@@ -157,6 +157,7 @@ std::expected<bool, Refusal> UpscaleStage::ingest_source(const DecodedFrame& fra
   }
   ++temporal_.runs;
   if (mirrored) ++temporal_.mirrored;
+  temporal_.note_origin(rgb, *center, frame);
   return window.raw(*center).debanded;
 }
 
