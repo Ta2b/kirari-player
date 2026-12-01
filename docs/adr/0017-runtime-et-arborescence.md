@@ -126,22 +126,39 @@ responsabilité par fichier, sans limite de longueur.
   changent sans que la PR le dise.
 - **Postes** : `~/kirari/{wt,build,rapports}` (arbres de travail, constructions, rapports hors dépôt).
 
-### 8. Cibles du plan (sans calendrier)
+### 8. Cibles du plan (sans calendrier, amendées le 1er décembre 2026 après mesure)
 
-- **Un graphe CUDA par image entière** (`sched/`) : une seule capture rejouée par image au lieu de lancements un à un.
-- **Une carte des changements partagée** (`chain/run`) : calculée une fois sur l'image brute, servie à la reprise
-  de SPAN, aux tuiles, aux dessins tenus et aux coupes, au lieu de quatre mesures séparées.
-- **Un calcul en avance à budget glissant** (`chain/plan` et `sched/`) : planifié sur le coût de la chaîne entière,
-  pas réseau par réseau (le défaut constaté avec GMFSS, qui attend l'anneau).
+Les mesures M1 à M4 (annexe) ont tranché quatre questions.
+
+- **Compiler une chaîne** veut dire figer, pour chaque combinaison recommandée, la disposition (NHWC f16 de bout
+  en bout, sans conversion entre réseaux), les bords fusionnés et les réglages par couche. Les combinaisons
+  visées : SPAN Équilibre + TemporalFix moyen + RIFE 4.25, et pour les petites cartes SPAN Performance +
+  TemporalFix bas + DistilDRBA. GMFSS en est exclu tant qu'il ne tient pas le temps réel. Deux voies sont
+  écartées comme pilier :
+  - un moteur TensorRT unique, impossible avec les coupes, les dessins tenus et le nombre d'instants variable ;
+  - un graphe CUDA par image, qui ne gagnerait que 0,15 % de temps GPU. Il reste possible pour soulager l'hôte.
 - **Des bords fusionnés** (`io/` et `kernels/`) : le NV12 lu par la première convolution, la fin du réseau écrite
   directement dans l'anneau.
+- **Une carte des changements partagée** (`chain/run`), calculée une fois sur l'image brute. Les tuiles exactes
+  (halo complet, seuil 0) sont écartées : 97 % des tuiles changent d'une image à l'autre. Les tuiles approchées
+  qui existent (seuil 0,70 niveau) se rallument derrière TemporalFix, qui ne rend pas l'image plus « sale », et
+  se mesurent sur les dialogues.
+- **Un calcul en avance à budget glissant** (`chain/plan` et `sched/`), planifié sur le coût de la chaîne
+  entière. Une file d'avance éventuelle se place avant l'interpolation seulement, en entrées de SPAN ou en
+  sorties RGB10A2, sur 2 s au plus. Jamais sur les images interpolées, qui dépendent des instants de l'écran.
+- **Exécution en profondeur** (plusieurs couches par tuile en mémoire partagée ou L2) : écartée. Le gain estimé
+  sur SPAN est de 15 à 25 %, sous le seuil de 25 % fixé pour engager un prototype.
+- **Premier chantier natif après les fondations** : TemporalFix. `conf_kernel` passe sur les tenseurs et la
+  conversion `nchwTonhwc` disparaît (environ 3 ms par image, déduit du profil).
+- **Témoin** : GMFSS n'est pas déterministe d'une passe à l'autre (additions atomiques du splatting). Son témoin
+  se juge au PSNR, les autres chaînes à l'empreinte.
 
 ## Migration
 
 0. Témoin. 1. Retrait du mort (options et chemins, bancs, règle de longueur). 2. Cette ADR. 3. Le renommage
 `gpu/ir` → `lower/`, mécanique, dans une PR à part sans autre changement, avec la CI complète (Vulkan et prepare en
-dépendent) ; puis les squelettes `gpu/nvidia/kernels/*`, `sched/`, `verdict/`, testés par la parité. 4. Un réseau par PR (warp, SPAN, RIFE, DistilDRBA,
-TemporalFix, GMFSS et GMFlow), nettoyé en entrant : code mort, doublons, commentaires. Chaque PR vise moins de 2 000
+dépendent) ; puis les squelettes `gpu/nvidia/kernels/*`, `sched/`, `verdict/`, testés par la parité. 4. Un réseau par PR (TemporalFix d'abord, d'après les
+mesures ; puis warp, SPAN, RIFE, DistilDRBA, GMFSS et GMFlow), nettoyé en entrant : code mort, doublons, commentaires. Chaque PR vise moins de 2 000
 lignes de diff, dit combien de fichiers et de lignes elle supprime, passe la parité, `rules.yml` et la CI complète.
 Le déplacement de `chain/` se fait en dernier, une fois le backend stable.
 
@@ -155,3 +172,28 @@ Le déplacement de `chain/` se fait en dernier, une fois le backend stable.
   (avertissement dans le journal), avec un test.
 - Chaque étape qui touche `src/core`, `src/gpu`, `src/kernels` ou `src/prepare` change l'empreinte du module
   TensorRT ; le paquet ne se refait qu'à la release, sur demande de Tatoub.
+
+## Annexe — mesures du 1er décembre 2026
+
+RTX 4070 Ti (Ada, L2 48 Mo, 504 Go/s), TensorRT 11.5, binaire `linux-prefix-cuda-release`. Horloges jamais
+forcées.
+
+- **M1, tuiles de SPAN** : 8 épisodes (web AVC, BD AVC et HEVC, web HEVC 10 bits), 46 031 paires, tuiles de 128
+  en demi-résolution, rayon 26 (champ réceptif de b8f64).
+  - Tuiles changées : 97 % à seuil 0, 82 % à 2 niveaux, 62 % à 4.
+  - Gain d'un SPAN par tuiles à halo exact : 1 %, 11 % et 26 %. Les dialogues montent à 20-24 % à 2 niveaux,
+    l'action et les panoramiques restent à 1-5 %.
+  - Sur la sortie du lecteur, TemporalFix ne rend pas l'image plus « sale » : 50 % de tuiles changées avec lui,
+    52 % sans, à 2 niveaux.
+- **M2, ncu par noyau** :
+  - SPAN natif : 7,7 ms au mieux, 8,6 en médiane. Convolutions à 73-88 TFLOPS, 250-370 Go/s, 81-88 % de succès
+    L2. Planchers estimés : 5,1 ms de calcul, 4,8 ms de DRAM (2,4 Go par image).
+  - TemporalFix : `conf_kernel` 2,35 ms sans tenseurs, `nchwTonhwc` 0,75 ms, convolutions TensorRT à
+    360-450 Go/s.
+  - GEMM FP16 atteignable : 81 TFLOPS en accumulation f32, 131 en accumulation f16.
+- **M3, pavage L2 de TensorRT** (`--tilingOptimizationLevel`, déjà à 3 dans la recette) : 0 et 3 donnent le même
+  temps sur les blocs de TemporalFix, à 0,1 % près. `--l2LimitForTiling` à 32 Mio ralentit le bloc 2 de 6,6 %.
+- **M4, file d'avance** : une sortie 4K RGBA16F pèse 66,8 Mo. 2 s de sorties prennent 3,2 Go et 5 s en prennent
+  8 Go, sur 12 Go de VRAM. Par la RAM épinglée, 2,7 ms par image et par sens (6 % du PCIe 4.0).
+- **Lancements** : les trous de moins de 100 µs entre noyaux font 0,15 % du temps.
+- **Bruit du témoin** : ±2 % sur le temps GPU par image neuve d'une passe à l'autre.
