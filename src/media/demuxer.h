@@ -50,8 +50,8 @@ struct OpenOptions {
 
 class Demuxer {
  public:
-  // stop : un arrêt demandé pendant l'ouverture (fermeture de la vidéo) l'interrompt comme interrupt()
-  // (B30-01 : l'ouverture d'un fichier sur un partage muet se faisait avant tout rappel d'arrêt).
+  // stop : un arrêt demandé pendant l'ouverture (fermeture de la vidéo) l'interrompt comme interrupt() ;
+  // l'ouverture d'un fichier sur un partage muet ne retient pas la fermeture (B30-01).
   static std::expected<Demuxer, Refusal> open(const std::filesystem::path& path, OpenOptions options = {},
                                               std::stop_token stop = {});
 

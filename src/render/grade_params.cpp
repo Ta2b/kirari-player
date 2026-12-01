@@ -1,3 +1,5 @@
+// Décision du grade HDR (grade_params.h) : validation des réglages, valeurs des paramètres des hooks pour
+// une route, une source et un écran, sortie SDR de la méthode anime, seuils du vrai noir.
 #include "render/grade_params.h"
 
 #include <algorithm>
@@ -80,7 +82,7 @@ std::expected<GradeDecision, Refusal> decide_grade(const GradeSettings& s, const
   // Le blanc papier (203 nits) reste sous le pic, pour laisser de la marge aux éclats.
   const double paper = std::floor(std::min(grade_limits::kSdrWhiteNits, 0.75 * peak) + 0.5);
   // La route native (le défaut) ; ou le mode SDR sur une sortie HDR10 : l'image SDR est gradée dans le
-  // conteneur PQ au blanc papier (éclats limités), au lieu de rester sans grade (retour d'essai).
+  // conteneur PQ au blanc papier (éclats limités), au lieu de rester sans grade.
   const bool native = context.route == core::HdrMode::Native;
   GradeDecision decision;
   // Une sortie SDR prend le grade PQ ramené au SDR (sdr_tonemap) ; une source HDR n'est pas gradée.
@@ -124,7 +126,7 @@ std::expected<GradeDecision, Refusal> decide_grade(const GradeSettings& s, const
 
 void sdr_tonemap(GradeParams& p) {
   // Sans la pile de LUT : réglée pour compenser la compression de KWin, elle porte le blanc SDR vers 5 500
-  // nits, et la courbe vers le SDR en écrêtait le quart de la plage au blanc (audit F5).
+  // nits, et la courbe vers le SDR en écrêterait le quart de la plage au blanc (audit F5).
   p.look_mixes.fill(0.0);
   p.look_pq = 0.0;
   p.sdr_tm = 1.0;

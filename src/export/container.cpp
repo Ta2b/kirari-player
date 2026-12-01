@@ -1,3 +1,5 @@
+// Conteneur d'un export (container.h) : extension, nom du format avformat, pistes portées, échelle de
+// temps de la vidéo en MP4 et en MOV.
 #include "export/container.h"
 
 #include <algorithm>

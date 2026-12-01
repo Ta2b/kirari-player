@@ -1,8 +1,7 @@
-#pragma once
-
 // Le texte d'un code AVERROR, un seul pour tous les modules (P5.13). En-tête seul, module av : core ne lie
 // pas FFmpeg (A20-12), les modules qui l'incluent le lient déjà. av_err2str est une macro C99 (littéral
 // composé), inutilisable en C++.
+#pragma once
 
 #include <array>
 #include <cerrno>

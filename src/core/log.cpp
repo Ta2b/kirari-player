@@ -1,3 +1,4 @@
+// Journal du lecteur (log.h) : répartiteurs de puits, cache des canaux par module, fermeture qui vide tout.
 #include "core/log.h"
 
 #include <algorithm>
@@ -16,21 +17,24 @@
 #include <spdlog/spdlog.h>
 
 namespace kirari {
+
+// --- Répartiteurs et cache des canaux ---
+
 namespace {
 
 // Le répartiteur de install_log_sinks : un type à lui pour le reconnaître dans le journal
 // par défaut, et ne jamais en empiler un second. En asynchrone, il dit aussi les lignes que la file pleine
-// a jetées (B20-05) : sans cela, le journal perdait la ligne de cause d'une rafale sans que rien ne le
+// a jetées (B20-05) : sans cela, le journal perdrait la ligne de cause d'une rafale sans que rien ne le
 // montre.
 class LogHub final : public spdlog::sinks::dist_sink_mt {
  public:
   // Posé avant que le journal asynchrone ne serve, jamais changé ensuite.
   // Ni fort ni faible : le pool tient les lignes, qui tiennent le logger, qui tient ce répartiteur ; un lien
   // fort empêcherait close_log de détruire le pool, donc de vider sa file. Un lien faible verrouillé ici
-  // (weak_ptr::lock) donnait au fil du pool, le temps d'une ligne, la dernière référence pendant
-  // spdlog::shutdown : le pool se détruisait alors sur son propre fil, qui ne peut pas se joindre, et
-  // std::terminate arrêtait le processus à la fermeture (core_log_close, asan et gcc-13). Seul le fil du pool
-  // appelle sink_it_, et le pool le joint avant de libérer sa file : le pointeur nu reste valide pour lui.
+  // (weak_ptr::lock) donnerait au fil du pool, le temps d'une ligne, la dernière référence pendant
+  // spdlog::shutdown : le pool se détruirait alors sur son propre fil, qui ne peut pas se joindre, et
+  // std::terminate arrêterait le processus à la fermeture (test core_log_close, sous ASan et gcc-13). Seul le
+  // fil du pool appelle sink_it_, et le pool le joint avant de libérer sa file : le pointeur nu reste valide.
   void watch(spdlog::details::thread_pool* pool) { pool_ = pool; }
 
  protected:
@@ -117,6 +121,8 @@ std::shared_ptr<spdlog::logger> make_channel(std::string_view module, const spdl
 
 }  // namespace
 
+// --- Canaux et puits ---
+
 std::shared_ptr<spdlog::logger> log_channel(std::string_view module) {
   const std::shared_ptr<spdlog::logger> source = spdlog::default_logger();
   ChannelCache& cache = channel_cache();
@@ -170,6 +176,8 @@ void install_module_log_sinks(std::vector<spdlog::sink_ptr> sinks, spdlog::level
   }
   new_generation();  // hors du verrou du répartiteur : log_channel prend le cache, puis lui
 }
+
+// --- Exceptions et fermeture ---
 
 namespace {
 

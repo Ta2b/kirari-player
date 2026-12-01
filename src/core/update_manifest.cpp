@@ -1,3 +1,5 @@
+// Lecture du manifeste de mise à jour et comparaison des versions (update_manifest.h, SemVer pour les
+// préversions).
 #include "core/update_manifest.h"
 
 #include <algorithm>

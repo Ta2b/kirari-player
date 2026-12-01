@@ -1,5 +1,6 @@
 // Lecture des points d'une image décodée en mémoire hôte (Nv12, Yuv420p, P010, Yuv420p10) : les images fixes
-// du SPAN FP8 (stills.cpp) et les mesures de la pré-analyse des plans (shot_probe.cpp). En-tête interne.
+// du SPAN FP8 (stills.cpp), les mesures de la pré-analyse des plans (shot_measure.cpp) et la peau des visages
+// (face_skin.cpp). En-tête interne.
 #pragma once
 
 #include <cstddef>

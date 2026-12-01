@@ -36,7 +36,7 @@ std::shared_ptr<spdlog::logger> log_channel(std::string_view module);
 // répartiteur unique dans le journal par défaut ; les suivants ne changent que son contenu.
 // asynchronous (1.11, au premier appel seulement) : les lignes passent par une file bornée (kLogQueue,
 // les plus anciennes perdues si elle déborde) et un thread de spdlog écrit les puits ; le thread qui
-// journalise n'attend plus le disque.
+// journalise n'attend pas le disque.
 inline constexpr std::size_t kLogQueue = 8192;
 void install_log_sinks(std::vector<spdlog::sink_ptr> sinks, spdlog::level::level_enum level,
                        bool asynchronous = false);
@@ -57,7 +57,7 @@ int run_logged(const std::function<int()>& body);
 void close_log();
 
 // std::set_terminate : la cause (l'exception en cours, s'il y en a une) est journalisée, le journal
-// fermé par close_log(), puis std::abort(). Un std::terminate ne perd plus les dernières lignes.
+// fermé par close_log(), puis std::abort(). Un std::terminate ne perd pas les dernières lignes.
 void install_terminate_flush();
 
 }  // namespace kirari

@@ -24,7 +24,7 @@ constexpr Rational standard_frame_rate(Rational rate) {
                                                    {60, 1},
                                                    {120000, 1001},
                                                    {120, 1}}};
-  // Écart relatif au carré près, en entiers : |r - s| / s, avec r = n/d et s = a/b.
+  // Écart relatif |r - s| / s en millionièmes, calculé en entiers (r = n/d, s = a/b).
   const auto relative_gap_ppm = [&](Rational s) {
     const std::int64_t lhs = std::int64_t{rate.num} * s.den;  // r * (d*b)
     const std::int64_t rhs = std::int64_t{s.num} * rate.den;  // s * (d*b)

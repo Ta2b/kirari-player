@@ -1,3 +1,4 @@
+// Pistes d'un fichier (track.h) : copie des paramètres de codec, reconnaissance des polices jointes.
 #include "media/track.h"
 
 #include <algorithm>

@@ -1,3 +1,6 @@
+// La pré-analyse des plans (shot_probe.h) : un thread de fond décode la vidéo seule, mesure chaque image et
+// écrit plans et flashs dans la chronologie ; il suit les sauts de la lecture, et s'arrête sans retenir la
+// fenêtre.
 #include "media/shot_probe.h"
 
 #include <algorithm>
@@ -27,6 +30,8 @@
 namespace kirari::media {
 
 namespace {
+
+// --- Découpe et flashs d'une analyse ---
 
 // La découpe et le limiteur de flashs d'une analyse, qui écrivent dans la chronologie. Les flashs dangereux
 // vus d'avance (A42-17) : le plafond du grade les prend dès leur première transition, au lieu d'attendre que
@@ -70,6 +75,8 @@ class Analysis {
 
 }  // namespace
 
+// --- Ouverture du fichier ---
+
 namespace {
 
 // Le fichier ouvert pour l'analyse : sa piste vidéo seule, et son décodeur logiciel.
@@ -102,6 +109,8 @@ std::expected<Opened, Refusal> open_video(const std::filesystem::path& file, con
 
 }  // namespace
 
+// --- État partagé avec le thread ---
+
 // L'état que l'analyse partage avec son thread : il survit à la ShotProbe quand le thread est abandonné
 // (B30-01).
 struct ShotProbe::State {
@@ -116,7 +125,7 @@ struct ShotProbe::State {
   std::atomic<std::int64_t> frontier{0};
   std::atomic<bool> finished{false};
   // P2.37 : l'attente de la pré-analyse (fin atteinte, assez d'avance) se réveille au saut ou quand la
-  // lecture avance, au lieu de dormir 100 ms par tour.
+  // lecture avance, au lieu de dormir par tours fixes.
   std::mutex wake_mutex;
   std::condition_variable_any wake;
   mutable std::mutex failure_mutex;
@@ -187,6 +196,8 @@ bool ShotProbe::State::is_stopped() {
   return stopped;
 }
 
+// --- Démarrage, arrêt et commandes ---
+
 ShotProbe::ShotProbe(std::shared_ptr<State> state) : state_(std::move(state)) {}
 
 std::unique_ptr<ShotProbe> ShotProbe::start(std::filesystem::path file,
@@ -216,7 +227,7 @@ std::unique_ptr<ShotProbe> ShotProbe::start(std::filesystem::path file,
                                if (state->preloaded()) return;
                                state->run(stop, start_us);
                                // La part faite, au cache (B42-05) : ici plutôt que sur le thread de la
-                               // fenêtre, qui n'attend plus que la fin de l'analyse (C42-06).
+                               // fenêtre, qui n'attend que la fin de l'analyse (C42-06).
                                state->mark_analysis_done();
                                if (state->options.on_stop) {
                                  const ShotTimeline& done = *state->timeline;
@@ -277,6 +288,8 @@ std::optional<Refusal> ShotProbe::failure() const {
 std::int64_t ShotProbe::frontier_us() const {
   return state_->frontier_us();
 }
+
+// --- Boucle de l'analyse ---
 
 namespace {
 
@@ -352,7 +365,7 @@ void ShotProbe::State::run(const std::stop_token& stop, std::int64_t start_us) {
   // La fin du fichier (B42-09) : la durée du conteneur, puis la fin atteinte.
   std::int64_t file_end_us = open->opened.demuxer.duration_us();
   // Le bout d'une zone connue sautée (le saut retombe sur l'image clé d'avant : ce garde l'empêche de se
-  // répéter) ; C42-02 : remis à zéro à tout autre départ, sinon un second passage la décodait en entier.
+  // répéter) ; C42-02 : remis à zéro à tout autre départ, sinon un second passage la décoderait en entier.
   std::int64_t skipped_to = -1;
   const auto restart = [&](std::int64_t at_us) -> bool {
     analysis.finish(last_pts + last_duration);

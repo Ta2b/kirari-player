@@ -1,3 +1,4 @@
+// Phase des vsyncs d'un écran fixe (vsync_phase.h) : moyenne exponentielle des instants vus sur le cercle.
 #include "core/vsync_phase.h"
 
 #include <algorithm>

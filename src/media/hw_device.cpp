@@ -1,3 +1,5 @@
+// Appareils de décodage matériel (hw_device.h) : le décodeur matériel du codec, l'appareil FFmpeg créé sur le
+// GPU du rendu (UUID, LUID) ou partagé, le flux CUDA de décodage.
 #include "media/hw_device.h"
 
 #include <algorithm>
@@ -29,6 +31,8 @@ extern "C" {
 
 namespace kirari::media {
 namespace {
+
+// --- Création d'un appareil par API ---
 
 constexpr int kMaxVulkanDevices = 8;
 
@@ -183,6 +187,8 @@ std::expected<HwDevice, Refusal> open_vulkan(HwDevice hw, const DecoderOptions& 
 
 }  // namespace
 
+// --- Noms et ordre d'essai ---
+
 std::string_view name(HwApi api) {
   switch (api) {
     case HwApi::Cuda:
@@ -210,6 +216,8 @@ std::vector<HwApi> default_attempts() {
   return {HwApi::Cuda, HwApi::Vaapi, HwApi::Vulkan, HwApi::Software};
 #endif
 }
+
+// --- Ouverture de l'appareil d'un codec ---
 
 namespace {
 
@@ -318,6 +326,8 @@ std::optional<DeviceUuid> vulkan_device_uuid(const AVBufferRef& device) {
   std::ranges::copy(ids.deviceUUID, uuid.begin());
   return uuid;
 }
+
+// --- Flux CUDA de décodage ---
 
 std::expected<std::unique_ptr<CudaDecodeStream>, Refusal> CudaDecodeStream::attach(
     std::shared_ptr<CudaDriver> driver, AVBufferRef& device) {

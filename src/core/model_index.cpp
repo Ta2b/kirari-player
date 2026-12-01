@@ -1,3 +1,5 @@
+// Index haché des paquets de moteurs (model_index.h) : SHA-256, noms stables, lecture d'engines.lock et
+// chemins d'installation.
 #include "core/model_index.h"
 
 #include <algorithm>
@@ -15,9 +17,7 @@
 namespace kirari::core {
 namespace {
 
-// --- SHA-256 : constantes de FIPS 180-4, section 4.2.2. ---
-
-// --- Index. ---
+// --- Tables de noms et noms de fichier sûrs ---
 
 constexpr std::array<std::pair<std::string_view, EngineId>, 2> kEngineNames{{
     {"vulkan", EngineId::Vulkan},
@@ -57,6 +57,8 @@ bool hex_digest(std::string_view text) {
   const auto hex = [](char c) { return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f'); };
   return text.size() == 64 && std::ranges::all_of(text, hex);
 }
+
+// --- Lecture des entrées de l'index ---
 
 // Champs communs d'un fichier téléchargeable : url https, sha256, taille.
 struct Download {
@@ -296,9 +298,9 @@ bool valid_deb_trtexec(const VendorFile& file) {
          file.size <= kDebTrtexecMaxBytes && hex_digest(file.archive_sha256) && hex_digest(file.sha256);
 }
 
-// --- SHA-256. ---
+// --- SHA-256 ---
 
-// P4.10 : les blocs complets se lisent en place, plus octet par octet.
+// Les blocs complets se lisent en place, sans copie octet par octet (P4.10).
 void Sha256::update(std::span<const std::byte> data) {
   total_bytes_ += data.size();
   if (block_size_ > 0) {
@@ -372,7 +374,7 @@ std::expected<std::string, Refusal> sha256_file(const std::filesystem::path& pat
   return to_hex(hash.finish());
 }
 
-// --- Noms. ---
+// --- Noms stables ---
 
 std::string_view engine_name(EngineId engine) {
   return find_name(engine, kEngineNames);
@@ -390,7 +392,7 @@ std::optional<Os> parse_os(std::string_view name) {
   return find_value(name, kOsNames);
 }
 
-// --- Index. ---
+// --- Index et vérification des fichiers ---
 
 std::expected<EngineIndex, Refusal> read_engine_index(std::string_view toml_text) {
   EngineIndex index;
@@ -462,7 +464,7 @@ std::expected<void, Refusal> verify_file(const std::filesystem::path& path, std:
   return {};
 }
 
-// --- Installation. ---
+// --- Installation ---
 
 InstallLayout install_layout(Os os, const std::filesystem::path& user_data_dir) {
   return InstallLayout{

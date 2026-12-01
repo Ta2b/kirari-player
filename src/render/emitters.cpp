@@ -1,3 +1,5 @@
+// Carte des émetteurs v2, référence CPU (emitters.h, docs/hdr-anime.md « A5 ») : moyennes par bloc,
+// couronne de chaque bloc, puis la part d'émetteur de chaque pixel.
 #include "render/emitters.h"
 
 #include <algorithm>

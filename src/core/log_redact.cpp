@@ -1,3 +1,5 @@
+// Le journal nettoyé (log_redact.h, P1.32) : dossier personnel remplacé par « ~ », chemins absolus réduits
+// au nom de leur fichier, caractères de contrôle échappés.
 #include "core/log_redact.h"
 
 #include <algorithm>
@@ -24,6 +26,8 @@
 
 namespace kirari {
 namespace {
+
+// --- Dossier personnel ---
 
 struct Home {
   std::mutex mutex;
@@ -102,6 +106,8 @@ std::string short_form(const std::string& dir) {
   return core::to_utf8(std::filesystem::path(out));
 }
 #endif
+
+// --- Reconnaissance des chemins ---
 
 bool is_separator(char c) {
   return c == '/' || c == '\\';
@@ -197,6 +203,8 @@ bool is_system_path(std::string_view path) {
   return false;
 }
 
+// --- Le puits nettoyé ---
+
 class RedactingSink final : public spdlog::sinks::sink {
  public:
   explicit RedactingSink(spdlog::sink_ptr inner) : inner_(std::move(inner)) {}
@@ -238,6 +246,8 @@ class RedactingSink final : public spdlog::sinks::sink {
 };
 
 }  // namespace
+
+// --- Remplacement et réduction ---
 
 void set_log_home(std::string_view path) {
   std::string dir(path);

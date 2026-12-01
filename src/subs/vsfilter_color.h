@@ -3,7 +3,7 @@
 // vidéo BT.709, le lecteur les relit par BT.709, et les typesettings ont été
 // réglés à l'œil sur ce résultat. Comportement de référence, réécrit et non
 // repris : the-database-mpv sub/sd_ass.c mangle_colors, en mode « basic »
-// (sub-ass-vsfilter-color-compat=basic, défaut de mpv et du lecteur actuel).
+// (sub-ass-vsfilter-color-compat=basic, le défaut de mpv).
 // Le mode basic ne corrige que ce cas : script TV.601, ou sans en-tête
 // « YCbCr Matrix », sur une vidéo BT.709 en plage limitée.
 #pragma once

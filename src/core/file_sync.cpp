@@ -1,3 +1,5 @@
+// L'écriture sur disque autour d'un renommage (file_sync.h) : fsync ou FlushFileBuffers, réessais des refus
+// passagers de Windows, et la seule écriture atomique du projet (P5.11).
 #include "core/file_sync.h"
 
 #include <algorithm>
@@ -23,6 +25,8 @@
 #endif
 
 namespace kirari::core {
+
+// --- Écriture sur le disque ---
 
 std::error_code sync_file(const std::filesystem::path& file) {
 #ifdef _WIN32
@@ -57,6 +61,8 @@ void sync_directory([[maybe_unused]] const std::filesystem::path& folder) {
   ::close(fd);
 #endif
 }
+
+// --- Réessais des refus passagers ---
 
 namespace {
 
@@ -117,6 +123,8 @@ std::error_code rename_retrying(const std::filesystem::path& from, const std::fi
 std::error_code sync_file_retrying(const std::filesystem::path& file, std::chrono::milliseconds patience) {
   return retrying([&] { return sync_file(file); }, patience);
 }
+
+// --- Écriture atomique ---
 
 namespace {
 

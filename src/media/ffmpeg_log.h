@@ -14,7 +14,7 @@ void route_ffmpeg_log_to_journal();
 
 // Ce qui s'écrit des lignes d'erreur de FFmpeg (B15-08). Deux lignes qui ne diffèrent que par leurs nombres
 // (« Invalid NAL unit size (123 > 45) ») sont la même ; et au plus kMaxLinesPerSecond lignes neuves par
-// seconde sortent, le reste est compté. Un flux abîmé à 24 i/s n'écrit plus 24 lignes par seconde sur le
+// seconde sortent, le reste est compté. Un flux abîmé à 24 i/s n'écrit pas 24 lignes par seconde sur le
 // thread qui décode. Sans verrou : l'appelant garde le sien.
 class ErrorFolder {
  public:

@@ -1,3 +1,11 @@
+// Grade (grade.h) : les trois hooks lus par libplacebo (le grade en trois passes, le look, le vrai noir) et
+// l'écriture de leurs //!PARAM, ceux de la dernière passe (output_tune.h) et du look en une table compris.
+// Méthode et mesures : docs/hdr-anime.md ; la pile de LUT : docs/luts.md.
+//
+// Sortie SDR de la méthode anime (GradeParams::sdr_tm) : les passes 1-local et 3-anime lisent l'image SDR
+// de la cible et la mettent d'elles-mêmes en PQ BT.2020 (son blanc à sdr_white), sans passe pleine taille
+// de plus ; les passes suivantes travaillent comme vers un écran HDR, et la dernière (anime-hdr-black.hook)
+// la ramène au SDR.
 #include "render/grade.h"
 
 #include <algorithm>
@@ -19,6 +27,8 @@
 
 namespace kirari::render {
 namespace {
+
+// --- Paramètres des hooks ---
 
 // Le code PQ (ST 2084) de `nits`.
 double pq_code(double nits) {
@@ -73,10 +83,7 @@ constexpr std::array kLookParams = {
     ParamBinding{"look_clean", &GradeParams::look_clean},
 };
 
-// Sortie SDR de la méthode anime (GradeParams::sdr_tm) : les passes 1-local et 3-anime lisent l'image SDR de
-// la cible et la mettent d'elles-mêmes en PQ BT.2020 (son blanc à sdr_white) ; toutes les passes suivantes
-// travaillent comme vers un écran HDR, et la dernière (anime-hdr-black.hook) la ramène au SDR. Une passe
-// pleine taille de moins que l'ancienne mise en PQ séparée.
+// --- Texte du hook du look ---
 
 // Le nom du paramètre ou de la texture du `slot`-ième emplacement (0 : le premier, sans numéro).
 std::string slot_name(std::string_view base, std::size_t slot) {
@@ -164,6 +171,8 @@ std::string look_text(const std::array<const CubeLut*, kLookSlots>& luts) {
   return text;
 }
 
+// --- Lecture des hooks ---
+
 constexpr std::array kBlackParams = {
     ParamBinding{"black_lo", &GradeParams::black_lo},   ParamBinding{"black_hi", &GradeParams::black_hi},
     ParamBinding{"sdr_gamma", &GradeParams::sdr_gamma}, ParamBinding{"sdr_tm", &GradeParams::sdr_tm},
@@ -230,6 +239,8 @@ std::expected<ParsedHook, Refusal> parse_look(pl_gpu gpu, std::string_view text,
 }
 
 }  // namespace
+
+// --- Création et look ---
 
 struct Grade::Impl {
   float video_fps = 24.0F;
@@ -348,6 +359,8 @@ Grade::Grade(Grade&&) noexcept = default;
 Grade& Grade::operator=(Grade&&) noexcept = default;
 Grade::~Grade() = default;
 
+// --- Écriture des paramètres ---
+
 void Grade::set_params(const GradeParams& params) {
   impl_->params = params;
   impl_->write_params();
@@ -371,8 +384,8 @@ void Grade::Impl::write_params() {
     toe->f = static_cast<float>(active && params.look_pq > 0.5 ? white * kAnimeLift : 0.0);
   }
   if (pl_var_data* on = find_param(look_hook, "look_on")) on->f = active ? 1.0F : 0.0F;
-  // C41-03 : les seuils des émetteurs de la passe anime, en codes PQ, ne dépendent que des paramètres ; la
-  // passe les recalculait à chaque pixel.
+  // C41-03 : les seuils des émetteurs de la passe anime, en codes PQ, ne dépendent que des paramètres :
+  // calculés ici une fois, et non par la passe à chaque pixel.
   {
     const double white = params.adapt > 0.5 ? params.sdr_white : params.paper;
     const auto put = [this](std::string_view name, double nits) {
@@ -474,6 +487,8 @@ void Grade::Impl::put_kwin() {
   }
   put_output();
 }
+
+// --- État du grade ---
 
 std::optional<float> Grade::param(std::string_view name) const {
   if (const pl_var_data* data = find_param(*impl_->grade.hook, name)) return data->f;

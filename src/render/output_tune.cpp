@@ -1,3 +1,5 @@
+// Double en C++ de la sortie HDR du grade (output_tune.h) : PQ (ST 2084), pied adouci, courbe de
+// compression de KWin, niveau des émetteurs et réglages de la dernière passe.
 #include "render/output_tune.h"
 
 #include <algorithm>

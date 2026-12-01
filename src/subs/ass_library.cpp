@@ -1,3 +1,4 @@
+// Bibliothèque libass (ass_library.h) : ses messages vers le canal « subs », les polices jointes.
 #include "subs/ass_library.h"
 
 #include <array>

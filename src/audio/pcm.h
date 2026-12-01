@@ -23,7 +23,8 @@ inline constexpr std::int64_t kMaxDelayUs = 10'000'000;  // délai audio, dans l
 // Correction de dérive quand l'écran est maître : le plus grand calage de vitesse
 // (core::pacing::kMaxSpeedChange, 0,125 %, comme video-sync-max-audio-change de mpv), plus 0,05 % pour
 // l'écart propre de l'horloge de la carte son à l'hôte (couramment 20 à 100 ppm). Au ras du calage,
-// l'intégrale saturait et l'audio se recalait franchement toutes les quelques dizaines de minutes (A16-05).
+// l'intégrale saturerait et l'audio se recalerait franchement toutes les quelques dizaines de minutes
+// (A16-05).
 // Le lien entre les deux est vérifié là où les deux modules se rencontrent (app/play/pipeline.cpp).
 inline constexpr double kMaxSpeedChangeCovered = 0.00125;
 inline constexpr double kMaxDriftCorrection = kMaxSpeedChangeCovered + 0.0005;

@@ -12,9 +12,9 @@ namespace kirari::core {
 // hold / ceil(hold / floor). Au plancher ou en dessous, ou sans plancher (floor_us ≤ 0), l'image ne se
 // représente pas : hold_us est rendu tel quel.
 // shortest_us : l'intervalle le plus court que l'écran tient (sa fréquence maximale ; 0 : inconnu). Jamais
-// plus de représentations qu'il n'en tient : une représentation plus serrée paraissait au rafraîchissement
-// suivant et retardait d'autant l'image neuve d'après (séance du 19/11 en VRR à 165 Hz, pas de 7 ms : une
-// image sur deux représentée à 5,7 ms, l'écran tenu à 165 Hz, la suivante montrée à 12 ms au lieu de 7).
+// plus de représentations qu'il n'en tient : une représentation plus serrée paraît au rafraîchissement
+// suivant et retarde d'autant l'image neuve d'après (mesuré en VRR à 165 Hz, pas de 7 ms : une image sur
+// deux représentée à 5,7 ms, l'écran tenu à 165 Hz, la suivante montrée à 12 ms au lieu de 7).
 constexpr std::int64_t floor_step_us(std::int64_t hold_us, std::int64_t floor_us,
                                      std::int64_t shortest_us = 0) {
   if (hold_us <= 0 || floor_us <= 0 || hold_us <= floor_us) return hold_us;

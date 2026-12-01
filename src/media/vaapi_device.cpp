@@ -1,3 +1,5 @@
+// VA-API sous Linux (hw_device.h, open_vaapi_device) : le premier nœud de rendu dont le pilote décode le
+// codec, l'iGPU Intel en tête quand il est préféré.
 #include <algorithm>
 #include <filesystem>
 #include <format>

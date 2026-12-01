@@ -1,6 +1,6 @@
 // File d'un périphérique de sortie : ce que AudioOutput attend de SDL3.
 // L'interface sépare le périphérique du reste ; les tests la simulent pour
-// rejouer une consommation exacte, au microseconde près.
+// rejouer une consommation exacte, à la microseconde près.
 #pragma once
 
 #include <cstdint>

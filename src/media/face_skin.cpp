@@ -1,3 +1,5 @@
+// La peau des visages d'une image (face_skin.h) : la luma réduite pour la cascade, puis, sous les yeux de
+// chaque visage trouvé, des points lus en lumière BT.2020 comme le grade les voit.
 #include "media/face_skin.h"
 
 #include <algorithm>

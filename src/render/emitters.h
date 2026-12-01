@@ -1,8 +1,9 @@
-// Méga plan A5 : les mesures d'émetteurs v2, référence CPU de la carte des émetteurs de la méthode « HDR
-// anime ». Trois échelles (le pixel, le bloc 8 × 8, une couronne de blocs à 2 à 4 blocs de lui), un rapport
-// centre-couronne en diaphragmes, une porte sur le niveau qui admet aussi une lumière colorée (néon, écran)
-// moins claire qu'un blanc, et la forme d'une étincelle (le pixel qui domine nettement son bloc). Elle sert
-// de juge aux essais du shader et d'étiquette au jeu de données du réseau appris (A6, tools/grade/emitters/).
+// Mesures d'émetteurs v2 : la référence CPU de la carte des émetteurs de la méthode « HDR anime »
+// (docs/hdr-anime.md, « A5 : mesures d'émetteurs v2 »). Trois échelles (le pixel, le bloc 8 × 8, une couronne
+// de blocs à 2 à 4 blocs de lui), un rapport centre-couronne en diaphragmes, une porte sur le niveau qui
+// admet aussi une lumière colorée (néon, écran) moins claire qu'un blanc, et la forme d'une étincelle (le
+// pixel qui domine nettement son bloc). Elle sert de juge aux essais du shader et d'étiquette au jeu de
+// données du réseau appris (A6, tools/grade/emitters/).
 #pragma once
 
 #include <cstddef>

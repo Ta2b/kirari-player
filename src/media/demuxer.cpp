@@ -1,3 +1,5 @@
+// Démultiplexage (demuxer.h) : ouverture restreinte aux fichiers et aux formats d'épisodes, description des
+// pistes, lecture des paquets avec nouveaux essais, seek sur un point clé vérifié.
 #include "media/demuxer.h"
 
 #include <algorithm>
@@ -34,6 +36,8 @@ extern "C" {
 
 namespace kirari::media {
 
+// --- État ---
+
 struct Demuxer::State {
   FormatPtr format;
   std::vector<TrackInfo> tracks;
@@ -65,6 +69,8 @@ struct Demuxer::State {
 };
 
 namespace {
+
+// --- Bornes de lecture et pannes ---
 
 // Paquets lus au plus pour trouver le premier point clé après un seek.
 constexpr int kMaxPeekPackets = 1024;
@@ -122,6 +128,8 @@ bool io_error_may_heal(int err) {
   return false;
 }
 
+// --- Chemins et étiquettes ---
+
 // FFmpeg attend un chemin UTF-8, Windows compris : path::string() y rendrait la
 // page de code ANSI, ou lèverait une exception devant un nom en japonais.
 std::string utf8_path(const std::filesystem::path& path) {
@@ -144,6 +152,8 @@ std::string open_url(const std::filesystem::path& path) {
   const std::filesystem::path absolute = std::filesystem::absolute(path, ec);
   return "file:" + utf8_path(ec ? path : absolute);
 }
+
+// --- Description des pistes ---
 
 std::optional<TrackKind> kind_of(AVMediaType type) {
   switch (type) {
@@ -266,6 +276,8 @@ std::expected<TrackInfo, Refusal> describe(const AVStream& stream, TrackKind kin
 }
 
 }  // namespace
+
+// --- Ouverture ---
 
 Demuxer::Demuxer(std::unique_ptr<State> state) : state_(std::move(state)) {}
 Demuxer::Demuxer(Demuxer&&) noexcept = default;
@@ -405,6 +417,8 @@ std::expected<Demuxer, Refusal> Demuxer::open(const std::filesystem::path& path,
   return Demuxer(std::move(state));
 }
 
+// --- Pistes et interruption ---
+
 void Demuxer::interrupt() {
   state_->interrupted.store(true);
 }
@@ -451,6 +465,8 @@ std::expected<void, Refusal> Demuxer::keep_only(std::span<const int> tracks) {
   std::erase_if(state_->pushback, [&](const Packet& packet) { return !kept(packet.track); });
   return {};
 }
+
+// --- Lecture des paquets ---
 
 std::expected<std::optional<Packet>, Refusal> Demuxer::read() {
   if (!state_->pushback.empty()) {
@@ -584,6 +600,8 @@ std::expected<std::optional<Packet>, Refusal> Demuxer::State::read_file() {
   packet.av = std::move(shared);
   return packet;
 }
+
+// --- Seek ---
 
 // Lit jusqu'au premier point clé de `reference` ; tout ce qui est lu reste dans
 // pushback, dans l'ordre du fichier. std::nullopt : fin du fichier ou borne atteinte.

@@ -2,9 +2,9 @@
 //
 // core/pacing.h cale la fréquence : la vitesse qui fait tenir à chaque image un nombre entier de vsyncs.
 // Mais la fréquence de l'écran n'est connue qu'à quelques millièmes de hertz près (0,002 Hz à 144 Hz : 14
-// millionièmes), et rien ne rattrapait le reste : l'échéance des images glissait lentement sur la grille des
-// vblanks, et une image était doublée ou sautée chaque fois qu'elle passait le milieu de deux vblanks (une
-// toutes les huit minutes à 144 Hz).
+// millionièmes). Sans rattrapage du reste, l'échéance des images glisse lentement sur la grille des vblanks,
+// et une image est doublée ou sautée chaque fois qu'elle passe le milieu de deux vblanks (une toutes les huit
+// minutes à 144 Hz).
 //
 // Cette boucle ramène l'échéance des images sur le vblank : chaque image neuve donne sa position sur la
 // grille mesurée, en fraction de période (0 : pile sur un vblank ; ±0,5 : au milieu de deux), et la vitesse

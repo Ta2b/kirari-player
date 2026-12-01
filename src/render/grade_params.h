@@ -20,7 +20,9 @@
 
 namespace kirari::render {
 
-// Plages des réglages, incluses ; une valeur hors plage est refusée, jamais corrigée.
+// --- Plages des réglages ---
+
+// Plages incluses : une valeur hors plage est refusée, jamais corrigée.
 namespace grade_limits {
 inline constexpr core::Range<double> kShadows{0.0, 0.8};
 inline constexpr core::Range<double> kHighlights{0.0, 1.0};
@@ -38,15 +40,17 @@ inline constexpr double kDefaultPeakNits = 1000.0;
 inline constexpr double kSdrWhiteNits = 203.0;
 }  // namespace grade_limits
 
-// La lumière de la scène que le lecteur connaît (analyse à l'ingestion, pré-analyse des plans) : sa
-// luminance moyenne au blanc SDR de 203 cd/m² et sa part de grands aplats clairs. Le grade en trois passes
-// en tire son limiteur OLED et le haut de sa courbe (GradeParams::fs_apl, fs_bright).
-// Le relèvement des surfaces (GradeParams::an_lift), le même pour tous les plans : l'exposition par plan est
-// retirée (C41-01). En HDR elle faisait sauter un même décor d'un plan à l'autre ; en SDR, tm_white la
-// suivait et l'annulait. Les surfaces restent stables ; seule la marge des éclats suit le plan (fs_apl,
-// tm_top).
+// --- Réglages ---
+
+// Le relèvement des surfaces (GradeParams::an_lift), le même pour tous les plans (C41-01) : une exposition
+// par plan ferait sauter un même décor d'un plan à l'autre en HDR, et tm_white l'annulerait en SDR. Seule la
+// marge des éclats suit le plan (fs_apl, tm_top).
 inline constexpr double kAnimeLift = 1.15;
 
+// La lumière de la scène que le lecteur connaît (analyse à l'ingestion, pré-analyse des plans) : sa
+// luminance moyenne au blanc SDR de 203 cd/m² et sa part de grands aplats clairs. Le grade en tire la marge
+// des éclats du plan (GradeParams::fs_apl) : le pic en scène sombre, moins en scène claire, comme le
+// limiteur d'un OLED.
 struct SceneLight {
   double apl_nits = 0.0;
   double lit = 0.0;
@@ -62,10 +66,8 @@ struct SkinTones {
   friend bool operator==(const SkinTones&, const SkinTones&) = default;
 };
 
-// C41-07 : le grade d'une source déjà HDR (grade_native_hdr), la route native au blanc papier (truehdr_look
-// faux) et le blanc papier réglable (paper_white) n'avaient ni option ni clé de play.toml : retirés. Une
-// source HDR n'est pas gradée ; la route native place le blanc de la source à 203 nits ; le mode SDR sur une
-// sortie HDR10 le place au blanc papier fixe de 203 nits (borné à 75 % du pic).
+// Une source HDR n'est pas gradée ; la route native place le blanc de la source à 203 nits ; le mode SDR sur
+// une sortie HDR10 le place au blanc papier fixe de 203 nits, borné à 75 % du pic (C41-07).
 struct GradeSettings {
   bool grade = true;  // grade activé
   double shadows = 0.15;
@@ -95,8 +97,9 @@ struct GradeSettings {
 // FieldOutOfRange en nommant le champ (« grade.shadows »).
 std::expected<void, Refusal> check_grade_settings(const GradeSettings& settings);
 
-// Ce qui est gradé, et comment. Une sortie SDR prend le grade PQ ramené au SDR (sdr_tonemap) : l'ancien
-// grade SDR propre, jamais joué, est retiré (C41-07).
+// --- Paramètres des hooks ---
+
+// Ce qui est gradé, et comment. Une sortie SDR prend le grade PQ ramené au SDR (sdr_tonemap, C41-07).
 enum class GradeMode : std::uint8_t {
   Neutral,  // pas de grade : sortie non PQ, grade coupé, ou source HDR
   Native,   // SDR converti par libplacebo en PQ (route native, ou mode SDR sur une sortie HDR10)
@@ -181,6 +184,8 @@ struct GradeDecision {
   GradeParams params;  // significatifs hors Neutral
 };
 
+// --- Décision ---
+
 // Le grade PQ d'une source SDR, tourné vers une sortie SDR (méthode « HDR anime ») : sdr_tm, les bornes de la
 // courbe du plan (tm_white : les surfaces relevées ; tm_top : la marge des éclats que la méthode donne au
 // plan, selon sa luminosité moyenne fs_apl), sans pile de LUT (étalonnée pour l'écran HDR). Le vrai noir
@@ -188,12 +193,14 @@ struct GradeDecision {
 void sdr_tonemap(GradeParams& p);
 
 // La sortie HDR d'une luminosité stable d'un plan à l'autre : la marge des éclats au pic, quelle que soit la
-// clé de la scène (fs_apl inconnue) ;
-// la dalle limite elle-même les scènes claires. La série (fs_series) reste : elle ne bouge pas aux coupes.
+// clé de la scène (fs_apl inconnue) ; la dalle limite elle-même les scènes claires. La série (fs_series)
+// reste : elle ne bouge pas aux coupes.
 void steady_hdr(GradeParams& p);
 
 std::expected<GradeDecision, Refusal> decide_grade(const GradeSettings& settings,
                                                    const GradeContext& context);
+
+// --- Vrai noir OLED ---
 
 // Vrai noir OLED calé sur la rampe de 32 marches quasi noires de la source (8 bits limité : un pas
 // vaut 1/219 de la plage), mesurée en nits à la sortie, grade compris, vrai noir coupé.

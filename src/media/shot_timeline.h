@@ -52,7 +52,7 @@ class ShotTimeline {
   // s'il n'y en a pas, 0 sans plan. Le début est l'origine (set_origin_us), 0 tant qu'elle n'est pas connue.
   std::int64_t first_gap_us() const;
   // L'instant de la première image de la vidéo, vu par une analyse partie du début (B42-04) : un flux vidéo
-  // qui commence après le conteneur (TS, MKV dont l'audio commence avant) ne laisse plus un trou en tête qui
+  // qui commence après le conteneur (TS, MKV dont l'audio commence avant) ne laisse pas un trou en tête qui
   // ne se comble jamais.
   void set_origin_us(std::int64_t pts_us);
   // La fin du dernier plan, 0 sans plan.
