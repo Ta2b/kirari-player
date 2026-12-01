@@ -73,6 +73,10 @@ struct IngestParams {
   // 4:2:0 : la passe horizontale, faite une fois par ingest_chroma_rows avant les autres noyaux (width ×
   // chroma_height paires Cb, Cr en FP32, chroma_rows_bytes octets) ; la verticale se fait à la lecture.
   float* chroma_rows = nullptr;
+  // 4:2:0 avec débandage : la verticale aussi, faite une fois par ingest_chroma_cols (width × height paires
+  // Cb, Cr en FP32, chroma_full_bytes octets) ; les cinq points de la croix la relisent au lieu de refaire
+  // chacun le filtre vertical (70 % du temps du débandage). launch_ingest ne la pose que pour ce chemin.
+  float* chroma_full = nullptr;
   void* rgb = nullptr;  // 1 × 3 × height × width, FP16
   // Filtres étirés (triangle, cubique, Spline36) : deux passes séparables, la première convertit et
   // filtre les lignes dans rows (3 × height × out_width, FP32, ingest_rows_bytes octets), la
@@ -90,6 +94,8 @@ struct IngestParams {
 std::size_t ingest_rows_bytes(const IngestParams& params);
 // Octets de IngestParams::chroma_rows : 2 × width × chroma_height × 4 en 4:2:0, 0 sinon.
 std::size_t chroma_rows_bytes(const IngestParams& params);
+// Octets de IngestParams::chroma_full : 2 × width × height × 4 en 4:2:0, 0 sinon.
+std::size_t chroma_full_bytes(const IngestParams& params);
 
 cudaError_t launch_ingest(const IngestParams& params, cudaStream_t stream);
 

@@ -53,9 +53,8 @@ __device__ float2 chroma_row(const IngestParams& p, int x, int cy) {
 
 // Cb et Cr bruts au pixel (x, y) de la luma : lus au point en 4:4:4, passe horizontale à la volée en 4:2:2,
 // passe verticale sur les lignes de ingest_chroma_rows en 4:2:0 (resample_columns de la référence).
-__device__ float2 chroma_at(const IngestParams& p, int x, int y) {
-  if (p.chroma_layout == kChroma444) return make_float2(chroma_code(p, x, y, 0), chroma_code(p, x, y, 1));
-  if (p.chroma_layout == kChroma422) return chroma_row(p, x, y);
+// 4:2:0 : la passe verticale sur les lignes de ingest_chroma_rows.
+__device__ float2 chroma_vertical(const IngestParams& p, int x, int y) {
   const float* w = p.y_weights + static_cast<std::size_t>(y) * static_cast<std::size_t>(p.y_taps);
   const int first = p.y_start[y];
   const auto* rows = reinterpret_cast<const float2*>(p.chroma_rows);
@@ -69,6 +68,16 @@ __device__ float2 chroma_at(const IngestParams& p, int x, int y) {
     cr += w[j] * v.y;
   }
   return make_float2(cb, cr);
+}
+
+__device__ float2 chroma_at(const IngestParams& p, int x, int y) {
+  if (p.chroma_layout == kChroma444) return make_float2(chroma_code(p, x, y, 0), chroma_code(p, x, y, 1));
+  if (p.chroma_layout == kChroma422) return chroma_row(p, x, y);
+  if (p.chroma_full != nullptr)
+    return reinterpret_cast<const float2*>(
+        p.chroma_full)[static_cast<std::size_t>(y) * static_cast<std::size_t>(p.width) +
+                       static_cast<std::size_t>(x)];
+  return chroma_vertical(p, x, y);
 }
 
 // RGB du pixel (x, y) de l'image décodée : la chroma suréchantillonnée en codes bruts, puis normalisée et
@@ -93,6 +102,15 @@ __global__ void __launch_bounds__(kPixelThreads, kPixelBlocksPerSm) ingest_chrom
   const std::size_t at =
       static_cast<std::size_t>(cy) * static_cast<std::size_t>(p.width) + static_cast<std::size_t>(x);
   reinterpret_cast<float2*>(p.chroma_rows)[at] = chroma_row(p, x, cy);
+}
+
+// La passe verticale de la chroma 4:2:0 au pixel de l'image, pour le débandage (chroma_full).
+__global__ void __launch_bounds__(kPixelThreads, kPixelBlocksPerSm) ingest_chroma_cols(IngestParams p) {
+  const int x = static_cast<int>(blockIdx.x * blockDim.x + threadIdx.x);
+  const int y = static_cast<int>(blockIdx.y * blockDim.y + threadIdx.y);
+  if (x >= p.width || y >= p.height) return;
+  reinterpret_cast<float2*>(p.chroma_full)[static_cast<std::size_t>(y) * static_cast<std::size_t>(p.width) +
+                                           static_cast<std::size_t>(x)] = chroma_vertical(p, x, y);
 }
 
 // Moyenne Area du pixel de sortie (x, y) : la boîte [x·sx, (x+1)·sx) × [y·sy, (y+1)·sy) de
@@ -421,6 +439,12 @@ std::size_t chroma_rows_bytes(const IngestParams& params) {
          static_cast<std::size_t>(params.chroma_height) * sizeof(float);
 }
 
+std::size_t chroma_full_bytes(const IngestParams& params) {
+  if (params.chroma_layout != kChroma420) return 0;
+  return std::size_t{2} * static_cast<std::size_t>(params.width) * static_cast<std::size_t>(params.height) *
+         sizeof(float);
+}
+
 std::size_t ingest_rows_bytes(const IngestParams& params) {
   const bool same = params.out_width == params.width && params.out_height == params.height;
   if (same || params.reduce_kind == kReduceArea) return 0;
@@ -429,8 +453,12 @@ std::size_t ingest_rows_bytes(const IngestParams& params) {
          static_cast<std::size_t>(params.height) * sizeof(float);
 }
 
-cudaError_t launch_ingest(const IngestParams& params, cudaStream_t stream) {
+cudaError_t launch_ingest(const IngestParams& given, cudaStream_t stream) {
   const dim3 block(kBlock, kBlock);
+  // La verticale d'avance ne paie qu'aux cinq points du débandage ; ailleurs, lue au point.
+  IngestParams params = given;
+  const bool same = params.out_width == params.width && params.out_height == params.height;
+  if (!(params.chroma_layout == kChroma420 && params.deband && same)) params.chroma_full = nullptr;
   const dim3 out = grid_for(params.out_width, params.out_height);
   if (params.chroma_layout != kChroma444 &&
       (params.x_start == nullptr || params.x_weights == nullptr || params.x_taps < 1 ||
@@ -442,6 +470,10 @@ cudaError_t launch_ingest(const IngestParams& params, cudaStream_t stream) {
       return cudaErrorInvalidValue;
     ingest_chroma_rows<<<grid_for(params.width, params.chroma_height), block, 0, stream>>>(params);
     if (const cudaError_t e = cudaGetLastError(); e != cudaSuccess) return e;
+    if (params.chroma_full != nullptr) {
+      ingest_chroma_cols<<<grid_for(params.width, params.height), block, 0, stream>>>(params);
+      if (const cudaError_t e = cudaGetLastError(); e != cudaSuccess) return e;
+    }
   }
   if (params.out_width == params.width && params.out_height == params.height) {
     if (params.deband) {
