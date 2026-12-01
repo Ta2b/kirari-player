@@ -10,7 +10,7 @@
 #include <string>
 #include <string_view>
 
-#include "app/play/bench/calibrated_chain.h"
+#include "app/play/chain/plan/calibrated_chain.h"
 #include "app/play/chain/plan/gpu_tier.h"
 #include "app/play/settings/settings.h"
 #include "core/source_info.h"

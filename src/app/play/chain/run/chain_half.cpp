@@ -3,9 +3,9 @@
 #include <string>
 #include <utility>
 
-#include "app/play/chain/plan/motion_model.h"
 #include "app/play/chain/run/chain_setup.h"
 #include "app/play/chain/run/upscale_stage.h"
+#include "app/play/engines/motion_model.h"
 #include "core/log.h"
 #include "core/utf8_path.h"
 
