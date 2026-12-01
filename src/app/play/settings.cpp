@@ -380,7 +380,6 @@ PlaySettings live_part(const PlaySettings& running, const PlaySettings& wanted, 
   s.downscale = wanted.downscale;
   s.rife_auto = wanted.rife_auto;
   s.auto_cap = wanted.auto_cap;
-  s.auto_free = wanted.auto_free;
   s.auto_off = wanted.auto_off;
   if (!wanted.upscale) s.span_precision = wanted.span_precision;  // sans SPAN, rien à recharger
   if (!running.upscale && !wanted.upscale) {  // idem pour le modèle et les traits (C22-05)
@@ -455,7 +454,6 @@ PlaySettings live_part(const PlaySettings& running, const PlaySettings& wanted, 
   if (opened != nullptr && !fits(*opened, s)) {
     s.rife_auto = running.rife_auto;
     s.auto_cap = running.auto_cap;
-    s.auto_free = running.auto_free;
     s.rife_factor = running.rife_factor;
     s.rife_factor_den = running.rife_factor_den;
   }
@@ -474,7 +472,6 @@ PlaySettings follow_running(const PlaySettings& draft, const PlaySettings& seen,
   keep(&PlaySettings::rife_factor_den);
   keep(&PlaySettings::rife_auto);
   keep(&PlaySettings::auto_cap);
-  keep(&PlaySettings::auto_free);
   keep(&PlaySettings::motion_engine);
   keep(&PlaySettings::rife_model);
   keep(&PlaySettings::span_order);

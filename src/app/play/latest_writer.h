@@ -49,8 +49,7 @@ class LatestWriter {
     std::string key;
     Refusal refusal;
   };
-  // Dans l'ordre des clés : un refus de auto_memory ne cache plus celui de
-  // play.toml (C22-02).
+  // Dans l'ordre des clés : un refus d'une clé ne cache plus celui de play.toml (C22-02).
   std::vector<Failure> take_failures();
   // Dit par l'affichage : l'avis d'un refus ne paraît qu'une fois par clé et par écrivain (C22-02).
   std::set<std::string> failures_said;

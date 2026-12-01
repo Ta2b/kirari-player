@@ -124,7 +124,6 @@ TEST_CASE("l'Auto calibré joue ce que la calibration a mesuré (A49-03, A38-02,
   CHECK(s.model == kQualitySpanModel);
   CHECK(s.span_precision == PrecisionTier::Balanced);
   CHECK(s.rife_model == "rife_v4.25.onnx");  // ni RIFE 4.22 lite imposé
-  CHECK(s.auto_free);
   CHECK(s.rife_auto);
   CHECK(apply_preset(s, machine, k1080p24) == s);  // idempotente
   // La mesure borne la hauteur, la source aussi.
@@ -277,11 +276,6 @@ TEST_CASE("un réglage de chaîne fait à la main se voit, pas un réglage de le
     change(moved);
     CHECK(kirari::app::play::preset_chain_differs(base, moved));
   }
-  // Le mode auto Rapide n'appartient à la chaîne que sous l'Auto calibré, qui l'écrit (A07-06).
-  moved = base;
-  moved.auto_free = !base.auto_free;
-  CHECK_FALSE(kirari::app::play::preset_chain_differs(base, moved));
-  CHECK(kirari::app::play::preset_chain_differs(base, moved, true));
 }
 
 TEST_CASE("auto : ce que l'exploration a trouvé relève la chaîne du niveau, seulement en Auto",
@@ -401,9 +395,7 @@ TEST_CASE("C07-04 : sous l'Auto calibré, la priorité Image prend le plus haut 
   const PlaySettings image = apply_preset(with(Preset::Auto, Priority::Image), machine, k1080p24);
   CHECK(image.upscale);
   CHECK(image.work_height == 1080);
-  CHECK(
-      image.auto_free);  // RIFE en mode Rapide, qui ne garde que les images que la carte a le temps de faire
-  CHECK(image.rife_auto);
+  CHECK(image.rife_auto);  // l'Auto, qui ne garde que les images que la carte a le temps de faire
   // RIFE seul recommandé (SPAN + RIFE ne tient nulle part) : Image rend SPAN seul à son palier.
   Machine rife_only = machine;
   rife_only.calibrated = CalibratedChain{.span = false, .rife = true, .height = 0, .span_height = 720};

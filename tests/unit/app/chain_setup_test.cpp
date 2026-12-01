@@ -17,7 +17,6 @@ PlaySettings fast_settings() {
   PlaySettings s;
   s.rife_factor = 2;
   s.rife_auto = true;
-  s.auto_free = true;
   return s;
 }
 
@@ -36,10 +35,6 @@ TEST_CASE("Rapide : le warp et l'anneau suivent l'écran, pas le facteur demand�
   gmfss.motion_engine = MotionEngine::Gmfss;
   CHECK(ring_depth(gmfss, factor_of(gmfss), 60.0, 23.976) == kGmfssRingSlots);
   CHECK(ring_depth(gmfss, Factor{}, 60.0, 23.976) == 4U);
-
-  s.auto_free = false;  // Stable : le facteur demandé borne toujours
-  CHECK(top_factor(s, 165.0, 23.976) == 2);
-  CHECK(ring_depth(s, factor_of(s), 165.0, 23.976) == 4U);
 }
 
 TEST_CASE("GMFSS seul prend la taille de travail sans moteur RIFE", "[app][chain][gmfss]") {
@@ -61,19 +56,17 @@ TEST_CASE("GMFSS seul prend la taille de travail sans moteur RIFE", "[app][chain
   CHECK(chain.motion_label(settings).find("×10") != std::string::npos);
 }
 
-TEST_CASE("RIFE CUDA direct a son libellé et son historique Auto", "[app][chain][rife]") {
+TEST_CASE("RIFE CUDA direct a son libellé", "[app][chain][rife]") {
   ChainEngines chain;
   chain.rife_model = "rife425.onnx";
   chain.rife_motion = std::make_unique<test::FakeEngine>("rife", std::vector<std::string>{"input"},
                                                          std::vector<std::string>{"flow", "mask"});
   chain.rife_fused = true;
   const std::string fused_label = chain.motion_label(PlaySettings{});
-  const std::string fused_history = chain.auto_memory_engine("balanced");
 
   chain.rife_cuda_direct = true;
   CHECK(chain.motion_label(PlaySettings{}).find("CUDA") != std::string::npos);
   CHECK(chain.motion_label(PlaySettings{}) != fused_label);
-  CHECK(chain.auto_memory_engine("balanced") != fused_history);
 }
 
 TEST_CASE("Interpolation : seulement aux cadences d'un anime", "[app][chain]") {
@@ -113,7 +106,6 @@ PlaySettings manual(int factor) {
   s.upscale = true;
   s.rife_factor = factor;
   s.rife_auto = false;
-  s.auto_free = false;
   return s;
 }
 
@@ -138,24 +130,21 @@ TEST_CASE("A08-03 : ×2 ouvert, ×4 demande un autre anneau et un autre ordre du
   CHECK(live_part(x2, x4, true).rife_factor == 4);
 }
 
-TEST_CASE("A08-03 : ×2 manuel ouvert, Auto Rapide à 165 Hz rouvre", "[app][chain]") {
+TEST_CASE("A08-03 : ×2 manuel ouvert, Auto à 165 Hz rouvre", "[app][chain]") {
   const PlaySettings x2 = manual(2);
   const OpenedChain opened = opened_for(x2);
   PlaySettings fast = x2;
   fast.rife_auto = true;
-  fast.auto_free = true;
-  // Rapide à 165 Hz va jusqu'à ×6 : le warp passe après SPAN, comme ×3 à la main (C32-01), et l'anneau de 8.
+  // L'Auto à 165 Hz va jusqu'à ×6 : le warp passe après SPAN, comme ×3 à la main (C32-01), et l'anneau de 8.
   CHECK(chain_shape(fast, opened) == ChainShape{.ring = 8, .warp_after_span = true});
   CHECK(change_between(x2, fast, true, &opened).cost == ChangeCost::Reopen);
   const PlaySettings live = live_part(x2, fast, true, &opened);
   CHECK_FALSE(live.rife_auto);
-  CHECK_FALSE(live.auto_free);
   // Le brouillon du panneau garde le choix qui attend quand un autre réglage bouge ailleurs.
   PlaySettings louder = x2;
   louder.volume = 0.5F;
   const PlaySettings draft = follow_running(fast, x2, louder, true);
   CHECK(draft.rife_auto);
-  CHECK(draft.auto_free);
   CHECK(draft.volume == 0.5F);
 }
 
@@ -181,17 +170,14 @@ TEST_CASE("A08-03 : ce qui tient dans la chaîne ouverte reste direct", "[app][c
 }
 
 TEST_CASE("B22-03 : en Auto, l'ordre du warp ne suit ni la charge ni le plafond", "[app][chain]") {
-  // Auto Stable jusqu'à ×4 : le plafond (60 ou l'écran) change le palier le plus haut, pas l'ordre du warp ;
-  // l'anneau est celui du facteur demandé.
+  // Le plafond (60 ou l'écran) change la cadence la plus haute, pas l'ordre du warp, qui suit l'écran.
   PlaySettings capped = manual(4);
   capped.rife_auto = true;
   capped.auto_cap = 60;
   const OpenedChain opened = opened_for(capped);
-  CHECK(opened.shape == ChainShape{.ring = 6, .warp_after_span = true});
   PlaySettings free = capped;
   free.auto_cap = 0;
-  CHECK(chain_shape(free, opened) == opened.shape);
-  CHECK(change_between(capped, free, true, &opened).cost == ChangeCost::Live);
+  CHECK(chain_shape(free, opened).warp_after_span == opened.shape.warp_after_span);
   // Un facteur choisi à la main garde la règle de ×3 (coût de SPAN par image créée).
   CHECK(order_factor(manual(4), 165.0, 23.976) == 4);
   CHECK(chain_shape(manual(4), opened_for(manual(4), 1080)).warp_after_span);
@@ -215,12 +201,6 @@ TEST_CASE("C32-01 : en Auto, l'ordre du warp suit le plus haut facteur de l'écr
   CHECK_FALSE(chain_shape(fast, sixty).warp_after_span);
   // Écran inconnu : seule la hauteur décide.
   CHECK(order_factor(fast, 0.0, 23.976) == 1);
-  // Stable : le facteur demandé borne, comme l'anneau.
-  PlaySettings stable = fast;
-  stable.auto_free = false;
-  CHECK(order_factor(stable, 165.0, 23.976) == 2);
-  stable.rife_factor = 4;
-  CHECK(order_factor(stable, 165.0, 23.976) == 4);
 }
 
 TEST_CASE("B22-01 : interpolation coupée puis rallumée, le moteur chargé est comparé au choix",
@@ -326,23 +306,6 @@ TEST_CASE("B39-02 : les faits de la lecture vont en tête du rapport, vidéo, é
   CHECK(facts[3].second == "SPAN ×2 · RIFE ×2");
   // Cadence inconnue : dit, pas « 0 i/s ».
   CHECK(playback_facts({.file = "a.mkv"})[0].second.contains("cadence inconnue"));
-}
-
-TEST_CASE("C08-08 : la clé de la mémoire de l'Auto distingue les modèles RIFE et SPAN chargés",
-          "[app][chain]") {
-  ChainEngines light;
-  light.rife_model = std::filesystem::path("models/rife_v4.25_lite.onnx");
-  light.model = ModelChoice{.path = "models/2x_AnimeJaNai_V3_SuperUltraCompact.onnx"};
-  ChainEngines heavy;
-  heavy.rife_model = std::filesystem::path("models/rife_v4.26.onnx");
-  heavy.model = light.model;
-  CHECK(light.auto_memory_engine("FP16") != heavy.auto_memory_engine("FP16"));
-  CHECK(light.auto_memory_engine("FP16") != light.auto_memory_engine("INT8"));
-  ChainEngines other_span;
-  other_span.rife_model = light.rife_model;
-  other_span.model = ModelChoice{.path = "models/2x_AnimeJaNai_V3_UltraCompact.onnx"};
-  CHECK(light.auto_memory_engine("FP16") != other_span.auto_memory_engine("FP16"));
-  CHECK(light.auto_memory_engine("FP16").contains("rife_v4.25_lite"));
 }
 
 // C40-07 : le câblage des options à l'essai vers l'étage. « Éteint ne change rien », « allumé fait ce qu'il

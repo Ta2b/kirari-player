@@ -22,7 +22,6 @@
 #include "app/play/pair_marks.h"
 #include "app/play/settings.h"
 #include "app/play/shot_plan.h"
-#include "core/auto_rate.h"
 #include "core/free_rate.h"
 #include "core/vblank_clock.h"
 #include "core/vsync_phase.h"
@@ -97,52 +96,9 @@ class LiveSettings {
     return {.num = static_cast<int>(packed >> 8U), .den = static_cast<int>(packed & 0xffU)};
   }
 
-  // Mode auto : le multiplicateur ×k suit ce que le GPU tient (core/auto_rate.h). Quand il est
-  // actif, factor_now() remplace rife_factor(). `ceiling` : le palier le plus haut que l'écran permet.
-  // `granularity` : core::kFineGranularity sur un écran VRR armé (cadence au fps près), 1 sinon ; `ceiling`
-  // se compte alors en 1 / granularity (core::auto_ceiling).
-  void set_auto(bool on, int ceiling, int granularity = 1) {
-    const std::scoped_lock lock(mutex_);
-    auto_on_ = on;
-    auto_.set_ceiling(ceiling, granularity);
-  }
-  // P3.33, P3.36 : plafond de l'écran et du niveau, paliers calés à fréquence fixe (core::auto_limits).
-  void set_auto(bool on, core::AutoLimits limits) {
-    const std::scoped_lock lock(mutex_);
-    auto_on_ = on;
-    auto_.set_ceiling(limits.ceiling, limits.granularity);
-    auto_.set_locked(std::move(limits.locked), std::move(limits.exact));
-  }
-  bool auto_active() const {
-    const std::scoped_lock lock(mutex_);
-    return auto_on_;
-  }
-  int auto_granularity() const {
-    const std::scoped_lock lock(mutex_);
-    return auto_.granularity();
-  }
-  int auto_ceiling() const {
-    const std::scoped_lock lock(mutex_);
-    return auto_.ceiling();
-  }
-  // gpu : une paire préparée.
-  void auto_pair(const core::PairOutcome& outcome) {
-    const std::scoped_lock lock(mutex_);
-    if (auto_on_) auto_.pair(outcome);
-  }
-  // gpu : une paire sans verdict (coupe de scène, dessin tenu) ; le moteur vit.
-  void auto_alive(std::int64_t now_us) {
-    const std::scoped_lock lock(mutex_);
-    if (auto_on_) auto_.alive(now_us);
-  }
-  void auto_cut(std::int64_t now_us) {
-    const std::scoped_lock lock(mutex_);
-    if (auto_on_) auto_.scene_cut(now_us);
-  }
-  // Seek, saut d'époque, (re)chargement : la mesure du mode auto repart.
+  // Seek, saut d'époque, (re)chargement : la mesure de l'Auto repart.
   void auto_settle(std::int64_t now_us) {
     const std::scoped_lock lock(mutex_);
-    if (auto_on_) auto_.settle(now_us);
     if (free_on_) free_.settle(now_us);
     restarts_.fetch_add(1, std::memory_order_relaxed);  // motion_cut.h : ni retard ni rattrapage
   }
@@ -153,7 +109,7 @@ class LiveSettings {
   void auto_expect(std::uint32_t id, int images, std::int64_t lead_us, bool heavy = false,
                    LonePair lone = LonePair::Source) {
     const std::scoped_lock lock(mutex_);
-    if (!auto_on_ && !free_on_) return;
+    if (!free_on_) return;
     ledger_[ledger_next_++ % ledger_.size()] =
         Expected{.id = id, .images = images, .lead_us = lead_us, .heavy = heavy, .lone = lone};
   }
@@ -171,7 +127,7 @@ class LiveSettings {
   // sont toutes vues, la paire se clôt ici.
   void auto_unexpect(std::uint32_t id, int count) {
     const std::scoped_lock lock(mutex_);
-    if (!auto_on_ && !free_on_) return;
+    if (!free_on_) return;
     for (Expected& e : ledger_) {
       if (e.id != id || e.images == 0) continue;
       e.images = std::max(e.images - count, 0);
@@ -183,12 +139,13 @@ class LiveSettings {
       return;
     }
   }
-  // main : une image de sortie vue écrite. La dernière d'une paire (left == right) clôt sa mesure.
+  // main : une image de sortie vue écrite. La dernière image comptée de la paire `right` clôt sa mesure ;
+  // `left`, la source d'avant, n'y sert plus.
   // repeated : une copie d'une image déjà calculée, qui avance la paire sans ajouter de temps occupé.
-  void auto_written(std::uint32_t left, std::uint32_t right, std::int64_t submitted_us, std::int64_t done_us,
-                    bool repeated = false) {
+  void auto_written(std::uint32_t /*left*/, std::uint32_t right, std::int64_t submitted_us,
+                    std::int64_t done_us, bool repeated = false) {
     const std::scoped_lock lock(mutex_);
-    if (!auto_on_ && !free_on_) return;
+    if (!free_on_) return;
     // La part de l'intervalle soumission-écriture au-delà de la dernière fin déjà vue. Main peut
     // relire des écritures dans un autre ordre que le veilleur : une fin plus ancienne ne doit
     // pas remettre dans le service de la suivante un intervalle déjà compté.
@@ -202,39 +159,13 @@ class LiveSettings {
       } else {
         e.busy_us += service;
       }
-      // Auto : la source clôt la paire. mode Rapide : la dernière image de la paire, qui n'est pas forcément
-      // la source.
-      const bool last = free_on_ ? ++e.seen >= e.images : left == right;
-      if (last) close_expected(e, done_us);
+      // La dernière image de la paire la clôt, qui n'est pas forcément la source.
+      if (++e.seen >= e.images) close_expected(e, done_us);
       return;
     }
   }
-  // main : images manquées à l'écran depuis le dernier appel ; watchdog (playing : lecture en cours).
-  void auto_missed(std::int64_t now_us, std::int64_t delta) {
-    const std::scoped_lock lock(mutex_);
-    if (auto_on_) auto_.missed(now_us, delta);
-  }
-  void auto_tick(std::int64_t now_us, bool playing) {
-    const std::scoped_lock lock(mutex_);
-    if (auto_on_) auto_.tick(now_us, playing);
-  }
-  // Départ au dernier palier tenu (en centièmes de multiplicateur).
-  void auto_seed(int centi, std::int64_t now_us) {
-    const std::scoped_lock lock(mutex_);
-    auto_.seed(centi, now_us);
-  }
-  core::AutoInfo auto_info(std::int64_t now_us) const {
-    const std::scoped_lock lock(mutex_);
-    return auto_.info(now_us);
-  }
-  // Le facteur à appliquer maintenant : le palier auto, ou le facteur réglé.
-  Factor factor_now() const {
-    const std::scoped_lock lock(mutex_);
-    if (!auto_on_) return rife_factor();
-    // À fréquence fixe, la fraction exacte du palier calé (11011/3200 à 165 Hz, core::AutoLimits::exact).
-    const core::Ratio exact = auto_.factor();
-    return Factor{.num = static_cast<int>(exact.num), .den = static_cast<int>(exact.den)};
-  }
+  // Le facteur réglé : l'Auto ne le change pas, il choisit les instants (core/free_grid.h).
+  Factor factor_now() const { return rife_factor(); }
 
   // mode Rapide (core/free_rate.h, core/free_grid.h) : à la place du mode auto, jamais avec lui. `min_gap_us`
   // : l'écart minimal entre deux images (période de l'écran ou du plafond), en temps réel.
@@ -414,8 +345,6 @@ class LiveSettings {
   std::atomic<std::uint64_t> restarts_{0};
   std::atomic<std::uint64_t> skipped_{0};
   FrameLatency latency_;
-  bool auto_on_ = false;
-  core::AutoRate auto_;
   bool free_on_ = false;
   core::VsyncPhase vsync_;
   std::int64_t vsync_delay_us_ = 0;
@@ -436,10 +365,6 @@ class LiveSettings {
   };
   // Clôt la mesure d'une paire : son coût de service, sans les copies. Sous le verrou.
   void close_expected(Expected& e, std::int64_t done_us) {
-    const int computed = std::max(e.images - e.repeats, 1);  // les copies ne coûtent rien
-    if (auto_on_) {
-      auto_.cost(computed, core::service_cost_us(e.first_us, previous_done_us_, done_us, e.lead_us), done_us);
-    }
     if (free_on_) {
       // Une image seule ne se mesure que si elle est interpolée ; une paire affamée par l'écart fait
       // redescendre l'estimation, que plus rien ne mesurerait (A12-12).

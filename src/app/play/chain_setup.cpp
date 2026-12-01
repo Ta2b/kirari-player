@@ -19,7 +19,7 @@
 #include "app/play/rife_fused_choice.h"
 #include "app/play/source_fit.h"
 #include "app/play/visible_error.h"
-#include "core/auto_rate.h"
+#include "core/auto_limits.h"
 #include "core/clock.h"
 #include "core/log.h"
 #include "core/utf8_path.h"
@@ -116,19 +116,6 @@ media::DecoderOptions decoder_options(std::string_view backend, const GpuDevice&
 std::string_view ChainEngines::motion_name() const {
   if (gmfss_use == GmfssUse::Only) return "GMFSS";
   return use_drba() ? "DistilDRBA" : "RIFE";
-}
-
-std::string ChainEngines::auto_memory_engine(std::string_view span_variant) const {
-  std::string out(motion_name());
-  if (!use_drba() && rife_model && gmfss_use != GmfssUse::Only)
-    out += " " + core::to_utf8(rife_model->stem());
-  if (rife_cuda_direct)
-    out += " CUDA direct";
-  else if (rife_fused || drba_fused)
-    out += " fusionné";
-  if (rife_motion || drba_motion) out += " mouvement";
-  if (model) out += " " + core::to_utf8(model->path.stem());
-  return std::format("{} {}", out, span_variant);
 }
 
 std::string ChainEngines::motion_label(const PlaySettings& settings) const {
