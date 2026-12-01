@@ -1,5 +1,5 @@
 // Référence de l'affinage de la caméra de la carte (kernels/spec/scene_camera.h), et ce que le lecteur en
-// tire. scene_camera_refine fixe le contrat du port CUDA (gpu/cuda/backend/scene_camera_kernels.cu) et sert
+// tire. scene_camera_refine fixe le contrat du port CUDA (gpu/nvidia/scene_camera_kernels.cu) et sert
 // aux tests et au banc (carte_rejeu) ; scene_camera_request et scene_camera_apply sont du code du lecteur
 // (app/play/scene_map.cpp), comme scene_motion_of.
 #pragma once

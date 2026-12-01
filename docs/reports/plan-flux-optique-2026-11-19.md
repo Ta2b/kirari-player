@@ -395,7 +395,7 @@ Ce qui limite vraiment le parallèle :
 
 - **Un seul PC de mesure.** Deux bancs en même temps sur la 4070 Ti faussent les deux. Les fils préparent, testent sous lavapipe et en CI, puis passent au PC chacun leur tour. Tenir un tableau d'occupation du PC.
 - **Les paquets TensorRT.** Les fils 3 (si `src/core`), 4, 5 et la session NVOF changent l'empreinte. Grouper leurs fusions pour ne refaire qu'un paquet Linux par lot de fusions.
-- **Les conflits de fichiers** : les fils 4 et 5 partagent `src/gpu/cuda/backend/CMakeLists.txt` et `fused_graphs` ; le fil 3 et les clients de la phase 3 partagent `upscale_stage`. Le second arrivé refait sa branche sur main avant de fusionner.
+- **Les conflits de fichiers** : les fils 4 et 5 partagent `src/gpu/nvidia/CMakeLists.txt` et `fused_graphs` ; le fil 3 et les clients de la phase 3 partagent `upscale_stage`. Le second arrivé refait sa branche sur main avant de fusionner.
 
 ### Ce que l'implémenteur risque de louper
 

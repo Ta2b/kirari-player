@@ -1,5 +1,5 @@
 // Référence de la carte de la scène (kernels/spec/scene_flow.h). scene_luma et scene_tile_sums fixent le
-// contrat du port CUDA (gpu/cuda/backend/scene_flow_kernels.cu) et ne servent qu'aux tests ; scene_motion_of
+// contrat du port CUDA (gpu/nvidia/scene_flow_kernels.cu) et ne servent qu'aux tests ; scene_motion_of
 // est du code du lecteur, comme frame_stats_of : il tire la carte des sommes du noyau, avec l'historique des
 // classes que le lecteur garde d'une paire à la suivante.
 #pragma once

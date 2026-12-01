@@ -26,7 +26,7 @@ if(CMAKE_CUDA_COMPILER)
   endif()
   enable_language(CUDA)
   find_package(CUDAToolkit REQUIRED)
-  add_executable(gmflow_mlp_banc gmflow_mlp_banc.cpp "${KIRARI_SRC}/gpu/cuda/backend/gmflow_mlp_net.cu"
+  add_executable(gmflow_mlp_banc gmflow_mlp_banc.cpp "${KIRARI_SRC}/gpu/nvidia/gmflow_mlp_net.cu"
                  ${gmflow_mlp_lecture})
   target_compile_features(gmflow_mlp_banc PRIVATE cxx_std_23 cuda_std_20)
   target_include_directories(gmflow_mlp_banc PRIVATE "${KIRARI_SRC}")

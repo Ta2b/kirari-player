@@ -11,7 +11,7 @@ Machine : CachyOS, RTX 4070 Ti (12 Go, Ada, compute 8.9), pilote 615.78.08, écr
 
 | Fonction | État | Où |
 |---|---|---|
-| Chaîne NVDEC → réduction → RIFE → SPAN ×2 → RTX HDR → libplacebo HDR10 | fait | `src/app/play/`, backend `src/gpu/cuda/backend/` |
+| Chaîne NVDEC → réduction → RIFE → SPAN ×2 → RTX HDR → libplacebo HDR10 | fait | `src/app/play/`, backend `src/gpu/nvidia/` |
 | Réductions fusionnées à l'ingestion : Area, Bilinear, Bicubic, Mitchell, Catmull-Rom, Spline36 | fait | `IngestSpec.reduce`, `slice_kernels.cu` |
 | RIFE par le mouvement (variante ONNX dérivée, warp + mélange, une passe par paire calme) | fait | `motion_model`, `onnx_outputs`, `warp_kernels.cu` |
 | 4K sans réduction (mouvement à 720p, warp à 1080p) | fait ; ×2 tient, ×3 rattrape l'horloge | `upscale_stage` |
@@ -129,7 +129,7 @@ Sans GPU NVIDIA ils se sautent (SKIP) ou n'existent pas dans la CI ; `[.]` et `[
   - `open_true_hdr`, `set_true_hdr`, `write_ring_true_hdr`, `true_hdr_ramp(levels)` (rampe RGBA8 →
     PQ, attente hôte) ;
   - `device_memory()`.
-- `gpu/cuda/backend/trt_engine.h` : une entrée et 1 à `kMaxOutputs` (4) sorties FP16, noms dans
+- `gpu/nvidia/trt_engine.h` : une entrée et 1 à `kMaxOutputs` (4) sorties FP16, noms dans
   `output_names()`.
 - `prepare/onnx_outputs.h` (nouveau) : `with_outputs`, `onnx_node_outputs` (protobuf réécrit sans
   dépendance onnx) ; sert à `app/play/motion_model` (`<data>/modeles/<stem>-mouvement-<sha16>.onnx`).

@@ -19,7 +19,7 @@ AnimeJaNai.
 
 ## Ce que font les nouveaux noyaux
 
-`src/gpu/cuda/backend/span_native16_kernels.cuh` (outils des noyaux), `span_native_conv.cuh` (la
+`src/gpu/nvidia/span_native16_kernels.cuh` (outils des noyaux), `span_native_conv.cuh` (la
 convolution), `span_native16.cu` (le réseau, derrière `SpanFp8Body`, à la place de l'ancien
 `span_fp8_net16.cu`). Une seule famille de convolutions :
 

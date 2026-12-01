@@ -119,7 +119,7 @@ garde ce graphe, pour la mesure ABAB ; `--debug --no-tfix-cache` prend le graphe
 - **Encodeur fusionné** : pour chaque image ingérée, en demi-taille la moyenne 2 × 2, puis les traits
   (TensorRT), puis les trois niveaux de pyramide (flou binomial 5 × 5 et Resize, 7 canaux) écrits une fois
   dans le tampon gardé (`kernels::tfix_packed`). Une image sert sept fenêtres : la pyramide n'est plus refaite.
-- **Fenêtre fusionnée** (`src/gpu/cuda/backend/tfix_fused_engine.*`) : X0 depuis les pyramides, puis pour
+- **Fenêtre fusionnée** (`src/gpu/nvidia/tfix_fused_engine.*`) : X0 depuis les pyramides, puis pour
   chaque niveau le Resize du bloc, le flot doublé, le warp des pyramides de l'appui (bibliothèque de warps,
   `docs/warp-lib.md`) et le Concat en un seul noyau (`tfix_fused_kernels.cu`) ; l'entrée de la tête (warp de
   l'image entière, moyennes, différences) en un noyau, puis le mélange des six appuis en un noyau
