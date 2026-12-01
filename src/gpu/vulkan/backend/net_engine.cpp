@@ -27,7 +27,7 @@ std::unexpected<Refusal> mismatch(std::string detail) {
 std::expected<std::unique_ptr<NetEngine>, Refusal> NetEngine::create(VkContext& context,
                                                                      MemoryAllocator& memory,
                                                                      PipelineCache& pipelines,
-                                                                     ir::Graph graph, Program program,
+                                                                     lower::Graph graph, Program program,
                                                                      NetEngineOptions options) {
   if (program.dispatches.empty()) return mismatch("programme sans dispatch");
   std::unique_ptr<NetEngine> engine(
@@ -61,27 +61,27 @@ NetEngine::~NetEngine() {
 }
 
 std::uint64_t NetEngine::input_bytes(std::size_t k) const {
-  return ir::storage_bytes(graph_.tensors[graph_.inputs[k]]);
+  return lower::storage_bytes(graph_.tensors[graph_.inputs[k]]);
 }
 
 std::uint64_t NetEngine::output_bytes(std::size_t k) const {
-  return ir::storage_bytes(graph_.tensors[graph_.outputs[k]]);
+  return lower::storage_bytes(graph_.tensors[graph_.outputs[k]]);
 }
 
 std::expected<void, Refusal> NetEngine::prepare(PipelineCache& pipelines) {
-  for (const ir::TensorId id : graph_.inputs) input_names_.push_back(graph_.tensors[id].name);
-  for (const ir::TensorId id : graph_.outputs) output_names_.push_back(graph_.tensors[id].name);
+  for (const lower::TensorId id : graph_.inputs) input_names_.push_back(graph_.tensors[id].name);
+  for (const lower::TensorId id : graph_.outputs) output_names_.push_back(graph_.tensors[id].name);
 
   const VkDeviceSize alignment =
-      std::max<VkDeviceSize>(ir::kBufferAlignment, context_.caps().min_storage_buffer_alignment);
+      std::max<VkDeviceSize>(lower::kBufferAlignment, context_.caps().min_storage_buffer_alignment);
   if (!program_.aliases.empty() && program_.aliases.size() != graph_.tensors.size()) {
     return mismatch(std::format("{} alias pour {} tenseurs", program_.aliases.size(), graph_.tensors.size()));
   }
-  auto plan = ir::plan_memory(graph_, alignment, program_.aliases);
+  auto plan = lower::plan_memory(graph_, alignment, program_.aliases);
   if (!plan) return std::unexpected(plan.error());
   plan_ = std::move(*plan);
   places_.resize(graph_.tensors.size());
-  for (const ir::Allocation& a : plan_.allocations) places_[a.tensor] = a;
+  for (const lower::Allocation& a : plan_.allocations) places_[a.tensor] = a;
   if (plan_.arena_bytes > 0) {
     auto arena = Buffer::create(context_, memory_, plan_.arena_bytes, MemoryUse::Device);
     if (!arena) return std::unexpected(arena.error());
@@ -110,8 +110,8 @@ std::expected<void, Refusal> NetEngine::prepare(PipelineCache& pipelines) {
   program_.blobs.shrink_to_fit();
   // Le graphe ne sert plus qu'à ses formes, types et noms (B45-06) : ses constantes (les poids d'origine, en
   // float32 sur l'hôte) sont libérées, elles ne se relisent plus.
-  for (ir::Tensor& tensor : graph_.tensors) {
-    if (tensor.kind != ir::TensorKind::Constant) continue;
+  for (lower::Tensor& tensor : graph_.tensors) {
+    if (tensor.kind != lower::TensorKind::Constant) continue;
     std::vector<float>().swap(tensor.value.f);
     std::vector<std::int64_t>().swap(tensor.value.i);
   }
@@ -162,12 +162,12 @@ std::expected<BufferView, Refusal> NetEngine::resolve(const Binding& binding,
     case BindingKind::Tensor:
       break;
   }
-  const ir::TensorId id = binding.index;
+  const lower::TensorId id = binding.index;
   if (id >= graph_.tensors.size()) return mismatch(std::format("tenseur {} absent", id));
   // Un tenseur rangé dans un autre : une vue dans la place de sa racine.
-  ir::TensorId root = id;
+  lower::TensorId root = id;
   VkDeviceSize offset = 0;
-  for (std::size_t hops = 0; !program_.aliases.empty() && program_.aliases[root].parent != ir::kNoTensor;
+  for (std::size_t hops = 0; !program_.aliases.empty() && program_.aliases[root].parent != lower::kNoTensor;
        ++hops) {
     if (hops == graph_.tensors.size())
       return mismatch(std::format("{} : alias en boucle", graph_.tensors[id].name));
@@ -178,7 +178,7 @@ std::expected<BufferView, Refusal> NetEngine::resolve(const Binding& binding,
   if (!base || root == id) return base;
   // Une tranche de canaux Nhwc16 s'étend sur les pixels du parent : sa vue va jusqu'au bout de la racine.
   const bool slab = program_.aliases[id].channel_slab && offset < base->size;
-  const VkDeviceSize bytes = slab ? base->size - offset : ir::storage_bytes(graph_.tensors[id]);
+  const VkDeviceSize bytes = slab ? base->size - offset : lower::storage_bytes(graph_.tensors[id]);
   if (offset + bytes > base->size) {
     return mismatch(std::format("{} : {} o à {} dépassent les {} o de {}", graph_.tensors[id].name, bytes,
                                 offset, base->size, graph_.tensors[root].name));
@@ -186,7 +186,8 @@ std::expected<BufferView, Refusal> NetEngine::resolve(const Binding& binding,
   return BufferView{.buffer = base->buffer, .offset = base->offset + offset, .size = bytes};
 }
 
-std::expected<BufferView, Refusal> NetEngine::root_view(ir::TensorId id, std::span<const BufferView> inputs,
+std::expected<BufferView, Refusal> NetEngine::root_view(lower::TensorId id,
+                                                        std::span<const BufferView> inputs,
                                                         std::span<const BufferView> outputs) const {
   if (const auto in = std::ranges::find(graph_.inputs, id); in != graph_.inputs.end()) {
     return inputs[static_cast<std::size_t>(in - graph_.inputs.begin())];
@@ -199,7 +200,7 @@ std::expected<BufferView, Refusal> NetEngine::root_view(ir::TensorId id, std::sp
     return std::unexpected(Refusal{RefusalCode::GraphInvalid,
                                    std::format("{} : aucune place dans l'arène", graph_.tensors[id].name)});
   }
-  return arena_->view(place->offset, ir::storage_bytes(graph_.tensors[id]));
+  return arena_->view(place->offset, lower::storage_bytes(graph_.tensors[id]));
 }
 
 std::expected<std::unique_ptr<Recording>, Refusal> NetEngine::record(std::span<const BufferView> inputs,

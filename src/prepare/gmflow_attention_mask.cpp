@@ -15,7 +15,7 @@
 namespace kirari::prepare {
 namespace {
 
-namespace onnx = gpu::ir::onnx;
+namespace onnx = lower::onnx;
 using Node = onnx::Node;
 
 // tensor = Reshape(Add(a, b)), a et b les sorties (au Cast près) de deux comparaisons : la région d'une ligne

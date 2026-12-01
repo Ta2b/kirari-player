@@ -9,7 +9,6 @@
 
 #include <cstddef>
 
-#include "lower/gpu_ir_alias.h"
 #include "lower/onnx_model.h"
 
 namespace kirari::lower::onnx {

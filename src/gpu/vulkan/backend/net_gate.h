@@ -73,7 +73,7 @@ constexpr GateVerdict gate_verdict(double floor_db, double db, std::optional<dou
 }
 
 // Le même graphe, tout tenseur float16 passé en float : mêmes poids, tout le calcul en float.
-ir::Graph float_twin(const ir::Graph& graph);
+lower::Graph float_twin(const lower::Graph& graph);
 
 // Les choix sans précision réduite : coopmat_acc16 reprend la même tuile en sommes float (toujours proposée à
 // côté), les autres variantes à précision réduite le noyau de référence de leur couche.
@@ -82,14 +82,14 @@ std::vector<KernelChoice> full_precision(std::span<const KernelChoice> choices,
 
 // Le noyau de référence de chaque nœud : la variante « direct » quand le nœud la propose, sinon la
 // première de ses candidates. Refus : ceux de candidates().
-std::expected<std::vector<KernelChoice>, Refusal> reference_choices(const ir::Graph& graph,
+std::expected<std::vector<KernelChoice>, Refusal> reference_choices(const lower::Graph& graph,
                                                                     const Target& target);
 
 // L'écart entre les sorties du réseau aux choix `tuned` et aux choix `reference`, mêmes entrées (motif de
 // tuning_input ramené à [0, 1]) : la racine de Σ(a − b)² / Σ b² sur toutes les sorties ; +∞ si une
 // valeur n'est pas finie. Refus : ceux de l'abaissement, de l'allocation et de l'exécution.
 std::expected<double, Refusal> network_drift(VkContext& context, MemoryAllocator& memory,
-                                             PipelineCache& pipelines, const ir::Graph& graph,
+                                             PipelineCache& pipelines, const lower::Graph& graph,
                                              std::span<const KernelChoice> tuned,
                                              std::span<const KernelChoice> reference, const Target& target);
 
@@ -109,7 +109,7 @@ struct Fidelity {
   std::vector<double> db;
 };
 std::expected<Fidelity, Refusal> network_fidelity(VkContext& context, MemoryAllocator& memory,
-                                                  PipelineCache& pipelines, const ir::Graph& graph,
+                                                  PipelineCache& pipelines, const lower::Graph& graph,
                                                   std::span<const std::vector<KernelChoice>> sets,
                                                   const Target& target, const GateWatch& watch = {});
 
@@ -134,7 +134,7 @@ PrecisionNotice precision_notice(std::span<const KernelChoice> choices, const Ga
 
 // Les choix de l'autotuner s'ils passent la porte ; sinon ceux qui la passent (voir plus haut).
 std::expected<Gated, Refusal> gate_network(VkContext& context, MemoryAllocator& memory,
-                                           PipelineCache& pipelines, const ir::Graph& graph,
+                                           PipelineCache& pipelines, const lower::Graph& graph,
                                            std::vector<KernelChoice> tuned, const Target& target,
                                            const GateWatch& watch = {}, bool strict = false);
 

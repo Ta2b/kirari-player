@@ -5,8 +5,6 @@
 #include <algorithm>
 #include <cmath>
 
-#include "lower/gpu_ir_alias.h"
-
 namespace kirari::lower {
 
 inline constexpr float kInt8Max = 127.0F;

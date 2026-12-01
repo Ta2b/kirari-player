@@ -18,7 +18,7 @@
 namespace kirari::prepare {
 namespace {
 
-namespace onnx = gpu::ir::onnx;
+namespace onnx = lower::onnx;
 
 std::unexpected<Refusal> missing(std::string detail) {
   return std::unexpected(

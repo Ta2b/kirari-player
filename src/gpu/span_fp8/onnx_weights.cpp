@@ -20,7 +20,7 @@
 namespace kirari::gpu::span_fp8 {
 namespace {
 
-using ir::onnx::Tensor;
+using lower::onnx::Tensor;
 
 // Les SPAN du lecteur pèsent quelques mégaoctets en FP32 ; au-delà, ce n'en est pas un.
 constexpr std::uintmax_t kMaxOnnxBytes = std::uintmax_t{256} << 20U;
@@ -43,7 +43,8 @@ std::expected<void, Refusal> check_weight(const Tensor& w, const std::string& we
     return refuse(std::format("{} : {}, {} attendu", weight, shape_text(w.dims), shape_text(shape)));
   std::size_t count = 1;
   for (const std::int64_t d : shape) count *= static_cast<std::size_t>(d);
-  if ((w.data_type != ir::onnx::kFloat && w.data_type != ir::onnx::kFloat16) || w.floats.size() != count)
+  if ((w.data_type != lower::onnx::kFloat && w.data_type != lower::onnx::kFloat16) ||
+      w.floats.size() != count)
     return refuse(std::format("{} : {} valeurs flottantes attendues", weight, count));
   return {};
 }
@@ -88,27 +89,27 @@ std::vector<float> bias_padded(const std::vector<float>& bias, std::size_t to) {
   return out;
 }
 
-const ir::onnx::Attribute* attribute(const ir::onnx::Node& node, std::string_view name) {
-  const auto found = std::ranges::find(node.attributes, name, &ir::onnx::Attribute::name);
+const lower::onnx::Attribute* attribute(const lower::onnx::Node& node, std::string_view name) {
+  const auto found = std::ranges::find(node.attributes, name, &lower::onnx::Attribute::name);
   return found == node.attributes.end() ? nullptr : &*found;
 }
 
 // Les noyaux calculent au pas 1, sans groupe ni dilatation, avec un halo symétrique.
-bool compatible_conv(const ir::onnx::Node& node, int side) {
-  if (node.op_type != "Conv" || !ir::onnx::is_default_domain(node.domain) || node.inputs.size() != 3)
+bool compatible_conv(const lower::onnx::Node& node, int side) {
+  if (node.op_type != "Conv" || !lower::onnx::is_default_domain(node.domain) || node.inputs.size() != 3)
     return false;
   const auto ints_or = [&](std::string_view name, const std::vector<std::int64_t>& expected) {
     const auto* at = attribute(node, name);
-    return at == nullptr || (at->type == ir::onnx::AttributeType::Ints && at->ints == expected);
+    return at == nullptr || (at->type == lower::onnx::AttributeType::Ints && at->ints == expected);
   };
   const auto* group = attribute(node, "group");
-  if (group != nullptr && (group->type != ir::onnx::AttributeType::Int || group->i != 1)) return false;
+  if (group != nullptr && (group->type != lower::onnx::AttributeType::Int || group->i != 1)) return false;
   if (!ints_or("strides", {1, 1}) || !ints_or("dilations", {1, 1}) || !ints_or("kernel_shape", {side, side}))
     return false;
   const auto* auto_pad = attribute(node, "auto_pad");
   const auto* pads = attribute(node, "pads");
   if (auto_pad != nullptr) {
-    if (auto_pad->type != ir::onnx::AttributeType::String) return false;
+    if (auto_pad->type != lower::onnx::AttributeType::String) return false;
     if (auto_pad->s == "SAME_UPPER" || auto_pad->s == "SAME_LOWER") return pads == nullptr;
     if (auto_pad->s == "VALID") return side == 1 && pads == nullptr;
     if (auto_pad->s != "NOTSET") return false;
@@ -117,10 +118,10 @@ bool compatible_conv(const ir::onnx::Node& node, int side) {
   return (pads != nullptr || halo == 0) && ints_or("pads", {halo, halo, halo, halo});
 }
 
-using Producers = std::map<std::string, const ir::onnx::Node*>;
+using Producers = std::map<std::string, const lower::onnx::Node*>;
 using Initializers = std::map<std::string, const Tensor*>;
 
-const ir::onnx::Node* producer_of(const Producers& nodes, const std::string& output) {
+const lower::onnx::Node* producer_of(const Producers& nodes, const std::string& output) {
   const auto it = nodes.find(output);
   return it != nodes.end() ? it->second : nullptr;
 }
@@ -128,7 +129,7 @@ const ir::onnx::Node* producer_of(const Producers& nodes, const std::string& out
 std::string through_identity(const Producers& nodes, std::string name) {
   for (int hops = 0; hops < 8; ++hops) {
     const auto* node = producer_of(nodes, name);
-    if (node == nullptr || node->op_type != "Identity" || !ir::onnx::is_default_domain(node->domain) ||
+    if (node == nullptr || node->op_type != "Identity" || !lower::onnx::is_default_domain(node->domain) ||
         node->inputs.size() != 1)
       break;
     name = node->inputs[0];
@@ -139,7 +140,7 @@ std::string through_identity(const Producers& nodes, std::string name) {
 bool matches_commutative(const Producers& nodes, const std::string& output, std::string_view operation,
                          const std::string& a, const std::string& b) {
   const auto* node = producer_of(nodes, output);
-  if (node == nullptr || !ir::onnx::is_default_domain(node->domain) || node->op_type != operation ||
+  if (node == nullptr || !lower::onnx::is_default_domain(node->domain) || node->op_type != operation ||
       node->inputs.size() != 2)
     return false;
   const std::string left = through_identity(nodes, node->inputs[0]);
@@ -152,7 +153,7 @@ bool matches_commutative(const Producers& nodes, const std::string& output, std:
 std::expected<void, Refusal> check_body(const Producers& nodes, int blocks) {
   const auto unary = [&](const std::string& output, std::string_view operation, const std::string& input) {
     const auto* node = producer_of(nodes, output);
-    return node != nullptr && ir::onnx::is_default_domain(node->domain) && node->op_type == operation &&
+    return node != nullptr && lower::onnx::is_default_domain(node->domain) && node->op_type == operation &&
            node->inputs.size() == 1 && through_identity(nodes, node->inputs[0]) == input;
   };
   const auto conv = [&](const std::string& output, const std::string& base, const std::string& input,
@@ -184,10 +185,10 @@ std::expected<void, Refusal> check_body(const Producers& nodes, int blocks) {
   return {};
 }
 
-const ir::onnx::Node* operation_at(const Producers& nodes, const std::string& name,
-                                   std::string_view operation, std::size_t count) {
+const lower::onnx::Node* operation_at(const Producers& nodes, const std::string& name,
+                                      std::string_view operation, std::size_t count) {
   const auto* node = producer_of(nodes, through_identity(nodes, name));
-  return node != nullptr && ir::onnx::is_default_domain(node->domain) && node->op_type == operation &&
+  return node != nullptr && lower::onnx::is_default_domain(node->domain) && node->op_type == operation &&
                  node->inputs.size() == count
              ? node
              : nullptr;
@@ -201,18 +202,18 @@ std::optional<std::int64_t> integer_value(const Producers& nodes, const Initiali
   const auto* value = constant != nullptr ? attribute(*constant, "value") : nullptr;
   const auto* t =
       it != initializers.end() ? it->second
-      : value != nullptr && value->type == ir::onnx::AttributeType::Tensor && value->tensors.size() == 1
+      : value != nullptr && value->type == lower::onnx::AttributeType::Tensor && value->tensors.size() == 1
           ? &value->tensors[0]
           : nullptr;
-  if (t == nullptr || (t->data_type != ir::onnx::kInt32 && t->data_type != ir::onnx::kInt64) ||
+  if (t == nullptr || (t->data_type != lower::onnx::kInt32 && t->data_type != lower::onnx::kInt64) ||
       t->ints.size() != 1 || (scalar ? !t->dims.empty() : t->dims != std::vector<std::int64_t>{1}))
     return std::nullopt;
   return t->ints[0];
 }
 
-bool integer_attr(const ir::onnx::Node& node, std::string_view name, std::int64_t expected) {
+bool integer_attr(const lower::onnx::Node& node, std::string_view name, std::int64_t expected) {
   const auto* attr = attribute(node, name);
-  return attr == nullptr || (attr->type == ir::onnx::AttributeType::Int && attr->i == expected);
+  return attr == nullptr || (attr->type == lower::onnx::AttributeType::Int && attr->i == expected);
 }
 
 // Pour des entrées paires, la sortie native fait déjà 2H×2W. Les deux Slice de l'export pour les tailles
@@ -261,22 +262,22 @@ std::expected<void, Refusal> check_graph_body(const Producers& producer, int blo
       return refuse(std::format(
           "tenseur {} absent du graphe : ce SPAN n'a pas la forme que les noyaux supposent", name));
   const auto* reshape = producer.at("/conv_1/conv_1.0/Reshape_1_output_0");
-  const ir::onnx::Node* transpose = nullptr;
+  const lower::onnx::Node* transpose = nullptr;
   if (reshape->op_type == "Reshape" && !reshape->inputs.empty())
     transpose = producer_of(producer, reshape->inputs[0]);
-  const ir::onnx::Attribute* perm =
+  const lower::onnx::Attribute* perm =
       transpose != nullptr && transpose->op_type == "Transpose" ? attribute(*transpose, "perm") : nullptr;
   if (perm == nullptr || perm->ints != std::vector<std::int64_t>{0, 1, 3, 5, 2, 4})
     return refuse("dégroupage : ce SPAN n'a pas l'ordre des canaux supposé par les noyaux");
   return check_body(producer, block_count);
 }
 
-std::expected<const ir::onnx::Node*, Refusal> check_concat(const ir::onnx::Graph& graph,
-                                                           const Producers& producer, int block_count) {
+std::expected<const lower::onnx::Node*, Refusal> check_concat(const lower::onnx::Graph& graph,
+                                                              const Producers& producer, int block_count) {
   // L'ordre des quatre entrées du Concat de conv_cat (étape 3.2a) : les noyaux écrivent la tranche 0 depuis
   // conv_1, la 1 depuis la sortie du dernier bloc, la 2 depuis celle du bloc 1 et la 3 depuis le premier Relu
   // du dernier bloc. Une entrée lue à travers des Identity.
-  const auto cat_conv = std::ranges::find_if(graph.nodes, [](const ir::onnx::Node& node) {
+  const auto cat_conv = std::ranges::find_if(graph.nodes, [](const lower::onnx::Node& node) {
     return node.op_type == "Conv" && std::ranges::find(node.inputs, "conv_cat.weight") != node.inputs.end();
   });
   if (cat_conv == graph.nodes.end() || !compatible_conv(*cat_conv, 1) ||
@@ -286,8 +287,8 @@ std::expected<const ir::onnx::Node*, Refusal> check_concat(const ir::onnx::Graph
   const std::string cat_input = through_identity(producer, cat_conv->inputs[0]);
   const auto* concat = producer_of(producer, cat_input);
   const auto* axis = concat != nullptr ? attribute(*concat, "axis") : nullptr;
-  if (concat == nullptr || !ir::onnx::is_default_domain(concat->domain) || concat->op_type != "Concat" ||
-      concat->inputs.size() != 4 || axis == nullptr || axis->type != ir::onnx::AttributeType::Int ||
+  if (concat == nullptr || !lower::onnx::is_default_domain(concat->domain) || concat->op_type != "Concat" ||
+      concat->inputs.size() != 4 || axis == nullptr || axis->type != lower::onnx::AttributeType::Int ||
       (axis->i != 1 && axis->i != -3))
     return refuse("conv_cat : un Concat de quatre tenseurs sur l'axe des canaux est attendu");
   const std::array<std::string, 4> expected_order{
@@ -304,27 +305,27 @@ std::expected<const ir::onnx::Node*, Refusal> check_concat(const ir::onnx::Graph
   return &*cat_conv;
 }
 
-std::expected<void, Refusal> check_graph(const ir::onnx::Graph& graph, const Initializers& init,
+std::expected<void, Refusal> check_graph(const lower::onnx::Graph& graph, const Initializers& init,
                                          int block_count) {
   // Le graphe : les tenseurs que les noyaux quantifient existent, et le dégroupage et DepthToSpace sont ceux
   // que les noyaux supposent (canal = c·4 + a·2 + b ; DepthToSpace(4) en mode CRD).
   Producers producer;
-  for (const ir::onnx::Node& node : graph.nodes)
+  for (const lower::onnx::Node& node : graph.nodes)
     for (const std::string& out : node.outputs) producer[out] = &node;
   if (auto ok = check_graph_body(producer, block_count); !ok) return ok;
   auto cat_conv = check_concat(graph, producer, block_count);
   if (!cat_conv) return std::unexpected(std::move(cat_conv.error()));
-  const auto depth_to_space = std::ranges::find(graph.nodes, "DepthToSpace", &ir::onnx::Node::op_type);
+  const auto depth_to_space = std::ranges::find(graph.nodes, "DepthToSpace", &lower::onnx::Node::op_type);
   if (depth_to_space == graph.nodes.end() || depth_to_space->inputs.size() != 1 ||
-      depth_to_space->outputs.size() != 1 || !ir::onnx::is_default_domain(depth_to_space->domain))
+      depth_to_space->outputs.size() != 1 || !lower::onnx::is_default_domain(depth_to_space->domain))
     return refuse("DepthToSpace absent du graphe");
   const auto* pixel = producer_of(producer, through_identity(producer, depth_to_space->inputs[0]));
   if (pixel == nullptr || !compatible_conv(*pixel, 3) || pixel->inputs[1] != "to_pixel.eval_conv.weight" ||
       pixel->inputs[2] != "to_pixel.eval_conv.bias" ||
       through_identity(producer, pixel->inputs[0]) != (*cat_conv)->outputs[0])
     return refuse("to_pixel : convolution de conv_cat vers DepthToSpace attendue");
-  const ir::onnx::Attribute* block_size = attribute(*depth_to_space, "blocksize");
-  const ir::onnx::Attribute* mode = attribute(*depth_to_space, "mode");
+  const lower::onnx::Attribute* block_size = attribute(*depth_to_space, "blocksize");
+  const lower::onnx::Attribute* mode = attribute(*depth_to_space, "mode");
   if (block_size == nullptr || block_size->i != 4 || mode == nullptr || mode->s != "CRD")
     return refuse("DepthToSpace : blocksize 4 en mode CRD attendu");
   if (!exact_output(producer, init, graph.inputs.front().name, graph.outputs.front().name,
@@ -333,7 +334,7 @@ std::expected<void, Refusal> check_graph(const ir::onnx::Graph& graph, const Ini
   return {};
 }
 
-std::expected<int, Refusal> count_blocks(const ir::onnx::Graph& graph) {
+std::expected<int, Refusal> count_blocks(const lower::onnx::Graph& graph) {
   std::set<int> blocks;
   for (const Tensor& tensor : graph.initializers) {
     if (!tensor.name.starts_with("block_")) continue;
@@ -352,8 +353,8 @@ std::expected<int, Refusal> count_blocks(const ir::onnx::Graph& graph) {
 
 }  // namespace
 
-std::expected<Package, Refusal> package_from_onnx(const ir::onnx::Model& model) {
-  const ir::onnx::Graph& graph = model.graph;
+std::expected<Package, Refusal> package_from_onnx(const lower::onnx::Model& model) {
+  const lower::onnx::Graph& graph = model.graph;
   if (graph.inputs.size() != 1 || graph.outputs.size() != 1)
     return refuse("un SPAN a une entrée et une sortie");
   Initializers init;
@@ -448,7 +449,7 @@ std::expected<Package, Refusal> package_from_onnx_file(const std::filesystem::pa
   if (!file || file.gcount() != static_cast<std::streamsize>(size))
     return std::unexpected(
         Refusal{RefusalCode::FileUnreadable, "modèle SPAN tronqué : " + core::to_utf8(path)});
-  auto model = ir::onnx::read_onnx(bytes);
+  auto model = lower::onnx::read_onnx(bytes);
   if (!model) return std::unexpected(std::move(model.error()));
   return package_from_onnx(*model);
 }

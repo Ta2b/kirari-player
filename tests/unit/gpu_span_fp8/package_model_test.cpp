@@ -66,18 +66,20 @@ std::vector<float> pattern(int height, int width) {
   return rgb;
 }
 
-ir::Graph graph_of(const Package& p, const ModelOptions& options) {
+kirari::lower::Graph graph_of(const Package& p, const ModelOptions& options) {
   auto model = package_model(p, options);
   REQUIRE(model);
-  auto graph = ir::import_model(*model);
+  auto graph = kirari::lower::import_model(*model);
   REQUIRE(graph);
   return std::move(*graph);
 }
 
-std::vector<ir::NamedValue> run(const ir::Graph& graph, const std::vector<float>& rgb, int height,
-                                int width) {
-  const ir::Value input{.type = ir::DataType::F16, .dims = {1, 3, height, width}, .f = rgb, .i = {}};
-  auto ran = ir::run(graph, std::vector<ir::NamedValue>{{.name = kModelInput, .value = input}});
+std::vector<kirari::lower::NamedValue> run(const kirari::lower::Graph& graph, const std::vector<float>& rgb,
+                                           int height, int width) {
+  const kirari::lower::Value input{
+      .type = kirari::lower::DataType::F16, .dims = {1, 3, height, width}, .f = rgb, .i = {}};
+  auto ran = kirari::lower::run(
+      graph, std::vector<kirari::lower::NamedValue>{{.name = kModelInput, .value = input}});
   REQUIRE(ran);
   return std::move(*ran);
 }
@@ -89,9 +91,9 @@ float worst_gap(std::span<const float> a, std::span<const float> b) {
   return worst;
 }
 
-std::size_t count_ops(const ir::Graph& graph, ir::OpKind op) {
-  return static_cast<std::size_t>(
-      std::count_if(graph.nodes.begin(), graph.nodes.end(), [op](const ir::Node& n) { return n.op == op; }));
+std::size_t count_ops(const kirari::lower::Graph& graph, kirari::lower::OpKind op) {
+  return static_cast<std::size_t>(std::count_if(graph.nodes.begin(), graph.nodes.end(),
+                                                [op](const kirari::lower::Node& n) { return n.op == op; }));
 }
 
 }  // namespace
@@ -102,11 +104,11 @@ TEST_CASE("le graphe d'un paquet rend, sans quantification, ce que rend le SPAN 
     const Package p = noise_package(channels, blocks);
     constexpr int kH = 10, kW = 12;
     const std::vector<float> rgb = pattern(kH, kW);
-    const ir::Graph graph = graph_of(p, {.quantize = false, .peaks = false});
-    CHECK(count_ops(graph, ir::OpKind::FakeQuantE4M3) == 0);
-    const std::vector<ir::NamedValue> out = run(graph, rgb, kH, kW);
+    const kirari::lower::Graph graph = graph_of(p, {.quantize = false, .peaks = false});
+    CHECK(count_ops(graph, kirari::lower::OpKind::FakeQuantE4M3) == 0);
+    const std::vector<kirari::lower::NamedValue> out = run(graph, rgb, kH, kW);
     REQUIRE(out.size() == 1);
-    CHECK(out[0].value.dims == ir::Dims{1, 3, 2 * kH, 2 * kW});
+    CHECK(out[0].value.dims == kirari::lower::Dims{1, 3, 2 * kH, 2 * kW});
     const std::vector<float> want = forward(p, rgb, kH, kW);
     CHECK(worst_gap(out[0].value.f, want) < 1e-4F);
   }
@@ -122,16 +124,16 @@ TEST_CASE("les sorties de relevé du graphe suivent l'image, dans l'ordre des é
   CHECK(names.front() == "conv_1_out");
   CHECK(names[1] == "block_1.r1");
   CHECK(names.back() == "block_3.out");
-  const ir::Graph plain = graph_of(p, {.quantize = false, .peaks = false});
-  const ir::Graph tapped = graph_of(p, {.quantize = false, .peaks = true});
-  const std::vector<ir::NamedValue> a = run(plain, rgb, kH, kW);
-  const std::vector<ir::NamedValue> b = run(tapped, rgb, kH, kW);
+  const kirari::lower::Graph plain = graph_of(p, {.quantize = false, .peaks = false});
+  const kirari::lower::Graph tapped = graph_of(p, {.quantize = false, .peaks = true});
+  const std::vector<kirari::lower::NamedValue> a = run(plain, rgb, kH, kW);
+  const std::vector<kirari::lower::NamedValue> b = run(tapped, rgb, kH, kW);
   REQUIRE(b.size() == 1 + names.size());
   CHECK(worst_gap(a[0].value.f, b[0].value.f) == 0.0F);
   for (std::size_t k = 0; k < names.size(); ++k) {
     INFO(names[k]);
     CHECK(b[1 + k].name == names[k]);
-    CHECK(b[1 + k].value.dims == ir::Dims{1, 48, kH / 2, kW / 2});
+    CHECK(b[1 + k].value.dims == kirari::lower::Dims{1, 48, kH / 2, kW / 2});
     // Les Relu ne rendent rien de négatif.
     if (k % 3 == 1 || k % 3 == 2)
       CHECK(*std::min_element(b[1 + k].value.f.begin(), b[1 + k].value.f.end()) >= 0.0F);
@@ -145,7 +147,7 @@ TEST_CASE("le graphe quantifié : un FakeQuant par entrée de bloc, des convolut
   constexpr int kH = 12, kW = 16;
   const std::vector<float> rgb = pattern(kH, kW);
   // Les échelles des maxima de la référence FP16, comme la dérivation les tire.
-  const std::vector<ir::NamedValue> tapped =
+  const std::vector<kirari::lower::NamedValue> tapped =
       run(graph_of(p, {.quantize = false, .peaks = true}), rgb, kH, kW);
   std::array<float, kScaleCount> peaks{};
   for (std::size_t k = 0; k < scale_count(kBlocksHere); ++k)
@@ -154,10 +156,10 @@ TEST_CASE("le graphe quantifié : un FakeQuant par entrée de bloc, des convolut
   REQUIRE(scales);
   p.scales = *scales;
 
-  ir::Graph graph = graph_of(p, {.quantize = true, .peaks = false});
+  kirari::lower::Graph graph = graph_of(p, {.quantize = true, .peaks = false});
   // La sortie du dernier bloc ne va qu'à la concaténation, en FP16 : son échelle ne sert pas (comme les
   // noyaux CUTLASS, span_fp8_body.cuh).
-  CHECK(count_ops(graph, ir::OpKind::FakeQuantE4M3) == scale_count(kBlocksHere) - 1);
+  CHECK(count_ops(graph, kirari::lower::OpKind::FakeQuantE4M3) == scale_count(kBlocksHere) - 1);
   const std::vector<float> fp8 = run(graph, rgb, kH, kW)[0].value.f;
   const std::vector<float> fp16 = tapped[0].value.f;
   const double psnr_db = psnr(fp16, fp8);
@@ -166,19 +168,19 @@ TEST_CASE("le graphe quantifié : un FakeQuant par entrée de bloc, des convolut
   CHECK(worst_gap(fp16, fp8) > 0.0F);  // l'arrondi E4M3 a bien lieu
 
   // Après les passes du moteur : chaque convolution de bloc lit son entrée arrondie, ses poids sur la grille.
-  REQUIRE(
-      ir::infer_shapes(graph, std::vector<ir::InputShape>{{.name = kModelInput, .dims = {1, 3, kH, kW}}}));
-  REQUIRE(ir::optimize(graph));
-  CHECK(count_ops(graph, ir::OpKind::FakeQuantE4M3) == 0);
+  REQUIRE(kirari::lower::infer_shapes(
+      graph, std::vector<kirari::lower::InputShape>{{.name = kModelInput, .dims = {1, 3, kH, kW}}}));
+  REQUIRE(kirari::lower::optimize(graph));
+  CHECK(count_ops(graph, kirari::lower::OpKind::FakeQuantE4M3) == 0);
   std::size_t fp8_convs = 0;
-  for (const ir::Node& node : graph.nodes) {
-    if (node.op != ir::OpKind::Conv) continue;
-    const auto& attrs = std::get<ir::ConvAttrs>(node.attrs);
+  for (const kirari::lower::Node& node : graph.nodes) {
+    if (node.op != kirari::lower::OpKind::Conv) continue;
+    const auto& attrs = std::get<kirari::lower::ConvAttrs>(node.attrs);
     if (!(attrs.in_quant > 0.0F)) continue;
     ++fp8_convs;
-    const ir::Tensor& weights = graph.tensors[node.inputs[1]];
+    const kirari::lower::Tensor& weights = graph.tensors[node.inputs[1]];
     INFO(node.name);
-    CHECK(ir::recover_fp8_weights(weights.value).has_value());
+    CHECK(kirari::lower::recover_fp8_weights(weights.value).has_value());
   }
   CHECK(fp8_convs == 3 * kBlocksHere);
   // Les passes ne changent pas le calcul.

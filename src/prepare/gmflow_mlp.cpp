@@ -17,7 +17,7 @@
 namespace kirari::prepare {
 namespace {
 
-namespace onnx = gpu::ir::onnx;
+namespace onnx = lower::onnx;
 
 constexpr int kLayers = 6;
 constexpr int kScales = 2;  // le huitième, puis le quart (second appel du transformeur, suffixe « _1 »)

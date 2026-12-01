@@ -37,7 +37,7 @@ namespace kirari::gpu::vk::net {
 
 // Signature d'une couche : opération, attributs et formes, types et dispositions de ses
 // tenseurs, sans les valeurs des poids ni les noms.
-std::uint64_t layer_signature(const ir::Graph& graph, std::size_t node);
+std::uint64_t layer_signature(const lower::Graph& graph, std::size_t node);
 
 // La version des candidats dans la clé du cache : celle de tous les appareils, suivie de « m8 » là où la
 // variante coopmat_m8 s'ajoute aux candidats (Target::matrix_m8) : ces appareils seuls remesurent ce qu'ils
@@ -66,7 +66,7 @@ std::span<const PresetTable> preset_tables();
 // trompe de voisin, de remplissage ou de canal sort une image discordante. 0 pour les autres types.
 inline constexpr std::uint32_t kPatternPeriodF16 = 32749;  // 65 498 octets
 inline constexpr std::uint32_t kPatternPeriodF32 = 16381;  // 65 524 octets
-float tuning_input(ir::DataType type, std::uint64_t index);
+float tuning_input(lower::DataType type, std::uint64_t index);
 
 // Les variantes à précision réduite (P2.45) : sommes en float16 (coopmat_acc16, *_f16p) ou produits en FP8
 // ou en INT8.
@@ -130,12 +130,12 @@ class Autotuner {
 
   // Le meilleur choix du nœud parmi candidates (non vide). scope distingue le modèle et la
   // résolution. Refus : Cancelled (stop demandé), ceux de l'abaissement et de l'exécution.
-  std::expected<KernelChoice, Refusal> choose(const ir::Graph& graph, std::size_t node,
+  std::expected<KernelChoice, Refusal> choose(const lower::Graph& graph, std::size_t node,
                                               std::span<const KernelChoice> candidates,
                                               std::string_view scope, const std::stop_token& stop = {});
 
   // Mesure un choix seul (banc, tests). Refus : ceux de l'abaissement et de l'exécution.
-  std::expected<Measured, Refusal> measure(const ir::Graph& graph, std::size_t node,
+  std::expected<Measured, Refusal> measure(const lower::Graph& graph, std::size_t node,
                                            const KernelChoice& choice);
 
   // Écrit le cache, une entrée par ligne. Refus CacheIo.
@@ -153,18 +153,18 @@ class Autotuner {
   const std::vector<ReducedChoice>& reduced() const { return reduced_; }
 
  private:
-  std::expected<Measured, Refusal> measure_with(const ir::Graph& graph, std::size_t node,
+  std::expected<Measured, Refusal> measure_with(const lower::Graph& graph, std::size_t node,
                                                 const KernelChoice& choice, const TunerOptions& options);
   // Les options d'une reprise de la mesure si ses estampilles ne valent rien, sinon rien (C45-06).
   std::optional<TunerOptions> stamp_retry(std::span<const std::uint64_t> ticks, const TunerOptions& options);
   // La sortie de choice concorde-t-elle avec celle d'un noyau direct des candidats ? Vrai pour un
   // noyau direct, faux sans noyau direct parmi eux.
-  std::expected<bool, Refusal> agrees_with_direct(const ir::Graph& graph, std::size_t node,
+  std::expected<bool, Refusal> agrees_with_direct(const lower::Graph& graph, std::size_t node,
                                                   const KernelChoice& choice,
                                                   std::span<const KernelChoice> candidates);
   // Le motif de tuning_input du type, envoyé au premier appel puis copié sur chaque entrée ;
   // nullptr hors float16 et float.
-  std::expected<const Buffer*, Refusal> pattern(ir::DataType type);
+  std::expected<const Buffer*, Refusal> pattern(lower::DataType type);
 
   VkContext& context_;
   MemoryAllocator& memory_;

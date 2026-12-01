@@ -21,15 +21,15 @@ namespace kirari::gpu::vk::net {
 namespace {
 
 // Le motif d'entrée dans le type du tenseur, ramené à [0, 1] comme une image.
-std::vector<std::byte> input_bytes(const ir::Tensor& tensor) {
-  const std::uint64_t bytes = ir::storage_bytes(tensor);
+std::vector<std::byte> input_bytes(const lower::Tensor& tensor) {
+  const std::uint64_t bytes = lower::storage_bytes(tensor);
   std::vector<std::byte> out(bytes, std::byte{0});
-  if (tensor.type == ir::DataType::F16) {
+  if (tensor.type == lower::DataType::F16) {
     for (std::uint64_t i = 0; i < bytes / 2; ++i) {
       const std::uint16_t h = kernels::ref::float_to_half(0.5F * (tuning_input(tensor.type, i) + 1.0F));
       std::memcpy(out.data() + (2 * i), &h, 2);
     }
-  } else if (tensor.type == ir::DataType::F32) {
+  } else if (tensor.type == lower::DataType::F32) {
     for (std::uint64_t i = 0; i < bytes / 4; ++i) {
       const float v = 0.5F * (tuning_input(tensor.type, i) + 1.0F);
       std::memcpy(out.data() + (4 * i), &v, 4);
@@ -84,7 +84,7 @@ float drawing(Place at) {
 // La valeur de l'entrée à cet élément. 7 ou 11 plans : l'entrée d'un réseau d'interpolation, deux images dont
 // la seconde a glissé de deux pixels, l'instant, puis la grille du v1 (kernels/spec/rife.h) ; sans elle, les
 // warps du réseau liraient n'importe où et la moindre erreur d'arrondi déplacerait toute la sortie.
-float gate_value(const ir::Dims& dims, std::uint64_t index) {
+float gate_value(const lower::Dims& dims, std::uint64_t index) {
   const std::int64_t w = dims[3];
   const std::int64_t h = dims[2];
   const Place at{.c = static_cast<std::int64_t>(index / static_cast<std::uint64_t>(h * w)) % dims[1],
@@ -109,14 +109,14 @@ float gate_value(const ir::Dims& dims, std::uint64_t index) {
 
 // L'entrée de la porte dans le type du tenseur, arrondie au float16 : le réseau en float16 et son jumeau en
 // float lisent les mêmes valeurs. Hors [N, C, H, W] : le motif de tuning_input ramené à [0, 1].
-std::vector<std::byte> gate_bytes(const ir::Tensor& tensor) {
-  if (tensor.dims.size() != 4 || tensor.layout != ir::Layout::Nchw || tensor.dims[2] < 1 ||
+std::vector<std::byte> gate_bytes(const lower::Tensor& tensor) {
+  if (tensor.dims.size() != 4 || tensor.layout != lower::Layout::Nchw || tensor.dims[2] < 1 ||
       tensor.dims[3] < 1)
     return input_bytes(tensor);
-  const std::uint64_t bytes = ir::storage_bytes(tensor);
+  const std::uint64_t bytes = lower::storage_bytes(tensor);
   std::vector<std::byte> out(bytes, std::byte{0});
-  const std::uint64_t size = tensor.type == ir::DataType::F16 ? 2 : 4;
-  if (tensor.type != ir::DataType::F16 && tensor.type != ir::DataType::F32) return out;
+  const std::uint64_t size = tensor.type == lower::DataType::F16 ? 2 : 4;
+  if (tensor.type != lower::DataType::F16 && tensor.type != lower::DataType::F32) return out;
   for (std::uint64_t i = 0; i < bytes / size; ++i) {
     const std::uint16_t h = kernels::ref::float_to_half(gate_value(tensor.dims, i));
     const float v = kernels::ref::half_to_float(h);
@@ -129,8 +129,8 @@ std::vector<std::byte> gate_bytes(const ir::Tensor& tensor) {
   return out;
 }
 
-double value_at(const std::byte* data, ir::DataType type, std::uint64_t i) {
-  if (type == ir::DataType::F16) {
+double value_at(const std::byte* data, lower::DataType type, std::uint64_t i) {
+  if (type == lower::DataType::F16) {
     std::uint16_t h = 0;
     std::memcpy(&h, data + (2 * i), 2);
     return kernels::ref::half_to_float(h);
@@ -146,7 +146,7 @@ struct Outputs {
 
 // Le réseau aux choix donnés, une fois, sur les entrées : ses sorties, lisibles par l'hôte.
 std::expected<Outputs, Refusal> run_once(VkContext& context, MemoryAllocator& memory,
-                                         PipelineCache& pipelines, const ir::Graph& graph,
+                                         PipelineCache& pipelines, const lower::Graph& graph,
                                          std::span<const KernelChoice> choices, const Target& target,
                                          std::span<const Buffer> inputs) {
   auto program = lower(graph, choices, target);
@@ -172,9 +172,9 @@ std::expected<Outputs, Refusal> run_once(VkContext& context, MemoryAllocator& me
 }
 
 std::expected<std::vector<Buffer>, Refusal> upload_inputs(VkContext& context, MemoryAllocator& memory,
-                                                          const ir::Graph& graph, bool drawn) {
+                                                          const lower::Graph& graph, bool drawn) {
   std::vector<Buffer> inputs;
-  for (const ir::TensorId id : graph.inputs) {
+  for (const lower::TensorId id : graph.inputs) {
     const std::vector<std::byte> bytes =
         drawn ? gate_bytes(graph.tensors[id]) : input_bytes(graph.tensors[id]);
     auto buffer = Buffer::create(context, memory, std::max<std::size_t>(bytes.size(), 4), MemoryUse::Device);
@@ -187,16 +187,16 @@ std::expected<std::vector<Buffer>, Refusal> upload_inputs(VkContext& context, Me
 
 // Le PSNR des sorties `got` (graphe `graph`) contre les sorties `truth` du jumeau en float, en dB, le pic
 // étant la plus grande valeur absolue de la vérité. −∞ pour une valeur non finie, kGateExactDb sans écart.
-std::expected<double, Refusal> fidelity_db(const ir::Graph& graph, const Outputs& got, const ir::Graph& twin,
-                                           const Outputs& truth) {
+std::expected<double, Refusal> fidelity_db(const lower::Graph& graph, const Outputs& got,
+                                           const lower::Graph& twin, const Outputs& truth) {
   double diff = 0.0;
   double peak = 0.0;
   std::uint64_t total = 0;
   for (std::size_t k = 0; k < graph.outputs.size(); ++k) {
-    const ir::Tensor& t = graph.tensors[graph.outputs[k]];
-    const ir::Tensor& u = twin.tensors[twin.outputs[k]];
-    if (t.type != ir::DataType::F16 && t.type != ir::DataType::F32) continue;
-    const std::uint64_t count = ir::storage_bytes(t) / (t.type == ir::DataType::F16 ? 2 : 4);
+    const lower::Tensor& t = graph.tensors[graph.outputs[k]];
+    const lower::Tensor& u = twin.tensors[twin.outputs[k]];
+    if (t.type != lower::DataType::F16 && t.type != lower::DataType::F32) continue;
+    const std::uint64_t count = lower::storage_bytes(t) / (t.type == lower::DataType::F16 ? 2 : 4);
     const std::byte* pa = got.buffers[k].mapped();
     const std::byte* pb = truth.buffers[k].mapped();
     if (pa == nullptr || pb == nullptr) return refuse(RefusalCode::InputMismatch, "sortie non lisible");
@@ -219,8 +219,9 @@ std::expected<double, Refusal> fidelity_db(const ir::Graph& graph, const Outputs
 // La porte d'avant (écart quadratique aux noyaux de référence en float16, sur du bruit), quand le jumeau en
 // float ne peut pas être joué.
 std::expected<Gated, Refusal> gate_on_reference(VkContext& context, MemoryAllocator& memory,
-                                                PipelineCache& pipelines, const ir::Graph& graph, Gated gated,
-                                                std::vector<KernelChoice> reference, const Target& target) {
+                                                PipelineCache& pipelines, const lower::Graph& graph,
+                                                Gated gated, std::vector<KernelChoice> reference,
+                                                const Target& target) {
   auto drift = network_drift(context, memory, pipelines, graph, gated.choices, reference, target);
   if (!drift) return std::unexpected(drift.error());
   gated.drift = *drift;
@@ -244,11 +245,11 @@ std::expected<Gated, Refusal> gate_on_reference(VkContext& context, MemoryAlloca
 
 }  // namespace
 
-ir::Graph float_twin(const ir::Graph& graph) {
-  ir::Graph twin = graph;
-  for (ir::Tensor& t : twin.tensors) {
-    if (t.type == ir::DataType::F16) t.type = ir::DataType::F32;
-    if (t.value.type == ir::DataType::F16) t.value.type = ir::DataType::F32;
+lower::Graph float_twin(const lower::Graph& graph) {
+  lower::Graph twin = graph;
+  for (lower::Tensor& t : twin.tensors) {
+    if (t.type == lower::DataType::F16) t.type = lower::DataType::F32;
+    if (t.value.type == lower::DataType::F16) t.value.type = lower::DataType::F32;
   }
   return twin;
 }
@@ -266,7 +267,7 @@ std::vector<KernelChoice> full_precision(std::span<const KernelChoice> choices,
   return wider;
 }
 
-std::expected<std::vector<KernelChoice>, Refusal> reference_choices(const ir::Graph& graph,
+std::expected<std::vector<KernelChoice>, Refusal> reference_choices(const lower::Graph& graph,
                                                                     const Target& target) {
   std::vector<KernelChoice> out;
   out.reserve(graph.nodes.size());
@@ -280,7 +281,7 @@ std::expected<std::vector<KernelChoice>, Refusal> reference_choices(const ir::Gr
 }
 
 std::expected<double, Refusal> network_drift(VkContext& context, MemoryAllocator& memory,
-                                             PipelineCache& pipelines, const ir::Graph& graph,
+                                             PipelineCache& pipelines, const lower::Graph& graph,
                                              std::span<const KernelChoice> tuned,
                                              std::span<const KernelChoice> reference, const Target& target) {
   auto uploaded = upload_inputs(context, memory, graph, false);
@@ -293,9 +294,9 @@ std::expected<double, Refusal> network_drift(VkContext& context, MemoryAllocator
   double diff = 0.0;
   double energy = 0.0;
   for (std::size_t k = 0; k < graph.outputs.size(); ++k) {
-    const ir::Tensor& t = graph.tensors[graph.outputs[k]];
-    if (t.type != ir::DataType::F16 && t.type != ir::DataType::F32) continue;
-    const std::uint64_t count = ir::storage_bytes(t) / (t.type == ir::DataType::F16 ? 2 : 4);
+    const lower::Tensor& t = graph.tensors[graph.outputs[k]];
+    if (t.type != lower::DataType::F16 && t.type != lower::DataType::F32) continue;
+    const std::uint64_t count = lower::storage_bytes(t) / (t.type == lower::DataType::F16 ? 2 : 4);
     const std::byte* pa = a->buffers[k].mapped();
     const std::byte* pb = b->buffers[k].mapped();
     if (pa == nullptr || pb == nullptr) return refuse(RefusalCode::InputMismatch, "sortie non lisible");
@@ -312,7 +313,7 @@ std::expected<double, Refusal> network_drift(VkContext& context, MemoryAllocator
 }
 
 std::expected<Fidelity, Refusal> network_fidelity(VkContext& context, MemoryAllocator& memory,
-                                                  PipelineCache& pipelines, const ir::Graph& graph,
+                                                  PipelineCache& pipelines, const lower::Graph& graph,
                                                   std::span<const std::vector<KernelChoice>> sets,
                                                   const Target& target, const GateWatch& watch) {
   // Un arrêt demandé se voit avant chaque rejeu (C45-02) : le jumeau en float, puis un jeu de choix après
@@ -328,7 +329,7 @@ std::expected<Fidelity, Refusal> network_fidelity(VkContext& context, MemoryAllo
     watch.report(watch.from + ((watch.to - watch.from) * share), stage);
   };
   if (auto stop = cancelled()) return std::unexpected(*stop);
-  const ir::Graph twin = float_twin(graph);
+  const lower::Graph twin = float_twin(graph);
   auto twin_reference = reference_choices(twin, target);
   if (!twin_reference) return std::unexpected(twin_reference.error());
   auto twin_inputs = upload_inputs(context, memory, twin, true);
@@ -353,7 +354,7 @@ std::expected<Fidelity, Refusal> network_fidelity(VkContext& context, MemoryAllo
 }
 
 std::expected<Gated, Refusal> gate_network(VkContext& context, MemoryAllocator& memory,
-                                           PipelineCache& pipelines, const ir::Graph& graph,
+                                           PipelineCache& pipelines, const lower::Graph& graph,
                                            std::vector<KernelChoice> tuned, const Target& target,
                                            const GateWatch& watch, bool strict) {
   auto reference = reference_choices(graph, target);

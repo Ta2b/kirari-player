@@ -14,7 +14,7 @@
 namespace kirari::prepare {
 namespace {
 
-namespace onnx = gpu::ir::onnx;
+namespace onnx = lower::onnx;
 
 struct BlockShape {
   int reduce;

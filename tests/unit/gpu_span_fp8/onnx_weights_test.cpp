@@ -17,17 +17,17 @@
 namespace kirari::gpu::span_fp8 {
 namespace {
 
-using ir::onnx::Attribute;
-using ir::onnx::AttributeType;
-using ir::onnx::Model;
-using ir::onnx::Node;
-using ir::onnx::Tensor;
+using kirari::lower::onnx::Attribute;
+using kirari::lower::onnx::AttributeType;
+using kirari::lower::onnx::Model;
+using kirari::lower::onnx::Node;
+using kirari::lower::onnx::Tensor;
 
 Tensor tensor(std::string name, std::vector<std::int64_t> dims, float fill = 0.25F) {
   std::size_t count = 1;
   for (const std::int64_t d : dims) count *= static_cast<std::size_t>(d);
   return Tensor{.name = std::move(name),
-                .data_type = ir::onnx::kFloat16,
+                .data_type = kirari::lower::onnx::kFloat16,
                 .dims = std::move(dims),
                 .floats = std::vector<float>(count, fill)};
 }
@@ -283,7 +283,7 @@ TEST_CASE("structure du SPAN b5f48, lue sur son ONNX", "[.span_b5f48][span_fp8][
   if (path.empty() || !std::filesystem::exists(path))
     SKIP("-DKIRARI_SPAN_B5F48_MODEL=… (SPAN b5f48 d'AnimeJaNai)");
   const std::vector<std::byte> bytes = read_file(path.c_str());
-  const auto model = ir::onnx::read_onnx(bytes);
+  const auto model = kirari::lower::onnx::read_onnx(bytes);
   REQUIRE(model);
   for (const Tensor& t : model->graph.initializers) {
     std::string dims;

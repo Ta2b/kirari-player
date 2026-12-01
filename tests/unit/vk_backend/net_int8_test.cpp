@@ -27,17 +27,17 @@
 
 using namespace kirari::gpu;
 using namespace kirari::gpu::vk::test;
-using ir::test::attr_ints;
-using ir::test::ModelBuilder;
+using kirari::lower::test::attr_ints;
+using kirari::lower::test::ModelBuilder;
 
 namespace {
 
 constexpr float kInScale = 0.02F;
 
-ir::Graph build(const ModelBuilder& model) {
-  ir::Graph graph = require_value(ir::load_onnx(model.bytes()));
-  require_ok(ir::infer_shapes(graph));
-  (void)require_value(ir::optimize(graph));
+kirari::lower::Graph build(const ModelBuilder& model) {
+  kirari::lower::Graph graph = require_value(kirari::lower::load_onnx(model.bytes()));
+  require_ok(kirari::lower::infer_shapes(graph));
+  (void)require_value(kirari::lower::optimize(graph));
   return graph;
 }
 
@@ -52,7 +52,7 @@ std::vector<float> int8_weights(const std::vector<std::int64_t>& dims, std::size
     for (std::size_t k = c * per; k < (c + 1) * per; ++k) amax = std::max(amax, std::abs(w[k]));
     const float s = amax / 127.0F;
     for (std::size_t k = c * per; k < (c + 1) * per; ++k) {
-      w[k] = ir::round_to_int8(w[k] / s) * s;
+      w[k] = kirari::lower::round_to_int8(w[k] / s) * s;
       if (half) w[k] = kirari::kernels::ref::round_to_half(w[k]);
     }
   }
@@ -63,18 +63,18 @@ std::vector<float> int8_weights(const std::vector<std::int64_t>& dims, std::size
 // arrondie à la grille INT8 (ConvAttrs::in_quant, quant_grid Int8).
 ModelBuilder int8_chain(bool half, std::int64_t channels) {
   ModelBuilder m;
-  const std::int32_t type = half ? ir::onnx::kFloat16 : ir::onnx::kFloat;
+  const std::int32_t type = half ? kirari::lower::onnx::kFloat16 : kirari::lower::onnx::kFloat;
   m.input("x", {1, channels, 10, 12}, type);
   add_weight(m, "w1", {channels, channels, 3, 3}, half, 81);
   add_weight(m, "b1", {channels}, half, 82);
   const std::vector<std::int64_t> w2_dims{channels, channels, 3, 3};
   const std::vector<float> w2 = int8_weights(w2_dims, 83, half);
   if (half) {
-    m.initializer(ir::test::tensor_f16("w2", w2_dims, w2));
-    m.initializer(ir::test::tensor_f16("s", {}, std::vector<float>{kInScale}));
+    m.initializer(kirari::lower::test::tensor_f16("w2", w2_dims, w2));
+    m.initializer(kirari::lower::test::tensor_f16("s", {}, std::vector<float>{kInScale}));
   } else {
-    m.initializer(ir::test::tensor_f32("w2", w2_dims, w2));
-    m.initializer(ir::test::tensor_f32("s", {}, std::vector<float>{kInScale}));
+    m.initializer(kirari::lower::test::tensor_f32("w2", w2_dims, w2));
+    m.initializer(kirari::lower::test::tensor_f32("s", {}, std::vector<float>{kInScale}));
   }
   add_weight(m, "b2", {channels}, half, 84);
   const auto same = attr_ints("pads", {1, 1, 1, 1});
@@ -85,9 +85,9 @@ ModelBuilder int8_chain(bool half, std::int64_t channels) {
 }
 
 // L'indice de la Conv quantifiée du graphe.
-std::size_t quantized_conv(const ir::Graph& graph) {
+std::size_t quantized_conv(const kirari::lower::Graph& graph) {
   for (std::size_t k = 0; k < graph.nodes.size(); ++k) {
-    const auto* attrs = std::get_if<ir::ConvAttrs>(&graph.nodes[k].attrs);
+    const auto* attrs = std::get_if<kirari::lower::ConvAttrs>(&graph.nodes[k].attrs);
     if (attrs != nullptr && attrs->in_quant > 0.0F) return k;
   }
   FAIL("Conv quantifiée absente");
@@ -108,9 +108,9 @@ TEST_CASE("Réseau : FakeQuantInt8 seul et Conv arrondie en INT8, noyau direct c
   add_weight(m, "w1", {8, 6, 3, 3}, false, 71, 0.3F);
   add_weight(m, "b1", {8}, false, 72);
   add_weight(m, "w2", {8, 8, 1, 1}, false, 73, 0.3F);
-  m.initializer(ir::test::tensor_f32("s1", {}, std::vector<float>{0.02F}));
-  m.initializer(ir::test::tensor_f32("s2", {}, std::vector<float>{0.05F}));
-  m.initializer(ir::test::tensor_f32("s3", {}, std::vector<float>{0.01F}));
+  m.initializer(kirari::lower::test::tensor_f32("s1", {}, std::vector<float>{0.02F}));
+  m.initializer(kirari::lower::test::tensor_f32("s2", {}, std::vector<float>{0.05F}));
+  m.initializer(kirari::lower::test::tensor_f32("s3", {}, std::vector<float>{0.01F}));
   m.node("FakeQuantInt8", {"x", "s1"}, {"xq"});
   m.node("Conv", {"xq", "w1", "b1"}, {"t1"}, {attr_ints("pads", {1, 1, 1, 1})});
   m.node("FakeQuantInt8", {"t1", "s2"}, {"t1q"});
@@ -119,17 +119,18 @@ TEST_CASE("Réseau : FakeQuantInt8 seul et Conv arrondie en INT8, noyau direct c
   m.node("Relu", {"sum"}, {"r"});
   m.node("FakeQuantInt8", {"r", "s3"}, {"y"});  // lu par la sortie du graphe : un nœud à part
   m.output("y");
-  const ir::Graph graph = build(m);
+  const kirari::lower::Graph graph = build(m);
   std::size_t quantized = 0;
-  for (const ir::Node& node : graph.nodes) {
-    const auto* attrs = std::get_if<ir::ConvAttrs>(&node.attrs);
+  for (const kirari::lower::Node& node : graph.nodes) {
+    const auto* attrs = std::get_if<kirari::lower::ConvAttrs>(&node.attrs);
     if (attrs == nullptr || !(attrs->in_quant > 0.0F || attrs->out_quant > 0.0F)) continue;
-    CHECK(attrs->quant_grid == ir::QuantGrid::Int8);
+    CHECK(attrs->quant_grid == kirari::lower::QuantGrid::Int8);
     ++quantized;
   }
   REQUIRE(quantized == 1);
-  CHECK(std::ranges::count(graph.nodes, ir::OpKind::FakeQuantInt8, &ir::Node::op) == 1);
-  const std::vector<ir::NamedValue> inputs{{"x", test_values(ir::DataType::F32, {1, 6, 10, 12}, 74)}};
+  CHECK(std::ranges::count(graph.nodes, kirari::lower::OpKind::FakeQuantInt8, &kirari::lower::Node::op) == 1);
+  const std::vector<kirari::lower::NamedValue> inputs{
+      {"x", test_values(kirari::lower::DataType::F32, {1, 6, 10, 12}, 74)}};
   const std::vector<vk::net::KernelChoice> defaults =
       require_value(vk::net::default_choices(graph, rig.target));
   check_graph(rig, graph, inputs, kFp32, defaults);
@@ -148,10 +149,10 @@ TEST_CASE("Réseau : FakeQuantInt8 seul et Conv arrondie en INT8, noyau direct c
 TEST_CASE("Réseau : variante coopmat_int8 proposée sur tuiles INT8 et abaissée avec ses entiers",
           "[vk_backend][net][int8]") {
   NetRig rig = make_net_rig();
-  const ir::Graph graph = build(int8_chain(true, 16));
+  const kirari::lower::Graph graph = build(int8_chain(true, 16));
   const std::size_t conv = quantized_conv(graph);
-  const auto& attrs = std::get<ir::ConvAttrs>(graph.nodes[conv].attrs);
-  REQUIRE(attrs.quant_grid == ir::QuantGrid::Int8);
+  const auto& attrs = std::get<kirari::lower::ConvAttrs>(graph.nodes[conv].attrs);
+  REQUIRE(attrs.quant_grid == kirari::lower::QuantGrid::Int8);
   const float in_scale = kirari::kernels::ref::round_to_half(kInScale);  // l'échelle du modèle float16
   REQUIRE(attrs.in_quant == in_scale);
   vk::net::Target target = rig.target;
@@ -182,8 +183,8 @@ TEST_CASE("Réseau : variante coopmat_int8 proposée sur tuiles INT8 et abaissé
   CHECK(std::bit_cast<float>(d->constants[d->constants.size() - 2]) == in_scale);
   CHECK(std::bit_cast<float>(d->constants.back()) == 0.0F);
   // Poids : [ky][kx][cin][cout arrondi à 16] en entiers INT8 ; biais puis IN_Q × échelle de chaque canal.
-  const ir::Tensor& w = graph.tensors[graph.nodes[conv].inputs[ir::kConvW]];
-  const auto recovered = ir::recover_int8_weights(w.value);
+  const kirari::lower::Tensor& w = graph.tensors[graph.nodes[conv].inputs[kirari::lower::kConvW]];
+  const auto recovered = kirari::lower::recover_int8_weights(w.value);
   REQUIRE(recovered);
   const auto& wb = program.blobs[d->bindings[1].index];
   REQUIRE(wb.size() == std::size_t{9} * 16 * 16);
@@ -208,15 +209,16 @@ TEST_CASE("Réseau : variante coopmat_int8 proposée sur tuiles INT8 et abaissé
                                    << " : la variante coopmat_int8 n'est pas exécutée ici");
     return;
   }
-  const std::vector<ir::NamedValue> inputs{{"x", test_values(ir::DataType::F16, {1, 16, 10, 12}, 85)}};
+  const std::vector<kirari::lower::NamedValue> inputs{
+      {"x", test_values(kirari::lower::DataType::F16, {1, 16, 10, 12}, 85)}};
   const std::vector<vk::net::KernelChoice> defaults =
       require_value(vk::net::default_choices(graph, rig.target));
-  const std::vector<ir::Value> reference = run_on_device(rig, graph, inputs, defaults);
+  const std::vector<kirari::lower::Value> reference = run_on_device(rig, graph, inputs, defaults);
   for (const vk::net::KernelChoice& option : require_value(vk::net::candidates(graph, conv, rig.target))) {
     if (option.variant != "coopmat_int8") continue;
     std::vector<vk::net::KernelChoice> with = defaults;
     with[conv] = option;
-    const std::vector<ir::Value> got = run_on_device(rig, graph, inputs, with);
+    const std::vector<kirari::lower::Value> got = run_on_device(rig, graph, inputs, with);
     REQUIRE(got.size() == reference.size());
     require_close(got[0], reference[0], kFp16, "coopmat_int8 contre le noyau direct");
   }
