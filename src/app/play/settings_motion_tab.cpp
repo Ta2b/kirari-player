@@ -609,14 +609,6 @@ void motion_advanced(PlaySettings& d, const SettingsChoices& choices, bool expor
                         "Uses up to 127 MiB of extra video memory and keeps the same pixels."),
                panel::Apply::Reload);
   }
-  if (d.motion_engine == MotionEngine::Rife) {
-    ImGui::Checkbox(i18n::tr("Pose timing at motion resolution (test)"), &d.experimental.pose_field);
-    panel::tip(
-        i18n::tr("Pose timing at motion resolution (test)"),
-        i18n::tr("With Keep poses, computes the timing of each pose once per motion pixel instead of once "
-                 "per output pixel: faster 4K warping, with a slight change in the image. NVIDIA only."),
-        panel::Apply::Reload);
-  }
   panel::end_group();
   ImGui::EndDisabled();
   if (!exporting && choices.nvidia) {

@@ -20,6 +20,7 @@
 #include "gpu/backend.h"
 #include "gpu/ir/import.h"
 #include "gpu/ir/interpreter.h"
+#include "gpu/rife_trials.h"
 #include "kernels/ref/color.h"
 #include "kernels/ref/half.h"
 #include "kernels/ref/resample.h"
@@ -45,6 +46,10 @@ struct WarpCase {
   int h = 0;
   kernels::Window area;
   double tolerance = 0.0;
+  // Non nul : le warp avec poses se juge au PSNR (dB) plutôt qu'au plus grand écart (instant des poses au
+  // flot, interpolé entre les points du mouvement : l'écart se concentre sur les bords de mouvement du dessin
+  // d'essai).
+  double poses_min_psnr = 0.0;
   bool filtered = false;     // l'essai --filtered-warp (BackendInit::filtered_warp)
   std::uint32_t trials = 0;  // BackendInit::trials (--warp-l2)
 };
@@ -158,16 +163,26 @@ void check_warp(const WarpCase& wc) {
       const auto want = kernels::ref::warp_blend_poses(a, b, motion, held ? nullptr : &before, t);
       REQUIRE(want);
       double worst = 0.0;
+      double square = 0.0;
       for (int c = 0; c < 3; ++c) {
         for (int y = 0; y < h; ++y) {
           for (int x = 0; x < w; ++x) {
+            const double d = static_cast<double>(want->planes[static_cast<std::size_t>(c)].at(x, y) -
+                                                 got[static_cast<std::size_t>((c * h + y) * w + x)]);
+            square += d * d;
             worst = std::max(
                 worst, static_cast<double>(std::fabs(want->planes[static_cast<std::size_t>(c)].at(x, y) -
                                                      got[static_cast<std::size_t>((c * h + y) * w + x)])));
           }
         }
       }
-      CHECK(worst < wc.tolerance);
+      if (wc.poses_min_psnr > 0.0) {
+        const double psnr = 10.0 * std::log10(static_cast<double>(got.size()) / std::max(square, 1e-30));
+        CAPTURE(psnr, worst);
+        CHECK(psnr >= wc.poses_min_psnr);
+      } else {
+        CHECK(worst < wc.tolerance);
+      }
     }
   }
   const auto max = loaded.backend->kernels()->flow_max_now(gm);
@@ -239,6 +254,21 @@ TEST_CASE("Backend TensorRT : warp avec le flot en L2 persistant (--warp-l2), la
               .area = {.x = 0, .y = 8, .width = 64, .height = 32},
               .tolerance = 2e-3,
               .trials = gpu::kTrialWarpL2});
+}
+
+// L'instant des poses au flot (kTrialPoseField, le défaut du lecteur) : calculé aux points du mouvement puis
+// interpolé ; le warp sans poses ne change pas, le warp avec poses reste près de la référence exacte.
+TEST_CASE("Backend TensorRT : warp avec l'instant des poses au flot, près de la référence",
+          "[backend_tensorrt][cuda][pose_field]") {
+  if (!has_cuda()) SKIP("pas de GPU NVIDIA");
+  check_warp({.pw = 40,
+              .ph = 32,
+              .w = 80,
+              .h = 48,
+              .area = {.x = 0, .y = 4, .width = 40, .height = 24},
+              .tolerance = 2e-3,
+              .poses_min_psnr = 25.0,  // mesuré 29,0 dB au pire sur ce dessin ; 65,5 dB au pire sur les clips
+              .trials = gpu::kTrialPoseField});
 }
 
 TEST_CASE("Backend TensorRT : entrée de RIFE, 11 plans remplis, puis recadrage de la fenêtre",
