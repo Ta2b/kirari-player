@@ -73,8 +73,10 @@ TEST_CASE("Cadence Stable : sans effet en VRR", "[core][free][pacing]") {
     const FreeInputs vrr{.min_gap_us = kPeriod, .step_us = 7'300};
     FreeInputs vrr_steady = vrr;
     vrr_steady.steady = true;
-    const auto a = steady.push(stamp(k + 1, k * kSourcePeriod), vrr_steady).instants();
-    const auto b = highest.push(stamp(k + 1, k * kSourcePeriod), vrr).instants();
+    const CadenceStep step_a = steady.push(stamp(k + 1, k * kSourcePeriod), vrr_steady);
+    const CadenceStep step_b = highest.push(stamp(k + 1, k * kSourcePeriod), vrr);
+    const auto a = step_a.instants();  // vues sur les étapes, gardées vivantes
+    const auto b = step_b.instants();
     REQUIRE(a.size() == b.size());
     for (std::size_t i = 0; i < a.size(); ++i) CHECK(a[i].pts_us == b[i].pts_us);
   }
