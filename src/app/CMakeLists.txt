@@ -32,7 +32,7 @@ kirari_add_module(app
     play/ui/menu/card_advice.cpp play/ui/menu/chain_choices.cpp play/chain/plan/chain_shape.cpp
     play/chain/plan/cut_book.cpp play/chain/plan/gpu_tier.cpp
     play/ui/menu/host_choices.cpp play/screen/host_facts.cpp play/chain/plan/interp_retired.cpp
-    play/chain/plan/model_choice.cpp play/player/model_lookup.cpp play/chain/plan/motion_model.cpp play/chain/plan/fused_choice.cpp play/chain/plan/gpu_facts.cpp play/chain/plan/hdr_output.cpp play/chain/plan/factor.cpp play/chain/plan/work_size.cpp
+    play/chain/plan/model_choice.cpp play/player/model_lookup.cpp play/engines/motion_model.cpp play/chain/plan/fused_choice.cpp play/chain/plan/gpu_facts.cpp play/chain/plan/hdr_output.cpp play/chain/plan/factor.cpp play/chain/plan/work_size.cpp
     play/chain/plan/shot_plan.cpp "${CMAKE_CURRENT_BINARY_DIR}/gpu_tiers_data.cpp"
     # chain/run/ : la chaîne qui tourne image par image (étages, anneaux, interpolation)
     play/chain/run/chain.cpp play/chain/run/chain_gmfss.cpp play/chain/run/chain_half.cpp
