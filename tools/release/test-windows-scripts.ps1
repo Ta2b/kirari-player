@@ -49,7 +49,7 @@ function Expect-PlayerDependency([string]$Name, [string]$Import, [string]$Mode, 
   $fixture = Join-Path $work "dependency-$Name"
   $release = Join-Path $fixture "tools/release"
   $build = Join-Path $fixture "build/windows-release-tensorrt"
-  $backend = Join-Path $build "src/gpu/cuda/backend"
+  $backend = Join-Path $build "src/gpu/nvidia"
   $installed = Join-Path $build "vcpkg_installed"
   $bin = Join-Path $installed "x64-windows-release/bin"
   $system = Join-Path $fixture "system"

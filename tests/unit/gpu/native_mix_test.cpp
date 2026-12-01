@@ -1,9 +1,9 @@
-// Le choix d'un mélange de morceaux natifs (gpu/cuda/backend/native_mix.h) et les options des morceaux du
+// Le choix d'un mélange de morceaux natifs (gpu/nvidia/native_mix.h) et les options des morceaux du
 // GMFSS natif (gmfss_mix.h), sans CUDA : sur des chaînes simulées dont l'erreur est connue, le mélange retenu
 // est le plus rapide qui tient le seuil, une vérification manquée recale la corrélation, rien ne tient sans
 // que la base tienne, une erreur de la chaîne remonte. Puis les tolérances du banc du réglage
 // (native_sums.h).
-#include "gpu/cuda/backend/native_mix.h"
+#include "gpu/nvidia/native_mix.h"
 
 #include <cmath>
 #include <expected>
@@ -14,8 +14,8 @@
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
-#include "gpu/cuda/backend/gmfss_mix.h"
-#include "gpu/cuda/backend/native_sums.h"
+#include "gpu/nvidia/gmfss_mix.h"
+#include "gpu/nvidia/native_sums.h"
 
 namespace kirari::gpu::cuda {
 namespace {

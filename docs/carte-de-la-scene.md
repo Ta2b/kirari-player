@@ -64,7 +64,7 @@ entraînement.
    `PairFacts`). Avec l'image suivante déjà là, `scene_pair` ne lance rien en retard : au passage 9, chaque
    paire lancée en retard prenait NVOF à la paire lancée en avance, qui sautait, et ainsi de suite (460
    sautées sur 473, 38 posées). Une paire n'est lancée qu'une fois, jamais d'une époque à l'autre.
-2. Backend TensorRT (`src/gpu/cuda/backend/scene_flow.h`) : trois tampons de luma tournent. Une paire qui
+2. Backend TensorRT (`src/gpu/nvidia/scene_flow.h`) : trois tampons de luma tournent. Une paire qui
    suit la précédente reprend la luma de b de celle-ci comme a, et le noyau `scene_luma` n'écrit, sur la voie
    courante, que la luma 8 bits de b (BT.709, boîte d × d, d = `scene_flow_divisor`, au plus 720 lignes),
    directement dans le tampon que l'avant-dernière paire a lu : aucun pas de ligne de NVDEC, et NVOF n'est

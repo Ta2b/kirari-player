@@ -1,5 +1,5 @@
 // Colle de DistilDRBA fusionné (kernels/spec/drba_fused.h), commune aux noyaux drba_fused_pre, _post, _glue
-// et _finish : portage des noyaux CUDA (gpu/cuda/backend/drba_fused_kernels.cu), formules et arrondis FP16
+// et _finish : portage des noyaux CUDA (gpu/nvidia/drba_fused_kernels.cu), formules et arrondis FP16
 // aux mêmes endroits, la grille des warps exceptée (rife_fused.glsl, pixel_tap : en FP32, depuis la position
 // en pixels). S'inclut après tensor.glsl et rife_fused.glsl (rounded, pixel_tap, mix4).
 #ifndef KIRARI_DRBA_FUSED_GLSL

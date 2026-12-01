@@ -211,7 +211,7 @@ profil montre que le L2 des activations limite.
    M=$M,sm__pipe_tensor_op_hmma_cycles_active.avg.pct_of_peak_sustained_active
    for w in --shared-weights --no-shared-weights; do for m in ~/modeles/…b8f64….onnx ~/modeles/…b5f48….onnx; do
      sudo ncu --kernel-name regex:conv_kernel --launch-skip 40 --launch-count 3 --metrics "$M" \
-       build/linux-release/src/gpu/cuda/backend/kirari_span_fp8_run "$m" 1080 1920 \
+       build/linux-release/src/gpu/nvidia/kirari_span_fp8_run "$m" 1080 1920 \
        ~/kirari-seance/final/span963/entree.f32 /tmp/sortie.f32 --fp16 "$w"
    done; done > ~/kirari-reports/span-ncu.txt
    ```
@@ -256,7 +256,7 @@ profil montre que le L2 des activations limite.
 
 ## 5. Point de reprise
 
-- **Code** (`src/gpu/cuda/backend/`) : `span_native16_kernels.cuh` (outils : `Frag`, `Tile`, chargements,
+- **Code** (`src/gpu/nvidia/`) : `span_native16_kernels.cuh` (outils : `Frag`, `Tile`, chargements,
   épilogues, `smem_bytes`), `span_native_conv.cuh` (`conv_kernel`, `accumulate_shared`), `span_native16.cu`
   (le corps derrière `SpanFp8Body`, bandes, `auto_band`), `span_native16_edges.cuh` (bords du FP8),
   `span_fp8_net.h` (`SpanFp8Weights` : `band`, `sums`, `shared_weights`, `native_edges`), `span_fp8_run.cpp`

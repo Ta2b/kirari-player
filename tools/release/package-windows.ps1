@@ -135,7 +135,7 @@ function Add-Engine([string]$Id, [string]$EngineVersion, [string]$License, [stri
   Write-Host "moteur $Id : $file"
 }
 
-$TrtModule = "$Build/src/gpu/cuda/backend/kirari_backend_tensorrt.dll"
+$TrtModule = "$Build/src/gpu/nvidia/kirari_backend_tensorrt.dll"
 if ($Cuda -eq "ON") {
   if (-not (Test-Path $TrtModule)) { throw "module TensorRT absent ($TrtModule)" }
   $dir = Join-Path $Out "engine-tensorrt"

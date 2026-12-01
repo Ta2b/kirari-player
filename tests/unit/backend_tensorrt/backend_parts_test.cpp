@@ -11,10 +11,10 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include "backend_fixture.h"
-#include "gpu/cuda/backend/gpu_timing.h"
-#include "gpu/cuda/backend/host_upload.h"
-#include "gpu/cuda/backend/shared_activations.h"
-#include "gpu/cuda/backend/tensorrt_backend.h"
+#include "gpu/nvidia/gpu_timing.h"
+#include "gpu/nvidia/host_upload.h"
+#include "gpu/nvidia/shared_activations.h"
+#include "gpu/nvidia/tensorrt_backend.h"
 
 namespace {
 

@@ -19,7 +19,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include "backend_fixture.h"
-#include "gpu/cuda/backend/rife_fused_engine.h"
+#include "gpu/nvidia/rife_fused_engine.h"
 #include "prepare/rife_split.h"
 #include "prepare/sha256.h"
 

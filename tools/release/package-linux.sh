@@ -222,7 +222,7 @@ engine_package() {  # id version licence dossier [intact : binaires laissés tel
   echo "moteur $id : $OUT/$archive"
 }
 
-TRT_MODULE="$BUILD/src/gpu/cuda/backend/kirari_backend_tensorrt.so"
+TRT_MODULE="$BUILD/src/gpu/nvidia/kirari_backend_tensorrt.so"
 if [ -n "${KIRARI_PREBUILT_BUNDLE_DIR:-}" ] && { [ ! -f "$TRT_MODULE" ] || [ -z "${KIRARI_PACKAGE_NVIDIA:-}" ]; }; then
   echo "KIRARI_PREBUILT_BUNDLE_DIR demande un paquet TensorRT explicite" >&2; exit 1
 fi

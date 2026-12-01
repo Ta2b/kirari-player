@@ -27,7 +27,7 @@ Le mélange reste juste pour GMFSS : GMFlow sous TensorRT, le reste natif
 
 ## Ce que font les noyaux
 
-`src/gpu/cuda/backend/rife_native_kernels.cuh` (une famille de convolutions), `rife_native_pick.cu` (les formes
+`src/gpu/nvidia/rife_native_kernels.cuh` (une famille de convolutions), `rife_native_pick.cu` (les formes
 instanciées et les formes à essayer), `rife_native_weights.cu` (poids repliés, rangés en fragments B),
 `rife_native_layer.h` et `rife_native_bench.cu` (une couche, le banc du réglage), `rife_native_glue.cu` (la
 première couche du dernier bloc, entrée calculée à la volée par la colle de `rife_glue.cuh`),
