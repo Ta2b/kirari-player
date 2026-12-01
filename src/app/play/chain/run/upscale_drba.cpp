@@ -23,6 +23,9 @@
 #include "kernels/spec/rife.h"
 
 namespace kirari::app::play {
+
+// --- Tampons et arrivée d'une image ---
+
 std::expected<void, Refusal> UpscaleStage::allocate_drba() {
   gpu::Backend& backend = *setup_.backend;
   // Variante mouvement : le mouvement s'estime à la taille de RIFE (D4 : 720p pour un travail plus grand),
@@ -79,7 +82,7 @@ std::expected<void, Refusal> UpscaleStage::drba_arrive(const DecodedFrame& frame
     drba_.before_ok = previous_ && previous_->epoch == frame.epoch &&
                       !cut_measured(*bridged, drba_.bridge_left_pts_us, drba_.bridge_right_pts_us);
   }
-  // b est déjà ingérée si elle est arrivée derrière l'image précédente, avec la réduction d'aujourd'hui : une
+  // b est déjà ingérée si elle est arrivée derrière l'image précédente, avec la réduction en cours : une
   // réduction changée au menu entre-temps la fait ingérer de nouveau, comme take_ahead (C09-07).
   if (drba_.after_id == frame.id && drba_.after_epoch == frame.epoch && drba_.after_reduce == spec.reduce) {
     std::swap(rgb_[current_], drba_.after);
@@ -111,6 +114,8 @@ std::expected<void, Refusal> UpscaleStage::drba_arrive(const DecodedFrame& frame
   return {};
 }
 
+// --- Mesures de (b, après) ---
+
 void UpscaleStage::keep_scores_wait(std::int64_t waited_us) {
   scores_waits_.keep(waited_us);
 }
@@ -120,7 +125,7 @@ std::expected<void, Refusal> UpscaleStage::settle_after_scores(bool timed) {
   const std::uint64_t ticket = *drba_.after_ticket;
   drba_.after_ticket.reset();
   // A09-19 : dès ×2 le ticket est relu ici, au premier instant du côté b, et non dans outputs() : sans ce
-  // chronomètre le profil de fin donnait une attente nulle à DistilDRBA.
+  // chronomètre le profil de fin donnerait une attente nulle à DistilDRBA.
   const auto asked = std::chrono::steady_clock::now();
   auto scores = setup_.backend->kernels()->scores_take(ticket);
   if (timed)
@@ -235,6 +240,8 @@ void UpscaleStage::keep_skipped(const DecodedFrame& frame) {
   drba_.bridge = true;
   drba_.bridge_left_pts_us = frame.pts_us;
 }
+
+// --- Passes du réseau ---
 
 std::expected<void, Refusal> UpscaleStage::run_drba(const kernels::DrbaCall& call,
                                                     std::span<gpu::Tensor> results) {

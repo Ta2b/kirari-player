@@ -39,6 +39,8 @@ namespace kirari::app::play {
 
 struct ShotWork;  // chain_shots.h
 
+// --- Looks lus en fond ---
+
 // Les LUT d'un look lues sur un fil de fond (1.11) : le résultat, posé sur l'écran au tour suivant.
 // Un fichier répété dans la pile (le contraste y est sept fois) n'est gardé qu'une fois, partagé (C41-05).
 struct LoadedLooks {
@@ -46,7 +48,7 @@ struct LoadedLooks {
   std::vector<std::string> failed;  // les clés illisibles
 };
 // Un seul fil de lecture des LUT, qui ne garde que la dernière demande (P2.9) : cent allers-retours du
-// curseur ne lancent plus cent fils. La destruction le joint (A30-02) : une lecture en cours, bornée,
+// curseur ne lancent pas cent fils. La destruction le joint (A30-02) : une lecture en cours, bornée,
 // finit avant.
 class LookLoader {
  public:
@@ -69,6 +71,8 @@ class LookLoader {
   std::jthread thread_;
 };
 
+// --- Raccourcis de séance ---
+
 // Les valeurs de play.toml qu'un raccourci de séance (Ctrl+G, interpolation, tout couper) a remplacées dans
 // la chaîne ; rien : la chaîne suit le fichier. Elles survivent aux réouvertures de la chaîne d'une vidéo
 // (Player::kept, A08-04).
@@ -81,6 +85,8 @@ struct KeptChoices {
 // (B08-01 : ×2 ou ×5/2 et non ×3), à défaut kDefaultRifeFactor.
 std::pair<int, int> toggled_interpolation(int factor, int den,
                                           const std::optional<std::pair<int, int>>& kept);
+
+// --- La chaîne ouverte ---
 
 // Ce qui vit le temps d'une ouverture de la chaîne, et ce que les actions y changent.
 struct Chain {
@@ -151,6 +157,8 @@ struct Chain {
   LookLoader looks;
 };
 
+// --- Grade et looks ---
+
 // Les réglages que play.toml retient : le grade et l'interpolation choisis au menu, pas ceux d'un raccourci
 // de séance (Chain::kept).
 PlaySettings with_kept_choices(const KeptChoices& kept, PlaySettings settings);
@@ -180,11 +188,12 @@ render::GradeChoice grade_of(const PlaySettings& s, int auto_peak,
 // Flashs dangereux (P3.51) : le grade PQ plafonné vers 250 nits, le plein champ d'une OLED ; son pic d'avant
 // reste dans uncapped_peak pour l'annonce HDR (B41-03). Un pic déjà plus bas ne bouge pas.
 void cap_flash_peak(render::GradeChoice& choice);
-// La sortie de l'écran, pour l'OSD et le journal.
-// La ligne « Sortie » des contrôles ; une source HDR sans « étalonnage des sources HDR » le dit : le grade
-// coché n'y fait rien (mode Neutre).
+// La sortie de l'écran, ligne « Sortie » des contrôles et du journal ; une source HDR sans « étalonnage des
+// sources HDR » le dit : le grade coché n'y fait rien (mode Neutre).
 std::string output_text(const PlaceboScreen& screen, const PlaySettings& s, bool source_hdr = false);
 double fps_of(const media::Rational& rate);
+
+// --- Écran, soins OLED et actions ---
 
 // Soins OLED, grade avec les seuils du vrai noir, et recalage de ces seuils sur la rampe mesurée.
 void apply_oled_care(Chain& to, const PlaySettings& s);

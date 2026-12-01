@@ -1,8 +1,8 @@
 // Le thread gpu vu par app : il reçoit les images décodées de media, écrit le ring et
 // envoie chaque RingFrame au thread main.
 //
-// Interface de la tranche verticale, tenue par une doublure dans les tests ; le module gpu
-// (thread, Program, ring) s'y branche par un adaptateur dans player.cpp.
+// L'étage réel est UpscaleStage (ring_stage.h, upscale_stage.h), fabriqué par la VideoStageFactory
+// de player/pipeline.h ; les tests le remplacent par une doublure (tests/unit/app/doubles.h).
 #pragma once
 
 #include <cstdint>

@@ -12,7 +12,7 @@
 // rien ; le grain s'y additionne (la majoration est prudente). La somme se resserre par l'écart à l'ancre du
 // lot A (la dernière image calculée), bloc par bloc : écart à l'ancre plus la majoration du bloc à l'ancre.
 // Juste après une image entière, c'est la règle du lot A ; dans une série de reprises, le grain que l'ancre
-// voit au même niveau ne s'additionne plus.
+// voit au même niveau ne s'additionne pas.
 //
 // Pourquoi pas la carte de la scène (NVOF) : sur les extraits du PC rejoués sur processeur
 // (tools/bench/qualite/tuiles_rejeu, docs/tuiles-span.md), la moyenne des vecteurs d'une tuile vaut 0,12
@@ -20,7 +20,7 @@
 // tolère (environ 34 niveaux par pixel au pire bloc, tools/bench/qualite/tuiles_panoramique.py) : aucune
 // image n'y passait par tuiles. Un panoramique sous-pixel ne se reprend pas (le réseau ne commute pas avec un
 // rééchantillonnage), et un panoramique d'un nombre entier de pas ne s'est vu sur aucun extrait : la sortie
-// d'avant n'est plus décalée.
+// d'avant ne se décale pas (TilePlan::shift_x et shift_y restent nuls).
 //
 // Exactitude (kernels/spec/span_tiles.h) : le moteur calcule toutes ses couches sur le cœur dilaté de son
 // champ réceptif ; la sortie du cœur est celle d'un calcul complet, comme toute sortie dont le champ tient
@@ -53,6 +53,8 @@
 #include "kernels/spec/span_tiles.h"
 
 namespace kirari::app::play {
+
+// --- Faits et plan d'une image ---
 
 // Pourquoi la sortie de l'image d'avant ne se reprend pas par tuiles ; None : elle se reprend. Chaque image
 // entière compte sous une raison au bilan (SpanTiles::summary).
@@ -93,6 +95,8 @@ struct TilePlan {
   int shift_y = 0;
   std::vector<std::uint8_t> core;  // grid.count() octets, non nul : à recalculer
 };
+
+// --- L'état des tuiles ---
 
 class SpanTiles {
  public:

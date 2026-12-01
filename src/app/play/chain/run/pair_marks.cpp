@@ -1,3 +1,4 @@
+// Le débogage des paires : le contrat est dans pair_marks.h.
 #include "app/play/chain/run/pair_marks.h"
 
 #include <algorithm>

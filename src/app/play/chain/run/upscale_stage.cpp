@@ -1,3 +1,5 @@
+// L'étage gpu : le contrat est dans upscale_stage.h. Ici, l'arrivée d'une image (ingestion, analyse, grille
+// de cadence, mesures et décisions de la paire : outputs) et l'écriture de chacune de ses sorties (produce).
 #include "app/play/chain/run/upscale_stage.h"
 
 #include <algorithm>
@@ -17,6 +19,9 @@
 #include "kernels/spec/warp.h"
 
 namespace kirari::app::play {
+
+// --- Arrivée d'une image ---
+
 void UpscaleStage::analyze_source(const DecodedFrame& frame) {
   if (!frame_stats_ || !setup_.live) return;
   gpu::KernelOps& ops = *setup_.backend->kernels();
@@ -34,7 +39,7 @@ void UpscaleStage::analyze_source(const DecodedFrame& frame) {
     stats_pending_.erase(stats_pending_.begin());
   }
   // Deux relectures attendent encore : la plus ancienne est abandonnée. Son image manque aux scènes ; le
-  // limiteur de flashs l'apprend (A42-18), sinon une image claire perdue effaçait deux transitions.
+  // limiteur de flashs l'apprend (A42-18), sinon une image claire perdue effacerait deux transitions.
   if (stats_pending_.size() >= gpu::kPendingReadbacks) {
     setup_.live->scenes().missed(stats_pending_.front().pts_us);
     if (stats_dropped_++ == 0)
@@ -250,7 +255,7 @@ std::expected<std::uint32_t, Refusal> UpscaleStage::outputs(const DecodedFrame& 
   // est bit à bit celle qui est affichée, ni écrite ni présentée.
   held_same_ = setup_.skip_held && runs == false && outputs_ == 1 && reuse_span_ && shown_source_;
   const int written = copy_pair_ ? 1 : held_same_ ? 0 : static_cast<int>(outputs_);
-  // Une seule entrée par paire (P2.10) : une seconde, au même identifiant, masquait le drapeau heavy.
+  // Une seule entrée par paire (P2.10) : une seconde, au même identifiant, masquerait le drapeau heavy.
   const bool free_counted = free_mode && facts.same_epoch;
   if (free_counted) expect_pair(frame.id.value, written, lead_us, free_counted, runs);
   if (free_counted) count_free(facts, written, free_grid_.starved());
@@ -275,6 +280,8 @@ std::expected<std::uint32_t, Refusal> UpscaleStage::outputs(const DecodedFrame& 
     return std::unexpected(std::move(ok.error()));
   return run_early().transform([this] { return outputs_; });  // passes RIFE sans slot (upscale_early.cpp)
 }
+
+// --- Grille libre et images sautées ---
 
 // Ce que la grille libre sait de l'instant : l'horloge maître prédite à la fin du calcul (retard vidéo mesuré
 // compris), l'écart minimal de l'écran et le temps de service mesuré, en temps de contenu.
@@ -321,6 +328,8 @@ bool UpscaleStage::passed(const DecodedFrame& frame, const DecodedFrame& next) {
   if (setup_.live) setup_.live->count_skipped();
   return true;
 }
+
+// --- Écriture des sorties ---
 
 std::expected<RingStage::Output, Refusal> UpscaleStage::produce_source(const DecodedFrame& frame,
                                                                        std::int64_t pts_us,

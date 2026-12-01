@@ -52,6 +52,8 @@
 
 namespace kirari::app::play {
 
+// --- Réglages de l'étage ---
+
 struct UpscaleSetup {
   gpu::Backend* backend = nullptr;  // vit plus longtemps que l'étage
   gpu::Engine* engine = nullptr;    // SPAN aux formes de travail ; nullptr : sans agrandissement
@@ -99,8 +101,8 @@ struct UpscaleSetup {
   // --rife-encode-all, mesure : aucune annonce au moteur de ce que sa passe précédente a encodé
   // (enqueue_rife) ; le RIFE fusionné encode alors les deux images à chaque passe.
   bool rife_encode_all = false;
-  // --rife-at-slot, mesure : les passes RIFE d'une paire forte attendent chacune le slot de leur image, comme
-  // avant les passes à l'arrivée (upscale_early.cpp). Pour mesurer le gain en ABAB.
+  // --rife-at-slot, mesure : les passes RIFE d'une paire forte attendent chacune le slot de leur image, sans
+  // les passes à l'arrivée (upscale_early.cpp). Pour mesurer leur gain en ABAB.
   bool rife_at_slot = false;
   bool span_b_ahead = false;  // avance de B pendant l'attente du premier slot, pour une comparaison
   // Réglages changés en cours de lecture (facteur RIFE, réduction, débandage) et compteurs de RIFE ;
@@ -143,6 +145,8 @@ struct UpscaleSetup {
   // Export par puits CUDA : les images de l'encodeur derrière les slots, par write_yuv ; nullptr : le ring.
   std::shared_ptr<const YuvSlots> yuv_slots;
 };
+
+// --- L'étage ---
 
 class UpscaleStage final : public RingStage {
  public:
@@ -216,10 +220,10 @@ class UpscaleStage final : public RingStage {
   std::expected<void, Refusal> drba_arrive(const DecodedFrame& frame, const gpu::IngestSpec& spec);
   // L'image sautée, gardée comme image d'avant (D3).
   void keep_skipped(const DecodedFrame& frame);
-  // La paire mesurée entre dans les compteurs (paires, coupes, dessins tenus) ; une coupe oublie le
-  // mouvement.
   // Les plans de la pré-analyse et la rafale de coupes de la paire (previous_, frame), mesurée.
   void judge_cuts(const DecodedFrame& frame, PairFacts& facts);
+  // La paire mesurée entre dans les compteurs (paires, coupes, dessins tenus) ; une coupe oublie le
+  // mouvement.
   void count_measured(const PairFacts& facts);
   // Une paire du Rapide de `written` images : la cadence de FreeRate, et le compte de « Couper
   // l'interpolation si la carte ne suit pas » (motion_cut.h). `source_only` : le Rapide l'a réduite à sa
@@ -371,7 +375,7 @@ class UpscaleStage final : public RingStage {
   // celui de la précédente).
   std::expected<void, Refusal> span_current();
   std::expected<void, Refusal> before_slot_wait(std::uint32_t output) override;
-  // Enfile le SPAN sur la voie Upscale ; la plaque et le grade restent au premier usage de la source.
+  // Enfile le SPAN sur la voie Upscale ; le grade reste au premier usage de la source.
   std::expected<void, Refusal> span_body();
   // Le tampon de SPAN de l'image arrivée, dès les mesures de sa paire (reuse_span_ connu), et non à son
   // premier SPAN : le warp de la paire prend spanned(current_) avant que span_current enfile SPAN.
@@ -600,7 +604,7 @@ class UpscaleStage final : public RingStage {
   };
   PendingMotion motion_;
   // La paire en cours se décide sur la mesure de la précédente (NL3 : aucune attente de l'hôte) ; faux au
-  // début d'un plan, après une coupe ou un saut : la mesure du milieu est alors attendue, comme avant.
+  // début d'un plan, après une coupe ou un saut : la mesure du milieu est alors attendue.
   bool motion_measured_ = false;
   std::expected<float, Refusal> read_motion(std::uint64_t ticket, const gpu::Motion& middle);
   void forget_motion();
@@ -644,7 +648,7 @@ class UpscaleStage final : public RingStage {
   std::uint32_t middle_rank_ = 0;
   bool first_middle() const { return middle_rank_ == 0; }
   // Smooth (upscale_smooth.cpp) : une tenue de smooth_hold_ sources (rife_plan.h, smooth_hold_u) fondue en un
-  // mouvement vers b (smooth_b_id_). Paires de tête (smooth_first_) : la paire va de la copie tenue vers b,
+  // mouvement vers b (smooth_b_). Paires de tête (smooth_first_) : la paire va de la copie tenue vers b,
   // lue en avance (ahead_ pour une tenue de deux sources, smooth_far_ au-delà) ; dernière paire
   // (smooth_second_) : la paire elle-même, ses instants pris au rang smooth_rank_.
   bool smooth_possible() const { return setup_.smooth_drawings && by_motion() && !drba() && interpolates(); }
@@ -689,7 +693,7 @@ class UpscaleStage final : public RingStage {
   Previous smooth_b_;
   bool smooth_far_debanded_ = false;
   SourceId frame_id_;  // l'image en tête (outputs)
-  Previous head_;      // la même, avec son pts et son époque (éclats des effets au grade avant le warp)
+  Previous head_;      // la même, avec son pts et son époque (GradedSource du grade avant le warp)
   std::optional<std::pair<SourceId, gpu::PairScores>> ahead_taken_;  // (gauche, mesures de la suivante)
   std::optional<SourceId> span_ahead_;  // SPAN de cette image déjà fait (span_smooth_b), dans span_ahead_buf_
   std::uint32_t span_ahead_buf_ = 0;

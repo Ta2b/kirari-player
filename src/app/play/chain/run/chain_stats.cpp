@@ -1,3 +1,5 @@
+// Ce que la chaîne ouverte montre d'elle-même : le contrat est dans chain_stats.h. Ici, en plus : les relevés
+// de la mémoire vidéo et du GPU, sur un fil à part qui dort quand l'OSD ne les lit pas.
 #include "app/play/chain/run/chain_stats.h"
 
 #include <algorithm>
@@ -21,6 +23,8 @@
 #include "core/utf8_path.h"
 
 namespace kirari::app::play {
+
+// --- Moteurs du cache et textes ---
 
 std::vector<EngineBadge> engine_badges(const std::filesystem::path& cache_dir,
                                        std::span<const LoadedEngine> loaded_engines) {
@@ -67,6 +71,8 @@ std::string free_status_text(const core::FreeInfo& info) {
   return text;
 }
 
+// --- Compteurs et cadences ---
+
 std::optional<std::string> ChainStats::rife() const {
   if (!interpolates_) return std::nullopt;
   const RifeCounts c = live_.counts();
@@ -101,6 +107,8 @@ std::int64_t ChainStats::output_period_us() const {
   const double rate = output_fps();
   return rate > 0.0 ? static_cast<std::int64_t>(std::llround(1e6 / rate)) : 0;
 }
+
+// --- Relevés de la mémoire et du GPU ---
 
 namespace {
 

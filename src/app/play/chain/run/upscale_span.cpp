@@ -1,5 +1,5 @@
-// L'étage gpu (upscale_stage.h) : SPAN, son tampon repris sur un dessin tenu et l'écriture de
-// l'emplacement de l'anneau. Sorti d'upscale_stage.cpp (C09-09).
+// L'étage gpu (upscale_stage.h) : SPAN, ses tuiles qui bougent, son tampon repris sur un dessin tenu, le
+// grade avant le warp et l'écriture de l'emplacement de l'anneau.
 #include <array>
 #include <bit>
 #include <chrono>
@@ -18,6 +18,9 @@
 #include "kernels/spec/resample.h"
 
 namespace kirari::app::play {
+
+// --- Tuiles qui bougent ---
+
 namespace {
 
 // Le plan des tuiles de l'image (SpanReuse::tile_plan), donné au moteur juste avant son SPAN, puis oublié.
@@ -90,14 +93,13 @@ std::uint64_t input_recipe(bool debanded, const gpu::Reduction& reduce) {
 }
 
 // Tuiles qui bougent (upscale_tiles.h) : en lecture seulement (l'export rejoue la chaîne au bit près), ni
-// TemporalFix (la mesure de la paire ne voit pas sa sortie), ni Smooth (SPAN fait en avance). La plaque de
-// décor réécrit la sortie comme le grade : les tuiles partent de la copie d'avant elle (keep_ungraded).
+// TemporalFix (la mesure de la paire ne voit pas sa sortie), ni Smooth (SPAN fait en avance).
 bool tiles_fit(const UpscaleSetup& setup) {
   const bool playing = setup.clock != nullptr && !setup.yuv_slots;
   return playing && setup.temporal_fix == nullptr && !setup.smooth_drawings;
 }
 
-// La sortie de SPAN se copie avant d'être réécrite (grade, plaque) quand la suivante peut partir de la copie.
+// La sortie de SPAN se copie avant d'être réécrite par le grade quand la suivante peut partir de la copie.
 bool keeps_ungraded(const UpscaleSetup& setup, const SpanReuse& reuse) {
   return setup.engine != nullptr && reuse.tiles.active() && reuse.ungraded_ok && tiles_fit(setup);
 }
@@ -131,7 +133,7 @@ float measure_block_px(const gpu::Tensor& span_input, const gpu::Tensor& measure
 }
 
 // La sortie d'avant telle que SPAN l'a rendue, d'où l'image se calcule par tuiles : le tampon buf de la
-// précédente, ou sa copie quand le grade avant le warp ou la plaque l'a réécrit (rewritten) ; nul sans elle.
+// précédente, ou sa copie quand le grade avant le warp l'a réécrite (rewritten) ; nul sans elle.
 const gpu::Tensor* ungraded_previous(const SpanReuse& reuse, const gpu::Tensor& previous, std::uint32_t buf,
                                      bool rewritten) {
   if (!rewritten) return &previous;
@@ -174,6 +176,8 @@ void drop_tiles(gpu::Engine& engine) {
 }
 
 }  // namespace
+
+// --- Reprise sur un dessin tenu ---
 
 namespace {
 
@@ -280,16 +284,18 @@ std::expected<bool, Refusal> UpscaleStage::reuses_span(const DecodedFrame& frame
   return reused;
 }
 
+// --- SPAN de l'image et grade avant le warp ---
+
 void UpscaleStage::pick_span_buffer() {
-  // Choisi au premier SPAN, le tampon restait celui d'il y a deux images, qui après un dessin tenu est
-  // celui de a : le premier instant de la paire mélangeait a à elle-même, warpée par le mouvement de la
+  // Choisi au premier SPAN, le tampon resterait celui d'il y a deux images, qui après un dessin tenu est
+  // celui de a : le premier instant de la paire mélangerait a à elle-même, warpée par le mouvement de la
   // paire (contours doublés, masque de RIFE en trame).
   span_of_[current_] = reuse_span_ ? span_of_[current_ ^ 1U] : span_of_[current_ ^ 1U] ^ 1U;
 }
 
 std::expected<void, Refusal> UpscaleStage::before_slot_wait(std::uint32_t output) {
   // B est sur la grille : même si tous les instants deviennent Late, late() prépare son SPAN
-  // pour la paire suivante. Le grade et la plaque restent au premier usage (span_current).
+  // pour la paire suivante. Le grade reste au premier usage (span_current).
   if (!setup_.span_b_ahead || output != 0 || intermediates_ == 0 || instants_[outputs_ - 1].t < 1.0F ||
       copy_pair_ || reuse_span_ || reuse_.check || spanned_now_ || span_body_queued_)
     return {};
@@ -395,6 +401,8 @@ bool UpscaleStage::pair_graded() const {
   return span_graded_[span_of_[current_ ^ 1U]] &&
          span_graded_[smooth_first_ ? span_ahead_buf_ : span_of_[current_]];
 }
+
+// --- Écriture de l'emplacement ---
 
 std::expected<void, Refusal> UpscaleStage::finish(const gpu::Tensor& rgb, std::uint32_t slot,
                                                   const gpu::RingWrite& sync) {

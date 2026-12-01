@@ -1,3 +1,4 @@
+// Le retrait d'un étage sur un refus pendant la lecture : le contrat est dans chain_retreat.h.
 #include "app/play/chain/run/chain_retreat.h"
 
 #include "app/play/chain/run/stage_fallback.h"
