@@ -144,8 +144,9 @@ Les mesures M1 à M4 (annexe) ont tranché quatre questions.
   qui existent (seuil 0,70 niveau) se rallument derrière TemporalFix, qui ne rend pas l'image plus « sale », et
   se mesurent sur les dialogues.
 - **Un calcul en avance à budget glissant** (`chain/plan` et `sched/`), planifié sur le coût de la chaîne
-  entière. Une file d'avance éventuelle se place avant l'interpolation seulement, en entrées de SPAN ou en
-  sorties RGB10A2, sur 2 s au plus. Jamais sur les images interpolées, qui dépendent des instants de l'écran.
+  entière. La réserve d'avance se place avant l'interpolation seulement. Non compressée, elle tient en entrées
+  de SPAN ou en sorties RGB10A2 sur 2 s au plus ; au-delà, elle est compressée sans perte par l'encodeur
+  matériel (§9, à mesurer : M6). Jamais sur les images interpolées, qui dépendent des instants de l'écran.
 - **Exécution en profondeur** (plusieurs couches par tuile en mémoire partagée ou L2) : écartée. Le gain estimé
   sur SPAN est de 15 à 25 %, sous le seuil de 25 % fixé pour engager un prototype.
 - **Premier chantier natif après les fondations** : TemporalFix. `conf_kernel` passe sur les tenseurs et la
@@ -153,11 +154,36 @@ Les mesures M1 à M4 (annexe) ont tranché quatre questions.
 - **Témoin** : GMFSS n'est pas déterministe d'une passe à l'autre (additions atomiques du splatting). Son témoin
   se juge au PSNR, les autres chaînes à l'empreinte.
 
+### 9. Points d'accroche des fonctions à venir (ajouté le 1er décembre 2026)
+
+Le plan de refonte retient des fonctions qui viendront après les fondations : rendu en avance dans une réserve
+compressée, qualité choisie d'après cette réserve, voie d'échéance isolée, secours par reprojection, grain séparé
+puis resynthétisé, travail réduit aux tuiles faciles ou changées, natif compilé à la volée, mémoire de série. La
+refonte ne les code pas. Elle leur laisse une place : chaque point d'accroche ci-dessous est une donnée ou une
+interface qui existe dès les squelettes, avec pour seule implémentation le comportement d'aujourd'hui. Pas de
+classe vide ni d'option sans usage : un point d'accroche n'entre que là où l'étape de migration touche déjà le
+code.
+
+| Point d'accroche | Où | Aujourd'hui | Plus tard |
+|---|---|---|---|
+| **Voies** : chaque nœud est mis en file sur une voie nommée, `avance` (TemporalFix, SPAN, encodage), `echeance` (interpolation, warp, composition) ou `fond` (pré-analyse, caches) | `gpu/nvidia/sched/` | des flux à priorités | partitions de SM (green contexts, M7), sans toucher aux nœuds |
+| **Image datée** : ce qui circule dans la chaîne porte son pts source, son instant cible, son échéance, son cran de qualité, ses paramètres de grain, sa carte de changements et sa provenance (calculée, relue de la réserve, relue du cache) | `chain/run/` | les champs utiles aujourd'hui ; les autres arrivent avec leur fonction | réserve, politique, secours, grain, calcul différentiel |
+| **Réserve** : `deposer(image)` et `prendre(pts)` | `chain/run/` | l'anneau actuel, sans avance | réserve compressée sans perte (NVENC/NVDEC), cache disque des génériques |
+| **Politique** : (état de la réserve, rythme du plan, coût mesuré) → chaîne, changée aux coupes seulement | `chain/plan/` | « fixe » : la chaîne choisie par l'utilisateur et les règles actuelles de l'Auto | choix par la réserve, partage netteté et fluidité par plan ; le choix manuel reste dans les réglages avancés (décision de Tatoub) |
+| **Retard** : une seule fonction décide de ce qui s'affiche quand une image rate son vsync | `chain/run/` | l'image est tenue | reprojection par le dernier flux, à la manière de l'ASW |
+| **Grain** : deux étapes de la chaîne, `grain.separer` après l'ingestion et `grain.synthese` avant l'affichage | `gpu/nvidia/io/`, `render/` | identité, aucune synthèse | sources AV1 décodées sans grain puis resynthétisées par libplacebo ; estimation pour les autres sources (M8) |
+| **Masque de travail** : tout nœud de convolution accepte une liste de tuiles à calculer | `lower/`, `gpu/nvidia/kernels/conv/` | les tuiles de SPAN, généralisées | tuiles faciles vers un réseau réduit (M5) ; calcul différentiel à la DeltaCNN |
+| **Variantes** : un réseau déclare ses crans (SPAN Performance, Équilibre, Qualité ; TemporalFix bas, moyen, haut) et ses variantes réduites | `gpu/nvidia/nets/` | les crans du menu | choisis par la politique, image par image aux coupes |
+| **Description des noyaux** : paramètres de patron (tuile, sommes, Winograd) séparés du code | `gpu/nvidia/kernels/`, `verdict/` | compilation à l'avance par architecture | compilation à la volée (NVRTC) et réglage au premier lancement, cache par identité, pour toutes les générations |
+| **Identité de média** : identité de l'épisode et empreintes de ses segments | `media/`, pré-analyse | l'identité du fichier (cache de `prepare/`) | empreinte audio des génériques (chromaprint), pré-rendu de l'épisode suivant |
+| **Fenêtre temporelle** : sa taille vient de la déclaration du réseau | `chain/run/` | la fenêtre de TemporalFix actuelle | plus d'images futures si le réseau l'accepte (à vérifier) |
+
 ## Migration
 
 0. Témoin. 1. Retrait du mort (options et chemins, bancs, règle de longueur). 2. Cette ADR. 3. Le renommage
 `gpu/ir` → `lower/`, mécanique, dans une PR à part sans autre changement, avec la CI complète (Vulkan et prepare en
-dépendent) ; puis les squelettes `gpu/nvidia/kernels/*`, `sched/`, `verdict/`, testés par la parité. 4. Un réseau par PR (TemporalFix d'abord, d'après les
+dépendent) ; puis les squelettes `gpu/nvidia/kernels/*`, `sched/`, `verdict/`, testés par la parité, avec les points
+d'accroche du §9 qu'ils touchent (voies, image datée, masque de travail). 4. Un réseau par PR (TemporalFix d'abord, d'après les
 mesures ; puis warp, SPAN, RIFE, DistilDRBA, GMFSS et GMFlow), nettoyé en entrant : code mort, doublons, commentaires. Chaque PR vise moins de 2 000
 lignes de diff, dit combien de fichiers et de lignes elle supprime, passe la parité, `rules.yml` et la CI complète.
 Le déplacement de `chain/` se fait en dernier, une fois le backend stable.
@@ -168,6 +194,8 @@ Le déplacement de `chain/` se fait en dernier, une fois le backend stable.
 - Le premier lancement sur Ada ne construit plus de moteur TensorRT dès que tous les nœuds d'une chaîne sont natifs.
 - Les autres générations ne gagnent rien en vitesse : elles gardent TensorRT, qui reste maintenu.
 - Pendant la migration, les deux arborescences coexistent ; aucune fonction ne disparaît sans mesure.
+- Les fonctions du §9 s'ajoutent chacune derrière son point d'accroche, sans déplacer le reste ; chacune attend
+  la mesure qui peut la faire tomber (M5 à M8).
 - Une option ou une clé retirée laisse un ancien `play.toml` et une ancienne ligne de commande lisibles
   (avertissement dans le journal), avec un test.
 - Chaque étape qui touche `src/core`, `src/gpu`, `src/kernels` ou `src/prepare` change l'empreinte du module
