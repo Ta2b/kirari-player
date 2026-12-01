@@ -1,3 +1,5 @@
+// Les fichiers tiers de NVIDIA d'une installation de moteur : la vérification d'un fichier déjà en place et,
+// sous Linux, trtexec tiré d'un .deb. La reprise et le téléchargement sont déclarés dans engine_install.h.
 #pragma once
 
 #include <filesystem>

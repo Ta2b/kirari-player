@@ -1,4 +1,4 @@
-// Copie d'un texte dans un champ de taille fixe de l'interface (nom de profil, chemin).
+// Copie d'un texte dans un champ de taille fixe de l'interface (chemin d'export).
 #pragma once
 
 #include <algorithm>

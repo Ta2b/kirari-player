@@ -4,7 +4,7 @@
 // chargement.
 //
 // Les hauteurs de travail essayées montent jusqu'à celle de la séquence (1080p), sur tout écran : une source
-// 1080p que la carte tient n'est plus réduite à la moitié de l'écran (A49-02). Deux familles, dans l'ordre
+// 1080p que la carte tient n'est pas réduite à la moitié de l'écran (A49-02). Trois familles, dans l'ordre
 // (choix jugé à l'œil) :
 //   1. SPAN seul, depuis le palier du niveau estimé : en montant jusqu'au premier qui ne tient pas, ou en
 //      descendant jusqu'au premier qui tient (B07-14) ;
@@ -14,9 +14,9 @@
 //   3. si SPAN + RIFE tient au plus haut palier avec des modèles plus légers que ceux de Qualité, ce palier
 //      rejoué avec ceux de Qualité (C07-03) : une carte que la table sous-estime monte de modèle.
 // Les modèles sont ceux du niveau estimé de la carte (auto_config.h : SPAN Balanced Sharp b8f64 et RIFE 4.25
-// en Qualité et Ultra, SPAN Performance Sharp et RIFE 4.22 lite en dessous), SPAN au cran Performance comme
-// l'Auto qui jouera (ADR 0007 reprise) : le FP8 si son reçu passe la porte, sinon le FP16. Sans palier SPAN
-// qui tienne, RIFE seul (SPAN coupé) est le recours. DistilDRBA n'est pas essayé (décision 8 des audits). Ici
+// en Qualité et Ultra, SPAN Performance Sharp et RIFE 4.22 lite en dessous), au cran Équilibre (FP16) comme
+// l'Auto qui jouera (candidate_settings, version 6 ci-dessous). Sans palier SPAN qui tienne, RIFE seul (SPAN
+// coupé) est le recours. DistilDRBA n'est pas essayé (décision 8 des audits). Ici
 // la recherche, pure, et le fichier des résultats ; les essais (des « kirari play » enfants,
 // auto_bench_run.h) dans le .cpp.
 #pragma once
@@ -36,9 +36,11 @@
 
 namespace kirari::app::play {
 
+// --- Versions et seuils ---
+
 // La version de calibration.toml. 2 : hauteurs jusqu'à 1080p sur tout écran, modèles du niveau en FP16. Un
 // fichier plus ancien (essais bornés à la moitié de l'écran, SPAN FP8, RIFE 4.22 lite) se relit pour le
-// tableau mais l'Auto ne le suit plus : il borne la chaîne plus bas que la carte ne tient.
+// tableau mais l'Auto ne le suit pas : il borne la chaîne plus bas que la carte ne tient.
 // 3 : le moteur et le pilote de la mesure sont notés, et un essai avec RIFE ne tient que si RIFE double
 // vraiment la cadence (A07-02) : une version 2 a pu retenir une chaîne où le Rapide avait coupé RIFE.
 // 4 : une chaîne ne tient qu'avec au plus kMaxLossPerImage de pertes par image visée (B07-02) ; une version
@@ -46,7 +48,7 @@ namespace kirari::app::play {
 // 5 : Vulkan est deux fois plus rapide (noyaux de SPAN, autotuneur, réseaux fusionnés, docs/moteurs.md) ; une
 // mesure Vulkan de version 4 borne la carte trop bas. TensorRT n'a pas changé : sa version 4 reste suivie
 // (kTensorRtCalibrationVersion).
-// 6 : SPAN FP16 pour tous les préréglages ; les temps des variantes quantifiées ne bornent plus Auto.
+// 6 : SPAN FP16 pour tous les préréglages ; les temps des variantes quantifiées ne bornent pas l'Auto.
 // 7 : RIFE Vulkan entier calculé en float, sans découpage ni warp mouvement.
 inline constexpr int kCalibrationVersion = 7;
 inline constexpr int kTensorRtCalibrationVersion = 6;
@@ -58,6 +60,8 @@ inline constexpr double kMinRifeShare = 0.95;
 // 24 i/s sur un écran à 60 Hz, les 2 % par présentation de holds (auto_bench.h) font 5 % des images, une
 // saccade par seconde. 0,5 % : au plus une image sur 200, une par dix secondes de séquence à 24 i/s.
 inline constexpr double kMaxLossPerImage = 0.005;
+
+// --- Chaînes candidates et verdict ---
 
 // Les modèles joués par les essais ; vides : ceux par défaut (SPAN Performance Sharp, RIFE 4.22 lite).
 struct CalibrationModels {
@@ -121,13 +125,15 @@ ChainCandidate best_candidate(const std::vector<CandidateTrial>& tried);
 int best_span_alone(const std::vector<CandidateTrial>& tried);
 // Les réglages d'une chaîne, sur ceux de l'utilisateur (le HDR choisi, les langues… restent) : préréglage
 // Personnalisé, et pour le reste ce que l'Auto calibré écrira (apply_preset, A07-01) : réduction Hermite,
-// SPAN de models au cran Performance, RIFE en FP16, RIFE en mode auto Instantané, ordre de SPAN en Auto,
+// SPAN de models et RIFE au cran Équilibre (FP16), RIFE en mode auto Instantané, ordre de SPAN en Auto,
 // poses gardées, « Restaurer les traits » actif (sans lui un essai SPAN sous 1080p jouerait la source sans
 // SPAN, A07-06).
 PlaySettings candidate_settings(const ChainCandidate& chain, PlaySettings base,
                                 const CalibrationModels& models = {});
 // « 720p · SPAN · RIFE (auto Instant) » ; pour le tableau et le journal.
 std::string describe(const ChainCandidate& chain);
+
+// --- Résultat de la calibration ---
 
 struct MachineCalibration;
 // Ce que la calibration a retenu, dit à l'utilisateur à sa fin : la chaîne, la cadence mesurée, ce qui a été
@@ -152,7 +158,7 @@ struct MachineCalibration {
 };
 
 // La barre de la calibration (P3.13) : l'avancement dit par calibrate_machine, plus une avance lente pendant
-// un essai qui dure (une construction de moteur), au plus 8 points : elle ne reste plus figée des minutes.
+// un essai qui dure (une construction de moteur), au plus 8 points : elle ne reste pas figée des minutes.
 float creeping_fraction(float reported, double seconds_since_change);
 // La durée annoncée avant la calibration (P3.13), en minutes : les essais, rejeux compris, et les
 // constructions de TensorRT (une par taille essayée) quand ses moteurs ne sont pas encore construits, plus
@@ -163,6 +169,8 @@ int calibration_minutes(bool builds_engines, bool laptop);
 // moitié des pertes permises par image visée, ou une cadence sous 97 % de la visée).
 bool needs_second_run(const CandidateTrial& trial);
 
+// --- Fichiers ---
+
 // Le fichier des résultats, à côté de play.toml, que calibrate_machine écrit quand plan.data est donné : un
 // par hauteur d'écran (calibration-1440p.toml, A37-10), pour qu'un écran 1440p et une télé 4K gardent
 // chacun le leur. display_height ≤ 0 : calibration.toml, l'ancien fichier unique.
@@ -172,8 +180,8 @@ std::filesystem::path calibration_file(const std::filesystem::path& data_dir, in
 std::expected<MachineCalibration, Refusal> load_calibration_at(const std::filesystem::path& data_dir,
                                                                int display_height);
 // Le dossier jetable des essais (BenchPlan::work_dir) : propre à ce lancement, sous le dossier de données de
-// l'utilisateur (A25-11 : un nom fixe dans /tmp appartenait au premier compte qui calibrait, et un dossier
-// temporaire introuvable donnait un chemin relatif au dossier courant). data_dir vide : chemin vide, et
+// l'utilisateur (A25-11 : un nom fixe dans /tmp appartiendrait au premier compte qui calibre, et un dossier
+// temporaire introuvable donnerait un chemin relatif au dossier courant). data_dir vide : chemin vide, et
 // calibrate_machine refuse.
 std::filesystem::path calibration_work_dir(const std::filesystem::path& data_dir);
 // Le clip de l'évaluation, dans le dossier des données : une version de plus change ce nom, et
@@ -197,6 +205,8 @@ std::optional<CalibratedChain> followed_chain(const MachineCalibration& calibrat
                                               const CalibrationHost& host);
 std::expected<void, Refusal> save_calibration(const std::filesystem::path& file,
                                               const MachineCalibration& calibration);
+
+// --- Recherche et essais ---
 
 // Un essai, tel que la recherche le demande : la chaîne, son rang (son dossier jetable) et s'il a droit au
 // long délai d'une première construction de moteur. calibrate_machine lance un « kirari play » enfant ; les

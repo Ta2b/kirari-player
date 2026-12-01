@@ -1,3 +1,4 @@
+// Les coupes connues des plans ; le contrat est dans cut_book.h.
 #include "app/play/chain/plan/cut_book.h"
 
 #include <algorithm>

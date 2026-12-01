@@ -86,7 +86,8 @@ class SourceGrader {
   // courante du backend. Vrai : gradé ; faux : rien à grader maintenant, l'image reste telle quelle et
   // l'écran la gradera. Refus : le backend sans read_ring, une image ou un rendu refusés ; l'étage cesse
   // alors de grader, et l'écran reprend le grade. debanded : la source a été débandée avant SPAN
-  // (KernelOps::deband), libplacebo ne la débande plus. source : l'époque et le masque des effets de l'image.
+  // (KernelOps::deband), libplacebo ne la débande pas une seconde fois. source : l'époque et le pts de
+  // l'image.
   virtual std::expected<bool, Refusal> grade(gpu::KernelOps& ops, const gpu::Tensor& rgb, bool debanded,
                                              const GradedSource& source) = 0;
 };

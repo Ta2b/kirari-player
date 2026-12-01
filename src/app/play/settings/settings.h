@@ -4,8 +4,8 @@
 //
 // Chaque réglage a sa plage ; une valeur hors plage est refusée en la nommant, jamais corrigée.
 // Un changement s'applique en direct (réglages du HDR, facteur RIFE, réduction, son,
-// statistiques) ou demande de rouvrir la chaîne à la même position (modèle, hauteur de travail,
-// RIFE sans moteur chargé) : le menu le dit avant d'appliquer.
+// statistiques), demande de rouvrir la chaîne à la même position (modèle, hauteur de travail,
+// RIFE sans moteur chargé) ou de relancer le lecteur (carte, moteurs) : le menu le dit avant d'appliquer.
 #pragma once
 
 #include <array>
@@ -35,6 +35,8 @@
 
 namespace kirari::app::play {
 
+// --- Choix et leurs noms ---
+
 // Filtre de la réduction avant SPAN (fusionnée à l'ingestion, en codes de la source) : celui des
 // profils (core/profile.h), mêmes noms dans play.toml et user.toml.
 using Downscale = core::DownscaleFilter;
@@ -46,13 +48,12 @@ std::string_view label(Downscale filter);  // « Area », pour le menu
 // Libellé lisible d'un modèle RIFE : « rife_v4.22_lite.onnx » devient « RIFE 4.22 lite ».
 std::string rife_label(const std::string& file);
 
-// Ce qui fait les images intermédiaires : RIFE (réseau, 4.25 ou 4.22 lite, avec ou sans garder les
-// poses), ou DistilDRBA (kernels/spec/distil_drba.h : un RIFE à trois images
-// entraîné à imiter DRBA, les poses gardées par le réseau lui-même, une image de retard), ou
-// GMFSS Fortuna Union seul (upscale_gmfss.cpp, TensorRT seulement ; RIFE
-// le remplace ailleurs ou sans ses graphes, pour toute la séance). Les
-// noms de l'ancien GMFSS (0.10.0) : « gmfss » se lit en RIFE, « gmfss_union » en GMFSS seul. La valeur
-// numérique n'est écrite nulle part : play.toml porte le nom.
+// Ce qui fait les images intermédiaires : RIFE (réseau, 4.25 ou 4.22 lite, avec ou sans garder les poses),
+// DistilDRBA (kernels/spec/distil_drba.h : un RIFE à trois images entraîné à imiter DRBA, les poses gardées
+// par le réseau lui-même, une image de retard) ou GMFSS Fortuna Union seul (upscale_gmfss.cpp, TensorRT
+// seulement ; RIFE le remplace ailleurs ou sans ses graphes, pour toute la séance). Les noms de l'ancien
+// GMFSS (0.10.0) : « gmfss » se lit en RIFE, « gmfss_union » en GMFSS seul. La valeur numérique n'est
+// écrite nulle part : play.toml porte le nom.
 enum class MotionEngine : std::uint8_t { Rife, DistilDrba, Apple, Gmfss };
 inline constexpr int kMotionEngineCount = 4;
 // Apple n'est conservé que pour relire les anciens play.toml (interp_retired.h).
@@ -62,8 +63,8 @@ constexpr bool offered(MotionEngine engine) {
 std::string_view name(MotionEngine engine);   // « rife », la clé de play.toml
 std::string_view label(MotionEngine engine);  // « RIFE », pour le menu
 
-// Les modèles d'interpolation que montre le menu (docs/interpolation.md), par leur nom
-// : DistilDRBA v2 lite, RIFE 4.22 lite, RIFE 4.25 et GMFSS Fortuna Union seul.
+// Les modèles d'interpolation que montre le menu (docs/interpolation.md), par leur nom : DistilDRBA v2
+// lite, RIFE 4.22 lite, RIFE 4.25 et GMFSS Fortuna Union seul.
 enum class InterpLevel : std::uint8_t { DistilDrba, Rife422Lite, Rife425, GmfssUnion };
 inline constexpr std::string_view kRife422LiteFile = "rife_v4.22_lite.onnx";
 inline constexpr std::string_view kRife425File = "rife_v4.25.onnx";
@@ -114,9 +115,9 @@ constexpr bool warp_after_span(SpanOrder order, int output_height, int max_facto
                                                                     max_factor >= kWarpAfterSpanFactor));
 }
 
-// La sortie HDR (Vidéo > Général) : Auto suit le système (HDR10 dès que l'écran en reçoit assez, host_facts.h
-// : system_hdr), Activé la prend dès que le système est en HDR, même sous le seuil de luminosité, Désactivé
-// garde le SDR gradé, comme --sdr. Section [hdr] output de play.toml.
+// La sortie HDR (Vidéo > Général) : Auto suit le système (HDR10 dès que l'écran en reçoit assez,
+// host_facts.h : system_hdr), Activé la prend dès que le système est en HDR, même sous le seuil de
+// luminosité, Désactivé garde le SDR gradé, comme --sdr. Section [hdr] output de play.toml.
 enum class HdrMode : std::uint8_t { Auto, On, Off };
 inline constexpr int kHdrModeCount = 3;
 std::string_view name(HdrMode mode);   // « auto », la clé de play.toml
@@ -156,8 +157,10 @@ inline constexpr int kPriorityCount = 3;
 inline constexpr int kAutoCapMin = 24;
 inline constexpr int kAutoCapMax = 480;
 
+// --- Défauts, rythme d'écriture et essais ---
+
 // Les réglages par défaut du grade et du look : la configuration de référence, réglée à l'œil sur
-// ses épisodes.
+// des épisodes.
 inline render::GradeSettings default_grade_values() {
   render::GradeSettings g;
   g.highlights_rtx = 1.0;
@@ -180,6 +183,8 @@ inline constexpr std::int64_t kSettingsSaveEveryUs = 1'000'000;
 // (B36-01).
 inline constexpr std::int64_t kSettingsRetryUs = 10'000'000;
 
+// Les essais de la section [experimental] ; une option de la ligne de commande en allume un pour une
+// lecture seulement (settings_options.cpp).
 struct ExperimentalSettings {
   bool sharp1_winograd = true;
   bool rife_cuda_direct = false;
@@ -194,6 +199,8 @@ struct ExperimentalSettings {
   bool effect_glow = true;
   bool operator==(const ExperimentalSettings&) const = default;
 };
+
+// --- PlaySettings ---
 
 struct PlaySettings {
   ExperimentalSettings experimental;
@@ -295,7 +302,7 @@ struct PlaySettings {
   SpanOrder span_order = SpanOrder::Auto;
   // Smooth Motion du pilote NVIDIA (RTX 40 et 50, pilote ≥ 580) : sa couche Vulkan double les
   // images présentées, au-dessus de RIFE (×3 puis ×2 : 72 → 144 images par seconde). Posé au
-  // lancement, avant l'instance Vulkan : vaut au prochain lancement.
+  // lancement, avant l'instance Vulkan : le changer relance le lecteur (change_between : Restart).
   bool smooth_motion = false;
   // Le pic visé par le grade HDR, en nits (section hdr de play.toml) ; 0 : la crête que l'écran annonce.
   int true_hdr_peak = 0;
@@ -313,10 +320,8 @@ struct PlaySettings {
   // Netteté après SPAN (render/sharpen.h), de 0 à 100 % ; 0 : l'image n'est pas touchée. En direct,
   // [picture] sharpness de play.toml.
   int sharpness = 0;
-  // À la fin de la vidéo, lire la suivante du dossier (ordre naturel des noms) ; vaut au prochain
-  // fichier. Sans effet depuis l'accueil, qui ramène à la liste.
-  // Mises à jour du lecteur (updater.h) : une notification, « notify » (Me prévenir, le défaut) ou « never »
-  // ; la fréquence « launch », « daily », « weekly ».
+  // Mises à jour du lecteur (updater.h) : une notification, « notify » (Me prévenir, le défaut) ou
+  // « never » ; la fréquence « launch », « daily », « weekly ».
   UpdateMode update_mode = UpdateMode::Notify;
   UpdateFrequency update_frequency = UpdateFrequency::Daily;
   // Langue de l'interface : « system » (le défaut, celle du système si l'interface l'a, l'anglais sinon :
@@ -326,18 +331,20 @@ struct PlaySettings {
   // Taille de l'interface en pour cent (kUiScalePercent, ui_scale.h) ; 0 : automatique, l'échelle du bureau,
   // plus grande sur un grand écran que Linux laisse à 100 %. Prise en direct.
   int ui_scale = 0;
-  // Le dossier où s'installent les moteurs téléchargés (TensorRT) et leurs téléchargements ; vide
-  // : le dossier des données de l'utilisateur. Vaut au prochain lancement ; les moteurs déjà installés ne
+  // Le dossier où s'installent les moteurs téléchargés (TensorRT) et leurs téléchargements ; vide : le
+  // dossier des données de l'utilisateur. Le changer relance le lecteur ; les moteurs déjà installés ne
   // sont pas déplacés.
   std::string engines_dir;
   // La carte graphique de la lecture (P3.16, portables à deux cartes) : son nom Vulkan ; vide, le choix de
-  // libplacebo (la carte dédiée d'abord). Vaut au prochain lancement.
+  // libplacebo (la carte dédiée d'abord). Le changer relance le lecteur.
   std::string gpu;
   // « Vitesse avant précision » (Vidéo > Général) : le moteur Vulkan garde ses sommes en float16 quand la
   // perte ne se voit pas (au-dessus de 60 dB contre le calcul en float, gpu/vulkan/backend/net_gate.h), au
-  // lieu de la règle stricte des 0,5 dB qui rendait SPAN deux fois plus lent sur une GeForce Ada. Décochée :
-  // la règle stricte (gpu::kStrictPrecision). Vaut au prochain lancement ; les moteurs se reconstruisent.
+  // lieu de la règle stricte des 0,5 dB qui rend SPAN deux fois plus lent sur une GeForce Ada. Décochée : la
+  // règle stricte (gpu::kStrictPrecision). Le changer relance le lecteur ; les moteurs se reconstruisent.
   bool fast_precision = true;
+  // À la fin de la vidéo, lire la suivante du dossier (ordre naturel des noms) ; vaut au prochain
+  // fichier. Sans effet depuis l'accueil, qui ramène à la liste.
   bool autoplay_next = true;  // l'épisode suivant du dossier à la fin, comme le README le promet (P3.84)
   int audio_delay_ms = 0;
   // Décalage des sous-titres (P3.72), de séance : z et x, ou le menu ; jamais écrit dans play.toml.
@@ -370,13 +377,13 @@ struct PlaySettings {
   // Le look de la méthode HDR anime (ADR 0012) : la LUT de base et « skin fix », fixes, et deux
   // curseurs de -100 à 100 sur les LUT de contraste et d'éclats ; 0 : la pile de référence (contraste ×7,
   // éclats ×1,5), le défaut. -100 : la LUT retirée ; 100 : son intensité doublée. Les clés look, look_mix,
-  // looks et looks_mix d'un ancien play.toml ne sont plus lues.
+  // looks et looks_mix d'un ancien play.toml sont ignorées.
   int look_contrast = 0;
   int look_highlight = 0;
   // Le blanc des surfaces en HDR, en % de celui que la pile porte (100, le défaut : vers 70 % du pic de
-  // l'écran). Clé surface_level de play.toml ; l'ancienne clé surface_white n'est plus lue. Essai du 19/11 à
-  // 60 % par défaut : tout le haut de l'image baissait d'autant, corne et halo compris (ce sont des blancs de
-  // la pile, pas des émetteurs repérés), plafonné à 360 nits ; le défaut est revenu à 100.
+  // l'écran). Clé surface_level de play.toml ; l'ancienne clé surface_white est ignorée. Un défaut à 60 %
+  // baisserait d'autant tout le haut de l'image, corne et halo compris (ce sont des blancs de la pile, pas
+  // des émetteurs repérés), plafonné vers 360 nits.
   int surface_white = 100;
   // Limiteur de flashs (P3.51) : une suite de flashs rapides (UIT-R BT.1702) plafonne le grade HDR vers
   // 250 nits pendant une seconde. Coupé, les flashs gardent toute leur lumière.
@@ -398,6 +405,8 @@ struct PlaySettings {
   StatsSettings stats;
   friend bool operator==(const PlaySettings&, const PlaySettings&) = default;
 };
+
+// --- Plages et lectures dérivées ---
 
 // Le choix reste enregistré quand un autre moteur est sélectionné.
 inline bool smooth_drawings_requested(const PlaySettings& s) {
@@ -457,6 +466,8 @@ inline bool rife_motion_reduced(const WorkSize& work, bool at_720p) {
   return at_720p && work.height > kRifeMotionHeight;
 }
 
+// --- Validation, play.toml et options ---
+
 // Refuse (FieldOutOfRange) le premier réglage hors plage, en le nommant.
 std::expected<PlaySettings, Refusal> validate(const PlaySettings& settings);
 
@@ -512,6 +523,8 @@ PlaySettings settings_to_save(const PlaySettings& running, const PlaySettings& f
                               const PlaySettings& started, const PlayOptions& options);
 // Les options de lecture qui en découlent (modèle, hauteur, RIFE, HDR).
 PlayOptions options_for(const PlayOptions& options, const PlaySettings& settings);
+
+// --- Coût d'un changement ---
 
 // Ce qu'un changement de réglages demande : rien, en direct, rouvrir la vidéo au même endroit, ou relancer le
 // lecteur sur la vidéo au même endroit (la carte, le dossier ou la précision des moteurs, Smooth Motion :

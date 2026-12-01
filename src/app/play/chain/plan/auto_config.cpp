@@ -1,3 +1,5 @@
+// La configuration automatique : le contrat est dans auto_config.h ; ici les tables des tranches (paliers de
+// travail, plafonds, multiplicateurs) et la chaîne que chaque préréglage écrit.
 #include "app/play/chain/plan/auto_config.h"
 
 #include <algorithm>
@@ -13,6 +15,8 @@
 
 namespace kirari::app::play {
 namespace {
+
+// --- Noms des préréglages et des priorités ---
 
 struct PresetName {
   Preset preset;
@@ -39,6 +43,8 @@ constexpr std::array<PriorityName, kPriorityCount> kPriorities{{
     {Priority::Balance, "balance", "Balance"},
     {Priority::Image, "image", "Image"},
 }};
+
+// --- Tables des tranches ---
 
 // Les résolutions de travail proposées par le menu, de la plus petite à la plus grande.
 constexpr std::array<int, 5> kWorkHeights{480, 540, 720, 900, 1080};
@@ -80,6 +86,8 @@ constexpr bool keeps_source(Tier level) {
 }
 // Le plus grand multiplicateur ×k du mode auto.
 constexpr std::array<int, kTierCount> kFactorCap{0, 2, 3, 4, 4};
+
+// --- Chaîne d'une tranche ---
 
 // Le modèle du niveau (RIFE 4.22 lite, ou 4.25 pour Qualité et Ultra), ou en Auto le modèle plus fin
 // que la machine a exploré quand il tient aussi.
@@ -132,7 +140,7 @@ int level_work_height(Tier level, Priority priority, int display_height) {
 // budget du niveau : 14,25 ms pour 41,7 ms par image) ne tient plus à 60 i/s, où l'image n'a que 16,7 ms : la
 // hauteur descend au plus haut palier de heights dont le débit de pixels reste sous celui de la mesure, avec
 // kRateMargin de marge. 30 i/s (29,97 du NTSC) garde ainsi la hauteur mesurée : 25 % de pixels par seconde en
-// plus, que la marge des essais couvre (à confirmer sur la RTX, voir la PR) ; 50 et 60 i/s descendent de
+// plus, que la marge des essais couvre (à confirmer sur une RTX) ; 50 et 60 i/s descendent de
 // 1080p à 720p. Cadence inconnue (0) : 24 i/s, rien ne change.
 constexpr double kRateMargin = 1.25;
 int height_for_rate(int height, double fps, std::span<const int> heights) {
@@ -151,6 +159,8 @@ int height_for_rate(int height, double fps, std::span<const int> heights) {
 int wanted_factor(double display_hz, double fps) {
   return static_cast<int>(std::floor((display_hz / fps) + 0.01));
 }
+
+// --- Auto calibré ---
 
 // Le palier de la calibration juste sous height ; le plus bas s'il n'y en a pas (C07-01 : jamais au-dessus).
 int calibration_step_below(int height) {
@@ -201,6 +211,8 @@ void follow_calibration(PlaySettings& out, Priority priority, const CalibratedCh
 
 }  // namespace
 
+// --- Modèles des niveaux et noms ---
+
 std::string_view level_span_model(Tier level, bool span_fp8) {
   return keeps_source(level) || span_fp8 ? kQualitySpanModel : std::string_view{};
 }
@@ -232,6 +244,8 @@ std::optional<Priority> priority_from_key(std::string_view text) {
   }
   return std::nullopt;
 }
+
+// --- Préréglage appliqué ---
 
 std::optional<Tier> chain_level(Preset preset, Tier detected) {
   switch (preset) {
@@ -320,6 +334,8 @@ PlaySettings apply_preset(const PlaySettings& settings, const Machine& machine,
     follow_calibration(out, settings.priority, *machine.calibrated, source);
   return out;
 }
+
+// --- Bascule en Personnalisé et changement d'écran ---
 
 namespace {
 

@@ -1,3 +1,5 @@
+// L'inscription du lecteur (interface dans default_player.h) : fiche .desktop et xdg-mime sous Linux,
+// registre de l'utilisateur sous Windows, et la question « est-il le lecteur par défaut ? » posée sur un fil.
 #include "app/play/system/default_player.h"
 
 #include <algorithm>
@@ -50,6 +52,8 @@
 namespace kirari::app::play {
 namespace {
 
+// --- Types vidéo et textes du .desktop ---
+
 // Les conteneurs vidéo courants, tous lus par FFmpeg. AVI a deux noms dans shared-mime-info.
 constexpr std::array<std::string_view, 16> kMimeTypes{
     "video/x-matroska", "video/webm",      "video/mp4",          "video/x-m4v",
@@ -57,8 +61,7 @@ constexpr std::array<std::string_view, 16> kMimeTypes{
     "video/mp2t",       "video/x-flv",     "video/x-ms-wmv",     "video/ogg",
     "video/3gpp",       "video/x-ogm+ogg", "video/x-theora+ogg", "video/x-ms-asf"};
 // La seule table des extensions vidéo (P3.85) : inscription, épisodes, fichiers glissés, boîte « Ouvrir ».
-// .ogm (type x-ogm+ogg déclaré), .vob, .asf et .divx : d'anciens fichiers d'anime que FFmpeg lit et que la
-// boîte « Ouvrir une vidéo » et « Ouvrir avec » refusaient (B19-10).
+// .ogm (type x-ogm+ogg déclaré), .vob, .asf et .divx : d'anciens fichiers d'anime que FFmpeg lit (B19-10).
 constexpr std::array<std::string_view, 19> kExtensions{
     ".mkv", ".webm", ".mp4", ".m4v", ".mov", ".avi", ".mpg", ".mpeg", ".ts",  ".m2ts",
     ".mts", ".flv",  ".wmv", ".ogv", ".3gp", ".ogm", ".vob", ".asf",  ".divx"};
@@ -101,6 +104,8 @@ std::string_view file_name(std::string_view windows_path) {
   for (const std::string_view mime : kMimeTypes) text += std::format(" {}", mime);
   return text;
 }
+
+// --- Registre et cache des types ---
 
 #if defined(_WIN32)
 
@@ -173,6 +178,8 @@ void refresh_desktop_database(const std::filesystem::path& dir) {
 #endif
 
 }  // namespace
+
+// --- Fiche .desktop, icône et clés du registre ---
 
 std::span<const std::string_view> video_mime_types() {
   return kMimeTypes;
@@ -316,9 +323,8 @@ bool names_other_live_launcher(const std::string& current, const std::string& wa
 #endif
 
 #if defined(_WIN32)
-// L'exécutable que nomme une commande du registre (« "C:\\x\\kirari.exe" "%1" » ou sans guillemets)
-// existe-t-il
-// ?
+// L'exécutable que nomme une commande du registre (« "C:\\x\\kirari.exe" "%1" », ou sans guillemets)
+// existe-t-il ?
 bool names_other_live_executable(const std::string& command) {
   if (command.empty()) return false;
   std::string executable;
@@ -379,16 +385,18 @@ std::vector<RegistryValue> registry_shared_values() {
   return values;
 }
 
+// --- Inscription et retrait ---
+
 namespace {
-// P4.11 : xdg-mime ne se lance qu'une fois par processus (et après une inscription ou un retrait), plus à
-// chaque ouverture de chaîne, « Appliquer » ou épisode.
+// P4.11 : xdg-mime ne se lance pas à chaque ouverture de chaîne, « Appliquer » ou épisode : la réponse est
+// gardée kDefaultFresh (B19-09) et oubliée après une inscription ou un retrait.
 // A19-04 : la question part sur un fil à elle (xdg-mime peut prendre 10 s, deux fois) ; tant qu'elle n'a
 // pas de réponse, le lecteur n'est pas dit « par défaut ». generation écarte la réponse d'une question
 // posée avant une inscription ou un retrait.
 std::mutex g_default_mutex;           // NOLINT(cppcoreguidelines-avoid-non-const-global-variables)
 std::optional<bool> g_default_known;  // NOLINT(cppcoreguidelines-avoid-non-const-global-variables)
 // Quand elle a été posée : la réponse se repose après ce délai (B19-09). Sous Windows, le réglage se change
-// dans la page des paramètres du système, après le clic ; la valeur gardée toute la séance restait fausse.
+// dans la page des paramètres du système, après le clic ; gardée toute la séance, la valeur resterait fausse.
 std::chrono::steady_clock::time_point
     g_default_known_at;  // NOLINT(cppcoreguidelines-avoid-non-const-global-variables)
 constexpr std::chrono::seconds kDefaultFresh{20};
@@ -565,6 +573,8 @@ std::expected<std::string, Refusal> default_once_registered([[maybe_unused]] con
 #endif
 }
 
+// --- Lecteur par défaut ? ---
+
 bool default_handler_is_kirari(std::string_view query_output) {
   while (!query_output.empty() &&
          (query_output.back() == '\n' || query_output.back() == '\r' || query_output.back() == ' '))
@@ -664,7 +674,7 @@ bool is_default_player(const PlayerPlace& place) {
     g_default_asking = true;
     const std::uint64_t generation = g_default_generation;
     // Par start_thread, gardé par abandon_thread : la question (xdg-mime, 10 s au plus, deux fois) ne retient
-    // pas la sortie et n'est plus un thread détaché hors de core/thread.h (B30-03, B33-08).
+    // pas la sortie et n'est pas un thread détaché hors de core/thread.h (B30-03, B33-08).
     const auto finished = std::make_shared<std::atomic<bool>>(false);
     auto started =
         start_thread("default-player", ThreadReport([](const Refusal&) {}),
@@ -695,10 +705,12 @@ bool is_default_player(const PlayerPlace& place) {
   return stale_answer;
 }
 
+// --- Console et sortie ---
+
 void leave_lone_console() {
 #ifdef _WIN32
-  // kirari.exe est une application fenêtrée : un double clic n'ouvre plus de console (elle apparaissait un
-  // instant puis se refermait, le lecteur semblait s'ouvrir deux fois). Lancé d'un terminal, le lecteur
+  // kirari.exe est une application fenêtrée : un double clic n'ouvre pas de console (une console qui
+  // apparaît un instant puis se referme ferait croire à deux ouvertures). Lancé d'un terminal, le lecteur
   // écrit dans la console de ce terminal ; une sortie redirigée (tube, fichier) reste la sienne.
   const auto missing = [](DWORD which) {
     const HANDLE handle = GetStdHandle(which);

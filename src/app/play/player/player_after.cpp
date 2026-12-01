@@ -1,3 +1,4 @@
+// Ce qui fait rouvrir la chaîne après sa boucle : le contrat est dans player_after.h.
 #include "app/play/player/player_after.h"
 
 #include <chrono>
@@ -40,7 +41,7 @@ void plan_follow_up(Player& p, Chain& chain, const Session& session, const Growi
     }
   }
   // B13-10, B29-08, B31-12 : l'attente du fichier qui grandit et le parcours du dossier se font hors du
-  // thread de la fenêtre, pompée, et bornés (un NAS lent ou muet ne la gèle plus).
+  // thread de la fenêtre, pompée, et bornés (un NAS lent ou muet ne la gèle pas).
   if (!chain.reopen && !failure && !session.quit_asked() &&
       run_pumped_for<bool>("growing-file", kFolderIoLimit, true, [file = p.options.file, opened_file] {
         return opened_file.grew(file);

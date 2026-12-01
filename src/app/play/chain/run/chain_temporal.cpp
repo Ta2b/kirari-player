@@ -40,6 +40,8 @@ constexpr int kTemporalFixLooseWidth = 8;
 // La fenêtre fusionnée : quatre petits moteurs à forme fixe (blocs et tête, lots de six).
 constexpr double kTemporalFixFusedFirstBuildS = 40.0;
 
+// --- Version fusionnée ---
+
 enum class FusedLoad : std::uint8_t { Loaded, Declined, Stopped, Closed };
 
 // Les deux moteurs fusionnés, l'encodeur puis la fenêtre. Declined : la raison au journal (retenue pour la
@@ -112,6 +114,8 @@ FusedLoad load_fused(Player& p, const gpu::BackendInit& init, ChainEngines& c,
   return FusedLoad::Loaded;
 }
 
+// --- Graphe à cache de l'encodeur ---
+
 // Le graphe à cache de l'encodeur (ou, whole, le graphe en un morceau), construit puis chargé ; refused dit
 // un refus et rend la lecture sans la stabilisation.
 using TemporalLoad = std::expected<bool, StageFailure>;
@@ -172,6 +176,8 @@ TemporalLoad load_graph(Player& p, const gpu::BackendInit& init, ChainEngines& c
 }
 
 }  // namespace
+
+// --- Chargement de l'étage ---
 
 std::vector<std::filesystem::path> temporal_fix_dirs(const PlayerPaths& paths) {
   return {paths.models / kTemporalFixDir};

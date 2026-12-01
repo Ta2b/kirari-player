@@ -1,3 +1,4 @@
+// Les onglets Général > Application, Général > Statistiques et Vidéo > Général (settings_pages.h).
 #include "app/play/ui/menu/settings_pages.h"
 
 #include <algorithm>
@@ -23,11 +24,13 @@ using panel::kWarn;
 using panel::note;
 using panel::section;
 
+// --- Encadrés de Vidéo > Général ---
+
 namespace {
 
 // Vidéo > Général : le niveau, d'Économe à Ultra, refait la chaîne (réduction, SPAN, interpolation) pour
-// cette machine, cet écran et cette vidéo (auto_config.h : apply_preset). Auto prend le niveau de la machine
-// ; un réglage fait à la main ailleurs passe en Personnalisé, montré seulement quand il est en cours.
+// cette machine, cet écran et cette vidéo (auto_config.h : apply_preset). Auto prend le niveau de la
+// machine ; un réglage fait à la main ailleurs passe en Personnalisé, montré seulement quand il est en cours.
 void preset_section(PlaySettings& d, const SettingsChoices& choices) {
   section(i18n::tr("Preset"));
   const auto detected = static_cast<Tier>(std::clamp(choices.machine_tier, 0, kTierCount - 1));
@@ -80,6 +83,8 @@ void fps_section(PlaySettings& d) {
 }
 
 }  // namespace
+
+// --- Général ---
 
 void application_page(PlaySettings& d, const SettingsChoices& choices, UpdateNote& updates,
                       SystemNote& system, std::vector<Input>& actions) {
@@ -141,7 +146,7 @@ bool reset_section(PlaySettings& draft) {
 void statistics_page(PlaySettings& d) {
   section(i18n::tr("On-screen statistics"));
   ImGui::Checkbox(i18n::tr("All statistics (Tab)"), &d.stats.all);
-  // Toutes cochée, le détail ne sert plus : grisé, deux cases par ligne.
+  // « Toutes les statistiques » cochée, le détail ne sert pas : grisé, deux cases par ligne.
   ImGui::BeginDisabled(d.stats.all);
   if (panel::begin_grid("##stats")) {
     const std::array<std::pair<const char*, bool*>, 7> boxes{{{i18n::tr("Pipeline"), &d.stats.chain},
@@ -165,6 +170,8 @@ void statistics_page(PlaySettings& d) {
              i18n::tr("Each pair judged a held drawing (blue) or a scene cut (red) tints the screen for a "
                       "moment and goes to kirari.log. This session only."));
 }
+
+// --- Vidéo > Général ---
 
 void video_general_page(PlaySettings& d, const SettingsChoices& choices, std::vector<Input>& actions,
                         std::optional<core::EngineId>& engine_draft) {

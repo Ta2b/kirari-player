@@ -24,8 +24,8 @@ std::string windows_quoted(const std::string& argument);
 
 // Le programme que la relance lance : dans un AppImage (appimage : la variable APPIMAGE de son lanceur, vide
 // ailleurs), le fichier .AppImage lui-même, pas l'exécutable monté. close_on_exec_all ferme aussi le
-// descripteur par lequel le lanceur garde l'image montée : à l'execv, le montage disparaît, et le lecteur
-// relancé n'y trouvait plus ses bibliothèques ; il se fermait sans se rouvrir.
+// descripteur par lequel le lanceur garde l'image montée : à l'execv, le montage disparaît, et un exécutable
+// monté relancé n'y trouverait plus ses bibliothèques ; il se fermerait sans se rouvrir.
 std::filesystem::path relaunch_program(const std::filesystem::path& executable, std::string_view appimage);
 
 // Linux : la variable APPIMAGE, posée par le lanceur d'un AppImage ; vide ailleurs.

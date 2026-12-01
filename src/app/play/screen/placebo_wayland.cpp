@@ -1,3 +1,5 @@
+// Le retour wp_presentation (interface dans placebo_wayland.h) : écouteurs du protocole et lecture non
+// bloquante de notre file ; sans wayland-client à la compilation, aucune source.
 #include "app/play/screen/placebo_wayland.h"
 
 #include <format>
@@ -16,6 +18,8 @@
 #endif
 
 namespace kirari::app::play {
+
+// --- Horodatages de <stats>.screen.tsv ---
 
 ScreenStamp stamp_of(std::uint64_t seq, std::uint32_t sec_hi, std::uint32_t sec_lo, std::uint32_t nsec,
                      std::uint32_t refresh_ns, std::uint32_t seq_hi, std::uint32_t seq_lo,
@@ -37,6 +41,8 @@ std::string screen_stamp_line(const ScreenStamp& s) {
 }
 
 #ifdef KIRARI_WITH_WAYLAND_PRESENTATION
+
+// --- Connexion Wayland ---
 
 struct WaylandPresentation::State {
   struct Pending {
@@ -189,6 +195,8 @@ void WaylandPresentation::read(std::vector<WaylandDone>& out) {
 }
 
 #else
+
+// --- Sans wayland-client ---
 
 struct WaylandPresentation::State {};
 

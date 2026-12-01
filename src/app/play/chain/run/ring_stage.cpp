@@ -1,3 +1,4 @@
+// Le thread gpu de la tranche verticale : le contrat est dans ring_stage.h.
 #include "app/play/chain/run/ring_stage.h"
 
 #include <algorithm>
@@ -14,6 +15,8 @@
 #include "core/trace.h"
 
 namespace kirari::app::play {
+
+// --- Cycle de vie et entrée ---
 
 RingStage::RingStage(VideoStageInit init, std::uint32_t slots, std::uint32_t generation,
                      std::size_t extra_frames)
@@ -51,6 +54,8 @@ bool RingStage::try_push(DecodedFrame&& frame) {
   }
   return true;
 }
+
+// --- Boucle du thread ---
 
 void RingStage::run(const std::stop_token& stop, const ThreadReport& report) {
   while (true) {
@@ -108,6 +113,8 @@ void RingStage::run(const std::stop_token& stop, const ThreadReport& report) {
     emit(report);
   }
 }
+
+// --- Émission vers le ring ---
 
 void RingStage::fail(const ThreadReport& report, const Refusal& refusal) {
   failed_ = true;  // une image refusée arrête la vidéo : l'OSD le dit, main arrête la lecture

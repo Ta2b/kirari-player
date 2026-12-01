@@ -1,3 +1,5 @@
+// Travaux pompés : le contrat est dans pumped_task.h ; ici, le registre des threads abandonnés et l'attente
+// fenêtre cachée après la croix.
 #include "app/play/player/pumped_task.h"
 
 #include <algorithm>

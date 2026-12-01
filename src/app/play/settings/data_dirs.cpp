@@ -1,3 +1,5 @@
+// Les dossiers des données : dossier local, déplacements depuis une version d'avant et purges au
+// lancement ; le contrat est dans data_dirs.h.
 #include "app/play/settings/data_dirs.h"
 
 #include <algorithm>
@@ -21,6 +23,8 @@
 #endif
 
 namespace kirari::app::play {
+
+// --- Dossier local des données lourdes ---
 
 namespace {
 
@@ -92,6 +96,8 @@ std::filesystem::path local_data(const std::filesystem::path& roaming,
 #endif
   return roaming;
 }
+
+// --- Déplacements vers le dossier local et le cache ---
 
 namespace {
 
@@ -173,7 +179,7 @@ int move_entries(const std::filesystem::path& from, const std::filesystem::path&
 }
 
 // B36-08 : le journal, ses parts et les séances gardées (main.cpp), les minidumps et la séquence du banc se
-// refont ou se jettent : ils ne voyagent plus avec le profil itinérant.
+// refont ou se jettent : ils ne voyagent pas avec le profil itinérant.
 constexpr std::array<std::string_view, 14> kDiagnostics{
     "kirari.log",     "kirari.log.1",   "kirari.log.2",   "kirari.log.3",     "kirari.1.log",
     "kirari.1.log.1", "kirari.1.log.2", "kirari.1.log.3", "kirari.2.log",     "kirari.2.log.1",
@@ -207,6 +213,8 @@ std::filesystem::path cache_data([[maybe_unused]] const std::filesystem::path& h
   return heavy;
 #endif
 }
+
+// --- Purges au lancement ---
 
 int purge_misplaced(const std::filesystem::path& shared,
                     const std::function<void(const std::string&)>& said) {

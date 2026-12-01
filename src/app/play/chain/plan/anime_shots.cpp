@@ -1,3 +1,4 @@
+// La méthode « HDR anime » par plan ; le contrat est dans anime_shots.h.
 #include "app/play/chain/plan/anime_shots.h"
 
 #include <algorithm>

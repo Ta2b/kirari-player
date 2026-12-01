@@ -31,15 +31,13 @@ std::vector<EngineBadge> engine_badges(const std::filesystem::path& cache_dir,
 
 // Le multiplicateur en centièmes (250) écrit à la française : « 2,5 », « 3,75 », « 4 ».
 std::string auto_factor_text(int centi);
-// Le palier du mode Auto et sa raison : « Auto ×3,5 (84 i/s) · plafond écran ×6 · prédit ×4 · limite GPU 78 %
-// · scène lourde · dernier changement : scène allégée ».
-// Le mode Rapide indique sa cadence planifiée à part de la cadence affichée.
+// L'état du mode Rapide : sa cadence planifiée, à part de la cadence affichée, puis la limite GPU, l'écart de
+// service, la pression et les images perdues.
 std::string free_status_text(const core::FreeInfo& info);
-// Rapide à pas constant : N, l'échelle mesurée, le budget, les pertes.
 
-// Mesures de la chaîne pour l'OSD. interpolation : rien sans interpolation ; sinon son moteur,
-// « RIFE » ou « flux optique », en tête de la ligne des compteurs. source_fps : images par
-// seconde de la source (0 : inconnues).
+// Mesures de la chaîne pour l'OSD. interpolates faux : aucune ligne des compteurs ; engine, le moteur
+// d'interpolation (ChainEngines::motion_name), en tête de cette ligne. source_fps : images par seconde de
+// la source (0 : inconnues).
 class ChainStats final : public StatsSource {
  public:
   ChainStats(const LiveSettings& live, gpu::KernelOps& kernels, bool interpolates, std::string engine,

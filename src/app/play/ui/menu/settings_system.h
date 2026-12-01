@@ -1,5 +1,7 @@
-// L'onglet Système du menu des paramètres : le lecteur inscrit auprès du système, pour paraître
-// dans « Ouvrir avec » et devenir le lecteur des vidéos (default_player.h).
+// Général > Application du menu des paramètres : la langue et la taille de l'interface, les mises à jour,
+// le lecteur inscrit auprès du système pour paraître dans « Ouvrir avec » et devenir le lecteur des vidéos
+// (default_player.h), « Signaler un problème » ; et la préparation du mode Performance de SPAN
+// (Vidéo > Général > Avancé).
 #pragma once
 
 #include <chrono>

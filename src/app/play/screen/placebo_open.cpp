@@ -47,6 +47,8 @@
 namespace kirari::app::play {
 namespace {
 
+// --- Swapchain, fenêtre et journal de libplacebo ---
+
 // --swap-mode (cadence_watch.h) : relaxed est le FIFO relâché, qui présente tout de suite une image en
 // retard.
 VkPresentModeKHR vk_present_mode(SwapMode mode, spdlog::logger& channel) {
@@ -75,8 +77,8 @@ void fit_display_scale(spdlog::logger& log, SDL_Window* window, int width, int h
 }
 
 // A10-01 : un même message redit sans fin (une acquisition qui échoue à chaque tour) s'écrit une fois, puis
-// son compte toutes les kRepeatSummaryUs ou au message suivant ; le journal ne se remplit plus de mille
-// lignes par seconde.
+// son compte toutes les kRepeatSummaryUs ou au message suivant, plutôt que mille lignes par seconde au
+// journal.
 constexpr std::int64_t kRepeatSummaryUs = 10'000'000;
 struct RepeatedLog {
   std::mutex mutex;
@@ -109,6 +111,8 @@ void placebo_log(void* priv, pl_log_level level, const char* message) {
     log->warn("libplacebo : {}", message);
   }
 }
+
+// --- Files et fonctionnalités de l'appareil ---
 
 // Les files de libplacebo se verrouillent par ses fonctions : le backend Vulkan, qui adopte
 // l'appareil, soumet sous ce verrou quand il n'a pas de file à lui (engine_queue).
@@ -289,6 +293,8 @@ constexpr std::array<const char*, 16> kOptionalExtensions{
     VK_KHR_VIDEO_ENCODE_H265_EXTENSION_NAME,   VK_KHR_VIDEO_ENCODE_AV1_EXTENSION_NAME,
     VK_KHR_VIDEO_MAINTENANCE_1_EXTENSION_NAME, VK_KHR_VIDEO_MAINTENANCE_2_EXTENSION_NAME};
 
+// --- Choix de la carte ---
+
 // B37-01 : sur un poste à deux cartes (portable RTX + iGPU : Optimus, PRIME), libplacebo prend la première
 // que le système lui donne, souvent l'iGPU, et TensorRT refuse alors la carte. Sans carte demandée, la carte
 // NVIDIA RTX discrète est préférée ; seulement quand une autre carte existe, un poste à une carte ne change
@@ -325,6 +331,8 @@ const char* pick_device(const ScreenOptions& options, ScreenImpl& impl) {
   impl.channel->info("plusieurs cartes : la carte NVIDIA RTX « {} » est préférée", impl.device_choice);
   return impl.device_choice.c_str();
 }
+
+// --- Garde de la présentation ---
 
 // present-stall.txt, à côté du cache des shaders : un fichier de ce poste, qui se perd sans dommage (le garde
 // le récrit au blocage suivant).
@@ -380,6 +388,8 @@ void override_swapchain_depth(pl_vulkan_swapchain_params& sw_params, spdlog::log
   }
 }
 
+// --- Description de l'appareil ---
+
 GpuDevice describe_device(pl_vulkan vk, const VulkanDevice& description) {
   GpuDevice device{.api = GpuApi::Vulkan, .name = "Vulkan (libplacebo)"};
   for (std::size_t i = 0; i < device.uuid.size(); ++i) device.uuid[i] = vk->gpu->uuid[i];
@@ -406,6 +416,8 @@ GpuDevice describe_device(pl_vulkan vk, const VulkanDevice& description) {
 
 }  // namespace
 
+// --- Smooth Motion ---
+
 namespace {
 // Smooth Motion : le chargeur Vulkan lit la variable à la création de l'instance ; le thread main est encore
 // seul à toucher l'environnement à ce moment. B34-06 : c'est la voie du pilote Linux ; sous Windows, Smooth
@@ -425,8 +437,10 @@ void request_smooth_motion(spdlog::logger& log) {
 #endif
 }
 
+// --- Fermeture ---
+
 // Le profil GPU d'une passe à la fermeture : médiane et p95 en temps linéaire (C10-07 : le tri complet de
-// réservoirs de 2^20 échantillons pesait sur le temps de fermeture, sous la garde des 60 s).
+// réservoirs de 2^20 échantillons pèserait sur le temps de fermeture, sous la garde des 60 s).
 void log_gpu_profile(spdlog::logger& channel, std::string_view what,
                      core::SampleReservoir<std::uint32_t>& samples) {
   if (samples.empty()) return;
@@ -504,6 +518,8 @@ PlaceboScreen::Impl::~Impl() {
                                          .count());
 }
 
+// --- Ouverture ---
+
 // NOLINTNEXTLINE(readability-function-size)
 std::expected<std::unique_ptr<PlaceboScreen>, Refusal> PlaceboScreen::open(const ScreenOptions& options) {
   auto impl = std::make_unique<Impl>();
@@ -527,9 +543,9 @@ std::expected<std::unique_ptr<PlaceboScreen>, Refusal> PlaceboScreen::open(const
   // Hors écran : rien n'est jamais présenté, la fenêtre (qui porte la surface Vulkan) reste cachée.
   if (options.offscreen) flags = (flags & ~SDL_WINDOW_FULLSCREEN) | SDL_WINDOW_HIDDEN;
 #ifdef _WIN32
-  // Windows montre la fenêtre dès sa création : pendant l'ouverture de Vulkan (une à deux secondes), on
-  // voyait une fenêtre vide, puis, après la mise à l'échelle du bureau (fit_display_scale), l'ancienne image
-  // dans un coin. Elle reste cachée jusqu'à ce que la swapchain ait sa taille, à la fin de l'ouverture.
+  // Windows montre la fenêtre dès sa création : elle resterait vide pendant l'ouverture de Vulkan (une à
+  // deux secondes), puis montrerait, après la mise à l'échelle du bureau (fit_display_scale), l'ancienne
+  // image dans un coin. Elle reste cachée jusqu'à ce que la swapchain ait sa taille, à la fin de l'ouverture.
   const bool show_when_ready = !options.offscreen && !options.hidden;
   if (show_when_ready) flags |= SDL_WINDOW_HIDDEN;
 #endif
@@ -631,7 +647,7 @@ std::expected<std::unique_ptr<PlaceboScreen>, Refusal> PlaceboScreen::open(const
                         kRingHandle == PL_HANDLE_FD ? "fd" : "HANDLE NT");
   }
 
-  // Le niveau de retour de présentation (present_level.h) : à --present=open, la swapchain d'aujourd'hui.
+  // Le niveau de retour de présentation (present_level.h) : à --present=open, la swapchain ordinaire.
   impl->present_caps =
       present == PresentWanted::Open ? PresentCaps{} : read_present_caps(impl->vk, impl->surface);
   // wp_presentation (placebo_wayland.h), seulement s'il peut servir.
@@ -702,6 +718,8 @@ std::expected<std::unique_ptr<PlaceboScreen>, Refusal> PlaceboScreen::open(const
 #endif
   return std::unique_ptr<PlaceboScreen>(new PlaceboScreen(std::move(impl)));
 }
+
+// --- Ce que l'appareil sait faire ---
 
 int PlaceboScreen::swapchain_depth() const {
   const int depth = impl_->swapchain != nullptr ? pl_swapchain_latency(impl_->swapchain) : 0;

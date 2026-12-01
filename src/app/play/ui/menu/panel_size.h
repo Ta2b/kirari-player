@@ -1,8 +1,7 @@
-#pragma once
-
 // La place du menu des réglages, gardée en parts de la place que la fenêtre lui laisse plutôt qu'en pixels :
 // le menu suit la fenêtre quand elle change de taille, et une taille tirée aux bords ou une position où on
 // l'a déplacé devient une nouvelle part.
+#pragma once
 
 namespace kirari::app::play {
 

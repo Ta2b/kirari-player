@@ -1,3 +1,5 @@
+// Le connecteur d'un écran sous Wayland (interface dans wayland_output.h) ; sans wayland-client à la
+// compilation, aucun connecteur.
 #include "app/play/screen/wayland_output.h"
 
 #include <format>

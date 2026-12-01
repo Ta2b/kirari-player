@@ -1,3 +1,4 @@
+// Petits pas de play() : le contrat et les références sont dans player_machine.h.
 #include "app/play/player/player_machine.h"
 
 #include <chrono>

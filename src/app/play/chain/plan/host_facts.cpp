@@ -1,3 +1,5 @@
+// Les faits du poste et de l'écran ; le contrat est dans host_facts.h. Sous Windows, la configuration
+// d'affichage (QueryDisplayConfig) donne le mode exact de l'écran et le HDR que SDL ne voit pas toujours.
 #include "app/play/chain/plan/host_facts.h"
 
 #include <algorithm>
@@ -22,6 +24,8 @@
 #endif
 
 namespace kirari::app::play {
+
+// --- Configuration d'affichage de Windows ---
 
 #if defined(_WIN32)
 namespace {
@@ -118,6 +122,8 @@ std::optional<WindowsMode> windows_mode(SDL_Window* window) {
 }  // namespace
 #endif
 
+// --- Mode et fréquence de l'écran ---
+
 // Période de rafraîchissement de l'écran de la fenêtre, d'après Windows (exacte) ou SDL ; 0 si inconnue (la
 // session la mesure alors sur les présentations).
 std::int64_t display_period_us(SDL_Window* window) {
@@ -197,6 +203,8 @@ int display_width(SDL_Window* window) {
 int display_height(SDL_Window* window) {
   return display_pixels(window).height;
 }
+
+// --- Crête HDR ---
 
 #if defined(_WIN32)
 namespace {
@@ -282,7 +290,7 @@ std::optional<ContentPeak> peak_of(const PeakFacts& facts) {
 
 // Crête vue par le contenu sur l'écran de la fenêtre : le pic que le système a calibré (system_peak.h),
 // sinon ce que uncalibrated_peak_nits déduit de la marge HDR de SDL3 ; rien si l'écran n'est pas en HDR
-// (display.md).
+// (docs/audits/11-ecran-materiel.md).
 std::optional<double> content_peak_nits(SDL_Window* window) {
   return content_peak_nits(window, display_sdl(window));
 }
@@ -378,6 +386,8 @@ std::string describe_hdr(SDL_Window* window) {
   return text;
 }
 
+// --- Autres faits du poste ---
+
 bool tensorrt_backend_present(const EngineCatalog& catalog, const PlayerPaths& paths) {
   // Le paquet téléchargé s'installe sous les données, pas à côté du lecteur : les deux se cherchent.
   std::vector<std::filesystem::path> candidates = installed_backends(catalog);
@@ -388,7 +398,7 @@ bool tensorrt_backend_present(const EngineCatalog& catalog, const PlayerPaths& p
   });
 }
 
-// Ce qui est sur ce poste pour l'écran de bienvenue : le backend TensorRT.
+// Ce qui est sur ce poste pour l'écran de bienvenue : les paquets du catalogue et le backend TensorRT.
 EnginesHere engines_here(const PlayOptions& /*options*/, const PlayerPaths& paths,
                          const EngineCatalog& catalog, std::string_view gpu_name) {
   EnginesHere here;
@@ -414,7 +424,6 @@ EnginesHere engines_here(const PlayOptions& /*options*/, const PlayerPaths& path
   return here;
 }
 
-// Le nom de l'écran de la fenêtre selon SDL, pour choisir son EDID.
 std::string display_name(SDL_Window* window) {
   const SDL_DisplayID display = SDL_GetDisplayForWindow(window);
   const char* name = SDL_GetDisplayName(display);

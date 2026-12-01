@@ -1,3 +1,4 @@
+// La place du menu des réglages en parts de la fenêtre (panel_size.h).
 #include "app/play/ui/menu/panel_size.h"
 
 #include <algorithm>

@@ -1,3 +1,4 @@
+// Les graphes de GMFSS Fortuna Union et leurs dérivés ; le contrat est dans gmfss_model.h.
 #include "app/play/engines/gmfss_model.h"
 
 #include <algorithm>

@@ -39,7 +39,6 @@ void switch_device_delay(PlaySettings& d, const std::string& before, std::string
 // L'appareil de sortie : celui du système, suivi quand il change, ou un autre de la liste.
 void device_section(PlaySettings& d, const SettingsChoices& choices) {
   const std::string device_before = d.audio_device;
-  // Appareil : celui du système (suivi quand il change) ou un autre de la liste.
   section(i18n::tr("Device"));
   const SettingsChoices::AudioOut* chosen = nullptr;
   const SettingsChoices::AudioOut* system_default = nullptr;

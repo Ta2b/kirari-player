@@ -1,6 +1,6 @@
 // Écritures de fichiers hors du thread d'affichage (play.toml, position de reprise, mémoire du mode Auto) :
 // un thread d'écriture qui ne garde, par fichier, que la dernière version demandée. Une écriture lente
-// (disque qui dort, fsync, partage réseau) ne retient plus la présentation des images : l'attente de fin
+// (disque qui dort, fsync, partage réseau) ne retient pas la présentation des images : l'attente de fin
 // est bornée (flush), et un refus se rapporte à l'affichage (take_failures).
 #pragma once
 
@@ -29,7 +29,7 @@ class LatestWriter {
   // reprend, et l'écriture finit sur son thread.
   static constexpr std::chrono::milliseconds kFlushLimit{3000};
 
-  // Sans thread (le système le refuse), chaque écriture se fait sur place, comme avant.
+  // Sans thread (le système le refuse), chaque écriture se fait sur place.
   LatestWriter();
   // Finit les écritures en attente (au plus kFlushLimit), puis arrête le thread. Une écriture encore en cours
   // passé ce délai continue seule ; wait_abandoned l'attend une dernière fois à la sortie du processus.
@@ -49,7 +49,7 @@ class LatestWriter {
     std::string key;
     Refusal refusal;
   };
-  // Dans l'ordre des clés : un refus d'une clé ne cache plus celui de play.toml (C22-02).
+  // Dans l'ordre des clés : un refus d'une clé ne cache pas celui de play.toml (C22-02).
   std::vector<Failure> take_failures();
   // Dit par l'affichage : l'avis d'un refus ne paraît qu'une fois par clé et par écrivain (C22-02).
   std::set<std::string> failures_said;

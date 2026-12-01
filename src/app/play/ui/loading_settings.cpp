@@ -1,3 +1,5 @@
+// Le menu des paramètres pendant une préparation (loading_settings.h) : les réglages reçus, et la
+// préparation arrêtée pour rouvrir la vidéo avec eux.
 #include "app/play/ui/loading_settings.h"
 
 #include <type_traits>

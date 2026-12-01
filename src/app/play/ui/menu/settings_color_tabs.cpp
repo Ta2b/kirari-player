@@ -1,3 +1,4 @@
+// Sortie, couleurs et HDR du menu des paramètres (settings_color_tabs.h).
 #include "app/play/ui/menu/settings_color_tabs.h"
 
 #include <algorithm>
@@ -16,6 +17,8 @@ namespace kirari::app::play {
 using panel::note;
 using panel::section;
 using render::grade_limits::kAnimePercent;
+
+// --- Vidéo > Général : sortie et couleurs ---
 
 void output_section(PlaySettings& d, const SettingsChoices& choices) {
   section(i18n::tr("Output"));
@@ -103,10 +106,12 @@ void colors_section(PlaySettings& d, bool source_hdr) {
     note(i18n::tr("Greyed out: the video is already HDR, it is shown without the anime grade."));
 }
 
+// --- Curseur du grade ---
+
 // Un curseur sur un réglage du grade (double) ; true s'il a bougé. La valeur revient arrondie au
 // centième et bornée : le float du curseur à 0,8 vaut 0,800000012 en double, au-dessus de la borne
 // de check_grade_settings, et une valeur saisie au clavier (Ctrl + clic) peut sortir de la plage ;
-// l'une comme l'autre faisait refuser tout le grade.
+// l'une comme l'autre ferait refuser tout le grade.
 bool grade_slider(const char* label, double& value, core::Range<double> range) {
   auto shown = static_cast<float>(value);
   const std::string id = panel::left(label);
@@ -116,6 +121,8 @@ bool grade_slider(const char* label, double& value, core::Range<double> range) {
   value = std::clamp(std::round(static_cast<double>(shown) * 100.0) / 100.0, range.lo, range.hi);
   return true;
 }
+
+// --- Vidéo > HDR ---
 
 // Vidéo > HDR : le pic de l'écran, le blanc des surfaces, le limiteur de flashs ; en avancé, ce qui touche au
 // calcul du grade. Grisé en sortie SDR, sauf le grade, qui sert aussi en SDR.
@@ -175,7 +182,7 @@ void hdr_page(PlaySettings& d, const SettingsChoices& choices) {
   panel::advanced_header();
   section(i18n::tr("Grade"));
   // Rien du grade ne tourne sur une source déjà HDR. Le grade avant le warp et le look en une table n'ont
-  // plus de case : toujours pris là où ils s'appliquent (source_grade.h, look_table.h).
+  // pas de case : toujours pris là où ils s'appliquent (source_grade.h, look_table.h).
   ImGui::BeginDisabled(choices.source_hdr);
   const bool grid = panel::begin_grid("##grade");
   if (grid) panel::cell();

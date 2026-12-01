@@ -17,6 +17,8 @@ namespace kirari::app::play::panel {
 
 using play::french_spaces;
 
+// --- Couleurs et texte ---
+
 inline constexpr ImVec4 kAccent{0.45F, 0.70F, 1.0F, 1.0F};
 inline constexpr ImVec4 kNote{0.74F, 0.76F, 0.82F, 1.0F};  // assez clair pour se lire sur le fond du menu
 inline constexpr ImVec4 kWarn{1.0F, 0.76F, 0.40F, 1.0F};
@@ -49,6 +51,8 @@ inline void note(const char* text) {
 inline void note(const std::string& text) {
   note(text.c_str());
 }
+
+// --- Pages et encadrés ---
 
 // Dans une page des réglages (begin_page … end_page), chaque section est un encadré titré ; ailleurs, un
 // titre et un filet.
@@ -102,6 +106,8 @@ inline void end_page() {
   end_group();
   page_open() = false;
 }
+
+// --- Libellés, grilles et encadrés côte à côte ---
 
 // La largeur de la colonne des libellés d'un encadré ou d'une case de grille : le plus long libellé de
 // l'image précédente, gardé dans la mémoire d'ImGui, pour que les champs d'une colonne s'alignent sans
@@ -214,6 +220,8 @@ inline void end_boxes() {
   ImGui::EndTable();
 }
 
+// --- Curseurs ---
+
 // Un curseur à la manière de Dolphin : un rail fin sur toute la largeur, une poignée, et la valeur écrite au
 // bout, hors du rail. `value` est le texte de la valeur en cours (« 144 i/s ») ; sa place est réservée sur
 // trois caractères au moins, pour que le rail ne bouge pas avec la valeur. `draw` dessine le curseur ImGui
@@ -269,8 +277,10 @@ inline void live_preview() {
   if (ImGui::IsItemActive()) state().dim = true;
 }
 
+// --- Bandeau « Avancé », boutons et pastilles ---
+
 // Le bandeau « Avancé » en bas d'un onglet : un titre et un filet, puis les encadrés des réglages rares,
-// toujours visibles (plus de case « Réglages avancés »).
+// toujours visibles.
 inline void advanced_header() {
   end_group();
   ImGui::Dummy(ImVec2(0.0F, ImGui::GetFontSize() * 0.8F));
@@ -293,9 +303,9 @@ inline void same_line_if_fits(const char* label) {
 
 // Une pastille : le texte sur un rectangle arrondi teinté, sur la ligne du dernier élément. Vert recommandé,
 // bleu rapide, violet fin, ambre lourd, rouge expérimental.
-// Les mesures suivent la taille de la police, donc l'échelle de l'interface (A24-13 : marges en pixels fixes
-// avant), et une pastille qui ne tient pas au bout de la ligne passe à la suivante au lieu d'être coupée par
-// le bord du panneau (« Recommenc… »).
+// Les mesures suivent la taille de la police, donc l'échelle de l'interface (A24-13), et une pastille qui ne
+// tient pas au bout de la ligne passe à la suivante au lieu d'être coupée par le bord du panneau
+// (« Recommenc… »).
 inline void badge(const char* text, ImVec4 color) {
   const ImVec2 size = ImGui::CalcTextSize(text);
   const float unit = ImGui::GetFontSize() / 16.0F;

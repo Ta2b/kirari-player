@@ -21,6 +21,8 @@ namespace kirari::app::play {
 
 struct Chain;
 
+// --- L'analyse d'une vidéo ---
+
 // Une vidéo et son analyse. Remplacée ou détruite en route, son analyse s'arrête et ce qu'elle a fait va au
 // cache, marqué incomplet : la prochaine ouverture de la vidéo la reprend.
 struct ShotJob {
@@ -41,7 +43,7 @@ struct ShotJob {
   std::unique_ptr<media::ShotProbe> probe;
   // Le chemin de décodage de l'analyse et le gain de son limiteur de flashs (media/shot_cache.h, B42-07).
   std::uint32_t variant = 0;
-  double flash_gain = 1.0;  // le gain du limiteur de flashs de l'analyse (flash_gain_of)
+  double flash_gain = 1.0;  // flash_gain_of
   bool faces = false;       // la peau des visages cherchée (face_skin)
   bool complete = false;    // connue entière : lue du cache, ou analysée jusqu'au bout et gardée
 
@@ -73,7 +75,7 @@ struct ShotWork {
 
 struct PlayOptions;  // options.h
 // Ce que le lecteur garde d'une vidéo à l'autre, d'après ses options. Un essai de calibration (--bench-out)
-// ne s'en sert pas (A42-05) : les rafales de décodage de la pré-analyse faussaient la mesure de la machine.
+// ne s'en sert pas (A42-05) : les rafales de décodage de la pré-analyse fausseraient la mesure de la machine.
 ShotWork shot_work(std::filesystem::path cache_dir, const PlayOptions& options);
 
 // Ce que l'ouverture sait de la sortie : une source HDR (PQ, HLG), une sortie HDR, le pic du grade.
@@ -94,12 +96,14 @@ void open_shots_early(ShotWork& work, const std::filesystem::path& file, PlaySet
                       std::int64_t start_us, const media::TrackInfo& video, std::optional<double> peak_seen,
                       bool sdr);
 
-// Le cache : à appeler à chaque tour, ne fait rien la plupart du temps.
+// Le cache : à appeler à chaque tour, sans effet la plupart du temps.
 void tend_shots(ShotWork& work);
 
+// --- Le plan de l'image qui vient ---
+
 // Le plan de l'image qui suit la dernière préparée, s'il est analysé : sa lumière et son numéro (il change à
-// chaque coupe). Cale aussi l'analyse sur la lecture (avance, sauts). C42-08 : les statistiques gamma du plan
-// (moyenne, centiles, bleu, chroma) n'avaient aucun lecteur ; seule la lumière sert au grade.
+// chaque coupe). Cale aussi l'analyse sur la lecture (avance, sauts). Seule la lumière sert au grade, pas les
+// statistiques gamma du plan (C42-08).
 struct ShotScene {
   render::SceneLight light;  // pour le grade en trois passes (render/grade_params.h)
   std::uint64_t serial = 0;
@@ -125,7 +129,7 @@ inline bool continues_shot(const ShotScene& shot, std::int64_t previous_end_us) 
 }
 // Ce que le grade HDR anime fait à la lumière d'une source SDR, pour le limiteur de flashs : le blanc de ses
 // surfaces (320 nits sous un pic de 400, 690 sous 1 000, 1 304 sous 2 000 : docs/hdr-anime.md) sur celui de
-// la source, 203 nits. Continue et croissante (B42-07 : 652 nits à 1 001 contre 690 à 1 000).
+// la source, 203 nits. Continue et croissante (B42-07 : pas de saut au passage des 1 000 nits).
 inline constexpr double flash_gain_of(double peak_nits) {
   const double white = peak_nits <= 1000.0   ? 320.0 + ((peak_nits - 400.0) * (690.0 - 320.0) / 600.0)
                        : peak_nits <= 2000.0 ? 690.0 + ((peak_nits - 1000.0) * (1304.0 - 690.0) / 1000.0)

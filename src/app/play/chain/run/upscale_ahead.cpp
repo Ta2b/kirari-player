@@ -18,6 +18,8 @@
 
 namespace kirari::app::play {
 
+// --- Mesures en avance ---
+
 std::expected<void, Refusal> UpscaleStage::allocate_ahead() {
   gpu::Backend& backend = *setup_.backend;
   const auto alloc = [&](std::unique_ptr<gpu::TensorBuffer>& into, int width,
@@ -128,6 +130,8 @@ std::expected<void, Refusal> UpscaleStage::look_ahead(const DecodedFrame& frame,
   return {};
 }
 
+// --- Entrée de RIFE ---
+
 std::expected<void, Refusal> UpscaleStage::prepare_rife_input() {
   // Le premier instant que RIFE estimera : le milieu pour la variante mouvement, sauf si le
   // mouvement fort de la paire précédente le fait sauter (direct_run_, décidé au premier instant ;
@@ -175,6 +179,8 @@ std::expected<void, Refusal> UpscaleStage::fill_rife_input(float t) {
   }
   return write_rife_pair(t);
 }
+
+// --- Coupes, compteurs et débogage des paires ---
 
 namespace {
 constexpr std::uint64_t kDisagreementsLogged = 100;  // désaccords écrits au journal, les premiers

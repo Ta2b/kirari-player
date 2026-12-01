@@ -7,9 +7,9 @@
 // réponse la plus en avance qui part : son image reprendra la précédente, au pire une image tôt,
 // jamais une image sans sous-titres.
 //
-// Clignotement du 19 octobre : l'ancienne file gardait 3 réponses et jetait la plus ancienne. Avec
-// 4 slots dans le ring (l'image à l'écran plus 3 en avance), les 3 réponses en avance chassaient
-// celle de l'image affichée, qui perdait ses sous-titres jusqu'à l'image suivante.
+// Jeter la plus ancienne ferait clignoter les sous-titres : avec 3 réponses gardées et 4 slots dans le
+// ring (l'image à l'écran plus 3 en avance), les 3 réponses en avance chasseraient celle de l'image
+// affichée, qui perdrait ses sous-titres jusqu'à l'image suivante.
 #pragma once
 
 #include <cstddef>

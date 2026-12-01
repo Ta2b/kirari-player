@@ -33,6 +33,8 @@
 
 namespace kirari::app::play {
 
+// --- Modèles, facteurs et bornes ---
+
 inline constexpr std::string_view kDefaultModelFile =
     "2x_AnimeJaNai_HD_V3.1Sharp1_Performance_SPANF3_b5f48_unshuffle_fp16.onnx";
 // Facteur des modèles SPAN d'AnimeJaNai HD : 2 (sortie 2H × 2W).
@@ -40,8 +42,7 @@ inline constexpr int kSpanFactor = 2;
 // RIFE par défaut : RIFE 4.22 lite, lu en place comme SPAN.
 inline constexpr std::string_view kDefaultRifeFile = "rife_v4.22_lite.onnx";
 // Interpolation par défaut : ×3. Sur la RTX 4070 Ti, une paire qui bouge coûte 2 RIFE à 720p et
-// 3 SPAN, environ 31 ms sur 41,7 : 8 images sautées sur 25 s d'ouverture, contre 304 à ×4
-// (19 octobre, ~/kirari-reports/vertical-slice.md). ×4 attend les optimisations de la parité.
+// 3 SPAN, environ 31 ms sur 41,7 : 8 images sautées sur 25 s d'ouverture, contre 304 à ×4.
 inline constexpr int kDefaultRifeFactor = 3;
 inline constexpr int kMaxSnapshotFrames = 240;
 
@@ -64,6 +65,8 @@ std::optional<Factor> parse_factor(std::string_view text);
 bool valid_factor(Factor factor);
 // « ×3 », « ×1,5 ».
 std::string factor_text(Factor factor);
+
+// --- Options de « kirari play » ---
 
 // --register, --unregister : le lecteur s'inscrit auprès du système (« Ouvrir avec », lecteur par
 // défaut : default_player.h) ou retire son inscription, puis quitte, sans fichier.
@@ -91,12 +94,12 @@ struct PlayOptions {
   std::int64_t fullscreen_after_us = 0;        // --fullscreen-after=S : bascule après S s ; 0 jamais
   std::optional<std::filesystem::path> stats;  // --stats : une ligne par image présentée
   std::optional<std::filesystem::path> snapshot;  // --snapshot : la fenêtre en PPM, une fois
+  // --snapshot-at=S : après S s de lecture (ou de construction).
   std::int64_t snapshot_at_us = 3'000'000;
   // --pause-at=S (essai) : la lecture se met en pause sur la première image source (pas un instant
   // interpolé) de pts S ou après : la même image d'une lecture à l'autre, pour comparer deux instantanés.
   std::optional<std::int64_t> pause_at_us;
-  int snapshot_frames = 1;  // --snapshot-frames=N : N présentations de suite, numérotées  // --snapshot-at=S
-                            // : après S s de lecture (ou de construction)
+  int snapshot_frames = 1;  // --snapshot-frames=N : N présentations de suite, numérotées
   // --keys=S:touche,… : touches pressées d'office à ces instants (essais sans clavier), par
   // exemple « 3:Right,5:Space,6:Space,8:F ». Noms de touches de SDL ; « export » ou
   // « export=FICHIER.mkv » lance l'export de la chaîne en cours (scripted_input.h).
@@ -133,21 +136,21 @@ struct PlayOptions {
   // l'ADR 0008 n'a pas été mesurée, et le grade HDR étire les paliers de 10 bits (A21-03, A49-04).
   bool ring_rgb10a2 = false;
   // --hdr-metadata[=NITS] : la sortie HDR10 porte ses métadonnées (son vrai maximum), et le grade fait la
-  // compression que KWin faisait sans elles ; NITS, la luminosité SDR de KDE (kDefaultKdeSdrNits sans
-  // valeur). Pour comparer à l'œil avec la sortie d'aujourd'hui, sans métadonnées.
+  // compression que KWin ferait sans elles ; NITS, la luminosité SDR de KDE (kDefaultKdeSdrNits sans
+  // valeur).
   std::optional<double> kde_sdr_nits;
   // --hdr-metadata sans valeur : la luminosité SDR lue dans KDE (le contrat d'écran), kde_sdr_nits en repli.
   // Par défaut sous Linux : la sortie annonce ses métadonnées et le grade compresse vers le pic de l'écran,
   // au blanc SDR de KDE quand KDE le donne, sinon (GNOME, Hyprland…) au blanc neutre de 203 nits.
   // Par défaut sous Windows aussi : Windows affiche le PQ tel quel, sans compression, et la pile de LUT y
-  // écrêtait au pic du panneau ; le grade fait la même compression que KWin à son blanc neutre (203 nits).
-  // --no-hdr-metadata : la sortie d'avant, sans métadonnées, la compression laissée à KWin (Windows : rien).
+  // écrêterait au pic du panneau ; le grade fait la même compression que KWin à son blanc neutre (203 nits).
+  // --no-hdr-metadata : sortie sans métadonnées, la compression laissée à KWin (Windows : aucune).
 #if defined(__linux__) || defined(_WIN32)
   bool kde_sdr_auto = true;
 #else
   bool kde_sdr_auto = false;
 #endif
-  // Les plans de la pré-analyse donnent les coupes de l'interpolation (RIFE ne fait plus que signaler les
+  // Les plans de la pré-analyse donnent les coupes de l'interpolation (RIFE ne fait que signaler les
   // désaccords) ; --no-shot-cuts les coupe.
   bool shot_cuts = true;  // par défaut (désaccords jugés à l'image)
   // --shot-plan, essai : l'Auto plan par plan (shot_plan.h). DistilDRBA chargé avec RIFE, l'un ou l'autre
@@ -177,16 +180,16 @@ struct PlayOptions {
   bool rife_hwc8 = true;
   // SPAN par nos noyaux natifs (docs/span-native16.md, canaux natifs, b5f48 en 48) au lieu de TensorRT FP16,
   // sur RTX 40 et 50 : FP16 aux crans Équilibre et en repli, sommes f32 au cran Qualité ; mêmes poids, sans
-  // quantification. Allumé par défaut depuis le premier banc (plus rapide que TensorRT FP16 même
-  // en f32) ; --no-span-native (essai) revient à TensorRT, pour la mesure ABAB.
+  // quantification. Allumé par défaut, plus rapide que TensorRT FP16 même en f32 ; --no-span-native (essai)
+  // revient à TensorRT, pour la mesure ABAB.
   bool span_native = true;
   // --span-native-edges (essai) : les bords du SPAN FP8 (conv_1, conv_cat, to_pixel) par les mêmes noyaux
   // (gpu::kTrialSpanNative) ; éteint jusqu'à sa mesure.
   bool span_native_edges = false;
   bool span_fp8_native_blocks = false;
   // L'encodeur et les convolutions des blocs du RIFE fusionné par nos noyaux CUDA, morceau par morceau à côté
-  // de TensorRT (docs/rife-natif.md, gpu::kTrialRifeNative), gardés à 45 dB : le défaut depuis la séance PC
-  // (4.25 et 4.22 lite plus rapides de 26 et 17 % par passe), --no-rife-native (essai) l'éteint.
+  // de TensorRT (docs/rife-natif.md, gpu::kTrialRifeNative), gardés à 45 dB : le défaut (4.25 et 4.22 lite
+  // plus rapides de 26 et 17 % par passe), --no-rife-native (essai) l'éteint.
   bool rife_native = true;
   // Le GridNet de la fusion, le FeatureNet et le MetricNet de la paire de GMFSS par nos noyaux CUDA
   // (docs/gmfss-natif.md, gpu::kTrialGmfssNative), l'IFNet et GMFlow restant des moteurs TensorRT ; chacun
@@ -204,7 +207,7 @@ struct PlayOptions {
   };
   std::optional<GmfssBudget> gmfss_budget;
   // --tfix-native (essai) : les convolutions de TemporalFix fusionné par nos noyaux CUDA (docs/tfix-natif.md,
-  // gpu::kTrialTfixNative), gardées à 45 dB de TensorRT ; éteint jusqu'à la séance finale.
+  // gpu::kTrialTfixNative), gardées à 45 dB de TensorRT ; éteint jusqu'à sa mesure (trial_options.h).
   bool tfix_native = false;
   // TemporalFix fusionné (docs/temporalfix.md) sous TensorRT, par défaut ; --no-tfix-fused (essai) garde
   // le graphe à cache de l'encodeur, pour la mesure ABAB.
@@ -222,8 +225,8 @@ struct PlayOptions {
   // --no-tfix-cache (essai) : TemporalFix en un seul moteur, chaque image encodée à chaque passe, au
   // lieu du cache de l'encodeur (prepare/onnx_cache.h) ; le retour en arrière si le cache se trompe.
   bool temporal_fix_whole = false;
-  // --rife-encode-all (mesure, avec --debug) : RIFE fusionné encode les deux images à chaque passe, comme
-  // avant fusion3, au lieu de garder l'encodage de la paire et de la B précédente ; la sortie est la même
+  // --rife-encode-all (mesure, avec --debug) : RIFE fusionné encode les deux images à chaque passe, au lieu
+  // de garder l'encodage de la paire et de la B précédente ; la sortie est la même
   // (UpscaleSetup::rife_encode_all). Pour mesurer le gain en ABAB (docs/rife-fusionne.md).
   bool rife_encode_all = false;
   // --rife-at-slot (mesure) : chaque passe RIFE d'une paire forte attend le slot de son image, au lieu d'être
@@ -259,14 +262,13 @@ struct PlayOptions {
   // --no-audio-pll (essai) : l'horloge brute, pour comparer.
   bool audio_pll = true;
   // L'image choisie par le numéro de son vblank, avec hystérésis (SessionConfig::vsync_index, 6.6), par
-  // défaut ; --no-vsync-index : l'ancien choix par l'horloge.
+  // défaut ; --no-vsync-index : le choix par l'horloge.
   bool vsync_index = true;
   // --present=auto|timing|timing-absolute|wait|wayland|open : le retour de présentation (chantier 6.2,
   // present_level.h). wait (le défaut) : wp_presentation quand le compositeur l'offre (il date l'affichage,
   // d'où la grille des vblanks), sinon present_wait2, sinon open ; auto et timing ne rendent aucun retour sur
   // NVIDIA 615 / KDE Wayland (mesuré : 0 revenue) et retombent alors seuls (present_level.h :
-  // feedback_silent) ;
-  // --no-present ou --present=open : la présentation d'avant.
+  // feedback_silent) ; --no-present ou --present=open : la présentation sans retour.
   PresentWanted present = PresentWanted::Wait;
   // --anime-contrast=N, --anime-saturation=N, --anime-highlights=N (0 à 200 %, 100 : la méthode telle quelle)
   // : le peps du grade HDR anime, à régler à l'œil (render::GradeSettings::anime_contrast…).
@@ -282,7 +284,7 @@ struct PlayOptions {
   bool no_vrr = false;
   // La cadence haute (cadence_watch.h) : --swap-mode=fifo|mailbox|immediate|relaxed, le mode de présentation
   // de la swapchain (fifo par défaut) ; --display-loss-pressure, les images perdues par l'affichage alors
-  // qu'elles étaient prêtes comptent dans la contre-pression du mode Rapide (l'ancien compte) ;
+  // qu'elles étaient prêtes comptent dans la contre-pression du mode Rapide ;
   // --vrr-margin=N, la marge sous le maximum d'un écran VRR, en % (1 par défaut, de 0 à 10).
   SwapMode swap_mode = SwapMode::Fifo;
   bool display_loss_pressure = false;
@@ -305,7 +307,7 @@ struct PlayOptions {
   Registration registration = Registration::None;
   // --relaunched=gpu-lost|engine-updated|settings : posé par le lecteur qui se relance (main.cpp), jamais par
   // l'utilisateur. Seul un processus relancé lit relaunch.txt (un double-clic sur une autre vidéo n'ouvre
-  // plus l'ancienne, B18-02), et la garde contre une boucle de pertes du GPU ne dépend plus du disque
+  // pas l'ancienne, B18-02), et la garde contre une boucle de pertes du GPU ne dépend pas du disque
   // (B31-07).
   RelaunchedFor relaunched = RelaunchedFor::None;
   // Options données sur la ligne de commande (« --rife », « --truehdr-peak »…) : elles remplacent les
@@ -316,6 +318,8 @@ struct PlayOptions {
 
 // Un paquet SPAN direct ne sert qu'au banc de recherche explicite ; aucune option sauvegardée ne suffit.
 bool span_package_research(const PlayOptions& options);
+
+// --- Taille de travail ---
 
 // Taille de travail logique : la source telle quelle, ou réduite à work_height lignes en gardant
 // le rapport d'aspect (largeur paire à la réduction : 1920x1080 avec 720 donne 1280x720).
@@ -339,9 +343,11 @@ int span_height_cap(int width, int height);
 // La taille de travail que la chaîne joue, la seule à lire (A08-15) : les moteurs, l'anneau, l'étage et
 // l'export la prennent ici. C'est work_size, sauf quand SPAN est demandé mais ne tourne pas faute de
 // « Restaurer les traits » : la source est alors gardée telle quelle, jamais réduite pour rien. Quand SPAN
-// tourne, l'image de travail tient dans la moitié de la 4K (span_height_cap) : une source 1440p avec «
-// Source, sans réduction » est réduite à 1080p puis doublée en 2160p, pas en 2880p.
+// tourne, l'image de travail tient dans la moitié de la 4K (span_height_cap) : une source 1440p avec
+// « Source, sans réduction » est réduite à 1080p puis doublée en 2160p, pas en 2880p.
 WorkSize chain_work_size(bool upscale, bool restore_lines, int width, int height, int work_height);
+
+// --- Lecture des arguments et aide ---
 
 // Arguments qui suivent « play ». Une option inconnue (OptionUnknown), ou une valeur
 // illisible ou hors plage (FieldOutOfRange), sont refusées ; sans fichier, l'écran d'accueil.
@@ -351,6 +357,8 @@ std::expected<PlayOptions, Refusal> parse_play_options(std::span<const std::stri
 std::string play_usage(bool debug = false);
 // Ce que --help ou --version écrivent avant que le lecteur ne s'arrête ; rien sans l'une ni l'autre.
 std::optional<std::string> help_or_version(const PlayOptions& options);
+
+// --- kirari bench et kirari compare ---
 
 // « kirari bench <fichier> » : évalue la machine (auto_bench_run.h) en jouant ce fichier à chaque niveau.
 struct BenchOptions {
@@ -381,6 +389,8 @@ struct CompareOptions {
 };
 std::expected<CompareOptions, Refusal> parse_compare_options(std::span<const std::string_view> args);
 std::string compare_usage();
+
+// --- Modèles par défaut ---
 
 // Où chercher le modèle par défaut, dans l'ordre : les modèles livrés avec le lecteur (bundled/onnx, si
 // bundled n'est pas vide), puis l'installation d'AnimeJaNai et le profil par défaut du dépôt

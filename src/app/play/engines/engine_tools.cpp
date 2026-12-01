@@ -1,3 +1,4 @@
+// curl, tar et le proxy du système ; le contrat est dans engine_tools.h.
 #include "app/play/engines/engine_tools.h"
 
 #include <array>
@@ -26,6 +27,8 @@
 
 namespace kirari::app::play {
 
+// --- Outils du système ---
+
 std::optional<std::filesystem::path> system_tool(std::string_view name) {
 #if defined(_WIN32)
   // Le dossier système réel (Windows ailleurs que sur C:, ou dans un autre dossier), jamais un chemin en dur.
@@ -44,6 +47,8 @@ std::optional<std::filesystem::path> system_tool(std::string_view name) {
   }
   return std::nullopt;
 }
+
+// --- Proxy du système ---
 
 std::string url_host(std::string_view url) {
   const std::size_t scheme = url.find("://");
@@ -129,7 +134,7 @@ std::string utf8_of(const wchar_t* wide) {
 
 // Le proxy qu'un script PAC ou la détection automatique donne pour l'hôte des releases : le réglage
 // « Détecter automatiquement » ou « Utiliser un script » de Windows, que le proxy manuel seul ne couvre pas
-// (B06-08, B34-10). Tout proxy d'entreprise sur PAC faisait échouer le téléchargement sans un mot.
+// (B06-08, B34-10). Sans lui, tout proxy d'entreprise sur PAC ferait échouer le téléchargement sans un mot.
 std::optional<std::string> auto_proxy(const WINHTTP_CURRENT_USER_IE_PROXY_CONFIG& config,
                                       const std::wstring& target) {
   if (config.fAutoDetect == FALSE && config.lpszAutoConfigUrl == nullptr) return std::nullopt;
@@ -210,6 +215,8 @@ std::vector<std::string> curl_system_args(std::string_view url) {
   }
   return args;
 }
+
+// --- Arguments de curl, progression et lancement ---
 
 std::vector<std::string> curl_download_args(bool allow_local_files, std::string_view url) {
   std::vector<std::string> args{"-q",

@@ -1,3 +1,4 @@
+// La lecture d'une édition ordonnée ; le contrat est dans edition_plan.h.
 #include "app/play/session/edition_plan.h"
 
 namespace kirari::app::play {

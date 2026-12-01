@@ -1,6 +1,6 @@
-// Un export demandé par l'onglet Export du menu des paramètres : la chaîne (onglets Image et Fluidité),
-// la taille, le codec, la qualité et le fichier. Les calculs purs de l'export (taille encodée,
-// fréquence de sortie, nom du fichier) vivent ici, testés sans GPU ; export_run.h le réalise.
+// Un export demandé par l'onglet Export du menu des paramètres : la chaîne (Vidéo > Agrandissement et
+// Interpolation), la taille, le codec, la qualité et le fichier. Les calculs purs de l'export (taille
+// encodée, fréquence de sortie, nom du fichier) vivent ici, testés sans GPU ; export_run.h le réalise.
 #pragma once
 
 #include <cstdint>
@@ -22,7 +22,7 @@ inline constexpr int kExportChainHeight = 0;
 inline constexpr int kExportSourceHeight = -1;
 
 struct ExportJob {
-  PlaySettings chain;               // la chaîne de l'export ; seuls Image et Fluidité comptent (export_chain)
+  PlaySettings chain;               // la chaîne de l'export, réduite par export_chain
   int height = kExportChainHeight;  // ou kExportSourceHeight, ou un nombre de lignes
   exporter::Codec codec = exporter::Codec::Hevc;
   exporter::Quality quality = exporter::Quality::VeryHigh;

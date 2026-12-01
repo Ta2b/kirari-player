@@ -27,7 +27,7 @@ void icon_volume(const Pen& pen, ImVec2 c, float size, float volume, bool muted)
 void icon_fullscreen(const Pen& pen, ImVec2 c, float size, bool leave);
 // Sous-titres : un cadre arrondi et deux lignes de texte, soulignées quand une piste est choisie.
 void icon_subtitles(const Pen& pen, ImVec2 c, float size, bool on);
-// Piste audio : une note de musique.
+// Piste audio : un globe, pour la langue de la piste.
 void icon_audio_track(const Pen& pen, ImVec2 c, float size);
 void icon_gear(const Pen& pen, ImVec2 c, float size);
 // Chapitre précédent (direction −1) ou suivant (+1) : un triangle contre une barre.

@@ -1,3 +1,4 @@
+// L'onglet Langues et le choix des langues de l'assistant (settings_languages.h).
 #include "app/play/ui/menu/settings_languages.h"
 
 #include <algorithm>

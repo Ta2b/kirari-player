@@ -1,5 +1,6 @@
-// Le fichier play.toml des réglages : lecture (parse_settings, load_settings), écriture
-// (format_settings, save_settings). Les valeurs lues passent par validate() (settings.cpp).
+// Le fichier play.toml des réglages : lecture (parse_settings, load_settings) et écriture (save_settings) ;
+// la mise en forme (format_settings) est dans settings_format.cpp. Les valeurs lues passent par validate()
+// (settings.cpp).
 #include <algorithm>
 #include <array>
 #include <atomic>
@@ -40,6 +41,8 @@
 
 namespace kirari::app::play {
 namespace {
+
+// --- Lecture des valeurs ---
 
 // Lit table[key] s'il existe, du type de out (entier, booléen, réel, texte) ; FieldType sinon.
 template <class T>
@@ -156,8 +159,8 @@ std::expected<void, Refusal> read_legacy_languages(const toml::table& table, std
 }
 
 // auto_off, « Couper l'interpolation si la carte ne suit pas », cochée dans un fichier d'avant elle.
-// interpolation.auto_mode (« recommande », l'ancien Auto Stable à paliers, ou « libre ») n'est plus lue :
-// l'Auto n'a plus qu'un mode, Instantané (ADR 0017).
+// interpolation.auto_mode (« recommande », l'ancien Auto Stable à paliers, ou « libre ») est ignorée :
+// l'Auto n'a qu'un mode, Instantané (ADR 0003).
 void read_auto_mode(const toml::table& table, PlaySettings& s,
                     std::vector<std::expected<void, Refusal>>& reads) {
   reads.push_back(read(table, "interpolation", "auto_off", s.auto_off));
@@ -179,7 +182,7 @@ void read_motion_engine(const toml::table& table, PlaySettings& s,
   reads.push_back(read_named(table, "interpolation", "engine", s.motion_engine, kMotionEngineCount,
                              kRetiredMotion, MotionEngine::Rife));
   // Ancien RIFE + GMFSS : RIFE 4.25 seul, même si le fichier nommait un autre modèle RIFE.
-  // L'ancien GMFSS union hybride reste GMFSS, maintenant seul. Toutes ses autres clés sont ignorées.
+  // L'ancien GMFSS union hybride reste GMFSS, seul. Toutes ses autres clés sont ignorées.
   if (s.motion_engine == MotionEngine::Rife && table["gmfss_middle"].value_or(false))
     s.rife_model = kRife425File;
 }
@@ -213,6 +216,8 @@ const toml::table* section(const toml::table& root, std::string_view name) {
 }
 
 }  // namespace
+
+// --- Lecture de play.toml ---
 
 namespace {
 
@@ -281,7 +286,7 @@ void read_grade(const toml::table& grade, PlaySettings& s, std::vector<std::expe
   reads.push_back(read(grade, "grade", "anime_highlights", v.anime_highlights));
   reads.push_back(read_named(grade, "grade", "oled_black", s.oled_black, kOledBlackCount));
   reads.push_back(read(grade, "grade", "oled_black_steps", s.oled_black_steps));
-  // Plus de préréglages : les valeurs du fichier font foi.
+  // Le grade n'a pas de préréglage : les valeurs du fichier font foi.
   // Écrits au centième (format_settings) : relus au centième, la réécriture rend les mêmes réglages.
   const auto hundredth = [](double& x) { x = std::round(x * 100.0) / 100.0; };
   for (double* x : {&v.shadows, &v.highlights_rtx, &v.area_rtx, &s.oled_black_steps}) hundredth(*x);
@@ -467,6 +472,8 @@ std::expected<PlaySettings, Refusal> settings_from_table(const toml::table& root
 
 }  // namespace
 
+// --- Lecture lâche ---
+
 std::expected<PlaySettings, Refusal> parse_settings_lenient(std::string_view toml_text,
                                                             std::vector<std::string>* dropped) {
   toml::parse_result parsed = toml::parse(toml_text);
@@ -506,6 +513,8 @@ std::expected<PlaySettings, Refusal> read_settings_lenient(toml::table& root,
   }
   return settings_from_table(root);
 }
+
+// --- Fichiers lus et écrits par ce processus ---
 
 namespace {
 
@@ -606,6 +615,8 @@ std::expected<void, Refusal> keep_invalid_copy(const std::filesystem::path& path
 
 }  // namespace
 
+// --- Chargement ---
+
 std::expected<PlaySettings, Refusal> load_settings(const std::filesystem::path& path,
                                                    std::vector<std::string>* ignored) {
   auto read_text = read_file(path);
@@ -652,6 +663,8 @@ std::expected<PlaySettings, Refusal> peek_settings(const std::filesystem::path& 
   if (!*text) return PlaySettings{};
   return parse_settings_lenient(**text);
 }
+
+// --- Écriture ---
 
 namespace {
 
@@ -712,7 +725,7 @@ std::expected<void, Refusal> save_settings_locked(const std::filesystem::path& p
   if (auto valid = validate(settings); !valid) return std::unexpected(valid.error());
   // Un fichier qui ne s'est pas lu au lancement : la séance tourne sur les défauts, les écrire le
   // remplacerait (B22-02).
-  // C36-01 : relu à chaque essai ; un refus passager (antivirus, indexeur) ne bloque plus toute la séance.
+  // C36-01 : relu à chaque essai ; un refus passager (antivirus, indexeur) ne bloque pas toute la séance.
   if (is_unreadable(path)) {
     if (auto again = read_file(path); !again)
       return refuse(RefusalCode::FileUnwritable,
@@ -730,7 +743,7 @@ std::expected<void, Refusal> save_settings_locked(const std::filesystem::path& p
   // Mis en forme et lu une seule fois : la fusion et la base de la suivante partent de la même table
   // (A22-16).
   toml::parse_result fresh = toml::parse(text);
-  // Les clés d'une version plus récente restent (P2.22) : revenir à celle-ci ne les efface plus. Un fichier
+  // Les clés d'une version plus récente restent (P2.22) : revenir à celle-ci ne les efface pas. Un fichier
   // qui existe sans se lire n'est pas écrasé : l'écriture est refusée, et reprise au tour suivant.
   auto existing = read_file(path);
   if (!existing) return std::unexpected(existing.error());

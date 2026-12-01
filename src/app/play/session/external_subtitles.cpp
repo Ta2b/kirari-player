@@ -1,3 +1,5 @@
+// La recherche des sous-titres voisins ; le contrat est dans external_subtitles.h. Ce fichier ajoute la
+// comparaison des noms sans balises (P3.80) et la langue lue dans le nom.
 #include "app/play/session/external_subtitles.h"
 
 #include <algorithm>
@@ -111,7 +113,7 @@ std::vector<ExternalSubtitle> find_external_subtitles(const std::filesystem::pat
           kMaxScannedEntries);
       break;
     }
-    std::error_code entry;  // C35-06 : une entrée illisible n'arrête plus le parcours
+    std::error_code entry;  // C35-06 : une entrée illisible n'arrête pas le parcours
     if (it->is_directory(entry) && is_subs_dir(core::ascii_lower(core::to_utf8(it->path().filename()))))
       dirs.push_back(it->path());
   }

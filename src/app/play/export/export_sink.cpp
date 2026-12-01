@@ -1,3 +1,4 @@
+// Le puits CUDA de l'export ; le contrat est dans export_sink.h.
 #include "app/play/export/export_sink.h"
 
 #include <algorithm>

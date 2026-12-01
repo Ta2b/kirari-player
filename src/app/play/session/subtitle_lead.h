@@ -1,8 +1,8 @@
 // La piste de sous-titres du conteneur lue en avance par un second démultiplexeur (A17-05, A17-06).
 //
 // La source ne livre les sous-titres qu'au fil de la vidéo, à partir du point clé d'un seek : une réplique
-// commencée avant lui n'arrivait jamais (jusqu'à 10 s perdues avec des points clés espacés), et un délai
-// négatif lisait des instants que la source n'avait pas encore atteints. SubtitleLead ouvre le fichier une
+// commencée avant lui n'arriverait jamais (jusqu'à 10 s perdues avec des points clés espacés), et un délai
+// négatif lirait des instants que la source n'a pas encore atteints. SubtitleLead ouvre le fichier une
 // seconde fois, n'y garde que la piste choisie et l'envoie à subs :
 // - à chaque seek, de kSubtitlePrerollUs avant la cible jusqu'à kSubtitleLeadUs après elle (plus |délai|),
 //   puis, en second, de kSubtitleBackfillUs avant la cible jusqu'au début de cette première plage : les
@@ -61,7 +61,7 @@ class SubtitleLead {
 
  private:
   // L'état que le thread partage : il survit à la SubtitleLead quand le thread est laissé à son sort
-  // (B30-01 : une lecture suspendue à un partage réseau muet ne fige plus la fenêtre à la fermeture).
+  // (B30-01 : une lecture suspendue à un partage réseau muet ne fige pas la fenêtre à la fermeture).
   struct Core;
   std::shared_ptr<Core> core_;
   std::jthread thread_;  // en dernier : il part quand tout le reste existe

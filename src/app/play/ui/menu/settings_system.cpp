@@ -1,3 +1,4 @@
+// Général > Application et la préparation du mode Performance (settings_system.h).
 #include "app/play/ui/menu/settings_system.h"
 
 #include <algorithm>
@@ -32,6 +33,8 @@ namespace kirari::app::play {
 using panel::kWarn;
 using panel::note;
 using panel::section;
+
+// --- Lecteur par défaut, langue et taille de l'interface ---
 
 void default_player_page(const PlayerPlace& place, SystemNote& last, bool already_default) {
   section(i18n::tr("Default player"));
@@ -130,10 +133,12 @@ void language_section(PlaySettings& d) {
   // (C23-11).
 }
 
+// --- Mises à jour ---
+
 namespace {
 
 // A23-04 : update.toml relu à l'ouverture de la page, après une vérification, puis toutes les deux secondes
-// (le fil des mises à jour peut l'écrire), et non plus à chaque image.
+// (le fil des mises à jour peut l'écrire), pas à chaque image.
 const UpdateState& page_state(UpdateNote& note, const std::filesystem::path& file) {
   const auto now = std::chrono::steady_clock::now();
   if (!note.state || now - note.read_at > std::chrono::seconds(2)) {
@@ -239,6 +244,8 @@ void updates_page(PlaySettings& d, const PlayerPlace& place, UpdateNote& result)
     note(i18n::tr_format("The last check failed: {}", state.last_error));
 }
 
+// --- Préparation du mode Performance ---
+
 bool start_span_prepare(const SpanPrepare& prepare, PrepareNote& state) {
   if (!prepare.offered || !prepare.run || state.pending ||
       (state.failure && state.failure->code == RefusalCode::DeviceLost))
@@ -290,6 +297,8 @@ void span_prepare_section(const SpanPrepare& prepare, PrepareNote& state) {
     note(state.text);
   }
 }
+
+// --- Signaler un problème ---
 
 namespace {
 

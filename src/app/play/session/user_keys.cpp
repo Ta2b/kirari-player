@@ -1,3 +1,4 @@
+// Les raccourcis de user.toml ; le contrat est dans user_keys.h.
 #include "app/play/session/user_keys.h"
 
 #include <string>

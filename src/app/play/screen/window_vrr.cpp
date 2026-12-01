@@ -96,7 +96,7 @@ std::optional<NvVrr> nvapi_vrr(SDL_Window* window) {
   if (api->vrr_info(id, &info) != 0) return std::nullopt;
   // B11-02 : la structure est écrite à la main ; les drapeaux bruts vont au journal à chaque changement, pour
   // vérifier sur l'écran réel que le bit 4 suit bien l'engagement de G-SYNC.
-  // C37-06 : par écran (nom GDI), sous le verrou de NVAPI. Le bit 4 vu sur l'écran G-SYNC ne fait plus
+  // C37-06 : par écran (nom GDI), sous le verrou de NVAPI. Le bit 4 vu sur l'écran G-SYNC ne fait pas
   // lire « non armé » l'écran fixe, ni l'inverse.
   struct Seen {
     bool in_mode = false;

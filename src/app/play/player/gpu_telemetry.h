@@ -108,8 +108,8 @@ class GpuTelemetry {
 };
 
 // La télémétrie ouverte sur un fil à part (C11-13) : le chargement de NVML, nvmlInit_v2, ses symboles et le
-// premier relevé d'énergie se faisaient sur le thread main, entre l'ouverture de la chaîne et la première
-// image. get() rend nullptr tant qu'elle n'est pas prête, ou sans télémétrie.
+// premier relevé d'énergie retarderaient, sur le thread main, la première image après l'ouverture de la
+// chaîne. get() rend nullptr tant qu'elle n'est pas prête, ou sans télémétrie.
 class LateTelemetry {
  public:
   explicit LateTelemetry(GpuDevice device);

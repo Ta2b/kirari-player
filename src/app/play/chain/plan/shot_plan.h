@@ -24,7 +24,7 @@
 
 namespace kirari::app::play {
 
-// Seuils du choix. Non mesurés : la séance du PC (docs/auto-par-plan.md) les règle.
+// Seuils du choix, posés sans mesure : à régler au banc (docs/auto-par-plan.md).
 namespace shot_plan {
 inline constexpr std::uint32_t kMinPairs = 6;  // en dessous, le plan garde le choix d'avant
 // Images par dessin à partir desquelles un plan est de l'animation limitée (en deux : 2).

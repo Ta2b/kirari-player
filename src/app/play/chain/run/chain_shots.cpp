@@ -1,3 +1,5 @@
+// La pré-analyse des plans dans la lecture : le contrat est dans chain_shots.h. Ici, en plus : la variante du
+// cache, la part faite gardée à l'arrêt, et le calage de l'analyse sur la lecture.
 #include "app/play/chain/run/chain_shots.h"
 
 #include <algorithm>
@@ -19,6 +21,9 @@
 #include "media/shot_cache.h"
 
 namespace kirari::app::play {
+
+// --- Cache et lancement de l'analyse ---
+
 namespace {
 
 constexpr std::int64_t kSeekBehindUs = 2'000'000;  // la lecture revient derrière l'analyse : saut
@@ -35,9 +40,9 @@ void note_cache_failure(const std::filesystem::path& dir) {
 }
 
 // Le grade lit les plans, sauf sur une source déjà HDR, qu'il laisse telle quelle (render::decide_grade) : la
-// pré-analyse y décodait tout le fichier une seconde fois pour rien. L'interpolation les lit aussi,
+// pré-analyse y décoderait tout le fichier une seconde fois pour rien. L'interpolation les lit aussi,
 // sous --shot-cuts. B42-02 : en sortie HDR, le grade efface l'exposition par plan et la marge selon la scène
-// (render::steady_hdr) ; il n'y lit plus que les flashs dangereux et la peau des visages (face_skin). Sans
+// (render::steady_hdr) ; il n'y lit que les flashs dangereux et la peau des visages (face_skin). Sans
 // l'un ni l'autre, la pré-analyse (un second décodage logiciel de tout le fichier) ne part pas : la série des
 // noirs profonds reste alors à sa clé moyenne.
 // L'Auto plan par plan (--shot-plan, shot_plan.h) les lit aussi.
@@ -166,6 +171,8 @@ void keep_if_done(const ShotWork& work, ShotJob& job) {
 
 }  // namespace
 
+// --- La vidéo suivie ---
+
 ShotJob& ShotJob::operator=(ShotJob&& other) noexcept {
   if (this == &other) return *this;
   retire();
@@ -199,9 +206,9 @@ void open_shots(ShotWork& work, const std::filesystem::path& file, const PlaySet
     return;
   }
   const std::int64_t from = std::max<std::int64_t>(start_us, 0);
-  // La recherche des visages allumée ou éteinte, ou un écran d'un autre pic (C42-05 : les flashs restaient
-  // jugés au pic du premier) : l'analyse recommence, sous une autre variante du cache, que le cache rend si
-  // cette vidéo y a déjà été vue ainsi.
+  // La recherche des visages allumée ou éteinte, ou un écran d'un autre pic (C42-05 : sinon les flashs
+  // resteraient jugés au pic du premier) : l'analyse recommence, sous une autre variante du cache, que le
+  // cache rend si cette vidéo y a déjà été vue ainsi.
   if (work.current.file == file && work.current.timeline && work.current.faces == settings.face_skin &&
       work.current.flash_gain == flash_gain_for(output)) {
     if (work.current.complete) return;
@@ -229,6 +236,8 @@ ShotWork shot_work(std::filesystem::path cache_dir, const PlayOptions& options) 
 void tend_shots(ShotWork& work) {
   keep_if_done(work, work.current);
 }
+
+// --- Le plan de l'image qui vient ---
 
 namespace {
 
@@ -343,6 +352,8 @@ std::optional<ShotScene> next_shot(Chain& to, std::int64_t now_us) {
   scene.skins = skin_tones_of(shot->skins);
   return scene;
 }
+
+// --- Ouverture avant les moteurs ---
 
 void open_shots_early(ShotWork& work, const std::filesystem::path& file, PlaySettings settings,
                       std::int64_t start_us, const media::TrackInfo& video, std::optional<double> peak_seen,

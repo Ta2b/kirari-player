@@ -1,7 +1,7 @@
 // Le niveau de retour de présentation (chantier 6.2, docs/adr/0011-presentation-en-boucle-fermee.md) : ce que
 // l'appareil, la surface et le compositeur permettent de savoir sur l'instant d'affichage de chaque image, du
 // plus pauvre au plus riche. Pur : placebo_open.cpp lit les capacités, ce fichier choisit.
-//   Open            : aucun retour, la présentation d'aujourd'hui (sondage, VsyncPhase).
+//   Open            : aucun retour, la présentation par sondage (VsyncPhase).
 //   Wayland         : wp_presentation (6.4), l'instant du compositeur.
 //   Wait            : VK_KHR_present_id2 + present_wait2, la fin de présentation de chaque image.
 //   Timing          : VK_EXT_present_timing, l'instant du premier pixel relu après coup.
@@ -14,12 +14,14 @@
 
 namespace kirari::app::play {
 
+// --- Niveaux, demandes et capacités ---
+
 enum class PresentLevel : std::uint8_t { Open, Wayland, Wait, Timing, TimingAbsolute };
 
 // --present=… : auto choisit le meilleur niveau disponible ; un niveau nommé n'est jamais dépassé, et
 // retombe sur le meilleur en dessous, sauf wait (le défaut, options.h), qui prend un niveau qui date quand il
 // y en a un (choose_present_level). timing relit les dates sans en viser ; timing-absolute vise une date
-// (presentAtAbsoluteTime), pour comparer les deux. open est la présentation d'avant.
+// (presentAtAbsoluteTime), pour comparer les deux. open se passe de tout retour.
 // Essais de diagnostic (le gel du RTX 4070 Laptop, present_watch.h), chacun ajoute une pièce à open :
 // bare active seulement les extensions et fonctionnalités, poll le niveau Wait (present_id2 et
 // present_wait2, sans present timing), timing-plain le niveau Timing avec la swapchain de libplacebo.
@@ -79,6 +81,8 @@ constexpr std::string_view name(PresentLevel level) {
   return "open";
 }
 
+// --- Choix du niveau ---
+
 constexpr bool available(PresentLevel level, const PresentCaps& caps) {
   switch (level) {
     case PresentLevel::Open:
@@ -105,8 +109,8 @@ constexpr bool wants_wayland(PresentWanted wanted) {
 // Le niveau retenu : jamais au-dessus de ce qui est demandé ni de ce qui est offert. Open reste Open. Un
 // niveau qui date l'affichage passe devant celui qui ne fait que sonder (A10-02 : sans date, pas de grille
 // des vblanks). À --present=wait, le défaut : wp_presentation d'abord (CachyOS), sinon present timing relu
-// après coup (Timing, jamais de date visée), sinon le sondage. Sans cela, Windows et X11 n'avaient jamais de
-// grille des vblanks, quand CachyOS l'a (B10-01). Present timing muet retombe sur le sondage
+// après coup (Timing, jamais de date visée), sinon le sondage. Sans cela, Windows et X11 n'auraient jamais de
+// grille des vblanks, que CachyOS a (B10-01). Present timing muet retombe sur le sondage
 // (feedback_silent).
 constexpr PresentLevel choose_present_level(const PresentCaps& caps, PresentWanted wanted) {
   using enum PresentLevel;
@@ -142,7 +146,7 @@ constexpr bool timing_level(PresentLevel level) {
 
 // Present timing reste muet (A10-06) : kSilentPresents présentations parties, aucune date revenue. Le niveau
 // retombe alors sur fallback_level : wp_presentation s'il est ouvert, sinon le sondage s'il est offert,
-// sinon rien (C10-03 : un niveau « wait » sans present_wait2 ne sondait rien et trompait le journal).
+// sinon rien (C10-03 : un niveau « wait » sans present_wait2 ne sonderait rien et tromperait le journal).
 inline constexpr std::uint64_t kSilentPresents = 120;
 constexpr bool feedback_silent(std::uint64_t issued, std::uint64_t returned) {
   return returned == 0 && issued >= kSilentPresents;
@@ -152,8 +156,10 @@ constexpr PresentLevel fallback_level(bool wayland_open, const PresentCaps& caps
   return available(PresentLevel::Wait, caps) ? PresentLevel::Wait : PresentLevel::Open;
 }
 
-// Swapchain hors Open : 4 images, 2 en vol (une image visée d'avance, une à l'écran) ; Open garde celle
-// d'aujourd'hui (kSwapchainDepth, libplacebo choisit le nombre d'images).
+// --- Swapchain ---
+
+// Swapchain hors Open et Wayland : 4 images, 2 en vol (une image visée d'avance, une à l'écran) ; Open et
+// Wayland gardent celle par défaut (kSwapchainDepth, libplacebo choisit le nombre d'images).
 struct SwapchainShape {
   int min_images = 0;  // 0 : libplacebo choisit
   int depth = 0;       // 0 : kSwapchainDepth
@@ -166,6 +172,8 @@ constexpr SwapchainShape swapchain_shape(PresentLevel level) {
 constexpr SwapchainShape swapchain_shape(PresentLevel level, PresentWanted wanted) {
   return wanted == PresentWanted::TimingPlain ? SwapchainShape{} : swapchain_shape(level);
 }
+
+// --- Fréquence de l'écran ---
 
 // L'état de la fréquence lu par present timing (6.10) : VkSwapchainTimingPropertiesEXT dit VRR par un
 // intervalle de UINT64_MAX, une fréquence fixe par un intervalle égal à la durée d'un rafraîchissement ; rien
@@ -186,6 +194,8 @@ inline constexpr std::uint32_t kWaylandKindVsync = 0x1;
 constexpr RefreshState wayland_refresh_state(std::uint32_t refresh_ns, std::uint32_t flags) {
   return refresh_ns != 0 && (flags & kWaylandKindVsync) != 0 ? RefreshState::Fixed : RefreshState::Unknown;
 }
+
+// --- Horloge hôte ---
 
 // Un relevé de l'horloge hôte rendu par Vulkan, en nanosecondes (A10-07). Sous Linux le domaine
 // CLOCK_MONOTONIC est déjà en ns (per_second = 1e9). Sous Windows ce domaine n'existe pas : l'horloge de
@@ -214,6 +224,8 @@ constexpr bool host_stamp_in_ticks(std::uint64_t value, std::uint64_t per_second
   const auto distance = [now_us](std::int64_t us) { return us > now_us ? us - now_us : now_us - us; };
   return distance(as_ticks) < distance(as_ns);
 }
+
+// --- Surface perdue, instantané ---
 
 // Les acquisitions d'image de la swapchain qui échouent de suite sur une fenêtre visible, avec un appareil
 // sain (B31-15) : surface perdue (VK_ERROR_SURFACE_LOST_KHR, écran débranché que le compositeur a détruit).

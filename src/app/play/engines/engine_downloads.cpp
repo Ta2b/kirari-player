@@ -1,3 +1,4 @@
+// Les installations de moteurs, fenêtre vivante ; le contrat est dans engine_downloads.h.
 #include "app/play/engines/engine_downloads.h"
 
 #include <filesystem>
@@ -32,6 +33,8 @@
 namespace kirari::app::play {
 namespace {
 
+// --- Une installation sur son thread ---
+
 constexpr std::int32_t kFrameMs = 100;
 
 struct Shared {
@@ -48,7 +51,7 @@ std::optional<std::expected<void, Refusal>> run_install(PlaceboScreen& screen, P
                                                         const i18n::Translated& label, Job job) {
   auto shared = std::make_shared<Shared>();
   // L'architecture du GPU (nvidia-smi, sinon le nom de la carte) : sans elle, les fichiers de toutes les
-  // architectures étaient tirés (2 Go au lieu de 740 Mo pour TensorRT sm89).
+  // architectures seraient tirés (2 Go au lieu de 740 Mo pour TensorRT sm89).
   const std::string arch =
       effective_cuda_arch(pumped_cuda_arch(screen.device_facts().name), screen.device_facts().name);
   auto worker =
@@ -112,6 +115,8 @@ std::optional<std::expected<void, Refusal>> run_install(PlaceboScreen& screen, P
 
 }  // namespace
 
+// --- Moteurs cochés à l'écran de bienvenue ---
+
 std::expected<bool, Refusal> install_chosen(PlaceboScreen& screen, PlayerUi& ui, const EngineCatalog& catalog,
                                             const FirstRunView& view, core::Settings& engines,
                                             std::vector<core::EngineId>* failed) {
@@ -152,6 +157,8 @@ std::expected<bool, Refusal> install_chosen(PlaceboScreen& screen, PlayerUi& ui,
   }
   return true;
 }
+
+// --- Installations reportées et mises à jour au lancement ---
 
 std::expected<bool, Refusal> retry_postponed_installs(PlaceboScreen& screen, PlayerUi& ui,
                                                       const EngineCatalog& catalog, core::Settings& engines,

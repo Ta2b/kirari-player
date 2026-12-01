@@ -1,7 +1,7 @@
 // Les choix des mises à jour du lecteur (P5.29) : des énumérations, lues et écrites par leur nom dans
-// play.toml ([updates] mode, frequency), plus des chaînes comparées partout. La mise à jour n'est plus qu'une
-// notification et le canal Préversions est retiré : un ancien « auto » se lit « notify », et la clé channel
-// est ignorée (settings_toml.cpp).
+// play.toml ([updates] mode, frequency), plus des chaînes comparées partout. La mise à jour n'est qu'une
+// notification : un ancien « auto » se lit « notify », et la clé channel (canal Préversions) est ignorée
+// (settings_toml.cpp).
 #pragma once
 
 #include <array>

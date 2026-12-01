@@ -68,7 +68,7 @@ struct ApplySettings {
 struct RestartPlayer {
   PlaySettings settings;
 };
-// Onglet Moteurs : SPAN et RIFE sur un autre moteur installé (engine_switch.h), ou l'écran des
+// Vidéo > Général, moteur : la chaîne sur un autre moteur installé (engine_switch.h), ou l'écran des
 // moteurs rouvert ; la chaîne se rouvre ensuite au même endroit.
 struct UseEngine {
   core::EngineId id = core::EngineId::Vulkan;
@@ -89,7 +89,7 @@ using EngineChange = std::variant<UseEngine, OpenEngineScreen>;
 struct StartExport {
   ExportJob job;
 };
-// « Refaire le banc » pendant la lecture (P3.12) : la lecture se ferme et libère la mémoire vidéo, la
+// « Lancer la calibration » pendant la lecture (P3.12) : la lecture se ferme et libère la mémoire vidéo, la
 // calibration mesure, puis la lecture reprend avec la chaîne trouvée.
 struct StartCalibration {};
 // « Réessayer » (décision 10) : les étages refusés ou annulés sont oubliés, la chaîne se rouvre au même

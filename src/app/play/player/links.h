@@ -35,13 +35,13 @@ struct ImDrawData;
 
 namespace kirari::app::play {
 
+// --- Boîte de main : fin de flux et refus ---
+
 // La source a livré sa dernière image et son dernier paquet pour cette époque.
 struct StreamEnded {
   std::uint32_t epoch = 0;
 };
 
-// Un thread s'est arrêté ou a refusé quelque chose : affiché tel quel. fatal arrête la
-// lecture (thread arrêté, fichier illisible).
 // La clé d'un refus qui arrête la lecture sans perdre son code (A31-01) : un étage gpu qui refuse une image
 // garde DeviceLost, GpuMemoryExhausted… au lieu de les réécrire en ThreadFailed, et le message les dit.
 inline constexpr std::string_view kFatalStageKey = "stage.fatal";
@@ -52,8 +52,8 @@ inline constexpr std::string_view kFatalStageKey = "stage.fatal";
 inline constexpr std::string_view kSpanRefusalKey = "stage.span";
 inline constexpr std::string_view kMotionRefusalKey = "stage.motion";
 inline constexpr std::string_view kRingRefusalKey = "stage.ring";
-// La clé fatale d'un refus de l'étage gpu, qui garde l'étage nommé : « stage.fatal », «
-// stage.fatal|stage.span ».
+// La clé fatale d'un refus de l'étage gpu, qui garde l'étage nommé : « stage.fatal » ou
+// « stage.fatal|stage.span ».
 inline std::string fatal_stage_key(std::string_view blamed) {
   std::string key(kFatalStageKey);
   if (blamed == kSpanRefusalKey || blamed == kMotionRefusalKey) (key += '|') += blamed;
@@ -76,6 +76,8 @@ inline std::expected<void, Refusal> blame_stage(std::expected<void, Refusal> ok,
   return ok;
 }
 
+// Un thread s'est arrêté ou a refusé quelque chose : affiché tel quel. fatal arrête la
+// lecture (thread arrêté, fichier illisible).
 struct StageRefusal {
   std::string stage;  // « source », « gpu », « audio », « subs »
   Refusal refusal;
@@ -92,6 +94,8 @@ inline constexpr MainInbox::Bounds kMainInboxBounds{kMaxRingSlots, subs::kMaxPen
 inline std::optional<MainInbox::Message> try_take(MainInbox& inbox) {
   return inbox.try_pop();
 }
+
+// --- Boîtes des autres threads ---
 
 // Les boîtes des autres threads. Chaque envoi peut échouer sur une borne pleine : false,
 // le message n'est pas pris, la session le signale et continue.
@@ -126,6 +130,8 @@ class Stages {
   // cmd::Quit à tous les threads.
   virtual void quit() = 0;
 };
+
+// --- Écran ---
 
 // Taille de l'image de sortie, en pixels : la fenêtre, ou l'écran en plein écran.
 struct OutputSize {

@@ -1,3 +1,5 @@
+// Raccords de media vers audio et subs : le contrat est dans bridges.h ; ici, la lecture des paramètres
+// FFmpeg et du format mov_text (tx3g).
 #include "app/play/player/bridges.h"
 
 #include <algorithm>

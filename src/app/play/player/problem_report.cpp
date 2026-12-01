@@ -1,3 +1,6 @@
+// « Signaler un problème » : le contrat et les références sont dans problem_report.h ; ici, les faits tenus
+// sous verrou, l'identité de l'exécutable (build-id ELF, clé du PDB), la composition bornée du rapport et la
+// marque de séance.
 #include "app/play/player/problem_report.h"
 
 #include <algorithm>
@@ -88,6 +91,8 @@ State& state() {
 
 }  // namespace
 
+// --- Faits du rapport ---
+
 void note_report_fact(std::string_view name, std::string_view value) {
   State& s = state();
   const std::scoped_lock lock(s.mutex);
@@ -158,6 +163,8 @@ void clear_report_facts() {
   const std::scoped_lock lock(s.mutex);
   s.facts.clear();
 }
+
+// --- Système et exécutable ---
 
 std::string codeview_key(std::span<const std::uint8_t> record) {
   constexpr std::size_t kRsds = 4 + 16 + 4;  // signature, GUID, âge
@@ -237,6 +244,8 @@ std::string os_description() {
   return name.empty() ? kernel : name + " · " + kernel;
 #endif
 }
+
+// --- Chemins, journaux et composition ---
 
 std::string sanitize_report_paths(std::string_view text, std::string_view home) {
   std::string out = reduce_log_paths(text);
@@ -330,6 +339,8 @@ std::string compose_report(const ReportParts& parts, std::size_t max_bytes) {
   return report;
 }
 
+// --- La séance ouverte ---
+
 namespace {
 
 std::uint64_t own_pid() {
@@ -388,7 +399,7 @@ bool begin_session(const fs::path& dir) {
   std::error_code error;
   const fs::path mark = dir / "session.open";
   const bool existed = fs::exists(mark, error);
-  // Le PID du lecteur qui l'a posée (l'ancien format n'avait qu'un saut de ligne : inconnu). Un autre lecteur
+  // Le PID du lecteur qui l'a posée (une marque sans PID, d'un ancien format : inconnu). Un autre lecteur
   // encore vivant sur ce dossier (un lancement qui ne passe pas par l'instance unique) n'a pas planté : sa
   // marque reste la sienne, ce lancement n'y touche pas et ne la retirera pas à sa sortie.
   std::uint64_t other = 0;

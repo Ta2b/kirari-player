@@ -1,3 +1,5 @@
+// Dessin de la barre de lecture (controls_draw.h) : titre, progression et chapitres, boutons, menus des
+// pistes, messages brefs, et la barre de préparation des moteurs.
 #include "app/play/ui/controls_draw.h"
 
 #include <algorithm>
@@ -33,6 +35,8 @@ using icons::icon_subtitles;
 using icons::icon_volume;
 using icons::Pen;
 using icons::white;
+
+// --- Outils de dessin ---
 
 // Géométrie de la barre, en pixels à l'échelle 1.
 constexpr float kPad = 18.0F;
@@ -169,6 +173,8 @@ void draw_toast(const Controls& controls, float width, float height, float botto
 }
 
 }  // namespace
+
+// --- Barre de lecture ---
 
 float controls_height(float scale) {
   return (kPad + kRow + kBarZone + kPanelExtra) * scale;
@@ -376,6 +382,8 @@ bool draw_controls(Controls& controls, const ControlsView& view, const UiLook& l
   draw_toast(controls, width, height, opacity > 0.0F ? controls_height(s) : 0.0F, s, now_us);
   return opacity > 0.0F || controls.toast_opacity(now_us) > 0.0F;
 }
+
+// --- Préparation des moteurs ---
 
 void draw_preparation(const PrepareView& view, const UiLook& look, std::int64_t now_us) {
   const ImGuiIO& io = ImGui::GetIO();

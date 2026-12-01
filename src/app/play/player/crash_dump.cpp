@@ -1,3 +1,5 @@
+// Rapport de plantage : le contrat est dans crash_dump.h. Les gestionnaires n'allouent rien et n'appellent
+// que ce qu'un gestionnaire de plantage peut appeler ; tout ce qu'ils lisent est fixé à l'installation.
 #include "app/play/player/crash_dump.h"
 
 #include <algorithm>
@@ -41,6 +43,8 @@ namespace {
 
 namespace fs = std::filesystem;
 
+// --- Étape en cours ---
+
 // L'étape en cours, lue par le gestionnaire de plantage sans verrou ni allocation : un octet nul final
 // toujours là, une écriture concurrente ne peut que mêler deux étapes, jamais déborder.
 std::array<char, 201> g_stage{};  // NOLINT(cppcoreguidelines-avoid-non-const-global-variables)
@@ -53,6 +57,8 @@ std::size_t stage_length() {
 }
 
 #ifdef _WIN32
+// --- Windows : minidump ---
+
 // Les plus anciens vidages au-delà de keep - 1 : la place du prochain.
 void prune(const fs::path& dir, int keep) {
   std::error_code error;
@@ -71,7 +77,7 @@ std::array<wchar_t, 1024> g_dir{};  // NOLINT(cppcoreguidelines-avoid-non-const-
 std::array<wchar_t, 1100> g_log{};  // NOLINT(cppcoreguidelines-avoid-non-const-global-variables)
 
 // Une ligne ajoutée à kirari.log : la séance s'arrête, le journal doit le dire (A39-04). Le fichier est
-// ouvert ici, sans attendre la file du journal, qui ne vide plus.
+// ouvert ici, sans attendre la file du journal, qui ne se vide plus.
 void note_crash(unsigned long code, const char* dump_name) {
   if (g_log[0] == L'\0') return;
   const HANDLE out = CreateFileW(g_log.data(), FILE_APPEND_DATA, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr,
@@ -148,9 +154,9 @@ void on_abort(int /*signal*/) {
   dump_once(nullptr);
 }
 
-// C34-05 : un paramètre invalide passé au CRT (printf, strcpy_s…) et un appel virtuel pur finissaient par
-// __fastfail, que le filtre des exceptions ne voit jamais : ni vidage ni ligne au journal. Ils en laissent
-// un, puis le processus s'arrête comme avant.
+// C34-05 : un paramètre invalide passé au CRT (printf, strcpy_s…) et un appel virtuel pur finiraient par
+// __fastfail, que le filtre des exceptions ne voit jamais : ni vidage ni ligne au journal. Ces gestionnaires
+// laissent un vidage, puis arrêtent le processus.
 void on_invalid_parameter(const wchar_t* /*expression*/, const wchar_t* /*function*/, const wchar_t* /*file*/,
                           unsigned int /*line*/, std::uintptr_t /*reserved*/) {
   dump_once(nullptr);
@@ -162,6 +168,8 @@ void on_pure_call() {
   std::abort();
 }
 #else
+// --- POSIX : signal fatal au journal ---
+
 // Un signal fatal : une ligne (et la pile, quand la libc en donne une) dans kirari.log, puis la fin normale
 // du signal, pour que le système garde son core (systemd-coredump sous CachyOS). Rien n'est alloué dans le
 // gestionnaire : le chemin, le tampon et la pile de secours sont fixés à l'installation, et write(2) est de
@@ -208,7 +216,7 @@ const char* signal_name(int signo) {
 
 #ifdef KIRARI_HAS_BACKTRACE
 // La pile, une ligne par cadre : « nom-du-module(+0xdécalage) [adresse] », sans le dossier du module, que le
-// journal ne doit pas dire (B39-05) ; backtrace_symbols_fd écrivait le chemin complet. dladdr est ce que
+// journal ne doit pas dire (B39-05) ; backtrace_symbols_fd écrirait le chemin complet. dladdr est ce que
 // backtrace_symbols_fd appelle lui-même.
 void put_hex(int fd, std::uintptr_t value) {
   std::array<char, 2 + 2 * sizeof(value)> digits{};
@@ -270,6 +278,8 @@ void on_fatal_signal(int signo) {
 #endif
 
 }  // namespace
+
+// --- Installation et accès publics ---
 
 void install_crash_dumps([[maybe_unused]] const fs::path& dir) {
 #ifdef _WIN32

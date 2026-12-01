@@ -1,3 +1,4 @@
+// Les pistes et les langues telles que la barre et le menu les montrent ; le contrat est dans tracks.h.
 #include "app/play/session/tracks.h"
 
 #include <algorithm>

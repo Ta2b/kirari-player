@@ -1,3 +1,5 @@
+// Table française de l'assistant du premier lancement, de l'écran des moteurs et de la calibration
+// (i18n_fr.h). Chaque entrée : (clé anglaise, français).
 #include <array>
 
 #include "app/play/i18n/i18n_fr.h"
@@ -5,7 +7,6 @@
 namespace kirari::app::play::i18n {
 namespace {
 
-// Assistant et écran des moteurs : (clé anglaise, français).
 constexpr std::array kWizardTexts{
     Entry{"Calibrating this machine", "Calibration de la machine"},
     Entry{"New graphics card: calibrate this PC again (Video > General)",

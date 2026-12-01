@@ -1,19 +1,19 @@
-// La cadence haute (chantier 0.3 du plan : 165 i/s sur un écran 165 Hz) : ce qui bride le mode Rapide quand
-// le GPU suit. Le banc du 19 novembre (RTX 4070 Ti, QD-OLED 165 Hz VRR, RIFE 4.25 seul) plafonnait vers 107
-// i/s avec 3,8 ms de GPU par image créée : le calcul n'était pas la limite.
+// La cadence haute (chantier 0.3 : 165 i/s sur un écran 165 Hz, docs/auto-libre.md) : ce qui bride le mode
+// Rapide quand le GPU suit. Mesure de référence (RTX 4070 Ti, QD-OLED 165 Hz VRR, RIFE 4.25 seul) : un
+// plafond vers 107 i/s avec 3,8 ms de GPU par image créée, donc le calcul n'est pas la limite.
 //
 // - Pertes à l'écran contre pertes du GPU. Une image sautée à la présentation alors qu'elle était déjà écrite
 // à
 //   un tour d'avant n'est pas en retard : main l'a vue prête, puis une plus récente est devenue due avant
 //   qu'il la montre (tour de boucle trop long, acquisition qui attend l'écran, gigue de l'horloge à la
-//   fréquence même de l'écran). Elle élargissait l'écart du mode Rapide (×1,12 par image, jusqu'à ×2), comme
-//   une image que le GPU n'avait pas livrée : à 165 Hz, quelques pertes d'affichage par seconde suffisaient à
-//   tenir la contre-pression haute et la cadence vers 110 i/s. Elles sont désormais comptées à part et
-//   laissées hors de la contre-pression (--display-loss-pressure : l'ancien compte).
+//   fréquence même de l'écran). Comptée comme une image que le GPU n'a pas livrée, elle élargirait l'écart du
+//   mode Rapide (×1,12 par image, jusqu'à ×2) : à 165 Hz, quelques pertes d'affichage par seconde suffiraient
+//   à tenir la contre-pression haute et la cadence vers 110 i/s. Elles sont donc comptées à part et laissées
+//   hors de la contre-pression (--display-loss-pressure les y remet).
 // - Le mode de présentation de la swapchain (--swap-mode) : FIFO reste le défaut ; mailbox, immediate et
 //   relaxed (FIFO relâché) sont des essais à comparer en lecture. libplacebo retombe sur FIFO si la surface
 //   ne l'offre pas, et le dit au journal.
-// - La marge sous le maximum d'un écran VRR (--vrr-margin, 1 % par défaut comme avant).
+// - La marge sous le maximum d'un écran VRR (--vrr-margin, 1 % par défaut).
 // - Une ligne de fin de séance dit ce qui a borné la cadence : l'écran, le temps de service ou la
 //   contre-pression.
 #pragma once
@@ -98,7 +98,7 @@ constexpr std::int64_t pressure_losses(const LossCounts& delta, bool display_cou
 
 struct CadenceOptions {
   SwapMode swap_mode = SwapMode::Fifo;
-  bool display_loss_pressure = false;  // --display-loss-pressure : l'ancien compte
+  bool display_loss_pressure = false;  // --display-loss-pressure : pertes de l'affichage comptées
   double vrr_margin_pct = 1.0;         // --vrr-margin
 };
 

@@ -1,3 +1,5 @@
+// Les ressources du processus au journal : le contrat est dans resource_usage.h ; ici, leur lecture sous
+// Linux (/proc/self) et Windows, et le fil qui les relève toutes les 5 minutes.
 #include "app/play/player/resource_usage.h"
 
 #include <atomic>
@@ -64,7 +66,7 @@ ProcessResources process_resources() {
   if (!error) out.handles = fds;
 #elif defined(_WIN32)
   // C34-14 : la charge privée, pas l'ensemble de travail, que Windows rogne (fenêtre réduite, pression
-  // mémoire) : une fuite lente s'y cachait entre deux relevés de la règle « en hausse de 50 % ».
+  // mémoire) : une fuite lente s'y cacherait entre deux relevés de la règle « en hausse de 50 % ».
   PROCESS_MEMORY_COUNTERS_EX counters{};
   auto* plain = reinterpret_cast<PROCESS_MEMORY_COUNTERS*>(&counters);  // NOLINT(*-reinterpret-cast)
   if (K32GetProcessMemoryInfo(GetCurrentProcess(), plain, sizeof(counters)))
@@ -121,7 +123,7 @@ std::string device_memory_text() {
 
 namespace {
 // Chaque chaîne ouverte : le relevé suivant devient la référence de la dérive (C33-02). L'accueil, relevé
-// avant la première chaîne, ne fait plus crier à la fuite pendant toute la séance.
+// avant la première chaîne, ne fait pas crier à la fuite pendant toute la séance.
 std::atomic<std::uint64_t>& chains_opened() {
   static std::atomic<std::uint64_t> opened{0};
   return opened;

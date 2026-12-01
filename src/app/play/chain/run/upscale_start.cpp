@@ -1,5 +1,4 @@
-// L'étage gpu (upscale_stage.h) : sa construction, ses tampons et son bilan au journal. Sorti
-// d'upscale_stage.cpp (C09-09).
+// L'étage gpu (upscale_stage.h) : sa construction, ses tampons et son bilan au journal (C09-09).
 #include <algorithm>
 #include <array>
 #include <format>
@@ -14,6 +13,9 @@
 #include "kernels/spec/rife.h"
 
 namespace kirari::app::play {
+
+// --- Attentes de l'hôte ---
+
 // « profil hôte · attente … : médiane, p95 (nombre) » au journal de fin, si l'attente a été chronométrée.
 void UpscaleStage::HostWaits::log(std::string_view what) {
   if (us.empty()) return;
@@ -22,6 +24,9 @@ void UpscaleStage::HostWaits::log(std::string_view what) {
                            static_cast<double>(us[us.size() / 2]) / 1000.0,
                            static_cast<double>(us[us.size() * 95 / 100]) / 1000.0, us.size());
 }
+
+// --- Construction ---
+
 namespace {
 
 gpu::Shape planes(int channels, int width, int height) {
@@ -78,6 +83,8 @@ UpscaleStage::UpscaleStage(VideoStageInit init, UpscaleSetup setup)
           "SPAN par tuiles : ce moteur ne calcule que l'image entière (seul le SPAN natif les calcule)");
   }
 }
+
+// --- Bilan au journal ---
 
 UpscaleStage::~UpscaleStage() {
   stop();
@@ -193,6 +200,8 @@ void UpscaleStage::log_interpolation() const {
         h[2] + h[3] + h[4] + h[5] + h[6], h[2], h[3], h[4], h[5], h[6]);
   }
 }
+
+// --- Démarrage et tampons ---
 
 std::expected<std::unique_ptr<VideoStage>, Refusal> UpscaleStage::start(VideoStageInit init,
                                                                         UpscaleSetup setup) {

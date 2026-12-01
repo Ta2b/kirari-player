@@ -152,12 +152,13 @@ TierSupport span_tiers(const std::filesystem::path& span, const std::filesystem:
 std::filesystem::path span_variant_path(SpanVariantKind kind, const std::filesystem::path& span,
                                         const std::filesystem::path& dir, std::string_view sha256);
 
-// « INT8 », « FP8 », « FP32 », « FP8 CUTLASS » : pour les libellés de la chaîne.
+// « INT8 », « FP8 », « FP32 », « FP8 CUTLASS », « FP16 native », « FP32 native » : pour les libellés de la
+// chaîne.
 std::string_view variant_text(SpanVariantKind kind);
 
 // « 2x_…_Performance.onnx » pour « 2x_…_Performance-int8-0123456789abcdef.onnx » (ou -fp8-, -fp32-, et
-// -fp8c- en « .span8 ») ; rien
-// pour un autre nom. Les badges du cache nomment ainsi le modèle d'origine. kind rend laquelle des trois.
+// -fp8c-, -fp16c-, -fp32n- en « .span8 ») ; rien pour un autre nom. Les badges du cache nomment ainsi le
+// modèle d'origine. kind rend la variante reconnue.
 std::optional<std::string> span_int8_source(const std::string& file, SpanVariantKind* kind = nullptr);
 
 }  // namespace kirari::app::play

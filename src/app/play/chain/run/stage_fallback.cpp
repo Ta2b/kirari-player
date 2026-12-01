@@ -1,3 +1,4 @@
+// Les étages qu'un refus retire au lieu d'arrêter la lecture : le contrat est dans stage_fallback.h.
 #include "app/play/chain/run/stage_fallback.h"
 
 #include <algorithm>
@@ -17,6 +18,8 @@
 #include "core/utf8_path.h"
 
 namespace kirari::app::play {
+
+// --- Refus et signatures ---
 
 bool watch_now(const Refusal& refusal) {
   // La fenêtre fermée pendant l'attente (run_pumped) est aussi un Cancelled, mais pas ce choix de
@@ -44,7 +47,7 @@ std::string stage_signature(ChainStage stage, const PlaySettings& s, int source_
     return std::format("span|{}|{}|{}", common, s.model, name(s.span_precision));
   // L'interpolation dépend aussi de SPAN : l'ordre du warp, que le facteur le plus haut et la sortie fixent,
   // calculé comme la chaîne le calcule (order_factor, C09-03). Pas le facteur brut, que l'Auto récrit selon
-  // l'écran : un refus retenu à ×5 vaut à ×4 (même ordre), et ×5 et ×2,5 ne se confondent plus (B09-05).
+  // l'écran : un refus retenu à ×5 vaut à ×4 (même ordre), et ×5 et ×2,5 ne se confondent pas (B09-05).
   // La clé garde les dimensions logiques (common) ; l'ordre effectif suit le travail réellement décodé.
   const int output_height =
       chain_work_size(s, chain_dimension(source_width), chain_dimension(source_height)).height * kSpanFactor;
@@ -57,6 +60,8 @@ std::string stage_signature(ChainStage stage, const PlaySettings& s, int source_
                      s.pair_scale ? "half" : "full", s.upscale, name(s.span_order),
                      after ? "warp-after" : "warp-before");
 }
+
+// --- Mémoire de la séance ---
 
 const StageMemory::Entry* StageMemory::find(ChainStage stage, std::string_view signature,
                                             const std::filesystem::path& file) const {
@@ -128,6 +133,8 @@ void InnerFallbacks::failed(ChainStage stage, std::string key, const Refusal& re
     memory_->remember_inner({.stage = stage, .key = std::move(key), .refusal = refusal});
 }
 
+// --- Retrait d'un étage pendant la lecture ---
+
 bool display_retreats(const Refusal& refusal) {
   return refusal.key.empty() &&
          (refusal.code == RefusalCode::GpuMemoryExhausted || refusal.code == RefusalCode::VendorCallFailed ||
@@ -166,6 +173,8 @@ std::optional<ChainStage> retreat_stage(StageMemory* memory, const Refusal& refu
   return stage;
 }
 
+// --- Réglages à essayer ---
+
 namespace {
 
 bool stage_on(ChainStage stage, const PlaySettings& s) {
@@ -176,7 +185,7 @@ PrecisionTier& tier_of(ChainStage stage, PlaySettings& s) {
   return stage == ChainStage::Upscale ? s.span_precision : s.motion_precision;
 }
 
-// L'étage retiré pour cette lecture. Sans SPAN, la source garde sa taille : la réduire n'avait de sens que
+// L'étage retiré pour cette lecture. Sans SPAN, la source garde sa taille : la réduire n'a de sens que
 // pour SPAN (A29-01).
 void drop(ChainStage stage, PlaySettings& s) {
   if (stage == ChainStage::Upscale) {
@@ -242,6 +251,8 @@ std::optional<StagePlan> plan_stages(const PlaySettings& wanted, const StageMemo
   }
   return plan;
 }
+
+// --- Avis ---
 
 namespace {
 

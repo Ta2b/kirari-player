@@ -1,3 +1,4 @@
+// Les moteurs dans le menu des paramètres (settings_engines.h).
 #include "app/play/ui/menu/settings_engines.h"
 
 #include <array>
@@ -21,6 +22,8 @@ using panel::kNote;
 using panel::kWarn;
 using panel::note;
 using panel::section;
+
+// --- Dossier d'installation et carte de la lecture ---
 
 std::string clean_folder_text(std::string_view typed) {
   const auto blank = [](char c) { return c == ' ' || c == '\t' || c == '\r' || c == '\n'; };
@@ -128,6 +131,8 @@ void install_folder_row(const SettingsChoices& choices, std::string& engines_dir
 
 }  // namespace
 
+// --- Encadrés ---
+
 void engine_section(const SettingsChoices& choices, std::optional<core::EngineId>& draft,
                     std::vector<Input>& actions, std::string& gpu) {
   section(i18n::tr("Engine"));
@@ -162,8 +167,7 @@ void engines_advanced(const SettingsChoices& choices, std::string& engines_dir, 
                       bool& fast_precision) {
   section(i18n::tr("Engines"));
   // La porte du moteur Vulkan (gpu::kStrictPrecision, net_gate.h) : float16 gardé quand la perte ne se voit
-  // pas. Sans effet sous TensorRT.
-  // Sans effet sous un autre moteur : grisée.
+  // pas. Sans effet sous un autre moteur : grisée.
   ImGui::BeginDisabled(choices.engine_in_use && *choices.engine_in_use != core::EngineId::Vulkan);
   ImGui::Checkbox(i18n::tr("Speed before precision (Vulkan)"), &fast_precision);
   ImGui::EndDisabled();

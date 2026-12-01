@@ -1,3 +1,4 @@
+// L'Auto plan par plan ; le contrat est dans shot_plan.h.
 #include "app/play/chain/plan/shot_plan.h"
 
 #include <algorithm>

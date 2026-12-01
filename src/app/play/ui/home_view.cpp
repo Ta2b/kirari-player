@@ -1,3 +1,4 @@
+// L'image de l'écran d'accueil (home_view.h), placée à côté du menu des paramètres.
 #include "app/play/ui/home_view.h"
 
 #include <algorithm>

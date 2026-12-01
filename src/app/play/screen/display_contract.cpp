@@ -1,3 +1,5 @@
+// Lecture du contrat d'écran (interface dans display_contract.h) : le pic et la courbe du limiteur selon
+// leur source, la ligne du journal, et le filtre d'événements de SDL qui fait relire le contrat.
 #include "app/play/screen/display_contract.h"
 
 #include <algorithm>
@@ -148,8 +150,8 @@ render::DisplayContract ContractWatch::read() const {
     white = SDL_GetFloatProperty(props, SDL_PROP_WINDOW_SDR_WHITE_LEVEL_FLOAT, 0.0F);
   }
   const std::string edid = kwin_edid_key(facts.manufacturer, facts.product);
-  // B11-10 : sous Windows, le pic du grade (DXGI), relu par la sonde (C11-06) ; sous Linux, celui de KWin, lu
-  // juste au-dessus.
+  // B11-10 : sous Windows, le pic du grade (DXGI), relu par la sonde (C11-06) ; sous Linux, celui de KWin
+  // (read_kwin_output).
   return contract_of(facts, read_kwin_output(facts.connector, edid), headroom,
                      sdr_white_nits_of(white, kWindows), kWindows ? system_peak_ : std::nullopt);
 }

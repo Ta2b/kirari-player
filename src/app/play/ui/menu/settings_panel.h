@@ -35,7 +35,7 @@ namespace kirari::app::play {
 struct ExportDraft;  // settings_export.h
 struct MachineNote;  // settings_bench_results.h
 
-// Un moteur du cache, pour l'onglet Moteurs.
+// Un moteur du cache, pour Vidéo > Général > Avancé.
 struct EngineBadge {
   std::string name;    // « SPAN · HD V3.1 Sharp1 Performance »
   std::string detail;  // « entrée 1280x720 · construit en 60 s »
@@ -67,7 +67,7 @@ struct SettingsChoices {
   bool gmfss_half_flow_available = false;  // la paire de GMFSS au demi-flot à côté des deux graphes
   bool gmfss_available = false;  // les deux graphes de GMFSS union, sur un moteur qui les fait tourner
   bool gmfss_loaded = false;     // le moteur chargé sur la chaîne active, indépendamment des fichiers
-  int gmfss_only_auto_cap = 0;   // en i/s, pour le GMFSS seul chargé ; 0 en mélange ou après un repli
+  int gmfss_only_auto_cap = 0;   // en i/s, pour le GMFSS seul chargé ; 0 sans lui
   bool rife_loaded = false;      // moteur RIFE chargé : ×N en direct
   // La chaîne ouverte (chain_shape.h) : un facteur, Auto ou Rapide qui demandent un autre anneau ou un autre
   // ordre du warp attendent « Appliquer ». Rien : à l'accueil, aucune chaîne.
@@ -119,7 +119,7 @@ struct SettingsChoices {
   std::string engines_dir_default;        // où s'installent les moteurs par défaut
   std::string engines_dir_free;           // la place libre à l'endroit choisi, « 2,1 Go »
   bool default_player_is_kirari = false;  // Kirari est déjà le lecteur des vidéos (xdg-mime, Linux)
-  PlayerPlace place;                      // l'exécutable et le dossier de l'utilisateur (onglet Système)
+  PlayerPlace place;  // l'exécutable et le dossier de l'utilisateur (Général > Application)
   // Le mode Performance de SPAN (span_derive.h) : ce que la vidéo ouverte permet, pourquoi il est impossible
   // ici (vide : possible) et la tâche que la boucle du lecteur partage avec le panneau (span_auto.h ; vide :
   // celle du panneau seul).
@@ -156,8 +156,8 @@ struct SettingsPage {
 // Tous les onglets, dans l'ordre de l'écran (les catégories se déduisent du changement de `category`).
 std::span<const SettingsPage> settings_pages();
 
-// Le champ « Dossier d'installation » de l'onglet Moteurs : le texte en cours de saisie, repris du réglage à
-// chaque ouverture du menu (P5.27 : à SettingsPanel, plus un tampon statique).
+// Le champ « Dossier d'installation » de Vidéo > Général > Avancé : le texte en cours de saisie, repris du
+// réglage à chaque ouverture du menu (P5.27 : porté par SettingsPanel, pas par un tampon statique).
 struct FolderField {
   std::array<char, 4096>
       text{};             // la longueur d'un chemin (kMaxEnginesDirBytes) : rien n'est coupé en silence
@@ -238,8 +238,7 @@ class SettingsPanel {
   float alpha_ = 1.0F;  // l'opacité du panneau : il s'efface pendant qu'on tient un curseur en direct
   PanelSize size_;      // la place choisie pendant une vidéo ; l'accueil ne la change pas
   PanelBackdrop backdrop_ = PanelBackdrop::Video;  // celui de l'image précédente
-  PanelSpan span_;  // les bords du panneau à l'image précédente  // la taille choisie aux bords, en part de
-                    // la fenêtre, gardée d'une ouverture à l'autre
+  PanelSpan span_;                                 // les bords du panneau à l'image précédente
   std::array<int, 8> category_page_{-1, -1, -1, -1, -1, -1, -1, -1};  // le dernier onglet de chaque catégorie
   std::string pending_text_;  // le texte du bandeau « Appliquer » de l'image, vide s'il n'y en a pas (C23-02)
   ChangeCost pending_cost_ = ChangeCost::None;  // Reopen ou Restart : ce que fera « Appliquer »

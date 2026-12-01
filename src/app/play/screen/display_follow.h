@@ -1,5 +1,5 @@
 // L'écran de la fenêtre suivi pendant la lecture : sa fréquence, son pic et son HDR, son VRR armé, et le
-// passage d'un écran à l'autre. Sorti de run_chain (B08-14). Les relevés coûteux se font sur le fil de
+// passage d'un écran à l'autre, pour run_chain (B08-14). Les relevés coûteux se font sur le fil de
 // DisplayProbe (B11-05, B11-06, B32-02, B08-09) ; ici, sur le thread main, ce qui en découle.
 #pragma once
 
@@ -27,7 +27,7 @@ namespace kirari::app::play {
 // Ce que le mode Auto lit de l'écran (run_chain : apply_auto).
 struct DisplayState {
   // La fréquence de l'écran, gardée quand le système ne la donne plus : un écran rallumé passe un moment sans
-  // mode courant (0 Hz), et le plafond de l'auto retombait au rythme de la source.
+  // mode courant (0 Hz), et le plafond de l'Auto retomberait sinon au rythme de la source.
   double known_hz = 0.0;
   std::int64_t known_period_us = 0;
   bool vrr_armed = false;
@@ -68,7 +68,7 @@ class DisplayFollow {
   bool vrr_fullscreen_ = true;  // relu au premier relevé : VRR, compositeur (P3.45)
   std::int64_t hdr_polled_at_ = 0;
   // Le dernier pic relu et le mode HDR du réglage quand il l'a été : un mode changé au menu bascule la
-  // sortie au tour suivant, sans attendre le relevé suivant (10 s).
+  // sortie au tour suivant, sans attendre le relevé suivant (jusqu'à 10 s).
   std::optional<double> last_peak_;
   bool peak_known_ = false;
   HdrMode mode_seen_ = HdrMode::Auto;

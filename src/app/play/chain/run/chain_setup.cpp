@@ -1,3 +1,6 @@
+// La préparation d'une ouverture de la chaîne (le contrat est dans chain_setup.h) : faits du rapport,
+// décodeur, étiquettes des moteurs, prepare_chain qui retient chaque étage refusé et réessaie sans lui, puis
+// le chargement du backend, de SPAN et de DistilDRBA (RIFE et GMFSS : chain_rife.cpp, chain_gmfss.cpp).
 #include "app/play/chain/run/chain_setup.h"
 
 #include <algorithm>
@@ -26,6 +29,9 @@
 #include "prepare/utf8.h"
 
 namespace kirari::app::play {
+
+// --- Faits du rapport ---
+
 namespace {
 
 // Ce que le rapport « Signaler un problème » dit de la carte et du préréglage joué (A39-02).
@@ -77,6 +83,8 @@ void announce_playback(const Player& p, const ColorInfo& source, bool hdr_output
   note_playback_facts(p.video, source, describe_hdr(p.screen.window()), hdr_output, chain, p.options.file);
 }
 
+// --- Décodeur ---
+
 std::vector<media::HwApi> decoder_attempts(std::string_view backend, bool shared_vulkan,
                                            [[maybe_unused]] bool nvidia_gpu) {
   if (backend == "tensorrt") return {media::HwApi::Cuda, media::HwApi::Software};
@@ -112,6 +120,8 @@ media::DecoderOptions decoder_options(std::string_view backend, const GpuDevice&
           .host_422 = tensorrt,
           .direct_surfaces = tensorrt ? held_decoded_frames(extras) : 0};
 }
+
+// --- Étiquettes et étage gpu ---
 
 std::string_view ChainEngines::motion_name() const {
   if (gmfss_use == GmfssUse::Only) return "GMFSS";
@@ -215,6 +225,8 @@ UpscaleSetup ChainEngines::upscale(const PlaySettings& settings, std::shared_ptr
       .pan_lock = settings.pan_lock && (rife_motion || drba_motion),
       .slots = std::move(slots)};
 }
+
+// --- Ouverture : étages refusés et essais successifs ---
 
 namespace {
 
@@ -347,6 +359,8 @@ std::expected<std::optional<ChainEngines>, Refusal> prepare_chain(Player& p, con
                               : Refusal{RefusalCode::BuilderFailed, "chaîne refusée"});
 }
 
+// --- Outils de chargement ---
+
 namespace {
 
 // Ce que DistilDRBA chargé a pris : le fusionné, ou l'entier après un refus du fusionné (A03-21).
@@ -381,6 +395,8 @@ void take_trials(ChainEngines& c, const PlayOptions& o) {
 std::unexpected<StageFailure> stage_refused(Refusal refusal, std::optional<ChainStage> stage) {
   return std::unexpected(StageFailure{.refusal = std::move(refusal), .stage = stage});
 }
+
+// --- SPAN ---
 
 // La variante de ce genre que SPAN peut prendre ici, rien sinon : celle qui passe ses garde-fous, ou pour le
 // banc celle pas encore jugée à cette taille ; un préréglage (strict) ne prend pas un reçu v1 du FP8 CUTLASS.
@@ -512,6 +528,8 @@ std::expected<bool, StageFailure> load_span(Player& p, const gpu::BackendInit& i
   return true;
 }
 
+// --- DistilDRBA ---
+
 // DistilDRBA fusionné (kernels/spec/drba_fused.h) : quatre petits moteurs et des noyaux de colle à la place
 // du moteur entier, quand le backend le sait, que le réglage le veut et que le cran est Équilibre ; tout
 // échec garde le moteur entier. Un refus retenu pour la séance (B08-02) le décline sans reconstruire.
@@ -597,6 +615,8 @@ std::expected<bool, StageFailure> load_drba(Player& p, const gpu::BackendInit& i
   c.drba = std::move(**loaded);
   return true;
 }
+
+// --- Une préparation de la chaîne ---
 
 // Le moteur retenu : au journal et au rapport de problème (B39-02).
 void announce_backend(spdlog::logger& log, const gpu::Backend& backend, const GpuFacts& facts,

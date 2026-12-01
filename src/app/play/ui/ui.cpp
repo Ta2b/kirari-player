@@ -1,3 +1,5 @@
+// L'interface du lecteur (ui.h) : thème, événements SDL vers ImGui, clics sur l'image, et les images de
+// la lecture, de la préparation, de l'assistant et de l'accueil.
 #include "app/play/ui/ui.h"
 
 #include <algorithm>
@@ -26,6 +28,9 @@
 #include "core/thread.h"
 
 namespace kirari::app::play {
+
+// --- Thème et traduction des événements ---
+
 namespace {
 
 // Une tâche du panneau (l'optimisation) fait avancer sa barre : une image tous les 100 ms, même en pause.
@@ -88,7 +93,6 @@ int mouse_button(Uint8 button) {
   }
 }
 
-// Les touches dont une saisie dans l'interface a besoin.
 // Le presse-papiers du système (A24-03) : sans ces deux fonctions, Dear ImGui garde le texte copié dans un
 // tampon à lui hors Windows, et « Signaler un problème » ne copie rien pour les autres programmes.
 void set_clipboard(ImGuiContext* /*context*/, const char* text) {
@@ -104,6 +108,7 @@ const char* get_clipboard(ImGuiContext* /*context*/) {
   return held.c_str();
 }
 
+// Les touches dont une saisie dans l'interface a besoin.
 ImGuiKey imgui_key(SDL_Keycode key) {
   if (key >= SDLK_A && key <= SDLK_Z)
     return static_cast<ImGuiKey>(ImGuiKey_A + static_cast<int>(key - SDLK_A));
@@ -143,6 +148,8 @@ ImGuiKey imgui_key(SDL_Keycode key) {
 
 }  // namespace
 
+// --- Recherche des polices ---
+
 FontSearch FontSearch::start() {
   FontSearch search;
   auto thread = start_thread("polices", ThreadReport([](const Refusal& refusal) {
@@ -166,6 +173,8 @@ std::vector<FontFile> FontSearch::take() {
   if (found_->empty()) *found_ = search_fonts();
   return std::move(*found_);
 }
+
+// --- Création et échelle ---
 
 PlayerUi::PlayerUi(SDL_Window* window, std::string title) : window_(window) {
   look_.title = std::move(title);
@@ -224,6 +233,8 @@ void PlayerUi::apply_scale() {
   style.FontScaleDpi = scale;
   look_.scale = scale;
 }
+
+// --- Cadre ImGui et clavier ---
 
 bool PlayerUi::over_ui() const {
   return (controls_.drawn() || home_ || wizard_) && ImGui::GetIO().WantCaptureMouse;
@@ -286,20 +297,22 @@ bool PlayerUi::handle_key(const SDL_Event& event) {
   io.AddKeyEvent(ImGuiMod_Shift, (mod & SDL_KMOD_SHIFT) != 0);
   io.AddKeyEvent(ImGuiMod_Alt, (mod & SDL_KMOD_ALT) != 0);
   io.AddKeyEvent(ImGuiMod_Super, (mod & SDL_KMOD_GUI) != 0);
-  // A24-14 : Échap sur une liste ouverte ne ferme que la liste. Avant, la touche partait au lecteur, qui
-  // fermait tout le panneau et jetait les réglages en attente d'« Appliquer ».
+  // A24-14 : Échap sur une liste ouverte ne ferme que la liste. Sinon la touche partirait au lecteur, qui
+  // fermerait tout le panneau et jetterait les réglages en attente d'« Appliquer ».
   if (escapes_popup(event)) {
     close_popups_ = input_pending_ = true;
     return true;
   }
   const ImGuiKey key = imgui_key(event.key.key);
   // Hors saisie, l'assistant au clavier (A25-14) garde pour lui les touches qu'ImGui connaît : « q » n'y
-  // ferme plus le lecteur. Les autres (F11) suivent le chemin des raccourcis.
+  // ferme pas le lecteur. Les autres (F11) suivent le chemin des raccourcis.
   if (!text_input_ && (!keyboard_nav_ || key == ImGuiKey_None)) return false;
   if (key != ImGuiKey_None) io.AddKeyEvent(key, event.type == SDL_EVENT_KEY_DOWN);
   input_pending_ = true;
   return true;
 }
+
+// --- Événements et clics sur l'image ---
 
 bool PlayerUi::handle(const SDL_Event& event, std::int64_t now_us, std::vector<Input>& actions) {
   ImGuiIO& io = ImGui::GetIO();
@@ -393,6 +406,8 @@ void PlayerUi::route_clicks(std::int64_t now_us, std::vector<Input>& actions) {
     actions.emplace_back(Command{cmd::TogglePause{}});
   }
 }
+
+// --- Images de l'interface ---
 
 UiFrame PlayerUi::frame(std::int64_t now_us, const ControlsView& view, std::vector<Input>& actions) {
   const bool hide_cursor = controls_.cursor_hidden(now_us, view.paused);
@@ -504,6 +519,8 @@ const ImDrawData* PlayerUi::home(std::int64_t now_us, HomeView& view, std::vecto
   controls_.framed(now_us, ControlsView{}, false);
   return ImGui::GetDrawData();
 }
+
+// --- Réglages, pistes et titre ---
 
 void PlayerUi::set_settings(const PlaySettings& running, SettingsChoices choices,
                             const EngineCatalog* catalog) {

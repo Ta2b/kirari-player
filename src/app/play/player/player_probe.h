@@ -28,7 +28,7 @@ std::expected<media::TrackInfo, Refusal> probe_video(const std::filesystem::path
 
 // C18-01 : la sonde du fichier donné au lancement part avant l'ouverture de la fenêtre, puis s'attend une
 // fois la fenêtre ouverte (finish_given_probe), pompée : un fichier sur un NAS ou un disque en veille ne
-// laisse plus jusqu'à 20 s sans rien à l'écran. Rien si le thread est refusé : la sonde se fait alors à la
+// laisse pas jusqu'à 20 s sans rien à l'écran. Rien si le thread est refusé : la sonde se fait alors à la
 // première vidéo.
 using GivenProbe = PumpedTask<media::TrackInfo>;
 std::optional<GivenProbe> start_given_probe(const std::filesystem::path& file);

@@ -31,6 +31,8 @@ gpu::Motion at_instant(const gpu::Motion& motion) {
 
 }  // namespace
 
+// --- Passes de RIFE ---
+
 std::expected<void, Refusal> UpscaleStage::enqueue_rife(gpu::Engine& engine, std::span<gpu::Tensor> results) {
   return enqueue_on(engine, rife_in(), rife_in_images_[rife_pair_], rife_encoded_, results);
 }
@@ -94,6 +96,8 @@ gpu::Motion UpscaleStage::mid_motion(std::uint32_t index) const {
               .x = g.left, .y = g.top, .width = setup_.rife_width, .height = setup_.rife_height}};
 }
 
+// --- Mesure du mouvement ---
+
 void UpscaleStage::forget_motion() {
   strong_motion_ = false;
   pair_motion_ = 0.0F;
@@ -134,6 +138,8 @@ std::expected<bool, Refusal> UpscaleStage::measure_first_pair(const gpu::Motion&
   strong_motion_ = pair_motion_ >= kernels::single_run_motion(setup_.rife_height);
   return true;
 }
+
+// --- Warp à la sortie ---
 
 std::expected<void, Refusal> UpscaleStage::blend(const gpu::Tensor& a, const gpu::Tensor& b,
                                                  const gpu::Motion& motion, float t,
@@ -182,6 +188,8 @@ std::expected<void, Refusal> UpscaleStage::interpolate_direct(std::uint32_t outp
   return blend(a, b, at_instant(run->motion), t, out);
 }
 
+// --- Décision de la paire et sortie interpolée ---
+
 // Le mouvement maximal du milieu relu par l'hôte (ticket 0 : mesuré sur-le-champ), son attente au profil de
 // fin (« attente du mouvement ») : la relecture suit RIFE et flow_max sur la voie d'interpolation, la plus
 // basse (diagnostic async, piste 5).
@@ -218,7 +226,7 @@ std::expected<void, Refusal> UpscaleStage::begin_motion_pair(float t) {
     // Audit F10 : le mouvement du milieu mesuré en fond, relu à la paire suivante (settle_motion) ; une
     // paire qui suit un mouvement fort a RIFE à chaque instant, et non le milieu extrapolé. Mesuré à
     // chaque paire, une seule image intermédiaire comprise : en Rapide sur un GPU chargé (ou à ×1,5),
-    // l'unique instant tombe rarement à 1/2, et sans mesure il gardait le milieu extrapolé en plein
+    // l'unique instant tombe rarement à 1/2, et sans mesure il garderait le milieu extrapolé en plein
     // mouvement (hachures, contours doublés).
     auto measured = measure_first_pair(middle, t);
     if (!measured) return std::unexpected(std::move(measured.error()));
@@ -303,8 +311,9 @@ std::expected<void, Refusal> UpscaleStage::interpolate_by_motion(std::uint32_t o
   }
   if (strong_motion_ && t != 0.5F) ++strong_derived_;
   // Paire forte : ses autres instants sont RIFE à l'instant exact (strong_half), sans poses ; son milieu suit
-  // la même loi. Avec les poses après un dessin tenu, le milieu sautait jusqu'à b entre 1/4 et 3/4 linéaires
-  // : l'image d'après reculait (retours en arrière une paire sur deux sur un dessin en deux qui bouge vite).
+  // la même loi. Avec les poses après un dessin tenu, le milieu sauterait jusqu'à b entre 1/4 et 3/4
+  // linéaires : l'image d'après reculerait (retours en arrière une paire sur deux sur un dessin en deux qui
+  // bouge vite).
   if (poses_ && before_ != PairMotion::Unknown && !strong_motion_) {
     const gpu::Motion previous = mid_motion(mid_ ^ 1U);
     return blend_poses(a, b, middle, before_ == PairMotion::Moving ? &previous : nullptr, t, out);

@@ -17,15 +17,15 @@ constexpr double kQueueFillSmoothing = 0.1;
 constexpr double kQueueFullAbove = 0.6;
 constexpr double kQueueFreeBelow = 0.4;
 // B13-09 : une période mesurée ne descend pas sous celle d'un écran de 500 Hz ; une présentation rapprochée
-// (interface, présentation refaite) la faisait tomber à quelques centaines de µs pour 240 présentations.
+// (interface, présentation refaite) la ferait tomber à quelques centaines de µs pour 240 présentations.
 constexpr std::int64_t kShortestPeriodUs = 2'000;
 
 }  // namespace
 
 // Mesurée faute de mieux : la présentation est à la demande, chaque intervalle est donc un
 // multiple de la période (six à 24 i/s sur 144 Hz, des centaines avant la première image) et le
-// plus court des derniers la borne. La médiane rendait la cadence du contenu : l'image suivante
-// devenait due une période d'image trop tôt et les images partaient par paires.
+// plus court des derniers la borne. La médiane rendrait la cadence du contenu : l'image suivante
+// deviendrait due une période d'image trop tôt et les images partiraient par paires.
 std::int64_t Session::display_period() const {
   if (config_.display_period_us > 0) return config_.display_period_us;
   const std::int64_t shortest = stats_.present_interval.percentile(0);
@@ -59,7 +59,7 @@ void Session::note_queue_wait(std::int64_t acquire_us, std::int64_t period) {
 void Session::set_display(std::int64_t period_us, double hz) {
   // La fréquence mesurée par le retour de présentation (6.8) : 164,78 Hz et non les 165 annoncés, l'écart
   // de 0,13 % dépassant la borne de la synchro (pacing.h). Même mode à 2 % près ; à 0,002 Hz près, la
-  // fréquence d'avant reste (pas de vitesse redemandée à chaque relevé).
+  // fréquence déjà retenue reste (pas de vitesse redemandée à chaque relevé).
   if (const auto grid = screen_.vblank_grid(); grid && grid->period_us > 0.0 && hz > 0.0) {
     const double measured = 1e6 / grid->period_us;
     if (std::abs(measured - hz) < hz * 0.02) {

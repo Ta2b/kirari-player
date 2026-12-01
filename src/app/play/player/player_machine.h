@@ -34,14 +34,14 @@ bool relaunch_allowed(bool lost_recently, std::int64_t launched_s);
 // B29-08 : weakly_canonical et file_size sur un partage lent, hors du thread de la fenêtre.
 std::optional<std::int64_t> resume_from(const std::filesystem::path& store,
                                         const std::filesystem::path& file);
-// B29-01 : la chaîne du préréglage pour le nouvel écran ; Personnalisé reste tel quel (apply_preset). Un
-// raccourci de séance (Ctrl+I) garde son interpolation.
 // La machine à laquelle une calibration se compare (A25-02, A07-05), écran compris (hauteur et fréquence,
 // C37-08).
 CalibrationHost calibration_host(const GpuFacts& here, SDL_Window* window, const BackendLibrary* library,
                                  const std::optional<core::EngineId>& opened_for,
                                  const core::Settings& engines, const EngineCatalog& catalog,
                                  const PlayerPaths& paths);
+// B29-01 : la chaîne du préréglage pour le nouvel écran ; Personnalisé reste tel quel (apply_preset). Un
+// raccourci de séance (Ctrl+I) garde son interpolation.
 PlaySettings rederived(const PlaySettings& settings, const Machine& machine, const core::SourceInfo& source,
                        const PlayOptions& file_options, const KeptChoices& kept);
 

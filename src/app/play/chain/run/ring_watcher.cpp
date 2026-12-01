@@ -1,3 +1,4 @@
+// Le veilleur d'écriture de l'anneau : le contrat est dans ring_watcher.h.
 #include "app/play/chain/run/ring_watcher.h"
 
 #include <algorithm>
@@ -121,8 +122,8 @@ bool RingWatcher::alive() const {
   return thread_.joinable() && !dead_;
 }
 
-// Le thread sort sur une erreur : forget_all ne l'attend plus, main sonde l'anneau comme avant, et le journal
-// le dit une fois (A10-03, GPU-10).
+// Le thread sort sur une erreur : forget_all ne l'attend plus, main sonde l'anneau comme sans veilleur, et le
+// journal le dit une fois (A10-03, GPU-10).
 void RingWatcher::die(VkResult result) {
   {
     const std::scoped_lock lock(mutex_);

@@ -1,3 +1,6 @@
+// « kirari play » : le contrat est dans player.h. play() enchaîne le lancement (réglages, écran, assistant,
+// moteurs), puis les vidéos, chacune ouverte par run_chain (player_run.h) autant de fois que ses réglages le
+// demandent.
 #include "app/play/player/player.h"
 
 #include <algorithm>
@@ -76,6 +79,9 @@
 #include "prepare/utf8.h"
 
 namespace kirari::app::play {
+
+// --- Petits pas de play() ---
+
 namespace {
 
 // Le titre de la fenêtre : le nom du lecteur, et celui de la vidéo quand il y en a une.
@@ -85,8 +91,8 @@ std::string window_title(const std::filesystem::path& file) {
 }
 
 // Un fichier de configuration que le lecteur n'a pas compris sera réécrit au prochain changement
-// de réglage : il est mis de côté d'abord (« nom.invalide-AAAAMMJJ-HHMMSS »), pour qu'aucun profil
-// ni réglage valide qu'il contenait ne se perde sans copie. Un fichier illisible (verrou, droits) n'est pas
+// de réglage : il est mis de côté d'abord (« nom.invalide-AAAAMMJJ-HHMMSS »), pour qu'aucun réglage
+// valide qu'il contenait ne se perde sans copie. Un fichier illisible (verrou, droits) n'est pas
 // déplacé : load_settings et save_settings le laissent intact, et la séance le dit (B22-02). Rend le message
 // à montrer à l'accueil.
 std::string set_aside(const std::filesystem::path& path, const Refusal& why) {
@@ -124,7 +130,7 @@ std::expected<PlaySettings, Refusal> load_with_notes(const std::filesystem::path
 
 // A25-01 : l'assistant relancé en lecture a écrit play.toml (langues, mises à jour, chaîne calibrée). La
 // vidéo se rouvre comme un fichier qu'on ouvre, au même endroit : réglages relus, préréglage rejoué, et
-// l'ancienne chaîne en mémoire ne réécrit plus ses choix (Reopen::settings_written).
+// l'ancienne chaîne en mémoire ne réécrit pas ses choix (Reopen::settings_written).
 void follow_wizard(const EngineChange& request, Reopen& reopen, const std::filesystem::path& file) {
   const auto* open = std::get_if<OpenEngineScreen>(&request);
   if (open == nullptr || !open->wizard) return;
@@ -257,7 +263,7 @@ bool write_relaunch_marker(const std::filesystem::path& marker_path) {
 }
 
 // La position de reprise (resume_from) n'est lue que plus bas : la relance la calcule ici, sinon la vidéo
-// rouverte repartait de 0:00 (la cible de relance vaut toujours « forcée »).
+// rouverte repartirait de 0:00 (la cible de relance vaut toujours « forcée »).
 std::int64_t relaunch_position(const std::optional<std::int64_t>& forced_start,
                                const PlayOptions& file_options, const core::Settings& engines,
                                const std::filesystem::path& settings_path,
@@ -298,8 +304,11 @@ ScreenOptions screen_options(const PlayOptions& options, const PlaySettings& sav
 
 }  // namespace
 
+// --- play() ---
+
 // NOLINTNEXTLINE(readability-function-cognitive-complexity,readability-function-size)
 std::expected<void, Refusal> play(const PlayOptions& launch_options, const PlayerPaths& paths) {
+  // --- Lancement : réglages, écran, interface ---
   const auto log = log_channel("app");
   // Une relance du lecteur (perte du GPU, moteur mis à jour) rouvre la vidéo qui jouait, à son instant
   // (relaunch_target.h, A31-02, A29-04), à la place du fichier des arguments.
@@ -365,6 +374,8 @@ std::expected<void, Refusal> play(const PlayOptions& launch_options, const Playe
                         .pause_at_us = options.pause_at_us};
   std::size_t next_key = 0;
 
+  // --- Moteurs : assistant et mise à jour ---
+
   // Les moteurs : settings.toml, choisis à l'écran de bienvenue au premier lancement.
   const std::filesystem::path engines_path = paths::engine_settings(settings_path.parent_path());
   std::vector<std::string> engines_skipped;  // les valeurs écartées une à une (P2.21)
@@ -419,6 +430,8 @@ std::expected<void, Refusal> play(const PlayOptions& launch_options, const Playe
     *paths.relaunch = true;
     return {};
   }
+
+  // --- Vidéos, une à une ---
 
   // Lancé sans fichier, l'accueil choisit la vidéo, et il revient à la fin de chacune. Une vidéo
   // glissée sur la fenêtre pendant la lecture prend la place de celle en cours.
@@ -515,7 +528,8 @@ std::expected<void, Refusal> play(const PlayOptions& launch_options, const Playe
     // Personnalisé laisse les réglages tels quels.
     Tier tier = effective_tier(here, measured_tier, host.tensorrt);
     if (file_options.bench_level) {
-      // Un essai du benchmark : la chaîne du niveau demandé (ou de l'estimé), sans priorité ni profil.
+      // Un essai du benchmark : la chaîne du niveau demandé (ou de l'estimé), sans le préréglage ni la
+      // priorité de play.toml.
       if (*file_options.bench_level >= 0) tier = static_cast<Tier>(*file_options.bench_level);
       file_options.bench_level = static_cast<int>(tier);
       chosen.preset = Preset::Auto;
@@ -695,8 +709,8 @@ std::expected<void, Refusal> play(const PlayOptions& launch_options, const Playe
       player.unsaved = settings;  // écrits quand la chaîne rouverte est ouverte (run_chain)
       log->info("réouverture à {}", format_position(start_us));
     }
-    // Ce lecteur de fichier est rendu ici ; avancer la jointure déjà faite par son destructeur pour ne pas
-    // jeter un DeviceLost survenu à la fin de la préparation SPAN en arrière-plan.
+    // La jointure que ferait le destructeur de player est avancée ici, pour ne pas perdre un DeviceLost
+    // survenu à la fin de la préparation SPAN en arrière-plan.
     stop_and_wait(*player.span_job.note);
     if (auto lost = span_device_loss(*player.span_job.note);
         lost && (result || result.error().code != RefusalCode::DeviceLost))
@@ -707,7 +721,7 @@ std::expected<void, Refusal> play(const PlayOptions& launch_options, const Playe
     if (!result) {
       // Un fichier glissé qui ne s'ouvre pas ramène à l'accueil avec la raison : la lecture en cours n'est
       // pas une raison de quitter.
-      // P3.10 : ouvert par double-clic, l'échec ne ferme plus la fenêtre sans un mot ; seuls les lancements
+      // P3.10 : ouvert par double-clic, l'échec ne ferme pas la fenêtre sans un mot ; seuls les lancements
       // pilotés (essais, banc, captures) gardent le code de sortie.
       if (scripted || player.quit) return result;
       if (result.error().key == kWindowClosedKey) return {};  // la croix pendant un chargement : on quitte
@@ -743,6 +757,8 @@ std::expected<void, Refusal> play(const PlayOptions& launch_options, const Playe
     }
   }
 }
+
+// --- Pile de LUT composée (--bake-looks) ---
 
 // --bake-looks : la pile de LUT des réglages en une seule, comme le lecteur la lit (intensités, ordre).
 std::expected<void, Refusal> bake_looks(const std::filesystem::path& settings_file,

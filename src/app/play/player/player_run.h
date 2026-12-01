@@ -1,6 +1,6 @@
 // Une ouverture de la chaîne (player_run.cpp) : moteurs, HDR, threads, session et boucle de
-// main, jusqu'à la fin du fichier, q, ou un réglage qui demande de la rouvrir. Interne à
-// player.cpp, qui enchaîne les ouvertures.
+// main, jusqu'à la fin du fichier, q, ou un réglage qui demande de la rouvrir. Interne au lecteur :
+// player.cpp enchaîne les ouvertures ; stopped_preparation est dans ui/loading_settings.cpp.
 #pragma once
 
 #include <cstdint>

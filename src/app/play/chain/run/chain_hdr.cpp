@@ -1,4 +1,5 @@
-// Le HDR de la chaîne : le grade de chaque sortie et le vrai noir OLED (chain.h). Les actions de
+// Le grade de la chaîne (le contrat est dans chain.h) : le grade de chaque sortie, les looks lus en fond,
+// la lumière de la scène envoyée au grade à chaque tour, l'écran suivi et le vrai noir OLED. Les actions de
 // l'utilisateur sont dans chain.cpp.
 #include <algorithm>
 #include <array>
@@ -30,6 +31,9 @@
 #include "render/cube_lut.h"
 
 namespace kirari::app::play {
+
+// --- Grade de chaque sortie ---
+
 namespace {
 
 inline constexpr double kFlashPeakNits = 250.0;  // plafond des flashs dangereux (P3.51)
@@ -54,14 +58,14 @@ bool oled_panel(const PlaySettings& s, const std::optional<DisplayFacts>& displa
 
 }  // namespace
 
-// Le grade HDR de la chaîne : route native en HDR (le SDR converti en PQ par libplacebo, puis le grade
-// anime guidé), le même rendu ramené au SDR sinon. Pic : celui de l'écran (1000 nits s'il ne le dit pas).
 void cap_flash_peak(render::GradeChoice& choice) {
   if (!choice.pq || choice.pq->peak <= kFlashPeakNits) return;
   choice.pq->uncapped_peak = choice.pq->peak;  // l'annonce HDR garde le pic (B41-03)
   choice.pq->peak = kFlashPeakNits;
 }
 
+// Le grade HDR de la chaîne : route native en HDR (le SDR converti en PQ par libplacebo, puis le grade
+// anime guidé), le même rendu ramené au SDR sinon. Pic : celui de l'écran (1000 nits s'il ne le dit pas).
 render::GradeChoice grade_of(const PlaySettings& s, int auto_peak, const std::optional<DisplayFacts>& display,
                              const std::optional<render::BlackThresholds>& black, bool source_hdr) {
   const int peak = s.true_hdr_peak > 0 ? s.true_hdr_peak : auto_peak > 0 ? auto_peak : 1000;
@@ -108,11 +112,13 @@ render::GradeChoice grade_of(const PlaySettings& s, int auto_peak, const std::op
   }
   // En HDR, la luminosité ne suit ni le plan ni la scène : les surfaces gardent le relèvement fixe et les
   // éclats la marge entière, la dalle limite elle-même les scènes claires (docs/hdr-anime.md). Amplifiées par
-  // la pile de LUT, l'exposition par plan et la marge selon la scène faisaient sauter un même décor d'un plan
-  // à l'autre (retour d'essai). La sortie SDR garde sa courbe par plan.
+  // la pile de LUT, l'exposition par plan et la marge selon la scène feraient sauter un même décor d'un plan
+  // à l'autre. La sortie SDR garde sa courbe par plan.
   if (choice.pq) render::steady_hdr(*choice.pq);
   return choice;
 }
+
+// --- Looks ---
 
 LoadedLooks load_looks(const PlaySettings& s, const std::filesystem::path& luts_dir) {
   const std::vector<LookLayer> keys = look_slots(s);
@@ -169,9 +175,9 @@ struct LookLoader::State {
 };
 
 LookLoader::~LookLoader() {
-  // Le fil est joint, jamais détaché : détaché, il journalisait après close_log et appelait SDL après
+  // Le fil est joint, jamais détaché : détaché, il journaliserait après close_log et appellerait SDL après
   // SDL_Quit, d'où un plantage à la sortie (A30-02). Une lecture en cours est bornée (fichiers locaux de
-  // 16 Mo au plus, cube_lut.h) ; une demande pas encore commencée ne l'est plus après l'arrêt.
+  // 16 Mo au plus, cube_lut.h) ; une demande pas encore commencée n'est pas lue après l'arrêt.
   if (!thread_.joinable()) return;
   thread_.request_stop();
   thread_.join();
@@ -193,7 +199,7 @@ void LookLoader::request(const PlaySettings& s, const std::filesystem::path& lut
         set_thread_role(ThreadRole::Background);  // lecture des .cube, du fond (C20-06)
         std::unique_lock lock(state->mutex);
         while (state->wake.wait(lock, stop, [&] { return state->pending.has_value(); })) {
-          if (stop.stop_requested()) break;  // la demande vue avec l'arrêt ne se lit plus
+          if (stop.stop_requested()) break;  // la demande vue avec l'arrêt ne se lit pas
           auto [settings, dir] = std::move(*state->pending);
           state->pending.reset();
           const std::uint64_t asked = state->asked;
@@ -208,7 +214,7 @@ void LookLoader::request(const PlaySettings& s, const std::filesystem::path& lut
     thread_ = std::move(*started);
     return;
   }
-  // Sans fil : la lecture se fait ici, comme avant 1.11.
+  // Sans fil : la lecture se fait ici, sur le thread de l'appelant.
   log_channel("app")->warn("looks : {}", started.error().detail);
   const std::scoped_lock lock(state_->mutex);
   auto [settings, dir] = std::move(*state_->pending);
@@ -236,6 +242,8 @@ void tend_looks(Chain& to, std::int64_t now_us) {
   for (const std::string& failed : show_looks(to.screen, *looks))
     to.ui.controls().notify(i18n::ui_tr_format("Look unreadable: {}", failed), now_us);
 }
+
+// --- Sortie, soins OLED et pose du grade ---
 
 std::string output_text(const PlaceboScreen& screen, const PlaySettings& s, bool source_hdr) {
   std::string text = screen.output_description();
@@ -281,6 +289,8 @@ void set_grade(Chain& to, const PlaySettings& wanted, bool from_measured_frame) 
   }
 }
 
+// --- Lumière de la scène, à chaque tour ---
+
 namespace {
 
 // Au plus une lumière de scène tous les dixièmes de seconde hors coupe : le grade ne repompe pas à chaque
@@ -305,9 +315,9 @@ bool take_skins(Chain& to, const ShotScene& scene, bool planned) {
 // La lumière de la scène pour le grade en trois passes : envoyée quand elle change vraiment (light_moved), au
 // plus tous les dixièmes de seconde, sauf à une coupe. Sous --anime-shots (méga plan A2), celle d'un plan de
 // la pré-analyse change à la coupe et glisse hors coupe (anime_shots.h), avec le même seuil et la même
-// cadence (B42-08 : un fondu reconstruisait le grade à chaque image). B38-14 : en sortie HDR, la lumière de
-// la scène est effacée (render::steady_hdr) : rien à calculer ni à renvoyer, sauf la série des noirs profonds
-// quand elle change.
+// cadence (B42-08 : sinon un fondu reconstruirait le grade à chaque image). B38-14 : en sortie HDR, la
+// lumière de la scène est effacée (render::steady_hdr) : rien à calculer ni à renvoyer, sauf la série des
+// noirs profonds quand elle change.
 void light_tick(Chain& to, const std::optional<ShotScene>& scene, std::int64_t now_us, bool cut,
                 bool planned) {
   if (!scene || !to.running.grade) return;
@@ -366,7 +376,7 @@ void grade_tick(Chain& to, std::int64_t now_us) {
   to.shot_serial = shot ? shot->serial : 0;
   to.shot_end_us = shot && shot->planned ? shot->end_us : -1;
   // Le plafond ne joue que sur la sortie PQ (A42-19) : en SDR la sortie ne dépasse pas le blanc de l'écran,
-  // et le journal annonçait un plafond qui ne changeait rien à l'image.
+  // et le journal annoncerait un plafond qui ne change rien à l'image.
   if (const bool flashing =
           to.running.flash_guard && to.running.grade && to.screen.hdr_output() && next_flashing(to);
       flashing != to.flash_limited) {
@@ -380,6 +390,8 @@ void grade_tick(Chain& to, std::int64_t now_us) {
   // image, garde le chemin ordinaire (pas de 3 %, un dixième de seconde), sans exposition par plan.
   light_tick(to, shot ? shot : next_live(to), now_us, new_shot, shot && shot->planned);
 }
+
+// --- Écran suivi et vrai noir OLED ---
 
 void follow_display(Chain& to, std::optional<double> peak_nits) {
   const int peak = auto_peak_nits(peak_nits);

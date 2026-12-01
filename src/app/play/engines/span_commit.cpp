@@ -41,8 +41,8 @@ class Swap {
   explicit Swap(std::filesystem::path target)
       : target_(std::move(target)), part_(partial_of(target_)), old_(target_) {
     old_ += ".old";
-    // Le « .old » d'une opération interrompue (coupure entre deux renommages) : seul le processus qui
-    // l'avait créé le retirait, il restait sur le disque (A02-14). Si la coupure est tombée entre les deux
+    // Le « .old » d'une opération interrompue (coupure entre deux renommages) resterait sur le disque : seul
+    // le processus qui l'a créé le retire (A02-14). Si la coupure est tombée entre les deux
     // renommages, la cible manque et « .old » est la seule copie : il revient à sa place (B07-12).
     std::error_code error;
     if (std::filesystem::exists(old_, error) && !std::filesystem::exists(target_, error))

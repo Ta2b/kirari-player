@@ -1,3 +1,5 @@
+// « Résultats du bench » (settings_bench_results.h) : le bench refait sur son thread, puis le tableau des
+// chaînes essayées, colorées selon leur marge.
 #include "app/play/ui/menu/settings_bench_results.h"
 
 #include <algorithm>
@@ -30,6 +32,8 @@ MachineNote::~MachineNote() {
 
 namespace {
 
+// --- Bench refait ---
+
 // Le bench refait depuis le panneau, sur son thread : les mêmes essais que l'assistant.
 void start_bench(const SettingsChoices& choices, const PlaySettings& base, MachineNote& bench) {
   bench.fraction = std::make_shared<std::atomic<float>>(0.0F);
@@ -60,6 +64,8 @@ void start_bench(const SettingsChoices& choices, const PlaySettings& base, Machi
         }
       });
 }
+
+// --- Lignes du tableau ---
 
 // La couleur d'une ligne : vert, la machine tient avec de la marge (la recommandée l'est toujours) ; orange,
 // elle tient de justesse ou rate de peu ; rouge, elle ne suit pas.
@@ -141,6 +147,8 @@ void collect_bench(const SettingsChoices& choices, MachineNote& bench) {
 
 }  // namespace
 
+// --- La section ---
+
 // NOLINTNEXTLINE(readability-function-cognitive-complexity)
 bool bench_results_section(PlaySettings& d, const SettingsChoices& choices, MachineNote& bench,
                            std::vector<Input>& actions) {
@@ -220,7 +228,7 @@ bool bench_results_section(PlaySettings& d, const SettingsChoices& choices, Mach
     if (choices.source_file.empty()) {
       start_bench(choices, d, bench);
     } else {
-      // Pendant une lecture (P3.12) : elle se ferme d'abord, sa mémoire vidéo ne fausse plus la mesure.
+      // Pendant une lecture (P3.12) : elle se ferme d'abord, sa mémoire vidéo ne fausse pas la mesure.
       actions.emplace_back(StartCalibration{});
       bench.read = false;  // calibration.toml relu au retour
     }

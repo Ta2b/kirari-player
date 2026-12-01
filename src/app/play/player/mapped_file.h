@@ -1,5 +1,5 @@
 // Un fichier projeté en mémoire, en lecture et copie à l'écriture (P4.19) : une police CJK de 20 à 60 Mo
-// n'est plus lue entière à chaque lancement, FreeType ne touche que les pages des glyphes demandés.
+// n'est pas lue entière à chaque lancement, FreeType ne touche que les pages des glyphes demandés.
 #pragma once
 
 #include <cstddef>

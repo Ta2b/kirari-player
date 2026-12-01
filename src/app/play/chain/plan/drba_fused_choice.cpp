@@ -1,3 +1,4 @@
+// DistilDRBA fusionné et son cran de précision ; le contrat est dans drba_fused_choice.h.
 #include "app/play/chain/plan/drba_fused_choice.h"
 
 #include <utility>
