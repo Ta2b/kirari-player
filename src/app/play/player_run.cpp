@@ -21,7 +21,6 @@
 #include "app/play/after_gap.h"
 #include "app/play/auto_bench.h"
 #include "app/play/auto_config.h"
-#include "app/play/auto_watch.h"
 #include "app/play/backend_library.h"
 #include "app/play/bench_events.h"
 #include "app/play/build_progress.h"
@@ -79,8 +78,7 @@
 #include "app/play/user_keys.h"
 #include "app/play/visible_error.h"
 #include "audio/devices.h"
-#include "core/auto_memory.h"
-#include "core/auto_rate.h"
+#include "core/auto_limits.h"
 #include "core/clock.h"
 #include "core/log.h"
 #include "core/settings.h"
@@ -92,6 +90,11 @@
 
 namespace kirari::app::play {
 namespace {
+
+// L'Auto sur un écran de fréquence inconnue : 60 Hz supposés, sans grille de vsync.
+constexpr double kUnknownDisplayHz = 60.0;
+// La ligne de l'Auto au journal, au plus toutes les 5 s.
+constexpr std::int64_t kFreeLogEveryUs = 5'000'000;
 
 void poll_chain_inputs(Player& p, Chain& chain, const core::KeyMap& keys, std::vector<Input>& actions) {
   SDL_Event event;
@@ -464,55 +467,30 @@ std::expected<std::optional<Reopen>, Refusal> run_chain(Player& p, PlaySettings 
   MotionGuard motion_guard;
   const auto auto_cap = [&] { return gmfss_auto_cap(c, chain.running.auto_cap, fps_of(video.frame_rate)); };
   const auto apply_auto = [&] {
-    const bool free_wanted = chain.running.auto_free;
     const bool on = !motion_guard.held(chain) && chain.running.rife_auto && chain.opened.rife_loaded &&
                     chain.running.rife_factor >= 2;
-    // Le plafond choisi, ou celui de GMFSS, borne la cadence ; calée sur l'écran (A12-04, A31-10).
-    const double cap_hz = static_cast<double>(auto_cap());
-    const double limit_hz = core::auto_limit_hz(known_hz, auto_cap());
-    const std::string why = on && free_wanted ? free_refusal(chain.running.motion_engine, limit_hz > 0.0,
-                                                             vrr_armed || known_period_us > 0)
-                                              : std::string();
-    const bool free = on && free_wanted && why.empty();
+    // Écran de fréquence inconnue : 60 Hz supposés, sans grille de vsync (comme un écran VRR), pour que
+    // l'Auto tourne partout ; le plafond choisi, ou celui de GMFSS, borne la cadence (A12-04, A31-10).
+    const bool display_known = known_hz > 0.0 && (vrr_armed || known_period_us > 0);
+    const double screen_hz = display_known ? known_hz : kUnknownDisplayHz;
+    const double limit_hz = core::auto_limit_hz(screen_hz, auto_cap());
+    const std::string why = on ? free_refusal(chain.running.motion_engine) : std::string();
+    const bool free = on && why.empty();
     if (why != free_note) {
       free_note = why;
-      // Rapide est le défaut : là où il ne tient pas, Stable le remplace sans message à l'écran.
-      if (!why.empty()) log->info("Mode Rapide indisponible ({}) : mode Stable", why);
+      if (!why.empty()) log->info("Auto indisponible ({}) : interpolation à ×1", why);
     }
-    // B12-02, B12-07 : paliers et vsyncs sur la fréquence mesurée, pas l'annoncée (164,78 Hz pour 165).
-    const double lock_hz = session.display_hz() > 0.0 ? session.display_hz() : known_hz;
-    chain.live.set_auto(on && !free, core::auto_limits(lock_hz, fps_of(video.frame_rate), vrr_armed,
-                                                       chain.running.rife_factor, cap_hz));
+    if (on && !free) chain.live.set_rife_factor(Factor{.num = 1, .den = 1});
     const std::int64_t refresh_us =
         session.display_period_us() > 0 ? session.display_period_us() : known_period_us;
     // Écart minimal : la période de l'écran ou du plafond, à 1 % près ; à fréquence fixe, sur les vsyncs.
-    const bool vsync = free && !vrr_armed;
+    const bool vsync = free && !vrr_armed && display_known;
     chain.live.set_free(
-        free,
-        limit_hz > 0.0
-            ? std::llround(1e6 / (vsync ? limit_hz : limit_hz * (1.0 - p.options.vrr_margin_pct / 100.0)))
-            : 0,
+        free, std::llround(1e6 / (vsync ? limit_hz : limit_hz * (1.0 - p.options.vrr_margin_pct / 100.0))),
         host_now_us());
     chain.live.set_vsync(vsync ? refresh_us : 0, session.visible_delay_us());
   };
   apply_auto();
-  // Le dernier palier tenu pour cette vidéo, ce moteur, cette hauteur de travail et ce GPU : le départ.
-  std::filesystem::path auto_memory_path;
-  std::string auto_memory_key;
-  if (!p.settings_path.empty() && !p.options.file.empty()) {
-    auto_memory_path = paths::auto_memory(p.settings_path.parent_path());
-    auto_memory_key =
-        // B32-06, C08-08 : les modèles chargés et la variante de SPAN (FP16, FP8, INT8) entrent dans la clé.
-        core::auto_memory_key(prepare::utf8_path(p.options.file), file_bytes,
-                              c.auto_memory_engine(span_variant), settings.work_height,
-                              gpu_facts(p.screen).name);
-    if (chain.live.auto_active()) {
-      if (const auto remembered = core::load_auto_step(auto_memory_path, auto_memory_key)) {
-        chain.live.auto_seed(*remembered, host_now_us());
-        log->info("auto : départ mémorisé ×{}", auto_factor_text(*remembered));
-      }
-    }
-  }
   // VRR armé : l'image tenue se représente à intervalles égaux au-dessus du plancher de l'écran (EDID 0xFD).
   const auto apply_floor = [&] {
     const int min_hz = p.display ? p.display->vrr_floor_hz() : 0;
@@ -524,50 +502,14 @@ std::expected<std::optional<Reopen>, Refusal> run_chain(Player& p, PlaySettings 
   if (p.display)
     log->info("VRR : {} · {}", p.display->vrr.value_or(false) ? "capable" : "non capable",
               p.display->vrr_armed.value_or(false) ? "armé" : "non armé");
-  AutoWatch auto_watch;  // le palier de l'Auto : journal, annonce, mémoire (auto_watch.h)
-  std::int64_t auto_missing_seen = 0;
   CadenceWatch cadence({p.options.swap_mode, p.options.display_loss_pressure, p.options.vrr_margin_pct});
-  const double auto_source_fps = fps_of(video.frame_rate);
-  // Un changement de palier : une ligne de journal avec sa raison. Le message à l'écran n'est dit qu'une fois
-  // le palier tenu 3 s (pas de clignotement), et le palier tenu 6 s est retenu pour la prochaine lecture.
+  // L'Auto au journal toutes les 5 s quand il tourne.
+  std::int64_t free_logged_us = 0;
   const auto show_auto = [&] {
-    const Factor now = chain.live.factor_now();
-    const bool free = chain.live.free_active();
     const std::int64_t at = host_now_us();
-    const core::AutoInfo info = chain.live.auto_info(at);
-    const AutoActions todo = auto_watch.turn(
-        {.at_us = at,
-         .centi = chain.running.rife_auto && !free && now.den >= 1 ? now.num * 100 / now.den : 0,
-         .free = free,
-         .at_floor = info.step <= info.granularity && info.ceiling > info.granularity,
-         .can_store = !auto_memory_path.empty()});
-    if (todo.log_free) log->info("{}", free_status_text(chain.live.free_info(at)));
-    if (todo.log_change) log->info("auto : {}", auto_status_text(info, auto_source_fps));
-    // Figé au plancher alors que l'écran permet plus : on le dit au journal (avec ce qui peut le tenir là),
-    // la régulation tente d'elle-même un cran toutes les 8 s (core::AutoRate::kFloorEscapeUs).
-    if (todo.floor_us) {
-      const int g = std::max(info.granularity, 1);
-      log->warn(
-          "Auto : plafond figé à ×1 depuis {} s (dernier changement : {} ; plafond de l'écran ×{}, écran "
-          "{:.1f} "
-          "Hz, plafond choisi {}, palier prédit ×{}, limite apprise ×{})",
-          *todo.floor_us / 1'000'000, core::auto_reason_text(info.reason),
-          auto_factor_text(info.ceiling * 100 / g), known_hz, chain.running.auto_cap,
-          auto_factor_text(info.predicted * 100 / g), auto_factor_text(info.cap * 100 / g));
-    }
-    if (todo.notify)
-      p.ui.controls().notify(i18n::ui_tr_format("Auto ×{} ({:.0f} fps)", auto_factor_text(*todo.notify),
-                                                auto_source_fps * *todo.notify / 100.0),
-                             at);
-    // B32-06 : la préparation du FP8 de SPAN charge le GPU pendant la lecture ; un palier tenu sous elle ne
-    // dit rien de la charge de la vidéo, il n'est pas retenu.
-    if (todo.store && p.span_job.note && p.span_job.note->pending)
-      log->info("auto : palier ×{} non retenu, préparation du mode Performance en cours",
-                auto_factor_text(*todo.store));
-    else if (todo.store)
-      writer.post("auto_memory", [store = auto_memory_path, key = auto_memory_key, centi = *todo.store] {
-        return core::store_auto_step(store, key, centi);
-      });
+    if (!chain.live.free_active() || at - free_logged_us < kFreeLogEveryUs) return;
+    free_logged_us = at;
+    log->info("{}", free_status_text(chain.live.free_info(at)));
   };
   SleepWatch sleep_watch;
   SleepNotice sleep_notice(&LoopWake::push, &wake);  // B31-01 : la veille dite avant
@@ -635,11 +577,7 @@ std::expected<std::optional<Reopen>, Refusal> run_chain(Player& p, PlaySettings 
       // L'écran change (éteint, autre sortie, nouveau mode) : sa fréquence, son VRR et son état sont relus,
       // hors du thread qui présente (display_follow.h).
       follow.poll();
-      // Le mode auto écoute les images manquées à l'écran (sans paire en retard, le GPU peut ne pas suivre)
-      // et le chien de garde veille sur le moteur d'interpolation.
       const FrameStats& shown = session.stats();
-      chain.live.auto_missed(host_now_us(), shown.missing - auto_missing_seen);
-      auto_missing_seen = shown.missing;
       // Images perdues : la contre-pression du mode Rapide, sans celles de l'affichage (cadence_watch.h).
       cadence.poll(chain.live, shown, host_now_us());
       // RIFE qui ne tient plus une image interpolée par paire : coupé, la carte rendue à SPAN (motion_cut.h).
@@ -653,7 +591,6 @@ std::expected<std::optional<Reopen>, Refusal> run_chain(Player& p, PlaySettings 
         p.ui.controls().warn(i18n::ui_tr_format("Update {} available (Settings > General > Application)",
                                                 load_update_state(p.update_news->file).latest_version),
                              host_now_us());
-      chain.live.auto_tick(host_now_us(), !session.view().paused);
       show_auto();
     }
     follow.take();  // le relevé de l'écran fini sur son fil, s'il y en a un

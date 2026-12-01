@@ -115,7 +115,6 @@ constexpr std::array kSettingsPages{
     Entry{"Export", "Export"},
     Entry{"Replace the file and export", "Remplacer le fichier et exporter"},
     Entry{"Fast", "Rapide"},
-    Entry{"Instant", "Instantané"},
     Entry{"Fastest", "Le plus rapide"},
     Entry{"Finest", "Le plus fin"},
     Entry{"Frames", "Images"},

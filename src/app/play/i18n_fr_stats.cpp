@@ -12,11 +12,9 @@ constexpr std::array kStatsTexts{
     Entry{" · Direct CUDA", " · CUDA direct"},
     Entry{" · full: the driver may spill into system memory",
           " · pleine : le pilote peut déborder en mémoire système"},
-    Entry{" · heavy scene", " · scène lourde"},
     Entry{" · locked to the display {:+.3f} %", " · calée sur l'écran {:+.3f} %"},
     Entry{" · motion estimated at {}p (speed gain not measured)",
           " · mouvement estimé en {}p (gain de vitesse non mesuré)"},
-    Entry{" · predicted ×{}", " · prédit ×{}"},
     Entry{" · service gap ", " · écart service "},
     Entry{"Kirari is in \"Open with\" ({}). To make it the default: \"Make this the default player\" in "
           "Settings > General > Application, or xdg-mime default {}{}",
@@ -30,7 +28,6 @@ constexpr std::array kStatsTexts{
         "lecteur par défaut » dans Paramètres > Général > Application, ou Paramètres > Applications > "
         "Applications par défaut > {}."},
     Entry{"All files", "Tous les fichiers"},
-    Entry{"Auto ×{} ({:.0f} fps) · display limit ×{}", "Auto ×{} ({:.0f} i/s) · plafond écran ×{}"},
     Entry{"Exporting · Esc to cancel", "Export en cours · Échap pour annuler"},
     Entry{"Press Esc again to cancel the export and delete the file",
           "Appuyez encore sur Échap pour annuler l'export et effacer le fichier"},
@@ -51,7 +48,6 @@ constexpr std::array kStatsTexts{
     Entry{"Video ({})", "Vidéo ({})"},
     Entry{"Videos", "Vidéos"},
     Entry{"audio missing: the display clock leads", "audio absent : l'horloge de l'écran mène"},
-    Entry{"display refresh rate unknown", "fréquence de l'écran inconnue"},
     Entry{"frame {} (σ {}) · render {} · skipped {}{}", "image {} (σ {}) · rendu {} · sautées {}{}"},
     Entry{"input {}x{} · built in {:.0f} s", "entrée {}x{} · construit en {:.0f} s"},
     Entry{"no RIFE", "pas de RIFE"},

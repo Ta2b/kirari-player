@@ -287,7 +287,6 @@ PlaySettings candidate_settings(const ChainCandidate& chain, PlaySettings base,
   base.motion_precision = PrecisionTier::Balanced;
   base.rife_model = models.rife.empty() ? std::string(kLightRifeModel) : models.rife;
   base.rife_auto = chain.rife;
-  base.auto_free = chain.rife;  // le mode auto Instantané, le seul que la calibration essaie
   base.rife_factor = chain.rife ? 2 : 0;
   base.rife_factor_den = 1;
   base.keep_poses = true;

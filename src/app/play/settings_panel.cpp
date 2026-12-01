@@ -231,7 +231,7 @@ void SettingsPanel::draw_footer(const PlaySettings& running, const SettingsChoic
   // Un réglage de la chaîne fait à la main : le préréglage devient Personnalisé (les valeurs restent). Avant
   // l'historique : un réglage et son passage en Personnalisé ne font qu'une entrée d'annulation (C23-05).
   if (draft_.preset != Preset::Custom && draft_.preset == before.preset &&
-      preset_chain_differs(before, draft_, choices.calibrated.has_value()))
+      preset_chain_differs(before, draft_))
     draft_.preset = Preset::Custom;
   // Annuler et rétablir : un état n'est retenu que lorsque plus aucun curseur n'est tenu (un glissement
   // compte pour un seul changement).

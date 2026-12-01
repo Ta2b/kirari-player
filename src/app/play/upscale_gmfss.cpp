@@ -268,7 +268,7 @@ bool UpscaleStage::gmfss_ahead_expired() const {
   const auto host = host_now_us();
   // Les intermédiaires de la grille fixe précèdent la source droite.
   if (after->pts_us < clock.media_at(host)) return true;
-  if (!cadence_ || (setup_.live && setup_.live->auto_active())) return false;
+  if (!cadence_) return false;
   // Rejouer la grille sur une copie laisse la voie à la demande disponible si l’horloge se recale.
   auto projected = *cadence_;
   const auto future = projected.push(core::stamp_of(*after));

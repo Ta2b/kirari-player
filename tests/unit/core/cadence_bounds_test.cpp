@@ -1,11 +1,11 @@
-// Bornes de la cadence (chantier D04, défauts B12-01 à B12-06) : chaque cas échouait avant sa correction.
+// Bornes de la cadence (chantier D04, défauts B12-04 et B12-05) : chaque cas échouait avant sa correction.
+// B12-01, B12-02 et B12-06 portaient sur l'ancien Auto Stable, retiré (ADR 0017).
 #include <algorithm>
 #include <cstdint>
 #include <optional>
 
 #include <catch2/catch_test_macros.hpp>
 
-#include "core/auto_rate.h"
 #include "core/free_grid.h"
 #include "core/free_rate.h"
 #include "core/pacing.h"
@@ -19,32 +19,6 @@ SourceStamp src(std::uint32_t id, std::int64_t pts) {
   return {.id = SourceId{id}, .pts_us = pts, .epoch = 0};
 }
 }  // namespace
-
-TEST_CASE("B12-01 : en VRR, le Stable ne dépasse pas la fréquence de l'écran", "[core][cadence_bounds]") {
-  for (const double hz : {120.0, 144.0, 165.0, 240.0}) {
-    const AutoLimits limits = auto_limits(hz, kFps, /*vrr=*/true, /*level_factor=*/10);
-    const double out_fps = kFps * limits.ceiling / limits.granularity;
-    INFO("écran " << hz << " Hz : plafond " << limits.ceiling << "/" << limits.granularity << " = " << out_fps
-                  << " i/s");
-    CHECK(out_fps <= hz);
-    CHECK(kFps * (limits.ceiling + 1) / limits.granularity > hz);  // et le palier d'après dépasse
-  }
-}
-
-TEST_CASE("B12-02 : sur la fréquence mesurée, le facteur exact se cale", "[core][cadence_bounds]") {
-  // 165 Hz annoncés, 164,78 mesurés : le facteur calculé sur l'annoncée ne se cale pas sur la mesure (écart
-  // de 0,13 %, au-delà de kMaxSpeedChange). Le lecteur calcule donc les paliers sur la fréquence mesurée.
-  const AutoLimits announced = auto_limits(165.0, kFps, /*vrr=*/false, /*level_factor=*/10);
-  REQUIRE(announced.exact.size() >= 2);
-  CHECK_FALSE(vsync_lock(164.78, kFps * announced.exact.back().value()));
-  const AutoLimits measured = auto_limits(164.78, kFps, /*vrr=*/false, /*level_factor=*/10);
-  REQUIRE(measured.exact.size() >= 2);
-  for (const Ratio& factor : measured.exact) {
-    if (factor == Ratio{1, 1}) continue;
-    INFO("facteur " << factor.num << "/" << factor.den);
-    CHECK(vsync_lock(164.78, kFps * factor.value()).has_value());
-  }
-}
 
 TEST_CASE("B12-04 : sur écran fixe, une source juste avant un vsync est montrée telle quelle",
           "[core][cadence_bounds]") {
@@ -76,12 +50,4 @@ TEST_CASE("B12-05 : la cadence affichée du Rapide ne sous-compte pas la tranche
     CHECK(info.fps > 95.0);
     CHECK(info.fps < 105.0);
   }
-}
-
-TEST_CASE("B12-06 : le Stable suit un écran de 240 Hz jusqu'au bout", "[core][cadence_bounds]") {
-  const AutoLimits fixed = auto_limits(240.0, kFps, /*vrr=*/false, /*level_factor=*/0);
-  REQUIRE_FALSE(fixed.exact.empty());
-  CHECK(fixed.exact.back().value() > 9.9);  // ×10,01 : une image par vsync
-  const AutoLimits vrr = auto_limits(240.0, kFps, /*vrr=*/true, /*level_factor=*/0);
-  CHECK(kFps * vrr.ceiling / vrr.granularity > 230.0);
 }

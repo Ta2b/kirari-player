@@ -193,7 +193,6 @@ void follow_calibration(PlaySettings& out, Priority priority, const CalibratedCh
   // Une ancienne calibration peut nommer 4.26 ou 4.25 lite : le plus proche du menu.
   out.rife_model =
       cal.rife_model.empty() ? std::string(kLightRifeModel) : std::string(nearest_rife_model(cal.rife_model));
-  out.auto_free = cal.rife;
   if (!cal.rife) {
     out.rife_auto = false;
     out.rife_factor = 0;
@@ -340,8 +339,7 @@ bool motion_options_differ(const PlaySettings& a, const PlaySettings& b) {
 
 }  // namespace
 
-bool preset_chain_differs(const PlaySettings& a, const PlaySettings& b, bool calibrated) {
-  if (calibrated && a.auto_free != b.auto_free) return true;
+bool preset_chain_differs(const PlaySettings& a, const PlaySettings& b) {
   return a.upscale != b.upscale || a.work_height != b.work_height || a.downscale != b.downscale ||
          a.model != b.model || a.span_order != b.span_order || a.rife_auto != b.rife_auto ||
          a.rife_factor != b.rife_factor || a.rife_factor_den != b.rife_factor_den ||

@@ -19,7 +19,7 @@
 #include "app/play/settings_chain_tabs.h"
 #include "app/play/source_fit.h"
 #include "app/play/visible_error.h"
-#include "core/auto_rate.h"
+#include "core/auto_limits.h"
 
 namespace kirari::app::play {
 
@@ -344,51 +344,34 @@ void vrr_notes(const SettingsChoices& choices) {
 #endif
 }
 
-// Le mode Stable ou Instantané de l'interpolation en lecture.
-void mode_combo(PlaySettings& d, const SettingsChoices& choices) {
-  // Mode Rapide : sur un écran VRR armé, chaque image part dès qu'elle est prête ; sans VRR, les instants
-  // sont calés sur les vsyncs de l'écran (comme un jeu en vsync). Une image en retard laisse la source.
-  const bool vrr_armed = choices.display_vrr && choices.display_vrr_armed;
-  const std::string shown = !d.rife_auto  ? i18n::tr_format("Fixed ({})", factor_text(factor_of(d)))
-                            : d.auto_free ? i18n::tr("Instant")
-                                          : i18n::tr("Stable");
+// Un facteur fixe en lecture (ligne de commande, calibration, repli) : la ligne le montre et ramène à l'Auto.
+// En Auto, rien : l'Auto vise les instants de présentation (core/free_rate.h), sans autre mode.
+void fixed_combo(PlaySettings& d) {
+  const std::string shown = i18n::tr_format("Fixed ({})", factor_text(factor_of(d)));
   if (ImGui::BeginCombo(panel::left(i18n::tr("Mode")).c_str(), shown.c_str())) {
-    const auto select_auto = [&](bool instant) {
-      if (!d.rife_auto) {
-        d.rife_auto = true;
-        d.rife_factor = core::kAutoMaxStep;
-        d.rife_factor_den = 1;
-      }
-      d.auto_free = instant;
-    };
-    if (ImGui::Selectable(i18n::tr("Stable"), d.rife_auto && !d.auto_free)) select_auto(false);
-    if (ImGui::Selectable(i18n::tr("Instant"), d.rife_auto && d.auto_free)) select_auto(true);
-    if (vrr_armed) {
-      panel::tip(i18n::tr("No steps: each frame is computed for the exact moment it is shown."));
-    } else {
-      panel::tip(
-          i18n::tr("Without VRR, frames follow the display refresh; a late frame repeats the previous one."));
+    if (ImGui::Selectable(i18n::tr("Auto"), false)) {
+      d.rife_auto = true;
+      d.rife_factor = core::kAutoMaxStep;
+      d.rife_factor_den = 1;
     }
     ImGui::EndCombo();
   }
-  panel::tip(
-      i18n::tr("Mode"),
-      i18n::tr("Stable chooses a sustainable cadence from fixed steps. Instant renders at the intended "
-               "presentation times and may repeat a frame when the GPU falls behind. Recommended: Instant."));
+  panel::tip(i18n::tr("Mode"),
+             i18n::tr("Auto renders each frame for the moment it is shown and repeats the "
+                      "previous one when the graphics card falls behind. Recommended: Auto."));
 }
 
-// En Instantané, la coupure de l'interpolation quand la carte ne suit pas (motion_cut.h) ; grisée en
-// Stable.
+// En Auto, la coupure de l'interpolation quand la carte ne suit pas (motion_cut.h) ; grisée à facteur fixe.
 void keep_up_checkbox(PlaySettings& d) {
-  ImGui::BeginDisabled(!d.rife_auto || !d.auto_free);
+  ImGui::BeginDisabled(!d.rife_auto);
   ImGui::Checkbox(i18n::tr("Turn off if the graphics card can't keep up"), &d.auto_off);
   ImGui::EndDisabled();
   panel::tip(i18n::tr("Turn off if the graphics card can't keep up"),
              i18n::tr("If the card can't keep up for about 10 s, interpolation stops for this video and "
-                      "upscaling keeps running, instead of stuttering. Recommended: on. Instant mode only."));
+                      "upscaling keeps running, instead of stuttering. Recommended: on. Auto only."));
 }
 
-// En Instantané seulement, la cadence quand la carte ne tient pas chaque rafraîchissement
+// En Auto, la cadence quand la carte ne tient pas chaque rafraîchissement
 // (FreeInputs::steady).
 void pacing_combo(PlaySettings& d) {
   const char* shown = d.steady_pacing ? i18n::tr("Steady") : i18n::tr("Highest rate");
@@ -512,11 +495,10 @@ void fluidity_tab(PlaySettings& d, const SettingsChoices& choices, bool exportin
     } else {
       keep_up_checkbox(d);
       panel::cell();
-      mode_combo(d, choices);
-      if (d.rife_auto && d.auto_free) {
-        panel::cell();
+      if (d.rife_auto)
         pacing_combo(d);
-      }
+      else
+        fixed_combo(d);
       panel::cell();
       ImGui::BeginDisabled(!d.rife_auto);
       fps_limit_row(d, choices);

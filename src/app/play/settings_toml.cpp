@@ -155,19 +155,12 @@ std::expected<void, Refusal> read_legacy_languages(const toml::table& table, std
   return {};
 }
 
-// interpolation.auto_mode (« libre » : Rapide, « recommande » : Stable ; toute autre valeur est refusée) et
 // auto_off, « Couper l'interpolation si la carte ne suit pas », cochée dans un fichier d'avant elle.
+// interpolation.auto_mode (« recommande », l'ancien Auto Stable à paliers, ou « libre ») n'est plus lue :
+// l'Auto n'a plus qu'un mode, Instantané (ADR 0017).
 void read_auto_mode(const toml::table& table, PlaySettings& s,
                     std::vector<std::expected<void, Refusal>>& reads) {
   reads.push_back(read(table, "interpolation", "auto_off", s.auto_off));
-  std::string auto_mode = s.auto_free ? "libre" : "recommande";
-  reads.push_back(read(table, "interpolation", "auto_mode", auto_mode));
-  if (auto_mode == "libre" || auto_mode == "recommande") {
-    s.auto_free = auto_mode == "libre";
-  } else {
-    reads.emplace_back(refuse_key(RefusalCode::FieldOutOfRange, "interpolation.auto_mode",
-                                  std::format(" : « {} » (recommande ou libre)", auto_mode)));
-  }
 }
 
 // Les essais RIFE et le demi-flot de GMFSS.

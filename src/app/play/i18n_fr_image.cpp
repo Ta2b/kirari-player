@@ -40,9 +40,9 @@ constexpr std::array kImageTabs{
         "d'images possible, à intervalles irréguliers, ce qui peut se voir comme des saccades. Sans effet en "
         "VRR. Recommandé : Stable."},
     Entry{"If the card can't keep up for about 10 s, interpolation stops for this video and upscaling "
-          "keeps running, instead of stuttering. Recommended: on. Instant mode only.",
+          "keeps running, instead of stuttering. Recommended: on. Auto only.",
           "Si la carte ne suit pas pendant environ 10 s, l'interpolation s'arrête pour cette vidéo et "
-          "l'agrandissement continue, au lieu de saccader. Recommandé : activé. Mode Instantané seulement."},
+          "l'agrandissement continue, au lieu de saccader. Recommandé : activé. Auto seulement."},
     Entry{"The highest frame rate interpolation aims for; a lower limit saves power and heat. Recommended:"
           " the display maximum.",
           "La cadence la plus haute visée par l'interpolation ; une limite plus basse économise l'énergie "
@@ -157,8 +157,6 @@ constexpr std::array kImageTabs{
     Entry{"Multiplier", "Multiplicateur"},
     Entry{"No interpolation model found: put a RIFE model in the models folder.",
           "Aucun modèle d'interpolation trouvé : placez un modèle RIFE dans le dossier des modèles."},
-    Entry{"No steps: each frame is computed for the exact moment it is shown.",
-          "Aucun palier : chaque image est calculée pour l'instant exact où elle sera vue."},
     Entry{"Reduced to {} first, so the output stays within 4K.",
           "Réduite d'abord à {}, pour que la sortie reste en 4K."},
     Entry{
@@ -201,13 +199,11 @@ constexpr std::array kImageTabs{
     Entry{"Smooth Motion (NVIDIA driver)", "Smooth Motion (pilote NVIDIA)"},
     Entry{"Source (no downscale)", "Source (sans réduction)"},
     Entry{"Source, no downscale ({})", "Source, sans réduction ({})"},
-    Entry{"Stable", "Stable"},
     Entry{"Fixed ({})", "Fixe ({})"},
-    Entry{"Stable chooses a sustainable cadence from fixed steps. Instant renders at the intended "
-          "presentation times and may repeat a frame when the GPU falls behind. Recommended: Instant.",
-          "Stable choisit une cadence que la carte peut tenir parmi plusieurs paliers. Instantané calcule "
-          "chaque image pour son instant de présentation et peut répéter une image si la carte prend du "
-          "retard. Instantané est le mode recommandé."},
+    Entry{"Auto renders each frame for the moment it is shown and repeats the previous one when the graphics "
+          "card falls behind. Recommended: Auto.",
+          "Auto calcule chaque image pour l'instant où elle sera vue et répète la précédente quand la carte "
+          "prend du retard. Recommandé : Auto."},
     Entry{"VRR is off in the system: turn on adaptive sync (KDE: Display > Adaptive sync).",
           "VRR coupé par le système : activez la synchronisation adaptative (KDE : Affichage > "
           "Synchronisation adaptative)."},
@@ -221,8 +217,6 @@ constexpr std::array kImageTabs{
           "VRR coupé par le système : le mouvement peut vibrer."},
     Entry{"VRR unavailable: turn on G-Sync / FreeSync / Adaptive Sync to avoid judder.",
           "VRR indisponible : activez G-Sync / FreeSync / Adaptive Sync pour éviter les saccades."},
-    Entry{"Without VRR, frames follow the display refresh; a late frame repeats the previous one.",
-          "Sans VRR, la cadence suit le rafraîchissement ; une image tardive répète la précédente."},
     Entry{"Without VRR, motion may judder at a fixed refresh rate.",
           "Sans VRR, le mouvement peut vibrer à fréquence fixe."},
     Entry{"Light", "Légère"},

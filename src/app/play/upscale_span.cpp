@@ -296,7 +296,6 @@ std::expected<void, Refusal> UpscaleStage::before_slot_wait(std::uint32_t output
   if (setup_.engine == nullptr || !by_motion() || !warps_spanned() || setup_.drba_by_shot ||
       setup_.gmfss.use != GmfssUse::Off || setup_.smooth_drawings || setup_.temporal_fix != nullptr)
     return {};
-  if (setup_.live && setup_.live->auto_active()) return {};
   KIRARI_TRACE("span.B");
   const std::int64_t started = host_now_us();
   const gpu::Lane back = lane_;

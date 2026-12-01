@@ -93,9 +93,6 @@ TEST_CASE("motion cut : le choix d'interpolation qui garde la coupure", "[app][m
   changed.auto_off = false;  // décochée : RIFE continue quoi qu'il arrive
   CHECK_FALSE(interpolation_choice(changed) == cut);
   changed = s;
-  changed.auto_free = false;  // Stable choisi à la main
-  CHECK_FALSE(interpolation_choice(changed) == cut);
-  changed = s;
   changed.auto_cap = 60;  // une cadence plus basse peut tenir avec la même carte
   CHECK_FALSE(interpolation_choice(changed) == cut);
   changed = s;
@@ -112,7 +109,6 @@ TEST_CASE("play.toml : « Couper l'interpolation si la carte ne suit pas », abs
   const auto read = parse_settings(old);
   REQUIRE(read);
   CHECK(read->auto_off);
-  CHECK(read->auto_free);
   PlaySettings off;
   off.auto_off = false;
   const std::string text = format_settings(off);

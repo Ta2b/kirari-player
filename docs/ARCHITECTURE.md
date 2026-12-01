@@ -239,7 +239,8 @@ ainsi de prendre du retard sur des images que personne ne verra.
 
 L'écran se lit dans `app/play/host_facts.h` (sortie HDR ou SDR, `system_hdr`) et `display_edid.h` (OLED, pic).
 Sur un écran fixe, `lock_factor()` donne le facteur qui cale k vsyncs par image et
-`vsync_lock()` la vitesse de lecture qui rattrape l'écart ; l'Auto (`core/auto_rate.h`) choisit k.
+`vsync_lock()` la vitesse de lecture qui rattrape l'écart, à facteur fixe ; l'Auto vise les instants de
+présentation (`core/free_grid.h`).
 
 ### Retour de présentation (`--present`, docs/adr/0011-presentation-en-boucle-fermee.md)
 

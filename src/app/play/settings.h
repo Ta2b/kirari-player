@@ -216,18 +216,13 @@ struct PlaySettings {
   Downscale downscale = Downscale::Hermite;
   int rife_factor = kDefaultRifeFactor;  // 0 : aucune interpolation
   int rife_factor_den = 1;               // 2 : ×rife_factor / 2 (×1,5 : 3 et 2)
-  // Mode auto : le multiplicateur ×k suit ce que le GPU tient (core/auto_rate.h) ; en direct. En Stable,
-  // jusqu'à rife_factor ; en Rapide (auto_free, le défaut), rife_factor ne plafonne rien : le facteur suit
-  // la cadence de l'écran (top_factor, chain_shape.cpp) et seul auto_cap le borne (A22-10). L'Auto est le
-  // défaut ; un multiplicateur choisi à la main (liste du menu) le coupe.
+  // Mode auto : chaque image est calculée pour l'instant où elle sera vue (core/free_grid.h), au rythme que
+  // le GPU tient ; en direct. rife_factor ne plafonne rien : le facteur suit la cadence de l'écran
+  // (top_factor, chain_shape.cpp) et seul auto_cap le borne (A22-10). L'Auto est le défaut ; un
+  // multiplicateur fixe (ligne de commande, export) le coupe.
   bool rife_auto = true;
   // Plafond de la cadence de sortie du mode auto, en i/s (60, 120…) ; 0 : celle de l'écran, le maximum.
   int auto_cap = 0;
-  // Mode d'Auto : « libre » (Rapide, le défaut depuis C6 : aucun palier, chaque image est calculée à
-  // l'instant exact où elle sera vue, core/free_grid.h) ou « recommande » (Stable : paliers,
-  // core/auto_rate.h). En direct ; Rapide se replie sans bruit sur Stable quand l'écran ou le moteur ne le
-  // permettent pas. RIFE en retard laisse l'image d'origine à l'écran, sans repli.
-  bool auto_free = true;
   // « Couper l'interpolation si la carte ne suit pas » (motion_cut.h) : en Rapide, RIFE qui ne produit plus
   // une image interpolée par paire de la source pendant une dizaine de secondes est coupé pour la vidéo en
   // cours, et la carte rendue à SPAN. Décoché : RIFE continue quoi qu'il arrive. En direct.
