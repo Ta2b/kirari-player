@@ -14,6 +14,7 @@
 #include "app/play/chain/plan/source_fit.h"
 #include "app/play/engines/drba_model.h"
 #include "app/play/i18n/i18n.h"
+#include "app/play/player/model_lookup.h"
 #include "app/play/player/problem_report.h"
 #include "app/play/player/pumped_task.h"
 #include "app/play/screen/display_gpu.h"

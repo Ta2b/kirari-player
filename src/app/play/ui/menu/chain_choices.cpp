@@ -13,6 +13,7 @@
 #include "app/play/engines/engine_switch.h"
 #include "app/play/engines/gmfss_model.h"
 #include "app/play/engines/span_int8.h"
+#include "app/play/player/model_lookup.h"
 #include "app/play/screen/display_contract.h"
 #include "app/play/screen/display_edid.h"
 #include "app/play/screen/host_facts.h"

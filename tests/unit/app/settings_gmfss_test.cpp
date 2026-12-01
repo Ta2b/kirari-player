@@ -16,6 +16,7 @@
 #include "app/play/chain/plan/model_choice.h"
 #include "app/play/chain/run/chain_setup.h"
 #include "app/play/engines/gmfss_model.h"
+#include "app/play/player/model_lookup.h"
 #include "app/play/player/player.h"
 #include "app/play/settings/settings.h"
 #include "prepare/onnx_build.h"

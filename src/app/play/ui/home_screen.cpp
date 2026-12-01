@@ -36,6 +36,7 @@
 #include "app/play/engines/span_int8.h"
 #include "app/play/i18n/i18n.h"
 #include "app/play/player/latest_writer.h"
+#include "app/play/player/model_lookup.h"
 #include "app/play/player/relaunch_target.h"
 #include "app/play/player/single_instance.h"
 #include "app/play/screen/display_edid.h"
