@@ -43,7 +43,6 @@
 #include "core/free_grid.h"
 #include "core/moving_area.h"
 #include "core/ring.h"
-#include "core/steady_grid.h"
 #include "gpu/backend.h"
 #include "gpu/kernel_ops.h"
 #include "kernels/spec/distil_drba.h"
@@ -158,8 +157,7 @@ class UpscaleStage final : public RingStage {
   void map_yuv_fences();  // l'export : les signaux de ses images YUV écrits par le GPU, s'il sait
   std::expected<std::uint32_t, Refusal> outputs(const DecodedFrame& frame) override;
   std::expected<std::optional<core::CadenceStep>, Refusal> advance_cadence(const DecodedFrame& frame,
-                                                                           Factor factor, bool free_mode,
-                                                                           bool steady);
+                                                                           Factor factor, bool free_mode);
   std::expected<void, Refusal> health() override { return setup_.backend->kernels()->health(); }
   bool passed(const DecodedFrame& frame, const DecodedFrame& next) override;
   Fate fate(const DecodedFrame& frame, std::uint32_t output) override;
@@ -439,7 +437,7 @@ class UpscaleStage final : public RingStage {
   // au début d'une époque.
   std::int64_t planned_pts_ = kNoPts;
   // Une paire sans passe : les grilles repartent de sa source droite.
-  void resync_grids(bool unrun, bool free_mode, bool steady);
+  void resync_grids(bool unrun, bool free_mode);
   // L'écart planifié de chaque sortie de la paire (instants_), les instants sautés en retard compris ;
   // `step` : la grille de la paire quand elle est interpolée, nullptr pour la source seule. `on` : Rapide
   // libre dans la même époque, sinon rien n'est planifié.
@@ -475,8 +473,7 @@ class UpscaleStage final : public RingStage {
   void log_shots() const;
   std::size_t temporal_ahead(std::size_t base) const;  // frames_ahead : base, la chaîne sans stabilisation
   std::optional<core::CadenceAccumulator> cadence_;
-  core::SteadyGrid steady_grid_;  // Rapide à pas constant (--fast-steady) : N images par source
-  core::FreeGrid free_grid_;      // mode Rapide : la grille des instants à la place de cadence_
+  core::FreeGrid free_grid_;  // mode Rapide : la grille des instants à la place de cadence_
   core::FreeInputs free_inputs(const DecodedFrame& frame) const;
   MotionEngine engine_kind() const { return drba() ? MotionEngine::DistilDrba : MotionEngine::Rife; }
   Factor cadence_factor_;
@@ -703,7 +700,7 @@ class UpscaleStage final : public RingStage {
   bool instant_late(const DecodedFrame& frame, std::uint32_t output, std::int64_t margin_us = 0) const;
   // Annonce la paire en cours au compte du mode auto ou du Rapide (`free`), avec ce qu'elle vaut si elle
   // n'a qu'une image (LonePair, A12-12). `runs` : l'interpolation tourne sur cette paire.
-  void expect_pair(std::uint32_t id, int written, std::int64_t lead_us, bool free, bool steady, bool runs);
+  void expect_pair(std::uint32_t id, int written, std::int64_t lead_us, bool free, bool runs);
   std::unique_ptr<gpu::TensorBuffer> output_;  // 1 × 3 × 2h × 2w ; absent sans SPAN
   // Warp après SPAN (ou copies gradées) : deux images sources (span_of_), et l'image intermédiaire (une par
   // instant à tour de rôle, comme middles_).

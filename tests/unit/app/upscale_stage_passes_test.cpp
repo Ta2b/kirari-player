@@ -89,9 +89,10 @@ TEST_CASE("Étage gpu : RIFE ×2, l'encodage de B repris pour A, oublié à la c
   CHECK(rig.rife.follows() == 2);
 }
 
-// Rapide à pas constant N = 2 : (2, 3) est un dessin tenu, l'instant t = 1/2 de la paire (1, 2) doit écrire
-// b. Il est jugé Write, attend le seul slot, puis passe en retard pendant l'attente : Late. La source 2,
-// encore à l'heure, doit alors s'écrire ; avant, elle sortait Same et 2 n'était jamais montrée.
+// Rapide, sort des retards jugé (late_fate), deux images par paire : (2, 3) est un dessin tenu, l'instant t =
+// 1/2 de la paire (1, 2) doit écrire b. Il est jugé Write, attend le seul slot, puis passe en retard pendant
+// l'attente : Late. La source 2, encore à l'heure, doit alors s'écrire ; avant, elle sortait Same et 2
+// n'était jamais montrée.
 TEST_CASE(
     "Étage gpu : DistilDRBA, b tenue passée en retard en attendant un slot, la source 2 s'écrit (B09-03)",
     "[app][stage]") {
@@ -100,13 +101,12 @@ TEST_CASE(
   clock.value =
       ClockSnapshot{.media_us = 0, .host_us = host_now_us(), .rate = 1.0, .epoch = 0, .valid = true};
   rig.live->set_free(true, 20'000, host_now_us());
-  rig.live->set_steady(true, {.vrr = true, .hz = 50.0}, 25.0, {.a = 500.0, .b = 500.0});
-  REQUIRE(rig.live->steady_active());
   rig.backend.score(SourceId{2}, SourceId{3}, 0.0, 10);  // (b, après) tenu
   UpscaleSetup s = rig.setup(true, Factor{.num = 2, .den = 1}, 1);
   s.rife = nullptr;
   s.distil_drba = &rig.drba;
   s.skip_held = true;
+  s.late_fate = true;
   s.clock = &clock;
   rig.start(std::move(s), &clock);
   rig.feed(1, 2);

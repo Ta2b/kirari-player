@@ -79,10 +79,8 @@ TEST_CASE("kirari play : fichier et options", "[app][options]") {
   REQUIRE(ten);
   CHECK(ten->ring_rgb10a2);
   CHECK_FALSE(parse({"épisode.mkv", "--no-ring-rgb10a2"})->ring_rgb10a2);
-  CHECK_FALSE(options->fast_steady);
-  const auto steady = parse({"épisode.mkv", "--fast-steady"});
-  REQUIRE(steady);
-  CHECK(steady->fast_steady);
+  // Rapide à pas constant, retiré (remplacé par la cadence Stable) : l'option reste lue, sans effet.
+  CHECK(parse({"épisode.mkv", "--fast-steady"})->retired_flags == std::vector<std::string>{"--fast-steady"});
   CHECK_FALSE(options->smooth_drawings);
   const auto smooth = parse({"épisode.mkv", "--smooth-drawings"});
   REQUIRE(smooth);

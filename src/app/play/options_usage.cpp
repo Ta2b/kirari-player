@@ -121,8 +121,6 @@ std::string trial_usage() {
          "                         written (trial; off by default)\n"
          "  --no-anime-shots       fixed lift on SDR output too (default: the grade decided per shot;\n"
          "                         on HDR output the lift is always fixed)\n"
-         "  --fast-steady          trial: Instant mode at a constant step, N frames per held source in a "
-         "shot\n"
          "  --smooth-drawings      a drawing held 2 to 6 frames blends into motion (motion RIFE; the\n"
          "                         Video menu option \"Smooth held drawings\" for this playback)\n"
          "  --no-tfix-cache        trial: temporal stabilization in one engine, each frame encoded at\n"

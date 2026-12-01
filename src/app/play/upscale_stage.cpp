@@ -71,13 +71,9 @@ void UpscaleStage::analyze_source(const DecodedFrame& frame) {
 }
 
 std::expected<std::optional<core::CadenceStep>, Refusal> UpscaleStage::advance_cadence(
-    const DecodedFrame& frame, Factor factor, bool free_mode, bool steady) {
+    const DecodedFrame& frame, Factor factor, bool free_mode) {
   std::optional<core::CadenceStep> step;
-  if (steady) {
-    cadence_.reset();
-    free_grid_.reset();
-    step = steady_grid_.push(core::stamp_of(frame), setup_.live->steady_factor());
-  } else if (free_mode) {
+  if (free_mode) {
     cadence_.reset();
     step = free_grid_.push(core::stamp_of(frame), free_inputs(frame));
   } else if (factor.num > factor.den &&
@@ -99,7 +95,6 @@ std::expected<std::optional<core::CadenceStep>, Refusal> UpscaleStage::advance_c
     cadence_.reset();
   }
   if (!free_mode) free_grid_.reset();
-  if (!steady) steady_grid_.reset();
   return step;
 }
 
@@ -141,16 +136,15 @@ std::expected<std::uint32_t, Refusal> UpscaleStage::outputs(const DecodedFrame& 
   // suivante repart alors de cette image.
   // mode Rapide : pas de facteur, la grille de la paire vient de l'horloge prédite et du temps de service.
   const bool free_mode = interpolates() && setup_.live && setup_.live->free_active() && !hidden;
-  const bool steady = free_mode && setup_.live->steady_active();
   // Mouvement fort anticipé : la mesure du milieu de la paire d'avant, relue avant la grille de celle-ci,
   // dit si elle sera lourde (RIFE à chaque instant) ; la grille libre planifie alors son écart en
   // conséquence.
   heavy_pair_ = false;
-  if (free_mode && !steady && by_motion()) {
+  if (free_mode && by_motion()) {
     if (auto ok = settle_motion(); !ok) return std::unexpected(std::move(ok.error()));
     heavy_pair_ = strong_motion_;
   }
-  auto advanced = advance_cadence(frame, factor, free_mode, steady);
+  auto advanced = advance_cadence(frame, factor, free_mode);
   if (!advanced) return std::unexpected(std::move(advanced.error()));
   const auto& step = *advanced;
   const bool on_grid = step && step->event == core::GridEvent::Pair && !step->instants().empty() &&
@@ -196,8 +190,8 @@ std::expected<std::uint32_t, Refusal> UpscaleStage::outputs(const DecodedFrame& 
   std::int64_t lead_us = 0;                // attente des mesures de la paire, avant sa soumission
   // DistilDRBA mesure aussi une paire « source seule » (facteur 1) : sans cela, la paire suivante n'aurait
   // pas les mesures du côté d'avant.
-  // Rapide à pas constant (les coupes changent N), SPAN seul et tuiles de SPAN : chaque paire, à N = 1 aussi.
-  if ((facts.factor > 1 || drba() || steady || reuse_.measures_pairs()) && facts.same_epoch) {
+  // SPAN seul et tuiles de SPAN : chaque paire, à N = 1 aussi.
+  if ((facts.factor > 1 || drba() || reuse_.measures_pairs()) && facts.same_epoch) {
     const auto asked = std::chrono::steady_clock::now();
     auto scores = drba() ? drba_scores(frame) : pair_scores();
     // Les dernières attentes seulement : le journal de fin les résume, la mémoire reste bornée.
@@ -249,7 +243,7 @@ std::expected<std::uint32_t, Refusal> UpscaleStage::outputs(const DecodedFrame& 
   }
   uninterpolated_ =
       on_grid && !runs && facts.factor > 1 && facts.scores && (pair_cut(facts) || pair_held(facts));
-  resync_grids(on_grid && !runs, free_mode, steady);
+  resync_grids(on_grid && !runs, free_mode);
   if (runs && step) {
     outputs_ = 0;
     std::size_t skipped = 0;
@@ -270,7 +264,7 @@ std::expected<std::uint32_t, Refusal> UpscaleStage::outputs(const DecodedFrame& 
     ++interpolated_;
     if (setup_.live) setup_.live->count_interpolated();
   }
-  plan_gaps(frame, runs && step ? &*step : nullptr, late, free_mode && !steady && facts.same_epoch);
+  plan_gaps(frame, runs && step ? &*step : nullptr, late, free_mode && facts.same_epoch);
   // Garder les poses : la paire précédente compte si elle précède vraiment celle-ci ; une paire
   // tenue (dessin identique) n'a pas bougé. Le mouvement de cette paire va dans l'autre tampon.
   before_ = facts.same_epoch ? now_ : PairMotion::Unknown;
@@ -287,16 +281,15 @@ std::expected<std::uint32_t, Refusal> UpscaleStage::outputs(const DecodedFrame& 
                before_ == PairMotion::Still && intermediates_ > 0;
   copy_written_ = false;
   b_shown_ = false;
-  late_fate_now_ = (setup_.late_fate || steady) && free_mode && !copy_pair_ && setup_.clock != nullptr;
+  late_fate_now_ = setup_.late_fate && free_mode && !copy_pair_ && setup_.clock != nullptr;
   // Dessin tenu qui reprend l'agrandissement de la précédente, dont l'image est à l'écran : la source
   // est bit à bit celle qui est affichée, ni écrite ni présentée.
   held_same_ = setup_.skip_held && runs == false && outputs_ == 1 && reuse_span_ && shown_source_;
   const int written = copy_pair_ ? 1 : held_same_ ? 0 : static_cast<int>(outputs_);
   // Une seule entrée par paire (P2.10) : une seconde, au même identifiant, masquait le drapeau heavy.
   const bool free_counted = free_mode && facts.same_epoch;
-  if (auto_measured || free_counted)
-    expect_pair(frame.id.value, written, lead_us, free_counted, steady, runs);
-  if (free_counted) count_free(facts, written, steady ? !on_grid : free_grid_.starved());
+  if (auto_measured || free_counted) expect_pair(frame.id.value, written, lead_us, free_counted, runs);
+  if (free_counted) count_free(facts, written, free_grid_.starved());
   if (intermediates_ > 0) mid_ ^= 1U;
   if (intermediates_ > 0 && !copy_pair_ && (setup_.rife != nullptr || by_motion())) {
     if (auto ok = prepare_rife_input(); !ok) return std::unexpected(std::move(ok.error()));
@@ -358,7 +351,6 @@ bool UpscaleStage::passed(const DecodedFrame& frame, const DecodedFrame& next) {
   previous_.reset();
   cadence_.reset();
   free_grid_.reset();
-  steady_grid_.reset();
   drba_.continuous = false;
   keep_skipped(frame);
   ++skipped_;

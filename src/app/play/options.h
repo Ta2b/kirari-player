@@ -253,10 +253,6 @@ struct PlayOptions {
   // aussi entière, et l'écart des deux va au journal de fin (porte des tuiles qui bougent,
   // docs/tuiles-span.md). Coûte une attente hôte.
   bool span_tiles_check = false;
-  // --fast-steady : le mode Rapide à pas constant par plan (chantier 7, core/steady_rate.h) : N images par
-  // source, constant dans un plan, au lieu de la grille libre. Essai, éteint par défaut jusqu'aux
-  // mesures 7.10.
-  bool fast_steady = false;
   // --smooth-drawings : un dessin tenu de deux à six sources se fond en un seul mouvement vers le suivant
   // (chantier 7.9, UpscaleSetup::smooth_drawings) ; pour cette lecture, l'option du menu
   // (PlaySettings::smooth_drawings, settings_for). RIFE mouvement seulement, éteint par défaut.
