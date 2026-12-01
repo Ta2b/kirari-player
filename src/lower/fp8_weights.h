@@ -10,7 +10,6 @@
 #include <optional>
 #include <vector>
 
-#include "lower/gpu_ir_alias.h"
 #include "lower/ir.h"
 
 namespace kirari::lower {

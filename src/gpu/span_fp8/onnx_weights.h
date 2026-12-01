@@ -18,7 +18,7 @@ namespace kirari::gpu::span_fp8 {
 // b5f48 (5 blocs de 48 canaux réels, rangés en 64) se prennent ; un autre graphe est refusé
 // (FormatUnsupported), avec le motif.
 // Les échelles du paquet rendu valent 1 : à remplacer par celles de la calibration.
-std::expected<Package, Refusal> package_from_onnx(const ir::onnx::Model& model);
+std::expected<Package, Refusal> package_from_onnx(const lower::onnx::Model& model);
 
 // read_onnx puis package_from_onnx. Refus FileUnreadable si le fichier ne se lit pas.
 std::expected<Package, Refusal> package_from_onnx_file(const std::filesystem::path& path);

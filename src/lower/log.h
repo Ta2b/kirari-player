@@ -5,7 +5,6 @@
 #include <memory>
 
 #include "core/log.h"
-#include "lower/gpu_ir_alias.h"
 
 namespace kirari::lower {
 

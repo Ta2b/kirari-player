@@ -15,8 +15,6 @@
 #include <variant>
 #include <vector>
 
-#include "lower/gpu_ir_alias.h"
-
 namespace kirari::lower {
 
 enum class DataType : std::uint8_t { F32, F16, I64 };

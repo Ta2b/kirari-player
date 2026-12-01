@@ -8,8 +8,6 @@
 #include <cmath>
 #include <cstdint>
 
-#include "lower/gpu_ir_alias.h"
-
 namespace kirari::lower {
 
 inline constexpr float kE4m3Max = 448.0F;

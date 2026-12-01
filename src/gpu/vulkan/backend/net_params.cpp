@@ -14,9 +14,10 @@
 namespace kirari::gpu::vk::net {
 namespace {
 
-std::unexpected<Refusal> node_refusal(const ir::Node& node, std::string_view detail) {
-  return std::unexpected(Refusal{.code = RefusalCode::ShapeInvalid,
-                                 .detail = std::format("{} {} : {}", ir::name(node.op), node.name, detail)});
+std::unexpected<Refusal> node_refusal(const lower::Node& node, std::string_view detail) {
+  return std::unexpected(
+      Refusal{.code = RefusalCode::ShapeInvalid,
+              .detail = std::format("{} {} : {}", lower::name(node.op), node.name, detail)});
 }
 
 std::uint32_t u32(std::int64_t value) {
@@ -29,32 +30,32 @@ std::int64_t same_begin(std::int64_t total, bool upper) {
   return upper ? small : total - small;
 }
 
-const ir::Tensor& input_tensor(const ir::Graph& graph, const ir::Node& node, std::size_t k) {
+const lower::Tensor& input_tensor(const lower::Graph& graph, const lower::Node& node, std::size_t k) {
   return graph.tensors[node.inputs[k]];
 }
 
 template <class A>
-std::expected<const A*, Refusal> attrs_of(const ir::Node& node) {
+std::expected<const A*, Refusal> attrs_of(const lower::Node& node) {
   const A* attrs = std::get_if<A>(&node.attrs);
   if (attrs == nullptr) return node_refusal(node, "attributs d'un autre opérateur");
   return attrs;
 }
 
 bool in_range(std::int64_t v, std::int64_t lo) {
-  return v >= lo && v <= ir::kMaxDim;
+  return v >= lo && v <= lower::kMaxDim;
 }
 
 }  // namespace
 
-bool has_input(const ir::Node& node, std::size_t input) {
-  return input < node.inputs.size() && node.inputs[input] != ir::kNoTensor;
+bool has_input(const lower::Node& node, std::size_t input) {
+  return input < node.inputs.size() && node.inputs[input] != lower::kNoTensor;
 }
 
-std::expected<Desc4, Refusal> desc_of(const ir::Graph& graph, ir::TensorId id) {
-  const ir::Tensor& t = graph.tensors[id];
+std::expected<Desc4, Refusal> desc_of(const lower::Graph& graph, lower::TensorId id) {
+  const lower::Tensor& t = graph.tensors[id];
   if (!t.known)
     return std::unexpected(Refusal{RefusalCode::ShapeInvalid, std::format("{} : forme inconnue", t.name)});
-  if (t.type == ir::DataType::I64) {
+  if (t.type == lower::DataType::I64) {
     return std::unexpected(Refusal{RefusalCode::ShapeInvalid,
                                    std::format("{} : entiers I64 calculés pendant l'exécution", t.name)});
   }
@@ -71,20 +72,20 @@ std::expected<Desc4, Refusal> desc_of(const ir::Graph& graph, ir::TensorId id) {
     d[skip + k] = u32(t.dims[k]);
   }
   Desc4 desc{.n = d[0], .c = d[1], .h = d[2], .w = d[3]};
-  if (t.layout == ir::Layout::Nhwc16) {
+  if (t.layout == lower::Layout::Nhwc16) {
     desc.order = 1;
-    desc.cp = u32(ir::align_up(t.dims[1], 16));
+    desc.cp = u32(lower::align_up(t.dims[1], 16));
   } else {
     desc.cp = desc.c;
   }
   return desc;
 }
 
-std::uint32_t type_code(const ir::Graph& graph, ir::TensorId id) {
-  return graph.tensors[id].type == ir::DataType::F16 ? 1U : 0U;
+std::uint32_t type_code(const lower::Graph& graph, lower::TensorId id) {
+  return graph.tensors[id].type == lower::DataType::F16 ? 1U : 0U;
 }
 
-std::expected<std::uint32_t, Refusal> axis4(const ir::Node& node, std::int64_t axis, std::size_t rank) {
+std::expected<std::uint32_t, Refusal> axis4(const lower::Node& node, std::int64_t axis, std::size_t rank) {
   const auto r = static_cast<std::int64_t>(rank);
   const std::int64_t a = axis < 0 ? axis + r : axis;
   if (a < 0 || a >= r || rank > 4)
@@ -92,35 +93,35 @@ std::expected<std::uint32_t, Refusal> axis4(const ir::Node& node, std::int64_t a
   return u32(a + 4 - r);
 }
 
-std::expected<std::vector<std::int64_t>, Refusal> const_ints(const ir::Graph& graph, const ir::Node& node,
-                                                             std::size_t input) {
+std::expected<std::vector<std::int64_t>, Refusal> const_ints(const lower::Graph& graph,
+                                                             const lower::Node& node, std::size_t input) {
   if (!has_input(node, input)) return node_refusal(node, std::format("entrée {} absente", input));
-  const ir::Tensor& t = input_tensor(graph, node, input);
-  if (t.kind != ir::TensorKind::Constant || t.type != ir::DataType::I64) {
+  const lower::Tensor& t = input_tensor(graph, node, input);
+  if (t.kind != lower::TensorKind::Constant || t.type != lower::DataType::I64) {
     return node_refusal(node, std::format("entrée {} ({}) : entiers constants attendus", input, t.name));
   }
   return t.value.i;
 }
 
-std::expected<std::vector<float>, Refusal> const_floats(const ir::Graph& graph, const ir::Node& node,
+std::expected<std::vector<float>, Refusal> const_floats(const lower::Graph& graph, const lower::Node& node,
                                                         std::size_t input) {
   if (!has_input(node, input)) return node_refusal(node, std::format("entrée {} absente", input));
-  const ir::Tensor& t = input_tensor(graph, node, input);
-  if (t.kind != ir::TensorKind::Constant || t.type == ir::DataType::I64) {
+  const lower::Tensor& t = input_tensor(graph, node, input);
+  if (t.kind != lower::TensorKind::Constant || t.type == lower::DataType::I64) {
     return node_refusal(node, std::format("entrée {} ({}) : flottants constants attendus", input, t.name));
   }
   return t.value.f;
 }
 
-std::expected<Window, Refusal> conv_window(const ir::Graph& graph, const ir::Node& node) {
-  auto attrs = attrs_of<ir::ConvAttrs>(node);
+std::expected<Window, Refusal> conv_window(const lower::Graph& graph, const lower::Node& node) {
+  auto attrs = attrs_of<lower::ConvAttrs>(node);
   if (!attrs) return std::unexpected(attrs.error());
-  const ir::ConvAttrs& a = **attrs;
-  const ir::Dims& x = input_tensor(graph, node, ir::kConvX).dims;
-  const ir::Dims& w = input_tensor(graph, node, ir::kConvW).dims;
+  const lower::ConvAttrs& a = **attrs;
+  const lower::Dims& x = input_tensor(graph, node, lower::kConvX).dims;
+  const lower::Dims& w = input_tensor(graph, node, lower::kConvW).dims;
   // La forme que calcule la Conv : avec un DepthToSpace fondu, la sortie du nœud est b fois plus grande, et
   // auto_pad SAME en tirait des marges fausses (ArtCNN de la 0.10.2 : image fausse sauf un quart).
-  const ir::Dims y = ir::conv_result_dims(graph.tensors[node.outputs[0]].dims, a.epilogue);
+  const lower::Dims y = lower::conv_result_dims(graph.tensors[node.outputs[0]].dims, a.epilogue);
   if (x.size() != 4 || w.size() != 4 || y.size() != 4) return node_refusal(node, "rang 4 attendu");
   Window win{.kh = u32(w[2]),
              .kw = u32(w[3]),
@@ -131,10 +132,10 @@ std::expected<Window, Refusal> conv_window(const ir::Graph& graph, const ir::Nod
   std::array<std::int64_t, 2> begin{a.pads[0], a.pads[1]};
   for (std::size_t k = 0; k < 2; ++k) {
     const std::int64_t span = ((w[k + 2] - 1) * a.dilations[k]) + 1;
-    if (a.auto_pad == ir::AutoPad::SameUpper || a.auto_pad == ir::AutoPad::SameLower) {
+    if (a.auto_pad == lower::AutoPad::SameUpper || a.auto_pad == lower::AutoPad::SameLower) {
       const std::int64_t needed = ((y[k + 2] - 1) * a.strides[k]) + span - x[k + 2];
-      begin[k] = same_begin(std::max<std::int64_t>(0, needed), a.auto_pad == ir::AutoPad::SameUpper);
-    } else if (a.auto_pad == ir::AutoPad::Valid) {
+      begin[k] = same_begin(std::max<std::int64_t>(0, needed), a.auto_pad == lower::AutoPad::SameUpper);
+    } else if (a.auto_pad == lower::AutoPad::Valid) {
       begin[k] = 0;
     }
     if (!in_range(begin[k], 0)) return node_refusal(node, "marge hors de ses bornes");
@@ -144,13 +145,13 @@ std::expected<Window, Refusal> conv_window(const ir::Graph& graph, const ir::Nod
   return win;
 }
 
-std::expected<Window, Refusal> conv_transpose_window(const ir::Graph& graph, const ir::Node& node) {
-  auto attrs = attrs_of<ir::ConvTransposeAttrs>(node);
+std::expected<Window, Refusal> conv_transpose_window(const lower::Graph& graph, const lower::Node& node) {
+  auto attrs = attrs_of<lower::ConvTransposeAttrs>(node);
   if (!attrs) return std::unexpected(attrs.error());
-  const ir::ConvTransposeAttrs& a = **attrs;
-  const ir::Dims& x = input_tensor(graph, node, 0).dims;
-  const ir::Dims& w = input_tensor(graph, node, 1).dims;
-  const ir::Dims& y = graph.tensors[node.outputs[0]].dims;
+  const lower::ConvTransposeAttrs& a = **attrs;
+  const lower::Dims& x = input_tensor(graph, node, 0).dims;
+  const lower::Dims& w = input_tensor(graph, node, 1).dims;
+  const lower::Dims& y = graph.tensors[node.outputs[0]].dims;
   if (x.size() != 4 || w.size() != 4 || y.size() != 4) return node_refusal(node, "rang 4 attendu");
   Window win{.kh = u32(w[2]),
              .kw = u32(w[3]),
@@ -159,14 +160,14 @@ std::expected<Window, Refusal> conv_transpose_window(const ir::Graph& graph, con
              .dh = u32(a.dilations[0]),
              .dw = u32(a.dilations[1])};
   const bool explicit_out = !a.output_shape.empty();
-  const bool same = a.auto_pad == ir::AutoPad::SameUpper || a.auto_pad == ir::AutoPad::SameLower;
+  const bool same = a.auto_pad == lower::AutoPad::SameUpper || a.auto_pad == lower::AutoPad::SameLower;
   std::array<std::int64_t, 2> begin{a.pads[0], a.pads[1]};
   for (std::size_t k = 0; k < 2; ++k) {
     const std::int64_t span = ((w[k + 2] - 1) * a.dilations[k]) + 1;
     const std::int64_t full = (a.strides[k] * (x[k + 2] - 1)) + a.output_padding[k] + span;
     if (explicit_out || same) {
-      begin[k] = same_begin(full - y[k + 2], a.auto_pad == ir::AutoPad::SameUpper);
-    } else if (a.auto_pad == ir::AutoPad::Valid) {
+      begin[k] = same_begin(full - y[k + 2], a.auto_pad == lower::AutoPad::SameUpper);
+    } else if (a.auto_pad == lower::AutoPad::Valid) {
       begin[k] = 0;
     }
     if (!in_range(begin[k], 0)) return node_refusal(node, "marge hors de ses bornes");
@@ -176,22 +177,22 @@ std::expected<Window, Refusal> conv_transpose_window(const ir::Graph& graph, con
   return win;
 }
 
-std::expected<Window, Refusal> pool_window(const ir::Graph& graph, const ir::Node& node) {
-  auto attrs = attrs_of<ir::PoolAttrs>(node);
+std::expected<Window, Refusal> pool_window(const lower::Graph& graph, const lower::Node& node) {
+  auto attrs = attrs_of<lower::PoolAttrs>(node);
   if (!attrs) return std::unexpected(attrs.error());
-  const ir::PoolAttrs& a = **attrs;
-  const ir::Dims& x = input_tensor(graph, node, 0).dims;
-  const ir::Dims& y = graph.tensors[node.outputs[0]].dims;
+  const lower::PoolAttrs& a = **attrs;
+  const lower::Dims& x = input_tensor(graph, node, 0).dims;
+  const lower::Dims& y = graph.tensors[node.outputs[0]].dims;
   if (x.size() != 4 || y.size() != 4) return node_refusal(node, "rang 4 attendu");
   Window win{
       .kh = u32(a.kernel[0]), .kw = u32(a.kernel[1]), .sh = u32(a.strides[0]), .sw = u32(a.strides[1])};
   std::array<std::int64_t, 2> begin{a.pads[0], a.pads[1]};
   for (std::size_t k = 0; k < 2; ++k) {
-    if (a.auto_pad == ir::AutoPad::SameUpper || a.auto_pad == ir::AutoPad::SameLower) {
+    if (a.auto_pad == lower::AutoPad::SameUpper || a.auto_pad == lower::AutoPad::SameLower) {
       const std::int64_t needed = ((y[k + 2] - 1) * a.strides[k]) + a.kernel[k] - x[k + 2];
       if (needed < 0) return node_refusal(node, "auto_pad SAME avec un pas plus grand que le noyau");
-      begin[k] = same_begin(needed, a.auto_pad == ir::AutoPad::SameUpper);
-    } else if (a.auto_pad == ir::AutoPad::Valid) {
+      begin[k] = same_begin(needed, a.auto_pad == lower::AutoPad::SameUpper);
+    } else if (a.auto_pad == lower::AutoPad::Valid) {
       begin[k] = 0;
     }
     if (!in_range(begin[k], 0)) return node_refusal(node, "marge hors de ses bornes");
@@ -201,12 +202,13 @@ std::expected<Window, Refusal> pool_window(const ir::Graph& graph, const ir::Nod
   return win;
 }
 
-std::expected<std::array<float, 2>, Refusal> resize_scales(const ir::Graph& graph, const ir::Node& node) {
-  const ir::Dims& x = input_tensor(graph, node, 0).dims;
-  const ir::Dims& y = graph.tensors[node.outputs[0]].dims;
+std::expected<std::array<float, 2>, Refusal> resize_scales(const lower::Graph& graph,
+                                                           const lower::Node& node) {
+  const lower::Dims& x = input_tensor(graph, node, 0).dims;
+  const lower::Dims& y = graph.tensors[node.outputs[0]].dims;
   const std::size_t rank = x.size();
   if (rank < 2 || y.size() != rank) return node_refusal(node, "rang 2 au moins");
-  auto attrs = attrs_of<ir::ResizeAttrs>(node);
+  auto attrs = attrs_of<lower::ResizeAttrs>(node);
   if (!attrs) return std::unexpected(attrs.error());
   std::vector<std::size_t> axes;
   for (const std::int64_t axis : (*attrs)->axes) {
@@ -232,8 +234,9 @@ std::expected<std::array<float, 2>, Refusal> resize_scales(const ir::Graph& grap
   return std::array<float, 2>{scales[rank - 2], scales[rank - 1]};
 }
 
-std::expected<std::vector<SliceAxis>, Refusal> slice_plan(const ir::Graph& graph, const ir::Node& node) {
-  const ir::Dims& dims = input_tensor(graph, node, 0).dims;
+std::expected<std::vector<SliceAxis>, Refusal> slice_plan(const lower::Graph& graph,
+                                                          const lower::Node& node) {
+  const lower::Dims& dims = input_tensor(graph, node, 0).dims;
   auto starts = const_ints(graph, node, 1);
   auto ends = const_ints(graph, node, 2);
   if (!starts) return std::unexpected(starts.error());
@@ -281,7 +284,8 @@ std::expected<std::vector<SliceAxis>, Refusal> slice_plan(const ir::Graph& graph
   return plan;
 }
 
-std::expected<std::vector<std::int64_t>, Refusal> pad_begins(const ir::Graph& graph, const ir::Node& node) {
+std::expected<std::vector<std::int64_t>, Refusal> pad_begins(const lower::Graph& graph,
+                                                             const lower::Node& node) {
   const std::size_t rank = input_tensor(graph, node, 0).dims.size();
   auto pads = const_ints(graph, node, 1);
   if (!pads) return std::unexpected(pads.error());
@@ -302,14 +306,14 @@ std::expected<std::vector<std::int64_t>, Refusal> pad_begins(const ir::Graph& gr
   return begins;
 }
 
-float pad_value(const ir::Graph& graph, const ir::Node& node) {
+float pad_value(const lower::Graph& graph, const lower::Node& node) {
   if (!has_input(node, 2)) return 0.0F;
-  const ir::Tensor& t = input_tensor(graph, node, 2);
+  const lower::Tensor& t = input_tensor(graph, node, 2);
   return t.value.f.empty() ? 0.0F : t.value.f[0];
 }
 
-std::expected<std::vector<bool>, Refusal> reduced_axes(const ir::Graph& graph, const ir::Node& node) {
-  auto attrs = attrs_of<ir::ReduceAttrs>(node);
+std::expected<std::vector<bool>, Refusal> reduced_axes(const lower::Graph& graph, const lower::Node& node) {
+  auto attrs = attrs_of<lower::ReduceAttrs>(node);
   if (!attrs) return std::unexpected(attrs.error());
   const std::size_t rank = input_tensor(graph, node, 0).dims.size();
   std::vector<std::int64_t> axes;

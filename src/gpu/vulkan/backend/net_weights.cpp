@@ -31,15 +31,15 @@ class Packer {
   std::vector<std::byte> bytes_;
 };
 
-std::size_t at(const ir::Dims& d, std::int64_t a, std::int64_t b, std::int64_t c, std::int64_t e) {
+std::size_t at(const lower::Dims& d, std::int64_t a, std::int64_t b, std::int64_t c, std::int64_t e) {
   return static_cast<std::size_t>((((((a * d[1]) + b) * d[2]) + c) * d[3]) + e);
 }
 
 }  // namespace
 
-std::vector<std::byte> conv_weights(const ir::Tensor& w, std::uint32_t groups, std::uint32_t lanes,
+std::vector<std::byte> conv_weights(const lower::Tensor& w, std::uint32_t groups, std::uint32_t lanes,
                                     BlobType type) {
-  const ir::Dims& d = w.dims;  // [cout][cing][kh][kw]
+  const lower::Dims& d = w.dims;  // [cout][cing][kh][kw]
   const std::int64_t cout_g = d[0] / groups;
   const std::int64_t blocks = (cout_g + lanes - 1) / lanes;
   const std::int64_t cing = d[1];
@@ -62,9 +62,9 @@ std::vector<std::byte> conv_weights(const ir::Tensor& w, std::uint32_t groups, s
   return out.take();
 }
 
-std::vector<std::byte> conv_transpose_weights(const ir::Tensor& w, std::uint32_t groups,
+std::vector<std::byte> conv_transpose_weights(const lower::Tensor& w, std::uint32_t groups,
                                               std::uint32_t lanes) {
-  const ir::Dims& d = w.dims;  // [cin][cout_g][kh][kw]
+  const lower::Dims& d = w.dims;  // [cin][cout_g][kh][kw]
   const std::int64_t cing = d[0] / groups;
   const std::int64_t cout_g = d[1];
   const std::int64_t blocks = (cout_g + lanes - 1) / lanes;
@@ -87,9 +87,9 @@ std::vector<std::byte> conv_transpose_weights(const ir::Tensor& w, std::uint32_t
   return out.take();
 }
 
-std::vector<std::byte> matrix_weights(const ir::Tensor& w, std::uint32_t cin_padded,
+std::vector<std::byte> matrix_weights(const lower::Tensor& w, std::uint32_t cin_padded,
                                       std::uint32_t cout_padded) {
-  const ir::Dims& d = w.dims;  // [cout][cin][kh][kw]
+  const lower::Dims& d = w.dims;  // [cout][cin][kh][kw]
   const std::size_t rows = static_cast<std::size_t>(d[2] * d[3]) * cin_padded;
   Packer out(rows * cout_padded, BlobType::F16);
   for (std::int64_t ky = 0; ky < d[2]; ++ky) {
@@ -106,7 +106,7 @@ std::vector<std::byte> matrix_weights(const ir::Tensor& w, std::uint32_t cin_pad
   return out.take();
 }
 
-std::vector<std::byte> matrix_weights_fp8(const ir::Dims& d, const std::vector<std::uint8_t>& e4m3,
+std::vector<std::byte> matrix_weights_fp8(const lower::Dims& d, const std::vector<std::uint8_t>& e4m3,
                                           std::uint32_t cin_padded, std::uint32_t cout_padded) {
   const std::size_t rows = static_cast<std::size_t>(d[2] * d[3]) * cin_padded;
   std::vector<std::byte> out(rows * cout_padded, std::byte{0});
@@ -125,8 +125,8 @@ std::vector<std::byte> matrix_weights_fp8(const ir::Dims& d, const std::vector<s
   return out;
 }
 
-std::vector<std::byte> winograd_weights(const ir::Tensor& w, std::uint32_t lanes, BlobType type) {
-  const ir::Dims& d = w.dims;  // [cout][cin][3][3]
+std::vector<std::byte> winograd_weights(const lower::Tensor& w, std::uint32_t lanes, BlobType type) {
+  const lower::Dims& d = w.dims;  // [cout][cin][3][3]
   const std::int64_t blocks = (d[0] + lanes - 1) / lanes;
   Packer out(static_cast<std::size_t>(blocks * d[1] * 16 * lanes), type);
   for (std::int64_t co = 0; co < d[0]; ++co) {
@@ -156,7 +156,7 @@ std::vector<std::byte> winograd_weights(const ir::Tensor& w, std::uint32_t lanes
   return out.take();
 }
 
-std::vector<std::byte> channel_floats(const ir::Tensor* values, std::uint32_t count) {
+std::vector<std::byte> channel_floats(const lower::Tensor* values, std::uint32_t count) {
   Packer out(count, BlobType::F32);
   if (values != nullptr) {
     for (std::size_t k = 0; k < values->value.f.size() && k < count; ++k) out.put(k, values->value.f[k]);
@@ -164,14 +164,14 @@ std::vector<std::byte> channel_floats(const ir::Tensor* values, std::uint32_t co
   return out.take();
 }
 
-std::vector<std::byte> constant_blob(const ir::Tensor& constant) {
-  const BlobType type = constant.type == ir::DataType::F16 ? BlobType::F16 : BlobType::F32;
+std::vector<std::byte> constant_blob(const lower::Tensor& constant) {
+  const BlobType type = constant.type == lower::DataType::F16 ? BlobType::F16 : BlobType::F32;
   Packer out(constant.value.f.size(), type);
   for (std::size_t k = 0; k < constant.value.f.size(); ++k) out.put(k, constant.value.f[k]);
   return out.take();
 }
 
-std::vector<std::byte> fp8_bias_and_scales(const ir::Tensor* bias, const std::vector<float>& channel_scale,
+std::vector<std::byte> fp8_bias_and_scales(const lower::Tensor* bias, const std::vector<float>& channel_scale,
                                            float in_scale, std::uint32_t count) {
   std::vector<float> values(static_cast<std::size_t>(count) * 2, 0.0F);
   if (bias != nullptr) {

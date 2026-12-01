@@ -20,11 +20,11 @@
 namespace {
 
 using namespace kirari::e2e;  // NOLINT(google-build-using-namespace)
-using kirari::gpu::ir::test::attr_int;
-using kirari::gpu::ir::test::attr_string;
-using kirari::gpu::ir::test::ModelBuilder;
-using kirari::gpu::ir::test::tensor_f16;
-namespace onnx = kirari::gpu::ir::onnx;
+using kirari::lower::test::attr_int;
+using kirari::lower::test::attr_string;
+using kirari::lower::test::ModelBuilder;
+using kirari::lower::test::tensor_f16;
+namespace onnx = kirari::lower::onnx;
 
 void write_model(const fs::path& path, const ModelBuilder& model) {
   const std::string bytes = model.model().str();

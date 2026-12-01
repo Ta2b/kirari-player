@@ -13,10 +13,10 @@
 namespace kirari::gpu::vk::net {
 namespace {
 
-using ir::Graph;
-using ir::Node;
-using ir::OpKind;
-using ir::TensorId;
+using lower::Graph;
+using lower::Node;
+using lower::OpKind;
+using lower::TensorId;
 
 constexpr std::size_t kSizes = 3;  // entrée « sizes » d'un Resize
 
@@ -55,17 +55,17 @@ class Hoister {
   }
 
  private:
-  const ir::Tensor& tensor(TensorId id) const { return g_.tensors[id]; }
-  const ir::Dims& dims(TensorId id) const { return g_.tensors[id].dims; }
+  const lower::Tensor& tensor(TensorId id) const { return g_.tensors[id]; }
+  const lower::Dims& dims(TensorId id) const { return g_.tensors[id].dims; }
 
   void refresh() {
-    readers_ = ir::consumers(g_);
-    maker_ = ir::producers(g_);
+    readers_ = lower::consumers(g_);
+    maker_ = lower::producers(g_);
   }
 
   // Le lecteur unique de id, hors sortie du graphe.
   std::optional<std::size_t> sole_reader(TensorId id) const {
-    if (ir::is_graph_output(g_, id) || readers_[id].size() != 1) return std::nullopt;
+    if (lower::is_graph_output(g_, id) || readers_[id].size() != 1) return std::nullopt;
     const Node& reader = g_.nodes[readers_[id][0]];
     if (std::ranges::count(reader.inputs, id) != 1) return std::nullopt;
     return readers_[id][0];
@@ -73,16 +73,16 @@ class Hoister {
 
   // Tenseur de rang 4 connu, en Nchw, calculé ou donné par le graphe.
   bool plain4(TensorId id) const {
-    const ir::Tensor& t = tensor(id);
-    return t.known && t.kind != ir::TensorKind::Constant && t.layout == ir::Layout::Nchw &&
-           t.dims.size() == 4 && t.type != ir::DataType::I64;
+    const lower::Tensor& t = tensor(id);
+    return t.known && t.kind != lower::TensorKind::Constant && t.layout == lower::Layout::Nchw &&
+           t.dims.size() == 4 && t.type != lower::DataType::I64;
   }
 
   static std::optional<std::size_t> channel_axis(const Node& node, std::size_t rank) {
     std::int64_t axis = 0;
-    if (const auto* a = std::get_if<ir::AxisAttrs>(&node.attrs)) {
+    if (const auto* a = std::get_if<lower::AxisAttrs>(&node.attrs)) {
       axis = a->axis;
-    } else if (const auto* s = std::get_if<ir::SplitAttrs>(&node.attrs)) {
+    } else if (const auto* s = std::get_if<lower::SplitAttrs>(&node.attrs)) {
       axis = s->axis;
     } else {
       return std::nullopt;
@@ -97,20 +97,20 @@ class Hoister {
     if (node.op != OpKind::Resize || node.inputs.empty() || node.outputs.size() != 1) return false;
     const TensorId in = node.inputs[0];
     const TensorId out = node.outputs[0];
-    if (in == ir::kNoTensor || !plain4(in) || !plain4(out)) return false;
-    const ir::Dims& x = dims(in);
-    const ir::Dims& y = dims(out);
+    if (in == lower::kNoTensor || !plain4(in) || !plain4(out)) return false;
+    const lower::Dims& x = dims(in);
+    const lower::Dims& y = dims(out);
     if (x[0] != y[0] || x[1] != y[1] || y[2] > x[2] || y[3] > x[3] || y[2] * y[3] >= x[2] * x[3])
       return false;
     if (tensor(in).type != tensor(out).type) return false;
-    const auto* attrs = std::get_if<ir::ResizeAttrs>(&node.attrs);
+    const auto* attrs = std::get_if<lower::ResizeAttrs>(&node.attrs);
     if (attrs == nullptr) return false;
     // Axes explicites : H et W seuls ; sinon, des échelles à 1 sur le lot et les canaux.
     if (!attrs->axes.empty()) {
       return std::ranges::all_of(attrs->axes,
                                  [](std::int64_t a) { return a == 2 || a == 3 || a == -2 || a == -1; });
     }
-    if (node.inputs.size() > 2 && node.inputs[2] != ir::kNoTensor &&
+    if (node.inputs.size() > 2 && node.inputs[2] != lower::kNoTensor &&
         !tensor(node.inputs[2]).value.f.empty()) {
       const std::vector<float>& scales = tensor(node.inputs[2]).value.f;
       return scales.size() == 4 && scales[0] == 1.0F && scales[1] == 1.0F;
@@ -120,19 +120,19 @@ class Hoister {
 
   // Même réduction, sur les mêmes axes, avec les mêmes paramètres.
   bool same_resize(const Node& a, const Node& b) const {
-    const auto* pa = std::get_if<ir::ResizeAttrs>(&a.attrs);
-    const auto* pb = std::get_if<ir::ResizeAttrs>(&b.attrs);
+    const auto* pa = std::get_if<lower::ResizeAttrs>(&a.attrs);
+    const auto* pb = std::get_if<lower::ResizeAttrs>(&b.attrs);
     if (pa == nullptr || pb == nullptr || pa->mode != pb->mode || pa->coord != pb->coord ||
         pa->nearest != pb->nearest || pa->axes != pb->axes) {
       return false;
     }
-    const ir::Dims& xa = dims(a.inputs[0]);
-    const ir::Dims& xb = dims(b.inputs[0]);
-    const ir::Dims& ya = dims(a.outputs[0]);
-    const ir::Dims& yb = dims(b.outputs[0]);
+    const lower::Dims& xa = dims(a.inputs[0]);
+    const lower::Dims& xb = dims(b.inputs[0]);
+    const lower::Dims& ya = dims(a.outputs[0]);
+    const lower::Dims& yb = dims(b.outputs[0]);
     if (xa[2] != xb[2] || xa[3] != xb[3] || ya[2] != yb[2] || ya[3] != yb[3]) return false;
     const auto scales = [&](const Node& n) -> const std::vector<float>* {
-      if (n.inputs.size() > 2 && n.inputs[2] != ir::kNoTensor && !tensor(n.inputs[2]).value.f.empty())
+      if (n.inputs.size() > 2 && n.inputs[2] != lower::kNoTensor && !tensor(n.inputs[2]).value.f.empty())
         return &tensor(n.inputs[2]).value.f;
       return nullptr;
     };
@@ -141,27 +141,27 @@ class Hoister {
     return (sa == nullptr) == (sb == nullptr) && (sa == nullptr || *sa == *sb);
   }
 
-  TensorId new_activation(const ir::Tensor& like, const std::string& name, ir::Dims shape) {
-    ir::Tensor t;
+  TensorId new_activation(const lower::Tensor& like, const std::string& name, lower::Dims shape) {
+    lower::Tensor t;
     t.name = name;
-    t.kind = ir::TensorKind::Activation;
+    t.kind = lower::TensorKind::Activation;
     t.type = like.type;
     t.dims = std::move(shape);
     t.known = true;
-    t.layout = ir::Layout::Nchw;
-    return ir::add_tensor(g_, std::move(t));
+    t.layout = lower::Layout::Nchw;
+    return lower::add_tensor(g_, std::move(t));
   }
 
-  TensorId new_ints(const std::string& name, ir::Dims values) {
-    ir::Tensor t;
+  TensorId new_ints(const std::string& name, lower::Dims values) {
+    lower::Tensor t;
     t.name = name;
-    t.kind = ir::TensorKind::Constant;
-    t.type = ir::DataType::I64;
+    t.kind = lower::TensorKind::Constant;
+    t.type = lower::DataType::I64;
     t.dims = {static_cast<std::int64_t>(values.size())};
     t.known = true;
-    t.value = ir::make_value(ir::DataType::I64, t.dims);
+    t.value = lower::make_value(lower::DataType::I64, t.dims);
     t.value.i = std::move(values);
-    return ir::add_tensor(g_, std::move(t));
+    return lower::add_tensor(g_, std::move(t));
   }
 
   // Le Resize like appliqué à in, vers out (dont les dimensions sont posées) : mêmes paramètres,
@@ -171,10 +171,10 @@ class Hoister {
     n.name = std::format("{}_remonte{}", like.name, serial_++);
     n.inputs[0] = in;
     n.outputs = {out};
-    if (n.inputs.size() > kSizes && n.inputs[kSizes] != ir::kNoTensor &&
+    if (n.inputs.size() > kSizes && n.inputs[kSizes] != lower::kNoTensor &&
         !tensor(n.inputs[kSizes]).value.i.empty()) {
-      const auto* attrs = std::get_if<ir::ResizeAttrs>(&like.attrs);
-      ir::Dims sizes;
+      const auto* attrs = std::get_if<lower::ResizeAttrs>(&like.attrs);
+      lower::Dims sizes;
       if (attrs != nullptr && !attrs->axes.empty()) {
         for (const std::int64_t a : attrs->axes) {
           const std::int64_t axis = a < 0 ? a + 4 : a;
@@ -217,7 +217,7 @@ class Hoister {
   bool through_concat(std::size_t r) {
     const Node resize = g_.nodes[r];
     const TensorId x = resize.inputs[0];
-    if (maker_[x] == ir::kNoNode || sole_reader(x) != r) return false;
+    if (maker_[x] == lower::kNoNode || sole_reader(x) != r) return false;
     const std::size_t c = maker_[x];
     const Node cat = g_.nodes[c];
     if (cat.op != OpKind::Concat || channel_axis(cat, 4) != std::optional<std::size_t>{1} ||
@@ -226,9 +226,9 @@ class Hoister {
     }
     bool copied = false;
     for (const TensorId in : cat.inputs) {
-      if (in == ir::kNoTensor || !plain4(in) || tensor(in).type != tensor(x).type) return false;
-      const bool in_place = maker_[in] != ir::kNoNode && writes_in_place(g_.nodes[maker_[in]].op) &&
-                            sole_reader(in) == c && tensor(in).kind == ir::TensorKind::Activation;
+      if (in == lower::kNoTensor || !plain4(in) || tensor(in).type != tensor(x).type) return false;
+      const bool in_place = maker_[in] != lower::kNoNode && writes_in_place(g_.nodes[maker_[in]].op) &&
+                            sole_reader(in) == c && tensor(in).kind == lower::TensorKind::Activation;
       copied = copied || !in_place;
     }
     if (!copied) return false;
@@ -238,7 +238,7 @@ class Hoister {
     merged.inputs.clear();
     merged.outputs = {resize.outputs[0]};
     for (const TensorId in : cat.inputs) {
-      ir::Dims shape = dims(resize.outputs[0]);
+      lower::Dims shape = dims(resize.outputs[0]);
       shape[1] = dims(in)[1];
       const TensorId small =
           new_activation(tensor(in), std::format("{}_reduit{}", tensor(in).name, serial_++), shape);
@@ -255,12 +255,12 @@ class Hoister {
   bool through_reshape(std::size_t r) {
     const Node resize = g_.nodes[r];
     const TensorId x = resize.inputs[0];
-    if (maker_[x] == ir::kNoNode || sole_reader(x) != r) return false;
+    if (maker_[x] == lower::kNoNode || sole_reader(x) != r) return false;
     const std::size_t q = maker_[x];
     const Node shape_node = g_.nodes[q];
     if (shape_node.op != OpKind::Reshape || shape_node.inputs.empty()) return false;
     const TensorId y = shape_node.inputs[0];
-    if (!plain4(y) || dims(y)[2] != dims(x)[2] || dims(y)[3] != dims(x)[3] || maker_[y] == ir::kNoNode ||
+    if (!plain4(y) || dims(y)[2] != dims(x)[2] || dims(y)[3] != dims(x)[3] || maker_[y] == lower::kNoNode ||
         tensor(y).type != tensor(x).type) {
       return false;
     }
@@ -269,7 +269,7 @@ class Hoister {
         dims(split.inputs[0])[0] <= 1) {
       return false;
     }
-    ir::Dims small_y = dims(y);
+    lower::Dims small_y = dims(y);
     small_y[2] = dims(resize.outputs[0])[2];
     small_y[3] = dims(resize.outputs[0])[3];
     const TensorId reduced =
@@ -304,7 +304,7 @@ class Hoister {
     }
     if (resizes.empty()) return false;
     const Node first = g_.nodes[resizes[0]];
-    ir::Dims small = dims(z);
+    lower::Dims small = dims(z);
     small[2] = dims(first.outputs[0])[2];
     small[3] = dims(first.outputs[0])[3];
     const TensorId reduced =
@@ -331,7 +331,7 @@ class Hoister {
 
 }  // namespace
 
-int hoist_downscales(ir::Graph& graph) {
+int hoist_downscales(lower::Graph& graph) {
   return Hoister(graph).run();
 }
 

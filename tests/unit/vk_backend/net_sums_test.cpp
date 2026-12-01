@@ -29,14 +29,15 @@ namespace {
 
 constexpr std::array<std::string_view, 3> kLow{"coopmat_acc16", "direct_f16p", "winograd_f16p"};
 
-void measure(NetRig& rig, const std::string& name, const std::filesystem::path& onnx, const ir::Dims& shape) {
+void measure(NetRig& rig, const std::string& name, const std::filesystem::path& onnx,
+             const kirari::lower::Dims& shape) {
   if (!std::filesystem::exists(onnx)) {
     std::cout << name << " : modèle absent\n";
     return;
   }
   const vk::net::BuildRequest request{
       .onnx = onnx, .model_id = onnx.stem().string(), .model_sha256 = "", .input_shape = shape, .fp16 = true};
-  const ir::Graph graph = require_value(vk::net::prepare_graph(request, rig.target));
+  const kirari::lower::Graph graph = require_value(vk::net::prepare_graph(request, rig.target));
   const auto reference = require_value(vk::net::reference_choices(graph, rig.target));
   std::vector<std::vector<vk::net::KernelChoice>> sets{reference};
   std::vector<std::string> labels{"noyaux de référence"};
@@ -57,8 +58,8 @@ void measure(NetRig& rig, const std::string& name, const std::filesystem::path& 
   const auto fidelity = require_value(
       vk::net::network_fidelity(*rig.context, *rig.memory, *rig.pipelines, graph, sets, rig.target));
   for (std::size_t k = 0; k < labels.size(); ++k) {
-    std::cout << std::format("{} {} : {} : {:.2f} dB ({:+.2f})\n", name, ir::format_dims(shape), labels[k],
-                             fidelity.db[k], fidelity.db[k] - fidelity.db[0]);
+    std::cout << std::format("{} {} : {} : {:.2f} dB ({:+.2f})\n", name, kirari::lower::format_dims(shape),
+                             labels[k], fidelity.db[k], fidelity.db[k] - fidelity.db[0]);
   }
   CHECK(fidelity.db[0] > 55.0);
 }

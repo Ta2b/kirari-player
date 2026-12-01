@@ -37,7 +37,7 @@ std::uint32_t detail::matrix_halo_pixels(std::uint32_t rows, std::uint32_t kh, s
   return (rows + ((kh - 1) * dh)) * (16 + ((kw - 1) * dw));
 }
 
-Desc4 detail::result_desc(const Desc4& y, const ir::Epilogue& e) {
+Desc4 detail::result_desc(const Desc4& y, const lower::Epilogue& e) {
   if (e.space < 2) return y;
   const auto b = static_cast<std::uint32_t>(e.space);
   Desc4 r = y;
@@ -47,8 +47,8 @@ Desc4 detail::result_desc(const Desc4& y, const ir::Epilogue& e) {
   return r;
 }
 
-std::array<std::uint32_t, 2> detail::space_constants(const ir::Epilogue& e) {
-  return {static_cast<std::uint32_t>(e.space), e.space_mode == ir::BlockMode::Crd ? 1U : 0U};
+std::array<std::uint32_t, 2> detail::space_constants(const lower::Epilogue& e) {
+  return {static_cast<std::uint32_t>(e.space), e.space_mode == lower::BlockMode::Crd ? 1U : 0U};
 }
 
 std::vector<std::uint32_t> detail::conv_constants(const Desc4& x, std::uint32_t tx, const Desc4& y,
@@ -108,9 +108,9 @@ constexpr std::uint64_t kSplitMaxPixels = 256ULL * 256ULL;     // découpe de K 
 constexpr std::string_view kWinogradPacked = "winograd_f16p";  // F(2×2, 3×3) en fp16 empaqueté
 constexpr std::uint32_t kMaxGroups = 65535;
 
-std::unexpected<Refusal> refuse_node(RefusalCode code, const ir::Node& node, std::string_view detail) {
+std::unexpected<Refusal> refuse_node(RefusalCode code, const lower::Node& node, std::string_view detail) {
   return std::unexpected(
-      Refusal{.code = code, .detail = std::format("{} {} : {}", ir::name(node.op), node.name, detail)});
+      Refusal{.code = code, .detail = std::format("{} {} : {}", lower::name(node.op), node.name, detail)});
 }
 
 std::uint32_t div_up(std::uint32_t a, std::uint32_t b) {
@@ -122,15 +122,15 @@ std::uint32_t default_quads(std::uint32_t cout_g) {
   return cout_g >= 16 ? 4 : (cout_g >= 8 ? 2 : 1);
 }
 
-const ir::Tensor* constant_input(const ir::Graph& graph, const ir::Node& node, std::size_t k) {
+const lower::Tensor* constant_input(const lower::Graph& graph, const lower::Node& node, std::size_t k) {
   if (!has_input(node, k)) return nullptr;
-  const ir::Tensor& t = graph.tensors[node.inputs[k]];
-  return t.kind == ir::TensorKind::Constant ? &t : nullptr;
+  const lower::Tensor& t = graph.tensors[node.inputs[k]];
+  return t.kind == lower::TensorKind::Constant ? &t : nullptr;
 }
 
-std::uint32_t groups_of(const ir::Node& node) {
-  if (const auto* a = std::get_if<ir::ConvAttrs>(&node.attrs)) return static_cast<std::uint32_t>(a->group);
-  if (const auto* a = std::get_if<ir::ConvTransposeAttrs>(&node.attrs))
+std::uint32_t groups_of(const lower::Node& node) {
+  if (const auto* a = std::get_if<lower::ConvAttrs>(&node.attrs)) return static_cast<std::uint32_t>(a->group);
+  if (const auto* a = std::get_if<lower::ConvTransposeAttrs>(&node.attrs))
     return static_cast<std::uint32_t>(a->group);
   return 1;
 }
@@ -160,47 +160,47 @@ std::uint32_t matrix_halo_step_channels(std::uint32_t cinp, std::uint32_t subgro
 }
 
 // Forme calculée par une Conv avant son DepthToSpace fondu (dims sinon).
-ir::Dims result_dims(const ir::Node& node, const ir::Dims& dims) {
-  const auto* attrs = std::get_if<ir::ConvAttrs>(&node.attrs);
-  return attrs != nullptr ? ir::conv_result_dims(dims, attrs->epilogue) : dims;
+lower::Dims result_dims(const lower::Node& node, const lower::Dims& dims) {
+  const auto* attrs = std::get_if<lower::ConvAttrs>(&node.attrs);
+  return attrs != nullptr ? lower::conv_result_dims(dims, attrs->epilogue) : dims;
 }
 
 // Une Conv qui arrondit son entrée ou sa sortie à une grille FP8 E4M3 ou INT8 (ConvAttrs::in_quant et
 // out_quant) : seuls le noyau direct en float et les variantes à matrices de cette grille savent le faire.
-bool quantized(const ir::Node& node) {
-  const auto* attrs = std::get_if<ir::ConvAttrs>(&node.attrs);
+bool quantized(const lower::Node& node) {
+  const auto* attrs = std::get_if<lower::ConvAttrs>(&node.attrs);
   return attrs != nullptr && (attrs->in_quant > 0.0F || attrs->out_quant > 0.0F);
 }
 
 // La variante coopmat convient-elle à ce nœud ? Entrée float16 en Nhwc16, groupe unique.
-bool matrix_eligible(const ir::Graph& graph, const ir::Node& node, const Target& target) {
+bool matrix_eligible(const lower::Graph& graph, const lower::Node& node, const Target& target) {
   if (!target.matrix_units || target.subgroup_size == 0 || groups_of(node) != 1 || quantized(node))
     return false;
-  const ir::Tensor& x = graph.tensors[node.inputs[ir::kConvX]];
-  const ir::Tensor& y = graph.tensors[node.outputs[0]];
+  const lower::Tensor& x = graph.tensors[node.inputs[lower::kConvX]];
+  const lower::Tensor& y = graph.tensors[node.outputs[0]];
   if (!x.known || !y.known || y.dims.size() != 4) return false;
-  const ir::Dims result = result_dims(node, y.dims);
-  return x.type == ir::DataType::F16 && x.layout == ir::Layout::Nhwc16 &&
+  const lower::Dims result = result_dims(node, y.dims);
+  return x.type == lower::DataType::F16 && x.layout == lower::Layout::Nhwc16 &&
          matrix_tiles(static_cast<std::uint32_t>(result[1])) <= 16 &&
-         constant_input(graph, node, ir::kConvW) != nullptr;
+         constant_input(graph, node, lower::kConvW) != nullptr;
 }
 
 // L'épilogue en registres de la variante coopmat (DIRECT_EPI) convient-il ? Sortie float16 en
 // Nhwc16 sans DepthToSpace fondu ni porte, résiduel float16 en Nhwc16, pas de PRelu (pente par
 // canal), canaux de sortie multiples de 16 (pas de bourrage écrit).
-bool direct_epilogue_eligible(const ir::Graph& graph, const ir::Node& node) {
-  const auto* attrs = std::get_if<ir::ConvAttrs>(&node.attrs);
+bool direct_epilogue_eligible(const lower::Graph& graph, const lower::Node& node) {
+  const auto* attrs = std::get_if<lower::ConvAttrs>(&node.attrs);
   if (attrs == nullptr || attrs->epilogue.gate || attrs->epilogue.space > 1 ||
-      attrs->epilogue.act == ir::Activation::PRelu) {
+      attrs->epilogue.act == lower::Activation::PRelu) {
     return false;
   }
-  const ir::Tensor& y = graph.tensors[node.outputs[0]];
-  if (y.type != ir::DataType::F16 || y.layout != ir::Layout::Nhwc16 || y.dims.size() != 4 ||
+  const lower::Tensor& y = graph.tensors[node.outputs[0]];
+  if (y.type != lower::DataType::F16 || y.layout != lower::Layout::Nhwc16 || y.dims.size() != 4 ||
       y.dims[1] % 16 != 0)
     return false;
   if (attrs->epilogue.residual) {
-    const ir::Tensor& r = graph.tensors[node.inputs[ir::kConvResidual]];
-    if (r.type != ir::DataType::F16 || r.layout != ir::Layout::Nhwc16) return false;
+    const lower::Tensor& r = graph.tensors[node.inputs[lower::kConvResidual]];
+    if (r.type != lower::DataType::F16 || r.layout != lower::Layout::Nhwc16) return false;
   }
   return true;
 }
@@ -219,13 +219,13 @@ std::vector<std::byte> replicated_bias(const std::vector<std::byte>& row, std::u
 
 // Winograd F(2×2, 3×3) (net_conv_wino.glsl) : Conv 3 × 3 de pas 1 sans dilatation ni groupes,
 // entrée float16 en Nhwc16 (lue deux canaux par uint), poids constants.
-bool winograd_eligible(const ir::Graph& graph, const ir::Node& node, const Target& target) {
-  if (node.op != ir::OpKind::Conv || !target.f16_storage || groups_of(node) != 1 || quantized(node) ||
-      constant_input(graph, node, ir::kConvW) == nullptr) {
+bool winograd_eligible(const lower::Graph& graph, const lower::Node& node, const Target& target) {
+  if (node.op != lower::OpKind::Conv || !target.f16_storage || groups_of(node) != 1 || quantized(node) ||
+      constant_input(graph, node, lower::kConvW) == nullptr) {
     return false;
   }
-  const ir::Tensor& x = graph.tensors[node.inputs[ir::kConvX]];
-  if (!x.known || x.type != ir::DataType::F16 || x.layout != ir::Layout::Nhwc16) return false;
+  const lower::Tensor& x = graph.tensors[node.inputs[lower::kConvX]];
+  if (!x.known || x.type != lower::DataType::F16 || x.layout != lower::Layout::Nhwc16) return false;
   const auto win = conv_window(graph, node);
   return win && win->kh == 3 && win->kw == 3 && win->sh == 1 && win->sw == 1 && win->dh == 1 && win->dw == 1;
 }
@@ -233,7 +233,7 @@ bool winograd_eligible(const ir::Graph& graph, const ir::Node& node, const Targe
 // Les variantes que l'autotuner seul retient, derrière le noyau direct, qui reste le choix par défaut et sa
 // référence : FP8 et INT8 (Conv quantifiées, net_conv_low_bit.h), tuiles 8 × 16 × 16 (les autres,
 // net_conv_m8.h).
-void add_trailing_candidates(const ir::Graph& graph, const ir::Node& node, const Target& target,
+void add_trailing_candidates(const lower::Graph& graph, const lower::Node& node, const Target& target,
                              std::vector<KernelChoice>& out) {
   add_low_bit_candidates(graph, node, target, out);
   detail::add_matrix_m8_candidates(graph, node, target, out);
@@ -242,24 +242,24 @@ void add_trailing_candidates(const ir::Graph& graph, const ir::Node& node, const
 }  // namespace
 
 // NOLINTNEXTLINE(readability-function-cognitive-complexity)
-std::expected<std::vector<KernelChoice>, Refusal> candidates(const ir::Graph& graph, std::size_t index,
+std::expected<std::vector<KernelChoice>, Refusal> candidates(const lower::Graph& graph, std::size_t index,
                                                              const Target& target) {
-  const ir::Node& node = graph.nodes[index];
+  const lower::Node& node = graph.nodes[index];
   switch (node.op) {
-    case ir::OpKind::Shape:
-    case ir::OpKind::Gather:
+    case lower::OpKind::Shape:
+    case lower::OpKind::Gather:
       return refuse_node(RefusalCode::OperatorUnknown, node,
                          "aucun noyau Vulkan (entiers calculés pendant l'exécution)");
-    case ir::OpKind::Conv:
-    case ir::OpKind::ConvTranspose:
+    case lower::OpKind::Conv:
+    case lower::OpKind::ConvTranspose:
       break;
     default:
       return std::vector<KernelChoice>{{.variant = "default"}};
   }
-  const ir::Tensor& y = graph.tensors[node.outputs[0]];
+  const lower::Tensor& y = graph.tensors[node.outputs[0]];
   if (!y.known || y.dims.size() != 4)
     return refuse_node(RefusalCode::ShapeInvalid, node, "sortie de rang 4 attendue");
-  const ir::Dims result = result_dims(node, y.dims);
+  const lower::Dims result = result_dims(node, y.dims);
   const std::uint32_t groups = std::max<std::uint32_t>(1, groups_of(node));
   const std::uint32_t cout_g = static_cast<std::uint32_t>(result[1]) / groups;
   const std::uint32_t quads = default_quads(cout_g);
@@ -267,7 +267,7 @@ std::expected<std::vector<KernelChoice>, Refusal> candidates(const ir::Graph& gr
   // Les variantes coopmat, en tête pour une famille de la liste d'autorisation, après les autres
   // sinon (Target::matrix_first) : sans autotuner, un appareil hors liste garde le noyau direct.
   std::vector<KernelChoice> matrix;
-  const bool conv = node.op == ir::OpKind::Conv;
+  const bool conv = node.op == lower::OpKind::Conv;
   if (conv && matrix_eligible(graph, node, target)) {
     const std::uint32_t tiles = matrix_tiles(static_cast<std::uint32_t>(result[1]));
     // 8 sous-groupes (256 invocations en wave32) : les grandes images des RDNA4 et des Ada.
@@ -349,7 +349,8 @@ std::expected<std::vector<KernelChoice>, Refusal> candidates(const ir::Graph& gr
   }
   if (target.matrix_first) std::swap(out, matrix);
   const bool packed = conv && !quantized(node) && target.f16_math && target.f16_storage &&
-                      graph.tensors[node.inputs[0]].type == ir::DataType::F16 && y.type == ir::DataType::F16;
+                      graph.tensors[node.inputs[0]].type == lower::DataType::F16 &&
+                      y.type == lower::DataType::F16;
   for (const std::uint32_t q : {quads, 1U, 2U, 4U}) {
     if (q > quads) continue;
     for (const std::uint32_t wg : {64U, 128U}) {
@@ -426,7 +427,7 @@ std::expected<std::vector<KernelChoice>, Refusal> candidates(const ir::Graph& gr
 }
 
 std::expected<void, Refusal> Lowerer::conv(std::size_t index, const KernelChoice& choice) {
-  const ir::Node& n = graph_.nodes[index];
+  const lower::Node& n = graph_.nodes[index];
   const bool winograd = choice.variant == kWinograd || choice.variant == kWinogradPacked;
   const bool packed = choice.variant == kPacked || choice.variant == kWinogradPacked;
   if ((!packed && !winograd && choice.variant != kDirect) || choice.tuning.size() < 2 ||
@@ -453,11 +454,11 @@ std::expected<void, Refusal> Lowerer::conv(std::size_t index, const KernelChoice
   if (winograd && (pix != 1 || !winograd_eligible(graph_, n, target_)))
     return refuse_node(RefusalCode::FeatureUnavailable, n,
                        "Winograd : Conv 3 × 3 de pas 1 en float16 seulement");
-  const auto* attrs = std::get_if<ir::ConvAttrs>(&n.attrs);
-  const ir::Tensor* weights = constant_input(graph_, n, ir::kConvW);
+  const auto* attrs = std::get_if<lower::ConvAttrs>(&n.attrs);
+  const lower::Tensor* weights = constant_input(graph_, n, lower::kConvW);
   if (attrs == nullptr || weights == nullptr)
     return refuse_node(RefusalCode::ShapeInvalid, n, "poids non constants");
-  auto x = bind(n.inputs[ir::kConvX]);
+  auto x = bind(n.inputs[lower::kConvX]);
   if (!x) return std::unexpected(x.error());
   auto y = bind(n.outputs[0]);
   if (!y) return std::unexpected(y.error());
@@ -475,7 +476,7 @@ std::expected<void, Refusal> Lowerer::conv(std::size_t index, const KernelChoice
   std::vector<Bound> tensors{*x, *y};
   Binding residual{};
   if (attrs->epilogue.residual || attrs->epilogue.gate) {
-    auto r = bind(n.inputs[ir::kConvResidual]);
+    auto r = bind(n.inputs[lower::kConvResidual]);
     if (!r) return std::unexpected(r.error());
     e = {.tr = r->type,
          .lr = r->desc.order,
@@ -489,8 +490,8 @@ std::expected<void, Refusal> Lowerer::conv(std::size_t index, const KernelChoice
     tensors.push_back(*r);
   }
   Binding slope{};
-  if (attrs->epilogue.act == ir::Activation::PRelu) {
-    const ir::Tensor* s = constant_input(graph_, n, ir::kConvSlope);
+  if (attrs->epilogue.act == lower::Activation::PRelu) {
+    const lower::Tensor* s = constant_input(graph_, n, lower::kConvSlope);
     if (s == nullptr) return refuse_node(RefusalCode::ShapeInvalid, n, "pente PRelu non constante");
     slope = {.kind = BindingKind::Blob, .index = add_blob(channel_floats(s, yc.c))};
   }
@@ -515,7 +516,7 @@ std::expected<void, Refusal> Lowerer::conv(std::size_t index, const KernelChoice
           winograd ? winograd_weights(*weights, 4 * quads, packed ? BlobType::F16 : BlobType::F32)
                    : conv_weights(*weights, groups, 4 * quads, packed ? BlobType::F16 : BlobType::F32))};
   const Binding b{.kind = BindingKind::Blob,
-                  .index = add_blob(channel_floats(constant_input(graph_, n, ir::kConvB), yc.c))};
+                  .index = add_blob(channel_floats(constant_input(graph_, n, lower::kConvB), yc.c))};
   // Winograd : une tuile de 2 × 2 pixels par invocation.
   const std::uint32_t across = winograd ? div_up(yc.w, 2) : div_up(yc.w, pix);
   if (winograd) {
@@ -543,9 +544,10 @@ std::expected<void, Refusal> Lowerer::conv(std::size_t index, const KernelChoice
 }
 
 std::expected<void, Refusal> Lowerer::conv_matrix(std::size_t index, const KernelChoice& choice) {
-  const ir::Node& n = graph_.nodes[index];
+  const lower::Node& n = graph_.nodes[index];
   const bool acc16 = choice.variant == kMatrixAcc16;
-  const std::optional<ir::QuantGrid> low_bit = low_bit_grid(choice.variant);  // FP8 ou INT8 : mêmes réglages
+  const std::optional<lower::QuantGrid> low_bit =
+      low_bit_grid(choice.variant);  // FP8 ou INT8 : mêmes réglages
   if ((!acc16 && !low_bit && choice.variant != kMatrix) || choice.tuning.size() < 2 ||
       choice.tuning.size() > (low_bit ? 3U : 6U))
     return refuse_node(RefusalCode::InputMismatch, n, "réglage coopmat incomplet");
@@ -568,8 +570,8 @@ std::expected<void, Refusal> Lowerer::conv_matrix(std::size_t index, const Kerne
     return refuse_node(RefusalCode::InputMismatch, n, "tuiles à halo hors de leurs bornes");
   const std::uint32_t sgs = matrix_subgroup(target_);
   const std::uint32_t wg = subgroups * sgs;
-  const auto* attrs = std::get_if<ir::ConvAttrs>(&n.attrs);
-  auto x = bind(n.inputs[ir::kConvX]);
+  const auto* attrs = std::get_if<lower::ConvAttrs>(&n.attrs);
+  auto x = bind(n.inputs[lower::kConvX]);
   if (!x) return std::unexpected(x.error());
   auto y = bind(n.outputs[0]);
   if (!y) return std::unexpected(y.error());
@@ -600,7 +602,7 @@ std::expected<void, Refusal> Lowerer::conv_matrix(std::size_t index, const Kerne
   std::vector<Bound> tensors{*x, *y};
   Binding residual{};
   if (attrs->epilogue.residual || attrs->epilogue.gate) {
-    auto r = bind(n.inputs[ir::kConvResidual]);
+    auto r = bind(n.inputs[lower::kConvResidual]);
     if (!r) return std::unexpected(r.error());
     e = {.tr = r->type,
          .lr = r->desc.order,
@@ -614,8 +616,8 @@ std::expected<void, Refusal> Lowerer::conv_matrix(std::size_t index, const Kerne
     tensors.push_back(*r);
   }
   Binding slope{};
-  if (attrs->epilogue.act == ir::Activation::PRelu) {
-    const ir::Tensor* s = constant_input(graph_, n, ir::kConvSlope);
+  if (attrs->epilogue.act == lower::Activation::PRelu) {
+    const lower::Tensor* s = constant_input(graph_, n, lower::kConvSlope);
     if (s == nullptr) return refuse_node(RefusalCode::ShapeInvalid, n, "pente PRelu non constante");
     slope = {.kind = BindingKind::Blob, .index = add_blob(channel_floats(s, yc.c))};
   }
@@ -635,13 +637,13 @@ std::expected<void, Refusal> Lowerer::conv_matrix(std::size_t index, const Kerne
     constants.push_back(halo);
     constants.push_back(ntg);
   }
-  const ir::Tensor* weights = constant_input(graph_, n, ir::kConvW);
+  const lower::Tensor* weights = constant_input(graph_, n, lower::kConvW);
   Binding w;
   Binding b;
   if (low_bit) {
     // Octets de la grille (E4M3 ou INT8) et échelles retrouvés des poids ; l'entrée arrondie vaut
     // q × in_quant.
-    auto blobs = detail::low_bit_blobs(*weights, constant_input(graph_, n, ir::kConvB), *low_bit,
+    auto blobs = detail::low_bit_blobs(*weights, constant_input(graph_, n, lower::kConvB), *low_bit,
                                        attrs->in_quant, ckp(x->desc), tiles * 16);
     if (!blobs) return refuse_node(RefusalCode::ShapeInvalid, n, "poids FP8 ou INT8 non retrouvés");
     constants.push_back(std::bit_cast<std::uint32_t>(attrs->in_quant));
@@ -650,7 +652,7 @@ std::expected<void, Refusal> Lowerer::conv_matrix(std::size_t index, const Kerne
     b = {.kind = BindingKind::Blob, .index = add_blob(std::move(blobs->bias))};
   } else {
     w = {.kind = BindingKind::Blob, .index = add_blob(matrix_weights(*weights, ckp(x->desc), tiles * 16))};
-    auto bias = channel_floats(constant_input(graph_, n, ir::kConvB), yc.c);
+    auto bias = channel_floats(constant_input(graph_, n, lower::kConvB), yc.c);
     if (direct == 1) bias = replicated_bias(bias, tiles * 16);
     b = {.kind = BindingKind::Blob, .index = add_blob(std::move(bias))};
   }
@@ -667,7 +669,7 @@ std::expected<void, Refusal> Lowerer::conv_matrix(std::size_t index, const Kerne
 }
 
 std::expected<void, Refusal> Lowerer::conv_transpose(std::size_t index, const KernelChoice& choice) {
-  const ir::Node& n = graph_.nodes[index];
+  const lower::Node& n = graph_.nodes[index];
   if (choice.variant != kDirect || choice.tuning.size() != 2) {
     return refuse_node(RefusalCode::InputMismatch, n, std::format("variante {} inconnue", choice.variant));
   }
@@ -676,7 +678,7 @@ std::expected<void, Refusal> Lowerer::conv_transpose(std::size_t index, const Ke
   if (quads < 1 || quads > 8 || wg < 1 || wg > target_.max_workgroup_invocations) {
     return refuse_node(RefusalCode::InputMismatch, n, "réglage hors de ses bornes");
   }
-  const ir::Tensor* weights = constant_input(graph_, n, 1);
+  const lower::Tensor* weights = constant_input(graph_, n, 1);
   if (weights == nullptr) return refuse_node(RefusalCode::ShapeInvalid, n, "poids non constants");
   auto x = bind(n.inputs[0]);
   if (!x) return std::unexpected(x.error());

@@ -26,74 +26,77 @@ namespace {
 // Le RIFE entier en FP16 n'est pas assez fidèle sur les plans difficiles. Les sorties de la forme
 // RIFE (image ou mouvement) gardent le contrat FP16 du lecteur, mais le calcul est promu avant toute
 // passe : aucun poids × beta ne doit être réarrondi à la demi-précision avant le calcul en float.
-bool rife_full_precision(const ir::Graph& graph, const std::string& model_id, bool fp16) {
+bool rife_full_precision(const lower::Graph& graph, const std::string& model_id, bool fp16) {
   if (!fp16 || !model_id.starts_with("rife_") || model_id.contains("_fp8") || graph.inputs.size() != 1 ||
       graph.outputs.empty())
     return false;
-  const ir::Tensor& input = graph.tensors[graph.inputs.front()];
-  return input.type == ir::DataType::F16 && input.dims.size() == 4 &&
+  const lower::Tensor& input = graph.tensors[graph.inputs.front()];
+  return input.type == lower::DataType::F16 && input.dims.size() == 4 &&
          kernels::is_rife_input_planes(input.dims[1]) &&
-         std::ranges::all_of(graph.outputs,
-                             [&](ir::TensorId id) { return graph.tensors[id].type == ir::DataType::F16; });
+         std::ranges::all_of(graph.outputs, [&](lower::TensorId id) {
+           return graph.tensors[id].type == lower::DataType::F16;
+         });
 }
 
-void promote_rife(ir::Graph& graph) {
-  for (ir::Tensor& t : graph.tensors) {
-    if (t.type == ir::DataType::F16) t.type = ir::DataType::F32;
-    if (t.value.type == ir::DataType::F16) t.value.type = ir::DataType::F32;
+void promote_rife(lower::Graph& graph) {
+  for (lower::Tensor& t : graph.tensors) {
+    if (t.type == lower::DataType::F16) t.type = lower::DataType::F32;
+    if (t.value.type == lower::DataType::F16) t.value.type = lower::DataType::F32;
   }
-  for (ir::Node& node : graph.nodes) {
-    if (auto* cast = std::get_if<ir::CastAttrs>(&node.attrs); cast && cast->to == ir::DataType::F16)
-      cast->to = ir::DataType::F32;
+  for (lower::Node& node : graph.nodes) {
+    if (auto* cast = std::get_if<lower::CastAttrs>(&node.attrs); cast && cast->to == lower::DataType::F16)
+      cast->to = lower::DataType::F32;
   }
 }
 
 // Seulement après les passes float : convertir aux frontières du moteur, jamais entre deux couches.
 // Le nom et le type des interfaces restent ceux de l'ONNX que le lecteur a reçu.
-void restore_rife_interface(ir::Graph& graph) {
-  for (const ir::TensorId id : graph.inputs) {
-    const ir::Tensor original = graph.tensors[id];
+void restore_rife_interface(lower::Graph& graph) {
+  for (const lower::TensorId id : graph.inputs) {
+    const lower::Tensor original = graph.tensors[id];
     const std::string name = original.name + "/rife32";
-    const ir::TensorId inner = ir::add_tensor(graph, ir::Tensor{.name = name,
-                                                                .kind = ir::TensorKind::Activation,
-                                                                .type = ir::DataType::F32,
-                                                                .dims = original.dims,
-                                                                .known = original.known,
-                                                                .layout = original.layout});
-    graph.tensors[id].type = ir::DataType::F16;
-    ir::replace_uses(graph, id, inner);
-    graph.nodes.insert(graph.nodes.begin(), ir::Node{.name = name,
-                                                     .op = ir::OpKind::Cast,
-                                                     .attrs = ir::CastAttrs{.to = ir::DataType::F32},
-                                                     .inputs = {id},
-                                                     .outputs = {inner}});
+    const lower::TensorId inner =
+        lower::add_tensor(graph, lower::Tensor{.name = name,
+                                               .kind = lower::TensorKind::Activation,
+                                               .type = lower::DataType::F32,
+                                               .dims = original.dims,
+                                               .known = original.known,
+                                               .layout = original.layout});
+    graph.tensors[id].type = lower::DataType::F16;
+    lower::replace_uses(graph, id, inner);
+    graph.nodes.insert(graph.nodes.begin(), lower::Node{.name = name,
+                                                        .op = lower::OpKind::Cast,
+                                                        .attrs = lower::CastAttrs{.to = lower::DataType::F32},
+                                                        .inputs = {id},
+                                                        .outputs = {inner}});
   }
-  for (const ir::TensorId id : graph.outputs) {
-    const ir::Tensor original = graph.tensors[id];
+  for (const lower::TensorId id : graph.outputs) {
+    const lower::Tensor original = graph.tensors[id];
     const std::string name = original.name + "/rife32";
-    const ir::TensorId inner = ir::add_tensor(graph, ir::Tensor{.name = name,
-                                                                .kind = ir::TensorKind::Activation,
-                                                                .type = ir::DataType::F32,
-                                                                .dims = original.dims,
-                                                                .known = original.known,
-                                                                .layout = original.layout});
-    graph.tensors[id].type = ir::DataType::F16;
-    ir::replace_uses(graph, id, inner);
-    for (ir::Node& node : graph.nodes) std::ranges::replace(node.outputs, id, inner);
-    graph.nodes.push_back(ir::Node{.name = name,
-                                   .op = ir::OpKind::Cast,
-                                   .attrs = ir::CastAttrs{.to = ir::DataType::F16},
-                                   .inputs = {inner},
-                                   .outputs = {id}});
+    const lower::TensorId inner =
+        lower::add_tensor(graph, lower::Tensor{.name = name,
+                                               .kind = lower::TensorKind::Activation,
+                                               .type = lower::DataType::F32,
+                                               .dims = original.dims,
+                                               .known = original.known,
+                                               .layout = original.layout});
+    graph.tensors[id].type = lower::DataType::F16;
+    lower::replace_uses(graph, id, inner);
+    for (lower::Node& node : graph.nodes) std::ranges::replace(node.outputs, id, inner);
+    graph.nodes.push_back(lower::Node{.name = name,
+                                      .op = lower::OpKind::Cast,
+                                      .attrs = lower::CastAttrs{.to = lower::DataType::F16},
+                                      .inputs = {inner},
+                                      .outputs = {id}});
   }
 }
 
 // Chaque sortie du graphe vient d'un nœud : une entrée ou une constante rendue telle quelle
 // n'a pas de noyau.
-std::expected<void, Refusal> check_interface(const ir::Graph& graph) {
-  const std::vector<std::size_t> producer = ir::producers(graph);
-  for (const ir::TensorId id : graph.outputs) {
-    if (producer[id] == ir::kNoNode) {
+std::expected<void, Refusal> check_interface(const lower::Graph& graph) {
+  const std::vector<std::size_t> producer = lower::producers(graph);
+  for (const lower::TensorId id : graph.outputs) {
+    if (producer[id] == lower::kNoNode) {
       return refuse(RefusalCode::GraphInvalid,
                     std::format("sortie {} : aucun nœud ne la calcule", graph.tensors[id].name));
     }
@@ -104,7 +107,7 @@ std::expected<void, Refusal> check_interface(const ir::Graph& graph) {
 
 }  // namespace
 
-std::expected<void, Refusal> engine_passes(ir::Graph& graph, const std::string& model_id, bool fp16,
+std::expected<void, Refusal> engine_passes(lower::Graph& graph, const std::string& model_id, bool fp16,
                                            const Target& target, bool fold_casts) {
   const bool guarded_rife = rife_full_precision(graph, model_id, fp16);
   if (guarded_rife) {
@@ -114,19 +117,19 @@ std::expected<void, Refusal> engine_passes(ir::Graph& graph, const std::string& 
   }
   // La grille des GridSample en float (DistilDRBA des premiers exports : A44-01), avant que le
   // pliage des constantes n'arrondisse sa base à travers son Cast.
-  (void)ir::promote_grid_chains(graph);
+  (void)lower::promote_grid_chains(graph);
   // Les ConvTranspose deviennent des Conv là où celles-ci passent par les matrices coopératives
   // (au plus 16 tuiles de 16 canaux, net_lower_conv.cpp).
-  const ir::OptimizeOptions options{.transpose_conv_channels = target.matrix_units ? 256 : 0,
-                                    .transpose_phases = target.matrix_units};
-  if (auto ok = ir::optimize(graph, options); !ok) return std::unexpected(ok.error());
-  const bool has_f16 =
-      std::ranges::any_of(graph.tensors, [](const ir::Tensor& t) { return t.type == ir::DataType::F16; });
+  const lower::OptimizeOptions options{.transpose_conv_channels = target.matrix_units ? 256 : 0,
+                                       .transpose_phases = target.matrix_units};
+  if (auto ok = lower::optimize(graph, options); !ok) return std::unexpected(ok.error());
+  const bool has_f16 = std::ranges::any_of(
+      graph.tensors, [](const lower::Tensor& t) { return t.type == lower::DataType::F16; });
   if (!fp16) {
     // Tout en float : une constante float16 garde ses valeurs (déjà représentables).
-    for (ir::Tensor& t : graph.tensors) {
-      if (t.type == ir::DataType::F16) t.type = ir::DataType::F32;
-      if (t.value.type == ir::DataType::F16) t.value.type = ir::DataType::F32;
+    for (lower::Tensor& t : graph.tensors) {
+      if (t.type == lower::DataType::F16) t.type = lower::DataType::F32;
+      if (t.value.type == lower::DataType::F16) t.value.type = lower::DataType::F32;
     }
   } else if (has_f16 && !target.f16_storage) {
     return refuse(RefusalCode::FeatureUnavailable,
@@ -134,33 +137,33 @@ std::expected<void, Refusal> engine_passes(ir::Graph& graph, const std::string& 
   }
   // Les noyaux lisent et écrivent chaque tenseur dans son type : les Cast qu'ils feraient
   // d'eux-mêmes disparaissent, ceux qu'un modèle FP16 garde autour de Resize par exemple.
-  if (fold_casts && ir::fold_float_casts(graph) > 0) (void)ir::eliminate_dead_code(graph);
+  if (fold_casts && lower::fold_float_casts(graph) > 0) (void)lower::eliminate_dead_code(graph);
   // Les réductions remontées devant les Concat et les Split qui les précèdent (net_hoist.h).
-  if (hoist_downscales(graph) > 0) (void)ir::eliminate_dead_code(graph);
+  if (hoist_downscales(graph) > 0) (void)lower::eliminate_dead_code(graph);
   if (guarded_rife) {
     if (auto ok = check_interface(graph); !ok) return ok;
     restore_rife_interface(graph);
-    if (auto ok = ir::validate(graph); !ok) return ok;
+    if (auto ok = lower::validate(graph); !ok) return ok;
   }
   return check_interface(graph);
 }
 
-std::expected<ir::Graph, Refusal> prepare_graph(const BuildRequest& request, const Target& target) {
+std::expected<lower::Graph, Refusal> prepare_graph(const BuildRequest& request, const Target& target) {
   auto graph = load_network_graph(request.onnx);
   if (!graph) return std::unexpected(graph.error());
   return prepare_imported(std::move(*graph), request, target);
 }
 
-std::expected<ir::Graph, Refusal> prepare_imported(ir::Graph imported, const BuildRequest& request,
-                                                   const Target& target) {
-  ir::Graph graph = std::move(imported);
+std::expected<lower::Graph, Refusal> prepare_imported(lower::Graph imported, const BuildRequest& request,
+                                                      const Target& target) {
+  lower::Graph graph = std::move(imported);
   if (graph.inputs.empty())
     return refuse(RefusalCode::InputMismatch, std::format("{} : aucune entrée", request.model_id));
   // Une entrée prend la forme demandée ; plusieurs (DistilDRBA) gardent celles du modèle,
   // que le lecteur fige avant la construction (derived_model.h).
-  std::vector<ir::InputShape> shapes;
-  for (const ir::TensorId id : graph.inputs) {
-    const ir::Tensor& input = graph.tensors[id];
+  std::vector<lower::InputShape> shapes;
+  for (const lower::TensorId id : graph.inputs) {
+    const lower::Tensor& input = graph.tensors[id];
     if (graph.inputs.size() == 1) {
       shapes.push_back({.name = input.name, .dims = request.input_shape});
       break;
@@ -169,11 +172,11 @@ std::expected<ir::Graph, Refusal> prepare_imported(ir::Graph imported, const Bui
       return refuse(RefusalCode::InputMismatch,
                     std::format("{} : entrée {} aux dimensions libres ({}), un réseau à plusieurs entrées "
                                 "doit être figé",
-                                request.model_id, input.name, ir::format_dims(input.dims)));
+                                request.model_id, input.name, lower::format_dims(input.dims)));
     }
     shapes.push_back({.name = input.name, .dims = input.dims});
   }
-  if (auto ok = ir::infer_shapes(graph, shapes); !ok) return std::unexpected(ok.error());
+  if (auto ok = lower::infer_shapes(graph, shapes); !ok) return std::unexpected(ok.error());
   if (auto ok = engine_passes(graph, request.model_id, request.fp16, target); !ok)
     return std::unexpected(ok.error());
   return graph;
@@ -201,7 +204,7 @@ std::expected<ArtifactData, Refusal> build_network(const BuildRequest& request, 
   return build_imported(std::move(*graph), request, profile, tuner, report, stop);
 }
 
-std::expected<ArtifactData, Refusal> build_imported(ir::Graph imported, const BuildRequest& request,
+std::expected<ArtifactData, Refusal> build_imported(lower::Graph imported, const BuildRequest& request,
                                                     const DeviceProfile& profile, Autotuner* tuner,
                                                     const BuildReport& report, const std::stop_token& stop) {
   const auto progress = [&](float fraction, const std::string& stage) {
@@ -211,8 +214,9 @@ std::expected<ArtifactData, Refusal> build_imported(ir::Graph imported, const Bu
   if (!graph) return std::unexpected(graph.error());
   if (stop.stop_requested()) return refuse(RefusalCode::Cancelled, "construction arrêtée");
 
-  const std::string scope = std::format("{}:{}:{}:{}", request.model_id, request.model_sha256,
-                                        ir::format_dims(request.input_shape), request.fp16 ? "fp16" : "fp32");
+  const std::string scope =
+      std::format("{}:{}:{}:{}", request.model_id, request.model_sha256,
+                  lower::format_dims(request.input_shape), request.fp16 ? "fp16" : "fp32");
   std::vector<KernelChoice> choices;
   choices.reserve(graph->nodes.size());
   for (std::size_t k = 0; k < graph->nodes.size(); ++k) {
@@ -264,7 +268,7 @@ std::expected<void, Refusal> check_artifact(const ArtifactData& data, const Devi
                     std::format("shader {} changé depuis la construction", h.shader));
     }
   }
-  if (auto ok = ir::validate(data.graph); !ok) return std::unexpected(ok.error());
+  if (auto ok = lower::validate(data.graph); !ok) return std::unexpected(ok.error());
   if (data.choices.size() != data.graph.nodes.size()) {
     return refuse(RefusalCode::FormatVersion,
                   std::format("{} choix pour {} nœuds", data.choices.size(), data.graph.nodes.size()));
@@ -296,7 +300,7 @@ std::uint64_t artifact_key(const BuildRequest& request, const DeviceProfile& pro
   // variante coopmat_m8, que l'autotuner mesure alors ; la clé des autres appareils ne change pas.
   const std::string text =
       std::format("{}|{}|{}|{}|{}|{}|{}{}{}", request.model_id, request.model_sha256,
-                  ir::format_dims(request.input_shape), request.fp16, profile.key, kLoweringVersion,
+                  lower::format_dims(request.input_shape), request.fp16, profile.key, kLoweringVersion,
                   kArtifactVersion, request.strict ? "|strict" : "", profile.target.matrix_m8 ? "|m8" : "");
   return fnv1a(std::as_bytes(std::span(text)));
 }

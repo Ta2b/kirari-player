@@ -27,7 +27,7 @@
 namespace kirari::gpu::cuda {
 namespace {
 
-namespace onnx = gpu::ir::onnx;
+namespace onnx = lower::onnx;
 
 bool follows_half_resize(const prepare::OnnxView& g, std::string_view input, std::string_view from) {
   const auto* resize = g.made_by(input, "Resize");

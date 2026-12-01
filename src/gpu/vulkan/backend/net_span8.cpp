@@ -15,15 +15,15 @@ bool is_span8(const std::filesystem::path& path) {
   return path.extension() == ".span8";
 }
 
-std::expected<ir::Graph, Refusal> span8_graph(const span_fp8::Package& package,
-                                              const span_fp8::ModelOptions& options) {
+std::expected<lower::Graph, Refusal> span8_graph(const span_fp8::Package& package,
+                                                 const span_fp8::ModelOptions& options) {
   auto model = span_fp8::package_model(package, options);
   if (!model) return std::unexpected(std::move(model.error()));
-  return ir::import_model(*model);
+  return lower::import_model(*model);
 }
 
-std::expected<ir::Graph, Refusal> load_network_graph(const std::filesystem::path& path) {
-  if (!is_span8(path)) return ir::load_onnx_file(path);
+std::expected<lower::Graph, Refusal> load_network_graph(const std::filesystem::path& path) {
+  if (!is_span8(path)) return lower::load_onnx_file(path);
   // Un fichier ordinaire, de taille plafonnée (span_fp8::kMaxPackageBytes) : un dossier ou un fichier énorme
   // n'est pas lu.
   std::error_code error;

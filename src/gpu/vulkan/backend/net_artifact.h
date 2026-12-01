@@ -42,7 +42,7 @@ struct ArtifactData {
   std::string model_sha256;
   std::string device_key;  // DeviceProfile::key
   bool fp16 = true;        // précision demandée (ModelSpec::precision)
-  ir::Graph graph;
+  lower::Graph graph;
   std::vector<KernelChoice> choices;  // un par nœud
   std::vector<Dispatch> dispatches;   // le programme sans ses blobs
   std::vector<ShaderHash> shaders;

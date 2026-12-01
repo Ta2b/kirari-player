@@ -137,7 +137,7 @@ class Reader {
 // Champs de chaque structure, dans l'ordre : la même fonction écrit et lit.
 template <class Ar, class S>
 void fields(Ar& ar, S& v)
-  requires std::is_same_v<std::remove_const_t<S>, ir::Value>
+  requires std::is_same_v<std::remove_const_t<S>, lower::Value>
 {
   ar(v.type);
   ar(v.dims);
@@ -147,7 +147,7 @@ void fields(Ar& ar, S& v)
 
 template <class Ar, class S>
 void fields(Ar& ar, S& t)
-  requires std::is_same_v<std::remove_const_t<S>, ir::Tensor>
+  requires std::is_same_v<std::remove_const_t<S>, lower::Tensor>
 {
   ar(t.name);
   ar(t.kind);
@@ -160,7 +160,7 @@ void fields(Ar& ar, S& t)
 
 template <class Ar, class S>
 void fields(Ar& ar, S& e)
-  requires std::is_same_v<std::remove_const_t<S>, ir::Epilogue>
+  requires std::is_same_v<std::remove_const_t<S>, lower::Epilogue>
 {
   ar(e.residual);
   ar(e.act);
@@ -172,61 +172,61 @@ void fields(Ar& ar, S& e)
   ar(e.space_mode);
 }
 
-// Attributs : chaque alternative de ir::Attrs.
+// Attributs : chaque alternative de lower::Attrs.
 template <class Ar, class S>
 void attr_fields(Ar& ar, S& a) {
   using A = std::remove_const_t<S>;
-  if constexpr (std::is_same_v<A, ir::ConvAttrs>) {
+  if constexpr (std::is_same_v<A, lower::ConvAttrs>) {
     ar(a.kernel), ar(a.strides), ar(a.dilations), ar(a.pads), ar(a.auto_pad), ar(a.group), ar(a.epilogue),
         ar(a.in_quant), ar(a.out_quant), ar(a.quant_grid);
-  } else if constexpr (std::is_same_v<A, ir::ConvTransposeAttrs>) {
+  } else if constexpr (std::is_same_v<A, lower::ConvTransposeAttrs>) {
     ar(a.kernel), ar(a.strides), ar(a.dilations), ar(a.pads), ar(a.output_padding), ar(a.output_shape);
     ar(a.auto_pad), ar(a.group);
-  } else if constexpr (std::is_same_v<A, ir::LeakyReluAttrs>) {
+  } else if constexpr (std::is_same_v<A, lower::LeakyReluAttrs>) {
     ar(a.alpha);
-  } else if constexpr (std::is_same_v<A, ir::AxisAttrs>) {
+  } else if constexpr (std::is_same_v<A, lower::AxisAttrs>) {
     ar(a.axis);
-  } else if constexpr (std::is_same_v<A, ir::SplitAttrs>) {
+  } else if constexpr (std::is_same_v<A, lower::SplitAttrs>) {
     ar(a.axis), ar(a.num_outputs);
-  } else if constexpr (std::is_same_v<A, ir::ReshapeAttrs>) {
+  } else if constexpr (std::is_same_v<A, lower::ReshapeAttrs>) {
     ar(a.allowzero);
-  } else if constexpr (std::is_same_v<A, ir::TransposeAttrs>) {
+  } else if constexpr (std::is_same_v<A, lower::TransposeAttrs>) {
     ar(a.perm);
-  } else if constexpr (std::is_same_v<A, ir::ShapeAttrs>) {
+  } else if constexpr (std::is_same_v<A, lower::ShapeAttrs>) {
     ar(a.start), ar(a.end);
-  } else if constexpr (std::is_same_v<A, ir::CastAttrs>) {
+  } else if constexpr (std::is_same_v<A, lower::CastAttrs>) {
     ar(a.to);
-  } else if constexpr (std::is_same_v<A, ir::ModAttrs>) {
+  } else if constexpr (std::is_same_v<A, lower::ModAttrs>) {
     ar(a.fmod);
-  } else if constexpr (std::is_same_v<A, ir::BlockAttrs>) {
+  } else if constexpr (std::is_same_v<A, lower::BlockAttrs>) {
     ar(a.blocksize), ar(a.mode);
-  } else if constexpr (std::is_same_v<A, ir::PadAttrs>) {
+  } else if constexpr (std::is_same_v<A, lower::PadAttrs>) {
     ar(a.mode);
-  } else if constexpr (std::is_same_v<A, ir::ResizeAttrs>) {
+  } else if constexpr (std::is_same_v<A, lower::ResizeAttrs>) {
     ar(a.mode), ar(a.coord), ar(a.nearest), ar(a.axes);
-  } else if constexpr (std::is_same_v<A, ir::GridSampleAttrs>) {
+  } else if constexpr (std::is_same_v<A, lower::GridSampleAttrs>) {
     ar(a.mode), ar(a.padding), ar(a.align_corners), ar(a.grid_nchw);
-  } else if constexpr (std::is_same_v<A, ir::ReduceAttrs>) {
+  } else if constexpr (std::is_same_v<A, lower::ReduceAttrs>) {
     ar(a.keepdims), ar(a.noop_with_empty_axes);
-  } else if constexpr (std::is_same_v<A, ir::PoolAttrs>) {
+  } else if constexpr (std::is_same_v<A, lower::PoolAttrs>) {
     ar(a.kernel), ar(a.strides), ar(a.pads), ar(a.auto_pad), ar(a.count_include_pad);
   }
 }
 
 template <std::size_t... I>
-bool emplace_attrs(ir::Attrs& attrs, std::size_t index, std::index_sequence<I...> /*unused*/) {
+bool emplace_attrs(lower::Attrs& attrs, std::size_t index, std::index_sequence<I...> /*unused*/) {
   return ((index == I ? (attrs.emplace<I>(), true) : false) || ...);
 }
 
-void attrs_io(Writer& ar, const ir::Attrs& attrs) {
+void attrs_io(Writer& ar, const lower::Attrs& attrs) {
   ar(static_cast<std::uint8_t>(attrs.index()));
   std::visit([&](const auto& a) { attr_fields(ar, a); }, attrs);
 }
 
-void attrs_io(Reader& ar, ir::Attrs& attrs) {
+void attrs_io(Reader& ar, lower::Attrs& attrs) {
   std::uint8_t index = 0;
   ar(index);
-  if (!emplace_attrs(attrs, index, std::make_index_sequence<std::variant_size_v<ir::Attrs>>{})) {
+  if (!emplace_attrs(attrs, index, std::make_index_sequence<std::variant_size_v<lower::Attrs>>{})) {
     ar.fail();
     return;
   }
@@ -235,7 +235,7 @@ void attrs_io(Reader& ar, ir::Attrs& attrs) {
 
 template <class Ar, class S>
 void fields(Ar& ar, S& n)
-  requires std::is_same_v<std::remove_const_t<S>, ir::Node>
+  requires std::is_same_v<std::remove_const_t<S>, lower::Node>
 {
   ar(n.name);
   ar(n.op);
@@ -246,7 +246,7 @@ void fields(Ar& ar, S& n)
 
 template <class Ar, class S>
 void fields(Ar& ar, S& g)
-  requires std::is_same_v<std::remove_const_t<S>, ir::Graph>
+  requires std::is_same_v<std::remove_const_t<S>, lower::Graph>
 {
   ar(g.tensors);
   ar(g.nodes);
@@ -321,16 +321,16 @@ void fields(Ar& ar, S& a)
 
 // Les énumérations relues restent dans leurs bornes (la dernière valeur de chacune).
 bool enums_valid(const ArtifactData& a) {
-  for (const ir::Tensor& t : a.graph.tensors) {
-    if (t.kind > ir::TensorKind::Activation || t.type > ir::DataType::I64 || t.layout > ir::Layout::Nhwc16 ||
-        t.value.type > ir::DataType::I64) {
+  for (const lower::Tensor& t : a.graph.tensors) {
+    if (t.kind > lower::TensorKind::Activation || t.type > lower::DataType::I64 ||
+        t.layout > lower::Layout::Nhwc16 || t.value.type > lower::DataType::I64) {
       return false;
     }
   }
-  for (const ir::Node& n : a.graph.nodes) {
-    if (n.op > ir::OpKind::FakeQuantInt8) return false;
-    const auto* conv = std::get_if<ir::ConvAttrs>(&n.attrs);
-    if (conv != nullptr && conv->quant_grid > ir::QuantGrid::Int8) return false;
+  for (const lower::Node& n : a.graph.nodes) {
+    if (n.op > lower::OpKind::FakeQuantInt8) return false;
+    const auto* conv = std::get_if<lower::ConvAttrs>(&n.attrs);
+    if (conv != nullptr && conv->quant_grid > lower::QuantGrid::Int8) return false;
   }
   for (const Dispatch& d : a.dispatches) {
     for (const Binding& b : d.bindings) {

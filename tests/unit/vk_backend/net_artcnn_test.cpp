@@ -29,10 +29,10 @@ namespace {
 constexpr std::array<std::string_view, 2> kArtCnn{"2x_ArtCNN_C4F32_rgb_fp16.onnx",
                                                   "2x_ArtCNN_C4F16_rgb_fp16.onnx"};
 
-void check_choices(NetRig& rig, const ir::Graph& graph, std::span<const ir::NamedValue> inputs,
-                   const ir::Value& want, std::span<const vk::net::KernelChoice> choices,
-                   const std::string& what) {
-  const std::vector<ir::Value> got = run_on_device(rig, graph, inputs, choices);
+void check_choices(NetRig& rig, const kirari::lower::Graph& graph,
+                   std::span<const kirari::lower::NamedValue> inputs, const kirari::lower::Value& want,
+                   std::span<const vk::net::KernelChoice> choices, const std::string& what) {
+  const std::vector<kirari::lower::Value> got = run_on_device(rig, graph, inputs, choices);
   REQUIRE(got.size() == 1);
   require_close(got[0], want, kFp16, what);
 }
@@ -43,25 +43,26 @@ TEST_CASE("Réseau : les ArtCNN livrés, du graphe préparé jusqu'à l'image ×
   NetRig rig = make_net_rig();
   require_f16(rig);
   // Ni la hauteur ni la largeur ne sont multiples de 8 : les bords des tuiles de chaque Conv comptent.
-  const ir::Dims shape{1, 3, 18, 26};
+  const kirari::lower::Dims shape{1, 3, 18, 26};
   for (const std::string_view file : kArtCnn) {
     const std::filesystem::path onnx = std::filesystem::path(KIRARI_ARTCNN_MODEL_DIR) / file;
     INFO(onnx.string());
     REQUIRE(std::filesystem::is_regular_file(onnx));
     const vk::net::BuildRequest request{
         .onnx = onnx, .model_id = std::string(file), .model_sha256 = "", .input_shape = shape, .fp16 = true};
-    const ir::Graph graph = require_value(vk::net::prepare_graph(request, rig.target));
+    const kirari::lower::Graph graph = require_value(vk::net::prepare_graph(request, rig.target));
     REQUIRE(graph.inputs.size() == 1);
     REQUIRE(graph.outputs.size() == 1);
-    const ir::Tensor& in = graph.tensors[graph.inputs[0]];
-    CHECK(graph.tensors[graph.outputs[0]].dims == ir::Dims{1, 3, 36, 52});
+    const kirari::lower::Tensor& in = graph.tensors[graph.inputs[0]];
+    CHECK(graph.tensors[graph.outputs[0]].dims == kirari::lower::Dims{1, 3, 36, 52});
 
-    ir::Graph imported = require_value(ir::load_onnx_file(onnx));
-    const std::vector<ir::InputShape> shapes{{.name = in.name, .dims = shape}};
-    require_ok(ir::infer_shapes(imported, shapes));
+    kirari::lower::Graph imported = require_value(kirari::lower::load_onnx_file(onnx));
+    const std::vector<kirari::lower::InputShape> shapes{{.name = in.name, .dims = shape}};
+    require_ok(kirari::lower::infer_shapes(imported, shapes));
     // Une image entre 0 et 1, comme l'entrée R'G'B' du lecteur.
-    const std::vector<ir::NamedValue> inputs{{in.name, test_values(in.type, shape, 41, 0.0F, 1.0F)}};
-    const std::vector<ir::Value> want = run_reference(imported, inputs);
+    const std::vector<kirari::lower::NamedValue> inputs{
+        {in.name, test_values(in.type, shape, 41, 0.0F, 1.0F)}};
+    const std::vector<kirari::lower::Value> want = run_reference(imported, inputs);
     REQUIRE(want.size() == 1);
 
     const std::vector<vk::net::KernelChoice> defaults =

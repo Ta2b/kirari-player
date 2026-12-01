@@ -71,21 +71,23 @@ std::vector<float> pattern(int height, int width) {
   return rgb;
 }
 
-std::vector<ir::NamedValue> interpret(const sp::Package& p, const sp::ModelOptions& options,
-                                      const std::vector<float>& rgb, int height, int width) {
+std::vector<kirari::lower::NamedValue> interpret(const sp::Package& p, const sp::ModelOptions& options,
+                                                 const std::vector<float>& rgb, int height, int width) {
   auto model = sp::package_model(p, options);
   REQUIRE(model);
-  auto graph = ir::import_model(*model);
+  auto graph = kirari::lower::import_model(*model);
   REQUIRE(graph);
-  const ir::Value input{.type = ir::DataType::F16, .dims = {1, 3, height, width}, .f = rgb, .i = {}};
-  auto ran = ir::run(*graph, std::vector<ir::NamedValue>{{.name = sp::kModelInput, .value = input}});
+  const kirari::lower::Value input{
+      .type = kirari::lower::DataType::F16, .dims = {1, 3, height, width}, .f = rgb, .i = {}};
+  auto ran = kirari::lower::run(
+      *graph, std::vector<kirari::lower::NamedValue>{{.name = sp::kModelInput, .value = input}});
   REQUIRE(ran);
   return std::move(*ran);
 }
 
 // Les échelles que la référence FP16 tire de cette image, comme la dérivation.
 sp::Package calibrated(sp::Package p, const std::vector<float>& rgb, int height, int width) {
-  const std::vector<ir::NamedValue> tapped =
+  const std::vector<kirari::lower::NamedValue> tapped =
       interpret(p, {.quantize = false, .peaks = true}, rgb, height, width);
   std::array<float, sp::kScaleCount> peaks{};
   for (std::size_t k = 0; k < sp::scale_count(p.blocks.size()); ++k)
