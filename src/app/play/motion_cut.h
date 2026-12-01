@@ -125,8 +125,12 @@ class MotionGuard {
   bool watch(Chain& chain, double room_hz, double source_fps, std::int64_t now_us);
 
  private:
+  // GMFSS qui ne tient pas la cadence (GmfssWatch) : un message par vidéo, le choix gardé.
+  void watch_gmfss(Chain& chain, bool counting, std::int64_t now_us);
   MotionWatch watch_;
   std::optional<InterpolationChoice> cut_;
+  MotionWatch gmfss_watch_;
+  bool gmfss_told_ = false;
 };
 
 }  // namespace kirari::app::play

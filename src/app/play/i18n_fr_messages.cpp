@@ -110,6 +110,8 @@ constexpr std::array kMessages{
           "Source {}x{} : lecture recadrée à {}x{} ; export indisponible"},
     Entry{"{}x{} → {}x{} (decoder crop)", "{}x{} → {}x{} (recadrage de décodage)"},
     Entry{"; decoder crop {}x{}", " ; recadrage de décodage {}x{}"},
+    Entry{"GMFSS is too heavy for this graphics card at this frame rate: DistilDRBA keeps up",
+          "GMFSS est trop lourd pour cette carte graphique à cette cadence : DistilDRBA tient"},
     Entry{"Interpolation off: the graphics card cannot keep up",
           "Interpolation coupée : la carte ne suit pas"},
     Entry{"Interpolation is off for this video: the graphics card could not keep up. It comes back with the "
