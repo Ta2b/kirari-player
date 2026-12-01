@@ -1,3 +1,5 @@
+// La peau des visages (faces.h) : cadres des visages, teinte d'un point, palette d'un visage et palettes
+// d'un plan.
 #include "media/faces.h"
 
 #include <algorithm>

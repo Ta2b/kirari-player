@@ -1,3 +1,5 @@
+// Thread source (source.h) : vérification des liens, ouverture du décodeur vidéo, lancement de la boucle
+// (source_loop.h).
 #include "media/source.h"
 
 #include <algorithm>

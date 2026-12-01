@@ -1,3 +1,5 @@
+// Boucle du thread source (source_loop.h) : le courrier (Flush, Seek, Credit), le décodage jusqu'à la cible
+// d'un seek exact, la livraison des images et des paquets annexes.
 #include "media/source_loop.h"
 
 #include <algorithm>
@@ -38,6 +40,8 @@ std::vector<PacketSink*> sinks_of(const SourceLinks& links) {
 
 }  // namespace
 
+// --- Boucle et courrier ---
+
 SourceLoop::SourceLoop(SourceMedia media, SourceLinks links, SourceInbox& inbox)
     : media_(std::move(media)),
       links_(std::move(links)),
@@ -49,7 +53,7 @@ void SourceLoop::run(const std::stop_token& stop) {
   const std::stop_callback interrupt(stop, [this] { media_.demuxer.interrupt(); });
   while (!stop.stop_requested() && !quit_) {
     // Le courrier d'abord, sans bloquer : ce thread est le seul à vider la boîte.
-    // P4.13 : un verrou par message (try_pop), plus trois par paquet pour compter.
+    // P4.13 : un verrou par message (try_pop), et non trois par paquet pour compter.
     while (!quit_) {
       auto message = inbox_.try_pop();
       if (!message) break;
@@ -77,6 +81,8 @@ void SourceLoop::handle(SourceInbox::Message message) {
              },
              message);
 }
+
+// --- Flush et Seek ---
 
 void SourceLoop::on_flush(const Flush& flush) {
   if (flush.epoch <= epoch_) {  // refusé et ignoré : la lecture continue
@@ -156,6 +162,8 @@ void SourceLoop::forget_position() {
   input_ended_ = false;
 }
 
+// --- Livraison et décodage ---
+
 SourceLoop::Progress SourceLoop::advance() {
   if (awaiting_seek_) return Progress::Idle;
   // Les paquets tenus partent d'abord, sans jamais attendre ici.
@@ -171,7 +179,7 @@ SourceLoop::Progress SourceLoop::advance() {
   // Amorcée, l'époque reprend la contre-pression des files annexes, mais pas aussitôt : une file annexe
   // pleine laisse la vidéo avancer jusqu'à ce que gpu refuse une image (held_frame_ ci-dessus) ou que la
   // réserve atteigne la moitié de son plafond. Un fichier mal entrelacé (l'audio des secondes en avance) ne
-  // prive plus la vidéo de paquets (A14-06).
+  // prive pas la vidéo de paquets (A14-06).
   if (!side_clear && primed_ && reserve_.bytes() >= links_.reserve_bytes / 2) return Progress::Blocked;
   if (idle_) return Progress::Idle;
   return decode();

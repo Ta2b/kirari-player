@@ -1,3 +1,5 @@
+// Mesure du télécinéma et de l'alignement des champs (telecine.h) : quelques secondes décodées en logiciel
+// vers le premier quart du fichier, chaque image comparée à la précédente champ par champ.
 #include "media/telecine.h"
 
 #include <algorithm>

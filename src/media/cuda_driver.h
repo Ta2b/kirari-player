@@ -80,7 +80,7 @@ class CudaDriver : public std::enable_shared_from_this<CudaDriver> {
   void destroy_stream(std::uintptr_t context, std::uintptr_t stream) const;
 
   // Événements de fin de copie d'un contexte, réutilisés (M3) : créer puis détruire un CUevent par
-  // image coûtait deux appels au pilote, chacun sous cuCtxPushCurrent. L'événement d'une image
+  // image coûterait deux appels au pilote, chacun sous cuCtxPushCurrent. L'événement d'une image
   // revient au pool quand sa dernière copie tombe ; une attente déjà enfilée (cuStreamWaitEvent)
   // porte sur l'enregistrement de son moment, jamais sur le suivant. Le pool vit tant que lui ou
   // une image le tient, puis détruit ses événements dans le contexte.

@@ -1,3 +1,5 @@
+// La chronologie des plans (shot_timeline.h) : un plan ajouté sans effacer ses voisins, des séquences de
+// flashs fusionnées, le plan d'un instant avec son fondu interpolé.
 #include "media/shot_timeline.h"
 
 #include <algorithm>
@@ -33,6 +35,8 @@ ShotStats blend(const ShotStats& a, const ShotStats& b, float t) {
 
 }  // namespace
 
+// --- Ajout d'un plan ---
+
 // Les plans qui peuvent toucher [from_us, to_us) : de celui qui finit après from_us (les plans sont triés et
 // ne se chevauchent pas, leurs fins aussi sont triées) à celui qui commence avant to_us. Une dichotomie au
 // lieu d'un parcours de toute la chronologie à chaque ajout (C42-09).
@@ -63,8 +67,8 @@ void ShotTimeline::add(const Shot& found) {
   }
   if (shot.end_us <= shot.start_us) return;
   // Un plan coupé par un départ en cours de vidéo ne remplace pas un plan entier déjà trouvé : il n'en garde
-  // que la part qui ne recouvre rien (A42-03 : jeté entier, il laissait pour toujours le trou d'un plan clos
-  // à la frontière d'un saut). Un plan entier remplace ceux qu'il recouvre (la même zone, analysée à
+  // que la part qui ne recouvre rien (A42-03 : jeté entier, il laisserait pour toujours le trou d'un plan
+  // clos à la frontière d'un saut). Un plan entier remplace ceux qu'il recouvre (la même zone, analysée à
   // nouveau après un saut).
   if (!shot.cut_before) {
     for (std::size_t i = from; i < to; ++i) {
@@ -79,7 +83,7 @@ void ShotTimeline::add(const Shot& found) {
     }
   }
   // Un voisin que le plan ne recouvre qu'en partie garde la part qu'il ne recouvre pas (C42-03 : effacé
-  // entier, il laissait un trou que l'analyse ne reprenait qu'une fois). Sa part d'après le plan ne commence
+  // entier, il laisserait un trou que l'analyse ne reprend qu'une fois). Sa part d'après le plan ne commence
   // plus à une coupe connue.
   for (std::size_t i = to; i-- > from;) {
     Shot& s = shots_[i];
@@ -111,6 +115,8 @@ void ShotTimeline::add(const Shot& found) {
   ++shots_version_;
 }
 
+// --- Séquences de flashs ---
+
 void ShotTimeline::add_flash(FlashSpan span) {
   if (span.until_us <= span.from_us) return;
   const std::scoped_lock lock(mutex_);
@@ -136,6 +142,8 @@ std::vector<FlashSpan> ShotTimeline::flashes() const {
   const std::scoped_lock lock(mutex_);
   return flashes_;
 }
+
+// --- Versions et lecture ---
 
 std::uint64_t ShotTimeline::version() const {
   const std::scoped_lock lock(mutex_);

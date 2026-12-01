@@ -1,3 +1,5 @@
+// La séquence de l'évaluation de la machine (bench_clip.h) : chaque image dessinée en YUV 4:2:0, encodée en
+// MPEG-2 dans un MKV écrit à côté puis renommé.
 #include "media/bench_clip.h"
 
 #include <algorithm>
@@ -15,6 +17,8 @@
 namespace kirari::media {
 namespace {
 
+// --- Dessin d'une image ---
+
 struct Rgb {
   std::uint8_t r, g, b;
 };
@@ -27,7 +31,7 @@ Rgb palette(int scene, int index) {
 }
 
 // Un grain d'image fixe par pixel et par image (hachage, sans état) : ±5 codes de luma, comme le grain
-// d'une source réelle ; RIFE et le décodeur n'ont plus d'aplats parfaits.
+// d'une source réelle ; RIFE et le décodeur n'ont pas d'aplats parfaits.
 int grain(int x, int y, int index) {
   std::uint32_t h = static_cast<std::uint32_t>(x) * 73856093U ^ static_cast<std::uint32_t>(y) * 19349663U ^
                     static_cast<std::uint32_t>(index) * 83492791U;
@@ -136,9 +140,11 @@ void draw_frame(AVFrame& frame, int width, int height, int index, int fps) {
   }
 }
 
+// --- Encodage ---
+
 std::expected<void, Refusal> write_clip_to(const std::filesystem::path& file, const BenchClipSpec& spec) {
   // MPEG-2 (P3.12) : le seul encodeur propre à FFmpeg que les décodeurs matériels lisent (NVDEC, D3D11VA,
-  // VA-API) ; le MPEG-4 d'avant passait par le processeur, qui n'est pas le chemin de la lecture.
+  // VA-API) ; décodé par le processeur, le clip ne suivrait pas le chemin de la lecture.
   const AVCodec* codec = avcodec_find_encoder(AV_CODEC_ID_MPEG2VIDEO);
   if (codec == nullptr) return refuse(RefusalCode::LibraryUnavailable, "encodeur MPEG-2 absent de FFmpeg");
   AVFormatContext* raw = nullptr;
@@ -220,6 +226,8 @@ std::expected<void, Refusal> write_clip_to(const std::filesystem::path& file, co
 }
 
 }  // namespace
+
+// --- Écriture à côté, puis renommage ---
 
 // Écrit à côté puis renomme (P2.20) : un clip interrompu (arrêt, disque plein) ne reste jamais sous son nom,
 // où il servirait à toutes les calibrations suivantes.

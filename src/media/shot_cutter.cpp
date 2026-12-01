@@ -1,3 +1,5 @@
+// La découpe en plans (shot_cutter.h) : la distance entre deux images, un seuil qui suit le mouvement récent,
+// les éclairs et les plans trop courts fondus dans un voisin, les fondus suivis image par image.
 #include "media/shot_cutter.h"
 
 #include <algorithm>
@@ -11,14 +13,16 @@
 namespace kirari::media {
 namespace {
 
+// --- Seuils ---
+
 // Seuils mesurés sur la vidéo de calibration et des épisodes d'anime : une coupe franche dépasse 0,35,
 // un panoramique rapide reste sous 0,2 d'une image à l'autre. Le seuil monte avec le mouvement récent
 // (2,5 fois la médiane des dernières distances), sans dépasser 0,6.
 //
 // La médiane ne compte que les distances entre dessins distincts (A42-01) : en animation tenue sur deux ou
-// trois images, deux distances sur trois sont presque nulles, la médiane valait 0 et chaque dessin d'un
-// panoramique ouvrait un plan (24 plans sur 96 images). Elle oublie aussi un mouvement vieux de plus d'une
-// seconde et demie : un plan fixe ne garde pas le seuil du panoramique d'avant.
+// trois images, deux distances sur trois sont presque nulles : la médiane de toutes vaudrait 0 et chaque
+// dessin d'un panoramique ouvrirait un plan (24 plans sur 96 images). Elle oublie aussi un mouvement vieux de
+// plus d'une seconde et demie : un plan fixe ne garde pas le seuil du panoramique d'avant.
 constexpr float kCutBase = 0.28F;
 constexpr float kCutCap = 0.6F;
 constexpr float kCutMotion = 2.5F;
@@ -26,27 +30,27 @@ constexpr std::size_t kRecent = 24;
 constexpr std::int64_t kRecentUs = 1'500'000;
 // La tendance du mouvement (l'idée de TransitionDetection de SVFI, reprise sans son code) : une droite sur
 // les kTrendPairs dernières distances entre dessins distincts, prolongée d'un pas. La médiane de vingt-quatre
-// distances suit mal une scène qui s'emballe : elle ne montait qu'après douze dessins rapides, et chaque
-// dessin plus vif d'un combat ouvrait un plan en attendant (Re:Zero S4E18, 17:10). Le seuil prend la plus
-// haute des deux ; les sauts des coupes n'entrent pas dans la droite, qui sinon montait juste après chaque
-// coupe et cachait la suivante. La tendance ne compte que pour kTrendMotion fois : à 2,5 comme la médiane,
-// elle cachait dix coupes nettes sur vingt-six extraits (saut 0,330 sous un seuil de 0,446, Chainsaw Man).
+// distances suit mal une scène qui s'emballe : elle ne monte qu'après douze dessins rapides, et chaque
+// dessin plus vif d'un combat ouvrirait un plan en attendant (Re:Zero S4E18, 17:10). Le seuil prend la plus
+// haute des deux ; les sauts des coupes n'entrent pas dans la droite, qui sinon monterait juste après chaque
+// coupe et cacherait la suivante. La tendance ne compte que pour kTrendMotion fois : à 2,5, comme la médiane,
+// elle cache dix coupes nettes sur vingt-six extraits (saut 0,330 sous un seuil de 0,446, Chainsaw Man).
 constexpr std::size_t kTrendPairs = 8;
 constexpr float kTrendMotion = 2.0F;
 constexpr std::size_t kTrendMin = 4;
 constexpr float kHeldDrawing = 0.02F;  // sous cette distance, le même dessin tenu
 // Une image noire et unie : ses seize zones à moins de kBlankZones l'une de l'autre, et 99 % de ses points
 // sous kBlankDark. Après elle, la première image qui ne l'est plus ouvre un plan dès qu'elle s'en écarte d'un
-// dessin (l'idée de SVFI, reprise sans son code) : un fondu au noir suivi d'un fondu d'ouverture restait un
-// seul plan, que le grade étirait d'une scène à l'autre. Le blanc uni n'en est pas : c'est l'éclair d'un
-// impact, et l'image d'après, encore dans l'éclair, ouvrait un faux plan (Re:Zero, 717).
+// dessin (l'idée de SVFI, reprise sans son code) : sinon un fondu au noir suivi d'un fondu d'ouverture
+// resterait un seul plan, que le grade étirerait d'une scène à l'autre. Le blanc uni n'en est pas : c'est
+// l'éclair d'un impact, et l'image d'après, encore dans l'éclair, ouvrirait un faux plan (Re:Zero, 717).
 constexpr float kBlankZones = 0.03F;
 constexpr float kBlankDark = 0.1F;
-// Un éclair dure au plus trois images (A42-02) : tenu deux images en animation sur deux, il ouvrait un plan
-// à l'entrée et un autre à la sortie.
+// Un éclair dure au plus trois images (A42-02) : tenu deux images en animation sur deux, il ouvrirait sinon
+// un plan à l'entrée et un autre à la sortie.
 constexpr std::size_t kFlashFrames = 3;
 // Un plan dure au moins kMinShotUs (quatre images à 24 i/s) : une rafale d'effets (un éclair qui s'ouvre en
-// blanc, une explosion découpée en trois dessins) ouvrait un plan à chaque dessin, à une ou deux images
+// blanc, une explosion découpée en trois dessins) ouvrirait un plan à chaque dessin, à une ou deux images
 // d'écart (Re:Zero : 170 et 172 avant la vraie coupe de 173, 718, 720, 722 avant celle de 723). D'un plan
 // plus court, seule la plus forte de ses deux coupes reste ; à égalité, la seconde, qui suit la fin de
 // l'effet.
@@ -63,6 +67,8 @@ constexpr std::size_t kFadeFrames = 12;
 
 // 70 % du blanc en lumière, en luma gamma 2,4 : le seuil des grands aplats clairs du grade.
 const float kLitLuma = std::pow(0.7F, 1.0F / 2.4F);
+
+// --- Centiles, médiane, tendance ---
 
 float percentile(const std::array<float, kShotBins>& histogram, float share) {
   float seen = 0.0F;
@@ -98,8 +104,8 @@ float median(std::vector<float> values) {
 
 // La distance que la tendance des distances values (dans l'ordre) prévoit au pas suivant, au moins 0. La
 // droite est celle de Theil-Sen (pente médiane des paires, niveau médian) et non celle des moindres carrés :
-// un seul dessin vif au bout de sept calmes faisait monter la droite des moindres carrés à 0,15 et cachait
-// la coupe qui le suivait (Re:Zero, 649 et 652).
+// un seul dessin vif au bout de sept calmes fait monter la droite des moindres carrés à 0,15 et cache la
+// coupe qui le suit (Re:Zero, 649 et 652).
 float trend(const std::vector<float>& values) {
   std::vector<float> slopes;
   slopes.reserve(values.size() * values.size() / 2);
@@ -115,6 +121,8 @@ float trend(const std::vector<float>& values) {
 }
 
 }  // namespace
+
+// --- Mesures d'une image ---
 
 ShotStats stats_of(const std::array<float, kShotBins>& histogram, float mean, float blue, float chroma) {
   return ShotStats{.mean = mean,
@@ -183,6 +191,8 @@ auto zone_nits_of(const ShotFrame& frame) -> decltype(frame.grid) {
   return light;
 }
 
+// --- Distance entre deux images ---
+
 namespace {
 
 // Ce qui change entre deux images : la lumière (histogramme), sa place (grille), la couleur. De 0 à 1.
@@ -219,6 +229,8 @@ bool blank_frame(const ShotFrame& frame) {
   if (high - low >= kBlankZones) return false;
   return percentile(frame.histogram, 0.995F) < kBlankDark;
 }
+
+// --- Sommes d'un plan ---
 
 void ShotCutter::Totals::add(const ShotFrame& f) {
   const ShotLight& l = f.light;
@@ -280,6 +292,8 @@ void ShotCutter::keep(const ShotFrame& frame) {
   if (tail_.size() > kEdgeKept) tail_.pop_front();
 }
 
+// --- Seuil de coupe ---
+
 float ShotCutter::limit(std::int64_t pts_us) {
   while (!recent_.empty() && (recent_.size() > kRecent || recent_.front().pts_us < pts_us - kRecentUs))
     recent_.pop_front();
@@ -295,6 +309,8 @@ float ShotCutter::limit(std::int64_t pts_us) {
                                 kTrendMotion * (drawn.size() >= kTrendMin ? trend(drawn) : 0.0F));
   return std::min(std::max(kCutBase, moving), kCutCap);
 }
+
+// --- Découpe ---
 
 std::optional<Shot> ShotCutter::push(const ShotFrame& frame) {
   // Le plan d'avant sort dès que celui-ci dure assez pour ne plus s'y fondre.
@@ -327,7 +343,7 @@ std::optional<Shot> ShotCutter::advance(const ShotFrame& frame) {
   }
   // Le départ d'un mouvement rapide (A42-01) : la lumière et la couleur n'ont pas changé, seule leur place,
   // et le dessin suivant s'éloigne encore d'autant. Le saut suit alors la règle du mouvement récent, jugée
-  // sur le mouvement qui vient : sans cela, le premier dessin d'un panoramique en trois ouvrait un plan.
+  // sur le mouvement qui vient : sans cela, le premier dessin d'un panoramique en trois ouvrirait un plan.
   const float step = frame_distance(jumped_.back(), frame);
   jumped_.push_back(frame);
   if (jump_moves_ && step >= kHeldDrawing && jump_ <= kCutMotion * step) {
@@ -422,11 +438,12 @@ void ShotCutter::discard_shot() {
   tail_.clear();
 }
 
-// B42-03 : la part du plan où la lumière change vraiment. Un plan long fini par un fondu au noir restait
-// interpolé sur toute sa durée : il dérivait vers le noir dès son début. Le fondu commence après la dernière
-// image de la fin du plan (tail_) encore au niveau du début, et finit à la première image du début du plan
-// (head_) déjà au niveau de la fin. Non vu dans ces images gardées (un fondu plus long qu'elles) : tout le
-// plan, comme avant.
+// --- Fermeture d'un plan ---
+
+// B42-03 : la part du plan où la lumière change vraiment. Interpolé sur toute sa durée, un plan long fini par
+// un fondu au noir dériverait vers le noir dès son début. Le fondu commence après la dernière image de la fin
+// du plan (tail_) encore au niveau du début, et finit à la première image du début du plan (head_) déjà au
+// niveau de la fin. Non vu dans ces images gardées (un fondu plus long qu'elles) : tout le plan.
 void ShotCutter::ramp_of(Shot& shot, float begin, float end) const {
   const float near = 0.5F * kFadeDelta;
   std::int64_t from = shot.start_us;

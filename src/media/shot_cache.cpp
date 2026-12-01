@@ -1,3 +1,5 @@
+// Le cache des plans analysés (shot_cache.h) : un fichier binaire par vidéo et par variante, écrit de façon
+// atomique, relu d'un bloc et vérifié champ par champ.
 #include "media/shot_cache.h"
 
 #include <algorithm>
@@ -20,10 +22,9 @@
 namespace kirari::media {
 namespace {
 
-// 2 : la lumière du plan (ShotMeta) ; 3 : son histogramme de I (lum_hist, 8.6) ; 4 : la version de l'analyse,
-// le chemin de décodage et les séquences de flashs ; 5 : la part d'un fondu où la lumière change (B42-03) ;
-// 6 : les teintes de peau des visages du plan (media/faces.h) ; 7 : le rythme du plan (media/shot_rhythm.h).
-// Un cache d'avant se refait.
+// --- Format et empreinte ---
+
+// La marque porte le numéro de la disposition des octets : un cache d'une autre disposition se refait.
 constexpr std::array<char, 8> kMagic{'A', 'J', 'P', 'S', 'H', 'O', 'T', '7'};
 constexpr std::uint32_t kMaxFlashes = 100'000;
 constexpr std::size_t kHeadBytes = 1 << 20;
@@ -48,6 +49,8 @@ std::uint64_t fnv(std::uint64_t hash, const void* data, std::size_t size) {
   }
   return hash;
 }
+
+// --- Champs d'un plan ---
 
 template <class T>
 void put(std::string& out, const T& value) {
@@ -148,9 +151,11 @@ std::optional<std::vector<FlashSpan>> take_flashes(const std::string& in, std::s
   return flashes;
 }
 
+// --- Fichiers du dossier ---
+
 // Un fichier par variante (C42-05) : un portable qui passe d'un écran à l'autre garde les plans des deux, au
 // lieu de réanalyser la vidéo à chaque bascule et d'écraser l'autre variante. La variante 0 garde le nom
-// d'avant.
+// sans suffixe des caches déjà écrits.
 std::filesystem::path file_of(const std::filesystem::path& dir, const std::string& key,
                               std::uint32_t variant) {
   if (variant == 0) return dir / (key + kExtension);
@@ -187,6 +192,8 @@ void trim(const std::filesystem::path& dir, std::size_t keep, const std::filesys
 }
 
 }  // namespace
+
+// --- Empreinte, écriture et lecture ---
 
 std::string shot_cache_key(const std::filesystem::path& video) {
   std::error_code ec;
@@ -232,7 +239,7 @@ bool save_shot_cache(const std::filesystem::path& dir, const std::string& key, s
     put(out, span.until_us);
   }
   // B36-04, B33-07 : l'écriture atomique du projet (temporaire au nom unique, écrit sur le disque, retiré sur
-  // un échec) : deux lecteurs qui gardent la même vidéo n'écrivent plus le même fichier, et une coupure ne
+  // un échec) : deux lecteurs qui gardent la même vidéo n'écrivent pas le même fichier, et une coupure ne
   // laisse ni fichier vide ni reste.
   const std::filesystem::path file = file_of(dir, key, variant);
   if (!core::write_atomic(file, std::as_bytes(std::span(out)))) return false;

@@ -54,7 +54,7 @@ struct ShotProbeOptions {
   double flash_gain = 1.0;
   // Sur le thread de l'analyse, avant elle : la part déjà connue de la vidéo (le cache). Vrai si la vidéo
   // est connue entière : rien n'est analysé. La lecture du cache quitte ainsi le thread de la fenêtre
-  // (A42-14 : un disque en veille y retardait l'ouverture).
+  // (A42-14 : un disque en veille y retarderait l'ouverture).
   std::function<bool(ShotTimeline&)> preload;
   // Sur le thread de l'analyse, quand elle s'arrête (arrêt demandé, refus) : la part faite, à garder au
   // cache. complete : la vidéo est analysée entière, sans refus. L'écriture quitte ainsi le thread de la

@@ -1,3 +1,5 @@
+// Mesure de l'alignement des champs (field_alignment.h) : le rapport des écarts entre lignes voisines et
+// entre lignes de même parité, compté sur les images en mouvement.
 #include "media/field_alignment.h"
 
 #include <algorithm>

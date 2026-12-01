@@ -5,7 +5,7 @@
 //
 // Le lecteur juge les seize zones de l'analyse (la grille 4 × 4 de FrameStats), chacune en cd/m² : une
 // variation compte quand quatre zones au moins (le quart de l'écran) tournent dans le même sens à 150 ms
-// près (A42-08 ; la moyenne de toute l'image manquait un quart d'écran passant de 20 à 60 cd/m²). Les
+// près (A42-08 : la moyenne de toute l'image manquerait un quart d'écran passant de 20 à 60 cd/m²). Les
 // luminances sont celles de la source multipliées par `gain` : le grade HDR éclaircit, et la recommandation
 // parle de ce que l'écran montre.
 //
@@ -83,7 +83,7 @@ class FlashGuard {
   // Une image dont l'analyse manque (A42-18) : au milieu d'une suite de variations déjà rapide (cinq
   // transitions dans la seconde : un flash caché de plus la rendrait dangereuse), elle compte pour une
   // transition, une fois par suite d'images perdues. Hors de là, rien : une seule transition suivie d'images
-  // perdues (le début d'une vidéo, un GPU chargé) plafonnait le grade sur une image fixe.
+  // perdues (le début d'une vidéo, un GPU chargé) plafonnerait le grade sur une image fixe.
   bool missed(std::int64_t pts_us) {
     if (pts_us <= last_pts_) return pts_us < limited_until_;
     while (!turns_.empty() && turns_.front() <= pts_us - 1'000'000) turns_.pop_front();

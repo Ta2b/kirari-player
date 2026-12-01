@@ -82,7 +82,7 @@ std::expected<ShotFrame, Refusal> measure_frame(const DecodedFrame& frame, std::
       }
       cb = (cb - c_mid) / c_range;
       cr = (cr - c_mid) / c_range;
-      // V se calcule avant de borner R et B (A42-07) : un canal hors plage le faussait.
+      // V se calcule avant de borner R et B (A42-07) : un canal hors plage le fausserait.
       const double r = yy + 2.0 * (1.0 - kr) * cr;
       const double b = yy + 2.0 * (1.0 - kb) * cb;
       const double g = (yy - kr * r - kb * b) / kg;

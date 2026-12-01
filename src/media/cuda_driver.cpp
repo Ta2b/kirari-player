@@ -1,3 +1,6 @@
+// Pilote CUDA chargé à l'exécution (cuda_driver.h) : ouverture de la bibliothèque, table des fonctions,
+// contextes, mémoire importée, flux, événements et copies.
+//
 // Types et signatures du pilote CUDA d'après nv-codec-headers n13.0.19.0
 // (include/ffnvcodec/dynlink_cuda.h, dynlink_loader.h), que FFmpeg charge de
 // la même façon. Aucun en-tête CUDA n'est nécessaire à la construction.
@@ -21,6 +24,8 @@
 
 namespace kirari::media {
 namespace {
+
+// --- Types du pilote ---
 
 using CUresult = int;
 using CUdevice = int;
@@ -91,6 +96,8 @@ constexpr int kHandleOpaqueFd = 1;  // CU_EXTERNAL_MEMORY_HANDLE_TYPE_OPAQUE_FD
 #endif
 constexpr unsigned kMemoryDedicated = 1;  // CUDA_EXTERNAL_MEMORY_DEDICATED
 
+// --- Ouverture de la bibliothèque ---
+
 #if defined(_WIN32)
 constexpr const char* kLibrary = "nvcuda.dll";
 // Le pilote est dans System32, et nulle part ailleurs : un nvcuda.dll posé à côté de la vidéo ou dans le
@@ -107,7 +114,7 @@ void close_library(void* library) {
 #else
 constexpr const char* kLibrary = "libcuda.so.1";
 // Le pilote se cherche d'abord dans les dossiers du système, par chemin absolu, comme NVML
-// (gpu_telemetry.cpp) : un libcuda.so.1 déposé à côté du lecteur ou dans LD_LIBRARY_PATH ne passe plus avant
+// (gpu_telemetry.cpp) : un libcuda.so.1 déposé à côté du lecteur ou dans LD_LIBRARY_PATH ne passe pas avant
 // lui (A34-08). Le nom seul en dernier recours, pour une distribution qui le range ailleurs.
 void* open_library() {
   static constexpr std::array<const char*, 6> kFolders{
@@ -133,6 +140,8 @@ std::unexpected<Refusal> refuse_cuda(std::string_view where, CUresult result) {
 }
 
 }  // namespace
+
+// --- Table des fonctions et chargement ---
 
 struct CudaDriver::Api {
   CUresult (*cuInit)(unsigned) = nullptr;
@@ -236,6 +245,8 @@ std::expected<std::shared_ptr<CudaDriver>, Refusal> CudaDriver::load() {
   return std::shared_ptr<CudaDriver>(new CudaDriver(std::move(api)));
 }
 
+// --- Appareils et contexte primaire ---
+
 std::expected<std::vector<CudaUuid>, Refusal> CudaDriver::uuids() const {
   int count = 0;
   if (const CUresult result = api_->cuDeviceGetCount(&count); result != kCudaSuccess) {
@@ -298,6 +309,8 @@ std::expected<PrimaryContext, Refusal> CudaDriver::retain_primary(int ordinal) c
   return PrimaryContext{.context = std::bit_cast<std::uintptr_t>(context), .owner = std::move(owner)};
 }
 
+// --- Mémoire Vulkan importée ---
+
 std::expected<ImportedMemory, Refusal> CudaDriver::import_memory(std::uintptr_t context,
                                                                  std::uintptr_t handle, std::size_t size,
                                                                  std::size_t offset, std::size_t bytes,
@@ -340,6 +353,8 @@ std::expected<ImportedMemory, Refusal> CudaDriver::import_memory(std::uintptr_t 
   });
   return ImportedMemory{.pointer = static_cast<std::uintptr_t>(pointer), .owner = std::move(owner)};
 }
+
+// --- Flux et événements ---
 
 std::expected<std::uintptr_t, Refusal> CudaDriver::create_stream(std::uintptr_t context) const {
   const ContextScope scope(*api_, context);
@@ -433,6 +448,8 @@ std::expected<ReadyEvent, Refusal> CudaDriver::record(const std::shared_ptr<Even
   std::shared_ptr<const void> owner(event, [pool](CUeventOpaque* e) { pool->give_back(e); });
   return ReadyEvent{.handle = std::bit_cast<std::uintptr_t>(event), .owner = std::move(owner)};
 }
+
+// --- Copie et attente ---
 
 std::expected<void, Refusal> CudaDriver::copy_2d(std::uintptr_t context, std::uintptr_t stream,
                                                  std::uintptr_t dst, std::size_t dst_pitch,
