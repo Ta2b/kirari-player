@@ -85,7 +85,7 @@ Prototype et banc : `tools/bench/fp8/rife_fusion/` de la branche `worktree-agent
 
 - Sans GPU : `tests/unit/prepare/rife_split_test.cpp` (extraction, reconnaissance sur un graphe copiant la structure,
   refus, manifeste, dérivation et cache, vrais modèles si `KIRARI_RIFE_MODEL_DIR`), `tests/unit/kernels/rife_fused_test.cpp`,
-  `tests/unit/app/rife_fused_choice_test.cpp`.
+  `tests/unit/app/fused_choice_test.cpp`.
 - Encodage gardé, bit à bit contre la chaîne qui encode tout : `kirari_vk_backend_tests "[.rife_fused]"` (Vulkan,
   lavapipe compris, `rife_fused_chain_test.cpp`) et `kirari_backend_tensorrt_tests "[.rife_fused]"`
   (`rife_fused_encode_test.cpp`, parcours rejoué trois fois pour passer par la capture et le rejeu du graphe CUDA,
