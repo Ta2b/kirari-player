@@ -53,9 +53,7 @@ CadenceStep FreeGrid::push(const SourceStamp& source, const FreeInputs& inputs) 
   const std::int64_t min_gap = std::max<std::int64_t>({inputs.min_gap_us, vsync, 1});
   // Sans mesure, deux instants par paire ; jamais plus de kMaxInstantsPerPair dans une paire.
   const std::size_t limit = std::clamp<std::size_t>(inputs.max_instants, 1, kMaxInstantsPerPair);
-  const std::int64_t wanted = inputs.step_us > 0 ? inputs.step_us : gap / 2;
-  const std::int64_t step = std::max(
-      {wanted, min_gap, (gap + static_cast<std::int64_t>(limit) - 1) / static_cast<std::int64_t>(limit)});
+  const std::int64_t step = pair_step(gap, inputs, vsync, min_gap);
 
   // Jamais avant l'horloge prédite (l'image serait passée en paraissant), jamais plus près que l'écart
   // minimal du dernier instant émis, jamais avant la paire : les instants d'avant sont abandonnés sans
@@ -139,6 +137,32 @@ void FreeGrid::reset() {
   left_.reset();
   next_due_.reset();
   last_emitted_.reset();
+  periods_ = 1;
+}
+
+std::int64_t FreeGrid::pair_step(std::int64_t gap, const FreeInputs& inputs, std::int64_t vsync,
+                                 std::int64_t min_gap) {
+  const auto limit =
+      static_cast<std::int64_t>(std::clamp<std::size_t>(inputs.max_instants, 1, kMaxInstantsPerPair));
+  const std::int64_t wanted = inputs.step_us > 0 ? inputs.step_us : gap / 2;
+  // Le pas que le GPU et la limite d'instants demandent, puis l'écart minimal de l'écran.
+  const std::int64_t need = std::max(wanted, (gap + limit - 1) / limit);
+  if (!inputs.steady || vsync <= 0) {
+    periods_ = 1;
+    return std::max(need, min_gap);
+  }
+  return std::max(min_gap, steady_step(need, vsync));
+}
+
+std::int64_t FreeGrid::steady_step(std::int64_t step, std::int64_t vsync) {
+  // Une période et quelques µs (arrondis du passage au temps de contenu) restent une période.
+  const std::int64_t slack = vsync / 32;
+  const auto needed = static_cast<int>(std::max<std::int64_t>((step - slack + vsync - 1) / vsync, 1));
+  // Monter tout de suite (sinon des images arrivent en retard) ; descendre seulement avec la marge.
+  if (needed > periods_ ||
+      static_cast<double>(step) <= kSteadyDown * static_cast<double>((periods_ - 1) * vsync))
+    periods_ = needed;
+  return static_cast<std::int64_t>(periods_) * vsync;
 }
 
 std::expected<void, Refusal> FreeGrid::flush(std::uint32_t epoch) {

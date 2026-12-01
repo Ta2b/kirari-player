@@ -335,6 +335,7 @@ core::FreeInputs UpscaleStage::free_inputs(const DecodedFrame& frame) const {
   inputs.min_gap_us = std::max<std::int64_t>(media(gap_real), 1);
   inputs.step_us = media(step_real);
   inputs.max_instants = free_instants_limit(engine_kind());
+  inputs.steady = setup_.live->steady_pacing();
   if (running) {
     inputs.ready_us = ready_media_us(now, at, inputs.min_gap_us, latency_us());
     // Écran à fréquence fixe : la grille des vsyncs en temps de contenu, calée sur la dernière phase mesurée.
