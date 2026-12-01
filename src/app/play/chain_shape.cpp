@@ -5,7 +5,7 @@
 #include "app/play/free_engines.h"
 #include "app/play/links.h"
 #include "app/play/visible_error.h"
-#include "core/auto_rate.h"
+#include "core/auto_limits.h"
 
 namespace kirari::app::play {
 
@@ -14,23 +14,20 @@ int top_factor(const PlaySettings& settings, double display_hz, double source_fp
   if (!settings.rife_auto) return settings.rife_factor / std::max(settings.rife_factor_den, 1);
   // Auto : jusqu'à rife_factor, et pas au-delà de ce que l'écran (ou le plafond choisi) affiche.
   const int ceiling = core::auto_ceiling(core::auto_limit_hz(display_hz, settings.auto_cap), source_fps);
-  // Rapide : le warp et l'anneau suivent l'écran, pas le facteur demandé (6 à 165 Hz sur 23,976 i/s).
-  if (settings.auto_free) return std::max(ceiling, 1);
-  return std::clamp(ceiling, 1, settings.rife_factor);
+  // Le warp et l'anneau suivent l'écran, pas le facteur demandé (6 à 165 Hz sur 23,976 i/s).
+  return std::max(ceiling, 1);
 }
 
 int order_factor(const PlaySettings& settings, double display_hz, double source_fps) {
   if (settings.rife_factor < 2 || !settings.rife_auto) return top_factor(settings, display_hz, source_fps);
   // Le plafond choisi (auto_cap) ne décide pas : le changer en lecture ne rouvre pas la chaîne (B22-03).
-  const int ceiling = core::auto_ceiling(display_hz, source_fps);
-  if (settings.auto_free) return std::max(ceiling, 1);
-  return std::clamp(ceiling, 1, settings.rife_factor);
+  return std::max(core::auto_ceiling(display_hz, source_fps), 1);
 }
 
 static_assert(kMaxRingSlots >= 8 && kMaxRingSlots >= kGmfssRingSlots);
 
 std::uint32_t ring_depth(const PlaySettings& settings, Factor factor, double display_hz, double source_fps) {
-  if (settings.auto_free && settings.rife_auto && factor.num > factor.den) {
+  if (settings.rife_auto && factor.num > factor.den) {
     if (display_hz <= 0.0 || source_fps <= 0.0) return 8U;
     factor = Factor{.num = top_factor(settings, display_hz, source_fps), .den = 1};
   }
@@ -93,10 +90,10 @@ i18n::Translated reduced_precision_notice(const std::string& engine, const gpu::
                             reduced.layers, loss.str(), gain.str());
 }
 
-std::string free_refusal(MotionEngine engine, bool limit_known, bool display_known) {
+std::string free_refusal(MotionEngine engine) {
   if (free_instants_limit(engine) == 0)
     return i18n::tr_format("{} cannot compute at a free instant", label(engine));
-  return limit_known && display_known ? std::string() : std::string(i18n::tr("display refresh rate unknown"));
+  return {};
 }
 
 }  // namespace kirari::app::play

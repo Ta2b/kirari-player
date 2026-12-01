@@ -21,35 +21,6 @@
 #include "core/utf8_path.h"
 
 namespace kirari::app::play {
-namespace {
-
-// La dernière raison d'un changement de palier, dans la langue de l'interface (core/auto_rate.h :
-// AutoReason).
-std::string_view auto_reason_label(core::AutoReason reason) {
-  switch (reason) {
-    case core::AutoReason::Start:
-      return i18n::tr("start");
-    case core::AutoReason::Memory:
-      return i18n::tr("remembered start");
-    case core::AutoReason::Rise:
-      return i18n::tr("lighter scene");
-    case core::AutoReason::Late:
-      return i18n::tr("late pairs");
-    case core::AutoReason::Missed:
-      return i18n::tr("missed frames");
-    case core::AutoReason::Predicted:
-      return i18n::tr("cost above the period");
-    case core::AutoReason::Watchdog:
-      return i18n::tr("no pair left");
-    case core::AutoReason::Ceiling:
-      return i18n::tr("display limit");
-    case core::AutoReason::Rearm:
-      return i18n::tr("floor rearmed");
-  }
-  return {};
-}
-
-}  // namespace
 
 std::vector<EngineBadge> engine_badges(const std::filesystem::path& cache_dir,
                                        std::span<const LoadedEngine> loaded_engines) {
@@ -83,20 +54,6 @@ std::string auto_factor_text(int centi) {
   return std::format("{}{}{:02}", centi / 100, i18n::decimal_point(), centi % 100);
 }
 
-std::string auto_status_text(const core::AutoInfo& info, double source_fps) {
-  const int g = std::max(info.granularity, 1);
-  const int centi = info.centi;
-  std::string text = i18n::tr_format("Auto ×{} ({:.0f} fps) · display limit ×{}", auto_factor_text(centi),
-                                     source_fps * centi / 100.0, auto_factor_text(info.ceiling * 100 / g));
-  if (info.predicted > 0)
-    text += i18n::tr_format(" · predicted ×{}", auto_factor_text(info.predicted * 100 / g));
-  if (info.cap > 0) text += i18n::tr_format(" · learned limit ×{}", auto_factor_text(info.cap * 100 / g));
-  if (info.load_pct >= 0) text += i18n::tr_format(" · GPU limit {} %", info.load_pct);
-  if (info.heavy) text += i18n::tr(" · heavy scene");
-  text += i18n::tr_format(" · last change: {}", auto_reason_label(info.reason));
-  return text;
-}
-
 std::string free_status_text(const core::FreeInfo& info) {
   std::string text = i18n::tr_format("Fast · {:.0f} planned fps", info.fps);
   if (info.load_pct >= 0) text += i18n::tr_format(" · GPU limit {} %", info.load_pct);
@@ -117,7 +74,6 @@ std::optional<std::string> ChainStats::rife() const {
       i18n::tr_format("{} {}: {} pairs, {} interpolated, {} held drawings, {} cuts, {} late", engine_,
                       live_.free_active() ? std::string(i18n::tr("free")) : factor_text(live_.factor_now()),
                       c.pairs, c.interpolated, c.held, c.cuts, c.late);
-  if (live_.auto_active()) line += " · " + auto_status_text(live_.auto_info(host_now_us()), source_fps_);
   if (live_.free_active()) line += " · " + free_status_text(live_.free_info(host_now_us()));
   return line;
 }

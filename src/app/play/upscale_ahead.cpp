@@ -210,7 +210,6 @@ void UpscaleStage::count_measured(const PairFacts& facts) {
     ++cuts_;
     if (setup_.live) {
       setup_.live->count_cut();
-      setup_.live->auto_cut(host_now_us());
     }
   } else if (facts.scores && kernels::is_held(facts.scores->worst_block)) {
     ++held_;

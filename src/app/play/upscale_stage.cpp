@@ -9,7 +9,6 @@
 
 #include "app/play/options.h"
 #include "app/play/rife_plan.h"
-#include "core/auto_rate.h"
 #include "core/clock.h"
 #include "core/log.h"
 #include "core/trace.h"
@@ -18,19 +17,6 @@
 #include "kernels/spec/warp.h"
 
 namespace kirari::app::play {
-namespace {
-
-// Un facteur de l'Auto hors de la liste des facteurs réglables : palier / granularité (24 au plus,
-// core::kFineGranularity), ou sur écran fixe la fraction exacte d'un palier calé (11011/3200 à 165 Hz,
-// core::AutoLimits::exact), dont les termes tiennent dans ceux de l'accumulateur de cadence.
-constexpr std::int64_t kLiveFactorMaxDen = core::limits::kRatioTerm.hi;
-// L'écart d'une paire mesurée qui donne une période : de 125 à 5 images par seconde. Hors de là (seek, pause,
-// image en double), la paire ne dit rien de la cadence.
-constexpr std::int64_t kPairGapMinUs = 8'000;
-constexpr std::int64_t kPairGapMaxUs = 200'000;
-
-}  // namespace
-
 void UpscaleStage::analyze_source(const DecodedFrame& frame) {
   if (!frame_stats_ || !setup_.live) return;
   gpu::KernelOps& ops = *setup_.backend->kernels();
@@ -76,16 +62,14 @@ std::expected<std::optional<core::CadenceStep>, Refusal> UpscaleStage::advance_c
   if (free_mode) {
     cadence_.reset();
     step = free_grid_.push(core::stamp_of(frame), free_inputs(frame));
-  } else if (factor.num > factor.den &&
-             (valid_factor(factor) || (setup_.live != nullptr && factor.den <= kLiveFactorMaxDen &&
-                                       factor.num <= core::kAutoMaxStep * factor.den))) {
+  } else if (factor.num > factor.den && valid_factor(factor)) {
     if (!cadence_) {
       auto made = core::CadenceAccumulator::create({.num = factor.num, .den = factor.den});
       if (!made) return std::unexpected(std::move(made.error()));
       cadence_.emplace(*made);
       cadence_factor_ = factor;
     } else if (cadence_factor_ != factor) {
-      // Le mode auto bouge le facteur par petits pas : la grille garde sa phase (aucun saut de rythme).
+      // Un facteur changé en lecture : la grille garde sa phase (aucun saut de rythme).
       if (auto moved = cadence_->retarget({.num = factor.num, .den = factor.den}); !moved)
         return std::unexpected(std::move(moved.error()));
       cadence_factor_ = factor;
@@ -156,11 +140,9 @@ std::expected<std::uint32_t, Refusal> UpscaleStage::outputs(const DecodedFrame& 
   // qui seront passés quand ils seront prêts (une période de sortie plus loin, ou après le retard mesuré des
   // images) sont sautés, les suivants faits ; l'image seule s'il n'en reste aucun.
   std::size_t late = 0;
-  double play_rate = 1.0;
   if (!free_mode && on_grid && setup_.clock != nullptr && previous_ && previous_->epoch == frame.epoch) {
     const ClockSnapshot now = setup_.clock->snapshot();
     if (now.valid && now.epoch == frame.epoch && now.rate > 0.0) {
-      play_rate = now.rate;
       // A09-06 : une image sans date (kNoPts) ne se soustrait pas, la différence déborderait.
       const std::int64_t period =
           std::max<std::int64_t>(pts_gap_us(previous_->pts_us, frame.pts_us), 0) * factor.den / factor.num;
@@ -222,25 +204,7 @@ std::expected<std::uint32_t, Refusal> UpscaleStage::outputs(const DecodedFrame& 
   if (!runs) warm_from_ = nullptr;
   // Mode auto : seules les paires qui ont chargé le GPU disent s'il tient ; à ×1 rien ne tourne, le
   // temps seul compte. Coupe de scène ou dessin tenu : aucun verdict, mais le moteur vit.
-  const bool auto_measured =
-      interpolates() && setup_.live && facts.same_epoch && (runs || factor.num <= factor.den);
-  if (interpolates() && setup_.live) {
-    const std::int64_t at_us = host_now_us();
-    if (!facts.same_epoch) {
-      setup_.live->auto_settle(at_us);
-    } else if (auto_measured) {
-      const std::int64_t gap = facts.gap_us;
-      setup_.live->auto_pair(
-          {.now_us = at_us,
-           .late = static_cast<int>(late),
-           .period_us = gap >= kPairGapMinUs && gap <= kPairGapMaxUs
-                            ? static_cast<std::int64_t>(static_cast<double>(gap) / play_rate)
-                            : 0,
-           .made_factor = {.num = factor.num, .den = factor.den}});
-    } else {
-      setup_.live->auto_alive(at_us);
-    }
-  }
+  if (interpolates() && setup_.live && !facts.same_epoch) setup_.live->auto_settle(host_now_us());
   uninterpolated_ =
       on_grid && !runs && facts.factor > 1 && facts.scores && (pair_cut(facts) || pair_held(facts));
   resync_grids(on_grid && !runs, free_mode);
@@ -288,7 +252,7 @@ std::expected<std::uint32_t, Refusal> UpscaleStage::outputs(const DecodedFrame& 
   const int written = copy_pair_ ? 1 : held_same_ ? 0 : static_cast<int>(outputs_);
   // Une seule entrée par paire (P2.10) : une seconde, au même identifiant, masquait le drapeau heavy.
   const bool free_counted = free_mode && facts.same_epoch;
-  if (auto_measured || free_counted) expect_pair(frame.id.value, written, lead_us, free_counted, runs);
+  if (free_counted) expect_pair(frame.id.value, written, lead_us, free_counted, runs);
   if (free_counted) count_free(facts, written, free_grid_.starved());
   if (intermediates_ > 0) mid_ ^= 1U;
   if (intermediates_ > 0 && !copy_pair_ && (setup_.rife != nullptr || by_motion())) {

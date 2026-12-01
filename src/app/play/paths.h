@@ -64,9 +64,6 @@ inline std::filesystem::path bench(const std::filesystem::path& dir) {
 inline std::filesystem::path resume(const std::filesystem::path& dir) {
   return dir / "resume.tsv";
 }
-inline std::filesystem::path auto_memory(const std::filesystem::path& dir) {
-  return dir / "auto_memory.toml";
-}
 // update.toml : l'état des mises à jour, dans le dossier du lecteur (paths.data).
 inline std::filesystem::path update_state(const std::filesystem::path& app_data) {
   return app_data / "update.toml";

@@ -1,9 +1,14 @@
-# Mode Instantané d'Auto (anciennement « Auto libre », expérimental)
+# L'Auto (mode Instantané)
 
-Noms affichés : « Instantané » (le mode par défaut depuis C6, anciennement « Auto libre » puis « Rapide » : le nom a changé pour ne plus se confondre avec le niveau de traitement Rapide) et « Stable » (anciennement « Auto (recommandé) », gardé au choix ; Instantané s'y replie sans message quand l'écran ou le moteur ne le permettent pas). Seuls les noms ont changé : la clé play.toml `interpolation.auto_mode` garde ses valeurs `"recommande"` (Stable) et `"libre"` (Instantané).
+Depuis le 1er décembre 2026 (ADR 0017), l'Auto n'a plus qu'un mode : celui qui s'appelait « Instantané » (avant
+« Auto libre », puis « Rapide »). L'ancien Auto « Stable » à paliers (`core/auto_rate.*`, sa mémoire
+`auto_memory.toml`, la liste « Mode » du menu) est retiré : l'Instantané le battait sur toutes les mesures de ce
+document. Un ancien `play.toml` qui portait `interpolation.auto_mode = "recommande"` se lit sans erreur et
+donne l'Auto ; la clé n'est plus écrite. Un écran de fréquence inconnue prend 60 Hz sans grille de vsync ; le
+moteur Apple, qui ne calcule pas à un instant libre, reste à ×1 en Auto. Les sections qui comparent à Stable
+(3, 6) sont historiques.
 
-Mode d'Auto « Instantané », `interpolation.auto_mode = "libre"` dans play.toml (c'est le défaut ; `"recommande"` donne Stable, la loi
-de `core/auto_rate.*` ne change pas). Cahier des charges de Tatoub : « pas de cadence ou palier à proprement
+Cahier des charges de Tatoub : « pas de cadence ou palier à proprement
 parler, juste un interpolateur qui envoie le plus d'images qu'il peut, et nous on ajuste la vitesse du flux
 pour que la vidéo garde une vitesse constante, exactement comme sur les jeux vidéo ».
 
@@ -301,7 +306,7 @@ fixe).
 - Un compositeur qui ne présente pas à chaque vsync (fenêtre non plein écran, composition en tampon) décale la
   phase mesurée : le mode reste valide mais l'image peut changer de vsync de temps en temps.
 
-## 6. Mode Stable à fréquence fixe : les paliers calés
+## 6. Mode Stable à fréquence fixe : les paliers calés (historique, retiré)
 
 Sans VRR, le Stable ne prend que les facteurs où chaque image tient un nombre entier k de rafraîchissements :
 `écran / (k × cadence source)` (`core::auto_limits`). Quand ce facteur n'est pas un demi-palier, il est donné
