@@ -221,6 +221,7 @@ std::expected<std::unique_ptr<TensorRtBackend>, Refusal> TensorRtBackend::create
     backend->prebuilt_plans_ = std::make_shared<const std::vector<PrebuiltPlan>>(plans.begin(), plans.end());
   backend->filtered_warp_ = init.filtered_warp;
   backend->packed_warp_ = (init.trials & kTrialPackedWarp) != 0;
+  backend->pose_field_on_ = (init.trials & kTrialPoseField) != 0;
   backend->l2_keep_ = (init.trials & kTrialL2Keep) != 0;
   backend->rife_hwc8_ = (init.trials & kTrialRifeHwc8) != 0;
   backend->warp_l2_ = (init.trials & kTrialWarpL2) != 0;
@@ -345,7 +346,7 @@ TensorRtBackend::~TensorRtBackend() {
   free_reads(flow_reads_);
   free_reads(stats_reads_);
   for (void* scratch : {static_cast<void*>(ingest_rows_), static_cast<void*>(splat_sums_), grid_motion_,
-                        static_cast<void*>(pan_estimate_), deband_out_}) {
+                        static_cast<void*>(pan_estimate_), static_cast<void*>(pose_field_), deband_out_}) {
     if (scratch != nullptr) cudaFree(scratch);
   }
   uploads_.reset();  // attend ses envois et les ingestions qui les lisent

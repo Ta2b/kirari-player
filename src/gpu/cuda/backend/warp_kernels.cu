@@ -185,6 +185,24 @@ __device__ __noinline__ void pan_substitute(const WarpBlendParams& p, float sx, 
     for (int c = 0; c < 4; ++c) f[c] = g[c];
 }
 
+// L'instant réglé lu dans le champ de launch_pose_field, en bilinéaire entre les points du flot, borné à la
+// fenêtre comme Exact.
+__device__ float pose_field_at(const WarpBlendParams& p, float u, float v) {
+  u = fminf(fmaxf(u, 0.0F), static_cast<float>(p.window_width - 1));
+  v = fminf(fmaxf(v, 0.0F), static_cast<float>(p.window_height - 1));
+  const int x0 = static_cast<int>(u);
+  const int y0 = static_cast<int>(v);
+  const int x1 = min(x0 + 1, p.window_width - 1);
+  const int y1 = min(y0 + 1, p.window_height - 1);
+  const float fx = u - static_cast<float>(x0);
+  const float fy = v - static_cast<float>(y0);
+  const float* top = p.pose_field + y0 * p.window_width;
+  const float* bottom = p.pose_field + y1 * p.window_width;
+  const float a = __ldg(top + x0) * (1.0F - fx) + __ldg(top + x1) * fx;
+  const float b = __ldg(bottom + x0) * (1.0F - fx) + __ldg(bottom + x1) * fx;
+  return a * (1.0F - fy) + b * fy;
+}
+
 // kernels::slow_fade_weight, réécrit ici : nvcc n'appelle pas une fonction constexpr de l'hôte.
 __device__ float slow_fade(float d) {
   const float s =
@@ -228,7 +246,9 @@ __device__ void warp_pixel(const WarpBlendParams& p, int x, int y, float* rgb) {
     // L'instant réglé se lit toujours exactement : le rapport des deux mouvements amplifie la
     // fraction sur 8 bits de la texture (émulée sur les images du test : écart porté de 2 à 10/1024).
     float t = p.time;
-    if (p.keep_poses) {
+    if (p.keep_poses && p.pose_field != nullptr) {
+      t = pose_field_at(p, u, v);
+    } else if (p.keep_poses) {
       if constexpr (std::is_same_v<S, Exact>) {
         t = pose_time_at<Exact>(p, u, v, at_uv);
       } else {
@@ -453,6 +473,30 @@ __global__ void __launch_bounds__(kPanThreads) pan_global(WarpBlendParams p, flo
 cudaError_t launch_pan_global(const WarpBlendParams& params, float* out, cudaStream_t stream) {
   if (params.width < 16 || params.height < 16) return cudaMemsetAsync(out, 0, 3 * sizeof(float), stream);
   pan_global<<<1, dim3(kBlock, kBlock), 0, stream>>>(params, out);
+  return cudaGetLastError();
+}
+
+namespace {
+
+// Un point du mouvement par fil : l'instant réglé que warp_pixel calculerait à ces coordonnées exactes.
+__global__ void __launch_bounds__(kPixelThreads, kHeavyBlocksPerSm)
+    pose_field(WarpBlendParams p, float* out) {
+  const int x = static_cast<int>(blockIdx.x * blockDim.x + threadIdx.x);
+  const int y = static_cast<int>(blockIdx.y * blockDim.y + threadIdx.y);
+  if (x >= p.window_width || y >= p.window_height) return;
+  const float u = static_cast<float>(x);
+  const float v = static_cast<float>(y);
+  float at_uv[4];
+  Exact::sample_n(motion_planes(p, p.flow, 0), 0, u, v, at_uv);
+  out[y * p.window_width + x] = pose_time_at<Exact>(p, u, v, at_uv);
+}
+
+}  // namespace
+
+cudaError_t launch_pose_field(const WarpBlendParams& params, float* out, cudaStream_t stream) {
+  WarpBlendParams p = params;
+  p.textures = {};  // lecture exacte, comme pose_time_at dans le warp
+  pose_field<<<grid_for(p.window_width, p.window_height), dim3(kBlock, kBlock), 0, stream>>>(p, out);
   return cudaGetLastError();
 }
 

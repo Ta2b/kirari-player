@@ -153,6 +153,7 @@ std::string trial_usage() {
          "                         image from one run to the next (to compare two --snapshot runs)\n"
          "  --warp-l2              trial: TensorRT warp keeps the flow in persisting L2 (same output)\n"
          "  --packed-warp          trial: reuse packed RGB sources for the cubic 4K RIFE warp on RTX 40\n"
+         "  --no-pose-field        trial: kept-pose timing computed at every output pixel (slower warp)\n"
          "  --no-rife-hwc8         trial: fused RIFE blocks built with planar inputs and outputs under\n"
          "                         TensorRT, with reformat copies (default: HWC8, same output)\n"
          "  --rife-warm            trial: calm pairs reuse the coarse RIFE blocks of the previous pair;\n"

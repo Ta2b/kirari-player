@@ -654,4 +654,25 @@ TEST_CASE("play.toml : deux lancements, chacun ne réécrit que les clés qu'il 
 }
 
 }  // namespace
+// Un play.toml d'avant l'instant des poses au flot se lit : activé ; false (le couper) se relit.
+TEST_CASE("play.toml : l'instant des poses au flot, absent d'un ancien fichier, est activé",
+          "[app][settings][pose_field]") {
+  const std::filesystem::path path = std::filesystem::temp_directory_path() / "kirari-play-pose-field.toml";
+  REQUIRE(save_settings(path, PlaySettings{}));
+  std::string text = read_text(path);
+  const std::size_t line = text.find("pose_field = true\n");
+  REQUIRE(line != std::string::npos);
+  text.erase(line, std::string("pose_field = true\n").size());
+  write_text(path, text);
+  auto old = load_settings(path);
+  REQUIRE(old);
+  CHECK(old->experimental.pose_field);
+  old->experimental.pose_field = false;
+  REQUIRE(save_settings(path, *old));
+  const auto reread = load_settings(path);
+  REQUIRE(reread);
+  CHECK_FALSE(reread->experimental.pose_field);
+  std::filesystem::remove(path);
+}
+
 }  // namespace kirari::app::play

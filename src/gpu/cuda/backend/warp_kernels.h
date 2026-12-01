@@ -40,6 +40,11 @@ struct WarpBlendParams {
   // launch_pan_global sur la même file ; nul : flot de RIFE tel quel. Ignoré quand keep_poses.
   const float* pan = nullptr;
   const void* previous_flow = nullptr;
+  // Non nul avec keep_poses : l'instant réglé de chaque point du mouvement (window_width × window_height,
+  // float), calculé une fois par launch_pose_field à la résolution du flot, que le warp lit en bilinéaire au
+  // lieu de refaire pose_time_at à chaque pixel de la sortie (essai « instant des poses au flot »,
+  // kTrialPoseField). Change l'image : l'instant est interpolé entre les points du flot.
+  const float* pose_field = nullptr;
   void* out = nullptr;  // 1 × 3 × height × width, FP16
   // Non nul : la sortie va dans ce slot RGBA16 UNORM du ring (width × height), au code que
   // write_rgba16 écrirait de out, et out n'est pas écrit (étude 1, P4).
@@ -57,6 +62,9 @@ struct WarpBlendParams {
 };
 
 cudaError_t launch_warp_blend(const WarpBlendParams& params, cudaStream_t stream);
+// L'instant réglé des poses à chaque point de la fenêtre du mouvement (pose_field de params, ignoré ici),
+// dans out (window_width × window_height float). params.keep_poses et from_middle attendus.
+cudaError_t launch_pose_field(const WarpBlendParams& params, float* out, cudaStream_t stream);
 // Ces deux lanceurs partagent la même file. Le tampon intercalé est aligné sur 8 octets.
 cudaError_t launch_pack_warp_rgb(const void* src, void* dst, std::size_t pixels, cudaStream_t stream);
 cudaError_t launch_warp_blend_packed(const WarpBlendParams& params, cudaStream_t stream);
