@@ -11,8 +11,8 @@
 #include <utility>
 
 #include "gpu/nvidia/cuda_status.h"
+#include "gpu/nvidia/kernels/warp/warp_kernels.h"
 #include "gpu/nvidia/tensorrt_backend.h"
-#include "gpu/nvidia/warp_kernels.h"
 #include "kernels/spec/warp.h"
 
 namespace kirari::gpu::cuda {
@@ -22,6 +22,8 @@ constexpr std::size_t kHistogramBytes = kernels::kFlowBins * sizeof(unsigned int
 constexpr int kPackedWidth = 3840;
 constexpr int kPackedHeight = 2160;
 constexpr std::size_t kPackedPixels = std::size_t{kPackedWidth} * kPackedHeight;
+
+// --- Contrôles des entrées ---
 
 bool fp16_planes(const Tensor& tensor, std::int64_t channels) {
   return tensor.type == TensorType::F16 && tensor.handle != 0 && tensor.shape.dims[0] == 1 &&
@@ -96,6 +98,8 @@ std::expected<void, Refusal> check_previous(const Motion& motion, const Motion* 
 
 }  // namespace
 
+// --- Les quatre entrées du warp ---
+
 std::expected<void, Refusal> TensorRtBackend::warp_blend(const Tensor& a, const Tensor& b,
                                                          const Motion& motion, float t, const Tensor& out) {
   return warp(a, b, motion, Poses{}, t, Target{.out = &out});
@@ -128,6 +132,8 @@ void TensorRtBackend::invalidate_warp_pack(std::span<const std::uintptr_t> write
     if (source.handle != 0 && std::ranges::find(writes, source.handle) != writes.end()) source = {};
   }
 }
+
+// --- RVB intercalé (×3 et plus) ---
 
 std::expected<bool, Refusal> TensorRtBackend::alloc_warp_pack() {
   if (warp_rgb_memory_ != nullptr) return true;
@@ -187,6 +193,8 @@ std::expected<bool, Refusal> TensorRtBackend::pack_warp_sources(const Tensor& a,
   p.b = address(slots[1]);
   return true;
 }
+
+// --- Le warp ---
 
 std::expected<void, Refusal> TensorRtBackend::warp(const Tensor& a, const Tensor& b, const Motion& motion,
                                                    const Poses& poses, float t, const Target& target) {
@@ -265,6 +273,8 @@ std::expected<void, Refusal> TensorRtBackend::launch_warp(const WarpBlendParams&
   if (packed) return cuda_check(launch_warp_blend_packed(params, stream_), "warp RGBA<<<>>>");
   return cuda_check(launch_warp_blend(params, stream_), "warp_blend<<<>>>");
 }
+
+// --- Le mouvement le plus grand ---
 
 std::expected<float, Refusal> TensorRtBackend::flow_max_now(const Motion& motion) {
   return flow_max_start(motion).and_then([&](std::uint64_t ticket) { return flow_max_take(ticket); });

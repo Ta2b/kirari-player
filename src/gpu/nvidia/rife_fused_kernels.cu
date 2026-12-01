@@ -15,10 +15,10 @@
 #include <cstdint>
 #include <cuda_fp16.h>
 
+#include "gpu/nvidia/kernels/warp/warp_lib.cuh"
 #include "gpu/nvidia/rife_finish.cuh"
 #include "gpu/nvidia/rife_fused_kernels.h"
 #include "gpu/nvidia/rife_glue.cuh"
-#include "gpu/nvidia/warp_lib.cuh"
 
 namespace kirari::gpu::cuda {
 namespace {

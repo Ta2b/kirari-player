@@ -4,7 +4,7 @@
 #include <limits>
 
 #include "gpu/nvidia/gmfss_pair_flow_glue.h"
-#include "gpu/nvidia/warp_lib.cuh"
+#include "gpu/nvidia/kernels/warp/warp_lib.cuh"
 
 namespace kirari::gpu::cuda {
 namespace {
