@@ -658,6 +658,9 @@ int run_player(int argc, char** argv) {
       open_journal(place.home, data, options->data_dir ? settings_dir : std::filesystem::path());
   start_diagnostics(settings_dir, log_file, options->relaunched, scripted_launch(*options, args));
   report_role_refusals();
+  for (const std::string& flag : options->retired_flags)
+    kirari::log_channel("app")->warn(
+        "option {} retirée : sans effet (son réglage est le défaut ou n'existe plus)", flag);
   // Le thread principal présente les images : il passe devant les travaux de fond (core/thread_role.h).
   kirari::set_thread_role(kirari::ThreadRole::Playback);
   if (options->bake_looks) {

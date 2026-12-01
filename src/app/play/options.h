@@ -121,6 +121,7 @@ struct PlayOptions {
   bool help = false;      // --help
   bool version = false;   // --version : la version du lecteur, puis rien d'autre
   bool debug = false;     // --debug : les options d'essai (bascules des chantiers) sont acceptées
+  std::vector<std::string> retired_flags;  // options retirées lues sans effet, dites au journal
   // --rife-image : RIFE sort l'image à chaque instant (sans la variante mouvement), pour comparer.
   bool rife_image = false;
   // --software-gpu : accepte un appareil Vulkan logiciel (lavapipe), pour les essais sans GPU.

@@ -143,18 +143,16 @@ std::expected<std::optional<std::string_view>, Refusal> valued(std::span<const s
 // clang-format off
 constexpr std::string_view kTrialOptions[]{
     "--rife-image", "--ring-rgb10a2", "--no-ring-rgb10a2", "--hdr-metadata", "--no-hdr-metadata",
-    "--probe-nvdec", "--no-probe-nvdec", "--shot-cuts", "--no-shot-cuts", "--one-lane", "--lanes",
-    "--skip-held", "--anime-shots", "--no-anime-shots", "--fast-steady", "--smooth-drawings", "--ring-watcher",
-    "--no-ring-watcher", "--precise-wait", "--no-precise-wait", "--audio-pll", "--no-audio-pll",
-    "--vsync-index", "--no-vsync-index", "--present", "--no-present", "--no-vrr", "--rife-calm-model",
+    "--no-probe-nvdec", "--no-shot-cuts", "--one-lane", "--lanes",
+    "--skip-held", "--no-anime-shots", "--fast-steady", "--smooth-drawings",
+    "--no-ring-watcher", "--no-precise-wait", "--no-audio-pll",
+    "--no-vsync-index", "--present", "--no-present", "--no-vrr", "--rife-calm-model",
     "--rife-warm", "--profile-dispatches", "--rife-encode-all", "--rife-at-slot", "--span-b-ahead", "--filtered-warp",
-    "--warp-l2", "--packed-warp", "--rife-hwc8", "--no-rife-hwc8", "--no-tfix-cache", "--scene-map", "--no-tfix-fused",
-    "--no-effect-highlights", "--no-pose-field", "--shot-plan", "--no-span-reuse", "--no-span-tiles", "--rife-native",
-    "--pair-triage", "--span-tiles-check", "--no-gmfss-native", "--no-span-native", "--span-native-edges",
-    "--effect-mask-view", "--pause-at", "--span-tiles", "--tfix-native", "--no-scene-map",
-    "--effect-highlights", "--no-rife-native", "--nvof-roundtrip", "--fused-layers",
-    "--span-fp8-native-blocks", "--gmfss-feature-reuse", "--no-gmfss-feature-reuse",
-    "--gmfss-budget", "--nvof-layer-guard", "--trt-cache-only"};
+    "--warp-l2", "--packed-warp", "--no-rife-hwc8", "--no-tfix-cache", "--no-tfix-fused",
+    "--no-effect-highlights", "--no-pose-field", "--shot-plan", "--no-span-reuse", "--no-span-tiles",
+    "--span-tiles-check", "--no-gmfss-native", "--no-span-native", "--span-native-edges",
+    "--effect-mask-view", "--pause-at", "--tfix-native", "--no-rife-native",
+    "--span-fp8-native-blocks", "--no-gmfss-feature-reuse", "--gmfss-budget", "--trt-cache-only"};
 // clang-format on
 
 bool is_trial(std::string_view arg) {
@@ -186,12 +184,9 @@ constexpr Flag kFlags[]{
     {"--sdr", &PlayOptions::sdr, true},
     {"--ring-rgb10a2", &PlayOptions::ring_rgb10a2, true},
     {"--no-ring-rgb10a2", &PlayOptions::ring_rgb10a2, false},
-    {"--probe-nvdec", &PlayOptions::probe_nvdec, true},
     {"--no-probe-nvdec", &PlayOptions::probe_nvdec, false},
-    {"--shot-cuts", &PlayOptions::shot_cuts, true},
     {"--no-shot-cuts", &PlayOptions::shot_cuts, false},  // les coupes de l'interpolation par RIFE seul
     {"--shot-plan", &PlayOptions::shot_plan, true},
-    {"--anime-shots", &PlayOptions::anime_shots, true},
     // Le relèvement fixe, la lumière de la scène mesurée en direct.
     {"--no-anime-shots", &PlayOptions::anime_shots, false},
     {"--no-effect-highlights", &PlayOptions::effect_highlights, false},
@@ -206,19 +201,14 @@ constexpr Flag kFlags[]{
     {"--warp-l2", &PlayOptions::warp_l2, true},
     {"--packed-warp", &PlayOptions::packed_warp, true},
     {"--no-pose-field", &PlayOptions::pose_field, false},
-    {"--rife-hwc8", &PlayOptions::rife_hwc8, true},
     {"--no-rife-hwc8", &PlayOptions::rife_hwc8, false},
-    {"--span-native", &PlayOptions::span_native, true},  // le défaut, gardé pour les anciennes commandes
     {"--no-span-native", &PlayOptions::span_native, false},
     {"--span-native-edges", &PlayOptions::span_native_edges, true},
     {"--span-fp8-native-blocks", &PlayOptions::span_fp8_native_blocks, true},
-    {"--rife-native", &PlayOptions::rife_native, true},  // le défaut, gardé pour les anciennes commandes
     {"--no-rife-native", &PlayOptions::rife_native, false},
-    {"--gmfss-native", &PlayOptions::gmfss_native, true},  // le défaut, gardé pour les anciennes commandes
     {"--no-gmfss-native", &PlayOptions::gmfss_native, false},
     {"--gmflow-fast", &PlayOptions::gmflow_fast, true},
     {"--gmfss-direct-splats", &PlayOptions::gmfss_direct_splats, true},
-    {"--gmfss-feature-reuse", &PlayOptions::gmfss_feature_reuse, true},
     {"--no-gmfss-feature-reuse", &PlayOptions::gmfss_feature_reuse, false},
     {"--tfix-native", &PlayOptions::tfix_native, true},
     {"--no-tfix-fused", &PlayOptions::temporal_fix_fused, false},
@@ -229,19 +219,14 @@ constexpr Flag kFlags[]{
     {"--span-b-ahead", &PlayOptions::span_b_ahead, true},
     {"--skip-held", &PlayOptions::skip_held, true},
     {"--no-span-reuse", &PlayOptions::span_reuse, false},
-    {"--span-tiles", &PlayOptions::span_tiles, true},  // le défaut, gardé pour les anciennes commandes
     {"--no-span-tiles", &PlayOptions::span_tiles, false},
     {"--span-tiles-check", &PlayOptions::span_tiles_check, true},
     {"--fast-steady", &PlayOptions::fast_steady, true},
     {"--smooth-drawings", &PlayOptions::smooth_drawings, true},
     {"--no-tfix-cache", &PlayOptions::temporal_fix_whole, true},
-    {"--ring-watcher", &PlayOptions::ring_watcher, true},
     {"--no-ring-watcher", &PlayOptions::ring_watcher, false},
-    {"--precise-wait", &PlayOptions::precise_wait, true},
     {"--no-precise-wait", &PlayOptions::precise_wait, false},
-    {"--audio-pll", &PlayOptions::audio_pll, true},
     {"--no-audio-pll", &PlayOptions::audio_pll, false},
-    {"--vsync-index", &PlayOptions::vsync_index, true},
     {"--no-vsync-index", &PlayOptions::vsync_index, false},
 };
 
@@ -282,12 +267,22 @@ std::expected<void, Refusal> tuning(std::string_view name, std::string_view text
   return {};
 }
 
+// Les options retirées : une ancienne commande reste lue, sans effet, et le journal le dit (main.cpp). Les
+// unes ne faisaient plus rien (chantier NVOF), les autres posaient le défaut.
+// clang-format off
+constexpr std::string_view kRetiredFlags[]{
+    "--no-probe-flow", "--effect-highlights", "--guided-glows", "--no-guided-glows", "--fused-layers",
+    "--scene-map", "--no-scene-map", "--nvof-roundtrip", "--nvof-layer-guard", "--pair-triage",
+    "--probe-nvdec", "--shot-cuts", "--anime-shots", "--rife-hwc8", "--span-native", "--rife-native",
+    "--gmfss-native", "--gmfss-feature-reuse", "--span-tiles", "--ring-watcher", "--precise-wait",
+    "--audio-pll", "--vsync-index"};
+// clang-format on
+
 bool set_flag(std::string_view arg, PlayOptions& options) {
-  // Anciennes commandes NVOF acceptées sans effet, sans réglage ni chemin runtime correspondant.
-  constexpr std::string_view kRetiredNvofFlags[]{
-      "--no-probe-flow", "--effect-highlights", "--guided-glows",   "--no-guided-glows",  "--fused-layers",
-      "--scene-map",     "--no-scene-map",      "--nvof-roundtrip", "--nvof-layer-guard", "--pair-triage"};
-  if (std::ranges::find(kRetiredNvofFlags, arg) != std::ranges::end(kRetiredNvofFlags)) return true;
+  if (std::ranges::find(kRetiredFlags, arg) != std::ranges::end(kRetiredFlags)) {
+    options.retired_flags.emplace_back(arg);
+    return true;
+  }
   const auto flag = std::ranges::find(kFlags, arg, &Flag::name);
   if (flag == std::ranges::end(kFlags)) return false;
   options.*(flag->field) = flag->value;
