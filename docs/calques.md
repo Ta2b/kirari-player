@@ -64,7 +64,7 @@ journal.
 - Décision par paire, sur l'hôte (`src/app/play/layer_plan.h`) : tuiles décor sûres (Background à confiance
   0,5 ou plus, ou Uncertain qui ne change pas), puis tout le chemin d'un dessin, d'un effet ou d'une tuile
   incertaine qui change (de sa tuile dans a à sa tuile dans b, élargi d'une tuile) est retiré.
-- Composition, sur le GPU (`kernels/spec/layers.h`, `ref::compose_layers`, `gpu/cuda/backend/layer_kernels.cu`,
+- Composition, sur le GPU (`kernels/spec/layers.h`, `ref::compose_layers`, `gpu/nvidia/layer_kernels.cu`,
   `KernelOps::compose_layers`, ABI 51) : un bit par tuile passé par valeur, masque bilinéaire `2 g − 1` qui reste
   dans le décor, déplacements affines exacts (la caméra portée à la taille de sortie, `M_t = I + t (M − I)`
   inversé), lecture bilinéaire ou Catmull-Rom (celle du warp de RIFE), et une garde par pixel : là où a et b

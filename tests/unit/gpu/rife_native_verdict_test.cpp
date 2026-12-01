@@ -1,6 +1,6 @@
 // Le verdict gardé de l'essai du RIFE natif (rife_native_verdict.h) : le fichier relu tel qu'écrit, un
 // fichier abîmé ou d'un autre modèle refusé, un nom par identité.
-#include "gpu/cuda/backend/rife_native_verdict.h"
+#include "gpu/nvidia/rife_native_verdict.h"
 
 #include <limits>
 #include <string>

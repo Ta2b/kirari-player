@@ -411,7 +411,7 @@ en E/S NHWC dans l'ONNX même, pour un trtexec qui refuserait `--inputIOFormats`
 ## Warp du backend TensorRT : lecture exacte
 
 Sous TensorRT, le warp et le mélange des images intermédiaires lisent les images, le flot et le masque
-exactement (`warp_blend`, `src/gpu/cuda/backend/warp_kernels.cu` : quatre chargements et poids en float).
+exactement (`warp_blend`, `src/gpu/nvidia/warp_kernels.cu` : quatre chargements et poids en float).
 La lecture par le filtre bilinéaire de la texture (`--filtered-warp`, fraction sur 8 bits, jusqu'à un
 demi-niveau 8 bits d'écart sur un trait net) et les fenêtres de L2 persistant (`--warp-l2`, `--l2-keep`) sont
 retirées le 1er décembre 2026 (ADR 0017) : trois essais jamais devenus le défaut. Le seul mesuré, `--warp-l2`
@@ -465,7 +465,7 @@ novembre 2026.
   GMFSS conservé.
 
 Code : `src/app/play/chain/run/upscale_gmfss.cpp` (l'étage), `chain_gmfss.cpp` (les deux moteurs),
-`src/kernels/spec/gmfss.h` et `ref/gmfss.cpp` (le softmax splatting), `src/gpu/cuda/backend/gmfss_kernels.cu`
+`src/kernels/spec/gmfss.h` et `ref/gmfss.cpp` (le softmax splatting), `src/gpu/nvidia/gmfss_kernels.cu`
 (les huit splats d'un passage). Deux graphes exportés par `tools/gmfss/export_gmfss.py` :
 `gmfss_fortuna_union_pair.onnx` (FeatureNet, GMFlow, MetricNet, une fois par paire) et
 `gmfss_fortuna_union_fusion.onnx` (IFNet et GridNet, qui reçoit l'instant), construits à la taille de la chaîne.
@@ -563,7 +563,7 @@ GMFSS (pas DistilDRBA ni les paires de Smooth), chaque paire où RIFE tournerait
 
 Le fondu se fait sur le mouvement, pas sur l'image : `KernelOps::motion_doubt` (ABI 49,
 `kernels/spec/motion_doubt.h`, référence `kernels/ref/motion_doubt.cpp`, noyau
-`gpu/cuda/backend/doubt_kernels.cu`) tire flot et masque vers « déplacement nul, masque 0,5 » (1 − t pour un
+`gpu/nvidia/doubt_kernels.cu`) tire flot et masque vers « déplacement nul, masque 0,5 » (1 − t pour un
 mouvement lu à l'instant) dans des tampons à part, un jeu par forme du mouvement (le milieu et la demi-taille
 de l'échelle par paire alternent dans une paire forte) ; le warp habituel fait le reste, avec la loi de
 mélange de RIFE. Vulkan ne l'a pas : il n'a pas non plus de carte.

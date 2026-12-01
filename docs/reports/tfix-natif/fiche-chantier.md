@@ -17,7 +17,7 @@ Cible : égaler TensorRT, puis le battre ; 50 dB ou plus contre TensorRT FP16.
 
 - Notre code : `docs/temporalfix.md` (forces, modèles, cache de l'encodeur, demi-taille), `chain_temporal.cpp`,
   la découpe et le moteur TensorRT existants.
-- Nos noyaux à réutiliser : `src/gpu/cuda/backend/rife_native_kernels.cuh` (convolutions 3 × 3 mma.sync FP16,
+- Nos noyaux à réutiliser : `src/gpu/nvidia/rife_native_kernels.cuh` (convolutions 3 × 3 mma.sync FP16,
   sommes f16 ou f32, pas 2 par parité, K découpé, poids rangés en fragments B), la bibliothèque de warp
   (`warp_lib.cuh`, `docs/warp-lib.md`), le modèle de l'essai au chargement (`rife_fused_native.cpp`,
   `docs/rife-natif.md`).

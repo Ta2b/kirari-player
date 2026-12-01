@@ -1,7 +1,7 @@
 # gpu_span_fp8 : le paquet de poids du SPAN entier en FP8 (noyaux CUTLASS, docs/span-fp8-cutlass.md), ses
 # garde-fous de taille, et ce que toute dérivation de ce paquet partage (échelles, mesures PSNR et SSIM, verdict,
 # reçu : derive.h). C++ pur, sans CUDA : le paquet se lit et se vérifie partout, les noyaux qui le consomment
-# vivent dans le backend TensorRT (gpu/cuda/backend/span_fp8_net.cu).
+# vivent dans le backend TensorRT (gpu/nvidia/span_fp8_net.cu).
 kirari_add_module(gpu_span_fp8 SOURCES acc16_policy.cpp derive.cpp forward.cpp hard_cases.cpp metrics.cpp package.cpp quantize.cpp
   DEPS kirari::core_types PRIVATE_DEPS kirari::kernels)
 

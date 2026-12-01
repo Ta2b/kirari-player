@@ -27,7 +27,7 @@ while (($#)); do
   MODELS+=("$1"); shift
 done
 H=1080; W=1920; ROUNDS="${ROUNDS:-3}"; BANDS="${BANDS:-0 64 192 270}"
-RUN="$BUILD/src/gpu/cuda/backend/kirari_span_fp8_run"
+RUN="$BUILD/src/gpu/nvidia/kirari_span_fp8_run"
 [ -x "$RUN" ] || RUN="$(find "$BUILD" -name kirari_span_fp8_run -type f -perm -u+x | head -1)"
 [ -x "$RUN" ] || { echo "kirari_span_fp8_run introuvable sous $BUILD" >&2; exit 2; }
 TRTEXEC="${TRTEXEC:-$(command -v trtexec || echo "$HOME/kirari-sdk/tensorrt/bin/trtexec")}"

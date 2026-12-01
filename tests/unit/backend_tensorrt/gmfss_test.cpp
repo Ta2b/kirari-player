@@ -16,7 +16,7 @@
 #include <catch2/generators/catch_generators.hpp>
 
 #include "backend_fixture.h"
-#include "gpu/cuda/backend/gmfss_kernels.h"
+#include "gpu/nvidia/gmfss_kernels.h"
 #include "kernels/ref/half.h"
 #include "kernels/spec/gmfss.h"
 #include "kernels/spec/rife.h"

@@ -606,7 +606,7 @@ jobs:
       # P5.8 : le backend TensorRT, que la tâche clang-tidy de Linux ne compile pas (ses .cpp ; nvcc garde les .cu).
       - name: clang-tidy sur le backend TensorRT
         env:
-          KIRARI_TIDY_ONLY: ^src/gpu/cuda/
+          KIRARI_TIDY_ONLY: ^src/gpu/nvidia/
         run: tools/ci/clang-tidy-src.sh build/linux-prefix-cuda
 
   # Le lecteur entier avec clang-20 en -Werror (C28-15) : les cibles de fuzz l'étaient seules, dans la campagne Fuzz

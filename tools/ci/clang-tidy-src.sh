@@ -9,7 +9,7 @@
 # différence ne se calcule pas. Les en-têtes se suivent par leur #include "…", relatif à src/ ou au dossier
 # de l'incluant : un en-tête de src/core changé n'envoyait plus tout src/ (13 min) à l'analyse. La nuit
 # analyse tout, ce qu'une macro ou un chemin d'inclusion inhabituel aurait caché.
-# KIRARI_TIDY_ONLY (une expression régulière sur le chemin, « ^src/gpu/cuda/ ») : seulement ces fichiers. Les tâches
+# KIRARI_TIDY_ONLY (une expression régulière sur le chemin, « ^src/gpu/nvidia/ ») : seulement ces fichiers. Les tâches
 # TensorRT et macOS (P5.8) n'analysent que ce que la tâche Linux ne compile pas.
 # Usage : tools/ci/clang-tidy-src.sh <dossier de build> [exécutable clang-tidy]
 set -euo pipefail

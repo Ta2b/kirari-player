@@ -1,6 +1,6 @@
 // Colle pleine résolution de RIFE fusionné (kernels/spec/rife_fused.h), commune aux trois noyaux
 // rife_fused_entry, rife_fused_glue et rife_fused_finish : portage des noyaux CUDA
-// (gpu/cuda/backend/rife_fused_kernels.cu), formules et arrondis FP16 aux mêmes endroits, la grille des
+// (gpu/nvidia/rife_fused_kernels.cu), formules et arrondis FP16 aux mêmes endroits, la grille des
 // warps exceptée (pixel_tap). Référence :
 // kernels/ref/rife_fused.cpp. S'inclut après tensor.glsl.
 #ifndef KIRARI_RIFE_FUSED_GLSL

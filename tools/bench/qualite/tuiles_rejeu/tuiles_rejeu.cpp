@@ -17,7 +17,7 @@
 //   en 1/256 de niveau, sur des blocs de 16 pixels de travail (16 / D pixels du flux) ;
 // - SpanReuse::decide puis, sur les images calculées, SpanTiles::plan : le code du lecteur, compilé tel quel,
 //   sur la grille du SPAN FP16 natif à N blocs (8 par défaut : tuiles de 64 × 16 pixels de travail, halo
-//   d'une colonne et de quatre lignes, gpu/cuda/backend/span_native16.cu). --debande : l'entrée de SPAN
+//   d'une colonne et de quatre lignes, gpu/nvidia/span_native16.cu). --debande : l'entrée de SPAN
 //   débandée (le rayon du débandage s'ajoute au halo) ; --sans-reprise : --no-span-reuse ; --sans-tuiles :
 //   --no-span-tiles, le lot A seul ;
 // - la carte de la paire (précédente, image), que le lecteur ne lit plus pour les tuiles : kernels::ref,

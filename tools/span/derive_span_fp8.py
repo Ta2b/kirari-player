@@ -27,7 +27,7 @@ validation, jamais à la calibration.
 Le paquet est dérivé des poids d'AnimeJaNai (CC BY-NC-SA 4.0) : il se construit chez vous et ne se publie pas.
 
     ~/.animejanai-tools/venv-gpu/bin/python3 -I tools/span/derive_span_fp8.py MODELE.onnx --corpus images/ \\
-        --out "$XDG_DATA_HOME/kirari/modeles" --runner build/linux-prefix-cuda/src/gpu/cuda/backend/kirari_span_fp8_run \\
+        --out "$XDG_DATA_HOME/kirari/modeles" --runner build/linux-prefix-cuda/src/gpu/nvidia/kirari_span_fp8_run \\
         --gpu-prefix ~/kirari-tools/bin/kirari-gpu --trtexec ~/kirari-sdk/tensorrt/bin/trtexec
 
 Écrit dans --out « <nom>-fp8c-<16 premiers chiffres du SHA-256 du modèle>.span8 » et son reçu « .toml » ; si les

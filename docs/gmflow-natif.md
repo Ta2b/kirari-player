@@ -551,7 +551,7 @@ la moyenne d'ImageNet arrondie en FP16 (dans la paire FP16, elle est déjà en F
 entre telle quelle et un pixel hors de l'image vaut pad, soit zéro une fois normalisé, comme le bord du graphe.
 Arrondir l'image normalisée en FP16 coûtait 5 dB sur les sorties (émulation).
 
-**Noyaux** (`src/gpu/cuda/backend/gmflow_backbone_kernels.cuh`, `gmflow_backbone_net.{h,cu}`) : NHWC FP16, les deux
+**Noyaux** (`src/gpu/nvidia/gmflow_backbone_kernels.cuh`, `gmflow_backbone_net.{h,cu}`) : NHWC FP16, les deux
 images en lot, mma.sync m16n8k16 et sommes f32 (`Acc::kF32`) de `rife_native_kernels.cuh` (fragments, `accumulate`,
 `stage`, `cp.async`). La 7x7/2 déplie un morceau d'image de 13 × 69 pixels en mémoire partagée (K = 160 pour 147
 produits) ; les 1x1 passent par le noyau des 3x3 en KH = 1, celle de pas 2 lit un pixel sur deux. L'épilogue de chaque
@@ -635,7 +635,7 @@ Elle rend 12 couches (self du bloc b en 2b, cross en 2b + 1, blocs impairs déca
 sur 19 tenseurs (self, cross, MLP par bloc) que le banc, l'émulation et plus tard l'assemblage exécutent à la
 lettre. Elle lit la paire FP16 du lecteur, celle du demi-flot et la paire FP32.
 
-**Noyaux** (`src/gpu/cuda/backend/gmflow_attention_kernels.cuh`, `gmflow_attention_net.{h,cu}`), jetons
+**Noyaux** (`src/gpu/nvidia/gmflow_attention_kernels.cuh`, `gmflow_attention_net.{h,cu}`), jetons
 [lot][h · w][128] FP16, deux lancements par couche :
 
 1. `qkv_kernel` : la GEMM 128 → 384, un bloc de 4 warps par (64 jetons, q | k | v, image) ; en cross-attention k
@@ -750,7 +750,7 @@ jusqu'à 4 096, poids finis et représentables en FP16, ε positif, chaque emplo
 fautes refusées, les fautes du plan ; la vraie paire, quand elle est là, se lit dans le cas du squelette et de
 l'attention (`gmflow_native_test.cpp`), qui ne saute qu'une fois en CI.
 
-**Noyau** (`src/gpu/cuda/backend/gmflow_mlp_kernels.cuh`, `gmflow_mlp_net.{h,cu}`) : un bloc de 4 warps (64 jetons,
+**Noyau** (`src/gpu/nvidia/gmflow_mlp_kernels.cuh`, `gmflow_mlp_net.{h,cu}`) : un bloc de 4 warps (64 jetons,
 45 Ko de mémoire partagée, deux blocs par SM) ou de 8 warps (128 jetons, 78 Ko, un bloc par SM, pas sur Turing) ;
 chaque warp tient 16 jetons. [x, message] se charge une fois en mémoire partagée (`cp.async`). Pour chacune des 16
 tranches de 64 canaux cachés : H = X·W1 (mma.sync m16n8k16 de `rife_native_kernels.cuh`), GELU en f32 arrondie en

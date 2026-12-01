@@ -344,11 +344,11 @@ Commandes du cloud :
 # Construction d'un fichier CUDA pour une architecture, débordements interdits
 NV=nvenv/lib/python3.13/site-packages/nvidia/cu13
 $NV/bin/nvcc -std=c++20 -I src -I $NV/include --ptxas-options=--verbose,--warn-on-spills -Werror=all-warnings \
-  -Xcompiler=-Wall,-Wextra -arch=sm_89 -c src/gpu/cuda/backend/rife_native_finish.cu -o /tmp/f.o
+  -Xcompiler=-Wall,-Wextra -arch=sm_89 -c src/gpu/nvidia/rife_native_finish.cu -o /tmp/f.o
 # Règles de rules.yml
 for s in check-comments check-file-size check-no-getenv check-path-string check-log-paths check-no-atoi \
          check-utilities; do bash tools/ci/$s.sh; done
-clang-format-20 --dry-run --Werror src/gpu/cuda/backend/*.cpp src/gpu/cuda/backend/*.h
+clang-format-20 --dry-run --Werror src/gpu/nvidia/*.cpp src/gpu/nvidia/*.h
 # Émulateur processeur des noyaux : patch.py, construction par g++ et tests dans rife-natif-emu/LISEZMOI.md
 cd /mnt/project-files/chantier-natif/rife-natif-emu && python3 patch.py <dépôt> out
 # Plafonds d'un modèle (venv avec onnx)
@@ -375,7 +375,7 @@ kirari --debug play --rife-native --rife-model=rife_v4.22_lite.onnx --rife=2 --n
 - **#961** : b68466c (troisième relecture : format de glue_layer, flot relu en variante image seulement).
 - **Porte et fin fondue** : sur la branche de #961 depuis e05a3a5 (3f812cc, cabb619, af27407 la porte,
   0c549e5 la fin fondue, e05a3a5 la fusion de main). #961 se fusionne quand ci.yml est vert sur e05a3a5.
-- **Fichiers** : `src/gpu/cuda/backend/rife_native_*.cu|h|cuh` (noyaux, réseau, réglage, essai, mélange),
+- **Fichiers** : `src/gpu/nvidia/rife_native_*.cu|h|cuh` (noyaux, réseau, réglage, essai, mélange),
   `rife_glue.cuh` (la colle au point), `rife_fused_native.cpp` (la chaîne de l'essai), `rife_fused_engine.*`
   (aiguillage), `src/prepare/rife_native.h` (lecture des poids) ; DistilDRBA : `drba_fused_engine.*`,
   `kernels/spec/drba_fused.h`, `prepare/drba_split.h`.
