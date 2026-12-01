@@ -20,25 +20,25 @@ URL = "https://example.invalid/large.zip"
 LINUX_LOCK = '''[[vendor_file]]
 id = "tensorrt"
 platform = "linux"
-url = "https://developer.download.nvidia.com/compute/cuda/repos/ubuntu2404/x86_64/libnvinfer-bin_11.3.0.99-1+cuda13.4_amd64.deb"
+url = "https://developer.download.nvidia.com/compute/cuda/repos/ubuntu2404/x86_64/libnvinfer-bin_11.5.0.63-1+cuda13.5_amd64.deb"
 name = "trtexec"
 data_offset = 0
-packed_size = 805470
-size = 2446792
+packed_size = 903518
+size = 2747640
 method = "deb-trtexec"
-sha256 = "d49f72d015be669c1ba584a3ed3bd02b245414f8b13073841c3d625daab56ac2"
-archive_sha256 = "7e8ca0e614318edeeda5ac511f0084081fbfed566b5883c2eeaf83d60a41b05f"
+sha256 = "af9ed937b357eef04f7ce050f2a89cb8689ff407dc820ccb8653c5192b8ebb85"
+archive_sha256 = "6f29eaff8bfc658dd917c31701f09991e5fed6593781c32a9c5cbeb07a5289de"
 '''
 WINDOWS_LOCK = '''[[vendor_file]]
 id = "tensorrt"
 platform = "windows"
-url = "https://developer.nvidia.com/downloads/compute/machine-learning/tensorrt/11.3.0/zip/TensorRT-Enterprise-11.3.0.99-Windows-amd64-cuda-13.4-Release-external.zip"
+url = "https://developer.nvidia.com/downloads/compute/machine-learning/tensorrt/11.5.0/zip/TensorRT-Enterprise-11.5.0.63-Windows-amd64-cuda-13.5-Release-external.zip"
 name = "trtexec.exe"
-data_offset = 1174183655
-packed_size = 436628
-size = 956528
+data_offset = 277928189
+packed_size = 458969
+size = 1005680
 method = "deflate"
-sha256 = "d32899c4a9fcd254e626092a34ab83631222c1d7904bb61da6a1801feef62139"
+sha256 = "1cedc1738d4af0f3b4a5b517d019476a89a5b37ded0a725f6304395f8df4433f"
 '''
 
 
@@ -148,7 +148,7 @@ class ArchiveTests(unittest.TestCase):
                 self.assertEqual(result.returncode, 1, result.stderr)
 
     def test_refuses_missing_builder_lock(self):
-        for lock in [None, "version = 1\n", LINUX_LOCK.replace("packed_size = 805470", "packed_size = 5"),
+        for lock in [None, "version = 1\n", LINUX_LOCK.replace("packed_size = 903518", "packed_size = 5"),
                      LINUX_LOCK + LINUX_LOCK]:
             with self.subTest(lock=lock):
                 result = self.check(["kirari_backend_tensorrt.so"], lock)
@@ -166,6 +166,37 @@ class ArchiveTests(unittest.TestCase):
 
 
 class WatchTests(unittest.TestCase):
+    def test_release_engine_version_matches_the_pinned_runtime(self):
+        watcher = runpy.run_path(str(HERE / "check-vendor.py"))
+        vendor = (HERE / "nvidia-vendor/tensorrt-linux-x64.lock").read_text()
+        engine = ('version = 1\n[[engine]]\nid = "tensorrt"\nplatform = "linux"\n'
+                  'url = "https://github.com/o/r/releases/download/v1/m.tar.gz"\nversion = "{}"\n')
+        watcher["check_release_lock"](engine.format("11.5.0.63") + vendor, "o/r")
+        with self.assertRaises(ValueError):
+            watcher["check_release_lock"](engine.format("11.3.0.99") + vendor, "o/r")
+
+    def test_version_pins_match_both_exact_vendor_locks(self):
+        pins = dict(line.split("=", 1) for line in (HERE / "versions.env").read_text().splitlines()
+                    if not line.startswith("#") and "=" in line)
+        self.assertEqual(pins["TENSORRT_LIBS_VERSION"], "11.5.0.63")
+        self.assertEqual(pins["CUDA_REDIST_VERSION"], "13.5.0")
+        for platform in ("linux", "windows"):
+            files = tomllib.loads((HERE / f"nvidia-vendor/tensorrt-{platform}-x64.lock").read_text())["vendor_file"]
+            builder = next(e for e in files if e["name"] in ("trtexec", "trtexec.exe"))
+            self.assertEqual(builder["sha256"], pins[f"TENSORRT_{platform.upper()}_BUILDER_SHA256"])
+            if platform == "linux":
+                self.assertEqual(builder["url"], pins["TENSORRT_LINUX_BUILDER_URL"])
+                self.assertEqual(builder["packed_size"], int(pins["TENSORRT_LINUX_BUILDER_ARCHIVE_SIZE"]))
+                self.assertEqual(builder["archive_sha256"], pins["TENSORRT_LINUX_BUILDER_ARCHIVE_SHA256"])
+            else:
+                self.assertEqual(builder["url"], pins["TENSORRT_WINDOWS_URL"])
+            self.assertEqual(len(files), 14)
+            for e in files:
+                if "/tensorrt-cu13-libs/" in e["url"]:
+                    self.assertIn("-" + pins["TENSORRT_LIBS_VERSION"] + "-", e["url"])
+                if "/nvidia-cuda-nvrtc/" in e["url"]:
+                    self.assertIn("-" + pins["CUDA_NVRTC_VERSION"] + "-", e["url"])
+
     def test_builder_checked_separately_from_library(self):
         watcher = runpy.run_path(str(HERE / "check-vendor.py"))
         for lock in (LINUX_LOCK, WINDOWS_LOCK):

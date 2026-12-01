@@ -2,12 +2,16 @@
 // « construire » un manifeste « .gmfssfused » lance trtexec sur la fusion entière (le même moteur que sans
 // le natif, repris du cache) et sur son IFNet ; « charger » les charge ensemble et, sous --gmfss-native,
 // essaie le GridNet natif contre la fusion entière. Tout refus du natif laisse la fusion à TensorRT.
+#include <NvInferRuntime.h>
 #include <chrono>
 #include <format>
 #include <fstream>
 #include <iterator>
 #include <string_view>
 #include <utility>
+#if defined(__linux__)
+#include <dlfcn.h>
+#endif
 
 #include "core/utf8_path.h"
 #include "gpu/cuda/backend/cuda_status.h"
@@ -17,10 +21,42 @@
 #include "gpu/cuda/backend/gmfss_trial.h"
 #include "gpu/cuda/backend/tensorrt_backend.h"
 #include "prepare/gmfss_fused.h"
+#include "prepare/gmfss_fusion_certified.h"
 #include "prepare/gmfss_native.h"
 #include "prepare/sha256.h"
 
 namespace kirari::gpu::cuda {
+
+bool TensorRtBackend::certified_runtime_wheel() const {
+#if defined(__linux__)
+  // Le tar et la roue 11.5 b63 n'ont pas les mêmes octets. Le symbole lié désigne la bibliothèque réellement
+  // chargée ; un seul hachage complet à la première demande de cette recette, jamais dans la boucle vidéo.
+  static const bool authentic = [this] {
+    Dl_info info{};
+    if (dladdr(reinterpret_cast<void*>(&getInferLibVersion), &info) == 0 || info.dli_fname == nullptr)
+      return false;
+    const auto sha = prepare::sha256_file(std::filesystem::path(info.dli_fname));
+    log(BackendLogLevel::Info, std::format("TensorRT 11.5 : bibliothèque chargée {}, SHA-256 {}",
+                                           info.dli_fname, sha ? *sha : "illisible"));
+    return sha && *sha == prepare::kCertifiedWheel115Sha;
+  }();
+  return authentic;
+#else
+  return false;
+#endif
+}
+
+std::expected<void, Refusal> TensorRtBackend::certify_gmfss_fusion(const TrtEngine& engine,
+                                                                   const std::stop_token& stop) const {
+  if (stop.stop_requested()) return refuse(RefusalCode::Cancelled, "GMFSS 11.5 : garde annulée");
+  const auto inspector = engine.inspector_sha256();
+  if (!inspector) return std::unexpected(inspector.error());
+  if (stop.stop_requested()) return refuse(RefusalCode::Cancelled, "GMFSS 11.5 : garde annulée");
+  if (*inspector != "8220f07aeca185dd1d2d36c348d9b7c911c38e7e36d4f9e281937ae9461993b9")
+    return refuse(RefusalCode::ModelMismatch, "GMFSS 11.5 : tactiques du plan certifié différentes");
+  return {};
+}
+
 namespace {
 
 constexpr char kGmfssCudaTag[] = "cuda-fixe-v1";
@@ -124,9 +160,18 @@ std::expected<std::vector<std::string>, Refusal> TensorRtBackend::build_gmfss_pi
                           .sha256 = *sha,
                           .precision = TensorType::F16,
                           .tuned = !pair && i != 0};
-    const auto config = trtexec_config(piece.sha256);
+    auto config = trtexec_config(piece.sha256);
+    const bool certified = prepare::gmfss_fusion_requires_certified(piece, config, shapes);
+    if (certified) {
+      if (!prepare::certified_115_raw_identity(config) || !certified_runtime_wheel())
+        return refuse(RefusalCode::ModelMismatch, "GMFSS 11.5 : pile certifiée absente");
+      config = prepare::gmfss_certified_config(std::move(config));
+    }
     const prepare::EngineCheck check =
         [&](const std::filesystem::path& engine) -> std::expected<void, Refusal> {
+      if (certified) {
+        if (auto size = prepare::gmfss_certified_plan_size(engine); !size) return size;
+      }
       if (auto ok = bind(); !ok) return ok;
       auto loaded = TrtEngine::load(*runtime_, engine);
       if (!loaded) return std::unexpected(std::move(loaded.error()));
@@ -135,7 +180,8 @@ std::expected<std::vector<std::string>, Refusal> TensorRtBackend::build_gmfss_pi
       if (!contract)
         return refuse(RefusalCode::ModelMismatch,
                       "GMFSS : contrat du plan préconstruit différent : " + contract.error().detail);
-      return check_plan_source(**loaded, piece, config.input_name, shapes);
+      if (auto source = check_plan_source(**loaded, piece, config.input_name, shapes); !source) return source;
+      return certified ? certify_gmfss_fusion(**loaded, progress.stop) : std::expected<void, Refusal>{};
     };
     Progress part{.report =
                       [&progress, i, count](float fraction, const std::string& stage) {

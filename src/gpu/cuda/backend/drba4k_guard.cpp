@@ -27,6 +27,11 @@ constexpr std::string_view kInspector = "6165c3487abcd1ad9bf360ed7e391e6f6b095b4
 constexpr std::array<std::string_view, 2> kOutputs{
     "f9c12f42e3e25ee6cbdf774cdbf5b43b784ba2fd25b724181beee0207b5e64bb",
     "9352ff3072e5de18107a17d8e17d6b4bf3f5ee41d7a16c51cc1b7119febf90f3"};
+// Certificat candidat 11.5 b63, plan B : même modèle, oracle indépendant et deux mires différentes du 11.3.
+constexpr std::string_view kInspector115 = "8e051b8d6d48526cf4b48e154a2a63df5e74830c0a8666e7e964f2eab6563af9";
+constexpr std::array<std::string_view, 2> kOutputs115{
+    "a226f0257319ed85f0c899b5a5e62cae2bb16844ec065dd3746234928f555960",
+    "2a78ff7f110ceccee4bb7c145efe16e043505e994aab79d77c73ce63d16aa32b"};
 
 std::expected<void, Refusal> trial_check(cudaError_t error, std::string_view name) {
   if (error == cudaSuccess) return {};
@@ -98,7 +103,7 @@ std::expected<void, Refusal> upload_pattern(const TrtEngine& engine, const Probe
 
 std::expected<void, Refusal> run_pattern(TrtEngine& engine, const ProbeBuffers& buffers,
                                          std::vector<std::uint16_t>& values, std::size_t pattern,
-                                         const std::stop_token& stop) {
+                                         std::string_view expected, const std::stop_token& stop) {
   if (auto ok = upload_pattern(engine, buffers, values, pattern, stop); !ok) return ok;
   if (stop.stop_requested()) return refuse(RefusalCode::Cancelled, "DistilDRBA 4K : contrôle annulé");
   const std::array<Tensor, 2> inputs{
@@ -122,14 +127,14 @@ std::expected<void, Refusal> run_pattern(TrtEngine& engine, const ProbeBuffers& 
   prepare::Sha256 hash;
   hash.update(std::as_bytes(std::span<const std::uint16_t>(values)));
   if (stop.stop_requested()) return refuse(RefusalCode::Cancelled, "DistilDRBA 4K : contrôle annulé");
-  if (hash.hex() != kOutputs[pattern])
+  if (hash.hex() != expected)
     return refuse(RefusalCode::ModelMismatch, "DistilDRBA 4K : mire numérique différente du plan qualifié");
   return {};
 }
 
-}  // namespace
-
-std::expected<void, Refusal> check_drba4k_compact(TrtEngine& engine, const std::stop_token& stop) {
+std::expected<void, Refusal> check_compact(TrtEngine& engine, const std::stop_token& stop,
+                                           std::string_view inspector,
+                                           const std::array<std::string_view, 2>& outputs) {
   if (stop.stop_requested()) return refuse(RefusalCode::Cancelled, "DistilDRBA 4K : contrôle annulé");
   if (engine.input_names().size() != 2 || engine.output_names().size() != 1 ||
       engine.input_shape(0) != kInput || engine.input_shape(1) != kInput ||
@@ -139,20 +144,30 @@ std::expected<void, Refusal> check_drba4k_compact(TrtEngine& engine, const std::
   const auto report = engine.inspector_sha256();
   if (!report) return std::unexpected(report.error());
   if (stop.stop_requested()) return refuse(RefusalCode::Cancelled, "DistilDRBA 4K : contrôle annulé");
-  if (*report != kInspector)
+  if (*report != inspector)
     return refuse(RefusalCode::ModelMismatch, "DistilDRBA 4K : tactiques différentes du plan qualifié");
   try {
     ProbeBuffers buffers;
     if (auto ok = buffers.allocate(); !ok) return ok;
     std::vector<std::uint16_t> values;
-    for (std::size_t pattern = 0; pattern < kOutputs.size(); ++pattern)
-      if (auto ok = run_pattern(engine, buffers, values, pattern, stop); !ok) return ok;
+    for (std::size_t pattern = 0; pattern < outputs.size(); ++pattern)
+      if (auto ok = run_pattern(engine, buffers, values, pattern, outputs[pattern], stop); !ok) return ok;
   } catch (const std::bad_alloc&) {
     return refuse(RefusalCode::BuilderFailed,
                   "DistilDRBA 4K : mémoire hôte insuffisante pour la vérification");
   }
   if (stop.stop_requested()) return refuse(RefusalCode::Cancelled, "DistilDRBA 4K : contrôle annulé");
   return {};
+}
+
+}  // namespace
+
+std::expected<void, Refusal> check_drba4k_compact(TrtEngine& engine, const std::stop_token& stop) {
+  return check_compact(engine, stop, kInspector, kOutputs);
+}
+
+std::expected<void, Refusal> check_drba4k_compact_115(TrtEngine& engine, const std::stop_token& stop) {
+  return check_compact(engine, stop, kInspector115, kOutputs115);
 }
 
 }  // namespace kirari::gpu::cuda

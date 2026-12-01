@@ -13,8 +13,7 @@ inline constexpr bool rife_encoder_needs_prewarm(const gpu::ModelSpec& model, co
 #endif
   const auto& runtime = config.runtime;
   const auto& device = config.device;
-  if (!qualified_os || runtime.major != 11 || runtime.minor != 3 || runtime.patch != 0 ||
-      runtime.headers_build != 99 || config.prebuilt_runtime_build != 99 ||
+  if (!qualified_os || !prewarm_runtime_candidate(runtime, config.prebuilt_runtime_build) ||
       device.name != "NVIDIA GeForce RTX 4070 Ti" || device.sm_major != 8 || device.sm_minor != 9 ||
       model.precision != gpu::TensorType::F16 || config.hwc8_io)
     return false;

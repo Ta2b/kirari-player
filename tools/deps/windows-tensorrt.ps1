@@ -98,7 +98,7 @@ if (Test-Path (Join-Path $Cccl "cuda/std")) {
   throw "en-têtes de CCCL (cuda/std) absents de $Include"
 }
 
-# --- TensorRT : son zip, dont le dossier racine porte la version (TensorRT-11.3.0.99). ---
+# --- TensorRT : son zip, dont le dossier racine porte la version (TensorRT-11.5.0.63). ---
 $TrtZip = Join-Path $Downloads (Split-Path $TrtUrl -Leaf)
 if (-not (Test-Path $TrtZip)) { Invoke-WebRequest -Uri $TrtUrl -OutFile $TrtZip -UseBasicParsing }
 $TrtSha = (Get-FileHash $TrtZip -Algorithm SHA256).Hash.ToLower()
