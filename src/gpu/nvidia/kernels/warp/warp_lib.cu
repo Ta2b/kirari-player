@@ -4,8 +4,8 @@
 #include <cstdint>
 #include <cuda_fp16.h>
 
-#include "gpu/nvidia/warp_lib.cuh"
-#include "gpu/nvidia/warp_lib.h"
+#include "gpu/nvidia/kernels/warp/warp_lib.cuh"
+#include "gpu/nvidia/kernels/warp/warp_lib.h"
 
 namespace kirari::gpu::cuda {
 namespace {

@@ -47,7 +47,7 @@ struct WarpBlendParams {
   const float* pose_field = nullptr;
   void* out = nullptr;  // 1 × 3 × height × width, FP16
   // Non nul : la sortie va dans ce slot RGBA16 UNORM du ring (width × height), au code que
-  // write_rgba16 écrirait de out, et out n'est pas écrit (étude 1, P4).
+  // write_rgba16 écrirait de out, et out n'est pas écrit.
   RingSurface surface{};  // emplacement de l'anneau (ring_surface.h) ; object 0 : aucun
 };
 
