@@ -174,7 +174,7 @@ jobs:
   # Le lecteur entier avec le compilateur d'Arch (B28-11) : le cœur seul ne voyait pas les avertissements que le
   # GCC d'Arch ajoute dans src/app, src/render ou src/media, et le `cmake --build` de CachyOS échouait là où la CI
   # restait verte. Vulkan logiciel sous Xvfb pour les tests. Comme la tâche du cœur : bloque, sauf dérogation. Étendue
-  # complète seulement : sans cache de dépendances dans son conteneur, elle prend 28 min, la plus longue.
+  # complète seulement.
   arch-player:
     name: Lecteur (GCC d'Arch)
     if: inputs.complete && inputs.lecteur_linux
@@ -198,10 +198,33 @@ jobs:
         with:
           persist-credentials: false
       - run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
-      - run: gcc --version | head -n 1
+      - id: gcc
+        run: |
+          gcc --version | head -n 1
+          echo "version=$(gcc -dumpfullversion)" >> "$GITHUB_OUTPUT"
+      # Les dépendances construites et ccache en cache, comme les tâches d'Ubuntu : sans eux la tâche les reconstruisait
+      # à chaque lancement (11 min de dépendances au lancement 46720185361). La clé porte la version de GCC : Arch
+      # avance en continu, et un préfixe construit par un autre compilateur se reconstruit.
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ env.KIRARI_DEPS_PREFIX }}
+          key: deps-arch-player-gcc-${{ steps.gcc.outputs.version }}-${{ hashFiles('tools/deps/linux-from-source.sh', 'ports/libplacebo/*.patch', 'ports/libass/*.patch') }}
+          restore-keys: deps-arch-player-gcc-${{ steps.gcc.outputs.version }}-
+      - id: ccache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ env.CCACHE_DIR }}
+          key: ccache-arch-player-${{ steps.gcc.outputs.version }}-${{ github.sha }}
+          restore-keys: ccache-arch-player-${{ steps.gcc.outputs.version }}-
       - run: tools/deps/linux-from-source.sh "$KIRARI_DEPS_PREFIX" /tmp/deps-src
       - run: cmake --preset linux-prefix
       - run: cmake --build --preset linux-prefix
+      - name: Sauver le cache de compilation (main)
+        if: always() && github.ref == 'refs/heads/main' && steps.ccache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: ${{ env.CCACHE_DIR }}
+          key: ${{ steps.ccache.outputs.cache-primary-key }}
       - run: xvfb-run -a ctest --preset linux-prefix -j 3 --output-junit "$GITHUB_WORKSPACE/junit.xml"
       - name: Tests sautés
         run: tools/ci/check-skips.sh "$GITHUB_WORKSPACE/junit.xml" arch-player
