@@ -1,6 +1,6 @@
 // La variante mouvement de RIFE sur des graphes écrits à la main : le flot final est le candidat
 // que seul le Reshape du warp final consomme, quel que soit son nom ; un ensemble n'en a pas.
-#include "app/play/chain/plan/motion_model.h"
+#include "app/play/engines/motion_model.h"
 
 #include <cstddef>
 #include <cstdint>

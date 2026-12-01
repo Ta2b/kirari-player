@@ -17,7 +17,7 @@
 #include <string>
 #include <vector>
 
-#include "app/play/bench/calibrated_chain.h"
+#include "app/play/chain/plan/calibrated_chain.h"
 #include "app/play/chain/plan/chain_shape.h"
 #include "app/play/chain/plan/precision.h"
 #include "app/play/session/input.h"

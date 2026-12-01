@@ -1,5 +1,5 @@
 // La variante mouvement de RIFE et la lecture de son entrée ; le contrat est dans motion_model.h.
-#include "app/play/chain/plan/motion_model.h"
+#include "app/play/engines/motion_model.h"
 
 #include <algorithm>
 #include <array>

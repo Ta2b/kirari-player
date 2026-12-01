@@ -10,9 +10,9 @@
 
 #include "app/play/chain/plan/auto_config.h"
 #include "app/play/chain/plan/fused_choice.h"
-#include "app/play/chain/plan/motion_model.h"
 #include "app/play/chain/plan/source_fit.h"
 #include "app/play/engines/drba_model.h"
+#include "app/play/engines/motion_model.h"
 #include "app/play/i18n/i18n.h"
 #include "app/play/player/model_lookup.h"
 #include "app/play/player/problem_report.h"
