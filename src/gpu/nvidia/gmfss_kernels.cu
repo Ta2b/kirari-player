@@ -1,7 +1,7 @@
 // Noyaux du softmax splatting de GMFSS (voir gmfss_kernels.h) ; référence kernels/ref/gmfss.cpp. Un lot :
 // gridDim.z est le travail, chaque bloc une tuile 16 × 16 de sa source ; les tuiles hors d'un travail plus
 // petit que le plus grand sortent aussitôt. Les lectures (mouvement sur une autre grille, splat tiré,
-// composition) passent par la bibliothèque de warp (warp_lib.cuh) : une prise bornée par point, partagée par
+// composition) passent par la bibliothèque de warp (warp.cuh) : une prise bornée par point, partagée par
 // tous les plans qu'il lit.
 #include <cstdint>
 #include <cstdlib>
@@ -10,7 +10,7 @@
 
 #include "gpu/nvidia/gmfss_kernels.h"
 #include "gpu/nvidia/io/pixel_kernels.cuh"
-#include "gpu/nvidia/kernels/warp/warp_lib.cuh"
+#include "gpu/nvidia/kernels/warp/warp.cuh"
 #include "kernels/spec/gmfss.h"
 
 namespace kirari::gpu::cuda {
@@ -511,7 +511,7 @@ __global__ void __launch_bounds__(kPixelThreads) pull(PullParams p) {
   const std::size_t plane = static_cast<std::size_t>(p.width) * static_cast<std::size_t>(p.height);
   const std::size_t i = at(x, y, p.width);
   const auto* flow = static_cast<const __half*>(p.flow);
-  // Catmull-Rom de warp_lib (spec/warp.h, RifeWarp::CatmullRom) : une prise pour tous les plans.
+  // Catmull-Rom de warp.cuh (spec/warp.h, RifeWarp::CatmullRom) : une prise pour tous les plans.
   const warp::Bounds bounds{0, 0, p.width, p.height};
   const warp::Tap tap =
       warp::tap_at(x, y, -p.s * __half2float(flow[i]), -p.s * __half2float(flow[plane + i]), bounds);

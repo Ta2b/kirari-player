@@ -9,7 +9,7 @@ c'est une dispersion (chaque source ajoute à quatre cibles), pas une lecture.
 
 ## Les pièces
 
-- `src/gpu/nvidia/kernels/warp/warp_lib.cuh` : les briques de périphérique.
+- `src/gpu/nvidia/kernels/warp/warp.cuh` : les briques de périphérique.
   - La prise : position `x + flot` en FP32 (`__fadd_rn`, la grille de A03-20), bornée à une fenêtre, lue en
     bilinéaire ou en Catmull-Rom borné (C50-08).
   - Le flot à toute échelle : un tenseur grossier agrandi en bilinéaire demi-pixel (le Resize de RIFE), évalué aux
@@ -19,7 +19,7 @@ c'est une dispersion (chaque source ajoute à quatre cibles), pas une lecture.
     tenseur est rangé par pixel (HWC8).
   - La réduction aux points d'échantillonnage : les 2 × 2 points `d x + d/2 − 1 + {0, 1}` portés par quatre fils
     voisins, sommés par `sum_quad` (échange de registres).
-- `src/gpu/nvidia/kernels/warp/warp_lib.h` : `launch_warp_planes`, le warp générique. 1 à 16 plans FP16 ; flot tensoriel
+- `src/gpu/nvidia/kernels/warp/warp.h` : `launch_warp_planes`, le warp générique. 1 à 16 plans FP16 ; flot tensoriel
   (en plans ou par point, canal de départ au choix, échelle et gain : une sortie de RIFE, un flot NVOF en grille 4,
   un flot vers un autre instant) ou mouvement affine (caméra) ; confiance facultative sur la grille du flot, avec
   image de repli `c · warp + (1 − c) · repli` et sortie de la confiance ; réduction d ; sortie en plans ou par

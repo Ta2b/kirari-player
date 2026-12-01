@@ -1,4 +1,4 @@
-// Mouvement d'ensemble du warp sous TensorRT (pan_global et warp_pixel de warp_kernels.cu) contre
+// Mouvement d'ensemble du warp sous TensorRT (pan_global et warp_pixel de warp.cu) contre
 // kernels/ref. Sans GPU NVIDIA, le test se SKIP.
 #include <algorithm>
 #include <cmath>

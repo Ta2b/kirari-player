@@ -33,7 +33,7 @@ inconnue (0) ne change rien.
 | Auto, limite d'i/s | L'Auto vise les instants de présentation, avec répétition possible sous charge (un seul mode depuis le 1er décembre 2026 : l'ancien Stable à paliers est retiré). La limite borne sa cadence. Une lecture à facteur fixe (ligne de commande) affiche ce facteur ; la ligne « Mode » ramène à l'Auto. |
 | Couper si la carte ne suit pas | Garde d'Instantané. Après une coupure, un changement de plafond ou d'un réglage direct qui change le nombre de passes permet un nouvel essai. Les coupes de scène et dessins tenus sont exclus du compte. |
 | Cadence (Stable, Maximale) | En Auto, sur écran à fréquence fixe. Stable (défaut) arrondit l'écart entre deux images à un nombre entier de rafraîchissements, avec une hystérésis : une carte qui ne tient pas chaque rafraîchissement montre chaque image deux fois (82 i/s réguliers à 165 Hz) au lieu d'une suite irrégulière de 6 et de 12 ms. Maximale garde le pas moyen du GPU. Sans effet tant que l'écart tient dans une période, ni en VRR. En direct ; `[interpolation] steady_pacing`, Stable quand la clé manque (`core/free_grid.h`, mesure du 1er décembre 2026 avec TemporalFix). |
-| Instant des poses au flot | Avec « Garder les poses », l'instant réglé de chaque pose se calcule une fois par point du mouvement puis le warp l'interpole, au lieu d'être recalculé à chaque pixel 4K : −0,28 ms par warp sur RTX 4070 Ti, image à 65,5 dB au pire de l'ancien calcul (mouvement rapide, tenues, générique). Par défaut, hors du menu ; `[experimental] pose_field = false` ou `--no-pose-field` reprend l'ancien calcul. NVIDIA (`warp_kernels.cu`, `launch_pose_field`). |
+| Instant des poses au flot | Avec « Garder les poses », l'instant réglé de chaque pose se calcule une fois par point du mouvement puis le warp l'interpole, au lieu d'être recalculé à chaque pixel 4K : −0,28 ms par warp sur RTX 4070 Ti, image à 65,5 dB au pire de l'ancien calcul (mouvement rapide, tenues, générique). Par défaut, hors du menu ; `[experimental] pose_field = false` ou `--no-pose-field` reprend l'ancien calcul. NVIDIA (`warp.cu`, `launch_pose_field`). |
 | Garder les poses, lisser les dessins tenus | Choix de rythme. Le lissage des tenues remplace la conservation des poses et lit plusieurs images en avance. |
 | Catmull-Rom | Choix de rendu des traits et coût du warp. La variante CUDA qui partage les prises se juge à mêmes valeurs FP16. |
 | Panoramiques lents stables | Correction des petits déplacements avec le warp standard RIFE ou DistilDRBA Mouvement. Le warp RIFE qui conserve les poses reste indépendant. La case recharge les deux moteurs concernés. |
@@ -101,7 +101,7 @@ position bornée à l'image, les points du bord répétés et la valeur bornée 
   son warp dans le graphe et l'ignore.
 - Deux endroits portent le warp final, selon la chaîne :
   - la variante mouvement du fusionné (le défaut de la lecture) : l'étage de warp, `warp_blend.comp` (Vulkan) et
-    `warp_kernels.cu` (TensorRT ; toujours en lecture exacte, même sur le chemin à texture) ;
+    `warp.cu` (TensorRT ; toujours en lecture exacte, même sur le chemin à texture) ;
   - la variante image du fusionné : le noyau de fin, sortie `image-cubic` du manifeste `.rifefused`
     (`RifeFusedOutput::ImageCubic`, `src/prepare/rife_split.h`), un moteur de clé distincte.
 - L'export rejoue la même chaîne et suit l'option.
@@ -195,7 +195,7 @@ pas sans son accord.
 Case « Panoramiques lents stables » (Vidéo > Interpolation ; `[interpolation] pan_lock` de `play.toml`),
 **décochée par défaut** tant qu'elle n'a pas été vérifiée à l'écran sur la RTX ; RIFE et DistilDRBA (variante
 mouvement), recharge la chaîne. Contrat : `src/kernels/spec/warp_pan.h` ; référence `src/kernels/ref/warp_pan.cpp` et `ref/warp.cpp` ;
-GLSL `pan_global.comp` et `warp_blend.glsl` ; CUDA `warp_kernels.cu` (`pan_global`, `warp_pixel`).
+GLSL `pan_global.comp` et `warp_blend.glsl` ; CUDA `warp.cu` (`pan_global`, `warp_pixel`).
 
 Au warp de la variante mouvement, une petite passe (un seul groupe de 16 × 16) estime la translation de la paire
 par Lucas-Kanade sur la luma (32 × 32 points, 3 itérations, au centième de pixel), dans un tampon de 3 flottants
@@ -411,7 +411,7 @@ en E/S NHWC dans l'ONNX même, pour un trtexec qui refuserait `--inputIOFormats`
 ## Warp du backend TensorRT : lecture exacte
 
 Sous TensorRT, le warp et le mélange des images intermédiaires lisent les images, le flot et le masque
-exactement (`warp_blend`, `src/gpu/nvidia/kernels/warp/warp_kernels.cu` : quatre chargements et poids en float).
+exactement (`warp_blend`, `src/gpu/nvidia/kernels/warp/warp.cu` : quatre chargements et poids en float).
 La lecture par le filtre bilinéaire de la texture (`--filtered-warp`, fraction sur 8 bits, jusqu'à un
 demi-niveau 8 bits d'écart sur un trait net) et les fenêtres de L2 persistant (`--warp-l2`, `--l2-keep`) sont
 retirées le 1er décembre 2026 (ADR 0017) : trois essais jamais devenus le défaut. Le seul mesuré, `--warp-l2`
@@ -422,7 +422,7 @@ retirées le 1er décembre 2026 (ADR 0017) : trois essais jamais devenus le déf
 
 Chaque pixel de la sortie lit le flot à quelques points seulement, mais canal par canal : avec les poses gardées
 (le défaut), 41 lectures bilinéaires de quatre chargements, dont les quatre canaux en (u, v) relus à chaque
-itération de `pose_time_at`. `Exact::sample_n` (`bilinear.cuh`) lit les canaux d'un même point en une fois
+itération de `pose_time_at`. `Exact::sample_n` (`warp.cuh`) lit les canaux d'un même point en une fois
 (position, voisins et poids calculés une fois) et le flot en (u, v) se lit une seule fois par pixel : 33 lectures
 au lieu de 41, résultat identique au bit près (mêmes opérations dans le même ordre). Le gain dépend de ce que
 nvcc regroupait déjà. Mesuré par nsys sur la RTX 4070 Ti (×8 en 4K) : médiane de warp_blend de 529 à 440 µs
