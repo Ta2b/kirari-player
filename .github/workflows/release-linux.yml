@@ -44,6 +44,7 @@ on:
 permissions:
   contents: read
   actions: read  # release-guard.yml lit les exécutions de ci.yml
+  packages: read  # rules.yml tourne dans l'image de la CI (ghcr.io)
 
 # Une seule construction par étiquette (ou branche), commune à la poussée et au lancement à la main (A28-15). Une
 # étiquette n'est jamais annulée en cours : deux constructions ne se remplacent pas l'une l'autre à moitié.

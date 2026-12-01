@@ -61,6 +61,7 @@ on:
 # Lecture seule : rien ici n'écrit dans le dépôt (P1.20).
 permissions:
   contents: read
+  packages: read  # l'image des tâches Linux (tools/ci/image), sur ghcr.io
 
 # Une branche ne garde que son dernier lancement ; sur main, chaque commit lancé est testé jusqu'au bout (P1.35) :
 # la garde de release exige ci.yml vert sur le commit de l'étiquette.
@@ -99,14 +100,20 @@ jobs:
     env:
       CC: ${{ matrix.cc }}
       CXX: ${{ matrix.cxx }}
+    # Les paquets Ubuntu, les compilateurs et meson viennent de l'image (tools/ci/image/Dockerfile, ci-image.yml).
+    container:
+      image: ghcr.io/ta2b/kirari-ci:15f7b57b3abf
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ secrets.GITHUB_TOKEN }}
+    # Dans un conteneur, une étape sans shell nommé tourne sous sh ; nos étapes sont écrites pour bash.
+    defaults:
+      run:
+        shell: bash
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
-      - name: Paquets système
-        run: |
-          source tools/release/versions.env
-          tools/ci/apt-install.sh --no-install-recommends $APT_BUILD $APT_COMPILERS ccache
       # Un script de dépendances modifié restaure le préfixe précédent : ses marqueurs signés ne
       # font rebâtir que les dépendances dont la version ou les options ont changé.
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -223,6 +230,16 @@ jobs:
       CC: gcc-13
       CXX: g++-13
       KIRARI_TEST_VULKAN_VALIDATION: ${{ matrix.validation }}
+    # Les paquets Ubuntu, les compilateurs et meson viennent de l'image (tools/ci/image/Dockerfile, ci-image.yml).
+    container:
+      image: ghcr.io/ta2b/kirari-ci:15f7b57b3abf
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ secrets.GITHUB_TOKEN }}
+    # Dans un conteneur, une étape sans shell nommé tourne sous sh ; nos étapes sont écrites pour bash.
+    defaults:
+      run:
+        shell: bash
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -231,13 +248,6 @@ jobs:
           # 0 est faux dans une expression GitHub, « tidy && 0 || 1 » valait toujours 1 et origin/main n'existait pas
           # (B28-05).
           fetch-depth: ${{ matrix.tidy && '0' || '1' }}
-      # clang et clang-tidy (plusieurs centaines de Mo avec LLVM) ne servent qu'à la tâche
-      # analysée ; clang-format reste à rules.yml. ccache : la construction repart du cache.
-      - name: Paquets système
-        run: |
-          source tools/release/versions.env
-          tools/ci/apt-install.sh $APT_BUILD $APT_PLAYER $APT_TESTS ccache ${{ matrix.tidy && 'clang-20 clang-tidy-20' || '' }}
-          pip install --user --require-hashes -r tools/ci/requirements/meson.txt
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ env.KIRARI_DEPS_PREFIX }}
@@ -289,7 +299,7 @@ jobs:
       - name: Moteurs fusionnés sur les modèles livrés
         if: matrix.name == 'lavapipe' && inputs.complete
         run: |
-          sudo apt-get install -y -qq --no-install-recommends p7zip-full
+          apt-get update -qq && apt-get install -y -qq --no-install-recommends p7zip-full
           tools/release/fetch-models.sh "$HOME/kirari/models"
           # Sans modèle, les tests se sauteraient en silence : leur présence se vérifie ici.
           for model in rife_v4.26.onnx rife_v4.25.onnx rife_v4.22_lite.onnx rife_v4.25_lite.onnx distil_drba_v2_lite.onnx \
@@ -617,15 +627,20 @@ jobs:
     if: inputs.complete && inputs.lecteur_linux
     runs-on: ubuntu-24.04
     timeout-minutes: 90
+    # Les paquets Ubuntu, les compilateurs et meson viennent de l'image (tools/ci/image/Dockerfile, ci-image.yml).
+    container:
+      image: ghcr.io/ta2b/kirari-ci:15f7b57b3abf
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ secrets.GITHUB_TOKEN }}
+    # Dans un conteneur, une étape sans shell nommé tourne sous sh ; nos étapes sont écrites pour bash.
+    defaults:
+      run:
+        shell: bash
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
-      - name: Paquets système
-        run: |
-          source tools/release/versions.env
-          tools/ci/apt-install.sh $APT_BUILD $APT_PLAYER ccache clang-20 libclang-rt-20-dev
-          pip install --user --require-hashes -r tools/ci/requirements/meson.txt
       # Les dépendances du lecteur sous gcc-13 : des bibliothèques C ou à l'ABI de libstdc++, que clang lie.
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:

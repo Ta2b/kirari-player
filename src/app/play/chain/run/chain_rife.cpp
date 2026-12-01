@@ -8,8 +8,8 @@
 #include <string>
 #include <utility>
 
-#include "app/play/chain/plan/motion_model.h"
 #include "app/play/chain/plan/fused_choice.h"
+#include "app/play/chain/plan/motion_model.h"
 #include "app/play/chain/run/chain_setup.h"
 #include "app/play/i18n/i18n.h"
 #include "app/play/settings/paths.h"
