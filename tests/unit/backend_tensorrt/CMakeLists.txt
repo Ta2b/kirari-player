@@ -27,7 +27,7 @@ add_executable(kirari_backend_tensorrt_tests backend_fixture.cpp backend_motion_
   ingest_chroma_test.cpp rife_fused_encode_test.cpp rife_fused_test.cpp span_derive_test.cpp span_fp8_test.cpp tfix_fused_test.cpp warp_lib_test.cpp
   ${kirari_trt_dir}/gpu_timing.cpp ${kirari_trt_dir}/host_upload.cpp ${kirari_trt_dir}/shared_activations.cpp)
 target_link_libraries(kirari_backend_tensorrt_tests PRIVATE
-  kirari::gpu kirari::gpu_ir kirari::gpu_span_fp8 kirari::gpu_span_fp8_onnx kirari::kernels kirari::media kirari::prepare kirari::core_log kirari_backend_tensorrt_kernels kirari::dep::cudart ${CMAKE_DL_LIBS} Catch2::Catch2WithMain)
+  kirari::gpu kirari::lower kirari::gpu_span_fp8 kirari::gpu_span_fp8_onnx kirari::kernels kirari::media kirari::prepare kirari::core_log kirari_backend_tensorrt_kernels kirari::dep::cudart ${CMAKE_DL_LIBS} Catch2::Catch2WithMain)
 target_compile_definitions(kirari_backend_tensorrt_tests PRIVATE
   KIRARI_BACKEND_TENSORRT="$<TARGET_FILE:kirari_backend_tensorrt>"
   KIRARI_TEST_CACHE_DIR="${CMAKE_CURRENT_BINARY_DIR}/engines"

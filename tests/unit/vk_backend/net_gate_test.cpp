@@ -14,12 +14,12 @@
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
-#include "../gpu_ir/onnx_builder.h"
-#include "gpu/ir/import.h"
-#include "gpu/ir/passes.h"
-#include "gpu/ir/shape.h"
+#include "../lower/onnx_builder.h"
 #include "gpu/vulkan/backend/net_autotune.h"
 #include "gpu/vulkan/backend/net_lower.h"
+#include "lower/import.h"
+#include "lower/passes.h"
+#include "lower/shape.h"
 #include "net_rig.h"
 #include "test_models.h"
 
@@ -225,7 +225,7 @@ namespace {
 // Un Conv 3×3 en float dont les poids débordent le float32 : sa sortie est infinie, jumeau et référence
 // compris.
 ir::Graph overflowing_graph() {
-  using namespace kirari::gpu::ir::test;
+  using namespace kirari::lower::test;
   ModelBuilder m;
   m.input("x", {1, 4, 8, 8})
       .weight("w", {4, 4, 3, 3}, std::vector<float>(4 * 4 * 3 * 3, 3.0e38F))

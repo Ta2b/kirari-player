@@ -15,15 +15,15 @@
 
 #include <catch2/catch_test_macros.hpp>
 
-#include "gpu/ir/fp8_weights.h"
-#include "gpu/ir/import.h"
-#include "gpu/ir/interpreter.h"
-#include "gpu/ir/passes.h"
-#include "gpu/ir/shape.h"
 #include "gpu/span_fp8/derive.h"
 #include "gpu/span_fp8/forward.h"
 #include "gpu/span_fp8/metrics.h"
 #include "kernels/ref/half.h"
+#include "lower/fp8_weights.h"
+#include "lower/import.h"
+#include "lower/interpreter.h"
+#include "lower/passes.h"
+#include "lower/shape.h"
 
 namespace kirari::gpu::span_fp8 {
 namespace {

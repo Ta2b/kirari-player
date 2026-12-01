@@ -1,5 +1,5 @@
 # Tests du backend Vulkan sur l'appareil Vulkan du système (la RTX sur le PC de référence,
-# lavapipe en CI) : chaque opération du moteur de réseaux contre l'interpréteur de gpu_ir,
+# lavapipe en CI) : chaque opération du moteur de réseaux contre l'interpréteur de lower,
 # graphes façon SPAN et RIFE, artefacts, enregistrements rejoués, KernelOps contre kernels/ref,
 # familles de GPU, autotuner, chargement de la bibliothèque avec la bonne et une mauvaise ABI.
 # Sans Vulkan, les tests qui en ont besoin sont sautés avec leur raison.
@@ -47,7 +47,7 @@ kirari_add_unit_tests(vk_backend
     test_models.cpp
     vendor_runtime_test.cpp
   # core : le SHA-256 du vrai modèle des références (core/model_index.h).
-  DEPS kirari::gpu_ir kirari::gpu_span_fp8_onnx kirari::kernels kirari::core kirari::prepare ${CMAKE_DL_LIBS}
+  DEPS kirari::lower kirari::gpu_span_fp8_onnx kirari::kernels kirari::core kirari::prepare ${CMAKE_DL_LIBS}
   MAIN kirari_test_vulkan)
 
 # Sorties de référence par modèle (vendor_runtime_test.cpp) : enregistrées sous le dossier du

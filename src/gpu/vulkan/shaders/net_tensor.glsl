@@ -1,7 +1,7 @@
-// Tenseurs des réseaux exécutés par le moteur Vulkan (gpu_ir) : rangement, lecture et écriture.
+// Tenseurs des réseaux exécutés par le moteur Vulkan (lower) : rangement, lecture et écriture.
 //
 // Un tenseur est vu en rang 4 (n, c, h, w), les rangs plus petits alignés à droite. Deux
-// dispositions, celles de gpu/ir/ir.h : 0 Nchw (ordre ligne), 1 Nhwc16 (canaux en dernier, leur
+// dispositions, celles de lower/ir.h : 0 Nchw (ordre ligne), 1 Nhwc16 (canaux en dernier, leur
 // nombre arrondi à cp, multiple de 16). Dans la variante « _f16 » (KIRARI_NET_F16), chaque tampon est
 // lié deux fois au même binding, en float et en float16_t, et une constante de spécialisation par
 // tenseur dit lequel lire : 0 float, 1 float16. Le calcul se fait en float.

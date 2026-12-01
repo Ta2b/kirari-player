@@ -7,7 +7,7 @@
 #include <vector>
 
 #include "core/utf8_path.h"
-#include "gpu/ir/import.h"
+#include "lower/import.h"
 
 namespace kirari::gpu::vk::net {
 

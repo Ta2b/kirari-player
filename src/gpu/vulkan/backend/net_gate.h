@@ -24,12 +24,12 @@
 
 #include "core/types.h"
 #include "gpu/backend.h"
-#include "gpu/ir/ir.h"
 #include "gpu/vulkan/backend/net_autotune.h"
 #include "gpu/vulkan/backend/net_program.h"
 #include "gpu/vulkan/compute/context.h"
 #include "gpu/vulkan/compute/memory.h"
 #include "gpu/vulkan/compute/pipeline.h"
+#include "lower/ir.h"
 
 namespace kirari::gpu::vk::net {
 

@@ -1,5 +1,5 @@
 // Référence indépendante des tests des moteurs fusionnés (A45-11) : le modèle entier joué par l'interpréteur
-// de gpu_ir, en float, sans aucun noyau Vulkan. Le réseau entier sous Vulkan partage ses noyaux et ses
+// de lower, en float, sans aucun noyau Vulkan. Le réseau entier sous Vulkan partage ses noyaux et ses
 // choix de précision avec le moteur fusionné : une erreur commune aux deux ne se verrait pas contre lui.
 #pragma once
 
@@ -13,12 +13,12 @@
 
 #include <catch2/catch_test_macros.hpp>
 
-#include "gpu/ir/graph.h"
-#include "gpu/ir/import.h"
-#include "gpu/ir/interpreter.h"
-#include "gpu/ir/shape.h"
 #include "kernels/image.h"
 #include "kernels/ref/half.h"
+#include "lower/graph.h"
+#include "lower/import.h"
+#include "lower/interpreter.h"
+#include "lower/shape.h"
 
 namespace kirari::gpu::vk::test {
 

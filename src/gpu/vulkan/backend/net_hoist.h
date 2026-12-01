@@ -12,7 +12,7 @@
 // tenseur, sortie d'un noyau), sans être déplacée.
 #pragma once
 
-#include "gpu/ir/ir.h"
+#include "lower/ir.h"
 
 namespace kirari::gpu::vk::net {
 

@@ -1,7 +1,7 @@
 #version 450
 // Resize de H et W, nearest ou linéaire, modes de coordonnées half_pixel, pytorch_half_pixel,
 // align_corners et asymmetric. Les formules et leur ordre sont ceux de l'interpréteur
-// (gpu/ir/op_sample.cpp : original_coordinate, nearest_index, linear_taps) ; « precise »
+// (lower/op_sample.cpp : original_coordinate, nearest_index, linear_taps) ; « precise »
 // interdit les FMA qui déplaceraient un arrondi.
 #extension GL_GOOGLE_include_directive : require
 #include "net_tensor.glsl"

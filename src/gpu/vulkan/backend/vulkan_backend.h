@@ -1,6 +1,6 @@
 // Backend Vulkan (gpu/backend.h, ABI 3) : l'appareil de rendu adopté tel quel (mêmes VkDevice et
 // VkImage que libplacebo, aucune interop) ou, sans appareil fourni, un appareil créé (outils,
-// banc, tests) ; les noyaux de la chaîne (kernel_ops.h) ; les réseaux de gpu_ir construits en
+// banc, tests) ; les noyaux de la chaîne (kernel_ops.h) ; les réseaux de lower construits en
 // artefacts dans le dossier de cache, chargés, puis rejoués sur la file du backend.
 //
 // Bibliothèque statique : kirari_backend_vulkan (entry.cpp) l'enveloppe dans les points d'entrée

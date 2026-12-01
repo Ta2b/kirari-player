@@ -9,16 +9,16 @@
 
 #include "core/file_sync.h"
 #include "core/utf8_path.h"
-#include "gpu/ir/graph.h"
-#include "gpu/ir/import.h"
-#include "gpu/ir/ops.h"
-#include "gpu/ir/passes.h"
-#include "gpu/ir/shape.h"
 #include "gpu/vulkan/backend/net_hoist.h"
 #include "gpu/vulkan/backend/net_lower.h"
 #include "gpu/vulkan/backend/net_span8.h"
 #include "kernels/spec/rife.h"
 #include "kirari_vk_backend_spirv.h"
+#include "lower/graph.h"
+#include "lower/import.h"
+#include "lower/ops.h"
+#include "lower/passes.h"
+#include "lower/shape.h"
 
 namespace kirari::gpu::vk::net {
 namespace {

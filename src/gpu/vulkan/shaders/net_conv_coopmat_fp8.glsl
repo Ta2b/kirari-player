@@ -7,10 +7,10 @@
 // BM pixels, nuls hors de l'image et au-delà de cin) copiée en mémoire partagée, en double tampon,
 // une barrière par étape ; B (KC × Np octets) lue dans le tampon ou copiée aussi (SHARED_B).
 // A : les canaux float16 de l'image divisés par IN_Q puis encodés en E4M3 à la copie (e4m3_bits,
-// le même arrondi que gpu/ir/fp8.h) ; produits en E4M3, sommes en float. L'épilogue multiplie la
+// le même arrondi que lower/fp8.h) ; produits en E4M3, sommes en float. L'épilogue multiplie la
 // somme par IN_Q × échelle du canal (rangée à la suite des biais : bias.v[NP + canal]), puis suit
 // l'ordre de l'IR : biais, arrondi de sortie (OUT_Q), résiduel, activation, porte de SPAN. Entrée
-// float16 en Nhwc16 exigée. Référence : gpu/ir/op_window.cpp (eval_conv).
+// float16 en Nhwc16 exigée. Référence : lower/op_window.cpp (eval_conv).
 #extension GL_KHR_cooperative_matrix : require
 #extension GL_KHR_memory_scope_semantics : require
 #extension GL_KHR_shader_subgroup_basic : require
@@ -88,7 +88,7 @@ shared uvec4 tile_b[2u * BBUF];
 shared float tile_c[SUBGROUPS * 256u];
 
 // Octet E4M3 (variante « fn », saturant à 448, arrondi au plus proche pair) de v ; le même calcul
-// que float_to_e4m3 de gpu/ir/fp8.h.
+// que float_to_e4m3 de lower/fp8.h.
 uint e4m3_bits(float v) {
   if (isnan(v)) return 0x7Fu;
   uint sign = (floatBitsToUint(v) >> 24u) & 0x80u;

@@ -4,11 +4,11 @@
 #include <utility>
 #include <variant>
 
-#include "gpu/ir/fp8_weights.h"
 #include "gpu/vulkan/backend/net_lower_detail.h"
 #include "gpu/vulkan/backend/net_params.h"
 #include "gpu/vulkan/backend/net_weights.h"
 #include "kirari_vk_backend_spirv.h"
+#include "lower/fp8_weights.h"
 
 namespace kirari::gpu::vk::net::detail {
 namespace {

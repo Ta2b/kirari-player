@@ -14,7 +14,6 @@
 #include <vector>
 
 #include "core/utf8_path.h"
-#include "gpu/ir/graph.h"
 #include "gpu/vulkan/backend/drba_fused_engine.h"
 #include "gpu/vulkan/backend/family.h"
 #include "gpu/vulkan/backend/host_tensor.h"
@@ -26,6 +25,7 @@
 #include "gpu/vulkan/backend/rife_fused_engine.h"
 #include "gpu/vulkan/backend/vulkan_backend_detail.h"
 #include "gpu/vulkan/compute/buffer.h"
+#include "lower/graph.h"
 #include "prepare/drba_split.h"
 #include "prepare/rife_split.h"
 

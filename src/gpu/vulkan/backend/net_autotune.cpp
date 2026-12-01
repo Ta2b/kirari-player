@@ -17,7 +17,6 @@
 #include <variant>
 #include <vector>
 
-#include "gpu/ir/graph.h"
 #include "gpu/vulkan/backend/net_artifact.h"
 #include "gpu/vulkan/backend/net_build.h"
 #include "gpu/vulkan/backend/net_lower.h"
@@ -27,6 +26,7 @@
 #include "gpu/vulkan/compute/recording.h"
 #include "kernels/ref/half.h"
 #include "kirari_vk_backend_spirv.h"
+#include "lower/graph.h"
 
 namespace kirari::gpu::vk::net {
 namespace {

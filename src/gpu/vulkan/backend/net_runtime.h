@@ -140,7 +140,7 @@ void discard_artifact(const std::filesystem::path& artifact);
 std::expected<void, Refusal> copy_converted(const std::byte* from, TensorType from_type, std::byte* to,
                                             TensorType to_type, std::size_t count);
 
-// Les noms de l'interface d'un fichier ONNX, lus par gpu_ir.
+// Les noms de l'interface d'un fichier ONNX, lus par lower.
 std::expected<IoNames, Refusal> onnx_io_names(const std::filesystem::path& onnx);
 
 // Les dimensions symboliques des entrées d'un fichier ONNX fixées par ces formes : (symbole,

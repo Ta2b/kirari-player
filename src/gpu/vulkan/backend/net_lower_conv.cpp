@@ -8,14 +8,14 @@
 #include <optional>
 #include <variant>
 
-#include "gpu/ir/graph.h"
-#include "gpu/ir/ops.h"
 #include "gpu/vulkan/backend/net_conv_low_bit.h"
 #include "gpu/vulkan/backend/net_conv_m8.h"
 #include "gpu/vulkan/backend/net_lower.h"
 #include "gpu/vulkan/backend/net_lower_detail.h"
 #include "gpu/vulkan/backend/net_params.h"
 #include "gpu/vulkan/backend/net_weights.h"
+#include "lower/graph.h"
+#include "lower/ops.h"
 
 namespace kirari::gpu::vk::net {
 
