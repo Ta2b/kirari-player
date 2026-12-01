@@ -598,6 +598,11 @@ jobs:
           path: ${{ env.CCACHE_DIR }}
           key: ${{ steps.ccache.outputs.cache-primary-key }}
       - run: tools/ci/check-hardware-tests.sh build/linux-prefix-cuda
+      # La parité par nœud se lance sur un poste CUDA (ctest -L parite) ; sans carte, on vérifie qu'elle est
+      # enregistrée et que ses cas existent.
+      - run: |
+          test "$(ctest --test-dir build/linux-prefix-cuda -N -L parite | sed -n 's/^Total Tests: *//p')" -ge 1
+          build/linux-prefix-cuda/tests/unit/backend_tensorrt/kirari_backend_tensorrt_tests "[parite]" --list-tests
       # P5.8 : le backend TensorRT, que la tâche clang-tidy de Linux ne compile pas (ses .cpp ; nvcc garde les .cu).
       - name: clang-tidy sur le backend TensorRT
         env:

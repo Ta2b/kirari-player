@@ -18,6 +18,7 @@
 #include <catch2/generators/catch_generators.hpp>
 
 #include "../../support/span_fp8_synthetic.h"
+#include "../backend_tensorrt/node_parity.h"
 #include "gpu/cuda/backend/slice_kernels.h"
 #include "gpu/cuda/backend/span_fp8_net.h"
 #include "gpu/cuda/backend/span_fp8_ref.h"
@@ -346,6 +347,82 @@ TEST_CASE("SPAN FP8 : le réseau suit la référence FP16 sur des poids aléatoi
   const double snr_db = 10.0 * std::log10(signal / std::max(noise, 1e-30));
   INFO("SNR du FP8 contre la référence : " << snr_db << " dB");
   CHECK(snr_db >= 20.0);
+}
+
+// Parité par nœud (node_parity.h) : le SPAN FP16 natif, sommes en f16 puis en f32, directes puis Winograd,
+// contre la référence FP16 des convolutions CUTLASS, sur des poids aléatoires fixes et une image aléatoire.
+TEST_CASE("Parité : le SPAN FP16 natif suit la référence FP16", "[cuda][span_fp8][parite]") {
+  int device_count = 0;
+  cudaDeviceProp props{};
+  if (cudaGetDeviceCount(&device_count) != cudaSuccess || device_count == 0 ||
+      cudaGetDeviceProperties(&props, 0) != cudaSuccess ||
+      !SpanFp8Net::supported_fp16_device(props.major, props.minor))
+    SKIP("pas de GPU où le SPAN FP16 natif tourne");
+  constexpr int kHeight = 96, kWidth = 160;
+  span_fp8::Package package = span_fp8::testing::synthetic();
+  std::uint32_t state = 0x85EBCA6BU;
+  const auto next = [&state] {
+    state = state * 1664525U + 1013904223U;
+    return static_cast<float>(state >> 8U) / static_cast<float>(1U << 24U) - 0.5F;
+  };
+  const auto randomize = [&](span_fp8::Conv& conv, float spread) {
+    for (std::uint16_t& bits : conv.weights) {
+      const __half value = __float2half(next() * spread);
+      std::memcpy(&bits, &value, sizeof(bits));
+    }
+    for (float& bias : conv.bias) bias = next() * 0.05F;
+  };
+  randomize(package.first, 0.2F);
+  for (span_fp8::Block& block : package.blocks) {
+    for (span_fp8::Conv& conv : block.conv) randomize(conv, 0.14F);
+    randomize(block.attention, 0.4F);
+  }
+  randomize(package.concat, 0.2F);
+  randomize(package.pixel, 0.14F);
+  const std::size_t in_count = std::size_t{3} * kHeight * kWidth;
+  std::vector<__half> image(in_count);
+  for (std::size_t i = 0; i < in_count; ++i) image[i] = __float2half(next() + 0.5F);
+  DeviceBytes in(in_count * sizeof(__half));
+  REQUIRE(cudaMemcpy(in.data, image.data(), in_count * sizeof(__half), cudaMemcpyHostToDevice) ==
+          cudaSuccess);
+  const auto read = [&](const DeviceBytes& from) {
+    std::vector<__half> half(in_count * 4);
+    REQUIRE(cudaMemcpy(half.data(), from.data, half.size() * sizeof(__half), cudaMemcpyDeviceToHost) ==
+            cudaSuccess);
+    std::vector<double> out(half.size());
+    for (std::size_t i = 0; i < half.size(); ++i) out[i] = static_cast<double>(__half2float(half[i]));
+    return out;
+  };
+  SpanFp8Status status = SpanFp8Status::Ok;
+  std::string error;
+  DeviceBytes out_ref(in_count * 4 * sizeof(__half));
+  const std::unique_ptr<SpanFp8Reference> reference =
+      SpanFp8Reference::create(view(package), kHeight, kWidth, status, error);
+  REQUIRE(reference != nullptr);
+  REQUIRE(reference->run(nullptr, in.data, out_ref.data, true, error));
+  REQUIRE(cudaDeviceSynchronize() == cudaSuccess);
+  const std::vector<double> want = read(out_ref);
+  for (const SpanNativeSums sums : {SpanNativeSums::F16, SpanNativeSums::F32}) {
+    for (const SpanWinograd winograd : {SpanWinograd::Off, SpanWinograd::On}) {
+      if (sums == SpanNativeSums::F32 && winograd == SpanWinograd::On) continue;  // Winograd : sommes f16
+      SpanFp8Weights weights = view(package);
+      weights.fp16 = true;
+      weights.sums = sums;
+      weights.winograd = winograd;
+      const std::unique_ptr<SpanFp8Net> net = SpanFp8Net::create(weights, kHeight, kWidth, status, error);
+      INFO(error);
+      REQUIRE(net != nullptr);
+      DeviceBytes workspace(static_cast<std::size_t>(net->workspace_bytes()));
+      net->bind(workspace.data);
+      DeviceBytes out(in_count * 4 * sizeof(__half));
+      REQUIRE(net->launch(nullptr, in.data, out.data, error));
+      REQUIRE(cudaDeviceSynchronize() == cudaSuccess);
+      const std::string node = std::string("span.natif.") + (sums == SpanNativeSums::F32 ? "f32" : "f16") +
+                               (winograd == SpanWinograd::On ? ".winograd" : "");
+      test::check_node(node, read(out), want,
+                       sums == SpanNativeSums::F32 ? 1e-6 : 4e-5);  // mesuré 6,9e-8 et 3,6e-6
+    }
+  }
 }
 
 }  // namespace kirari::gpu::cuda

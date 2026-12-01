@@ -40,6 +40,7 @@ target_compile_definitions(kirari_backend_tensorrt_tests PRIVATE
   KIRARI_DRBA_MODEL_DIR="${KIRARI_DRBA_MODEL_DIR}"
   KIRARI_DRBA_IMAGE="${KIRARI_DRBA_IMAGE}"
   KIRARI_TFIX_MODEL_DIR="${KIRARI_TFIX_MODEL_DIR}"
+  KIRARI_PARITE_REPORT="${CMAKE_CURRENT_BINARY_DIR}/parite.tsv"
   KIRARI_SPAN_DERIVE_IMAGES="${KIRARI_SPAN_DERIVE_IMAGES}"
   KIRARI_SPAN_DERIVE_VIDEO="${KIRARI_SPAN_DERIVE_VIDEO}"
   KIRARI_SPAN_DERIVE_REJECT_IMAGES="${KIRARI_SPAN_DERIVE_REJECT_IMAGES}")
@@ -52,3 +53,12 @@ catch_discover_tests(kirari_backend_tensorrt_tests TEST_PREFIX "backend_tensorrt
 # `ctest -L nvidia` les lance tous avant un tag (voir tests/CMakeLists.txt). Sans modèle ni
 # image (variables CMake ci-dessus), un groupe se saute avec sa raison.
 kirari_add_hardware_tests(kirari_backend_tensorrt_tests nvidia 3600 rife_fused drba_fused tfix_fused span_derive span_derive_reject span_fp8)
+# La parité par nœud (node_parity.h) : chaque noyau natif contre sa référence, sous un seuil de NMSE, en un seul
+# lancement ; le rapport parite.tsv suit les marges. `ctest -L parite` sur un poste CUDA.
+if(KIRARI_HARDWARE_TESTS)
+  add_test(NAME "parite: noeuds natifs" COMMAND kirari_backend_tensorrt_tests "[parite]")
+  set_tests_properties("parite: noeuds natifs" PROPERTIES LABELS "nvidia;parite" TIMEOUT 3600 RUN_SERIAL TRUE)
+  if(NOT KIRARI_HARDWARE_TESTS_STRICT)
+    set_tests_properties("parite: noeuds natifs" PROPERTIES SKIP_RETURN_CODE 4)
+  endif()
+endif()
