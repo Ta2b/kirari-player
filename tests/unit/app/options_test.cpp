@@ -121,7 +121,17 @@ TEST_CASE("kirari play : fichier et options", "[app][options]") {
   CHECK(nvdec->probe_nvdec);
   CHECK_FALSE(parse({"épisode.mkv", "--no-probe-nvdec"})->probe_nvdec);
   CHECK(parse({"épisode.mkv", "--no-probe-flow"}));  // ancienne commande acceptée
-  CHECK(options->shot_cuts);                         // défaut
+  // Les options retirées (ADR 0017) : lues sans --debug, sans effet, gardées pour le journal.
+  const auto retired = parse_play_options(std::vector<std::string_view>{
+      "épisode.mkv", "--probe-nvdec", "--span-tiles", "--rife-native", "--pair-triage"});
+  REQUIRE(retired);
+  CHECK(retired->retired_flags ==
+        std::vector<std::string>{"--probe-nvdec", "--span-tiles", "--rife-native", "--pair-triage"});
+  CHECK(retired->probe_nvdec);
+  CHECK(retired->span_tiles);
+  CHECK(retired->rife_native);
+  CHECK(parse({"épisode.mkv"})->retired_flags.empty());
+  CHECK(options->shot_cuts);  // défaut
   const auto cuts = parse({"épisode.mkv", "--no-shot-cuts"});
   REQUIRE(cuts);
   CHECK_FALSE(cuts->shot_cuts);
@@ -480,8 +490,8 @@ TEST_CASE("kirari play : l'aide ne cite aucune option inconnue de l'analyseur", 
   CHECK_FALSE(parse({"video.mkv"})->trt_cache_only);
   CHECK(parse({"video.mkv", "--trt-cache-only"})->trt_cache_only);
   CHECK(play_usage().find("--trt-cache-only") == std::string::npos);
-  // Une ancienne option d'essai est reconnue avec --debug, mais n'est plus dans l'aide.
-  CHECK_FALSE(parse_play_options(std::vector<std::string_view>{"video.mkv", "--pair-triage"}));
+  // Une option retirée est lue même sans --debug, et n'est plus dans l'aide.
+  CHECK(parse_play_options(std::vector<std::string_view>{"video.mkv", "--pair-triage"}));
   CHECK(parse({"video.mkv", "--scene-map", "--pair-triage"}));
   CHECK(usage.find("--pair-triage") == std::string::npos);
   // GMFSS natif par défaut : --gmfss-native reste lu sans --debug, l'essai est de l'éteindre.
@@ -493,10 +503,11 @@ TEST_CASE("kirari play : l'aide ne cite aucune option inconnue de l'analyseur", 
   CHECK(parse({"video.mkv", "--gmfss-direct-splats"})->gmfss_direct_splats);
   CHECK_FALSE(parse_play_options(std::vector<std::string_view>{"video.mkv", "--no-gmfss-native"}));
   CHECK_FALSE(parse({"video.mkv", "--no-gmfss-native"})->gmfss_native);
-  // Les tuiles de SPAN : allumées par défaut, --no-span-tiles les coupe, --span-tiles reste accepté.
+  // Les tuiles de SPAN : allumées par défaut, --no-span-tiles les coupe ; --span-tiles, retirée, ne fait
+  // rien.
   CHECK(parse({"video.mkv"})->span_tiles);
   CHECK_FALSE(parse({"video.mkv", "--no-span-tiles"})->span_tiles);
-  CHECK(parse({"video.mkv", "--no-span-tiles", "--span-tiles"})->span_tiles);
+  CHECK_FALSE(parse({"video.mkv", "--no-span-tiles", "--span-tiles"})->span_tiles);
 }
 
 }  // namespace kirari::app::play
