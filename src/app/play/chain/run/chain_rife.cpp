@@ -9,7 +9,7 @@
 #include <utility>
 
 #include "app/play/chain/plan/motion_model.h"
-#include "app/play/chain/plan/rife_fused_choice.h"
+#include "app/play/chain/plan/fused_choice.h"
 #include "app/play/chain/run/chain_setup.h"
 #include "app/play/i18n/i18n.h"
 #include "app/play/settings/paths.h"
@@ -213,7 +213,7 @@ std::expected<bool, StageFailure> RifeLoad::selected(bool use_rife) {
   const auto log = log_channel("app");
   if (use_rife && settings.experimental.rife_cuda_direct && c.backend->capabilities().name == "tensorrt")
     return cuda_direct();
-  // Le fusionné quand rife_fused_choice.h le veut et que le modèle se coupe ; tout échec garde le RIFE
+  // Le fusionné quand fused_choice.h le veut et que le modèle se coupe ; tout échec garde le RIFE
   // entier.
   const std::string fused_declined = use_rife
                                          ? rife_fused_declined(settings, c.backend->capabilities().rife_fused,

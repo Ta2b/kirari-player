@@ -17,7 +17,7 @@
 #include <SDL3/SDL_timer.h>
 
 #include "app/play/chain/plan/chain_shape.h"
-#include "app/play/chain/plan/drba_fused_choice.h"
+#include "app/play/chain/plan/fused_choice.h"
 #include "app/play/chain/plan/host_facts.h"
 #include "app/play/chain/run/chain_setup.h"
 #include "app/play/engines/derived_model.h"
@@ -481,7 +481,7 @@ std::expected<std::optional<std::unique_ptr<gpu::Engine>>, Refusal> prepare_dist
   if ((init.trials & gpu::kRifeCudaDirect) != 0 && backend.capabilities().name == "tensorrt")
     return prepare_distil_cuda(p, init, backend, found, work_width, work_height, align, tier, fused);
   if (found && tier != PrecisionTier::Balanced) {
-    // Le cran rendu décide du fusionné, pas le cran demandé (A31-06, A31-07 : drba_fused_choice.h).
+    // Le cran rendu décide du fusionné, pas le cran demandé (A31-06, A31-07 : fused_choice.h).
     const DrbaTier plan =
         drba_tier(tier, fused != nullptr, sibling_tiers(found->path, backend.capabilities().fp8));
     if (plan.tier != PrecisionTier::Balanced) found->path = tier_variant(found->path, plan.tier);
