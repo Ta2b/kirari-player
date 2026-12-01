@@ -85,8 +85,53 @@ __device__ __forceinline__ void catmull_rom_weights(float t, float (&w)[4]) {
   w[3] = 0.5F * t3 - 0.5F * t2;
 }
 
-// Catmull-Rom (kernels/spec/warp.h : RifeWarp) sur 4 × 4 points de la fenêtre, bords répétés, sortie bornée
-// aux quatre points centraux (anti-ringing local, C50-08).
+// Les 4 × 4 points d'une lecture Catmull-Rom à la prise t, bornés à la fenêtre (bords répétés) : colonnes,
+// débuts de ligne (déjà multipliés par stride) et poids, calculés une fois pour tous les plans du point.
+struct Footprint {
+  std::size_t cols[4];
+  std::size_t rows[4];
+  float wx[4];
+  float wy[4];
+};
+
+__device__ __forceinline__ Footprint footprint(const Tap& t, int stride, const Bounds& b) {
+  Footprint f;
+  catmull_rom_weights(t.wx, f.wx);
+  catmull_rom_weights(t.wy, f.wy);
+#pragma unroll
+  for (int i = 0; i < 4; ++i) {
+    f.cols[i] = static_cast<std::size_t>(min(max(t.x0 - 1 + i, b.left), b.right - 1));
+    f.rows[i] = static_cast<std::size_t>(min(max(t.y0 - 1 + i, b.top), b.bottom - 1)) *
+                static_cast<std::size_t>(stride);
+  }
+  return f;
+}
+
+// Catmull-Rom (kernels/spec/warp.h : RifeWarp) sur les 4 × 4 points, sortie bornée aux quatre points
+// centraux (anti-ringing local, C50-08).
+__device__ __forceinline__ float catmull_rom(const __half* plane, const Footprint& f) {
+  float sum = 0.0F;
+  float lo = 3.0e38F;
+  float hi = -3.0e38F;
+#pragma unroll
+  for (int j = 0; j < 4; ++j) {
+    float acc = 0.0F;
+#pragma unroll
+    for (int i = 0; i < 4; ++i) {
+      const float v = __half2float(plane[f.rows[j] + f.cols[i]]);
+      acc += v * f.wx[i];
+      if ((i == 1 || i == 2) && (j == 1 || j == 2)) {
+        lo = fminf(lo, v);
+        hi = fmaxf(hi, v);
+      }
+    }
+    sum += acc * f.wy[j];
+  }
+  return fminf(fmaxf(sum, lo), hi);
+}
+
+// La même lecture sans empreinte gardée : les points bornés au fil de la boucle, ce qui garde moins de
+// registres vivants dans les noyaux qui lisent un point par plan (la fin de RIFE, le pull de GMFSS).
 __device__ __forceinline__ float catmull_rom(const __half* plane, const Tap& t, int stride, const Bounds& b) {
   float wx[4];
   float wy[4];
@@ -209,10 +254,9 @@ __device__ __forceinline__ float sum_quad(float v) {
 }  // namespace kirari::gpu::cuda::warp
 // --- Plans fenêtrés du warp final ---
 //
-// Lecture bilinéaire des tenseurs FP16 planaires des noyaux pixel (bilinear_at de ref/warp.cpp) :
-// coordonnées relatives au coin d'une fenêtre et bornées à elle. Deux lectures du même calcul :
-// Exact, quatre chargements et poids en float, et Catmull-Rom pour les images du warp final. La lecture
-// par objets texture (--filtered-warp, fraction sur 8 bits), jamais devenue le défaut, est retirée.
+// Les tenseurs FP16 planaires des noyaux pixel (bilinear_at de ref/warp.cpp), lus en coordonnées relatives
+// au coin d'une fenêtre et bornées à elle, par les prises de la bibliothèque : Exact (bilinéaire) pour le
+// mouvement, CatmullRom pour les images du warp final.
 
 namespace kirari::gpu::cuda {
 
@@ -225,132 +269,44 @@ struct Planes {
   int oy = 0;
   int fw = 0;
   int fh = 0;
+
+  __device__ warp::Bounds bounds() const { return {0, 0, fw, fh}; }
+  __device__ warp::Tap tap(float x, float y) const { return warp::tap_at(0, 0, x, y, bounds()); }
+  // Le coin de la fenêtre dans le plan c.
+  __device__ const __half* corner(int c) const {
+    return data +
+           (static_cast<std::size_t>(c) * static_cast<std::size_t>(plane_h) + static_cast<std::size_t>(oy)) *
+               static_cast<std::size_t>(plane_w) +
+           static_cast<std::size_t>(ox);
+  }
 };
 
 struct Exact {
   __device__ static float sample(const Planes& t, int c, float x, float y) {
-    x = fminf(fmaxf(x, 0.0F), static_cast<float>(t.fw - 1));
-    y = fminf(fmaxf(y, 0.0F), static_cast<float>(t.fh - 1));
-    const int x0 = static_cast<int>(x);
-    const int y0 = static_cast<int>(y);
-    const int x1 = min(x0 + 1, t.fw - 1);
-    const int y1 = min(y0 + 1, t.fh - 1);
-    const float fx = x - static_cast<float>(x0);
-    const float fy = y - static_cast<float>(y0);
-    const __half* p =
-        t.data +
-        (static_cast<std::size_t>(c) * static_cast<std::size_t>(t.plane_h) + static_cast<std::size_t>(t.oy)) *
-            static_cast<std::size_t>(t.plane_w) +
-        static_cast<std::size_t>(t.ox);
-    const auto at = [&](int xx, int yy) {
-      return __half2float(p[static_cast<std::size_t>(yy) * static_cast<std::size_t>(t.plane_w) +
-                            static_cast<std::size_t>(xx)]);
-    };
-    const float top = at(x0, y0) * (1.0F - fx) + at(x1, y0) * fx;
-    const float bottom = at(x0, y1) * (1.0F - fx) + at(x1, y1) * fx;
-    return top * (1.0F - fy) + bottom * fy;
+    return warp::bilinear(t.corner(c), t.tap(x, y), t.plane_w);
   }
 
-  // Les canaux first à first + N − 1 au même point : la position, les voisins et les poids calculés une
-  // fois, puis le même calcul que sample pour chaque plan (le résultat est celui de N appels).
+  // Les canaux first à first + N − 1 au même point : la prise calculée une fois.
   template <int N>
   __device__ static void sample_n(const Planes& t, int first, float x, float y, float (&out)[N]) {
-    x = fminf(fmaxf(x, 0.0F), static_cast<float>(t.fw - 1));
-    y = fminf(fmaxf(y, 0.0F), static_cast<float>(t.fh - 1));
-    const int x0 = static_cast<int>(x);
-    const int y0 = static_cast<int>(y);
-    const int x1 = min(x0 + 1, t.fw - 1);
-    const int y1 = min(y0 + 1, t.fh - 1);
-    const float fx = x - static_cast<float>(x0);
-    const float fy = y - static_cast<float>(y0);
-    const std::size_t w = static_cast<std::size_t>(t.plane_w);
-    const std::size_t plane = static_cast<std::size_t>(t.plane_h) * w;
-    const std::size_t corner = static_cast<std::size_t>(t.oy) * w + static_cast<std::size_t>(t.ox);
-    const std::size_t r0 = corner + static_cast<std::size_t>(y0) * w;
-    const std::size_t r1 = corner + static_cast<std::size_t>(y1) * w;
+    const warp::Tap tap = t.tap(x, y);
 #pragma unroll
-    for (int k = 0; k < N; ++k) {
-      const __half* p = t.data + static_cast<std::size_t>(first + k) * plane;
-      const float top = __half2float(p[r0 + static_cast<std::size_t>(x0)]) * (1.0F - fx) +
-                        __half2float(p[r0 + static_cast<std::size_t>(x1)]) * fx;
-      const float bottom = __half2float(p[r1 + static_cast<std::size_t>(x0)]) * (1.0F - fx) +
-                           __half2float(p[r1 + static_cast<std::size_t>(x1)]) * fx;
-      out[k] = top * (1.0F - fy) + bottom * fy;
-    }
+    for (int k = 0; k < N; ++k) out[k] = warp::bilinear(t.corner(first + k), tap, t.plane_w);
   }
 };
 
-// Catmull-Rom (kernels/spec/warp.h : RifeWarp), quatre × quatre chargements en float : position bornée à la
-// fenêtre, points répétés au bord, sortie bornée à [0, 1]. Pour les images seulement (le warp final) ;
-// toujours lue exactement.
+// Pour les images seulement (le warp final) ; toujours lue exactement.
 struct CatmullRom {
-  __device__ static void weights(float t, float (&w)[4]) {
-    const float t2 = t * t;
-    const float t3 = t2 * t;
-    w[0] = -0.5F * t3 + t2 - 0.5F * t;
-    w[1] = 1.5F * t3 - 2.5F * t2 + 1.0F;
-    w[2] = -1.5F * t3 + 2.0F * t2 + 0.5F * t;
-    w[3] = 0.5F * t3 - 0.5F * t2;
+  __device__ static warp::Footprint footprint(const Planes& t, float x, float y) {
+    return warp::footprint(t.tap(x, y), t.plane_w, t.bounds());
   }
 
-  struct Footprint {
-    std::size_t cols[4];
-    std::size_t rows[4];
-    float wx[4];
-    float wy[4];
-  };
-
-  __device__ static Footprint footprint(const Planes& t, float x, float y) {
-    x = fminf(fmaxf(x, 0.0F), static_cast<float>(t.fw - 1));
-    y = fminf(fmaxf(y, 0.0F), static_cast<float>(t.fh - 1));
-    const int x0 = static_cast<int>(x);
-    const int y0 = static_cast<int>(y);
-    Footprint f;
-    weights(x - static_cast<float>(x0), f.wx);
-    weights(y - static_cast<float>(y0), f.wy);
-#pragma unroll
-    for (int i = 0; i < 4; ++i) {
-      f.cols[i] = static_cast<std::size_t>(min(max(x0 - 1 + i, 0), t.fw - 1));
-      f.rows[i] =
-          static_cast<std::size_t>(min(max(y0 - 1 + i, 0), t.fh - 1)) * static_cast<std::size_t>(t.plane_w);
-    }
-    return f;
-  }
-
-  __device__ static float gather(const __half* p, const Footprint& f) {
-    float sum = 0.0F;
-    float lo = 3.0e38F;  // la sortie reste entre le plus petit et le plus grand des quatre points centraux
-    float hi = -3.0e38F;
-#pragma unroll
-    for (int j = 0; j < 4; ++j) {
-      float row = 0.0F;
-#pragma unroll
-      for (int i = 0; i < 4; ++i) {
-        const float v = __half2float(p[f.rows[j] + f.cols[i]]);
-        row += v * f.wx[i];
-        if ((i == 1 || i == 2) && (j == 1 || j == 2)) {
-          lo = fminf(lo, v);
-          hi = fmaxf(hi, v);
-        }
-      }
-      sum += row * f.wy[j];
-    }
-    return fminf(fmaxf(sum, lo), hi);
-  }
-
-  // Les plans partagent les voisins et les poids. Les lire un à un limite les registres.
-  // Chaque plan garde l'ordre de calcul de gather.
+  // Les plans partagent les points et les poids. Les lire un à un limite les registres.
   template <int N>
   __device__ static void sample_n(const Planes& t, int first, float x, float y, float (&out)[N]) {
-    const auto f = footprint(t, x, y);
-    const auto w = static_cast<std::size_t>(t.plane_w);
-    const auto plane = static_cast<std::size_t>(t.plane_h) * w;
-    const auto corner = static_cast<std::size_t>(t.oy) * w + static_cast<std::size_t>(t.ox);
+    const warp::Footprint f = footprint(t, x, y);
 #pragma unroll 1
-    for (int k = 0; k < N; ++k) {
-      const auto* p = t.data + static_cast<std::size_t>(first + k) * plane + corner;
-      out[k] = gather(p, f);
-    }
+    for (int k = 0; k < N; ++k) out[k] = warp::catmull_rom(t.corner(first + k), f);
   }
 
   __device__ static float sample(const Planes& t, int c, float x, float y) {
