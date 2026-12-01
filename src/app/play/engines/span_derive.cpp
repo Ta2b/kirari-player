@@ -1,3 +1,4 @@
+// La dérivation du paquet SPAN FP8 chez l'utilisateur ; le contrat est dans span_derive.h.
 #include "app/play/engines/span_derive.h"
 
 #include <algorithm>
@@ -25,6 +26,8 @@ namespace kirari::app::play {
 // make_span_prepare la passe à media::StillsSpec, dont les valeurs par défaut doivent rester les mêmes.
 static_assert(media::StillsSpec{}.max_width == gpu::span_fp8::kCropMaxWidth &&
               media::StillsSpec{}.max_height == gpu::span_fp8::kCropMaxHeight);
+
+// --- Textes, découpe des images et jugement ---
 
 namespace {
 
@@ -205,6 +208,8 @@ void add_hard_cases(gpu::SpanFp8Request& request) {
 
 }  // namespace
 
+// --- Dérivation complète ---
+
 std::expected<SpanDeriveReport, Refusal> derive_span_fp8(const SpanDerivePlan& plan,
                                                          const SpanStillsSource& stills,
                                                          const SpanDeriver& deriver,
@@ -316,6 +321,8 @@ std::expected<SpanDeriveReport, Refusal> derive_span_fp8(const SpanDerivePlan& p
   return report;
 }
 
+// --- Validation à une nouvelle taille ---
+
 std::expected<SpanDeriveReport, Refusal> validate_span_size(const SpanDerivePlan& plan,
                                                             const SpanStillsSource& stills,
                                                             const SpanDeriver& deriver,
@@ -402,6 +409,8 @@ std::expected<SpanDeriveReport, Refusal> validate_span_size(const SpanDerivePlan
   progress.set(1.0F, i18n::tr("done"));
   return report;
 }
+
+// --- Préparation offerte à l'interface ---
 
 void pause_for_playback(std::string_view stage, const std::stop_token& stop) {
   // Le backend rend compte après chaque image de calibration ou de validation, et après chaque lot de la

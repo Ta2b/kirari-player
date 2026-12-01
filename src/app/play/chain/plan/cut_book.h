@@ -1,9 +1,9 @@
-// Une seule source de vérité des coupes (chantier 8.7, essai --shot-cuts) : les plans de la pré-analyse
+// Une seule source de vérité des coupes (--shot-cuts, actif par défaut) : les plans de la pré-analyse
 // (media/shot_timeline.h), que main donne au livre, disent si une paire d'images (a, b) enjambe une coupe.
-// Quand la chronologie couvre la paire, l'interpolation prend sa réponse et la mesure de RIFE ne fait plus
-// que signaler les désaccords ; hors de la chronologie (pas encore analysée, départ d'analyse sans coupe
-// connue), rien : la mesure décide comme avant. Le grade de l'anneau y lit aussi le début de chaque plan, où
-// sa mémoire temporelle repart. Livre vide (sans l'essai) : rien ne change.
+// Quand la chronologie couvre la paire, l'interpolation prend sa réponse et la mesure de RIFE ne fait que
+// signaler les désaccords ; hors de la chronologie (pas encore analysée, départ d'analyse sans coupe
+// connue), rien : la mesure décide. Le grade de l'anneau y lit aussi le début de chaque plan, où sa mémoire
+// temporelle repart. Livre vide (--no-shot-cuts) : la mesure décide seule.
 #pragma once
 
 #include <cstdint>

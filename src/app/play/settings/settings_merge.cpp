@@ -1,3 +1,5 @@
+// La fusion de play.toml à la réécriture : les valeurs que la lecture lâche a écartées et les changements de
+// ce processus ; le contrat est dans settings_toml_lenient.h.
 #include <sstream>
 #include <string>
 #include <utility>

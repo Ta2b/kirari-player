@@ -1,3 +1,4 @@
+// Le plafond des copies d'un fichier de réglages mis de côté ; le contrat est dans invalid_copies.h.
 #include "app/play/settings/invalid_copies.h"
 
 #include <algorithm>

@@ -1,3 +1,4 @@
+// La préparation automatique du mode Performance de SPAN ; le contrat est dans span_auto.h.
 #include "app/play/engines/span_auto.h"
 
 #include <algorithm>
@@ -79,8 +80,8 @@ std::optional<Refusal> span_device_loss(PrepareNote& note) {
 void stop_and_wait(PrepareNote& note) {
   if (note.stop) note.stop->request_stop();
   if (auto pending = std::exchange(note.pending, {})) {
-    // get attend comme avant ; ne pas jeter une perte de l'appareil qui coïncide avec notre annulation.
-    // Le destructeur de SpanJob passe ici aussi : aucune exception du futur ne peut en sortir.
+    // get attend la fin de la tâche ; ne pas jeter une perte de l'appareil qui coïncide avec notre
+    // annulation. Le destructeur de SpanJob passe ici aussi : aucune exception du futur ne peut en sortir.
     try {
       auto done = pending->get();
       if (!done && done.error().code == RefusalCode::DeviceLost) note.failure = std::move(done.error());

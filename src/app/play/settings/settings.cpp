@@ -1,3 +1,6 @@
+// Les noms et libellés des choix, la validation des réglages et ce que coûte un changement (live_part,
+// change_between) ; le contrat est dans settings.h, la lecture et l'écriture de play.toml dans
+// settings_toml.cpp et settings_format.cpp.
 #include "app/play/settings/settings.h"
 
 #include <algorithm>
@@ -23,6 +26,9 @@
 #include "render/cube_lut.h"
 
 namespace kirari::app::play {
+
+// --- Noms et libellés des choix ---
+
 namespace {
 
 struct DownscaleName {
@@ -48,13 +54,13 @@ std::expected<void, Refusal> check(std::string_view key, T value, core::Range<T>
                     std::format(" : {} hors de {} à {}", value, range.lo, range.hi));
 }
 
-// Des balises de langue : lettres et tirets (« fre », « en-US »).
 // La taille de l'interface : 0 (automatique) ou kUiScalePercent.
 std::expected<void, Refusal> check_ui_scale(int percent) {
   if (percent == 0) return {};
   return check("interface.ui_scale", percent, kUiScalePercent);
 }
 
+// Des balises de langue : lettres et tirets (« fre », « en-US »).
 std::expected<void, Refusal> check_languages(std::string_view key,
                                              const std::vector<std::string>& languages) {
   for (const std::string& tag : languages) {
@@ -288,6 +294,8 @@ std::string resolution_text(int height) {
   return std::format("{}p", height);
 }
 
+// --- Validation ---
+
 std::expected<PlaySettings, Refusal> validate(const PlaySettings& s) {
   if (!valid_factor(factor_of(s))) {
     return refuse_key(RefusalCode::FieldOutOfRange, "interpolation.rife",
@@ -371,6 +379,8 @@ std::string ignored_values_note(const std::vector<std::string>& ignored) {
   if (ignored.size() > kShown) keys += ", …";
   return i18n::tr_format("Invalid settings in play.toml went back to their default: {}", keys);
 }
+
+// --- Réglages en direct ---
 
 PlaySettings live_part(const PlaySettings& running, const PlaySettings& wanted, bool rife_loaded,
                        const OpenedChain* opened) {
@@ -488,6 +498,8 @@ PlaySettings follow_running(const PlaySettings& draft, const PlaySettings& seen,
   keep(&PlaySettings::experimental);
   return s;
 }
+
+// --- Coût d'un changement ---
 
 namespace {
 
@@ -685,6 +697,8 @@ Change change_between(const PlaySettings& running, const PlaySettings& wanted, b
   add_shape_reasons(reopen, base, wanted, opened);
   return settle(running, wanted, std::move(reopen));
 }
+
+// --- Délai audio de repli ---
 
 std::optional<std::int64_t> audio_fallback_delay_us(const PlaySettings& settings) {
   if (settings.audio_device.empty()) return std::nullopt;

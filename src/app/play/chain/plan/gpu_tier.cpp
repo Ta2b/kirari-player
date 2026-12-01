@@ -1,3 +1,4 @@
+// La tranche d'une carte ; le contrat est dans gpu_tier.h, la table dans data/gpu_tiers.toml.
 #include "app/play/chain/plan/gpu_tier.h"
 
 #include <algorithm>

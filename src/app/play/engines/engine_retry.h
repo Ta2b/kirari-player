@@ -24,11 +24,11 @@ core::Settings postponed_engine(core::Settings engines, core::EngineId id);
 // engines après l'installation de id : installé, et préféré s'il est le plus rapide des choisis installés.
 core::Settings installed_engine(core::Settings engines, core::EngineId id);
 
-// Les moteurs choisis et non installés, que le lancement doit réessayer.
+// Vrai pour un moteur choisi et non installé, que le lancement doit réessayer.
 bool is_postponed(const core::Settings& engines, core::EngineId id);
 
-// La marque d'un essai, « <dossier>/<moteur>.retry » : un essai raté ne se refait pas avant retry_after,
-// sinon chaque lancement hors ligne montrerait un écran d'installation qui échoue.
+// La marque d'un essai, « <dossier>/<moteur>.retry » : un essai raté ne se refait pas avant
+// kRetryInstallAfter, sinon chaque lancement hors ligne montrerait un écran d'installation qui échoue.
 inline constexpr std::chrono::hours kRetryInstallAfter{6};
 std::filesystem::path retry_marker(const std::filesystem::path& engines_root, core::EngineId id);
 bool retry_install_due(const std::filesystem::path& marker);

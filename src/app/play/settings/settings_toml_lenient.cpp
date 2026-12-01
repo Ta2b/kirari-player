@@ -1,3 +1,5 @@
+// La lecture lâche de play.toml : la clé fautive écartée, les clés d'une version plus récente gardées ; le
+// contrat est dans settings_toml_lenient.h.
 #include "app/play/settings/settings_toml_lenient.h"
 
 #include <format>

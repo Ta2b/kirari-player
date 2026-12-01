@@ -8,7 +8,7 @@
 // (tag = "v0.12.0") et n'est cru que dans celle-là (B51-06). Il n'est cru ensuite que pour des archives
 // du dépôt des releases (les paquets TensorRT vivent dans trt-<empreinte> et trt-win-<empreinte>) et des
 // fichiers de pypi.nvidia.com (comme l'engines.lock livré) ; chaque archive se vérifie enfin par sa taille et
-// son SHA-256, comme avant.
+// son SHA-256.
 #pragma once
 
 #include <filesystem>

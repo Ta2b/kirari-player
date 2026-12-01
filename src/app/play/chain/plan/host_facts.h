@@ -35,7 +35,7 @@ int display_width(SDL_Window* window);
 // Crête vue par le contenu (content_peak plus bas) ; rien si l'écran n'est pas en HDR.
 std::optional<double> content_peak_nits(SDL_Window* window);
 // Ce que seuls les appels vidéo de SDL disent (le thread main seul les fait) : le mode et le nom de l'écran
-// de la fenêtre. Les deux relevés qui suivent, avec lui, ne font plus d'appel vidéo de SDL (les propriétés
+// de la fenêtre. Les deux relevés qui suivent, avec lui, ne font aucun appel vidéo de SDL (les propriétés
 // de la fenêtre se lisent de tout thread) : sous Windows, QueryDisplayConfig, DXGI, le registre, qui
 // coûtent des millisecondes, se font hors du thread qui présente (B11-05, B11-06, display_probe.h).
 struct DisplaySdl {
@@ -62,8 +62,9 @@ struct PeakFacts {
   std::optional<double> system_peak;        // le pic calibré du système (system_peak_nits)
   std::optional<double> system_full_frame;  // Windows : son plein champ (DXGI)
 };
-// Le pic calibré d'abord, dès que le HDR est actif selon SDL ou selon Windows (C11-01 : quand SDL ne voyait
-// pas le HDR, l'« Étalonnage HDR » de Windows était ignoré) ; sinon l'estimation de uncalibrated_peak_nits.
+// Le pic calibré d'abord, dès que le HDR est actif selon SDL ou selon Windows (C11-01 : sinon, quand SDL ne
+// voit pas le HDR, l'« Étalonnage HDR » de Windows serait ignoré) ; sinon l'estimation de
+// uncalibrated_peak_nits.
 std::optional<ContentPeak> peak_of(const PeakFacts& facts);
 std::optional<double> uncalibrated_peak_nits(const PeakFacts& facts);
 // La crête « automatique » du grade : celle de l'écran bornée à 200-4000 nits (un écran HDR de 310 nits ne

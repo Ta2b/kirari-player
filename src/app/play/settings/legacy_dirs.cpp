@@ -1,3 +1,4 @@
+// La reprise du dossier d'ajp par Kirari ; le contrat est dans legacy_dirs.h.
 #include "app/play/settings/legacy_dirs.h"
 
 #include <format>

@@ -32,6 +32,8 @@ namespace kirari::app::play {
 
 using prepare::ansi_safe_path;  // curl relit sa ligne de commande en ANSI sous Windows
 
+// --- Reprise d'un fichier voisin ---
+
 bool vendor_file_usable(const core::VendorFile& file, const std::filesystem::path& candidate,
                         std::error_code& error) {
   namespace fs = std::filesystem;
@@ -79,6 +81,8 @@ bool reuse_vendor_file(const core::VendorFile& file, const std::filesystem::path
   return false;
 }
 
+// --- Téléchargement par plages ---
+
 // La taille d'un fichier, 0 s'il n'existe pas ; `error` dit s'il ne se lit pas.
 std::uint64_t size_or_zero(const std::filesystem::path& path, std::error_code& error) {
   return std::filesystem::exists(path, error) ? std::filesystem::file_size(path, error) : 0;
@@ -88,8 +92,8 @@ enum class Appended { Added, TooLong, Unwritable };
 
 // Ajoute au .part le morceau reçu, même coupé. TooLong si le morceau dépasse la plage demandée (`limit`
 // octets) : un serveur qui l'ignore rend la roue entière (200), le morceau est alors jeté (A06-07).
-// Unwritable si l'écriture échoue (disque plein) : l'ancien code l'ignorait et laissait un .part trop court,
-// repris comme s'il était bon (B06-04).
+// Unwritable si l'écriture échoue (disque plein) : l'ignorer laisserait un .part trop court, repris comme
+// s'il était bon (B06-04).
 Appended append_chunk(const std::filesystem::path& chunk, const std::filesystem::path& packed,
                       std::uint64_t limit) {
   std::error_code error;
@@ -167,6 +171,8 @@ std::expected<void, Refusal> pull_packed(const core::VendorFile& file, const std
   if (have < file.packed_size && failure) return std::unexpected(*failure);
   return {};
 }
+
+// --- Décompression et vérification ---
 
 namespace {
 
@@ -260,6 +266,8 @@ std::expected<void, Refusal> unpack_vendor_file(const core::VendorFile& file,
 }
 
 }  // namespace
+
+// --- Fichier tiers complet ---
 
 std::expected<void, Refusal> fetch_vendor_file(const core::VendorFile& file,
                                                const std::filesystem::path& dest,

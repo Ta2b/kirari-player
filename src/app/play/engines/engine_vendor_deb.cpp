@@ -1,3 +1,6 @@
+// trtexec tiré du .deb de NVIDIA (Linux, engine_vendor.h) : l'archive ar, déjà authentifiée par son SHA-256,
+// donne data.tar.xz, décompressé en mémoire sous une borne ; seul le membre régulier ./usr/bin/trtexec en
+// sort, vérifié puis écrit. Aucun autre chemin ni script de l'archive n'est extrait ni exécuté.
 #include <algorithm>
 #include <array>
 #include <charconv>
@@ -39,6 +42,8 @@ std::optional<std::size_t> number(std::string_view field, int base, bool tar = f
   return value;
 }
 
+// --- Archive ar ---
+
 // Le format Debian de ce paquet seulement : trois membres ordonnés, et la signature facultative.
 // L'archive ar entière est déjà authentifiée ; aucun nom ni script n'est exécuté ou extrait.
 std::expected<std::string_view, Refusal> data_xz(std::string_view archive) {
@@ -74,6 +79,8 @@ std::expected<std::string_view, Refusal> data_xz(std::string_view archive) {
   return data;
 }
 
+// --- Flux xz ---
+
 std::expected<std::string, Refusal> inflate_xz(std::string_view compressed, const std::stop_token& stop) {
   struct Decoder {
     lzma_stream stream = LZMA_STREAM_INIT;
@@ -105,6 +112,8 @@ std::expected<std::string, Refusal> inflate_xz(std::string_view compressed, cons
       return bad_archive(i18n::tr("invalid xz stream or excessive decoder memory"));
   }
 }
+
+// --- Archive tar ---
 
 bool tar_checksum(std::string_view header) {
   const auto stored = number(header.substr(148, 8), 8, true);
@@ -168,6 +177,8 @@ std::expected<std::string_view, Refusal> tar_member(std::string_view tar, std::u
   }
   return bad_archive(i18n::tr("missing tar terminator"));
 }
+
+// --- Écriture de trtexec ---
 
 std::expected<void, Refusal> write_member(const core::VendorFile& file, std::string_view member,
                                           const std::filesystem::path& partial, const std::stop_token& stop) {

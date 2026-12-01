@@ -1,3 +1,4 @@
+// Les champs du menu tirés du poste ; le contrat est dans host_choices.h.
 #include "app/play/chain/plan/host_choices.h"
 
 #include <optional>

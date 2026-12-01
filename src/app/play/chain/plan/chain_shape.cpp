@@ -1,3 +1,4 @@
+// La forme de la chaîne (anneau, ordre du warp) et ses avis ; le contrat est dans chain_shape.h.
 #include "app/play/chain/plan/chain_shape.h"
 
 #include <algorithm>

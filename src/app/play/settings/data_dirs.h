@@ -1,3 +1,5 @@
+// Les dossiers des données du lecteur : données lourdes, caches qui se refont seuls, et le rangement au
+// lancement de ce qu'une version d'avant a laissé ailleurs.
 #pragma once
 
 #include <filesystem>
@@ -46,7 +48,7 @@ int purge_misplaced(const std::filesystem::path& shared,
                     const std::function<void(const std::string&)>& said = {});
 
 // Le dossier <données>/updates des versions qui se mettaient à jour elles-mêmes (archives préparées, extract,
-// copie previous de l'ancienne installation) : la mise à jour n'est plus qu'une notification, il se retire au
+// copie previous de l'ancienne installation) : la mise à jour est une simple notification, il se retire au
 // lancement. Rien ne part s'il contient autre chose que des versions, extract et previous. Rend 1 s'il est
 // retiré.
 int purge_update_leftovers(const std::filesystem::path& data,
