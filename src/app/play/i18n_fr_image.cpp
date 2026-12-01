@@ -25,6 +25,20 @@ constexpr std::array kImageTabs{
     Entry{"Mode", "Mode"},
     Entry{"Max ({} fps)", "Max ({} i/s)"},
     Entry{"Turn off if the graphics card can't keep up", "Couper si la carte graphique ne suit pas"},
+    Entry{"Frame pacing", "Cadence"},
+    Entry{"Steady", "Stable"},
+    Entry{"Highest rate", "Maximale"},
+    Entry{
+        "When the card can't render every refresh, Steady shows each frame for the same number of refreshes "
+        "(a lower but even rate); Highest rate keeps as many frames as possible, at uneven intervals, which "
+        "can "
+        "look like stutter. No effect with VRR. Recommended: Steady.",
+        "Quand la carte ne calcule pas une image à chaque rafraîchissement, Stable montre chaque image "
+        "pendant "
+        "le même nombre de rafraîchissements (une cadence plus basse mais régulière) ; Maximale garde le "
+        "plus "
+        "d'images possible, à intervalles irréguliers, ce qui peut se voir comme des saccades. Sans effet en "
+        "VRR. Recommandé : Stable."},
     Entry{"If the card can't keep up for about 10 s, interpolation stops for this video and upscaling "
           "keeps running, instead of stuttering. Recommended: on. Instant mode only.",
           "Si la carte ne suit pas pendant environ 10 s, l'interpolation s'arrête pour cette vidéo et "

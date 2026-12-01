@@ -1,0 +1,103 @@
+// La cadence du mode Instantané sur écran à fréquence fixe (FreeInputs::steady, core/free_grid.h) : Stable
+// arrondit le pas à un nombre entier de périodes, Maximale garde le pas moyen du GPU.
+#include <cstdint>
+#include <map>
+#include <vector>
+
+#include <catch2/catch_test_macros.hpp>
+
+#include "core/free_grid.h"
+
+using namespace kirari::core;
+
+namespace {
+
+constexpr std::int64_t kSourcePeriod = 41'708;  // 23,976 i/s
+constexpr std::int64_t kPeriod = 6'061;         // 165 Hz
+
+SourceStamp stamp(std::uint32_t id, std::int64_t pts) {
+  return {.id = {id}, .pts_us = pts, .epoch = 0};
+}
+
+// Les écarts entre images consécutives, en périodes d'écran, sur `pairs` paires au pas `step_us`.
+std::map<std::int64_t, int> gaps(bool steady, std::int64_t step_us, int pairs = 240,
+                                 std::int64_t vsync = kPeriod) {
+  FreeGrid grid;
+  grid.push(stamp(1, 0), {});
+  const FreeInputs inputs{.min_gap_us = vsync > 0 ? vsync : kPeriod,
+                          .step_us = step_us,
+                          .vsync_period_us = vsync,
+                          .vsync_origin_us = 777,
+                          .steady = steady};
+  std::map<std::int64_t, int> out;
+  std::int64_t previous = -1;
+  for (std::uint32_t k = 1; k <= static_cast<std::uint32_t>(pairs); ++k) {
+    const CadenceStep step = grid.push(stamp(k + 1, k * kSourcePeriod), inputs);
+    for (const OutputInstant& at : step.instants()) {
+      if (previous >= 0) ++out[(*at.pts_us - previous + kPeriod / 2) / kPeriod];
+      previous = *at.pts_us;
+    }
+  }
+  return out;
+}
+
+}  // namespace
+
+TEST_CASE("Cadence Stable : un pas d'un peu plus d'une période donne deux périodes à chaque image",
+          "[core][free][pacing]") {
+  // Séance du 1er décembre (TemporalFix, 165 Hz) : un pas de 6,4 ms.
+  const auto steady = gaps(true, 6'400);
+  REQUIRE(steady.size() == 1);
+  CHECK(steady.begin()->first == 2);
+  // Maximale, le comportement d'avant : surtout une période, parfois deux, dans un ordre irrégulier.
+  const auto highest = gaps(false, 6'400);
+  CHECK(highest.at(1) > highest.at(2));
+  CHECK(highest.at(2) > 0);
+}
+
+TEST_CASE("Cadence Stable : rien ne change tant que le pas tient dans une période", "[core][free][pacing]") {
+  CHECK(gaps(true, 5'000) == gaps(false, 5'000));
+  CHECK(gaps(true, kPeriod) == gaps(false, kPeriod));
+  // Quelques µs de plus que la période (arrondis du temps de contenu) restent une période.
+  const auto rounding = gaps(true, kPeriod + 20);
+  REQUIRE(rounding.size() == 1);
+  CHECK(rounding.begin()->first == 1);
+}
+
+TEST_CASE("Cadence Stable : sans effet en VRR", "[core][free][pacing]") {
+  FreeGrid steady;
+  FreeGrid highest;
+  steady.push(stamp(1, 0), {});
+  highest.push(stamp(1, 0), {});
+  for (std::uint32_t k = 1; k <= 48; ++k) {
+    const FreeInputs vrr{.min_gap_us = kPeriod, .step_us = 7'300};
+    FreeInputs vrr_steady = vrr;
+    vrr_steady.steady = true;
+    const auto a = steady.push(stamp(k + 1, k * kSourcePeriod), vrr_steady).instants();
+    const auto b = highest.push(stamp(k + 1, k * kSourcePeriod), vrr).instants();
+    REQUIRE(a.size() == b.size());
+    for (std::size_t i = 0; i < a.size(); ++i) CHECK(a[i].pts_us == b[i].pts_us);
+  }
+}
+
+TEST_CASE("Cadence Stable : l'hystérésis ne redescend qu'avec une marge", "[core][free][pacing]") {
+  FreeGrid grid;
+  grid.push(stamp(1, 0), {});
+  const auto push = [&](std::uint32_t k, std::int64_t step_us) {
+    grid.push(stamp(k + 1, k * kSourcePeriod), FreeInputs{.min_gap_us = kPeriod,
+                                                          .step_us = step_us,
+                                                          .vsync_period_us = kPeriod,
+                                                          .vsync_origin_us = 777,
+                                                          .steady = true});
+  };
+  push(1, 6'400);
+  CHECK(grid.steady_periods() == 2);
+  push(2, 5'700);  // sous une période, mais pas assez : le pas mesuré oscille
+  CHECK(grid.steady_periods() == 2);
+  push(3, 5'500);  // sous 92 % d'une période : une période
+  CHECK(grid.steady_periods() == 1);
+  push(4, 13'000);  // une scène lourde : trois périodes tout de suite
+  CHECK(grid.steady_periods() == 3);
+  grid.reset();
+  CHECK(grid.steady_periods() == 1);
+}

@@ -55,6 +55,8 @@ constexpr std::array kPlayer{
     Entry{"Fewer RIFE passes on fast motion: on", "Moins de passes RIFE sur les mouvements rapides : oui"},
     Entry{"Fewer RIFE passes on fast motion: off", "Moins de passes RIFE sur les mouvements rapides : non"},
     Entry{"Keep poses: on", "Poses gardées (DRBA)"},
+    Entry{"Frame pacing: steady", "Cadence : stable"},
+    Entry{"Frame pacing: highest rate", "Cadence : maximale"},
     Entry{"Korean", "Coréen"},
     Entry{"Language", "Langue"},
     Entry{"Malay", "Malais"},
