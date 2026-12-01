@@ -4,8 +4,8 @@
 #include <utility>
 
 #include "gpu/nvidia/gmfss_ifnet_native.h"
+#include "gpu/nvidia/kernels/warp/warp_lib.cuh"
 #include "gpu/nvidia/rife_native_layer.h"
-#include "gpu/nvidia/warp_lib.cuh"
 
 namespace kirari::gpu::cuda {
 namespace {

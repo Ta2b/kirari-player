@@ -411,7 +411,7 @@ en E/S NHWC dans l'ONNX même, pour un trtexec qui refuserait `--inputIOFormats`
 ## Warp du backend TensorRT : lecture exacte
 
 Sous TensorRT, le warp et le mélange des images intermédiaires lisent les images, le flot et le masque
-exactement (`warp_blend`, `src/gpu/nvidia/warp_kernels.cu` : quatre chargements et poids en float).
+exactement (`warp_blend`, `src/gpu/nvidia/kernels/warp/warp_kernels.cu` : quatre chargements et poids en float).
 La lecture par le filtre bilinéaire de la texture (`--filtered-warp`, fraction sur 8 bits, jusqu'à un
 demi-niveau 8 bits d'écart sur un trait net) et les fenêtres de L2 persistant (`--warp-l2`, `--l2-keep`) sont
 retirées le 1er décembre 2026 (ADR 0017) : trois essais jamais devenus le défaut. Le seul mesuré, `--warp-l2`

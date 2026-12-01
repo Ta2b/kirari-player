@@ -8,8 +8,8 @@
 #include <cstddef>
 #include <cuda_fp16.h>
 
+#include "gpu/nvidia/kernels/warp/warp_lib.cuh"
 #include "gpu/nvidia/rife_fused_kernels.h"
-#include "gpu/nvidia/warp_lib.cuh"
 
 namespace kirari::gpu::cuda::glue {
 

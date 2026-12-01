@@ -4,15 +4,17 @@
 #include <cuda_fp16.h>
 #include <type_traits>
 
-#include "gpu/nvidia/bilinear.cuh"
 #include "gpu/nvidia/io/pixel_kernels.cuh"
-#include "gpu/nvidia/warp_kernels.h"
+#include "gpu/nvidia/kernels/warp/bilinear.cuh"
+#include "gpu/nvidia/kernels/warp/warp_kernels.h"
 #include "kernels/spec/poses.h"
 #include "kernels/spec/warp.h"
 #include "kernels/spec/warp_pan.h"
 
 namespace kirari::gpu::cuda {
 namespace {
+
+// --- RVB intercalé du warp ×3 ---
 
 struct CatmullPacked {
   __device__ static void sample_n(const Planes& t, int, float x, float y, float (&out)[3]) {
@@ -59,6 +61,8 @@ __global__ void pack_rgb(const __half* src, uint2* dst, std::size_t count) {
   dst[i] = uint2{r | (g << 16), b};
 }
 
+// --- Lectures du flot et des images ---
+
 constexpr int kBlock = 16;
 
 dim3 grid_for(int width, int height) {
@@ -87,6 +91,8 @@ __device__ Planes image_planes(const WarpBlendParams& p, const void* data) {
 // L'instant réglé du pixel (u, v) pour garder les poses (keeping_poses de ref/warp.cpp). at_uv : les quatre
 // canaux du flot lus en (u, v), les mêmes à chaque itération ; chaque point se lit en une fois (sample_n),
 // même résultat que canal par canal.
+// --- Instant des poses ---
+
 template <typename S>
 __device__ float pose_time_at(const WarpBlendParams& p, float u, float v, const float (&at_uv)[4]) {
   const Planes flow = motion_planes(p, p.flow);
@@ -127,6 +133,8 @@ __device__ float pose_time_at(const WarpBlendParams& p, float u, float v, const 
 
 // Le déplacement d'un pixel de la sortie vers a et vers b, en pixels de la fenêtre du mouvement, et le poids
 // de a au mélange.
+// --- Mélange des deux images ---
+
 struct Shift {
   float ax = 0.0F;
   float ay = 0.0F;
@@ -211,6 +219,8 @@ __device__ float slow_fade(float d) {
 // Les trois canaux du pixel (x, y) de la sortie : mouvement lu dans la fenêtre, puis les deux
 // images déformées et mélangées. kCubic : les images lues par Catmull-Rom (option cubic, éteinte par
 // défaut), dans des noyaux à eux.
+// --- Le pixel et les noyaux ---
+
 template <typename S, bool kCubic, bool Packed = false>
 __device__ void warp_pixel(const WarpBlendParams& p, int x, int y, float* rgb) {
   const Planes flow = motion_planes(p, p.flow);
@@ -321,6 +331,8 @@ __global__ void __launch_bounds__(kPixelThreads, kPixelBlocksPerSm) flow_max(Flo
 
 // Mouvement d'ensemble (kernels/spec/warp_pan.h) : un bloc de 16 × 16 fils, kPanGrid² points, réduction en
 // mémoire partagée. La validité ne dépend que des gradients de a : la même à chaque itération.
+// --- Mouvement d'ensemble ---
+
 __device__ float pan_luma(const __half* img, int plane, int width, int x, int y) {
   const int i = y * width + x;
   return kernels::kPanLumaR * __half2float(img[i]) + kernels::kPanLumaG * __half2float(img[plane + i]) +
@@ -445,6 +457,8 @@ __global__ void __launch_bounds__(kPixelThreads, kHeavyBlocksPerSm)
 }
 
 }  // namespace
+
+// --- Lanceurs ---
 
 cudaError_t launch_pose_field(const WarpBlendParams& params, float* out, cudaStream_t stream) {
   pose_field<<<grid_for(params.window_width, params.window_height), dim3(kBlock, kBlock), 0, stream>>>(params,
