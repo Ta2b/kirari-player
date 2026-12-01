@@ -1,3 +1,5 @@
+// Cascade de visages LBP (face_cascade.h) : lecture du XML d'OpenCV, évaluation des étages à toutes les
+// échelles, regroupement des fenêtres retenues.
 #include "media/face_cascade.h"
 
 #include <algorithm>
@@ -11,6 +13,8 @@
 
 namespace kirari::media {
 namespace {
+
+// --- Lecture du XML ---
 
 // Le contenu de la prochaine balise <tag>…</tag> à partir de pos, pos passé derrière elle.
 std::optional<std::string_view> next_tag(std::string_view xml, std::string_view tag, std::size_t& pos,
@@ -55,6 +59,8 @@ std::optional<T> number_tag(std::string_view xml, std::string_view tag, std::siz
   const auto text = next_tag(xml, tag, pos);
   return text ? number<T>(*text) : std::nullopt;
 }
+
+// --- Regroupement des fenêtres ---
 
 struct Box {
   float x = 0.0F, y = 0.0F, w = 0.0F, h = 0.0F;
@@ -113,6 +119,8 @@ std::vector<std::pair<Box, int>> group(const std::vector<Box>& found, int min_ne
 }
 
 }  // namespace
+
+// --- Image intégrale et prétraitement ---
 
 // L'image intégrale : sum(x, y) est la somme des points au-dessus et à gauche de (x, y), exclus.
 struct FaceCascade::Integral {
@@ -186,6 +194,8 @@ GrayImage resize_linear(const GrayImage& image, int width, int height) {
   return out;
 }
 
+// --- Lecture de la cascade ---
+
 std::optional<FaceCascade::Weak> FaceCascade::weak_of(std::string_view nodes_text,
                                                       std::optional<std::string_view> leaves_text) {
   const auto nodes = numbers<std::int64_t>(nodes_text);
@@ -255,6 +265,8 @@ const FaceCascade* FaceCascade::anime() {
   static const std::optional<FaceCascade> cascade = parse(kAnimeFaceCascade);
   return cascade ? &*cascade : nullptr;
 }
+
+// --- Détection ---
 
 bool FaceCascade::accepts(const Integral& sum, int x, int y) const {
   for (const Stage& stage : stages_) {

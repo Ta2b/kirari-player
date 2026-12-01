@@ -1,5 +1,6 @@
 // Lecture EBML minimale : en-tête, segment, SeekHead et Chapters, rien d'autre. Chaque taille est bornée par
 // son parent et par la taille du fichier ; un octet faux rend une disposition simple, jamais un refus.
+// Identifiants d'éléments : RFC 8794 (EBML) et RFC 9559 (Matroska).
 #include "media/mkv_chapters.h"
 
 #include <algorithm>
@@ -11,6 +12,8 @@
 
 namespace kirari::media {
 namespace {
+
+// --- Identifiants et bornes ---
 
 constexpr std::uint32_t kEbml = 0x1A45DFA3;
 constexpr std::uint32_t kSegment = 0x18538067;
@@ -34,6 +37,8 @@ constexpr std::size_t kMaxParts = 1024;
 constexpr std::uint64_t kUnknownSize = ~std::uint64_t{0};
 constexpr std::uint64_t kMaxChaptersBytes = std::uint64_t{16} << 20U;  // bien au-delà de mille chapitres
 constexpr int kMaxTopElements = 64;                                    // avant le premier Cluster
+
+// --- Éléments EBML ---
 
 // Un en-tête d'élément : identifiant (marque comprise), taille des données, où elles commencent.
 struct Element {
@@ -156,6 +161,8 @@ class Block {
   std::size_t end_;
 };
 
+// --- Éditions et chapitres ---
+
 void read_atom(Block atom, ChapterLayout& layout, int depth) {
   while (const auto e = atom.next()) {
     if (e->id == kChapterSegmentUid || e->id == kChapterSegmentEditionUid) layout.linked = true;
@@ -229,6 +236,8 @@ std::optional<std::uint64_t> chapters_in_seek_head(const std::vector<std::uint8_
 }
 
 }  // namespace
+
+// --- Lecture du segment ---
 
 ChapterLayout read_chapter_layout(const std::filesystem::path& path) {
   StreamSource source(path);

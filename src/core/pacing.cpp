@@ -42,8 +42,6 @@ Ratio continued_fraction(double x) {
 
 }  // namespace
 
-// Le facteur qui cale la cible : une petite fraction à kMaxSpeedChange près,
-// sinon la fraction exacte, ou rien.
 std::optional<Ratio> lock_factor(double target) {
   for (std::int64_t q = 1; q <= pacing::kMaxSimpleDen; ++q) {
     const Ratio simple{std::llround(target * static_cast<double>(q)), q};

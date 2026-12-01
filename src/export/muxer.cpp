@@ -1,3 +1,5 @@
+// Mux d'un export (muxer.h) : la vidéo encodée, puis les pistes copiées de la source (audio, sous-titres,
+// polices jointes), ses chapitres et ses métadonnées, dans un fichier partiel renommé à la fin.
 #include "export/muxer.h"
 
 #include <algorithm>
@@ -26,6 +28,8 @@ extern "C" {
 namespace kirari::exporter {
 namespace {
 
+// --- Temps, chemins et étiquettes ---
+
 // Les paquets copiés passent jusqu'à 0,5 s devant la vidéo : le mux les entrelace sans attendre.
 constexpr std::int64_t kCopyLeadUs = 500'000;
 
@@ -50,6 +54,8 @@ const char* tag(const AVDictionary* metadata, const char* key) {
   const AVDictionaryEntry* entry = av_dict_get(metadata, key, nullptr, 0);
   return entry != nullptr ? entry->value : nullptr;
 }
+
+// --- Ce que le conteneur porte ---
 
 // Une pièce jointe que le MKV sait écrire : un nom, et un type MIME donné, déductible du codec ou
 // de l'extension d'une police. Le type manquant est posé sur la sortie.
@@ -100,6 +106,8 @@ bool carried(Container container, const AVCodecParameters& par, const AVOutputFo
   }
 }
 
+// --- Fichiers partiels et chapitres ---
+
 // P3.88 : les .partial d'un export interrompu (plantage, coupure) de plus d'un jour, dans le dossier de
 // destination. Seuls les noms que propose le lecteur (« [kirari … ».partial) sont retirés.
 void purge_stale_partials(const std::filesystem::path& dir) {
@@ -136,6 +144,8 @@ std::expected<void, Refusal> copy_chapters(const AVFormatContext& in, AVFormatCo
 }
 
 }  // namespace
+
+// --- Ouverture et fermeture ---
 
 std::expected<Muxer, Refusal> Muxer::open(const std::filesystem::path& source,
                                           const std::filesystem::path& output, int video_stream,
@@ -239,6 +249,8 @@ ColorInfo Muxer::source_color() const {
 std::int64_t Muxer::bytes() const {
   return output_ != nullptr && output_->pb != nullptr ? avio_tell(output_->pb) : written_;
 }
+
+// --- En-tête et pistes ---
 
 // NOLINTNEXTLINE(readability-function-cognitive-complexity)
 std::expected<void, Refusal> Muxer::begin(const AVCodecContext& encoder) {
@@ -356,6 +368,8 @@ std::expected<void, Refusal> Muxer::begin(const AVCodecContext& encoder) {
   return read_copy();
 }
 
+// --- Paquets ---
+
 std::expected<void, Refusal> Muxer::read_copy() {
   while (true) {
     const int err = av_read_frame(input_.get(), pending_.get());
@@ -430,6 +444,8 @@ std::expected<void, Refusal> Muxer::write_video(AVPacket& packet) {
     return refuse_av(RefusalCode::EncodeFailed, "mux : paquet vidéo", err);
   return {};
 }
+
+// --- Fin du fichier ---
 
 std::expected<void, Refusal> Muxer::finish() {
   if (auto copied = write_copies(std::numeric_limits<std::int64_t>::max()); !copied) return copied;

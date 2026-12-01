@@ -24,7 +24,7 @@
 
 namespace kirari::core {
 
-// --- SHA-256 (FIPS 180-4), en C++ pur. ---
+// --- SHA-256 (FIPS 180-4) ---
 
 class Sha256 {
  public:
@@ -49,8 +49,9 @@ std::string sha256_hex(std::string_view data);
 std::expected<std::string, Refusal> sha256_file(const std::filesystem::path& path,
                                                 const std::stop_token& stop = {});
 
-// --- Noms stables, écrits dans les index, settings.toml et la ligne de commande. ---
+// --- Noms stables ---
 
+// Écrits dans les index, settings.toml et la ligne de commande.
 std::string_view engine_name(EngineId engine);  // « vulkan », « tensorrt », « metal »
 std::optional<EngineId> parse_engine(std::string_view name);
 // Un moteur retiré (« migraphx », « openvino », « directml », « rtx_video_sdk »…) : son nom est reconnu
@@ -59,7 +60,7 @@ bool retired_engine(std::string_view name);
 std::string_view os_name(Os os);  // « windows », « linux », « macos »
 std::optional<Os> parse_os(std::string_view name);
 
-// --- Index. ---
+// --- Index ---
 
 struct EnginePackage {
   EngineId engine = EngineId::Vulkan;
@@ -137,8 +138,9 @@ const EnginePackage* find_package(std::span<const EnginePackage> index, EngineId
 std::expected<void, Refusal> verify_file(const std::filesystem::path& path, std::uint64_t size,
                                          std::string_view sha256, const std::stop_token& stop = {});
 
-// --- Installation, sous le dossier de données de l'utilisateur. ---
+// --- Installation ---
 
+// Tout s'installe sous le dossier de données de l'utilisateur.
 struct InstallLayout {
   Os os = Os::Windows;
   std::filesystem::path engines;    // <données>/backends/<moteur>/<version>/ (engines/ : le cache)

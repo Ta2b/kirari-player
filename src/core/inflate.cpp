@@ -1,3 +1,4 @@
+// Décompression deflate brute en flux (inflate.h, RFC 1951), par zlib.
 #include "core/inflate.h"
 
 #include <array>

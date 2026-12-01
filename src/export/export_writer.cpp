@@ -1,3 +1,5 @@
+// Écriture d'un export (export_writer.h) : le thread qui encode les images confiées, comble la cadence
+// fixe et passe les paquets au mux.
 #include "export/export_writer.h"
 
 #include <algorithm>
@@ -18,6 +20,8 @@ extern "C" {
 
 namespace kirari::exporter {
 
+// --- Cadence fixe ---
+
 std::int64_t repeats_between(std::int64_t previous_us, std::int64_t next_us, int fps_num, int fps_den) {
   if (fps_num <= 0 || fps_den <= 0 || next_us <= previous_us || previous_us == kNoPts) return 0;
   const std::int64_t gap = av_sat_sub64(next_us, previous_us);
@@ -25,6 +29,8 @@ std::int64_t repeats_between(std::int64_t previous_us, std::int64_t next_us, int
   const std::int64_t periods = av_rescale(gap, fps_num, 1'000'000LL * fps_den);
   return periods > 1 && periods <= kMaxRepeatRun + 1 ? periods - 1 : 0;
 }
+
+// --- État du thread et images ---
 
 struct ExportWriter::State {
   Muxer muxer;
@@ -104,6 +110,8 @@ std::expected<std::int64_t, Refusal> picture_pts(ExportWriter::State& s, std::in
 
 }  // namespace
 
+// --- Ouverture ---
+
 std::expected<std::unique_ptr<ExportWriter>, Refusal> ExportWriter::open(const WriterConfig& config) {
   auto muxer = Muxer::open(config.source, config.output, config.source_video, config.copies);
   if (!muxer) return std::unexpected(std::move(muxer.error()));
@@ -166,6 +174,8 @@ std::expected<std::unique_ptr<ExportWriter>, Refusal> ExportWriter::start(
   writer->thread_ = std::move(*thread);
   return writer;
 }
+
+// --- Côté appelant ---
 
 void OwnedFrameFree::operator()(AVFrame* frame) const noexcept {
   av_frame_free(&frame);
@@ -231,6 +241,8 @@ AVBufferRef* ExportWriter::cuda_frames() const {
 WriterProgress ExportWriter::progress() const {
   return WriterProgress{.frames = frames_.load(), .repeated = repeated_.load(), .bytes = bytes_.load()};
 }
+
+// --- Thread d'écriture ---
 
 void ExportWriter::run(const std::stop_token& stop) {
   State& s = *state_;

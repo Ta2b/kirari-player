@@ -27,7 +27,7 @@ inline std::optional<std::int64_t> restart_for_seek(const ShotTimeline& timeline
 // Le rythme de l'analyse (C42-01) : à pleine vitesse tant que son avance sur la lecture est courte, puis à
 // `factor` fois le temps réel ; au même rythme quand elle comble un trou derrière la lecture (le début laissé
 // par une reprise, pour le cache), qui ne sert pas l'image en cours. Le décodage logiciel d'un Hi10P, que
-// NVDEC ne prend pas, occupait sinon deux à quatre cœurs jusqu'à 180 s d'avance, à priorité normale sous
+// NVDEC ne prend pas, occuperait sinon deux à quatre cœurs jusqu'à 180 s d'avance, à priorité normale sous
 // Windows (les threads de FFmpeg n'héritent pas du mode de fond), pendant que la lecture du même Hi10P décode
 // elle aussi en logiciel.
 class ProbePace {

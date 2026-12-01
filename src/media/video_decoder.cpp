@@ -1,3 +1,5 @@
+// Décodage vidéo (video_decoder.h) : ouverture par essais, repli en logiciel avant ou pendant le flux avec
+// rejeu des paquets, durée de chaque image par la suivante, désentrelacement, seek exact.
 #include "media/video_decoder.h"
 
 #include <algorithm>
@@ -28,6 +30,8 @@ extern "C" {
 
 namespace kirari::media {
 
+// --- Threads et horodatages ---
+
 namespace {
 
 // pts + durée, kNoPts si l'un manque ou si la somme déborde (un fichier forgé, A15-10). La durée n'est
@@ -50,12 +54,14 @@ int software_threads(int requested) {
 
 int background_decoder_threads() {
   // B15-07, B34-05 : la même règle partout. Une HEVC 4K 10 bits sur 1 thread décode à 20 i/s : la pré-analyse
-  // des plans n'était pas finie quand l'épisode l'était, et la frontière analysée avançait 2 à 4 fois moins
-  // vite sous Windows. Les threads de FFmpeg n'héritent pas de la priorité basse du créateur ; mais la
+  // des plans ne finirait pas avant l'épisode, et la frontière analysée avancerait 2 à 4 fois moins vite sous
+  // Windows. Les threads de FFmpeg n'héritent pas de la priorité basse du créateur ; mais la
   // lecture, elle, décode par NVDEC et ses threads critiques sont en MMCSS : des ouvriers de priorité normale
   // ne les doublent pas.
   return std::clamp(static_cast<int>(std::thread::hardware_concurrency()) / 2, 2, 4);
 }
+
+// --- État du décodeur ---
 
 struct VideoDecoder::State {
   // Paquets gardés au plus avant la première image, pour la réouverture en logiciel.
@@ -117,6 +123,8 @@ struct VideoDecoder::State {
   bool color_fallback_logged = false;
   std::chrono::steady_clock::time_point last_data_log;
   int data_errors_unlogged = 0;
+
+  // --- Erreurs et repli en logiciel ---
 
   // Données abîmées : l'image en cause est perdue, le décodage continue. Une ligne par seconde au plus avec
   // le compte : un flux abîmé à 24 i/s ne doit pas écrire 24 lignes par seconde sur le thread source
@@ -202,7 +210,7 @@ struct VideoDecoder::State {
     if (!gop_valid) return;
     gop.push_back(packet);
     gop_bytes += packet.footprint();
-    if (gop.size() > kMaxGopPackets || gop_bytes > kMaxGopBytes) {  // trop long : l'ancien repli reste
+    if (gop.size() > kMaxGopPackets || gop_bytes > kMaxGopBytes) {  // trop long : le repli de P3.22
       gop.clear();
       gop_bytes = 0;
       gop_valid = false;
@@ -262,6 +270,8 @@ struct VideoDecoder::State {
     return true;
   }
 
+  // --- Sortie des images et rejeu ---
+
   // Horodatage et événement de fin de copie d'une image prête. Un trou d'horodatage se comble par l'image
   // précédente plus sa durée. Sans image précédente (début, ou après un flush), il reste inconnu : kNoPts,
   // jamais un 0 inventé.
@@ -316,6 +326,8 @@ struct VideoDecoder::State {
     }
     return {};
   }
+
+  // --- Ouverture du codec ---
 
   std::expected<void, Refusal> open_codec(const AVCodec& decoder, const TrackInfo& track, int threads,
                                           const std::string& resize = {}) {
@@ -393,6 +405,8 @@ struct VideoDecoder::State {
     return open_codec(*hw.codec, track, options.threads);
   }
 };
+
+// --- Ouverture ---
 
 namespace {
 
@@ -489,6 +503,8 @@ std::expected<VideoDecoder, Refusal> VideoDecoder::open(const TrackInfo& track,
   for (const Attempt& attempt : state->rejected) detail += std::format(" ; {}", attempt.why.detail);
   return refuse(RefusalCode::DecoderUnavailable, std::move(detail));
 }
+
+// --- Décodage ---
 
 HwApi VideoDecoder::api() const {
   return state_->api;
@@ -629,6 +645,8 @@ std::expected<std::optional<DecodedFrame>, Refusal> VideoDecoder::receive() {
   return s.timed(std::move(frame));
 }
 
+// --- Horodatage et sortie d'une image ---
+
 // A15-09 : l'image sort quand la suivante arrive, avec l'écart de leurs pts pour durée.
 std::expected<std::optional<DecodedFrame>, Refusal> VideoDecoder::State::timed(FramePtr frame) {
   FramePtr previous = std::exchange(held, std::move(frame));
@@ -707,6 +725,8 @@ std::expected<std::optional<DecodedFrame>, Refusal> VideoDecoder::State::deliver
   }
   return s.finish(std::move(frame));
 }
+
+// --- Seek ---
 
 void VideoDecoder::skip_before(std::optional<std::int64_t> target_us) {
   state_->skip_before = target_us;

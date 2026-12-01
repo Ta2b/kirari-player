@@ -1,3 +1,5 @@
+// Moteur de rendu libass (subtitle_renderer.h) : configuration de la cible, rendu réduit quand l'atlas
+// déborde, écran calme sans appel à libass jusqu'au prochain événement, atlas R8 et rectangles.
 #include "subs/subtitle_renderer.h"
 
 #include <algorithm>
@@ -17,9 +19,12 @@
 namespace kirari::subs {
 namespace {
 
+// --- Génération, validation et couleur ---
+
 // Le compteur est commun à tous les rendus du processus (B24-01) : l'écran garde la dernière paire
-// (adresse de l'atlas, génération) téléversée, et un rendu neuf qui repartait de 1 pouvait retomber sur la
-// même paire avec un autre contenu (adresse d'un atlas libéré réutilisée par la réserve suivante).
+// (adresse de l'atlas, génération) téléversée, et un compteur propre à chaque rendu, reparti de 1,
+// pourrait retomber sur la même paire avec un autre contenu (adresse d'un atlas libéré réutilisée par la
+// réserve suivante).
 std::uint64_t next_atlas_generation() {
   static std::atomic<std::uint64_t> counter{0};
   return ++counter;
@@ -64,6 +69,8 @@ Rgba8 color_of(std::uint32_t rgbt) {
           .a = static_cast<std::uint8_t>(255U - (rgbt & 0xFFU))};
 }
 
+// --- Placement de la vidéo ---
+
 // Rectangle de la vidéo dans la sortie, aspect gardé, comme pl_rect2df_aspect_copy le place.
 struct VideoRect {
   int width = 0;
@@ -88,6 +95,8 @@ VideoRect fit(const RenderTarget& target) {
       .height = std::clamp(static_cast<int>(std::lround(target.video_height * scale)), 1,
                            std::max(target.height, 1))};
 }
+
+// --- Copie dans l'atlas ---
 
 std::size_t to_size(int value) {
   return static_cast<std::size_t>(value);
@@ -114,6 +123,8 @@ void copy_pieces(std::span<const ass_image* const> pieces, const Packing& packin
 }
 
 }  // namespace
+
+// --- Création et polices ---
 
 void SubtitleRenderer::Free::operator()(ass_renderer* renderer) const {
   ass_renderer_done(renderer);
@@ -161,6 +172,8 @@ std::expected<void, Refusal> SubtitleRenderer::refresh_fonts() {
   stale_fonts_ = false;
   return {};
 }
+
+// --- Configuration et réduction ---
 
 void SubtitleRenderer::configure(const RenderTarget& target, bool use_margins) {
   ass_set_frame_size(renderer_.get(), target.width, target.height);
@@ -215,6 +228,8 @@ std::unexpected<Refusal> SubtitleRenderer::refuse_content(Refusal refusal) {
   refused_ = true;
   return std::unexpected(std::move(refusal));
 }
+
+// --- Rendu ---
 
 std::expected<RenderOutcome, Refusal> SubtitleRenderer::render(const SubtitleTrack& track,
                                                                const RenderRequest& request,
@@ -328,6 +343,8 @@ void SubtitleRenderer::clear_screen(const RenderTarget& full, bool use_margins, 
     quiet_events_ = events.n_events;
   }
 }
+
+// --- Construction de l'atlas ---
 
 std::expected<RenderOutcome, Refusal> SubtitleRenderer::build(SubtitleFrame frame, AtlasPool& pool) {
   forget();  // relâcher l'atlas courant d'abord : il est peut-être le dernier libre

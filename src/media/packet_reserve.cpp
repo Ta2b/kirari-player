@@ -1,3 +1,4 @@
+// Réserve des paquets annexes refusés pendant l'amorçage d'une époque (packet_reserve.h).
 #include "media/packet_reserve.h"
 
 #include <format>

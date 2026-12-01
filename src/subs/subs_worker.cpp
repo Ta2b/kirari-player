@@ -1,3 +1,5 @@
+// Logique du thread subs (subs_worker.h) : un traitement par message de la boîte, et le service des
+// demandes de rendu dans l'ordre, au rythme des atlas libres.
 #include "subs/subs_worker.h"
 
 #include <algorithm>
@@ -13,6 +15,8 @@
 
 namespace kirari::subs {
 namespace {
+
+// --- Ouverture des pistes ---
 
 using OpenedTrack = std::expected<std::optional<SubtitleTrack>, Refusal>;
 
@@ -32,6 +36,8 @@ OpenedTrack open_track(const AssLibrary& library, const TrackSource& source) {
 }
 
 }  // namespace
+
+// --- Création ---
 
 SubsWorker::SubsWorker(AssLibrary library, SubtitleRenderer renderer, SubtitleSink& sink, AtlasReturn route,
                        std::vector<FontSubstitute> substitutes)
@@ -58,6 +64,8 @@ std::expected<std::unique_ptr<SubsWorker>, Refusal> SubsWorker::create(const Ren
   return std::unique_ptr<SubsWorker>(
       new SubsWorker(std::move(*library), std::move(*renderer), sink, std::move(route), options.substitutes));
 }
+
+// --- Messages de la boîte ---
 
 bool SubsWorker::handle(SubsInbox::Message&& message) {
   return std::visit([this](auto&& m) { return on(std::forward<decltype(m)>(m)); }, std::move(message));
@@ -148,6 +156,8 @@ bool SubsWorker::on(AtlasReturned&& returned) {
   return true;
 }
 
+// --- Service des demandes ---
+
 void SubsWorker::serve() {
   starved_ = false;
   while (!pending_.empty()) {
@@ -163,7 +173,7 @@ void SubsWorker::serve() {
         starved_ = true;  // la demande reste en tête jusqu'au prochain AtlasReturned
         return;
       } else {
-        // B17-02 : un rendu réduit (atlas trop petit pour l'image) rend le texte flou ; rien ne le disait.
+        // B17-02 : un rendu réduit (atlas trop petit pour l'image) rend le texte flou : le journal le dit.
         if (renderer_.shrink() != shrink_logged_) {
           log_->info("sous-titres à {} µs : rendu à 1/{} de la taille (il était à 1/{})", request.pts_us,
                      renderer_.shrink(), shrink_logged_);

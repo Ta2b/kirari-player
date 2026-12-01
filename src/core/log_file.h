@@ -19,7 +19,7 @@ spdlog::sink_ptr log_file_sink(const std::filesystem::path& file, std::size_t ma
 std::filesystem::path log_part(const std::filesystem::path& file, std::size_t index);
 
 // Au lancement : les journaux des kept séances d'avant restent (kirari.log.1 le plus récent) ; après un gel
-// ou un arrêt brutal, la relance n'efface plus celui qui en garde la trace. Les parts d'une séance trop
+// ou un arrêt brutal, la relance garde celui qui en porte la trace. Les parts d'une séance trop
 // longue (kirari.1.log, kirari.2.log, jusqu'à parts) tournent avec leur journal (A33-06) : kirari.1.log.1 est
 // de la même séance que kirari.log.1.
 void rotate_session_logs(const std::filesystem::path& file, int kept, std::size_t parts);

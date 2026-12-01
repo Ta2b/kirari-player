@@ -1,3 +1,6 @@
+// Le texte d'un fichier de sous-titres externe ramené en UTF-8 (text_encoding.h) : BOM, UTF-8 réparé,
+// UTF-16 sans BOM, puis les encodages hérités, choisis par l'indice du nom et la forme des octets. Les
+// pages de code passent par le système : MultiByteToWideChar sous Windows, iconv ailleurs.
 #include "subs/text_encoding.h"
 
 #include <algorithm>
@@ -19,6 +22,8 @@
 
 namespace kirari::subs {
 namespace {
+
+// --- UTF-8 ---
 
 void append(std::string& out, char32_t code) {
   if (code < 0x80) {
@@ -107,6 +112,8 @@ std::optional<std::string> repaired_utf8(std::string_view bytes) {
   return out;
 }
 
+// --- Windows-1252 et UTF-16 ---
+
 // Windows-1252 de 0x80 à 0x9F ; le reste est Latin-1. Les cinq cases non définies donnent U+FFFD.
 constexpr std::array<char32_t, 32> kCp1252High = {
     0x20AC, 0xFFFD, 0x201A, 0x0192, 0x201E, 0x2026, 0x2020, 0x2021, 0x02C6, 0x2030, 0x0160,
@@ -163,6 +170,8 @@ std::optional<bool> utf16_without_bom(std::string_view bytes) {
   if (zero_even * 10 >= units * 3 && zero_odd * 20 < units) return true;
   return std::nullopt;
 }
+
+// --- Encodages hérités ---
 
 // Un encodage hérité à double octet ou cyrillique, décodé par le système (MultiByteToWideChar, iconv).
 struct Legacy {
@@ -300,6 +309,8 @@ std::optional<Guess> try_decode(std::string_view bytes, Legacy legacy) {
   return std::nullopt;
 }
 
+// --- Indice du nom de fichier ---
+
 // Ce que dit un mot du nom de fichier : « ja », « chs », « zh-tw », « cp1251 ». Une langue donne son
 // encodage habituel et, s'il y en a un autre courant, celui-là ; un nom d'encodage n'en donne qu'un.
 struct Hint {
@@ -351,6 +362,8 @@ std::optional<Hint> hinted(std::string_view hint) {
   return std::nullopt;
 }
 
+// --- Forme des octets ---
+
 // Les encodages EUC (A17-03), en paires d'octets de 0xA1 à 0xFE : l'EUC-JP à ses kana (lignes 0xA4 et
 // 0xA5, nombreuses en japonais, absentes du chinois), l'EUC-KR à ses syllabes (têtes de 0xB0 à 0xC8
 // seulement) séparées par des espaces, que le chinois n'a pas.
@@ -375,9 +388,6 @@ std::optional<Guess> guessed_euc(std::string_view bytes) {
   return std::nullopt;
 }
 
-// Sans indice, la forme des octets hauts : le kana de Shift-JIS (têtes 0x82 et 0x83), le cyrillique de
-// CP1251 (mots de lettres hautes, minuscules de 0xE0 à 0xFF), le chinois en lignes entières de paires. Un
-// texte d'Europe de l'Ouest (lettres hautes isolées) reste en Windows-1252.
 // Les octets hauts d'un texte, comptés selon leur forme.
 struct HighBytes {
   std::size_t high = 0, paired = 0, lower_cyr = 0, kana = 0, big5_trail = 0;
@@ -392,11 +402,11 @@ HighBytes count_high(std::string_view bytes) {
     if (b >= 0xE0) ++n.lower_cyr;
     const bool prev_high = i > 0 && static_cast<unsigned char>(bytes[i - 1]) >= 0x80;
     const bool next_high = i + 1 < bytes.size() && static_cast<unsigned char>(bytes[i + 1]) >= 0x80;
-    // Une tête sous 0xE0 suivie d'un ASCII de 0x40 à 0x7E : une paire Big5 ou Shift-JIS. Les accents
-    // français (0xE0 à 0xFC) suivis d'une lettre n'en sont pas.
+    // Une tête sous 0xE0 suivie d'un ASCII de 0x40 à 0x7E : une paire Shift-JIS, Big5 ou GBK. Les
+    // accents français (0xE0 à 0xFC) suivis d'une lettre n'en sont pas.
     const bool ascii_trail = b < 0xE0 && i + 1 < bytes.size() &&
                              static_cast<unsigned char>(bytes[i + 1]) >= 0x40 &&
-                             static_cast<unsigned char>(bytes[i + 1]) <= 0x7E;  // Shift-JIS, Big5, GBK
+                             static_cast<unsigned char>(bytes[i + 1]) <= 0x7E;
     if (prev_high || next_high || ascii_trail) ++n.paired;
     if (i + 1 < bytes.size()) {
       const auto t = static_cast<unsigned char>(bytes[i + 1]);
@@ -407,6 +417,9 @@ HighBytes count_high(std::string_view bytes) {
   return n;
 }
 
+// Sans indice, la forme des octets hauts : le kana de Shift-JIS (têtes 0x82 et 0x83), le cyrillique de
+// CP1251 (mots de lettres hautes, minuscules de 0xE0 à 0xFF), le chinois en lignes entières de paires. Un
+// texte d'Europe de l'Ouest (lettres hautes isolées) reste en Windows-1252.
 std::optional<Guess> guessed(std::string_view bytes) {
   const HighBytes n = count_high(bytes);
   if (n.high < 4 || n.paired * 2 < n.high) return std::nullopt;  // lettres isolées : Europe de l'Ouest
@@ -423,6 +436,8 @@ std::optional<Guess> guessed(std::string_view bytes) {
   if (auto guess = try_decode(bytes, kGbk)) return guess;
   return try_decode(bytes, kBig5);
 }
+
+// --- Choix de l'encodage ---
 
 // L'indice choisit entre ses encodages celui que la forme des octets suggère ; un indice qui ne décode pas
 // laisse la forme des octets décider (A17-03), pas le Windows-1252.

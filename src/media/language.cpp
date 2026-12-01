@@ -1,3 +1,5 @@
+// Langue d'une piste contre les priorités (language.h) : forme canonique ISO 639 et score de correspondance.
+//
 // Repris de the-database-mpv misc/language.c:30-250 (table ISO 639 langmap)
 // et 252-299 (mp_match_lang), réécrit en C++ sans talloc. Comportement fixé
 // par tests/unit/media/language_test.cpp.
@@ -92,8 +94,7 @@ int language_score(std::span<const std::string> priorities, std::string_view tag
   for (std::size_t rank = 0; rank < priorities.size(); ++rank) {
     const std::vector<std::string_view> wanted = split_subtags(priorities[rank]);
     if (wanted.empty() || !iequal(canonical_language(parts[0]), canonical_language(wanted[0]))) continue;
-    // Une langue plus haut dans la liste l'emporte ; chaque sous-balise de la
-    // piste différente ou non demandée coûte 1000.
+    // Une langue plus haut dans la liste l'emporte.
     int score = INT_MAX - static_cast<int>(rank);
     int matched = 1;
     for (std::size_t i = 1; i < wanted.size() && matched < part_count; ++i, ++matched) {

@@ -1,3 +1,5 @@
+// Encodeur vidéo d'un export (video_encoder.h) : appareil et contexte d'images de l'encodeur matériel,
+// essai des candidats d'encoder_choice.h et de leurs jeux d'options, envoi des images, sortie des paquets.
 #include "export/video_encoder.h"
 
 #include <algorithm>
@@ -24,6 +26,8 @@ extern "C" {
 
 namespace kirari::exporter {
 namespace {
+
+// --- Formats et appareils ---
 
 // Les formats hôte qu'un encodeur accepte ; vide s'il ne le dit pas.
 std::span<const AVPixelFormat> host_formats(const AVCodec& codec) {
@@ -83,6 +87,8 @@ AVPixelFormat device_format(Upload upload) {
   }
   return AV_PIX_FMT_NONE;
 }
+
+// --- Contexte d'images ---
 
 // AV_CUDA_USE_PRIMARY_CONTEXT (hwcontext_cuda.h, qui exige les types CUDA) : le contexte primaire
 // du GPU, celui des noyaux, de NVDEC et des tampons de l'export.
@@ -169,6 +175,8 @@ std::expected<Opened, std::string> open_device(const AVCodec& codec, const Encod
   return out;
 }
 
+// --- Ouverture d'un candidat ---
+
 // « lookahead_level=3 tf_level=4 », pour le journal.
 std::string describe(const std::vector<EncoderOption>& options) {
   std::string text;
@@ -177,9 +185,6 @@ std::string describe(const std::vector<EncoderOption>& options) {
   return text;
 }
 
-// Une tentative : le contexte rempli, les options posées, l'encodeur ouvert ; le texte du refus
-// sinon. Un encodeur CUDA dont l'appareil ne s'ouvre pas (FFmpeg sans CUDA) reçoit ses images de
-// l'hôte, comme avant.
 // HDR10 : l'affichage de mastering (ST 2086) et les niveaux de lumière de la source, joints au
 // flux pour que le lecteur du fichier exporté ne perde pas le réglage de l'écran.
 void hdr_side_data(AVCodecContext& c, const HdrMetadata& hdr) {
@@ -214,6 +219,9 @@ void hdr_side_data(AVCodecContext& c, const HdrMetadata& hdr) {
   }
 }
 
+// Une tentative : le contexte rempli, les options posées, l'encodeur ouvert ; le texte du refus
+// sinon. Un encodeur CUDA dont l'appareil ne s'ouvre pas (FFmpeg sans CUDA) reçoit ses images de
+// l'hôte, comme un encodeur hôte.
 std::expected<Opened, std::string> attempt(const AVCodec& codec, const EncoderCandidate& candidate,
                                            const std::vector<EncoderOption>& options,
                                            const EncoderSetup& setup) {
@@ -267,6 +275,8 @@ std::expected<Opened, std::string> attempt(const AVCodec& codec, const EncoderCa
 }
 
 }  // namespace
+
+// --- L'encodeur ---
 
 std::expected<VideoEncoder, Refusal> VideoEncoder::open(const EncoderSetup& setup) {
   const auto log = log_channel("export");

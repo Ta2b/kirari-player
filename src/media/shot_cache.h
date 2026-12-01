@@ -30,13 +30,6 @@ struct CachedShots {
 // à chaque changement qui donnerait d'autres plans ; un fichier d'une autre version se refait, comme celui
 // d'un autre chemin de décodage (`variant` : 0 logiciel, 1 NVDEC réduit, qui ne mesurent pas la même image ;
 // app/play/chain_shots.cpp y ajoute le gain des flashs et la recherche des visages).
-// 2 : animation tenue, éclairs de deux ou trois images, flashs par zones. 3 : flashs jugés au blanc du grade
-// d'aujourd'hui (flash_gain_of), plus clair : les flashs marqués sous la version 2 en manquaient. 4 : le
-// seuil suit la tendance du mouvement, la première image qui sort du noir ouvre un plan, et un plan dure
-// au moins quatre images. 5 : le flux optique de NVIDIA départage les coupes (media/probe_flow.h). 6 : le
-// rythme des plans (media/shot_rhythm.h) sans les blocs noirs, et sans les paires d'un plan court fondu. 7 :
-// la session du flux s'ouvre dans son contexte CUDA (en 5 et 6, elle pouvait échouer : des plans gardés sans
-// lui), et le dessin qui confirme une coupe du flux reste dans le plan.
 inline constexpr std::uint32_t kShotAnalysis = 7;
 inline constexpr std::size_t kShotCacheKeep = 400;  // fichiers gardés
 

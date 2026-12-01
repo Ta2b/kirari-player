@@ -1,3 +1,4 @@
+// Mode Rapide (free_rate.h, docs/auto-libre.md) : temps de service, contre-pression, cadence affichée.
 #include "core/free_rate.h"
 
 #include <algorithm>
@@ -91,7 +92,7 @@ std::int64_t FreeRate::step_us(std::int64_t now_us, bool heavy) const {
 
 FreeInfo FreeRate::info(std::int64_t now_us) const {
   FreeInfo out;
-  // B12-05 : les tranches finies seules. La tranche en cours, à peine entamée, faisait sous-compter la
+  // Les tranches finies seules (B12-05) : la tranche en cours, à peine entamée, ferait sous-compter la
   // cadence et la charge de 0 à 12,5 % en dents de scie toutes les 250 ms.
   const int produced = produced_in(now_us - kBucketUs, kInfoWindowUs);
   out.fps = static_cast<double>(produced) * 1e6 / static_cast<double>(kInfoWindowUs);

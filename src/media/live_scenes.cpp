@@ -1,3 +1,5 @@
+// Les scènes de la lecture (live_scenes.h) : une coupe franche ouvre une scène, dont la moyenne glisse sur
+// kLiveWindow images ; le limiteur de flashs suit les mêmes images.
 #include "media/live_scenes.h"
 
 #include <algorithm>

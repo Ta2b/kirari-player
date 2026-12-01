@@ -1,3 +1,4 @@
+// Grille libre du mode Rapide (free_grid.h, docs/auto-libre.md) : les instants de sortie de chaque paire.
 #include "core/free_grid.h"
 
 #include <algorithm>
@@ -61,9 +62,9 @@ CadenceStep FreeGrid::push(const SourceStamp& source, const FreeInputs& inputs) 
   // Sur écran fixe, l'instant monte au vsync suivant (jamais entre deux) ; `base` est l'instant idéal, avant
   // ce calage : le pas moyen reste celui du GPU et l'image tenue l'est un vsync de plus quand il le faut. Un
   // écart minimal de « une période et quelques µs » (arrondis) ne doit pas sauter un vsync de plus.
-  // L'écart au dernier instant émis borne l'instant calé, jamais `base` : y recaler `base` perdait l'avance
-  // de l'arrondi à chaque vsync monté, et un pas à peine plus long que la période en sautait un sur cinq
-  // (séance du 19/11 sans VRR à 165 Hz : pas de 6,5 ms, 120 i/s au lieu de 153).
+  // L'écart au dernier instant émis borne l'instant calé, jamais `base` : y recaler `base` perdrait l'avance
+  // de l'arrondi à chaque vsync monté, et un pas à peine plus long que la période en sauterait un sur cinq
+  // (mesuré sans VRR à 165 Hz : pas de 6,5 ms, 120 i/s au lieu de 153).
   const std::int64_t spacing = vsync > 0 ? min_gap - vsync / 8 : min_gap;
   const std::int64_t after_last = last_emitted_.value_or(INT64_MIN) + spacing;
   // Sans vsync (VRR), l'instant tel quel : il n'est jamais avant after_last.
@@ -100,9 +101,9 @@ CadenceStep FreeGrid::push(const SourceStamp& source, const FreeInputs& inputs) 
       break;
     }
   }
-  // B12-04 : sur écran fixe, le vsync à moins d'une demi-période après la source la montre aussi telle
-  // quelle. Sans cela, la paire suivante la recalculait par le réseau à t presque nul : une inférence de plus
-  // et une image légèrement adoucie au lieu du dessin d'origine.
+  // Sur écran fixe, le vsync à moins d'une demi-période après la source la montre aussi telle quelle
+  // (B12-04). Sans cela, la paire suivante la recalculerait par le réseau à t presque nul : une inférence de
+  // plus et une image légèrement adoucie au lieu du dessin d'origine.
   if (vsync > 0 && !source_shown && emitted > 0 && emitted < limit && t > d && t - d < snap) {
     out.add({.t = {1, 1}, .pts_us = t});  // à l'heure du vsync, comme une source rattrapée avant lui
     last_emitted_ = t;
@@ -112,7 +113,7 @@ CadenceStep FreeGrid::push(const SourceStamp& source, const FreeInputs& inputs) 
   if (emitted == 0) {
     // Le GPU ne tient pas une image dans cette paire : la source seule, comme sans interpolation. Sur écran
     // fixe, au vsync le plus proche de son pts (jamais plus près du dernier instant que l'écart minimal) :
-    // hors de la grille, elle pouvait viser le vblank de l'image d'avant, et l'une des deux manquait.
+    // hors de la grille, elle pourrait viser le vblank de l'image d'avant, et l'une des deux manquerait.
     const std::int64_t at =
         vsync > 0 ? on_vsync(std::max(d - vsync / 2, last_emitted_.value_or(INT64_MIN) + spacing)) : d;
     out.add({.t = {1, 1}, .pts_us = at});

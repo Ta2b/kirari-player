@@ -1,3 +1,5 @@
+// Désentrelacement (deinterlace.h) : le graphe libavfilter du mode, refait à chaque changement de taille ou
+// de format, et ses images ramenées en microsecondes.
 #include "media/deinterlace.h"
 
 #include <format>
@@ -35,7 +37,7 @@ struct Step {
 constexpr Step kBwdif{"bwdif", "mode=send_frame:parity=auto:deint=interlaced"};
 
 // Les filtres du mode, entre la source et la sortie. Sans fieldmatch ou decimate (un FFmpeg construit sans
-// eux), le télécinéma retombe sur bwdif seul, comme avant.
+// eux), le télécinéma retombe sur bwdif seul.
 std::vector<Step> steps_of(FieldMode mode) {
   if (mode == FieldMode::InverseTelecine) {
     if (avfilter_get_by_name("fieldmatch") != nullptr && avfilter_get_by_name("decimate") != nullptr)

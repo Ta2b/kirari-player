@@ -1,3 +1,5 @@
+// Choix de l'encodeur d'un export (encoder_choice.h) : les options de chaque famille d'encodeurs FFmpeg
+// pour un codec et une qualité, et leur ordre d'essai selon le GPU du rendu.
 #include "export/encoder_choice.h"
 
 #include <array>
@@ -7,6 +9,8 @@
 
 namespace kirari::exporter {
 namespace {
+
+// --- Familles et quantification ---
 
 enum class Family : std::uint8_t { Nvenc, Amf, Qsv, VideoToolbox, Vaapi, MediaFoundation, Vulkan };
 
@@ -42,6 +46,8 @@ std::string_view prefix(Codec codec) {
       return "hevc";
   }
 }
+
+// --- Options de chaque famille ---
 
 std::vector<EncoderOption> nvenc_rate(Codec codec, Quality quality) {
   constexpr std::array<std::string_view, kQualityCount> kPresets{"p6", "p5", "p4"};
@@ -138,6 +144,8 @@ EncoderCandidate vulkan(Codec codec, Quality quality) {
   return c;
 }
 
+// --- Ordre d'essai ---
+
 // Les familles dans l'ordre d'essai pour un GPU : la sienne d'abord, puis celles de tout GPU.
 std::vector<Family> order_for(GpuVendor vendor, bool render_device) {
   using enum Family;
@@ -164,6 +172,8 @@ std::vector<Family> order_for(GpuVendor vendor, bool render_device) {
 }
 
 }  // namespace
+
+// --- Candidats et noms ---
 
 GpuVendor vendor_of(std::uint32_t pci_vendor) {
   switch (pci_vendor) {

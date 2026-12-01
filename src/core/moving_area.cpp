@@ -1,3 +1,4 @@
+// La zone qui bouge entre deux images (moving_area.h, P6.6, P6.18) : blocs au-dessus du seuil et leur boîte.
 #include "core/moving_area.h"
 
 #include <algorithm>

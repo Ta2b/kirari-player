@@ -1,3 +1,5 @@
+// L'image décodée de FFmpeg vue par la chaîne (frame_data.h) : un FrameData sur une AVFrame, ses plans selon
+// l'appareil, l'accès Vulkan sous verrou, et la conversion swscale des images hôtes que la chaîne ne lit pas.
 #include "media/frame_data.h"
 
 #include <algorithm>
@@ -25,6 +27,8 @@ extern "C" {
 
 namespace kirari::media {
 namespace {
+
+// --- Appareil et format d'une image ---
 
 std::optional<FrameMemory> memory_of(const AVFrame& frame) {
   if (frame.hw_frames_ctx == nullptr) return FrameMemory::Host;
@@ -79,6 +83,8 @@ VulkanParts vulkan_parts(const AVFrame& frame) {
           .context = static_cast<AVVulkanFramesContext*>(frames->hwctx),
           .image = reinterpret_cast<AVVkFrame*>(frame.data[0])};
 }
+
+// --- L'image tenue par une AVFrame ---
 
 // Plans d'une image matérielle, selon l'API :
 // Cuda : un CUdeviceptr par plan, pas en octets par native_pitch ;
@@ -236,6 +242,8 @@ const AVFrame* av_frame_of(const FrameData& data) {
   return own == nullptr ? nullptr : &own->av();
 }
 
+// --- Conversion vers un format que la chaîne lit ---
+
 namespace {
 
 struct SwsFree {
@@ -251,8 +259,8 @@ constexpr int kConvertThreads = 4;
 constexpr int kConvertAlign = 64;
 
 // Où swscale pose la chroma qu'il réduit : à gauche en largeur, au centre en hauteur, ce que l'image
-// convertie annonce (AVCHROMA_LOC_LEFT). Laissé à lui-même, il la posait au centre en largeur : un quart de
-// point de chroma d'écart avec ce que l'ingestion lisait (A15-07). Une source déjà en 4:2:0 n'est pas
+// convertie annonce (AVCHROMA_LOC_LEFT). Laissé à lui-même, il la pose au centre en largeur : un quart de
+// point de chroma d'écart avec ce que l'ingestion lit (A15-07). Une source déjà en 4:2:0 n'est pas
 // rééchantillonnée, rien n'est posé.
 bool place_chroma(SwsContext* ctx, AVPixelFormat from, AVPixelFormat to) {
   const AVPixFmtDescriptor* src = av_pix_fmt_desc_get(from);
@@ -268,7 +276,7 @@ bool place_chroma(SwsContext* ctx, AVPixelFormat from, AVPixelFormat to) {
 }
 
 // Le contexte de conversion et le pool des images converties, gardés d'une image à l'autre tant que la
-// taille et les formats ne changent pas : une image 4K 4:4:4 n'alloue plus 25 Mo neufs à chaque fois
+// taille et les formats ne changent pas : une image 4K 4:4:4 n'alloue pas 25 Mo neufs à chaque fois
 // (A15-06). Un seul thread source convertit.
 struct Converter {
   std::unique_ptr<SwsContext, SwsFree> context;
@@ -297,7 +305,7 @@ struct Converter {
                      av_opt_set_int(ctx, "dsth", frame.height, 0) >= 0 &&
                      av_opt_set_int(ctx, "dst_format", target, 0) >= 0 &&
                      // Spline et arrondi exact (A49-13) : quand la chroma est réduite (4:2:2, ou 4:4:4 sans
-                     // full_host_formats), le bilinéaire était le moins bon filtre de swscale.
+                     // full_host_formats), le bilinéaire est le moins bon filtre de swscale.
                      av_opt_set_int(ctx, "sws_flags", SWS_SPLINE | SWS_ACCURATE_RND, 0) >= 0 &&
                      av_opt_set_int(ctx, "threads", std::min(av_cpu_count(), kConvertThreads), 0) >= 0;
     if (!set || !place_chroma(ctx, format, target) || sws_init_context(ctx, nullptr, nullptr) < 0) {
@@ -389,6 +397,8 @@ std::expected<FramePtr, Refusal> to_chain_yuv(const AVFrame& frame, AVPixelForma
 }
 
 }  // namespace
+
+// --- Image décodée ---
 
 std::expected<DecodedFrame, Refusal> to_decoded_frame(FramePtr frame, std::int64_t pts_us,
                                                       std::int64_t duration_us, ReadyEvent ready,

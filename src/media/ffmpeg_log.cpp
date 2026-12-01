@@ -1,3 +1,5 @@
+// Les messages de FFmpeg dans le journal (ffmpeg_log.h) : le rappel posé sur av_log, et le pliage des lignes
+// répétées ou trop nombreuses.
 #include "media/ffmpeg_log.h"
 
 #include <array>
