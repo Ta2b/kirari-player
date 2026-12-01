@@ -1,14 +1,14 @@
 # Clips de référence des bancs de vitesse et de fidélité (tools/bench/clips.py). Les vidéos ne sont jamais dans
-# le dépôt : chaque source est désignée par son SHA256, chaque clip par son début et sa durée dans la source et
-# par l'empreinte de l'extrait. Aucun chemin ici.
+# le dépôt : chaque source est désignée par un identifiant et un titre neutre, chaque clip par son début et sa
+# durée dans la source et par l'empreinte de l'extrait. Ni chemin ni empreinte de source ici : celle-ci reste
+# dans un fichier local hors dépôt (sources.toml du dossier des clips).
 #
 # « eprouve » : ce que le clip met à l'épreuve (plan fixe, dessin tenu, fondu, coupe, mouvement rapide, texte,
 # scène sombre), relevé à la mesure du 1er décembre 2026 (RTX 4070 Ti).
 
 [[sources]]
 id = "re-zero-s4e18"
-titre = "Re:Zero kara Hajimeru Isekai Seikatsu, saison 4, épisode 18, 1080p WEB-DL AVC, 23,976 i/s"
-sha256 = "7fc2c5b69d4a93ccf66638ff9b3896ff7c1645bcdfc161cd067dec5b0484edfe"
+titre = "Re:Zero kara Hajimeru Isekai Seikatsu, saison 4, épisode 18, 1080p, 23,976 i/s"
 
 [[clips]]
 nom = "rezero-tenues-coupes"

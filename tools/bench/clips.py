@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
 """Clips de référence des bancs (tools/bench/clips.toml) : les extraire d'un épisode local et vérifier leur SHA256.
 
-Les vidéos ne vont jamais dans le dépôt (droits) : le manifeste ne garde que la source (son SHA256, jamais son
-chemin), le début, la durée et l'empreinte de chaque extrait. Les clips vivent hors du dépôt, dans le dossier
-passé par --dossier (par exemple ~/kirari/clips).
+Les vidéos ne vont jamais dans le dépôt (droits) : le manifeste ne garde que l'identifiant et un titre neutre de
+la source, le début, la durée et l'empreinte de chaque extrait. Les clips vivent hors du dépôt, dans le dossier
+passé par --dossier (par exemple ~/kirari/clips). L'empreinte d'une source, qui désignerait le fichier précis
+d'un poste, reste hors du dépôt : dans sources.toml de ce dossier ([sources] id = "sha256"), lu avant
+l'extraction s'il existe.
 
   python3 tools/bench/clips.py extraire --source re-zero-s4e18=/chemin/episode.mkv --dossier ~/kirari/clips
   python3 tools/bench/clips.py verifier --dossier ~/kirari/clips
@@ -46,12 +48,18 @@ def extraire(args):
     sources = dict(s.split("=", 1) for s in args.source)
     dossier = Path(args.dossier).expanduser()
     dossier.mkdir(parents=True, exist_ok=True)
-    attendues = {s["id"]: s["sha256"] for s in m["sources"]}
+    connues = {s["id"] for s in m["sources"]}
+    locales = {}
+    fichier_local = dossier / "sources.toml"
+    if fichier_local.exists():
+        with open(fichier_local, "rb") as f:
+            locales = tomllib.load(f).get("sources", {})
     for ident, chemin in sources.items():
-        if ident not in attendues:
+        if ident not in connues:
             sys.exit(f"source inconnue du manifeste : {ident}")
-        if not args.sans_controle_source and sha256(chemin) != attendues[ident]:
-            sys.exit(f"{ident} : le fichier donné n'est pas la source du manifeste (SHA256 différent)")
+        attendue = locales.get(ident)
+        if attendue and not args.sans_controle_source and sha256(chemin) != attendue:
+            sys.exit(f"{ident} : le fichier donné n'est pas celui de {fichier_local} (SHA256 différent)")
     for clip in m["clips"]:
         if clip["source"] not in sources:
             print(f"{clip['nom']} : source {clip['source']} non donnée, sauté")
@@ -104,7 +112,7 @@ def selftest():
     assert len(noms) == len(set(noms)), "noms de clips en double"
     ids = {s["id"] for s in m["sources"]}
     for s in m["sources"]:
-        assert re.fullmatch(r"[0-9a-f]{64}", s["sha256"]), s["id"]
+        assert "sha256" not in s, f"{s['id']} : l'empreinte d'une source reste hors du dépôt (sources.toml local)"
     for c in m["clips"]:
         assert c["source"] in ids, c["nom"]
         assert c["duree"] > 0 and c["debut"] >= 0, c["nom"]
@@ -124,7 +132,7 @@ def main():
     e = sub.add_parser("extraire")
     e.add_argument("--source", action="append", default=[], help="id=chemin de l'épisode local")
     e.add_argument("--dossier", required=True)
-    e.add_argument("--sans-controle-source", action="store_true", help="ne pas vérifier le SHA256 de la source")
+    e.add_argument("--sans-controle-source", action="store_true", help="ne pas vérifier le SHA256 local de la source")
     v = sub.add_parser("verifier")
     v.add_argument("--dossier", required=True)
     h = sub.add_parser("empreintes")

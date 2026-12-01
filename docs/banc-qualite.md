@@ -10,8 +10,11 @@ qualité donne sa mesure avant et après avec ce banc.
 ## Clips de référence
 
 Les bancs de vitesse et de fidélité du lecteur partent des mêmes extraits : `tools/bench/clips.toml` les décrit
-(source désignée par son SHA256, début, durée, empreinte de l'extrait, ce que chacun met à l'épreuve : plan fixe,
-dessin tenu, fondu, coupe, mouvement rapide, texte, scène sombre). Les vidéos restent hors du dépôt (droits) :
+(source désignée par un identifiant et un titre neutre, début, durée, empreinte de l'extrait, ce que chacun met
+à l'épreuve : plan fixe, dessin tenu, fondu, coupe, mouvement rapide, texte, scène sombre). Les vidéos restent
+hors du dépôt (droits), et l'empreinte d'une source aussi : elle désignerait le fichier précis d'un poste. Pour
+que l'extraction vérifie la source, l'écrire dans `sources.toml` du dossier des clips
+(`[sources]` puis `re-zero-s4e18 = "<sha256>"`), jamais dans le dépôt :
 
 ```sh
 tools/bench/clips.py extraire --source re-zero-s4e18=episode.mkv --dossier ~/kirari/clips
