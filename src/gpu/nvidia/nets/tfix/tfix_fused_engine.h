@@ -39,6 +39,9 @@ namespace kirari::gpu::cuda {
 struct TfixPieceShapes {
   Shape input;
   Shape output;
+  // Les morceaux de la fenêtre en E/S HWC8 (canaux par pixel, C arrondi à 8) : la disposition des noyaux
+  // natifs, que la colle écrit alors pour TensorRT aussi, sans conversion de format dans le moteur.
+  bool hwc8 = false;
 };
 
 // Contrat commun à la construction, à l'import et au consommateur des morceaux.
@@ -139,6 +142,9 @@ class TfixWindowEngine final : public Engine {
   int width_ = 0;
   bool half_ = false;
   kernels::TfixLayout layout_;
+  bool hwc8_ = false;  // les moteurs TensorRT lisent et écrivent par pixel, comme les noyaux natifs
+  // La disposition par pixel des tampons des blocs et de la tête : noyaux natifs ou moteurs en HWC8.
+  bool pixel() const { return native_on_ || hwc8_; }
   std::unique_ptr<TfixNativeNet> native_;  // actif à la place de blocks_ et conf_ (chargés) si native_on_
   bool native_on_ = false;
   bool trial_clean_ = true;

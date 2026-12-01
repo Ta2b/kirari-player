@@ -96,10 +96,13 @@ std::expected<Artifact, Refusal> TensorRtBackend::build_tfix_fused(const ModelSp
                   std::format("TemporalFix fusionné : forme fixe 1×3×{}×{} attendue, demandée {}", h * scale,
                               w * scale, shape_text(shapes)));
   }
-  const auto config = trtexec_config();
-  const std::filesystem::path folder = model.onnx_path.parent_path();
   const bool window = manifest->role == prepare::TfixRole::Window;
-  TfixFusedKey key{.window = window, .height = h, .width = w, .half = manifest->half};
+  // La fenêtre en E/S HWC8 : la colle écrit par pixel, sans conversion de format dans les moteurs (la
+  // disposition des noyaux natifs, kernels::tfix_in_ld).
+  auto config = trtexec_config();
+  config.hwc8_io = window;
+  const std::filesystem::path folder = model.onnx_path.parent_path();
+  TfixFusedKey key{.window = window, .height = h, .width = w, .half = manifest->half, .hwc8 = window};
   const std::size_t count = manifest->pieces.size();
   for (std::size_t i = 0; i < count; ++i) {
     const std::filesystem::path onnx = folder / core::path_from_utf8(manifest->pieces[i]);
@@ -107,7 +110,8 @@ std::expected<Artifact, Refusal> TensorRtBackend::build_tfix_fused(const ModelSp
     if (!sha) return std::unexpected(std::move(sha.error()));
     const ModelSpec piece{
         .id = core::to_utf8(onnx.stem()), .onnx_path = onnx, .sha256 = *sha, .precision = TensorType::F16};
-    const auto contract = tfix_piece_shapes(window, static_cast<int>(i), h, w);
+    TfixPieceShapes contract = tfix_piece_shapes(window, static_cast<int>(i), h, w);
+    contract.hwc8 = window;
     const prepare::EngineCheck check =
         [this, &piece, &config,
          &contract](const std::filesystem::path& path) -> std::expected<void, Refusal> {
