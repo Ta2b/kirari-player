@@ -186,21 +186,8 @@ TEST_CASE("kirari play : fichier et options", "[app][options]") {
   const auto profiled = parse({"épisode.mkv", "--profile-dispatches"});
   REQUIRE(profiled);
   CHECK(profiled->profile_dispatches);
-  // C01-01 : la lecture filtrée du warp TensorRT n'est qu'un essai, éteint par défaut.
-  CHECK_FALSE(options->filtered_warp);
-  const auto filtered = parse({"épisode.mkv", "--filtered-warp"});
-  REQUIRE(filtered);
-  CHECK(filtered->filtered_warp);
-  // L'encodage gardé de RIFE en L2 : un essai, éteint par défaut.
-  CHECK_FALSE(options->l2_keep);
-  const auto kept = parse({"épisode.mkv", "--l2-keep"});
-  REQUIRE(kept);
-  CHECK(kept->l2_keep);
-  // Le flot du warp en L2 : un essai, éteint par défaut. --tiled-warp, retiré, n'est plus une option.
-  CHECK_FALSE(options->warp_l2);
-  const auto warp_trials = parse({"épisode.mkv", "--warp-l2"});
-  REQUIRE(warp_trials);
-  CHECK(warp_trials->warp_l2);
+  // Les essais du warp par textures et du L2 persistant, retirés : lus sans effet (ADR 0017).
+  CHECK(parse({"épisode.mkv", "--filtered-warp", "--l2-keep", "--warp-l2"})->retired_flags.size() == 3);
   CHECK_FALSE(options->packed_warp);
   const auto packed = parse({"épisode.mkv", "--debug", "--packed-warp"});
   REQUIRE(packed);

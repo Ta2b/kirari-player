@@ -93,7 +93,7 @@ namespace kirari::gpu {
 // 39 : Artifact::reused (le moteur vient du cache : un refus au chargement le met de côté, C05-01).
 // 40 : BackendInit::filtered_warp (le warp par texture, à l'essai) ; SpanFp8Request::fp16, timing_width et
 // timing_height ; SpanFp8Derivation::trt_fp16_ms, timed_size et validation_peaks (E01).
-// 41 : BackendInit::trials (les options d'essai des chantiers, un bit chacune ; kTrialL2Keep).
+// 41 : BackendInit::trials (les options d'essai des chantiers, un bit chacune).
 // 42 : BackendCaps::span_fp16_cutlass (le SPAN FP16 natif par noyaux CUTLASS, RTX 40 et RTX 50).
 // 43 : GMFSS Fortuna Union revient (KernelOps::gmfss_frames, SplatJob, soft_splat_fill ; BackendCaps::gmfss).
 // 44 : ModelSpec::tuned (les graphes de GMFSS se construisent sans pavage L2 ni niveau 5) ;
@@ -143,9 +143,8 @@ enum class BackendLogLevel : std::uint8_t { Debug, Info, Warn, Error };
 using BackendLog = std::function<void(BackendLogLevel level, std::string_view message)>;
 
 // Les bits de BackendInit::trials. Un bit retiré n'est pas repris par un autre essai.
-// --l2-keep : l'encodage gardé de RIFE fusionné tenu en L2 (fenêtre d'accès persistante, au plus 16 Mo
-// réservés). Gain à mesurer face au L2 qu'il prend à SPAN. Lu par le backend TensorRT ; sans effet ailleurs.
-inline constexpr std::uint32_t kTrialL2Keep = 1U << 0U;
+// 1U << 0U : l'ancien --l2-keep (encodage gardé de RIFE en L2 persistant), retiré sans mesure de gain
+// (ADR 0017) ; un bit libre, que plus rien ne lit.
 // « Vitesse avant précision » décochée (Général > Moteurs, PlaySettings::fast_precision) : la porte du
 // moteur Vulkan ne garde une précision réduite qu'à 0,5 dB des noyaux de référence, même quand la perte ne se
 // voit pas (net_gate.h). Un réglage plutôt qu'un essai, porté par ces bits pour ne pas monter kBackendAbi (un
@@ -153,9 +152,7 @@ inline constexpr std::uint32_t kTrialL2Keep = 1U << 0U;
 inline constexpr std::uint32_t kStrictPrecision = 1U << 1U;
 // 1U << 2U : l'ancien --tiled-warp (mouvement du milieu par point du flot de la tuile), retiré faute de gain
 // (docs/interpolation.md) ; un bit libre, que plus rien ne lit.
-// --warp-l2 : le warp TensorRT tient le flot du mouvement en L2 persistant (réserve de --l2-keep). Même
-// image. Lu par le backend TensorRT ; sans effet ailleurs.
-inline constexpr std::uint32_t kTrialWarpL2 = 1U << 3U;
+// 1U << 3U : l'ancien --warp-l2 (flot du warp en L2 persistant), retiré avec --l2-keep ; un bit libre.
 // --rife-hwc8 : les blocs du RIFE fusionné construits en E/S HWC8 (--inputIOFormats=hwc8), leurs noyaux de
 // colle écrivant et lisant ce format : plus de copies de reformatage (41 % du dernier bloc). Même calcul, au
 // rangement près. Lu par le backend TensorRT ; sans effet ailleurs.
@@ -203,10 +200,8 @@ struct BackendInit {
   // --profile-dispatches (option d'essai) : temps GPU et nombre de dispatchs par shader des réseaux, au
   // journal quand un réseau se décharge. Lu par le backend Vulkan ; sans effet ailleurs.
   bool profile_dispatches = false;
-  // --filtered-warp (option d'essai, éteinte par défaut) : le warp des images intermédiaires lit images, flot
-  // et masque par le filtre bilinéaire matériel (fraction sur 8 bits, écart au warp exact jusqu'au gradient
-  // local / 512). Perte de qualité dont le gain n'est pas mesuré : elle ne sert qu'à la mesure de
-  // docs/interpolation.md. Lu par le backend TensorRT ; sans effet ailleurs.
+  // Ancien --filtered-warp (warp par objets texture), retiré (ADR 0017) : plus lu par aucun backend. Le champ
+  // reste pour ne pas monter kBackendAbi (un paquet TensorRT installé reste chargeable).
   bool filtered_warp = false;
   // Les options d'essai des chantiers, éteintes par défaut, pour la mesure : un bit par essai (kTrial…). Un
   // essai de plus prend un bit, sans monter kBackendAbi.

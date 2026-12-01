@@ -77,8 +77,10 @@ sans écran : `xvfb-run kirari --software-gpu --mute --no-upscale --keys=1:p --s
 
 - `rules.yml` : `clang-format-20`, aucun `getenv` (exceptions `APPIMAGE` et `CUDA_DEVICE_MAX_CONNECTIONS`), les
   `path::string()` de `src/` ne font que diminuer (`core::to_utf8`), shaders compilés, `-Werror`.
-- `ci.yml` ne se lance qu'à la main, entière ou par parties (`coeur`, `lecteur_linux`, `windows`, `cuda`). Avant
-  une PR : `rules.yml` en local et tests des modules touchés ; une PR Windows, CUDA ou CMake passe par ci.yml.
+- `ci.yml` ne se lance qu'à la main, entière ou par parties (`coeur`, `lecteur_linux`, `windows`, `cuda`). Une PR
+  se fusionne sur ses vérifications locales : `rules.yml` en local, tests des modules touchés, témoin identique au
+  bit pour un déplacement, parité et mesure pour une optimisation. ci.yml tourne par lot sur main (les parties
+  touchées, deux fois par jour ; complète en fin de journée) ; un lot rouge se corrige avant toute autre PR.
 - Toute modification de `src/core`, `src/gpu`, `src/kernels` ou `src/prepare` change l'empreinte du module
   TensorRT (`tools/release/trt-fingerprint.sh`) et demande un nouveau paquet.
 - Aucun fichier de NVIDIA dans nos archives. Pas de release ni d'étiquette sans demande explicite de Tatoub
