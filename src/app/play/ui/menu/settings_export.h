@@ -1,6 +1,7 @@
-// L'onglet Export du menu des paramètres : la chaîne de l'export (les onglets Image et Fluidité, repris
-// des réglages de la lecture), la résolution, le codec, la qualité et le fichier. « Exporter » pousse
-// StartExport ; export_run.h fait le reste, la lecture fermée, puis la lecture reprend au même endroit.
+// L'onglet Export du menu des paramètres : la chaîne de l'export (les onglets Agrandissement et
+// Interpolation, repris des réglages de la lecture), la résolution, le codec, la qualité et le fichier.
+// « Exporter » pousse StartExport ; export_run.h fait le reste, la lecture fermée, puis la lecture reprend
+// au même endroit.
 #pragma once
 
 #include <array>

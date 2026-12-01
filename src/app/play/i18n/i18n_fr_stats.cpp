@@ -1,3 +1,5 @@
+// Table française des statistiques à l'écran, de l'export en cours, du vrai noir et de l'accueil
+// (i18n_fr.h). Chaque entrée : (clé anglaise, français).
 #include <array>
 
 #include "app/play/i18n/i18n_fr.h"
@@ -5,7 +7,6 @@
 namespace kirari::app::play::i18n {
 namespace {
 
-// Statistiques : (clé anglaise, français).
 constexpr std::array kStatsTexts{
     Entry{" (+ {} cuts and held drawings)", " (+ {} coupes et dessins tenus)"},
     Entry{" fused", " fusionné"},

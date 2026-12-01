@@ -1,3 +1,4 @@
+// La liste « Agrandissement » et la case Sharp1 (settings_upscale_level.h).
 #include "app/play/ui/menu/settings_upscale_level.h"
 
 #include <algorithm>

@@ -1,6 +1,6 @@
+// L'onglet Audio du panneau des réglages (settings_sound.cpp).
 #pragma once
 
-// L'onglet Audio du panneau des réglages (settings_sound.cpp).
 #include <string>
 #include <string_view>
 

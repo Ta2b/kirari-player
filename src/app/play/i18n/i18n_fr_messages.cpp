@@ -1,3 +1,5 @@
+// Table française des messages (i18n_fr.h) : arrêts de la lecture, lecteur par défaut, mises à jour,
+// benchmark, installation des moteurs, étages en repli. Chaque entrée : (clé anglaise, français).
 #include <array>
 
 #include "app/play/i18n/i18n_fr.h"
@@ -5,7 +7,6 @@
 namespace kirari::app::play::i18n {
 namespace {
 
-// Messages : (clé anglaise, français).
 constexpr std::array kMessages{
     Entry{"\"{}\" stopped: {}", "« {} » s'est arrêtée : {}"},
     Entry{"Playback stopped: {}.", "La lecture s'est arrêtée : {}."},

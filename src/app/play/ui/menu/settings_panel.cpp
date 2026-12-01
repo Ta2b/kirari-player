@@ -1,3 +1,5 @@
+// Le menu des paramètres (settings_panel.h) : la liste des onglets, la colonne des catégories, le pied
+// « Appliquer », annuler et rétablir, la place du panneau et son dessin.
 #include "app/play/ui/menu/settings_panel.h"
 
 #include <algorithm>
@@ -31,6 +33,8 @@ namespace kirari::app::play {
 namespace {
 
 using panel::kWarn;
+
+// --- Onglets et catégories ---
 
 // Les onglets, dans l'ordre de l'écran ; les catégories se déduisent du changement de `category` (ADR 0012,
 // à la manière de Dolphin) : Général, Vidéo, Audio, Langues, Export.
@@ -76,6 +80,8 @@ int category_count() {
 std::span<const SettingsPage> settings_pages() {
   return kPages;
 }
+
+// --- Colonne, onglets et page ---
 
 SettingsPanel::SettingsPanel() : export_(std::make_unique<ExportDraft>()) {}
 bool SettingsPanel::busy() const {
@@ -202,6 +208,8 @@ void SettingsPanel::draw_page(const PlaySettings& running, const SettingsChoices
   }
 }
 
+// --- Appliquer, annuler, rétablir ---
+
 void SettingsPanel::measure_pending(const PlaySettings& running, const SettingsChoices& choices) {
   pending_text_.clear();
   pending_cost_ = ChangeCost::None;
@@ -279,6 +287,8 @@ void SettingsPanel::draw_footer(const PlaySettings& running, const SettingsChoic
   }
 }
 
+// --- Molette et place du panneau ---
+
 void SettingsPanel::scroll_categories() {
   const ImGuiIO& io = ImGui::GetIO();
   // La molette sur la colonne passe d'une catégorie à la suivante ou à la précédente. Une catégorie par
@@ -337,6 +347,8 @@ int SettingsPanel::place(float scale, PanelBackdrop backdrop) {
                                       ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse;
   return fixed ? kFlags | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoResize : kFlags;
 }
+
+// --- Dessin du panneau ---
 
 SettingsPanel::Result SettingsPanel::draw(const PlaySettings& running, const SettingsChoices& choices,
                                           float scale, std::vector<Input>& actions, PanelBackdrop backdrop) {

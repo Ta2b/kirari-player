@@ -1,3 +1,5 @@
+// État de la barre de lecture (controls.h) : horloge affichée, place des sous-titres, fondu, volume,
+// glissement, messages brefs et avis.
 #include "app/play/ui/controls.h"
 
 #include <algorithm>
@@ -17,6 +19,8 @@ float ramp(std::int64_t elapsed_us) {
 }
 
 }  // namespace
+
+// --- Temps et sous-titres ---
 
 std::string format_clock(std::int64_t us, std::int64_t duration_us) {
   if (us == kNoPts || us < 0) return "--:--";
@@ -69,6 +73,8 @@ std::int64_t time_at(double fraction, std::int64_t duration_us) {
       std::llround(std::clamp(fraction, 0.0, 1.0) * static_cast<double>(duration_us)));
 }
 
+// --- Visibilité de la barre ---
+
 void Controls::activity(std::int64_t now_us) {
   // Une activité après l'effacement fait repartir le fondu d'apparition.
   if (!active_at_ || left_ || now_us - *active_at_ >= kHideAfterUs + kFadeUs) shown_since_ = now_us;
@@ -104,6 +110,8 @@ bool Controls::cursor_hidden(std::int64_t now_us, bool paused) const {
   return !left_ && opacity(now_us, paused) == 0.0F;
 }
 
+// --- Volume ---
+
 cmd::SetVolume Controls::set_volume(float volume) {
   volume_ = std::isnan(volume) ? volume_ : std::clamp(volume, 0.0F, kMaxVolume);
   muted_ = false;
@@ -120,6 +128,8 @@ cmd::SetVolume Controls::toggle_mute() {
   muted_ = !muted_;
   return volume_command();
 }
+
+// --- Clics et barre de progression ---
 
 std::optional<Controls::VideoClick> Controls::click(int clicks) {
   if (clicks == 1) return VideoClick::TogglePause;
@@ -150,6 +160,8 @@ cmd::Seek Controls::release(double fraction, std::int64_t duration_us) {
   drag_target_us_ = -1;
   return cmd::Seek{.target_us = time_at(fraction, duration_us), .exact = true};
 }
+
+// --- Messages et avis ---
 
 bool Controls::brief_shown(std::int64_t now_us) const {
   if (toast_.empty()) return false;
@@ -214,6 +226,8 @@ float Controls::toast_opacity(std::int64_t now_us) const {
   }
   return 0.0F;
 }
+
+// --- Recomposition ---
 
 bool Controls::fading_in(std::int64_t now_us) const {
   return active_at_ && !left_ && now_us >= shown_since_ && now_us - shown_since_ < kFadeUs;

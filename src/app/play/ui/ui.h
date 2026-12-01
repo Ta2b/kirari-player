@@ -101,9 +101,9 @@ class PlayerUi {
   void set_motion_note(std::string note) { choices_.motion_note = std::move(note); }
   void set_running(const PlaySettings& running);
   // B08-04 : la sortie HDR ou SDR et le pic de l'écran ont changé pendant la lecture (système, écran) ; la
-  // page Sortie les suit, sans toucher au reste des choix.
+  // sortie de Vidéo > Général les suit, sans toucher au reste des choix.
   void set_display_output(bool hdr_output, int auto_peak);
-  void set_black_status(std::string status);  // ligne du vrai noir dans l'onglet Grade
+  void set_black_status(std::string status);  // ligne du vrai noir, Vidéo > Général (Affichage)
   void toggle_settings();
   void open_settings();
   // Le nom de la vidéo, en haut de l'image pendant la lecture.

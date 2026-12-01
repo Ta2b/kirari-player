@@ -1,5 +1,6 @@
-// L'onglet Moteurs du menu des paramètres : le moteur de SPAN et RIFE parmi ceux installés
-// (engine_switch.h), l'écran des moteurs rouvert sans relancer le lecteur, les moteurs construits.
+// Les moteurs dans le menu des paramètres (Vidéo > Général et son Avancé) : le moteur de SPAN et RIFE parmi
+// ceux installés (engine_switch.h), l'écran des moteurs rouvert sans relancer le lecteur, les moteurs
+// construits.
 #pragma once
 
 #include <optional>

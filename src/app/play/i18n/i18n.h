@@ -1,3 +1,5 @@
+// La traduction de l'interface : la langue en cours, tr() et tr_format() sur des clés anglaises, le type
+// Translated pour ce qui s'affiche, et les tables françaises (i18n_fr_*.cpp).
 #pragma once
 
 #include <algorithm>

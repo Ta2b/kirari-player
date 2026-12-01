@@ -1,3 +1,4 @@
+// Annuler / rétablir du panneau des réglages (settings_history.h).
 #include "app/play/ui/menu/settings_history.h"
 
 #include <utility>

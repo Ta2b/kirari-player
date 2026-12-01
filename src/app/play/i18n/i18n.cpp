@@ -1,3 +1,4 @@
+// La langue en cours et la recherche dans les tables françaises (i18n.h).
 #include "app/play/i18n/i18n.h"
 
 #include <atomic>

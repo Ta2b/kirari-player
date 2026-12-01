@@ -1,3 +1,5 @@
+// Table française de la barre de lecture, des pistes et des notifications (i18n_fr.h), et
+// french_entries(), qui réunit toutes les tables. Chaque entrée : (clé anglaise, français).
 #include "app/play/i18n/i18n_fr.h"
 
 #include <array>
@@ -6,8 +8,6 @@
 namespace kirari::app::play::i18n {
 namespace {
 
-// Textes de l'interface : (clé anglaise, français). Les messages de la barre de lecture, des pistes et des
-// notifications.
 constexpr std::array kPlayer{
     Entry{" · forced", " · forcés"},
     Entry{" — warning: audio and subtitles stop early, the source could not be read again ({})",
