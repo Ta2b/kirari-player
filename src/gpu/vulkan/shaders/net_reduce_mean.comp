@@ -1,7 +1,7 @@
 #version 450
 // ReduceMean : chaque sortie est la moyenne des éléments de x dont les axes gardés égalent les
 // siens. y est vu avec 1 sur chaque axe réduit (keepdims appliqué par l'hôte). Somme en float
-// dans l'ordre ligne de l'entrée, comme l'interpréteur (gpu/ir/op_pixel.cpp, eval_reduce_mean).
+// dans l'ordre ligne de l'entrée, comme l'interpréteur (lower/op_pixel.cpp, eval_reduce_mean).
 #extension GL_GOOGLE_include_directive : require
 #include "net_tensor.glsl"
 

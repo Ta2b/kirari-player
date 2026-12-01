@@ -16,7 +16,7 @@
 // avec l'identité (rangée après le biais), l'activation se fait élément par élément et la tuile
 // float16 s'écrit d'un coopMatStore ; la dernière tuile, incomplète, reprend le chemin par la
 // mémoire partagée. Entrée float16 en Nhwc16 exigée (l'hôte ne propose cette variante qu'alors).
-// Référence : gpu/ir/op_window.cpp (eval_conv).
+// Référence : lower/op_window.cpp (eval_conv).
 #extension GL_KHR_cooperative_matrix : require
 #extension GL_KHR_memory_scope_semantics : require
 #extension GL_KHR_shader_subgroup_basic : require

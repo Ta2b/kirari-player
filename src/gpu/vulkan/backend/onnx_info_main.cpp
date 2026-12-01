@@ -15,20 +15,20 @@
 #include <string_view>
 #include <vector>
 
-#include "gpu/ir/describe.h"
-#include "gpu/ir/graph.h"
-#include "gpu/ir/import.h"
-#include "gpu/ir/interpreter.h"
-#include "gpu/ir/memory_plan.h"
-#include "gpu/ir/passes.h"
-#include "gpu/ir/shape.h"
 #include "gpu/vulkan/backend/net_build.h"
 #include "gpu/vulkan/backend/net_program.h"
 #include "kernels/ref/half.h"
+#include "lower/describe.h"
+#include "lower/graph.h"
+#include "lower/import.h"
+#include "lower/interpreter.h"
+#include "lower/memory_plan.h"
+#include "lower/passes.h"
+#include "lower/shape.h"
 
 namespace {
 
-using namespace kirari::gpu::ir;
+using namespace kirari::lower;
 
 constexpr std::string_view kUsage =
     "usage : kirari_onnx_info <modèle.onnx> [--input nom=1x3x720x1280]... [--nodes] [--no-passes]\n"

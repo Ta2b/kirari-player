@@ -440,7 +440,7 @@ Le moteur Vulkan sert le même cran Performance, avec le même paquet « .span8 
 porte (`judge_hardened`, `judge_peaks`, gain d'au moins `kMinSpeedup` sur le SPAN FP16 du même moteur). Il ne
 fait pas tourner les noyaux CUTLASS : il rebâtit le graphe ONNX du SPAN depuis les poids du paquet
 (`gpu/span_fp8/package_model.h`), avec un `FakeQuantE4M3` devant chaque entrée de convolution de bloc et les
-poids de bloc sur la grille E4M3 de leur canal. Les passes de `gpu_ir` en font des convolutions à entrée
+poids de bloc sur la grille E4M3 de leur canal. Les passes de `lower` en font des convolutions à entrée
 quantifiée (`ConvAttrs::in_quant`) que l'autotuner essaie en matrices coopératives FP8 (`coopmat_fp8`), puis la
 porte de bout en bout de la lecture les juge comme tout autre réseau (`net_span8.h`).
 

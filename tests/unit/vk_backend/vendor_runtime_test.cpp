@@ -1,4 +1,4 @@
-// Sorties de référence par modèle. L'interpréteur de gpu_ir calcule une fois la sortie de chaque
+// Sorties de référence par modèle. L'interpréteur de lower calcule une fois la sortie de chaque
 // modèle de référence (SPAN et RIFE en petit, le vrai SPAN d'AnimeJaNai s'il est installé) pour
 // une entrée déterministe, l'enregistre sous le dossier des références du build
 // (KIRARI_TEST_REFERENCE_DIR) et la relit ensuite. Le moteur Vulkan sur l'appareil du système
@@ -17,8 +17,8 @@
 
 #include "backend_rig.h"
 #include "core/model_index.h"
-#include "gpu/ir/ir.h"
 #include "gpu/vulkan/backend/net_build.h"
+#include "lower/ir.h"
 #include "net_rig.h"
 #include "test_models.h"
 

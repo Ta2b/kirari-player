@@ -14,7 +14,7 @@ kirari_add_module(prepare
     sha256.cpp trtexec_command.cpp trtexec_progress.cpp utf8.cpp
     gmflow_attention_check.cpp gmflow_attention_mask.cpp gmflow_attention_native.cpp gmflow_onnx_view.cpp
   DEPS kirari::core kirari::gpu kirari::kernels
-  PRIVATE_DEPS kirari::core_log kirari::dep::toml kirari::gpu_ir)
+  PRIVATE_DEPS kirari::core_log kirari::dep::toml kirari::lower)
 
 # Lié aussi dans les bibliothèques chargées à l'exécution (kirari_backend_vulkan : RIFE fusionné).
 set_target_properties(kirari_prepare PROPERTIES POSITION_INDEPENDENT_CODE ON)

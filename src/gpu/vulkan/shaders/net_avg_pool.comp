@@ -1,6 +1,6 @@
 #version 450
 // AveragePool 2D : moyenne de la fenêtre dans l'entrée ; les marges comptent si
-// count_include_pad. Référence : gpu/ir/op_window.cpp (eval_average_pool).
+// count_include_pad. Référence : lower/op_window.cpp (eval_average_pool).
 #extension GL_GOOGLE_include_directive : require
 #include "net_tensor.glsl"
 

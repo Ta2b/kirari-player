@@ -1,4 +1,4 @@
-// Chaque opération sans réglage du moteur de réseaux contre l'interpréteur CPU FP32 de gpu_ir :
+// Chaque opération sans réglage du moteur de réseaux contre l'interpréteur CPU FP32 de lower :
 // élément par élément (diffusion comprise), copies à pas, pixels, échantillonnage, réductions.
 // Chaque cas tourne seul (tenseurs Nchw) puis entouré de LeakyRelu, ce qui range ses tenseurs
 // internes en Nhwc16 quand l'opération le permet.
@@ -11,14 +11,14 @@
 
 #include <catch2/catch_test_macros.hpp>
 
-#include "../gpu_ir/onnx_builder.h"
-#include "gpu/ir/graph.h"
-#include "gpu/ir/import.h"
-#include "gpu/ir/passes.h"
-#include "gpu/ir/shape.h"
+#include "../lower/onnx_builder.h"
 #include "gpu/vulkan/backend/net_engine.h"
 #include "gpu/vulkan/backend/net_lower.h"
 #include "gpu/vulkan/compute/buffer.h"
+#include "lower/graph.h"
+#include "lower/import.h"
+#include "lower/passes.h"
+#include "lower/shape.h"
 #include "net_rig.h"
 
 using namespace kirari::gpu;

@@ -2,7 +2,7 @@
 // GridSample : x [N, C, H, W] échantillonnée aux positions de la grille [N, Ho, Wo, 2], ou
 // [N, 2, Ho, Wo] (GRID_NCHW, le Transpose de RIFE replié), x puis y dans [−1, 1] ; bilinéaire ou
 // nearest, bords zeros ou border, align_corners.
-// Formules et ordre de l'interpréteur (gpu/ir/op_sample.cpp, eval_grid_sample) ; une position
+// Formules et ordre de l'interpréteur (lower/op_sample.cpp, eval_grid_sample) ; une position
 // non finie donne 0.
 #extension GL_GOOGLE_include_directive : require
 #include "net_tensor.glsl"

@@ -1,6 +1,6 @@
 // Lecture et écriture du format protobuf, champ par champ, pour modifier un modèle ONNX sans
 // dépendance onnx : on ne descend que dans les messages connus, le reste est recopié octet pour
-// octet. Interne à prepare/ ; la lecture est celle de gpu/ir/protobuf.h.
+// octet. Interne à prepare/ ; la lecture est celle de lower/protobuf.h.
 #pragma once
 
 #include <cstddef>
@@ -8,7 +8,7 @@
 #include <span>
 #include <vector>
 
-#include "gpu/ir/protobuf.h"
+#include "lower/protobuf.h"
 
 namespace kirari::prepare::protobuf {
 
@@ -23,7 +23,7 @@ struct RawField {
   Bytes raw;
 };
 
-// Le lecteur de gpu/ir/protobuf.h (le seul du dépôt, P1.31) sous la forme qu'attend prepare/ :
+// Le lecteur de lower/protobuf.h (le seul du dépôt, P1.31) sous la forme qu'attend prepare/ :
 // next() faux à la fin du message comme sur une erreur, que ok() distingue.
 class Fields {
  public:

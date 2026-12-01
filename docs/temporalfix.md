@@ -145,7 +145,7 @@ ce qui absorbe la demi-taille. Une place dans le budget de la calibration demand
 
 ## Ce qui manque
 
-- **Vulkan** : l'import du graphe (`src/gpu/ir/ops.cpp`) ne connaît pas ConstantOfShape, Equal, Where
+- **Vulkan** : l'import du graphe (`src/lower/ops.cpp`) ne connaît pas ConstantOfShape, Equal, Where
   (calculs de forme, repliables à la taille fixée), Expand, CumSum, ReduceSum (la grille de base, construite
   depuis `flow * 0 + 1`), ReduceL2 et Abs. Tant qu'ils manquent, un autre moteur que TensorRT lit sans elle
   (une ligne au journal, une note dans le menu).

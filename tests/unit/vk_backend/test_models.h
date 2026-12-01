@@ -1,5 +1,5 @@
 // Modèles ONNX de référence des tests du backend Vulkan, écrits par le constructeur de modèles
-// de gpu_ir : SPAN et RIFE en petit, en float ou en float16, avec des poids déterministes.
+// de lower : SPAN et RIFE en petit, en float ou en float16, avec des poids déterministes.
 // Partagés entre les tests du moteur de réseaux et ceux des runtimes des fabricants.
 #pragma once
 
@@ -8,7 +8,7 @@
 #include <string>
 #include <vector>
 
-#include "../gpu_ir/onnx_builder.h"
+#include "../lower/onnx_builder.h"
 
 namespace kirari::gpu::vk::test {
 

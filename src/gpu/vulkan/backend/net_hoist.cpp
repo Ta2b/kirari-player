@@ -8,7 +8,7 @@
 #include <variant>
 #include <vector>
 
-#include "gpu/ir/graph.h"
+#include "lower/graph.h"
 
 namespace kirari::gpu::vk::net {
 namespace {

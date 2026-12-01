@@ -5,10 +5,10 @@
 #include <format>
 #include <utility>
 
-#include "gpu/ir/graph.h"
 #include "gpu/vulkan/backend/kernel_ops_detail.h"
 #include "gpu/vulkan/compute/kernel_dispatch.h"
 #include "gpu/vulkan/compute/refuse.h"
+#include "lower/graph.h"
 
 namespace kirari::gpu::vk {
 namespace {

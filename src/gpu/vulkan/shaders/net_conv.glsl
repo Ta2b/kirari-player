@@ -12,7 +12,7 @@
 // ajoutés en float. Une entrée float16 en Nhwc16 sans groupes (VEC) se lit par uvec4, huit
 // canaux d'un pixel par lecture. IN_Q et OUT_Q : arrondi de l'entrée et du résultat
 // (ConvAttrs::in_quant et out_quant ; > 0 grille FP8 E4M3, < 0 grille INT8, net_quant).
-// Référence : gpu/ir/op_window.cpp (eval_conv).
+// Référence : lower/op_window.cpp (eval_conv).
 #include "net_tensor.glsl"
 #include "net_activation.glsl"
 #ifdef KIRARI_CONV_PACKED

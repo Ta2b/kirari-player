@@ -1,6 +1,6 @@
 // Paramètres des nœuds de l'IR tels que les noyaux les lisent : tenseurs vus en rang 4, fenêtres
 // de convolution résolues (auto_pad), échelles de Resize, découpes, marges, axes réduits.
-// Les règles sont celles de l'interpréteur de gpu_ir (op_window.cpp, op_sample.cpp,
+// Les règles sont celles de l'interpréteur de lower (op_window.cpp, op_sample.cpp,
 // op_slice.cpp, op_pixel.cpp), recopiées ici parce qu'elles y sont internes ; les tests de
 // tests/unit/vk_backend comparent chaque noyau à l'interpréteur.
 #pragma once
@@ -11,7 +11,7 @@
 #include <vector>
 
 #include "core/types.h"
-#include "gpu/ir/ir.h"
+#include "lower/ir.h"
 
 namespace kirari::gpu::vk::net {
 

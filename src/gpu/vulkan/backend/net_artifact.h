@@ -16,8 +16,8 @@
 
 #include "core/types.h"
 #include "gpu/backend.h"
-#include "gpu/ir/ir.h"
 #include "gpu/vulkan/backend/net_program.h"
+#include "lower/ir.h"
 
 namespace kirari::gpu::vk::net {
 

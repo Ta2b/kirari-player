@@ -14,11 +14,11 @@
 
 #include <catch2/catch_test_macros.hpp>
 
-#include "gpu/ir/graph.h"
-#include "gpu/ir/import.h"
-#include "gpu/ir/shape.h"
 #include "gpu/vulkan/backend/net_build.h"
 #include "gpu/vulkan/backend/net_lower.h"
+#include "lower/graph.h"
+#include "lower/import.h"
+#include "lower/shape.h"
 #include "net_rig.h"
 
 using namespace kirari::gpu;

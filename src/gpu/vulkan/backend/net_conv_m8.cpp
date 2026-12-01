@@ -4,11 +4,11 @@
 #include <string>
 #include <variant>
 
-#include "gpu/ir/ir.h"
 #include "gpu/vulkan/backend/net_lower.h"
 #include "gpu/vulkan/backend/net_lower_detail.h"
 #include "gpu/vulkan/backend/net_params.h"
 #include "gpu/vulkan/backend/net_weights.h"
+#include "lower/ir.h"
 
 namespace kirari::gpu::vk::net {
 namespace detail {
