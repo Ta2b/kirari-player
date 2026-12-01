@@ -20,6 +20,7 @@
 #include "gpu/backend.h"
 #include "gpu/ir/import.h"
 #include "gpu/ir/interpreter.h"
+#include "gpu/rife_trials.h"
 #include "kernels/ref/color.h"
 #include "kernels/ref/half.h"
 #include "kernels/ref/resample.h"
@@ -46,7 +47,10 @@ struct WarpCase {
   int h = 0;
   kernels::Window area;
   double tolerance = 0.0;
-  double max_nmse = 1e-5;    // parité du nœud (node_parity.h)
+  double max_nmse = 1e-5;  // parité du nœud (node_parity.h)
+  // Non nul : le warp avec poses (instant des poses au flot, interpolé entre les points du mouvement) se juge
+  // à ce seuil de NMSE plutôt qu'au plus grand écart, qui se concentre sur les bords de mouvement du dessin.
+  double poses_max_nmse = 0.0;
   bool filtered = false;     // l'essai --filtered-warp (BackendInit::filtered_warp)
   std::uint32_t trials = 0;  // BackendInit::trials (--warp-l2)
 };
@@ -174,8 +178,10 @@ void check_warp(const WarpCase& wc) {
           }
         }
       }
-      CHECK(worst < wc.tolerance);
-      check_node(std::string("warp.") + (held ? "poses.tenue" : "poses"), got, wanted, wc.max_nmse);
+      const bool field = wc.poses_max_nmse > 0.0;
+      if (!field) CHECK(worst < wc.tolerance);
+      check_node(std::string("warp.poses") + (field ? ".flot" : "") + (held ? ".tenue" : ""), got, wanted,
+                 field ? wc.poses_max_nmse : wc.max_nmse);
     }
   }
   const auto max = loaded.backend->kernels()->flow_max_now(gm);
@@ -247,6 +253,21 @@ TEST_CASE("Backend TensorRT : warp avec le flot en L2 persistant (--warp-l2), la
               .area = {.x = 0, .y = 8, .width = 64, .height = 32},
               .tolerance = 2e-3,
               .trials = gpu::kTrialWarpL2});
+}
+
+// L'instant des poses au flot (kTrialPoseField, le défaut du lecteur) : calculé aux points du mouvement puis
+// interpolé ; le warp sans poses ne change pas, le warp avec poses reste près de la référence exacte.
+TEST_CASE("Backend TensorRT : warp avec l'instant des poses au flot, près de la référence",
+          "[backend_tensorrt][cuda][pose_field][parite]") {
+  if (!has_cuda()) SKIP("pas de GPU NVIDIA");
+  check_warp({.pw = 40,
+              .ph = 32,
+              .w = 80,
+              .h = 48,
+              .area = {.x = 0, .y = 4, .width = 40, .height = 24},
+              .tolerance = 2e-3,
+              .poses_max_nmse = 1e-2,  // mesuré 3,8e-3 au pire sur ce dessin (65,5 dB au pire sur les clips)
+              .trials = gpu::kTrialPoseField});
 }
 
 TEST_CASE("Backend TensorRT : entrée de RIFE, 11 plans remplis, puis recadrage de la fenêtre",

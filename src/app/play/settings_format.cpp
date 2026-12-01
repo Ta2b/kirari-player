@@ -38,6 +38,7 @@ toml::table experimental_table(const ExperimentalSettings& s) {
                      {"gmflow_fast", s.gmflow_fast},
                      {"gmfss_direct_splats", s.gmfss_direct_splats},
                      {"packed_warp", s.packed_warp},
+                     {"pose_field", s.pose_field},
                      {"span_fp8_native_blocks", s.span_fp8_native_blocks},
                      {"effect_glow", s.effect_glow}};
 }
