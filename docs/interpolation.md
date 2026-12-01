@@ -516,7 +516,8 @@ place la première image de la paire après le temps de ses clés (`gmfss_lead_u
 instant de la paire) : sans lui, les premiers instants d'une paire à clés paraissaient en retard, la
 contre-pression montait à ×2 pour toutes les paires (au banc, Très élevé : 1 407 images manquées en 90 s) et
 plan_gaps rendait à RIFE les paires fortes dont le premier instant aurait été en retard (573 sur 90 s). Le coût
-des clés est un coût fixe de la paire, hors du temps de service par image (`LiveSettings::auto_fixed`).
+des clés comptait comme un coût fixe de la paire, hors du temps de service par image (`LiveSettings::auto_fixed`,
+retiré le 1er décembre 2026 avec son dernier appelant, le mélange RIFE/GMFSS).
 
 **Infobulles** : chaque réglage de l'interpolation dit ce qu'il fait en une phrase, puis « Vitesse » (en %, + = plus
 rapide), « Impact sur la qualité » (imperceptible, mineur, modéré, élevé) et « Recommandé », qui est la valeur
