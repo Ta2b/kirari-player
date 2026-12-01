@@ -102,10 +102,14 @@ jobs:
       CXX: ${{ matrix.cxx }}
     # Les paquets Ubuntu, les compilateurs et meson viennent de l'image (tools/ci/image/Dockerfile, ci-image.yml).
     container:
-      image: ghcr.io/ta2b/kirari-ci:cb6f66ab2e3b
+      image: ghcr.io/ta2b/kirari-ci:41ab8b03490b
       credentials:
         username: ${{ github.actor }}
         password: ${{ secrets.GITHUB_TOKEN }}
+    # Dans un conteneur, une étape sans shell nommé tourne sous sh ; nos étapes sont écrites pour bash.
+    defaults:
+      run:
+        shell: bash
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -228,10 +232,14 @@ jobs:
       KIRARI_TEST_VULKAN_VALIDATION: ${{ matrix.validation }}
     # Les paquets Ubuntu, les compilateurs et meson viennent de l'image (tools/ci/image/Dockerfile, ci-image.yml).
     container:
-      image: ghcr.io/ta2b/kirari-ci:cb6f66ab2e3b
+      image: ghcr.io/ta2b/kirari-ci:41ab8b03490b
       credentials:
         username: ${{ github.actor }}
         password: ${{ secrets.GITHUB_TOKEN }}
+    # Dans un conteneur, une étape sans shell nommé tourne sous sh ; nos étapes sont écrites pour bash.
+    defaults:
+      run:
+        shell: bash
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -621,10 +629,14 @@ jobs:
     timeout-minutes: 90
     # Les paquets Ubuntu, les compilateurs et meson viennent de l'image (tools/ci/image/Dockerfile, ci-image.yml).
     container:
-      image: ghcr.io/ta2b/kirari-ci:cb6f66ab2e3b
+      image: ghcr.io/ta2b/kirari-ci:41ab8b03490b
       credentials:
         username: ${{ github.actor }}
         password: ${{ secrets.GITHUB_TOKEN }}
+    # Dans un conteneur, une étape sans shell nommé tourne sous sh ; nos étapes sont écrites pour bash.
+    defaults:
+      run:
+        shell: bash
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:

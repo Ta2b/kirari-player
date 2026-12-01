@@ -23,3 +23,7 @@ RUN pip install -q --require-hashes -r /kirari/meson.txt && pip install -q "cmak
 # Le dépôt est extrait par actions/checkout sous un autre propriétaire que root, qui lance les étapes : sans cela git
 # refuse le dépôt (« dubious ownership ») et les règles qui lisent git ls-files échouent.
 RUN git config --system --add safe.directory '*'
+# PowerShell, pour les essais des scripts de publication de Windows (rules.yml), par le dépôt de Microsoft.
+RUN curl -fsSL -o /tmp/ms.deb https://packages.microsoft.com/config/ubuntu/24.04/packages-microsoft-prod.deb \
+ && dpkg -i /tmp/ms.deb && rm /tmp/ms.deb && apt-get update -qq \
+ && apt-get install -y -qq --no-install-recommends powershell && rm -rf /var/lib/apt/lists/* && pwsh -v

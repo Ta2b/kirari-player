@@ -14,10 +14,14 @@ jobs:
     # clang-format-20, glslc et spirv-tools viennent de l'image des tâches Linux (tools/ci/image, ci-image.yml) : leur
     # « apt-get install » prenait 7 min au lancement 46720185361.
     container:
-      image: ghcr.io/ta2b/kirari-ci:cb6f66ab2e3b
+      image: ghcr.io/ta2b/kirari-ci:41ab8b03490b
       credentials:
         username: ${{ github.actor }}
         password: ${{ secrets.GITHUB_TOKEN }}
+    # Dans un conteneur, une étape sans shell nommé tourne sous sh ; nos étapes sont écrites pour bash.
+    defaults:
+      run:
+        shell: bash
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
