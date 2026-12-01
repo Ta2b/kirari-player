@@ -13,8 +13,8 @@
 
 #include "core/utf8_path.h"
 #include "gpu/nvidia/drba_fused_engine.h"
-#include "gpu/nvidia/fused_trial_refusal.h"
 #include "gpu/nvidia/tensorrt_backend.h"
+#include "gpu/nvidia/verdict/fused_trial_refusal.h"
 #include "prepare/drba_split.h"
 #include "prepare/model_source.h"
 #include "prepare/rife_native.h"

@@ -5,7 +5,7 @@
 // essai, sont mesurés tels quels : le mélange retenu fait au moins aussi bien qu'elles. Chaque sortie de
 // l'unité (l'image de la fusion ; les caractéristiques, les mouvements de la paire) est jugée à part, l'écart
 // rapporté à son étendue (au moins 1).
-#include "gpu/nvidia/gmfss_trial.h"
+#include "gpu/nvidia/verdict/gmfss_trial.h"
 
 #include <NvInferRuntime.h>
 #include <algorithm>
@@ -23,9 +23,9 @@
 
 #include "core/file_sync.h"
 #include "core/utf8_path.h"
-#include "gpu/nvidia/fused_trial_refusal.h"
 #include "gpu/nvidia/gmfss_mix.h"
 #include "gpu/nvidia/native_mix.h"
+#include "gpu/nvidia/verdict/fused_trial_refusal.h"
 #include "prepare/sha256.h"
 
 namespace kirari::gpu::cuda::gmfss_trial {

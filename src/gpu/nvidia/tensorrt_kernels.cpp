@@ -8,10 +8,10 @@
 #include <span>
 
 #include "gpu/nvidia/cuda_status.h"
-#include "gpu/nvidia/deband_kernels.h"
-#include "gpu/nvidia/host_upload.h"
+#include "gpu/nvidia/io/deband_kernels.h"
+#include "gpu/nvidia/io/host_upload.h"
+#include "gpu/nvidia/io/slice_kernels.h"
 #include "gpu/nvidia/rife_kernels.h"
-#include "gpu/nvidia/slice_kernels.h"
 #include "gpu/nvidia/tensorrt_backend.h"
 #include "kernels/spec/color.h"
 

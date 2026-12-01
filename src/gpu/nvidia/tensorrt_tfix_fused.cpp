@@ -8,9 +8,9 @@
 #include <iterator>
 
 #include "core/utf8_path.h"
-#include "gpu/nvidia/fused_trial_refusal.h"
 #include "gpu/nvidia/tensorrt_backend.h"
 #include "gpu/nvidia/tfix_fused_engine.h"
+#include "gpu/nvidia/verdict/fused_trial_refusal.h"
 #include "prepare/model_source.h"
 #include "prepare/onnx_split.h"
 #include "prepare/rife_native.h"

@@ -1,4 +1,4 @@
-#include "gpu/nvidia/fused_trial_refusal.h"
+#include "gpu/nvidia/verdict/fused_trial_refusal.h"
 
 #include <memory>
 

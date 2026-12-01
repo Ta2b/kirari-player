@@ -1,6 +1,6 @@
 // Référence du débandage de la source avant SPAN (KernelOps::deband) : l'algorithme de libplacebo
 // (pl_shader_deband, une itération, sans grain), tel que le font le noyau CUDA
-// (gpu/nvidia/deband_kernels.cuh) et le shader Vulkan (kernels/glsl/deband.comp). Ici plutôt que dans
+// (gpu/nvidia/io/deband_kernels.cuh) et le shader Vulkan (kernels/glsl/deband.comp). Ici plutôt que dans
 // spec/ : le débandage ne passe pas la frontière des moteurs (KernelOps::deband ne prend qu'un tenseur), et
 // un en-tête de spec/ en plus changerait l'empreinte de la frontière.
 //
@@ -17,7 +17,7 @@
 namespace kirari::kernels::ref {
 
 // Rayon et seuil de libplacebo (pl_deband_default_params : 16 pixels, 3 / 1000 du code), les valeurs de
-// gpu/nvidia/deband_kernels.h : un pixel prend la moyenne de quatre points tirés dans son rayon tant
+// gpu/nvidia/io/deband_kernels.h : un pixel prend la moyenne de quatre points tirés dans son rayon tant
 // qu'elle reste sous le seuil, canal par canal ; un vrai trait s'en écarte davantage et reste net.
 inline constexpr float kDebandRadius = 16.0F;
 inline constexpr float kDebandThreshold = 3.0F / 1000.0F;

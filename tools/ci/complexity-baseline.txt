@@ -24,7 +24,7 @@ src/app/play/chain/run/upscale_start.cpp	kirari::app::play::UpscaleStage::alloca
 src/app/play/chain/run/upscale_start.cpp	kirari::app::play::UpscaleStage::start	39	62
 src/export/av_handles.cpp	kirari::exporter::color_of	34	105
 src/export/muxer.cpp	kirari::exporter::Muxer::begin	39	122
-src/gpu/nvidia/ring_slot.cpp	kirari::gpu::cuda::ImportedSlot::import	27	115
+src/gpu/nvidia/io/ring_slot.cpp	kirari::gpu::cuda::ImportedSlot::import	27	115
 src/gpu/nvidia/span_fp8_kernels.cuh	kirari::gpu::cuda::span_fp8_kernels::net_kernel	40	147
 src/gpu/nvidia/span_fp8_run.cpp	main	29	98
 src/gpu/nvidia/tensorrt_kernels.cpp	kirari::gpu::cuda::TensorRtBackend::ingest	44	126

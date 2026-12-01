@@ -1,4 +1,4 @@
-#include "gpu/nvidia/ring_slot.h"
+#include "gpu/nvidia/io/ring_slot.h"
 
 #include <format>
 

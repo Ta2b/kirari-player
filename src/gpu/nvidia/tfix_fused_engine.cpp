@@ -6,8 +6,8 @@
 
 #include "core/utf8_path.h"
 #include "gpu/nvidia/cuda_status.h"
-#include "gpu/nvidia/fused_trial_refusal.h"
 #include "gpu/nvidia/tfix_fused_kernels.h"
+#include "gpu/nvidia/verdict/fused_trial_refusal.h"
 #include "prepare/onnx_cache.h"
 #include "prepare/onnx_frames.h"
 

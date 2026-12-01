@@ -1,4 +1,4 @@
-#include "gpu/nvidia/gpu_timing.h"
+#include "gpu/nvidia/sched/gpu_timing.h"
 
 #include <algorithm>
 #include <cmath>
