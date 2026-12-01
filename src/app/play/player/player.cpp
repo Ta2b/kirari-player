@@ -61,6 +61,7 @@
 #include "app/play/session/user_keys.h"
 #include "app/play/settings/invalid_copies.h"
 #include "app/play/settings/paths.h"
+#include "app/play/settings/settings_options.h"
 #include "app/play/system/update_thread.h"
 #include "app/play/system/updater.h"
 #include "app/play/ui/build_progress.h"

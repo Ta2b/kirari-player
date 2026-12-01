@@ -2,7 +2,13 @@
 // de SPAN tienne dans la 4K.
 #pragma once
 
+#include "core/profile.h"
+
 namespace kirari::app::play {
+
+namespace limits {
+inline constexpr core::Range<int> kWorkHeight{0, 4320};  // 0 : la source telle quelle
+}  // namespace limits
 
 // Taille de travail logique : la source telle quelle, ou réduite à work_height lignes en gardant
 // le rapport d'aspect (largeur paire à la réduction : 1920x1080 avec 720 donne 1280x720).

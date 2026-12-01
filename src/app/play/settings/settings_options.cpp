@@ -1,9 +1,12 @@
 // Les réglages d'une lecture face aux options de la ligne de commande : ce qu'elles remplacent et ce que
-// play.toml garde ; le contrat est dans settings.h.
+// play.toml garde ; le contrat est dans settings_options.h.
+#include "app/play/settings/settings_options.h"
+
 #include <array>
 #include <string_view>
 
 #include "app/play/settings/settings.h"
+#include "app/play/settings/settings_options.h"
 #include "core/utf8_path.h"
 
 namespace kirari::app::play {

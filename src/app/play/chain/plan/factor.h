@@ -14,6 +14,10 @@ namespace limits {
 inline constexpr core::Range<int> kRifeFactor{0, 10};
 }  // namespace limits
 
+// Interpolation par défaut : ×3. Sur la RTX 4070 Ti, une paire qui bouge coûte 2 RIFE à 720p et
+// 3 SPAN, environ 31 ms sur 41,7 : 8 images sautées sur 25 s d'ouverture, contre 304 à ×4.
+inline constexpr int kDefaultRifeFactor = 3;
+
 // Un facteur d'interpolation écrit « 3 », « 1.5 » ou « 1,5 » : num / den, den valant 1 ou 2 (une
 // moitié : num impair de 3 à 19). Rien hors de 0 à 10 ou pour une autre fraction.
 struct Factor {

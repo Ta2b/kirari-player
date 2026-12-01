@@ -10,6 +10,7 @@
 
 #include "app/play/chain/run/chain.h"
 #include "app/play/settings/settings.h"
+#include "app/play/settings/settings_options.h"
 
 namespace kirari::app::play {
 
