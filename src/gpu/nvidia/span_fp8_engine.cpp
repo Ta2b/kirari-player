@@ -459,13 +459,12 @@ std::expected<bool, Refusal> SpanFp8Engine::try_vertical_net(const span_fp8::Pac
     if (compared.error().code == RefusalCode::DeviceLost) return std::unexpected(std::move(compared.error()));
     return reject(compared.error().detail);
   }
-  // La petite marge évite de choisir sur le bruit de trois chronométrages au chargement.
-  const bool faster = compared->native_ms < 0.97F * compared->reference_ms;
+  // Le choix ne dépend pas du chronomètre : sur Ada en 1080p, Winograd vertical est retenu dès qu'il passe
+  // la parité, pour que l'image ne change pas d'un lancement à l'autre (ADR 0017). Le temps reste au journal.
   auto result = std::format("{:.2f} ms contre {:.2f} ms, parité {:.1f} dB", compared->native_ms,
                             compared->reference_ms, compared->db);
   if (compared->fp32_gain_db)
     result += std::format(", gain de {:.2f} dB ou plus face aux sommes FP32", *compared->fp32_gain_db);
-  if (!faster) return reject(result);
 
   auto checked = try_kernels(*candidate, package, height, width);
   if (!checked) {

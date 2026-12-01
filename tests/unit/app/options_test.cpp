@@ -11,6 +11,7 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include "app/play/player/trial_options.h"
 #include "app/play/session/frame_stats.h"
 #include "doubles.h"
 #include "french_ui.h"
@@ -493,6 +494,22 @@ TEST_CASE("kirari play : l'aide ne cite aucune option inconnue de l'analyseur", 
   CHECK(parse({"video.mkv"})->span_tiles);
   CHECK_FALSE(parse({"video.mkv", "--no-span-tiles"})->span_tiles);
   CHECK_FALSE(parse({"video.mkv", "--no-span-tiles", "--span-tiles"})->span_tiles);
+}
+
+// Le registre des essais (trial_options.h) : chaque option demande --debug, et l'analyseur la connaît.
+TEST_CASE("kirari play : chaque option du registre des essais demande --debug", "[app][options]") {
+  const auto known = [](const std::expected<PlayOptions, Refusal>& parsed) {
+    return parsed || !parsed.error().detail.starts_with("unknown option");
+  };
+  for (const TrialOption& trial : kTrialOptions) {
+    const std::string name(trial.name);
+    const std::string valued = name + "=1";
+    INFO(name);
+    const auto refused = parse_play_options(std::vector<std::string_view>{"video.mkv", name});
+    REQUIRE_FALSE(refused);
+    CHECK(refused.error().detail.contains("give --debug too"));
+    CHECK((known(parse({"video.mkv", name})) || known(parse({"video.mkv", valued}))));
+  }
 }
 
 }  // namespace kirari::app::play

@@ -262,7 +262,9 @@ class Bench {
                 .out_bytes = layer.out_bytes(),
                 .partial_bytes = layer.partial_bytes(),
                 .sums = layer.sums,
-                .bit_exact = layer.cfg.compact_encoder || layer.cfg.resident_residual,
+                // Toute forme retenue rend les mêmes bits que la référence : le réglage choisit la vitesse,
+                // jamais l'image (une modification des noyaux ne change pas l'export par un autre réglage).
+                .bit_exact = true,
                 .enqueue = [&layer, w](cudaStream_t stream, const __half* in, __half* out, float* partial) {
                   rife_native::enqueue(layer, stream, params(layer, in, out, partial, w));
                 }};

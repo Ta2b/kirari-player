@@ -298,4 +298,55 @@ TEST_CASE("RIFE fusionné : l'encodage repris d'un appel à l'autre rend les mê
   }
 }
 
+// Le réglage du RIFE natif choisit la forme de chaque couche au chronomètre ; il ne doit choisir que la
+// vitesse, jamais l'image (ADR 0017). Deux réglages complets sur les mêmes moteurs TensorRT (le second
+// dossier les reprend du premier, sans les verdicts) rendent les mêmes octets. Test caché, sur la carte
+// NVIDIA et les modèles du lecteur.
+TEST_CASE("RIFE natif : deux réglages complets rendent les mêmes octets",
+          "[.][backend_tensorrt][cuda][rife_fused][parite]") {
+  const fs::path onnx = fs::path(KIRARI_RIFE_MODEL_DIR) / "rife_v4.22_lite.onnx";
+  if (!fs::is_regular_file(onnx)) SKIP("modèle absent : " << onnx.string());
+  if (!has_cuda()) SKIP("pas de GPU NVIDIA");
+  constexpr int h = 384;
+  constexpr int w = 640;
+  std::array<std::vector<std::uint16_t>, 2> runs;
+  for (std::size_t run = 0; run < runs.size(); ++run) {
+    const fs::path dir = fs::temp_directory_path() / ("kirari-rife-reglage-" + std::to_string(run));
+    fs::remove_all(dir);
+    if (run > 0) {
+      // Les moteurs du premier passage, sans ses verdicts du RIFE natif : seul le réglage se refait.
+      fs::copy(fs::temp_directory_path() / "kirari-rife-reglage-0", dir, fs::copy_options::recursive);
+      for (const auto& entry : fs::directory_iterator(dir))
+        if (entry.path().filename().string().starts_with("rife-natif-")) fs::remove(entry.path());
+    }
+    Loaded loaded(gpu::kTrialRifeNative, dir);
+    REQUIRE(loaded.backend != nullptr);
+    gpu::Backend& backend = *loaded.backend;
+    const std::unique_ptr<gpu::Engine> fused = fused_engine(backend, onnx, dir, h, w, true);
+    const gpu::Shape rgb{.dims = {1, 3, h, w}};
+    std::array<std::unique_ptr<gpu::TensorBuffer>, 2> images;
+    for (std::size_t i = 0; i < images.size(); ++i) {
+      auto made = backend.alloc_tensor(gpu::TensorType::F16, rgb);
+      REQUIRE(made);
+      images[i] = std::move(*made);
+      upload(images[i]->tensor(), drawing(h, w, 6 * static_cast<int>(i)));
+    }
+    auto input = backend.alloc_tensor(gpu::TensorType::F16, gpu::Shape{.dims = {1, 11, h, w}});
+    auto flow = backend.alloc_tensor(gpu::TensorType::F16, gpu::Shape{.dims = {1, 4, h, w}});
+    auto mask = backend.alloc_tensor(gpu::TensorType::F16, gpu::Shape{.dims = {1, 1, h, w}});
+    REQUIRE((input && flow && mask));
+    REQUIRE(
+        backend.kernels()->rife_input(images[0]->tensor(), images[1]->tensor(), 0.5F, (*input)->tensor()));
+    const std::array ins{(*input)->tensor()};
+    std::array outs{(*flow)->tensor(), (*mask)->tensor()};
+    REQUIRE(backend.enqueue(*fused, ins, outs));
+    runs[run] = bytes_of(outs[0]);
+    const auto m = bytes_of(outs[1]);
+    runs[run].insert(runs[run].end(), m.begin(), m.end());
+  }
+  CHECK(runs[0] == runs[1]);
+  for (std::size_t run = 0; run < runs.size(); ++run)
+    fs::remove_all(fs::temp_directory_path() / ("kirari-rife-reglage-" + std::to_string(run)));
+}
+
 }  // namespace kirari::test

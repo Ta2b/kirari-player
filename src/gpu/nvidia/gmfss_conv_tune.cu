@@ -172,7 +172,7 @@ const rn::Config* reference_of(const std::vector<rn::Config>& configs, Kind kind
 
 // Un lancement de la forme au banc, sur la bande rows : l'entrée du banc sert aussi de résiduel.
 rn::Bench::Shot shot_of(const Layer& layer, Rows rows, const Shape& shape, RifeNativeSums sums, const void* w,
-                        bool bit_exact = false) {
+                        bool bit_exact = true) {
   const auto [in, out] = bytes_of(layer, rows);
   return rn::Bench::Shot{
       .in_bytes = in,
