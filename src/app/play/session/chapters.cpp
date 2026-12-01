@@ -1,3 +1,4 @@
+// Chapitres : position, pas, génériques et libellé ; le contrat est dans chapters.h.
 #include "app/play/session/chapters.h"
 
 #include <algorithm>

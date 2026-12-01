@@ -1,3 +1,5 @@
+// Table française des onglets Vidéo > Agrandissement et Vidéo > Interpolation (i18n_fr.h) : niveaux,
+// options, notes d'état, VRR, stabilisation temporelle. Chaque entrée : (clé anglaise, français).
 #include <array>
 
 #include "app/play/i18n/i18n_fr.h"
@@ -5,7 +7,6 @@
 namespace kirari::app::play::i18n {
 namespace {
 
-// Image IA : (clé anglaise, français).
 constexpr std::array kImageTabs{
     Entry{" (recommended)", " (recommandé)"},
     Entry{"{} fps", "{} i/s"},

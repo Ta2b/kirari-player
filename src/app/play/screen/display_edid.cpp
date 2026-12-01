@@ -1,3 +1,5 @@
+// Lecture de l'EDID (interface dans display_edid.h) : blocs de base, CTA-861 et DisplayID 2.0, écrans
+// branchés (SetupAPI sous Windows, sysfs et ioctl DRM sous Linux) et choix de l'écran de la fenêtre.
 #include "app/play/screen/display_edid.h"
 
 #include <algorithm>
@@ -39,6 +41,8 @@
 
 namespace kirari::app::play {
 namespace {
+
+// --- Blocs de l'EDID ---
 
 constexpr std::size_t kBlock = 128;
 constexpr std::uint8_t kCtaTag = 0x02;
@@ -136,8 +140,8 @@ void read_cta(std::span<const std::uint8_t> block, DisplayFacts& out, VrrSources
 
 void read_displayid(std::span<const std::uint8_t> block, DisplayFacts& out, VrrSources& vrr) {
   // Les étiquettes 0x21 et 0x2B sont celles de DisplayID 2.x (octet de version 0x20, 0x21…) : une section
-  // DisplayID 1.x ne se lit pas avec elles (B11-11 : sinon des bits pris pour « AMOLED », OLED « définitif
-  // »).
+  // DisplayID 1.x ne se lit pas avec elles (B11-11 : sinon des bits pris pour « AMOLED » donneraient un
+  // OLED « définitif »).
   if (block[1] < kDisplayId2) return;
   const std::size_t end = std::min<std::size_t>(5 + block[2], kBlock - 1);
   for (std::size_t at = 5; at + 3 <= end;) {
@@ -232,10 +236,12 @@ std::optional<render::Chromaticities> edid_primaries(std::span<const std::uint8_
 
 }  // namespace
 
+// --- Analyse de l'EDID ---
+
 namespace {
 
 // Le noir vient du bloc qui donne le pic (C11-14) : celui de CTA se calcule sur son pic, et retenir le noir
-// de DisplayID sous le pic de CTA mêlait deux écrans. L'autre bloc seulement si celui-là n'en dit rien.
+// de DisplayID sous le pic de CTA mêlerait deux écrans. L'autre bloc seulement si celui-là n'en dit rien.
 std::optional<double> black_of(const DisplayFacts& d) {
   const bool cta_peak = d.cta_peak_nits.has_value() && d.peak_nits == d.cta_peak_nits;
   const std::optional<double>& first = cta_peak ? d.cta_min_nits : d.displayid_min_nits;
@@ -244,8 +250,8 @@ std::optional<double> black_of(const DisplayFacts& d) {
 }
 
 // L'heuristique ne juge que sur un noir, un pic et une moyenne d'image annoncés (C11-03) : un octet 0 veut
-// dire « non indiqué » dans CTA-861, et un LCD qui annonce un noir 0 sans MaxFALL passait pour un OLED (vrai
-// noir du grade allumé, ombres écrasées). Il manque une valeur : inconnu.
+// dire « non indiqué » dans CTA-861, et un LCD qui annonce un noir 0 sans MaxFALL passerait pour un OLED
+// (vrai noir du grade allumé, ombres écrasées). Il manque une valeur : inconnu.
 void judge_oled(DisplayFacts& d) {
   if ((!d.min_code && !d.min_nits) || !d.peak_nits || !d.frame_average_nits) return;
   const bool black =
@@ -307,6 +313,8 @@ DisplayFacts parse_edid(std::span<const std::uint8_t> edid) {
   return out;
 }
 
+// --- Descriptions pour le journal ---
+
 std::string luminance_sources(const DisplayFacts& d) {
   const bool cta = d.cta_peak_nits || d.cta_min_nits;
   const bool displayid = d.displayid_peak_nits || d.displayid_min_nits;
@@ -350,6 +358,8 @@ std::string describe(const DisplayFacts& d) {
   if (d.vrr) text += *d.vrr ? i18n::tr(" · VRR on") : i18n::tr(" · VRR off");
   return text;
 }
+
+// --- Écrans branchés ---
 
 namespace {
 
@@ -452,7 +462,7 @@ class DrmOutput {
 
   // VRR_ENABLED du CRTC que l'encodeur de la sortie alimente : ce que le compositeur a armé en ce moment.
   // C'est une propriété atomique : le noyau ne la liste qu'à un descripteur qui a demandé
-  // DRM_CLIENT_CAP_ATOMIC (permis sans être maître). Sans cela, elle manquait toujours et se lisait « non
+  // DRM_CLIENT_CAP_ATOMIC (permis sans être maître). Sans cela, elle manquerait toujours et se lirait « non
   // armé » (B11-01).
   std::optional<bool> armed() {
     if (!atomic_) {
@@ -507,6 +517,8 @@ std::vector<DisplayFacts> connected_displays() {
 #endif
 
 }  // namespace
+
+// --- Écran de la fenêtre ---
 
 namespace {
 
@@ -578,6 +590,8 @@ std::optional<DisplayFacts> pick_display(const std::vector<DisplayFacts>& found,
 std::optional<DisplayFacts> read_display(std::string_view wanted, std::string_view instance) {
   return pick_display(connected_displays(), wanted, instance);
 }
+
+// --- VRR armé à l'instant ---
 
 std::optional<bool> vrr_armed_now([[maybe_unused]] std::string_view connector) {
 #if defined(__linux__)

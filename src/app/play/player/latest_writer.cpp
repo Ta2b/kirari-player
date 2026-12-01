@@ -1,3 +1,5 @@
+// Écritures de fichiers hors du thread d'affichage : le contrat est dans latest_writer.h ; ici, le thread
+// d'écriture et ce qu'il laisse en cours à la sortie du processus.
 #include "app/play/player/latest_writer.h"
 
 #include <utility>

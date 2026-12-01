@@ -1,3 +1,5 @@
+// L'onglet Vidéo > Agrandissement et le cran de précision partagé avec l'interpolation
+// (settings_chain_tabs.h) ; l'onglet Interpolation est dans settings_motion_tab.cpp.
 #include "app/play/ui/menu/settings_chain_tabs.h"
 
 #include <algorithm>
@@ -17,6 +19,8 @@ namespace kirari::app::play {
 
 using panel::note;
 using panel::section;
+
+// --- Hauteur de travail et stabilisation ---
 
 namespace {
 
@@ -73,6 +77,8 @@ void stability_section(PlaySettings& d, const SettingsChoices& choices) {
 
 }  // namespace
 
+// --- Cran de précision ---
+
 // Le sélecteur de cran de précision : « Performance · FP8 », « Équilibre · FP16 », « Qualité · FP32 ». Il ne
 // montre que les crans que ce poste rend pour ce réseau (Équilibre l'est toujours) et rien du tout quand
 // Équilibre est le seul : un cran qui n'est pas une option n'apparaît pas, grisé ni « absent ». Un cran
@@ -106,6 +112,8 @@ bool precision_combo(const char* title, PrecisionTier& tier, const TierSupport& 
              panel::Apply::Reload);
   return changed;
 }
+
+// --- Onglet Agrandissement ---
 
 void image_tab(PlaySettings& d, const SettingsChoices& choices) {
   section(i18n::tr("Upscaling"));

@@ -57,7 +57,7 @@ class VrrWatch {
  private:
   bool armed_;
   // Une lecture différente d'armed_ attend sa confirmation. Un booléen suffit : la seule valeur différente
-  // d'armed_ est !armed_. Un optional<bool> faisait signaler à gcc 13 une lecture non initialisée (Release).
+  // d'armed_ est !armed_. Un optional<bool> ferait signaler à gcc 13 une lecture non initialisée (Release).
   bool pending_ = false;
 };
 

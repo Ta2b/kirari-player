@@ -1,3 +1,5 @@
+// Les infobulles du menu des paramètres (panel_tip.h) : découpe selon les repères des deux langues, puis
+// mise en forme.
 #include "app/play/ui/menu/panel_tip.h"
 
 #include <algorithm>

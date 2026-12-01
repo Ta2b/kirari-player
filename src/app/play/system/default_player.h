@@ -1,5 +1,5 @@
 // Le lecteur par défaut : Kirari s'inscrit auprès du système pour paraître dans « Ouvrir avec » et
-// pouvoir devenir le lecteur des vidéos (« kirari --register », onglet Système des paramètres).
+// pouvoir devenir le lecteur des vidéos (« kirari --register », Paramètres > Général > Application).
 //
 //   Linux   : un fichier .desktop dans $XDG_DATA_HOME/applications, ~/.local/share/applications
 //             sans la variable (spécification XDG Desktop Entry) ; « Définir par défaut » le

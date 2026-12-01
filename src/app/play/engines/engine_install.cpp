@@ -1,3 +1,5 @@
+// L'installation des moteurs ; le contrat est dans engine_install.h. Le contenu de l'archive est vérifié,
+// puis une transaction de renommages rend le dossier de version entier ou absent, même après une coupure.
 #include "app/play/engines/engine_install.h"
 
 #include <algorithm>
@@ -35,6 +37,8 @@ using prepare::ansi_safe_path;  // curl et tar relisent leur ligne de commande e
 core::Os host_os() {
   return core::kHostOs;
 }
+
+// --- Catalogue et paquets installés ---
 
 EngineCatalog load_catalog(const std::filesystem::path& index, const std::filesystem::path& data_dir,
                            const std::filesystem::path& engines_dir) {
@@ -96,7 +100,7 @@ std::optional<InstalledPackage> installed_package(const EngineCatalog& catalog,
 
 std::vector<std::filesystem::path> installed_backends(const EngineCatalog& catalog) {
   std::vector<std::filesystem::path> out;
-  // Un ancien paquet MIGraphX ou OpenVINO installé ne s'ouvre plus : TensorRT seul.
+  // Un ancien paquet MIGraphX ou OpenVINO encore installé ne s'ouvre pas : TensorRT seul.
   const core::EnginePackage* package = package_for(catalog, core::EngineId::TensorRt);
   if (package != nullptr && installed(catalog, *package))
     out.push_back(core::backend_library(catalog.layout, *package));
@@ -131,6 +135,8 @@ int purge_stale_downloads(const EngineCatalog& catalog, std::string_view keep) {
   }
   return removed;
 }
+
+// --- Contenu de l'archive et transaction de renommages ---
 
 namespace {
 
@@ -174,8 +180,6 @@ std::unexpected<Refusal> deferred_swap(const std::filesystem::path& target, cons
               i18n::tr("the new version is ready: it replaces the installed one at the next launch")});
 }
 
-// Les étapes de l'installation ; `step` dit où elle en est, pour le journal si elle échoue. Une seule
-// progression globale (octets tirés, archive et fichiers tiers) au lieu d'une barre par fichier.
 // Chaque fichier d'un dossier extrait, sur le disque : FlushFileBuffers sous Windows, fsync ailleurs.
 std::expected<void, Refusal> sync_tree(const std::filesystem::path& root, const std::stop_token& stop) {
   std::error_code error;
@@ -295,6 +299,8 @@ std::expected<void, Refusal> swap_in_place(const core::EnginePackage& package,
   return {};
 }
 
+// --- Étapes de l'installation ---
+
 // Sous Windows, curl et tar relisent leur ligne de commande dans la page ANSI : un chemin qu'elle ne sait
 // pas écrire et qui n'a pas de nom court (8.3) deviendrait « ???? », et l'échec ne dirait pas pourquoi. On
 // le sait avant de tirer un octet (C06-07). Toujours vrai hors de Windows.
@@ -329,6 +335,8 @@ std::expected<void, Refusal> install_fits(const EngineCatalog& catalog, const co
   return check_space(space, free_bytes(catalog.layout.engines), catalog.layout.engines);
 }
 
+// Les étapes de l'installation ; `step` dit où elle en est, pour le journal si elle échoue. Une seule
+// progression globale (octets tirés, archive et fichiers tiers) au lieu d'une barre par fichier.
 std::expected<std::filesystem::path, Refusal> install_steps(const EngineCatalog& catalog,
                                                             const core::EnginePackage& package,
                                                             const InstallProgress& progress,
@@ -461,6 +469,8 @@ std::expected<std::filesystem::path, Refusal> install_steps(const EngineCatalog&
 }
 
 }  // namespace
+
+// --- Installation d'un paquet ---
 
 std::expected<std::filesystem::path, Refusal> install_package(const EngineCatalog& catalog,
                                                               const core::EnginePackage& package,

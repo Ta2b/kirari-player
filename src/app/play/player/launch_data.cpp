@@ -1,3 +1,5 @@
+// Les données du lecteur au lancement : le contrat est dans launch_data.h ; les déplacements eux-mêmes sont
+// dans settings/data_dirs.h et settings/legacy_dirs.h.
 #include "app/play/player/launch_data.h"
 
 #include <atomic>
@@ -34,7 +36,7 @@ DataPlaces locate_launch_data(const std::filesystem::path& data, const std::file
     adopt_legacy_dir(places.cache.parent_path() / kLegacyName, places.cache, said);
   move_cache_data(places.heavy, places.cache, said);
   // Les caches qu'une version d'avant a laissés dans ~/.cache/ajp suivent quand $XDG_CACHE_HOME les met
-  // ailleurs (sans quoi les moteurs se reconstruisaient).
+  // ailleurs (sans quoi les moteurs se reconstruiraient).
   if (!home.empty()) move_cache_data(home / ".cache" / kLegacyName, places.cache, said);
   return places;
 }

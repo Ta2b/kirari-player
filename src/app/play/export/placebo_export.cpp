@@ -1,3 +1,5 @@
+// L'export rendu par libplacebo ; le contrat est dans placebo_export.h. Le chemin Vulkan Video est dans
+// placebo_export_vulkan.cpp.
 #include "app/play/export/placebo_export.h"
 
 #include <algorithm>
@@ -22,6 +24,9 @@ extern "C" {
 #include "render/display_model.h"
 
 namespace kirari::app::play {
+
+// --- Plans et codage YUV ---
+
 namespace {
 
 // Alignement de la mémoire d'un tampon : celui des pointeurs hôte que Vulkan sait importer
@@ -108,6 +113,8 @@ pl_chroma_location chroma_of(ChromaSiting siting) {
 }
 
 }  // namespace
+
+// --- Ouverture et fermeture ---
 
 int export_cuda_ordinal(const GpuDevice& device) {
   if (device.vendor() != GpuVendor::Nvidia) return -1;
@@ -287,6 +294,8 @@ FrameExport::~FrameExport() {
   pl_renderer_destroy(&renderer_);
 }
 
+// --- Rendu et relecture ---
+
 bool FrameExport::has_room() const {
   if (vulkan_) return vulkan_->pending.size() < buffers_.size();
   if (cuda_ && cuda_->pending.size() >= buffers_.size())
@@ -346,7 +355,7 @@ FrameExport::Converted FrameExport::render(const RingFrame& frame, std::span<con
   params.hooks = hooks.data();
   params.num_hooks = static_cast<int>(count);
   const bool rendered = pl_render_image(renderer_, &image, &target, &params);
-  Converted out = given_back(std::nullopt);  // la copie lit les textures de sortie, plus le slot
+  Converted out = given_back(std::nullopt);  // la copie lit les textures de sortie, non le slot
   if (!rendered) out.failure = Refusal{RefusalCode::VendorCallFailed, "export : pl_render_image"};
   return out;
 }
@@ -413,6 +422,8 @@ bool FrameExport::ready(Buffer& buffer) {
   static_cast<void>(pl_tex_poll(gpu, planes_[buffer.set][0], 0));
   return buffer.planes_done >= plane_count_;
 }
+
+// --- Remise à l'encodeur ---
 
 std::expected<bool, Refusal> FrameExport::deliver(const std::function<bool(exporter::Picture&&)>& push) {
   if (vulkan_) return deliver_vulkan(*vulkan_, push);

@@ -1,3 +1,4 @@
+// Les choix du menu tirés d'une chaîne ouverte ; le contrat est dans chain_choices.h.
 #include "app/play/chain/plan/chain_choices.h"
 
 #include <filesystem>

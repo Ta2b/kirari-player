@@ -1,5 +1,5 @@
-// Les slots de l'export par puits CUDA et le côté de l'échelle par paire, sortis d'upscale_stage.h, qui
-// touchait la limite de taille des fichiers.
+// Les slots de l'export par puits CUDA et le côté de l'échelle par paire, à côté de l'étage gpu
+// (upscale_stage.h) qui les inclut.
 #pragma once
 
 #include <algorithm>

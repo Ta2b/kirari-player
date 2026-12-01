@@ -32,7 +32,7 @@ struct ComposeKey {
   FinalScaler final_scaler = FinalScaler::Default;
   bool deband = false;
   int sharpness = 0;
-  int anime4k = 0;  // 0 : sans Anime4K ; sinon son choix (anime4k_key, placebo_screen.cpp)
+  int anime4k = 0;  // 0 : sans Anime4K ; sinon son choix (anime4k_key, placebo_impl.h)
   double sar = 1.0;
   int transfer = 0;  // ceux de la cible (pl_color_transfer, pl_color_primaries)
   int primaries = 0;

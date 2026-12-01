@@ -8,7 +8,7 @@ dans Vidéo > Général (moteur de calcul et carte graphique), et s'enregistre d
 
 | Moteur | GPU | Livraison | Code |
 |---|---|---|---|
-| **TensorRT** (hybride CUDA, NVDEC) | NVIDIA RTX | téléchargé : notre module depuis la release, les bibliothèques NVIDIA depuis pypi.nvidia.com | `src/gpu/cuda` |
+| **TensorRT** (hybride CUDA, NVDEC) | NVIDIA RTX | téléchargé : notre module depuis la release, les bibliothèques NVIDIA depuis pypi.nvidia.com | `src/gpu/nvidia` |
 | **Vulkan** | tous, et le seul pour AMD et Intel | livré avec le lecteur | `src/gpu/vulkan` |
 
 Règle : une carte NVIDIA RTX prend TensorRT, toute autre carte prend Vulkan. Vulkan est aussi le repli de

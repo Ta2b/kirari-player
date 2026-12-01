@@ -1,12 +1,15 @@
 // L'export d'un fichier par la chaîne de la lecture (onglet Export du menu des paramètres) : les mêmes
 // moteurs (chain_setup.h) et le même étage gpu, mais sans horloge, donc sans paire sautée pour retard :
 // chaque image est faite, au moins aussi fine qu'en direct. Chaque image du ring est rendue à la taille
-// de l'export et convertie en YUV par libplacebo (placebo_export.h), puis encodée par l'encodeur
-// matériel du GPU et écrite en MKV avec l'audio, les sous-titres, les polices et les chapitres de la
-// source (export/export_writer.h). Ni HDR, ni grade.
+// de l'export et convertie en YUV par libplacebo (placebo_export.h), ou écrite directement dans une image
+// de l'encodeur par le puits CUDA (export_sink.h), puis encodée par l'encodeur matériel du GPU et écrite
+// en MKV avec l'audio, les sous-titres, les polices et les chapitres de la source
+// (export/export_writer.h). Le grade HDR anime s'y pose comme à la lecture (export_grade,
+// docs/hdr-anime.md).
 //
 // La lecture est fermée pendant l'export (la mémoire vidéo va aux moteurs) et la fenêtre montre la
-// progression. Échap ou q annulent (le fichier partiel est supprimé) ; fermer la fenêtre quitte.
+// progression. Échap ou q, deux fois en 5 s, annulent (le fichier partiel est supprimé) ; fermer la
+// fenêtre demande confirmation, puis quitte.
 #pragma once
 
 #include <cstdint>

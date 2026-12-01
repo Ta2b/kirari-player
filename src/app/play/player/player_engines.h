@@ -1,5 +1,6 @@
 // Les moteurs d'une lecture : construits (ou lus du cache) puis chargés, la préparation à l'écran,
-// et ce qui survit à une réouverture de la chaîne (Player). Interne à player.cpp.
+// et ce qui survit à une réouverture de la chaîne (Player), que lisent aussi la chaîne, l'accueil, les
+// moteurs et l'export.
 #pragma once
 
 #include <cstddef>
@@ -40,6 +41,8 @@
 #include "prepare/rife_split.h"
 
 namespace kirari::app::play {
+
+// --- État du lecteur (Player) ---
 
 // Un moteur à construire, tel que la préparation le montre.
 struct EngineLabel {
@@ -160,6 +163,8 @@ struct Player {
   std::vector<LoadedEngine> loaded_engines;
 };
 
+// --- Backend, écran de chargement et refus de préparation ---
+
 // Les messages des backends, sur le canal « backend » du journal.
 gpu::BackendLog backend_log();
 gpu::BackendInit chain_backend_init(Player& p, const PlaySettings& settings, int order_factor);
@@ -182,6 +187,8 @@ inline bool preparation_stopped(const Refusal& refusal) {
   return refusal.key == kDroppedVideoKey || refusal.key == kSettingsChangedKey;
 }
 Refusal settings_changed_refusal();
+
+// --- Préparation des moteurs : SPAN, RIFE, DistilDRBA ---
 
 // Construit (ou lit du cache) puis charge un moteur, la préparation à l'écran. Rien si
 // l'utilisateur ferme la fenêtre. lane : la voie où le moteur tournera (ses activations y sont
@@ -209,9 +216,8 @@ std::expected<std::optional<bool>, Refusal> prepare_span_fp8(Player& p, const gp
 // modèle coupé en six morceaux (dérivés dans models_dir, un manifeste « .rifefused » les nomme), leurs six
 // moteurs construits puis chargés en un seul, qui s'enfile comme le moteur RIFE entier. output : l'image
 // (warp bilinéaire ou Catmull-Rom) ou la variante mouvement (flot et masque). Rien si l'utilisateur ferme la
-// fenêtre. Refus :
-// la découpe (structure non reconnue, taille que les noyaux ne prennent pas), la construction, le chargement
-// ou l'essai de la chaîne ; l'appelant garde alors le RIFE entier.
+// fenêtre. Refus : la découpe (structure non reconnue, taille que les noyaux ne prennent pas), la
+// construction, le chargement ou l'essai de la chaîne ; l'appelant garde alors le RIFE entier.
 std::expected<std::optional<std::unique_ptr<gpu::Engine>>, Refusal> prepare_rife_fused(
     Player& p, const gpu::BackendInit& init, gpu::Backend& backend, const std::filesystem::path& rife_onnx,
     const std::filesystem::path& models_dir, const kernels::RifeGeometry& geometry,
@@ -224,8 +230,8 @@ constexpr prepare::RifeFusedOutput rife_fused_output(bool motion, bool cubic_war
 }
 
 // DistilDRBA fusionné (kernels/spec/drba_fused.h) : si fused n'est pas nul, prepare_distil_drba essaie
-// d'abord le graphe coupé en quatre petits moteurs (dérivés dans le dossier des modèles, un manifeste «
-// .drbafused » les nomme, leurs quatre moteurs construits puis chargés en un seul, qui s'enfile comme le
+// d'abord le graphe coupé en quatre petits moteurs (dérivés dans le dossier des modèles, un manifeste
+// « .drbafused » les nomme, leurs quatre moteurs construits puis chargés en un seul, qui s'enfile comme le
 // moteur entier) ; tout refus (structure non reconnue, taille que les noyaux ne prennent pas, construction,
 // chargement, essai de la chaîne) est noté dans fused->declined et garde le DistilDRBA entier. fused->used :
 // le moteur rendu est le fusionné.
@@ -249,6 +255,8 @@ std::expected<std::optional<std::unique_ptr<gpu::Engine>>, Refusal> prepare_dist
     std::span<const std::filesystem::path> dirs, int work_width, int work_height, int& align,
     PrecisionTier tier = PrecisionTier::Balanced, DrbaFusedUse* fused = nullptr, bool* motion = nullptr,
     bool image_elsewhere = false);
+
+// --- Lecture du fichier ---
 
 // La lecture du fichier : décodeur du moteur, langues, sortie audio (A16-02) et pistes gardées d'une
 // réouverture.

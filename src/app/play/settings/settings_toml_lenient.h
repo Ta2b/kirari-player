@@ -1,4 +1,6 @@
-// La lecture lâche de play.toml (settings_toml.cpp : parse_settings_lenient).
+// La lecture lâche de play.toml (parse_settings_lenient, settings_toml.cpp) et la fusion à la réécriture :
+// drop_offending et keep_unknown_keys (settings_toml_lenient.cpp), keep_rejected_values et
+// apply_own_changes (settings_merge.cpp).
 #pragma once
 
 #include <cstdint>
@@ -19,9 +21,9 @@ namespace kirari::app::play {
 inline constexpr std::int64_t kSettingsVersion = 1;
 
 // La lecture lâche de play.toml (settings_toml.cpp) quand un refus ne nomme pas une clé du fichier : écarte
-// de root la première clé (sinon la première section) dont le retrait lève ce refus, et le note dans dropped
-// ; faux si aucune. Une nouvelle version du lecteur ne remet pas tout le fichier aux défauts pour une valeur
-// qu'elle n'accepte plus.
+// de root la première clé (sinon la première section) dont le retrait lève ce refus, et le note dans
+// dropped ; faux si aucune. Une nouvelle version du lecteur ne remet pas tout le fichier aux défauts pour une
+// valeur qu'elle n'accepte plus.
 using TableReader = std::expected<PlaySettings, Refusal> (*)(const toml::table&);
 bool drop_offending(toml::table& root, const Refusal& refusal, std::vector<std::string>* dropped,
                     const TableReader& read);
@@ -38,7 +40,7 @@ std::expected<PlaySettings, Refusal> read_settings_lenient(toml::table& root,
 // A22-06, A36-01 : les valeurs de existing que la lecture lâche a écartées (pruned : ce qu'il en reste),
 // une valeur nouvelle d'une clé connue, repassent telles quelles dans fresh, tant que fresh garde à leur
 // place ce que la lecture lâche en avait fait (read_back : les réglages lus, mis en forme). Un retour à une
-// version plus ancienne ne remet plus aux défauts un moteur ou un préréglage de la plus récente.
+// version plus ancienne ne remet pas aux défauts un moteur ou un préréglage de la plus récente.
 void keep_rejected_values(toml::table& fresh, const toml::table& existing, const toml::table& pruned,
                           const toml::table& read_back);
 

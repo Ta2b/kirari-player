@@ -1,3 +1,4 @@
+// Les installations reportées après une panne passagère ; le contrat est dans engine_retry.h.
 #include "app/play/engines/engine_retry.h"
 
 #include <algorithm>

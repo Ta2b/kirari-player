@@ -1,3 +1,5 @@
+// Les événements SDL vers les commandes du lecteur ; le contrat est dans input.h. Ce fichier ajoute les
+// accords en AZERTY (A24-05) et la rafale de seeks d'une touche maintenue (P3.43).
 #include "app/play/session/input.h"
 
 #include <array>

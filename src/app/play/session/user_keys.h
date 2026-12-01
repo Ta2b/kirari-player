@@ -1,5 +1,5 @@
 // Les raccourcis du clavier de l'utilisateur : la section [keys] de user.toml, dans le dossier de données du
-// lecteur (core/keys.h). Le reste de user.toml (les anciens profils, retirés) n'est plus lu.
+// lecteur (core/keys.h). Le reste de user.toml (des profils retirés, ADR 0012) est ignoré.
 #pragma once
 
 #include <filesystem>

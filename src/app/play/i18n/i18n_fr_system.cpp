@@ -1,3 +1,5 @@
+// Table française de l'onglet Export, des moteurs, de Général > Application et des mises à jour
+// (i18n_fr.h). Chaque entrée : (clé anglaise, français).
 #include <array>
 
 #include "app/play/i18n/i18n_fr.h"
@@ -5,7 +7,6 @@
 namespace kirari::app::play::i18n {
 namespace {
 
-// Export, moteurs, application : (clé anglaise, français).
 constexpr std::array kSystemPages{
     Entry{"A notification when a new version is out; you install it yourself.",
           "Une notification quand une nouvelle version existe ; vous l'installez vous-même."},

@@ -18,7 +18,8 @@ Principes ([ADR 0012](docs/adr/0012-lecteur-simple.md)) :
 - **menu à la Dolphin** (`kPages`, `docs/ux-parametres.md`) : un réglage s'applique en direct, en rechargeant la
   vidéo ou en relançant, jamais « au prochain lancement » ;
 - **moteurs** : Vulkan pour tout GPU ; sur NVIDIA RTX, noyaux CUDA natifs et TensorRT 11.5. Le natif est le défaut
-  sur Ada (RTX 40) seulement ; les autres générations gardent TensorRT, le natif y reste une option explicite. À
+  sur Ada (RTX 40), et SPAN natif aussi sur RTX 50 (`span_native_presumed`) ; les autres générations gardent
+  TensorRT, le natif y reste une option explicite. À
   vitesse et image égales, le natif gagne (pas de construction de moteur) ; TensorRT ne reste que s'il bat le natif
   d'au moins 10 % sur trois séries ABBA. TensorRT-RTX ne sert qu'en secours (mesuré plus lent sur SPAN ; sa licence interdit d'en publier les chiffres). MIGraphX,
   OpenVINO et les mélanges RIFE/GMFSS sont retirés (`docs/moteurs.md`, `docs/interpolation.md`).

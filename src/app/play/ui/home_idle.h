@@ -1,6 +1,6 @@
 // Le rythme de l'accueil (A24-17). Sans vidéo, rien ne bouge à l'écran tant que personne n'y touche :
-// redessiner et présenter 60 fois par seconde tenait le GPU et le compositeur éveillés pour une image fixe.
-// Après kHomeIdleAfterUs sans événement, l'accueil attend kHomeIdleMs entre deux images ; un événement
+// redessiner et présenter 60 fois par seconde tiendrait le GPU et le compositeur éveillés pour une image
+// fixe. Après kHomeIdleAfterUs sans événement, l'accueil attend kHomeIdleMs entre deux images ; un événement
 // (souris, clavier, fichier glissé) réveille l'attente aussitôt et rend le rythme plein. 10 images par
 // seconde au repos : ce qui avance sans événement (téléchargement d'un moteur, banc, vérification de mise à
 // jour) reste suivi. Pur.

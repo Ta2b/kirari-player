@@ -1,3 +1,4 @@
+// Le choix de RIFE fusionné ; le contrat est dans rife_fused_choice.h.
 #include "app/play/chain/plan/rife_fused_choice.h"
 
 #include "kernels/spec/rife.h"

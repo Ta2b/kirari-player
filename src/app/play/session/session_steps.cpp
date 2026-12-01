@@ -1,5 +1,5 @@
-// La session hors du choix d'image : reprise, image par image, garde de l'horloge et fin de lecture (sortis
-// de session.cpp, C13-09).
+// La session hors du choix d'image : reprise, image par image, garde de l'horloge et fin de lecture (C13-09)
+// ; le contrat est dans session.h.
 #include <algorithm>
 #include <utility>
 
@@ -32,9 +32,9 @@ void Session::resume() {
   }
   if (prerolling_ || start_pts_ || !current_) return;
   // C13-02 : l'horloge repart d'où elle s'est figée, et non du pts de l'image montrée, choisie jusqu'à une
-  // demi-période et le délai d'affichage en avance : l'horloge hôte qui mène sautait de −24 à +18 ms à chaque
-  // reprise, et l'audio rattrapait l'écart en une quinzaine de secondes. Après un seek fait en pause,
-  // l'horloge n'est pas de cette époque : le pts de l'image.
+  // demi-période et le délai d'affichage en avance : l'horloge hôte qui mène sauterait de −24 à +18 ms à
+  // chaque reprise, et l'audio rattraperait l'écart en une quinzaine de secondes. Après un seek fait en
+  // pause, l'horloge n'est pas de cette époque : le pts de l'image.
   const ClockSnapshot frozen = clock_.snapshot();
   const bool held = frozen.valid && frozen.epoch == epoch_ && frozen.rate == 0.0;
   send_play(epoch_, held ? frozen.media_us : current_->pts_us);
@@ -48,14 +48,14 @@ void Session::step_frame(int direction) {
   if (direction > 0 && step_from_queue()) return;
   const std::int64_t period = source_period();
   // P3.78 : la cible est le milieu de l'image voisine, pas son début : des pts arrondis à la microseconde
-  // (23,976 i/s) ne font plus tomber le seek exact deux images plus loin. Une cible en attente est déjà un
+  // (23,976 i/s) ne font pas tomber le seek exact deux images plus loin. Une cible en attente est déjà un
   // milieu.
   std::int64_t base = 0;
   int hop = direction;
   if (pending_seek_us_) {
     base = *pending_seek_us_ - period / 2;
   } else if (current_ && current_->pts_us != kNoPts) {
-    // B13-01 : d'une image interpolée, le pas part de sa source de gauche : sans cela, la cible tombait une
+    // B13-01 : d'une image interpolée, le pas part de sa source de gauche : sans cela, la cible tomberait une
     // source plus loin (t = 1/2 + une période et demie : la source d'après la suivante).
     base = current_->pts_us;
     if (current_->t_num > 0 && current_->t_den > 0) {

@@ -1,3 +1,5 @@
+// Table française de l'onglet Audio (i18n_fr.h) : appareil de sortie, délai, synchronisation. Chaque
+// entrée : (clé anglaise, français).
 #include <array>
 
 #include "app/play/i18n/i18n_fr.h"
@@ -5,7 +7,6 @@
 namespace kirari::app::play::i18n {
 namespace {
 
-// Audio : (clé anglaise, français).
 constexpr std::array kSoundPage{
     Entry{"Audio delay (ms)", "Décalage audio (ms)"},
     Entry{"Audio delay: {} ms", "Décalage audio : {} ms"},

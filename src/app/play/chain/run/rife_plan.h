@@ -4,7 +4,7 @@
 // RIFE ne tourne pas sur une paire qui ne bouge pas ou qui coupe :
 //   - coupe de scène (kernels/spec/detect.h, score > 0,120) : mélanger deux plans ferait un
 //     fantôme ;
-//   - dessin tenu (pire bloc 16 × 16 sous 0,70 niveau, kHeldBlock) : interpoler une image avec elle-même
+//   - dessin tenu (pire bloc 16 × 16 sous 0,70 niveau, kHeldThreshold) : interpoler une image avec elle-même
 //     redonne la même image, au prix de RIFE ;
 //   - écart de pts nul, négatif ou plus long que kMaxPairGapUs (trou, reprise) ;
 //   - pas de source a dans la même époque (début, seek).
@@ -66,19 +66,19 @@ class CutBurst {
 };
 
 // Une coupe des plans n'est gardée que si la mesure de RIFE, rapportée à la zone hors bandes noires, dépasse
-// ce plancher. Relevé sur 30 désaccords
-// jugés à l'image (Re:Zero) : les vraies coupes que RIFE manquait avaient 0,123 à 0,145, les fausses
-// coupes des plans sous 0,08 étaient toutes des effets.
+// ce plancher. Relevé sur 30 désaccords jugés à l'image (Re:Zero) : les vraies coupes que RIFE manquait
+// avaient 0,123 à 0,145, les fausses coupes des plans sous 0,08 étaient toutes des effets.
 inline constexpr double kPlanCutFloor = 0.09;
 
 // Vrai si la paire enjambe une coupe : une coupe des plans au-dessus du plancher, ou la mesure de RIFE (l'une
 // ou l'autre, P3.31), sauf la mesure en rafale dans un plan que les plans disent continu (CutBurst).
 bool pair_cut(const PairFacts& facts);
 // La coupe selon la seule mesure, le score rapporté à la zone hors bandes noires : ce que le journal des
-// désaccords compare aux plans (sur le score brut, toute vidéo à bandes comptait de faux désaccords, A09-01).
+// désaccords compare aux plans (sur le score brut, toute vidéo à bandes compterait de faux désaccords,
+// A09-01).
 bool measured_cut(const PairFacts& facts);
 
-// Dessin tenu : le pire bloc 16 × 16 sous kHeldBlock (kernels/spec/detect.h). Mesures présentes.
+// Dessin tenu : le pire bloc 16 × 16 sous kHeldThreshold (kernels/spec/detect.h). Mesures présentes.
 bool pair_held(const PairFacts& facts);
 
 // Vrai si l'interpolation tourne sur la paire ; sinon b sort seul.

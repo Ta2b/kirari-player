@@ -1,7 +1,8 @@
 // Rapide à pas constant, producteur « une image à la fois » (chantier 7.6, UpscaleSetup::late_fate) : le pts
-// de chaque instant est comparé à l'horloge prédite juste avant son calcul, plus seulement à l'arrivée de la
-// paire. Un instant passé n'est ni calculé ni écrit (Fate::Late) ; la source en retard garde son SPAN quand
-// la paire suivante le lit (warp après SPAN), sans être écrite : fini, la source calculée puis jetée.
+// de chaque instant est comparé à l'horloge prédite juste avant son calcul, et pas seulement à l'arrivée de
+// la paire. Un instant passé n'est ni calculé ni écrit (Fate::Late) ; la source en retard garde son SPAN
+// quand la paire suivante le lit (warp après SPAN), sans être écrite : aucune source n'est calculée pour être
+// jetée.
 #include <algorithm>
 #include <cstdint>
 #include <expected>

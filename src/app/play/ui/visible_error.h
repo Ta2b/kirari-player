@@ -13,6 +13,8 @@
 
 namespace kirari::app::play {
 
+// --- Clés des refus ---
+
 // Des refus à dire en clair à l'ouverture (P3.26, P3.28) : la clé du refus les distingue.
 inline constexpr std::string_view kDolbyVision5Key = "dolby-vision-5";
 inline constexpr std::string_view kAudioOnlyKey = "audio-only";
@@ -23,6 +25,8 @@ inline constexpr std::string_view kSpanOddSizeKey = "span.odd-size";
 inline constexpr std::string_view kExportOddSizeKey = "export.odd-size";
 inline constexpr std::string_view kExportOddSourceKey = "export.odd-source";
 inline constexpr std::string_view kTemporalFixSizeKey = "temporal-fix.size";
+
+// --- Familles de codes ---
 
 namespace detail {
 
@@ -146,6 +150,8 @@ inline std::string keyed_error(std::string_view key) {
   return {};
 }
 }  // namespace detail
+
+// --- Phrase montrée ---
 
 // Le moteur GPU : le pilote refusé et le délai dépassé disent ce qui aide, le reste reste général (B43).
 inline std::string builder_error(RefusalCode code) {

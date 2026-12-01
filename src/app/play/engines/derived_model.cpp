@@ -1,3 +1,4 @@
+// Les modèles dérivés et leur purge ; le contrat est dans derived_model.h.
 #include "app/play/engines/derived_model.h"
 
 #include <algorithm>

@@ -1,6 +1,6 @@
 // Un garde sur une attente sans délai (A10-04). pl_gpu_finish et la destruction des objets Vulkan attendent
-// le GPU sans limite : sur un GPU bloqué (noyau en boucle, pilote figé), la fenêtre déjà cachée laissait un
-// processus qui ne finissait jamais. Tant que le garde vit, un thread attend `limit` ; passé ce délai il
+// le GPU sans limite : sur un GPU bloqué (noyau en boucle, pilote figé), la fenêtre déjà cachée laisserait un
+// processus qui ne finit jamais. Tant que le garde vit, un thread attend `limit` ; passé ce délai il
 // appelle `on_stuck` (au journal, puis la sortie du processus). Détruit à temps, il ne fait rien.
 #pragma once
 
@@ -19,7 +19,7 @@ namespace kirari::app::play {
 class CloseWatch {
  public:
   CloseWatch(std::chrono::milliseconds limit, std::function<void()> on_stuck) {
-    // B30-04 : start_thread ne lève jamais (sans thread : pas de garde, la fermeture attend comme avant) et
+    // B30-04 : start_thread ne lève jamais (sans thread : pas de garde, la fermeture attend sans limite) et
     // une exception de l'action (spdlog peut en lever) devient un refus perdu, pas un terminate.
     auto started = start_thread(
         "garde de fermeture", ThreadReport([](const Refusal&) {}),

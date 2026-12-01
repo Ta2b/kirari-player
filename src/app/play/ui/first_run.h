@@ -1,7 +1,7 @@
 // L'assistant du premier lancement (wizard.h : Bienvenue, Langues, Intégration, Moteur, Prêt) : le GPU vu
 // par Vulkan, les moteurs que core::recommend_engines propose pour lui (Vulkan toujours, les autres au
 // choix, avec badges et présélection). Sa fin écrit settings.toml (moteurs choisis, first_run_done) ;
-// --first-run le remontre, comme le bouton de l'onglet Moteurs pendant la lecture.
+// --first-run le remontre, comme le bouton de l'encadré Moteur (Vidéo > Général) pendant la lecture.
 //
 // SPAN et RIFE passent par TensorRT sur une carte NVIDIA qui l'a choisi, sinon par le backend
 // Vulkan. Ce qui change se dit au journal.
@@ -109,7 +109,7 @@ struct FirstRunView {
   std::string gpu;
   std::vector<EngineRow> engines;
   bool done = false;       // « Commencer »
-  bool revisit = false;    // rouvert depuis l'onglet Moteurs : la lecture reprend ensuite
+  bool revisit = false;    // rouvert depuis l'encadré Moteur : la lecture reprend ensuite
   bool cancelled = false;  // « Annuler » (pendant une lecture seulement) : rien ne change
   // Ouvert pendant une lecture, l'assistant entier compris (A25-14) : « Annuler » rend la lecture, fermer
   // la fenêtre n'est plus la seule sortie.
@@ -117,7 +117,7 @@ struct FirstRunView {
   // Le vrai premier lancement (first_run_done faux) : les téléchargements sous licence présélectionnés n'ont
   // été acceptés par personne tant que l'écran Moteur n'a pas été passé par « Suivant ».
   bool first_time = false;
-  // L'assistant du premier lancement (wizard.h) ; vide au rouvrir depuis l'onglet Moteurs (revisit).
+  // L'assistant du premier lancement (wizard.h) ; vide au rouvrir depuis l'encadré Moteur (revisit).
   Wizard wizard;
   WizardFacts facts;
   std::string tier_line;     // « Niveau estimé : Rapide »
@@ -156,7 +156,7 @@ std::vector<std::filesystem::path> backends_within(std::span<const std::filesyst
 // qui a changé.
 PlaySettings within_engines(PlaySettings settings, const core::Settings& engines,
                             std::vector<std::string>& notes);
-// « Vulkan, TensorRT », pour l'onglet Moteurs.
+// « Vulkan, TensorRT », pour l'encadré Moteur.
 std::string chosen_line(const core::Settings& engines);
 
 std::string_view engine_label(core::EngineId id);

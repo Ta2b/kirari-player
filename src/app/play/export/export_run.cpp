@@ -1,3 +1,4 @@
+// L'export par la chaîne de la lecture ; le contrat est dans export_run.h.
 #include "app/play/export/export_run.h"
 
 #include <algorithm>
@@ -72,6 +73,8 @@ std::string seconds_text(double seconds) {
   return format_clock(static_cast<std::int64_t>(seconds * 1e6), 0);
 }
 
+// --- Événements de la fenêtre ---
+
 // Une annulation demande confirmation : un export peut durer des heures, et l'annuler efface le fichier.
 // Échap ou q une première fois arme l'annulation, une seconde dans les 5 s la fait.
 constexpr std::int64_t kCancelConfirmUs = 5'000'000;
@@ -123,6 +126,8 @@ std::optional<ExportEnd> poll_export_events(PlaceboScreen& screen, bool& details
   return end;
 }
 
+// --- Destination ---
+
 // P3.89 : la destination avant la préparation des moteurs : on y écrit, il y reste de la place (au moins
 // 512 Mio, et la taille de la source de préférence), et un FAT32 (4 Gio par fichier) est signalé.
 std::optional<Refusal> destination_problem(const std::filesystem::path& output,
@@ -155,6 +160,8 @@ std::optional<Refusal> destination_problem(const std::filesystem::path& output,
     log_channel("app")->warn("export : FAT32, un fichier s'arrête à 4 Gio ({})", dir.string());
   return std::nullopt;
 }
+
+// --- Sortie, grade et puits ---
 
 // La sortie de la chaîne avant la taille encodée : l'anneau (l'image de travail, doublée par SPAN), ou son
 // double quand Anime4K l'agrandit au rendu (FrameExport). L'anneau garde alors l'image de travail : le puits
@@ -234,6 +241,8 @@ std::shared_ptr<ExportSink> try_export_sink(exporter::ExportWriter& writer, bool
 }
 
 }  // namespace
+
+// --- Export ---
 
 // NOLINTNEXTLINE(readability-function-cognitive-complexity,readability-function-size)
 ExportOutcome run_export(Player& p, const ExportJob& job) {

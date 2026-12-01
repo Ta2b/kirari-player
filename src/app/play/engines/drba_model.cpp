@@ -1,3 +1,4 @@
+// Les graphes de DistilDRBA et leurs dérivés ; le contrat est dans drba_model.h.
 #include "app/play/engines/drba_model.h"
 
 #include <format>

@@ -1,5 +1,5 @@
-// Détails de PlaceboScreen, partagés par ses fichiers : le ring exporté vers CUDA et les
-// calques (sous-titres, OSD). Interne à placebo_*.cpp.
+// Détails de PlaceboScreen, partagés par ses fichiers : le ring exporté vers CUDA, les calques
+// (sous-titres, OSD) et l'état de l'écran (PlaceboScreen::Impl). Interne à placebo_*.cpp.
 #pragma once
 
 #include <array>
@@ -46,6 +46,8 @@
 #include "subs/subtitle_frame.h"
 
 namespace kirari::app::play {
+
+// --- Anneau de sortie ---
 
 // Les slots du ring : textures RGBA16 exportées et leurs sémaphores timeline. Un slot est soit
 // tenu par CUDA (gpu), soit rendu à libplacebo le temps que main le lise (core/ring.h).
@@ -101,6 +103,8 @@ class PlaceboRing {
   std::uint32_t refused_ = 0;  // slots de cet anneau perdus sur une cession refusée
 };
 
+// --- Calques ---
+
 // Sous-titres et OSD en calques monochromes, au-dessus de l'image, en pixels de la sortie.
 class Overlays {
  public:
@@ -142,6 +146,8 @@ class Overlays {
   std::array<pl_overlay, 3> overlays_{};
   int count_ = 0;
 };
+
+// --- Poignées du ring et état de l'écran ---
 
 // Les poignées du ring que le backend TensorRT importe dans CUDA : HANDLE NT sous Windows, descripteurs
 // ailleurs (placebo_ring.cpp les exporte, placebo_open.cpp vérifie que l'appareil les offre).
@@ -248,7 +254,7 @@ struct PlaceboScreen::Impl {
   std::int64_t grade_next_pts = 0;
   std::uint32_t grade_next_epoch = 0;
   std::int64_t grade_next_since_us = 0;
-  VideoRate video_rate;
+  VideoRate video_rate;  // la cadence des images vidéo distinctes, pour les lissages du grade
   // --hdr-metadata (ScreenOptions::kde_sdr_nits) : le maximum annoncé à la swapchain (0 : rien d'annoncé).
   std::optional<double> kde_sdr_nits;
   bool kde_sdr_auto = false;
@@ -270,13 +276,13 @@ struct PlaceboScreen::Impl {
   std::expected<void, Refusal> present_frame(std::int64_t target_us);     // feedback, puis submit
   void swap_buffers() const;                                              // pl_swapchain_swap_buffers gardé
   // A10-08 : l'image de la swapchain acquise par start_frame et pas encore soumise. Une sortie de show sur
-  // une erreur (texture, overlays, rendu) la laissait acquise pour toujours ; au tour suivant elle est
-  // soumise avant d'en acquérir une autre, sans quoi la swapchain finit sans image libre ; effacée en noir
-  // d'abord (C10-04), son contenu étant celui d'une présentation ancienne, ou indéfini.
+  // une erreur (texture, overlays, rendu) la laisse acquise ; au tour suivant elle est soumise avant d'en
+  // acquérir une autre, sans quoi la swapchain finirait sans image libre ; effacée en noir d'abord (C10-04),
+  // son contenu étant celui d'une présentation ancienne, ou indéfini.
   bool start_frame(pl_swapchain_frame* frame);
   bool frame_pending = false;
   pl_tex pending_fbo = nullptr;  // l'image acquise, tant que frame_pending
-  void match_kwin();             // la cadence des images vidéo distinctes, pour les lissages du grade
+  void match_kwin();             // métadonnées HDR10 et passe « kwin », selon le grade et la cible
   // MaxFALL annoncé (P3.59, A41-02) : le plein écran du contrat d'écran, sinon le blanc des surfaces rendu
   // par la dernière passe, en unités du contenu, borné au maximum annoncé.
   double announced_fall(double max_nits, double reference, double announced_panel_peak);
@@ -327,8 +333,6 @@ struct PlaceboScreen::Impl {
   void select_grade(const pl_color_space& target);
   void note_look_path(const render::GradeParams& params);
   bool graded(const pl_color_space& target) const;
-  // Temps GPU des passes du grade (minuteries de libplacebo), par image composée avec lui ; le
-  // résumé va au journal à la fermeture de l'écran.
   pl_color_space target_color{};  // celle de la dernière présentation
   // Mesure de la rampe du vrai noir : un renderer et un grade à part, pour ne toucher ni la
   // détection de pic ni l'état temporel du grade de la lecture.
@@ -347,6 +351,8 @@ struct PlaceboScreen::Impl {
   std::optional<RampMeasure> last_ramp;
   // La pile posée sur ramp_grade : celle de l'écran, partagée (C41-05).
   std::array<std::shared_ptr<const render::CubeLut>, render::kLookSlots> ramp_looks;
+  // Temps GPU des passes du grade (minuteries de libplacebo), par image composée avec lui ; le
+  // résumé va au journal à la fermeture de l'écran.
   mutable std::uint64_t grade_frame_ns = 0;
   // Le temps de chaque passe du grade (par sa description) sur toute la lecture : la ligne « grade HDR » dit
   // la somme, celle-ci dit quelle passe la fait.

@@ -1,3 +1,6 @@
+// Table française des textes visibles (i18n_fr.h) : préparation du mode Performance, étapes de
+// construction d'un moteur, écran, erreurs dites à l'utilisateur. Chaque entrée : (clé anglaise,
+// français).
 #include <array>
 
 #include "app/play/i18n/i18n_fr.h"
@@ -5,7 +8,6 @@
 namespace kirari::app::play::i18n {
 namespace {
 
-// Textes visibles : (clé anglaise, français).
 constexpr std::array kVisibleTexts{
     Entry{" (+ {} before compute)", " (+ {} avant calcul)"},
     Entry{" Open a video to prepare: the player calibrates on it.",

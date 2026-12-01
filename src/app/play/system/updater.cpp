@@ -1,3 +1,5 @@
+// La vérification des mises à jour (interface dans updater.h) : manifeste et signature pris par curl,
+// signature Ed25519, révocations des clés. L'état gardé (update.toml) est dans updater_state.cpp.
 #include "app/play/system/updater.h"
 
 #include <algorithm>
@@ -40,6 +42,8 @@ namespace kirari::app::play {
 namespace {
 
 namespace fs = std::filesystem;
+
+// --- Téléchargement par curl ---
 
 // Un dossier neuf, à nous seuls, pour le manifeste : mkdtemp (0700, nom imprévisible) hors Windows ; sous
 // Windows, le dossier temporaire est celui de l'utilisateur, et un nom tiré au hasard doit ne pas exister. Un
@@ -129,6 +133,8 @@ std::expected<void, Refusal> fetch(std::string_view url, const fs::path& file, i
 }
 
 }  // namespace
+
+// --- Adresses, clés et erreurs de curl ---
 
 std::string_view release_repo() {
   return KIRARI_RELEASE_REPO;
@@ -234,6 +240,8 @@ Refusal curl_failure(int code, int http_status) {
   }
 }
 
+// --- Vérification du manifeste ---
+
 namespace {
 
 // Les révocations qu'un manifeste signé par keys[signer] peut porter : une clé ne révoque que celles qui la
@@ -338,7 +346,7 @@ std::expected<std::string, Refusal> run_update_check(UpdateState& state, const s
                         checked.error().code == RefusalCode::FileUnreadable;
   if (answered) state.last_check_unix = now_unix;
   if (answered) {
-    // Une clé que ce binaire ne compile pas ne retient rien : un update.toml d'avant cette règle s'en
+    // Une clé que ce binaire ne compile pas ne retient rien : un update.toml qui en garde une s'en
     // débarrasse (C26-05).
     const std::vector<std::string> compiled = update_public_keys({});
     std::erase_if(state.revoked_keys, [&](const std::string& key) {

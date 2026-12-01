@@ -1,3 +1,4 @@
+// Les calculs purs de l'export ; le contrat est dans export_job.h.
 #include "app/play/export/export_job.h"
 
 #include <algorithm>
@@ -42,6 +43,8 @@ std::string rate_text(media::Rational rate) {
 }
 
 }  // namespace
+
+// --- Chaîne et grade ---
 
 Factor export_factor(const PlaySettings& s) {
   const Factor factor = factor_of(s);
@@ -95,6 +98,8 @@ std::optional<ColorInfo> export_color(ExportGrade grade) {
                    .hdr = hdr};
 }
 
+// --- Taille et cadence ---
+
 ExportSize chain_output(const PlaySettings& chain, int source_width, int source_height) {
   const WorkSize work = chain_work_size(chain, source_width, source_height);
   const int factor = span_runs(chain, source_height) ? kSpanFactor : 1;
@@ -136,6 +141,8 @@ media::Rational export_rate(media::Rational source, Factor factor) {
   return {.num = out.num / divisor, .den = out.den / divisor};
 }
 
+// --- Fichier de sortie ---
+
 std::filesystem::path default_export_path(const std::filesystem::path& source, ExportSize size,
                                           media::Rational rate) {
   const std::string fps = rate_text(rate);
@@ -176,6 +183,8 @@ bool on_fat32(const std::filesystem::path& dir) {
   return statfs(dir.c_str(), &info) == 0 && info.f_type == 0x4d44;  // MSDOS_SUPER_MAGIC
 #endif
 }
+
+// --- Libellés ---
 
 const char* codec_label(exporter::Codec codec) {
   switch (codec) {

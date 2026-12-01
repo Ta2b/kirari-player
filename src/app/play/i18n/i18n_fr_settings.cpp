@@ -1,3 +1,5 @@
+// Table française des pages de réglages (i18n_fr.h) : libellés des onglets et des encadrés, codecs de
+// l'export, calibration. Chaque entrée : (clé anglaise, français).
 #include <array>
 
 #include "app/play/i18n/i18n_fr.h"
@@ -5,7 +7,6 @@
 namespace kirari::app::play::i18n {
 namespace {
 
-// Pages de réglages : (clé anglaise, français).
 constexpr std::array kSettingsPages{
     Entry{" · RIFE (auto Instant)", " · RIFE (auto Instantané)"},
     Entry{" · no interpolation", " · sans interpolation"},

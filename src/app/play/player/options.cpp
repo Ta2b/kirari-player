@@ -1,3 +1,5 @@
+// Lecture des options de « kirari play », « kirari bench » et « kirari compare » : le contrat est dans
+// options.h, l'aide dans options_usage.cpp, le registre des options d'essai dans trial_options.h.
 #include "app/play/player/options.h"
 
 #include <algorithm>
@@ -15,6 +17,9 @@
 #include "core/utf8_path.h"
 
 namespace kirari::app::play {
+
+// --- Valeurs et drapeaux de « play » ---
+
 namespace {
 
 template <class T>
@@ -206,13 +211,13 @@ constexpr Flag kFlags[]{
     {"--no-vsync-index", &PlayOptions::vsync_index, false},
 };
 
-// --relaunched=gpu-lost|engine-updated : posé par main.cpp sur le processus relancé (B39-01).
+// --relaunched=gpu-lost|engine-updated|settings : posé par main.cpp sur le processus relancé (B39-01).
 std::expected<RelaunchedFor, Refusal> relaunched_reason(std::string_view arg) {
   const std::string_view reason = arg.substr(std::string_view("--relaunched=").size());
   for (const RelaunchedFor known :
        {RelaunchedFor::GpuLost, RelaunchedFor::EngineUpdated, RelaunchedFor::Settings})
     if (reason == relaunched_name(known)) return known;
-  return refuse(RefusalCode::FieldOutOfRange, std::format("{}: gpu-lost or engine-updated", arg));
+  return refuse(RefusalCode::FieldOutOfRange, std::format("{}: gpu-lost, engine-updated or settings", arg));
 }
 
 // Les réglages fins : le peps du grade (--anime-*, en %) et la cadence haute (cadence_watch.h).
@@ -280,6 +285,8 @@ std::expected<PlayOptions, Refusal> validate_play_options(PlayOptions options) {
 
 }  // namespace
 
+// --- Lecture de « play » ---
+
 // NOLINTNEXTLINE(readability-function-cognitive-complexity,readability-function-size)
 std::expected<PlayOptions, Refusal> parse_play_options(std::span<const std::string_view> args) {
   PlayOptions options;
@@ -302,7 +309,8 @@ std::expected<PlayOptions, Refusal> parse_play_options(std::span<const std::stri
     } else if (arg == "--help" || arg == "--version") {
       (arg == "--help" ? options.help : options.version) = true;
     } else if (arg == "--debug" || set_flag(arg, options)) {
-      // --debug est lu avant la boucle (asks_debug) ; set_flag pose un drapeau d'essai de kFlags
+      // --debug est lu avant la boucle (asks_debug) ; set_flag pose un drapeau de kFlags ou retient une
+      // option retirée
     } else if (arg == "--no-upscale") {
       options.upscale = false;
       options.given.emplace_back(arg);
@@ -437,6 +445,8 @@ std::string_view relaunched_name(RelaunchedFor reason) {
   return {};
 }
 
+// --- PlayOptions et taille de travail ---
+
 bool PlayOptions::was_given(std::string_view name) const {
   return std::ranges::find(given, name) != given.end();
 }
@@ -479,6 +489,8 @@ WorkSize chain_work_size(bool upscale, bool restore_lines, int width, int height
   const int lines = work_height > 0 ? std::min(work_height, cap) : cap;
   return work_size(width, height, lines);
 }
+
+// --- Lecture de « bench » et « compare » ---
 
 std::expected<BenchOptions, Refusal> parse_bench_options(std::span<const std::string_view> args) {
   BenchOptions options;
@@ -570,6 +582,8 @@ std::expected<CompareOptions, Refusal> parse_compare_options(std::span<const std
     return refuse(RefusalCode::FieldMissing, "kirari compare: the video to play is missing");
   return options;
 }
+
+// --- Modèles par défaut et facteur d'interpolation ---
 
 std::vector<std::filesystem::path> default_model_candidates(const std::filesystem::path& home,
                                                             const std::filesystem::path& bundled) {

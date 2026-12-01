@@ -1,6 +1,5 @@
 // GMFSS Fortuna Union dans l'étage gpu (upscale_stage.h, upscale_gmfss.cpp) : les tenseurs de ses deux
-// graphes et de ses splats, l'image du milieu d'une paire forte (le mélange) et l'entrée de RIFE sur ses
-// demi-paires.
+// graphes et de ses splats, la paire lancée en avance et les fusions enfilées à l'arrivée de la paire.
 #pragma once
 
 #include <array>
@@ -65,7 +64,7 @@ struct GmfssBuffers {
   std::uint64_t fusions = 0;          // passes de la fusion
   // La paire suivante en avance (upscale_gmfss.cpp, run_gmfss_ahead) : dès que l'image d'après est ingérée en
   // avance, son graphe « paire » part dans l'autre jeu, derrière le travail de la paire en cours. À son
-  // arrivée, la paire n'attend plus ses 12 à 35 ms : le pic tombe pendant la paire d'avant.
+  // arrivée, la paire n'attend pas ses 12 à 35 ms : le pic tombe pendant la paire d'avant.
   bool ahead_queued = false;
   std::uint32_t ahead_frame = 0;  // SourceId::value de l'image d'après
   std::uint32_t ahead_epoch = 0;

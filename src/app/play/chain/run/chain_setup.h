@@ -37,6 +37,8 @@
 
 namespace kirari::app::play {
 
+// --- Faits de la lecture, pour le rapport ---
+
 // Ce que le rapport « Signaler un problème » dit de la lecture en cours (B39-02) : la vidéo (nom, codec,
 // taille, cadence, transfert de la source), l'écran, la sortie HDR10 ou SDR, la chaîne jouée. Les faits sont
 // remplacés à chaque nouvelle vidéo, et placés en tête du rapport : la fin du journal les perd après une
@@ -58,6 +60,8 @@ void note_playback_facts(const media::TrackInfo& video, const ColorInfo& source,
                          bool hdr_output, const std::string& chain, const std::filesystem::path& file);
 // La chaîne qui joue : au journal avec le nom du fichier, et dans les faits du rapport.
 void announce_playback(const Player& p, const ColorInfo& source, bool hdr_output, const std::string& chain);
+
+// --- Décodeur ---
 
 // Les décodeurs à essayer pour un backend : NVDEC en mémoire CUDA pour TensorRT, puis le décodage
 // logiciel pour ce que NVDEC refuse (H.264 10 bits, VP9 profils 1 et 3…), envoyé par le backend
@@ -96,6 +100,8 @@ static_assert(held_decoded_frames({.smooth_drawings = true, .temporal_fix = true
 // extras : ce que l'étage gpu tient en plus (held_decoded_frames).
 media::DecoderOptions decoder_options(std::string_view backend, const GpuDevice& render,
                                       const media::HwDeviceSource* shared, HeldExtras extras = {});
+
+// --- Moteurs d'une ouverture ---
 
 // Ordre de déclaration = ordre inverse de destruction : les moteurs partent avant leur backend.
 struct ChainEngines {
@@ -206,6 +212,8 @@ struct ChainEngines {
                        std::vector<RingSlotDesc> slots) const;
 };
 
+// --- Préparation de la chaîne et de ses étages ---
+
 // Le module du moteur (TensorRT, Vulkan) : il entre dans les signatures des refus retenus.
 std::string library_name(const Player& p);
 
@@ -231,7 +239,8 @@ std::expected<bool, StageFailure> load_half_rife(Player& p, const gpu::BackendIn
                                                  const std::string& library,
                                                  const std::filesystem::path& models_dir, bool cuda_direct);
 
-// GMFSS (chain_gmfss.cpp) : ses deux moteurs à c.work, chargés avant RIFE. Rien si
+// GMFSS (chain_gmfss.cpp) : gmfss_wanted dit s'il est demandé ; load_gmfss charge ses deux moteurs à c.work,
+// avant RIFE. Rien si
 // l'utilisateur ferme la fenêtre ; un refus (moteur autre que TensorRT, graphes absents, construction) laisse
 // RIFE, la raison au journal, retenu pour la séance dans inner.
 GmfssUse gmfss_wanted(const PlaySettings& settings);

@@ -1,3 +1,4 @@
+// Le manifeste signé des plans préconstruits ; le contrat est dans prebuilt_bundle.h.
 #include "app/play/engines/prebuilt_bundle.h"
 
 #include <cstdint>

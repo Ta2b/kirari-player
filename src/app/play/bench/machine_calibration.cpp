@@ -1,3 +1,5 @@
+// La calibration de la machine : recherche, verdict, fichier et essais ; le contrat est dans
+// machine_calibration.h.
 #include "app/play/bench/machine_calibration.h"
 
 #include <algorithm>
@@ -23,6 +25,8 @@
 #include <toml++-kirari/toml.hpp>
 
 namespace kirari::app::play {
+
+// --- Outils de la recherche ---
 
 namespace {
 
@@ -55,6 +59,8 @@ static_assert(media::BenchClipSpec{}.fps == kCalibrationFps);
 
 }  // namespace
 
+// --- Barre, durée et rejeu ---
+
 float creeping_fraction(float reported, double seconds_since_change) {
   constexpr double kCreep = 0.08;
   constexpr double kSeconds = 120.0;
@@ -78,13 +84,15 @@ bool needs_second_run(const CandidateTrial& trial) {
   if (!trial.holds) return true;
   // De justesse : plus de la moitié des pertes permises, ou une cadence moyenne sous 97 % de la visée. Les
   // pertes se comptent à l'échelle du verdict, par image visée (C07-05) : par présentation, le seuil (1 %)
-  // dépassait celui du verdict (0,5 % des images, 0,2 % des présentations à 24 i/s sur 60 Hz) et le rejeu
-  // n'avait jamais lieu.
+  // dépasserait celui du verdict (0,5 % des images, 0,2 % des présentations à 24 i/s sur 60 Hz) et le rejeu
+  // n'aurait jamais lieu.
   const bool lossy = trial.lost_per_image >= 0.0 ? trial.lost_per_image > 0.5 * kMaxLossPerImage
                                                  : trial.lost_percent > 50.0 * kMaxLossRate;
   const bool slow = trial.target_fps > 0.0 && trial.fps > 0.0 && trial.fps < 0.97 * trial.target_fps;
   return lossy || slow;
 }
+
+// --- Verdict d'un essai ---
 
 double credited_fps(const BenchReading& reading) {
   if (reading.interval_mean_us <= 0) return 0.0;
@@ -120,6 +128,8 @@ bool trial_holds(const ChainCandidate& chain, const BenchReading& reading, doubl
   if (loss_per_image(reading, target_fps) > kMaxLossPerImage) return false;
   return !chain.rife || credited_fps(reading) >= kMinRifeShare * target_fps;
 }
+
+// --- Recherche des chaînes ---
 
 std::vector<int> calibration_heights() {
   return {kCalibrationHeights.rbegin(), kCalibrationHeights.rend()};
@@ -198,7 +208,7 @@ ChainCandidate best_candidate(const std::vector<CandidateTrial>& tried) {
   // La fluidité d'abord (P3.11) : le plus haut palier où SPAN et RIFE tiennent ensemble,
   // même plus bas qu'un SPAN seul ; sinon RIFE seul s'il tient ; SPAN seul en dernier.
   // Un rang entier (palier, puis RIFE) plutôt qu'un std::optional comparé champ à champ : MSVC 14.51 en /O2
-  // perdait le départage par RIFE à palier égal (test de la calibration, release Windows 0.9.0).
+  // perd le départage par RIFE à palier égal (test de la calibration, sous Windows).
   const CandidateTrial* rife = find(tried, kRifeOnly);
   const bool rife_holds = rife != nullptr && rife->holds;
   const CandidateTrial* best = nullptr;
@@ -226,6 +236,8 @@ int best_span_alone(const std::vector<CandidateTrial>& tried) {
   }
   return best;
 }
+
+// --- Annonce et réglages d'une chaîne ---
 
 namespace {
 
@@ -299,6 +311,8 @@ std::string describe(const ChainCandidate& chain) {
   if (chain.finer) out += i18n::tr(" · Quality models");
   return out;
 }
+
+// --- calibration.toml ---
 
 std::string format_calibration(const MachineCalibration& c) {
   toml::table root;
@@ -409,9 +423,11 @@ std::expected<MachineCalibration, Refusal> load_calibration_at(const std::filesy
   return load_calibration(calibration_file(data_dir));
 }
 
+// --- Usage par l'Auto ---
+
 CalibrationUse calibration_use(const MachineCalibration& calibration, const CalibrationHost& host) {
   // D'une version plus ancienne : ses bornes (moitié de l'écran, RIFE 4.22 lite, RIFE coupé par le Rapide
-  // compté comme tenu) sont sous ou à côté de ce que l'Auto estimé donne aujourd'hui (A49-02, A07-02).
+  // compté comme tenu) sont sous ou à côté de ce que l'Auto estimé donne (A49-02, A07-02).
   const int wanted = calibration.engine == "tensorrt" ? kTensorRtCalibrationVersion : kCalibrationVersion;
   if (calibration.version < wanted) return CalibrationUse::OldVersion;
   // Sur batterie : l'Auto estimé vaut mieux que les bornes d'une carte bridée (P3.12).
@@ -461,6 +477,8 @@ std::expected<void, Refusal> save_calibration(const std::filesystem::path& file,
                                               const MachineCalibration& calibration) {
   return core::write_text_atomically(file, format_calibration(calibration));
 }
+
+// --- Essais ---
 
 std::expected<CalibrationTrials, Refusal> run_calibration_trials(const TrialPlayer& play,
                                                                  const std::stop_token& stop,

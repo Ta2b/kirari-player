@@ -14,7 +14,6 @@ using namespace kirari;
 using namespace kirari::core;
 
 namespace {
-constexpr double kFps = 24000.0 / 1001.0;
 SourceStamp src(std::uint32_t id, std::int64_t pts) {
   return {.id = SourceId{id}, .pts_us = pts, .epoch = 0};
 }

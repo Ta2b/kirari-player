@@ -3,7 +3,7 @@
 // cartes d'au moins 7,5 Gio), le profil « débit » garde deux paires en vol pour que les voies ne
 // se vident jamais : 8 slots du ring au lieu de 4, 11 tampons de conversion au lieu de 7, une file
 // d'écriture de 8 au lieu de 4. Le pool CUDA de NVENC grandit d'autant (WriterConfig) : environ
-// 230 Mo de plus en 4K, d'où la profondeur d'avant sous 7,5 Gio.
+// 230 Mo de plus en 4K, d'où la profondeur de base sous 7,5 Gio.
 #pragma once
 
 #include <cstddef>

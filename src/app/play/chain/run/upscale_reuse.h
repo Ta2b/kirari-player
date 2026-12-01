@@ -1,4 +1,4 @@
-// La reprise de SPAN sur les dessins tenus (lot A du chantier AnimeJaNai, chantier-animejanai/CHANTIER.md) :
+// La reprise de SPAN sur les dessins tenus (lot A, docs/span-bilan.md) :
 // l'image arrivée reprend la sortie de SPAN de l'ancre, la dernière source vraiment agrandie, au lieu d'une
 // nouvelle passe.
 //
@@ -8,16 +8,16 @@
 //
 // - la première reprise d'une série lit la paire (précédente, image) : la précédente est l'ancre. Sans
 //   interpolation aussi (alone) : la paire se mesure alors en avance, comme sous RIFE (look_ahead), et non
-//   à l'arrivée de l'image, où la relecture attendait le SPAN de la précédente ;
+//   à l'arrivée de l'image, où la relecture attendrait le SPAN de la précédente ;
 // - les suivantes lisent l'écart entre l'ancre et l'image, sur les images de la mesure de la paire (la
 //   copie réduite de RIFE quand elle existe, A09-18 ; l'image de travail sinon) : un fondu lent ou un
 //   mouvement qui commence s'accumule contre l'ancre et passe le seuil de chaque bloc, là où des paires
 //   voisines, chacune sous le seuil, laisseraient l'image se figer. C'est ce qui permet de passer de 2 à
 //   kMaxInRow reprises de suite. Pas de critère sur l'écart moyen : un fondu change tous les blocs autant,
-//   le pire bloc l'arrête donc aussi tôt ; l'écart moyen, lui, mesurait surtout le grain d'un BD (Spy×Family
-//   13, deux de suite au plus) ;
-// - sans mesure contre l'ancre (backend sans scores_now, allocation refusée), la règle d'avant : deux de
-// suite ;
+//   le pire bloc l'arrête donc aussi tôt ; l'écart moyen, lui, mesure surtout le grain d'un BD (Spy×Family
+//   13 : deux de suite au plus) ;
+// - sans mesure contre l'ancre (backend sans scores_now, allocation refusée), la paire seule : deux de suite
+//   (kPairOnlyInRow) ;
 // - une image abîmée au décodage (DecodedFrame::corrupt) n'est ni reprise ni ancre.
 //
 // La décision rend une sorte (ReuseKind) et non un booléen. Quand l'image n'est pas reprise entière, les
@@ -115,10 +115,9 @@ class SpanReuse {
   TilePlan tile_plan;
   bool check = false;                               // --span-tiles-check
   std::unique_ptr<gpu::TensorBuffer> check_output;  // le calcul complet du contrôle, à la taille de sortie
-  // Avant le warp, le grade et la plaque de décor réécrivent le tampon de SPAN sur place : la sortie de SPAN
-  // telle quelle est copiée juste avant le premier des deux (upscale_span.cpp, keep_ungraded), d'où la
-  // suivante se calcule par tuiles. ungraded_of : le tampon de spanned_ dont c'est la copie ; nul s'il a été
-  // réécrit depuis, ou si rien n'a été copié.
+  // Avant le warp, le grade réécrit le tampon de SPAN sur place : la sortie de SPAN telle quelle est copiée
+  // juste avant (upscale_span.cpp, keep_ungraded), d'où la suivante se calcule par tuiles. ungraded_of : le
+  // tampon de spanned_ dont c'est la copie ; nul s'il a été réécrit depuis, ou si rien n'a été copié.
   std::unique_ptr<gpu::TensorBuffer> ungraded;
   std::optional<std::uint32_t> ungraded_of;
   bool ungraded_ok = true;  // faux après un refus de place ou de copie : plus de tuiles sous le grade

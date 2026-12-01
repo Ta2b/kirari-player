@@ -1,3 +1,5 @@
+// Le tour de boucle après un trou dans le temps (veille, gel) : le contrat et ses références sont dans
+// after_gap.h.
 #include "app/play/player/after_gap.h"
 
 #include <cstdint>

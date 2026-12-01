@@ -1,3 +1,4 @@
+// Le plan d'interpolation d'une paire : le contrat est dans rife_plan.h.
 #include "app/play/chain/run/rife_plan.h"
 
 #include <algorithm>

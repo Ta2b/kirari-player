@@ -1,6 +1,6 @@
-// L'onglet Vidéo > Interpolation du menu des paramètres : le multiplicateur, l'Auto, le niveau et ses options
-// ; en avancé, les moteurs, la précision, l'ordre du warp, GMFSS et les essais. L'onglet Export le reprend
-// (exporting) pour la chaîne de l'export.
+// L'onglet Vidéo > Interpolation du menu des paramètres (settings_chain_tabs.h) : le multiplicateur,
+// l'Auto, le niveau et ses options ; en avancé, GMFSS, les essais et Smooth Motion. L'onglet Export le
+// reprend (exporting) pour la chaîne de l'export.
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -27,6 +27,8 @@ using panel::note;
 using panel::section;
 
 namespace {
+
+// --- Cases des options ---
 
 // Le warp de Catmull-Rom (PlaySettings::cubic_warp) : allumé par défaut.
 void cubic_warp_checkbox(PlaySettings& d) {
@@ -91,6 +93,8 @@ void pair_scale_checkbox(PlaySettings& d) {
              panel::Apply::Reload);
 }
 
+// --- État de la chaîne et niveaux ---
+
 std::string motion_description(const InterpChoice& choice) {
   switch (choice.level) {
     case InterpLevel::DistilDrba:
@@ -148,7 +152,7 @@ void fused_state_notes(const PlaySettings& d, const SettingsChoices& choices) {
   rife_state_notes(d, choices);
 }
 
-// Le nom du modèle dans la liste : plus de niveaux, les modèles par leur nom.
+// Le nom du modèle dans la liste : les modèles par leur nom, pas par niveau.
 std::string level_name(InterpLevel level) {
   switch (level) {
     case InterpLevel::DistilDrba:
@@ -211,6 +215,8 @@ void level_items(PlaySettings& d, const SettingsChoices& choices, bool exporting
     panel::tip(level_name(choice.level).c_str(), motion_description(choice));
   }
 }
+
+// --- Liste Interpolation, GMFSS et Smooth Motion ---
 
 // L'interpolation : Désactivée ou un niveau, en tête de l'onglet. Un niveau allume l'Auto en lecture (un
 // facteur fixe à l'export) ; Désactivée garde le niveau pour la fois suivante.
@@ -277,7 +283,7 @@ void smooth_motion_section([[maybe_unused]] PlaySettings& d,
 #if defined(__linux__)
   section(i18n::tr("Smooth Motion (NVIDIA driver)"));
   // Sans RIFE la lecture cale (16 images neuves en 8 s contre 192) : l'option reste éteinte.
-  // Le choix reste tel quel, grisé : l'interpolation éteinte puis rallumée ne le perd plus, et le lancement
+  // Le choix reste tel quel, grisé : l'interpolation éteinte puis rallumée ne le perd pas, et le lancement
   // ne le prend que si RIFE tourne (player.cpp). Sans modèle d'interpolation, la case est grisée aussi
   // (B23-12).
   const bool without_rife =
@@ -301,6 +307,8 @@ void smooth_motion_section([[maybe_unused]] PlaySettings& d,
     note(i18n::tr("Smooth Motion needs RIFE at ×2 or more in Kirari."));
 #endif
 }
+
+// --- Limite, VRR et cadence ---
 
 // La limite d'images par seconde de l'interpolation : un curseur jusqu'à la fréquence de l'écran, comme dans
 // les jeux, et la phrase qui dit où l'Auto s'arrête.
@@ -425,7 +433,8 @@ void multiplier_combo(PlaySettings& d, double source_fps) {
 
 }  // namespace
 
-// NOLINTNEXTLINE(readability-function-cognitive-complexity,readability-function-size)
+// --- Notes de charge ---
+
 namespace {
 
 // Ce que la carte aura du mal à tenir : DistilDRBA au-delà de ×5, la sortie 4K, la copie 720p de RIFE.
@@ -474,6 +483,9 @@ void auto_limit_note(const PlaySettings& d, const SettingsChoices& choices) {
 
 }  // namespace
 
+// --- L'onglet ---
+
+// NOLINTNEXTLINE(readability-function-cognitive-complexity,readability-function-size)
 void fluidity_tab(PlaySettings& d, const SettingsChoices& choices, bool exporting) {
   section(i18n::tr("Interpolation"));
   // La chaîne ne l'allume qu'à une cadence d'anime (source_fit.h) : le choix reste, pour la vidéo suivante.
@@ -544,8 +556,10 @@ void fluidity_tab(PlaySettings& d, const SettingsChoices& choices, bool exportin
   load_notes(d, choices, now, exporting);
 }
 
+// --- L'Avancé ---
+
 // L'Avancé de l'onglet : GMFSS et les essais côte à côte, puis Smooth Motion. Les moteurs fusionnés, la
-// précision et l'ordre du warp ne sont plus au menu : leur réglage par défaut est le bon partout, et
+// précision et l'ordre du warp n'ont pas de place au menu : leur réglage par défaut est le bon partout, et
 // play.toml les garde (fused, motion_precision, span_order).
 void motion_advanced(PlaySettings& d, const SettingsChoices& choices, bool exporting) {
   if (!panel::begin_boxes()) return;

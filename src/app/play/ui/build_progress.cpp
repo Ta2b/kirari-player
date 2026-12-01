@@ -1,3 +1,5 @@
+// Barre de construction d'un moteur TensorRT (build_progress.h) : étapes traduites, journaux de
+// construction du cache, durée attendue mise à l'échelle des pixels.
 #include "app/play/ui/build_progress.h"
 
 #include <algorithm>
@@ -19,6 +21,8 @@
 
 namespace kirari::app::play {
 
+// --- Étapes traduites ---
+
 std::string build_stage_text(std::string_view stage) {
   // Un littéral par étape : le test des traductions les voit (tr de variable, il ne verrait rien).
   if (stage == "Preparing") return i18n::tr("Preparing");
@@ -36,6 +40,9 @@ std::string build_stage_text(std::string_view stage) {
   if (stage == "Done") return i18n::tr("Done");
   return std::string(stage);
 }
+
+// --- Lecture des journaux ---
+
 namespace {
 
 constexpr double kPixelExponent = 0.8;
@@ -48,7 +55,7 @@ constexpr std::size_t kLogEndBytes = 32U << 10U;
 constexpr std::string_view kBuiltIn = "Engine built in ";
 
 // Le début et la fin d'un journal, ou tout s'il est court : 128 journaux de 4 Mo lus en entier
-// au départ de chaque construction faisaient jusqu'à 512 Mo de lecture pour une ligne et un nombre.
+// au départ de chaque construction feraient jusqu'à 512 Mo de lecture pour une ligne et un nombre.
 std::string log_ends(const std::filesystem::path& path, std::uintmax_t size) {
   std::ifstream file(path, std::ios::binary);
   if (size <= 2 * kLogEndBytes) {
@@ -106,6 +113,8 @@ double scaled(double seconds, std::int64_t from_pixels, std::int64_t to_pixels) 
 
 }  // namespace
 
+// --- Barre ---
+
 BuildProgress::BuildProgress(double expected_seconds, std::int64_t started_us)
     : expected_s_(expected_seconds > 1.0 ? expected_seconds : 1.0), started_us_(started_us) {}
 
@@ -128,6 +137,8 @@ float BuildProgress::fraction(std::int64_t now_us) const {
   return std::max(marker_, static_cast<float>(std::min(shaped, 0.99)));
 }
 
+// --- Constructions passées ---
+
 std::optional<PastBuild> read_build_log(std::string_view text) {
   const std::string_view first = text.substr(0, text.find('\n'));
   const auto onnx = option(first, "--onnx=");
@@ -139,7 +150,7 @@ std::optional<PastBuild> read_build_log(std::string_view text) {
   std::string_view number = text.substr(built + kBuiltIn.size());
   number = number.substr(0, number.find(' '));
   double seconds = 0.0;
-  // from_chars lit aussi « inf » et « nan » : « Engine built in Inference » donnait une durée infinie.
+  // from_chars lit aussi « inf » et « nan » : « Engine built in Inference » donnerait une durée infinie.
   if (!size || core::from_chars(number.data(), number.data() + number.size(), seconds).ec != std::errc{} ||
       !std::isfinite(seconds) || !(seconds > 0.0))
     return std::nullopt;
@@ -152,7 +163,7 @@ std::optional<PastBuild> read_build_log(std::string_view text) {
 
 std::vector<PastBuild> past_builds(const std::filesystem::path& cache_dir) {
   // C24-06 : les plus récents d'abord. L'ordre du dossier est arbitraire : un cache de plus de kMaxLogs
-  // journaux pouvait laisser hors de la lecture ceux du modèle en cours.
+  // journaux pourrait laisser hors de la lecture ceux du modèle en cours.
   struct Candidate {
     std::filesystem::path path;
     std::uintmax_t size = 0;
@@ -194,10 +205,12 @@ bool built_from(const LoadedEngine& engine, const PastBuild& past) {
          past.height == engine.height;
 }
 
+// --- Durée attendue ---
+
 namespace {
 
 // B08-03 : les journaux du cache relus une fois tant que le dossier ne change pas (sa date de modification
-// suit l'ajout d'un journal) : chaque moteur d'une ouverture en relisait 128 sur le thread main.
+// suit l'ajout d'un journal) : sinon chaque moteur d'une ouverture en relirait 128 sur le thread main.
 std::vector<PastBuild> past_builds_cached(const std::filesystem::path& cache_dir) {
   static std::mutex mutex;
   static std::filesystem::path seen_dir;

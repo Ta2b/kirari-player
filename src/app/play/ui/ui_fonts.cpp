@@ -1,3 +1,5 @@
+// Les polices de l'interface (ui_fonts.h) : recherche des polices de repli (fontconfig, ou la table de
+// Windows), puis l'atlas d'ImGui, police embarquée d'abord.
 #include "app/play/ui/ui_fonts.h"
 
 #include <algorithm>
@@ -27,6 +29,8 @@
 
 namespace kirari::app::play {
 namespace {
+
+// --- Recherche des polices du système ---
 
 constexpr int kMaxFontBytes = 256 << 20;  // ImGui prend la taille en int
 
@@ -193,6 +197,8 @@ std::vector<FontFile> find_fonts() {
   return fonts;
 }
 #endif
+
+// --- Chargement dans l'atlas ---
 
 // Une police de repli, fusionnée derrière la police embarquée.
 bool add_fallback(ImFontAtlas& atlas, FontFile& file) {

@@ -1,3 +1,6 @@
+// L'écran des moteurs et l'assistant dans la fenêtre du lecteur (engine_screen.h) : boucle de l'écran,
+// calibration, enregistrement des choix, intégration au système, ouverture du backend et changement de
+// moteur pendant la lecture.
 #include "app/play/ui/engine_screen.h"
 
 #include <algorithm>
@@ -43,6 +46,8 @@
 #include "core/utf8_path.h"
 
 namespace kirari::app::play {
+// --- Boucle de l'écran ---
+
 namespace {
 
 // L'écran des moteurs suit la souris : ~60 images par seconde tant qu'un événement vient d'arriver. Sans
@@ -138,6 +143,8 @@ bool laptop_gpu(std::string_view name) {
 }
 
 }  // namespace
+
+// --- Calibration ---
 
 // La calibration de la machine de l'assistant (machine_calibration.h) sur son thread : l'utilisateur ne voit
 // qu'une barre de chargement. Rien si la fenêtre se ferme ; une calibration annulée ou qui échoue rend base
@@ -255,6 +262,8 @@ std::optional<PlaySettings> calibrate_on_screen(PlaceboScreen& screen, PlayerUi&
   return calibrated;
 }
 
+// --- Choix de l'assistant, enregistrement et intégration ---
+
 namespace {
 
 // Ce que l'assistant dit de cet hôte : un portable (construction des moteurs deux fois plus longue, A25-03).
@@ -270,7 +279,7 @@ void host_notes(FirstRunView& view, const GpuFacts& gpu, SDL_Window* window) {
 
 // L'assistant part des réglages en place dès que play.toml existe : repris en route (P3.3), relancé par
 // --first-run ou depuis les paramètres (A25-09). Chaque « Suivant » récrit play.toml avec les écrans pas
-// encore vus : partis des défauts, ils effaçaient « Jamais » ou la langue audio d'un poste déjà réglé.
+// encore vus : partis des défauts, ils effaceraient « Jamais » ou la langue audio d'un poste déjà réglé.
 void start_from_saved(Wizard& wizard, const std::filesystem::path& play_path) {
   std::error_code missing;
   if (!std::filesystem::exists(play_path, missing)) return;
@@ -289,7 +298,7 @@ void save_choice_before_download(const std::filesystem::path& engines_path, core
 
 // « Ouvrir avec » et le lecteur par défaut, sur un thread, la fenêtre pompée (A25-07) : sous Linux
 // update-desktop-database et xdg-mime prennent jusqu'à des dizaines de secondes sur un disque lent, et KDE
-// proposait de tuer la fenêtre figée.
+// proposerait de tuer la fenêtre figée.
 void integrate(const PlayerPaths& paths, const Wizard& wizard, core::Settings& engines) {
   const auto log = log_channel("app");
   const PlayerPlace place = place_of(paths);
@@ -381,6 +390,8 @@ void finish_wizard(const EngineScreen& s, const Wizard& wizard, core::Settings& 
 
 }  // namespace
 
+// --- L'écran des moteurs ---
+
 // NOLINTNEXTLINE(readability-function-cognitive-complexity)
 std::expected<bool, Refusal> run_engine_screen(const EngineScreen& s, core::Settings& engines, bool revisit,
                                                std::size_t& next_key, SnapshotPlan& snapshot) {
@@ -392,7 +403,7 @@ std::expected<bool, Refusal> run_engine_screen(const EngineScreen& s, core::Sett
   const i18n::Language language_before = i18n::language();
   FirstRunView view = first_run_view(gpu, engines_here(s.options, s.paths, s.catalog, gpu.name), engines);
   // L'assistant du premier lancement (ou de --first-run, ou relancé depuis les paramètres) ; rouvert depuis
-  // l'onglet Moteurs, l'ancien écran des seuls moteurs.
+  // l'encadré Moteur, l'écran des seuls moteurs.
   const bool wizard_mode = !revisit || s.restart_wizard;
   const std::filesystem::path play_path = paths::play_settings(s.engines_path.parent_path());
   view.revisit = revisit && !wizard_mode;
@@ -443,7 +454,7 @@ std::expected<bool, Refusal> run_engine_screen(const EngineScreen& s, core::Sett
   auto downloaded = install_chosen(s.screen, s.ui, s.catalog, **chosen_view, engines, &failed);
   if (!downloaded) return std::unexpected(std::move(downloaded.error()));
   if (!*downloaded) return false;
-  // Le moteur des réseaux choisi à l'onglet Moteurs reste, sauf si un moteur vient d'arriver : le
+  // Le moteur des réseaux choisi à l'encadré Moteur reste, sauf si un moteur vient d'arriver : le
   // plus rapide des choisis prend alors sa place (settings_after).
   const std::optional<core::EngineId> kept = before.preferred[usage(core::Usage::Upscale)];
   if (revisit && kept && chosen(engines, *kept) && !network_added(before, engines))
@@ -454,6 +465,8 @@ std::expected<bool, Refusal> run_engine_screen(const EngineScreen& s, core::Sett
   log->info("moteurs choisis : {}", chosen_line(engines));
   return true;
 }
+
+// --- Bibliothèque du backend ---
 
 std::vector<std::filesystem::path> backend_candidates(const EngineCatalog& catalog,
                                                       const PlayerPaths& paths) {
@@ -498,6 +511,8 @@ std::expected<std::shared_ptr<BackendLibrary>, Refusal> open_backend(const Engin
                              (*library)->passed_over());
   return library;
 }
+
+// --- Changement de moteur pendant la lecture ---
 
 std::expected<bool, Refusal> handle_engine_change(Player& p, const EngineChange& request) {
   const auto log = log_channel("app");

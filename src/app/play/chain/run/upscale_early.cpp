@@ -1,7 +1,8 @@
 // Passes à l'arrivée de la paire dans l'étage gpu (upscale_stage.h) : RIFE mouvement décide la paire et
 // enfile toutes ses passes dès outputs(), chacune dans les tampons de sa sortie, au lieu d'une passe par slot
-// que l'écran rend. À ×8 l'anneau n'a que huit places : les passes d'une paire forte partaient au rythme de
-// l'affichage et le GPU attendait entre elles (39 s d'attente d'un slot sur 40 s en SPAN ×2 4K avec RIFE).
+// que l'écran rend. À ×8 l'anneau n'a que huit places : au slot, les passes d'une paire forte partiraient au
+// rythme de l'affichage et le GPU attendrait entre elles (mesuré : 39 s d'attente d'un slot sur 40 s en SPAN
+// ×2 4K avec RIFE).
 // Seuls les warps, qui écrivent dans le slot, l'attendent encore.
 //
 // Le même calcul, dans le même ordre sur la voie d'interpolation : même décision de la paire, mêmes passes,

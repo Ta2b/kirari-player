@@ -1,3 +1,4 @@
+// La langue du système et les préférences de pistes qui en découlent (system_language.h).
 #include "app/play/i18n/system_language.h"
 
 #include <algorithm>
@@ -15,6 +16,9 @@
 #include "media/language.h"
 
 namespace kirari::app::play {
+
+// --- Langues du système ---
+
 namespace {
 
 std::string g_system_language = "eng";  // NOLINT : posée une fois au démarrage, avant les réglages
@@ -114,6 +118,8 @@ std::string pick_menu_language(std::span<const std::string> locales) {
   return "eng";
 }
 
+// --- Langue retenue et langue de l'interface ---
+
 void set_system_language(std::string code) {
   g_system_language = std::move(code);
 }
@@ -134,6 +140,8 @@ i18n::Language interface_language(std::string_view setting) {
 bool known_interface_language(std::string_view setting) {
   return setting == kSystemInterfaceLanguage || setting == "en" || setting == "fr";
 }
+
+// --- Versions et préférences de pistes ---
 
 std::string_view version_name(LanguageVersion version) {
   switch (version) {

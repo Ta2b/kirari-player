@@ -1,5 +1,5 @@
 // --stats : une ligne par présentation. L'en-tête et la ligne viennent du même tableau de colonnes, pour
-// qu'ils ne se désaccordent plus (l'en-tête d'avant n'en nommait que 9 sur 10).
+// qu'ils ne se désaccordent jamais.
 #pragma once
 
 #include <cstdint>
@@ -19,7 +19,7 @@ std::string stats_header();
 std::string stats_line(const PresentRecord& record);
 
 // B32-04 : les lignes de --stats écrites par le fil d'écriture (LatestWriter), par paquets d'une demi-seconde
-// au plus, dans l'ordre ; le thread de présentation ne fait plus qu'ajouter une ligne à un texte. out et
+// au plus, dans l'ordre ; le thread de présentation ne fait qu'ajouter une ligne à un texte. out et
 // writer vivent plus longtemps que le puits ; out n'est écrit que par writer.
 class StatsSink {
  public:

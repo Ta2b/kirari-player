@@ -1,3 +1,4 @@
+// La logique de l'assistant (wizard.h) : écrans de la machine, navigation, résumé et réglages écrits.
 #include "app/play/ui/wizard.h"
 
 #include <algorithm>

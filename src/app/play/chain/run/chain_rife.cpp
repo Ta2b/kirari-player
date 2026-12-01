@@ -1,5 +1,5 @@
 // RIFE dans la chaîne : le modèle au cran de précision, le fusionné, la variante mouvement et ses passes à
-// l'essai (paires calmes, demi-taille), sinon RIFE image. Sorti de chain_setup.cpp (C08-14).
+// l'essai (paires calmes, demi-taille), sinon RIFE image.
 #include <cstdint>
 #include <filesystem>
 #include <format>
@@ -22,6 +22,8 @@ namespace {
 std::unexpected<StageFailure> stage_refused(Refusal refusal, std::optional<ChainStage> stage) {
   return std::unexpected(StageFailure{.refusal = std::move(refusal), .stage = stage});
 }
+
+// --- RIFE des paires calmes (essai) ---
 
 // P6.17, essai (--rife-calm-model) : la variante mouvement d'un RIFE plus léger, à la forme de rife_motion,
 // pour la passe du milieu des paires calmes. Facultative : un modèle aux autres plans ou à un autre
@@ -75,6 +77,8 @@ std::expected<bool, StageFailure> load_calm_rife(Player& p, const gpu::BackendIn
   return true;
 }
 
+// --- Fusionné, variante mouvement, RIFE image ---
+
 // Rien (fenêtre fermée pendant la construction) : « arrêt » ; un refus : journal et RIFE entier ; une
 // annulation (« Annuler et regarder ») : l'interpolation part sans autre construction (A08-01, A31-15).
 enum class Fused : std::uint8_t { Loaded, Declined, Closed, Stopped };
@@ -98,7 +102,7 @@ struct RifeLoad {
   std::expected<std::optional<std::unique_ptr<gpu::Engine>>, Refusal> engine(
       const std::filesystem::path& model, const kernels::RifeGeometry& g);
   // RIFE par son mouvement : une passe au milieu de la paire la sert toute quand le mouvement est faible ;
-  // sans variante dérivable, RIFE image comme avant.
+  // sans variante dérivable, RIFE image.
   std::expected<bool, StageFailure> motion_variant();
   // RIFE image, fusionné sinon entier, quand la variante mouvement ne tourne pas.
   std::expected<bool, StageFailure> image();

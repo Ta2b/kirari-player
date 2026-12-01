@@ -1,3 +1,6 @@
+// Les actions de l'utilisateur sur la chaîne ouverte (le contrat est dans chain.h) : raccourcis de séance,
+// pistes, réglages en direct du menu, réouvertures (moteurs, relance, épisode voisin, fichier glissé) et
+// bilan de fin de --stats.
 #include "app/play/chain/run/chain.h"
 
 #include <algorithm>
@@ -23,6 +26,9 @@
 #include "prepare/utf8.h"
 
 namespace kirari::app::play {
+
+// --- Outils ---
+
 namespace {
 
 template <class... F>
@@ -51,6 +57,8 @@ std::string label_of(const std::vector<TrackEntry>& entries, int track) {
 double fps_of(const media::Rational& rate) {
   return rate.den > 0 ? static_cast<double>(rate.num) / static_cast<double>(rate.den) : 0.0;
 }
+
+// --- Raccourcis de séance ---
 
 PlaySettings with_kept_choices(const KeptChoices& kept, PlaySettings settings) {
   if (kept.grade) settings.grade = *kept.grade;
@@ -91,6 +99,8 @@ void keep_for_file(Chain& to, bool grade, bool rife) {
   if (grade && !to.kept.grade) to.kept.grade = to.running.grade;
   if (rife && !to.kept.rife) to.kept.rife = std::pair{to.running.rife_factor, to.running.rife_factor_den};
 }
+
+// --- Pistes ---
 
 // Piste audio : le pont change de piste à l'époque du seek qui suit, à la position courante.
 void switch_audio(Chain& to, int track, std::int64_t now_us) {
@@ -148,6 +158,8 @@ void switch_subtitles(Chain& to, std::optional<int> track, std::int64_t now_us) 
             : i18n::ui_tr(("Subtitles off")),
       now_us);
 }
+
+// --- Réglages en direct ---
 
 // B08-14 : la finition (filtre final, débandage, netteté) se pose une fois, même quand plusieurs changent.
 void apply_finish(Chain& to, const PlaySettings& wanted, std::int64_t now_us) {
@@ -288,7 +300,7 @@ void apply_live(Chain& to, const PlaySettings& wanted, std::int64_t now_us) {
                     now_us);
   }
   // Grade et finition agissent sur l'image tenue : sans cette demande, en pause (ou entre deux
-  // images neuves) rien ne la recomposait et le réglage n'apparaissait qu'au mouvement suivant.
+  // images neuves) rien ne la recomposerait et le réglage n'apparaîtrait qu'au mouvement suivant.
   if (grade_moved || wanted.final_scaler != r.final_scaler || wanted.deband != r.deband ||
       wanted.sharpness != r.sharpness)
     to.session.request_present();
@@ -307,6 +319,8 @@ void switch_chain(Chain& to, const PlaySettings& wanted, std::int64_t now_us) {
     apply_live(to, wanted, now_us);
   }
 }
+
+// --- Réouvertures : moteurs, relance, épisode voisin, fichier glissé ---
 
 // « Appliquer » du panneau, ou des réglages directs qui ne tiennent pas dans la chaîne ouverte : le panneau
 // ne livre en direct que ce qui y tient, ce garde-fou rouvre si un autre chemin en sortait (A08-03).
@@ -337,7 +351,7 @@ void ask_restart(Chain& to, const PlaySettings& settings) {
 }  // namespace
 
 // L'épisode voisin dans le dossier. Hors du thread de la fenêtre, borné comme la fin d'épisode : un dossier
-// sur un NAS lent ou endormi ne fige plus l'image ni l'interface le temps du parcours.
+// sur un NAS lent ou endormi ne fige pas l'image ni l'interface le temps du parcours.
 void step_episode(Chain& to, int direction, std::int64_t now_us) {
   Controls& controls = to.ui.controls();
   constexpr std::chrono::milliseconds kFolderLimit{5000};
@@ -410,6 +424,8 @@ void carry_session(Chain& to, StageMemory* stages, std::vector<std::filesystem::
   to.ui.set_tracks(to.pipeline.tracks());
   to.session.set_tracks(to.pipeline.describe());
 }
+
+// --- Actions de l'utilisateur ---
 
 namespace {
 
@@ -535,7 +551,7 @@ void apply(const Input& input, Chain& to, std::int64_t now_us) {
           },
           [&](const SkipCredits&) {
             const ControlsView view = session.view();
-            // P3.82 : seulement dans un chapitre de générique ; plus de saut de 85 s à l'aveugle.
+            // P3.82 : seulement dans un chapitre de générique, jamais un saut à l'aveugle.
             const auto credits = credits_skip_target(view.chapters, view.position_us, view.duration_us);
             if (!credits) {
               controls.notify(i18n::ui_tr("No credits chapter here"), now_us);
@@ -591,6 +607,8 @@ void apply(const Input& input, Chain& to, std::int64_t now_us) {
           [&](const RetryStages&) { retry_stages(to); }},
       input);
 }
+
+// --- Bilan de fin (--stats) ---
 
 void log_summary(const Session& session) {
   const FrameStats& stats = session.stats();

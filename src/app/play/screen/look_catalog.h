@@ -23,8 +23,8 @@ std::expected<render::CubeLut, Refusal> load_look(const std::string& key,
                                                   const std::filesystem::path& luts_dir);
 
 // Les fichiers de la pile dans l'ordre des emplacements et leur intensité : le look HDR anime seul (les
-// curseurs look_contrast et look_highlight). La pile de play.toml d'avant la 0.9 (look, look_layers) n'est
-// plus lue.
+// curseurs look_contrast et look_highlight). Les clés look et look_layers d'un play.toml d'avant la 0.9
+// sont ignorées.
 std::vector<LookLayer> look_slots(const PlaySettings& s);
 // Le look HDR anime : la LUT de base, 3/7 de 7 × (1 + contraste/100) LUT de contraste, 1,5 × (1 + éclats/100)
 // LUT d'éclats, « skin fix », puis les 4/7 restants du contraste ; une part fractionnaire est la dernière LUT

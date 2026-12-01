@@ -1,3 +1,4 @@
+// Le moteur des réseaux d'une bibliothèque et son choix ; le contrat est dans engine_switch.h.
 #include "app/play/engines/engine_switch.h"
 
 #include <algorithm>

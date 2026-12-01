@@ -1,3 +1,5 @@
+// Les threads de la lecture d'un fichier : le contrat et le schéma sont dans pipeline.h ; ici, la lecture du
+// fichier, le choix des pistes, l'ouverture de l'audio et des sous-titres, et leurs changements en lecture.
 #include "app/play/player/pipeline.h"
 
 #include <algorithm>
@@ -25,6 +27,9 @@
 #include "prepare/utf8.h"
 
 namespace kirari::app::play {
+
+// --- Pistes, sous-titres et sortie audio ---
+
 namespace {
 
 // Paquets audio en vol pour un fichier TrueHD, MLP ou DTS (C16-08) : environ 2 s de TrueHD, 15 s de DTS.
@@ -77,7 +82,7 @@ void note_image_subtitles(const media::Demuxer& demuxer, bool chosen, MainMail& 
 }
 
 // Une piste de sous-titres que le lecteur sait lire. A17-02 : une piste image (PGS) que rien ne lit n'empêche
-// plus le fichier d'à côté.
+// pas le fichier d'à côté.
 bool readable_subtitles(const media::Demuxer& demuxer) {
   return std::ranges::any_of(demuxer.tracks(), [](const media::TrackInfo& t) {
     return t.kind == media::TrackKind::Subtitle && media::subtitle_readable(t.codec);
@@ -134,6 +139,8 @@ std::vector<std::string> wanted_subtitles(const media::LanguagePriorities& langu
 
 }  // namespace
 
+// --- Ouverture ---
+
 std::expected<Pipeline::SourceRead, Refusal> Pipeline::read_source(const PipelineConfig& config) {
   auto demuxer = media::Demuxer::open(config.file);
   if (!demuxer) return std::unexpected(std::move(demuxer.error()));
@@ -148,7 +155,7 @@ std::expected<Pipeline::SourceRead, Refusal> Pipeline::read_source(const Pipelin
                                    std::format("{}: no video track", prepare::utf8_path(config.file))});
   }
   // B15-01 : le télécinéma supposé d'une piste entrelacée à 29,97 i/s se vérifie ; du vrai 30i n'a pas à
-  // perdre une image sur cinq. Sans conclusion, le choix d'avant (télécinéma, le cas des animes) reste.
+  // perdre une image sur cinq. Sans conclusion, le télécinéma supposé (le cas des animes) reste.
   // C15-01 : la même lecture dit si les deux champs de chaque image sont du même instant (2:2 d'un DVD PAL,
   // MBAFF progressif) : fieldmatch les recoud avant bwdif. Du vrai entrelacé garde bwdif seul.
   if (const media::TrackInfo* chosen = demuxer->track(*choice.video);
@@ -443,6 +450,8 @@ void Pipeline::send_fonts(AttachedFonts fonts) {
   }
 }
 
+// --- Pistes en cours de lecture ---
+
 const audio::AudioCodecInfo* Pipeline::audio_codec(int track) const {
   const auto found = std::ranges::find(audio_codecs_, track, &std::pair<int, audio::AudioCodecInfo>::first);
   return found != audio_codecs_.end() ? &found->second : nullptr;
@@ -529,6 +538,8 @@ std::expected<int, Refusal> Pipeline::add_subtitle_file(const std::filesystem::p
                      .title = prepare::utf8_path(file.filename())});
   return index;
 }
+
+// --- Tour de main et description ---
 
 void Pipeline::pump() {
   if (subs_bridge_ && subs_bridge_->take_refused())

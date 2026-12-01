@@ -1,3 +1,5 @@
+// Les variantes de SPAN et leurs reçus ; le contrat est dans span_int8.h. Un reçu abîmé ou jugé par une
+// porte, un appareil ou des noyaux d'avant se refait (stale) ; seul un refus de la porte d'aujourd'hui tient.
 #include "app/play/engines/span_int8.h"
 
 #include <cstdint>
@@ -29,6 +31,8 @@
 
 namespace kirari::app::play {
 namespace {
+
+// --- Formats et jugement des reçus ---
 
 constexpr std::size_t kShortSha = 16;
 
@@ -97,7 +101,7 @@ std::expected<toml::table, SpanInt8Lookup> read_receipt(const std::filesystem::p
 }
 
 // Le format d'un reçu. Ceux d'avant le nouveau nom (ADR 0016) disent « ajp-span-… » : le même format sous
-// l'ancien nom, pas un format inconnu (le paquet préparé avant le changement de nom servait encore).
+// l'ancien nom, pas un format inconnu : un paquet préparé sous l'ancien nom sert toujours.
 std::string receipt_format(const toml::table& receipt) {
   constexpr std::string_view kOld = "ajp-span-";
   const std::string_view format = receipt["format"].value_or(std::string_view());
@@ -207,6 +211,8 @@ std::optional<SpanInt8Lookup> size_judgement(const toml::table& receipt, const s
 
 }  // namespace
 
+// --- Variantes, chemins et paquets natifs ---
+
 bool span_fp8_cutlass_model(const std::filesystem::path& span) {
   return span.stem().u8string().find(u8"ArtCNN") == std::u8string::npos;
 }
@@ -215,7 +221,7 @@ TierSupport span_tiers(const std::filesystem::path& span, const std::filesystem:
                        bool cutlass_engine, bool native_engine) {
   // Le moteur qui sait les noyaux CUTLASS suffit : le lecteur fabrique lui-même le paquet au premier
   // démarrage avec ce cran (span_auto.h), et la lecture reste en FP16 d'ici là. Le b5f48 (48 canaux, 5 blocs)
-  // est pris depuis l'étape 3.2c, rangé en 64 canaux ; ArtCNN jamais (span_fp8_cutlass_model).
+  // est pris (étape 3.2c), rangé en 64 canaux ; ArtCNN jamais (span_fp8_cutlass_model).
   const bool cutlass_possible = cutlass_engine && span_fp8_cutlass_model(span);
   return TierSupport{
       .performance = cutlass_possible ||
@@ -291,6 +297,8 @@ std::expected<SpanInt8, Refusal> native_variant(SpanVariantKind kind, const std:
   return SpanInt8{.kind = kind, .onnx = path};
 }
 
+// --- Recherche d'une variante ---
+
 SpanInt8Lookup find_span_variant(SpanVariantKind kind, const std::filesystem::path& span,
                                  const std::filesystem::path& dir, const SpanFp8Context* fp8) {
   const KindFacts limits = facts(kind);
@@ -349,6 +357,8 @@ SpanInt8Lookup find_span_variant(SpanVariantKind kind, const std::filesystem::pa
   return SpanInt8Lookup{.variant = variant,
                         .note = std::format("{} ({})", prepare::utf8_path(onnx.filename()), scores)};
 }
+
+// --- Ordre des variantes, tailles des reçus, noms de fichiers ---
 
 bool hdr_source(const media::TrackInfo& video) {
   const std::optional<ColorInfo> color = media::track_color(video);

@@ -1,6 +1,7 @@
-// Le contenu des onglets Général > Application, Général > Statistiques, Vidéo > Général et Langues du menu
-// des paramètres (settings_panel.cpp les place). Les onglets de la chaîne sont dans settings_chain_tabs.h,
-// ceux du HDR dans settings_color_tabs.h, l'audio dans settings_sound.h, l'export dans settings_export.h.
+// Le contenu des onglets Général > Application, Général > Statistiques et Vidéo > Général du menu des
+// paramètres (settings_panel.cpp les place). Les onglets de la chaîne sont dans settings_chain_tabs.h,
+// ceux du HDR dans settings_color_tabs.h, l'audio dans settings_sound.h, les langues dans
+// settings_languages.h, l'export dans settings_export.h.
 #pragma once
 
 #include <optional>

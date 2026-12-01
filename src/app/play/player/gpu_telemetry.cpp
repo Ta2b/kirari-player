@@ -1,3 +1,5 @@
+// Télémétrie de la carte : le contrat est dans gpu_telemetry.h ; ici, les textes et lectures pures, puis le
+// relevé par NVML (chargée à l'exécution) ou par sysfs amdgpu.
 #include "app/play/player/gpu_telemetry.h"
 
 #include <algorithm>
@@ -29,6 +31,9 @@
 #endif
 
 namespace kirari::app::play {
+
+// --- Textes et lectures pures ---
+
 namespace {
 
 // Raisons d'écrêtage d'NVML (nvmlClocksThrottleReason*).
@@ -215,6 +220,8 @@ std::optional<double> millijoules_per_frame(std::uint64_t start_mj, std::uint64_
   if (start_mj == 0 || end_mj <= start_mj || frames <= 0) return std::nullopt;
   return static_cast<double>(end_mj - start_mj) / static_cast<double>(frames);
 }
+
+// --- Relevé : NVML ou sysfs amdgpu ---
 
 #if defined(__linux__) || defined(_WIN32)
 
@@ -460,6 +467,8 @@ std::optional<GpuSample> GpuTelemetry::sample(std::int64_t /*host_us*/, bool /*f
 }
 
 #endif
+
+// --- Ouverture sur un fil à part ---
 
 LateTelemetry::LateTelemetry(GpuDevice device)
     : thread_([this, device = std::move(device)] {

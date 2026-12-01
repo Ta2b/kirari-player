@@ -1,3 +1,6 @@
+// Présentation de PlaceboScreen (interface dans placebo_screen.h) : composition (hooks, débandage, filtre
+// final), composition gardée et calques, acquisition et soumission de l'image de la swapchain. Ouverture
+// dans placebo_open.cpp, grade dans placebo_grade.cpp.
 #include "app/play/screen/placebo_screen.h"
 
 #include <algorithm>
@@ -42,6 +45,8 @@ constexpr std::size_t kGridSamples = 120;
 constexpr float kUiWhiteNits = 203.0F;
 
 }  // namespace
+
+// --- Accès et réglages ---
 
 PlaceboScreen::PlaceboScreen(std::unique_ptr<Impl> impl) : impl_(std::move(impl)) {}
 
@@ -129,6 +134,8 @@ void PlaceboScreen::release_ui(ImGuiPlatformIO& platform) {
   if (impl_->ui) impl_->ui->release_textures(platform);
 }
 
+// --- Composition ---
+
 void PlaceboScreen::Impl::draw_ui(const ImDrawData* data, const pl_frame& target, std::uint64_t serial) {
   if (data == nullptr && ui) ui->drop_cache();  // interface cachée : sa texture gardée est rendue
   if (data == nullptr || ui_failed) return;
@@ -158,7 +165,7 @@ std::size_t PlaceboScreen::Impl::video_hooks(std::array<const pl_hook*, 16>& hoo
   };
   const bool sdr_source = image == nullptr || !pl_color_space_is_hdr(&image->color);
   // Anime4K sur une source SDR seulement (C10-09) : ses réseaux ont appris sur du SDR gamma, et une source
-  // HDR leur arrivait encodée en PQ (halos, contraste faux, Clamp_Highlights à côté). Elle passe alors par
+  // HDR leur arriverait encodée en PQ (halos, contraste faux, Clamp_Highlights à côté). Elle passe alors par
   // l'agrandissement de l'affichage, et le menu le dit.
   if (anime4k && image != nullptr) {
     if (sdr_source) {
@@ -222,7 +229,8 @@ std::expected<void, Refusal> PlaceboScreen::Impl::compose(const pl_frame* image,
   switch (final_scaler) {
     case FinalScaler::Default:
       break;
-    // Le même filtre en réduction (P3.68) : une chaîne plus grande que la fenêtre gardait celui par défaut.
+    // Le même filtre en réduction (P3.68) : sinon une chaîne plus grande que la fenêtre garderait celui par
+    // défaut.
     case FinalScaler::EwaLanczos:
       params.upscaler = params.downscaler = &pl_filter_ewa_lanczos;
       break;
@@ -234,8 +242,8 @@ std::expected<void, Refusal> PlaceboScreen::Impl::compose(const pl_frame* image,
   // HDR10), il est sauté.
   const bool graded_now = grade.has_value() && graded(target.color) && !frame_graded;
   // La case Débandage décide sur tous les moteurs (P3.56) : une image déjà débandée avant SPAN (TensorRT) ne
-  // l'est pas deux fois ; sinon libplacebo débande ici. Sous le grade, son grain fabriquait du bruit dans les
-  // aplats sombres que le grade étire (écart-type 16x16 de 1,0 contre 0,0) : il y débande sans grain.
+  // l'est pas deux fois ; sinon libplacebo débande ici. Sous le grade, son grain fabriquerait du bruit dans
+  // les aplats sombres que le grade étire (écart-type 16x16 de 1,0 contre 0,0) : il y débande sans grain.
   static const pl_deband_params kQuietDeband = [] {
     pl_deband_params quiet = pl_deband_default_params;
     quiet.grain = 0.0F;
@@ -257,14 +265,16 @@ std::expected<void, Refusal> PlaceboScreen::Impl::compose(const pl_frame* image,
   grade_frame_ns = 0;
   anime4k_frame_ns = 0;
   display_frame_ns = 0;
-  // Sans image, pl_render_image efface seul la cible (border, noir) : l'effacement d'avant était une écriture
-  // plein écran de trop par présentation (C10-08).
+  // Sans image, pl_render_image efface seul la cible (border, noir) : un effacement à part serait une
+  // écriture plein écran de trop par présentation (C10-08).
   if (!pl_render_image(renderer, image, &target, &params)) {
     return std::unexpected(Refusal{RefusalCode::VendorCallFailed, "pl_render_image a échoué"});
   }
   if (image != nullptr) keep_pass_times(graded_now);
   return {};
 }
+
+// --- Fenêtre, anneau et VRR ---
 
 OutputSize PlaceboScreen::size() const {
   if (impl_->offscreen) return impl_->offscreen_size;
@@ -354,6 +364,8 @@ std::optional<core::VblankGrid> PlaceboScreen::vblank_grid() const {
   return feedback->clock().grid();
 }
 
+// --- Composition gardée et calques ---
+
 std::expected<bool, Refusal> PlaceboScreen::Impl::compose_kept(const pl_frame* image, const pl_frame& target,
                                                                const ComposeKey& key,
                                                                std::span<const pl_overlay> subtitles) {
@@ -411,6 +423,8 @@ std::expected<void, Refusal> PlaceboScreen::Impl::draw_overlays(const pl_frame& 
   return {};
 }
 
+// --- Présentation ---
+
 namespace {
 
 // L'acquisition (de asked à acquired) a attendu l'écran : en FIFO, une image vient d'être rendue à un vsync,
@@ -432,7 +446,6 @@ void note_feedback(ScreenTiming& timing, const PresentFeedback& feedback) {
 
 }  // namespace
 
-// NOLINTNEXTLINE(readability-function-cognitive-complexity)
 // La présentation part. Aucun autre thread n'ouvre de commande sur le pl_gpu pendant ce temps (une commande
 // ouverte entre la prise de la swapchain et sa soumission fait échouer vk_cmd_submit dans libplacebo).
 std::expected<void, Refusal> PlaceboScreen::Impl::submit(const pl_vulkan_present* present) {
@@ -467,7 +480,7 @@ bool PlaceboScreen::Impl::start_frame(pl_swapchain_frame* frame) {
     channel->warn(
         "présentation : l'image acquise au tour précédent n'avait pas été soumise, elle part d'abord, en "
         "noir");
-    // Rien n'y a été rendu (show est sorti en erreur) : sans effacement, elle montrait une image ancienne.
+    // Rien n'y a été rendu (show est sorti en erreur) : sans effacement, elle montrerait une image ancienne.
     if (pending_fbo != nullptr && pending_fbo->params.blit_dst)
       pl_tex_clear(vk->gpu, pending_fbo, std::array<float, 4>{0.0F, 0.0F, 0.0F, 1.0F}.data());
     if (auto sent = submit(nullptr); !sent) channel->warn("présentation : {}", sent.error().detail);

@@ -1,3 +1,4 @@
+// La lecture en avance de la piste de sous-titres ; le contrat est dans subtitle_lead.h.
 #include "app/play/session/subtitle_lead.h"
 
 #include <algorithm>
@@ -27,6 +28,8 @@ constexpr auto kRetry = std::chrono::milliseconds(5);
 constexpr std::int64_t kGuardSlackUs = 2'000'000;
 
 }  // namespace
+
+// --- État partagé avec le thread ---
 
 struct SubtitleLead::Core {
   static constexpr std::int64_t kNothingRead = std::numeric_limits<std::int64_t>::min();
@@ -75,6 +78,8 @@ struct SubtitleLead::Core {
   bool stopped = false;  // le thread a rendu la main (sous mutex)
   std::condition_variable stopped_cv;
 };
+
+// --- Démarrage et arrêt ---
 
 SubtitleLead::SubtitleLead(SubtitleLeadConfig config) : core_(std::make_shared<Core>(std::move(config))) {
   // B30-04 : un thread refusé par le système, ou une exception du corps (mémoire épuisée), ne doit ni arrêter
@@ -130,6 +135,8 @@ void SubtitleLead::Core::mark_stopped() {
   }
   stopped_cv.notify_all();
 }
+
+// --- Demandes de main ---
 
 void SubtitleLead::select(std::optional<int> track) {
   Core& c = *core_;
@@ -195,6 +202,8 @@ bool SubtitleLead::idle() const {
   return !core_->busy && !core_->wanted();
 }
 
+// --- Thread de lecture ---
+
 bool SubtitleLead::Core::wanted() const {
   return track.has_value() && (place.has_value() || (!ended && read_us < want_us) || backfill.has_value());
 }
@@ -249,8 +258,8 @@ bool SubtitleLead::Core::prepare(const Job& job, const std::stop_token& stop) {
   };
   if (unusable) return stop_reading();
   if (!demuxer) {
-    // B30-01 : l'arrêt atteint aussi l'ouverture, qui se faisait avant que le destructeur puisse
-    // l'interrompre.
+    // B30-01 : l'arrêt atteint aussi l'ouverture, qui se fait avant que le destructeur puisse interrompre
+    // le démultiplexeur.
     auto opened = media::Demuxer::open(config.file, {.attachments = false}, stop);
     if (!opened) {
       if (stop.stop_requested()) return false;

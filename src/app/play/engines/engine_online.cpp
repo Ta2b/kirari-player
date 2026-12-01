@@ -1,3 +1,4 @@
+// Les moteurs joints à la release après coup ; le contrat est dans engine_online.h.
 #include "app/play/engines/engine_online.h"
 
 #include <algorithm>
@@ -22,6 +23,8 @@
 namespace kirari::app::play {
 
 namespace {
+
+// --- Sources autorisées et délais ---
 
 // Les roues de NVIDIA ne viennent que de là, comme dans l'engines.lock livré. Les deux archives du
 // constructeur ont chacune une exception exacte, qui ne permet pas d'en tirer d'autres fichiers.
@@ -82,6 +85,8 @@ std::string_view signature_payload(std::string_view sig) {
 }
 
 }  // namespace
+
+// --- Index signé de la release ---
 
 std::string release_index_tag(std::string_view text) {
   auto root = core::fields::parse(text, RefusalCode::FileUnreadable, "engines-nvidia.lock");
@@ -147,6 +152,8 @@ int merge_release_index(EngineCatalog& catalog, std::string_view text, std::stri
   }
   return taken;
 }
+
+// --- Relecture de l'index ---
 
 namespace {
 
@@ -266,6 +273,8 @@ void refresh_release_index(const std::filesystem::path& cache, std::string_view 
   }
   log->info("moteurs de la release : {}", got.error().detail);
 }
+
+// --- Copie gardée ---
 
 ReleaseIndexCopy read_release_index(const std::filesystem::path& cache) {
   std::string stored = read_text(cache);

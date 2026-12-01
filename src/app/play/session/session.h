@@ -41,12 +41,14 @@
 
 namespace kirari::app::play {
 
+// --- Constantes et mesures de la chaîne ---
+
+// Cadence fixe : marge sous la période de l'écran, pour présenter avant le vsync visé.
+inline constexpr std::int64_t kCadenceSlackUs = 500;
 // Demandes de sous-titres en vol au plus, et réponses gardées : ensemble, render ne tient jamais
 // plus de kMaxAtlasesInFlight − 1 atlas (contrat de subs/subtitle_frame.h). Les réponses gardées sont
 // les changements de sous-titres de l'image à l'écran et de celles en avance (SubtitleQueue fond les
 // réponses identiques) : le ring peut être plus profond qu'elles.
-// Cadence fixe : marge sous la période de l'écran, pour présenter avant le vsync visé.
-inline constexpr std::int64_t kCadenceSlackUs = 500;
 inline constexpr std::size_t kMaxSubtitleRequests = 3;
 inline constexpr std::size_t kMaxKeptSubtitles = subs::kMaxAtlasesInFlight - kMaxSubtitleRequests - 1;
 
@@ -78,6 +80,8 @@ class StatsSource {
     return std::nullopt;
   }
 };
+
+// --- Configuration ---
 
 struct SessionConfig {
   // Une image de sortie vue écrite par le GPU (host_now) : le mode auto en tire le coût de la paire.
@@ -127,6 +131,8 @@ struct SessionConfig {
   FrameLatency* latency = nullptr;
 };
 
+// --- Relevé d'une présentation ---
+
 // Une ligne par présentation, pour --stats.
 struct PresentRecord {
   std::int64_t seq = 0;  // rang de la présentation réussie, à partir de 1
@@ -145,7 +151,7 @@ struct PresentRecord {
   std::int64_t missing = 0;         // total des images manquées (FrameStats::missing)
   std::int64_t lag_us = 0;          // retard de l'image neuve sur l'horloge ; 0 pour un redessin
   std::int64_t uninterpolated = 0;  // total des instants sans image à dessein (FrameStats)
-  std::int64_t display_gpu_us = 0;  // temps GPU de l'affichage (0.3 : 0 tant qu'il n'est pas relevé)
+  std::int64_t display_gpu_us = 0;  // temps GPU de l'affichage (ScreenTiming) ; 0 : non relevé
   // Retour de présentation (ScreenTiming, 6.3) : l'identifiant de celle-ci, puis le dernier retour relu.
   std::uint64_t present_id = 0;
   std::uint64_t feedback_id = 0;
@@ -154,6 +160,8 @@ struct PresentRecord {
   std::int64_t vsync_k = -1;
   std::string level = "open";
 };
+
+// --- Session ---
 
 class Session {
  public:
@@ -251,9 +259,9 @@ class Session {
   bool repeats_expected() const;
   std::optional<PairTint> pair_tint_now() const;
   // Une présentation vient d'être rendue. Si c'est la première image d'une époque, l'horloge part de son pts
-  // maintenant, et --seconds compte d'ici : partie au choix de l'image, elle courait pendant ce premier rendu
-  // (la compilation des shaders, plus d'une seconde sous lavapipe sans cache) et la lecture sautait autant
-  // d'images.
+  // maintenant, et --seconds compte d'ici : partie au choix de l'image, elle courrait pendant ce premier
+  // rendu (la compilation des shaders, plus d'une seconde sous lavapipe sans cache) et la lecture sauterait
+  // autant d'images.
   void shown_at(std::int64_t at_us) {
     shown_once_ = true;
     shown_at_us_ = at_us;
@@ -430,7 +438,7 @@ class Session {
   bool speed_locked_ = false;
   double queue_fill_ = 0.0;  // part récente des présentations qui ont attendu une place en file
   // B13-03 : la file tenue pour pleine, avec hystérésis (entrée au-dessus de 0,6, sortie sous 0,4) : sans
-  // elle, un remplissage autour de 0,5 faisait changer le délai visible d'une période à chaque présentation.
+  // elle, un remplissage autour de 0,5 ferait changer le délai visible d'une période à chaque présentation.
   bool queue_full_ = false;
   std::int64_t presented_seq_ = 0;  // présentations réussies (PresentRecord::seq)
 };

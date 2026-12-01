@@ -1,3 +1,5 @@
+// L'activation par xdg_activation_v1 (interface dans wayland_activation.h) ; sans wayland-client à la
+// compilation, toujours faux.
 #include "app/play/screen/wayland_activation.h"
 
 #ifdef KIRARI_WITH_WAYLAND_PRESENTATION

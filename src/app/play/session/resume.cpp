@@ -1,3 +1,5 @@
+// La mémoire de lecture (resume.tsv) ; le contrat est dans resume.h. Ce fichier ajoute la comparaison des
+// chemins selon le système et le verrou entre lecteurs (A13-10).
 #include "app/play/session/resume.h"
 
 #include <algorithm>
@@ -119,7 +121,7 @@ std::expected<std::vector<Entry>, Refusal> load_for_update(const std::filesystem
 }
 
 // Les lecteurs d'un même processus passent l'un après l'autre sans délai : le verrou de fichier, pris
-// par essais toutes les 20 ms, laissait un lecteur qui réécrit sans cesse affamer l'autre jusqu'au
+// par essais toutes les 20 ms, laisserait un lecteur qui réécrit sans cesse affamer l'autre jusqu'au
 // délai maximal (A13-10, vu sous Windows où chaque écriture attend le disque).
 std::mutex& writers() {
   static std::mutex mutex;
@@ -171,7 +173,7 @@ std::expected<void, Refusal> remember_position(const std::filesystem::path& stor
   if (!entry) return {};  // fichier disparu, ou chemin qu'une ligne ne sait pas porter
   // A13-10 : deux lecteurs ouverts relisent puis réécrivent le même fichier. Sous verrou, chacun relit ce que
   // l'autre vient d'écrire et le garde. Un verrou qui ne s'ouvre pas (dossier en lecture seule) n'empêche
-  // pas d'écrire, comme avant : l'écriture reste atomique. Un verrou tenu par un autre lecteur au-delà du
+  // pas d'écrire : l'écriture reste atomique. Un verrou tenu par un autre lecteur au-delà du
   // délai fait refuser : écrire sans lui perdrait la position que l'autre écrit.
   const std::scoped_lock in_process(writers());
   std::filesystem::path lock_file = store;

@@ -1,7 +1,7 @@
 // La fenêtre de la stabilisation temporelle dans l'étage gpu (upscale_temporal.cpp) : les images de travail
 // ingérées telles quelles (« brutes »), gardées par ordre de pts, et les sept qui entourent une image. Rien
 // ici ne touche au GPU hors des tampons : le choix des images et le reflet aux bords se testent seuls
-// (tests/unit/app/temporal_window_test.cpp).
+// (tests/unit/app/temporal_fix_test.cpp).
 //
 // Bords : une époque qui commence n'a pas d'images d'avant, la fin du flux pas d'images d'après. Comme
 // vs_temporalfix (gen_shifts), la fenêtre se reflète alors autour de l'image : l'image d'avant manquante k
@@ -75,7 +75,7 @@ struct TemporalBuffers {
 
   // L'image brute derrière une sortie de la stabilisation : les mesures de la paire (dessin tenu, SPAN
   // repris) se font sur elle et non sur la sortie, que la stabilisation retouche à chaque image : un dessin
-  // tenu n'y paraissait presque plus tenu. Notée à chaque passe, pour le tenseur qui reçoit la sortie.
+  // tenu n'y paraîtrait presque plus tenu. Notée à chaque passe, pour le tenseur qui reçoit la sortie.
   void note_origin(const gpu::Tensor& out, std::size_t raw, const DecodedFrame& frame) {
     for (Origin& o : origins)
       if (o.handle == out.handle && o.offset == out.offset) o = Origin{};
