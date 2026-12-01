@@ -1,0 +1,52 @@
+{
+  "shape": [
+    1,
+    2,
+    5,
+    7
+  ],
+  "reference_shape": [
+    1,
+    2,
+    5,
+    7
+  ],
+  "dtype": "float32",
+  "atol": 0.0001,
+  "rtol": 0.0001,
+  "pass": true,
+  "finite": true,
+  "max_abs": 2.384185791015625e-07,
+  "rmse": 3.956503086609081e-08,
+  "outside_tolerance": 0,
+  "elements": 70,
+  "oracle": {
+    "version": "1.30.0",
+    "backend": "CPUExecutionProvider",
+    "onnx_sha256": "2ce61f00ac2427ed945c65648d69cfcbdccf658a08e11b20bb1e2fce618637b4",
+    "output": "Y",
+    "output_sha256_raw_le": "79a5f36e025f68422dcea365bca9de96478e73e0942fa32c61d2ee6e5e20b150"
+  },
+  "import_basis_sha256": "2ce61f00ac2427ed945c65648d69cfcbdccf658a08e11b20bb1e2fce618637b4",
+  "original_f16_onnx_sha256": null,
+  "runtime": {
+    "version": "1.0.20261020",
+    "input": "in0",
+    "output": "out0",
+    "backend": "CPU demand\u00e9; use_vulkan_compute=false",
+    "model_sha256": "25994fbd701079855c84406c8b631a1528c54b64e0c32be464b68a25972c56c0",
+    "weights_sha256": "c65e7305436ea13b0d04ec1d4d148d6d438d18e548991b2b166e5893c6347215"
+  },
+  "input": {
+    "shape": [
+      1,
+      2,
+      5,
+      7
+    ],
+    "dtype": "float16",
+    "sha256_raw_le": "445ecccd715a50a1256c9915de0c584cca0558c09aa2f847c9fa152a839ac910",
+    "fixture": null,
+    "seed": 20261130
+  }
+}

@@ -1,0 +1,78 @@
+profil 0 4
+vue /Gather_6 9331200
+segment /Gather_7 net_gather_f16 6220800 0 2073600
+segment /Gather_8 net_gather_f16 0 0 4665600
+segment /Gather_8 net_gather_f16 6220800 4665600 4665600
+segment /Gather_9 net_gather_f16 0 0 6220800
+segment /Gather_9 net_gather_f16 8294400 6220800 6220800
+vue /Gather_11 0
+vue /Gather_12 4
+vue /Gather_13 8
+vue /Gather_14 12
+segment /Gather_15 net_gather 4 0 1
+segment /Gather_16 net_gather 5 0 1
+profil 0 16
+vue /Gather_6 9331200
+segment /Gather_7 net_gather_f16 6220800 0 2073600
+segment /Gather_8 net_gather_f16 0 0 4665600
+segment /Gather_8 net_gather_f16 6220800 4665600 4665600
+segment /Gather_9 net_gather_f16 0 0 6220800
+segment /Gather_9 net_gather_f16 8294400 6220800 6220800
+vue /Gather_11 0
+segment /Gather_12 net_gather 1 0 1
+segment /Gather_13 net_gather 2 0 1
+segment /Gather_14 net_gather 3 0 1
+segment /Gather_15 net_gather 4 0 1
+segment /Gather_16 net_gather 5 0 1
+profil 0 256
+vue /Gather_6 9331200
+segment /Gather_7 net_gather_f16 6220800 0 2073600
+segment /Gather_8 net_gather_f16 0 0 4665600
+segment /Gather_8 net_gather_f16 6220800 4665600 4665600
+segment /Gather_9 net_gather_f16 0 0 6220800
+segment /Gather_9 net_gather_f16 8294400 6220800 6220800
+vue /Gather_11 0
+segment /Gather_12 net_gather 1 0 1
+segment /Gather_13 net_gather 2 0 1
+segment /Gather_14 net_gather 3 0 1
+segment /Gather_15 net_gather 4 0 1
+segment /Gather_16 net_gather 5 0 1
+profil 1 4
+vue /Gather_6 9331200
+segment /Gather_7 net_gather_f16 6220800 0 2073600
+segment /Gather_8 net_gather_f16 0 0 4665600
+segment /Gather_8 net_gather_f16 6220800 4665600 4665600
+segment /Gather_9 net_gather_f16 0 0 6220800
+segment /Gather_9 net_gather_f16 8294400 6220800 6220800
+vue /Gather_11 0
+vue /Gather_12 4
+vue /Gather_13 8
+vue /Gather_14 12
+segment /Gather_15 net_gather 4 0 1
+segment /Gather_16 net_gather 5 0 1
+profil 1 16
+vue /Gather_6 9331200
+segment /Gather_7 net_gather_f16 6220800 0 2073600
+segment /Gather_8 net_gather_f16 0 0 4665600
+segment /Gather_8 net_gather_f16 6220800 4665600 4665600
+segment /Gather_9 net_gather_f16 0 0 6220800
+segment /Gather_9 net_gather_f16 8294400 6220800 6220800
+vue /Gather_11 0
+segment /Gather_12 net_gather 1 0 1
+segment /Gather_13 net_gather 2 0 1
+segment /Gather_14 net_gather 3 0 1
+segment /Gather_15 net_gather 4 0 1
+segment /Gather_16 net_gather 5 0 1
+profil 1 256
+vue /Gather_6 9331200
+segment /Gather_7 net_gather_f16 6220800 0 2073600
+segment /Gather_8 net_gather_f16 0 0 4665600
+segment /Gather_8 net_gather_f16 6220800 4665600 4665600
+segment /Gather_9 net_gather_f16 0 0 6220800
+segment /Gather_9 net_gather_f16 8294400 6220800 6220800
+vue /Gather_11 0
+segment /Gather_12 net_gather 1 0 1
+segment /Gather_13 net_gather 2 0 1
+segment /Gather_14 net_gather 3 0 1
+segment /Gather_15 net_gather 4 0 1
+segment /Gather_16 net_gather 5 0 1

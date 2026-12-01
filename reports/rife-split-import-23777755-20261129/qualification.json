@@ -1,0 +1,19 @@
+{
+  "tag": "v0.13.0",
+  "public_key": "f655543712d381fb86fac57b1308b99cfa9679fb6b9d059d4c0a3586928cff55",
+  "version_output": "kirari 0.13.0",
+  "build": "/tmp/kirari-rife-verdict-v3.9Xrwaa/build",
+  "normal_sha256": {
+    "/tmp/kirari-rife-verdict-v3.9Xrwaa/build/src/app/CMakeFiles/kirari_app.dir/play/updater.cpp.o": "664b608c15852316b3bd6ea2dfb2d1de34a0e07b327a1618b5629eadafb13be7",
+    "/tmp/kirari-rife-verdict-v3.9Xrwaa/build/src/app/libkirari_app.a": "6c8d8a3e091327fe5d2db024d703485bdf4f14e4ff2304a42e00d31160a44c59",
+    "/tmp/kirari-rife-verdict-v3.9Xrwaa/build/src/app/kirari": "86417c94d5fce6b8e894c111b4f07545b073ebe1c70bdf1e4086b77b1fe65172",
+    "/tmp/kirari-rife-verdict-v3.9Xrwaa/build/src/gpu/cuda/backend/kirari_backend_tensorrt.so": "ff5f0f578ed9aa5b211c41f15756f34cbaff320a310deea4b6ec9f8fb418b75f",
+    "/tmp/kirari-rife-verdict-v3.9Xrwaa/build/src/gpu/vulkan/backend/kirari_backend_vulkan.so": "47829cb4b2f991ae95f63b2d4daa238ca777bf4cbe7c855d2e9896c5da71336a",
+    "/tmp/kirari-rife-verdict-v3.9Xrwaa/build/trtexec-paquet/trtexec": "5dc30d83cddf13cf09d1b3093e1912f2edbed77930bf00a78002f5617f7f49f8",
+    "/tmp/kirari-rife-verdict-v3.9Xrwaa/build/CMakeCache.txt": "24363c4c1ce6659d8078ba2c838492085ad930949e1fa94a2fde6af2eacae74d",
+    "/tmp/kirari-rife-verdict-v3.9Xrwaa/build/compile_commands.json": "fc08699fe10fb614f95766ac60f2fe152528bb607bf4ef7431169d37aa5df6b4"
+  },
+  "test_player_sha256": "23359967318dc9b7f7d265ff153cf933cc0810a556c3ce5f4251dae59e3b586d",
+  "test_module_sha256": "ff5f0f578ed9aa5b211c41f15756f34cbaff320a310deea4b6ec9f8fb418b75f",
+  "test_trtexec_sha256": "5dc30d83cddf13cf09d1b3093e1912f2edbed77930bf00a78002f5617f7f49f8"
+}

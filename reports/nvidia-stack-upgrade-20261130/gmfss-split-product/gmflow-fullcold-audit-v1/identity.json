@@ -1,0 +1,13 @@
+{
+  "model_sha256": "d69a40b565a3bf7041523f045ddc6b53cac724228a68b51211b4a4e2104cef6a",
+  "plan_sha256": "2a9fe9d6bbfe46e8d07fa8baf58236033f2c7793ba095331ad24d6f2b77fea9d",
+  "plan_bytes": 19694508,
+  "prepared_manifest_sha256": "19fdc9fb95e4ad4717451e7919c8e2ceee94185f1c9521261be2aab3cc14d48a",
+  "cases": [
+    "real-ab",
+    "real-bc",
+    "mire-translation",
+    "mire-occlusion"
+  ],
+  "scope": "aucun build ni tuner, garde M3 historique"
+}

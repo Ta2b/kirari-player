@@ -1,0 +1,9 @@
+[
+  "/home/ta2b/.local/share/kirari/backends/tensorrt/11.3.0.99/trtexec",
+  "--loadEngine=/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/lot2-drba-reprise-20261128/profil/.cache/kirari/engines/aji-v3-075dbfc663df22ecc33cf1d7df6006bc2ddfe9a35a4d5560ce2b0171d0f29732.engine",
+  "--loadInputs=/block1/Concat_output_0:/tmp/kirari-drba-b1-tactic.6oSCsd/cases/synthetic1.input.f16",
+  "--warmUp=0",
+  "--duration=0",
+  "--iterations=1",
+  "--dumpRawBindingsToFile"
+]

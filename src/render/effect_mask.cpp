@@ -85,7 +85,10 @@ void EffectMask::reset() {
   ++serial_;
 }
 
-void EffectMask::update(const EffectTiles& tiles) {
+void EffectMask::update(const EffectTiles& tiles, float proof_fraction, std::int64_t shown_span_us) {
+  if (tiles.hold && !tiles.cut && tiles.cols == 0 && tiles.rows == 0 && tiles.effect.empty() &&
+      tiles.sure.empty())
+    return;  // identité prouvée avec la source précédente, même sans grille
   const auto count =
       static_cast<std::size_t>(std::max(tiles.cols, 0)) * static_cast<std::size_t>(std::max(tiles.rows, 0));
   if (count == 0 || tiles.effect.size() != count) {
@@ -118,17 +121,20 @@ void EffectMask::update(const EffectTiles& tiles) {
       ++serial_;
     return;
   }
-  const float rise = effect_step(tiles.span_us, kEffectRiseUs);
-  const float fall = effect_step(tiles.span_us, kEffectFallUs);
+  const std::int64_t span_us = shown_span_us > 0 ? shown_span_us : tiles.span_us;
+  const float rise = effect_step(span_us, kEffectRiseUs);
+  const float fall = effect_step(span_us, kEffectFallUs);
+  const float fraction = std::isfinite(proof_fraction) ? std::clamp(proof_fraction, 0.0F, 1.0F) : 0.0F;
   for (int row = 0; row < rows_; ++row) {
     for (int col = 0; col < cols_; ++col) {
       const std::size_t i = at(col, row, cols_);
       const float own = tiles.effect[i];
       const float near = neighbour_effect(tiles, col, row);
-      // La couche des effets sûrs : vite vers l'effet, lentement hors de lui, d'un coup sur une coupe.
-      const float sure = neighbour_sure(tiles, col, row);
+      // La couche des effets sûrs n'a le droit de monter que sur une preuve actuelle. La montée reste
+      // lissée, mais sans preuve on ôte immédiatement le supplément HDR (pas le grade local).
+      const float sure = neighbour_sure(tiles, col, row) * fraction;
       float& on = sure_level_[i];
-      on = tiles.cut ? sure : on + ((sure - on) * (sure > on ? rise : fall));
+      on = tiles.cut || sure <= on ? sure : on + ((sure - on) * rise);
       float& level = level_[i];
       if (tiles.cut) {
         // Une coupe : le masque du nouveau plan d'un coup ; une tuile qui ne tranche pas repart du neutre.
@@ -152,10 +158,7 @@ void EffectMask::relax(std::int64_t span_us) {
     level += (1.0F - level) * fall;
     if (1.0F - level >= kEffectNeutral) all = false;
   }
-  for (float& on : sure_level_) {
-    on -= on * fall;
-    if (on >= kEffectNeutral) all = false;
-  }
+  std::ranges::fill(sure_level_, 0.0F);
   if (all) {
     reset();
     return;

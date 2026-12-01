@@ -1,0 +1,50 @@
+{
+  "1404": {
+    "kind": "C+G",
+    "pmon_name": "kwin_wayland",
+    "exe": "",
+    "gpu_process_arg": false,
+    "method": "exact-known-pmon-name",
+    "admitted": true
+  },
+  "1454": {
+    "kind": "G",
+    "pmon_name": "plasmashell",
+    "exe": "",
+    "gpu_process_arg": false,
+    "method": "exact-known-pmon-name",
+    "admitted": true
+  },
+  "2530": {
+    "kind": "G",
+    "pmon_name": "polkit-kde-auth",
+    "exe": "",
+    "gpu_process_arg": false,
+    "method": "exact-known-pmon-name",
+    "admitted": true
+  },
+  "2537": {
+    "kind": "G",
+    "pmon_name": "Xwayland",
+    "exe": "",
+    "gpu_process_arg": false,
+    "method": "exact-known-pmon-name",
+    "admitted": true
+  },
+  "1112721": {
+    "kind": "G",
+    "pmon_name": "Codex",
+    "exe": "",
+    "gpu_process_arg": false,
+    "method": "exact-known-pmon-name",
+    "admitted": true
+  },
+  "1559988": {
+    "kind": "G",
+    "pmon_name": "krunner",
+    "exe": "/usr/bin/krunner",
+    "gpu_process_arg": false,
+    "method": "exact-proc-exe-and-argv",
+    "admitted": false
+  }
+}

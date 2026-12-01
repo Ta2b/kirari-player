@@ -1,0 +1,16 @@
+etape	mesures	total_ms	mediane_ms	p95_ms
+GMFSS fusion native 1920×1152	264	5285.485	19.957	22.044
+GMFSS paire native 1920×1152	56	1266.335	22.496	24.748
+GMFSS paire native, A reprise sans copie 1920×1152	222	4382.310	19.566	22.121
+TemporalFix fusionné encodeur 1920×1080	485	65.150	0.129	0.136
+TemporalFix fusionné fenêtre 1920×1080	482	1466.237	3.025	3.846
+entrée de GMFSS	278	33.336	0.091	0.312
+ingestion	485	117.391	0.086	0.625
+mesures de la paire	478	18.057	0.037	0.040
+moteur SPAN FP16 natif 3×1080×1920	720	6643.437	9.218	10.775
+recadrage de RIFE	264	11.705	0.036	0.040
+splatting de GMFSS	264	468.466	1.741	2.320
+écriture du ring	11	2.984	0.247	0.506
+rôle agrandissement	1687	8178.371	3.437	10.344
+rôle interpolation	542	10935.230	19.965	23.167
+rôle mesure	468	10.849	0.020	0.022

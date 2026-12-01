@@ -1,0 +1,201 @@
+{
+  "variant": "slang",
+  "completed": true,
+  "completed_export": true,
+  "export_seconds": 1.5,
+  "written_frames": 47,
+  "written_bytes": 99570495,
+  "route": "export : source-cut.mkv → rendered.mkv ; 3840x2160 à 47.952 i/s · FFV1 4:2:0 10 bits, sans perte du codec · FFV1 (ffv1) ; RIFE ×2 · rife_v4.25 fused · SPAN ×2 · 2x_AnimeJaNai_HD_V3.1_Balanced_SPANF3_b8f64_unshuffle_fp16 FP16 · vulkan · 1920x1080 → 3840x2160",
+  "tfix_counts": [
+    24,
+    6,
+    24
+  ],
+  "rife_counts": [
+    23,
+    11,
+    1,
+    11
+  ],
+  "model_gpu_stages": {
+    "tfix_encode": {
+      "samples": 24,
+      "total_ms": 22.547584,
+      "p50_ms": 0.589952,
+      "p95_ms": 1.608096
+    },
+    "tfix_window": {
+      "samples": 24,
+      "total_ms": 228.269887,
+      "p50_ms": 9.513632,
+      "p95_ms": 13.778048
+    },
+    "span": {
+      "samples": 24,
+      "total_ms": 687.167332,
+      "p50_ms": 28.778736,
+      "p95_ms": 29.859232
+    },
+    "rife": {
+      "samples": 11,
+      "total_ms": 204.44035,
+      "p50_ms": 18.875551,
+      "p95_ms": 20.447264
+    }
+  },
+  "gpu_model_service_sum_ms": 1142.425153,
+  "all_stage_times": {
+    "ingestion": {
+      "samples": 24,
+      "total_ms": 12.739648,
+      "p50_ms": 0.111984,
+      "p95_ms": 1.720032
+    },
+    "TFix export encode": {
+      "samples": 24,
+      "total_ms": 22.547584,
+      "p50_ms": 0.589952,
+      "p95_ms": 1.608096
+    },
+    "TFix export fenêtre": {
+      "samples": 24,
+      "total_ms": 228.269887,
+      "p50_ms": 9.513632,
+      "p95_ms": 13.778048
+    },
+    "analyse de l'image": {
+      "samples": 24,
+      "total_ms": 2.930176,
+      "p50_ms": 0.0744,
+      "p95_ms": 0.210464
+    },
+    "mesures de la paire": {
+      "samples": 33,
+      "total_ms": 6.525248,
+      "p50_ms": 0.193632,
+      "p95_ms": 0.286848
+    },
+    "rôle agrandissement": {
+      "samples": 24,
+      "total_ms": 687.367582,
+      "p50_ms": 28.786032,
+      "p95_ms": 29.868
+    },
+    "moteur 3×1080×1920": {
+      "samples": 24,
+      "total_ms": 687.167332,
+      "p50_ms": 28.778736,
+      "p95_ms": 29.859232
+    },
+    "écriture du ring": {
+      "samples": 35,
+      "total_ms": 9.717248,
+      "p50_ms": 0.268928,
+      "p95_ms": 0.531328
+    },
+    "réduction Area": {
+      "samples": 1,
+      "total_ms": 0.260704,
+      "p50_ms": 0.260704,
+      "p95_ms": 0.260704
+    },
+    "entrée de RIFE": {
+      "samples": 11,
+      "total_ms": 3.521184,
+      "p50_ms": 0.326496,
+      "p95_ms": 0.392896
+    },
+    "rôle interpolation": {
+      "samples": 11,
+      "total_ms": 204.60784,
+      "p50_ms": 18.884224,
+      "p95_ms": 20.455551
+    },
+    "moteur RIFE fusionné 1920×1088": {
+      "samples": 11,
+      "total_ms": 204.44035,
+      "p50_ms": 18.875551,
+      "p95_ms": 20.447264
+    },
+    "recadrage de RIFE": {
+      "samples": 11,
+      "total_ms": 0.48768,
+      "p50_ms": 0.04192,
+      "p95_ms": 0.068736
+    }
+  },
+  "model_counts": {
+    "tfix_encode": 24,
+    "tfix_window": 24,
+    "span": 24,
+    "rife": 11
+  },
+  "gpu_total_scope": "sum of four non-duplicate model-role GPU timestamp intervals; not whole-device union, lanes/codec/render may overlap; wall export separate",
+  "video": {
+    "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/portable-full-export-v1/slang/rendered.mkv",
+    "sha256": "5d8e39994d67de502c64311e220985decd49a93ec3d74e8308d483610e21136f",
+    "bytes": 99570495,
+    "frames": 47,
+    "format": {
+      "codec_name": "ffv1",
+      "width": 3840,
+      "height": 2160,
+      "pix_fmt": "yuv420p10le",
+      "time_base": "1/1000"
+    },
+    "pts": [
+      0,
+      21,
+      42,
+      63,
+      83,
+      104,
+      125,
+      146,
+      167,
+      188,
+      209,
+      230,
+      250,
+      271,
+      292,
+      313,
+      334,
+      355,
+      375,
+      396,
+      417,
+      438,
+      459,
+      480,
+      501,
+      522,
+      542,
+      563,
+      584,
+      605,
+      626,
+      647,
+      667,
+      688,
+      709,
+      730,
+      751,
+      772,
+      792,
+      813,
+      834,
+      855,
+      876,
+      897,
+      918,
+      939,
+      959
+    ],
+    "framemd5_sha256": "788f20057d69bb51da711240d2c53eee047306ebef1485a8e654af220332bb81",
+    "ffprobe_sha256": "f7f5459191365bd14b77fe6436b51c63fa28f35d3e6698697182291d2bfc1727",
+    "mechanical_video_guard": true
+  },
+  "cache_unchanged": true,
+  "exclusive_bytes": 446521344
+}

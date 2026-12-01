@@ -1,0 +1,85 @@
+--- a/final_common.glsl
++++ b/final_common.glsl
+@@ -13,7 +13,7 @@
+     uint i=r*s.v[38]+c*net_plane()+p;
+     return unpackHalf2x16(rgb.v[i/2u])[i%2u];
+ }
+-float round_half(float v){return unpackHalf2x16(hcode(v)).x;}
++#include "round_half_bits.glsl"
+ float last_at(uint k,uint c,uint x,uint y){
+     uint lw=width(2u),lh=height(2u),yw=s.v[18],yh=s.v[21],yp=yw*yh;
+     Axis ax=axis(x,yw,lw),ay=axis(y,yh,lh);
+--- a/final_probe.cpp
++++ b/final_probe.cpp
+@@ -1,6 +1,6 @@
+ // Confiance et mélange TemporalFix, prototype hors production.
+-#include "../../../../src/gpu/slang/network.h"
+-#include "../../../../src/kernels/spec/tfix_fused.h"
++#include "gpu/slang/network.h"
++#include "kernels/spec/tfix_fused.h"
+ 
+ namespace {
+ using namespace c64;
+@@ -61,7 +61,9 @@
+   Bytes actual(ref.size());net.execute_host(input,actual);
+   std::size_t bad=0,different=0;int max_ulp=0;
+   for(std::size_t i=0;i<ref.size()/2;++i){
+-    const auto want=code(ref,i),got=code(actual,i);if(want==got)continue;++different;
++    const auto want=code(ref,i),got=code(actual,i);if(want==got)continue;
++    if(different<16)std::cout<<"different_code\t"<<i<<"\t"<<want<<"\t"<<got<<'\n';
++    ++different;
+     const bool color=i>=c.s[36]||(c.half&&i>=c.s[35]&&i<c.s[35]+3*c.w*c.h);
+     if(c.conf||test!="motion"||!color||!finite(want)||!finite(got)){++bad;continue;}
+     const int ulp=std::abs(rank(want)-rank(got));max_ulp=std::max(max_ulp,ulp);if(ulp>1)++bad;
+--- /dev/null
++++ b/round_half_bits.glsl
+@@ -0,0 +1,24 @@
++// IEEE binary32 -> binary16 RNE -> binary32, frontière explicite sans pack/unpack
++// que le pilote peut contracter en identité. La même source est compilée en C++
++// pour le test exhaustif CPU avec les intrinsics bit-cast équivalents.
++float round_half(float v){
++    uint b=floatBitsToUint(v),sign=b&0x80000000u,m=b&0x7fffffffu;
++    uint e=m>>23u;
++    // Classe/sign des non-finis conservées ; NaN quiet canonique (payload non contractuel).
++    if(e==255u)return uintBitsToFloat(sign|((m&0x007fffffu)!=0u?0x7fc00000u:0x7f800000u));
++    // Normaux binary16 : supprimer 13 bits avec arrondissement tie-to-even et carry.
++    if(e>=113u){
++        if(e>142u)return uintBitsToFloat(sign|0x7f800000u);
++        uint q=(m+0x00000fffu+((m>>13u)&1u))&0xffffe000u;
++        return uintBitsToFloat(sign|(q>=0x47800000u?0x7f800000u:q));
++    }
++    // Sous la demi-ULP minimale binary16 : zéro signé. exp=102 inclut le tie 2^-25.
++    if(e<102u)return uintBitsToFloat(sign);
++    uint sig=(m&0x007fffffu)|0x00800000u,shift=126u-e;
++    uint q=sig>>shift,rem=sig&((1u<<shift)-1u),mid=1u<<(shift-1u);
++    if(rem>mid||(rem==mid&&(q&1u)!=0u))++q;
++    if(q==0u)return uintBitsToFloat(sign);
++    // q * 2^-24 représenté exactement en binary32, y compris q=1024 (min normal).
++    int lead=findMSB(q);
++    return uintBitsToFloat(sign|(uint(lead+103)<<23u)|((q<<(23u-uint(lead)))&0x007fffffu));
++}
+--- /dev/null
++++ b/rne_host.cpp
+@@ -0,0 +1,22 @@
++// Test CPU de la source GLSL exacte, intrinsics bit-cast remplacés par C++ standard.
++#include <bit>
++#include <cstdint>
++#include <iostream>
++#include <limits>
++
++using uint=std::uint32_t;
++static_assert(sizeof(float)==4&&std::numeric_limits<float>::is_iec559);
++static_assert(std::endian::native==std::endian::little);
++uint floatBitsToUint(float x){return std::bit_cast<uint>(x);}
++float uintBitsToFloat(uint x){return std::bit_cast<float>(x);}
++int findMSB(uint x){return 31-std::countl_zero(x);}
++#include "round_half_bits.glsl"
++
++int main(){
++    uint b;
++    while(std::cin.read(reinterpret_cast<char*>(&b),sizeof(b))){
++        const uint out=floatBitsToUint(round_half(uintBitsToFloat(b)));
++        std::cout.write(reinterpret_cast<const char*>(&out),sizeof(out));
++    }
++    return std::cin.eof()&&std::cin.gcount()==0&&std::cout.good()?0:1;
++}

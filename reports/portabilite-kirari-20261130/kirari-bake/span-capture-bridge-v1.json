@@ -1,0 +1,2277 @@
+{
+  "schema": 1,
+  "model_sha256": "b308e93c3dda3c4f9f968295b2b7b8d1c0583a711bca53a08d51134d9d1cbd5c",
+  "cuda": {
+    "graph": 3,
+    "trace_sha256": "561005ab1699ecc4495e75cab03b37ed5b33b959cd57b4323867188d4aec7c91",
+    "recipe_sha256": "b5a7a8878ca04cd16387da9423be98d4cf0aa52ae953cec573a9cc1dd69d8455",
+    "node_order": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11,
+      12,
+      13,
+      14,
+      15,
+      16,
+      17,
+      18,
+      19,
+      20,
+      21,
+      22,
+      23,
+      24,
+      25,
+      26,
+      27,
+      28,
+      29,
+      30,
+      31,
+      32,
+      33,
+      34,
+      35,
+      36,
+      37,
+      38,
+      39,
+      40,
+      41,
+      42,
+      43,
+      44,
+      45,
+      46,
+      47,
+      48,
+      49,
+      50,
+      51,
+      52,
+      53,
+      54,
+      55,
+      56,
+      57,
+      58,
+      59,
+      60,
+      61,
+      62,
+      63,
+      64,
+      65,
+      66,
+      67,
+      68,
+      69,
+      70,
+      71,
+      72,
+      73,
+      74,
+      75,
+      76,
+      77,
+      78,
+      79,
+      80,
+      81,
+      82,
+      83,
+      84,
+      85,
+      86,
+      87,
+      88,
+      89,
+      90,
+      91,
+      92,
+      93,
+      94,
+      95,
+      96,
+      97,
+      98,
+      99,
+      100,
+      101,
+      102,
+      103,
+      104,
+      105,
+      106,
+      107,
+      108,
+      109,
+      110,
+      111,
+      112,
+      113,
+      114,
+      115,
+      116,
+      117,
+      118,
+      119,
+      120,
+      121,
+      122,
+      123,
+      124
+    ],
+    "nodes": [
+      {
+        "id": 0,
+        "op": "conv_1",
+        "wave": 0,
+        "block": null,
+        "rows": [
+          0,
+          128
+        ],
+        "reads": [
+          "input"
+        ],
+        "writes": [
+          "S0"
+        ]
+      },
+      {
+        "id": 1,
+        "op": "c1_relu",
+        "wave": 0,
+        "block": 1,
+        "rows": [
+          0,
+          126
+        ],
+        "reads": [
+          "S0"
+        ],
+        "writes": [
+          "T1"
+        ]
+      },
+      {
+        "id": 2,
+        "op": "c2_relu",
+        "wave": 0,
+        "block": 1,
+        "rows": [
+          0,
+          124
+        ],
+        "reads": [
+          "T1"
+        ],
+        "writes": [
+          "T2"
+        ]
+      },
+      {
+        "id": 3,
+        "op": "c3_gate",
+        "wave": 0,
+        "block": 1,
+        "rows": [
+          0,
+          122
+        ],
+        "reads": [
+          "T2",
+          "S0"
+        ],
+        "writes": [
+          "K1"
+        ]
+      },
+      {
+        "id": 4,
+        "op": "c1_relu",
+        "wave": 0,
+        "block": 2,
+        "rows": [
+          0,
+          120
+        ],
+        "reads": [
+          "K1"
+        ],
+        "writes": [
+          "T1"
+        ]
+      },
+      {
+        "id": 5,
+        "op": "c2_relu",
+        "wave": 0,
+        "block": 2,
+        "rows": [
+          0,
+          118
+        ],
+        "reads": [
+          "T1"
+        ],
+        "writes": [
+          "T2"
+        ]
+      },
+      {
+        "id": 6,
+        "op": "c3_gate",
+        "wave": 0,
+        "block": 2,
+        "rows": [
+          0,
+          116
+        ],
+        "reads": [
+          "T2",
+          "K1"
+        ],
+        "writes": [
+          "X0"
+        ]
+      },
+      {
+        "id": 7,
+        "op": "c1_relu",
+        "wave": 0,
+        "block": 3,
+        "rows": [
+          0,
+          114
+        ],
+        "reads": [
+          "X0"
+        ],
+        "writes": [
+          "T1"
+        ]
+      },
+      {
+        "id": 8,
+        "op": "c2_relu",
+        "wave": 0,
+        "block": 3,
+        "rows": [
+          0,
+          112
+        ],
+        "reads": [
+          "T1"
+        ],
+        "writes": [
+          "T2"
+        ]
+      },
+      {
+        "id": 9,
+        "op": "c3_gate",
+        "wave": 0,
+        "block": 3,
+        "rows": [
+          0,
+          110
+        ],
+        "reads": [
+          "T2",
+          "X0"
+        ],
+        "writes": [
+          "X1"
+        ]
+      },
+      {
+        "id": 10,
+        "op": "c1_relu",
+        "wave": 0,
+        "block": 4,
+        "rows": [
+          0,
+          108
+        ],
+        "reads": [
+          "X1"
+        ],
+        "writes": [
+          "T1"
+        ]
+      },
+      {
+        "id": 11,
+        "op": "c2_relu",
+        "wave": 0,
+        "block": 4,
+        "rows": [
+          0,
+          106
+        ],
+        "reads": [
+          "T1"
+        ],
+        "writes": [
+          "T2"
+        ]
+      },
+      {
+        "id": 12,
+        "op": "c3_gate",
+        "wave": 0,
+        "block": 4,
+        "rows": [
+          0,
+          104
+        ],
+        "reads": [
+          "T2",
+          "X1"
+        ],
+        "writes": [
+          "X0"
+        ]
+      },
+      {
+        "id": 13,
+        "op": "c1_relu",
+        "wave": 0,
+        "block": 5,
+        "rows": [
+          0,
+          102
+        ],
+        "reads": [
+          "X0"
+        ],
+        "writes": [
+          "T1"
+        ]
+      },
+      {
+        "id": 14,
+        "op": "c2_relu",
+        "wave": 0,
+        "block": 5,
+        "rows": [
+          0,
+          100
+        ],
+        "reads": [
+          "T1"
+        ],
+        "writes": [
+          "T2"
+        ]
+      },
+      {
+        "id": 15,
+        "op": "c3_gate",
+        "wave": 0,
+        "block": 5,
+        "rows": [
+          0,
+          98
+        ],
+        "reads": [
+          "T2",
+          "X0"
+        ],
+        "writes": [
+          "X1"
+        ]
+      },
+      {
+        "id": 16,
+        "op": "c1_relu",
+        "wave": 0,
+        "block": 6,
+        "rows": [
+          0,
+          96
+        ],
+        "reads": [
+          "X1"
+        ],
+        "writes": [
+          "T1"
+        ]
+      },
+      {
+        "id": 17,
+        "op": "c2_relu",
+        "wave": 0,
+        "block": 6,
+        "rows": [
+          0,
+          94
+        ],
+        "reads": [
+          "T1"
+        ],
+        "writes": [
+          "T2"
+        ]
+      },
+      {
+        "id": 18,
+        "op": "c3_gate",
+        "wave": 0,
+        "block": 6,
+        "rows": [
+          0,
+          92
+        ],
+        "reads": [
+          "T2",
+          "X1"
+        ],
+        "writes": [
+          "X0"
+        ]
+      },
+      {
+        "id": 19,
+        "op": "c1_relu",
+        "wave": 0,
+        "block": 7,
+        "rows": [
+          0,
+          90
+        ],
+        "reads": [
+          "X0"
+        ],
+        "writes": [
+          "T1"
+        ]
+      },
+      {
+        "id": 20,
+        "op": "c2_relu",
+        "wave": 0,
+        "block": 7,
+        "rows": [
+          0,
+          88
+        ],
+        "reads": [
+          "T1"
+        ],
+        "writes": [
+          "T2"
+        ]
+      },
+      {
+        "id": 21,
+        "op": "c3_gate",
+        "wave": 0,
+        "block": 7,
+        "rows": [
+          0,
+          86
+        ],
+        "reads": [
+          "T2",
+          "X0"
+        ],
+        "writes": [
+          "X1"
+        ]
+      },
+      {
+        "id": 22,
+        "op": "c1_relu",
+        "wave": 0,
+        "block": 8,
+        "rows": [
+          0,
+          84
+        ],
+        "reads": [
+          "X1"
+        ],
+        "writes": [
+          "T1"
+        ]
+      },
+      {
+        "id": 23,
+        "op": "c2_relu",
+        "wave": 0,
+        "block": 8,
+        "rows": [
+          0,
+          82
+        ],
+        "reads": [
+          "T1"
+        ],
+        "writes": [
+          "T2"
+        ]
+      },
+      {
+        "id": 24,
+        "op": "c3_gate_cat",
+        "wave": 0,
+        "block": 8,
+        "rows": [
+          0,
+          80
+        ],
+        "reads": [
+          "T2",
+          "X1",
+          "S0",
+          "K1",
+          "T1"
+        ],
+        "writes": [
+          "S0"
+        ]
+      },
+      {
+        "id": 25,
+        "op": "conv_1",
+        "wave": 1,
+        "block": null,
+        "rows": [
+          128,
+          256
+        ],
+        "reads": [
+          "input"
+        ],
+        "writes": [
+          "S0"
+        ]
+      },
+      {
+        "id": 26,
+        "op": "c1_relu",
+        "wave": 1,
+        "block": 1,
+        "rows": [
+          126,
+          254
+        ],
+        "reads": [
+          "S0"
+        ],
+        "writes": [
+          "T1"
+        ]
+      },
+      {
+        "id": 27,
+        "op": "c2_relu",
+        "wave": 1,
+        "block": 1,
+        "rows": [
+          124,
+          252
+        ],
+        "reads": [
+          "T1"
+        ],
+        "writes": [
+          "T2"
+        ]
+      },
+      {
+        "id": 28,
+        "op": "c3_gate",
+        "wave": 1,
+        "block": 1,
+        "rows": [
+          122,
+          250
+        ],
+        "reads": [
+          "T2",
+          "S0"
+        ],
+        "writes": [
+          "K1"
+        ]
+      },
+      {
+        "id": 29,
+        "op": "c1_relu",
+        "wave": 1,
+        "block": 2,
+        "rows": [
+          120,
+          248
+        ],
+        "reads": [
+          "K1"
+        ],
+        "writes": [
+          "T1"
+        ]
+      },
+      {
+        "id": 30,
+        "op": "c2_relu",
+        "wave": 1,
+        "block": 2,
+        "rows": [
+          118,
+          246
+        ],
+        "reads": [
+          "T1"
+        ],
+        "writes": [
+          "T2"
+        ]
+      },
+      {
+        "id": 31,
+        "op": "c3_gate",
+        "wave": 1,
+        "block": 2,
+        "rows": [
+          116,
+          244
+        ],
+        "reads": [
+          "T2",
+          "K1"
+        ],
+        "writes": [
+          "X0"
+        ]
+      },
+      {
+        "id": 32,
+        "op": "c1_relu",
+        "wave": 1,
+        "block": 3,
+        "rows": [
+          114,
+          242
+        ],
+        "reads": [
+          "X0"
+        ],
+        "writes": [
+          "T1"
+        ]
+      },
+      {
+        "id": 33,
+        "op": "c2_relu",
+        "wave": 1,
+        "block": 3,
+        "rows": [
+          112,
+          240
+        ],
+        "reads": [
+          "T1"
+        ],
+        "writes": [
+          "T2"
+        ]
+      },
+      {
+        "id": 34,
+        "op": "c3_gate",
+        "wave": 1,
+        "block": 3,
+        "rows": [
+          110,
+          238
+        ],
+        "reads": [
+          "T2",
+          "X0"
+        ],
+        "writes": [
+          "X1"
+        ]
+      },
+      {
+        "id": 35,
+        "op": "c1_relu",
+        "wave": 1,
+        "block": 4,
+        "rows": [
+          108,
+          236
+        ],
+        "reads": [
+          "X1"
+        ],
+        "writes": [
+          "T1"
+        ]
+      },
+      {
+        "id": 36,
+        "op": "c2_relu",
+        "wave": 1,
+        "block": 4,
+        "rows": [
+          106,
+          234
+        ],
+        "reads": [
+          "T1"
+        ],
+        "writes": [
+          "T2"
+        ]
+      },
+      {
+        "id": 37,
+        "op": "c3_gate",
+        "wave": 1,
+        "block": 4,
+        "rows": [
+          104,
+          232
+        ],
+        "reads": [
+          "T2",
+          "X1"
+        ],
+        "writes": [
+          "X0"
+        ]
+      },
+      {
+        "id": 38,
+        "op": "c1_relu",
+        "wave": 1,
+        "block": 5,
+        "rows": [
+          102,
+          230
+        ],
+        "reads": [
+          "X0"
+        ],
+        "writes": [
+          "T1"
+        ]
+      },
+      {
+        "id": 39,
+        "op": "c2_relu",
+        "wave": 1,
+        "block": 5,
+        "rows": [
+          100,
+          228
+        ],
+        "reads": [
+          "T1"
+        ],
+        "writes": [
+          "T2"
+        ]
+      },
+      {
+        "id": 40,
+        "op": "c3_gate",
+        "wave": 1,
+        "block": 5,
+        "rows": [
+          98,
+          226
+        ],
+        "reads": [
+          "T2",
+          "X0"
+        ],
+        "writes": [
+          "X1"
+        ]
+      },
+      {
+        "id": 41,
+        "op": "c1_relu",
+        "wave": 1,
+        "block": 6,
+        "rows": [
+          96,
+          224
+        ],
+        "reads": [
+          "X1"
+        ],
+        "writes": [
+          "T1"
+        ]
+      },
+      {
+        "id": 42,
+        "op": "c2_relu",
+        "wave": 1,
+        "block": 6,
+        "rows": [
+          94,
+          222
+        ],
+        "reads": [
+          "T1"
+        ],
+        "writes": [
+          "T2"
+        ]
+      },
+      {
+        "id": 43,
+        "op": "c3_gate",
+        "wave": 1,
+        "block": 6,
+        "rows": [
+          92,
+          220
+        ],
+        "reads": [
+          "T2",
+          "X1"
+        ],
+        "writes": [
+          "X0"
+        ]
+      },
+      {
+        "id": 44,
+        "op": "c1_relu",
+        "wave": 1,
+        "block": 7,
+        "rows": [
+          90,
+          218
+        ],
+        "reads": [
+          "X0"
+        ],
+        "writes": [
+          "T1"
+        ]
+      },
+      {
+        "id": 45,
+        "op": "c2_relu",
+        "wave": 1,
+        "block": 7,
+        "rows": [
+          88,
+          216
+        ],
+        "reads": [
+          "T1"
+        ],
+        "writes": [
+          "T2"
+        ]
+      },
+      {
+        "id": 46,
+        "op": "c3_gate",
+        "wave": 1,
+        "block": 7,
+        "rows": [
+          86,
+          214
+        ],
+        "reads": [
+          "T2",
+          "X0"
+        ],
+        "writes": [
+          "X1"
+        ]
+      },
+      {
+        "id": 47,
+        "op": "c1_relu",
+        "wave": 1,
+        "block": 8,
+        "rows": [
+          84,
+          212
+        ],
+        "reads": [
+          "X1"
+        ],
+        "writes": [
+          "T1"
+        ]
+      },
+      {
+        "id": 48,
+        "op": "c2_relu",
+        "wave": 1,
+        "block": 8,
+        "rows": [
+          82,
+          210
+        ],
+        "reads": [
+          "T1"
+        ],
+        "writes": [
+          "T2"
+        ]
+      },
+      {
+        "id": 49,
+        "op": "c3_gate_cat",
+        "wave": 1,
+        "block": 8,
+        "rows": [
+          80,
+          208
+        ],
+        "reads": [
+          "T2",
+          "X1",
+          "S0",
+          "K1",
+          "T1"
+        ],
+        "writes": [
+          "S0"
+        ]
+      },
+      {
+        "id": 50,
+        "op": "conv_1",
+        "wave": 2,
+        "block": null,
+        "rows": [
+          256,
+          384
+        ],
+        "reads": [
+          "input"
+        ],
+        "writes": [
+          "S0"
+        ]
+      },
+      {
+        "id": 51,
+        "op": "c1_relu",
+        "wave": 2,
+        "block": 1,
+        "rows": [
+          254,
+          382
+        ],
+        "reads": [
+          "S0"
+        ],
+        "writes": [
+          "T1"
+        ]
+      },
+      {
+        "id": 52,
+        "op": "c2_relu",
+        "wave": 2,
+        "block": 1,
+        "rows": [
+          252,
+          380
+        ],
+        "reads": [
+          "T1"
+        ],
+        "writes": [
+          "T2"
+        ]
+      },
+      {
+        "id": 53,
+        "op": "c3_gate",
+        "wave": 2,
+        "block": 1,
+        "rows": [
+          250,
+          378
+        ],
+        "reads": [
+          "T2",
+          "S0"
+        ],
+        "writes": [
+          "K1"
+        ]
+      },
+      {
+        "id": 54,
+        "op": "c1_relu",
+        "wave": 2,
+        "block": 2,
+        "rows": [
+          248,
+          376
+        ],
+        "reads": [
+          "K1"
+        ],
+        "writes": [
+          "T1"
+        ]
+      },
+      {
+        "id": 55,
+        "op": "c2_relu",
+        "wave": 2,
+        "block": 2,
+        "rows": [
+          246,
+          374
+        ],
+        "reads": [
+          "T1"
+        ],
+        "writes": [
+          "T2"
+        ]
+      },
+      {
+        "id": 56,
+        "op": "c3_gate",
+        "wave": 2,
+        "block": 2,
+        "rows": [
+          244,
+          372
+        ],
+        "reads": [
+          "T2",
+          "K1"
+        ],
+        "writes": [
+          "X0"
+        ]
+      },
+      {
+        "id": 57,
+        "op": "c1_relu",
+        "wave": 2,
+        "block": 3,
+        "rows": [
+          242,
+          370
+        ],
+        "reads": [
+          "X0"
+        ],
+        "writes": [
+          "T1"
+        ]
+      },
+      {
+        "id": 58,
+        "op": "c2_relu",
+        "wave": 2,
+        "block": 3,
+        "rows": [
+          240,
+          368
+        ],
+        "reads": [
+          "T1"
+        ],
+        "writes": [
+          "T2"
+        ]
+      },
+      {
+        "id": 59,
+        "op": "c3_gate",
+        "wave": 2,
+        "block": 3,
+        "rows": [
+          238,
+          366
+        ],
+        "reads": [
+          "T2",
+          "X0"
+        ],
+        "writes": [
+          "X1"
+        ]
+      },
+      {
+        "id": 60,
+        "op": "c1_relu",
+        "wave": 2,
+        "block": 4,
+        "rows": [
+          236,
+          364
+        ],
+        "reads": [
+          "X1"
+        ],
+        "writes": [
+          "T1"
+        ]
+      },
+      {
+        "id": 61,
+        "op": "c2_relu",
+        "wave": 2,
+        "block": 4,
+        "rows": [
+          234,
+          362
+        ],
+        "reads": [
+          "T1"
+        ],
+        "writes": [
+          "T2"
+        ]
+      },
+      {
+        "id": 62,
+        "op": "c3_gate",
+        "wave": 2,
+        "block": 4,
+        "rows": [
+          232,
+          360
+        ],
+        "reads": [
+          "T2",
+          "X1"
+        ],
+        "writes": [
+          "X0"
+        ]
+      },
+      {
+        "id": 63,
+        "op": "c1_relu",
+        "wave": 2,
+        "block": 5,
+        "rows": [
+          230,
+          358
+        ],
+        "reads": [
+          "X0"
+        ],
+        "writes": [
+          "T1"
+        ]
+      },
+      {
+        "id": 64,
+        "op": "c2_relu",
+        "wave": 2,
+        "block": 5,
+        "rows": [
+          228,
+          356
+        ],
+        "reads": [
+          "T1"
+        ],
+        "writes": [
+          "T2"
+        ]
+      },
+      {
+        "id": 65,
+        "op": "c3_gate",
+        "wave": 2,
+        "block": 5,
+        "rows": [
+          226,
+          354
+        ],
+        "reads": [
+          "T2",
+          "X0"
+        ],
+        "writes": [
+          "X1"
+        ]
+      },
+      {
+        "id": 66,
+        "op": "c1_relu",
+        "wave": 2,
+        "block": 6,
+        "rows": [
+          224,
+          352
+        ],
+        "reads": [
+          "X1"
+        ],
+        "writes": [
+          "T1"
+        ]
+      },
+      {
+        "id": 67,
+        "op": "c2_relu",
+        "wave": 2,
+        "block": 6,
+        "rows": [
+          222,
+          350
+        ],
+        "reads": [
+          "T1"
+        ],
+        "writes": [
+          "T2"
+        ]
+      },
+      {
+        "id": 68,
+        "op": "c3_gate",
+        "wave": 2,
+        "block": 6,
+        "rows": [
+          220,
+          348
+        ],
+        "reads": [
+          "T2",
+          "X1"
+        ],
+        "writes": [
+          "X0"
+        ]
+      },
+      {
+        "id": 69,
+        "op": "c1_relu",
+        "wave": 2,
+        "block": 7,
+        "rows": [
+          218,
+          346
+        ],
+        "reads": [
+          "X0"
+        ],
+        "writes": [
+          "T1"
+        ]
+      },
+      {
+        "id": 70,
+        "op": "c2_relu",
+        "wave": 2,
+        "block": 7,
+        "rows": [
+          216,
+          344
+        ],
+        "reads": [
+          "T1"
+        ],
+        "writes": [
+          "T2"
+        ]
+      },
+      {
+        "id": 71,
+        "op": "c3_gate",
+        "wave": 2,
+        "block": 7,
+        "rows": [
+          214,
+          342
+        ],
+        "reads": [
+          "T2",
+          "X0"
+        ],
+        "writes": [
+          "X1"
+        ]
+      },
+      {
+        "id": 72,
+        "op": "c1_relu",
+        "wave": 2,
+        "block": 8,
+        "rows": [
+          212,
+          340
+        ],
+        "reads": [
+          "X1"
+        ],
+        "writes": [
+          "T1"
+        ]
+      },
+      {
+        "id": 73,
+        "op": "c2_relu",
+        "wave": 2,
+        "block": 8,
+        "rows": [
+          210,
+          338
+        ],
+        "reads": [
+          "T1"
+        ],
+        "writes": [
+          "T2"
+        ]
+      },
+      {
+        "id": 74,
+        "op": "c3_gate_cat",
+        "wave": 2,
+        "block": 8,
+        "rows": [
+          208,
+          336
+        ],
+        "reads": [
+          "T2",
+          "X1",
+          "S0",
+          "K1",
+          "T1"
+        ],
+        "writes": [
+          "S0"
+        ]
+      },
+      {
+        "id": 75,
+        "op": "conv_1",
+        "wave": 3,
+        "block": null,
+        "rows": [
+          384,
+          512
+        ],
+        "reads": [
+          "input"
+        ],
+        "writes": [
+          "S0"
+        ]
+      },
+      {
+        "id": 76,
+        "op": "c1_relu",
+        "wave": 3,
+        "block": 1,
+        "rows": [
+          382,
+          510
+        ],
+        "reads": [
+          "S0"
+        ],
+        "writes": [
+          "T1"
+        ]
+      },
+      {
+        "id": 77,
+        "op": "c2_relu",
+        "wave": 3,
+        "block": 1,
+        "rows": [
+          380,
+          508
+        ],
+        "reads": [
+          "T1"
+        ],
+        "writes": [
+          "T2"
+        ]
+      },
+      {
+        "id": 78,
+        "op": "c3_gate",
+        "wave": 3,
+        "block": 1,
+        "rows": [
+          378,
+          506
+        ],
+        "reads": [
+          "T2",
+          "S0"
+        ],
+        "writes": [
+          "K1"
+        ]
+      },
+      {
+        "id": 79,
+        "op": "c1_relu",
+        "wave": 3,
+        "block": 2,
+        "rows": [
+          376,
+          504
+        ],
+        "reads": [
+          "K1"
+        ],
+        "writes": [
+          "T1"
+        ]
+      },
+      {
+        "id": 80,
+        "op": "c2_relu",
+        "wave": 3,
+        "block": 2,
+        "rows": [
+          374,
+          502
+        ],
+        "reads": [
+          "T1"
+        ],
+        "writes": [
+          "T2"
+        ]
+      },
+      {
+        "id": 81,
+        "op": "c3_gate",
+        "wave": 3,
+        "block": 2,
+        "rows": [
+          372,
+          500
+        ],
+        "reads": [
+          "T2",
+          "K1"
+        ],
+        "writes": [
+          "X0"
+        ]
+      },
+      {
+        "id": 82,
+        "op": "c1_relu",
+        "wave": 3,
+        "block": 3,
+        "rows": [
+          370,
+          498
+        ],
+        "reads": [
+          "X0"
+        ],
+        "writes": [
+          "T1"
+        ]
+      },
+      {
+        "id": 83,
+        "op": "c2_relu",
+        "wave": 3,
+        "block": 3,
+        "rows": [
+          368,
+          496
+        ],
+        "reads": [
+          "T1"
+        ],
+        "writes": [
+          "T2"
+        ]
+      },
+      {
+        "id": 84,
+        "op": "c3_gate",
+        "wave": 3,
+        "block": 3,
+        "rows": [
+          366,
+          494
+        ],
+        "reads": [
+          "T2",
+          "X0"
+        ],
+        "writes": [
+          "X1"
+        ]
+      },
+      {
+        "id": 85,
+        "op": "c1_relu",
+        "wave": 3,
+        "block": 4,
+        "rows": [
+          364,
+          492
+        ],
+        "reads": [
+          "X1"
+        ],
+        "writes": [
+          "T1"
+        ]
+      },
+      {
+        "id": 86,
+        "op": "c2_relu",
+        "wave": 3,
+        "block": 4,
+        "rows": [
+          362,
+          490
+        ],
+        "reads": [
+          "T1"
+        ],
+        "writes": [
+          "T2"
+        ]
+      },
+      {
+        "id": 87,
+        "op": "c3_gate",
+        "wave": 3,
+        "block": 4,
+        "rows": [
+          360,
+          488
+        ],
+        "reads": [
+          "T2",
+          "X1"
+        ],
+        "writes": [
+          "X0"
+        ]
+      },
+      {
+        "id": 88,
+        "op": "c1_relu",
+        "wave": 3,
+        "block": 5,
+        "rows": [
+          358,
+          486
+        ],
+        "reads": [
+          "X0"
+        ],
+        "writes": [
+          "T1"
+        ]
+      },
+      {
+        "id": 89,
+        "op": "c2_relu",
+        "wave": 3,
+        "block": 5,
+        "rows": [
+          356,
+          484
+        ],
+        "reads": [
+          "T1"
+        ],
+        "writes": [
+          "T2"
+        ]
+      },
+      {
+        "id": 90,
+        "op": "c3_gate",
+        "wave": 3,
+        "block": 5,
+        "rows": [
+          354,
+          482
+        ],
+        "reads": [
+          "T2",
+          "X0"
+        ],
+        "writes": [
+          "X1"
+        ]
+      },
+      {
+        "id": 91,
+        "op": "c1_relu",
+        "wave": 3,
+        "block": 6,
+        "rows": [
+          352,
+          480
+        ],
+        "reads": [
+          "X1"
+        ],
+        "writes": [
+          "T1"
+        ]
+      },
+      {
+        "id": 92,
+        "op": "c2_relu",
+        "wave": 3,
+        "block": 6,
+        "rows": [
+          350,
+          478
+        ],
+        "reads": [
+          "T1"
+        ],
+        "writes": [
+          "T2"
+        ]
+      },
+      {
+        "id": 93,
+        "op": "c3_gate",
+        "wave": 3,
+        "block": 6,
+        "rows": [
+          348,
+          476
+        ],
+        "reads": [
+          "T2",
+          "X1"
+        ],
+        "writes": [
+          "X0"
+        ]
+      },
+      {
+        "id": 94,
+        "op": "c1_relu",
+        "wave": 3,
+        "block": 7,
+        "rows": [
+          346,
+          474
+        ],
+        "reads": [
+          "X0"
+        ],
+        "writes": [
+          "T1"
+        ]
+      },
+      {
+        "id": 95,
+        "op": "c2_relu",
+        "wave": 3,
+        "block": 7,
+        "rows": [
+          344,
+          472
+        ],
+        "reads": [
+          "T1"
+        ],
+        "writes": [
+          "T2"
+        ]
+      },
+      {
+        "id": 96,
+        "op": "c3_gate",
+        "wave": 3,
+        "block": 7,
+        "rows": [
+          342,
+          470
+        ],
+        "reads": [
+          "T2",
+          "X0"
+        ],
+        "writes": [
+          "X1"
+        ]
+      },
+      {
+        "id": 97,
+        "op": "c1_relu",
+        "wave": 3,
+        "block": 8,
+        "rows": [
+          340,
+          468
+        ],
+        "reads": [
+          "X1"
+        ],
+        "writes": [
+          "T1"
+        ]
+      },
+      {
+        "id": 98,
+        "op": "c2_relu",
+        "wave": 3,
+        "block": 8,
+        "rows": [
+          338,
+          466
+        ],
+        "reads": [
+          "T1"
+        ],
+        "writes": [
+          "T2"
+        ]
+      },
+      {
+        "id": 99,
+        "op": "c3_gate_cat",
+        "wave": 3,
+        "block": 8,
+        "rows": [
+          336,
+          464
+        ],
+        "reads": [
+          "T2",
+          "X1",
+          "S0",
+          "K1",
+          "T1"
+        ],
+        "writes": [
+          "S0"
+        ]
+      },
+      {
+        "id": 100,
+        "op": "conv_1",
+        "wave": 4,
+        "block": null,
+        "rows": [
+          512,
+          540
+        ],
+        "reads": [
+          "input"
+        ],
+        "writes": [
+          "S0"
+        ]
+      },
+      {
+        "id": 101,
+        "op": "c1_relu",
+        "wave": 4,
+        "block": 1,
+        "rows": [
+          510,
+          540
+        ],
+        "reads": [
+          "S0"
+        ],
+        "writes": [
+          "T1"
+        ]
+      },
+      {
+        "id": 102,
+        "op": "c2_relu",
+        "wave": 4,
+        "block": 1,
+        "rows": [
+          508,
+          540
+        ],
+        "reads": [
+          "T1"
+        ],
+        "writes": [
+          "T2"
+        ]
+      },
+      {
+        "id": 103,
+        "op": "c3_gate",
+        "wave": 4,
+        "block": 1,
+        "rows": [
+          506,
+          540
+        ],
+        "reads": [
+          "T2",
+          "S0"
+        ],
+        "writes": [
+          "K1"
+        ]
+      },
+      {
+        "id": 104,
+        "op": "c1_relu",
+        "wave": 4,
+        "block": 2,
+        "rows": [
+          504,
+          540
+        ],
+        "reads": [
+          "K1"
+        ],
+        "writes": [
+          "T1"
+        ]
+      },
+      {
+        "id": 105,
+        "op": "c2_relu",
+        "wave": 4,
+        "block": 2,
+        "rows": [
+          502,
+          540
+        ],
+        "reads": [
+          "T1"
+        ],
+        "writes": [
+          "T2"
+        ]
+      },
+      {
+        "id": 106,
+        "op": "c3_gate",
+        "wave": 4,
+        "block": 2,
+        "rows": [
+          500,
+          540
+        ],
+        "reads": [
+          "T2",
+          "K1"
+        ],
+        "writes": [
+          "X0"
+        ]
+      },
+      {
+        "id": 107,
+        "op": "c1_relu",
+        "wave": 4,
+        "block": 3,
+        "rows": [
+          498,
+          540
+        ],
+        "reads": [
+          "X0"
+        ],
+        "writes": [
+          "T1"
+        ]
+      },
+      {
+        "id": 108,
+        "op": "c2_relu",
+        "wave": 4,
+        "block": 3,
+        "rows": [
+          496,
+          540
+        ],
+        "reads": [
+          "T1"
+        ],
+        "writes": [
+          "T2"
+        ]
+      },
+      {
+        "id": 109,
+        "op": "c3_gate",
+        "wave": 4,
+        "block": 3,
+        "rows": [
+          494,
+          540
+        ],
+        "reads": [
+          "T2",
+          "X0"
+        ],
+        "writes": [
+          "X1"
+        ]
+      },
+      {
+        "id": 110,
+        "op": "c1_relu",
+        "wave": 4,
+        "block": 4,
+        "rows": [
+          492,
+          540
+        ],
+        "reads": [
+          "X1"
+        ],
+        "writes": [
+          "T1"
+        ]
+      },
+      {
+        "id": 111,
+        "op": "c2_relu",
+        "wave": 4,
+        "block": 4,
+        "rows": [
+          490,
+          540
+        ],
+        "reads": [
+          "T1"
+        ],
+        "writes": [
+          "T2"
+        ]
+      },
+      {
+        "id": 112,
+        "op": "c3_gate",
+        "wave": 4,
+        "block": 4,
+        "rows": [
+          488,
+          540
+        ],
+        "reads": [
+          "T2",
+          "X1"
+        ],
+        "writes": [
+          "X0"
+        ]
+      },
+      {
+        "id": 113,
+        "op": "c1_relu",
+        "wave": 4,
+        "block": 5,
+        "rows": [
+          486,
+          540
+        ],
+        "reads": [
+          "X0"
+        ],
+        "writes": [
+          "T1"
+        ]
+      },
+      {
+        "id": 114,
+        "op": "c2_relu",
+        "wave": 4,
+        "block": 5,
+        "rows": [
+          484,
+          540
+        ],
+        "reads": [
+          "T1"
+        ],
+        "writes": [
+          "T2"
+        ]
+      },
+      {
+        "id": 115,
+        "op": "c3_gate",
+        "wave": 4,
+        "block": 5,
+        "rows": [
+          482,
+          540
+        ],
+        "reads": [
+          "T2",
+          "X0"
+        ],
+        "writes": [
+          "X1"
+        ]
+      },
+      {
+        "id": 116,
+        "op": "c1_relu",
+        "wave": 4,
+        "block": 6,
+        "rows": [
+          480,
+          540
+        ],
+        "reads": [
+          "X1"
+        ],
+        "writes": [
+          "T1"
+        ]
+      },
+      {
+        "id": 117,
+        "op": "c2_relu",
+        "wave": 4,
+        "block": 6,
+        "rows": [
+          478,
+          540
+        ],
+        "reads": [
+          "T1"
+        ],
+        "writes": [
+          "T2"
+        ]
+      },
+      {
+        "id": 118,
+        "op": "c3_gate",
+        "wave": 4,
+        "block": 6,
+        "rows": [
+          476,
+          540
+        ],
+        "reads": [
+          "T2",
+          "X1"
+        ],
+        "writes": [
+          "X0"
+        ]
+      },
+      {
+        "id": 119,
+        "op": "c1_relu",
+        "wave": 4,
+        "block": 7,
+        "rows": [
+          474,
+          540
+        ],
+        "reads": [
+          "X0"
+        ],
+        "writes": [
+          "T1"
+        ]
+      },
+      {
+        "id": 120,
+        "op": "c2_relu",
+        "wave": 4,
+        "block": 7,
+        "rows": [
+          472,
+          540
+        ],
+        "reads": [
+          "T1"
+        ],
+        "writes": [
+          "T2"
+        ]
+      },
+      {
+        "id": 121,
+        "op": "c3_gate",
+        "wave": 4,
+        "block": 7,
+        "rows": [
+          470,
+          540
+        ],
+        "reads": [
+          "T2",
+          "X0"
+        ],
+        "writes": [
+          "X1"
+        ]
+      },
+      {
+        "id": 122,
+        "op": "c1_relu",
+        "wave": 4,
+        "block": 8,
+        "rows": [
+          468,
+          540
+        ],
+        "reads": [
+          "X1"
+        ],
+        "writes": [
+          "T1"
+        ]
+      },
+      {
+        "id": 123,
+        "op": "c2_relu",
+        "wave": 4,
+        "block": 8,
+        "rows": [
+          466,
+          540
+        ],
+        "reads": [
+          "T1"
+        ],
+        "writes": [
+          "T2"
+        ]
+      },
+      {
+        "id": 124,
+        "op": "c3_gate_cat",
+        "wave": 4,
+        "block": 8,
+        "rows": [
+          464,
+          540
+        ],
+        "reads": [
+          "T2",
+          "X1",
+          "S0",
+          "K1",
+          "T1"
+        ],
+        "writes": [
+          "S0"
+        ]
+      }
+    ],
+    "counts_by_op": {
+      "conv_1": 5,
+      "c1_relu": 40,
+      "c2_relu": 40,
+      "c3_gate": 35,
+      "c3_gate_cat": 5
+    },
+    "tail_outside_capture": {
+      "op": "pixel",
+      "node": "/to_pixel/eval_conv/Conv",
+      "corpus_key": "onnx/2x_AnimeJaNai_HD_V3.1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx:graph/116",
+      "weights_sha256": "3c9e7072379e203059ac6c0d6cd6eba6d2544409a75fb04027179b22497d7798",
+      "bias_sha256": "6e66c8b09ee359f53f3b61d33ac6ba4dff6a5ca562ad2746e7b6b59c635f6759"
+    }
+  },
+  "target": {
+    "profile": "span-slang-ncnn-fp32",
+    "scope": "Cadre entier. Le r\u00e9seau NCNN r\u00e9alise le corps et l'\u00e9pilogue SPAN.",
+    "package_manifest_sha256": "bbb0e217ffb5bb0c2b1903bba0a6abe4813d3993104790647fac96a676df2c44",
+    "files": {
+      "model.param": "91882e2bd25ff2dadd9966355e9f67d74822d37fe30cf71c5a1d4d01f4112af7",
+      "model.bin": "770c834575db76b670ff0aaad507460c1eef0dc34a2704f45279f3447305a68b",
+      "shaders/layout.spv": "60c0b38a0cb4a10eb30f6eb1cc3f4b6a596780a6c94c85b25ee5253613107ce6"
+    },
+    "stages": [
+      {
+        "engine": "slang",
+        "op": "rgb_interleaved_to_planar",
+        "reads": [
+          "rgb_in"
+        ],
+        "writes": [
+          "span_in"
+        ],
+        "shape": [
+          1,
+          3,
+          1080,
+          1920
+        ]
+      },
+      {
+        "engine": "ncnn",
+        "op": "span",
+        "reads": [
+          "span_in"
+        ],
+        "writes": [
+          "span_out"
+        ],
+        "input_shape": [
+          1,
+          3,
+          1080,
+          1920
+        ],
+        "output_shape": [
+          1,
+          3,
+          2160,
+          3840
+        ]
+      },
+      {
+        "engine": "slang",
+        "op": "rgb_planar_to_interleaved",
+        "reads": [
+          "span_out"
+        ],
+        "writes": [
+          "rgb_out"
+        ],
+        "shape": [
+          1,
+          3,
+          2160,
+          3840
+        ]
+      }
+    ]
+  },
+  "fixture": {
+    "X.raw": "53ad5d7fbd6363c475fab62d5340f59b0ac0e28b6e1fdea2e616020406c4cf9b",
+    "reference.raw": "88ecdbfe08b1eb8018de391dd3ffe3f4af329c6281de79f576d8f34a33e0835c"
+  }
+}

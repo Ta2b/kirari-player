@@ -1,0 +1,132 @@
+{
+  "mode": "check",
+  "selection": "smoke",
+  "uuid": null,
+  "success": true,
+  "planned": 6,
+  "checked": 6,
+  "mlir_sha256": "2e91bf981a12c3a5b85452eb24cd28ccfa97f0550111231353f167a09ecbf6a8",
+  "probe_sha256": "c5e4dfcd16a141e012705df96dca9fcff1715c0761ffbe785450f0e9fdc9941a",
+  "trials": [
+    {
+      "case": "rife/gmfss_fortuna_union_fusion.onnx:graph/39",
+      "op": "Conv",
+      "module": "d631472e23d5e01709f62b4a28db27b4104f9bb881fe2c17e8728196e6390846",
+      "shader": "81fef0d9a8b484286bff841124e8cb812dfdaba81ab5a2ba8bc6a6c4a39e020c",
+      "onnx": "08eb13e6d69aa6d8f523ebbe7087df0f692a91895076fd2e82d5aed55d373edf",
+      "memory_bytes": 547968,
+      "tiles": 5,
+      "samples": 464,
+      "guards": 106,
+      "salt": 3593553710,
+      "case_sha256": "1e52e16b9fce29a091856fefc1b1ec73110f4b55f254d41ba2493701a382bcd6",
+      "exit": 0,
+      "result": {
+        "status": "cpu_preflight_pass",
+        "samples": 464,
+        "tiles": 5,
+        "guards": 106
+      }
+    },
+    {
+      "case": "temporalfix/temporalfix_s1_v1.1_op18_fp16.onnx:graph/686",
+      "op": "Conv",
+      "module": "91b2c8b8b4f92bdaf1ada5c4d20cfb6d85933917891516ba18867dc083364232",
+      "shader": "9e22def772303d22ce66dca39e5d029b642c456f5f5edc16dfcf4600e6e0ec14",
+      "onnx": "c29e331a4c605dec20a94a15df5ab8af93887664d11fb9af79cb4017fd43520d",
+      "memory_bytes": 673870,
+      "tiles": 5,
+      "samples": 382,
+      "guards": 120,
+      "salt": 2444413112,
+      "case_sha256": "882b0f7b1a2c03982f674280ca960e3058921268f29d667548803b795b97ef02",
+      "exit": 0,
+      "result": {
+        "status": "cpu_preflight_pass",
+        "samples": 382,
+        "tiles": 5,
+        "guards": 120
+      }
+    },
+    {
+      "case": "rife/distil_drba_v2_lite.onnx:graph/150",
+      "op": "ConvTranspose",
+      "module": "b80035f5ad921731eca39e78fca9d4c7b5506f7eb60d34745d0fc87bced1c8a9",
+      "shader": "03e54a99da8a649dd330bf202240ba23d954eb4c64d2ac30ff551406d7812c1f",
+      "onnx": "de163579f7876ae97e6d21656d1dc3defb641e46ba3117968dcb41830073177c",
+      "memory_bytes": 727592,
+      "tiles": 5,
+      "samples": 408,
+      "guards": 97,
+      "salt": 3087021557,
+      "case_sha256": "ae46141eca76cf3c850879ff0e76c33ac8234a41f1f529f04ff59f7ce9e58de5",
+      "exit": 0,
+      "result": {
+        "status": "cpu_preflight_pass",
+        "samples": 408,
+        "tiles": 5,
+        "guards": 97
+      }
+    },
+    {
+      "case": "temporalfix/temporalfix_s1_v1.1_op18_fp16.onnx:graph/904",
+      "op": "Conv",
+      "module": "1391d52ee789e8cd131ffef7d9093bf2d29ef3f9e51dce7a8ab35c782f593b82",
+      "shader": "b0c25e3ddfc5b8a5d315d47989c8512ef0b43e4f006190a8956f236cc8b7971c",
+      "onnx": "830a4ad7b229291c4dbee7304e5f9d491b7adf0f49ce88fb45293c7547f8ecfd",
+      "memory_bytes": 3134720,
+      "tiles": 5,
+      "samples": 408,
+      "guards": 86,
+      "salt": 328324398,
+      "case_sha256": "8e32bb8080faf068513d0585f912aeb88bcee4d6f6dbab40edf4c807e5bd97bf",
+      "exit": 0,
+      "result": {
+        "status": "cpu_preflight_pass",
+        "samples": 408,
+        "tiles": 5,
+        "guards": 86
+      }
+    },
+    {
+      "case": "rife/gmfss_fortuna_union_s05_pair.onnx:graph/250",
+      "op": "Conv",
+      "module": "e23b7e421b211b3c6d511d6000e2dcdfd658bb8a46c6cb5c918ce0260ff0beda",
+      "shader": "f366ed49cfebba8b21c0e6bad7d2817306e10b3b2a30d5267a8f31affd1a0bfd",
+      "onnx": "1e6b3eb8423e19741a672faffd8302e663ef5f94721294560a66a7070250faad",
+      "memory_bytes": 5824512,
+      "tiles": 5,
+      "samples": 464,
+      "guards": 110,
+      "salt": 3795549762,
+      "case_sha256": "a5790eb33b0bfcba9e8e7f56059e913d5c6152e64a69cd5afa7bb14c1b895952",
+      "exit": 0,
+      "result": {
+        "status": "cpu_preflight_pass",
+        "samples": 464,
+        "tiles": 5,
+        "guards": 110
+      }
+    },
+    {
+      "case": "onnx/2x_ArtCNN_C4F16_rgb_fp16.onnx:graph/1",
+      "op": "Conv",
+      "module": "8550fb02a137b568a4a26250d77d21c2be2f28bb78934ec99b5a354b908d57e4",
+      "shader": "4835baf5c5f88f1070271107c2118b7de0e0bfd676e530ef98756df30ad43c47",
+      "onnx": "20ba5170434c54ae67907b0316f974f198e628b7fee555f67449dd38ad8c850f",
+      "memory_bytes": 33177612,
+      "tiles": 5,
+      "samples": 640,
+      "guards": 50,
+      "salt": 2236676866,
+      "case_sha256": "f1f608a1ed0a264a139b55aa8ee4015e66afa29cdc0fc55bd6b03f837aa5f3de",
+      "exit": 0,
+      "result": {
+        "status": "cpu_preflight_pass",
+        "samples": 640,
+        "tiles": 5,
+        "guards": 50
+      }
+    }
+  ]
+}

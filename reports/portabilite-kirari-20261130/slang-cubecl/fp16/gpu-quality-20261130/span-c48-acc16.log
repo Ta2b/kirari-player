@@ -1,0 +1,8 @@
+device	NVIDIA GeForce RTX 4070 Ti
+launches	1
+resident_bytes	84096
+staging_bytes	84096
+device	NVIDIA GeForce RTX 4070 Ti
+mode	span-acc16
+count	10608
+bad_codes	0

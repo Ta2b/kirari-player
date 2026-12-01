@@ -1,0 +1,25 @@
+--iree-spirv-annotate-winograd-loops                                                                                       -   Annotate innermost Winograd loops with spirv distribute attribute
+--iree-spirv-breakdown-large-vector                                                                                        -   Break down vectors not natively supported by SPIR-V
+--iree-spirv-convert-gpu-target                                                                                            -   Convert #iree_gpu.target into #spirv.target_env
+--iree-spirv-emulate-i64                                                                                                   -   Emulate 64-bit integer ops with 32-bit integer ops
+--iree-spirv-erase-storage-buffer-static-shape                                                                             -   Turn static shaped storage buffer subspan ops into dynamic shaped ones
+--iree-spirv-final-vector-lowering                                                                                         -   Perform final lowering of vectors ops to fit SPIR-V
+--iree-spirv-initial-vector-lowering                                                                                       -   Perform initial lowering of vectors ops to fit SPIR-V
+--iree-spirv-link-executables                                                                                              -   Links SPIR-V HAL executables within the top-level program module.
+--iree-spirv-lower-executable-target-pass                                                                                  -   Lower the executable target to SPIR-V using a pipeline attribute
+--iree-spirv-lower-executable-using-transform-dialect                                                                      -   Lower the executable target to SPIR-V using transform dialect followed by some passes to do SPIR-V specific vectorization
+--iree-spirv-map-memref-storage-class                                                                                      -   Map MemRef memory spaces to SPIR-V storage classes
+--iree-spirv-materialize-executable-conditions                                                                             -   Materialize SPIR-V target requirements of hal.executable.variant ops into hal.executable.condition regions
+--iree-spirv-select-lowering-strategy-pass                                                                                 -   Select the pipeline attribute for lowering to SPIR-V
+--iree-spirv-tile-and-distribute                                                                                           -   Tile and distribute Linalg ops with buffer semantics to invocations
+--iree-spirv-tile-and-promote                                                                                              -   Promote tiled Linalg ops with buffer semantics to use workgroup memory and then tile to invocations
+--iree-spirv-tile-to-cooperative-ops                                                                                       -   Tile Linalg ops with buffer semantics to subgroups and vectorize to vector ops suitable for lowering to SPIR-V cooperative ops
+--iree-spirv-trim-executable-target-env                                                                                    -   Trim the SPIR-V target environment of a HAL executable variant to the minimal requirement per the compiled spirv.module op needs
+--iree-spirv-vector-to-gpu-subgroup-mma-ops                                                                                -   Pass to convert vector ops to GPU subgroup MMA ops.
+--iree-spirv-vectorize-load-store                                                                                          -   Vectorize load/store of memrefs for better memory access
+--iree-spirv-vectorize-to-cooperative-ops                                                                                  -   Tile Linalg ops with buffer semantics to subgroups and vectorize to vector ops suitable for lowering to SPIR-V cooperative ops
+--spirv-lower-abi-attrs                                                                                                    -   Lower SPIR-V ABI attributes to global variables and entry points
+--iree-codegen-linalg-to-spirv-pipeline                                                                                    -   Runs the progressive lowering pipeline from linalg to SPIR-V
+--include-spirv-lowering                                                                                                 - Include the lowering to SPIR-V dialect.
+--iree-codegen-spirv-configuration-pipeline                                                                                -   Runs the pipeline for configuring the lowering from linalg to SPIR-V on all functions in a module
+--iree-spirv-index-bits=<int>                                                                                                  - Set the bit width of indices in SPIR-V.

@@ -1,0 +1,52 @@
+{
+  "level": "s2",
+  "patch_sha256": "6e40200da4830cfada096061d130268778268adefe6bbf4c333247d82db91a56",
+  "model_sha256": "9d6c7f6f3d63ebe5b4db0d715f9760c949d7dc1fe8142fce48ccfedcca62a477",
+  "exe": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/tfix-vulkan-private-levels-v1/private_window",
+  "exe_sha256": "38bacb02cae160100d6fda4a733e0d5b1e29435d8395ea28aa55b09df9166602",
+  "manifest_roles": [
+    {
+      "role": "encoder",
+      "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/nvof-nia7-1265-20261128/profil/.cache/kirari/modeles/temporalfix_s2_v1_op18_fp16-fusion1-encoder-half-540x960-9d6c7f6f3d63ebe5.tfixfused",
+      "sha256": "b8524ca34d7e4dcafa39d704560efb5f82573c2c90997d01456b5fd23b37c025"
+    },
+    {
+      "role": "window",
+      "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/nvof-nia7-1265-20261128/profil/.cache/kirari/modeles/temporalfix_s2_v1_op18_fp16-fusion1-window-half-540x960-9d6c7f6f3d63ebe5.tfixfused",
+      "sha256": "4a41e5bd33612b19e63b32d3904781a52470244a97259f19af3af15ca068db58"
+    }
+  ],
+  "windows": {
+    "13": {
+      "first": 13,
+      "rgb": "/tmp/kirari-tfix-window-n2.lA0mNq/fixtures/first013.rgb.f16",
+      "rgb_sha256": "590e8f980e0d233baca00414925f99eedcff0cbd872a2875fbc57e0df75e139d",
+      "output_ref": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/tfix-level-oracles-v1/s2/first013.output.ref.f32",
+      "output_sha256": "1badcea3f6b10f567799f3887a984c59f8c86420655257e799ba4e1853a4ad4a",
+      "net_ref": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/tfix-level-oracles-v1/s2/first013.net.ref.f32",
+      "net_sha256": "3439ffdb826bbd03ba7a29ea30db63964f59a99caa3e88fc74abe763e79f59e1",
+      "pool_sha256": "113566cf3adb5157afb4be620761366b1386cb4e5b073e121d0afd6f4b268358"
+    },
+    "2": {
+      "first": 2,
+      "rgb": "/tmp/kirari-tfix-window-n2.lA0mNq/fixtures/first002.rgb.f16",
+      "rgb_sha256": "26ee4f26db13bbe967c803bc0ae826499f462bdd41027d3ee7601aaed2508f80",
+      "output_ref": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/tfix-level-oracles-v1/s2/first002.output.ref.f32",
+      "output_sha256": "5319c5a4fa603cd501927bb6001fa64460eab83705c923c14afec98cf7bfc1bc",
+      "net_ref": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/tfix-level-oracles-v1/s2/first002.net.ref.f32",
+      "net_sha256": "1f56bd4f609fab80a2b9cce7487d5c08de2768476849e1353881ca748d8d3b6a",
+      "pool_sha256": "13f4e7a92ec18c1798e2c3e335f3c89b86c7209d4dcba0a8e241bc7bc22f0e8a"
+    }
+  },
+  "oracle_receipt_sha256": "67bfa2ff0b666ec2a95aeec501dcf35d34500ffa0b3305cf505ef884f83e1fc1",
+  "floor_db": 52,
+  "cache_namespace": "private3-fixed",
+  "repeat_exact": true,
+  "phases": [
+    "cold-first013",
+    "warm-first013",
+    "warm-first002"
+  ],
+  "scope": "qualit\u00e9 seule, fen\u00eatres isol\u00e9es, pas de d\u00e9bit",
+  "scratch_budget_bytes": 157286400
+}

@@ -1,0 +1,1 @@
+/opt/cuda/bin/nvcc -O3 -DNDEBUG -std=c++20 -arch=sm_89 -lineinfo --ptxas-options=--verbose\,--warn-on-spills -Werror=all-warnings /home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/tfix-libaji033-20261130/conf_filter_probe.cu -o /home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/tfix-libaji033-20261130/conf-probe-ready-20261130/probe 

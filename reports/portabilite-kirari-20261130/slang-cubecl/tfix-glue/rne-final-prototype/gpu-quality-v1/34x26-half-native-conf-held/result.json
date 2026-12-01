@@ -1,0 +1,14 @@
+{
+  "case": "34x26-half-native-conf-held",
+  "exitcode": 0,
+  "output_sha256": "a4b813aa11d999c94da0c2b2d45af88a7216bdab433fd877250145c97723e4b5",
+  "expected_sha256": "a4b813aa11d999c94da0c2b2d45af88a7216bdab433fd877250145c97723e4b5",
+  "pass": true,
+  "exact": true,
+  "metrics": [
+    127344,
+    0,
+    0,
+    0
+  ]
+}

@@ -1,0 +1,29 @@
+{
+  "scope": "CPU isolated C64 actual weights, synthetic half input odd 11x17, ReLU; not whole image or GPU",
+  "source_sha256": "b308e93c3dda3c4f9f968295b2b7b8d1c0583a711bca53a08d51134d9d1cbd5c",
+  "node": "/block_3/c1_r/eval_conv/Conv",
+  "weight_sha256": "9a6ab10e1dd321bf2b2cbfe375ce7ee2a9d96a90501478c8dcb0e87be5ec0efd",
+  "bias_sha256": "5adb796c6867c7b2728c344155bff45f320ec8223c89cff4c0eb8854274eae73",
+  "input_sha256": "1273670bba9d1405bf441a16f8fe1a986c9a9afc5c5dd303e41f6aa2812616b6",
+  "shape": [
+    64,
+    11,
+    17
+  ],
+  "direct_mac_per_horizontal_pair": 18,
+  "vertical_mac_per_horizontal_pair": 12,
+  "exact_math_f32": {
+    "max_abs": 2.384185791015625e-06,
+    "rms": 2.9282618170874113e-07,
+    "p99_abs": 1.0728836059570312e-06,
+    "db_peak": 150.3242999103396,
+    "finite": true
+  },
+  "fp16_transform_fp32_acc": {
+    "max_abs": 0.004731655120849609,
+    "rms": 0.0004930768058951341,
+    "p99_abs": 0.001829919815063476,
+    "db_peak": 85.79820652173288,
+    "finite": true
+  }
+}

@@ -1,0 +1,274 @@
+{"Layers": [{
+  "Name": "Reformatting CopyNode for Network Input /block_3/Mul_output_0",
+  "LayerType": "Reformat",
+  "Inputs": [
+  {
+    "Name": "/block_3/Mul_output_0",
+    "Location": "Device",
+    "Dimensions": [1,64,540,960],
+    "Datatype": "Half",
+    "Format": "Format not available due to dynamic shapes"
+  }],
+  "Outputs": [
+  {
+    "Name": "Reformatted /block_3/Mul_output_0",
+    "Location": "Device",
+    "Dimensions": [1,64,540,960],
+    "Datatype": "Half",
+    "Format": "Format not available due to dynamic shapes"
+  }],
+  "ParameterType": "Reformat",
+  "Origin": "REFORMAT",
+  "TacticValue": "0x00000000000003ea",
+  "StreamId": 0,
+  "Metadata": ""
+},{
+  "Name": "/block_4/c1_r/eval_conv/Conv + /block_4/act1/Relu",
+  "LayerType": "CaskConvolution",
+  "Inputs": [
+  {
+    "Name": "Reformatted /block_3/Mul_output_0",
+    "Location": "Device",
+    "Dimensions": [1,64,540,960],
+    "Datatype": "Half",
+    "Format": "Format not available due to dynamic shapes"
+  }],
+  "Outputs": [
+  {
+    "Name": "/block_4/act1/Relu_output_0",
+    "Location": "Device",
+    "Dimensions": [1,64,540,960],
+    "Datatype": "Half",
+    "Format": "Format not available due to dynamic shapes"
+  }],
+  "ParameterType": "Convolution",
+  "Kernel": [3,3],
+  "PaddingMode": "kEXPLICIT_ROUND_DOWN",
+  "PrePadding": [1,1],
+  "PostPadding": [1,1],
+  "Stride": [1,1],
+  "Dilation": [1,1],
+  "OutMaps": 64,
+  "Groups": 1,
+  "Weights": {"Type": "Half", "Count": 36864},
+  "Bias": {"Type": "Half", "Count": 64},
+  "HasBias": 1,
+  "HasReLU": 1,
+  "HasSparseWeights": 0,
+  "HasDynamicFilter": 0,
+  "HasDynamicBias": 0,
+  "HasResidual": 0,
+  "ConvXAsActInputIdx": -1,
+  "BiasAsActInputIdx": -1,
+  "ResAsActInputIdx": -1,
+  "Activation": "RELU",
+  "TacticName": "sm75_xmma_fprop_implicit_gemm_f16f16_f16f16_f16_nhwckrsc_nhwc_tilesize128x64x32_stage1_warpsize2x2x1_g1_tensor16x8x8_t1r3s3",
+  "TacticValue": "0x1de724868edf11b0",
+  "StreamId": 0,
+  "Metadata": "[ONNX Layer: /block_4/c1_r/eval_conv/Conv]\u001e[ONNX Layer: /block_4/act1/Relu]"
+},{
+  "Name": "/block_4/c2_r/eval_conv/Conv + /block_4/act1_1/Relu",
+  "LayerType": "CaskConvolution",
+  "Inputs": [
+  {
+    "Name": "/block_4/act1/Relu_output_0",
+    "Location": "Device",
+    "Dimensions": [1,64,540,960],
+    "Datatype": "Half",
+    "Format": "Format not available due to dynamic shapes"
+  }],
+  "Outputs": [
+  {
+    "Name": "/block_4/act1_1/Relu_output_0",
+    "Location": "Device",
+    "Dimensions": [1,64,540,960],
+    "Datatype": "Half",
+    "Format": "Format not available due to dynamic shapes"
+  }],
+  "ParameterType": "Convolution",
+  "Kernel": [3,3],
+  "PaddingMode": "kEXPLICIT_ROUND_DOWN",
+  "PrePadding": [1,1],
+  "PostPadding": [1,1],
+  "Stride": [1,1],
+  "Dilation": [1,1],
+  "OutMaps": 64,
+  "Groups": 1,
+  "Weights": {"Type": "Half", "Count": 36864},
+  "Bias": {"Type": "Half", "Count": 64},
+  "HasBias": 1,
+  "HasReLU": 1,
+  "HasSparseWeights": 0,
+  "HasDynamicFilter": 0,
+  "HasDynamicBias": 0,
+  "HasResidual": 0,
+  "ConvXAsActInputIdx": -1,
+  "BiasAsActInputIdx": -1,
+  "ResAsActInputIdx": -1,
+  "Activation": "RELU",
+  "TacticName": "sm75_xmma_fprop_implicit_gemm_f16f16_f16f16_f16_nhwckrsc_nhwc_tilesize128x64x32_stage1_warpsize2x2x1_g1_tensor16x8x8_t1r3s3",
+  "TacticValue": "0x1de724868edf11b0",
+  "StreamId": 0,
+  "Metadata": "[ONNX Layer: /block_4/c2_r/eval_conv/Conv]\u001e[ONNX Layer: /block_4/act1_1/Relu]"
+},{
+  "Name": "/block_4/c3_r/eval_conv/Conv",
+  "LayerType": "CaskConvolution",
+  "Inputs": [
+  {
+    "Name": "/block_4/act1_1/Relu_output_0",
+    "Location": "Device",
+    "Dimensions": [1,64,540,960],
+    "Datatype": "Half",
+    "Format": "Format not available due to dynamic shapes"
+  }],
+  "Outputs": [
+  {
+    "Name": "/block_4/c3_r/eval_conv/Conv_output_0",
+    "Location": "Device",
+    "Dimensions": [1,64,540,960],
+    "Datatype": "Half",
+    "Format": "Format not available due to dynamic shapes"
+  }],
+  "ParameterType": "Convolution",
+  "Kernel": [3,3],
+  "PaddingMode": "kEXPLICIT_ROUND_DOWN",
+  "PrePadding": [1,1],
+  "PostPadding": [1,1],
+  "Stride": [1,1],
+  "Dilation": [1,1],
+  "OutMaps": 64,
+  "Groups": 1,
+  "Weights": {"Type": "Half", "Count": 36864},
+  "Bias": {"Type": "Half", "Count": 64},
+  "HasBias": 1,
+  "HasReLU": 0,
+  "HasSparseWeights": 0,
+  "HasDynamicFilter": 0,
+  "HasDynamicBias": 0,
+  "HasResidual": 0,
+  "ConvXAsActInputIdx": -1,
+  "BiasAsActInputIdx": -1,
+  "ResAsActInputIdx": -1,
+  "Activation": "NONE",
+  "TacticName": "sm75_xmma_fprop_implicit_gemm_indexed_f16f16_f16f16_f16_nhwckrsc_nhwc_tilesize256x64x32_stage1_warpsize4x1x1_g1_tensor16x8x8",
+  "TacticValue": "0x0e0f7f10867063ba",
+  "StreamId": 0,
+  "Metadata": "[ONNX Layer: /block_4/c3_r/eval_conv/Conv]"
+},{
+  "Name": "/block_4/att_conv/Conv + PWN(PWN(/block_4/Tanh), PWN(PWN(/block_4/Add), PWN(/block_4/Mul)))",
+  "LayerType": "CaskJitConv",
+  "Inputs": [
+  {
+    "Name": "/block_4/c3_r/eval_conv/Conv_output_0",
+    "Location": "Device",
+    "Dimensions": [1,64,540,960],
+    "Datatype": "Half",
+    "Format": "Format not available due to dynamic shapes"
+  },
+  {
+    "Name": "Reformatted /block_3/Mul_output_0",
+    "Location": "Device",
+    "Dimensions": [1,64,540,960],
+    "Datatype": "Half",
+    "Format": "Format not available due to dynamic shapes"
+  }],
+  "Outputs": [
+  {
+    "Name": "Reformatted Output Tensor 0 to /block_4/att_conv/Conv + PWN(PWN(/block_4/Tanh), PWN(PWN(/block_4/Add), PWN(/block_4/Mul)))",
+    "Location": "Device",
+    "Dimensions": [1,64,540,960],
+    "Datatype": "Half",
+    "Format": "Format not available due to dynamic shapes"
+  }],
+  "ParameterType": "Convolution",
+  "Kernel": [1,1],
+  "PaddingMode": "kEXPLICIT_ROUND_DOWN",
+  "PrePadding": [0,0],
+  "PostPadding": [0,0],
+  "Stride": [1,1],
+  "Dilation": [1,1],
+  "OutMaps": 64,
+  "Groups": 1,
+  "Weights": {"Type": "Half", "Count": 4096},
+  "Bias": {"Type": "Float", "Count": 64},
+  "HasBias": 1,
+  "HasReLU": 0,
+  "HasSparseWeights": 0,
+  "HasDynamicFilter": 0,
+  "HasDynamicBias": 0,
+  "HasResidual": 0,
+  "ConvXAsActInputIdx": 1,
+  "BiasAsActInputIdx": -1,
+  "ResAsActInputIdx": -1,
+  "Activation": "GENERIC",
+  "ParameterSubType": "PointWiseExpression",
+  "NbPointWiseExpressionInputArgs": 3,
+  "PointWiseExpressionInputArgs": ["arg0", "arg1", "arg2"],
+  "NbPointWiseExpressionOutputVars": 1,
+  "PointWiseExpressionOutputVars": ["var2"],
+  "NbPointWiseExpressionParams": 0,
+  "PointWiseExpressionParams": [],
+  "NbPointWiseExpressionLiterals": 4,
+  "PointWiseExpressionLiterals": ["0.000000e+00f", "1.000000e+00f", "0.000000e+00f", "0.000000e+00f"],
+  "NbPointWiseExpressionOperations": 3,
+  "PointWiseExpressionOperations": ["auto const var0 = pwgen::iTanh(arg0);", "auto const var1 = pwgen::iPlus(arg2, arg1);", "auto const var2 = pwgen::iMul(var1, var0);"],
+  "TacticName": "sm80_xmma_fprop_implicit_gemm_f16f16_f16f16_f16_nhwckrsc_nhwc_tilesize128x64x32_stage5_warpsize2x2x1_g1_tensor16x8x16_t1r1s1",
+  "TacticValue": "0x3e2d344492eaa731",
+  "StreamId": 0,
+  "Metadata": "[ONNX Layer: /block_4/att_conv/Conv]\u001e[ONNX Layer: /block_4/Tanh]\u001e[ONNX Layer: /block_4/Add]\u001e[ONNX Layer: /block_4/Mul]"
+},{
+  "Name": "Reformatting CopyNode for Output Tensor 0 to /block_4/att_conv/Conv + PWN(PWN(/block_4/Tanh), PWN(PWN(/block_4/Add), PWN(/block_4/Mul)))",
+  "LayerType": "Reformat",
+  "Inputs": [
+  {
+    "Name": "Reformatted Output Tensor 0 to /block_4/att_conv/Conv + PWN(PWN(/block_4/Tanh), PWN(PWN(/block_4/Add), PWN(/block_4/Mul)))",
+    "Location": "Device",
+    "Dimensions": [1,64,540,960],
+    "Datatype": "Half",
+    "Format": "Format not available due to dynamic shapes"
+  }],
+  "Outputs": [
+  {
+    "Name": "/block_4/Mul_output_0",
+    "Location": "Device",
+    "Dimensions": [1,64,540,960],
+    "Datatype": "Half",
+    "Format": "Format not available due to dynamic shapes"
+  }],
+  "ParameterType": "Reformat",
+  "Origin": "REFORMAT",
+  "TacticValue": "0x00000000000003ea",
+  "StreamId": 0,
+  "Metadata": ""
+}],
+"I/O Tensors": [
+{
+  "Name": "/block_3/Mul_output_0",
+  "IOMode": "Input",
+  "DataType": "Half",
+  "Dimensions": [1,64,540,960],
+  "Location": "Device",
+  "IsShapeInferenceIO": false,
+  "ProfileInfo": [
+  {
+    "MinShape": [1,64,540,960],
+    "OptShape": [1,64,540,960],
+    "MaxShape": [1,64,540,960],
+    "Format": "Row major linear FP16 format (kLINEAR)"
+  }]
+},
+{
+  "Name": "/block_4/Mul_output_0",
+  "IOMode": "Output",
+  "DataType": "Half",
+  "Dimensions": [1,64,540,960],
+  "Location": "Device",
+  "IsShapeInferenceIO": false,
+  "ProfileInfo": [
+  {
+    "Format": "Row major linear FP16 format (kLINEAR)"
+  }]
+}],
+"Engine Metadata": {
+  "Multi-Device": "Disabled"
+}}

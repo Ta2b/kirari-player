@@ -1,0 +1,34 @@
+// CPU compiler probe only: prove portable cooperative MatrixUseA add/sub and FP32 output transform
+// syntax. Not a convolution kernel, no dispatch, no claim about resource pressure or GPU support.
+#version 460
+#extension GL_KHR_cooperative_matrix : require
+#extension GL_KHR_memory_scope_semantics : require
+#extension GL_EXT_shader_explicit_arithmetic_types_float16 : require
+#extension GL_EXT_shader_16bit_storage : require
+layout(local_size_x=32) in;
+layout(set=0,binding=0,std430) readonly buffer Rows { float16_t a[]; } src;
+layout(set=0,binding=1,std430) readonly buffer Weights { float16_t b[]; } weights;
+layout(set=0,binding=2,std430) writeonly buffer Output { float y[]; } dst;
+
+void main() {
+    // Four raw rows from a logical 16-pixel tile, 16 channels each.
+    coopmat<float16_t,gl_ScopeSubgroup,16,16,gl_MatrixUseA> d0,d1,d2,d3;
+    coopMatLoad(d0,src.a,0,16,gl_CooperativeMatrixLayoutRowMajor);
+    coopMatLoad(d1,src.a,256,16,gl_CooperativeMatrixLayoutRowMajor);
+    coopMatLoad(d2,src.a,512,16,gl_CooperativeMatrixLayoutRowMajor);
+    coopMatLoad(d3,src.a,768,16,gl_CooperativeMatrixLayoutRowMajor);
+    coopmat<float16_t,gl_ScopeSubgroup,16,16,gl_MatrixUseA> v0=d0-d2,v1=d1+d2,v2=d2-d1,v3=d1-d3;
+    coopmat<float16_t,gl_ScopeSubgroup,16,16,gl_MatrixUseB> u0,u1,u2,u3;
+    coopMatLoad(u0,weights.b,0,16,gl_CooperativeMatrixLayoutRowMajor);
+    coopMatLoad(u1,weights.b,256,16,gl_CooperativeMatrixLayoutRowMajor);
+    coopMatLoad(u2,weights.b,512,16,gl_CooperativeMatrixLayoutRowMajor);
+    coopMatLoad(u3,weights.b,768,16,gl_CooperativeMatrixLayoutRowMajor);
+    coopmat<float,gl_ScopeSubgroup,16,16,gl_MatrixUseAccumulator> z=coopmat<float,gl_ScopeSubgroup,16,16,gl_MatrixUseAccumulator>(0.0);
+    coopmat<float,gl_ScopeSubgroup,16,16,gl_MatrixUseAccumulator> m0=coopMatMulAdd(v0,u0,z);
+    coopmat<float,gl_ScopeSubgroup,16,16,gl_MatrixUseAccumulator> m1=coopMatMulAdd(v1,u1,z);
+    coopmat<float,gl_ScopeSubgroup,16,16,gl_MatrixUseAccumulator> m2=coopMatMulAdd(v2,u2,z);
+    coopmat<float,gl_ScopeSubgroup,16,16,gl_MatrixUseAccumulator> m3=coopMatMulAdd(v3,u3,z);
+    coopmat<float,gl_ScopeSubgroup,16,16,gl_MatrixUseAccumulator> y0=m0+m1+m2,y1=m1-m2-m3;
+    coopMatStore(y0,dst.y,0,16,gl_CooperativeMatrixLayoutRowMajor);
+    coopMatStore(y1,dst.y,256,16,gl_CooperativeMatrixLayoutRowMajor);
+}

@@ -1,0 +1,392 @@
+{
+  "scope": "one already-captured red scene; normalized grid, no GPU; same ONNX bytes, exact archived tensors; precision counterfactuals diagnostic",
+  "capture_receipt_sha256": "c00fb7668e02eb2e0f913e946b98df14e1a075c875843898c6dc4d994abf5c26",
+  "actual_vs_whole": {
+    "shape": [
+      3,
+      384,
+      640
+    ],
+    "finite": true,
+    "max_abs": 0.4935360550880432,
+    "rmse": 0.007259176247120213,
+    "peak": 0.9799340963363647,
+    "db_peak": 42.60619056274355,
+    "db_unit": 42.782253182768734
+  },
+  "ablation": {
+    "CPU_half_encoder_only_FP32_suffix": {
+      "image": {
+        "shape": [
+          3,
+          384,
+          640
+        ],
+        "finite": true,
+        "max_abs": 0.05057555437088013,
+        "rmse": 0.0008935980817962266,
+        "peak": 0.9799340963363647,
+        "db_peak": 60.80109282299404,
+        "db_unit": 60.97715544301923
+      },
+      "flow": {
+        "shape": [
+          4,
+          384,
+          640
+        ],
+        "finite": true,
+        "max_abs": 0.08451294898986816,
+        "rmse": 0.0019394083459891055,
+        "peak": 4.8279852867126465,
+        "db_peak": 67.92193355414553,
+        "db_unit": 54.24661479585157
+      },
+      "mask": {
+        "shape": [
+          1,
+          384,
+          640
+        ],
+        "finite": true,
+        "max_abs": 0.09381389617919922,
+        "rmse": 0.0018055757928171256,
+        "peak": 1.0,
+        "db_peak": 54.86768552872128,
+        "db_unit": 54.86768552872128
+      },
+      "vs_gpu": {
+        "shape": [
+          3,
+          384,
+          640
+        ],
+        "finite": true,
+        "max_abs": 0.46437180042266846,
+        "rmse": 0.00698866710673147,
+        "peak": 0.97998046875,
+        "db_peak": 42.93646132192033,
+        "db_unit": 43.11211291824648
+      },
+      "flow_range": [
+        -4.828553676605225,
+        3.683465003967285
+      ],
+      "mask_range": [
+        4.199522860400462e-15,
+        1.0
+      ]
+    },
+    "CPU_fp32_encode_first_0_blocks_fp32_remaining_half": {
+      "image": {
+        "shape": [
+          3,
+          384,
+          640
+        ],
+        "finite": true,
+        "max_abs": 0.4091893285512924,
+        "rmse": 0.006009908815564294,
+        "peak": 0.9799340963363647,
+        "db_peak": 44.246579724271704,
+        "db_unit": 44.42264234429689
+      },
+      "flow": {
+        "shape": [
+          4,
+          384,
+          640
+        ],
+        "finite": true,
+        "max_abs": 0.6946732997894287,
+        "rmse": 0.013201699255348205,
+        "peak": 4.8279852867126465,
+        "db_peak": 51.2627220588365,
+        "db_unit": 37.58740330054255
+      },
+      "mask": {
+        "shape": [
+          1,
+          384,
+          640
+        ],
+        "finite": true,
+        "max_abs": 0.7865208387374878,
+        "rmse": 0.008343959265502628,
+        "peak": 1.0,
+        "db_peak": 41.57255649529929,
+        "db_unit": 41.57255649529929
+      },
+      "vs_gpu": {
+        "shape": [
+          3,
+          384,
+          640
+        ],
+        "finite": true,
+        "max_abs": 0.6683349609375,
+        "rmse": 0.011238515123594974,
+        "peak": 0.97998046875,
+        "db_peak": 38.81016971678656,
+        "db_unit": 38.985821313112716
+      },
+      "flow_range": [
+        -4.83203125,
+        3.68359375
+      ],
+      "mask_range": [
+        0.0,
+        1.0
+      ]
+    },
+    "CPU_fp32_encode_first_1_blocks_fp32_remaining_half": {
+      "image": {
+        "shape": [
+          3,
+          384,
+          640
+        ],
+        "finite": true,
+        "max_abs": 0.06310498714447021,
+        "rmse": 0.001208883557612684,
+        "peak": 0.9799340963363647,
+        "db_peak": 58.1762479669234,
+        "db_unit": 58.35231058694858
+      },
+      "flow": {
+        "shape": [
+          4,
+          384,
+          640
+        ],
+        "finite": true,
+        "max_abs": 0.1053311824798584,
+        "rmse": 0.0029817921429014876,
+        "peak": 4.8279852867126465,
+        "db_peak": 64.18577143763909,
+        "db_unit": 50.51045267934515
+      },
+      "mask": {
+        "shape": [
+          1,
+          384,
+          640
+        ],
+        "finite": true,
+        "max_abs": 0.2549173831939697,
+        "rmse": 0.004511335796467335,
+        "peak": 1.0,
+        "db_peak": 46.91389690905376,
+        "db_unit": 46.91389690905376
+      },
+      "vs_gpu": {
+        "shape": [
+          3,
+          384,
+          640
+        ],
+        "finite": true,
+        "max_abs": 0.5296630859375,
+        "rmse": 0.0077254695020623305,
+        "peak": 0.97998046875,
+        "db_peak": 42.0658507557587,
+        "db_unit": 42.24150235208485
+      },
+      "flow_range": [
+        -4.83203125,
+        3.685546875
+      ],
+      "mask_range": [
+        0.0,
+        1.0
+      ]
+    },
+    "CPU_fp32_encode_first_2_blocks_fp32_remaining_half": {
+      "image": {
+        "shape": [
+          3,
+          384,
+          640
+        ],
+        "finite": true,
+        "max_abs": 0.05716925859451294,
+        "rmse": 0.0007995437233912948,
+        "peak": 0.9799340963363647,
+        "db_peak": 61.76709301374303,
+        "db_unit": 61.94315563376822
+      },
+      "flow": {
+        "shape": [
+          4,
+          384,
+          640
+        ],
+        "finite": true,
+        "max_abs": 0.11658430099487305,
+        "rmse": 0.002319509068682306,
+        "peak": 4.8279852867126465,
+        "db_peak": 66.36739726154342,
+        "db_unit": 52.69207850324947
+      },
+      "mask": {
+        "shape": [
+          1,
+          384,
+          640
+        ],
+        "finite": true,
+        "max_abs": 0.22103258967399597,
+        "rmse": 0.003941365601877218,
+        "peak": 1.0,
+        "db_peak": 48.08706556042232,
+        "db_unit": 48.08706556042232
+      },
+      "vs_gpu": {
+        "shape": [
+          3,
+          384,
+          640
+        ],
+        "finite": true,
+        "max_abs": 0.453125,
+        "rmse": 0.006822295532138436,
+        "peak": 0.97998046875,
+        "db_peak": 43.145737833712175,
+        "db_unit": 43.32138943003833
+      },
+      "flow_range": [
+        -4.83203125,
+        3.68359375
+      ],
+      "mask_range": [
+        0.0,
+        1.0
+      ]
+    },
+    "CPU_fp32_encode_first_4_blocks_fp32_remaining_half": {
+      "image": {
+        "shape": [
+          3,
+          384,
+          640
+        ],
+        "finite": true,
+        "max_abs": 0.004172265529632568,
+        "rmse": 0.00022571665473992622,
+        "peak": 0.9799340963363647,
+        "db_peak": 72.75266527730382,
+        "db_unit": 72.928727897329
+      },
+      "flow": {
+        "shape": [
+          4,
+          384,
+          640
+        ],
+        "finite": true,
+        "max_abs": 0.007861733436584473,
+        "rmse": 0.00044100930680230575,
+        "peak": 4.8279852867126465,
+        "db_peak": 80.78636366507158,
+        "db_unit": 67.11104490677764
+      },
+      "mask": {
+        "shape": [
+          1,
+          384,
+          640
+        ],
+        "finite": true,
+        "max_abs": 0.035159409046173096,
+        "rmse": 0.0024445188223463604,
+        "peak": 1.0,
+        "db_peak": 52.23613228798909,
+        "db_unit": 52.23613228798909
+      },
+      "vs_gpu": {
+        "shape": [
+          3,
+          384,
+          640
+        ],
+        "finite": true,
+        "max_abs": 0.4912109375,
+        "rmse": 0.007244158358247416,
+        "peak": 0.97998046875,
+        "db_peak": 42.62458969407665,
+        "db_unit": 42.80024129040281
+      },
+      "flow_range": [
+        -4.828125,
+        3.685546875
+      ],
+      "mask_range": [
+        0.0,
+        1.0
+      ]
+    }
+  },
+  "prefix": {},
+  "raw_stages": {
+    "input": {
+      "finite": true,
+      "absmax": 1.0,
+      "half_max_count": 0
+    },
+    "encode": {
+      "finite": true,
+      "absmax": 2.771484375,
+      "half_max_count": 0
+    },
+    "X0": {
+      "finite": true,
+      "absmax": 1.6474609375,
+      "half_max_count": 0
+    },
+    "X1": {
+      "finite": true,
+      "absmax": 1.6240234375,
+      "half_max_count": 0
+    },
+    "X2": {
+      "finite": true,
+      "absmax": 4.30859375,
+      "half_max_count": 0
+    },
+    "X3": {
+      "finite": true,
+      "absmax": 3.369140625,
+      "half_max_count": 0
+    },
+    "X4": {
+      "finite": true,
+      "absmax": 6.86328125,
+      "half_max_count": 0
+    },
+    "Y0": {
+      "finite": true,
+      "absmax": 1.1357421875,
+      "half_max_count": 0
+    },
+    "Y1": {
+      "finite": true,
+      "absmax": 4.50390625,
+      "half_max_count": 0
+    },
+    "Y2": {
+      "finite": true,
+      "absmax": 3.771484375,
+      "half_max_count": 0
+    },
+    "Y3": {
+      "finite": true,
+      "absmax": 8.078125,
+      "half_max_count": 0
+    },
+    "Y4": {
+      "finite": true,
+      "absmax": 50.84375,
+      "half_max_count": 0
+    }
+  }
+}

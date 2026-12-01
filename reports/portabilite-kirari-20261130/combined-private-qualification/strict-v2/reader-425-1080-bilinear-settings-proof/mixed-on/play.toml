@@ -1,0 +1,26 @@
+[image]
+upscale = true
+restore_lines = true
+span_precision = "balanced"
+temporal_fix = "light"
+temporal_fix_full = false
+
+[interpolation]
+rife_fused = true
+cubic_warp = false
+factor = 0
+auto = false
+smooth_motion = false
+span_order = "after"
+motion_720p = false
+motion_precision = "balanced"
+
+[grade]
+enabled = false
+
+[engines]
+fast_precision = false
+install_dir = "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/combined-private-qualification/strict-v2/reader-425-1080-bilinear-settings-proof/mixed-on/moteurs"
+
+[updates]
+mode = "never"

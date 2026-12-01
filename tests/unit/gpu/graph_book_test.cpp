@@ -5,6 +5,8 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include "gpu/cuda_trials.h"
+
 namespace kirari::gpu {
 
 TEST_CASE("Graphes : chaud, capture, rejeu, puis dépassement compté et signalé", "[gpu][graphs]") {
@@ -20,6 +22,76 @@ TEST_CASE("Graphes : chaud, capture, rejeu, puis dépassement compté et signal�
   CHECK(book.take_notice().empty());  // dit une fois
   CHECK(book.counters().replays == 1);
   CHECK(book.counters().captures == 1);
+}
+
+TEST_CASE("Graphes : une capsule perdue impose une chauffe neuve, pas une capture directe", "[gpu][graphs]") {
+  GraphBook<int> book(2, 3);
+  const auto warm = book.next(1);
+  REQUIRE(warm.step == GraphStep::Warm);
+  book.rewarm(warm.index);  // ancienne capsule encore en retrait, aucun warm effectué
+  CHECK(book.next(1).step == GraphStep::Warm);
+  const auto capture = book.next(1);
+  REQUIRE(capture.step == GraphStep::Capture);
+  // Marque CUDA pas encore prête : l'appelant lance en direct, la capsule reste chaude.
+  CHECK(book.next(1).step == GraphStep::Capture);
+  CHECK(book.counters().capture_failures == 0);
+  book.captured(true);
+  REQUIRE(book.next(1).step == GraphStep::Replay);
+  book.launch_failed(capture.index);
+  book.rewarm(capture.index);  // le contexte de capture n'est plus réutilisable
+  CHECK(book.next(1).step == GraphStep::Warm);
+  CHECK(book.counters().launch_failures == 1);
+}
+
+TEST_CASE("Graphes : un refus de contexte temporise sa clé sans couper un rejeu prêt", "[gpu][graphs]") {
+  GraphBook<int> book(2, 3);
+  REQUIRE(book.next(1).step == GraphStep::Warm);
+  REQUIRE(book.next(1).step == GraphStep::Capture);
+  book.captured(true);
+  const auto miss = book.next(2);
+  REQUIRE(miss.step == GraphStep::Warm);
+  book.defer_warm(miss.index, "mémoire de contexte");
+  CHECK(book.counters().preparation_failures == 1);
+  CHECK(book.take_notice().find("mémoire de contexte") != std::string::npos);
+  for (std::uint64_t i = 1; i < GraphBook<int>::kRetryAfterDirect; ++i)
+    CHECK(book.next(2).step == GraphStep::Direct);
+  CHECK(book.next(1).step == GraphStep::Replay);
+  CHECK(book.next(2).step == GraphStep::Warm);
+  CHECK(book.counters().capture_failures == 0);
+  CHECK_FALSE(book.off());
+  book.clear();
+  CHECK(book.next(2).step == GraphStep::Warm);
+}
+
+TEST_CASE("Graphes : ablation irrévocable après qualification, compteur direct séparé", "[gpu][graphs]") {
+  GraphBook<int> book(4, 3);
+  CHECK(book.next(1).step == GraphStep::Warm);
+  CHECK(book.next(1).step == GraphStep::Capture);
+  book.captured(true);
+  CHECK(book.next(1).step == GraphStep::Replay);
+  book.force_direct();
+  CHECK(book.off());
+  CHECK(book.size() == 0);
+  CHECK(book.counters() == GraphCounters{});
+  for (std::uint64_t i = 0; i < GraphBook<int>::kRetryAfterDirect + 1; ++i) CHECK(book.skip());
+  book.clear();  // nouvelle zone : le choix de mesure ne doit pas être annulé
+  CHECK(book.off());
+  CHECK(book.next(2).step == GraphStep::Direct);
+  book.force_direct();  // idempotent : ne remet pas le compteur de mesure à zéro
+  CHECK(book.counters() == GraphCounters{.forced_direct = GraphBook<int>::kRetryAfterDirect + 2});
+  CHECK(book.take_notice().empty());
+}
+
+TEST_CASE("Graphes : le module NVIDIA doit annoncer la capacité de l'ablation", "[gpu][graphs]") {
+  const std::uint32_t old = kCudaInferenceModes | kTrialTrtCacheOnly;
+  CHECK((old & kTrialNoFusedGraphs) == 0);
+  CHECK_FALSE(cuda_backend_supports_trials(kTrialNoFusedGraphs, old));
+  CHECK_FALSE(cuda_backend_supports_trials(kTrialNoFusedGraphs, 0));
+  CHECK(cuda_backend_supports_trials(kTrialNoFusedGraphs | kTrialTrtCacheOnly, kCudaBackendCapabilities));
+  CHECK_FALSE(cuda_backend_supports_trials(kTrialRifePartitionedGraphs, old));
+  CHECK(cuda_backend_supports_trials(kTrialRifePartitionedGraphs, kCudaBackendCapabilities));
+  CHECK(cuda_backend_supports_trials(kTrialTrtCacheOnly, old));
+  CHECK(cuda_backend_supports_trials(kTrialRifeNative, 0));  // essai historique sans garde de capacité
 }
 
 TEST_CASE("Graphes : trois captures refusées coupent les graphes", "[gpu][graphs]") {

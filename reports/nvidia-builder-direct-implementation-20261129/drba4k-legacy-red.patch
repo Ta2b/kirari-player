@@ -1,0 +1,183 @@
+diff -ruN base/tests/unit/prepare/drba4k_prewarm_test.cpp work/tests/unit/prepare/drba4k_prewarm_test.cpp
+--- base/tests/unit/prepare/drba4k_prewarm_test.cpp	2026-11-29 23:40:35.956252326 +0100
++++ work/tests/unit/prepare/drba4k_prewarm_test.cpp	2026-11-29 23:41:30.867829945 +0100
+@@ -210,4 +210,179 @@
+   CHECK_FALSE(test::fs::exists(recipe_timing_cache(classic)));
+   CHECK(test::stage_count(bench.cache()) == 0);
+ }
++
++namespace {
++
++const auto kCompactShape = fixed(7, 2176, 3840);
++const test::FakeModel kCompactGraph{.inputs = {{.dims = {1, 7, 2176, 3840}}}, .ops = {"Conv", "GridSample"}};
++
++BuildPlan compact_plan(const Bench& bench, TrtexecConfig config) {
++  config.classic_prewarm = config.prewarm_cache = true;
++  return plan_build(config, bench.model, read_model(bench.model, "input").value(), kCompactShape).value();
++}
++
++void publish_compact(const BuildPlan& plan) {
++  REQUIRE(produce_once({.destination = plan.engine, .require_digest = true},
++                       [](const auto& path) -> std::expected<void, kirari::Refusal> {
++                         test::write_file(path, "plan compact local qualifié");
++                         return {};
++                       }));
++}
++
++void raw_builder(Bench& bench) {
++  bench.config.raw_vendor = true;
++  bench.config.raw_runtime_dir = bench.config.trtexec.parent_path();
++  bench.config.trtexec_sha256 = sha256_file(bench.config.trtexec).value();
++  bench.config.prebuilt_builder_sha256 = bench.config.trtexec_sha256;
++  bench.config.prebuilt_runtime_build = 99;
++}
++
++}  // namespace
++
++TEST_CASE("Recette brute : le compact local historique est repris sous sa propre clé après garde",
++          "[prepare][builder][prewarm][drba4k-legacy]") {
++  Bench bench("prewarm-needed", kCompactGraph);
++  const auto old = compact_plan(bench, bench.config);
++  publish_compact(old);
++  const auto receipt = CacheEntry{.destination = old.engine}.digest_file();
++  const auto bytes = test::read_lines(receipt);
++  raw_builder(bench);
++  bench.config.cache_only = GENERATE(true, false);
++  if (bench.config.cache_only) {
++    bench.config.trtexec.clear();
++    bench.config.trtexec_sha256.clear();
++  }
++  const auto raw = compact_plan(bench, bench.config);
++  int checks = 0;
++  Steps steps;
++  auto progress = steps.progress();
++  const auto reused =
++      build_preferred_classic(bench.config, bench.model, kCompactShape, progress, {},
++                              [&](const auto& path) -> std::expected<void, kirari::Refusal> {
++                                ++checks;
++                                if (path != old.engine)
++                                  return kirari::refuse(RefusalCode::ModelMismatch, "mauvaise provenance");
++                                return {};
++                              });
++  REQUIRE(reused);
++  CHECK(reused->path == old.engine);
++  CHECK(reused->cache_key == old.engine_file);
++  CHECK(reused->reused);
++  CHECK(checks == 1);
++  CHECK(bench.builder_calls() == 0);
++  CHECK_FALSE(test::fs::exists(raw.engine));
++  CHECK(test::read_lines(receipt) == bytes);
++  CHECK(test::stage_count(bench.cache()) == 0);
++}
++
++TEST_CASE("Recette brute : le compact historique refusé ne se substitue pas à une construction qualifiée",
++          "[prepare][builder][prewarm][drba4k-legacy]") {
++  Bench bench("prewarm-needed", kCompactGraph);
++  const auto old = compact_plan(bench, bench.config);
++  publish_compact(old);
++  raw_builder(bench);
++  const auto raw = compact_plan(bench, bench.config);
++  int old_checks = 0, raw_checks = 0;
++  Steps steps;
++  auto progress = steps.progress();
++  auto result = build_preferred_classic(bench.config, bench.model, kCompactShape, progress, {},
++                                        [&](const auto& path) -> std::expected<void, kirari::Refusal> {
++                                          if (path == old.engine) {
++                                            ++old_checks;
++                                            return kirari::refuse(RefusalCode::ModelMismatch,
++                                                                  "mire historique différente");
++                                          }
++                                          ++raw_checks;
++                                          return {};
++                                        });
++  REQUIRE(result);
++  CHECK(result->path == raw.engine);
++  CHECK_FALSE(result->reused);
++  CHECK(old_checks == 1);
++  CHECK(raw_checks == 1);
++  CHECK(bench.builder_calls() == 2);
++  CHECK(test::fs::exists(old.engine));
++}
++
++TEST_CASE("Recette brute : le refus fatal de la garde historique interdit toute tentative suivante",
++          "[prepare][builder][prewarm][drba4k-legacy]") {
++  const auto error = GENERATE(RefusalCode::DeviceLost, RefusalCode::Cancelled);
++  Bench bench("prewarm-needed", kCompactGraph);
++  const auto old = compact_plan(bench, bench.config);
++  publish_compact(old);
++  raw_builder(bench);
++  const auto raw = compact_plan(bench, bench.config);
++  Steps steps;
++  auto progress = steps.progress();
++  int checks = 0;
++  const auto result = build_preferred_classic(bench.config, bench.model, kCompactShape, progress, {},
++                                              [&](const auto& path) -> std::expected<void, kirari::Refusal> {
++                                                CHECK(path == old.engine);
++                                                ++checks;
++                                                return kirari::refuse(error, "garde interrompue");
++                                              });
++  CHECK(test::refusal(result) == error);
++  CHECK(checks == 1);
++  CHECK(bench.builder_calls() == 0);
++  CHECK_FALSE(test::fs::exists(raw.engine));
++  CHECK(test::fs::exists(old.engine));
++}
++
++TEST_CASE("Recette brute : l'exception historique exige reçu intact et garde compacte",
++          "[prepare][builder][prewarm][drba4k-legacy]") {
++  const auto mode = GENERATE("sans reçu", "corrompu", "sans garde");
++  Bench bench("ok", kCompactGraph);
++  const auto old = compact_plan(bench, bench.config);
++  if (std::string_view(mode) == "sans reçu") {
++    test::write_file(old.engine, "plan sans reçu");
++  } else {
++    publish_compact(old);
++    if (std::string_view(mode) == "corrompu") test::write_file(old.engine, "plan différent");
++  }
++  raw_builder(bench);
++  bench.config.cache_only = true;
++  Steps steps;
++  auto progress = steps.progress();
++  int checks = 0;
++  EngineCheck check;
++  if (std::string_view(mode) != "sans garde")
++    check = [&](const auto&) -> std::expected<void, kirari::Refusal> {
++      ++checks;
++      return {};
++    };
++  const auto result = build_preferred_classic(bench.config, bench.model, kCompactShape, progress, {}, check);
++  CHECK(test::refusal(result) == RefusalCode::FieldMissing);
++  CHECK(checks == 0);
++  CHECK(bench.builder_calls() == 0);
++  CHECK(test::fs::exists(old.engine));
++}
++
++TEST_CASE("Recette brute : le repli compact historique n'importe pas un plan portable d'une autre clé",
++          "[prepare][builder][prewarm][drba4k-legacy]") {
++  Bench bench("ok", kCompactGraph);
++  raw_builder(bench);
++  auto historical = bench.config;
++  historical.raw_vendor = false;
++  const auto old = compact_plan(bench, historical);
++  REQUIRE_FALSE(old.prebuilt_file.empty());
++  constexpr std::string_view kBytes = "plan signé de la voie historique";
++  const auto package = bench.dir_ / "paquet/prebuilt" / old.prebuilt_file;
++  test::write_file(package, kBytes);
++  bench.config.prebuilt_plans =
++      std::make_shared<const std::vector<kirari::gpu::PrebuiltPlan>>(std::vector<kirari::gpu::PrebuiltPlan>{
++          {.name = old.prebuilt_file, .path = package, .size = kBytes.size(), .sha256 = sha256_hex(kBytes)}});
++  bench.config.cache_only = true;
++  Steps steps;
++  auto progress = steps.progress();
++  int checks = 0;
++  const auto result = build_preferred_classic(bench.config, bench.model, kCompactShape, progress, {},
++                                              [&](const auto&) -> std::expected<void, kirari::Refusal> {
++                                                ++checks;
++                                                return {};
++                                              });
++  CHECK(test::refusal(result) == RefusalCode::FieldMissing);
++  CHECK(checks == 0);
++  CHECK_FALSE(test::fs::exists(old.engine));
++  CHECK(bench.builder_calls() == 0);
++}
+ #endif

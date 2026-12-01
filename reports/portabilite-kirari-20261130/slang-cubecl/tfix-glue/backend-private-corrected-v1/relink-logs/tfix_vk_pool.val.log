@@ -1,0 +1,1 @@
+/usr/bin/spirv-val --target-env vulkan1.2 /dev/shm/kirari-tfix-vk-corrected.zt1jgc0b/spirv/tfix_vk_pool.spv

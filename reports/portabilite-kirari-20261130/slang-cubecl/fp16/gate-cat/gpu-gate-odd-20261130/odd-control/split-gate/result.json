@@ -1,0 +1,15 @@
+{
+  "shape": "odd",
+  "kind": "control",
+  "arm": "split-gate",
+  "exitcode": 0,
+  "output_sha256": "e47037ad5d3987972f7e1b6a080a480527cf6ad83b7c8eb463a4276e050be940",
+  "oracle_sha256": "e47037ad5d3987972f7e1b6a080a480527cf6ad83b7c8eb463a4276e050be940",
+  "complete": true,
+  "cpu_diagnostic": {
+    "n": 14144,
+    "max_abs": 0.0,
+    "rms": 0.0,
+    "different_codes": 0
+  }
+}

@@ -1,0 +1,620 @@
+diff --git a/docs/plans-tensorrt-preconstruits.md b/docs/plans-tensorrt-preconstruits.md
+index 321cd4a..7e40ca8 100644
+--- a/docs/plans-tensorrt-preconstruits.md
++++ b/docs/plans-tensorrt-preconstruits.md
+@@ -88,5 +88,14 @@ publication atomique dans ce cache ne désigne pas une publication dans un paque
+ 
+ Ne publier aucun plan de test ni clé privée. Les scripts de paquets ne joignent des plans que par
+ autorisation explicite et avec `KIRARI_PREBUILT_BUNDLE_DIR` pointant sur une production qualifiée signée
+-pour la version exacte. Le constructeur reste dans le paquet de production ; `--trt-cache-only` sert
++pour la version exacte. Le tag d'hébergement d'un paquet `trt-*` n'est pas celui du lecteur : pour un
++tel paquet, poser aussi `KIRARI_PREBUILT_TARGET_TAG=v<version>[-rc.N]` lors de l'empaquetage et du contrôle
++manuel `attach-nvidia-*`. Pour un paquet joint directement à une étiquette lecteur, le tag cible est
++cette étiquette et toute valeur explicite différente est refusée à l'empaquetage. Le staging et le contrôle
++des archives vérifient la signature Ed25519 sur les octets originaux du manifeste avec la clé publique
++active compilée du lecteur (OpenSSL seulement si le paquet contient des plans), et son tag exact ; le
++lecteur vérifie de nouveau la confiance et la révocation lors de l'import. Une archive avec plans sans
++tag lecteur explicite au contrôle est refusée. Ce chemin manuel ne sélectionne pas de bundle dans les
++workflows ni ne change leur empreinte automatiquement.
++Le constructeur reste disponible par téléchargement direct NVIDIA ; `--trt-cache-only` sert
+ à qualifier son absence ou son interdiction. Les commandes des bancs ne font pas partie de la release.
+diff --git a/tools/ci/check-release-scripts.sh b/tools/ci/check-release-scripts.sh
+index 1c44474..e41d3a5 100755
+--- a/tools/ci/check-release-scripts.sh
++++ b/tools/ci/check-release-scripts.sh
+@@ -44,6 +44,7 @@ expect 1 "l'index signé ne peut substituer le constructeur" "constructeur trtex
+ # B51-16 : la lecture par plage des roues de NVIDIA, sans réseau.
+ expect 0 "surveillance des roues de NVIDIA (essai)" "" python3 -I "$R/check-vendor.py" --selftest
+ expect 0 "plages HTTP et constructeurs NVIDIA (essais)" "" python3 "$R/test_vendor_builder.py"
++expect 0 "plans préconstruits : étiquette lecteur et signature" "" python3 "$R/test_prebuilt_bundle.py"
+ expect 0 "inventaire des modèles et backends de production" "" python3 "$R/test-production-package.py"
+ 
+ # B51-10 : liste blanche des archives de moteur.
+@@ -118,6 +119,20 @@ tar -C wrong_member_rel.stage -czf wrong_member_rel/kirari-linux-x64.tar.gz kira
+ expect 1 "URL exacte du constructeur interdite pour une autre bibliothèque" "liens hors du dépôt des releases" env PATH="$work/bin:$PATH" KIRARI_RELEASE_REPO=o/r "$R/check-release.sh" v1.0.0 wrong_member_rel
+ expect 1 "empaquetage NVIDIA demande explicitement CUDA" "KIRARI_PACKAGE_NVIDIA demande KIRARI_WITH_CUDA=ON" \
+   env KIRARI_PACKAGE_NVIDIA=1 KIRARI_WITH_CUDA=OFF "$R/package-linux.sh" "$work/package-no-cuda"
++# Le vrai packager sélectionne l'étiquette du lecteur avant de lancer la compilation.
++mkdir -p tag-bin bundle-fixture deps-fixture
++printf '#!/usr/bin/env bash\nexit 0\n' > tag-bin/patchelf
++printf '#!/usr/bin/env bash\necho "cmake fixture : arrêt avant construction" >&2\nexit 1\n' > tag-bin/cmake
++chmod +x tag-bin/patchelf tag-bin/cmake
++reader_version="$(sed -n 's/^  VERSION \([0-9.]*\)$/\1/p' "$R/../../CMakeLists.txt")"
++expect 1 "plans hébergés sur trt-* : étiquette lecteur obligatoire" "étiquette cible exacte du lecteur requise" \
++  env PATH="$work/tag-bin:$PATH" KIRARI_PACKAGE_NVIDIA=1 KIRARI_WITH_CUDA=ON KIRARI_DEPS_PREFIX="$work/deps-fixture" \
++  KIRARI_RELEASE_TAG=trt-fixture KIRARI_PREBUILT_BUNDLE_DIR="$work/bundle-fixture" KIRARI_PREBUILT_TARGET_TAG= \
++  "$R/package-linux.sh" "$work/package-no-reader-tag"
++expect 1 "plans hébergés sur trt-* : étiquette RC distincte acceptée" "cmake fixture : arrêt avant construction" \
++  env PATH="$work/tag-bin:$PATH" KIRARI_PACKAGE_NVIDIA=1 KIRARI_WITH_CUDA=ON KIRARI_DEPS_PREFIX="$work/deps-fixture" \
++  KIRARI_RELEASE_TAG=trt-fixture KIRARI_PREBUILT_BUNDLE_DIR="$work/bundle-fixture" KIRARI_PREBUILT_TARGET_TAG="v$reader_version-rc.1" \
++  "$R/package-linux.sh" "$work/package-reader-tag"
+ mkdir -p historical-sdk/bin dummy-cuda
+ printf 'constructeur historique\n' > historical-sdk/bin/trtexec
+ chmod +x historical-sdk/bin/trtexec
+diff --git a/tools/release/attach-nvidia-linux.sh b/tools/release/attach-nvidia-linux.sh
+index cd75010..0fa2141 100755
+--- a/tools/release/attach-nvidia-linux.sh
++++ b/tools/release/attach-nvidia-linux.sh
+@@ -14,6 +14,7 @@
+ #
+ # KIRARI_RELEASE_REPO : le dépôt des releases (défaut : la variable KIRARI_RELEASE_REPO du dépôt, sinon le dépôt
+ # courant), le même qu'à l'étape 1 : les liens de l'index le nomment.
++# KIRARI_PREBUILT_TARGET_TAG : étiquette du lecteur pour une archive de plans hébergée sur trt-*.
+ set -euo pipefail
+ 
+ dir="${1:?dossier de sortie de package-linux.sh}"
+@@ -31,7 +32,11 @@ here="$(dirname "$0")"
+ python3 "$here/check-vendor.py" --release-lock "$repo" "$lock"
+ 
+ # Rien de NVIDIA dans l'archive ; le verrou livré doit porter le constructeur exact.
+-"$(dirname "$0")/check-engine-archive.sh" "$archive" "$lock"
++case "$tag" in
++  trt-*) prebuilt_target="${KIRARI_PREBUILT_TARGET_TAG:-}" ;;
++  *) prebuilt_target="$tag" ;;
++esac
++"$(dirname "$0")/check-engine-archive.sh" "$archive" "$lock" --tag "$prebuilt_target"
+ 
+ sha="$(sha256sum "$archive" | cut -d' ' -f1)"
+ size="$(stat -c %s "$archive")"
+diff --git a/tools/release/attach-nvidia-windows.ps1 b/tools/release/attach-nvidia-windows.ps1
+index 902fd1c..9f8a7f6 100644
+--- a/tools/release/attach-nvidia-windows.ps1
++++ b/tools/release/attach-nvidia-windows.ps1
+@@ -24,7 +24,8 @@ if (-not (Test-Path $lock)) { throw "$lock absent" }
+ $repo = if ($env:KIRARI_RELEASE_REPO) { $env:KIRARI_RELEASE_REPO } else { (gh repo view --json nameWithOwner -q .nameWithOwner) }
+ 
+ # Même contrôle de liste blanche et du verrou exact que sous Linux.
+-python "$PSScriptRoot/check-engine-archive.py" $archive $lock
++$prebuiltTarget = if ($Tag.StartsWith("trt-")) { $env:KIRARI_PREBUILT_TARGET_TAG } else { $Tag }
++python "$PSScriptRoot/check-engine-archive.py" $archive $lock "--tag=$prebuiltTarget"
+ if ($LASTEXITCODE -ne 0) { throw "archive ou verrou NVIDIA refusé" }
+ python "$PSScriptRoot/check-vendor.py" --release-lock $repo $lock
+ if ($LASTEXITCODE -ne 0) { throw "index de release refusé" }
+diff --git a/tools/release/check-engine-archive.py b/tools/release/check-engine-archive.py
+index 0b81504..998221e 100644
+--- a/tools/release/check-engine-archive.py
++++ b/tools/release/check-engine-archive.py
+@@ -1,16 +1,16 @@
+ #!/usr/bin/env python3
+ """Liste blanche commune aux publications Linux et Windows (sans extraction)."""
++import argparse
+ import hashlib
+ from pathlib import Path
+ import subprocess
+ import sys
+ import tarfile
+-import tomllib
+ 
+-from make_prebuilt_bundle import MAX_MANIFEST, MAX_PLAN, PORTABLE, SIGNATURE, SHA256, TAG
++from make_prebuilt_bundle import MAX_MANIFEST, MAX_PLAN, PORTABLE, checked_manifest
+ 
+ 
+-def check(path):
++def check(path, tag=""):
+     modules = {"kirari_backend_tensorrt.so": "linux", "kirari_backend_tensorrt.dll": "windows"}
+     platform = None
+     seen = set()
+@@ -27,7 +27,7 @@ def check(path):
+             if name in modules and platform is None:
+                 platform = modules[name]
+             elif name == "prebuilt/plans.toml" and 0 < member.size <= MAX_MANIFEST:
+-                manifest = tomllib.loads(archive.extractfile(member).read().decode("utf-8"))
++                manifest = archive.extractfile(member).read()
+             elif name == "prebuilt/plans.toml.sig" and 0 < member.size <= 512:
+                 signature = archive.extractfile(member).read()
+             elif name.startswith("prebuilt/") and PORTABLE.fullmatch(name.removeprefix("prebuilt/")) and 0 < member.size <= MAX_PLAN:
+@@ -41,35 +41,28 @@ def check(path):
+     if platform is None:
+         raise ValueError(f"{path} : le module kirari_backend_tensorrt est absent")
+     if plans or manifest is not None or signature is not None:
+-        if (not isinstance(manifest, dict) or set(manifest) != {"version", "tag", "plan"}
+-                or type(manifest["version"]) is not int or manifest["version"] != 1 or not TAG.fullmatch(manifest["tag"])
+-                or not isinstance(manifest["plan"], list) or not plans
+-                or not signature or not SIGNATURE.fullmatch(signature)):
++        if not manifest or not signature or not plans:
+             raise ValueError("manifeste des plans préconstruits absent ou invalide")
+-        declared = {}
+-        for entry in manifest["plan"]:
+-            if (not isinstance(entry, dict) or set(entry) != {"name", "size", "sha256"} or entry["name"] in declared
+-                    or type(entry["size"]) is not int
+-                    or not PORTABLE.fullmatch(entry["name"]) or not SHA256.fullmatch(entry["sha256"])):
+-                raise ValueError("entrée de plan invalide ou dupliquée")
+-            declared[entry["name"]] = (entry["size"], entry["sha256"])
++        declared = checked_manifest(manifest, signature, tag)
+         if declared != plans:
+             raise ValueError("plans préconstruits différents de leur manifeste")
+     return platform
+ 
+ 
+ def main():
+-    if len(sys.argv) != 3:
+-        print("check-engine-archive.py <archive.tar.gz> <engines.lock>", file=sys.stderr)
+-        return 1
+-    path = Path(sys.argv[1])
++    parser = argparse.ArgumentParser(description=__doc__)
++    parser.add_argument("archive", type=Path)
++    parser.add_argument("lock", type=Path, metavar="engines.lock")
++    parser.add_argument("--tag", default="", help="étiquette lecteur exacte, requise si des plans sont présents")
++    args = parser.parse_args()
++    path = args.archive
+     here = Path(__file__).resolve().parent
+     try:
+-        platform = check(path)
++        platform = check(path, args.tag)
+         for expected in ("linux", "windows"):
+             if path.name == f"kirari-engine-tensorrt-{expected}-x64.tar.gz" and expected != platform:
+                 raise ValueError(f"{path} : module de la mauvaise plateforme")
+-        lock = Path(sys.argv[2])
++        lock = args.lock
+         subprocess.run([sys.executable, str(here / "check-vendor.py"), "--lock-only", platform, str(lock)], check=True)
+     except (OSError, tarfile.TarError, ValueError, TypeError, subprocess.CalledProcessError) as error:
+         print(error, file=sys.stderr)
+diff --git a/tools/release/check-engine-archive.sh b/tools/release/check-engine-archive.sh
+index 7d5c70b..8feab68 100755
+--- a/tools/release/check-engine-archive.sh
++++ b/tools/release/check-engine-archive.sh
+@@ -1,6 +1,6 @@
+ #!/usr/bin/env bash
+ # Contrôle de publication commun aux deux plateformes : aucun binaire de NVIDIA dans l'archive.
+-#   tools/release/check-engine-archive.sh <archive.tar.gz> <engines.lock>
++#   tools/release/check-engine-archive.sh <archive.tar.gz> <engines.lock> [--tag <étiquette lecteur si plans>]
+ set -euo pipefail
+ 
+ exec python3 "$(dirname "$0")/check-engine-archive.py" "$@"
+diff --git a/tools/release/check-release.sh b/tools/release/check-release.sh
+index fe8077e..e914ad5 100755
+--- a/tools/release/check-release.sh
++++ b/tools/release/check-release.sh
+@@ -78,7 +78,7 @@ check_archives() {  # index plateforme
+       error "$2 : archive introuvable : $url"
+     elif [ "$(wc -c < "$tmp" | tr -d ' ')" != "$size" ] || [ "$(sha256sum "$tmp" | cut -d' ' -f1)" != "$sha" ]; then
+       error "$2 : $url n'a pas la taille ou le SHA-256 de l'index (paquet réécrit après coup ?)"
+-    elif ! "$root/tools/release/check-engine-archive.sh" "$tmp" "$1"; then
++    elif ! "$root/tools/release/check-engine-archive.sh" "$tmp" "$1" --tag "$tag"; then
+       error "$2 : archive du moteur ou verrou NVIDIA refusé ($url)"
+     else
+       echo "$2 : archive vérifiée ($url)"
+diff --git a/tools/release/make_prebuilt_bundle.py b/tools/release/make_prebuilt_bundle.py
+index 33babaf..c2df870 100644
+--- a/tools/release/make_prebuilt_bundle.py
++++ b/tools/release/make_prebuilt_bundle.py
+@@ -1,7 +1,8 @@
+-"""Prépare ou stage un paquet local de plans (Python ≥ 3.11, aucun accès réseau ni signature).
++"""Prépare ou stage un paquet local de plans (Python ≥ 3.11, aucune signature privée ni réseau).
+ 
+ Les noms portables viennent exclusivement du journal de la construction Kirari neuve, après qualification.
+-Le signataire est celui de sign-file.sh, hors de cet outil ; la confiance est vérifiée dans le lecteur.
++Le signataire est celui de sign-file.sh, hors de cet outil ; stage vérifie la clé publique active,
++et le lecteur vérifie à nouveau la confiance et les révocations à l'ouverture.
+ """
+ 
+ import argparse
+@@ -10,6 +11,7 @@ import hashlib
+ from pathlib import Path
+ import re
+ import stat
++import subprocess
+ import sys
+ import tempfile
+ import tomllib
+@@ -61,6 +63,64 @@ def read_small(path, limit):
+     return data
+ 
+ 
++def verify_signature(text, signature):
++    if not SIGNATURE.fullmatch(signature):
++        raise ValueError("signature du manifeste mal formée")
++    # Clé publique active compilée du commit du lecteur ; pas de substitution par l'environnement.
++    cmake = Path(__file__).resolve().parents[2] / "src/app/CMakeLists.txt"
++    keys = re.findall(r'^\s*set\(KIRARI_UPDATE_PUBKEY\s+"([0-9a-fA-F]{64})"\s+CACHE\s+STRING\b',
++                      cmake.read_text(encoding="utf-8"), re.MULTILINE)
++    if len(keys) != 1:
++        raise ValueError("clé publique active du lecteur absente ou ambiguë")
++    with tempfile.TemporaryDirectory(prefix="kirari-prebuilt-signature-") as directory:
++        root = Path(directory)
++        # SubjectPublicKeyInfo Ed25519 : préfixe DER puis les 32 octets de la clé publique.
++        (root / "public.der").write_bytes(bytes.fromhex("302a300506032b6570032100" + keys[0]))
++        (root / "plans.toml").write_bytes(text)
++        (root / "signature.bin").write_bytes(bytes.fromhex(signature.decode("ascii")))
++        result = subprocess.run(["openssl", "pkeyutl", "-verify", "-pubin", "-keyform", "DER",
++                                 "-inkey", str(root / "public.der"), "-rawin", "-in", str(root / "plans.toml"),
++                                 "-sigfile", str(root / "signature.bin")], capture_output=True)
++    if result.returncode:
++        raise ValueError("signature du manifeste invalide pour la clé publique active")
++
++
++def checked_manifest(text, signature, tag):
++    if not tag or not TAG.fullmatch(tag):
++        raise ValueError("étiquette cible du lecteur requise pour les plans préconstruits")
++    verify_signature(text, signature)
++    manifest = tomllib.loads(text.decode("utf-8"))
++    if (set(manifest) != {"version", "tag", "plan"} or type(manifest["version"]) is not int
++            or manifest["version"] != 1 or manifest["tag"] != tag
++            or not isinstance(manifest["plan"], list) or not manifest["plan"]):
++        raise ValueError("format ou étiquette du manifeste incompatible")
++    entries = {}
++    for entry in manifest["plan"]:
++        if (not isinstance(entry, dict) or set(entry) != {"name", "size", "sha256"}
++                or not isinstance(entry["name"], str) or not PORTABLE.fullmatch(entry["name"])
++                or entry["name"] in entries or type(entry["size"]) is not int
++                or not 0 < entry["size"] <= MAX_PLAN or not isinstance(entry["sha256"], str)
++                or not SHA256.fullmatch(entry["sha256"])):
++            raise ValueError("entrée du manifeste invalide ou en double")
++        entries[entry["name"]] = (entry["size"], entry["sha256"])
++    return entries
++
++
++def target_tag(args):
++    if TAG.fullmatch(args.hosting_tag):
++        tag = args.hosting_tag
++        if args.target_tag and args.target_tag != tag:
++            raise ValueError("étiquette cible différente de celle du lecteur")
++    elif args.hosting_tag.startswith("trt-"):
++        tag = args.target_tag
++    else:
++        raise ValueError("étiquette d'hébergement des plans incompatible")
++    base = "v" + args.version
++    if not TAG.fullmatch(tag) or not (tag == base or tag.startswith(base + "-")):
++        raise ValueError("étiquette cible exacte du lecteur requise")
++    print(tag)
++
++
+ @contextmanager
+ def new_output(destination):
+     real_kind(destination.parent, directory=True)
+@@ -99,31 +159,15 @@ def stage(args):
+     real_kind(args.source, directory=True)
+     text = read_small(args.source / "plans.toml", MAX_MANIFEST)
+     signature = read_small(args.source / "plans.toml.sig", 512)
+-    if not SIGNATURE.fullmatch(signature):
+-        raise ValueError("signature du manifeste mal formée")
+-    manifest = tomllib.loads(text.decode("utf-8"))
+-    if (set(manifest) != {"version", "tag", "plan"} or type(manifest["version"]) is not int
+-            or manifest["version"] != 1 or manifest["tag"] != args.tag
+-            or not isinstance(manifest["plan"], list) or not manifest["plan"]):
+-        raise ValueError("format ou étiquette du manifeste incompatible")
+-    names = set()
++    entries = checked_manifest(text, signature, args.tag)
+     with new_output(args.out) as output:
+-        for entry in manifest["plan"]:
+-            if (not isinstance(entry, dict) or set(entry) != {"name", "size", "sha256"}
+-                    or not isinstance(entry["name"], str) or not PORTABLE.fullmatch(entry["name"])
+-                    or entry["name"] in names or type(entry["size"]) is not int
+-                    or not 0 < entry["size"] <= MAX_PLAN or not isinstance(entry["sha256"], str)
+-                    or not SHA256.fullmatch(entry["sha256"])):
+-                raise ValueError("entrée du manifeste invalide ou en double")
+-            name = entry["name"]
+-            names.add(name)
+-            size, digest = copy_plan(args.source / name, output / name)
+-            if size != entry["size"] or digest != entry["sha256"]:
++        for name, expected in entries.items():
++            if copy_plan(args.source / name, output / name) != expected:
+                 raise ValueError(f"plan incompatible avec le manifeste : {name}")
+         # Copie à l'identique, pas de sérialisation TOML après la signature.
+         (output / "plans.toml").write_bytes(text)
+         (output / "plans.toml.sig").write_bytes(signature)
+-    print(f"{len(names)} plans copiés dans {args.out} ; signature authentifiée à l'ouverture par le lecteur")
++    print(f"{len(entries)} plans authentifiés et copiés dans {args.out}")
+ 
+ 
+ def main():
+@@ -135,12 +179,17 @@ def main():
+     stage_parser = commands.add_parser("stage", help="copie les fichiers du manifeste signé dans le paquet")
+     stage_parser.add_argument("--source", type=Path, required=True)
+     stage_parser.set_defaults(action=stage)
++    tag_parser = commands.add_parser("target-tag", help="distingue l'étiquette du lecteur de l'hébergement TensorRT")
++    tag_parser.add_argument("--version", required=True)
++    tag_parser.add_argument("--hosting-tag", required=True)
++    tag_parser.add_argument("--target-tag", default="")
++    tag_parser.set_defaults(action=target_tag)
+     for command in (create_parser, stage_parser):
+         command.add_argument("--tag", required=True, help="étiquette de la version du lecteur, vX.Y.Z[-rc.N]")
+         command.add_argument("--out", type=Path, required=True, help="destination neuve")
+     args = parser.parse_args()
+     try:
+-        if not TAG.fullmatch(args.tag):
++        if hasattr(args, "tag") and not TAG.fullmatch(args.tag):
+             raise ValueError("étiquette de version du lecteur attendue")
+         args.action(args)
+     except (OSError, ValueError) as error:
+diff --git a/tools/release/package-linux.sh b/tools/release/package-linux.sh
+index c9755f6..97125c4 100755
+--- a/tools/release/package-linux.sh
++++ b/tools/release/package-linux.sh
+@@ -19,6 +19,7 @@
+ #
+ # KIRARI_BUILD_TESTS=OFF (Release rapide) : les tests unitaires ne se compilent pas, le paquet est le même.
+ # KIRARI_PREBUILT_BUNDLE_DIR : plans qualifiés et signés pour la version du lecteur (optionnel).
++# KIRARI_PREBUILT_TARGET_TAG : étiquette v* du lecteur, obligatoire avec un bundle hébergé sur trt-*.
+ #
+ # patchelf range chaque binaire sur $ORIGIN : rien ne dépend du préfixe de construction.
+ set -euo pipefail
+@@ -51,6 +52,11 @@ BASE_URL="https://github.com/${KIRARI_RELEASE_REPO}/releases/download/$TAG"
+ # Une étiquette de préversion (v0.11.0-rc.1) donne son suffixe au binaire : il dit la version de l'étiquette (A26-04).
+ SUFFIX=""
+ case "$TAG" in "v$VERSION"-*) SUFFIX="${TAG#"v$VERSION"}" ;; esac
++PREBUILT_TAG=""
++if [ -n "${KIRARI_PREBUILT_BUNDLE_DIR:-}" ]; then
++  PREBUILT_TAG="$(python3 "$ROOT/tools/release/make_prebuilt_bundle.py" target-tag --version "$VERSION" \
++    --hosting-tag "$TAG" --target-tag "${KIRARI_PREBUILT_TARGET_TAG:-}")"
++fi
+ cmake --preset linux-release -S "$ROOT" \
+   -DKIRARI_WITH_CUDA="${KIRARI_WITH_CUDA:-OFF}" -DKIRARI_VERSION_SUFFIX="$SUFFIX" \
+   -DKIRARI_TRTEXEC_RAW_VENDOR="$RAW_VENDOR" \
+@@ -259,7 +265,7 @@ if [ -n "${KIRARI_PACKAGE_NVIDIA:-}" ]; then
+   fi
+   if [ -n "${KIRARI_PREBUILT_BUNDLE_DIR:-}" ]; then
+     python3 "$ROOT/tools/release/make_prebuilt_bundle.py" stage --source "$KIRARI_PREBUILT_BUNDLE_DIR" \
+-      --tag "v$VERSION$SUFFIX" --out "$dir/prebuilt"
++      --tag "$PREBUILT_TAG" --out "$dir/prebuilt"
+   fi
+   # La version entière de TensorRT (11.5.0.63), celle de versions.env que les [[vendor_file]] tirent : jamais le
+   # seul numéro majeur, ni la version du lecteur par défaut (A28-09). Elle nomme le dossier d'installation.
+@@ -269,7 +275,7 @@ if [ -n "${KIRARI_PACKAGE_NVIDIA:-}" ]; then
+   engine_package tensorrt "$TRT_VERSION" \
+     "https://docs.nvidia.com/deeplearning/tensorrt/latest/reference/sla.html" "$dir"
+   { echo; cat "$VENDOR"; } >> "$LOCK"
+-  "$ROOT/tools/release/check-engine-archive.sh" "$OUT/kirari-engine-tensorrt-linux-x64.tar.gz" "$LOCK"
++  "$ROOT/tools/release/check-engine-archive.sh" "$OUT/kirari-engine-tensorrt-linux-x64.tar.gz" "$LOCK" --tag "$PREBUILT_TAG"
+ fi
+ 
+ if [ -n "${KIRARI_ENGINES_LOCK:-}" ]; then
+diff --git a/tools/release/package-windows.ps1 b/tools/release/package-windows.ps1
+index 2f7da2c..eab2563 100644
+--- a/tools/release/package-windows.ps1
++++ b/tools/release/package-windows.ps1
+@@ -12,6 +12,7 @@
+ # À lancer depuis une invite « x64 Native Tools » de Visual Studio (cl.exe dans le PATH). Les DLL
+ # de vcpkg sont copiées à côté des binaires par la construction (VCPKG_APPLOCAL_DEPS).
+ # KIRARI_PREBUILT_BUNDLE_DIR : plans qualifiés et signés pour la version du lecteur (optionnel).
++# KIRARI_PREBUILT_TARGET_TAG : étiquette v* du lecteur, obligatoire avec un bundle hébergé sur trt-*.
+ param([string]$Out = "", [switch]$TensorRtOnly)
+ $ErrorActionPreference = "Stop"
+ 
+@@ -31,6 +32,13 @@ $Cuda = if ($env:KIRARI_WITH_CUDA) { $env:KIRARI_WITH_CUDA } else { "OFF" }
+ if ($TensorRtOnly -and $Cuda -ne "ON") { throw "-TensorRtOnly demande KIRARI_WITH_CUDA=ON" }
+ if ($Cuda -eq "ON" -and $env:KIRARI_NVIDIA_BUNDLE) { throw "KIRARI_NVIDIA_BUNDLE : distribution NVIDIA non autorisée" }
+ if ($env:KIRARI_PREBUILT_BUNDLE_DIR -and $Cuda -ne "ON") { throw "KIRARI_PREBUILT_BUNDLE_DIR demande KIRARI_WITH_CUDA=ON" }
++$PrebuiltTag = ""
++if ($env:KIRARI_PREBUILT_BUNDLE_DIR) {
++  $tagArgs = @("target-tag", "--version", $Version, "--hosting-tag", $Tag)
++  if ($env:KIRARI_PREBUILT_TARGET_TAG) { $tagArgs += @("--target-tag", $env:KIRARI_PREBUILT_TARGET_TAG) }
++  $PrebuiltTag = python "$Root/tools/release/make_prebuilt_bundle.py" @tagArgs
++  if ($LASTEXITCODE -ne 0) { throw "étiquette cible des plans TensorRT refusée" }
++}
+ 
+ $Extra = @()
+ # Arbre de construction de vcpkg ailleurs (un chemin court : les sources de certains ports
+@@ -189,7 +197,7 @@ if ($Cuda -eq "ON") {
+     if ($count -eq 0) { throw "aucune importation PE trouvée : $bin" }
+   }
+   if ($env:KIRARI_PREBUILT_BUNDLE_DIR) {
+-    python "$Root/tools/release/make_prebuilt_bundle.py" stage --source $env:KIRARI_PREBUILT_BUNDLE_DIR --tag "v$Version$Suffix" --out (Join-Path $dir "prebuilt")
++    python "$Root/tools/release/make_prebuilt_bundle.py" stage --source $env:KIRARI_PREBUILT_BUNDLE_DIR --tag $PrebuiltTag --out (Join-Path $dir "prebuilt")
+     if ($LASTEXITCODE -ne 0) { throw "paquet de plans TensorRT préconstruits" }
+   }
+   # La version entière de TensorRT (11.5.0.63), celle de versions.env : jamais le seul numéro majeur, ni la version
+@@ -199,7 +207,7 @@ if ($Cuda -eq "ON") {
+   # Aucun binaire NVIDIA : constructeur et bibliothèques se tirent après consentement.
+   Add-Engine "tensorrt" $trtVersion "https://docs.nvidia.com/deeplearning/tensorrt/latest/reference/sla.html" $dir
+   Add-Content -Path $Lock -Value (@("") + (Get-Content $vendor)) -Encoding utf8NoBOM
+-  python "$PSScriptRoot/check-engine-archive.py" (Join-Path $Out "kirari-engine-tensorrt-windows-x64.tar.gz") $Lock
++  python "$PSScriptRoot/check-engine-archive.py" (Join-Path $Out "kirari-engine-tensorrt-windows-x64.tar.gz") $Lock "--tag=$PrebuiltTag"
+   if ($LASTEXITCODE -ne 0) { throw "archive TensorRT ou verrou NVIDIA refusé" }
+ }
+ 
+diff --git a/tools/release/test_prebuilt_bundle.py b/tools/release/test_prebuilt_bundle.py
+index b9a88af..3a7533e 100644
+--- a/tools/release/test_prebuilt_bundle.py
++++ b/tools/release/test_prebuilt_bundle.py
+@@ -1,9 +1,13 @@
+ """Fabrication locale : le manifeste décrit les octets copiés, aucun fichier hors contrat."""
+ 
+ import hashlib
++import io
++import os
+ from pathlib import Path
++import shutil
+ import subprocess
+ import sys
++import tarfile
+ import tempfile
+ import tomllib
+ import unittest
+@@ -13,11 +17,6 @@ TOOL = Path(__file__).with_name("make_prebuilt_bundle.py")
+ NAME = "kirari-prebuilt-v1-" + "a" * 64 + ".engine"
+ LOCAL = "aji-v3-" + "b" * 64 + ".engine"
+ TAG = "v1.2.3"
+-# Signature du manifeste déterministe avec la clé de test RFC 8032, vérifiée aussi par le lecteur.
+-SIGNATURE = (
+-    "73457a99bd9fc944e5ee86b0b62e36148bedf2f6c61218abd26bc1c83163ea49af"
+-    "61e8512c33f8de5a835574f63cb3890144ebac3c34c7875e70203c3e6d0d09\n"
+-)
+ 
+ 
+ class BundleTests(unittest.TestCase):
+@@ -25,12 +24,32 @@ class BundleTests(unittest.TestCase):
+         self.temp = tempfile.TemporaryDirectory()
+         self.addCleanup(self.temp.cleanup)
+         self.root = Path(self.temp.name)
++        # Arbre de test autonome : la seule clé publique compilée est une fixture éphémère.
++        self.release = self.root / "tree/tools/release"
++        self.release.mkdir(parents=True)
++        for name in ("make_prebuilt_bundle.py", "check-engine-archive.py", "check-vendor.py",
++                     "vendor_range.py", "versions.env"):
++            shutil.copy2(TOOL.with_name(name), self.release / name)
++        shutil.copytree(TOOL.with_name("nvidia-vendor"), self.release / "nvidia-vendor")
++        self.key = self.root / "test-key.pem"
++        self.other_key = self.root / "other-key.pem"
++        for key in (self.key, self.other_key):
++            subprocess.run(["openssl", "genpkey", "-algorithm", "ED25519", "-out", str(key)], check=True,
++                           capture_output=True)
++        public = subprocess.check_output(["openssl", "pkey", "-in", str(self.key), "-pubout", "-outform", "DER"])
++        other_public = subprocess.check_output(["openssl", "pkey", "-in", str(self.other_key), "-pubout", "-outform", "DER"])
++        self.other_public = other_public[-32:].hex()
++        cmake = self.root / "tree/src/app/CMakeLists.txt"
++        cmake.parent.mkdir(parents=True)
++        cmake.write_text(f'set(KIRARI_UPDATE_PUBKEY "{public[-32:].hex()}" CACHE STRING "Fixture")\n'
++                         f'set(KIRARI_UPDATE_PUBKEY_BACKUP "{self.other_public}" CACHE STRING "Fixture")\n')
+         self.local = self.root / LOCAL
+         self.local.write_bytes(b"engine")
+         self.bundle = self.root / "prebuilt"
+ 
+-    def tool(self, *args):
+-        return subprocess.run([sys.executable, str(TOOL), *map(str, args)], capture_output=True, text=True)
++    def tool(self, *args, env=None):
++        return subprocess.run([sys.executable, str(self.release / TOOL.name), *map(str, args)],
++                              capture_output=True, text=True, env=env)
+ 
+     def create(self, *plans):
+         return self.tool("create", "--tag", TAG, "--out", self.bundle, *(plans or (f"{NAME}={self.local}",)))
+@@ -38,6 +57,26 @@ class BundleTests(unittest.TestCase):
+     def stage(self, destination, tag=TAG):
+         return self.tool("stage", "--tag", tag, "--source", self.bundle, "--out", destination)
+ 
++    def sign(self, key=None):
++        signature = subprocess.check_output(["openssl", "pkeyutl", "-sign", "-rawin", "-inkey", str(key or self.key),
++                                             "-in", str(self.bundle / "plans.toml")])
++        (self.bundle / "plans.toml.sig").write_text(signature.hex() + "\n", encoding="ascii")
++
++    def archive(self, tag=None, platform="linux"):
++        archive = self.root / "engine.tar.gz"
++        module = "kirari_backend_tensorrt.so" if platform == "linux" else "kirari_backend_tensorrt.dll"
++        with tarfile.open(archive, "w:gz") as tar:
++            for name, data in [(module, b"module"), *[(f"prebuilt/{p.name}", p.read_bytes())
++                                                       for p in self.bundle.iterdir()]]:
++                info = tarfile.TarInfo(name)
++                info.size = len(data)
++                tar.addfile(info, io.BytesIO(data))
++        lock = self.release / f"nvidia-vendor/tensorrt-{platform}-x64.lock"
++        cmd = [sys.executable, str(self.release / "check-engine-archive.py"), str(archive), str(lock)]
++        if tag is not None:
++            cmd += ["--tag", tag]
++        return subprocess.run(cmd, capture_output=True, text=True)
++
+     def test_create_and_stage(self):
+         result = self.create()
+         self.assertEqual(result.returncode, 0, result.stderr)
+@@ -51,7 +90,7 @@ class BundleTests(unittest.TestCase):
+         destination = self.root / "archive" / "prebuilt"
+         destination.parent.mkdir()
+         self.assertNotEqual(self.stage(destination).returncode, 0)  # non signé
+-        (self.bundle / "plans.toml.sig").write_text(SIGNATURE, encoding="ascii")
++        self.sign()
+         (self.bundle / "hors-bundle.bin").write_bytes(b"ne pas livrer")
+         self.assertNotEqual(self.stage(destination, "v1.2.4").returncode, 0)
+         result = self.stage(destination)
+@@ -63,12 +102,71 @@ class BundleTests(unittest.TestCase):
+     def test_invalid_copy_and_existing_output(self):
+         self.assertEqual(self.create().returncode, 0)
+         self.assertNotEqual(self.create().returncode, 0)
+-        (self.bundle / "plans.toml.sig").write_text(SIGNATURE, encoding="ascii")
++        self.sign()
+         (self.bundle / NAME).write_bytes(b"moteur")  # même taille, hachage différent
+         destination = self.root / "archive"
+         self.assertNotEqual(self.stage(destination).returncode, 0)
+         self.assertFalse(destination.exists())
+ 
++    def test_stage_refuses_forged_signature(self):
++        self.assertEqual(self.create().returncode, 0)
++        destination = self.root / "archive"
++        (self.bundle / "plans.toml.sig").write_text("0" * 128, encoding="ascii")
++        self.assertNotEqual(self.stage(destination).returncode, 0)
++        self.assertFalse(destination.exists())
++
++    def test_stage_refuses_other_key(self):
++        self.assertEqual(self.create().returncode, 0)
++        self.sign(self.other_key)
++        self.assertNotEqual(self.stage(self.root / "archive").returncode, 0)
++        result = self.tool("stage", "--tag", TAG, "--source", self.bundle, "--out", self.root / "override",
++                           env={**os.environ, "KIRARI_UPDATE_PUBKEY": self.other_public})
++        self.assertNotEqual(result.returncode, 0)
++
++    def test_stage_and_archive_refuse_changed_signed_bytes(self):
++        self.assertEqual(self.create().returncode, 0)
++        self.sign()
++        manifest = self.bundle / "plans.toml"
++        manifest.write_bytes(manifest.read_bytes() + b"\n")  # TOML identique, octets modifiés
++        self.assertNotEqual(self.stage(self.root / "archive").returncode, 0)
++        self.assertNotEqual(self.archive(TAG).returncode, 0)
++
++    def test_archive_requires_exact_reader_tag_and_authentic_signature(self):
++        self.assertEqual(self.create().returncode, 0)
++        self.assertNotEqual(self.archive(TAG).returncode, 0)  # manifeste sans signature
++        self.sign()
++        for platform in ("linux", "windows"):
++            result = self.archive(TAG, platform)
++            self.assertEqual(result.returncode, 0, result.stderr)
++        extra = self.bundle / "trtexec"
++        extra.write_bytes(b"vendor")
++        self.assertNotEqual(self.archive(TAG).returncode, 0)
++        extra.unlink()
++        plan = self.bundle / NAME
++        plan.write_bytes(b"moteur")
++        self.assertNotEqual(self.archive(TAG).returncode, 0)
++        plan.write_bytes(b"engine")
++        self.assertNotEqual(self.archive().returncode, 0)
++        self.assertNotEqual(self.archive(TAG + "-rc.1").returncode, 0)
++        self.sign(self.other_key)
++        self.assertNotEqual(self.archive(TAG).returncode, 0)
++        (self.bundle / "plans.toml.sig").write_text("0" * 128, encoding="ascii")
++        self.assertNotEqual(self.archive(TAG).returncode, 0)
++
++    def test_reader_tag_not_hosting_tag(self):
++        for hosting, target, want in ((TAG, "", TAG), (TAG + "-rc.1", "", TAG + "-rc.1"),
++                                      ("trt-123456789abc", TAG + "-rc.1", TAG + "-rc.1"),
++                                      ("trt-win-123456789abc", TAG, TAG)):
++            with self.subTest(hosting=hosting, target=target):
++                result = self.tool("target-tag", "--version", "1.2.3", "--hosting-tag", hosting,
++                                   "--target-tag", target)
++                self.assertEqual(result.returncode, 0, result.stderr)
++                self.assertEqual(result.stdout.strip(), want)
++        for hosting, target in (("trt-123456789abc", ""), (TAG, TAG + "-rc.1"),
++                                ("trt-123456789abc", "v1.2.4"), ("trt-123456789abc", "trt-abc")):
++            self.assertNotEqual(self.tool("target-tag", "--version", "1.2.3", "--hosting-tag", hosting,
++                                          "--target-tag", target).returncode, 0)
++
+     def test_wrong_name_and_duplicate(self):
+         self.assertNotEqual(self.create(f"../{NAME}={self.local}").returncode, 0)
+         self.assertNotEqual(self.create(f"{NAME}={self.local}", f"{NAME}={self.local}").returncode, 0)
+diff --git a/tools/release/test_vendor_builder.py b/tools/release/test_vendor_builder.py
+index 8006786..c64d9e3 100644
+--- a/tools/release/test_vendor_builder.py
++++ b/tools/release/test_vendor_builder.py
+@@ -154,14 +154,14 @@ class ArchiveTests(unittest.TestCase):
+                 result = self.check(["kirari_backend_tensorrt.so"], lock)
+                 self.assertEqual(result.returncode, 1, result.stderr)
+ 
+-    def test_accepts_optional_prebuilt_manifest(self):
++    def test_refuses_optional_prebuilt_forged_or_unbound_manifest(self):
+         name = "kirari-prebuilt-v1-" + "a" * 64 + ".engine"
+         plan = b"fixture plan"
+         manifest = (f'version = 1\ntag = "v1.0.0"\n[[plan]]\nname = "{name}"\nsize = {len(plan)}\n'
+                     f'sha256 = "{hashlib.sha256(plan).hexdigest()}"\n').encode()
+         members = ["kirari_backend_tensorrt.so", ("prebuilt/plans.toml", manifest),
+                    ("prebuilt/plans.toml.sig", b"a" * 128), (f"prebuilt/{name}", plan)]
+-        self.assertEqual(self.check(members, LINUX_LOCK).returncode, 0)
++        self.assertEqual(self.check(members, LINUX_LOCK).returncode, 1)
+         self.assertEqual(self.check(members + ["prebuilt/trtexec"], LINUX_LOCK).returncode, 1)
+ 
+ 

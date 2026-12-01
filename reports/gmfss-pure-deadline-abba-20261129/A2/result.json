@@ -1,0 +1,145 @@
+{
+  "driver": "2601615744",
+  "dropped": 0,
+  "engine": "tensorrt",
+  "gpu": "NVIDIA GeForce RTX 4070 Ti",
+  "interval_mean_us": 28357,
+  "interval_median_us": 18165,
+  "interval_p95_us": 71757,
+  "interval_p99_us": 77310,
+  "lag_p95_us": 75927,
+  "level": 0,
+  "missing": 209,
+  "new_frames": 703,
+  "period_us": 6061,
+  "presents": 704,
+  "render_median_us": 172,
+  "rife_model": "rife_v4.22_lite.onnx",
+  "span_variant": "FP16 native",
+  "uninterpolated": 49,
+  "work_height": 1080,
+  "gpu_stage": [
+    {
+      "count": 251,
+      "median_ms": 19.600383758544922,
+      "name": "GMFSS fusion native 1920×1152",
+      "p95_ms": 21.67500877380371,
+      "total_ms": 4943.10178565979
+    },
+    {
+      "count": 43,
+      "median_ms": 21.979135513305664,
+      "name": "GMFSS paire native 1920×1152",
+      "p95_ms": 23.871488571166992,
+      "total_ms": 955.935905456543
+    },
+    {
+      "count": 283,
+      "median_ms": 19.43267250061035,
+      "name": "GMFSS paire native, A reprise sans copie 1920×1152",
+      "p95_ms": 21.648767471313477,
+      "total_ms": 5544.122520446777
+    },
+    {
+      "count": 488,
+      "median_ms": 0.12902399897575378,
+      "name": "TemporalFix fusionné encodeur 1920×1080",
+      "p95_ms": 0.13417600095272064,
+      "total_ms": 64.44176045060158
+    },
+    {
+      "count": 485,
+      "median_ms": 2.866175889968872,
+      "name": "TemporalFix fusionné fenêtre 1920×1080",
+      "p95_ms": 3.388416051864624,
+      "total_ms": 1366.3416669368744
+    },
+    {
+      "count": 326,
+      "median_ms": 0.09113600105047226,
+      "name": "entrée de GMFSS",
+      "p95_ms": 0.42905598878860474,
+      "total_ms": 45.89776010811329
+    },
+    {
+      "count": 488,
+      "median_ms": 0.08640000224113464,
+      "name": "ingestion",
+      "p95_ms": 0.5965120196342468,
+      "total_ms": 106.79142399132252
+    },
+    {
+      "count": 467,
+      "median_ms": 0.035840000957250595,
+      "name": "mesures de la paire",
+      "p95_ms": 0.03891199827194214,
+      "total_ms": 17.503232397139072
+    },
+    {
+      "count": 696,
+      "median_ms": 8.995840072631836,
+      "name": "moteur SPAN FP16 natif 3×1080×1920",
+      "p95_ms": 10.291199684143066,
+      "total_ms": 6274.532644748688
+    },
+    {
+      "count": 251,
+      "median_ms": 0.03686400130391121,
+      "name": "recadrage de RIFE",
+      "p95_ms": 0.03891199827194214,
+      "total_ms": 10.974688228219748
+    },
+    {
+      "count": 252,
+      "median_ms": 1.7142720222473145,
+      "name": "splatting de GMFSS",
+      "p95_ms": 2.0783040523529053,
+      "total_ms": 428.4530235528946
+    },
+    {
+      "count": 11,
+      "median_ms": 0.20528000593185425,
+      "name": "écriture du ring",
+      "p95_ms": 0.3638080060482025,
+      "total_ms": 2.4251840114593506
+    },
+    {
+      "count": 1669,
+      "median_ms": 3.003391981124878,
+      "name": "rôle agrandissement",
+      "p95_ms": 9.926655769348145,
+      "total_ms": 7708.816767454147
+    },
+    {
+      "count": 577,
+      "median_ms": 19.602432250976562,
+      "name": "rôle interpolation",
+      "p95_ms": 22.28121566772461,
+      "total_ms": 11444.297723770142
+    },
+    {
+      "count": 457,
+      "median_ms": 0.020479999482631683,
+      "name": "rôle mesure",
+      "p95_ms": 0.021503999829292297,
+      "total_ms": 9.787103801965714
+    }
+  ],
+  "ahead_wasted": 62,
+  "ahead_avoided": 0,
+  "deadline": false,
+  "grade": false,
+  "measured": true,
+  "telemetry_after": "50.05, 2835 MHz, 153.13 W, 3802 MiB",
+  "presentation": {
+    "feedback": 701,
+    "fresh": 703,
+    "first_fresh_host_us": 45051626354,
+    "presentation_span_us": 19997013,
+    "media_span_us": 20020000,
+    "fresh_fps": 35.105242968037274,
+    "visible_fps": 35.07400791039132,
+    "levels": "wayland",
+    "composite_gpu_p95": 488
+  }
+}

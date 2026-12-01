@@ -1,0 +1,3 @@
+A sm_89 : regs=168, stack/spills=('0', '0', '0'), {'HMMA': 96, 'LDSM': 24, 'LDG': 29, 'LDGSTS': 5, 'BAR': 3}
+B sm_89 : regs=168, stack/spills=('0', '0', '0'), {'HMMA': 96, 'LDSM': 24, 'LDG': 29, 'LDGSTS': 5, 'BAR': 3}
+Contrôle statique : GO

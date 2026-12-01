@@ -1,0 +1,23 @@
+{
+  "schema": 1,
+  "models": {
+    "0c9f39abf2d0a8cc899192771761cd3ad865aa3d0db1f95417e85c1f89c8b8fe": {
+      "param_sha256": "45cecc1fb7f3da768d5bedab2469d8920cfcb29e216ceca4cd9aebcd49b67caf",
+      "replace": [
+        {
+          "from": "DepthToSpace DepthToSpace_17 1 1 20 21",
+          "to": "PixelShuffle DepthToSpace_17 1 1 20 21 0=2 1=1"
+        }
+      ]
+    },
+    "0f14a4cc990c5a00544fd8b939c35e2607d19ae872c4c4f31bc6e6b2dd643c12": {
+      "param_sha256": "33090d5197f09ff23e33d13db53973e9d2e239113abc324afdf0664dd0cd8c4d",
+      "replace": [
+        {
+          "from": "DepthToSpace DepthToSpace_17 1 1 20 21",
+          "to": "PixelShuffle DepthToSpace_17 1 1 20 21 0=2 1=1"
+        }
+      ]
+    }
+  }
+}

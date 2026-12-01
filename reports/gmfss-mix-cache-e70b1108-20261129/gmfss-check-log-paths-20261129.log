@@ -1,0 +1,8 @@
+journal : 7 appels écrivent un chemin complet, 6 au plus ; journaliser filename() (A39-03)
+src/app/play/settings_toml.cpp:646
+src/app/play/settings_toml.cpp:650
+src/app/play/settings_toml.cpp:654
+src/prepare/builder.cpp:156
+src/prepare/builder.cpp:185
+src/prepare/builder.cpp:361
+src/prepare/builder.cpp:534

@@ -1,0 +1,89 @@
+{
+  "source_sha256": "ddc246d71ef9b54dddce34414fd92d06797f930137bef7064bbb949bc4f2ec38",
+  "source_rate": "24000/1001",
+  "models": {
+    "nvidia": {
+      "app": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/portable-full-export-v1/nvidia/bin/kirari-reader-drain",
+      "app_sha256": "151541b8c2fb489599335df85a7f202cfaae5bd9821fdad2281d5b6fc25967e8",
+      "module": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/portable-full-export-v1/nvidia/bin/kirari_backend_tensorrt.so",
+      "module_sha256": "bf9eff907b8440cbc9fdc20e1b686a55f6cd0ec3add5735640282288adc41dd4",
+      "show_fps": true,
+      "factor": 4,
+      "weights": {
+        "span": {
+          "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/cert-exact-stage/stage/models/onnx/2x_AnimeJaNai_HD_V3.1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx",
+          "sha256": "b308e93c3dda3c4f9f968295b2b7b8d1c0583a711bca53a08d51134d9d1cbd5c"
+        },
+        "rife": {
+          "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/cert-exact-stage/stage/models/rife/rife_v4.25.onnx",
+          "sha256": "de0fb71ae50fe082eb3903fd5cf752063dea5e9fd61e8bbf3c4577e11b877c9c"
+        }
+      },
+      "fixed_options": [
+        "--present=wayland",
+        "--seconds=6",
+        "--rife=4",
+        "--motion=rife",
+        "--start=220"
+      ],
+      "motion_opt_in": null
+    },
+    "vulkan-temoin": {
+      "app": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/rife-motion-b2-reader-v1/bin/kirari",
+      "app_sha256": "bac00782216afbbabeb99e8dbdc814571a57ec999c23c6a47226489bef92f1d5",
+      "module": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/rife-motion-b2-reader-v1/bin/kirari_backend_vulkan.so",
+      "module_sha256": "2c0aa66c82018fa4cefb1644b34e2c967c9ba17374a6e899453a925c713903fc",
+      "show_fps": true,
+      "factor": 4,
+      "weights": {
+        "span": {
+          "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/portable-full-export-v1/rc11-assets/models/onnx/2x_AnimeJaNai_HD_V3.1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx",
+          "sha256": "b308e93c3dda3c4f9f968295b2b7b8d1c0583a711bca53a08d51134d9d1cbd5c"
+        },
+        "rife": {
+          "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/portable-full-export-v1/rc11-assets/models/rife/rife_v4.25.onnx",
+          "sha256": "de0fb71ae50fe082eb3903fd5cf752063dea5e9fd61e8bbf3c4577e11b877c9c"
+        }
+      },
+      "fixed_options": [
+        "--present=wayland",
+        "--seconds=6",
+        "--rife=4",
+        "--motion=rife",
+        "--start=220"
+      ],
+      "motion_opt_in": "1"
+    },
+    "vulkan-rejeu": {
+      "app": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/graph-recipe-probe/rife-replay/build-private/reader-bin/kirari",
+      "app_sha256": "bac00782216afbbabeb99e8dbdc814571a57ec999c23c6a47226489bef92f1d5",
+      "module": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/graph-recipe-probe/rife-replay/build-private/reader-bin/kirari_backend_vulkan.so",
+      "module_sha256": "75fedab5a974c198d6f22de406889bc368aca352dc52d102d49d845bfc8aa6cd",
+      "show_fps": true,
+      "factor": 4,
+      "weights": {
+        "span": {
+          "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/portable-full-export-v1/rc11-assets/models/onnx/2x_AnimeJaNai_HD_V3.1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx",
+          "sha256": "b308e93c3dda3c4f9f968295b2b7b8d1c0583a711bca53a08d51134d9d1cbd5c"
+        },
+        "rife": {
+          "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/portable-full-export-v1/rc11-assets/models/rife/rife_v4.25.onnx",
+          "sha256": "de0fb71ae50fe082eb3903fd5cf752063dea5e9fd61e8bbf3c4577e11b877c9c"
+        }
+      },
+      "fixed_options": [
+        "--present=wayland",
+        "--seconds=6",
+        "--rife=4",
+        "--motion=rife",
+        "--start=220"
+      ],
+      "motion_opt_in": "1"
+    }
+  },
+  "expected_screen_hz": 165,
+  "start_seconds": 220,
+  "duration_seconds": 6,
+  "gpu_accessed": false,
+  "measured": false
+}

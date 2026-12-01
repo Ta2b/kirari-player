@@ -1,0 +1,134 @@
+{
+  "scope": "only allowlisted completed raw historical captures, no logical data deleted, reflink COW not hardlink; all paths SHA and mtime preserved",
+  "before_free": 2916020224,
+  "after_free": 3440619520,
+  "logical_duplicate_bytes": 821391360,
+  "rows": [
+    {
+      "source": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/rife-motion-b2-span-v1/captures/span-fixed.f16",
+      "target": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/span-full-acc32-retune4x8-local-v1/captures/span-fixed.f16",
+      "sha256": "f9f88b40e61bc48873fffcc3ce2c1d4229eafb9a7862e2b63f91cf55218d467b",
+      "bytes": 49766400,
+      "mtime_ns": 1796066029895974134
+    },
+    {
+      "source": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/rife-motion-b2-span-v1/captures/span-C.f16",
+      "target": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/span-full-acc32-retune4x8-local-v1/captures/span-C.f16",
+      "sha256": "cb21e2305debeb2a8599f57b59cd9cb7b336de5e5b8d5e65d5d83e2dff919db1",
+      "bytes": 49766400,
+      "mtime_ns": 1796066030048976376
+    },
+    {
+      "source": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/rife-motion-b2-span-v1/captures/span-A.f16",
+      "target": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/span-full-acc32-retune4x8-local-v1/captures/span-A.f16",
+      "sha256": "63d889d60fa99544135390e236e49036f1c2aae88f1874d1343c60729470dd12",
+      "bytes": 49766400,
+      "mtime_ns": 1796066029971975248
+    },
+    {
+      "source": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/rife-motion-b2-span-v1/captures/warp-span.f16",
+      "target": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/span-full-acc32-retune4x8-local-v1/captures/warp-span.f16",
+      "sha256": "2db3f9fb963c372c26976599e0da4b8d99f9283af4156cb26516422c3e87def3",
+      "bytes": 49766400,
+      "mtime_ns": 1796066030384981302
+    },
+    {
+      "source": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/rife-motion-captures-v2/425-1080-stress1080/input.f16",
+      "target": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/rife-wide-reader-ab-v1/stock-stage/425-1080/stress1080/input.f16",
+      "sha256": "c084500234562322487ead3d84810971606fc297d958b007d527bc0ae251e008",
+      "bytes": 45957120,
+      "mtime_ns": 1796062956816960550
+    },
+    {
+      "source": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/rife-motion-captures-v2/425-1080-stress1080/input.f16",
+      "target": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/rife-wide-reader-ab-v1/stock-stage/422lite-1080/stress1080/input.f16",
+      "sha256": "c084500234562322487ead3d84810971606fc297d958b007d527bc0ae251e008",
+      "bytes": 45957120,
+      "mtime_ns": 1796063609148647433
+    },
+    {
+      "source": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/rife-motion-captures-v2/425-1080-stress1080/input.f16",
+      "target": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/rife-motion-b2-stage-v1/425-1080/stress1080/input.f16",
+      "sha256": "c084500234562322487ead3d84810971606fc297d958b007d527bc0ae251e008",
+      "bytes": 45957120,
+      "mtime_ns": 1796063849158197326
+    },
+    {
+      "source": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/rife-motion-captures-v2/425-1080-stress1080/input.f16",
+      "target": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/portable-combined-qualification-v1/fixtures/stress1080.f16",
+      "sha256": "c084500234562322487ead3d84810971606fc297d958b007d527bc0ae251e008",
+      "bytes": 45957120,
+      "mtime_ns": 1796065082272139841
+    },
+    {
+      "source": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/rife-motion-captures-v2/425-1080-stress1080/input.f16",
+      "target": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/portable-combined-qualification-v2/fixtures/stress1080.f16",
+      "sha256": "c084500234562322487ead3d84810971606fc297d958b007d527bc0ae251e008",
+      "bytes": 45957120,
+      "mtime_ns": 1796065539645888053
+    },
+    {
+      "source": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/rife-motion-captures-v2/425-1080-stress1080/input.f16",
+      "target": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/portable-combined-qualification-v2/425-1080/stress1080/input.f16",
+      "sha256": "c084500234562322487ead3d84810971606fc297d958b007d527bc0ae251e008",
+      "bytes": 45957120,
+      "mtime_ns": 1796065692556030418
+    },
+    {
+      "source": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/rife-motion-captures-v2/425-1080-stress1080/input.f16",
+      "target": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/portable-combined-qualification-v2/422lite-1080/stress1080/input.f16",
+      "sha256": "c084500234562322487ead3d84810971606fc297d958b007d527bc0ae251e008",
+      "bytes": 45957120,
+      "mtime_ns": 1796065803871661433
+    },
+    {
+      "source": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/rife-wide-reader-ab-v1/stock-stage/425-1080/nia1080/input.f16",
+      "target": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/rife-wide-reader-ab-v1/stock-stage/422lite-1080/nia1080/input.f16",
+      "sha256": "31d9093da3c9696c53942f65540cea85e937ea83070bba6bb087874a48607cc7",
+      "bytes": 45957120,
+      "mtime_ns": 1796063651048267481
+    },
+    {
+      "source": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/rife-wide-reader-ab-v1/stock-stage/425-1080/nia1080/input.f16",
+      "target": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/rife-motion-b2-stage-v1/425-1080/nia1080/input.f16",
+      "sha256": "31d9093da3c9696c53942f65540cea85e937ea83070bba6bb087874a48607cc7",
+      "bytes": 45957120,
+      "mtime_ns": 1796063881791679693
+    },
+    {
+      "source": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/rife-wide-reader-ab-v1/stock-stage/425-1080/nia1080/input.f16",
+      "target": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/portable-combined-qualification-v1/fixtures/nia1080.f16",
+      "sha256": "31d9093da3c9696c53942f65540cea85e937ea83070bba6bb087874a48607cc7",
+      "bytes": 45957120,
+      "mtime_ns": 1796065082454173972
+    },
+    {
+      "source": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/rife-wide-reader-ab-v1/stock-stage/425-1080/nia1080/input.f16",
+      "target": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/portable-combined-qualification-v2/fixtures/nia1080.f16",
+      "sha256": "31d9093da3c9696c53942f65540cea85e937ea83070bba6bb087874a48607cc7",
+      "bytes": 45957120,
+      "mtime_ns": 1796065539824897175
+    },
+    {
+      "source": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/rife-wide-reader-ab-v1/stock-stage/425-1080/nia1080/input.f16",
+      "target": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/portable-combined-qualification-v2/425-1080/nia1080/input.f16",
+      "sha256": "31d9093da3c9696c53942f65540cea85e937ea83070bba6bb087874a48607cc7",
+      "bytes": 45957120,
+      "mtime_ns": 1796065718463409984
+    },
+    {
+      "source": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/rife-wide-reader-ab-v1/stock-stage/425-1080/nia1080/input.f16",
+      "target": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/portable-combined-qualification-v2/422lite-1080/nia1080/input.f16",
+      "sha256": "31d9093da3c9696c53942f65540cea85e937ea83070bba6bb087874a48607cc7",
+      "bytes": 45957120,
+      "mtime_ns": 1796065821292916725
+    },
+    {
+      "source": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/tfix-level-oracles-v1/s2/first002.output.ref.f32",
+      "target": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/tfix-level-oracles-v1/s3/first002.output.ref.f32",
+      "sha256": "5319c5a4fa603cd501927bb6001fa64460eab83705c923c14afec98cf7bfc1bc",
+      "bytes": 24883200,
+      "mtime_ns": 1796060639157381580
+    }
+  ]
+}

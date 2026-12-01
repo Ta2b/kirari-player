@@ -1,0 +1,199 @@
+{
+  "scope": "CPU only, exact GMFlow, no product change",
+  "runtime": "1.7.1.116",
+  "module": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/trt-rtx-1.7.1-probe/site/tensorrt_rtx_bindings/__init__.py",
+  "model_sha256": "f7ee7aa3910a94f841935f73959f5c436bc70ad5ff3e778d2f04bf91981dbcf2",
+  "variant": "full-control",
+  "status": "aot-built",
+  "expected": {
+    "frames": {
+      "shape": [
+        1,
+        6,
+        1152,
+        1920
+      ],
+      "dtype": "HALF"
+    },
+    "/metricnet/Concat_30_output_0": {
+      "shape": [
+        1,
+        14,
+        576,
+        960
+      ],
+      "dtype": "HALF"
+    },
+    "/Div_1_output_0": {
+      "shape": [
+        1,
+        2,
+        576,
+        960
+      ],
+      "dtype": "HALF"
+    },
+    "/Mul_2_output_0": {
+      "shape": [
+        1,
+        2,
+        288,
+        480
+      ],
+      "dtype": "HALF"
+    },
+    "/Mul_3_output_0": {
+      "shape": [
+        1,
+        2,
+        144,
+        240
+      ],
+      "dtype": "HALF"
+    },
+    "/Div_2_output_0": {
+      "shape": [
+        1,
+        2,
+        576,
+        960
+      ],
+      "dtype": "HALF"
+    },
+    "/Mul_4_output_0": {
+      "shape": [
+        1,
+        2,
+        288,
+        480
+      ],
+      "dtype": "HALF"
+    },
+    "/Mul_5_output_0": {
+      "shape": [
+        1,
+        2,
+        144,
+        240
+      ],
+      "dtype": "HALF"
+    },
+    "half0": {
+      "shape": [
+        1,
+        3,
+        576,
+        960
+      ],
+      "dtype": "HALF"
+    },
+    "half1": {
+      "shape": [
+        1,
+        3,
+        576,
+        960
+      ],
+      "dtype": "HALF"
+    }
+  },
+  "bindings": {
+    "frames": {
+      "shape": [
+        1,
+        6,
+        1152,
+        1920
+      ],
+      "dtype": "HALF"
+    },
+    "/metricnet/Concat_30_output_0": {
+      "shape": [
+        1,
+        14,
+        576,
+        960
+      ],
+      "dtype": "HALF"
+    },
+    "/Div_1_output_0": {
+      "shape": [
+        1,
+        2,
+        576,
+        960
+      ],
+      "dtype": "HALF"
+    },
+    "/Mul_2_output_0": {
+      "shape": [
+        1,
+        2,
+        288,
+        480
+      ],
+      "dtype": "HALF"
+    },
+    "/Mul_3_output_0": {
+      "shape": [
+        1,
+        2,
+        144,
+        240
+      ],
+      "dtype": "HALF"
+    },
+    "/Div_2_output_0": {
+      "shape": [
+        1,
+        2,
+        576,
+        960
+      ],
+      "dtype": "HALF"
+    },
+    "/Mul_4_output_0": {
+      "shape": [
+        1,
+        2,
+        288,
+        480
+      ],
+      "dtype": "HALF"
+    },
+    "/Mul_5_output_0": {
+      "shape": [
+        1,
+        2,
+        144,
+        240
+      ],
+      "dtype": "HALF"
+    },
+    "half0": {
+      "shape": [
+        1,
+        3,
+        576,
+        960
+      ],
+      "dtype": "HALF"
+    },
+    "half1": {
+      "shape": [
+        1,
+        3,
+        576,
+        960
+      ],
+      "dtype": "HALF"
+    }
+  },
+  "layers": 21996,
+  "tf32": false,
+  "compute_capabilities": 0,
+  "plan_bytes": 51849948,
+  "plan_sha256": "551848f74083eadb48c27172fa5cc506f8a8454d4e8712681ed9e654c3388306",
+  "plan": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/trt-rtx-1.7.1-probe/gmflow-portable-aot-full-control-v1.engine",
+  "cpu_seconds": 5.82201400201302
+}

@@ -1,0 +1,298 @@
+{
+  "source_sha256": "00fc7e6ebbc4c45394b5d57b6937295fa51e68b44b087a75aae2e0be71bd050a",
+  "mode": "combined",
+  "rife": "rife425",
+  "control_repeat": true,
+  "no_rife_native": false,
+  "require_cached_rife": true,
+  "plans_avant": {
+    "engines/aji-v3-0387146226c814a82912ce9cc3c020db58e8d958a32102cedff973168f22d947.engine": "df1d884c62c2c8013c82852e20a9e521f2440f298c9a4a0a2cf3fdc922a7bb65",
+    "engines/aji-v3-084095aa76f6064a5a4b7887ffb6873ed48cc6dea6cc8ae103c1925d8522e45c.engine": "d83517b59e4f2a10075a6072f6787f38042d6e433bda4c850654a2ff3585e68f",
+    "engines/aji-v3-24221a435c3d72db5fe9c565e26f726c8d9d81668778b56d3267119a2e818268.engine": "d7c26fe47aaf83bfd7f84abd68cb6a3b1fb4c383cf7366cadbb651bb1c134dae",
+    "engines/aji-v3-2ef123ff3d4677b9daf121aa046b2be4d25d0eea5a2ad72591d9dd639d0fa190.engine": "e8bb35037553a427484e72cc2eb46846100b63ea171c5ac70ce9dc12dfbb5fde",
+    "engines/aji-v3-35ff579f78bd5b963946fec03f868c5e5bb64e30d375a09b6163b129a0ff94b9.engine": "0a41be9c9eee6f8001fc8e86a9c5bb95c0125fe75ced82f1dc79a03d3ce66212",
+    "engines/aji-v3-416d64217426a472f66d40b7b1ded2ad307f74c9c1abb36ff79f772f081bd6fb.engine": "f3a6624c112a65094b56a8194d41df7975ff1c42e26f63e6e8f4956f3ab6f552",
+    "engines/aji-v3-55558997de2868e70e96fc87a375fced3468dcb06d27d88ae1660d2e50a37168.engine": "5eef197fea15fa71399f0a78b77b71a1ad31a4a65adc72d4cd69d80f18bf8ea2",
+    "engines/aji-v3-60077e7ad218b7059d7fa5893ab05f94519769356aa6703c78f984cfb0a0b445.engine": "58937e1a61c100fd2046f15bf519e99c42cc6cb9bff2fb3344bf8bcd9b782908",
+    "engines/aji-v3-622795382c8fcc811d2b63b7a0edc67ec4c97dd718393716f81eb5b983df3af3.engine": "5e6de3a25cefe0cca066880234aaaa24e1a3b44e95d734da37b93a10abd39de5",
+    "engines/aji-v3-8b80306362520a77bd33363641672d35cedb6eae1e4d2a3880a9e3ef8596679b.engine": "fcf03cdb6209d13663900046a03a115946d5e22d4302c9639ddffb248903ecfc",
+    "engines/aji-v3-932594db5e810fc3f2d4b25086ae24980a5e626e8585c02fa38ee4ee208b4930.engine": "c3320e04875d933bfbdf3ff02405dd54b86237b61f2db4e0170eaad00669dbf5",
+    "engines/aji-v3-98a1341f6c7ee21f36df73c6df1fae627e4c62f096c4c49b75243e0536f82aa5.engine": "045b5b08390bceb0ca8c3eb289f956184e9530fb7e771b7152205a07be643804",
+    "engines/aji-v3-9fb3a961231f920e53677f716f24d3750be9ac521829fd268e450b72e203cc7f.engine": "2492b70d83cf1f0b65d5a3f6dc2eedef628be0d38d285d9caeee7237d8ccdf25",
+    "engines/aji-v3-a5369ae3c2ca61a84a7eef8e748d75a228ea7b43e344a4acd09798a5a6df8607.engine": "da9715bbb29b79074a486644556179a83b12456b0d8b38fc1d64104d064e03d1",
+    "engines/aji-v3-effed34c0b584767e19536f7e63a0387296b67135f98f3dce7bc649815191aea.engine": "0234df920e64e0727cbb0101273cf474c0a0c608484558b53a40a7345cf57101",
+    "engines/aji-v3-fca226eef13900eb79d197281067dc6e907ce371027ddbbcd37c96cc733ccd54.engine": "e0c54c83915ca4b16390cf1bad7519fb5cf07b5abf12548af71a700597e19abe"
+  },
+  "verdicts_avant": {
+    "engines/rife-natif-098e5cd8c955b09d.verdict": "9d1aedb33d5745e36d2f2afbf26e1d87030c005c969c1afd24b53bcc77c1217a",
+    "engines/rife-natif-0d26034d9d27cdd5.verdict": "b00ffbf7e832158b60d601826b4634a06ad8685f4063c2064816374da22d4cb5",
+    "engines/rife-natif-fec3db99764d5065.verdict": "c3b5459333baa3641db7a59042f56819082fae64b9b120877bf807b4bd3d8114"
+  },
+  "arms": {
+    "chw": {
+      "binary_sha256": "97cad863f5116b0db0649d53960699686391a92ee5f7abfe7099df2bfcbc8882",
+      "module_sha256": "e6ad794e696d33d5de452d0b80fb1dc18b0a6341aaac3c0047a120a56d968376",
+      "loaded_plans": {
+        "temporalfix_s1_v1.1_op18_fp16-fusion1-encoder-half-540x960-90deed0d4b672c91-encode": [
+          "aji-v3-932594db5e810fc3f2d4b25086ae24980a5e626e8585c02fa38ee4ee208b4930.engine"
+        ],
+        "temporalfix_s1_v1.1_op18_fp16-fusion1-window-half-540x960-90deed0d4b672c91-bloc0": [
+          "aji-v3-622795382c8fcc811d2b63b7a0edc67ec4c97dd718393716f81eb5b983df3af3.engine"
+        ],
+        "temporalfix_s1_v1.1_op18_fp16-fusion1-window-half-540x960-90deed0d4b672c91-bloc1": [
+          "aji-v3-084095aa76f6064a5a4b7887ffb6873ed48cc6dea6cc8ae103c1925d8522e45c.engine"
+        ],
+        "temporalfix_s1_v1.1_op18_fp16-fusion1-window-half-540x960-90deed0d4b672c91-bloc2": [
+          "aji-v3-effed34c0b584767e19536f7e63a0387296b67135f98f3dce7bc649815191aea.engine"
+        ],
+        "temporalfix_s1_v1.1_op18_fp16-fusion1-window-half-540x960-90deed0d4b672c91-conf": [
+          "aji-v3-fca226eef13900eb79d197281067dc6e907ce371027ddbbcd37c96cc733ccd54.engine"
+        ],
+        "rife_v4.25-fusion3-1088x1920-de0fb71ae50fe082-encode": [
+          "aji-v3-55558997de2868e70e96fc87a375fced3468dcb06d27d88ae1660d2e50a37168.engine"
+        ],
+        "rife_v4.25-fusion3-1088x1920-de0fb71ae50fe082-bloc0": [
+          "aji-v3-24221a435c3d72db5fe9c565e26f726c8d9d81668778b56d3267119a2e818268.engine"
+        ],
+        "rife_v4.25-fusion3-1088x1920-de0fb71ae50fe082-bloc1": [
+          "aji-v3-9fb3a961231f920e53677f716f24d3750be9ac521829fd268e450b72e203cc7f.engine"
+        ],
+        "rife_v4.25-fusion3-1088x1920-de0fb71ae50fe082-bloc2": [
+          "aji-v3-8b80306362520a77bd33363641672d35cedb6eae1e4d2a3880a9e3ef8596679b.engine"
+        ],
+        "rife_v4.25-fusion3-1088x1920-de0fb71ae50fe082-bloc3": [
+          "aji-v3-35ff579f78bd5b963946fec03f868c5e5bb64e30d375a09b6163b129a0ff94b9.engine"
+        ],
+        "rife_v4.25-fusion3-1088x1920-de0fb71ae50fe082-bloc4": [
+          "aji-v3-2ef123ff3d4677b9daf121aa046b2be4d25d0eea5a2ad72591d9dd639d0fa190.engine"
+        ]
+      },
+      "format": {
+        "codec_name": "ffv1",
+        "width": 3840,
+        "height": 2160,
+        "pix_fmt": "yuv420p10le",
+        "time_base": "1/1000",
+        "disposition": {
+          "default": 1,
+          "dub": 0,
+          "original": 0,
+          "comment": 0,
+          "lyrics": 0,
+          "karaoke": 0,
+          "forced": 0,
+          "hearing_impaired": 0,
+          "visual_impaired": 0,
+          "clean_effects": 0,
+          "attached_pic": 0,
+          "timed_thumbnails": 0,
+          "non_diegetic": 0,
+          "captions": 0,
+          "descriptions": 0,
+          "metadata": 0,
+          "dependent": 0,
+          "still_image": 0,
+          "multilayer": 0
+        },
+        "tags": {
+          "DURATION": "00:00:00.980000000"
+        }
+      },
+      "pts": [
+        0,
+        21,
+        42,
+        63,
+        83,
+        104,
+        125,
+        146,
+        167,
+        188,
+        209,
+        230,
+        250,
+        271,
+        292,
+        313,
+        334,
+        355,
+        375,
+        396,
+        417,
+        438,
+        459,
+        480,
+        501,
+        522,
+        542,
+        563,
+        584,
+        605,
+        626,
+        647,
+        667,
+        688,
+        709,
+        730,
+        751,
+        772,
+        792,
+        813,
+        834,
+        855,
+        876,
+        897,
+        918,
+        939,
+        959
+      ],
+      "route": true,
+      "hwc8": false,
+      "format_ok": true,
+      "cadence": true,
+      "cache_unchanged": true,
+      "cached_rife": true,
+      "cached_rife_loads": 3,
+      "export_sha256": "6a290ff27a6370149467c492fec5f78da2e1e204e2b70dfc089054d01dd5d3b2",
+      "frames": 47
+    },
+    "hwc8": {
+      "binary_sha256": "97cad863f5116b0db0649d53960699686391a92ee5f7abfe7099df2bfcbc8882",
+      "module_sha256": "e6ad794e696d33d5de452d0b80fb1dc18b0a6341aaac3c0047a120a56d968376",
+      "loaded_plans": {
+        "temporalfix_s1_v1.1_op18_fp16-fusion1-encoder-half-540x960-90deed0d4b672c91-encode": [
+          "aji-v3-932594db5e810fc3f2d4b25086ae24980a5e626e8585c02fa38ee4ee208b4930.engine"
+        ],
+        "temporalfix_s1_v1.1_op18_fp16-fusion1-window-half-540x960-90deed0d4b672c91-bloc0": [
+          "aji-v3-622795382c8fcc811d2b63b7a0edc67ec4c97dd718393716f81eb5b983df3af3.engine"
+        ],
+        "temporalfix_s1_v1.1_op18_fp16-fusion1-window-half-540x960-90deed0d4b672c91-bloc1": [
+          "aji-v3-084095aa76f6064a5a4b7887ffb6873ed48cc6dea6cc8ae103c1925d8522e45c.engine"
+        ],
+        "temporalfix_s1_v1.1_op18_fp16-fusion1-window-half-540x960-90deed0d4b672c91-bloc2": [
+          "aji-v3-effed34c0b584767e19536f7e63a0387296b67135f98f3dce7bc649815191aea.engine"
+        ],
+        "temporalfix_s1_v1.1_op18_fp16-fusion1-window-half-540x960-90deed0d4b672c91-conf": [
+          "aji-v3-fca226eef13900eb79d197281067dc6e907ce371027ddbbcd37c96cc733ccd54.engine"
+        ],
+        "rife_v4.25-fusion3-1088x1920-de0fb71ae50fe082-encode": [
+          "aji-v3-55558997de2868e70e96fc87a375fced3468dcb06d27d88ae1660d2e50a37168.engine"
+        ],
+        "rife_v4.25-fusion3-1088x1920-de0fb71ae50fe082-bloc0": [
+          "aji-v3-24221a435c3d72db5fe9c565e26f726c8d9d81668778b56d3267119a2e818268.engine"
+        ],
+        "rife_v4.25-fusion3-1088x1920-de0fb71ae50fe082-bloc1": [
+          "aji-v3-9fb3a961231f920e53677f716f24d3750be9ac521829fd268e450b72e203cc7f.engine"
+        ],
+        "rife_v4.25-fusion3-1088x1920-de0fb71ae50fe082-bloc2": [
+          "aji-v3-8b80306362520a77bd33363641672d35cedb6eae1e4d2a3880a9e3ef8596679b.engine"
+        ],
+        "rife_v4.25-fusion3-1088x1920-de0fb71ae50fe082-bloc3": [
+          "aji-v3-35ff579f78bd5b963946fec03f868c5e5bb64e30d375a09b6163b129a0ff94b9.engine"
+        ],
+        "rife_v4.25-fusion3-1088x1920-de0fb71ae50fe082-bloc4": [
+          "aji-v3-2ef123ff3d4677b9daf121aa046b2be4d25d0eea5a2ad72591d9dd639d0fa190.engine"
+        ]
+      },
+      "format": {
+        "codec_name": "ffv1",
+        "width": 3840,
+        "height": 2160,
+        "pix_fmt": "yuv420p10le",
+        "time_base": "1/1000",
+        "disposition": {
+          "default": 1,
+          "dub": 0,
+          "original": 0,
+          "comment": 0,
+          "lyrics": 0,
+          "karaoke": 0,
+          "forced": 0,
+          "hearing_impaired": 0,
+          "visual_impaired": 0,
+          "clean_effects": 0,
+          "attached_pic": 0,
+          "timed_thumbnails": 0,
+          "non_diegetic": 0,
+          "captions": 0,
+          "descriptions": 0,
+          "metadata": 0,
+          "dependent": 0,
+          "still_image": 0,
+          "multilayer": 0
+        },
+        "tags": {
+          "DURATION": "00:00:00.980000000"
+        }
+      },
+      "pts": [
+        0,
+        21,
+        42,
+        63,
+        83,
+        104,
+        125,
+        146,
+        167,
+        188,
+        209,
+        230,
+        250,
+        271,
+        292,
+        313,
+        334,
+        355,
+        375,
+        396,
+        417,
+        438,
+        459,
+        480,
+        501,
+        522,
+        542,
+        563,
+        584,
+        605,
+        626,
+        647,
+        667,
+        688,
+        709,
+        730,
+        751,
+        772,
+        792,
+        813,
+        834,
+        855,
+        876,
+        897,
+        918,
+        939,
+        959
+      ],
+      "route": true,
+      "hwc8": false,
+      "format_ok": true,
+      "cadence": true,
+      "cache_unchanged": true,
+      "cached_rife": true,
+      "cached_rife_loads": 3,
+      "export_sha256": "94f6d3fcdbdedfe3e79e4179238aa13aefed875ce9bbfb656349dac4ad86b96b",
+      "frames": 47
+    }
+  },
+  "plans": {
+    "valid": true,
+    "different": []
+  },
+  "same_format_pts": true,
+  "bit_exact": true,
+  "relative_min_psnr_db": "inf",
+  "seed_unchanged": true,
+  "valid": true
+}

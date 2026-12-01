@@ -1,0 +1,68 @@
+{
+  "source": "/home/ta2b/.cache/kirari/modeles/gmfss_fortuna_union_s05_pair-1920x1152-t2-7b8e76826304da62.onnx",
+  "source_sha256": "3a97c5c7739732c7aff4d5813a15cb9d2c75fe49079865d9df88134330cbf479",
+  "models": {
+    "feature-exact.onnx": "3ba11d77418f5e379c677f2e0516185b836472237d06edf47902f270941f8105",
+    "feature-prelu.onnx": "2ada2c70690649cca69e35c33057cb801ec2212bac120b959ba98959cf6ed841"
+  },
+  "nodes": [
+    36,
+    12
+  ],
+  "oracle_cpu_controls": [
+    {
+      "shape": [
+        1,
+        3,
+        17,
+        23
+      ],
+      "max_abs": [
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "shape": [
+        1,
+        3,
+        32,
+        48
+      ],
+      "max_abs": [
+        0.0,
+        0.0,
+        0.0
+      ]
+    }
+  ],
+  "input": [
+    1,
+    3,
+    1152,
+    1920
+  ],
+  "outputs": {
+    "feature0_1": [
+      1,
+      64,
+      576,
+      960
+    ],
+    "source0_2": [
+      1,
+      128,
+      288,
+      480
+    ],
+    "source0_3": [
+      1,
+      192,
+      144,
+      240
+    ]
+  },
+  "onnx": "1.23.2",
+  "ort": "1.32.0"
+}

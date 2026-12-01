@@ -111,6 +111,7 @@ std::expected<void, Refusal> GmfssFusedEngine::enqueue(cudaStream_t stream,
                                                        std::span<const Tensor> inputs,
                                                        std::span<const Tensor> outputs,
                                                        bool packed_features) {
+  if (!trial_clean()) return refuse(RefusalCode::VendorCallFailed, "GMFSS : essai de la fusion non terminé");
   if (inputs.size() != kInputs || outputs.size() != 1)
     return refuse(RefusalCode::ShapeInvalid, "GMFSS natif : neuf entrées et une sortie attendues");
   if (!native_on_) {

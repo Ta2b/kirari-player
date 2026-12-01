@@ -1,0 +1,82 @@
+{
+  "scope": "CPU preflight only; no engine build or GPU",
+  "triplets": {
+    "real37": {
+      "source": "/home/ta2b/Downloads/Nia.Liston.The.Merciless.Maiden.S01E07.1080p.AMZN.WEB-DL.JPN.AAC2.0.H.264.MSubs-ToonsHub.mkv",
+      "source_sha256": "d55286ac6edd54be0ca008401a9ad5801da6f32c941da4f481c4efbd4e0ba338",
+      "first": 37,
+      "pts": [
+        1266557,
+        1266599,
+        1266640
+      ],
+      "time_base": "1/1000",
+      "t": 0.5060240963855421,
+      "frames": [
+        {
+          "file": "A.f16",
+          "sha256": "0cea71ae8a94c54c3375cefe644a25cbebee620930bc907265df103b0716ade0",
+          "pts": 1266557,
+          "min": 0.0,
+          "max": 1.0
+        },
+        {
+          "file": "B.f16",
+          "sha256": "80f05ccf1595cde952dc2773bbca5f0522ef06e4767618df56d27051a03bdd4e",
+          "pts": 1266599,
+          "min": 0.0,
+          "max": 1.0
+        },
+        {
+          "file": "C.f16",
+          "sha256": "1f361d202a4ddbed1e623bd07687e52217c88f2d9663a29033df2004384ba753",
+          "pts": 1266640,
+          "min": 0.0,
+          "max": 1.0
+        }
+      ],
+      "sha256": "30f953d29442f53e6d830fe758ebadfc47cec99f456499a2ad0bb8d3e9c25356"
+    }
+  },
+  "probe": "4e16ef3b334b86f673d9af4f99809099812c8bfb7f6403935d976ebc048269ac",
+  "ref_splat": "76332e52204cf5354618f69a905b0b348caa1bae1a5b1b128498beff2c526c7d",
+  "module113": "e6ad794e696d33d5de452d0b80fb1dc18b0a6341aaac3c0047a120a56d968376",
+  "module115": "17cbb3d43b1b7271581b996014999b0818d2a6fd07815d759c8b67d0e3218d0f",
+  "plans113": {
+    "aji-v3-6910bf1398905ddb6404817d13bf94044d8e78d0e075d5ed44fb4f5c85c6ca08.engine": "38cfa763542bb7b8381253d10482657279d58ec8ee915c9ddbbda48defdf3cf8",
+    "aji-v3-1206ef13cc5cc919969421f474a893b0a32d9b8ebd43a54b71bc79391ccdfe89.engine": "4bc668c9d2d4419598d3883fd3e94defcf48a840ddc7912b92fe96ffa6054106",
+    "aji-v3-bea66ef426e24207fd455f76e64fa71106a5208b505e3b366d6a793c2da6c967.engine": "0fdc3f4a1bd154137dcf82521241da678c05d228cadaf4bc7e55fabc13c189a6",
+    "aji-v3-932594db5e810fc3f2d4b25086ae24980a5e626e8585c02fa38ee4ee208b4930.engine": "c3320e04875d933bfbdf3ff02405dd54b86237b61f2db4e0170eaad00669dbf5",
+    "aji-v3-622795382c8fcc811d2b63b7a0edc67ec4c97dd718393716f81eb5b983df3af3.engine": "5e6de3a25cefe0cca066880234aaaa24e1a3b44e95d734da37b93a10abd39de5",
+    "aji-v3-084095aa76f6064a5a4b7887ffb6873ed48cc6dea6cc8ae103c1925d8522e45c.engine": "d83517b59e4f2a10075a6072f6787f38042d6e433bda4c850654a2ff3585e68f",
+    "aji-v3-effed34c0b584767e19536f7e63a0387296b67135f98f3dce7bc649815191aea.engine": "0234df920e64e0727cbb0101273cf474c0a0c608484558b53a40a7345cf57101",
+    "aji-v3-fca226eef13900eb79d197281067dc6e907ce371027ddbbcd37c96cc733ccd54.engine": "e0c54c83915ca4b16390cf1bad7519fb5cf07b5abf12548af71a700597e19abe"
+  },
+  "plans115": {
+    "aji-v3-ddcaa3c3c8e59d1ee2bfd50915cd6be9bed199ee02e7ace953c749abc55f289b.engine": [
+      177803660,
+      "03ef8385e64178f1129a19a2591089306fc8d539cde055f18c40d1e8fbf6804d"
+    ],
+    "aji-v3-b4e5834c7ec80f28a24868bb572db10e84f1151595f25e73a306e03e476bfa7d.engine": [
+      19694508,
+      "2a9fe9d6bbfe46e8d07fa8baf58236033f2c7793ba095331ad24d6f2b77fea9d"
+    ],
+    "aji-v3-db84c669d030cd7083ba0d7c65d5c039a67941db2d8ed3fdd6e5cdfc8a4fdfb5.engine": [
+      1015743028,
+      "495d87e898e6dabf05a2cc9eaa05ff72adc3101d4b7a45923e5508a16aa2d1c0"
+    ]
+  },
+  "runtime": {
+    "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/runtime-exact/trtexec": "af9ed937b357eef04f7ce050f2a89cb8689ff407dc820ccb8653c5192b8ebb85",
+    "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/runtime-exact/libnvinfer.so.11": "cb9bfff609c289d349c4782dedd16d38f4bb5417c444c62acba45ba80fb99268",
+    "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/runtime-exact/libnvinfer_builder_resource_ptx.so.11.5.0": "3b34e62ac3d2b19f5fa1ee2c392d30d255e543ea4ab53d93ad5ce201c0efd273",
+    "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/runtime-exact/libnvinfer_builder_resource_sm89.so.11.5.0": "d63722411e0af2a08b56798e32a755dc147a800064588ab374094d5c74dcc2e6",
+    "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/runtime-exact/libnvonnxparser.so.11": "3679441efa20ff6bc5b0ddfaea03e917a52a54fd20404f9bebc72e65e27ca2b4",
+    "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/runtime-exact/libnvrtc-builtins.so.13.5": "6cecb2fd3e562bab1cb1c6e192f8f828157683c8febb22a00e178f9faf4e7f6a",
+    "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/runtime-exact/libnvrtc.so.13": "98a317ff5d2176dee5a04235c6663f8d553d5ed95b3104cbf7fb198cbf76a10d",
+    "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/runtime-exact/libnvinfer_plugin.so.11": "0a4c2b91a501ec3254a9f1d5904719e800ce1b0c3fa0435a2d5a17567cd9d9a9"
+  },
+  "same_fusion": "03ef8385e64178f1129a19a2591089306fc8d539cde055f18c40d1e8fbf6804d",
+  "pair_oracle_model": "3a97c5c7739732c7aff4d5813a15cb9d2c75fe49079865d9df88134330cbf479",
+  "fusion_oracle_model": "76b14e6b8fc49cc12b914f82bc8accfbc5ff0abc684b902ec056e762c1320f9e"
+}

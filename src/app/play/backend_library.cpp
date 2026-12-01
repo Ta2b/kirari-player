@@ -8,7 +8,14 @@
 #include <utility>
 #include <vector>
 
+#include "app/play/engine_switch.h"
+#include "app/play/prebuilt_bundle.h"
+#include "app/play/updater.h"
+#include "core/log.h"
 #include "core/utf8_path.h"
+#include "gpu/cuda_mode.h"
+#include "gpu/cuda_trials.h"
+#include "gpu/prebuilt_plan.h"
 
 namespace kirari::app::play {
 namespace {
@@ -124,7 +131,8 @@ void BackendLibrary::Destroy::operator()(gpu::Backend* backend) const {
 }
 
 std::expected<std::shared_ptr<BackendLibrary>, Refusal> BackendLibrary::choose(
-    std::span<const std::filesystem::path> candidates, const gpu::BackendInit& init) {
+    std::span<const std::filesystem::path> candidates, const gpu::BackendInit& init,
+    const std::filesystem::path& update_state) {
   std::string tried;
   // C21-02 : comme open, un module d'une autre ABI l'emporte sur l'absence quand rien n'a abouti, pour que
   // l'écran propose de réinstaller le module périmé au lieu de dire qu'il manque.
@@ -137,6 +145,10 @@ std::expected<std::shared_ptr<BackendLibrary>, Refusal> BackendLibrary::choose(
       if (library.error().code == RefusalCode::AbiMismatch) code = RefusalCode::AbiMismatch;
       if (!first_code) first_code = library.error().code;
       continue;
+    }
+    {
+      const std::scoped_lock lock((*library)->prebuilt_mutex_);
+      (*library)->prebuilt_update_state_ = update_state;
     }
     if (auto probe = create(*library, init); !probe) {
       tried += std::format("\n  {} : {} ({})", core::to_utf8(path), probe.error().detail,
@@ -155,10 +167,47 @@ std::expected<std::shared_ptr<BackendLibrary>, Refusal> BackendLibrary::choose(
 
 std::expected<BackendLibrary::Instance, Refusal> BackendLibrary::create(
     const std::shared_ptr<BackendLibrary>& library, const gpu::BackendInit& init) {
+  const std::uint32_t mode = init.trials & gpu::kCudaBackendCapabilities;
+  if (mode != 0 && engine_of_library(library->path()) == core::EngineId::TensorRt) {
+    const auto modes = symbol<std::uint32_t (*)() noexcept>(*library->handle_, "kirari_backend_cuda_modes");
+    if (modes == nullptr || !gpu::cuda_backend_supports_trials(mode, modes()))
+      return refuse(RefusalCode::AbiMismatch, "module NVIDIA à mettre à jour pour les options demandées");
+  }
   Refusal refusal{RefusalCode::LibraryUnavailable, "kirari_backend_create sans refus"};
   gpu::BackendInit with_refusal = init;
   with_refusal.refusal = &refusal;
-  gpu::Backend* backend = library->create_(gpu::kBackendAbi, &with_refusal);
+  gpu::Backend* backend = nullptr;
+  const auto create_prebuilt =
+      engine_of_library(library->path()) == core::EngineId::TensorRt
+          ? symbol<gpu::BackendCreatePrebuiltV1Fn>(*library->handle_, "kirari_backend_create_prebuilt_v1")
+          : nullptr;
+  if (create_prebuilt != nullptr) {
+    std::filesystem::path update_state;
+    {
+      const std::scoped_lock lock(library->prebuilt_mutex_);
+      update_state = library->prebuilt_update_state_;
+    }
+    std::vector<gpu::PrebuiltPlan> allowed;
+    if (!update_state.empty()) {
+      // Un état illisible ne peut réautoriser une clé révoquée ; l'absence de plans n'empêche pas le backend
+      // de fonctionner avec son cache local ou, si demandé, le constructeur.
+      if (auto state = read_update_state(update_state)) {
+        auto plans =
+            read_verified_prebuilt_bundle(library->path().parent_path() / "prebuilt", installed_version(),
+                                          update_public_keys(state->revoked_keys));
+        if (plans)
+          allowed = std::move(*plans);
+        else
+          log_channel("app")->warn("plans préconstruits : {}", plans.error().detail);
+      } else {
+        log_channel("app")->warn("plans préconstruits : état des révocations illisible : {}",
+                                 state.error().detail);
+      }
+    }
+    backend = create_prebuilt(gpu::kBackendAbi, &with_refusal, allowed.data(), allowed.size());
+  } else {
+    backend = library->create_(gpu::kBackendAbi, &with_refusal);
+  }
   if (backend == nullptr) return std::unexpected(std::move(refusal));
   return Instance(backend, Destroy{.destroy = library->destroy_, .library = library});
 }

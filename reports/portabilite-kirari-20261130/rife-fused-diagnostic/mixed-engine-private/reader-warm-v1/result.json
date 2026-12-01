@@ -1,0 +1,6 @@
+{
+  "phase": "warm",
+  "completed": false,
+  "scope": "functional reader only, no timing conclusion, private module opt-in",
+  "reason": "seek warm absent"
+}

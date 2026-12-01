@@ -1,0 +1,14 @@
+{
+  "case": "34x26-half-planar-blend-held",
+  "exitcode": 0,
+  "output_sha256": "fe7f6cc57236c370a70cbc7a8cb143675b0445fc35e8fed0cb66654c972dcf92",
+  "expected_sha256": "fe7f6cc57236c370a70cbc7a8cb143675b0445fc35e8fed0cb66654c972dcf92",
+  "pass": true,
+  "exact": true,
+  "metrics": [
+    97904,
+    0,
+    0,
+    0
+  ]
+}

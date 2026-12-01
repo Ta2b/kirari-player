@@ -1,0 +1,30 @@
+{
+  "vulkan/2x_AnimeJaNai_HD_V3.1_Balanced_SPANF3_b8f64_unshuffle_fp16-b29b2451673ccf33.ajpvk": {
+    "sha256": "9964f00d2d35acd6284e26fde171280d9b036911597754f3628ad3dbd6718574",
+    "bytes": 3912345
+  },
+  "vulkan/rife_v4.25-2f211e4460a13e57.ajpvk": {
+    "sha256": "afbb1d3eacac909a509c7042fd1fb3f718a273fba8ff0b7d6e56ad8f9d45af02",
+    "bytes": 22761492
+  },
+  "vulkan/temporalfix_s1_v1.1_op18_fp16-fusion1-encoder-half-540x960-90deed0d4b672c91-encode-tfix-vk-private4-public-stock-tuned-63c19cd87943c0bf.ajpvk": {
+    "sha256": "6044dc7ab8fd7546b1cb37460c2c0ddbc12ec754108f11e443b793046c0351a0",
+    "bytes": 26893
+  },
+  "vulkan/temporalfix_s1_v1.1_op18_fp16-fusion1-window-half-540x960-90deed0d4b672c91-bloc0-tfix-vk-private4-public-stock-tuned-51f1f6ac85aac0c3.ajpvk": {
+    "sha256": "362002b541cae86b9441ca0b07cd1ddfc232597da0faca82438e0a937c02fa30",
+    "bytes": 1566007
+  },
+  "vulkan/temporalfix_s1_v1.1_op18_fp16-fusion1-window-half-540x960-90deed0d4b672c91-bloc1-tfix-vk-private4-public-stock-tuned-21ad9c62b5e60d5d.ajpvk": {
+    "sha256": "2c4aa73a55fe51e69013789aee99950ad4ed7a0b05505fee5369d185fedb5832",
+    "bytes": 216621
+  },
+  "vulkan/temporalfix_s1_v1.1_op18_fp16-fusion1-window-half-540x960-90deed0d4b672c91-bloc2-tfix-vk-private4-public-stock-tuned-9b8a103f2c00c17b.ajpvk": {
+    "sha256": "b808895b1f5a82d074866c53469024c53bb8850672c695d647b40fd2ede33088",
+    "bytes": 138985
+  },
+  "vulkan/temporalfix_s1_v1.1_op18_fp16-fusion1-window-half-540x960-90deed0d4b672c91-conf-tfix-vk-private4-public-stock-tuned-d74f55670e54b7e7.ajpvk": {
+    "sha256": "1e300f6f3cc73a7956f453a24d31289f479f4156edc072a7965cb1b100a78356",
+    "bytes": 70093
+  }
+}

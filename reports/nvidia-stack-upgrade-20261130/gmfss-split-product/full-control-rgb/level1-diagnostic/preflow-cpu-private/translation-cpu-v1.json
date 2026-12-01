@@ -1,0 +1,787 @@
+{
+  "scope": "Mire translation seule, substitutions CPU \u00e0 entr\u00e9es communes, aucun tap du TensorRT entier.",
+  "onnxruntime": "1.31.0",
+  "provider": "CPUExecutionProvider",
+  "gpu": false,
+  "source_sha256": "2dfc473a9240dd49fe8e405c7f6f67f4564a5c9d3fe017156deef291320487a3",
+  "prefix_sha256": "f0dc12445b2c117f4f68c14e5228b07e853b437d1d3d31080359355639f178f2",
+  "translation_sha256": "f570c3297d669f03f1741b3ca780c4c5c472f2eb4dc73994bb363951be269c06",
+  "stock_oracle_sha256": "d69a40b565a3bf7041523f045ddc6b53cac724228a68b51211b4a4e2104cef6a",
+  "gate_mask_flips": 17,
+  "archived_whole_plan_sha256": "1307f8e585b989ca0e0226853335083703c14eee45090e09678100a7bbb19c32",
+  "tap_hashes": {
+    "__m3_precision__2062": "f67dc97f6db6a8683e7c214d29d083137869d247cc9a1fee4a85c5c1d1ca48eb",
+    "__m3_precision__1764": "ba054292425f6ad0d7469c67a18433f884f488cd95f54c2917b82442e14ab3a7",
+    "__m3_precision__1106": "39365b8db761de3ada7841a1d6889a66e8da145a07c5147ae84af5ab38b8eee5",
+    "__m3_precision__1111": "df6325b671a51bc5691a365009a9b63a67ab387e7328af076b5e11fe9059276c",
+    "__m3_precision__2029": "4d4434d4182d69de07b80b65645550dc3846e4938f6c4496276ad35457c88cb1",
+    "__m3_precision__2030": "37ee49781da57c1ecfb1ceb1165cea42a55fcf38f6f683e7b071469d2fef2ad7",
+    "__m3_precision__1766": "c871a5221bcc9e149dc5df61b95cd1e6eeb223ff880b5631f160ac281eff6272",
+    "__m3_precision__2026": "d49ab033013e24fce4162fa45eb737f243973cb551e7f0c6f9c63a0224cacbaa",
+    "__m3_precision__2023": "60982593f48c7112d1791bd14c285e3bce7da3cdd90bdb6d241eea422bb9ae79",
+    "__m3_precision__2027": "c89d8088d9940f1729a5f4ee027d12b1180b069efb0fc96a6d9057a2e907c54e",
+    "/flownet/Add_11_output_0": "11c7c3bf9241e01dd46c73c83a2757d92a6141b1dc6790c47cc1964ca1a79c38",
+    "/flownet/Cast_52_output_0": "8f5bd63478f73909275520239d80c0798c7ab574f5eda75d787eb697eecfc837",
+    "/flownet/MatMul_2_output_0": "1d59a27f0b7acfd9fc82c4798bbe1a1c1d3ca669a19cf201a34992eb0aee4a41",
+    "__m3_precision__2059": "b89da86b45153853c9c946118e44f59387aa5e3685d58fc16b16728849f13d12"
+  },
+  "contract": {
+    "types": {
+      "Div_31": "float32",
+      "Where": "float32",
+      "Softmax_1": "float32",
+      "MatMul_2": "float32",
+      "Sub_7": "float32",
+      "Cast_60": "float32",
+      "Add_28": "float32",
+      "feature_flow_attn_1/MatMul": "float32",
+      "feature_flow_attn_1/Softmax": "float32",
+      "feature_flow_attn_1/MatMul_1": "float32"
+    },
+    "f32_local_dot_count": 81,
+    "coarse_to_residual": [
+      "/flownet/Cast_27",
+      "/flownet/Add_6",
+      "/flownet/Gather_30",
+      "/flownet/Mul_17",
+      "/flownet/Div_17",
+      "/flownet/Sub_4",
+      "/flownet/Unsqueeze_67",
+      "/flownet/Concat_37",
+      "/flownet/GridSample",
+      "/flownet/Cast_31",
+      "/flownet/Reshape_26",
+      "/flownet/Transpose_10",
+      "/flownet/Reshape_27",
+      "/flownet/Add_10",
+      "/flownet/Reshape_32",
+      "/flownet/Transpose_13",
+      "/flownet/Reshape_33",
+      "/flownet/transformer_1/Reshape_1",
+      "/flownet/transformer_1/Transpose_1",
+      "/flownet/transformer_1/Concat_8",
+      "/flownet/transformer/layers.0/self_attn_1/Add",
+      "/flownet/transformer/layers.0/cross_attn_ffn_1/Add",
+      "/flownet/transformer/layers.1/self_attn_1/Add_17",
+      "/flownet/transformer/layers.1/cross_attn_ffn_1/Add_17",
+      "/flownet/transformer/layers.2/self_attn_1/Add",
+      "/flownet/transformer/layers.2/cross_attn_ffn_1/Add",
+      "/flownet/transformer/layers.3/self_attn_1/Add_17",
+      "/flownet/transformer/layers.3/cross_attn_ffn_1/Add_17",
+      "/flownet/transformer/layers.4/self_attn_1/Add",
+      "/flownet/transformer/layers.4/cross_attn_ffn_1/Add",
+      "/flownet/transformer/layers.5/self_attn_1/Add_17",
+      "/flownet/transformer/layers.5/cross_attn_ffn_1/Add_17",
+      "/flownet/transformer_1/Slice_12",
+      "/flownet/transformer_1/Reshape_8",
+      "/flownet/transformer_1/Transpose_3",
+      "/flownet/Mul_29",
+      "/flownet/ReduceSum",
+      "/flownet/Concat_62",
+      "/flownet/Reshape_41",
+      "/flownet/Transpose_16",
+      "/flownet/Div_31",
+      "/flownet/Where",
+      "/flownet/Softmax_1",
+      "/flownet/Unsqueeze_211",
+      "/flownet/Cast_59",
+      "/flownet/MatMul_2",
+      "/flownet/Squeeze",
+      "/flownet/Reshape_42",
+      "/flownet/Transpose_17",
+      "/flownet/Sub_7",
+      "/flownet/Cast_60"
+    ],
+    "mask_sentinel": -10000.0
+  },
+  "cuts": {
+    "taps": {
+      "inputs": [
+        "frames"
+      ],
+      "nodes": 11730,
+      "ops": {
+        "Cast": 675,
+        "Identity": 62,
+        "Constant": 4504,
+        "Slice": 334,
+        "Resize": 5,
+        "Sub": 118,
+        "Div": 288,
+        "Concat": 628,
+        "Conv": 18,
+        "InstanceNormalization": 15,
+        "Relu": 19,
+        "Add": 305,
+        "Shape": 653,
+        "Gather": 630,
+        "Mul": 412,
+        "Unsqueeze": 1960,
+        "Reshape": 460,
+        "Transpose": 159,
+        "ConstantOfShape": 21,
+        "CumSum": 4,
+        "Sin": 4,
+        "Cos": 4,
+        "Range": 14,
+        "GreaterOrEqual": 10,
+        "Equal": 4,
+        "Not": 3,
+        "Where": 5,
+        "MatMul": 179,
+        "Pow": 27,
+        "Softmax": 28,
+        "LayerNormalization": 36,
+        "Erf": 12,
+        "Expand": 24,
+        "Tile": 18,
+        "Squeeze": 2,
+        "GridSample": 1,
+        "Less": 2,
+        "And": 3,
+        "Pad": 3,
+        "ReduceSum": 81
+      }
+    },
+    "propagation": {
+      "inputs": [
+        "__m3_precision__2030",
+        "__m3_precision__2059",
+        "__m3_precision__1764"
+      ],
+      "nodes": 87,
+      "ops": {
+        "Shape": 7,
+        "Constant": 36,
+        "Gather": 9,
+        "Unsqueeze": 11,
+        "Concat": 4,
+        "Mul": 3,
+        "Add": 4,
+        "Sub": 2,
+        "Range": 2,
+        "Pad": 1,
+        "Transpose": 3,
+        "Reshape": 4,
+        "MatMul": 1
+      }
+    },
+    "coupled_coarse": {
+      "inputs": [
+        "frames",
+        "__m3_precision__1111"
+      ],
+      "nodes": 6492,
+      "ops": {
+        "Cast": 405,
+        "Identity": 62,
+        "Constant": 2509,
+        "Slice": 213,
+        "Resize": 4,
+        "Sub": 64,
+        "Div": 146,
+        "Concat": 322,
+        "Conv": 17,
+        "InstanceNormalization": 15,
+        "Relu": 19,
+        "Add": 169,
+        "Shape": 332,
+        "Gather": 323,
+        "Mul": 248,
+        "Range": 10,
+        "Reshape": 235,
+        "Expand": 13,
+        "Unsqueeze": 1035,
+        "ConstantOfShape": 11,
+        "Tile": 9,
+        "GridSample": 1,
+        "Transpose": 81,
+        "CumSum": 2,
+        "Sin": 2,
+        "Cos": 2,
+        "GreaterOrEqual": 6,
+        "Equal": 2,
+        "Not": 2,
+        "Where": 3,
+        "MatMul": 89,
+        "Pow": 13,
+        "Softmax": 14,
+        "LayerNormalization": 18,
+        "Erf": 6,
+        "Less": 2,
+        "And": 3,
+        "Pad": 3,
+        "ReduceSum": 81,
+        "Squeeze": 1
+      }
+    }
+  },
+  "controls": {
+    "cpu": {
+      "level1_metrics": {
+        "/Div_1_output_0": {
+          "nonfinite": 0,
+          "psnr_db": 343.913977202998,
+          "max_abs": 0.0,
+          "p99_abs": 0.0,
+          "peak": 156.92742919921875,
+          "channels": [
+            {
+              "psnr_db": 343.913977202998,
+              "max_abs": 0.0,
+              "p99_abs": 0.0,
+              "peak": 156.92742919921875
+            },
+            {
+              "psnr_db": 320.29703998750074,
+              "max_abs": 0.0,
+              "p99_abs": 0.0,
+              "peak": 10.347894668579102
+            }
+          ]
+        },
+        "/Div_2_output_0": {
+          "nonfinite": 0,
+          "psnr_db": 344.04044190094123,
+          "max_abs": 0.0,
+          "p99_abs": 0.0,
+          "peak": 159.22897338867188,
+          "channels": [
+            {
+              "psnr_db": 344.04044190094123,
+              "max_abs": 0.0,
+              "p99_abs": 0.0,
+              "peak": 159.22897338867188
+            },
+            {
+              "psnr_db": 317.89936712950885,
+              "max_abs": 0.0,
+              "p99_abs": 0.0,
+              "peak": 7.8517842292785645
+            }
+          ]
+        }
+      },
+      "mask_flips": [
+        0,
+        0
+      ],
+      "isolated_subset_eligible": true,
+      "exact_flows": true
+    },
+    "archived_whole_trt": {
+      "level1_metrics": {
+        "/Div_1_output_0": {
+          "nonfinite": 0,
+          "psnr_db": 94.58794347684264,
+          "max_abs": 0.131805419921875,
+          "p99_abs": 0.0102081298828125,
+          "peak": 156.92742919921875,
+          "channels": [
+            {
+              "psnr_db": 91.68415003529302,
+              "max_abs": 0.131805419921875,
+              "p99_abs": 0.016487805843353326,
+              "peak": 156.92742919921875
+            },
+            {
+              "psnr_db": 84.11793209641372,
+              "max_abs": 0.009189128875732422,
+              "p99_abs": 0.0022735244035720845,
+              "peak": 10.347894668579102
+            }
+          ]
+        },
+        "/Div_2_output_0": {
+          "nonfinite": 0,
+          "psnr_db": 93.97925445558671,
+          "max_abs": 0.10625457763671875,
+          "p99_abs": 0.012318043708801296,
+          "peak": 159.22897338867188,
+          "channels": [
+            {
+              "psnr_db": 91.09440382834202,
+              "max_abs": 0.10625457763671875,
+              "p99_abs": 0.01702747225761421,
+              "peak": 159.22897338867188
+            },
+            {
+              "psnr_db": 80.28361307789771,
+              "max_abs": 0.013633489608764648,
+              "p99_abs": 0.0034623146057128906,
+              "peak": 7.8517842292785645
+            }
+          ]
+        }
+      },
+      "mask_flips": [
+        174,
+        175
+      ],
+      "isolated_subset_eligible": false,
+      "exact_flows": false
+    }
+  },
+  "coarse_resize_delta": {
+    "rmse": 5.217247405140073e-07,
+    "max_abs": 5.7220458984375e-06,
+    "p99_abs": 1.9073486328125e-06
+  },
+  "local_score_delta": {
+    "rmse": 6.186036803170404e-06,
+    "max_abs": 5.6790849967569557e-05,
+    "p99_abs": 2.158445282624654e-05
+  },
+  "softmax_delta": {
+    "rmse": 7.007830804303109e-09,
+    "max_abs": 2.535530425618049e-07,
+    "p99_abs": 1.8944627800387927e-08
+  },
+  "probability_row_sum_max_delta": 2.5473473486137266e-07,
+  "arms": {
+    "resize64_coupled": {
+      "preflow_delta": {
+        "rmse": 3.4720000943800977e-06,
+        "max_abs": 9.632110595703125e-05,
+        "p99_abs": 1.049041748046875e-05
+      },
+      "feature_delta": {
+        "rmse": 2.8387437131319217e-06,
+        "max_abs": 0.0006117820739746094,
+        "p99_abs": 9.5367431640625e-06
+      },
+      "fine_delta": {
+        "rmse": 5.80015711319454e-06,
+        "max_abs": 0.000171661376953125,
+        "p99_abs": 1.593887805938698e-05
+      },
+      "quality": {
+        "level1_metrics": {
+          "/Div_1_output_0": {
+            "nonfinite": 0,
+            "psnr_db": 138.73472503862905,
+            "max_abs": 0.0006103515625,
+            "p99_abs": 6.103515625e-05,
+            "peak": 156.92742919921875,
+            "channels": [
+              {
+                "psnr_db": 136.33451666376214,
+                "max_abs": 0.0006103515625,
+                "p99_abs": 8.58306884765625e-05,
+                "peak": 156.92742919921875
+              },
+              {
+                "psnr_db": 120.9328559940547,
+                "max_abs": 6.446242332458496e-05,
+                "p99_abs": 2.968311309814453e-05,
+                "peak": 10.347894668579102
+              }
+            ]
+          },
+          "/Div_2_output_0": {
+            "nonfinite": 0,
+            "psnr_db": 134.92020834417002,
+            "max_abs": 0.0020751953125,
+            "p99_abs": 7.62939453125e-05,
+            "peak": 159.22897338867188,
+            "channels": [
+              {
+                "psnr_db": 132.18188971367601,
+                "max_abs": 0.0020751953125,
+                "p99_abs": 0.0001277923583984375,
+                "peak": 159.22897338867188
+              },
+              {
+                "psnr_db": 117.93656683248564,
+                "max_abs": 0.00010138750076293945,
+                "p99_abs": 3.266334533691406e-05,
+                "peak": 7.8517842292785645
+              }
+            ]
+          }
+        },
+        "mask_flips": [
+          3,
+          6
+        ],
+        "isolated_subset_eligible": true,
+        "exact_flows": false
+      },
+      "residual_delta": {
+        "rmse": 5.781626920241336e-06,
+        "max_abs": 0.00017547607421875,
+        "p99_abs": 1.52587890625e-05
+      }
+    },
+    "resize64_add_only": {
+      "preflow_delta": {
+        "rmse": 3.6740319334743773e-07,
+        "max_abs": 5.7220458984375e-06,
+        "p99_abs": 1.9073486328125e-06
+      },
+      "feature_delta": {
+        "rmse": 0.0,
+        "max_abs": 0.0,
+        "p99_abs": 0.0
+      },
+      "fine_delta": {
+        "rmse": 5.278721677749134e-07,
+        "max_abs": 5.7220458984375e-06,
+        "p99_abs": 1.9073486328125e-06
+      },
+      "quality": {
+        "level1_metrics": {
+          "/Div_1_output_0": {
+            "nonfinite": 0,
+            "psnr_db": 152.65679762082985,
+            "max_abs": 6.866455078125e-05,
+            "p99_abs": 1.52587890625e-05,
+            "peak": 156.92742919921875,
+            "channels": [
+              {
+                "psnr_db": 149.6546047725812,
+                "max_abs": 6.866455078125e-05,
+                "p99_abs": 1.71661376953125e-05,
+                "peak": 156.92742919921875
+              },
+              {
+                "psnr_db": 153.32279669004956,
+                "max_abs": 2.384185791015625e-06,
+                "p99_abs": 8.344650268554688e-07,
+                "peak": 10.347894668579102
+              }
+            ]
+          },
+          "/Div_2_output_0": {
+            "nonfinite": 0,
+            "psnr_db": 153.37953885982722,
+            "max_abs": 6.103515625e-05,
+            "p99_abs": 1.52587890625e-05,
+            "peak": 159.22897338867188,
+            "channels": [
+              {
+                "psnr_db": 150.38226760269777,
+                "max_abs": 6.103515625e-05,
+                "p99_abs": 1.52587890625e-05,
+                "peak": 159.22897338867188
+              },
+              {
+                "psnr_db": 149.46350928821903,
+                "max_abs": 3.5762786865234375e-06,
+                "p99_abs": 9.5367431640625e-07,
+                "peak": 7.8517842292785645
+              }
+            ]
+          }
+        },
+        "mask_flips": [
+          0,
+          0
+        ],
+        "isolated_subset_eligible": true,
+        "exact_flows": false
+      },
+      "residual_delta": {
+        "rmse": 0.0,
+        "max_abs": 0.0,
+        "p99_abs": 0.0
+      }
+    },
+    "residual_absolute64": {
+      "preflow_delta": {
+        "rmse": 1.5994524340689063e-06,
+        "max_abs": 1.71661376953125e-05,
+        "p99_abs": 5.662441253662109e-06
+      },
+      "feature_delta": {
+        "rmse": 0.0,
+        "max_abs": 0.0,
+        "p99_abs": 0.0
+      },
+      "fine_delta": {
+        "rmse": 3.490643881083857e-06,
+        "max_abs": 2.09808349609375e-05,
+        "p99_abs": 1.150369644165039e-05
+      },
+      "quality": {
+        "level1_metrics": {
+          "/Div_1_output_0": {
+            "nonfinite": 0,
+            "psnr_db": 143.7527483705922,
+            "max_abs": 0.0001373291015625,
+            "p99_abs": 3.24249267578125e-05,
+            "peak": 156.92742919921875,
+            "channels": [
+              {
+                "psnr_db": 141.8818176305821,
+                "max_abs": 0.0001373291015625,
+                "p99_abs": 4.1961669921875e-05,
+                "peak": 156.92742919921875
+              },
+              {
+                "psnr_db": 123.4939465359995,
+                "max_abs": 4.5418739318847656e-05,
+                "p99_abs": 2.152472734451294e-05,
+                "peak": 10.347894668579102
+              }
+            ]
+          },
+          "/Div_2_output_0": {
+            "nonfinite": 0,
+            "psnr_db": 143.8426752850175,
+            "max_abs": 9.1552734375e-05,
+            "p99_abs": 3.24249267578125e-05,
+            "peak": 159.22897338867188,
+            "channels": [
+              {
+                "psnr_db": 141.95727642768856,
+                "max_abs": 9.1552734375e-05,
+                "p99_abs": 3.814697265625e-05,
+                "peak": 159.22897338867188
+              },
+              {
+                "psnr_db": 121.10831718426672,
+                "max_abs": 5.650520324707031e-05,
+                "p99_abs": 2.2172927856445312e-05,
+                "peak": 7.8517842292785645
+              }
+            ]
+          }
+        },
+        "mask_flips": [
+          6,
+          6
+        ],
+        "isolated_subset_eligible": true,
+        "exact_flows": false
+      },
+      "residual_delta": {
+        "rmse": 3.484687879613882e-06,
+        "max_abs": 2.183765172958374e-05,
+        "p99_abs": 1.1724806190613814e-05
+      }
+    },
+    "residual_centered64": {
+      "preflow_delta": {
+        "rmse": 2.281115041255057e-06,
+        "max_abs": 2.288818359375e-05,
+        "p99_abs": 7.62939453125e-06
+      },
+      "feature_delta": {
+        "rmse": 0.0,
+        "max_abs": 0.0,
+        "p99_abs": 0.0
+      },
+      "fine_delta": {
+        "rmse": 5.229687155172315e-06,
+        "max_abs": 3.24249267578125e-05,
+        "p99_abs": 1.7642974853515625e-05
+      },
+      "quality": {
+        "level1_metrics": {
+          "/Div_1_output_0": {
+            "nonfinite": 0,
+            "psnr_db": 141.20749410038488,
+            "max_abs": 0.0001678466796875,
+            "p99_abs": 4.57763671875e-05,
+            "peak": 156.92742919921875,
+            "channels": [
+              {
+                "psnr_db": 139.35299844189709,
+                "max_abs": 0.0001678466796875,
+                "p99_abs": 5.340576171875e-05,
+                "peak": 156.92742919921875
+              },
+              {
+                "psnr_db": 120.89435008816298,
+                "max_abs": 6.008148193359375e-05,
+                "p99_abs": 2.9802322387695312e-05,
+                "peak": 10.347894668579102
+              }
+            ]
+          },
+          "/Div_2_output_0": {
+            "nonfinite": 0,
+            "psnr_db": 141.27160811899475,
+            "max_abs": 0.0001068115234375,
+            "p99_abs": 4.673004150390625e-05,
+            "peak": 159.22897338867188,
+            "channels": [
+              {
+                "psnr_db": 139.33059257281062,
+                "max_abs": 0.0001068115234375,
+                "p99_abs": 5.6743621826171875e-05,
+                "peak": 159.22897338867188
+              },
+              {
+                "psnr_db": 118.73082229106927,
+                "max_abs": 6.651878356933594e-05,
+                "p99_abs": 2.968311309814453e-05,
+                "peak": 7.8517842292785645
+              }
+            ]
+          }
+        },
+        "mask_flips": [
+          6,
+          8
+        ],
+        "isolated_subset_eligible": true,
+        "exact_flows": false
+      },
+      "residual_delta": {
+        "rmse": 5.224994236737434e-06,
+        "max_abs": 3.325066563775181e-05,
+        "p99_abs": 1.7744600772857553e-05
+      }
+    },
+    "residual_softmax64_centered": {
+      "preflow_delta": {
+        "rmse": 2.2819092072927127e-06,
+        "max_abs": 2.288818359375e-05,
+        "p99_abs": 7.62939453125e-06
+      },
+      "feature_delta": {
+        "rmse": 0.0,
+        "max_abs": 0.0,
+        "p99_abs": 0.0
+      },
+      "fine_delta": {
+        "rmse": 5.230037099981234e-06,
+        "max_abs": 3.24249267578125e-05,
+        "p99_abs": 1.7642974853515625e-05
+      },
+      "quality": {
+        "level1_metrics": {
+          "/Div_1_output_0": {
+            "nonfinite": 0,
+            "psnr_db": 141.2031681427793,
+            "max_abs": 0.0001678466796875,
+            "p99_abs": 4.57763671875e-05,
+            "peak": 156.92742919921875,
+            "channels": [
+              {
+                "psnr_db": 139.34767395398683,
+                "max_abs": 0.0001678466796875,
+                "p99_abs": 5.340576171875e-05,
+                "peak": 156.92742919921875
+              },
+              {
+                "psnr_db": 120.89330058305515,
+                "max_abs": 6.008148193359375e-05,
+                "p99_abs": 2.9802322387695312e-05,
+                "peak": 10.347894668579102
+              }
+            ]
+          },
+          "/Div_2_output_0": {
+            "nonfinite": 0,
+            "psnr_db": 141.2710831697686,
+            "max_abs": 0.0001068115234375,
+            "p99_abs": 4.673004150390625e-05,
+            "peak": 159.22897338867188,
+            "channels": [
+              {
+                "psnr_db": 139.32957587857973,
+                "max_abs": 0.0001068115234375,
+                "p99_abs": 5.6743621826171875e-05,
+                "peak": 159.22897338867188
+              },
+              {
+                "psnr_db": 118.73205924926808,
+                "max_abs": 6.651878356933594e-05,
+                "p99_abs": 2.968311309814453e-05,
+                "peak": 7.8517842292785645
+              }
+            ]
+          }
+        },
+        "mask_flips": [
+          6,
+          8
+        ],
+        "isolated_subset_eligible": true,
+        "exact_flows": false
+      },
+      "residual_delta": {
+        "rmse": 5.225314044402002e-06,
+        "max_abs": 3.3250666319872835e-05,
+        "p99_abs": 1.7730183899402604e-05
+      }
+    },
+    "residual_score64_softmax64_centered": {
+      "preflow_delta": {
+        "rmse": 2.3361636434466004e-06,
+        "max_abs": 2.288818359375e-05,
+        "p99_abs": 7.700454443693055e-06
+      },
+      "feature_delta": {
+        "rmse": 0.0,
+        "max_abs": 0.0,
+        "p99_abs": 0.0
+      },
+      "fine_delta": {
+        "rmse": 5.353929156858029e-06,
+        "max_abs": 3.24249267578125e-05,
+        "p99_abs": 1.7821788787841797e-05
+      },
+      "quality": {
+        "level1_metrics": {
+          "/Div_1_output_0": {
+            "nonfinite": 0,
+            "psnr_db": 140.99307716209606,
+            "max_abs": 0.00018310546875,
+            "p99_abs": 4.57763671875e-05,
+            "peak": 156.92742919921875,
+            "channels": [
+              {
+                "psnr_db": 139.1840029028292,
+                "max_abs": 0.00018310546875,
+                "p99_abs": 5.53131103515625e-05,
+                "peak": 156.92742919921875
+              },
+              {
+                "psnr_db": 120.53421487577032,
+                "max_abs": 6.413459777832031e-05,
+                "p99_abs": 3.0279159545898438e-05,
+                "peak": 10.347894668579102
+              }
+            ]
+          },
+          "/Div_2_output_0": {
+            "nonfinite": 0,
+            "psnr_db": 141.10694254026112,
+            "max_abs": 0.0001068115234375,
+            "p99_abs": 4.7087669372558594e-05,
+            "peak": 159.22897338867188,
+            "channels": [
+              {
+                "psnr_db": 139.22346428450166,
+                "max_abs": 0.0001068115234375,
+                "p99_abs": 5.7220458984375e-05,
+                "peak": 159.22897338867188
+              },
+              {
+                "psnr_db": 118.36609468487147,
+                "max_abs": 7.05718994140625e-05,
+                "p99_abs": 2.9997718520462832e-05,
+                "peak": 7.8517842292785645
+              }
+            ]
+          }
+        },
+        "mask_flips": [
+          6,
+          8
+        ],
+        "isolated_subset_eligible": true,
+        "exact_flows": false
+      },
+      "residual_delta": {
+        "rmse": 5.34853636693077e-06,
+        "max_abs": 3.325104830764758e-05,
+        "p99_abs": 1.7881393432617188e-05
+      }
+    }
+  }
+}

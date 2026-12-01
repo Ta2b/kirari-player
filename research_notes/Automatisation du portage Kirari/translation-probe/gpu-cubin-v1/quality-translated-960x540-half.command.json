@@ -1,0 +1,10 @@
+[
+  "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/portable-syclomatic-pool-20261130/dpcpp-codegen-v1/pool_cubin_driver",
+  "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/portable-syclomatic-pool-20261130/dpcpp-codegen-v1/extracted/sycl_pool_host.cpp-sycl-nvptx64-nvidia-cuda-sm_89-ad075a.1.sm_89.cubin",
+  "_ZTSZ11launch_poolPKN4sycl3_V16detail9half_impl4halfEPS3_iiPNS0_5queueEEUlNS0_7nd_itemILi3EEEE_",
+  "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/portable-slang-rhi-20261130/pool-fixtures-v1/960x540-half/input.f16",
+  "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/portable-slang-rhi-20261130/pool-fixtures-v1/960x540-half/shape.u32",
+  "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/portable-slang-rhi-20261130/pool-fixtures-v1/960x540-half/pool.ref.f16",
+  "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/kirari-pool-sycl-cubin.dedooo35/quality-translated-960x540-half.f16",
+  "quality"
+]

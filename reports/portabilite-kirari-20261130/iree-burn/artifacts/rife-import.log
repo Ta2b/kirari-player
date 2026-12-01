@@ -1,0 +1,1 @@
+/home/ta2b/.local/share/kirari-modelopt/venv/bin/python -m iree.compiler.tools.import_onnx /home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/iree-burn/artifacts/rife-sortie-inferee.onnx -o /home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/iree-burn/artifacts/rife.mlir

@@ -1,0 +1,414 @@
+{
+  "schema": 1,
+  "original_onnx_sha256": "b308e93c3dda3c4f9f968295b2b7b8d1c0583a711bca53a08d51134d9d1cbd5c",
+  "original_param_sha256": "91882e2bd25ff2dadd9966355e9f67d74822d37fe30cf71c5a1d4d01f4112af7",
+  "original_bin_sha256": "770c834575db76b670ff0aaad507460c1eef0dc34a2704f45279f3447305a68b",
+  "original_layer_count": 80,
+  "profile": "Vulkan FP32, m\u00eame NCNN et m\u00eames options que le paquet qualifi\u00e9",
+  "budget_reference_groups": 4194304,
+  "hardware_workgroups": null,
+  "partitions": [
+    {
+      "folder": "part-00",
+      "original_layer_range": [
+        0,
+        12
+      ],
+      "inputs": [
+        {
+          "name": "in0",
+          "whc": [
+            1920,
+            1080,
+            3
+          ],
+          "scalar_bytes": 4,
+          "last_original_consumer": 1
+        }
+      ],
+      "outputs": [
+        {
+          "name": "3",
+          "whc": [
+            960,
+            540,
+            64
+          ],
+          "scalar_bytes": 4,
+          "last_original_consumer": 76
+        },
+        {
+          "name": "14",
+          "whc": [
+            960,
+            540,
+            64
+          ],
+          "scalar_bytes": 4,
+          "last_original_consumer": 12
+        }
+      ],
+      "original_weight_range": [
+        0,
+        487700
+      ],
+      "param_sha256": "3b0b8b014c0979e82fdd141b1eba5c43a361abcf5ab7b64d2a5694ee09caa22d",
+      "bin_sha256": "ac900cc73a1c56f63bae2755d3241ea81805a3a4b50b28b9f33db39a7540ed58",
+      "convolutions": 5
+    },
+    {
+      "folder": "part-01",
+      "original_layer_range": [
+        12,
+        21
+      ],
+      "inputs": [
+        {
+          "name": "14",
+          "whc": [
+            960,
+            540,
+            64
+          ],
+          "scalar_bytes": 4,
+          "last_original_consumer": 12
+        }
+      ],
+      "outputs": [
+        {
+          "name": "15",
+          "whc": [
+            960,
+            540,
+            64
+          ],
+          "scalar_bytes": 4,
+          "last_original_consumer": 76
+        },
+        {
+          "name": "26",
+          "whc": [
+            960,
+            540,
+            64
+          ],
+          "scalar_bytes": 4,
+          "last_original_consumer": 21
+        }
+      ],
+      "original_weight_range": [
+        487700,
+        947492
+      ],
+      "param_sha256": "c76fe798aea32c18a7da9573b25e7d8abe24c511c396518d921ad52de8a0bad5",
+      "bin_sha256": "15e84b7b92dc5adc965669adbfa5f397b4bef9d13942f1c7209d47ce2813eb73",
+      "convolutions": 4
+    },
+    {
+      "folder": "part-02",
+      "original_layer_range": [
+        21,
+        30
+      ],
+      "inputs": [
+        {
+          "name": "26",
+          "whc": [
+            960,
+            540,
+            64
+          ],
+          "scalar_bytes": 4,
+          "last_original_consumer": 21
+        }
+      ],
+      "outputs": [
+        {
+          "name": "37",
+          "whc": [
+            960,
+            540,
+            64
+          ],
+          "scalar_bytes": 4,
+          "last_original_consumer": 30
+        }
+      ],
+      "original_weight_range": [
+        947492,
+        1407284
+      ],
+      "param_sha256": "530f7a0d691d45ff1dc173ffd8e1bc39e05c6f258a7f8159a1883a85130fc40a",
+      "bin_sha256": "cb21405fa2941bf0505fffc5865d0739a3b6b37eee616302a18ba37d9f14a157",
+      "convolutions": 4
+    },
+    {
+      "folder": "part-03",
+      "original_layer_range": [
+        30,
+        39
+      ],
+      "inputs": [
+        {
+          "name": "37",
+          "whc": [
+            960,
+            540,
+            64
+          ],
+          "scalar_bytes": 4,
+          "last_original_consumer": 30
+        }
+      ],
+      "outputs": [
+        {
+          "name": "48",
+          "whc": [
+            960,
+            540,
+            64
+          ],
+          "scalar_bytes": 4,
+          "last_original_consumer": 39
+        }
+      ],
+      "original_weight_range": [
+        1407284,
+        1867076
+      ],
+      "param_sha256": "84b17cb5a9436457ae27d3b34f1837a06e58d08c3cde3be0955de3f072b05f81",
+      "bin_sha256": "b3212c380c63e72a7181c3f0f0d295f939a2ca22505cca7a9e0e4a1970789bef",
+      "convolutions": 4
+    },
+    {
+      "folder": "part-04",
+      "original_layer_range": [
+        39,
+        48
+      ],
+      "inputs": [
+        {
+          "name": "48",
+          "whc": [
+            960,
+            540,
+            64
+          ],
+          "scalar_bytes": 4,
+          "last_original_consumer": 39
+        }
+      ],
+      "outputs": [
+        {
+          "name": "59",
+          "whc": [
+            960,
+            540,
+            64
+          ],
+          "scalar_bytes": 4,
+          "last_original_consumer": 48
+        }
+      ],
+      "original_weight_range": [
+        1867076,
+        2326868
+      ],
+      "param_sha256": "19a36de923b34ebabaf31f1f09368f2171114ddfb1d885b6399854076949e3d2",
+      "bin_sha256": "026359785e66cf530068caf681ca0dd187fe9d207cc84097539afc46c55c6782",
+      "convolutions": 4
+    },
+    {
+      "folder": "part-05",
+      "original_layer_range": [
+        48,
+        57
+      ],
+      "inputs": [
+        {
+          "name": "59",
+          "whc": [
+            960,
+            540,
+            64
+          ],
+          "scalar_bytes": 4,
+          "last_original_consumer": 48
+        }
+      ],
+      "outputs": [
+        {
+          "name": "70",
+          "whc": [
+            960,
+            540,
+            64
+          ],
+          "scalar_bytes": 4,
+          "last_original_consumer": 57
+        }
+      ],
+      "original_weight_range": [
+        2326868,
+        2786660
+      ],
+      "param_sha256": "6b96414f020a415588bbcc8d02fd2bafa519ee26210233dbaa51cc9fe0fdfb08",
+      "bin_sha256": "94a3bed411f42b3c4cdc716536ee3c1d392faca1d1a63d9db376f23493e17329",
+      "convolutions": 4
+    },
+    {
+      "folder": "part-06",
+      "original_layer_range": [
+        57,
+        66
+      ],
+      "inputs": [
+        {
+          "name": "70",
+          "whc": [
+            960,
+            540,
+            64
+          ],
+          "scalar_bytes": 4,
+          "last_original_consumer": 57
+        }
+      ],
+      "outputs": [
+        {
+          "name": "81",
+          "whc": [
+            960,
+            540,
+            64
+          ],
+          "scalar_bytes": 4,
+          "last_original_consumer": 66
+        }
+      ],
+      "original_weight_range": [
+        2786660,
+        3246452
+      ],
+      "param_sha256": "6096c1775d583117ec1438043a8cb93dc8147a858402d7803dd49d995c1cff80",
+      "bin_sha256": "b23e80823cee1ea27451b95d92f63ceeadde4186db5ed007972b0469e6df3960",
+      "convolutions": 4
+    },
+    {
+      "folder": "part-07",
+      "original_layer_range": [
+        66,
+        76
+      ],
+      "inputs": [
+        {
+          "name": "81",
+          "whc": [
+            960,
+            540,
+            64
+          ],
+          "scalar_bytes": 4,
+          "last_original_consumer": 66
+        }
+      ],
+      "outputs": [
+        {
+          "name": "85",
+          "whc": [
+            960,
+            540,
+            64
+          ],
+          "scalar_bytes": 4,
+          "last_original_consumer": 76
+        },
+        {
+          "name": "94",
+          "whc": [
+            960,
+            540,
+            64
+          ],
+          "scalar_bytes": 4,
+          "last_original_consumer": 76
+        }
+      ],
+      "original_weight_range": [
+        3246452,
+        3706244
+      ],
+      "param_sha256": "212b5d583a57ef76b1e00ede6f4aee78b14fe81a625a73f14519be4e1a6ec610",
+      "bin_sha256": "44ce5864b3d3d0c710a51b437ead26101f87fc4bd10bbf924b3a59479ad13e13",
+      "convolutions": 4
+    },
+    {
+      "folder": "part-08",
+      "original_layer_range": [
+        76,
+        80
+      ],
+      "inputs": [
+        {
+          "name": "3",
+          "whc": [
+            960,
+            540,
+            64
+          ],
+          "scalar_bytes": 4,
+          "last_original_consumer": 76
+        },
+        {
+          "name": "94",
+          "whc": [
+            960,
+            540,
+            64
+          ],
+          "scalar_bytes": 4,
+          "last_original_consumer": 76
+        },
+        {
+          "name": "15",
+          "whc": [
+            960,
+            540,
+            64
+          ],
+          "scalar_bytes": 4,
+          "last_original_consumer": 76
+        },
+        {
+          "name": "85",
+          "whc": [
+            960,
+            540,
+            64
+          ],
+          "scalar_bytes": 4,
+          "last_original_consumer": 76
+        }
+      ],
+      "outputs": [
+        {
+          "name": "out0",
+          "whc": [
+            3840,
+            2160,
+            3
+          ],
+          "scalar_bytes": 4,
+          "last_original_consumer": 80
+        }
+      ],
+      "original_weight_range": [
+        3706244,
+        3882828
+      ],
+      "param_sha256": "31c962caaabebbc40f3167b6d761d63dc4bd52244aa9693c1ae4e054bfba665c",
+      "bin_sha256": "24c68fcbe88af4baf723118b03aeb8ca4093487152a31af720502126fe0af516",
+      "convolutions": 2
+    }
+  ]
+}

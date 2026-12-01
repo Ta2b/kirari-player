@@ -1,0 +1,30 @@
+{
+  "argv": [
+    "/tmp/kirari-115-cert-fixture-20261130/runs/drba4k115-bad-plan/bin/kirari",
+    "play",
+    "/tmp/kirari-drba4k-prewarm-20261129/source-4k.mkv",
+    "--debug",
+    "--mute",
+    "--no-resume",
+    "--no-upscale",
+    "--no-span-native",
+    "--no-span-reuse",
+    "--no-span-tiles",
+    "--no-scene-map",
+    "--sdr",
+    "--window=1280x720",
+    "--present=wayland",
+    "--work-height=2160",
+    "--start=0.0",
+    "--seconds=2.5",
+    "--motion=drba",
+    "--rife=2",
+    "--rife-model=/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/cert-exact-stage/stage/models/rife/rife_v4.22_lite.onnx",
+    "--data-dir=/tmp/kirari-115-cert-fixture-20261130/runs/drba4k115-bad-plan/settings-bad-plan",
+    "--stats=/tmp/kirari-115-cert-fixture-20261130/runs/drba4k115-bad-plan/bad-plan.tsv",
+    "--trt-cache-only"
+  ],
+  "LD_LIBRARY_PATH": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/runtime-exact",
+  "profile": "/tmp/kirari-115-cert-fixture-20261130/runs/drba4k115-bad-plan/profil",
+  "grade": false
+}

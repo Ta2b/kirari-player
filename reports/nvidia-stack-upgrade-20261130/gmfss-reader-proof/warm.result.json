@@ -1,0 +1,137 @@
+{
+  "driver": "2601615744",
+  "dropped": 14,
+  "engine": "tensorrt",
+  "gpu": "NVIDIA GeForce RTX 4070 Ti",
+  "interval_mean_us": 25471,
+  "interval_median_us": 20946,
+  "interval_p95_us": 45209,
+  "interval_p99_us": 49837,
+  "lag_p95_us": 16893,
+  "level": 0,
+  "missing": 16,
+  "new_frames": 118,
+  "period_us": 6061,
+  "presents": 119,
+  "render_median_us": 176,
+  "rife_model": "rife_v4.22_lite.onnx",
+  "span_variant": "",
+  "uninterpolated": 11,
+  "work_height": 1080,
+  "gpu_stage": [
+    {
+      "count": 62,
+      "median_ms": 20.06783962249756,
+      "name": "GMFSS fusion native 1920×1152",
+      "p95_ms": 22.230016708374023,
+      "total_ms": 1252.720199584961
+    },
+    {
+      "count": 4,
+      "median_ms": 26.61017608642578,
+      "name": "GMFSS paire native 1920×1152",
+      "p95_ms": 26.779647827148438,
+      "total_ms": 105.88272094726562
+    },
+    {
+      "count": 59,
+      "median_ms": 24.266752243041992,
+      "name": "GMFSS paire native, A reprise sans copie 1920×1152",
+      "p95_ms": 26.618879318237305,
+      "total_ms": 1433.9447937011719
+    },
+    {
+      "count": 63,
+      "median_ms": 0.09011200070381165,
+      "name": "entrée de GMFSS",
+      "p95_ms": 0.1016319990158081,
+      "total_ms": 6.596384063363075
+    },
+    {
+      "count": 89,
+      "median_ms": 0.08822400122880936,
+      "name": "ingestion",
+      "p95_ms": 0.6823040246963501,
+      "total_ms": 18.826720036566257
+    },
+    {
+      "count": 86,
+      "median_ms": 0.03379200026392937,
+      "name": "mesures de la paire",
+      "p95_ms": 0.05734400078654289,
+      "total_ms": 3.2265920098870993
+    },
+    {
+      "count": 62,
+      "median_ms": 0.035840000957250595,
+      "name": "recadrage de RIFE",
+      "p95_ms": 0.03788800165057182,
+      "total_ms": 2.166240042075515
+    },
+    {
+      "count": 63,
+      "median_ms": 1.5621119737625122,
+      "name": "splatting de GMFSS",
+      "p95_ms": 1.903615951538086,
+      "total_ms": 100.96604788303375
+    },
+    {
+      "count": 148,
+      "median_ms": 0.04556800052523613,
+      "name": "écriture du ring",
+      "p95_ms": 0.08294399827718735,
+      "total_ms": 7.137120017781854
+    },
+    {
+      "count": 125,
+      "median_ms": 22.327295303344727,
+      "name": "rôle interpolation",
+      "p95_ms": 26.469375610351562,
+      "total_ms": 2792.7951316833496
+    },
+    {
+      "count": 88,
+      "median_ms": 0.020479999482631683,
+      "name": "rôle mesure",
+      "p95_ms": 0.027648000046610832,
+      "total_ms": 2.2087039593607187
+    }
+  ],
+  "imported": [],
+  "cache_before": {
+    "aji-v3-db84c669d030cd7083ba0d7c65d5c039a67941db2d8ed3fdd6e5cdfc8a4fdfb5.engine": [
+      1015497028,
+      "622c85359618c34da182978e9702d8b5db14aa154579412f8a9af125d3688d22"
+    ],
+    "aji-v3-b4e5834c7ec80f28a24868bb572db10e84f1151595f25e73a306e03e476bfa7d.engine": [
+      19553124,
+      "d25e70941fd0a7f7dee0f72c9930f2a570182de361e71255a1171096c2e78dc1"
+    ],
+    "aji-v3-a3f258d9b22face054bb4eb412404414d967c6d1a160e101b08c97517cab5c72.engine": [
+      30714628,
+      "139c63b23b9d87bd1d93e5994fd0a8240fab180bb8024df62cf7d70721b5f36a"
+    ],
+    "aji-v3-cb3d4e5614ffacdeff39ba04f8bb54dcf051268a12d557c80fe698d4271c07f6.engine": [
+      64097668,
+      "e7f6ca40f8a22d55db55a2021d7dc5e46590a426812a65670c1ec9d0ee5a67b5"
+    ]
+  },
+  "cache_after": {
+    "aji-v3-db84c669d030cd7083ba0d7c65d5c039a67941db2d8ed3fdd6e5cdfc8a4fdfb5.engine": [
+      1015497028,
+      "622c85359618c34da182978e9702d8b5db14aa154579412f8a9af125d3688d22"
+    ],
+    "aji-v3-b4e5834c7ec80f28a24868bb572db10e84f1151595f25e73a306e03e476bfa7d.engine": [
+      19553124,
+      "d25e70941fd0a7f7dee0f72c9930f2a570182de361e71255a1171096c2e78dc1"
+    ],
+    "aji-v3-a3f258d9b22face054bb4eb412404414d967c6d1a160e101b08c97517cab5c72.engine": [
+      30714628,
+      "139c63b23b9d87bd1d93e5994fd0a8240fab180bb8024df62cf7d70721b5f36a"
+    ],
+    "aji-v3-cb3d4e5614ffacdeff39ba04f8bb54dcf051268a12d557c80fe698d4271c07f6.engine": [
+      64097668,
+      "e7f6ca40f8a22d55db55a2021d7dc5e46590a426812a65670c1ec9d0ee5a67b5"
+    ]
+  }
+}

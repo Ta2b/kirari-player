@@ -1,0 +1,11 @@
+Can't open file:/sys/devices/system/cpu/cpufreq/schedutil/affected_cpus
+CPU Group: [ 11  8  6  4  2  14  0  12  9  10  7  5  3  15  1  13 ], 800000 - 4900000
+The device supports: i8sdot:0, fp16:0, i8mm: 0, sve2: 0, sme2: 0, perfCores: 0
+Use user's vulkan context
+KIRARI_MNN_VULKAN_RESULT {"device":"NVIDIA GeForce RTX 4070 Ti","vendor":4318,"device_id":10114,"driver_version":2601615744,"device_index":0,"queue_family":0,"backend":"Vulkan","main_forward_type":7,"version":"3.6.2","precision":"fp32","tuning":"none","record_batch":true,"device_input_bits":32,"device_output_bits":32,"input_buffer_size":27525120,"input_buffer_offset":0,"output_buffer_size":12779520,"output_buffer_offset":0,"input_dimension_type":1,"output_dimension_type":1,"explicit_h2d_count":1,"explicit_d2h_count":1,"logical_h2d_bytes":27525120,"logical_d2h_bytes":12779520,"timing_uninstrumented":true,"warmups":1,"host_service_ms_resident":[]}
+Can't open file:/sys/devices/system/cpu/cpufreq/schedutil/affected_cpus
+CPU Group: [ 11  8  6  4  2  14  0  12  9  10  7  5  3  15  1  13 ], 800000 - 4900000
+The device supports: i8sdot:0, fp16:0, i8mm: 0, sve2: 0, sme2: 0, perfCores: 0
+Use user's vulkan context
+KIRARI_MNN_VULKAN_RESULT {"device":"NVIDIA GeForce RTX 4070 Ti","vendor":4318,"device_id":10114,"driver_version":2601615744,"device_index":0,"queue_family":0,"backend":"Vulkan","main_forward_type":7,"version":"3.6.2","precision":"fp32","tuning":"none","record_batch":true,"device_input_bits":32,"device_output_bits":32,"input_buffer_size":27525120,"input_buffer_offset":0,"output_buffer_size":12779520,"output_buffer_offset":0,"input_dimension_type":1,"output_dimension_type":1,"explicit_h2d_count":1,"explicit_d2h_count":1,"logical_h2d_bytes":27525120,"logical_d2h_bytes":12779520,"timing_uninstrumented":true,"warmups":3,"host_service_ms_resident":[20.6374,19.7569,25.7198,21.1306,19.8508,23.9704,21.3334,24.6857,22.6135,25.0071]}
+sortie variable entre contrôle et série, temps non retenu

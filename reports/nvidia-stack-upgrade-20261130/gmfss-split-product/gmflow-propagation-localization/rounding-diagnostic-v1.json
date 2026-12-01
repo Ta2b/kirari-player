@@ -1,0 +1,203 @@
+{
+  "gpu": false,
+  "inspector_sha256": "b420049d05e5151036d62ba2b5f765200d0782ad12bc7e2b4e33932dacece122",
+  "tactic": {
+    "Name": "/flownet/feature_flow_attn_1/MatMul_1_myl80_224",
+    "LayerType": "gemm",
+    "Inputs": [
+      {
+        "Name": "/flownet/feature_flow_attn_1/Softmax_output.1_myl80",
+        "Dimensions": [
+          17280,
+          1,
+          9
+        ],
+        "Strides": [
+          9,
+          9,
+          1
+        ],
+        "StrideOrder": [
+          2,
+          1,
+          0
+        ],
+        "Datatype": "Half",
+        "Format": "(Linear) Row major linear format"
+      },
+      {
+        "Name": "shuffle_output_/flownet/feature_flow_attn_1/Transpose_4 + /flownet/feature_flow_attn_1/Reshape_6 + /flownet/feature_flow_attn_1/Reshape_7 + /flownet/feature_flow_attn_1/Transpose_5_first_transpose_output.1_myl80",
+        "Dimensions": [
+          17280,
+          9,
+          2
+        ],
+        "Strides": [
+          18,
+          2,
+          1
+        ],
+        "StrideOrder": [
+          2,
+          1,
+          0
+        ],
+        "Datatype": "Half",
+        "Format": "(Linear) Row major linear format"
+      }
+    ],
+    "Constants": [
+      {
+        "Name": "__mye104255/flownet/feature_flow_attn_1/MatMul_1_alpha_myl80",
+        "Dimensions": [
+          1
+        ],
+        "Strides": [
+          1
+        ],
+        "StrideOrder": [
+          0
+        ],
+        "Datatype": "Float",
+        "Format": "(Linear) Row major linear format"
+      },
+      {
+        "Name": "__mye104256/flownet/feature_flow_attn_1/MatMul_1_beta_myl80",
+        "Dimensions": [
+          1
+        ],
+        "Strides": [
+          1
+        ],
+        "StrideOrder": [
+          0
+        ],
+        "Datatype": "Float",
+        "Format": "(Linear) Row major linear format"
+      }
+    ],
+    "Outputs": [
+      {
+        "Name": "/flownet/feature_flow_attn_1/MatMul_1_output_0.1_myl80",
+        "Dimensions": [
+          17280,
+          1,
+          2
+        ],
+        "Strides": [
+          2,
+          2,
+          1
+        ],
+        "StrideOrder": [
+          2,
+          1,
+          0
+        ],
+        "Datatype": "Half",
+        "Format": "(Linear) Row major linear format"
+      }
+    ],
+    "TacticName": "sm50_xmma_cublas_gemvx_f16f16_f32_f32_nn_n_int32_unit_n_launch_param32x4x4_strided_unit_stride",
+    "StreamId": 0,
+    "Metadata": "[ONNX Layer: /flownet/feature_flow_attn_1/MatMul_1]"
+  },
+  "models": {
+    "stock": {
+      "ort": {
+        "different_native_codes": 3,
+        "max_abs": 7.62939453125e-06,
+        "different_half_codes": 3
+      },
+      "sequential_fp32": {
+        "different_native_codes": 6,
+        "max_abs": 7.62939453125e-06,
+        "different_half_codes": 6
+      },
+      "wide_fp64": {
+        "different_native_codes": 2,
+        "max_abs": 3.814697265625e-06,
+        "different_half_codes": 2
+      },
+      "strided4_fp32_tree": {
+        "different_native_codes": 0,
+        "max_abs": 0.0,
+        "different_half_codes": 0
+      }
+    },
+    "oracle": {
+      "ort": {
+        "different_native_codes": 0,
+        "max_abs": 0.0,
+        "different_half_codes": 0
+      },
+      "sequential_fp32": {
+        "different_native_codes": 10088,
+        "max_abs": 9.313225746154785e-10,
+        "different_half_codes": 0
+      },
+      "wide_fp64": {
+        "different_native_codes": 12555,
+        "max_abs": 4.656612873077393e-10,
+        "different_half_codes": 2
+      },
+      "strided4_fp32_tree": {
+        "different_native_codes": 14256,
+        "max_abs": 9.313225746154785e-10,
+        "different_half_codes": 1
+      }
+    }
+  },
+  "mismatches": [
+    {
+      "coordinate_BCYX": [
+        0,
+        0,
+        28,
+        115
+      ],
+      "stock_half_bits": "0xa2f9",
+      "ort_half_bits": "0xa2f8",
+      "stock": -0.01361846923828125,
+      "ort_raw": -0.013614654541015625,
+      "exact_sum": -0.013614655006676912,
+      "exact_sum_rounded_half": -0.01361846923828125,
+      "strided4_raw": -0.0136146554723382,
+      "strided4_half": -0.01361846923828125
+    },
+    {
+      "coordinate_BCYX": [
+        0,
+        0,
+        69,
+        96
+      ],
+      "stock_half_bits": "0xa0c7",
+      "ort_half_bits": "0xa0c8",
+      "stock": -0.00933074951171875,
+      "ort_raw": -0.009334564208984375,
+      "exact_sum": -0.009334563743323088,
+      "exact_sum_rounded_half": -0.00933074951171875,
+      "strided4_raw": -0.0093345632776618,
+      "strided4_half": -0.00933074951171875
+    },
+    {
+      "coordinate_BCYX": [
+        1,
+        1,
+        54,
+        75
+      ],
+      "stock_half_bits": "0x9cc6",
+      "ort_half_bits": "0x9cc5",
+      "stock": -0.00466156005859375,
+      "ort_raw": -0.00465965224429965,
+      "exact_sum": -0.004659652477130294,
+      "exact_sum_rounded_half": -0.004657745361328125,
+      "strided4_raw": -0.0046596527099609375,
+      "strided4_half": -0.00466156005859375
+    }
+  ],
+  "attribution_allowed": false,
+  "decision": "Mod\u00e8le strided4 exact stock seulement; m\u00eame mod\u00e8le oracle non exact FP32 et m\u00eame une diff\u00e9rence \u00e0 la fronti\u00e8re half. Stop garde inchang\u00e9e, aucun combo."
+}

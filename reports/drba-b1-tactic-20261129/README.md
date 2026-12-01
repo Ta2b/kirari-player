@@ -1,0 +1,5 @@
+# DistilDRBA B1, TensorRT 11.3 : contrôle Cask20 refusé
+
+RTX 4070 Ti, 29/11/2026. Le plan scellé a validé les sept mires et les deux SHA synthétiques historiques. La route `-cask_fusion:num_tactics=20` s'est développée exactement en un candidat (dry-run et tuner archivés), mais le premier oracle synthétique a échoué à la garde relative. PSNR min 61,7082→61,8166 dB ; max masque (canaux 16–19) 0,00774854→0,00876164 (+13,07 %, au-delà des +10 % déclarés), malgré amélioration de l'erreur moyenne et des deux autres rôles. Aucun NaN/Inf. Le masque est un contrat indépendant du PSNR global.
+
+Arrêt comme programmé avant toute mesure comparative ABBA, pas de route 40 (son contrôle 20 n'est pas admissible), pas de modification produit. `gpu/sealed/metrics.json`, `gpu/route20/parity/synthetic0` et `cases-manifest.json` permettent de reproduire la comparaison brute ; les oracles CPU sont conservés dans `/tmp/kirari-drba-b1-tactic.6oSCsd/cases`. Les deux plans restent distingués et le plan scellé demeure la référence.

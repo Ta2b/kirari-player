@@ -1,0 +1,19 @@
+RGB bytes=87091200 packs bytes=67481344 zone+external bytes=110969600 conf scratch bytes=37324800
+layout packed=4820096 zone=49264000 conf_in=26713600 mask=46153600 conf_out=46931200 net_out=47708800
+tfix-stock-s1-half-540x960-encode dispatches=5 scratch_bytes=0
+tfix-stock-s1-half-540x960-encode shader=net_conv_coopmat_f16 sha=11237699347023279098
+tfix-stock-s1-half-540x960-encode shader=net_conv_f16 sha=16500759939347602822
+tfix-stock-s1-half-540x960-encode shader=net_resize_f16 sha=12444982158697567029
+tfix-stock-s1-half-540x960-bloc0 dispatches=7 scratch_bytes=0
+tfix-stock-s1-half-540x960-bloc0 shader=net_conv_coopmat_f16 sha=11237699347023279098
+tfix-stock-s1-half-540x960-bloc0 shader=net_conv_f16 sha=16500759939347602822
+tfix-stock-s1-half-540x960-bloc1 dispatches=11 scratch_bytes=0
+tfix-stock-s1-half-540x960-bloc1 shader=net_conv_coopmat_f16 sha=11237699347023279098
+tfix-stock-s1-half-540x960-bloc1 shader=net_conv_f16 sha=16500759939347602822
+tfix-stock-s1-half-540x960-bloc2 dispatches=11 scratch_bytes=0
+tfix-stock-s1-half-540x960-bloc2 shader=net_conv_coopmat_f16 sha=11237699347023279098
+tfix-stock-s1-half-540x960-bloc2 shader=net_conv_f16 sha=16500759939347602822
+tfix-stock-s1-half-540x960-conf dispatches=3 scratch_bytes=0
+tfix-stock-s1-half-540x960-conf shader=net_conv_coopmat_f16 sha=11237699347023279098
+tfix-stock-s1-half-540x960-conf shader=net_conv_f16 sha=16500759939347602822
+CPU PASS 5 stock graphs, aucun GPU

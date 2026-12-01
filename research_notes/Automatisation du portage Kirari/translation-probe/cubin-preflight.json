@@ -1,0 +1,180 @@
+{
+  "gpu": false,
+  "scope": "translated AOT CUDA cubin from DPCPP actual fatbin; native Driver API launch, not SYCL runtime or Vulkan",
+  "source": {
+    "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/portable-syclomatic-pool-20261130/cuda129/translated/pool.dp.cpp",
+    "bytes": 2170,
+    "sha256": "1f3c78d74f9563d6197b9f2cea019850fd50b26f9a6bb36311960532b5b8f3dd"
+  },
+  "native_source": {
+    "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/portable-syclomatic-pool-20261130/cuda129/input/pool.cu",
+    "bytes": 1048,
+    "sha256": "315c50454d4ac833f2674ab292f9667912906f5470948a35b96116e19e4dce1d"
+  },
+  "host_wrapper": {
+    "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/research_notes/Automatisation du portage Kirari/translation-probe/sycl_pool_host.cpp",
+    "bytes": 4761,
+    "sha256": "5d13cfef2f2b58e77473965b9f24b4e6563c66e9ebe1132164131aa12da353b8"
+  },
+  "driver_source": {
+    "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/research_notes/Automatisation du portage Kirari/translation-probe/pool_cubin_driver.cpp",
+    "bytes": 5324,
+    "sha256": "27f17ce5597425a5396e7a65be0452498923172af8f0ed81e3ac1c0ad8f81e61"
+  },
+  "driver": {
+    "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/portable-syclomatic-pool-20261130/dpcpp-codegen-v1/pool_cubin_driver",
+    "bytes": 39128,
+    "sha256": "1e0d57a617f01defd81be6f5423ba314939cc53a470806b2209750a112ef4629"
+  },
+  "ptx": {
+    "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/portable-syclomatic-pool-20261130/dpcpp-codegen-v1/sycl_pool_host-sycl-nvptx64-nvidia-cuda-sm_89-b9d611.s",
+    "bytes": 4185,
+    "sha256": "7da40048343eeb4b876f0be939c30ee661cfec6136c7636f828d131f77a463e9"
+  },
+  "fatbin": {
+    "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/portable-syclomatic-pool-20261130/dpcpp-codegen-v1/sycl_pool_host.cpp-sycl-nvptx64-nvidia-cuda-sm_89-ad075a.fatbin",
+    "bytes": 6736,
+    "sha256": "c3df425e97cc4e6d392438fe4630b9353570c4b22a511558236c045f93ca2a81"
+  },
+  "spir64": {
+    "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/portable-syclomatic-pool-20261130/dpcpp-codegen-v1/pool.spv",
+    "bytes": 13664,
+    "sha256": "5e18b999a37419603f1784974a95c62fa9024f86eea89ce7368b352d84297489"
+  },
+  "vulkan_rejection": "error: line 1: Capability Addresses is not allowed by Vulkan 1.2 specification (or requires extension)\n  OpCapability Addresses\n\n",
+  "sycl_executables": {
+    "spir64": {
+      "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/portable-syclomatic-pool-20261130/dpcpp-codegen-v1/pool-sycl-spir64",
+      "bytes": 148432,
+      "sha256": "3da520535d11223e578816fb86acfe296a9c695332400eb129ad65e0f715f655"
+    },
+    "sm89": {
+      "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/portable-syclomatic-pool-20261130/dpcpp-codegen-v1/pool-sycl-sm89",
+      "bytes": 197584,
+      "sha256": "49f49b083837d791a4f5c71ff5daab0c2c580af71eb25d56f468648091de4c09"
+    }
+  },
+  "sycl_runtime_adapters": [
+    "libur_adapter_level_zero.so.0.12.0",
+    "libur_adapter_level_zero_v2.so.0.12.0"
+  ],
+  "abi": [
+    "src_ptr_u64",
+    "dst_ptr_u64",
+    "height_i32",
+    "width_i32"
+  ],
+  "launch_block": [
+    16,
+    16,
+    1
+  ],
+  "resources": {
+    "native": {
+      "cubin": {
+        "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/portable-syclomatic-pool-20261130/dpcpp-codegen-v1/native-pool.cubin",
+        "bytes": 4648,
+        "sha256": "13d09198818cf69c61155b9ff47fd87fc5f56509e86ff2d469a3c806189e1ade"
+      },
+      "symbol": "_Z11pool_kernelPK6__halfPS_ii",
+      "resource_usage": "\nResource usage:\n Common:\n  GLOBAL:0\n Function _Z11pool_kernelPK6__halfPS_ii:\n  REG:20 STACK:0 SHARED:0 LOCAL:0 CONSTANT[0]:376 TEXTURE:0 SURFACE:0 SAMPLER:0\n",
+      "elf_header": "64-bit ELF: type=ET_EXEC, ABI=8, sm=89, toolkit=13.5, flags=0x6005904",
+      "sass": {
+        "instructions": 96,
+        "sha256_normalized": "246522b688ce724c496f5e99e01fca93d9041b90e2236ab4658e7e3ade9e9ecb"
+      }
+    },
+    "translated": {
+      "cubin": {
+        "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/portable-syclomatic-pool-20261130/dpcpp-codegen-v1/extracted/sycl_pool_host.cpp-sycl-nvptx64-nvidia-cuda-sm_89-ad075a.1.sm_89.cubin",
+        "bytes": 5672,
+        "sha256": "28edc059f1fd0dfd60172a4213271ba644c7e2aa79df351ca2f2d1aaf458f939"
+      },
+      "symbol": "_ZTSZ11launch_poolPKN4sycl3_V16detail9half_impl4halfEPS3_iiPNS0_5queueEEUlNS0_7nd_itemILi3EEEE_",
+      "resource_usage": "\nResource usage:\n Common:\n  GLOBAL:0\n Function _ZTSZ11launch_poolPKN4sycl3_V16detail9half_impl4halfEPS3_iiPNS0_5queueEEUlNS0_7nd_itemILi3EEEE_:\n  REG:20 STACK:0 SHARED:0 LOCAL:0 CONSTANT[0]:376 TEXTURE:0 SURFACE:0 SAMPLER:0\n",
+      "elf_header": "64-bit ELF: type=ET_EXEC, ABI=8, sm=89, toolkit=13.5, flags=0x6005904",
+      "sass": {
+        "instructions": 112,
+        "sha256_normalized": "93efda30be39a36118a9017eb1fd1e081ea006e28a79d3507abe2e46833d960d"
+      }
+    }
+  },
+  "fixtures": {
+    "16x16-half": {
+      "shape.u32": {
+        "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/portable-slang-rhi-20261130/pool-fixtures-v1/16x16-half/shape.u32",
+        "bytes": 32,
+        "sha256": "4fb3839cfbefde28f12500a20fc7265b03883ae7371ca171e6ff88d384f89db7"
+      },
+      "input.f16": {
+        "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/portable-slang-rhi-20261130/pool-fixtures-v1/16x16-half/input.f16",
+        "bytes": 8192,
+        "sha256": "a45a52305fff8a6d3a4f8ffec75b9835a720ea1e2669af6f53c81be86f6de066"
+      },
+      "packed.ref.f16": {
+        "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/portable-slang-rhi-20261130/pool-fixtures-v1/16x16-half/packed.ref.f16",
+        "bytes": 5120,
+        "sha256": "5c2d44702c4715fe9cd12b63b1afbafc5d801f1b360633dab8b417252d3dde2e"
+      },
+      "pool.ref.f16": {
+        "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/portable-slang-rhi-20261130/pool-fixtures-v1/16x16-half/pool.ref.f16",
+        "bytes": 1536,
+        "sha256": "fcccd18cf08f0ecc099b09d31311a3139add761dd6a25fd9d2642c0a27ee9f7a"
+      }
+    },
+    "22x18-half": {
+      "shape.u32": {
+        "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/portable-slang-rhi-20261130/pool-fixtures-v1/22x18-half/shape.u32",
+        "bytes": 32,
+        "sha256": "748fb2cb6eddaf9a8ce8dca9e5a0a7ae6e460f54cf19d79500fdebb341c86961"
+      },
+      "input.f16": {
+        "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/portable-slang-rhi-20261130/pool-fixtures-v1/22x18-half/input.f16",
+        "bytes": 12672,
+        "sha256": "4cc6dc1dfafcba4ad9338ada3e881891f9d79249839368bba9612548be841e36"
+      },
+      "packed.ref.f16": {
+        "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/portable-slang-rhi-20261130/pool-fixtures-v1/22x18-half/packed.ref.f16",
+        "bytes": 8192,
+        "sha256": "906de6250bd61eb43443818e736bfe65d16c745d6eed0211d84323d170ee06c1"
+      },
+      "pool.ref.f16": {
+        "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/portable-slang-rhi-20261130/pool-fixtures-v1/22x18-half/pool.ref.f16",
+        "bytes": 2376,
+        "sha256": "d78ca18193018c7afa42d6d9b7425f782a72121d093af2ff47564465688a264a"
+      }
+    },
+    "960x540-half": {
+      "shape.u32": {
+        "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/portable-slang-rhi-20261130/pool-fixtures-v1/960x540-half/shape.u32",
+        "bytes": 32,
+        "sha256": "479cfd2cb98e85376eb0de0ef1e251bf6695c6aef1717bb8ec44da1cb10df54f"
+      },
+      "input.f16": {
+        "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/portable-slang-rhi-20261130/pool-fixtures-v1/960x540-half/input.f16",
+        "bytes": 16588800,
+        "sha256": "68160a5b30df85b4a33eadc2ce1747b00894cdf97e3909a08f78b96714cb9697"
+      },
+      "packed.ref.f16": {
+        "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/portable-slang-rhi-20261130/pool-fixtures-v1/960x540-half/packed.ref.f16",
+        "bytes": 9640192,
+        "sha256": "b1d43e2ba347f582754a476a6b1ea3b7faf7d30f162bdc587d6c0cabfc15002b"
+      },
+      "pool.ref.f16": {
+        "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/portable-slang-rhi-20261130/pool-fixtures-v1/960x540-half/pool.ref.f16",
+        "bytes": 3110400,
+        "sha256": "f2d605ed8921e42c2c874e38aa9a1eda43f0b630d3311509c84bba120522d971"
+      }
+    }
+  },
+  "source_fixture_sha256": "31077e3419db93fc61e733575301a39f9fe269cbf3488c94052b3f09ceb86206",
+  "benchmark_schedule": [
+    "native",
+    "translated",
+    "translated",
+    "native"
+  ],
+  "samples_per_batch": 32,
+  "batches_per_arm": 2,
+  "scratch_budget_bytes": 104857600
+}

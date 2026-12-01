@@ -1,0 +1,222 @@
+--- a/window.cpp
++++ b/window.cpp
+@@ -1,10 +1,12 @@
+ // Fenêtre TemporalFix S1 stock demi-1080p sur le backend Vulkan réel : expérience autonome, hors lecteur.
+ #include <algorithm>
+ #include <array>
++#include <bit>
+ #include <cstring>
+ #include <filesystem>
+ #include <fstream>
+ #include <iostream>
++#include <limits>
+ #include <map>
+ #include <span>
+ #include <stdexcept>
+@@ -67,7 +69,13 @@
+   for(auto& h:net::shader_hashes(p.dispatches))std::cout<<id<<" shader="<<h.shader<<" sha="<<h.hash<<'\n';
+ }
+ 
+-std::array<U,8> pack_shape(){return {W,H,static_cast<U>(packed.image),static_cast<U>(packed.traits),static_cast<U>(packed.pyramid[0]),static_cast<U>(packed.pyramid[1]),static_cast<U>(packed.pyramid[2]),1};}
++static_assert(sizeof(float)==sizeof(U)&&std::numeric_limits<float>::is_iec559&&std::numeric_limits<double>::is_iec559);
++constexpr U ratio_bits(U n,U m){return std::bit_cast<U>(static_cast<float>(static_cast<double>(n)/static_cast<double>(m)));}
++constexpr std::array<U,14> pack_shape(){
++  std::array<U,14> s{W,H,static_cast<U>(packed.image),static_cast<U>(packed.traits),static_cast<U>(packed.pyramid[0]),static_cast<U>(packed.pyramid[1]),static_cast<U>(packed.pyramid[2]),1};
++  for(U l=0;l<3;++l){const auto d=tfix_level(static_cast<int>(l),H,W);s[8+2*l]=ratio_bits(W,static_cast<U>(d.width));s[9+2*l]=ratio_bits(H,static_cast<U>(d.height));}
++  return s;
++}
+ std::array<U,41> full_shape(U stage){
+   std::array<U,41>s{};s[0]=packed.elements;
+   for(std::size_t l=0;l<3;++l){const auto x=tfix_level(static_cast<int>(l),H,W),y=tfix_block_y(static_cast<int>(l),H,W);s[1+l]=u(packed.pyramid[l]);s[4+l]=u(zone.x[l]);s[7+l]=u(zone.y[l]);s[10+l]=static_cast<U>(x.width);s[13+l]=static_cast<U>(x.height);s[16+l]=static_cast<U>(y.width);s[19+l]=static_cast<U>(y.height);s[22+l]=static_cast<U>(tfix_in_ld(l==0?kTfixX0:kTfixX,false));}
+@@ -92,6 +100,18 @@
+     const auto& p=get(folder,id,static_cast<U>(bindings.size()));
+     ok(r.dispatch(p,bindings,{}, {},groups(words,linear2d)));return take(r.finish());
+   }
++  std::unique_ptr<Recording> record_flow_glue(const fs::path& folder,std::vector<BufferView> bindings,const std::array<U,41>& shape,U flow_words,U glue_words){
++    auto r=take(Recorder::begin(backend.context(),backend.memory()));
++    need(bindings.size()==3,"descripteurs flot/colle");bindings[2]=take(r.constants(std::as_bytes(std::span(shape))));
++    const auto& f=get(folder,"tfix_flow",3);
++    const auto& g=get(folder,"tfix_glue",3);
++    ok(r.dispatch(f,bindings,{}, {},groups(flow_words,true),DispatchOrder::AfterPrevious));
++    ok(r.dispatch(g,bindings,{}, {},groups(glue_words,true),DispatchOrder::AfterPrevious));
++    auto result=take(r.finish());
++    need(result->barriers()>0,"TemporalFix : barrière flot→colle manquante");
++    std::cout<<"PASS flow materialized level="<<shape[28]<<" barrier="<<result->barriers()<<'\n';
++    return result;
++  }
+ };
+ Tensor tensor(Buffer& b,std::uint64_t off,Shape shape){
+   const auto n=dense_tensor_bytes(TensorType::F16,shape);need(n>0&&2*off+n<=b.size(),"vue graphe hors tampon");
+@@ -108,6 +128,11 @@
+   std::cout<<"layout packed="<<packed.elements<<" zone="<<zone.elements<<" conf_in="<<zone.conf_in<<" mask="<<zone.mask_half<<" conf_out="<<zone.conf_out<<" net_out="<<zone.net_out<<'\n';
+   need((packed.image|packed.traits|packed.elements|zone.conf_in|zone.mask_half|zone.conf_out|zone.net_out|zone.elements)%128u==0,"alignement contrat");
+   for(std::size_t l=0;l<3;++l)need(zone.x[l]%128u==0&&zone.y[l]%128u==0,"alignement bloc");
++  const auto ps=pack_shape();std::cout<<"host_ratio_bits";for(U i=8;i<ps.size();++i)std::cout<<' '<<ps[i];std::cout<<'\n';
++  for(U l=1;l<3;++l){const auto s=full_shape(l);const U plane=s[10+l]*s[13+l];
++    need(s[22+l]==26&&s[4+l]%2u==0&&24u*plane%2u==0&&26u*plane%2u==0,"ABI flot planar");
++    const U tail=s[7+l-1]+6u*s[25]*s[16+l-1]*s[19+l-1];
++    need(tail<=s[4+l]&&s[4+l]+6u*s[22+l]*plane<=zone.elements,"alias flot/graph previous");}
+ }
+ int main(int argc,char** argv) try{
+   if(argc==2&&std::string_view(argv[1])=="--help"){std::cout<<"window plan (MODEL SHA)x5 | run SHADERS CACHE RGB NET_OUT RGB_OUT (MODEL SHA)x5\n";return 0;}
+@@ -152,7 +177,11 @@
+   }
+   for(U l=0;l<3;++l){
+     const auto s=full_shape(l);const auto n=6u*s[22+l]*s[10+l]*s[13+l];
+-    dispatch(l==0?"tfix_first":"tfix_glue",{packs.view(),work.view(),{}},s,n/2,true);
++    if(l==0) dispatch("tfix_first",{packs.view(),work.view(),{}},s,n/2,true);
++    else {
++      recordings.push_back(sh.record_flow_glue(shader_dir,{packs.view(),work.view(),{}},s,6u*s[10+l]*s[13+l],n/2));
++      ok(b->queue().submit(*recordings.back()));
++    }
+     enqueue(*b,*networks[l+1],tensor(work,zone.x[l],m[l+1].in),tensor(work,zone.y[l],m[l+1].out));
+   }
+   const auto fs=full_shape(2);const std::vector<BufferView> fv{packs.view(),work.view(),{},rgb.view(),conf.view()};
+@@ -166,5 +195,5 @@
+   Bytes n(6*pixels),r(2*rgb_elements);
+   ok(download(b->context(),b->memory(),work,2*zone.net_out,n));finite(n);write(net_out,n);
+   ok(download(b->context(),b->memory(),work,2*zone.elements,r));finite(r);write(rgb_out,r);
+-  std::cout<<"PASS fenetre Vulkan S1 stock resident, dispatch glue="<<recordings.size()<<" sans transfert inter-stage ni chrono\n";return 0;
++  std::cout<<"PASS fenetre Vulkan S1 stock resident, recordings="<<recordings.size()<<" deux dispatchs flot additionnels, sans transfert inter-stage ni chrono\n";return 0;
+ }catch(const std::exception& e){std::cerr<<e.what()<<'\n';return 1;}
+--- a/qualify.py
++++ b/qualify.py
+@@ -6,6 +6,7 @@
+ import json
+ import os
+ from pathlib import Path
++import re
+ import subprocess
+ import sys
+ import tempfile
+@@ -14,7 +15,7 @@
+ 
+ job=Path(__file__).resolve().parent
+ root=job.parents[4]
+-glue=job.parent
++glue=job
+ portable=job.parents[2]
+ sys.path.insert(0,str(portable))
+ from tfix_portable_import import manifests
+@@ -24,15 +25,16 @@
+ uuid='GPU-734b8f77-0247-bd1e-82eb-5a94bb031e31'
+ model_sha='90deed0d4b672c918e112a760107455a9a1689db22b5b45311b23953ab3dd35f'
+ order=['encode','bloc0','bloc1','bloc2','conf']
+-window_sha='b58eb21d5800647a8213efbec12e7bc99aea55863ccdd0611df11141fff55df0'
++window_sha='7a5ba3b1ab7097db2f83facef5230a961141ea17ceaebb70c9ccc2c1b95c318f'
+ shader_hashes={
+     'tfix_pool.spv':'feb07341d3569b2a6d3e6d5c3465f4ed7d79433440a58dd050b5f17864eefe89',
+-    'tfix_pyramid.spv':'ff0cff423cf90e63eb3fbae27468ac14e326e19327568a824506e0b99e4249bf',
++    'tfix_pyramid.spv':'6c5db9645f59a10b24ae30c93ccc4f2de51cf047e0da8f32712c773827ace25d',
+     'tfix_first.spv':'892a3e9c226f1d3f2fab9c75abcf12bac02189a04e2e5247d40e0b1afaecc635',
+-    'tfix_glue.spv':'956b762f736862168e0f940ae4dcb14793b37f5a252cca9aa938b0cb2b053c19',
+-    'tfix_conf_full.spv':'29b491750941487a8e2d38679bf3d1e0a62c35fc59f4fc45938e9a1c8c3810cf',
+-    'tfix_conf.spv':'4aa56638a3feb4d10ac797988cf8397e22d6351cd679e11508303b3f5cc24f7e',
+-    'tfix_blend.spv':'e5a58f209a9cc8bf2e731210517a8d83f9d6b3847e8e671b12461816568148c8',
++    'tfix_flow.spv':'4b836ed6c36e7c0beb81f29304e33eb1d29fa42e30ee3902a2f543e484808ebb',
++    'tfix_glue.spv':'7900e6f14409d6906e7c32816e3530772b7ce5aecfdd83c2c031d3d8f4d3bd6b',
++    'tfix_conf_full.spv':'cc43263c60ae641f3b1c89c79af496872a9061e1879f4d6ed5562de98f9759da',
++    'tfix_conf.spv':'5f6c5f8dde1aa96697024ea6762ed7595067083526d44e7f97638d1823dad9df',
++    'tfix_blend.spv':'64c04be147b89ca26e972188dbfa3d4de8567d9c4f9ee87f8a7e72faa8d45088',
+     'tfix_half_out.spv':'90da2decf4fb0d322ce53bc386ba5a50d26cb391c2b260ad834c2a6d8418f323'}
+ 
+ 
+@@ -47,6 +49,31 @@
+ def dump(path,obj):path.write_text(json.dumps(obj,indent=2)+'\n')
+ 
+ 
++def glue_contract():
++    reports={}
++    for name,count in [('host-ratio-prototype',8),('materialized-flow-prototype',36),('rne-final-prototype',48)]:
++        p=job.parent/name/'gpu-quality-v1/summary.json';r=json.loads(p.read_text())
++        check(r['complete'] and len(r['records'])==count and all(row['exact'] for row in r['records']),'porte de colle non admise')
++        reports[name]={'sha256':sha(p),'cases_exact':count}
++    mapping={'tfix_pool.spv':'host-ratio-prototype','tfix_first.spv':'materialized-flow-prototype',
++             'tfix_flow.spv':'materialized-flow-prototype','tfix_glue.spv':'materialized-flow-prototype',
++             'tfix_conf_full.spv':'rne-final-prototype','tfix_conf.spv':'rne-final-prototype',
++             'tfix_blend.spv':'rne-final-prototype','tfix_half_out.spv':'rne-final-prototype'}
++    for name,directory in mapping.items():check(sha(job.parent/directory/name)==shader_hashes[name],'shader qualifié non identique')
++    shader=subprocess.check_output(['spirv-dis',str(job/'tfix_pyramid.spv')],text=True)
++    ops=set(re.findall(r'(%\d+) = OpF(?:Add|Mul|Sub) ',shader));precise=set(re.findall(r'OpDecorate (%\d+) NoContraction',shader))
++    check('OpFDiv' not in shader and len(ops)==21 and ops<=precise and 'OpMemberDecorate %Shape 8 Offset 32' in shader and
++          'ArrayStride 4' in shader and re.findall(r'OpCapability (\w+)',shader)==['Shader'],'contrat shape/ratios SPIR-V différent')
++    subprocess.run(['spirv-val','--target-env','vulkan1.2',str(job/'tfix_pyramid.spv')],check=True)
++    bits=[int((np.float32(n)/np.float32((n+s-1)//s)).view(np.uint32)) for s in (8,4,2) for n in (960,540)]
++    return {'micro_receipts':reports,'pyramid_shape_words':14,'ratio_tail_offset_bytes':32,'ratio_u32':bits,'flow_barrier_required':True}
++
++
++def check_ratio_log(text,contract):
++    rows=re.findall(r'^host_ratio_bits ((?:\d+ ?)+)$',text,re.MULTILINE)
++    check(len(rows)==1 and list(map(int,rows[0].split()))==contract['ratio_u32'],'ratios CPU shape non attestés')
++
++
+ def models():
+     expected=json.loads((portable/'tfix-stock-import-20261130/summary.json').read_text())
+     check(expected['passed']==expected['total']==30,'preuve import stock incomplète')
+@@ -83,22 +110,22 @@
+ if __name__=='__main__':
+     p=argparse.ArgumentParser(description=__doc__);p.add_argument('--local-authorized',action='store_true')
+     p.add_argument('--out',type=Path);p.add_argument('--fixtures',type=Path,default=fixture_root);p.add_argument('--first',type=int,choices=(2,13),default=13);p.add_argument('--cpu-record',action='store_true');a=p.parse_args()
+-    model=models();args=[v for m in model for v in (m['path'],m['sha256'])]
++    model=models();args=[v for m in model for v in (m['path'],m['sha256'])];glue_proof=glue_contract()
+     for shader,digest in shader_hashes.items():check(sha(glue/shader)==digest,'SPIR-V différent')
+     # Revalider l'identité de l'entrée réelle et les deux oracles avant toute GPU.
+     proof=oracle(a.fixtures,a.first);exe=job/'window';check(sha(exe)==window_sha,'binaire fenêtre modifié');argv=[str(exe),'plan',*args]
+     if not a.local_authorized:
+         process=subprocess.run(argv,text=True,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,timeout=90)
+         if a.cpu_record:
+-            (job/'cpu-plan.log').write_text(process.stdout)
+-            dump(job/'cpu-plan.json',{'returncode':process.returncode,'command':argv,'models':model,'shader_hashes':shader_hashes,'oracle_fixture':proof,'binary_sha256':window_sha,'gpu':False})
+-        print(process.stdout,end='');check(process.returncode==0,'abaissement CPU refusé')
+-        print('CPU PASS : cinq pièces stock, 8 modules GLSL, fixture et oracles SHA, binaire',sha(exe));raise SystemExit(0)
++            (job/f'cpu-plan-{a.first:03}.log').write_text(process.stdout)
++            dump(job/f'cpu-plan-{a.first:03}.json',{'returncode':process.returncode,'command':argv,'models':model,'shader_hashes':shader_hashes,'oracle_fixture':proof,'binary_sha256':window_sha,'glue_contract':glue_proof,'gpu':False})
++        print(process.stdout,end='');check(process.returncode==0,'abaissement CPU refusé');check_ratio_log(process.stdout,glue_proof)
++        print('CPU PASS : cinq pièces stock, 9 modules GLSL, trois portes exactes, fixture et oracles SHA, binaire',sha(exe));raise SystemExit(0)
+     check(a.out and not a.out.exists() and a.out.resolve().parent==job,'sortie neuve locale')
+     out=a.out.resolve();prefix=f'first{a.first:03}'
+     with Path('/run/user/1000/kirari-banc-zml-1000.lock').open('rb') as l1,(root/'build/chantier-nvidia/rtx.lock').open('rb') as l2:
+         for l in (l1,l2):fcntl.flock(l,fcntl.LOCK_EX|fcntl.LOCK_NB)
+-        out.mkdir();snapshot(out/'gpu-before.csv');dump(out/'contract.json',{'models':model,'shader_hashes':shader_hashes,'oracle_fixture':proof,'binary_sha256':sha(exe),'psnr_min_db':52})
++        out.mkdir();snapshot(out/'gpu-before.csv');dump(out/'contract.json',{'models':model,'shader_hashes':shader_hashes,'oracle_fixture':proof,'binary_sha256':sha(exe),'psnr_min_db':52,'glue_contract':glue_proof})
+         try:
+             # Conserver seulement les sorties brutes de la fenêtre en RAM pour diagnostic ; cache éphémère séparé.
+             raw_dir=Path(tempfile.mkdtemp(dir='/dev/shm',prefix='kirari-tfix-vkwindow-output.'));n=raw_dir/'net.f16';r=raw_dir/'rgb.f16'
+@@ -110,9 +137,12 @@
+                 with (out/'run.log').open('w') as f:
+                     try:code=subprocess.run(argv,env=env,stdout=f,stderr=subprocess.STDOUT,timeout=180).returncode
+                     except subprocess.TimeoutExpired:code=124;f.write('\nTIMEOUT 180s\n')
+-                result={'returncode':code,'complete':False,'timing':False,'output_ram':str(raw_dir),'outputs':{}}
++                log=(out/'run.log').read_text(errors='replace');observed=re.findall(r'^PASS flow materialized level=(\d+) barrier=(\d+)$',log,re.MULTILINE)
++                barrier_ok=([int(l) for l,_ in observed]==[1,2] and all(int(b)>0 for _,b in observed))
++                result={'returncode':code,'complete':False,'timing':False,'output_ram':str(raw_dir),'outputs':{},'flow_barriers':observed,'flow_barrier_pass':barrier_ok}
++                if code==0:check_ratio_log(log,glue_proof)
+                 for name,path,ref in [('net',n,a.fixtures/f'{prefix}.net.ref.f32'),('rgb',r,a.fixtures/f'{prefix}.output.ref.f32')]:
+                     if path.exists():result['outputs'][name]={'sha256':sha(path),**stat(path,ref)}
+-                result['complete']=bool(code==0 and len(result['outputs'])==2 and all(v['pass'] for v in result['outputs'].values()))
++                result['complete']=bool(code==0 and barrier_ok and len(result['outputs'])==2 and all(v['pass'] for v in result['outputs'].values()))
+                 dump(out/'summary.json',result);print(result,flush=True);check(result['complete'],'fenêtre refusée ou porte oracle 52 dB non passée')
+         finally:snapshot(out/'gpu-after.csv')
+--- a/tfix_pyramid.comp
++++ b/tfix_pyramid.comp
+@@ -4,8 +4,9 @@
+ layout(local_size_x=128) in;
+ layout(std430,binding=0) readonly buffer Source { uint v[]; } src;
+ layout(std430,binding=1) buffer Packed { uint v[]; } dst;
+-layout(std430,binding=2) readonly buffer Shape { uint w,h,image,traits,p0,p1,p2,half_mode; } s;
+-layout(std430,binding=3) readonly buffer Ratios { uint bits[6]; } r;
++// Le Recorder alloue un seul petit bloc de constantes ; ajouter les bits après
++// les huit mots historiques, sans nouveau descripteur/ressource GPU.
++layout(std430,binding=2) readonly buffer Shape { uint w,h,image,traits,p0,p1,p2,half_mode; uint ratios[6]; } s;
+ const float binom[5]=float[5](0.0625,0.25,0.375,0.25,0.0625);
+ uint divup(uint x,uint d) {return (x+d-1u)/d;}
+ float load_plane(uint c,int y,int x) {
+@@ -34,7 +35,7 @@
+ }
+ float sample_level(uint at,uint w,uint h,uint level) {
+     uint c=at/(w*h), p=at%(w*h), x=p%w, y=p/w;
+-    float ax=coord(x,s.w,r.bits[2u*level]), ay=coord(y,s.h,r.bits[2u*level+1u]);
++    float ax=coord(x,s.w,s.ratios[2u*level]), ay=coord(y,s.h,s.ratios[2u*level+1u]);
+     int x0=int(ax), y0=int(ay), x1=min(x0+1,int(s.w)-1), y1=min(y0+1,int(s.h)-1);
+     precise float wx=ax-float(x0), wy=ay-float(y0);
+     precise float v0=blurred(c,y0,x0)*(1.0-wx)+blurred(c,y0,x1)*wx;

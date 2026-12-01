@@ -1,0 +1,44 @@
+{
+  "scalar_exact": false,
+  "cases": [
+    {
+      "case": "dyadic",
+      "vulkan_vs_scalar": {
+        "words": 29120,
+        "different_words": 3912,
+        "finite": true,
+        "max_abs": 0.0001220703125,
+        "p99_abs": 3.0517578125e-05,
+        "rms": 9.173943622564628e-06,
+        "max_fp16_ulp": 768
+      },
+      "outside_active_unchanged": true
+    },
+    {
+      "case": "actual",
+      "vulkan_vs_scalar": {
+        "words": 29120,
+        "different_words": 24674,
+        "finite": true,
+        "max_abs": 0.000732421875,
+        "p99_abs": 0.000244140625,
+        "rms": 5.447646466227243e-05,
+        "max_fp16_ulp": 1240
+      },
+      "outside_active_unchanged": true
+    },
+    {
+      "case": "actual-masked-band",
+      "vulkan_vs_scalar": {
+        "words": 29120,
+        "different_words": 15708,
+        "finite": true,
+        "max_abs": 0.000732421875,
+        "p99_abs": 0.000244140625,
+        "rms": 4.4813236178488726e-05,
+        "max_fp16_ulp": 1240
+      },
+      "outside_active_unchanged": true
+    }
+  ]
+}

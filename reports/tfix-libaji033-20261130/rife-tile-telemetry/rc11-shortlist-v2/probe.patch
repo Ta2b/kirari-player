@@ -1,0 +1,638 @@
+--- a/src/gpu/cuda/backend/rife_native_net.cu
++++ b/src/gpu/cuda/backend/rife_native_net.cu
+@@ -17,11 +17,15 @@
+ #include <vector>
+ 
+ #include "gpu/cuda/backend/rife_native_layer.h"
++#include "gpu/cuda/backend/rife_tile_shortlist.h"
++#include "gpu/cuda/backend/rife_tile_trace.h"
+ 
+ namespace kirari::gpu::cuda {
+ namespace {
+ 
+ namespace rn = rife_native;
++namespace trace = rife_tile_trace;
++namespace shortlist = rife_tile_shortlist;
+ using rn::Config;
+ using rn::Kind;
+ using rn::Layer;
+@@ -333,7 +337,8 @@
+ 
+   // Compare d'abord les codes du même calendrier K32. La référence K16 utilisée
+   // pour le réglage général additionne certains produits dans un autre ordre.
+-  void try_resident(rn::Bench& bench, Layer& layer, const void* weights, float fastest, Config& best) const {
++  void try_resident(rn::Bench& bench, Layer& layer, const void* weights, float fastest,
++                    Config& best, trace::Layer& measured) const {
+     if (!ada_ || layer.sums != RifeNativeSums::kF16 || !rn::can_reside(layer, best)) return;
+     const char* const resident_ab = std::getenv("KIRARI_AB_RIFE_RESIDENT");  // env: banc
+     if (resident_ab != nullptr && std::strcmp(resident_ab, "0") == 0) return;
+@@ -343,6 +348,10 @@
+     resident.resident_residual = true;
+     if (!shape(layer, resident)) return;
+     const auto timed = bench.time(layer, weights, ignored);
++    if (timed)
++      measured.scored(trace::config(resident), timed->ms, timed->differs, !timed->differs);
++    else
++      measured.timing_error(trace::config(resident));
+     if (timed && !timed->differs && timed->ms < fastest) best = resident;
+     (void)shape(layer, best);
+   }
+@@ -396,6 +405,11 @@
+       }
+       return upload_weights(layer.w, dense, reference.ct, error);
+     }
++    const trace::Shape traced_shape{at.piece, at.layer, static_cast<int>(layer.kind),
++                           static_cast<int>(layer.sums), conv.cin, conv.cout, layer.cin, layer.cout,
++                           layer.ih, layer.iw, layer.oh, layer.ow, layer.in_ld, layer.out_ld,
++                           layer.phases, layer.residual, layer.activation};
++    trace::Layer measured(traced_shape);
+     std::array<rn::Buffer, 3> packs;  // tuiles de 16, 32 et 64
+     const auto packed = [&](int ct) -> const void* {
+       rn::Buffer& pack = packs[ct == 16 ? 0 : ct == 32 ? 1 : 2];
+@@ -415,28 +429,54 @@
+     }
+     Config best = reference;
+     float fastest = std::numeric_limits<float>::infinity();
+-    layer.rejected = 0;
+-    for (const Config& cfg : configs) {
+-      const bool simplest = same_shape(cfg, reference);
+-      if (!shape(layer, cfg)) continue;
+-      w = packed(cfg.ct);
+-      if (w == nullptr) return false;
+-      const std::optional<rn::Bench::Timing> timed = at.bench->time(layer, w, error);
+-      if (!timed) return false;
+-      if (timed->differs && !simplest) {
+-        ++layer.rejected;
+-        continue;
+-      }
+-      if (timed->ms < fastest) {
+-        fastest = timed->ms;
+-        best = cfg;
+-      }
++    bool suggestion_eligible = false;
++    const auto scan = [&](const shortlist::Entry* row) {
++      best = reference;
++      fastest = std::numeric_limits<float>::infinity();
++      layer.rejected = 0;
++      for (const Config& cfg : configs) {
++        const bool simplest = same_shape(cfg, reference);
++        const trace::Config key = trace::config(cfg);
++        const bool suggested = row != nullptr && shortlist::includes(*row, key);
++        if (row != nullptr && !simplest && !suggested) continue;
++        if (!shape(layer, cfg)) continue;
++        w = packed(cfg.ct);
++        if (w == nullptr) return false;
++        const std::optional<rn::Bench::Timing> timed = at.bench->time(layer, w, error);
++        if (row != nullptr) ++shortlist::counts.timings;
++        if (!timed) {
++          measured.timing_error(key);
++          return false;
++        }
++        measured.scored(key, timed->ms, timed->differs, !timed->differs || simplest);
++        if (timed->differs && !simplest) {
++          ++layer.rejected;
++          continue;
++        }
++        suggestion_eligible |= suggested && std::isfinite(timed->ms);
++        if (timed->ms < fastest) {
++          fastest = timed->ms;
++          best = cfg;
++        }
++      }
++      return true;
++    };
++    const auto* row = shortlist::find(traced_shape);
++    if (row != nullptr && !scan(row)) return false;
++    if (suggestion_eligible) {
++      ++shortlist::counts.accepted;
++    } else {
++      if (row != nullptr) {
++        ++shortlist::counts.full;
++        measured.reset_candidates();
++      }
++      if (!scan(nullptr)) return false;
+     }
+     if (fastest == std::numeric_limits<float>::infinity() || !shape(layer, best)) {
+       error = "aucun noyau ne fait la couche " + std::to_string(conv.cin) + "→" + std::to_string(conv.cout);
+       return false;
+     }
+-    try_resident(*at.bench, layer, packed(best.ct), fastest, best);
++    try_resident(*at.bench, layer, packed(best.ct), fastest, best, measured);
+     at.tuned.push_back({.piece = at.piece,
+                         .layer = at.layer,
+                         .sums = layer.sums,
+@@ -448,7 +488,9 @@
+                         .bands = best.bands,
+                         .compact_encoder = best.compact_encoder,
+                         .resident_residual = best.resident_residual});
+-    return upload_weights(layer.w, dense, best.ct, error);
++    const bool uploaded = upload_weights(layer.w, dense, best.ct, error);
++    measured.picked(trace::config(best), uploaded);
++    return uploaded;
+   }
+ 
+   // Ce que block fait à la place de la première ou de la dernière couche : la colle (la première couche la
+--- a/src/gpu/cuda/backend/tensorrt_rife_fused.cpp
++++ b/src/gpu/cuda/backend/tensorrt_rife_fused.cpp
+@@ -2,11 +2,17 @@
+ // .rifefused » lance trtexec sur chacun des six morceaux qu'il nomme ; « charger » les charge ensemble et
+ // fait un essai de toute la chaîne. Tout refus ici fait reprendre la chaîne sur le moteur RIFE entier
+ // (chain_setup.cpp) : l'ONNX d'origine n'est jamais touché.
++#include <NvInferRuntime.h>
++#include <NvInferVersion.h>
+ #include <algorithm>
++#include <array>
++#include <chrono>
+ #include <cstdint>
++#include <cstdlib>
+ #include <format>
+ #include <fstream>
+ #include <iterator>
++#include <string_view>
+ #include <system_error>
+ #include <utility>
+ 
+@@ -14,6 +20,8 @@
+ #include "core/utf8_path.h"
+ #include "gpu/cuda/backend/fused_trial_refusal.h"
+ #include "gpu/cuda/backend/rife_fused_engine.h"
++#include "gpu/cuda/backend/rife_tile_shortlist.h"
++#include "gpu/cuda/backend/rife_tile_trace.h"
+ #include "gpu/cuda/backend/tensorrt_backend.h"
+ #include "prepare/derived_files.h"
+ #include "prepare/model_source.h"
+@@ -279,8 +287,19 @@
+       log(BackendLogLevel::Info, "RIFE Lite : encodeur complet conservé (" + hybrid.error().detail + ")");
+     return {};
+   };
+-  const std::filesystem::path file = cache_dir_ / rife_verdict::file_name(verdict_identity(
+-                                                      properties_, driver_version_, artifact.cache_key));
++  const char* const flag = std::getenv("KIRARI_AB_RIFE425_TRACE_TILES");  // env: banc
++  constexpr std::array<int, kernels::kFusedMaxBlocks> scale425{8, 8, 4, 2, 1};
++  const bool trace = flag != nullptr && std::string_view(flag) == "1" && manifest->height == 1088 &&
++                     manifest->width == 1920 && manifest->plan.blocks == 5 &&
++                     manifest->plan.reduce == scale425 && manifest->digests.size() == 6 &&
++                     core::to_utf8(artifact.path.filename()).starts_with(
++                         "rife_v4.25-fusion3-1088x1920-de0fb71ae50fe082-");
++  const std::string base_identity = verdict_identity(properties_, driver_version_, artifact.cache_key);
++  const char* const shortlist_flag = std::getenv("KIRARI_AB_RIFE425_SHORTLIST");  // env: banc
++  const bool requested = trace && shortlist_flag != nullptr && std::string_view(shortlist_flag) == "1";
++  const bool shortlist = requested && rife_tile_shortlist::matches(base_identity, manifest->digests);
++  const std::string identity = shortlist ? base_identity + "|shortlist-v1" : base_identity;
++  const std::filesystem::path file = cache_dir_ / rife_verdict::file_name(identity);
+   std::ifstream in(file, std::ios::binary);
+   const std::string text{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
+   if (const auto verdict = rife_verdict::parse(text, pieces->size(), rife_verdict::kOptionsMax)) {
+@@ -290,7 +309,29 @@
+       log(cached->held ? BackendLogLevel::Info : BackendLogLevel::Warn, line);
+     if (cached->held) return finish();
+   }
+-  auto trial = engine.try_native(*pieces, arena(), kNativeMinDb);
++  if (requested && !shortlist) std::fprintf(stderr, "KR425S\tfallback\tidentity\n");
++  const auto run_trial = [&](bool use_shortlist) {
++    rife_tile_trace::Trial tile_trace(trace, identity, properties_.multiProcessorCount, runtime_version_,
++                                     trace ? getInferLibVersion() : 0, NV_TENSORRT_BUILD, manifest->width,
++                                     manifest->height, manifest->digests);
++    rife_tile_shortlist::Session selection(use_shortlist);
++    const auto started = std::chrono::steady_clock::now();
++    auto trial = engine.try_native(*pieces, arena(), kNativeMinDb);
++    const auto seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count();
++    const auto counts = selection.result();
++    tile_trace.finish(trial.has_value());
++    if (trace) std::fprintf(stderr, "KR425TIME\t%s\t%.9f\n", use_shortlist ? "short" : "full", seconds);
++    if (use_shortlist)
++      std::fprintf(stderr, "KR425S\tlayers\t%zu\t%zu\t%zu\t%zu\t%zu\n", counts.wanted, counts.found,
++                   counts.accepted, counts.full, counts.timings);
++    const bool tried_shortlist = counts.accepted > 0 || (!trial && counts.found > 0);
++    return std::pair{std::move(trial), tried_shortlist};
++  };
++  auto [trial, tried_shortlist] = run_trial(shortlist);
++  if (tried_shortlist && (trial ? !engine.native() : !fused_trial::fatal(trial.error().code))) {
++    std::fprintf(stderr, "KR425S\tfallback\tchain\n");
++    trial = run_trial(false).first;
++  }
+   if (!trial) return std::unexpected(std::move(trial.error()));
+   // Les temps et la justesse de chaque morceau, le profil des couches, puis le verdict.
+   for (std::size_t i = 0; i < trial->lines.size(); ++i)
+--- /dev/null
++++ b/src/gpu/cuda/backend/rife_tile_trace.h
+@@ -0,0 +1,141 @@
++#pragma once
++
++#include <array>
++#include <bit>
++#include <cmath>
++#include <cstddef>
++#include <cstdint>
++#include <cstdio>
++#include <limits>
++#include <span>
++#include <string>
++#include <string_view>
++
++namespace kirari::gpu::cuda::rife_tile_trace {
++
++// Sortie hôte privée, bornée, sans exception ni allocation. Un seul essai par journal.
++inline thread_local bool active = false;
++
++class Trial {
++ public:
++  Trial(bool wanted, std::string_view identity, int sm_count, int cuda_runtime, int trt, int trt_build,
++        int model_width, int model_height, std::span<const std::string> digests) noexcept {
++    if (!wanted || active || identity.empty() || identity.size() > 4096 || digests.size() > 6) return;
++    constexpr char hex[] = "0123456789abcdef";
++    char escaped[8193];
++    std::size_t n = 0;
++    for (char value : identity) {
++      const auto byte = static_cast<unsigned char>(value);
++      escaped[n++] = hex[byte >> 4];
++      escaped[n++] = hex[byte & 15];
++    }
++    escaped[n] = '\0';
++    char pieces[6 * 65 + 1];
++    n = 0;
++    for (const auto& digest : digests) {
++      if (digest.size() != 64 || digest.find_first_not_of(hex) != std::string::npos) return;
++      if (n != 0) pieces[n++] = ',';
++      for (char c : digest) pieces[n++] = c;
++    }
++    if (n == 0) pieces[n++] = '-';
++    pieces[n] = '\0';
++    owns_ = active = true;
++    std::fprintf(stderr, "KR425\tbegin\t%s\t%d\t%d\t%d\t%d\t%d\t%d\t%s\n", escaped, sm_count, cuda_runtime,
++                 trt, trt_build, model_width, model_height, pieces);
++  }
++  Trial(const Trial&) = delete;
++  Trial& operator=(const Trial&) = delete;
++  ~Trial() { finish(false); }
++
++  void finish(bool ok) noexcept {
++    if (!owns_) return;
++    std::fprintf(stderr, "KR425\tend\t%s\n", ok ? "trial_ok" : "trial_error");
++    owns_ = active = false;
++  }
++
++ private:
++  bool owns_ = false;
++};
++
++// Ordre wire documenté par SHAPE_FIELDS / CONFIG_FIELDS dans le décodeur.
++using Shape = std::array<int, 17>;
++using Config = std::array<int, 8>;
++
++template <class C>
++Config config(const C& c) noexcept {
++  return {c.kc, c.ct, c.rows, c.ksplit, c.ahead, c.bands, c.compact_encoder, c.resident_residual};
++}
++
++class Layer {
++ public:
++  explicit Layer(Shape shape) noexcept : on_(active), shape_(shape) {}
++  Layer(const Layer&) = delete;
++  Layer& operator=(const Layer&) = delete;
++  ~Layer() {
++    if (!on_) return;
++    const auto& s = shape_;
++    std::fprintf(stderr, "KR425\tlayer\t%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d\n", s[0], s[1],
++                 s[2], s[3], s[4], s[5], s[6], s[7], s[8], s[9], s[10], s[11], s[12], s[13], s[14], s[15],
++                 s[16]);
++    for (std::size_t i = 0; i < size_; ++i) {
++      const auto& [c, status, bits, differs] = candidates_[i];
++      // Le score est le float déjà calculé par Bench ; ses bits évitent un arrondi et la locale.
++      std::fprintf(stderr, "KR425\tcand\t%d,%d,%d,%d,%d,%d,%d,%d\t%s\t%08x\t%d\n", c[0], c[1], c[2], c[3],
++                   c[4], c[5], c[6], c[7], status, static_cast<unsigned>(bits), differs);
++    }
++    if (outcome_) {
++      const auto& c = winner_;
++      std::fprintf(stderr, "KR425\tpick\t%d,%d,%d,%d,%d,%d,%d,%d\n", c[0], c[1], c[2], c[3], c[4], c[5], c[6],
++                   c[7]);
++    }
++    std::fprintf(stderr, "KR425\tend-layer\t%s\n", overflow_ ? "overflow" : outcome_ ? outcome_ : "aborted");
++  }
++
++  void reset_candidates() noexcept {
++    size_ = 0;
++    overflow_ = false;
++  }
++
++  void scored(Config cfg, float ms, bool differs, bool eligible) noexcept {
++    if (!on_) return;
++    static_assert(std::numeric_limits<float>::is_iec559);
++    if (!std::isfinite(ms)) {
++      append({cfg, "unavailable", 0, -1});
++      return;
++    }
++    append({cfg, eligible ? "eligible" : "parity_refused", std::bit_cast<std::uint32_t>(ms), differs});
++  }
++  void timing_error(Config cfg) noexcept {
++    if (on_) append({cfg, "timing_error", 0, -1});
++  }
++  void picked(Config cfg, bool uploaded) noexcept {
++    if (!on_) return;
++    winner_ = cfg;
++    outcome_ = uploaded ? "selected" : "upload_error";
++  }
++
++ private:
++  struct Candidate {
++    Config config;
++    const char* status;
++    std::uint32_t bits;
++    int differs;
++  };
++
++  void append(Candidate row) noexcept {
++    if (size_ < candidates_.size())
++      candidates_[size_++] = row;
++    else
++      overflow_ = true;
++  }
++
++  bool on_, overflow_ = false;
++  Shape shape_;
++  Config winner_;
++  const char* outcome_ = nullptr;
++  std::size_t size_ = 0;
++  // 72 formes ordinaires (36 × 2), 2 compactes, 6 en flux, 1 résidente au plus dans cette exportation.
++  std::array<Candidate, 96> candidates_;
++};
++
++}  // namespace kirari::gpu::cuda::rife_tile_trace
+--- /dev/null
++++ b/src/gpu/cuda/backend/rife_tile_shortlist_data.h
+@@ -0,0 +1,195 @@
++#pragma once
++
++#include <array>
++#include <string_view>
++
++namespace kirari::gpu::cuda::rife_tile_shortlist {
++struct Entry {
++  std::array<int, 17> shape;
++  std::array<std::array<int, 8>, 3> configs;
++  int count;
++};
++
++inline constexpr char kIdentity[] = "NVIDIA GeForce RTX 4070 Ti|sm8.9|734b8f770247bd1e82eb5a94bb031e31|CUDA 13050|rife-fused:1088x1920:motion:8,8,4,2,1:aji-v3-4f80c5720b287b92f4fc55e7bbc1c6cb9005e0664d3eb7a5937704a864959b6f.engine,aji-v3-8814ee9a83d2dae1378d8ff16c7e25815181660163c3e23ddddc24ba0d0793a9.engine,aji-v3-f39e0d4da93c0fb13c4c9a1bab3bd71e20f1075841c9364589e8ea3b2d53c332.engine,aji-v3-da960b606640104a3455b72430f023e408bbf638de5c6ae928ccd0438b6b44f7.engine,aji-v3-f1d761da9b82101eeccd402770fc5cecab6b13714f2654915ab25fe6cfe2629e.engine,aji-v3-0b6ea70b157afe7afe8321e6805ac48312f4a147a8a9d3a201aa83bd78d3ebd6.engine|829552d84555cebc|45.0";
++inline constexpr std::array<std::string_view, 6> kPieceSha256{
++    "7014097d86534349ea7204e9da3c5972469058a27a4b4044f8a38d2ee906adaa",
++    "3f64f3911f229e3bc56e456e7840700057f9c107da2e2e420bc6371dd4050443",
++    "50b7e71ea81b12f8e38de156da3565042645a02c4dfec765c824185f2f8d2107",
++    "8781803968bd7c047b8506ca37ec13cf9ea7438ef4f968852203858ed0e18600",
++    "8390629579ce769b09c43a20cb6b35f73a42999599fccf18237e92c71b046724",
++    "50b6112231c6142e985d45a6813efa3600c8018bad7ede0fb7186fa67ecc6810",
++};
++inline constexpr std::array<Entry, 171> kRows{
++  Entry{std::array<int, 17>{0, 0, 2, 0, 3, 16, 16, 16, 1088, 1920, 544, 960, 0, 16, 1, 0, 1}, std::array<std::array<int, 8>, 3>{std::array<int, 8>{16, 16, 1, 1, 0, 0, 0, 0}}, 1},
++  Entry{std::array<int, 17>{0, 0, 2, 1, 3, 16, 16, 16, 1088, 1920, 544, 960, 0, 16, 1, 0, 1}, std::array<std::array<int, 8>, 3>{std::array<int, 8>{16, 16, 1, 1, 0, 0, 0, 0}}, 1},
++  Entry{std::array<int, 17>{0, 0, 2, 2, 3, 16, 16, 16, 1088, 1920, 544, 960, 0, 16, 1, 0, 1}, std::array<std::array<int, 8>, 3>{std::array<int, 8>{16, 16, 1, 1, 0, 0, 1, 0}, std::array<int, 8>{16, 16, 1, 1, 0, 0, 0, 0}}, 2},
++  Entry{std::array<int, 17>{0, 1, 0, 0, 16, 16, 16, 16, 544, 960, 544, 960, 16, 16, 1, 0, 1}, std::array<std::array<int, 8>, 3>{std::array<int, 8>{16, 16, 2, 1, 0, 0, 0, 0}, std::array<int, 8>{16, 16, 1, 1, 0, 0, 0, 0}}, 2},
++  Entry{std::array<int, 17>{0, 1, 0, 1, 16, 16, 16, 16, 544, 960, 544, 960, 16, 16, 1, 0, 1}, std::array<std::array<int, 8>, 3>{std::array<int, 8>{16, 16, 2, 1, 0, 0, 0, 0}, std::array<int, 8>{16, 16, 1, 1, 0, 0, 0, 0}}, 2},
++  Entry{std::array<int, 17>{0, 1, 0, 2, 16, 16, 16, 16, 544, 960, 544, 960, 16, 16, 1, 0, 1}, std::array<std::array<int, 8>, 3>{std::array<int, 8>{16, 16, 2, 1, 0, 0, 0, 0}}, 1},
++  Entry{std::array<int, 17>{0, 2, 0, 0, 16, 16, 16, 16, 544, 960, 544, 960, 16, 16, 1, 0, 1}, std::array<std::array<int, 8>, 3>{std::array<int, 8>{16, 16, 2, 1, 0, 0, 0, 0}, std::array<int, 8>{16, 16, 1, 1, 0, 0, 0, 0}}, 2},
++  Entry{std::array<int, 17>{0, 2, 0, 1, 16, 16, 16, 16, 544, 960, 544, 960, 16, 16, 1, 0, 1}, std::array<std::array<int, 8>, 3>{std::array<int, 8>{16, 16, 2, 1, 0, 0, 0, 0}, std::array<int, 8>{16, 16, 1, 1, 0, 0, 0, 0}}, 2},
++  Entry{std::array<int, 17>{0, 2, 0, 2, 16, 16, 16, 16, 544, 960, 544, 960, 16, 16, 1, 0, 1}, std::array<std::array<int, 8>, 3>{std::array<int, 8>{16, 16, 2, 1, 0, 0, 0, 0}}, 1},
++  Entry{std::array<int, 17>{0, 3, 4, 0, 16, 4, 16, 16, 544, 960, 544, 960, 16, 0, 1, 0, 0}, std::array<std::array<int, 8>, 3>{std::array<int, 8>{16, 16, 2, 1, 0, 0, 0, 0}}, 1},
++  Entry{std::array<int, 17>{0, 3, 4, 2, 16, 4, 16, 16, 544, 960, 544, 960, 16, 0, 1, 0, 0}, std::array<std::array<int, 8>, 3>{std::array<int, 8>{16, 16, 1, 1, 0, 0, 1, 0}, std::array<int, 8>{16, 16, 2, 1, 0, 0, 1, 0}, std::array<int, 8>{16, 16, 2, 1, 0, 0, 0, 0}}, 3},
++  Entry{std::array<int, 17>{1, 0, 1, 0, 15, 96, 16, 96, 136, 240, 68, 120, 16, 96, 1, 0, 1}, std::array<std::array<int, 8>, 3>{std::array<int, 8>{16, 32, 1, 1, 0, 0, 0, 0}, std::array<int, 8>{16, 16, 1, 1, 0, 0, 0, 0}}, 2},
++  Entry{std::array<int, 17>{1, 0, 1, 1, 15, 96, 16, 96, 136, 240, 68, 120, 16, 96, 1, 0, 1}, std::array<std::array<int, 8>, 3>{std::array<int, 8>{16, 32, 1, 1, 0, 0, 0, 0}, std::array<int, 8>{16, 16, 1, 1, 0, 0, 0, 0}}, 2},
++  Entry{std::array<int, 17>{1, 0, 1, 2, 15, 96, 16, 96, 136, 240, 68, 120, 16, 96, 1, 0, 1}, std::array<std::array<int, 8>, 3>{std::array<int, 8>{16, 32, 1, 1, 0, 0, 0, 0}, std::array<int, 8>{16, 16, 1, 1, 0, 0, 0, 0}}, 2},
++  Entry{std::array<int, 17>{1, 1, 1, 0, 96, 192, 96, 192, 68, 120, 34, 60, 96, 192, 1, 0, 1}, std::array<std::array<int, 8>, 3>{std::array<int, 8>{32, 64, 1, 1, 0, 0, 0, 0}, std::array<int, 8>{32, 32, 1, 1, 0, 0, 0, 0}, std::array<int, 8>{32, 64, 1, 3, 0, 0, 0, 0}}, 3},
++  Entry{std::array<int, 17>{1, 1, 1, 1, 96, 192, 96, 192, 68, 120, 34, 60, 96, 192, 1, 0, 1}, std::array<std::array<int, 8>, 3>{std::array<int, 8>{32, 32, 1, 1, 0, 0, 0, 0}, std::array<int, 8>{16, 32, 1, 1, 0, 0, 0, 0}, std::array<int, 8>{32, 32, 1, 2, 0, 0, 0, 0}}, 3},
++  Entry{std::array<int, 17>{1, 1, 1, 2, 96, 192, 96, 192, 68, 120, 34, 60, 96, 192, 1, 0, 1}, std::array<std::array<int, 8>, 3>{std::array<int, 8>{32, 32, 1, 1, 0, 0, 0, 0}, std::array<int, 8>{16, 32, 1, 1, 0, 0, 0, 0}, std::array<int, 8>{32, 32, 1, 2, 0, 0, 0, 0}}, 3},
++  Entry{std::array<int, 17>{1, 2, 0, 0, 192, 192, 192, 192, 34, 60, 34, 60, 192, 192, 1, 1, 1}, std::array<std::array<int, 8>, 3>{std::array<int, 8>{64, 32, 1, 1, 0, 0, 0, 0}, std::array<int, 8>{64, 32, 1, 1, 1, 0, 0, 0}, std::array<int, 8>{32, 32, 1, 1, 0, 0, 0, 0}}, 3},
++  Entry{std::array<int, 17>{1, 2, 0, 1, 192, 192, 192, 192, 34, 60, 34, 60, 192, 192, 1, 1, 1}, std::array<std::array<int, 8>, 3>{std::array<int, 8>{64, 32, 1, 1, 0, 0, 0, 0}, std::array<int, 8>{64, 32, 1, 1, 1, 0, 0, 0}, std::array<int, 8>{32, 32, 1, 1, 0, 0, 0, 0}}, 3},
++  Entry{std::array<int, 17>{1, 2, 0, 2, 192, 192, 192, 192, 34, 60, 34, 60, 192, 192, 1, 1, 1}, std::array<std::array<int, 8>, 3>{std::array<int, 8>{64, 16, 2, 1, 0, 0, 0, 0}, std::array<int, 8>{32, 32, 2, 2, 0, 0, 0, 0}, std::array<int, 8>{32, 16, 2, 1, 0, 0, 0, 0}}, 3},
++  Entry{std::array<int, 17>{1, 3, 0, 0, 192, 192, 192, 192, 34, 60, 34, 60, 192, 192, 1, 1, 1}, std::array<std::array<int, 8>, 3>{std::array<int, 8>{64, 32, 1, 1, 0, 0, 0, 0}, std::array<int, 8>{64, 32, 1, 1, 1, 0, 0, 0}, std::array<int, 8>{32, 32, 1, 1, 0, 0, 0, 0}}, 3},
++  Entry{std::array<int, 17>{1, 3, 0, 1, 192, 192, 192, 192, 34, 60, 34, 60, 192, 192, 1, 1, 1}, std::array<std::array<int, 8>, 3>{std::array<int, 8>{64, 32, 1, 1, 0, 0, 0, 0}, std::array<int, 8>{64, 32, 1, 1, 1, 0, 0, 0}, std::array<int, 8>{32, 32, 1, 1, 0, 0, 0, 0}}, 3},
++  Entry{std::array<int, 17>{1, 3, 0, 2, 192, 192, 192, 192, 34, 60, 34, 60, 192, 192, 1, 1, 1}, std::array<std::array<int, 8>, 3>{std::array<int, 8>{64, 16, 2, 1, 0, 0, 0, 0}, std::array<int, 8>{32, 32, 2, 2, 0, 0, 0, 0}, std::array<int, 8>{64, 32, 2, 1, 0, 0, 0, 0}}, 3},
++  Entry{std::array<int, 17>{1, 4, 0, 0, 192, 192, 192, 192, 34, 60, 34, 60, 192, 192, 1, 1, 1}, std::array<std::array<int, 8>, 3>{std::array<int, 8>{64, 32, 1, 1, 0, 0, 0, 0}, std::array<int, 8>{64, 32, 1, 1, 1, 0, 0, 0}, std::array<int, 8>{32, 32, 1, 1, 0, 0, 0, 0}}, 3},
++  Entry{std::array<int, 17>{1, 4, 0, 1, 192, 192, 192, 192, 34, 60, 34, 60, 192, 192, 1, 1, 1}, std::array<std::array<int, 8>, 3>{std::array<int, 8>{64, 32, 1, 1, 0, 0, 0, 0}, std::array<int, 8>{64, 32, 1, 1, 1, 0, 0, 0}, std::array<int, 8>{32, 32, 1, 1, 0, 0, 0, 0}}, 3},
++  Entry{std::array<int, 17>{1, 4, 0, 2, 192, 192, 192, 192, 34, 60, 34, 60, 192, 192, 1, 1, 1}, std::array<std::array<int, 8>, 3>{std::array<int, 8>{64, 16, 2, 1, 0, 0, 0, 0}, std::array<int, 8>{32, 32, 2, 2, 0, 0, 0, 0}, std::array<int, 8>{64, 32, 2, 1, 0, 0, 0, 0}}, 3},
++  Entry{std::array<int, 17>{1, 5, 0, 0, 192, 192, 192, 192, 34, 60, 34, 60, 192, 192, 1, 1, 1}, std::array<std::array<int, 8>, 3>{std::array<int, 8>{64, 32, 1, 1, 0, 0, 0, 0}, std::array<int, 8>{64, 32, 1, 1, 1, 0, 0, 0}, std::array<int, 8>{32, 32, 1, 1, 0, 0, 0, 0}}, 3},
++  Entry{std::array<int, 17>{1, 5, 0, 1, 192, 192, 192, 192, 34, 60, 34, 60, 192, 192, 1, 1, 1}, std::array<std::array<int, 8>, 3>{std::array<int, 8>{64, 32, 1, 1, 0, 0, 0, 0}, std::array<int, 8>{64, 32, 1, 1, 1, 0, 0, 0}, std::array<int, 8>{32, 32, 1, 1, 0, 0, 0, 0}}, 3},
++  Entry{std::array<int, 17>{1, 5, 0, 2, 192, 192, 192, 192, 34, 60, 34, 60, 192, 192, 1, 1, 1}, std::array<std::array<int, 8>, 3>{std::array<int, 8>{64, 16, 2, 1, 0, 0, 0, 0}, std::array<int, 8>{32, 32, 2, 2, 0, 0, 0, 0}, std::array<int, 8>{64, 32, 2, 1, 0, 0, 0, 0}}, 3},
++  Entry{std::array<int, 17>{1, 6, 0, 0, 192, 192, 192, 192, 34, 60, 34, 60, 192, 192, 1, 1, 1}, std::array<std::array<int, 8>, 3>{std::array<int, 8>{64, 32, 1, 1, 0, 0, 0, 0}, std::array<int, 8>{64, 32, 1, 1, 1, 0, 0, 0}, std::array<int, 8>{32, 32, 1, 1, 0, 0, 0, 0}}, 3},
++  Entry{std::array<int, 17>{1, 6, 0, 1, 192, 192, 192, 192, 34, 60, 34, 60, 192, 192, 1, 1, 1}, std::array<std::array<int, 8>, 3>{std::array<int, 8>{64, 32, 1, 1, 0, 0, 0, 0}, std::array<int, 8>{64, 32, 1, 1, 1, 0, 0, 0}, std::array<int, 8>{32, 32, 1, 1, 0, 0, 0, 0}}, 3},
++  Entry{std::array<int, 17>{1, 6, 0, 2, 192, 192, 192, 192, 34, 60, 34, 60, 192, 192, 1, 1, 1}, std::array<std::array<int, 8>, 3>{std::array<int, 8>{64, 16, 2, 1, 0, 0, 0, 0}, std::array<int, 8>{32, 32, 2, 2, 0, 0, 0, 0}, std::array<int, 8>{32, 16, 2, 1, 0, 0, 0, 0}}, 3},
++  Entry{std::array<int, 17>{1, 7, 0, 0, 192, 192, 192, 192, 34, 60, 34, 60, 192, 192, 1, 1, 1}, std::array<std::array<int, 8>, 3>{std::array<int, 8>{64, 32, 1, 1, 0, 0, 0, 0}, std::array<int, 8>{64, 32, 1, 1, 1, 0, 0, 0}, std::array<int, 8>{32, 32, 1, 1, 0, 0, 0, 0}}, 3},
++  Entry{std::array<int, 17>{1, 7, 0, 1, 192, 192, 192, 192, 34, 60, 34, 60, 192, 192, 1, 1, 1}, std::array<std::array<int, 8>, 3>{std::array<int, 8>{64, 32, 1, 1, 0, 0, 0, 0}, std::array<int, 8>{64, 32, 1, 1, 1, 0, 0, 0}, std::array<int, 8>{32, 32, 1, 1, 0, 0, 0, 0}}, 3},
++  Entry{std::array<int, 17>{1, 7, 0, 2, 192, 192, 192, 192, 34, 60, 34, 60, 192, 192, 1, 1, 1}, std::array<std::array<int, 8>, 3>{std::array<int, 8>{64, 16, 2, 1, 0, 0, 0, 0}, std::array<int, 8>{32, 32, 2, 2, 0, 0, 0, 0}, std::array<int, 8>{32, 16, 2, 1, 0, 0, 0, 0}}, 3},
++  Entry{std::array<int, 17>{1, 8, 0, 0, 192, 192, 192, 192, 34, 60, 34, 60, 192, 192, 1, 1, 1}, std::array<std::array<int, 8>, 3>{std::array<int, 8>{64, 32, 1, 1, 0, 0, 0, 0}, std::array<int, 8>{64, 32, 1, 1, 1, 0, 0, 0}, std::array<int, 8>{32, 32, 1, 1, 0, 0, 0, 0}}, 3},
++  Entry{std::array<int, 17>{1, 8, 0, 1, 192, 192, 192, 192, 34, 60, 34, 60, 192, 192, 1, 1, 1}, std::array<std::array<int, 8>, 3>{std::array<int, 8>{64, 32, 1, 1, 0, 0, 0, 0}, std::array<int, 8>{64, 32, 1, 1, 1, 0, 0, 0}, std::array<int, 8>{32, 32, 1, 1, 0, 0, 0, 0}}, 3},
++  Entry{std::array<int, 17>{1, 8, 0, 2, 192, 192, 192, 192, 34, 60, 34, 60, 192, 192, 1, 1, 1}, std::array<std::array<int, 8>, 3>{std::array<int, 8>{32, 32, 2, 2, 0, 0, 0, 0}, std::array<int, 8>{64, 16, 2, 1, 0, 0, 0, 0}, std::array<int, 8>{32, 16, 2, 1, 0, 0, 0, 0}}, 3},
++  Entry{std::array<int, 17>{1, 9, 0, 0, 192, 192, 192, 192, 34, 60, 34, 60, 192, 192, 1, 1, 1}, std::array<std::array<int, 8>, 3>{std::array<int, 8>{64, 32, 1, 1, 0, 0, 0, 0}, std::array<int, 8>{64, 32, 1, 1, 1, 0, 0, 0}, std::array<int, 8>{32, 32, 1, 1, 0, 0, 0, 0}}, 3},
++  Entry{std::array<int, 17>{1, 9, 0, 1, 192, 192, 192, 192, 34, 60, 34, 60, 192, 192, 1, 1, 1}, std::array<std::array<int, 8>, 3>{std::array<int, 8>{64, 32, 1, 1, 0, 0, 0, 0}, std::array<int, 8>{64, 32, 1, 1, 1, 0, 0, 0}, std::array<int, 8>{32, 32, 1, 1, 0, 0, 0, 0}}, 3},
++  Entry{std::array<int, 17>{1, 9, 0, 2, 192, 192, 192, 192, 34, 60, 34, 60, 192, 192, 1, 1, 1}, std::array<std::array<int, 8>, 3>{std::array<int, 8>{64, 16, 2, 1, 0, 0, 0, 0}, std::array<int, 8>{32, 32, 2, 2, 0, 0, 0, 0}, std::array<int, 8>{64, 32, 2, 1, 0, 0, 0, 0}}, 3},
++  Entry{std::array<int, 17>{1, 10, 3, 0, 192, 52, 192, 64, 34, 60, 34, 60, 192, 56, 4, 0, 0}, std::array<std::array<int, 8>, 3>{std::array<int, 8>{64, 32, 1, 1, 0, 0, 0, 0}, std::array<int, 8>{32, 32, 1, 1, 0, 0, 0, 0}, std::array<int, 8>{64, 64, 1, 1, 0, 0, 0, 0}}, 3},
++  Entry{std::array<int, 17>{1, 10, 3, 2, 192, 52, 192, 64, 34, 60, 34, 60, 192, 56, 4, 0, 0}, std::array<std::array<int, 8>, 3>{std::array<int, 8>{32, 16, 2, 1, 0, 0, 0, 0}, std::array<int, 8>{32, 32, 2, 2, 0, 0, 0, 0}, std::array<int, 8>{64, 32, 2, 2, 0, 0, 0, 0}}, 3},
++  Entry{std::array<int, 17>{2, 0, 1, 0, 28, 64, 32, 64, 136, 240, 68, 120, 32, 64, 1, 0, 1}, std::array<std::array<int, 8>, 3>{std::array<int, 8>{32, 64, 1, 1, 0, 0, 0, 0}, std::array<int, 8>{16, 64, 1, 1, 0, 0, 0, 0}, std::array<int, 8>{16, 32, 1, 1, 0, 0, 0, 0}}, 3},
++  Entry{std::array<int, 17>{2, 0, 1, 1, 28, 64, 32, 64, 136, 240, 68, 120, 32, 64, 1, 0, 1}, std::array<std::array<int, 8>, 3>{std::array<int, 8>{32, 32, 1, 1, 0, 0, 0, 0}, std::array<int, 8>{16, 32, 1, 1, 0, 0, 0, 0}, std::array<int, 8>{32, 16, 1, 1, 0, 0, 0, 0}}, 3},
++  Entry{std::array<int, 17>{2, 0, 1, 2, 28, 64, 32, 64, 136, 240, 68, 120, 32, 64, 1, 0, 1}, std::array<std::array<int, 8>, 3>{std::array<int, 8>{32, 32, 1, 1, 0, 0, 0, 0}, std::array<int, 8>{16, 32, 1, 1, 0, 0, 0, 0}, std::array<int, 8>{32, 16, 1, 1, 0, 0, 0, 0}}, 3},
++  Entry{std::array<int, 17>{2, 1, 1, 0, 64, 128, 64, 128, 68, 120, 34, 60, 64, 128, 1, 0, 1}, std::array<std::array<int, 8>, 3>{std::array<int, 8>{32, 64, 1, 1, 0, 0, 0, 0}, std::array<int, 8>{32, 32, 1, 1, 0, 0, 0, 0}, std::array<int, 8>{16, 64, 1, 1, 0, 0, 0, 0}}, 3},
++  Entry{std::array<int, 17>{2, 1, 1, 1, 64, 128, 64, 128, 68, 120, 34, 60, 64, 128, 1, 0, 1}, std::array<std::array<int, 8>, 3>{std::array<int, 8>{32, 32, 1, 1, 0, 0, 0, 0}, std::array<int, 8>{16, 32, 1, 2, 0, 0, 0, 0}, std::array<int, 8>{16, 32, 1, 1, 0, 0, 0, 0}}, 3},
++  Entry{std::array<int, 17>{2, 1, 1, 2, 64, 128, 64, 128, 68, 120, 34, 60, 64, 128, 1, 0, 1}, std::array<std::array<int, 8>, 3>{std::array<int, 8>{32, 32, 1, 2, 0, 0, 0, 0}, std::array<int, 8>{32, 32, 1, 1, 0, 0, 0, 0}, std::array<int, 8>{16, 32, 1, 1, 0, 0, 0, 0}}, 3},
++  Entry{std::array<int, 17>{2, 2, 0, 0, 128, 128, 128, 128, 34, 60, 34, 60, 128, 128, 1, 1, 1}, std::array<std::array<int, 8>, 3>{std::array<int, 8>{64, 16, 1, 1, 1, 0, 0, 0}, std::array<int, 8>{32, 16, 1, 1, 1, 0, 0, 0}, std::array<int, 8>{64, 16, 1, 1, 0, 0, 0, 0}}, 3},
++  Entry{std::array<int, 17>{2, 2, 0, 1, 128, 128, 128, 128, 34, 60, 34, 60, 128, 128, 1, 1, 1}, std::array<std::array<int, 8>, 3>{std::array<int, 8>{64, 16, 1, 1, 0, 0, 0, 0}, std::array<int, 8>{64, 16, 1, 1, 1, 0, 0, 0}, std::array<int, 8>{64, 32, 1, 2, 1, 0, 0, 0}}, 3},
++  Entry{std::array<int, 17>{2, 2, 0, 2, 128, 128, 128, 128, 34, 60, 34, 60, 128, 128, 1, 1, 1}, std::array<std::array<int, 8>, 3>{std::array<int, 8>{32, 32, 2, 3, 0, 0, 0, 0}, std::array<int, 8>{16, 32, 2, 3, 0, 0, 0, 0}, std::array<int, 8>{64, 32, 2, 3, 0, 0, 0, 0}}, 3},
++  Entry{std::array<int, 17>{2, 3, 0, 0, 128, 128, 128, 128, 34, 60, 34, 60, 128, 128, 1, 1, 1}, std::array<std::array<int, 8>, 3>{std::array<int, 8>{64, 16, 1, 1, 1, 0, 0, 0}, std::array<int, 8>{32, 16, 1, 1, 1, 0, 0, 0}, std::array<int, 8>{64, 32, 1, 2, 0, 0, 0, 0}}, 3},
++  Entry{std::array<int, 17>{2, 3, 0, 1, 128, 128, 128, 128, 34, 60, 34, 60, 128, 128, 1, 1, 1}, std::array<std::array<int, 8>, 3>{std::array<int, 8>{64, 16, 1, 1, 0, 0, 0, 0}, std::array<int, 8>{64, 16, 1, 1, 1, 0, 0, 0}, std::array<int, 8>{64, 32, 1, 2, 1, 0, 0, 0}}, 3},
++  Entry{std::array<int, 17>{2, 3, 0, 2, 128, 128, 128, 128, 34, 60, 34, 60, 128, 128, 1, 1, 1}, std::array<std::array<int, 8>, 3>{std::array<int, 8>{32, 32, 2, 3, 0, 0, 0, 0}, std::array<int, 8>{16, 32, 2, 3, 0, 0, 0, 0}, std::array<int, 8>{64, 32, 2, 3, 0, 0, 0, 0}}, 3},
++  Entry{std::array<int, 17>{2, 4, 0, 0, 128, 128, 128, 128, 34, 60, 34, 60, 128, 128, 1, 1, 1}, std::array<std::array<int, 8>, 3>{std::array<int, 8>{64, 16, 1, 1, 1, 0, 0, 0}, std::array<int, 8>{64, 32, 1, 2, 1, 0, 0, 0}, std::array<int, 8>{32, 16, 1, 1, 1, 0, 0, 0}}, 3},
++  Entry{std::array<int, 17>{2, 4, 0, 1, 128, 128, 128, 128, 34, 60, 34, 60, 128, 128, 1, 1, 1}, std::array<std::array<int, 8>, 3>{std::array<int, 8>{64, 16, 1, 1, 1, 0, 0, 0}, std::array<int, 8>{64, 32, 1, 2, 1, 0, 0, 0}, std::array<int, 8>{64, 16, 1, 1, 0, 0, 0, 0}}, 3},
++  Entry{std::array<int, 17>{2, 4, 0, 2, 128, 128, 128, 128, 34, 60, 34, 60, 128, 128, 1, 1, 1}, std::array<std::array<int, 8>, 3>{std::array<int, 8>{32, 32, 2, 3, 0, 0, 0, 0}, std::array<int, 8>{16, 32, 2, 3, 0, 0, 0, 0}, std::array<int, 8>{64, 32, 2, 3, 0, 0, 0, 0}}, 3},
++  Entry{std::array<int, 17>{2, 5, 0, 0, 128, 128, 128, 128, 34, 60, 34, 60, 128, 128, 1, 1, 1}, std::array<std::array<int, 8>, 3>{std::array<int, 8>{64, 16, 1, 1, 1, 0, 0, 0}, std::array<int, 8>{64, 32, 1, 2, 1, 0, 0, 0}, std::array<int, 8>{32, 16, 1, 1, 1, 0, 0, 0}}, 3},
++  Entry{std::array<int, 17>{2, 5, 0, 1, 128, 128, 128, 128, 34, 60, 34, 60, 128, 128, 1, 1, 1}, std::array<std::array<int, 8>, 3>{std::array<int, 8>{64, 16, 1, 1, 1, 0, 0, 0}, std::array<int, 8>{64, 16, 1, 1, 0, 0, 0, 0}, std::array<int, 8>{64, 32, 1, 2, 1, 0, 0, 0}}, 3},
++  Entry{std::array<int, 17>{2, 5, 0, 2, 128, 128, 128, 128, 34, 60, 34, 60, 128, 128, 1, 1, 1}, std::array<std::array<int, 8>, 3>{std::array<int, 8>{32, 32, 2, 3, 0, 0, 0, 0}, std::array<int, 8>{16, 32, 2, 3, 0, 0, 0, 0}, std::array<int, 8>{64, 32, 2, 3, 0, 0, 0, 0}}, 3},
++  Entry{std::array<int, 17>{2, 6, 0, 0, 128, 128, 128, 128, 34, 60, 34, 60, 128, 128, 1, 1, 1}, std::array<std::array<int, 8>, 3>{std::array<int, 8>{64, 16, 1, 1, 1, 0, 0, 0}, std::array<int, 8>{32, 16, 1, 1, 1, 0, 0, 0}, std::array<int, 8>{64, 32, 1, 2, 1, 0, 0, 0}}, 3},
++  Entry{std::array<int, 17>{2, 6, 0, 1, 128, 128, 128, 128, 34, 60, 34, 60, 128, 128, 1, 1, 1}, std::array<std::array<int, 8>, 3>{std::array<int, 8>{64, 16, 1, 1, 1, 0, 0, 0}, std::array<int, 8>{64, 16, 1, 1, 0, 0, 0, 0}, std::array<int, 8>{64, 32, 1, 2, 1, 0, 0, 0}}, 3},
++  Entry{std::array<int, 17>{2, 6, 0, 2, 128, 128, 128, 128, 34, 60, 34, 60, 128, 128, 1, 1, 1}, std::array<std::array<int, 8>, 3>{std::array<int, 8>{32, 32, 2, 3, 0, 0, 0, 0}, std::array<int, 8>{16, 32, 2, 3, 0, 0, 0, 0}, std::array<int, 8>{64, 32, 2, 3, 0, 0, 0, 0}}, 3},
++  Entry{std::array<int, 17>{2, 7, 0, 0, 128, 128, 128, 128, 34, 60, 34, 60, 128, 128, 1, 1, 1}, std::array<std::array<int, 8>, 3>{std::array<int, 8>{64, 16, 1, 1, 1, 0, 0, 0}, std::array<int, 8>{64, 32, 1, 2, 1, 0, 0, 0}, std::array<int, 8>{32, 16, 1, 1, 1, 0, 0, 0}}, 3},
++  Entry{std::array<int, 17>{2, 7, 0, 1, 128, 128, 128, 128, 34, 60, 34, 60, 128, 128, 1, 1, 1}, std::array<std::array<int, 8>, 3>{std::array<int, 8>{64, 16, 1, 1, 0, 0, 0, 0}, std::array<int, 8>{64, 16, 1, 1, 1, 0, 0, 0}, std::array<int, 8>{64, 32, 1, 2, 1, 0, 0, 0}}, 3},
++  Entry{std::array<int, 17>{2, 7, 0, 2, 128, 128, 128, 128, 34, 60, 34, 60, 128, 128, 1, 1, 1}, std::array<std::array<int, 8>, 3>{std::array<int, 8>{32, 32, 2, 3, 0, 0, 0, 0}, std::array<int, 8>{16, 32, 2, 3, 0, 0, 0, 0}, std::array<int, 8>{64, 32, 2, 3, 0, 0, 0, 0}}, 3},
++  Entry{std::array<int, 17>{2, 8, 0, 0, 128, 128, 128, 128, 34, 60, 34, 60, 128, 128, 1, 1, 1}, std::array<std::array<int, 8>, 3>{std::array<int, 8>{64, 16, 1, 1, 1, 0, 0, 0}, std::array<int, 8>{32, 16, 1, 1, 1, 0, 0, 0}, std::array<int, 8>{64, 16, 1, 1, 0, 0, 0, 0}}, 3},
++  Entry{std::array<int, 17>{2, 8, 0, 1, 128, 128, 128, 128, 34, 60, 34, 60, 128, 128, 1, 1, 1}, std::array<std::array<int, 8>, 3>{std::array<int, 8>{64, 16, 1, 1, 1, 0, 0, 0}, std::array<int, 8>{64, 32, 1, 2, 1, 0, 0, 0}, std::array<int, 8>{64, 16, 1, 1, 0, 0, 0, 0}}, 3},
++  Entry{std::array<int, 17>{2, 8, 0, 2, 128, 128, 128, 128, 34, 60, 34, 60, 128, 128, 1, 1, 1}, std::array<std::array<int, 8>, 3>{std::array<int, 8>{32, 32, 2, 3, 0, 0, 0, 0}, std::array<int, 8>{16, 32, 2, 3, 0, 0, 0, 0}, std::array<int, 8>{64, 32, 2, 3, 0, 0, 0, 0}}, 3},
++  Entry{std::array<int, 17>{2, 9, 0, 0, 128, 128, 128, 128, 34, 60, 34, 60, 128, 128, 1, 1, 1}, std::array<std::array<int, 8>, 3>{std::array<int, 8>{64, 16, 1, 1, 1, 0, 0, 0}, std::array<int, 8>{64, 32, 1, 1, 1, 0, 0, 0}, std::array<int, 8>{64, 32, 1, 2, 1, 0, 0, 0}}, 3},
++  Entry{std::array<int, 17>{2, 9, 0, 1, 128, 128, 128, 128, 34, 60, 34, 60, 128, 128, 1, 1, 1}, std::array<std::array<int, 8>, 3>{std::array<int, 8>{64, 16, 1, 1, 0, 0, 0, 0}, std::array<int, 8>{64, 32, 1, 2, 1, 0, 0, 0}, std::array<int, 8>{64, 16, 1, 1, 1, 0, 0, 0}}, 3},
++  Entry{std::array<int, 17>{2, 9, 0, 2, 128, 128, 128, 128, 34, 60, 34, 60, 128, 128, 1, 1, 1}, std::array<std::array<int, 8>, 3>{std::array<int, 8>{32, 32, 2, 3, 0, 0, 0, 0}, std::array<int, 8>{16, 32, 2, 3, 0, 0, 0, 0}, std::array<int, 8>{64, 32, 2, 3, 0, 0, 0, 0}}, 3},
++  Entry{std::array<int, 17>{2, 10, 3, 0, 128, 52, 128, 64, 34, 60, 34, 60, 128, 56, 4, 0, 0}, std::array<std::array<int, 8>, 3>{std::array<int, 8>{64, 32, 1, 1, 0, 0, 0, 0}, std::array<int, 8>{32, 32, 1, 1, 0, 0, 0, 0}, std::array<int, 8>{64, 64, 1, 1, 0, 0, 0, 0}}, 3},
++  Entry{std::array<int, 17>{2, 10, 3, 2, 128, 52, 128, 64, 34, 60, 34, 60, 128, 56, 4, 0, 0}, std::array<std::array<int, 8>, 3>{std::array<int, 8>{32, 16, 2, 1, 0, 0, 0, 0}, std::array<int, 8>{64, 32, 2, 1, 0, 0, 0, 0}, std::array<int, 8>{32, 32, 2, 1, 0, 0, 0, 0}}, 3},
++  Entry{std::array<int, 17>{3, 0, 1, 0, 28, 48, 32, 48, 272, 480, 136, 240, 32, 48, 1, 0, 1}, std::array<std::array<int, 8>, 3>{std::array<int, 8>{32, 16, 1, 1, 0, 0, 0, 0}, std::array<int, 8>{16, 16, 1, 1, 0, 0, 0, 0}}, 2},
++  Entry{std::array<int, 17>{3, 0, 1, 1, 28, 48, 32, 48, 272, 480, 136, 240, 32, 48, 1, 0, 1}, std::array<std::array<int, 8>, 3>{std::array<int, 8>{32, 16, 1, 1, 0, 0, 0, 0}, std::array<int, 8>{16, 16, 1, 1, 0, 0, 0, 0}}, 2},
++  Entry{std::array<int, 17>{3, 0, 1, 2, 28, 48, 32, 48, 272, 480, 136, 240, 32, 48, 1, 0, 1}, std::array<std::array<int, 8>, 3>{std::array<int, 8>{32, 16, 1, 1, 0, 0, 0, 0}, std::array<int, 8>{16, 16, 1, 1, 0, 0, 0, 0}}, 2},
++  Entry{std::array<int, 17>{3, 1, 1, 0, 48, 96, 48, 96, 136, 240, 68, 120, 48, 96, 1, 0, 1}, std::array<std::array<int, 8>, 3>{std::array<int, 8>{16, 32, 1, 1, 0, 0, 0, 0}, std::array<int, 8>{16, 16, 1, 1, 0, 0, 0, 0}}, 2},
++  Entry{std::array<int, 17>{3, 1, 1, 1, 48, 96, 48, 96, 136, 240, 68, 120, 48, 96, 1, 0, 1}, std::array<std::array<int, 8>, 3>{std::array<int, 8>{16, 32, 1, 1, 0, 0, 0, 0}, std::array<int, 8>{16, 16, 1, 1, 0, 0, 0, 0}}, 2},
++  Entry{std::array<int, 17>{3, 1, 1, 2, 48, 96, 48, 96, 136, 240, 68, 120, 48, 96, 1, 0, 1}, std::array<std::array<int, 8>, 3>{std::array<int, 8>{16, 32, 1, 1, 0, 0, 0, 0}, std::array<int, 8>{16, 16, 1, 1, 0, 0, 0, 0}}, 2},
++  Entry{std::array<int, 17>{3, 2, 0, 0, 96, 96, 96, 96, 68, 120, 68, 120, 96, 96, 1, 1, 1}, std::array<std::array<int, 8>, 3>{std::array<int, 8>{32, 32, 2, 1, 0, 0, 0, 0}, std::array<int, 8>{32, 32, 1, 1, 0, 0, 0, 0}, std::array<int, 8>{32, 32, 1, 1, 1, 0, 0, 0}}, 3},
++  Entry{std::array<int, 17>{3, 2, 0, 1, 96, 96, 96, 96, 68, 120, 68, 120, 96, 96, 1, 1, 1}, std::array<std::array<int, 8>, 3>{std::array<int, 8>{32, 32, 1, 1, 0, 0, 0, 0}, std::array<int, 8>{32, 32, 2, 1, 0, 0, 0, 0}, std::array<int, 8>{32, 32, 2, 1, 1, 0, 0, 0}}, 3},
++  Entry{std::array<int, 17>{3, 2, 0, 2, 96, 96, 96, 96, 68, 120, 68, 120, 96, 96, 1, 1, 1}, std::array<std::array<int, 8>, 3>{std::array<int, 8>{32, 32, 2, 1, 0, 0, 0, 0}, std::array<int, 8>{16, 32, 2, 1, 0, 0, 0, 0}, std::array<int, 8>{16, 16, 2, 1, 0, 0, 0, 0}}, 3},
++  Entry{std::array<int, 17>{3, 3, 0, 0, 96, 96, 96, 96, 68, 120, 68, 120, 96, 96, 1, 1, 1}, std::array<std::array<int, 8>, 3>{std::array<int, 8>{32, 32, 2, 1, 0, 0, 0, 0}, std::array<int, 8>{32, 32, 1, 1, 0, 0, 0, 0}, std::array<int, 8>{32, 32, 1, 1, 1, 0, 0, 0}}, 3},
++  Entry{std::array<int, 17>{3, 3, 0, 1, 96, 96, 96, 96, 68, 120, 68, 120, 96, 96, 1, 1, 1}, std::array<std::array<int, 8>, 3>{std::array<int, 8>{32, 32, 1, 1, 0, 0, 0, 0}, std::array<int, 8>{32, 32, 2, 1, 0, 0, 0, 0}, std::array<int, 8>{32, 32, 2, 1, 1, 0, 0, 0}}, 3},
++  Entry{std::array<int, 17>{3, 3, 0, 2, 96, 96, 96, 96, 68, 120, 68, 120, 96, 96, 1, 1, 1}, std::array<std::array<int, 8>, 3>{std::array<int, 8>{32, 32, 2, 1, 0, 0, 0, 0}, std::array<int, 8>{16, 32, 2, 1, 0, 0, 0, 0}, std::array<int, 8>{16, 16, 2, 1, 0, 0, 0, 0}}, 3},
++  Entry{std::array<int, 17>{3, 4, 0, 0, 96, 96, 96, 96, 68, 120, 68, 120, 96, 96, 1, 1, 1}, std::array<std::array<int, 8>, 3>{std::array<int, 8>{32, 32, 2, 1, 0, 0, 0, 0}, std::array<int, 8>{32, 32, 1, 1, 1, 0, 0, 0}, std::array<int, 8>{32, 32, 1, 1, 0, 0, 0, 0}}, 3},
++  Entry{std::array<int, 17>{3, 4, 0, 1, 96, 96, 96, 96, 68, 120, 68, 120, 96, 96, 1, 1, 1}, std::array<std::array<int, 8>, 3>{std::array<int, 8>{32, 32, 1, 1, 0, 0, 0, 0}, std::array<int, 8>{32, 32, 2, 1, 0, 0, 0, 0}, std::array<int, 8>{32, 32, 2, 1, 1, 0, 0, 0}}, 3},
++  Entry{std::array<int, 17>{3, 4, 0, 2, 96, 96, 96, 96, 68, 120, 68, 120, 96, 96, 1, 1, 1}, std::array<std::array<int, 8>, 3>{std::array<int, 8>{32, 32, 2, 1, 0, 0, 0, 0}, std::array<int, 8>{16, 32, 2, 1, 0, 0, 0, 0}, std::array<int, 8>{16, 16, 2, 1, 0, 0, 0, 0}}, 3},
++  Entry{std::array<int, 17>{3, 5, 0, 0, 96, 96, 96, 96, 68, 120, 68, 120, 96, 96, 1, 1, 1}, std::array<std::array<int, 8>, 3>{std::array<int, 8>{32, 32, 2, 1, 0, 0, 0, 0}, std::array<int, 8>{32, 32, 1, 1, 0, 0, 0, 0}, std::array<int, 8>{32, 32, 1, 1, 1, 0, 0, 0}}, 3},
++  Entry{std::array<int, 17>{3, 5, 0, 1, 96, 96, 96, 96, 68, 120, 68, 120, 96, 96, 1, 1, 1}, std::array<std::array<int, 8>, 3>{std::array<int, 8>{32, 32, 1, 1, 0, 0, 0, 0}, std::array<int, 8>{32, 32, 2, 1, 0, 0, 0, 0}, std::array<int, 8>{32, 32, 2, 1, 1, 0, 0, 0}}, 3},
++  Entry{std::array<int, 17>{3, 5, 0, 2, 96, 96, 96, 96, 68, 120, 68, 120, 96, 96, 1, 1, 1}, std::array<std::array<int, 8>, 3>{std::array<int, 8>{32, 32, 2, 1, 0, 0, 0, 0}, std::array<int, 8>{16, 32, 2, 1, 0, 0, 0, 0}, std::array<int, 8>{16, 16, 2, 1, 0, 0, 0, 0}}, 3},
++  Entry{std::array<int, 17>{3, 6, 0, 0, 96, 96, 96, 96, 68, 120, 68, 120, 96, 96, 1, 1, 1}, std::array<std::array<int, 8>, 3>{std::array<int, 8>{32, 32, 2, 1, 0, 0, 0, 0}, std::array<int, 8>{32, 32, 1, 1, 0, 0, 0, 0}, std::array<int, 8>{32, 32, 1, 1, 1, 0, 0, 0}}, 3},
++  Entry{std::array<int, 17>{3, 6, 0, 1, 96, 96, 96, 96, 68, 120, 68, 120, 96, 96, 1, 1, 1}, std::array<std::array<int, 8>, 3>{std::array<int, 8>{32, 32, 1, 1, 0, 0, 0, 0}, std::array<int, 8>{32, 32, 2, 1, 0, 0, 0, 0}, std::array<int, 8>{32, 32, 2, 1, 1, 0, 0, 0}}, 3},
++  Entry{std::array<int, 17>{3, 6, 0, 2, 96, 96, 96, 96, 68, 120, 68, 120, 96, 96, 1, 1, 1}, std::array<std::array<int, 8>, 3>{std::array<int, 8>{32, 32, 2, 1, 0, 0, 0, 0}, std::array<int, 8>{16, 32, 2, 1, 0, 0, 0, 0}, std::array<int, 8>{16, 16, 2, 1, 0, 0, 0, 0}}, 3},
++  Entry{std::array<int, 17>{3, 7, 0, 0, 96, 96, 96, 96, 68, 120, 68, 120, 96, 96, 1, 1, 1}, std::array<std::array<int, 8>, 3>{std::array<int, 8>{32, 32, 2, 1, 0, 0, 0, 0}, std::array<int, 8>{32, 32, 1, 1, 0, 0, 0, 0}, std::array<int, 8>{32, 32, 1, 1, 1, 0, 0, 0}}, 3},
++  Entry{std::array<int, 17>{3, 7, 0, 1, 96, 96, 96, 96, 68, 120, 68, 120, 96, 96, 1, 1, 1}, std::array<std::array<int, 8>, 3>{std::array<int, 8>{32, 32, 1, 1, 0, 0, 0, 0}, std::array<int, 8>{32, 32, 2, 1, 0, 0, 0, 0}, std::array<int, 8>{32, 32, 2, 1, 1, 0, 0, 0}}, 3},
++  Entry{std::array<int, 17>{3, 7, 0, 2, 96, 96, 96, 96, 68, 120, 68, 120, 96, 96, 1, 1, 1}, std::array<std::array<int, 8>, 3>{std::array<int, 8>{32, 32, 2, 1, 0, 0, 0, 0}, std::array<int, 8>{16, 32, 2, 1, 0, 0, 0, 0}, std::array<int, 8>{16, 16, 2, 1, 0, 0, 0, 0}}, 3},
++  Entry{std::array<int, 17>{3, 8, 0, 0, 96, 96, 96, 96, 68, 120, 68, 120, 96, 96, 1, 1, 1}, std::array<std::array<int, 8>, 3>{std::array<int, 8>{32, 32, 2, 1, 0, 0, 0, 0}, std::array<int, 8>{32, 32, 1, 1, 1, 0, 0, 0}, std::array<int, 8>{32, 32, 1, 1, 0, 0, 0, 0}}, 3},
++  Entry{std::array<int, 17>{3, 8, 0, 1, 96, 96, 96, 96, 68, 120, 68, 120, 96, 96, 1, 1, 1}, std::array<std::array<int, 8>, 3>{std::array<int, 8>{32, 32, 1, 1, 0, 0, 0, 0}, std::array<int, 8>{32, 32, 2, 1, 0, 0, 0, 0}, std::array<int, 8>{32, 32, 2, 1, 1, 0, 0, 0}}, 3},
++  Entry{std::array<int, 17>{3, 8, 0, 2, 96, 96, 96, 96, 68, 120, 68, 120, 96, 96, 1, 1, 1}, std::array<std::array<int, 8>, 3>{std::array<int, 8>{32, 32, 2, 1, 0, 0, 0, 0}, std::array<int, 8>{16, 32, 2, 1, 0, 0, 0, 0}, std::array<int, 8>{16, 16, 2, 1, 0, 0, 0, 0}}, 3},
++  Entry{std::array<int, 17>{3, 9, 0, 0, 96, 96, 96, 96, 68, 120, 68, 120, 96, 96, 1, 1, 1}, std::array<std::array<int, 8>, 3>{std::array<int, 8>{32, 32, 2, 1, 0, 0, 0, 0}, std::array<int, 8>{32, 32, 1, 1, 1, 0, 0, 0}, std::array<int, 8>{32, 32, 1, 1, 0, 0, 0, 0}}, 3},
++  Entry{std::array<int, 17>{3, 9, 0, 1, 96, 96, 96, 96, 68, 120, 68, 120, 96, 96, 1, 1, 1}, std::array<std::array<int, 8>, 3>{std::array<int, 8>{32, 32, 1, 1, 0, 0, 0, 0}, std::array<int, 8>{32, 32, 2, 1, 0, 0, 0, 0}, std::array<int, 8>{32, 32, 2, 1, 1, 0, 0, 0}}, 3},
++  Entry{std::array<int, 17>{3, 9, 0, 2, 96, 96, 96, 96, 68, 120, 68, 120, 96, 96, 1, 1, 1}, std::array<std::array<int, 8>, 3>{std::array<int, 8>{32, 32, 2, 1, 0, 0, 0, 0}, std::array<int, 8>{16, 32, 2, 1, 0, 0, 0, 0}, std::array<int, 8>{16, 16, 2, 1, 0, 0, 0, 0}}, 3},
++  Entry{std::array<int, 17>{3, 10, 3, 0, 96, 52, 96, 64, 68, 120, 68, 120, 96, 56, 4, 0, 0}, std::array<std::array<int, 8>, 3>{std::array<int, 8>{32, 64, 1, 1, 0, 0, 0, 0}, std::array<int, 8>{32, 32, 1, 1, 0, 0, 0, 0}, std::array<int, 8>{32, 32, 2, 1, 0, 0, 0, 0}}, 3},
++  Entry{std::array<int, 17>{3, 10, 3, 2, 96, 52, 96, 64, 68, 120, 68, 120, 96, 56, 4, 0, 0}, std::array<std::array<int, 8>, 3>{std::array<int, 8>{32, 32, 2, 1, 0, 0, 0, 0}, std::array<int, 8>{16, 32, 2, 1, 0, 0, 0, 0}, std::array<int, 8>{32, 16, 2, 1, 0, 0, 0, 0}}, 3},
++  Entry{std::array<int, 17>{4, 0, 1, 0, 28, 32, 32, 32, 544, 960, 272, 480, 32, 32, 1, 0, 1}, std::array<std::array<int, 8>, 3>{std::array<int, 8>{32, 32, 1, 1, 0, 0, 0, 0}, std::array<int, 8>{16, 32, 1, 1, 0, 0, 0, 0}, std::array<int, 8>{32, 16, 1, 1, 0, 0, 0, 0}}, 3},
++  Entry{std::array<int, 17>{4, 0, 1, 1, 28, 32, 32, 32, 544, 960, 272, 480, 32, 32, 1, 0, 1}, std::array<std::array<int, 8>, 3>{std::array<int, 8>{32, 32, 1, 1, 0, 0, 0, 0}, std::array<int, 8>{16, 32, 1, 1, 0, 0, 0, 0}, std::array<int, 8>{32, 16, 1, 1, 0, 0, 0, 0}}, 3},
++  Entry{std::array<int, 17>{4, 0, 1, 2, 28, 32, 32, 32, 544, 960, 272, 480, 32, 32, 1, 0, 1}, std::array<std::array<int, 8>, 3>{std::array<int, 8>{32, 32, 1, 1, 0, 0, 0, 0}, std::array<int, 8>{16, 32, 1, 1, 0, 0, 0, 0}, std::array<int, 8>{16, 16, 1, 1, 0, 0, 0, 0}}, 3},
++  Entry{std::array<int, 17>{4, 1, 1, 0, 32, 64, 32, 64, 272, 480, 136, 240, 32, 64, 1, 0, 1}, std::array<std::array<int, 8>, 3>{std::array<int, 8>{32, 64, 1, 1, 0, 0, 0, 0}, std::array<int, 8>{16, 64, 1, 1, 0, 0, 0, 0}, std::array<int, 8>{32, 32, 1, 1, 0, 0, 0, 0}}, 3},
++  Entry{std::array<int, 17>{4, 1, 1, 1, 32, 64, 32, 64, 272, 480, 136, 240, 32, 64, 1, 0, 1}, std::array<std::array<int, 8>, 3>{std::array<int, 8>{32, 32, 1, 1, 0, 0, 0, 0}, std::array<int, 8>{16, 32, 1, 1, 0, 0, 0, 0}, std::array<int, 8>{32, 16, 1, 1, 0, 0, 0, 0}}, 3},
++  Entry{std::array<int, 17>{4, 1, 1, 2, 32, 64, 32, 64, 272, 480, 136, 240, 32, 64, 1, 0, 1}, std::array<std::array<int, 8>, 3>{std::array<int, 8>{32, 32, 1, 1, 0, 0, 0, 0}, std::array<int, 8>{16, 32, 1, 1, 0, 0, 0, 0}, std::array<int, 8>{16, 16, 1, 1, 0, 0, 0, 0}}, 3},
++  Entry{std::array<int, 17>{4, 2, 0, 0, 64, 64, 64, 64, 136, 240, 136, 240, 64, 64, 1, 1, 1}, std::array<std::array<int, 8>, 3>{std::array<int, 8>{32, 64, 1, 1, 0, 0, 0, 0}, std::array<int, 8>{64, 64, 1, 1, 0, 0, 0, 0}, std::array<int, 8>{32, 32, 1, 1, 0, 0, 0, 0}}, 3},
++  Entry{std::array<int, 17>{4, 2, 0, 1, 64, 64, 64, 64, 136, 240, 136, 240, 64, 64, 1, 1, 1}, std::array<std::array<int, 8>, 3>{std::array<int, 8>{64, 32, 1, 1, 0, 0, 0, 0}, std::array<int, 8>{32, 32, 1, 1, 0, 0, 0, 0}, std::array<int, 8>{64, 32, 1, 1, 1, 0, 0, 0}}, 3},
++  Entry{std::array<int, 17>{4, 2, 0, 2, 64, 64, 64, 64, 136, 240, 136, 240, 64, 64, 1, 1, 1}, std::array<std::array<int, 8>, 3>{std::array<int, 8>{32, 32, 2, 1, 0, 0, 0, 0}, std::array<int, 8>{64, 32, 2, 1, 0, 0, 0, 0}, std::array<int, 8>{32, 16, 2, 1, 0, 0, 0, 0}}, 3},
++  Entry{std::array<int, 17>{4, 3, 0, 0, 64, 64, 64, 64, 136, 240, 136, 240, 64, 64, 1, 1, 1}, std::array<std::array<int, 8>, 3>{std::array<int, 8>{32, 64, 1, 1, 0, 0, 0, 0}, std::array<int, 8>{64, 64, 1, 1, 0, 0, 0, 0}, std::array<int, 8>{32, 32, 1, 1, 0, 0, 0, 0}}, 3},
++  Entry{std::array<int, 17>{4, 3, 0, 1, 64, 64, 64, 64, 136, 240, 136, 240, 64, 64, 1, 1, 1}, std::array<std::array<int, 8>, 3>{std::array<int, 8>{64, 32, 1, 1, 0, 0, 0, 0}, std::array<int, 8>{32, 32, 1, 1, 0, 0, 0, 0}, std::array<int, 8>{64, 32, 1, 1, 1, 0, 0, 0}}, 3},
++  Entry{std::array<int, 17>{4, 3, 0, 2, 64, 64, 64, 64, 136, 240, 136, 240, 64, 64, 1, 1, 1}, std::array<std::array<int, 8>, 3>{std::array<int, 8>{32, 32, 2, 1, 0, 0, 0, 0}, std::array<int, 8>{64, 32, 2, 1, 0, 0, 0, 0}, std::array<int, 8>{32, 16, 2, 1, 0, 0, 0, 0}}, 3},
++  Entry{std::array<int, 17>{4, 4, 0, 0, 64, 64, 64, 64, 136, 240, 136, 240, 64, 64, 1, 1, 1}, std::array<std::array<int, 8>, 3>{std::array<int, 8>{32, 64, 1, 1, 0, 0, 0, 0}, std::array<int, 8>{64, 64, 1, 1, 0, 0, 0, 0}, std::array<int, 8>{32, 32, 1, 1, 0, 0, 0, 0}}, 3},
++  Entry{std::array<int, 17>{4, 4, 0, 1, 64, 64, 64, 64, 136, 240, 136, 240, 64, 64, 1, 1, 1}, std::array<std::array<int, 8>, 3>{std::array<int, 8>{64, 32, 1, 1, 0, 0, 0, 0}, std::array<int, 8>{64, 32, 1, 1, 1, 0, 0, 0}, std::array<int, 8>{32, 32, 1, 1, 0, 0, 0, 0}}, 3},
++  Entry{std::array<int, 17>{4, 4, 0, 2, 64, 64, 64, 64, 136, 240, 136, 240, 64, 64, 1, 1, 1}, std::array<std::array<int, 8>, 3>{std::array<int, 8>{32, 32, 2, 1, 0, 0, 0, 0}, std::array<int, 8>{64, 32, 2, 1, 0, 0, 0, 0}, std::array<int, 8>{16, 32, 2, 1, 0, 0, 0, 0}}, 3},
++  Entry{std::array<int, 17>{4, 5, 0, 0, 64, 64, 64, 64, 136, 240, 136, 240, 64, 64, 1, 1, 1}, std::array<std::array<int, 8>, 3>{std::array<int, 8>{32, 64, 1, 1, 0, 0, 0, 0}, std::array<int, 8>{64, 64, 1, 1, 0, 0, 0, 0}, std::array<int, 8>{32, 32, 1, 1, 0, 0, 0, 0}}, 3},
++  Entry{std::array<int, 17>{4, 5, 0, 1, 64, 64, 64, 64, 136, 240, 136, 240, 64, 64, 1, 1, 1}, std::array<std::array<int, 8>, 3>{std::array<int, 8>{64, 32, 1, 1, 0, 0, 0, 0}, std::array<int, 8>{64, 32, 1, 1, 1, 0, 0, 0}, std::array<int, 8>{32, 32, 1, 1, 0, 0, 0, 0}}, 3},
++  Entry{std::array<int, 17>{4, 5, 0, 2, 64, 64, 64, 64, 136, 240, 136, 240, 64, 64, 1, 1, 1}, std::array<std::array<int, 8>, 3>{std::array<int, 8>{32, 32, 2, 1, 0, 0, 0, 0}, std::array<int, 8>{64, 32, 2, 1, 0, 0, 0, 0}, std::array<int, 8>{32, 16, 2, 1, 0, 0, 0, 0}}, 3},
++  Entry{std::array<int, 17>{4, 6, 0, 0, 64, 64, 64, 64, 136, 240, 136, 240, 64, 64, 1, 1, 1}, std::array<std::array<int, 8>, 3>{std::array<int, 8>{64, 64, 1, 1, 0, 0, 0, 0}, std::array<int, 8>{32, 64, 1, 1, 0, 0, 0, 0}, std::array<int, 8>{32, 32, 1, 1, 0, 0, 0, 0}}, 3},
++  Entry{std::array<int, 17>{4, 6, 0, 1, 64, 64, 64, 64, 136, 240, 136, 240, 64, 64, 1, 1, 1}, std::array<std::array<int, 8>, 3>{std::array<int, 8>{64, 32, 1, 1, 0, 0, 0, 0}, std::array<int, 8>{64, 32, 1, 1, 1, 0, 0, 0}, std::array<int, 8>{32, 32, 1, 1, 0, 0, 0, 0}}, 3},
++  Entry{std::array<int, 17>{4, 6, 0, 2, 64, 64, 64, 64, 136, 240, 136, 240, 64, 64, 1, 1, 1}, std::array<std::array<int, 8>, 3>{std::array<int, 8>{32, 32, 2, 1, 0, 0, 0, 0}, std::array<int, 8>{64, 32, 2, 1, 0, 0, 0, 0}, std::array<int, 8>{32, 16, 2, 1, 0, 0, 0, 0}}, 3},
++  Entry{std::array<int, 17>{4, 7, 0, 0, 64, 64, 64, 64, 136, 240, 136, 240, 64, 64, 1, 1, 1}, std::array<std::array<int, 8>, 3>{std::array<int, 8>{32, 64, 1, 1, 0, 0, 0, 0}, std::array<int, 8>{64, 64, 1, 1, 0, 0, 0, 0}, std::array<int, 8>{32, 32, 1, 1, 0, 0, 0, 0}}, 3},
++  Entry{std::array<int, 17>{4, 7, 0, 1, 64, 64, 64, 64, 136, 240, 136, 240, 64, 64, 1, 1, 1}, std::array<std::array<int, 8>, 3>{std::array<int, 8>{64, 32, 1, 1, 0, 0, 0, 0}, std::array<int, 8>{32, 32, 1, 1, 0, 0, 0, 0}, std::array<int, 8>{64, 32, 1, 1, 1, 0, 0, 0}}, 3},
++  Entry{std::array<int, 17>{4, 7, 0, 2, 64, 64, 64, 64, 136, 240, 136, 240, 64, 64, 1, 1, 1}, std::array<std::array<int, 8>, 3>{std::array<int, 8>{32, 32, 2, 1, 0, 0, 0, 0}, std::array<int, 8>{64, 32, 2, 1, 0, 0, 0, 0}, std::array<int, 8>{32, 16, 2, 1, 0, 0, 0, 0}}, 3},
++  Entry{std::array<int, 17>{4, 8, 0, 0, 64, 64, 64, 64, 136, 240, 136, 240, 64, 64, 1, 1, 1}, std::array<std::array<int, 8>, 3>{std::array<int, 8>{32, 64, 1, 1, 0, 0, 0, 0}, std::array<int, 8>{64, 64, 1, 1, 0, 0, 0, 0}, std::array<int, 8>{32, 32, 1, 1, 0, 0, 0, 0}}, 3},
++  Entry{std::array<int, 17>{4, 8, 0, 1, 64, 64, 64, 64, 136, 240, 136, 240, 64, 64, 1, 1, 1}, std::array<std::array<int, 8>, 3>{std::array<int, 8>{64, 32, 1, 1, 0, 0, 0, 0}, std::array<int, 8>{32, 32, 1, 1, 0, 0, 0, 0}, std::array<int, 8>{64, 32, 1, 1, 1, 0, 0, 0}}, 3},
++  Entry{std::array<int, 17>{4, 8, 0, 2, 64, 64, 64, 64, 136, 240, 136, 240, 64, 64, 1, 1, 1}, std::array<std::array<int, 8>, 3>{std::array<int, 8>{32, 32, 2, 1, 0, 0, 0, 0}, std::array<int, 8>{64, 32, 2, 1, 0, 0, 0, 0}, std::array<int, 8>{32, 16, 2, 1, 0, 0, 0, 0}}, 3},
++  Entry{std::array<int, 17>{4, 9, 0, 0, 64, 64, 64, 64, 136, 240, 136, 240, 64, 64, 1, 1, 1}, std::array<std::array<int, 8>, 3>{std::array<int, 8>{32, 64, 1, 1, 0, 0, 0, 0}, std::array<int, 8>{64, 64, 1, 1, 0, 0, 0, 0}, std::array<int, 8>{32, 32, 1, 1, 0, 0, 0, 0}}, 3},
++  Entry{std::array<int, 17>{4, 9, 0, 1, 64, 64, 64, 64, 136, 240, 136, 240, 64, 64, 1, 1, 1}, std::array<std::array<int, 8>, 3>{std::array<int, 8>{64, 32, 1, 1, 0, 0, 0, 0}, std::array<int, 8>{32, 32, 1, 1, 0, 0, 0, 0}, std::array<int, 8>{64, 32, 1, 1, 1, 0, 0, 0}}, 3},
++  Entry{std::array<int, 17>{4, 9, 0, 2, 64, 64, 64, 64, 136, 240, 136, 240, 64, 64, 1, 1, 1}, std::array<std::array<int, 8>, 3>{std::array<int, 8>{32, 32, 2, 1, 0, 0, 0, 0}, std::array<int, 8>{64, 32, 2, 1, 0, 0, 0, 0}, std::array<int, 8>{32, 16, 2, 1, 0, 0, 0, 0}}, 3},
++  Entry{std::array<int, 17>{4, 10, 3, 0, 64, 52, 64, 64, 136, 240, 136, 240, 64, 56, 4, 0, 0}, std::array<std::array<int, 8>, 3>{std::array<int, 8>{64, 64, 1, 1, 0, 0, 0, 0}, std::array<int, 8>{32, 64, 1, 1, 0, 0, 0, 0}, std::array<int, 8>{64, 64, 2, 1, 0, 0, 0, 0}}, 3},
++  Entry{std::array<int, 17>{4, 10, 3, 2, 64, 52, 64, 64, 136, 240, 136, 240, 64, 56, 4, 0, 0}, std::array<std::array<int, 8>, 3>{std::array<int, 8>{32, 32, 2, 1, 0, 0, 0, 0}, std::array<int, 8>{64, 32, 2, 1, 0, 0, 0, 0}, std::array<int, 8>{32, 16, 2, 1, 0, 0, 0, 0}}, 3},
++  Entry{std::array<int, 17>{5, 0, 1, 0, 28, 16, 32, 16, 1088, 1920, 544, 960, 32, 16, 1, 0, 1}, std::array<std::array<int, 8>, 3>{std::array<int, 8>{32, 16, 1, 1, 0, 0, 0, 0}, std::array<int, 8>{16, 16, 1, 1, 0, 0, 0, 0}}, 2},
++  Entry{std::array<int, 17>{5, 0, 1, 1, 28, 16, 32, 16, 1088, 1920, 544, 960, 32, 16, 1, 0, 1}, std::array<std::array<int, 8>, 3>{std::array<int, 8>{32, 16, 1, 1, 0, 0, 0, 0}, std::array<int, 8>{16, 16, 1, 1, 0, 0, 0, 0}}, 2},
++  Entry{std::array<int, 17>{5, 0, 1, 2, 28, 16, 32, 16, 1088, 1920, 544, 960, 32, 16, 1, 0, 1}, std::array<std::array<int, 8>, 3>{std::array<int, 8>{32, 16, 1, 1, 0, 0, 0, 0}, std::array<int, 8>{16, 16, 1, 1, 0, 0, 0, 0}}, 2},
++  Entry{std::array<int, 17>{5, 1, 1, 0, 16, 32, 16, 32, 544, 960, 272, 480, 16, 32, 1, 0, 1}, std::array<std::array<int, 8>, 3>{std::array<int, 8>{16, 32, 1, 1, 0, 0, 0, 0}, std::array<int, 8>{16, 16, 1, 1, 0, 0, 0, 0}}, 2},
++  Entry{std::array<int, 17>{5, 1, 1, 1, 16, 32, 16, 32, 544, 960, 272, 480, 16, 32, 1, 0, 1}, std::array<std::array<int, 8>, 3>{std::array<int, 8>{16, 32, 1, 1, 0, 0, 0, 0}, std::array<int, 8>{16, 16, 1, 1, 0, 0, 0, 0}}, 2},
++  Entry{std::array<int, 17>{5, 1, 1, 2, 16, 32, 16, 32, 544, 960, 272, 480, 16, 32, 1, 0, 1}, std::array<std::array<int, 8>, 3>{std::array<int, 8>{16, 32, 1, 1, 0, 0, 0, 0}, std::array<int, 8>{16, 16, 1, 1, 0, 0, 0, 0}}, 2},
++  Entry{std::array<int, 17>{5, 2, 0, 0, 32, 32, 32, 32, 272, 480, 272, 480, 32, 32, 1, 1, 1}, std::array<std::array<int, 8>, 3>{std::array<int, 8>{32, 32, 1, 1, 0, 0, 0, 0}, std::array<int, 8>{32, 32, 1, 1, 1, 0, 0, 0}, std::array<int, 8>{32, 32, 2, 1, 0, 0, 0, 0}}, 3},
++  Entry{std::array<int, 17>{5, 2, 0, 1, 32, 32, 32, 32, 272, 480, 272, 480, 32, 32, 1, 1, 1}, std::array<std::array<int, 8>, 3>{std::array<int, 8>{32, 32, 1, 1, 0, 0, 0, 0}, std::array<int, 8>{32, 32, 1, 1, 1, 0, 0, 0}, std::array<int, 8>{32, 16, 2, 1, 0, 0, 0, 0}}, 3},
++  Entry{std::array<int, 17>{5, 2, 0, 2, 32, 32, 32, 32, 272, 480, 272, 480, 32, 32, 1, 1, 1}, std::array<std::array<int, 8>, 3>{std::array<int, 8>{32, 32, 2, 1, 0, 0, 0, 0}, std::array<int, 8>{32, 16, 2, 1, 0, 0, 0, 0}, std::array<int, 8>{16, 16, 2, 1, 0, 0, 0, 0}}, 3},
++  Entry{std::array<int, 17>{5, 3, 0, 0, 32, 32, 32, 32, 272, 480, 272, 480, 32, 32, 1, 1, 1}, std::array<std::array<int, 8>, 3>{std::array<int, 8>{32, 32, 1, 1, 0, 0, 0, 0}, std::array<int, 8>{32, 32, 1, 1, 1, 0, 0, 0}, std::array<int, 8>{32, 32, 2, 1, 0, 0, 0, 0}}, 3},
++  Entry{std::array<int, 17>{5, 3, 0, 1, 32, 32, 32, 32, 272, 480, 272, 480, 32, 32, 1, 1, 1}, std::array<std::array<int, 8>, 3>{std::array<int, 8>{32, 32, 1, 1, 0, 0, 0, 0}, std::array<int, 8>{32, 32, 1, 1, 1, 0, 0, 0}, std::array<int, 8>{32, 16, 2, 1, 0, 0, 0, 0}}, 3},
++  Entry{std::array<int, 17>{5, 3, 0, 2, 32, 32, 32, 32, 272, 480, 272, 480, 32, 32, 1, 1, 1}, std::array<std::array<int, 8>, 3>{std::array<int, 8>{32, 32, 2, 1, 0, 0, 0, 0}, std::array<int, 8>{16, 16, 2, 1, 0, 0, 0, 0}, std::array<int, 8>{16, 32, 2, 1, 0, 0, 0, 0}}, 3},
++  Entry{std::array<int, 17>{5, 4, 0, 0, 32, 32, 32, 32, 272, 480, 272, 480, 32, 32, 1, 1, 1}, std::array<std::array<int, 8>, 3>{std::array<int, 8>{32, 32, 1, 1, 0, 0, 0, 0}, std::array<int, 8>{32, 32, 1, 1, 1, 0, 0, 0}, std::array<int, 8>{32, 32, 2, 1, 0, 0, 0, 0}}, 3},
++  Entry{std::array<int, 17>{5, 4, 0, 1, 32, 32, 32, 32, 272, 480, 272, 480, 32, 32, 1, 1, 1}, std::array<std::array<int, 8>, 3>{std::array<int, 8>{32, 32, 1, 1, 0, 0, 0, 0}, std::array<int, 8>{32, 32, 1, 1, 1, 0, 0, 0}, std::array<int, 8>{32, 16, 2, 1, 0, 0, 0, 0}}, 3},
++  Entry{std::array<int, 17>{5, 4, 0, 2, 32, 32, 32, 32, 272, 480, 272, 480, 32, 32, 1, 1, 1}, std::array<std::array<int, 8>, 3>{std::array<int, 8>{32, 32, 2, 1, 0, 0, 0, 0}, std::array<int, 8>{32, 16, 2, 1, 0, 0, 0, 0}, std::array<int, 8>{16, 16, 2, 1, 0, 0, 0, 0}}, 3},
++  Entry{std::array<int, 17>{5, 5, 0, 0, 32, 32, 32, 32, 272, 480, 272, 480, 32, 32, 1, 1, 1}, std::array<std::array<int, 8>, 3>{std::array<int, 8>{32, 32, 1, 1, 0, 0, 0, 0}, std::array<int, 8>{32, 32, 1, 1, 1, 0, 0, 0}, std::array<int, 8>{32, 32, 2, 1, 0, 0, 0, 0}}, 3},
++  Entry{std::array<int, 17>{5, 5, 0, 1, 32, 32, 32, 32, 272, 480, 272, 480, 32, 32, 1, 1, 1}, std::array<std::array<int, 8>, 3>{std::array<int, 8>{32, 32, 1, 1, 0, 0, 0, 0}, std::array<int, 8>{32, 32, 1, 1, 1, 0, 0, 0}, std::array<int, 8>{32, 16, 2, 1, 0, 0, 0, 0}}, 3},
++  Entry{std::array<int, 17>{5, 5, 0, 2, 32, 32, 32, 32, 272, 480, 272, 480, 32, 32, 1, 1, 1}, std::array<std::array<int, 8>, 3>{std::array<int, 8>{32, 32, 2, 1, 0, 0, 0, 0}, std::array<int, 8>{32, 16, 2, 1, 0, 0, 0, 0}, std::array<int, 8>{16, 16, 2, 1, 0, 0, 0, 0}}, 3},
++  Entry{std::array<int, 17>{5, 6, 0, 0, 32, 32, 32, 32, 272, 480, 272, 480, 32, 32, 1, 1, 1}, std::array<std::array<int, 8>, 3>{std::array<int, 8>{32, 32, 1, 1, 0, 0, 0, 0}, std::array<int, 8>{32, 32, 1, 1, 1, 0, 0, 0}, std::array<int, 8>{32, 32, 2, 1, 0, 0, 0, 0}}, 3},
++  Entry{std::array<int, 17>{5, 6, 0, 1, 32, 32, 32, 32, 272, 480, 272, 480, 32, 32, 1, 1, 1}, std::array<std::array<int, 8>, 3>{std::array<int, 8>{32, 32, 1, 1, 0, 0, 0, 0}, std::array<int, 8>{32, 32, 1, 1, 1, 0, 0, 0}, std::array<int, 8>{32, 16, 2, 1, 0, 0, 0, 0}}, 3},
++  Entry{std::array<int, 17>{5, 6, 0, 2, 32, 32, 32, 32, 272, 480, 272, 480, 32, 32, 1, 1, 1}, std::array<std::array<int, 8>, 3>{std::array<int, 8>{32, 32, 2, 1, 0, 0, 0, 0}, std::array<int, 8>{32, 16, 2, 1, 0, 0, 0, 0}, std::array<int, 8>{16, 16, 2, 1, 0, 0, 0, 0}}, 3},
++  Entry{std::array<int, 17>{5, 7, 0, 0, 32, 32, 32, 32, 272, 480, 272, 480, 32, 32, 1, 1, 1}, std::array<std::array<int, 8>, 3>{std::array<int, 8>{32, 32, 1, 1, 0, 0, 0, 0}, std::array<int, 8>{32, 32, 1, 1, 1, 0, 0, 0}, std::array<int, 8>{32, 32, 2, 1, 0, 0, 0, 0}}, 3},
++  Entry{std::array<int, 17>{5, 7, 0, 1, 32, 32, 32, 32, 272, 480, 272, 480, 32, 32, 1, 1, 1}, std::array<std::array<int, 8>, 3>{std::array<int, 8>{32, 32, 1, 1, 0, 0, 0, 0}, std::array<int, 8>{32, 32, 1, 1, 1, 0, 0, 0}, std::array<int, 8>{32, 16, 2, 1, 0, 0, 0, 0}}, 3},
++  Entry{std::array<int, 17>{5, 7, 0, 2, 32, 32, 32, 32, 272, 480, 272, 480, 32, 32, 1, 1, 1}, std::array<std::array<int, 8>, 3>{std::array<int, 8>{32, 32, 2, 1, 0, 0, 0, 0}, std::array<int, 8>{32, 16, 2, 1, 0, 0, 0, 0}, std::array<int, 8>{16, 16, 2, 1, 0, 0, 0, 0}}, 3},
++  Entry{std::array<int, 17>{5, 8, 0, 0, 32, 32, 32, 32, 272, 480, 272, 480, 32, 32, 1, 1, 1}, std::array<std::array<int, 8>, 3>{std::array<int, 8>{32, 32, 1, 1, 0, 0, 0, 0}, std::array<int, 8>{32, 32, 2, 1, 0, 0, 0, 0}, std::array<int, 8>{32, 32, 1, 1, 1, 0, 0, 0}}, 3},
++  Entry{std::array<int, 17>{5, 8, 0, 1, 32, 32, 32, 32, 272, 480, 272, 480, 32, 32, 1, 1, 1}, std::array<std::array<int, 8>, 3>{std::array<int, 8>{32, 32, 1, 1, 0, 0, 0, 0}, std::array<int, 8>{32, 32, 1, 1, 1, 0, 0, 0}, std::array<int, 8>{32, 16, 2, 1, 0, 0, 0, 0}}, 3},
++  Entry{std::array<int, 17>{5, 8, 0, 2, 32, 32, 32, 32, 272, 480, 272, 480, 32, 32, 1, 1, 1}, std::array<std::array<int, 8>, 3>{std::array<int, 8>{32, 32, 2, 1, 0, 0, 0, 0}, std::array<int, 8>{32, 16, 2, 1, 0, 0, 0, 0}, std::array<int, 8>{16, 16, 2, 1, 0, 0, 0, 0}}, 3},
++  Entry{std::array<int, 17>{5, 9, 0, 0, 32, 32, 32, 32, 272, 480, 272, 480, 32, 32, 1, 1, 1}, std::array<std::array<int, 8>, 3>{std::array<int, 8>{32, 32, 1, 1, 0, 0, 0, 0}, std::array<int, 8>{32, 32, 2, 1, 0, 0, 0, 0}, std::array<int, 8>{32, 32, 1, 1, 1, 0, 0, 0}}, 3},
++  Entry{std::array<int, 17>{5, 9, 0, 1, 32, 32, 32, 32, 272, 480, 272, 480, 32, 32, 1, 1, 1}, std::array<std::array<int, 8>, 3>{std::array<int, 8>{32, 32, 1, 1, 0, 0, 0, 0}, std::array<int, 8>{32, 32, 1, 1, 1, 0, 0, 0}, std::array<int, 8>{32, 16, 2, 1, 0, 0, 0, 0}}, 3},
++  Entry{std::array<int, 17>{5, 9, 0, 2, 32, 32, 32, 32, 272, 480, 272, 480, 32, 32, 1, 1, 1}, std::array<std::array<int, 8>, 3>{std::array<int, 8>{32, 32, 2, 1, 0, 0, 0, 0}, std::array<int, 8>{32, 16, 2, 1, 0, 0, 0, 0}, std::array<int, 8>{16, 16, 2, 1, 0, 0, 0, 0}}, 3},
++  Entry{std::array<int, 17>{5, 10, 3, 0, 32, 52, 32, 64, 272, 480, 272, 480, 32, 56, 4, 0, 0}, std::array<std::array<int, 8>, 3>{std::array<int, 8>{32, 64, 1, 1, 0, 0, 0, 0}, std::array<int, 8>{32, 64, 2, 1, 0, 0, 0, 0}, std::array<int, 8>{16, 64, 1, 1, 0, 0, 0, 0}}, 3},
++  Entry{std::array<int, 17>{5, 10, 3, 2, 32, 52, 32, 64, 272, 480, 272, 480, 32, 56, 4, 0, 0}, std::array<std::array<int, 8>, 3>{std::array<int, 8>{16, 32, 2, 1, 0, 0, 0, 0}, std::array<int, 8>{32, 32, 2, 1, 0, 0, 0, 0}, std::array<int, 8>{32, 16, 2, 1, 0, 0, 0, 0}}, 3},
++};
++}  // namespace kirari::gpu::cuda::rife_tile_shortlist
+--- /dev/null
++++ b/src/gpu/cuda/backend/rife_tile_shortlist.h
+@@ -0,0 +1,77 @@
++#pragma once
++
++#include <algorithm>
++#include <cstddef>
++#include <cstdio>
++#include <span>
++#include <string>
++#include <string_view>
++
++#include "gpu/cuda/backend/rife_tile_shortlist_data.h"
++#include "gpu/cuda/backend/rife_tile_trace.h"
++
++namespace kirari::gpu::cuda::rife_tile_shortlist {
++
++// Le champ avant le seuil est l'empreinte propre au binaire privé. Comparer les autres champs
++// de l'identité intégralement, puis vérifier les poids dérivés dans leur ordre d'origine.
++inline bool matches(std::string_view identity, std::span<const std::string> digests) noexcept {
++  const std::string_view observed = kIdentity;
++  const auto last = identity.rfind('|');
++  const auto old_last = observed.rfind('|');
++  if (last == std::string_view::npos || old_last == std::string_view::npos || last == 0 || old_last == 0)
++    return false;
++  const auto previous = identity.rfind('|', last - 1);
++  const auto old_previous = observed.rfind('|', old_last - 1);
++  if (previous == std::string_view::npos || old_previous == std::string_view::npos ||
++      last - previous != 17 || old_last - old_previous != 17)
++    return false;
++  return identity.substr(0, previous) == observed.substr(0, old_previous) &&
++         identity.substr(last) == observed.substr(old_last) && std::ranges::equal(digests, kPieceSha256);
++}
++
++struct Counts {
++  std::size_t wanted = 0;
++  std::size_t found = 0;
++  std::size_t accepted = 0;
++  std::size_t full = 0;
++  std::size_t timings = 0;
++};
++
++inline thread_local Counts counts;
++inline thread_local bool active = false;
++
++class Session {
++ public:
++  explicit Session(bool wanted) noexcept : owns_(wanted && rife_tile_trace::active && !active) {
++    if (owns_) {
++      counts = {};
++      active = true;
++    }
++  }
++  Session(const Session&) = delete;
++  Session& operator=(const Session&) = delete;
++  ~Session() {
++    if (owns_) active = false;
++  }
++  Counts result() const noexcept { return owns_ ? counts : Counts{}; }
++
++ private:
++  bool owns_;
++};
++
++inline const Entry* find(const rife_tile_trace::Shape& shape) noexcept {
++  if (!active) return nullptr;
++  ++counts.wanted;
++  const auto found = std::ranges::find(kRows, shape, &Entry::shape);
++  if (found == kRows.end() || found->count < 1 || found->count > static_cast<int>(found->configs.size()))
++    return nullptr;
++  ++counts.found;
++  return &*found;
++}
++
++inline bool includes(const Entry& row, const rife_tile_trace::Config& cfg) noexcept {
++  const auto end = row.configs.begin() + row.count;
++  return std::find(row.configs.begin(), end, cfg) != end;
++}
++
++}  // namespace kirari::gpu::cuda::rife_tile_shortlist

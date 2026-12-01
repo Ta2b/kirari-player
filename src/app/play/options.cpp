@@ -9,6 +9,7 @@
 #include <utility>
 
 #include "app/play/i18n.h"
+#include "app/play/scene_map_wait.h"
 #include "app/play/settings.h"
 #include "core/charconv.h"
 #include "core/utf8_path.h"
@@ -53,13 +54,36 @@ std::expected<void, Refusal> window(std::string_view text, PlayOptions& options)
 }
 
 // Les options à valeur, dans l'ordre où elles se cherchent (--snapshot-at avant --snapshot).
-constexpr std::array<std::string_view, 28> kValuedOptions{
-    "--model",       "--window",          "--start",           "--seconds",          "--fullscreen-after",
-    "--stats",       "--snapshot-at",     "--snapshot-frames", "--snapshot",         "--keys",
-    "--work-height", "--rife-model",      "--anime-contrast",  "--anime-saturation", "--anime-highlights",
-    "--rife",        "--truehdr-peak",    "--data-dir",        "--bake-looks",       "--bench-level",
-    "--bench-out",   "--rife-calm-model", "--motion",          "--swap-mode",        "--vrr-margin",
-    "--pause-at",    "--gmfss-dir",       "--gmfss-budget"};
+constexpr std::array<std::string_view, 30> kValuedOptions{"--model",
+                                                          "--window",
+                                                          "--start",
+                                                          "--seconds",
+                                                          "--fullscreen-after",
+                                                          "--stats",
+                                                          "--snapshot-at",
+                                                          "--snapshot-frames",
+                                                          "--snapshot-media-at",
+                                                          "--snapshot",
+                                                          "--keys",
+                                                          "--work-height",
+                                                          "--rife-model",
+                                                          "--anime-contrast",
+                                                          "--anime-saturation",
+                                                          "--anime-highlights",
+                                                          "--rife",
+                                                          "--truehdr-peak",
+                                                          "--data-dir",
+                                                          "--bake-looks",
+                                                          "--bench-level",
+                                                          "--bench-out",
+                                                          "--rife-calm-model",
+                                                          "--motion",
+                                                          "--swap-mode",
+                                                          "--vrr-margin",
+                                                          "--pause-at",
+                                                          "--gmfss-dir",
+                                                          "--gmfss-budget",
+                                                          "--scene-map-wait-us"};
 
 // Les options qui ne donnent qu'un chemin.
 using PathMember = std::optional<std::filesystem::path> PlayOptions::*;
@@ -148,13 +172,14 @@ constexpr std::string_view kTrialOptions[]{
     "--no-ring-watcher", "--precise-wait", "--no-precise-wait", "--audio-pll", "--no-audio-pll",
     "--vsync-index", "--no-vsync-index", "--present", "--no-present", "--no-vrr", "--rife-calm-model",
     "--rife-warm", "--profile-dispatches", "--rife-encode-all", "--rife-at-slot", "--span-b-ahead", "--filtered-warp",
-    "--warp-l2", "--rife-hwc8", "--no-rife-hwc8", "--no-tfix-cache", "--scene-map", "--no-tfix-fused",
+    "--warp-l2", "--rife-hwc8", "--no-rife-hwc8", "--rife-partitioned-graphs", "--no-tfix-cache", "--scene-map", "--no-tfix-fused",
     "--no-effect-highlights", "--shot-plan", "--no-span-reuse", "--no-span-tiles", "--rife-native",
     "--pair-triage", "--span-tiles-check", "--no-gmfss-native", "--no-span-native", "--span-native-edges",
     "--effect-mask-view", "--pause-at", "--span-tiles", "--tfix-native", "--no-scene-map",
     "--effect-highlights", "--no-rife-native", "--nvof-roundtrip", "--fused-layers",
     "--span-fp8-native-blocks", "--gmfss-feature-reuse", "--no-gmfss-feature-reuse",
-    "--gmfss-budget", "--nvof-layer-guard"};
+    "--gmfss-budget", "--nvof-layer-guard", "--trt-cache-only", "--scene-parallax", "--trace-scene-layers", "--scene-map-wait-us",
+    "--snapshot-interpolated", "--snapshot-media-at", "--snapshot-video-only", "--snapshot-presented", "--no-fused-graphs", "--grade-at-screen"};
 // clang-format on
 
 bool is_trial(std::string_view arg) {
@@ -208,6 +233,7 @@ constexpr Flag kFlags[]{
     {"--warp-l2", &PlayOptions::warp_l2, true},
     {"--rife-hwc8", &PlayOptions::rife_hwc8, true},
     {"--no-rife-hwc8", &PlayOptions::rife_hwc8, false},
+    {"--rife-partitioned-graphs", &PlayOptions::rife_partitioned_graphs, true},
     {"--span-native", &PlayOptions::span_native, true},  // le défaut, gardé pour les anciennes commandes
     {"--no-span-native", &PlayOptions::span_native, false},
     {"--span-native-edges", &PlayOptions::span_native_edges, true},
@@ -220,6 +246,8 @@ constexpr Flag kFlags[]{
     {"--gmfss-feature-reuse", &PlayOptions::gmfss_feature_reuse, true},
     {"--no-gmfss-feature-reuse", &PlayOptions::gmfss_feature_reuse, false},
     {"--tfix-native", &PlayOptions::tfix_native, true},
+    {"--trt-cache-only", &PlayOptions::trt_cache_only, true},
+    {"--no-fused-graphs", &PlayOptions::no_fused_graphs, true},
     {"--no-tfix-fused", &PlayOptions::temporal_fix_fused, false},
     {"--rife-warm", &PlayOptions::rife_warm, true},
     {"--rife-encode-all", &PlayOptions::rife_encode_all, true},
@@ -229,6 +257,12 @@ constexpr Flag kFlags[]{
     {"--scene-map", &PlayOptions::scene_map, true},  // le défaut, gardé pour les anciennes commandes
     {"--no-scene-map", &PlayOptions::scene_map, false},
     {"--nvof-roundtrip", &PlayOptions::nvof_roundtrip, true},
+    {"--scene-parallax", &PlayOptions::scene_parallax, true},
+    {"--trace-scene-layers", &PlayOptions::trace_scene_layers, true},
+    {"--grade-at-screen", &PlayOptions::grade_at_screen, true},
+    {"--snapshot-interpolated", &PlayOptions::snapshot_interpolated, true},
+    {"--snapshot-video-only", &PlayOptions::snapshot_video_only, true},
+    {"--snapshot-presented", &PlayOptions::snapshot_presented, true},
     {"--nvof-layer-guard", &PlayOptions::nvof_layer_guard, true},
     {"--skip-held", &PlayOptions::skip_held, true},
     {"--no-span-reuse", &PlayOptions::span_reuse, false},
@@ -377,6 +411,12 @@ std::expected<PlayOptions, Refusal> parse_play_options(std::span<const std::stri
           applied = motion(text, options);
         } else if (name == "--gmfss-budget") {
           applied = gmfss_budget(text, options);
+        } else if (name == "--scene-map-wait-us") {
+          const auto us = number<int>(text);
+          if (!us || *us < 0 || *us > kSceneWaitMaxUs)
+            return refuse(RefusalCode::FieldOutOfRange,
+                          std::format("{}: '{}' outside 0 to {} microseconds", name, text, kSceneWaitMaxUs));
+          options.scene_map_wait_us = *us;
         } else if (name == "--window") {
           applied = window(text, options);
         } else if (name == "--bench-level") {
@@ -428,6 +468,7 @@ std::expected<PlayOptions, Refusal> parse_play_options(std::span<const std::stri
           if (name == "--seconds") options.stop_after_us = *us;
           if (name == "--fullscreen-after") options.fullscreen_after_us = *us;
           if (name == "--snapshot-at") options.snapshot_at_us = *us;
+          if (name == "--snapshot-media-at") options.snapshot_media_at_us = *us;
           if (name == "--pause-at") options.pause_at_us = *us;
         }
         break;
@@ -439,6 +480,14 @@ std::expected<PlayOptions, Refusal> parse_play_options(std::span<const std::stri
   if (options.registration != Registration::None && !options.file.empty()) {
     return refuse(RefusalCode::OptionUnknown, "--register and --unregister take no video file");
   }
+  if (options.snapshot_presented) {
+    if (!options.snapshot)
+      return refuse(RefusalCode::OptionUnknown, "--snapshot-presented requires --snapshot=FILE");
+    options.snapshot_video_only = true;
+  }
+  if (options.rife_partitioned_graphs && (options.rife_native || options.no_fused_graphs))
+    return refuse(RefusalCode::OptionUnknown,
+                  "--rife-partitioned-graphs requires --no-rife-native, without --no-fused-graphs");
   return options;  // sans fichier : l'écran d'accueil (home_screen.h)
 }
 

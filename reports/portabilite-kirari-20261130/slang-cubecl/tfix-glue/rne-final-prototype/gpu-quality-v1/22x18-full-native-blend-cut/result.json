@@ -1,0 +1,14 @@
+{
+  "case": "22x18-full-native-blend-cut",
+  "exitcode": 0,
+  "output_sha256": "c47ac9c8110af89de5467ca202181f6f6b0591ce2fdb36a5340d4ac142623498",
+  "expected_sha256": "c47ac9c8110af89de5467ca202181f6f6b0591ce2fdb36a5340d4ac142623498",
+  "pass": true,
+  "exact": true,
+  "metrics": [
+    53028,
+    0,
+    0,
+    0
+  ]
+}

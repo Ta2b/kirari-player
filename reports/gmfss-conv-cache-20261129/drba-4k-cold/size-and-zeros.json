@@ -1,0 +1,16 @@
+[
+  {
+    "path": "/tmp/kirari-rife-verdict-v3.9Xrwaa/build/tests/unit/backend_tensorrt/engines/aji-v3-e62b396ceecee988c1378a0dfc6a2a26391f38a08ca1a08eb7427f42fa109071.engine",
+    "size": 681490028,
+    "zero_bytes": 670213073,
+    "zero_fraction": 0.9834525018170919,
+    "sha256": "fb47ecb4811126e98c64fa981b79f966396ef3f27d6001d7e01a916a64e7b2cd"
+  },
+  {
+    "path": "/tmp/kirari-stable-release-config.pESQBO/tests/unit/backend_tensorrt/engines/aji-v3-e62b396ceecee988c1378a0dfc6a2a26391f38a08ca1a08eb7427f42fa109071.engine",
+    "size": 681448932,
+    "zero_bytes": 670199305,
+    "zero_fraction": 0.9834916066755242,
+    "sha256": "d636488ed5873a630537cc38b30b3ed33e695b7ff1019c8af9f4539982b77aba"
+  }
+]

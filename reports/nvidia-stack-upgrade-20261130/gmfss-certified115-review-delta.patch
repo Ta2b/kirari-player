@@ -1,0 +1,114 @@
+--- a/src/prepare/gmfss_fusion_certified.h
++++ b/src/prepare/gmfss_fusion_certified.h
+@@ -10,6 +10,14 @@
+ inline constexpr std::string_view kCertifiedWheel115Sha =
+     "cb9bfff609c289d349c4782dedd16d38f4bb5417c444c62acba45ba80fb99268";
+ 
++inline bool certified_115_raw_identity(const TrtexecConfig& config) {
++  const auto& runtime = config.runtime;
++  return config.raw_vendor && runtime.major == 11 && runtime.minor == 5 && runtime.patch == 0 &&
++         runtime.headers_build == 63 && config.prebuilt_runtime_build == 63 && runtime.cuda_runtime == 13050 &&
++         config.prebuilt_builder_sha256 ==
++             "af9ed937b357eef04f7ce050f2a89cb8689ff407dc820ccb8653c5192b8ebb85";
++}
++
+ inline bool gmfss_fusion_requires_certified(const gpu::ModelSpec& model, const TrtexecConfig& config,
+                                             const gpu::ShapeSet& shapes) {
+ #if defined(__linux__) && defined(__x86_64__)
+@@ -19,11 +27,9 @@
+ #endif
+   const gpu::Shape exact{{1, 3, 576, 960}};
+   const auto& runtime = config.runtime;
+-  return qualified_os && config.raw_vendor && runtime.major == 11 && runtime.minor == 5 &&
+-         runtime.patch == 0 && runtime.headers_build == 63 && config.prebuilt_runtime_build == 63 &&
+-         runtime.cuda_runtime == 13050 &&
+-         config.prebuilt_builder_sha256 ==
+-             "af9ed937b357eef04f7ce050f2a89cb8689ff407dc820ccb8653c5192b8ebb85" &&
++  // Le périmètre de qualité ne dépend pas de la provenance : celle-ci doit être vérifiée ensuite,
++  // sans repli générique quand les octets de la pile 11.5 sont inconnus.
++  return qualified_os && runtime.major == 11 && runtime.minor == 5 &&
+          config.device.name == "NVIDIA GeForce RTX 4070 Ti" && config.device.sm_major == 8 &&
+          config.device.sm_minor == 9 && model.sha256 == kGmfssFusion1080T2Sha &&
+          model.precision == gpu::TensorType::F16 && !model.tuned && !config.hwc8_io && !config.hwc8_output &&
+--- a/src/gpu/cuda/backend/tensorrt_backend.cpp
++++ b/src/gpu/cuda/backend/tensorrt_backend.cpp
+@@ -512,8 +512,8 @@
+   auto config = trtexec_config(model.sha256);
+   const bool certified_gmfss = prepare::gmfss_fusion_requires_certified(model, config, shapes);
+   if (certified_gmfss) {
+-    if (!certified_runtime_wheel())
+-      return refuse(RefusalCode::ModelMismatch, "GMFSS 11.5 : runtime certifié absent");
++    if (!prepare::certified_115_raw_identity(config) || !certified_runtime_wheel())
++      return refuse(RefusalCode::ModelMismatch, "GMFSS 11.5 : pile certifiée absente");
+     config = prepare::gmfss_certified_config(std::move(config));
+   }
+   const auto load_checked =
+--- a/src/gpu/cuda/backend/tensorrt_gmfss_fused.cpp
++++ b/src/gpu/cuda/backend/tensorrt_gmfss_fused.cpp
+@@ -31,11 +31,14 @@
+ #if defined(__linux__)
+   // Le tar et la roue 11.5 b63 n'ont pas les mêmes octets. Le symbole lié désigne la bibliothèque réellement
+   // chargée ; un seul hachage complet à la première demande de cette recette, jamais dans la boucle vidéo.
+-  static const bool authentic = [] {
++  static const bool authentic = [this] {
+     Dl_info info{};
+     if (dladdr(reinterpret_cast<void*>(&getInferLibVersion), &info) == 0 || info.dli_fname == nullptr)
+       return false;
+     const auto sha = prepare::sha256_file(std::filesystem::path(info.dli_fname));
++    log(BackendLogLevel::Info,
++        std::format("TensorRT 11.5 : bibliothèque chargée {}, SHA-256 {}", info.dli_fname,
++                    sha ? *sha : "illisible"));
+     return sha && *sha == prepare::kCertifiedWheel115Sha;
+   }();
+   return authentic;
+@@ -161,8 +164,8 @@
+     auto config = trtexec_config(piece.sha256);
+     const bool certified = prepare::gmfss_fusion_requires_certified(piece, config, shapes);
+     if (certified) {
+-      if (!certified_runtime_wheel())
+-        return refuse(RefusalCode::ModelMismatch, "GMFSS 11.5 : runtime certifié absent");
++      if (!prepare::certified_115_raw_identity(config) || !certified_runtime_wheel())
++        return refuse(RefusalCode::ModelMismatch, "GMFSS 11.5 : pile certifiée absente");
+       config = prepare::gmfss_certified_config(std::move(config));
+     }
+     const prepare::EngineCheck check =
+--- a/tests/unit/prepare/builder_certified_test.cpp
++++ b/tests/unit/prepare/builder_certified_test.cpp
+@@ -34,6 +34,7 @@
+                                      .precision = kirari::gpu::TensorType::F16,
+                                      .tuned = false};
+   const auto shape = fixed(3, 576, 960);
++  CHECK(certified_115_raw_identity(config));
+ #if defined(__linux__) && defined(__x86_64__)
+   CHECK(gmfss_fusion_requires_certified(model, config, shape));
+ #else
+@@ -51,12 +52,27 @@
+   CHECK_FALSE(gmfss_fusion_requires_certified(model, bad, shape));
+   bad = config;
+   bad.runtime.cuda_runtime = 13040;
+-  CHECK_FALSE(gmfss_fusion_requires_certified(model, bad, shape));
++  CHECK_FALSE(certified_115_raw_identity(bad));
++  CHECK(gmfss_fusion_requires_certified(model, bad, shape) ==
++        gmfss_fusion_requires_certified(model, config, shape));
+   bad = config;
+   bad.prebuilt_runtime_build = 99;
+-  CHECK_FALSE(gmfss_fusion_requires_certified(model, bad, shape));
++  CHECK_FALSE(certified_115_raw_identity(bad));
++  CHECK(gmfss_fusion_requires_certified(model, bad, shape) ==
++        gmfss_fusion_requires_certified(model, config, shape));
+   bad = config;
+   bad.prebuilt_builder_sha256[0] = '0';
++  CHECK_FALSE(certified_115_raw_identity(bad));
++  CHECK(gmfss_fusion_requires_certified(model, bad, shape) ==
++        gmfss_fusion_requires_certified(model, config, shape));
++  bad = config;
++  bad.raw_vendor = false;
++  CHECK_FALSE(certified_115_raw_identity(bad));
++  CHECK(gmfss_fusion_requires_certified(model, bad, shape) ==
++        gmfss_fusion_requires_certified(model, config, shape));
++  bad = config;
++  bad.runtime.minor = 3;
++  CHECK_FALSE(certified_115_raw_identity(bad));
+   CHECK_FALSE(gmfss_fusion_requires_certified(model, bad, shape));
+   bad = config;
+   bad.hwc8_output = true;

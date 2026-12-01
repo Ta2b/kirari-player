@@ -1,0 +1,5 @@
+device	NVIDIA GeForce RTX 4070 Ti
+launches	3
+resident_bytes	1570944
+staging_bytes	1570936
+exact	292352	bad_codes	0

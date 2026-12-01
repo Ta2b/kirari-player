@@ -1,0 +1,2 @@
+name, driver_version, temperature.gpu, clocks.current.graphics [MHz], clocks.current.memory [MHz], power.draw [W], memory.used [MiB]
+NVIDIA GeForce RTX 4070 Ti, 620.70.06, 38.46, 225 MHz, 5001 MHz, 26.08 W, 3582 MiB

@@ -1,0 +1,19 @@
+{
+  "phase": "ring-nia",
+  "completed": true,
+  "prepare_sha256": "1985e2635ef64ef9913b8a6b6df8448c6e06f99b531d8585292db8e86ba98955",
+  "exit_code": 0,
+  "assertions": 57,
+  "rings": {
+    "1": {
+      "bit_exact": true,
+      "rgba16_sha256": "816cf3d96e090ca3d1ae734607e3a0da9600b1120adac5e14dcc450bea8f1764",
+      "bytes": 16588800
+    },
+    "2": {
+      "bit_exact": true,
+      "rgba16_sha256": "dfe5fe95357271099defacae5fa06dd55fc1126a00cf5e2e27ffddc0d0d7f962",
+      "bytes": 66355200
+    }
+  }
+}

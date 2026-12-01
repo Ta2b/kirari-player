@@ -1,0 +1,13 @@
+etape	mesures	total_ms	mediane_ms	p95_ms
+TemporalFix fusionné encodeur 1920×1080	166	21.692	0.128	0.153
+TemporalFix fusionné fenêtre 1920×1080	160	392.602	2.316	2.907
+entrée de RIFE	132	32.182	0.153	0.634
+ingestion	166	18.038	0.081	0.301
+mesures de la paire	170	6.729	0.037	0.066
+moteur RIFE fusionné 1920×1088	132	344.166	2.516	3.443
+moteur SPAN FP16 natif 3×1080×1920	143	1389.724	9.581	11.101
+warp et mélange	756	1203.229	1.377	2.630
+écriture du ring	157	46.435	0.293	0.342
+rôle agrandissement	469	1805.141	2.305	10.336
+rôle interpolation	132	344.431	2.518	3.445
+rôle mesure	158	3.690	0.020	0.031

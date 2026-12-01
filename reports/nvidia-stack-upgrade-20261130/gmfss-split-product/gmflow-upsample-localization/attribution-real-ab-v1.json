@@ -1,0 +1,352 @@
+{
+  "scope": "exact stock 11.5 binding identity required; teacher forced CPU not a new model",
+  "case": "real-ab",
+  "source_sha256": "d69a40b565a3bf7041523f045ddc6b53cac724228a68b51211b4a4e2104cef6a",
+  "stock_identity": {
+    "/metricnet/Concat_30_output_0": {
+      "captured_sha256": "bce8adea1f937c94e5932eb627847bab98da5ee6312b5fffcbee56c066eab1cc",
+      "expected_sha256": "bce8adea1f937c94e5932eb627847bab98da5ee6312b5fffcbee56c066eab1cc"
+    },
+    "/Div_1_output_0": {
+      "captured_sha256": "20843745c89d3bed65f10c1bac24ef074895f01f518621775dca6330c6fce319",
+      "expected_sha256": "20843745c89d3bed65f10c1bac24ef074895f01f518621775dca6330c6fce319"
+    },
+    "/Mul_2_output_0": {
+      "captured_sha256": "58232edd09695e5986145e19d984250187e29ead831d422aeb90bba31752bb02",
+      "expected_sha256": "58232edd09695e5986145e19d984250187e29ead831d422aeb90bba31752bb02"
+    },
+    "/Mul_3_output_0": {
+      "captured_sha256": "fa0e758ad06611c6ca789245507932826e06ce10b8487401b45df28a3a757644",
+      "expected_sha256": "fa0e758ad06611c6ca789245507932826e06ce10b8487401b45df28a3a757644"
+    },
+    "/Div_2_output_0": {
+      "captured_sha256": "f49dd92464d70a752588f06e096ab3bc20af53404aad75a1e2e87175ae778700",
+      "expected_sha256": "f49dd92464d70a752588f06e096ab3bc20af53404aad75a1e2e87175ae778700"
+    },
+    "/Mul_4_output_0": {
+      "captured_sha256": "8a563ba0e4f7efd88c0472299557c141d1d15887e1b6dd1c35a57ec84663eaf3",
+      "expected_sha256": "8a563ba0e4f7efd88c0472299557c141d1d15887e1b6dd1c35a57ec84663eaf3"
+    },
+    "/Mul_5_output_0": {
+      "captured_sha256": "4a2cf7581477288ad2ae0e05303fc7f93dc9b398b7bcd43e26a3e6c3c2201b79",
+      "expected_sha256": "4a2cf7581477288ad2ae0e05303fc7f93dc9b398b7bcd43e26a3e6c3c2201b79"
+    },
+    "half0": {
+      "captured_sha256": "60e4e4b622461db3def5318e88309cddee419c46b83578d2a4f19ee49f659e13",
+      "expected_sha256": "60e4e4b622461db3def5318e88309cddee419c46b83578d2a4f19ee49f659e13"
+    },
+    "half1": {
+      "captured_sha256": "311748e6d8e0abf99e968302f02f9bf8e38bf2e562e95a519986b1beb5e8aa63",
+      "expected_sha256": "311748e6d8e0abf99e968302f02f9bf8e38bf2e562e95a519986b1beb5e8aa63"
+    }
+  },
+  "input_identical": true,
+  "stock_all_bindings_identical": true,
+  "indexed_callbacks": {
+    "/flownet/feature_flow_attn_1/Transpose_6_output_0": {
+      "callbacks": [
+        {
+          "file": "0000__flownet_feature_flow_attn_1_Transpose_6_output_0.raw",
+          "bytes": 69120,
+          "sha256": "22387ccff4a680ccab34f4a93d535efbef263034d12b7ccd62a8ba0aa069a12c"
+        },
+        {
+          "file": "0002__flownet_feature_flow_attn_1_Transpose_6_output_0.raw",
+          "bytes": 69120,
+          "sha256": "22387ccff4a680ccab34f4a93d535efbef263034d12b7ccd62a8ba0aa069a12c"
+        },
+        {
+          "file": "0004__flownet_feature_flow_attn_1_Transpose_6_output_0.raw",
+          "bytes": 69120,
+          "sha256": "22387ccff4a680ccab34f4a93d535efbef263034d12b7ccd62a8ba0aa069a12c"
+        }
+      ],
+      "shared_sha256": "22387ccff4a680ccab34f4a93d535efbef263034d12b7ccd62a8ba0aa069a12c"
+    },
+    "/flownet/upsampler/upsampler.2/Conv_output_0": {
+      "callbacks": [
+        {
+          "file": "0001__flownet_upsampler_upsampler.2_Conv_output_0.raw",
+          "bytes": 4976640,
+          "sha256": "116149f1884be0430ef0a56f4c31428ea59bd9edfb8312485a71a837890aff63"
+        },
+        {
+          "file": "0003__flownet_upsampler_upsampler.2_Conv_output_0.raw",
+          "bytes": 4976640,
+          "sha256": "116149f1884be0430ef0a56f4c31428ea59bd9edfb8312485a71a837890aff63"
+        },
+        {
+          "file": "0005__flownet_upsampler_upsampler.2_Conv_output_0.raw",
+          "bytes": 4976640,
+          "sha256": "116149f1884be0430ef0a56f4c31428ea59bd9edfb8312485a71a837890aff63"
+        }
+      ],
+      "shared_sha256": "116149f1884be0430ef0a56f4c31428ea59bd9edfb8312485a71a837890aff63"
+    }
+  },
+  "combos": {
+    "oracle-oracle": {
+      "flow_metrics": {
+        "/Div_1_output_0": {
+          "nonfinite": 0,
+          "psnr_db": 300.0,
+          "max_abs": 0.0,
+          "p99_abs": 0.0,
+          "peak": 1.0,
+          "channels": [
+            {
+              "psnr_db": 300.0,
+              "max_abs": 0.0,
+              "p99_abs": 0.0,
+              "peak": 1.0
+            },
+            {
+              "psnr_db": 300.0,
+              "max_abs": 0.0,
+              "p99_abs": 0.0,
+              "peak": 1.0
+            }
+          ]
+        },
+        "/Div_2_output_0": {
+          "nonfinite": 0,
+          "psnr_db": 300.0,
+          "max_abs": 0.0,
+          "p99_abs": 0.0,
+          "peak": 1.0,
+          "channels": [
+            {
+              "psnr_db": 300.0,
+              "max_abs": 0.0,
+              "p99_abs": 0.0,
+              "peak": 1.0
+            },
+            {
+              "psnr_db": 300.0,
+              "max_abs": 0.0,
+              "p99_abs": 0.0,
+              "peak": 1.0
+            }
+          ]
+        }
+      },
+      "mask_flips": [
+        0,
+        0
+      ],
+      "flow_and_mask_subset_admitted": true,
+      "bit_identical_to_archived": true
+    },
+    "stock-flow-oracle-logits": {
+      "flow_metrics": {
+        "/Div_1_output_0": {
+          "nonfinite": 0,
+          "psnr_db": 24.130822244340386,
+          "max_abs": 0.3615510370582342,
+          "p99_abs": 0.19567830275744208,
+          "peak": 1.0,
+          "channels": [
+            {
+              "psnr_db": 22.59626381623196,
+              "max_abs": 0.3615510370582342,
+              "p99_abs": 0.2191561191284564,
+              "peak": 1.0
+            },
+            {
+              "psnr_db": 26.525259078227094,
+              "max_abs": 0.2413835683837533,
+              "p99_abs": 0.1338409650558606,
+              "peak": 1.0
+            }
+          ]
+        },
+        "/Div_2_output_0": {
+          "nonfinite": 0,
+          "psnr_db": 24.041171039951934,
+          "max_abs": 0.3127683252096176,
+          "p99_abs": 0.20144721660763037,
+          "peak": 1.0,
+          "channels": [
+            {
+              "psnr_db": 22.269218641771342,
+              "max_abs": 0.3127683252096176,
+              "p99_abs": 0.22573257496231242,
+              "peak": 1.0
+            },
+            {
+              "psnr_db": 27.084759804634384,
+              "max_abs": 0.195912929775659,
+              "p99_abs": 0.11954976669512696,
+              "peak": 1.0
+            }
+          ]
+        }
+      },
+      "mask_flips": [
+        4188,
+        4190
+      ],
+      "flow_and_mask_subset_admitted": false
+    },
+    "oracle-flow-stock-logits": {
+      "flow_metrics": {
+        "/Div_1_output_0": {
+          "nonfinite": 0,
+          "psnr_db": 93.5797098422975,
+          "max_abs": 0.00035965070128440857,
+          "p99_abs": 7.904547266662136e-05,
+          "peak": 1.0,
+          "channels": [
+            {
+              "psnr_db": 94.13094030017398,
+              "max_abs": 0.000295842532068491,
+              "p99_abs": 7.165679940953867e-05,
+              "peak": 1.0
+            },
+            {
+              "psnr_db": 93.0906300592114,
+              "max_abs": 0.00035965070128440857,
+              "p99_abs": 8.612016215920454e-05,
+              "peak": 1.0
+            }
+          ]
+        },
+        "/Div_2_output_0": {
+          "nonfinite": 0,
+          "psnr_db": 92.37767689702551,
+          "max_abs": 0.00037990789860486984,
+          "p99_abs": 9.293836541473871e-05,
+          "peak": 1.0,
+          "channels": [
+            {
+              "psnr_db": 91.99456521525867,
+              "max_abs": 0.00037990789860486984,
+              "p99_abs": 9.364124387502737e-05,
+              "peak": 1.0
+            },
+            {
+              "psnr_db": 92.7978833485868,
+              "max_abs": 0.00032053515315055847,
+              "p99_abs": 9.241907857358465e-05,
+              "peak": 1.0
+            }
+          ]
+        }
+      },
+      "mask_flips": [
+        0,
+        0
+      ],
+      "flow_and_mask_subset_admitted": true
+    },
+    "stock-stock": {
+      "flow_metrics": {
+        "/Div_1_output_0": {
+          "nonfinite": 0,
+          "psnr_db": 24.130931359012344,
+          "max_abs": 0.36108758114278316,
+          "p99_abs": 0.19557019226369463,
+          "peak": 1.0,
+          "channels": [
+            {
+              "psnr_db": 22.596784706482133,
+              "max_abs": 0.36108758114278316,
+              "p99_abs": 0.21894471647217897,
+              "peak": 1.0
+            },
+            {
+              "psnr_db": 26.524350800115872,
+              "max_abs": 0.24143762979656458,
+              "p99_abs": 0.13375823198817682,
+              "peak": 1.0
+            }
+          ]
+        },
+        "/Div_2_output_0": {
+          "nonfinite": 0,
+          "psnr_db": 24.044269224207213,
+          "max_abs": 0.3124566227197647,
+          "p99_abs": 0.2011972164455802,
+          "peak": 1.0,
+          "channels": [
+            {
+              "psnr_db": 22.27220050087896,
+              "max_abs": 0.3124566227197647,
+              "p99_abs": 0.22564824978937412,
+              "peak": 1.0
+            },
+            {
+              "psnr_db": 27.088210563612897,
+              "max_abs": 0.19571811199421063,
+              "p99_abs": 0.11950468701310497,
+              "peak": 1.0
+            }
+          ]
+        }
+      },
+      "mask_flips": [
+        4163,
+        4171
+      ],
+      "flow_and_mask_subset_admitted": false
+    },
+    "actual_stock": {
+      "flow_metrics": {
+        "/Div_1_output_0": {
+          "nonfinite": 0,
+          "psnr_db": 24.130896549325158,
+          "max_abs": 0.36114259622991085,
+          "p99_abs": 0.19558018378920689,
+          "peak": 1.0,
+          "channels": [
+            {
+              "psnr_db": 22.59675222183486,
+              "max_abs": 0.36114259622991085,
+              "p99_abs": 0.21896365809254356,
+              "peak": 1.0
+            },
+            {
+              "psnr_db": 26.524310246796542,
+              "max_abs": 0.24142421875149012,
+              "p99_abs": 0.1337714472343215,
+              "peak": 1.0
+            }
+          ]
+        },
+        "/Div_2_output_0": {
+          "nonfinite": 0,
+          "psnr_db": 24.044253236666634,
+          "max_abs": 0.31247033178806305,
+          "p99_abs": 0.2012040584872016,
+          "peak": 1.0,
+          "channels": [
+            {
+              "psnr_db": 22.27219199327967,
+              "max_abs": 0.31247033178806305,
+              "p99_abs": 0.22566651416011183,
+              "peak": 1.0
+            },
+            {
+              "psnr_db": 27.088171903662264,
+              "max_abs": 0.19567680597538128,
+              "p99_abs": 0.11950280811870496,
+              "peak": 1.0
+            }
+          ]
+        }
+      },
+      "mask_flips": [
+        4164,
+        4171
+      ],
+      "flow_and_mask_subset_admitted": false,
+      "mask_flips_binding": [
+        4154,
+        4163
+      ],
+      "flow_and_mask_binding_admitted": false
+    }
+  },
+  "stop_low_cost_head": true,
+  "interpretation": "Fail ideal logits with stock preflow -> head-only cannot qualify faithful path; stop. If stock-stock FP32 tail passes subset, tail precision is candidate, never promotion."
+}

@@ -7,6 +7,7 @@
 #include "core/utf8_path.h"
 #include "gpu/cuda/backend/cuda_status.h"
 #include "gpu/cuda/backend/drba_fused_kernels.h"
+#include "gpu/cuda/backend/fused_trial_guard.h"
 
 namespace kirari::gpu::cuda {
 namespace {
@@ -18,6 +19,7 @@ constexpr int kLastBlock = kernels::kDrbaFusedBlocks - 1;
 }  // namespace
 
 DrbaFusedEngine::~DrbaFusedEngine() {
+  static_cast<void>(graphs_.clear_and_drain());  // avant région, poids des réseaux et contextes directs
   if (zone_) zone_->drop_region(this);  // sa région ne repousse plus celles des autres moteurs fusionnés
 }
 
@@ -114,8 +116,8 @@ std::expected<void, Refusal> DrbaFusedEngine::check_loaded(const std::shared_ptr
                                                            std::span<const RifeNativeConv> native_tail) {
   const int h = height_;
   const int w = width_;
-  // Une paire de zéros trois fois par toute la chaîne, sur un flux à part : exécution à froid, capture,
-  // rejeu.
+  // Une paire de zéros quatre fois par toute la chaîne, sur un flux à part : direct, warm, capture et
+  // rejeu si admis.
   const std::size_t in_bytes = std::size_t{kernels::kDrbaFusedInputPlanes} * static_cast<std::size_t>(h) *
                                static_cast<std::size_t>(w) * 2U;
   // Cinq plans : l'image (trois) pour la variante image, le flot (quatre) et le masque (un) pour la variante
@@ -127,10 +129,11 @@ std::expected<void, Refusal> DrbaFusedEngine::check_loaded(const std::shared_ptr
   void*& scratch_input12 = scratch.buffers[1];
   void*& scratch_output = scratch.buffers[2];
   const auto failed = [](cudaError_t error, const char* step) {
-    static_cast<void>(cudaGetLastError());
-    return refuse(
-        RefusalCode::VendorCallFailed,
-        std::format("DistilDRBA fusionné : essai au chargement ({}) : {}", step, cudaGetErrorString(error)));
+    const auto operation = std::format("DistilDRBA fusionné : essai au chargement ({})", step);
+    if (sticky(error)) return std::unexpected(cuda_refusal(error, operation));
+    if (const auto lost = clear_error(); lost != cudaSuccess)
+      return std::unexpected(lost_refusal(lost, operation));
+    return std::unexpected(cuda_refusal(error, operation));
   };
   for (void** buffer : {&scratch_input01, &scratch_input12}) {
     if (cudaError_t e = cudaMalloc(buffer, in_bytes); e != cudaSuccess) return failed(e, "cudaMalloc");
@@ -142,43 +145,47 @@ std::expected<void, Refusal> DrbaFusedEngine::check_loaded(const std::shared_ptr
     return failed(e, "cudaMemset");
   if (cudaError_t e = cudaStreamCreateWithFlags(&scratch.stream, cudaStreamNonBlocking); e != cudaSuccess)
     return failed(e, "cudaStreamCreate");
-  // L'essai écrit dans la zone d'activation partagée de la voie, sur un flux à lui : le travail encore
-  // en vol sur les voies (SPAN, un autre moteur) finit avant (A03-05). enqueue déclare ce qu'il y écrit :
-  // un autre moteur qui y gardait ses tampons les refait.
-  if (cudaError_t e = cudaDeviceSynchronize(); e != cudaSuccess) return failed(e, "cudaDeviceSynchronize");
-  if (packed_tail_ && !native_tail.empty()) {
-    auto trial = try_native_tail(scratch.stream, shared, native_tail);
-    if (!trial && trial.error().code == RefusalCode::DeviceLost)
-      return std::unexpected(std::move(trial.error()));
-    tail_notice_ = trial ? std::move(*trial) : std::move(trial.error().detail);
-  }
-  const auto out = reinterpret_cast<std::uintptr_t>(scratch_output);
-  const Tensor inputs[]{fused_tensor(reinterpret_cast<std::uintptr_t>(scratch_input01), 0,
-                                     kernels::kDrbaFusedInputPlanes, h, w),
-                        fused_tensor(reinterpret_cast<std::uintptr_t>(scratch_input12), 0,
-                                     kernels::kDrbaFusedInputPlanes, h, w)};
-  const Tensor image[]{fused_tensor(out, 0, 3, h, w)};
-  const Tensor motion[]{fused_tensor(out, 0, 4, h, w), fused_tensor(out + 4U * plane_bytes, 0, 1, h, w)};
-  // Les deux variantes, chacune exécutée, capturée et rejouée (C03-06) : l'appelant choisit la sienne à
-  // chaque appel (le warp après SPAN prend le flot et le masque), un noyau qui ne tourne pas se voit ici.
-  for (const std::span<const Tensor> outputs :
-       {std::span<const Tensor>(image), std::span<const Tensor>(motion)}) {
-    for (int pass = 0; pass < 3; ++pass) {
-      if (auto ok = enqueue(scratch.stream, shared, inputs, outputs); !ok)
-        return std::unexpected(std::move(ok.error()));
-      if (cudaError_t e = cudaStreamSynchronize(scratch.stream); e != cudaSuccess)
-        return failed(e, "exécution");
+  const std::array motors{encode_.get(), blocks_[0].get(), blocks_[1].get(), blocks_[2].get()};
+  static_assert(kernels::kDrbaFusedBlocks == 3);
+  fused_trial::Guard guard(graphs_, motors, scratch.stream, trial_failure_,
+                           "fin d'un sous-moteur DistilDRBA");
+  auto checked = [&]() -> std::expected<void, Refusal> {
+    // L'essai écrit dans la zone d'activation partagée de la voie, sur un flux à lui : le travail encore
+    // en vol sur les voies (SPAN, un autre moteur) finit avant (A03-05). enqueue déclare ce qu'il y écrit :
+    // un autre moteur qui y gardait ses tampons les refait.
+    if (cudaError_t e = cudaDeviceSynchronize(); e != cudaSuccess) return failed(e, "cudaDeviceSynchronize");
+    if (packed_tail_ && !native_tail.empty()) {
+      auto trial = try_native_tail(scratch.stream, shared, native_tail);
+      if (!trial && !fused_trial::may_fallback(trial.error().code, !trial_failure_))
+        return std::unexpected(std::move(trial.error()));
+      tail_notice_ = trial ? std::move(*trial) : std::move(trial.error().detail);
     }
-  }
-  // Une capture refusée pendant l'essai laisse la chaîne tourner sans graphe : ce n'est pas un refus. Les
-  // graphes de l'essai, sur des adresses qui disparaissent, ne servent plus ; les séries d'échecs repartent
-  // de zéro, et sa notice part avec eux. Ce que l'essai a gardé dans la zone (D6) désignait ses tampons,
-  // libérés au retour : une paire de la chaîne allouée à la même adresse ne doit pas le reprendre.
-  graphs_.clear();
+    const auto out = reinterpret_cast<std::uintptr_t>(scratch_output);
+    const Tensor inputs[]{fused_tensor(reinterpret_cast<std::uintptr_t>(scratch_input01), 0,
+                                       kernels::kDrbaFusedInputPlanes, h, w),
+                          fused_tensor(reinterpret_cast<std::uintptr_t>(scratch_input12), 0,
+                                       kernels::kDrbaFusedInputPlanes, h, w)};
+    const Tensor image[]{fused_tensor(out, 0, 3, h, w)};
+    const Tensor motion[]{fused_tensor(out, 0, 4, h, w), fused_tensor(out + 4U * plane_bytes, 0, 1, h, w)};
+    // Les deux variantes, chacune exécutée, capturée et rejouée (C03-06) : l'appelant choisit la sienne à
+    // chaque appel (le warp après SPAN prend le flot et le masque), un noyau qui ne tourne pas se voit ici.
+    for (const std::span<const Tensor> outputs :
+         {std::span<const Tensor>(image), std::span<const Tensor>(motion)}) {
+      for (int pass = 0; pass < 4; ++pass) {
+        if (auto ok = enqueue(scratch.stream, shared, inputs, outputs); !ok)
+          return std::unexpected(std::move(ok.error()));
+        if (cudaError_t e = cudaStreamSynchronize(scratch.stream); e != cudaSuccess)
+          return failed(e, "exécution");
+      }
+    }
+    return {};
+  }();
+  // Les graphes d'essai, leurs E/S et tout contexte direct sur ce flux disparaissent avant Scratch.
+  auto drained = guard.finish();
   static_cast<void>(graphs_.take_notice());
   kept_.reset();
   times_only_next_ = false;
-  return {};
+  return fused_trial::finish_outcome(std::move(checked), std::move(drained));
 }
 
 std::size_t DrbaFusedEngine::scratch_offset_for(SharedActivations& zone) {
@@ -200,15 +207,15 @@ std::expected<void, Refusal> DrbaFusedEngine::follow_zone(const std::shared_ptr<
 
 std::expected<void, Refusal> DrbaFusedEngine::use_zone(const std::shared_ptr<SharedActivations>& zone) {
   const auto needed = static_cast<std::int64_t>(scratch_offset_ + layout_.bytes);
+  if (auto ok = graphs_.clear(); !ok) return ok;
   if (auto ok = zone->reserve(needed); !ok) return ok;
   if (zone_ && zone_ != zone) zone_->drop_region(this);  // la région suit le moteur dans sa nouvelle zone
   zone_ = zone;
   zone_generation_ = zone->generation();
-  graphs_.clear();  // les graphes capturés l'étaient sur une autre adresse
   return {};
 }
 
-std::expected<void, Refusal> DrbaFusedEngine::run(cudaStream_t stream,
+std::expected<void, Refusal> DrbaFusedEngine::run(Dispatch& dispatch, cudaStream_t stream,
                                                   const std::shared_ptr<SharedActivations>& arena,
                                                   std::span<const Tensor> inputs,
                                                   std::span<const Tensor> outputs, bool times_only,
@@ -246,7 +253,9 @@ std::expected<void, Refusal> DrbaFusedEngine::run(cudaStream_t stream,
     const Tensor images = fused_tensor(at(layout_.x[2]), 0, 3, h / t, w / t, 3);
     const Tensor encoded = fused_tensor(at(layout_.x[2]), kernels::kDrbaFusedImagePlanes * enc_plane * 2U,
                                         kernels::kDrbaFusedEncodeChannels, h / t, w / t, 3);
-    if (auto ok = encode_->enqueue_plain(stream, arena, std::span(&images, 1), std::span(&encoded, 1)); !ok)
+    if (auto ok =
+            encode_->dispatch_call(dispatch, stream, arena, std::span(&images, 1), std::span(&encoded, 1));
+        !ok)
       return ok;
     if (auto ok = cuda_check(launch_drba_post({.enc_height = h / t,
                                                .enc_width = w / t,
@@ -279,7 +288,8 @@ std::expected<void, Refusal> DrbaFusedEngine::run(cudaStream_t stream,
     const auto in = packed_tail_ && b == kLastBlock ? packed_x_ : layout_.x[i];
     const Tensor block_in = fused_tensor(at(in), 0, x.channels, x.height, x.width);
     const Tensor block_out = fused_tensor(at(layout_.y[i]), 0, y.channels, y.height, y.width);
-    if (auto ok = blocks_[i]->enqueue_plain(stream, arena, std::span(&block_in, 1), std::span(&block_out, 1));
+    if (auto ok = blocks_[i]->dispatch_call(dispatch, stream, arena, std::span(&block_in, 1),
+                                            std::span(&block_out, 1));
         !ok)
       return ok;
     if (b + 1 < kernels::kDrbaFusedBlocks) {
@@ -326,6 +336,8 @@ std::expected<void, Refusal> DrbaFusedEngine::enqueue(cudaStream_t stream,
   // L'annonce ne vaut que pour cet appel, refusé ou non (C03-05) : un refus de forme ne la laisse pas à la
   // paire suivante, qui réécrit les mêmes tampons.
   const bool announced = std::exchange(times_only_next_, false);
+  if (trial_failure_) return std::unexpected(*trial_failure_);
+  if (!arena) return refuse(RefusalCode::GraphInvalid, "DistilDRBA fusionné : zone d'activation absente");
   if (inputs.size() != 2 || (outputs.size() != 1 && outputs.size() != 2))
     return refuse(RefusalCode::ShapeInvalid,
                   "DistilDRBA fusionné : nombre d'entrées ou de sorties différent du moteur");
@@ -359,6 +371,7 @@ std::expected<void, Refusal> DrbaFusedEngine::enqueue(cudaStream_t stream,
                           kept_->generation == arena->generation() && kept_->offset == scratch_offset_ &&
                           kept_->pair01 == pair01 && kept_->pair12 == pair12;
   kept_.reset();
+  arena->used(this, own_activation_);  // les activations, même lorsque le graphe ne rappelle pas run
   auto queued = enqueue_chain(stream, arena, inputs, outputs, times_only, scalar_time);
   // Ses tampons, au-dessus des activations de ses morceaux (qui se sont déclarés).
   arena->wrote(this, static_cast<std::int64_t>(scratch_offset_),
@@ -381,15 +394,17 @@ std::expected<void, Refusal> DrbaFusedEngine::enqueue_chain(cudaStream_t stream,
                                                             std::span<const Tensor> outputs, bool times_only,
                                                             bool scalar_time) {
   const bool motion = outputs.size() == 2;
-  const FusedGraphs::Key key{inputs[0].handle + inputs[0].offset,
-                             inputs[1].handle + inputs[1].offset,
-                             outputs[0].handle + outputs[0].offset,
-                             motion ? outputs[1].handle + outputs[1].offset : 0,
-                             reinterpret_cast<std::uintptr_t>(arena->data()),
-                             static_cast<std::uintptr_t>(arena->generation()),
-                             (times_only ? 1U : 0U) | (scalar_time ? 2U : 0U)};
-  return graphs_.launch(stream, key,
-                        [&] { return run(stream, arena, inputs, outputs, times_only, scalar_time); });
+  const FusedCapturedGraphs::Key key{
+      .values = {inputs[0].handle + inputs[0].offset, inputs[1].handle + inputs[1].offset,
+                 outputs[0].handle + outputs[0].offset, motion ? outputs[1].handle + outputs[1].offset : 0,
+                 reinterpret_cast<std::uintptr_t>(arena->data()),
+                 static_cast<std::uintptr_t>(arena->generation()),
+                 (times_only ? 1U : 0U) | (scalar_time ? 2U : 0U)},
+      .scratch_offset = scratch_offset_,
+      .route_extra = (packed_tail_ ? 1U : 0U) | (tail_ ? 2U : 0U) | (shared_finish_ ? 4U : 0U)};
+  return graphs_.launch(stream, arena, key, [&](Dispatch& dispatch) {
+    return run(dispatch, stream, arena, inputs, outputs, times_only, scalar_time);
+  });
 }
 
 }  // namespace kirari::gpu::cuda

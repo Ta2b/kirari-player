@@ -1,0 +1,2 @@
+
+LLVM ERROR: Inline assembly instructions require the following SPIR-V extension: SPV_INTEL_inline_assembly

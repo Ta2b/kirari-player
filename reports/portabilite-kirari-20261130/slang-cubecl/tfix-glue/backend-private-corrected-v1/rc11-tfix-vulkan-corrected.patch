@@ -1,0 +1,1573 @@
+--- a/src/app/play/chain_temporal.cpp
++++ b/src/app/play/chain_temporal.cpp
+@@ -24,6 +24,7 @@
+ #include "app/play/temporal_fix_model.h"
+ #include "core/log.h"
+ #include "core/utf8_path.h"
++#include "gpu/tfix_vulkan_trials.h"
+ #include "kernels/spec/tfix_fused.h"
+ #include "prepare/tfix_split.h"
+ 
+@@ -183,7 +184,8 @@
+   const TemporalFix fix = settings.temporal_fix;
+   if (fix == TemporalFix::Off) return true;
+   const auto log = log_channel("app");
+-  if (c.backend_name != "tensorrt") {
++  const bool vk_private = c.backend_name == "vulkan" && (init.trials & gpu::kTrialTfixVulkanPrivate) != 0;
++  if (c.backend_name != "tensorrt" && !vk_private) {
+     log->info(
+         "stabilisation temporelle : le moteur {} ne la fait pas tourner (TensorRT seulement), lecture "
+         "sans elle",
+@@ -221,6 +223,16 @@
+   }
+   // --no-tfix-cache : le graphe en un morceau, sans cache de l'encodeur (le retour en arrière).
+   const bool whole = c.temporal_fix_whole;
++  if (vk_private &&
++      (fix != TemporalFix::Light || whole || !half || c.work.width != 1920 || c.work.height != 1080)) {
++    log->info("TemporalFix Vulkan privé : demi-1080p avec cache uniquement, lecture sans elle");
++    return true;
++  }
++  if (vk_private && p.stages &&
++      p.stages->find_inner(tfix_vk_runtime_key(library, c.work.width, c.work.height))) {
++    log->info("TemporalFix Vulkan privé refusé plus tôt en lecture : lecture sans lui, SPAN inchangé");
++    return true;
++  }
+   // La version fusionnée a sa propre clé : son refus retenu laisse le graphe à cache essayer.
+   const std::string fused_key =
+       inner_key(settings.temporal_fix_full ? "temporal-fix-fused-full" : "temporal-fix-fused", library,
+@@ -239,6 +251,7 @@
+     case FusedLoad::Declined:
+       break;
+   }
++  if (vk_private) return true;  // pas de graphe Vulkan entier non qualifié après un refus
+   return load_graph(p, init, c, *found, fix, half, whole, refused);
+ }
+ 
+--- a/src/app/play/links.h
++++ b/src/app/play/links.h
+@@ -52,11 +52,13 @@
+ inline constexpr std::string_view kSpanRefusalKey = "stage.span";
+ inline constexpr std::string_view kMotionRefusalKey = "stage.motion";
+ inline constexpr std::string_view kRingRefusalKey = "stage.ring";
++inline constexpr std::string_view kTfixVulkanRefusalKey = "stage.tfix-vk-private";
+ // La clé fatale d'un refus de l'étage gpu, qui garde l'étage nommé : « stage.fatal », «
+ // stage.fatal|stage.span ».
+ inline std::string fatal_stage_key(std::string_view blamed) {
+   std::string key(kFatalStageKey);
+-  if (blamed == kSpanRefusalKey || blamed == kMotionRefusalKey) (key += '|') += blamed;
++  if (blamed == kSpanRefusalKey || blamed == kMotionRefusalKey || blamed == kTfixVulkanRefusalKey)
++    (key += '|') += blamed;
+   return key;
+ }
+ inline bool is_fatal_stage_key(std::string_view key) {
+@@ -67,7 +69,9 @@
+ // aucun.
+ inline std::string_view blamed_stage_key(std::string_view key) {
+   if (is_fatal_stage_key(key)) key.remove_prefix(std::min(key.size(), kFatalStageKey.size() + 1));
+-  if (key == kSpanRefusalKey || key == kMotionRefusalKey || key == kRingRefusalKey) return key;
++  if (key == kSpanRefusalKey || key == kMotionRefusalKey || key == kRingRefusalKey ||
++      key == kTfixVulkanRefusalKey)
++    return key;
+   return {};
+ }
+ // Le refus d'un réseau, avec l'étage qui l'a rendu (une clé déjà posée reste).
+--- a/src/app/play/player_run.cpp
++++ b/src/app/play/player_run.cpp
+@@ -140,6 +140,17 @@
+ // B31-02 : l'étage que ce refus retire pour la réouverture (stage_fallback.h, retreat_stage) ; rien pour le
+ // banc, qui mesure la chaîne demandée ou rien.
+ std::optional<ChainStage> retreat(Player& p, const ChainEngines& c, const Refusal& refusal) {
++  if (blamed_stage_key(refusal.key) == kTfixVulkanRefusalKey) {
++    auto* memory = p.options.bench_out ? nullptr : p.stages;
++    if (c.backend_name == "vulkan" && c.temporal_fix &&
++        remember_tfix_vk_runtime(memory, refusal, library_name(p), c.work.width, c.work.height)) {
++      log_channel("app")->warn("TemporalFix Vulkan privé refusé en lecture ({}) : réouverture sans lui",
++                               refusal.detail);
++      // Le retour n'est utilisé que comme signal de réouverture. Aucun refus SPAN n'est enregistré.
++      return ChainStage::Upscale;
++    }
++    return std::nullopt;
++  }
+   return retreat_stage(p.options.bench_out ? nullptr : p.stages, refusal, c.played, c.interpolates(),
+                        c.engine != nullptr, p.video.width, p.video.height, library_name(p), p.options.file,
+                        {.display_hz = c.opened.display_hz, .source_fps = c.opened.source_fps});
+--- a/src/app/play/stage_fallback.cpp
++++ b/src/app/play/stage_fallback.cpp
+@@ -99,6 +99,22 @@
+ std::string inner_key(std::string_view what, std::string_view library, const std::filesystem::path& model,
+                       int width, int height) {
+   return std::format("{}|{}|{}|{}x{}", what, library, core::to_utf8(model), width, height);
++}
++
++std::string tfix_vk_runtime_key(std::string_view library, int width, int height) {
++  // Recette privée unique S1 demi-taille : ne pas partager ce refus avec NVIDIA ni SPAN.
++  return inner_key("tfix-vk-private-runtime", library, {}, width, height);
++}
++
++bool remember_tfix_vk_runtime(StageMemory* memory, const Refusal& refusal, std::string_view library,
++                              int width, int height) {
++  if (memory == nullptr || !engine_may_retry(refusal) || refusal.code == RefusalCode::SourceResized ||
++      blamed_stage_key(refusal.key) != kTfixVulkanRefusalKey)
++    return false;
++  auto key = tfix_vk_runtime_key(library, width, height);
++  if (memory->find_inner(key)) return false;  // pas de boucle de réouverture
++  memory->remember_inner({.stage = ChainStage::Upscale, .key = std::move(key), .refusal = refusal});
++  return true;
+ }
+ 
+ void InnerFallbacks::note(ChainStage stage, const Refusal& refusal) {
+--- a/src/app/play/stage_fallback.h
++++ b/src/app/play/stage_fallback.h
+@@ -112,6 +112,11 @@
+ std::string inner_key(std::string_view what, std::string_view library, const std::filesystem::path& model,
+                       int width, int height);
+ 
++// Refus d'exécution du TemporalFix Vulkan privé, indépendant de SPAN et de l'interpolation.
++std::string tfix_vk_runtime_key(std::string_view library, int width, int height);
++bool remember_tfix_vk_runtime(StageMemory* memory, const Refusal& refusal, std::string_view library,
++                              int width, int height);
++
+ // Les replis internes d'une préparation (B08-02), retenus dans la mémoire de séance quand il y en a une
+ // (le lecteur) : refused dit si la clé est déjà refusée (la construction est sautée), failed retient un refus
+ // neuf. notes reçoit une note par repli, pour le panneau et « Réessayer » ; fresh passe à vrai sur un refus
+--- a/src/app/play/upscale_temporal.cpp
++++ b/src/app/play/upscale_temporal.cpp
+@@ -153,7 +153,10 @@
+   use_lane(before);
+   if (!ok) {
+     window.clear();  // des traits peut-être pas écrits : rien n'est repris
+-    return std::unexpected(std::move(blame_stage(std::move(ok), kSpanRefusalKey).error()));
++    // Ce cas Vulkan n'existe que dans l'opt-in S1 privé. NVIDIA conserve sa politique historique.
++    const auto key =
++        setup_.backend->capabilities().name == "vulkan" ? kTfixVulkanRefusalKey : kSpanRefusalKey;
++    return std::unexpected(std::move(blame_stage(std::move(ok), key).error()));
+   }
+   ++temporal_.runs;
+   if (mirrored) ++temporal_.mirrored;
+--- /dev/null
++++ b/src/gpu/tfix_vulkan_trials.h
+@@ -0,0 +1,10 @@
++#pragma once
++
++#include <cstdint>
++
++namespace kirari::gpu {
++
++// Essai privé TemporalFix Vulkan S1 demi-1080p. Bit libre de la base RC11 ; absent des options produit.
++inline constexpr std::uint32_t kTrialTfixVulkanPrivate = 1U << 21U;
++
++}  // namespace kirari::gpu
+--- a/src/gpu/vulkan/backend/CMakeLists.txt
++++ b/src/gpu/vulkan/backend/CMakeLists.txt
+@@ -41,10 +41,12 @@
+     reduce_weights.cpp
+     rife_fused_engine.cpp
+     stage_clock.cpp
++    tfix_fused_engine.cpp
+     vulkan_backend.cpp
+     vulkan_backend_runtime.cpp
+     vulkan_drba_fused.cpp
+     vulkan_rife_fused.cpp
++    vulkan_tfix_fused.cpp
+     vulkan_span8.cpp
+     vulkan_span_derive.cpp
+   DEPS kirari::vk_compute kirari::gpu kirari::gpu_ir kirari::core_types
+--- /dev/null
++++ b/src/gpu/vulkan/backend/tfix_fused_contract.h
+@@ -0,0 +1,117 @@
++// Contrat du premier essai Vulkan, volontairement limité à S1 stock demi-1080p.
++#pragma once
++
++#include <algorithm>
++#include <array>
++#include <fstream>
++#include <string>
++#include <string_view>
++#include <vector>
++
++#include "gpu/tensor.h"
++#include "kernels/spec/tfix_fused.h"
++#include "prepare/sha256.h"
++#include "prepare/tfix_split.h"
++
++namespace kirari::gpu::vk {
++
++inline constexpr int kTfixVkHeight = 540, kTfixVkWidth = 960;
++inline constexpr auto kTfixVkPacked = kernels::tfix_packed(kTfixVkHeight, kTfixVkWidth, true);
++inline constexpr auto kTfixVkLayout = kernels::tfix_layout(kTfixVkHeight, kTfixVkWidth, true, false);
++inline constexpr std::uint64_t kTfixVkConfBytes = 72ULL * kTfixVkHeight * kTfixVkWidth;
++inline constexpr std::string_view kTfixVkKeyPrefix = "tfix-fused-vk-private3:";
++inline constexpr std::uint64_t kTfixVkSourceCap = 64ULL * 1024 * 1024;
++inline constexpr std::uint64_t kTfixVkArtifactCap = 192ULL * 1024 * 1024;
++inline constexpr std::uint64_t kTfixVkArtifactSetCap = 200ULL * 1024 * 1024;
++inline constexpr std::array<std::string_view, 5> kTfixVkStockSha = {
++    "81c54a34244c80a045e15bd2c6facfa4d65393187fca27886f057510fd3bbae8",
++    "ed0cad860121f0968b4237ef2f50ce8e9763f14e3f1d6311de0bdfbaa44a5996",
++    "63a4247e9edcbe959c5bc357e3a89223f23443d295d4fc84695784af46a37ca3",
++    "b84a9575bd03c02e1b7eefd8d778023be9afafe8622e396c9466bd0964730b82",
++    "192380f2f94c515aa94b4f2e1c4b9e52ae464a3eb3cf7e39196a5c175bc70fc8"};
++
++inline Shape tfix_vk_image_shape() {
++  return {{1, kernels::kTfixImage, 2 * kTfixVkHeight, 2 * kTfixVkWidth}};
++}
++inline Shape tfix_vk_packed_shape() {
++  return {{1, kernels::tfix_packed_planes(kTfixVkHeight, kTfixVkWidth, true), 2 * kTfixVkHeight,
++           2 * kTfixVkWidth}};
++}
++inline Shape tfix_vk_shape(int n, kernels::TfixDims d) {
++  return {{n, d.channels, d.height, d.width}};
++}
++struct TfixVkPieceShape {
++  Shape in, out;
++};
++inline TfixVkPieceShape tfix_vk_piece_shape(prepare::TfixRole role, std::size_t i) {
++  if (role == prepare::TfixRole::Encoder)
++    return {tfix_vk_shape(1, {kernels::kTfixImage, kTfixVkHeight, kTfixVkWidth}),
++            tfix_vk_shape(1, {kernels::kTfixTraits, kTfixVkHeight, kTfixVkWidth})};
++  if (i >= 3)
++    return {tfix_vk_shape(kernels::kTfixSupports,
++                          kernels::tfix_level(2, kTfixVkHeight, kTfixVkWidth, kernels::kTfixConf)),
++            tfix_vk_shape(kernels::kTfixSupports, kernels::tfix_level(2, kTfixVkHeight, kTfixVkWidth, 1))};
++  const auto b = static_cast<int>(i);
++  return {tfix_vk_shape(kernels::kTfixSupports, kernels::tfix_block_x(b, kTfixVkHeight, kTfixVkWidth)),
++          tfix_vk_shape(kernels::kTfixSupports, kernels::tfix_block_y(b, kTfixVkHeight, kTfixVkWidth))};
++}
++inline bool tfix_vk_stock(const prepare::TfixFusedManifest& m) {
++  if (!m.half || m.height != kTfixVkHeight || m.width != kTfixVkWidth) return false;
++  const bool encoder = m.role == prepare::TfixRole::Encoder;
++  const std::size_t n = encoder ? 1 : 4;
++  if (m.pieces.size() != n || m.sizes.size() != n || m.digests.size() != n) return false;
++  for (std::size_t i = 0; i < n; ++i)
++    if (m.sizes[i] == 0 || m.digests[i] != kTfixVkStockSha[encoder ? 0 : i + 1]) return false;
++  return true;
++}
++
++inline std::string tfix_vk_piece_id(std::string_view stem, bool autotune) {
++  return std::string(stem) + (autotune ? "-tfix-vk-private3-tuned" : "-tfix-vk-private3-fixed");
++}
++
++inline std::string tfix_vk_sha(std::span<const std::byte> bytes) {
++  prepare::Sha256 sha;
++  sha.update(bytes);
++  return sha.hex();
++}
++
++// Lecture bornée des mêmes octets qui seront ensuite interprétés. Une longueur différente (même
++// en cas de remplacement concurrent) ou un digest inattendu invalide la recette avant utilisation.
++inline std::expected<std::vector<std::byte>, Refusal> tfix_vk_read(const std::filesystem::path& path,
++                                                                   std::uint64_t cap,
++                                                                   std::uint64_t expected_size = 0,
++                                                                   std::string_view expected_sha = {}) {
++  const auto bad = [] {
++    return std::unexpected(
++        Refusal{RefusalCode::CacheIo, "TemporalFix Vulkan : octets absents, hors borne ou différents"});
++  };
++  std::ifstream file(path, std::ios::binary | std::ios::ate);
++  if (!file) return bad();
++  const auto end = file.tellg();
++  if (end <= 0 || static_cast<std::uint64_t>(end) > cap ||
++      (expected_size != 0 && static_cast<std::uint64_t>(end) != expected_size))
++    return bad();
++  std::vector<std::byte> bytes(static_cast<std::size_t>(end));
++  file.seekg(0);
++  file.read(reinterpret_cast<char*>(bytes.data()), static_cast<std::streamsize>(bytes.size()));
++  if (!file) return bad();
++  if (file.peek() != std::char_traits<char>::eof() || file.bad()) return bad();
++  if (!expected_sha.empty() && tfix_vk_sha(bytes) != expected_sha) return bad();
++  return bytes;
++}
++
++inline std::string tfix_vk_cache_key(std::string_view manifest_sha, std::string_view device_profile,
++                                     std::span<const std::string> artifacts,
++                                     std::span<const std::string> shaders) {
++  prepare::Sha256 sha;
++  sha.text(kTfixVkKeyPrefix);
++  sha.text(manifest_sha);
++  sha.text(device_profile);
++  sha.integer(artifacts.size());
++  for (const auto& a : artifacts) sha.text(a);
++  sha.integer(shaders.size());
++  for (const auto& s : shaders) sha.text(s);
++  return std::string(kTfixVkKeyPrefix) + sha.hex();
++}
++
++}  // namespace kirari::gpu::vk
+--- /dev/null
++++ b/src/gpu/vulkan/backend/tfix_fused_engine.cpp
+@@ -0,0 +1,274 @@
++#include "gpu/vulkan/backend/tfix_fused_engine.h"
++
++#include <bit>
++#include <limits>
++
++#include "gpu/ir/graph.h"
++#include "gpu/vulkan/backend/kernel_ops_detail.h"
++#include "gpu/vulkan/compute/refuse.h"
++#include "prepare/onnx_cache.h"
++#include "prepare/onnx_frames.h"
++
++namespace kirari::gpu::vk {
++namespace {
++using namespace kernels;
++using U = std::uint32_t;
++constexpr U width = kTfixVkWidth, height = kTfixVkHeight, pixels = width * height;
++constexpr auto packed = kTfixVkPacked;
++constexpr auto layout = kTfixVkLayout;
++constexpr auto half_level = tfix_level(2, height, width);
++constexpr U u(std::uint64_t v) {
++  return static_cast<U>(v);
++}
++static_assert(layout.elements < 0xffffffffu && 36ULL * pixels < 0xffffffffu);
++static_assert(sizeof(float) == sizeof(U) && std::numeric_limits<float>::is_iec559 &&
++              std::numeric_limits<double>::is_iec559);
++constexpr U ratio_bits(U n, U m) {
++  return std::bit_cast<U>(static_cast<float>(static_cast<double>(n) / static_cast<double>(m)));
++}
++constexpr std::array<U, 14> pack_shape() {
++  std::array<U, 14> s{width,
++                      height,
++                      u(packed.image),
++                      u(packed.traits),
++                      u(packed.pyramid[0]),
++                      u(packed.pyramid[1]),
++                      u(packed.pyramid[2]),
++                      1};
++  for (std::size_t i = 0; i < 3; ++i) {
++    const auto d = tfix_level(static_cast<int>(i), height, width);
++    s[8 + 2 * i] = ratio_bits(width, static_cast<U>(d.width));
++    s[9 + 2 * i] = ratio_bits(height, static_cast<U>(d.height));
++  }
++  return s;
++}
++static_assert(pack_shape()[8] == 1090519040u && pack_shape()[9] == 1090395678u &&
++              pack_shape()[10] == 1082130432u && pack_shape()[11] == 1082130432u &&
++              pack_shape()[12] == 1073741824u && pack_shape()[13] == 1073741824u);
++static_assert(layout.x[1] % 128u == 0 && layout.x[2] % 128u == 0 && tfix_in_ld(kTfixX, false) == 26);
++std::array<U, 41> window_shape(U l) {
++  std::array<U, 41> s{};
++  s[0] = u(packed.elements);
++  for (std::size_t i = 0; i < 3; ++i) {
++    const auto x = tfix_level(static_cast<int>(i), height, width),
++               y = tfix_block_y(static_cast<int>(i), height, width);
++    s[1 + i] = u(packed.pyramid[i]);
++    s[4 + i] = u(layout.x[i]);
++    s[7 + i] = u(layout.y[i]);
++    s[10 + i] = static_cast<U>(x.width);
++    s[13 + i] = static_cast<U>(x.height);
++    s[16 + i] = static_cast<U>(y.width);
++    s[19 + i] = static_cast<U>(y.height);
++    s[22 + i] = static_cast<U>(tfix_in_ld(i == 0 ? kTfixX0 : kTfixX, false));
++  }
++  s[25] = kTfixY;
++  s[27] = 1;
++  s[28] = l;
++  s[29] = u(layout.elements);
++  s[30] = width;
++  s[31] = height;
++  s[32] = u(layout.conf_in);
++  s[33] = u(layout.mask_half);
++  s[34] = u(layout.conf_out);
++  s[35] = u(layout.net_out);
++  s[39] = kTfixConf;
++  s[40] = 1;
++  return s;
++}
++std::expected<BufferView, Refusal> view(const VulkanBackend& owner, const Tensor& t, const Shape& shape) {
++  const auto n = dense_tensor_bytes(TensorType::F16, shape);
++  if (t.handle == 0 || t.type != TensorType::F16 || t.shape != shape || !owner.owns_tfix_view(t, n))
++    return refuse(RefusalCode::InputMismatch,
++                  "TemporalFix Vulkan : vue FP16, propriétaire, plage ou alignement invalide");
++  return BufferView{detail::to_buffer(t.handle), t.offset, n};
++}
++bool overlap(BufferView a, BufferView b) {
++  return a.buffer == b.buffer && a.offset < b.offset + b.size && b.offset < a.offset + a.size;
++}
++BufferView slice(BufferView parent, std::uint64_t offset, const Shape& s) {
++  return {parent.buffer, parent.offset + 2 * offset, dense_tensor_bytes(TensorType::F16, s)};
++}
++std::array<U, 3> groups(U words, bool linear2d) {
++  const U n = (words + 127u) / 128u, gx = linear2d ? std::min(n, 32768u) : n;
++  return {gx, (n + gx - 1) / gx, 1};
++}
++bool graph_shape(VulkanEngine& piece, const TfixVkPieceShape& s) {
++  const auto& g = piece.net().graph();
++  if (g.inputs.size() != 1 || g.outputs.size() != 1) return false;
++  const auto check = [&](ir::TensorId id, const Shape& sh) {
++    const auto& t = g.tensors[id];
++    return t.type == ir::DataType::F16 && std::ranges::equal(t.dims, sh.dims) &&
++           ir::storage_bytes(t) == dense_tensor_bytes(TensorType::F16, sh);
++  };
++  return check(g.inputs[0], s.in) && check(g.outputs[0], s.out);
++}
++}  // namespace
++
++std::expected<std::unique_ptr<TfixFusedVkEngine>, Refusal> TfixFusedVkEngine::create(
++    VulkanBackend& owner, PipelineCache& cache, prepare::TfixRole role,
++    std::vector<std::unique_ptr<VulkanEngine>> pieces) {
++  if (!owner.supports_tfix_private() || pieces.size() != prepare::tfix_piece_count(role))
++    return refuse(RefusalCode::FeatureUnavailable,
++                  "TemporalFix Vulkan privé : capacité ou nombre de morceaux");
++  for (std::size_t i = 0; i < pieces.size(); ++i)
++    if (!graph_shape(*pieces[i], tfix_vk_piece_shape(role, i)))
++      return refuse(RefusalCode::InputMismatch, "TemporalFix Vulkan : forme stock d'un morceau modifiée");
++  std::unique_ptr<TfixFusedVkEngine> engine(new TfixFusedVkEngine(owner, role));
++  engine->pieces_ = std::move(pieces);
++  const bool encoder = role == prepare::TfixRole::Encoder;
++  if (encoder) {
++    engine->inputs_ = {"input"};
++    engine->outputs_ = {"features"};
++  } else {
++    for (int r = 0; r < kTfixFrames; ++r) engine->inputs_.push_back(prepare::frame_input_name("input", r));
++    for (int r = 0; r < kTfixFrames; ++r)
++      engine->inputs_.push_back(prepare::feature_input_name("features", r));
++    engine->outputs_ = {"output"};
++    auto z = Buffer::create(owner.context(), owner.memory(), layout.bytes(), MemoryUse::Device);
++    if (!z) return std::unexpected(z.error());
++    auto c = Buffer::create(owner.context(), owner.memory(), kTfixVkConfBytes, MemoryUse::Device);
++    if (!c) return std::unexpected(c.error());
++    engine->zone_.emplace(std::move(*z));
++    engine->conf_.emplace(std::move(*c));
++  }
++  for (std::size_t i = encoder ? 0 : 2; i < (encoder ? 2u : kTfixVkShaders.size()); ++i) {
++    auto p = cache.get(PipelineDesc{.shader = kTfixVkShaders[i],
++                                    .constants = {},
++                                    .buffers = i < 2             ? 3u
++                                               : i < 4 || i == 8 ? 9u
++                                                                 : 12u});
++    if (!p) return std::unexpected(p.error());
++    engine->pipelines_[i] = *p;
++  }
++  return engine;
++}
++TfixFusedVkEngine::~TfixFusedVkEngine() = default;
++
++std::expected<std::unique_ptr<Recording>, Refusal> TfixFusedVkEngine::record(std::size_t shader,
++                                                                             std::vector<BufferView> views,
++                                                                             std::span<const U> shape,
++                                                                             U words, bool linear2d) {
++  auto r = Recorder::begin(owner_.context(), owner_.memory());
++  if (!r) return std::unexpected(r.error());
++  auto c = r->constants(std::as_bytes(shape));
++  if (!c) return std::unexpected(c.error());
++  views[shader < 2 ? 2 : 8] = *c;
++  if (auto ok = r->dispatch(*pipelines_[shader], views, {}, {}, groups(words, linear2d)); !ok)
++    return std::unexpected(ok.error());
++  return r->finish();
++}
++std::expected<std::unique_ptr<Recording>, Refusal> TfixFusedVkEngine::record_flow_glue(
++    std::vector<BufferView> views, std::span<const U> shape, U flow_words, U glue_words) {
++  if (views.size() != 9 || shape.size() != 41 || shape[28] < 1 || shape[28] > 2 || shape[26] != 0 ||
++      flow_words == 0 || glue_words != 13u * flow_words)
++    return refuse(RefusalCode::InputMismatch, "TemporalFix Vulkan : contrat flot/colle différent");
++  auto r = Recorder::begin(owner_.context(), owner_.memory());
++  if (!r) return std::unexpected(r.error());
++  auto c = r->constants(std::as_bytes(shape));
++  if (!c) return std::unexpected(c.error());
++  views[8] = *c;
++  // Le flot est matérialisé dans c24/25 de la même zone ; le deuxième dispatch
++  // ne touche pas ces paires. AfterPrevious insère la dépendance mémoire.
++  if (auto ok =
++          r->dispatch(*pipelines_[8], views, {}, {}, groups(flow_words, true), DispatchOrder::AfterPrevious);
++      !ok)
++    return std::unexpected(ok.error());
++  if (auto ok =
++          r->dispatch(*pipelines_[3], views, {}, {}, groups(glue_words, true), DispatchOrder::AfterPrevious);
++      !ok)
++    return std::unexpected(ok.error());
++  auto done = r->finish();
++  if (!done) return std::unexpected(done.error());
++  if ((*done)->barriers() == 0)
++    return refuse(RefusalCode::GraphInvalid, "TemporalFix Vulkan : barrière flot→colle absente");
++  return done;
++}
++Done TfixFusedVkEngine::piece(BackendQueue& q, std::size_t i, BufferView in, BufferView out) {
++  auto r = pieces_[i]->net().recording(std::span(&in, 1), std::span(&out, 1));
++  if (!r) return std::unexpected(r.error());
++  return q.submit(**r);
++}
++Done TfixFusedVkEngine::submit(BackendQueue& q, std::unique_ptr<Recording> r) {
++  const auto ok = q.submit(*r);
++  retired_.retire(std::move(r));
++  return ok;
++}
++
++Done TfixFusedVkEngine::enqueue(BackendQueue& q, std::span<const Tensor> inputs, std::span<Tensor> outputs) {
++  const bool enc = role_ == prepare::TfixRole::Encoder;
++  if (inputs.size() != (enc ? 1u : 14u) || outputs.size() != 1)
++    return refuse(RefusalCode::InputMismatch, "TemporalFix Vulkan : ports différents du contrat");
++  const auto im = tfix_vk_image_shape(), ps = tfix_vk_packed_shape();
++  auto out = view(owner_, outputs[0], enc ? ps : im);
++  if (!out) return std::unexpected(out.error());
++  std::vector<BufferView> in;
++  for (std::size_t i = 0; i < inputs.size(); ++i) {
++    auto v = view(owner_, inputs[i], i < 7 ? im : ps);
++    if (!v) return std::unexpected(v.error());
++    if (overlap(*v, *out))
++      return refuse(RefusalCode::InputMismatch, "TemporalFix Vulkan : sortie recouvre une entrée");
++    in.push_back(*v);
++  }
++  retired_.collect();
++  if (enc) {
++    BufferView dest = *out;
++    dest.size = 2 * packed.elements;
++    const auto shape = pack_shape();
++    auto a = record(0, {in[0], dest, {}}, shape, 3 * pixels / 2, false);
++    if (!a) return std::unexpected(a.error());
++    U pp = 0;
++    for (int l = 0; l < 3; ++l) pp += static_cast<U>((tfix_level(l, height, width).elements() + 1) / 2);
++    auto b = record(1, {in[0], dest, {}}, shape, pp, false);
++    if (!b) return std::unexpected(b.error());
++    const auto s = tfix_vk_piece_shape(role_, 0);
++    if (auto ok = submit(q, std::move(*a)); !ok) return ok;
++    if (auto ok = piece(q, 0, slice(dest, packed.image, s.in), slice(dest, packed.traits, s.out)); !ok)
++      return ok;
++    return submit(q, std::move(*b));
++  }
++  // Les buffers du cache lecteur sont indépendants (des répétitions sont autorisées aux bords).
++  // Tous les descripteurs sont construits avant d'effectuer la première soumission.
++  std::vector<BufferView> base;
++  for (std::size_t i = 7; i < 14; ++i) {
++    auto v = in[i];
++    v.size = 2 * packed.elements;
++    base.push_back(v);
++  }
++  base.push_back(zone_->view());
++  base.push_back({});
++  auto final = base;
++  final.push_back(in[kTfixCenter]);
++  final.push_back(conf_->view());
++  final.push_back(*out);
++  std::array<std::unique_ptr<Recording>, 7> r;
++  for (U l = 0; l < 3; ++l) {
++    const auto s = window_shape(l);
++    const U n = 6u * s[22 + l] * s[10 + l] * s[13 + l];
++    auto a = l == 0 ? record(2, base, s, n / 2, true)
++                    : record_flow_glue(base, s, 6u * s[10 + l] * s[13 + l], n / 2);
++    if (!a) return std::unexpected(a.error());
++    r[l] = std::move(*a);
++  }
++  const auto s = window_shape(2);
++  const std::array<U, 4> n{36 * pixels / 2, static_cast<U>(6 * (kTfixConf + 1) * half_level.plane() / 2),
++                           3 * pixels / 2, 12 * pixels / 2};
++  for (std::size_t i = 0; i < n.size(); ++i) {
++    auto a = record(i + 4, final, s, n[i], true);
++    if (!a) return std::unexpected(a.error());
++    r[i + 3] = std::move(*a);
++  }
++  const auto z = zone_->view();
++  for (std::size_t l = 0; l < 3; ++l) {
++    const auto p = tfix_vk_piece_shape(role_, l);
++    if (auto ok = submit(q, std::move(r[l])); !ok) return ok;
++    if (auto ok = piece(q, l, slice(z, layout.x[l], p.in), slice(z, layout.y[l], p.out)); !ok) return ok;
++  }
++  if (auto ok = submit(q, std::move(r[3])); !ok) return ok;
++  if (auto ok = submit(q, std::move(r[4])); !ok) return ok;
++  const auto p = tfix_vk_piece_shape(role_, 3);
++  if (auto ok = piece(q, 3, slice(z, layout.conf_in, p.in), slice(z, layout.conf_out, p.out)); !ok) return ok;
++  if (auto ok = submit(q, std::move(r[5])); !ok) return ok;
++  return submit(q, std::move(r[6]));
++}
++
++}  // namespace kirari::gpu::vk
+--- /dev/null
++++ b/src/gpu/vulkan/backend/tfix_fused_engine.h
+@@ -0,0 +1,46 @@
++#pragma once
++
++#include "gpu/vulkan/backend/tfix_fused_contract.h"
++#include "gpu/vulkan/backend/vulkan_backend.h"
++
++namespace kirari::gpu::vk {
++
++inline constexpr std::array<std::string_view, 9> kTfixVkShaders = {
++    "tfix_vk_pool", "tfix_vk_pyramid", "tfix_vk_first",    "tfix_vk_glue", "tfix_vk_conf_full",
++    "tfix_vk_conf", "tfix_vk_blend",   "tfix_vk_half_out", "tfix_vk_flow"};
++
++// Les mêmes ports que l'encodeur et la fenêtre CUDA : un encodeur par nouvelle image et sept
++// vues RGB + sept vues de traits/pyramides pour la fenêtre, sans imposer leur contiguïté.
++class TfixFusedVkEngine final : public Engine {
++ public:
++  static std::expected<std::unique_ptr<TfixFusedVkEngine>, Refusal> create(
++      VulkanBackend& owner, PipelineCache& pipelines, prepare::TfixRole role,
++      std::vector<std::unique_ptr<VulkanEngine>> pieces);
++  ~TfixFusedVkEngine() override;
++  std::span<const std::string> input_names() const override { return inputs_; }
++  std::span<const std::string> output_names() const override { return outputs_; }
++  bool owned_by(const VulkanBackend& backend) const { return &owner_ == &backend; }
++  std::expected<void, Refusal> enqueue(BackendQueue& queue, std::span<const Tensor> inputs,
++                                       std::span<Tensor> outputs);
++
++ private:
++  TfixFusedVkEngine(VulkanBackend& owner, prepare::TfixRole role) : owner_(owner), role_(role) {}
++  std::expected<std::unique_ptr<Recording>, Refusal> record(std::size_t shader, std::vector<BufferView> views,
++                                                            std::span<const std::uint32_t> shape,
++                                                            std::uint32_t words, bool linear2d);
++  std::expected<std::unique_ptr<Recording>, Refusal> record_flow_glue(std::vector<BufferView> views,
++                                                                      std::span<const std::uint32_t> shape,
++                                                                      std::uint32_t flow_words,
++                                                                      std::uint32_t glue_words);
++  Done piece(BackendQueue& queue, std::size_t i, BufferView in, BufferView out);
++  Done submit(BackendQueue& queue, std::unique_ptr<Recording> r);
++  VulkanBackend& owner_;
++  prepare::TfixRole role_;
++  std::optional<Buffer> zone_, conf_;
++  std::vector<std::unique_ptr<VulkanEngine>> pieces_;
++  std::array<const Pipeline*, kTfixVkShaders.size()> pipelines_{};
++  std::vector<std::string> inputs_, outputs_;
++  RetiredRecordings retired_;  // les enregistrements non rejoués vivent jusqu'à leur timeline
++};
++
++}  // namespace kirari::gpu::vk
+--- /dev/null
++++ b/src/gpu/vulkan/backend/tfix_vk_owned_views.h
+@@ -0,0 +1,39 @@
++// Registre seulement pour l'essai TemporalFix : le Tensor ABI ne porte ni taille allouée ni propriétaire.
++#pragma once
++
++#include <cstdint>
++#include <mutex>
++#include <unordered_map>
++
++#include "gpu/tensor.h"
++
++namespace kirari::gpu::vk {
++
++class TfixVkOwnedViews {
++ public:
++  void add(std::uintptr_t handle, std::uint64_t bytes, TensorType type) {
++    const std::scoped_lock lock(mutex_);
++    sizes_.insert_or_assign(handle, Allocation{bytes, type});
++  }
++  void remove(std::uintptr_t handle) {
++    const std::scoped_lock lock(mutex_);
++    sizes_.erase(handle);
++  }
++  bool contains(std::uintptr_t handle, std::uint64_t offset, std::uint64_t bytes, TensorType type) const {
++    if (handle == 0 || bytes == 0 || offset % 256 != 0) return false;
++    const std::scoped_lock lock(mutex_);
++    const auto i = sizes_.find(handle);
++    return i != sizes_.end() && i->second.type == type && offset <= i->second.bytes &&
++           bytes <= i->second.bytes - offset;
++  }
++
++ private:
++  mutable std::mutex mutex_;
++  struct Allocation {
++    std::uint64_t bytes;
++    TensorType type;
++  };
++  std::unordered_map<std::uintptr_t, Allocation> sizes_;
++};
++
++}  // namespace kirari::gpu::vk
+--- a/src/gpu/vulkan/backend/vulkan_backend.cpp
++++ b/src/gpu/vulkan/backend/vulkan_backend.cpp
+@@ -15,6 +15,8 @@
+ 
+ #include "core/utf8_path.h"
+ #include "gpu/ir/graph.h"
++#include "gpu/ir/import.h"
++#include "gpu/tfix_vulkan_trials.h"
+ #include "gpu/vulkan/backend/drba_fused_engine.h"
+ #include "gpu/vulkan/backend/family.h"
+ #include "gpu/vulkan/backend/host_tensor.h"
+@@ -24,10 +26,12 @@
+ #include "gpu/vulkan/backend/net_lower.h"
+ #include "gpu/vulkan/backend/net_span8.h"
+ #include "gpu/vulkan/backend/rife_fused_engine.h"
++#include "gpu/vulkan/backend/tfix_fused_engine.h"
+ #include "gpu/vulkan/backend/vulkan_backend_detail.h"
+ #include "gpu/vulkan/compute/buffer.h"
+ #include "prepare/drba_split.h"
+ #include "prepare/rife_split.h"
++#include "prepare/tfix_split.h"
+ 
+ namespace kirari::gpu::vk {
+ namespace detail {
+@@ -88,22 +92,30 @@
+ // GPU lirait une mémoire rendue.
+ class VulkanTensorBuffer final : public TensorBuffer {
+  public:
+-  VulkanTensorBuffer(VkContext& context, Buffer buffer, TensorType type, const Shape& shape)
++  VulkanTensorBuffer(VkContext& context, Buffer buffer, TensorType type, const Shape& shape,
++                     std::shared_ptr<TfixVkOwnedViews> registry = {})
+       : context_(context),
+         buffer_(std::move(buffer)),
+-        tensor_{.type = type, .shape = shape, .handle = detail::handle_bits(buffer_.handle()), .offset = 0} {}
++        tensor_{.type = type, .shape = shape, .handle = detail::handle_bits(buffer_.handle()), .offset = 0},
++        registry_(std::move(registry)) {
++    if (registry_) registry_->add(tensor_.handle, buffer_.size(), tensor_.type);
++  }
+   VulkanTensorBuffer(const VulkanTensorBuffer&) = delete;
+   VulkanTensorBuffer& operator=(const VulkanTensorBuffer&) = delete;
+   VulkanTensorBuffer(VulkanTensorBuffer&&) = delete;
+   VulkanTensorBuffer& operator=(VulkanTensorBuffer&&) = delete;
+   // GPU bloqué : le tampon et sa mémoire restent en place (Buffer et MemoryAllocator le voient).
+-  ~VulkanTensorBuffer() override { context_.settle(); }
++  ~VulkanTensorBuffer() override {
++    if (registry_) registry_->remove(tensor_.handle);
++    context_.settle();
++  }
+   const Tensor& tensor() const override { return tensor_; }
+ 
+  private:
+   VkContext& context_;
+   Buffer buffer_;
+   Tensor tensor_;
++  std::shared_ptr<TfixVkOwnedViews> registry_;
+ };
+ 
+ std::expected<net::BuildRequest, Refusal> request_of(const ModelSpec& model, const ShapeSet& shapes,
+@@ -177,6 +189,8 @@
+   // Le lecteur le demande par BackendInit (--profile-dispatches), les tests par BackendOptions (A45-08).
+   options_.profile_dispatches = options_.profile_dispatches || init.profile_dispatches;
+   options_.strict_precision = options_.strict_precision || (init.trials & kStrictPrecision) != 0;
++  options_.tfix_private = options_.tfix_private || (init.trials & kTrialTfixVulkanPrivate) != 0;
++  if (options_.tfix_private) tfix_views_ = std::make_shared<TfixVkOwnedViews>();
+   // Les temporaires d'une écriture coupée (lecteur tué pendant une construction) ne s'accumulent pas.
+   if (cache_dir_.empty()) return;
+   if (const int purged = net::purge_stale_temporaries(cache_dir_ / "vulkan"); purged > 0)
+@@ -341,6 +355,7 @@
+   if (cache_dir_.empty())
+     return refuse_backend(RefusalCode::CacheIo, "aucun dossier de cache pour les artefacts");
+   if (progress.stop.stop_requested()) return refuse_backend(RefusalCode::Cancelled, "construction annulée");
++  if (prepare::is_tfix_fused_manifest(model.onnx_path)) return build_tfix_private(model, shapes, progress);
+   if (runtime_) return build_runtime(model, shapes, progress);
+   if (prepare::is_rife_fused_manifest(model.onnx_path)) {
+     if (!options_.rife_fused_for_tests)
+@@ -349,17 +364,29 @@
+     return build_rife_fused(model, shapes, progress);
+   }
+   if (prepare::is_drba_fused_manifest(model.onnx_path)) return build_drba_fused(model, shapes, progress);
++  return build_net_model(model, shapes, progress);
++}
++
++std::expected<Artifact, Refusal> VulkanBackend::build_net_model(
++    const ModelSpec& model, const ShapeSet& shapes, Progress& progress,
++    std::optional<std::span<const std::byte>> exact) {
++  if (progress.stop.stop_requested()) return refuse_backend(RefusalCode::Cancelled, "construction annulée");
+   auto request = request_of(model, shapes, options_.strict_precision);
+   if (!request) return std::unexpected(request.error());
+   const std::uint64_t key = net::artifact_key(*request, profile_);
+   Artifact artifact{.cache_key = std::format("{:016x}", key), .path = artifact_path(model, shapes)};
+   // Un artefact déjà construit et toujours valable pour cet appareil et ces shaders sert tel quel.
+   // Rien ne s'abaisse ici : load le fait, une fois, pour ranger les poids.
+-  if (auto bytes = net::read_file(artifact.path)) {
+-    if (auto data = net::deserialize(*bytes); data && net::check_artifact(*data, profile_)) {
++  if (auto bytes = exact ? tfix_vk_read(artifact.path, kTfixVkArtifactCap) : net::read_file(artifact.path)) {
++    if (auto data = net::deserialize(*bytes);
++        data && (exact ? (data->model_id == model.id && data->model_sha256 == model.sha256 && data->fp16 &&
++                          bool(net::verify_artifact(*data, profile_)))
++                       : bool(net::check_artifact(*data, profile_)))) {
+       artifact.reduced = data->notice;  // dit à chaque lancement, pas seulement à la construction (C45-01)
+-      const std::scoped_lock lock(checked_mutex_);
+-      checked_ = Checked{.path = artifact.path, .data = std::move(*data)};  // pour load() (C45-07)
++      if (!exact) {
++        const std::scoped_lock lock(checked_mutex_);
++        checked_ = Checked{.path = artifact.path, .data = std::move(*data)};  // pour load() (C45-07)
++      }
+       return artifact;
+     }
+   }
+@@ -369,16 +396,26 @@
+     tuner.emplace(*context_, *memory_, *pipelines_, profile_, cache_dir_ / "vulkan" / "autotune.tsv",
+                   options_.tuner);
+   }
+-  auto data =
+-      net::build_network(*request, profile_, tuner ? &*tuner : nullptr, progress.report, progress.stop);
++  auto data = [&]() -> std::expected<net::ArtifactData, Refusal> {
++    if (!exact)
++      return net::build_network(*request, profile_, tuner ? &*tuner : nullptr, progress.report,
++                                progress.stop);
++    if (progress.report) progress.report(0.0F, "import authentifié");
++    auto graph = ir::load_onnx(*exact);
++    if (!graph) return std::unexpected(graph.error());
++    return net::build_imported(std::move(*graph), *request, profile_, tuner ? &*tuner : nullptr,
++                               progress.report, progress.stop);
++  }();
+   if (!data) return std::unexpected(data.error());
+   if (tuner) {
+     for (const std::string& line : tuner->decisions()) log(BackendLogLevel::Debug, model.id + " : " + line);
+     if (auto ok = gate(model, *data, tuner ? &*tuner : nullptr, &progress); !ok)
+       return std::unexpected(ok.error());
+   }
+-  if (auto ok = net::write_file(artifact.path, net::serialize(*data)); !ok)
+-    return std::unexpected(ok.error());
++  const auto encoded = net::serialize(*data);
++  if (exact && encoded.size() > kTfixVkArtifactCap)
++    return refuse_backend(RefusalCode::CacheIo, "TemporalFix Vulkan : artefact hors borne");
++  if (auto ok = net::write_file(artifact.path, encoded); !ok) return std::unexpected(ok.error());
+   artifact.reduced = data->notice;
+   if (progress.report) progress.report(1.0F, "terminé");
+   log(BackendLogLevel::Info,
+@@ -454,6 +491,8 @@
+ }
+ 
+ std::expected<std::unique_ptr<Engine>, Refusal> VulkanBackend::load(const Artifact& artifact) {
++  if (prepare::is_tfix_fused_manifest(artifact.path) || artifact.cache_key.starts_with(kTfixVkKeyPrefix))
++    return load_tfix_private(artifact);
+   if (runtime_) return load_runtime(artifact);
+   if (rife_fused_artifact_key_parse(artifact.cache_key)) {
+     if (!options_.rife_fused_for_tests)
+@@ -480,28 +519,36 @@
+     if (!data) return std::unexpected(data.error());
+     if (auto ok = net::check_artifact(*data, profile_); !ok) return std::unexpected(ok.error());
+   }
+-  auto program = net::lower(data->graph, data->choices, profile_.target);
++  return load_net_data(std::move(*data), artifact.path);
++}
++
++std::expected<std::unique_ptr<Engine>, Refusal> VulkanBackend::load_net_data(
++    net::ArtifactData data, const std::filesystem::path& path, bool exact) {
++  auto program = net::lower(data.graph, data.choices, profile_.target);
+   if (!program) return std::unexpected(program.error());
+   // Mêmes graphe, choix, appareil et shaders, mais un abaissement qui a changé sans changer de
+   // version : le programme d'aujourd'hui sert, et l'artefact est réécrit pour lui.
+   if (std::vector<net::ShaderHash> shaders = net::shader_hashes(program->dispatches);
+-      program->dispatches != data->dispatches || shaders != data->shaders) {
++      program->dispatches != data.dispatches || shaders != data.shaders) {
++    if (exact)
++      return refuse_backend(RefusalCode::CacheIo,
++                            "TemporalFix Vulkan : programme attesté différent, reconstruire");
+     log(BackendLogLevel::Warn, std::format("{} : programme refait autrement qu'à sa construction, artefact "
+                                            "réécrit",
+-                                           core::to_utf8(artifact.path.filename())));
+-    data->dispatches = program->dispatches;
+-    data->shaders = std::move(shaders);
++                                           core::to_utf8(path.filename())));
++    data.dispatches = program->dispatches;
++    data.shaders = std::move(shaders);
+     // Un programme que la porte n'a jamais vu ne sert pas sans elle (A45-13) : elle rejoue comme à la
+     // construction, et son repli éventuel (noyaux de référence) donne le programme chargé.
+     if (options_.autotune) {
+-      if (auto ok = gate(ModelSpec{.id = core::to_utf8(artifact.path.stem())}, *data); !ok)
++      if (auto ok = gate(ModelSpec{.id = core::to_utf8(path.stem())}, data); !ok)
+         return std::unexpected(ok.error());
+-      if (data->dispatches != program->dispatches) {
+-        program = net::lower(data->graph, data->choices, profile_.target);
++      if (data.dispatches != program->dispatches) {
++        program = net::lower(data.graph, data.choices, profile_.target);
+         if (!program) return std::unexpected(program.error());
+       }
+     }
+-    if (auto ok = net::write_file(artifact.path, net::serialize(*data)); !ok)
++    if (auto ok = net::write_file(path, net::serialize(data)); !ok)
+       log(BackendLogLevel::Warn, ok.error().detail);
+   }
+   net::NetEngineOptions engine_options{.profile_dispatches = options_.profile_dispatches};
+@@ -509,7 +556,7 @@
+   if (options_.profile_dispatches && log_) {
+     engine_options.log = [log = log_](std::string_view text) { log(BackendLogLevel::Info, text); };
+   }
+-  auto engine = net::NetEngine::create(*context_, *memory_, *pipelines_, std::move(data->graph),
++  auto engine = net::NetEngine::create(*context_, *memory_, *pipelines_, std::move(data.graph),
+                                        std::move(*program), std::move(engine_options));
+   if (!engine) return std::unexpected(engine.error());
+   return std::make_unique<VulkanEngine>(std::move(*engine));
+@@ -524,7 +571,7 @@
+   const std::uint64_t bytes = (*dense + 3) / 4 * 4;
+   auto buffer = Buffer::create(*context_, *memory_, bytes, MemoryUse::Device);
+   if (!buffer) return std::unexpected(buffer.error());
+-  return std::make_unique<VulkanTensorBuffer>(*context_, std::move(*buffer), type, shape);
++  return std::make_unique<VulkanTensorBuffer>(*context_, std::move(*buffer), type, shape, tfix_views_);
+ }
+ 
+ std::expected<void, Refusal> VulkanBackend::enqueue(Engine& engine, std::span<const Tensor> inputs,
+@@ -546,6 +593,13 @@
+     const StageClock::Scope role(clock, "rôle interpolation");
+     const StageClock::Scope timed(clock, fused_stage("DistilDRBA", inputs));
+     return drba->enqueue(*queue_, inputs, outputs);
++  }
++  if (auto* tfix = dynamic_cast<TfixFusedVkEngine*>(&engine)) {
++    if (!supports_tfix_private())
++      return refuse_backend(RefusalCode::FeatureUnavailable, "TemporalFix Vulkan privé désactivé");
++    if (!tfix->owned_by(*this))
++      return refuse_backend(RefusalCode::InputMismatch, "TemporalFix Vulkan : moteur d’un autre backend");
++    return tfix->enqueue(*queue_, inputs, outputs);
+   }
+   auto* vulkan = dynamic_cast<VulkanEngine*>(&engine);
+   if (vulkan == nullptr) return refuse_backend(RefusalCode::InputMismatch, "moteur d'un autre backend");
+--- a/src/gpu/vulkan/backend/vulkan_backend.h
++++ b/src/gpu/vulkan/backend/vulkan_backend.h
+@@ -31,6 +31,7 @@
+ #include "gpu/vulkan/backend/net_engine.h"
+ #include "gpu/vulkan/backend/net_runtime.h"
+ #include "gpu/vulkan/backend/queue.h"
++#include "gpu/vulkan/backend/tfix_vk_owned_views.h"
+ #include "gpu/vulkan/compute/context.h"
+ #include "gpu/vulkan/compute/memory.h"
+ #include "gpu/vulkan/compute/pipeline.h"
+@@ -42,7 +43,8 @@
+ 
+ // Réglages hors contrat, pour les tests et le banc.
+ struct BackendOptions {
+-  bool autotune = true;  // false : le premier candidat de chaque nœud, sans mesure
++  bool autotune = true;       // false : le premier candidat de chaque nœud, sans mesure
++  bool tfix_private = false;  // expérimentation non qualifiée, S1 stock demi-1080p
+   // Profil des dispatchs des réseaux (net_profile.h) : aussi par BackendInit::profile_dispatches. Un tableau
+   // par shader au journal quand le réseau se décharge.
+   bool profile_dispatches = false;
+@@ -120,6 +122,10 @@
+   VkContext& context() { return *context_; }
+   MemoryAllocator& memory() { return *memory_; }
+   const DeviceProfile& profile() const { return profile_; }
++  bool supports_tfix_private() const;  // capacité privée + opt-in, pas une capacité produit
++  bool owns_tfix_view(const Tensor& t, std::uint64_t bytes) const {
++    return tfix_views_ && tfix_views_->contains(t.handle, t.offset, bytes, t.type);
++  }
+   // NOLINTNEXTLINE(bugprone-unchecked-optional-access) : posée par create, avant tout appel.
+   BackendQueue& queue() { return *queue_; }
+   // Chemin de l'artefact de ce modèle à cette forme, construit ou non.
+@@ -150,6 +156,16 @@
+   std::expected<Artifact, Refusal> build_drba_fused(const ModelSpec& model, const ShapeSet& shapes,
+                                                     Progress& progress);
+   std::expected<std::unique_ptr<Engine>, Refusal> load_drba_fused(const Artifact& artifact);
++  std::expected<Artifact, Refusal> build_tfix_private(const ModelSpec& model, const ShapeSet& shapes,
++                                                      Progress& progress);
++  std::expected<std::unique_ptr<Engine>, Refusal> load_tfix_private(const Artifact& artifact);
++  // Les octets privés sont déjà authentifiés : ils ne doivent jamais être relus via leur chemin.
++  std::expected<Artifact, Refusal> build_net_model(
++      const ModelSpec& model, const ShapeSet& shapes, Progress& progress,
++      std::optional<std::span<const std::byte>> exact = std::nullopt);
++  std::expected<std::unique_ptr<Engine>, Refusal> load_net_data(net::ArtifactData data,
++                                                                const std::filesystem::path& path,
++                                                                bool exact = false);
+   // Le chemin d'un runtime (vulkan_backend_runtime.cpp).
+   std::expected<Artifact, Refusal> build_runtime(const ModelSpec& model, const ShapeSet& shapes,
+                                                  Progress& progress);
+@@ -186,6 +202,7 @@
+   std::filesystem::path cache_dir_;
+   std::filesystem::path pipeline_cache_file_;  // vide : sans dossier de cache
+   BackendOptions options_;
++  std::shared_ptr<TfixVkOwnedViews> tfix_views_;  // nul hors essai privé
+   std::unique_ptr<VkContext> context_;
+   std::unique_ptr<MemoryAllocator> memory_;
+   std::unique_ptr<PipelineCache> pipelines_;
+--- /dev/null
++++ b/src/gpu/vulkan/backend/vulkan_tfix_fused.cpp
+@@ -0,0 +1,176 @@
++// Construction/chargement privés du TemporalFix S1 stock : pas de chemin CUDA modifié.
++#include <fstream>
++#include <iterator>
++
++#include "core/utf8_path.h"
++#include "gpu/vulkan/backend/net_build.h"
++#include "gpu/vulkan/backend/tfix_fused_engine.h"
++#include "gpu/vulkan/compute/refuse.h"
++#include "kirari_vk_compute_spirv.h"
++#include "prepare/derived_files.h"
++#include "prepare/sha256.h"
++
++namespace kirari::gpu::vk {
++namespace {
++
++struct Manifest {
++  prepare::TfixFusedManifest data;
++  std::string sha;
++  std::vector<ModelSpec> pieces;
++  std::vector<std::vector<std::byte>> bytes;
++};
++
++std::expected<Manifest, Refusal> authenticated(const std::filesystem::path& path, bool autotune) {
++  auto raw = tfix_vk_read(path, 16 * 1024);
++  if (!raw) return std::unexpected(raw.error());
++  const std::string_view text(reinterpret_cast<const char*>(raw->data()), raw->size());
++  auto m = prepare::parse_tfix_manifest(text);
++  if (!m) return std::unexpected(m.error());
++  if (!tfix_vk_stock(*m))
++    return refuse(RefusalCode::FeatureUnavailable,
++                  "TemporalFix Vulkan privé : seuls S1 stock et demi-1080p sont admis");
++  Manifest result{.data = std::move(*m), .sha = prepare::sha256_hex(text)};
++  for (std::size_t i = 0; i < result.data.pieces.size(); ++i) {
++    const auto p = path.parent_path() / core::path_from_utf8(result.data.pieces[i]);
++    auto bytes = tfix_vk_read(p, kTfixVkSourceCap, result.data.sizes[i], result.data.digests[i]);
++    if (!bytes) return std::unexpected(bytes.error());
++    result.pieces.push_back({.id = tfix_vk_piece_id(core::to_utf8(p.stem()), autotune),
++                             .onnx_path = p,
++                             .sha256 = result.data.digests[i],
++                             .precision = TensorType::F16});
++    result.bytes.push_back(std::move(*bytes));
++  }
++  return result;
++}
++
++std::string fused_key(const Manifest& manifest, const DeviceProfile& profile,
++                      std::span<const std::string> names) {
++  std::vector<std::string> shaders;
++  for (const auto name : kTfixVkShaders) {
++    prepare::Sha256 hash;
++    hash.text(name);
++    hash.update(std::as_bytes(spirv::words(name)));
++    shaders.push_back(hash.hex());
++  }
++  return tfix_vk_cache_key(manifest.sha, profile.key, names, shaders);
++}
++
++std::expected<net::ArtifactData, Refusal> checked_piece(std::span<const std::byte> raw,
++                                                        const ModelSpec& model,
++                                                        const DeviceProfile& profile) {
++  auto data = net::deserialize(raw);
++  if (!data) return std::unexpected(data.error());
++  if (data->model_sha256 != model.sha256 || data->model_id != model.id || !data->fp16)
++    return refuse(RefusalCode::CacheIo, "TemporalFix Vulkan : contenu du cache morceau différent");
++  if (auto checked = net::verify_artifact(*data, profile); !checked) return std::unexpected(checked.error());
++  return data;
++}
++
++ShapeSet fixed(TfixVkPieceShape s) {
++  return {.min = s.in, .opt = s.in, .max = s.in};
++}
++
++}  // namespace
++
++bool VulkanBackend::supports_tfix_private() const {
++  if (!options_.tfix_private || runtime_ || !context_ || !queue_ || !profile_.target.f16_storage)
++    return false;
++  const auto& caps = context_->caps();
++  if (caps.min_storage_buffer_alignment == 0 || 256 % caps.min_storage_buffer_alignment != 0 ||
++      caps.max_storage_buffer_range < kTfixVkLayout.bytes() || caps.max_workgroup_invocations < 128 ||
++      caps.max_workgroup_count[0] < 32768)
++    return false;
++  VkPhysicalDeviceProperties properties{};
++  context_->instance_functions().vkGetPhysicalDeviceProperties(context_->physical_device(), &properties);
++  if (properties.limits.maxPerStageDescriptorStorageBuffers < 12 ||
++      properties.limits.maxDescriptorSetStorageBuffers < 12 || properties.limits.maxPerStageResources < 12 ||
++      properties.limits.maxComputeWorkGroupSize[0] < 128)
++    return false;
++  for (const auto name : kTfixVkShaders)
++    if (spirv::words(name).empty()) return false;
++  return true;
++}
++
++std::expected<Artifact, Refusal> VulkanBackend::build_tfix_private(const ModelSpec& model,
++                                                                   const ShapeSet& shapes,
++                                                                   Progress& progress) {
++  if (!supports_tfix_private())
++    return refuse(RefusalCode::FeatureUnavailable,
++                  "TemporalFix Vulkan privé désactivé ou capacités insuffisantes");
++  const auto expected = tfix_vk_image_shape();
++  if (shapes.min != expected || shapes.opt != expected || shapes.max != expected ||
++      model.precision != TensorType::F16)
++    return refuse(RefusalCode::ShapeInvalid, "TemporalFix Vulkan privé : 1×3×1080×1920 FP16 fixe requis");
++  auto manifest = authenticated(model.onnx_path, options_.autotune);
++  if (!manifest) return std::unexpected(manifest.error());
++  if (model.sha256 != manifest->sha)
++    return refuse(RefusalCode::ModelUnreadable, "TemporalFix Vulkan : SHA manifeste externe différent");
++  std::vector<std::string> artifacts;
++  std::uint64_t left = kTfixVkArtifactSetCap;
++  for (std::size_t i = 0; i < manifest->pieces.size(); ++i) {
++    const auto n = manifest->pieces.size();
++    Progress part{.report =
++                      [&progress, i, n](float f, const std::string& stage) {
++                        if (progress.report)
++                          progress.report((static_cast<float>(i) + f) / static_cast<float>(n), stage);
++                      },
++                  .stop = progress.stop};
++    const auto shape = fixed(tfix_vk_piece_shape(manifest->data.role, i));
++    auto artifact =
++        build_net_model(manifest->pieces[i], shape, part, std::span<const std::byte>(manifest->bytes[i]));
++    if (!artifact) return std::unexpected(artifact.error());
++    if (artifact->path != artifact_path(manifest->pieces[i], shape))
++      return refuse(RefusalCode::CacheIo, "TemporalFix Vulkan : cache morceau inattendu");
++    auto raw = tfix_vk_read(artifact->path, std::min(kTfixVkArtifactCap, left));
++    if (!raw) return std::unexpected(raw.error());
++    left -= raw->size();
++    if (auto checked = checked_piece(*raw, manifest->pieces[i], profile_); !checked)
++      return std::unexpected(checked.error());
++    artifacts.push_back(core::to_utf8(artifact->path.filename()));
++    artifacts.push_back(tfix_vk_sha(*raw));
++  }
++  return Artifact{.cache_key = fused_key(*manifest, profile_, artifacts), .path = model.onnx_path};
++}
++
++std::expected<std::unique_ptr<Engine>, Refusal> VulkanBackend::load_tfix_private(const Artifact& artifact) {
++  if (!supports_tfix_private())
++    return refuse(RefusalCode::FeatureUnavailable,
++                  "TemporalFix Vulkan privé désactivé ou capacités insuffisantes");
++  auto manifest = authenticated(artifact.path, options_.autotune);
++  if (!manifest) return std::unexpected(manifest.error());
++  std::vector<std::filesystem::path> paths;
++  for (std::size_t i = 0; i < manifest->pieces.size(); ++i)
++    paths.push_back(artifact_path(manifest->pieces[i], fixed(tfix_vk_piece_shape(manifest->data.role, i))));
++  // Les digests sont ceux des tampons désérialisés, pas un second parcours des chemins.
++  std::vector<std::string> identities;
++  std::vector<net::ArtifactData> checked;
++  std::uint64_t left = kTfixVkArtifactSetCap;
++  for (std::size_t i = 0; i < paths.size(); ++i) {
++    auto raw = tfix_vk_read(paths[i], std::min(kTfixVkArtifactCap, left));
++    if (!raw) return std::unexpected(raw.error());
++    left -= raw->size();
++    identities.push_back(core::to_utf8(paths[i].filename()));
++    identities.push_back(tfix_vk_sha(*raw));
++    auto data = checked_piece(*raw, manifest->pieces[i], profile_);
++    if (!data) return std::unexpected(data.error());
++    checked.push_back(std::move(*data));
++  }
++  if (artifact.cache_key != fused_key(*manifest, profile_, identities))
++    return refuse(RefusalCode::CacheIo,
++                  "TemporalFix Vulkan : identité cache, manifeste, profil ou shaders différente");
++  std::vector<std::unique_ptr<VulkanEngine>> pieces;
++  for (std::size_t i = 0; i < paths.size(); ++i) {
++    const auto& p = paths[i];
++    auto loaded = load_net_data(std::move(checked[i]), p, true);
++    if (!loaded) return std::unexpected(loaded.error());
++    auto* piece = dynamic_cast<VulkanEngine*>(loaded->get());
++    if (!piece) return refuse(RefusalCode::GraphInvalid, "TemporalFix Vulkan : morceau non Vulkan");
++    pieces.emplace_back(piece);
++    static_cast<void>(loaded->release());
++  }
++  auto engine = TfixFusedVkEngine::create(*this, *pipelines_, manifest->data.role, std::move(pieces));
++  if (!engine) return std::unexpected(engine.error());
++  return std::unique_ptr<Engine>(std::move(*engine));
++}
++
++}  // namespace kirari::gpu::vk
+--- a/src/gpu/vulkan/compute/CMakeLists.txt
++++ b/src/gpu/vulkan/compute/CMakeLists.txt
+@@ -75,6 +75,15 @@
+     "${glsl}/output_chroma_v.comp"
+     "${glsl}/scene_diff.comp"
+     "${glsl}/scene_diff_planes.comp"
++    "${glsl}/tfix_vk_pool.comp"
++    "${glsl}/tfix_vk_pyramid.comp"
++    "${glsl}/tfix_vk_first.comp"
++    "${glsl}/tfix_vk_glue.comp"
++    "${glsl}/tfix_vk_conf_full.comp"
++    "${glsl}/tfix_vk_conf.comp"
++    "${glsl}/tfix_vk_blend.comp"
++    "${glsl}/tfix_vk_half_out.comp"
++    "${glsl}/tfix_vk_flow.comp"
+     "${glsl}/yuv_window.comp"
+     "${glsl}/yuv_window_planes.comp"
+   VARIANT f16
+--- /dev/null
++++ b/src/kernels/glsl/tfix_vk_blend.comp
+@@ -0,0 +1,26 @@
++#version 450
++#extension GL_GOOGLE_include_directive : require
++#include "tfix_vk_final.glsl"
++float confidence_at(uint k,uint x,uint y){
++    uint p=y*width(2u)+x;
++    precise float z=zone_read(address(s.v[34],s.v[40],lp(),k,0u,p))+zone_read(s.v[33]+k*lp()+p);return z;
++}
++float confidence(uint k,uint x,uint y){
++    Axis ax=axis(x,width(2u),nw()),ay=axis(y,height(2u),nh());
++    return lerp2(confidence_at(k,uint(ax.a),uint(ay.a)),confidence_at(k,uint(ax.b),uint(ay.a)),
++      confidence_at(k,uint(ax.a),uint(ay.b)),confidence_at(k,uint(ax.b),uint(ay.b)),ax,ay);
++}
++uint one(uint i){
++    uint c=i/net_plane(),p=i%net_plane(),x=p%nw(),y=p/nw();
++    precise float num=0.0,sa=0.0,ss=0.0;
++    for(uint k=0u;k<6u;++k){
++        float fx=round_half(2.0*last_full(k,0u,x,y)),fy=round_half(2.0*last_full(k,1u,x,y));
++        Tap t=zero_tap(float(x)+fx,float(y)+fy,nw(),nh());
++        precise float w=sigmoid(confidence(k,x,y))*t.valid;
++        precise float sk=sigmoid((w-0.60009765625)*12.0),a=w*sk;
++        num=num+a*warp_rgb(frames[k],c,t);sa=sa+a;ss=ss+sk;
++    }
++    precise float den=max(sa+1.0,1.0132789611816406e-06),g=sigmoid((ss-0.5)*4.0);
++    float center=image(3u,c,p);precise float z=center+g*((center+num)/den-center);return hcode(z);
++}
++void main(){uint i=2u*linear_id();if(i>=3u*net_plane())return;uint off=s.v[35];zone.v[(off+i)/2u]=one(i)|(one(i+1u)<<16u);}
+--- /dev/null
++++ b/src/kernels/glsl/tfix_vk_blocks.glsl
+@@ -0,0 +1,55 @@
++// Contrat tfix_fused.h : sept packed CHW contigus pour le banc, zone fenêtre offset en FP16.
++layout(local_size_x=128) in;
++layout(std430,binding=0) readonly buffer Pack0 {uint v[];} pack0;
++layout(std430,binding=1) readonly buffer Pack1 {uint v[];} pack1;
++layout(std430,binding=2) readonly buffer Pack2 {uint v[];} pack2;
++layout(std430,binding=3) readonly buffer Pack3 {uint v[];} pack3;
++layout(std430,binding=4) readonly buffer Pack4 {uint v[];} pack4;
++layout(std430,binding=5) readonly buffer Pack5 {uint v[];} pack5;
++layout(std430,binding=6) readonly buffer Pack6 {uint v[];} pack6;
++layout(std430,binding=7) buffer Zone {uint v[];} zone;
++layout(std430,binding=8) readonly buffer Shape {uint v[];} s;
++uint pack_word(uint r,uint i){switch(r){case 0u:return pack0.v[i];case 1u:return pack1.v[i];case 2u:return pack2.v[i];case 3u:return pack3.v[i];case 4u:return pack4.v[i];case 5u:return pack5.v[i];default:return pack6.v[i];}}
++// S : packed_stride, pyramid[3], x[3], y[3], lw[3], lh[3], yw[3], yh[3], xld[3], yld, native, half, level, zone_size.
++uint linear_id(){return gl_GlobalInvocationID.x+gl_GlobalInvocationID.y*gl_NumWorkGroups.x*gl_WorkGroupSize.x;}
++uint level() {return s.v[28];}
++uint width(uint l){return s.v[10u+l];} uint height(uint l){return s.v[13u+l];}
++uint xoff(uint l){return s.v[4u+l];} uint yoff(uint l){return s.v[7u+l];}
++uint xld(uint l){return s.v[22u+l];} uint yld(){return s.v[25];}
++bool native(){return s.v[26]!=0u;}
++const uint frames[6]=uint[6](0u,1u,2u,4u,5u,6u);
++const float times[6]=float[6](-1.0,-0.66650390625,-0.333251953125,0.333251953125,0.66650390625,1.0);
++float zone_read(uint i){return unpackHalf2x16(zone.v[i/2u])[i%2u];}
++uint pcode(uint r,uint l,uint c,uint p) {
++    uint i=s.v[1u+l]+c*(width(l)*height(l))+p;
++    return (pack_word(r,i/2u)>>(16u*(i%2u)))&0xffffu;
++}
++float pack_read(uint r,uint l,uint c,uint p){return unpackHalf2x16(pcode(r,l,c,p)).x;}
++uint address(uint off,uint ld,uint plane,uint k,uint c,uint p){
++    return off+k*ld*plane+(native()?p*ld+c:c*plane+p);
++}
++uvec3 coords(uint i,uint plane,uint ld) {
++    uint k=i/(ld*plane),a=i%(ld*plane);
++    return native()?uvec3(k,a%ld,a/ld):uvec3(k,a/plane,a%plane);
++}
++uint hcode(float x){return packHalf2x16(vec2(x,0.0))&0xffffu;}
++// Resize : même formule/poids que net_resize.comp, ici ratio d'entrée/sortie comme tfix::resize_axis.
++struct Axis {int a,b;float w;};
++Axis axis(uint p,uint ni,uint no){
++    precise float ratio=float(ni)/float(no);
++    precise float q=clamp((float(p)+0.5)*ratio-0.5,0.0,float(ni-1u));
++    int a=int(q);return Axis(a,min(a+1,int(ni)-1),q-float(a));
++}
++float lerp2(float a,float b,float c,float d,Axis x,Axis y){
++    precise float top=a*(1.0-x.w)+b*x.w;
++    precise float bot=c*(1.0-x.w)+d*x.w;
++    precise float z=top*(1.0-y.w)+bot*y.w;return z;
++}
++uint concat_code(uint l,uint k,uint c,uint p){
++    if(c<3u) return pcode(3u,l,c,p);
++    if(c<6u) return pcode(frames[k],l,c-3u,p);
++    if(c<10u) return pcode(3u,l,c-3u,p);
++    if(c<14u) return pcode(frames[k],l,c-7u,p);
++    if(c==14u) return hcode(times[k]);
++    return 0u;
++}
+--- /dev/null
++++ b/src/kernels/glsl/tfix_vk_conf.comp
+@@ -0,0 +1,37 @@
++#version 450
++#extension GL_GOOGLE_include_directive : require
++#include "tfix_vk_final.glsl"
++const float weights[6]=float[6](0.03125,0.15625,0.3125,0.3125,0.15625,0.03125);
++float cell(uint k,uint ch,int x,int y){
++    if(x<0||y<0||x>=int(nw())||y>=int(nh()))return 0.0;
++    uint i=(k*6u+ch)*net_plane()+uint(y)*nw()+uint(x);return unpackHalf2x16(full_cell.v[i/2u])[i%2u];
++}
++float down(uint k,uint c,uint x,uint y){
++    precise float z=0.0;for(int r=0;r<6;++r)for(int q=0;q<6;++q)
++        z=z+weights[r]*weights[q]*cell(k,c,int(2u*x)-2+q,int(2u*y)-2+r);
++    return z;
++}
++float half_flow(uint k,uint c,uint x,uint y){return round_half(0.5*round_half(down(k,c,x,y)));}
++uint one(uint i){
++    uvec3 a=coords(i,lp(),s.v[39]);uint k=a.x,c=a.y,p=a.z,x=p%width(2u),y=p/width(2u);
++    if(c>=25u)return 0u;
++    if(c<3u)return pcode(3u,2u,c,p);
++    if(c<6u)return hcode(down(k,c,x,y));
++    if(c<9u)return hcode(abs(round_half(down(k,c-3u,x,y))-pack_read(3u,2u,c-6u,p)));
++    if(c<13u)return pcode(3u,2u,c-6u,p);
++    if(c==24u)return hcode(times[k]);
++    float hx=half_flow(k,0u,x,y),hy=half_flow(k,1u,x,y);
++    if(c>=21u){if(c==21u)return hcode(hx);if(c==22u)return hcode(hy);precise float norm=hx*hx+hy*hy;return hcode(sqrt(norm));}
++    Tap t=zero_tap(float(x)+hx,float(y)+hy,width(2u),height(2u));
++    uint ch=c<17u?c-13u:c-17u;float wf=round_half(warp_traits(frames[k],ch,t));
++    return c<17u?hcode(wf):hcode(abs(wf-pack_read(3u,2u,3u+ch,p)));
++}
++void main(){
++    uint i=2u*linear_id(),n=6u*s.v[39]*lp();
++    if(i<n){zone.v[(s.v[32]+i)/2u]=one(i)|(one(i+1u)<<16u);return;}
++    i-=n;if(i>=6u*lp())return;
++    uint a=i%lp(),b=(i+1u)%lp();
++    uint lo=hcode(down(i/lp(),2u,a%width(2u),a/width(2u)));
++    uint hi=hcode(down((i+1u)/lp(),2u,b%width(2u),b/width(2u)));
++    zone.v[(s.v[33]+i)/2u]=lo|(hi<<16u);
++}
+--- /dev/null
++++ b/src/kernels/glsl/tfix_vk_conf_full.comp
+@@ -0,0 +1,12 @@
++#version 450
++#extension GL_GOOGLE_include_directive : require
++#include "tfix_vk_final.glsl"
++// Prototype de portage, cellules full stockées en FP16 explicite, mêmes points d'arrondi que la tuile CUDA.
++uint one(uint i){
++    uint plane=net_plane(),k=i/(6u*plane),q=i%(6u*plane),c=q/plane,p=q%plane,x=p%nw(),y=p/nw();
++    if(c<2u)return hcode(2.0*last_full(k,c,x,y));
++    if(c==2u)return hcode(last_full(k,2u,x,y));
++    float fx=round_half(2.0*last_full(k,0u,x,y)),fy=round_half(2.0*last_full(k,1u,x,y));
++    Tap t=zero_tap(float(x)+fx,float(y)+fy,nw(),nh());return hcode(warp_rgb(frames[k],c-3u,t));
++}
++void main(){uint i=2u*linear_id();if(i>=36u*net_plane())return;full_cell.v[i/2u]=one(i)|(one(i+1u)<<16u);}
+--- /dev/null
++++ b/src/kernels/glsl/tfix_vk_final.glsl
+@@ -0,0 +1,44 @@
++#include "tfix_vk_blocks.glsl"
++layout(std430,binding=9) readonly buffer RGB {uint v[];} rgb;
++layout(std430,binding=10) buffer Full {uint v[];} full_cell;
++layout(std430,binding=11) writeonly buffer Output {uint v[];} ext_out;
++// S[30..40] : w,h,conf_in,mask_half,conf_out,net_out,external_out,total,rgb_stride,conf_ld,conf_out_ld.
++uint nw(){return s.v[30];} uint nh(){return s.v[31];}
++uint net_plane(){return nw()*nh();} uint lp(){return width(2u)*height(2u);}
++bool half_mode(){return s.v[27]!=0u;}
++float image(uint r,uint c,uint p){
++    uint i=c*net_plane()+p;return unpackHalf2x16(pack_word(r,i/2u))[i%2u];
++}
++#include "tfix_vk_round_half.glsl"
++float last_at(uint k,uint c,uint x,uint y){
++    uint lw=width(2u),lh=height(2u),yw=s.v[18],yh=s.v[21],yp=yw*yh;
++    Axis ax=axis(x,yw,lw),ay=axis(y,yh,lh);
++    float a=zone_read(address(yoff(2u),yld(),yp,k,c,uint(ay.a)*yw+uint(ax.a)));
++    float b=zone_read(address(yoff(2u),yld(),yp,k,c,uint(ay.a)*yw+uint(ax.b)));
++    float d=zone_read(address(yoff(2u),yld(),yp,k,c,uint(ay.b)*yw+uint(ax.a)));
++    float e=zone_read(address(yoff(2u),yld(),yp,k,c,uint(ay.b)*yw+uint(ax.b)));
++    precise float z=lerp2(a,b,d,e,ax,ay);
++    if(c<2u)z=z+zone_read(address(xoff(2u),xld(2u),lw*lh,k,24u+c,y*lw+x));return z;
++}
++float last_full(uint k,uint c,uint x,uint y){
++    Axis ax=axis(x,width(2u),nw()),ay=axis(y,height(2u),nh());
++    return lerp2(last_at(k,c,uint(ax.a),uint(ay.a)),last_at(k,c,uint(ax.b),uint(ay.a)),
++                 last_at(k,c,uint(ax.a),uint(ay.b)),last_at(k,c,uint(ax.b),uint(ay.b)),ax,ay);
++}
++struct Tap{ivec4 pos;vec4 weights;float valid;};
++Tap zero_tap(float ux,float uy,uint w,uint h){
++    precise float px=isnan(ux)?-2.0:clamp(ux,-2.0,float(w)+1.0);
++    precise float py=isnan(uy)?-2.0:clamp(uy,-2.0,float(h)+1.0);
++    int bx=int(floor(px)),by=int(floor(py));
++    precise float wx=px-float(bx),wy=py-float(by),valid=0.0;Tap t;
++    for(uint i=0u;i<4u;++i){
++        int x=bx+int(i&1u),y=by+int(i>>1u);
++        bool inside=x>=0&&y>=0&&x<int(w)&&y<int(h);
++        precise float weight=((i&1u)!=0u?wx:1.0-wx)*((i>>1u)!=0u?wy:1.0-wy);
++        t.pos[i]=inside?y*int(w)+x:0;t.weights[i]=inside?weight:0.0;valid=valid+t.weights[i];
++    }
++    t.valid=valid;return t;
++}
++float warp_rgb(uint r,uint c,Tap t){precise float z=0.0;for(uint i=0;i<4u;++i)z=z+t.weights[i]*image(r,c,uint(t.pos[i]));return z;}
++float warp_traits(uint r,uint c,Tap t){precise float z=0.0;for(uint i=0;i<4u;++i)z=z+t.weights[i]*pack_read(r,2u,c+3u,uint(t.pos[i]));return z;}
++float sigmoid(float x){return 1.0/(1.0+exp(-x));}
+--- /dev/null
++++ b/src/kernels/glsl/tfix_vk_first.comp
+@@ -0,0 +1,9 @@
++#version 450
++#extension GL_GOOGLE_include_directive : require
++#include "tfix_vk_blocks.glsl"
++uint one(uint i){uvec3 a=coords(i,width(0u)*height(0u),xld(0u));return concat_code(0u,a.x,a.y,a.z);}
++void main(){
++    uint i=2u*linear_id();
++    if(i>=6u*xld(0u)*width(0u)*height(0u)) return;
++    zone.v[(xoff(0u)+i)/2u]=one(i)|(one(i+1u)<<16u);
++}
+--- /dev/null
++++ b/src/kernels/glsl/tfix_vk_flow.comp
+@@ -0,0 +1,26 @@
++#version 450
++#extension GL_GOOGLE_include_directive : require
++#include "tfix_vk_blocks.glsl"
++#include "tfix_vk_prev.glsl"
++
++uint code(uint l,uint k,uint c,uint p){
++    uint w=width(l);
++    return hcode(2.0*prev(l,k,c,p%w,p/w));
++}
++void main(){
++    uint l=level();if(l<1u||l>2u)return;
++    uint plane=width(l)*height(l),pair=linear_id();if(pair>=6u*plane)return;
++    uint k=pair/plane,p=pair%plane;
++    // ABI native : les deux composantes constituent une paire par pixel.
++    // ABI CHW : deux plans contigus ; paire pouvant traverser leur frontière si plane impair.
++    uint at,first,second;
++    if(native()){
++        at=address(xoff(l),xld(l),plane,k,24u,p);
++        first=code(l,k,0u,p);second=code(l,k,1u,p);
++    }else{
++        uint i=2u*p;at=address(xoff(l),xld(l),plane,k,24u,0u)+i;
++        first=code(l,k,i/plane,i%plane);second=code(l,k,(i+1u)/plane,(i+1u)%plane);
++    }
++    // Stockage obligatoire FP16 dans les deux canaux de sortie déjà existants.
++    zone.v[at/2u]=first|(second<<16u);
++}
+--- /dev/null
++++ b/src/kernels/glsl/tfix_vk_glue.comp
+@@ -0,0 +1,50 @@
++#version 450
++#extension GL_GOOGLE_include_directive : require
++#include "tfix_vk_blocks.glsl"
++#include "tfix_vk_prev.glsl"
++
++// Le premier dispatch a écrit ces plans FP16. La barrière de l'hôte protège
++// cette lecture. Aucun pack/unpack sans stockage que le pilote pourrait élider.
++float flow(uint l,uint k,uint c,uint x,uint y){
++    uint w=width(l),plane=w*height(l);
++    return zone_read(address(xoff(l),xld(l),plane,k,24u+c,y*w+x));
++}
++// Warp en pixels, pas de conversion en grille normalisée : même point que zero_tap CUDA.
++// Formules de frontière de net_grid_sample.comp ; ici ordre 4 termes de zero_sample, pas lerp entre lignes.
++float warp(uint l,uint k,uint c,uint x,uint y){
++    int w=int(width(l)),h=int(height(l));
++    precise float raw_x=float(x)+flow(l,k,0u,x,y),raw_y=float(y)+flow(l,k,1u,x,y);
++    // fmaxf CUDA choisit la borne numérique lorsque l'autre argument est NaN.
++    precise float px=isnan(raw_x)?-2.0:clamp(raw_x,-2.0,float(w)+1.0);
++    precise float py=isnan(raw_y)?-2.0:clamp(raw_y,-2.0,float(h)+1.0);
++    int bx=int(floor(px)),by=int(floor(py));
++    precise float wx=px-float(bx),wy=py-float(by);
++    precise float z=0.0;
++    for(uint i=0u;i<4u;++i){
++        int xx=bx+int(i&1u),yy=by+int(i>>1u);
++        if(xx>=0&&yy>=0&&xx<w&&yy<h){
++            precise float weight=((i&1u)!=0u?wx:1.0-wx)*((i>>1u)!=0u?wy:1.0-wy);
++            z=z+weight*pack_read(frames[k],l,c,uint(yy*w+xx));
++        }
++    }
++    return z;
++}
++uint one(uint l,uint i){
++    uint w=width(l),h=height(l);uvec3 a=coords(i,w*h,xld(l));
++    uint k=a.x,c=a.y,p=a.z,x=p%w,y=p/w;
++    if(c>=26u) return 0u;
++    if(c<3u||(c>=6u&&c<10u)||c==14u) return concat_code(l,k,c,p);
++    if(c<6u) return hcode(warp(l,k,c-3u,x,y));
++    if(c<14u) return hcode(warp(l,k,c-7u,x,y));
++    if(c<24u) return hcode(prev(l,k,c-13u,x,y));
++    return 0u; // c24/25 ne passent jamais ici ; le padding native est zéro.
++}
++void main(){
++    uint l=level(),i=2u*linear_id();
++    if(l<1u||l>2u||i>=6u*xld(l)*width(l)*height(l)) return;
++    uint c=coords(i,width(l)*height(l),xld(l)).y;
++    // Dans les deux ABI, la paire entière appartient à c24/25 OU aux autres canaux.
++    // Ne jamais réécrire le flot, sinon race avec les lectures des canaux warp.
++    if(c>=24u&&c<26u)return;
++    zone.v[(xoff(l)+i)/2u]=one(l,i)|(one(l,i+1u)<<16u);
++}
+--- /dev/null
++++ b/src/kernels/glsl/tfix_vk_half_out.comp
+@@ -0,0 +1,11 @@
++#version 450
++#extension GL_GOOGLE_include_directive : require
++#include "tfix_vk_final.glsl"
++float delta(uint c,uint x,uint y){uint p=y*nw()+x;precise float z=zone_read(s.v[35]+c*net_plane()+p)-image(3u,c,p);return z;}
++uint one(uint i){
++    uint w=2u*nw(),h=2u*nh(),c=i/(w*h),p=i%(w*h),x=p%w,y=p/w;
++    Axis ax=axis(x,nw(),w),ay=axis(y,nh(),h);
++    float d=lerp2(delta(c,uint(ax.a),uint(ay.a)),delta(c,uint(ax.b),uint(ay.a)),delta(c,uint(ax.a),uint(ay.b)),delta(c,uint(ax.b),uint(ay.b)),ax,ay);
++    uint at=i;precise float z=unpackHalf2x16(rgb.v[at/2u])[at%2u]+d;return hcode(z);
++}
++void main(){uint i=2u*linear_id();if(!half_mode()||i>=12u*net_plane())return;ext_out.v[i/2u]=one(i)|(one(i+1u)<<16u);}
+--- /dev/null
++++ b/src/kernels/glsl/tfix_vk_pool.comp
+@@ -0,0 +1,21 @@
++#version 450
++// TemporalFix : source RGB CHW FP16 pleine taille, destination image à demi-taille.
++// Deux codes FP16 par uint : aucune course d'écriture et pas d'extension Float16.
++layout(local_size_x=128) in;
++layout(std430,binding=0) readonly buffer Source { uint v[]; } src;
++layout(std430,binding=1) buffer Packed { uint v[]; } dst;
++layout(std430,binding=2) readonly buffer Shape { uint w,h,image,traits,p0,p1,p2,half_mode; } s;
++float hread(uint i) { return unpackHalf2x16(src.v[i/2u])[i%2u]; }
++float pool(uint at) {
++    uint plane=s.w*s.h, c=at/plane, p=at%plane, x=p%s.w, y=p/s.w;
++    uint base=c*4u*plane+4u*y*s.w+2u*x;
++    precise float accum=hread(base)+hread(base+1u);
++    accum=accum+hread(base+2u*s.w);
++    accum=accum+hread(base+2u*s.w+1u);
++    return accum*0.25;
++}
++void main() {
++    uint i=2u*gl_GlobalInvocationID.x;
++    if(i>=3u*s.w*s.h || s.half_mode!=1u) return;
++    dst.v[(s.image+i)/2u]=packHalf2x16(vec2(pool(i),pool(i+1u)));
++}
+--- /dev/null
++++ b/src/kernels/glsl/tfix_vk_prev.glsl
+@@ -0,0 +1,17 @@
++// Même calcul FP32 du résiduel et des deux Resize que la colle d'origine.
++float prev_at(uint l,uint k,uint c,uint x,uint y){
++    uint lw=width(l),lh=height(l),yw=s.v[16u+l],yh=s.v[19u+l],yp=yw*yh;
++    Axis ax=axis(x,yw,lw),ay=axis(y,yh,lh);
++    float a=zone_read(address(yoff(l),yld(),yp,k,c,uint(ay.a)*yw+uint(ax.a)));
++    float b=zone_read(address(yoff(l),yld(),yp,k,c,uint(ay.a)*yw+uint(ax.b)));
++    float d=zone_read(address(yoff(l),yld(),yp,k,c,uint(ay.b)*yw+uint(ax.a)));
++    float e=zone_read(address(yoff(l),yld(),yp,k,c,uint(ay.b)*yw+uint(ax.b)));
++    precise float z=lerp2(a,b,d,e,ax,ay);
++    if(l==1u&&c<2u) z=z+zone_read(address(xoff(1u),xld(1u),lw*lh,k,24u+c,y*lw+x));
++    return z;
++}
++float prev(uint l,uint k,uint c,uint x,uint y){
++    Axis ax=axis(x,width(l-1u),width(l)),ay=axis(y,height(l-1u),height(l));
++    return lerp2(prev_at(l-1u,k,c,uint(ax.a),uint(ay.a)),prev_at(l-1u,k,c,uint(ax.b),uint(ay.a)),
++                 prev_at(l-1u,k,c,uint(ax.a),uint(ay.b)),prev_at(l-1u,k,c,uint(ax.b),uint(ay.b)),ax,ay);
++}
+--- /dev/null
++++ b/src/kernels/glsl/tfix_vk_pyramid.comp
+@@ -0,0 +1,60 @@
++#version 450
++// Colle CUDA TFix : flou séparable 5×5 à zéros, Resize demi-pixel de chaque niveau.
++// Chaque fil écrit 2 codes FP16 contigus d'un niveau ; padding de fin préservé.
++layout(local_size_x=128) in;
++layout(std430,binding=0) readonly buffer Source { uint v[]; } src;
++layout(std430,binding=1) buffer Packed { uint v[]; } dst;
++// Le Recorder alloue un seul petit bloc de constantes ; ajouter les bits après
++// les huit mots historiques, sans nouveau descripteur/ressource GPU.
++layout(std430,binding=2) readonly buffer Shape { uint w,h,image,traits,p0,p1,p2,half_mode; uint ratios[6]; } s;
++const float binom[5]=float[5](0.0625,0.25,0.375,0.25,0.0625);
++uint divup(uint x,uint d) {return (x+d-1u)/d;}
++float load_plane(uint c,int y,int x) {
++    if(x<0 || y<0 || x>=int(s.w) || y>=int(s.h)) return 0.0;
++    uint plane=s.w*s.h, p=uint(y)*s.w+uint(x);
++    if(c<3u && s.half_mode==0u) {
++        uint at=c*plane+p; return unpackHalf2x16(src.v[at/2u])[at%2u];
++    }
++    uint at=(c<3u?s.image+c*plane:s.traits+(c-3u)*plane)+p;
++    return unpackHalf2x16(dst.v[at/2u])[at%2u];
++}
++float coord(uint p,uint input_size,uint ratio_bits) {
++    // Ratio FP32 pré-calculé par l'hôte : OpFDiv portable ne garantit pas cet arrondi.
++    precise float ratio=uintBitsToFloat(ratio_bits);
++    precise float at=(float(p)+0.5)*ratio-0.5;
++    return clamp(at,0.0,float(input_size-1u));
++}
++float blurred(uint c,int y,int x) {
++    precise float total=0.0;
++    for(int j=0;j<5;++j) {
++        precise float row=0.0;
++        for(int i=0;i<5;++i) row=row+binom[i]*load_plane(c,y+j-2,x+i-2);
++        total=total+binom[j]*row;
++    }
++    return total;
++}
++float sample_level(uint at,uint w,uint h,uint level) {
++    uint c=at/(w*h), p=at%(w*h), x=p%w, y=p/w;
++    float ax=coord(x,s.w,s.ratios[2u*level]), ay=coord(y,s.h,s.ratios[2u*level+1u]);
++    int x0=int(ax), y0=int(ay), x1=min(x0+1,int(s.w)-1), y1=min(y0+1,int(s.h)-1);
++    precise float wx=ax-float(x0), wy=ay-float(y0);
++    precise float v0=blurred(c,y0,x0)*(1.0-wx)+blurred(c,y0,x1)*wx;
++    precise float v1=blurred(c,y1,x0)*(1.0-wx)+blurred(c,y1,x1)*wx;
++    precise float result=v0*(1.0-wy)+v1*wy;
++    return result;
++}
++void main() {
++    uint id=gl_GlobalInvocationID.x;
++    // Inclut les trois niveaux indépendants dans un dispatch, sans pyramidalisme récursif.
++    for(uint l=0u;l<3u;++l) {
++        uint scale=8u>>l, w=divup(s.w,scale), h=divup(s.h,scale), n=7u*w*h, pairs=divup(n,2u);
++        if(id>=pairs) { id-=pairs; continue; }
++        uint off=(l==0u?s.p0:l==1u?s.p1:s.p2)/2u+id, i=2u*id;
++        float a=sample_level(i,w,h,l);
++        uint code=packHalf2x16(vec2(a,0.0));
++        if(i+1u<n) code|=packHalf2x16(vec2(0.0,sample_level(i+1u,w,h,l)));
++        else code|=dst.v[off]&0xffff0000u; // Ne pas toucher à l'alignement hors zone valide.
++        dst.v[off]=code;
++        return;
++    }
++}
+--- /dev/null
++++ b/src/kernels/glsl/tfix_vk_round_half.glsl
+@@ -0,0 +1,24 @@
++// IEEE binary32 -> binary16 RNE -> binary32, frontière explicite sans pack/unpack
++// que le pilote peut contracter en identité. La même source est compilée en C++
++// pour le test exhaustif CPU avec les intrinsics bit-cast équivalents.
++float round_half(float v){
++    uint b=floatBitsToUint(v),sign=b&0x80000000u,m=b&0x7fffffffu;
++    uint e=m>>23u;
++    // Classe/sign des non-finis conservées ; NaN quiet canonique (payload non contractuel).
++    if(e==255u)return uintBitsToFloat(sign|((m&0x007fffffu)!=0u?0x7fc00000u:0x7f800000u));
++    // Normaux binary16 : supprimer 13 bits avec arrondissement tie-to-even et carry.
++    if(e>=113u){
++        if(e>142u)return uintBitsToFloat(sign|0x7f800000u);
++        uint q=(m+0x00000fffu+((m>>13u)&1u))&0xffffe000u;
++        return uintBitsToFloat(sign|(q>=0x47800000u?0x7f800000u:q));
++    }
++    // Sous la demi-ULP minimale binary16 : zéro signé. exp=102 inclut le tie 2^-25.
++    if(e<102u)return uintBitsToFloat(sign);
++    uint sig=(m&0x007fffffu)|0x00800000u,shift=126u-e;
++    uint q=sig>>shift,rem=sig&((1u<<shift)-1u),mid=1u<<(shift-1u);
++    if(rem>mid||(rem==mid&&(q&1u)!=0u))++q;
++    if(q==0u)return uintBitsToFloat(sign);
++    // q * 2^-24 représenté exactement en binary32, y compris q=1024 (min normal).
++    int lead=findMSB(q);
++    return uintBitsToFloat(sign|(uint(lead+103)<<23u)|((q<<(23u-uint(lead)))&0x007fffffu));
++}

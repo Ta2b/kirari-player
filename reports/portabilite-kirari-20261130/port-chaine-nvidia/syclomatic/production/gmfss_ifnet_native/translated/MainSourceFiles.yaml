@@ -1,0 +1,4533 @@
+---
+MainSourceFile:  '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/MainSrcFiles_placeholder'
+Replacements:
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/conv_stream.h'
+    Offset:          949
+    Length:          0
+    ReplacementText: "#include <sycl/sycl.hpp>\n#include <dpct/dpct.hpp>\n"
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/conv_stream.h'
+    Offset:          987
+    Length:          0
+    ReplacementText: "\n#include <cmath>\n"
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/conv_stream.h'
+    Offset:          1177
+    Length:          10
+    ReplacementText: SYCL_LANGUAGE_VERSION
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/conv_stream.h'
+    Offset:          1214
+    Length:          9
+    ReplacementText: ''
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/conv_stream.h'
+    Offset:          1223
+    Length:          10
+    ReplacementText: ''
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/gmfss_ifnet_native.cu'
+    Offset:          0
+    Length:          0
+    ReplacementText: "#include <sycl/sycl.hpp>\n#include <dpct/dpct.hpp>\n"
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/gmfss_ifnet_native.cu'
+    Offset:          174
+    Length:          40
+    ReplacementText: '#include "gpu/cuda/backend/warp_lib.dp.hpp"'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/gmfss_ifnet_native.cu'
+    Offset:          373
+    Length:          6
+    ReplacementText: 'sycl::half'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/gmfss_ifnet_native.cu'
+    Offset:          392
+    Length:          6
+    ReplacementText: 'sycl::half'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/gmfss_ifnet_native.cu'
+    Offset:          411
+    Length:          6
+    ReplacementText: 'sycl::half'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/gmfss_ifnet_native.cu'
+    Offset:          471
+    Length:          6
+    ReplacementText: 'sycl::half'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/gmfss_ifnet_native.cu'
+    Offset:          585
+    Length:          11
+    ReplacementText: ''
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/gmfss_ifnet_native.cu'
+    Offset:          617
+    Length:          6
+    ReplacementText: 'sycl::half'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/gmfss_ifnet_native.cu'
+    Offset:          788
+    Length:          48
+    ReplacementText: 'sycl::vec<sycl::half, 1>(out[p * kPitchOut + 4 * c + phase]).convert<float, sycl::rounding_mode::automatic>()[0]'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/gmfss_ifnet_native.cu'
+    Offset:          937
+    Length:          11
+    ReplacementText: ''
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/gmfss_ifnet_native.cu'
+    Offset:          1254
+    Length:          11
+    ReplacementText: ''
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/gmfss_ifnet_native.cu'
+    Offset:          1459
+    Length:          6
+    ReplacementText: 'sycl::half'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/gmfss_ifnet_native.cu'
+    Offset:          2006
+    Length:          11
+    ReplacementText: ''
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/gmfss_ifnet_native.cu'
+    Offset:          2120
+    Length:          0
+    ReplacementText: "  /*\n  DPCT1013:24: The rounding mode could not be specified and the generated code may have different accuracy than the original code. Verify the correctness. SYCL math built-in function rounding mode is aligned with OpenCL C 1.2 standard.\n  */\n"
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/gmfss_ifnet_native.cu'
+    Offset:          2141
+    Length:          62
+    ReplacementText: 'static_cast<float>(p) * 2.F / denom + -1.F'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/gmfss_ifnet_native.cu'
+    Offset:          2205
+    Length:          0
+    ReplacementText: "  /*\n  DPCT1013:25: The rounding mode could not be specified and the generated code may have different accuracy than the original code. Verify the correctness. SYCL math built-in function rounding mode is aligned with OpenCL C 1.2 standard.\n  */\n"
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/gmfss_ifnet_native.cu'
+    Offset:          2231
+    Length:          37
+    ReplacementText: 'grid + flow / (denom * .5F)'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/gmfss_ifnet_native.cu'
+    Offset:          2270
+    Length:          0
+    ReplacementText: "  /*\n  DPCT1013:26: The rounding mode could not be specified and the generated code may have different accuracy than the original code. Verify the correctness. SYCL math built-in function rounding mode is aligned with OpenCL C 1.2 standard.\n  */\n"
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/gmfss_ifnet_native.cu'
+    Offset:          2279
+    Length:          59
+    ReplacementText: 'displaced + 1.F * .5F * denom'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/gmfss_ifnet_native.cu'
+    Offset:          2364
+    Length:          11
+    ReplacementText: ''
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/gmfss_ifnet_native.cu'
+    Offset:          2868
+    Length:          11
+    ReplacementText: "/*\nDPCT1110:8: The total declared local variable size in device function ifnet_input exceeds 128 bytes and may cause high register pressure. Consult with your hardware vendor to find the total register size available and adjust the code, or use smaller sub-group size to avoid high register pressure.\n*/\n"
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/gmfss_ifnet_native.cu'
+    Offset:          2922
+    Length:          6
+    ReplacementText: 'sycl::half'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/gmfss_ifnet_native.cu'
+    Offset:          2939
+    Length:          0
+    ReplacementText: "auto item_ct1 = sycl::ext::oneapi::this_work_item::get_nd_item<3>();\n  "
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/gmfss_ifnet_native.cu'
+    Offset:          3038
+    Length:          10
+    ReplacementText: 'item_ct1.get_group(2)'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/gmfss_ifnet_native.cu'
+    Offset:          3051
+    Length:          10
+    ReplacementText: 'item_ct1.get_local_range(2)'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/gmfss_ifnet_native.cu'
+    Offset:          3064
+    Length:          11
+    ReplacementText: 'item_ct1.get_local_id(2)'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/gmfss_ifnet_native.cu'
+    Offset:          3252
+    Length:          6
+    ReplacementText: 'sycl::half'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/gmfss_ifnet_native.cu'
+    Offset:          3568
+    Length:          49
+    ReplacementText: 'sycl::vec<sycl::half, 1>(source[s][c * plane + y * im.w + x]).convert<float, sycl::rounding_mode::automatic>()[0]'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/gmfss_ifnet_native.cu'
+    Offset:          4278
+    Length:          6
+    ReplacementText: 'sycl::half'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/gmfss_ifnet_native.cu'
+    Offset:          4390
+    Length:          30
+    ReplacementText: 'sycl::vec<float, 1>(sum[c] / taps).convert<sycl::half, sycl::rounding_mode::rte>()[0]'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/gmfss_ifnet_native.cu'
+    Offset:          4479
+    Length:          30
+    ReplacementText: 'sycl::vec<float, 1>(sum[7] / taps).convert<sycl::half, sycl::rounding_mode::rte>()[0]'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/gmfss_ifnet_native.cu'
+    Offset:          4567
+    Length:          49
+    ReplacementText: 'sycl::vec<float, 1>(warp::rounded(sum[c] / taps) / d).convert<sycl::half, sycl::rounding_mode::rte>()[0]'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/gmfss_ifnet_native.cu'
+    Offset:          4696
+    Length:          20
+    ReplacementText: 'sycl::vec<float, 1>(0.F).convert<sycl::half, sycl::rounding_mode::rte>()[0]'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/gmfss_ifnet_native.cu'
+    Offset:          4721
+    Length:          11
+    ReplacementText: "/*\nDPCT1110:9: The total declared local variable size in device function ifnet_output exceeds 128 bytes and may cause high register pressure. Consult with your hardware vendor to find the total register size available and adjust the code, or use smaller sub-group size to avoid high register pressure.\n*/\n"
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/gmfss_ifnet_native.cu'
+    Offset:          4776
+    Length:          6
+    ReplacementText: 'sycl::half'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/gmfss_ifnet_native.cu'
+    Offset:          4793
+    Length:          0
+    ReplacementText: "auto item_ct1 = sycl::ext::oneapi::this_work_item::get_nd_item<3>();\n  "
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/gmfss_ifnet_native.cu'
+    Offset:          4824
+    Length:          10
+    ReplacementText: 'item_ct1.get_group(2)'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/gmfss_ifnet_native.cu'
+    Offset:          4837
+    Length:          10
+    ReplacementText: 'item_ct1.get_local_range(2)'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/gmfss_ifnet_native.cu'
+    Offset:          4850
+    Length:          11
+    ReplacementText: 'item_ct1.get_local_id(2)'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/gmfss_ifnet_native.cu'
+    Offset:          5182
+    Length:          35
+    ReplacementText: 'sycl::native::exp(-accumulated<4>(blocks, r, 4))'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/gmfss_ifnet_native.cu'
+    Offset:          5523
+    Length:          67
+    ReplacementText: 'sycl::vec<float, 1>(warp::rounded(l * alpha) + warp::rounded(r * beta)).convert<sycl::half, sycl::rounding_mode::rte>()[0]'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/gmfss_ifnet_native.cu'
+    Offset:          5755
+    Length:          11
+    ReplacementText: 'dpct::err0'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/gmfss_ifnet_native.cu'
+    Offset:          5778
+    Length:          0
+    ReplacementText: ' try '
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/gmfss_ifnet_native.cu'
+    Offset:          5784
+    Length:          11
+    ReplacementText: 'dpct::err0'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/gmfss_ifnet_native.cu'
+    Offset:          5877
+    Length:          0
+    ReplacementText: "    /*\n    DPCT1001:27: The statement could not be removed.\n    */\n    /*\n    DPCT1000:28: Error handling if-stmt was detected but could not be rewritten.\n    */\n"
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/gmfss_ifnet_native.cu'
+    Offset:          5895
+    Length:          11
+    ReplacementText: '0'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/gmfss_ifnet_native.cu'
+    Offset:          6036
+    Length:          6
+    ReplacementText: 'sycl::half'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/gmfss_ifnet_native.cu'
+    Offset:          6103
+    Length:          11
+    ReplacementText: '0'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/gmfss_ifnet_native.cu'
+    Offset:          6250
+    Length:          6
+    ReplacementText: 'sycl::half'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/gmfss_ifnet_native.cu'
+    Offset:          6288
+    Length:          0
+    ReplacementText: "\n  catch (sycl::exception const &exc) {\n    std::cerr << exc.what() << \"Exception caught at file:\" << __FILE__ << \", line:\" << __LINE__ << std::endl;\n    std::exit(1);\n  }"
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/gmfss_ifnet_native.cu'
+    Offset:          6292
+    Length:          11
+    ReplacementText: 'dpct::err0'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/gmfss_ifnet_native.cu'
+    Offset:          6308
+    Length:          12
+    ReplacementText: 'dpct::queue_ptr'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/gmfss_ifnet_native.cu'
+    Offset:          6421
+    Length:          0
+    ReplacementText: ' try '
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/gmfss_ifnet_native.cu'
+    Offset:          6505
+    Length:          21
+    ReplacementText: '1'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/gmfss_ifnet_native.cu'
+    Offset:          6566
+    Length:          6
+    ReplacementText: 'sycl::half'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/gmfss_ifnet_native.cu'
+    Offset:          6597
+    Length:          6
+    ReplacementText: 'sycl::half'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/gmfss_ifnet_native.cu'
+    Offset:          6648
+    Length:          6
+    ReplacementText: 'sycl::half'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/gmfss_ifnet_native.cu'
+    Offset:          6718
+    Length:          6
+    ReplacementText: 'sycl::half'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/gmfss_ifnet_native.cu'
+    Offset:          6740
+    Length:          6
+    ReplacementText: 'sycl::half'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/gmfss_ifnet_native.cu'
+    Offset:          6762
+    Length:          6
+    ReplacementText: 'sycl::half'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/gmfss_ifnet_native.cu'
+    Offset:          6784
+    Length:          6
+    ReplacementText: 'sycl::half'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/gmfss_ifnet_native.cu'
+    Offset:          6801
+    Length:          11
+    ReplacementText: 'dpct::err0'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/gmfss_ifnet_native.cu'
+    Offset:          6870
+    Length:          11
+    ReplacementText: '0'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/gmfss_ifnet_native.cu'
+    Offset:          6940
+    Length:          11
+    ReplacementText: '0'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/gmfss_ifnet_native.cu'
+    Offset:          7010
+    Length:          11
+    ReplacementText: '0'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/gmfss_ifnet_native.cu'
+    Offset:          7062
+    Length:          0
+    ReplacementText: "    /*\n    DPCT1001:29: The statement could not be removed.\n    */\n    /*\n    DPCT1000:30: Error handling if-stmt was detected but could not be rewritten.\n    */\n"
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/gmfss_ifnet_native.cu'
+    Offset:          7080
+    Length:          11
+    ReplacementText: '0'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/gmfss_ifnet_native.cu'
+    Offset:          7112
+    Length:          97
+    ReplacementText: "{\n      dpct::has_capability_or_fail(stream->get_device(), {sycl::aspect::fp16});\n\n      stream->parallel_for(\n        sycl::nd_range<3>(sycl::range<3>(1, 1, blocks_for(w_ * h_)) * sycl::range<3>(1, 1, kThreads), sycl::range<3>(1, 1, kThreads)), \n        [=](sycl::nd_item<3> item_ct1) {\n          ifnet_output(im, blocks, static_cast<sycl::half*>(out));\n        });\n    }"
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: true
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/gmfss_ifnet_native.cu'
+    Offset:          7209
+    Length:          1
+    ReplacementText: ''
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/gmfss_ifnet_native.cu'
+    Offset:          7211
+    Length:          0
+    ReplacementText: "    /*\n    DPCT1010:31: SYCL uses exceptions to report errors and does not use the error codes. The cudaGetLastError function call was replaced with 0. You need to rewrite this code.\n    */\n"
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/gmfss_ifnet_native.cu'
+    Offset:          7222
+    Length:          18
+    ReplacementText: '0'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/gmfss_ifnet_native.cu'
+    Offset:          7245
+    Length:          0
+    ReplacementText: "\n  catch (sycl::exception const &exc) {\n    std::cerr << exc.what() << \"Exception caught at file:\" << __FILE__ << \", line:\" << __LINE__ << std::endl;\n    std::exit(1);\n  }"
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/gmfss_ifnet_native.cu'
+    Offset:          7366
+    Length:          11
+    ReplacementText: 'dpct::err0'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/gmfss_ifnet_native.cu'
+    Offset:          7384
+    Length:          12
+    ReplacementText: 'dpct::queue_ptr'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/gmfss_ifnet_native.cu'
+    Offset:          7451
+    Length:          0
+    ReplacementText: ' try '
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/gmfss_ifnet_native.cu'
+    Offset:          7531
+    Length:          6
+    ReplacementText: 'sycl::half'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/gmfss_ifnet_native.cu'
+    Offset:          7546
+    Length:          87
+    ReplacementText: "{\n      dpct::has_capability_or_fail(stream->get_device(), {sycl::aspect::fp16});\n\n      stream->parallel_for(\n        sycl::nd_range<3>(sycl::range<3>(1, 1, blocks_for((w_ / d) * (h_ / d))) * sycl::range<3>(1, 1, kThreads), sycl::range<3>(1, 1, kThreads)), \n        [=](sycl::nd_item<3> item_ct1) {\n          ifnet_input<K>(im, blocks, x);\n        });\n    }"
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: true
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/gmfss_ifnet_native.cu'
+    Offset:          7633
+    Length:          1
+    ReplacementText: ''
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/gmfss_ifnet_native.cu'
+    Offset:          7635
+    Length:          0
+    ReplacementText: "    /*\n    DPCT1010:34: SYCL uses exceptions to report errors and does not use the error codes. The cudaGetLastError function call was replaced with 0. You need to rewrite this code.\n    */\n"
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/gmfss_ifnet_native.cu'
+    Offset:          7645
+    Length:          11
+    ReplacementText: 'dpct::err0'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/gmfss_ifnet_native.cu'
+    Offset:          7666
+    Length:          18
+    ReplacementText: '0'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/gmfss_ifnet_native.cu'
+    Offset:          7686
+    Length:          0
+    ReplacementText: "    /*\n    DPCT1001:32: The statement could not be removed.\n    */\n    /*\n    DPCT1000:33: Error handling if-stmt was detected but could not be rewritten.\n    */\n"
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/gmfss_ifnet_native.cu'
+    Offset:          7704
+    Length:          11
+    ReplacementText: '0'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/gmfss_ifnet_native.cu'
+    Offset:          7834
+    Length:          0
+    ReplacementText: "\n  catch (sycl::exception const &exc) {\n    std::cerr << exc.what() << \"Exception caught at file:\" << __FILE__ << \", line:\" << __LINE__ << std::endl;\n    std::exit(1);\n  }"
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/gmfss_ifnet_native.cu'
+    Offset:          8188
+    Length:          12
+    ReplacementText: 'dpct::queue_ptr'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/gmfss_ifnet_native.cu'
+    Offset:          8288
+    Length:          0
+    ReplacementText: ' try '
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/gmfss_ifnet_native.cu'
+    Offset:          8469
+    Length:          0
+    ReplacementText: "  /*\n  DPCT1000:36: Error handling if-stmt was detected but could not be rewritten.\n  */\n"
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/gmfss_ifnet_native.cu'
+    Offset:          8481
+    Length:          11
+    ReplacementText: 'dpct::err0'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/gmfss_ifnet_native.cu'
+    Offset:          8531
+    Length:          11
+    ReplacementText: '0'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/gmfss_ifnet_native.cu'
+    Offset:          8546
+    Length:          0
+    ReplacementText: "    /*\n    DPCT1009:37: SYCL reports errors using exceptions and does not use error codes. Please replace the \"get_error_string_dummy(...)\" with a real error-handling function.\n    */\n    /*\n    DPCT1001:35: The statement could not be removed.\n    */\n"
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/gmfss_ifnet_native.cu'
+    Offset:          8558
+    Length:          26
+    ReplacementText: 'dpct::get_error_string_dummy(result)'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/gmfss_ifnet_native.cu'
+    Offset:          8627
+    Length:          0
+    ReplacementText: "\ncatch (sycl::exception const &exc) {\n  std::cerr << exc.what() << \"Exception caught at file:\" << __FILE__ << \", line:\" << __LINE__ << std::endl;\n  std::exit(1);\n}"
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/gmfss_ifnet_native.h'
+    Offset:          14
+    Length:          0
+    ReplacementText: "#include <sycl/sycl.hpp>\n#include <dpct/dpct.hpp>\n"
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/gmfss_ifnet_native.h'
+    Offset:          222
+    Length:          0
+    ReplacementText: "  /*\n  DPCT1109:1: Virtual functions cannot be called in SYCL device code. You need to adjust the code.\n  */\n"
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/gmfss_ifnet_native.h'
+    Offset:          432
+    Length:          12
+    ReplacementText: 'dpct::queue_ptr'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/gmfss_ifnet_native.h'
+    Offset:          484
+    Length:          11
+    ReplacementText: 'dpct::err0'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/gmfss_ifnet_native.h'
+    Offset:          500
+    Length:          12
+    ReplacementText: 'dpct::queue_ptr'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/native_sums.h'
+    Offset:          274
+    Length:          0
+    ReplacementText: "\n#include <cmath>\n"
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_fused_kernels.h'
+    Offset:          1482
+    Length:          30
+    ReplacementText: "#include <sycl/sycl.hpp>\n#include <dpct/dpct.hpp>\n"
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_fused_kernels.h'
+    Offset:          5264
+    Length:          11
+    ReplacementText: 'dpct::err0'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_fused_kernels.h'
+    Offset:          5327
+    Length:          12
+    ReplacementText: 'dpct::queue_ptr'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_fused_kernels.h'
+    Offset:          5349
+    Length:          11
+    ReplacementText: 'dpct::err0'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_fused_kernels.h'
+    Offset:          5410
+    Length:          12
+    ReplacementText: 'dpct::queue_ptr'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_fused_kernels.h'
+    Offset:          5432
+    Length:          11
+    ReplacementText: 'dpct::err0'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_fused_kernels.h'
+    Offset:          5497
+    Length:          12
+    ReplacementText: 'dpct::queue_ptr'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_kernels.cuh'
+    Offset:          1546
+    Length:          0
+    ReplacementText: "#include <sycl/sycl.hpp>\n#include <dpct/dpct.hpp>\n"
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_kernels.cuh'
+    Offset:          1565
+    Length:          23
+    ReplacementText: ''
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_kernels.cuh'
+    Offset:          1588
+    Length:          30
+    ReplacementText: ''
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_kernels.cuh'
+    Offset:          2272
+    Length:          6
+    ReplacementText: 'sycl::half'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_kernels.cuh'
+    Offset:          2499
+    Length:          6
+    ReplacementText: 'sycl::half'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_kernels.cuh'
+    Offset:          2897
+    Length:          5
+    ReplacementText: 'sycl::uint4'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_kernels.cuh'
+    Offset:          3124
+    Length:          6
+    ReplacementText: 'sycl::half'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_kernels.cuh'
+    Offset:          4234
+    Length:          11
+    ReplacementText: ''
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_kernels.cuh'
+    Offset:          4245
+    Length:          15
+    ReplacementText: __dpct_inline__
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_kernels.cuh'
+    Offset:          5053
+    Length:          11
+    ReplacementText: ''
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_kernels.cuh'
+    Offset:          5064
+    Length:          15
+    ReplacementText: __dpct_inline__
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_kernels.cuh'
+    Offset:          5472
+    Length:          11
+    ReplacementText: ''
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_kernels.cuh'
+    Offset:          5483
+    Length:          15
+    ReplacementText: __dpct_inline__
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_kernels.cuh'
+    Offset:          5736
+    Length:          11
+    ReplacementText: ''
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_kernels.cuh'
+    Offset:          5747
+    Length:          15
+    ReplacementText: __dpct_inline__
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_kernels.cuh'
+    Offset:          5838
+    Length:          13
+    ReplacementText: DPCT_COMPATIBILITY_TEMP
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_kernels.cuh'
+    Offset:          5856
+    Length:          13
+    ReplacementText: DPCT_COMPATIBILITY_TEMP
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_kernels.cuh'
+    Offset:          5879
+    Length:          0
+    ReplacementText: "/*\n  DPCT1053:2: Migration of device assembly code is not supported.\n  */\n  "
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_kernels.cuh'
+    Offset:          6225
+    Length:          11
+    ReplacementText: ''
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_kernels.cuh'
+    Offset:          6236
+    Length:          15
+    ReplacementText: __dpct_inline__
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_kernels.cuh'
+    Offset:          6291
+    Length:          13
+    ReplacementText: DPCT_COMPATIBILITY_TEMP
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_kernels.cuh'
+    Offset:          6309
+    Length:          13
+    ReplacementText: DPCT_COMPATIBILITY_TEMP
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_kernels.cuh'
+    Offset:          6332
+    Length:          77
+    ReplacementText: "/*\n  DPCT1026:3: The call to \"cp.async.commit_group;\ncp.async.wait_group 0;\n\" was removed because current \"cp.async\" is migrated to synchronous copy operation. You may need to adjust the code to tune the performance.\n  */\n  "
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: true
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_kernels.cuh'
+    Offset:          6409
+    Length:          1
+    ReplacementText: ''
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_kernels.cuh'
+    Offset:          6421
+    Length:          11
+    ReplacementText: ''
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_kernels.cuh'
+    Offset:          6432
+    Length:          15
+    ReplacementText: __dpct_inline__
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_kernels.cuh'
+    Offset:          6510
+    Length:          170
+    ReplacementText: 'dpct::experimental::matrix::ldmatrix((uintptr_t)addr, &a[0], &a[1], &a[2], &a[3]);'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: true
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_kernels.cuh'
+    Offset:          6680
+    Length:          1
+    ReplacementText: ''
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_kernels.cuh'
+    Offset:          6995
+    Length:          11
+    ReplacementText: ''
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_kernels.cuh'
+    Offset:          7006
+    Length:          15
+    ReplacementText: __dpct_inline__
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_kernels.cuh'
+    Offset:          7177
+    Length:          13
+    ReplacementText: DPCT_COMPATIBILITY_TEMP
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_kernels.cuh'
+    Offset:          7195
+    Length:          13
+    ReplacementText: DPCT_COMPATIBILITY_TEMP
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_kernels.cuh'
+    Offset:          7218
+    Length:          200
+    ReplacementText: "{\n    volatile void *d_mat_frag_ct1[2] = { &d[0], &d[1] };\n    sycl::vec<uint32_t, 4> a_mat_frag_ct1(a[0], a[1], a[2], a[3]);\n    sycl::vec<uint32_t, 2> b_mat_frag_ct1(b0, b1);\n    sycl::vec<uint32_t, 2> c_mat_frag_ct1(d[0], d[1]);\n    dpct::experimental::matrix::mma<16, 8, 16, sycl::half, sycl::half>(reinterpret_cast<volatile void **>(d_mat_frag_ct1), &a_mat_frag_ct1, &b_mat_frag_ct1, &c_mat_frag_ct1);\n  }"
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: true
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_kernels.cuh'
+    Offset:          7418
+    Length:          1
+    ReplacementText: ''
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_kernels.cuh'
+    Offset:          7762
+    Length:          11
+    ReplacementText: ''
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_kernels.cuh'
+    Offset:          7773
+    Length:          15
+    ReplacementText: __dpct_inline__
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_kernels.cuh'
+    Offset:          7789
+    Length:          6
+    ReplacementText: 'sycl::float2'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_kernels.cuh'
+    Offset:          7830
+    Length:          7
+    ReplacementText: 'sycl::half2'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_kernels.cuh'
+    Offset:          7898
+    Length:          17
+    ReplacementText: 'v.template convert<float, sycl::rounding_mode::automatic>()'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_kernels.cuh'
+    Offset:          8245
+    Length:          11
+    ReplacementText: ''
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_kernels.cuh'
+    Offset:          8256
+    Length:          15
+    ReplacementText: __dpct_inline__
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_kernels.cuh'
+    Offset:          8309
+    Length:          11
+    ReplacementText: ''
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_kernels.cuh'
+    Offset:          8320
+    Length:          15
+    ReplacementText: __dpct_inline__
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_kernels.cuh'
+    Offset:          8445
+    Length:          11
+    ReplacementText: ''
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_kernels.cuh'
+    Offset:          8456
+    Length:          15
+    ReplacementText: __dpct_inline__
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_kernels.cuh'
+    Offset:          8492
+    Length:          11
+    ReplacementText: ''
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_kernels.cuh'
+    Offset:          8503
+    Length:          15
+    ReplacementText: __dpct_inline__
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_kernels.cuh'
+    Offset:          8519
+    Length:          6
+    ReplacementText: 'sycl::float2'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_kernels.cuh'
+    Offset:          8870
+    Length:          11
+    ReplacementText: ''
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_kernels.cuh'
+    Offset:          8881
+    Length:          15
+    ReplacementText: __dpct_inline__
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_kernels.cuh'
+    Offset:          8983
+    Length:          11
+    ReplacementText: ''
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_kernels.cuh'
+    Offset:          8994
+    Length:          15
+    ReplacementText: __dpct_inline__
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_kernels.cuh'
+    Offset:          9122
+    Length:          11
+    ReplacementText: ''
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_kernels.cuh'
+    Offset:          9133
+    Length:          15
+    ReplacementText: __dpct_inline__
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_kernels.cuh'
+    Offset:          9176
+    Length:          6
+    ReplacementText: 'sycl::float2'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_kernels.cuh'
+    Offset:          9245
+    Length:          4
+    ReplacementText: 'lo.x()'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_kernels.cuh'
+    Offset:          9259
+    Length:          4
+    ReplacementText: 'lo.y()'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_kernels.cuh'
+    Offset:          9273
+    Length:          4
+    ReplacementText: 'hi.x()'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_kernels.cuh'
+    Offset:          9287
+    Length:          4
+    ReplacementText: 'hi.y()'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_kernels.cuh'
+    Offset:          9327
+    Length:          11
+    ReplacementText: ''
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_kernels.cuh'
+    Offset:          9338
+    Length:          15
+    ReplacementText: __dpct_inline__
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_kernels.cuh'
+    Offset:          9354
+    Length:          6
+    ReplacementText: 'sycl::float2'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_kernels.cuh'
+    Offset:          9388
+    Length:          35
+    ReplacementText: 'sycl::float2(r[2 * h], r[2 * h + 1])'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_kernels.cuh'
+    Offset:          9483
+    Length:          11
+    ReplacementText: ''
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_kernels.cuh'
+    Offset:          9494
+    Length:          15
+    ReplacementText: __dpct_inline__
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_kernels.cuh'
+    Offset:          9562
+    Length:          11
+    ReplacementText: ''
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_kernels.cuh'
+    Offset:          9573
+    Length:          15
+    ReplacementText: __dpct_inline__
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_kernels.cuh'
+    Offset:          9677
+    Length:          13
+    ReplacementText: DPCT_COMPATIBILITY_TEMP
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_kernels.cuh'
+    Offset:          9695
+    Length:          13
+    ReplacementText: DPCT_COMPATIBILITY_TEMP
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_kernels.cuh'
+    Offset:          9720
+    Length:          251
+    ReplacementText: "{\n        volatile void *d_mat_frag_ct1[4] = { &r[0], &r[1], &r[2], &r[3] };\n        sycl::vec<uint32_t, 4> a_mat_frag_ct1(a[0], a[1], a[2], a[3]);\n        sycl::vec<uint32_t, 2> b_mat_frag_ct1(b0, b1);\n        sycl::vec<float, 4> c_mat_frag_ct1(r[0], r[1], r[2], r[3]);\n        dpct::experimental::matrix::mma<16, 8, 16, sycl::half, float>(reinterpret_cast<volatile void **>(d_mat_frag_ct1), &a_mat_frag_ct1, &b_mat_frag_ct1, &c_mat_frag_ct1);\n    }"
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: true
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_kernels.cuh'
+    Offset:          9971
+    Length:          1
+    ReplacementText: ''
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_kernels.cuh'
+    Offset:          10402
+    Length:          11
+    ReplacementText: ''
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_kernels.cuh'
+    Offset:          10413
+    Length:          15
+    ReplacementText: __dpct_inline__
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_kernels.cuh'
+    Offset:          10449
+    Length:          11
+    ReplacementText: ''
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_kernels.cuh'
+    Offset:          10460
+    Length:          15
+    ReplacementText: __dpct_inline__
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_kernels.cuh'
+    Offset:          10476
+    Length:          6
+    ReplacementText: 'sycl::float2'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_kernels.cuh'
+    Offset:          10510
+    Length:          35
+    ReplacementText: 'sycl::float2(r[2 * h], r[2 * h + 1])'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_kernels.cuh'
+    Offset:          10656
+    Length:          11
+    ReplacementText: ''
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_kernels.cuh'
+    Offset:          10667
+    Length:          15
+    ReplacementText: __dpct_inline__
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_kernels.cuh'
+    Offset:          10683
+    Length:          7
+    ReplacementText: 'sycl::half2'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_kernels.cuh'
+    Offset:          10765
+    Length:          79
+    ReplacementText: 'sycl::float2(sycl::fmax(sycl::fmin(lo, kMax), -kMax), sycl::fmax(sycl::fmin(hi, kMax), -kMax)).convert<sycl::half, sycl::rounding_mode::rte>()'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_kernels.cuh'
+    Offset:          11077
+    Length:          11
+    ReplacementText: ''
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_kernels.cuh'
+    Offset:          11088
+    Length:          15
+    ReplacementText: __dpct_inline__
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_kernels.cuh'
+    Offset:          11119
+    Length:          6
+    ReplacementText: 'sycl::half'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_kernels.cuh'
+    Offset:          11296
+    Length:          11
+    ReplacementText: 'sycl::ext::oneapi::this_work_item::get_nd_item<3>().get_local_id(2)'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_kernels.cuh'
+    Offset:          11718
+    Length:          6
+    ReplacementText: 'sycl::half'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_kernels.cuh'
+    Offset:          12140
+    Length:          11
+    ReplacementText: ''
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_kernels.cuh'
+    Offset:          12151
+    Length:          15
+    ReplacementText: __dpct_inline__
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_kernels.cuh'
+    Offset:          12183
+    Length:          6
+    ReplacementText: 'sycl::half'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_kernels.cuh'
+    Offset:          12286
+    Length:          11
+    ReplacementText: 'sycl::ext::oneapi::this_work_item::get_nd_item<3>().get_local_id(2)'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_kernels.cuh'
+    Offset:          12423
+    Length:          7
+    ReplacementText: 'sycl::half2'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_kernels.cuh'
+    Offset:          12517
+    Length:          6
+    ReplacementText: 'sycl::float2'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_kernels.cuh'
+    Offset:          12528
+    Length:          20
+    ReplacementText: 'v[j].template convert<float, sycl::rounding_mode::automatic>()'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_kernels.cuh'
+    Offset:          12563
+    Length:          71
+    ReplacementText: 'sycl::float2(f.x() < 0.F ? f.x() * a : f.x(), f.y() < 0.F ? f.y() * a : f.y()).convert<sycl::half, sycl::rounding_mode::rte>()'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_kernels.cuh'
+    Offset:          12755
+    Length:          11
+    ReplacementText: ''
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_kernels.cuh'
+    Offset:          12766
+    Length:          15
+    ReplacementText: __dpct_inline__
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_kernels.cuh'
+    Offset:          12798
+    Length:          6
+    ReplacementText: 'sycl::half'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_kernels.cuh'
+    Offset:          12883
+    Length:          6
+    ReplacementText: 'sycl::half'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_kernels.cuh'
+    Offset:          12897
+    Length:          17
+    ReplacementText: 'sycl::vec<float, 1>(0.F).convert<sycl::half, sycl::rounding_mode::automatic>()[0]'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_kernels.cuh'
+    Offset:          12948
+    Length:          11
+    ReplacementText: 'sycl::ext::oneapi::this_work_item::get_nd_item<3>().get_local_id(2)'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_kernels.cuh'
+    Offset:          13080
+    Length:          6
+    ReplacementText: 'sycl::half'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_kernels.cuh'
+    Offset:          13314
+    Length:          7
+    ReplacementText: 'sycl::half2'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_kernels.cuh'
+    Offset:          13327
+    Length:          26
+    ReplacementText: 'sycl::half2(v[0], v[1])'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_kernels.cuh'
+    Offset:          13359
+    Length:          7
+    ReplacementText: 'sycl::half2'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_kernels.cuh'
+    Offset:          13372
+    Length:          26
+    ReplacementText: 'sycl::half2(v[2], zero)'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_kernels.cuh'
+    Offset:          13404
+    Length:          5
+    ReplacementText: 'sycl::uint4'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_kernels.cuh'
+    Offset:          13433
+    Length:          5
+    ReplacementText: 'sycl::uint4'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_kernels.cuh'
+    Offset:          13506
+    Length:          98
+    ReplacementText: 'sycl::uint4(*reinterpret_cast<std::uint32_t*>(&lo), *reinterpret_cast<std::uint32_t*>(&hi), 0U, 0U)'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_kernels.cuh'
+    Offset:          13618
+    Length:          26
+    ReplacementText: 'sycl::uint4(0U, 0U, 0U, 0U)'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_kernels.cuh'
+    Offset:          14450
+    Length:          11
+    ReplacementText: ''
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_kernels.cuh'
+    Offset:          14461
+    Length:          15
+    ReplacementText: __dpct_inline__
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_kernels.cuh'
+    Offset:          14533
+    Length:          6
+    ReplacementText: 'sycl::half'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_kernels.cuh'
+    Offset:          14550
+    Length:          5
+    ReplacementText: 'sycl::uint4'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_kernels.cuh'
+    Offset:          15092
+    Length:          5
+    ReplacementText: 'sycl::uint4'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_kernels.cuh'
+    Offset:          15139
+    Length:          5
+    ReplacementText: 'sycl::uint4'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_kernels.cuh'
+    Offset:          15257
+    Length:          0
+    ReplacementText: "    /*\n    DPCT1098:10: The '*' expression is used instead of the __ldg call. These two expressions do not provide the exact same functionality. Check the generated code for potential precision and/or performance issues.\n    */\n"
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_kernels.cuh'
+    Offset:          15302
+    Length:          32
+    ReplacementText: '*(wl + (ks * kNP + np) * 32)'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_kernels.cuh'
+    Offset:          15479
+    Length:          5
+    ReplacementText: 'sycl::uint4'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_kernels.cuh'
+    Offset:          16231
+    Length:          5
+    ReplacementText: 'sycl::uint4'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_kernels.cuh'
+    Offset:          16550
+    Length:          5
+    ReplacementText: 'sycl::uint4'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_kernels.cuh'
+    Offset:          16953
+    Length:          5
+    ReplacementText: 'sycl::uint4'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_kernels.cuh'
+    Offset:          17247
+    Length:          5
+    ReplacementText: 'sycl::uint4'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_kernels.cuh'
+    Offset:          17699
+    Length:          11
+    ReplacementText: ''
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_kernels.cuh'
+    Offset:          17710
+    Length:          15
+    ReplacementText: __dpct_inline__
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_kernels.cuh'
+    Offset:          17777
+    Length:          6
+    ReplacementText: 'sycl::half'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_kernels.cuh'
+    Offset:          18157
+    Length:          0
+    ReplacementText: "      /*\n      DPCT1098:11: The '*' expression is used instead of the __ldg call. These two expressions do not provide the exact same functionality. Check the generated code for potential precision and/or performance issues.\n      */\n"
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_kernels.cuh'
+    Offset:          18169
+    Length:          6
+    ReplacementText: 'sycl::float2'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_kernels.cuh'
+    Offset:          18180
+    Length:          49
+    ReplacementText: '*(bias + ch)'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_kernels.cuh'
+    Offset:          18296
+    Length:          6
+    ReplacementText: 'sycl::float2'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_kernels.cuh'
+    Offset:          18353
+    Length:          7
+    ReplacementText: 'sycl::half2'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_kernels.cuh'
+    Offset:          18404
+    Length:          3
+    ReplacementText: 'v.x()'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_kernels.cuh'
+    Offset:          18410
+    Length:          3
+    ReplacementText: 'b.x()'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_kernels.cuh'
+    Offset:          18415
+    Length:          3
+    ReplacementText: 'v.y()'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_kernels.cuh'
+    Offset:          18421
+    Length:          3
+    ReplacementText: 'b.y()'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_kernels.cuh'
+    Offset:          18554
+    Length:          11
+    ReplacementText: ''
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_kernels.cuh'
+    Offset:          18565
+    Length:          15
+    ReplacementText: __dpct_inline__
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_kernels.cuh'
+    Offset:          18581
+    Length:          5
+    ReplacementText: 'sycl::uint4'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_kernels.cuh'
+    Offset:          18595
+    Length:          5
+    ReplacementText: 'sycl::uint4'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_kernels.cuh'
+    Offset:          18666
+    Length:          3
+    ReplacementText: 'v.x()'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_kernels.cuh'
+    Offset:          18671
+    Length:          3
+    ReplacementText: 'v.y()'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_kernels.cuh'
+    Offset:          18676
+    Length:          3
+    ReplacementText: 'v.z()'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_kernels.cuh'
+    Offset:          18681
+    Length:          3
+    ReplacementText: 'v.w()'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_kernels.cuh'
+    Offset:          18744
+    Length:          0
+    ReplacementText: "  /*\n  DPCT1098:12: The '*' expression is used instead of the __ldg call. These two expressions do not provide the exact same functionality. Check the generated code for potential precision and/or performance issues.\n  */\n"
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_kernels.cuh'
+    Offset:          18752
+    Length:          5
+    ReplacementText: 'sycl::uint4'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_kernels.cuh'
+    Offset:          18783
+    Length:          69
+    ReplacementText: '*(p.skip + pixel * p.skip_ld + n)'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_kernels.cuh'
+    Offset:          18892
+    Length:          26
+    ReplacementText: 'sycl::uint4(0U, 0U, 0U, 0U)'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_kernels.cuh'
+    Offset:          18950
+    Length:          4
+    ReplacementText: 'sk.x()'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_kernels.cuh'
+    Offset:          18956
+    Length:          4
+    ReplacementText: 'sk.y()'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_kernels.cuh'
+    Offset:          18962
+    Length:          4
+    ReplacementText: 'sk.z()'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_kernels.cuh'
+    Offset:          18968
+    Length:          4
+    ReplacementText: 'sk.w()'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_kernels.cuh'
+    Offset:          19026
+    Length:          7
+    ReplacementText: 'sycl::half2'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_kernels.cuh'
+    Offset:          19144
+    Length:          6
+    ReplacementText: 'sycl::float2'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_kernels.cuh'
+    Offset:          19155
+    Length:          17
+    ReplacementText: 'h.template convert<float, sycl::rounding_mode::automatic>()'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_kernels.cuh'
+    Offset:          19184
+    Length:          6
+    ReplacementText: 'sycl::float2'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_kernels.cuh'
+    Offset:          19195
+    Length:          17
+    ReplacementText: 'k.template convert<float, sycl::rounding_mode::automatic>()'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_kernels.cuh'
+    Offset:          19218
+    Length:          3
+    ReplacementText: 'f.x()'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_kernels.cuh'
+    Offset:          19225
+    Length:          3
+    ReplacementText: 'r.x()'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_kernels.cuh'
+    Offset:          19234
+    Length:          3
+    ReplacementText: 'f.y()'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_kernels.cuh'
+    Offset:          19241
+    Length:          3
+    ReplacementText: 'r.y()'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_kernels.cuh'
+    Offset:          19276
+    Length:          0
+    ReplacementText: "      /*\n      DPCT1098:13: The '*' expression is used instead of the __ldg call. These two expressions do not provide the exact same functionality. Check the generated code for potential precision and/or performance issues.\n      */\n"
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_kernels.cuh'
+    Offset:          19288
+    Length:          6
+    ReplacementText: 'sycl::float2'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_kernels.cuh'
+    Offset:          19300
+    Length:          59
+    ReplacementText: '*(p.slope + n + 2 * j)'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_kernels.cuh'
+    Offset:          19367
+    Length:          3
+    ReplacementText: 'f.x()'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_kernels.cuh'
+    Offset:          19373
+    Length:          3
+    ReplacementText: 'f.x()'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_kernels.cuh'
+    Offset:          19385
+    Length:          3
+    ReplacementText: 'f.x()'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_kernels.cuh'
+    Offset:          19391
+    Length:          4
+    ReplacementText: 'sl.x()'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_kernels.cuh'
+    Offset:          19398
+    Length:          3
+    ReplacementText: 'f.x()'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_kernels.cuh'
+    Offset:          19409
+    Length:          3
+    ReplacementText: 'f.y()'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_kernels.cuh'
+    Offset:          19415
+    Length:          3
+    ReplacementText: 'f.y()'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_kernels.cuh'
+    Offset:          19427
+    Length:          3
+    ReplacementText: 'f.y()'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_kernels.cuh'
+    Offset:          19433
+    Length:          4
+    ReplacementText: 'sl.y()'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_kernels.cuh'
+    Offset:          19440
+    Length:          3
+    ReplacementText: 'f.y()'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_kernels.cuh'
+    Offset:          19468
+    Length:          3
+    ReplacementText: 'f.x()'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_kernels.cuh'
+    Offset:          19473
+    Length:          3
+    ReplacementText: 'f.y()'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_kernels.cuh'
+    Offset:          19542
+    Length:          34
+    ReplacementText: 'sycl::uint4(w[0], w[1], w[2], w[3])'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_kernels.cuh'
+    Offset:          19703
+    Length:          11
+    ReplacementText: ''
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_kernels.cuh'
+    Offset:          19714
+    Length:          15
+    ReplacementText: __dpct_inline__
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_kernels.cuh'
+    Offset:          19747
+    Length:          6
+    ReplacementText: 'sycl::half'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_kernels.cuh'
+    Offset:          19816
+    Length:          0
+    ReplacementText: "auto item_ct1 = sycl::ext::oneapi::this_work_item::get_nd_item<3>();\n  "
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_kernels.cuh'
+    Offset:          20071
+    Length:          11
+    ReplacementText: 'item_ct1.get_local_id(2)'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_kernels.cuh'
+    Offset:          20227
+    Length:          6
+    ReplacementText: 'sycl::half'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_kernels.cuh'
+    Offset:          20398
+    Length:          5
+    ReplacementText: 'sycl::uint4'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_kernels.cuh'
+    Offset:          20499
+    Length:          5
+    ReplacementText: 'sycl::uint4'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_kernels.cuh'
+    Offset:          20557
+    Length:          5
+    ReplacementText: 'sycl::uint4'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_kernels.cuh'
+    Offset:          20720
+    Length:          7
+    ReplacementText: 'sycl::half2'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_kernels.cuh'
+    Offset:          20735
+    Length:          60
+    ReplacementText: 'sycl::half2(v[(py * 2) * 4 + c], v[(py * 2 + 1) * 4 + c])'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_kernels.cuh'
+    Offset:          20825
+    Length:          7
+    ReplacementText: 'sycl::half2'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_kernels.cuh'
+    Offset:          21071
+    Length:          11
+    ReplacementText: 'item_ct1.get_local_id(2)'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_kernels.cuh'
+    Offset:          21334
+    Length:          5
+    ReplacementText: 'sycl::uint4'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_kernels.cuh'
+    Offset:          21368
+    Length:          5
+    ReplacementText: 'sycl::uint4'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_kernels.cuh'
+    Offset:          21663
+    Length:          5
+    ReplacementText: 'sycl::uint4'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_kernels.cuh'
+    Offset:          21887
+    Length:          11
+    ReplacementText: ''
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_kernels.cuh'
+    Offset:          21898
+    Length:          15
+    ReplacementText: __dpct_inline__
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_kernels.cuh'
+    Offset:          22212
+    Length:          9
+    ReplacementText: 'sycl::ext::oneapi::this_work_item::get_nd_item<3>().get_group_range(0)'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_kernels.cuh'
+    Offset:          22773
+    Length:          6
+    ReplacementText: 'sycl::float2'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_kernels.cuh'
+    Offset:          23124
+    Length:          11
+    ReplacementText: "/*\nDPCT1110:4: The total declared local variable size in device function reduce_kernel exceeds 128 bytes and may cause high register pressure. Consult with your hardware vendor to find the total register size available and adjust the code, or use smaller sub-group size to avoid high register pressure.\n*/\n"
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_kernels.cuh'
+    Offset:          23188
+    Length:          0
+    ReplacementText: "auto item_ct1 = sycl::ext::oneapi::this_work_item::get_nd_item<3>();\n  "
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_kernels.cuh'
+    Offset:          23242
+    Length:          10
+    ReplacementText: 'item_ct1.get_group(1)'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_kernels.cuh'
+    Offset:          23384
+    Length:          10
+    ReplacementText: 'item_ct1.get_group(2)'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_kernels.cuh'
+    Offset:          23398
+    Length:          10
+    ReplacementText: 'item_ct1.get_local_range(2)'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_kernels.cuh'
+    Offset:          23411
+    Length:          11
+    ReplacementText: 'item_ct1.get_local_id(2)'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_kernels.cuh'
+    Offset:          23813
+    Length:          6
+    ReplacementText: 'sycl::float4'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_kernels.cuh'
+    Offset:          23880
+    Length:          6
+    ReplacementText: 'sycl::float4'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_kernels.cuh'
+    Offset:          23929
+    Length:          4
+    ReplacementText: 'lo.x()'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_kernels.cuh'
+    Offset:          23945
+    Length:          4
+    ReplacementText: 'lo.y()'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_kernels.cuh'
+    Offset:          23961
+    Length:          4
+    ReplacementText: 'lo.z()'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_kernels.cuh'
+    Offset:          23977
+    Length:          4
+    ReplacementText: 'lo.w()'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_kernels.cuh'
+    Offset:          23997
+    Length:          4
+    ReplacementText: 'hi.x()'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_kernels.cuh'
+    Offset:          24013
+    Length:          4
+    ReplacementText: 'hi.y()'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_kernels.cuh'
+    Offset:          24029
+    Length:          4
+    ReplacementText: 'hi.z()'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_kernels.cuh'
+    Offset:          24045
+    Length:          4
+    ReplacementText: 'hi.w()'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_kernels.cuh'
+    Offset:          24134
+    Length:          7
+    ReplacementText: 'sycl::half2'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_kernels.cuh'
+    Offset:          24292
+    Length:          5
+    ReplacementText: 'sycl::uint4'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_kernels.cuh'
+    Offset:          24302
+    Length:          34
+    ReplacementText: 'sycl::uint4(w[0], w[1], w[2], w[3])'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_kernels.cuh'
+    Offset:          24585
+    Length:          5
+    ReplacementText: 'sycl::uint4'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_kernels.cuh'
+    Offset:          25121
+    Length:          11
+    ReplacementText: ''
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_kernels.cuh'
+    Offset:          25132
+    Length:          15
+    ReplacementText: __dpct_inline__
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_kernels.cuh'
+    Offset:          25197
+    Length:          6
+    ReplacementText: 'sycl::half'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_kernels.cuh'
+    Offset:          25324
+    Length:          0
+    ReplacementText: "auto item_ct1 = sycl::ext::oneapi::this_work_item::get_nd_item<3>();\n  "
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_kernels.cuh'
+    Offset:          25539
+    Length:          5
+    ReplacementText: 'sycl::uint4'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_kernels.cuh'
+    Offset:          26030
+    Length:          0
+    ReplacementText: "    /*\n    DPCT1118:6: SYCL group functions and algorithms must be encountered in converged control flow. You may need to adjust the code.\n    */\n"
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_kernels.cuh'
+    Offset:          26034
+    Length:          0
+    ReplacementText: "/*\n    DPCT1065:15: Consider replacing sycl::nd_item::barrier() with sycl::nd_item::barrier(sycl::access::fence_space::local_space) for better performance if there is no access to global memory.\n    */\n    "
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_kernels.cuh'
+    Offset:          26054
+    Length:          15
+    ReplacementText: 'item_ct1.barrier()'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_kernels.cuh'
+    Offset:          26448
+    Length:          0
+    ReplacementText: "    /*\n    DPCT1118:5: SYCL group functions and algorithms must be encountered in converged control flow. You may need to adjust the code.\n    */\n"
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_kernels.cuh'
+    Offset:          26452
+    Length:          15
+    ReplacementText: "/*\n    DPCT1065:14: Consider replacing sycl::nd_item::barrier() with sycl::nd_item::barrier(sycl::access::fence_space::local_space) for better performance if there is no access to global memory.\n    */\n    item_ct1.barrier()"
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_kernels.cuh'
+    Offset:          26552
+    Length:          0
+    ReplacementText: "      /*\n      DPCT1118:7: SYCL group functions and algorithms must be encountered in converged control flow. You may need to adjust the code.\n      */\n"
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_kernels.cuh'
+    Offset:          26558
+    Length:          15
+    ReplacementText: "/*\n      DPCT1065:16: Consider replacing sycl::nd_item::barrier() with sycl::nd_item::barrier(sycl::access::fence_space::local_space) for better performance if there is no access to global memory.\n      */\n      item_ct1.barrier()"
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_kernels.cuh'
+    Offset:          27150
+    Length:          11
+    ReplacementText: ''
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_kernels.cuh'
+    Offset:          27166
+    Length:          31
+    ReplacementText: ''
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_kernels.cuh'
+    Offset:          27226
+    Length:          0
+    ReplacementText: ', uint8_t *dpct_local'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_kernels.cuh'
+    Offset:          27232
+    Length:          0
+    ReplacementText: "auto item_ct1 = sycl::ext::oneapi::this_work_item::get_nd_item<3>();\n  "
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_kernels.cuh'
+    Offset:          27480
+    Length:          57
+    ReplacementText: 'auto smem_raw = (unsigned char *)dpct_local;'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_kernels.cuh'
+    Offset:          27567
+    Length:          6
+    ReplacementText: 'sycl::half'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_kernels.cuh'
+    Offset:          27623
+    Length:          11
+    ReplacementText: 'item_ct1.get_local_id(2)'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_kernels.cuh'
+    Offset:          27666
+    Length:          11
+    ReplacementText: 'item_ct1.get_local_id(2)'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_kernels.cuh'
+    Offset:          27720
+    Length:          10
+    ReplacementText: 'item_ct1.get_group(1)'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_kernels.cuh'
+    Offset:          27772
+    Length:          10
+    ReplacementText: 'item_ct1.get_group(2)'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_kernels.cuh'
+    Offset:          27819
+    Length:          10
+    ReplacementText: 'item_ct1.get_group(0)'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_kernels.cuh'
+    Offset:          27894
+    Length:          9
+    ReplacementText: 'item_ct1.get_group_range(0)'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_kernels.cuh'
+    Offset:          28413
+    Length:          15
+    ReplacementText: "/*\n  DPCT1065:17: Consider replacing sycl::nd_item::barrier() with sycl::nd_item::barrier(sycl::access::fence_space::local_space) for better performance if there is no access to global memory.\n  */\n  item_ct1.barrier()"
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_kernels.cuh'
+    Offset:          28637
+    Length:          15
+    ReplacementText: "/*\n  DPCT1065:18: Consider replacing sycl::nd_item::barrier() with sycl::nd_item::barrier(sycl::access::fence_space::local_space) for better performance if there is no access to global memory.\n  */\n  item_ct1.barrier()"
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_layer.h'
+    Offset:          197
+    Length:          0
+    ReplacementText: "#include <sycl/sycl.hpp>\n#include <dpct/dpct.hpp>\n"
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_layer.h'
+    Offset:          460
+    Length:          0
+    ReplacementText: "\n#include <cmath>\n"
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_layer.h'
+    Offset:          908
+    Length:          11
+    ReplacementText: 'dpct::err0'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_layer.h'
+    Offset:          948
+    Length:          0
+    ReplacementText: ' try '
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_layer.h'
+    Offset:          975
+    Length:          11
+    ReplacementText: 'dpct::err0'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_layer.h'
+    Offset:          995
+    Length:          24
+    ReplacementText: 'DPCT_CHECK_ERROR(ptr_ = (void *)sycl::malloc_device(bytes, dpct::get_in_order_queue()))'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_layer.h'
+    Offset:          1021
+    Length:          0
+    ReplacementText: "    /*\n    DPCT1001:19: The statement could not be removed.\n    */\n    /*\n    DPCT1000:20: Error handling if-stmt was detected but could not be rewritten.\n    */\n"
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_layer.h'
+    Offset:          1038
+    Length:          11
+    ReplacementText: '0'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_layer.h'
+    Offset:          1088
+    Length:          0
+    ReplacementText: "\n  catch (sycl::exception const &exc) {\n    std::cerr << exc.what() << \"Exception caught at file:\" << __FILE__ << \", line:\" << __LINE__ << std::endl;\n    std::exit(1);\n  }"
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_layer.h'
+    Offset:          1292
+    Length:          11
+    ReplacementText: 'dpct::err0'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_layer.h'
+    Offset:          1348
+    Length:          12
+    ReplacementText: 'dpct::queue_ptr'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_layer.h'
+    Offset:          1369
+    Length:          0
+    ReplacementText: ' try '
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_layer.h'
+    Offset:          1381
+    Length:          11
+    ReplacementText: 'dpct::err0'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_layer.h'
+    Offset:          1422
+    Length:          0
+    ReplacementText: "/*\n    DPCT1124:21: cudaMemcpyAsync is migrated to asynchronous memcpy API. While the origin API might be synchronous, it depends on the type of operand memory, so you may need to call wait() on event return by memcpy API to ensure synchronization behavior.\n    */\n    "
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_layer.h'
+    Offset:          1438
+    Length:          11
+    ReplacementText: '0'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_layer.h'
+    Offset:          1460
+    Length:          15
+    ReplacementText: 'DPCT_CHECK_ERROR(stream->memcpy'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_layer.h'
+    Offset:          1493
+    Length:          24
+    ReplacementText: ''
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_layer.h'
+    Offset:          1517
+    Length:          8
+    ReplacementText: ''
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_layer.h'
+    Offset:          1526
+    Length:          0
+    ReplacementText: ')'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_layer.h'
+    Offset:          1531
+    Length:          0
+    ReplacementText: "\n  catch (sycl::exception const &exc) {\n    std::cerr << exc.what() << \"Exception caught at file:\" << __FILE__ << \", line:\" << __LINE__ << std::endl;\n    std::exit(1);\n  }"
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_layer.h'
+    Offset:          1671
+    Length:          14
+    ReplacementText: 'DPCT_CHECK_ERROR(dpct::dpct_free(ptr_, dpct::get_in_order_queue()))'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_layer.h'
+    Offset:          1784
+    Length:          0
+    ReplacementText: ' try '
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_layer.h'
+    Offset:          1794
+    Length:          24
+    ReplacementText: 'DPCT_CHECK_ERROR(event_ = new sycl::event())'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_layer.h'
+    Offset:          1822
+    Length:          11
+    ReplacementText: '0'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_layer.h'
+    Offset:          1856
+    Length:          0
+    ReplacementText: "\n  catch (sycl::exception const &exc) {\n    std::cerr << exc.what() << \"Exception caught at file:\" << __FILE__ << \", line:\" << __LINE__ << std::endl;\n    std::exit(1);\n  }"
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_layer.h'
+    Offset:          1990
+    Length:          24
+    ReplacementText: 'DPCT_CHECK_ERROR(dpct::destroy_event(event_))'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_layer.h'
+    Offset:          2023
+    Length:          11
+    ReplacementText: 'dpct::event_ptr'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_layer.h'
+    Offset:          2079
+    Length:          11
+    ReplacementText: 'dpct::event_ptr'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_layer.h'
+    Offset:          2593
+    Length:          4
+    ReplacementText: 'dpct::dim3'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_layer.h'
+    Offset:          3021
+    Length:          4
+    ReplacementText: 'dpct::dim3'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_layer.h'
+    Offset:          3151
+    Length:          4
+    ReplacementText: 'dpct::dim3'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_layer.h'
+    Offset:          3512
+    Length:          4
+    ReplacementText: 'dpct::dim3'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_layer.h'
+    Offset:          5234
+    Length:          4
+    ReplacementText: 'dpct::dim3'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_layer.h'
+    Offset:          5519
+    Length:          153
+    ReplacementText: "std::max(Input::kIR * Input::kIC * static_cast<int>(sizeof(sycl::uint2)),\n                          th * kTW * (cfg.ct + 8) * static_cast<int>(sizeof(sycl::half)))"
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_layer.h'
+    Offset:          6057
+    Length:          6
+    ReplacementText: 'sycl::half'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_layer.h'
+    Offset:          6071
+    Length:          6
+    ReplacementText: 'sycl::half'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_layer.h'
+    Offset:          6435
+    Length:          5
+    ReplacementText: 'sycl::uint4'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_layer.h'
+    Offset:          6819
+    Length:          12
+    ReplacementText: 'dpct::queue_ptr'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_layer.h'
+    Offset:          9499
+    Length:          12
+    ReplacementText: 'dpct::queue_ptr'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_layer.h'
+    Offset:          9519
+    Length:          6
+    ReplacementText: 'sycl::half'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_layer.h'
+    Offset:          9531
+    Length:          6
+    ReplacementText: 'sycl::half'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_layer.h'
+    Offset:          9592
+    Length:          12
+    ReplacementText: 'dpct::queue_ptr'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_layer.h'
+    Offset:          11008
+    Length:          12
+    ReplacementText: 'dpct::queue_ptr'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_layer.h'
+    Offset:          11035
+    Length:          6
+    ReplacementText: 'sycl::half'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_layer.h'
+    Offset:          11047
+    Length:          6
+    ReplacementText: 'sycl::half'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_layer.h'
+    Offset:          11249
+    Length:          11
+    ReplacementText: 'dpct::err0'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_layer.h'
+    Offset:          11513
+    Length:          11
+    ReplacementText: 'dpct::err0'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_layer.h'
+    Offset:          11557
+    Length:          12
+    ReplacementText: 'dpct::queue_ptr'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_net.h'
+    Offset:          862
+    Length:          0
+    ReplacementText: "#include <sycl/sycl.hpp>\n#include <dpct/dpct.hpp>\n"
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_net.h'
+    Offset:          898
+    Length:          30
+    ReplacementText: ''
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_net.h'
+    Offset:          2219
+    Length:          0
+    ReplacementText: "  /*\n  DPCT1109:0: Virtual functions cannot be called in SYCL device code. You need to adjust the code.\n  */\n"
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_net.h'
+    Offset:          3047
+    Length:          12
+    ReplacementText: 'dpct::queue_ptr'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_net.h'
+    Offset:          3438
+    Length:          12
+    ReplacementText: 'dpct::queue_ptr'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_net.h'
+    Offset:          3739
+    Length:          12
+    ReplacementText: 'dpct::queue_ptr'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_net.h'
+    Offset:          4034
+    Length:          11
+    ReplacementText: 'dpct::err0'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_net.h'
+    Offset:          4053
+    Length:          12
+    ReplacementText: 'dpct::queue_ptr'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_net.h'
+    Offset:          4666
+    Length:          11
+    ReplacementText: 'dpct::err0'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_net.h'
+    Offset:          4684
+    Length:          12
+    ReplacementText: 'dpct::queue_ptr'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_net.h'
+    Offset:          5947
+    Length:          11
+    ReplacementText: 'dpct::err0'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_net.h'
+    Offset:          5967
+    Length:          12
+    ReplacementText: 'dpct::queue_ptr'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_net.h'
+    Offset:          6089
+    Length:          11
+    ReplacementText: 'dpct::event_ptr'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_plan.h'
+    Offset:          433
+    Length:          0
+    ReplacementText: "#include <sycl/sycl.hpp>\n#include <dpct/dpct.hpp>\n"
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_plan.h'
+    Offset:          452
+    Length:          23
+    ReplacementText: ''
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_plan.h'
+    Offset:          475
+    Length:          30
+    ReplacementText: ''
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_plan.h'
+    Offset:          589
+    Length:          51
+    ReplacementText: '#include "gpu/cuda/backend/rife_native_kernels.dp.hpp"'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_plan.h'
+    Offset:          2059
+    Length:          4
+    ReplacementText: 'dpct::dim3'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_plan.h'
+    Offset:          2080
+    Length:          12
+    ReplacementText: 'dpct::queue_ptr'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_plan.h'
+    Offset:          4442
+    Length:          12
+    ReplacementText: 'dpct::queue_ptr'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_plan.h'
+    Offset:          5166
+    Length:          9
+    ReplacementText: ''
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_plan.h'
+    Offset:          5175
+    Length:          11
+    ReplacementText: ''
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_plan.h'
+    Offset:          5307
+    Length:          9
+    ReplacementText: ''
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_plan.h'
+    Offset:          5316
+    Length:          11
+    ReplacementText: ''
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_plan.h'
+    Offset:          5489
+    Length:          4
+    ReplacementText: 'dpct::dim3'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_plan.h'
+    Offset:          5510
+    Length:          12
+    ReplacementText: 'dpct::queue_ptr'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_plan.h'
+    Offset:          7199
+    Length:          4
+    ReplacementText: 'dpct::dim3'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_plan.h'
+    Offset:          7220
+    Length:          12
+    ReplacementText: 'dpct::queue_ptr'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_plan.h'
+    Offset:          7913
+    Length:          6
+    ReplacementText: 'sycl::half'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/warp_lib.cuh'
+    Offset:          1635
+    Length:          0
+    ReplacementText: "#include <sycl/sycl.hpp>\n#include <dpct/dpct.hpp>\n"
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/warp_lib.cuh'
+    Offset:          1654
+    Length:          23
+    ReplacementText: ''
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/warp_lib.cuh'
+    Offset:          1677
+    Length:          26
+    ReplacementText: ''
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/warp_lib.cuh'
+    Offset:          1741
+    Length:          11
+    ReplacementText: ''
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/warp_lib.cuh'
+    Offset:          1752
+    Length:          15
+    ReplacementText: __dpct_inline__
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/warp_lib.cuh'
+    Offset:          1802
+    Length:          32
+    ReplacementText: 'sycl::vec<sycl::half, 1>(sycl::vec<float, 1>(v).convert<sycl::half, sycl::rounding_mode::rte>()[0]).convert<float, sycl::rounding_mode::automatic>()[0]'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/warp_lib.cuh'
+    Offset:          2218
+    Length:          11
+    ReplacementText: ''
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/warp_lib.cuh'
+    Offset:          2229
+    Length:          15
+    ReplacementText: __dpct_inline__
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/warp_lib.cuh'
+    Offset:          2309
+    Length:          0
+    ReplacementText: "  /*\n  DPCT1013:22: The rounding mode could not be specified and the generated code may have different accuracy than the original code. Verify the correctness. SYCL math built-in function rounding mode is aligned with OpenCL C 1.2 standard.\n  */\n"
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/warp_lib.cuh'
+    Offset:          2322
+    Length:          36
+    ReplacementText: 'static_cast<float>(x) + fx'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/warp_lib.cuh'
+    Offset:          2360
+    Length:          0
+    ReplacementText: "  /*\n  DPCT1013:23: The rounding mode could not be specified and the generated code may have different accuracy than the original code. Verify the correctness. SYCL math built-in function rounding mode is aligned with OpenCL C 1.2 standard.\n  */\n"
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/warp_lib.cuh'
+    Offset:          2373
+    Length:          36
+    ReplacementText: 'static_cast<float>(y) + fy'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/warp_lib.cuh'
+    Offset:          2418
+    Length:          77
+    ReplacementText: 'sycl::fmin(sycl::fmax(ix, static_cast<float>(b.left)), static_cast<float>(b.right - 1))'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/warp_lib.cuh'
+    Offset:          2504
+    Length:          77
+    ReplacementText: 'sycl::fmin(sycl::fmax(iy, static_cast<float>(b.top)), static_cast<float>(b.bottom - 1))'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/warp_lib.cuh'
+    Offset:          2663
+    Length:          26
+    ReplacementText: 'sycl::min(t.x0 + 1, b.right - 1)'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/warp_lib.cuh'
+    Offset:          2700
+    Length:          27
+    ReplacementText: 'sycl::min(t.y0 + 1, b.bottom - 1)'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/warp_lib.cuh'
+    Offset:          2881
+    Length:          11
+    ReplacementText: ''
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/warp_lib.cuh'
+    Offset:          2892
+    Length:          15
+    ReplacementText: __dpct_inline__
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/warp_lib.cuh'
+    Offset:          2929
+    Length:          6
+    ReplacementText: 'sycl::half'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/warp_lib.cuh'
+    Offset:          2980
+    Length:          6
+    ReplacementText: 'sycl::half'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/warp_lib.cuh'
+    Offset:          3024
+    Length:          6
+    ReplacementText: 'sycl::half'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/warp_lib.cuh'
+    Offset:          3078
+    Length:          22
+    ReplacementText: 'sycl::vec<sycl::half, 1>(r0[t.x0]).convert<float, sycl::rounding_mode::automatic>()[0]'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/warp_lib.cuh'
+    Offset:          3120
+    Length:          22
+    ReplacementText: 'sycl::vec<sycl::half, 1>(r0[t.x1]).convert<float, sycl::rounding_mode::automatic>()[0]'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/warp_lib.cuh'
+    Offset:          3162
+    Length:          22
+    ReplacementText: 'sycl::vec<sycl::half, 1>(r1[t.x0]).convert<float, sycl::rounding_mode::automatic>()[0]'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/warp_lib.cuh'
+    Offset:          3204
+    Length:          22
+    ReplacementText: 'sycl::vec<sycl::half, 1>(r1[t.x1]).convert<float, sycl::rounding_mode::automatic>()[0]'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/warp_lib.cuh'
+    Offset:          3328
+    Length:          11
+    ReplacementText: ''
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/warp_lib.cuh'
+    Offset:          3339
+    Length:          15
+    ReplacementText: __dpct_inline__
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/warp_lib.cuh'
+    Offset:          3789
+    Length:          11
+    ReplacementText: ''
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/warp_lib.cuh'
+    Offset:          3800
+    Length:          15
+    ReplacementText: __dpct_inline__
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/warp_lib.cuh'
+    Offset:          3840
+    Length:          6
+    ReplacementText: 'sycl::half'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/warp_lib.cuh'
+    Offset:          4118
+    Length:          6
+    ReplacementText: 'sycl::half'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/warp_lib.cuh'
+    Offset:          4140
+    Length:          43
+    ReplacementText: 'sycl::min(sycl::max(t.y0 - 1 + j, b.top), b.bottom - 1)'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/warp_lib.cuh'
+    Offset:          4287
+    Length:          62
+    ReplacementText: 'sycl::vec<sycl::half, 1>(row[sycl::min(sycl::max(t.x0 - 1 + i, b.left), b.right - 1)]).convert<float, sycl::rounding_mode::automatic>()[0]'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/warp_lib.cuh'
+    Offset:          4442
+    Length:          12
+    ReplacementText: 'sycl::fmin(lo, v)'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/warp_lib.cuh'
+    Offset:          4469
+    Length:          12
+    ReplacementText: 'sycl::fmax(hi, v)'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/warp_lib.cuh'
+    Offset:          4534
+    Length:          25
+    ReplacementText: 'sycl::fmin(sycl::fmax(sum, lo), hi)'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/warp_lib.cuh'
+    Offset:          4736
+    Length:          11
+    ReplacementText: ''
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/warp_lib.cuh'
+    Offset:          4747
+    Length:          15
+    ReplacementText: __dpct_inline__
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/warp_lib.cuh'
+    Offset:          4890
+    Length:          48
+    ReplacementText: 'sycl::fmin(sycl::fmax(s, 0.0F), static_cast<float>(n - 1))'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/warp_lib.cuh'
+    Offset:          5046
+    Length:          11
+    ReplacementText: ''
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/warp_lib.cuh'
+    Offset:          5057
+    Length:          15
+    ReplacementText: __dpct_inline__
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/warp_lib.cuh'
+    Offset:          5218
+    Length:          20
+    ReplacementText: 'sycl::min(a.i0 + 1, n - 1)'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/warp_lib.cuh'
+    Offset:          5293
+    Length:          11
+    ReplacementText: ''
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/warp_lib.cuh'
+    Offset:          5304
+    Length:          15
+    ReplacementText: __dpct_inline__
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/warp_lib.cuh'
+    Offset:          5755
+    Length:          11
+    ReplacementText: ''
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/warp_lib.cuh'
+    Offset:          5766
+    Length:          15
+    ReplacementText: __dpct_inline__
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/warp_lib.cuh'
+    Offset:          5914
+    Length:          63
+    ReplacementText: 'sycl::min(static_cast<int>(coarse_at(p_hi, inv_scale, n)) + 1, n - 1)'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/warp_lib.cuh'
+    Offset:          6215
+    Length:          6
+    ReplacementText: 'sycl::half'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/warp_lib.cuh'
+    Offset:          6263
+    Length:          11
+    ReplacementText: ''
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/warp_lib.cuh'
+    Offset:          6274
+    Length:          15
+    ReplacementText: __dpct_inline__
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/warp_lib.cuh'
+    Offset:          6296
+    Length:          6
+    ReplacementText: 'sycl::half'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/warp_lib.cuh'
+    Offset:          6961
+    Length:          11
+    ReplacementText: ''
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/warp_lib.cuh'
+    Offset:          6972
+    Length:          15
+    ReplacementText: __dpct_inline__
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/warp_lib.cuh'
+    Offset:          7006
+    Length:          6
+    ReplacementText: 'sycl::half'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/warp_lib.cuh'
+    Offset:          7037
+    Length:          6
+    ReplacementText: 'sycl::half'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/warp_lib.cuh'
+    Offset:          7222
+    Length:          0
+    ReplacementText: "auto item_ct1 = sycl::ext::oneapi::this_work_item::get_nd_item<3>();\n  "
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/warp_lib.cuh'
+    Offset:          7339
+    Length:          10
+    ReplacementText: 'item_ct1.get_local_range(2)'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/warp_lib.cuh'
+    Offset:          7352
+    Length:          10
+    ReplacementText: 'item_ct1.get_local_range(1)'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/warp_lib.cuh'
+    Offset:          7400
+    Length:          11
+    ReplacementText: 'item_ct1.get_local_id(1)'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/warp_lib.cuh'
+    Offset:          7414
+    Length:          10
+    ReplacementText: 'item_ct1.get_local_range(2)'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/warp_lib.cuh'
+    Offset:          7427
+    Length:          11
+    ReplacementText: 'item_ct1.get_local_id(2)'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/warp_lib.cuh'
+    Offset:          7789
+    Length:          5
+    ReplacementText: 'sycl::uint4'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/warp_lib.cuh'
+    Offset:          7907
+    Length:          5
+    ReplacementText: 'sycl::uint4'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/warp_lib.cuh'
+    Offset:          8567
+    Length:          11
+    ReplacementText: ''
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/warp_lib.cuh'
+    Offset:          8578
+    Length:          15
+    ReplacementText: __dpct_inline__
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/warp_lib.cuh'
+    Offset:          8627
+    Length:          34
+    ReplacementText: 'dpct::permute_sub_group_by_xor(sycl::ext::oneapi::this_work_item::get_sub_group(), v, 1)'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+  - FilePath:        '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/warp_lib.cuh'
+    Offset:          8670
+    Length:          34
+    ReplacementText: 'dpct::permute_sub_group_by_xor(sycl::ext::oneapi::this_work_item::get_sub_group(), v, 2)'
+    ConstantFlag:    ''
+    ConstantOffset:  0
+    InitStr:         ''
+    NewHostVarName:  ''
+    BlockLevelFormatFlag: false
+MainSourceFilesDigest:
+  - MainSourceFile:  '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/gmfss_ifnet_native.cu'
+    Digest:          4f8f538025cc7480f54796aa2777117d
+    HasCUDASyntax:   true
+DpctVersion:     21.0.0
+SDKVersionMajor: '12'
+SDKVersionMinor: '9'
+MainHelperFileName: ''
+USMLevel:        ''
+FeatureMap:      {}
+CompileTargets:  {}
+OptionMap:
+  AnalysisScopePath:
+    Value:           ''
+    ValueVec:
+      - '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src'
+    Specified:       false
+  AsyncHandler:
+    Value:           'false'
+    Specified:       false
+  BuildScript:
+    Value:           '0'
+    Specified:       false
+  CodePinEnabled:
+    Value:           'false'
+    Specified:       false
+  CommentsEnabled:
+    Value:           'false'
+    Specified:       false
+  CtadEnabled:
+    Value:           'false'
+    Specified:       false
+  EnablepProfiling:
+    Value:           'false'
+    Specified:       false
+  ExperimentalFlag:
+    Value:           '0'
+    Specified:       false
+  ExplicitNamespace:
+    Value:           '20'
+    Specified:       false
+  ExtensionDDFlag:
+    Value:           '0'
+    Specified:       false
+  ExtensionDEFlag:
+    Value:           '4294967295'
+    Specified:       false
+  HelperFuncPreferenceFlag:
+    Value:           '0'
+    Specified:       false
+  NDRangeDim:
+    Value:           '3'
+    Specified:       false
+  NoDRYPattern:
+    Value:           'false'
+    Specified:       false
+  OptimizeMigration:
+    Value:           'false'
+    Specified:       false
+  ProcessAll:
+    Value:           'false'
+    Specified:       false
+  RuleFile:
+    Value:           ''
+    Specified:       false
+  SyclNamedLambda:
+    Value:           'false'
+    Specified:       false
+  UseSYCLCompat:
+    Value:           'false'
+    Specified:       false
+  UsmLevel:
+    Value:           '1'
+    Specified:       false
+...

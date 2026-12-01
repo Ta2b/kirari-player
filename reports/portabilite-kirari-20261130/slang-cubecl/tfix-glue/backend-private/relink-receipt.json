@@ -1,0 +1,215 @@
+{
+  "scratch": "/dev/shm/kirari-tfix-vk-private.h9ftvghy",
+  "base": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/rc115-stack-only-candidate",
+  "gpu": false,
+  "objects": [
+    {
+      "source": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/rc115-stack-only-candidate/src/gpu/vulkan/backend/drba_fused_engine.cpp",
+      "source_sha256": "6e8288a0a50483276cd2152342c7cf5671cca4e7dde6bf349afb2a7c687bdf92",
+      "object": "/dev/shm/kirari-tfix-vk-private.h9ftvghy/objects/drba_fused_engine.cpp.o",
+      "sha256": "e14e8ee7539b0db54a41bcac708deaa31f90dfc25387e8313ae5cb5fc47eb16b",
+      "bytes": 280040
+    },
+    {
+      "source": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/rc115-stack-only-candidate/src/gpu/vulkan/backend/vulkan_span8.cpp",
+      "source_sha256": "2ec2be7bbd13a349d72cee1f6294c7aa0d563bf2393fb88af7cffce59857a4b8",
+      "object": "/dev/shm/kirari-tfix-vk-private.h9ftvghy/objects/vulkan_span8.cpp.o",
+      "sha256": "20c7d8d20dbf13381b3f0cb8c36119e3c90766ebf69ae338a869d782a66571be",
+      "bytes": 79416
+    },
+    {
+      "source": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/rc115-stack-only-candidate/src/gpu/vulkan/backend/rife_fused_engine.cpp",
+      "source_sha256": "0cec0b5f4f34b5ad1b10d0e24b8711222fbe0c212edc3f1a1e56ebfc3b02ac90",
+      "object": "/dev/shm/kirari-tfix-vk-private.h9ftvghy/objects/rife_fused_engine.cpp.o",
+      "sha256": "ffbbccc1da7af0de5b6644dc1b44d2b407af48a8252fa7486345504500e5f98e",
+      "bytes": 298416
+    },
+    {
+      "source": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/rc115-stack-only-candidate/src/gpu/vulkan/backend/vulkan_drba_fused.cpp",
+      "source_sha256": "eebb37259904405594d23214adf11aeeb121858e4561a8e11b8f254b4a5ccd1a",
+      "object": "/dev/shm/kirari-tfix-vk-private.h9ftvghy/objects/vulkan_drba_fused.cpp.o",
+      "sha256": "c9c9c1505f0056a552a3a95d7443f73a93afe0f609c07ce5480fd30e19d2e127",
+      "bytes": 254824
+    },
+    {
+      "source": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/rc115-stack-only-candidate/src/gpu/vulkan/backend/vulkan_rife_fused.cpp",
+      "source_sha256": "cacb45c6c193137b5915cfe68186c4f6659fd1e3cae3372c845bfd09d725a111",
+      "object": "/dev/shm/kirari-tfix-vk-private.h9ftvghy/objects/vulkan_rife_fused.cpp.o",
+      "sha256": "c039ae97d6c21f2b5d72c9fc0db650ed98e77d4341aa66b9ec73ed16eeb9fcb5",
+      "bytes": 253552
+    },
+    {
+      "source": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/rc115-stack-only-candidate/src/gpu/vulkan/backend/vulkan_backend_runtime.cpp",
+      "source_sha256": "a866d5e3c0c52116590e9cd66e416792d3a8646c54c68b526644d285cae1b726",
+      "object": "/dev/shm/kirari-tfix-vk-private.h9ftvghy/objects/vulkan_backend_runtime.cpp.o",
+      "sha256": "dd3d38729f77fc884ee2d96259391d225b12cfda4046382d39a9108de37cf9ae",
+      "bytes": 309184
+    },
+    {
+      "source": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/slang-cubecl/tfix-glue/backend-private/overlay/src/gpu/vulkan/backend/vulkan_backend.cpp",
+      "source_sha256": "e0846841e4eb4a4c98d4ca6af402612a90ab9684d1db39a55e40463ee3aa5d76",
+      "object": "/dev/shm/kirari-tfix-vk-private.h9ftvghy/objects/vulkan_backend.cpp.o",
+      "sha256": "77c9f7f8be045c9d37cd06034cb82c680d4939d75424c34d9ecaca1bf564823f",
+      "bytes": 430376
+    },
+    {
+      "source": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/rc115-stack-only-candidate/src/gpu/vulkan/backend/vulkan_span_derive.cpp",
+      "source_sha256": "0c0dac9dd12fca12acfd13374e26f1d606c6e298f83dd3e5ebaefb963920b99f",
+      "object": "/dev/shm/kirari-tfix-vk-private.h9ftvghy/objects/vulkan_span_derive.cpp.o",
+      "sha256": "a7fb6ff89ec65b4fb61c09248138cbdaf19a5db1ed3b0ec523e0e704f708e08f",
+      "bytes": 294696
+    },
+    {
+      "source": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/rc115-stack-only-candidate/src/gpu/vulkan/backend/entry.cpp",
+      "source_sha256": "2f1af058a184d97b0a537f37943f9c1e31a47c5766c7d4109b5c627787bbeb8d",
+      "object": "/dev/shm/kirari-tfix-vk-private.h9ftvghy/objects/entry.cpp.o",
+      "sha256": "b39f8851fa47989c85522609606e1f05b9a1cc2c2f63189fd5ac0a893d7aa5c1",
+      "bytes": 366952
+    },
+    {
+      "source": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/slang-cubecl/tfix-glue/backend-private/overlay/src/gpu/vulkan/backend/tfix_fused_engine.cpp",
+      "source_sha256": "dedce5b8d15693784d1a53913fb05b3a67210b6d3b85942ce02734794a5b5f36",
+      "object": "/dev/shm/kirari-tfix-vk-private.h9ftvghy/objects/tfix_fused_engine.cpp.o",
+      "sha256": "33d464fbed9fb083ab46d3b160d49ebe79f7a2d1187788e281577032b0e28837",
+      "bytes": 71512
+    },
+    {
+      "source": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/slang-cubecl/tfix-glue/backend-private/overlay/src/gpu/vulkan/backend/vulkan_tfix_fused.cpp",
+      "source_sha256": "41cde4b1ef26ae2ee066b0517d6c9a1f5c2298e4332b087b17f3655062085b70",
+      "object": "/dev/shm/kirari-tfix-vk-private.h9ftvghy/objects/vulkan_tfix_fused.cpp.o",
+      "sha256": "709ee918c97ac0901aaf8544ffe32d3c0a03a8c68d9460ce0ed1fa1f2cdbbd50",
+      "bytes": 128424
+    },
+    {
+      "source": "/dev/shm/kirari-tfix-vk-private.h9ftvghy/spirv/kirari_vk_compute_spirv.cpp",
+      "source_sha256": "787892e2a6b17926852d9176d5d61cb75387d5d35d1c4090841560a24a6da0de",
+      "object": "/dev/shm/kirari-tfix-vk-private.h9ftvghy/objects/kirari_vk_compute_spirv.cpp.o",
+      "sha256": "2e0b879f6bb6d76b5f3024ff774f9e8e1e834f40e14d3865d6d8134e40c0179c",
+      "bytes": 914424
+    },
+    {
+      "source": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/slang-cubecl/tfix-glue/backend-private/overlay/src/app/play/chain_temporal.cpp",
+      "source_sha256": "76b700d3509c278060d46a3e5f791f7f71375f7d5ea59ae5c51baa4682773981",
+      "object": "/dev/shm/kirari-tfix-vk-private.h9ftvghy/objects/chain_temporal.cpp.o",
+      "sha256": "012b19dea1e97f5d42d0330f8602e9e78f2f763cea232aab9a4fc6b2af2cd9b3",
+      "bytes": 278792
+    }
+  ],
+  "shaders": [
+    {
+      "id": "tfix_vk_pool",
+      "sha256": "f4e5b8c6f48e25814eff436a4533a3a7871e59a92cc5245607f6e6a322205881",
+      "bytes": 4076,
+      "source_sha256": "6cd833286d8c73e7fc548576fdb80de9463543d0408eef5df230c83ef236403d"
+    },
+    {
+      "id": "tfix_vk_pyramid",
+      "sha256": "ba1c21478c34231a789bdca26526ee58099e61c30465cb11e7b246f4cdb2ca0c",
+      "bytes": 21832,
+      "source_sha256": "fee6c355cc758fa276fd595bac4856db78ca49cd8aa6a4d56f05896d950a9626"
+    },
+    {
+      "id": "tfix_vk_first",
+      "sha256": "d1e8f397f84674db1971aa97664ecb74d29391fd2cd36ce7ee75cbbe7e66360a",
+      "bytes": 9440,
+      "source_sha256": "ae2abae36f38224727428c8efd43f18891b712f864ec11928a353ecda1fbcfc3"
+    },
+    {
+      "id": "tfix_vk_glue",
+      "sha256": "f13cb1e27a15f3b855794cf4bfe055f55db1f29c8d94c16bcabfe830a10ef91e",
+      "bytes": 157664,
+      "source_sha256": "8ca7ba2dacc22062466c316697d070a43bf90b11276f7c0db535d33ed32630c8"
+    },
+    {
+      "id": "tfix_vk_conf_full",
+      "sha256": "470b3705a8b8cf42cecec81c628dda7a1a7c51df0f997e31430f234bf2eb96ae",
+      "bytes": 93248,
+      "source_sha256": "6d0e28a1510304e2302d2e0940b100f0a449dc5ecc8ef8a9c6f2dab73c44c2b5"
+    },
+    {
+      "id": "tfix_vk_conf",
+      "sha256": "32947cf79058a3e8285c13f52a6503fe2d6df91b9893c491bdbde152bd5a57e0",
+      "bytes": 35908,
+      "source_sha256": "b6ac689c91156564f31423b3de5914fabfbf68a524884b3f75c01b07bbdd4501"
+    },
+    {
+      "id": "tfix_vk_blend",
+      "sha256": "18f6743ce359143e9e853538cb14d35fa402bb12b35084d0174198a4c641ac6d",
+      "bytes": 54212,
+      "source_sha256": "79f997b2d94443946a5d27f672b651fae9932a9baabd74df0f1ac1d8e13b0baf"
+    },
+    {
+      "id": "tfix_vk_half_out",
+      "sha256": "6c4b95c83ecc88dec723e78b0558480fdbe43a5d4fe4acaa5c8c56df85d2849f",
+      "bytes": 8416,
+      "source_sha256": "45ba533a14741d6e0d9c5b5f3d373b68c8ac8ecc0e46134aa5b6ed17d45395c7"
+    }
+  ],
+  "outputs": {
+    "libkirari_vk_backend.a": {
+      "path": "/dev/shm/kirari-tfix-vk-private.h9ftvghy/libkirari_vk_backend.a",
+      "sha256": "e632e3b6add09ed371895d917c565c600a2dea35cba5699afe536ef32cadce43",
+      "bytes": 9925148
+    },
+    "libkirari_vk_compute.a": {
+      "path": "/dev/shm/kirari-tfix-vk-private.h9ftvghy/libkirari_vk_compute.a",
+      "sha256": "915344ff3d2ada28b9d9717f1dacbd7f719ddee2d4e2b04fbd2e467d4053194c",
+      "bytes": 6399672
+    },
+    "libkirari_app.a": {
+      "path": "/dev/shm/kirari-tfix-vk-private.h9ftvghy/libkirari_app.a",
+      "sha256": "1ac0b399c4ce708c2fe2cd700c1aaa72ffe39fd951b8e93e46673428fdffb28d",
+      "bytes": 54332054
+    },
+    "kirari_backend_vulkan.so": {
+      "path": "/dev/shm/kirari-tfix-vk-private.h9ftvghy/kirari_backend_vulkan.so",
+      "sha256": "c36206adb672d2ae28b9e79293ea90366871ba697eb0b49c09b3a9f8d1502c7d",
+      "bytes": 6022240
+    },
+    "kirari": {
+      "path": "/dev/shm/kirari-tfix-vk-private.h9ftvghy/kirari",
+      "sha256": "64365a411845f07757c7942a8368639c44007bf968dd9fea4b66eeb65a31368b",
+      "bytes": 15630792
+    }
+  },
+  "source_audit": {
+    "compared": 1292,
+    "differences": [
+      "gpu/cuda/backend/tensorrt_gmfss_fused.cpp"
+    ],
+    "backend_header_sha256": "a3e3afc4a036fcd92be6e0f309792e9fa0bfe8daeda30d44bc7aff13ebcf8f90"
+  },
+  "dependent_objects": [
+    "src/gpu/vulkan/backend/CMakeFiles/kirari_vk_backend.dir/drba_fused_engine.cpp.o",
+    "src/gpu/vulkan/backend/CMakeFiles/kirari_vk_backend.dir/vulkan_span8.cpp.o",
+    "src/gpu/vulkan/backend/CMakeFiles/kirari_vk_backend.dir/rife_fused_engine.cpp.o",
+    "src/gpu/vulkan/backend/CMakeFiles/kirari_vk_backend.dir/vulkan_drba_fused.cpp.o",
+    "src/gpu/vulkan/backend/CMakeFiles/kirari_vk_backend.dir/vulkan_rife_fused.cpp.o",
+    "src/gpu/vulkan/backend/CMakeFiles/kirari_vk_backend.dir/vulkan_backend_runtime.cpp.o",
+    "src/gpu/vulkan/backend/CMakeFiles/kirari_vk_backend.dir/vulkan_backend.cpp.o",
+    "src/gpu/vulkan/backend/CMakeFiles/kirari_vk_backend.dir/vulkan_span_derive.cpp.o",
+    "src/gpu/vulkan/backend/CMakeFiles/kirari_backend_vulkan.dir/entry.cpp.o"
+  ],
+  "scratch_bytes": 104957639,
+  "boundary": {
+    "stock": {
+      "abi": 66,
+      "layout": "b7be1118b57903de"
+    },
+    "private": {
+      "abi": 66,
+      "layout": "b7be1118b57903de"
+    },
+    "device_created": false
+  },
+  "reader_version": "kirari 0.13.0",
+  "embedded_check": "CPU PASS embedded 8 TFix + 59 shaders stock byte-exacts",
+  "private_window": {
+    "path": "/dev/shm/kirari-tfix-vk-private.h9ftvghy/private_window",
+    "sha256": "24ff49934d7f61f80b6245f0a5cbe9a870f24fc007f1df288ede1b9fcc664455",
+    "source_sha256": "1c0a7f4c066fb386ebfac435d649f629d06e7b64a8b21f4545bab8e41c98cc63",
+    "bytes": 6016896,
+    "cpu_help": true,
+    "gpu": false
+  }
+}

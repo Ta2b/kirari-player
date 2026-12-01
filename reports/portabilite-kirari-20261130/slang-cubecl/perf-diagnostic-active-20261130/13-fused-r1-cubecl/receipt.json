@@ -1,0 +1,190 @@
+{
+  "block": "fused-r1",
+  "pos": 3,
+  "backend": "cubecl",
+  "op": "fused",
+  "command": [
+    "/dev/shm/kirari-cubecl.m5uCuD/cubecl_perf_probe",
+    "/dev/shm/kirari-cubecl.m5uCuD/perf-rife16-540p",
+    "/dev/shm/kirari-cubecl.m5uCuD/diag-output/13-fused-r1-cubecl-hk_lynvw",
+    "8",
+    "0",
+    "NVIDIA GeForce RTX 4070 Ti",
+    "4",
+    "fused"
+  ],
+  "output_index": 2,
+  "binary_sha256": "5d35319caece1132bb2287334499fd3cfed203ba64e321daab1449028d54a1de",
+  "start_utc": "2026-11-30T05:36:47.810685+00:00",
+  "pre": {
+    "samples": [
+      [
+        "2026/11/30 06:36:47.820",
+        "NVIDIA GeForce RTX 4070 Ti",
+        "GPU-734b8f77-0247-bd1e-82eb-5a94bb031e31",
+        "00000000:01:00.0",
+        "Enabled",
+        "4",
+        "4",
+        "43.59",
+        "60.64",
+        "2835",
+        "10501",
+        "P0",
+        "2198"
+      ],
+      [
+        "2026/11/30 06:36:47.984",
+        "NVIDIA GeForce RTX 4070 Ti",
+        "GPU-734b8f77-0247-bd1e-82eb-5a94bb031e31",
+        "00000000:01:00.0",
+        "Enabled",
+        "4",
+        "4",
+        "43.59",
+        "58.06",
+        "2835",
+        "10501",
+        "P0",
+        "2198"
+      ],
+      [
+        "2026/11/30 06:36:48.149",
+        "NVIDIA GeForce RTX 4070 Ti",
+        "GPU-734b8f77-0247-bd1e-82eb-5a94bb031e31",
+        "00000000:01:00.0",
+        "Enabled",
+        "4",
+        "4",
+        "43.57",
+        "56.97",
+        "2835",
+        "10501",
+        "P0",
+        "2198"
+      ]
+    ],
+    "compute_apps": "1404, /usr/bin/kwin_wayland, 31\n3144, /usr/lib/electron42/electron --type=gpu-process --ozone-platform=wayland --render-node-override=/dev/dri/renderD128 --crashpad-handler-pid=3046 --enable-crash-reporter=b77a34b4-8e33-4d09-b8d4-0f27b0ddfd06?no_channel --user-data-dir=/home/ta2b/.config/Code - OSS --gpu-preferences=UAAAAAAAAAAgAQAEAAAAAAAAAAAAAGAAAQAAAAAAAAAAAAAAAAAAAAIAAAAAAAAAAAAAAAAAAAAYAAAAAAAAABgAAAAAAAAAAAAAAAAAAAAIAAAAAAAAAAgAAAAAAAAA --shared-files --field-trial-handle=3?i?2570875884261904528?17031837806711293931?262144 --enable-features=DocumentPolicyIncludeJSCallStacksInCrashReports?EarlyEstablishGpuChannel?EstablishGpuChannelAsync?GlobalShortcutsPortal?PdfUseShowSaveFilePicker --disable-features=CalculateNativeWinOcclusion?DropInputEventsWhilePaintHolding?LocalNetworkAccessChecks?ScreenAIOCREnabled?SpareRendererForSitePerProcess?TraceSiteInstanceGetProcessCreation --variations-seed-version --pseudonymization-salt-handle=7?i?7384783504413465647?4971832324817948691?4 --trace-process-track-uuid=3190708988185955192, 767",
+    "compute_ids": [
+      [
+        "1404",
+        "/usr/bin/kwin_wayland"
+      ],
+      [
+        "3144",
+        "/usr/lib/electron42/electron --type=gpu-process --ozone-platform=wayland --render-node-override=/dev/dri/renderD128 --crashpad-handler-pid=3046 --enable-crash-reporter=b77a34b4-8e33-4d09-b8d4-0f27b0ddfd06?no_channel --user-data-dir=/home/ta2b/.config/Code - OSS --gpu-preferences=UAAAAAAAAAAgAQAEAAAAAAAAAAAAAGAAAQAAAAAAAAAAAAAAAAAAAAIAAAAAAAAAAAAAAAAAAAAYAAAAAAAAABgAAAAAAAAAAAAAAAAAAAAIAAAAAAAAAAgAAAAAAAAA --shared-files --field-trial-handle=3?i?2570875884261904528?17031837806711293931?262144 --enable-features=DocumentPolicyIncludeJSCallStacksInCrashReports?EarlyEstablishGpuChannel?EstablishGpuChannelAsync?GlobalShortcutsPortal?PdfUseShowSaveFilePicker --disable-features=CalculateNativeWinOcclusion?DropInputEventsWhilePaintHolding?LocalNetworkAccessChecks?ScreenAIOCREnabled?SpareRendererForSitePerProcess?TraceSiteInstanceGetProcessCreation --variations-seed-version --pseudonymization-salt-handle=7?i?7384783504413465647?4971832324817948691?4 --trace-process-track-uuid=3190708988185955192"
+      ]
+    ]
+  },
+  "exit_code": 0,
+  "post": {
+    "samples": [
+      [
+        "2026/11/30 06:36:49.124",
+        "NVIDIA GeForce RTX 4070 Ti",
+        "GPU-734b8f77-0247-bd1e-82eb-5a94bb031e31",
+        "00000000:01:00.0",
+        "Enabled",
+        "66",
+        "9",
+        "45.74",
+        "86.97",
+        "2835",
+        "10501",
+        "P0",
+        "2215"
+      ],
+      [
+        "2026/11/30 06:36:49.288",
+        "NVIDIA GeForce RTX 4070 Ti",
+        "GPU-734b8f77-0247-bd1e-82eb-5a94bb031e31",
+        "00000000:01:00.0",
+        "Enabled",
+        "66",
+        "9",
+        "44.89",
+        "87.49",
+        "2835",
+        "10501",
+        "P0",
+        "2215"
+      ],
+      [
+        "2026/11/30 06:36:49.452",
+        "NVIDIA GeForce RTX 4070 Ti",
+        "GPU-734b8f77-0247-bd1e-82eb-5a94bb031e31",
+        "00000000:01:00.0",
+        "Enabled",
+        "66",
+        "9",
+        "44.55",
+        "88.11",
+        "2835",
+        "10501",
+        "P0",
+        "2215"
+      ]
+    ],
+    "compute_apps": "1404, /usr/bin/kwin_wayland, 31\n3144, /usr/lib/electron42/electron --type=gpu-process --ozone-platform=wayland --render-node-override=/dev/dri/renderD128 --crashpad-handler-pid=3046 --enable-crash-reporter=b77a34b4-8e33-4d09-b8d4-0f27b0ddfd06?no_channel --user-data-dir=/home/ta2b/.config/Code - OSS --gpu-preferences=UAAAAAAAAAAgAQAEAAAAAAAAAAAAAGAAAQAAAAAAAAAAAAAAAAAAAAIAAAAAAAAAAAAAAAAAAAAYAAAAAAAAABgAAAAAAAAAAAAAAAAAAAAIAAAAAAAAAAgAAAAAAAAA --shared-files --field-trial-handle=3?i?2570875884261904528?17031837806711293931?262144 --enable-features=DocumentPolicyIncludeJSCallStacksInCrashReports?EarlyEstablishGpuChannel?EstablishGpuChannelAsync?GlobalShortcutsPortal?PdfUseShowSaveFilePicker --disable-features=CalculateNativeWinOcclusion?DropInputEventsWhilePaintHolding?LocalNetworkAccessChecks?ScreenAIOCREnabled?SpareRendererForSitePerProcess?TraceSiteInstanceGetProcessCreation --variations-seed-version --pseudonymization-salt-handle=7?i?7384783504413465647?4971832324817948691?4 --trace-process-track-uuid=3190708988185955192, 785",
+    "compute_ids": [
+      [
+        "1404",
+        "/usr/bin/kwin_wayland"
+      ],
+      [
+        "3144",
+        "/usr/lib/electron42/electron --type=gpu-process --ozone-platform=wayland --render-node-override=/dev/dri/renderD128 --crashpad-handler-pid=3046 --enable-crash-reporter=b77a34b4-8e33-4d09-b8d4-0f27b0ddfd06?no_channel --user-data-dir=/home/ta2b/.config/Code - OSS --gpu-preferences=UAAAAAAAAAAgAQAEAAAAAAAAAAAAAGAAAQAAAAAAAAAAAAAAAAAAAAIAAAAAAAAAAAAAAAAAAAAYAAAAAAAAABgAAAAAAAAAAAAAAAAAAAAIAAAAAAAAAAgAAAAAAAAA --shared-files --field-trial-handle=3?i?2570875884261904528?17031837806711293931?262144 --enable-features=DocumentPolicyIncludeJSCallStacksInCrashReports?EarlyEstablishGpuChannel?EstablishGpuChannelAsync?GlobalShortcutsPortal?PdfUseShowSaveFilePicker --disable-features=CalculateNativeWinOcclusion?DropInputEventsWhilePaintHolding?LocalNetworkAccessChecks?ScreenAIOCREnabled?SpareRendererForSitePerProcess?TraceSiteInstanceGetProcessCreation --variations-seed-version --pseudonymization-salt-handle=7?i?7384783504413465647?4971832324817948691?4 --trace-process-track-uuid=3190708988185955192"
+      ]
+    ]
+  },
+  "during": {
+    "samples": 3,
+    "median_util_gpu": 3.0,
+    "median_temp_c": 43.9,
+    "median_power_w": 56.77,
+    "median_sm_mhz": 2835.0,
+    "median_mem_mhz": 10501.0
+  },
+  "oracle": {
+    "ops": {
+      "fused": {
+        "pass": true,
+        "bad": 0,
+        "max_abs": 0.0
+      }
+    },
+    "pass": true
+  },
+  "output_sha256": "981e9940b6c017be9b3082146a47bbc10363c384d909b59799a4b47d676a1a59",
+  "timing": {
+    "op": "fused",
+    "batch": 4,
+    "samples_us_per_logical_op": {
+      "1": [
+        2682.496,
+        2414.976,
+        2325.12,
+        2650.24,
+        2445.376,
+        2326.144,
+        2325.44,
+        2771.904
+      ],
+      "2": [
+        2322.24,
+        2476.928,
+        2569.664,
+        2253.824,
+        2253.568,
+        2571.776,
+        2371.328,
+        2253.76
+      ]
+    },
+    "p50_us": 2393.152,
+    "p95_us": 2704.848,
+    "p99_us": 2758.4928
+  },
+  "pass": true,
+  "finish_utc": "2026-11-30T05:36:49.975589+00:00"
+}

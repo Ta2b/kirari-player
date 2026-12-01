@@ -1,0 +1,3236 @@
+{
+  "pnnx_sha256": "4db234cb90a27dc15e04e0d0edf5706c7a488ab8e6235cf8c146c6ec80fd9355",
+  "audit_sha256": "89f5fbf26246fcf76e2a869c9c3b066e5916dc2fdc16011f8a6a0466fac1d742",
+  "precision": "lift-fp32",
+  "device": [],
+  "rows": [
+    {
+      "graph": "onnx/2x_AnimeJaNai_HD_V3.1Sharp1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx",
+      "source": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/lecteur-zml/src/app/models/onnx/2x_AnimeJaNai_HD_V3.1Sharp1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx",
+      "mode": "lift-fp32",
+      "sha256": "dde763c8202cfebac5ec030ea6644f3ee339ea35bbda8a76e257405399552f0f",
+      "onnx_operators": {
+        "ai.onnx::Add": 8,
+        "ai.onnx::Concat": 5,
+        "ai.onnx::Conv": 35,
+        "ai.onnx::DepthToSpace": 1,
+        "ai.onnx::Div": 2,
+        "ai.onnx::Gather": 6,
+        "ai.onnx::Mod": 4,
+        "ai.onnx::Mul": 12,
+        "ai.onnx::Pad": 1,
+        "ai.onnx::Relu": 16,
+        "ai.onnx::Reshape": 4,
+        "ai.onnx::Shape": 2,
+        "ai.onnx::Slice": 3,
+        "ai.onnx::Sub": 2,
+        "ai.onnx::Tanh": 8,
+        "ai.onnx::Transpose": 2,
+        "ai.onnx::Unsqueeze": 9
+      },
+      "inputs": [
+        {
+          "name": "input",
+          "shape": [
+            1,
+            3,
+            1080,
+            1920
+          ],
+          "dtype": "f32"
+        }
+      ],
+      "onnx_outputs": [
+        "output"
+      ],
+      "pnnx_source_sha256": "2297667903d80b69aa1428d28672a58951d5735cc2fd409c96b6ca8be4fe7b40",
+      "pnnx_exit": 0,
+      "ncnn": {
+        "proof": "cpu_loaded",
+        "status": "pass",
+        "inputs": [
+          {
+            "index": 0,
+            "name": "in0",
+            "shape": []
+          }
+        ],
+        "outputs": [
+          {
+            "index": 98,
+            "name": "out0",
+            "shape": []
+          }
+        ],
+        "layers": [
+          {
+            "index": 0,
+            "type": "Input",
+            "name": "in0",
+            "compute": false,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 1,
+            "type": "Reorg",
+            "name": "pixelunshuffle_60",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 2,
+            "type": "Convolution",
+            "name": "conv_25",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 3,
+            "type": "Split",
+            "name": "splitncnn_0",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 4,
+            "type": "Convolution",
+            "name": "convrelu_0",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 5,
+            "type": "Convolution",
+            "name": "convrelu_1",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 6,
+            "type": "Convolution",
+            "name": "conv_28",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 7,
+            "type": "Split",
+            "name": "splitncnn_1",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 8,
+            "type": "Convolution",
+            "name": "conv_29",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 9,
+            "type": "TanH",
+            "name": "tanh_17",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 10,
+            "type": "BinaryOp",
+            "name": "add_0",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 11,
+            "type": "BinaryOp",
+            "name": "mul_1",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 12,
+            "type": "Split",
+            "name": "splitncnn_2",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 13,
+            "type": "Convolution",
+            "name": "convrelu_2",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 14,
+            "type": "Convolution",
+            "name": "convrelu_3",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 15,
+            "type": "Convolution",
+            "name": "conv_32",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 16,
+            "type": "Split",
+            "name": "splitncnn_3",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 17,
+            "type": "Convolution",
+            "name": "conv_33",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 18,
+            "type": "TanH",
+            "name": "tanh_18",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 19,
+            "type": "BinaryOp",
+            "name": "add_2",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 20,
+            "type": "BinaryOp",
+            "name": "mul_3",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 21,
+            "type": "Split",
+            "name": "splitncnn_4",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 22,
+            "type": "Convolution",
+            "name": "convrelu_4",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 23,
+            "type": "Convolution",
+            "name": "convrelu_5",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 24,
+            "type": "Convolution",
+            "name": "conv_36",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 25,
+            "type": "Split",
+            "name": "splitncnn_5",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 26,
+            "type": "Convolution",
+            "name": "conv_37",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 27,
+            "type": "TanH",
+            "name": "tanh_19",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 28,
+            "type": "BinaryOp",
+            "name": "add_4",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 29,
+            "type": "BinaryOp",
+            "name": "mul_5",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 30,
+            "type": "Split",
+            "name": "splitncnn_6",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 31,
+            "type": "Convolution",
+            "name": "convrelu_6",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 32,
+            "type": "Convolution",
+            "name": "convrelu_7",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 33,
+            "type": "Convolution",
+            "name": "conv_40",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 34,
+            "type": "Split",
+            "name": "splitncnn_7",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 35,
+            "type": "Convolution",
+            "name": "conv_41",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 36,
+            "type": "TanH",
+            "name": "tanh_20",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 37,
+            "type": "BinaryOp",
+            "name": "add_6",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 38,
+            "type": "BinaryOp",
+            "name": "mul_7",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 39,
+            "type": "Split",
+            "name": "splitncnn_8",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 40,
+            "type": "Convolution",
+            "name": "convrelu_8",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 41,
+            "type": "Convolution",
+            "name": "convrelu_9",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 42,
+            "type": "Convolution",
+            "name": "conv_44",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 43,
+            "type": "Split",
+            "name": "splitncnn_9",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 44,
+            "type": "Convolution",
+            "name": "conv_45",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 45,
+            "type": "TanH",
+            "name": "tanh_21",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 46,
+            "type": "BinaryOp",
+            "name": "add_8",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 47,
+            "type": "BinaryOp",
+            "name": "mul_9",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 48,
+            "type": "Split",
+            "name": "splitncnn_10",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 49,
+            "type": "Convolution",
+            "name": "convrelu_10",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 50,
+            "type": "Convolution",
+            "name": "convrelu_11",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 51,
+            "type": "Convolution",
+            "name": "conv_48",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 52,
+            "type": "Split",
+            "name": "splitncnn_11",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 53,
+            "type": "Convolution",
+            "name": "conv_49",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 54,
+            "type": "TanH",
+            "name": "tanh_22",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 55,
+            "type": "BinaryOp",
+            "name": "add_10",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 56,
+            "type": "BinaryOp",
+            "name": "mul_11",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 57,
+            "type": "Split",
+            "name": "splitncnn_12",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 58,
+            "type": "Convolution",
+            "name": "convrelu_12",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 59,
+            "type": "Convolution",
+            "name": "convrelu_13",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 60,
+            "type": "Convolution",
+            "name": "conv_52",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 61,
+            "type": "Split",
+            "name": "splitncnn_13",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 62,
+            "type": "Convolution",
+            "name": "conv_53",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 63,
+            "type": "TanH",
+            "name": "tanh_23",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 64,
+            "type": "BinaryOp",
+            "name": "add_12",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 65,
+            "type": "BinaryOp",
+            "name": "mul_13",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 66,
+            "type": "Split",
+            "name": "splitncnn_14",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 67,
+            "type": "Convolution",
+            "name": "convrelu_14",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 68,
+            "type": "Split",
+            "name": "splitncnn_15",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 69,
+            "type": "Convolution",
+            "name": "convrelu_15",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 70,
+            "type": "Convolution",
+            "name": "conv_56",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 71,
+            "type": "Split",
+            "name": "splitncnn_16",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 72,
+            "type": "Convolution",
+            "name": "conv_57",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 73,
+            "type": "TanH",
+            "name": "tanh_24",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 74,
+            "type": "BinaryOp",
+            "name": "add_14",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 75,
+            "type": "BinaryOp",
+            "name": "mul_15",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 76,
+            "type": "Concat",
+            "name": "cat_0",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 77,
+            "type": "Convolution",
+            "name": "conv_58",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 78,
+            "type": "Convolution",
+            "name": "conv_59",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 79,
+            "type": "PixelShuffle",
+            "name": "pixel_shuffle_0",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          }
+        ]
+      },
+      "audit_exit": 0,
+      "status": "audited",
+      "param_sha256": "91882e2bd25ff2dadd9966355e9f67d74822d37fe30cf71c5a1d4d01f4112af7",
+      "weights_sha256": "32ef4c3db6bf6056484f38783202a316ee702ce85e4fe6bfda9ae0064783b268"
+    },
+    {
+      "graph": "onnx/2x_AnimeJaNai_HD_V3.1Sharp1_Performance_SPANF3_b5f48_unshuffle_fp16.onnx",
+      "source": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/lecteur-zml/src/app/models/onnx/2x_AnimeJaNai_HD_V3.1Sharp1_Performance_SPANF3_b5f48_unshuffle_fp16.onnx",
+      "mode": "lift-fp32",
+      "sha256": "72246eded3aab52f8d1a71613c0a1d900734b358d1820b62eb36f1ed376e1cf4",
+      "onnx_operators": {
+        "ai.onnx::Add": 5,
+        "ai.onnx::Concat": 5,
+        "ai.onnx::Conv": 23,
+        "ai.onnx::DepthToSpace": 1,
+        "ai.onnx::Div": 2,
+        "ai.onnx::Gather": 6,
+        "ai.onnx::Mod": 4,
+        "ai.onnx::Mul": 9,
+        "ai.onnx::Pad": 1,
+        "ai.onnx::Relu": 10,
+        "ai.onnx::Reshape": 4,
+        "ai.onnx::Shape": 2,
+        "ai.onnx::Slice": 3,
+        "ai.onnx::Sub": 2,
+        "ai.onnx::Tanh": 5,
+        "ai.onnx::Transpose": 2,
+        "ai.onnx::Unsqueeze": 9
+      },
+      "inputs": [
+        {
+          "name": "input",
+          "shape": [
+            1,
+            3,
+            1080,
+            1920
+          ],
+          "dtype": "f32"
+        }
+      ],
+      "onnx_outputs": [
+        "output"
+      ],
+      "pnnx_source_sha256": "fd9580923e00bc6487e502dee019e9a4d74e107b4c7ea6ef225b96901538b937",
+      "pnnx_exit": 0,
+      "ncnn": {
+        "proof": "cpu_loaded",
+        "status": "pass",
+        "inputs": [
+          {
+            "index": 0,
+            "name": "in0",
+            "shape": []
+          }
+        ],
+        "outputs": [
+          {
+            "index": 65,
+            "name": "out0",
+            "shape": []
+          }
+        ],
+        "layers": [
+          {
+            "index": 0,
+            "type": "Input",
+            "name": "in0",
+            "compute": false,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 1,
+            "type": "Reorg",
+            "name": "pixelunshuffle_39",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 2,
+            "type": "Convolution",
+            "name": "conv_16",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 3,
+            "type": "Split",
+            "name": "splitncnn_0",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 4,
+            "type": "Convolution",
+            "name": "convrelu_0",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 5,
+            "type": "Convolution",
+            "name": "convrelu_1",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 6,
+            "type": "Convolution",
+            "name": "conv_19",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 7,
+            "type": "Split",
+            "name": "splitncnn_1",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 8,
+            "type": "Convolution",
+            "name": "conv_20",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 9,
+            "type": "TanH",
+            "name": "tanh_11",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 10,
+            "type": "BinaryOp",
+            "name": "add_0",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 11,
+            "type": "BinaryOp",
+            "name": "mul_1",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 12,
+            "type": "Split",
+            "name": "splitncnn_2",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 13,
+            "type": "Convolution",
+            "name": "convrelu_2",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 14,
+            "type": "Convolution",
+            "name": "convrelu_3",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 15,
+            "type": "Convolution",
+            "name": "conv_23",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 16,
+            "type": "Split",
+            "name": "splitncnn_3",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 17,
+            "type": "Convolution",
+            "name": "conv_24",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 18,
+            "type": "TanH",
+            "name": "tanh_12",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 19,
+            "type": "BinaryOp",
+            "name": "add_2",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 20,
+            "type": "BinaryOp",
+            "name": "mul_3",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 21,
+            "type": "Split",
+            "name": "splitncnn_4",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 22,
+            "type": "Convolution",
+            "name": "convrelu_4",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 23,
+            "type": "Convolution",
+            "name": "convrelu_5",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 24,
+            "type": "Convolution",
+            "name": "conv_27",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 25,
+            "type": "Split",
+            "name": "splitncnn_5",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 26,
+            "type": "Convolution",
+            "name": "conv_28",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 27,
+            "type": "TanH",
+            "name": "tanh_13",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 28,
+            "type": "BinaryOp",
+            "name": "add_4",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 29,
+            "type": "BinaryOp",
+            "name": "mul_5",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 30,
+            "type": "Split",
+            "name": "splitncnn_6",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 31,
+            "type": "Convolution",
+            "name": "convrelu_6",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 32,
+            "type": "Convolution",
+            "name": "convrelu_7",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 33,
+            "type": "Convolution",
+            "name": "conv_31",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 34,
+            "type": "Split",
+            "name": "splitncnn_7",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 35,
+            "type": "Convolution",
+            "name": "conv_32",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 36,
+            "type": "TanH",
+            "name": "tanh_14",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 37,
+            "type": "BinaryOp",
+            "name": "add_6",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 38,
+            "type": "BinaryOp",
+            "name": "mul_7",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 39,
+            "type": "Split",
+            "name": "splitncnn_8",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 40,
+            "type": "Convolution",
+            "name": "convrelu_8",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 41,
+            "type": "Split",
+            "name": "splitncnn_9",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 42,
+            "type": "Convolution",
+            "name": "convrelu_9",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 43,
+            "type": "Convolution",
+            "name": "conv_35",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 44,
+            "type": "Split",
+            "name": "splitncnn_10",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 45,
+            "type": "Convolution",
+            "name": "conv_36",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 46,
+            "type": "TanH",
+            "name": "tanh_15",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 47,
+            "type": "BinaryOp",
+            "name": "add_8",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 48,
+            "type": "BinaryOp",
+            "name": "mul_9",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 49,
+            "type": "Concat",
+            "name": "cat_0",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 50,
+            "type": "Convolution",
+            "name": "conv_37",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 51,
+            "type": "Convolution",
+            "name": "conv_38",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 52,
+            "type": "PixelShuffle",
+            "name": "pixel_shuffle_0",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          }
+        ]
+      },
+      "audit_exit": 0,
+      "status": "audited",
+      "param_sha256": "c22bad7397b75a0cd6f21f90262fd9536d6063c2938983e6764f53f244906bb5",
+      "weights_sha256": "c9b9f889299d49b23c3ff99ef830b51754e17011a8bec1bf7881d9105281c8ea"
+    },
+    {
+      "graph": "onnx/2x_AnimeJaNai_HD_V3.1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx",
+      "source": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/lecteur-zml/src/app/models/onnx/2x_AnimeJaNai_HD_V3.1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx",
+      "mode": "lift-fp32",
+      "sha256": "b308e93c3dda3c4f9f968295b2b7b8d1c0583a711bca53a08d51134d9d1cbd5c",
+      "onnx_operators": {
+        "ai.onnx::Add": 8,
+        "ai.onnx::Concat": 5,
+        "ai.onnx::Conv": 35,
+        "ai.onnx::DepthToSpace": 1,
+        "ai.onnx::Div": 2,
+        "ai.onnx::Gather": 6,
+        "ai.onnx::Mod": 4,
+        "ai.onnx::Mul": 12,
+        "ai.onnx::Pad": 1,
+        "ai.onnx::Relu": 16,
+        "ai.onnx::Reshape": 4,
+        "ai.onnx::Shape": 2,
+        "ai.onnx::Slice": 3,
+        "ai.onnx::Sub": 2,
+        "ai.onnx::Tanh": 8,
+        "ai.onnx::Transpose": 2,
+        "ai.onnx::Unsqueeze": 9
+      },
+      "inputs": [
+        {
+          "name": "input",
+          "shape": [
+            1,
+            3,
+            1080,
+            1920
+          ],
+          "dtype": "f32"
+        }
+      ],
+      "onnx_outputs": [
+        "output"
+      ],
+      "pnnx_source_sha256": "8cb1adc0f4c271d8af5fde7d1e5fad3553e20d038f4c685340e402b887140578",
+      "pnnx_exit": 0,
+      "ncnn": {
+        "proof": "cpu_loaded",
+        "status": "pass",
+        "inputs": [
+          {
+            "index": 0,
+            "name": "in0",
+            "shape": []
+          }
+        ],
+        "outputs": [
+          {
+            "index": 98,
+            "name": "out0",
+            "shape": []
+          }
+        ],
+        "layers": [
+          {
+            "index": 0,
+            "type": "Input",
+            "name": "in0",
+            "compute": false,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 1,
+            "type": "Reorg",
+            "name": "pixelunshuffle_60",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 2,
+            "type": "Convolution",
+            "name": "conv_25",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 3,
+            "type": "Split",
+            "name": "splitncnn_0",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 4,
+            "type": "Convolution",
+            "name": "convrelu_0",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 5,
+            "type": "Convolution",
+            "name": "convrelu_1",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 6,
+            "type": "Convolution",
+            "name": "conv_28",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 7,
+            "type": "Split",
+            "name": "splitncnn_1",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 8,
+            "type": "Convolution",
+            "name": "conv_29",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 9,
+            "type": "TanH",
+            "name": "tanh_17",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 10,
+            "type": "BinaryOp",
+            "name": "add_0",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 11,
+            "type": "BinaryOp",
+            "name": "mul_1",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 12,
+            "type": "Split",
+            "name": "splitncnn_2",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 13,
+            "type": "Convolution",
+            "name": "convrelu_2",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 14,
+            "type": "Convolution",
+            "name": "convrelu_3",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 15,
+            "type": "Convolution",
+            "name": "conv_32",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 16,
+            "type": "Split",
+            "name": "splitncnn_3",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 17,
+            "type": "Convolution",
+            "name": "conv_33",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 18,
+            "type": "TanH",
+            "name": "tanh_18",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 19,
+            "type": "BinaryOp",
+            "name": "add_2",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 20,
+            "type": "BinaryOp",
+            "name": "mul_3",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 21,
+            "type": "Split",
+            "name": "splitncnn_4",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 22,
+            "type": "Convolution",
+            "name": "convrelu_4",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 23,
+            "type": "Convolution",
+            "name": "convrelu_5",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 24,
+            "type": "Convolution",
+            "name": "conv_36",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 25,
+            "type": "Split",
+            "name": "splitncnn_5",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 26,
+            "type": "Convolution",
+            "name": "conv_37",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 27,
+            "type": "TanH",
+            "name": "tanh_19",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 28,
+            "type": "BinaryOp",
+            "name": "add_4",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 29,
+            "type": "BinaryOp",
+            "name": "mul_5",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 30,
+            "type": "Split",
+            "name": "splitncnn_6",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 31,
+            "type": "Convolution",
+            "name": "convrelu_6",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 32,
+            "type": "Convolution",
+            "name": "convrelu_7",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 33,
+            "type": "Convolution",
+            "name": "conv_40",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 34,
+            "type": "Split",
+            "name": "splitncnn_7",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 35,
+            "type": "Convolution",
+            "name": "conv_41",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 36,
+            "type": "TanH",
+            "name": "tanh_20",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 37,
+            "type": "BinaryOp",
+            "name": "add_6",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 38,
+            "type": "BinaryOp",
+            "name": "mul_7",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 39,
+            "type": "Split",
+            "name": "splitncnn_8",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 40,
+            "type": "Convolution",
+            "name": "convrelu_8",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 41,
+            "type": "Convolution",
+            "name": "convrelu_9",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 42,
+            "type": "Convolution",
+            "name": "conv_44",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 43,
+            "type": "Split",
+            "name": "splitncnn_9",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 44,
+            "type": "Convolution",
+            "name": "conv_45",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 45,
+            "type": "TanH",
+            "name": "tanh_21",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 46,
+            "type": "BinaryOp",
+            "name": "add_8",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 47,
+            "type": "BinaryOp",
+            "name": "mul_9",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 48,
+            "type": "Split",
+            "name": "splitncnn_10",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 49,
+            "type": "Convolution",
+            "name": "convrelu_10",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 50,
+            "type": "Convolution",
+            "name": "convrelu_11",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 51,
+            "type": "Convolution",
+            "name": "conv_48",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 52,
+            "type": "Split",
+            "name": "splitncnn_11",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 53,
+            "type": "Convolution",
+            "name": "conv_49",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 54,
+            "type": "TanH",
+            "name": "tanh_22",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 55,
+            "type": "BinaryOp",
+            "name": "add_10",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 56,
+            "type": "BinaryOp",
+            "name": "mul_11",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 57,
+            "type": "Split",
+            "name": "splitncnn_12",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 58,
+            "type": "Convolution",
+            "name": "convrelu_12",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 59,
+            "type": "Convolution",
+            "name": "convrelu_13",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 60,
+            "type": "Convolution",
+            "name": "conv_52",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 61,
+            "type": "Split",
+            "name": "splitncnn_13",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 62,
+            "type": "Convolution",
+            "name": "conv_53",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 63,
+            "type": "TanH",
+            "name": "tanh_23",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 64,
+            "type": "BinaryOp",
+            "name": "add_12",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 65,
+            "type": "BinaryOp",
+            "name": "mul_13",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 66,
+            "type": "Split",
+            "name": "splitncnn_14",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 67,
+            "type": "Convolution",
+            "name": "convrelu_14",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 68,
+            "type": "Split",
+            "name": "splitncnn_15",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 69,
+            "type": "Convolution",
+            "name": "convrelu_15",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 70,
+            "type": "Convolution",
+            "name": "conv_56",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 71,
+            "type": "Split",
+            "name": "splitncnn_16",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 72,
+            "type": "Convolution",
+            "name": "conv_57",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 73,
+            "type": "TanH",
+            "name": "tanh_24",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 74,
+            "type": "BinaryOp",
+            "name": "add_14",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 75,
+            "type": "BinaryOp",
+            "name": "mul_15",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 76,
+            "type": "Concat",
+            "name": "cat_0",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 77,
+            "type": "Convolution",
+            "name": "conv_58",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 78,
+            "type": "Convolution",
+            "name": "conv_59",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 79,
+            "type": "PixelShuffle",
+            "name": "pixel_shuffle_0",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          }
+        ]
+      },
+      "audit_exit": 0,
+      "status": "audited",
+      "param_sha256": "91882e2bd25ff2dadd9966355e9f67d74822d37fe30cf71c5a1d4d01f4112af7",
+      "weights_sha256": "770c834575db76b670ff0aaad507460c1eef0dc34a2704f45279f3447305a68b"
+    },
+    {
+      "graph": "onnx/2x_AnimeJaNai_HD_V3.1_Performance_SPANF3_b5f48_unshuffle_fp16.onnx",
+      "source": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/lecteur-zml/src/app/models/onnx/2x_AnimeJaNai_HD_V3.1_Performance_SPANF3_b5f48_unshuffle_fp16.onnx",
+      "mode": "lift-fp32",
+      "sha256": "7b804d87320f37b7269d6e27796046fbd975e95e2aa1f65d5557f52a36282716",
+      "onnx_operators": {
+        "ai.onnx::Add": 5,
+        "ai.onnx::Concat": 5,
+        "ai.onnx::Conv": 23,
+        "ai.onnx::DepthToSpace": 1,
+        "ai.onnx::Div": 2,
+        "ai.onnx::Gather": 6,
+        "ai.onnx::Mod": 4,
+        "ai.onnx::Mul": 9,
+        "ai.onnx::Pad": 1,
+        "ai.onnx::Relu": 10,
+        "ai.onnx::Reshape": 4,
+        "ai.onnx::Shape": 2,
+        "ai.onnx::Slice": 3,
+        "ai.onnx::Sub": 2,
+        "ai.onnx::Tanh": 5,
+        "ai.onnx::Transpose": 2,
+        "ai.onnx::Unsqueeze": 9
+      },
+      "inputs": [
+        {
+          "name": "input",
+          "shape": [
+            1,
+            3,
+            1080,
+            1920
+          ],
+          "dtype": "f32"
+        }
+      ],
+      "onnx_outputs": [
+        "output"
+      ],
+      "pnnx_source_sha256": "973aec3342c653de430e8d320cc931c6660593e77f6b360407505aaeeaabe288",
+      "pnnx_exit": 0,
+      "ncnn": {
+        "proof": "cpu_loaded",
+        "status": "pass",
+        "inputs": [
+          {
+            "index": 0,
+            "name": "in0",
+            "shape": []
+          }
+        ],
+        "outputs": [
+          {
+            "index": 65,
+            "name": "out0",
+            "shape": []
+          }
+        ],
+        "layers": [
+          {
+            "index": 0,
+            "type": "Input",
+            "name": "in0",
+            "compute": false,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 1,
+            "type": "Reorg",
+            "name": "pixelunshuffle_39",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 2,
+            "type": "Convolution",
+            "name": "conv_16",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 3,
+            "type": "Split",
+            "name": "splitncnn_0",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 4,
+            "type": "Convolution",
+            "name": "convrelu_0",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 5,
+            "type": "Convolution",
+            "name": "convrelu_1",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 6,
+            "type": "Convolution",
+            "name": "conv_19",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 7,
+            "type": "Split",
+            "name": "splitncnn_1",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 8,
+            "type": "Convolution",
+            "name": "conv_20",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 9,
+            "type": "TanH",
+            "name": "tanh_11",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 10,
+            "type": "BinaryOp",
+            "name": "add_0",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 11,
+            "type": "BinaryOp",
+            "name": "mul_1",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 12,
+            "type": "Split",
+            "name": "splitncnn_2",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 13,
+            "type": "Convolution",
+            "name": "convrelu_2",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 14,
+            "type": "Convolution",
+            "name": "convrelu_3",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 15,
+            "type": "Convolution",
+            "name": "conv_23",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 16,
+            "type": "Split",
+            "name": "splitncnn_3",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 17,
+            "type": "Convolution",
+            "name": "conv_24",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 18,
+            "type": "TanH",
+            "name": "tanh_12",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 19,
+            "type": "BinaryOp",
+            "name": "add_2",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 20,
+            "type": "BinaryOp",
+            "name": "mul_3",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 21,
+            "type": "Split",
+            "name": "splitncnn_4",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 22,
+            "type": "Convolution",
+            "name": "convrelu_4",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 23,
+            "type": "Convolution",
+            "name": "convrelu_5",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 24,
+            "type": "Convolution",
+            "name": "conv_27",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 25,
+            "type": "Split",
+            "name": "splitncnn_5",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 26,
+            "type": "Convolution",
+            "name": "conv_28",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 27,
+            "type": "TanH",
+            "name": "tanh_13",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 28,
+            "type": "BinaryOp",
+            "name": "add_4",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 29,
+            "type": "BinaryOp",
+            "name": "mul_5",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 30,
+            "type": "Split",
+            "name": "splitncnn_6",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 31,
+            "type": "Convolution",
+            "name": "convrelu_6",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 32,
+            "type": "Convolution",
+            "name": "convrelu_7",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 33,
+            "type": "Convolution",
+            "name": "conv_31",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 34,
+            "type": "Split",
+            "name": "splitncnn_7",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 35,
+            "type": "Convolution",
+            "name": "conv_32",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 36,
+            "type": "TanH",
+            "name": "tanh_14",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 37,
+            "type": "BinaryOp",
+            "name": "add_6",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 38,
+            "type": "BinaryOp",
+            "name": "mul_7",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 39,
+            "type": "Split",
+            "name": "splitncnn_8",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 40,
+            "type": "Convolution",
+            "name": "convrelu_8",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 41,
+            "type": "Split",
+            "name": "splitncnn_9",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 42,
+            "type": "Convolution",
+            "name": "convrelu_9",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 43,
+            "type": "Convolution",
+            "name": "conv_35",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 44,
+            "type": "Split",
+            "name": "splitncnn_10",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 45,
+            "type": "Convolution",
+            "name": "conv_36",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 46,
+            "type": "TanH",
+            "name": "tanh_15",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 47,
+            "type": "BinaryOp",
+            "name": "add_8",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 48,
+            "type": "BinaryOp",
+            "name": "mul_9",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 49,
+            "type": "Concat",
+            "name": "cat_0",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 50,
+            "type": "Convolution",
+            "name": "conv_37",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 51,
+            "type": "Convolution",
+            "name": "conv_38",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 52,
+            "type": "PixelShuffle",
+            "name": "pixel_shuffle_0",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          }
+        ]
+      },
+      "audit_exit": 0,
+      "status": "audited",
+      "param_sha256": "c22bad7397b75a0cd6f21f90262fd9536d6063c2938983e6764f53f244906bb5",
+      "weights_sha256": "6b34b0b11cc15e5ee08a73c62b078d106f71dadbbeb2f8379026534e72f7afc9"
+    },
+    {
+      "graph": "onnx/2x_ArtCNN_C4F16_rgb_fp16.onnx",
+      "source": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/lecteur-zml/src/app/models/onnx/2x_ArtCNN_C4F16_rgb_fp16.onnx",
+      "mode": "lift-fp32",
+      "sha256": "0c9f39abf2d0a8cc899192771761cd3ad865aa3d0db1f95417e85c1f89c8b8fe",
+      "onnx_operators": {
+        "ai.onnx::Add": 2,
+        "ai.onnx::Cast": 2,
+        "ai.onnx::Clip": 2,
+        "ai.onnx::Concat": 2,
+        "ai.onnx::Conv": 8,
+        "ai.onnx::DepthToSpace": 1,
+        "ai.onnx::Relu": 4,
+        "ai.onnx::Resize": 1,
+        "ai.onnx::Sub": 1
+      },
+      "inputs": [
+        {
+          "name": "input",
+          "shape": [
+            1,
+            3,
+            1080,
+            1920
+          ],
+          "dtype": "f32"
+        }
+      ],
+      "onnx_outputs": [
+        "output"
+      ],
+      "pnnx_source_sha256": "1d27f435c9f4721d5a396fe2a91ae1d78997c192f7c6644a87ab8d51b2b18238",
+      "pnnx_exit": 0,
+      "ncnn": {
+        "proof": null,
+        "status": "error",
+        "error": "load_param refusé"
+      },
+      "audit_exit": 2,
+      "status": "ncnn_rejected",
+      "diagnostic": "layer DepthToSpace not exists or registered\n",
+      "converter_log": "  0.01ms\nfold_constants ...                    0.01ms\ncanonicalize ...                      0.02ms\nshape_inference ...               \u001b[0;93m2026-12-01 01:51:04.350387052 [W:onnxruntime:pnnx, cpuid_info.cc:105 LogEarlyWarning] Unknown CPU vendor. cpuinfo_vendor value: 0\u001b[m\n  420.38ms\nfold_constants_dynamic_shape ...      0.03ms\ninline_if_graph ...                   0.01ms\nfuse_constant_as_attribute ...        0.03ms\neliminate_noop_with_shape ...         0.02ms\n┌──────────────────┬──────────┬──────────┐\n│                  │ orig     │ opt      │\n├──────────────────┼──────────┼──────────┤\n│ node             │ 23       │ \u001b[32m21      \u001b[0m │\n│ initializer      │ 20       │ 15       │\n│ functions        │ 0        │ 0        │\n├──────────────────┼──────────┼──────────┤\n│ nn module op     │ 0        │ 0        │\n│ custom module op │ 0        │ 0        │\n│ aten op          │ 0        │ 0        │\n│ prims op         │ 0        │ 0        │\n│ onnx native op   │ 23       │ \u001b[32m21      \u001b[0m │\n├──────────────────┼──────────┼──────────┤\n│ Add              │ 2        │ 2        │\n│ Cast             │ 2        │ \u001b[32m0       \u001b[0m │\n│ Clip             │ 2        │ 2        │\n│ Concat           │ 2        │ 2        │\n│ Conv             │ 8        │ 8        │\n│ DepthToSpace     │ 1        │ 1        │\n│ Relu             │ 4        │ 4        │\n│ Resize           │ 1        │ 1        │\n│ Sub              │ 1        │ 1        │\n└──────────────────┴──────────┴──────────┘\n############# pass_level1 onnx\n############# pass_level2\n############# pass_level3\n############# pass_level4\n############# pass_level5\ntodo DepthToSpace\n############# pass_ncnn\nignore DepthToSpace DepthToSpace_17 param blocksize=2\nignore DepthToSpace DepthToSpace_17 param mode=DCR\nmodel inputshape = [1,3,1080,1920]f32\nFLOPS = 51.485G\nmemory OPS = 1.035G\n"
+    },
+    {
+      "graph": "onnx/2x_ArtCNN_C4F32_rgb_fp16.onnx",
+      "source": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/lecteur-zml/src/app/models/onnx/2x_ArtCNN_C4F32_rgb_fp16.onnx",
+      "mode": "lift-fp32",
+      "sha256": "0f14a4cc990c5a00544fd8b939c35e2607d19ae872c4c4f31bc6e6b2dd643c12",
+      "onnx_operators": {
+        "ai.onnx::Add": 2,
+        "ai.onnx::Cast": 2,
+        "ai.onnx::Clip": 2,
+        "ai.onnx::Concat": 2,
+        "ai.onnx::Conv": 8,
+        "ai.onnx::DepthToSpace": 1,
+        "ai.onnx::Relu": 4,
+        "ai.onnx::Resize": 1,
+        "ai.onnx::Sub": 1
+      },
+      "inputs": [
+        {
+          "name": "input",
+          "shape": [
+            1,
+            3,
+            1080,
+            1920
+          ],
+          "dtype": "f32"
+        }
+      ],
+      "onnx_outputs": [
+        "output"
+      ],
+      "pnnx_source_sha256": "78328d962127ea53edbc7bd7c8780a43392438fbecf3bf4b8fbeb372d9256649",
+      "pnnx_exit": 0,
+      "ncnn": {
+        "proof": null,
+        "status": "error",
+        "error": "load_param refusé"
+      },
+      "audit_exit": 2,
+      "status": "ncnn_rejected",
+      "diagnostic": "layer DepthToSpace not exists or registered\n",
+      "converter_log": " 0.01ms\nfold_constants ...                    0.01ms\ncanonicalize ...                      0.02ms\nshape_inference ...               \u001b[0;93m2026-12-01 01:51:05.012185491 [W:onnxruntime:pnnx, cpuid_info.cc:105 LogEarlyWarning] Unknown CPU vendor. cpuinfo_vendor value: 0\u001b[m\n  886.37ms\nfold_constants_dynamic_shape ...      0.02ms\ninline_if_graph ...                   0.00ms\nfuse_constant_as_attribute ...        0.02ms\neliminate_noop_with_shape ...         0.01ms\n┌──────────────────┬──────────┬──────────┐\n│                  │ orig     │ opt      │\n├──────────────────┼──────────┼──────────┤\n│ node             │ 23       │ \u001b[32m21      \u001b[0m │\n│ initializer      │ 20       │ 15       │\n│ functions        │ 0        │ 0        │\n├──────────────────┼──────────┼──────────┤\n│ nn module op     │ 0        │ 0        │\n│ custom module op │ 0        │ 0        │\n│ aten op          │ 0        │ 0        │\n│ prims op         │ 0        │ 0        │\n│ onnx native op   │ 23       │ \u001b[32m21      \u001b[0m │\n├──────────────────┼──────────┼──────────┤\n│ Add              │ 2        │ 2        │\n│ Cast             │ 2        │ \u001b[32m0       \u001b[0m │\n│ Clip             │ 2        │ 2        │\n│ Concat           │ 2        │ 2        │\n│ Conv             │ 8        │ 8        │\n│ DepthToSpace     │ 1        │ 1        │\n│ Relu             │ 4        │ 4        │\n│ Resize           │ 1        │ 1        │\n│ Sub              │ 1        │ 1        │\n└──────────────────┴──────────┴──────────┘\n############# pass_level1 onnx\n############# pass_level2\n############# pass_level3\n############# pass_level4\n############# pass_level5\ntodo DepthToSpace\n############# pass_ncnn\nignore DepthToSpace DepthToSpace_17 param blocksize=2\nignore DepthToSpace DepthToSpace_17 param mode=DCR\nmodel inputshape = [1,3,1080,1920]f32\nFLOPS = 198.164G\nmemory OPS = 1.798G\n"
+    },
+    {
+      "graph": "rife/distil_drba_v2_lite.onnx",
+      "source": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/lecteur-zml/src/app/models/rife/distil_drba_v2_lite.onnx",
+      "mode": "lift-fp32",
+      "sha256": "40bda3486348dd1ad33f728eeb669f5178e73051bd64ea10c767e0ab8cd17a50",
+      "onnx_operators": {
+        "ai.onnx::Add": 47,
+        "ai.onnx::Cast": 133,
+        "ai.onnx::Clip": 1,
+        "ai.onnx::Concat": 25,
+        "ai.onnx::Constant": 371,
+        "ai.onnx::Conv": 39,
+        "ai.onnx::ConvTranspose": 6,
+        "ai.onnx::DepthToSpace": 3,
+        "ai.onnx::Gather": 32,
+        "ai.onnx::GridSample": 10,
+        "ai.onnx::LeakyRelu": 39,
+        "ai.onnx::Mul": 102,
+        "ai.onnx::Range": 12,
+        "ai.onnx::Reciprocal": 32,
+        "ai.onnx::Reshape": 12,
+        "ai.onnx::Resize": 26,
+        "ai.onnx::Shape": 32,
+        "ai.onnx::Sigmoid": 1,
+        "ai.onnx::Slice": 38,
+        "ai.onnx::Sub": 47,
+        "ai.onnx::Transpose": 10,
+        "ai.onnx::Unsqueeze": 12
+      },
+      "inputs": [
+        {
+          "name": "pair01",
+          "shape": [
+            1,
+            7,
+            1088,
+            1920
+          ],
+          "dtype": "f32"
+        },
+        {
+          "name": "pair12",
+          "shape": [
+            1,
+            7,
+            1088,
+            1920
+          ],
+          "dtype": "f32"
+        }
+      ],
+      "onnx_outputs": [
+        "out"
+      ],
+      "pnnx_source_sha256": "043d2a6cfa0a0cb48e5138955d9d2a1ffda1b5129a570f091e5ecb26b6aa226e",
+      "pnnx_exit": 0,
+      "ncnn": {
+        "proof": null,
+        "status": "error",
+        "error": "load_param refusé"
+      },
+      "audit_exit": 2,
+      "status": "ncnn_rejected",
+      "diagnostic": "layer Tensor.slice not exists or registered\n",
+      "converter_log": "er           │ 32       │ \u001b[32m0       \u001b[0m │\n│ GridSample       │ 10       │ 10       │\n│ LeakyRelu        │ 39       │ 39       │\n│ Mul              │ 102      │ \u001b[32m58      \u001b[0m │\n│ Range            │ 12       │ \u001b[32m0       \u001b[0m │\n│ Reciprocal       │ 32       │ \u001b[32m0       \u001b[0m │\n│ Reshape          │ 12       │ \u001b[32m0       \u001b[0m │\n│ Resize           │ 26       │ 26       │\n│ Shape            │ 32       │ \u001b[32m0       \u001b[0m │\n│ Sigmoid          │ 1        │ 1        │\n│ Slice            │ 38       │ 38       │\n│ Sub              │ 47       │ \u001b[32m3       \u001b[0m │\n│ Transpose        │ 10       │ 10       │\n│ Unsqueeze        │ 12       │ \u001b[32m0       \u001b[0m │\n└──────────────────┴──────────┴──────────┘\n############# pass_level1 onnx\n############# pass_level2\n############# pass_level3\n############# pass_level4\n############# pass_level5\n############# pass_ncnn\nslice with step 16 is not supported\nslice with step 8 is not supported\nslice with step 4 is not supported\nslice with step 16 is not supported\nslice with step 8 is not supported\nslice with step 4 is not supported\nslice with step 16 is not supported\nslice with step 8 is not supported\nslice with step 4 is not supported\nignore Tensor.slice Tensor.slice_31 param dims=(2,3)\nignore Tensor.slice Tensor.slice_31 param ends=(2147483647,2147483647)\nignore Tensor.slice Tensor.slice_31 param selects=(2147483647,2147483647)\nignore Tensor.slice Tensor.slice_31 param starts=(0,0)\nignore Tensor.slice Tensor.slice_31 param steps=(16,16)\nignore Tensor.slice Tensor.slice_36 param dims=(2,3)\nignore Tensor.slice Tensor.slice_36 param ends=(2147483647,2147483647)\nignore Tensor.slice Tensor.slice_36 param selects=(2147483647,2147483647)\nignore Tensor.slice Tensor.slice_36 param starts=(0,0)\nignore Tensor.slice Tensor.slice_36 param steps=(8,8)\nignore Tensor.slice Tensor.slice_47 param dims=(2,3)\nignore Tensor.slice Tensor.slice_47 param ends=(2147483647,2147483647)\nignore Tensor.slice Tensor.slice_47 param selects=(2147483647,2147483647)\nignore Tensor.slice Tensor.slice_47 param starts=(0,0)\nignore Tensor.slice Tensor.slice_47 param steps=(4,4)\nmodel inputshape = [1,7,1088,1920]f32,[1,7,1088,1920]f32\nFLOPS = 27.847G\nmemory OPS = 426.819M\n"
+    },
+    {
+      "graph": "rife/distil_drba_v2_lite_s05.onnx",
+      "source": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/lecteur-zml/src/app/models/rife/distil_drba_v2_lite_s05.onnx",
+      "mode": "lift-fp32",
+      "sha256": "2a254537b573ff5777d7fe62336818c850313db8ab8b8e896ba496e06e5ea648",
+      "onnx_operators": {
+        "ai.onnx::Add": 47,
+        "ai.onnx::Cast": 133,
+        "ai.onnx::Clip": 1,
+        "ai.onnx::Concat": 25,
+        "ai.onnx::Constant": 371,
+        "ai.onnx::Conv": 39,
+        "ai.onnx::ConvTranspose": 6,
+        "ai.onnx::DepthToSpace": 3,
+        "ai.onnx::Gather": 32,
+        "ai.onnx::GridSample": 10,
+        "ai.onnx::LeakyRelu": 39,
+        "ai.onnx::Mul": 102,
+        "ai.onnx::Range": 12,
+        "ai.onnx::Reciprocal": 32,
+        "ai.onnx::Reshape": 12,
+        "ai.onnx::Resize": 26,
+        "ai.onnx::Shape": 32,
+        "ai.onnx::Sigmoid": 1,
+        "ai.onnx::Slice": 38,
+        "ai.onnx::Sub": 47,
+        "ai.onnx::Transpose": 10,
+        "ai.onnx::Unsqueeze": 12
+      },
+      "inputs": [
+        {
+          "name": "pair01",
+          "shape": [
+            1,
+            7,
+            2176,
+            3840
+          ],
+          "dtype": "f32"
+        },
+        {
+          "name": "pair12",
+          "shape": [
+            1,
+            7,
+            2176,
+            3840
+          ],
+          "dtype": "f32"
+        }
+      ],
+      "onnx_outputs": [
+        "out"
+      ],
+      "pnnx_source_sha256": "186fce7d64df3a1d621ae3c45de580c33859d058e92960e1242e9914164db524",
+      "pnnx_exit": 0,
+      "ncnn": {
+        "proof": null,
+        "status": "error",
+        "error": "load_param refusé"
+      },
+      "audit_exit": 2,
+      "status": "ncnn_rejected",
+      "diagnostic": "layer Tensor.slice not exists or registered\n",
+      "converter_log": "          │ 32       │ \u001b[32m0       \u001b[0m │\n│ GridSample       │ 10       │ 10       │\n│ LeakyRelu        │ 39       │ 39       │\n│ Mul              │ 102      │ \u001b[32m58      \u001b[0m │\n│ Range            │ 12       │ \u001b[32m0       \u001b[0m │\n│ Reciprocal       │ 32       │ \u001b[32m0       \u001b[0m │\n│ Reshape          │ 12       │ \u001b[32m0       \u001b[0m │\n│ Resize           │ 26       │ 26       │\n│ Shape            │ 32       │ \u001b[32m0       \u001b[0m │\n│ Sigmoid          │ 1        │ 1        │\n│ Slice            │ 38       │ 38       │\n│ Sub              │ 47       │ \u001b[32m3       \u001b[0m │\n│ Transpose        │ 10       │ 10       │\n│ Unsqueeze        │ 12       │ \u001b[32m0       \u001b[0m │\n└──────────────────┴──────────┴──────────┘\n############# pass_level1 onnx\n############# pass_level2\n############# pass_level3\n############# pass_level4\n############# pass_level5\n############# pass_ncnn\nslice with step 32 is not supported\nslice with step 16 is not supported\nslice with step 8 is not supported\nslice with step 32 is not supported\nslice with step 16 is not supported\nslice with step 8 is not supported\nslice with step 32 is not supported\nslice with step 16 is not supported\nslice with step 8 is not supported\nignore Tensor.slice Tensor.slice_31 param dims=(2,3)\nignore Tensor.slice Tensor.slice_31 param ends=(2147483647,2147483647)\nignore Tensor.slice Tensor.slice_31 param selects=(2147483647,2147483647)\nignore Tensor.slice Tensor.slice_31 param starts=(0,0)\nignore Tensor.slice Tensor.slice_31 param steps=(32,32)\nignore Tensor.slice Tensor.slice_36 param dims=(2,3)\nignore Tensor.slice Tensor.slice_36 param ends=(2147483647,2147483647)\nignore Tensor.slice Tensor.slice_36 param selects=(2147483647,2147483647)\nignore Tensor.slice Tensor.slice_36 param starts=(0,0)\nignore Tensor.slice Tensor.slice_36 param steps=(16,16)\nignore Tensor.slice Tensor.slice_47 param dims=(2,3)\nignore Tensor.slice Tensor.slice_47 param ends=(2147483647,2147483647)\nignore Tensor.slice Tensor.slice_47 param selects=(2147483647,2147483647)\nignore Tensor.slice Tensor.slice_47 param starts=(0,0)\nignore Tensor.slice Tensor.slice_47 param steps=(8,8)\nmodel inputshape = [1,7,2176,3840]f32,[1,7,2176,3840]f32\nFLOPS = 28.436G\nmemory OPS = 1.047G\n"
+    },
+    {
+      "graph": "rife/gmfss_fortuna_union_fusion.onnx",
+      "source": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/lecteur-zml/src/app/models/rife/gmfss_fortuna_union_fusion.onnx",
+      "mode": "lift-fp32",
+      "sha256": "8b50ad681f7c32ece405bd6a950f2e509931b0acc62f0064ef8efaa0b988e4b3",
+      "onnx_operators": {
+        "ai.onnx::Add": 67,
+        "ai.onnx::Cast": 38,
+        "ai.onnx::Clip": 1,
+        "ai.onnx::Concat": 36,
+        "ai.onnx::Constant": 340,
+        "ai.onnx::ConstantOfShape": 3,
+        "ai.onnx::Conv": 81,
+        "ai.onnx::ConvTranspose": 8,
+        "ai.onnx::Div": 30,
+        "ai.onnx::Equal": 2,
+        "ai.onnx::Expand": 3,
+        "ai.onnx::Gather": 29,
+        "ai.onnx::GridSample": 8,
+        "ai.onnx::LeakyRelu": 40,
+        "ai.onnx::Mul": 97,
+        "ai.onnx::Neg": 37,
+        "ai.onnx::Range": 2,
+        "ai.onnx::Relu": 74,
+        "ai.onnx::Reshape": 15,
+        "ai.onnx::Resize": 11,
+        "ai.onnx::Shape": 32,
+        "ai.onnx::Sigmoid": 1,
+        "ai.onnx::Slice": 44,
+        "ai.onnx::Sub": 50,
+        "ai.onnx::Tile": 1,
+        "ai.onnx::Transpose": 13,
+        "ai.onnx::Unsqueeze": 50,
+        "ai.onnx::Where": 2
+      },
+      "inputs": [
+        {
+          "name": "half0",
+          "shape": [
+            1,
+            3,
+            576,
+            960
+          ],
+          "dtype": "f32"
+        },
+        {
+          "name": "half1",
+          "shape": [
+            1,
+            3,
+            576,
+            960
+          ],
+          "dtype": "f32"
+        },
+        {
+          "name": "time",
+          "shape": [
+            1,
+            1,
+            1,
+            1
+          ],
+          "dtype": "f32"
+        },
+        {
+          "name": "warped0_1",
+          "shape": [
+            1,
+            67,
+            576,
+            960
+          ],
+          "dtype": "f32"
+        },
+        {
+          "name": "warped0_2",
+          "shape": [
+            1,
+            128,
+            288,
+            480
+          ],
+          "dtype": "f32"
+        },
+        {
+          "name": "warped0_3",
+          "shape": [
+            1,
+            192,
+            144,
+            240
+          ],
+          "dtype": "f32"
+        },
+        {
+          "name": "warped1_1",
+          "shape": [
+            1,
+            67,
+            576,
+            960
+          ],
+          "dtype": "f32"
+        },
+        {
+          "name": "warped1_2",
+          "shape": [
+            1,
+            128,
+            288,
+            480
+          ],
+          "dtype": "f32"
+        },
+        {
+          "name": "warped1_3",
+          "shape": [
+            1,
+            192,
+            144,
+            240
+          ],
+          "dtype": "f32"
+        }
+      ],
+      "onnx_outputs": [
+        "out"
+      ],
+      "pnnx_source_sha256": "65e6ea4ab6d4ea6362f7a8196cd19e110c70f59d4247056c99d28a82925a4ff9",
+      "pnnx_exit": 0,
+      "ncnn": {
+        "proof": null,
+        "status": "error",
+        "error": "load_param refusé"
+      },
+      "audit_exit": 2,
+      "status": "ncnn_rejected",
+      "diagnostic": "layer torch.tile not exists or registered\n",
+      "converter_log": "   │ 0        │ 0        │\n│ prims op         │ 0        │ 0        │\n│ onnx native op   │ 1115     │ \u001b[32m561     \u001b[0m │\n├──────────────────┼──────────┼──────────┤\n│ Add              │ 67       │ \u001b[32m65      \u001b[0m │\n│ Cast             │ 38       │ \u001b[32m0       \u001b[0m │\n│ Clip             │ 1        │ 1        │\n│ Concat           │ 36       │ \u001b[32m19      \u001b[0m │\n│ Constant         │ 340      │ \u001b[32m0       \u001b[0m │\n│ ConstantOfShape  │ 3        │ \u001b[32m0       \u001b[0m │\n│ Conv             │ 81       │ 81       │\n│ ConvTranspose    │ 8        │ 8        │\n│ Div              │ 30       │ \u001b[32m19      \u001b[0m │\n│ Equal            │ 2        │ \u001b[32m0       \u001b[0m │\n│ Expand           │ 3        │ \u001b[32m1       \u001b[0m │\n│ Gather           │ 29       │ \u001b[32m0       \u001b[0m │\n│ GridSample       │ 8        │ 8        │\n│ LeakyRelu        │ 40       │ 40       │\n│ Mul              │ 97       │ \u001b[32m83      \u001b[0m │\n│ Neg              │ 37       │ 37       │\n│ Range            │ 2        │ \u001b[32m0       \u001b[0m │\n│ Relu             │ 74       │ 74       │\n│ Reshape          │ 15       │ \u001b[32m11      \u001b[0m │\n│ Resize           │ 11       │ 11       │\n│ Shape            │ 32       │ \u001b[32m0       \u001b[0m │\n│ Sigmoid          │ 1        │ 1        │\n│ Slice            │ 44       │ 44       │\n│ Sub              │ 50       │ \u001b[32m44      \u001b[0m │\n│ Tile             │ 1        │ 1        │\n│ Transpose        │ 13       │ 13       │\n│ Unsqueeze        │ 50       │ \u001b[32m0       \u001b[0m │\n│ Where            │ 2        │ \u001b[32m0       \u001b[0m │\n└──────────────────┴──────────┴──────────┘\n############# pass_level1 onnx\n############# pass_level2\n############# pass_level3\n############# pass_level4\n############# pass_level5\n############# pass_ncnn\nignore torch.tile torch.tile_34 param dims=(1,1,576,960)\nmodel inputshape = [1,3,576,960]f32,[1,3,576,960]f32,[1,1,1,1]f32,[1,67,576,960]f32,[1,128,288,480]f32,[1,192,144,240]f32,[1,67,576,960]f32,[1,128,288,480]f32,[1,192,144,240]f32\nFLOPS = 1.739T\nmemory OPS = 11.542G\n"
+    },
+    {
+      "graph": "rife/gmfss_fortuna_union_pair.onnx",
+      "source": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/lecteur-zml/src/app/models/rife/gmfss_fortuna_union_pair.onnx",
+      "mode": "lift-fp32",
+      "sha256": "8a156ed4745a0bab614bb98eb7e9a55d0ab8b3cd745be9d996ec0f06f0bd7272",
+      "onnx_operators": {
+        "ai.onnx::Abs": 2,
+        "ai.onnx::Add": 325,
+        "ai.onnx::And": 3,
+        "ai.onnx::Cast": 600,
+        "ai.onnx::Concat": 670,
+        "ai.onnx::Constant": 4752,
+        "ai.onnx::ConstantOfShape": 27,
+        "ai.onnx::Conv": 37,
+        "ai.onnx::Cos": 4,
+        "ai.onnx::CumSum": 4,
+        "ai.onnx::Div": 313,
+        "ai.onnx::Equal": 4,
+        "ai.onnx::Erf": 12,
+        "ai.onnx::Expand": 34,
+        "ai.onnx::Gather": 659,
+        "ai.onnx::Greater": 2,
+        "ai.onnx::GreaterOrEqual": 10,
+        "ai.onnx::GridSample": 5,
+        "ai.onnx::Identity": 62,
+        "ai.onnx::InstanceNormalization": 15,
+        "ai.onnx::LayerNormalization": 36,
+        "ai.onnx::Less": 2,
+        "ai.onnx::MatMul": 179,
+        "ai.onnx::Mul": 449,
+        "ai.onnx::Neg": 18,
+        "ai.onnx::Not": 3,
+        "ai.onnx::Pad": 4,
+        "ai.onnx::Pow": 27,
+        "ai.onnx::Range": 24,
+        "ai.onnx::ReduceL2": 4,
+        "ai.onnx::ReduceMean": 2,
+        "ai.onnx::ReduceSum": 82,
+        "ai.onnx::Relu": 52,
+        "ai.onnx::Reshape": 476,
+        "ai.onnx::Resize": 11,
+        "ai.onnx::Shape": 686,
+        "ai.onnx::Sin": 4,
+        "ai.onnx::Slice": 346,
+        "ai.onnx::Softmax": 29,
+        "ai.onnx::Squeeze": 2,
+        "ai.onnx::Sub": 158,
+        "ai.onnx::Tanh": 1,
+        "ai.onnx::Tile": 24,
+        "ai.onnx::Transpose": 163,
+        "ai.onnx::Unsqueeze": 1999,
+        "ai.onnx::Where": 5
+      },
+      "inputs": [
+        {
+          "name": "frames",
+          "shape": [
+            1,
+            6,
+            1152,
+            1920
+          ],
+          "dtype": "f32"
+        }
+      ],
+      "onnx_outputs": [
+        "feature0_1",
+        "motion0_1",
+        "source0_2",
+        "motion0_2",
+        "source0_3",
+        "motion0_3",
+        "feature1_1",
+        "motion1_1",
+        "source1_2",
+        "motion1_2",
+        "source1_3",
+        "motion1_3",
+        "half0",
+        "half1"
+      ],
+      "pnnx_source_sha256": "8d84eb15b32e5759755e4d4d2a3fbc47470e946d795cae2b87fcbc7c3cce1733",
+      "pnnx_exit": 255,
+      "status": "conversion_failed",
+      "diagnostic": "pnnxparam = graph.pnnx.param\npnnxbin = graph.pnnx.bin\npnnxpy = graph_pnnx.py\npnnxonnx = graph.pnnx.onnx\nncnnparam = graph.ncnn.param\nncnnbin = graph.ncnn.bin\nncnnpy = graph_ncnn.py\nfp16 = 0\noptlevel = 2\ndevice = cpu\ninputshape = [1,6,1152,1920]f32\ninputshape2 = \ninput = \ninput2 = \ncustomop = \nmoduleop = \nget inputshape from traced inputs\ninputshape = [1,6,128,128]f32\ninputshape2 = [1,6,512,512]f32\nmodel has dynamic dimension size, but no inputshape2 specified\npnnx will optimize model with static input shape\n############# pass_level0 onnx \ninline_containers ...                 0.26ms\neliminate_noop ...                   40.35ms\nfold_constants ...                \u001b[0;93m2026-12-01 01:51:24.512190989 [W:onnxruntime:pnnx, cpuid_info.cc:105 LogEarlyWarning] Unknown CPU vendor. cpuinfo_vendor value: 0\u001b[m\n18748.44ms\ncanonicalize ...                      2.28ms\nshape_inference ...               WARNING: All log messages before absl::InitializeLog() is called are written to STDERR\nE0000 00:00:1796086303.230952     153 message_lite.cc:553] onnx.ModelProto exceeded maximum protobuf size of 2GB: 2819672443\nwrite onnx failed\n    1.25ms\nfold_constants_dynamic_shape ...      4.80ms\ninline_if_graph ...                   0.50ms\nfuse_constant_as_attribute ...        2.68ms\neliminate_noop_with_shape ...         4.30ms\nE0000 00:00:1796086303.244182     153 message_lite.cc:553] onnx.ModelProto exceeded maximum protobuf size of 2GB: 2819500118\nwrite pnnxsim onnx failed\n"
+    },
+    {
+      "graph": "rife/gmfss_fortuna_union_s05_pair.onnx",
+      "source": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/lecteur-zml/src/app/models/rife/gmfss_fortuna_union_s05_pair.onnx",
+      "mode": "lift-fp32",
+      "sha256": "7b8e76826304da62aaefd58fb6c9ae205bda0b6c1db67598ec8ff8fe72c921a6",
+      "onnx_operators": {
+        "ai.onnx::Abs": 2,
+        "ai.onnx::Add": 325,
+        "ai.onnx::And": 3,
+        "ai.onnx::Cast": 600,
+        "ai.onnx::Concat": 670,
+        "ai.onnx::Constant": 4758,
+        "ai.onnx::ConstantOfShape": 27,
+        "ai.onnx::Conv": 37,
+        "ai.onnx::Cos": 4,
+        "ai.onnx::CumSum": 4,
+        "ai.onnx::Div": 315,
+        "ai.onnx::Equal": 4,
+        "ai.onnx::Erf": 12,
+        "ai.onnx::Expand": 34,
+        "ai.onnx::Gather": 659,
+        "ai.onnx::Greater": 2,
+        "ai.onnx::GreaterOrEqual": 10,
+        "ai.onnx::GridSample": 5,
+        "ai.onnx::Identity": 62,
+        "ai.onnx::InstanceNormalization": 15,
+        "ai.onnx::LayerNormalization": 36,
+        "ai.onnx::Less": 2,
+        "ai.onnx::MatMul": 179,
+        "ai.onnx::Mul": 449,
+        "ai.onnx::Neg": 18,
+        "ai.onnx::Not": 3,
+        "ai.onnx::Pad": 4,
+        "ai.onnx::Pow": 27,
+        "ai.onnx::Range": 24,
+        "ai.onnx::ReduceL2": 4,
+        "ai.onnx::ReduceMean": 2,
+        "ai.onnx::ReduceSum": 82,
+        "ai.onnx::Relu": 52,
+        "ai.onnx::Reshape": 476,
+        "ai.onnx::Resize": 15,
+        "ai.onnx::Shape": 686,
+        "ai.onnx::Sin": 4,
+        "ai.onnx::Slice": 346,
+        "ai.onnx::Softmax": 29,
+        "ai.onnx::Squeeze": 2,
+        "ai.onnx::Sub": 158,
+        "ai.onnx::Tanh": 1,
+        "ai.onnx::Tile": 24,
+        "ai.onnx::Transpose": 163,
+        "ai.onnx::Unsqueeze": 1999,
+        "ai.onnx::Where": 5
+      },
+      "inputs": [
+        {
+          "name": "frames",
+          "shape": [
+            1,
+            6,
+            1152,
+            1920
+          ],
+          "dtype": "f32"
+        }
+      ],
+      "onnx_outputs": [
+        "feature0_1",
+        "motion0_1",
+        "source0_2",
+        "motion0_2",
+        "source0_3",
+        "motion0_3",
+        "feature1_1",
+        "motion1_1",
+        "source1_2",
+        "motion1_2",
+        "source1_3",
+        "motion1_3",
+        "half0",
+        "half1"
+      ],
+      "pnnx_source_sha256": "1633472d358a17808a3262016660a7897eed7e50bcecb0dbf95298f6d85d80f0",
+      "pnnx_exit": 0,
+      "ncnn": {
+        "proof": null,
+        "status": "error",
+        "error": "load_param refusé"
+      },
+      "audit_exit": 2,
+      "status": "ncnn_rejected",
+      "diagnostic": "layer load_param 166 tensor_split_1 failed\n",
+      "converter_log": "e=(4,8,9,8,15,128)\nignore Tensor.reshape Tensor.reshape_740 param shape=(4,8,9,8,15,128)\nignore Tensor.reshape Tensor.reshape_746 param shape=(4,8,8,9,15,128)\nignore Tensor.reshape Tensor.reshape_752 param shape=(4,8,9,8,15,128)\nignore Tensor.reshape Tensor.reshape_754 param shape=(4,8,9,8,15,128)\nignore Tensor.reshape Tensor.reshape_756 param shape=(4,8,9,8,15,128)\nignore Tensor.reshape Tensor.reshape_762 param shape=(4,8,8,9,15,128)\nignore Tensor.reshape Tensor.reshape_768 param shape=(4,8,9,8,15,128)\nignore Tensor.reshape Tensor.reshape_770 param shape=(4,8,9,8,15,128)\nignore Tensor.reshape Tensor.reshape_772 param shape=(4,8,9,8,15,128)\nignore Tensor.reshape Tensor.reshape_778 param shape=(4,8,8,9,15,128)\nignore Tensor.reshape Tensor.reshape_784 param shape=(4,8,9,8,15,128)\nignore Tensor.reshape Tensor.reshape_786 param shape=(4,8,9,8,15,128)\nignore Tensor.reshape Tensor.reshape_788 param shape=(4,8,9,8,15,128)\nignore Tensor.reshape Tensor.reshape_794 param shape=(4,8,8,9,15,128)\nignore Tensor.reshape Tensor.reshape_800 param shape=(4,8,9,8,15,128)\nignore Tensor.reshape Tensor.reshape_802 param shape=(4,8,9,8,15,128)\nignore Tensor.reshape Tensor.reshape_804 param shape=(4,8,9,8,15,128)\nignore Tensor.reshape Tensor.reshape_810 param shape=(4,8,8,9,15,128)\nignore torch.where torch.where_1161 param input=-10000.0\nignore Pad Pad_1706 param pads=(0,0,1,1,0,0,1,1)\nignore Gather Gather_1707 param axis=2\nignore Gather Gather_1708 param axis=4\nignore Pad Pad_1714 param pads=(0,0,1,1,0,0,1,1)\nignore Gather Gather_1715 param axis=2\nignore Gather Gather_1716 param axis=4\nignore Tensor.reshape Tensor.reshape_827 param shape=(2,1,9,4,4,72,120)\nignore Pad Pad_1735 param pads=(0,0,1,1,0,0,1,1)\nignore Gather Gather_1736 param axis=2\nignore Gather Gather_1737 param axis=4\nignore Tensor.reshape Tensor.reshape_829 param shape=(2,2,9,1,1,72,120)\nignore Tensor.to Tensor.to_242 param copy=False\nignore Tensor.to Tensor.to_242 param dtype=torch.float\nignore Tensor.to Tensor.to_242 param memory_format=torch.preserve_format\nignore Tensor.to Tensor.to_242 param non_blocking=False\nignore Tensor.to Tensor.to_243 param copy=False\nignore Tensor.to Tensor.to_243 param dtype=torch.float\nignore Tensor.to Tensor.to_243 param memory_format=torch.preserve_format\nignore Tensor.to Tensor.to_243 param non_blocking=False\nmodel inputshape = [1,6,1152,1920]f32\nFLOPS = 786.663G\nmemory OPS = 9.318G\n"
+    },
+    {
+      "graph": "rife/rife_v4.22_lite.onnx",
+      "source": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/lecteur-zml/src/app/models/rife/rife_v4.22_lite.onnx",
+      "mode": "lift-fp32",
+      "sha256": "8b30b93ef8ab0b3cd1bb8905ad8b911eb887ff4b2900558eb1914d99568e2ca5",
+      "onnx_operators": {
+        "ai.onnx::Add": 40,
+        "ai.onnx::Cast": 12,
+        "ai.onnx::Concat": 5,
+        "ai.onnx::Constant": 28,
+        "ai.onnx::Conv": 43,
+        "ai.onnx::ConvTranspose": 5,
+        "ai.onnx::DepthToSpace": 4,
+        "ai.onnx::GridSample": 4,
+        "ai.onnx::LeakyRelu": 43,
+        "ai.onnx::Mul": 43,
+        "ai.onnx::Reshape": 12,
+        "ai.onnx::Resize": 6,
+        "ai.onnx::Sigmoid": 1,
+        "ai.onnx::Split": 9,
+        "ai.onnx::Sub": 1,
+        "ai.onnx::Transpose": 4
+      },
+      "inputs": [
+        {
+          "name": "input",
+          "shape": [
+            1,
+            11,
+            1088,
+            1920
+          ],
+          "dtype": "f32"
+        }
+      ],
+      "onnx_outputs": [
+        "output"
+      ],
+      "pnnx_source_sha256": "13b96bcbb887f77210130f82a6d224f9034d9a40e594e4542a0331f9f5bec040",
+      "pnnx_exit": 0,
+      "ncnn": {
+        "proof": null,
+        "status": "error",
+        "error": "load_param refusé"
+      },
+      "audit_exit": 2,
+      "status": "ncnn_rejected",
+      "diagnostic": "layer load_param 276 split_8 failed\n",
+      "converter_log": "d_constants_dynamic_shape ...      0.15ms\ninline_if_graph ...                   0.04ms\nfuse_constant_as_attribute ...        0.19ms\neliminate_noop_with_shape ...         0.22ms\n┌──────────────────┬──────────┬──────────┐\n│                  │ orig     │ opt      │\n├──────────────────┼──────────┼──────────┤\n│ node             │ 260      │ \u001b[32m220     \u001b[0m │\n│ initializer      │ 128      │ 138      │\n│ functions        │ 0        │ 0        │\n├──────────────────┼──────────┼──────────┤\n│ nn module op     │ 0        │ 0        │\n│ custom module op │ 0        │ 0        │\n│ aten op          │ 0        │ 0        │\n│ prims op         │ 0        │ 0        │\n│ onnx native op   │ 260      │ \u001b[32m220     \u001b[0m │\n├──────────────────┼──────────┼──────────┤\n│ Add              │ 40       │ 40       │\n│ Cast             │ 12       │ \u001b[32m0       \u001b[0m │\n│ Concat           │ 5        │ 5        │\n│ Constant         │ 28       │ \u001b[32m0       \u001b[0m │\n│ Conv             │ 43       │ 43       │\n│ ConvTranspose    │ 5        │ 5        │\n│ DepthToSpace     │ 4        │ 4        │\n│ GridSample       │ 4        │ 4        │\n│ LeakyRelu        │ 43       │ 43       │\n│ Mul              │ 43       │ 43       │\n│ Reshape          │ 12       │ 12       │\n│ Resize           │ 6        │ 6        │\n│ Sigmoid          │ 1        │ 1        │\n│ Split            │ 9        │ 9        │\n│ Sub              │ 1        │ 1        │\n│ Transpose        │ 4        │ 4        │\n└──────────────────┴──────────┴──────────┘\n############# pass_level1 onnx\n############# pass_level2\n############# pass_level3\n############# pass_level4\n############# pass_level5\n############# pass_ncnn\nsplit along batch axis 0 is not supported\nmodel inputshape = [1,11,1088,1920]f32\nFLOPS = 107.792G\nmemory OPS = 2.158G\n"
+    },
+    {
+      "graph": "rife/rife_v4.25.onnx",
+      "source": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/lecteur-zml/src/app/models/rife/rife_v4.25.onnx",
+      "mode": "lift-fp32",
+      "sha256": "de0fb71ae50fe082eb3903fd5cf752063dea5e9fd61e8bbf3c4577e11b877c9c",
+      "onnx_operators": {
+        "ai.onnx::Add": 50,
+        "ai.onnx::Cast": 14,
+        "ai.onnx::Concat": 6,
+        "ai.onnx::Constant": 35,
+        "ai.onnx::Conv": 53,
+        "ai.onnx::ConvTranspose": 6,
+        "ai.onnx::DepthToSpace": 5,
+        "ai.onnx::GridSample": 5,
+        "ai.onnx::LeakyRelu": 53,
+        "ai.onnx::Mul": 54,
+        "ai.onnx::Reshape": 15,
+        "ai.onnx::Resize": 8,
+        "ai.onnx::Sigmoid": 1,
+        "ai.onnx::Split": 11,
+        "ai.onnx::Sub": 1,
+        "ai.onnx::Transpose": 5
+      },
+      "inputs": [
+        {
+          "name": "input",
+          "shape": [
+            1,
+            11,
+            1088,
+            1920
+          ],
+          "dtype": "f32"
+        }
+      ],
+      "onnx_outputs": [
+        "output"
+      ],
+      "pnnx_source_sha256": "d89ec56138dc6906dc2bddec3dd4781263b3a0eedfecca1cb48af73953c0e694",
+      "pnnx_exit": 0,
+      "ncnn": {
+        "proof": null,
+        "status": "error",
+        "error": "load_param refusé"
+      },
+      "audit_exit": 2,
+      "status": "ncnn_rejected",
+      "diagnostic": "layer load_param 343 split_10 failed\n",
+      "converter_log": "d_constants_dynamic_shape ...      0.19ms\ninline_if_graph ...                   0.04ms\nfuse_constant_as_attribute ...        0.23ms\neliminate_noop_with_shape ...         0.38ms\n┌──────────────────┬──────────┬──────────┐\n│                  │ orig     │ opt      │\n├──────────────────┼──────────┼──────────┤\n│ node             │ 322      │ \u001b[32m273     \u001b[0m │\n│ initializer      │ 158      │ 170      │\n│ functions        │ 0        │ 0        │\n├──────────────────┼──────────┼──────────┤\n│ nn module op     │ 0        │ 0        │\n│ custom module op │ 0        │ 0        │\n│ aten op          │ 0        │ 0        │\n│ prims op         │ 0        │ 0        │\n│ onnx native op   │ 322      │ \u001b[32m273     \u001b[0m │\n├──────────────────┼──────────┼──────────┤\n│ Add              │ 50       │ 50       │\n│ Cast             │ 14       │ \u001b[32m0       \u001b[0m │\n│ Concat           │ 6        │ 6        │\n│ Constant         │ 35       │ \u001b[32m0       \u001b[0m │\n│ Conv             │ 53       │ 53       │\n│ ConvTranspose    │ 6        │ 6        │\n│ DepthToSpace     │ 5        │ 5        │\n│ GridSample       │ 5        │ 5        │\n│ LeakyRelu        │ 53       │ 53       │\n│ Mul              │ 54       │ 54       │\n│ Reshape          │ 15       │ 15       │\n│ Resize           │ 8        │ 8        │\n│ Sigmoid          │ 1        │ 1        │\n│ Split            │ 11       │ 11       │\n│ Sub              │ 1        │ 1        │\n│ Transpose        │ 5        │ 5        │\n└──────────────────┴──────────┴──────────┘\n############# pass_level1 onnx\n############# pass_level2\n############# pass_level3\n############# pass_level4\n############# pass_level5\n############# pass_ncnn\nsplit along batch axis 0 is not supported\nmodel inputshape = [1,11,1088,1920]f32\nFLOPS = 104.308G\nmemory OPS = 2.499G\n"
+    },
+    {
+      "graph": "temporalfix/temporalfix_s1_v1.1_op18_fp16.onnx",
+      "source": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/lecteur-zml/src/app/models/temporalfix/temporalfix_s1_v1.1_op18_fp16.onnx",
+      "mode": "lift-fp32",
+      "sha256": "90deed0d4b672c918e112a760107455a9a1689db22b5b45311b23953ab3dd35f",
+      "onnx_operators": {
+        "ai.onnx::Abs": 3,
+        "ai.onnx::Add": 51,
+        "ai.onnx::Cast": 53,
+        "ai.onnx::Clip": 11,
+        "ai.onnx::Concat": 130,
+        "ai.onnx::Constant": 745,
+        "ai.onnx::ConstantOfShape": 14,
+        "ai.onnx::Conv": 44,
+        "ai.onnx::CumSum": 10,
+        "ai.onnx::Div": 9,
+        "ai.onnx::Equal": 13,
+        "ai.onnx::Expand": 23,
+        "ai.onnx::Gather": 30,
+        "ai.onnx::GridSample": 5,
+        "ai.onnx::LeakyRelu": 23,
+        "ai.onnx::Mul": 81,
+        "ai.onnx::Reciprocal": 10,
+        "ai.onnx::ReduceL2": 1,
+        "ai.onnx::ReduceMean": 1,
+        "ai.onnx::ReduceSum": 13,
+        "ai.onnx::Reshape": 47,
+        "ai.onnx::Resize": 31,
+        "ai.onnx::Shape": 74,
+        "ai.onnx::Sigmoid": 3,
+        "ai.onnx::Slice": 79,
+        "ai.onnx::Sub": 33,
+        "ai.onnx::Tanh": 1,
+        "ai.onnx::Transpose": 5,
+        "ai.onnx::Unsqueeze": 205,
+        "ai.onnx::Where": 13
+      },
+      "inputs": [
+        {
+          "name": "input",
+          "shape": [
+            1,
+            21,
+            540,
+            960
+          ],
+          "dtype": "f32"
+        }
+      ],
+      "onnx_outputs": [
+        "output"
+      ],
+      "pnnx_source_sha256": "ff461c6a9917f8326e96431c9b29708d08d79f5be747415f121f5074f43e3354",
+      "pnnx_exit": 0,
+      "ncnn": {
+        "proof": null,
+        "status": "error",
+        "error": "load_param refusé"
+      },
+      "audit_exit": 2,
+      "status": "ncnn_rejected",
+      "diagnostic": "layer pnnx.Expression not exists or registered\n",
+      "converter_log": "�� Abs              │ 3        │ 3        │\n│ Add              │ 51       │ \u001b[32m43      \u001b[0m │\n│ Cast             │ 53       │ \u001b[32m0       \u001b[0m │\n│ Clip             │ 11       │ 11       │\n│ Concat           │ 130      │ \u001b[32m20      \u001b[0m │\n│ Constant         │ 745      │ \u001b[32m0       \u001b[0m │\n│ ConstantOfShape  │ 14       │ \u001b[32m0       \u001b[0m │\n│ Conv             │ 44       │ 44       │\n│ CumSum           │ 10       │ 10       │\n│ Div              │ 9        │ \u001b[32m1       \u001b[0m │\n│ Equal            │ 13       │ \u001b[32m0       \u001b[0m │\n│ Expand           │ 23       │ \u001b[32m18      \u001b[0m │\n│ Gather           │ 30       │ \u001b[32m10      \u001b[0m │\n│ GridSample       │ 5        │ 5        │\n│ LeakyRelu        │ 23       │ 23       │\n│ Mul              │ 81       │ \u001b[32m65      \u001b[0m │\n│ Reciprocal       │ 10       │ 10       │\n│ ReduceL2         │ 1        │ 1        │\n│ ReduceMean       │ 1        │ 1        │\n│ ReduceSum        │ 13       │ 13       │\n│ Reshape          │ 47       │ \u001b[32m26      \u001b[0m │\n│ Resize           │ 31       │ 31       │\n│ Shape            │ 74       │ \u001b[32m0       \u001b[0m │\n│ Sigmoid          │ 3        │ 3        │\n│ Slice            │ 79       │ \u001b[32m44      \u001b[0m │\n│ Sub              │ 33       │ \u001b[32m25      \u001b[0m │\n│ Tanh             │ 1        │ 1        │\n│ Transpose        │ 5        │ 5        │\n│ Unsqueeze        │ 205      │ \u001b[32m8       \u001b[0m │\n│ Where            │ 13       │ \u001b[32m0       \u001b[0m │\n└──────────────────┴──────────┴──────────┘\n############# pass_level1 onnx\n############# pass_level2\n############# pass_level3\n############# pass_level4\n############# pass_level5\ntodo CumSum\ntodo CumSum\ntodo CumSum\ntodo CumSum\ntodo CumSum\ntodo CumSum\ntodo CumSum\ntodo CumSum\n############# pass_ncnn\nselect along batch axis 1 is not supported\nselect along batch axis 1 is not supported\nselect along batch axis 1 is not supported\nselect along batch axis 1 is not supported\nignore pnnx.Expression pnnx_expr_201 param expr=3\nignore pnnx.Expression pnnx_expr_192 param expr=2\nmodel inputshape = [1,21,540,960]f32\nFLOPS = 49.299G\nmemory OPS = 1.345G\n"
+    },
+    {
+      "graph": "temporalfix/temporalfix_s2_v1_op18_fp16.onnx",
+      "source": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/lecteur-zml/src/app/models/temporalfix/temporalfix_s2_v1_op18_fp16.onnx",
+      "mode": "lift-fp32",
+      "sha256": "9d6c7f6f3d63ebe5b4db0d715f9760c949d7dc1fe8142fce48ccfedcca62a477",
+      "onnx_operators": {
+        "ai.onnx::Abs": 3,
+        "ai.onnx::Add": 51,
+        "ai.onnx::Cast": 53,
+        "ai.onnx::Clip": 11,
+        "ai.onnx::Concat": 130,
+        "ai.onnx::Constant": 745,
+        "ai.onnx::ConstantOfShape": 14,
+        "ai.onnx::Conv": 44,
+        "ai.onnx::CumSum": 10,
+        "ai.onnx::Div": 9,
+        "ai.onnx::Equal": 13,
+        "ai.onnx::Expand": 23,
+        "ai.onnx::Gather": 30,
+        "ai.onnx::GridSample": 5,
+        "ai.onnx::LeakyRelu": 23,
+        "ai.onnx::Mul": 81,
+        "ai.onnx::Reciprocal": 10,
+        "ai.onnx::ReduceL2": 1,
+        "ai.onnx::ReduceMean": 1,
+        "ai.onnx::ReduceSum": 13,
+        "ai.onnx::Reshape": 47,
+        "ai.onnx::Resize": 31,
+        "ai.onnx::Shape": 74,
+        "ai.onnx::Sigmoid": 3,
+        "ai.onnx::Slice": 79,
+        "ai.onnx::Sub": 33,
+        "ai.onnx::Tanh": 1,
+        "ai.onnx::Transpose": 5,
+        "ai.onnx::Unsqueeze": 205,
+        "ai.onnx::Where": 13
+      },
+      "inputs": [
+        {
+          "name": "input",
+          "shape": [
+            1,
+            21,
+            540,
+            960
+          ],
+          "dtype": "f32"
+        }
+      ],
+      "onnx_outputs": [
+        "output"
+      ],
+      "pnnx_source_sha256": "4c4d7655fa8debe8f21852e8c4aadfae801b7d9470c7eda00676c70f2ec12c10",
+      "pnnx_exit": 0,
+      "ncnn": {
+        "proof": null,
+        "status": "error",
+        "error": "load_param refusé"
+      },
+      "audit_exit": 2,
+      "status": "ncnn_rejected",
+      "diagnostic": "layer pnnx.Expression not exists or registered\n",
+      "converter_log": "�� Abs              │ 3        │ 3        │\n│ Add              │ 51       │ \u001b[32m43      \u001b[0m │\n│ Cast             │ 53       │ \u001b[32m0       \u001b[0m │\n│ Clip             │ 11       │ 11       │\n│ Concat           │ 130      │ \u001b[32m20      \u001b[0m │\n│ Constant         │ 745      │ \u001b[32m0       \u001b[0m │\n│ ConstantOfShape  │ 14       │ \u001b[32m0       \u001b[0m │\n│ Conv             │ 44       │ 44       │\n│ CumSum           │ 10       │ 10       │\n│ Div              │ 9        │ \u001b[32m1       \u001b[0m │\n│ Equal            │ 13       │ \u001b[32m0       \u001b[0m │\n│ Expand           │ 23       │ \u001b[32m18      \u001b[0m │\n│ Gather           │ 30       │ \u001b[32m10      \u001b[0m │\n│ GridSample       │ 5        │ 5        │\n│ LeakyRelu        │ 23       │ 23       │\n│ Mul              │ 81       │ \u001b[32m65      \u001b[0m │\n│ Reciprocal       │ 10       │ 10       │\n│ ReduceL2         │ 1        │ 1        │\n│ ReduceMean       │ 1        │ 1        │\n│ ReduceSum        │ 13       │ 13       │\n│ Reshape          │ 47       │ \u001b[32m26      \u001b[0m │\n│ Resize           │ 31       │ 31       │\n│ Shape            │ 74       │ \u001b[32m0       \u001b[0m │\n│ Sigmoid          │ 3        │ 3        │\n│ Slice            │ 79       │ \u001b[32m44      \u001b[0m │\n│ Sub              │ 33       │ \u001b[32m25      \u001b[0m │\n│ Tanh             │ 1        │ 1        │\n│ Transpose        │ 5        │ 5        │\n│ Unsqueeze        │ 205      │ \u001b[32m8       \u001b[0m │\n│ Where            │ 13       │ \u001b[32m0       \u001b[0m │\n└──────────────────┴──────────┴──────────┘\n############# pass_level1 onnx\n############# pass_level2\n############# pass_level3\n############# pass_level4\n############# pass_level5\ntodo CumSum\ntodo CumSum\ntodo CumSum\ntodo CumSum\ntodo CumSum\ntodo CumSum\ntodo CumSum\ntodo CumSum\n############# pass_ncnn\nselect along batch axis 1 is not supported\nselect along batch axis 1 is not supported\nselect along batch axis 1 is not supported\nselect along batch axis 1 is not supported\nignore pnnx.Expression pnnx_expr_201 param expr=3\nignore pnnx.Expression pnnx_expr_192 param expr=2\nmodel inputshape = [1,21,540,960]f32\nFLOPS = 49.299G\nmemory OPS = 1.345G\n"
+    },
+    {
+      "graph": "temporalfix/temporalfix_s3_v1_op18_fp16.onnx",
+      "source": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/lecteur-zml/src/app/models/temporalfix/temporalfix_s3_v1_op18_fp16.onnx",
+      "mode": "lift-fp32",
+      "sha256": "671aa090c89fa048dd3051551fe34f081291a902713831afedafa17fb7dda333",
+      "onnx_operators": {
+        "ai.onnx::Abs": 3,
+        "ai.onnx::Add": 51,
+        "ai.onnx::Cast": 53,
+        "ai.onnx::Clip": 11,
+        "ai.onnx::Concat": 130,
+        "ai.onnx::Constant": 745,
+        "ai.onnx::ConstantOfShape": 14,
+        "ai.onnx::Conv": 44,
+        "ai.onnx::CumSum": 10,
+        "ai.onnx::Div": 9,
+        "ai.onnx::Equal": 13,
+        "ai.onnx::Expand": 23,
+        "ai.onnx::Gather": 30,
+        "ai.onnx::GridSample": 5,
+        "ai.onnx::LeakyRelu": 23,
+        "ai.onnx::Mul": 81,
+        "ai.onnx::Reciprocal": 10,
+        "ai.onnx::ReduceL2": 1,
+        "ai.onnx::ReduceMean": 1,
+        "ai.onnx::ReduceSum": 13,
+        "ai.onnx::Reshape": 47,
+        "ai.onnx::Resize": 31,
+        "ai.onnx::Shape": 74,
+        "ai.onnx::Sigmoid": 3,
+        "ai.onnx::Slice": 79,
+        "ai.onnx::Sub": 33,
+        "ai.onnx::Tanh": 1,
+        "ai.onnx::Transpose": 5,
+        "ai.onnx::Unsqueeze": 205,
+        "ai.onnx::Where": 13
+      },
+      "inputs": [
+        {
+          "name": "input",
+          "shape": [
+            1,
+            21,
+            540,
+            960
+          ],
+          "dtype": "f32"
+        }
+      ],
+      "onnx_outputs": [
+        "output"
+      ],
+      "pnnx_source_sha256": "775d0e01fa40aec7cc67be4a957cb952fe704ea849771a1354f0d36ea660733c",
+      "pnnx_exit": 0,
+      "ncnn": {
+        "proof": null,
+        "status": "error",
+        "error": "load_param refusé"
+      },
+      "audit_exit": 2,
+      "status": "ncnn_rejected",
+      "diagnostic": "layer pnnx.Expression not exists or registered\n",
+      "converter_log": "�� Abs              │ 3        │ 3        │\n│ Add              │ 51       │ \u001b[32m43      \u001b[0m │\n│ Cast             │ 53       │ \u001b[32m0       \u001b[0m │\n│ Clip             │ 11       │ 11       │\n│ Concat           │ 130      │ \u001b[32m20      \u001b[0m │\n│ Constant         │ 745      │ \u001b[32m0       \u001b[0m │\n│ ConstantOfShape  │ 14       │ \u001b[32m0       \u001b[0m │\n│ Conv             │ 44       │ 44       │\n│ CumSum           │ 10       │ 10       │\n│ Div              │ 9        │ \u001b[32m1       \u001b[0m │\n│ Equal            │ 13       │ \u001b[32m0       \u001b[0m │\n│ Expand           │ 23       │ \u001b[32m18      \u001b[0m │\n│ Gather           │ 30       │ \u001b[32m10      \u001b[0m │\n│ GridSample       │ 5        │ 5        │\n│ LeakyRelu        │ 23       │ 23       │\n│ Mul              │ 81       │ \u001b[32m65      \u001b[0m │\n│ Reciprocal       │ 10       │ 10       │\n│ ReduceL2         │ 1        │ 1        │\n│ ReduceMean       │ 1        │ 1        │\n│ ReduceSum        │ 13       │ 13       │\n│ Reshape          │ 47       │ \u001b[32m26      \u001b[0m │\n│ Resize           │ 31       │ 31       │\n│ Shape            │ 74       │ \u001b[32m0       \u001b[0m │\n│ Sigmoid          │ 3        │ 3        │\n│ Slice            │ 79       │ \u001b[32m44      \u001b[0m │\n│ Sub              │ 33       │ \u001b[32m25      \u001b[0m │\n│ Tanh             │ 1        │ 1        │\n│ Transpose        │ 5        │ 5        │\n│ Unsqueeze        │ 205      │ \u001b[32m8       \u001b[0m │\n│ Where            │ 13       │ \u001b[32m0       \u001b[0m │\n└──────────────────┴──────────┴──────────┘\n############# pass_level1 onnx\n############# pass_level2\n############# pass_level3\n############# pass_level4\n############# pass_level5\ntodo CumSum\ntodo CumSum\ntodo CumSum\ntodo CumSum\ntodo CumSum\ntodo CumSum\ntodo CumSum\ntodo CumSum\n############# pass_ncnn\nselect along batch axis 1 is not supported\nselect along batch axis 1 is not supported\nselect along batch axis 1 is not supported\nselect along batch axis 1 is not supported\nignore pnnx.Expression pnnx_expr_201 param expr=3\nignore pnnx.Expression pnnx_expr_192 param expr=2\nmodel inputshape = [1,21,540,960]f32\nFLOPS = 49.299G\nmemory OPS = 1.345G\n"
+    }
+  ],
+  "counts": {
+    "audited": 4,
+    "ncnn_rejected": 11,
+    "conversion_failed": 1
+  }
+}

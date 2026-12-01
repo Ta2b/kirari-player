@@ -1,0 +1,239 @@
+{
+  "scope": "CPU-only key reconstruction from exact SHA256 text/integer contract, two previous private4 fixtures bit-exact reference; 5 individual plan names/bytes unchanged, new fused key in each role",
+  "prepare_sha256": "ff6468c219889facad93515fbc171db5565d0873fd59ddd401a12d827ecadba9",
+  "arithmetic_sha256": "ef73f330c2b9b923d4734275465e97668f7f6b6a3a11671df74c332d588d96d8",
+  "gpu_accessed": false,
+  "fixtures": {
+    "013": {
+      "input": "/tmp/kirari-tfix-window-n2.lA0mNq/fixtures/first013.rgb.f16",
+      "input_sha256": "590e8f980e0d233baca00414925f99eedcff0cbd872a2875fbc57e0df75e139d",
+      "old_output": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/kirari-tfix-private4-loadonly.fngu6gmh/quality-tuned-013.f16",
+      "expected_sha256": "0376eac7e745554d9eccb8625012ae3fee26c856a2e355eb8d34ac02046bcdc6",
+      "bytes": 12441600,
+      "proof_sha256": "1236ea9b1b21bb3e77bb76e318c21daed0458902554f2aed1335285a3725179f",
+      "manifests": [
+        "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/combined-11.5/profil/.cache/kirari/modeles/temporalfix_s1_v1.1_op18_fp16-fusion1-encoder-half-540x960-90deed0d4b672c91.tfixfused",
+        "0dc850da36c6d5cca7d8a43f7cd93210b79a53db54090f63ab9dc82664af9d56",
+        "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/combined-11.5/profil/.cache/kirari/modeles/temporalfix_s1_v1.1_op18_fp16-fusion1-window-half-540x960-90deed0d4b672c91.tfixfused",
+        "1452ed6450f6e44e9b543c7c32b1b485d251d4686ea1a73a6369de3fe662e521"
+      ]
+    },
+    "002": {
+      "input": "/tmp/kirari-tfix-window-n2.lA0mNq/fixtures/first002.rgb.f16",
+      "input_sha256": "26ee4f26db13bbe967c803bc0ae826499f462bdd41027d3ee7601aaed2508f80",
+      "old_output": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/kirari-tfix-private4-loadonly.fngu6gmh/quality-tuned-002.f16",
+      "expected_sha256": "629463b61697d09ea393143be48e91784bf8098a5350bae52991e30c632279a5",
+      "bytes": 12441600,
+      "proof_sha256": "5ea63f49f73ebdb095c871c49294be72d49422d39a7a1fb158e7d41b71bf844b",
+      "manifests": [
+        "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/combined-11.5/profil/.cache/kirari/modeles/temporalfix_s1_v1.1_op18_fp16-fusion1-encoder-half-540x960-90deed0d4b672c91.tfixfused",
+        "0dc850da36c6d5cca7d8a43f7cd93210b79a53db54090f63ab9dc82664af9d56",
+        "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/combined-11.5/profil/.cache/kirari/modeles/temporalfix_s1_v1.1_op18_fp16-fusion1-window-half-540x960-90deed0d4b672c91.tfixfused",
+        "1452ed6450f6e44e9b543c7c32b1b485d251d4686ea1a73a6369de3fe662e521"
+      ]
+    }
+  },
+  "device_key": "10de:2782:NVIDIA:620.70.06:9b118180",
+  "key_parser_sha256": "c2630288eef04cc32a67e856673e11bd7c19c7b64c40f2a454998f4e37d8c1d5",
+  "artifact_metadata": [
+    [
+      "identity",
+      "temporalfix_s1_v1.1_op18_fp16-fusion1-encoder-half-540x960-90deed0d4b672c91-encode-tfix-vk-private4-public-stock-tuned",
+      "81c54a34244c80a045e15bd2c6facfa4d65393187fca27886f057510fd3bbae8",
+      "10de:2782:NVIDIA:620.70.06:9b118180",
+      "true",
+      "12",
+      "10",
+      "[1,3,540,960]"
+    ],
+    [
+      "identity",
+      "temporalfix_s1_v1.1_op18_fp16-fusion1-window-half-540x960-90deed0d4b672c91-bloc0-tfix-vk-private4-public-stock-tuned",
+      "ed0cad860121f0968b4237ef2f50ce8e9763f14e3f1d6311de0bdfbaa44a5996",
+      "10de:2782:NVIDIA:620.70.06:9b118180",
+      "true",
+      "12",
+      "10",
+      "[6,15,68,120]"
+    ],
+    [
+      "identity",
+      "temporalfix_s1_v1.1_op18_fp16-fusion1-window-half-540x960-90deed0d4b672c91-bloc1-tfix-vk-private4-public-stock-tuned",
+      "63a4247e9edcbe959c5bc357e3a89223f23443d295d4fc84695784af46a37ca3",
+      "10de:2782:NVIDIA:620.70.06:9b118180",
+      "true",
+      "12",
+      "10",
+      "[6,26,135,240]"
+    ],
+    [
+      "identity",
+      "temporalfix_s1_v1.1_op18_fp16-fusion1-window-half-540x960-90deed0d4b672c91-bloc2-tfix-vk-private4-public-stock-tuned",
+      "b84a9575bd03c02e1b7eefd8d778023be9afafe8622e396c9466bd0964730b82",
+      "10de:2782:NVIDIA:620.70.06:9b118180",
+      "true",
+      "12",
+      "10",
+      "[6,26,270,480]"
+    ],
+    [
+      "identity",
+      "temporalfix_s1_v1.1_op18_fp16-fusion1-window-half-540x960-90deed0d4b672c91-conf-tfix-vk-private4-public-stock-tuned",
+      "192380f2f94c515aa94b4f2e1c4b9e52ae464a3eb3cf7e39196a5c175bc70fc8",
+      "10de:2782:NVIDIA:620.70.06:9b118180",
+      "true",
+      "12",
+      "10",
+      "[6,25,270,480]"
+    ]
+  ],
+  "composite_keys": {
+    "encoder": {
+      "old": "tfix-fused-vk-private4-public-stock:3c284d136843a7e93581d04f38d2c2d7fdeba3a729e3f84e8ae7446431f0f5ee",
+      "new": "tfix-fused-vk-private4-public-stock:f1bda16e17cdbea6af4f49199cf1ca08a08c6394922a2096260c63207a7ed16d",
+      "manifest_sha256": "0dc850da36c6d5cca7d8a43f7cd93210b79a53db54090f63ab9dc82664af9d56",
+      "artifact_sha256_in_exact_order": [
+        "6044dc7ab8fd7546b1cb37460c2c0ddbc12ec754108f11e443b793046c0351a0"
+      ]
+    },
+    "window": {
+      "old": "tfix-fused-vk-private4-public-stock:3075ad2b9b478cb06b33321f34cdddf4eb9b25e8e7091f9436ebda7279441f14",
+      "new": "tfix-fused-vk-private4-public-stock:cca60ba78b2213cb924d32a145e4daf04881d60a45f59ef1e27f7a5cf5c82c12",
+      "manifest_sha256": "1452ed6450f6e44e9b543c7c32b1b485d251d4686ea1a73a6369de3fe662e521",
+      "artifact_sha256_in_exact_order": [
+        "362002b541cae86b9441ca0b07cd1ddfc232597da0faca82438e0a937c02fa30",
+        "2c4aa73a55fe51e69013789aee99950ad4ed7a0b05505fee5369d185fedb5832",
+        "b808895b1f5a82d074866c53469024c53bb8850672c695d647b40fd2ede33088",
+        "1e300f6f3cc73a7956f453a24d31289f479f4156edc072a7965cb1b100a78356"
+      ]
+    }
+  },
+  "shader_order": [
+    "tfix_vk_pool",
+    "tfix_vk_pyramid",
+    "tfix_vk_first",
+    "tfix_vk_glue",
+    "tfix_vk_conf_full",
+    "tfix_vk_conf",
+    "tfix_vk_blend",
+    "tfix_vk_half_out",
+    "tfix_vk_flow"
+  ],
+  "old_shader_identity": [
+    "673b06c19c982e43e20f8d007d2223045954e5ea13cfea0ebb354776eaa152eb",
+    "0ed73282e707f1f1127b2bdbee6818a076acf5ce5b6d03079bc839bd6aaf881a",
+    "94508f52cc59ef88c205c9a470320c2f02efaec0783e24059ea7f4d0aadb2fe9",
+    "485cf8c0282702edb6aee1164a69032a989f1232ba596205fc83db0013b0c483",
+    "fa8b5c2320ec766bec3f3390cb4c3c81c2a2c35fbf22b124a0956e9666f78538",
+    "93a1a56aeb3b83a150e5df0580fcca8b59cf3f3fc7d2f91afd5429e9b4c98aff",
+    "4451c373067c0dd642dc575408944ce032839b6ffd3a974c34d85663bee4f8a7",
+    "b38edce4c2e8fbbbd439ef078fdd5fc113c3e4f09faab1f9247d4490bc2dacb8",
+    "273e66b4b3d07764f82fdecd62f126cf89d156713c92bb40f3e0c3a9ce6808db"
+  ],
+  "new_shader_identity": [
+    "673b06c19c982e43e20f8d007d2223045954e5ea13cfea0ebb354776eaa152eb",
+    "0ed73282e707f1f1127b2bdbee6818a076acf5ce5b6d03079bc839bd6aaf881a",
+    "94508f52cc59ef88c205c9a470320c2f02efaec0783e24059ea7f4d0aadb2fe9",
+    "485cf8c0282702edb6aee1164a69032a989f1232ba596205fc83db0013b0c483",
+    "fa8b5c2320ec766bec3f3390cb4c3c81c2a2c35fbf22b124a0956e9666f78538",
+    "b8b1d5fc7189285a3df509b74bf40c3e3d00de842b2670a7501144ddf2a5ff88",
+    "4451c373067c0dd642dc575408944ce032839b6ffd3a974c34d85663bee4f8a7",
+    "b38edce4c2e8fbbbd439ef078fdd5fc113c3e4f09faab1f9247d4490bc2dacb8",
+    "273e66b4b3d07764f82fdecd62f126cf89d156713c92bb40f3e0c3a9ce6808db"
+  ],
+  "candidate_runner": {
+    "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/tfix-conf-pack-reuse-v1/private_window_loadonly_conf_reuse",
+    "sha256": "8de96f6fae58d6bf07f688e7b1a8d5e1c2c504c9c8420787ef3782e3bd4ff5de",
+    "loadonly_object_sha256": "013db0a038223377f750a937ab2365e4bbff0febe13b77c0434ade431f425ac7"
+  },
+  "candidate_cache": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/tfix-conf-pack-reuse-v1/cache",
+  "candidate_cache_initial": {
+    "vulkan/temporalfix_s1_v1.1_op18_fp16-fusion1-encoder-half-540x960-90deed0d4b672c91-encode-tfix-vk-private4-public-stock-tuned-63c19cd87943c0bf.ajpvk": {
+      "sha256": "6044dc7ab8fd7546b1cb37460c2c0ddbc12ec754108f11e443b793046c0351a0",
+      "bytes": 26893,
+      "inode": 5703194,
+      "mtime_ns": 1796063291851292798
+    },
+    "vulkan/temporalfix_s1_v1.1_op18_fp16-fusion1-window-half-540x960-90deed0d4b672c91-bloc0-tfix-vk-private4-public-stock-tuned-51f1f6ac85aac0c3.ajpvk": {
+      "sha256": "362002b541cae86b9441ca0b07cd1ddfc232597da0faca82438e0a937c02fa30",
+      "bytes": 1566007,
+      "inode": 5703195,
+      "mtime_ns": 1796063291851388871
+    },
+    "vulkan/temporalfix_s1_v1.1_op18_fp16-fusion1-window-half-540x960-90deed0d4b672c91-bloc1-tfix-vk-private4-public-stock-tuned-21ad9c62b5e60d5d.ajpvk": {
+      "sha256": "2c4aa73a55fe51e69013789aee99950ad4ed7a0b05505fee5369d185fedb5832",
+      "bytes": 216621,
+      "inode": 5703196,
+      "mtime_ns": 1796063291851555868
+    },
+    "vulkan/temporalfix_s1_v1.1_op18_fp16-fusion1-window-half-540x960-90deed0d4b672c91-bloc2-tfix-vk-private4-public-stock-tuned-9b8a103f2c00c17b.ajpvk": {
+      "sha256": "b808895b1f5a82d074866c53469024c53bb8850672c695d647b40fd2ede33088",
+      "bytes": 138985,
+      "inode": 5703197,
+      "mtime_ns": 1796063291851628921
+    },
+    "vulkan/temporalfix_s1_v1.1_op18_fp16-fusion1-window-half-540x960-90deed0d4b672c91-conf-tfix-vk-private4-public-stock-tuned-d74f55670e54b7e7.ajpvk": {
+      "sha256": "1e300f6f3cc73a7956f453a24d31289f479f4156edc072a7965cb1b100a78356",
+      "bytes": 70093,
+      "inode": 5703198,
+      "mtime_ns": 1796063291851713675
+    }
+  },
+  "base_runner": {
+    "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/tfix-vulkan-public-catalog-v1/private_window_loadonly_v3",
+    "bytes": 6096792,
+    "sha256": "15350f4c111c894d3c0dd89467571f51237af52a3ae678a8624bbfb216a9b887"
+  },
+  "base_cache": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/tfix-conf-pack-reuse-v1/base-cache",
+  "base_cache_initial": {
+    "vulkan/temporalfix_s1_v1.1_op18_fp16-fusion1-encoder-half-540x960-90deed0d4b672c91-encode-tfix-vk-private4-public-stock-tuned-63c19cd87943c0bf.ajpvk": {
+      "sha256": "6044dc7ab8fd7546b1cb37460c2c0ddbc12ec754108f11e443b793046c0351a0",
+      "bytes": 26893,
+      "inode": 5703781,
+      "mtime_ns": 1796063291851292798
+    },
+    "vulkan/temporalfix_s1_v1.1_op18_fp16-fusion1-window-half-540x960-90deed0d4b672c91-bloc0-tfix-vk-private4-public-stock-tuned-51f1f6ac85aac0c3.ajpvk": {
+      "sha256": "362002b541cae86b9441ca0b07cd1ddfc232597da0faca82438e0a937c02fa30",
+      "bytes": 1566007,
+      "inode": 5703782,
+      "mtime_ns": 1796063291851388871
+    },
+    "vulkan/temporalfix_s1_v1.1_op18_fp16-fusion1-window-half-540x960-90deed0d4b672c91-bloc1-tfix-vk-private4-public-stock-tuned-21ad9c62b5e60d5d.ajpvk": {
+      "sha256": "2c4aa73a55fe51e69013789aee99950ad4ed7a0b05505fee5369d185fedb5832",
+      "bytes": 216621,
+      "inode": 5703783,
+      "mtime_ns": 1796063291851555868
+    },
+    "vulkan/temporalfix_s1_v1.1_op18_fp16-fusion1-window-half-540x960-90deed0d4b672c91-bloc2-tfix-vk-private4-public-stock-tuned-9b8a103f2c00c17b.ajpvk": {
+      "sha256": "b808895b1f5a82d074866c53469024c53bb8850672c695d647b40fd2ede33088",
+      "bytes": 138985,
+      "inode": 5703784,
+      "mtime_ns": 1796063291851628921
+    },
+    "vulkan/temporalfix_s1_v1.1_op18_fp16-fusion1-window-half-540x960-90deed0d4b672c91-conf-tfix-vk-private4-public-stock-tuned-d74f55670e54b7e7.ajpvk": {
+      "sha256": "1e300f6f3cc73a7956f453a24d31289f479f4156edc072a7965cb1b100a78356",
+      "bytes": 70093,
+      "inode": 5703785,
+      "mtime_ns": 1796063291851713675
+    }
+  },
+  "bench_schedule": [
+    [
+      "base",
+      "a1"
+    ],
+    [
+      "candidate",
+      "b1"
+    ],
+    [
+      "candidate",
+      "b2"
+    ],
+    [
+      "base",
+      "a2"
+    ]
+  ],
+  "scratch_cap_bytes": 157286400
+}

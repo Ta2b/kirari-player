@@ -1,0 +1,10 @@
+[
+  "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/trt-11.5-candidat/oss-build/trtexec",
+  "--loadEngine=/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/nvidia-stack-upgrade-20261130/gmfss-split-product/full-control-rgb/mixed-flow-trt-v1/model.plan",
+  "--loadInputs=frames:/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/lot3-gmflow-m3.AEiSBV/cpu/real-ab/input.f16",
+  "--warmUp=0",
+  "--duration=0",
+  "--iterations=1",
+  "--dumpRawBindingsToFile",
+  "--exportLayerInfo=/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/nvidia-stack-upgrade-20261130/gmfss-split-product/full-control-rgb/mixed-flow-trt-v1/real-ab.layers.json"
+]

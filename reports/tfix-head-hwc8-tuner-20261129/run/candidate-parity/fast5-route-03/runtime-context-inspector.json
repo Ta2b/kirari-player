@@ -1,0 +1,186 @@
+{"Layers": [{
+  "Name": "/conf_head/net/net.0/net.0.0/Conv + PWN(/conf_head/net/net.0/net.0.1/LeakyRelu)",
+  "LayerType": "CaskConvolution",
+  "Inputs": [
+  {
+    "Name": "/conf_head/Concat_output_0",
+    "Location": "Device",
+    "Dimensions": [6,25,270,480],
+    "Datatype": "Half",
+    "Format": "(NHWC8) Channel major format where channel % 8 == 0"
+  }],
+  "Outputs": [
+  {
+    "Name": "/conf_head/net/net.0/net.0.1/LeakyRelu_output_0",
+    "Location": "Device",
+    "Dimensions": [6,32,270,480],
+    "Datatype": "Half",
+    "Format": "(NHWC8) Channel major format where channel % 8 == 0"
+  }],
+  "ParameterType": "Convolution",
+  "Kernel": [3,3],
+  "PaddingMode": "kEXPLICIT_ROUND_DOWN",
+  "PrePadding": [1,1],
+  "PostPadding": [1,1],
+  "Stride": [1,1],
+  "Dilation": [1,1],
+  "OutMaps": 32,
+  "Groups": 1,
+  "Weights": {"Type": "Half", "Count": 7200},
+  "Bias": {"Type": "Half", "Count": 32},
+  "HasBias": 1,
+  "HasReLU": 0,
+  "HasSparseWeights": 0,
+  "HasDynamicFilter": 0,
+  "HasDynamicBias": 0,
+  "HasResidual": 0,
+  "ConvXAsActInputIdx": -1,
+  "BiasAsActInputIdx": -1,
+  "ResAsActInputIdx": -1,
+  "Activation": "GENERIC",
+  "ParameterSubType": "PointWiseExpression",
+  "NbPointWiseExpressionInputArgs": 1,
+  "PointWiseExpressionInputArgs": ["arg0"],
+  "NbPointWiseExpressionOutputVars": 1,
+  "PointWiseExpressionOutputVars": ["var2"],
+  "NbPointWiseExpressionParams": 0,
+  "PointWiseExpressionParams": [],
+  "NbPointWiseExpressionLiterals": 4,
+  "PointWiseExpressionLiterals": ["0.000000e+00f", "1.000000e+00f", "2.000000e-01f", "0.000000e+00f"],
+  "NbPointWiseExpressionOperations": 3,
+  "PointWiseExpressionOperations": ["auto const var0 = pwgen::iMul(arg0, literal2);", "auto const var1 = pwgen::iCmpLT(arg0, literal0);", "auto const var2 = pwgen::iSelect(var1, var0, arg0);"],
+  "TacticName": "sm80_xmma_fprop_implicit_gemm_f16f16_f16f16_f16_nhwckrsc_nhwc_tilesize128x32x32_stage4_warpsize4x1x1_g1_tensor16x8x16_linkable",
+  "TacticValue": "0x92650053128339fe",
+  "StreamId": 0,
+  "Metadata": "[ONNX Layer: /conf_head/net/net.0/net.0.0/Conv]\u001e[ONNX Layer: /conf_head/net/net.0/net.0.1/LeakyRelu]"
+},{
+  "Name": "/conf_head/net/net.1/net.1.0/Conv + PWN(/conf_head/net/net.1/net.1.1/LeakyRelu)",
+  "LayerType": "CaskConvolution",
+  "Inputs": [
+  {
+    "Name": "/conf_head/net/net.0/net.0.1/LeakyRelu_output_0",
+    "Location": "Device",
+    "Dimensions": [6,32,270,480],
+    "Datatype": "Half",
+    "Format": "(NHWC8) Channel major format where channel % 8 == 0"
+  }],
+  "Outputs": [
+  {
+    "Name": "/conf_head/net/net.1/net.1.1/LeakyRelu_output_0",
+    "Location": "Device",
+    "Dimensions": [6,32,270,480],
+    "Datatype": "Half",
+    "Format": "(NHWC8) Channel major format where channel % 8 == 0"
+  }],
+  "ParameterType": "Convolution",
+  "Kernel": [3,3],
+  "PaddingMode": "kEXPLICIT_ROUND_DOWN",
+  "PrePadding": [1,1],
+  "PostPadding": [1,1],
+  "Stride": [1,1],
+  "Dilation": [1,1],
+  "OutMaps": 32,
+  "Groups": 1,
+  "Weights": {"Type": "Half", "Count": 9216},
+  "Bias": {"Type": "Half", "Count": 32},
+  "HasBias": 1,
+  "HasReLU": 0,
+  "HasSparseWeights": 0,
+  "HasDynamicFilter": 0,
+  "HasDynamicBias": 0,
+  "HasResidual": 0,
+  "ConvXAsActInputIdx": -1,
+  "BiasAsActInputIdx": -1,
+  "ResAsActInputIdx": -1,
+  "Activation": "GENERIC",
+  "ParameterSubType": "PointWiseExpression",
+  "NbPointWiseExpressionInputArgs": 1,
+  "PointWiseExpressionInputArgs": ["arg0"],
+  "NbPointWiseExpressionOutputVars": 1,
+  "PointWiseExpressionOutputVars": ["var2"],
+  "NbPointWiseExpressionParams": 0,
+  "PointWiseExpressionParams": [],
+  "NbPointWiseExpressionLiterals": 4,
+  "PointWiseExpressionLiterals": ["0.000000e+00f", "1.000000e+00f", "2.000000e-01f", "0.000000e+00f"],
+  "NbPointWiseExpressionOperations": 3,
+  "PointWiseExpressionOperations": ["auto const var0 = pwgen::iMul(arg0, literal2);", "auto const var1 = pwgen::iCmpLT(arg0, literal0);", "auto const var2 = pwgen::iSelect(var1, var0, arg0);"],
+  "TacticName": "sm80_xmma_fprop_implicit_gemm_f16f16_f16f16_f16_nhwckrsc_nhwc_tilesize128x32x32_stage4_warpsize4x1x1_g1_tensor16x8x16_t1r3s3_linkable",
+  "TacticValue": "0xecff17b04e8a0aaf",
+  "StreamId": 0,
+  "Metadata": "[ONNX Layer: /conf_head/net/net.1/net.1.0/Conv]\u001e[ONNX Layer: /conf_head/net/net.1/net.1.1/LeakyRelu]"
+},{
+  "Name": "/conf_head/net/net.2/Conv",
+  "LayerType": "CaskConvolution",
+  "Inputs": [
+  {
+    "Name": "/conf_head/net/net.1/net.1.1/LeakyRelu_output_0",
+    "Location": "Device",
+    "Dimensions": [6,32,270,480],
+    "Datatype": "Half",
+    "Format": "(NHWC8) Channel major format where channel % 8 == 0"
+  }],
+  "Outputs": [
+  {
+    "Name": "/conf_head/net/net.2/Conv_output_0",
+    "Location": "Device",
+    "Dimensions": [6,1,270,480],
+    "Datatype": "Half",
+    "Format": "(NHWC8) Channel major format where channel % 8 == 0"
+  }],
+  "ParameterType": "Convolution",
+  "Kernel": [3,3],
+  "PaddingMode": "kEXPLICIT_ROUND_DOWN",
+  "PrePadding": [1,1],
+  "PostPadding": [1,1],
+  "Stride": [1,1],
+  "Dilation": [1,1],
+  "OutMaps": 1,
+  "Groups": 1,
+  "Weights": {"Type": "Half", "Count": 288},
+  "Bias": {"Type": "Half", "Count": 1},
+  "HasBias": 1,
+  "HasReLU": 0,
+  "HasSparseWeights": 0,
+  "HasDynamicFilter": 0,
+  "HasDynamicBias": 0,
+  "HasResidual": 0,
+  "ConvXAsActInputIdx": -1,
+  "BiasAsActInputIdx": -1,
+  "ResAsActInputIdx": -1,
+  "Activation": "NONE",
+  "TacticName": "sm75_xmma_fprop_implicit_gemm_indexed_wo_smem_f16f16_f16f16_f16_nhwckrsc_nhwc_tilesize128x16x32_stage1_warpsize4x1x1_g1_tensor16x8x8_alignc8",
+  "TacticValue": "0x69501656100171de",
+  "StreamId": 0,
+  "Metadata": "[ONNX Layer: /conf_head/net/net.2/Conv]"
+}],
+"I/O Tensors": [
+{
+  "Name": "/conf_head/Concat_output_0",
+  "IOMode": "Input",
+  "DataType": "Half",
+  "Dimensions": [6,25,270,480],
+  "Location": "Device",
+  "IsShapeInferenceIO": false,
+  "ProfileInfo": [
+  {
+    "MinShape": [6,25,270,480],
+    "OptShape": [6,25,270,480],
+    "MaxShape": [6,25,270,480],
+    "Format": "Eight channel FP16 format (kHWC8) where C is padded to a multiple of 8"
+  }]
+},
+{
+  "Name": "/conf_head/net/net.2/Conv_output_0",
+  "IOMode": "Output",
+  "DataType": "Half",
+  "Dimensions": [6,1,270,480],
+  "Location": "Device",
+  "IsShapeInferenceIO": false,
+  "ProfileInfo": [
+  {
+    "Format": "Eight channel FP16 format (kHWC8) where C is padded to a multiple of 8"
+  }]
+}],
+"Engine Metadata": {
+  "Multi-Device": "Disabled"
+}}

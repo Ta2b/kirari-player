@@ -1,0 +1,49 @@
+kirari play [file] [options]   (without a file: home screen, Open a video); kirari --version
+  --model=FILE.onnx      SPAN ×2 model (default: 2x_AnimeJaNai_HD_V3.1Sharp1_Performance_SPANF3_b5f48_unshuffle_fp16.onnx)
+  --no-upscale           source picture, reduced only to the working resolution
+  --no-restore-lines     a source above the working resolution keeps its detail, no SPAN
+  --window=WxH           window size (default 1280x720)
+  --fullscreen           full screen from the start
+  --start=S              start position, in seconds (otherwise, where playback stopped)
+  --no-resume            neither resume nor remember the position for this playback
+  --seconds=S            quits after S seconds of playback, from the first frame shown
+  --fullscreen-after=S   goes full screen after S seconds
+  --stats=FILE           timing of each presented frame
+  --snapshot=FILE        the window as PPM, after --snapshot-at=S seconds (3) of playback,
+                         or of an engine build if it lasts that long; on an HDR10
+                         output, only a .pq.ppm name keeps the graded picture
+  --snapshot-frames=N    N presentations in a row (FILE-001.ppm…), for flicker
+  --sdr                  SDR output even on an HDR screen (SDR grade tests)
+  --bake-looks=FILE.cube writes play.toml's LUT stack (strengths included) as a single
+                         65-point LUT, then stops
+  --anime-contrast=N, --anime-saturation=N, --anime-highlights=N
+                         the anime grade's punch: contrast, saturation, highlights, 0 to 200% (100: as is)
+  --software-gpu         accepts a software Vulkan (lavapipe), for tests without a GPU
+  --mute                 sound off for this playback
+  --data-dir=FOLDER      settings and log in this folder (engines and models shared)
+  --bench-level=N        plays the chain of level 0 to 4 (or auto); --bench-out=FILE writes the
+                         measurements there
+  --first-run            welcome screen (engines), even if already seen
+  --keys=S:key,…         keys pressed automatically (tests), e.g. 3:Right,5:Space;
+                         export or export=FILE.mkv (or .mp4, .mov) starts exporting
+                         the current chain (export-lossless=FILE.mkv: lossless FFV1)
+  --work-height=N        shrinks the source to N lines before SPAN (default: the preset's; 0 never)
+  --rife=N               ×N interpolation (0 none, 1, 1.5 to 9.5 by halves, 10; default: preset's)
+  --rife-model=FILE      RIFE model (default: the preset's, rife_v4.22_lite.onnx without one)
+  --motion=rife|drba|gmfss  RIFE, DistilDRBA or GMFSS union alone (default: the preset's)
+  --gmflow-fast          optional faster GMFSS half-flow at 1080p on Ada, with small motion differences
+  --gmfss-dir=FOLDER     GMFSS union's two graphs from this folder (default: beside RIFE, or the
+                         gmfss folder next to RIFE's)
+  --truehdr-peak=NITS    peak aimed at by the HDR grade, 350 to 4000 (0 or default: the screen's,
+                         else 1000)
+kirari --register           registers the player with the system ("Open with", default
+                         player); --unregister removes this registration
+Keys: space pause, ← → seek 5 s, ↑ ↓ volume, m mute, f full screen (Esc leaves it), q quit,
+  a next audio track, j next subtitles, n / Shift+n next / previous episode,
+  Page↑ / Page↓ next / previous chapter, o skip the credits, . and , frame by frame, z / x
+  subtitle delay, Ctrl+- / Ctrl++ audio delay, p settings, Tab statistics, Ctrl+0 neither grade nor
+  interpolation (the upscaling stays), Ctrl+G grade, Ctrl+I interpolation.
+Other commands: kirari bench (rates the machine), kirari compare (two chains side by side),
+  kirari calibrate (the bench of the Results page); kirari bench --help, kirari compare --help
+Trial options: kirari --debug --help
+kirari : OptionUnknown unknown option: --report=/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/portable-full-export-v1/reader-gpu-hdr-v1/nvidia/playback-report.txt

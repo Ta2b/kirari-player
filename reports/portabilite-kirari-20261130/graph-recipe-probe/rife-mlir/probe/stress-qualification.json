@@ -1,0 +1,192 @@
+{
+  "case": "425-1080",
+  "scene": "stress1080",
+  "status": "image-baseline-pending",
+  "raw_sha256": {
+    "input.f16": "c084500234562322487ead3d84810971606fc297d958b007d527bc0ae251e008",
+    "flow.f16": "af913836d1d5f98e02efd2505d36d16eb0bcdd0f94d42e80843de775b666334a",
+    "mask.f16": "256c80ff6c799c5796cf5128cf5dad953d473d8b6eb0288259655132818f65be",
+    "tail-x.f16": "593a570f996c5e314841d867999bae570607d8e519ac062d44b87106ddeec06f",
+    "tail-y.f16": "f09bf9791971643aa86673f76cac65f4497c45cea03c5a9b77c8abed8938e313",
+    "warp1.f16": "d38def47d02a56837b9067d748ed2cba859626f6e4d59c1b0c10ec227fa07016",
+    "warp2.f16": "5050114a1fb0b0ff12f7df97a96338572c0d9197fb6354e83f7d7eddc977b79d",
+    "ring1.rgba16": "46ba97c2535b61ff50a7c94df89acbf445b2b4a2e8df5fc5638c980eb0bd6d58"
+  },
+  "whole": {
+    "file": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/cert-exact-stage/stage/models/rife/rife_v4.25.onnx",
+    "sha256": "de0fb71ae50fe082eb3903fd5cf752063dea5e9fd61e8bbf3c4577e11b877c9c"
+  },
+  "whole_tensors": {
+    "flow_tensor": "/Add_7_output_0",
+    "mask_tensor": "/Sigmoid_output_0"
+  },
+  "finish_teacher": {
+    "flow": {
+      "shape": [
+        4,
+        1088,
+        1920
+      ],
+      "finite": true,
+      "max_abs": 0.0,
+      "rmse": 0.0,
+      "peak": 7.8046875,
+      "db_peak": null,
+      "db_unit": null
+    },
+    "mask": {
+      "shape": [
+        1,
+        1088,
+        1920
+      ],
+      "finite": true,
+      "max_abs": 0.000244140625,
+      "rmse": 2.388856090870474e-07,
+      "peak": 1.0,
+      "db_peak": 132.43620024337278,
+      "db_unit": 132.43620024337278
+    }
+  },
+  "fields_vs_independent_whole": {
+    "flow": {
+      "shape": [
+        4,
+        1088,
+        1920
+      ],
+      "finite": true,
+      "max_abs": 0.05887794494628906,
+      "rmse": 0.0006651346933167947,
+      "peak": 7.800961971282959,
+      "db_peak": 81.38477119241975,
+      "db_unit": 63.54180797691835
+    },
+    "mask": {
+      "shape": [
+        1,
+        1088,
+        1920
+      ],
+      "finite": true,
+      "max_abs": 0.05472278594970703,
+      "rmse": 0.0021142683592476215,
+      "peak": 1.0,
+      "db_peak": 53.49679779049069,
+      "db_unit": 53.49679779049069
+    },
+    "flow_endpoint_error_px": [
+      {
+        "mean_px": 0.0005026962608098984,
+        "rms_px": 0.0009242468513548374,
+        "p99_px": 0.0032554552890360355,
+        "max_px": 0.0500926710665226
+      },
+      {
+        "mean_px": 0.0005171193624846637,
+        "rms_px": 0.0009567572269588709,
+        "p99_px": 0.003394743660464883,
+        "max_px": 0.05887843668460846
+      }
+    ],
+    "flow_range": [
+      -7.8046875,
+      7.5078125
+    ],
+    "mask_range": [
+      0.0,
+      1.0
+    ],
+    "finite_and_mask_in_unit": true
+  },
+  "normalized_rgb_vs_whole": {
+    "whole": {
+      "shape": [
+        3,
+        1088,
+        1920
+      ],
+      "finite": true,
+      "max_abs": 0.039195716381073,
+      "rmse": 0.0003536350775096797,
+      "peak": 0.9799677729606628,
+      "db_peak": 68.85312914207337,
+      "db_unit": 69.02889326609052
+    },
+    "crop": {
+      "shape": [
+        3,
+        1080,
+        1920
+      ],
+      "finite": true,
+      "max_abs": 0.039195716381073,
+      "rmse": 0.00035481922497994855,
+      "peak": 0.9799677729606628,
+      "db_peak": 68.82409301713466,
+      "db_unit": 68.99985714115181
+    }
+  },
+  "normalized_rgb_vs_actual_image_route": null,
+  "physical_consumers": {
+    "1": {
+      "teacher_same_actual_fields": {
+        "shape": [
+          3,
+          1080,
+          1920
+        ],
+        "finite": true,
+        "max_abs": 0.0,
+        "rmse": 0.0,
+        "peak": 0.97998046875,
+        "db_peak": null,
+        "db_unit": null
+      },
+      "vs_independent_whole_fields": {
+        "shape": [
+          3,
+          1080,
+          1920
+        ],
+        "finite": true,
+        "max_abs": 0.04103720188140869,
+        "rmse": 0.0003305177862660757,
+        "peak": 0.9799536466598511,
+        "db_peak": 69.4402139616576,
+        "db_unit": 69.61610329425568
+      }
+    },
+    "2": {
+      "teacher_same_actual_fields": {
+        "shape": [
+          3,
+          2160,
+          3840
+        ],
+        "finite": true,
+        "max_abs": 0.0,
+        "rmse": 0.0,
+        "peak": 0.97998046875,
+        "db_peak": null,
+        "db_unit": null
+      },
+      "vs_independent_whole_fields": {
+        "shape": [
+          3,
+          2160,
+          3840
+        ],
+        "finite": true,
+        "max_abs": 0.08358258008956909,
+        "rmse": 0.0004402383783376194,
+        "peak": 0.9799805283546448,
+        "db_peak": 66.9505909311973,
+        "db_unit": 67.12624199922787
+      }
+    }
+  },
+  "ring1_exact": true,
+  "available_55db_gates": true,
+  "admitted_55db": false
+}

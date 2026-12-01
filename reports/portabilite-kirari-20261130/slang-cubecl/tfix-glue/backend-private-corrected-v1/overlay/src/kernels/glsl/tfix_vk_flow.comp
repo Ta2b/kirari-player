@@ -1,0 +1,26 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+#include "tfix_vk_blocks.glsl"
+#include "tfix_vk_prev.glsl"
+
+uint code(uint l,uint k,uint c,uint p){
+    uint w=width(l);
+    return hcode(2.0*prev(l,k,c,p%w,p/w));
+}
+void main(){
+    uint l=level();if(l<1u||l>2u)return;
+    uint plane=width(l)*height(l),pair=linear_id();if(pair>=6u*plane)return;
+    uint k=pair/plane,p=pair%plane;
+    // ABI native : les deux composantes constituent une paire par pixel.
+    // ABI CHW : deux plans contigus ; paire pouvant traverser leur frontière si plane impair.
+    uint at,first,second;
+    if(native()){
+        at=address(xoff(l),xld(l),plane,k,24u,p);
+        first=code(l,k,0u,p);second=code(l,k,1u,p);
+    }else{
+        uint i=2u*p;at=address(xoff(l),xld(l),plane,k,24u,0u)+i;
+        first=code(l,k,i/plane,i%plane);second=code(l,k,(i+1u)/plane,(i+1u)%plane);
+    }
+    // Stockage obligatoire FP16 dans les deux canaux de sortie déjà existants.
+    zone.v[at/2u]=first|(second<<16u);
+}

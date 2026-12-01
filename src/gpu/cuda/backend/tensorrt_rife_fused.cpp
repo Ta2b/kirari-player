@@ -222,7 +222,10 @@ std::expected<Artifact, Refusal> TensorRtBackend::build_rife_fused(const ModelSp
 std::expected<std::unique_ptr<Engine>, Refusal> TensorRtBackend::load_rife_fused(const Artifact& artifact) {
   const std::optional<RifeFusedKey> key = rife_fused_artifact_key_parse(artifact.cache_key);
   if (!key) return refuse(RefusalCode::GraphInvalid, "RIFE fusionné : clé d'artefact illisible");
-  auto engine = RifeFusedEngine::load(*runtime_, cache_dir_, *key, arena());
+  if (rife_partitioned_graphs_ && (rife_native_ || no_fused_graphs_))
+    return refuse(RefusalCode::GraphInvalid,
+                  "RIFE graphes partitionnés : requiert --no-rife-native, sans --no-fused-graphs");
+  auto engine = RifeFusedEngine::load(*runtime_, cache_dir_, *key, arena(), rife_partitioned_graphs_);
   if (!engine) return std::unexpected(std::move(engine.error()));
   if (l2_keep_)
     (*engine)->keep_in_l2(persisting_l2(), static_cast<std::size_t>(properties_.accessPolicyMaxWindowSize));
@@ -231,11 +234,14 @@ std::expected<std::unique_ptr<Engine>, Refusal> TensorRtBackend::load_rife_fused
     // pendant l'essai (accès hors limites) le perd, TensorRT n'y peut plus rien non plus, le chargement
     // échoue au lieu de rendre une chaîne morte.
     auto kept = settle_rife_native(**engine, artifact);
-    if (!kept && kept.error().code == RefusalCode::DeviceLost)
+    if (!kept && (kept.error().code == RefusalCode::DeviceLost || !(*engine)->trial_clean()))
       return std::unexpected(std::move(kept.error()));
     if (!kept)
       log(BackendLogLevel::Warn, "RIFE natif refusé, TensorRT garde la chaîne : " + kept.error().detail);
   }
+  if (no_fused_graphs_) (*engine)->force_direct_graphs();
+  if (rife_partitioned_graphs_)
+    log(BackendLogLevel::Info, "RIFE fusionné : graphes partitionnés, encodeur ordinaire et fin directe");
   log(BackendLogLevel::Info,
       std::format(
           "RIFE fusionné chargé : {}×{}, {} blocs, sortie {}", key->width, key->height, key->plan.blocks,
@@ -251,7 +257,7 @@ std::expected<void, Refusal> TensorRtBackend::settle_rife_native(RifeFusedEngine
   const auto finish = [&]() -> std::expected<void, Refusal> {
     if (!engine.can_try_hybrid_encoder()) return {};
     auto hybrid = engine.try_hybrid_encoder(pieces->front().back(), arena());
-    if (!hybrid && hybrid.error().code == RefusalCode::DeviceLost)
+    if (!hybrid && (hybrid.error().code == RefusalCode::DeviceLost || !engine.trial_clean()))
       return std::unexpected(std::move(hybrid.error()));
     if (hybrid)
       log(BackendLogLevel::Info, *hybrid);

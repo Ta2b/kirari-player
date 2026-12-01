@@ -1,0 +1,17 @@
+{
+  "shape": "real",
+  "kind": "control",
+  "arm": "gate-stock",
+  "exitcode": 0,
+  "output_sha256": "c0d1b544b34fd9660a170acce2afcc1434160adf402363cfbdd223dc204ff91e",
+  "oracle_sha256": "c0d1b544b34fd9660a170acce2afcc1434160adf402363cfbdd223dc204ff91e",
+  "complete": true,
+  "cpu_diagnostic": {
+    "n": 33177600,
+    "max_abs": 0.0,
+    "rms": 0.0,
+    "different_codes": 0
+  },
+  "split_sha256": "c0d1b544b34fd9660a170acce2afcc1434160adf402363cfbdd223dc204ff91e",
+  "split_exact": true
+}

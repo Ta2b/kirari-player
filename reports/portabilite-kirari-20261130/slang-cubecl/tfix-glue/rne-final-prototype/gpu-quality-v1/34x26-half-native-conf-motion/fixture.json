@@ -1,0 +1,19 @@
+{
+  "w": 34,
+  "h": 26,
+  "half": true,
+  "native": true,
+  "stage": "conf",
+  "kind": "motion",
+  "zone_and_output_codes": 127344,
+  "invalid_support_positions": 591,
+  "partial_support_positions": 284,
+  "gate": "exact except motion RGB blend output <=1 FP16 ULP",
+  "sha256": {
+    "final.ref.f16": "e24914ba63dd3392d5538ef44b96d8ba8f7c2839176d689a90957585d42e7d5b",
+    "zone.f16": "ceb80301ad2f290fb00b293b0788743dedc558a617f30634f17e46c1b6ffaf7b",
+    "rgb.f16": "cb23ab1d047c33ec7f2c551a93eac6ab259847bb7e05b16ce99a774fb3014ad5",
+    "packs.f16": "17bf6f72f48d747e39da4c46442b54b1e727387f9777f199ae4d0e963e4a6283",
+    "shape.u32": "e55efa48475adcd7b64364d3517fe6c4412a89a1e7182b0aa8fa08ef771fb362"
+  }
+}

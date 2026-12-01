@@ -1,0 +1,2 @@
+/usr/bin/python -c 'import ctypes,sys; p=ctypes.CDLL(sys.argv[1]);p.kirari_backend_abi.restype=ctypes.c_int;p.kirari_backend_layout.restype=ctypes.c_uint64;print(p.kirari_backend_abi(),format(p.kirari_backend_layout(),"016x"))' /home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/portable-combined-wide-tfix-v1/stage/kirari_backend_vulkan.so
+66 b7be1118b57903de

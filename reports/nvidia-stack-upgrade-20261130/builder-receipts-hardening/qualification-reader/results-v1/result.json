@@ -1,0 +1,14 @@
+{
+  "scope": "one private reader qualification, no performance verdict",
+  "phases": {
+    "01": {
+      "exit": 0,
+      "explicit_rejection": true,
+      "suspect_unchanged": true
+    }
+  },
+  "status": "stopped",
+  "device": "GPU-734b8f77-0247-bd1e-82eb-5a94bb031e31, 620.70.06",
+  "reason": "builder inattendu",
+  "original_unchanged": true
+}

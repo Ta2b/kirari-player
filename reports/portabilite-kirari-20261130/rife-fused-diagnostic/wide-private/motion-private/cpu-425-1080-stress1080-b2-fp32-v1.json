@@ -1,0 +1,138 @@
+{
+  "scope": "CPU exact whole flow/mask, mixed split proxy; separate normalized and physical warp contracts; no GPU or performance",
+  "case": "425-1080",
+  "fixture": "stress1080",
+  "prefix_fp32_blocks": 3,
+  "whole_tensors": {
+    "flow_tensor": "/Add_7_output_0",
+    "mask_tensor": "/Sigmoid_output_0"
+  },
+  "source_manifest_sha256": "386a1ef70ce9519b6c0403faaf17fd342ec56483ec220a054ea9c184209bcdb1",
+  "fixture_sha256": "c084500234562322487ead3d84810971606fc297d958b007d527bc0ae251e008",
+  "fields_vs_whole": {
+    "flow": {
+      "shape": [
+        4,
+        1088,
+        1920
+      ],
+      "finite": true,
+      "max_abs": 0.023160874843597412,
+      "rmse": 0.0005694032202412661,
+      "peak": 7.800961971282959,
+      "db_peak": 82.73456483637935,
+      "db_unit": 64.89160162087795
+    },
+    "mask": {
+      "shape": [
+        1,
+        1088,
+        1920
+      ],
+      "finite": true,
+      "max_abs": 0.044411301612854004,
+      "rmse": 0.0019965973162551537,
+      "peak": 1.0,
+      "db_peak": 53.99419033966984,
+      "db_unit": 53.99419033966984
+    },
+    "flow_endpoint_error_px": [
+      {
+        "mean_px": 0.0005305439699441195,
+        "rms_px": 0.0007903959485702217,
+        "p99_px": 0.00268045486882329,
+        "max_px": 0.023376109078526497
+      },
+      {
+        "mean_px": 0.0005417296197265387,
+        "rms_px": 0.0008198501891456544,
+        "p99_px": 0.002882512751966715,
+        "max_px": 0.02316110208630562
+      }
+    ],
+    "flow_range": [
+      -7.80078125,
+      7.5078125
+    ],
+    "mask_range": [
+      0.0,
+      1.0
+    ],
+    "finite_and_mask_in_unit": true
+  },
+  "normalized_rgb_vs_onnx_whole": {
+    "whole": {
+      "shape": [
+        3,
+        1088,
+        1920
+      ],
+      "finite": true,
+      "max_abs": 0.01753687858581543,
+      "rmse": 0.0002928569238576542,
+      "peak": 0.9799677729606628,
+      "db_peak": 70.49112595049081,
+      "db_unit": 70.66689007450796
+    },
+    "crop": {
+      "shape": [
+        3,
+        1080,
+        1920
+      ],
+      "finite": true,
+      "max_abs": 0.01753687858581543,
+      "rmse": 0.0002937958750475428,
+      "peak": 0.9799677729606628,
+      "db_peak": 70.46332199765823,
+      "db_unit": 70.63908612167538
+    }
+  },
+  "physical_consumers": {
+    "1": {
+      "rgb_vs_whole_fields": {
+        "shape": [
+          3,
+          1080,
+          1920
+        ],
+        "finite": true,
+        "max_abs": 0.0186920166015625,
+        "rmse": 0.00026152239086028444,
+        "peak": 0.9799536466598511,
+        "db_peak": 71.47393310843944,
+        "db_unit": 71.64982244103751
+      },
+      "physical_vs_onnx_whole_geometry": {
+        "shape": [
+          3,
+          1080,
+          1920
+        ],
+        "finite": true,
+        "max_abs": 0.5274712443351746,
+        "rmse": 0.020176336761661445,
+        "peak": 0.9799677729606628,
+        "db_peak": 33.727389514687104,
+        "db_unit": 33.90315363870425
+      }
+    },
+    "2": {
+      "rgb_vs_whole_fields": {
+        "shape": [
+          3,
+          2160,
+          3840
+        ],
+        "finite": true,
+        "max_abs": 0.03331172466278076,
+        "rmse": 0.0003093529772907594,
+        "peak": 0.9799805283546448,
+        "db_peak": 70.01526292926309,
+        "db_unit": 70.19091399729366
+      }
+    }
+  },
+  "admitted_rgb55_proxy": true,
+  "note": "Role flow px/mask metrics descriptive vs whole; shader-level gate55 must be teacher forced on actual X/Y. Warp physical vs ONNX normalized is a diagnostic of intentional geometry, not an equivalent oracle."
+}

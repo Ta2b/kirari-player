@@ -1,0 +1,9 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+#include "tfix_vk_blocks.glsl"
+uint one(uint i){uvec3 a=coords(i,width(0u)*height(0u),xld(0u));return concat_code(0u,a.x,a.y,a.z);}
+void main(){
+    uint i=2u*linear_id();
+    if(i>=6u*xld(0u)*width(0u)*height(0u)) return;
+    zone.v[(xoff(0u)+i)/2u]=one(i)|(one(i+1u)<<16u);
+}

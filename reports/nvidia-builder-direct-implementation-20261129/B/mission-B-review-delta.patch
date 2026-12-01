@@ -1,0 +1,100 @@
+diff -ruN review-base/tests/unit/prepare/builder_vendor_test.cpp review-updated/tests/unit/prepare/builder_vendor_test.cpp
+--- review-base/tests/unit/prepare/builder_vendor_test.cpp	2026-11-29 22:38:04.724433121 +0100
++++ review-updated/tests/unit/prepare/builder_vendor_test.cpp	2026-11-29 22:39:02.177963068 +0100
+@@ -6,6 +6,7 @@
+ #include <vector>
+ 
+ #include <catch2/catch_test_macros.hpp>
++#include <catch2/generators/catch_generators.hpp>
+ 
+ #include "bench.h"
+ #include "prepare/builder.h"
+@@ -175,4 +176,55 @@
+   CHECK_FALSE(changed);
+   CHECK(bench.builder_calls() == 0);
+ }
++
++TEST_CASE("Constructeur brut : le remplacement entre deux tentatives interdit le second lancement",
++          "[prepare][builder][vendor]") {
++  const bool prewarm = GENERATE(true, false);
++  Bench bench(prewarm ? "prewarm-needed" : "bad-cache");
++  raw_config(bench);
++  bench.config.prewarm_cache = prewarm;
++  if (!prewarm) test::write_file(device_timing_cache(bench.config), "ancien\n");
++  bool replaced = false;
++  kirari::gpu::Progress progress{.report =
++                                     [&](float, const auto& stage) {
++                                       // Cette étape est aussi émise avant le premier lancement, encore sans
++                                       // appel.
++                                       if (!replaced && stage == "Preparing" && bench.builder_calls() == 1) {
++                                         std::ofstream out(bench.config.trtexec,
++                                                           std::ios::app | std::ios::binary);
++                                         out << "remplacement";
++                                         out.close();
++                                         replaced = out.good();
++                                       }
++                                     },
++                                 .stop = {}};
++  const auto result = TrtexecBuilder(bench.config).build(bench.model, kHd, progress);
++  CHECK(replaced);
++  CHECK(test::refusal(result) == RefusalCode::FieldMissing);
++  CHECK(bench.builder_calls() == 1);
++  CHECK_FALSE(test::fs::exists(bench.plan(kHd).engine));
++  if (!prewarm) CHECK(bench.timing_cache() == std::vector<std::string>{"ancien"});
++}
++
++TEST_CASE("Constructeur brut : un dossier runtime invalide ne lance aucun constructeur",
++          "[prepare][builder][vendor]") {
++  Bench bench("ok");
++  raw_config(bench);
++  const std::vector<test::fs::path> unsafe_dirs{bench.dir_ / "runtime:autre", bench.dir_ / "runtime;autre",
++                                                bench.dir_ / "$ORIGIN"};
++  for (const auto& path : unsafe_dirs) test::fs::create_directory(path);
++  auto paths = unsafe_dirs;
++  paths.emplace_back("runtime-relatif");
++  paths.push_back(bench.dir_ / "runtime-absent");
++  Steps steps;
++  auto progress = steps.progress();
++  for (const auto& path : paths) {
++    CAPTURE(path);
++    bench.config.raw_runtime_dir = path;
++    CHECK(test::refusal(TrtexecBuilder(bench.config).build(bench.model, kHd, progress)) ==
++          RefusalCode::FieldOutOfRange);
++    CHECK(bench.builder_calls() == 0);
++  }
++  CHECK_FALSE(test::fs::exists(bench.plan(kHd).engine));
++}
+ #endif
+diff -ruN review-base/tools/deps/linux-tensorrt.sh review-updated/tools/deps/linux-tensorrt.sh
+--- review-base/tools/deps/linux-tensorrt.sh	2026-11-29 22:38:04.723823870 +0100
++++ review-updated/tools/deps/linux-tensorrt.sh	2026-11-29 22:39:02.177406206 +0100
+@@ -126,13 +126,16 @@
+   { echo "en-têtes et bibliothèques de TensorRT de versions différentes" >&2; exit 1; }
+ 
+ if (( raw_vendor )); then
+-  : "${TENSORRT_LINUX_BUILDER_URL:?}" "${TENSORRT_LINUX_BUILDER_ARCHIVE_SHA256:?}" "${TENSORRT_LINUX_BUILDER_SHA256:?}"
++  : "${TENSORRT_LINUX_BUILDER_URL:?}" "${TENSORRT_LINUX_BUILDER_ARCHIVE_SIZE:?}" "${TENSORRT_LINUX_BUILDER_ARCHIVE_SHA256:?}" "${TENSORRT_LINUX_BUILDER_SHA256:?}"
+   mkdir -p "$trt_root/bin"
+   # L'archive est petite : l'authentifier intégralement avant d'en lire le seul membre voulu.
+   # Aucun chemin de l'archive n'est extrait, aucun script de paquet n'est exécuté.
+   builder_stage="$(mktemp -d "$trt_root/bin/.trtexec.XXXXXX")"
+   trap 'rm -f "${builder_stage:?}/trtexec.deb" "$builder_stage/trtexec"; rmdir "$builder_stage"' EXIT
+-  curl -fsSL "$TENSORRT_LINUX_BUILDER_URL" -o "$builder_stage/trtexec.deb"
++  curl -fsSL --max-filesize "$TENSORRT_LINUX_BUILDER_ARCHIVE_SIZE" "$TENSORRT_LINUX_BUILDER_URL" -o "$builder_stage/trtexec.deb"
++  got_size="$(stat -c %s "$builder_stage/trtexec.deb")"
++  [ "$got_size" = "$TENSORRT_LINUX_BUILDER_ARCHIVE_SIZE" ] ||
++    { echo "archive constructeur TensorRT : taille $got_size, attendue $TENSORRT_LINUX_BUILDER_ARCHIVE_SIZE" >&2; exit 1; }
+   got="$(sha256sum "$builder_stage/trtexec.deb" | cut -d' ' -f1)"
+   [ "$got" = "$TENSORRT_LINUX_BUILDER_ARCHIVE_SHA256" ] ||
+     { echo "archive constructeur TensorRT : empreinte $got, attendue $TENSORRT_LINUX_BUILDER_ARCHIVE_SHA256" >&2; exit 1; }
+diff -ruN review-base/tools/release/versions.env review-updated/tools/release/versions.env
+--- review-base/tools/release/versions.env	2026-11-29 22:38:04.723295436 +0100
++++ review-updated/tools/release/versions.env	2026-11-29 22:39:02.176883364 +0100
+@@ -43,6 +43,7 @@
+ TENSORRT_LINUX_SHA256=c383126a0e51e5962afac9caf97149a3c1908bf6b4e0ccc781a6eb6d984bf0c6
+ # Le constructeur brut de release, sans patchelf : petit paquet Debian et seul membre exécuté.
+ TENSORRT_LINUX_BUILDER_URL=https://developer.download.nvidia.com/compute/cuda/repos/ubuntu2404/x86_64/libnvinfer-bin_11.3.0.99-1+cuda13.4_amd64.deb
++TENSORRT_LINUX_BUILDER_ARCHIVE_SIZE=805470
+ TENSORRT_LINUX_BUILDER_ARCHIVE_SHA256=7e8ca0e614318edeeda5ac511f0084081fbfed566b5883c2eeaf83d60a41b05f
+ TENSORRT_LINUX_BUILDER_SHA256=d49f72d015be669c1ba584a3ed3bd02b245414f8b13073841c3d625daab56ac2
+ 

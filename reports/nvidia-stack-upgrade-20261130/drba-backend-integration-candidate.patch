@@ -1,0 +1,26 @@
+--- a/src/gpu/cuda/backend/tensorrt_backend.cpp
++++ b/src/gpu/cuda/backend/tensorrt_backend.cpp
+@@ -533,15 +533,21 @@
+     if (!loaded) return std::unexpected(std::move(loaded.error()));
+     return certified_gmfss ? certify_gmfss_fusion(**loaded, progress.stop) : std::expected<void, Refusal>{};
+   };
+-  if (prepare::drba4k_prefers_classic(model, config, shapes)) {
++  const bool certified_drba = prepare::drba4k_prefers_certified_115(model, config, shapes);
++  if (certified_drba || prepare::drba4k_prefers_classic(model, config, shapes)) {
++    if (certified_drba && !certified_runtime_wheel())
++      return refuse(RefusalCode::ModelMismatch, "DistilDRBA 4K 11.5 : runtime certifié absent");
+     const prepare::EngineCheck compact_check =
+         [&](const std::filesystem::path& path) -> std::expected<void, Refusal> {
+       auto loaded = load_checked(path);
+       if (!loaded) return std::unexpected(std::move(loaded.error()));
+-      auto result = check_drba4k_compact(**loaded, progress.stop);
++      auto result = certified_drba ? check_drba4k_compact_115(**loaded, progress.stop)
++                                   : check_drba4k_compact(**loaded, progress.stop);
+       if (result) log(BackendLogLevel::Info, "DistilDRBA 4K : tactiques et deux mires certifiées");
+       return result;
+     };
++    if (certified_drba)
++      return prepare::build_certified_drba4k_115(config, model, shapes, progress, compact_check);
+     return prepare::build_preferred_classic(config, model, shapes, progress, check, compact_check);
+   }
+   return prepare::TrtexecBuilder(config, {}, check).build(model, shapes, progress);

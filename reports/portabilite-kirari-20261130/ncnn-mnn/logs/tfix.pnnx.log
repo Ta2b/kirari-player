@@ -1,0 +1,123 @@
+pnnxparam = tfix.pnnx.param
+pnnxbin = tfix.pnnx.bin
+pnnxpy = tfix.pnnx.py
+pnnxonnx = tfix.pnnx.onnx
+ncnnparam = /home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/ncnn-mnn/artifacts/tfix.ncnn.param
+ncnnbin = /home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/ncnn-mnn/artifacts/tfix.ncnn.bin
+ncnnpy = tfix.ncnn.py
+fp16 = 0
+optlevel = 2
+device = cpu
+inputshape = [1,26,270,480]f16
+inputshape2 = 
+input = 
+input2 = 
+customop = 
+moduleop = 
+get inputshape from traced inputs
+inputshape = [1,26,270,480]f16
+inputshape2 = 
+############# pass_level0 onnx 
+inline_containers ...                 0.00ms
+eliminate_noop ...                    0.02ms
+fold_constants ...                    0.02ms
+canonicalize ...                      0.03ms
+shape_inference ...               [0;93m2026-11-30 05:29:39.864594945 [W:onnxruntime:pnnx, cpuid_info.cc:105 LogEarlyWarning] Unknown CPU vendor. cpuinfo_vendor value: 0[m
+   40.74ms
+fold_constants_dynamic_shape ...      0.02ms
+inline_if_graph ...                   0.00ms
+fuse_constant_as_attribute ...        0.03ms
+eliminate_noop_with_shape ...         0.01ms
+┌──────────────────┬──────────┬──────────┐
+│                  │ orig     │ opt      │
+├──────────────────┼──────────┼──────────┤
+│ node             │ 25       │ 25       │
+│ initializer      │ 26       │ 26       │
+│ functions        │ 0        │ 0        │
+├──────────────────┼──────────┼──────────┤
+│ nn module op     │ 0        │ 0        │
+│ custom module op │ 0        │ 0        │
+│ aten op          │ 0        │ 0        │
+│ prims op         │ 0        │ 0        │
+│ onnx native op   │ 25       │ 25       │
+├──────────────────┼──────────┼──────────┤
+│ Add              │ 4        │ 4        │
+│ Conv             │ 11       │ 11       │
+│ LeakyRelu        │ 6        │ 6        │
+│ Mul              │ 4        │ 4        │
+└──────────────────┴──────────┴──────────┘
+############# pass_level1 onnx
+############# pass_level2
+############# pass_level3
+############# pass_level4
+############# pass_level5
+todo Conv
+todo Conv
+todo Conv
+todo Conv
+todo Conv
+todo Conv
+todo Conv
+todo Conv
+todo Conv
+todo Conv
+todo Conv
+############# pass_ncnn
+ignore Conv Conv_0 param dilations=(1,1)
+ignore Conv Conv_0 param group=1
+ignore Conv Conv_0 param kernel_shape=(3,3)
+ignore Conv Conv_0 param pads=(1,1,1,1)
+ignore Conv Conv_0 param strides=(2,2)
+ignore Conv Conv_2 param dilations=(1,1)
+ignore Conv Conv_2 param group=1
+ignore Conv Conv_2 param kernel_shape=(3,3)
+ignore Conv Conv_2 param pads=(1,1,1,1)
+ignore Conv Conv_2 param strides=(2,2)
+ignore Conv Conv_4 param dilations=(1,1)
+ignore Conv Conv_4 param group=48
+ignore Conv Conv_4 param kernel_shape=(3,3)
+ignore Conv Conv_4 param pads=(1,1,1,1)
+ignore Conv Conv_4 param strides=(1,1)
+ignore Conv Conv_5 param dilations=(1,1)
+ignore Conv Conv_5 param group=1
+ignore Conv Conv_5 param kernel_shape=(1,1)
+ignore Conv Conv_5 param pads=(0,0,0,0)
+ignore Conv Conv_5 param strides=(1,1)
+ignore Conv Conv_9 param dilations=(1,1)
+ignore Conv Conv_9 param group=48
+ignore Conv Conv_9 param kernel_shape=(3,3)
+ignore Conv Conv_9 param pads=(1,1,1,1)
+ignore Conv Conv_9 param strides=(1,1)
+ignore Conv Conv_10 param dilations=(1,1)
+ignore Conv Conv_10 param group=1
+ignore Conv Conv_10 param kernel_shape=(1,1)
+ignore Conv Conv_10 param pads=(0,0,0,0)
+ignore Conv Conv_10 param strides=(1,1)
+ignore Conv Conv_14 param dilations=(1,1)
+ignore Conv Conv_14 param group=48
+ignore Conv Conv_14 param kernel_shape=(3,3)
+ignore Conv Conv_14 param pads=(1,1,1,1)
+ignore Conv Conv_14 param strides=(1,1)
+ignore Conv Conv_15 param dilations=(1,1)
+ignore Conv Conv_15 param group=1
+ignore Conv Conv_15 param kernel_shape=(1,1)
+ignore Conv Conv_15 param pads=(0,0,0,0)
+ignore Conv Conv_15 param strides=(1,1)
+ignore Conv Conv_19 param dilations=(1,1)
+ignore Conv Conv_19 param group=48
+ignore Conv Conv_19 param kernel_shape=(3,3)
+ignore Conv Conv_19 param pads=(1,1,1,1)
+ignore Conv Conv_19 param strides=(1,1)
+ignore Conv Conv_20 param dilations=(1,1)
+ignore Conv Conv_20 param group=1
+ignore Conv Conv_20 param kernel_shape=(1,1)
+ignore Conv Conv_20 param pads=(0,0,0,0)
+ignore Conv Conv_20 param strides=(1,1)
+ignore Conv Conv_24 param dilations=(1,1)
+ignore Conv Conv_24 param group=1
+ignore Conv Conv_24 param kernel_shape=(3,3)
+ignore Conv Conv_24 param pads=(1,1,1,1)
+ignore Conv Conv_24 param strides=(1,1)
+model inputshape = [1,26,270,480]f16
+FLOPS = 8.605M
+memory OPS = 10.172M

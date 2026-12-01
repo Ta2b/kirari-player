@@ -19,11 +19,13 @@
 #include <expected>
 #include <filesystem>
 #include <memory>
+#include <optional>
 #include <span>
 #include <string>
 #include <vector>
 
 #include "gpu/backend.h"
+#include "gpu/cuda/backend/fused_captured_graphs.h"
 #include "gpu/cuda/backend/fused_graphs.h"
 #include "gpu/cuda/backend/fused_keys.h"
 #include "gpu/cuda/backend/tfix_native_net.h"
@@ -60,6 +62,7 @@ class TfixEncoderEngine final : public Engine {
                                                  const std::shared_ptr<SharedActivations>& shared,
                                                  double min_db);
   bool native() const { return native_on_; }
+  bool trial_clean() const { return !trial_failure_; }
 
  private:
   TfixEncoderEngine() = default;
@@ -68,6 +71,7 @@ class TfixEncoderEngine final : public Engine {
                                                           const Tensor& input, const Tensor& output);
   std::unique_ptr<TrtEngine> encode_;
   std::unique_ptr<TfixNativeNet> native_;  // actif à la place de encode_ (qui reste chargé) si native_on_
+  std::optional<Refusal> trial_failure_;
   bool native_on_ = false;
   int height_ = 0;  // le réseau
   int width_ = 0;
@@ -79,8 +83,8 @@ class TfixEncoderEngine final : public Engine {
 class TfixWindowEngine final : public Engine {
  public:
   // Charge les quatre moteurs (activations dans shared), vérifie leurs formes, prend la place des tampons
-  // dans shared et fait passer trois fois une fenêtre de zéros par toute la chaîne (exécution à froid,
-  // capture, rejeu) : un noyau ou un moteur qui ne tourne pas sur cet appareil se voit au chargement.
+  // dans shared et fait passer quatre fois une fenêtre de zéros (direct, warm, capture et rejeu si admis) :
+  // un noyau ou un moteur qui ne tourne pas sur cet appareil se voit au chargement.
   static std::expected<std::unique_ptr<TfixWindowEngine>, Refusal> load(
       nvinfer1::IRuntime& runtime, const std::filesystem::path& cache_dir, const TfixFusedKey& key,
       const std::shared_ptr<SharedActivations>& shared);
@@ -98,6 +102,25 @@ class TfixWindowEngine final : public Engine {
                                        std::span<const Tensor> inputs, std::span<const Tensor> outputs);
 
   std::string take_notice() { return graphs_.take_notice(); }
+  void force_direct_graphs() { graphs_.force_direct(); }
+  const GraphCounters& graph_counters() const { return graphs_.counters(); }
+  // Vues de diagnostic, à relire après la fin GPU et avant la passe suivante. Le test de parité
+  // compare les octets du même layout, pas un pointeur capturé vers les images du lecteur.
+  std::array<Tensor, 2> diagnostic_intermediates() const {
+    const auto y2 = kernels::tfix_block_y(2, height_, width_);
+    const auto l2 = kernels::tfix_level(2, height_, width_, 1);
+    const auto base = reinterpret_cast<std::uintptr_t>(zone_->data());
+    return {Tensor{.type = TensorType::F16,
+                   .shape = {.dims = {kernels::kTfixSupports, kernels::tfix_out_ld(y2.channels, native_on_),
+                                      y2.height, y2.width}},
+                   .handle = base,
+                   .offset = scratch_offset_ + layout_.y[2] * 2U},
+            Tensor{.type = TensorType::F16,
+                   .shape = {.dims = {kernels::kTfixSupports, kernels::tfix_out_ld(1, native_on_), l2.height,
+                                      l2.width}},
+                   .handle = base,
+                   .offset = scratch_offset_ + layout_.conf_out * 2U}};
+  }
 
   // --tfix-native : les blocs et la tête passent aux noyaux natifs si une fenêtre de test (sept images qui
   // bougent et scintillent) tient min_db contre TensorRT, sur la sortie, Y2 et la sortie de la tête (sommes
@@ -107,16 +130,20 @@ class TfixWindowEngine final : public Engine {
                                                  const std::shared_ptr<SharedActivations>& shared,
                                                  double min_db);
   bool native() const { return native_on_; }
+  bool trial_clean() const { return !trial_failure_; }
 
  private:
   TfixWindowEngine() = default;
   // Les noyaux natifs (native_ chargé) ou TensorRT : la disposition des tampons et les activations changent.
-  std::expected<void, Refusal> use_native(bool on, const std::shared_ptr<SharedActivations>& shared);
-  // L'essai : trois passes (directe, capture, rejeu), puis la sortie, Y2 et la tête copiés vers l'hôte.
+  std::expected<void, Refusal> use_native(bool on, const std::shared_ptr<SharedActivations>& shared,
+                                          cudaStream_t trial);
+  // L'essai : direct utile, warm, capture/rejeu, puis la sortie, Y2 et la tête copiés vers l'hôte.
   std::expected<std::vector<float>, Refusal> trial_output(cudaStream_t stream,
                                                           const std::shared_ptr<SharedActivations>& shared,
                                                           std::span<const Tensor> inputs, const Tensor& out);
-  std::expected<void, Refusal> run(cudaStream_t stream, const std::shared_ptr<SharedActivations>& arena);
+  using Dispatch = FusedCapturedGraphs::Dispatch;
+  std::expected<void, Refusal> run(Dispatch& dispatch, cudaStream_t stream,
+                                   const std::shared_ptr<SharedActivations>& arena);
   std::expected<void, Refusal> use_zone(const std::shared_ptr<SharedActivations>& zone);
   std::expected<void, Refusal> follow_zone(const std::shared_ptr<SharedActivations>& arena);
   std::size_t scratch_offset_for(SharedActivations& zone);
@@ -138,7 +165,9 @@ class TfixWindowEngine final : public Engine {
   std::uint64_t zone_generation_ = 0;
   // Un graphe par zone : les adresses de la fenêtre passent par la table.
   static constexpr std::size_t kMaxGraphs = 4;
-  FusedGraphs graphs_{kMaxGraphs, "TemporalFix fusionné"};
+  FusedCapturedGraphs graphs_{kMaxGraphs, "TemporalFix fusionné"};
+  std::optional<Refusal> trial_failure_;
+  bool trial_direct_ = false;  // comparaison symétrique directe si une variante ne capture pas
 };
 
 }  // namespace kirari::gpu::cuda

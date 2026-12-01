@@ -1,0 +1,984 @@
+diff --git a/.github/workflows/release-guard.yml b/.github/workflows/release-guard.yml
+index 425c46c..6aa5fa4 100644
+--- a/.github/workflows/release-guard.yml
++++ b/.github/workflows/release-guard.yml
+@@ -54,6 +54,11 @@ jobs:
+         env:
+           TAG: ${{ inputs.tag }}
+         run: tools/ci/check-version.sh "$TAG"
++      - name: Aucun bundle signé en Release rapide
++        if: inputs.tag != '' && inputs.leger
++        env:
++          TAG: ${{ inputs.tag }}
++        run: python3 tools/release/prebuilt_bundle_input.py resolve --tag "$TAG" --rapid
+       # Une release finale (étiquette sans « - ») sans notes partirait avec des notes vides (B51-15).
+       - name: Notes de la release
+         if: inputs.tag != '' && !contains(inputs.tag, '-')
+diff --git a/.github/workflows/release-linux.yml b/.github/workflows/release-linux.yml
+index 772da32..fcfaf2b 100644
+--- a/.github/workflows/release-linux.yml
++++ b/.github/workflows/release-linux.yml
+@@ -79,7 +79,10 @@ jobs:
+     with:
+       publier: true
+       seulement-si-absent: true
+-    secrets: inherit
++      tag: ${{ inputs.tag }}
++      sans_tests: ${{ inputs.sans_tests == true }}
++    secrets:
++      AJP_RELEASE_TOKEN: ${{ secrets.AJP_RELEASE_TOKEN }}
+ 
+   package:
+     name: Lecteur Linux (x64)
+@@ -116,16 +119,28 @@ jobs:
+         if: env.KIRARI_TAG != ''
+         env:
+           GH_TOKEN: ${{ github.token }}
++          FP: ${{ needs.tensorrt.outputs.fingerprint }}
++          BUNDLE_REQUIRED: ${{ needs.tensorrt.outputs.bundle-required }}
++          BUNDLE_INDEX_SHA: ${{ needs.tensorrt.outputs.index-sha256 }}
+         run: |
+-          fp="$(tools/release/trt-fingerprint.sh)"
+-          if gh release download "trt-$fp" -R "$KIRARI_RELEASE_REPO" -p engines-nvidia.lock -D "$RUNNER_TEMP" \
++          [[ "$FP" =~ ^[0-9a-f]{12}$ ]] || { echo "::error::empreinte du job TensorRT absente"; exit 1; }
++          if [ "$BUNDLE_REQUIRED" = 1 ]; then
++            [[ "$BUNDLE_INDEX_SHA" =~ ^[0-9a-f]{64}$ ]] || { echo "::error::index vérifié du bundle absent"; exit 1; }
++            gh release download "trt-$FP" -R "$KIRARI_RELEASE_REPO" -p engines-nvidia.lock -D "$RUNNER_TEMP"
++            [ "$(sha256sum "$RUNNER_TEMP/engines-nvidia.lock" | cut -d' ' -f1)" = "$BUNDLE_INDEX_SHA" ] \
++              || { echo "::error::index bundle différent de celui du job TensorRT"; exit 1; }
++            python3 tools/release/check-vendor.py --lock-only linux "$RUNNER_TEMP/engines-nvidia.lock"
++            echo "KIRARI_ENGINES_LOCK=$RUNNER_TEMP/engines-nvidia.lock" >>"$GITHUB_ENV"
++          elif [ "$BUNDLE_REQUIRED" != 0 ]; then
++            echo "::error::décision de bundle du job TensorRT absente"; exit 1
++          elif gh release download "trt-$FP" -R "$KIRARI_RELEASE_REPO" -p engines-nvidia.lock -D "$RUNNER_TEMP" \
+              || gh release download "$KIRARI_TAG" -R "$KIRARI_RELEASE_REPO" -p engines-nvidia.lock -D "$RUNNER_TEMP"; then
+             python3 tools/release/check-vendor.py --lock-only linux "$RUNNER_TEMP/engines-nvidia.lock"
+             echo "KIRARI_ENGINES_LOCK=$RUNNER_TEMP/engines-nvidia.lock" >>"$GITHUB_ENV"
+           elif [[ "$KIRARI_TAG" == *-* ]]; then
+-            echo "::warning::pas de paquet TensorRT Linux pour l'empreinte $fp : préversion publiée sans lui"
++            echo "::warning::pas de paquet TensorRT Linux pour l'empreinte $FP : préversion publiée sans lui"
+           else
+-            echo "::error::pas de paquet TensorRT Linux pour l'empreinte $fp : une release finale en a toujours un (A28-01)"
++            echo "::error::pas de paquet TensorRT Linux pour l'empreinte $FP : une release finale en a toujours un (A28-01)"
+             exit 1
+           fi
+       # Restauration et sauvegarde séparées : les dépendances construites restent en cache même
+diff --git a/.github/workflows/release-rapide.yml b/.github/workflows/release-rapide.yml
+index 903d588..629d531 100644
+--- a/.github/workflows/release-rapide.yml
++++ b/.github/workflows/release-rapide.yml
+@@ -45,6 +45,10 @@ jobs:
+         env:
+           TAG: ${{ inputs.tag }}
+         run: tools/ci/check-version.sh "$TAG"
++      - name: Aucun bundle signé en Release rapide
++        env:
++          TAG: ${{ inputs.tag }}
++        run: python3 tools/release/prebuilt_bundle_input.py resolve --tag "$TAG" --rapid
+       - name: Étiquette
+         env:
+           GH_TOKEN: ${{ github.token }}
+diff --git a/.github/workflows/trt-package.yml b/.github/workflows/trt-package.yml
+index e9550cf..3449abe 100644
+--- a/.github/workflows/trt-package.yml
++++ b/.github/workflows/trt-package.yml
+@@ -16,6 +16,10 @@ on:
+         description: Joindre le paquet à la release trt-<empreinte> si elle ne l'a pas encore
+         type: boolean
+         default: false
++      tag:
++        description: Étiquette lecteur exacte pour un bundle signé facultatif (sinon vide)
++        type: string
++        default: ''
+   workflow_call:
+     inputs:
+       publier:
+@@ -25,11 +29,31 @@ on:
+         description: Ne rien construire si la release trt-<empreinte> a déjà son paquet
+         type: boolean
+         default: true
++      tag:
++        type: string
++        default: ''
++      sans_tests:
++        type: boolean
++        default: false
++    secrets:
++      AJP_RELEASE_TOKEN:
++        required: false
++    outputs:
++      fingerprint:
++        description: Empreinte du paquet réellement choisi
++        value: ${{ jobs.package.outputs.fingerprint }}
++      bundle-required:
++        description: La fiche du tag exige un bundle Linux
++        value: ${{ jobs.package.outputs.bundle-required }}
++      index-sha256:
++        description: SHA-256 de l'index vérifié si un bundle est requis
++        value: ${{ jobs.package.outputs.index-sha256 }}
+ 
+ # Le jeton du dépôt ne sert qu'à lire : les releases (KIRARI_RELEASE_REPO), écrites avec AJP_RELEASE_TOKEN seul
+ # (B51-12).
+ permissions:
+   contents: read
++  actions: read  # artefact approuvé du même dépôt (jamais un dépôt/URL choisi par le bundle)
+ 
+ # Un seul paquet TensorRT Linux à la fois, quelle que soit l'étiquette : deux étiquettes de même empreinte poussées à
+ # peu d'intervalle ne construisent plus chacune « le paquet absent » ; la seconde attend, puis voit le paquet publié
+@@ -47,21 +71,82 @@ jobs:
+   package:
+     runs-on: ubuntu-24.04
+     timeout-minutes: 120
++    outputs:
++      fingerprint: ${{ steps.fingerprint.outputs.fingerprint }}
++      bundle-required: ${{ steps.bundle.outputs.required }}
++      index-sha256: ${{ steps.index-result.outputs.sha256 }}
+     steps:
+       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+         with:
+           persist-credentials: false
+-      - name: Empreinte et paquet publié
++      - id: bundle
++        name: Fiche de plans signés (facultative)
++        env:
++          TARGET_TAG: ${{ inputs.tag }}
++          RAPID: ${{ inputs.sans_tests }}
++        run: |
++          args=(resolve --tag "$TARGET_TAG")
++          if [ "$RAPID" = true ]; then args+=(--rapid); fi
++          python3 tools/release/prebuilt_bundle_input.py "${args[@]}" > "$RUNNER_TEMP/prebuilt-resolved"
++          if grep -qx 'required=1' "$RUNNER_TEMP/prebuilt-resolved"; then
++            [ "$GITHUB_REF" = "refs/tags/$TARGET_TAG" ] \
++              || { echo "::error::bundle : lancer sur l'étiquette lecteur exacte $TARGET_TAG"; exit 1; }
++          else
++            # Aucune fiche : même paquet qu'avant, jamais un bundle implicite du runner.
++            echo 'KIRARI_PREBUILT_BUNDLE_DIR=' >> "$GITHUB_ENV"
++            echo 'KIRARI_PREBUILT_TARGET_TAG=' >> "$GITHUB_ENV"
++          fi
++          cat "$RUNNER_TEMP/prebuilt-resolved" >> "$GITHUB_OUTPUT"
++      - name: Artefact de plans approuvé
++        if: steps.bundle.outputs.required == '1'
++        env:
++          GH_TOKEN: ${{ github.token }}
++          ARTIFACT_ID: ${{ steps.bundle.outputs.artifact_id }}
++          TARGET_TAG: ${{ steps.bundle.outputs.tag }}
++          DESCRIPTOR_SHA: ${{ steps.bundle.outputs.descriptor_sha256 }}
++        run: |
++          set -euo pipefail
++          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$ARTIFACT_ID" > "$RUNNER_TEMP/prebuilt-metadata.json"
++          # Aucune extraction automatique de chemin ZIP ; réception bornée et authentification locale.
++          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$ARTIFACT_ID/zip" \
++            | python3 tools/release/prebuilt_bundle_input.py prepare --tag "$TARGET_TAG" \
++                --descriptor-sha "$DESCRIPTOR_SHA" \
++                --metadata "$RUNNER_TEMP/prebuilt-metadata.json" --out "$RUNNER_TEMP/prebuilt-bundle"
++          echo "KIRARI_PREBUILT_BUNDLE_DIR=$RUNNER_TEMP/prebuilt-bundle" >> "$GITHUB_ENV"
++          echo "KIRARI_PREBUILT_TARGET_TAG=$TARGET_TAG" >> "$GITHUB_ENV"
++      - id: fingerprint
++        name: Empreinte et paquet publié
+         env:
+           GH_TOKEN: ${{ github.token }}
+           ONLY_IF_MISSING: ${{ inputs.seulement-si-absent }}
++          BUNDLE_REQUIRED: ${{ steps.bundle.outputs.required }}
++          TARGET_TAG: ${{ steps.bundle.outputs.tag }}
++          MANIFEST_SHA: ${{ steps.bundle.outputs.manifest_sha256 }}
++          SIGNATURE_SHA: ${{ steps.bundle.outputs.signature_sha256 }}
++          DESCRIPTOR_SHA: ${{ steps.bundle.outputs.descriptor_sha256 }}
+         run: |
+           source tools/release/versions.env
+-          fp="$(tools/release/trt-fingerprint.sh)"
++          args=()
++          if [ "$BUNDLE_REQUIRED" = 1 ]; then
++            args+=(--bundle-tag "$TARGET_TAG" --bundle-manifest-sha "$MANIFEST_SHA" --bundle-signature-sha "$SIGNATURE_SHA")
++          fi
++          fp="$(tools/release/trt-fingerprint.sh "${args[@]}")"
++          echo "fingerprint=$fp" >>"$GITHUB_OUTPUT"
+           echo "FP=$fp" >>"$GITHUB_ENV"
+           echo "KIRARI_RELEASE_REPO=$KIRARI_RELEASE_REPO" >>"$GITHUB_ENV"
+           if gh release view "trt-$fp" -R "$KIRARI_RELEASE_REPO" --json assets -q '.assets[].name' 2>/dev/null \
+              | grep -qx engines-nvidia.lock; then
++            if [ "$BUNDLE_REQUIRED" = 1 ]; then
++              mkdir "$RUNNER_TEMP/prebuilt-published"
++              gh release download "trt-$fp" -R "$KIRARI_RELEASE_REPO" -D "$RUNNER_TEMP/prebuilt-published" \
++                -p engines-nvidia.lock -p kirari-engine-tensorrt-linux-x64.tar.gz
++              index_sha="$(python3 tools/release/prebuilt_bundle_input.py verify-archive --tag "$TARGET_TAG" \
++                --descriptor-sha "$DESCRIPTOR_SHA" \
++                --fingerprint "$fp" --repository "$KIRARI_RELEASE_REPO" \
++                --archive "$RUNNER_TEMP/prebuilt-published/kirari-engine-tensorrt-linux-x64.tar.gz" \
++                --lock "$RUNNER_TEMP/prebuilt-published/engines-nvidia.lock")"
++              echo "BUNDLE_PUBLISHED_INDEX_SHA=$index_sha" >> "$GITHUB_ENV"
++            fi
+             echo "PUBLISHED=1" >>"$GITHUB_ENV"
+             echo "paquet TensorRT Linux de l'empreinte $fp déjà publié (trt-$fp)" | tee -a "$GITHUB_STEP_SUMMARY"
+             [ "$ONLY_IF_MISSING" = true ] && echo "SKIP=1" >>"$GITHUB_ENV"
+@@ -100,6 +185,8 @@ jobs:
+           KIRARI_BUILD_TESTS: "OFF"  # les tests TensorRT relèvent de la CI, le paquet ne livre que le module
+           KIRARI_WITHOUT_MODELS: "1"
+           KIRARI_PACKAGE_NVIDIA: "1"
++          BUNDLE_REQUIRED: ${{ steps.bundle.outputs.required }}
++          DESCRIPTOR_SHA: ${{ steps.bundle.outputs.descriptor_sha256 }}
+         run: |
+           export LD_LIBRARY_PATH="$KIRARI_TENSORRT_ROOT/lib:${LD_LIBRARY_PATH:-}"
+           # Les liens de l'index nomment la release fixe de l'empreinte, celle que lit Release Linux.
+@@ -108,7 +195,14 @@ jobs:
+           # Le constructeur doit être dans le verrou livré, pas dans l'archive.
+           # Et rien d'autre : ni fichier de NVIDIA, ni bibliothèque copiée par une dépendance (liste blanche, B51-10).
+           tar -tzf "$archive" >>"$GITHUB_STEP_SUMMARY"
+-          tools/release/check-engine-archive.sh "$archive" "$RUNNER_TEMP/out/engines.lock"
++          if [ "$BUNDLE_REQUIRED" = 1 ]; then
++            python3 tools/release/prebuilt_bundle_input.py verify-archive --tag "$KIRARI_PREBUILT_TARGET_TAG" \
++              --descriptor-sha "$DESCRIPTOR_SHA" \
++              --fingerprint "$FP" --repository "$KIRARI_RELEASE_REPO" --archive "$archive" \
++              --lock "$RUNNER_TEMP/out/engines.lock" >/dev/null
++          else
++            tools/release/check-engine-archive.sh "$archive" "$RUNNER_TEMP/out/engines.lock"
++          fi
+           sha="$(sha256sum "$archive" | cut -d' ' -f1)"
+           { echo; echo "empreinte des entrées : $FP ; archive : $sha"; } | tee -a "$GITHUB_STEP_SUMMARY"
+           echo "SHA=$sha" >>"$GITHUB_ENV"
+@@ -121,6 +215,18 @@ jobs:
+           published="$(grep -A4 'id = "tensorrt"' "$RUNNER_TEMP/rel/engines-nvidia.lock" | sed -n 's/^sha256 = "\(.*\)"/\1/p' | head -1)"
+           echo "publiée : $published ; CI : $SHA" | tee -a "$GITHUB_STEP_SUMMARY"
+           [ "$published" = "$SHA" ] || echo "::warning::archive différente de la release trt-$FP (construction non reproductible, ou autre trtexec)"
++      - name: Index du bundle avant publication
++        if: steps.bundle.outputs.required == '1' && env.SKIP != '1' && inputs.publier && env.PUBLISHED != '1'
++        env:
++          DESCRIPTOR_SHA: ${{ steps.bundle.outputs.descriptor_sha256 }}
++        run: |
++          # Contrôle seulement : aucun jeton d'écriture, ni clé privée de signature.
++          tools/release/attach-nvidia-linux.sh "$RUNNER_TEMP/out" "trt-$FP"
++          python3 tools/release/prebuilt_bundle_input.py verify-archive --tag "$KIRARI_PREBUILT_TARGET_TAG" \
++            --descriptor-sha "$DESCRIPTOR_SHA" \
++            --fingerprint "$FP" --repository "$KIRARI_RELEASE_REPO" \
++            --archive "$RUNNER_TEMP/out/kirari-engine-tensorrt-linux-x64.tar.gz" \
++            --lock "$RUNNER_TEMP/out/engines-nvidia.lock" > "$RUNNER_TEMP/prebuilt-index-sha"
+       - name: Publication dans trt-${{ env.FP }}
+         if: env.SKIP != '1' && inputs.publier && env.PUBLISHED != '1'
+         env:
+@@ -128,6 +234,23 @@ jobs:
+         run: |
+           [ -n "$GH_TOKEN" ] || { echo "::error::secret AJP_RELEASE_TOKEN absent : pas de publication dans $KIRARI_RELEASE_REPO"; exit 1; }
+           tools/release/attach-nvidia-linux.sh "$RUNNER_TEMP/out" "trt-$FP" --publish | tee -a "$GITHUB_STEP_SUMMARY"
++      - id: index-result
++        name: Empreinte de l'index consommé par Release Linux
++        if: steps.bundle.outputs.required == '1'
++        env:
++          PUBLISH: ${{ inputs.publier }}
++        run: |
++          if [ "${PUBLISHED:-}" = 1 ]; then
++            index_sha="$BUNDLE_PUBLISHED_INDEX_SHA"
++          elif [ "$PUBLISH" = true ]; then
++            index_sha="$(sha256sum "$RUNNER_TEMP/out/engines-nvidia.lock" | cut -d' ' -f1)"
++            [ "$index_sha" = "$(cat "$RUNNER_TEMP/prebuilt-index-sha")" ] \
++              || { echo "::error::index bundle modifié après contrôle"; exit 1; }
++          else
++            exit 0  # artefact local uniquement, sans publication
++          fi
++          [[ "$index_sha" =~ ^[0-9a-f]{64}$ ]]
++          echo "sha256=$index_sha" >> "$GITHUB_OUTPUT"
+       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+         if: env.SKIP != '1'
+         continue-on-error: true
+diff --git a/docs/plans-tensorrt-preconstruits.md b/docs/plans-tensorrt-preconstruits.md
+index 7e40ca8..db0d44f 100644
+--- a/docs/plans-tensorrt-preconstruits.md
++++ b/docs/plans-tensorrt-preconstruits.md
+@@ -95,7 +95,42 @@ cette étiquette et toute valeur explicite différente est refusée à l'empaque
+ des archives vérifient la signature Ed25519 sur les octets originaux du manifeste avec la clé publique
+ active compilée du lecteur (OpenSSL seulement si le paquet contient des plans), et son tag exact ; le
+ lecteur vérifie de nouveau la confiance et la révocation lors de l'import. Une archive avec plans sans
+-tag lecteur explicite au contrôle est refusée. Ce chemin manuel ne sélectionne pas de bundle dans les
+-workflows ni ne change leur empreinte automatiquement.
++tag lecteur explicite au contrôle est refusée.
++
++### Livraison Linux optionnelle par fiche du tag
++
++Sans fiche, le workflow garde le paquet TensorRT ordinaire et son algorithme d'empreinte existant.
++Une fiche `tools/release/prebuilt/linux-v<version>[-rc.N].toml` dans le commit du tag exige le bundle
++et interdit toute Release rapide (même avant la pose d'une nouvelle étiquette). Elle n'est à créer
++qu'après autorisation de redistribution et qualification du plan **et des octets du module empaqueté**.
++Le workflow complet doit alors être lancé sur l'étiquette exacte, pas depuis une branche.
++
++Champs obligatoires de la fiche (pas d'URL ni de clé privée ; les valeurs sont celles de l'artefact approuvé) :
++
++| Champ | Valeur |
++| --- | --- |
++| `version` | Entier `1`. |
++| `tag` | Étiquette lecteur exacte. |
++| `run_id`, `artifact_id` | Identifiants numériques du run et de l'artefact Actions du **même dépôt**. |
++| `artifact_size`, `artifact_sha256` | Taille en octets et SHA-256 du ZIP exact téléchargé de l'artefact. |
++| `manifest_sha256`, `signature_sha256` | SHA-256 des octets exacts de `plans.toml` et `plans.toml.sig`. |
++| `module_sha256` | SHA-256 du `kirari_backend_tensorrt.so` effectivement qualifié dans l'archive. |
++
++L'artefact Actions ZIP contient à sa racine uniquement le manifeste, sa signature existante et les plans
++nommés par lui (pas de dossier enveloppe, liens ou autres fichiers). Le workflow n'obtient qu'un jeton
++de lecture pour l'artefact, vérifie identité/run/expiration, taille et SHA du ZIP, puis vérifie le tag,
++la signature Ed25519, les SHA et le module du paquet. Pour cette petite livraison optionnelle, le ZIP
++et la somme des plans extraits sont chacun bornés à moins de 2 Gio. Un artefact absent, expiré ou différent
++arrête la release, sans substitution ni retour au paquet ordinaire. Les artefacts d'un dépôt public
++peuvent être accessibles : ne jamais en déposer avant accord de redistribution. Aucun workflow ne signe
++automatiquement ces plans ; celui qui prépare l'artefact le fait séparément, avec autorisation du propriétaire.
++
++La release `trt-*` avec bundle a une empreinte liée au tag et aux SHA du manifeste/signature ; elle ne se
++réécrit pas, même si un ancien upload a laissé une archive sans index (intervention contrôlée nécessaire).
++La fiche est elle-même réauthentifiée par son SHA initial après construction. Le paquet déjà publié est
++revalidé octet par octet avant réemploi (y compris SHA du module et
++index). Release Linux utilise l'empreinte et le SHA de l'index renvoyés par ce même job, sans repli vers
++un ancien index si la fiche exige des plans. Windows conserve le paquet sans bundle automatique.
++
+ Le constructeur reste disponible par téléchargement direct NVIDIA ; `--trt-cache-only` sert
+ à qualifier son absence ou son interdiction. Les commandes des bancs ne font pas partie de la release.
+diff --git a/tools/ci/check-release-scripts.sh b/tools/ci/check-release-scripts.sh
+index a8255f9..e9ca4ff 100755
+--- a/tools/ci/check-release-scripts.sh
++++ b/tools/ci/check-release-scripts.sh
+@@ -45,6 +45,7 @@ expect 1 "l'index signé ne peut substituer le constructeur" "constructeur trtex
+ expect 0 "surveillance des roues de NVIDIA (essai)" "" python3 -I "$R/check-vendor.py" --selftest
+ expect 0 "plages HTTP et constructeurs NVIDIA (essais)" "" python3 "$R/test_vendor_builder.py"
+ expect 0 "plans préconstruits : étiquette lecteur et signature" "" python3 "$R/test_prebuilt_bundle.py"
++expect 0 "bundle Linux : fiche, artefact et paquet immuables" "" python3 "$R/test_prebuilt_bundle_input.py"
+ expect 0 "inventaire des modèles et backends de production" "" python3 "$R/test-production-package.py"
+ 
+ # B51-10 : liste blanche des archives de moteur.
+diff --git a/tools/release/attach-nvidia-linux.sh b/tools/release/attach-nvidia-linux.sh
+index 0fa2141..eed3875 100755
+--- a/tools/release/attach-nvidia-linux.sh
++++ b/tools/release/attach-nvidia-linux.sh
+@@ -95,8 +95,14 @@ case "$tag" in
+ esac
+ if [ ${#clobber[@]} -eq 0 ]; then
+   # trt-* : l'archive d'abord, le lock en dernier. Le lock (absent, vérifié plus haut) est ce qui dit « publié » :
+-  # un envoi interrompu laisse une archive orpheline, que la reprise remplace, jamais un lock sans archive (C51-11).
+-  gh release upload "$tag" -R "$repo" --clobber "$archive"
++  # un envoi interrompu laisse une archive orpheline, que la reprise ordinaire remplace, jamais un lock sans archive (C51-11).
++  if [ -n "$prebuilt_target" ]; then
++    # Le paquet de plans qualifiés est immuable même sans index : refuser un éventuel orphelin,
++    # ne jamais réécrire des octets qualifiés (y compris si la consultation distante avait échoué).
++    gh release upload "$tag" -R "$repo" "$archive"
++  else
++    gh release upload "$tag" -R "$repo" --clobber "$archive"
++  fi
+   gh release upload "$tag" -R "$repo" "$out"
+ else
+   gh release upload "$tag" -R "$repo" "${clobber[@]}" "$archive" "$out"
+diff --git a/tools/release/prebuilt_bundle_input.py b/tools/release/prebuilt_bundle_input.py
+new file mode 100644
+index 0000000..c2efae7
+--- /dev/null
++++ b/tools/release/prebuilt_bundle_input.py
+@@ -0,0 +1,242 @@
++"""Préparation hors réseau d'un artefact Actions de plans Linux, épinglé par le commit du tag."""
++
++import argparse
++import hashlib
++import json
++from pathlib import Path
++import re
++import stat
++import subprocess
++import sys
++import tarfile
++import tempfile
++import tomllib
++import zipfile
++
++from make_prebuilt_bundle import (MAX_MANIFEST, SHA256, TAG, checked_manifest, new_output, read_small, real_kind)
++
++
++HERE = Path(__file__).resolve().parent
++MAX_BUNDLE_BYTES = 2 << 30  # petit bundle facultatif ; plafonne téléchargement ET extraction
++FIELDS = {"version", "tag", "run_id", "artifact_id", "artifact_size", "artifact_sha256",
++          "manifest_sha256", "signature_sha256", "module_sha256"}
++MODULE = "kirari_backend_tensorrt.so"
++ARCHIVE = "kirari-engine-tensorrt-linux-x64.tar.gz"
++
++
++def digest(path):
++    with path.open("rb") as stream:
++        return hashlib.file_digest(stream, "sha256").hexdigest()
++
++
++def descriptor(tag):
++    if not tag:
++        return None
++    if not TAG.fullmatch(tag):
++        raise ValueError("étiquette cible du lecteur invalide")
++    directory = HERE / "prebuilt"
++    if directory.exists() or directory.is_symlink():
++        real_kind(directory, directory=True)
++    path = directory / f"linux-{tag}.toml"
++    if not path.exists() and not path.is_symlink():
++        return None
++    raw = read_small(path, 4096)
++    data = tomllib.loads(raw.decode("utf-8"))
++    if (set(data) != FIELDS or type(data["version"]) is not int or data["version"] != 1 or data["tag"] != tag
++            or any(type(data[key]) is not int or not 0 < data[key] < (1 << 63) for key in ("run_id", "artifact_id"))
++            or type(data["artifact_size"]) is not int or not 0 < data["artifact_size"] < MAX_BUNDLE_BYTES
++            or any(not isinstance(data[key], str) or not SHA256.fullmatch(data[key])
++                   for key in ("artifact_sha256", "manifest_sha256", "signature_sha256", "module_sha256"))):
++        raise ValueError("fiche d'artefact Linux invalide")
++    data["descriptor_sha256"] = hashlib.sha256(raw).hexdigest()
++    return data
++
++
++def required_descriptor(tag, expected_sha):
++    data = descriptor(tag)
++    if data is None:
++        raise ValueError("fiche canonique des plans Linux absente")
++    if not SHA256.fullmatch(expected_sha) or data["descriptor_sha256"] != expected_sha:
++        raise ValueError("fiche modifiée depuis sa résolution initiale")
++    return data
++
++
++def resolve(args):
++    data = descriptor(args.tag)
++    if data is None:
++        print("required=0")
++        return
++    if args.rapid:
++        raise ValueError("bundle de plans signé : Release rapide interdite")
++    print("required=1")
++    for key, value in data.items():
++        if key != "version":
++            print(f"{key}={value}")
++
++
++def check_metadata(path, expected):
++    data = json.loads(read_small(path, MAX_MANIFEST))
++    if (not isinstance(data, dict) or type(data.get("id")) is not int or data["id"] != expected["artifact_id"]
++            or not isinstance(data.get("workflow_run"), dict) or type(data["workflow_run"].get("id")) is not int
++            or data["workflow_run"]["id"] != expected["run_id"] or data.get("expired") is not False
++            or type(data.get("size_in_bytes")) is not int or data["size_in_bytes"] != expected["artifact_size"]
++            or data.get("digest") not in (None, "sha256:" + expected["artifact_sha256"])):
++        raise ValueError("métadonnées de l'artefact différentes de la fiche approuvée")
++
++
++def receive_zip(stream, path, expected):
++    remaining = expected["artifact_size"]
++    sha = hashlib.sha256()
++    with path.open("xb") as output:
++        while chunk := stream.read(min(1 << 20, remaining + 1)):
++            remaining -= len(chunk)
++            if remaining < 0:
++                raise ValueError("artefact plus grand que la taille épinglée")
++            sha.update(chunk)
++            output.write(chunk)
++    if remaining or sha.hexdigest() != expected["artifact_sha256"]:
++        raise ValueError("taille ou SHA-256 de l'artefact différent de la fiche")
++
++
++def zip_members(zipped):
++    members = {}
++    for member in zipped.infolist():
++        name = member.filename
++        mode = stat.S_IFMT(member.external_attr >> 16)
++        if (name != member.orig_filename or name in members or member.is_dir() or member.external_attr & 0x10
++                or mode not in (0, stat.S_IFREG) or member.flag_bits & 1
++                or member.compress_type not in (zipfile.ZIP_STORED, zipfile.ZIP_DEFLATED)):
++            raise ValueError("membre ZIP dupliqué, chiffré ou non régulier")
++        members[name] = member
++    return members
++
++
++def zip_small(zipped, members, name, limit):
++    member = members.get(name)
++    if member is None or not 0 < member.file_size <= limit:
++        raise ValueError(f"taille ZIP hors domaine : {name}")
++    with zipped.open(member) as stream:
++        data = stream.read(limit + 1)
++    if len(data) != member.file_size:
++        raise ValueError(f"taille ZIP réelle différente : {name}")
++    return data
++
++
++def unpack_zip(path, destination, expected):
++    with zipfile.ZipFile(path) as zipped:
++        members = zip_members(zipped)
++        text = zip_small(zipped, members, "plans.toml", MAX_MANIFEST)
++        signature = zip_small(zipped, members, "plans.toml.sig", 512)
++        if (hashlib.sha256(text).hexdigest() != expected["manifest_sha256"] or
++                hashlib.sha256(signature).hexdigest() != expected["signature_sha256"]):
++            raise ValueError("manifeste ou signature différents de la fiche approuvée")
++        entries = checked_manifest(text, signature, expected["tag"])
++        if set(members) != {"plans.toml", "plans.toml.sig", *entries}:
++            raise ValueError("membres ZIP différents du manifeste signé")
++        if sum(size for size, _ in entries.values()) >= MAX_BUNDLE_BYTES:
++            raise ValueError("plans trop grands pour le bundle facultatif")
++        with new_output(destination) as output:
++            for name, (size, wanted) in entries.items():
++                member = members[name]
++                if member.file_size != size:
++                    raise ValueError(f"taille ZIP différente du plan signé : {name}")
++                sha = hashlib.sha256()
++                total = 0
++                with zipped.open(member) as src, (output / name).open("xb") as dst:
++                    while chunk := src.read(1 << 20):
++                        total += len(chunk)
++                        if total > size:
++                            raise ValueError(f"plan ZIP trop grand : {name}")
++                        sha.update(chunk)
++                        dst.write(chunk)
++                if total != size or sha.hexdigest() != wanted:
++                    raise ValueError(f"plan ZIP différent du manifeste signé : {name}")
++            (output / "plans.toml").write_bytes(text)
++            (output / "plans.toml.sig").write_bytes(signature)
++
++
++def prepare(args):
++    expected = required_descriptor(args.tag, args.descriptor_sha)
++    check_metadata(args.metadata, expected)
++    real_kind(args.out.parent, directory=True)
++    with tempfile.TemporaryDirectory(prefix="kirari-prebuilt-artifact-", dir=args.out.parent) as temp:
++        path = Path(temp) / "artifact.zip"
++        receive_zip(sys.stdin.buffer, path, expected)
++        unpack_zip(path, args.out, expected)
++
++
++def run_checker(command):
++    result = subprocess.run([sys.executable, str(HERE / command[0]), *command[1:]], capture_output=True, text=True)
++    if result.returncode:
++        raise ValueError(result.stderr.strip() or f"{command[0]} a refusé l'archive")
++
++
++def check_package_lock(path, archive, repo, fingerprint):
++    lock = read_small(path, MAX_MANIFEST)
++    engines = tomllib.loads(lock.decode("utf-8")).get("engine", [])
++    if not isinstance(engines, list) or any(not isinstance(item, dict) for item in engines):
++        raise ValueError("index du paquet invalide")
++    matches = [item for item in engines if item.get("id") == "tensorrt" and item.get("platform") == "linux"]
++    wanted = f"https://github.com/{repo}/releases/download/trt-{fingerprint}/{ARCHIVE}"
++    size = real_kind(archive).st_size
++    if (len(matches) != 1 or matches[0].get("url") != wanted or type(matches[0].get("size")) is not int
++            or matches[0]["size"] != size or matches[0].get("sha256") != digest(archive)):
++        raise ValueError("archive ou adresse différente de l'index du paquet TensorRT")
++    run_checker(["check-vendor.py", "--release-lock", repo, str(path)])
++    return hashlib.sha256(lock).hexdigest()
++
++
++def check_module(path, expected_sha):
++    hashes = []
++    with tarfile.open(path, "r|gz") as tar:
++        for member in tar:
++            if member.name.removeprefix("./").rstrip("/") == MODULE:
++                if not member.isfile():
++                    raise ValueError("module TensorRT non régulier")
++                hashes.append(hashlib.file_digest(tar.extractfile(member), "sha256").hexdigest())
++    if hashes != [expected_sha]:
++        raise ValueError("octets du module TensorRT différents du module qualifié")
++
++
++def verify_archive(args):
++    expected = required_descriptor(args.tag, args.descriptor_sha)
++    if not re.fullmatch(r"[0-9a-f]{12}", args.fingerprint) or not re.fullmatch(r"[\w.-]+/[\w.-]+", args.repository, re.ASCII):
++        raise ValueError("empreinte ou dépôt de publication invalide")
++    lock_sha = check_package_lock(args.lock, args.archive, args.repository, args.fingerprint)
++    run_checker(["check-engine-archive.py", str(args.archive), str(args.lock), "--tag", args.tag,
++                 "--manifest-sha", expected["manifest_sha256"], "--signature-sha", expected["signature_sha256"]])
++    check_module(args.archive, expected["module_sha256"])
++    print(lock_sha)
++
++
++def main():
++    parser = argparse.ArgumentParser(description=__doc__)
++    commands = parser.add_subparsers(required=True)
++    lookup = commands.add_parser("resolve")
++    lookup.add_argument("--rapid", action="store_true")
++    lookup.set_defaults(action=resolve)
++    extract = commands.add_parser("prepare", help="lit le ZIP Actions sur stdin, borné par la fiche")
++    extract.add_argument("--metadata", type=Path, required=True)
++    extract.add_argument("--out", type=Path, required=True)
++    extract.set_defaults(action=prepare)
++    verify = commands.add_parser("verify-archive", help="vérifie paquet, index, manifeste et module qualifié")
++    verify.add_argument("--archive", type=Path, required=True)
++    verify.add_argument("--lock", type=Path, required=True)
++    verify.add_argument("--repository", required=True)
++    verify.add_argument("--fingerprint", required=True)
++    verify.set_defaults(action=verify_archive)
++    for command in (lookup, extract, verify):
++        command.add_argument("--tag", required=True)
++    for command in (extract, verify):
++        command.add_argument("--descriptor-sha", required=True, help="SHA-256 de la fiche résolue avant construction")
++    args = parser.parse_args()
++    try:
++        args.action(args)
++    except (OSError, ValueError, TypeError, tarfile.TarError, zipfile.BadZipFile) as error:
++        print(f"bundle Linux : {error}", file=sys.stderr)
++        return 1
++    return 0
++
++
++if __name__ == "__main__":
++    sys.exit(main())
+diff --git a/tools/release/test_prebuilt_bundle_input.py b/tools/release/test_prebuilt_bundle_input.py
+new file mode 100644
+index 0000000..1a3a54c
+--- /dev/null
++++ b/tools/release/test_prebuilt_bundle_input.py
+@@ -0,0 +1,356 @@
++"""Entrée d'un bundle Actions : fixtures locales, aucun réseau ni clé de production."""
++
++import hashlib
++import io
++import json
++import os
++from pathlib import Path
++import shutil
++import subprocess
++import sys
++import tarfile
++import tempfile
++import textwrap
++import unittest
++import zipfile
++
++
++HERE = Path(__file__).resolve().parent
++TAG = "v1.2.3-rc.1"
++FP = "0123456789ab"
++REPO = "o/r"
++PLAN = "kirari-prebuilt-v1-" + "a" * 64 + ".engine"
++MODULE = "kirari_backend_tensorrt.so"
++MODULE_BYTES = b"module qualifie"
++PLAN_BYTES = b"plan qualifie"
++
++
++def sha(data):
++    return hashlib.sha256(data).hexdigest()
++
++
++class BundleInputTests(unittest.TestCase):
++    def setUp(self):
++        temp = tempfile.TemporaryDirectory()
++        self.addCleanup(temp.cleanup)
++        self.root = Path(temp.name)
++        self.release = self.root / "tree/tools/release"
++        self.release.mkdir(parents=True)
++        for name in ("prebuilt_bundle_input.py", "make_prebuilt_bundle.py", "check-engine-archive.py",
++                     "check-engine-archive.sh", "attach-nvidia-linux.sh", "check-vendor.py", "vendor_range.py",
++                     "versions.env", "trt-fingerprint.sh"):
++            if (HERE / name).is_file():
++                shutil.copy2(HERE / name, self.release / name)
++        shutil.copytree(HERE / "nvidia-vendor", self.release / "nvidia-vendor")
++        key = self.root / "fixture.pem"
++        subprocess.run(["openssl", "genpkey", "-algorithm", "ED25519", "-out", str(key)], check=True,
++                       capture_output=True)
++        public = subprocess.check_output(["openssl", "pkey", "-in", str(key), "-pubout", "-outform", "DER"])[-32:].hex()
++        cmake = self.root / "tree/src/app/CMakeLists.txt"
++        cmake.parent.mkdir(parents=True)
++        cmake.write_text(f'set(KIRARI_UPDATE_PUBKEY "{public}" CACHE STRING "Fixture")\n')
++        self.manifest = (f'version = 1\ntag = "{TAG}"\n[[plan]]\nname = "{PLAN}"\nsize = {len(PLAN_BYTES)}\n'
++                         f'sha256 = "{sha(PLAN_BYTES)}"\n').encode()
++        manifest = self.root / "plans.toml"
++        manifest.write_bytes(self.manifest)
++        self.signature = subprocess.check_output(["openssl", "pkeyutl", "-sign", "-rawin", "-inkey", str(key),
++                                                  "-in", str(manifest)]).hex().encode() + b"\n"
++        self.members = [("plans.toml", self.manifest), ("plans.toml.sig", self.signature), (PLAN, PLAN_BYTES)]
++        self.descriptor = self.release / f"prebuilt/linux-{TAG}.toml"
++        self.metadata = self.root / "metadata.json"
++        self.output = self.root / "prepared"
++
++    def workflow_fixture(self):
++        tree = self.release.parent.parent
++        (tree / "CMakeLists.txt").write_text("  VERSION 1.2.3\n")
++        versions = self.release / "versions.env"
++        versions.write_text("\n".join(f"KIRARI_RELEASE_REPO={REPO}" if line.startswith("KIRARI_RELEASE_REPO=") else line
++                                      for line in versions.read_text().splitlines()) + "\n")
++        subprocess.run(["git", "init", "-q", str(tree)], check=True)
++        subprocess.run(["git", "-C", str(tree), "add", "."], check=True)
++        command = self.root / "bin/gh"
++        command.parent.mkdir()
++        command.write_text(textwrap.dedent('''\
++            #!/usr/bin/env python3
++            import os, pathlib, shutil, sys
++            args = sys.argv[1:]
++            with open(os.environ['GH_CALLS'], 'a') as log:
++                log.write(' '.join(args) + '\\n')
++            if args[0] == 'api':
++                name = 'GH_ZIP' if args[1].endswith('/zip') else 'GH_METADATA'
++                sys.stdout.buffer.write(pathlib.Path(os.environ[name]).read_bytes())
++            elif args[:2] == ['release', 'view']:
++                if os.environ.get('GH_PUBLISHED') != '1': sys.exit(1)
++                print('engines-nvidia.lock')
++            elif args[:2] == ['release', 'download']:
++                if '-O' in args: sys.exit(1)  # pas d'index antérieur à cette publication de fixture
++                if args[2].startswith('trt-') and os.environ.get('GH_MISSING_FIXED') == '1': sys.exit(1)
++                out = pathlib.Path(args[args.index('-D') + 1])
++                for i, arg in enumerate(args):
++                    if arg == '-p':
++                        name = args[i + 1]
++                        source = os.environ['GH_LOCK'] if name == 'engines-nvidia.lock' else os.environ['GH_ARCHIVE']
++                        shutil.copyfile(source, out / name)
++            elif args[:2] in (['release', 'create'], ['release', 'upload']):
++                pass  # preuve locale uniquement
++            else:
++                sys.exit(99)
++            '''))
++        command.chmod(0o755)
++        self.calls = self.root / "gh-calls"
++
++    def workflow_env(self, name, **extra):
++        runner = self.root / name
++        runner.mkdir()
++        return {"PATH": str(self.root / "bin") + os.pathsep + os.environ["PATH"], "HOME": str(self.root),
++                "GITHUB_ENV": str(runner / "env"), "GITHUB_OUTPUT": str(runner / "output"),
++                "GITHUB_STEP_SUMMARY": str(runner / "summary"), "RUNNER_TEMP": str(runner),
++                "GITHUB_REF": "refs/tags/" + TAG, "GITHUB_REPOSITORY": REPO, "GH_TOKEN": "fixture",
++                "GH_CALLS": str(self.calls), "KIRARI_RELEASE_REPO": REPO, "KIRARI_TAG": TAG, **extra}
++
++    def workflow_step(self, workflow, step, env):
++        # Exécute le vrai bloc run YAML, pas une réécriture de sa logique. Les appels gh sont uniquement les fixtures.
++        lines = (HERE.parents[1] / ".github/workflows" / workflow).read_text().splitlines()
++        start = next(i for i, line in enumerate(lines) if line.strip() in (f"name: {step}", f"- name: {step}"))
++        begin = next(i for i in range(start + 1, len(lines)) if lines[i].strip() == "run: |")
++        indent = len(lines[begin]) - len(lines[begin].lstrip())
++        end = next((i for i in range(begin + 1, len(lines)) if lines[i].strip() and
++                    len(lines[i]) - len(lines[i].lstrip()) <= indent), len(lines))
++        script = textwrap.dedent("\n".join(lines[begin + 1:end]))
++        return subprocess.run(["bash", "-e", "-o", "pipefail", "-c", script], cwd=self.release.parent.parent,
++                              env=env, capture_output=True, text=True)
++
++    def workflow_fingerprint(self, bundle=False):
++        cmd = [str(self.release / "trt-fingerprint.sh")]
++        if bundle:
++            cmd += ["--bundle-tag", TAG, "--bundle-manifest-sha", sha(self.manifest),
++                    "--bundle-signature-sha", sha(self.signature)]
++        return subprocess.check_output(cmd, cwd=self.release.parent.parent, text=True).strip()
++
++    def tool(self, *args, data=None):
++        return subprocess.run([sys.executable, str(self.release / "prebuilt_bundle_input.py"), *map(str, args)],
++                              input=data, capture_output=True)
++
++    def artifact(self, members=None, **override):
++        zip_data = io.BytesIO()
++        with zipfile.ZipFile(zip_data, "w", compression=zipfile.ZIP_DEFLATED) as zipped:
++            for name, data in (self.members if members is None else members):
++                zipped.writestr(name, data)
++        data = zip_data.getvalue()
++        descriptor = {"version": 1, "tag": TAG, "run_id": 4321, "artifact_id": 1234,
++                      "artifact_size": len(data), "artifact_sha256": sha(data),
++                      "manifest_sha256": sha(self.manifest), "signature_sha256": sha(self.signature),
++                      "module_sha256": sha(MODULE_BYTES), **override}
++        self.descriptor.parent.mkdir(exist_ok=True)
++        self.descriptor.write_text("".join(f"{k} = {json.dumps(v)}\n" for k, v in descriptor.items()))
++        self.metadata.write_text(json.dumps({"id": 1234, "workflow_run": {"id": 4321}, "expired": False,
++                                             "size_in_bytes": len(data), "digest": "sha256:" + sha(data)}))
++        return data
++
++    def prepare(self, data, descriptor_sha=None):
++        return self.tool("prepare", "--tag", TAG, "--descriptor-sha", descriptor_sha or sha(self.descriptor.read_bytes()),
++                         "--metadata", self.metadata, "--out", self.output, data=data)
++
++    def test_absent_descriptor_is_stock_even_in_rapid_mode(self):
++        for args in (("--tag", TAG), ("--tag", TAG, "--rapid"), ("--tag", "")):
++            result = self.tool("resolve", *args)
++            self.assertEqual(result.returncode, 0, result.stderr)
++            self.assertEqual(result.stdout, b"required=0\n")
++
++    def test_canonical_descriptor_and_rapid_refusal(self):
++        data = self.artifact()
++        result = self.tool("resolve", "--tag", TAG)
++        self.assertEqual(result.returncode, 0, result.stderr)
++        outputs = dict(line.split("=", 1) for line in result.stdout.decode().splitlines())
++        self.assertEqual(outputs, {"required": "1", "tag": TAG, "run_id": "4321", "artifact_id": "1234",
++                                   "artifact_size": str(len(data)), "artifact_sha256": sha(data),
++                                   "manifest_sha256": sha(self.manifest), "signature_sha256": sha(self.signature),
++                                   "module_sha256": sha(MODULE_BYTES), "descriptor_sha256": sha(self.descriptor.read_bytes())})
++        self.assertNotEqual(self.tool("resolve", "--tag", TAG, "--rapid").returncode, 0)
++        self.assertNotEqual(self.tool("resolve", "--tag", "../escape").returncode, 0)
++
++    def test_malformed_descriptor_is_not_stock(self):
++        for bad in ({"artifact_id": True}, {"artifact_sha256": "bogus"}, {"tag": "v1.2.4"},
++                    {"module_sha256": "F" * 64}, {"url": "https://example.invalid/zip"}):
++            self.artifact(**bad)
++            self.assertNotEqual(self.tool("resolve", "--tag", TAG).returncode, 0)
++
++    def test_prepare_exact_artifact(self):
++        data = self.artifact()
++        result = self.prepare(data)
++        self.assertEqual(result.returncode, 0, result.stderr)
++        self.assertEqual({p.name: p.read_bytes() for p in self.output.iterdir()}, dict(self.members))
++
++    def test_descriptor_mutation_between_steps_refused(self):
++        data = self.artifact()
++        original = sha(self.descriptor.read_bytes())
++        self.descriptor.write_bytes(self.descriptor.read_bytes() + b"\n")
++        self.assertNotEqual(self.prepare(data, original).returncode, 0)
++        self.assertFalse(self.output.exists())
++
++    def test_prepare_wrong_run_or_expired_or_digest(self):
++        data = self.artifact()
++        valid = json.loads(self.metadata.read_text())
++        for changes in ({"id": 1235}, {"workflow_run": {"id": 4322}}, {"expired": True},
++                        {"size_in_bytes": 1}, {"digest": "sha256:" + "0" * 64}):
++            self.metadata.write_text(json.dumps({**valid, **changes}))
++            self.assertNotEqual(self.prepare(data).returncode, 0)
++            self.assertFalse(self.output.exists())
++        self.metadata.write_text(json.dumps(valid))
++        self.assertNotEqual(self.prepare(data + b"extra").returncode, 0)
++        self.assertNotEqual(self.prepare(bytes([data[0] ^ 1]) + data[1:]).returncode, 0)
++        self.assertFalse(self.output.exists())
++
++    def test_prepare_refuses_unlisted_member_and_signature(self):
++        for members in (self.members + [("../trtexec", b"vendor")],
++                        self.members + [("trtexec", b"vendor")],
++                        [("plans.toml", self.manifest), ("plans.toml.sig", b"0" * 128), (PLAN, PLAN_BYTES)],
++                        [("plans.toml", self.manifest), ("plans.toml.sig", self.signature), (PLAN, b"wrong bytes")]):
++            data = self.artifact(members, signature_sha256=sha(dict(members)["plans.toml.sig"]))
++            self.assertNotEqual(self.prepare(data).returncode, 0)
++            self.assertFalse(self.output.exists())
++
++    def package(self, module=MODULE_BYTES, members=None, hosting=FP):
++        archive = self.root / "kirari-engine-tensorrt-linux-x64.tar.gz"
++        with tarfile.open(archive, "w:gz") as tar:
++            for name, data in [(MODULE, module), *[(f"prebuilt/{n}", d) for n, d in
++                                                 (self.members if members is None else members)]]:
++                info = tarfile.TarInfo(name)
++                info.size = len(data)
++                tar.addfile(info, io.BytesIO(data))
++        lock = self.root / "engines.lock"
++        version = next(line.split("=", 1)[1] for line in (HERE / "versions.env").read_text().splitlines()
++                       if line.startswith("TENSORRT_LIBS_VERSION="))
++        lock.write_text(f'version = 1\n[[engine]]\nid = "tensorrt"\nplatform = "linux"\nversion = "{version}"\n'
++                        f'url = "https://github.com/{REPO}/releases/download/trt-{hosting}/{archive.name}"\n'
++                        f'sha256 = "{sha(archive.read_bytes())}"\nsize = {archive.stat().st_size}\n'
++                        +(self.release / "nvidia-vendor/tensorrt-linux-x64.lock").read_text())
++        return archive, lock
++
++    def verify(self, archive, lock):
++        return self.tool("verify-archive", "--tag", TAG, "--archive", archive, "--lock", lock,
++                         "--repository", REPO, "--fingerprint", FP, "--descriptor-sha", sha(self.descriptor.read_bytes()))
++
++    def test_reused_archive_exact_module_lock_and_bundle(self):
++        self.artifact()
++        archive, lock = self.package()
++        result = self.verify(archive, lock)
++        self.assertEqual(result.returncode, 0, result.stderr)
++        self.assertEqual(result.stdout.decode().strip(), sha(lock.read_bytes()))
++        for args in ({"module": b"other module"}, {"members": []}, {"hosting": "abcdef012345"}):
++            archive, lock = self.package(**args)
++            self.assertNotEqual(self.verify(archive, lock).returncode, 0)
++        archive, lock = self.package()
++        archive.write_bytes(archive.read_bytes() + b"extra")
++        self.assertNotEqual(self.verify(archive, lock).returncode, 0)
++
++    def test_stock_workflow_fingerprint_and_old_index_fallback(self):
++        self.workflow_fixture()
++        env = self.workflow_env("stock", TARGET_TAG=TAG, RAPID="true", BUNDLE_REQUIRED="0", ONLY_IF_MISSING="true")
++        result = self.workflow_step("trt-package.yml", "Fiche de plans signés (facultative)", env)
++        self.assertEqual(result.returncode, 0, result.stderr)
++        self.assertEqual(Path(env["GITHUB_OUTPUT"]).read_text(), "required=0\n")
++        self.assertIn("KIRARI_PREBUILT_BUNDLE_DIR=\n", Path(env["GITHUB_ENV"]).read_text())
++        self.assertFalse(self.calls.exists())
++        result = self.workflow_step("trt-package.yml", "Empreinte et paquet publié", env)
++        self.assertEqual(result.returncode, 0, result.stderr)
++        fp = self.workflow_fingerprint()
++        self.assertIn(f"fingerprint={fp}\n", Path(env["GITHUB_OUTPUT"]).read_text())
++        archive, lock = self.package(hosting=fp, members=[])
++        fallback = self.workflow_env("stock-index", FP=fp, BUNDLE_REQUIRED="0", BUNDLE_INDEX_SHA="",
++                                     GH_MISSING_FIXED="1", GH_LOCK=str(lock), GH_ARCHIVE=str(archive))
++        result = self.workflow_step("release-linux.yml", "Index TensorRT", fallback)
++        self.assertEqual(result.returncode, 0, result.stderr)
++        self.assertIn(f"release download {TAG} ", self.calls.read_text())
++
++    def test_bundle_workflow_uses_exact_reused_fingerprint_and_index(self):
++        self.workflow_fixture()
++        data = self.artifact()
++        zipped = self.root / "artifact.zip"
++        zipped.write_bytes(data)
++        env = self.workflow_env("bundle", TARGET_TAG=TAG, RAPID="false", ARTIFACT_ID="1234",
++                                GH_ZIP=str(zipped), GH_METADATA=str(self.metadata), BUNDLE_REQUIRED="1",
++                                MANIFEST_SHA=sha(self.manifest), SIGNATURE_SHA=sha(self.signature), ONLY_IF_MISSING="true",
++                                DESCRIPTOR_SHA=sha(self.descriptor.read_bytes()))
++        for step in ("Fiche de plans signés (facultative)", "Artefact de plans approuvé"):
++            result = self.workflow_step("trt-package.yml", step, env)
++            self.assertEqual(result.returncode, 0, result.stderr)
++        self.assertEqual((Path(env["RUNNER_TEMP"]) / "prebuilt-bundle" / PLAN).read_bytes(), PLAN_BYTES)
++        self.assertIn(f"api repos/{REPO}/actions/artifacts/1234\n", self.calls.read_text())
++        self.assertIn(f"api repos/{REPO}/actions/artifacts/1234/zip\n", self.calls.read_text())
++        fp = self.workflow_fingerprint(bundle=True)
++        archive, lock = self.package(hosting=fp)
++        env.update(GH_PUBLISHED="1", GH_LOCK=str(lock), GH_ARCHIVE=str(archive))
++        result = self.workflow_step("trt-package.yml", "Empreinte et paquet publié", env)
++        self.assertEqual(result.returncode, 0, result.stderr)
++        self.assertIn(f"fingerprint={fp}\n", Path(env["GITHUB_OUTPUT"]).read_text())
++        self.assertIn("SKIP=1\n", Path(env["GITHUB_ENV"]).read_text())
++        self.assertIn(f"release download trt-{fp} ", self.calls.read_text())
++        expected = sha(lock.read_bytes())
++        self.assertIn(f"BUNDLE_PUBLISHED_INDEX_SHA={expected}\n", Path(env["GITHUB_ENV"]).read_text())
++        result_env = {**env, "PUBLISHED": "1", "BUNDLE_PUBLISHED_INDEX_SHA": expected, "PUBLISH": "true"}
++        result = self.workflow_step("trt-package.yml", "Empreinte de l'index consommé par Release Linux", result_env)
++        self.assertEqual(result.returncode, 0, result.stderr)
++        self.assertIn(f"sha256={expected}\n", Path(env["GITHUB_OUTPUT"]).read_text())
++        index = self.workflow_env("bundle-index", FP=fp, BUNDLE_REQUIRED="1", BUNDLE_INDEX_SHA=expected,
++                                  GH_LOCK=str(lock), GH_ARCHIVE=str(archive))
++        result = self.workflow_step("release-linux.yml", "Index TensorRT", index)
++        self.assertEqual(result.returncode, 0, result.stderr)
++        self.assertIn("KIRARI_ENGINES_LOCK=", Path(index["GITHUB_ENV"]).read_text())
++        calls_before = self.calls.read_text()
++        missing = self.workflow_env("missing-index", FP=fp, BUNDLE_REQUIRED="1", BUNDLE_INDEX_SHA=expected,
++                                    GH_MISSING_FIXED="1", GH_LOCK=str(lock), GH_ARCHIVE=str(archive))
++        self.assertNotEqual(self.workflow_step("release-linux.yml", "Index TensorRT", missing).returncode, 0)
++        self.assertNotIn(f"release download {TAG} ", self.calls.read_text()[len(calls_before):])
++        wrong = self.workflow_env("wrong-index", FP=fp, BUNDLE_REQUIRED="1", BUNDLE_INDEX_SHA="0" * 64,
++                                  GH_LOCK=str(lock), GH_ARCHIVE=str(archive))
++        self.assertNotEqual(self.workflow_step("release-linux.yml", "Index TensorRT", wrong).returncode, 0)
++
++        # Même fp trouvé en ligne, mais module différent : aucun SKIP et aucune republication.
++        archive, lock = self.package(module=b"module different", hosting=fp)
++        collision = self.workflow_env("collision", TARGET_TAG=TAG, BUNDLE_REQUIRED="1", ONLY_IF_MISSING="true",
++                                      MANIFEST_SHA=sha(self.manifest), SIGNATURE_SHA=sha(self.signature),
++                                      DESCRIPTOR_SHA=sha(self.descriptor.read_bytes()),
++                                      GH_PUBLISHED="1", GH_LOCK=str(lock), GH_ARCHIVE=str(archive))
++        result = self.workflow_step("trt-package.yml", "Empreinte et paquet publié", collision)
++        self.assertNotEqual(result.returncode, 0)
++        self.assertIn("module TensorRT différents du module qualifié", result.stderr)
++        self.assertNotIn("SKIP=1", Path(collision["GITHUB_ENV"]).read_text())
++
++        before = self.calls.read_text()
++        rapid = self.workflow_env("rapid", TARGET_TAG=TAG, RAPID="true")
++        result = self.workflow_step("trt-package.yml", "Fiche de plans signés (facultative)", rapid)
++        self.assertNotEqual(result.returncode, 0)
++        self.assertIn("Release rapide interdite", result.stderr)
++        self.assertEqual(self.calls.read_text(), before)
++        branch = self.workflow_env("wrong-ref", TARGET_TAG=TAG, RAPID="false", GITHUB_REF="refs/heads/main")
++        result = self.workflow_step("trt-package.yml", "Fiche de plans signés (facultative)", branch)
++        self.assertNotEqual(result.returncode, 0)
++        self.assertIn("étiquette lecteur exacte", result.stdout)
++        self.assertEqual(self.calls.read_text(), before)
++
++    def test_bundle_upload_never_clobbers_archive(self):
++        self.workflow_fixture()
++        self.artifact()
++        archive, lock = self.package()
++        env = self.workflow_env("publish-fixture", KIRARI_PREBUILT_TARGET_TAG=TAG)
++        command = [str(self.release / "attach-nvidia-linux.sh"), str(self.root), "trt-" + FP, "--publish"]
++        result = subprocess.run(command, env=env, capture_output=True, text=True)
++        self.assertEqual(result.returncode, 0, result.stderr)
++        uploads = [line for line in self.calls.read_text().splitlines() if line.startswith("release upload ")]
++        self.assertEqual(len(uploads), 2)
++        self.assertFalse(any("--clobber" in line for line in uploads))
++        self.assertEqual(self.verify(archive, self.root / "engines-nvidia.lock").returncode, 0)
++        # La reprise d'un orphelin du paquet ordinaire garde le comportement historique.
++        self.package(members=[])
++        stock = self.workflow_env("publish-stock-fixture", KIRARI_PREBUILT_TARGET_TAG="")
++        result = subprocess.run(command, env=stock, capture_output=True, text=True)
++        self.assertEqual(result.returncode, 0, result.stderr)
++        uploads = [line for line in self.calls.read_text().splitlines() if line.startswith("release upload ")]
++        self.assertEqual(len(uploads), 4)
++        self.assertIn("--clobber", uploads[2])
++        self.assertNotIn("--clobber", uploads[3])
++
++
++if __name__ == "__main__":
++    unittest.main()
+diff --git a/tools/release/trt-fingerprint.sh b/tools/release/trt-fingerprint.sh
+index eec1d51..7446329 100755
+--- a/tools/release/trt-fingerprint.sh
++++ b/tools/release/trt-fingerprint.sh
+@@ -57,6 +57,7 @@ paths=(src/core src/gpu src/kernels src/prepare third_party/cutlass cmake
+ if [ "$platform" = linux ]; then
+   paths+=(tools/deps/linux-from-source.sh tools/deps/linux-tensorrt.sh tools/release/package-linux.sh
+     tools/release/trt-package.sh tools/release/attach-nvidia-linux.sh
++    tools/release/prebuilt_bundle_input.py
+     tools/release/preflight/Dockerfile tools/release/preflight/nvidia-package.sh tools/release/nvidia-vendor/tensorrt-linux-x64.lock
+     .github/workflows/trt-package.yml)
+ else

@@ -1,0 +1,150 @@
+&&&& RUNNING TensorRT.trtexec [TensorRT v110500] [b63] # /home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/runtime-exact/trtexec --onnx=/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/nvidia-stack-upgrade-20261130/gmfss-split-product/precise-flow-cpu/flow-f32.onnx --device=0 --stronglyTyped --skipInference --builderOptimizationLevel=3 --tilingOptimizationLevel=0 --noCompilationCache --profilingVerbosity=detailed --inputIOFormats=chw,chw,chw --outputIOFormats=chw --saveEngine=/dev/shm/kirari-gmfss-precise-flow-v1/ifnet.engine --exportLayerInfo=/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/nvidia-stack-upgrade-20261130/gmfss-split-product/precise-flow-gpu-v1/ifnet-builder.layers.json --noTF32
+[11/30/2026-06:59:26] [I] === Model Options ===
+[11/30/2026-06:59:26] [I] Format: ONNX
+[11/30/2026-06:59:26] [I] Model: /home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/nvidia-stack-upgrade-20261130/gmfss-split-product/precise-flow-cpu/flow-f32.onnx
+[11/30/2026-06:59:26] [I] Output:
+[11/30/2026-06:59:26] [I] === Build Options ===
+[11/30/2026-06:59:26] [I] Memory Pools: workspace: default, dlaSRAM: default, dlaLocalDRAM: default, dlaGlobalDRAM: default, tacticSharedMem: default
+[11/30/2026-06:59:26] [I] avgTiming: 8
+[11/30/2026-06:59:26] [I] Precision: Strongly Typed
+[11/30/2026-06:59:26] [I] Layer Device Types: 
+[11/30/2026-06:59:26] [I] Decomposable Attentions: 
+[11/30/2026-06:59:26] [I] Refit: Disabled
+[11/30/2026-06:59:26] [I] Strip weights: Disabled
+[11/30/2026-06:59:26] [I] Version Compatible: Disabled
+[11/30/2026-06:59:26] [I] ONNX Plugin InstanceNorm: Disabled
+[11/30/2026-06:59:26] [I] ONNX kENABLE_UINT8_AND_ASYMMETRIC_QUANTIZATION_DLA flag: Disabled
+[11/30/2026-06:59:26] [I] ONNX kREPORT_CAPABILITY_DLA flag: Disabled
+[11/30/2026-06:59:26] [I] ONNX kADJUST_FOR_DLA flag: Disabled
+[11/30/2026-06:59:26] [I] ONNX kENABLE_PLUGIN_OVERRIDE flag: Disabled
+[11/30/2026-06:59:26] [I] TensorRT runtime: full
+[11/30/2026-06:59:26] [I] Lean DLL Path: 
+[11/30/2026-06:59:26] [I] Tempfile Controls: { in_memory: allow, temporary: allow }
+[11/30/2026-06:59:26] [I] Exclude Lean Runtime: Disabled
+[11/30/2026-06:59:26] [I] Sparsity: Disabled
+[11/30/2026-06:59:26] [I] Safe mode: Disabled
+[11/30/2026-06:59:26] [I] Build DLA standalone loadable: Disabled
+[11/30/2026-06:59:26] [I] Allow GPU fallback for DLA: Disabled
+[11/30/2026-06:59:26] [I] DirectIO mode: Disabled
+[11/30/2026-06:59:26] [I] Skip inference: Enabled
+[11/30/2026-06:59:26] [I] Save engine: /dev/shm/kirari-gmfss-precise-flow-v1/ifnet.engine
+[11/30/2026-06:59:26] [I] Load engine: 
+[11/30/2026-06:59:26] [I] Profiling verbosity: 2
+[11/30/2026-06:59:26] [I] Tactic sources: Using default tactic sources
+[11/30/2026-06:59:26] [I] timingCacheMode: local
+[11/30/2026-06:59:26] [I] timingCacheFile: 
+[11/30/2026-06:59:26] [I] Enable Compilation Cache: Disabled
+[11/30/2026-06:59:26] [I] Enable Monitor Memory: Disabled
+[11/30/2026-06:59:26] [I] CPU Only Mode: Disabled
+[11/30/2026-06:59:26] [I] errorOnTimingCacheMiss: Disabled
+[11/30/2026-06:59:26] [I] Preview Features: Use default preview flags.
+[11/30/2026-06:59:26] [I] MaxAuxStreams: -1
+[11/30/2026-06:59:26] [I] BuilderOptimizationLevel: 3
+[11/30/2026-06:59:26] [I] MaxTactics: -1
+[11/30/2026-06:59:26] [I] Weight Streaming: Disabled
+[11/30/2026-06:59:26] [I] Runtime Platform: Same As Build
+[11/30/2026-06:59:26] [I] Debug Tensors: 
+[11/30/2026-06:59:26] [I] Distributive Independence: Disabled
+[11/30/2026-06:59:26] [I] Independent Weight Layouts: Disabled
+[11/30/2026-06:59:26] [I] Mark Unfused Tensors As Debug Tensors: Disabled
+[11/30/2026-06:59:26] [I] Green Context: Disabled
+[11/30/2026-06:59:26] [I] Input(s): chw
+[11/30/2026-06:59:26] [I] Input(s): chw
+[11/30/2026-06:59:26] [I] Input(s): chw
+[11/30/2026-06:59:26] [I] Output(s): chw
+[11/30/2026-06:59:26] [I] Input build shapes: model
+[11/30/2026-06:59:26] [I] === System Options ===
+[11/30/2026-06:59:26] [I] Device: 0
+[11/30/2026-06:59:26] [I] DLACore: 
+[11/30/2026-06:59:26] [I] Loaded static plugins:
+[11/30/2026-06:59:26] [I] DLA Workspace Allocation Strategy: default
+[11/30/2026-06:59:26] [I] setPluginsToSerialize:
+[11/30/2026-06:59:26] [I] dynamicPlugins:
+[11/30/2026-06:59:26] [I] ignoreParsedPluginLibs: 0
+[11/30/2026-06:59:26] [I] 
+[11/30/2026-06:59:26] [I] === Inference Options ===
+[11/30/2026-06:59:26] [I] Batch: Explicit
+[11/30/2026-06:59:26] [I] Input inference shapes: model
+[11/30/2026-06:59:26] [I] Iterations: 10
+[11/30/2026-06:59:26] [I] Duration: 3s (+ 200ms warm up)
+[11/30/2026-06:59:26] [I] Sleep time: 0ms
+[11/30/2026-06:59:26] [I] Idle time: 0ms
+[11/30/2026-06:59:26] [I] Inference Streams: 1
+[11/30/2026-06:59:26] [I] ExposeDMA: Disabled
+[11/30/2026-06:59:26] [I] Data transfers: Disabled
+[11/30/2026-06:59:26] [I] Spin-wait: Enabled
+[11/30/2026-06:59:26] [I] Multithreading: Disabled
+[11/30/2026-06:59:26] [I] CUDA Graph: Enabled
+[11/30/2026-06:59:26] [I] Time Deserialize: Disabled
+[11/30/2026-06:59:26] [I] Time Refit: Disabled
+[11/30/2026-06:59:26] [I] NVTX verbosity: 2
+[11/30/2026-06:59:26] [I] Persistent Cache Ratio: 0
+[11/30/2026-06:59:26] [I] Optimization Profile Index: 0
+[11/30/2026-06:59:26] [I] Weight Streaming Budget: 100.000000%
+[11/30/2026-06:59:26] [I] Accuracy Algorithm: L0
+[11/30/2026-06:59:26] [I] Absolute Tolerance (atol): 1e-05
+[11/30/2026-06:59:26] [I] Relative Tolerance (rtol): 1e-05
+[11/30/2026-06:59:26] [I] Inputs:
+[11/30/2026-06:59:26] [I] Debug Tensor Save Destinations:
+[11/30/2026-06:59:26] [I] Dump All Debug Tensor in Formats: 
+[11/30/2026-06:59:26] [I] === Reporting Options ===
+[11/30/2026-06:59:26] [I] Verbose: Disabled
+[11/30/2026-06:59:26] [I] Averages: 10 inferences
+[11/30/2026-06:59:26] [I] Percentiles: 90,95,99
+[11/30/2026-06:59:26] [I] Dump refittable layers:Disabled
+[11/30/2026-06:59:26] [I] Dump output: Disabled
+[11/30/2026-06:59:26] [I] Profile: Disabled
+[11/30/2026-06:59:26] [I] Export timing to JSON file: 
+[11/30/2026-06:59:26] [I] Export output to JSON file: 
+[11/30/2026-06:59:26] [I] Export profile to JSON file: 
+[11/30/2026-06:59:26] [I] 
+[11/30/2026-06:59:26] [I] === Device Information ===
+[11/30/2026-06:59:26] [I] Available Devices: 
+[11/30/2026-06:59:26] [I]   Device 0: "NVIDIA GeForce RTX 4070 Ti" UUID: GPU-734b8f77-0247-bd1e-82eb-5a94bb031e31
+[11/30/2026-06:59:26] [I] Selected Device: NVIDIA GeForce RTX 4070 Ti
+[11/30/2026-06:59:26] [I] Selected Device ID: 0
+[11/30/2026-06:59:26] [I] Selected Device UUID: GPU-734b8f77-0247-bd1e-82eb-5a94bb031e31
+[11/30/2026-06:59:26] [I] Compute Capability: 8.9
+[11/30/2026-06:59:26] [I] SMs: 60
+[11/30/2026-06:59:26] [I] Device Global Memory: 11891 MiB
+[11/30/2026-06:59:26] [I] Shared Memory per SM: 100 KiB
+[11/30/2026-06:59:26] [I] Memory Bus Width: 192 bits (ECC disabled)
+[11/30/2026-06:59:26] [I] Application Compute Clock Rate: 2.73 GHz
+[11/30/2026-06:59:26] [I] Application Memory Clock Rate: 10.501 GHz
+[11/30/2026-06:59:26] [I] 
+[11/30/2026-06:59:26] [I] Note: The application clock rates do not reflect the actual clock rates that the GPU is currently running at.
+[11/30/2026-06:59:26] [I] 
+[11/30/2026-06:59:26] [I] TensorRT version: 11.5.0
+[11/30/2026-06:59:26] [I] Loading standard plugins
+[11/30/2026-06:59:26] [I] [TRT] [MemUsageChange] Init CUDA: CPU +0, GPU +0, now: CPU 29, GPU 2448 (MiB)
+[11/30/2026-06:59:26] [I] Start parsing network model.
+[11/30/2026-06:59:26] [I] [TRT] ----------------------------------------------------------------
+[11/30/2026-06:59:26] [I] [TRT] Input filename:   /home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/nvidia-stack-upgrade-20261130/gmfss-split-product/precise-flow-cpu/flow-f32.onnx
+[11/30/2026-06:59:26] [I] [TRT] ONNX IR version:  0.0.8
+[11/30/2026-06:59:26] [I] [TRT] Opset version:    17
+[11/30/2026-06:59:26] [I] [TRT] Producer name:    pytorch
+[11/30/2026-06:59:26] [I] [TRT] Producer version: 2.14.1
+[11/30/2026-06:59:26] [I] [TRT] Domain:           
+[11/30/2026-06:59:26] [I] [TRT] Model version:    0
+[11/30/2026-06:59:26] [I] [TRT] Doc string:       
+[11/30/2026-06:59:26] [I] [TRT] ----------------------------------------------------------------
+[11/30/2026-06:59:26] [I] Finished parsing network model. Parse time: 0.0236147
+[11/30/2026-06:59:26] [I] [TRT] [MemUsageChange] Init builder kernel library: CPU +212, GPU +4, now: CPU 523, GPU 2452 (MiB)
+[11/30/2026-06:59:26] [I] [TRT] Local timing cache in use. Profiling results in this builder pass will not be stored.
+[11/30/2026-06:59:29] [I] [TRT] Compiler backend is used during engine build.
+[11/30/2026-06:59:53] [I] [TRT] Detected 3 inputs and 1 output network tensors.
+[11/30/2026-06:59:55] [I] [TRT] Total Host Persistent Memory: 263328 bytes
+[11/30/2026-06:59:55] [I] [TRT] Total Device Persistent Memory: 742400 bytes
+[11/30/2026-06:59:55] [I] [TRT] Max Scratch Memory: 8847360 bytes
+[11/30/2026-06:59:55] [I] [TRT] [BlockAssignment] Started assigning block shifts. This will take 107 steps to complete.
+[11/30/2026-06:59:55] [I] [TRT] [BlockAssignment] Algorithm ShiftNTopDown took 7.53974ms to assign 16 blocks to 107 nodes requiring 97323520 bytes.
+[11/30/2026-06:59:55] [I] [TRT] Total Activation Memory: 97323008 bytes
+[11/30/2026-06:59:55] [I] [TRT] Total Weights Memory: 156976640 bytes
+[11/30/2026-06:59:55] [I] [TRT] Compiler backend is used during engine execution.
+[11/30/2026-06:59:55] [I] [TRT] Engine generation completed in 28.6133 seconds.
+[11/30/2026-06:59:55] [I] [TRT] [MemUsageStats] Peak memory usage of TRT CPU/GPU memory allocators: CPU 0 MiB, GPU 420 MiB
+[11/30/2026-06:59:55] [I] Created engine with size: 150.994 MiB
+[11/30/2026-06:59:55] [I] Engine built in 29.1459 sec.
+[11/30/2026-06:59:55] [I] Engine deserialized in 0.038924 sec.
+[11/30/2026-06:59:55] [I] Skipped inference phase since --skipInference is added.
+&&&& PASSED TensorRT.trtexec [TensorRT v110500] [b63] # /home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/runtime-exact/trtexec --onnx=/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/nvidia-stack-upgrade-20261130/gmfss-split-product/precise-flow-cpu/flow-f32.onnx --device=0 --stronglyTyped --skipInference --builderOptimizationLevel=3 --tilingOptimizationLevel=0 --noCompilationCache --profilingVerbosity=detailed --inputIOFormats=chw,chw,chw --outputIOFormats=chw --saveEngine=/dev/shm/kirari-gmfss-precise-flow-v1/ifnet.engine --exportLayerInfo=/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/nvidia-stack-upgrade-20261130/gmfss-split-product/precise-flow-gpu-v1/ifnet-builder.layers.json --noTF32

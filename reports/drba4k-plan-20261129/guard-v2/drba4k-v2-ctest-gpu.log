@@ -1,0 +1,99 @@
+UpdateCTestConfiguration  from :/tmp/kirari-rife-verdict-v3.9Xrwaa/build/DartConfiguration.tcl
+Test project /tmp/kirari-rife-verdict-v3.9Xrwaa/build
+Constructing a list of tests
+Done constructing a list of tests
+Updating test list for fixtures
+Added 0 tests to meet fixture requirements
+Checking test dependency graph...
+Checking test dependency graph end
+test 1164
+    Start 1164: nvidia: kirari_backend_tensorrt_tests drba_fused
+
+1164: Test command: /tmp/kirari-rife-verdict-v3.9Xrwaa/build/tests/unit/backend_tensorrt/kirari_backend_tensorrt_tests "[.drba_fused]"
+1164: Working Directory: /tmp/kirari-rife-verdict-v3.9Xrwaa/build/tests/unit/backend_tensorrt
+1164: Test timeout computed to be: 3600
+1164: Filters: [.drba_fused] [.drba_fused]
+1164: Randomness seeded to: 2533050677
+1164: [2026-11-29 20:12:05.437] [prepare] [info] distil_drba_v2_lite-640x384 : « --inputIOFormats=fp16:chw » retiré de la ligne de commande (TensorRT 11)
+1164: [2026-11-29 20:12:05.437] [prepare] [info] distil_drba_v2_lite-640x384 : « --outputIOFormats=fp16:chw » retiré de la ligne de commande (TensorRT 11)
+1164: [2026-11-29 20:12:05.437] [prepare] [info] distil_drba_v2_lite-640x384 : « --tacticSources=-CUDNN,-CUBLAS,-CUBLAS_LT » retiré de la ligne de commande (TensorRT 11)
+1164: [2026-11-29 20:12:05.437] [prepare] [info] distil_drba_v2_lite-640x384 640x384 : moteur en cache aji-v3-48eccaf9625ec106300c8804d86b28393dc2ff41deede6c692144018d36b7d00.engine
+1164: [2026-11-29 20:12:05.558] [prepare] [info] distil_drba_v2_lite-fusion2-384x640-40bda3486348dd1a-encode 160x96 : moteur en cache aji-v3-a0a78d24f52443b3989455150836579eb744df4a0c6ace771eabe37f16d5828b.engine
+1164: [2026-11-29 20:12:05.602] [prepare] [info] distil_drba_v2_lite-fusion2-384x640-40bda3486348dd1a-bloc0 40x24 : moteur en cache aji-v3-e6e8f928d8478bfa1a26ab7f57d583f843c5a996abb136f82c652d8716dbbd8f.engine
+1164: [2026-11-29 20:12:05.622] [prepare] [info] distil_drba_v2_lite-fusion2-384x640-40bda3486348dd1a-bloc1 80x48 : moteur en cache aji-v3-95816f0421d96a16eb5521a91973b46c4de32451ff93fc67b4c178028ef1b326.engine
+1164: [2026-11-29 20:12:05.634] [prepare] [info] distil_drba_v2_lite-fusion2-384x640-40bda3486348dd1a-bloc2 160x96 : moteur en cache aji-v3-54c7bcc4e56d3ee151fd9e4d2eb068d7b8c41e3107a0cb0d0d9f025aca53026f.engine
+1164: 
+1164: ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+1164: kirari_backend_tensorrt_tests is a Catch2 v3.16.0 host application.
+1164: Run with -? for options
+1164: 
+1164: -------------------------------------------------------------------------------
+1164: DistilDRBA fusionné : la chaîne contre le moteur DistilDRBA entier de TensorRT
+1164:   v2 lite, flot à l'échelle 1
+1164: -------------------------------------------------------------------------------
+1164: ./tests/unit/backend_tensorrt/drba_fused_test.cpp:469
+1164: ...............................................................................
+1164: 
+1164: ./tests/unit/backend_tensorrt/drba_fused_test.cpp:426: warning:
+1164:   distil_drba_v2_lite.onnx tau 0.5 : PSNR 80.4085 dB contre TensorRT entier,
+1164:   écart maximal 0.00268555
+1164: 
+1164: ./tests/unit/backend_tensorrt/drba_fused_test.cpp:426: warning:
+1164:   distil_drba_v2_lite.onnx tau 1.25 : PSNR 82.9035 dB contre TensorRT entier,
+1164:   écart maximal 0.00170898
+1164: 
+1164: ./tests/unit/backend_tensorrt/drba_fused_test.cpp:460: warning:
+1164:   distil_drba_v2_lite.onnx tau 0.75 (temps seul) : PSNR 78.8036 dB contre
+1164:   TensorRT entier
+1164: 
+1164: ./tests/unit/backend_tensorrt/drba_fused_test.cpp:460: warning:
+1164:   distil_drba_v2_lite.onnx tau 0.25 (temps seul) : PSNR 84.0005 dB contre
+1164:   TensorRT entier
+1164: 
+1164: [2026-11-29 20:12:05.948] [tensorrt] [info] DistilDRBA fusionné : graphes CUDA, 18 rejeux, 4 captures, 0 refusées, 0 rejeux refusés, 0 lancements directs faute de place
+1164: [2026-11-29 20:12:06.102] [prepare] [info] distil_drba_v2_lite_s05-3840x2176 : « --inputIOFormats=fp16:chw » retiré de la ligne de commande (TensorRT 11)
+1164: [2026-11-29 20:12:06.102] [prepare] [info] distil_drba_v2_lite_s05-3840x2176 : « --outputIOFormats=fp16:chw » retiré de la ligne de commande (TensorRT 11)
+1164: [2026-11-29 20:12:06.102] [prepare] [info] distil_drba_v2_lite_s05-3840x2176 : « --tacticSources=-CUDNN,-CUBLAS,-CUBLAS_LT » retiré de la ligne de commande (TensorRT 11)
+1164: [2026-11-29 20:12:06.144] [prepare] [info] distil_drba_v2_lite_s05-3840x2176 3840x2176 : moteur en cache aji-v3-0c7dc1cac7af116b5987221dc28f7dc11f4512492fcfdd32b81438e99a5da7e0.engine
+1164: [2026-11-29 20:12:06.253] [prepare] [info] distil_drba_v2_lite_s05-fusion2-2176x3840-2a254537b573ff57-encode 480x272 : moteur en cache aji-v3-2eba464c37d96235b96860d4e6bbdebfa7309dabe06ec0172a28ad85a42aebfe.engine
+1164: [2026-11-29 20:12:06.295] [prepare] [info] distil_drba_v2_lite_s05-fusion2-2176x3840-2a254537b573ff57-bloc0 120x68 : moteur en cache aji-v3-9b4099a8b6d1b3c1b4f5f9a506c395051347a65a0a0ed4a21b26ce38800edd29.engine
+1164: [2026-11-29 20:12:06.316] [prepare] [info] distil_drba_v2_lite_s05-fusion2-2176x3840-2a254537b573ff57-bloc1 240x136 : moteur en cache aji-v3-075dbfc663df22ecc33cf1d7df6006bc2ddfe9a35a4d5560ce2b0171d0f29732.engine
+1164: [2026-11-29 20:12:06.327] [prepare] [info] distil_drba_v2_lite_s05-fusion2-2176x3840-2a254537b573ff57-bloc2 480x272 : moteur en cache aji-v3-80bcc4db56e65837db2b9118eb39d69efaf718bedcb9bf2f78a8cef306aeb056.engine
+1164: -------------------------------------------------------------------------------
+1164: DistilDRBA fusionné : la chaîne contre le moteur DistilDRBA entier de TensorRT
+1164:   v2 lite, flot à l'échelle 0,5
+1164: -------------------------------------------------------------------------------
+1164: ./tests/unit/backend_tensorrt/drba_fused_test.cpp:472
+1164: ...............................................................................
+1164: 
+1164: ./tests/unit/backend_tensorrt/drba_fused_test.cpp:426: warning:
+1164:   distil_drba_v2_lite_s05.onnx tau 0.5 : PSNR 80.3487 dB contre TensorRT
+1164:   entier, écart maximal 0.00476074
+1164: 
+1164: ./tests/unit/backend_tensorrt/drba_fused_test.cpp:426: warning:
+1164:   distil_drba_v2_lite_s05.onnx tau 1.25 : PSNR 83.0083 dB contre TensorRT
+1164:   entier, écart maximal 0.0020752
+1164: 
+1164: ./tests/unit/backend_tensorrt/drba_fused_test.cpp:460: warning:
+1164:   distil_drba_v2_lite_s05.onnx tau 0.75 (temps seul) : PSNR 81.7785 dB contre
+1164:   TensorRT entier
+1164: 
+1164: ./tests/unit/backend_tensorrt/drba_fused_test.cpp:460: warning:
+1164:   distil_drba_v2_lite_s05.onnx tau 0.25 (temps seul) : PSNR 81.51 dB contre
+1164:   TensorRT entier
+1164: 
+1164: [2026-11-29 20:12:09.813] [tensorrt] [info] DistilDRBA fusionné : graphes CUDA, 18 rejeux, 4 captures, 0 refusées, 0 rejeux refusés, 0 lancements directs faute de place
+1164: ===============================================================================
+1164: All tests passed (268 assertions in 1 test case)
+1164: 
+1/1 Test #1164: nvidia: kirari_backend_tensorrt_tests drba_fused ...   Passed    4.71 sec
+
+The following tests passed:
+	nvidia: kirari_backend_tensorrt_tests drba_fused
+
+100% tests passed out of 1
+
+Label Time Summary:
+nvidia    =   4.71 sec*proc (1 test)
+
+Total Test time (real) =   4.74 sec

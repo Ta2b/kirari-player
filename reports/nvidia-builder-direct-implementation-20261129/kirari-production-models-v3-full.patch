@@ -1,0 +1,1231 @@
+diff --git a/.github/workflows/release-linux.yml b/.github/workflows/release-linux.yml
+index c06745b..772da32 100644
+--- a/.github/workflows/release-linux.yml
++++ b/.github/workflows/release-linux.yml
+@@ -170,14 +170,14 @@ jobs:
+       - name: Tests sautés
+         if: ${{ !inputs.sans_tests }}
+         run: tools/ci/check-skips.sh "$GITHUB_WORKSPACE/junit.xml" linux-release
+-      # Les modèles livrés passent la découpe du chemin fusionné (RIFE 4.26, 4.25, 4.22 lite, 4.25 lite, DistilDRBA et
++      # Les modèles livrés passent la découpe du chemin fusionné (RIFE 4.25, 4.22 lite, DistilDRBA et
+       # son demi-flot, GMFSS Fortuna Union et TemporalFix s1 à s3) : un graphe que la découpe ne reconnaît plus arrête la release au lieu de ralentir l'utilisateur
+       # (A28-07). Un saut compte comme un échec.
+       - name: Découpe des modèles livrés
+         if: env.KIRARI_TAG != '' && !inputs.sans_tests
+         run: |
+           models="$RUNNER_TEMP/package/kirari-linux-x64/models/rife"
+-          for f in rife_v4.26.onnx rife_v4.25.onnx rife_v4.22_lite.onnx rife_v4.25_lite.onnx distil_drba_v2_lite.onnx \
++          for f in rife_v4.25.onnx rife_v4.22_lite.onnx distil_drba_v2_lite.onnx \
+             distil_drba_v2_lite_s05.onnx gmfss_fortuna_union_pair.onnx gmfss_fortuna_union_s05_pair.onnx \
+             gmfss_fortuna_union_fusion.onnx; do
+             [ -f "$models/$f" ] || { echo "::error::modèle livré absent : $f"; exit 1; }
+@@ -213,6 +213,11 @@ jobs:
+           sudo apt-get install -y -qq $APT_TESTS ffmpeg
+           tools/release/smoke-linux.sh "$RUNNER_TEMP/package/kirari-linux-x64.tar.gz" \
+             "$RUNNER_TEMP/package/kirari-linux-x86_64.AppImage"
++      - name: Inventaire de production (release rapide)
++        if: ${{ inputs.sans_tests }}
++        run: |
++          tools/release/smoke-linux.sh "$RUNNER_TEMP/package/kirari-linux-x64.tar.gz" \
++            "$RUNNER_TEMP/package/kirari-linux-x86_64.AppImage" --inventory-only
+       # Le quota de stockage des artefacts du compte peut être plein : le paquet est construit quand même.
+       - name: Artefact
+         if: env.KIRARI_TAG == ''
+diff --git a/.github/workflows/release-windows.yml b/.github/workflows/release-windows.yml
+index 1d96e57..4c34787 100644
+--- a/.github/workflows/release-windows.yml
++++ b/.github/workflows/release-windows.yml
+@@ -408,6 +408,12 @@ jobs:
+         run: |
+           pwsh tools/release/smoke-windows.ps1 "$env:RUNNER_TEMP/package/kirari-windows-x64.zip" "$env:RUNNER_TEMP/package/kirari-windows-x64-setup.exe"
+           if ($LASTEXITCODE -ne 0) { throw "fumée du paquet" }
++      - name: Inventaire de production (release rapide)
++        if: ${{ inputs.sans_tests }}
++        shell: pwsh
++        run: |
++          pwsh tools/release/smoke-windows.ps1 "$env:RUNNER_TEMP/package/kirari-windows-x64.zip" "$env:RUNNER_TEMP/package/kirari-windows-x64-setup.exe" -InventoryOnly
++          if ($LASTEXITCODE -ne 0) { throw "inventaire du paquet" }
+       # Les tests sans GPU du build même du paquet (préréglage de test windows-release-nogpu, la liste de windows-ci :
+       # le runner n'a ni GPU ni Vulkan, les tests Vulkan et e2e passent sous lavapipe dans ci.yml) : un échec
+       # arrête tout avant l'artefact et la release, préversions comprises (P1.15).
+diff --git a/THIRD_PARTY_NOTICES.md b/THIRD_PARTY_NOTICES.md
+index a25b573..1aaee52 100644
+--- a/THIRD_PARTY_NOTICES.md
++++ b/THIRD_PARTY_NOTICES.md
+@@ -8,7 +8,7 @@ Source de chaque fichier : `tools/release/fetch-models.sh` (SHA-256 vérifiés).
+ | Modèle | Auteur | Licence | Remarque |
+ |---|---|---|---|
+ | AnimeJaNai HD V3.1 (SPAN), dossier `onnx/` | the-database | **CC BY-NC-SA 4.0** | Attribution, usage non commercial, partage à l'identique des dérivés (dont les poids quantifiés par `tools/span/quantize_span.py`). https://github.com/the-database/mpv-upscale-2x_animejanai |
+-| RIFE 4.25, 4.26, 4.22 lite et 4.25 lite, dossier `rife/` | hzwer (Practical-RIFE) | MIT, © 2021 hzwer | Conversions ONNX fp16 de vs-mlrt (4.25, 4.26, 4.22 lite), reprises de la release `models-rife-fp16-1` de `the-database/animejanai-inference`. 4.25 lite (niveau « Très rapide ») est converti par `tools/rife/convert_rife_fp16.py` de ce dépôt. |
++| RIFE 4.25 et 4.22 lite, dossier `rife/` | hzwer (Practical-RIFE) | MIT, © 2021 hzwer | Conversions ONNX fp16 de vs-mlrt, reprises de la release `models-rife-fp16-1` de `the-database/animejanai-inference`. Les 4.26 et 4.25 lite (conversion `tools/rife/convert_rife_fp16.py`) restent des graphes de recherche non livrés. |
+ | DistilDRBA v2 lite, dossier `rife/` | neko (routineLife1) | MIT, © 2025 neko | Converti en ONNX fp16 par `tools/drba/export_distil_drba.py`. Le dépôt DRBA d'origine est aussi sous MIT. |
+ | TemporalFix s1, s2 et s3, dossier `temporalfix/` | pifroggi (vs_temporalfix) | Apache 2.0 | Les ONNX fp16 publiés, tels quels (commit `bc3d5d8`) ; le lecteur en dérive, à la lecture, une variante à la taille de travail et à sept entrées (`src/app/play/temporal_fix_model.h`). Texte de la licence dans `temporalfix/LICENSE.txt`. |
+ 
+diff --git a/src/app/play/engine_install.cpp b/src/app/play/engine_install.cpp
+index 8f16980..f280389 100644
+--- a/src/app/play/engine_install.cpp
++++ b/src/app/play/engine_install.cpp
+@@ -26,6 +26,7 @@
+ #include "core/log.h"
+ #include "core/text.h"
+ #include "core/utf8_path.h"
++#include "prepare/prebuilt_plan.h"
+ #include "prepare/utf8.h"
+ 
+ namespace kirari::app::play {
+@@ -133,6 +134,37 @@ int purge_stale_downloads(const EngineCatalog& catalog, std::string_view keep) {
+ 
+ namespace {
+ 
++// L'archive signée vient de Kirari, les binaires NVIDIA viennent exclusivement du catalogue vendor_file.
++// Les plans facultatifs ont leur propre manifeste signé, vérifié à l'ouverture par le lecteur.
++std::expected<void, Refusal> check_engine_payload(const std::filesystem::path& staging,
++                                                  const std::filesystem::path& module,
++                                                  std::string_view name) {
++  std::error_code error;
++  if (!std::filesystem::is_regular_file(module, error))
++    return refuse(RefusalCode::HashMismatch,
++                  i18n::tr_format("package {} without {}", name, core::to_utf8(module.filename())));
++  for (std::filesystem::recursive_directory_iterator it(staging, error), end; !error && it != end;
++       it.increment(error)) {
++    const auto relative = it->path().lexically_relative(staging);
++    const auto status = it->symlink_status(error);
++    if (error) break;
++    if (relative == "prebuilt" && std::filesystem::is_directory(status)) continue;
++    if (std::filesystem::is_regular_file(status)) {
++      const auto file = core::to_utf8(relative.filename());
++      if (relative.parent_path().empty() && (relative == module.filename() || file == "LICENCE.txt" ||
++                                             file == "LICENSE" || file == "THIRD_PARTY_NOTICES.md"))
++        continue;
++      if (relative.parent_path() == "prebuilt" &&
++          (file == "plans.toml" || file == "plans.toml.sig" || prepare::is_prebuilt_engine_name(file)))
++        continue;
++    }
++    return refuse(RefusalCode::FieldOutOfRange, i18n::tr_format("package {} contains an unauthorized file {}",
++                                                                name, core::to_utf8(relative)));
++  }
++  if (error) return refuse(RefusalCode::FileUnreadable, core::to_utf8(staging) + " : " + error.message());
++  return {};
++}
++
+ std::unexpected<Refusal> deferred_swap(const std::filesystem::path& target, const std::error_code& error) {
+   log_channel("app")->warn(
+       "{} tenu ({}) : la nouvelle version attend le prochain lancement",  // i18n-ok : journal
+@@ -386,10 +418,9 @@ std::expected<std::filesystem::path, Refusal> install_steps(const EngineCatalog&
+   // L'archive reste jusqu'à l'échange réussi : si un fichier tiers échoue (disque plein, réseau), la reprise
+   // la retrouve vérifiée au lieu de retélécharger le moteur (C06-05). Son espace est déjà dans le pic estimé.
+   const std::filesystem::path library = staging / core::backend_library(catalog.layout, package).filename();
+-  if (!std::filesystem::is_regular_file(library, error)) {
++  if (auto allowed = check_engine_payload(staging, library, name); !allowed) {
+     std::filesystem::remove_all(staging, error);
+-    return refuse(RefusalCode::HashMismatch,
+-                  i18n::tr_format("package {} without {}", name, core::to_utf8(library.filename())));
++    return std::unexpected(std::move(allowed.error()));
+   }
+   // Les fichiers que NVIDIA publie, tirés de ses archives et joints au module : ce qui est à nous
+   // vient de notre release, le reste du lien direct (core::VendorFile).
+diff --git a/src/app/play/i18n_fr_messages.cpp b/src/app/play/i18n_fr_messages.cpp
+index 387867b..032ffbb 100644
+--- a/src/app/play/i18n_fr_messages.cpp
++++ b/src/app/play/i18n_fr_messages.cpp
+@@ -196,6 +196,7 @@ constexpr std::array kMessages{
+     Entry{"of the \"{}\" variant", "de la variante « {} »"},
+     Entry{"or drop a file on this window.", "ou glissez un fichier sur cette fenêtre."},
+     Entry{"package {} without {}", "paquet {} sans {}"},
++    Entry{"package {} contains an unauthorized file {}", "paquet {} : fichier non autorisé {}"},
+     Entry{"preparing engines and first measurement", "préparation des moteurs et première mesure"},
+     Entry{"q: quit", "q : quitter"},
+     Entry{"registry: HKCU\\{} (error {})", "registre : HKCU\\{} (erreur {})"},
+diff --git a/src/app/play/model_choice.cpp b/src/app/play/model_choice.cpp
+index 79a5c84..623cac4 100644
+--- a/src/app/play/model_choice.cpp
++++ b/src/app/play/model_choice.cpp
+@@ -5,6 +5,7 @@
+ #include <system_error>
+ #include <utility>
+ 
++#include "app/play/interp_retired.h"
+ #include "app/play/paths.h"
+ #include "app/play/player.h"
+ #include "core/dir_entries.h"
+@@ -75,8 +76,8 @@ std::expected<ModelChoice, Refusal> choose_rife_model(const PlayOptions& options
+   if (!found) return std::unexpected(std::move(found.error()));
+   note_outside_bundle(*found, bundled.empty() ? bundled : bundled / "rife",
+                       options.was_given("--rife-model"));
+-  const std::string chosen =
+-      std::ranges::contains(kRifeCatalogue, settings.rife_model) ? settings.rife_model : "";
++  const std::string_view wanted = nearest_rife_model(settings.rife_model);
++  const std::string chosen = std::ranges::contains(kRifeForRtx, wanted) ? std::string(wanted) : "";
+   return choose_in(*found, "rife_v", chosen, options.was_given("--rife-model"));
+ }
+ 
+diff --git a/src/app/play/model_choice.h b/src/app/play/model_choice.h
+index 0f7ee15..b0ea4f1 100644
+--- a/src/app/play/model_choice.h
++++ b/src/app/play/model_choice.h
+@@ -59,7 +59,7 @@ std::expected<ModelChoice, Refusal> choose_model(const PlayOptions& options,
+ // Les versions de RIFE que le lecteur connaît. Le menu n'en nomme que deux, RIFE 4.25 (le plus précis : 7,1
+ // ms par passe à 720p sur une 4070 Ti) et RIFE 4.22 lite (le plus léger, aux traits fins). 4.26 et 4.25 lite
+ // ont quitté le menu (interp_retired.h) : un ancien play.toml qui les nomme tombe sur le plus proche, et ils
+-// ne servent plus qu'en dernier recours ou par --rife-model. Les exports ONNX de vs-mlrt à 11 plans d'entrée,
++// ne servent plus que par --rife-model, pour les essais. Les exports ONNX de vs-mlrt à 11 plans d'entrée,
+ // en FP16 : 4.26, 4.25 et 4.22 lite tels que convertis par animejanai-inference
+ // (tools/release/fetch-models.sh), 4.25 lite par tools/rife/convert_rife_fp16.py. Chez animejanai, la grille
+ // est en FP32 et une partie des Resize lit du FP16. Perte mesurée (docs/banc-qualite.md, B09-06) : 0,9 dB
+@@ -70,13 +70,10 @@ inline constexpr std::array<std::string_view, 4> kRifeCatalogue{
+     "rife_v4.26.onnx", "rife_v4.25.onnx", "rife_v4.22_lite.onnx", "rife_v4.25_lite.onnx"};
+ 
+ // Le modèle par défaut, le premier présent dans cet ordre : 4.25 sur une RTX, 4.22 lite s'il
+-// manque ; 4.22 lite, plus légère, sur les autres cartes (AMD, Intel, GTX), 4.25 si elle manque. 4.26 et
+-// 4.25 lite, retirés du menu (interp_retired.h), ne servent qu'en dernier recours, à un dossier sans les
+-// deux.
+-inline constexpr std::array<std::string_view, 4> kRifeForRtx{"rife_v4.25.onnx", "rife_v4.22_lite.onnx",
+-                                                             "rife_v4.26.onnx", "rife_v4.25_lite.onnx"};
+-inline constexpr std::array<std::string_view, 4> kRifeForOthers{"rife_v4.22_lite.onnx", "rife_v4.25.onnx",
+-                                                                "rife_v4.25_lite.onnx", "rife_v4.26.onnx"};
++// manque ; 4.22 lite, plus légère, sur les autres cartes (AMD, Intel, GTX), 4.25 si elle manque. Aucun
++// modèle historique n'est repris automatiquement si les deux modèles publics manquent.
++inline constexpr std::array<std::string_view, 2> kRifeForRtx{"rife_v4.25.onnx", "rife_v4.22_lite.onnx"};
++inline constexpr std::array<std::string_view, 2> kRifeForOthers{"rife_v4.22_lite.onnx", "rife_v4.25.onnx"};
+ std::span<const std::string_view> rife_preference(const GpuFacts& gpu);
+ 
+ // RIFE : --rife-model, sinon settings.rife_model s'il est au catalogue, sinon le premier de
+diff --git a/src/core/model_index.cpp b/src/core/model_index.cpp
+index 3fd549d..6abb09a 100644
+--- a/src/core/model_index.cpp
++++ b/src/core/model_index.cpp
+@@ -189,6 +189,36 @@ std::expected<void, Refusal> parse_vendor_identity(const toml::table& table, con
+   return {};
+ }
+ 
++// Inventaire du runtime TensorRT 11.3 / CUDA 13.4, celui de nos locks Linux et Windows.
++// Une entrée supplémentaire d'un index signé ne peut pas faire télécharger un autre backend, un modèle
++// ou une bibliothèque hors de ceux dont le module a besoin. Une ressource GPU doit nommer son arch.
++bool production_vendor_file(const VendorFile& file) {
++  if (file.engine != EngineId::TensorRt) return false;
++  constexpr std::array<std::string_view, 6> kLinux{
++      "libnvinfer.so.11",      "libnvinfer_plugin.so.11",
++      "libnvonnxparser.so.11", "libnvinfer_builder_resource_ptx.so.11.3.0",
++      "libnvrtc.so.13",        "libnvrtc-builtins.so.13.4"};
++  constexpr std::array<std::string_view, 6> kWindows{
++      "nvinfer_11.dll",      "nvinfer_plugin_11.dll",
++      "nvonnxparser_11.dll", "nvinfer_builder_resource_ptx_11.dll",
++      "nvrtc64_130_0.dll",   "nvrtc-builtins64_134.dll"};
++  constexpr std::array<std::string_view, 7> architectures{"sm75", "sm80",  "sm86", "sm89",
++                                                          "sm90", "sm100", "sm120"};
++  if (file.arch.empty()) {
++    if (file.platform == Os::Linux)
++      return file.name == "trtexec" ? file.deb_trtexec : std::ranges::contains(kLinux, file.name);
++    if (file.platform == Os::Windows)
++      return file.name == "trtexec.exe" ||
++             std::ranges::any_of(kWindows, [&](std::string_view name) { return iequal(file.name, name); });
++    return false;
++  }
++  if (!std::ranges::contains(architectures, file.arch)) return false;
++  if (file.platform == Os::Linux)
++    return file.name == std::format("libnvinfer_builder_resource_{}.so.11.3.0", file.arch);
++  return file.platform == Os::Windows &&
++         iequal(file.name, std::format("nvinfer_builder_resource_{}_11.dll", file.arch));
++}
++
+ std::expected<VendorFile, Refusal> parse_vendor_file(const toml::table& table, const std::string& where,
+                                                      const std::vector<VendorFile>& previous) {
+   VendorFile file;
+@@ -229,6 +259,9 @@ std::expected<VendorFile, Refusal> parse_vendor_file(const toml::table& table, c
+     if (!valid_deb_trtexec(file))
+       return refuse(RefusalCode::FieldOutOfRange, where + " (deb-trtexec : constructeur Linux seulement)");
+   }
++  if (!production_vendor_file(file))
++    return refuse(RefusalCode::FieldOutOfRange,
++                  where + " (fichier hors runtime TensorRT : " + file.name + ")");
+   const auto twin = std::ranges::find_if(previous, [&](const VendorFile& other) {
+     return other.engine == file.engine && other.platform == file.platform &&
+            (file.platform == Os::Windows ? iequal(other.name, file.name) : other.name == file.name);
+diff --git a/tests/unit/app/engine_install_test.cpp b/tests/unit/app/engine_install_test.cpp
+index 92a2e35..a877b3a 100644
+--- a/tests/unit/app/engine_install_test.cpp
++++ b/tests/unit/app/engine_install_test.cpp
+@@ -325,6 +325,19 @@ TEST_CASE("Installation : un paquet complet depuis une archive locale", "[app][i
+   CHECK(f.stages.back() == "tensorrt installé");
+ }
+ 
++TEST_CASE("Installation : archive TensorRT refusée avec un modèle ou un autre backend", "[app][install]") {
++  for (const auto extra :
++       {"rife_v4.26.onnx", "kirari_backend_zml.so", "kirari_backend_triton.dll", "trtexec"}) {
++    Fixture f("archive-extra");
++    f.engine_package();
++    write_all(f.root / "source" / extra, "fichier hors production");
++    const auto package =
++        f.package_of(core::EngineId::TensorRt, pack(f.root / "source", f.root / "extra.tar.gz"));
++    require_refused(install_package(f.catalog, package, f.progress()), RefusalCode::FieldOutOfRange);
++    CHECK_FALSE(installed(f.catalog, package));
++  }
++}
++
+ TEST_CASE("Installation : le paquet installé et sa licence restent notés à côté du moteur",
+           "[app][install]") {
+   kirari::app::play::FrenchUi french;
+@@ -437,7 +450,8 @@ TEST_CASE("Fichiers tiers : les index de NVIDIA se téléchargent et se vérifie
+     for (const auto& skipped : index->skipped) WARN("écartée : " << skipped.detail);
+     const auto files = core::vendor_files_for(index->vendor_files, core::EngineId::TensorRt, os, arch);
+     CAPTURE(lock);
+-    REQUIRE(files.size() == 7);  // libnvinfer, plugin, onnxparser, ptx, sm89, nvrtc, nvrtc-builtins
++    REQUIRE(files.size() ==
++            8);  // constructeur, libnvinfer, plugin, onnxparser, ptx, sm89, nvrtc, nvrtc-builtins
+     std::uint64_t packed = 0;
+     for (const auto& file : files) packed += file.packed_size;
+     INFO(std::format("{} : {} fichiers, {} Mo à télécharger", lock, files.size(), packed >> 20));
+diff --git a/tests/unit/app/engine_online_test.cpp b/tests/unit/app/engine_online_test.cpp
+index 14ddb99..5602317 100644
+--- a/tests/unit/app/engine_online_test.cpp
++++ b/tests/unit/app/engine_online_test.cpp
+@@ -51,6 +51,11 @@ std::string_view os_name() {
+                                             : "macos";
+ }
+ 
++std::string_view runtime_name(core::Os os, bool parser = false) {
++  return os == core::Os::Windows ? (parser ? "nvonnxparser_11.dll" : "nvinfer_11.dll")
++                                 : (parser ? "libnvonnxparser.so.11" : "libnvinfer.so.11");
++}
++
+ EngineCatalog empty_catalog() {
+   return EngineCatalog{.layout =
+                            core::install_layout(host_os(), fs::temp_directory_path() / "kirari-online")};
+@@ -61,7 +66,7 @@ EngineCatalog empty_catalog() {
+ TEST_CASE("Moteurs de la release : un paquet joint après coup rejoint le catalogue", "[app][install]") {
+   const std::string url = std::string(kPrefix) + "kirari-engine-tensorrt.tar.gz";
+   const std::string text = "version = 1\n" + engine(os_name(), url, std::string(64, 'a')) +
+-                           vendor(os_name(), "https://pypi.nvidia.com/x.whl", "nvinfer.dll");
++                           vendor(os_name(), "https://pypi.nvidia.com/x.whl", runtime_name(host_os()));
+   EngineCatalog catalog = empty_catalog();
+   CHECK(merge_release_index(catalog, text, kPrefix) == 1);
+   REQUIRE(catalog.packages.size() == 1);
+@@ -70,12 +75,12 @@ TEST_CASE("Moteurs de la release : un paquet joint après coup rejoint le catalo
+ 
+   // Un paquet plus récent du même moteur remplace le précédent et ses fichiers.
+   const std::string newer = "version = 1\n" + engine(os_name(), url, std::string(64, 'b')) +
+-                            vendor(os_name(), "https://pypi.nvidia.com/y.whl", "nvinfer2.dll");
++                            vendor(os_name(), "https://pypi.nvidia.com/y.whl", runtime_name(host_os(), true));
+   CHECK(merge_release_index(catalog, newer, kPrefix) == 1);
+   REQUIRE(catalog.packages.size() == 1);
+   CHECK(catalog.packages[0].sha256 == std::string(64, 'b'));
+   REQUIRE(catalog.vendor_files.size() == 1);
+-  CHECK(catalog.vendor_files[0].name == "nvinfer2.dll");
++  CHECK(catalog.vendor_files[0].name == runtime_name(host_os(), true));
+ }
+ 
+ TEST_CASE("Moteurs de la release : hors de la release ou de pypi.nvidia.com, écarté", "[app][install]") {
+@@ -88,7 +93,7 @@ TEST_CASE("Moteurs de la release : hors de la release ou de pypi.nvidia.com, éc
+ 
+   const std::string url = std::string(kPrefix) + "m.tar.gz";
+   const std::string bad_vendor = "version = 1\n" + engine(os_name(), url, std::string(64, 'a')) +
+-                                 vendor(os_name(), "https://example.com/x.whl", "nvinfer.dll");
++                                 vendor(os_name(), "https://example.com/x.whl", runtime_name(host_os()));
+   CHECK(merge_release_index(catalog, bad_vendor, kPrefix) == 0);
+   CHECK(catalog.packages.empty());
+ 
+@@ -139,7 +144,7 @@ TEST_CASE("Catalogue : seules les URL exactes constructeur sont admises", "[app]
+     const auto builder = entry(os);
+     const auto index = [&](const std::string& member) {
+       return "version = 1\n" + engine(platform, package_url, std::string(64, 'a')) + member +
+-             vendor(platform, "https://pypi.nvidia.com/x.whl", "libnvinfer.so");
++             vendor(platform, "https://pypi.nvidia.com/x.whl", runtime_name(os));
+     };
+     const auto check = [&](const std::string& member, bool accepted) {
+       auto catalog = empty_catalog();
+diff --git a/tests/unit/app/model_choice_test.cpp b/tests/unit/app/model_choice_test.cpp
+index 77f3e38..3cd3f52 100644
+--- a/tests/unit/app/model_choice_test.cpp
++++ b/tests/unit/app/model_choice_test.cpp
+@@ -88,7 +88,25 @@ TEST_CASE("Modèle RIFE introuvable : refus qui cite les chemins essayés", "[ap
+   const auto refused = choose_rife_model(PlayOptions{}, home, PlaySettings{});
+   REQUIRE_FALSE(refused);
+   CHECK(refused.error().code == RefusalCode::ModelUnreadable);
+-  CHECK(refused.error().detail.find("rife_v4.26.onnx") != std::string::npos);
++  CHECK(refused.error().detail.find("rife_v4.25.onnx") != std::string::npos);
++  CHECK(refused.error().detail.find("rife_v4.26.onnx") == std::string::npos);
++}
++
++TEST_CASE("RIFE retiré : choix public de repli, recherche explicite seulement", "[app][model_choice]") {
++  const FakeHome fake("rife-retired");
++  const auto retired = fake.rife / "rife_v4.26.onnx";
++  std::ofstream(retired) << "recherche";
++  PlaySettings settings;
++  settings.rife_model = "rife_v4.26.onnx";
++  REQUIRE(choose_rife_model(PlayOptions{}, fake.home, settings));
++  CHECK(choose_rife_model(PlayOptions{}, fake.home, settings)->path == fake.rife / "rife_v4.22_lite.onnx");
++  std::filesystem::remove(fake.rife / "rife_v4.22_lite.onnx");
++  CHECK_FALSE(choose_rife_model(PlayOptions{}, fake.home, settings));
++  PlayOptions research;
++  research.rife_model = retired;
++  research.given.emplace_back("--rife-model");
++  REQUIRE(choose_rife_model(research, fake.home, settings));
++  CHECK(choose_rife_model(research, fake.home, settings)->path == retired);
+ }
+ 
+ TEST_CASE("Modèle RIFE par défaut : 4.25 sur une RTX, 4.22 lite ailleurs, sinon le suivant présent",
+diff --git a/tests/unit/core/model_index_test.cpp b/tests/unit/core/model_index_test.cpp
+index a42544e..1e35580 100644
+--- a/tests/unit/core/model_index_test.cpp
++++ b/tests/unit/core/model_index_test.cpp
+@@ -224,8 +224,8 @@ TEST_CASE("Fichiers tiers d'un moteur : lus avec leur architecture, choisis pour
+            kSha + "\"\n" + extra;
+   };
+   const std::string lock = head + file("libnvinfer.so.11", "") +
+-                           file("libnvinfer_builder_resource_sm89_11.3.0.so", "arch = \"sm89\"\n") +
+-                           file("libnvinfer_builder_resource_sm120_11.3.0.so", "arch = \"sm120\"\n");
++                           file("libnvinfer_builder_resource_sm89.so.11.3.0", "arch = \"sm89\"\n") +
++                           file("libnvinfer_builder_resource_sm120.so.11.3.0", "arch = \"sm120\"\n");
+   auto index = read_engine_index(lock);
+   REQUIRE(index);
+   CHECK(index->skipped.empty());
+@@ -249,6 +249,32 @@ TEST_CASE("Fichiers tiers d'un moteur : lus avec leur architecture, choisis pour
+   CHECK(read_engine_index(head)->vendor_files.empty());
+ }
+ 
++TEST_CASE("Index : aucun modèle ONNX ni backend tiers dans les fichiers du moteur", "[model_index]") {
++  const auto file = [&](std::string_view name, std::string_view platform, std::string_view arch = "") {
++    return std::format(
++        "version = 1\n[[vendor_file]]\nid = \"tensorrt\"\nplatform = \"{}\"\n"
++        "url = \"https://pypi.nvidia.com/x.whl\"\nname = \"{}\"\narch = \"{}\"\n"
++        "data_offset = 0\npacked_size = 1\nsize = 1\nmethod = \"stored\"\nsha256 = \"{}\"\n",
++        platform, name, arch, kSha);
++  };
++  for (const auto name :
++       {"rife_v4.26.onnx", "kirari_backend_zml.so", "libslang.so", "libnvinfer_unknown.so"}) {
++    const auto index = read_engine_index(file(name, "linux"));
++    REQUIRE(index);
++    CHECK(index->vendor_files.empty());
++    CHECK(vendor_file_skipped(*index, EngineId::TensorRt, Os::Linux));
++  }
++  const auto correct = read_engine_index(file("libnvinfer_builder_resource_sm89.so.11.3.0", "linux", "sm89"));
++  REQUIRE(correct);
++  CHECK(correct->vendor_files.size() == 1);
++  const auto wrong = read_engine_index(file("libnvinfer_builder_resource_sm89.so.11.3.0", "linux", "sm120"));
++  REQUIRE(wrong);
++  CHECK(wrong->vendor_files.empty());
++  const auto windows = read_engine_index(file("nvinfer_11.dll", "windows"));
++  REQUIRE(windows);
++  CHECK(windows->vendor_files.size() == 1);
++}
++
+ TEST_CASE("Constructeur Linux : archive officielle bornée", "[model_index][builder_direct]") {
+   const std::string entry =
+       "version = 1\n[[vendor_file]]\nid = \"tensorrt\"\nplatform = \"linux\"\n"
+@@ -315,27 +341,28 @@ TEST_CASE("Fichiers tiers Windows : noms réservés et doublons sans égard à l
+   CHECK(alternate->vendor_files.empty());
+   CHECK(vendor_file_skipped(*alternate, EngineId::TensorRt, Os::Windows));
+ 
+-  const auto windows =
+-      read_engine_index(std::string(head) + file("windows", "NvInfer.dll") + file("windows", "nvinfer.DLL"));
++  const auto windows = read_engine_index(std::string(head) + file("windows", "NvInfer_11.dll") +
++                                         file("windows", "nvinfer_11.DLL"));
+   REQUIRE(windows);
+   CHECK(windows->vendor_files.size() == 1);
+   CHECK(vendor_file_skipped(*windows, EngineId::TensorRt, Os::Windows));
+ 
+-  // Sur Linux ces deux noms désignent bien deux fichiers différents.
+-  const auto linux =
+-      read_engine_index(std::string(head) + file("linux", "NvInfer.dll") + file("linux", "nvinfer.DLL"));
++  // Sur Linux, la casse du nom de bibliothèque autorisé est significative.
++  const auto linux = read_engine_index(std::string(head) + file("linux", "libnvinfer.so.11") +
++                                       file("linux", "libNvInfer.so.11"));
+   REQUIRE(linux);
+-  CHECK(linux->vendor_files.size() == 2);
+-  CHECK_FALSE(vendor_file_skipped(*linux, EngineId::TensorRt, Os::Linux));
++  CHECK(linux->vendor_files.size() == 1);
++  CHECK(vendor_file_skipped(*linux, EngineId::TensorRt, Os::Linux));
+ }
+ 
+ TEST_CASE("Index des moteurs : un fichier tiers écarté se sait, pour son moteur et sa plateforme (B06-02)",
+           "[model_index]") {
+   const auto file = [&](const std::string& id, const std::string& platform, const std::string& method) {
+     return "[[vendor_file]]\nid = \"" + id + "\"\nplatform = \"" + platform +
+-           "\"\nurl = \"https://pypi.example/x.whl\"\nname = \"lib" + id + platform +
+-           ".so\"\ndata_offset = 1000\npacked_size = 40\nsize = 100\nmethod = \"" + method +
+-           "\"\nsha256 = \"" + kSha + "\"\n";
++           "\"\nurl = \"https://pypi.example/x.whl\"\nname = \"" +
++           (platform == "windows" ? "nvinfer_11.dll" : "libnvinfer.so.11") +
++           "\"\ndata_offset = 1000\npacked_size = 40\nsize = 100\nmethod = \"" + method + "\"\nsha256 = \"" +
++           kSha + "\"\n";
+   };
+   // Une méthode inconnue d'une release plus récente sur un fichier de TensorRT pour Linux ; un moteur inconnu
+   // n'est pas un des nôtres.
+diff --git a/tools/ci/check-release-scripts.sh b/tools/ci/check-release-scripts.sh
+index e89083a..1bafc43 100755
+--- a/tools/ci/check-release-scripts.sh
++++ b/tools/ci/check-release-scripts.sh
+@@ -43,6 +43,7 @@ expect 1 "l'index signé ne peut substituer le constructeur" "constructeur trtex
+ # B51-16 : la lecture par plage des roues de NVIDIA, sans réseau.
+ expect 0 "surveillance des roues de NVIDIA (essai)" "" python3 -I "$R/check-vendor.py" --selftest
+ expect 0 "plages HTTP et constructeurs NVIDIA (essais)" "" python3 "$R/test_vendor_builder.py"
++expect 0 "inventaire des modèles et backends de production" "" python3 "$R/test-production-package.py"
+ 
+ # B51-10 : liste blanche des archives de moteur.
+ mkdir good evil
+@@ -68,18 +69,37 @@ wsha="$(sha256sum payload-win.tar.gz | cut -d' ' -f1)" wsize="$(stat -c %s paylo
+ osha="$(sha256sum payload-old.tar.gz | cut -d' ' -f1)" osize="$(stat -c %s payload-old.tar.gz)"
+ printf '#!/bin/bash\nout=""; for arg in "$@"; do case "$arg" in *trt-win-A*) name=win;; *trt-old*) name=old;; *trt-A*) name=linux;; esac; done; while [ $# -gt 0 ]; do [ "$1" = -o ] && out=$2; shift; done; cp "%s/payload-$name.tar.gz" "$out"\n' "$work" > bin/curl
+ chmod +x bin/curl
++public_stage() {  # dossier de lecteur, suffixe du backend
++  mkdir -p "$1"
++  touch "$1/kirari_backend_vulkan.$2"
++  while IFS= read -r name; do
++    case "$name" in ''|\#*) continue;; esac
++    mkdir -p "$(dirname "$1/models/$name")"
++    touch "$1/models/$name"
++  done < "$R/models-production.txt"
++}
++zip_stage() {
++  python3 -I -c 'import pathlib, sys, zipfile; root=pathlib.Path(sys.argv[1]); z=zipfile.ZipFile(sys.argv[2], "w"); [z.write(p, p.relative_to(root.parent).as_posix()) for p in root.rglob("*") if p.is_file()]' "$1" "$2"
++}
+ check_dir() {  # dossier d'une release factice
+   mkdir -p "$1" "$1.stage/kirari-linux-x64"
++  public_stage "$1.stage/kirari-linux-x64" so
+   { echo 'version = 1'; engine linux "${4:-trt-A}" "$2" "$3"; } > "$1/engines.lock"
+   cp "$1/engines.lock" "$1.stage/kirari-linux-x64/engines.lock"
+   tar -C "$1.stage" -czf "$1/kirari-linux-x64.tar.gz" kirari-linux-x64
+   { echo 'version = 1'; engine windows trt-win-A "$wsha" "$wsize"; } > w.lock
+-  python3 -I -c "import sys, zipfile; z = zipfile.ZipFile(sys.argv[1], 'w'); z.write('w.lock', 'kirari/engines.lock')" "$1/kirari-windows-x64.zip"
++  public_stage "$1.stage/kirari" dll
++  cp w.lock "$1.stage/kirari/engines.lock"
++  zip_stage "$1.stage/kirari" "$1/kirari-windows-x64.zip"
+ }
+ check_dir good_rel "$psha" "$psize"
+ check_dir bad_rel "$(printf 'f%.0s' {1..64})" "$psize"
+ check_dir old_rel "$osha" "$osize" trt-old
+ expect 0 "release complète, archives des moteurs vérifiées" "" env PATH="$work/bin:$PATH" KIRARI_RELEASE_REPO=o/r "$R/check-release.sh" v1.0.0 good_rel
++check_dir stale_model_rel "$psha" "$psize"
++touch stale_model_rel.stage/kirari-linux-x64/models/rife/rife_v4.26.onnx
++tar -C stale_model_rel.stage -czf stale_model_rel/kirari-linux-x64.tar.gz kirari-linux-x64
++expect 1 "release finale : modèle historique interdit" "rife_v4.26.onnx" env PATH="$work/bin:$PATH" KIRARI_RELEASE_REPO=o/r "$R/check-release.sh" v1.0.0 stale_model_rel
+ expect 1 "archive de moteur réécrite après coup" "n'a pas la taille ou le SHA-256" env PATH="$work/bin:$PATH" KIRARI_RELEASE_REPO=o/r "$R/check-release.sh" v1.0.0 bad_rel
+ expect 1 "ancien paquet contenant le constructeur NVIDIA refusé" "autre chose que notre module" env PATH="$work/bin:$PATH" KIRARI_RELEASE_REPO=o/r "$R/check-release.sh" v1.0.0 old_rel
+ check_dir foreign_rel "$psha" "$psize"
+@@ -137,7 +157,8 @@ expect 1 "engines.lock Linux remplacé dans la release" "n'est pas celui de kira
+ sed -i '/^\[\[vendor_file\]\]/,$d' good_rel/engines.lock
+ cp good_rel/engines.lock good_rel.stage/kirari-linux-x64/engines.lock
+ tar -C good_rel.stage -czf good_rel/kirari-linux-x64.tar.gz kirari-linux-x64
+-python3 -I -c "import zipfile; z = zipfile.ZipFile('good_rel/kirari-windows-x64.zip', 'w'); z.writestr('kirari/engines.lock', 'version = 1\n')"
++printf 'version = 1\n' > good_rel.stage/kirari/engines.lock
++zip_stage good_rel.stage/kirari good_rel/kirari-windows-x64.zip
+ expect 1 "release finale sans [[vendor_file]] ni TensorRT Windows" "aucun [[vendor_file]]" env PATH="$work/bin:$PATH" KIRARI_RELEASE_REPO=o/r "$R/check-release.sh" v1.0.0 good_rel
+ 
+ # C51-04 : pas de release finale sans clé de secours compilée.
+diff --git a/tools/release/appimage.sh b/tools/release/appimage.sh
+index 1567e0c..918289c 100755
+--- a/tools/release/appimage.sh
++++ b/tools/release/appimage.sh
+@@ -25,6 +25,7 @@ mkdir -p "$APPDIR/usr/lib/kirari"
+ tar -xzf "$ARCHIVE" -C "$WORK"
+ STAGE="$WORK/kirari-linux-x64"
+ [ -x "$STAGE/kirari" ] || { echo "$ARCHIVE : pas de kirari exécutable à la racine" >&2; exit 1; }
++python3 "$HERE/check-production-package.py" --stage "$STAGE" linux
+ cp -a "$STAGE"/. "$APPDIR/usr/lib/kirari/"
+ 
+ cat > "$APPDIR/AppRun" <<'RUN'
+diff --git a/tools/release/check-production-package.py b/tools/release/check-production-package.py
+new file mode 100644
+index 0000000..f5d144d
+--- /dev/null
++++ b/tools/release/check-production-package.py
+@@ -0,0 +1,119 @@
++#!/usr/bin/env python3
++"""Vérifie le contenu distribué, sans lancer le lecteur ni extraire les archives."""
++import argparse
++from pathlib import Path, PurePosixPath
++import stat
++import sys
++import tarfile
++import zipfile
++
++
++HERE = Path(__file__).resolve().parent
++MODEL_SUFFIXES = (".onnx", ".onnx.data", ".engine", ".plan", ".pkl", ".pth", ".pt", ".safetensors", ".tflite")
++
++
++def manifest():
++    return {"models/" + line for line in (HERE / "models-production.txt").read_text().splitlines()
++            if line and not line.startswith("#")}
++
++
++def kind(path):
++    return "link" if path.is_symlink() else "directory" if path.is_dir() else "file" if path.is_file() else "special"
++
++
++def stage_entries(root):
++    if not root.is_dir():
++        raise ValueError(f"dossier de paquet absent : {root}")
++    for path in root.rglob("*"):
++        yield path.relative_to(root).as_posix(), kind(path)
++
++
++def archive_entries(archive, platform):
++    top = "kirari-linux-x64" if platform == "linux" else "kirari"
++
++    def relative(name):
++        if platform == "windows":
++            name = name.replace("\\", "/")
++        name = name.removeprefix("./").rstrip("/")
++        if name == top:
++            return ""
++        if not name.startswith(top + "/"):
++            raise ValueError(f"entrée hors du dossier du lecteur : {name}")
++        return name[len(top) + 1:]
++
++    if platform == "linux":
++        with tarfile.open(archive, "r|gz") as tar:
++            for item in tar:
++                yield relative(item.name), "file" if item.isfile() else "directory" if item.isdir() else "link"
++    else:
++        with zipfile.ZipFile(archive) as zip_file:
++            for item in zip_file.infolist():
++                mode = item.external_attr >> 16
++                regular = stat.S_IFMT(mode) in (0, stat.S_IFREG)
++                yield relative(item.filename), "directory" if item.is_dir() else "file" if regular else "link"
++
++
++def check(entries, platform, without_models):
++    required = set() if without_models else manifest()
++    model_dirs = {parent.as_posix() for name in required for parent in PurePosixPath(name).parents if parent.name}
++    module = "kirari_backend_vulkan." + ("so" if platform == "linux" else "dll")
++    seen = set()
++    actual = set()
++    for name, entry_kind in entries:
++        if not name and entry_kind == "directory":
++            continue
++        path = PurePosixPath(name)
++        if not name or str(path) != name or path.is_absolute() or ".." in path.parts:
++            raise ValueError(f"chemin de paquet inattendu : {name}")
++        key = name.casefold() if platform == "windows" else name
++        if key in seen:
++            raise ValueError(f"entrée de paquet dupliquée : {name}")
++        seen.add(key)
++
++        if path.parts[0].casefold() == "models":
++            if entry_kind == "directory" and name in model_dirs:
++                continue
++            if entry_kind != "file" or name not in required:
++                raise ValueError(f"modèle ou fichier non autorisé : {name}")
++            actual.add(name)
++            continue
++        basename = path.name.casefold()
++        if any(part.casefold() in ("zml", "triton", "slang") for part in path.parts) or basename.startswith(
++                ("libzml_", "zml_", "libtriton", "triton_", "libslang", "slang-", "slang_", "libonnxruntime", "onnxruntime")):
++            raise ValueError(f"runtime de recherche non autorisé : {name}")
++        if basename.startswith(("kirari_backend_", "ajp_backend_")):
++            if name != module or entry_kind != "file":
++                raise ValueError(f"backend non autorisé : {name}")
++            actual.add(name)
++        elif basename.endswith(MODEL_SUFFIXES) or basename in ("trtexec", "trtexec.exe") or basename.startswith(
++                ("libnvinfer", "nvinfer_", "nvinfer_builder", "nvinfer_plugin", "libnvonnxparser", "nvonnxparser_",
++                 "libnvrtc", "nvrtc64_", "nvrtc-builtins", "libcuda", "cudart64_", "nvcuda", "libnvidia-", "nvml",
++                 "libcublas", "cublas", "libnvjitlink", "nvjitlink", "libnvptxcompiler", "nvptxcompiler",
++                 "libnvfatbin", "nvfatbin", "libcufft", "cufft", "libcurand", "curand", "libcusolver", "cusolver",
++                 "libcusparse", "cusparse")):
++            raise ValueError(f"fichier hors du périmètre du lecteur : {name}")
++    missing = (required | {module}) - actual
++    if missing:
++        raise ValueError("fichiers de production manquants : " + ", ".join(sorted(missing)))
++
++
++def main():
++    parser = argparse.ArgumentParser(description=__doc__)
++    choice = parser.add_mutually_exclusive_group(required=True)
++    choice.add_argument("--stage", type=Path)
++    choice.add_argument("--archive", type=Path)
++    parser.add_argument("platform", choices=("linux", "windows"))
++    parser.add_argument("--without-models", action="store_true", help="paquet local/CI sans modèles, jamais public")
++    args = parser.parse_args()
++    try:
++        entries = stage_entries(args.stage) if args.stage else archive_entries(args.archive, args.platform)
++        check(entries, args.platform, args.without_models)
++    except (OSError, ValueError, tarfile.TarError, zipfile.BadZipFile) as error:
++        print(error, file=sys.stderr)
++        return 1
++    print(f"{args.stage or args.archive} : inventaire de production conforme")
++    return 0
++
++
++if __name__ == "__main__":
++    sys.exit(main())
+diff --git a/tools/release/check-release.sh b/tools/release/check-release.sh
+index 8acd516..fe8077e 100755
+--- a/tools/release/check-release.sh
++++ b/tools/release/check-release.sh
+@@ -26,6 +26,8 @@ for f in kirari-linux-x64.tar.gz kirari-windows-x64.zip engines.lock; do
+ done
+ [ -s "$dir/kirari-macos-arm64.zip" ] || echo "::warning::$tag : pas d'archive macOS (hors cible) : publiée sans elle"
+ [ "$fail" -eq 0 ] || exit 1
++python3 "$root/tools/release/check-production-package.py" --archive "$dir/kirari-linux-x64.tar.gz" linux
++python3 "$root/tools/release/check-production-package.py" --archive "$dir/kirari-windows-x64.zip" windows
+ 
+ # L'engines.lock de Linux est lu dans l'archive vérifiée, comme celui de Windows ci-dessous : le fichier joint à
+ # part à la release n'est lié à aucune construction, et c'est lui qui nomme le module que l'index signé fera
+diff --git a/tools/release/check-vendor.py b/tools/release/check-vendor.py
+index da5e738..ebc7c50 100755
+--- a/tools/release/check-vendor.py
++++ b/tools/release/check-vendor.py
+@@ -62,6 +62,14 @@ def check_release_lock(text, repo):
+     engines = document.get("engine", [])
+     if not isinstance(engines, list) or any(not isinstance(entry, dict) for entry in engines):
+         raise ValueError("tables [[engine]] invalides")
++    # Vulkan est livré, pas téléchargé. Les moteurs de recherche et plateformes hors cible ne sont
++    # jamais présents dans un index que la release publie ou signe.
++    for entry in engines:
++        if entry.get("id") != "tensorrt" or entry.get("platform") not in BUILDERS:
++            raise ValueError(f"moteur hors production : {entry.get('id')} ({entry.get('platform')})")
++    for entry in entries:
++        if entry.get("id") != "tensorrt" or entry.get("platform") not in BUILDERS:
++            raise ValueError(f"fichier vendor hors production : {entry.get('id')} ({entry.get('platform')})")
+     platforms = {e.get("platform") for e in engines if e.get("id") == "tensorrt"}
+     for platform in platforms:
+         if platform not in BUILDERS:
+@@ -74,7 +82,7 @@ def check_release_lock(text, repo):
+     # Seul le bloc constructeur EXACT permet l'exception aux roues pypi.nvidia.com.
+     for entry in entries:
+         url = entry.get("url", "")
+-        if entry.get("id") == "tensorrt" and entry.get("platform") not in platforms:
++        if entry.get("platform") not in platforms:
+             raise ValueError("fichier NVIDIA sans moteur TensorRT de sa plateforme")
+         if entry not in BUILDERS.values() and not (isinstance(url, str) and url.startswith("https://pypi.nvidia.com/")):
+             raise ValueError(f"liens hors du dépôt des releases : {url}")
+@@ -83,6 +91,13 @@ def check_release_lock(text, repo):
+         url = entry.get("url", "")
+         if not isinstance(url, str) or not url.startswith(prefix):
+             raise ValueError(f"liens hors du dépôt des releases : {url}")
++    for platform in platforms:
++        # La liste des artefacts vendor de la version a une source : le verrou épinglé du dépôt.
++        reference = Path(__file__).resolve().parent / "nvidia-vendor" / f"tensorrt-{platform}-x64.lock"
++        expected = read_entries(reference.read_text(encoding="utf-8"))
++        actual = [entry for entry in entries if entry.get("platform") == platform and entry.get("id") == "tensorrt"]
++        if len(actual) != len(expected) or any(entry not in expected for entry in actual) or any(entry not in actual for entry in expected):
++            raise ValueError(f"{platform} : inventaire NVIDIA différent du verrou de production")
+ 
+ 
+ def check_range(entry, read_range):
+diff --git a/tools/release/fetch-models.sh b/tools/release/fetch-models.sh
+index a850eba..b37c3e6 100755
+--- a/tools/release/fetch-models.sh
++++ b/tools/release/fetch-models.sh
+@@ -1,5 +1,6 @@
+ #!/usr/bin/env bash
+-# Les modèles livrés avec le lecteur, téléchargés et vérifiés par leur SHA-256 :
++# Les modèles téléchargés et vérifiés par leur SHA-256. --production limite le paquet public à models-production.txt ;
++# sans ce commutateur, les modèles historiques restent disponibles pour les bancs et la recherche :
+ #
+ #   <dest>/onnx/   SPAN AnimeJaNai HD V3.1 (Sharp1 et normal, Performance et Balanced), depuis le
+ #                  dépôt mpv-AnimeJaNai-HDR à un commit fixé ; licence CC BY-NC-SA 4.0
+@@ -9,7 +10,7 @@
+ #                  models-rife-fp16-1 d'animejanai-inference ; RIFE 4.25 lite en fp16, converti par
+ #                  tools/rife/convert_rife_fp16.py depuis l'export de vs-mlrt (workflow
+ #                  export-interpolation-models.yml), depuis la release models-interp-1 du dépôt des releases : les
+-#                  quatre que le menu propose (kRifeCatalogue) ; RIFE est sous licence MIT
++#                  deux publics (4.25, 4.22 lite) et deux historiques de recherche ; RIFE est sous licence MIT
+ #                  DistilDRBA v2 lite en fp16, flot entier et demi-flot (_s05), exportés par le workflow
+ #                  export-interpolation-models.yml (tools/drba/export_distil_drba.py, depuis
+ #                  routineLife1/DistilDRBA db51bde, weights/v2_lite.pkl), depuis la release
+@@ -20,11 +21,16 @@
+ #                  Forte), depuis pifroggi/vs_temporalfix à un commit fixé ; licence Apache 2.0, son texte
+ #                  à côté
+ #
+-#   tools/release/fetch-models.sh <dest> [dossier-de-cache]
++#   tools/release/fetch-models.sh [--production] <dest> [dossier-de-cache]
+ #
+ # L'archive RIFE (322 Mo, 7z) reste dans le cache : un second appel ne la retélécharge pas.
+ set -euo pipefail
+ 
++PRODUCTION=0
++if [ "${1:-}" = --production ]; then PRODUCTION=1; shift; fi
++MANIFEST="$(cd "$(dirname "$0")" && pwd)/models-production.txt"
++selected() { [ "$PRODUCTION" = 0 ] || grep -Fxq -- "$1" "$MANIFEST"; }
++[ "$PRODUCTION" = 0 ] || [ -s "$MANIFEST" ] || { echo "manifeste de production absent" >&2; exit 1; }
+ DEST="${1:?dossier de destination}"
+ CACHE="${2:-${XDG_CACHE_HOME:-$HOME/.cache}/kirari-release-models}"
+ # 7z (p7zip) ou 7zz (7-Zip, Homebrew sous macOS) ; sha256sum ou, sous macOS, shasum.
+@@ -69,6 +75,7 @@ check() {  # sha256 fichier
+ 
+ for entry in "${SPAN[@]}"; do
+   read -r sha name <<<"$entry"
++  selected "onnx/$name" || continue
+   curl -fsSL --retry 5 --retry-delay 5 -o "$DEST/onnx/$name" "$SPAN_URL/$name"
+   check "$sha" "$DEST/onnx/$name"
+ done
+@@ -80,6 +87,7 @@ if ! echo "$RIFE_ARCHIVE_SHA  $archive" | "${SHA256[@]}" -c --status - >/dev/nul
+ fi
+ for entry in "${RIFE[@]}"; do
+   read -r sha name <<<"$entry"
++  selected "rife/$name" || continue
+   "$SEVENZ" e -y -bso0 -o"$DEST/rife" "$archive" "$name"
+   check "$sha" "$DEST/rife/$name"
+ done
+@@ -94,6 +102,7 @@ ARTCNN=(
+ )
+ for entry in "${ARTCNN[@]}"; do
+   read -r sha name <<<"$entry"
++  selected "onnx/$name" || continue
+   cp "$ARTCNN_DIR/$name" "$DEST/onnx/"
+   check "$sha" "$DEST/onnx/$name"
+ done
+@@ -103,11 +112,15 @@ cp "$ARTCNN_DIR/ArtCNN-LICENSE.txt" "$DEST/onnx/"
+ # Les graphes facultatifs FP8 de DistilDRBA restent hors paquet.
+ for entry in "${INTERP[@]}"; do
+   read -r sha name <<<"$entry"
++  selected "rife/$name" || continue
+   curl -fsSL --retry 5 --retry-delay 5 -o "$DEST/rife/$name" "$INTERP_URL/$name"
+   check "$sha" "$DEST/rife/$name"
+ done
+ GMFSS_LICENCES="$(cd "$(dirname "${BASH_SOURCE[0]}")/../gmfss/licenses" && pwd)"
+-cp "$GMFSS_LICENCES/"*.txt "$DEST/rife/"
++for licence in "$GMFSS_LICENCES/"*.txt; do
++  selected "rife/$(basename "$licence")" || continue
++  cp "$licence" "$DEST/rife/"
++done
+ 
+ # TemporalFix (docs/temporalfix.md) : les trois forces que le menu propose ; s0, plus faible que s1, n'est pas
+ # prise. La licence Apache 2.0 demande son texte avec chaque copie.
+@@ -119,6 +132,7 @@ TEMPORALFIX=(
+ )
+ for entry in "${TEMPORALFIX[@]}"; do
+   read -r sha name <<<"$entry"
++  selected "temporalfix/$name" || continue
+   curl -fsSL --retry 5 --retry-delay 5 -o "$DEST/temporalfix/$name" "$TEMPORALFIX_URL/vs_temporalfix/models/$name"
+   check "$sha" "$DEST/temporalfix/$name"
+ done
+@@ -134,8 +148,8 @@ onnx/  AnimeJaNai HD V3.1 (SPAN), par the-database : Creative Commons BY-NC-SA 4
+        ArtCNN C4F32 et C4F16 (João Chrisóstomo), enveloppés en RGB par kirari : licence MIT
+        (texte complet dans onnx/ArtCNN-LICENSE.txt).
+        https://github.com/Artoriuz/ArtCNN
+-rife/  RIFE 4.26, 4.25, 4.22 lite et 4.25 lite (Practical-RIFE, hzwer), conversions ONNX de
+-       vs-mlrt passées en fp16 par animejanai-inference (4.25 lite : par kirari) : licence MIT.
++rife/  RIFE 4.25 et 4.22 lite (Practical-RIFE, hzwer), conversions ONNX de
++       vs-mlrt passées en fp16 par animejanai-inference : licence MIT.
+        https://github.com/hzwer/Practical-RIFE
+        DistilDRBA v2 lite (routineLife1, « neko »), converti en ONNX fp16 par kirari : licence MIT.
+        https://github.com/routineLife1/DistilDRBA
+@@ -147,5 +161,37 @@ rife/  RIFE 4.26, 4.25, 4.22 lite et 4.25 lite (Practical-RIFE, hzwer), conversi
+ temporalfix/  TemporalFix s1, s2 et s3 (pifroggi), tels que publiés : licence Apache 2.0
+        (texte complet dans temporalfix/LICENSE.txt).
+        https://github.com/pifroggi/vs_temporalfix
++
++MIT License — Practical-RIFE et DistilDRBA
++
++Copyright (c) 2021 hzwer (Practical-RIFE, https://github.com/hzwer/Practical-RIFE/blob/main/LICENSE)
++Copyright (c) 2025 neko (DistilDRBA, https://github.com/routineLife1/DistilDRBA/blob/main/LICENSE)
++
++Permission is hereby granted, free of charge, to any person obtaining a copy
++of this software and associated documentation files (the "Software"), to deal
++in the Software without restriction, including without limitation the rights
++to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
++copies of the Software, and to permit persons to whom the Software is
++furnished to do so, subject to the following conditions:
++
++The above copyright notice and this permission notice shall be included in all
++copies or substantial portions of the Software.
++
++THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
++IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
++FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
++AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
++LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
++OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
++SOFTWARE.
+ TXT
++if [ "$PRODUCTION" = 0 ]; then
++  printf '\nRecherche : RIFE 4.26 (conversion animejanai-inference) et 4.25 lite (conversion Kirari), licence MIT.\n' >> "$DEST/LICENCES.txt"
++else
++  # Ne jamais recycler un dossier de recherche en paquet de production, ni effacer ses fichiers.
++  if ! diff -u <(sed '/^#/d; /^$/d' "$MANIFEST" | LC_ALL=C sort) \
++               <(cd "$DEST" && find . -type f -print | sed 's|^\./||' | LC_ALL=C sort); then
++    echo "contenu des modèles différent du manifeste de production" >&2; exit 1
++  fi
++fi
+ echo "modèles : $DEST"
+diff --git a/tools/release/linux/LISEZMOI.txt b/tools/release/linux/LISEZMOI.txt
+index d1087d0..4b1320e 100644
+--- a/tools/release/linux/LISEZMOI.txt
++++ b/tools/release/linux/LISEZMOI.txt
+@@ -7,7 +7,7 @@ Contenu
+   lib/                      FFmpeg, libplacebo, SDL3, libass et leurs dépendances
+   engines.lock              l'index des moteurs facultatifs téléchargeables
+   models/onnx/              SPAN AnimeJaNai HD V3.1 (Sharp1 et normal, Performance et Balanced), ArtCNN C4F32 et C4F16
+-  models/rife/              RIFE 4.26, 4.25, 4.22 lite et 4.25 lite, DistilDRBA v2 lite et son demi-flot (fp16)
++  models/rife/              RIFE 4.25, 4.22 lite, DistilDRBA v2 lite et son demi-flot (fp16)
+                             GMFSS Fortuna Union, flot entier et demi-flot (fp16, TensorRT)
+   models/temporalfix/       TemporalFix s1, s2 et s3 (fp16), la stabilisation temporelle (TensorRT)
+   models/LICENCES.txt       licences des modèles (AnimeJaNai : CC BY-NC-SA 4.0 ; RIFE, DistilDRBA, ArtCNN : MIT ;
+diff --git a/tools/release/models-production.txt b/tools/release/models-production.txt
+new file mode 100644
+index 0000000..23fa2f7
+--- /dev/null
++++ b/tools/release/models-production.txt
+@@ -0,0 +1,25 @@
++# Liste blanche du paquet public, relative à models/. Les empreintes source sont épinglées par fetch-models.sh.
++onnx/2x_AnimeJaNai_HD_V3.1Sharp1_Performance_SPANF3_b5f48_unshuffle_fp16.onnx
++onnx/2x_AnimeJaNai_HD_V3.1Sharp1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx
++onnx/2x_AnimeJaNai_HD_V3.1_Performance_SPANF3_b5f48_unshuffle_fp16.onnx
++onnx/2x_AnimeJaNai_HD_V3.1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx
++onnx/2x_ArtCNN_C4F32_rgb_fp16.onnx
++onnx/2x_ArtCNN_C4F16_rgb_fp16.onnx
++rife/rife_v4.25.onnx
++rife/rife_v4.22_lite.onnx
++rife/distil_drba_v2_lite.onnx
++rife/distil_drba_v2_lite_s05.onnx
++rife/gmfss_fortuna_union_pair.onnx
++rife/gmfss_fortuna_union_s05_pair.onnx
++rife/gmfss_fortuna_union_fusion.onnx
++temporalfix/temporalfix_s1_v1.1_op18_fp16.onnx
++temporalfix/temporalfix_s2_v1_op18_fp16.onnx
++temporalfix/temporalfix_s3_v1_op18_fp16.onnx
++onnx/ArtCNN-LICENSE.txt
++rife/GMFSS-Fortuna-MIT.txt
++rife/GMFlow-Apache-2.0.txt
++rife/IFNet-RIFE-MIT.txt
++rife/ORIGINES.txt
++rife/vs-gmfss-fortuna-MIT.txt
++temporalfix/LICENSE.txt
++LICENCES.txt
+diff --git a/tools/release/package-linux.sh b/tools/release/package-linux.sh
+index 9fb0853..f6b1a1f 100755
+--- a/tools/release/package-linux.sh
++++ b/tools/release/package-linux.sh
+@@ -197,7 +197,7 @@ cp -R "$ROOT/data/luts" "$STAGE/luts"
+ # La police japonaise de dernier recours (fonts/), pour un Linux sans police CJK (subtitle_fonts.h).
+ "$ROOT/tools/release/fetch-fonts.sh" "$STAGE/fonts"
+ # Les modèles SPAN et RIFE, pour lire dès l'extraction (KIRARI_WITHOUT_MODELS=1 pour s'en passer).
+-[ -n "${KIRARI_WITHOUT_MODELS:-}" ] || "$ROOT/tools/release/fetch-models.sh" "$STAGE/models"
++[ -n "${KIRARI_WITHOUT_MODELS:-}" ] || "$ROOT/tools/release/fetch-models.sh" --production "$STAGE/models"
+ 
+ # --- Les moteurs. ---
+ LOCK="$STAGE/engines.lock"
+@@ -294,6 +294,10 @@ fi
+ python3 "$ROOT/tools/release/check-vendor.py" --release-lock "$KIRARI_RELEASE_REPO" "$LOCK"
+ cp "$LOCK" "$OUT/engines.lock"
+ 
++model_check=()
++[ -z "${KIRARI_WITHOUT_MODELS:-}" ] || model_check=(--without-models)
++python3 "$ROOT/tools/release/check-production-package.py" --stage "$STAGE" linux "${model_check[@]}"
++
+ pack "$OUT" kirari-linux-x64 "$OUT/kirari-linux-x64.tar.gz"
+ ( cd "$OUT" && sha256sum kirari-*.tar.gz engines.lock > SHA256SUMS )
+ echo "lecteur : $OUT/kirari-linux-x64.tar.gz"
+diff --git a/tools/release/package-windows.ps1 b/tools/release/package-windows.ps1
+index 0b34bde..0476ac7 100644
+--- a/tools/release/package-windows.ps1
++++ b/tools/release/package-windows.ps1
+@@ -194,7 +194,7 @@ if (-not $env:KIRARI_WITHOUT_MODELS) {
+   if (-not (Test-Path $bash)) { $bash = "bash" }
+   $script = "$Root/tools/release/fetch-models.sh".Replace('\', '/')
+   $models = (Join-Path $Stage "models").Replace('\', '/')
+-  & $bash $script $models
++  & $bash $script --production $models
+   if ($LASTEXITCODE -ne 0) { throw "modèles" }
+ }
+ 
+@@ -219,6 +219,10 @@ if ($env:KIRARI_ENGINES_LOCK) {
+ python "$PSScriptRoot/check-vendor.py" --release-lock $Repo $Lock
+ if ($LASTEXITCODE -ne 0) { throw "index de release refusé" }
+ Copy-Item $Lock (Join-Path $Out "engines.lock") -Force
++$modelCheck = @()
++if ($env:KIRARI_WITHOUT_MODELS) { $modelCheck += "--without-models" }
++python "$PSScriptRoot/check-production-package.py" --stage $Stage windows @modelCheck
++if ($LASTEXITCODE -ne 0) { throw "inventaire de production refusé" }
+ 
+ # Signature Authenticode du lecteur et de ses DLL avant l'archive (P7.1 ; sans effet sans certificat).
+ pwsh (Join-Path $PSScriptRoot "windows/sign.ps1") $Stage
+diff --git a/tools/release/smoke-linux.sh b/tools/release/smoke-linux.sh
+index a0a0fa4..c874515 100755
+--- a/tools/release/smoke-linux.sh
++++ b/tools/release/smoke-linux.sh
+@@ -4,7 +4,7 @@
+ # logiciel jusqu'à un instantané non vide (CLAUDE.md : xvfb-run kirari --software-gpu --snapshot=…). L'AppImage, si
+ # donnée, passe les mêmes essais par --appimage-extract-and-run.
+ #
+-#   tools/release/smoke-linux.sh <kirari-linux-x64.tar.gz> [kirari-linux-x86_64.AppImage]
++#   tools/release/smoke-linux.sh <kirari-linux-x64.tar.gz> [kirari-linux-x86_64.AppImage] [--inventory-only]
+ #
+ # Demande xvfb-run, mesa-vulkan-drivers (lavapipe) et ffmpeg (pour le clip d'essai) ; sans ffmpeg ni xvfb-run, l'instantané
+ # est sauté avec un avertissement (le reste compte).
+@@ -12,11 +12,21 @@ set -euo pipefail
+ 
+ [ $# -ge 1 ] || { sed -n '2,11p' "$0"; exit 2; }
+ archive=$1 appimage=${2:-}
++inventory_only=${3:-}
++here="$(cd "$(dirname "$0")" && pwd)"
+ work="$(mktemp -d)"
+ trap 'rm -rf "$work"' EXIT
++python3 "$here/check-production-package.py" --archive "$archive" linux
+ tar -xzf "$archive" -C "$work"
+ root="$work/kirari-linux-x64"
+ [ -x "$root/kirari" ] || { echo "::error::$archive : pas de kirari exécutable dans kirari-linux-x64/" >&2; exit 1; }
++if [ -n "$appimage" ]; then
++  appimage="$(realpath "$appimage")"
++  chmod +x "$appimage"
++  (cd "$work" && "$appimage" --appimage-extract >/dev/null)
++  python3 "$here/check-production-package.py" --stage "$work/squashfs-root/usr/lib/kirari" linux
++fi
++[ "$inventory_only" != --inventory-only ] || exit 0
+ 
+ # 1. Aucune dépendance introuvable, pour le lecteur et son moteur Vulkan.
+ for bin in "$root/kirari" "$root/kirari_backend_vulkan.so"; do
+diff --git a/tools/release/smoke-windows.ps1 b/tools/release/smoke-windows.ps1
+index 05164eb..e35a35c 100644
+--- a/tools/release/smoke-windows.ps1
++++ b/tools/release/smoke-windows.ps1
+@@ -3,10 +3,11 @@
+ # l'installeur, installé en silence dans un dossier neuf, l'kirari.exe installé répond, et la désinstallation retire le
+ # dossier. Pas d'instantané : le runner n'a pas de Vulkan logiciel.
+ #
+-#   pwsh tools/release/smoke-windows.ps1 <kirari-windows-x64.zip> [kirari-windows-x64-setup.exe]
++#   pwsh tools/release/smoke-windows.ps1 <kirari-windows-x64.zip> [kirari-windows-x64-setup.exe] [-InventoryOnly]
+ param(
+   [Parameter(Mandatory = $true)][string]$Zip,
+-  [string]$Setup
++  [string]$Setup,
++  [switch]$InventoryOnly
+ )
+ $ErrorActionPreference = "Stop"
+ $work = Join-Path ([IO.Path]::GetTempPath()) "kirari-smoke-$([guid]::NewGuid().ToString('N'))"
+@@ -20,18 +21,22 @@ function Test-Start([string]$Exe, [string]$What) {
+ }
+ 
+ try {
++  python "$PSScriptRoot/check-production-package.py" --archive $Zip windows
++  if ($LASTEXITCODE -ne 0) { throw "inventaire ZIP refusé" }
+   $portable = Join-Path $work "zip"
+   Expand-Archive -Path $Zip -DestinationPath $portable
+   $exe = Get-ChildItem $portable -Recurse -Filter kirari.exe | Select-Object -First 1
+   if (-not $exe) { throw "$Zip : pas de kirari.exe" }
+-  Test-Start $exe.FullName "zip"
++  if (-not $InventoryOnly) { Test-Start $exe.FullName "zip" }
+ 
+   if ($Setup) {
+     $dir = Join-Path $work "installed"
+     $log = Join-Path $work "setup.log"
+     $p = Start-Process -FilePath $Setup -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/CURRENTUSER", "/DIR=`"$dir`"", "/LOG=`"$log`"" -Wait -PassThru
+     if ($p.ExitCode -ne 0) { throw "installeur : code $($p.ExitCode) (journal : $log)" }
+-    Test-Start (Join-Path $dir "kirari.exe") "installeur"
++    python "$PSScriptRoot/check-production-package.py" --stage $dir windows
++    if ($LASTEXITCODE -ne 0) { throw "inventaire de l'installation refusé" }
++    if (-not $InventoryOnly) { Test-Start (Join-Path $dir "kirari.exe") "installeur" }
+     $uninstall = Get-ChildItem $dir -Filter "unins*.exe" | Select-Object -First 1
+     if (-not $uninstall) { throw "installeur : pas de désinstalleur dans $dir" }
+     $p = Start-Process -FilePath $uninstall.FullName -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART" -Wait -PassThru
+diff --git a/tools/release/test-production-package.py b/tools/release/test-production-package.py
+new file mode 100644
+index 0000000..471096e
+--- /dev/null
++++ b/tools/release/test-production-package.py
+@@ -0,0 +1,198 @@
++#!/usr/bin/env python3
++"""Paquets public : aucune dépendance réseau ni construction du lecteur."""
++from pathlib import Path
++import os
++import subprocess
++import sys
++import tarfile
++import tempfile
++import unittest
++import zipfile
++
++HERE = Path(__file__).resolve().parent
++PUBLIC = {
++    "onnx/2x_AnimeJaNai_HD_V3.1Sharp1_Performance_SPANF3_b5f48_unshuffle_fp16.onnx",
++    "onnx/2x_AnimeJaNai_HD_V3.1Sharp1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx",
++    "onnx/2x_AnimeJaNai_HD_V3.1_Performance_SPANF3_b5f48_unshuffle_fp16.onnx",
++    "onnx/2x_AnimeJaNai_HD_V3.1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx",
++    "onnx/2x_ArtCNN_C4F32_rgb_fp16.onnx", "onnx/2x_ArtCNN_C4F16_rgb_fp16.onnx",
++    "rife/rife_v4.25.onnx", "rife/rife_v4.22_lite.onnx",
++    "rife/distil_drba_v2_lite.onnx", "rife/distil_drba_v2_lite_s05.onnx",
++    "rife/gmfss_fortuna_union_pair.onnx", "rife/gmfss_fortuna_union_s05_pair.onnx",
++    "rife/gmfss_fortuna_union_fusion.onnx", "temporalfix/temporalfix_s1_v1.1_op18_fp16.onnx",
++    "temporalfix/temporalfix_s2_v1_op18_fp16.onnx", "temporalfix/temporalfix_s3_v1_op18_fp16.onnx",
++    "onnx/ArtCNN-LICENSE.txt", "rife/GMFSS-Fortuna-MIT.txt", "rife/GMFlow-Apache-2.0.txt",
++    "rife/IFNet-RIFE-MIT.txt", "rife/ORIGINES.txt", "rife/vs-gmfss-fortuna-MIT.txt",
++    "temporalfix/LICENSE.txt", "LICENCES.txt",
++}
++
++
++class ProductionTests(unittest.TestCase):
++    def check(self, kind, path, platform="linux"):
++        return subprocess.run([sys.executable, str(HERE / "check-production-package.py"), kind, str(path), platform],
++                              capture_output=True, text=True)
++
++    def stage(self, root, platform):
++        ext = "so" if platform == "linux" else "dll"
++        (root / f"kirari_backend_vulkan.{ext}").write_bytes(b"module")
++        for name in PUBLIC:
++            path = root / "models" / name
++            path.parent.mkdir(exist_ok=True, parents=True)
++            path.write_bytes(b"fixture")
++
++    def test_production_stage_and_archives(self):
++        with tempfile.TemporaryDirectory() as tmp:
++            for platform, top in [("linux", "kirari-linux-x64"), ("windows", "kirari")]:
++                with self.subTest(platform=platform):
++                    root = Path(tmp) / top
++                    root.mkdir()
++                    self.stage(root, platform)
++                    result = self.check("--stage", root, platform)
++                    self.assertEqual(result.returncode, 0, result.stderr)
++                    if platform == "linux":
++                        archive = root.with_suffix(".tar.gz")
++                        with tarfile.open(archive, "w:gz") as dest:
++                            dest.add(root, arcname=top)
++                    else:
++                        archive = root.with_suffix(".zip")
++                        with zipfile.ZipFile(archive, "w") as dest:
++                            for path in root.rglob("*"):
++                                if path.is_file():
++                                    dest.write(path, path.relative_to(root.parent).as_posix())
++                    result = self.check("--archive", archive, platform)
++                    self.assertEqual(result.returncode, 0, result.stderr)
++
++    def test_refuses_extra_and_missing_payload(self):
++        with tempfile.TemporaryDirectory() as tmp:
++            root = Path(tmp)
++            self.stage(root, "linux")
++            for extra in ["models/rife/rife_v4.26.onnx", "models/rife/rife_v4.25_lite.onnx",
++                          "kirari_backend_zml.so", "lib/kirari_backend_triton.so", "kirari_backend_slang.so",
++                          "lib/obsolete.onnx", "trtexec", "lib/libzml_cuda.so", "lib/libonnxruntime.so",
++                          "lib/libcuda.so.1", "lib/libcublas.so.13", "lib/libnvJitLink.so.13", "lib/libnvidia-ml.so.1"]:
++                path = root / extra
++                path.parent.mkdir(exist_ok=True, parents=True)
++                path.write_bytes(b"unused")
++                result = self.check("--stage", root)
++                self.assertEqual(result.returncode, 1, result.stderr)
++                self.assertIn(path.name, result.stderr)
++                path.unlink()
++            (root / "models" / "temporalfix/temporalfix_s3_v1_op18_fp16.onnx").unlink()
++            result = self.check("--stage", root)
++            self.assertEqual(result.returncode, 1, result.stderr)
++            self.assertIn("temporalfix_s3", result.stderr)
++
++    def test_windows_zip_refuses_extra_backend(self):
++        with tempfile.TemporaryDirectory() as tmp:
++            root = Path(tmp) / "kirari"
++            root.mkdir()
++            self.stage(root, "windows")
++            archive = Path(tmp) / "extra.zip"
++            with zipfile.ZipFile(archive, "w") as dest:
++                for path in root.rglob("*"):
++                    if path.is_file():
++                        dest.write(path, path.relative_to(root.parent).as_posix())
++                dest.writestr("kirari/kirari_backend_slang.dll", b"unused")
++            result = self.check("--archive", archive, "windows")
++            self.assertEqual(result.returncode, 1, result.stderr)
++            self.assertIn("kirari_backend_slang.dll", result.stderr)
++            for name in ("nvcuda.dll", "nvml.dll", "cublas64_13.dll", "nvJitLink_130_0.dll"):
++                with zipfile.ZipFile(archive, "w") as dest:
++                    for path in root.rglob("*"):
++                        if path.is_file():
++                            dest.write(path, path.relative_to(root.parent).as_posix())
++                    dest.writestr("kirari/" + name, b"unused")
++                result = self.check("--archive", archive, "windows")
++                self.assertEqual(result.returncode, 1, result.stderr)
++                self.assertIn(name, result.stderr)
++
++    def test_appimage_inventory_only_checks_extracted_payload_without_starting_player(self):
++        if os.name != "posix":
++            self.skipTest("fixture AppImage locale")
++        with tempfile.TemporaryDirectory() as tmp:
++            work = Path(tmp)
++            root = work / "kirari-linux-x64"
++            root.mkdir()
++            self.stage(root, "linux")
++            player = root / "kirari"
++            player.write_text("#!/bin/bash\nexit 99\n")
++            player.chmod(0o755)
++            archive = work / "reader.tar.gz"
++            with tarfile.open(archive, "w:gz") as dest:
++                dest.add(root, arcname=root.name)
++            appimage = work / "reader.AppImage"
++            appimage.write_text('#!/bin/bash\n[ "$1" = --appimage-extract ] || exit 99\n'
++                                'mkdir -p squashfs-root/usr/lib\ncp -a "$FIXTURE_STAGE" squashfs-root/usr/lib/kirari\n')
++            appimage.chmod(0o755)
++            argv = ["bash", str(HERE / "smoke-linux.sh"), str(archive), str(appimage), "--inventory-only"]
++            env = dict(os.environ, FIXTURE_STAGE=str(root))
++            result = subprocess.run(argv, capture_output=True, text=True, env=env)
++            self.assertEqual(result.returncode, 0, result.stderr)
++            (root / "models/rife/rife_v4.26.onnx").write_bytes(b"unused")
++            result = subprocess.run(argv, capture_output=True, text=True, env=env)
++            self.assertEqual(result.returncode, 1, result.stderr)
++            self.assertIn("rife_v4.26.onnx", result.stderr)
++
++    def test_vendor_index_refuses_unlisted_onnx_even_from_vendor_host(self):
++        with tempfile.TemporaryDirectory() as tmp:
++            path = Path(tmp) / "engines.lock"
++            reference = (HERE / "nvidia-vendor/tensorrt-linux-x64.lock").read_text()
++            path.write_text('version = 1\n[[engine]]\nid = "tensorrt"\nplatform = "linux"\n'
++                            'url = "https://github.com/o/r/releases/download/v1/m.tar.gz"\n' + reference +
++                            '\n[[vendor_file]]\nid = "tensorrt"\nplatform = "linux"\n'
++                            'url = "https://pypi.nvidia.com/unused.whl"\nname = "rife_v4.26.onnx"\n')
++            result = subprocess.run([sys.executable, str(HERE / "check-vendor.py"), "--release-lock", "o/r", str(path)],
++                                    capture_output=True, text=True)
++            self.assertEqual(result.returncode, 1, result.stderr)
++            self.assertIn("inventaire NVIDIA", result.stderr)
++
++    def test_index_refuses_nonproduction_engine_ids_and_platforms(self):
++        with tempfile.TemporaryDirectory() as tmp:
++            path = Path(tmp) / "engines.lock"
++            engine = '[[engine]]\nid = "{}"\nplatform = "{}"\nurl = "https://github.com/o/r/releases/download/v1/m.tar.gz"\n'
++            valid = 'version = 1\n' + engine.format("tensorrt", "linux") + (HERE / "nvidia-vendor/tensorrt-linux-x64.lock").read_text()
++            for entry in (engine.format("vulkan", "linux"), engine.format("triton", "linux"), engine.format("tensorrt", "macos"),
++                          '[[vendor_file]]\nid = "vulkan"\nplatform = "linux"\nurl = "https://pypi.nvidia.com/unused.whl"\nname = "bad"\n',
++                          '[[vendor_file]]\nid = "triton"\nplatform = "linux"\nurl = "https://pypi.nvidia.com/unused.whl"\nname = "bad"\n'):
++                with self.subTest(entry=entry):
++                    path.write_text(valid + "\n" + entry)
++                    result = subprocess.run([sys.executable, str(HERE / "check-vendor.py"), "--release-lock", "o/r", str(path)],
++                                            capture_output=True, text=True)
++                    self.assertEqual(result.returncode, 1, result.stderr)
++
++    def test_fetch_production_keeps_research_pins_out_of_package(self):
++        if os.name != "posix":
++            self.skipTest("fixture bash locale")
++        with tempfile.TemporaryDirectory() as tmp:
++            work = Path(tmp)
++            bin_dir = work / "bin"
++            bin_dir.mkdir()
++            scripts = {
++                "curl": '#!/bin/bash\nwhile [ "$#" -gt 0 ]; do if [ "$1" = -o ]; then printf x > "$2"; exit; fi; shift; done\nexit 1\n',
++                "sha256sum": '#!/bin/bash\nwhile read -r line; do :; done\nexit 0\n',
++                "7z": '#!/bin/bash\nfor arg in "$@"; do case "$arg" in -o*) dir=${arg#-o};; esac; name=$arg; done\nprintf x > "$dir/$name"\n',
++            }
++            for name, script in scripts.items():
++                path = bin_dir / name
++                path.write_text(script)
++                path.chmod(0o755)
++            env = dict(os.environ, PATH=str(bin_dir) + os.pathsep + os.environ["PATH"])
++            destination = work / "production"
++            result = subprocess.run(["bash", str(HERE / "fetch-models.sh"), "--production", str(destination), str(work / "cache")],
++                                    capture_output=True, text=True, env=env)
++            self.assertEqual(result.returncode, 0, result.stderr)
++            self.assertEqual({p.relative_to(destination).as_posix() for p in destination.rglob("*") if p.is_file()}, PUBLIC)
++            notices = (destination / "LICENCES.txt").read_text()
++            self.assertIn("Copyright (c) 2021 hzwer", notices)
++            self.assertIn("Copyright (c) 2025 neko", notices)
++            self.assertIn("THE SOFTWARE IS PROVIDED", notices)
++            research = work / "research"
++            result = subprocess.run(["bash", str(HERE / "fetch-models.sh"), str(research), str(work / "cache")],
++                                    capture_output=True, text=True, env=env)
++            self.assertEqual(result.returncode, 0, result.stderr)
++            self.assertTrue((research / "rife/rife_v4.26.onnx").exists())
++            self.assertTrue((research / "rife/rife_v4.25_lite.onnx").exists())
++
++
++if __name__ == "__main__":
++    unittest.main()
+diff --git a/tools/release/package-macos.sh b/tools/release/package-macos.sh
+index 0fdffac..8ade947 100755
+--- a/tools/release/package-macos.sh
++++ b/tools/release/package-macos.sh
+@@ -37,7 +37,8 @@ cp -R "$ROOT/data/luts" "$APP/Contents/Resources/luts"
+ # SDL_GetBasePath, Contents/Resources dans un paquet .app (sauf KIRARI_WITHOUT_MODELS).
+ if [ -z "${KIRARI_WITHOUT_MODELS:-}" ]; then
+   command -v 7z >/dev/null || command -v 7zz >/dev/null || brew install --quiet sevenzip
+-  "$ROOT/tools/release/fetch-models.sh" "$APP/Contents/Resources/models"
++  # Même inventaire de poids que les deux plateformes publiques, même pour ce paquet hors cible CI.
++  "$ROOT/tools/release/fetch-models.sh" --production "$APP/Contents/Resources/models"
+ fi
+ 
+ # Le chargeur Vulkan et MoltenVK, ouverts à l'exécution : copiés à la main depuis le préfixe, aux

@@ -1,0 +1,37 @@
+{
+  "returncode": 0,
+  "complete": true,
+  "timing": false,
+  "output_ram": "/dev/shm/kirari-tfix-vkwindow-output.gg1v_5f2",
+  "outputs": {
+    "net": {
+      "sha256": "cb605c85c7b3e923fac0dac19b4782b9377442063c87bcffe7332baf0fe426eb",
+      "count": 1555200,
+      "max_abs": 0.0018373653292655945,
+      "p99_abs": 0.0002053380012512207,
+      "rms": 5.17341082410648e-05,
+      "psnr_db": 85.72446065196868,
+      "pass": true
+    },
+    "rgb": {
+      "sha256": "6edcbab2f2f57bc39050d8233a1f85e226dcb6466222e65d16a82a47deca64e4",
+      "count": 6220800,
+      "max_abs": 0.0012202560901641846,
+      "p99_abs": 0.00023728609085083008,
+      "rms": 5.9704014291019116e-05,
+      "psnr_db": 84.47992934865968,
+      "pass": true
+    }
+  },
+  "flow_barriers": [
+    [
+      "1",
+      "1"
+    ],
+    [
+      "2",
+      "1"
+    ]
+  ],
+  "flow_barrier_pass": true
+}

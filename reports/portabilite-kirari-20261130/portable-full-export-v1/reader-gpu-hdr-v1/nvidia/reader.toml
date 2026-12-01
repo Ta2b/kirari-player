@@ -1,0 +1,103 @@
+driver = '2601615744'
+dropped = 2
+engine = 'tensorrt'
+gpu = 'NVIDIA GeForce RTX 4070 Ti'
+interval_mean_us = 21445
+interval_median_us = 20523
+interval_p95_us = 24763
+interval_p99_us = 42447
+lag_p95_us = 185
+level = 0
+missing = 2
+new_frames = 269
+period_us = 6061
+presents = 270
+render_median_us = 797
+rife_model = 'rife_v4.25.onnx'
+span_variant = 'FP16 native'
+uninterpolated = 18
+work_height = 1080
+
+[[gpu_stage]]
+count = 126
+median_ms = 0.3773920089006424
+name = 'entrée de RIFE'
+p95_ms = 0.71321600675582886
+total_ms = 58.309407994151115
+
+[[gpu_stage]]
+count = 158
+median_ms = 0.080895997583866119
+name = 'ingestion'
+p95_ms = 0.29254400730133057
+total_ms = 16.268895745277405
+
+[[gpu_stage]]
+count = 169
+median_ms = 0.031840000301599503
+name = 'mesures de la paire'
+p95_ms = 0.068608000874519348
+total_ms = 6.1555519681423903
+
+[[gpu_stage]]
+count = 126
+median_ms = 2.3017920255661011
+name = 'moteur RIFE fusionné 1920×1088'
+p95_ms = 2.9422399997711182
+total_ms = 304.1890549659729
+
+[[gpu_stage]]
+count = 140
+median_ms = 8.3815522193908691
+name = 'moteur SPAN FP16 natif 3×1080×1920'
+p95_ms = 9.5646724700927734
+total_ms = 1205.3982095718384
+
+[[gpu_stage]]
+count = 137
+median_ms = 0.21961599588394165
+name = 'relecture du ring'
+p95_ms = 0.25088000297546387
+total_ms = 29.559935852885246
+
+[[gpu_stage]]
+count = 126
+median_ms = 0.8946240246295929
+name = 'warp et mélange'
+p95_ms = 0.90144002437591553
+total_ms = 111.17116814851761
+
+[[gpu_stage]]
+count = 291
+median_ms = 0.28569599986076355
+name = 'écriture du ring'
+p95_ms = 0.32767999172210693
+total_ms = 83.455007910728455
+
+[[gpu_stage]]
+count = 140
+median_ms = 8.3841919898986816
+name = 'rôle agrandissement'
+p95_ms = 9.5661764144897461
+total_ms = 1205.7802228927612
+
+[[gpu_stage]]
+count = 126
+median_ms = 2.3039200305938721
+name = 'rôle interpolation'
+p95_ms = 2.9442880153656006
+total_ms = 304.45065498352051
+
+[[gpu_stage]]
+count = 156
+median_ms = 0.020479999482631683
+name = 'rôle mesure'
+p95_ms = 0.02969600073993206
+total_ms = 3.6189759187400341
+
+[[gpu_stage]]
+count = 140
+median_ms = 69.547008514404297
+name = "source jusqu'à son SPAN"
+p95_ms = 76.099166870117188
+total_ms = 9685.5288114547729

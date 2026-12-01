@@ -1,0 +1,47 @@
+{
+  "source_sha256": "00fc7e6ebbc4c45394b5d57b6937295fa51e68b44b087a75aae2e0be71bd050a",
+  "model_sha256": "33943bec3fbaf2624673a7311e2ec52a300f2d5dd6e24c2a8ca0e0cee9764648",
+  "ffmpeg": [
+    "ffmpeg",
+    "-v",
+    "error",
+    "-i",
+    "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/lot2-combine-export-20261128/source-cut.mkv",
+    "-map",
+    "0:v:0",
+    "-vf",
+    "select=between(n\\,13\\,15),scale=3840:2160:flags=bicubic,format=rgb48le",
+    "-fps_mode",
+    "passthrough",
+    "-frames:v",
+    "3",
+    "-f",
+    "rawvideo",
+    "-"
+  ],
+  "source_frames": [
+    {
+      "best_effort_timestamp_time": "0.542000"
+    },
+    {
+      "best_effort_timestamp_time": "0.584000"
+    },
+    {
+      "best_effort_timestamp_time": "0.626000"
+    }
+  ],
+  "shape": [
+    1,
+    7,
+    2176,
+    3840
+  ],
+  "rgb": "FP16 0..1, bicubic 3840\u00d72160 + reflect bottom 16",
+  "time": 0.5,
+  "inputs": {
+    "pair01": "278c0db3caf3d5641034a67487390de831c6954d68ea6eed33436b0b598a9ee7",
+    "pair12": "fe3be8548a83e84a4e1d1c9682d946d0ac36cda7273602b1fb8982ae7e63bc1a"
+  },
+  "ort": "1.31.0",
+  "oracle_sha256": "e734c0bf5b18cbe40f5eeb0eac764a70344a292d6a2ffbc5db9934521f53012e"
+}

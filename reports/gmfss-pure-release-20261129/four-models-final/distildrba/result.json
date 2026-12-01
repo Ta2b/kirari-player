@@ -1,0 +1,118 @@
+{
+  "driver": "2601615744",
+  "dropped": 1,
+  "engine": "tensorrt",
+  "gpu": "NVIDIA GeForce RTX 4070 Ti",
+  "interval_mean_us": 22717,
+  "interval_median_us": 20994,
+  "interval_p95_us": 41732,
+  "interval_p99_us": 42046,
+  "lag_p95_us": 0,
+  "level": 0,
+  "missing": 1,
+  "new_frames": 133,
+  "period_us": 6061,
+  "presents": 134,
+  "render_median_us": 138,
+  "rife_model": "",
+  "span_variant": "FP16 native",
+  "uninterpolated": 11,
+  "work_height": 1080,
+  "gpu_stage": [
+    {
+      "count": 80,
+      "median_ms": 0.12851200252771378,
+      "name": "TemporalFix fusionné encodeur 1920×1080",
+      "p95_ms": 0.15667200088500977,
+      "total_ms": 10.84668805450201
+    },
+    {
+      "count": 77,
+      "median_ms": 2.6398720741271973,
+      "name": "TemporalFix fusionné fenêtre 1920×1080",
+      "p95_ms": 2.8528640270233154,
+      "total_ms": 205.90796875953674
+    },
+    {
+      "count": 126,
+      "median_ms": 0.21422399580478668,
+      "name": "entrée de RIFE",
+      "p95_ms": 0.6047359704971313,
+      "total_ms": 43.07097601145506
+    },
+    {
+      "count": 80,
+      "median_ms": 0.3089120090007782,
+      "name": "ingestion",
+      "p95_ms": 0.3507840037345886,
+      "total_ms": 21.694208063185215
+    },
+    {
+      "count": 86,
+      "median_ms": 0.03686400130391121,
+      "name": "mesures de la paire",
+      "p95_ms": 0.07081600278615952,
+      "total_ms": 3.6367680840194225
+    },
+    {
+      "count": 63,
+      "median_ms": 0.7157760262489319,
+      "name": "moteur DistilDRBA fusionné 1920×1088",
+      "p95_ms": 0.7895039916038513,
+      "total_ms": 46.58380788564682
+    },
+    {
+      "count": 64,
+      "median_ms": 8.418815612792969,
+      "name": "moteur SPAN FP16 natif 3×1080×1920",
+      "p95_ms": 9.186304092407227,
+      "total_ms": 553.8063998222351
+    },
+    {
+      "count": 62,
+      "median_ms": 0.4705280065536499,
+      "name": "warp et mélange",
+      "p95_ms": 0.5048320293426514,
+      "total_ms": 29.342336118221283
+    },
+    {
+      "count": 76,
+      "median_ms": 0.2964960038661957,
+      "name": "écriture du ring",
+      "p95_ms": 0.347135990858078,
+      "total_ms": 21.95945580303669
+    },
+    {
+      "count": 221,
+      "median_ms": 2.618367910385132,
+      "name": "rôle agrandissement",
+      "p95_ms": 9.085951805114746,
+      "total_ms": 771.0685115158558
+    },
+    {
+      "count": 63,
+      "median_ms": 0.7167999744415283,
+      "name": "rôle interpolation",
+      "p95_ms": 0.7915520071983337,
+      "total_ms": 46.70361578464508
+    },
+    {
+      "count": 76,
+      "median_ms": 0.02816000021994114,
+      "name": "rôle mesure",
+      "p95_ms": 0.03686400130391121,
+      "total_ms": 2.2121279891580343
+    }
+  ],
+  "presentation": {
+    "feedback": 132,
+    "fresh": 133,
+    "first_fresh_host_us": 44787476543,
+    "presentation_span_us": 2998659,
+    "media_span_us": 3003000,
+    "fresh_fps": 44.0196767955276,
+    "visible_fps": 44.112170177344396,
+    "levels": "wayland",
+    "composite_gpu_p95": 454
+  }
+}

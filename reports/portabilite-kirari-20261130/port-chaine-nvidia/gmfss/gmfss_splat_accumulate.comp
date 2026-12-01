@@ -1,0 +1,67 @@
+#version 450
+#extension GL_EXT_shader_16bit_storage : require
+
+layout(local_size_x = 64) in;
+
+layout(std430, set = 0, binding = 0) readonly buffer Source { float16_t source[]; };
+layout(std430, set = 0, binding = 1) readonly buffer Flow { float flow_xy[]; };
+layout(std430, set = 0, binding = 2) readonly buffer Metric { float16_t metric[]; };
+layout(std430, set = 0, binding = 3) buffer Sums { uint sum_bits[]; };
+
+layout(push_constant) uniform Job {
+  uint width;
+  uint height;
+  uint channels;
+  float side_time;
+} job;
+
+// Valeur de kernels/spec/gmfss.h, contrôlée dans la sonde.
+const float metric_limit = 10.0;
+
+// Addition FP32 sur SSBO sans VK_EXT_shader_atomic_float. Toute lecture concurrente
+// du mot passe par une atomique. Le tampon a été remis à zéro avant le dispatch.
+void add_sum(uint index, float value) {
+  uint previous = atomicAdd(sum_bits[index], 0u);
+  for (;;) {
+    uint next = floatBitsToUint(uintBitsToFloat(previous) + value);
+    uint observed = atomicCompSwap(sum_bits[index], previous, next);
+    if (observed == previous) return;
+    previous = observed;
+  }
+}
+
+void main() {
+  uint index = gl_GlobalInvocationID.x;
+  uint plane = job.width * job.height;
+  if (index >= plane) return;
+
+  vec2 origin = vec2(index % job.width, index / job.width);
+  precise vec2 destination = origin + job.side_time * vec2(flow_xy[index], flow_xy[plane + index]);
+  if (!(all(greaterThan(destination, vec2(-1.0))) &&
+        all(lessThan(destination, vec2(job.width, job.height))))) return;
+
+  ivec2 low = ivec2(floor(destination));
+  vec2 upper_share = destination - vec2(low);
+  vec2 lower_share = vec2(low + ivec2(1)) - destination;
+  float z = float(metric[index]);
+  float bounded_z = z > -metric_limit ? min(z, metric_limit) : -metric_limit;
+  float factor = exp(job.side_time * bounded_z);
+
+  for (int dy = 0; dy < 2; ++dy) {
+    for (int dx = 0; dx < 2; ++dx) {
+      ivec2 corner = low + ivec2(dx, dy);
+      if (any(lessThan(corner, ivec2(0))) || any(greaterThanEqual(corner, ivec2(job.width, job.height))))
+        continue;
+      float wx = dx == 0 ? lower_share.x : upper_share.x;
+      float wy = dy == 0 ? lower_share.y : upper_share.y;
+      float share = wx * wy;
+      uint target = uint(corner.y) * job.width + uint(corner.x);
+      for (uint channel = 0; channel < job.channels; ++channel) {
+        uint offset = channel * plane;
+        precise float contribution = float(source[offset + index]) * factor * share;
+        add_sum(offset + target, contribution);
+      }
+      add_sum(job.channels * plane + target, factor * share);
+    }
+  }
+}

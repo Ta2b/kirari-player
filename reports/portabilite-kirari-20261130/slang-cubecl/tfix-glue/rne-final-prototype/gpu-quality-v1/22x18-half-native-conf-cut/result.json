@@ -1,0 +1,14 @@
+{
+  "case": "22x18-half-native-conf-cut",
+  "exitcode": 0,
+  "output_sha256": "208f9f7766c11bd68c6ba96d932670f79b525e6fefbf47c73de4b494bf5519fc",
+  "expected_sha256": "208f9f7766c11bd68c6ba96d932670f79b525e6fefbf47c73de4b494bf5519fc",
+  "pass": true,
+  "exact": true,
+  "metrics": [
+    57872,
+    0,
+    0,
+    0
+  ]
+}

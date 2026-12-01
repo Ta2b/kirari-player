@@ -220,14 +220,12 @@ bool drain(int fd, LineSplitter& lines) {
 }
 
 // Lance l'enfant ; rend son pid, ou l'errno de fork ou d'exec (comme posix_spawn).
-std::expected<pid_t, int> spawn_child(const std::filesystem::path& program, char* const* argv,
-                                      char* const* envp, const std::filesystem::path& working_dir,
-                                      int output) {
+std::expected<pid_t, int> spawn_child(const char* program, char* const* argv, char* const* envp,
+                                      const char* working_dir, int output) {
   std::array<int, 2> report{};
   if (::pipe2(report.data(), O_CLOEXEC) != 0) return std::unexpected(errno);
   const Fd report_read(above_stdio(report[0]));
   Fd report_write(above_stdio(report[1]));
-  const char* dir = working_dir.empty() ? nullptr : working_dir.c_str();
   const pid_t parent = ::getpid();
   // vfork et non fork : le lecteur porte un contexte CUDA, Vulkan et plusieurs Gio d'adresses, dont fork
   // copierait les tables de pages (fautes copie-sur-écriture du thread de rendu jusqu'à l'exec, ENOMEM sous
@@ -235,7 +233,7 @@ std::expected<pid_t, int> spawn_child(const std::filesystem::path& program, char
   // rend jamais la main), ce qui est ce que vfork permet ; le parent reprend à l'exec (B05-08).
   const pid_t pid = ::vfork();  // NOLINT(bugprone-unsafe-functions) : choix expliqué ci-dessus
   if (pid < 0) return std::unexpected(errno);
-  if (pid == 0) exec_child(program.c_str(), argv, envp, dir, output, report_write.get(), parent);
+  if (pid == 0) exec_child(program, argv, envp, working_dir, output, report_write.get(), parent);
   report_write.reset();
   // exec réussi : le tube se ferme (O_CLOEXEC) et read rend 0.
   int error = 0;
@@ -259,7 +257,8 @@ std::expected<pid_t, int> spawn(const ProcessSpec& spec, char* const* argv, int 
   if (!spec.extra_env.empty()) env = environment_with(spec.extra_env);
   char** const envp = spec.extra_env.empty() ? inherited_environment() : env.pointers.data();
 #ifdef __linux__
-  return spawn_child(spec.program, argv, envp, spec.working_dir, output);
+  return spawn_child(spec.program.c_str(), argv, envp,
+                     spec.working_dir.empty() ? nullptr : spec.working_dir.c_str(), output);
 #else
   const SpawnSetup setup(output, spec.working_dir);
   pid_t pid = 0;

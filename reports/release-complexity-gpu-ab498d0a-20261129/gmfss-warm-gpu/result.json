@@ -1,0 +1,15 @@
+{
+  "fresh": 108,
+  "first_submission_ms": 22982.167,
+  "first_visible_ms": 22991.41,
+  "confirmed_fresh_ids": 86,
+  "process_ms": 26667.329,
+  "hints": [
+    "gmfss-mix-402e6298b110b8dc36ff4eb62ab4f194bbe7761d7f095cf8eeecc4869096be39.verdict",
+    "gmfss-mix-76a0673a5129ced1e44e894fbe7ad42cad98f3d067b8c47944c00ce5522bdeac.verdict",
+    "gmfss-mix-7a124779adf646417fe8df9ab4ece0d812f9ef4447a504cb09d7ee27bea563e9.verdict",
+    "gmfss-mix-93db4c7be287d47dbc50425c813d5ea40f17c9a3313cd1f98306a1971734a3f5.verdict",
+    "gmfss-mix-a9f3172eede419aa8fc5687611a7046370c0969937bfdfac5b03aa8bc9013150.verdict",
+    "gmfss-mix-d4bb767e022c8387cc8b88571b2a802901d6b1b8355decd3718e29d31a26ddf4.verdict"
+  ]
+}

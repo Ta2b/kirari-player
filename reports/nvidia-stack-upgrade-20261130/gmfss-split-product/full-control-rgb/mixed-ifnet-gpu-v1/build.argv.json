@@ -1,0 +1,16 @@
+[
+  "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/runtime-exact/trtexec",
+  "--onnx=/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/nvidia-stack-upgrade-20261130/gmfss-split-product/full-control-rgb/mixed-ifnet-cpu/mixed.ifnet.onnx",
+  "--device=0",
+  "--stronglyTyped",
+  "--skipInference",
+  "--builderOptimizationLevel=3",
+  "--tilingOptimizationLevel=0",
+  "--noCompilationCache",
+  "--profilingVerbosity=detailed",
+  "--inputIOFormats=chw,chw,chw",
+  "--outputIOFormats=chw",
+  "--noTF32",
+  "--saveEngine=/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/nvidia-stack-upgrade-20261130/gmfss-split-product/full-control-rgb/mixed-ifnet-gpu-v1/mixed.plan",
+  "--exportLayerInfo=/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/nvidia-stack-upgrade-20261130/gmfss-split-product/full-control-rgb/mixed-ifnet-gpu-v1/build.layers.json"
+]

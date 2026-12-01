@@ -1,0 +1,15 @@
+timestamp, uuid, temperature.gpu, power.draw [W], utilization.gpu [%], utilization.memory [%], memory.used [MiB], pstate, clocks.current.sm [MHz], clocks.current.memory [MHz], display_active
+2026/11/30 06:54:15.985, GPU-734b8f77-0247-bd1e-82eb-5a94bb031e31, 40.02, 29.91 W, 16 %, 9 %, 2206 MiB, P3, 390 MHz, 5001 MHz, Enabled
+2026/11/30 06:54:16.238, GPU-734b8f77-0247-bd1e-82eb-5a94bb031e31, 40.05, 29.66 W, 20 %, 10 %, 2963 MiB, P3, 390 MHz, 5001 MHz, Enabled
+2026/11/30 06:54:16.489, GPU-734b8f77-0247-bd1e-82eb-5a94bb031e31, 40.46, 29.58 W, 48 %, 12 %, 2963 MiB, P3, 390 MHz, 5001 MHz, Enabled
+2026/11/30 06:54:16.740, GPU-734b8f77-0247-bd1e-82eb-5a94bb031e31, 40.96, 30.11 W, 50 %, 19 %, 2981 MiB, P3, 390 MHz, 5001 MHz, Enabled
+2026/11/30 06:54:16.990, GPU-734b8f77-0247-bd1e-82eb-5a94bb031e31, 41.26, 32.03 W, 61 %, 26 %, 3030 MiB, P3, 525 MHz, 5001 MHz, Enabled
+2026/11/30 06:54:17.241, GPU-734b8f77-0247-bd1e-82eb-5a94bb031e31, 40.55, 34.23 W, 30 %, 14 %, 3042 MiB, P3, 795 MHz, 5001 MHz, Enabled
+2026/11/30 06:54:17.492, GPU-734b8f77-0247-bd1e-82eb-5a94bb031e31, 49.96, 40.50 W, 100 %, 60 %, 3053 MiB, P2, 2730 MHz, 10251 MHz, Enabled
+2026/11/30 06:54:17.743, GPU-734b8f77-0247-bd1e-82eb-5a94bb031e31, 67.90, 99.22 W, 100 %, 67 %, 3049 MiB, P2, 2790 MHz, 10251 MHz, Enabled
+2026/11/30 06:54:17.993, GPU-734b8f77-0247-bd1e-82eb-5a94bb031e31, 68.09, 143.18 W, 100 %, 74 %, 3053 MiB, P2, 2805 MHz, 10251 MHz, Enabled
+2026/11/30 06:54:18.244, GPU-734b8f77-0247-bd1e-82eb-5a94bb031e31, 68.97, 207.59 W, 100 %, 66 %, 3053 MiB, P2, 2790 MHz, 10251 MHz, Enabled
+2026/11/30 06:54:18.580, GPU-734b8f77-0247-bd1e-82eb-5a94bb031e31, 56.64, 273.65 W, 70 %, 42 %, 3053 MiB, P2, 2805 MHz, 10251 MHz, Enabled
+2026/11/30 06:54:18.831, GPU-734b8f77-0247-bd1e-82eb-5a94bb031e31, 49.64, 228.87 W, 22 %, 7 %, 2205 MiB, P0, 2835 MHz, 10501 MHz, Enabled
+2026/11/30 06:54:19.082, GPU-734b8f77-0247-bd1e-82eb-5a94bb031e31, 46.45, 175.87 W, 5 %, 5 %, 2205 MiB, P0, 2835 MHz, 10501 MHz, Enabled
+2026/11/30 06:54:19.332, GPU-734b8f77-0247-bd1e-82eb-5a94bb031e31, 45.93, 136.47 W, 4 %, 4 %, 2205 MiB, P0, 2835 MHz, 10501 MHz, Enabled

@@ -1,0 +1,83 @@
+{
+  "gpu_executed": false,
+  "rows": 182,
+  "iree_combined_convolutions_compiled": 182,
+  "columns": {
+    "kirari_direct": {
+      "importé": 182
+    },
+    "kirari_coop": {
+      "importé": 182
+    },
+    "slang_référence": {
+      "SPIR-V validé": 182
+    },
+    "iree_exact": {
+      "échec import": 182
+    },
+    "iree_shapes": {
+      "échec compilation": 45,
+      "compilé": 137
+    },
+    "iree_no_mma": {
+      "échec compilation": 12,
+      "compilé": 170
+    },
+    "iree_no_mma_encodeur_coupé": {
+      "compilé": 12,
+      "non tenté": 170
+    },
+    "TVM Vulkan": {
+      "outillage sans cible Vulkan": 182
+    },
+    "NCNN/pnnx": {
+      "non tenté": 182
+    },
+    "MNN": {
+      "non tenté": 182
+    },
+    "Burn/WGPU": {
+      "non tenté": 182
+    },
+    "TVM CUDA": {
+      "non tenté": 182
+    },
+    "MLIR GPU manuel": {
+      "non tenté": 182
+    },
+    "Slang RHI": {
+      "non tenté": 182
+    },
+    "CubeCL": {
+      "non tenté": 182
+    },
+    "CUDA Graph recette neutre": {
+      "non tenté": 182
+    },
+    "Polygeist CUDA→MLIR": {
+      "non tenté": 182
+    },
+    "DPC++/SYCLomatic": {
+      "non tenté": 182
+    },
+    "AdaptiveCpp PCUDA Vulkan": {
+      "non tenté": 182
+    },
+    "Triton Vulkan": {
+      "non tenté": 182
+    },
+    "CrossTL": {
+      "non tenté": 182
+    },
+    "HIP/rocWMMA": {
+      "non tenté": 182
+    },
+    "Arm ML SDK/VGF": {
+      "non tenté": 182
+    },
+    "LuisaCompute": {
+      "non tenté": 182
+    }
+  },
+  "tsv_sha256": "e7e485a83fb975f6e9dfea391ac4a35280e32612c52aaf9588f80fc11f6c4fc4"
+}

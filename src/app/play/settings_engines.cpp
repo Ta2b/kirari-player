@@ -143,9 +143,11 @@ void engine_section(const SettingsChoices& choices, std::optional<core::EngineId
   }
   ImGui::EndDisabled();
   panel::tip(i18n::tr("Backend"),
-             i18n::tr("What runs upscaling and interpolation. TensorRT is the fastest on NVIDIA RTX cards, "
-                      "but builds its engines once per model and size (a few minutes the first time). Vulkan "
-                      "works on every graphics card. Recommended: TensorRT on NVIDIA RTX, Vulkan elsewhere."),
+             i18n::tr("Runs upscaling and interpolation. CUDA native and TensorRT use NVIDIA RTX cards. "
+                      "Vulkan supports "
+                      "multiple GPU vendors. ZML compiles each model for the selected GPU when its plugin "
+                      "is installed. HIP, Slang and Triton accelerate supported models and use Vulkan for other "
+                      "networks. Core ML uses Apple Silicon."),
              panel::Apply::Reload);
   if (!choices.engine_note.empty()) note(choices.engine_note);
   gpu_choice(gpu, choices.gpus);

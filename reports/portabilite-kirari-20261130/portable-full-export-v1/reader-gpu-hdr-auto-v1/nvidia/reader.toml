@@ -1,0 +1,103 @@
+driver = '2601615744'
+dropped = 61
+engine = 'tensorrt'
+gpu = 'NVIDIA GeForce RTX 4070 Ti'
+interval_mean_us = 7721
+interval_median_us = 5611
+interval_p95_us = 19447
+interval_p99_us = 40174
+lag_p95_us = 1337
+level = 0
+missing = 61
+new_frames = 806
+period_us = 6061
+presents = 807
+render_median_us = 1701
+rife_model = 'rife_v4.25.onnx'
+span_variant = 'FP16 native'
+uninterpolated = 0
+work_height = 1080
+
+[[gpu_stage]]
+count = 132
+median_ms = 0.34428800642490387
+name = 'entrée de RIFE'
+p95_ms = 0.99481600522994995
+total_ms = 55.246464315685444
+
+[[gpu_stage]]
+count = 163
+median_ms = 0.081919997930526733
+name = 'ingestion'
+p95_ms = 0.32153600454330444
+total_ms = 19.905023790895939
+
+[[gpu_stage]]
+count = 176
+median_ms = 0.03288000077009201
+name = 'mesures de la paire'
+p95_ms = 0.067584000527858734
+total_ms = 6.6031680107116699
+
+[[gpu_stage]]
+count = 132
+median_ms = 2.6637279987335205
+name = 'moteur RIFE fusionné 1920×1088'
+p95_ms = 3.6641919612884521
+total_ms = 361.98115181922913
+
+[[gpu_stage]]
+count = 144
+median_ms = 8.3921918869018555
+name = 'moteur SPAN FP16 natif 3×1080×1920'
+p95_ms = 9.5372161865234375
+total_ms = 1221.0993571281433
+
+[[gpu_stage]]
+count = 143
+median_ms = 0.22732800245285034
+name = 'relecture du ring'
+p95_ms = 0.25702399015426636
+total_ms = 32.288127981126308
+
+[[gpu_stage]]
+count = 740
+median_ms = 0.89326402544975281
+name = 'warp et mélange'
+p95_ms = 0.92099201679229736
+total_ms = 660.30681654810905
+
+[[gpu_stage]]
+count = 286
+median_ms = 0.29081600904464722
+name = 'écriture du ring'
+p95_ms = 0.32256001234054565
+total_ms = 83.587072029709816
+
+[[gpu_stage]]
+count = 144
+median_ms = 8.3948960304260254
+name = 'rôle agrandissement'
+p95_ms = 9.5392322540283203
+total_ms = 1221.4025573730469
+
+[[gpu_stage]]
+count = 132
+median_ms = 2.6686240434646606
+name = 'rôle interpolation'
+p95_ms = 3.6677439212799072
+total_ms = 362.71116840839386
+
+[[gpu_stage]]
+count = 162
+median_ms = 0.024064000695943832
+name = 'rôle mesure'
+p95_ms = 0.032767999917268753
+total_ms = 4.2728959638625383
+
+[[gpu_stage]]
+count = 144
+median_ms = 58.719743728637695
+name = "source jusqu'à son SPAN"
+p95_ms = 79.832061767578125
+total_ms = 8439.9946460723877

@@ -1,0 +1,335 @@
+{
+  "variant": "vulkan-motion",
+  "placement": "screen",
+  "completed": true,
+  "presentation": {
+    "fresh": 119,
+    "feedback": 118,
+    "coverage": 0.9915966386554622,
+    "first_pts_us": 219970000,
+    "last_pts_us": 225976000,
+    "media_span_us": 6006000,
+    "confirmed_pts": [
+      219970000,
+      219976061,
+      220137000,
+      220178000,
+      220220000,
+      220262000,
+      220303000,
+      220345000,
+      220387000,
+      220429000,
+      220470000,
+      220476061,
+      220497061,
+      220518061,
+      220539061,
+      220560061,
+      220582060,
+      220604059,
+      220626058,
+      220648057,
+      220670056,
+      220692055,
+      220714054,
+      220736053,
+      220762000,
+      220783999,
+      220829010,
+      220915452,
+      221039386,
+      221160216,
+      221263000,
+      221284998,
+      221381431,
+      221486644,
+      221513000,
+      221611570,
+      221638000,
+      221735440,
+      221757438,
+      221855674,
+      221877672,
+      221930000,
+      221973996,
+      221995994,
+      222046390,
+      222132613,
+      222233643,
+      222255641,
+      222305000,
+      222348996,
+      222370994,
+      222422204,
+      222514000,
+      222535998,
+      222618998,
+      222727193,
+      222749191,
+      222798993,
+      222889000,
+      222910998,
+      222994998,
+      223103610,
+      223125608,
+      223174807,
+      223265000,
+      223286998,
+      223369998,
+      223479348,
+      223501345,
+      223557000,
+      223600994,
+      223622991,
+      223669925,
+      223756807,
+      223857559,
+      223879556,
+      223932000,
+      223975994,
+      223997991,
+      224047379,
+      224134757,
+      224236606,
+      224258603,
+      224307000,
+      224350994,
+      224372991,
+      224424531,
+      224516000,
+      224537997,
+      224620997,
+      224730878,
+      224752876,
+      224808000,
+      224851996,
+      224975000,
+      225016000,
+      225058000,
+      225100000,
+      225142000,
+      225148061,
+      225225000,
+      225231061,
+      225308000,
+      225350000,
+      225392000,
+      225434000,
+      225475000,
+      225517000,
+      225559000,
+      225600000,
+      225622824,
+      225672250,
+      225725000,
+      225767000,
+      225809000,
+      225851000,
+      225892000,
+      225934000
+    ],
+    "host_span_us": 5982709,
+    "screen_hz": 165.00000165000003,
+    "visible_fps": 19.673619693797765,
+    "visible_p50_ms": 42.427,
+    "visible_p95_ms": 115.1502,
+    "visible_p99_ms": 121.20432000000001,
+    "dropped": 0,
+    "missing": 112,
+    "discarded_fresh": 0,
+    "unanswered_fresh": 1,
+    "validation": []
+  },
+  "player_metrics": {
+    "driver": "2601615744",
+    "dropped": 0,
+    "engine": "vulkan",
+    "gpu": "NVIDIA GeForce RTX 4070 Ti",
+    "interval_mean_us": 50700,
+    "interval_median_us": 42440,
+    "interval_p95_us": 113423,
+    "interval_p99_us": 120084,
+    "lag_p95_us": 5884,
+    "level": 0,
+    "missing": 112,
+    "new_frames": 119,
+    "period_us": 6061,
+    "presents": 121,
+    "render_median_us": 469,
+    "rife_model": "rife_v4.25.onnx",
+    "span_variant": "FP16",
+    "uninterpolated": 3,
+    "work_height": 1080,
+    "gpu_stage": [
+      {
+        "count": 159,
+        "median_ms": 0.10732799768447876,
+        "name": "ingestion",
+        "p95_ms": 0.33750399947166443,
+        "total_ms": 20.88982393592596
+      },
+      {
+        "count": 158,
+        "median_ms": 0.0942080020904541,
+        "name": "analyse de l'image",
+        "p95_ms": 0.139615997672081,
+        "total_ms": 14.978655990213156
+      },
+      {
+        "count": 143,
+        "median_ms": 29.454015731811523,
+        "name": "rôle agrandissement",
+        "p95_ms": 31.61155128479004,
+        "total_ms": 4188.59210395813
+      },
+      {
+        "count": 143,
+        "median_ms": 29.446367263793945,
+        "name": "moteur 3×1080×1920",
+        "p95_ms": 31.602624893188477,
+        "total_ms": 4187.502424240112
+      },
+      {
+        "count": 57,
+        "median_ms": 0.28067201375961304,
+        "name": "écriture du ring",
+        "p95_ms": 0.5004159808158875,
+        "total_ms": 16.862112030386925
+      },
+      {
+        "count": 179,
+        "median_ms": 0.1844159960746765,
+        "name": "mesures de la paire",
+        "p95_ms": 0.20764799416065216,
+        "total_ms": 36.09033599495888
+      },
+      {
+        "count": 2,
+        "median_ms": 0.1170240044593811,
+        "name": "réduction Area",
+        "p95_ms": 0.14368000626564026,
+        "total_ms": 0.2340480089187622
+      },
+      {
+        "count": 114,
+        "median_ms": 0.12396799772977829,
+        "name": "entrée de RIFE",
+        "p95_ms": 0.32838401198387146,
+        "total_ms": 16.00588800571859
+      },
+      {
+        "count": 57,
+        "median_ms": 27.055648803710938,
+        "name": "rôle interpolation",
+        "p95_ms": 29.466720581054688,
+        "total_ms": 1548.7624015808105
+      },
+      {
+        "count": 57,
+        "median_ms": 27.047391891479492,
+        "name": "moteur RIFE fusionné 1920×1088",
+        "p95_ms": 29.459264755249023,
+        "total_ms": 1548.3262329101562
+      },
+      {
+        "count": 54,
+        "median_ms": 0.17497599869966507,
+        "name": "mouvement maximal de la paire",
+        "p95_ms": 0.2008959949016571,
+        "total_ms": 9.714783981442451
+      },
+      {
+        "count": 74,
+        "median_ms": 0.6026400029659271,
+        "name": "warp et mélange",
+        "p95_ms": 1.2715519666671753,
+        "total_ms": 52.198527961969376
+      }
+    ]
+  },
+  "log_sha256": "be5b578550fd852efc58f93306669303b4b2c5fe8f99337410b0c11f6d3b06eb",
+  "model_gpu_stages": {
+    "span": {
+      "count": 143,
+      "median_ms": 29.446367263793945,
+      "name": "moteur 3×1080×1920",
+      "p95_ms": 31.602624893188477,
+      "total_ms": 4187.502424240112
+    },
+    "rife": {
+      "count": 57,
+      "median_ms": 27.047391891479492,
+      "name": "moteur RIFE fusionné 1920×1088",
+      "p95_ms": 29.459264755249023,
+      "total_ms": 1548.3262329101562
+    }
+  },
+  "model_counts": {
+    "span": 143,
+    "rife": 57
+  },
+  "model_gpu_sum_ms": 5735.828657150269,
+  "gpu_timing_complete": true,
+  "timing_count_delta": {
+    "rife": 0
+  },
+  "tfix_counts": [],
+  "rife_counts": [
+    137,
+    111,
+    14,
+    12
+  ],
+  "rife_profile_counter": 57,
+  "grade": {
+    "hdr10": true,
+    "announced_max_nits": [
+      766
+    ],
+    "source": [],
+    "screen_passes": [
+      {
+        "name": "AnimeJaNai HDR grade - luminance locale 1/8",
+        "mean_gpu_ms": 0.045,
+        "count": 120
+      },
+      {
+        "name": "AnimeJaNai HDR grade - zone 1/32, flou et lissage temporel en une passe",
+        "mean_gpu_ms": 0.3,
+        "count": 120
+      },
+      {
+        "name": "AnimeJaNai HDR anime - surfaces ancrees, seuls les emetteurs montent",
+        "mean_gpu_ms": 0.144,
+        "count": 120
+      },
+      {
+        "name": "AnimeJaNai HDR - look : construction de la table",
+        "mean_gpu_ms": 0.0,
+        "count": 1
+      },
+      {
+        "name": "AnimeJaNai HDR - look (table 3D)",
+        "mean_gpu_ms": 0.689,
+        "count": 120
+      },
+      {
+        "name": "AnimeJaNai HDR - vrai noir, max local 8x8",
+        "mean_gpu_ms": 0.084,
+        "count": 120
+      },
+      {
+        "name": "AnimeJaNai HDR - fin du grade : vrai noir OLED, compression vers l'écran, sortie SDR",
+        "mean_gpu_ms": 0.13,
+        "count": 120
+      }
+    ],
+    "gpu_approx_sum_ms": 167.04
+  },
+  "presentation_validation": [],
+  "cache_evidence": {
+    "contents_unchanged": true,
+    "digest_sidecars_touched": []
+  }
+}

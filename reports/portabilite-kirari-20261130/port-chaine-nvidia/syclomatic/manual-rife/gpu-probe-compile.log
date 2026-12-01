@@ -1,0 +1,5 @@
+In file included from reports/portabilite-kirari-20261130/port-chaine-nvidia/syclomatic/manual-rife/gpu_probe.cpp:2:
+src/gpu/slang/vulkan.h:18:10: fatal error: vulkan/vulkan.h: No such file or directory
+   18 | #include <vulkan/vulkan.h>
+      |          ^~~~~~~~~~~~~~~~~
+compilation terminated.

@@ -1,0 +1,90 @@
+#version 460
+
+// Rejeu de référence NCHW FP32. Les bandes conservent leurs halos dans l'arène.
+layout(local_size_x = 64) in;
+layout(push_constant) uniform Shape { uint width; uint height; } shape;
+layout(std430, binding = 0) readonly buffer Source { float values[]; } source_data;
+layout(std430, binding = 1) readonly buffer Weight { float values[]; } weight;
+layout(std430, binding = 2) readonly buffer Bias { float values[]; } bias;
+layout(std430, binding = 3) writeonly buffer Destination { float values[]; } destination;
+layout(std430, binding = 4) readonly buffer Aux0 { float values[]; } aux0;
+layout(std430, binding = 5) readonly buffer Aux1 { float values[]; } aux1;
+layout(std430, binding = 6) readonly buffer Aux2 { float values[]; } aux2;
+layout(std430, binding = 7) readonly buffer Params {
+  uint operation;
+  uint first;
+  uint end;
+  uint inputs;
+  uint outputs;
+  uint taps;
+} params;
+
+const uint CONV = 0u, RELU = 1u, GATE = 2u, CAT = 3u;
+const uint UNPACK = 4u, COPY = 5u, PIXEL = 6u;
+
+float conv(uint x, uint y, uint co, uint plane) {
+  uint taps = params.taps;
+  int pad = int(taps / 2u);
+  float sum = bias.values[co];
+  for (uint ci = 0u; ci < params.inputs; ++ci) {
+    for (uint ky = 0u; ky < taps; ++ky) {
+      int sy = int(y + ky) - pad;
+      if (sy < 0 || sy >= int(shape.height)) continue;
+      for (uint kx = 0u; kx < taps; ++kx) {
+        int sx = int(x + kx) - pad;
+        if (sx < 0 || sx >= int(shape.width)) continue;
+        uint index = ci * plane + uint(sy) * shape.width + uint(sx);
+        uint kernel = ((co * params.inputs + ci) * taps + ky) * taps + kx;
+        sum = fma(source_data.values[index], weight.values[kernel], sum);
+      }
+    }
+  }
+  return sum;
+}
+
+float concat(uint pixel, uint co, uint plane) {
+  float sum = bias.values[co];
+  for (uint ci = 0u; ci < 64u; ++ci) {
+    uint element = ci * plane + pixel;
+    uint kernel = co * 256u + ci;
+    sum = fma(source_data.values[element], weight.values[kernel], sum);
+    sum = fma(aux0.values[element], weight.values[kernel + 64u], sum);
+    sum = fma(aux1.values[element], weight.values[kernel + 128u], sum);
+    sum = fma(aux2.values[element], weight.values[kernel + 192u], sum);
+  }
+  return sum;
+}
+
+void main() {
+  uint group = gl_WorkGroupID.y * gl_NumWorkGroups.x + gl_WorkGroupID.x;
+  uint index = group * gl_WorkGroupSize.x + gl_LocalInvocationID.x;
+  uint rows = params.end - params.first;
+  uint co = index / (rows * shape.width);
+  if (co >= params.outputs) return;
+  uint x = index % shape.width;
+  uint y = index / shape.width % rows + params.first;
+  uint plane = shape.width * shape.height;
+  uint pixel = y * shape.width + x;
+  uint output_index = co * plane + pixel;
+  float value;
+  if (params.operation == UNPACK) {
+    uint source_index = (co / 4u) * plane * 4u
+                       + (2u * y + (co / 2u) % 2u) * 2u * shape.width + 2u * x + co % 2u;
+    value = source_data.values[source_index];
+  } else if (params.operation == COPY) {
+    value = source_data.values[output_index];
+  } else if (params.operation == CAT) {
+    value = concat(pixel, co, plane);
+  } else {
+    value = conv(x, y, co, plane);
+    if (params.operation == RELU) value = max(value, 0.0);
+    if (params.operation == GATE) {
+      value = (source_data.values[output_index] + aux0.values[output_index]) * tanh(value);
+    }
+    if (params.operation == PIXEL) {
+      output_index = (co / 16u) * plane * 16u
+                     + (y * 4u + (co / 4u) % 4u) * shape.width * 4u + 4u * x + co % 4u;
+    }
+  }
+  destination.values[output_index] = value;
+}

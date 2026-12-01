@@ -1,0 +1,168 @@
+--- a/src/gpu/cuda/backend/trt_engine.h
++++ b/src/gpu/cuda/backend/trt_engine.h
+@@ -54,6 +54,8 @@
+   // (C arrondi au multiple de 8), pour un moteur construit avec --inputIOFormats=hwc8 (RIFE fusionné).
+   int input_pitch(std::size_t i) const { return input_pitches_[i]; }
+   int output_pitch(std::size_t i) const { return output_pitches_[i]; }
++  // Un profil OPT résolu ne suffit pas à prouver que les entrées sont statiques.
++  bool static_inputs() const;
+ 
+   // Pose les adresses et lance le moteur sur stream. Les formes doivent être celles du moteur.
+   // Les mêmes adresses une troisième fois : le lancement passe par un graphe CUDA capturé à la
+--- a/src/gpu/cuda/backend/trt_engine.cpp
++++ b/src/gpu/cuda/backend/trt_engine.cpp
+@@ -123,6 +123,12 @@
+   return static_cast<std::int64_t>(engine_->getDeviceMemorySizeV2());
+ }
+ 
++bool TrtEngine::static_inputs() const {
++  return std::ranges::all_of(inputs_, [this](const std::string& name) {
++    return fixed_shape(engine_->getTensorShape(name.c_str())).has_value();
++  });
++}
++
+ void TrtEngine::drop_graphs() {
+   for (cudaGraphExec_t exec : execs_) {
+     if (exec != nullptr) cudaGraphExecDestroy(exec);
+--- a/src/gpu/cuda/backend/tfix_fused_engine.h
++++ b/src/gpu/cuda/backend/tfix_fused_engine.h
+@@ -36,6 +36,15 @@
+ 
+ namespace kirari::gpu::cuda {
+ 
++struct TfixPieceShapes {
++  Shape input;
++  Shape output;
++};
++
++// Contrat commun à la construction, à l'import et au consommateur des morceaux.
++TfixPieceShapes tfix_piece_shapes(bool window, int piece, int height, int width);
++bool tfix_piece_matches(const TrtEngine& engine, const TfixPieceShapes& shapes);
++
+ class TfixEncoderEngine final : public Engine {
+  public:
+   // Charge le moteur de l'encodeur et vérifie sa forme (1 × 3 × H × W → 1 × 4 × H × W).
+--- a/src/gpu/cuda/backend/tfix_fused_engine.cpp
++++ b/src/gpu/cuda/backend/tfix_fused_engine.cpp
+@@ -28,11 +28,10 @@
+ 
+ std::expected<std::unique_ptr<TrtEngine>, Refusal> load_piece(
+     nvinfer1::IRuntime& runtime, const std::filesystem::path& cache_dir, const std::string& file,
+-    const Shape& in, const Shape& out, const std::shared_ptr<SharedActivations>& shared) {
++    const TfixPieceShapes& shapes, const std::shared_ptr<SharedActivations>& shared) {
+   auto engine = TrtEngine::load(runtime, cache_dir / core::path_from_utf8(file), shared);
+   if (!engine) return std::unexpected(std::move(engine.error()));
+-  if (!((*engine)->input_shape(0) == in) || !((*engine)->output_shape(0) == out) ||
+-      (*engine)->input_pitch(0) != 0 || (*engine)->output_pitch(0) != 0)
++  if (!tfix_piece_matches(**engine, shapes))
+     return refuse(RefusalCode::ShapeInvalid,
+                   std::format("TemporalFix fusionné : moteur {} de forme inattendue", file));
+   return engine;
+@@ -48,6 +47,24 @@
+ 
+ }  // namespace
+ 
++TfixPieceShapes tfix_piece_shapes(bool window, int piece, int h, int w) {
++  if (!window)
++    return {.input = {.dims = {1, kernels::kTfixImage, h, w}},
++            .output = {.dims = {1, kernels::kTfixTraits, h, w}}};
++  if (piece < kernels::kTfixLevels)
++    return {.input = dims_shape(kernels::kTfixSupports, kernels::tfix_block_x(piece, h, w)),
++            .output = dims_shape(kernels::kTfixSupports, kernels::tfix_block_y(piece, h, w))};
++  const auto level = kernels::tfix_level(2, h, w, kernels::kTfixConf);
++  return {.input = dims_shape(kernels::kTfixSupports, level),
++          .output = {.dims = {kernels::kTfixSupports, 1, level.height, level.width}}};
++}
++
++bool tfix_piece_matches(const TrtEngine& engine, const TfixPieceShapes& shapes) {
++  return engine.input_names().size() == 1 && engine.output_names().size() == 1 && engine.static_inputs() &&
++         engine.input_shape(0) == shapes.input && engine.output_shape(0) == shapes.output &&
++         engine.input_pitch(0) == 0 && engine.output_pitch(0) == 0;
++}
++
+ // --- L'encodeur ---
+ 
+ std::expected<std::unique_ptr<TfixEncoderEngine>, Refusal> TfixEncoderEngine::load(
+@@ -60,8 +77,7 @@
+   engine->width_ = key.width;
+   engine->half_ = key.half;
+   auto encode = load_piece(runtime, cache_dir, key.engines[0],
+-                           {.dims = {1, kernels::kTfixImage, key.height, key.width}},
+-                           {.dims = {1, kernels::kTfixTraits, key.height, key.width}}, shared);
++                           tfix_piece_shapes(false, 0, key.height, key.width), shared);
+   if (!encode) return std::unexpected(std::move(encode.error()));
+   engine->encode_ = std::move(*encode);
+   return engine;
+@@ -152,16 +168,12 @@
+   std::int64_t activation = 0;
+   for (int b = 0; b < kernels::kTfixLevels; ++b) {
+     const auto i = static_cast<std::size_t>(b);
+-    auto block = load_piece(runtime, cache_dir, key.engines[i],
+-                            dims_shape(kernels::kTfixSupports, kernels::tfix_block_x(b, h, w)),
+-                            dims_shape(kernels::kTfixSupports, kernels::tfix_block_y(b, h, w)), shared);
++    auto block = load_piece(runtime, cache_dir, key.engines[i], tfix_piece_shapes(true, b, h, w), shared);
+     if (!block) return std::unexpected(std::move(block.error()));
+     activation = std::max(activation, (*block)->activation_bytes());
+     engine->blocks_[i] = std::move(*block);
+   }
+-  const kernels::TfixDims half_level = kernels::tfix_level(2, h, w, kernels::kTfixConf);
+-  auto conf = load_piece(runtime, cache_dir, key.engines[3], dims_shape(kernels::kTfixSupports, half_level),
+-                         {.dims = {kernels::kTfixSupports, 1, half_level.height, half_level.width}}, shared);
++  auto conf = load_piece(runtime, cache_dir, key.engines[3], tfix_piece_shapes(true, 3, h, w), shared);
+   if (!conf) return std::unexpected(std::move(conf.error()));
+   activation = std::max(activation, (*conf)->activation_bytes());
+   engine->conf_ = std::move(*conf);
+--- a/src/gpu/cuda/backend/tensorrt_tfix_fused.cpp
++++ b/src/gpu/cuda/backend/tensorrt_tfix_fused.cpp
+@@ -96,14 +96,7 @@
+                   std::format("TemporalFix fusionné : forme fixe 1×3×{}×{} attendue, demandée {}", h * scale,
+                               w * scale, shape_text(shapes)));
+   }
+-  const prepare::EngineCheck check =
+-      [this](const std::filesystem::path& engine) -> std::expected<void, Refusal> {
+-    if (auto ok = bind(); !ok) return ok;
+-    auto loaded = TrtEngine::load(*runtime_, engine);
+-    if (!loaded) return std::unexpected(std::move(loaded.error()));
+-    return {};
+-  };
+-  const prepare::TrtexecBuilder builder(trtexec_config(), check);
++  const auto config = trtexec_config();
+   const std::filesystem::path folder = model.onnx_path.parent_path();
+   const bool window = manifest->role == prepare::TfixRole::Window;
+   TfixFusedKey key{.window = window, .height = h, .width = w, .half = manifest->half};
+@@ -114,13 +107,28 @@
+     if (!sha) return std::unexpected(std::move(sha.error()));
+     const ModelSpec piece{
+         .id = core::to_utf8(onnx.stem()), .onnx_path = onnx, .sha256 = *sha, .precision = TensorType::F16};
+-    Shape input{.dims = {1, kernels::kTfixImage, h, w}};
+-    if (window) {
+-      const auto b = static_cast<int>(i);
+-      const kernels::TfixDims x = b < kernels::kTfixLevels ? kernels::tfix_block_x(b, h, w)
+-                                                           : kernels::tfix_level(2, h, w, kernels::kTfixConf);
+-      input = {.dims = {kernels::kTfixSupports, x.channels, x.height, x.width}};
+-    }
++    const auto contract = tfix_piece_shapes(window, static_cast<int>(i), h, w);
++    const prepare::EngineCheck check =
++        [this, &piece, &config,
++         &contract](const std::filesystem::path& path) -> std::expected<void, Refusal> {
++      auto source = prepare::read_model(piece, config.input_name);
++      if (!source) return std::unexpected(std::move(source.error()));
++      auto outputs = prepare::onnx_declared_outputs(source->graph);
++      if (!outputs) return std::unexpected(std::move(outputs.error()));
++      if (source->summary.inputs.size() != 1 || outputs->size() != 1 ||
++          (*outputs)[0].elem_type != static_cast<int>(prepare::OnnxType::Float16))
++        return refuse(RefusalCode::ModelMismatch,
++                      "TemporalFix : contrat ONNX du plan préconstruit différent");
++      if (auto ok = bind(); !ok) return ok;
++      auto loaded = TrtEngine::load(*runtime_, path);
++      if (!loaded) return std::unexpected(std::move(loaded.error()));
++      if (!tfix_piece_matches(**loaded, contract) || (*loaded)->input_names()[0] != source->input.name ||
++          (*loaded)->output_names()[0] != (*outputs)[0].name)
++        return refuse(RefusalCode::ModelMismatch, "TemporalFix : contrat du plan préconstruit différent");
++      return {};
++    };
++    const prepare::TrtexecBuilder builder(config, check, check);
++    const Shape& input = contract.input;
+     Progress part{.report =
+                       [&progress, i, count](float fraction, const std::string& stage) {
+                         if (!progress.report) return;

@@ -1,0 +1,47 @@
+--- gpu_timing.cpp
++++ gpu_timing.cpp
+@@ -6,6 +6,7 @@
+ #include <utility>
+ 
+ #include "gpu/cuda/backend/cuda_warn.h"
++#include "window_p99.h"
+ 
+ namespace kirari::gpu::cuda {
+ 
+@@ -69,7 +70,8 @@
+ 
+ namespace {
+ 
+-std::string summary_of(const std::string& label, const core::SampleReservoir<float>& all) {
++std::string summary_of(const std::string& label, const core::SampleReservoir<float>& all,
++                       bool window_p99 = false) {
+   if (all.empty()) return {};
+   std::vector<float> sorted = all.kept();
+   std::erase_if(sorted, [](float ms) { return !std::isfinite(ms); });
+@@ -77,9 +79,14 @@
+   std::ranges::sort(sorted);
+   const std::string kept =
+       sorted.size() < all.seen() ? std::format(", centiles sur {} gardées", sorted.size()) : std::string();
+-  return std::format("{} : médiane {:.2f} ms, p95 {:.2f} ms, min {:.2f} ms, total {:.0f} ms ({} mesures{})",
+-                     label, sorted_median(sorted), sorted_p95(sorted), sorted.front(), all.total(),
+-                     all.seen(), kept);
++  std::string line = std::format("{} : médiane {:.2f} ms, p95 {:.2f} ms, min {:.2f} ms, total {:.0f} ms ({} mesures{})",
++                                 label, sorted_median(sorted), sorted_p95(sorted), sorted.front(), all.total(),
++                                 all.seen(), kept);
++  if (window_p99) {
++    line += std::format(" ; [tfix-p99] p99_ms={:.9f} seen={} kept={}",
++                        tfix_research::sorted_window_p99_ms(sorted), all.seen(), sorted.size());
++  }
++  return line;
+ }
+ 
+ // Le résumé pour le .gpu.tsv : centiles de l'échantillon, nombre et total de toutes les mesures.
+@@ -94,7 +102,7 @@
+ 
+ std::string GpuTiming::summary() {
+   collect();
+-  return summary_of(label_, all_);
++  return summary_of(label_, all_, label_.starts_with("TemporalFix fusionné fenêtre "));
+ }
+ 
+ GpuStageSummary GpuTiming::profile() {

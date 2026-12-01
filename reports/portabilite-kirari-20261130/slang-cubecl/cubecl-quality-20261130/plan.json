@@ -1,0 +1,161 @@
+{
+  "created_utc": "2026-11-30T05:01:14.619971+00:00",
+  "requested_device_exact": "NVIDIA GeForce RTX 4070 Ti",
+  "discrete_index": 0,
+  "runner_sha256": "90751d4d56172c93a7b81f7cbbc16fa7362ccf632d1fbd611fe4696965fb5b4f",
+  "mode": "check_only_no_measure",
+  "atol": 1e-05,
+  "rtol": 2e-05,
+  "cases": [
+    {
+      "name": "single",
+      "sha256_manifest": "d092c47b1abec03e338ff0dc28778ffbe979ee7ef7005414fd796bbf20ce5c1d",
+      "shape_hwc": [
+        1,
+        1,
+        3
+      ],
+      "count": 3,
+      "sha256_files": {
+        "input.f32": "c38b897e703e841f4e888dd32d0f0202e7965c51eb75f542e668206df9bbfc52",
+        "shape.u32": "34778d5f2ecff28e55cd2d558084d170d8e206d1eeb182a1e9b7835548000695",
+        "conv.ref.f32": "7c5cba6a942a5521978908f33d73c9f7fb600ed1968c76eb19fa388ff3e58a59",
+        "warp.ref.f32": "6e24c5006a4fadf8d5c66af9bb68f08cb9d0f4da95ee341a6d35dc27dc48821e",
+        "fused.ref.f32": "be8cf02fcc412de18e46935424377ef4f3a6aece106a405d91d883d535c58b35"
+      },
+      "command": [
+        "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/slang-cubecl/cubecl_probe",
+        "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/slang-cubecl/fixtures/single",
+        "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/slang-cubecl/cubecl-quality-20261130/single",
+        "check",
+        "0",
+        "NVIDIA GeForce RTX 4070 Ti"
+      ]
+    },
+    {
+      "name": "line",
+      "sha256_manifest": "5f551b32027111a0dc2eb50c4788834d9bd612fa29a7b71687d0d3bc224b224b",
+      "shape_hwc": [
+        7,
+        1,
+        2
+      ],
+      "count": 14,
+      "sha256_files": {
+        "input.f32": "8d645cb93719e05c9877086ff6c8fdb5f7f0c805edb29658646cdd4f97689259",
+        "shape.u32": "31a8550e5f3b4e8563fcc5172d6e707e9b97906346844233e834815f730eb794",
+        "conv.ref.f32": "7684bdab3692f458f7a335d231efaae57a28900b64b08e5bdb71c22facf26433",
+        "warp.ref.f32": "4062e01d811005c291d0da4d07284e75fc7206307b566eec2158b6c37024b349",
+        "fused.ref.f32": "d210e913e2ff0ab9dd4dae3a9d8d805b55f7cdcee98b369191544d6ae17f10d2"
+      },
+      "command": [
+        "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/slang-cubecl/cubecl_probe",
+        "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/slang-cubecl/fixtures/line",
+        "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/slang-cubecl/cubecl-quality-20261130/line",
+        "check",
+        "0",
+        "NVIDIA GeForce RTX 4070 Ti"
+      ]
+    },
+    {
+      "name": "odd",
+      "sha256_manifest": "03d1753815e6480c5a6d650b15d77b8988d4f8ee56a6d23184022317c37695ad",
+      "shape_hwc": [
+        13,
+        17,
+        3
+      ],
+      "count": 663,
+      "sha256_files": {
+        "input.f32": "cc0dc3c96cdf2c9ee3d37cc292524e4d846098fee34231114ca4ef65ba915118",
+        "shape.u32": "3e40163224c97ab3122671a4c0cf7171d4cf1a8560eb6d386ef98f651154341d",
+        "conv.ref.f32": "6352849bb341702a07aed3c3d025e5a792db7e453bb5ec283a7fd094dc9ef8bc",
+        "warp.ref.f32": "2c249b4a940e8229d99ac46cc33040abf46e99edd4fce880a84c4c6050f5019d",
+        "fused.ref.f32": "d06a17f5a653a1a137fc0a60fe9d694b1dd8fa8258c7409af829a9abd42563dc"
+      },
+      "command": [
+        "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/slang-cubecl/cubecl_probe",
+        "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/slang-cubecl/fixtures/odd",
+        "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/slang-cubecl/cubecl-quality-20261130/odd",
+        "check",
+        "0",
+        "NVIDIA GeForce RTX 4070 Ti"
+      ]
+    },
+    {
+      "name": "medium",
+      "sha256_manifest": "f95b7498ad17756dc4b405b741d832494254be701c4e2cb98d661bd087f511c0",
+      "shape_hwc": [
+        97,
+        127,
+        8
+      ],
+      "count": 98552,
+      "sha256_files": {
+        "input.f32": "71f3e4f655e8e31a65785b1732926c7881f801d63c58e5f6277a7477b601489c",
+        "shape.u32": "4f088973f048c40f42968b41e896c12e288f3a0da7caf97ca0acbb11b09c6ce0",
+        "conv.ref.f32": "eaf615f79a21bad1bbcad3a6c5bbe583ed7b8057472c9fcc948d51793ca65602",
+        "warp.ref.f32": "4f05003250b9c4de570b2852e4f8541cc4af0c833afe233bbb6f4f55ee82a04c",
+        "fused.ref.f32": "ee9e5b57e3b5d88779e7dd1c1bd2fb7e7e6c82c160b89ecf564c850d0d94b96c"
+      },
+      "command": [
+        "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/slang-cubecl/cubecl_probe",
+        "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/slang-cubecl/fixtures/medium",
+        "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/slang-cubecl/cubecl-quality-20261130/medium",
+        "check",
+        "0",
+        "NVIDIA GeForce RTX 4070 Ti"
+      ]
+    },
+    {
+      "name": "c32",
+      "sha256_manifest": "3a8a7b79b314a5d8843be9be602144e490d8b17a2c0cb22f54ee2f94a52e4a2f",
+      "shape_hwc": [
+        47,
+        63,
+        32
+      ],
+      "count": 94752,
+      "sha256_files": {
+        "input.f32": "ab1898d3b36a283194d8eeaa0d460cb248003316eaefc7a60c40043a52f1d302",
+        "shape.u32": "9e5f88eabca9704dfe2aa7d3247b7d47bdf7c2d427c79ae03a4be414afabadce",
+        "conv.ref.f32": "88d420a949714613a114b25dd9a5204c857e483abd93d8650834c2b14079c41f",
+        "warp.ref.f32": "9a8e2ed8197da976aff308600b4afc3bbde72f0b7468e776e1904c307ec92b9a",
+        "fused.ref.f32": "8e69bd6a16f6bdfe06e662065d425d428fb28042ed972d9b2318e4fc5114ee6a"
+      },
+      "command": [
+        "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/slang-cubecl/cubecl_probe",
+        "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/slang-cubecl/fixtures/c32",
+        "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/slang-cubecl/cubecl-quality-20261130/c32",
+        "check",
+        "0",
+        "NVIDIA GeForce RTX 4070 Ti"
+      ]
+    },
+    {
+      "name": "stress",
+      "sha256_manifest": "d814c7b99727beac09eaa5c6ddaa330d9ae6fc92b33eddd1f89931d0eca617d4",
+      "shape_hwc": [
+        19,
+        23,
+        5
+      ],
+      "count": 2185,
+      "sha256_files": {
+        "input.f32": "84c5b496ca10f839d3bbbfff339414634a3e30f04fe325ebfce0f6a60218bba1",
+        "shape.u32": "2701202fb43266d2f00456bf008d295c16c66089cf6a3641f4f35234c1d611ff",
+        "conv.ref.f32": "bc85d794dd36a14416845c17752653cecabdabe2c3d3e2bbd5dbd7233cf7ea48",
+        "warp.ref.f32": "caee06a8eb44facf29677e168f819c45a1a35a85cebdb556abe69395e29478e3",
+        "fused.ref.f32": "e18f4acba0e1fa89adb7acf2c8b42bd8b650b595ca5d54a20aa0ada24f7dec73"
+      },
+      "command": [
+        "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/slang-cubecl/cubecl_probe",
+        "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/slang-cubecl/fixtures/stress",
+        "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/slang-cubecl/cubecl-quality-20261130/stress",
+        "check",
+        "0",
+        "NVIDIA GeForce RTX 4070 Ti"
+      ]
+    }
+  ]
+}

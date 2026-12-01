@@ -1,0 +1,28 @@
+{
+  "argv": [
+    "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/portable-full-export-v1/stock/bin/kirari",
+    "play",
+    "/home/ta2b/Downloads/[MTBB] Shingeki no Kyojin S1 (BD 1080p)/[MTBB] Shingeki no Kyojin - 01v2 (BD 1080p) [0FE64CCD].mkv",
+    "--debug",
+    "--mute",
+    "--no-resume",
+    "--window=1280x720",
+    "--present=wayland",
+    "--seconds=6",
+    "--work-height=1080",
+    "--model=/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/portable-full-export-v1/rc11-assets/models/onnx/2x_AnimeJaNai_HD_V3.1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx",
+    "--motion=rife",
+    "--rife-model=/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/portable-full-export-v1/rc11-assets/models/rife/rife_v4.25.onnx",
+    "--no-span-native",
+    "--no-scene-map",
+    "--rife-image",
+    "--data-dir=/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/portable-full-export-v1/reader-gpu-hdr-auto-v1/stock/settings",
+    "--stats=/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/portable-full-export-v1/reader-gpu-hdr-auto-v1/stock/frames.tsv",
+    "--start=220",
+    "--no-shot-cuts",
+    "--bench-out=/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/portable-full-export-v1/reader-gpu-hdr-auto-v1/stock/reader.toml",
+    "--no-span-tiles"
+  ],
+  "library_path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/portable-full-export-v1/rc11-assets/lib",
+  "play_settings_sha256": "d581d349cd3b44fa89791d524e7cad48bbbf2917830d7cbcca7f04091414da96"
+}

@@ -1,0 +1,326 @@
+{
+  "shape": [
+    1,
+    21,
+    540,
+    960
+  ],
+  "onnx": "1.21.0",
+  "onnxruntime": "1.30.0",
+  "numpy": "2.5.5",
+  "provider": "CPUExecutionProvider",
+  "models": {
+    "s1": {
+      "sha256": {
+        "source-fp32.onnx": "ff461c6a9917f8326e96431c9b29708d08d79f5be747415f121f5074f43e3354",
+        "lowered.onnx": "675d642e31fa2942ef656f8904336289f92b56d639fde63e095fd364d9487be5",
+        "repaired.ncnn.param": "5529c2436929b04dca6bd35f6d70582eee32bdddf0145838714b8b9544c925b2",
+        "lowered.ncnn.bin": "801dbec47cd66f36d4a05e3a2b383aa19da8be831a353b838b92ca63793ea871"
+      },
+      "cases": {
+        "uniform_seed_42": {
+          "input_sha256": "c2280ceb5bc653a434d52048daa2614a127635721135d7a0f44a1c6259a46760",
+          "pts": null,
+          "lowered_ort_vs_original_ort": {
+            "values": 1555200,
+            "max": 0.00017631053924560547,
+            "max_at_nchw": [
+              0,
+              0,
+              191,
+              873
+            ],
+            "p99": 9.119510650634766e-06,
+            "psnr_db": 112.78892566344778,
+            "outside_atol_rtol_1e-4": 1
+          },
+          "ncnn_vs_original_ort": {
+            "values": 1555200,
+            "max": 0.0004418492317199707,
+            "max_at_nchw": [
+              0,
+              1,
+              299,
+              915
+            ],
+            "p99": 3.330424427986159e-05,
+            "psnr_db": 100.8361873466917,
+            "outside_atol_rtol_1e-4": 44
+          },
+          "ncnn_vs_lowered_ort": {
+            "values": 1555200,
+            "max": 0.00044333934783935547,
+            "max_at_nchw": [
+              0,
+              1,
+              299,
+              915
+            ],
+            "p99": 3.36766242980957e-05,
+            "psnr_db": 100.78974541906918,
+            "outside_atol_rtol_1e-4": 44
+          }
+        },
+        "nia_triplet_reflected": {
+          "input_sha256": "1a307b19eac6d252dc4d5733de7ee9b8e7da254438970badd51b995b8cd2317c",
+          "pts": [
+            834,
+            792,
+            751,
+            792,
+            834,
+            792,
+            751
+          ],
+          "lowered_ort_vs_original_ort": {
+            "values": 1555200,
+            "max": 5.543231964111328e-06,
+            "max_at_nchw": [
+              0,
+              0,
+              539,
+              860
+            ],
+            "p99": 8.940696716308594e-08,
+            "psnr_db": 149.73412254980587,
+            "outside_atol_rtol_1e-4": 0
+          },
+          "ncnn_vs_original_ort": {
+            "values": 1555200,
+            "max": 6.616115570068359e-06,
+            "max_at_nchw": [
+              0,
+              0,
+              539,
+              877
+            ],
+            "p99": 1.4156103134155273e-07,
+            "psnr_db": 145.08160760851698,
+            "outside_atol_rtol_1e-4": 0
+          },
+          "ncnn_vs_lowered_ort": {
+            "values": 1555200,
+            "max": 6.67572021484375e-06,
+            "max_at_nchw": [
+              0,
+              0,
+              539,
+              877
+            ],
+            "p99": 1.341104507446289e-07,
+            "psnr_db": 145.16538878032347,
+            "outside_atol_rtol_1e-4": 0
+          }
+        }
+      }
+    },
+    "s2": {
+      "sha256": {
+        "source-fp32.onnx": "4c4d7655fa8debe8f21852e8c4aadfae801b7d9470c7eda00676c70f2ec12c10",
+        "lowered.onnx": "ef5f0c7463cfded1a085fac2417e04f76d518398f40152b114dc69388f00ed04",
+        "repaired.ncnn.param": "5529c2436929b04dca6bd35f6d70582eee32bdddf0145838714b8b9544c925b2",
+        "lowered.ncnn.bin": "c876f5dba8795d763fbc5937a8b7074c7d2aa7276859a1f12e87b62ac654226b"
+      },
+      "cases": {
+        "uniform_seed_42": {
+          "input_sha256": "c2280ceb5bc653a434d52048daa2614a127635721135d7a0f44a1c6259a46760",
+          "pts": null,
+          "lowered_ort_vs_original_ort": {
+            "values": 1555200,
+            "max": 3.707408905029297e-05,
+            "max_at_nchw": [
+              0,
+              1,
+              539,
+              227
+            ],
+            "p99": 2.86102294921875e-06,
+            "psnr_db": 124.19586038471598,
+            "outside_atol_rtol_1e-4": 0
+          },
+          "ncnn_vs_original_ort": {
+            "values": 1555200,
+            "max": 5.161762237548828e-05,
+            "max_at_nchw": [
+              0,
+              2,
+              539,
+              671
+            ],
+            "p99": 5.781650543212891e-06,
+            "psnr_db": 116.35356326641673,
+            "outside_atol_rtol_1e-4": 0
+          },
+          "ncnn_vs_lowered_ort": {
+            "values": 1555200,
+            "max": 5.269050598144531e-05,
+            "max_at_nchw": [
+              0,
+              0,
+              539,
+              141
+            ],
+            "p99": 5.781650543212891e-06,
+            "psnr_db": 116.3419746476454,
+            "outside_atol_rtol_1e-4": 0
+          }
+        },
+        "nia_triplet_reflected": {
+          "input_sha256": "1a307b19eac6d252dc4d5733de7ee9b8e7da254438970badd51b995b8cd2317c",
+          "pts": [
+            834,
+            792,
+            751,
+            792,
+            834,
+            792,
+            751
+          ],
+          "lowered_ort_vs_original_ort": {
+            "values": 1555200,
+            "max": 3.337860107421875e-06,
+            "max_at_nchw": [
+              0,
+              0,
+              352,
+              678
+            ],
+            "p99": 8.940696716308594e-08,
+            "psnr_db": 150.40156593504753,
+            "outside_atol_rtol_1e-4": 0
+          },
+          "ncnn_vs_original_ort": {
+            "values": 1555200,
+            "max": 5.811452865600586e-06,
+            "max_at_nchw": [
+              0,
+              0,
+              449,
+              840
+            ],
+            "p99": 1.1920928955078125e-07,
+            "psnr_db": 146.10293132676335,
+            "outside_atol_rtol_1e-4": 0
+          },
+          "ncnn_vs_lowered_ort": {
+            "values": 1555200,
+            "max": 5.751848220825195e-06,
+            "max_at_nchw": [
+              0,
+              0,
+              449,
+              840
+            ],
+            "p99": 1.1920928955078125e-07,
+            "psnr_db": 146.0508575621689,
+            "outside_atol_rtol_1e-4": 0
+          }
+        }
+      }
+    },
+    "s3": {
+      "sha256": {
+        "source-fp32.onnx": "775d0e01fa40aec7cc67be4a957cb952fe704ea849771a1354f0d36ea660733c",
+        "lowered.onnx": "0047985453ccaf0f02b5c95b9a51ebb069ca628d4b38cc85b2230e8b9961dc73",
+        "repaired.ncnn.param": "5529c2436929b04dca6bd35f6d70582eee32bdddf0145838714b8b9544c925b2",
+        "lowered.ncnn.bin": "fa0b098e5c66df652e24fc784829820d7bc204df63687328876cf71b0f38631f"
+      },
+      "cases": {
+        "uniform_seed_42": {
+          "input_sha256": "c2280ceb5bc653a434d52048daa2614a127635721135d7a0f44a1c6259a46760",
+          "pts": null,
+          "lowered_ort_vs_original_ort": {
+            "values": 1555200,
+            "max": 1.946091651916504e-05,
+            "max_at_nchw": [
+              0,
+              1,
+              522,
+              337
+            ],
+            "p99": 3.6954879760742188e-06,
+            "psnr_db": 121.87941491421279,
+            "outside_atol_rtol_1e-4": 0
+          },
+          "ncnn_vs_original_ort": {
+            "values": 1555200,
+            "max": 6.0498714447021484e-05,
+            "max_at_nchw": [
+              0,
+              0,
+              539,
+              685
+            ],
+            "p99": 6.794929504394531e-06,
+            "psnr_db": 114.63054725447492,
+            "outside_atol_rtol_1e-4": 0
+          },
+          "ncnn_vs_lowered_ort": {
+            "values": 1555200,
+            "max": 6.29425048828125e-05,
+            "max_at_nchw": [
+              0,
+              0,
+              539,
+              685
+            ],
+            "p99": 6.794929504394531e-06,
+            "psnr_db": 114.6444939219663,
+            "outside_atol_rtol_1e-4": 0
+          }
+        },
+        "nia_triplet_reflected": {
+          "input_sha256": "1a307b19eac6d252dc4d5733de7ee9b8e7da254438970badd51b995b8cd2317c",
+          "pts": [
+            834,
+            792,
+            751,
+            792,
+            834,
+            792,
+            751
+          ],
+          "lowered_ort_vs_original_ort": {
+            "values": 1555200,
+            "max": 4.708766937255859e-06,
+            "max_at_nchw": [
+              0,
+              0,
+              154,
+              500
+            ],
+            "p99": 1.043081283569336e-07,
+            "psnr_db": 149.1136479865698,
+            "outside_atol_rtol_1e-4": 0
+          },
+          "ncnn_vs_original_ort": {
+            "values": 1555200,
+            "max": 7.748603820800781e-06,
+            "max_at_nchw": [
+              0,
+              0,
+              447,
+              844
+            ],
+            "p99": 1.6391277313232422e-07,
+            "psnr_db": 144.11640411329972,
+            "outside_atol_rtol_1e-4": 0
+          },
+          "ncnn_vs_lowered_ort": {
+            "values": 1555200,
+            "max": 7.748603820800781e-06,
+            "max_at_nchw": [
+              0,
+              0,
+              447,
+              844
+            ],
+            "p99": 1.6391277313232422e-07,
+            "psnr_db": 144.11936791961335,
+            "outside_atol_rtol_1e-4": 0
+          }
+        }
+      }
+    }
+  }
+}

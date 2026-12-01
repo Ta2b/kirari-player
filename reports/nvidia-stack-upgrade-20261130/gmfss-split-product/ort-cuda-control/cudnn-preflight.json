@@ -1,0 +1,92 @@
+{
+  "gpu": false,
+  "scope": "existing official local CUDA13 cuDNN wheel; no install or binary copy, one private alias",
+  "package": "nvidia-cudnn-cu13==9.24.0.43",
+  "files": {
+    "libcudnn.so.9": {
+      "path": "/home/ta2b/.animejanai-tools/venv-gpu/lib/python3.14/site-packages/nvidia/cudnn/lib/libcudnn.so.9",
+      "sha256": "0f43113ec6b171f93236560541f3b95104fed2516b19000a0e7047a5cc12f8ee",
+      "bytes": 129240,
+      "wheel_record_hash_verified": true
+    },
+    "libcudnn_adv.so.9": {
+      "path": "/home/ta2b/.animejanai-tools/venv-gpu/lib/python3.14/site-packages/nvidia/cudnn/lib/libcudnn_adv.so.9",
+      "sha256": "f45caabe6c4a85ddb10b0a3c37080a935a1cfdd4339db46374673d90d683621c",
+      "bytes": 109169040,
+      "wheel_record_hash_verified": true
+    },
+    "libcudnn_cnn.so.9": {
+      "path": "/home/ta2b/.animejanai-tools/venv-gpu/lib/python3.14/site-packages/nvidia/cudnn/lib/libcudnn_cnn.so.9",
+      "sha256": "bd9d3afb466114f49cc3febacd72e791148a657e3b74369042b1dc9b7c9591fa",
+      "bytes": 4203896,
+      "wheel_record_hash_verified": true
+    },
+    "libcudnn_engines_precompiled.so.9": {
+      "path": "/home/ta2b/.animejanai-tools/venv-gpu/lib/python3.14/site-packages/nvidia/cudnn/lib/libcudnn_engines_precompiled.so.9",
+      "sha256": "0723ff6f2e611c73b62035b0f9e798f42c91bd3a671bc494139344b605097cf1",
+      "bytes": 260072464,
+      "wheel_record_hash_verified": true
+    },
+    "libcudnn_engines_runtime_compiled.so.9": {
+      "path": "/home/ta2b/.animejanai-tools/venv-gpu/lib/python3.14/site-packages/nvidia/cudnn/lib/libcudnn_engines_runtime_compiled.so.9",
+      "sha256": "53e1b583bdfecf8714240f993ea2b524ecca8476e0d5111cde0aa5e06f274f59",
+      "bytes": 33586832,
+      "wheel_record_hash_verified": true
+    },
+    "libcudnn_engines_tensor_ir.so.9": {
+      "path": "/home/ta2b/.animejanai-tools/venv-gpu/lib/python3.14/site-packages/nvidia/cudnn/lib/libcudnn_engines_tensor_ir.so.9",
+      "sha256": "3d33ea0436c23dffbc00e6ee5f106d667342d2fb90bf3e46ebcdf38dca45d0e5",
+      "bytes": 201345448,
+      "wheel_record_hash_verified": true
+    },
+    "libcudnn_ext.so.9": {
+      "path": "/home/ta2b/.animejanai-tools/venv-gpu/lib/python3.14/site-packages/nvidia/cudnn/lib/libcudnn_ext.so.9",
+      "sha256": "8cbeb50ea0b9c80849afa0816174d3d49af4e1401dac6d7ffe2eba926e008b69",
+      "bytes": 127944928,
+      "wheel_record_hash_verified": true
+    },
+    "libcudnn_graph.so.9": {
+      "path": "/home/ta2b/.animejanai-tools/venv-gpu/lib/python3.14/site-packages/nvidia/cudnn/lib/libcudnn_graph.so.9",
+      "sha256": "2e8a0e4e66c0c8f9dc273c486698614c0561832626fadf76a8a37b94d0e2f895",
+      "bytes": 128148560,
+      "wheel_record_hash_verified": true
+    },
+    "libcudnn_heuristic.so.9": {
+      "path": "/home/ta2b/.animejanai-tools/venv-gpu/lib/python3.14/site-packages/nvidia/cudnn/lib/libcudnn_heuristic.so.9",
+      "sha256": "6239e5cdef8ba0d9613bff776d1487b8a59a101c4cdf4b4e59a61fa340eb2539",
+      "bytes": 60822216,
+      "wheel_record_hash_verified": true
+    },
+    "libcudnn_ops.so.9": {
+      "path": "/home/ta2b/.animejanai-tools/venv-gpu/lib/python3.14/site-packages/nvidia/cudnn/lib/libcudnn_ops.so.9",
+      "sha256": "267d032a500ca4f77328477087ace53be2e69588dcf81a402ff12feba6904412",
+      "bytes": 39855824,
+      "wheel_record_hash_verified": true
+    }
+  },
+  "header_sha256": "8cf2ff93e749de1f2cc4fc6271ad8aa35aec18a21e92d585eb4ba5bee8f51158",
+  "alias": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/nvidia-stack-upgrade-20261130/gmfss-split-product/ort-cuda-control/runtime-cudnn-v1/libcudnn.so",
+  "ld_library_path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/nvidia-stack-upgrade-20261130/gmfss-split-product/ort-cuda-control/runtime-cudnn-v1:/home/ta2b/.animejanai-tools/venv-gpu/lib/python3.14/site-packages/nvidia/cudnn/lib:/opt/cuda/lib64",
+  "version_api": {
+    "cudnn_version": 92400,
+    "build_cuda_version": 13030,
+    "maps": [
+      "/home/ta2b/.animejanai-tools/venv-gpu/lib/python3.14/site-packages/nvidia/cudnn/lib/libcudnn.so.9",
+      "/home/ta2b/.animejanai-tools/venv-gpu/lib/python3.14/site-packages/nvidia/cudnn/lib/libcudnn.so.9",
+      "/home/ta2b/.animejanai-tools/venv-gpu/lib/python3.14/site-packages/nvidia/cudnn/lib/libcudnn.so.9",
+      "/home/ta2b/.animejanai-tools/venv-gpu/lib/python3.14/site-packages/nvidia/cudnn/lib/libcudnn.so.9"
+    ]
+  },
+  "ldd": {
+    "libcudnn.so.9": "ldd: warning: you do not have execution permission for `/home/ta2b/.animejanai-tools/venv-gpu/lib/python3.14/site-packages/nvidia/cudnn/lib/libcudnn.so.9'\n\tlinux-vdso.so.1 (0x00007f93bca40000)\n\tlibdl.so.2 => /usr/lib/libdl.so.2 (0x00007f93bc9ff000)\n\tlibpthread.so.0 => /usr/lib/libpthread.so.0 (0x00007f93bc9fa000)\n\tlibrt.so.1 => /usr/lib/librt.so.1 (0x00007f93bc9f5000)\n\tlibstdc++.so.6 => /usr/lib/libstdc++.so.6 (0x00007f93bc200000)\n\tlibm.so.6 => /usr/lib/libm.so.6 (0x00007f93bc8eb000)\n\tlibgcc_s.so.1 => /usr/lib/libgcc_s.so.1 (0x00007f93bc8b5000)\n\tlibc.so.6 => /usr/lib/libc.so.6 (0x00007f93bbe00000)\n\t/usr/lib64/ld-linux-x86-64.so.2 (0x00007f93bca42000)\n",
+    "libcudnn_adv.so.9": "ldd: warning: you do not have execution permission for `/home/ta2b/.animejanai-tools/venv-gpu/lib/python3.14/site-packages/nvidia/cudnn/lib/libcudnn_adv.so.9'\n\tlinux-vdso.so.1 (0x00007fb2398f3000)\n\tlibcudnn_ops.so.9 => /home/ta2b/.animejanai-tools/venv-gpu/lib/python3.14/site-packages/nvidia/cudnn/lib/libcudnn_ops.so.9 (0x00007fb230200000)\n\tlibcudnn_graph.so.9 => /home/ta2b/.animejanai-tools/venv-gpu/lib/python3.14/site-packages/nvidia/cudnn/lib/libcudnn_graph.so.9 (0x00007fb228200000)\n\tlibdl.so.2 => /usr/lib/libdl.so.2 (0x00007fb2398b2000)\n\tlibpthread.so.0 => /usr/lib/libpthread.so.0 (0x00007fb2398ab000)\n\tlibrt.so.1 => /usr/lib/librt.so.1 (0x00007fb2398a6000)\n\tlibz.so.1 => /usr/lib/libz.so.1 (0x00007fb23986e000)\n\tlibstdc++.so.6 => /usr/lib/libstdc++.so.6 (0x00007fb227e00000)\n\tlibm.so.6 => /usr/lib/libm.so.6 (0x00007fb232af8000)\n\tlibgcc_s.so.1 => /usr/lib/libgcc_s.so.1 (0x00007fb239838000)\n\tlibc.so.6 => /usr/lib/libc.so.6 (0x00007fb227a00000)\n\t/usr/lib64/ld-linux-x86-64.so.2 (0x00007fb2398f5000)\n",
+    "libcudnn_cnn.so.9": "ldd: warning: you do not have execution permission for `/home/ta2b/.animejanai-tools/venv-gpu/lib/python3.14/site-packages/nvidia/cudnn/lib/libcudnn_cnn.so.9'\n\tlinux-vdso.so.1 (0x00007fb6b3973000)\n\tlibcudnn_ops.so.9 => /home/ta2b/.animejanai-tools/venv-gpu/lib/python3.14/site-packages/nvidia/cudnn/lib/libcudnn_ops.so.9 (0x00007fb6b0800000)\n\tlibcudnn_graph.so.9 => /home/ta2b/.animejanai-tools/venv-gpu/lib/python3.14/site-packages/nvidia/cudnn/lib/libcudnn_graph.so.9 (0x00007fb6a8800000)\n\tlibdl.so.2 => /usr/lib/libdl.so.2 (0x00007fb6b3932000)\n\tlibpthread.so.0 => /usr/lib/libpthread.so.0 (0x00007fb6b392b000)\n\tlibrt.so.1 => /usr/lib/librt.so.1 (0x00007fb6b3926000)\n\tlibz.so.1 => /usr/lib/libz.so.1 (0x00007fb6b38ee000)\n\tlibstdc++.so.6 => /usr/lib/libstdc++.so.6 (0x00007fb6a8400000)\n\tlibm.so.6 => /usr/lib/libm.so.6 (0x00007fb6b30f8000)\n\tlibgcc_s.so.1 => /usr/lib/libgcc_s.so.1 (0x00007fb6b38b8000)\n\tlibc.so.6 => /usr/lib/libc.so.6 (0x00007fb6a8000000)\n\t/usr/lib64/ld-linux-x86-64.so.2 (0x00007fb6b3975000)\n",
+    "libcudnn_engines_precompiled.so.9": "ldd: warning: you do not have execution permission for `/home/ta2b/.animejanai-tools/venv-gpu/lib/python3.14/site-packages/nvidia/cudnn/lib/libcudnn_engines_precompiled.so.9'\n\tlinux-vdso.so.1 (0x00007ff2b565c000)\n\tlibcudnn_graph.so.9 => /home/ta2b/.animejanai-tools/venv-gpu/lib/python3.14/site-packages/nvidia/cudnn/lib/libcudnn_graph.so.9 (0x00007ff29d800000)\n\tlibz.so.1 => /usr/lib/libz.so.1 (0x00007ff2a57c8000)\n\tlibdl.so.2 => /usr/lib/libdl.so.2 (0x00007ff2b561b000)\n\tlibpthread.so.0 => /usr/lib/libpthread.so.0 (0x00007ff2b5614000)\n\tlibrt.so.1 => /usr/lib/librt.so.1 (0x00007ff2b560f000)\n\tlibstdc++.so.6 => /usr/lib/libstdc++.so.6 (0x00007ff29d400000)\n\tlibm.so.6 => /usr/lib/libm.so.6 (0x00007ff2a56c0000)\n\tlibgcc_s.so.1 => /usr/lib/libgcc_s.so.1 (0x00007ff2a568a000)\n\tlibc.so.6 => /usr/lib/libc.so.6 (0x00007ff29d000000)\n\t/usr/lib64/ld-linux-x86-64.so.2 (0x00007ff2b565e000)\n",
+    "libcudnn_engines_runtime_compiled.so.9": "ldd: warning: you do not have execution permission for `/home/ta2b/.animejanai-tools/venv-gpu/lib/python3.14/site-packages/nvidia/cudnn/lib/libcudnn_engines_runtime_compiled.so.9'\n\tlinux-vdso.so.1 (0x00007f86acd22000)\n\tlibcudnn_graph.so.9 => /home/ta2b/.animejanai-tools/venv-gpu/lib/python3.14/site-packages/nvidia/cudnn/lib/libcudnn_graph.so.9 (0x00007f86a2600000)\n\tlibdl.so.2 => /usr/lib/libdl.so.2 (0x00007f86acce1000)\n\tlibpthread.so.0 => /usr/lib/libpthread.so.0 (0x00007f86accdc000)\n\tlibrt.so.1 => /usr/lib/librt.so.1 (0x00007f86accd5000)\n\tlibz.so.1 => /usr/lib/libz.so.1 (0x00007f86acc9d000)\n\tlibstdc++.so.6 => /usr/lib/libstdc++.so.6 (0x00007f86a2200000)\n\tlibm.so.6 => /usr/lib/libm.so.6 (0x00007f86aa4f8000)\n\tlibgcc_s.so.1 => /usr/lib/libgcc_s.so.1 (0x00007f86acc67000)\n\tlibc.so.6 => /usr/lib/libc.so.6 (0x00007f86a1e00000)\n\t/usr/lib64/ld-linux-x86-64.so.2 (0x00007f86acd24000)\n",
+    "libcudnn_engines_tensor_ir.so.9": "ldd: warning: you do not have execution permission for `/home/ta2b/.animejanai-tools/venv-gpu/lib/python3.14/site-packages/nvidia/cudnn/lib/libcudnn_engines_tensor_ir.so.9'\n\tlinux-vdso.so.1 (0x00007f9404cac000)\n\tlibcudnn_graph.so.9 => /home/ta2b/.animejanai-tools/venv-gpu/lib/python3.14/site-packages/nvidia/cudnn/lib/libcudnn_graph.so.9 (0x00007f93f0a00000)\n\tlibz.so.1 => /usr/lib/libz.so.1 (0x00007f9404c38000)\n\tlibpthread.so.0 => /usr/lib/libpthread.so.0 (0x00007f9404c33000)\n\tlibdl.so.2 => /usr/lib/libdl.so.2 (0x00007f9404c2c000)\n\tlibrt.so.1 => /usr/lib/librt.so.1 (0x00007f9404c27000)\n\tlibstdc++.so.6 => /usr/lib/libstdc++.so.6 (0x00007f93f0600000)\n\tlibm.so.6 => /usr/lib/libm.so.6 (0x00007f93f88f8000)\n\tlibgcc_s.so.1 => /usr/lib/libgcc_s.so.1 (0x00007f93f88c2000)\n\tlibc.so.6 => /usr/lib/libc.so.6 (0x00007f93f0200000)\n\t/usr/lib64/ld-linux-x86-64.so.2 (0x00007f9404cae000)\n",
+    "libcudnn_ext.so.9": "ldd: warning: you do not have execution permission for `/home/ta2b/.animejanai-tools/venv-gpu/lib/python3.14/site-packages/nvidia/cudnn/lib/libcudnn_ext.so.9'\n\tlinux-vdso.so.1 (0x00007faa5b6b9000)\n\tlibz.so.1 => /usr/lib/libz.so.1 (0x00007faa5b645000)\n\tlibdl.so.2 => /usr/lib/libdl.so.2 (0x00007faa5b640000)\n\tlibpthread.so.0 => /usr/lib/libpthread.so.0 (0x00007faa5b63b000)\n\tlibrt.so.1 => /usr/lib/librt.so.1 (0x00007faa5b634000)\n\tlibstdc++.so.6 => /usr/lib/libstdc++.so.6 (0x00007faa53200000)\n\tlibm.so.6 => /usr/lib/libm.so.6 (0x00007faa530f8000)\n\tlibgcc_s.so.1 => /usr/lib/libgcc_s.so.1 (0x00007faa535ca000)\n\tlibc.so.6 => /usr/lib/libc.so.6 (0x00007faa52e00000)\n\t/usr/lib64/ld-linux-x86-64.so.2 (0x00007faa5b6bb000)\n",
+    "libcudnn_graph.so.9": "ldd: warning: you do not have execution permission for `/home/ta2b/.animejanai-tools/venv-gpu/lib/python3.14/site-packages/nvidia/cudnn/lib/libcudnn_graph.so.9'\n\tlinux-vdso.so.1 (0x00007ff75a64a000)\n\tlibz.so.1 => /usr/lib/libz.so.1 (0x00007ff75a5d6000)\n\tlibpthread.so.0 => /usr/lib/libpthread.so.0 (0x00007ff75a5d1000)\n\tlibdl.so.2 => /usr/lib/libdl.so.2 (0x00007ff75a5cc000)\n\tlibrt.so.1 => /usr/lib/librt.so.1 (0x00007ff75a5c5000)\n\tlibstdc++.so.6 => /usr/lib/libstdc++.so.6 (0x00007ff752200000)\n\tlibm.so.6 => /usr/lib/libm.so.6 (0x00007ff75a4bd000)\n\tlibgcc_s.so.1 => /usr/lib/libgcc_s.so.1 (0x00007ff75a487000)\n\tlibc.so.6 => /usr/lib/libc.so.6 (0x00007ff751e00000)\n\t/usr/lib64/ld-linux-x86-64.so.2 (0x00007ff75a64c000)\n",
+    "libcudnn_heuristic.so.9": "ldd: warning: you do not have execution permission for `/home/ta2b/.animejanai-tools/venv-gpu/lib/python3.14/site-packages/nvidia/cudnn/lib/libcudnn_heuristic.so.9'\n\tlinux-vdso.so.1 (0x00007fb22091a000)\n\tlibcudnn_graph.so.9 => /home/ta2b/.animejanai-tools/venv-gpu/lib/python3.14/site-packages/nvidia/cudnn/lib/libcudnn_graph.so.9 (0x00007fb214800000)\n\tlibdl.so.2 => /usr/lib/libdl.so.2 (0x00007fb2208d9000)\n\tlibpthread.so.0 => /usr/lib/libpthread.so.0 (0x00007fb2208d4000)\n\tlibrt.so.1 => /usr/lib/librt.so.1 (0x00007fb2208cd000)\n\tlibz.so.1 => /usr/lib/libz.so.1 (0x00007fb220895000)\n\tlibstdc++.so.6 => /usr/lib/libstdc++.so.6 (0x00007fb214400000)\n\tlibm.so.6 => /usr/lib/libm.so.6 (0x00007fb21c6f8000)\n\tlibgcc_s.so.1 => /usr/lib/libgcc_s.so.1 (0x00007fb22085f000)\n\tlibc.so.6 => /usr/lib/libc.so.6 (0x00007fb214000000)\n\t/usr/lib64/ld-linux-x86-64.so.2 (0x00007fb22091c000)\n",
+    "libcudnn_ops.so.9": "ldd: warning: you do not have execution permission for `/home/ta2b/.animejanai-tools/venv-gpu/lib/python3.14/site-packages/nvidia/cudnn/lib/libcudnn_ops.so.9'\n\tlinux-vdso.so.1 (0x00007f71581bc000)\n\tlibcudnn_graph.so.9 => /home/ta2b/.animejanai-tools/venv-gpu/lib/python3.14/site-packages/nvidia/cudnn/lib/libcudnn_graph.so.9 (0x00007f714d800000)\n\tlibdl.so.2 => /usr/lib/libdl.so.2 (0x00007f715817b000)\n\tlibpthread.so.0 => /usr/lib/libpthread.so.0 (0x00007f7158176000)\n\tlibrt.so.1 => /usr/lib/librt.so.1 (0x00007f715816f000)\n\tlibz.so.1 => /usr/lib/libz.so.1 (0x00007f7158137000)\n\tlibstdc++.so.6 => /usr/lib/libstdc++.so.6 (0x00007f714d400000)\n\tlibm.so.6 => /usr/lib/libm.so.6 (0x00007f715802f000)\n\tlibgcc_s.so.1 => /usr/lib/libgcc_s.so.1 (0x00007f71557ca000)\n\tlibc.so.6 => /usr/lib/libc.so.6 (0x00007f714d000000)\n\t/usr/lib64/ld-linux-x86-64.so.2 (0x00007f71581be000)\n"
+  }
+}

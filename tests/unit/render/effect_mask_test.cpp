@@ -184,8 +184,7 @@ TEST_CASE("Masque des effets : sans carte, retour lent au neutre, puis plus rien
   CHECK(mask.neutral());
 }
 
-TEST_CASE("Masque des effets : la couche des effets sûrs monte vite, retombe lentement, ne garde rien seule",
-          "[render]") {
+TEST_CASE("Masque des effets : la couche sûre monte vite, disparaît sans preuve courante", "[render]") {
   EffectMask mask;
   EffectTiles t = grid(9, 5, 1.0F);
   t.sure.assign(t.effect.size(), 0.0F);
@@ -198,23 +197,39 @@ TEST_CASE("Masque des effets : la couche des effets sûrs monte vite, retombe le
   CHECK(mask.sure()[0] == 0.0F);
   CHECK(centre(mask) == Catch::Approx(1.0F));
   CHECK_FALSE(mask.neutral());  // tout gardé, mais un effet sûr : la passe reste
-  // L'effet parti : lentement vers 0, puis le masque redevient neutre.
+  // L'effet parti : immédiatement vers 0, sans reliquat sur le dessin suivant.
   t.sure.assign(t.effect.size(), 0.0F);
   mask.update(t);
-  CHECK(mask.sure()[(2 * 9) + 4] > 0.5F);
-  for (int i = 0; i < 400 && !mask.neutral(); ++i) mask.update(t);
+  CHECK(mask.sure()[(2 * 9) + 4] == 0.0F);
   CHECK(mask.neutral());
-  // Une coupe pose la couche d'un coup ; sans carte, elle retombe comme le reste revient à 1.
+  // Une coupe pose la couche d'un coup ; sans carte, le supplément disparaît.
   t.sure[(2 * 9) + 4] = 1.0F;
   t.cut = true;
   mask.update(t);
   CHECK(mask.sure()[(2 * 9) + 4] == Catch::Approx(1.0F));
   mask.relax(kPair);
-  CHECK(mask.sure()[(2 * 9) + 4] == Catch::Approx(1.0F - effect_step(kPair, kEffectFallUs)).margin(1e-4));
+  CHECK(mask.neutral());
   // Une carte sans couche (avant elle) : aucun effet sûr.
   EffectMask bare;
   bare.update(grid(9, 5, 0.0F));
   CHECK(std::ranges::all_of(bare.sure(), [](float v) { return v == 0.0F; }));
+}
+
+TEST_CASE("Masque des effets : une extinction actuelle retire le guide sans traîner sur le dessin suivant",
+          "[render][effects_current]") {
+  EffectMask mask;
+  EffectTiles pulse = grid(4, 2, 1.0F);
+  pulse.sure = pulse.effect;
+  mask.update(pulse);
+  REQUIRE_FALSE(mask.neutral());
+  EffectTiles dark = pulse;
+  dark.sure.assign(dark.effect.size(), 0.0F);
+  mask.update(dark);
+  CHECK(mask.neutral());
+  mask.update(pulse);
+  REQUIRE_FALSE(mask.neutral());
+  mask.relax(kPair);
+  CHECK(mask.neutral());
 }
 
 }  // namespace kirari::render

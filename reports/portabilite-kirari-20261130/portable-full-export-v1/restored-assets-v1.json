@@ -1,0 +1,68 @@
+{
+  "prepare_sha256": "04d2595d5c4e6dd3f95e63e09fee9224a7c3f03728ea5b7e56ba4faf9285395c",
+  "nvidia_prepare_sha256": "b87465f128eddbe0092bc019de463ffa7bc91a886fd9b5c7d68766902fedbd4b",
+  "old_path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/tfix-vulkan-public-catalog-reader-v1",
+  "assets": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/portable-full-export-v1/rc11-assets",
+  "files": {
+    "engines.lock": "94e1237ffe022546dbe3111d4786b4c483463f3b327efbfc19dbfdd3ee6147f6",
+    "fonts/NotoSansCJKjp-Regular.otf": "68a3fc98800b2a27b371f2fb79991daf3633bd89309d4ffaa6946fd587f375b5",
+    "kirari.png": "4032dea30c267e3670e854c8de59957a367d24505188988e97fd36ac29ee8f2f",
+    "lib/libSDL3.so.0": "dbbab26e3359537f94a798d756fe94813bc17e721d7502850e16992ff7525195",
+    "lib/libSvtAv1Enc.so.1": "c7645451fc428d0ccaa55f4528171e317898ed7a3ee9419a4a726961f55f67ea",
+    "lib/libass.so.9": "2470e5a0baefe67973b43f6d07e0c18b12b6a370b0a701d107647711e6da8987",
+    "lib/libavcodec.so.63": "7d32e53a69ccd29423ea6fc9befc60efdd5c31776c62e0f8560042acfbf92893",
+    "lib/libavfilter.so.12": "199a8a4c7fd81853a7dbe4b9ff51e4440f09b09765c3b3b64d01b080f5d4dcdb",
+    "lib/libavformat.so.63": "e50e13109fde3908d1f706595c8cc8d65d4ce8912e5884cbfb8e0330e87f9c1a",
+    "lib/libavutil.so.61": "bd9cf47190ec1868ad30a9cc137bc2d3bf5753e5c982e350b04fe91690fafa05",
+    "lib/libdav1d.so.7": "996b2c333fcc0cefdd7ddb4ca6d82b9481dca8fe72ac571d5667e10b7409df0a",
+    "lib/libfribidi.so.0": "b0b9ce07f1f34021c568b263a2a00d6a1ab2d72aae6fedfbed9e940c03fa3dae",
+    "lib/liblcms2.so.2": "21ecb31f2073ace207b5388a9c51e0d9a516dec92ac9cff534e1171cc226ca40",
+    "lib/libplacebo.so.387": "bf41aa29c2daaddc3aa79a4b345b9b5affc09b9a8ac63378ca4023523e082702",
+    "lib/libshaderc.so.1": "a70507be86f6b0ca01b7c12c61e4a280b6caa232f57ef5de3bb7f7c5e64259af",
+    "lib/libswresample.so.7": "253a35383c03e12bf9e6e29e7b6e97ed634ecf907ccb91415ebdd7fb61bcf803",
+    "lib/libswscale.so.10": "44686ffc9025eb6a60e3b306596de4cfc042243169ecf1bbc798cb01ba531e0c",
+    "lib/libunibreak.so.7": "63055660498c8f1215777f00b25e1d8b5f64da1b9dbf780819b5b76bcfc1b672",
+    "luts/ATTRIBUTION.md": "0aca578a63528efa5f50c7167ae46265ede0f85d5d3e50a3604f1f637c773269",
+    "luts/HDR grading base ver.9.0 33 point.cube": "0e6f3649bc5b903f9520a80e91371617837f68ae7f0fd45b8f18c826ad76e3d7",
+    "luts/HDR-contrast-Enhancement-L.cube": "3dbf6b217638156278b77d091b530312530c062015b9419ee3e4777432b4b204",
+    "luts/Highlight-Enhancement-L.cube": "a30ac77bb4aaee6fe3a38d78e1ab43daa6f55f5e319628b125ac6e9ff598f1ac",
+    "luts/skin fix.cube": "625a57848139880b168ef67aa44dd4fd9c014d0f6304235349868374834bec08"
+  },
+  "models": {
+    "onnx/2x_AnimeJaNai_HD_V3.1Sharp1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx": "dde763c8202cfebac5ec030ea6644f3ee339ea35bbda8a76e257405399552f0f",
+    "onnx/2x_AnimeJaNai_HD_V3.1Sharp1_Performance_SPANF3_b5f48_unshuffle_fp16.onnx": "72246eded3aab52f8d1a71613c0a1d900734b358d1820b62eb36f1ed376e1cf4",
+    "onnx/2x_AnimeJaNai_HD_V3.1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx": "b308e93c3dda3c4f9f968295b2b7b8d1c0583a711bca53a08d51134d9d1cbd5c",
+    "onnx/2x_AnimeJaNai_HD_V3.1_Performance_SPANF3_b5f48_unshuffle_fp16.onnx": "7b804d87320f37b7269d6e27796046fbd975e95e2aa1f65d5557f52a36282716",
+    "onnx/2x_ArtCNN_C4F16_rgb_fp16.onnx": "0c9f39abf2d0a8cc899192771761cd3ad865aa3d0db1f95417e85c1f89c8b8fe",
+    "onnx/2x_ArtCNN_C4F32_rgb_fp16.onnx": "0f14a4cc990c5a00544fd8b939c35e2607d19ae872c4c4f31bc6e6b2dd643c12",
+    "rife/distil_drba_v2_lite.onnx": "40bda3486348dd1ad33f728eeb669f5178e73051bd64ea10c767e0ab8cd17a50",
+    "rife/distil_drba_v2_lite_s05.onnx": "2a254537b573ff5777d7fe62336818c850313db8ab8b8e896ba496e06e5ea648",
+    "rife/gmfss_fortuna_union_fusion.onnx": "8b50ad681f7c32ece405bd6a950f2e509931b0acc62f0064ef8efaa0b988e4b3",
+    "rife/gmfss_fortuna_union_pair.onnx": "8a156ed4745a0bab614bb98eb7e9a55d0ab8b3cd745be9d996ec0f06f0bd7272",
+    "rife/gmfss_fortuna_union_s05_pair.onnx": "7b8e76826304da62aaefd58fb6c9ae205bda0b6c1db67598ec8ff8fe72c921a6",
+    "rife/rife_v4.22_lite.onnx": "8b30b93ef8ab0b3cd1bb8905ad8b911eb887ff4b2900558eb1914d99568e2ca5",
+    "rife/rife_v4.25.onnx": "de0fb71ae50fe082eb3903fd5cf752063dea5e9fd61e8bbf3c4577e11b877c9c",
+    "temporalfix/temporalfix_s1_v1.1_op18_fp16.onnx": "90deed0d4b672c918e112a760107455a9a1689db22b5b45311b23953ab3dd35f",
+    "temporalfix/temporalfix_s2_v1_op18_fp16.onnx": "9d6c7f6f3d63ebe5b4db0d715f9760c949d7dc1fe8142fce48ccfedcca62a477",
+    "temporalfix/temporalfix_s3_v1_op18_fp16.onnx": "671aa090c89fa048dd3051551fe34f081291a902713831afedafa17fb7dda333"
+  },
+  "preferences": {
+    "stock": {
+      "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/portable-full-export-v1/stock/settings/settings.toml",
+      "sha256": "00edb3485ff69e6141462dde2cabeb463846fd887581bb4da3998cd1c2bcc84b",
+      "backend": "vulkan"
+    },
+    "dual_conf": {
+      "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/portable-full-export-v1/dual_conf/settings/settings.toml",
+      "sha256": "00edb3485ff69e6141462dde2cabeb463846fd887581bb4da3998cd1c2bcc84b",
+      "backend": "vulkan"
+    },
+    "nvidia": {
+      "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/portable-full-export-v1/nvidia/settings/settings.toml",
+      "sha256": "4122de364fe2f4bb2d850a80dd79fa584ae3767df3d599dd121aa25a5deed645",
+      "backend": "tensorrt"
+    }
+  },
+  "source_version_sha256": "cdf9c234852c0d863171ff14048275a0440beb3b0136de5c5f855d04e339f455",
+  "gpu_accessed": false
+}

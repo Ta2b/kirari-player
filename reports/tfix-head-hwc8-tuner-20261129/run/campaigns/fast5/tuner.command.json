@@ -1,0 +1,21 @@
+[
+  "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/trt-11.5-candidat/oss-build/trtexec",
+  "--onnx=/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/lot2-drba-reprise-20261128/profil/.cache/kirari/modeles/temporalfix_s1_v1.1_op18_fp16-fusion1-window-half-540x960-90deed0d4b672c91-conf.onnx",
+  "--device=0",
+  "--builderOptimizationLevel=5",
+  "--tilingOptimizationLevel=3",
+  "--inputIOFormats=hwc8",
+  "--outputIOFormats=hwc8",
+  "--noTF32",
+  "--profilingVerbosity=detailed",
+  "--tuneBuildRoutes=-tactic:global_tactics=[on|off] -cask:allow_tactic_updates=[off|on] -tactic:tiled_layout=[on|off] -cask_fusion:cost=[on|off]",
+  "--tuningSearch=fast",
+  "--tuningTimeOut=300",
+  "--saveAllEngines",
+  "--saveEngine=/tmp/kirari-tfix-head-tuner.YKv4sv/run/campaigns/fast5/tuned.plan",
+  "--tuningCacheFile=/tmp/kirari-tfix-head-tuner.YKv4sv/run/campaigns/fast5/tuning.json",
+  "--loadInputs=/conf_head/Concat_output_0:/tmp/kirari-tfix-head-tuner.YKv4sv/run/input-p01j8cs_/first013.hwc8.f16",
+  "--warmUp=500",
+  "--duration=0",
+  "--iterations=150"
+]

@@ -1,0 +1,35 @@
+{
+  "arm": "cubecl-conv",
+  "backend": "cubecl",
+  "op": "conv",
+  "command": [
+    "/dev/shm/kirari-cubecl.m5uCuD/cubecl_perf_probe",
+    "/dev/shm/kirari-cubecl.m5uCuD/perf-rife16-540p",
+    "/dev/shm/kirari-cubecl.m5uCuD/perf-quality-outputs/cubecl-conv-t2aj9ong",
+    "check",
+    "0",
+    "NVIDIA GeForce RTX 4070 Ti",
+    "1",
+    "conv"
+  ],
+  "start_utc": "2026-11-30T05:15:06.944399+00:00",
+  "binary_sha256": "5d35319caece1132bb2287334499fd3cfed203ba64e321daab1449028d54a1de",
+  "exit_code": 0,
+  "device": [
+    "device\tNVIDIA GeForce RTX 4070 Ti\truntime\twgpu<spirv>\tfingerprint\tspirv_4318_10114\ttiming\tdevice"
+  ],
+  "unexpected_measure": false,
+  "oracle": {
+    "ops": {
+      "conv": {
+        "pass": true,
+        "bad": 0,
+        "max_abs": 0.0
+      }
+    },
+    "pass": true
+  },
+  "output_sha256": "9a3bda31d9ca2f38b9ac8c0542cd2fc46463fdba3ab80a2312d3f1eb71079ffb",
+  "pass": true,
+  "finish_utc": "2026-11-30T05:15:07.700681+00:00"
+}

@@ -1,0 +1,4 @@
+Can't open file:/sys/devices/system/cpu/cpufreq/schedutil/affected_cpus
+CPU Group: [ 11  8  6  4  2  14  0  12  9  10  7  5  3  15  1  13 ], 800000 - 4900000
+The device supports: i8sdot:0, fp16:0, i8mm: 0, sve2: 0, sme2: 0, perfCores: 0
+KIRARI_MNN_RESULT {"backend":"CPU","version":"3.6.2","main_forward_type":0,"winograd_hint":0,"output_bytes":132710400}

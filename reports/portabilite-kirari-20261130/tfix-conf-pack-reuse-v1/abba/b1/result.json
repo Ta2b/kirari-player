@@ -1,0 +1,25 @@
+{
+  "variant": "candidate",
+  "fixture": "013",
+  "phase": "bench-b1",
+  "completed": true,
+  "exit_code": 0,
+  "cached_graphs_exact": true,
+  "output": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/tfix-conf-pack-reuse-v1/bench-b1.f16",
+  "output_sha256": "0376eac7e745554d9eccb8625012ae3fee26c856a2e355eb8d34ac02046bcdc6",
+  "expected_sha256": "0376eac7e745554d9eccb8625012ae3fee26c856a2e355eb8d34ac02046bcdc6",
+  "times": {
+    "encode": {
+      "samples": 32,
+      "p50_ms": 1.19461,
+      "p95_ms": 1.4801,
+      "total_ms": 39.9404
+    },
+    "window_reuse": {
+      "samples": 32,
+      "p50_ms": 9.98229,
+      "p95_ms": 11.622,
+      "total_ms": 326.489
+    }
+  }
+}

@@ -1,0 +1,16 @@
+[
+  "g++",
+  "-std=c++20",
+  "-O3",
+  "-I",
+  "/home/ta2b/ajp-sdk/tensorrt/include",
+  "-I",
+  "/opt/cuda/include",
+  "/tmp/kirari-tfix-b2-hwc8.cqlP76/verify_pitch.cpp",
+  "-L",
+  "/home/ta2b/.local/share/kirari/backends/tensorrt/11.3.0.99",
+  "-Wl,-rpath,/home/ta2b/.local/share/kirari/backends/tensorrt/11.3.0.99",
+  "-l:libnvinfer.so.11",
+  "-o",
+  "/tmp/kirari-tfix-b2-hwc8.cqlP76/run-v2/verify-pitch"
+]

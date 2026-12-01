@@ -1,0 +1,70 @@
+{
+  "shape": [
+    540,
+    960,
+    64
+  ],
+  "identity": {
+    "kind": "synthetic dyadic"
+  },
+  "kind": "dyadic",
+  "classes": [
+    16,
+    19
+  ],
+  "stock_gate_fp32_vs_dense_fp64_store": {
+    "n": 33177600,
+    "max_abs": 0.0,
+    "rms": 0.0,
+    "p99_abs": 0.0,
+    "nonzero": 0
+  },
+  "stock_cat_fp32_vs_dense_fp64_store": {
+    "n": 33177600,
+    "max_abs": 5.960464477539063e-08,
+    "rms": 4.817115686133248e-10,
+    "p99_abs": 0.0,
+    "nonzero": 2167
+  },
+  "native_like_V32_vs_stock_V16": {
+    "n": 33177600,
+    "max_abs": 0.0,
+    "rms": 0.0,
+    "p99_abs": 0.0,
+    "nonzero": 0
+  },
+  "wrong_cat_order_vs_correct": {
+    "n": 33177600,
+    "max_abs": 0.10445404052734375,
+    "rms": 0.02468537680933776,
+    "p99_abs": 0.0634918212890625,
+    "nonzero": 33162403
+  },
+  "missing_skip_vs_correct": {
+    "n": 33177600,
+    "max_abs": 0.1075592041015625,
+    "rms": 0.04612683104668153,
+    "p99_abs": 0.10419082641601562,
+    "nonzero": 29519966
+  },
+  "exact_control_signs": false,
+  "x_sha256": "7719724c44ec3d07ee4fef19dcdcf288f2850bc25b5f1120fe0545d20fbc2ada",
+  "sha256": {
+    "cat.ref.f16": "2d229c30f83b215fb0ae1e95b35613d16fdbe0dd39484173c36423ea85927e8f",
+    "native-like.ref.f16": "8a9e33edc4d7644f405fa6b712a6b64351dc6e2dcf16b20887aa5ee716e44081",
+    "gate.ref.f16": "8a9e33edc4d7644f405fa6b712a6b64351dc6e2dcf16b20887aa5ee716e44081",
+    "bias.f32": "3a3dd0615d180cba9ee63dd2ebd7aa2b66f338af6914c34a6a8f4aadfe293d4e",
+    "packed.f16": "8512513f38c42273ddcc1f741b44f5093be11d6856bdd4cf08464f61893ce262",
+    "bc.f32": "fa53398fd28333da7d965f5fcd083c49f88a24d1b63755cc85fe8d3d09878597",
+    "bg.f32": "198470a519ccf0b2bb80532702cfd70ec32a497a4a41f7f59a56494700cc56e6",
+    "b3.f32": "691c3b46761cbab7628014eff8faf1ab341ae10b06e55a5b5f0e5d6bea9ec2c0",
+    "wc.f16": "13fe6bb6c1fda9e2fc6f544a8531c6849fd68600bce28421141954e92956d8d7",
+    "wg.f16": "7ff71b4d4047bf54fed9bea565a8452a4fdfbd1f540e3917d2b3751e2fa1289e",
+    "w3.f16": "c5d4028c8e6295c52523a8e1916b615e318b4da467661d20074db3d17e198541",
+    "relu1.f16": "11aef4c68bb7519c9be2e15d5ee04c456a231170f62cd0a54edef5b8fca1252d",
+    "first.f16": "add42a80f67db87317432fa9a6804b98878e4759e73911753c53d624e93ef9cd",
+    "stem.f16": "1d272453bda02520c867745904c278ea62f4e5b1bfce8c640509a4a55506ca46",
+    "skip.f16": "5e624848745a91290a50468d92ddeea8990cebfcf6c1156ba232b3308a608e99",
+    "x.f16": "69574ea111ea7e888c64152bd6ed317c7c37e9ec1d6ff46c9a42d8e7281c3d45"
+  }
+}

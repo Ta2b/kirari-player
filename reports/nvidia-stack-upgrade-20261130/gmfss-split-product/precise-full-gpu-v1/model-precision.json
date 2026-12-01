@@ -1,0 +1,10 @@
+{
+  "conv_count": 44,
+  "conv_weights_and_activations_dtype": "FLOAT",
+  "exact_weight_values": true,
+  "explicit_cast_count": 4,
+  "fp16_output_nodes": [
+    "__kirari_out32_0"
+  ],
+  "input_output_fp16": true
+}

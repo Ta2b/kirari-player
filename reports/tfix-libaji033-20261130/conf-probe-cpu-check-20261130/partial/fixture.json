@@ -1,0 +1,10 @@
+{
+  "case": "random-34x62",
+  "shape": [
+    6,
+    6,
+    34,
+    62
+  ],
+  "input_sha256": "43af3e33463521cfc9a957103771ebab9bf5b8be26a0284fe9d385e442cf5612"
+}

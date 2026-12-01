@@ -1,0 +1,247 @@
+{
+  "shaders": {
+    "emulated": {
+      "jit": {
+        "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/portable-syclomatic-pool-20261130/adaptive-vulkan-ce-v1/appdb-v3/apps/pool-acpp-vulkan-v3-16571603446737300289/jit-cache/753621575735328668.3723972687054274165.jit",
+        "sha256": "0272ba3eb322463429bcd1aa05121af980be9eb8c9b2b87e0590846e6b3df3df",
+        "bytes": 6292
+      },
+      "reflection": {
+        "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/adaptivecpp-spirv-export/actual-pool-v3.reflection.json",
+        "sha256": "57c9bca407fd4dcc88c1057046e29bff30db40f6c3ef1dd1526f379d7986e4d2",
+        "bytes": 2160
+      },
+      "entry": "_Z18__acpp_sscp_kernelIN7hipsycl4glue15__sscp_dispatch20ndrange_parallel_forIZ11launch_poolPKNS0_4sycl6detail9half_impl4halfEPS7_iiPN4dpct13queue_adapterEE3$_0Li3EEEEvRKT_",
+      "local": [
+        16,
+        16,
+        1
+      ],
+      "float16": false
+    },
+    "native": {
+      "jit": {
+        "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/portable-syclomatic-pool-20261130/adaptive-vulkan-ce-v1/appdb-native-half/apps/pool-acpp-vulkan-native-half-15508051318633732171/jit-cache/13268434304942083444.17325223163929397244.jit",
+        "sha256": "b849afa9fbb0ae29dfa000dd47cec2b7bc444b5cb9c8873dc4f8c028e9516fdd",
+        "bytes": 5028
+      },
+      "reflection": {
+        "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/adaptivecpp-spirv-export/actual-native-half.reflection.json",
+        "sha256": "5aab8c68af0380b4dbcb849618ad0ee5453f1b73d99bea38d2b95fc57818a16a",
+        "bytes": 2196
+      },
+      "entry": "_Z18__acpp_sscp_kernelIN7hipsycl4glue15__sscp_dispatch20ndrange_parallel_forIZ11launch_poolPKNS0_4sycl6detail9half_impl4halfEPS7_iiPN4dpct13queue_adapterEE3$_0Li3EEEEvRKT_",
+      "local": [
+        16,
+        16,
+        1
+      ],
+      "float16": true
+    }
+  },
+  "fixtures": {
+    "16x16-half": {
+      "folder": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/portable-slang-rhi-20261130/pool-fixtures-v1/16x16-half",
+      "shape": {
+        "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/portable-slang-rhi-20261130/pool-fixtures-v1/16x16-half/shape.u32",
+        "sha256": "4fb3839cfbefde28f12500a20fc7265b03883ae7371ca171e6ff88d384f89db7",
+        "bytes": 32
+      },
+      "input": {
+        "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/portable-slang-rhi-20261130/pool-fixtures-v1/16x16-half/input.f16",
+        "sha256": "a45a52305fff8a6d3a4f8ffec75b9835a720ea1e2669af6f53c81be86f6de066",
+        "bytes": 8192
+      },
+      "oracle": {
+        "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/portable-slang-rhi-20261130/pool-fixtures-v1/16x16-half/pool.ref.f16",
+        "sha256": "fcccd18cf08f0ecc099b09d31311a3139add761dd6a25fd9d2642c0a27ee9f7a",
+        "bytes": 1536
+      },
+      "width": 16,
+      "height": 16,
+      "elements": 768,
+      "runtime_ref": {
+        "emulated": {
+          "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/portable-syclomatic-pool-20261130/adaptive-vulkan-ce-v1/16x16-half-v3.out.f16",
+          "sha256": "fcccd18cf08f0ecc099b09d31311a3139add761dd6a25fd9d2642c0a27ee9f7a",
+          "bytes": 1536,
+          "log": {
+            "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/portable-syclomatic-pool-20261130/adaptive-vulkan-ce-v1/quality-16x16-v3.log",
+            "sha256": "6498901afa58996036bf90d6077e0ef6240080aaa533bdc266d5a3e55f80803c",
+            "bytes": 383
+          }
+        },
+        "native": {
+          "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/portable-syclomatic-pool-20261130/adaptive-vulkan-ce-v1/16x16-half-native-half.out.f16",
+          "sha256": "fcccd18cf08f0ecc099b09d31311a3139add761dd6a25fd9d2642c0a27ee9f7a",
+          "bytes": 1536,
+          "log": {
+            "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/portable-syclomatic-pool-20261130/adaptive-vulkan-ce-v1/quality-16x16-half-native-half.log",
+            "sha256": "6498901afa58996036bf90d6077e0ef6240080aaa533bdc266d5a3e55f80803c",
+            "bytes": 383
+          }
+        }
+      }
+    },
+    "22x18-half": {
+      "folder": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/portable-slang-rhi-20261130/pool-fixtures-v1/22x18-half",
+      "shape": {
+        "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/portable-slang-rhi-20261130/pool-fixtures-v1/22x18-half/shape.u32",
+        "sha256": "748fb2cb6eddaf9a8ce8dca9e5a0a7ae6e460f54cf19d79500fdebb341c86961",
+        "bytes": 32
+      },
+      "input": {
+        "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/portable-slang-rhi-20261130/pool-fixtures-v1/22x18-half/input.f16",
+        "sha256": "4cc6dc1dfafcba4ad9338ada3e881891f9d79249839368bba9612548be841e36",
+        "bytes": 12672
+      },
+      "oracle": {
+        "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/portable-slang-rhi-20261130/pool-fixtures-v1/22x18-half/pool.ref.f16",
+        "sha256": "d78ca18193018c7afa42d6d9b7425f782a72121d093af2ff47564465688a264a",
+        "bytes": 2376
+      },
+      "width": 22,
+      "height": 18,
+      "elements": 1188,
+      "runtime_ref": {
+        "emulated": {
+          "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/portable-syclomatic-pool-20261130/adaptive-vulkan-ce-v1/22x18-half-v3.out.f16",
+          "sha256": "d78ca18193018c7afa42d6d9b7425f782a72121d093af2ff47564465688a264a",
+          "bytes": 2376,
+          "log": {
+            "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/portable-syclomatic-pool-20261130/adaptive-vulkan-ce-v1/quality-22x18-half-v3.log",
+            "sha256": "cdef07d192ee143a85e9fbc21fe41fd3b9079200a412b3788e76e33d7126abbb",
+            "bytes": 66
+          }
+        },
+        "native": {
+          "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/portable-syclomatic-pool-20261130/adaptive-vulkan-ce-v1/22x18-half-native-half.out.f16",
+          "sha256": "d78ca18193018c7afa42d6d9b7425f782a72121d093af2ff47564465688a264a",
+          "bytes": 2376,
+          "log": {
+            "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/portable-syclomatic-pool-20261130/adaptive-vulkan-ce-v1/quality-22x18-half-native-half.log",
+            "sha256": "cdef07d192ee143a85e9fbc21fe41fd3b9079200a412b3788e76e33d7126abbb",
+            "bytes": 66
+          }
+        }
+      }
+    },
+    "960x540-half": {
+      "folder": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/portable-slang-rhi-20261130/pool-fixtures-v1/960x540-half",
+      "shape": {
+        "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/portable-slang-rhi-20261130/pool-fixtures-v1/960x540-half/shape.u32",
+        "sha256": "479cfd2cb98e85376eb0de0ef1e251bf6695c6aef1717bb8ec44da1cb10df54f",
+        "bytes": 32
+      },
+      "input": {
+        "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/portable-slang-rhi-20261130/pool-fixtures-v1/960x540-half/input.f16",
+        "sha256": "68160a5b30df85b4a33eadc2ce1747b00894cdf97e3909a08f78b96714cb9697",
+        "bytes": 16588800
+      },
+      "oracle": {
+        "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/portable-slang-rhi-20261130/pool-fixtures-v1/960x540-half/pool.ref.f16",
+        "sha256": "f2d605ed8921e42c2c874e38aa9a1eda43f0b630d3311509c84bba120522d971",
+        "bytes": 3110400
+      },
+      "width": 960,
+      "height": 540,
+      "elements": 1555200,
+      "runtime_ref": {
+        "emulated": {
+          "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/portable-syclomatic-pool-20261130/adaptive-vulkan-ce-v1/960x540-half-v3.out.f16",
+          "sha256": "f2d605ed8921e42c2c874e38aa9a1eda43f0b630d3311509c84bba120522d971",
+          "bytes": 3110400,
+          "log": {
+            "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/portable-syclomatic-pool-20261130/adaptive-vulkan-ce-v1/quality-960x540-half-v3.log",
+            "sha256": "266bbfbc8c908326ade4de1377c5cdf5a400d021b72a0a3dc47210f764831025",
+            "bytes": 69
+          }
+        },
+        "native": {
+          "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/portable-syclomatic-pool-20261130/adaptive-vulkan-ce-v1/960x540-half-native-half.out.f16",
+          "sha256": "f2d605ed8921e42c2c874e38aa9a1eda43f0b630d3311509c84bba120522d971",
+          "bytes": 3110400,
+          "log": {
+            "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/portable-syclomatic-pool-20261130/adaptive-vulkan-ce-v1/quality-960x540-half-native-half.log",
+            "sha256": "266bbfbc8c908326ade4de1377c5cdf5a400d021b72a0a3dc47210f764831025",
+            "bytes": 69
+          }
+        }
+      }
+    }
+  },
+  "mapping": {
+    "0": "source address",
+    "1": "destination address",
+    "2": "height",
+    "3": "width"
+  },
+  "scope": "same original raw JITs and SYCL/CPU oracle, 64-byte nonzero device-address offsets with guards, no kernel rewrite",
+  "gpu": false,
+  "binary": {
+    "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/adaptivecpp-spirv-export/pool-bda-vk",
+    "sha256": "80a9a4bee35f195ec05b6e0db84b88c94ce019d62a46ffb36366a32d468384c3",
+    "bytes": 61000
+  },
+  "source": {
+    "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/adaptivecpp-spirv-export/pool_bda_vk.cpp",
+    "sha256": "72f41a7bca9da6dfd718e52d9756323637ef476f952a4227754038a50a9341e1",
+    "bytes": 12775
+  },
+  "helper": {
+    "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/slang/vulkan.h",
+    "sha256": "e401b09eef828f0d54b2457dbe3ae4704b8bb4eeea383eb56ded73f2767d0c85",
+    "bytes": 11722
+  },
+  "compile": [
+    "c++",
+    "-std=c++23",
+    "-O2",
+    "-Wall",
+    "-Wextra",
+    "-Werror",
+    "-Wno-missing-field-initializers",
+    "-I.",
+    "-I/home/ta2b/ajp-deps-main/include",
+    "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/adaptivecpp-spirv-export/pool_bda_vk.cpp",
+    "-lvulkan",
+    "-o",
+    "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/adaptivecpp-spirv-export/pool-bda-vk"
+  ],
+  "quality_order": [
+    [
+      "emulated",
+      "16x16-half"
+    ],
+    [
+      "native",
+      "16x16-half"
+    ],
+    [
+      "emulated",
+      "22x18-half"
+    ],
+    [
+      "native",
+      "22x18-half"
+    ],
+    [
+      "emulated",
+      "960x540-half"
+    ],
+    [
+      "native",
+      "960x540-half"
+    ]
+  ],
+  "bench_order": [
+    "emulated",
+    "native",
+    "native",
+    "emulated",
+    "native",
+    "emulated",
+    "emulated",
+    "native"
+  ]
+}

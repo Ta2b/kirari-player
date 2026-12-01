@@ -1,0 +1,1856 @@
+{
+  "capture": 3,
+  "symbol": "_ZN6kirari3gpu4cuda11span_native8vertical11convolutionILi64ELb1ELb1ELb1ELb0EEEvNS2_6ParamsE",
+  "trace_sha256": "561005ab1699ecc4495e75cab03b37ed5b33b959cd57b4323867188d4aec7c91",
+  "recipe_sha256": "b5a7a8878ca04cd16387da9423be98d4cf0aa52ae953cec573a9cc1dd69d8455",
+  "shader_sha256": "d0f98a0d32db2ed57be00e5568e6d80a5261385c6379230cf2ada3745732d682",
+  "model_sha256": "b308e93c3dda3c4f9f968295b2b7b8d1c0583a711bca53a08d51134d9d1cbd5c",
+  "rgb_sha256": "53ad5d7fbd6363c475fab62d5340f59b0ac0e28b6e1fdea2e616020406c4cf9b",
+  "crop_xywh": [
+    436,
+    308,
+    70,
+    26
+  ],
+  "source": "ORT CPU FP32 T2 et r\u00e9sidu, convertis en HWC FP16",
+  "cpu_tanh": "libm tanhf pour l'oracle exact, comparaison NumPy tanh ind\u00e9pendante en plus",
+  "cases": [
+    {
+      "block": 1,
+      "c3_node": "/block_1/c3_r/eval_conv/Conv",
+      "attention_node": "/block_1/att_conv/Conv",
+      "t2_cut": "/block_1/act1_1/Relu_output_0",
+      "residual_cut": "/conv_1/conv_1.1/eval_conv/Conv_output_0",
+      "c3_hashes": {
+        "weights_f32_sha256": "8dfdcd40de87452f74e545dec65729275e09d3704fa7fd03b6c1d10773d08396",
+        "bias_f32_sha256": "f96409d8ca8db536e102b45463b743dd47ef14cf23f2731f800a1296d894bac1",
+        "weights_onnx_sha256": "ccb7ac195c42d32b7d6617b135f2bfd1e72accd38d891174ec0f607a5e08d63e",
+        "bias_onnx_sha256": "5004d0ff490a9edb1b61fa00249c494e3e4bdc2fc155df2b6d8a5466996c126c"
+      },
+      "attention_hashes": {
+        "weights_f32_sha256": "a96f3fd6bb33cb45c4c4004ab7924f697f83466d3fcf6c472f07ea897d38b3d0",
+        "bias_f32_sha256": "86bfa75f0022bf884225b1efd21a37fbb3fc20d3fd64f6d5c946538d56f7e8d1",
+        "weights_onnx_sha256": "59d839e5a02d229465fcdd2e662eea14d3c0dacfd4d00c1ace909a215df40846",
+        "bias_onnx_sha256": "307d3070fe538c7598fc655530b791353fa04fbc9224f5e1c1f54a7f7ce5797f"
+      },
+      "cpu_comparison": {
+        "case": "block-1",
+        "rows": [
+          0,
+          13
+        ],
+        "compared": 29120,
+        "different": 0,
+        "updated": 29120,
+        "max_abs": 0.0,
+        "numpy_vector_tanh_words_different": 1,
+        "numpy_vector_tanh_max_abs": 1.52587890625e-05,
+        "c3_weight_pack_sha256": "9e03b4831bc6c0799451ff46b1caa3f5c5163f09dbf3bd62e5e24397e8360b8a",
+        "attention_weight_pack_sha256": "fd8e692e89450886dae9ab7c944193b8f9248e2d0d0e2741727f92c4ef5146bf"
+      },
+      "captured_launches": [
+        {
+          "node_id": 3,
+          "wave": 0,
+          "rows": [
+            0,
+            122
+          ],
+          "launch": {
+            "grid": [
+              30,
+              31,
+              1
+            ],
+            "block": [
+              128,
+              1,
+              1
+            ],
+            "shared_bytes": 29376
+          },
+          "reads": [
+            "T2",
+            "S0"
+          ],
+          "writes": [
+            "K1"
+          ],
+          "onnx_operands": [
+            {
+              "op": "c3",
+              "node": "/block_1/c3_r/eval_conv/Conv",
+              "corpus_key": "onnx/2x_AnimeJaNai_HD_V3.1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx:graph/46",
+              "weights_sha256": "ccb7ac195c42d32b7d6617b135f2bfd1e72accd38d891174ec0f607a5e08d63e",
+              "bias_sha256": "5004d0ff490a9edb1b61fa00249c494e3e4bdc2fc155df2b6d8a5466996c126c"
+            },
+            {
+              "op": "attention",
+              "node": "/block_1/att_conv/Conv",
+              "corpus_key": "onnx/2x_AnimeJaNai_HD_V3.1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx:graph/48",
+              "weights_sha256": "59d839e5a02d229465fcdd2e662eea14d3c0dacfd4d00c1ace909a215df40846",
+              "bias_sha256": "307d3070fe538c7598fc655530b791353fa04fbc9224f5e1c1f54a7f7ce5797f"
+            }
+          ]
+        },
+        {
+          "node_id": 28,
+          "wave": 1,
+          "rows": [
+            122,
+            250
+          ],
+          "launch": {
+            "grid": [
+              30,
+              33,
+              1
+            ],
+            "block": [
+              128,
+              1,
+              1
+            ],
+            "shared_bytes": 29376
+          },
+          "reads": [
+            "T2",
+            "S0"
+          ],
+          "writes": [
+            "K1"
+          ],
+          "onnx_operands": [
+            {
+              "op": "c3",
+              "node": "/block_1/c3_r/eval_conv/Conv",
+              "corpus_key": "onnx/2x_AnimeJaNai_HD_V3.1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx:graph/46",
+              "weights_sha256": "ccb7ac195c42d32b7d6617b135f2bfd1e72accd38d891174ec0f607a5e08d63e",
+              "bias_sha256": "5004d0ff490a9edb1b61fa00249c494e3e4bdc2fc155df2b6d8a5466996c126c"
+            },
+            {
+              "op": "attention",
+              "node": "/block_1/att_conv/Conv",
+              "corpus_key": "onnx/2x_AnimeJaNai_HD_V3.1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx:graph/48",
+              "weights_sha256": "59d839e5a02d229465fcdd2e662eea14d3c0dacfd4d00c1ace909a215df40846",
+              "bias_sha256": "307d3070fe538c7598fc655530b791353fa04fbc9224f5e1c1f54a7f7ce5797f"
+            }
+          ]
+        },
+        {
+          "node_id": 53,
+          "wave": 2,
+          "rows": [
+            250,
+            378
+          ],
+          "launch": {
+            "grid": [
+              30,
+              33,
+              1
+            ],
+            "block": [
+              128,
+              1,
+              1
+            ],
+            "shared_bytes": 29376
+          },
+          "reads": [
+            "T2",
+            "S0"
+          ],
+          "writes": [
+            "K1"
+          ],
+          "onnx_operands": [
+            {
+              "op": "c3",
+              "node": "/block_1/c3_r/eval_conv/Conv",
+              "corpus_key": "onnx/2x_AnimeJaNai_HD_V3.1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx:graph/46",
+              "weights_sha256": "ccb7ac195c42d32b7d6617b135f2bfd1e72accd38d891174ec0f607a5e08d63e",
+              "bias_sha256": "5004d0ff490a9edb1b61fa00249c494e3e4bdc2fc155df2b6d8a5466996c126c"
+            },
+            {
+              "op": "attention",
+              "node": "/block_1/att_conv/Conv",
+              "corpus_key": "onnx/2x_AnimeJaNai_HD_V3.1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx:graph/48",
+              "weights_sha256": "59d839e5a02d229465fcdd2e662eea14d3c0dacfd4d00c1ace909a215df40846",
+              "bias_sha256": "307d3070fe538c7598fc655530b791353fa04fbc9224f5e1c1f54a7f7ce5797f"
+            }
+          ]
+        },
+        {
+          "node_id": 78,
+          "wave": 3,
+          "rows": [
+            378,
+            506
+          ],
+          "launch": {
+            "grid": [
+              30,
+              33,
+              1
+            ],
+            "block": [
+              128,
+              1,
+              1
+            ],
+            "shared_bytes": 29376
+          },
+          "reads": [
+            "T2",
+            "S0"
+          ],
+          "writes": [
+            "K1"
+          ],
+          "onnx_operands": [
+            {
+              "op": "c3",
+              "node": "/block_1/c3_r/eval_conv/Conv",
+              "corpus_key": "onnx/2x_AnimeJaNai_HD_V3.1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx:graph/46",
+              "weights_sha256": "ccb7ac195c42d32b7d6617b135f2bfd1e72accd38d891174ec0f607a5e08d63e",
+              "bias_sha256": "5004d0ff490a9edb1b61fa00249c494e3e4bdc2fc155df2b6d8a5466996c126c"
+            },
+            {
+              "op": "attention",
+              "node": "/block_1/att_conv/Conv",
+              "corpus_key": "onnx/2x_AnimeJaNai_HD_V3.1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx:graph/48",
+              "weights_sha256": "59d839e5a02d229465fcdd2e662eea14d3c0dacfd4d00c1ace909a215df40846",
+              "bias_sha256": "307d3070fe538c7598fc655530b791353fa04fbc9224f5e1c1f54a7f7ce5797f"
+            }
+          ]
+        },
+        {
+          "node_id": 103,
+          "wave": 4,
+          "rows": [
+            506,
+            540
+          ],
+          "launch": {
+            "grid": [
+              30,
+              9,
+              1
+            ],
+            "block": [
+              128,
+              1,
+              1
+            ],
+            "shared_bytes": 29376
+          },
+          "reads": [
+            "T2",
+            "S0"
+          ],
+          "writes": [
+            "K1"
+          ],
+          "onnx_operands": [
+            {
+              "op": "c3",
+              "node": "/block_1/c3_r/eval_conv/Conv",
+              "corpus_key": "onnx/2x_AnimeJaNai_HD_V3.1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx:graph/46",
+              "weights_sha256": "ccb7ac195c42d32b7d6617b135f2bfd1e72accd38d891174ec0f607a5e08d63e",
+              "bias_sha256": "5004d0ff490a9edb1b61fa00249c494e3e4bdc2fc155df2b6d8a5466996c126c"
+            },
+            {
+              "op": "attention",
+              "node": "/block_1/att_conv/Conv",
+              "corpus_key": "onnx/2x_AnimeJaNai_HD_V3.1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx:graph/48",
+              "weights_sha256": "59d839e5a02d229465fcdd2e662eea14d3c0dacfd4d00c1ace909a215df40846",
+              "bias_sha256": "307d3070fe538c7598fc655530b791353fa04fbc9224f5e1c1f54a7f7ce5797f"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "block": 2,
+      "c3_node": "/block_2/c3_r/eval_conv/Conv",
+      "attention_node": "/block_2/att_conv/Conv",
+      "t2_cut": "/block_2/act1_1/Relu_output_0",
+      "residual_cut": "/block_1/Mul_output_0",
+      "c3_hashes": {
+        "weights_f32_sha256": "ccbcf5c0067d814fdef5a469fcaac8d0a7118d108363c6c830ec18fc84ec13b2",
+        "bias_f32_sha256": "d8e79ffd9f39f8a7f9a7a5afe9e67afd75a557c03e62b25154f13f7ae40c64b6",
+        "weights_onnx_sha256": "5af2533d84aef81969e022942db6d35888be7e78554c91e367d1446cb9deecf9",
+        "bias_onnx_sha256": "15553a2f0449f89f5291d1e80a790b45a9c387b48a713fc3b5666dfd330fe864"
+      },
+      "attention_hashes": {
+        "weights_f32_sha256": "40c940643c0d3c0d0f6e4759601353086a3ca744431e62f81507b0cc02c7e14d",
+        "bias_f32_sha256": "5d973400d569c2a47a7a7b08263917c649debc651c79c83c9b9ec5c7e49e63f3",
+        "weights_onnx_sha256": "a15a6358a7344fbe7807f272d35719a37e726cd7954937173c2f67400cdf4043",
+        "bias_onnx_sha256": "03160c66a287f146d558c687cff02f995e59dc6081c5f25812f6b27e1c4cbe61"
+      },
+      "cpu_comparison": {
+        "case": "block-2",
+        "rows": [
+          0,
+          13
+        ],
+        "compared": 29120,
+        "different": 0,
+        "updated": 29120,
+        "max_abs": 0.0,
+        "numpy_vector_tanh_words_different": 3,
+        "numpy_vector_tanh_max_abs": 6.103515625e-05,
+        "c3_weight_pack_sha256": "0955c3ab32602a31f1f7c61952449c5330eeced1ddfacca80b6ece8d27413b27",
+        "attention_weight_pack_sha256": "3fa68eb60e90822dc0f16924878515b2bb9aa3f712b085b48f3c9b747eb251c0"
+      },
+      "captured_launches": [
+        {
+          "node_id": 6,
+          "wave": 0,
+          "rows": [
+            0,
+            116
+          ],
+          "launch": {
+            "grid": [
+              30,
+              29,
+              1
+            ],
+            "block": [
+              128,
+              1,
+              1
+            ],
+            "shared_bytes": 29376
+          },
+          "reads": [
+            "T2",
+            "K1"
+          ],
+          "writes": [
+            "X0"
+          ],
+          "onnx_operands": [
+            {
+              "op": "c3",
+              "node": "/block_2/c3_r/eval_conv/Conv",
+              "corpus_key": "onnx/2x_AnimeJaNai_HD_V3.1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx:graph/55",
+              "weights_sha256": "5af2533d84aef81969e022942db6d35888be7e78554c91e367d1446cb9deecf9",
+              "bias_sha256": "15553a2f0449f89f5291d1e80a790b45a9c387b48a713fc3b5666dfd330fe864"
+            },
+            {
+              "op": "attention",
+              "node": "/block_2/att_conv/Conv",
+              "corpus_key": "onnx/2x_AnimeJaNai_HD_V3.1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx:graph/57",
+              "weights_sha256": "a15a6358a7344fbe7807f272d35719a37e726cd7954937173c2f67400cdf4043",
+              "bias_sha256": "03160c66a287f146d558c687cff02f995e59dc6081c5f25812f6b27e1c4cbe61"
+            }
+          ]
+        },
+        {
+          "node_id": 31,
+          "wave": 1,
+          "rows": [
+            116,
+            244
+          ],
+          "launch": {
+            "grid": [
+              30,
+              32,
+              1
+            ],
+            "block": [
+              128,
+              1,
+              1
+            ],
+            "shared_bytes": 29376
+          },
+          "reads": [
+            "T2",
+            "K1"
+          ],
+          "writes": [
+            "X0"
+          ],
+          "onnx_operands": [
+            {
+              "op": "c3",
+              "node": "/block_2/c3_r/eval_conv/Conv",
+              "corpus_key": "onnx/2x_AnimeJaNai_HD_V3.1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx:graph/55",
+              "weights_sha256": "5af2533d84aef81969e022942db6d35888be7e78554c91e367d1446cb9deecf9",
+              "bias_sha256": "15553a2f0449f89f5291d1e80a790b45a9c387b48a713fc3b5666dfd330fe864"
+            },
+            {
+              "op": "attention",
+              "node": "/block_2/att_conv/Conv",
+              "corpus_key": "onnx/2x_AnimeJaNai_HD_V3.1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx:graph/57",
+              "weights_sha256": "a15a6358a7344fbe7807f272d35719a37e726cd7954937173c2f67400cdf4043",
+              "bias_sha256": "03160c66a287f146d558c687cff02f995e59dc6081c5f25812f6b27e1c4cbe61"
+            }
+          ]
+        },
+        {
+          "node_id": 56,
+          "wave": 2,
+          "rows": [
+            244,
+            372
+          ],
+          "launch": {
+            "grid": [
+              30,
+              32,
+              1
+            ],
+            "block": [
+              128,
+              1,
+              1
+            ],
+            "shared_bytes": 29376
+          },
+          "reads": [
+            "T2",
+            "K1"
+          ],
+          "writes": [
+            "X0"
+          ],
+          "onnx_operands": [
+            {
+              "op": "c3",
+              "node": "/block_2/c3_r/eval_conv/Conv",
+              "corpus_key": "onnx/2x_AnimeJaNai_HD_V3.1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx:graph/55",
+              "weights_sha256": "5af2533d84aef81969e022942db6d35888be7e78554c91e367d1446cb9deecf9",
+              "bias_sha256": "15553a2f0449f89f5291d1e80a790b45a9c387b48a713fc3b5666dfd330fe864"
+            },
+            {
+              "op": "attention",
+              "node": "/block_2/att_conv/Conv",
+              "corpus_key": "onnx/2x_AnimeJaNai_HD_V3.1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx:graph/57",
+              "weights_sha256": "a15a6358a7344fbe7807f272d35719a37e726cd7954937173c2f67400cdf4043",
+              "bias_sha256": "03160c66a287f146d558c687cff02f995e59dc6081c5f25812f6b27e1c4cbe61"
+            }
+          ]
+        },
+        {
+          "node_id": 81,
+          "wave": 3,
+          "rows": [
+            372,
+            500
+          ],
+          "launch": {
+            "grid": [
+              30,
+              32,
+              1
+            ],
+            "block": [
+              128,
+              1,
+              1
+            ],
+            "shared_bytes": 29376
+          },
+          "reads": [
+            "T2",
+            "K1"
+          ],
+          "writes": [
+            "X0"
+          ],
+          "onnx_operands": [
+            {
+              "op": "c3",
+              "node": "/block_2/c3_r/eval_conv/Conv",
+              "corpus_key": "onnx/2x_AnimeJaNai_HD_V3.1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx:graph/55",
+              "weights_sha256": "5af2533d84aef81969e022942db6d35888be7e78554c91e367d1446cb9deecf9",
+              "bias_sha256": "15553a2f0449f89f5291d1e80a790b45a9c387b48a713fc3b5666dfd330fe864"
+            },
+            {
+              "op": "attention",
+              "node": "/block_2/att_conv/Conv",
+              "corpus_key": "onnx/2x_AnimeJaNai_HD_V3.1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx:graph/57",
+              "weights_sha256": "a15a6358a7344fbe7807f272d35719a37e726cd7954937173c2f67400cdf4043",
+              "bias_sha256": "03160c66a287f146d558c687cff02f995e59dc6081c5f25812f6b27e1c4cbe61"
+            }
+          ]
+        },
+        {
+          "node_id": 106,
+          "wave": 4,
+          "rows": [
+            500,
+            540
+          ],
+          "launch": {
+            "grid": [
+              30,
+              10,
+              1
+            ],
+            "block": [
+              128,
+              1,
+              1
+            ],
+            "shared_bytes": 29376
+          },
+          "reads": [
+            "T2",
+            "K1"
+          ],
+          "writes": [
+            "X0"
+          ],
+          "onnx_operands": [
+            {
+              "op": "c3",
+              "node": "/block_2/c3_r/eval_conv/Conv",
+              "corpus_key": "onnx/2x_AnimeJaNai_HD_V3.1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx:graph/55",
+              "weights_sha256": "5af2533d84aef81969e022942db6d35888be7e78554c91e367d1446cb9deecf9",
+              "bias_sha256": "15553a2f0449f89f5291d1e80a790b45a9c387b48a713fc3b5666dfd330fe864"
+            },
+            {
+              "op": "attention",
+              "node": "/block_2/att_conv/Conv",
+              "corpus_key": "onnx/2x_AnimeJaNai_HD_V3.1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx:graph/57",
+              "weights_sha256": "a15a6358a7344fbe7807f272d35719a37e726cd7954937173c2f67400cdf4043",
+              "bias_sha256": "03160c66a287f146d558c687cff02f995e59dc6081c5f25812f6b27e1c4cbe61"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "block": 3,
+      "c3_node": "/block_3/c3_r/eval_conv/Conv",
+      "attention_node": "/block_3/att_conv/Conv",
+      "t2_cut": "/block_3/act1_1/Relu_output_0",
+      "residual_cut": "/block_2/Mul_output_0",
+      "c3_hashes": {
+        "weights_f32_sha256": "57a402d6f5c365c60e5cee878a0a03f972fe1dfa67dd44bd8490e157584fbd48",
+        "bias_f32_sha256": "203d3f3d089f88df38560f9c5a0a666155897055149949e35bbb2f0f1c2d1403",
+        "weights_onnx_sha256": "eb4b39301053f261a3c24742a915eeecc3f2506fb72f350209792fb78287c41e",
+        "bias_onnx_sha256": "312b54f22382eb2fdc364290ced8dfdfd0f7a06a5aadeabd0fbb8aaf91b04bac"
+      },
+      "attention_hashes": {
+        "weights_f32_sha256": "b6aeba1e7b979208c9dd8a3c6713695574621e415961c72302c69de8b86fbc77",
+        "bias_f32_sha256": "f307c929a98d19746fd4dfd4930e204dedc7ca470988b21892069114c10fb1ef",
+        "weights_onnx_sha256": "3bb597b02fc17b098822e72f922aef7f203986efbcd5cde8a4fec4dee5b929da",
+        "bias_onnx_sha256": "ff8e4cd07e8f5b8edb3cd7b6149e773cd2edfbe0c08447966fd3fa76e6800c0b"
+      },
+      "cpu_comparison": {
+        "case": "block-3",
+        "rows": [
+          0,
+          13
+        ],
+        "compared": 29120,
+        "different": 0,
+        "updated": 29120,
+        "max_abs": 0.0,
+        "numpy_vector_tanh_words_different": 4,
+        "numpy_vector_tanh_max_abs": 3.0517578125e-05,
+        "c3_weight_pack_sha256": "25b9e12aecace88e4c2d4144bbdb34f9392cf09f81c92d68cc189a762bac2189",
+        "attention_weight_pack_sha256": "14b8f0334f18e9fc5f422d7db22e79b744dd87c27e6ace3567a8a4031106c667"
+      },
+      "captured_launches": [
+        {
+          "node_id": 9,
+          "wave": 0,
+          "rows": [
+            0,
+            110
+          ],
+          "launch": {
+            "grid": [
+              30,
+              28,
+              1
+            ],
+            "block": [
+              128,
+              1,
+              1
+            ],
+            "shared_bytes": 29376
+          },
+          "reads": [
+            "T2",
+            "X0"
+          ],
+          "writes": [
+            "X1"
+          ],
+          "onnx_operands": [
+            {
+              "op": "c3",
+              "node": "/block_3/c3_r/eval_conv/Conv",
+              "corpus_key": "onnx/2x_AnimeJaNai_HD_V3.1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx:graph/64",
+              "weights_sha256": "eb4b39301053f261a3c24742a915eeecc3f2506fb72f350209792fb78287c41e",
+              "bias_sha256": "312b54f22382eb2fdc364290ced8dfdfd0f7a06a5aadeabd0fbb8aaf91b04bac"
+            },
+            {
+              "op": "attention",
+              "node": "/block_3/att_conv/Conv",
+              "corpus_key": "onnx/2x_AnimeJaNai_HD_V3.1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx:graph/66",
+              "weights_sha256": "3bb597b02fc17b098822e72f922aef7f203986efbcd5cde8a4fec4dee5b929da",
+              "bias_sha256": "ff8e4cd07e8f5b8edb3cd7b6149e773cd2edfbe0c08447966fd3fa76e6800c0b"
+            }
+          ]
+        },
+        {
+          "node_id": 34,
+          "wave": 1,
+          "rows": [
+            110,
+            238
+          ],
+          "launch": {
+            "grid": [
+              30,
+              33,
+              1
+            ],
+            "block": [
+              128,
+              1,
+              1
+            ],
+            "shared_bytes": 29376
+          },
+          "reads": [
+            "T2",
+            "X0"
+          ],
+          "writes": [
+            "X1"
+          ],
+          "onnx_operands": [
+            {
+              "op": "c3",
+              "node": "/block_3/c3_r/eval_conv/Conv",
+              "corpus_key": "onnx/2x_AnimeJaNai_HD_V3.1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx:graph/64",
+              "weights_sha256": "eb4b39301053f261a3c24742a915eeecc3f2506fb72f350209792fb78287c41e",
+              "bias_sha256": "312b54f22382eb2fdc364290ced8dfdfd0f7a06a5aadeabd0fbb8aaf91b04bac"
+            },
+            {
+              "op": "attention",
+              "node": "/block_3/att_conv/Conv",
+              "corpus_key": "onnx/2x_AnimeJaNai_HD_V3.1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx:graph/66",
+              "weights_sha256": "3bb597b02fc17b098822e72f922aef7f203986efbcd5cde8a4fec4dee5b929da",
+              "bias_sha256": "ff8e4cd07e8f5b8edb3cd7b6149e773cd2edfbe0c08447966fd3fa76e6800c0b"
+            }
+          ]
+        },
+        {
+          "node_id": 59,
+          "wave": 2,
+          "rows": [
+            238,
+            366
+          ],
+          "launch": {
+            "grid": [
+              30,
+              33,
+              1
+            ],
+            "block": [
+              128,
+              1,
+              1
+            ],
+            "shared_bytes": 29376
+          },
+          "reads": [
+            "T2",
+            "X0"
+          ],
+          "writes": [
+            "X1"
+          ],
+          "onnx_operands": [
+            {
+              "op": "c3",
+              "node": "/block_3/c3_r/eval_conv/Conv",
+              "corpus_key": "onnx/2x_AnimeJaNai_HD_V3.1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx:graph/64",
+              "weights_sha256": "eb4b39301053f261a3c24742a915eeecc3f2506fb72f350209792fb78287c41e",
+              "bias_sha256": "312b54f22382eb2fdc364290ced8dfdfd0f7a06a5aadeabd0fbb8aaf91b04bac"
+            },
+            {
+              "op": "attention",
+              "node": "/block_3/att_conv/Conv",
+              "corpus_key": "onnx/2x_AnimeJaNai_HD_V3.1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx:graph/66",
+              "weights_sha256": "3bb597b02fc17b098822e72f922aef7f203986efbcd5cde8a4fec4dee5b929da",
+              "bias_sha256": "ff8e4cd07e8f5b8edb3cd7b6149e773cd2edfbe0c08447966fd3fa76e6800c0b"
+            }
+          ]
+        },
+        {
+          "node_id": 84,
+          "wave": 3,
+          "rows": [
+            366,
+            494
+          ],
+          "launch": {
+            "grid": [
+              30,
+              33,
+              1
+            ],
+            "block": [
+              128,
+              1,
+              1
+            ],
+            "shared_bytes": 29376
+          },
+          "reads": [
+            "T2",
+            "X0"
+          ],
+          "writes": [
+            "X1"
+          ],
+          "onnx_operands": [
+            {
+              "op": "c3",
+              "node": "/block_3/c3_r/eval_conv/Conv",
+              "corpus_key": "onnx/2x_AnimeJaNai_HD_V3.1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx:graph/64",
+              "weights_sha256": "eb4b39301053f261a3c24742a915eeecc3f2506fb72f350209792fb78287c41e",
+              "bias_sha256": "312b54f22382eb2fdc364290ced8dfdfd0f7a06a5aadeabd0fbb8aaf91b04bac"
+            },
+            {
+              "op": "attention",
+              "node": "/block_3/att_conv/Conv",
+              "corpus_key": "onnx/2x_AnimeJaNai_HD_V3.1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx:graph/66",
+              "weights_sha256": "3bb597b02fc17b098822e72f922aef7f203986efbcd5cde8a4fec4dee5b929da",
+              "bias_sha256": "ff8e4cd07e8f5b8edb3cd7b6149e773cd2edfbe0c08447966fd3fa76e6800c0b"
+            }
+          ]
+        },
+        {
+          "node_id": 109,
+          "wave": 4,
+          "rows": [
+            494,
+            540
+          ],
+          "launch": {
+            "grid": [
+              30,
+              12,
+              1
+            ],
+            "block": [
+              128,
+              1,
+              1
+            ],
+            "shared_bytes": 29376
+          },
+          "reads": [
+            "T2",
+            "X0"
+          ],
+          "writes": [
+            "X1"
+          ],
+          "onnx_operands": [
+            {
+              "op": "c3",
+              "node": "/block_3/c3_r/eval_conv/Conv",
+              "corpus_key": "onnx/2x_AnimeJaNai_HD_V3.1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx:graph/64",
+              "weights_sha256": "eb4b39301053f261a3c24742a915eeecc3f2506fb72f350209792fb78287c41e",
+              "bias_sha256": "312b54f22382eb2fdc364290ced8dfdfd0f7a06a5aadeabd0fbb8aaf91b04bac"
+            },
+            {
+              "op": "attention",
+              "node": "/block_3/att_conv/Conv",
+              "corpus_key": "onnx/2x_AnimeJaNai_HD_V3.1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx:graph/66",
+              "weights_sha256": "3bb597b02fc17b098822e72f922aef7f203986efbcd5cde8a4fec4dee5b929da",
+              "bias_sha256": "ff8e4cd07e8f5b8edb3cd7b6149e773cd2edfbe0c08447966fd3fa76e6800c0b"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "block": 4,
+      "c3_node": "/block_4/c3_r/eval_conv/Conv",
+      "attention_node": "/block_4/att_conv/Conv",
+      "t2_cut": "/block_4/act1_1/Relu_output_0",
+      "residual_cut": "/block_3/Mul_output_0",
+      "c3_hashes": {
+        "weights_f32_sha256": "6f542b2c51dc047a89a2cdd5801c3a3797e941d987e04b3cf33d064cfadde528",
+        "bias_f32_sha256": "b4dc370790f7e853a7f3ced8d593f83d85c3257048b8a0f6cfa7eea3afb01de8",
+        "weights_onnx_sha256": "2dd2abcf3b296bf885c9de3bb2d59849e30cc360ef4dca5162a1b32e92782c51",
+        "bias_onnx_sha256": "e35e007dcf16fe81e9468ff21568645a965c5703cc0ef8caacffce833f3f759a"
+      },
+      "attention_hashes": {
+        "weights_f32_sha256": "6c16ee55b32d7aa8f40009c9cbdfbb7bccb1519d150345e14b2cbb4c00d1d08c",
+        "bias_f32_sha256": "97c61abafc9df832a432d1ea558c39a2af04865fa37a5bdf2d89fb173563a566",
+        "weights_onnx_sha256": "3f50ee7dc61f9ab241139518120a6c13dfd2fe579da1e01a21cbaae815707540",
+        "bias_onnx_sha256": "233767c90176f4889468c962c0e1b8de67d56ef18466ab786092031bc69d2999"
+      },
+      "cpu_comparison": {
+        "case": "block-4",
+        "rows": [
+          0,
+          13
+        ],
+        "compared": 29120,
+        "different": 0,
+        "updated": 29120,
+        "max_abs": 0.0,
+        "numpy_vector_tanh_words_different": 3,
+        "numpy_vector_tanh_max_abs": 3.0517578125e-05,
+        "c3_weight_pack_sha256": "d33ac14977beeac769f0b9fc0e730034538dd3ef12223df74dd2ec3ee4c2420f",
+        "attention_weight_pack_sha256": "93a341f1b001979f3c6429afbc9b98492ba27c429136c8feda0b424c0bb2e4cc"
+      },
+      "captured_launches": [
+        {
+          "node_id": 12,
+          "wave": 0,
+          "rows": [
+            0,
+            104
+          ],
+          "launch": {
+            "grid": [
+              30,
+              26,
+              1
+            ],
+            "block": [
+              128,
+              1,
+              1
+            ],
+            "shared_bytes": 29376
+          },
+          "reads": [
+            "T2",
+            "X1"
+          ],
+          "writes": [
+            "X0"
+          ],
+          "onnx_operands": [
+            {
+              "op": "c3",
+              "node": "/block_4/c3_r/eval_conv/Conv",
+              "corpus_key": "onnx/2x_AnimeJaNai_HD_V3.1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx:graph/73",
+              "weights_sha256": "2dd2abcf3b296bf885c9de3bb2d59849e30cc360ef4dca5162a1b32e92782c51",
+              "bias_sha256": "e35e007dcf16fe81e9468ff21568645a965c5703cc0ef8caacffce833f3f759a"
+            },
+            {
+              "op": "attention",
+              "node": "/block_4/att_conv/Conv",
+              "corpus_key": "onnx/2x_AnimeJaNai_HD_V3.1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx:graph/75",
+              "weights_sha256": "3f50ee7dc61f9ab241139518120a6c13dfd2fe579da1e01a21cbaae815707540",
+              "bias_sha256": "233767c90176f4889468c962c0e1b8de67d56ef18466ab786092031bc69d2999"
+            }
+          ]
+        },
+        {
+          "node_id": 37,
+          "wave": 1,
+          "rows": [
+            104,
+            232
+          ],
+          "launch": {
+            "grid": [
+              30,
+              32,
+              1
+            ],
+            "block": [
+              128,
+              1,
+              1
+            ],
+            "shared_bytes": 29376
+          },
+          "reads": [
+            "T2",
+            "X1"
+          ],
+          "writes": [
+            "X0"
+          ],
+          "onnx_operands": [
+            {
+              "op": "c3",
+              "node": "/block_4/c3_r/eval_conv/Conv",
+              "corpus_key": "onnx/2x_AnimeJaNai_HD_V3.1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx:graph/73",
+              "weights_sha256": "2dd2abcf3b296bf885c9de3bb2d59849e30cc360ef4dca5162a1b32e92782c51",
+              "bias_sha256": "e35e007dcf16fe81e9468ff21568645a965c5703cc0ef8caacffce833f3f759a"
+            },
+            {
+              "op": "attention",
+              "node": "/block_4/att_conv/Conv",
+              "corpus_key": "onnx/2x_AnimeJaNai_HD_V3.1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx:graph/75",
+              "weights_sha256": "3f50ee7dc61f9ab241139518120a6c13dfd2fe579da1e01a21cbaae815707540",
+              "bias_sha256": "233767c90176f4889468c962c0e1b8de67d56ef18466ab786092031bc69d2999"
+            }
+          ]
+        },
+        {
+          "node_id": 62,
+          "wave": 2,
+          "rows": [
+            232,
+            360
+          ],
+          "launch": {
+            "grid": [
+              30,
+              32,
+              1
+            ],
+            "block": [
+              128,
+              1,
+              1
+            ],
+            "shared_bytes": 29376
+          },
+          "reads": [
+            "T2",
+            "X1"
+          ],
+          "writes": [
+            "X0"
+          ],
+          "onnx_operands": [
+            {
+              "op": "c3",
+              "node": "/block_4/c3_r/eval_conv/Conv",
+              "corpus_key": "onnx/2x_AnimeJaNai_HD_V3.1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx:graph/73",
+              "weights_sha256": "2dd2abcf3b296bf885c9de3bb2d59849e30cc360ef4dca5162a1b32e92782c51",
+              "bias_sha256": "e35e007dcf16fe81e9468ff21568645a965c5703cc0ef8caacffce833f3f759a"
+            },
+            {
+              "op": "attention",
+              "node": "/block_4/att_conv/Conv",
+              "corpus_key": "onnx/2x_AnimeJaNai_HD_V3.1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx:graph/75",
+              "weights_sha256": "3f50ee7dc61f9ab241139518120a6c13dfd2fe579da1e01a21cbaae815707540",
+              "bias_sha256": "233767c90176f4889468c962c0e1b8de67d56ef18466ab786092031bc69d2999"
+            }
+          ]
+        },
+        {
+          "node_id": 87,
+          "wave": 3,
+          "rows": [
+            360,
+            488
+          ],
+          "launch": {
+            "grid": [
+              30,
+              32,
+              1
+            ],
+            "block": [
+              128,
+              1,
+              1
+            ],
+            "shared_bytes": 29376
+          },
+          "reads": [
+            "T2",
+            "X1"
+          ],
+          "writes": [
+            "X0"
+          ],
+          "onnx_operands": [
+            {
+              "op": "c3",
+              "node": "/block_4/c3_r/eval_conv/Conv",
+              "corpus_key": "onnx/2x_AnimeJaNai_HD_V3.1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx:graph/73",
+              "weights_sha256": "2dd2abcf3b296bf885c9de3bb2d59849e30cc360ef4dca5162a1b32e92782c51",
+              "bias_sha256": "e35e007dcf16fe81e9468ff21568645a965c5703cc0ef8caacffce833f3f759a"
+            },
+            {
+              "op": "attention",
+              "node": "/block_4/att_conv/Conv",
+              "corpus_key": "onnx/2x_AnimeJaNai_HD_V3.1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx:graph/75",
+              "weights_sha256": "3f50ee7dc61f9ab241139518120a6c13dfd2fe579da1e01a21cbaae815707540",
+              "bias_sha256": "233767c90176f4889468c962c0e1b8de67d56ef18466ab786092031bc69d2999"
+            }
+          ]
+        },
+        {
+          "node_id": 112,
+          "wave": 4,
+          "rows": [
+            488,
+            540
+          ],
+          "launch": {
+            "grid": [
+              30,
+              13,
+              1
+            ],
+            "block": [
+              128,
+              1,
+              1
+            ],
+            "shared_bytes": 29376
+          },
+          "reads": [
+            "T2",
+            "X1"
+          ],
+          "writes": [
+            "X0"
+          ],
+          "onnx_operands": [
+            {
+              "op": "c3",
+              "node": "/block_4/c3_r/eval_conv/Conv",
+              "corpus_key": "onnx/2x_AnimeJaNai_HD_V3.1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx:graph/73",
+              "weights_sha256": "2dd2abcf3b296bf885c9de3bb2d59849e30cc360ef4dca5162a1b32e92782c51",
+              "bias_sha256": "e35e007dcf16fe81e9468ff21568645a965c5703cc0ef8caacffce833f3f759a"
+            },
+            {
+              "op": "attention",
+              "node": "/block_4/att_conv/Conv",
+              "corpus_key": "onnx/2x_AnimeJaNai_HD_V3.1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx:graph/75",
+              "weights_sha256": "3f50ee7dc61f9ab241139518120a6c13dfd2fe579da1e01a21cbaae815707540",
+              "bias_sha256": "233767c90176f4889468c962c0e1b8de67d56ef18466ab786092031bc69d2999"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "block": 5,
+      "c3_node": "/block_5/c3_r/eval_conv/Conv",
+      "attention_node": "/block_5/att_conv/Conv",
+      "t2_cut": "/block_5/act1_1/Relu_output_0",
+      "residual_cut": "/block_4/Mul_output_0",
+      "c3_hashes": {
+        "weights_f32_sha256": "d55b8ef79fa3592402d64b07a4d0fed32e03870bbcb0273b1fd08e5436f2ec9f",
+        "bias_f32_sha256": "4d24f968f4987b558dcebf4193f0137764780ef0bde646afcd51a4814af3ce42",
+        "weights_onnx_sha256": "2b039ab37a53ce349cc3402ed8260c9aa0bfa390d9efd6375a72c59915ee140c",
+        "bias_onnx_sha256": "eb1c3c259ecd2b3d5ac6fb26180ec482fc49d544fc00e3f33085438b27c3c337"
+      },
+      "attention_hashes": {
+        "weights_f32_sha256": "e5878074d03a2821d8be7fb0f72a92643429bf2b4d8790705a76a9fb9037cd63",
+        "bias_f32_sha256": "811bfd27613fc9a7983384f52102fa4d88f954d8fd7ee5e1a97ed95893ed2aa4",
+        "weights_onnx_sha256": "96979bf9642b6859ab2defad171393f4e1def8f4d752bcd18884bdbe9ffa2011",
+        "bias_onnx_sha256": "387ca49a0cd0957a7e71a7d52de7b95ef8994d8c562d4602033a9402785241dc"
+      },
+      "cpu_comparison": {
+        "case": "block-5",
+        "rows": [
+          0,
+          13
+        ],
+        "compared": 29120,
+        "different": 0,
+        "updated": 29120,
+        "max_abs": 0.0,
+        "numpy_vector_tanh_words_different": 1,
+        "numpy_vector_tanh_max_abs": 1.52587890625e-05,
+        "c3_weight_pack_sha256": "e37b51894386cd37b50692d92f2b36d7fa9bdaa01dbde1e598324143877aa960",
+        "attention_weight_pack_sha256": "58014cd3886fdc92b77e0630599ccefcb7a51640f5d7a59a72d6bb908a93fdd2"
+      },
+      "captured_launches": [
+        {
+          "node_id": 15,
+          "wave": 0,
+          "rows": [
+            0,
+            98
+          ],
+          "launch": {
+            "grid": [
+              30,
+              25,
+              1
+            ],
+            "block": [
+              128,
+              1,
+              1
+            ],
+            "shared_bytes": 29376
+          },
+          "reads": [
+            "T2",
+            "X0"
+          ],
+          "writes": [
+            "X1"
+          ],
+          "onnx_operands": [
+            {
+              "op": "c3",
+              "node": "/block_5/c3_r/eval_conv/Conv",
+              "corpus_key": "onnx/2x_AnimeJaNai_HD_V3.1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx:graph/82",
+              "weights_sha256": "2b039ab37a53ce349cc3402ed8260c9aa0bfa390d9efd6375a72c59915ee140c",
+              "bias_sha256": "eb1c3c259ecd2b3d5ac6fb26180ec482fc49d544fc00e3f33085438b27c3c337"
+            },
+            {
+              "op": "attention",
+              "node": "/block_5/att_conv/Conv",
+              "corpus_key": "onnx/2x_AnimeJaNai_HD_V3.1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx:graph/84",
+              "weights_sha256": "96979bf9642b6859ab2defad171393f4e1def8f4d752bcd18884bdbe9ffa2011",
+              "bias_sha256": "387ca49a0cd0957a7e71a7d52de7b95ef8994d8c562d4602033a9402785241dc"
+            }
+          ]
+        },
+        {
+          "node_id": 40,
+          "wave": 1,
+          "rows": [
+            98,
+            226
+          ],
+          "launch": {
+            "grid": [
+              30,
+              33,
+              1
+            ],
+            "block": [
+              128,
+              1,
+              1
+            ],
+            "shared_bytes": 29376
+          },
+          "reads": [
+            "T2",
+            "X0"
+          ],
+          "writes": [
+            "X1"
+          ],
+          "onnx_operands": [
+            {
+              "op": "c3",
+              "node": "/block_5/c3_r/eval_conv/Conv",
+              "corpus_key": "onnx/2x_AnimeJaNai_HD_V3.1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx:graph/82",
+              "weights_sha256": "2b039ab37a53ce349cc3402ed8260c9aa0bfa390d9efd6375a72c59915ee140c",
+              "bias_sha256": "eb1c3c259ecd2b3d5ac6fb26180ec482fc49d544fc00e3f33085438b27c3c337"
+            },
+            {
+              "op": "attention",
+              "node": "/block_5/att_conv/Conv",
+              "corpus_key": "onnx/2x_AnimeJaNai_HD_V3.1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx:graph/84",
+              "weights_sha256": "96979bf9642b6859ab2defad171393f4e1def8f4d752bcd18884bdbe9ffa2011",
+              "bias_sha256": "387ca49a0cd0957a7e71a7d52de7b95ef8994d8c562d4602033a9402785241dc"
+            }
+          ]
+        },
+        {
+          "node_id": 65,
+          "wave": 2,
+          "rows": [
+            226,
+            354
+          ],
+          "launch": {
+            "grid": [
+              30,
+              33,
+              1
+            ],
+            "block": [
+              128,
+              1,
+              1
+            ],
+            "shared_bytes": 29376
+          },
+          "reads": [
+            "T2",
+            "X0"
+          ],
+          "writes": [
+            "X1"
+          ],
+          "onnx_operands": [
+            {
+              "op": "c3",
+              "node": "/block_5/c3_r/eval_conv/Conv",
+              "corpus_key": "onnx/2x_AnimeJaNai_HD_V3.1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx:graph/82",
+              "weights_sha256": "2b039ab37a53ce349cc3402ed8260c9aa0bfa390d9efd6375a72c59915ee140c",
+              "bias_sha256": "eb1c3c259ecd2b3d5ac6fb26180ec482fc49d544fc00e3f33085438b27c3c337"
+            },
+            {
+              "op": "attention",
+              "node": "/block_5/att_conv/Conv",
+              "corpus_key": "onnx/2x_AnimeJaNai_HD_V3.1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx:graph/84",
+              "weights_sha256": "96979bf9642b6859ab2defad171393f4e1def8f4d752bcd18884bdbe9ffa2011",
+              "bias_sha256": "387ca49a0cd0957a7e71a7d52de7b95ef8994d8c562d4602033a9402785241dc"
+            }
+          ]
+        },
+        {
+          "node_id": 90,
+          "wave": 3,
+          "rows": [
+            354,
+            482
+          ],
+          "launch": {
+            "grid": [
+              30,
+              33,
+              1
+            ],
+            "block": [
+              128,
+              1,
+              1
+            ],
+            "shared_bytes": 29376
+          },
+          "reads": [
+            "T2",
+            "X0"
+          ],
+          "writes": [
+            "X1"
+          ],
+          "onnx_operands": [
+            {
+              "op": "c3",
+              "node": "/block_5/c3_r/eval_conv/Conv",
+              "corpus_key": "onnx/2x_AnimeJaNai_HD_V3.1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx:graph/82",
+              "weights_sha256": "2b039ab37a53ce349cc3402ed8260c9aa0bfa390d9efd6375a72c59915ee140c",
+              "bias_sha256": "eb1c3c259ecd2b3d5ac6fb26180ec482fc49d544fc00e3f33085438b27c3c337"
+            },
+            {
+              "op": "attention",
+              "node": "/block_5/att_conv/Conv",
+              "corpus_key": "onnx/2x_AnimeJaNai_HD_V3.1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx:graph/84",
+              "weights_sha256": "96979bf9642b6859ab2defad171393f4e1def8f4d752bcd18884bdbe9ffa2011",
+              "bias_sha256": "387ca49a0cd0957a7e71a7d52de7b95ef8994d8c562d4602033a9402785241dc"
+            }
+          ]
+        },
+        {
+          "node_id": 115,
+          "wave": 4,
+          "rows": [
+            482,
+            540
+          ],
+          "launch": {
+            "grid": [
+              30,
+              15,
+              1
+            ],
+            "block": [
+              128,
+              1,
+              1
+            ],
+            "shared_bytes": 29376
+          },
+          "reads": [
+            "T2",
+            "X0"
+          ],
+          "writes": [
+            "X1"
+          ],
+          "onnx_operands": [
+            {
+              "op": "c3",
+              "node": "/block_5/c3_r/eval_conv/Conv",
+              "corpus_key": "onnx/2x_AnimeJaNai_HD_V3.1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx:graph/82",
+              "weights_sha256": "2b039ab37a53ce349cc3402ed8260c9aa0bfa390d9efd6375a72c59915ee140c",
+              "bias_sha256": "eb1c3c259ecd2b3d5ac6fb26180ec482fc49d544fc00e3f33085438b27c3c337"
+            },
+            {
+              "op": "attention",
+              "node": "/block_5/att_conv/Conv",
+              "corpus_key": "onnx/2x_AnimeJaNai_HD_V3.1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx:graph/84",
+              "weights_sha256": "96979bf9642b6859ab2defad171393f4e1def8f4d752bcd18884bdbe9ffa2011",
+              "bias_sha256": "387ca49a0cd0957a7e71a7d52de7b95ef8994d8c562d4602033a9402785241dc"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "block": 6,
+      "c3_node": "/block_6/c3_r/eval_conv/Conv",
+      "attention_node": "/block_6/att_conv/Conv",
+      "t2_cut": "/block_6/act1_1/Relu_output_0",
+      "residual_cut": "/block_5/Mul_output_0",
+      "c3_hashes": {
+        "weights_f32_sha256": "89e8fd7658c421e0511a9b2c81638137b06667132168361c004bdaf20756bcfd",
+        "bias_f32_sha256": "73efa050d2641d40d90f0e26ab8abd98758ecbd5b7a6999acf13c6a0c7ca1aa9",
+        "weights_onnx_sha256": "fc5c32d684227a40ec32ab3e3eec1741f8c213566d6814b7ae30b0516ee63483",
+        "bias_onnx_sha256": "501f9e1b2ac8e0a2fa780c00edf80681367008c6e285750bd742ccdea078583a"
+      },
+      "attention_hashes": {
+        "weights_f32_sha256": "9b5df63de9ec5672835be7b5eb8783f313fb2c465229c80096d7e0b6072aa8f4",
+        "bias_f32_sha256": "2583bf81bb48ed7c90d8324b66de61f0c37db194e464467b10b59e5496f2b56e",
+        "weights_onnx_sha256": "f942d55e13b0b3fd06ced83c81e4f9f056eb13ad6c9d559df91e35ed7643f20d",
+        "bias_onnx_sha256": "7c2a8f2b84e2ac95cadc7828ca5cc593b466a544823f728bdff6b2a97525c07d"
+      },
+      "cpu_comparison": {
+        "case": "block-6",
+        "rows": [
+          0,
+          13
+        ],
+        "compared": 29120,
+        "different": 0,
+        "updated": 29120,
+        "max_abs": 0.0,
+        "numpy_vector_tanh_words_different": 0,
+        "numpy_vector_tanh_max_abs": 0.0,
+        "c3_weight_pack_sha256": "dba034a770ebbf471ab43f63e7f3a94ad89057c09cc19da88371e38707ad4db4",
+        "attention_weight_pack_sha256": "9f78c165948dc4e37ed686dcc36e05c5315414ab4e0cb727ed6fd3b7f534a43b"
+      },
+      "captured_launches": [
+        {
+          "node_id": 18,
+          "wave": 0,
+          "rows": [
+            0,
+            92
+          ],
+          "launch": {
+            "grid": [
+              30,
+              23,
+              1
+            ],
+            "block": [
+              128,
+              1,
+              1
+            ],
+            "shared_bytes": 29376
+          },
+          "reads": [
+            "T2",
+            "X1"
+          ],
+          "writes": [
+            "X0"
+          ],
+          "onnx_operands": [
+            {
+              "op": "c3",
+              "node": "/block_6/c3_r/eval_conv/Conv",
+              "corpus_key": "onnx/2x_AnimeJaNai_HD_V3.1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx:graph/91",
+              "weights_sha256": "fc5c32d684227a40ec32ab3e3eec1741f8c213566d6814b7ae30b0516ee63483",
+              "bias_sha256": "501f9e1b2ac8e0a2fa780c00edf80681367008c6e285750bd742ccdea078583a"
+            },
+            {
+              "op": "attention",
+              "node": "/block_6/att_conv/Conv",
+              "corpus_key": "onnx/2x_AnimeJaNai_HD_V3.1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx:graph/93",
+              "weights_sha256": "f942d55e13b0b3fd06ced83c81e4f9f056eb13ad6c9d559df91e35ed7643f20d",
+              "bias_sha256": "7c2a8f2b84e2ac95cadc7828ca5cc593b466a544823f728bdff6b2a97525c07d"
+            }
+          ]
+        },
+        {
+          "node_id": 43,
+          "wave": 1,
+          "rows": [
+            92,
+            220
+          ],
+          "launch": {
+            "grid": [
+              30,
+              32,
+              1
+            ],
+            "block": [
+              128,
+              1,
+              1
+            ],
+            "shared_bytes": 29376
+          },
+          "reads": [
+            "T2",
+            "X1"
+          ],
+          "writes": [
+            "X0"
+          ],
+          "onnx_operands": [
+            {
+              "op": "c3",
+              "node": "/block_6/c3_r/eval_conv/Conv",
+              "corpus_key": "onnx/2x_AnimeJaNai_HD_V3.1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx:graph/91",
+              "weights_sha256": "fc5c32d684227a40ec32ab3e3eec1741f8c213566d6814b7ae30b0516ee63483",
+              "bias_sha256": "501f9e1b2ac8e0a2fa780c00edf80681367008c6e285750bd742ccdea078583a"
+            },
+            {
+              "op": "attention",
+              "node": "/block_6/att_conv/Conv",
+              "corpus_key": "onnx/2x_AnimeJaNai_HD_V3.1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx:graph/93",
+              "weights_sha256": "f942d55e13b0b3fd06ced83c81e4f9f056eb13ad6c9d559df91e35ed7643f20d",
+              "bias_sha256": "7c2a8f2b84e2ac95cadc7828ca5cc593b466a544823f728bdff6b2a97525c07d"
+            }
+          ]
+        },
+        {
+          "node_id": 68,
+          "wave": 2,
+          "rows": [
+            220,
+            348
+          ],
+          "launch": {
+            "grid": [
+              30,
+              32,
+              1
+            ],
+            "block": [
+              128,
+              1,
+              1
+            ],
+            "shared_bytes": 29376
+          },
+          "reads": [
+            "T2",
+            "X1"
+          ],
+          "writes": [
+            "X0"
+          ],
+          "onnx_operands": [
+            {
+              "op": "c3",
+              "node": "/block_6/c3_r/eval_conv/Conv",
+              "corpus_key": "onnx/2x_AnimeJaNai_HD_V3.1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx:graph/91",
+              "weights_sha256": "fc5c32d684227a40ec32ab3e3eec1741f8c213566d6814b7ae30b0516ee63483",
+              "bias_sha256": "501f9e1b2ac8e0a2fa780c00edf80681367008c6e285750bd742ccdea078583a"
+            },
+            {
+              "op": "attention",
+              "node": "/block_6/att_conv/Conv",
+              "corpus_key": "onnx/2x_AnimeJaNai_HD_V3.1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx:graph/93",
+              "weights_sha256": "f942d55e13b0b3fd06ced83c81e4f9f056eb13ad6c9d559df91e35ed7643f20d",
+              "bias_sha256": "7c2a8f2b84e2ac95cadc7828ca5cc593b466a544823f728bdff6b2a97525c07d"
+            }
+          ]
+        },
+        {
+          "node_id": 93,
+          "wave": 3,
+          "rows": [
+            348,
+            476
+          ],
+          "launch": {
+            "grid": [
+              30,
+              32,
+              1
+            ],
+            "block": [
+              128,
+              1,
+              1
+            ],
+            "shared_bytes": 29376
+          },
+          "reads": [
+            "T2",
+            "X1"
+          ],
+          "writes": [
+            "X0"
+          ],
+          "onnx_operands": [
+            {
+              "op": "c3",
+              "node": "/block_6/c3_r/eval_conv/Conv",
+              "corpus_key": "onnx/2x_AnimeJaNai_HD_V3.1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx:graph/91",
+              "weights_sha256": "fc5c32d684227a40ec32ab3e3eec1741f8c213566d6814b7ae30b0516ee63483",
+              "bias_sha256": "501f9e1b2ac8e0a2fa780c00edf80681367008c6e285750bd742ccdea078583a"
+            },
+            {
+              "op": "attention",
+              "node": "/block_6/att_conv/Conv",
+              "corpus_key": "onnx/2x_AnimeJaNai_HD_V3.1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx:graph/93",
+              "weights_sha256": "f942d55e13b0b3fd06ced83c81e4f9f056eb13ad6c9d559df91e35ed7643f20d",
+              "bias_sha256": "7c2a8f2b84e2ac95cadc7828ca5cc593b466a544823f728bdff6b2a97525c07d"
+            }
+          ]
+        },
+        {
+          "node_id": 118,
+          "wave": 4,
+          "rows": [
+            476,
+            540
+          ],
+          "launch": {
+            "grid": [
+              30,
+              16,
+              1
+            ],
+            "block": [
+              128,
+              1,
+              1
+            ],
+            "shared_bytes": 29376
+          },
+          "reads": [
+            "T2",
+            "X1"
+          ],
+          "writes": [
+            "X0"
+          ],
+          "onnx_operands": [
+            {
+              "op": "c3",
+              "node": "/block_6/c3_r/eval_conv/Conv",
+              "corpus_key": "onnx/2x_AnimeJaNai_HD_V3.1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx:graph/91",
+              "weights_sha256": "fc5c32d684227a40ec32ab3e3eec1741f8c213566d6814b7ae30b0516ee63483",
+              "bias_sha256": "501f9e1b2ac8e0a2fa780c00edf80681367008c6e285750bd742ccdea078583a"
+            },
+            {
+              "op": "attention",
+              "node": "/block_6/att_conv/Conv",
+              "corpus_key": "onnx/2x_AnimeJaNai_HD_V3.1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx:graph/93",
+              "weights_sha256": "f942d55e13b0b3fd06ced83c81e4f9f056eb13ad6c9d559df91e35ed7643f20d",
+              "bias_sha256": "7c2a8f2b84e2ac95cadc7828ca5cc593b466a544823f728bdff6b2a97525c07d"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "block": 7,
+      "c3_node": "/block_7/c3_r/eval_conv/Conv",
+      "attention_node": "/block_7/att_conv/Conv",
+      "t2_cut": "/block_7/act1_1/Relu_output_0",
+      "residual_cut": "/block_6/Mul_output_0",
+      "c3_hashes": {
+        "weights_f32_sha256": "8b3a5c8ae26774f42c3962447fca91a7764e2f907b6cec63ba57ea6eda8b2c76",
+        "bias_f32_sha256": "36f661a30a2aa2fdd8bc51391e21fb238cb832b3ec232ab0cc8a8dcf02cdb2f8",
+        "weights_onnx_sha256": "09a7f4cf52e802d8d003e51902913f9a017430181b0d0d6aa1fc39463d4c4bc8",
+        "bias_onnx_sha256": "840a65f8bc7a7697f9167dbddc763e332319fa1c6bf21abb82d7f37c6a8f49f5"
+      },
+      "attention_hashes": {
+        "weights_f32_sha256": "6707d033ce7e3a8b453697f8b040a14d67dc4b41d9f7ab7672fffd2aed345fff",
+        "bias_f32_sha256": "ecf0a7961ae8ca2f9aa7e7a7011d2d7adcea09ed03251f2c455fec3fa3849608",
+        "weights_onnx_sha256": "1f6ace0021d830ab802638005df73740d28bd3e743fd09b2c9cbfe222365ed9c",
+        "bias_onnx_sha256": "c7ab0765b36df8dbb2f4cb8eeb0697fd315249f55760cfa5840f560801af9a5c"
+      },
+      "cpu_comparison": {
+        "case": "block-7",
+        "rows": [
+          0,
+          13
+        ],
+        "compared": 29120,
+        "different": 0,
+        "updated": 29120,
+        "max_abs": 0.0,
+        "numpy_vector_tanh_words_different": 2,
+        "numpy_vector_tanh_max_abs": 7.62939453125e-06,
+        "c3_weight_pack_sha256": "1e2c4b454bf003718bf9332029ec95b2e5e54ee9c9f82ac344de1aedde01ecef",
+        "attention_weight_pack_sha256": "cf3ee4823ff570dee387eb920669e613df4703b1c2d20a11c262c14c45edb6cf"
+      },
+      "captured_launches": [
+        {
+          "node_id": 21,
+          "wave": 0,
+          "rows": [
+            0,
+            86
+          ],
+          "launch": {
+            "grid": [
+              30,
+              22,
+              1
+            ],
+            "block": [
+              128,
+              1,
+              1
+            ],
+            "shared_bytes": 29376
+          },
+          "reads": [
+            "T2",
+            "X0"
+          ],
+          "writes": [
+            "X1"
+          ],
+          "onnx_operands": [
+            {
+              "op": "c3",
+              "node": "/block_7/c3_r/eval_conv/Conv",
+              "corpus_key": "onnx/2x_AnimeJaNai_HD_V3.1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx:graph/100",
+              "weights_sha256": "09a7f4cf52e802d8d003e51902913f9a017430181b0d0d6aa1fc39463d4c4bc8",
+              "bias_sha256": "840a65f8bc7a7697f9167dbddc763e332319fa1c6bf21abb82d7f37c6a8f49f5"
+            },
+            {
+              "op": "attention",
+              "node": "/block_7/att_conv/Conv",
+              "corpus_key": "onnx/2x_AnimeJaNai_HD_V3.1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx:graph/102",
+              "weights_sha256": "1f6ace0021d830ab802638005df73740d28bd3e743fd09b2c9cbfe222365ed9c",
+              "bias_sha256": "c7ab0765b36df8dbb2f4cb8eeb0697fd315249f55760cfa5840f560801af9a5c"
+            }
+          ]
+        },
+        {
+          "node_id": 46,
+          "wave": 1,
+          "rows": [
+            86,
+            214
+          ],
+          "launch": {
+            "grid": [
+              30,
+              33,
+              1
+            ],
+            "block": [
+              128,
+              1,
+              1
+            ],
+            "shared_bytes": 29376
+          },
+          "reads": [
+            "T2",
+            "X0"
+          ],
+          "writes": [
+            "X1"
+          ],
+          "onnx_operands": [
+            {
+              "op": "c3",
+              "node": "/block_7/c3_r/eval_conv/Conv",
+              "corpus_key": "onnx/2x_AnimeJaNai_HD_V3.1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx:graph/100",
+              "weights_sha256": "09a7f4cf52e802d8d003e51902913f9a017430181b0d0d6aa1fc39463d4c4bc8",
+              "bias_sha256": "840a65f8bc7a7697f9167dbddc763e332319fa1c6bf21abb82d7f37c6a8f49f5"
+            },
+            {
+              "op": "attention",
+              "node": "/block_7/att_conv/Conv",
+              "corpus_key": "onnx/2x_AnimeJaNai_HD_V3.1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx:graph/102",
+              "weights_sha256": "1f6ace0021d830ab802638005df73740d28bd3e743fd09b2c9cbfe222365ed9c",
+              "bias_sha256": "c7ab0765b36df8dbb2f4cb8eeb0697fd315249f55760cfa5840f560801af9a5c"
+            }
+          ]
+        },
+        {
+          "node_id": 71,
+          "wave": 2,
+          "rows": [
+            214,
+            342
+          ],
+          "launch": {
+            "grid": [
+              30,
+              33,
+              1
+            ],
+            "block": [
+              128,
+              1,
+              1
+            ],
+            "shared_bytes": 29376
+          },
+          "reads": [
+            "T2",
+            "X0"
+          ],
+          "writes": [
+            "X1"
+          ],
+          "onnx_operands": [
+            {
+              "op": "c3",
+              "node": "/block_7/c3_r/eval_conv/Conv",
+              "corpus_key": "onnx/2x_AnimeJaNai_HD_V3.1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx:graph/100",
+              "weights_sha256": "09a7f4cf52e802d8d003e51902913f9a017430181b0d0d6aa1fc39463d4c4bc8",
+              "bias_sha256": "840a65f8bc7a7697f9167dbddc763e332319fa1c6bf21abb82d7f37c6a8f49f5"
+            },
+            {
+              "op": "attention",
+              "node": "/block_7/att_conv/Conv",
+              "corpus_key": "onnx/2x_AnimeJaNai_HD_V3.1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx:graph/102",
+              "weights_sha256": "1f6ace0021d830ab802638005df73740d28bd3e743fd09b2c9cbfe222365ed9c",
+              "bias_sha256": "c7ab0765b36df8dbb2f4cb8eeb0697fd315249f55760cfa5840f560801af9a5c"
+            }
+          ]
+        },
+        {
+          "node_id": 96,
+          "wave": 3,
+          "rows": [
+            342,
+            470
+          ],
+          "launch": {
+            "grid": [
+              30,
+              33,
+              1
+            ],
+            "block": [
+              128,
+              1,
+              1
+            ],
+            "shared_bytes": 29376
+          },
+          "reads": [
+            "T2",
+            "X0"
+          ],
+          "writes": [
+            "X1"
+          ],
+          "onnx_operands": [
+            {
+              "op": "c3",
+              "node": "/block_7/c3_r/eval_conv/Conv",
+              "corpus_key": "onnx/2x_AnimeJaNai_HD_V3.1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx:graph/100",
+              "weights_sha256": "09a7f4cf52e802d8d003e51902913f9a017430181b0d0d6aa1fc39463d4c4bc8",
+              "bias_sha256": "840a65f8bc7a7697f9167dbddc763e332319fa1c6bf21abb82d7f37c6a8f49f5"
+            },
+            {
+              "op": "attention",
+              "node": "/block_7/att_conv/Conv",
+              "corpus_key": "onnx/2x_AnimeJaNai_HD_V3.1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx:graph/102",
+              "weights_sha256": "1f6ace0021d830ab802638005df73740d28bd3e743fd09b2c9cbfe222365ed9c",
+              "bias_sha256": "c7ab0765b36df8dbb2f4cb8eeb0697fd315249f55760cfa5840f560801af9a5c"
+            }
+          ]
+        },
+        {
+          "node_id": 121,
+          "wave": 4,
+          "rows": [
+            470,
+            540
+          ],
+          "launch": {
+            "grid": [
+              30,
+              18,
+              1
+            ],
+            "block": [
+              128,
+              1,
+              1
+            ],
+            "shared_bytes": 29376
+          },
+          "reads": [
+            "T2",
+            "X0"
+          ],
+          "writes": [
+            "X1"
+          ],
+          "onnx_operands": [
+            {
+              "op": "c3",
+              "node": "/block_7/c3_r/eval_conv/Conv",
+              "corpus_key": "onnx/2x_AnimeJaNai_HD_V3.1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx:graph/100",
+              "weights_sha256": "09a7f4cf52e802d8d003e51902913f9a017430181b0d0d6aa1fc39463d4c4bc8",
+              "bias_sha256": "840a65f8bc7a7697f9167dbddc763e332319fa1c6bf21abb82d7f37c6a8f49f5"
+            },
+            {
+              "op": "attention",
+              "node": "/block_7/att_conv/Conv",
+              "corpus_key": "onnx/2x_AnimeJaNai_HD_V3.1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx:graph/102",
+              "weights_sha256": "1f6ace0021d830ab802638005df73740d28bd3e743fd09b2c9cbfe222365ed9c",
+              "bias_sha256": "c7ab0765b36df8dbb2f4cb8eeb0697fd315249f55760cfa5840f560801af9a5c"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "masked_band": {
+    "case": "block-7-masked-band",
+    "rows": [
+      3,
+      12
+    ],
+    "compared": 29120,
+    "different": 0,
+    "updated": 11008,
+    "max_abs": 0.0,
+    "numpy_vector_tanh_words_different": 1,
+    "numpy_vector_tanh_max_abs": 7.62939453125e-06,
+    "c3_weight_pack_sha256": "1e2c4b454bf003718bf9332029ec95b2e5e54ee9c9f82ac344de1aedde01ecef",
+    "attention_weight_pack_sha256": "cf3ee4823ff570dee387eb920669e613df4703b1c2d20a11c262c14c45edb6cf"
+  },
+  "dyadic": {
+    "case": "dyadic",
+    "rows": [
+      0,
+      13
+    ],
+    "compared": 29120,
+    "different": 0,
+    "updated": 29120,
+    "max_abs": 0.0,
+    "numpy_vector_tanh_words_different": 0,
+    "numpy_vector_tanh_max_abs": 0.0,
+    "c3_weight_pack_sha256": "dc5fd0a021caf478649f2a126ee519370fdf176196d037f001b6fd5736a91804",
+    "attention_weight_pack_sha256": "9f1dcbc35c350d6027f98be0f5c8b43b42ca52b7604459c0c42be3aa88913d47"
+  },
+  "chain_from_c2": {
+    "case": "block-7-from-c2",
+    "rows": [
+      0,
+      13
+    ],
+    "compared": 29120,
+    "different": 0,
+    "updated": 29120,
+    "max_abs": 0.0,
+    "numpy_vector_tanh_words_different": 1,
+    "numpy_vector_tanh_max_abs": 5.960464477539063e-08,
+    "c3_weight_pack_sha256": "1e2c4b454bf003718bf9332029ec95b2e5e54ee9c9f82ac344de1aedde01ecef",
+    "attention_weight_pack_sha256": "cf3ee4823ff570dee387eb920669e613df4703b1c2d20a11c262c14c45edb6cf"
+  }
+}

@@ -1,0 +1,330 @@
+{
+  "records": [
+    {
+      "case": "22x18-half-planar-x0",
+      "exitcode": 0,
+      "output_sha256": "5cf619849038fdc207888b01764f82b82daa5faa9cf398da4084043be13faff4",
+      "expected_sha256": "5cf619849038fdc207888b01764f82b82daa5faa9cf398da4084043be13faff4",
+      "launches_expected": 2,
+      "launches_ok": true,
+      "exact": true
+    },
+    {
+      "case": "22x18-half-planar-x1",
+      "exitcode": 0,
+      "output_sha256": "d1a4e91000281ec86d99c5b2898cfcdcee3d83f24c3e87baed3290de8168c218",
+      "expected_sha256": "d1a4e91000281ec86d99c5b2898cfcdcee3d83f24c3e87baed3290de8168c218",
+      "launches_expected": 3,
+      "launches_ok": true,
+      "exact": true
+    },
+    {
+      "case": "22x18-half-planar-x2",
+      "exitcode": 0,
+      "output_sha256": "97518bee1e37989a85b3bd97f5c3f77ec00d6a72390d478e64e59c649e714945",
+      "expected_sha256": "97518bee1e37989a85b3bd97f5c3f77ec00d6a72390d478e64e59c649e714945",
+      "launches_expected": 3,
+      "launches_ok": true,
+      "exact": true
+    },
+    {
+      "case": "22x18-half-native-x0",
+      "exitcode": 0,
+      "output_sha256": "841a5ec47a239e0df22ec7c61eae7d91e76c1ff3490b80b97fb09132f3bafe58",
+      "expected_sha256": "841a5ec47a239e0df22ec7c61eae7d91e76c1ff3490b80b97fb09132f3bafe58",
+      "launches_expected": 2,
+      "launches_ok": true,
+      "exact": true
+    },
+    {
+      "case": "22x18-half-native-x1",
+      "exitcode": 0,
+      "output_sha256": "839146795e2c9a40cf871fe2816a6c85e785924998561fa7b0773bfa3635e83b",
+      "expected_sha256": "839146795e2c9a40cf871fe2816a6c85e785924998561fa7b0773bfa3635e83b",
+      "launches_expected": 3,
+      "launches_ok": true,
+      "exact": true
+    },
+    {
+      "case": "22x18-half-native-x2",
+      "exitcode": 0,
+      "output_sha256": "48a513a785d18ed3838442b644889ac47727614b16d8e5f32ccc8c4628defa52",
+      "expected_sha256": "48a513a785d18ed3838442b644889ac47727614b16d8e5f32ccc8c4628defa52",
+      "launches_expected": 3,
+      "launches_ok": true,
+      "exact": true
+    },
+    {
+      "case": "22x18-full-planar-x0",
+      "exitcode": 0,
+      "output_sha256": "50c150805860bf67f7c0773bdb7de826b3a65c046692483bbea2df084f4fbfe1",
+      "expected_sha256": "50c150805860bf67f7c0773bdb7de826b3a65c046692483bbea2df084f4fbfe1",
+      "launches_expected": 2,
+      "launches_ok": true,
+      "exact": true
+    },
+    {
+      "case": "22x18-full-planar-x1",
+      "exitcode": 0,
+      "output_sha256": "2c6139760c718a6c03dbafcd866e9994f3d928dc6df6933867cb96e71b7892a9",
+      "expected_sha256": "2c6139760c718a6c03dbafcd866e9994f3d928dc6df6933867cb96e71b7892a9",
+      "launches_expected": 3,
+      "launches_ok": true,
+      "exact": true
+    },
+    {
+      "case": "22x18-full-planar-x2",
+      "exitcode": 0,
+      "output_sha256": "d4c8923d0ac785c00220c94eea959e50e8ec5e0e8e8d93ec46a9c8ffd9ab5899",
+      "expected_sha256": "d4c8923d0ac785c00220c94eea959e50e8ec5e0e8e8d93ec46a9c8ffd9ab5899",
+      "launches_expected": 3,
+      "launches_ok": true,
+      "exact": true
+    },
+    {
+      "case": "22x18-full-native-x0",
+      "exitcode": 0,
+      "output_sha256": "88ca1cd8d0aa42bb2ec89b6c95f4fe4fe9db72ad0cba7d39c010fc31f6f0ff2f",
+      "expected_sha256": "88ca1cd8d0aa42bb2ec89b6c95f4fe4fe9db72ad0cba7d39c010fc31f6f0ff2f",
+      "launches_expected": 2,
+      "launches_ok": true,
+      "exact": true
+    },
+    {
+      "case": "22x18-full-native-x1",
+      "exitcode": 0,
+      "output_sha256": "2b4561fb19ef3698e45d3e5628060beec3a8a8428637f17e1b50a56b5f4eb3ff",
+      "expected_sha256": "2b4561fb19ef3698e45d3e5628060beec3a8a8428637f17e1b50a56b5f4eb3ff",
+      "launches_expected": 3,
+      "launches_ok": true,
+      "exact": true
+    },
+    {
+      "case": "22x18-full-native-x2",
+      "exitcode": 0,
+      "output_sha256": "18839d7b2bb9bc2b35f7ffd2c5904e6e18bcb4daea922674fbf56802d9aa2cae",
+      "expected_sha256": "18839d7b2bb9bc2b35f7ffd2c5904e6e18bcb4daea922674fbf56802d9aa2cae",
+      "launches_expected": 3,
+      "launches_ok": true,
+      "exact": true
+    },
+    {
+      "case": "34x26-half-planar-x0",
+      "exitcode": 0,
+      "output_sha256": "3a51120b782fe7acb56e44dd861b79267e43320ed42bacb08978340ec03ad976",
+      "expected_sha256": "3a51120b782fe7acb56e44dd861b79267e43320ed42bacb08978340ec03ad976",
+      "launches_expected": 2,
+      "launches_ok": true,
+      "exact": true
+    },
+    {
+      "case": "34x26-half-planar-x1",
+      "exitcode": 0,
+      "output_sha256": "03f4c60ecb15e857b53eeb74423f1b4ba654496f78ff7d53f300f7ba9ed0baad",
+      "expected_sha256": "03f4c60ecb15e857b53eeb74423f1b4ba654496f78ff7d53f300f7ba9ed0baad",
+      "launches_expected": 3,
+      "launches_ok": true,
+      "exact": true
+    },
+    {
+      "case": "34x26-half-planar-x2",
+      "exitcode": 0,
+      "output_sha256": "56117d46a1b0bb423649dc16c1f4b77a3c16cb3859e497260118e1cee3a8a5c4",
+      "expected_sha256": "56117d46a1b0bb423649dc16c1f4b77a3c16cb3859e497260118e1cee3a8a5c4",
+      "launches_expected": 3,
+      "launches_ok": true,
+      "exact": true
+    },
+    {
+      "case": "34x26-half-native-x0",
+      "exitcode": 0,
+      "output_sha256": "9f171248bfd7e2a81f1d13ea61fc6da3b4521310acfcd026b2d3d08e4bdcd0eb",
+      "expected_sha256": "9f171248bfd7e2a81f1d13ea61fc6da3b4521310acfcd026b2d3d08e4bdcd0eb",
+      "launches_expected": 2,
+      "launches_ok": true,
+      "exact": true
+    },
+    {
+      "case": "34x26-half-native-x1",
+      "exitcode": 0,
+      "output_sha256": "af41744ac25e46f5d2851ffe49e27a435adb334ea43e69bbe573b404bf728836",
+      "expected_sha256": "af41744ac25e46f5d2851ffe49e27a435adb334ea43e69bbe573b404bf728836",
+      "launches_expected": 3,
+      "launches_ok": true,
+      "exact": true
+    },
+    {
+      "case": "34x26-half-native-x2",
+      "exitcode": 0,
+      "output_sha256": "74b3cf90f5d18923428046aaa1863c90e79fdd7d9de2194b26bb92f5f0c5a89e",
+      "expected_sha256": "74b3cf90f5d18923428046aaa1863c90e79fdd7d9de2194b26bb92f5f0c5a89e",
+      "launches_expected": 3,
+      "launches_ok": true,
+      "exact": true
+    },
+    {
+      "case": "34x26-full-planar-x0",
+      "exitcode": 0,
+      "output_sha256": "984314c13abb0278aa6dc1d2d300ea22bba07c3251eedae7accf2c82f5b8a67e",
+      "expected_sha256": "984314c13abb0278aa6dc1d2d300ea22bba07c3251eedae7accf2c82f5b8a67e",
+      "launches_expected": 2,
+      "launches_ok": true,
+      "exact": true
+    },
+    {
+      "case": "34x26-full-planar-x1",
+      "exitcode": 0,
+      "output_sha256": "bed9150167c3213dc51b0dfcab75476ba2098a55b01ab8dd24e06c5a15f97107",
+      "expected_sha256": "bed9150167c3213dc51b0dfcab75476ba2098a55b01ab8dd24e06c5a15f97107",
+      "launches_expected": 3,
+      "launches_ok": true,
+      "exact": true
+    },
+    {
+      "case": "34x26-full-planar-x2",
+      "exitcode": 0,
+      "output_sha256": "14d21006ad8d6b241224e0c907486dd257c6d396d9669a42d9d9636865b49970",
+      "expected_sha256": "14d21006ad8d6b241224e0c907486dd257c6d396d9669a42d9d9636865b49970",
+      "launches_expected": 3,
+      "launches_ok": true,
+      "exact": true
+    },
+    {
+      "case": "34x26-full-native-x0",
+      "exitcode": 0,
+      "output_sha256": "27bd853e0c806619d07dd26cc8ecf709f86a4803b8761ede9e4d7a8cdbd8e37f",
+      "expected_sha256": "27bd853e0c806619d07dd26cc8ecf709f86a4803b8761ede9e4d7a8cdbd8e37f",
+      "launches_expected": 2,
+      "launches_ok": true,
+      "exact": true
+    },
+    {
+      "case": "34x26-full-native-x1",
+      "exitcode": 0,
+      "output_sha256": "af9c8d0c946b0632d39a05292aae9c7afdbf6f943cb1042834d745f99bfc57bd",
+      "expected_sha256": "af9c8d0c946b0632d39a05292aae9c7afdbf6f943cb1042834d745f99bfc57bd",
+      "launches_expected": 3,
+      "launches_ok": true,
+      "exact": true
+    },
+    {
+      "case": "34x26-full-native-x2",
+      "exitcode": 0,
+      "output_sha256": "d25364e5bd99b14329654b4991452ae5725d23e469844f7734140f6a59269a11",
+      "expected_sha256": "d25364e5bd99b14329654b4991452ae5725d23e469844f7734140f6a59269a11",
+      "launches_expected": 3,
+      "launches_ok": true,
+      "exact": true
+    },
+    {
+      "case": "64x48-half-planar-x0",
+      "exitcode": 0,
+      "output_sha256": "c6fc092cbdd0721c8a2f2ebff56993f587f6737b6664b986aafcb47dd01e31f4",
+      "expected_sha256": "c6fc092cbdd0721c8a2f2ebff56993f587f6737b6664b986aafcb47dd01e31f4",
+      "launches_expected": 2,
+      "launches_ok": true,
+      "exact": true
+    },
+    {
+      "case": "64x48-half-planar-x1",
+      "exitcode": 0,
+      "output_sha256": "dfd6ada48c8225f169f186692f0e4fad34c478f62a74410f07ee73bf2548e01c",
+      "expected_sha256": "dfd6ada48c8225f169f186692f0e4fad34c478f62a74410f07ee73bf2548e01c",
+      "launches_expected": 3,
+      "launches_ok": true,
+      "exact": true
+    },
+    {
+      "case": "64x48-half-planar-x2",
+      "exitcode": 0,
+      "output_sha256": "b40eda40eb5edd6c24ab09afb0a75f2429d02249a208c09333cc0de753908fbd",
+      "expected_sha256": "b40eda40eb5edd6c24ab09afb0a75f2429d02249a208c09333cc0de753908fbd",
+      "launches_expected": 3,
+      "launches_ok": true,
+      "exact": true
+    },
+    {
+      "case": "64x48-half-native-x0",
+      "exitcode": 0,
+      "output_sha256": "0e9f5e90b3b2c3a2791878764ea6892e20ef2b8b357d0d6d64c58deb2b01f951",
+      "expected_sha256": "0e9f5e90b3b2c3a2791878764ea6892e20ef2b8b357d0d6d64c58deb2b01f951",
+      "launches_expected": 2,
+      "launches_ok": true,
+      "exact": true
+    },
+    {
+      "case": "64x48-half-native-x1",
+      "exitcode": 0,
+      "output_sha256": "e924da2c136578d23f57acdf0c405a6fbcfa6e9f978e576bb7fa8545aa1c4f96",
+      "expected_sha256": "e924da2c136578d23f57acdf0c405a6fbcfa6e9f978e576bb7fa8545aa1c4f96",
+      "launches_expected": 3,
+      "launches_ok": true,
+      "exact": true
+    },
+    {
+      "case": "64x48-half-native-x2",
+      "exitcode": 0,
+      "output_sha256": "19e90c8044249a23ee098cd63740a82eebe3d16a0aaa9237ae34a6a72cca94db",
+      "expected_sha256": "19e90c8044249a23ee098cd63740a82eebe3d16a0aaa9237ae34a6a72cca94db",
+      "launches_expected": 3,
+      "launches_ok": true,
+      "exact": true
+    },
+    {
+      "case": "64x48-full-planar-x0",
+      "exitcode": 0,
+      "output_sha256": "4dd3f7a0af36d1805e3b694b31d43ea482dc35d6abab29b976d78d30d4a180c7",
+      "expected_sha256": "4dd3f7a0af36d1805e3b694b31d43ea482dc35d6abab29b976d78d30d4a180c7",
+      "launches_expected": 2,
+      "launches_ok": true,
+      "exact": true
+    },
+    {
+      "case": "64x48-full-planar-x1",
+      "exitcode": 0,
+      "output_sha256": "9f3444570d8446ab4ce3e5477ef3fd6087e73aa0f6337f6e8d675ea25c16180b",
+      "expected_sha256": "9f3444570d8446ab4ce3e5477ef3fd6087e73aa0f6337f6e8d675ea25c16180b",
+      "launches_expected": 3,
+      "launches_ok": true,
+      "exact": true
+    },
+    {
+      "case": "64x48-full-planar-x2",
+      "exitcode": 0,
+      "output_sha256": "165ccdee6e92482818ff92c4252a82f4b1c76f1b139455955603dd5cc26368a8",
+      "expected_sha256": "165ccdee6e92482818ff92c4252a82f4b1c76f1b139455955603dd5cc26368a8",
+      "launches_expected": 3,
+      "launches_ok": true,
+      "exact": true
+    },
+    {
+      "case": "64x48-full-native-x0",
+      "exitcode": 0,
+      "output_sha256": "d57d59cb352a00d9e3cef18ff4489560656e3cc2317da8ad1acac9fc629129e0",
+      "expected_sha256": "d57d59cb352a00d9e3cef18ff4489560656e3cc2317da8ad1acac9fc629129e0",
+      "launches_expected": 2,
+      "launches_ok": true,
+      "exact": true
+    },
+    {
+      "case": "64x48-full-native-x1",
+      "exitcode": 0,
+      "output_sha256": "0fe409713473611777b3e0673d952ccd912eb3ebacf46f674ca83faf23b16c9e",
+      "expected_sha256": "0fe409713473611777b3e0673d952ccd912eb3ebacf46f674ca83faf23b16c9e",
+      "launches_expected": 3,
+      "launches_ok": true,
+      "exact": true
+    },
+    {
+      "case": "64x48-full-native-x2",
+      "exitcode": 0,
+      "output_sha256": "66ddce8d809e356e880a754f280b2b932fa7e0116e71bf7874afb6c99703613c",
+      "expected_sha256": "66ddce8d809e356e880a754f280b2b932fa7e0116e71bf7874afb6c99703613c",
+      "launches_expected": 3,
+      "launches_ok": true,
+      "exact": true
+    }
+  ],
+  "complete": true,
+  "timing": false
+}

@@ -1,0 +1,132 @@
+[
+  {
+    "url": "https://pypi.nvidia.com/tensorrt-cu13-libs/tensorrt_cu13_libs-11.5.0.63-py3-none-win_amd64.whl",
+    "declared_wheel_sha256": "d656f2e523e822993915ef8d7b70557afab69182f19315ddc8c326eacef2d645",
+    "archive_size": 1958038086,
+    "record_sha256": "0d899a10965d971060a06ca26f4b7461b8ddfdce15a066d06feec8b9bc40d6e7",
+    "metadata_bytes": 1958021707,
+    "range_calls": 267,
+    "directly_verified": [
+      "nvinfer_builder_resource_sm86_11.dll",
+      "nvinfer_builder_resource_sm90_11.dll",
+      "nvinfer_builder_resource_sm89_11.dll",
+      "nvinfer_builder_resource_sm120_11.dll",
+      "nvinfer_builder_resource_sm80_11.dll",
+      "nvinfer_builder_resource_sm75_11.dll",
+      "nvonnxparser_11.dll",
+      "nvinfer_builder_resource_sm100_11.dll",
+      "nvinfer_builder_resource_ptx_11.dll",
+      "nvinfer_11.dll",
+      "nvinfer_plugin_11.dll"
+    ],
+    "record_differences": [
+      {
+        "name": "nvinfer_builder_resource_sm86_11.dll",
+        "record_size": 179976192,
+        "actual_size": 179986544,
+        "record_sha256": "8165403d66926d766e17771574c0610a96f360dfc26bfe01d2bc07f85da4f537",
+        "actual_sha256": "289737e5f98a86d4b38146cc6ddf6fd42ac24af16cab1e791ca1b6e0ee64f814"
+      },
+      {
+        "name": "nvinfer_builder_resource_sm90_11.dll",
+        "record_size": 461424128,
+        "actual_size": 461434480,
+        "record_sha256": "1a4a4453a270fd19871ecfb3a81be56992f92b4905638ab8125e02aa72eddf8d",
+        "actual_sha256": "877f3ad4ce558a9014537f9ea6badd7d4c4ecd8eb6d61f9bbe8d2ffbb86bf630"
+      },
+      {
+        "name": "nvinfer_builder_resource_sm89_11.dll",
+        "record_size": 189024256,
+        "actual_size": 189034608,
+        "record_sha256": "74a4b833300e8bf02c258519018a08e35bded47882291bf221297eba0f25dbbe",
+        "actual_sha256": "8adcca144afec0580872ddc6a90ea0115f4f6845e6354a1fa04e4dd7f83dc01c"
+      },
+      {
+        "name": "nvinfer_builder_resource_sm120_11.dll",
+        "record_size": 268477440,
+        "actual_size": 268487792,
+        "record_sha256": "57b0b655bd076a1d2f83c912072f9302a69a7e47f4f890370c3486a5c7eace34",
+        "actual_sha256": "9f134f116a8ff353981afb009bd6727085bea877959eff6e4eb8f8c6abdaa5a3"
+      },
+      {
+        "name": "nvinfer_builder_resource_sm80_11.dll",
+        "record_size": 190676992,
+        "actual_size": 190687344,
+        "record_sha256": "3f6d02772816b98c15ad22d42ea02c9172b30993d6e2c8635dd1b2b0b1a2df37",
+        "actual_sha256": "802c710ae632246974d09f778782e80b256069d81cf7c55d19cab252a8aa1c1c"
+      },
+      {
+        "name": "nvinfer_builder_resource_sm75_11.dll",
+        "record_size": 118497792,
+        "actual_size": 118508144,
+        "record_sha256": "c4d724305e8c27fbb7766513cd2df5b06bd3be5907b512d6e5cdbc0c6dec04e4",
+        "actual_sha256": "d4f7b6923f4d38943af157558e8752afbc90f95188c7674eeb29eed53a7c6da8"
+      },
+      {
+        "name": "nvonnxparser_11.dll",
+        "record_size": 2243072,
+        "actual_size": 2253424,
+        "record_sha256": "22cfbd3ac47a60c478d2cf1d4715c4df33d7cda0aaaf5beae54833f2fec8f40f",
+        "actual_sha256": "a7a835a7212a87d79ddd391921a59bc00332adbbec45d0d8cf2f788007823756"
+      },
+      {
+        "name": "nvinfer_builder_resource_sm100_11.dll",
+        "record_size": 290247168,
+        "actual_size": 290257520,
+        "record_sha256": "8a18127074db98a1e1ca8a1f5ca1f8943aee003670ef7611101b3dcc5c9aaef1",
+        "actual_sha256": "cdd040a8ce20c66deba2e90b17a9f81e998f7487506faa25d31fc0b6daa406d1"
+      },
+      {
+        "name": "nvinfer_builder_resource_ptx_11.dll",
+        "record_size": 242535936,
+        "actual_size": 242546288,
+        "record_sha256": "183ffcab0aad5bdd9870ee9a97146e9efa2442c285561b9eaed08d228f590ccc",
+        "actual_sha256": "33c82110c4ddbcc9b66f5bc33c82659ffeae3b8e0ee02bfd1c4ffa0b686c5306"
+      },
+      {
+        "name": "nvinfer_11.dll",
+        "record_size": 410295296,
+        "actual_size": 410305648,
+        "record_sha256": "e5ae1456d1ee6ad59fdb36e5be99a4e7cae48e31e0188521c66cbd02a4fa42e1",
+        "actual_sha256": "3ccf9c5c63a19012defd183acacbe60a42a03c8f1ec69aa59954c867e7e5eedf"
+      },
+      {
+        "name": "nvinfer_plugin_11.dll",
+        "record_size": 45764608,
+        "actual_size": 45774960,
+        "record_sha256": "cde299bc24a5cd42d7198c13fa5654fd0298408df3dea42bcb6c212a2612d22d",
+        "actual_sha256": "5cdf9db5b92adc41e4e9b9d9cbe6a4eabffdd70f9efe20a684f10ac182e999e6"
+      }
+    ],
+    "member_names": [
+      "nvinfer_builder_resource_sm86_11.dll",
+      "nvinfer_builder_resource_sm90_11.dll",
+      "nvinfer_builder_resource_sm89_11.dll",
+      "nvinfer_builder_resource_sm120_11.dll",
+      "nvinfer_builder_resource_sm80_11.dll",
+      "nvinfer_builder_resource_sm75_11.dll",
+      "nvonnxparser_11.dll",
+      "nvinfer_builder_resource_sm100_11.dll",
+      "nvinfer_builder_resource_ptx_11.dll",
+      "nvinfer_11.dll",
+      "nvinfer_plugin_11.dll"
+    ]
+  },
+  {
+    "url": "https://pypi.nvidia.com/nvidia-cuda-nvrtc/nvidia_cuda_nvrtc-13.5.37-py3-none-win_amd64.whl",
+    "declared_wheel_sha256": "e8e6c10b251385707ae3abd7b4ee118de6736fd7678d0f0f4eab4d759f679c21",
+    "archive_size": 49248991,
+    "record_sha256": "ba2645ec51fbbfbd336654a8b4d7386c4994da25a58ac7f12d3c6ef0685b9d30",
+    "metadata_bytes": 49220277,
+    "range_calls": 17,
+    "directly_verified": [
+      "nvrtc-builtins64_135.dll",
+      "nvrtc64_130_0.dll"
+    ],
+    "record_differences": [],
+    "member_names": [
+      "nvrtc-builtins64_135.dll",
+      "nvrtc64_130_0.dll"
+    ]
+  }
+]

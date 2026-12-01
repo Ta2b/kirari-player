@@ -1,0 +1,1 @@
+kirari_span_fp8_run : microbanc : --fp16, dense natif, sommes f16, sans --reference ni --compare

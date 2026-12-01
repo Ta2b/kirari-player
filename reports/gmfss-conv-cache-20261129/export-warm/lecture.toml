@@ -1,0 +1,131 @@
+driver = '2601615744'
+dropped = 0
+engine = 'tensorrt'
+gpu = 'NVIDIA GeForce RTX 4070 Ti'
+interval_mean_us = 31205
+interval_median_us = 20390
+interval_p95_us = 54653
+interval_p99_us = 54653
+lag_p95_us = 121399
+level = 0
+missing = 7
+new_frames = 18
+period_us = 6061
+presents = 61
+render_median_us = 172
+rife_model = 'rife_v4.22_lite.onnx'
+span_variant = 'FP16 native'
+uninterpolated = 2
+work_height = 1080
+
+[[gpu_stage]]
+count = 6
+median_ms = 20.834303855895996
+name = 'GMFSS fusion native 1920×1152'
+p95_ms = 24.438783645629883
+total_ms = 126.76095962524414
+
+[[gpu_stage]]
+count = 1
+median_ms = 22.972415924072266
+name = 'GMFSS paire native 1920×1152'
+p95_ms = 22.972415924072266
+total_ms = 22.972415924072266
+
+[[gpu_stage]]
+count = 6
+median_ms = 21.044736862182617
+name = 'GMFSS paire native, A reprise sans copie 1920×1152'
+p95_ms = 23.234560012817383
+total_ms = 125.56041717529297
+
+[[gpu_stage]]
+count = 14
+median_ms = 0.13055999577045441
+name = 'TemporalFix fusionné encodeur 1920×1080'
+p95_ms = 0.15360000729560852
+total_ms = 1.9009920060634613
+
+[[gpu_stage]]
+count = 13
+median_ms = 3.2133119106292725
+name = 'TemporalFix fusionné fenêtre 1920×1080'
+p95_ms = 3.8241920471191406
+total_ms = 39.764544010162354
+
+[[gpu_stage]]
+count = 7
+median_ms = 0.09113600105047226
+name = 'entrée de GMFSS'
+p95_ms = 0.093184001743793488
+total_ms = 0.63475200533866882
+
+[[gpu_stage]]
+count = 14
+median_ms = 0.49625599384307861
+name = "envoi de l'image décodée"
+p95_ms = 0.57907199859619141
+total_ms = 7.1489920020103455
+
+[[gpu_stage]]
+count = 14
+median_ms = 0.083647999912500381
+name = 'ingestion'
+p95_ms = 0.84630399942398071
+total_ms = 3.3355199992656708
+
+[[gpu_stage]]
+count = 11
+median_ms = 0.036864001303911209
+name = 'mesures de la paire'
+p95_ms = 0.077823996543884277
+total_ms = 0.48537600785493851
+
+[[gpu_stage]]
+count = 17
+median_ms = 9.3941755294799805
+name = 'moteur SPAN FP16 natif 3×1080×1920'
+p95_ms = 11.735039710998535
+total_ms = 162.70886325836182
+
+[[gpu_stage]]
+count = 6
+median_ms = 0.034816000610589981
+name = 'recadrage de RIFE'
+p95_ms = 0.035840000957250595
+total_ms = 0.2099200040102005
+
+[[gpu_stage]]
+count = 6
+median_ms = 1.937824010848999
+name = 'splatting de GMFSS'
+p95_ms = 2.580672025680542
+total_ms = 12.026368021965027
+
+[[gpu_stage]]
+count = 1
+median_ms = 0.53391999006271362
+name = 'écriture du ring'
+p95_ms = 0.53391999006271362
+total_ms = 0.53391999006271362
+
+[[gpu_stage]]
+count = 44
+median_ms = 3.3198080062866211
+name = 'rôle agrandissement'
+p95_ms = 11.224831581115723
+total_ms = 204.47235089540482
+
+[[gpu_stage]]
+count = 13
+median_ms = 21.044223785400391
+name = 'rôle interpolation'
+p95_ms = 24.440832138061523
+total_ms = 275.3228816986084
+
+[[gpu_stage]]
+count = 12
+median_ms = 0.019967999309301376
+name = 'rôle mesure'
+p95_ms = 0.025599999353289604
+total_ms = 0.24780799448490143

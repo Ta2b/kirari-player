@@ -1,0 +1,29 @@
+{
+  "a": {
+    "roi": [
+      528,
+      128,
+      544,
+      304
+    ],
+    "area_tiles": 11,
+    "pass": false,
+    "reason": "support spatial trop petit"
+  },
+  "b": {
+    "roi": [
+      304,
+      432,
+      624,
+      480
+    ],
+    "area_tiles": 60,
+    "pass": false,
+    "reason": "support spatial trop petit"
+  },
+  "route": {
+    "primary_accepted": 24,
+    "pairs": 24,
+    "two_local_selected": 0
+  }
+}

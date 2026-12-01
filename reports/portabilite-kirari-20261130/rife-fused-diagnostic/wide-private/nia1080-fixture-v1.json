@@ -1,0 +1,31 @@
+{
+  "scope": "predeclared Nia triplet18 A,C\u2192midpoint; B withheld for diagnostic only; CPU/no GPU",
+  "file": "/dev/shm/kirari-rife-wide-cpu-v1/fixtures/nia1080.f16",
+  "sha256": "31d9093da3c9696c53942f65540cea85e937ea83070bba6bb087874a48607cc7",
+  "shape": [
+    11,
+    1088,
+    1920
+  ],
+  "crop": [
+    4,
+    1080,
+    1920
+  ],
+  "triplet_receipt_sha256": "a6dc042e0e49a6bfe0fa1e4e979bab06b71b5c0a4d7e1df6c8e755547587460a",
+  "source": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/lot2-combine-export-20261128/source-cut.mkv",
+  "source_sha256": "00fc7e6ebbc4c45394b5d57b6937295fa51e68b44b087a75aae2e0be71bd050a",
+  "frame_pts": {
+    "A.f16": 751,
+    "B.f16": 792,
+    "C.f16": 834
+  },
+  "frame_sha256": {
+    "A.f16": "420ab0e755d5dc16486b3a14630cee7121b7ee7c40f7551de3ec5470b3b13814",
+    "B.f16": "f95b3ed5ec525a09140a4c733c741cceca9bc4005aa905c1111d1b2946000486",
+    "C.f16": "6db171756606290f0c66d47562431ed3ffb798a57bd46896c6d9b2e39754feaf"
+  },
+  "B_file": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/nvidia-stack-upgrade-20261130/gmfss-split-product/midpoint-triplet18/B.f16",
+  "B_sha256": "f95b3ed5ec525a09140a4c733c741cceca9bc4005aa905c1111d1b2946000486",
+  "time": 0.5
+}

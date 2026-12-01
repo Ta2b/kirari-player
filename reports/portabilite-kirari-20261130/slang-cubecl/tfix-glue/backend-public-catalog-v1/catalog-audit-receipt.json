@@ -1,0 +1,986 @@
+{
+  "scope": "exact compiled public SPIR-V bytes by named ELF objects; 35 network +59 compute; no GPU",
+  "public_module": "/dev/shm/kirari-rc11-published.mxqODU/app/kirari-linux-x64/kirari_backend_vulkan.so",
+  "public_module_sha256": "bf4072fd7d61005b0076dcdb933db5c1de586bdc16f3bdeccbd386d942ddc995",
+  "catalogs": {
+    "backend": {
+      "entries": {
+        "net_avg_pool": {
+          "origin": "public ELF .rodata",
+          "public_vaddr": 2125376,
+          "public_file_offset": 2125376,
+          "bytes": 5524,
+          "sha256": "3a86d3183d55477a649b3309b8cdc10f0db3d125133a10076f3a8cad0a0d7e0a",
+          "fnv64": "77d4189e04a4803a",
+          "spirv_val": true
+        },
+        "net_binary": {
+          "origin": "public ELF .rodata",
+          "public_vaddr": 2119104,
+          "public_file_offset": 2119104,
+          "bytes": 6272,
+          "sha256": "54bbe300cf2007c6dbc748ee75c47e256a4dc7df880f38e21fc74b9c1433b5dd",
+          "fnv64": "e0317eba7a29bcac",
+          "spirv_val": true
+        },
+        "net_conv": {
+          "origin": "public ELF .rodata",
+          "public_vaddr": 2101888,
+          "public_file_offset": 2101888,
+          "bytes": 17192,
+          "sha256": "1d64c7b24a88781d46c3673b4b2fa634364265dc75016c9acada5ef893a8673b",
+          "fnv64": "8c5d1fc79fd9f935",
+          "spirv_val": true
+        },
+        "net_conv_reduce": {
+          "origin": "public ELF .rodata",
+          "public_vaddr": 2091232,
+          "public_file_offset": 2091232,
+          "bytes": 10652,
+          "sha256": "d762b641b53867860a303833e01313628b003fad5c9492eed6c2047d54672251",
+          "fnv64": "044cc92eb0aabee8",
+          "spirv_val": true
+        },
+        "net_conv_transpose": {
+          "origin": "public ELF .rodata",
+          "public_vaddr": 2084896,
+          "public_file_offset": 2084896,
+          "bytes": 6316,
+          "sha256": "3e638535f0f1da4b90dd29bd2aaee6aa24a1725941bcdad838fc8378caf451ef",
+          "fnv64": "6873db47b086a3b6",
+          "spirv_val": true
+        },
+        "net_copy": {
+          "origin": "public ELF .rodata",
+          "public_vaddr": 2080192,
+          "public_file_offset": 2080192,
+          "bytes": 4680,
+          "sha256": "f1dfb547fd8a036060ff6891ed463530722fc5ead2b496cd48faa9a51533abd5",
+          "fnv64": "67e8f474a2755048",
+          "spirv_val": false
+        },
+        "net_depth_space": {
+          "origin": "public ELF .rodata",
+          "public_vaddr": 2074816,
+          "public_file_offset": 2074816,
+          "bytes": 5364,
+          "sha256": "fc63fcdd0663782f2eba1b2fa5972faed7967df847dfa2742c817f8fc32569e5",
+          "fnv64": "e4fd5d8e23315476",
+          "spirv_val": true
+        },
+        "net_grid_sample": {
+          "origin": "public ELF .rodata",
+          "public_vaddr": 2061120,
+          "public_file_offset": 2061120,
+          "bytes": 13668,
+          "sha256": "845b635c649356823cdea4beb446471d23ed9a56d5017e29195d25afe7acf6d6",
+          "fnv64": "325d847fb40d9ff5",
+          "spirv_val": true
+        },
+        "net_pad": {
+          "origin": "public ELF .rodata",
+          "public_vaddr": 2055488,
+          "public_file_offset": 2055488,
+          "bytes": 5612,
+          "sha256": "3b1d1cb1e08710f0f2e4bf5f964654d82ad3306820bd7435e9863e63d593543e",
+          "fnv64": "da9db04bded236b4",
+          "spirv_val": false
+        },
+        "net_reduce_mean": {
+          "origin": "public ELF .rodata",
+          "public_vaddr": 2050208,
+          "public_file_offset": 2050208,
+          "bytes": 5252,
+          "sha256": "d4005b9741a545ec83e1d6781dbcf8cfddff37c74f522cf0891376ca96ff32cb",
+          "fnv64": "51341ac8a9846346",
+          "spirv_val": true
+        },
+        "net_resize": {
+          "origin": "public ELF .rodata",
+          "public_vaddr": 2039776,
+          "public_file_offset": 2039776,
+          "bytes": 10408,
+          "sha256": "c5e215f641105b8161910c114de9c1316b523cddf509b4e40602f8a41fe188ff",
+          "fnv64": "c4fe2694df16c417",
+          "spirv_val": true
+        },
+        "net_unary": {
+          "origin": "public ELF .rodata",
+          "public_vaddr": 2033088,
+          "public_file_offset": 2033088,
+          "bytes": 6684,
+          "sha256": "5afd08f5858b2922b9f6df0e1e8140f47e2001edae994ac997aee05035860457",
+          "fnv64": "14e9cac9c1f5dd83",
+          "spirv_val": true
+        },
+        "ring_load": {
+          "origin": "public ELF .rodata",
+          "public_vaddr": 2031392,
+          "public_file_offset": 2031392,
+          "bytes": 1672,
+          "sha256": "2f4adeb242b465e0410729434e7294129a76bb7553894422495e26a4120eced4",
+          "fnv64": "ea5eeb2ac2c67469",
+          "spirv_val": true
+        },
+        "ring_store": {
+          "origin": "public ELF .rodata",
+          "public_vaddr": 2028832,
+          "public_file_offset": 2028832,
+          "bytes": 2556,
+          "sha256": "fc051727562b294d7dd704a8cf13fc28ec688e39ea7df809909e0611c9313a5e",
+          "fnv64": "2368393d0087442b",
+          "spirv_val": true
+        },
+        "net_conv_coopmat_fp8_f16": {
+          "origin": "local extra FP8 not used by stock FP16",
+          "public_vaddr": null,
+          "public_file_offset": null,
+          "bytes": 50040,
+          "sha256": "b8893d7fede4c5473f9658d091e2c263a30ca200118dfefee717efd1e4f8b074",
+          "fnv64": "0676e6782cd6e90b",
+          "spirv_val": true
+        },
+        "net_conv_f16p": {
+          "origin": "public ELF .rodata",
+          "public_vaddr": 1996352,
+          "public_file_offset": 1996352,
+          "bytes": 32452,
+          "sha256": "c51b576f397c7f4d016fe66ff0c82f4f700f42533181be48772114212bb48a91",
+          "fnv64": "155d8b9744421908",
+          "spirv_val": true
+        },
+        "net_conv_coopmat_f16": {
+          "origin": "public ELF .rodata",
+          "public_vaddr": 1949856,
+          "public_file_offset": 1949856,
+          "bytes": 46472,
+          "sha256": "7482c0095fdff7aac9ad43800bd8ff4b63a665681112414dd71819704c3522b6",
+          "fnv64": "8c8cf3192d2515b2",
+          "spirv_val": true
+        },
+        "net_conv_coopmat_acc16": {
+          "origin": "public ELF .rodata",
+          "public_vaddr": 1909472,
+          "public_file_offset": 1909472,
+          "bytes": 40356,
+          "sha256": "09a2bf4698f57bec172d4e0262c05823b39a329b5f5248927eeaee5cbb1c0ba8",
+          "fnv64": "07c0eea6aa294f65",
+          "spirv_val": true
+        },
+        "net_conv_coopmat_m8_f16": {
+          "origin": "public ELF .rodata",
+          "public_vaddr": 1876544,
+          "public_file_offset": 1876544,
+          "bytes": 32904,
+          "sha256": "c91c83c1f5db06e7f6cd3ad33e604e7a0f4fa4ed0b833f77777f847d74029b83",
+          "fnv64": "8541a47d6d71e0a3",
+          "spirv_val": true
+        },
+        "net_conv_coopmat_int8_f16": {
+          "origin": "public ELF .rodata",
+          "public_vaddr": 1837920,
+          "public_file_offset": 1837920,
+          "bytes": 38612,
+          "sha256": "d2cb73e727090ace7740ae7e5ba764f0dd824fa926f898ca6e2b4584f0b13985",
+          "fnv64": "d6227442138b36c5",
+          "spirv_val": true
+        },
+        "net_conv_wino_f16": {
+          "origin": "public ELF .rodata",
+          "public_vaddr": 1816448,
+          "public_file_offset": 1816448,
+          "bytes": 21444,
+          "sha256": "6b4024a0e6b7f5fbde8de9500e9b500d51c2333d05efe43914b618bba646e907",
+          "fnv64": "e11469ce6e34bdab",
+          "spirv_val": true
+        },
+        "net_conv_wino_f16p": {
+          "origin": "public ELF .rodata",
+          "public_vaddr": 1793920,
+          "public_file_offset": 1793920,
+          "bytes": 22504,
+          "sha256": "578609fd77c5b4cd9e2a5180fb5dc7b21af0e966eb320d1b3e4c461cc8e1e751",
+          "fnv64": "3eaf51825a69dbb2",
+          "spirv_val": true
+        },
+        "net_avg_pool_f16": {
+          "origin": "public ELF .rodata",
+          "public_vaddr": 1786112,
+          "public_file_offset": 1786112,
+          "bytes": 7788,
+          "sha256": "1b6755d1e546104428338c084b4481f0e69d3277c05b9ae443e90c7a527270da",
+          "fnv64": "acdae6c2c4a8d3c9",
+          "spirv_val": true
+        },
+        "net_binary_f16": {
+          "origin": "public ELF .rodata",
+          "public_vaddr": 1775744,
+          "public_file_offset": 1775744,
+          "bytes": 10344,
+          "sha256": "6e5b0a482f6aa0ff58d3a09cefd9d1905c125cf270de5b0efad5cba197396bea",
+          "fnv64": "3ba16e9f8d4ef76e",
+          "spirv_val": true
+        },
+        "net_conv_f16": {
+          "origin": "public ELF .rodata",
+          "public_vaddr": 1744960,
+          "public_file_offset": 1744960,
+          "bytes": 30784,
+          "sha256": "b3ff9f8b06f0e7e4bc9acacbe4b4c947b97a3107970dfce55edef6ea32974c4e",
+          "fnv64": "a8d81ad2aa5a791f",
+          "spirv_val": true
+        },
+        "net_conv_reduce_f16": {
+          "origin": "public ELF .rodata",
+          "public_vaddr": 1730304,
+          "public_file_offset": 1730304,
+          "bytes": 14652,
+          "sha256": "64e4e032a761dd4f7a65b2ecc4fc5da6cdec46aca01f3fb8baa28d6ad302e4cb",
+          "fnv64": "18f3ad66e98c1f0c",
+          "spirv_val": true
+        },
+        "net_conv_transpose_f16": {
+          "origin": "public ELF .rodata",
+          "public_vaddr": 1722144,
+          "public_file_offset": 1722144,
+          "bytes": 8148,
+          "sha256": "2eaf4b7caecbc60106c8c6c6963e5aaf8ee848af10155a1b97cfa1814f5d49ee",
+          "fnv64": "b5b08137ea785690",
+          "spirv_val": true
+        },
+        "net_copy_f16": {
+          "origin": "public ELF .rodata",
+          "public_vaddr": 1715232,
+          "public_file_offset": 1715232,
+          "bytes": 6900,
+          "sha256": "87544cf5e3bed23eb27abecdaafe08356320d93edad565960f43139ac9fe7331",
+          "fnv64": "2780972aafc0d5db",
+          "spirv_val": false
+        },
+        "net_depth_space_f16": {
+          "origin": "public ELF .rodata",
+          "public_vaddr": 1708128,
+          "public_file_offset": 1708128,
+          "bytes": 7080,
+          "sha256": "9e78a4f6a888c2a07d607f78064dda67adecd83e71f2d998e8473b3bbc23b6ce",
+          "fnv64": "cb362535b8e44304",
+          "spirv_val": true
+        },
+        "net_grid_sample_f16": {
+          "origin": "public ELF .rodata",
+          "public_vaddr": 1688736,
+          "public_file_offset": 1688736,
+          "bytes": 19376,
+          "sha256": "ab54c12789a494c2c6c41db1f91e65fa75e9754e1c90b1321ef928fd93cea061",
+          "fnv64": "ec6d7228f12683ca",
+          "spirv_val": true
+        },
+        "net_pad_f16": {
+          "origin": "public ELF .rodata",
+          "public_vaddr": 1680800,
+          "public_file_offset": 1680800,
+          "bytes": 7924,
+          "sha256": "ee597cf2d8fb85107dfe3189a1f92d86a4c6cff8dda9039f9b478d20fed438c4",
+          "fnv64": "e078efa0f49229a9",
+          "spirv_val": false
+        },
+        "net_reduce_mean_f16": {
+          "origin": "public ELF .rodata",
+          "public_vaddr": 1673312,
+          "public_file_offset": 1673312,
+          "bytes": 7472,
+          "sha256": "95ea12644de6a0a1304142a087f6fad4368feef54fbc26529c194e95224e8e57",
+          "fnv64": "4ea75a1b8802d53a",
+          "spirv_val": true
+        },
+        "net_resize_f16": {
+          "origin": "public ELF .rodata",
+          "public_vaddr": 1655840,
+          "public_file_offset": 1655840,
+          "bytes": 17452,
+          "sha256": "5117867df5e43caf8997719696740dd63bffb39f65b3036c22211968f8d9b152",
+          "fnv64": "5fa44c9e18af8fca",
+          "spirv_val": true
+        },
+        "net_unary_f16": {
+          "origin": "public ELF .rodata",
+          "public_vaddr": 1648224,
+          "public_file_offset": 1648224,
+          "bytes": 7600,
+          "sha256": "ed38454afa4e6ce975d5d8031190ba097f0ee99620c6f5ce49ca0b15e63dce7b",
+          "fnv64": "39191d36a9cad435",
+          "spirv_val": true
+        },
+        "ring_load_f16": {
+          "origin": "public ELF .rodata",
+          "public_vaddr": 1645280,
+          "public_file_offset": 1645280,
+          "bytes": 2920,
+          "sha256": "45f2abbb33534ce8b90a89b05cc4b1ef928f48ee65cae2a61e2f4833ffb13620",
+          "fnv64": "e46a8b281886cde1",
+          "spirv_val": true
+        },
+        "ring_store_f16": {
+          "origin": "public ELF .rodata",
+          "public_vaddr": 1641888,
+          "public_file_offset": 1641888,
+          "bytes": 3368,
+          "sha256": "20457a47cb9f0a4baccb01e8382bbdb112a819834ef1cd92bb91a6ee3bc7adee",
+          "fnv64": "5cde8de1e8ce83e4",
+          "spirv_val": true
+        }
+      },
+      "public_count": 35,
+      "template_sha256": "0b401cdf6045f1c9e38f499758e510511d894d1234df110fcea9df97ee5e675b",
+      "names_count": 36
+    },
+    "compute": {
+      "entries": {
+        "deband": {
+          "origin": "public ELF .rodata",
+          "public_vaddr": 2640224,
+          "public_file_offset": 2640224,
+          "bytes": 4328,
+          "sha256": "3dfaa216a44fabfadcf411410ae970b12c231d664bdbbaffdd4a64e8cd9e21f5",
+          "fnv64": "13ace5a6e047fd75",
+          "spirv_val": true
+        },
+        "drba_fused_finish": {
+          "origin": "public ELF .rodata",
+          "public_vaddr": 2631104,
+          "public_file_offset": 2631104,
+          "bytes": 9108,
+          "sha256": "d5839f97bdfa1c8bd6104dbebc53ba28cfa17bb92c684ff08b06d67798284e29",
+          "fnv64": "c8fd27ca9d52e881",
+          "spirv_val": true
+        },
+        "drba_fused_glue": {
+          "origin": "public ELF .rodata",
+          "public_vaddr": 2621856,
+          "public_file_offset": 2621856,
+          "bytes": 9220,
+          "sha256": "af0027d28c0c1193b850c36b3b066443b1e0c7be27330f02404980bb1ae08eca",
+          "fnv64": "44523687687cbacd",
+          "spirv_val": true
+        },
+        "drba_fused_post": {
+          "origin": "public ELF .rodata",
+          "public_vaddr": 2619040,
+          "public_file_offset": 2619040,
+          "bytes": 2808,
+          "sha256": "c4280ac551eec14dfffb4b5df3df7e4a51105f71d321bc40d6c55e176c1de4e3",
+          "fnv64": "c5634add65efb905",
+          "spirv_val": true
+        },
+        "drba_fused_pre": {
+          "origin": "public ELF .rodata",
+          "public_vaddr": 2611968,
+          "public_file_offset": 2611968,
+          "bytes": 7060,
+          "sha256": "3deecda3f8cca3ab975aae8b912f46e86b19542dfa8ec94d7c0147bb514d97b3",
+          "fnv64": "0ca53bd724909ac9",
+          "spirv_val": true
+        },
+        "flow_max": {
+          "origin": "public ELF .rodata",
+          "public_vaddr": 2609056,
+          "public_file_offset": 2609056,
+          "bytes": 2888,
+          "sha256": "8ea7eecb4f197c0aa5ebbef9f8949ad6e1c08fc6ad5cd539ee6cee9e156f2ed1",
+          "fnv64": "e167f3f4105fce34",
+          "spirv_val": true
+        },
+        "frame_stats": {
+          "origin": "public ELF .rodata",
+          "public_vaddr": 2584896,
+          "public_file_offset": 2584896,
+          "bytes": 24148,
+          "sha256": "8787f622b54aa7d63323e003c37c14a896cb3e226e1ec62f550939942593f6d8",
+          "fnv64": "c0cf3472b21472c5",
+          "spirv_val": true
+        },
+        "ingest_combine": {
+          "origin": "public ELF .rodata",
+          "public_vaddr": 2579072,
+          "public_file_offset": 2579072,
+          "bytes": 5804,
+          "sha256": "68750d3e2d640df2accd19409c8e5a01c46cd81925d04e66ffa27fb079064a5c",
+          "fnv64": "bebcfa99ff73324b",
+          "spirv_val": true
+        },
+        "ingest_combine_planes": {
+          "origin": "public ELF .rodata",
+          "public_vaddr": 2573056,
+          "public_file_offset": 2573056,
+          "bytes": 6012,
+          "sha256": "db8d2995c6634eb2fee985d40f4d0576864a31a80fed30f08bf1acde368c3857",
+          "fnv64": "82e28e1126e298c9",
+          "spirv_val": true
+        },
+        "output_matrix": {
+          "origin": "public ELF .rodata",
+          "public_vaddr": 2563648,
+          "public_file_offset": 2563648,
+          "bytes": 9384,
+          "sha256": "514633fad057973a8a68c8a8553902a096987c4a2552e789582bc13545ae8c9d",
+          "fnv64": "7d641335e6a8fac5",
+          "spirv_val": true
+        },
+        "resample_h": {
+          "origin": "public ELF .rodata",
+          "public_vaddr": 2560576,
+          "public_file_offset": 2560576,
+          "bytes": 3044,
+          "sha256": "5d0bf562d8d6371ff1eb172eb4bc1ea1a9f79eb5175ec16e7abf7b5e25a33fa6",
+          "fnv64": "7a52f7c2545a68bd",
+          "spirv_val": true
+        },
+        "resample_v": {
+          "origin": "public ELF .rodata",
+          "public_vaddr": 2557472,
+          "public_file_offset": 2557472,
+          "bytes": 3084,
+          "sha256": "45c8fabf107532e2b0baf7b88068ce97d3f603c2119e354935b4f1c6809aaf91",
+          "fnv64": "6dcd9faf7f289866",
+          "spirv_val": true
+        },
+        "rgb_pair_diff": {
+          "origin": "public ELF .rodata",
+          "public_vaddr": 2553600,
+          "public_file_offset": 2553600,
+          "bytes": 3860,
+          "sha256": "721e84f1fead4fa33732afbeb256407b3109ca884937ae693451d5ccc7f24b29",
+          "fnv64": "b787474602118a88",
+          "spirv_val": true
+        },
+        "rgb_window": {
+          "origin": "public ELF .rodata",
+          "public_vaddr": 2551040,
+          "public_file_offset": 2551040,
+          "bytes": 2532,
+          "sha256": "47d42bf4a153e522303981659c853d8227fab532f8f1762227ead012348ab86e",
+          "fnv64": "282ff090ce560891",
+          "spirv_val": true
+        },
+        "rgba16_store": {
+          "origin": "public ELF .rodata",
+          "public_vaddr": 2548576,
+          "public_file_offset": 2548576,
+          "bytes": 2448,
+          "sha256": "476c6646c280e4dc31b937721dbaa56fde990681c970f77341aef0cd2b5346f2",
+          "fnv64": "3bb3ffe1c3a616c9",
+          "spirv_val": true
+        },
+        "rife_constants": {
+          "origin": "public ELF .rodata",
+          "public_vaddr": 2546048,
+          "public_file_offset": 2546048,
+          "bytes": 2520,
+          "sha256": "91098c4dc32790872c46b109d5a9b92896b1444d9e0c552dea8ca33c173e19d3",
+          "fnv64": "783aff0d434d6de9",
+          "spirv_val": true
+        },
+        "rife_fused_entry": {
+          "origin": "public ELF .rodata",
+          "public_vaddr": 2541600,
+          "public_file_offset": 2541600,
+          "bytes": 4444,
+          "sha256": "b9daee4491dce88f06d9d78ae1ab07b4a71bc1f72fb9ba0c3441895259525acc",
+          "fnv64": "9b1751fe1aa5d850",
+          "spirv_val": true
+        },
+        "rife_fused_finish": {
+          "origin": "public ELF .rodata",
+          "public_vaddr": 2532512,
+          "public_file_offset": 2532512,
+          "bytes": 9076,
+          "sha256": "0010ae6094bdf90423b281527f751a113ebe0d3f00a2f286739c28cf33afe4cc",
+          "fnv64": "135b18a6ec07cd32",
+          "spirv_val": true
+        },
+        "rife_fused_glue": {
+          "origin": "public ELF .rodata",
+          "public_vaddr": 2513984,
+          "public_file_offset": 2513984,
+          "bytes": 18528,
+          "sha256": "5c68737afe5ddf9fdc81437d783f1b1d153927c0305506f87ecef92a2df7b90b",
+          "fnv64": "972a5ae466047dab",
+          "spirv_val": true
+        },
+        "rife_frames": {
+          "origin": "public ELF .rodata",
+          "public_vaddr": 2510656,
+          "public_file_offset": 2510656,
+          "bytes": 3328,
+          "sha256": "b3ab29bce78ffd92a436ee2587319ec75267b323a21bccd04ea6c7efa92a87e1",
+          "fnv64": "d949b217b4e291d6",
+          "spirv_val": true
+        },
+        "tensor_peak": {
+          "origin": "public ELF .rodata",
+          "public_vaddr": 2508000,
+          "public_file_offset": 2508000,
+          "bytes": 2648,
+          "sha256": "28cc43f6064cb270cdb3a9f01867a0ced4165d19ef24d1580d40253acaa95ae6",
+          "fnv64": "723e9febfc8f3618",
+          "spirv_val": true
+        },
+        "transfer": {
+          "origin": "public ELF .rodata",
+          "public_vaddr": 2493312,
+          "public_file_offset": 2493312,
+          "bytes": 14676,
+          "sha256": "a1ef65d87ff279788347600cbd43f145de3fe192f01802f61e2730cb58e96d2d",
+          "fnv64": "8dcb9e870478dda7",
+          "spirv_val": true
+        },
+        "pan_global": {
+          "origin": "public ELF .rodata",
+          "public_vaddr": 2483712,
+          "public_file_offset": 2483712,
+          "bytes": 9576,
+          "sha256": "fbf2e26995f00dcfec11534e1585e793d932debe80785c64135b33bfcd32a781",
+          "fnv64": "a966369bc42663a4",
+          "spirv_val": true
+        },
+        "warp_blend": {
+          "origin": "public ELF .rodata",
+          "public_vaddr": 2448256,
+          "public_file_offset": 2448256,
+          "bytes": 35428,
+          "sha256": "af95b6d59d4906d1cc69346e6d90aa58fe054e8aa92caaf81e5de29b34745f15",
+          "fnv64": "00e9eb0a6e50c04e",
+          "spirv_val": true
+        },
+        "warp_blend_ring": {
+          "origin": "public ELF .rodata",
+          "public_vaddr": 2412448,
+          "public_file_offset": 2412448,
+          "bytes": 35788,
+          "sha256": "83755a4570921426dbfd9e6ab9fa8d5a1405cd0e95a50121f98640320d686413",
+          "fnv64": "40ffacadc6005038",
+          "spirv_val": true
+        },
+        "block_diff": {
+          "origin": "public ELF .rodata",
+          "public_vaddr": 2407968,
+          "public_file_offset": 2407968,
+          "bytes": 4464,
+          "sha256": "430661239eae3b40f391d98423f28b68aca7a10fba7e32f306749c8df1e23afc",
+          "fnv64": "7ac77341657e87a7",
+          "spirv_val": true
+        },
+        "block_diff_planes": {
+          "origin": "public ELF .rodata",
+          "public_vaddr": 2403872,
+          "public_file_offset": 2403872,
+          "bytes": 4084,
+          "sha256": "3df4f9aee40a1fec5f7439321fef9bd7298b1558376177c129405361c3b09964",
+          "fnv64": "d1bf1f785b502fda",
+          "spirv_val": true
+        },
+        "ingest_chroma_h": {
+          "origin": "public ELF .rodata",
+          "public_vaddr": 2399328,
+          "public_file_offset": 2399328,
+          "bytes": 4532,
+          "sha256": "ca6e0c206199c1d077eb14ace64f8c49b96f5ec76f56a30732f931b28f49246b",
+          "fnv64": "0358def5216911a7",
+          "spirv_val": true
+        },
+        "ingest_chroma_h_planes": {
+          "origin": "public ELF .rodata",
+          "public_vaddr": 2394976,
+          "public_file_offset": 2394976,
+          "bytes": 4336,
+          "sha256": "d5f6655bf1c098f4c093fa0ac723276b7e3d96915b6feaf25ce53a05dc519b4f",
+          "fnv64": "c67aea98010cd444",
+          "spirv_val": true
+        },
+        "output_chroma_v": {
+          "origin": "public ELF .rodata",
+          "public_vaddr": 2386496,
+          "public_file_offset": 2386496,
+          "bytes": 8456,
+          "sha256": "9f744d231f6008399d7ddfb77a616b46c75b623125b665f7ef1c2e4fdcd91134",
+          "fnv64": "b6b990cfe91b6771",
+          "spirv_val": true
+        },
+        "scene_diff": {
+          "origin": "public ELF .rodata",
+          "public_vaddr": 2382560,
+          "public_file_offset": 2382560,
+          "bytes": 3936,
+          "sha256": "79642649f815ac8ed407851714a043d8570c06987b5fc490a4b6a75d2811d929",
+          "fnv64": "fa8c37ad6357fe3a",
+          "spirv_val": true
+        },
+        "scene_diff_planes": {
+          "origin": "public ELF .rodata",
+          "public_vaddr": 2379040,
+          "public_file_offset": 2379040,
+          "bytes": 3512,
+          "sha256": "b71663089c1ca70a40b4617ff14856070e0a724c5b1d0f125a29af3424ec0b06",
+          "fnv64": "2c93fbfd2ee46f41",
+          "spirv_val": true
+        },
+        "tfix_vk_pool": {
+          "origin": "private TFix glue",
+          "public_vaddr": null,
+          "public_file_offset": null,
+          "bytes": 4076,
+          "sha256": "f4e5b8c6f48e25814eff436a4533a3a7871e59a92cc5245607f6e6a322205881",
+          "fnv64": "84e16415cb9514ff",
+          "spirv_val": true
+        },
+        "tfix_vk_pyramid": {
+          "origin": "private TFix glue",
+          "public_vaddr": null,
+          "public_file_offset": null,
+          "bytes": 21960,
+          "sha256": "782c95f36a76165d0dfe529392d4ed7e9b11dcc562bdbf47e283aad18bbfa088",
+          "fnv64": "94230e8a250d3155",
+          "spirv_val": true
+        },
+        "tfix_vk_first": {
+          "origin": "private TFix glue",
+          "public_vaddr": null,
+          "public_file_offset": null,
+          "bytes": 9440,
+          "sha256": "d1e8f397f84674db1971aa97664ecb74d29391fd2cd36ce7ee75cbbe7e66360a",
+          "fnv64": "2020551a179a0d7f",
+          "spirv_val": true
+        },
+        "tfix_vk_glue": {
+          "origin": "private TFix glue",
+          "public_vaddr": null,
+          "public_file_offset": null,
+          "bytes": 51432,
+          "sha256": "1d1825851e19a69fd1bab3cc0874a3c6014ea76ca84657704b553b725963c5f9",
+          "fnv64": "83d9e2b113eaf99d",
+          "spirv_val": true
+        },
+        "tfix_vk_conf_full": {
+          "origin": "private TFix glue",
+          "public_vaddr": null,
+          "public_file_offset": null,
+          "bytes": 99664,
+          "sha256": "f5a2ff4b9de383ee8751d8d45458b80b33c78217c455018a0452277b4bc77f78",
+          "fnv64": "4574f0a9d2791978",
+          "spirv_val": true
+        },
+        "tfix_vk_conf": {
+          "origin": "private TFix glue",
+          "public_vaddr": null,
+          "public_file_offset": null,
+          "bytes": 54564,
+          "sha256": "8fafd2f6f4e1db61f649923ce440eed409811137626998685fc4751bb105d765",
+          "fnv64": "b6fd9def578de32e",
+          "spirv_val": true
+        },
+        "tfix_vk_blend": {
+          "origin": "private TFix glue",
+          "public_vaddr": null,
+          "public_file_offset": null,
+          "bytes": 60628,
+          "sha256": "28152d4006adc22ef10bd048dd479a876d58ddceae2c9775adb2e27e4fd23856",
+          "fnv64": "e2c8fdcc8568106f",
+          "spirv_val": true
+        },
+        "tfix_vk_half_out": {
+          "origin": "private TFix glue",
+          "public_vaddr": null,
+          "public_file_offset": null,
+          "bytes": 8416,
+          "sha256": "6c4b95c83ecc88dec723e78b0558480fdbe43a5d4fe4acaa5c8c56df85d2849f",
+          "fnv64": "1f5ce635b6f259f8",
+          "spirv_val": true
+        },
+        "tfix_vk_flow": {
+          "origin": "private TFix glue",
+          "public_vaddr": null,
+          "public_file_offset": null,
+          "bytes": 48912,
+          "sha256": "21b17a7fa1045f1c8a7beb9d762850895f70d9a324e108d0e5ca406d65c186f3",
+          "fnv64": "abe74949ec3582bc",
+          "spirv_val": true
+        },
+        "yuv_window": {
+          "origin": "public ELF .rodata",
+          "public_vaddr": 2374368,
+          "public_file_offset": 2374368,
+          "bytes": 4672,
+          "sha256": "1b507c677b3e216b47b2297577cb53b3490eb8caf110bc6d2fa90b4895d303af",
+          "fnv64": "0c0e66e20d0678a5",
+          "spirv_val": true
+        },
+        "yuv_window_planes": {
+          "origin": "public ELF .rodata",
+          "public_vaddr": 2369216,
+          "public_file_offset": 2369216,
+          "bytes": 5128,
+          "sha256": "2e940077f9c6ec091d7da3eee067d7eedffbbfb6be216b36e9f52ebf5588dbb4",
+          "fnv64": "da1c5bbf57a777c8",
+          "spirv_val": true
+        },
+        "deband_f16": {
+          "origin": "public ELF .rodata",
+          "public_vaddr": 2364768,
+          "public_file_offset": 2364768,
+          "bytes": 4444,
+          "sha256": "39905740fbd70902da6cec6ea7ef921ff543dc4e99d94217b323f9b9e3f95821",
+          "fnv64": "f6e4917e70066947",
+          "spirv_val": true
+        },
+        "drba_fused_finish_f16": {
+          "origin": "public ELF .rodata",
+          "public_vaddr": 2355360,
+          "public_file_offset": 2355360,
+          "bytes": 9384,
+          "sha256": "efb90d72858691fa69148cca018519a6e89e284b75f0daa9a3358be0aa01037a",
+          "fnv64": "5b2ea392415296a6",
+          "spirv_val": true
+        },
+        "drba_fused_glue_f16": {
+          "origin": "public ELF .rodata",
+          "public_vaddr": 2345760,
+          "public_file_offset": 2345760,
+          "bytes": 9576,
+          "sha256": "75c0f2443d63b1c44ad381879ffaa9a562b2b06b9cb1c5c5d30cec08243750c4",
+          "fnv64": "d5c2bb5bb42073bc",
+          "spirv_val": true
+        },
+        "drba_fused_post_f16": {
+          "origin": "public ELF .rodata",
+          "public_vaddr": 2342816,
+          "public_file_offset": 2342816,
+          "bytes": 2924,
+          "sha256": "a71dc87db1ac22c33397a1b12b754af3c0de0eee9fed11c4e963f1fa02368b4f",
+          "fnv64": "d5d711e7f70e276a",
+          "spirv_val": true
+        },
+        "drba_fused_pre_f16": {
+          "origin": "public ELF .rodata",
+          "public_vaddr": 2335424,
+          "public_file_offset": 2335424,
+          "bytes": 7384,
+          "sha256": "ec1d90454ab8947ee586bfa333913f52484eca1a72f421aae994eafc3216f53a",
+          "fnv64": "2cfcf2f2cb82a91d",
+          "spirv_val": true
+        },
+        "flow_max_f16": {
+          "origin": "public ELF .rodata",
+          "public_vaddr": 2332480,
+          "public_file_offset": 2332480,
+          "bytes": 2924,
+          "sha256": "ad6059f8e2d62e8e132e4c32d33446960dbecd0a6d383423de79511f2905cb18",
+          "fnv64": "2a11ac0f01036e06",
+          "spirv_val": true
+        },
+        "frame_stats_f16": {
+          "origin": "public ELF .rodata",
+          "public_vaddr": 2308160,
+          "public_file_offset": 2308160,
+          "bytes": 24312,
+          "sha256": "4efd99f2fbd265a65d252e9af19d73a45fa48a1dcbe2f1d541b9240f1bc31358",
+          "fnv64": "9fce3a839885734b",
+          "spirv_val": true
+        },
+        "ingest_combine_f16": {
+          "origin": "public ELF .rodata",
+          "public_vaddr": 2302272,
+          "public_file_offset": 2302272,
+          "bytes": 5888,
+          "sha256": "19a4d5cead3ce4f3601ac7a5814f9b0b1f5f74b6f5822cfa756fd07fa4ce6020",
+          "fnv64": "491c40572ec1d244",
+          "spirv_val": true
+        },
+        "ingest_combine_planes_f16": {
+          "origin": "public ELF .rodata",
+          "public_vaddr": 2296160,
+          "public_file_offset": 2296160,
+          "bytes": 6096,
+          "sha256": "8c804438137c53fe6a8c5417179e9c2704a394c86f5ee92451a9da266d1dfcde",
+          "fnv64": "2aa237e9703fe0f9",
+          "spirv_val": true
+        },
+        "output_matrix_f16": {
+          "origin": "public ELF .rodata",
+          "public_vaddr": 2286688,
+          "public_file_offset": 2286688,
+          "bytes": 9468,
+          "sha256": "838f9237c80f1ef834785bb8c9e67a8b9526420845075661565aae58ab9fb8c7",
+          "fnv64": "95afa23d7b20f9e2",
+          "spirv_val": true
+        },
+        "resample_h_f16": {
+          "origin": "public ELF .rodata",
+          "public_vaddr": 2283584,
+          "public_file_offset": 2283584,
+          "bytes": 3096,
+          "sha256": "8fc36ce65abc0d9bcbbdde0918ce1fac20ba5cfb65b04194647931c9e8da5f57",
+          "fnv64": "3115670fae1f5b74",
+          "spirv_val": true
+        },
+        "resample_v_f16": {
+          "origin": "public ELF .rodata",
+          "public_vaddr": 2280448,
+          "public_file_offset": 2280448,
+          "bytes": 3136,
+          "sha256": "c2efa36cea9bdb2fd9eb6151b6bbcb33ebddfa5cb959acc2e4caa94000a74860",
+          "fnv64": "01b601f269811d11",
+          "spirv_val": true
+        },
+        "rgb_pair_diff_f16": {
+          "origin": "public ELF .rodata",
+          "public_vaddr": 2276448,
+          "public_file_offset": 2276448,
+          "bytes": 3992,
+          "sha256": "1fe36931e2002df79ed3c7155f3b57006bf9dee7d36025a5dba3eb29f9bd9145",
+          "fnv64": "3870ae1cbabadcc1",
+          "spirv_val": true
+        },
+        "rgb_window_f16": {
+          "origin": "public ELF .rodata",
+          "public_vaddr": 2273856,
+          "public_file_offset": 2273856,
+          "bytes": 2584,
+          "sha256": "b63bfe0b57afebfea946dbb7c192a36e2bfa246954cc8803dc3c4da4b4351396",
+          "fnv64": "1462b7c34bcc10b5",
+          "spirv_val": true
+        },
+        "rgba16_store_f16": {
+          "origin": "public ELF .rodata",
+          "public_vaddr": 2271328,
+          "public_file_offset": 2271328,
+          "bytes": 2516,
+          "sha256": "a34e360d807dbfcbfd0b18978faa626728ec62c8c460abfa712c4b0362439f85",
+          "fnv64": "a786aa0ecbedabd5",
+          "spirv_val": true
+        },
+        "rife_constants_f16": {
+          "origin": "public ELF .rodata",
+          "public_vaddr": 2268672,
+          "public_file_offset": 2268672,
+          "bytes": 2636,
+          "sha256": "54b5a7f364e61c56f0efb4d99aa6a81ed89974ea1879c8d265f684f31990b72f",
+          "fnv64": "282bb7a750937fb8",
+          "spirv_val": true
+        },
+        "rife_fused_entry_f16": {
+          "origin": "public ELF .rodata",
+          "public_vaddr": 2264000,
+          "public_file_offset": 2264000,
+          "bytes": 4672,
+          "sha256": "a01e193eae7ada45d82f098cb4877b1023c3f8decdf1c2c10c99160f5652808d",
+          "fnv64": "4ea5d98cece493f2",
+          "spirv_val": true
+        },
+        "rife_fused_finish_f16": {
+          "origin": "public ELF .rodata",
+          "public_vaddr": 2254720,
+          "public_file_offset": 2254720,
+          "bytes": 9272,
+          "sha256": "0505f0f36bc89ec8ea25d9740d68e77818eb1b3bd322eb363ec53e0c1bdd02cd",
+          "fnv64": "89d279bd967f5217",
+          "spirv_val": true
+        },
+        "rife_fused_glue_f16": {
+          "origin": "public ELF .rodata",
+          "public_vaddr": 2235424,
+          "public_file_offset": 2235424,
+          "bytes": 19284,
+          "sha256": "5e1dce2046ee5da75fd32d2e156c26cd81c80f9e723ea4aa86923e3febc480ea",
+          "fnv64": "8e905e569b64b1a6",
+          "spirv_val": true
+        },
+        "rife_frames_f16": {
+          "origin": "public ELF .rodata",
+          "public_vaddr": 2232032,
+          "public_file_offset": 2232032,
+          "bytes": 3388,
+          "sha256": "8535f5301035de437eabcef11eef9d486128ba1799413affb2774bd30e411a63",
+          "fnv64": "4a78c9596b30b73b",
+          "spirv_val": true
+        },
+        "tensor_peak_f16": {
+          "origin": "public ELF .rodata",
+          "public_vaddr": 2229344,
+          "public_file_offset": 2229344,
+          "bytes": 2684,
+          "sha256": "ce61cd3c733b5c4393f65990d723170ae35c0817c097f299a8b938edd0d94ddb",
+          "fnv64": "848c9a15c94a7977",
+          "spirv_val": true
+        },
+        "transfer_f16": {
+          "origin": "public ELF .rodata",
+          "public_vaddr": 2214528,
+          "public_file_offset": 2214528,
+          "bytes": 14792,
+          "sha256": "db3d746e80d2fbb18e621115d0571ff6a302b0b2157be5bc42f642f9510ade84",
+          "fnv64": "97d120f7092d5fe1",
+          "spirv_val": true
+        },
+        "pan_global_f16": {
+          "origin": "public ELF .rodata",
+          "public_vaddr": 2204480,
+          "public_file_offset": 2204480,
+          "bytes": 10044,
+          "sha256": "fb42960258437ea9645050e98c8d60d994df4010f758e1f28162539d58b74cbd",
+          "fnv64": "1ffbc89fae703bb3",
+          "spirv_val": true
+        },
+        "warp_blend_f16": {
+          "origin": "public ELF .rodata",
+          "public_vaddr": 2168256,
+          "public_file_offset": 2168256,
+          "bytes": 36216,
+          "sha256": "a21056618a2546c8ba0463ee85845e63eede1840a6885c1054747d60b9559737",
+          "fnv64": "a710b48e11c45119",
+          "spirv_val": true
+        },
+        "warp_blend_ring_f16": {
+          "origin": "public ELF .rodata",
+          "public_vaddr": 2131136,
+          "public_file_offset": 2131136,
+          "bytes": 37112,
+          "sha256": "bf4d34d47a1cde7144addfe355ab427b2b98ee7507f8c01c035c6ca20afe38cd",
+          "fnv64": "b338c7ba204b9af8",
+          "spirv_val": true
+        }
+      },
+      "public_count": 59,
+      "template_sha256": "afbe2dd519749f8a1059cab572e857fad36ae6b77c89f1cfa4660ab6f1ea0cf4",
+      "names_count": 68
+    }
+  },
+  "gpu": false,
+  "stock_validation_failures": [
+    {
+      "catalog": "backend",
+      "name": "net_copy",
+      "stderr": "error: line 94: [VUID-StandaloneSpirv-None-10684] Invalid explicit layout decorations on type '186[%_arr_uint_uint_4]', the Function storage class has an explicit layout from the ArrayStride decoration\n  %238 = OpVariable %_ptr_Function__arr_uint_uint_4 Function\n\n",
+      "returncode": 1
+    },
+    {
+      "catalog": "backend",
+      "name": "net_pad",
+      "stderr": "error: line 93: [VUID-StandaloneSpirv-None-10684] Invalid explicit layout decorations on type '246[%_arr_int_uint_4]', the Function storage class has an explicit layout from the ArrayStride decoration\n  %294 = OpVariable %_ptr_Function__arr_int_uint_4 Function\n\n",
+      "returncode": 1
+    },
+    {
+      "catalog": "backend",
+      "name": "net_copy_f16",
+      "stderr": "error: line 126: [VUID-StandaloneSpirv-None-10684] Invalid explicit layout decorations on type '208[%_arr_uint_uint_4]', the Function storage class has an explicit layout from the ArrayStride decoration\n  %260 = OpVariable %_ptr_Function__arr_uint_uint_4 Function\n\n",
+      "returncode": 1
+    },
+    {
+      "catalog": "backend",
+      "name": "net_pad_f16",
+      "stderr": "error: line 125: [VUID-StandaloneSpirv-None-10684] Invalid explicit layout decorations on type '268[%_arr_int_uint_4]', the Function storage class has an explicit layout from the ArrayStride decoration\n  %315 = OpVariable %_ptr_Function__arr_int_uint_4 Function\n\n",
+      "returncode": 1
+    }
+  ],
+  "all_spirv_val": false,
+  "audit_only": true
+}

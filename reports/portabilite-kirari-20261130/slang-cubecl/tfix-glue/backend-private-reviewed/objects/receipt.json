@@ -1,0 +1,65 @@
+[
+  {
+    "file": "gpu/vulkan/backend/tfix_fused_engine.cpp",
+    "source_sha256": "c61bf3e161bf20abd56e79546d8e431179b801d83608841922398e742d2ed76d",
+    "returncode": 0,
+    "log": "tfix_fused_engine.log",
+    "object": "tfix_fused_engine.o",
+    "object_sha256": "a30c1854db9d7e28afcae8848d4e9962b22c83c06d5ddeb596207eb98967e691",
+    "bytes": 72528
+  },
+  {
+    "file": "gpu/vulkan/backend/vulkan_tfix_fused.cpp",
+    "source_sha256": "b08a79d8b9cab20663710c5f0fc097de330f55faa7f752514f3cae28e6741324",
+    "returncode": 0,
+    "log": "vulkan_tfix_fused.log",
+    "object": "vulkan_tfix_fused.o",
+    "object_sha256": "72e6350b02f07c1dab834f01bcc3f0cae6a7d49fbdedbb8c9427ca2ebd01470e",
+    "bytes": 152080
+  },
+  {
+    "file": "gpu/vulkan/backend/vulkan_backend.cpp",
+    "source_sha256": "e38261d3afbe580eb87c36f08eb50a641e5dbf3605a1ec1a1ebb63d5b80a5baa",
+    "returncode": 0,
+    "log": "vulkan_backend.log",
+    "object": "vulkan_backend.o",
+    "object_sha256": "e804181449f15ce0a08c20bf887fb3454fb1accb7ab2cc914030137c8ea09736",
+    "bytes": 445640
+  },
+  {
+    "file": "app/play/chain_temporal.cpp",
+    "source_sha256": "942b280a7168f27a884164fe257448d4815f0f9321c6d9a7a95f9bc370b8f1ed",
+    "returncode": 0,
+    "log": "chain_temporal.log",
+    "object": "chain_temporal.o",
+    "object_sha256": "80b94b53a5a9285800b3538cd4bf5c2565cfa5af02a1872d020a2c8495ae52a1",
+    "bytes": 280600
+  },
+  {
+    "file": "app/play/upscale_temporal.cpp",
+    "source_sha256": "8045768323cfa76f8b6dd73606d512ee02fe4e95c5eee7eb1328a7f549029409",
+    "returncode": 0,
+    "log": "upscale_temporal.log",
+    "object": "upscale_temporal.o",
+    "object_sha256": "593f370894ec2e8a44932eb18d3c3e9916a879c83305260fd51a7428994295bc",
+    "bytes": 251736
+  },
+  {
+    "file": "app/play/player_run.cpp",
+    "source_sha256": "74326a19f410ce986f0f0b2165a1f3cc83904c65e2656901ea2796e30b819b3a",
+    "returncode": 0,
+    "log": "player_run.log",
+    "object": "player_run.o",
+    "object_sha256": "8573d1046d4e99db7ef3013f8a533d6773fe786a3369254dfa25040db6a27f63",
+    "bytes": 838512
+  },
+  {
+    "file": "app/play/stage_fallback.cpp",
+    "source_sha256": "a5ffc49b95de456671f618b95a9d49b88c7b4a10db3db4d0e8852f29b5eaf33f",
+    "returncode": 0,
+    "log": "stage_fallback.log",
+    "object": "stage_fallback.o",
+    "object_sha256": "5168e022307f39743f290e0912ffe44d10168edc0fde96f2011fa57e2d22415b",
+    "bytes": 308216
+  }
+]

@@ -268,6 +268,15 @@ std::expected<std::vector<std::string>, Refusal> GmfssFusedEngine::try_native(
     const prepare::GmfssGrid& grid, const std::shared_ptr<SharedActivations>& shared, double min_db,
     const std::array<RifeNativePiece, 4>* ifnet) {
   gmfss_trial::Scratch scratch;
+  gmfss_trial::TrtTrialGuard finish(scratch, *full_, *ifnet_);
+  auto outcome = try_native_on(scratch, grid, shared, min_db, ifnet);
+  return gmfss_trial::finish_outcome(std::move(outcome), finish.finish());
+}
+
+std::expected<std::vector<std::string>, Refusal> GmfssFusedEngine::try_native_on(
+    gmfss_trial::Scratch& scratch, const prepare::GmfssGrid& grid,
+    const std::shared_ptr<SharedActivations>& shared, double min_db,
+    const std::array<RifeNativePiece, 4>* ifnet) {
   const auto upload = [&](const std::vector<__half>& host) -> std::expected<Tensor, Refusal> {
     void* device = nullptr;
     if (auto ok = cuda_check(cudaMalloc(&device, host.size() * 2), "GMFSS natif : essai"); !ok)

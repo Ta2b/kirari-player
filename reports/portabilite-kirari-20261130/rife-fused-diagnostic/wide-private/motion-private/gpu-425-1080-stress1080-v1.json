@@ -1,0 +1,16 @@
+{
+  "case": "425-1080",
+  "fixture": "stress1080",
+  "status": "stopped-preenqueue-write-failure",
+  "admitted_55db": null,
+  "original_gpu_exit": 42,
+  "capture_log_sha256": "62f86acb47f6ec20cc0081caf4b0057a46acc69e1f77930d2228de484dafd777",
+  "preflight_sha256": "9220832149faa4253903f2e463c398a8ec398a7fb35ab491d47a8342bde9cbf4",
+  "cache_sha_inode_mtime_unchanged": true,
+  "partial_input_bytes": 38486016,
+  "expected_input_bytes": 45957120,
+  "partial_input_sha256": "6a549989ef6ba279bdced5e97e2521d0ef29ce3d9fa2a84b58d0727e69537409",
+  "partial_matches_expected_prefix": true,
+  "reason": "stage_save input write failed before actual engine enqueue; errno not captured, global tmpfs free; no flow/mask or RGB result",
+  "preserved_partial_file": "/dev/shm/kirari-rife-motion-stage-v1/425-1080/stress1080-preenqueue-exit42-v1/input.f16"
+}

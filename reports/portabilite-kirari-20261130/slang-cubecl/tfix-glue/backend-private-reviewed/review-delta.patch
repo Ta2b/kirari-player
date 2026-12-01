@@ -1,0 +1,669 @@
+--- a/src/app/play/chain_temporal.cpp
++++ b/src/app/play/chain_temporal.cpp
+@@ -223,8 +223,14 @@
+   }
+   // --no-tfix-cache : le graphe en un morceau, sans cache de l'encodeur (le retour en arrière).
+   const bool whole = c.temporal_fix_whole;
+-  if (vk_private && (fix != TemporalFix::Light || whole || !half || c.work.width != 1920 || c.work.height != 1080)) {
++  if (vk_private &&
++      (fix != TemporalFix::Light || whole || !half || c.work.width != 1920 || c.work.height != 1080)) {
+     log->info("TemporalFix Vulkan privé : demi-1080p avec cache uniquement, lecture sans elle");
++    return true;
++  }
++  if (vk_private && p.stages &&
++      p.stages->find_inner(tfix_vk_runtime_key(library, c.work.width, c.work.height))) {
++    log->info("TemporalFix Vulkan privé refusé plus tôt en lecture : lecture sans lui, SPAN inchangé");
+     return true;
+   }
+   // La version fusionnée a sa propre clé : son refus retenu laisse le graphe à cache essayer.
+--- a/src/app/play/links.h
++++ b/src/app/play/links.h
+@@ -52,11 +52,13 @@
+ inline constexpr std::string_view kSpanRefusalKey = "stage.span";
+ inline constexpr std::string_view kMotionRefusalKey = "stage.motion";
+ inline constexpr std::string_view kRingRefusalKey = "stage.ring";
++inline constexpr std::string_view kTfixVulkanRefusalKey = "stage.tfix-vk-private";
+ // La clé fatale d'un refus de l'étage gpu, qui garde l'étage nommé : « stage.fatal », «
+ // stage.fatal|stage.span ».
+ inline std::string fatal_stage_key(std::string_view blamed) {
+   std::string key(kFatalStageKey);
+-  if (blamed == kSpanRefusalKey || blamed == kMotionRefusalKey) (key += '|') += blamed;
++  if (blamed == kSpanRefusalKey || blamed == kMotionRefusalKey || blamed == kTfixVulkanRefusalKey)
++    (key += '|') += blamed;
+   return key;
+ }
+ inline bool is_fatal_stage_key(std::string_view key) {
+@@ -67,7 +69,9 @@
+ // aucun.
+ inline std::string_view blamed_stage_key(std::string_view key) {
+   if (is_fatal_stage_key(key)) key.remove_prefix(std::min(key.size(), kFatalStageKey.size() + 1));
+-  if (key == kSpanRefusalKey || key == kMotionRefusalKey || key == kRingRefusalKey) return key;
++  if (key == kSpanRefusalKey || key == kMotionRefusalKey || key == kRingRefusalKey ||
++      key == kTfixVulkanRefusalKey)
++    return key;
+   return {};
+ }
+ // Le refus d'un réseau, avec l'étage qui l'a rendu (une clé déjà posée reste).
+--- a/src/app/play/player_run.cpp
++++ b/src/app/play/player_run.cpp
+@@ -140,6 +140,17 @@
+ // B31-02 : l'étage que ce refus retire pour la réouverture (stage_fallback.h, retreat_stage) ; rien pour le
+ // banc, qui mesure la chaîne demandée ou rien.
+ std::optional<ChainStage> retreat(Player& p, const ChainEngines& c, const Refusal& refusal) {
++  if (blamed_stage_key(refusal.key) == kTfixVulkanRefusalKey) {
++    auto* memory = p.options.bench_out ? nullptr : p.stages;
++    if (c.backend_name == "vulkan" && c.temporal_fix &&
++        remember_tfix_vk_runtime(memory, refusal, library_name(p), c.work.width, c.work.height)) {
++      log_channel("app")->warn("TemporalFix Vulkan privé refusé en lecture ({}) : réouverture sans lui",
++                               refusal.detail);
++      // Le retour n'est utilisé que comme signal de réouverture. Aucun refus SPAN n'est enregistré.
++      return ChainStage::Upscale;
++    }
++    return std::nullopt;
++  }
+   return retreat_stage(p.options.bench_out ? nullptr : p.stages, refusal, c.played, c.interpolates(),
+                        c.engine != nullptr, p.video.width, p.video.height, library_name(p), p.options.file,
+                        {.display_hz = c.opened.display_hz, .source_fps = c.opened.source_fps});
+--- a/src/app/play/stage_fallback.cpp
++++ b/src/app/play/stage_fallback.cpp
+@@ -99,6 +99,22 @@
+ std::string inner_key(std::string_view what, std::string_view library, const std::filesystem::path& model,
+                       int width, int height) {
+   return std::format("{}|{}|{}|{}x{}", what, library, core::to_utf8(model), width, height);
++}
++
++std::string tfix_vk_runtime_key(std::string_view library, int width, int height) {
++  // Recette privée unique S1 demi-taille : ne pas partager ce refus avec NVIDIA ni SPAN.
++  return inner_key("tfix-vk-private-runtime", library, {}, width, height);
++}
++
++bool remember_tfix_vk_runtime(StageMemory* memory, const Refusal& refusal, std::string_view library,
++                              int width, int height) {
++  if (memory == nullptr || !engine_may_retry(refusal) || refusal.code == RefusalCode::SourceResized ||
++      blamed_stage_key(refusal.key) != kTfixVulkanRefusalKey)
++    return false;
++  auto key = tfix_vk_runtime_key(library, width, height);
++  if (memory->find_inner(key)) return false;  // pas de boucle de réouverture
++  memory->remember_inner({.stage = ChainStage::Upscale, .key = std::move(key), .refusal = refusal});
++  return true;
+ }
+ 
+ void InnerFallbacks::note(ChainStage stage, const Refusal& refusal) {
+--- a/src/app/play/stage_fallback.h
++++ b/src/app/play/stage_fallback.h
+@@ -112,6 +112,11 @@
+ std::string inner_key(std::string_view what, std::string_view library, const std::filesystem::path& model,
+                       int width, int height);
+ 
++// Refus d'exécution du TemporalFix Vulkan privé, indépendant de SPAN et de l'interpolation.
++std::string tfix_vk_runtime_key(std::string_view library, int width, int height);
++bool remember_tfix_vk_runtime(StageMemory* memory, const Refusal& refusal, std::string_view library,
++                              int width, int height);
++
+ // Les replis internes d'une préparation (B08-02), retenus dans la mémoire de séance quand il y en a une
+ // (le lecteur) : refused dit si la clé est déjà refusée (la construction est sautée), failed retient un refus
+ // neuf. notes reçoit une note par repli, pour le panneau et « Réessayer » ; fresh passe à vrai sur un refus
+--- a/src/app/play/upscale_temporal.cpp
++++ b/src/app/play/upscale_temporal.cpp
+@@ -153,7 +153,10 @@
+   use_lane(before);
+   if (!ok) {
+     window.clear();  // des traits peut-être pas écrits : rien n'est repris
+-    return std::unexpected(std::move(blame_stage(std::move(ok), kSpanRefusalKey).error()));
++    // Ce cas Vulkan n'existe que dans l'opt-in S1 privé. NVIDIA conserve sa politique historique.
++    const auto key =
++        setup_.backend->capabilities().name == "vulkan" ? kTfixVulkanRefusalKey : kSpanRefusalKey;
++    return std::unexpected(std::move(blame_stage(std::move(ok), key).error()));
+   }
+   ++temporal_.runs;
+   if (mirrored) ++temporal_.mirrored;
+--- a/src/gpu/vulkan/backend/tfix_fused_contract.h
++++ b/src/gpu/vulkan/backend/tfix_fused_contract.h
+@@ -3,7 +3,10 @@
+ 
+ #include <algorithm>
+ #include <array>
++#include <fstream>
++#include <string>
+ #include <string_view>
++#include <vector>
+ 
+ #include "gpu/tensor.h"
+ #include "kernels/spec/tfix_fused.h"
+@@ -16,7 +19,10 @@
+ inline constexpr auto kTfixVkPacked = kernels::tfix_packed(kTfixVkHeight, kTfixVkWidth, true);
+ inline constexpr auto kTfixVkLayout = kernels::tfix_layout(kTfixVkHeight, kTfixVkWidth, true, false);
+ inline constexpr std::uint64_t kTfixVkConfBytes = 72ULL * kTfixVkHeight * kTfixVkWidth;
+-inline constexpr std::string_view kTfixVkKeyPrefix = "tfix-fused-vk-private1:";
++inline constexpr std::string_view kTfixVkKeyPrefix = "tfix-fused-vk-private2:";
++inline constexpr std::uint64_t kTfixVkSourceCap = 64ULL * 1024 * 1024;
++inline constexpr std::uint64_t kTfixVkArtifactCap = 192ULL * 1024 * 1024;
++inline constexpr std::uint64_t kTfixVkArtifactSetCap = 200ULL * 1024 * 1024;
+ inline constexpr std::array<std::string_view, 5> kTfixVkStockSha = {
+     "81c54a34244c80a045e15bd2c6facfa4d65393187fca27886f057510fd3bbae8",
+     "ed0cad860121f0968b4237ef2f50ce8e9763f14e3f1d6311de0bdfbaa44a5996",
+@@ -59,6 +65,41 @@
+   return true;
+ }
+ 
++inline std::string tfix_vk_piece_id(std::string_view stem, bool autotune) {
++  return std::string(stem) + (autotune ? "-tfix-vk-private2-tuned" : "-tfix-vk-private2-fixed");
++}
++
++inline std::string tfix_vk_sha(std::span<const std::byte> bytes) {
++  prepare::Sha256 sha;
++  sha.update(bytes);
++  return sha.hex();
++}
++
++// Lecture bornée des mêmes octets qui seront ensuite interprétés. Une longueur différente (même
++// en cas de remplacement concurrent) ou un digest inattendu invalide la recette avant utilisation.
++inline std::expected<std::vector<std::byte>, Refusal> tfix_vk_read(const std::filesystem::path& path,
++                                                                   std::uint64_t cap,
++                                                                   std::uint64_t expected_size = 0,
++                                                                   std::string_view expected_sha = {}) {
++  const auto bad = [] {
++    return std::unexpected(
++        Refusal{RefusalCode::CacheIo, "TemporalFix Vulkan : octets absents, hors borne ou différents"});
++  };
++  std::ifstream file(path, std::ios::binary | std::ios::ate);
++  if (!file) return bad();
++  const auto end = file.tellg();
++  if (end <= 0 || static_cast<std::uint64_t>(end) > cap ||
++      (expected_size != 0 && static_cast<std::uint64_t>(end) != expected_size))
++    return bad();
++  std::vector<std::byte> bytes(static_cast<std::size_t>(end));
++  file.seekg(0);
++  file.read(reinterpret_cast<char*>(bytes.data()), static_cast<std::streamsize>(bytes.size()));
++  if (!file) return bad();
++  if (file.peek() != std::char_traits<char>::eof() || file.bad()) return bad();
++  if (!expected_sha.empty() && tfix_vk_sha(bytes) != expected_sha) return bad();
++  return bytes;
++}
++
+ inline std::string tfix_vk_cache_key(std::string_view manifest_sha, std::string_view device_profile,
+                                      std::span<const std::string> artifacts,
+                                      std::span<const std::string> shaders) {
+--- a/src/gpu/vulkan/backend/tfix_fused_engine.cpp
++++ b/src/gpu/vulkan/backend/tfix_fused_engine.cpp
+@@ -59,11 +59,11 @@
+   s[40] = 1;
+   return s;
+ }
+-std::expected<BufferView, Refusal> view(const Tensor& t, const Shape& shape) {
++std::expected<BufferView, Refusal> view(const VulkanBackend& owner, const Tensor& t, const Shape& shape) {
+   const auto n = dense_tensor_bytes(TensorType::F16, shape);
+-  if (t.handle == 0 || t.type != TensorType::F16 || t.shape != shape ||
+-      t.offset > std::numeric_limits<std::uint64_t>::max() - n || t.offset % 256u != 0)
+-    return refuse(RefusalCode::InputMismatch, "TemporalFix Vulkan : vue FP16 ou alignement invalide");
++  if (t.handle == 0 || t.type != TensorType::F16 || t.shape != shape || !owner.owns_tfix_view(t, n))
++    return refuse(RefusalCode::InputMismatch,
++                  "TemporalFix Vulkan : vue FP16, propriétaire, plage ou alignement invalide");
+   return BufferView{detail::to_buffer(t.handle), t.offset, n};
+ }
+ bool overlap(BufferView a, BufferView b) {
+@@ -157,11 +157,11 @@
+   if (inputs.size() != (enc ? 1u : 14u) || outputs.size() != 1)
+     return refuse(RefusalCode::InputMismatch, "TemporalFix Vulkan : ports différents du contrat");
+   const auto im = tfix_vk_image_shape(), ps = tfix_vk_packed_shape();
+-  auto out = view(outputs[0], enc ? ps : im);
++  auto out = view(owner_, outputs[0], enc ? ps : im);
+   if (!out) return std::unexpected(out.error());
+   std::vector<BufferView> in;
+   for (std::size_t i = 0; i < inputs.size(); ++i) {
+-    auto v = view(inputs[i], i < 7 ? im : ps);
++    auto v = view(owner_, inputs[i], i < 7 ? im : ps);
+     if (!v) return std::unexpected(v.error());
+     if (overlap(*v, *out))
+       return refuse(RefusalCode::InputMismatch, "TemporalFix Vulkan : sortie recouvre une entrée");
+--- a/src/gpu/vulkan/backend/tfix_fused_engine.h
++++ b/src/gpu/vulkan/backend/tfix_fused_engine.h
+@@ -19,6 +19,7 @@
+   ~TfixFusedVkEngine() override;
+   std::span<const std::string> input_names() const override { return inputs_; }
+   std::span<const std::string> output_names() const override { return outputs_; }
++  bool owned_by(const VulkanBackend& backend) const { return &owner_ == &backend; }
+   std::expected<void, Refusal> enqueue(BackendQueue& queue, std::span<const Tensor> inputs,
+                                        std::span<Tensor> outputs);
+ 
+--- /dev/null
++++ b/src/gpu/vulkan/backend/tfix_vk_owned_views.h
+@@ -0,0 +1,39 @@
++// Registre seulement pour l'essai TemporalFix : le Tensor ABI ne porte ni taille allouée ni propriétaire.
++#pragma once
++
++#include <cstdint>
++#include <mutex>
++#include <unordered_map>
++
++#include "gpu/tensor.h"
++
++namespace kirari::gpu::vk {
++
++class TfixVkOwnedViews {
++ public:
++  void add(std::uintptr_t handle, std::uint64_t bytes, TensorType type) {
++    const std::scoped_lock lock(mutex_);
++    sizes_.insert_or_assign(handle, Allocation{bytes, type});
++  }
++  void remove(std::uintptr_t handle) {
++    const std::scoped_lock lock(mutex_);
++    sizes_.erase(handle);
++  }
++  bool contains(std::uintptr_t handle, std::uint64_t offset, std::uint64_t bytes, TensorType type) const {
++    if (handle == 0 || bytes == 0 || offset % 256 != 0) return false;
++    const std::scoped_lock lock(mutex_);
++    const auto i = sizes_.find(handle);
++    return i != sizes_.end() && i->second.type == type && offset <= i->second.bytes &&
++           bytes <= i->second.bytes - offset;
++  }
++
++ private:
++  mutable std::mutex mutex_;
++  struct Allocation {
++    std::uint64_t bytes;
++    TensorType type;
++  };
++  std::unordered_map<std::uintptr_t, Allocation> sizes_;
++};
++
++}  // namespace kirari::gpu::vk
+--- a/src/gpu/vulkan/backend/vulkan_backend.cpp
++++ b/src/gpu/vulkan/backend/vulkan_backend.cpp
+@@ -15,6 +15,7 @@
+ 
+ #include "core/utf8_path.h"
+ #include "gpu/ir/graph.h"
++#include "gpu/ir/import.h"
+ #include "gpu/tfix_vulkan_trials.h"
+ #include "gpu/vulkan/backend/drba_fused_engine.h"
+ #include "gpu/vulkan/backend/family.h"
+@@ -91,22 +92,30 @@
+ // GPU lirait une mémoire rendue.
+ class VulkanTensorBuffer final : public TensorBuffer {
+  public:
+-  VulkanTensorBuffer(VkContext& context, Buffer buffer, TensorType type, const Shape& shape)
++  VulkanTensorBuffer(VkContext& context, Buffer buffer, TensorType type, const Shape& shape,
++                     std::shared_ptr<TfixVkOwnedViews> registry = {})
+       : context_(context),
+         buffer_(std::move(buffer)),
+-        tensor_{.type = type, .shape = shape, .handle = detail::handle_bits(buffer_.handle()), .offset = 0} {}
++        tensor_{.type = type, .shape = shape, .handle = detail::handle_bits(buffer_.handle()), .offset = 0},
++        registry_(std::move(registry)) {
++    if (registry_) registry_->add(tensor_.handle, buffer_.size(), tensor_.type);
++  }
+   VulkanTensorBuffer(const VulkanTensorBuffer&) = delete;
+   VulkanTensorBuffer& operator=(const VulkanTensorBuffer&) = delete;
+   VulkanTensorBuffer(VulkanTensorBuffer&&) = delete;
+   VulkanTensorBuffer& operator=(VulkanTensorBuffer&&) = delete;
+   // GPU bloqué : le tampon et sa mémoire restent en place (Buffer et MemoryAllocator le voient).
+-  ~VulkanTensorBuffer() override { context_.settle(); }
++  ~VulkanTensorBuffer() override {
++    if (registry_) registry_->remove(tensor_.handle);
++    context_.settle();
++  }
+   const Tensor& tensor() const override { return tensor_; }
+ 
+  private:
+   VkContext& context_;
+   Buffer buffer_;
+   Tensor tensor_;
++  std::shared_ptr<TfixVkOwnedViews> registry_;
+ };
+ 
+ std::expected<net::BuildRequest, Refusal> request_of(const ModelSpec& model, const ShapeSet& shapes,
+@@ -181,6 +190,7 @@
+   options_.profile_dispatches = options_.profile_dispatches || init.profile_dispatches;
+   options_.strict_precision = options_.strict_precision || (init.trials & kStrictPrecision) != 0;
+   options_.tfix_private = options_.tfix_private || (init.trials & kTrialTfixVulkanPrivate) != 0;
++  if (options_.tfix_private) tfix_views_ = std::make_shared<TfixVkOwnedViews>();
+   // Les temporaires d'une écriture coupée (lecteur tué pendant une construction) ne s'accumulent pas.
+   if (cache_dir_.empty()) return;
+   if (const int purged = net::purge_stale_temporaries(cache_dir_ / "vulkan"); purged > 0)
+@@ -354,17 +364,29 @@
+     return build_rife_fused(model, shapes, progress);
+   }
+   if (prepare::is_drba_fused_manifest(model.onnx_path)) return build_drba_fused(model, shapes, progress);
++  return build_net_model(model, shapes, progress);
++}
++
++std::expected<Artifact, Refusal> VulkanBackend::build_net_model(
++    const ModelSpec& model, const ShapeSet& shapes, Progress& progress,
++    std::optional<std::span<const std::byte>> exact) {
++  if (progress.stop.stop_requested()) return refuse_backend(RefusalCode::Cancelled, "construction annulée");
+   auto request = request_of(model, shapes, options_.strict_precision);
+   if (!request) return std::unexpected(request.error());
+   const std::uint64_t key = net::artifact_key(*request, profile_);
+   Artifact artifact{.cache_key = std::format("{:016x}", key), .path = artifact_path(model, shapes)};
+   // Un artefact déjà construit et toujours valable pour cet appareil et ces shaders sert tel quel.
+   // Rien ne s'abaisse ici : load le fait, une fois, pour ranger les poids.
+-  if (auto bytes = net::read_file(artifact.path)) {
+-    if (auto data = net::deserialize(*bytes); data && net::check_artifact(*data, profile_)) {
++  if (auto bytes = exact ? tfix_vk_read(artifact.path, kTfixVkArtifactCap) : net::read_file(artifact.path)) {
++    if (auto data = net::deserialize(*bytes);
++        data && (exact ? (data->model_id == model.id && data->model_sha256 == model.sha256 && data->fp16 &&
++                          bool(net::verify_artifact(*data, profile_)))
++                       : bool(net::check_artifact(*data, profile_)))) {
+       artifact.reduced = data->notice;  // dit à chaque lancement, pas seulement à la construction (C45-01)
+-      const std::scoped_lock lock(checked_mutex_);
+-      checked_ = Checked{.path = artifact.path, .data = std::move(*data)};  // pour load() (C45-07)
++      if (!exact) {
++        const std::scoped_lock lock(checked_mutex_);
++        checked_ = Checked{.path = artifact.path, .data = std::move(*data)};  // pour load() (C45-07)
++      }
+       return artifact;
+     }
+   }
+@@ -374,16 +396,26 @@
+     tuner.emplace(*context_, *memory_, *pipelines_, profile_, cache_dir_ / "vulkan" / "autotune.tsv",
+                   options_.tuner);
+   }
+-  auto data =
+-      net::build_network(*request, profile_, tuner ? &*tuner : nullptr, progress.report, progress.stop);
++  auto data = [&]() -> std::expected<net::ArtifactData, Refusal> {
++    if (!exact)
++      return net::build_network(*request, profile_, tuner ? &*tuner : nullptr, progress.report,
++                                progress.stop);
++    if (progress.report) progress.report(0.0F, "import authentifié");
++    auto graph = ir::load_onnx(*exact);
++    if (!graph) return std::unexpected(graph.error());
++    return net::build_imported(std::move(*graph), *request, profile_, tuner ? &*tuner : nullptr,
++                               progress.report, progress.stop);
++  }();
+   if (!data) return std::unexpected(data.error());
+   if (tuner) {
+     for (const std::string& line : tuner->decisions()) log(BackendLogLevel::Debug, model.id + " : " + line);
+     if (auto ok = gate(model, *data, tuner ? &*tuner : nullptr, &progress); !ok)
+       return std::unexpected(ok.error());
+   }
+-  if (auto ok = net::write_file(artifact.path, net::serialize(*data)); !ok)
+-    return std::unexpected(ok.error());
++  const auto encoded = net::serialize(*data);
++  if (exact && encoded.size() > kTfixVkArtifactCap)
++    return refuse_backend(RefusalCode::CacheIo, "TemporalFix Vulkan : artefact hors borne");
++  if (auto ok = net::write_file(artifact.path, encoded); !ok) return std::unexpected(ok.error());
+   artifact.reduced = data->notice;
+   if (progress.report) progress.report(1.0F, "terminé");
+   log(BackendLogLevel::Info,
+@@ -487,28 +519,36 @@
+     if (!data) return std::unexpected(data.error());
+     if (auto ok = net::check_artifact(*data, profile_); !ok) return std::unexpected(ok.error());
+   }
+-  auto program = net::lower(data->graph, data->choices, profile_.target);
++  return load_net_data(std::move(*data), artifact.path);
++}
++
++std::expected<std::unique_ptr<Engine>, Refusal> VulkanBackend::load_net_data(
++    net::ArtifactData data, const std::filesystem::path& path, bool exact) {
++  auto program = net::lower(data.graph, data.choices, profile_.target);
+   if (!program) return std::unexpected(program.error());
+   // Mêmes graphe, choix, appareil et shaders, mais un abaissement qui a changé sans changer de
+   // version : le programme d'aujourd'hui sert, et l'artefact est réécrit pour lui.
+   if (std::vector<net::ShaderHash> shaders = net::shader_hashes(program->dispatches);
+-      program->dispatches != data->dispatches || shaders != data->shaders) {
++      program->dispatches != data.dispatches || shaders != data.shaders) {
++    if (exact)
++      return refuse_backend(RefusalCode::CacheIo,
++                            "TemporalFix Vulkan : programme attesté différent, reconstruire");
+     log(BackendLogLevel::Warn, std::format("{} : programme refait autrement qu'à sa construction, artefact "
+                                            "réécrit",
+-                                           core::to_utf8(artifact.path.filename())));
+-    data->dispatches = program->dispatches;
+-    data->shaders = std::move(shaders);
++                                           core::to_utf8(path.filename())));
++    data.dispatches = program->dispatches;
++    data.shaders = std::move(shaders);
+     // Un programme que la porte n'a jamais vu ne sert pas sans elle (A45-13) : elle rejoue comme à la
+     // construction, et son repli éventuel (noyaux de référence) donne le programme chargé.
+     if (options_.autotune) {
+-      if (auto ok = gate(ModelSpec{.id = core::to_utf8(artifact.path.stem())}, *data); !ok)
++      if (auto ok = gate(ModelSpec{.id = core::to_utf8(path.stem())}, data); !ok)
+         return std::unexpected(ok.error());
+-      if (data->dispatches != program->dispatches) {
+-        program = net::lower(data->graph, data->choices, profile_.target);
++      if (data.dispatches != program->dispatches) {
++        program = net::lower(data.graph, data.choices, profile_.target);
+         if (!program) return std::unexpected(program.error());
+       }
+     }
+-    if (auto ok = net::write_file(artifact.path, net::serialize(*data)); !ok)
++    if (auto ok = net::write_file(path, net::serialize(data)); !ok)
+       log(BackendLogLevel::Warn, ok.error().detail);
+   }
+   net::NetEngineOptions engine_options{.profile_dispatches = options_.profile_dispatches};
+@@ -516,7 +556,7 @@
+   if (options_.profile_dispatches && log_) {
+     engine_options.log = [log = log_](std::string_view text) { log(BackendLogLevel::Info, text); };
+   }
+-  auto engine = net::NetEngine::create(*context_, *memory_, *pipelines_, std::move(data->graph),
++  auto engine = net::NetEngine::create(*context_, *memory_, *pipelines_, std::move(data.graph),
+                                        std::move(*program), std::move(engine_options));
+   if (!engine) return std::unexpected(engine.error());
+   return std::make_unique<VulkanEngine>(std::move(*engine));
+@@ -531,7 +571,7 @@
+   const std::uint64_t bytes = (*dense + 3) / 4 * 4;
+   auto buffer = Buffer::create(*context_, *memory_, bytes, MemoryUse::Device);
+   if (!buffer) return std::unexpected(buffer.error());
+-  return std::make_unique<VulkanTensorBuffer>(*context_, std::move(*buffer), type, shape);
++  return std::make_unique<VulkanTensorBuffer>(*context_, std::move(*buffer), type, shape, tfix_views_);
+ }
+ 
+ std::expected<void, Refusal> VulkanBackend::enqueue(Engine& engine, std::span<const Tensor> inputs,
+@@ -555,7 +595,10 @@
+     return drba->enqueue(*queue_, inputs, outputs);
+   }
+   if (auto* tfix = dynamic_cast<TfixFusedVkEngine*>(&engine)) {
+-    if (!supports_tfix_private()) return refuse_backend(RefusalCode::FeatureUnavailable, "TemporalFix Vulkan privé désactivé");
++    if (!supports_tfix_private())
++      return refuse_backend(RefusalCode::FeatureUnavailable, "TemporalFix Vulkan privé désactivé");
++    if (!tfix->owned_by(*this))
++      return refuse_backend(RefusalCode::InputMismatch, "TemporalFix Vulkan : moteur d’un autre backend");
+     return tfix->enqueue(*queue_, inputs, outputs);
+   }
+   auto* vulkan = dynamic_cast<VulkanEngine*>(&engine);
+--- a/src/gpu/vulkan/backend/vulkan_backend.h
++++ b/src/gpu/vulkan/backend/vulkan_backend.h
+@@ -31,6 +31,7 @@
+ #include "gpu/vulkan/backend/net_engine.h"
+ #include "gpu/vulkan/backend/net_runtime.h"
+ #include "gpu/vulkan/backend/queue.h"
++#include "gpu/vulkan/backend/tfix_vk_owned_views.h"
+ #include "gpu/vulkan/compute/context.h"
+ #include "gpu/vulkan/compute/memory.h"
+ #include "gpu/vulkan/compute/pipeline.h"
+@@ -42,7 +43,7 @@
+ 
+ // Réglages hors contrat, pour les tests et le banc.
+ struct BackendOptions {
+-  bool autotune = true;  // false : le premier candidat de chaque nœud, sans mesure
++  bool autotune = true;       // false : le premier candidat de chaque nœud, sans mesure
+   bool tfix_private = false;  // expérimentation non qualifiée, S1 stock demi-1080p
+   // Profil des dispatchs des réseaux (net_profile.h) : aussi par BackendInit::profile_dispatches. Un tableau
+   // par shader au journal quand le réseau se décharge.
+@@ -122,6 +123,9 @@
+   MemoryAllocator& memory() { return *memory_; }
+   const DeviceProfile& profile() const { return profile_; }
+   bool supports_tfix_private() const;  // capacité privée + opt-in, pas une capacité produit
++  bool owns_tfix_view(const Tensor& t, std::uint64_t bytes) const {
++    return tfix_views_ && tfix_views_->contains(t.handle, t.offset, bytes, t.type);
++  }
+   // NOLINTNEXTLINE(bugprone-unchecked-optional-access) : posée par create, avant tout appel.
+   BackendQueue& queue() { return *queue_; }
+   // Chemin de l'artefact de ce modèle à cette forme, construit ou non.
+@@ -155,6 +159,13 @@
+   std::expected<Artifact, Refusal> build_tfix_private(const ModelSpec& model, const ShapeSet& shapes,
+                                                       Progress& progress);
+   std::expected<std::unique_ptr<Engine>, Refusal> load_tfix_private(const Artifact& artifact);
++  // Les octets privés sont déjà authentifiés : ils ne doivent jamais être relus via leur chemin.
++  std::expected<Artifact, Refusal> build_net_model(
++      const ModelSpec& model, const ShapeSet& shapes, Progress& progress,
++      std::optional<std::span<const std::byte>> exact = std::nullopt);
++  std::expected<std::unique_ptr<Engine>, Refusal> load_net_data(net::ArtifactData data,
++                                                                const std::filesystem::path& path,
++                                                                bool exact = false);
+   // Le chemin d'un runtime (vulkan_backend_runtime.cpp).
+   std::expected<Artifact, Refusal> build_runtime(const ModelSpec& model, const ShapeSet& shapes,
+                                                  Progress& progress);
+@@ -191,6 +202,7 @@
+   std::filesystem::path cache_dir_;
+   std::filesystem::path pipeline_cache_file_;  // vide : sans dossier de cache
+   BackendOptions options_;
++  std::shared_ptr<TfixVkOwnedViews> tfix_views_;  // nul hors essai privé
+   std::unique_ptr<VkContext> context_;
+   std::unique_ptr<MemoryAllocator> memory_;
+   std::unique_ptr<PipelineCache> pipelines_;
+--- a/src/gpu/vulkan/backend/vulkan_tfix_fused.cpp
++++ b/src/gpu/vulkan/backend/vulkan_tfix_fused.cpp
+@@ -17,12 +17,13 @@
+   prepare::TfixFusedManifest data;
+   std::string sha;
+   std::vector<ModelSpec> pieces;
++  std::vector<std::vector<std::byte>> bytes;
+ };
+ 
+-std::expected<Manifest, Refusal> authenticated(const std::filesystem::path& path) {
+-  std::ifstream file(path, std::ios::binary);
+-  if (!file) return refuse(RefusalCode::FileUnreadable, "TemporalFix Vulkan : manifeste illisible");
+-  std::string text{std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>()};
++std::expected<Manifest, Refusal> authenticated(const std::filesystem::path& path, bool autotune) {
++  auto raw = tfix_vk_read(path, 16 * 1024);
++  if (!raw) return std::unexpected(raw.error());
++  const std::string_view text(reinterpret_cast<const char*>(raw->data()), raw->size());
+   auto m = prepare::parse_tfix_manifest(text);
+   if (!m) return std::unexpected(m.error());
+   if (!tfix_vk_stock(*m))
+@@ -31,22 +32,20 @@
+   Manifest result{.data = std::move(*m), .sha = prepare::sha256_hex(text)};
+   for (std::size_t i = 0; i < result.data.pieces.size(); ++i) {
+     const auto p = path.parent_path() / core::path_from_utf8(result.data.pieces[i]);
+-    if (!prepare::file_has_size(p, result.data.sizes[i]))
+-      return refuse(RefusalCode::ModelUnreadable, "TemporalFix Vulkan : taille de morceau différente");
+-    auto sha = prepare::sha256_file(p);  // hachage entier : pas le cache mtime/taille pour cette porte
+-    if (!sha) return std::unexpected(sha.error());
+-    if (*sha != result.data.digests[i])
+-      return refuse(RefusalCode::ModelUnreadable, "TemporalFix Vulkan : empreinte de morceau différente");
+-    result.pieces.push_back(
+-        {.id = core::to_utf8(p.stem()), .onnx_path = p, .sha256 = *sha, .precision = TensorType::F16});
++    auto bytes = tfix_vk_read(p, kTfixVkSourceCap, result.data.sizes[i], result.data.digests[i]);
++    if (!bytes) return std::unexpected(bytes.error());
++    result.pieces.push_back({.id = tfix_vk_piece_id(core::to_utf8(p.stem()), autotune),
++                             .onnx_path = p,
++                             .sha256 = result.data.digests[i],
++                             .precision = TensorType::F16});
++    result.bytes.push_back(std::move(*bytes));
+   }
+   return result;
+ }
+ 
+ std::string fused_key(const Manifest& manifest, const DeviceProfile& profile,
+-                      std::span<const std::filesystem::path> artifacts) {
+-  std::vector<std::string> names, shaders;
+-  for (const auto& p : artifacts) names.push_back(core::to_utf8(p.filename()));
++                      std::span<const std::string> names) {
++  std::vector<std::string> shaders;
+   for (const auto name : kTfixVkShaders) {
+     prepare::Sha256 hash;
+     hash.text(name);
+@@ -54,6 +53,17 @@
+     shaders.push_back(hash.hex());
+   }
+   return tfix_vk_cache_key(manifest.sha, profile.key, names, shaders);
++}
++
++std::expected<net::ArtifactData, Refusal> checked_piece(std::span<const std::byte> raw,
++                                                        const ModelSpec& model,
++                                                        const DeviceProfile& profile) {
++  auto data = net::deserialize(raw);
++  if (!data) return std::unexpected(data.error());
++  if (data->model_sha256 != model.sha256 || data->model_id != model.id || !data->fp16)
++    return refuse(RefusalCode::CacheIo, "TemporalFix Vulkan : contenu du cache morceau différent");
++  if (auto checked = net::verify_artifact(*data, profile); !checked) return std::unexpected(checked.error());
++  return data;
+ }
+ 
+ ShapeSet fixed(TfixVkPieceShape s) {
+@@ -91,11 +101,12 @@
+   if (shapes.min != expected || shapes.opt != expected || shapes.max != expected ||
+       model.precision != TensorType::F16)
+     return refuse(RefusalCode::ShapeInvalid, "TemporalFix Vulkan privé : 1×3×1080×1920 FP16 fixe requis");
+-  auto manifest = authenticated(model.onnx_path);
++  auto manifest = authenticated(model.onnx_path, options_.autotune);
+   if (!manifest) return std::unexpected(manifest.error());
+   if (model.sha256 != manifest->sha)
+     return refuse(RefusalCode::ModelUnreadable, "TemporalFix Vulkan : SHA manifeste externe différent");
+-  std::vector<std::filesystem::path> artifacts;
++  std::vector<std::string> artifacts;
++  std::uint64_t left = kTfixVkArtifactSetCap;
+   for (std::size_t i = 0; i < manifest->pieces.size(); ++i) {
+     const auto n = manifest->pieces.size();
+     Progress part{.report =
+@@ -105,11 +116,18 @@
+                       },
+                   .stop = progress.stop};
+     const auto shape = fixed(tfix_vk_piece_shape(manifest->data.role, i));
+-    auto artifact = build(manifest->pieces[i], shape, part);
++    auto artifact =
++        build_net_model(manifest->pieces[i], shape, part, std::span<const std::byte>(manifest->bytes[i]));
+     if (!artifact) return std::unexpected(artifact.error());
+     if (artifact->path != artifact_path(manifest->pieces[i], shape))
+       return refuse(RefusalCode::CacheIo, "TemporalFix Vulkan : cache morceau inattendu");
+-    artifacts.push_back(artifact->path);
++    auto raw = tfix_vk_read(artifact->path, std::min(kTfixVkArtifactCap, left));
++    if (!raw) return std::unexpected(raw.error());
++    left -= raw->size();
++    if (auto checked = checked_piece(*raw, manifest->pieces[i], profile_); !checked)
++      return std::unexpected(checked.error());
++    artifacts.push_back(core::to_utf8(artifact->path.filename()));
++    artifacts.push_back(tfix_vk_sha(*raw));
+   }
+   return Artifact{.cache_key = fused_key(*manifest, profile_, artifacts), .path = model.onnx_path};
+ }
+@@ -118,31 +136,32 @@
+   if (!supports_tfix_private())
+     return refuse(RefusalCode::FeatureUnavailable,
+                   "TemporalFix Vulkan privé désactivé ou capacités insuffisantes");
+-  auto manifest = authenticated(artifact.path);
++  auto manifest = authenticated(artifact.path, options_.autotune);
+   if (!manifest) return std::unexpected(manifest.error());
+   std::vector<std::filesystem::path> paths;
+   for (std::size_t i = 0; i < manifest->pieces.size(); ++i)
+     paths.push_back(artifact_path(manifest->pieces[i], fixed(tfix_vk_piece_shape(manifest->data.role, i))));
+-  if (artifact.cache_key != fused_key(*manifest, profile_, paths))
++  // Les digests sont ceux des tampons désérialisés, pas un second parcours des chemins.
++  std::vector<std::string> identities;
++  std::vector<net::ArtifactData> checked;
++  std::uint64_t left = kTfixVkArtifactSetCap;
++  for (std::size_t i = 0; i < paths.size(); ++i) {
++    auto raw = tfix_vk_read(paths[i], std::min(kTfixVkArtifactCap, left));
++    if (!raw) return std::unexpected(raw.error());
++    left -= raw->size();
++    identities.push_back(core::to_utf8(paths[i].filename()));
++    identities.push_back(tfix_vk_sha(*raw));
++    auto data = checked_piece(*raw, manifest->pieces[i], profile_);
++    if (!data) return std::unexpected(data.error());
++    checked.push_back(std::move(*data));
++  }
++  if (artifact.cache_key != fused_key(*manifest, profile_, identities))
+     return refuse(RefusalCode::CacheIo,
+                   "TemporalFix Vulkan : identité cache, manifeste, profil ou shaders différente");
+   std::vector<std::unique_ptr<VulkanEngine>> pieces;
+   for (std::size_t i = 0; i < paths.size(); ++i) {
+     const auto& p = paths[i];
+-    auto raw = net::read_file(p);
+-    if (!raw) return std::unexpected(raw.error());
+-    auto data = net::deserialize(*raw);
+-    if (!data) return std::unexpected(data.error());
+-    if (data->model_sha256 != manifest->pieces[i].sha256 || data->model_id != manifest->pieces[i].id ||
+-        !data->fp16)
+-      return refuse(RefusalCode::CacheIo, "TemporalFix Vulkan : contenu du cache morceau différent");
+-    if (auto checked = net::check_artifact(*data, profile_); !checked)
+-      return std::unexpected(checked.error());
+-    {
+-      const std::scoped_lock lock(checked_mutex_);
+-      checked_ = Checked{.path = p, .data = std::move(*data)};
+-    }
+-    auto loaded = load(Artifact{.path = p});
++    auto loaded = load_net_data(std::move(checked[i]), p, true);
+     if (!loaded) return std::unexpected(loaded.error());
+     auto* piece = dynamic_cast<VulkanEngine*>(loaded->get());
+     if (!piece) return refuse(RefusalCode::GraphInvalid, "TemporalFix Vulkan : morceau non Vulkan");

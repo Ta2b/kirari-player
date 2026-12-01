@@ -1,0 +1,66 @@
+{
+  "mask_flips": [
+    23698,
+    23481
+  ],
+  "capture_sha256": "1cef01c207fe7d8f1de95b253a8ab28b8ec1f3c047a654a60dee94fd0ad846a2",
+  "capture_scope": "authentic historical TRT stock fast baseline, not full-control",
+  "metric_outputs": {
+    "/metricnet/Slice_8_output_0": {
+      "bit_exact": false,
+      "max_abs": 9.414409399032593,
+      "p99_abs": 2.0303047108650207,
+      "psnr_db": 7.227995528466289
+    },
+    "/Resize_7_output_0": {
+      "bit_exact": false,
+      "max_abs": 7.697409510612488,
+      "p99_abs": 1.8221745586395235,
+      "psnr_db": 8.203587104778185
+    },
+    "/Resize_9_output_0": {
+      "bit_exact": false,
+      "max_abs": 6.539259135723114,
+      "p99_abs": 1.8617878305911928,
+      "psnr_db": 8.135197521888188
+    },
+    "/metricnet/Slice_9_output_0": {
+      "bit_exact": false,
+      "max_abs": 10.002422332763672,
+      "p99_abs": 1.930260491371162,
+      "psnr_db": 7.812986599171433
+    },
+    "/Resize_11_output_0": {
+      "bit_exact": false,
+      "max_abs": 6.998255982995033,
+      "p99_abs": 1.7685244569182368,
+      "psnr_db": 8.773687416866455
+    },
+    "/Resize_13_output_0": {
+      "bit_exact": false,
+      "max_abs": 5.192977160215378,
+      "p99_abs": 1.8220063889026632,
+      "psnr_db": 8.626898524504226
+    }
+  },
+  "rgb": {
+    "psnr_rgb_db": [
+      47.717398267243055,
+      50.54404164693578,
+      50.651094652296386
+    ],
+    "psnr_global_db": 49.412591046659145,
+    "max_abs": 0.23512691259384155,
+    "p99_abs": 0.014506250917911523,
+    "mean_abs": 0.001032677158169171,
+    "pixels_any_diff": 1909650,
+    "pixels_gt_1_255": 268933,
+    "pixels_gt_01": 88630,
+    "pixels_total": 2073600
+  },
+  "rgb_output": {
+    "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/nvidia-stack-upgrade-20261130/gmfss-split-product/mask-propagation-cpu/result-v1/mire-translation/trt115-stock-rgb.f32",
+    "bytes": 26542080,
+    "sha256": "7fbb4f7e64c1fe11cf9e3585ebfa379ef23d65505e5c31b3d886c97756e510fa"
+  }
+}

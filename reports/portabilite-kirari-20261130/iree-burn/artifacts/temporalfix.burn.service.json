@@ -1,0 +1,53 @@
+{
+  "backend": "burn-vulkan-dev-host",
+  "case": "temporalfix-b2",
+  "model_sha256": "99aae9393d94449987e71546d24d66c7c0c030e4e060476d0bb80113cad3b601",
+  "input_sha256": "ac829b1004be0863f92247356bdb2d9b253f253e2885fdfc33d97a1ce3e4ee94",
+  "binary_sha256": "c36355de03df3ba9b2020f1685adc387d9ad3050d6393e6c1dd64bfb9e5e5913",
+  "previous_sha256": "f0a85426f6507551dfef27baf5be6db05d866f2ef78280c184d7ac72fe458187",
+  "status": "diagnostic-executed",
+  "scope": "forward + device.sync host service, weights/input resident, 3 warmups/10 samples, no transfers timed; diagnostic only",
+  "gpu_before": "NVIDIA GeForce RTX 4070 Ti, 6 %, 0 %, 0 %, 39.50, 2730 MHz",
+  "quality_log": "device=vulkan name=NVIDIA GeForce RTX 4070 Ti pci=0000:01:00.0 fingerprint=spirv_4318_10114\n",
+  "difference": {
+    "shape": [
+      1,
+      11,
+      68,
+      120
+    ],
+    "type": "float16",
+    "max_abs": 0.011576414108276367,
+    "mae": 0.0005879772774528201,
+    "p99_abs": 0.0023960317485034466,
+    "rms": 0.0007959264754488818,
+    "exact_after_reference_rounding_fraction": 0.16561942959001782,
+    "sha256_output_f16": "6a7fa71b1889310c85ba7da0c245ae7270c33647b2b73d845d131f1aed4ad908",
+    "sha256_oracle_f32": "4feebf10304eb91e3fbdf2ea5638769571e6d7a2a4344e512bb05250e7a08fac"
+  },
+  "same_variant_limits": {
+    "max_abs": 0.011576414108276367,
+    "p99_abs": 0.0023960317485034466,
+    "rms": 0.0007959264754488818
+  },
+  "service_log": "service_us,0,7776.328000\nservice_us,1,7516.623000\nservice_us,2,7134.013000\nservice_us,3,7105.289000\nservice_us,4,7376.339000\nservice_us,5,7383.801000\nservice_us,6,7413.182000\nservice_us,7,7143.621000\nservice_us,8,7052.081000\nservice_us,9,7567.572000\ndevice=vulkan name=NVIDIA GeForce RTX 4070 Ti pci=0000:01:00.0 fingerprint=spirv_4318_10114\n",
+  "series_us": [
+    7776.328,
+    7516.623,
+    7134.013,
+    7105.289,
+    7376.339,
+    7383.801,
+    7413.182,
+    7143.621,
+    7052.081,
+    7567.572
+  ],
+  "service_us": {
+    "median": 7380.07,
+    "p95": 7682.3878,
+    "p99": 7757.53996
+  },
+  "output_sha256": "6a7fa71b1889310c85ba7da0c245ae7270c33647b2b73d845d131f1aed4ad908",
+  "gpu_after": "NVIDIA GeForce RTX 4070 Ti, 22 %, 0 %, 0 %, 38.76, 600 MHz"
+}

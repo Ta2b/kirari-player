@@ -1,0 +1,57 @@
+[0/2] Re-checking globbed directories...
+[1/6] Building CXX object tests/unit/prepare/CMakeFiles/kirari_prepare_helper.dir/helper.cpp.o
+[2/6] Linking CXX executable tests/unit/prepare/kirari_prepare_helper
+[3/6] Building CXX object tests/unit/prepare/CMakeFiles/kirari_prepare_tests.dir/process_test.cpp.o
+FAILED: [code=1] tests/unit/prepare/CMakeFiles/kirari_prepare_tests.dir/process_test.cpp.o 
+/usr/bin/c++ -DKIRARI_BOUNDARY_HASH=0xf0c8ed2b280f0543ULL -DKIRARI_DRBA_MODEL_DIR=\"/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/lecteur-zml/src/app/models/rife\" -DKIRARI_PREPARE_HELPER=\"/tmp/kirari-rife-verdict-v3.9Xrwaa/build/tests/unit/prepare/kirari_prepare_helper\" -DKIRARI_RIFE_MODEL_DIR=\"/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/lecteur-zml/src/app/models/rife\" -DKIRARI_TFIX_MODEL_DIR=\"/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/lecteur-zml/src/app/models/temporalfix\" -DKIRARI_WITH_NVTX -DSPDLOG_COMPILED_LIB -DSPDLOG_USE_STD_FORMAT -I/tmp/kirari-rife-verdict-v3.9Xrwaa/src/src -isystem /opt/cuda/targets/x86_64-linux/include -isystem /opt/cuda/targets/x86_64-linux/include/cccl -isystem /home/ta2b/ajp-deps-main/include -O3 -DNDEBUG -std=c++23 -fvisibility=hidden -fvisibility-inlines-hidden -fno-semantic-interposition -ffile-prefix-map=/tmp/kirari-rife-verdict-v3.9Xrwaa/src=. -ffile-prefix-map=/tmp/kirari-rife-verdict-v3.9Xrwaa/build=_build -Wall -Wextra -Wpedantic -Wshadow -Wconversion -Wsign-conversion -Wnon-virtual-dtor -Wold-style-cast -Woverloaded-virtual -Wno-missing-field-initializers -Werror -ffp-contract=off -MD -MT tests/unit/prepare/CMakeFiles/kirari_prepare_tests.dir/process_test.cpp.o -MF tests/unit/prepare/CMakeFiles/kirari_prepare_tests.dir/process_test.cpp.o.d -o tests/unit/prepare/CMakeFiles/kirari_prepare_tests.dir/process_test.cpp.o -c /tmp/kirari-rife-verdict-v3.9Xrwaa/src/tests/unit/prepare/process_test.cpp
+/tmp/kirari-rife-verdict-v3.9Xrwaa/src/tests/unit/prepare/process_test.cpp: In function ‘void CATCH2_INTERNAL_TEST_0()’:
+/tmp/kirari-rife-verdict-v3.9Xrwaa/src/tests/unit/prepare/process_test.cpp:29:31: error: invalid initialization of reference of type ‘const kirari::prepare::ProcessSpec&’ from expression of type ‘<brace-enclosed initializer list>’
+   29 |   const auto ret = run_process({.program = test::helper_path(), .args = {"file-size", utf8_path(child)},
+      |                    ~~~~~~~~~~~^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+   30 |                                 .timeout = 10s, .max_file_bytes = 4096}, {}, {});
+      |                                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+In file included from /tmp/kirari-rife-verdict-v3.9Xrwaa/src/tests/unit/prepare/process_test.cpp:2:
+/tmp/kirari-rife-verdict-v3.9Xrwaa/src/src/prepare/process.h:54:68: note: in passing argument 1 of ‘std::expected<kirari::prepare::ProcessExit, kirari::Refusal> kirari::prepare::run_process(const ProcessSpec&, const LineSink&, const std::stop_token&)’
+   54 | std::expected<ProcessExit, Refusal> run_process(const ProcessSpec& spec, const LineSink& on_line,
+      |                                                 ~~~~~~~~~~~~~~~~~~~^~~~
+[4/6] Building CXX object tests/unit/prepare/CMakeFiles/kirari_prepare_tests.dir/builder_test.cpp.o
+FAILED: [code=1] tests/unit/prepare/CMakeFiles/kirari_prepare_tests.dir/builder_test.cpp.o 
+/usr/bin/c++ -DKIRARI_BOUNDARY_HASH=0xf0c8ed2b280f0543ULL -DKIRARI_DRBA_MODEL_DIR=\"/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/lecteur-zml/src/app/models/rife\" -DKIRARI_PREPARE_HELPER=\"/tmp/kirari-rife-verdict-v3.9Xrwaa/build/tests/unit/prepare/kirari_prepare_helper\" -DKIRARI_RIFE_MODEL_DIR=\"/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/lecteur-zml/src/app/models/rife\" -DKIRARI_TFIX_MODEL_DIR=\"/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/lecteur-zml/src/app/models/temporalfix\" -DKIRARI_WITH_NVTX -DSPDLOG_COMPILED_LIB -DSPDLOG_USE_STD_FORMAT -I/tmp/kirari-rife-verdict-v3.9Xrwaa/src/src -isystem /opt/cuda/targets/x86_64-linux/include -isystem /opt/cuda/targets/x86_64-linux/include/cccl -isystem /home/ta2b/ajp-deps-main/include -O3 -DNDEBUG -std=c++23 -fvisibility=hidden -fvisibility-inlines-hidden -fno-semantic-interposition -ffile-prefix-map=/tmp/kirari-rife-verdict-v3.9Xrwaa/src=. -ffile-prefix-map=/tmp/kirari-rife-verdict-v3.9Xrwaa/build=_build -Wall -Wextra -Wpedantic -Wshadow -Wconversion -Wsign-conversion -Wnon-virtual-dtor -Wold-style-cast -Woverloaded-virtual -Wno-missing-field-initializers -Werror -ffp-contract=off -MD -MT tests/unit/prepare/CMakeFiles/kirari_prepare_tests.dir/builder_test.cpp.o -MF tests/unit/prepare/CMakeFiles/kirari_prepare_tests.dir/builder_test.cpp.o.d -o tests/unit/prepare/CMakeFiles/kirari_prepare_tests.dir/builder_test.cpp.o -c /tmp/kirari-rife-verdict-v3.9Xrwaa/src/tests/unit/prepare/builder_test.cpp
+In file included from /home/ta2b/ajp-deps-main/include/catch2/catch_tostring.hpp:17,
+                 from /home/ta2b/ajp-deps-main/include/catch2/internal/catch_decomposer.hpp:11,
+                 from /home/ta2b/ajp-deps-main/include/catch2/internal/catch_assertion_handler.hpp:12,
+                 from /home/ta2b/ajp-deps-main/include/catch2/internal/catch_test_macro_impl.hpp:12,
+                 from /home/ta2b/ajp-deps-main/include/catch2/catch_test_macros.hpp:11,
+                 from /tmp/kirari-rife-verdict-v3.9Xrwaa/src/tests/unit/prepare/builder_test.cpp:11:
+/tmp/kirari-rife-verdict-v3.9Xrwaa/src/tests/unit/prepare/builder_test.cpp: In function ‘void CATCH2_INTERNAL_TEST_2()’:
+/tmp/kirari-rife-verdict-v3.9Xrwaa/src/tests/unit/prepare/builder_test.cpp:63:9: error: ‘drba4k_prefers_classic’ was not declared in this scope
+   63 |   CHECK(drba4k_prefers_classic(model, cfg, shape));
+      |         ^~~~~~~~~~~~~~~~~~~~~~
+/tmp/kirari-rife-verdict-v3.9Xrwaa/src/tests/unit/prepare/builder_test.cpp:63:9: error: ‘drba4k_prefers_classic’ was not declared in this scope
+   63 |   CHECK(drba4k_prefers_classic(model, cfg, shape));
+      |         ^~~~~~~~~~~~~~~~~~~~~~
+/tmp/kirari-rife-verdict-v3.9Xrwaa/src/tests/unit/prepare/builder_test.cpp: In function ‘void CATCH2_INTERNAL_TEST_4()’:
+/tmp/kirari-rife-verdict-v3.9Xrwaa/src/tests/unit/prepare/builder_test.cpp:108:21: error: ‘build_preferred_classic’ was not declared in this scope
+  108 |   const auto made = build_preferred_classic(bench.config, bench.model, shape, progress, {});
+      |                     ^~~~~~~~~~~~~~~~~~~~~~~
+/tmp/kirari-rife-verdict-v3.9Xrwaa/src/tests/unit/prepare/builder_test.cpp:115:11: error: ‘struct kirari::prepare::TrtexecConfig’ has no member named ‘classic_prewarm’
+  115 |   classic.classic_prewarm = classic.prewarm_cache = true;
+      |           ^~~~~~~~~~~~~~~
+/tmp/kirari-rife-verdict-v3.9Xrwaa/src/tests/unit/prepare/builder_test.cpp:123:9: error: ‘recipe_timing_cache’ was not declared in this scope
+  123 |   CHECK(recipe_timing_cache(classic) != device_timing_cache(classic));
+      |         ^~~~~~~~~~~~~~~~~~~
+/tmp/kirari-rife-verdict-v3.9Xrwaa/src/tests/unit/prepare/builder_test.cpp:123:9: error: ‘recipe_timing_cache’ was not declared in this scope
+  123 |   CHECK(recipe_timing_cache(classic) != device_timing_cache(classic));
+      |         ^~~~~~~~~~~~~~~~~~~
+/tmp/kirari-rife-verdict-v3.9Xrwaa/src/tests/unit/prepare/builder_test.cpp: In function ‘void CATCH2_INTERNAL_TEST_6()’:
+/tmp/kirari-rife-verdict-v3.9Xrwaa/src/tests/unit/prepare/builder_test.cpp:137:23: error: ‘build_preferred_classic’ was not declared in this scope
+  137 |   const auto reused = build_preferred_classic(bench.config, bench.model, shape, again, {});
+      |                       ^~~~~~~~~~~~~~~~~~~~~~~
+/tmp/kirari-rife-verdict-v3.9Xrwaa/src/tests/unit/prepare/builder_test.cpp: In function ‘void CATCH2_INTERNAL_TEST_8()’:
+/tmp/kirari-rife-verdict-v3.9Xrwaa/src/tests/unit/prepare/builder_test.cpp:151:23: error: ‘build_preferred_classic’ was not declared in this scope
+  151 |   CHECK(test::refusal(build_preferred_classic(bench.config, bench.model, shape, progress, {})) == RefusalCode::FieldMissing);
+      |                       ^~~~~~~~~~~~~~~~~~~~~~~
+/tmp/kirari-rife-verdict-v3.9Xrwaa/src/tests/unit/prepare/builder_test.cpp:151:23: error: ‘build_preferred_classic’ was not declared in this scope
+  151 |   CHECK(test::refusal(build_preferred_classic(bench.config, bench.model, shape, progress, {})) == RefusalCode::FieldMissing);
+      |                       ^~~~~~~~~~~~~~~~~~~~~~~
+ninja: build stopped: subcommand failed.

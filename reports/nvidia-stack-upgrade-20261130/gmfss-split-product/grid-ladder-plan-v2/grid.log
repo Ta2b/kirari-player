@@ -1,0 +1,11 @@
+plan,82a2f03b1e5e9fd4ac81793b0cc8a3be5bdc3e56cd524ab2375fa35496028c5a
+tuning,1,45,72,66,0,353894400
+tuning-note,convolution 28 (transposée 192→128 sur 240×144), sommes f16 : transposée groupée retenue, 223 µs contre 239 µs (sortie exacte)
+tuning-note,anneaux C64 avec addition, convolutions 30–33 : Kc32/CT64/R1, Kc32/CT64/R1, Kc64/CT64/R2 : forme compatible en sommes f16
+tuning-note,anneaux C64 avec addition, convolutions 38–41 : Kc32/CT64/R1, Kc32/CT64/R1, Kc64/CT64/R2 : forme compatible en sommes f16
+route,combined-14,0,0,1,1
+quality,combined-14,synthetic,81.6777,80.181,80.3258,0.00329614,0.000254452,1
+quality,combined-14,historical,82.9664,83.3116,82.9565,0.00104004,0.000285923,1
+quality,combined-14,second,83.0014,83.3265,82.977,0.00108981,0.000284016,1
+route,combined-14,0,0,1,1
+chosen,combined-14,fusion,22.8188,ifnet,2.43488,gridnet,20.3223

@@ -1,0 +1,306 @@
+Randomness seeded to: 2227141918
+[2026-11-29 19:58:46.983] [prepare] [info] modele : « --inputIOFormats=fp16:chw » retiré de la ligne de commande (TensorRT 11)
+[2026-11-29 19:58:46.983] [prepare] [info] modele : « --outputIOFormats=fp16:chw » retiré de la ligne de commande (TensorRT 11)
+[2026-11-29 19:58:46.983] [prepare] [info] modele : « --tacticSources=-CUDNN,-CUBLAS,-CUBLAS_LT » retiré de la ligne de commande (TensorRT 11)
+[2026-11-29 19:58:46.984] [prepare] [warning] modele 3840x2176 : plan préconstruit refusé : tactiques différentes
+[2026-11-29 19:58:46.984] [prepare] [warning] modele 3840x2176 : tactiques différentes (ModelMismatch)
+[2026-11-29 19:58:46.984] [prepare] [info] modele : « --inputIOFormats=fp16:chw » retiré de la ligne de commande (TensorRT 11)
+[2026-11-29 19:58:46.984] [prepare] [info] modele : « --outputIOFormats=fp16:chw » retiré de la ligne de commande (TensorRT 11)
+[2026-11-29 19:58:46.984] [prepare] [info] modele : « --tacticSources=-CUDNN,-CUBLAS,-CUBLAS_LT » retiré de la ligne de commande (TensorRT 11)
+[2026-11-29 19:58:46.984] [prepare] [info] modele 3840x2176 : plan préconstruit kirari-prebuilt-v1-39d7c6fd56e6de78f58e9e73b80f0fbb66343b2e7c774ccef3f83318b2f6abb8.engine validé
+[2026-11-29 19:58:46.984] [prepare] [info] modele : « --inputIOFormats=fp16:chw » retiré de la ligne de commande (TensorRT 11)
+[2026-11-29 19:58:46.984] [prepare] [info] modele : « --outputIOFormats=fp16:chw » retiré de la ligne de commande (TensorRT 11)
+[2026-11-29 19:58:46.984] [prepare] [info] modele : « --tacticSources=-CUDNN,-CUBLAS,-CUBLAS_LT » retiré de la ligne de commande (TensorRT 11)
+[2026-11-29 19:58:46.984] [prepare] [warning] modele 3840x2176 : plan TensorRT absent ou invalide ; construction locale désactivée (FieldMissing)
+[2026-11-29 19:58:46.984] [prepare] [info] modele : « --inputIOFormats=fp16:chw » retiré de la ligne de commande (TensorRT 11)
+[2026-11-29 19:58:46.984] [prepare] [info] modele : « --outputIOFormats=fp16:chw » retiré de la ligne de commande (TensorRT 11)
+[2026-11-29 19:58:46.984] [prepare] [info] modele : « --tacticSources=-CUDNN,-CUBLAS,-CUBLAS_LT » retiré de la ligne de commande (TensorRT 11)
+[2026-11-29 19:58:46.984] [prepare] [warning] modele 3840x2176 : plan TensorRT absent ou invalide ; construction locale désactivée (FieldMissing)
+[2026-11-29 19:58:46.984] [prepare] [info] modele : « --inputIOFormats=fp16:chw » retiré de la ligne de commande (TensorRT 11)
+[2026-11-29 19:58:46.984] [prepare] [info] modele : « --outputIOFormats=fp16:chw » retiré de la ligne de commande (TensorRT 11)
+[2026-11-29 19:58:46.984] [prepare] [info] modele : « --tacticSources=-CUDNN,-CUBLAS,-CUBLAS_LT » retiré de la ligne de commande (TensorRT 11)
+[2026-11-29 19:58:46.984] [prepare] [warning] modele 3840x2176 : plan TensorRT absent ou invalide ; construction locale désactivée (FieldMissing)
+[2026-11-29 19:58:46.984] [prepare] [info] modele : « --inputIOFormats=fp16:chw » retiré de la ligne de commande (TensorRT 11)
+[2026-11-29 19:58:46.984] [prepare] [info] modele : « --outputIOFormats=fp16:chw » retiré de la ligne de commande (TensorRT 11)
+[2026-11-29 19:58:46.984] [prepare] [info] modele : « --tacticSources=-CUDNN,-CUBLAS,-CUBLAS_LT » retiré de la ligne de commande (TensorRT 11)
+[2026-11-29 19:58:46.984] [prepare] [warning] modele 3840x2176 : plan TensorRT absent ou invalide ; construction locale désactivée (FieldMissing)
+[2026-11-29 19:58:46.984] [prepare] [info] modele : « --inputIOFormats=fp16:chw » retiré de la ligne de commande (TensorRT 11)
+[2026-11-29 19:58:46.984] [prepare] [info] modele : « --outputIOFormats=fp16:chw » retiré de la ligne de commande (TensorRT 11)
+[2026-11-29 19:58:46.984] [prepare] [info] modele : « --tacticSources=-CUDNN,-CUBLAS,-CUBLAS_LT » retiré de la ligne de commande (TensorRT 11)
+[2026-11-29 19:58:46.984] [prepare] [info] modele 3840x2176 : construction de aji-v3-d46d247c3f959cd170ed2fa92ea893276547d830f1e9b517a14ded71151b6c74.engine
+[2026-11-29 19:58:47.026] [prepare] [warning] modele 3840x2176 : TensorRT : plan classique non qualifiable (BuilderFailed)
+[2026-11-29 19:58:47.027] [prepare] [info] modele : « --inputIOFormats=fp16:chw » retiré de la ligne de commande (TensorRT 11)
+[2026-11-29 19:58:47.027] [prepare] [info] modele : « --outputIOFormats=fp16:chw » retiré de la ligne de commande (TensorRT 11)
+[2026-11-29 19:58:47.027] [prepare] [info] modele : « --tacticSources=-CUDNN,-CUBLAS,-CUBLAS_LT » retiré de la ligne de commande (TensorRT 11)
+[2026-11-29 19:58:47.027] [prepare] [warning] modele 3840x2176 : plan TensorRT absent ou invalide ; construction locale désactivée (FieldMissing)
+[2026-11-29 19:58:47.027] [prepare] [info] modele : « --inputIOFormats=fp16:chw » retiré de la ligne de commande (TensorRT 11)
+[2026-11-29 19:58:47.027] [prepare] [info] modele : « --outputIOFormats=fp16:chw » retiré de la ligne de commande (TensorRT 11)
+[2026-11-29 19:58:47.027] [prepare] [info] modele : « --tacticSources=-CUDNN,-CUBLAS,-CUBLAS_LT » retiré de la ligne de commande (TensorRT 11)
+[2026-11-29 19:58:47.027] [prepare] [warning] modele 3840x2176 : plan TensorRT absent ou invalide ; construction locale désactivée (FieldMissing)
+[2026-11-29 19:58:47.027] [prepare] [info] modele : « --inputIOFormats=fp16:chw » retiré de la ligne de commande (TensorRT 11)
+[2026-11-29 19:58:47.027] [prepare] [info] modele : « --outputIOFormats=fp16:chw » retiré de la ligne de commande (TensorRT 11)
+[2026-11-29 19:58:47.027] [prepare] [info] modele : « --tacticSources=-CUDNN,-CUBLAS,-CUBLAS_LT » retiré de la ligne de commande (TensorRT 11)
+[2026-11-29 19:58:47.027] [prepare] [warning] modele 3840x2176 : plan TensorRT absent ou invalide ; construction locale désactivée (FieldMissing)
+[2026-11-29 19:58:47.027] [prepare] [info] modele : « --inputIOFormats=fp16:chw » retiré de la ligne de commande (TensorRT 11)
+[2026-11-29 19:58:47.027] [prepare] [info] modele : « --outputIOFormats=fp16:chw » retiré de la ligne de commande (TensorRT 11)
+[2026-11-29 19:58:47.027] [prepare] [info] modele : « --tacticSources=-CUDNN,-CUBLAS,-CUBLAS_LT » retiré de la ligne de commande (TensorRT 11)
+[2026-11-29 19:58:47.027] [prepare] [warning] modele 3840x2176 : plan TensorRT absent ou invalide ; construction locale désactivée (FieldMissing)
+[2026-11-29 19:58:47.027] [prepare] [info] modele : « --inputIOFormats=fp16:chw » retiré de la ligne de commande (TensorRT 11)
+[2026-11-29 19:58:47.027] [prepare] [info] modele : « --outputIOFormats=fp16:chw » retiré de la ligne de commande (TensorRT 11)
+[2026-11-29 19:58:47.027] [prepare] [info] modele : « --tacticSources=-CUDNN,-CUBLAS,-CUBLAS_LT » retiré de la ligne de commande (TensorRT 11)
+[2026-11-29 19:58:47.027] [prepare] [info] modele 3840x2176 : construction de aji-v3-d46d247c3f959cd170ed2fa92ea893276547d830f1e9b517a14ded71151b6c74.engine
+[2026-11-29 19:58:47.069] [prepare] [warning] modele 3840x2176 : TensorRT : tactiques ou formats modifiés après préchauffage (BuilderFailed)
+[2026-11-29 19:58:47.070] [prepare] [info] modele : « --inputIOFormats=fp16:chw » retiré de la ligne de commande (TensorRT 11)
+[2026-11-29 19:58:47.070] [prepare] [info] modele : « --outputIOFormats=fp16:chw » retiré de la ligne de commande (TensorRT 11)
+[2026-11-29 19:58:47.070] [prepare] [info] modele : « --tacticSources=-CUDNN,-CUBLAS,-CUBLAS_LT » retiré de la ligne de commande (TensorRT 11)
+[2026-11-29 19:58:47.070] [prepare] [warning] modele 3840x2176 : plan TensorRT absent ou invalide ; construction locale désactivée (FieldMissing)
+[2026-11-29 19:58:47.070] [prepare] [info] modele : « --inputIOFormats=fp16:chw » retiré de la ligne de commande (TensorRT 11)
+[2026-11-29 19:58:47.070] [prepare] [info] modele : « --outputIOFormats=fp16:chw » retiré de la ligne de commande (TensorRT 11)
+[2026-11-29 19:58:47.070] [prepare] [info] modele : « --tacticSources=-CUDNN,-CUBLAS,-CUBLAS_LT » retiré de la ligne de commande (TensorRT 11)
+[2026-11-29 19:58:47.070] [prepare] [warning] modele 3840x2176 : plan TensorRT absent ou invalide ; construction locale désactivée (FieldMissing)
+[2026-11-29 19:58:47.070] [prepare] [info] modele : « --inputIOFormats=fp16:chw » retiré de la ligne de commande (TensorRT 11)
+[2026-11-29 19:58:47.070] [prepare] [info] modele : « --outputIOFormats=fp16:chw » retiré de la ligne de commande (TensorRT 11)
+[2026-11-29 19:58:47.070] [prepare] [info] modele : « --tacticSources=-CUDNN,-CUBLAS,-CUBLAS_LT » retiré de la ligne de commande (TensorRT 11)
+[2026-11-29 19:58:47.070] [prepare] [warning] modele 3840x2176 : plan TensorRT absent ou invalide ; construction locale désactivée (FieldMissing)
+[2026-11-29 19:58:47.070] [prepare] [info] modele : « --inputIOFormats=fp16:chw » retiré de la ligne de commande (TensorRT 11)
+[2026-11-29 19:58:47.070] [prepare] [info] modele : « --outputIOFormats=fp16:chw » retiré de la ligne de commande (TensorRT 11)
+[2026-11-29 19:58:47.070] [prepare] [info] modele : « --tacticSources=-CUDNN,-CUBLAS,-CUBLAS_LT » retiré de la ligne de commande (TensorRT 11)
+[2026-11-29 19:58:47.070] [prepare] [warning] modele 3840x2176 : plan TensorRT absent ou invalide ; construction locale désactivée (FieldMissing)
+[2026-11-29 19:58:47.070] [prepare] [info] modele : « --inputIOFormats=fp16:chw » retiré de la ligne de commande (TensorRT 11)
+[2026-11-29 19:58:47.070] [prepare] [info] modele : « --outputIOFormats=fp16:chw » retiré de la ligne de commande (TensorRT 11)
+[2026-11-29 19:58:47.070] [prepare] [info] modele : « --tacticSources=-CUDNN,-CUBLAS,-CUBLAS_LT » retiré de la ligne de commande (TensorRT 11)
+[2026-11-29 19:58:47.070] [prepare] [info] modele 3840x2176 : construction de aji-v3-d46d247c3f959cd170ed2fa92ea893276547d830f1e9b517a14ded71151b6c74.engine
+[2026-11-29 19:58:47.112] [prepare] [warning] modele 3840x2176 : TensorRT : plan classique non qualifiable (BuilderFailed)
+[2026-11-29 19:58:47.112] [prepare] [info] modele 1920x1080 : construction de aji-v3-31d635fd002ee40f6da89d388c47841b35a964edb189ef3e10c1fa9a3119311c.engine
+[2026-11-29 19:58:47.154] [prepare] [warning] modele 1920x1080 : trtexec : code 1 après 0.0 s ; journal : /tmp/kirari-prepare-4265438466-3208857193/moteurs/aji-v3-31d635fd002ee40f6da89d388c47841b35a964edb189ef3e10c1fa9a3119311c.engine.build.log ; place libre du cache : 1104478208 octets. Vérifiez la place, les droits du cache et le journal, puis rouvrez la vidéo. (BuilderFailed)
+[2026-11-29 19:58:47.155] [prepare] [info] modele 1920x1080 : construction de aji-v3-31d635fd002ee40f6da89d388c47841b35a964edb189ef3e10c1fa9a3119311c.engine
+[2026-11-29 19:58:47.197] [prepare] [warning] modele 1920x1080 : TensorRT : tactiques ou formats modifiés après préchauffage (BuilderFailed)
+[2026-11-29 19:58:47.197] [prepare] [info] modele 1920x1080 : construction de aji-v3-31d635fd002ee40f6da89d388c47841b35a964edb189ef3e10c1fa9a3119311c.engine
+[2026-11-29 19:58:47.239] [prepare] [warning] modele 1920x1080 : TensorRT : plan disproportionné malgré le timing cache chaud (BuilderFailed)
+[2026-11-29 19:58:47.240] [prepare] [info] modele 1920x1080 : construction de aji-v3-31d635fd002ee40f6da89d388c47841b35a964edb189ef3e10c1fa9a3119311c.engine
+[2026-11-29 19:58:47.261] [prepare] [warning] modele 1920x1080 : trtexec a échoué avec le timing cache aji-timing-eeb52d5eab1fc473.cache (BuilderFailed), nouvel essai sans lui
+[2026-11-29 19:58:47.282] [prepare] [info] modele 1920x1080 : 3 couches dont 2 reformatages ; rapport aji-v3-31d635fd002ee40f6da89d388c47841b35a964edb189ef3e10c1fa9a3119311c.engine.layers.json
+[2026-11-29 19:58:47.356] [prepare] [info] modele : « --inputIOFormats=fp16:chw » retiré de la ligne de commande (TensorRT 11)
+[2026-11-29 19:58:47.356] [prepare] [info] modele : « --outputIOFormats=fp16:chw » retiré de la ligne de commande (TensorRT 11)
+[2026-11-29 19:58:47.356] [prepare] [info] modele : « --tacticSources=-CUDNN,-CUBLAS,-CUBLAS_LT » retiré de la ligne de commande (TensorRT 11)
+[2026-11-29 19:58:47.356] [prepare] [warning] modele 3840x2176 : plan TensorRT absent ou invalide ; construction locale désactivée (FieldMissing)
+[2026-11-29 19:58:47.356] [prepare] [info] modele : « --inputIOFormats=fp16:chw » retiré de la ligne de commande (TensorRT 11)
+[2026-11-29 19:58:47.356] [prepare] [info] modele : « --outputIOFormats=fp16:chw » retiré de la ligne de commande (TensorRT 11)
+[2026-11-29 19:58:47.356] [prepare] [info] modele : « --tacticSources=-CUDNN,-CUBLAS,-CUBLAS_LT » retiré de la ligne de commande (TensorRT 11)
+[2026-11-29 19:58:47.356] [prepare] [warning] modele 3840x2176 : plan TensorRT absent ou invalide ; construction locale désactivée (FieldMissing)
+[2026-11-29 19:58:47.356] [prepare] [info] modele : « --inputIOFormats=fp16:chw » retiré de la ligne de commande (TensorRT 11)
+[2026-11-29 19:58:47.356] [prepare] [info] modele : « --outputIOFormats=fp16:chw » retiré de la ligne de commande (TensorRT 11)
+[2026-11-29 19:58:47.356] [prepare] [info] modele : « --tacticSources=-CUDNN,-CUBLAS,-CUBLAS_LT » retiré de la ligne de commande (TensorRT 11)
+[2026-11-29 19:58:47.356] [prepare] [info] modele 3840x2176 : construction de aji-v3-d46d247c3f959cd170ed2fa92ea893276547d830f1e9b517a14ded71151b6c74.engine
+[2026-11-29 19:58:47.398] [prepare] [warning] modele 3840x2176 : mire différente (ModelMismatch)
+[2026-11-29 19:58:47.512] [prepare] [info] modele 1920x1080 : plan préconstruit kirari-prebuilt-v1-799a09789ba5ecf6a54f417d689259c19d1869e11a1b60cad1ddb02f7012ec24.engine validé
+[2026-11-29 19:58:47.512] [prepare] [info] modele 1920x1080 : moteur en cache aji-v3-0ceafdf7855061cdac57baa644651155c665723f53353327c219eff48859af3a.engine
+[2026-11-29 19:58:47.512] [prepare] [info] modele 1920x1080 : construction de aji-v3-31d635fd002ee40f6da89d388c47841b35a964edb189ef3e10c1fa9a3119311c.engine
+[2026-11-29 19:58:47.533] [prepare] [warning] modele 1920x1080 : désérialisation impossible (BuilderFailed)
+[2026-11-29 19:58:47.534] [prepare] [info] modele : « --inputIOFormats=fp16:chw » retiré de la ligne de commande (TensorRT 11)
+[2026-11-29 19:58:47.534] [prepare] [info] modele : « --outputIOFormats=fp16:chw » retiré de la ligne de commande (TensorRT 11)
+[2026-11-29 19:58:47.534] [prepare] [info] modele : « --tacticSources=-CUDNN,-CUBLAS,-CUBLAS_LT » retiré de la ligne de commande (TensorRT 11)
+[2026-11-29 19:58:47.534] [prepare] [warning] modele 3840x2176 : plan TensorRT absent ou invalide ; construction locale désactivée (FieldMissing)
+[2026-11-29 19:58:47.534] [prepare] [info] modele : « --inputIOFormats=fp16:chw » retiré de la ligne de commande (TensorRT 11)
+[2026-11-29 19:58:47.534] [prepare] [info] modele : « --outputIOFormats=fp16:chw » retiré de la ligne de commande (TensorRT 11)
+[2026-11-29 19:58:47.534] [prepare] [info] modele : « --tacticSources=-CUDNN,-CUBLAS,-CUBLAS_LT » retiré de la ligne de commande (TensorRT 11)
+[2026-11-29 19:58:47.534] [prepare] [warning] modele 3840x2176 : plan TensorRT absent ou invalide ; construction locale désactivée (FieldMissing)
+[2026-11-29 19:58:47.534] [prepare] [info] modele : « --inputIOFormats=fp16:chw » retiré de la ligne de commande (TensorRT 11)
+[2026-11-29 19:58:47.534] [prepare] [info] modele : « --outputIOFormats=fp16:chw » retiré de la ligne de commande (TensorRT 11)
+[2026-11-29 19:58:47.534] [prepare] [info] modele : « --tacticSources=-CUDNN,-CUBLAS,-CUBLAS_LT » retiré de la ligne de commande (TensorRT 11)
+[2026-11-29 19:58:47.534] [prepare] [info] modele 3840x2176 : construction de aji-v3-d46d247c3f959cd170ed2fa92ea893276547d830f1e9b517a14ded71151b6c74.engine
+[2026-11-29 19:58:47.576] [prepare] [info] modele 3840x2176 : 3 couches dont 2 reformatages ; rapport aji-v3-d46d247c3f959cd170ed2fa92ea893276547d830f1e9b517a14ded71151b6c74.engine.layers.json
+[2026-11-29 19:58:47.580] [prepare] [info] modele 1920x1080 : construction de aji-v3-31d635fd002ee40f6da89d388c47841b35a964edb189ef3e10c1fa9a3119311c.engine
+[2026-11-29 19:58:47.622] [prepare] [warning] modele 1920x1080 : rapport de préchauffage incomplet
+[2026-11-29 19:58:47.622] [prepare] [warning] modele 1920x1080 : trtexec n'a pas écrit de rapport des couches
+[2026-11-29 19:58:47.623] [prepare] [info] modele 1920x1080 : construction de aji-v3-31d635fd002ee40f6da89d388c47841b35a964edb189ef3e10c1fa9a3119311c.engine
+[2026-11-29 19:58:47.944] [prepare] [info] modele 1920x1080 : 3 couches dont 2 reformatages ; rapport aji-v3-31d635fd002ee40f6da89d388c47841b35a964edb189ef3e10c1fa9a3119311c.engine.layers.json
+[2026-11-29 19:58:47.964] [prepare] [info] modele 1920x1080 : moteur en cache aji-v3-31d635fd002ee40f6da89d388c47841b35a964edb189ef3e10c1fa9a3119311c.engine
+[2026-11-29 19:58:48.108] [prepare] [info] modele 1920x1080 : construction de aji-v3-31d635fd002ee40f6da89d388c47841b35a964edb189ef3e10c1fa9a3119311c.engine
+[2026-11-29 19:58:48.129] [prepare] [info] modele 1920x1080 : 3 couches dont 2 reformatages ; rapport aji-v3-31d635fd002ee40f6da89d388c47841b35a964edb189ef3e10c1fa9a3119311c.engine.layers.json
+[2026-11-29 19:58:48.130] [prepare] [info] modele 1920x1080 : moteur en cache aji-v3-31d635fd002ee40f6da89d388c47841b35a964edb189ef3e10c1fa9a3119311c.engine
+[2026-11-29 19:58:48.130] [prepare] [warning] modele 1280x720 : plan TensorRT indisponible ; trtexec absent du dossier du moteur, ou d'empreinte inattendue (FieldMissing)
+[2026-11-29 19:58:48.631] [prepare] [warning] modele 1920x1080 : plan préconstruit refusé : appareil perdu
+[2026-11-29 19:58:48.631] [prepare] [warning] modele 1920x1080 : appareil perdu (DeviceLost)
+[2026-11-29 19:58:48.632] [prepare] [info] modele : « --inputIOFormats=fp16:chw » retiré de la ligne de commande (TensorRT 11)
+[2026-11-29 19:58:48.632] [prepare] [info] modele : « --outputIOFormats=fp16:chw » retiré de la ligne de commande (TensorRT 11)
+[2026-11-29 19:58:48.632] [prepare] [info] modele : « --tacticSources=-CUDNN,-CUBLAS,-CUBLAS_LT » retiré de la ligne de commande (TensorRT 11)
+[2026-11-29 19:58:48.632] [prepare] [info] modele 3840x2176 : construction de aji-v3-0469a5de7f69aa124dd1a8ca9adc1624aa7208cdd7dd2ceec1adf517f5ebf2ca.engine
+[2026-11-29 19:58:48.654] [prepare] [info] modele 3840x2176 : 3 couches dont 2 reformatages ; rapport aji-v3-0469a5de7f69aa124dd1a8ca9adc1624aa7208cdd7dd2ceec1adf517f5ebf2ca.engine.layers.json
+[2026-11-29 19:58:48.654] [prepare] [info] modele : « --inputIOFormats=fp16:chw » retiré de la ligne de commande (TensorRT 11)
+[2026-11-29 19:58:48.654] [prepare] [info] modele : « --outputIOFormats=fp16:chw » retiré de la ligne de commande (TensorRT 11)
+[2026-11-29 19:58:48.654] [prepare] [info] modele : « --tacticSources=-CUDNN,-CUBLAS,-CUBLAS_LT » retiré de la ligne de commande (TensorRT 11)
+[2026-11-29 19:58:48.654] [prepare] [warning] modele 3840x2176 : plan TensorRT absent ou invalide ; construction locale désactivée (FieldMissing)
+[2026-11-29 19:58:48.654] [prepare] [info] modele : « --inputIOFormats=fp16:chw » retiré de la ligne de commande (TensorRT 11)
+[2026-11-29 19:58:48.654] [prepare] [info] modele : « --outputIOFormats=fp16:chw » retiré de la ligne de commande (TensorRT 11)
+[2026-11-29 19:58:48.654] [prepare] [info] modele : « --tacticSources=-CUDNN,-CUBLAS,-CUBLAS_LT » retiré de la ligne de commande (TensorRT 11)
+[2026-11-29 19:58:48.654] [prepare] [info] modele 3840x2176 : moteur en cache aji-v3-0469a5de7f69aa124dd1a8ca9adc1624aa7208cdd7dd2ceec1adf517f5ebf2ca.engine
+[2026-11-29 19:58:48.654] [prepare] [info] modele 1920x1080 : construction de aji-v3-31d635fd002ee40f6da89d388c47841b35a964edb189ef3e10c1fa9a3119311c.engine
+[2026-11-29 19:58:48.696] [prepare] [info] modele 1920x1080 : 3 couches dont 2 reformatages ; rapport aji-v3-31d635fd002ee40f6da89d388c47841b35a964edb189ef3e10c1fa9a3119311c.engine.layers.json
+[2026-11-29 19:58:48.696] [prepare] [info] modele 1920x1080 : moteur en cache aji-v3-31d635fd002ee40f6da89d388c47841b35a964edb189ef3e10c1fa9a3119311c.engine
+[2026-11-29 19:58:48.739] [prepare] [info] modele 1920x1080 : construction de aji-v3-31d635fd002ee40f6da89d388c47841b35a964edb189ef3e10c1fa9a3119311c.engine
+[2026-11-29 19:58:48.740] [prepare] [warning] modele 1920x1080 : construction annulée de aji-v3-31d635fd002ee40f6da89d388c47841b35a964edb189ef3e10c1fa9a3119311c.engine (Cancelled)
+[2026-11-29 19:58:48.740] [prepare] [info] modele 1920x1080 : construction de aji-v3-31d635fd002ee40f6da89d388c47841b35a964edb189ef3e10c1fa9a3119311c.engine
+[2026-11-29 19:58:48.761] [prepare] [info] modele 1920x1080 : 3 couches dont 2 reformatages ; rapport aji-v3-31d635fd002ee40f6da89d388c47841b35a964edb189ef3e10c1fa9a3119311c.engine.layers.json
+[2026-11-29 19:58:48.761] [prepare] [info] modele 1920x1080 : moteur en cache aji-v3-31d635fd002ee40f6da89d388c47841b35a964edb189ef3e10c1fa9a3119311c.engine
+[2026-11-29 19:58:48.762] [prepare] [warning] modele 1920x1080 : plan préconstruit refusé : SHA-256 du plan préconstruit faux
+[2026-11-29 19:58:48.762] [prepare] [info] modele 1920x1080 : construction de aji-v3-31d635fd002ee40f6da89d388c47841b35a964edb189ef3e10c1fa9a3119311c.engine
+[2026-11-29 19:58:48.783] [prepare] [info] modele 1920x1080 : 3 couches dont 2 reformatages ; rapport aji-v3-31d635fd002ee40f6da89d388c47841b35a964edb189ef3e10c1fa9a3119311c.engine.layers.json
+[2026-11-29 19:58:48.784] [prepare] [info] modele 1280x768 : construction de aji-v3-8e894f4e335c2feff08269a15fe015943a33e3981faf12e6c21953a2b3753ab9.engine
+[2026-11-29 19:58:48.805] [prepare] [info] modele 1280x768 : 3 couches dont 2 reformatages ; rapport aji-v3-8e894f4e335c2feff08269a15fe015943a33e3981faf12e6c21953a2b3753ab9.engine.layers.json
+[2026-11-29 19:58:48.805] [prepare] [info] modele 1920x1080 : construction de aji-v3-31d635fd002ee40f6da89d388c47841b35a964edb189ef3e10c1fa9a3119311c.engine
+[2026-11-29 19:58:48.826] [prepare] [info] modele 1920x1080 : 3 couches dont 2 reformatages ; rapport aji-v3-31d635fd002ee40f6da89d388c47841b35a964edb189ef3e10c1fa9a3119311c.engine.layers.json
+[2026-11-29 19:58:48.826] [prepare] [info] modele 1280x720 : construction de aji-v3-8564832766d6042004960220f1720badf4d0c5be4f5bd5ec27339f4639439d6c.engine
+[2026-11-29 19:58:48.847] [prepare] [info] modele 1280x720 : 3 couches dont 2 reformatages ; rapport aji-v3-8564832766d6042004960220f1720badf4d0c5be4f5bd5ec27339f4639439d6c.engine.layers.json
+[2026-11-29 19:58:48.930] [prepare] [info] modele 1920x1080 : construction de aji-v3-31d635fd002ee40f6da89d388c47841b35a964edb189ef3e10c1fa9a3119311c.engine
+[2026-11-29 19:58:48.951] [prepare] [warning] modele 1920x1080 : trtexec a échoué avec le timing cache aji-timing-eeb52d5eab1fc473.cache (BuilderFailed), nouvel essai sans lui
+[2026-11-29 19:58:48.993] [prepare] [warning] modele 1920x1080 : rapport de préchauffage incomplet
+[2026-11-29 19:58:48.993] [prepare] [info] modele 1920x1080 : 3 couches dont 2 reformatages ; rapport aji-v3-31d635fd002ee40f6da89d388c47841b35a964edb189ef3e10c1fa9a3119311c.engine.layers.json
+[2026-11-29 19:58:48.997] [prepare] [info] modele 1920x1080 : construction de aji-v3-31d635fd002ee40f6da89d388c47841b35a964edb189ef3e10c1fa9a3119311c.engine
+[2026-11-29 19:58:48.998] [prepare] [warning] modele 1920x1080 : construction annulée de aji-v3-31d635fd002ee40f6da89d388c47841b35a964edb189ef3e10c1fa9a3119311c.engine (Cancelled)
+[2026-11-29 19:58:49.210] [prepare] [warning] modele 1920x1080 : plan préconstruit refusé : taille du plan préconstruit fausse
+[2026-11-29 19:58:49.210] [prepare] [warning] modele 1920x1080 : taille du plan préconstruit fausse (HashMismatch)
+[2026-11-29 19:58:49.210] [prepare] [warning] modele 1920x1080 : plan préconstruit refusé : entrée de plan préconstruit invalide
+[2026-11-29 19:58:49.210] [prepare] [warning] modele 1920x1080 : entrée de plan préconstruit invalide (FieldOutOfRange)
+[2026-11-29 19:58:49.210] [prepare] [warning] modele 1920x1080 : plan préconstruit refusé : SHA-256 du plan préconstruit faux
+[2026-11-29 19:58:49.210] [prepare] [warning] modele 1920x1080 : SHA-256 du plan préconstruit faux (HashMismatch)
+[2026-11-29 19:58:49.211] [prepare] [warning] modele 1920x1080 : plan préconstruit refusé : fichier de paquet absent, lié ou illisible : /tmp/kirari-prepare-154563489-3672053564/paquet/prebuilt/kirari-prebuilt-v1-799a09789ba5ecf6a54f417d689259c19d1869e11a1b60cad1ddb02f7012ec24.engine
+[2026-11-29 19:58:49.211] [prepare] [warning] modele 1920x1080 : fichier de paquet absent, lié ou illisible : /tmp/kirari-prepare-154563489-3672053564/paquet/prebuilt/kirari-prebuilt-v1-799a09789ba5ecf6a54f417d689259c19d1869e11a1b60cad1ddb02f7012ec24.engine (FileUnreadable)
+[2026-11-29 19:58:49.211] [prepare] [warning] modele 1920x1080 : plan TensorRT absent ou invalide ; construction locale désactivée (FieldMissing)
+[2026-11-29 19:58:49.211] [prepare] [warning] modele 1920x1080 : plan TensorRT absent ou invalide ; construction locale désactivée (FieldMissing)
+[2026-11-29 19:58:49.212] [prepare] [warning] modele 1920x1080 : plan TensorRT absent ou invalide ; construction locale désactivée (FieldMissing)
+[2026-11-29 19:58:49.212] [prepare] [warning] modele 1920x1080 : plan préconstruit refusé : désérialisation refusée
+[2026-11-29 19:58:49.212] [prepare] [warning] modele 1920x1080 : désérialisation refusée (BuilderFailed)
+[2026-11-29 19:58:49.212] [prepare] [warning] modele 1920x1080 : plan préconstruit refusé : fichier de paquet absent, lié ou illisible : /tmp/kirari-prepare-435429317-74450922/paquet/prebuilt/kirari-prebuilt-v1-799a09789ba5ecf6a54f417d689259c19d1869e11a1b60cad1ddb02f7012ec24.engine
+[2026-11-29 19:58:49.212] [prepare] [warning] modele 1920x1080 : fichier de paquet absent, lié ou illisible : /tmp/kirari-prepare-435429317-74450922/paquet/prebuilt/kirari-prebuilt-v1-799a09789ba5ecf6a54f417d689259c19d1869e11a1b60cad1ddb02f7012ec24.engine (FileUnreadable)
+[2026-11-29 19:58:49.212] [prepare] [warning] modele 1920x1080 : plan préconstruit refusé : fichier de paquet absent, lié ou illisible : /tmp/kirari-prepare-1927458384-83052211/paquet/prebuilt/kirari-prebuilt-v1-799a09789ba5ecf6a54f417d689259c19d1869e11a1b60cad1ddb02f7012ec24.engine
+[2026-11-29 19:58:49.213] [prepare] [warning] modele 1920x1080 : fichier de paquet absent, lié ou illisible : /tmp/kirari-prepare-1927458384-83052211/paquet/prebuilt/kirari-prebuilt-v1-799a09789ba5ecf6a54f417d689259c19d1869e11a1b60cad1ddb02f7012ec24.engine (FileUnreadable)
+[2026-11-29 19:58:49.213] [prepare] [info] modele : « --inputIOFormats=fp16:chw » retiré de la ligne de commande (TensorRT 11)
+[2026-11-29 19:58:49.213] [prepare] [info] modele : « --outputIOFormats=fp16:chw » retiré de la ligne de commande (TensorRT 11)
+[2026-11-29 19:58:49.213] [prepare] [info] modele : « --tacticSources=-CUDNN,-CUBLAS,-CUBLAS_LT » retiré de la ligne de commande (TensorRT 11)
+[2026-11-29 19:58:49.213] [prepare] [info] modele 3840x2176 : plan préconstruit kirari-prebuilt-v1-fa4a7bc1a2ff3f3effc3de72ee6acf88bc91030b8e1eaac1c0111eb5fa464993.engine validé
+[2026-11-29 19:58:49.213] [prepare] [info] modele : « --inputIOFormats=fp16:chw » retiré de la ligne de commande (TensorRT 11)
+[2026-11-29 19:58:49.213] [prepare] [info] modele : « --outputIOFormats=fp16:chw » retiré de la ligne de commande (TensorRT 11)
+[2026-11-29 19:58:49.213] [prepare] [info] modele : « --tacticSources=-CUDNN,-CUBLAS,-CUBLAS_LT » retiré de la ligne de commande (TensorRT 11)
+[2026-11-29 19:58:49.213] [prepare] [warning] modele 3840x2176 : plan préconstruit refusé : tactiques différentes
+[2026-11-29 19:58:49.213] [prepare] [warning] modele 3840x2176 : tactiques différentes (ModelMismatch)
+[2026-11-29 19:58:49.213] [prepare] [info] modele : « --inputIOFormats=fp16:chw » retiré de la ligne de commande (TensorRT 11)
+[2026-11-29 19:58:49.213] [prepare] [info] modele : « --outputIOFormats=fp16:chw » retiré de la ligne de commande (TensorRT 11)
+[2026-11-29 19:58:49.213] [prepare] [info] modele : « --tacticSources=-CUDNN,-CUBLAS,-CUBLAS_LT » retiré de la ligne de commande (TensorRT 11)
+[2026-11-29 19:58:49.213] [prepare] [warning] modele 3840x2176 : plan TensorRT absent ou invalide ; construction locale désactivée (FieldMissing)
+[2026-11-29 19:58:49.213] [prepare] [info] modele : « --inputIOFormats=fp16:chw » retiré de la ligne de commande (TensorRT 11)
+[2026-11-29 19:58:49.213] [prepare] [info] modele : « --outputIOFormats=fp16:chw » retiré de la ligne de commande (TensorRT 11)
+[2026-11-29 19:58:49.213] [prepare] [info] modele : « --tacticSources=-CUDNN,-CUBLAS,-CUBLAS_LT » retiré de la ligne de commande (TensorRT 11)
+[2026-11-29 19:58:49.214] [prepare] [warning] modele 3840x2176 : plan TensorRT absent ou invalide ; construction locale désactivée (FieldMissing)
+[2026-11-29 19:58:49.214] [prepare] [info] modele : « --inputIOFormats=fp16:chw » retiré de la ligne de commande (TensorRT 11)
+[2026-11-29 19:58:49.214] [prepare] [info] modele : « --outputIOFormats=fp16:chw » retiré de la ligne de commande (TensorRT 11)
+[2026-11-29 19:58:49.214] [prepare] [info] modele : « --tacticSources=-CUDNN,-CUBLAS,-CUBLAS_LT » retiré de la ligne de commande (TensorRT 11)
+[2026-11-29 19:58:49.214] [prepare] [info] modele 3840x2176 : plan préconstruit kirari-prebuilt-v1-39d7c6fd56e6de78f58e9e73b80f0fbb66343b2e7c774ccef3f83318b2f6abb8.engine validé
+[2026-11-29 19:58:49.214] [prepare] [info] modele : « --inputIOFormats=fp16:chw » retiré de la ligne de commande (TensorRT 11)
+[2026-11-29 19:58:49.214] [prepare] [info] modele : « --outputIOFormats=fp16:chw » retiré de la ligne de commande (TensorRT 11)
+[2026-11-29 19:58:49.214] [prepare] [info] modele : « --tacticSources=-CUDNN,-CUBLAS,-CUBLAS_LT » retiré de la ligne de commande (TensorRT 11)
+[2026-11-29 19:58:49.214] [prepare] [warning] modele 3840x2176 : plan TensorRT absent ou invalide ; construction locale désactivée (FieldMissing)
+[2026-11-29 19:58:49.214] [prepare] [info] modele : « --inputIOFormats=fp16:chw » retiré de la ligne de commande (TensorRT 11)
+[2026-11-29 19:58:49.214] [prepare] [info] modele : « --outputIOFormats=fp16:chw » retiré de la ligne de commande (TensorRT 11)
+[2026-11-29 19:58:49.214] [prepare] [info] modele : « --tacticSources=-CUDNN,-CUBLAS,-CUBLAS_LT » retiré de la ligne de commande (TensorRT 11)
+[2026-11-29 19:58:49.214] [prepare] [warning] modele 3840x2176 : plan préconstruit refusé : appareil perdu
+[2026-11-29 19:58:49.214] [prepare] [warning] modele 3840x2176 : appareil perdu (DeviceLost)
+[2026-11-29 19:58:49.571] [prepare] [info] modele 1920x1080 : construction de aji-v3-31d635fd002ee40f6da89d388c47841b35a964edb189ef3e10c1fa9a3119311c.engine
+[2026-11-29 19:58:49.592] [prepare] [warning] modele 1920x1080 : préchauffage TensorRT sans timing cache (BuilderFailed)
+[2026-11-29 19:58:49.592] [prepare] [info] modele 1920x1080 : construction de aji-v3-31d635fd002ee40f6da89d388c47841b35a964edb189ef3e10c1fa9a3119311c.engine
+[2026-11-29 19:58:49.614] [prepare] [warning] modele 1920x1080 : trtexec a échoué avec le timing cache aji-timing-eeb52d5eab1fc473.cache (BuilderFailed), nouvel essai sans lui
+[2026-11-29 19:58:49.635] [prepare] [info] modele 1920x1080 : l'échec avec le timing cache venait d'ailleurs (aucune mention du cache) : cache gardé
+[2026-11-29 19:58:49.635] [prepare] [info] modele 1920x1080 : 3 couches dont 2 reformatages ; rapport aji-v3-31d635fd002ee40f6da89d388c47841b35a964edb189ef3e10c1fa9a3119311c.engine.layers.json
+[2026-11-29 19:58:49.635] [prepare] [info] modele : « --inputIOFormats=fp16:chw » retiré de la ligne de commande (TensorRT 11)
+[2026-11-29 19:58:49.635] [prepare] [info] modele : « --outputIOFormats=fp16:chw » retiré de la ligne de commande (TensorRT 11)
+[2026-11-29 19:58:49.635] [prepare] [info] modele : « --tacticSources=-CUDNN,-CUBLAS,-CUBLAS_LT » retiré de la ligne de commande (TensorRT 11)
+[2026-11-29 19:58:49.635] [prepare] [warning] modele 3840x2176 : plan TensorRT absent ou invalide ; construction locale désactivée (FieldMissing)
+[2026-11-29 19:58:49.635] [prepare] [info] modele : « --inputIOFormats=fp16:chw » retiré de la ligne de commande (TensorRT 11)
+[2026-11-29 19:58:49.635] [prepare] [info] modele : « --outputIOFormats=fp16:chw » retiré de la ligne de commande (TensorRT 11)
+[2026-11-29 19:58:49.635] [prepare] [info] modele : « --tacticSources=-CUDNN,-CUBLAS,-CUBLAS_LT » retiré de la ligne de commande (TensorRT 11)
+[2026-11-29 19:58:49.635] [prepare] [warning] modele 3840x2176 : plan TensorRT absent ou invalide ; construction locale désactivée (FieldMissing)
+[2026-11-29 19:58:49.635] [prepare] [info] modele : « --inputIOFormats=fp16:chw » retiré de la ligne de commande (TensorRT 11)
+[2026-11-29 19:58:49.635] [prepare] [info] modele : « --outputIOFormats=fp16:chw » retiré de la ligne de commande (TensorRT 11)
+[2026-11-29 19:58:49.635] [prepare] [info] modele : « --tacticSources=-CUDNN,-CUBLAS,-CUBLAS_LT » retiré de la ligne de commande (TensorRT 11)
+[2026-11-29 19:58:49.635] [prepare] [info] modele 3840x2176 : construction de aji-v3-0469a5de7f69aa124dd1a8ca9adc1624aa7208cdd7dd2ceec1adf517f5ebf2ca.engine
+[2026-11-29 19:58:49.657] [prepare] [info] modele 3840x2176 : 3 couches dont 2 reformatages ; rapport aji-v3-0469a5de7f69aa124dd1a8ca9adc1624aa7208cdd7dd2ceec1adf517f5ebf2ca.engine.layers.json
+[2026-11-29 19:58:49.657] [prepare] [info] modele : « --inputIOFormats=fp16:chw » retiré de la ligne de commande (TensorRT 11)
+[2026-11-29 19:58:49.657] [prepare] [info] modele : « --outputIOFormats=fp16:chw » retiré de la ligne de commande (TensorRT 11)
+[2026-11-29 19:58:49.657] [prepare] [info] modele : « --tacticSources=-CUDNN,-CUBLAS,-CUBLAS_LT » retiré de la ligne de commande (TensorRT 11)
+[2026-11-29 19:58:49.657] [prepare] [warning] modele 3840x2176 : plan préconstruit refusé : tactiques différentes
+[2026-11-29 19:58:49.657] [prepare] [warning] modele 3840x2176 : tactiques différentes (ModelMismatch)
+[2026-11-29 19:58:49.657] [prepare] [info] modele 1920x1080 : construction de aji-v3-31d635fd002ee40f6da89d388c47841b35a964edb189ef3e10c1fa9a3119311c.engine
+[2026-11-29 19:58:49.678] [prepare] [warning] modele 1920x1080 : /tmp/kirari-prepare-2229944673-3099870537/modeles/modele.onnx : SHA-256 666fd7845d3672a802cefe5f9df3461be2f0d2c7370fd925fe8bf5a4dc74d425 au lieu de 0d3349d34acbdd58e61d11a95aff7cfd488b86542182d99c7495ab480992b8bd (ModelMismatch)
+[2026-11-29 19:58:49.679] [prepare] [info] modele 1920x1080 : construction de aji-v3-31d635fd002ee40f6da89d388c47841b35a964edb189ef3e10c1fa9a3119311c.engine
+[2026-11-29 19:58:49.700] [prepare] [warning] modele 1920x1080 : trtexec a chargé TensorRT 11.1.0 au lieu de 11.3.0 du lecteur : une autre bibliothèque passe devant celle du moteur installé (LD_LIBRARY_PATH, PATH) ; journal : /tmp/kirari-prepare-1573732759-2111259883/moteurs/aji-v3-31d635fd002ee40f6da89d388c47841b35a964edb189ef3e10c1fa9a3119311c.engine.build.log (BuilderFailed)
+[2026-11-29 19:58:49.705] [prepare] [info] modele 1920x1080 : construction de aji-v3-31d635fd002ee40f6da89d388c47841b35a964edb189ef3e10c1fa9a3119311c.engine
+[2026-11-29 19:58:49.726] [prepare] [info] modele 1920x1080 : 3 couches dont 2 reformatages ; rapport aji-v3-31d635fd002ee40f6da89d388c47841b35a964edb189ef3e10c1fa9a3119311c.engine.layers.json
+[2026-11-29 19:58:49.726] [prepare] [info] modele 1920x1080 : moteur en cache aji-v3-31d635fd002ee40f6da89d388c47841b35a964edb189ef3e10c1fa9a3119311c.engine
+[2026-11-29 19:58:49.726] [prepare] [info] modele 1920x1080 : construction de aji-v3-31d635fd002ee40f6da89d388c47841b35a964edb189ef3e10c1fa9a3119311c.engine
+[2026-11-29 19:58:49.726] [prepare] [warning] modele 1920x1080 : lancement impossible de /tmp/kirari-prepare-1525892874-2736251760/absent : No such file or directory (BuilderFailed)
+[2026-11-29 19:58:49.998] [prepare] [info] modele 1920x1080 : construction de aji-v3-31d635fd002ee40f6da89d388c47841b35a964edb189ef3e10c1fa9a3119311c.engine
+[2026-11-29 19:58:50.019] [prepare] [warning] modele 1920x1080 : trtexec a chargé TensorRT 11.1.0 au lieu de 11.3.0 du lecteur : une autre bibliothèque passe devant celle du moteur installé (LD_LIBRARY_PATH, PATH) ; journal : /tmp/kirari-prepare-3585840394-2677332145/moteurs/aji-v3-31d635fd002ee40f6da89d388c47841b35a964edb189ef3e10c1fa9a3119311c.engine.build.log (BuilderFailed)
+[2026-11-29 19:58:50.020] [prepare] [info] modele 1920x1080 : construction de aji-v3-83cef13618dfcb9f4f2a6fcc835726514228125de7b240d2c9e81970a131e96f.engine
+[2026-11-29 19:58:50.041] [prepare] [warning] modele 1920x1080 : trtexec a construit sur RTX de test au lieu de la carte du rendu, Autre RTX (DeviceMismatch)
+[2026-11-29 19:58:50.041] [prepare] [info] modele 1920x1080 : construction de aji-v3-83cef13618dfcb9f4f2a6fcc835726514228125de7b240d2c9e81970a131e96f.engine
+[2026-11-29 19:58:50.062] [prepare] [info] modele 1920x1080 : 3 couches dont 2 reformatages ; rapport aji-v3-83cef13618dfcb9f4f2a6fcc835726514228125de7b240d2c9e81970a131e96f.engine.layers.json
+[2026-11-29 19:58:50.063] [prepare] [info] modele : « --inputIOFormats=fp16:chw » retiré de la ligne de commande (TensorRT 11)
+[2026-11-29 19:58:50.063] [prepare] [info] modele : « --outputIOFormats=fp16:chw » retiré de la ligne de commande (TensorRT 11)
+[2026-11-29 19:58:50.063] [prepare] [info] modele : « --tacticSources=-CUDNN,-CUBLAS,-CUBLAS_LT » retiré de la ligne de commande (TensorRT 11)
+[2026-11-29 19:58:50.063] [prepare] [info] modele 1920x1088 : construction de aji-v3-18e37966b81a47b5a976de001a20d40eb385c09e4f72860309f4968099b52664.engine
+[2026-11-29 19:58:50.084] [prepare] [info] modele 1920x1088 : 3 couches dont 2 reformatages ; rapport aji-v3-18e37966b81a47b5a976de001a20d40eb385c09e4f72860309f4968099b52664.engine.layers.json
+[2026-11-29 19:58:50.157] [prepare] [info] modele : « --inputIOFormats=fp16:chw » retiré de la ligne de commande (TensorRT 11)
+[2026-11-29 19:58:50.157] [prepare] [info] modele : « --outputIOFormats=fp16:chw » retiré de la ligne de commande (TensorRT 11)
+[2026-11-29 19:58:50.157] [prepare] [info] modele : « --tacticSources=-CUDNN,-CUBLAS,-CUBLAS_LT » retiré de la ligne de commande (TensorRT 11)
+[2026-11-29 19:58:50.157] [prepare] [warning] modele 3840x2176 : plan TensorRT absent ou invalide ; construction locale désactivée (FieldMissing)
+[2026-11-29 19:58:50.157] [prepare] [info] modele : « --inputIOFormats=fp16:chw » retiré de la ligne de commande (TensorRT 11)
+[2026-11-29 19:58:50.157] [prepare] [info] modele : « --outputIOFormats=fp16:chw » retiré de la ligne de commande (TensorRT 11)
+[2026-11-29 19:58:50.157] [prepare] [info] modele : « --tacticSources=-CUDNN,-CUBLAS,-CUBLAS_LT » retiré de la ligne de commande (TensorRT 11)
+[2026-11-29 19:58:50.157] [prepare] [warning] modele 3840x2176 : plan TensorRT absent ou invalide ; construction locale désactivée (FieldMissing)
+[2026-11-29 19:58:50.157] [prepare] [info] modele 1920x1080 : construction de aji-v3-31d635fd002ee40f6da89d388c47841b35a964edb189ef3e10c1fa9a3119311c.engine
+[2026-11-29 19:58:50.179] [prepare] [info] modele 1920x1080 : 3 couches dont 2 reformatages ; rapport aji-v3-31d635fd002ee40f6da89d388c47841b35a964edb189ef3e10c1fa9a3119311c.engine.layers.json
+[2026-11-29 19:58:50.179] [prepare] [info] modele 1920x1080 : moteur en cache aji-v3-31d635fd002ee40f6da89d388c47841b35a964edb189ef3e10c1fa9a3119311c.engine
+[2026-11-29 19:58:50.179] [prepare] [info] modele 1920x1080 : construction de aji-v3-31d635fd002ee40f6da89d388c47841b35a964edb189ef3e10c1fa9a3119311c.engine
+[2026-11-29 19:58:50.200] [prepare] [info] modele 1920x1080 : 3 couches dont 2 reformatages ; rapport aji-v3-31d635fd002ee40f6da89d388c47841b35a964edb189ef3e10c1fa9a3119311c.engine.layers.json
+[2026-11-29 19:58:50.201] [prepare] [info] modele 1920x1080 : construction de aji-v3-31d635fd002ee40f6da89d388c47841b35a964edb189ef3e10c1fa9a3119311c.engine
+[2026-11-29 19:58:50.522] [prepare] [info] modele 1920x1080 : 3 couches dont 2 reformatages ; rapport aji-v3-31d635fd002ee40f6da89d388c47841b35a964edb189ef3e10c1fa9a3119311c.engine.layers.json
+[2026-11-29 19:58:50.542] [prepare] [info] autre 1920x1080 : construction de aji-v3-8f762a79af81009bfb9dc3c1c05ba4b186e51c164a4e499e2dde4cec9f78e902.engine
+[2026-11-29 19:58:50.863] [prepare] [info] autre 1920x1080 : 3 couches dont 2 reformatages ; rapport aji-v3-8f762a79af81009bfb9dc3c1c05ba4b186e51c164a4e499e2dde4cec9f78e902.engine.layers.json
+[2026-11-29 19:58:50.867] [prepare] [info] modele 1280x720 : construction de aji-v3-06270b4e30bbde57546632cd28a6899ab14a3ecb2a9617e991c3398af8e0c403.engine
+[2026-11-29 19:58:50.888] [prepare] [info] modele 1280x720 : 3 couches dont 2 reformatages ; rapport aji-v3-06270b4e30bbde57546632cd28a6899ab14a3ecb2a9617e991c3398af8e0c403.engine.layers.json
+[2026-11-29 19:58:50.891] [prepare] [info] modele 1920x1080 : construction de aji-v3-31d635fd002ee40f6da89d388c47841b35a964edb189ef3e10c1fa9a3119311c.engine
+[2026-11-29 19:58:50.912] [prepare] [warning] modele 1920x1080 : trtexec n'a pas écrit de rapport des couches
+[2026-11-29 19:58:51.240] [prepare] [warning] modele 1920x1080 : annulé en attendant le verrou /tmp/kirari-prepare-3159181758-2846250774/moteurs/aji-timing-eeb52d5eab1fc473.cache.build-lock (Cancelled)
+[2026-11-29 19:58:51.240] [prepare] [warning] modele 1920x1080 : plan TensorRT absent ou invalide ; construction locale désactivée (FieldMissing)
+[2026-11-29 19:58:51.240] [prepare] [info] modele 1920x1080 : construction de aji-v3-31d635fd002ee40f6da89d388c47841b35a964edb189ef3e10c1fa9a3119311c.engine
+[2026-11-29 19:58:51.261] [prepare] [info] modele 1920x1080 : 3 couches dont 2 reformatages ; rapport aji-v3-31d635fd002ee40f6da89d388c47841b35a964edb189ef3e10c1fa9a3119311c.engine.layers.json
+[2026-11-29 19:58:51.261] [prepare] [info] modele 1920x1080 : moteur en cache aji-v3-31d635fd002ee40f6da89d388c47841b35a964edb189ef3e10c1fa9a3119311c.engine
+[2026-11-29 19:58:51.291] [prepare] [warning] modele 1920x1080 : plan TensorRT absent ou invalide ; construction locale désactivée (FieldMissing)
+[2026-11-29 19:58:51.291] [prepare] [info] modele 1920x1080 : construction de aji-v3-31d635fd002ee40f6da89d388c47841b35a964edb189ef3e10c1fa9a3119311c.engine
+[2026-11-29 19:58:51.313] [prepare] [info] modele 1920x1080 : 3 couches dont 2 reformatages ; rapport aji-v3-31d635fd002ee40f6da89d388c47841b35a964edb189ef3e10c1fa9a3119311c.engine.layers.json
+[2026-11-29 19:58:51.313] [prepare] [info] modele 1920x1080 : construction de aji-v3-31d635fd002ee40f6da89d388c47841b35a964edb189ef3e10c1fa9a3119311c.engine
+[2026-11-29 19:58:51.386] [prepare] [warning] modele 1920x1080 : trtexec a échoué avec le timing cache aji-timing-eeb52d5eab1fc473.cache (BuilderCrashed), nouvel essai sans lui
+[2026-11-29 19:58:51.407] [prepare] [info] modele 1920x1080 : l'échec avec le timing cache venait d'ailleurs (aucune mention du cache) : cache gardé
+[2026-11-29 19:58:51.407] [prepare] [info] modele 1920x1080 : 3 couches dont 2 reformatages ; rapport aji-v3-31d635fd002ee40f6da89d388c47841b35a964edb189ef3e10c1fa9a3119311c.engine.layers.json
+[2026-11-29 19:58:51.407] [prepare] [info] modele 1280x720 : construction de aji-v3-8564832766d6042004960220f1720badf4d0c5be4f5bd5ec27339f4639439d6c.engine
+[2026-11-29 19:58:51.478] [prepare] [warning] modele 1280x720 : trtexec a échoué avec le timing cache aji-timing-eeb52d5eab1fc473.cache (BuilderCrashed), nouvel essai sans lui
+[2026-11-29 19:58:51.499] [prepare] [info] modele 1280x720 : 3 couches dont 2 reformatages ; rapport aji-v3-8564832766d6042004960220f1720badf4d0c5be4f5bd5ec27339f4639439d6c.engine.layers.json
+[2026-11-29 19:58:51.711] [prepare] [info] modele 1920x1080 : construction de aji-v3-31d635fd002ee40f6da89d388c47841b35a964edb189ef3e10c1fa9a3119311c.engine
+[2026-11-29 19:58:51.732] [prepare] [warning] modele 1920x1080 : trtexec a échoué avec le timing cache aji-timing-eeb52d5eab1fc473.cache (BuilderFailed), nouvel essai sans lui
+[2026-11-29 19:58:51.753] [prepare] [warning] modele 1920x1080 : trtexec : code 1 après 0.0 s ; dernière erreur : [10/18/2026-15:29:26] [E] Error[4]: fausse erreur de construction ; journal : /tmp/kirari-prepare-3816577052-1231729581/moteurs/aji-v3-31d635fd002ee40f6da89d388c47841b35a964edb189ef3e10c1fa9a3119311c.engine.build.log ; place libre du cache : 1104457728 octets. Vérifiez la place, les droits du cache et le journal, puis rouvrez la vidéo. (BuilderFailed)
+[2026-11-29 19:58:51.754] [prepare] [info] modele 1920x1080 : construction de aji-v3-31d635fd002ee40f6da89d388c47841b35a964edb189ef3e10c1fa9a3119311c.engine
+[2026-11-29 19:58:51.826] [prepare] [warning] modele 1920x1080 : trtexec a échoué avec le timing cache aji-timing-eeb52d5eab1fc473.cache (BuilderCrashed), nouvel essai sans lui
+[2026-11-29 19:58:51.905] [prepare] [warning] modele 1920x1080 : trtexec : plantage (signal 6) après 0.1 s ; journal : /tmp/kirari-prepare-2000852789-4289014646/moteurs/aji-v3-31d635fd002ee40f6da89d388c47841b35a964edb189ef3e10c1fa9a3119311c.engine.build.log (BuilderCrashed)
+[2026-11-29 19:58:51.906] [prepare] [info] modele 1920x1080 : construction de aji-v3-31d635fd002ee40f6da89d388c47841b35a964edb189ef3e10c1fa9a3119311c.engine
+[2026-11-29 19:58:52.206] [prepare] [warning] modele 1920x1080 : trtexec a dépassé son délai de 0.3 s ; journal : /tmp/kirari-prepare-2157070763-1532557186/moteurs/aji-v3-31d635fd002ee40f6da89d388c47841b35a964edb189ef3e10c1fa9a3119311c.engine.build.log (BuilderTimeout)
+[2026-11-29 19:58:52.206] [prepare] [info] modele 1920x1080 : construction de aji-v3-31d635fd002ee40f6da89d388c47841b35a964edb189ef3e10c1fa9a3119311c.engine
+[2026-11-29 19:58:52.227] [prepare] [warning] modele 1920x1080 : trtexec a réussi sans écrire de moteur ; journal : /tmp/kirari-prepare-890240856-246863122/moteurs/aji-v3-31d635fd002ee40f6da89d388c47841b35a964edb189ef3e10c1fa9a3119311c.engine.build.log (BuilderFailed)
+[2026-11-29 19:58:52.228] [prepare] [info] modele 128x96 : construction de aji-v3-b0b61c0a6ce58241a721b31c20ebc2755f618786d557429476bbf6c25e8ef393.engine
+[2026-11-29 19:58:52.249] [prepare] [info] modele 128x96 : 3 couches dont 2 reformatages ; rapport aji-v3-b0b61c0a6ce58241a721b31c20ebc2755f618786d557429476bbf6c25e8ef393.engine.layers.json
+[2026-11-29 19:58:52.249] [prepare] [info] modele 120x96-128x96 : construction de aji-v3-a4d5a26726ee2955739fe4bafdcaf67420f10a49b2bf090b584cc97e1d81ec96.engine
+[2026-11-29 19:58:52.271] [prepare] [info] modele 120x96-128x96 : 3 couches dont 2 reformatages ; rapport aji-v3-a4d5a26726ee2955739fe4bafdcaf67420f10a49b2bf090b584cc97e1d81ec96.engine.layers.json
+[2026-11-29 19:58:52.271] [prepare] [info] modele 1920x1080 : construction de aji-v3-31d635fd002ee40f6da89d388c47841b35a964edb189ef3e10c1fa9a3119311c.engine
+[2026-11-29 19:58:52.293] [prepare] [warning] modele 1920x1080 : /tmp/kirari-prepare-980695495-2375464099/modeles/modele.onnx : SHA-256 666fd7845d3672a802cefe5f9df3461be2f0d2c7370fd925fe8bf5a4dc74d425 au lieu de 0d3349d34acbdd58e61d11a95aff7cfd488b86542182d99c7495ab480992b8bd (ModelMismatch)
+===============================================================================
+All tests passed (5026 assertions in 200 test cases)
+

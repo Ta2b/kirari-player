@@ -1,0 +1,137 @@
+#version 460
+// Port isolé C3+gate (et conv_cat optionnel du dernier bloc), HWC64, sommes FP32.
+// V16 natif de stock conservé en shared; option V32 ne change QUE le résidu et la conversion A.
+#extension GL_KHR_cooperative_matrix : require
+#extension GL_KHR_memory_scope_semantics : require
+#extension GL_KHR_shader_subgroup_basic : require
+#extension GL_EXT_shader_explicit_arithmetic_types_float16 : require
+#extension GL_EXT_shader_16bit_storage : require
+#extension GL_EXT_control_flow_attributes : require
+#ifndef CAT
+#define CAT 0
+#endif
+#ifndef KEEP_V_FLOAT
+#define KEEP_V_FLOAT 0
+#endif
+layout(local_size_x=128) in;
+layout(push_constant) uniform Extent {uint width,height;} extent;
+layout(std430,binding=0) readonly buffer Source {uvec4 v[];} src;
+// W = [9×64×64 C3][64×64 gate][4×64×64 cat optionnel], K-major.
+layout(std430,binding=1) readonly buffer Weights {float16_t v[];} weights;
+layout(std430,binding=2) readonly buffer Bias {float v[];} bias; // C3, gate, cat
+layout(std430,binding=3) readonly buffer Skip {uint v[];} skip;
+layout(std430,binding=4) readonly buffer Stem {uvec4 v[];} stem;
+layout(std430,binding=5) readonly buffer First {uvec4 v[];} first;
+layout(std430,binding=6) readonly buffer Relu1 {uvec4 v[];} relu1;
+layout(std430,binding=7) writeonly buffer Output {uint v[];} dst;
+const uint SG=4u,HH=6u,HW=18u,QA=2u,AS=2u,ABUF=HH*HW*AS,TC=256u,VP=SG*16u*32u;
+shared uvec4 halo[2u*ABUF];
+shared float sc[SG*TC];
+shared uint vtile[VP]; // V16 puis Gate16 si CAT, deux half par mot, 32 mots/pixel.
+#if KEEP_V_FLOAT
+shared float vf[SG*TC];
+#endif
+
+vec2 sat16(vec2 v){return vec2(isnan(v.x)?v.x:clamp(v.x,-65504.0,65504.0),isnan(v.y)?v.y:clamp(v.y,-65504.0,65504.0));}
+void stage(uint buf,uint x0,uint y0,uint chunk){
+    for(uint i=gl_LocalInvocationIndex;i<HH*HW*QA;i+=128u){
+        uint p=i/QA,c=chunk*16u+(i%QA)*8u;int x=int(x0+p%HW)-1,y=int(y0+p/HW)-1;uvec4 v=uvec4(0u);
+        if(x>=0&&y>=0&&x<int(extent.width)&&y<int(extent.height))v=src.v[((uint(y)*extent.width+uint(x))*64u+c)/8u];
+        halo[buf*ABUF+p*AS+i%QA]=v;
+    }
+}
+#if CAT
+void stage_cat(uint s,uint x0,uint y0,uint ci){
+    for(uint i=gl_LocalInvocationIndex;i<SG*16u*QA;i+=128u){
+        uint p=i/QA,x=x0+p%16u,y=y0+p/16u,c=ci*16u+(i%QA)*8u;uvec4 v=uvec4(0u);
+        if(x<extent.width&&y<extent.height){uint at=((y*extent.width+x)*64u+c)/8u;
+            if(s==0u)v=stem.v[at];else if(s==2u)v=first.v[at];else v=relu1.v[at];}
+        halo[i]=v;
+    }
+}
+#endif
+void main(){
+    uint sg=gl_SubgroupID,lane=gl_SubgroupInvocationID,x0=gl_WorkGroupID.x*16u,y0=gl_WorkGroupID.y*4u;
+    coopmat<float,gl_ScopeSubgroup,16,16,gl_MatrixUseAccumulator> c3[4];
+    [[unroll]] for(uint j=0u;j<4u;++j)c3[j]=coopmat<float,gl_ScopeSubgroup,16,16,gl_MatrixUseAccumulator>(0.0);
+    stage(0u,x0,y0,0u);barrier();
+    for(uint ci=0u;ci<4u;++ci){uint buf=ci&1u;if(ci+1u<4u)stage(buf^1u,x0,y0,ci+1u);
+        for(uint tap=0u;tap<9u;++tap){uint ky=tap/3u,kx=tap%3u;
+            coopmat<float16_t,gl_ScopeSubgroup,16,16,gl_MatrixUseA> a;
+            coopMatLoad(a,halo,buf*ABUF+((sg+ky)*HW+kx)*AS,AS,gl_CooperativeMatrixLayoutRowMajor);
+            [[unroll]] for(uint j=0u;j<4u;++j){
+                coopmat<float16_t,gl_ScopeSubgroup,16,16,gl_MatrixUseB> b;
+                coopMatLoad(b,weights.v,(tap*64u+ci*16u)*64u+j*16u,64u,gl_CooperativeMatrixLayoutRowMajor);
+                c3[j]=coopMatMulAdd(a,b,c3[j]);
+            }
+        }
+        barrier();
+    }
+    // Toujours convertir A de la 1×1 comme une sortie C3 FP16, mais ne pas l'écrire en VRAM.
+    [[unroll]] for(uint j=0u;j<4u;++j){
+        coopMatStore(c3[j],sc,sg*TC,16u,gl_CooperativeMatrixLayoutRowMajor);
+        subgroupMemoryBarrierShared();subgroupBarrier();
+        for(uint e=2u*lane;e<TC;e+=64u){
+            uint c=j*16u+e%16u,p=e/16u;vec2 v=vec2(sc[sg*TC+e]+bias.v[c],sc[sg*TC+e+1u]+bias.v[c+1u]);
+#if !KEEP_V_FLOAT
+            v=sat16(v); // to_half stock : saturation avant la frontière C3.
+#endif
+            vtile[(sg*16u+p)*32u+c/2u]=packHalf2x16(v);
+        }
+        subgroupMemoryBarrierShared();subgroupBarrier();
+    }
+    coopmat<float,gl_ScopeSubgroup,16,16,gl_MatrixUseAccumulator> g[4];
+    [[unroll]] for(uint j=0u;j<4u;++j)g[j]=coopmat<float,gl_ScopeSubgroup,16,16,gl_MatrixUseAccumulator>(0.0);
+    [[unroll]] for(uint ci=0u;ci<4u;++ci){
+        coopmat<float16_t,gl_ScopeSubgroup,16,16,gl_MatrixUseA> a;
+        coopMatLoad(a,vtile,sg*16u*32u+ci*8u,32u,gl_CooperativeMatrixLayoutRowMajor);
+        [[unroll]] for(uint j=0u;j<4u;++j){coopmat<float16_t,gl_ScopeSubgroup,16,16,gl_MatrixUseB> b;
+            coopMatLoad(b,weights.v,9u*64u*64u+ci*16u*64u+j*16u,64u,gl_CooperativeMatrixLayoutRowMajor);
+            g[j]=coopMatMulAdd(a,b,g[j]);}
+    }
+    // Tous les A sont consommés avant éventuelle réutilisation vtile pour Gate16 du cat.
+    subgroupBarrier();
+    [[unroll]] for(uint j=0u;j<4u;++j){
+        coopMatStore(g[j],sc,sg*TC,16u,gl_CooperativeMatrixLayoutRowMajor);
+#if KEEP_V_FLOAT
+        coopMatStore(c3[j],vf,sg*TC,16u,gl_CooperativeMatrixLayoutRowMajor);
+#endif
+        subgroupMemoryBarrierShared();subgroupBarrier();
+        for(uint e=2u*lane;e<TC;e+=64u){
+            uint c=j*16u+e%16u,p=e/16u,x=x0+p,y=y0+sg;uint at=(sg*16u+p)*32u+c/2u;
+            vec2 v=unpackHalf2x16(vtile[at]);
+#if KEEP_V_FLOAT
+            v=vec2(vf[sg*TC+e]+bias.v[c],vf[sg*TC+e+1u]+bias.v[c+1u]); // autre contrat de précision
+#endif
+            bool valid=x<extent.width&&y<extent.height;vec2 sk=vec2(0.0);
+            if(valid)sk=unpackHalf2x16(skip.v[(y*extent.width+x)*32u+c/2u]);
+            vec2 a=vec2(sc[sg*TC+e]+bias.v[64u+c],sc[sg*TC+e+1u]+bias.v[65u+c]);
+            vec2 z=sat16((v+sk)*tanh(clamp(a,-15.0,15.0)));
+#if CAT
+            vtile[at]=valid?packHalf2x16(z):0u;
+#else
+            if(valid)dst.v[(y*extent.width+x)*32u+c/2u]=packHalf2x16(z);
+#endif
+        }
+        subgroupMemoryBarrierShared();subgroupBarrier();
+    }
+#if CAT
+    barrier();
+    coopmat<float,gl_ScopeSubgroup,16,16,gl_MatrixUseAccumulator> cat[4];
+    [[unroll]] for(uint j=0u;j<4u;++j)cat[j]=coopmat<float,gl_ScopeSubgroup,16,16,gl_MatrixUseAccumulator>(0.0);
+    // ONNX /Concat_3 : stem, Gate16 du dernier bloc, gate du premier bloc, ReLU1 du dernier bloc.
+    for(uint s=0u;s<4u;++s)for(uint ci=0u;ci<4u;++ci){
+        coopmat<float16_t,gl_ScopeSubgroup,16,16,gl_MatrixUseA> a;
+        if(s==1u)coopMatLoad(a,vtile,sg*16u*32u+ci*8u,32u,gl_CooperativeMatrixLayoutRowMajor);
+        else{stage_cat(s,x0,y0,ci);barrier();coopMatLoad(a,halo,sg*16u*QA,QA,gl_CooperativeMatrixLayoutRowMajor);}
+        [[unroll]] for(uint j=0u;j<4u;++j){coopmat<float16_t,gl_ScopeSubgroup,16,16,gl_MatrixUseB> b;
+            coopMatLoad(b,weights.v,10u*64u*64u+(s*64u+ci*16u)*64u+j*16u,64u,gl_CooperativeMatrixLayoutRowMajor);
+            cat[j]=coopMatMulAdd(a,b,cat[j]);}
+        if(s!=1u)barrier();
+    }
+    [[unroll]] for(uint j=0u;j<4u;++j){coopMatStore(cat[j],sc,sg*TC,16u,gl_CooperativeMatrixLayoutRowMajor);subgroupMemoryBarrierShared();subgroupBarrier();
+        for(uint e=2u*lane;e<TC;e+=64u){uint c=j*16u+e%16u,x=x0+e/16u,y=y0+sg;
+            if(x<extent.width&&y<extent.height)dst.v[(y*extent.width+x)*32u+c/2u]=packHalf2x16(sat16(vec2(sc[sg*TC+e]+bias.v[128u+c],sc[sg*TC+e+1u]+bias.v[129u+c])));}
+        subgroupBarrier();}
+#endif
+}

@@ -1,0 +1,58 @@
+{
+  "scope": "CPU only; no GPU and no Polygeist build",
+  "source_sha256": "a53e769a276fc5268843bf14404a59e0b99ef5af8c1dee9fe5545c73c283f855",
+  "closed_cuda_sha256": "e8664d030a7a2a00cde6bd8b1da706e8164e90a249ff2a7e96bcabd08b3550a3",
+  "tools": {
+    "cgeist": null,
+    "polygeist-opt": null,
+    "mlir-opt": null,
+    "mlir-translate": null,
+    "clang++": "/usr/bin/clang++",
+    "llc": "/usr/bin/llc",
+    "spirv-val": "/usr/bin/spirv-val"
+  },
+  "polygeist_main_sha": "77c04bb2a7a2406ca9480bcc9e729b07d2c8d077",
+  "steps": {
+    "cuda_to_nvvm": {
+      "cmd": [
+        "/usr/bin/clang++",
+        "-x",
+        "cuda",
+        "--cuda-device-only",
+        "--cuda-gpu-arch=sm_89",
+        "--cuda-path=/opt/cuda",
+        "-nocudalib",
+        "--no-cuda-version-check",
+        "-O2",
+        "-S",
+        "-emit-llvm",
+        "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/polygeist-probe/cpu-v1/pool.cu",
+        "-o",
+        "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/polygeist-probe/cpu-v1/pool.nvvm.ll"
+      ],
+      "exit": 0,
+      "log": "cuda-to-nvvm.log"
+    },
+    "nvvm_retarget_probe": {
+      "cmd": [
+        "llc",
+        "-mtriple=spirv64-unknown-unknown",
+        "-filetype=obj",
+        "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/polygeist-probe/cpu-v1/pool.nvvm.ll",
+        "-o",
+        "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/polygeist-probe/cpu-v1/pool-direct-spirv.spv"
+      ],
+      "exit": 1,
+      "log": "nvvm-retarget.log"
+    }
+  },
+  "nvvm_sha256": "f4ecf6340ae60efbabcfc1d74918c7fcc45c66516ed4f907374e77668f098f18",
+  "iree_opt_mlir_passes": {
+    "exit": 0,
+    "matching_lines": [
+      "--convert-gpu-to-spirv                                                                                                     -   Convert GPU dialect to SPIR-V dialect",
+      "--gpu-kernel-outlining                                                                                                     -   Outline gpu.launch bodies to kernel functions",
+      "--spirv-lower-abi-attrs                                                                                                    -   Lower SPIR-V ABI attributes to global variables and entry points"
+    ]
+  }
+}

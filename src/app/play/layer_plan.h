@@ -40,6 +40,9 @@ std::string_view name(LayerSkip skip);
 // Seuils (non mesurés, réglés à l'essai de la fin) :
 // - le décor suit la caméra à moins d'un demi-pixel de travail (la porte 2.1) ;
 inline constexpr double kLayerResidualMax = 0.5;
+// Priorité au primaire déjà qualifié dans un conflit : modèles à moins d'un dixième de la tolérance de
+// résidu sur toute la tuile. Ce seuil ne qualifie ni ne fusionne un décor ; les gardes restent inchangées.
+inline constexpr double kLayerSameMotionMax = kLayerResidualMax / 10.0;
 // - une tuile décor compte avec une confiance d'au moins ceci ;
 inline constexpr float kLayerConfidence = 0.5F;
 // - une paire n'a de calques qu'avec au moins cette part de tuiles décor, après l'érosion.
@@ -61,9 +64,9 @@ struct PairLayers {
 };
 
 // Les tuiles décor sûres : Background à confiance suffisante, ou Uncertain sans changement (un aplat que la
-// caméra déplace) ; puis tout le chemin d'un dessin, d'un effet ou d'une tuile incertaine qui change (de sa
-// tuile dans a à sa tuile dans b, élargi d'une tuile) est retiré, pour qu'aucun bout de personnage ne passe
-// par la caméra.
+// caméra déplace) ; puis tout le chemin d'un dessin, d'un effet ou d'une tuile incertaine ou décor contredit
+// qui change (de sa tuile dans a à sa tuile dans b, élargi d'une tuile) est retiré, pour qu'aucun bout de
+// personnage ne passe par la caméra.
 std::expected<PairLayers, LayerSkip> plan_layers(const std::optional<kernels::SceneMotion>& scene,
                                                  int work_width, int work_height, bool protect_edges = false);
 
@@ -116,6 +119,18 @@ std::expected<PairLayers, LayerSkip> plan_with_neighbour(const std::optional<ker
                                                          const std::optional<NeighbourCamera>& neighbour,
                                                          int work_width, int work_height, bool& borrowed,
                                                          bool protect_edges = false);
+
+// Deux décors qualifiés, chacun sous sa propre affine. Une caméra primaire refusée n'empêche pas un
+// secondaire sûr. Un conflit entre modèles distincts est retiré aux deux ; à mouvement équivalent sur
+// toute la tuile, seul le secondaire s'efface. Les zones mobiles et les effets restent à RIFE. La plaque
+// ne lit que primary.
+struct LayerPlanes {
+  std::expected<PairLayers, LayerSkip> primary = std::unexpected(LayerSkip::NoMap);
+  std::optional<PairLayers> secondary;
+};
+LayerPlanes plan_layer_planes(const std::optional<kernels::SceneMotion>& scene,
+                              const std::optional<NeighbourCamera>& neighbour, int work_width,
+                              int work_height, bool& borrowed, bool protect_edges = false);
 
 // La caméra lk de la paire, si sa carte en tient une sûre (ni coupe ni fondu).
 std::optional<NeighbourCamera> refined_camera(const std::optional<kernels::SceneMotion>& scene);

@@ -1,0 +1,14 @@
+etape	mesures	total_ms	mediane_ms	p95_ms
+ingestion	25	3.414	0.104	0.345
+TFix export encode	25	21.825	0.419	1.563
+TFix export fenêtre	20	188.301	8.510	11.948
+analyse de l'image	17	1.099	0.061	0.078
+mesures de la paire	23	3.986	0.160	0.255
+rôle agrandissement	14	387.496	27.728	28.323
+moteur 3×1080×1920	14	387.393	27.720	28.315
+écriture du ring	21	5.806	0.273	0.425
+réduction Area	1	0.112	0.112	0.112
+entrée de RIFE	4	0.825	0.207	0.288
+rôle interpolation	4	223.724	56.130	56.510
+moteur 11×1088×1920	4	223.695	56.123	56.502
+recadrage de RIFE	4	0.143	0.036	0.036

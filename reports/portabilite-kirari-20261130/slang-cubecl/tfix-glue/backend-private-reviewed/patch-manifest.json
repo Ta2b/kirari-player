@@ -1,0 +1,213 @@
+{
+  "base": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/rc115-stack-only-candidate",
+  "prior_patch_sha256": "ee15cc594ba20f467022bfc215f9440fb9e41b9bd41122c84193303e033c889c",
+  "delta": {
+    "patch": "review-delta.patch",
+    "patch_sha256": "2f8a0ed74e25732cee0fa7f6abfcd46d0c452c9d4b9b4df178a517333ed991f1",
+    "apply_byte_exact": true,
+    "files": [
+      {
+        "file": "src/app/play/chain_temporal.cpp",
+        "base_sha256": "76b700d3509c278060d46a3e5f791f7f71375f7d5ea59ae5c51baa4682773981",
+        "overlay_sha256": "942b280a7168f27a884164fe257448d4815f0f9321c6d9a7a95f9bc370b8f1ed"
+      },
+      {
+        "file": "src/app/play/links.h",
+        "base_sha256": "d6eed5800aab9dc38d6ca8ca7c2b1f6375fe6b3c858bafe2a1efa46f1ebd0ce0",
+        "overlay_sha256": "e8fe59153068be095b69450ccd85cf6af9a3392405a5ad0d28badfd3d5687fbf"
+      },
+      {
+        "file": "src/app/play/player_run.cpp",
+        "base_sha256": "740a12e2a8c97ba0f2cbfbc095e297b0e6558bb2b85d98347bdeab39294b0f80",
+        "overlay_sha256": "74326a19f410ce986f0f0b2165a1f3cc83904c65e2656901ea2796e30b819b3a"
+      },
+      {
+        "file": "src/app/play/stage_fallback.cpp",
+        "base_sha256": "104bbd516ffdfb51b2bf469eeb440cd2f45eccb1395a9b08125d9556683c4368",
+        "overlay_sha256": "a5ffc49b95de456671f618b95a9d49b88c7b4a10db3db4d0e8852f29b5eaf33f"
+      },
+      {
+        "file": "src/app/play/stage_fallback.h",
+        "base_sha256": "975c6bae754985cb9ba740adf23b46651baed94a030c9f022249092cd6e6a44e",
+        "overlay_sha256": "8d2d0cedbb7dba77877ef7fc424b1abd06e6b07cae2b5a877806667704306b69"
+      },
+      {
+        "file": "src/app/play/upscale_temporal.cpp",
+        "base_sha256": "1a840eb2cc9b40cc533ce6543b3ea64c5e1cd281d07eafc1973c0173b5b975c1",
+        "overlay_sha256": "8045768323cfa76f8b6dd73606d512ee02fe4e95c5eee7eb1328a7f549029409"
+      },
+      {
+        "file": "src/gpu/vulkan/backend/tfix_fused_contract.h",
+        "base_sha256": "44128fa54f5ea987be6a7e42519a00d2f31d82fb9c33ae6dab54edc6cef351ce",
+        "overlay_sha256": "b228918de6d276e21f8b06da463d0c8f07d1ffba77ba03261f21f97564e415ec"
+      },
+      {
+        "file": "src/gpu/vulkan/backend/tfix_fused_engine.cpp",
+        "base_sha256": "dedce5b8d15693784d1a53913fb05b3a67210b6d3b85942ce02734794a5b5f36",
+        "overlay_sha256": "c61bf3e161bf20abd56e79546d8e431179b801d83608841922398e742d2ed76d"
+      },
+      {
+        "file": "src/gpu/vulkan/backend/tfix_fused_engine.h",
+        "base_sha256": "cb8862d0be2640685a15f8488e03d75c47d93ad4cec7f00e072369ac50cbdead",
+        "overlay_sha256": "b46a0f575ff5decda7a89a2c6a43c52f2e282a4967f2c399f3f09d92d28401f0"
+      },
+      {
+        "file": "src/gpu/vulkan/backend/tfix_vk_owned_views.h",
+        "base_sha256": null,
+        "overlay_sha256": "5301542ce8479887ad92d8c0c4c401392266dcf34f2890bf2afb8b0dbb3a8685"
+      },
+      {
+        "file": "src/gpu/vulkan/backend/vulkan_backend.cpp",
+        "base_sha256": "e0846841e4eb4a4c98d4ca6af402612a90ab9684d1db39a55e40463ee3aa5d76",
+        "overlay_sha256": "e38261d3afbe580eb87c36f08eb50a641e5dbf3605a1ec1a1ebb63d5b80a5baa"
+      },
+      {
+        "file": "src/gpu/vulkan/backend/vulkan_backend.h",
+        "base_sha256": "087dbeec2add31aacb8f811f902ecc653dccb11ead433541d9221ec27576b4cb",
+        "overlay_sha256": "ecc83fb8b295fc095908315da3675ac6ba3ad42dc96ce5d248210899c407b7ee"
+      },
+      {
+        "file": "src/gpu/vulkan/backend/vulkan_tfix_fused.cpp",
+        "base_sha256": "41cde4b1ef26ae2ee066b0517d6c9a1f5c2298e4332b087b17f3655062085b70",
+        "overlay_sha256": "b08a79d8b9cab20663710c5f0fc097de330f55faa7f752514f3cae28e6741324"
+      }
+    ]
+  },
+  "combined": {
+    "patch": "rc11-tfix-vulkan-reviewed.patch",
+    "patch_sha256": "608a38e88d9d47edb85a4794084a70cddda3cc4364dc8864e8fe20eca94f3d07",
+    "apply_byte_exact": true,
+    "files": [
+      {
+        "file": "src/app/play/chain_temporal.cpp",
+        "base_sha256": "1b3662896b1ba6a9af1449d88e237a813d080e226fd17eead252be8f6d464dac",
+        "overlay_sha256": "942b280a7168f27a884164fe257448d4815f0f9321c6d9a7a95f9bc370b8f1ed"
+      },
+      {
+        "file": "src/app/play/links.h",
+        "base_sha256": "d6eed5800aab9dc38d6ca8ca7c2b1f6375fe6b3c858bafe2a1efa46f1ebd0ce0",
+        "overlay_sha256": "e8fe59153068be095b69450ccd85cf6af9a3392405a5ad0d28badfd3d5687fbf"
+      },
+      {
+        "file": "src/app/play/player_run.cpp",
+        "base_sha256": "740a12e2a8c97ba0f2cbfbc095e297b0e6558bb2b85d98347bdeab39294b0f80",
+        "overlay_sha256": "74326a19f410ce986f0f0b2165a1f3cc83904c65e2656901ea2796e30b819b3a"
+      },
+      {
+        "file": "src/app/play/stage_fallback.cpp",
+        "base_sha256": "104bbd516ffdfb51b2bf469eeb440cd2f45eccb1395a9b08125d9556683c4368",
+        "overlay_sha256": "a5ffc49b95de456671f618b95a9d49b88c7b4a10db3db4d0e8852f29b5eaf33f"
+      },
+      {
+        "file": "src/app/play/stage_fallback.h",
+        "base_sha256": "975c6bae754985cb9ba740adf23b46651baed94a030c9f022249092cd6e6a44e",
+        "overlay_sha256": "8d2d0cedbb7dba77877ef7fc424b1abd06e6b07cae2b5a877806667704306b69"
+      },
+      {
+        "file": "src/app/play/upscale_temporal.cpp",
+        "base_sha256": "1a840eb2cc9b40cc533ce6543b3ea64c5e1cd281d07eafc1973c0173b5b975c1",
+        "overlay_sha256": "8045768323cfa76f8b6dd73606d512ee02fe4e95c5eee7eb1328a7f549029409"
+      },
+      {
+        "file": "src/gpu/tfix_vulkan_trials.h",
+        "base_sha256": null,
+        "overlay_sha256": "8ad5857f829acf1c4b6b07be5d15620e4f34e11b8bf3f3f407a546a972eed70f"
+      },
+      {
+        "file": "src/gpu/vulkan/backend/CMakeLists.txt",
+        "base_sha256": "f58cb53f58c7e71e3e882f886cf79a268650bc37ac3eb41a7161c8682157e6f7",
+        "overlay_sha256": "88f57d009cf09ffd18a01c5ebbc5dcc224a7823fa51f78d036b4f18e40c72bca"
+      },
+      {
+        "file": "src/gpu/vulkan/backend/tfix_fused_contract.h",
+        "base_sha256": null,
+        "overlay_sha256": "b228918de6d276e21f8b06da463d0c8f07d1ffba77ba03261f21f97564e415ec"
+      },
+      {
+        "file": "src/gpu/vulkan/backend/tfix_fused_engine.cpp",
+        "base_sha256": null,
+        "overlay_sha256": "c61bf3e161bf20abd56e79546d8e431179b801d83608841922398e742d2ed76d"
+      },
+      {
+        "file": "src/gpu/vulkan/backend/tfix_fused_engine.h",
+        "base_sha256": null,
+        "overlay_sha256": "b46a0f575ff5decda7a89a2c6a43c52f2e282a4967f2c399f3f09d92d28401f0"
+      },
+      {
+        "file": "src/gpu/vulkan/backend/tfix_vk_owned_views.h",
+        "base_sha256": null,
+        "overlay_sha256": "5301542ce8479887ad92d8c0c4c401392266dcf34f2890bf2afb8b0dbb3a8685"
+      },
+      {
+        "file": "src/gpu/vulkan/backend/vulkan_backend.cpp",
+        "base_sha256": "0c3db7832a63e582aa361d3b16c64f5b5818013632969569eca9e9f7a5e5bd21",
+        "overlay_sha256": "e38261d3afbe580eb87c36f08eb50a641e5dbf3605a1ec1a1ebb63d5b80a5baa"
+      },
+      {
+        "file": "src/gpu/vulkan/backend/vulkan_backend.h",
+        "base_sha256": "916ccb15713a4122d16cdd94c3259180824561080afa60cbaf8598ef6b9e0daa",
+        "overlay_sha256": "ecc83fb8b295fc095908315da3675ac6ba3ad42dc96ce5d248210899c407b7ee"
+      },
+      {
+        "file": "src/gpu/vulkan/backend/vulkan_tfix_fused.cpp",
+        "base_sha256": null,
+        "overlay_sha256": "b08a79d8b9cab20663710c5f0fc097de330f55faa7f752514f3cae28e6741324"
+      },
+      {
+        "file": "src/gpu/vulkan/compute/CMakeLists.txt",
+        "base_sha256": "6311258a695d70b69e956f6f785ac220436c158afffd36a132edac38d6373ddc",
+        "overlay_sha256": "429bf166dd2f6163ab1c785178980991a7a0d288d0607e2d0e10108c830ba1c4"
+      },
+      {
+        "file": "src/kernels/glsl/tfix_vk_blend.comp",
+        "base_sha256": null,
+        "overlay_sha256": "79f997b2d94443946a5d27f672b651fae9932a9baabd74df0f1ac1d8e13b0baf"
+      },
+      {
+        "file": "src/kernels/glsl/tfix_vk_blocks.glsl",
+        "base_sha256": null,
+        "overlay_sha256": "f75896da87b24d9ef75b5806da6c36fe4fc54b23b68fbb0e5e8008632f90ca79"
+      },
+      {
+        "file": "src/kernels/glsl/tfix_vk_conf.comp",
+        "base_sha256": null,
+        "overlay_sha256": "b6ac689c91156564f31423b3de5914fabfbf68a524884b3f75c01b07bbdd4501"
+      },
+      {
+        "file": "src/kernels/glsl/tfix_vk_conf_full.comp",
+        "base_sha256": null,
+        "overlay_sha256": "6d0e28a1510304e2302d2e0940b100f0a449dc5ecc8ef8a9c6f2dab73c44c2b5"
+      },
+      {
+        "file": "src/kernels/glsl/tfix_vk_final.glsl",
+        "base_sha256": null,
+        "overlay_sha256": "e71e091f1799e5202b7bd1391568908eab3f2ac45690c32f907b532fa8ec338d"
+      },
+      {
+        "file": "src/kernels/glsl/tfix_vk_first.comp",
+        "base_sha256": null,
+        "overlay_sha256": "ae2abae36f38224727428c8efd43f18891b712f864ec11928a353ecda1fbcfc3"
+      },
+      {
+        "file": "src/kernels/glsl/tfix_vk_glue.comp",
+        "base_sha256": null,
+        "overlay_sha256": "8ca7ba2dacc22062466c316697d070a43bf90b11276f7c0db535d33ed32630c8"
+      },
+      {
+        "file": "src/kernels/glsl/tfix_vk_half_out.comp",
+        "base_sha256": null,
+        "overlay_sha256": "45ba533a14741d6e0d9c5b5f3d373b68c8ac8ecc0e46134aa5b6ed17d45395c7"
+      },
+      {
+        "file": "src/kernels/glsl/tfix_vk_pool.comp",
+        "base_sha256": null,
+        "overlay_sha256": "6cd833286d8c73e7fc548576fdb80de9463543d0408eef5df230c83ef236403d"
+      },
+      {
+        "file": "src/kernels/glsl/tfix_vk_pyramid.comp",
+        "base_sha256": null,
+        "overlay_sha256": "fee6c355cc758fa276fd595bac4856db78ca49cd8aa6a4d56f05896d950a9626"
+      }
+    ]
+  }
+}

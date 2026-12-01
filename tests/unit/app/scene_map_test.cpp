@@ -12,10 +12,12 @@
 #include <cmath>
 #include <cstdint>
 #include <map>
+#include <memory>
 #include <optional>
 #include <vector>
 
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
 
 #include "kernels/ref/scene_camera.h"
@@ -53,15 +55,17 @@ struct Flow {
   SceneFlowTiles tiles;
 };
 
-Flow translated(double tx, double ty, double bias = kNvofBias) {
+Flow translated(double tx, double ty, double bias = kNvofBias, int width = kWidth, int height = kHeight) {
   Flow out;
-  for (int j = 0; j < kHeight; ++j) {
-    for (int i = 0; i < kWidth; ++i) {
+  out.a = Plane<std::uint8_t>(width, height);
+  out.b = Plane<std::uint8_t>(width, height);
+  for (int j = 0; j < height; ++j) {
+    for (int i = 0; i < width; ++i) {
       out.a.at(i, j) = code(scene(i + 0.5, j + 0.5));
       out.b.at(i, j) = code(scene(i + 0.5 - tx, j + 0.5 - ty));
     }
   }
-  Plane<ref::FlowVector> flow(kernels::scene_flow_cells(kWidth), kernels::scene_flow_cells(kHeight));
+  Plane<ref::FlowVector> flow(kernels::scene_flow_cells(width), kernels::scene_flow_cells(height));
   for (ref::FlowVector& v : flow.data) {
     v = {.x = static_cast<std::int16_t>(std::lround((tx + bias) * 32.0)),
          .y = static_cast<std::int16_t>(std::lround(ty * 32.0))};
@@ -89,6 +93,12 @@ class Ops : public gpu::KernelOps {
   std::map<std::uint64_t, bool> photo_edges;
   std::map<std::uint64_t, std::optional<SceneRoundtripTiles>> roundtrips;
   bool fail_flow = false;
+  bool busy_flow = false;
+  bool busy_camera = false;
+  bool fail_camera = false;
+  bool invalid_camera_shape = false;
+  bool stale_camera = false;
+  std::map<std::uint64_t, int> ready_after_takes;
 
   void done_flow(std::uint64_t ticket) { flows_.at(ticket).done = true; }
   void done_refine(std::uint64_t ticket) { refines_.at(ticket).done = true; }
@@ -114,6 +124,7 @@ class Ops : public gpu::KernelOps {
 
   std::expected<std::uint64_t, Refusal> scene_flow_start(const gpu::Tensor& /*a*/, const gpu::Tensor& /*b*/,
                                                          bool /*restart*/) override {
+    if (busy_flow) return std::uint64_t{0};
     REQUIRE(!queue.empty());
     flows_[++flow_tickets_] = {.flow = queue.front(), .done = false};
     queue.erase(queue.begin());
@@ -121,7 +132,11 @@ class Ops : public gpu::KernelOps {
   }
   std::expected<std::optional<SceneFlowTiles>, Refusal> scene_flow_take(std::uint64_t ticket) override {
     if (fail_flow) return refuse(RefusalCode::DeviceLost, "retour du flot factice refusé");
-    const Started& s = flows_.at(ticket);
+    Started& s = flows_.at(ticket);
+    if (auto it = ready_after_takes.find(ticket); it != ready_after_takes.end() && --it->second <= 0) {
+      s.done = true;
+      ready_after_takes.erase(it);
+    }
     if (!s.done) return std::optional<SceneFlowTiles>{};
     return std::optional(s.flow.tiles);
   }
@@ -136,10 +151,15 @@ class Ops : public gpu::KernelOps {
   std::expected<std::uint64_t, Refusal> scene_camera_start(std::uint64_t flow_ticket,
                                                            const SceneCameraRequest& request) override {
     asked.push_back({.flow = flow_ticket, .request = request});
+    if (fail_camera) return refuse(RefusalCode::DeviceLost, "affinage factice refusé");
+    if (invalid_camera_shape || request.decor.size() != flows_.at(flow_ticket).flow.tiles.tiles.size())
+      return refuse(RefusalCode::ShapeInvalid, "grille de caméra factice refusée");
+    if (busy_camera) return std::uint64_t{0};
     refines_[++refine_tickets_] = {.flow = flow_ticket, .request = request, .done = false};
     return refine_tickets_;
   }
   std::expected<std::optional<SceneCameraRefined>, Refusal> scene_camera_take(std::uint64_t ticket) override {
+    if (stale_camera) return refuse(RefusalCode::SequenceOrder, "affinage factice périmé");
     const Refining& r = refines_.at(ticket);
     if (!r.done) return std::optional<SceneCameraRefined>{};
     const Flow& f = flows_.at(r.flow).flow;
@@ -176,6 +196,30 @@ class Ops : public gpu::KernelOps {
   std::uint64_t refine_tickets_ = 0;
 };
 
+// Le détecteur est volontairement factice : ces tests qualifient l'ordonnancement, pas la sémantique décor.
+class Secondary : public SceneMap::SecondaryDetector {
+ public:
+  int resets = 0;
+  int requests = 0;
+  int verified = 0;
+  bool malformed = false;
+  void reset() override { ++resets; }
+  std::optional<SceneCameraRequest> request(const SceneFlowTiles&, const ref::SceneCamera& primary,
+                                            const SceneMotion&) override {
+    ++requests;
+    return ref::scene_camera_request(primary);
+  }
+  std::optional<kernels::SceneDecorPlane> verify(const SceneFlowTiles& tiles, const SceneCameraRequest&,
+                                                 const SceneCameraRefined&) override {
+    ++verified;
+    kernels::SceneDecorPlane plane;
+    plane.decor.assign(tiles.tiles.size(), 0U);
+    plane.decor[0] = 1U;
+    if (malformed) plane.decor.pop_back();
+    return plane;
+  }
+};
+
 SourceId id(std::uint32_t v) {
   return SourceId{.value = v};
 }
@@ -204,6 +248,82 @@ TEST_CASE("Carte de scène : une ancienne époque et un flot refusé ne laissent
   CHECK_FALSE(map.on());
   CHECK_FALSE(map.latest());
   CHECK(ops.queue.size() == 1);  // la panne relue au lancement a déjà arrêté la carte
+}
+
+TEST_CASE(
+    "Carte de scène : la trace distingue attente, absence et vraie paire relue sans modifier la décision",
+    "[app][scene]") {
+  Ops ops;
+  ops.queue = {translated(1, 0)};
+  SceneMap map(true);
+  ScenePairRead read;
+  const gpu::Tensor tensor;
+  CHECK_FALSE(map.for_pair(ops, SourceId{1}, SourceId{2}, 1, &read));
+  CHECK(read.state == ScenePairRead::State::Missing);
+  map.start(ops, tensor, tensor, SourceId{1}, SourceId{2}, 1);
+  CHECK_FALSE(map.for_pair(ops, SourceId{1}, SourceId{2}, 1, &read));
+  CHECK(read.state == ScenePairRead::State::Pending);
+  const auto ticket = read.ticket;
+  CHECK(ticket != 0);
+  ops.done_flow(1);
+  REQUIRE(map.for_pair(ops, SourceId{1}, SourceId{2}, 1, &read));
+  CHECK(read.state == ScenePairRead::State::Attached);
+  CHECK(read.ticket == ticket);
+  CHECK_FALSE(map.for_pair(ops, SourceId{1}, SourceId{2}, 2, &read));
+  CHECK(read.state == ScenePairRead::State::Missing);
+}
+
+TEST_CASE("Carte de scène : le délai diagnostic ne récupère que le ticket exact en attente",
+          "[app][scene][scene_wait]") {
+  Ops ops;
+  ops.queue = {translated(1, 0), translated(2, 0)};
+  ops.busy_camera = true;
+  SceneMap map(true);
+  const gpu::Tensor tensor;
+  map.start(ops, tensor, tensor, id(1), id(2), 1);
+  ops.ready_after_takes[1] = 2;
+  ScenePairRead read;
+  // Même IDs mais autre époque : rien à attendre. Le poll normal peut lire l'ancien ticket une fois.
+  CHECK_FALSE(map.for_pair(ops, id(1), id(2), 2, &read, 5'000));
+  CHECK(read.state == ScenePairRead::State::Missing);
+  CHECK(read.wait_polls == 0);
+  // Le ticket exact reste pending au premier nouveau poll, puis devient prêt au retry diagnostic.
+  ops.ready_after_takes[1] = 2;
+  REQUIRE(map.for_pair(ops, id(1), id(2), 1, &read, 5'000));
+  CHECK(read.state == ScenePairRead::State::Attached);
+  CHECK(read.ticket == 1);
+  CHECK(read.wait_polls > 0);
+  // Une carte voisine déjà prête n'autorise ni attente ni attribution au ticket absent.
+  map.start(ops, tensor, tensor, id(2), id(3), 1);
+  ops.done_flow(2);
+  CHECK_FALSE(map.for_pair(ops, id(3), id(4), 1, &read, 5'000));
+  CHECK(read.state == ScenePairRead::State::Missing);
+  CHECK(read.wait_polls == 0);
+}
+
+TEST_CASE("Carte de scène : une ancienne recette ne peut pas republier une carte tardive", "[scene_map]") {
+  Ops ops;
+  ops.queue = {translated(1, 0), translated(2, 0)};
+  SceneMap map(true);
+  const gpu::Tensor tensor;
+  map.start(ops, tensor, tensor, id(1), id(2), 7);
+  REQUIRE(map.started(id(1), id(2), 7));
+  map.invalidate_input();
+  CHECK_FALSE(map.started(id(1), id(2), 7));
+  ops.done_flow(1);  // la commande GPU a pu finir après l'invalidation
+  map.advance(ops);
+  CHECK_FALSE(map.latest());
+  CHECK_FALSE(map.previous_refined(id(2), 7));
+  CHECK_FALSE(map.for_pair(ops, id(1), id(2), 7));
+
+  map.start(ops, tensor, tensor, id(2), id(3), 7);
+  ops.done_flow(2);
+  REQUIRE(map.for_pair(ops, id(2), id(3), 7));
+  REQUIRE(map.latest());
+  CHECK(map.latest()->ticket == 2);
+  map.invalidate_input();  // une carte déjà relue est tout aussi périmée
+  CHECK_FALSE(map.latest());
+  CHECK_FALSE(map.for_pair(ops, id(2), id(3), 7));
 }
 
 TEST_CASE("carte de la scène : l'affinage derrière le flux, et relu après sa paire", "[scene_map]") {
@@ -310,6 +430,53 @@ TEST_CASE("carte de la scène : l'affinage derrière le flux, et relu après sa 
   CHECK(ops.asked.size() == 6);
 }
 
+TEST_CASE("carte de la scène : un affinage tardif ne franchit pas une coupe", "[scene_map]") {
+  Ops ops;
+  SceneMap map(true);
+  const gpu::Tensor t;
+  ops.queue.push_back(translated(3.0, 0.5));
+  map.start(ops, t, t, id(1), id(2), 0);
+  ops.done_flow(1);
+  const auto before_cut = map.for_pair(ops, id(1), id(2));
+  REQUIRE(before_cut);
+  CHECK_FALSE(before_cut->camera_refined);
+  REQUIRE(ops.asked.size() == 1);
+  map.cut(id(1), id(2), 0);
+  ops.done_refine(1);
+  map.advance(ops);
+  CHECK_FALSE(map.last_refined());
+
+  ops.queue.push_back(translated(-2.0, 0.0));
+  map.start(ops, t, t, id(2), id(3), 0);
+  ops.done_flow(2);
+  map.advance(ops);
+  REQUIRE(ops.asked.size() == 2);
+  ops.done_refine(2);
+  const auto after_cut = map.for_pair(ops, id(2), id(3));
+  REQUIRE(after_cut);
+  REQUIRE(map.last_refined());
+  CHECK(map.last_refined()->right == id(3));
+  REQUIRE(map.previous_refined(id(3), 0));
+  CHECK_FALSE(map.previous_refined(id(2), 0));
+  CHECK_FALSE(map.previous_refined(id(3), 1));
+  map.cut(id(2), id(3), 0);
+  CHECK_FALSE(map.last_refined());
+  CHECK_FALSE(map.previous_refined(id(3), 0));
+
+  // Même si le retour de l'ancien plan ne se produit qu'une fois la nouvelle paire lancée.
+  ops.queue.push_back(translated(1.0, 0.0));
+  map.start(ops, t, t, id(3), id(4), 0);
+  ops.done_flow(3);
+  REQUIRE(map.for_pair(ops, id(3), id(4)));
+  map.cut(id(3), id(4), 0);
+  ops.queue.push_back(translated(-1.0, 0.0));
+  map.start(ops, t, t, id(4), id(5), 0);
+  ops.done_refine(3);
+  map.advance(ops);
+  CHECK_FALSE(map.last_refined());
+  CHECK_FALSE(map.previous_refined(id(4), 0));
+}
+
 TEST_CASE("carte de la scène : le retour ne sert qu'à sa paire et peut manquer", "[scene_map]") {
   Ops ops;
   SceneMap map(true, true);
@@ -374,4 +541,250 @@ TEST_CASE("carte de la scène : le retour ne sert qu'à sa paire et peut manquer
   CHECK(cut->roundtrip_photo_edge_a.empty());
 }
 
+}  // namespace kirari::app::play
+
+namespace kirari::app::play {
+TEST_CASE("Carte secondaire : sans attente, seulement sur sa paire avant sa décision", "[scene_map]") {
+  Ops ops;
+  ops.queue = {translated(1, 0), translated(1, 0)};
+  auto detector = std::make_unique<Secondary>();
+  Secondary* seen = detector.get();
+  SceneMap map(true, false, std::move(detector));
+  const gpu::Tensor tensor;
+  map.start(ops, tensor, tensor, id(1), id(2), 4);
+  ops.done_flow(1);
+  map.advance(ops);
+  ops.done_refine(1);
+  map.advance(ops);
+  REQUIRE(map.latest());  // le secondaire en vol ne retient pas la carte globale
+  CHECK(map.latest()->motion.camera_refined);
+  CHECK_FALSE(map.latest()->motion.secondary_decor);
+  REQUIRE(ops.asked.size() == 2);
+  CHECK(seen->requests == 1);
+  SECTION("fini avant la décision : publication sur cette paire") {
+    ops.done_refine(2);
+    const auto motion = map.for_pair(ops, id(1), id(2), 4);
+    REQUIRE(motion);
+    REQUIRE(motion->secondary_decor);
+    CHECK(motion->secondary_decor->decor[0] == 1U);
+    CHECK(seen->verified == 1);
+  }
+  SECTION("fini après la décision : aucun ajout rétroactif") {
+    REQUIRE(map.for_pair(ops, id(1), id(2), 4));
+    ops.done_refine(2);
+    map.advance(ops);
+    CHECK_FALSE(map.latest()->motion.secondary_decor);
+  }
+  SECTION("coupe avant la relecture : le résultat ne ressuscite pas le plan") {
+    map.cut(id(1), id(2), 4);
+    ops.done_refine(2);
+    map.advance(ops);
+    CHECK_FALSE(map.latest()->motion.secondary_decor);
+    CHECK(seen->verified == 0);
+  }
+  SECTION("nouvelle époque : aucun résultat de l'ancienne paire") {
+    map.start(ops, tensor, tensor, id(2), id(3), 5);
+    ops.done_refine(2);
+    map.advance(ops);
+    CHECK_FALSE(map.latest());
+    CHECK(seen->verified == 0);
+  }
+  SECTION("NVOF occupé : l'historique est invalidé sans reprendre l'ancien résultat") {
+    const int before = seen->resets;
+    ops.busy_flow = true;
+    map.start(ops, tensor, tensor, id(2), id(3), 4);
+    CHECK(seen->resets > before);
+    ops.done_refine(2);
+    map.advance(ops);
+    CHECK(seen->verified == 0);
+  }
+  SECTION("masque de mauvaise taille : repli global") {
+    seen->malformed = true;
+    ops.done_refine(2);
+    const auto motion = map.for_pair(ops, id(1), id(2), 4);
+    REQUIRE(motion);
+    CHECK_FALSE(motion->secondary_decor);
+    CHECK(motion->camera_refined);
+  }
+  SECTION("relecture périmée : repli global sans arrêter la carte") {
+    ops.stale_camera = true;
+    const auto motion = map.for_pair(ops, id(1), id(2), 4);
+    REQUIRE(motion);
+    CHECK_FALSE(motion->secondary_decor);
+    CHECK(map.on());
+  }
+}
+
+TEST_CASE("Carte secondaire : refus et saturation ne désactivent jamais le primaire", "[scene_map]") {
+  Ops ops;
+  ops.queue = {translated(1, 0), translated(1, 0)};
+  auto detector = std::make_unique<Secondary>();
+  SceneMap map(true, false, std::move(detector));
+  const gpu::Tensor tensor;
+  map.start(ops, tensor, tensor, id(1), id(2), 1);
+  ops.done_flow(1);
+  map.advance(ops);
+  ops.done_refine(1);
+  SECTION("second départ occupé") {
+    ops.busy_camera = true;
+  }
+  SECTION("second départ refusé") {
+    ops.fail_camera = true;
+  }
+  const auto motion = map.for_pair(ops, id(1), id(2), 1);
+  REQUIRE(motion);
+  CHECK(motion->camera_refined);
+  CHECK_FALSE(motion->secondary_decor);
+  CHECK(map.on());
+  ops.fail_camera = false;
+  ops.busy_camera = false;
+  map.start(ops, tensor, tensor, id(2), id(3), 1);
+  REQUIRE(ops.asked.size() == 3);  // la caméra primaire suivante reste active
+  ops.done_flow(2);
+  ops.done_refine(2);
+  const auto next = map.for_pair(ops, id(2), id(3), 1);
+  REQUIRE(next);
+  CHECK(next->camera_refined);
+}
+
+TEST_CASE("Carte secondaire : un trou de paires efface l'historique possédé", "[scene_map]") {
+  Ops ops;
+  ops.queue = {translated(1, 0), translated(1, 0)};
+  auto detector = std::make_unique<Secondary>();
+  Secondary* seen = detector.get();
+  SceneMap map(true, false, std::move(detector));
+  const gpu::Tensor tensor;
+  map.start(ops, tensor, tensor, id(1), id(2), 1);
+  ops.done_flow(1);
+  map.advance(ops);
+  ops.done_refine(1);
+  map.advance(ops);
+  const int before = seen->resets;
+  map.start(ops, tensor, tensor, id(4), id(5), 1);
+  CHECK(seen->resets > before);
+  ops.done_refine(2);
+  map.advance(ops);
+  CHECK(seen->verified == 0);
+}
+
+TEST_CASE("Carte secondaire : changement de forme et primaire tardif restent conservateurs", "[scene_map]") {
+  Ops ops;
+  ops.queue = {translated(1, 0), translated(1, 0, 0.0, 255, 143)};
+  auto detector = std::make_unique<Secondary>();
+  Secondary* seen = detector.get();
+  SceneMap map(true, false, std::move(detector));
+  const gpu::Tensor tensor;
+  map.start(ops, tensor, tensor, id(1), id(2), 1);
+  ops.done_flow(1);
+  map.advance(ops);
+  SECTION("la décision du primaire non affiné ne lance aucun secondaire") {
+    const auto motion = map.for_pair(ops, id(1), id(2), 1);
+    REQUIRE(motion);
+    CHECK_FALSE(motion->camera_refined);
+    CHECK(seen->requests == 0);
+    ops.done_refine(1);
+    map.advance(ops);
+    CHECK(seen->requests == 0);  // sa caméra tardive ne donne pas une seconde carte rétroactive
+  }
+  SECTION("une nouvelle forme efface la preuve de l'ancienne") {
+    ops.done_refine(1);
+    map.advance(ops);
+    ops.done_refine(2);
+    REQUIRE(map.for_pair(ops, id(1), id(2), 1)->secondary_decor);
+    const int before = seen->resets;
+    map.start(ops, tensor, tensor, id(2), id(3), 1);
+    ops.done_flow(2);
+    ops.done_refine(3);
+    map.advance(ops);
+    CHECK(seen->resets > before);
+    REQUIRE(map.latest());
+    CHECK_FALSE(map.latest()->motion.secondary_decor);
+  }
+}
+
+TEST_CASE("Carte de scène : une grille modifiée ne désactive pas l'affinage derrière les tuiles",
+          "[scene_map]") {
+  Ops ops;
+  ops.queue = {translated(1, 0), translated(1, 0, 0.0, 320, 180)};
+  SceneMap map(true);
+  gpu::Tensor tensor;
+  const bool described = GENERATE(false, true);
+  if (described) tensor.shape.dims = {1, 3, kHeight * kDivisor, kWidth * kDivisor};
+  map.start(ops, tensor, tensor, id(1), id(2), 1);
+  ops.done_flow(1);
+  map.advance(ops);
+  ops.done_refine(1);
+  REQUIRE(map.for_pair(ops, id(1), id(2), 1)->camera_refined);
+  if (described) tensor.shape.dims = {1, 3, 180 * kDivisor, 320 * kDivisor};
+  map.start(ops, tensor, tensor, id(2), id(3), 1);
+  if (described) CHECK(ops.asked.size() == 1);  // aucune demande depuis l'ancienne grille connue
+  ops.done_flow(2);
+  map.advance(ops);
+  ops.done_refine(2);
+  const auto motion = map.for_pair(ops, id(2), id(3), 1);
+  REQUIRE(motion);
+  CHECK(motion->camera_refined);
+  CHECK(map.on());
+}
+
+TEST_CASE("Carte de scène : ShapeInvalid hors départ anticipé garde son refus normal", "[scene_map]") {
+  Ops ops;
+  ops.queue = {translated(1, 0), translated(1, 0)};
+  SceneMap map(true);
+  const gpu::Tensor tensor;
+  map.start(ops, tensor, tensor, id(1), id(2), 1);
+  ops.done_flow(1);
+  ops.invalid_camera_shape = true;
+  map.advance(ops);  // la demande vient des tuiles exactes, pas de la grille du plan précédent
+  REQUIRE(map.for_pair(ops, id(1), id(2), 1));
+  ops.invalid_camera_shape = false;
+  map.start(ops, tensor, tensor, id(2), id(3), 1);
+  ops.done_flow(2);
+  const auto motion = map.for_pair(ops, id(2), id(3), 1);
+  REQUIRE(motion);
+  CHECK_FALSE(motion->camera_refined);
+  CHECK(ops.asked.size() == 1);  // l'affinage reste éteint : aucun autre ShapeInvalid n'est ignoré
+}
+
+TEST_CASE("Carte secondaire : un fondu n'offre aucune preuve locale", "[scene_map]") {
+  Flow fading = translated(0, 0, 0.0);
+  for (std::uint8_t& value : fading.b.data) value = static_cast<std::uint8_t>(value + 20U);
+  Plane<ref::FlowVector> flow(kernels::scene_flow_cells(kWidth), kernels::scene_flow_cells(kHeight));
+  Plane<std::uint8_t> cost(flow.width, flow.height, 10);
+  auto tiles = ref::scene_tile_sums(fading.a, fading.b, flow, cost, kDivisor);
+  REQUIRE(tiles);
+  fading.tiles = *tiles;
+  Ops ops;
+  ops.queue = {fading};
+  auto detector = std::make_unique<Secondary>();
+  Secondary* seen = detector.get();
+  SceneMap map(true, false, std::move(detector));
+  const gpu::Tensor tensor;
+  map.start(ops, tensor, tensor, id(1), id(2), 1);
+  ops.done_flow(1);
+  map.advance(ops);
+  ops.done_refine(1);
+  const auto motion = map.for_pair(ops, id(1), id(2), 1);
+  REQUIRE(motion);
+  CHECK(motion->fade);
+  CHECK_FALSE(motion->secondary_decor);
+  CHECK(seen->requests == 0);
+}
+
+TEST_CASE("Carte secondaire : l'adaptateur réel garde un panoramique unique sur sa caméra globale",
+          "[scene_map]") {
+  Ops ops;
+  ops.queue = {translated(1, 0)};
+  SceneMap map(true, false, SceneMap::parallax_detector());
+  const gpu::Tensor tensor;
+  map.start(ops, tensor, tensor, id(1), id(2), 1);
+  ops.done_flow(1);
+  map.advance(ops);
+  ops.done_refine(1);
+  const auto motion = map.for_pair(ops, id(1), id(2), 1);
+  REQUIRE(motion);
+  CHECK(motion->camera_refined);
+  CHECK_FALSE(motion->secondary_decor);
+  CHECK(ops.asked.size() == 1);
+}
 }  // namespace kirari::app::play

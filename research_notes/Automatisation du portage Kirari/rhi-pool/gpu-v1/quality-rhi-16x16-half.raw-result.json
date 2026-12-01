@@ -1,0 +1,16 @@
+{
+  "returncode": 0,
+  "case": "16x16-half",
+  "route": "rhi",
+  "mode": "quality",
+  "output": {
+    "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/kirari-rhi-pool.6swa_up0/quality-rhi-16x16-half.f16",
+    "bytes": 1536,
+    "sha256": "fcccd18cf08f0ecc099b09d31311a3139add761dd6a25fd9d2642c0a27ee9f7a"
+  },
+  "spv": {
+    "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/kirari-rhi-pool.6swa_up0/quality-rhi-16x16-half.spv",
+    "bytes": 4112,
+    "sha256": "241a9a50807f017decce62d4a25649c34eb5d35392e0f854dad696e47b1fcd22"
+  }
+}

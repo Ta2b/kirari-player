@@ -1,0 +1,18 @@
+{
+  "shape": "real",
+  "kind": "actual",
+  "arm": "direct",
+  "exitcode": 0,
+  "output_sha256": "01f89750918519a25d4fe17f0cc0fbe3202451ae4151764033f6a79894d961cc",
+  "expected_sha256": "8c46f772d598f9d4e8d84aa97605718888475f8df69a1e7dcace0510a3c26ba7",
+  "complete": true,
+  "numeric": {
+    "n": 33177600,
+    "breaches": 0,
+    "different_codes": 54426,
+    "max_abs_vs_own_cpu": 0.001953125,
+    "rms_vs_own_cpu": 3.389874321167512e-05,
+    "max_error_over_bound": 0.33589309336558887,
+    "scope": "implementation conformance, not network acceptance"
+  }
+}

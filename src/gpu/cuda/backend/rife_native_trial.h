@@ -58,7 +58,23 @@ class RifeNativeTrial {
   struct ExecDelete {
     void operator()(cudaGraphExec_t exec) const { static_cast<void>(cudaGraphExecDestroy(exec)); }
   };
-  using Exec = std::unique_ptr<std::remove_pointer_t<cudaGraphExec_t>, ExecDelete>;
+  using NativeExec = std::unique_ptr<std::remove_pointer_t<cudaGraphExec_t>, ExecDelete>;
+  // Un graphe de morceau peut contenir TensorRT : il garde son registre propriétaire jusqu'au drain
+  // de l'essai, jamais un cudaGraphExec nu. Toute erreur de drain interdit le repli sur le parent.
+  struct Exec {
+    std::unique_ptr<FusedCapturedGraphs> graph;
+    RifeFusedEngine* owner = nullptr;
+    cudaStream_t stream = nullptr;
+    Exec() = default;
+    Exec(RifeFusedEngine& engine, cudaStream_t scratch);
+    Exec(const Exec&) = delete;
+    Exec& operator=(const Exec&) = delete;
+    Exec(Exec&&) noexcept;
+    Exec& operator=(Exec&&) noexcept;
+    ~Exec();
+    void reset() noexcept;
+    FusedCapturedGraphs* get() const { return graph.get(); }
+  };
   struct Io {
     const void* in = nullptr;
     void* out = nullptr;
@@ -72,7 +88,7 @@ class RifeNativeTrial {
   std::expected<Exec, Refusal> capture(int piece, const RifeNativeNet* net, std::string_view who);
   // Le temps d'une passe du morceau par net : un lot de chauffe, puis deux entre deux événements ; un lot,
   // le graphe exec, ou ses kReps passes lancées une à une s'il est nul.
-  std::expected<double, Refusal> time(int piece, const RifeNativeNet* net, cudaGraphExec_t exec);
+  std::expected<double, Refusal> time(int piece, const RifeNativeNet* net, FusedCapturedGraphs* exec);
   std::expected<std::vector<std::string>, Refusal> profile_piece(const RifeNativeNet& net,
                                                                  std::string_view name, int p);
 

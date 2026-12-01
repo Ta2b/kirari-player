@@ -1,0 +1,13 @@
+{
+  "case": "real-from-native-stem",
+  "rows": [
+    0,
+    13
+  ],
+  "compared": 29120,
+  "different": 0,
+  "updated": 29120,
+  "weight_pack_sha256": "6a183ac4e7fafafac4e27c45a56a0bbc169a285a7ffcc5b55e131bf266ce29f6",
+  "input": "conv_1 Slang CPU",
+  "output": "c1_relu Slang CPU"
+}

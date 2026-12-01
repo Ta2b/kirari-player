@@ -1,0 +1,8 @@
+version = 1
+first_run_done = true
+[engines]
+chosen = ["vulkan"]
+installed = ["vulkan"]
+[engines.preferred]
+upscale = "vulkan"
+interpolate = "vulkan"

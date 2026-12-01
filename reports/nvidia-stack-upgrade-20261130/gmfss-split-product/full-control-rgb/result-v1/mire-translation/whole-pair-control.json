@@ -1,0 +1,86 @@
+{
+  "motion0_1_flow": {
+    "bit_exact": true,
+    "max_abs": 0.0,
+    "p99_abs": 0.0,
+    "psnr_db": 300.0
+  },
+  "motion0_1_metric": {
+    "bit_exact": true,
+    "max_abs": 0.0,
+    "p99_abs": 0.0,
+    "psnr_db": 300.0
+  },
+  "motion0_2_flow": {
+    "bit_exact": true,
+    "max_abs": 0.0,
+    "p99_abs": 0.0,
+    "psnr_db": 300.0
+  },
+  "motion0_2_metric": {
+    "bit_exact": true,
+    "max_abs": 0.0,
+    "p99_abs": 0.0,
+    "psnr_db": 300.0
+  },
+  "motion0_3_flow": {
+    "bit_exact": true,
+    "max_abs": 0.0,
+    "p99_abs": 0.0,
+    "psnr_db": 300.0
+  },
+  "motion0_3_metric": {
+    "bit_exact": true,
+    "max_abs": 0.0,
+    "p99_abs": 0.0,
+    "psnr_db": 300.0
+  },
+  "motion1_1_flow": {
+    "bit_exact": true,
+    "max_abs": 0.0,
+    "p99_abs": 0.0,
+    "psnr_db": 300.0
+  },
+  "motion1_1_metric": {
+    "bit_exact": true,
+    "max_abs": 0.0,
+    "p99_abs": 0.0,
+    "psnr_db": 300.0
+  },
+  "motion1_2_flow": {
+    "bit_exact": true,
+    "max_abs": 0.0,
+    "p99_abs": 0.0,
+    "psnr_db": 300.0
+  },
+  "motion1_2_metric": {
+    "bit_exact": true,
+    "max_abs": 0.0,
+    "p99_abs": 0.0,
+    "psnr_db": 300.0
+  },
+  "motion1_3_flow": {
+    "bit_exact": true,
+    "max_abs": 0.0,
+    "p99_abs": 0.0,
+    "psnr_db": 300.0
+  },
+  "motion1_3_metric": {
+    "bit_exact": true,
+    "max_abs": 0.0,
+    "p99_abs": 0.0,
+    "psnr_db": 300.0
+  },
+  "half0": {
+    "bit_exact": true,
+    "max_abs": 0.0,
+    "p99_abs": 0.0,
+    "psnr_db": 300.0
+  },
+  "half1": {
+    "bit_exact": true,
+    "max_abs": 0.0,
+    "p99_abs": 0.0,
+    "psnr_db": 300.0
+  }
+}

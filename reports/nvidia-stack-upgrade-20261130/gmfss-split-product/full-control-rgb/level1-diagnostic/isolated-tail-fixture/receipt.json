@@ -1,0 +1,148 @@
+{
+  "case": "mire-translation",
+  "evidence_plan_sha256": "1307f8e585b989ca0e0226853335083703c14eee45090e09678100a7bbb19c32",
+  "mixed_model_sha256": "2dfc473a9240dd49fe8e405c7f6f67f4564a5c9d3fe017156deef291320487a3",
+  "cut_sha256": "3334c05e6834c7d64a7a148160219ab7f2179190853046640e1adcbbaf218df1",
+  "input_sha256": "f570c3297d669f03f1741b3ca780c4c5c472f2eb4dc73994bb363951be269c06",
+  "baseline_sha256": "6d9883f489a295301fc53e265bc99aac708e5f6e296f5784279a42c1f60eee80",
+  "ort": "1.31.0",
+  "files": {
+    "apply.onnx": {
+      "sha256": "3334c05e6834c7d64a7a148160219ab7f2179190853046640e1adcbbaf218df1",
+      "bytes": 13896
+    },
+    "cnn.onnx": {
+      "sha256": "9a1c1773d7d6c758de5697b34546a66b6891e8c07c1b3411c4a6d4e157b955da",
+      "bytes": 675082
+    },
+    "feature.f32": {
+      "sha256": "ba054292425f6ad0d7469c67a18433f884f488cd95f54c2917b82442e14ab3a7",
+      "bytes": 8847360
+    },
+    "flow.f32": {
+      "sha256": "f67dc97f6db6a8683e7c214d29d083137869d247cc9a1fee4a85c5c1d1ca48eb",
+      "bytes": 138240
+    },
+    "flow0-oracle.f32": {
+      "sha256": "41087af700cd1bc647063dd38a95b813c2bea3bea9899486099af6eac8d67c52",
+      "bytes": 4423680
+    },
+    "flow1-oracle.f32": {
+      "sha256": "433ab569056dd2988c98a4a500b156331a42543e564003ffd269a17796ee4959",
+      "bytes": 4423680
+    },
+    "logits.f32": {
+      "sha256": "5551c0fdc72ea51cf93028accc50b7ca599a3fc72737aa93aac7e8b84ec3ea23",
+      "bytes": 9953280
+    },
+    "masks.u8": {
+      "sha256": "cc3e0a5326cb6efa4db8e0aa46bb1c2b600f099590e511d7ad89a47f8bbc8340",
+      "bytes": 1105920
+    }
+  },
+  "cpu_outputs_all_byte_exact": true,
+  "cpu_control": {
+    "level1_metrics": {
+      "/Div_1_output_0": {
+        "nonfinite": 0,
+        "psnr_db": 343.913977202998,
+        "max_abs": 0.0,
+        "p99_abs": 0.0,
+        "peak": 156.92742919921875,
+        "channels": [
+          {
+            "psnr_db": 343.913977202998,
+            "max_abs": 0.0,
+            "p99_abs": 0.0,
+            "peak": 156.92742919921875
+          },
+          {
+            "psnr_db": 320.29703998750074,
+            "max_abs": 0.0,
+            "p99_abs": 0.0,
+            "peak": 10.347894668579102
+          }
+        ]
+      },
+      "/Div_2_output_0": {
+        "nonfinite": 0,
+        "psnr_db": 344.04044190094123,
+        "max_abs": 0.0,
+        "p99_abs": 0.0,
+        "peak": 159.22897338867188,
+        "channels": [
+          {
+            "psnr_db": 344.04044190094123,
+            "max_abs": 0.0,
+            "p99_abs": 0.0,
+            "peak": 159.22897338867188
+          },
+          {
+            "psnr_db": 317.89936712950885,
+            "max_abs": 0.0,
+            "p99_abs": 0.0,
+            "peak": 7.8517842292785645
+          }
+        ]
+      }
+    },
+    "mask_flips": [
+      0,
+      0
+    ],
+    "isolated_subset_eligible": true,
+    "exact_flows": true
+  },
+  "archived_mixed_negative_guard": {
+    "level1_metrics": {
+      "/Div_1_output_0": {
+        "nonfinite": 0,
+        "psnr_db": 94.58794347684264,
+        "max_abs": 0.131805419921875,
+        "p99_abs": 0.0102081298828125,
+        "peak": 156.92742919921875,
+        "channels": [
+          {
+            "psnr_db": 91.68415003529302,
+            "max_abs": 0.131805419921875,
+            "p99_abs": 0.016487805843353326,
+            "peak": 156.92742919921875
+          },
+          {
+            "psnr_db": 84.11793209641372,
+            "max_abs": 0.009189128875732422,
+            "p99_abs": 0.0022735244035720845,
+            "peak": 10.347894668579102
+          }
+        ]
+      },
+      "/Div_2_output_0": {
+        "nonfinite": 0,
+        "psnr_db": 93.97925445558671,
+        "max_abs": 0.10625457763671875,
+        "p99_abs": 0.012318043708801296,
+        "peak": 159.22897338867188,
+        "channels": [
+          {
+            "psnr_db": 91.09440382834202,
+            "max_abs": 0.10625457763671875,
+            "p99_abs": 0.01702747225761421,
+            "peak": 159.22897338867188
+          },
+          {
+            "psnr_db": 80.28361307789771,
+            "max_abs": 0.013633489608764648,
+            "p99_abs": 0.0034623146057128906,
+            "peak": 7.8517842292785645
+          }
+        ]
+      }
+    },
+    "mask_flips": [
+      174,
+      175
+    ],
+    "isolated_subset_eligible": false,
+    "exact_flows": false
+  }
+}

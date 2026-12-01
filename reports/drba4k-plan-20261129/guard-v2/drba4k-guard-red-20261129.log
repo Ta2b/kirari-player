@@ -1,0 +1,44 @@
+Filters: [drba4k-guard]
+Randomness seeded to: 2096859438
+[2026-11-29 19:31:34.299] [prepare] [info] modele : « --inputIOFormats=fp16:chw » retiré de la ligne de commande (TensorRT 11)
+[2026-11-29 19:31:34.299] [prepare] [info] modele : « --outputIOFormats=fp16:chw » retiré de la ligne de commande (TensorRT 11)
+[2026-11-29 19:31:34.299] [prepare] [info] modele : « --tacticSources=-CUDNN,-CUBLAS,-CUBLAS_LT » retiré de la ligne de commande (TensorRT 11)
+[2026-11-29 19:31:34.299] [prepare] [info] modele 3840x2176 : moteur en cache aji-v3-cd47d4aa69c9bbec520cb57d92ac4411de6fd8fd682e1066bf9f9c551b1ce954.engine
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+kirari_prepare_tests is a Catch2 v3.16.0 host application.
+Run with -? for options
+
+-------------------------------------------------------------------------------
+Recette classique : un plan compact v1 non qualifié ne peut pas être repris
+-------------------------------------------------------------------------------
+./tests/unit/prepare/drba4k_prewarm_test.cpp:60
+...............................................................................
+
+./tests/unit/prepare/drba4k_prewarm_test.cpp:84: FAILED:
+  CHECK_FALSE( result )
+with expansion:
+  !{?}
+
+./tests/unit/prepare/drba4k_prewarm_test.cpp:88: FAILED:
+  CHECK( plan.engine != old )
+with expansion:
+  "/tmp/kirari-prepare-3259051158-788180857/moteurs/aji-v3-
+  cd47d4aa69c9bbec520cb57d92ac4411de6fd8fd682e1066bf9f9c551b1ce954.engine"
+  !=
+  "/tmp/kirari-prepare-3259051158-788180857/moteurs/aji-v3-
+  cd47d4aa69c9bbec520cb57d92ac4411de6fd8fd682e1066bf9f9c551b1ce954.engine"
+
+./tests/unit/prepare/drba4k_prewarm_test.cpp:93: FAILED:
+  CHECK( plan.prebuilt_file != old_portable )
+with expansion:
+  "kirari-prebuilt-v1-
+  3c131e3e702a21af63ba496a7f41f09093027bff82d32eb637a889e5bc42c4b7.engine"
+  !=
+  "kirari-prebuilt-v1-
+  3c131e3e702a21af63ba496a7f41f09093027bff82d32eb637a889e5bc42c4b7.engine"
+
+===============================================================================
+test cases: 1 | 1 failed
+assertions: 6 | 3 passed | 3 failed
+

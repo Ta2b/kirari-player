@@ -1,0 +1,171 @@
+diff --git a/src/app/play/engine_install.cpp b/src/app/play/engine_install.cpp
+index b0f3578..e9274e1 100644
+--- a/src/app/play/engine_install.cpp
++++ b/src/app/play/engine_install.cpp
+@@ -11,6 +11,7 @@
+ #include <limits>
+ #include <mutex>
+ #include <optional>
++#include <stop_token>
+ #include <string_view>
+ #include <system_error>
+ #include <utility>
+@@ -144,10 +145,11 @@ std::unexpected<Refusal> deferred_swap(const std::filesystem::path& target, cons
+ // Les étapes de l'installation ; `step` dit où elle en est, pour le journal si elle échoue. Une seule
+ // progression globale (octets tirés, archive et fichiers tiers) au lieu d'une barre par fichier.
+ // Chaque fichier d'un dossier extrait, sur le disque : FlushFileBuffers sous Windows, fsync ailleurs.
+-std::expected<void, Refusal> sync_tree(const std::filesystem::path& root) {
++std::expected<void, Refusal> sync_tree(const std::filesystem::path& root, const std::stop_token& stop) {
+   std::error_code error;
+   std::filesystem::recursive_directory_iterator it(root, error);
+   for (; !error && it != std::filesystem::recursive_directory_iterator(); it.increment(error)) {
++    if (stop.stop_requested()) return refuse(RefusalCode::Cancelled, core::to_utf8(root));
+     std::error_code kind;
+     if (!it->is_regular_file(kind) || it->is_symlink(kind)) continue;
+     if (const std::error_code synced = core::sync_file(it->path()))
+@@ -156,16 +158,28 @@ std::expected<void, Refusal> sync_tree(const std::filesystem::path& root) {
+   }
+   if (error)
+     return refuse(RefusalCode::FileUnreadable, std::format("{} : {}", core::to_utf8(root), error.message()));
++  if (stop.stop_requested()) return refuse(RefusalCode::Cancelled, core::to_utf8(root));
+   return {};
+ }
+ 
+-// Chaque fichier extrait sur le disque, puis la note du paquet en dernier, avec son dossier (A36-03).
++std::filesystem::path pending_note(const std::filesystem::path& staging) {
++  return staging / (std::string(kPackageNote) + ".partiel");
++}
++
++// Chaque fichier extrait sur le disque, puis la note provisoire en dernier, avec son dossier (A36-03).
++// Elle ne devient la note canonique (donc récupérable) qu'à l'entrée de la transaction de renommages.
+ std::expected<void, Refusal> seal_staging(const std::filesystem::path& staging,
+                                           const core::EnginePackage& package,
+-                                          const std::vector<core::VendorFile>& vendor,
+-                                          std::string_view arch) {
+-  if (auto synced = sync_tree(staging); !synced) return synced;
+-  const std::filesystem::path path = staging / std::string(kPackageNote);
++                                          const std::vector<core::VendorFile>& vendor, std::string_view arch,
++                                          const std::stop_token& stop) {
++  std::error_code error;
++  // La note vient uniquement du lecteur, jamais de l'archive, et n'est pas un lien vers un autre fichier.
++  const std::filesystem::path path = pending_note(staging);
++  std::filesystem::remove(staging / std::string(kPackageNote), error);
++  if (error) return refuse(RefusalCode::FileUnwritable, core::to_utf8(staging));
++  std::filesystem::remove(path, error);
++  if (error) return refuse(RefusalCode::FileUnwritable, core::to_utf8(path));
++  if (auto synced = sync_tree(staging, stop); !synced) return synced;
+   std::ofstream note(path, std::ios::trunc);
+   note << "sha256=" << package.sha256 << "\nlicence=" << package.license << '\n';
+   // L'architecture pour laquelle les fichiers tiers ont été choisis : changer de carte (sm86 vers sm89) rend
+@@ -177,6 +191,7 @@ std::expected<void, Refusal> seal_staging(const std::filesystem::path& staging,
+   if (!note || core::sync_file(path))
+     return refuse(RefusalCode::FileUnwritable, i18n::tr_format("{}: package note", core::to_utf8(staging)));
+   core::sync_directory(staging);
++  if (stop.stop_requested()) return refuse(RefusalCode::Cancelled, core::to_utf8(staging));
+   return {};
+ }
+ 
+@@ -185,15 +200,33 @@ std::expected<void, Refusal> seal_staging(const std::filesystem::path& staging,
+ std::expected<void, Refusal> swap_in_place(const core::EnginePackage& package,
+                                            const std::vector<core::VendorFile>& vendor, std::string_view arch,
+                                            const std::filesystem::path& staging,
+-                                           const std::filesystem::path& target) {
++                                           const std::filesystem::path& target,
++                                           const InstallProgress& progress) {
+   std::error_code error;
+   // Chaque fichier sur le disque, puis la note en dernier (A36-03) : après une coupure, un dossier de version
+   // (ou un « .partiel » qui a sa note, recover_interrupted_install) est entier, jamais fait de fichiers
+   // vides.
+-  if (const auto sealed = seal_staging(staging, package, vendor, arch); !sealed) {
++  if (const auto sealed = seal_staging(staging, package, vendor, arch, progress.stop); !sealed) {
+     std::filesystem::remove_all(staging, error);
+     return std::unexpected(sealed.error());
+   }
++  // Dernière échéance d'annulation : supprimer le staging ne peut pas laisser un dossier récupérable,
++  // même si un fichier est tenu par l'antivirus, car sa note canonique n'existe pas encore.
++  if (progress.report) progress.report(0.99F, i18n::tr("replacing the installed version"));
++  if (progress.stop.stop_requested()) {
++    std::filesystem::remove_all(staging, error);
++    return refuse(RefusalCode::Cancelled, core::to_utf8(staging));
++  }
++  // Une fois commencé, cet échange (publication de la note puis des dossiers) n'est plus interruptible :
++  // en cas d'arrêt du processus, recover_interrupted_install peut désormais achever la transaction.
++  error = core::rename_retrying(pending_note(staging), staging / std::string(kPackageNote),
++                                kInstallRenamePatience);
++  if (error) {
++    const std::string detail = std::format("{} : {}", core::to_utf8(staging), error.message());
++    std::filesystem::remove_all(staging, error);
++    return refuse(RefusalCode::FileUnwritable, detail);
++  }
++  core::sync_directory(staging);
+   // L'ancien dossier est mis de côté avant d'être remplacé, puis effacé : si l'un de ses fichiers est
+   // encore ouvert (Windows), il ne reste pas à moitié supprimé, et il est remis en place sur échec.
+   std::filesystem::path aside = target;
+@@ -388,7 +421,7 @@ std::expected<std::filesystem::path, Refusal> install_steps(const EngineCatalog&
+     return refuse(RefusalCode::Cancelled, name);
+   }
+   step = i18n::tr("replacing the installed version");
+-  if (auto swapped = swap_in_place(package, vendor, progress.cuda_arch, staging, target); !swapped)
++  if (auto swapped = swap_in_place(package, vendor, progress.cuda_arch, staging, target, progress); !swapped)
+     return std::unexpected(swapped.error());
+   std::filesystem::remove(part, error);
+   report(1.0F, i18n::tr_format("{} installed", name));
+diff --git a/src/app/play/engine_online.cpp b/src/app/play/engine_online.cpp
+index 8185701..09b7661 100644
+--- a/src/app/play/engine_online.cpp
++++ b/src/app/play/engine_online.cpp
+@@ -13,6 +13,7 @@
+ #include "app/play/ed25519.h"
+ #include "core/file_sync.h"
+ #include "core/log.h"
++#include "core/text.h"
+ #include "core/toml_fields.h"
+ #include "core/utf8_path.h"
+ #include "prepare/cache_io.h"
+@@ -33,8 +34,10 @@ constexpr std::string_view kWindowsBuilderUrl =
+     "TensorRT-Enterprise-11.3.0.99-Windows-amd64-cuda-13.4-Release-external.zip";
+ 
+ bool allowed_vendor_file(const core::VendorFile& file) {
+-  if (file.name != "trtexec" && file.name != "trtexec.exe" && !file.deb_trtexec)
+-    return file.url.starts_with(kVendorPrefix);
++  const bool builder_name = file.platform == core::Os::Windows
++                                ? core::iequal(file.name, "trtexec") || core::iequal(file.name, "trtexec.exe")
++                                : file.name == "trtexec" || file.name == "trtexec.exe";
++  if (!builder_name && !file.deb_trtexec) return file.url.starts_with(kVendorPrefix);
+   if (file.engine != core::EngineId::TensorRt || !file.arch.empty()) return false;
+   if (file.platform == core::Os::Linux) {
+     return core::valid_deb_trtexec(file) && file.url == kLinuxBuilderUrl && file.packed_size == 805470 &&
+diff --git a/src/core/model_index.cpp b/src/core/model_index.cpp
+index c9ea102..685aee5 100644
+--- a/src/core/model_index.cpp
++++ b/src/core/model_index.cpp
+@@ -8,6 +8,7 @@
+ #include <utility>
+ 
+ #include "core/sha256_blocks.h"
++#include "core/text.h"
+ #include "core/toml_fields.h"
+ #include "core/utf8_path.h"
+ 
+@@ -176,6 +177,11 @@ std::expected<VendorFile, Refusal> parse_vendor_file(const toml::table& table, c
+   auto name = fields::required<std::string>(table, "name", where);
+   if (!name) return std::unexpected(name.error());
+   if (!safe_name(*name)) return refuse(RefusalCode::FieldType, std::format("{}.name = « {} »", where, *name));
++  // Sous Windows ces variantes écraseraient le même fichier que le constructeur canonique (ou rendraient
++  // son nom ambigu lors du lancement). Le constructeur Linux reste sensible à la casse de son membre.
++  if (file.platform == Os::Windows && (iequal(*name, "trtexec") || iequal(*name, "trtexec.exe")) &&
++      *name != "trtexec.exe")
++    return refuse(RefusalCode::FieldType, where + ".name (constructeur Windows : trtexec.exe seulement)");
+   file.name = std::move(*name);
+   auto sha = fields::required<std::string>(table, "sha256", where);
+   if (!sha) return std::unexpected(sha.error());
+@@ -217,7 +223,8 @@ std::expected<VendorFile, Refusal> parse_vendor_file(const toml::table& table, c
+       return refuse(RefusalCode::FieldOutOfRange, where + " (deb-trtexec : constructeur Linux seulement)");
+   }
+   const auto twin = std::ranges::find_if(previous, [&](const VendorFile& other) {
+-    return other.engine == file.engine && other.platform == file.platform && other.name == file.name;
++    return other.engine == file.engine && other.platform == file.platform &&
++           (file.platform == Os::Windows ? iequal(other.name, file.name) : other.name == file.name);
+   });
+   if (twin != previous.end()) return refuse(RefusalCode::FieldOutOfRange, where + " (nom déjà défini)");
+   return file;

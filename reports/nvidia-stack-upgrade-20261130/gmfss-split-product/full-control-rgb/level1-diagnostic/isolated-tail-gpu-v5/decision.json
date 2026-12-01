@@ -1,0 +1,184 @@
+{
+  "scope": "Isolats \u00e0 entr\u00e9es communes. Aucune identit\u00e9 des taps du plan entier.",
+  "fixture_sha256": "0a5088924dc4451c9fd027cf628b96a24b5982b703a1077400a9f7cf61872c5d",
+  "case": "mire-translation",
+  "plans": {
+    "cnn": "039d7a9c7abf2de57c1052bd50527a2dea62de9373025bbf8ce9da7607315595",
+    "apply": "1a99c0998c4f1f8bc47c893e1a5269f193a15b00c97b2e78d5d99e234f75017c"
+  },
+  "byte_exact_effective_inputs": true,
+  "output_sha256": {
+    "cnn": "8d7fa272fee8bde825c754776d179e4153cadf0927608778abb737203abbfd84",
+    "apply_oracle_logits": {
+      "__m3_precision__2093": "c7a95d3cefacf38fe321d8e6825c463d201022e0d93ff1b083de07299dc76c41",
+      "__m3_precision__2097": "f8f0daa581778ab3fb7bcd33384df7c0ba895a8f6781c55b662e2f47ff045170"
+    },
+    "apply_trt_logits": {
+      "__m3_precision__2093": "1db0efd66213fb171f1b2a8ca8afba732d6ec13292bc6b23a8f10d4b78ce50c5",
+      "__m3_precision__2097": "cc18229b8174e3b82d29fdea093dcf8ce98b7d3bc3496bf3dc60e2371907464a"
+    }
+  },
+  "logits_error": {
+    "rmse": 3.1985255918935674e-06,
+    "max_abs": 5.53131103515625e-05,
+    "p99_abs": 1.52587890625e-05
+  },
+  "arms": {
+    "cnn_trt_apply_cpu": {
+      "level1_metrics": {
+        "/Div_1_output_0": {
+          "nonfinite": 0,
+          "psnr_db": 151.19668438589545,
+          "max_abs": 0.00011444091796875,
+          "p99_abs": 1.52587890625e-05,
+          "peak": 156.92742919921875,
+          "channels": [
+            {
+              "psnr_db": 148.19149287313158,
+              "max_abs": 0.00011444091796875,
+              "p99_abs": 3.0517578125e-05,
+              "peak": 156.92742919921875
+            },
+            {
+              "psnr_db": 153.86695803478597,
+              "max_abs": 6.67572021484375e-06,
+              "p99_abs": 7.152557373046875e-07,
+              "peak": 10.347894668579102
+            }
+          ]
+        },
+        "/Div_2_output_0": {
+          "nonfinite": 0,
+          "psnr_db": 151.18964255788947,
+          "max_abs": 0.00012969970703125,
+          "p99_abs": 1.52587890625e-05,
+          "peak": 159.22897338867188,
+          "channels": [
+            {
+              "psnr_db": 148.18477675627696,
+              "max_abs": 0.00012969970703125,
+              "p99_abs": 3.0517578125e-05,
+              "peak": 159.22897338867188
+            },
+            {
+              "psnr_db": 151.06750749752402,
+              "max_abs": 6.496906280517578e-06,
+              "p99_abs": 9.5367431640625e-07,
+              "peak": 7.8517842292785645
+            }
+          ]
+        }
+      },
+      "mask_flips": [
+        0,
+        0
+      ],
+      "isolated_subset_eligible": true,
+      "exact_flows": false
+    },
+    "cnn_cpu_apply_trt": {
+      "level1_metrics": {
+        "/Div_1_output_0": {
+          "nonfinite": 0,
+          "psnr_db": 151.35231260929004,
+          "max_abs": 6.103515625e-05,
+          "p99_abs": 1.52587890625e-05,
+          "peak": 156.92742919921875,
+          "channels": [
+            {
+              "psnr_db": 148.34493410303784,
+              "max_abs": 6.103515625e-05,
+              "p99_abs": 3.0517578125e-05,
+              "peak": 156.92742919921875
+            },
+            {
+              "psnr_db": 156.4483940387538,
+              "max_abs": 1.9073486328125e-06,
+              "p99_abs": 4.76837158203125e-07,
+              "peak": 10.347894668579102
+            }
+          ]
+        },
+        "/Div_2_output_0": {
+          "nonfinite": 0,
+          "psnr_db": 151.50080711753296,
+          "max_abs": 6.103515625e-05,
+          "p99_abs": 1.52587890625e-05,
+          "peak": 159.22897338867188,
+          "channels": [
+            {
+              "psnr_db": 148.493140844066,
+              "max_abs": 6.103515625e-05,
+              "p99_abs": 3.0517578125e-05,
+              "peak": 159.22897338867188
+            },
+            {
+              "psnr_db": 154.52295698793105,
+              "max_abs": 1.9073486328125e-06,
+              "p99_abs": 4.76837158203125e-07,
+              "peak": 7.8517842292785645
+            }
+          ]
+        }
+      },
+      "mask_flips": [
+        1,
+        0
+      ],
+      "isolated_subset_eligible": true,
+      "exact_flows": false
+    },
+    "cnn_trt_apply_trt": {
+      "level1_metrics": {
+        "/Div_1_output_0": {
+          "nonfinite": 0,
+          "psnr_db": 150.28604353652926,
+          "max_abs": 0.00011444091796875,
+          "p99_abs": 1.52587890625e-05,
+          "peak": 156.92742919921875,
+          "channels": [
+            {
+              "psnr_db": 147.28029967362838,
+              "max_abs": 0.00011444091796875,
+              "p99_abs": 3.0517578125e-05,
+              "peak": 156.92742919921875
+            },
+            {
+              "psnr_db": 153.45300081661537,
+              "max_abs": 5.7220458984375e-06,
+              "p99_abs": 8.344650268554688e-07,
+              "peak": 10.347894668579102
+            }
+          ]
+        },
+        "/Div_2_output_0": {
+          "nonfinite": 0,
+          "psnr_db": 150.34410853062764,
+          "max_abs": 0.00012969970703125,
+          "p99_abs": 1.52587890625e-05,
+          "peak": 159.22897338867188,
+          "channels": [
+            {
+              "psnr_db": 147.3386136597835,
+              "max_abs": 0.00012969970703125,
+              "p99_abs": 3.0517578125e-05,
+              "peak": 159.22897338867188
+            },
+            {
+              "psnr_db": 150.75596777216325,
+              "max_abs": 6.496906280517578e-06,
+              "p99_abs": 9.5367431640625e-07,
+              "peak": 7.8517842292785645
+            }
+          ]
+        }
+      },
+      "mask_flips": [
+        1,
+        0
+      ],
+      "isolated_subset_eligible": true,
+      "exact_flows": false
+    }
+  }
+}

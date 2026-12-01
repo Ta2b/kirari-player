@@ -1,0 +1,6 @@
+device	NVIDIA GeForce RTX 4070 Ti
+launches	3
+resident_bytes	321808
+staging_bytes	293284
+codes	44688	different	1728	max_ulp_motion_output	0	breaches	1728
+sortie hors porte ou zone altérée

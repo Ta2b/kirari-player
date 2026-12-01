@@ -1,0 +1,124 @@
+{
+  "gpu_run": false,
+  "proof": "36 dispatchs réabaissés mot à mot, aliases et blobs vérifiés, callback appliqué sur copie CPU",
+  "artifacts": {
+    "f32": {
+      "b3": {
+        "identity": {
+          "arm": "b3",
+          "precision": "f32",
+          "input": "8c8b55645d1aec50a10d960b8f278f20fe2bfbbdf3ffc3eeef58cca7c41d137f",
+          "artifact": "8611867e5ab13ea44a8637294a6eb76b5acb888c9bdf4528c84d8cd99d1f7234",
+          "binary": "456a4c9947a0ecf120ddd6fa07b91bad190f397575fc925e02a0a9b768df88dd",
+          "dense_shader": "070e4bc1bb1dc29abffa9ca48d31bc303bab7a8b6c645565ed107446fb6dc664"
+        },
+        "contract": [
+          "contract model=b308e93c3dda3c4f9f968295b2b7b8d1c0583a711bca53a08d51134d9d1cbd5c device=10de:2782:NVIDIA:620.70.06:9b118180 dispatches=36 substitutions=2",
+          "lower_exact=1 synthetic_alignment=4 applied=2"
+        ],
+        "log": "build/kirari-bake/span-slang-halo-network/cpu-final-f32-b3/b3.plan",
+        "log_sha256": "fc89d75488b570a95192b7b9de425baababac4637d2536537a90d2501e6201f4"
+      },
+      "dense": {
+        "identity": {
+          "arm": "dense",
+          "precision": "f32",
+          "input": "8c8b55645d1aec50a10d960b8f278f20fe2bfbbdf3ffc3eeef58cca7c41d137f",
+          "artifact": "8611867e5ab13ea44a8637294a6eb76b5acb888c9bdf4528c84d8cd99d1f7234",
+          "binary": "456a4c9947a0ecf120ddd6fa07b91bad190f397575fc925e02a0a9b768df88dd",
+          "dense_shader": "070e4bc1bb1dc29abffa9ca48d31bc303bab7a8b6c645565ed107446fb6dc664"
+        },
+        "contract": [
+          "contract model=b308e93c3dda3c4f9f968295b2b7b8d1c0583a711bca53a08d51134d9d1cbd5c device=10de:2782:NVIDIA:620.70.06:9b118180 dispatches=36 substitutions=12",
+          "lower_exact=1 synthetic_alignment=4 applied=12"
+        ],
+        "log": "build/kirari-bake/span-slang-halo-network/cpu-final-f32-dense/dense.plan",
+        "log_sha256": "51761fb54348497a58a939c2ec34e620339e391fc6d5323b84392511628a3318"
+      },
+      "all": {
+        "identity": {
+          "arm": "all",
+          "precision": "f32",
+          "input": "8c8b55645d1aec50a10d960b8f278f20fe2bfbbdf3ffc3eeef58cca7c41d137f",
+          "artifact": "8611867e5ab13ea44a8637294a6eb76b5acb888c9bdf4528c84d8cd99d1f7234",
+          "binary": "456a4c9947a0ecf120ddd6fa07b91bad190f397575fc925e02a0a9b768df88dd",
+          "dense_shader": "070e4bc1bb1dc29abffa9ca48d31bc303bab7a8b6c645565ed107446fb6dc664",
+          "stride_shader": "d56b0729ad05c4d2dcc9e4176052db52ebb8f873b1c69ca4676739f51154b572"
+        },
+        "contract": [
+          "contract model=b308e93c3dda3c4f9f968295b2b7b8d1c0583a711bca53a08d51134d9d1cbd5c device=10de:2782:NVIDIA:620.70.06:9b118180 dispatches=36 substitutions=16",
+          "alias tensor=72 root=105 byte_offset=0 pitch=256 view_bytes=265420800",
+          "alias tensor=76 root=105 byte_offset=256 pitch=256 view_bytes=265420544",
+          "alias tensor=101 root=105 byte_offset=384 pitch=256 view_bytes=265420416",
+          "alias tensor=101 root=105 byte_offset=384 pitch=256 view_bytes=265420416",
+          "lower_exact=1 synthetic_alignment=4 applied=16"
+        ],
+        "log": "build/kirari-bake/span-slang-halo-network/cpu-final-f32-all/all.plan",
+        "log_sha256": "e9ac150d919157d930b0649432e33103c1e73adf7efa574299c403ba6f54af03"
+      }
+    },
+    "acc16": {
+      "b3": {
+        "identity": {
+          "arm": "b3",
+          "precision": "acc16",
+          "input": "8c8b55645d1aec50a10d960b8f278f20fe2bfbbdf3ffc3eeef58cca7c41d137f",
+          "artifact": "528064e99fcc02075e5d641f3db790f01e55aafa07d323c919ad29d319a356bb",
+          "binary": "456a4c9947a0ecf120ddd6fa07b91bad190f397575fc925e02a0a9b768df88dd",
+          "dense_shader": "070e4bc1bb1dc29abffa9ca48d31bc303bab7a8b6c645565ed107446fb6dc664",
+          "acc16_shader": "8d354866adcb418e8f478ac36f0452f6863adf823f1620c9f1d2fcb5171f7d0a"
+        },
+        "contract": [
+          "contract model=b308e93c3dda3c4f9f968295b2b7b8d1c0583a711bca53a08d51134d9d1cbd5c device=10de:2782:NVIDIA:620.73.04:9b124100 dispatches=36 substitutions=2",
+          "lower_exact=1 synthetic_alignment=4 applied=2"
+        ],
+        "log": "build/kirari-bake/span-slang-halo-network/cpu-final-acc16-b3/b3.plan",
+        "log_sha256": "b98ac52c01c277ac8da360d504b17fb5ac93a72d917a7fce8d10f273d92dde6f"
+      },
+      "dense": {
+        "identity": {
+          "arm": "dense",
+          "precision": "acc16",
+          "input": "8c8b55645d1aec50a10d960b8f278f20fe2bfbbdf3ffc3eeef58cca7c41d137f",
+          "artifact": "528064e99fcc02075e5d641f3db790f01e55aafa07d323c919ad29d319a356bb",
+          "binary": "456a4c9947a0ecf120ddd6fa07b91bad190f397575fc925e02a0a9b768df88dd",
+          "dense_shader": "070e4bc1bb1dc29abffa9ca48d31bc303bab7a8b6c645565ed107446fb6dc664",
+          "acc16_shader": "8d354866adcb418e8f478ac36f0452f6863adf823f1620c9f1d2fcb5171f7d0a"
+        },
+        "contract": [
+          "contract model=b308e93c3dda3c4f9f968295b2b7b8d1c0583a711bca53a08d51134d9d1cbd5c device=10de:2782:NVIDIA:620.73.04:9b124100 dispatches=36 substitutions=12",
+          "lower_exact=1 synthetic_alignment=4 applied=12"
+        ],
+        "log": "build/kirari-bake/span-slang-halo-network/cpu-final-acc16-dense/dense.plan",
+        "log_sha256": "f362f6624cf8d9069332a09028b20d914e57557bcf508c133ad9e7cb68c20e47"
+      },
+      "all": {
+        "identity": {
+          "arm": "all",
+          "precision": "acc16",
+          "input": "8c8b55645d1aec50a10d960b8f278f20fe2bfbbdf3ffc3eeef58cca7c41d137f",
+          "artifact": "528064e99fcc02075e5d641f3db790f01e55aafa07d323c919ad29d319a356bb",
+          "binary": "456a4c9947a0ecf120ddd6fa07b91bad190f397575fc925e02a0a9b768df88dd",
+          "dense_shader": "070e4bc1bb1dc29abffa9ca48d31bc303bab7a8b6c645565ed107446fb6dc664",
+          "acc16_shader": "8d354866adcb418e8f478ac36f0452f6863adf823f1620c9f1d2fcb5171f7d0a"
+        },
+        "contract": [
+          "contract model=b308e93c3dda3c4f9f968295b2b7b8d1c0583a711bca53a08d51134d9d1cbd5c device=10de:2782:NVIDIA:620.73.04:9b124100 dispatches=36 substitutions=16",
+          "alias tensor=72 root=105 byte_offset=0 pitch=256 view_bytes=265420800",
+          "alias tensor=76 root=105 byte_offset=256 pitch=256 view_bytes=265420544",
+          "alias tensor=101 root=105 byte_offset=384 pitch=256 view_bytes=265420416",
+          "alias tensor=101 root=105 byte_offset=384 pitch=256 view_bytes=265420416",
+          "lower_exact=1 synthetic_alignment=4 applied=16"
+        ],
+        "log": "build/kirari-bake/span-slang-halo-network/cpu-final-acc16-all/all.plan",
+        "log_sha256": "74a3b0cd0b1f6b09e16cbaa32428dd4920c3cb142cf3c308cf3287b72572e3b5"
+      }
+    }
+  },
+  "modules": {
+    "span_halo_network": "456a4c9947a0ecf120ddd6fa07b91bad190f397575fc925e02a0a9b768df88dd",
+    "halo-dense.spv": "070e4bc1bb1dc29abffa9ca48d31bc303bab7a8b6c645565ed107446fb6dc664",
+    "halo-stride.spv": "d56b0729ad05c4d2dcc9e4176052db52ebb8f873b1c69ca4676739f51154b572",
+    "halo-acc16.spv": "8d354866adcb418e8f478ac36f0452f6863adf823f1620c9f1d2fcb5171f7d0a"
+  }
+}

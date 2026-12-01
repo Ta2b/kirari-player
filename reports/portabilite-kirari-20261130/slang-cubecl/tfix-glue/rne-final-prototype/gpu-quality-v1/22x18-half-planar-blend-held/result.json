@@ -1,0 +1,14 @@
+{
+  "case": "22x18-half-planar-blend-held",
+  "exitcode": 0,
+  "output_sha256": "6d17b3f8eb48de1fc14dca1c90d03ba6bef5a2fcc1921f018d446b49bf381a0b",
+  "expected_sha256": "6d17b3f8eb48de1fc14dca1c90d03ba6bef5a2fcc1921f018d446b49bf381a0b",
+  "pass": true,
+  "exact": true,
+  "metrics": [
+    44688,
+    0,
+    0,
+    0
+  ]
+}

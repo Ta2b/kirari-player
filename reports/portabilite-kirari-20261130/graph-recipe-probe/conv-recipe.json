@@ -1,0 +1,15 @@
+{
+  "scope": "historical real SPAN C1 HWC, 3x3 convolution + FP32 bias and ReLU, FP16 accumulation; illustrative recipe, not RC11 full-quality graph",
+  "resources": {
+    "activation": {"external": true, "type": "f16", "shape": [540,960,64], "layout": "HWC"},
+    "weights": {"external": true, "type": "f16", "shape": [64,3,3,64], "layout": "KRSC"},
+    "bias": {"external": true, "type": "f32", "shape": [64]},
+    "output": {"external": false, "type": "f16", "shape": [540,960,64], "layout": "HWC"}
+  },
+  "operations": [
+    {"id":"c1", "op":"conv3x3_bias_relu", "reads":["activation","weights","bias"], "writes":["output"],
+     "bindings":["activation","weights","bias","output"], "padding":"zero", "accum":"f16", "epilogue":"f32-bias-relu",
+     "launch":{"grid":[30,68,1],"block":[128,1,1],"shared_bytes":48960},
+     "vulkan":{"grid":[30,135,1],"local":[128,1,1],"tile":[32,4],"push":[960,540],"weight_layout":"K16-N16"}}
+  ]
+}

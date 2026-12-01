@@ -1,0 +1,133 @@
+{
+  "scope": "private diagnostic only; public stock bytes, four historical validator refusals kept; no GPU",
+  "gpu": false,
+  "scratch": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/tfix-vulkan-public-catalog-v1",
+  "scratch_bytes": 34698214,
+  "catalog_receipt_sha256": "1f3679b95d17bc286dc53916c3a7e51a102ff4478c71f550929f8a6aae10ec70",
+  "stock_validation_failures": [
+    {
+      "catalog": "backend",
+      "name": "net_copy",
+      "stderr": "error: line 94: [VUID-StandaloneSpirv-None-10684] Invalid explicit layout decorations on type '186[%_arr_uint_uint_4]', the Function storage class has an explicit layout from the ArrayStride decoration\n  %238 = OpVariable %_ptr_Function__arr_uint_uint_4 Function\n\n",
+      "returncode": 1
+    },
+    {
+      "catalog": "backend",
+      "name": "net_pad",
+      "stderr": "error: line 93: [VUID-StandaloneSpirv-None-10684] Invalid explicit layout decorations on type '246[%_arr_int_uint_4]', the Function storage class has an explicit layout from the ArrayStride decoration\n  %294 = OpVariable %_ptr_Function__arr_int_uint_4 Function\n\n",
+      "returncode": 1
+    },
+    {
+      "catalog": "backend",
+      "name": "net_copy_f16",
+      "stderr": "error: line 126: [VUID-StandaloneSpirv-None-10684] Invalid explicit layout decorations on type '208[%_arr_uint_uint_4]', the Function storage class has an explicit layout from the ArrayStride decoration\n  %260 = OpVariable %_ptr_Function__arr_uint_uint_4 Function\n\n",
+      "returncode": 1
+    },
+    {
+      "catalog": "backend",
+      "name": "net_pad_f16",
+      "stderr": "error: line 125: [VUID-StandaloneSpirv-None-10684] Invalid explicit layout decorations on type '268[%_arr_int_uint_4]', the Function storage class has an explicit layout from the ArrayStride decoration\n  %315 = OpVariable %_ptr_Function__arr_int_uint_4 Function\n\n",
+      "returncode": 1
+    }
+  ],
+  "header_sha256": "61b6f3c82f7f001dd63942b664de00abaa8359491722e11c318390e440a110dc",
+  "cache_namespace": "private4-public-stock-{fixed,tuned}",
+  "archive_proofs": {
+    "libkirari_vk_backend.a": {
+      "members": 44,
+      "replaced": [
+        "kirari_vk_backend_spirv.cpp.o",
+        "tfix_fused_engine.cpp.o",
+        "vulkan_backend.cpp.o",
+        "vulkan_tfix_fused.cpp.o"
+      ],
+      "untouched_byte_exact": true
+    },
+    "libkirari_vk_compute.a": {
+      "members": 25,
+      "replaced": [
+        "kirari_vk_compute_spirv.cpp.o"
+      ],
+      "untouched_byte_exact": true
+    }
+  },
+  "objects": [
+    {
+      "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/tfix-vulkan-public-catalog-v1/objects/tfix_fused_engine.cpp.o",
+      "bytes": 81472,
+      "sha256": "d79c1998ab78911182000aca7b986c5dd9057e31c32f0224769f3da6828479f7"
+    },
+    {
+      "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/tfix-vulkan-public-catalog-v1/objects/vulkan_tfix_fused.cpp.o",
+      "bytes": 160600,
+      "sha256": "333581f1861a76d48afec23b3eeb48ba99a3a7e7b990d4f39e9e992d83a795aa"
+    },
+    {
+      "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/tfix-vulkan-public-catalog-v1/objects/vulkan_backend.cpp.o",
+      "bytes": 445672,
+      "sha256": "601600216094327db7055e42af8218142131288204b9f279c86fd06a7b860c78"
+    },
+    {
+      "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/tfix-vulkan-public-catalog-v1/objects/kirari_vk_backend_spirv.cpp.o",
+      "bytes": 547848,
+      "sha256": "2767047310040bd5babc73acc3d947ee4e1c66ad8217fc007b0b228f1a8dbd70"
+    },
+    {
+      "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/tfix-vulkan-public-catalog-v1/objects/kirari_vk_compute_spirv.cpp.o",
+      "bytes": 886928,
+      "sha256": "d4e1adcaa4ea02ee41af23a94b94ccf993671409da55b0c1d50dfcadce459b41"
+    },
+    {
+      "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/tfix-vulkan-public-catalog-v1/objects/private_window.cpp.o",
+      "bytes": 106048,
+      "sha256": "e9a3355bcdf0ac4b46ed5e11cf893c24acb87ec0d23118c6eff532669f09e22f"
+    },
+    {
+      "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/tfix-vulkan-public-catalog-v1/objects/check_catalog.cpp.o",
+      "bytes": 49216,
+      "sha256": "fb2c6af5b2b4e9a63f6fc925fe605eb24dc5cda6e5291591ebe7b3cc074e10cf"
+    }
+  ],
+  "embedded_byte_exact": 104,
+  "abi": {
+    "abi": 66,
+    "layout": "b7be1118b57903de"
+  },
+  "stock_artifact_cpu_check": {
+    "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/slang-cubecl/tfix-glue/backend-public-catalog-v1/relink-logs/check-stock-artifacts.log",
+    "bytes": 2413,
+    "sha256": "405765e1020193e1f668c2bdb63e50afbd71710d00ce2060a35b0bb06e2dcbf0"
+  },
+  "outputs": {
+    "libkirari_vk_backend.a": {
+      "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/tfix-vulkan-public-catalog-v1/libkirari_vk_backend.a",
+      "bytes": 10029406,
+      "sha256": "d22ca8de7eeb4de42380d6de88c86a7bc75e49b2c7f24204e4d2a7862d624257"
+    },
+    "libkirari_vk_compute.a": {
+      "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/tfix-vulkan-public-catalog-v1/libkirari_vk_compute.a",
+      "bytes": 6372176,
+      "sha256": "6fc5a3cb517981afa4f382a95293fcee63c47955630b5198e29c70e6b3fa80d3"
+    },
+    "kirari_backend_vulkan.so": {
+      "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/tfix-vulkan-public-catalog-v1/kirari_backend_vulkan.so",
+      "bytes": 6083776,
+      "sha256": "fef48fcca10acfd3a07d1ffa77a4579d8f6aa8866d89db5f71b47d59de34fd23"
+    },
+    "private_window": {
+      "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/tfix-vulkan-public-catalog-v1/private_window",
+      "bytes": 6088696,
+      "sha256": "4b1a33c27f79a898370cc0e6597af27f39248fd9ee29c4796d032dfef8e307e8"
+    },
+    "check_catalog": {
+      "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/tfix-vulkan-public-catalog-v1/check_catalog",
+      "bytes": 3846376,
+      "sha256": "fc1e47c6f02a3629c537e4e23231d73b95877baab8b999fca266d336dc6874e2"
+    }
+  },
+  "unchanged_reader": {
+    "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/tfix-vulkan-private-levels-v1/kirari-tfix-vk-diagnostic",
+    "sha256": "4a0397431894c4bad6f2979214d19e3b719379af4315868921a9df59a048f2ec",
+    "bytes": 15631840
+  }
+}

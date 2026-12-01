@@ -1,0 +1,40 @@
+{
+  "scope": "manual MLIR source constants/shapes specialized for real H540 W960; CPU only",
+  "source_base_sha256": "23bb0fa957f877d056dfaff4f1ff43837fcf3f78000195b84ebc842142782830",
+  "source_mlir_sha256": "2cf99ecfaf59cb182123147f09c382a956ed99a04c147eaccb2daacdb6990258",
+  "spirv_sha256": "07f7a2eb5c07b90845c77f9c2a6b85c2bfa44cd162b561dfd6cd3db4dc31a4cf",
+  "shader": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/polygeist-probe/large-cpu-v1/binaries/pool_serializer_pool_ex_pool.spv",
+  "lower_exit": 0,
+  "serialize_exit": 0,
+  "spirv_val_exit": 0,
+  "grid": [
+    60,
+    34,
+    1
+  ],
+  "shape": [
+    540,
+    960
+  ],
+  "lower_command": [
+    "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/iree-custom-c64/cpu-v1/tool/iree/compiler/_mlir_libs/iree-opt",
+    "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/polygeist-probe/large-cpu-v1/pool_gpu.mlir",
+    "--convert-gpu-to-spirv",
+    "--spirv-lower-abi-attrs",
+    "-o",
+    "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/polygeist-probe/large-cpu-v1/pool.spirv.mlir"
+  ],
+  "serialization_command": [
+    "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/iree-custom-c64/cpu-v1/tool/iree/compiler/_mlir_libs/iree-compile",
+    "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/polygeist-probe/large-cpu-v1/pool_hal_target.mlir",
+    "--compile-from=executable-targets",
+    "--compile-to=hal",
+    "--iree-hal-target-device=vulkan",
+    "--iree-vulkan-target=ada",
+    "--iree-vulkan-dispatch-abi=descriptors",
+    "--iree-hal-link-executables=false",
+    "--iree-hal-dump-executable-binaries-to=/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/polygeist-probe/large-cpu-v1/binaries",
+    "-o",
+    "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/polygeist-probe/large-cpu-v1/pool_hal.mlir"
+  ]
+}

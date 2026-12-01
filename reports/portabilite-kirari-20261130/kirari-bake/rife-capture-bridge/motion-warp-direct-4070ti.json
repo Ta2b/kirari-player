@@ -1,0 +1,65 @@
+{
+  "input_sha256": "31d9093da3c9696c53942f65540cea85e937ea83070bba6bb087874a48607cc7",
+  "reference": "independent CPU pixel-grid warp",
+  "scales": {
+    "1": {
+      "gpu_output_sha256": "1b1b592d294a0bb782866d7fd35ceabe7f43da07e683a7f6798a02190dd841a9",
+      "same_vulkan_motion": {
+        "shape": [
+          3,
+          1080,
+          1920
+        ],
+        "finite": true,
+        "max_abs": 0.0,
+        "rmse": 0.0,
+        "peak": 1.0,
+        "db_peak": null,
+        "db_unit": null
+      },
+      "cuda_tensorrt_motion": {
+        "shape": [
+          3,
+          1080,
+          1920
+        ],
+        "finite": true,
+        "max_abs": 0.00048828125,
+        "rmse": 1.973549661073983e-05,
+        "peak": 1.0,
+        "db_peak": 94.09503881674466,
+        "db_unit": 94.09503881674466
+      }
+    },
+    "2": {
+      "gpu_output_sha256": "1a0c859dc2a8712b2942eee24fc289ac7cb907c73dca03d23644013e7eaf548c",
+      "same_vulkan_motion": {
+        "shape": [
+          3,
+          2160,
+          3840
+        ],
+        "finite": true,
+        "max_abs": 0.0,
+        "rmse": 0.0,
+        "peak": 1.0,
+        "db_peak": null,
+        "db_unit": null
+      },
+      "cuda_tensorrt_motion": {
+        "shape": [
+          3,
+          2160,
+          3840
+        ],
+        "finite": true,
+        "max_abs": 0.00048828125,
+        "rmse": 2.0641259891681622e-05,
+        "peak": 1.0,
+        "db_peak": 93.70527595939845,
+        "db_unit": 93.70527595939845
+      }
+    }
+  },
+  "pass_55db": true
+}

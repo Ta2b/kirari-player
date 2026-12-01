@@ -1,0 +1,17 @@
+{
+  "local_threads": 256,
+  "tile_pixels": [
+    16,
+    32
+  ],
+  "output_channels": 64,
+  "shared_a_bytes": 39168,
+  "shared_c_bytes": 8192,
+  "shared_bytes": 47360,
+  "global_weight_stride_half": 64,
+  "halo_stride_uvec4": 2,
+  "mma_sites_per_tap": 16,
+  "workgroup_barrier_sites": 2,
+  "workgroup_barriers_runtime": 5,
+  "subgroup_barrier_sites": 32
+}

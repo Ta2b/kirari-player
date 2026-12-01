@@ -72,8 +72,9 @@ std::expected<std::unique_ptr<Engine>, Refusal> TensorRtBackend::load_gmfss_pair
     auto kept =
         nets ? (*engine)->try_native(*nets, *bytes, arena(), kGmfssNativeMinDb, gmflow_fast_)
              : std::expected<std::vector<std::string>, Refusal>(std::unexpected(std::move(nets.error())));
-    // Comme pour la fusion : un contexte perdu fait échouer le chargement, tout autre refus garde TensorRT.
-    if (!kept && kept.error().code == RefusalCode::DeviceLost)
+    // Un refus de candidat n'accuse pas TensorRT, mais un drain d'essai refusé interdit le repli de ce
+    // moteur.
+    if (!kept && (kept.error().code == RefusalCode::DeviceLost || !(*engine)->trial_clean()))
       return std::unexpected(std::move(kept.error()));
     if (kept) {
       for (std::size_t i = 0; i < kept->size(); ++i)

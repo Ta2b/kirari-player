@@ -1,0 +1,53 @@
+ok : paquet Windows : exclut les anciens modules de moteur
+ok : index d'après les paquets embarqués
+ok : l'index porte son étiquette
+ok : un ancien index joint qui gagnerait est refusé
+ok : l'index signé ne peut substituer le constructeur
+ok : surveillance des roues de NVIDIA (essai)
+ok : plages HTTP et constructeurs NVIDIA (essais)
+ok : plans préconstruits : étiquette lecteur et signature
+ok : inventaire des modèles et backends de production
+ok : archive de moteur : module seul et constructeur dans le verrou
+ok : archive de moteur : un fichier de plus est refusé
+ok : archive de moteur : aucun verrou réel fourni
+ok : archive identique à la construction
+ok : archive remplacée dans la release
+ok : archive non construite mais présente
+ok : release complète, archives des moteurs vérifiées
+ok : release finale : modèle historique interdit
+ok : archive de moteur réécrite après coup
+ok : ancien paquet contenant le constructeur NVIDIA refusé
+ok : URL NVIDIA étrangère au constructeur refusée
+ok : URL exacte du constructeur interdite pour une autre bibliothèque
+ok : empaquetage NVIDIA demande explicitement CUDA
+ok : plans hébergés sur trt-* : étiquette lecteur obligatoire
+ok : plans hébergés sur trt-* : étiquette RC distincte acceptée
+ok : préflight : constructeur explicite non épinglé refusé avant Docker
+ok : préflight : taille du .deb contrôlée avant Docker
+ok : préflight : acquisition brute épinglée sans modifier le SDK
+ok : préflight : seul le constructeur vérifié est monté en lecture seule
+ok : préflight : ancien constructeur du SDK intact
+ok : engines.lock Linux remplacé dans la release
+ok : release finale sans [[vendor_file]] ni TensorRT Windows
+ok : release finale sans clé de secours
+ok : préversion sans clé de secours
+ok : release finale avec clé de secours
+ok : clé de secours égale à la clé active
+ok : dérogation, empreinte inchangée
+ok : dérogation d'une autre version
+ok : dérogation sans préversion de référence
+ok : aucune dérogation pour une autre étiquette
+ok : dérogation refusée, src/core a changé
+ok : empreinte TensorRT Windows explicite avec SPAN FP16
+ok : empreinte TensorRT Windows distingue SPAN FP16
+ok : empreinte TensorRT Windows SPAN FP16 stable
+ok : option SPAN FP16 Windows seulement
+ok : empreinte TensorRT Linux indépendante de la documentation
+ok : empreinte TensorRT Linux sensible à sa recette de paquet
+ok : empreinte TensorRT Windows indépendante de la recette Linux
+ok : empreinte TensorRT Linux indépendante du banc autonome
+ok : empreinte TensorRT Windows indépendante du banc autonome
+ok : empreinte TensorRT Windows sensible à son index
+ok : empreinte TensorRT Linux indépendante de l'index Windows
+ok : empreinte TensorRT Linux sensible à son index
+ok : empreinte TensorRT Windows indépendante de l'index Linux

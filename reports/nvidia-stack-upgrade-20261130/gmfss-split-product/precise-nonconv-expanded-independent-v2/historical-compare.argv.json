@@ -1,0 +1,13 @@
+[
+  "/home/ta2b/.local/share/kirari-nvidia-tools/venv/bin/python",
+  "-B",
+  "/tmp/kirari-gmfss-reuse-abba.KKBK3Q/fusion_compare.py",
+  "--oracle",
+  "/tmp/kirari-gmfss-reuse-abba.KKBK3Q/oracle/out.f32",
+  "--baseline",
+  "/tmp/kirari-gmfss-reuse-abba.KKBK3Q/oracle/out-trt113.f16",
+  "--candidate",
+  "/dev/shm/kirari-gmfss-precise-nonconv-expanded-independent-v2/historical.f16",
+  "--out",
+  "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/nvidia-stack-upgrade-20261130/gmfss-split-product/precise-nonconv-expanded-independent-v2/historical-compare.json"
+]

@@ -1,0 +1,8 @@
+5cdab2ad368f8cfe83b92525d76037a27acfa75b849f4684fa877efbe758328d  build/chantier-nvidia/upgrade-11.5-20261130/span-vertical-port/c48-a16.spv
+5bc56248f0fcac7607adc2c1d26a5f31d73f5875e7c273de81a51c1e47a3da9f  build/chantier-nvidia/upgrade-11.5-20261130/span-vertical-port/c48-a32.spv
+94237f51a70167ffce66dd936aa40d18890084825c3250e019c24b542345c47f  build/chantier-nvidia/upgrade-11.5-20261130/span-vertical-port/c64-a16.spv
+916bc53d1c0a12b1109a0af3332b5075ae79eed1ff883df110968fe024f72df3  build/chantier-nvidia/upgrade-11.5-20261130/span-vertical-port/c64-a32.spv
+a7de93e59346b2709d1d7c8e9b4cf3d38def2e80ea9b6b22d12499ff55721d13  build/chantier-nvidia/upgrade-11.5-20261130/span-vertical-port/vertical_probe
+925616224f12f30263e5d7374925d2ff3770fabffce6ab7a7a18065212bd2b49  build/chantier-nvidia/upgrade-11.5-20261130/span-vertical-port/conv_cubecl_cpu
+26ab620353ee35eb6fe3e45d230c1b8526a2cf8eba9501d792c61451523bb397  reports/portabilite-kirari-20261130/port-chaine-nvidia/span/span-convolutions.json
+2e91bf981a12c3a5b85452eb24cd28ccfa97f0550111231353f167a09ecbf6a8  reports/portabilite-kirari-20261130/port-chaine-nvidia/span/mlir-corpus-cpu.json

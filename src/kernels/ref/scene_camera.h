@@ -19,6 +19,14 @@ namespace kirari::kernels::ref {
 Result<SceneCameraRefined> scene_camera_refine(const Plane<std::uint8_t>& a, const Plane<std::uint8_t>& b,
                                                const SceneCameraRequest& request);
 
+// Vérifier un modèle FIXÉ sur les lumas floutées3×3, sans Gauss-Newton. steps reste0 : ce résultat ne
+// prétend pas avoir affiné la caméra et ne peut pas être publié par scene_secondary_verify tel quel.
+// La grille a ceil(W/tile_side) × ceil(H/tile_side) contrôles ; côté positif, par défaut16pixels du flux.
+// Sert aux contre-épreuves CPU des variantes de mouvement/masque, sans changer le contrat du backend GPU.
+Result<SceneCameraRefined> scene_camera_check(const Plane<std::uint8_t>& a, const Plane<std::uint8_t>& b,
+                                              const std::array<double, 6>& model,
+                                              int tile_side = kSceneTileFlowPixels);
+
 // La demande d'affinage d'une caméra : rien si elle n'est pas ajustée, ou si son décor a moins de
 // scene::kRefineMinPixels pixels.
 std::optional<SceneCameraRequest> scene_camera_request(const SceneCamera& camera);

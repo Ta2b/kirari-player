@@ -1,0 +1,7 @@
+'/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/research_notes/Automatisation du portage Kirari/translation-probe/span-preflight-public/gate-export' --verify-artifact-cpu /home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/kirari-tfix-publiclibs.18g77nc7/profil/.cache/kirari/engines/vulkan/2x_AnimeJaNai_HD_V3.1_Balanced_SPANF3_b8f64_unshuffle_fp16-b29b2451673ccf33.ajpvk
+PASS verify_artifact CPU align=4 exact 36 dispatchs, gate closure validated
+PASS verify_artifact CPU align=8 exact 36 dispatchs, gate closure validated
+PASS verify_artifact CPU align=16 exact 36 dispatchs, gate closure validated
+PASS verify_artifact CPU align=32 exact 36 dispatchs, gate closure validated
+PASS verify_artifact CPU align=64 exact 36 dispatchs, gate closure validated
+PASS verify_artifact CPU align=128 exact 36 dispatchs, gate closure validated

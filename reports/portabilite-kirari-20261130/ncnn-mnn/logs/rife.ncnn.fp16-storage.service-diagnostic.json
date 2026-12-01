@@ -1,0 +1,111 @@
+{
+  "shape": [
+    1,
+    52,
+    192,
+    320
+  ],
+  "reference_shape": [
+    1,
+    52,
+    192,
+    320
+  ],
+  "dtype": "float32",
+  "atol": 0.0001,
+  "rtol": 0.0001,
+  "finite": true,
+  "max_abs": 0.07828283309936523,
+  "rmse": 0.003406959851523043,
+  "outside_tolerance": 2749418,
+  "elements": 3194880,
+  "oracle": {
+    "version": "1.30.0",
+    "backend": "CPUExecutionProvider",
+    "onnx_sha256": "46ff7fb2e37fd747759a75e2821963e78824d89834d6a8d60caf69f23ed41529",
+    "output": "/block4/lastconv/lastconv.0/ConvTranspose_output_0",
+    "output_sha256_raw_le": "4df7d775de80d9e39fef13b7fd3651d20b39eda5183414e8c759a72d361c8225"
+  },
+  "import_basis_sha256": "c8098f16d366f5e281a888930635a2c3e21e5cb9403a4e92463875f9cbb17150",
+  "original_f16_onnx_sha256": "6118b4fa1897d671cea4f740abbb8347e6b038177149660dfc90b3da0e161a6f",
+  "runtime": {
+    "device": "NVIDIA GeForce RTX 4070 Ti",
+    "vendor": 4318,
+    "device_id": 10114,
+    "driver_version": 2601615744,
+    "device_index": 0,
+    "layer_audit_non_input": 51,
+    "precision": "fp16-storage",
+    "cpu_fallback": false,
+    "fp16_packed": true,
+    "fp16_storage": true,
+    "fp16_arithmetic": false,
+    "device_input_bits": 16,
+    "device_output_bits": 16,
+    "device_input_elempack": 4,
+    "device_output_elempack": 4,
+    "explicit_h2d_count": 1,
+    "explicit_d2h_count": 1,
+    "logical_h2d_bytes": 13762560,
+    "logical_d2h_bytes": 6389760,
+    "host_input_fp16_bytes": 13762560,
+    "host_output_fp32_bytes": 12779520,
+    "upload_ms_host": 13.6572,
+    "download_ms_host": 3.50553,
+    "warmups": 3,
+    "service_ms_host_excluding_explicit_io": [
+      1.03517,
+      0.851105,
+      0.674628,
+      0.668277,
+      0.688328,
+      0.681394,
+      0.662907,
+      0.677336,
+      0.668113,
+      0.719581
+    ],
+    "backend": "NCNN Vulkan device-only (dispatch audit)",
+    "version": "20261020 C++",
+    "runner_sha256": "d5e53eda8a01ebb6c609ea32204b7574e314b5bf483ed354f20ea3834e763b6c",
+    "diagnostic_timing": {
+      "scope": "host submit through GPU completion; resident inputs/outputs",
+      "prior_receipt_sha256": "7f06f3a08144787b25ca77c72aa750d2ab634551cb307718a1b5891f3f3512bc",
+      "samples": [
+        1.03517,
+        0.851105,
+        0.674628,
+        0.668277,
+        0.688328,
+        0.681394,
+        0.662907,
+        0.677336,
+        0.668113,
+        0.719581
+      ],
+      "untimed_output_sha256_raw_le": "e4c017867fd4bcc516d95e3e753bd1c16d4bda3d172f5630e8cc3eb97e46ee19",
+      "timed_output_sha256_raw_le": "e4c017867fd4bcc516d95e3e753bd1c16d4bda3d172f5630e8cc3eb97e46ee19",
+      "p50_ms": 0.679365,
+      "p95_ms": 0.9523407499999997,
+      "p99_ms": 1.01860415,
+      "gpu_event_samples": null
+    },
+    "model_sha256": "aa2ef9d62f6d6377356d2e856084241930bfa8fe71f1479d2aa2be19c6c88c8b",
+    "weights_sha256": "772b01c2d79cd963ed6f73f0375e306003534584e8a3b96bb803bc98fff723b8"
+  },
+  "input": {
+    "shape": [
+      1,
+      28,
+      384,
+      640
+    ],
+    "dtype": "float16",
+    "sha256_raw_le": "e0b965b5dc3c0a4f43bef0d7b1036790b3553871a8cb86bf93535854b5493cee",
+    "fixture": "rife425-b4",
+    "seed": 1739
+  },
+  "diagnostic_fp32_tolerance_pass": false,
+  "quality_status": "UNQUALIFIED_FP16_NO_QUALITY_THRESHOLD",
+  "functional_output_finite_and_shaped": true
+}

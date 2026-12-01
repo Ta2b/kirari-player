@@ -1,0 +1,63 @@
+{
+  "plan_sha": "f4700bbd69d1e1cc9493b970dfd5814c2fb94ae04d51be1f86e0208e16470507",
+  "plan_bytes": 177812404,
+  "inspector": {
+    "bindings": {
+      "half0": {
+        "dtype": "Float",
+        "shape": [
+          1,
+          3,
+          576,
+          960
+        ],
+        "mode": "Input"
+      },
+      "half1": {
+        "dtype": "Float",
+        "shape": [
+          1,
+          3,
+          576,
+          960
+        ],
+        "mode": "Input"
+      },
+      "time": {
+        "dtype": "Half",
+        "shape": [
+          1,
+          1,
+          1,
+          1
+        ],
+        "mode": "Input"
+      },
+      "/ifnet/Add_16_output_0": {
+        "dtype": "Half",
+        "shape": [
+          1,
+          3,
+          576,
+          960
+        ],
+        "mode": "Output"
+      }
+    },
+    "layers": 114,
+    "conv_weight_types": {
+      "Float": 44
+    },
+    "explicit_tf32_tactics": 0
+  },
+  "runtime": {
+    "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/runtime-exact/trtexec": "af9ed937b357eef04f7ce050f2a89cb8689ff407dc820ccb8653c5192b8ebb85",
+    "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/runtime-exact/libnvinfer.so.11": "cb9bfff609c289d349c4782dedd16d38f4bb5417c444c62acba45ba80fb99268",
+    "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/runtime-exact/libnvinfer_builder_resource_ptx.so.11.5.0": "3b34e62ac3d2b19f5fa1ee2c392d30d255e543ea4ab53d93ad5ce201c0efd273",
+    "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/runtime-exact/libnvinfer_builder_resource_sm89.so.11.5.0": "d63722411e0af2a08b56798e32a755dc147a800064588ab374094d5c74dcc2e6",
+    "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/runtime-exact/libnvonnxparser.so.11": "3679441efa20ff6bc5b0ddfaea03e917a52a54fd20404f9bebc72e65e27ca2b4",
+    "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/runtime-exact/libnvrtc-builtins.so.13.5": "6cecb2fd3e562bab1cb1c6e192f8f828157683c8febb22a00e178f9faf4e7f6a",
+    "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/runtime-exact/libnvrtc.so.13": "98a317ff5d2176dee5a04235c6663f8d553d5ed95b3104cbf7fb198cbf76a10d",
+    "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/runtime-exact/libnvinfer_plugin.so.11": "0a4c2b91a501ec3254a9f1d5904719e800ce1b0c3fa0435a2d5a17567cd9d9a9"
+  }
+}

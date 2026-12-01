@@ -1,0 +1,162 @@
+{
+  "gpu": false,
+  "scope": "Add_28 stock static proof and independent half addition, no inference",
+  "source_sha256": "d69a40b565a3bf7041523f045ddc6b53cac724228a68b51211b4a4e2104cef6a",
+  "previous_attribution_sha256": "9518e0110d713d48878a4c389bda5775e1a2ff71b4c5eff1a6b7848f9e7fbbda",
+  "old_taps_retained": [
+    "/flownet/Add_28_output_0",
+    "/flownet/feature_flow_attn_1/Softmax_output_0",
+    "/flownet/feature_flow_attn_1/Transpose_6_output_0",
+    "/flownet/upsampler/upsampler.2/Conv_output_0"
+  ],
+  "coarse": {
+    "name": "/flownet/Mul_16_output_0",
+    "shape": [
+      2,
+      2,
+      72,
+      120
+    ],
+    "dtype": "HALF",
+    "resize": "linear align_corners",
+    "scale": [
+      1,
+      1,
+      2,
+      2
+    ],
+    "mul": 2
+  },
+  "residual": {
+    "name": "/flownet/Cast_60_output_0",
+    "shape": [
+      2,
+      2,
+      72,
+      120
+    ],
+    "dtype": "HALF",
+    "producer": "Cast_60 from FP32 Sub_7/MatMul_2",
+    "local_softmax_dtype": "HALF"
+  },
+  "fine": {
+    "name": "/flownet/Add_28_output_0",
+    "shape": [
+      2,
+      2,
+      72,
+      120
+    ],
+    "dtype": "HALF"
+  },
+  "coarse_to_residual_data_path": [
+    "/flownet/Cast_27",
+    "/flownet/Add_6",
+    "/flownet/Gather_30",
+    "/flownet/Mul_17",
+    "/flownet/Div_17",
+    "/flownet/Sub_4",
+    "/flownet/Unsqueeze_67",
+    "/flownet/Concat_37",
+    "/flownet/GridSample",
+    "/flownet/Cast_31",
+    "/flownet/Reshape_26",
+    "/flownet/Transpose_10",
+    "/flownet/Reshape_27",
+    "/flownet/Add_10",
+    "/flownet/Reshape_32",
+    "/flownet/Transpose_13",
+    "/flownet/Reshape_33",
+    "/flownet/transformer_1/Reshape_1",
+    "/flownet/transformer_1/Transpose_1",
+    "/flownet/transformer_1/Concat_8",
+    "/flownet/transformer/layers.0/self_attn_1/Add",
+    "/flownet/transformer/layers.0/cross_attn_ffn_1/Add",
+    "/flownet/transformer/layers.1/self_attn_1/Add_17",
+    "/flownet/transformer/layers.1/cross_attn_ffn_1/Add_17",
+    "/flownet/transformer/layers.2/self_attn_1/Add",
+    "/flownet/transformer/layers.2/cross_attn_ffn_1/Add",
+    "/flownet/transformer/layers.3/self_attn_1/Add_17",
+    "/flownet/transformer/layers.3/cross_attn_ffn_1/Add_17",
+    "/flownet/transformer/layers.4/self_attn_1/Add",
+    "/flownet/transformer/layers.4/cross_attn_ffn_1/Add",
+    "/flownet/transformer/layers.5/self_attn_1/Add_17",
+    "/flownet/transformer/layers.5/cross_attn_ffn_1/Add_17",
+    "/flownet/transformer_1/Slice_12",
+    "/flownet/transformer_1/Reshape_8",
+    "/flownet/transformer_1/Transpose_3",
+    "/flownet/Mul_29",
+    "/flownet/ReduceSum",
+    "/flownet/Concat_62",
+    "/flownet/Reshape_41",
+    "/flownet/Transpose_16",
+    "/flownet/Div_31",
+    "/flownet/Where",
+    "/flownet/Softmax_1",
+    "/flownet/Unsqueeze_211",
+    "/flownet/Cast_59",
+    "/flownet/MatMul_2",
+    "/flownet/Squeeze",
+    "/flownet/Reshape_42",
+    "/flownet/Transpose_17",
+    "/flownet/Sub_7",
+    "/flownet/Cast_60"
+  ],
+  "synthetic_half_add_cases": 1698368,
+  "half_add_bits_exact_vs_fp64": true,
+  "taps": {
+    "/flownet/Mul_16_output_0": {
+      "file": "coarse-flow.f16",
+      "shape": [
+        2,
+        2,
+        72,
+        120
+      ]
+    },
+    "/flownet/Cast_60_output_0": {
+      "file": "local-residual.f16",
+      "shape": [
+        2,
+        2,
+        72,
+        120
+      ]
+    },
+    "/flownet/Add_28_output_0": {
+      "file": "fine-flow.f16",
+      "shape": [
+        2,
+        2,
+        72,
+        120
+      ]
+    },
+    "/flownet/feature_flow_attn_1/Softmax_output_0": {
+      "file": "local-probabilities.f16",
+      "shape": [
+        17280,
+        1,
+        9
+      ]
+    },
+    "/flownet/feature_flow_attn_1/Transpose_6_output_0": {
+      "file": "pre-flow.f16",
+      "shape": [
+        2,
+        2,
+        72,
+        120
+      ]
+    },
+    "/flownet/upsampler/upsampler.2/Conv_output_0": {
+      "file": "logits.f16",
+      "shape": [
+        2,
+        144,
+        72,
+        120
+      ]
+    }
+  }
+}

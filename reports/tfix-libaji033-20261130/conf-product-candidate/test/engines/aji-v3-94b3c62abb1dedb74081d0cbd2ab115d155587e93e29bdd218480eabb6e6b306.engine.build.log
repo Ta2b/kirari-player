@@ -1,0 +1,176 @@
+&&&& RUNNING TensorRT.trtexec [TensorRT v110500] [b63] # /home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/tfix-libaji033-20261130/conf-product-candidate/stage/trtexec --onnx=/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/tfix-libaji033-20261130/conf-product-candidate/test/engines/tfix-fused-models/tfix-whole-full-671aa090c89fa048dd3051551fe34f081291a902713831afedafa17fb7dda333.onnx --saveEngine=/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/tfix-libaji033-20261130/conf-product-candidate/test/engines/.aji-build-1690472167-1602725659/model.engine --device=0 --stronglyTyped --minShapes=input_0:1x3x48x56,input_1:1x3x48x56,input_2:1x3x48x56,input_3:1x3x48x56,input_4:1x3x48x56,input_5:1x3x48x56,input_6:1x3x48x56 --optShapes=input_0:1x3x48x64,input_1:1x3x48x64,input_2:1x3x48x64,input_3:1x3x48x64,input_4:1x3x48x64,input_5:1x3x48x64,input_6:1x3x48x64 --maxShapes=input_0:1x3x48x64,input_1:1x3x48x64,input_2:1x3x48x64,input_3:1x3x48x64,input_4:1x3x48x64,input_5:1x3x48x64,input_6:1x3x48x64 --skipInference --tilingOptimizationLevel=0 --profilingVerbosity=detailed --exportLayerInfo=/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/tfix-libaji033-20261130/conf-product-candidate/test/engines/.aji-build-1690472167-1602725659/layers.json --timingCacheFile=/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/tfix-libaji033-20261130/conf-product-candidate/test/engines/.aji-build-1690472167-1602725659/timing.cache
+[11/30/2026-03:36:27] [I] === Model Options ===
+[11/30/2026-03:36:27] [I] Format: ONNX
+[11/30/2026-03:36:27] [I] Model: /home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/tfix-libaji033-20261130/conf-product-candidate/test/engines/tfix-fused-models/tfix-whole-full-671aa090c89fa048dd3051551fe34f081291a902713831afedafa17fb7dda333.onnx
+[11/30/2026-03:36:27] [I] Output:
+[11/30/2026-03:36:27] [I] === Build Options ===
+[11/30/2026-03:36:27] [I] Memory Pools: workspace: default, dlaSRAM: default, dlaLocalDRAM: default, dlaGlobalDRAM: default, tacticSharedMem: default
+[11/30/2026-03:36:27] [I] avgTiming: 8
+[11/30/2026-03:36:27] [I] Precision: Strongly Typed
+[11/30/2026-03:36:27] [I] Layer Device Types: 
+[11/30/2026-03:36:27] [I] Decomposable Attentions: 
+[11/30/2026-03:36:27] [I] Refit: Disabled
+[11/30/2026-03:36:27] [I] Strip weights: Disabled
+[11/30/2026-03:36:27] [I] Version Compatible: Disabled
+[11/30/2026-03:36:27] [I] ONNX Plugin InstanceNorm: Disabled
+[11/30/2026-03:36:27] [I] ONNX kENABLE_UINT8_AND_ASYMMETRIC_QUANTIZATION_DLA flag: Disabled
+[11/30/2026-03:36:27] [I] ONNX kREPORT_CAPABILITY_DLA flag: Disabled
+[11/30/2026-03:36:27] [I] ONNX kADJUST_FOR_DLA flag: Disabled
+[11/30/2026-03:36:27] [I] ONNX kENABLE_PLUGIN_OVERRIDE flag: Disabled
+[11/30/2026-03:36:27] [I] TensorRT runtime: full
+[11/30/2026-03:36:27] [I] Lean DLL Path: 
+[11/30/2026-03:36:27] [I] Tempfile Controls: { in_memory: allow, temporary: allow }
+[11/30/2026-03:36:27] [I] Exclude Lean Runtime: Disabled
+[11/30/2026-03:36:27] [I] Sparsity: Disabled
+[11/30/2026-03:36:27] [I] Safe mode: Disabled
+[11/30/2026-03:36:27] [I] Build DLA standalone loadable: Disabled
+[11/30/2026-03:36:27] [I] Allow GPU fallback for DLA: Disabled
+[11/30/2026-03:36:27] [I] DirectIO mode: Disabled
+[11/30/2026-03:36:27] [I] Skip inference: Enabled
+[11/30/2026-03:36:27] [I] Save engine: /home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/tfix-libaji033-20261130/conf-product-candidate/test/engines/.aji-build-1690472167-1602725659/model.engine
+[11/30/2026-03:36:27] [I] Load engine: 
+[11/30/2026-03:36:27] [I] Profiling verbosity: 2
+[11/30/2026-03:36:27] [I] Tactic sources: Using default tactic sources
+[11/30/2026-03:36:27] [I] timingCacheMode: global
+[11/30/2026-03:36:27] [I] timingCacheFile: /home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/tfix-libaji033-20261130/conf-product-candidate/test/engines/.aji-build-1690472167-1602725659/timing.cache
+[11/30/2026-03:36:27] [I] Enable Compilation Cache: Enabled
+[11/30/2026-03:36:27] [I] Enable Monitor Memory: Disabled
+[11/30/2026-03:36:27] [I] CPU Only Mode: Disabled
+[11/30/2026-03:36:27] [I] errorOnTimingCacheMiss: Disabled
+[11/30/2026-03:36:27] [I] Preview Features: Use default preview flags.
+[11/30/2026-03:36:27] [I] MaxAuxStreams: -1
+[11/30/2026-03:36:27] [I] BuilderOptimizationLevel: -1
+[11/30/2026-03:36:27] [I] MaxTactics: -1
+[11/30/2026-03:36:27] [I] Weight Streaming: Disabled
+[11/30/2026-03:36:27] [I] Runtime Platform: Same As Build
+[11/30/2026-03:36:27] [I] Debug Tensors: 
+[11/30/2026-03:36:27] [I] Distributive Independence: Disabled
+[11/30/2026-03:36:27] [I] Independent Weight Layouts: Disabled
+[11/30/2026-03:36:27] [I] Mark Unfused Tensors As Debug Tensors: Disabled
+[11/30/2026-03:36:27] [I] Green Context: Disabled
+[11/30/2026-03:36:27] [I] Input(s)s format: CHW
+[11/30/2026-03:36:27] [I] Output(s)s format: CHW
+[11/30/2026-03:36:27] [I] Input build shape (profile 0): input_0=1x3x48x56+1x3x48x64+1x3x48x64
+[11/30/2026-03:36:27] [I] Input build shape (profile 0): input_1=1x3x48x56+1x3x48x64+1x3x48x64
+[11/30/2026-03:36:27] [I] Input build shape (profile 0): input_4=1x3x48x56+1x3x48x64+1x3x48x64
+[11/30/2026-03:36:27] [I] Input build shape (profile 0): input_2=1x3x48x56+1x3x48x64+1x3x48x64
+[11/30/2026-03:36:27] [I] Input build shape (profile 0): input_3=1x3x48x56+1x3x48x64+1x3x48x64
+[11/30/2026-03:36:27] [I] Input build shape (profile 0): input_5=1x3x48x56+1x3x48x64+1x3x48x64
+[11/30/2026-03:36:27] [I] Input build shape (profile 0): input_6=1x3x48x56+1x3x48x64+1x3x48x64
+[11/30/2026-03:36:27] [I] === System Options ===
+[11/30/2026-03:36:27] [I] Device: 0
+[11/30/2026-03:36:27] [I] DLACore: 
+[11/30/2026-03:36:27] [I] Loaded static plugins:
+[11/30/2026-03:36:27] [I] DLA Workspace Allocation Strategy: default
+[11/30/2026-03:36:27] [I] setPluginsToSerialize:
+[11/30/2026-03:36:27] [I] dynamicPlugins:
+[11/30/2026-03:36:27] [I] ignoreParsedPluginLibs: 0
+[11/30/2026-03:36:27] [I] 
+[11/30/2026-03:36:27] [I] === Inference Options ===
+[11/30/2026-03:36:27] [I] Batch: Explicit
+[11/30/2026-03:36:27] [I] Input inference shape : input_6=1x3x48x64
+[11/30/2026-03:36:27] [I] Input inference shape : input_5=1x3x48x64
+[11/30/2026-03:36:27] [I] Input inference shape : input_3=1x3x48x64
+[11/30/2026-03:36:27] [I] Input inference shape : input_2=1x3x48x64
+[11/30/2026-03:36:27] [I] Input inference shape : input_4=1x3x48x64
+[11/30/2026-03:36:27] [I] Input inference shape : input_1=1x3x48x64
+[11/30/2026-03:36:27] [I] Input inference shape : input_0=1x3x48x64
+[11/30/2026-03:36:27] [I] Iterations: 10
+[11/30/2026-03:36:27] [I] Duration: 3s (+ 200ms warm up)
+[11/30/2026-03:36:27] [I] Sleep time: 0ms
+[11/30/2026-03:36:27] [I] Idle time: 0ms
+[11/30/2026-03:36:27] [I] Inference Streams: 1
+[11/30/2026-03:36:27] [I] ExposeDMA: Disabled
+[11/30/2026-03:36:27] [I] Data transfers: Disabled
+[11/30/2026-03:36:27] [I] Spin-wait: Enabled
+[11/30/2026-03:36:27] [I] Multithreading: Disabled
+[11/30/2026-03:36:27] [I] CUDA Graph: Enabled
+[11/30/2026-03:36:27] [I] Time Deserialize: Disabled
+[11/30/2026-03:36:27] [I] Time Refit: Disabled
+[11/30/2026-03:36:27] [I] NVTX verbosity: 2
+[11/30/2026-03:36:27] [I] Persistent Cache Ratio: 0
+[11/30/2026-03:36:27] [I] Optimization Profile Index: 0
+[11/30/2026-03:36:27] [I] Weight Streaming Budget: 100.000000%
+[11/30/2026-03:36:27] [I] Accuracy Algorithm: L0
+[11/30/2026-03:36:27] [I] Absolute Tolerance (atol): 1e-05
+[11/30/2026-03:36:27] [I] Relative Tolerance (rtol): 1e-05
+[11/30/2026-03:36:27] [I] Inputs:
+[11/30/2026-03:36:27] [I] Debug Tensor Save Destinations:
+[11/30/2026-03:36:27] [I] Dump All Debug Tensor in Formats: 
+[11/30/2026-03:36:27] [I] === Reporting Options ===
+[11/30/2026-03:36:27] [I] Verbose: Disabled
+[11/30/2026-03:36:27] [I] Averages: 10 inferences
+[11/30/2026-03:36:27] [I] Percentiles: 90,95,99
+[11/30/2026-03:36:27] [I] Dump refittable layers:Disabled
+[11/30/2026-03:36:27] [I] Dump output: Disabled
+[11/30/2026-03:36:27] [I] Profile: Disabled
+[11/30/2026-03:36:27] [I] Export timing to JSON file: 
+[11/30/2026-03:36:27] [I] Export output to JSON file: 
+[11/30/2026-03:36:27] [I] Export profile to JSON file: 
+[11/30/2026-03:36:27] [I] 
+[11/30/2026-03:36:27] [I] === Device Information ===
+[11/30/2026-03:36:27] [I] Available Devices: 
+[11/30/2026-03:36:27] [I]   Device 0: "NVIDIA GeForce RTX 4070 Ti" UUID: GPU-734b8f77-0247-bd1e-82eb-5a94bb031e31
+[11/30/2026-03:36:27] [I] Selected Device: NVIDIA GeForce RTX 4070 Ti
+[11/30/2026-03:36:27] [I] Selected Device ID: 0
+[11/30/2026-03:36:27] [I] Selected Device UUID: GPU-734b8f77-0247-bd1e-82eb-5a94bb031e31
+[11/30/2026-03:36:27] [I] Compute Capability: 8.9
+[11/30/2026-03:36:27] [I] SMs: 60
+[11/30/2026-03:36:27] [I] Device Global Memory: 11891 MiB
+[11/30/2026-03:36:27] [I] Shared Memory per SM: 100 KiB
+[11/30/2026-03:36:27] [I] Memory Bus Width: 192 bits (ECC disabled)
+[11/30/2026-03:36:27] [I] Application Compute Clock Rate: 2.73 GHz
+[11/30/2026-03:36:27] [I] Application Memory Clock Rate: 10.501 GHz
+[11/30/2026-03:36:27] [I] 
+[11/30/2026-03:36:27] [I] Note: The application clock rates do not reflect the actual clock rates that the GPU is currently running at.
+[11/30/2026-03:36:27] [I] 
+[11/30/2026-03:36:27] [I] TensorRT version: 11.5.0
+[11/30/2026-03:36:27] [I] Loading standard plugins
+[11/30/2026-03:36:27] [I] [TRT] [MemUsageChange] Init CUDA: CPU +0, GPU +0, now: CPU 29, GPU 4237 (MiB)
+[11/30/2026-03:36:27] [I] Start parsing network model.
+[11/30/2026-03:36:27] [I] [TRT] ----------------------------------------------------------------
+[11/30/2026-03:36:27] [I] [TRT] Input filename:   /home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/tfix-libaji033-20261130/conf-product-candidate/test/engines/tfix-fused-models/tfix-whole-full-671aa090c89fa048dd3051551fe34f081291a902713831afedafa17fb7dda333.onnx
+[11/30/2026-03:36:27] [I] [TRT] ONNX IR version:  0.0.8
+[11/30/2026-03:36:27] [I] [TRT] Opset version:    18
+[11/30/2026-03:36:27] [I] [TRT] Producer name:    pytorch
+[11/30/2026-03:36:27] [I] [TRT] Producer version: 2.11.0
+[11/30/2026-03:36:27] [I] [TRT] Domain:           
+[11/30/2026-03:36:27] [I] [TRT] Model version:    0
+[11/30/2026-03:36:27] [I] [TRT] Doc string:       
+[11/30/2026-03:36:27] [I] [TRT] ----------------------------------------------------------------
+[11/30/2026-03:36:27] [I] Finished parsing network model. Parse time: 0.043599
+[11/30/2026-03:36:27] [I] Set shape of input tensor input_0 for optimization profile 0 to: MIN=1x3x48x56 OPT=1x3x48x64 MAX=1x3x48x64
+[11/30/2026-03:36:27] [I] Set shape of input tensor input_1 for optimization profile 0 to: MIN=1x3x48x56 OPT=1x3x48x64 MAX=1x3x48x64
+[11/30/2026-03:36:27] [I] Set shape of input tensor input_2 for optimization profile 0 to: MIN=1x3x48x56 OPT=1x3x48x64 MAX=1x3x48x64
+[11/30/2026-03:36:27] [I] Set shape of input tensor input_3 for optimization profile 0 to: MIN=1x3x48x56 OPT=1x3x48x64 MAX=1x3x48x64
+[11/30/2026-03:36:27] [I] Set shape of input tensor input_4 for optimization profile 0 to: MIN=1x3x48x56 OPT=1x3x48x64 MAX=1x3x48x64
+[11/30/2026-03:36:27] [I] Set shape of input tensor input_5 for optimization profile 0 to: MIN=1x3x48x56 OPT=1x3x48x64 MAX=1x3x48x64
+[11/30/2026-03:36:27] [I] Set shape of input tensor input_6 for optimization profile 0 to: MIN=1x3x48x56 OPT=1x3x48x64 MAX=1x3x48x64
+[11/30/2026-03:36:27] [I] [TRT] Loaded 6704385 bytes of cache from file: /home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/tfix-libaji033-20261130/conf-product-candidate/test/engines/.aji-build-1690472167-1602725659/timing.cache
+[11/30/2026-03:36:27] [I] [TRT] In input (input_0), minShape is not the same as maxShape.
+[11/30/2026-03:36:27] [I] [TRT] [MemUsageChange] Init builder kernel library: CPU +212, GPU +2, now: CPU 527, GPU 4239 (MiB)
+[11/30/2026-03:36:28] [I] [TRT] Global timing cache in use. Profiling results in this builder pass will be stored.
+[11/30/2026-03:36:28] [I] [TRT] Compiler backend is used during engine build.
+[11/30/2026-03:36:55] [I] [TRT] [GraphReduction] The approximate region cut reduction algorithm is called.
+[11/30/2026-03:36:55] [I] [TRT] Detected 7 inputs and 1 output network tensors.
+[11/30/2026-03:36:56] [I] [TRT] Total Host Persistent Memory: 236800 bytes
+[11/30/2026-03:36:56] [I] [TRT] Total Device Persistent Memory: 0 bytes
+[11/30/2026-03:36:56] [I] [TRT] Max Scratch Memory: 297984 bytes
+[11/30/2026-03:36:56] [I] [TRT] [BlockAssignment] Started assigning block shifts. This will take 150 steps to complete.
+[11/30/2026-03:36:56] [I] [TRT] [BlockAssignment] Algorithm ShiftNTopDown took 20.5172ms to assign 21 blocks to 150 nodes requiring 1403904 bytes.
+[11/30/2026-03:36:56] [I] [TRT] Total Activation Memory: 1402880 bytes
+[11/30/2026-03:36:56] [I] [TRT] Total Weights Memory: 1055492 bytes
+[11/30/2026-03:36:56] [I] [TRT] Compiler backend is used during engine execution.
+[11/30/2026-03:36:56] [I] [TRT] Engine generation completed in 28.5575 seconds.
+[11/30/2026-03:36:56] [I] [TRT] [MemUsageStats] Peak memory usage of TRT CPU/GPU memory allocators: CPU 0 MiB, GPU 6 MiB
+[11/30/2026-03:36:56] [I] Created engine with size: 3.0992 MiB
+[11/30/2026-03:36:56] [I] Engine built in 29.0588 sec.
+[11/30/2026-03:36:56] [I] [TRT] Loaded 6704385 bytes of cache from file: /home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/tfix-libaji033-20261130/conf-product-candidate/test/engines/.aji-build-1690472167-1602725659/timing.cache
+[11/30/2026-03:36:56] [I] [TRT] Serialized 8341 bytes of code generator cache.
+[11/30/2026-03:36:56] [I] [TRT] Serialized 7660173 bytes of compilation cache.
+[11/30/2026-03:36:56] [I] [TRT] Serialized 4191 timing cache entries
+[11/30/2026-03:36:56] [I] [TRT] Saved 8104546 bytes of timing cache to /home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/tfix-libaji033-20261130/conf-product-candidate/test/engines/.aji-build-1690472167-1602725659/timing.cache
+[11/30/2026-03:36:56] [I] Engine deserialized in 0.00378813 sec.
+[11/30/2026-03:36:56] [I] Skipped inference phase since --skipInference is added.
+&&&& PASSED TensorRT.trtexec [TensorRT v110500] [b63] # /home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/tfix-libaji033-20261130/conf-product-candidate/stage/trtexec --onnx=/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/tfix-libaji033-20261130/conf-product-candidate/test/engines/tfix-fused-models/tfix-whole-full-671aa090c89fa048dd3051551fe34f081291a902713831afedafa17fb7dda333.onnx --saveEngine=/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/tfix-libaji033-20261130/conf-product-candidate/test/engines/.aji-build-1690472167-1602725659/model.engine --device=0 --stronglyTyped --minShapes=input_0:1x3x48x56,input_1:1x3x48x56,input_2:1x3x48x56,input_3:1x3x48x56,input_4:1x3x48x56,input_5:1x3x48x56,input_6:1x3x48x56 --optShapes=input_0:1x3x48x64,input_1:1x3x48x64,input_2:1x3x48x64,input_3:1x3x48x64,input_4:1x3x48x64,input_5:1x3x48x64,input_6:1x3x48x64 --maxShapes=input_0:1x3x48x64,input_1:1x3x48x64,input_2:1x3x48x64,input_3:1x3x48x64,input_4:1x3x48x64,input_5:1x3x48x64,input_6:1x3x48x64 --skipInference --tilingOptimizationLevel=0 --profilingVerbosity=detailed --exportLayerInfo=/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/tfix-libaji033-20261130/conf-product-candidate/test/engines/.aji-build-1690472167-1602725659/layers.json --timingCacheFile=/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/tfix-libaji033-20261130/conf-product-candidate/test/engines/.aji-build-1690472167-1602725659/timing.cache
+[kirari] trtexec : code 0 après 29.6 s

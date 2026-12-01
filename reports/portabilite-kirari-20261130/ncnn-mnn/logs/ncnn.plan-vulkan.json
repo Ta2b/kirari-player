@@ -1,0 +1,8 @@
+{
+  "status": "PLAN_ONLY_GPU_NOT_EXECUTED",
+  "runtime": "ncnn",
+  "device": "physical-device UUID, à autoriser",
+  "NCNN": "C++: NCNN_VULKAN=ON, dispositif explicite; auditer les couches et enregistrer VkMat/VkCompute",
+  "MNN": "C++: MNN_VULKAN=ON; vérifier l'affectation par opérateur, le backend de secours n'est pas une preuve",
+  "gate": "arrêt si GPU/ICD incorrect, opérateur CPU, précision différente ou sortie hors garde"
+}

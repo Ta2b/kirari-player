@@ -1,0 +1,7 @@
+{
+  "case": "22x18-half-planar-x1",
+  "exitcode": 0,
+  "output_sha256": "d1a4e91000281ec86d99c5b2898cfcdcee3d83f24c3e87baed3290de8168c218",
+  "expected_sha256": "d1a4e91000281ec86d99c5b2898cfcdcee3d83f24c3e87baed3290de8168c218",
+  "exact": true
+}

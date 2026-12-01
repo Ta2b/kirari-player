@@ -1,0 +1,18 @@
+{
+  "status": "stopped-before-playback",
+  "exit": 1,
+  "reason": "OFF preparation exceeded 90 s, ON was not started",
+  "quality_verdict": "none",
+  "existing_seven_ajpvk_sha256_unchanged": true,
+  "fresh_video_stats": false,
+  "scratch_initial_bytes": 96047958,
+  "scratch_terminal_du_bytes": 104087371,
+  "scratch_budget_bytes": 157286400,
+  "pipeline_cache_bytes_before_after": [2655468, 2655468],
+  "renderer_cache_bytes_before_after": [7231876, 9029012],
+  "driver_glcache_bin_bytes_before_after": [35764335, 41991063],
+  "off_log_sha256": "63285f9d70c489a0ff14b7d75240d68b49be1e94ec32a028903b90a9c91ffb52",
+  "contract_sha256": "0efc390f2a740a95fbb9e70624dbebc4c9b2fc0348717e584a6db71fb7f2536d",
+  "identity_sha256": "1ef0487644f3a744be344beee9aac2897a741974fc7b21ab2fdaa0900b72f870",
+  "scope": "public bench-out suppresses shot pre-analysis; private real playback retains it, shot_cuts true despite grade OFF; last log is independent shot probe, source does not establish that it caused delay in prepare_chain; private local libraries differ from public package; no evidence against TFix computation because OFF did not prepare SPAN; stop no reroll"
+}

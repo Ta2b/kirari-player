@@ -1,0 +1,69 @@
+{
+  "shape": [
+    13,
+    17,
+    64
+  ],
+  "kind": "actual",
+  "identity": {
+    "kind": "stock B3 C1 weights + synthetic periodic half activations",
+    "source_sha256": "b308e93c3dda3c4f9f968295b2b7b8d1c0583a711bca53a08d51134d9d1cbd5c",
+    "node": "/block_3/c1_r/eval_conv/Conv",
+    "stock_weight_sha256": "9a6ab10e1dd321bf2b2cbfe375ce7ee2a9d96a90501478c8dcb0e87be5ec0efd",
+    "stock_bias_sha256": "5adb796c6867c7b2728c344155bff45f320ec8223c89cff4c0eb8854274eae73"
+  },
+  "class_counts": [
+    7,
+    17
+  ],
+  "identity_fp64": {
+    "n": 14144,
+    "max_abs": 0.0,
+    "rms": 0.0,
+    "p99_abs": 0.0,
+    "nonzero": 0
+  },
+  "direct_fp32_vs_fp64": {
+    "n": 14144,
+    "max_abs": 1.9785293261520565e-06,
+    "rms": 2.0355972000043108e-07,
+    "p99_abs": 7.87666067481041e-07,
+    "nonzero": 7165
+  },
+  "rounded_transform_fp64_vs_direct_fp64": {
+    "n": 14144,
+    "max_abs": 0.003814165595031227,
+    "rms": 0.00048402330698694507,
+    "p99_abs": 0.001764692111464683,
+    "nonzero": 7166
+  },
+  "vertical_fp32_vs_rounded_transform_fp64": {
+    "n": 14144,
+    "max_abs": 1.169741153717041e-06,
+    "rms": 1.6251591010517101e-07,
+    "p99_abs": 6.044283509254456e-07,
+    "nonzero": 7164
+  },
+  "vertical_fp16_vs_direct_fp16": {
+    "n": 14144,
+    "max_abs": 0.0078125,
+    "rms": 0.0006306350854985551,
+    "p99_abs": 0.001953125,
+    "nonzero": 3688
+  },
+  "transformed_weights_sha256": "0bb4bfb91d9ea151abd520f25c35cf4e82fa848da96d7286328726e5518c62c8",
+  "gate": "numeric conformance envelope; not video quality",
+  "exact_cpu_contract": false,
+  "bounds_max": {
+    "direct": 0.02006540739853654,
+    "vertical": 0.01713197137638816
+  },
+  "sha256": {
+    "x.f16": "d6a9778238651ec84a45cbf486ab70384e0e202f5d6dfdfdd261701376332ada",
+    "packed-direct.f16": "f1f3a7fff828e9b7345707a3df600abd8bf7d45b7e2f3271efc2c8d877b63f2b",
+    "packed-vertical.f16": "0bb4bfb91d9ea151abd520f25c35cf4e82fa848da96d7286328726e5518c62c8",
+    "bias.f32": "2d6e4fa3a6a282bdb618f23ff6d558607fc93e925d79f77121fb10a583020ef7",
+    "direct.ref.f16": "adebe905fc25f166549c40e298790595fcc9d19e14440dc732e7c61dd818302a",
+    "vertical.ref.f16": "6ffab4d82db6f727ef17299a002284fb4f2b1a8468dc1c3fe4cfc3ebe929bed9"
+  }
+}

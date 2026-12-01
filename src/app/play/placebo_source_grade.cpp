@@ -21,6 +21,11 @@ constexpr std::uint32_t kOut = 1;
 // sémaphores, et la lecture se figeait. Les deux derniers numéros (64 au plus) restent hors du ring.
 constexpr std::uint32_t kBackendIndex = 62;
 
+std::unexpected<Refusal> grade_refusal(Refusal error, bool source_intact) {
+  error.recoverable = source_intact && error.code != RefusalCode::DeviceLost;
+  return std::unexpected(std::move(error));
+}
+
 pl_frame frame_of(pl_tex tex, const pl_color_space& color) {
   pl_frame frame{};
   frame.num_planes = 1;
@@ -66,33 +71,35 @@ class PlaceboSourceGrader final : public SourceGrader {
 
   std::expected<bool, Refusal> grade(gpu::KernelOps& ops, const gpu::Tensor& rgb, bool debanded,
                                      const GradedSource& source) override {
-    const SourceGradeState state = share_->get();
+    const SourceGradeState state = share_->get(generation_);
     if (!state.params) {
       ++left_;
       left_why_ = state.off;
       return false;
     }
-    if (rgb.shape.dims.size() != 4) return refuse(RefusalCode::ShapeInvalid, "grade avant le warp : tenseur");
+    if (rgb.shape.dims.size() != 4)
+      return grade_refusal({.code = RefusalCode::ShapeInvalid, .detail = "grade avant le warp : tenseur"},
+                           true);
     const int width = static_cast<int>(rgb.shape.dims[3]);
     const int height = static_cast<int>(rgb.shape.dims[2]);
-    if (auto ok = open(width, height); !ok) return std::unexpected(std::move(ok.error()));
-    if (auto ok = follow(state); !ok) return std::unexpected(std::move(ok.error()));
+    if (auto ok = open(width, height); !ok) return grade_refusal(std::move(ok.error()), true);
+    if (auto ok = follow(state); !ok) return grade_refusal(std::move(ok.error()), true);
     follow_effects(source);
 
     // Entrée : le backend écrit (attente de sa libération, signal impair), libplacebo la lit puis la rend.
     const std::uint64_t in_ready = in_ready_ == 0 ? 1 : in_ready_ + 2;
     if (auto ok = ops.write_ring(rgb, slots_[kIn], {.wait_value = in_ready - 1, .signal_value = in_ready});
         !ok)
-      return std::unexpected(std::move(ok.error()));
+      return grade_refusal(std::move(ok.error()), true);
     in_ready_ = in_ready;
     const RingFrame in{.slot = kIn, .generation = ring_generation_, .ready_value = in_ready};
     const RingFrame out{.slot = kOut, .generation = ring_generation_, .ready_value = out_free_};
     auto in_tex = ring_.acquire(gpu_, in);
-    if (!in_tex) return std::unexpected(std::move(in_tex.error()));
+    if (!in_tex) return grade_refusal(std::move(in_tex.error()), true);
     auto out_tex = ring_.acquire(gpu_, out);
     if (!out_tex) {
       ring_.retire(gpu_, in);
-      return std::unexpected(std::move(out_tex.error()));
+      return grade_refusal(std::move(out_tex.error()), true);
     }
     const bool drawn = render(*in_tex, *out_tex, state, state.deband && !debanded);
     // Rendus au backend même après un échec : les valeurs des sémaphores restent croissantes.
@@ -100,10 +107,17 @@ class PlaceboSourceGrader final : public SourceGrader {
     ring_.retire(gpu_, out);
     const std::uint64_t out_ready = out_free_ + 1;
     out_free_ = out_ready + 1;
-    if (!drawn) return refuse(RefusalCode::VendorCallFailed, "grade avant le warp : pl_render_image");
+    if (!drawn)
+      return grade_refusal(
+          {.code = RefusalCode::VendorCallFailed, .detail = "grade avant le warp : pl_render_image"}, true);
     // Sortie : libplacebo l'a écrite (signal impair), le backend la relit dans le tenseur puis la libère.
-    if (auto ok = ops.read_ring(slots_[kOut], {.wait_value = out_ready, .signal_value = out_free_}, rgb); !ok)
-      return std::unexpected(std::move(ok.error()));
+    if (auto ok = ops.read_ring(slots_[kOut], {.wait_value = out_ready, .signal_value = out_free_}, rgb);
+        !ok) {
+      // Un backend sans read_ring (ou un format refusé) n'a pas écrit ; les autres erreurs ne prouvent pas
+      // que le tenseur de source est intact, notamment après le lancement avant le signal du slot.
+      const bool intact = ok.error().code == RefusalCode::FormatUnsupported;
+      return grade_refusal(std::move(ok.error()), intact);
+    }
     ++graded_;
     return true;
   }
@@ -156,12 +170,26 @@ class PlaceboSourceGrader final : public SourceGrader {
   // l'écran le pose dans le sien (PlaceboScreen::Impl::follow_effects).
   void follow_effects(const GradedSource& source) {
     if (!grade_) return;  // jamais : follow vient de le poser
-    effects_.source(source.epoch, source.effects);
+    if (source.synthetic_fraction) {
+      // La clé GMFSS n'est pas la source b : ne pas lui prêter le masque plein de b, ni déplacer
+      // l'historique des sources (la prochaine tenue doit encore suivre la vraie source).
+      render::EffectMask transient;
+      const float t = *source.synthetic_fraction;
+      if (t > 0.0F && t < 1.0F && source.effects && source.effects->epoch == source.epoch &&
+          effect_can_boost(source.effects) && !source.effects->tiles->hold)
+        transient.update(*source.effects->tiles, t);
+      grade_->set_effect_mask(&transient);
+      return;  // pas de note de source ni de mesure au PTS de b pour une clé intermédiaire
+    }
+    const auto exact = source.effects && source.effects->right == source.id ? source.effects : std::nullopt;
+    effects_.source(source.epoch, source.pts_us, exact);
     const bool on = grade_->set_effect_mask(&effects_.mask());
-    effects_tally_.count(source.effects.has_value(), on, effects_.mask(), source.pts_us);
+    effects_tally_.count(exact.has_value(), on, effects_.mask(), source.pts_us);
     EffectSummary seen = effect_summary(effects_.mask(), on);
     seen.pts_us = source.pts_us;
-    share_->note_effects(seen);
+    seen.epoch = source.epoch;
+    seen.source = source.id;
+    share_->note_effects(generation_, seen);
     if (const auto& refused = grade_->effect_mask_refusal(); refused && !effects_refusal_noted_) {
       effects_refusal_noted_ = true;
       log_channel("app")->warn(

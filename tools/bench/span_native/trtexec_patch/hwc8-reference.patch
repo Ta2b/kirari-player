@@ -1,0 +1,234 @@
+--- a/samples/trtexecCommon/sampleUtils.h
++++ b/samples/trtexecCommon/sampleUtils.h
+@@ -63,6 +63,10 @@
+ //! comps is the number of components in a vector. Ignored if vecDim < 0.
+ int64_t volume(nvinfer1::Dims const& dims, nvinfer1::Dims const& strides, int32_t vecDim, int32_t comps, int32_t batch);
+ 
++//! Offset in scalar elements for a logical row-major index, including vectorized formats.
++int64_t dataOffsetFromDims(int64_t v, nvinfer1::Dims const& dims, nvinfer1::Dims const& strides,
++    int32_t vectorDim, int32_t spv);
++
+ using samplesCommon::volume;
+ 
+ nvinfer1::Dims toDims(std::vector<int64_t> const& vec);
+--- a/samples/trtexecCommon/sampleUtils.cpp
++++ b/samples/trtexecCommon/sampleUtils.cpp
+@@ -590,12 +590,12 @@
+ }
+ #endif
+ 
+-int32_t dataOffsetFromDims(int64_t v, Dims const& dims, Dims const& strides, int32_t vectorDim, int32_t spv)
++int64_t dataOffsetFromDims(int64_t v, Dims const& dims, Dims const& strides, int32_t vectorDim, int32_t spv)
+ {
+-    int32_t dataOffset = 0;
++    int64_t dataOffset = 0;
+     for (int32_t dimIndex = dims.nbDims - 1; dimIndex >= 0; --dimIndex)
+     {
+-        int32_t dimVal = v % dims.d[dimIndex];
++        int64_t dimVal = v % dims.d[dimIndex];
+         if (dimIndex == vectorDim)
+         {
+             dataOffset += (dimVal / spv) * strides.d[dimIndex] * spv + dimVal % spv;
+@@ -619,7 +619,7 @@
+     T const* typedBuffer = static_cast<T const*>(buffer);
+     for (int64_t v = 0; v < vol; ++v)
+     {
+-        int32_t dataOffset = dataOffsetFromDims(v, dims, strides, vectorDim, spv);
++        int64_t dataOffset = dataOffsetFromDims(v, dims, strides, vectorDim, spv);
+         if (v > 0)
+         {
+             os << separator;
+@@ -635,7 +635,7 @@
+     uint8_t const* typedBuffer = static_cast<uint8_t const*>(buffer);
+     for (int64_t v = 0; v < vol; ++v)
+     {
+-        int32_t dataOffset = dataOffsetFromDims(v, dims, strides, vectorDim, spv);
++        int64_t dataOffset = dataOffsetFromDims(v, dims, strides, vectorDim, spv);
+         if (v > 0)
+         {
+             os << separator;
+--- a/samples/trtexecCommon/sampleInference.cpp
++++ b/samples/trtexecCommon/sampleInference.cpp
+@@ -1449,6 +1449,27 @@
+ };
+ #endif
+ 
++// Keep the reference-file contract logical/row-major, independently of the physical engine format.
++template <typename Out, typename In>
++std::vector<Out> logicalOutput(In const* buffer, int64_t count, nvinfer1::Dims const& dims,
++    nvinfer1::Dims const& strides, int32_t vectorDim, int32_t spv)
++{
++    bool contiguous = vectorDim == -1;
++    int64_t expectedStride = 1;
++    for (int32_t d = dims.nbDims - 1; d >= 0; --d)
++    {
++        contiguous &= dims.d[d] <= 1 || strides.d[d] == expectedStride;
++        expectedStride *= dims.d[d];
++    }
++    std::vector<Out> result(count);
++    for (int64_t i = 0; i < count; ++i)
++    {
++        auto const offset = contiguous ? i : dataOffsetFromDims(i, dims, strides, vectorDim, spv);
++        result[i] = static_cast<Out>(buffer[offset]);
++    }
++    return result;
++}
++
+ // Helper template function to validate accuracy - abstracts tensor info retrieval
+ // Note: This function is placed here (before inferenceLoop) because inferenceLoop is a template
+ // that calls validateAccuracy, and templates require definitions to be visible at instantiation.
+@@ -1506,22 +1527,51 @@
+         auto const& binding = bindings.getBinding(bindingIndex);
+ 
+         // Get actual output buffer
+-        void* actualBuffer = nullptr;
++        auto* storage = binding.outputAllocator != nullptr ? binding.outputAllocator->getBuffer() : binding.buffer.get();
++
++        // Get tensor info using the provided getter
++        nvinfer1::Dims dims;
++        nvinfer1::Dims strides;
++        nvinfer1::DataType dataType;
++        int32_t vectorDim{-1};
++        int32_t spv{1};
++        getTensorInfo(tensorName.c_str(), dims, dataType, strides, vectorDim, spv);
+         if (binding.outputAllocator != nullptr)
+         {
+-            actualBuffer = binding.outputAllocator->getBuffer()->getHostBuffer();
++            dims = binding.outputAllocator->getFinalDims();
+         }
+-        else
++
++        auto const failLayout = [&]() {
++            sample::gLogError << "Invalid physical layout for accuracy validation of " << tensorName << std::endl;
++            accuracyResults[tensorName] = std::numeric_limits<double>::infinity();
++            iEnv.accuracyFailed = true;
++        };
++        if (storage == nullptr || dims.nbDims < 0 || dims.nbDims > nvinfer1::Dims::MAX_DIMS
++            || strides.nbDims != dims.nbDims || vectorDim < -1 || vectorDim >= dims.nbDims
++            || (vectorDim >= 0 && spv <= 0)
++            || std::any_of(dims.d, dims.d + dims.nbDims, [](int64_t d) { return d < 0; })
++            || std::any_of(strides.d, strides.d + strides.nbDims, [](int64_t s) { return s < 0; }))
+         {
+-            actualBuffer = binding.buffer->getHostBuffer();
++            failLayout();
++            continue;
+         }
+ 
+-        // Get tensor info using the provided getter
+-        nvinfer1::Dims dims;
+-        nvinfer1::DataType dataType;
+-        getTensorInfo(tensorName.c_str(), dims, dataType);
+-
+         int64_t const volume = std::accumulate(dims.d, dims.d + dims.nbDims, 1LL, std::multiplies<int64_t>{});
++        if (volume < 0 || samplesCommon::getNbBytes(dataType, volume) != refBuffer->getSize())
++        {
++            failLayout();
++            continue;
++        }
++        if (volume > 0)
++        {
++            auto const last = dataOffsetFromDims(volume - 1, dims, strides, vectorDim, spv);
++            if (last < 0 || samplesCommon::getNbBytes(dataType, last + 1) > storage->getSize())
++            {
++                failLayout();
++                continue;
++            }
++        }
++        void* actualBuffer = storage->getHostBuffer();
+ 
+         // Calculate accuracy based on data type using the selected algorithm
+         double accuracy = 0.0;
+@@ -1530,7 +1580,7 @@
+         {
+         case nvinfer1::DataType::kFLOAT:
+         {
+-            std::vector<float> actual(static_cast<float*>(actualBuffer), static_cast<float*>(actualBuffer) + volume);
++            auto actual = logicalOutput<float>(static_cast<float const*>(actualBuffer), volume, dims, strides, vectorDim, spv);
+             std::vector<float> reference(
+                 static_cast<float const*>(refBuffer->get()), static_cast<float const*>(refBuffer->get()) + volume);
+             auto validator
+@@ -1543,11 +1593,10 @@
+             // Convert half to float for comparison
+             auto const* actualHalf = static_cast<half_float::half const*>(actualBuffer);
+             auto const* refHalf = static_cast<half_float::half const*>(refBuffer->get());
+-            std::vector<float> actual(volume);
++            auto actual = logicalOutput<float>(actualHalf, volume, dims, strides, vectorDim, spv);
+             std::vector<float> reference(volume);
+             for (int64_t i = 0; i < volume; ++i)
+             {
+-                actual[i] = static_cast<float>(actualHalf[i]);
+                 reference[i] = static_cast<float>(refHalf[i]);
+             }
+             auto validator
+@@ -1557,8 +1606,7 @@
+         }
+         case nvinfer1::DataType::kINT32:
+         {
+-            std::vector<int32_t> actual(
+-                static_cast<int32_t*>(actualBuffer), static_cast<int32_t*>(actualBuffer) + volume);
++            auto actual = logicalOutput<int32_t>(static_cast<int32_t const*>(actualBuffer), volume, dims, strides, vectorDim, spv);
+             std::vector<int32_t> reference(
+                 static_cast<int32_t const*>(refBuffer->get()), static_cast<int32_t const*>(refBuffer->get()) + volume);
+             auto validator = createAccuracyValidator<int32_t>(
+@@ -1568,7 +1616,7 @@
+         }
+         case nvinfer1::DataType::kINT8:
+         {
+-            std::vector<int8_t> actual(static_cast<int8_t*>(actualBuffer), static_cast<int8_t*>(actualBuffer) + volume);
++            auto actual = logicalOutput<int8_t>(static_cast<int8_t const*>(actualBuffer), volume, dims, strides, vectorDim, spv);
+             std::vector<int8_t> reference(
+                 static_cast<int8_t const*>(refBuffer->get()), static_cast<int8_t const*>(refBuffer->get()) + volume);
+             auto validator = createAccuracyValidator<int8_t>(
+@@ -1602,7 +1650,7 @@
+ 
+ //!
+ //! \brief Run the inference loop with optional accuracy validation.
+-//! \tparam TensorInfoGetter Callable type for retrieving tensor info (dims, dataType) by name.
++//! \tparam TensorInfoGetter Callable type for retrieving tensor info and physical layout by name.
+ //! \param iStreams Vector of iteration streams for inference execution.
+ //! \param cpuStart CPU timestamp at start of inference.
+ //! \param gpuStart GPU event recorded at start of inference.
+@@ -1610,7 +1658,7 @@
+ //! \param trace Output vector for inference traces.
+ //! \param iEnv Inference environment containing reference outputs.
+ //! \param bindings Bindings for input reloading and validation.
+-//! \param getTensorInfo Callable to get tensor dims and dataType by name.
++//! \param getTensorInfo Callable to get tensor dims, dataType, strides, vector dimension and vector size by name.
+ //! \return true if inference completed successfully, false on error.
+ //!
+ template <typename TensorInfoGetter>
+@@ -1762,12 +1810,17 @@
+             auto& graphRef = *iEnvSafe->mClonedGraphs[streamIdx];
+ 
+             // Create tensor info getter that captures safety-specific context
+-            auto getTensorInfo = [&graphRef](char const* name, nvinfer1::Dims& dims, nvinfer1::DataType& dataType) {
++            auto getTensorInfo = [&graphRef](char const* name, nvinfer1::Dims& dims, nvinfer1::DataType& dataType,
++                                     nvinfer1::Dims& strides, int32_t& vectorDim, int32_t& spv) {
+                 nvinfer2::safe::TensorDescriptor desc;
+                 graphRef.getIOTensorDescriptor(desc, name);
+                 std::vector<int64_t> dimsSpec{desc.shape.d, desc.shape.d + desc.shape.nbDims};
++                std::vector<int64_t> stridesSpec{desc.stride.d, desc.stride.d + desc.stride.nbDims};
+                 dims = toDims(dimsSpec);
+                 dataType = desc.dataType;
++                strides = toDims(stridesSpec);
++                vectorDim = desc.vectorizedDim;
++                spv = desc.componentsPerVector;
+             };
+ 
+             if (!inferenceLoop(
+@@ -1825,9 +1878,14 @@
+ 
+         // Create tensor info getter that captures standard-specific context
+         auto getTensorInfo
+-            = [&contextRef, engine](char const* name, nvinfer1::Dims& dims, nvinfer1::DataType& dataType) {
++            = [&contextRef, engine](char const* name, nvinfer1::Dims& dims, nvinfer1::DataType& dataType,
++                  nvinfer1::Dims& strides, int32_t& vectorDim, int32_t& spv) {
+                   dims = contextRef.getTensorShape(name);
+                   dataType = engine->getTensorDataType(name);
++                  strides = contextRef.getTensorStrides(name);
++                  auto const profile = contextRef.getOptimizationProfile();
++                  vectorDim = engine->getTensorVectorizedDim(name, profile);
++                  spv = engine->getTensorComponentsPerElement(name, profile);
+               };
+ 
+         if (!inferenceLoop(

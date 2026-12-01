@@ -1,0 +1,15 @@
+tfix-in scalar=2 pack=1 stride_bytes=259200 capacity=6739200 raw_nchw_bytes=6739200 padding=0 raw_view_refcount_null=true borrowed_descriptor_release_once=true raw_nchw_layout=match
+tfix-in scalar=4 pack=1 stride_bytes=518400 capacity=13478400 raw_nchw_bytes=13478400 padding=0 raw_view_refcount_null=true borrowed_descriptor_release_once=true raw_nchw_layout=match
+tfix-out scalar=2 pack=1 stride_bytes=16320 capacity=179520 raw_nchw_bytes=179520 padding=0 raw_view_refcount_null=true borrowed_descriptor_release_once=true raw_nchw_layout=match
+tfix-out scalar=4 pack=1 stride_bytes=32640 capacity=359040 raw_nchw_bytes=359040 padding=0 raw_view_refcount_null=true borrowed_descriptor_release_once=true raw_nchw_layout=match
+span-in scalar=2 pack=4 stride_bytes=4147200 capacity=66355200 raw_nchw_bytes=66355200 padding=0 raw_view_refcount_null=true borrowed_descriptor_release_once=true raw_nchw_layout=convert
+span-in scalar=4 pack=4 stride_bytes=8294400 capacity=132710400 raw_nchw_bytes=132710400 padding=0 raw_view_refcount_null=true borrowed_descriptor_release_once=true raw_nchw_layout=convert
+span-out scalar=2 pack=4 stride_bytes=4147200 capacity=66355200 raw_nchw_bytes=66355200 padding=0 raw_view_refcount_null=true borrowed_descriptor_release_once=true raw_nchw_layout=convert
+span-out scalar=4 pack=4 stride_bytes=8294400 capacity=132710400 raw_nchw_bytes=132710400 padding=0 raw_view_refcount_null=true borrowed_descriptor_release_once=true raw_nchw_layout=convert
+rife-in scalar=2 pack=4 stride_bytes=1966080 capacity=13762560 raw_nchw_bytes=13762560 padding=0 raw_view_refcount_null=true borrowed_descriptor_release_once=true raw_nchw_layout=convert
+rife-in scalar=4 pack=4 stride_bytes=3932160 capacity=27525120 raw_nchw_bytes=27525120 padding=0 raw_view_refcount_null=true borrowed_descriptor_release_once=true raw_nchw_layout=convert
+rife-out scalar=2 pack=4 stride_bytes=491520 capacity=6389760 raw_nchw_bytes=6389760 padding=0 raw_view_refcount_null=true borrowed_descriptor_release_once=true raw_nchw_layout=convert
+rife-out scalar=4 pack=4 stride_bytes=983040 capacity=12779520 raw_nchw_bytes=12779520 padding=0 raw_view_refcount_null=true borrowed_descriptor_release_once=true raw_nchw_layout=convert
+odd-control scalar=2 pack=1 stride_bytes=32 capacity=64 raw_nchw_bytes=60 padding=4 raw_view_refcount_null=true borrowed_descriptor_release_once=true raw_nchw_layout=convert
+odd-control scalar=4 pack=1 stride_bytes=64 capacity=128 raw_nchw_bytes=120 padding=8 raw_view_refcount_null=true borrowed_descriptor_release_once=true raw_nchw_layout=convert
+CPU_ONLY_NO_VULKAN_CALLS

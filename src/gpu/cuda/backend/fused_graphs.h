@@ -62,6 +62,9 @@ class FusedGraphs {
   // Oublie tous les graphes (zone changée, fin de l'essai au chargement) ; les séries d'échecs repartent de
   // zéro (GraphBook::clear).
   void clear();
+  // Une fois les essais de chargement et de choix achevés : oublie leurs graphes, puis interdit toute
+  // nouvelle capture. Les compteurs qui suivent sont ceux de la mesure directe uniquement.
+  void force_direct();
   // La chaîne enfilée sur stream par run() : rejouée par le graphe de key, capturée au deuxième passage,
   // ou lancée directement (premier passage, registre plein, graphes coupés). Une capture ou un rejeu refusés
   // ne sont pas un refus : run() fait le travail en direct. Une erreur collante : contexte perdu.

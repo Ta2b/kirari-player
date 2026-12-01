@@ -1,0 +1,57 @@
+#version 450
+// Colle CUDA TFix : flou séparable 5×5 à zéros, Resize demi-pixel de chaque niveau.
+// Chaque fil écrit 2 codes FP16 contigus d'un niveau ; padding de fin préservé.
+layout(local_size_x=128) in;
+layout(std430,binding=0) readonly buffer Source { uint v[]; } src;
+layout(std430,binding=1) buffer Packed { uint v[]; } dst;
+layout(std430,binding=2) readonly buffer Shape { uint w,h,image,traits,p0,p1,p2,half_mode; } s;
+const float binom[5]=float[5](0.0625,0.25,0.375,0.25,0.0625);
+uint divup(uint x,uint d) {return (x+d-1u)/d;}
+float load_plane(uint c,int y,int x) {
+    if(x<0 || y<0 || x>=int(s.w) || y>=int(s.h)) return 0.0;
+    uint plane=s.w*s.h, p=uint(y)*s.w+uint(x);
+    if(c<3u && s.half_mode==0u) {
+        uint at=c*plane+p; return unpackHalf2x16(src.v[at/2u])[at%2u];
+    }
+    uint at=(c<3u?s.image+c*plane:s.traits+(c-3u)*plane)+p;
+    return unpackHalf2x16(dst.v[at/2u])[at%2u];
+}
+float coord(uint p,uint input_size,uint output_size) {
+    precise float ratio=float(input_size)/float(output_size);
+    precise float at=(float(p)+0.5)*ratio-0.5;
+    return clamp(at,0.0,float(input_size-1u));
+}
+float blurred(uint c,int y,int x) {
+    precise float total=0.0;
+    for(int j=0;j<5;++j) {
+        precise float row=0.0;
+        for(int i=0;i<5;++i) row=row+binom[i]*load_plane(c,y+j-2,x+i-2);
+        total=total+binom[j]*row;
+    }
+    return total;
+}
+float sample_level(uint at,uint w,uint h) {
+    uint c=at/(w*h), p=at%(w*h), x=p%w, y=p/w;
+    float ax=coord(x,s.w,w), ay=coord(y,s.h,h);
+    int x0=int(ax), y0=int(ay), x1=min(x0+1,int(s.w)-1), y1=min(y0+1,int(s.h)-1);
+    precise float wx=ax-float(x0), wy=ay-float(y0);
+    precise float v0=blurred(c,y0,x0)*(1.0-wx)+blurred(c,y0,x1)*wx;
+    precise float v1=blurred(c,y1,x0)*(1.0-wx)+blurred(c,y1,x1)*wx;
+    precise float result=v0*(1.0-wy)+v1*wy;
+    return result;
+}
+void main() {
+    uint id=gl_GlobalInvocationID.x;
+    // Inclut les trois niveaux indépendants dans un dispatch, sans pyramidalisme récursif.
+    for(uint l=0u;l<3u;++l) {
+        uint scale=8u>>l, w=divup(s.w,scale), h=divup(s.h,scale), n=7u*w*h, pairs=divup(n,2u);
+        if(id>=pairs) { id-=pairs; continue; }
+        uint off=(l==0u?s.p0:l==1u?s.p1:s.p2)/2u+id, i=2u*id;
+        float a=sample_level(i,w,h);
+        uint code=packHalf2x16(vec2(a,0.0));
+        if(i+1u<n) code|=packHalf2x16(vec2(0.0,sample_level(i+1u,w,h)));
+        else code|=dst.v[off]&0xffff0000u; // Ne pas toucher à l'alignement hors zone valide.
+        dst.v[off]=code;
+        return;
+    }
+}

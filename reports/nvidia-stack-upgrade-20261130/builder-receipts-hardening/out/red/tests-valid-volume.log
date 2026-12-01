@@ -1,0 +1,332 @@
+Filters: [receipts]
+Randomness seeded to: 1744945849
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+kirari_prepare_tests is a Catch2 v3.16.0 host application.
+Run with -? for options
+
+-------------------------------------------------------------------------------
+Constructeur brut : erreur de journal, construction refusée sans nouvel essai
+-------------------------------------------------------------------------------
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/nvidia-stack-upgrade-20261130/builder-receipts-hardening/overlay/tests/unit/prepare/builder_vendor_test.cpp:234
+...............................................................................
+
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/nvidia-stack-upgrade-20261130/builder-receipts-hardening/overlay/tests/unit/prepare/builder_vendor_test.cpp:248: FAILED:
+  CHECK( test::refusal(result) == RefusalCode::FileUnwritable )
+with expansion:
+  {?} == 8
+
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/nvidia-stack-upgrade-20261130/builder-receipts-hardening/overlay/tests/unit/prepare/builder_vendor_test.cpp:249: FAILED:
+  CHECK( bench.builder_calls() == (during ? 1 : 0) )
+with expansion:
+  2 == 1
+
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/nvidia-stack-upgrade-20261130/builder-receipts-hardening/overlay/tests/unit/prepare/builder_vendor_test.cpp:250: FAILED:
+  CHECK_FALSE( test::fs::exists(plan.engine) )
+with expansion:
+  !true
+
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/nvidia-stack-upgrade-20261130/builder-receipts-hardening/overlay/tests/unit/prepare/builder_vendor_test.cpp:251: FAILED:
+  CHECK( bench.timing_cache() == std::vector<std::string>{"ancien"} )
+with expansion:
+  { "passe" } == { "ancien" }
+
+-------------------------------------------------------------------------------
+Constructeur brut : erreur de journal, construction refusée sans nouvel essai
+-------------------------------------------------------------------------------
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/nvidia-stack-upgrade-20261130/builder-receipts-hardening/overlay/tests/unit/prepare/builder_vendor_test.cpp:234
+...............................................................................
+
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/nvidia-stack-upgrade-20261130/builder-receipts-hardening/overlay/tests/unit/prepare/builder_vendor_test.cpp:248: FAILED:
+  CHECK( test::refusal(result) == RefusalCode::FileUnwritable )
+with expansion:
+  {?} == 8
+
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/nvidia-stack-upgrade-20261130/builder-receipts-hardening/overlay/tests/unit/prepare/builder_vendor_test.cpp:249: FAILED:
+  CHECK( bench.builder_calls() == (during ? 1 : 0) )
+with expansion:
+  2 == 0
+
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/nvidia-stack-upgrade-20261130/builder-receipts-hardening/overlay/tests/unit/prepare/builder_vendor_test.cpp:250: FAILED:
+  CHECK_FALSE( test::fs::exists(plan.engine) )
+with expansion:
+  !true
+
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/nvidia-stack-upgrade-20261130/builder-receipts-hardening/overlay/tests/unit/prepare/builder_vendor_test.cpp:251: FAILED:
+  CHECK( bench.timing_cache() == std::vector<std::string>{"ancien"} )
+with expansion:
+  { "passe" } == { "ancien" }
+
+-------------------------------------------------------------------------------
+Constructeur brut : nouvel essai ne reprend pas les restes du précédent
+-------------------------------------------------------------------------------
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/nvidia-stack-upgrade-20261130/builder-receipts-hardening/overlay/tests/unit/prepare/builder_vendor_test.cpp:271
+...............................................................................
+
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/nvidia-stack-upgrade-20261130/builder-receipts-hardening/overlay/tests/unit/prepare/builder_vendor_test.cpp:281: FAILED:
+  CHECK_FALSE( result )
+with expansion:
+  !{?}
+with message:
+  mode := "stale-engine"
+
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/nvidia-stack-upgrade-20261130/builder-receipts-hardening/overlay/tests/unit/prepare/builder_vendor_test.cpp:283: FAILED:
+  CHECK_FALSE( test::fs::exists(bench.plan(kHd).engine) )
+with expansion:
+  !true
+with message:
+  mode := "stale-engine"
+
+-------------------------------------------------------------------------------
+Constructeur brut : nouvel essai ne reprend pas les restes du précédent
+-------------------------------------------------------------------------------
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/nvidia-stack-upgrade-20261130/builder-receipts-hardening/overlay/tests/unit/prepare/builder_vendor_test.cpp:271
+...............................................................................
+
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/nvidia-stack-upgrade-20261130/builder-receipts-hardening/overlay/tests/unit/prepare/builder_vendor_test.cpp:281: FAILED:
+  CHECK_FALSE( result )
+with expansion:
+  !{?}
+with message:
+  mode := "stale-inspector"
+
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/nvidia-stack-upgrade-20261130/builder-receipts-hardening/overlay/tests/unit/prepare/builder_vendor_test.cpp:283: FAILED:
+  CHECK_FALSE( test::fs::exists(bench.plan(kHd).engine) )
+with expansion:
+  !true
+with message:
+  mode := "stale-inspector"
+
+-------------------------------------------------------------------------------
+Constructeur brut : nouveau plan sans Inspector complet refusé
+-------------------------------------------------------------------------------
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/nvidia-stack-upgrade-20261130/builder-receipts-hardening/overlay/tests/unit/prepare/builder_vendor_test.cpp:254
+...............................................................................
+
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/nvidia-stack-upgrade-20261130/builder-receipts-hardening/overlay/tests/unit/prepare/builder_vendor_test.cpp:265: FAILED:
+  CHECK_FALSE( result )
+with expansion:
+  !{?}
+with message:
+  mode := "no-layers"
+
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/nvidia-stack-upgrade-20261130/builder-receipts-hardening/overlay/tests/unit/prepare/builder_vendor_test.cpp:267: FAILED:
+  CHECK_FALSE( test::fs::exists(plan.engine) )
+with expansion:
+  !true
+with message:
+  mode := "no-layers"
+
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/nvidia-stack-upgrade-20261130/builder-receipts-hardening/overlay/tests/unit/prepare/builder_vendor_test.cpp:268: FAILED:
+  CHECK_FALSE( test::fs::exists(CacheEntry{.destination=plan.engine}.digest_file()) )
+with expansion:
+  !true
+with message:
+  mode := "no-layers"
+
+-------------------------------------------------------------------------------
+Constructeur brut : nouveau plan sans Inspector complet refusé
+-------------------------------------------------------------------------------
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/nvidia-stack-upgrade-20261130/builder-receipts-hardening/overlay/tests/unit/prepare/builder_vendor_test.cpp:254
+...............................................................................
+
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/nvidia-stack-upgrade-20261130/builder-receipts-hardening/overlay/tests/unit/prepare/builder_vendor_test.cpp:265: FAILED:
+  CHECK_FALSE( result )
+with expansion:
+  !{?}
+with message:
+  mode := "empty-layers"
+
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/nvidia-stack-upgrade-20261130/builder-receipts-hardening/overlay/tests/unit/prepare/builder_vendor_test.cpp:267: FAILED:
+  CHECK_FALSE( test::fs::exists(plan.engine) )
+with expansion:
+  !true
+with message:
+  mode := "empty-layers"
+
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/nvidia-stack-upgrade-20261130/builder-receipts-hardening/overlay/tests/unit/prepare/builder_vendor_test.cpp:268: FAILED:
+  CHECK_FALSE( test::fs::exists(CacheEntry{.destination=plan.engine}.digest_file()) )
+with expansion:
+  !true
+with message:
+  mode := "empty-layers"
+
+-------------------------------------------------------------------------------
+Constructeur brut : nouveau plan sans Inspector complet refusé
+-------------------------------------------------------------------------------
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/nvidia-stack-upgrade-20261130/builder-receipts-hardening/overlay/tests/unit/prepare/builder_vendor_test.cpp:254
+...............................................................................
+
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/nvidia-stack-upgrade-20261130/builder-receipts-hardening/overlay/tests/unit/prepare/builder_vendor_test.cpp:265: FAILED:
+  CHECK_FALSE( result )
+with expansion:
+  !{?}
+with message:
+  mode := "malformed-layers"
+
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/nvidia-stack-upgrade-20261130/builder-receipts-hardening/overlay/tests/unit/prepare/builder_vendor_test.cpp:267: FAILED:
+  CHECK_FALSE( test::fs::exists(plan.engine) )
+with expansion:
+  !true
+with message:
+  mode := "malformed-layers"
+
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/nvidia-stack-upgrade-20261130/builder-receipts-hardening/overlay/tests/unit/prepare/builder_vendor_test.cpp:268: FAILED:
+  CHECK_FALSE( test::fs::exists(CacheEntry{.destination=plan.engine}.digest_file()) )
+with expansion:
+  !true
+with message:
+  mode := "malformed-layers"
+
+-------------------------------------------------------------------------------
+Constructeur brut : nouveau plan sans Inspector complet refusé
+-------------------------------------------------------------------------------
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/nvidia-stack-upgrade-20261130/builder-receipts-hardening/overlay/tests/unit/prepare/builder_vendor_test.cpp:254
+...............................................................................
+
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/nvidia-stack-upgrade-20261130/builder-receipts-hardening/overlay/tests/unit/prepare/builder_vendor_test.cpp:265: FAILED:
+  CHECK_FALSE( result )
+with expansion:
+  !{?}
+with message:
+  mode := "empty-layers-array"
+
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/nvidia-stack-upgrade-20261130/builder-receipts-hardening/overlay/tests/unit/prepare/builder_vendor_test.cpp:267: FAILED:
+  CHECK_FALSE( test::fs::exists(plan.engine) )
+with expansion:
+  !true
+with message:
+  mode := "empty-layers-array"
+
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/nvidia-stack-upgrade-20261130/builder-receipts-hardening/overlay/tests/unit/prepare/builder_vendor_test.cpp:268: FAILED:
+  CHECK_FALSE( test::fs::exists(CacheEntry{.destination=plan.engine}.digest_file()) )
+with expansion:
+  !true
+with message:
+  mode := "empty-layers-array"
+
+-------------------------------------------------------------------------------
+Constructeur brut : nouveau plan sans Inspector complet refusé
+-------------------------------------------------------------------------------
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/nvidia-stack-upgrade-20261130/builder-receipts-hardening/overlay/tests/unit/prepare/builder_vendor_test.cpp:254
+...............................................................................
+
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/nvidia-stack-upgrade-20261130/builder-receipts-hardening/overlay/tests/unit/prepare/builder_vendor_test.cpp:265: FAILED:
+  CHECK_FALSE( result )
+with expansion:
+  !{?}
+with message:
+  mode := "empty-io-array"
+
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/nvidia-stack-upgrade-20261130/builder-receipts-hardening/overlay/tests/unit/prepare/builder_vendor_test.cpp:267: FAILED:
+  CHECK_FALSE( test::fs::exists(plan.engine) )
+with expansion:
+  !true
+with message:
+  mode := "empty-io-array"
+
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/nvidia-stack-upgrade-20261130/builder-receipts-hardening/overlay/tests/unit/prepare/builder_vendor_test.cpp:268: FAILED:
+  CHECK_FALSE( test::fs::exists(CacheEntry{.destination=plan.engine}.digest_file()) )
+with expansion:
+  !true
+with message:
+  mode := "empty-io-array"
+
+-------------------------------------------------------------------------------
+Constructeur brut : nouveau plan sans Inspector complet refusé
+-------------------------------------------------------------------------------
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/nvidia-stack-upgrade-20261130/builder-receipts-hardening/overlay/tests/unit/prepare/builder_vendor_test.cpp:254
+...............................................................................
+
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/nvidia-stack-upgrade-20261130/builder-receipts-hardening/overlay/tests/unit/prepare/builder_vendor_test.cpp:265: FAILED:
+  CHECK_FALSE( result )
+with expansion:
+  !{?}
+with message:
+  mode := "ok"
+
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/nvidia-stack-upgrade-20261130/builder-receipts-hardening/overlay/tests/unit/prepare/builder_vendor_test.cpp:267: FAILED:
+  CHECK_FALSE( test::fs::exists(plan.engine) )
+with expansion:
+  !true
+with message:
+  mode := "ok"
+
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/nvidia-stack-upgrade-20261130/builder-receipts-hardening/overlay/tests/unit/prepare/builder_vendor_test.cpp:268: FAILED:
+  CHECK_FALSE( test::fs::exists(CacheEntry{.destination=plan.engine}.digest_file()) )
+with expansion:
+  !true
+with message:
+  mode := "ok"
+
+-------------------------------------------------------------------------------
+Constructeur brut : aucune réattestation d'un plan sans empreinte
+-------------------------------------------------------------------------------
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/nvidia-stack-upgrade-20261130/builder-receipts-hardening/overlay/tests/unit/prepare/builder_vendor_test.cpp:286
+...............................................................................
+
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/nvidia-stack-upgrade-20261130/builder-receipts-hardening/overlay/tests/unit/prepare/builder_vendor_test.cpp:297: FAILED:
+  CHECK_FALSE( TrtexecBuilder(bench.config).build(bench.model, kHd, progress) )
+with expansion:
+  !{?}
+
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/nvidia-stack-upgrade-20261130/builder-receipts-hardening/overlay/tests/unit/prepare/builder_vendor_test.cpp:305: FAILED:
+  CHECK( test::refusal(TrtexecBuilder(bench.config).build(bench.model, kHd, progress)) == RefusalCode::FieldMissing )
+with expansion:
+  {?} == 1
+
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/nvidia-stack-upgrade-20261130/builder-receipts-hardening/overlay/tests/unit/prepare/builder_vendor_test.cpp:306: FAILED:
+  CHECK_FALSE( test::fs::exists(digest) )
+with expansion:
+  !true
+
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/nvidia-stack-upgrade-20261130/builder-receipts-hardening/overlay/tests/unit/prepare/builder_vendor_test.cpp:311: FAILED:
+  CHECK_FALSE( rebuilt->reused )
+with expansion:
+  !true
+
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/nvidia-stack-upgrade-20261130/builder-receipts-hardening/overlay/tests/unit/prepare/builder_vendor_test.cpp:312: FAILED:
+  CHECK( bench.builder_calls() == 2 )
+with expansion:
+  1 == 2
+
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/nvidia-stack-upgrade-20261130/builder-receipts-hardening/overlay/tests/unit/prepare/builder_vendor_test.cpp:316: FAILED:
+  CHECK( bench.builder_calls() == 2 )
+with expansion:
+  1 == 2
+
+-------------------------------------------------------------------------------
+Constructeur brut : aucune réattestation d'un plan sans empreinte
+-------------------------------------------------------------------------------
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/nvidia-stack-upgrade-20261130/builder-receipts-hardening/overlay/tests/unit/prepare/builder_vendor_test.cpp:286
+...............................................................................
+
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/nvidia-stack-upgrade-20261130/builder-receipts-hardening/overlay/tests/unit/prepare/builder_vendor_test.cpp:305: FAILED:
+  CHECK( test::refusal(TrtexecBuilder(bench.config).build(bench.model, kHd, progress)) == RefusalCode::FieldMissing )
+with expansion:
+  {?} == 1
+
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/nvidia-stack-upgrade-20261130/builder-receipts-hardening/overlay/tests/unit/prepare/builder_vendor_test.cpp:306: FAILED:
+  CHECK_FALSE( test::fs::exists(digest) )
+with expansion:
+  !true
+
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/nvidia-stack-upgrade-20261130/builder-receipts-hardening/overlay/tests/unit/prepare/builder_vendor_test.cpp:311: FAILED:
+  CHECK_FALSE( rebuilt->reused )
+with expansion:
+  !true
+
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/nvidia-stack-upgrade-20261130/builder-receipts-hardening/overlay/tests/unit/prepare/builder_vendor_test.cpp:312: FAILED:
+  CHECK( bench.builder_calls() == 2 )
+with expansion:
+  1 == 2
+
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/nvidia-stack-upgrade-20261130/builder-receipts-hardening/overlay/tests/unit/prepare/builder_vendor_test.cpp:316: FAILED:
+  CHECK( bench.builder_calls() == 2 )
+with expansion:
+  1 == 2
+
+===============================================================================
+test cases:  5 |  1 passed |  4 failed
+assertions: 68 | 27 passed | 41 failed
+

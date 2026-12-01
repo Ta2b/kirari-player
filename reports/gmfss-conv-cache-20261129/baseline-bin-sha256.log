@@ -1,0 +1,4 @@
+13794e7b068e80af0a1098f77f80d6a018d007f53723f9988c9402b2b8a9d32e  /tmp/kirari-gmfss-conv-cache-20261129/baseline-repeat/bin/kirari
+c4ff827f13a0a169099245bc0c6224e3afad57c43a03cf60edf1b9233ad018cf  /tmp/kirari-gmfss-conv-cache-20261129/baseline-repeat/bin/kirari_backend_tensorrt.so
+47829cb4b2f991ae95f63b2d4daa238ca777bf4cbe7c855d2e9896c5da71336a  /tmp/kirari-gmfss-conv-cache-20261129/baseline-repeat/bin/kirari_backend_vulkan.so
+5dc30d83cddf13cf09d1b3093e1912f2edbed77930bf00a78002f5617f7f49f8  /tmp/kirari-gmfss-conv-cache-20261129/baseline-repeat/bin/trtexec

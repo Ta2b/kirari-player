@@ -18,6 +18,8 @@
 #     [KIRARI_RELEASE_TAG=v0.2.0] [KIRARI_BUILD_TESTS=OFF] tools/release/package-linux.sh [dossier-de-sortie]
 #
 # KIRARI_BUILD_TESTS=OFF (Release rapide) : les tests unitaires ne se compilent pas, le paquet est le même.
+# KIRARI_PREBUILT_BUNDLE_DIR : dossier de plans qualifiés, signé pour v$VERSION$SUFFIX (optionnel,
+# avec KIRARI_PACKAGE_NVIDIA=1). Le lecteur revérifie sa signature et chaque plan demandé.
 #
 # patchelf range chaque binaire sur $ORIGIN : rien ne dépend du préfixe de construction.
 set -euo pipefail
@@ -44,7 +46,22 @@ BASE_URL="https://github.com/${KIRARI_RELEASE_REPO}/releases/download/$TAG"
 # Une étiquette de préversion (v0.11.0-rc.1) donne son suffixe au binaire : il dit la version de l'étiquette (A26-04).
 SUFFIX=""
 case "$TAG" in "v$VERSION"-*) SUFFIX="${TAG#"v$VERSION"}" ;; esac
-cmake --preset linux-release -S "$ROOT" \
+zml=OFF
+[ -z "${KIRARI_ZML_BUNDLE:-}" ] || zml=ON
+slang=OFF
+[ -z "${KIRARI_SLANG_BUNDLE:-}" ] || slang=ON
+triton=OFF
+[ -z "${KIRARI_TRITON_BUNDLE:-}${KIRARI_TRITON_HIP_BUNDLE:-}${KIRARI_TRITON_XPU_BUNDLE:-}" ] || triton=ON
+hip="${KIRARI_WITH_HIP:-OFF}"
+portable_args=()
+for name in KIRARI_HIP_ROCM_PREFIX KIRARI_HIP_CODE_DIRECTORY KIRARI_HIP_ARCHITECTURES \
+  KIRARI_HIP_CUDA_CODE_DIRECTORY KIRARI_HIP_CUDA_ARCHITECTURES KIRARI_HIP_CUDA_ROOT KIRARI_HIP_CUDA_INCLUDE \
+  KIRARI_SLANG_BUNDLE KIRARI_TRITON_BUNDLE KIRARI_TRITON_CUDA_ARCH KIRARI_TRITON_HIP_BUNDLE \
+  KIRARI_TRITON_HIP_ARCH KIRARI_TRITON_HIP_INCLUDE_DIR KIRARI_TRITON_XPU_BUNDLE KIRARI_TRITON_XPU_INCLUDE_DIR; do
+  if [ -v "$name" ]; then portable_args+=("-D$name=${!name}"); fi
+done
+cmake --preset linux-release -S "$ROOT" -DKIRARI_WITH_ZML="$zml" -DKIRARI_ZML_BUNDLE="${KIRARI_ZML_BUNDLE:-}" \
+  -DKIRARI_WITH_HIP="$hip" -DKIRARI_WITH_SLANG="$slang" -DKIRARI_WITH_TRITON="$triton" "${portable_args[@]}" \
   -DKIRARI_WITH_CUDA="${KIRARI_WITH_CUDA:-OFF}" -DKIRARI_VERSION_SUFFIX="$SUFFIX" \
   ${KIRARI_TENSORRT_ROOT:+-DKIRARI_TENSORRT_ROOT="$KIRARI_TENSORRT_ROOT"} \
   ${KIRARI_BUILD_TESTS:+-DKIRARI_BUILD_TESTS="$KIRARI_BUILD_TESTS"}
@@ -180,6 +197,13 @@ cp "$BUILD/src/app/kirari" "$STAGE/"
 cp "$BUILD/src/gpu/vulkan/backend/kirari_backend_vulkan.so" "$STAGE/"
 copy_deps "$STAGE/lib" "$STAGE/kirari" "$STAGE/kirari_backend_vulkan.so"
 patchelf --force-rpath --set-rpath '$ORIGIN/lib' "$STAGE/kirari" "$STAGE/kirari_backend_vulkan.so"
+for engine in zml hip slang triton; do
+  [ "${!engine}" = ON ] || continue
+  module="$STAGE/kirari_backend_$engine.so"
+  cmake --install "$BUILD" --component "$engine" --prefix "$STAGE"
+  copy_deps "$STAGE/lib" "$module"
+  patchelf --force-rpath --set-rpath '$ORIGIN/lib' "$module"
+done
 origin "$STAGE/lib"
 check_portable "$STAGE/lib"
 check_portable "$STAGE" "$STAGE/lib"
@@ -226,6 +250,9 @@ engine_package() {  # id version licence dossier [intact : binaires laissés tel
 }
 
 TRT_MODULE="$BUILD/src/gpu/cuda/backend/kirari_backend_tensorrt.so"
+if [ -n "${KIRARI_PREBUILT_BUNDLE_DIR:-}" ] && { [ ! -f "$TRT_MODULE" ] || [ -z "${KIRARI_PACKAGE_NVIDIA:-}" ]; }; then
+  echo "KIRARI_PREBUILT_BUNDLE_DIR demande un paquet TensorRT explicite" >&2; exit 1
+fi
 # TensorRT et RTX HDR ne sont pas publiés (licence NVIDIA) : ils ne s'empaquettent que sur demande
 # expresse (KIRARI_PACKAGE_NVIDIA=1), pour qu'un poste NVIDIA qui construit le paquet ne les joigne pas
 # par mégarde. Le chemin normal est la construction sur la machine (docs/nvidia-linux.md).
@@ -247,6 +274,10 @@ if [ -f "$TRT_MODULE" ] && [ -n "${KIRARI_PACKAGE_NVIDIA:-}" ]; then
     exit 1
   fi
   copy_deps "$dir" "$dir"/*
+  if [ -n "${KIRARI_PREBUILT_BUNDLE_DIR:-}" ]; then
+    python3 "$ROOT/tools/release/make_prebuilt_bundle.py" stage --source "$KIRARI_PREBUILT_BUNDLE_DIR" \
+      --tag "v$VERSION$SUFFIX" --out "$dir/prebuilt"
+  fi
   # La version entière de TensorRT (11.3.0.99), celle de versions.env que les [[vendor_file]] tirent : jamais le
   # seul numéro majeur, ni la version du lecteur par défaut (A28-09). Elle nomme le dossier d'installation.
   TRT_VERSION="$(sed -n 's/^TENSORRT_LIBS_VERSION=//p' "$ROOT/tools/release/versions.env")"
@@ -294,6 +325,7 @@ if [ -n "${KIRARI_ENGINES_LOCK:-}" ]; then
 fi
 cp "$LOCK" "$OUT/engines.lock"
 
+if [ "$zml" = ON ]; then cmake "-Dstage=$STAGE" -P "$ROOT/cmake/CheckZmlPackage.cmake"; fi
 pack "$OUT" kirari-linux-x64 "$OUT/kirari-linux-x64.tar.gz"
 ( cd "$OUT" && sha256sum kirari-*.tar.gz engines.lock > SHA256SUMS )
 echo "lecteur : $OUT/kirari-linux-x64.tar.gz"

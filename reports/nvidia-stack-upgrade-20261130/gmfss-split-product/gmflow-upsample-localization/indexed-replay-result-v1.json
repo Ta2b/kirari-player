@@ -1,0 +1,97 @@
+{
+  "scope": "replay only, existing marked plan, no builder or performance claim",
+  "plan_sha256": "d2f2da7dfc2f632dae0b5439b272ef30c9399e104fc7c5de70aebed88ddabdc4",
+  "cases": {
+    "real-ab": {
+      "bindings_bit_identical": true,
+      "callbacks": {
+        "/flownet/feature_flow_attn_1/Transpose_6_output_0": {
+          "callbacks": [
+            {
+              "file": "0000__flownet_feature_flow_attn_1_Transpose_6_output_0.raw",
+              "bytes": 69120,
+              "sha256": "22387ccff4a680ccab34f4a93d535efbef263034d12b7ccd62a8ba0aa069a12c"
+            },
+            {
+              "file": "0002__flownet_feature_flow_attn_1_Transpose_6_output_0.raw",
+              "bytes": 69120,
+              "sha256": "22387ccff4a680ccab34f4a93d535efbef263034d12b7ccd62a8ba0aa069a12c"
+            },
+            {
+              "file": "0004__flownet_feature_flow_attn_1_Transpose_6_output_0.raw",
+              "bytes": 69120,
+              "sha256": "22387ccff4a680ccab34f4a93d535efbef263034d12b7ccd62a8ba0aa069a12c"
+            }
+          ],
+          "shared_sha256": "22387ccff4a680ccab34f4a93d535efbef263034d12b7ccd62a8ba0aa069a12c"
+        },
+        "/flownet/upsampler/upsampler.2/Conv_output_0": {
+          "callbacks": [
+            {
+              "file": "0001__flownet_upsampler_upsampler.2_Conv_output_0.raw",
+              "bytes": 4976640,
+              "sha256": "116149f1884be0430ef0a56f4c31428ea59bd9edfb8312485a71a837890aff63"
+            },
+            {
+              "file": "0003__flownet_upsampler_upsampler.2_Conv_output_0.raw",
+              "bytes": 4976640,
+              "sha256": "116149f1884be0430ef0a56f4c31428ea59bd9edfb8312485a71a837890aff63"
+            },
+            {
+              "file": "0005__flownet_upsampler_upsampler.2_Conv_output_0.raw",
+              "bytes": 4976640,
+              "sha256": "116149f1884be0430ef0a56f4c31428ea59bd9edfb8312485a71a837890aff63"
+            }
+          ],
+          "shared_sha256": "116149f1884be0430ef0a56f4c31428ea59bd9edfb8312485a71a837890aff63"
+        }
+      }
+    },
+    "mire-translation": {
+      "bindings_bit_identical": true,
+      "callbacks": {
+        "/flownet/feature_flow_attn_1/Transpose_6_output_0": {
+          "callbacks": [
+            {
+              "file": "0000__flownet_feature_flow_attn_1_Transpose_6_output_0.raw",
+              "bytes": 69120,
+              "sha256": "ee34f4893248444d9a8fa2f203334ade11ee8b9ce7791c6c6823c12db820a1b4"
+            },
+            {
+              "file": "0002__flownet_feature_flow_attn_1_Transpose_6_output_0.raw",
+              "bytes": 69120,
+              "sha256": "ee34f4893248444d9a8fa2f203334ade11ee8b9ce7791c6c6823c12db820a1b4"
+            },
+            {
+              "file": "0004__flownet_feature_flow_attn_1_Transpose_6_output_0.raw",
+              "bytes": 69120,
+              "sha256": "ee34f4893248444d9a8fa2f203334ade11ee8b9ce7791c6c6823c12db820a1b4"
+            }
+          ],
+          "shared_sha256": "ee34f4893248444d9a8fa2f203334ade11ee8b9ce7791c6c6823c12db820a1b4"
+        },
+        "/flownet/upsampler/upsampler.2/Conv_output_0": {
+          "callbacks": [
+            {
+              "file": "0001__flownet_upsampler_upsampler.2_Conv_output_0.raw",
+              "bytes": 4976640,
+              "sha256": "f143ff9a221b9fcbefe12474c307742b8108097e6b46a32c58b6f387ffa0a6b9"
+            },
+            {
+              "file": "0003__flownet_upsampler_upsampler.2_Conv_output_0.raw",
+              "bytes": 4976640,
+              "sha256": "f143ff9a221b9fcbefe12474c307742b8108097e6b46a32c58b6f387ffa0a6b9"
+            },
+            {
+              "file": "0005__flownet_upsampler_upsampler.2_Conv_output_0.raw",
+              "bytes": 4976640,
+              "sha256": "f143ff9a221b9fcbefe12474c307742b8108097e6b46a32c58b6f387ffa0a6b9"
+            }
+          ],
+          "shared_sha256": "f143ff9a221b9fcbefe12474c307742b8108097e6b46a32c58b6f387ffa0a6b9"
+        }
+      }
+    }
+  },
+  "status": "completed"
+}

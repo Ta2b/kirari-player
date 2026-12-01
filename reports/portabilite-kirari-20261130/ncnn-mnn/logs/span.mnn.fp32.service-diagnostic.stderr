@@ -1,0 +1,21 @@
+Can't open file:/sys/devices/system/cpu/cpufreq/schedutil/affected_cpus
+CPU Group: [ 11  8  6  4  2  14  0  12  9  10  7  5  3  15  1  13 ], 800000 - 4900000
+The device supports: i8sdot:0, fp16:0, i8mm: 0, sve2: 0, sme2: 0, perfCores: 0
+Use user's vulkan context
+KIRARI_MNN_VULKAN_RESULT {"device":"NVIDIA GeForce RTX 4070 Ti","vendor":4318,"device_id":10114,"driver_version":2601615744,"device_index":0,"queue_family":0,"backend":"Vulkan","main_forward_type":7,"version":"3.6.2","precision":"fp32","tuning":"none","record_batch":true,"device_input_bits":32,"device_output_bits":32,"input_buffer_size":132710400,"input_buffer_offset":0,"output_buffer_size":132710400,"output_buffer_offset":0,"input_dimension_type":1,"output_dimension_type":1,"explicit_h2d_count":1,"explicit_d2h_count":1,"logical_h2d_bytes":132710400,"logical_d2h_bytes":132710400,"timing_uninstrumented":true,"warmups":1,"host_service_ms_resident":[]}
+Can't open file:/sys/devices/system/cpu/cpufreq/schedutil/affected_cpus
+CPU Group: [ 11  8  6  4  2  14  0  12  9  10  7  5  3  15  1  13 ], 800000 - 4900000
+The device supports: i8sdot:0, fp16:0, i8mm: 0, sve2: 0, sme2: 0, perfCores: 0
+Use user's vulkan context
+KIRARI_MNN_VULKAN_RESULT {"device":"NVIDIA GeForce RTX 4070 Ti","vendor":4318,"device_id":10114,"driver_version":2601615744,"device_index":0,"queue_family":0,"backend":"Vulkan","main_forward_type":7,"version":"3.6.2","precision":"fp32","tuning":"none","record_batch":true,"device_input_bits":32,"device_output_bits":32,"input_buffer_size":132710400,"input_buffer_offset":0,"output_buffer_size":132710400,"output_buffer_offset":0,"input_dimension_type":1,"output_dimension_type":1,"explicit_h2d_count":1,"explicit_d2h_count":1,"logical_h2d_bytes":132710400,"logical_d2h_bytes":132710400,"timing_uninstrumented":true,"warmups":3,"host_service_ms_resident":[1062.45,1092.35,991.921,1081.23,1073.15,1063.17,1149.81,1060.93,1023.89,1116.13]}
+Traceback (most recent call last):
+  File "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/ncnn-mnn/probe.py", line 608, in <module>
+    vulkan_plan(args)
+                 ^^^^^
+  File "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/ncnn-mnn/probe.py", line 601, in main
+    parser.error("série diagnostique exige fixture, 3 échauffements et 10 répétitions")
+       ^^^^^^^^^
+  File "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/ncnn-mnn/probe.py", line 457, in run
+    "input_buffer_size", "output_buffer_size", "input_dimension_type", "output_dimension_type")
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+RuntimeError: sortie variable entre contrôle et série, temps non retenu

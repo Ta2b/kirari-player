@@ -1,0 +1,2 @@
+DEVICE NVIDIA GeForce RTX 4070 Ti UUID exact CUDA native SM89 regs20 local0 shared0
+PASS quality 1555200 codes exact x2, both boundaries + source unchanged, UUID RTX

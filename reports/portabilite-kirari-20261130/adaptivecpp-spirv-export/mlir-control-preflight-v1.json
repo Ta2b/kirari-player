@@ -1,0 +1,74 @@
+{
+  "gpu": false,
+  "original_preflight_sha256": "e78878cba189a63c170e623eabf457913de776c6698aa71e7a8f7a9b025af056",
+  "slang_control_sha256": "523c30f9aeca82bd5833b088436de1735eaa692907389109f38cbe1a017e3b33",
+  "prior_mlir_quality_sha256": "9824f5ff83bd41203c109505b2a18cae66320750904217fc76db578793c394ea",
+  "mlir_shader": {
+    "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/polygeist-probe/large-cpu-v1/binaries/pool_serializer_pool_ex_pool.spv",
+    "sha256": "07f7a2eb5c07b90845c77f9c2a6b85c2bfa44cd162b561dfd6cd3db4dc31a4cf",
+    "bytes": 2080
+  },
+  "files": {
+    "mlir": {
+      "generated": {
+        "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/adaptivecpp-spirv-export/pool-mlir-storage16.generated.cpp",
+        "sha256": "fda2001166085a0344116ec524555ec1f049cbbecd33bb381451ba0f7b7af26c",
+        "bytes": 14396
+      },
+      "binary": {
+        "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/adaptivecpp-spirv-export/pool-mlir-storage16-vk",
+        "sha256": "97c481e313fb6d95a7b09d83f2eac1205bf0345c2feda821d8f914a43f05cb08",
+        "bytes": 61584
+      },
+      "compile": [
+        "c++",
+        "-std=c++23",
+        "-O2",
+        "-Wall",
+        "-Wextra",
+        "-Werror",
+        "-Wno-missing-field-initializers",
+        "-I.",
+        "-I/home/ta2b/ajp-deps-main/include",
+        "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/adaptivecpp-spirv-export/pool-mlir-storage16.generated.cpp",
+        "-lvulkan",
+        "-o",
+        "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/adaptivecpp-spirv-export/pool-mlir-storage16-vk"
+      ]
+    },
+    "native": {
+      "generated": {
+        "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/adaptivecpp-spirv-export/pool-native-storage16.generated.cpp",
+        "sha256": "8bb5ab3159be963afb489cf9983803b39541bdd2c260b93aa3f846d8900e82a2",
+        "bytes": 13097
+      },
+      "binary": {
+        "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/adaptivecpp-spirv-export/pool-native-storage16-vk",
+        "sha256": "cebe5b06beaca7a96f5a81791592a29a34b01ae6d94bfc8afe7b58179956f830",
+        "bytes": 61016
+      },
+      "compile": [
+        "c++",
+        "-std=c++23",
+        "-O2",
+        "-Wall",
+        "-Wextra",
+        "-Werror",
+        "-Wno-missing-field-initializers",
+        "-I.",
+        "-I/home/ta2b/ajp-deps-main/include",
+        "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/adaptivecpp-spirv-export/pool-native-storage16.generated.cpp",
+        "-lvulkan",
+        "-o",
+        "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/adaptivecpp-spirv-export/pool-native-storage16-vk"
+      ]
+    }
+  },
+  "fixture_prefix_bytes": 12441600,
+  "fixture_prefix_sha256": "43e5b202351f4ed3e9357c67fcb1797342830b6d4707a8d9bd6dc024f8d52092",
+  "previous_mlir_input_sha256": "8c8b55645d1aec50a10d960b8f278f20fe2bfbbdf3ffc3eeef58cca7c41d137f",
+  "same_previous_fixture": false,
+  "same_timing_loop_exact": true,
+  "same_device_features": "BDA+Int64+Int16+Float16+storageBuffer16BitAccess both arms",
+  "scope": "manual MLIR exact 960x540 SPIR-V, new common fixture prefix versus original native AdaptiveCpp raw JIT; quality required first"
+}

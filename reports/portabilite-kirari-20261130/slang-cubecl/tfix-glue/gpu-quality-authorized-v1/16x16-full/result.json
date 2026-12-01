@@ -1,0 +1,7 @@
+{
+  "case": "16x16-full",
+  "exitcode": 0,
+  "output_sha256": "9f1b2049a9bf58c12bd190f2974328d1b620312235be6b444c46ed8c729bd554",
+  "expected_sha256": "9f1b2049a9bf58c12bd190f2974328d1b620312235be6b444c46ed8c729bd554",
+  "exact": true
+}

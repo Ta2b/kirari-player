@@ -1,0 +1,44 @@
+{
+  "case": "425-1080",
+  "fixture": "stress1080",
+  "cache_before": {
+    "autotune.tsv": {
+      "sha256": "e1dbd79e656330842607c9d4f761bea42ae2a2a03d7e45aa9213f70227113f01",
+      "bytes": 19532,
+      "inode": 5634956,
+      "mtime_ns": 1796060963118010703
+    },
+    "rife_v4.25-fusion3-1088x1920-de0fb71ae50fe082-bloc0.fp32-e45c1e91845ccb6b.ajpvk": {
+      "sha256": "3724e0037ede91de0454af5295c39d7d3a43c180fc2237108aedb40ae43e6acb",
+      "bytes": 11996537,
+      "inode": 5634957,
+      "mtime_ns": 1796060831724036682
+    },
+    "rife_v4.25-fusion3-1088x1920-de0fb71ae50fe082-bloc1.fp32-ba63c81efdf9b068.ajpvk": {
+      "sha256": "3b08aae0326c9f9ecd3654c71a64d3cf1eb302810fdebfac682adcdfc6518987",
+      "bytes": 5524841,
+      "inode": 5634958,
+      "mtime_ns": 1796060837303120801
+    },
+    "rife_v4.25-fusion3-1088x1920-de0fb71ae50fe082-bloc3-73467dfc97c82f63.ajpvk": {
+      "sha256": "571ce10246e760b51fc464035fca7e9c00026c3dd67ad27855fe74b6996f6907",
+      "bytes": 1516201,
+      "inode": 5634959,
+      "mtime_ns": 1796060914722285255
+    },
+    "rife_v4.25-fusion3-1088x1920-de0fb71ae50fe082-bloc4-8e7c5ad244bde5d5.ajpvk": {
+      "sha256": "bd5a48480bd68cc7f7f661a98f052c28475bf83ac8b0dfd57a1089ac5ee661f8",
+      "bytes": 452420,
+      "inode": 5634960,
+      "mtime_ns": 1796060968217087036
+    },
+    "rife_v4.25-fusion3-1088x1920-de0fb71ae50fe082-encode.fp32-8c12bfa64e139bdb.ajpvk": {
+      "sha256": "4d3c497c4984b7ba7ea82c5648f51505daff5589c4d3c8f64daaf16a3137f364",
+      "bytes": 33170,
+      "inode": 5634961,
+      "mtime_ns": 1796060825774946952
+    }
+  },
+  "build_sha256": "7f3bbd70ce47f09ef966f1ea5f9b4044f674188efb05db5d5cfd2f9c9f0e51f4",
+  "gpu_accessed": false
+}

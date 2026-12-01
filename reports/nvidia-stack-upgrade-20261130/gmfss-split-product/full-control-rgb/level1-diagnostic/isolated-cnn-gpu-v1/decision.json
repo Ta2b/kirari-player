@@ -1,0 +1,65 @@
+{
+  "scope": "CNN TensorRT, pond\u00e9ration ORT fixe, entr\u00e9es communes",
+  "case": "mire-translation",
+  "fixture_sha256": "0a5088924dc4451c9fd027cf628b96a24b5982b703a1077400a9f7cf61872c5d",
+  "plan_sha256": "da6d19193704b3d71cb12b93ac5a46e5748ce723b4cdcccdbb31fb0b8ea7bb42",
+  "effective_inputs_byte_exact": true,
+  "logits_sha256": "8d7fa272fee8bde825c754776d179e4153cadf0927608778abb737203abbfd84",
+  "logits_error": {
+    "rmse": 3.1985255918935674e-06,
+    "max_abs": 5.53131103515625e-05,
+    "p99_abs": 1.52587890625e-05
+  },
+  "arm": {
+    "level1_metrics": {
+      "/Div_1_output_0": {
+        "nonfinite": 0,
+        "psnr_db": 151.19668438589545,
+        "max_abs": 0.00011444091796875,
+        "p99_abs": 1.52587890625e-05,
+        "peak": 156.92742919921875,
+        "channels": [
+          {
+            "psnr_db": 148.19149287313158,
+            "max_abs": 0.00011444091796875,
+            "p99_abs": 3.0517578125e-05,
+            "peak": 156.92742919921875
+          },
+          {
+            "psnr_db": 153.86695803478597,
+            "max_abs": 6.67572021484375e-06,
+            "p99_abs": 7.152557373046875e-07,
+            "peak": 10.347894668579102
+          }
+        ]
+      },
+      "/Div_2_output_0": {
+        "nonfinite": 0,
+        "psnr_db": 151.18964255788947,
+        "max_abs": 0.00012969970703125,
+        "p99_abs": 1.52587890625e-05,
+        "peak": 159.22897338867188,
+        "channels": [
+          {
+            "psnr_db": 148.18477675627696,
+            "max_abs": 0.00012969970703125,
+            "p99_abs": 3.0517578125e-05,
+            "peak": 159.22897338867188
+          },
+          {
+            "psnr_db": 151.06750749752402,
+            "max_abs": 6.496906280517578e-06,
+            "p99_abs": 9.5367431640625e-07,
+            "peak": 7.8517842292785645
+          }
+        ]
+      }
+    },
+    "mask_flips": [
+      0,
+      0
+    ],
+    "isolated_subset_eligible": true,
+    "exact_flows": false
+  }
+}

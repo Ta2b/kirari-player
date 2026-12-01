@@ -1,0 +1,25 @@
+{
+  "level": "s2",
+  "variant": "base",
+  "fixture": "013",
+  "exit": 0,
+  "completed": true,
+  "output_sha256": "0d7a6f1277224299daadf4120b5075758c98a6281f992a0d879e0cfadb541a4d",
+  "output_bytes": 12441600,
+  "cache_unchanged": true,
+  "times": {
+    "encode": {
+      "n": 32,
+      "p50_ms": 1.18326,
+      "p95_ms": 1.51482,
+      "total_ms": 39.2958
+    },
+    "window_reuse": {
+      "n": 32,
+      "p50_ms": 11.8076,
+      "p95_ms": 13.0687,
+      "total_ms": 380.088
+    }
+  },
+  "exact_duplicate_removed": true
+}

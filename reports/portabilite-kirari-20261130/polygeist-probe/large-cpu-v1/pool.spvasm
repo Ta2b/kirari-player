@@ -1,0 +1,129 @@
+; SPIR-V
+; Version: 1.3
+; Generator: LLVM MLIR SPIR-V Serializer; 24
+; Bound: 90
+; Schema: 0
+               OpCapability Shader
+               OpCapability Float16
+               OpCapability StorageBuffer16BitAccess
+               OpExtension "SPV_KHR_16bit_storage"
+               OpMemoryModel Logical GLSL450
+               OpEntryPoint GLCompute %pool "pool" %__builtin__WorkgroupId__ %__builtin__LocalInvocationId__
+               OpExecutionMode %pool LocalSize 16 16 1
+               OpName %__builtin__LocalInvocationId__ "__builtin__LocalInvocationId__"
+               OpName %__builtin__WorkgroupId__ "__builtin__WorkgroupId__"
+               OpName %pool_arg_0 "pool_arg_0"
+               OpName %pool_arg_1 "pool_arg_1"
+               OpName %pool "pool"
+               OpDecorate %__builtin__LocalInvocationId__ BuiltIn LocalInvocationId
+               OpDecorate %__builtin__WorkgroupId__ BuiltIn WorkgroupId
+               OpDecorate %_arr_half_uint_6220800 ArrayStride 2
+               OpMemberDecorate %_struct_7 0 Offset 0
+               OpDecorate %_struct_7 Block
+               OpDecorate %pool_arg_0 Binding 0
+               OpDecorate %pool_arg_0 DescriptorSet 0
+               OpDecorate %_arr_half_uint_1555200 ArrayStride 2
+               OpMemberDecorate %_struct_13 0 Offset 0
+               OpDecorate %_struct_13 Block
+               OpDecorate %pool_arg_1 Binding 1
+               OpDecorate %pool_arg_1 DescriptorSet 0
+       %uint = OpTypeInt 32 0
+     %v3uint = OpTypeVector %uint 3
+%_ptr_Input_v3uint = OpTypePointer Input %v3uint
+%__builtin__LocalInvocationId__ = OpVariable %_ptr_Input_v3uint Input
+%__builtin__WorkgroupId__ = OpVariable %_ptr_Input_v3uint Input
+       %half = OpTypeFloat 16
+%uint_6220800 = OpConstant %uint 6220800
+%_arr_half_uint_6220800 = OpTypeArray %half %uint_6220800
+  %_struct_7 = OpTypeStruct %_arr_half_uint_6220800
+%_ptr_StorageBuffer__struct_7 = OpTypePointer StorageBuffer %_struct_7
+ %pool_arg_0 = OpVariable %_ptr_StorageBuffer__struct_7 StorageBuffer
+%uint_1555200 = OpConstant %uint 1555200
+%_arr_half_uint_1555200 = OpTypeArray %half %uint_1555200
+ %_struct_13 = OpTypeStruct %_arr_half_uint_1555200
+%_ptr_StorageBuffer__struct_13 = OpTypePointer StorageBuffer %_struct_13
+ %pool_arg_1 = OpVariable %_ptr_StorageBuffer__struct_13 StorageBuffer
+       %void = OpTypeVoid
+         %17 = OpTypeFunction %void
+      %float = OpTypeFloat 32
+ %float_0_25 = OpConstant %float 0.25
+%uint_2073600 = OpConstant %uint 2073600
+%uint_518400 = OpConstant %uint 518400
+  %uint_1920 = OpConstant %uint 1920
+   %uint_960 = OpConstant %uint 960
+   %uint_540 = OpConstant %uint 540
+    %uint_16 = OpConstant %uint 16
+     %uint_3 = OpConstant %uint 3
+     %uint_2 = OpConstant %uint 2
+     %uint_1 = OpConstant %uint 1
+     %uint_0 = OpConstant %uint 0
+       %bool = OpTypeBool
+%_ptr_StorageBuffer_half = OpTypePointer StorageBuffer %half
+       %pool = OpFunction %void None %17
+         %20 = OpLabel
+         %33 = OpLoad %v3uint %__builtin__WorkgroupId__
+         %34 = OpCompositeExtract %uint %33 0
+         %35 = OpLoad %v3uint %__builtin__WorkgroupId__
+         %36 = OpCompositeExtract %uint %35 1
+         %37 = OpLoad %v3uint %__builtin__LocalInvocationId__
+         %38 = OpCompositeExtract %uint %37 0
+         %39 = OpLoad %v3uint %__builtin__LocalInvocationId__
+         %40 = OpCompositeExtract %uint %39 1
+         %41 = OpIMul %uint %34 %uint_16
+         %42 = OpIMul %uint %36 %uint_16
+         %43 = OpIAdd %uint %41 %38
+         %44 = OpIAdd %uint %42 %40
+         %46 = OpULessThan %bool %43 %uint_960
+         %47 = OpULessThan %bool %44 %uint_540
+         %48 = OpLogicalAnd %bool %46 %47
+               OpBranch %49
+         %49 = OpLabel
+               OpSelectionMerge %51 None
+               OpBranchConditional %48 %50 %51
+         %50 = OpLabel
+         %52 = OpIMul %uint %44 %uint_2
+         %53 = OpIMul %uint %43 %uint_2
+         %54 = OpIMul %uint %52 %uint_1920
+         %55 = OpIAdd %uint %54 %53
+         %56 = OpIMul %uint %44 %uint_960
+         %57 = OpIAdd %uint %56 %43
+               OpBranch %58
+         %58 = OpLabel
+         %61 = OpPhi %uint %89 %59 %uint_0 %50
+         %62 = OpSLessThan %bool %61 %uint_3
+               OpLoopMerge %60 %59 None
+               OpBranchConditional %62 %59 %60
+         %59 = OpLabel
+         %63 = OpIMul %uint %61 %uint_2073600
+         %64 = OpIAdd %uint %63 %55
+         %65 = OpIAdd %uint %64 %uint_1
+         %66 = OpIAdd %uint %64 %uint_1920
+         %67 = OpIAdd %uint %66 %uint_1
+         %69 = OpInBoundsAccessChain %_ptr_StorageBuffer_half %pool_arg_0 %uint_0 %64
+         %70 = OpLoad %half %69
+         %71 = OpInBoundsAccessChain %_ptr_StorageBuffer_half %pool_arg_0 %uint_0 %65
+         %72 = OpLoad %half %71
+         %73 = OpInBoundsAccessChain %_ptr_StorageBuffer_half %pool_arg_0 %uint_0 %66
+         %74 = OpLoad %half %73
+         %75 = OpInBoundsAccessChain %_ptr_StorageBuffer_half %pool_arg_0 %uint_0 %67
+         %76 = OpLoad %half %75
+         %77 = OpFConvert %float %70
+         %78 = OpFConvert %float %72
+         %79 = OpFConvert %float %74
+         %80 = OpFConvert %float %76
+         %81 = OpFAdd %float %77 %78
+         %82 = OpFAdd %float %81 %79
+         %83 = OpFAdd %float %82 %80
+         %84 = OpFMul %float %83 %float_0_25
+         %85 = OpFConvert %half %84
+         %86 = OpIMul %uint %61 %uint_518400
+         %87 = OpIAdd %uint %86 %57
+         %88 = OpInBoundsAccessChain %_ptr_StorageBuffer_half %pool_arg_1 %uint_0 %87
+               OpStore %88 %85
+         %89 = OpIAdd %uint %61 %uint_1
+               OpBranch %58
+         %60 = OpLabel
+               OpBranch %51
+         %51 = OpLabel
+               OpReturn
+               OpFunctionEnd

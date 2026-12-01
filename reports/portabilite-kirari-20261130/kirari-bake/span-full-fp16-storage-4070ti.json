@@ -1,0 +1,76 @@
+{
+  "shape": [
+    1,
+    3,
+    2160,
+    3840
+  ],
+  "reference_shape": [
+    1,
+    3,
+    2160,
+    3840
+  ],
+  "dtype": "float32",
+  "atol": 0.0001,
+  "rtol": 0.0001,
+  "finite": true,
+  "max_abs": 52.798728942871094,
+  "rmse": 0.34867082903009083,
+  "outside_tolerance": 24846664,
+  "elements": 24883200,
+  "oracle": {
+    "version": "1.30.0",
+    "backend": "CPUExecutionProvider",
+    "onnx_sha256": "ed20174861edfa331bece4f3aad263f7914303c2c11d787f602dcb6c32ead7a1",
+    "output": "output",
+    "output_sha256_raw_le": "b6feb6a92ad2759d110fbd32c63e4bdf34f79936622453a2e4d25a270df467bb"
+  },
+  "import_basis_sha256": "ed20174861edfa331bece4f3aad263f7914303c2c11d787f602dcb6c32ead7a1",
+  "original_f16_onnx_sha256": null,
+  "runtime": {
+    "device": "NVIDIA GeForce RTX 4070 Ti",
+    "vendor": 4318,
+    "device_id": 10114,
+    "driver_version": 2601664768,
+    "device_index": 0,
+    "layer_audit_non_input": 52,
+    "precision": "fp16-storage",
+    "cpu_fallback": false,
+    "fp16_packed": true,
+    "fp16_storage": true,
+    "fp16_arithmetic": false,
+    "device_input_bits": 16,
+    "device_output_bits": 16,
+    "device_input_elempack": 1,
+    "device_output_elempack": 1,
+    "explicit_h2d_count": 1,
+    "explicit_d2h_count": 1,
+    "logical_h2d_bytes": 12441600,
+    "logical_d2h_bytes": 49766400,
+    "host_input_fp16_bytes": 12441600,
+    "host_output_fp32_bytes": 99532800,
+    "warmups": 1,
+    "service_ms_host_excluding_explicit_io": [],
+    "backend": "NCNN Vulkan device-only (dispatch audit)",
+    "version": "20261020 C++",
+    "runner_sha256": "1f8bf7e39731e3e7eea587ed9a5f8262909fb91100875db5541cf2b407809c4f",
+    "model_sha256": "c22bad7397b75a0cd6f21f90262fd9536d6063c2938983e6764f53f244906bb5",
+    "weights_sha256": "c9b9f889299d49b23c3ff99ef830b51754e17011a8bec1bf7881d9105281c8ea"
+  },
+  "input": {
+    "shape": [
+      1,
+      3,
+      1080,
+      1920
+    ],
+    "dtype": "float16",
+    "sha256_raw_le": "18386c73733eb4353b44a21f8825565d3ca2fd57ea4821c4228acb08bc788f78",
+    "fixture": null,
+    "seed": 20261130
+  },
+  "diagnostic_fp32_tolerance_pass": false,
+  "quality_status": "UNQUALIFIED_FP16_NO_QUALITY_THRESHOLD",
+  "functional_output_finite_and_shaped": true
+}

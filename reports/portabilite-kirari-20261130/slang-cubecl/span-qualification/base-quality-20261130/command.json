@@ -1,0 +1,11 @@
+[
+  "/dev/shm/kirari-span-mix-v3/mix-vkgraph",
+  "--authorized-owner",
+  "/dev/shm/kirari-rc11-published.mxqODU/profile-portable-witness-v1/cache/kirari/engines/vulkan/2x_AnimeJaNai_HD_V3.1_Balanced_SPANF3_b8f64_unshuffle_fp16-b29b2451673ccf33.ajpvk",
+  "base",
+  "/dev/shm/kirari-span-mix-v3/base/cache",
+  "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/lot0-span-release-abba/input.f16",
+  "/dev/shm/kirari-span-mix-v3/base/quality.f16",
+  "strict-v1",
+  "0"
+]

@@ -1,0 +1,14 @@
+[
+  "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/trt-11.5-candidat/oss-build/trtexec",
+  "--onnx=/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/nvidia-stack-upgrade-20261130/gmfss-split-product/full-control-rgb/level1-diagnostic/prefix-chain-private/prepared/prefix.onnx",
+  "--builderOptimizationLevel=5",
+  "--tilingOptimizationLevel=3",
+  "--inputIOFormats=chw",
+  "--outputIOFormats=chw",
+  "--profilingVerbosity=detailed",
+  "--saveEngine=/tmp/kirari-gmflow-prefix-xthd4e6p/prefix-build/model.plan",
+  "--exportLayerInfo=/tmp/kirari-gmflow-prefix-xthd4e6p/prefix-build/build.layers.json",
+  "--timingCacheFile=/tmp/kirari-gmflow-prefix-xthd4e6p/prefix-build/timing.cache",
+  "--noTF32",
+  "--skipInference"
+]

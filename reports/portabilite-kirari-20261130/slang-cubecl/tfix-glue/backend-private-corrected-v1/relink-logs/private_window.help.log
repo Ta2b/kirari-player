@@ -1,0 +1,2 @@
+/dev/shm/kirari-tfix-vk-corrected.zt1jgc0b/private_window --help
+private_window run CACHE RGB7.f16 OUTPUT.f16 ENCODER_MANIFEST SHA WINDOW_MANIFEST SHA

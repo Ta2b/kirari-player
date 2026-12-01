@@ -1,0 +1,34 @@
+{
+  "oracle_sha256": "9792ec509781329280af30ffe816d0a04fe82db88269c2de6ac52dfd29f6153c",
+  "baseline_sha256": "cb73185d5d08ca0b97bfab5749d0f012bbcd3b4a7d39b7aad249484246369fb6",
+  "candidate_sha256": "cb73185d5d08ca0b97bfab5749d0f012bbcd3b4a7d39b7aad249484246369fb6",
+  "bounds": {
+    "max_db_loss_per_channel": 0.25,
+    "error_ratio": 1.1,
+    "minimum_psnr_db": 73.0
+  },
+  "baseline": {
+    "psnr_db": [
+      69.7045104608717,
+      71.89993344795458,
+      69.53840647119793
+    ],
+    "max_abs": 0.003895878791809082,
+    "p99_abs": 0.0006896555423736572,
+    "min": 0.0740966796875,
+    "max": 0.9658203125
+  },
+  "candidate": {
+    "psnr_db": [
+      69.7045104608717,
+      71.89993344795458,
+      69.53840647119793
+    ],
+    "max_abs": 0.003895878791809082,
+    "p99_abs": 0.0006896555423736572,
+    "min": 0.0740966796875,
+    "max": 0.9658203125
+  },
+  "different_fp16_words": 0,
+  "valid": false
+}

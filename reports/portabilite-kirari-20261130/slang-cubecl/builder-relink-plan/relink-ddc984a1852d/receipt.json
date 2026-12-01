@@ -1,0 +1,14 @@
+{
+  "patch": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/nvidia-stack-upgrade-20261130/builder-receipts-hardening/rc11-builder-receipts-hardening.patch",
+  "patch_sha256": "ddc984a1852df7581510d1002ac602b1e634ac949f598f7f1854a5cc72c8ca45",
+  "scratch": "/dev/shm/kirari-raw-vendor.oc0doc1m",
+  "stage": "/dev/shm/kirari-raw-vendor.oc0doc1m/stage",
+  "gpu": false,
+  "compiled": [],
+  "archives": [],
+  "links": [],
+  "status": "failed",
+  "scratch_bytes": 53676,
+  "plan_sha256": "7d7c3168f54763a2ca7015f2859b9ae7081eb26b87be4dbda34252d4f881e6ae",
+  "exception": "[Errno 122] Disk quota exceeded: '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/rc115-stack-only-candidate/src/gpu/vulkan/backend/net_weights.cpp' -> '/dev/shm/kirari-raw-vendor.oc0doc1m/source/src/gpu/vulkan/backend/net_weights.cpp'"
+}

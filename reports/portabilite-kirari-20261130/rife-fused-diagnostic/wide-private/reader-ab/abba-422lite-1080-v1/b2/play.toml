@@ -1,0 +1,27 @@
+[image]
+upscale = false
+restore_lines = false
+span_precision = "balanced"
+temporal_fix = "off"
+temporal_fix_full = false
+
+[interpolation]
+factor = 2
+engine = "rife"
+model = "rife_v4.22_lite"
+rife_fused = true
+cubic_warp = false
+motion_precision = "balanced"
+span_order = "after"
+auto = false
+smooth_motion = false
+
+[grade]
+enabled = false
+
+[engines]
+fast_precision = false
+install_dir = "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/rife-wide-reader-ab-v1/422lite-1080/mixed/settings-b2/moteurs"
+
+[updates]
+mode = "never"

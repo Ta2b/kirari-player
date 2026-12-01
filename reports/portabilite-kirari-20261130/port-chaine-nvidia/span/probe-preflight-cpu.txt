@@ -1,0 +1,16 @@
+Prévol CPU : Nhwc16 C64, 67×9, 10532 octets SPIR-V
+Prévol CPU : Nhwc16 C64, 67×9, 8488 octets SPIR-V
+Prévol CPU : Nhwc16 C64, 1×1, 10532 octets SPIR-V
+Prévol CPU : Nhwc16 C64, 1×1, 8488 octets SPIR-V
+Prévol CPU : Nhwc16 C64, 32×4, 10532 octets SPIR-V
+Prévol CPU : Nhwc16 C64, 32×4, 8488 octets SPIR-V
+Prévol CPU : Nhwc16 C64, 67×9, 10532 octets SPIR-V
+Prévol CPU : Nhwc16 C64, 67×9, 8488 octets SPIR-V
+Prévol CPU : Nhwc16 C48, 67×9, 10564 octets SPIR-V
+Prévol CPU : Nhwc16 C48, 67×9, 8520 octets SPIR-V
+Prévol CPU : Nhwc16 C48, 1×1, 10564 octets SPIR-V
+Prévol CPU : Nhwc16 C48, 1×1, 8520 octets SPIR-V
+Prévol CPU : Nhwc16 C48, 32×4, 10564 octets SPIR-V
+Prévol CPU : Nhwc16 C48, 32×4, 8520 octets SPIR-V
+Prévol CPU : Nhwc16 C48, 67×9, 10564 octets SPIR-V
+Prévol CPU : Nhwc16 C48, 67×9, 8520 octets SPIR-V

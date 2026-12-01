@@ -1,0 +1,299 @@
+{
+  "patch": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/nvidia-stack-upgrade-20261130/builder-receipts-hardening/rc11-builder-receipts-hardening.patch",
+  "patch_sha256": "ddc984a1852df7581510d1002ac602b1e634ac949f598f7f1854a5cc72c8ca45",
+  "scratch": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/slang-cubecl/builder-relink-plan/relink-ddc984a1852d-attempt3/artifacts",
+  "stage": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/slang-cubecl/builder-relink-plan/relink-ddc984a1852d-attempt3/artifacts/stage",
+  "gpu": false,
+  "compiled": [
+    {
+      "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/slang-cubecl/builder-relink-plan/relink-ddc984a1852d-attempt3/artifacts/objects/src/app/CMakeFiles/kirari_app.dir/play/player_engines.cpp.o",
+      "sha256": "7b98ee3f307913250fc0f85667465374ec92599f09c55a7adfaec24adabb766e",
+      "bytes": 635552,
+      "source": "src/app/play/player_engines.cpp",
+      "source_sha256": "7d2d6dd28bfd6de8b3eff728e15cb918f30c15d219ea119eedc6d156afcb2178",
+      "dep_sha256": "a89dfed8b385affd3ad521b2643d3c037605a8ea65ebe52bac0c7ad612b52c46",
+      "log": "src__app__CMakeFiles__kirari_app.dir__play__player_engines.cpp.o.compile.log"
+    },
+    {
+      "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/slang-cubecl/builder-relink-plan/relink-ddc984a1852d-attempt3/artifacts/objects/src/gpu/cuda/backend/CMakeFiles/kirari_backend_tensorrt.dir/tensorrt_gmfss_fused.cpp.o",
+      "sha256": "1eeafaabdd62b942efaacc3f96167740381a4dae2bc473e12fbef9c42baef4ed",
+      "bytes": 318104,
+      "source": "src/gpu/cuda/backend/tensorrt_gmfss_fused.cpp",
+      "source_sha256": "ce11097e42d0cb54219a6adf4e5c3e5ebdd57db6de77e9a3ce8c38d0661316b0",
+      "dep_sha256": "933d4b6eaf16d7d9a88ddd1322cdaf65b7b7e0829d76affba5331e392288e3d6",
+      "log": "src__gpu__cuda__backend__CMakeFiles__kirari_backend_tensorrt.dir__tensorrt_gmfss_fused.cpp.o.compile.log"
+    },
+    {
+      "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/slang-cubecl/builder-relink-plan/relink-ddc984a1852d-attempt3/artifacts/objects/src/prepare/CMakeFiles/kirari_prepare.dir/builder.cpp.o",
+      "sha256": "e8e38d42afe2fdc32abcc83e22932c3457967fdc85abc89e936b56158fc220ab",
+      "bytes": 422392,
+      "source": "src/prepare/builder.cpp",
+      "source_sha256": "0e632c883b24abbd4356db21ba3f616d0656258caa9ed1cd1221302eb6dab985",
+      "dep_sha256": "a71af8fcbd4f08985af7eb40c6b09c54cde2c77f702277811e812edf80d64313",
+      "log": "src__prepare__CMakeFiles__kirari_prepare.dir__builder.cpp.o.compile.log"
+    },
+    {
+      "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/slang-cubecl/builder-relink-plan/relink-ddc984a1852d-attempt3/artifacts/objects/src/prepare/CMakeFiles/kirari_prepare.dir/cache.cpp.o",
+      "sha256": "8896c5f7ffa2364e428d51f29c012072e562cd17957e366e073a138e7585e6e9",
+      "bytes": 250432,
+      "source": "src/prepare/cache.cpp",
+      "source_sha256": "8fa362e8b5a5311499015fd5a908a8f1fd9bab926a7b3ca6ab5cb5ffb2bf90d7",
+      "dep_sha256": "ecec4e1304b8f99345d02cefd3a21e50b34288022db0136524beea5e528fc544",
+      "log": "src__prepare__CMakeFiles__kirari_prepare.dir__cache.cpp.o.compile.log"
+    },
+    {
+      "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/slang-cubecl/builder-relink-plan/relink-ddc984a1852d-attempt3/artifacts/objects/src/prepare/CMakeFiles/kirari_prepare.dir/cache_purge.cpp.o",
+      "sha256": "9c2e8412efb276ff801fb864faba0253179e7354931e15f72148dadca5737e92",
+      "bytes": 55464,
+      "source": "src/prepare/cache_purge.cpp",
+      "source_sha256": "5d16da51217864260c60b29b7c3cafc9a4f08fb2590d28b94f89b68600a68964",
+      "dep_sha256": "07e6b70505003867d5524252473d2512edbe0aeabaff6ab75531c14991083694",
+      "log": "src__prepare__CMakeFiles__kirari_prepare.dir__cache_purge.cpp.o.compile.log"
+    },
+    {
+      "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/slang-cubecl/builder-relink-plan/relink-ddc984a1852d-attempt3/artifacts/objects/tests/unit/prepare/CMakeFiles/kirari_prepare_helper.dir/helper.cpp.o",
+      "sha256": "f8619e2572656bbf7202441e9cafb4f77ca8c87e023397f3db3e17cca73a67c0",
+      "bytes": 77624,
+      "source": "tests/unit/prepare/helper.cpp",
+      "source_sha256": "079abe545b052d5482b7b10489f9c6aea31aa248f024a82dd577c7491bbba108",
+      "dep_sha256": "18a77e51c26d2ad62d277a2f274a20bc8492c7193ab5a20cce158a68f606825a",
+      "log": "tests__unit__prepare__CMakeFiles__kirari_prepare_helper.dir__helper.cpp.o.compile.log"
+    },
+    {
+      "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/slang-cubecl/builder-relink-plan/relink-ddc984a1852d-attempt3/artifacts/objects/tests/unit/prepare/CMakeFiles/kirari_prepare_tests.dir/builder_certified_test.cpp.o",
+      "sha256": "4ba4daf630a5f8b026b3db188591c9eefd9ce2c7a212df1cddf5bcfa1807c11a",
+      "bytes": 230264,
+      "source": "tests/unit/prepare/builder_certified_test.cpp",
+      "source_sha256": "cd638586228a6b013f43e478214df6f1dd478218ae9f97f4d1468d5232892fa2",
+      "dep_sha256": "8e647d107f2ba065f8dbef98dce473d9221653361dc3016daced206c265277cc",
+      "log": "tests__unit__prepare__CMakeFiles__kirari_prepare_tests.dir__builder_certified_test.cpp.o.compile.log"
+    },
+    {
+      "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/slang-cubecl/builder-relink-plan/relink-ddc984a1852d-attempt3/artifacts/objects/tests/unit/prepare/CMakeFiles/kirari_prepare_tests.dir/builder_test.cpp.o",
+      "sha256": "ea5a58800dd64f16222cc37207c261c31f3416e5909060a4d52ffef36b4331dd",
+      "bytes": 660480,
+      "source": "tests/unit/prepare/builder_test.cpp",
+      "source_sha256": "e92880c1bdc35042bfcd69caa0484b43f172d714ab23871588fc6344af27719a",
+      "dep_sha256": "4adfa92655b4027743357b1c57d6a817f7aaa0814da30ecd6f8f49087af7fabb",
+      "log": "tests__unit__prepare__CMakeFiles__kirari_prepare_tests.dir__builder_test.cpp.o.compile.log"
+    },
+    {
+      "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/slang-cubecl/builder-relink-plan/relink-ddc984a1852d-attempt3/artifacts/objects/tests/unit/prepare/CMakeFiles/kirari_prepare_tests.dir/builder_vendor_test.cpp.o",
+      "sha256": "408af205a7841c3558f449bcb7185bb641faae323254954185f5eeb539cd37f6",
+      "bytes": 407808,
+      "source": "tests/unit/prepare/builder_vendor_test.cpp",
+      "source_sha256": "a729606391a42153161874c87d3f86165faa60ffcea822e5c221c3829a918fc5",
+      "dep_sha256": "39b7dae347cab64ef2c070d57e1f15bdd49e4a40f547042cea566eb07633dac3",
+      "log": "tests__unit__prepare__CMakeFiles__kirari_prepare_tests.dir__builder_vendor_test.cpp.o.compile.log"
+    },
+    {
+      "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/slang-cubecl/builder-relink-plan/relink-ddc984a1852d-attempt3/artifacts/objects/tests/unit/prepare/CMakeFiles/kirari_prepare_tests.dir/cache_purge_test.cpp.o",
+      "sha256": "48ea72e0c33c1c183cddd4a844aa5b97a9d1761f72a2312fbc855e612b199207",
+      "bytes": 123392,
+      "source": "tests/unit/prepare/cache_purge_test.cpp",
+      "source_sha256": "98fc0128ffff2ca0a4662eded59d6a504bee021e004ff6771f7b753fd0efd156",
+      "dep_sha256": "2a3f1c656e05de89a2e9e666571003eeb12977cabf03d9fcc45d11741193405b",
+      "log": "tests__unit__prepare__CMakeFiles__kirari_prepare_tests.dir__cache_purge_test.cpp.o.compile.log"
+    },
+    {
+      "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/slang-cubecl/builder-relink-plan/relink-ddc984a1852d-attempt3/artifacts/objects/tests/unit/prepare/CMakeFiles/kirari_prepare_tests.dir/cache_test.cpp.o",
+      "sha256": "d621877c08e4da57f4a75e82f707c3748348e45348fd6a16cc177b0775b45693",
+      "bytes": 297896,
+      "source": "tests/unit/prepare/cache_test.cpp",
+      "source_sha256": "b535be3dd164bd73b39cce03fc220e0627fbe7aef4f8c3bf2ccb07851fe58eba",
+      "dep_sha256": "7eaaf19cede3a1c302c15e196c0ee8cf6d0e4a8346a7433ec11afb7839093187",
+      "log": "tests__unit__prepare__CMakeFiles__kirari_prepare_tests.dir__cache_test.cpp.o.compile.log"
+    },
+    {
+      "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/slang-cubecl/builder-relink-plan/relink-ddc984a1852d-attempt3/artifacts/objects/tests/unit/prepare/CMakeFiles/kirari_prepare_tests.dir/drba4k_prewarm_test.cpp.o",
+      "sha256": "2997029a6906d08fa8afe90070f2f31a4457980642cc711661d3f3d817064315",
+      "bytes": 528256,
+      "source": "tests/unit/prepare/drba4k_prewarm_test.cpp",
+      "source_sha256": "b4482a60ccbdef93c0b636fda7fe0cd2658f28d64806b074ed7f178b8a04964f",
+      "dep_sha256": "af694ae94b44091dd329c7281365b4dcfa01a5c5866a454b64461c34c9efe003",
+      "log": "tests__unit__prepare__CMakeFiles__kirari_prepare_tests.dir__drba4k_prewarm_test.cpp.o.compile.log"
+    },
+    {
+      "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/slang-cubecl/builder-relink-plan/relink-ddc984a1852d-attempt3/artifacts/objects/tests/unit/prepare/CMakeFiles/kirari_prepare_tests.dir/engine_cache_test.cpp.o",
+      "sha256": "15bca2614c5af0b1d46a39b751129be4163c8359bd967afc015e7ce582b97b47",
+      "bytes": 435088,
+      "source": "tests/unit/prepare/engine_cache_test.cpp",
+      "source_sha256": "07f191fce1dc0042538cc1be54b82b680a1d0cf0aabcafe97652350c17e72bc3",
+      "dep_sha256": "0aa4ab6e70521bc48a31ca04066710c2b841d8831595dc4753d37995d23afa7e",
+      "log": "tests__unit__prepare__CMakeFiles__kirari_prepare_tests.dir__engine_cache_test.cpp.o.compile.log"
+    },
+    {
+      "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/slang-cubecl/builder-relink-plan/relink-ddc984a1852d-attempt3/artifacts/objects/tests/unit/prepare/CMakeFiles/kirari_prepare_tests.dir/identity_test.cpp.o",
+      "sha256": "c46cdb6ac54d5528d243d145004bb58b8cd3dba82cbced544f54ca6c13e1bdb8",
+      "bytes": 179896,
+      "source": "tests/unit/prepare/identity_test.cpp",
+      "source_sha256": "1feaae2bd47632430f79fa60d313214203d33dd7a7a8e46ac2321b47b8c2ece0",
+      "dep_sha256": "d2881f5ba257b72e9741e5a128473be2811a38714ee3c33019868456e6528817",
+      "log": "tests__unit__prepare__CMakeFiles__kirari_prepare_tests.dir__identity_test.cpp.o.compile.log"
+    },
+    {
+      "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/slang-cubecl/builder-relink-plan/relink-ddc984a1852d-attempt3/artifacts/objects/tests/unit/prepare/CMakeFiles/kirari_prepare_tests.dir/onnx_permute_test.cpp.o",
+      "sha256": "09a32e53e857df91a27bfd97c3265237682fe3761de416f7d9b41ef6b745530e",
+      "bytes": 53688,
+      "source": "tests/unit/prepare/onnx_permute_test.cpp",
+      "source_sha256": "fd4cfc583312264af7f0d42bb8102e905eed1b51e2fb332460b50397dad08123",
+      "dep_sha256": "ea0b66816e2432e8a967a28254308b9bf6b5f0a8251d47703ac7ff2fcc9b4e0f",
+      "log": "tests__unit__prepare__CMakeFiles__kirari_prepare_tests.dir__onnx_permute_test.cpp.o.compile.log"
+    },
+    {
+      "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/slang-cubecl/builder-relink-plan/relink-ddc984a1852d-attempt3/artifacts/objects/tests/unit/prepare/CMakeFiles/kirari_prepare_tests.dir/onnx_scan_test.cpp.o",
+      "sha256": "b366ee935a2de9832a8f404aaa7f525ba508beb587f3938b2ead1ea5ae2473da",
+      "bytes": 157528,
+      "source": "tests/unit/prepare/onnx_scan_test.cpp",
+      "source_sha256": "5159eb7aca70970e3d122f4d32a56c5b3db5ba232ecb998677c38c6230184116",
+      "dep_sha256": "e5f8542d32deb80a581e5b6a016e4b0b284a620ae171f1ac7f2c2abb5d6b6469",
+      "log": "tests__unit__prepare__CMakeFiles__kirari_prepare_tests.dir__onnx_scan_test.cpp.o.compile.log"
+    },
+    {
+      "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/slang-cubecl/builder-relink-plan/relink-ddc984a1852d-attempt3/artifacts/objects/tests/unit/prepare/CMakeFiles/kirari_prepare_tests.dir/prebuilt_test.cpp.o",
+      "sha256": "d2d8f2595a963bfc43a400846736b9303408f2347c780025d6abfe40e1ca6b96",
+      "bytes": 334504,
+      "source": "tests/unit/prepare/prebuilt_test.cpp",
+      "source_sha256": "4b7027e2377e6acf1158e72cbae22c7b84ba0db751015916fbbddfbf7231d3f2",
+      "dep_sha256": "50bfa00625895698db5941c47067f5b4150e958e189ce646d1f6cc06e5759042",
+      "log": "tests__unit__prepare__CMakeFiles__kirari_prepare_tests.dir__prebuilt_test.cpp.o.compile.log"
+    },
+    {
+      "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/slang-cubecl/builder-relink-plan/relink-ddc984a1852d-attempt3/artifacts/objects/tests/unit/prepare/CMakeFiles/kirari_prepare_tests.dir/process_test.cpp.o",
+      "sha256": "a05955e835c278c11a5e4d80c08366f20cc90e715997295141ed49477acc36f6",
+      "bytes": 219128,
+      "source": "tests/unit/prepare/process_test.cpp",
+      "source_sha256": "9e7ce8b8d3a1abe29779efdb9f18cd495e71eb0442c1fbfac3539af62db1964a",
+      "dep_sha256": "ef0f883fa04f4c4f9602359fa78fd080469b61d5f944e84c1d1da9639d34dedf",
+      "log": "tests__unit__prepare__CMakeFiles__kirari_prepare_tests.dir__process_test.cpp.o.compile.log"
+    },
+    {
+      "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/slang-cubecl/builder-relink-plan/relink-ddc984a1852d-attempt3/artifacts/objects/tests/unit/prepare/CMakeFiles/kirari_prepare_tests.dir/trtexec_command_test.cpp.o",
+      "sha256": "45335634b31c2c0a4bfa53f2b4815e72b811ac8f45d31393b92938a92f1c71e1",
+      "bytes": 244664,
+      "source": "tests/unit/prepare/trtexec_command_test.cpp",
+      "source_sha256": "df62e9b49b84c189f8b397b0d56ba72968970c3e0cb5f287b2055701090957a0",
+      "dep_sha256": "d267f19877655a22aeb7282d6acc9c11912274c4e34cb41fd2383bbfa03acadc",
+      "log": "tests__unit__prepare__CMakeFiles__kirari_prepare_tests.dir__trtexec_command_test.cpp.o.compile.log"
+    },
+    {
+      "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/slang-cubecl/builder-relink-plan/relink-ddc984a1852d-attempt3/artifacts/objects/tests/unit/prepare/CMakeFiles/kirari_prepare_tests.dir/utf8_test.cpp.o",
+      "sha256": "dbb8117086f8ed732082470ecfe0ef943d886c4e83ec794224bfbfa0e7817098",
+      "bytes": 95760,
+      "source": "tests/unit/prepare/utf8_test.cpp",
+      "source_sha256": "f7b8af12edb6bf40b86e5c54e94f116e09b6900b0e017a83e93dadb8a30c2703",
+      "dep_sha256": "aa7d3352c0a77f453dd2b45091012ba78e984bd0ea9a52ee64083e4b1f835c20",
+      "log": "tests__unit__prepare__CMakeFiles__kirari_prepare_tests.dir__utf8_test.cpp.o.compile.log"
+    }
+  ],
+  "archives": [
+    {
+      "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/slang-cubecl/builder-relink-plan/relink-ddc984a1852d-attempt3/artifacts/archives/src/app/libkirari_app.a",
+      "sha256": "cdbf793c8070fb7e1c3cd39ef8f5abe2c936458e38f076f82044a6913433f1c6",
+      "bytes": 54331790
+    },
+    {
+      "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/slang-cubecl/builder-relink-plan/relink-ddc984a1852d-attempt3/artifacts/archives/src/prepare/libkirari_prepare.a",
+      "sha256": "3784ee06b23bd2fb8a225875ecee2e84777f410590a22797495eb27868b941d9",
+      "bytes": 8500342
+    }
+  ],
+  "links": [
+    {
+      "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/slang-cubecl/builder-relink-plan/relink-ddc984a1852d-attempt3/artifacts/linked/src/app/kirari",
+      "sha256": "4b981eac0709d05a79d2f930172a98f99093e7ab161cd25374c6a838c1f7069b",
+      "bytes": 15626704
+    },
+    {
+      "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/slang-cubecl/builder-relink-plan/relink-ddc984a1852d-attempt3/artifacts/linked/src/gpu/cuda/backend/kirari_backend_tensorrt.so",
+      "sha256": "98586a598e93a4e77e3a20e29da437797cac7cf7e43e9642b4c561bd8362d383",
+      "bytes": 65315840
+    },
+    {
+      "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/slang-cubecl/builder-relink-plan/relink-ddc984a1852d-attempt3/artifacts/linked/src/gpu/vulkan/backend/kirari_backend_vulkan.so",
+      "sha256": "47829cb4b2f991ae95f63b2d4daa238ca777bf4cbe7c855d2e9896c5da71336a",
+      "bytes": 5397696
+    },
+    {
+      "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/slang-cubecl/builder-relink-plan/relink-ddc984a1852d-attempt3/artifacts/linked/src/gpu/vulkan/backend/kirari_onnx_info",
+      "sha256": "bc57f72d9cfd73633cdc53df7769149460d5b85b438ff597647f529942bcfeab",
+      "bytes": 3559072
+    },
+    {
+      "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/slang-cubecl/builder-relink-plan/relink-ddc984a1852d-attempt3/artifacts/linked/tests/unit/prepare/kirari_prepare_helper",
+      "sha256": "7f5b999306cce4898311c9f30cb90aed4469890ea2f8b683d04198c3aad94915",
+      "bytes": 350136
+    },
+    {
+      "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/slang-cubecl/builder-relink-plan/relink-ddc984a1852d-attempt3/artifacts/linked/tests/unit/prepare/kirari_prepare_tests",
+      "sha256": "b41e2622de3b39ab229a3cf36a346da109fddb444e9364ec914ea0f0e4426513",
+      "bytes": 6163032
+    }
+  ],
+  "status": "pass",
+  "disk_scratch": true,
+  "scratch_bytes": 165113701,
+  "plan_sha256": "7d7c3168f54763a2ca7015f2859b9ae7081eb26b87be4dbda34252d4f881e6ae",
+  "patch_files": [
+    {
+      "source": "src/prepare/builder.cpp",
+      "sha256": "0e632c883b24abbd4356db21ba3f616d0656258caa9ed1cd1221302eb6dab985"
+    },
+    {
+      "source": "src/prepare/cache.cpp",
+      "sha256": "8fa362e8b5a5311499015fd5a908a8f1fd9bab926a7b3ca6ab5cb5ffb2bf90d7"
+    },
+    {
+      "source": "src/prepare/cache.h",
+      "sha256": "011a7890a7eb715d87e8c81fa79ced62fc13e3c94a40c84bcca35c2ab2a284ca"
+    },
+    {
+      "source": "src/prepare/inspector_report.h",
+      "sha256": "7be195d5cbf57f2e5bdf8bc8c4178df429b68ebd34d522f9fc35d0a3ec7f76cf"
+    },
+    {
+      "source": "tests/unit/prepare/builder_vendor_test.cpp",
+      "sha256": "a729606391a42153161874c87d3f86165faa60ffcea822e5c221c3829a918fc5"
+    },
+    {
+      "source": "tests/unit/prepare/helper.cpp",
+      "sha256": "079abe545b052d5482b7b10489f9c6aea31aa248f024a82dd577c7491bbba108"
+    }
+  ],
+  "stock_gmfss_source_sha256": "ce11097e42d0cb54219a6adf4e5c3e5ebdd57db6de77e9a3ce8c38d0661316b0",
+  "vendor": {
+    "trtexec": "af9ed937b357eef04f7ce050f2a89cb8689ff407dc820ccb8653c5192b8ebb85",
+    "libnvinfer.so.11": "cb9bfff609c289d349c4782dedd16d38f4bb5417c444c62acba45ba80fb99268",
+    "libnvinfer_builder_resource_ptx.so.11.5.0": "3b34e62ac3d2b19f5fa1ee2c392d30d255e543ea4ab53d93ad5ce201c0efd273",
+    "libnvinfer_builder_resource_sm89.so.11.5.0": "d63722411e0af2a08b56798e32a755dc147a800064588ab374094d5c74dcc2e6",
+    "libnvonnxparser.so.11": "3679441efa20ff6bc5b0ddfaea03e917a52a54fd20404f9bebc72e65e27ca2b4",
+    "libnvrtc-builtins.so.13.5": "6cecb2fd3e562bab1cb1c6e192f8f828157683c8febb22a00e178f9faf4e7f6a",
+    "libnvrtc.so.13": "98a317ff5d2176dee5a04235c6663f8d553d5ed95b3104cbf7fb198cbf76a10d",
+    "libnvinfer_plugin.so.11": "0a4c2b91a501ec3254a9f1d5904719e800ce1b0c3fa0435a2d5a17567cd9d9a9"
+  },
+  "boundary": {
+    "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/cert-exact-stage/stage/kirari_backend_tensorrt.so": {
+      "abi": 66,
+      "layout": "b7be1118b57903de"
+    },
+    "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/slang-cubecl/builder-relink-plan/relink-ddc984a1852d-attempt3/artifacts/stage/kirari_backend_tensorrt.so": {
+      "abi": 66,
+      "layout": "b7be1118b57903de"
+    },
+    "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/cert-exact-stage/stage/kirari_backend_vulkan.so": {
+      "abi": 66,
+      "layout": "b7be1118b57903de"
+    },
+    "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/slang-cubecl/builder-relink-plan/relink-ddc984a1852d-attempt3/artifacts/stage/kirari_backend_vulkan.so": {
+      "abi": 66,
+      "layout": "b7be1118b57903de"
+    }
+  },
+  "version": "kirari 0.13.0",
+  "prepare_tests": [
+    "[2026-11-30 09:55:08.262] [prepare] [warning] modele 1920x1080 : construction annul\u00e9e de aji-v3-31d635fd002ee40f6da89d388c47841b35a964edb189ef3e10c1fa9a3119311c.engine (Cancelled)",
+    "===============================================================================",
+    "All tests passed (5392 assertions in 232 test cases)",
+    ""
+  ]
+}

@@ -1,0 +1,220 @@
+{
+  "scope": "exp\u00e9rience distincte autoris\u00e9e: toutes F/P/O Half, mod\u00e8le stock fixed GEMV; pas de relaxed ORT replay",
+  "status": "completed",
+  "case": "real-ab",
+  "gpu": false,
+  "combos": {
+    "stock-both": {
+      "flow_metrics": {
+        "/Div_1_output_0": {
+          "nonfinite": 0,
+          "psnr_db": 24.130931359012344,
+          "max_abs": 0.36108758114278316,
+          "p99_abs": 0.19557019226369463,
+          "peak": 1.0,
+          "channels": [
+            {
+              "psnr_db": 22.596784706482133,
+              "max_abs": 0.36108758114278316,
+              "p99_abs": 0.21894471647217897,
+              "peak": 1.0
+            },
+            {
+              "psnr_db": 26.524350800115872,
+              "max_abs": 0.24143762979656458,
+              "p99_abs": 0.13375823198817682,
+              "peak": 1.0
+            }
+          ]
+        },
+        "/Div_2_output_0": {
+          "nonfinite": 0,
+          "psnr_db": 24.044269224207213,
+          "max_abs": 0.3124566227197647,
+          "p99_abs": 0.2011972164455802,
+          "peak": 1.0,
+          "channels": [
+            {
+              "psnr_db": 22.27220050087896,
+              "max_abs": 0.3124566227197647,
+              "p99_abs": 0.22564824978937412,
+              "peak": 1.0
+            },
+            {
+              "psnr_db": 27.088210563612897,
+              "max_abs": 0.19571811199421063,
+              "p99_abs": 0.11950468701310497,
+              "peak": 1.0
+            }
+          ]
+        }
+      },
+      "mask_flips": [
+        4163,
+        4171
+      ],
+      "preflow_max_abs_to_oracle_half": 0.05570793151855469,
+      "flow_and_mask_subset_admitted": false
+    },
+    "oracle-half-both": {
+      "flow_metrics": {
+        "/Div_1_output_0": {
+          "nonfinite": 0,
+          "psnr_db": 93.57090617510136,
+          "max_abs": 0.0003580581396818161,
+          "p99_abs": 7.879177574068321e-05,
+          "peak": 1.0,
+          "channels": [
+            {
+              "psnr_db": 94.09842974493068,
+              "max_abs": 0.0002944823354482651,
+              "p99_abs": 7.157904095947745e-05,
+              "peak": 1.0
+            },
+            {
+              "psnr_db": 93.1005748906724,
+              "max_abs": 0.0003580581396818161,
+              "p99_abs": 8.554219268262395e-05,
+              "peak": 1.0
+            }
+          ]
+        },
+        "/Div_2_output_0": {
+          "nonfinite": 0,
+          "psnr_db": 92.36129684525224,
+          "max_abs": 0.00037879589945077896,
+          "p99_abs": 9.30142030119898e-05,
+          "peak": 1.0,
+          "channels": [
+            {
+              "psnr_db": 91.97101089654348,
+              "max_abs": 0.00037879589945077896,
+              "p99_abs": 9.376158937811894e-05,
+              "peak": 1.0
+            },
+            {
+              "psnr_db": 92.79015099295329,
+              "max_abs": 0.0003194063901901245,
+              "p99_abs": 9.251630981452765e-05,
+              "peak": 1.0
+            }
+          ]
+        }
+      },
+      "mask_flips": [
+        0,
+        0
+      ],
+      "preflow_max_abs_to_oracle_half": 3.814697265625e-06,
+      "flow_and_mask_subset_admitted": true
+    },
+    "oracle-half-fine-flow": {
+      "flow_metrics": {
+        "/Div_1_output_0": {
+          "nonfinite": 0,
+          "psnr_db": 91.34733359528164,
+          "max_abs": 0.00038853101432323456,
+          "p99_abs": 0.00010203924903180481,
+          "peak": 1.0,
+          "channels": [
+            {
+              "psnr_db": 92.8465717212897,
+              "max_abs": 0.0003174138255417347,
+              "p99_abs": 7.829340407624857e-05,
+              "peak": 1.0
+            },
+            {
+              "psnr_db": 90.23494372618215,
+              "max_abs": 0.00038853101432323456,
+              "p99_abs": 0.00012256066314876113,
+              "peak": 1.0
+            }
+          ]
+        },
+        "/Div_2_output_0": {
+          "nonfinite": 0,
+          "psnr_db": 90.51526306851585,
+          "max_abs": 0.0003857724368572235,
+          "p99_abs": 0.00011159111745655563,
+          "peak": 1.0,
+          "channels": [
+            {
+              "psnr_db": 90.93236706976683,
+              "max_abs": 0.0003857724368572235,
+              "p99_abs": 0.00010039229877293113,
+              "peak": 1.0
+            },
+            {
+              "psnr_db": 90.1347316092464,
+              "max_abs": 0.0003611631691455841,
+              "p99_abs": 0.00011878033168613914,
+              "peak": 1.0
+            }
+          ]
+        }
+      },
+      "mask_flips": [
+        0,
+        0
+      ],
+      "preflow_max_abs_to_oracle_half": 4.57763671875e-05,
+      "flow_and_mask_subset_admitted": true
+    },
+    "oracle-half-local-probabilities": {
+      "flow_metrics": {
+        "/Div_1_output_0": {
+          "nonfinite": 0,
+          "psnr_db": 24.13886158199732,
+          "max_abs": 0.36046977899968624,
+          "p99_abs": 0.19552337730769073,
+          "peak": 1.0,
+          "channels": [
+            {
+              "psnr_db": 22.604268464359127,
+              "max_abs": 0.36046977899968624,
+              "p99_abs": 0.21862058159022185,
+              "peak": 1.0
+            },
+            {
+              "psnr_db": 26.53338414018642,
+              "max_abs": 0.24111895356327295,
+              "p99_abs": 0.13350005443440754,
+              "peak": 1.0
+            }
+          ]
+        },
+        "/Div_2_output_0": {
+          "nonfinite": 0,
+          "psnr_db": 24.04646927114626,
+          "max_abs": 0.31302057206630707,
+          "p99_abs": 0.20113769328687395,
+          "peak": 1.0,
+          "channels": [
+            {
+              "psnr_db": 22.274173373164608,
+              "max_abs": 0.31302057206630707,
+              "p99_abs": 0.2255587852559984,
+              "peak": 1.0
+            },
+            {
+              "psnr_db": 27.091099273427808,
+              "max_abs": 0.19531229377025738,
+              "p99_abs": 0.1193342365184799,
+              "peak": 1.0
+            }
+          ]
+        }
+      },
+      "mask_flips": [
+        4134,
+        4147
+      ],
+      "preflow_max_abs_to_oracle_half": 0.05561637878417969,
+      "flow_and_mask_subset_admitted": false
+    }
+  },
+  "stock_stock_exact_codes": 34560,
+  "rounding_diagnostic_sha256": "26ee1b015344859945bdb328cd593e222eb2d50d6923af114d583909b642f815",
+  "previous_stopped_receipt_sha256": "2fd1788435158bf7d117d39ccbc4ae191cf54ac020e51dc2a278c15f865f73ee",
+  "decision": "fine-flow-dominant under fixed stock arithmetic"
+}

@@ -1,0 +1,6 @@
+{
+  "module_sha256": "5ad3145e5721ab551fd64d55037fa670d5eae0f3e04d5143cc9a01f989a70bf8",
+  "test_sha256": "717f7ecc2337bc0252ed061a9bfa482bbe373c43735fdfc974198a5c8c03dd47",
+  "stock_test_catalog_identical": true,
+  "gpu_run": false
+}

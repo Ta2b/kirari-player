@@ -1,0 +1,44 @@
+{
+  "schema": 1,
+  "parent_param_sha256": "160746bdfef2ae0070fa0ab3562de893b322d34f209a1d012978debc8ed744f3",
+  "parent_bin_sha256": "5d2b1286facf532d1bdbdc7d1ad15fbf94ab8352fd571858ababf45eb99110af",
+  "onnx_source": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/rife-motion-b2-stage-v1/models/rife_v4.25-fusion3-1088x1920-de0fb71ae50fe082-bloc4.onnx",
+  "onnx_sha256": "50b6112231c6142e985d45a6813efa3600c8018bad7ede0fb7186fa67ecc6810",
+  "ncnn_input": {
+    "name": "in0",
+    "shape_nchw": [
+      1,
+      28,
+      1088,
+      1920
+    ],
+    "type": "f32"
+  },
+  "ncnn_output": {
+    "name": "58",
+    "shape_nchw": [
+      1,
+      32,
+      272,
+      480
+    ],
+    "type": "f32"
+  },
+  "onnx_cut_before": "/block4/lastconv/lastconv.0/ConvTranspose",
+  "tail_head_activation": {
+    "layout": "HWC32",
+    "shape_hwc": [
+      272,
+      480,
+      32
+    ],
+    "type": "f16",
+    "rounding": "RTE"
+  },
+  "matched_gpu": null,
+  "param_sha256": "d2c4d125672bca2595f2010a351043413312f52272dda1b0753219a95cda57f8",
+  "weights_sha256": "91f457a54c2748b9360a8c033f2b9926146bfa1488643ae0a2b69468619a9612",
+  "retained_weight_bytes": 331752,
+  "removed_weight_bytes": 106708,
+  "removed_weights_sha256": "a00e687f24e28bac14467bc257d47ea6893fdbf822933c360323467d16a42d3e"
+}

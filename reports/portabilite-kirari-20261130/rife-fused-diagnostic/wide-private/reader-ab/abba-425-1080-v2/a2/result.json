@@ -1,0 +1,23 @@
+{
+  "case": "425-1080",
+  "variant": "stock",
+  "phase": "a2",
+  "completed": true,
+  "cache_unchanged": true,
+  "source_pairs": 136,
+  "interpolated": 124,
+  "cuts": 1,
+  "held": 11,
+  "fresh": 304,
+  "confirmed_fresh": 265,
+  "confirmed_fresh_hz": 33.36787666929439,
+  "visible_p50_ms": 27.27,
+  "visible_p95_ms": 60.60685,
+  "visible_p99_ms": 60.61748,
+  "dropped": 12,
+  "missing": 67,
+  "motor_gpu_samples": 124,
+  "motor_gpu_p50_ms": 58.91,
+  "motor_gpu_p95_ms": 62.83,
+  "eof_last_pts_us": 7966000
+}

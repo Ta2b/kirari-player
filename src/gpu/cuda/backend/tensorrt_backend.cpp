@@ -27,6 +27,8 @@
 #include "gpu/cuda/backend/span_fp8_engine.h"
 #include "gpu/cuda/backend/tfix_fused_engine.h"
 #include "gpu/cuda/backend/trt_engine.h"
+#include "gpu/cuda_mode.h"
+#include "gpu/cuda_trials.h"
 #include "gpu/gmfss_trials.h"
 #include "prepare/builder.h"
 #include "prepare/drba_split.h"
@@ -147,26 +149,42 @@ class CudaTensorBuffer final : public TensorBuffer {
 }  // namespace
 
 std::expected<std::unique_ptr<TensorRtBackend>, Refusal> TensorRtBackend::create(
-    const BackendInit& init, std::filesystem::path trtexec) {
+    const BackendInit& init, std::filesystem::path trtexec, std::span<const PrebuiltPlan> plans) {
   std::unique_ptr<TensorRtBackend> backend(new TensorRtBackend());
   backend->log_ = init.log;
   backend->cache_dir_ = init.cache_dir;
+  if (!plans.empty())
+    backend->prebuilt_plans_ = std::make_shared<const std::vector<PrebuiltPlan>>(plans.begin(), plans.end());
   backend->filtered_warp_ = init.filtered_warp;
   backend->l2_keep_ = (init.trials & kTrialL2Keep) != 0;
   backend->rife_hwc8_ = (init.trials & kTrialRifeHwc8) != 0;
   backend->warp_l2_ = (init.trials & kTrialWarpL2) != 0;
-  backend->span_native_ = (init.trials & kTrialSpanNative) != 0;
-  backend->rife_native_ = (init.trials & kTrialRifeNative) != 0;
-  backend->gmfss_native_ = (init.trials & kTrialGmfssNative) != 0;
+  backend->cuda_native_mode_ = (init.trials & kCudaNativeInference) != 0;
+  backend->tensorrt_only_ = (init.trials & kTensorRtInference) != 0;
+  backend->span_native_ = !backend->tensorrt_only_ && (init.trials & kTrialSpanNative) != 0;
+  backend->rife_native_ = !backend->tensorrt_only_ && (init.trials & kTrialRifeNative) != 0;
+  backend->gmfss_native_ = !backend->tensorrt_only_ && (init.trials & kTrialGmfssNative) != 0;
   backend->gmfss_feature_reuse_ = (init.trials & kTrialGmfssFeatureReuse) != 0;
   backend->gmflow_fast_ = (init.trials & kTrialGmflowFast) != 0;
   backend->sharp1_winograd_ = (init.trials & kDisableSharp1Winograd) == 0;
-  backend->drba_native_tail_ = (init.trials & kDisableDrbaNativeTail) == 0;
-  backend->gmfss_folded_tail_ = (init.trials & kDisableGmfssFoldedTail) == 0;
-  backend->span_fp8_native_blocks_ = (init.trials & kTrialSpanFp8NativeBlocks) != 0;
-  backend->tfix_native_ = (init.trials & kTrialTfixNative) != 0;
+  backend->drba_native_tail_ = !backend->tensorrt_only_ && (init.trials & kDisableDrbaNativeTail) == 0;
+  backend->gmfss_folded_tail_ = !backend->tensorrt_only_ && (init.trials & kDisableGmfssFoldedTail) == 0;
+  backend->span_fp8_native_blocks_ =
+      !backend->tensorrt_only_ && (init.trials & kTrialSpanFp8NativeBlocks) != 0;
+  backend->tfix_native_ = !backend->tensorrt_only_ && (init.trials & kTrialTfixNative) != 0;
   backend->nvof_roundtrip_ = (init.trials & kTrialNvofRoundtrip) != 0;
-  backend->trtexec_ = std::move(trtexec);
+  backend->cache_only_ = (init.trials & kTrialTrtCacheOnly) != 0;
+  backend->no_fused_graphs_ = (init.trials & kTrialNoFusedGraphs) != 0;
+  backend->rife_partitioned_graphs_ = (init.trials & kTrialRifePartitionedGraphs) != 0;
+  if (backend->no_fused_graphs_)
+    backend->log(BackendLogLevel::Info,
+                 "TensorRT : --no-fused-graphs, RIFE/TemporalFix/DistilDRBA fusionnés en direct après "
+                 "qualification ; autres graphes inchangés");
+  if (backend->cache_only_) {
+    backend->log(BackendLogLevel::Info, "TensorRT : plans en cache uniquement, constructeur désactivé");
+  } else {
+    backend->trtexec_ = std::move(trtexec);
+  }
   if (!backend->trtexec_.empty()) {
     // Son empreinte d'ouverture, revérifiée avant chaque construction (A05-05).
     if (auto sha = prepare::sha256_file_known(backend->trtexec_)) backend->trtexec_sha256_ = std::move(*sha);
@@ -347,19 +365,21 @@ void TensorRtBackend::log(BackendLogLevel level, std::string_view message) const
 
 BackendCaps TensorRtBackend::capabilities() const {
   return BackendCaps{
-      .name = "tensorrt",
+      .name = cuda_native_mode_ ? "cuda" : "tensorrt",
       .device_name = properties_.name,
       .driver_version = std::format("CUDA {}.{}", driver_version_ / 1000, driver_version_ % 1000 / 10),
       .needs_host_sync = false,
       .fp16 = true,
       .int8 = true,  // graphes Q/DQ (SPAN INT8, span_int8.h) : Turing et après
       .fp8 = fp8_allowed(properties_.major, properties_.minor),  // Ada et Hopper ; RTX 50 sans mesure, non
-      .span_fp8_cutlass = SpanFp8Net::supported_device(properties_.major, properties_.minor),
-      .span_fp16_cutlass = SpanFp8Net::supported_fp16_device(properties_.major, properties_.minor),
+      .span_fp8_cutlass =
+          !tensorrt_only_ && SpanFp8Net::supported_device(properties_.major, properties_.minor),
+      .span_fp16_cutlass =
+          !tensorrt_only_ && SpanFp8Net::supported_fp16_device(properties_.major, properties_.minor),
       .gpu_arch = std::format("sm_{}{}", properties_.major, properties_.minor),
       .span_fp8_kernels = SpanFp8Net::kKernelsVersion,
-      .rife_fused = true,
-      .drba_fused = true,
+      .rife_fused = !tensorrt_only_,
+      .drba_fused = !tensorrt_only_,
       .gmfss = true,
       .matrix_units = true,
       .lanes = lanes_,
@@ -390,11 +410,28 @@ prepare::TrtexecConfig TensorRtBackend::trtexec_config() const {
                  .uuid = uuid_},
       .cuda_device = device_,  // C37-01 : trtexec construit sur la carte du rendu, pas sur l'appareil 0
       .trtexec_sha256 = trtexec_sha256_,
+      .cache_only = cache_only_,
+      .prebuilt_builder_sha256 = KIRARI_TRTEXEC_SHA256,
+      .prebuilt_runtime_build = getInferLibBuildVersion(),
+      .prebuilt_plans = prebuilt_plans_,
   };
 }
 
 std::expected<Artifact, Refusal> TensorRtBackend::build(const ModelSpec& model, const ShapeSet& shapes,
                                                         Progress& progress) {
+  // Pour un plan livré, une désérialisation avant publication est obligatoire. Elle ne change pas le
+  // comportement historique des constructions locales du plan entier (C05-03).
+  const auto full_plan = [&] {
+    const prepare::EngineCheck check =
+        [this](const std::filesystem::path& path) -> std::expected<void, Refusal> {
+      if (auto ok = bind(); !ok) return ok;
+      auto loaded = TrtEngine::load(*runtime_, path);
+      if (!loaded) return std::unexpected(std::move(loaded.error()));
+      return {};
+    };
+    return prepare::TrtexecBuilder(trtexec_config(), {}, check).build(model, shapes, progress);
+  };
+  if (tensorrt_only_) return full_plan();
   // Une variante du SPAN en paquet de poids FP8 : pas de trtexec, les noyaux CUTLASS la lisent telle quelle.
   if (is_span_fp8_package(model.onnx_path)) return build_span_fp8(model, shapes);
   // RIFE coupé en six morceaux : six constructions, un seul artefact.
@@ -410,7 +447,7 @@ std::expected<Artifact, Refusal> TensorRtBackend::build(const ModelSpec& model, 
   // Pas de vérification ici : désérialiser le plan sur le GPU juste après sa construction, pour le jeter et
   // le charger de nouveau à l'ouverture, coûtait un chargement de trop (C05-03). Un plan refusé à ce
   // chargement est mis de côté et reconstruit par le lecteur (player_engines.cpp, Artifact::reused, C05-01).
-  return prepare::TrtexecBuilder(trtexec_config()).build(model, shapes, progress);
+  return full_plan();
 }
 
 std::expected<std::unique_ptr<Engine>, Refusal> TensorRtBackend::load(const Artifact& artifact) {

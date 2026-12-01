@@ -1,0 +1,213 @@
+{
+  "scope": "ONNX FP16 exact \u2192 torch MLIR \u2192 IREE Vulkan Ada. Sans ex\u00e9cution GPU.",
+  "compiler_sha256": "577e9a85d77ebfc19c2e41fb713e443aba497a60e9edfa1c7790d8be26f4f891",
+  "pieces": {
+    "tfix-s1-half-1080/encode": {
+      "onnx_sha256": "81c54a34244c80a045e15bd2c6facfa4d65393187fca27886f057510fd3bbae8",
+      "convolutions": 4,
+      "import_exit": 1,
+      "import_log": "iree/tfix-s1-half-1080-encode.import.log",
+      "compile_exit": null,
+      "compile_log": null,
+      "vmfb_sha256": null
+    },
+    "tfix-s1-half-1080/bloc0": {
+      "onnx_sha256": "ed0cad860121f0968b4237ef2f50ce8e9763f14e3f1d6311de0bdfbaa44a5996",
+      "convolutions": 7,
+      "import_exit": 1,
+      "import_log": "iree/tfix-s1-half-1080-bloc0.import.log",
+      "compile_exit": null,
+      "compile_log": null,
+      "vmfb_sha256": null
+    },
+    "tfix-s1-half-1080/bloc1": {
+      "onnx_sha256": "63a4247e9edcbe959c5bc357e3a89223f23443d295d4fc84695784af46a37ca3",
+      "convolutions": 11,
+      "import_exit": 1,
+      "import_log": "iree/tfix-s1-half-1080-bloc1.import.log",
+      "compile_exit": null,
+      "compile_log": null,
+      "vmfb_sha256": null
+    },
+    "tfix-s1-half-1080/bloc2": {
+      "onnx_sha256": "b84a9575bd03c02e1b7eefd8d778023be9afafe8622e396c9466bd0964730b82",
+      "convolutions": 11,
+      "import_exit": 1,
+      "import_log": "iree/tfix-s1-half-1080-bloc2.import.log",
+      "compile_exit": null,
+      "compile_log": null,
+      "vmfb_sha256": null
+    },
+    "tfix-s1-half-1080/conf": {
+      "onnx_sha256": "192380f2f94c515aa94b4f2e1c4b9e52ae464a3eb3cf7e39196a5c175bc70fc8",
+      "convolutions": 3,
+      "import_exit": 1,
+      "import_log": "iree/tfix-s1-half-1080-conf.import.log",
+      "compile_exit": null,
+      "compile_log": null,
+      "vmfb_sha256": null
+    },
+    "tfix-s2-half-1080/encode": {
+      "onnx_sha256": "81b9da91d219dc1727e68fc1cf4133bbadfd53ba5c5ec51b1ff676d0373503ed",
+      "convolutions": 4,
+      "import_exit": 1,
+      "import_log": "iree/tfix-s2-half-1080-encode.import.log",
+      "compile_exit": null,
+      "compile_log": null,
+      "vmfb_sha256": null
+    },
+    "tfix-s2-half-1080/bloc0": {
+      "onnx_sha256": "c3aabeb584a4d3999142852ddb8b8cb26468ffe303f5e5c701aa0ca7397ad421",
+      "convolutions": 7,
+      "import_exit": 1,
+      "import_log": "iree/tfix-s2-half-1080-bloc0.import.log",
+      "compile_exit": null,
+      "compile_log": null,
+      "vmfb_sha256": null
+    },
+    "tfix-s2-half-1080/bloc1": {
+      "onnx_sha256": "3be3c0a1d9e6bf6a5665a01da454bbddd5ff33fa16ce202e5441d1d985d23ccb",
+      "convolutions": 11,
+      "import_exit": 1,
+      "import_log": "iree/tfix-s2-half-1080-bloc1.import.log",
+      "compile_exit": null,
+      "compile_log": null,
+      "vmfb_sha256": null
+    },
+    "tfix-s2-half-1080/bloc2": {
+      "onnx_sha256": "2ab3746e50167e6735be03302a8505c673d85803405d5a514bffc64658288a69",
+      "convolutions": 11,
+      "import_exit": 1,
+      "import_log": "iree/tfix-s2-half-1080-bloc2.import.log",
+      "compile_exit": null,
+      "compile_log": null,
+      "vmfb_sha256": null
+    },
+    "tfix-s2-half-1080/conf": {
+      "onnx_sha256": "00bac8e6db0c4411d60c0ade645a403a090c4580d77d1e6c6241ac9b1c9f60c9",
+      "convolutions": 3,
+      "import_exit": 1,
+      "import_log": "iree/tfix-s2-half-1080-conf.import.log",
+      "compile_exit": null,
+      "compile_log": null,
+      "vmfb_sha256": null
+    },
+    "tfix-s3-half-1080/encode": {
+      "onnx_sha256": "fdb7d3666564f8a83f8a051436751d40bc34090f439eeb20fae2dc3f1f6c5a19",
+      "convolutions": 4,
+      "import_exit": 1,
+      "import_log": "iree/tfix-s3-half-1080-encode.import.log",
+      "compile_exit": null,
+      "compile_log": null,
+      "vmfb_sha256": null
+    },
+    "tfix-s3-half-1080/bloc0": {
+      "onnx_sha256": "03d6acdde5aaef49c3fe82564263ff3f4f736348a018e6b85a400517a50b8727",
+      "convolutions": 7,
+      "import_exit": 1,
+      "import_log": "iree/tfix-s3-half-1080-bloc0.import.log",
+      "compile_exit": null,
+      "compile_log": null,
+      "vmfb_sha256": null
+    },
+    "tfix-s3-half-1080/bloc1": {
+      "onnx_sha256": "0c87165035b462cd71d7d29010cb9066f100a84290d51c0993c489826c3edd57",
+      "convolutions": 11,
+      "import_exit": 1,
+      "import_log": "iree/tfix-s3-half-1080-bloc1.import.log",
+      "compile_exit": null,
+      "compile_log": null,
+      "vmfb_sha256": null
+    },
+    "tfix-s3-half-1080/bloc2": {
+      "onnx_sha256": "1b98a3fc5020ec72fcf03e2db64eaae43589ad1cef42644236708ae83024ab73",
+      "convolutions": 11,
+      "import_exit": 1,
+      "import_log": "iree/tfix-s3-half-1080-bloc2.import.log",
+      "compile_exit": null,
+      "compile_log": null,
+      "vmfb_sha256": null
+    },
+    "tfix-s3-half-1080/conf": {
+      "onnx_sha256": "d418e1d5085d0987af874b2447120966566f9582b140dff46fa956e3dfce2adf",
+      "convolutions": 3,
+      "import_exit": 1,
+      "import_log": "iree/tfix-s3-half-1080-conf.import.log",
+      "compile_exit": null,
+      "compile_log": null,
+      "vmfb_sha256": null
+    },
+    "drba-v2-lite-1088x1920/encode": {
+      "onnx_sha256": "3fc3070e6efd4fcee50e4c7033c379e95a34d15f8c0b3387f8d2b56bab5e28b8",
+      "convolutions": 4,
+      "import_exit": 1,
+      "import_log": "iree/drba-v2-lite-1088x1920-encode.import.log",
+      "compile_exit": null,
+      "compile_log": null,
+      "vmfb_sha256": null
+    },
+    "drba-v2-lite-1088x1920/bloc0": {
+      "onnx_sha256": "0e5ae18e0c59a5e92974a8387f01585473267b42e328ebfb15e43c9f2b9bc769",
+      "convolutions": 11,
+      "import_exit": 1,
+      "import_log": "iree/drba-v2-lite-1088x1920-bloc0.import.log",
+      "compile_exit": null,
+      "compile_log": null,
+      "vmfb_sha256": null
+    },
+    "drba-v2-lite-1088x1920/bloc1": {
+      "onnx_sha256": "43173dbe57b5db1c7636c47854f2e604feb0870597c9186c6236845d1ca6b85a",
+      "convolutions": 11,
+      "import_exit": 1,
+      "import_log": "iree/drba-v2-lite-1088x1920-bloc1.import.log",
+      "compile_exit": null,
+      "compile_log": null,
+      "vmfb_sha256": null
+    },
+    "drba-v2-lite-1088x1920/bloc2": {
+      "onnx_sha256": "32fe601966d60e38af254b366a8b44808e82a02a8d1532cd2a07984a53a0432f",
+      "convolutions": 11,
+      "import_exit": 1,
+      "import_log": "iree/drba-v2-lite-1088x1920-bloc2.import.log",
+      "compile_exit": null,
+      "compile_log": null,
+      "vmfb_sha256": null
+    },
+    "drba-v2-lite-s05-2176x3840/encode": {
+      "onnx_sha256": "3fc3070e6efd4fcee50e4c7033c379e95a34d15f8c0b3387f8d2b56bab5e28b8",
+      "convolutions": 4,
+      "import_exit": 1,
+      "import_log": "iree/drba-v2-lite-s05-2176x3840-encode.import.log",
+      "compile_exit": null,
+      "compile_log": null,
+      "vmfb_sha256": null
+    },
+    "drba-v2-lite-s05-2176x3840/bloc0": {
+      "onnx_sha256": "0e5ae18e0c59a5e92974a8387f01585473267b42e328ebfb15e43c9f2b9bc769",
+      "convolutions": 11,
+      "import_exit": 1,
+      "import_log": "iree/drba-v2-lite-s05-2176x3840-bloc0.import.log",
+      "compile_exit": null,
+      "compile_log": null,
+      "vmfb_sha256": null
+    },
+    "drba-v2-lite-s05-2176x3840/bloc1": {
+      "onnx_sha256": "43173dbe57b5db1c7636c47854f2e604feb0870597c9186c6236845d1ca6b85a",
+      "convolutions": 11,
+      "import_exit": 1,
+      "import_log": "iree/drba-v2-lite-s05-2176x3840-bloc1.import.log",
+      "compile_exit": null,
+      "compile_log": null,
+      "vmfb_sha256": null
+    },
+    "drba-v2-lite-s05-2176x3840/bloc2": {
+      "onnx_sha256": "32fe601966d60e38af254b366a8b44808e82a02a8d1532cd2a07984a53a0432f",
+      "convolutions": 11,
+      "import_exit": 1,
+      "import_log": "iree/drba-v2-lite-s05-2176x3840-bloc2.import.log",
+      "compile_exit": null,
+      "compile_log": null,
+      "vmfb_sha256": null
+    }
+  }
+}

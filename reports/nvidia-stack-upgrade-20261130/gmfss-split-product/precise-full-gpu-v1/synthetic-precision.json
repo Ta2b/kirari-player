@@ -1,0 +1,12 @@
+{
+  "exposed_conv_weight_types": {
+    "Float": 44
+  },
+  "exposed_layer_tensor_types": {
+    "Half": 4,
+    "Float": 298
+  },
+  "noTF32_argv": true,
+  "explicit_tf32_tactic_names": 0,
+  "unexposed_accumulation_not_asserted": true
+}

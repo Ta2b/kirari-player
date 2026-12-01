@@ -1,0 +1,106 @@
+--- a/src/prepare/builder.cpp
++++ b/src/prepare/builder.cpp
+@@ -26,6 +26,7 @@
+ #include "core/text.h"
+ #include "prepare/cache.h"
+ #include "prepare/cache_io.h"
++#include "prepare/gmfss_seeded_tactics.h"
+ #include "prepare/key_lock.h"
+ #include "prepare/log.h"
+ #include "prepare/prebuilt_plan.h"
+@@ -696,7 +697,11 @@
+   if (auto unreachable =
+           unreachable_refusal({model.onnx_path, output, staged_layers, staged_cache, prewarm_layers}))
+     return std::unexpected(std::move(*unreachable));
+-  const bool cached = stage_timing_cache(timing_cache, staged_cache, *log_);
++  const bool seeded = config_.certified_recipe == CertifiedRecipe::GmfssFusion115;
++  if (seeded) {
++    if (auto got = stage_gmfss_seed(config_.cache_dir, staged_cache); !got) return got;
++  }
++  const bool cached = !seeded && stage_timing_cache(timing_cache, staged_cache, *log_);
+   // Un cache persistant qu'on n'a pas pu copier (fichier tenu par un antivirus) n'est pas remplacé par celui
+   // de cette seule construction : il garde les mesures de tous les modèles et de toutes les tailles (C05-07).
+   const bool persistent_exists = [&] {
+@@ -709,10 +714,11 @@
+                                  .engine = output,
+                                  .timing_cache = staged_cache,
+                                  .layer_info = staged_layers},
+-                                plan.command.kept, config_.cuda_device),
+-      .timeout = config_.timeout,
++                                plan.command.kept + (seeded ? " --errorOnTimingCacheMiss" : ""),
++                                config_.cuda_device),
++      .timeout = seeded ? std::min(config_.timeout, std::chrono::milliseconds(35000)) : config_.timeout,
+       .extra_env = *extra_env,
+-      .max_file_bytes = config_.classic_prewarm ? (std::uint64_t{64} << 20U) : 0,
++      .max_file_bytes = (seeded || config_.classic_prewarm) ? (std::uint64_t{64} << 20U) : 0,
+   };
+   const ProcessSpec prewarm_spec{
+       .program = config_.trtexec,
+@@ -723,7 +729,7 @@
+       .extra_env = *extra_env,
+       .max_file_bytes = config_.classic_prewarm ? (std::uint64_t{64} << 20U) : 0,
+   };
+-  const bool prewarm = config_.prewarm_cache;
++  const bool prewarm = !seeded && config_.prewarm_cache;
+   const ProcessSpec& first_spec = prewarm ? prewarm_spec : spec;
+   log_->info("{} {} : construction de {}", model.id, plan.label, plan.engine_file);
+   AttemptState state;
+@@ -779,8 +785,9 @@
+   if (guard) {
+     if (auto usable = guard(output); !usable) return usable;
+   }
+-  finish_timing_cache(timing_cache, staged_cache, cached, cache_suspect, replace_cache, model.id, plan,
+-                      *log_);
++  if (!seeded)
++    finish_timing_cache(timing_cache, staged_cache, cached, cache_suspect, replace_cache, model.id, plan,
++                        *log_);
+   keep_layer_info(staged_layers, plan, model.id, *log_);
+   return {};
+ }
+--- a/src/prepare/gmfss_fusion_certified.h
++++ b/src/prepare/gmfss_fusion_certified.h
+@@ -26,8 +26,8 @@
+ }
+ 
+ inline TrtexecConfig gmfss_certified_config(TrtexecConfig config) {
+-  // Le cache froid stock n'est pas certifié : seul un plan signé ou déjà validé sous cette clé est admis.
+-  config.cache_only = config.prewarm_cache = true;
++  // Ne pas lever le cache seul explicite. Sinon seul un rejeu de la semence exacte est permis.
++  config.prewarm_cache = false;
+   config.certified_recipe = CertifiedRecipe::GmfssFusion115;
+   return config;
+ }
+--- /dev/null
++++ b/src/prepare/gmfss_seeded_tactics.h
+@@ -0,0 +1,31 @@
++#pragma once
++
++#include <filesystem>
++#include <fstream>
++#include <string>
++#include <system_error>
++
++#include "prepare/sha256.h"
++
++namespace kirari::prepare {
++
++inline std::expected<void, Refusal> stage_gmfss_seed(const std::filesystem::path& cache_dir,
++                                                     const std::filesystem::path& staged) {
++  const auto source = cache_dir / "gmfss-fusion115-qualified.timing-seed";
++  std::error_code error;
++  if (!std::filesystem::is_regular_file(std::filesystem::symlink_status(source, error)))
++    return refuse(RefusalCode::FieldMissing, "GMFSS 11.5 : semence de tactiques qualifiée absente");
++  std::string bytes(595513, '\0');
++  std::ifstream in(source, std::ios::binary);
++  if (!in.read(bytes.data(), static_cast<std::streamsize>(bytes.size())) ||
++      in.get() != std::char_traits<char>::eof() || in.bad() ||
++      sha256_hex(bytes) != "847dfd767c9dcb097cd8162a18c7c5bf7057c82bbce9f5ef93dc483495df30b4")
++    return refuse(RefusalCode::ModelMismatch, "GMFSS 11.5 : semence de tactiques non authentique");
++  std::ofstream out(staged, std::ios::binary | std::ios::trunc);
++  out.write(bytes.data(), static_cast<std::streamsize>(bytes.size()));
++  out.close();
++  if (!out) return refuse(RefusalCode::FileUnwritable, "GMFSS 11.5 : copie de semence impossible");
++  return {};
++}
++
++}  // namespace kirari::prepare

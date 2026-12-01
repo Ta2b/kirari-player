@@ -1,0 +1,9 @@
+{
+  "layers": 171,
+  "verdict": {
+    "engines/rife-natif-aaa9ed413a9c321f.verdict": "0954ed982c6866f3353a09fbbac1c91fc53b3d8a15342c4616ec9a67f06a4498"
+  },
+  "desktop_diagnostic": true,
+  "native_retained": true,
+  "log_sha256": "d4f48e38ae6dfd4da099e0b0467d2efc030cd25cc38963081ec388adc616b32d"
+}

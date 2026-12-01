@@ -1,0 +1,8 @@
+device	NVIDIA GeForce RTX 4070 Ti
+launches	1
+resident_bytes	18816
+staging_bytes	18816
+device	NVIDIA GeForce RTX 4070 Ti
+mode	rife
+count	3536
+bad_codes	0

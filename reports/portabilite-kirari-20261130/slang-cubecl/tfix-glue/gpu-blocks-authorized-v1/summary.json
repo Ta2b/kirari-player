@@ -1,0 +1,26 @@
+{
+  "records": [
+    {
+      "case": "22x18-half-planar-x0",
+      "exitcode": 0,
+      "output_sha256": "5cf619849038fdc207888b01764f82b82daa5faa9cf398da4084043be13faff4",
+      "expected_sha256": "5cf619849038fdc207888b01764f82b82daa5faa9cf398da4084043be13faff4",
+      "exact": true
+    },
+    {
+      "case": "22x18-half-planar-x1",
+      "exitcode": 0,
+      "output_sha256": "d1a4e91000281ec86d99c5b2898cfcdcee3d83f24c3e87baed3290de8168c218",
+      "expected_sha256": "d1a4e91000281ec86d99c5b2898cfcdcee3d83f24c3e87baed3290de8168c218",
+      "exact": true
+    },
+    {
+      "case": "22x18-half-planar-x2",
+      "exitcode": 1,
+      "output_sha256": "994471e142f78c32a5bab1e34b1f151d74f213bef72a9f31972e87b609db3373",
+      "expected_sha256": "97518bee1e37989a85b3bd97f5c3f77ec00d6a72390d478e64e59c649e714945",
+      "exact": false
+    }
+  ],
+  "complete": false
+}

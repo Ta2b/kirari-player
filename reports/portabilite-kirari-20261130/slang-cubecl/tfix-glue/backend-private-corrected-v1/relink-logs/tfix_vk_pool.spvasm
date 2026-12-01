@@ -1,0 +1,244 @@
+; SPIR-V
+; Version: 1.5
+; Generator: Google Shaderc over Glslang; 11
+; Bound: 391
+; Schema: 0
+               OpCapability Shader
+          %1 = OpExtInstImport "GLSL.std.450"
+               OpMemoryModel Logical GLSL450
+               OpEntryPoint GLCompute %4 "main" %19 %38 %gl_GlobalInvocationID %146
+               OpExecutionMode %4 LocalSize 128 1 1
+               OpDecorate %_runtimearr_uint ArrayStride 4
+               OpDecorate %_struct_17 Block
+               OpMemberDecorate %_struct_17 0 NonWritable
+               OpMemberDecorate %_struct_17 0 Offset 0
+               OpDecorate %19 NonWritable
+               OpDecorate %19 Binding 0
+               OpDecorate %19 DescriptorSet 0
+               OpDecorate %_struct_36 Block
+               OpMemberDecorate %_struct_36 0 NonWritable
+               OpMemberDecorate %_struct_36 0 Offset 0
+               OpMemberDecorate %_struct_36 1 NonWritable
+               OpMemberDecorate %_struct_36 1 Offset 4
+               OpMemberDecorate %_struct_36 2 NonWritable
+               OpMemberDecorate %_struct_36 2 Offset 8
+               OpMemberDecorate %_struct_36 3 NonWritable
+               OpMemberDecorate %_struct_36 3 Offset 12
+               OpMemberDecorate %_struct_36 4 NonWritable
+               OpMemberDecorate %_struct_36 4 Offset 16
+               OpMemberDecorate %_struct_36 5 NonWritable
+               OpMemberDecorate %_struct_36 5 Offset 20
+               OpMemberDecorate %_struct_36 6 NonWritable
+               OpMemberDecorate %_struct_36 6 Offset 24
+               OpMemberDecorate %_struct_36 7 NonWritable
+               OpMemberDecorate %_struct_36 7 Offset 28
+               OpDecorate %38 NonWritable
+               OpDecorate %38 Binding 2
+               OpDecorate %38 DescriptorSet 0
+               OpDecorate %gl_GlobalInvocationID BuiltIn GlobalInvocationId
+               OpDecorate %_runtimearr_uint_0 ArrayStride 4
+               OpDecorate %_struct_144 Block
+               OpMemberDecorate %_struct_144 0 Offset 0
+               OpDecorate %146 Binding 1
+               OpDecorate %146 DescriptorSet 0
+               OpDecorate %gl_WorkGroupSize BuiltIn WorkgroupSize
+               OpDecorate %188 NoContraction
+               OpDecorate %191 NoContraction
+               OpDecorate %194 NoContraction
+               OpDecorate %198 NoContraction
+               OpDecorate %202 NoContraction
+               OpDecorate %204 NoContraction
+               OpDecorate %206 NoContraction
+               OpDecorate %208 NoContraction
+               OpDecorate %211 NoContraction
+               OpDecorate %212 NoContraction
+               OpDecorate %214 NoContraction
+               OpDecorate %215 NoContraction
+               OpDecorate %219 NoContraction
+               OpDecorate %221 NoContraction
+               OpDecorate %226 NoContraction
+               OpDecorate %227 NoContraction
+               OpDecorate %229 NoContraction
+               OpDecorate %236 NoContraction
+               OpDecorate %238 NoContraction
+               OpDecorate %301 NoContraction
+               OpDecorate %304 NoContraction
+               OpDecorate %308 NoContraction
+               OpDecorate %312 NoContraction
+               OpDecorate %314 NoContraction
+               OpDecorate %316 NoContraction
+               OpDecorate %318 NoContraction
+               OpDecorate %321 NoContraction
+               OpDecorate %322 NoContraction
+               OpDecorate %324 NoContraction
+               OpDecorate %325 NoContraction
+               OpDecorate %329 NoContraction
+               OpDecorate %331 NoContraction
+               OpDecorate %337 NoContraction
+               OpDecorate %339 NoContraction
+               OpDecorate %346 NoContraction
+               OpDecorate %348 NoContraction
+       %void = OpTypeVoid
+          %3 = OpTypeFunction %void
+       %uint = OpTypeInt 32 0
+      %float = OpTypeFloat 32
+%_runtimearr_uint = OpTypeRuntimeArray %uint
+ %_struct_17 = OpTypeStruct %_runtimearr_uint
+%_ptr_StorageBuffer__struct_17 = OpTypePointer StorageBuffer %_struct_17
+         %19 = OpVariable %_ptr_StorageBuffer__struct_17 StorageBuffer
+        %int = OpTypeInt 32 1
+      %int_0 = OpConstant %int 0
+     %uint_2 = OpConstant %uint 2
+%_ptr_StorageBuffer_uint = OpTypePointer StorageBuffer %uint
+    %v2float = OpTypeVector %float 2
+ %_struct_36 = OpTypeStruct %uint %uint %uint %uint %uint %uint %uint %uint
+%_ptr_StorageBuffer__struct_36 = OpTypePointer StorageBuffer %_struct_36
+         %38 = OpVariable %_ptr_StorageBuffer__struct_36 StorageBuffer
+      %int_1 = OpConstant %int 1
+     %uint_4 = OpConstant %uint 4
+     %uint_1 = OpConstant %uint 1
+ %float_0_25 = OpConstant %float 0.25
+     %v3uint = OpTypeVector %uint 3
+%_ptr_Input_v3uint = OpTypePointer Input %v3uint
+%gl_GlobalInvocationID = OpVariable %_ptr_Input_v3uint Input
+     %uint_0 = OpConstant %uint 0
+%_ptr_Input_uint = OpTypePointer Input %uint
+       %bool = OpTypeBool
+     %uint_3 = OpConstant %uint 3
+      %int_7 = OpConstant %int 7
+%_runtimearr_uint_0 = OpTypeRuntimeArray %uint
+%_struct_144 = OpTypeStruct %_runtimearr_uint_0
+%_ptr_StorageBuffer__struct_144 = OpTypePointer StorageBuffer %_struct_144
+        %146 = OpVariable %_ptr_StorageBuffer__struct_144 StorageBuffer
+      %int_2 = OpConstant %int 2
+   %uint_128 = OpConstant %uint 128
+%gl_WorkGroupSize = OpConstantComposite %v3uint %uint_128 %uint_1 %uint_1
+          %4 = OpFunction %void None %3
+          %5 = OpLabel
+               OpSelectionMerge %165 None
+               OpSwitch %uint_0 %166
+        %166 = OpLabel
+        %119 = OpAccessChain %_ptr_Input_uint %gl_GlobalInvocationID %uint_0
+        %120 = OpLoad %uint %119
+        %121 = OpIMul %uint %uint_2 %120
+        %125 = OpAccessChain %_ptr_StorageBuffer_uint %38 %int_0
+        %126 = OpLoad %uint %125
+        %127 = OpIMul %uint %uint_3 %126
+        %128 = OpAccessChain %_ptr_StorageBuffer_uint %38 %int_1
+        %129 = OpLoad %uint %128
+        %130 = OpIMul %uint %127 %129
+        %131 = OpUGreaterThanEqual %bool %121 %130
+        %132 = OpLogicalNot %bool %131
+               OpSelectionMerge %134 None
+               OpBranchConditional %132 %133 %134
+        %133 = OpLabel
+        %136 = OpAccessChain %_ptr_StorageBuffer_uint %38 %int_7
+        %137 = OpLoad %uint %136
+        %138 = OpINotEqual %bool %137 %uint_1
+               OpBranch %134
+        %134 = OpLabel
+        %139 = OpPhi %bool %131 %166 %138 %133
+               OpSelectionMerge %141 None
+               OpBranchConditional %139 %140 %141
+        %140 = OpLabel
+               OpBranch %165
+        %141 = OpLabel
+        %148 = OpAccessChain %_ptr_StorageBuffer_uint %38 %int_2
+        %149 = OpLoad %uint %148
+        %151 = OpIAdd %uint %149 %121
+        %152 = OpUDiv %uint %151 %uint_2
+        %188 = OpIMul %uint %126 %129
+        %191 = OpUDiv %uint %121 %188
+        %194 = OpUMod %uint %121 %188
+        %198 = OpUMod %uint %194 %126
+        %202 = OpUDiv %uint %194 %126
+        %204 = OpIMul %uint %191 %uint_4
+        %206 = OpIMul %uint %204 %188
+        %208 = OpIMul %uint %uint_4 %202
+        %211 = OpIMul %uint %208 %126
+        %212 = OpIAdd %uint %206 %211
+        %214 = OpIMul %uint %uint_2 %198
+        %215 = OpIAdd %uint %212 %214
+        %244 = OpUDiv %uint %215 %uint_2
+        %245 = OpAccessChain %_ptr_StorageBuffer_uint %19 %int_0 %244
+        %246 = OpLoad %uint %245
+        %247 = OpExtInst %v2float %1 UnpackHalf2x16 %246
+        %249 = OpUMod %uint %215 %uint_2
+        %250 = OpVectorExtractDynamic %float %247 %249
+        %219 = OpIAdd %uint %215 %uint_1
+        %254 = OpUDiv %uint %219 %uint_2
+        %255 = OpAccessChain %_ptr_StorageBuffer_uint %19 %int_0 %254
+        %256 = OpLoad %uint %255
+        %257 = OpExtInst %v2float %1 UnpackHalf2x16 %256
+        %259 = OpUMod %uint %219 %uint_2
+        %260 = OpVectorExtractDynamic %float %257 %259
+        %221 = OpFAdd %float %250 %260
+        %226 = OpIMul %uint %uint_2 %126
+        %227 = OpIAdd %uint %215 %226
+        %264 = OpUDiv %uint %227 %uint_2
+        %265 = OpAccessChain %_ptr_StorageBuffer_uint %19 %int_0 %264
+        %266 = OpLoad %uint %265
+        %267 = OpExtInst %v2float %1 UnpackHalf2x16 %266
+        %269 = OpUMod %uint %227 %uint_2
+        %270 = OpVectorExtractDynamic %float %267 %269
+        %229 = OpFAdd %float %221 %270
+        %236 = OpIAdd %uint %227 %uint_1
+        %274 = OpUDiv %uint %236 %uint_2
+        %275 = OpAccessChain %_ptr_StorageBuffer_uint %19 %int_0 %274
+        %276 = OpLoad %uint %275
+        %277 = OpExtInst %v2float %1 UnpackHalf2x16 %276
+        %279 = OpUMod %uint %236 %uint_2
+        %280 = OpVectorExtractDynamic %float %277 %279
+        %238 = OpFAdd %float %229 %280
+        %240 = OpFMul %float %238 %float_0_25
+        %157 = OpIAdd %uint %121 %uint_1
+        %301 = OpUDiv %uint %157 %188
+        %304 = OpUMod %uint %157 %188
+        %308 = OpUMod %uint %304 %126
+        %312 = OpUDiv %uint %304 %126
+        %314 = OpIMul %uint %301 %uint_4
+        %316 = OpIMul %uint %314 %188
+        %318 = OpIMul %uint %uint_4 %312
+        %321 = OpIMul %uint %318 %126
+        %322 = OpIAdd %uint %316 %321
+        %324 = OpIMul %uint %uint_2 %308
+        %325 = OpIAdd %uint %322 %324
+        %354 = OpUDiv %uint %325 %uint_2
+        %355 = OpAccessChain %_ptr_StorageBuffer_uint %19 %int_0 %354
+        %356 = OpLoad %uint %355
+        %357 = OpExtInst %v2float %1 UnpackHalf2x16 %356
+        %359 = OpUMod %uint %325 %uint_2
+        %360 = OpVectorExtractDynamic %float %357 %359
+        %329 = OpIAdd %uint %325 %uint_1
+        %364 = OpUDiv %uint %329 %uint_2
+        %365 = OpAccessChain %_ptr_StorageBuffer_uint %19 %int_0 %364
+        %366 = OpLoad %uint %365
+        %367 = OpExtInst %v2float %1 UnpackHalf2x16 %366
+        %369 = OpUMod %uint %329 %uint_2
+        %370 = OpVectorExtractDynamic %float %367 %369
+        %331 = OpFAdd %float %360 %370
+        %337 = OpIAdd %uint %325 %226
+        %374 = OpUDiv %uint %337 %uint_2
+        %375 = OpAccessChain %_ptr_StorageBuffer_uint %19 %int_0 %374
+        %376 = OpLoad %uint %375
+        %377 = OpExtInst %v2float %1 UnpackHalf2x16 %376
+        %379 = OpUMod %uint %337 %uint_2
+        %380 = OpVectorExtractDynamic %float %377 %379
+        %339 = OpFAdd %float %331 %380
+        %346 = OpIAdd %uint %337 %uint_1
+        %384 = OpUDiv %uint %346 %uint_2
+        %385 = OpAccessChain %_ptr_StorageBuffer_uint %19 %int_0 %384
+        %386 = OpLoad %uint %385
+        %387 = OpExtInst %v2float %1 UnpackHalf2x16 %386
+        %389 = OpUMod %uint %346 %uint_2
+        %390 = OpVectorExtractDynamic %float %387 %389
+        %348 = OpFAdd %float %339 %390
+        %350 = OpFMul %float %348 %float_0_25
+        %160 = OpCompositeConstruct %v2float %240 %350
+        %161 = OpExtInst %uint %1 PackHalf2x16 %160
+        %162 = OpAccessChain %_ptr_StorageBuffer_uint %146 %int_0 %152
+               OpStore %162 %161
+               OpBranch %165
+        %165 = OpLabel
+               OpReturn
+               OpFunctionEnd

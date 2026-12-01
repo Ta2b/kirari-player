@@ -1,0 +1,31 @@
+Can't open file:/sys/devices/system/cpu/cpufreq/schedutil/affected_cpus
+CPU Group: [ 11  8  6  4  2  14  0  12  9  10  7  5  3  15  1  13 ], 800000 - 4900000
+The device supports: i8sdot:0, fp16:0, i8mm: 0, sve2: 0, sme2: 0, perfCores: 0
+Use user's vulkan context
+KIRARI_MNN_EXPLICIT_RUN_BEGIN
+KIRARI_MNN_DISPATCH_BEGIN
+KIRARI_MNN_COMMAND op=128 backend=7 copy=0 non_vk_inputs=0 host_constants=0 non_vk_outputs=0
+KIRARI_MNN_COMMAND op=12 backend=7 copy=0 non_vk_inputs=0 host_constants=0 non_vk_outputs=0
+KIRARI_MNN_COMMAND op=12 backend=7 copy=0 non_vk_inputs=0 host_constants=0 non_vk_outputs=0
+KIRARI_MNN_COMMAND op=12 backend=7 copy=0 non_vk_inputs=0 host_constants=0 non_vk_outputs=0
+KIRARI_MNN_COMMAND op=128 backend=7 copy=0 non_vk_inputs=0 host_constants=0 non_vk_outputs=0
+KIRARI_MNN_COMMAND op=7 backend=7 copy=0 non_vk_inputs=0 host_constants=0 non_vk_outputs=0
+KIRARI_MNN_COMMAND op=12 backend=7 copy=0 non_vk_inputs=0 host_constants=0 non_vk_outputs=0
+KIRARI_MNN_COMMAND op=101 backend=7 copy=0 non_vk_inputs=0 host_constants=0 non_vk_outputs=0
+KIRARI_MNN_COMMAND op=128 backend=7 copy=0 non_vk_inputs=0 host_constants=0 non_vk_outputs=0
+KIRARI_MNN_COMMAND op=7 backend=7 copy=0 non_vk_inputs=0 host_constants=0 non_vk_outputs=0
+KIRARI_MNN_DISPATCH_END count=10
+KIRARI_MNN_DISPATCH_BEGIN
+KIRARI_MNN_COMMAND op=128 backend=7 copy=0 non_vk_inputs=0 host_constants=0 non_vk_outputs=0
+KIRARI_MNN_COMMAND op=12 backend=7 copy=0 non_vk_inputs=0 host_constants=0 non_vk_outputs=0
+KIRARI_MNN_COMMAND op=12 backend=7 copy=0 non_vk_inputs=0 host_constants=0 non_vk_outputs=0
+KIRARI_MNN_COMMAND op=12 backend=7 copy=0 non_vk_inputs=0 host_constants=0 non_vk_outputs=0
+KIRARI_MNN_COMMAND op=128 backend=7 copy=0 non_vk_inputs=0 host_constants=0 non_vk_outputs=0
+KIRARI_MNN_COMMAND op=7 backend=7 copy=0 non_vk_inputs=0 host_constants=0 non_vk_outputs=0
+KIRARI_MNN_COMMAND op=12 backend=7 copy=0 non_vk_inputs=0 host_constants=0 non_vk_outputs=0
+KIRARI_MNN_COMMAND op=101 backend=7 copy=0 non_vk_inputs=0 host_constants=0 non_vk_outputs=0
+KIRARI_MNN_COMMAND op=128 backend=7 copy=0 non_vk_inputs=0 host_constants=0 non_vk_outputs=0
+KIRARI_MNN_COMMAND op=7 backend=7 copy=0 non_vk_inputs=0 host_constants=0 non_vk_outputs=0
+KIRARI_MNN_DISPATCH_END count=10
+KIRARI_MNN_EXPLICIT_RUN_END
+KIRARI_MNN_VULKAN_RESULT {"device":"NVIDIA GeForce RTX 4070 Ti","vendor":4318,"device_id":10114,"driver_version":2601615744,"device_index":0,"queue_family":0,"backend":"Vulkan","main_forward_type":7,"version":"3.6.2","precision":"fp32","tuning":"none","record_batch":true,"device_input_bits":32,"device_output_bits":32,"input_buffer_size":132710400,"input_buffer_offset":0,"output_buffer_size":132710400,"output_buffer_offset":0,"input_dimension_type":1,"output_dimension_type":1,"explicit_h2d_count":1,"explicit_d2h_count":1,"logical_h2d_bytes":132710400,"logical_d2h_bytes":132710400,"diagnostic_input_snapshots":0,"d2d_reset":true,"d2d_snapshot_count":1,"d2d_reset_count":2,"logical_d2d_bytes":398131200,"timing_uninstrumented":false,"warmups":0,"host_service_ms_resident":[]}

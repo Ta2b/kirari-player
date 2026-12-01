@@ -35,6 +35,7 @@
 #include "app/play/rife_triage.h"
 #include "app/play/ring_stage.h"
 #include "app/play/scene_map.h"
+#include "app/play/scene_map_wait.h"
 #include "app/play/shot_plan.h"
 #include "app/play/source_grade.h"
 #include "app/play/temporal_window.h"
@@ -150,6 +151,8 @@ struct UpscaleSetup {
   std::shared_ptr<const YuvSlots> yuv_slots;
   bool scene_map = false;  // --scene-map : la carte de la scène par NVOF (scene_map.h), PairFacts::scene
   bool nvof_roundtrip = false;
+  bool scene_parallax = false;
+  int scene_map_wait_us = 0;
 };
 
 class UpscaleStage final : public RingStage {
@@ -188,6 +191,11 @@ class UpscaleStage final : public RingStage {
     const gpu::RingTarget* ring = nullptr;
     LayerRingOutput* layer_ring = nullptr;  // sinon tensor reste la cible du warp avec calques
   };
+  // Une transition du grade entre a et b interdit de mélanger leurs RGB. Un instant de la grille
+  // garde a seule et ses vraies métadonnées, jusqu'à la présentation normale de b.
+  bool mixed_grade_pair() const;
+  std::expected<void, Refusal> repeat_grade_a(const Target& out);
+  bool grade_repeated_ = false;
   // Image intermédiaire output + 1 sur outputs_ par le mouvement de rife_motion, de a et b dans out
   // (les trois à une taille : celle de travail, ou de sortie après SPAN).
   std::expected<void, Refusal> interpolate_by_motion(std::uint32_t output, const gpu::Tensor& a,
@@ -239,7 +247,8 @@ class UpscaleStage final : public RingStage {
   void count_free(const PairFacts& facts, int written, bool source_only);
   // Débogage des paires (pair_marks.h) : (previous_, frame) tenue ou coupée, au journal (Stats)
   void mark_pair(const DecodedFrame& frame, const PairFacts& facts);
-  PairFacts& scene_pair(const DecodedFrame& frame, PairFacts& facts);  // facts.scene (upscale_ahead.cpp)
+  PairFacts& scene_pair(const DecodedFrame& frame, PairFacts& facts, bool effect_input_matches,
+                        ScenePairRead* read, SceneWaitBudget wait);
   kernels::RifeGeometry drba_geometry() const;  // où DistilDRBA estime : la taille de RIFE
   std::expected<gpu::PairScores, Refusal> drba_scores(const DecodedFrame& frame);
   std::expected<void, Refusal> drba_next(const DecodedFrame& frame, const gpu::IngestSpec& spec,
@@ -293,7 +302,10 @@ class UpscaleStage final : public RingStage {
   std::vector<PendingStats> stats_pending_;
   std::uint64_t stats_dropped_ = 0;  // relectures abandonnées (A42-18), journalisées une fois
   void analyze_source(const DecodedFrame& frame);
-  bool looks_ahead() const { return (interpolates() || reuse_.alone) && !drba(); }
+  // Seulement pour les éclats guidés sans autre avance ; décidé avant le démarrage du fil, jamais par
+  // un réglage live qui invaliderait les tampons et le nombre d'images en attente.
+  bool effect_lookahead_ = false;
+  bool looks_ahead() const { return (interpolates() || reuse_.alone || effect_lookahead_) && !drba(); }
   // Retard mesuré des images de sortie (FrameLatency) ; 0 sans mesure.
   std::int64_t latency_us() const { return setup_.live ? setup_.live->latency().us() : 0; }
   std::expected<void, Refusal> allocate_ahead();
@@ -439,7 +451,8 @@ class UpscaleStage final : public RingStage {
   struct Instant {
     float t = 1.0F;
     std::int64_t pts_us = 0;
-    std::int64_t gap_us = 0;  // Rapide libre : l'écart planifié depuis l'instant d'avant (RingFrame)
+    core::Ratio fraction{0, 1};  // fraction exacte de la paire interpolée ; 0 pour une source
+    std::int64_t gap_us = 0;     // Rapide libre : l'écart planifié depuis l'instant d'avant (RingFrame)
   };
   // Rapide libre : le pts du dernier instant planifié, écrit, sauté en retard ou tenu ; kNoPts hors du mode,
   // au début d'une époque.
@@ -552,6 +565,7 @@ class UpscaleStage final : public RingStage {
   std::int64_t gmfss_lead_us(std::int64_t room_us) const;  // Rapide libre : les clés avant la 1re image
   std::expected<void, Refusal> make_keys();                // les clés, une fois par paire
   std::expected<void, Refusal> make_key(std::uint32_t k, float t);
+  std::expected<void, Refusal> grade_gmfss_key(GmfssKey& key);
   std::expected<void, Refusal> keep_still(const GmfssKey& key, float t);  // le décor fixe de la clé
   // RIFE mouvement entre deux images voisines (source ou clé) à l'instant u du sous-intervalle.
   struct KeySide {
@@ -680,7 +694,9 @@ class UpscaleStage final : public RingStage {
   // (smooth_second_) : la paire elle-même, ses instants pris au rang smooth_rank_.
   bool smooth_possible() const { return setup_.smooth_drawings && by_motion() && !drba() && interpolates(); }
   std::size_t frames_ahead() const override {
-    return temporal_ahead(drba() || setup_.drba_by_shot ? 1 : smooth_possible() ? kSmoothMaxHold - 1 : 0);
+    return temporal_ahead(drba() || setup_.drba_by_shot || effect_lookahead_ ? 1
+                          : smooth_possible()                                ? kSmoothMaxHold - 1
+                                                                             : 0);
   }
   std::expected<void, Refusal> allocate_smooth();
   // La tenue en cours passe à la paire suivante, ou s'arrête (époque, coupe, grille) ; avant smooth_decide.
@@ -697,8 +713,9 @@ class UpscaleStage final : public RingStage {
   // refus du grade l'arrête pour la lecture (l'écran reprend), sans arrêter la vidéo.
   std::expected<void, Refusal> grade_spanned(std::uint32_t buf, const Previous& source, bool debanded);
   std::array<bool, 2> span_graded_{};
-  // La source montrée gradée (warps_spanned seulement) ; l'image intermédiaire si ses deux sources le sont,
-  // une paire à cheval sur un changement du grade restant à l'écran.
+  std::array<bool, 2> span_debanded_{};  // le débandage réellement appliqué à la matière de ce tampon
+  std::array<bool, 2> span_guided_{};    // ce tampon pourrait contenir le supplément NVOF de sa source
+  // La source montrée gradée (warps_spanned seulement) ; l'image intermédiaire si ses deux sources le sont.
   bool source_graded() const;
   bool pair_graded() const;
   // La sortie d'une image source montrée telle quelle.

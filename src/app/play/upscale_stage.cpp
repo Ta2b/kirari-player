@@ -5,6 +5,7 @@
 #include <chrono>
 #include <cmath>
 #include <format>
+#include <limits>
 #include <utility>
 
 #include "app/play/options.h"
@@ -120,6 +121,12 @@ std::expected<std::uint32_t, Refusal> UpscaleStage::outputs(const DecodedFrame& 
   half_.in_pair = false;
   gpu::IngestSpec spec{.reduce = setup_.live ? setup_.live->reduction() : gpu::Reduction{}};
   if (auto ok = follow_shot(frame); !ok) return std::unexpected(std::move(ok.error()));  // plan par plan
+  // Les mêmes IDs ne suffisent pas si la source b anticipée doit être réingérée avec une autre réduction.
+  // La carte porte alors sur une autre matière : aucun de ses consommateurs ne doit la reprendre.
+  const bool effect_input_matches = (!looks_ahead() || ahead_.id != frame.id || ahead_.epoch != frame.epoch ||
+                                     ahead_.reduce == spec.reduce) &&
+                                    (!drba() || drba_.after_id != frame.id ||
+                                     drba_.after_epoch != frame.epoch || drba_.after_reduce == spec.reduce);
   const bool ingested = looks_ahead() && take_ahead(frame, spec);  // déjà, derrière la précédente
   if (drba()) {
     if (auto ok = drba_arrive(frame, spec); !ok) return std::unexpected(std::move(ok.error()));
@@ -213,10 +220,47 @@ std::expected<std::uint32_t, Refusal> UpscaleStage::outputs(const DecodedFrame& 
     mark_pair(frame, facts);
   }
   // La carte de la scène (scene_pair), puis Smooth (upscale_smooth.cpp), puis calques (layer_stage.h).
-  smooth_advance(frame, scene_pair(frame, facts), on_grid);
+  ScenePairRead scene_read;
+  SceneWaitBudget scene_wait;
+  if (setup_.scene_map_wait_us > 0) {
+    // La grille est déjà fixée : ne prendre aucun temps sur un instant de tête, même s'il a déjà été
+    // jugé en retard (le diagnostic ne remanie ni ne recalcule cette grille).
+    std::int64_t first_pts = frame.pts_us;
+    if (step) {
+      for (const core::OutputInstant& instant : step->instants()) {
+        if (!instant.pts_us) {
+          first_pts = kNoPts;
+          break;
+        }
+        if (first_pts != kNoPts) first_pts = std::min(first_pts, *instant.pts_us);
+      }
+    }
+    const std::int64_t at = host_now_us();
+    const ClockSnapshot now = setup_.clock ? setup_.clock->snapshot() : ClockSnapshot{};
+    const std::int64_t service = free_mode ? setup_.live->free_step(at, heavy_pair_).first : 0;
+    scene_wait = scene_wait_budget(setup_.scene_map_wait_us, now, frame.epoch, at, first_pts, facts.gap_us,
+                                   latency_us(), service);
+  }
+  smooth_advance(
+      frame,
+      scene_pair(frame, facts, effect_input_matches,
+                 setup_.layers.trace || setup_.scene_map_wait_us > 0 ? &scene_read : nullptr, scene_wait),
+      on_grid);
+  lead_us += scene_read.waited_us;
+  std::optional<NeighbourCamera> late_neighbour;
+  if (previous_ && facts.same_epoch && !pair_cut(facts)) {
+    if (const auto refined = scene_.previous_refined(previous_->id, frame.epoch))
+      late_neighbour = NeighbourCamera{.camera = refined->camera, .residual = refined->residual};
+  }
   if (auto ok = smooth_decide(frame, spec, facts, on_grid); !ok)
     return std::unexpected(std::move(ok.error()));
-  layers_.arrive(facts, setup_.layers, smooth_first_, smooth_second_);
+  std::optional<LayerTracePair> layer_trace;
+  if (setup_.layers.trace && previous_)
+    layer_trace = LayerTracePair{.left = {previous_->id, previous_->pts_us, previous_->epoch},
+                                 .right = {frame.id, frame.pts_us, frame.epoch},
+                                 .scene_read = scene_read.name(),
+                                 .ticket = scene_read.ticket};
+  layers_.arrive(facts, setup_.layers, smooth_first_, smooth_second_, late_neighbour, layer_trace);
   // L'image seule si l'interpolation ne tourne pas ; la grille repart alors d'elle.
   outputs_ = 1;
   intermediates_ = 0;
@@ -261,10 +305,23 @@ std::expected<std::uint32_t, Refusal> UpscaleStage::outputs(const DecodedFrame& 
         continue;
       }
       double t = static_cast<double>(at.t.num) / static_cast<double>(at.t.den);
-      if (smooth_first_ || (smooth_second_ && !source)) t = smooth_hold_u(t, smooth_rank_, smooth_hold_);
+      core::Ratio fraction = source ? core::Ratio{0, 1} : at.t;
+      if (smooth_first_ || (smooth_second_ && !source)) {
+        t = smooth_hold_u(t, smooth_rank_, smooth_hold_);
+        // Les grilles Rapide peuvent exprimer t en microsecondes de source. Refuser le débordement de
+        // la fraction publiée même en cas de PTS aberrants ; le calcul de l'image ne change pas.
+        if (at.t.den <= std::numeric_limits<std::int64_t>::max() / smooth_hold_) {
+          fraction = {static_cast<std::int64_t>(smooth_rank_) * at.t.den + at.t.num,
+                      static_cast<std::int64_t>(smooth_hold_) * at.t.den};
+        } else {
+          constexpr std::int64_t kDen = 1LL << 32;
+          fraction = {std::clamp<std::int64_t>(std::llround(t * kDen), 1, kDen - 1), kDen};
+        }
+      }
       // Le pts de la grille, source comprise (Rapide sur écran fixe : au vsync, FreeGrid B12-04).
-      instants_[outputs_++] =
-          Instant{.t = source ? 1.0F : static_cast<float>(t), .pts_us = at.pts_us.value_or(frame.pts_us)};
+      instants_[outputs_++] = Instant{.t = source ? 1.0F : static_cast<float>(t),
+                                      .pts_us = at.pts_us.value_or(frame.pts_us),
+                                      .fraction = fraction};
       if (!source) ++intermediates_;
     }
     ++interpolated_;
@@ -314,7 +371,7 @@ std::expected<std::uint32_t, Refusal> UpscaleStage::outputs(const DecodedFrame& 
   // ne sert qu'à la mesure : un refus attend l'arrivée de la suivante, qui le redira.
   ahead_.ticket = 0;
   if (auto ok = looks_ahead() ? look_ahead(frame, spec) : std::expected<void, Refusal>{};
-      !ok && !reuse_.alone)
+      !ok && !reuse_.alone && !effect_lookahead_)
     return std::unexpected(std::move(ok.error()));
   return run_early().transform([this] { return outputs_; });  // passes RIFE sans slot (upscale_early.cpp)
 }
@@ -376,7 +433,11 @@ std::expected<RingStage::Output, Refusal> UpscaleStage::produce_source(const Dec
   use_lane(gpu::Lane::Upscale);
   std::expected<void, Refusal> ok;
   if (warps_spanned()) {
-    ok = span_current().and_then([&] { return write_slot(spanned(current_), slot, sync); });
+    ok = span_current().and_then([&] {
+      const auto& display = layers_.source_for_presentation(*setup_.backend, setup_.layers, spanned(current_),
+                                                            setup_.warp == kernels::RifeWarp::CatmullRom);
+      return write_slot(display, slot, sync);
+    });
   } else if (reuse_span_ && output_has_source_) {
     ok = write_slot(output_->tensor(), slot, sync);  // SPAN de la précédente, identique
   } else {
@@ -398,6 +459,19 @@ std::expected<void, Refusal> UpscaleStage::interpolate_unspanned(std::uint32_t o
   return interpolate_by_motion(
       output, rgb_[current_ ^ 1U]->tensor(), smooth_first_ ? smooth_b_rgb() : now,
       Target{.tensor = &middle(), .layer_ring = setup_.engine == nullptr ? layer_ring : nullptr});
+}
+
+bool UpscaleStage::mixed_grade_pair() const {
+  const std::uint32_t a = span_of_[current_ ^ 1U];
+  const std::uint32_t b = smooth_first_ ? span_ahead_buf_ : span_of_[current_];
+  return span_graded_[a] != span_graded_[b];
+}
+
+std::expected<void, Refusal> UpscaleStage::repeat_grade_a(const Target& out) {
+  grade_repeated_ = true;
+  // DistilDRBA a pu prévoir de montrer b dès le milieu : ce repli montre a, la source b doit encore venir.
+  b_shown_ = false;
+  return copy_out(spanned(current_ ^ 1U), out);
 }
 
 // NOLINTNEXTLINE(readability-function-cognitive-complexity)
@@ -423,8 +497,11 @@ std::expected<RingStage::Output, Refusal> UpscaleStage::produce(const DecodedFra
   Output made{.pts_us = instant.pts_us,
               .left = previous_->id,
               .right = smooth_first_ ? smooth_b_.id : frame.id,
+              .t_num = instant.fraction.num,
+              .t_den = instant.fraction.den,
               .debanded = debanded_};
   drba_held_ = false;
+  grade_repeated_ = false;
   shown_source_ = false;
   use_lane(gpu::Lane::Interpolate);
   next_middle();  // l'autre tampon : SPAN ou l'écriture du ring lit peut-être encore le précédent
@@ -453,6 +530,16 @@ std::expected<RingStage::Output, Refusal> UpscaleStage::produce(const DecodedFra
       if (auto ok = write_slot(*out.tensor, slot, sync); !ok) return std::unexpected(std::move(ok.error()));
     }
     if (last) previous_ = Previous{.pts_us = frame.pts_us, .id = frame.id, .epoch = frame.epoch};
+    if (grade_repeated_) {
+      made.right = made.left;
+      made.t_num = 0;
+      made.t_den = 1;
+      made.repeated = true;
+      const std::uint32_t a = span_of_[current_ ^ 1U];
+      made.graded = span_graded_[a];
+      made.debanded = span_debanded_[a];
+      return made;
+    }
     made.repeated = drba_held_;
     made.graded = pair_graded();
     return held_b(made, frame, output);

@@ -1,0 +1,163 @@
+# CANDIDAT TRT 11.5.0.63 / NVRTC 13.5.37, NON QUALIFIÉ POUR PUBLICATION.
+# SHA de chaque membre recalculé par plages, CRC/tailles vérifiés.
+
+[[vendor_file]]
+id = "tensorrt"
+platform = "windows"
+url = "https://developer.nvidia.com/downloads/compute/machine-learning/tensorrt/11.5.0/zip/TensorRT-Enterprise-11.5.0.63-Windows-amd64-cuda-13.5-Release-external.zip"
+name = "trtexec.exe"
+data_offset = 277928189
+packed_size = 458969
+size = 1005680
+method = "deflate"
+sha256 = "1cedc1738d4af0f3b4a5b517d019476a89a5b37ded0a725f6304395f8df4433f"
+
+[[vendor_file]]
+id = "tensorrt"
+platform = "windows"
+url = "https://pypi.nvidia.com/tensorrt-cu13-libs/tensorrt_cu13_libs-11.5.0.63-py3-none-win_amd64.whl"
+name = "nvinfer_builder_resource_sm86_11.dll"
+data_offset = 16745
+packed_size = 155071027
+size = 179986544
+method = "deflate"
+sha256 = "289737e5f98a86d4b38146cc6ddf6fd42ac24af16cab1e791ca1b6e0ee64f814"
+arch = "sm86"
+
+[[vendor_file]]
+id = "tensorrt"
+platform = "windows"
+url = "https://pypi.nvidia.com/tensorrt-cu13-libs/tensorrt_cu13_libs-11.5.0.63-py3-none-win_amd64.whl"
+name = "nvinfer_builder_resource_sm90_11.dll"
+data_offset = 155087852
+packed_size = 431945474
+size = 461434480
+method = "deflate"
+sha256 = "877f3ad4ce558a9014537f9ea6badd7d4c4ecd8eb6d61f9bbe8d2ffbb86bf630"
+arch = "sm90"
+
+[[vendor_file]]
+id = "tensorrt"
+platform = "windows"
+url = "https://pypi.nvidia.com/tensorrt-cu13-libs/tensorrt_cu13_libs-11.5.0.63-py3-none-win_amd64.whl"
+name = "nvinfer_builder_resource_sm89_11.dll"
+data_offset = 587033406
+packed_size = 163793512
+size = 189034608
+method = "deflate"
+sha256 = "8adcca144afec0580872ddc6a90ea0115f4f6845e6354a1fa04e4dd7f83dc01c"
+arch = "sm89"
+
+[[vendor_file]]
+id = "tensorrt"
+platform = "windows"
+url = "https://pypi.nvidia.com/tensorrt-cu13-libs/tensorrt_cu13_libs-11.5.0.63-py3-none-win_amd64.whl"
+name = "nvinfer_builder_resource_sm120_11.dll"
+data_offset = 750826999
+packed_size = 240338747
+size = 268487792
+method = "deflate"
+sha256 = "9f134f116a8ff353981afb009bd6727085bea877959eff6e4eb8f8c6abdaa5a3"
+arch = "sm120"
+
+[[vendor_file]]
+id = "tensorrt"
+platform = "windows"
+url = "https://pypi.nvidia.com/tensorrt-cu13-libs/tensorrt_cu13_libs-11.5.0.63-py3-none-win_amd64.whl"
+name = "nvinfer_builder_resource_sm80_11.dll"
+data_offset = 991166530
+packed_size = 165613519
+size = 190687344
+method = "deflate"
+sha256 = "802c710ae632246974d09f778782e80b256069d81cf7c55d19cab252a8aa1c1c"
+arch = "sm80"
+
+[[vendor_file]]
+id = "tensorrt"
+platform = "windows"
+url = "https://pypi.nvidia.com/tensorrt-cu13-libs/tensorrt_cu13_libs-11.5.0.63-py3-none-win_amd64.whl"
+name = "nvinfer_builder_resource_sm75_11.dll"
+data_offset = 1156780129
+packed_size = 95680012
+size = 118508144
+method = "deflate"
+sha256 = "d4f7b6923f4d38943af157558e8752afbc90f95188c7674eeb29eed53a7c6da8"
+arch = "sm75"
+
+[[vendor_file]]
+id = "tensorrt"
+platform = "windows"
+url = "https://pypi.nvidia.com/tensorrt-cu13-libs/tensorrt_cu13_libs-11.5.0.63-py3-none-win_amd64.whl"
+name = "nvonnxparser_11.dll"
+data_offset = 1252460204
+packed_size = 929548
+size = 2253424
+method = "deflate"
+sha256 = "a7a835a7212a87d79ddd391921a59bc00332adbbec45d0d8cf2f788007823756"
+
+[[vendor_file]]
+id = "tensorrt"
+platform = "windows"
+url = "https://pypi.nvidia.com/tensorrt-cu13-libs/tensorrt_cu13_libs-11.5.0.63-py3-none-win_amd64.whl"
+name = "nvinfer_builder_resource_sm100_11.dll"
+data_offset = 1253389833
+packed_size = 262012505
+size = 290257520
+method = "deflate"
+sha256 = "cdd040a8ce20c66deba2e90b17a9f81e998f7487506faa25d31fc0b6daa406d1"
+arch = "sm100"
+
+[[vendor_file]]
+id = "tensorrt"
+platform = "windows"
+url = "https://pypi.nvidia.com/tensorrt-cu13-libs/tensorrt_cu13_libs-11.5.0.63-py3-none-win_amd64.whl"
+name = "nvinfer_builder_resource_ptx_11.dll"
+data_offset = 1515402417
+packed_size = 216606726
+size = 242546288
+method = "deflate"
+sha256 = "33c82110c4ddbcc9b66f5bc33c82659ffeae3b8e0ee02bfd1c4ffa0b686c5306"
+
+[[vendor_file]]
+id = "tensorrt"
+platform = "windows"
+url = "https://pypi.nvidia.com/tensorrt-cu13-libs/tensorrt_cu13_libs-11.5.0.63-py3-none-win_amd64.whl"
+name = "nvinfer_11.dll"
+data_offset = 1732009201
+packed_size = 207162167
+size = 410305648
+method = "deflate"
+sha256 = "3ccf9c5c63a19012defd183acacbe60a42a03c8f1ec69aa59954c867e7e5eedf"
+
+[[vendor_file]]
+id = "tensorrt"
+platform = "windows"
+url = "https://pypi.nvidia.com/tensorrt-cu13-libs/tensorrt_cu13_libs-11.5.0.63-py3-none-win_amd64.whl"
+name = "nvinfer_plugin_11.dll"
+data_offset = 1939171433
+packed_size = 18864851
+size = 45774960
+method = "deflate"
+sha256 = "5cdf9db5b92adc41e4e9b9d9cbe6a4eabffdd70f9efe20a684f10ac182e999e6"
+
+[[vendor_file]]
+id = "tensorrt"
+platform = "windows"
+url = "https://pypi.nvidia.com/nvidia-cuda-nvrtc/nvidia_cuda_nvrtc-13.5.37-py3-none-win_amd64.whl"
+name = "nvrtc-builtins64_135.dll"
+data_offset = 77
+packed_size = 3430078
+size = 7407216
+method = "deflate"
+sha256 = "ba34df681cec163cc9ff1ff4e752b30b68da1a587cf860bfb734136312e4922a"
+
+[[vendor_file]]
+id = "tensorrt"
+platform = "windows"
+url = "https://pypi.nvidia.com/nvidia-cuda-nvrtc/nvidia_cuda_nvrtc-13.5.37-py3-none-win_amd64.whl"
+name = "nvrtc64_130_0.dll"
+data_offset = 3430225
+packed_size = 45788785
+size = 111767152
+method = "deflate"
+sha256 = "83c12ad4303f985ec5e7dd682d94f30d115a4b2fd33917b681d84777591978a8"

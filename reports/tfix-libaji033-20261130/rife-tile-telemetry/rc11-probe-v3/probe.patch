@@ -1,0 +1,277 @@
+--- a/src/gpu/cuda/backend/rife_native_net.cu
++++ b/src/gpu/cuda/backend/rife_native_net.cu
+@@ -17,11 +17,13 @@
+ #include <vector>
+ 
+ #include "gpu/cuda/backend/rife_native_layer.h"
++#include "gpu/cuda/backend/rife_tile_trace.h"
+ 
+ namespace kirari::gpu::cuda {
+ namespace {
+ 
+ namespace rn = rife_native;
++namespace trace = rife_tile_trace;
+ using rn::Config;
+ using rn::Kind;
+ using rn::Layer;
+@@ -333,7 +335,8 @@
+ 
+   // Compare d'abord les codes du même calendrier K32. La référence K16 utilisée
+   // pour le réglage général additionne certains produits dans un autre ordre.
+-  void try_resident(rn::Bench& bench, Layer& layer, const void* weights, float fastest, Config& best) const {
++  void try_resident(rn::Bench& bench, Layer& layer, const void* weights, float fastest,
++                    Config& best, trace::Layer& measured) const {
+     if (!ada_ || layer.sums != RifeNativeSums::kF16 || !rn::can_reside(layer, best)) return;
+     const char* const resident_ab = std::getenv("KIRARI_AB_RIFE_RESIDENT");  // env: banc
+     if (resident_ab != nullptr && std::strcmp(resident_ab, "0") == 0) return;
+@@ -343,6 +346,10 @@
+     resident.resident_residual = true;
+     if (!shape(layer, resident)) return;
+     const auto timed = bench.time(layer, weights, ignored);
++    if (timed)
++      measured.scored(trace::config(resident), timed->ms, timed->differs, !timed->differs);
++    else
++      measured.timing_error(trace::config(resident));
+     if (timed && !timed->differs && timed->ms < fastest) best = resident;
+     (void)shape(layer, best);
+   }
+@@ -396,6 +403,10 @@
+       }
+       return upload_weights(layer.w, dense, reference.ct, error);
+     }
++    trace::Layer measured({at.piece, at.layer, static_cast<int>(layer.kind),
++                           static_cast<int>(layer.sums), conv.cin, conv.cout, layer.cin, layer.cout,
++                           layer.ih, layer.iw, layer.oh, layer.ow, layer.in_ld, layer.out_ld,
++                           layer.phases, layer.residual, layer.activation});
+     std::array<rn::Buffer, 3> packs;  // tuiles de 16, 32 et 64
+     const auto packed = [&](int ct) -> const void* {
+       rn::Buffer& pack = packs[ct == 16 ? 0 : ct == 32 ? 1 : 2];
+@@ -422,7 +433,11 @@
+       w = packed(cfg.ct);
+       if (w == nullptr) return false;
+       const std::optional<rn::Bench::Timing> timed = at.bench->time(layer, w, error);
+-      if (!timed) return false;
++      if (!timed) {
++        measured.timing_error(trace::config(cfg));
++        return false;
++      }
++      measured.scored(trace::config(cfg), timed->ms, timed->differs, !timed->differs || simplest);
+       if (timed->differs && !simplest) {
+         ++layer.rejected;
+         continue;
+@@ -436,7 +451,7 @@
+       error = "aucun noyau ne fait la couche " + std::to_string(conv.cin) + "→" + std::to_string(conv.cout);
+       return false;
+     }
+-    try_resident(*at.bench, layer, packed(best.ct), fastest, best);
++    try_resident(*at.bench, layer, packed(best.ct), fastest, best, measured);
+     at.tuned.push_back({.piece = at.piece,
+                         .layer = at.layer,
+                         .sums = layer.sums,
+@@ -448,7 +463,9 @@
+                         .bands = best.bands,
+                         .compact_encoder = best.compact_encoder,
+                         .resident_residual = best.resident_residual});
+-    return upload_weights(layer.w, dense, best.ct, error);
++    const bool uploaded = upload_weights(layer.w, dense, best.ct, error);
++    measured.picked(trace::config(best), uploaded);
++    return uploaded;
+   }
+ 
+   // Ce que block fait à la place de la première ou de la dernière couche : la colle (la première couche la
+--- a/src/gpu/cuda/backend/tensorrt_rife_fused.cpp
++++ b/src/gpu/cuda/backend/tensorrt_rife_fused.cpp
+@@ -2,11 +2,16 @@
+ // .rifefused » lance trtexec sur chacun des six morceaux qu'il nomme ; « charger » les charge ensemble et
+ // fait un essai de toute la chaîne. Tout refus ici fait reprendre la chaîne sur le moteur RIFE entier
+ // (chain_setup.cpp) : l'ONNX d'origine n'est jamais touché.
++#include <NvInferRuntime.h>
++#include <NvInferVersion.h>
+ #include <algorithm>
++#include <array>
+ #include <cstdint>
++#include <cstdlib>
+ #include <format>
+ #include <fstream>
+ #include <iterator>
++#include <string_view>
+ #include <system_error>
+ #include <utility>
+ 
+@@ -14,6 +19,7 @@
+ #include "core/utf8_path.h"
+ #include "gpu/cuda/backend/fused_trial_refusal.h"
+ #include "gpu/cuda/backend/rife_fused_engine.h"
++#include "gpu/cuda/backend/rife_tile_trace.h"
+ #include "gpu/cuda/backend/tensorrt_backend.h"
+ #include "prepare/derived_files.h"
+ #include "prepare/model_source.h"
+@@ -279,8 +285,8 @@
+       log(BackendLogLevel::Info, "RIFE Lite : encodeur complet conservé (" + hybrid.error().detail + ")");
+     return {};
+   };
+-  const std::filesystem::path file = cache_dir_ / rife_verdict::file_name(verdict_identity(
+-                                                      properties_, driver_version_, artifact.cache_key));
++  const std::string identity = verdict_identity(properties_, driver_version_, artifact.cache_key);
++  const std::filesystem::path file = cache_dir_ / rife_verdict::file_name(identity);
+   std::ifstream in(file, std::ios::binary);
+   const std::string text{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
+   if (const auto verdict = rife_verdict::parse(text, pieces->size(), rife_verdict::kOptionsMax)) {
+@@ -290,7 +296,18 @@
+       log(cached->held ? BackendLogLevel::Info : BackendLogLevel::Warn, line);
+     if (cached->held) return finish();
+   }
++  const char* const flag = std::getenv("KIRARI_AB_RIFE425_TRACE_TILES");  // env: banc
++  constexpr std::array<int, kernels::kFusedMaxBlocks> scale425{8, 8, 4, 2, 1};
++  const bool trace = flag != nullptr && std::string_view(flag) == "1" && manifest->height == 1088 &&
++                     manifest->width == 1920 && manifest->plan.blocks == 5 &&
++                     manifest->plan.reduce == scale425 && manifest->digests.size() == 6 &&
++                     core::to_utf8(artifact.path.filename()).starts_with(
++                         "rife_v4.25-fusion3-1088x1920-de0fb71ae50fe082-");
++  rife_tile_trace::Trial tile_trace(trace, identity, properties_.multiProcessorCount, runtime_version_,
++                                   trace ? getInferLibVersion() : 0, NV_TENSORRT_BUILD, manifest->width,
++                                   manifest->height, manifest->digests);
+   auto trial = engine.try_native(*pieces, arena(), kNativeMinDb);
++  tile_trace.finish(trial.has_value());
+   if (!trial) return std::unexpected(std::move(trial.error()));
+   // Les temps et la justesse de chaque morceau, le profil des couches, puis le verdict.
+   for (std::size_t i = 0; i < trial->lines.size(); ++i)
+--- /dev/null
++++ b/src/gpu/cuda/backend/rife_tile_trace.h
+@@ -0,0 +1,136 @@
++#pragma once
++
++#include <array>
++#include <bit>
++#include <cmath>
++#include <cstddef>
++#include <cstdint>
++#include <cstdio>
++#include <limits>
++#include <span>
++#include <string>
++#include <string_view>
++
++namespace kirari::gpu::cuda::rife_tile_trace {
++
++// Sortie hôte privée, bornée, sans exception ni allocation. Un seul essai par journal.
++inline thread_local bool active = false;
++
++class Trial {
++ public:
++  Trial(bool wanted, std::string_view identity, int sm_count, int cuda_runtime, int trt, int trt_build,
++        int model_width, int model_height, std::span<const std::string> digests) noexcept {
++    if (!wanted || active || identity.empty() || identity.size() > 4096 || digests.size() > 6) return;
++    constexpr char hex[] = "0123456789abcdef";
++    char escaped[8193];
++    std::size_t n = 0;
++    for (char value : identity) {
++      const auto byte = static_cast<unsigned char>(value);
++      escaped[n++] = hex[byte >> 4];
++      escaped[n++] = hex[byte & 15];
++    }
++    escaped[n] = '\0';
++    char pieces[6 * 65 + 1];
++    n = 0;
++    for (const auto& digest : digests) {
++      if (digest.size() != 64 || digest.find_first_not_of(hex) != std::string::npos) return;
++      if (n != 0) pieces[n++] = ',';
++      for (char c : digest) pieces[n++] = c;
++    }
++    if (n == 0) pieces[n++] = '-';
++    pieces[n] = '\0';
++    owns_ = active = true;
++    std::fprintf(stderr, "KR425\tbegin\t%s\t%d\t%d\t%d\t%d\t%d\t%d\t%s\n", escaped, sm_count, cuda_runtime,
++                 trt, trt_build, model_width, model_height, pieces);
++  }
++  Trial(const Trial&) = delete;
++  Trial& operator=(const Trial&) = delete;
++  ~Trial() { finish(false); }
++
++  void finish(bool ok) noexcept {
++    if (!owns_) return;
++    std::fprintf(stderr, "KR425\tend\t%s\n", ok ? "trial_ok" : "trial_error");
++    owns_ = active = false;
++  }
++
++ private:
++  bool owns_ = false;
++};
++
++// Ordre wire documenté par SHAPE_FIELDS / CONFIG_FIELDS dans le décodeur.
++using Shape = std::array<int, 17>;
++using Config = std::array<int, 8>;
++
++template <class C>
++Config config(const C& c) noexcept {
++  return {c.kc, c.ct, c.rows, c.ksplit, c.ahead, c.bands, c.compact_encoder, c.resident_residual};
++}
++
++class Layer {
++ public:
++  explicit Layer(Shape shape) noexcept : on_(active), shape_(shape) {}
++  Layer(const Layer&) = delete;
++  Layer& operator=(const Layer&) = delete;
++  ~Layer() {
++    if (!on_) return;
++    const auto& s = shape_;
++    std::fprintf(stderr, "KR425\tlayer\t%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d\n", s[0], s[1],
++                 s[2], s[3], s[4], s[5], s[6], s[7], s[8], s[9], s[10], s[11], s[12], s[13], s[14], s[15],
++                 s[16]);
++    for (std::size_t i = 0; i < size_; ++i) {
++      const auto& [c, status, bits, differs] = candidates_[i];
++      // Le score est le float déjà calculé par Bench ; ses bits évitent un arrondi et la locale.
++      std::fprintf(stderr, "KR425\tcand\t%d,%d,%d,%d,%d,%d,%d,%d\t%s\t%08x\t%d\n", c[0], c[1], c[2], c[3],
++                   c[4], c[5], c[6], c[7], status, static_cast<unsigned>(bits), differs);
++    }
++    if (outcome_) {
++      const auto& c = winner_;
++      std::fprintf(stderr, "KR425\tpick\t%d,%d,%d,%d,%d,%d,%d,%d\n", c[0], c[1], c[2], c[3], c[4], c[5], c[6],
++                   c[7]);
++    }
++    std::fprintf(stderr, "KR425\tend-layer\t%s\n", overflow_ ? "overflow" : outcome_ ? outcome_ : "aborted");
++  }
++
++  void scored(Config cfg, float ms, bool differs, bool eligible) noexcept {
++    if (!on_) return;
++    static_assert(std::numeric_limits<float>::is_iec559);
++    if (!std::isfinite(ms)) {
++      append({cfg, "unavailable", 0, -1});
++      return;
++    }
++    append({cfg, eligible ? "eligible" : "parity_refused", std::bit_cast<std::uint32_t>(ms), differs});
++  }
++  void timing_error(Config cfg) noexcept {
++    if (on_) append({cfg, "timing_error", 0, -1});
++  }
++  void picked(Config cfg, bool uploaded) noexcept {
++    if (!on_) return;
++    winner_ = cfg;
++    outcome_ = uploaded ? "selected" : "upload_error";
++  }
++
++ private:
++  struct Candidate {
++    Config config;
++    const char* status;
++    std::uint32_t bits;
++    int differs;
++  };
++
++  void append(Candidate row) noexcept {
++    if (size_ < candidates_.size())
++      candidates_[size_++] = row;
++    else
++      overflow_ = true;
++  }
++
++  bool on_, overflow_ = false;
++  Shape shape_;
++  Config winner_;
++  const char* outcome_ = nullptr;
++  std::size_t size_ = 0;
++  // 72 formes ordinaires (36 × 2), 2 compactes, 6 en flux, 1 résidente au plus dans cette exportation.
++  std::array<Candidate, 96> candidates_;
++};
++
++}  // namespace kirari::gpu::cuda::rife_tile_trace

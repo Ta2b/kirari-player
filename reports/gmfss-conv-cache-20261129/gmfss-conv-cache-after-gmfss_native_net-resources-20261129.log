@@ -1,0 +1,20 @@
+
+Fatbin elf code:
+================
+arch = sm_89
+code version = [1,8]
+host = linux
+compile_size = 64bit
+identifier = /tmp/kirari-rife-verdict-v3.9Xrwaa/src/src/gpu/cuda/backend/gmfss_native_net.cu
+
+Resource usage:
+ Common:
+  GLOBAL:0
+ Function _ZN6kirari3gpu4cuda52_GLOBAL__N__fe726b41_19_gmfss_native_net_cu_169440e813pack_featuresILb0EEEvPK6__halfS6_liPS4_:
+  REG:40 STACK:0 SHARED:2112 LOCAL:0 CONSTANT[0]:392 TEXTURE:0 SURFACE:0 SAMPLER:0
+ Function _ZN6kirari3gpu4cuda52_GLOBAL__N__fe726b41_19_gmfss_native_net_cu_169440e813pack_featuresILb1EEEvPK6__halfS6_liPS4_:
+  REG:40 STACK:0 SHARED:2112 LOCAL:0 CONSTANT[0]:392 TEXTURE:0 SURFACE:0 SAMPLER:0
+ Function _ZN6kirari3gpu4cuda52_GLOBAL__N__fe726b41_19_gmfss_native_net_cu_169440e812unpack_imageEPK6__halflPS3_:
+  REG:10 STACK:0 SHARED:0 LOCAL:0 CONSTANT[0]:376 TEXTURE:0 SURFACE:0 SAMPLER:0
+ Function _ZN6kirari3gpu4cuda52_GLOBAL__N__fe726b41_19_gmfss_native_net_cu_169440e89pack_headEPK6__halfS5_S5_lPS3_:
+  REG:26 STACK:0 SHARED:0 LOCAL:0 CONSTANT[0]:392 TEXTURE:0 SURFACE:0 SAMPLER:0

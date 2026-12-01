@@ -1,0 +1,4 @@
+{"status":"gpu_pass","spatial":129,"max_ulp16":0,"different_outputs":0}
+{"status":"gpu_pass","spatial":8640,"max_ulp16":0,"different_outputs":0}
+{"status":"gpu_pass","spatial":34560,"max_ulp16":0,"different_outputs":0}
+{"status":"gpu_pass","spatial":138240,"max_ulp16":0,"different_outputs":0}

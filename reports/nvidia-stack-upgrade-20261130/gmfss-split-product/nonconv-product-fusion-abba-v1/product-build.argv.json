@@ -1,0 +1,16 @@
+[
+  "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/gmfss-nonconv-reader-v1/bin-cold/trtexec",
+  "--onnx=/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/gmfss-nonconv-reader-v1/profil/.cache/kirari/modeles/gmfss_fortuna_union_fusion-1920x1152-t2-8b50ad681f7c32ec-natif1-576x960-76b14e6b8fc49cc1-ifnet-nonconv-f32-115-v1.onnx",
+  "--saveEngine=/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/gmfss-nonconv-reader-v1/profil/.cache/kirari/engines/.aji-build-2667795134-3447849721/model.engine",
+  "--device=0",
+  "--stronglyTyped",
+  "--skipInference",
+  "--builderOptimizationLevel=3",
+  "--tilingOptimizationLevel=0",
+  "--noCompilationCache",
+  "--noTF32",
+  "--inputIOFormats=chw,chw,chw",
+  "--outputIOFormats=chw",
+  "--profilingVerbosity=detailed",
+  "--exportLayerInfo=/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/gmfss-nonconv-reader-v1/profil/.cache/kirari/engines/.aji-build-2667795134-3447849721/layers.json"
+]

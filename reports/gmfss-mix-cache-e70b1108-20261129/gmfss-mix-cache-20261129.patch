@@ -1,0 +1,457 @@
+--- a/src/gpu/cuda/backend/CMakeLists.txt
++++ b/src/gpu/cuda/backend/CMakeLists.txt
+@@ -179,6 +179,22 @@
+ string(SUBSTRING "${kirari_rife_native_digest}" 0 16 kirari_rife_native_digest)
+ set_property(SOURCE tensorrt_rife_fused.cpp APPEND PROPERTY
+   COMPILE_DEFINITIONS KIRARI_RIFE_NATIVE_SOURCES="${kirari_rife_native_digest}")
++# Le choix de précision GMFSS est un indice local, spécifique aux sources de ses noyaux et essais.
++file(GLOB kirari_gmfss_native_files CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/gmfss_*"
++  "${CMAKE_CURRENT_SOURCE_DIR}/gmflow_*" "${CMAKE_CURRENT_SOURCE_DIR}/native_mix*"
++  "${CMAKE_CURRENT_SOURCE_DIR}/native_sums*" "${CMAKE_CURRENT_SOURCE_DIR}/rife_native*"
++  "${CMAKE_CURRENT_SOURCE_DIR}/conv_stream*" "${CMAKE_CURRENT_SOURCE_DIR}/tensorrt_gmfss_*"
++  "${PROJECT_SOURCE_DIR}/src/prepare/gmfss_*")
++list(SORT kirari_gmfss_native_files)
++set(kirari_gmfss_native_digest "${CMAKE_CXX_COMPILER_VERSION}|${CMAKE_CUDA_COMPILER_VERSION}|${CMAKE_CUDA_ARCHITECTURES}")
++foreach(file ${kirari_gmfss_native_files})
++  file(SHA256 "${file}" kirari_file_digest)
++  string(APPEND kirari_gmfss_native_digest "${kirari_file_digest}")
++  set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${file}")
++endforeach()
++string(SHA256 kirari_gmfss_native_digest "${kirari_gmfss_native_digest}")
++set_property(SOURCE gmfss_trial.cpp APPEND PROPERTY
++  COMPILE_DEFINITIONS KIRARI_GMFSS_NATIVE_SOURCES="${kirari_gmfss_native_digest}")
+ set_target_properties(kirari_backend_tensorrt PROPERTIES
+   PREFIX "" CXX_VISIBILITY_PRESET hidden VISIBILITY_INLINES_HIDDEN ON)
+ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+--- a/src/gpu/cuda/backend/gmfss_mix.h
++++ b/src/gpu/cuda/backend/gmfss_mix.h
+@@ -7,7 +7,9 @@
+ #pragma once
+ 
+ #include <array>
++#include <optional>
+ #include <string>
++#include <string_view>
+ #include <vector>
+ 
+ #include "gpu/cuda/backend/native_mix.h"
+@@ -37,6 +39,16 @@
+   return native_ms > 0.0 && native_ms <= trt_ms * (1.0 - kMinGain);
+ }
+ 
++// Le choix de précision gardé est seulement une piste : son temps et sa justesse sont remesurés.
++struct Hint {
++  native_mix::Options options;
++  double db = 0.0;
++};
++std::string hint_text(const Hint& hint);
++std::optional<Hint> parse_hint(std::string_view text, const std::vector<bool>& heads);
++bool hint_quality_holds(const Hint& hint, double min_db, double measured_db);
++bool hint_holds(const Hint& hint, double min_db, double measured_db, double trt_ms, double native_ms);
++
+ // Les options de chaque morceau (heads : a-t-il une tête ?) : chaque cran, « f16 et tête f32 » seulement
+ // avec une tête.
+ std::vector<std::vector<int>> candidates(const std::vector<bool>& heads);
+--- a/src/gpu/cuda/backend/gmfss_mix.cpp
++++ b/src/gpu/cuda/backend/gmfss_mix.cpp
+@@ -1,10 +1,63 @@
+ // Les options des morceaux du GMFSS natif (gmfss_mix.h).
+ #include "gpu/cuda/backend/gmfss_mix.h"
+ 
++#include <algorithm>
++#include <charconv>
++#include <cmath>
++#include <format>
+ #include <utility>
+ 
+ namespace kirari::gpu::cuda::gmfss_mix {
+ 
++namespace {
++constexpr std::string_view kHintHeader = "kirari-gmfss-mix 1\ndb ";
++template <typename T>
++bool number(std::string_view text, T& value) {
++  const auto [end, ec] = std::from_chars(text.data(), text.data() + text.size(), value);
++  return ec == std::errc{} && end == text.data() + text.size();
++}
++}  // namespace
++
++std::string hint_text(const Hint& hint) {
++  std::string text = std::format("{}{:.17g}\noptions", kHintHeader, hint.db);
++  for (const int option : hint.options) text += std::format(" {}", option);
++  return text + '\n';
++}
++
++std::optional<Hint> parse_hint(std::string_view text, const std::vector<bool>& heads) {
++  if (heads.empty() || !text.starts_with(kHintHeader)) return std::nullopt;
++  text.remove_prefix(kHintHeader.size());
++  const auto split = text.find('\n');
++  Hint hint;
++  if (split == text.npos || !number(text.substr(0, split), hint.db) || !std::isfinite(hint.db) ||
++      hint.db <= 0.0 || hint.db > 200.0)
++    return std::nullopt;
++  text.remove_prefix(split + 1);
++  if (!text.starts_with("options ") || !text.ends_with('\n')) return std::nullopt;
++  text.remove_prefix(8);
++  text.remove_suffix(1);
++  const auto allowed = candidates(heads);
++  for (std::size_t p = 0; p < heads.size(); ++p) {
++    const auto end = text.find(' ');
++    int option = -1;
++    if (!number(text.substr(0, end), option) || std::ranges::find(allowed[p], option) == allowed[p].end() ||
++        (end == text.npos) != (p + 1 == heads.size()))
++      return std::nullopt;
++    hint.options.push_back(option);
++    if (end != text.npos) text.remove_prefix(end + 1);
++  }
++  return hint;
++}
++
++bool hint_quality_holds(const Hint& hint, double min_db, double measured_db) {
++  return std::isfinite(measured_db) && measured_db >= min_db && measured_db >= hint.db - 1.0;
++}
++
++bool hint_holds(const Hint& hint, double min_db, double measured_db, double trt_ms, double native_ms) {
++  return hint_quality_holds(hint, min_db, measured_db) && std::isfinite(trt_ms) && std::isfinite(native_ms) &&
++         beats(trt_ms, native_ms);
++}
++
+ std::vector<std::vector<int>> candidates(const std::vector<bool>& heads) {
+   std::vector<std::vector<int>> out;
+   for (const bool head : heads) {
+--- a/src/gpu/cuda/backend/gmfss_trial.h
++++ b/src/gpu/cuda/backend/gmfss_trial.h
+@@ -10,9 +10,12 @@
+ #include <cuda_fp16.h>
+ #include <cuda_runtime_api.h>
+ #include <expected>
++#include <filesystem>
+ #include <format>
+ #include <functional>
++#include <span>
+ #include <string>
++#include <string_view>
+ #include <utility>
+ #include <vector>
+ 
+@@ -129,10 +132,18 @@
+ // Écart de deux sorties FP16. Toute valeur non finie invalide la comparaison.
+ double output_db(const std::vector<__half>& reference, const std::vector<__half>& candidate);
+ 
++// Fichier du choix de précision par carte, pilote, runtime, sources natives, plans et recette exacts.
++// Chemin vide si l'identité ne peut pas être établie ou si un forçage de banc est actif.
++std::filesystem::path mix_hint_path(const std::filesystem::path& cache, const cudaDeviceProp& device,
++                                    int driver, int runtime, std::string_view artifact,
++                                    const std::filesystem::path& manifest, std::span<const std::string> plans,
++                                    std::string_view route, double min_db);
++
+ // Une référence TensorRT, puis le natif f32 (la base) ; le temps seul de chaque option de chaque morceau ; le
+ // mélange le plus rapide dont chaque sortie tient min_db contre TensorRT (native_mix.h), gardé s'il bat
+ // TensorRT d'au moins gmfss_mix::kMinGain sur une passe entière. tuning : les secondes du réglage. Refus :
+ // l'essai n'a pas pu tourner.
+-std::expected<Outcome, Refusal> try_mix(const Unit& unit, double min_db, double tuning);
++std::expected<Outcome, Refusal> try_mix(const Unit& unit, double min_db, double tuning,
++                                        const std::filesystem::path& hint_path = {});
+ 
+ }  // namespace kirari::gpu::cuda::gmfss_trial
+--- a/src/gpu/cuda/backend/gmfss_trial.cpp
++++ b/src/gpu/cuda/backend/gmfss_trial.cpp
+@@ -7,19 +7,26 @@
+ // rapporté à son étendue (au moins 1).
+ #include "gpu/cuda/backend/gmfss_trial.h"
+ 
++#include <NvInferRuntime.h>
+ #include <algorithm>
++#include <array>
+ #include <chrono>
+ #include <cmath>
+ #include <cstddef>
++#include <cstdlib>
++#include <fstream>
+ #include <iterator>
+ #include <limits>
+ #include <string>
+ #include <utility>
+ #include <vector>
+ 
++#include "core/file_sync.h"
++#include "core/utf8_path.h"
+ #include "gpu/cuda/backend/fused_trial_refusal.h"
+ #include "gpu/cuda/backend/gmfss_mix.h"
+ #include "gpu/cuda/backend/native_mix.h"
++#include "prepare/sha256.h"
+ 
+ namespace kirari::gpu::cuda::gmfss_trial {
+ namespace {
+@@ -139,6 +146,15 @@
+   return names;
+ }
+ 
++std::optional<gmfss_mix::Hint> read_hint(const std::filesystem::path& path, const std::vector<bool>& heads) {
++  if (path.empty()) return std::nullopt;
++  std::ifstream file(path, std::ios::binary);
++  std::array<char, 1024> text{};
++  file.read(text.data(), static_cast<std::streamsize>(text.size()));
++  if (!file.eof() || file.bad()) return std::nullopt;
++  return gmfss_mix::parse_hint(std::string_view(text.data(), static_cast<std::size_t>(file.gcount())), heads);
++}
++
+ }  // namespace
+ 
+ double output_db(const std::vector<__half>& reference, const std::vector<__half>& candidate) {
+@@ -147,7 +163,45 @@
+   return native_mix::worst_db({peak_of(reference)}, {mse_of(reference, candidate)});
+ }
+ 
+-std::expected<Outcome, Refusal> try_mix(const Unit& u, double min_db, double tuning) {
++std::filesystem::path mix_hint_path(const std::filesystem::path& cache, const cudaDeviceProp& device,
++                                    int driver, int runtime, std::string_view artifact,
++                                    const std::filesystem::path& manifest, std::span<const std::string> plans,
++                                    std::string_view route, double min_db) {
++  // Un banc à réglage forcé doit mesurer sa propre recherche, pas celle d'un autre trajet.
++  if (std::getenv("KIRARI_AB_GMFLOW_ATTN_PADDING") != nullptr ||         // env: banc
++      std::getenv("KIRARI_AB_GMFLOW_ATTN_STRICT_QUARTER") != nullptr ||  // env: banc
++      std::getenv("KIRARI_AB_GMFLOW_GLOBAL_PREFETCH") != nullptr ||      // env: banc
++      std::getenv("KIRARI_AB_GMFLOW_MLP_COMPACT96") != nullptr ||        // env: banc
++      std::getenv("KIRARI_AB_GMFLOW_MLP_PAIRS") != nullptr ||            // env: banc
++      std::getenv("KIRARI_AB_GMFLOW_MLP_STRICT64") != nullptr ||         // env: banc
++      std::getenv("KIRARI_AB_GMFSS_FEATURE_WIDTH") != nullptr ||         // env: banc
++      std::getenv("KIRARI_AB_GMFSS_FOLDED_TAIL") != nullptr ||           // env: banc
++      std::getenv("KIRARI_AB_GMFSS_GRID_RING") != nullptr ||             // env: banc
++      std::getenv("KIRARI_AB_GMFSS_GRID_TAIL") != nullptr ||             // env: banc
++      std::getenv("KIRARI_AB_GMFSS_JOIN_PHASES") != nullptr ||           // env: banc
++      std::getenv("KIRARI_AB_GMFSS_PACKED_SPLATS") != nullptr ||         // env: banc
++      std::getenv("KIRARI_AB_GMFSS_PLANAR_RING") != nullptr ||           // env: banc
++      std::getenv("KIRARI_AB_GMFSS_SPLAT_CROP") != nullptr ||            // env: banc
++      std::getenv("KIRARI_AB_GMFSS_UP192_GROUPED") != nullptr)           // env: banc
++    return {};
++  const auto manifest_sha = prepare::sha256_file_known(manifest);
++  if (!manifest_sha || plans.empty()) return {};
++  std::string uuid;
++  for (const char byte : device.uuid.bytes) uuid += std::format("{:02x}", static_cast<std::uint8_t>(byte));
++  std::string identity =
++      std::format("GMFSS mix 1|{}|sm{}.{}|{}|{}|{}|{}|{}|{}|{}|{}|{:.17g}|{}", device.name, device.major,
++                  device.minor, uuid, driver, runtime, getInferLibVersion(), getInferLibBuildVersion(),
++                  artifact, *manifest_sha, route, min_db, KIRARI_GMFSS_NATIVE_SOURCES);
++  for (const auto& plan : plans) {
++    const auto sha = prepare::sha256_file_known(cache / core::path_from_utf8(plan));
++    if (!sha) return {};
++    identity += '|' + *sha;
++  }
++  return cache / ("gmfss-mix-" + prepare::sha256_hex(identity) + ".verdict");
++}
++
++std::expected<Outcome, Refusal> try_mix(const Unit& u, double min_db, double tuning,
++                                        const std::filesystem::path& hint_path) {
+   const auto started = std::chrono::steady_clock::now();
+   GmfssNativeParts& parts = *u.parts;
+   const auto pieces = static_cast<std::size_t>(parts.pieces());
+@@ -163,6 +217,36 @@
+   if (auto ok = settled(u, false); !ok) return std::unexpected(std::move(ok.error()));
+   auto reference = fetch_all(u);
+   if (!reference) return std::unexpected(std::move(reference.error()));
++  std::vector<bool> heads(pieces);
++  for (std::size_t p = 0; p < pieces; ++p) heads[p] = parts.has_head(static_cast<int>(p));
++  if (const auto hint = read_hint(hint_path, heads)) {
++    parts.use(gmfss_mix::precisions(hint->options));
++    if (auto ok = settled(u, true); !ok) return std::unexpected(std::move(ok.error()));
++    double db = 200.0;
++    for (std::size_t i = 0; i < u.outputs; ++i) {
++      auto got = u.fetch(i);
++      if (!got) return std::unexpected(std::move(got.error()));
++      db = std::min(db, output_db((*reference)[i], *got));
++    }
++    if (gmfss_mix::hint_quality_holds(*hint, min_db, db)) {
++      auto pass_ms = times(u.stream, 2, [&](std::size_t v) { return u.pass(v == 1); });
++      if (!pass_ms) return std::unexpected(std::move(pass_ms.error()));
++      if (gmfss_mix::hint_holds(*hint, min_db, db, (*pass_ms)[0], (*pass_ms)[1])) {
++        parts.trim();
++        out.keep = true;
++        out.lines.push_back(
++            std::format("GMFSS natif retenu pour la {} : mélange repris du verdict ({} ; {:.1f} dB, "
++                        "précédemment {:.1f} ; "
++                        "TensorRT {:.2f} ms, natif {:.2f} ms ; contrôle {:.2f} s)",
++                        u.name, gmfss_mix::mix_name(piece_names(parts), hint->options), db, hint->db,
++                        (*pass_ms)[0], (*pass_ms)[1],
++                        std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count()));
++        return out;
++      }
++    }
++    out.lines.push_back(
++        std::format("GMFSS natif, {} : verdict non confirmé ({:.1f} dB), nouvel essai complet", u.name, db));
++  }
+   parts.use(gmfss_mix::precisions(gmfss_mix::uniform(pieces, gmfss_mix::kF32)));
+   if (auto ok = settled(u, true); !ok) return std::unexpected(std::move(ok.error()));
+   auto base = fetch_all(u);
+@@ -175,8 +259,6 @@
+   }
+   if (!std::ranges::all_of(floor, [](double m) { return std::isfinite(m); }))
+     return give_up("valeur non finie, de TensorRT ou du natif f32");
+-  std::vector<bool> heads(pieces);
+-  for (std::size_t p = 0; p < pieces; ++p) heads[p] = parts.has_head(static_cast<int>(p));
+   auto times_of = piece_times(u, gmfss_mix::candidates(heads));
+   if (!times_of) return std::unexpected(std::move(times_of.error()));
+   const native_mix::Problem problem = gmfss_mix::problem(std::move(*times_of), heads, peak, floor, min_db);
+@@ -205,7 +287,15 @@
+       min_db, native_mix::worst_db(base_peak, mix->base_mse), native_mix::worst_db(base_peak, floor),
+       (*pass_ms)[0], (*pass_ms)[1], parts.workspace_bytes() >> 20, tuning,
+       std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count()));
+-  if (out.keep) parts.trim();
++  if (out.keep) {
++    parts.trim();
++    if (!hint_path.empty()) {
++      const auto saved =
++          core::write_text_atomically(hint_path, gmfss_mix::hint_text({mix->options, mix->db}));
++      if (!saved)
++        out.lines.push_back("GMFSS natif : verdict non gardé, l'essai se refera : " + saved.error().detail);
++    }
++  }
+   return out;
+ }
+ 
+--- a/src/gpu/cuda/backend/gmfss_pair_engine.h
++++ b/src/gpu/cuda/backend/gmfss_pair_engine.h
+@@ -74,7 +74,8 @@
+   // paire entière reste).
+   std::expected<std::vector<std::string>, Refusal> try_native(
+       const prepare::GmfssPairNets& nets, std::span<const std::byte> pair,
+-      const std::shared_ptr<SharedActivations>& shared, double min_db, bool fast = false);
++      const std::shared_ptr<SharedActivations>& shared, double min_db, bool fast = false,
++      const std::filesystem::path& hint_path = {});
+   bool native() const { return native_on_; }
+ 
+   // Les sorties de la paire, dans l'ordre de kOutputNames (gmfss_pair_engine.cpp) : half0, half1, puis par
+--- a/src/gpu/cuda/backend/gmfss_fused_engine.h
++++ b/src/gpu/cuda/backend/gmfss_fused_engine.h
+@@ -72,7 +72,8 @@
+   // l'essai n'a pas pu tourner (le moteur entier reste).
+   std::expected<std::vector<std::string>, Refusal> try_native(
+       const prepare::GmfssGrid& grid, const std::shared_ptr<SharedActivations>& shared, double min_db,
+-      const std::array<RifeNativePiece, 4>* ifnet, bool direct_splats);
++      const std::array<RifeNativePiece, 4>* ifnet, bool direct_splats,
++      const std::filesystem::path& hint_path = {});
+   bool native() const { return native_on_; }
+ 
+  private:
+--- a/src/gpu/cuda/backend/gmfss_pair_trial.cpp
++++ b/src/gpu/cuda/backend/gmfss_pair_trial.cpp
+@@ -79,7 +79,8 @@
+ 
+ std::expected<std::vector<std::string>, Refusal> GmfssPairEngine::try_native(
+     const prepare::GmfssPairNets& nets_in, std::span<const std::byte> pair,
+-    const std::shared_ptr<SharedActivations>& shared, double min_db, bool fast) {
++    const std::shared_ptr<SharedActivations>& shared, double min_db, bool fast,
++    const std::filesystem::path& hint_path) {
+   gmfss_trial::Scratch scratch;
+   const auto device = [&](std::size_t count) -> std::expected<void*, Refusal> {
+     void* at = nullptr;
+@@ -147,7 +148,7 @@
+           },
+       .piece = [&](int piece) { return enqueue_piece(scratch.stream, piece, frames, outputs); },
+       .fetch = [&](std::size_t i) { return read_output(outputs[i]); }};
+-  auto outcome = gmfss_trial::try_mix(unit, min_db, tuning);
++  auto outcome = gmfss_trial::try_mix(unit, min_db, tuning, hint_path);
+   auto drained = drain_trial(scratch.stream, "GMFSS natif : fin de l'essai de la paire");
+   if (drained) {
+     full_->forget_trial_graphs();
+--- a/src/gpu/cuda/backend/gmfss_fused_trial.cpp
++++ b/src/gpu/cuda/backend/gmfss_fused_trial.cpp
+@@ -276,7 +276,7 @@
+ 
+ std::expected<std::vector<std::string>, Refusal> GmfssFusedEngine::try_native(
+     const prepare::GmfssGrid& grid, const std::shared_ptr<SharedActivations>& shared, double min_db,
+-    const std::array<RifeNativePiece, 4>* ifnet, bool direct_splats) {
++    const std::array<RifeNativePiece, 4>* ifnet, bool direct_splats, const std::filesystem::path& hint_path) {
+   gmfss_trial::Scratch scratch;
+   const auto upload = [&](const std::vector<__half>& host) -> std::expected<Tensor, Refusal> {
+     void* device = nullptr;
+@@ -351,7 +351,7 @@
+       .piece =
+           [&](int piece) { return cuda_check(native_->run_piece(scratch.stream, piece), "GMFSS natif"); },
+       .fetch = [&](std::size_t) { return read_trial_output(*out); }};
+-  auto outcome = gmfss_trial::try_mix(unit, min_db, tuning);
++  auto outcome = gmfss_trial::try_mix(unit, min_db, tuning, hint_path);
+   auto drained = drain_trial(scratch.stream, "GMFSS natif : fin de l'essai de la fusion");
+   if (drained) {
+     full_->forget_trial_graphs();
+--- a/src/gpu/cuda/backend/tensorrt_gmfss_pair.cpp
++++ b/src/gpu/cuda/backend/tensorrt_gmfss_pair.cpp
+@@ -103,7 +103,12 @@
+         bytes ? prepare::gmfss_pair_nets(*bytes)
+               : std::expected<prepare::GmfssPairNets, Refusal>(std::unexpected(std::move(bytes.error())));
+     auto kept =
+-        nets ? (*engine)->try_native(*nets, *bytes, arena(), kGmfssNativeMinDb, gmflow_fast_)
++        nets ? (*engine)->try_native(
++                   *nets, *bytes, arena(), kGmfssNativeMinDb, gmflow_fast_,
++                   gmfss_trial::mix_hint_path(cache_dir_, properties_, driver_version_, runtime_version_,
++                                              artifact.cache_key, artifact.path, key->engines,
++                                              std::format("paire|{}|{}", gmflow_fast_, gmfss_feature_reuse_),
++                                              kGmfssNativeMinDb))
+              : std::expected<std::vector<std::string>, Refusal>(std::unexpected(std::move(nets.error())));
+     // Comme pour la fusion : un contexte perdu fait échouer le chargement, tout autre refus garde TensorRT.
+     if (!kept && fused_trial::fatal(kept.error().code)) return std::unexpected(std::move(kept.error()));
+--- a/src/gpu/cuda/backend/tensorrt_gmfss_fused.cpp
++++ b/src/gpu/cuda/backend/tensorrt_gmfss_fused.cpp
+@@ -202,7 +202,12 @@
+     if (!ifnet) log(BackendLogLevel::Info, "GMFSS natif, IFNet : " + ifnet.error().detail);
+     const auto try_layout = [&](bool direct) {
+       if (!grid) return std::expected<std::vector<std::string>, Refusal>(std::unexpected(grid.error()));
+-      return (*engine)->try_native(*grid, arena(), kGmfssNativeMinDb, ifnet ? &*ifnet : nullptr, direct);
++      const auto hint = gmfss_trial::mix_hint_path(
++          cache_dir_, properties_, driver_version_, runtime_version_, artifact.cache_key, artifact.path,
++          key->engines, std::format("fusion|{}|{}|{}", direct, gmfss_folded_tail_, static_cast<bool>(ifnet)),
++          kGmfssNativeMinDb);
++      return (*engine)->try_native(*grid, arena(), kGmfssNativeMinDb, ifnet ? &*ifnet : nullptr, direct,
++                                   hint);
+     };
+     auto kept = try_layout(splats);
+     if (splats && kept && !(*engine)->native()) {
+--- a/tests/unit/gpu/native_mix_test.cpp
++++ b/tests/unit/gpu/native_mix_test.cpp
+@@ -23,6 +23,30 @@
+ using native_mix::Eval;
+ using native_mix::Options;
+ 
++TEST_CASE("GMFSS : verdict de mélange strict, adapté aux têtes du réseau", "[gpu][gmfss_mix]") {
++  const gmfss_mix::Hint hint{.options = {gmfss_mix::kF16, gmfss_mix::kHeadF32}, .db = 64.8125};
++  const auto text = gmfss_mix::hint_text(hint);
++  const auto parsed = gmfss_mix::parse_hint(text, {true, true});
++  REQUIRE(parsed);
++  CHECK(parsed->options == hint.options);
++  CHECK(parsed->db == hint.db);
++  CHECK_FALSE(gmfss_mix::parse_hint(text, {true, false}));
++  CHECK_FALSE(gmfss_mix::parse_hint(text, {true}));
++  CHECK_FALSE(gmfss_mix::parse_hint(text + "autre\n", {true, true}));
++  CHECK_FALSE(gmfss_mix::parse_hint("kirari-gmfss-mix 1\ndb nan\noptions 0 1\n", {true, true}));
++  CHECK_FALSE(gmfss_mix::parse_hint("kirari-gmfss-mix 1\ndb 64\noptions 0 4\n", {true, true}));
++  CHECK_FALSE(gmfss_mix::parse_hint("kirari-gmfss-mix 1\ndb 64\noptions 0\n", {true, true}));
++}
++
++TEST_CASE("GMFSS : un verdict gardé ne dispense ni du seuil ni du gain mesuré", "[gpu][gmfss_mix]") {
++  const gmfss_mix::Hint hint{.options = {gmfss_mix::kF16}, .db = 64.0};
++  CHECK(gmfss_mix::hint_holds(hint, 45.0, 63.0, 25.0, 24.0));
++  CHECK_FALSE(gmfss_mix::hint_holds(hint, 45.0, 62.99, 25.0, 24.0));
++  CHECK_FALSE(gmfss_mix::hint_holds(hint, 64.0, 63.5, 25.0, 24.0));
++  CHECK_FALSE(gmfss_mix::hint_holds(hint, 45.0, 64.0, 25.0, 24.6));
++  CHECK_FALSE(gmfss_mix::hint_holds(hint, 45.0, std::numeric_limits<double>::quiet_NaN(), 25.0, 24.0));
++}
++
+ constexpr double kInf = std::numeric_limits<double>::infinity();
+ 
+ // Une chaîne simulée de deux morceaux, un groupe de pic 1 : effect[p][o], l'erreur quadratique d'une option
+--- a/docs/gmfss-natif.md
++++ b/docs/gmfss-natif.md
+@@ -209,6 +209,14 @@
+ 5. le mélange contre TensorRT, onze tours intercalés, la médiane : gardé s'il le bat d'au moins 2 %, les
+    poids des tuiles que ses formes n'emploient pas alors libérés.
+ 
++Le choix positif de chaque unité est gardé dans `gmfss-mix-<empreinte>.verdict` (cache des moteurs). Cet indice
++local lie la carte et son UUID, le pilote, CUDA/TensorRT, les sources de calcul, le manifeste, les octets des
++plans et le trajet. Il ne remplace pas l'essai : au chargement suivant les convolutions sont de nouveau réglées,
++les sorties du mélange reprises sont comparées à celles du moteur TensorRT (45 dB au minimum, et à moins
++d'un dB sous le précédent verdict), puis le gain est remesuré par le même banc. Un indice absent, illisible,
++incompatible ou non confirmé entraîne la recherche complète ; un refus de calcul conserve le repli ordinaire.
++Les essais A/B forcés ne lisent ni n'écrivent ces indices.
++
+ **Le réglage** (`gmfss_conv_tune.cu`, à la place du choix fixe de la tuile) : chaque convolution passe au banc
+ du RIFE natif (`rife_native_bench.cu`) pour chacune des trois sommes, puisque l'essai en change sans rien
+ reconstruire. La forme de référence (tuile de 16, K entier, sans avance, la plus petite tranche, deux lignes par

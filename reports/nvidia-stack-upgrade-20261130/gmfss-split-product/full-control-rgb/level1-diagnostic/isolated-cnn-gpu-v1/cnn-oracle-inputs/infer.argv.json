@@ -1,0 +1,10 @@
+[
+  "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/trt-11.5-candidat/oss-build/trtexec",
+  "--loadEngine=/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/nvidia-stack-upgrade-20261130/gmfss-split-product/full-control-rgb/level1-diagnostic/isolated-tail-gpu-v3/cnn/model.plan",
+  "--loadInputs=__m3_precision__2062:/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/nvidia-stack-upgrade-20261130/gmfss-split-product/full-control-rgb/level1-diagnostic/isolated-tail-fixture/flow.f32,__m3_precision__1764:/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/nvidia-stack-upgrade-20261130/gmfss-split-product/full-control-rgb/level1-diagnostic/isolated-tail-fixture/feature.f32",
+  "--warmUp=0",
+  "--duration=0",
+  "--iterations=1",
+  "--dumpRawBindingsToFile",
+  "--exportLayerInfo=/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/nvidia-stack-upgrade-20261130/gmfss-split-product/full-control-rgb/level1-diagnostic/isolated-cnn-gpu-v1/cnn-oracle-inputs/layers.json"
+]

@@ -1,0 +1,42 @@
+{
+  "gpu": false,
+  "scope": "diagnostic only, public libraries; private4 fixed/tuned never renamed",
+  "prior_stage_sha256": "ed97bd03fb81fbcfbe049926b370cd268e9a1b3c0f88af81a67f293b4d480dff",
+  "relink_sha256": "d99a77b7bafc4c904e250b422a401ef0681459b44e27e54ef2f10bb94231a0d8",
+  "stage": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/tfix-vulkan-public-catalog-reader-v1",
+  "public_assets": "/dev/shm/kirari-rc11-published.mxqODU/app/kirari-linux-x64",
+  "module": {
+    "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/tfix-vulkan-public-catalog-reader-v1/kirari_backend_vulkan.so",
+    "bytes": 6083776,
+    "sha256": "fef48fcca10acfd3a07d1ffa77a4579d8f6aa8866d89db5f71b47d59de34fd23"
+  },
+  "reader": {
+    "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/tfix-vulkan-public-catalog-reader-v1/kirari",
+    "bytes": 15631840,
+    "sha256": "4a0397431894c4bad6f2979214d19e3b719379af4315868921a9df59a048f2ec"
+  },
+  "abi": {
+    "abi": 66,
+    "layout": "b7be1118b57903de"
+  },
+  "ldd": {
+    "kirari": {
+      "libSDL3.so.0": "dbbab26e3359537f94a798d756fe94813bc17e721d7502850e16992ff7525195",
+      "libass.so.9": "2470e5a0baefe67973b43f6d07e0c18b12b6a370b0a701d107647711e6da8987",
+      "libavfilter.so.12": "199a8a4c7fd81853a7dbe4b9ff51e4440f09b09765c3b3b64d01b080f5d4dcdb",
+      "libavformat.so.63": "e50e13109fde3908d1f706595c8cc8d65d4ce8912e5884cbfb8e0330e87f9c1a",
+      "libavcodec.so.63": "7d32e53a69ccd29423ea6fc9befc60efdd5c31776c62e0f8560042acfbf92893",
+      "libswresample.so.7": "253a35383c03e12bf9e6e29e7b6e97ed634ecf907ccb91415ebdd7fb61bcf803",
+      "libswscale.so.10": "44686ffc9025eb6a60e3b306596de4cfc042243169ecf1bbc798cb01ba531e0c",
+      "libavutil.so.61": "bd9cf47190ec1868ad30a9cc137bc2d3bf5753e5c982e350b04fe91690fafa05",
+      "libplacebo.so.387": "bf41aa29c2daaddc3aa79a4b345b9b5affc09b9a8ac63378ca4023523e082702",
+      "libfribidi.so.0": "b0b9ce07f1f34021c568b263a2a00d6a1ab2d72aae6fedfbed9e940c03fa3dae",
+      "libunibreak.so.7": "63055660498c8f1215777f00b25e1d8b5f64da1b9dbf780819b5b76bcfc1b672",
+      "libdav1d.so.7": "996b2c333fcc0cefdd7ddb4ca6d82b9481dca8fe72ac571d5667e10b7409df0a",
+      "libSvtAv1Enc.so.1": "c7645451fc428d0ccaa55f4528171e317898ed7a3ee9419a4a726961f55f67ea",
+      "libshaderc.so.1": "a70507be86f6b0ca01b7c12c61e4a280b6caa232f57ef5de3bb7f7c5e64259af",
+      "liblcms2.so.2": "21ecb31f2073ace207b5388a9c51e0d9a516dec92ac9cff534e1171cc226ca40"
+    },
+    "kirari_backend_vulkan.so": {}
+  }
+}

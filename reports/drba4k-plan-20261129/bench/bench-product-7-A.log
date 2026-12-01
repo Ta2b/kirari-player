@@ -1,0 +1,115 @@
+&&&& RUNNING TensorRT.trtexec [TensorRT v110300] [b99] # /tmp/kirari-rife-verdict-v3.9Xrwaa/build/src/gpu/cuda/backend/trtexec --loadEngine=/tmp/kirari-rife-verdict-v3.9Xrwaa/build/tests/unit/backend_tensorrt/engines/aji-v3-e62b396ceecee988c1378a0dfc6a2a26391f38a08ca1a08eb7427f42fa109071.engine --loadInputs=pair01:/tmp/kirari-drba4k-prewarm-20261129/real-oracle/pair01.f16,pair12:/tmp/kirari-drba4k-prewarm-20261129/real-oracle/pair12.f16 --useCudaGraph --noDataTransfers --warmUp=1000 --duration=0 --iterations=100 --exportTimes=/tmp/kirari-drba4k-prewarm-20261129/bench-product-7-A.json
+[11/29/2026-19:05:05] [W] --noDataTransfers is deprecated. Data transfers are now disabled by default. Use --includeDataTransfers to re-enable data transfers.
+[11/29/2026-19:05:05] [W] --useCudaGraph is deprecated. CUDA graph is now enabled by default. Use --noCudaGraph to disable CUDA graph.
+[11/29/2026-19:05:05] [I] === Model Options ===
+[11/29/2026-19:05:05] [I] Format: *
+[11/29/2026-19:05:05] [I] Model: 
+[11/29/2026-19:05:05] [I] Output:
+[11/29/2026-19:05:05] [I] 
+[11/29/2026-19:05:05] [I] === System Options ===
+[11/29/2026-19:05:05] [I] Device: 0
+[11/29/2026-19:05:05] [I] DLACore: 
+[11/29/2026-19:05:05] [I] Loaded static plugins:
+[11/29/2026-19:05:05] [I] DLA Workspace Allocation Strategy: default
+[11/29/2026-19:05:05] [I] setPluginsToSerialize:
+[11/29/2026-19:05:05] [I] dynamicPlugins:
+[11/29/2026-19:05:05] [I] ignoreParsedPluginLibs: 0
+[11/29/2026-19:05:05] [I] 
+[11/29/2026-19:05:05] [I] === Inference Options ===
+[11/29/2026-19:05:05] [I] Batch: Explicit
+[11/29/2026-19:05:05] [I] Input inference shapes: model
+[11/29/2026-19:05:05] [I] Iterations: 100
+[11/29/2026-19:05:05] [I] Duration: 0s (+ 1000ms warm up)
+[11/29/2026-19:05:05] [I] Sleep time: 0ms
+[11/29/2026-19:05:05] [I] Idle time: 0ms
+[11/29/2026-19:05:05] [I] Inference Streams: 1
+[11/29/2026-19:05:05] [I] ExposeDMA: Disabled
+[11/29/2026-19:05:05] [I] Data transfers: Disabled
+[11/29/2026-19:05:05] [I] Spin-wait: Enabled
+[11/29/2026-19:05:05] [I] Multithreading: Disabled
+[11/29/2026-19:05:05] [I] CUDA Graph: Enabled
+[11/29/2026-19:05:05] [I] Time Deserialize: Disabled
+[11/29/2026-19:05:05] [I] Time Refit: Disabled
+[11/29/2026-19:05:05] [I] NVTX verbosity: 0
+[11/29/2026-19:05:05] [I] Persistent Cache Ratio: 0
+[11/29/2026-19:05:05] [I] Optimization Profile Index: 0
+[11/29/2026-19:05:05] [I] Weight Streaming Budget: 100.000000%
+[11/29/2026-19:05:05] [I] Accuracy Algorithm: L0
+[11/29/2026-19:05:05] [I] Absolute Tolerance (atol): 1e-05
+[11/29/2026-19:05:05] [I] Relative Tolerance (rtol): 1e-05
+[11/29/2026-19:05:05] [I] Inputs:
+[11/29/2026-19:05:05] [I] pair12<-/tmp/kirari-drba4k-prewarm-20261129/real-oracle/pair12.f16
+[11/29/2026-19:05:05] [I] pair01<-/tmp/kirari-drba4k-prewarm-20261129/real-oracle/pair01.f16
+[11/29/2026-19:05:05] [I] Debug Tensor Save Destinations:
+[11/29/2026-19:05:05] [I] Dump All Debug Tensor in Formats: 
+[11/29/2026-19:05:05] [I] === Reporting Options ===
+[11/29/2026-19:05:05] [I] Verbose: Disabled
+[11/29/2026-19:05:05] [I] Averages: 10 inferences
+[11/29/2026-19:05:05] [I] Percentiles: 90,95,99
+[11/29/2026-19:05:05] [I] Dump refittable layers:Disabled
+[11/29/2026-19:05:05] [I] Dump output: Disabled
+[11/29/2026-19:05:05] [I] Profile: Disabled
+[11/29/2026-19:05:05] [I] Export timing to JSON file: /tmp/kirari-drba4k-prewarm-20261129/bench-product-7-A.json
+[11/29/2026-19:05:05] [I] Export output to JSON file: 
+[11/29/2026-19:05:05] [I] Export profile to JSON file: 
+[11/29/2026-19:05:05] [I] 
+[11/29/2026-19:05:05] [I] === Device Information ===
+[11/29/2026-19:05:05] [I] Available Devices: 
+[11/29/2026-19:05:05] [I]   Device 0: "NVIDIA GeForce RTX 4070 Ti" UUID: GPU-734b8f77-0247-bd1e-82eb-5a94bb031e31
+[11/29/2026-19:05:05] [I] Selected Device: NVIDIA GeForce RTX 4070 Ti
+[11/29/2026-19:05:05] [I] Selected Device ID: 0
+[11/29/2026-19:05:05] [I] Selected Device UUID: GPU-734b8f77-0247-bd1e-82eb-5a94bb031e31
+[11/29/2026-19:05:05] [I] Compute Capability: 8.9
+[11/29/2026-19:05:05] [I] SMs: 60
+[11/29/2026-19:05:05] [I] Device Global Memory: 11891 MiB
+[11/29/2026-19:05:05] [I] Shared Memory per SM: 100 KiB
+[11/29/2026-19:05:05] [I] Memory Bus Width: 192 bits (ECC disabled)
+[11/29/2026-19:05:05] [I] Application Compute Clock Rate: 2.73 GHz
+[11/29/2026-19:05:05] [I] Application Memory Clock Rate: 10.501 GHz
+[11/29/2026-19:05:05] [I] 
+[11/29/2026-19:05:05] [I] Note: The application clock rates do not reflect the actual clock rates that the GPU is currently running at.
+[11/29/2026-19:05:05] [I] 
+[11/29/2026-19:05:05] [I] TensorRT version: 11.3.0
+[11/29/2026-19:05:05] [I] Loading standard plugins
+[11/29/2026-19:05:05] [I] Engine deserialized in 0.147632 sec.
+[11/29/2026-19:05:06] [I] [TRT] [MemUsageChange] TensorRT-managed allocation in IExecutionContext creation: CPU +0, GPU +743, now: CPU 0, GPU 1393 (MiB)
+[11/29/2026-19:05:06] [I] Setting persistentCacheLimit to 0 bytes.
+[11/29/2026-19:05:06] [I] Created execution context with device memory size: 741.561 MiB
+[11/29/2026-19:05:06] [I] Using values loaded from /tmp/kirari-drba4k-prewarm-20261129/real-oracle/pair01.f16 for input pair01
+[11/29/2026-19:05:06] [I] Input binding for pair01 with dimensions 1x7x2176x3840 and type fp16 is created.
+[11/29/2026-19:05:06] [I] Using values loaded from /tmp/kirari-drba4k-prewarm-20261129/real-oracle/pair12.f16 for input pair12
+[11/29/2026-19:05:06] [I] Input binding for pair12 with dimensions 1x7x2176x3840 and type fp16 is created.
+[11/29/2026-19:05:06] [I] Output binding for out with dimensions 1x3x2176x3840 and type fp16 is created.
+[11/29/2026-19:05:06] [I] Starting inference
+[11/29/2026-19:05:06] [I] Capturing CUDA graph for the current execution context
+[11/29/2026-19:05:06] [I] Successfully captured CUDA graph for the current execution context. When profiling with Nsight Systems, add "--cuda-graph-trace=node" to the nsys command to see per-kernel execution times.
+[11/29/2026-19:05:08] [I] Warmup completed 91 queries over 1000 ms
+[11/29/2026-19:05:08] [I] Timing trace has 101 queries over 1.0316 s
+[11/29/2026-19:05:08] [I] 
+[11/29/2026-19:05:08] [I] === Trace details ===
+[11/29/2026-19:05:08] [I] Trace averages of 10 runs:
+[11/29/2026-19:05:08] [I] Average on 10 runs - GPU latency: 9.7063 ms - Host latency: 9.7063 ms (enqueue 0.00378418 ms)
+[11/29/2026-19:05:08] [I] Average on 10 runs - GPU latency: 9.64238 ms - Host latency: 9.64238 ms (enqueue 0.00377197 ms)
+[11/29/2026-19:05:08] [I] Average on 10 runs - GPU latency: 9.73314 ms - Host latency: 9.73314 ms (enqueue 0.0036499 ms)
+[11/29/2026-19:05:08] [I] Average on 10 runs - GPU latency: 9.8757 ms - Host latency: 9.8757 ms (enqueue 0.0043457 ms)
+[11/29/2026-19:05:08] [I] Average on 10 runs - GPU latency: 10.4644 ms - Host latency: 10.4644 ms (enqueue 0.00498047 ms)
+[11/29/2026-19:05:08] [I] Average on 10 runs - GPU latency: 10.4074 ms - Host latency: 10.4074 ms (enqueue 0.00498047 ms)
+[11/29/2026-19:05:08] [I] Average on 10 runs - GPU latency: 10.7608 ms - Host latency: 10.7608 ms (enqueue 0.0060791 ms)
+[11/29/2026-19:05:08] [I] Average on 10 runs - GPU latency: 10.4555 ms - Host latency: 10.4555 ms (enqueue 0.00472412 ms)
+[11/29/2026-19:05:08] [I] Average on 10 runs - GPU latency: 10.4028 ms - Host latency: 10.4028 ms (enqueue 0.00479736 ms)
+[11/29/2026-19:05:08] [I] Average on 10 runs - GPU latency: 10.6315 ms - Host latency: 10.6315 ms (enqueue 0.0055542 ms)
+[11/29/2026-19:05:08] [I] 
+[11/29/2026-19:05:08] [I] === Performance summary ===
+[11/29/2026-19:05:08] [I] Throughput: 97.906 qps
+[11/29/2026-19:05:08] [I] Latency: min = 9.01941 ms, max = 11.9594 ms, mean = 10.213 ms, median = 10.2687 ms, percentile(90%) = 11.0356 ms, percentile(95%) = 11.2823 ms, percentile(99%) = 11.7125 ms
+[11/29/2026-19:05:08] [I] Enqueue Time: min = 0.00305176 ms, max = 0.00939941 ms, mean = 0.00468097 ms, median = 0.00445557 ms, percentile(90%) = 0.00610352 ms, percentile(95%) = 0.00695801 ms, percentile(99%) = 0.0090332 ms
+[11/29/2026-19:05:08] [I] H2D Latency: min = 0 ms, max = 0 ms, mean = 0 ms, median = 0 ms, percentile(90%) = 0 ms, percentile(95%) = 0 ms, percentile(99%) = 0 ms
+[11/29/2026-19:05:08] [I] GPU Compute Time: min = 9.01941 ms, max = 11.9594 ms, mean = 10.213 ms, median = 10.2687 ms, percentile(90%) = 11.0356 ms, percentile(95%) = 11.2823 ms, percentile(99%) = 11.7125 ms
+[11/29/2026-19:05:08] [I] D2H Latency: min = 0 ms, max = 0 ms, mean = 0 ms, median = 0 ms, percentile(90%) = 0 ms, percentile(95%) = 0 ms, percentile(99%) = 0 ms
+[11/29/2026-19:05:08] [I] Total Host Walltime: 1.0316 s
+[11/29/2026-19:05:08] [I] Total GPU Compute Time: 1.03151 s
+[11/29/2026-19:05:08] [W] * GPU compute time is unstable, with coefficient of variance = 6.6294%.
+[11/29/2026-19:05:08] [W]   If not already in use, locking GPU clock frequency may improve the stability.
+[11/29/2026-19:05:08] [I] Explanations of the performance metrics are printed in the verbose logs.
+[11/29/2026-19:05:08] [I] 
+&&&& PASSED TensorRT.trtexec [TensorRT v110300] [b99] # /tmp/kirari-rife-verdict-v3.9Xrwaa/build/src/gpu/cuda/backend/trtexec --loadEngine=/tmp/kirari-rife-verdict-v3.9Xrwaa/build/tests/unit/backend_tensorrt/engines/aji-v3-e62b396ceecee988c1378a0dfc6a2a26391f38a08ca1a08eb7427f42fa109071.engine --loadInputs=pair01:/tmp/kirari-drba4k-prewarm-20261129/real-oracle/pair01.f16,pair12:/tmp/kirari-drba4k-prewarm-20261129/real-oracle/pair12.f16 --useCudaGraph --noDataTransfers --warmUp=1000 --duration=0 --iterations=100 --exportTimes=/tmp/kirari-drba4k-prewarm-20261129/bench-product-7-A.json

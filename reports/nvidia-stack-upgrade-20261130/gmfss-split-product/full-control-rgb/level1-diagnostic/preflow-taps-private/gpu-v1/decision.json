@@ -1,0 +1,340 @@
+{
+  "scope": "Pr\u00e9fixe s\u00e9par\u00e9 instrument\u00e9, mire translation",
+  "case": "mire-translation",
+  "baseline_decision_sha256": "fa1623b0038e3c8c2dd56128a22d99f96ccba5e88ae7b179d81645465037a5e9",
+  "prefix_sha256": "f0dc12445b2c117f4f68c14e5228b07e853b437d1d3d31080359355639f178f2",
+  "instrumented_onnx_sha256": "75a0cad73ef83d25c79721682e403e86d2c457943e5d7faa76e3586258bb801f",
+  "historical_plan_sha256": "6b43808a263073a386134262501c9a931a41c0230047063a1467c0c82409d3ed",
+  "contract": {
+    "nodes": 11730,
+    "initializers": 120,
+    "new_bindings": {
+      "coarse_avant_resize": {
+        "name": "__m3_precision__1106",
+        "shape": [
+          2,
+          2,
+          36,
+          60
+        ],
+        "bytes": 34560
+      },
+      "coarse_apres_resize_fois_deux": {
+        "name": "__m3_precision__1111",
+        "shape": [
+          2,
+          2,
+          72,
+          120
+        ],
+        "bytes": 138240
+      },
+      "warp_entree": {
+        "name": "/flownet/Cast_28_output_0",
+        "shape": [
+          2,
+          128,
+          72,
+          120
+        ],
+        "bytes": 8847360
+      },
+      "warp_grille_normalisee": {
+        "name": "/flownet/Concat_37_output_0",
+        "shape": [
+          2,
+          72,
+          120,
+          2
+        ],
+        "bytes": 138240
+      },
+      "warp_sortie": {
+        "name": "/flownet/GridSample_output_0",
+        "shape": [
+          2,
+          128,
+          72,
+          120
+        ],
+        "bytes": 8847360
+      },
+      "cle_correlation_locale": {
+        "name": "__m3_precision__1766",
+        "shape": [
+          2,
+          128,
+          72,
+          120
+        ],
+        "bytes": 8847360
+      },
+      "residu_local": {
+        "name": "__m3_precision__2029",
+        "shape": [
+          2,
+          2,
+          72,
+          120
+        ],
+        "bytes": 138240
+      },
+      "add_28": {
+        "name": "__m3_precision__2030",
+        "shape": [
+          2,
+          2,
+          72,
+          120
+        ],
+        "bytes": 138240
+      },
+      "probabilites_propagation": {
+        "name": "__m3_precision__2059",
+        "shape": [
+          17280,
+          1,
+          9
+        ],
+        "bytes": 622080
+      }
+    },
+    "source_body_unchanged": true,
+    "local_contract": {
+      "types": {
+        "Div_31": "float32",
+        "Where": "float32",
+        "Softmax_1": "float32",
+        "MatMul_2": "float32",
+        "Sub_7": "float32",
+        "Cast_60": "float32",
+        "Add_28": "float32",
+        "feature_flow_attn_1/MatMul": "float32",
+        "feature_flow_attn_1/Softmax": "float32",
+        "feature_flow_attn_1/MatMul_1": "float32"
+      },
+      "f32_local_dot_count": 81,
+      "coarse_to_residual": [
+        "/flownet/Cast_27",
+        "/flownet/Add_6",
+        "/flownet/Gather_30",
+        "/flownet/Mul_17",
+        "/flownet/Div_17",
+        "/flownet/Sub_4",
+        "/flownet/Unsqueeze_67",
+        "/flownet/Concat_37",
+        "/flownet/GridSample",
+        "/flownet/Cast_31",
+        "/flownet/Reshape_26",
+        "/flownet/Transpose_10",
+        "/flownet/Reshape_27",
+        "/flownet/Add_10",
+        "/flownet/Reshape_32",
+        "/flownet/Transpose_13",
+        "/flownet/Reshape_33",
+        "/flownet/transformer_1/Reshape_1",
+        "/flownet/transformer_1/Transpose_1",
+        "/flownet/transformer_1/Concat_8",
+        "/flownet/transformer/layers.0/self_attn_1/Add",
+        "/flownet/transformer/layers.0/cross_attn_ffn_1/Add",
+        "/flownet/transformer/layers.1/self_attn_1/Add_17",
+        "/flownet/transformer/layers.1/cross_attn_ffn_1/Add_17",
+        "/flownet/transformer/layers.2/self_attn_1/Add",
+        "/flownet/transformer/layers.2/cross_attn_ffn_1/Add",
+        "/flownet/transformer/layers.3/self_attn_1/Add_17",
+        "/flownet/transformer/layers.3/cross_attn_ffn_1/Add_17",
+        "/flownet/transformer/layers.4/self_attn_1/Add",
+        "/flownet/transformer/layers.4/cross_attn_ffn_1/Add",
+        "/flownet/transformer/layers.5/self_attn_1/Add_17",
+        "/flownet/transformer/layers.5/cross_attn_ffn_1/Add_17",
+        "/flownet/transformer_1/Slice_12",
+        "/flownet/transformer_1/Reshape_8",
+        "/flownet/transformer_1/Transpose_3",
+        "/flownet/Mul_29",
+        "/flownet/ReduceSum",
+        "/flownet/Concat_62",
+        "/flownet/Reshape_41",
+        "/flownet/Transpose_16",
+        "/flownet/Div_31",
+        "/flownet/Where",
+        "/flownet/Softmax_1",
+        "/flownet/Unsqueeze_211",
+        "/flownet/Cast_59",
+        "/flownet/MatMul_2",
+        "/flownet/Squeeze",
+        "/flownet/Reshape_42",
+        "/flownet/Transpose_17",
+        "/flownet/Sub_7",
+        "/flownet/Cast_60"
+      ],
+      "mask_sentinel": -10000.0
+    }
+  },
+  "gate_mask_flips": 17,
+  "identity_accepted": false,
+  "oracle_receipt_sha256": "4622145676c382deb4e0b4e35a35eca5dd3b75b7dd7ed71155cbb3de0e0143b6",
+  "status": "identity_rejected",
+  "plan_sha256": "6bb8ce5428c29a21d2f55aa141db53076329977a13a00d28b7d598a9dd2aebd1",
+  "inspector": {
+    "io": {
+      "frames": [
+        "Input",
+        [
+          1,
+          6,
+          1152,
+          1920
+        ],
+        "Half"
+      ],
+      "__m3_precision__2062": [
+        "Output",
+        [
+          2,
+          2,
+          72,
+          120
+        ],
+        "Float"
+      ],
+      "__m3_precision__1764": [
+        "Output",
+        [
+          2,
+          128,
+          72,
+          120
+        ],
+        "Float"
+      ],
+      "__m3_precision__1106": [
+        "Output",
+        [
+          2,
+          2,
+          36,
+          60
+        ],
+        "Float"
+      ],
+      "__m3_precision__1111": [
+        "Output",
+        [
+          2,
+          2,
+          72,
+          120
+        ],
+        "Float"
+      ],
+      "/flownet/Cast_28_output_0": [
+        "Output",
+        [
+          2,
+          128,
+          72,
+          120
+        ],
+        "Float"
+      ],
+      "/flownet/Concat_37_output_0": [
+        "Output",
+        [
+          2,
+          72,
+          120,
+          2
+        ],
+        "Float"
+      ],
+      "/flownet/GridSample_output_0": [
+        "Output",
+        [
+          2,
+          128,
+          72,
+          120
+        ],
+        "Float"
+      ],
+      "__m3_precision__1766": [
+        "Output",
+        [
+          2,
+          128,
+          72,
+          120
+        ],
+        "Float"
+      ],
+      "__m3_precision__2029": [
+        "Output",
+        [
+          2,
+          2,
+          72,
+          120
+        ],
+        "Float"
+      ],
+      "__m3_precision__2030": [
+        "Output",
+        [
+          2,
+          2,
+          72,
+          120
+        ],
+        "Float"
+      ],
+      "__m3_precision__2059": [
+        "Output",
+        [
+          17280,
+          1,
+          9
+        ],
+        "Float"
+      ]
+    },
+    "engine": {
+      "layers": 617,
+      "counts": {
+        "kgen": 344,
+        "Reformat": 24,
+        "Resize": 5,
+        "Constant": 24,
+        "CaskConvolution": 18,
+        "signal": 4,
+        "wait": 4,
+        "NoOp": 1,
+        "gemm": 193
+      },
+      "mha_count": 0,
+      "mha_signature": [],
+      "mha_structure": [],
+      "metadata": {
+        "Multi-Device": "Disabled"
+      }
+    },
+    "build_sha256": "402734f4d962901caf2bc7657d9fef52ed4bf4cdc5e7586937cf92aece6539e4",
+    "inference_sha256": "ce36c7a8eb26b0aa9923d8c26cf3f8e553c2ced01d4eec3ec42eb1a4eee1e7fe"
+  },
+  "effective_input": {
+    "expected": "f570c3297d669f03f1741b3ca780c4c5c472f2eb4dc73994bb363951be269c06",
+    "observed": "f570c3297d669f03f1741b3ca780c4c5c472f2eb4dc73994bb363951be269c06",
+    "match": true
+  },
+  "historical_outputs": {
+    "__m3_precision__2062": {
+      "expected": "71bee72c295b21e8b89e68117a5f19dcbce532017a4686f364c99e50b0645131",
+      "observed": "43ed2e79a91096c327bc9b6f55816d24fe759ef310f872186ddf54209f2f1721",
+      "match": false
+    },
+    "__m3_precision__1764": {
+      "expected": "cb71a129905db781b79af3b8e21b3edd5ca80428db1743f7b679abf1d5d6ab1b",
+      "observed": "a176d80a3e2642ebace94c05eb3471bc616386a44d139408fd4335495eed80f6",
+      "match": false
+    }
+  }
+}

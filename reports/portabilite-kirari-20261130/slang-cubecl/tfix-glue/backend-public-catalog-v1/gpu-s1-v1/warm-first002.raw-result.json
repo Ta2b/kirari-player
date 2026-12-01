@@ -1,0 +1,19 @@
+{
+  "returncode": 0,
+  "outputs": {
+    "rgb": {
+      "sha256": "629463b61697d09ea393143be48e91784bf8098a5350bae52991e30c632279a5",
+      "count": 6220800,
+      "max_abs": 0.0,
+      "p99_abs": 0.0,
+      "rms": 0.0,
+      "psnr_db": 3000.0,
+      "pass": true,
+      "rgb_psnr_db": [
+        3000.0,
+        3000.0,
+        3000.0
+      ]
+    }
+  }
+}

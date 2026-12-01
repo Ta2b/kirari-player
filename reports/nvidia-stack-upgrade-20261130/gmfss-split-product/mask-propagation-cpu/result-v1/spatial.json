@@ -1,0 +1,117 @@
+{
+  "gpu": false,
+  "scope": "existing raw outputs only, no new infer",
+  "cases": {
+    "mire-translation": {
+      "rows": {
+        "cpu-disable-all": {
+          "max_location_rgb_ch_y_x": [
+            0,
+            887,
+            829
+          ],
+          "reference": 0.13555559515953064,
+          "candidate": 0.1142197698354721,
+          "error": 0.021335825324058533,
+          "fraction_pixels_gt_1_255": 0.00014274691358024693,
+          "fraction_pixels_gt_01": 1.0609567901234568e-05
+        },
+        "ort-cuda-fp32": {
+          "max_location_rgb_ch_y_x": [
+            0,
+            887,
+            829
+          ],
+          "reference": 0.13555559515953064,
+          "candidate": 0.1142197698354721,
+          "error": 0.021335825324058533,
+          "fraction_pixels_gt_1_255": 0.0003940007716049383,
+          "fraction_pixels_gt_01": 3.134645061728395e-05
+        },
+        "trt115-stock": {
+          "max_location_rgb_ch_y_x": [
+            2,
+            803,
+            44
+          ],
+          "reference": 0.41215258836746216,
+          "candidate": 0.6472795009613037,
+          "error": 0.23512691259384155,
+          "fraction_pixels_gt_1_255": 0.12969376929012347,
+          "fraction_pixels_gt_01": 0.042742091049382716
+        }
+      },
+      "overlap": {
+        "cpu-disable-all|ort-cuda-fp32": {
+          "mask_intersection_channels": [
+            14,
+            21
+          ],
+          "mask_union_channels": [
+            66,
+            85
+          ],
+          "rgb_gt_1_255_intersection": 197,
+          "rgb_gt_1_255_union": 916
+        },
+        "cpu-disable-all|trt115-stock": {
+          "mask_intersection_channels": [
+            8,
+            8
+          ],
+          "mask_union_channels": [
+            23714,
+            23505
+          ],
+          "rgb_gt_1_255_intersection": 275,
+          "rgb_gt_1_255_union": 268954
+        },
+        "ort-cuda-fp32|trt115-stock": {
+          "mask_intersection_channels": [
+            39,
+            46
+          ],
+          "mask_union_channels": [
+            23715,
+            23509
+          ],
+          "rgb_gt_1_255_intersection": 740,
+          "rgb_gt_1_255_union": 269010
+        }
+      }
+    },
+    "real-ab": {
+      "rows": {
+        "ort-cuda-fp32": {
+          "identity": true
+        },
+        "trt115-stock": {
+          "max_location_rgb_ch_y_x": [
+            0,
+            1006,
+            1911
+          ],
+          "reference": 0.8264715075492859,
+          "candidate": 0.826902449131012,
+          "error": 0.0004309415817260742,
+          "fraction_pixels_gt_1_255": 0.0,
+          "fraction_pixels_gt_01": 0.0
+        }
+      },
+      "overlap": {
+        "ort-cuda-fp32|trt115-stock": {
+          "mask_intersection_channels": [
+            0,
+            0
+          ],
+          "mask_union_channels": [
+            1785,
+            1789
+          ],
+          "rgb_gt_1_255_intersection": 0,
+          "rgb_gt_1_255_union": 0
+        }
+      }
+    }
+  }
+}

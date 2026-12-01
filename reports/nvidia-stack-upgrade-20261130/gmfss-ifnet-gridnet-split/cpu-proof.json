@@ -1,0 +1,27 @@
+{
+  "host_verification_exit": 0,
+  "repository_head": "198ac94c",
+  "candidate_release_cuda_archive_sha256": "bda4963fda65783399aee3ad4194920439874358ee741420dc5fb3978d32b16a",
+  "extract_ifnet_binary_sha256": "c18dcc75ee16a0f5e2ed0e87d7f53f8e3746ac4010202ba0babb524d15779789",
+  "run_split_binary_sha256": "0b161dd8f176f76fc4396505d10571fbc61e06bbb4836e0ad1a15ebf29171f99",
+  "ifnet_onnx_bytes": 10736271,
+  "ifnet_onnx_sha256": "10889bcf408bb272864eb331d93702fe443b36020b192798be219d33f7c59d2a",
+  "ifnet_nodes_identical": 785,
+  "ifnet_initializers_identical": 120,
+  "gridnet_convolutions": 45,
+  "oracle_cpu_intermediate_bit_identical": true,
+  "onnx": "1.23.2",
+  "onnxruntime_cpu": "1.32.0",
+  "stage_identity_files_verified": 8,
+  "cudart_identity_verified": true,
+  "baseline_guard": "green",
+  "known_numerical_negative_refused": true,
+  "source_overwrite_tactic_and_gridnet_negatives_refused": true,
+  "second_source_pts_ms": [751, 792, 834],
+  "second_source_sha256": [
+    "420ab0e755d5dc16486b3a14630cee7121b7ee7c40f7551de3ec5470b3b13814",
+    "f95b3ed5ec525a09140a4c733c741cceca9bc4005aa905c1111d1b2946000486",
+    "6db171756606290f0c66d47562431ed3ffb798a57bd46896c6d9b2e39754feaf"
+  ],
+  "gpu_launched": false
+}

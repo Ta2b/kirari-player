@@ -1,0 +1,37 @@
+[
+  {
+    "file": "gpu/vulkan/backend/tfix_fused_engine.cpp",
+    "returncode": 0,
+    "log": "tfix_fused_engine.cpp.syntax.log"
+  },
+  {
+    "file": "gpu/vulkan/backend/vulkan_tfix_fused.cpp",
+    "returncode": 0,
+    "log": "vulkan_tfix_fused.cpp.syntax.log"
+  },
+  {
+    "file": "gpu/vulkan/backend/vulkan_backend.cpp",
+    "returncode": 0,
+    "log": "vulkan_backend.cpp.syntax.log"
+  },
+  {
+    "file": "app/play/chain_temporal.cpp",
+    "returncode": 0,
+    "log": "chain_temporal.cpp.syntax.log"
+  },
+  {
+    "file": "app/play/upscale_temporal.cpp",
+    "returncode": 0,
+    "log": "upscale_temporal.cpp.syntax.log"
+  },
+  {
+    "file": "app/play/player_run.cpp",
+    "returncode": 0,
+    "log": "player_run.cpp.syntax.log"
+  },
+  {
+    "file": "app/play/stage_fallback.cpp",
+    "returncode": 0,
+    "log": "stage_fallback.cpp.syntax.log"
+  }
+]

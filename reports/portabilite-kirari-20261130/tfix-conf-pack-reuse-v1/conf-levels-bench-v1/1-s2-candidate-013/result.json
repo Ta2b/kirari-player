@@ -1,0 +1,25 @@
+{
+  "level": "s2",
+  "variant": "candidate",
+  "fixture": "013",
+  "exit": 0,
+  "completed": true,
+  "output_sha256": "0d7a6f1277224299daadf4120b5075758c98a6281f992a0d879e0cfadb541a4d",
+  "output_bytes": 12441600,
+  "cache_unchanged": true,
+  "times": {
+    "encode": {
+      "n": 32,
+      "p50_ms": 1.18189,
+      "p95_ms": 1.56621,
+      "total_ms": 39.6708
+    },
+    "window_reuse": {
+      "n": 32,
+      "p50_ms": 10.335,
+      "p95_ms": 12.0835,
+      "total_ms": 339.228
+    }
+  },
+  "exact_duplicate_removed": true
+}

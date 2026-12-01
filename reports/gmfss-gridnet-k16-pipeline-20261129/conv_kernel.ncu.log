@@ -1,0 +1,6 @@
+==PROF== Connected to process 1047680 (/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/gmfss-gridnet-k16-pipeline-20261129/pipeline-sm89)
+==PROF== Profiling "conv_kernel": 0%....50%....100% - 15 passes
+head1.1 n=35389440 bit_exact=1 rel_rmse_CPU=0.00356904 max_abs=0.00268555
+head1 bloc n=35389440 bit_exact=1 rel_rmse_CPU=0.00243521 max_abs=0.00146484
+==PROF== Disconnected from process 1047680
+==PROF== Report: /home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/gmfss-gridnet-k16-pipeline-20261129/conv_kernel.ncu-repz

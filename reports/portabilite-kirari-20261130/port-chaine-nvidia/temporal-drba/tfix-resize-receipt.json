@@ -1,0 +1,76 @@
+{
+  "scope": "Resize ONNX inchang\u00e9, tailles fig\u00e9es. Oracle ONNX Runtime CPU contre formule demi-pixel. Import Vulkan seul, aucune ex\u00e9cution GPU.",
+  "ort": "1.31.0",
+  "input_sha256": "3717f9e639e9fbd1ffa333c2b93f9ea11967278cca187ca489957398591067c9",
+  "result": {
+    "tfix-s1-half-1080": {
+      "original_sha256": "81c54a34244c80a045e15bd2c6facfa4d65393187fca27886f057510fd3bbae8",
+      "resize_sha256": "e61b3d6e87198d836ffe408514e51057e1451f43e3792aa92baf9105ecb004fb",
+      "shape_input": [
+        1,
+        4,
+        270,
+        480
+      ],
+      "shape_output": [
+        1,
+        4,
+        540,
+        960
+      ],
+      "matched_binary16": 2073600,
+      "codes": 2073600,
+      "max_abs": 0.0,
+      "vulkan_import": {
+        "direct": "tfix-resize/tfix-s1-half-1080-direct.log",
+        "cooperative": "tfix-resize/tfix-s1-half-1080-cooperative.log"
+      }
+    },
+    "tfix-s2-half-1080": {
+      "original_sha256": "81b9da91d219dc1727e68fc1cf4133bbadfd53ba5c5ec51b1ff676d0373503ed",
+      "resize_sha256": "e61b3d6e87198d836ffe408514e51057e1451f43e3792aa92baf9105ecb004fb",
+      "shape_input": [
+        1,
+        4,
+        270,
+        480
+      ],
+      "shape_output": [
+        1,
+        4,
+        540,
+        960
+      ],
+      "matched_binary16": 2073600,
+      "codes": 2073600,
+      "max_abs": 0.0,
+      "vulkan_import": {
+        "direct": "tfix-resize/tfix-s2-half-1080-direct.log",
+        "cooperative": "tfix-resize/tfix-s2-half-1080-cooperative.log"
+      }
+    },
+    "tfix-s3-half-1080": {
+      "original_sha256": "fdb7d3666564f8a83f8a051436751d40bc34090f439eeb20fae2dc3f1f6c5a19",
+      "resize_sha256": "e61b3d6e87198d836ffe408514e51057e1451f43e3792aa92baf9105ecb004fb",
+      "shape_input": [
+        1,
+        4,
+        270,
+        480
+      ],
+      "shape_output": [
+        1,
+        4,
+        540,
+        960
+      ],
+      "matched_binary16": 2073600,
+      "codes": 2073600,
+      "max_abs": 0.0,
+      "vulkan_import": {
+        "direct": "tfix-resize/tfix-s3-half-1080-direct.log",
+        "cooperative": "tfix-resize/tfix-s3-half-1080-cooperative.log"
+      }
+    }
+  }
+}

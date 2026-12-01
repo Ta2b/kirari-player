@@ -1,0 +1,14 @@
+{
+  "case": "22x18-half-planar-blend-cut",
+  "exitcode": 0,
+  "output_sha256": "0a97b7de69f7072ed379fe2ee7086099a156c185248ada2fcd52fe7e9af5be5f",
+  "expected_sha256": "0a97b7de69f7072ed379fe2ee7086099a156c185248ada2fcd52fe7e9af5be5f",
+  "pass": true,
+  "exact": true,
+  "metrics": [
+    44688,
+    0,
+    0,
+    0
+  ]
+}

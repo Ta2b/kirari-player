@@ -1,0 +1,131 @@
+&&&& RUNNING TensorRT.trtexec [TensorRT v110500] [b63] # /home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/trt-11.5-candidat/oss-build/trtexec --loadEngine=/tmp/kirari-tfix-head-tuner.YKv4sv/run/campaigns/fast5/tuned.plan.iter1 --device=0 --loadInputs=/conf_head/Concat_output_0:/tmp/kirari-tfix-head-tuner.YKv4sv/run/input-p01j8cs_/first013.hwc8.f16 --useCudaGraph --warmUp=500 --duration=0 --iterations=300 --percentile=50,95,99 --exportTimes=/tmp/kirari-tfix-head-tuner.YKv4sv/run/screen/fast5-route-01.times.json
+[11/29/2026-21:13:24] [W] --useCudaGraph is deprecated. CUDA graph is now enabled by default. Use --noCudaGraph to disable CUDA graph.
+[11/29/2026-21:13:24] [I] === Model Options ===
+[11/29/2026-21:13:24] [I] Format: *
+[11/29/2026-21:13:24] [I] Model: 
+[11/29/2026-21:13:24] [I] Output:
+[11/29/2026-21:13:24] [I] 
+[11/29/2026-21:13:24] [I] === System Options ===
+[11/29/2026-21:13:24] [I] Device: 0
+[11/29/2026-21:13:24] [I] DLACore: 
+[11/29/2026-21:13:24] [I] Loaded static plugins:
+[11/29/2026-21:13:24] [I] DLA Workspace Allocation Strategy: default
+[11/29/2026-21:13:24] [I] setPluginsToSerialize:
+[11/29/2026-21:13:24] [I] dynamicPlugins:
+[11/29/2026-21:13:24] [I] ignoreParsedPluginLibs: 0
+[11/29/2026-21:13:24] [I] 
+[11/29/2026-21:13:24] [I] === Inference Options ===
+[11/29/2026-21:13:24] [I] Batch: Explicit
+[11/29/2026-21:13:24] [I] Input inference shapes: model
+[11/29/2026-21:13:24] [I] Iterations: 300
+[11/29/2026-21:13:24] [I] Duration: 0s (+ 500ms warm up)
+[11/29/2026-21:13:24] [I] Sleep time: 0ms
+[11/29/2026-21:13:24] [I] Idle time: 0ms
+[11/29/2026-21:13:24] [I] Inference Streams: 1
+[11/29/2026-21:13:24] [I] ExposeDMA: Disabled
+[11/29/2026-21:13:24] [I] Data transfers: Disabled
+[11/29/2026-21:13:24] [I] Spin-wait: Enabled
+[11/29/2026-21:13:24] [I] Multithreading: Disabled
+[11/29/2026-21:13:24] [I] CUDA Graph: Enabled
+[11/29/2026-21:13:24] [I] Time Deserialize: Disabled
+[11/29/2026-21:13:24] [I] Time Refit: Disabled
+[11/29/2026-21:13:24] [I] NVTX verbosity: 0
+[11/29/2026-21:13:24] [I] Persistent Cache Ratio: 0
+[11/29/2026-21:13:24] [I] Optimization Profile Index: 0
+[11/29/2026-21:13:24] [I] Weight Streaming Budget: 100.000000%
+[11/29/2026-21:13:24] [I] Accuracy Algorithm: L0
+[11/29/2026-21:13:24] [I] Absolute Tolerance (atol): 1e-05
+[11/29/2026-21:13:24] [I] Relative Tolerance (rtol): 1e-05
+[11/29/2026-21:13:24] [I] Inputs:
+[11/29/2026-21:13:24] [I] /conf_head/Concat_output_0<-/tmp/kirari-tfix-head-tuner.YKv4sv/run/input-p01j8cs_/first013.hwc8.f16
+[11/29/2026-21:13:24] [I] Debug Tensor Save Destinations:
+[11/29/2026-21:13:24] [I] Dump All Debug Tensor in Formats: 
+[11/29/2026-21:13:24] [I] === Reporting Options ===
+[11/29/2026-21:13:24] [I] Verbose: Disabled
+[11/29/2026-21:13:24] [I] Averages: 10 inferences
+[11/29/2026-21:13:24] [I] Percentiles: 50,95,99
+[11/29/2026-21:13:24] [I] Dump refittable layers:Disabled
+[11/29/2026-21:13:24] [I] Dump output: Disabled
+[11/29/2026-21:13:24] [I] Profile: Disabled
+[11/29/2026-21:13:24] [I] Export timing to JSON file: /tmp/kirari-tfix-head-tuner.YKv4sv/run/screen/fast5-route-01.times.json
+[11/29/2026-21:13:24] [I] Export output to JSON file: 
+[11/29/2026-21:13:24] [I] Export profile to JSON file: 
+[11/29/2026-21:13:24] [I] 
+[11/29/2026-21:13:24] [I] === Device Information ===
+[11/29/2026-21:13:24] [I] Available Devices: 
+[11/29/2026-21:13:24] [I]   Device 0: "NVIDIA GeForce RTX 4070 Ti" UUID: GPU-734b8f77-0247-bd1e-82eb-5a94bb031e31
+[11/29/2026-21:13:24] [I] Selected Device: NVIDIA GeForce RTX 4070 Ti
+[11/29/2026-21:13:24] [I] Selected Device ID: 0
+[11/29/2026-21:13:24] [I] Selected Device UUID: GPU-734b8f77-0247-bd1e-82eb-5a94bb031e31
+[11/29/2026-21:13:24] [I] Compute Capability: 8.9
+[11/29/2026-21:13:24] [I] SMs: 60
+[11/29/2026-21:13:24] [I] Device Global Memory: 11891 MiB
+[11/29/2026-21:13:24] [I] Shared Memory per SM: 100 KiB
+[11/29/2026-21:13:24] [I] Memory Bus Width: 192 bits (ECC disabled)
+[11/29/2026-21:13:24] [I] Application Compute Clock Rate: 2.73 GHz
+[11/29/2026-21:13:24] [I] Application Memory Clock Rate: 10.501 GHz
+[11/29/2026-21:13:24] [I] 
+[11/29/2026-21:13:24] [I] Note: The application clock rates do not reflect the actual clock rates that the GPU is currently running at.
+[11/29/2026-21:13:24] [I] 
+[11/29/2026-21:13:24] [I] TensorRT version: 11.5.0
+[11/29/2026-21:13:24] [I] Loading standard plugins
+[11/29/2026-21:13:24] [I] Engine deserialized in 0.0106633 sec.
+[11/29/2026-21:13:24] [I] [TRT] [MemUsageChange] TensorRT-managed allocation in IExecutionContext creation: CPU +0, GPU +94, now: CPU 0, GPU 94 (MiB)
+[11/29/2026-21:13:24] [I] Setting persistentCacheLimit to 0 bytes.
+[11/29/2026-21:13:24] [I] Created execution context with device memory size: 94.9219 MiB
+[11/29/2026-21:13:24] [I] Using values loaded from /tmp/kirari-tfix-head-tuner.YKv4sv/run/input-p01j8cs_/first013.hwc8.f16 for input /conf_head/Concat_output_0
+[11/29/2026-21:13:24] [I] Input binding for /conf_head/Concat_output_0 with dimensions 6x25x270x480 and type fp16 is created.
+[11/29/2026-21:13:24] [I] Output binding for /conf_head/net/net.2/Conv_output_0 with dimensions 6x1x270x480 and type fp16 is created.
+[11/29/2026-21:13:24] [I] Starting inference
+[11/29/2026-21:13:24] [I] Capturing CUDA graph for the current execution context
+[11/29/2026-21:13:24] [I] Successfully captured CUDA graph for the current execution context. When profiling with Nsight Systems, add "--cuda-graph-trace=node" to the nsys command to see per-kernel execution times.
+[11/29/2026-21:13:25] [I] Warmup completed 675 queries over 500 ms
+[11/29/2026-21:13:25] [I] Timing trace has 301 queries over 0.233784 s
+[11/29/2026-21:13:25] [I] 
+[11/29/2026-21:13:25] [I] === Trace details ===
+[11/29/2026-21:13:25] [I] Trace averages of 10 runs:
+[11/29/2026-21:13:25] [I] Average on 10 runs - GPU latency: 0.935934 ms - Host latency: 0.935934 ms (enqueue 0.00180969 ms)
+[11/29/2026-21:13:25] [I] Average on 10 runs - GPU latency: 0.839368 ms - Host latency: 0.839368 ms (enqueue 0.00161438 ms)
+[11/29/2026-21:13:25] [I] Average on 10 runs - GPU latency: 0.674316 ms - Host latency: 0.674316 ms (enqueue 0.00170288 ms)
+[11/29/2026-21:13:25] [I] Average on 10 runs - GPU latency: 0.667145 ms - Host latency: 0.667145 ms (enqueue 0.00145874 ms)
+[11/29/2026-21:13:25] [I] Average on 10 runs - GPU latency: 0.764117 ms - Host latency: 0.764117 ms (enqueue 0.00245361 ms)
+[11/29/2026-21:13:25] [I] Average on 10 runs - GPU latency: 0.903271 ms - Host latency: 0.903271 ms (enqueue 0.0017395 ms)
+[11/29/2026-21:13:25] [I] Average on 10 runs - GPU latency: 0.814795 ms - Host latency: 0.814795 ms (enqueue 0.00169678 ms)
+[11/29/2026-21:13:25] [I] Average on 10 runs - GPU latency: 0.809979 ms - Host latency: 0.809979 ms (enqueue 0.00148315 ms)
+[11/29/2026-21:13:25] [I] Average on 10 runs - GPU latency: 0.855048 ms - Host latency: 0.855048 ms (enqueue 0.00188599 ms)
+[11/29/2026-21:13:25] [I] Average on 10 runs - GPU latency: 0.804559 ms - Host latency: 0.804559 ms (enqueue 0.00171509 ms)
+[11/29/2026-21:13:25] [I] Average on 10 runs - GPU latency: 0.730328 ms - Host latency: 0.730328 ms (enqueue 0.0013855 ms)
+[11/29/2026-21:13:25] [I] Average on 10 runs - GPU latency: 0.666724 ms - Host latency: 0.666724 ms (enqueue 0.00131226 ms)
+[11/29/2026-21:13:25] [I] Average on 10 runs - GPU latency: 0.74527 ms - Host latency: 0.74527 ms (enqueue 0.00153809 ms)
+[11/29/2026-21:13:25] [I] Average on 10 runs - GPU latency: 0.843781 ms - Host latency: 0.843781 ms (enqueue 0.00170288 ms)
+[11/29/2026-21:13:25] [I] Average on 10 runs - GPU latency: 0.801282 ms - Host latency: 0.801282 ms (enqueue 0.00142822 ms)
+[11/29/2026-21:13:25] [I] Average on 10 runs - GPU latency: 0.752325 ms - Host latency: 0.752325 ms (enqueue 0.00144043 ms)
+[11/29/2026-21:13:25] [I] Average on 10 runs - GPU latency: 0.672046 ms - Host latency: 0.672046 ms (enqueue 0.00130005 ms)
+[11/29/2026-21:13:25] [I] Average on 10 runs - GPU latency: 0.824518 ms - Host latency: 0.824518 ms (enqueue 0.00170288 ms)
+[11/29/2026-21:13:25] [I] Average on 10 runs - GPU latency: 0.769232 ms - Host latency: 0.769232 ms (enqueue 0.00154419 ms)
+[11/29/2026-21:13:25] [I] Average on 10 runs - GPU latency: 0.724982 ms - Host latency: 0.724982 ms (enqueue 0.00132446 ms)
+[11/29/2026-21:13:25] [I] Average on 10 runs - GPU latency: 0.75376 ms - Host latency: 0.75376 ms (enqueue 0.00160522 ms)
+[11/29/2026-21:13:25] [I] Average on 10 runs - GPU latency: 0.799237 ms - Host latency: 0.799237 ms (enqueue 0.00153198 ms)
+[11/29/2026-21:13:25] [I] Average on 10 runs - GPU latency: 0.746088 ms - Host latency: 0.746088 ms (enqueue 0.00145874 ms)
+[11/29/2026-21:13:25] [I] Average on 10 runs - GPU latency: 0.719983 ms - Host latency: 0.719983 ms (enqueue 0.0019165 ms)
+[11/29/2026-21:13:25] [I] Average on 10 runs - GPU latency: 0.845624 ms - Host latency: 0.845624 ms (enqueue 0.00175171 ms)
+[11/29/2026-21:13:25] [I] Average on 10 runs - GPU latency: 0.833636 ms - Host latency: 0.833636 ms (enqueue 0.00162354 ms)
+[11/29/2026-21:13:25] [I] Average on 10 runs - GPU latency: 0.76001 ms - Host latency: 0.76001 ms (enqueue 0.00145874 ms)
+[11/29/2026-21:13:25] [I] Average on 10 runs - GPU latency: 0.717517 ms - Host latency: 0.717517 ms (enqueue 0.00146484 ms)
+[11/29/2026-21:13:25] [I] Average on 10 runs - GPU latency: 0.774756 ms - Host latency: 0.774756 ms (enqueue 0.00170898 ms)
+[11/29/2026-21:13:25] [I] Average on 10 runs - GPU latency: 0.726422 ms - Host latency: 0.726422 ms (enqueue 0.00143433 ms)
+[11/29/2026-21:13:25] [I] 
+[11/29/2026-21:13:25] [I] === Performance summary ===
+[11/29/2026-21:13:25] [I] Throughput: 1287.51 qps
+[11/29/2026-21:13:25] [I] Latency: min = 0.638977 ms, max = 1.72644 ms, mean = 0.775716 ms, median = 0.674866 ms, percentile(50%) = 0.674866 ms, percentile(95%) = 1.26874 ms, percentile(99%) = 1.56363 ms
+[11/29/2026-21:13:25] [I] Enqueue Time: min = 0.000976562 ms, max = 0.00506592 ms, mean = 0.00160537 ms, median = 0.00146484 ms, percentile(50%) = 0.00146484 ms, percentile(95%) = 0.00256348 ms, percentile(99%) = 0.00402832 ms
+[11/29/2026-21:13:25] [I] H2D Latency: min = 0 ms, max = 0 ms, mean = 0 ms, median = 0 ms, percentile(50%) = 0 ms, percentile(95%) = 0 ms, percentile(99%) = 0 ms
+[11/29/2026-21:13:25] [I] GPU Compute Time: min = 0.638977 ms, max = 1.72644 ms, mean = 0.775716 ms, median = 0.674866 ms, percentile(50%) = 0.674866 ms, percentile(95%) = 1.26874 ms, percentile(99%) = 1.56363 ms
+[11/29/2026-21:13:25] [I] D2H Latency: min = 0 ms, max = 0 ms, mean = 0 ms, median = 0 ms, percentile(50%) = 0 ms, percentile(95%) = 0 ms, percentile(99%) = 0 ms
+[11/29/2026-21:13:25] [I] Total Host Walltime: 0.233784 s
+[11/29/2026-21:13:25] [I] Total GPU Compute Time: 0.233491 s
+[11/29/2026-21:13:25] [W] * GPU compute time is unstable, with coefficient of variance = 28.006%.
+[11/29/2026-21:13:25] [W]   If not already in use, locking GPU clock frequency may improve the stability.
+[11/29/2026-21:13:25] [I] Explanations of the performance metrics are printed in the verbose logs.
+[11/29/2026-21:13:25] [I] 
+&&&& PASSED TensorRT.trtexec [TensorRT v110500] [b63] # /home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/trt-11.5-candidat/oss-build/trtexec --loadEngine=/tmp/kirari-tfix-head-tuner.YKv4sv/run/campaigns/fast5/tuned.plan.iter1 --device=0 --loadInputs=/conf_head/Concat_output_0:/tmp/kirari-tfix-head-tuner.YKv4sv/run/input-p01j8cs_/first013.hwc8.f16 --useCudaGraph --warmUp=500 --duration=0 --iterations=300 --percentile=50,95,99 --exportTimes=/tmp/kirari-tfix-head-tuner.YKv4sv/run/screen/fast5-route-01.times.json

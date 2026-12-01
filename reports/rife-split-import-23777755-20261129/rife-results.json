@@ -1,0 +1,149 @@
+{
+  "producer": {
+    "fresh": 27,
+    "first_submission_ms": 66451.088,
+    "first_visible_ms": 66463.868,
+    "confirmed_fresh_ids": 25,
+    "process_ms": 67971.848,
+    "tag": "producer",
+    "plans": {
+      "aji-v3-e2f4a7de9b15e3db2a4837ab4ac94d4df309d4e32346580817600751cca003e4.engine": [
+        413812,
+        "21066b1d7f6f23ba60d39ffdf5adc397b198a238c5c8689966dfb3d089972f36"
+      ],
+      "aji-v3-58f8ec3fb98c16233938f3acc8ad98274f3340cdfc580c30e0edb60ee0867e4a.engine": [
+        1092092,
+        "08c2b9ff5e8eaf368839804d273c4dc71fedb1cbd0ecb6616c08071d169af3ad"
+      ],
+      "aji-v3-3563203a9532743303b58892b27800d47e865dffa02fe3cfbd2856f7735c0950.engine": [
+        3008332,
+        "d802052b988c65ed1e60a80470d942c174062c960f4956451f88aca8eeecd791"
+      ],
+      "aji-v3-d02360d55c761833e57d6843c39417bbb89646a4c58030ada6355f7f7069727e.engine": [
+        6232604,
+        "19bce175b20a778010406ba7a296ea74b08a5a40300eddc940d0718840f352a7"
+      ],
+      "aji-v3-b0d55a3d54c6571387cd11b659e25f53ad75890437ad9ccf1897ec7d46467d1f.engine": [
+        13867140,
+        "4764587ef6a5c37c48efdc516807831eec7c786be9db7c5f8277b72fcdcdf2b5"
+      ]
+    },
+    "imported": []
+  },
+  "model_sha256": "8b30b93ef8ab0b3cd1bb8905ad8b911eb887ff4b2900558eb1914d99568e2ca5",
+  "video_sha256": "00fc7e6ebbc4c45394b5d57b6937295fa51e68b44b087a75aae2e0be71bd050a",
+  "cases": [
+    {
+      "fresh": 27,
+      "first_submission_ms": 1405.06,
+      "first_visible_ms": 1421.89,
+      "confirmed_fresh_ids": 25,
+      "process_ms": 2915.195,
+      "tag": "signed",
+      "plans": {
+        "aji-v3-e2f4a7de9b15e3db2a4837ab4ac94d4df309d4e32346580817600751cca003e4.engine": [
+          413812,
+          "21066b1d7f6f23ba60d39ffdf5adc397b198a238c5c8689966dfb3d089972f36"
+        ],
+        "aji-v3-58f8ec3fb98c16233938f3acc8ad98274f3340cdfc580c30e0edb60ee0867e4a.engine": [
+          1092092,
+          "08c2b9ff5e8eaf368839804d273c4dc71fedb1cbd0ecb6616c08071d169af3ad"
+        ],
+        "aji-v3-3563203a9532743303b58892b27800d47e865dffa02fe3cfbd2856f7735c0950.engine": [
+          3008332,
+          "d802052b988c65ed1e60a80470d942c174062c960f4956451f88aca8eeecd791"
+        ],
+        "aji-v3-d02360d55c761833e57d6843c39417bbb89646a4c58030ada6355f7f7069727e.engine": [
+          6232604,
+          "19bce175b20a778010406ba7a296ea74b08a5a40300eddc940d0718840f352a7"
+        ],
+        "aji-v3-b0d55a3d54c6571387cd11b659e25f53ad75890437ad9ccf1897ec7d46467d1f.engine": [
+          13867140,
+          "4764587ef6a5c37c48efdc516807831eec7c786be9db7c5f8277b72fcdcdf2b5"
+        ]
+      },
+      "imported": [
+        "kirari-prebuilt-v1-72050dda204bd748857176c0a92c8823b96807ad9213a3e08b51a9af8a9580b0.engine",
+        "kirari-prebuilt-v1-78b8b8afd7bb885208a9f1c75144a2ea75782d2634b89bba2e1a58dc13a704c9.engine",
+        "kirari-prebuilt-v1-798afaba482bf30c527031e85e27bc19bfd85d7f0c106fc1db5034d9b29ab66f.engine",
+        "kirari-prebuilt-v1-d07997b57bb69bd4cca2b696981ec215e2aae972d661528a0e6aae12a38377a1.engine",
+        "kirari-prebuilt-v1-d8fb4a1a071f5c3e310f59e2ddf9b5d9e8c1fc8f65b7a2d5346efba3191845a6.engine"
+      ]
+    },
+    {
+      "fresh": 27,
+      "first_submission_ms": 987.786,
+      "first_visible_ms": 995.339,
+      "confirmed_fresh_ids": 26,
+      "process_ms": 2514.68,
+      "tag": "warm",
+      "plans": {
+        "aji-v3-e2f4a7de9b15e3db2a4837ab4ac94d4df309d4e32346580817600751cca003e4.engine": [
+          413812,
+          "21066b1d7f6f23ba60d39ffdf5adc397b198a238c5c8689966dfb3d089972f36"
+        ],
+        "aji-v3-58f8ec3fb98c16233938f3acc8ad98274f3340cdfc580c30e0edb60ee0867e4a.engine": [
+          1092092,
+          "08c2b9ff5e8eaf368839804d273c4dc71fedb1cbd0ecb6616c08071d169af3ad"
+        ],
+        "aji-v3-3563203a9532743303b58892b27800d47e865dffa02fe3cfbd2856f7735c0950.engine": [
+          3008332,
+          "d802052b988c65ed1e60a80470d942c174062c960f4956451f88aca8eeecd791"
+        ],
+        "aji-v3-d02360d55c761833e57d6843c39417bbb89646a4c58030ada6355f7f7069727e.engine": [
+          6232604,
+          "19bce175b20a778010406ba7a296ea74b08a5a40300eddc940d0718840f352a7"
+        ],
+        "aji-v3-b0d55a3d54c6571387cd11b659e25f53ad75890437ad9ccf1897ec7d46467d1f.engine": [
+          13867140,
+          "4764587ef6a5c37c48efdc516807831eec7c786be9db7c5f8277b72fcdcdf2b5"
+        ]
+      },
+      "imported": []
+    },
+    {
+      "fresh": 24,
+      "first_submission_ms": 1525.219,
+      "first_visible_ms": 1535.61,
+      "confirmed_fresh_ids": 5,
+      "process_ms": 3000.646,
+      "tag": "wrong-format",
+      "plans": {
+        "aji-v3-b0d55a3d54c6571387cd11b659e25f53ad75890437ad9ccf1897ec7d46467d1f.engine": [
+          13867140,
+          "4764587ef6a5c37c48efdc516807831eec7c786be9db7c5f8277b72fcdcdf2b5"
+        ]
+      },
+      "imported": [
+        "kirari-prebuilt-v1-798afaba482bf30c527031e85e27bc19bfd85d7f0c106fc1db5034d9b29ab66f.engine"
+      ]
+    },
+    {
+      "fresh": 23,
+      "first_submission_ms": 1361.238,
+      "first_visible_ms": 1377.22,
+      "confirmed_fresh_ids": 15,
+      "process_ms": 2815.047,
+      "tag": "absent",
+      "plans": {},
+      "imported": []
+    },
+    {
+      "fresh": 24,
+      "first_submission_ms": 1623.687,
+      "first_visible_ms": 1636.14,
+      "confirmed_fresh_ids": 15,
+      "process_ms": 3114.148,
+      "tag": "wrong-binding",
+      "plans": {
+        "aji-v3-b0d55a3d54c6571387cd11b659e25f53ad75890437ad9ccf1897ec7d46467d1f.engine": [
+          13867140,
+          "4764587ef6a5c37c48efdc516807831eec7c786be9db7c5f8277b72fcdcdf2b5"
+        ]
+      },
+      "imported": [
+        "kirari-prebuilt-v1-798afaba482bf30c527031e85e27bc19bfd85d7f0c106fc1db5034d9b29ab66f.engine"
+      ]
+    }
+  ]
+}

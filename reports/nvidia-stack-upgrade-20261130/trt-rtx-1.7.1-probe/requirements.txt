@@ -1,0 +1,3 @@
+# Official PyPI wheels; CPU AOT diagnostic only, no product dependency.
+tensorrt-rtx-cu13-bindings==1.7.1.116 --hash=sha256:675881105d3fa967cc4b3a1258d2bd29545de92e19a7058c0c8a17afa62290cd
+tensorrt-rtx-cu13-libs==1.7.1.116 --hash=sha256:e3fd45fed001240d63304e77a2d4006319b839994237cb294b6e7ad72acaabcd

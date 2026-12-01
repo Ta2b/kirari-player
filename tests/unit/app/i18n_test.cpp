@@ -173,6 +173,7 @@ TEST_CASE("i18n: aucune chaîne française en dur dans les fichiers traduits", "
                                         "engine_vendor.cpp",
                                         "engine_versions.cpp",
                                         "engine_online.cpp",
+                                        "prebuilt_bundle.cpp",
                                         "engine_tools.cpp",
                                         "engine_build.h",
                                         "export_run.cpp",

@@ -1,0 +1,11 @@
+backend/queue.cpp.o OK
+compute/queue.cpp.o OK
+backend/kernel_frames.cpp.o OK
+backend/stage_clock.cpp.o OK
+tests/stage_clock_test.cpp.o OK
+backend/kernel_ops.cpp.o OK
+context.cpp OK
+context_create.cpp OK
+before linked
+after linked
+vk_compute linked

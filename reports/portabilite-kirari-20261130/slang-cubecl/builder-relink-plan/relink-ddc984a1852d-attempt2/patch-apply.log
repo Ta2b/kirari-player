@@ -1,0 +1,3 @@
+git apply /home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/nvidia-stack-upgrade-20261130/builder-receipts-hardening/rc11-builder-receipts-hardening.patch
+warning: unable to access '.gitattributes': Too many levels of symbolic links
+warning: unable to access '.gitattributes': Too many levels of symbolic links

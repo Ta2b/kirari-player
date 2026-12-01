@@ -1,0 +1,28 @@
+device	NVIDIA GeForce RTX 4070 Ti	wg	128	pix	2
+device	NVIDIA GeForce RTX 4070 Ti
+launches	1
+resident_bytes	66364480
+staging_bytes	66364480
+parity	conv	count	8294400	bad	0	max_abs	0
+measure	conv	batch	4
+device	NVIDIA GeForce RTX 4070 Ti
+launches	4
+resident_bytes	66364480
+staging_bytes	66364480
+gpu_us_1	2927.62
+gpu_us_1	2900.99
+gpu_us_1	2893.82
+gpu_us_1	3399.68
+gpu_us_1	3405.82
+gpu_us_1	3295.23
+gpu_us_1	3034.11
+gpu_us_1	3342.34
+gpu_us_2	2907.14
+gpu_us_2	2900.99
+gpu_us_2	2888.7
+gpu_us_2	3412.99
+gpu_us_2	3406.85
+gpu_us_2	3384.32
+gpu_us_2	3458.05
+gpu_us_2	2921.47
+parity	conv	count	8294400	bad	0	max_abs	0

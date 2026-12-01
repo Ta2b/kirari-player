@@ -1,0 +1,45 @@
+{
+  "case": {
+    "name": "nia_ac",
+    "sha256": {
+      "A.f16": "420ab0e755d5dc16486b3a14630cee7121b7ee7c40f7551de3ec5470b3b13814",
+      "C.f16": "6db171756606290f0c66d47562431ed3ffb798a57bd46896c6d9b2e39754feaf"
+    },
+    "t": 0.5,
+    "input_sha256": "dd323b36ee644e22f4711098e0ed2aff1d18bd1df9b89d0fb4c7e5bbc550f177"
+  },
+  "oracle": {
+    "runtime": "1.30.0",
+    "provider": "CPUExecutionProvider"
+  },
+  "sha256": {
+    "lifted": "13b96bcbb887f77210130f82a6d224f9034d9a40e594e4542a0331f9f5bec040",
+    "param": "87e77dcf1df0bcdb882f39c921354b5609a4b9162c844cc332fc9db24d5b341e",
+    "weights": "c758519c770e1e27c0435de0282b029a09a3a8a751fd05633d62d6b3e47b4877",
+    "runner": "c18c4eb403129f78e8bbd9be7e0b3ae8ff64d19ba67970a00fead6d85fa26c95",
+    "shader": "d82f6ef50f0f3f80177f6b359acdf1424b6f32ae03261e2bd0798de648d38b83"
+  },
+  "vulkan": {
+    "vulkan_layers": 304,
+    "slang_grid_dispatches": 8,
+    "slang_pipelines": 2,
+    "recorded_groups": 3306383,
+    "chain_submissions": 1,
+    "output_readbacks": 1,
+    "output_sha256": "0b600a5c5f69cc19d0aeaa5733fa1a003e3988ef8b89333afab0a837e4f25163"
+  },
+  "parity": {
+    "shape": [
+      1,
+      3,
+      1088,
+      1920
+    ],
+    "valid": true,
+    "bit_identical": false,
+    "max_abs": 4.8024980060290545e-05,
+    "rmse": 5.977076448034783e-07,
+    "p99_abs": 1.6093254089355469e-06,
+    "beyond_atol_rtol_1e-4": 0
+  }
+}

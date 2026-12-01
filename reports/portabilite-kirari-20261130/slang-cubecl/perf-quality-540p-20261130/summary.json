@@ -1,0 +1,521 @@
+{
+  "timestamp_utc": "2026-11-30T05:15:15.965122+00:00",
+  "mode": "quality-only",
+  "device": "NVIDIA GeForce RTX 4070 Ti",
+  "gate": {
+    "atol": 1e-05,
+    "rtol": 2e-05
+  },
+  "arms_planned": 14,
+  "arms_run": 14,
+  "arms_passed": 14,
+  "pass": true,
+  "records": [
+    {
+      "arm": "slang-conv",
+      "backend": "slang",
+      "op": "conv",
+      "command": [
+        "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/slang-cubecl/vulkan_perf_probe",
+        "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/slang-cubecl/perf-shaders",
+        "/dev/shm/kirari-cubecl.m5uCuD/perf-rife16-540p",
+        "/dev/shm/kirari-cubecl.m5uCuD/perf-quality-outputs/slang-conv-tu69e0qo",
+        "check",
+        "1",
+        "conv",
+        "NVIDIA GeForce RTX 4070 Ti"
+      ],
+      "start_utc": "2026-11-30T05:15:06.265470+00:00",
+      "binary_sha256": "60877ef94daf644c945c77d08cd07c8779cd2b7057db0f75baa33be2cd72bac2",
+      "exit_code": 0,
+      "device": [
+        "device\tNVIDIA GeForce RTX 4070 Ti\tdriverVersion\t2601615744\tapiVersion\t4211045",
+        "device\tNVIDIA GeForce RTX 4070 Ti"
+      ],
+      "unexpected_measure": false,
+      "oracle": {
+        "ops": {
+          "conv": {
+            "pass": true,
+            "bad": 0,
+            "max_abs": 0.0
+          }
+        },
+        "pass": true
+      },
+      "output_sha256": "9a3bda31d9ca2f38b9ac8c0542cd2fc46463fdba3ab80a2312d3f1eb71079ffb",
+      "pass": true,
+      "finish_utc": "2026-11-30T05:15:06.942440+00:00"
+    },
+    {
+      "arm": "cubecl-conv",
+      "backend": "cubecl",
+      "op": "conv",
+      "command": [
+        "/dev/shm/kirari-cubecl.m5uCuD/cubecl_perf_probe",
+        "/dev/shm/kirari-cubecl.m5uCuD/perf-rife16-540p",
+        "/dev/shm/kirari-cubecl.m5uCuD/perf-quality-outputs/cubecl-conv-t2aj9ong",
+        "check",
+        "0",
+        "NVIDIA GeForce RTX 4070 Ti",
+        "1",
+        "conv"
+      ],
+      "start_utc": "2026-11-30T05:15:06.944399+00:00",
+      "binary_sha256": "5d35319caece1132bb2287334499fd3cfed203ba64e321daab1449028d54a1de",
+      "exit_code": 0,
+      "device": [
+        "device\tNVIDIA GeForce RTX 4070 Ti\truntime\twgpu<spirv>\tfingerprint\tspirv_4318_10114\ttiming\tdevice"
+      ],
+      "unexpected_measure": false,
+      "oracle": {
+        "ops": {
+          "conv": {
+            "pass": true,
+            "bad": 0,
+            "max_abs": 0.0
+          }
+        },
+        "pass": true
+      },
+      "output_sha256": "9a3bda31d9ca2f38b9ac8c0542cd2fc46463fdba3ab80a2312d3f1eb71079ffb",
+      "pass": true,
+      "finish_utc": "2026-11-30T05:15:07.700681+00:00"
+    },
+    {
+      "arm": "slang-warp",
+      "backend": "slang",
+      "op": "warp",
+      "command": [
+        "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/slang-cubecl/vulkan_perf_probe",
+        "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/slang-cubecl/perf-shaders",
+        "/dev/shm/kirari-cubecl.m5uCuD/perf-rife16-540p",
+        "/dev/shm/kirari-cubecl.m5uCuD/perf-quality-outputs/slang-warp-7h1z3kue",
+        "check",
+        "1",
+        "warp",
+        "NVIDIA GeForce RTX 4070 Ti"
+      ],
+      "start_utc": "2026-11-30T05:15:07.705203+00:00",
+      "binary_sha256": "60877ef94daf644c945c77d08cd07c8779cd2b7057db0f75baa33be2cd72bac2",
+      "exit_code": 0,
+      "device": [
+        "device\tNVIDIA GeForce RTX 4070 Ti\tdriverVersion\t2601615744\tapiVersion\t4211045",
+        "device\tNVIDIA GeForce RTX 4070 Ti"
+      ],
+      "unexpected_measure": false,
+      "oracle": {
+        "ops": {
+          "warp": {
+            "pass": true,
+            "bad": 0,
+            "max_abs": 0.0
+          }
+        },
+        "pass": true
+      },
+      "output_sha256": "bc46aba878b7242d4a1e00f0acea7f9ae863a95a8286a49621381790b008776e",
+      "pass": true,
+      "finish_utc": "2026-11-30T05:15:08.353183+00:00"
+    },
+    {
+      "arm": "cubecl-warp",
+      "backend": "cubecl",
+      "op": "warp",
+      "command": [
+        "/dev/shm/kirari-cubecl.m5uCuD/cubecl_perf_probe",
+        "/dev/shm/kirari-cubecl.m5uCuD/perf-rife16-540p",
+        "/dev/shm/kirari-cubecl.m5uCuD/perf-quality-outputs/cubecl-warp-qfpr5a8u",
+        "check",
+        "0",
+        "NVIDIA GeForce RTX 4070 Ti",
+        "1",
+        "warp"
+      ],
+      "start_utc": "2026-11-30T05:15:08.355242+00:00",
+      "binary_sha256": "5d35319caece1132bb2287334499fd3cfed203ba64e321daab1449028d54a1de",
+      "exit_code": 0,
+      "device": [
+        "device\tNVIDIA GeForce RTX 4070 Ti\truntime\twgpu<spirv>\tfingerprint\tspirv_4318_10114\ttiming\tdevice"
+      ],
+      "unexpected_measure": false,
+      "oracle": {
+        "ops": {
+          "warp": {
+            "pass": true,
+            "bad": 0,
+            "max_abs": 0.0
+          }
+        },
+        "pass": true
+      },
+      "output_sha256": "bc46aba878b7242d4a1e00f0acea7f9ae863a95a8286a49621381790b008776e",
+      "pass": true,
+      "finish_utc": "2026-11-30T05:15:09.079826+00:00"
+    },
+    {
+      "arm": "slang-fused",
+      "backend": "slang",
+      "op": "fused",
+      "command": [
+        "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/slang-cubecl/vulkan_perf_probe",
+        "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/slang-cubecl/perf-shaders",
+        "/dev/shm/kirari-cubecl.m5uCuD/perf-rife16-540p",
+        "/dev/shm/kirari-cubecl.m5uCuD/perf-quality-outputs/slang-fused-jsox2dhf",
+        "check",
+        "1",
+        "fused",
+        "NVIDIA GeForce RTX 4070 Ti"
+      ],
+      "start_utc": "2026-11-30T05:15:09.081748+00:00",
+      "binary_sha256": "60877ef94daf644c945c77d08cd07c8779cd2b7057db0f75baa33be2cd72bac2",
+      "exit_code": 0,
+      "device": [
+        "device\tNVIDIA GeForce RTX 4070 Ti\tdriverVersion\t2601615744\tapiVersion\t4211045",
+        "device\tNVIDIA GeForce RTX 4070 Ti"
+      ],
+      "unexpected_measure": false,
+      "oracle": {
+        "ops": {
+          "fused": {
+            "pass": true,
+            "bad": 0,
+            "max_abs": 0.0
+          }
+        },
+        "pass": true
+      },
+      "output_sha256": "981e9940b6c017be9b3082146a47bbc10363c384d909b59799a4b47d676a1a59",
+      "pass": true,
+      "finish_utc": "2026-11-30T05:15:09.720770+00:00"
+    },
+    {
+      "arm": "cubecl-fused",
+      "backend": "cubecl",
+      "op": "fused",
+      "command": [
+        "/dev/shm/kirari-cubecl.m5uCuD/cubecl_perf_probe",
+        "/dev/shm/kirari-cubecl.m5uCuD/perf-rife16-540p",
+        "/dev/shm/kirari-cubecl.m5uCuD/perf-quality-outputs/cubecl-fused-cr_wc57c",
+        "check",
+        "0",
+        "NVIDIA GeForce RTX 4070 Ti",
+        "1",
+        "fused"
+      ],
+      "start_utc": "2026-11-30T05:15:09.722777+00:00",
+      "binary_sha256": "5d35319caece1132bb2287334499fd3cfed203ba64e321daab1449028d54a1de",
+      "exit_code": 0,
+      "device": [
+        "device\tNVIDIA GeForce RTX 4070 Ti\truntime\twgpu<spirv>\tfingerprint\tspirv_4318_10114\ttiming\tdevice"
+      ],
+      "unexpected_measure": false,
+      "oracle": {
+        "ops": {
+          "fused": {
+            "pass": true,
+            "bad": 0,
+            "max_abs": 0.0
+          }
+        },
+        "pass": true
+      },
+      "output_sha256": "981e9940b6c017be9b3082146a47bbc10363c384d909b59799a4b47d676a1a59",
+      "pass": true,
+      "finish_utc": "2026-11-30T05:15:10.479811+00:00"
+    },
+    {
+      "arm": "slang-split",
+      "backend": "slang",
+      "op": "split",
+      "command": [
+        "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/slang-cubecl/vulkan_perf_probe",
+        "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/slang-cubecl/perf-shaders",
+        "/dev/shm/kirari-cubecl.m5uCuD/perf-rife16-540p",
+        "/dev/shm/kirari-cubecl.m5uCuD/perf-quality-outputs/slang-split-ns74bmiy",
+        "check",
+        "1",
+        "split",
+        "NVIDIA GeForce RTX 4070 Ti"
+      ],
+      "start_utc": "2026-11-30T05:15:10.481557+00:00",
+      "binary_sha256": "60877ef94daf644c945c77d08cd07c8779cd2b7057db0f75baa33be2cd72bac2",
+      "exit_code": 0,
+      "device": [
+        "device\tNVIDIA GeForce RTX 4070 Ti\tdriverVersion\t2601615744\tapiVersion\t4211045",
+        "device\tNVIDIA GeForce RTX 4070 Ti"
+      ],
+      "unexpected_measure": false,
+      "oracle": {
+        "ops": {
+          "split": {
+            "pass": true,
+            "bad": 0,
+            "max_abs": 0.0
+          }
+        },
+        "pass": true
+      },
+      "output_sha256": "981e9940b6c017be9b3082146a47bbc10363c384d909b59799a4b47d676a1a59",
+      "pass": true,
+      "finish_utc": "2026-11-30T05:15:11.139287+00:00"
+    },
+    {
+      "arm": "cubecl-split",
+      "backend": "cubecl",
+      "op": "split",
+      "command": [
+        "/dev/shm/kirari-cubecl.m5uCuD/cubecl_perf_probe",
+        "/dev/shm/kirari-cubecl.m5uCuD/perf-rife16-540p",
+        "/dev/shm/kirari-cubecl.m5uCuD/perf-quality-outputs/cubecl-split-lr2h9wvy",
+        "check",
+        "0",
+        "NVIDIA GeForce RTX 4070 Ti",
+        "1",
+        "split"
+      ],
+      "start_utc": "2026-11-30T05:15:11.141260+00:00",
+      "binary_sha256": "5d35319caece1132bb2287334499fd3cfed203ba64e321daab1449028d54a1de",
+      "exit_code": 0,
+      "device": [
+        "device\tNVIDIA GeForce RTX 4070 Ti\truntime\twgpu<spirv>\tfingerprint\tspirv_4318_10114\ttiming\tdevice"
+      ],
+      "unexpected_measure": false,
+      "oracle": {
+        "ops": {
+          "split": {
+            "pass": true,
+            "bad": 0,
+            "max_abs": 0.0
+          }
+        },
+        "pass": true
+      },
+      "output_sha256": "981e9940b6c017be9b3082146a47bbc10363c384d909b59799a4b47d676a1a59",
+      "pass": true,
+      "finish_utc": "2026-11-30T05:15:11.902552+00:00"
+    },
+    {
+      "arm": "vulkan-witness-wg64-pix1",
+      "backend": "witness",
+      "op": "conv",
+      "command": [
+        "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/slang-cubecl/vulkan_conv_witness",
+        "/dev/shm/kirari-cubecl.m5uCuD/perf-vulkan-witness",
+        "/dev/shm/kirari-cubecl.m5uCuD/perf-rife16-540p",
+        "/dev/shm/kirari-cubecl.m5uCuD/perf-quality-outputs/vulkan-witness-wg64-pix1-r7hg2221",
+        "64",
+        "1",
+        "check",
+        "1",
+        "NVIDIA GeForce RTX 4070 Ti"
+      ],
+      "start_utc": "2026-11-30T05:15:11.904419+00:00",
+      "binary_sha256": "7618a9770bee0a96af2597ab3f7fb67444d6340bb9bfdd11c598dc16fd5b6418",
+      "exit_code": 0,
+      "device": [
+        "device\tNVIDIA GeForce RTX 4070 Ti\twg\t64\tpix\t1",
+        "device\tNVIDIA GeForce RTX 4070 Ti"
+      ],
+      "unexpected_measure": false,
+      "oracle": {
+        "ops": {
+          "conv": {
+            "pass": true,
+            "bad": 0,
+            "max_abs": 0.0
+          }
+        },
+        "pass": true
+      },
+      "output_sha256": "9a3bda31d9ca2f38b9ac8c0542cd2fc46463fdba3ab80a2312d3f1eb71079ffb",
+      "pass": true,
+      "finish_utc": "2026-11-30T05:15:12.576762+00:00"
+    },
+    {
+      "arm": "vulkan-witness-wg128-pix2",
+      "backend": "witness",
+      "op": "conv",
+      "command": [
+        "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/slang-cubecl/vulkan_conv_witness",
+        "/dev/shm/kirari-cubecl.m5uCuD/perf-vulkan-witness",
+        "/dev/shm/kirari-cubecl.m5uCuD/perf-rife16-540p",
+        "/dev/shm/kirari-cubecl.m5uCuD/perf-quality-outputs/vulkan-witness-wg128-pix2-z_vxohbv",
+        "128",
+        "2",
+        "check",
+        "1",
+        "NVIDIA GeForce RTX 4070 Ti"
+      ],
+      "start_utc": "2026-11-30T05:15:12.578760+00:00",
+      "binary_sha256": "7618a9770bee0a96af2597ab3f7fb67444d6340bb9bfdd11c598dc16fd5b6418",
+      "exit_code": 0,
+      "device": [
+        "device\tNVIDIA GeForce RTX 4070 Ti\twg\t128\tpix\t2",
+        "device\tNVIDIA GeForce RTX 4070 Ti"
+      ],
+      "unexpected_measure": false,
+      "oracle": {
+        "ops": {
+          "conv": {
+            "pass": true,
+            "bad": 0,
+            "max_abs": 0.0
+          }
+        },
+        "pass": true
+      },
+      "output_sha256": "9a3bda31d9ca2f38b9ac8c0542cd2fc46463fdba3ab80a2312d3f1eb71079ffb",
+      "pass": true,
+      "finish_utc": "2026-11-30T05:15:13.241866+00:00"
+    },
+    {
+      "arm": "vulkan-witness-wg64-pix4",
+      "backend": "witness",
+      "op": "conv",
+      "command": [
+        "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/slang-cubecl/vulkan_conv_witness",
+        "/dev/shm/kirari-cubecl.m5uCuD/perf-vulkan-witness",
+        "/dev/shm/kirari-cubecl.m5uCuD/perf-rife16-540p",
+        "/dev/shm/kirari-cubecl.m5uCuD/perf-quality-outputs/vulkan-witness-wg64-pix4-ocklqzgu",
+        "64",
+        "4",
+        "check",
+        "1",
+        "NVIDIA GeForce RTX 4070 Ti"
+      ],
+      "start_utc": "2026-11-30T05:15:13.243849+00:00",
+      "binary_sha256": "7618a9770bee0a96af2597ab3f7fb67444d6340bb9bfdd11c598dc16fd5b6418",
+      "exit_code": 0,
+      "device": [
+        "device\tNVIDIA GeForce RTX 4070 Ti\twg\t64\tpix\t4",
+        "device\tNVIDIA GeForce RTX 4070 Ti"
+      ],
+      "unexpected_measure": false,
+      "oracle": {
+        "ops": {
+          "conv": {
+            "pass": true,
+            "bad": 0,
+            "max_abs": 0.0
+          }
+        },
+        "pass": true
+      },
+      "output_sha256": "9a3bda31d9ca2f38b9ac8c0542cd2fc46463fdba3ab80a2312d3f1eb71079ffb",
+      "pass": true,
+      "finish_utc": "2026-11-30T05:15:13.922718+00:00"
+    },
+    {
+      "arm": "vulkan-witness-wg128-pix1",
+      "backend": "witness",
+      "op": "conv",
+      "command": [
+        "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/slang-cubecl/vulkan_conv_witness",
+        "/dev/shm/kirari-cubecl.m5uCuD/perf-vulkan-witness",
+        "/dev/shm/kirari-cubecl.m5uCuD/perf-rife16-540p",
+        "/dev/shm/kirari-cubecl.m5uCuD/perf-quality-outputs/vulkan-witness-wg128-pix1-oi3f7cao",
+        "128",
+        "1",
+        "check",
+        "1",
+        "NVIDIA GeForce RTX 4070 Ti"
+      ],
+      "start_utc": "2026-11-30T05:15:13.924516+00:00",
+      "binary_sha256": "7618a9770bee0a96af2597ab3f7fb67444d6340bb9bfdd11c598dc16fd5b6418",
+      "exit_code": 0,
+      "device": [
+        "device\tNVIDIA GeForce RTX 4070 Ti\twg\t128\tpix\t1",
+        "device\tNVIDIA GeForce RTX 4070 Ti"
+      ],
+      "unexpected_measure": false,
+      "oracle": {
+        "ops": {
+          "conv": {
+            "pass": true,
+            "bad": 0,
+            "max_abs": 0.0
+          }
+        },
+        "pass": true
+      },
+      "output_sha256": "9a3bda31d9ca2f38b9ac8c0542cd2fc46463fdba3ab80a2312d3f1eb71079ffb",
+      "pass": true,
+      "finish_utc": "2026-11-30T05:15:14.583878+00:00"
+    },
+    {
+      "arm": "vulkan-witness-wg64-pix2",
+      "backend": "witness",
+      "op": "conv",
+      "command": [
+        "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/slang-cubecl/vulkan_conv_witness",
+        "/dev/shm/kirari-cubecl.m5uCuD/perf-vulkan-witness",
+        "/dev/shm/kirari-cubecl.m5uCuD/perf-rife16-540p",
+        "/dev/shm/kirari-cubecl.m5uCuD/perf-quality-outputs/vulkan-witness-wg64-pix2-ulkj7sbp",
+        "64",
+        "2",
+        "check",
+        "1",
+        "NVIDIA GeForce RTX 4070 Ti"
+      ],
+      "start_utc": "2026-11-30T05:15:14.585906+00:00",
+      "binary_sha256": "7618a9770bee0a96af2597ab3f7fb67444d6340bb9bfdd11c598dc16fd5b6418",
+      "exit_code": 0,
+      "device": [
+        "device\tNVIDIA GeForce RTX 4070 Ti\twg\t64\tpix\t2",
+        "device\tNVIDIA GeForce RTX 4070 Ti"
+      ],
+      "unexpected_measure": false,
+      "oracle": {
+        "ops": {
+          "conv": {
+            "pass": true,
+            "bad": 0,
+            "max_abs": 0.0
+          }
+        },
+        "pass": true
+      },
+      "output_sha256": "9a3bda31d9ca2f38b9ac8c0542cd2fc46463fdba3ab80a2312d3f1eb71079ffb",
+      "pass": true,
+      "finish_utc": "2026-11-30T05:15:15.264463+00:00"
+    },
+    {
+      "arm": "vulkan-witness-wg128-pix4",
+      "backend": "witness",
+      "op": "conv",
+      "command": [
+        "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/slang-cubecl/vulkan_conv_witness",
+        "/dev/shm/kirari-cubecl.m5uCuD/perf-vulkan-witness",
+        "/dev/shm/kirari-cubecl.m5uCuD/perf-rife16-540p",
+        "/dev/shm/kirari-cubecl.m5uCuD/perf-quality-outputs/vulkan-witness-wg128-pix4-0z0y516z",
+        "128",
+        "4",
+        "check",
+        "1",
+        "NVIDIA GeForce RTX 4070 Ti"
+      ],
+      "start_utc": "2026-11-30T05:15:15.266173+00:00",
+      "binary_sha256": "7618a9770bee0a96af2597ab3f7fb67444d6340bb9bfdd11c598dc16fd5b6418",
+      "exit_code": 0,
+      "device": [
+        "device\tNVIDIA GeForce RTX 4070 Ti\twg\t128\tpix\t4",
+        "device\tNVIDIA GeForce RTX 4070 Ti"
+      ],
+      "unexpected_measure": false,
+      "oracle": {
+        "ops": {
+          "conv": {
+            "pass": true,
+            "bad": 0,
+            "max_abs": 0.0
+          }
+        },
+        "pass": true
+      },
+      "output_sha256": "9a3bda31d9ca2f38b9ac8c0542cd2fc46463fdba3ab80a2312d3f1eb71079ffb",
+      "pass": true,
+      "finish_utc": "2026-11-30T05:15:15.963150+00:00"
+    }
+  ]
+}

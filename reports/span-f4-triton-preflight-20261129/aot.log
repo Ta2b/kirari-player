@@ -1,0 +1,27 @@
+compile input_transform
+ptxas info    : 0 bytes gmem
+ptxas info    : Compiling entry function 'input_transform' for 'sm_89'
+ptxas info    : Function properties for input_transform
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 54 registers, used 0 barriers, 392 bytes cmem[0]
+ptxas info    : Compile time = 19.625 ms
+
+input_transform {'regs': 54, 'stack': 0, 'shared_static': 0, 'shared_dynamic': 0, 'local': 0, 'hmma': 0, 'hmma_types': [], 'bar_sync_ptx': 0, 'cubin_sha': '56b1f8e3cf26c10754db8332aef329ba8f0571984fd0443d90bd2d3cad48e371', 'global_scratch': 0, 'profile_scratch': 0}
+compile phase_mma
+ptxas info    : 0 bytes gmem
+ptxas info    : Compiling entry function 'phase_mma' for 'sm_89'
+ptxas info    : Function properties for phase_mma
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 47 registers, used 1 barriers, 400 bytes cmem[0]
+ptxas info    : Compile time = 13.070 ms
+
+phase_mma {'regs': 47, 'stack': 0, 'shared_static': 0, 'shared_dynamic': 4096, 'local': 0, 'hmma': 16, 'hmma_types': ['HMMA.16816.F32'], 'bar_sync_ptx': 9, 'cubin_sha': '1cab631f8ab3f8767536d899a0f9ca77b5704834a6cd8d88d6126123838ce1c1', 'global_scratch': 0, 'profile_scratch': 0}
+compile output_transform
+ptxas info    : 0 bytes gmem
+ptxas info    : Compiling entry function 'output_transform' for 'sm_89'
+ptxas info    : Function properties for output_transform
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 40 registers, used 0 barriers, 400 bytes cmem[0]
+ptxas info    : Compile time = 16.978 ms
+
+output_transform {'regs': 40, 'stack': 0, 'shared_static': 0, 'shared_dynamic': 0, 'local': 0, 'hmma': 0, 'hmma_types': [], 'bar_sync_ptx': 0, 'cubin_sha': '1829e417ba327a16cf39b2fd32a4f5d2c91a7bd8c49006433e779c4bc26d9f4f', 'global_scratch': 0, 'profile_scratch': 0}

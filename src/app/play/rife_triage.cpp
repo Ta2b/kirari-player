@@ -175,7 +175,12 @@ PairSort RifeTriage::sort(const PairFacts& facts, bool runs) {
   now_ = PairSort::Today;
   grid_ = {};
   asked_ = asked_ || facts.flow_triage;
-  if (!facts.flow_triage || !facts.scene) return now_;
+  if (!facts.flow_triage || !facts.scene) {
+    // Sans preuve pour cette paire, le doute ancien n'a plus de successeur spatial. Ne pas le
+    // ressusciter quand la carte revient après une saturation, un retard ou une désactivation.
+    reset();
+    return now_;
+  }
   const kernels::SceneMotion& scene = *facts.scene;
   if (!runs) return sort_unrun(facts, scene);
   ++counts_.read;

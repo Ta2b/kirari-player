@@ -1,0 +1,74 @@
+{
+  "scope": "only CPU split mixed precision proxy; new model/shape, same threshold; not GPU evidence",
+  "case": "425-1080",
+  "fixture": "nia1080",
+  "prepare_receipt_sha256": "6e7ecf2ee194107283979ecff761c9b29b568a6d151fddbbc941c7401e7142a3",
+  "metrics": {
+    "whole": {
+      "shape": [
+        3,
+        1088,
+        1920
+      ],
+      "finite": true,
+      "max_abs": 0.001042485237121582,
+      "rmse": 8.275055040292276e-05,
+      "peak": 1.0,
+      "db_peak": 81.64458217795553,
+      "db_unit": 81.64458217795553
+    },
+    "crop": {
+      "shape": [
+        3,
+        1080,
+        1920
+      ],
+      "finite": true,
+      "max_abs": 0.001042485237121582,
+      "rmse": 8.305646845325957e-05,
+      "peak": 1.0,
+      "db_peak": 81.61253077920341,
+      "db_unit": 81.61253077920341
+    }
+  },
+  "admitted_55db": true,
+  "flow_range": [
+    -0.2059326171875,
+    0.2286376953125
+  ],
+  "mask_range": [
+    0.0003936290740966797,
+    1.0
+  ],
+  "elapsed_cpu_seconds": 14.2902881159971,
+  "nia_fixture_receipt_sha256": "9508f58e251b9b5af23e991bb088612ecbae7425721b6a9f7d21202f9a2b8625",
+  "diagnostic_vs_withheld_B": {
+    "scope": "not a substitute for whole FP32 equivalence gate",
+    "mixed": {
+      "shape": [
+        3,
+        1080,
+        1920
+      ],
+      "finite": true,
+      "max_abs": 0.092041015625,
+      "rmse": 0.0022704840782878538,
+      "peak": 1.0,
+      "db_peak": 52.877630784628025,
+      "db_unit": 52.877630784628025
+    },
+    "whole": {
+      "shape": [
+        3,
+        1080,
+        1920
+      ],
+      "finite": true,
+      "max_abs": 0.09201851487159729,
+      "rmse": 0.002268712853762866,
+      "peak": 1.0,
+      "db_peak": 52.88440936760621,
+      "db_unit": 52.88440936760621
+    }
+  }
+}

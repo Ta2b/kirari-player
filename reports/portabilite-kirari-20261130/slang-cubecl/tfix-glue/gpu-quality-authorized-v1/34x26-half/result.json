@@ -1,0 +1,7 @@
+{
+  "case": "34x26-half",
+  "exitcode": 1,
+  "output_sha256": "979af9787d854de30399c4312c4e52be601b9a619c941e7ee02c24d7e4297924",
+  "expected_sha256": "3805cb3ec7fa2fae28867249d4b66842444793598294102b78ec5c698c07887d",
+  "exact": false
+}

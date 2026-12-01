@@ -1,0 +1,8 @@
+load("@rules_zig//zig:defs.bzl", "zig_binary")
+
+zig_binary(
+    name = "span_layer",
+    main = "main.zig",
+    srcs = ["block.zig", "gate_pipeline.zig", "block_chain.zig", "stream_rows.zig", "layer.zig", "winograd4.zig", "phase3.zig", "trace.zig", "gmflow_match.zig", "gmflow_global.zig"],
+    deps = ["//zml/core", "//mlir", "//mlir/dialects/func", "//mlir/dialects/stablehlo", "//pjrt"],
+)

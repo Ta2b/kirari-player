@@ -1,0 +1,4 @@
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/ncnn-mnn/mnn_vulkan_abi_probe.cpp:4:10: fatal error: vulkan/vulkan.h: No such file or directory
+    4 | #include <vulkan/vulkan.h>
+      |          ^~~~~~~~~~~~~~~~~
+compilation terminated.

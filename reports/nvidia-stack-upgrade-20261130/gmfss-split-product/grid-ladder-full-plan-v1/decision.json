@@ -1,0 +1,13 @@
+{
+  "gates": {
+    "combined-14": {
+      "synthetic": true,
+      "historical": true,
+      "second": true
+    }
+  },
+  "selected": "combined-14",
+  "independent_choice": "combined-14",
+  "source_plan": "ed841f66531d6ac7df07e7ab6cd828ce7b4500889acf7733f03d894083100ffb",
+  "shape_mode": "ladder"
+}

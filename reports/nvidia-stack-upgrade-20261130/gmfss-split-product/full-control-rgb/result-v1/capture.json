@@ -1,0 +1,24 @@
+{
+  "historical_raw_sha_matches": 27,
+  "cases": [
+    "mire-translation",
+    "real-ab",
+    "real-bc"
+  ],
+  "mask_flips": {
+    "mire-translation": [
+      184,
+      187
+    ],
+    "real-ab": [
+      0,
+      0
+    ],
+    "real-bc": [
+      3,
+      2
+    ]
+  },
+  "bytes": 86798719,
+  "M3_remains_red": true
+}

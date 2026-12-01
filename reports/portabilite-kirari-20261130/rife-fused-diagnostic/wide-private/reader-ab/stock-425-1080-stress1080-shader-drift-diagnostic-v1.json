@@ -1,0 +1,112 @@
+{
+  "scope": "stock whole RIFE strict Vulkan, same source and independent oracle, CPU analysis only",
+  "case": "425-1080",
+  "fixture": "stress1080",
+  "prepare_sha256": "8c59f6586117accfbca5ba7d6aeaefdf0b26ffffa64e6976e654420a210a92e2",
+  "preflight_sha256": "cb4e15771e44adcbe81abc16e3002905c8958c688166ef00244e0632e740cb04",
+  "capture_log_sha256": "32184ffa1ac49bfefaaf740383e92ca461cbc4fbd51342ce0904ed5a51ec4d2b",
+  "cache_sha_inode_mtime_unchanged": false,
+  "shader_drift": {
+    "failed_receipt_sha256": "12715579fe58ce818b57f0bb810a38dd3fdc03368196b773e215a99b2f29549b",
+    "old_artifact_sha256": "afbb1d3eacac909a509c7042fd1fb3f718a273fba8ff0b7d6e56ad8f9d45af02",
+    "new_artifact_sha256": "72905b023bb8f99f1d148b627da868044bafd7426e14e0b61afa0652e3074854",
+    "parser_sha256": "c2630288eef04cc32a67e856673e11bd7c19c7b64c40f2a454998f4e37d8c1d5",
+    "artifact_comparison": [
+      "identity\trife_v4.25\tde0fb71ae50fe082eb3903fd5cf752063dea5e9fd61e8bbf3c4577e11b877c9c\t10de:2782:NVIDIA:620.70.06:9b118180\ttrue\t12\t10\t[1,11,1088,1920]",
+      "graph_same\ttrue",
+      "choices_same\ttrue\t176\t176",
+      "dispatches_same\ttrue\t189\t189",
+      "shaders_same\tfalse"
+    ]
+  },
+  "cache_before": {
+    "autotune.tsv": {
+      "sha256": "fd981926a6d1c39056cc7a8b0543e7272e003cc0317a65901eec0b90eb99a70c",
+      "bytes": 7720,
+      "inode": 5631490,
+      "mtime_ns": 1796021453896563262
+    },
+    "rife_v4.25-2f211e4460a13e57.ajpvk": {
+      "sha256": "afbb1d3eacac909a509c7042fd1fb3f718a273fba8ff0b7d6e56ad8f9d45af02",
+      "bytes": 22761492,
+      "inode": 5631489,
+      "mtime_ns": 1796021455852594935
+    }
+  },
+  "cache_after": {
+    "autotune.tsv": {
+      "sha256": "fd981926a6d1c39056cc7a8b0543e7272e003cc0317a65901eec0b90eb99a70c",
+      "bytes": 7720,
+      "inode": 5632845,
+      "mtime_ns": 1796062951524881564
+    },
+    "rife_v4.25-2f211e4460a13e57.ajpvk": {
+      "sha256": "72905b023bb8f99f1d148b627da868044bafd7426e14e0b61afa0652e3074854",
+      "bytes": 22761492,
+      "inode": 5632850,
+      "mtime_ns": 1796062956672958402
+    }
+  },
+  "assertions": 67,
+  "raw_sha256": {
+    "input.f16": "c084500234562322487ead3d84810971606fc297d958b007d527bc0ae251e008",
+    "output.f16": "046728a912124be88294e9314d4c10957a7a160efb33fef37864811321c38805",
+    "crop.f16": "4a1d6b8c9ccfca570a4152f21bee1fb78700167b42ed4153cdaa3af475a0f684",
+    "ring.rgba16": "0b36cbe9effc6de7091a73b259bf202f1f6c5cda660230a0ccf8cb7d8b574a3b"
+  },
+  "crop_ring_byte_exact": true,
+  "output_to_whole": {
+    "shape": [
+      3,
+      1088,
+      1920
+    ],
+    "finite": true,
+    "max_abs": 0.007281184196472168,
+    "rmse": 0.00011302955096108019,
+    "peak": 0.9799677729606628,
+    "db_peak": 78.76039583082425,
+    "db_unit": 78.93615995484139
+  },
+  "crop_to_whole": {
+    "shape": [
+      3,
+      1080,
+      1920
+    ],
+    "finite": true,
+    "max_abs": 0.007281184196472168,
+    "rmse": 0.00011327737953116604,
+    "peak": 0.9799677729606628,
+    "db_peak": 78.74137199920986,
+    "db_unit": 78.91713612322701
+  },
+  "admitted_55db": true,
+  "mixed_output_to_whole": {
+    "shape": [
+      3,
+      1088,
+      1920
+    ],
+    "finite": true,
+    "max_abs": 0.2525293827056885,
+    "rmse": 0.0013034603992887466,
+    "peak": 0.9799677729606628,
+    "db_peak": 57.522279049772045,
+    "db_unit": 57.698043173789195
+  },
+  "stock_vs_mixed": {
+    "shape": [
+      3,
+      1088,
+      1920
+    ],
+    "finite": true,
+    "max_abs": 0.254150390625,
+    "rmse": 0.0012974733202972056,
+    "peak": 0.97998046875,
+    "db_peak": 57.562379677762294,
+    "db_unit": 57.73803127408844
+  },
+  "status": "diagnostic-captured-shader-drift-quality-green"
+}

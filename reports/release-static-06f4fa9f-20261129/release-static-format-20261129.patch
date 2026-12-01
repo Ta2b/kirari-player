@@ -1,0 +1,329 @@
+--- a/tests/unit/backend_tensorrt/tfix_fused_test.cpp
++++ b/tests/unit/backend_tensorrt/tfix_fused_test.cpp
+@@ -2,6 +2,8 @@
+ // entier en TensorRT, puis les mêmes fenêtres à des adresses rotatives, après
+ // un changement de voie et à contenu modifié à la même adresse. Interface
+ // publique uniquement, sans forcer la capture ou le rejeu.
++#include "kernels/spec/tfix_fused.h"
++
+ #include <algorithm>
+ #include <array>
+ #include <cmath>
+@@ -18,7 +20,6 @@
+ 
+ #include "backend_fixture.h"
+ #include "core/utf8_path.h"
+-#include "kernels/spec/tfix_fused.h"
+ #include "prepare/model_source.h"
+ #include "prepare/onnx_cache.h"
+ #include "prepare/onnx_frames.h"
+@@ -30,40 +31,36 @@
+ namespace fs = std::filesystem;
+ using Halves = std::vector<std::uint16_t>;
+ constexpr int kH = 48,
+-              kW = 64; // taille du réseau, pas celle de l'image en demi-taille
++              kW = 64;  // taille du réseau, pas celle de l'image en demi-taille
+ constexpr std::size_t kFrames = kernels::kTfixFrames;
+ constexpr std::size_t kPool = kFrames + 2;
+ constexpr std::uint16_t kPoison = 0xFFFFU;
+ 
+-std::size_t elements(const gpu::Tensor &t) {
+-  return static_cast<std::size_t>(gpu::dense_tensor_bytes(t.type, t.shape) /
+-                                  sizeof(std::uint16_t));
++std::size_t elements(const gpu::Tensor& t) {
++  return static_cast<std::size_t>(gpu::dense_tensor_bytes(t.type, t.shape) / sizeof(std::uint16_t));
+ }
+ 
+-Halves read(const gpu::Tensor &t) {
++Halves read(const gpu::Tensor& t) {
+   REQUIRE(t.type == gpu::TensorType::F16);
+   Halves values(elements(t));
+   REQUIRE(cudaDeviceSynchronize() == cudaSuccess);
+-  REQUIRE(cudaMemcpy(values.data(),
+-                     reinterpret_cast<const void *>(t.handle + t.offset),
+-                     values.size() * sizeof(std::uint16_t),
+-                     cudaMemcpyDeviceToHost) == cudaSuccess);
++  REQUIRE(cudaMemcpy(values.data(), reinterpret_cast<const void*>(t.handle + t.offset),
++                     values.size() * sizeof(std::uint16_t), cudaMemcpyDeviceToHost) == cudaSuccess);
+   return values;
+ }
+ 
+-void poison(const gpu::Tensor &t) {
++void poison(const gpu::Tensor& t) {
+   REQUIRE(t.type == gpu::TensorType::F16);
+-  REQUIRE(cudaMemset(reinterpret_cast<void *>(t.handle + t.offset), 0xFF,
++  REQUIRE(cudaMemset(reinterpret_cast<void*>(t.handle + t.offset), 0xFF,
+                      elements(t) * sizeof(std::uint16_t)) == cudaSuccess);
+   REQUIRE(cudaDeviceSynchronize() == cudaSuccess);
+ }
+ 
+ void finite(std::span<const std::uint16_t> values) {
+-  CHECK(std::ranges::all_of(values,
+-                            [](auto v) { return (v & 0x7C00U) != 0x7C00U; }));
++  CHECK(std::ranges::all_of(values, [](auto v) { return (v & 0x7C00U) != 0x7C00U; }));
+ }
+ 
+-void finite_packed(const Halves &values, bool half) {
++void finite_packed(const Halves& values, bool half) {
+   const auto layout = kernels::tfix_packed(kH, kW, half);
+   const auto check = [&](std::size_t offset, std::int64_t count) {
+     const auto n = static_cast<std::size_t>(count);
+@@ -72,14 +69,10 @@
+   };
+   // Ne pas lire de valeur dans le padding entre les régions : il n'est pas
+   // spécifié.
+-  if (half)
+-    check(layout.image,
+-          kernels::TfixDims{kernels::kTfixImage, kH, kW}.elements());
+-  check(layout.traits,
+-        kernels::TfixDims{kernels::kTfixTraits, kH, kW}.elements());
++  if (half) check(layout.image, kernels::TfixDims{kernels::kTfixImage, kH, kW}.elements());
++  check(layout.traits, kernels::TfixDims{kernels::kTfixTraits, kH, kW}.elements());
+   for (int l = 0; l < kernels::kTfixLevels; ++l)
+-    check(layout.pyramid[static_cast<std::size_t>(l)],
+-          kernels::tfix_level(l, kH, kW).elements());
++    check(layout.pyramid[static_cast<std::size_t>(l)], kernels::tfix_level(l, kH, kW).elements());
+ }
+ 
+ std::vector<float> drawing(int h, int w, int frame) {
+@@ -91,27 +84,22 @@
+         const bool box = u > w / 4 && u < w / 2 && y > h / 3 && y < 3 * h / 4;
+         const int n = (x * 17 + y * 11 + frame * 7 + c * 5) % 29;
+         values[static_cast<std::size_t>((c * h + y) * w + x)] =
+-            (box ? 0.75F : 0.2F) + 0.035F * static_cast<float>(c) +
+-            0.002F * static_cast<float>(n);
++            (box ? 0.75F : 0.2F) + 0.035F * static_cast<float>(c) + 0.002F * static_cast<float>(n);
+       }
+   return values;
+ }
+ 
+-std::unique_ptr<gpu::Engine> build(gpu::Backend &backend, const fs::path &model,
+-                                   const gpu::Shape &shape, bool whole) {
++std::unique_ptr<gpu::Engine> build(gpu::Backend& backend, const fs::path& model, const gpu::Shape& shape,
++                                   bool whole) {
+   const auto sha = prepare::sha256_file(model);
+   REQUIRE(sha);
+   auto min = shape;
+   // Même profil que le lecteur pour le graphe entier : ne pas figer les grilles
+   // dans l'ONNX.
+-  if (whole)
+-    min.dims[3] -= 8;
++  if (whole) min.dims[3] -= 8;
+   gpu::Progress progress;
+   auto artifact = backend.build(
+-      gpu::ModelSpec{.id = core::to_utf8(model.stem()),
+-                     .onnx_path = model,
+-                     .sha256 = *sha,
+-                     .tuned = !whole},
++      gpu::ModelSpec{.id = core::to_utf8(model.stem()), .onnx_path = model, .sha256 = *sha, .tuned = !whole},
+       gpu::ShapeSet{.min = min, .opt = shape, .max = shape}, progress);
+   INFO((artifact ? "" : artifact.error().detail));
+   REQUIRE(artifact);
+@@ -121,27 +109,24 @@
+   return std::move(*engine);
+ }
+ 
+-fs::path whole_graph(const fs::path &model, const fs::path &dir, bool half) {
++fs::path whole_graph(const fs::path& model, const fs::path& dir, bool half) {
+   const auto bytes = prepare::read_onnx_bytes(model);
+   REQUIRE(bytes);
+-  const auto graph =
+-      prepare::with_frame_inputs(*bytes, prepare::FrameSplit{.half = half});
++  const auto graph = prepare::with_frame_inputs(*bytes, prepare::FrameSplit{.half = half});
+   REQUIRE(graph);
+   const auto sha = prepare::sha256_file(model);
+   REQUIRE(sha);
+-  const auto path = dir / (std::string("tfix-whole-") +
+-                           (half ? "half-" : "full-") + *sha + ".onnx");
++  const auto path = dir / (std::string("tfix-whole-") + (half ? "half-" : "full-") + *sha + ".onnx");
+   std::ofstream out(path, std::ios::binary | std::ios::trunc);
+   REQUIRE(out.good());
+-  out.write(reinterpret_cast<const char *>(graph->data()),
+-            static_cast<std::streamsize>(graph->size()));
++  out.write(reinterpret_cast<const char*>(graph->data()), static_cast<std::streamsize>(graph->size()));
+   out.close();
+   REQUIRE(out.good());
+   return path;
+ }
+ 
+-void enqueue(gpu::Backend &backend, gpu::Engine &engine,
+-             std::span<const gpu::Tensor> inputs, const gpu::Tensor &output) {
++void enqueue(gpu::Backend& backend, gpu::Engine& engine, std::span<const gpu::Tensor> inputs,
++             const gpu::Tensor& output) {
+   std::array outputs{output};
+   const auto result = backend.enqueue(engine, inputs, outputs);
+   INFO((result ? "" : result.error().detail));
+@@ -151,7 +136,7 @@
+ // PSNR par image, y compris le pixel de coin que la voie fusionnée ne reproduit
+ // pas exactement. La porte publiée (docs/temporalfix.md) est de 52 dB face au
+ // graphe entier.
+-void compare(const Halves &got, const Halves &want) {
++void compare(const Halves& got, const Halves& want) {
+   REQUIRE(got.size() == want.size());
+   double square = 0.0, worst = 0.0;
+   for (std::size_t i = 0; i < got.size(); ++i) {
+@@ -160,26 +145,23 @@
+     square += d * d;
+     worst = std::max(worst, std::abs(d));
+   }
+-  const double score =
+-      10.0 * std::log10(static_cast<double>(got.size()) / square);
+-  INFO("PSNR contre le graphe entier : " << score << " dB, écart maximal "
+-                                         << worst);
++  const double score = 10.0 * std::log10(static_cast<double>(got.size()) / square);
++  INFO("PSNR contre le graphe entier : " << score << " dB, écart maximal " << worst);
+   CHECK(score >= 52.0);
+ }
+ 
+-void run_windows(const fs::path &model, bool half) {
++void run_windows(const fs::path& model, bool half) {
+   Loaded loaded;
+   INFO(loaded.refusal.detail);
+   REQUIRE(loaded.backend != nullptr);
+-  auto &backend = *loaded.backend;
++  auto& backend = *loaded.backend;
+   backend.use_lane(gpu::Lane::Upscale);
+   const int h = half ? 2 * kH : kH, w = half ? 2 * kW : kW;
+   const gpu::Shape image_shape{.dims = {1, kernels::kTfixImage, h, w}};
+-  const gpu::Shape packed_shape{
+-      .dims = {1, kernels::tfix_packed_planes(kH, kW, half), h, w}};
++  const gpu::Shape packed_shape{.dims = {1, kernels::tfix_packed_planes(kH, kW, half), h, w}};
+   const auto dir = loaded.cache / "tfix-fused-models";
+   fs::create_directories(dir);
+-  const auto alloc = [&](const gpu::Shape &shape) {
++  const auto alloc = [&](const gpu::Shape& shape) {
+     auto buffer = backend.alloc_tensor(gpu::TensorType::F16, shape);
+     REQUIRE(buffer);
+     return std::move(*buffer);
+@@ -190,32 +172,27 @@
+     packed[i] = alloc(packed_shape);
+     upload(images[i]->tensor(), drawing(h, w, static_cast<int>(i)));
+   }
+-  std::array outputs{alloc(image_shape), alloc(image_shape),
+-                     alloc(image_shape)};
++  std::array outputs{alloc(image_shape), alloc(image_shape), alloc(image_shape)};
+   constexpr std::size_t kChanged = kernels::kTfixCenter;
+   // Quatre témoins distincts : deux fenêtres chevauchantes avant et après la
+   // modification du contenu d'une image (le centre de la première fenêtre), à
+   // la même adresse.
+   std::array<Halves, 4> references;
+   {
+-    const auto whole =
+-        build(backend, whole_graph(model, dir, half), image_shape, true);
++    const auto whole = build(backend, whole_graph(model, dir, half), image_shape, true);
+     REQUIRE(whole->input_names().size() == kFrames);
+     REQUIRE(whole->output_names().size() == 1);
+     for (std::size_t state = 0; state < references.size(); ++state) {
+-      if (state == 2U)
+-        upload(images[kChanged]->tensor(), drawing(h, w, 19));
++      if (state == 2U) upload(images[kChanged]->tensor(), drawing(h, w, 19));
+       const auto first = (state % 2U) * 2U;
+       std::array<gpu::Tensor, kFrames> inputs;
+       // Le graphe entier peut énumérer les entrées dans un autre ordre : lier
+       // par nom.
+       for (std::size_t k = 0; k < kFrames; ++k) {
+-        const auto name =
+-            prepare::frame_input_name("input", static_cast<int>(k));
++        const auto name = prepare::frame_input_name("input", static_cast<int>(k));
+         const auto it = std::ranges::find(whole->input_names(), name);
+         REQUIRE(it != whole->input_names().end());
+-        inputs[static_cast<std::size_t>(it - whole->input_names().begin())] =
+-            images[first + k]->tensor();
++        inputs[static_cast<std::size_t>(it - whole->input_names().begin())] = images[first + k]->tensor();
+       }
+       poison(outputs[0]->tensor());
+       enqueue(backend, *whole, inputs, outputs[0]->tensor());
+@@ -227,10 +204,8 @@
+   REQUIRE_FALSE(references[0] == references[2]);
+   upload(images[kChanged]->tensor(), drawing(h, w, static_cast<int>(kChanged)));
+ 
+-  const auto encoder_path = prepare::derive_tfix_fused(
+-      model, dir, prepare::TfixRole::Encoder, kH, kW, half);
+-  const auto window_path = prepare::derive_tfix_fused(
+-      model, dir, prepare::TfixRole::Window, kH, kW, half);
++  const auto encoder_path = prepare::derive_tfix_fused(model, dir, prepare::TfixRole::Encoder, kH, kW, half);
++  const auto window_path = prepare::derive_tfix_fused(model, dir, prepare::TfixRole::Window, kH, kW, half);
+   REQUIRE(encoder_path);
+   REQUIRE(window_path);
+   const auto encoder = build(backend, *encoder_path, image_shape, false);
+@@ -240,8 +215,7 @@
+   REQUIRE(window->input_names().size() == 2 * kFrames);
+   REQUIRE(window->output_names().size() == 1);
+   for (std::size_t k = 0; k < kFrames; ++k) {
+-    REQUIRE(window->input_names()[k] ==
+-            prepare::frame_input_name("input", static_cast<int>(k)));
++    REQUIRE(window->input_names()[k] == prepare::frame_input_name("input", static_cast<int>(k)));
+     REQUIRE(window->input_names()[kFrames + k] ==
+             prepare::feature_input_name("features", static_cast<int>(k)));
+   }
+@@ -256,8 +230,7 @@
+     finite_packed(packed_snapshot[i], half);
+     CHECK(read(images[i]->tensor()) == source_snapshot[i]);
+   };
+-  for (std::size_t i = 0; i < kPool; ++i)
+-    encode_frame(i);
++  for (std::size_t i = 0; i < kPool; ++i) encode_frame(i);
+ 
+   // Répéter chaque état plusieurs fois avec des sorties rotatives et deux
+   // voies. Le backend choisit lui-même le lancement direct, la capture ou le
+@@ -265,8 +238,7 @@
+   std::array<Halves, 4> seen;
+   for (std::size_t pass = 0; pass < 18U; ++pass) {
+     INFO("fenêtre " << pass);
+-    if (pass == 6U)
+-      backend.use_lane(gpu::Lane::Interpolate);
++    if (pass == 6U) backend.use_lane(gpu::Lane::Interpolate);
+     if (pass == 12U) {
+       backend.use_lane(gpu::Lane::Upscale);
+       upload(images[kChanged]->tensor(), drawing(h, w, 19));
+@@ -280,8 +252,7 @@
+       inputs[kFrames + k] = packed[first + k]->tensor();
+     }
+     const auto target = pass % outputs.size();
+-    for (const auto &out : outputs)
+-      poison(out->tensor());
++    for (const auto& out : outputs) poison(out->tensor());
+     enqueue(backend, *window, inputs, outputs[target]->tensor());
+     auto result = read(outputs[target]->tensor());
+     finite(result);
+@@ -293,8 +264,7 @@
+     }
+     for (std::size_t i = 0; i < outputs.size(); ++i) {
+       if (i != target)
+-        CHECK(std::ranges::all_of(read(outputs[i]->tensor()),
+-                                  [](auto v) { return v == kPoison; }));
++        CHECK(std::ranges::all_of(read(outputs[i]->tensor()), [](auto v) { return v == kPoison; }));
+     }
+     for (std::size_t i = 0; i < images.size(); ++i) {
+       CHECK(read(images[i]->tensor()) == source_snapshot[i]);
+@@ -305,21 +275,19 @@
+   CHECK_FALSE(seen[0] == seen[2]);
+ }
+ 
+-} // namespace
++}  // namespace
+ 
+-TEST_CASE("TemporalFix Strong fusionné : graphe entier, fenêtres et adresses "
+-          "rotatives",
+-          "[.tfix_fused][backend_tensorrt][cuda]") {
+-  const auto model =
+-      fs::path(KIRARI_TFIX_MODEL_DIR) / "temporalfix_s3_v1_op18_fp16.onnx";
+-  if (!fs::is_regular_file(model))
+-    SKIP("modèle TemporalFix Strong absent : " << core::to_utf8(model));
+-  if (!has_cuda())
+-    SKIP("pas de GPU NVIDIA");
++TEST_CASE(
++    "TemporalFix Strong fusionné : graphe entier, fenêtres et adresses "
++    "rotatives",
++    "[.tfix_fused][backend_tensorrt][cuda]") {
++  const auto model = fs::path(KIRARI_TFIX_MODEL_DIR) / "temporalfix_s3_v1_op18_fp16.onnx";
++  if (!fs::is_regular_file(model)) SKIP("modèle TemporalFix Strong absent : " << core::to_utf8(model));
++  if (!has_cuda()) SKIP("pas de GPU NVIDIA");
+   for (const bool half : {true, false}) {
+     INFO("demi-taille : " << half);
+     run_windows(model, half);
+   }
+ }
+ 
+-} // namespace kirari::test
++}  // namespace kirari::test

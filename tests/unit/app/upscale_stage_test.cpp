@@ -21,6 +21,7 @@
 #include "app/play/links.h"
 #include "app/play/live_settings.h"
 #include "app/play/options.h"
+#include "app/play/snapshot_filter.h"
 #include "core/clock.h"
 #include "doubles.h"
 #include "stage_rig.h"
@@ -125,6 +126,18 @@ TEST_CASE("Étage gpu : RIFE ×2, une image intermédiaire par paire ; coupe et 
   CHECK(shape_of(frames) == std::vector<std::string>{"1", "1-2", "2", "2-3", "3", "4", "4-5", "5", "6"});
   CHECK(pts_of(frames) == std::vector<std::int64_t>{40'000, 60'000, 80'000, 100'000, 120'000, 160'000,
                                                     180'000, 200'000, 240'000});
+  const SnapshotFilter interpolated{.interpolated = true};
+  std::vector<std::int64_t> synthetic_pts;
+  for (const RingFrame& f : frames) {
+    if (interpolated.accepts(&f)) {
+      CHECK(f.t_num == 1);
+      CHECK(f.t_den == 2);
+      synthetic_pts.push_back(f.pts_us);
+    } else {
+      CHECK(f.t_num == 0);
+    }
+  }
+  CHECK(synthetic_pts == std::vector<std::int64_t>{60'000, 100'000, 180'000});
   // La coupe (4) et le dessin tenu (6) sont marqués : leur écart n'est pas un manque.
   std::vector<std::int64_t> marked;
   for (const RingFrame& f : frames) {
@@ -176,6 +189,12 @@ TEST_CASE("Étage gpu : RIFE ×3, deux instants par paire, l'entrée remplie une
   CHECK(pts[1] == 53'333);  // 40 ms + 1/3 et 2/3 de période, arrondis
   CHECK(pts[2] == 66'667);
   CHECK(pts[3] == 80'000);
+  CHECK(frames[1].t_num == 1);
+  CHECK(frames[1].t_den == 3);
+  CHECK(frames[2].t_num == 2);
+  CHECK(frames[2].t_den == 3);
+  CHECK(frames[3].t_num == 0);
+  CHECK(frames[3].t_den == 1);
   CHECK(rig.backend.count("engine rife") == 4);
   CHECK(rig.backend.count("rife_input") == 2);  // les images de la paire une fois
   CHECK(rig.backend.count("rife_time") == 2);   // puis l'instant seul
@@ -517,6 +536,26 @@ TEST_CASE("Étage gpu : mesures en avance quand la suivante attend déjà, score
     CHECK(rig.backend.count("scores_now 2 3") == 1);
     CHECK(rig.backend.count("scores_now 3 4") == 1);
   }
+}
+
+TEST_CASE("Étage gpu : une nouvelle réduction invalide la luma NVOF anticipée", "[app][stage][scene_map]") {
+  Rig rig;
+  UpscaleSetup s = rig.setup(true);
+  s.scene_map = true;
+  // La source 2 est déjà ingérée avec Area quand la carte 1→2 est lancée. Le réglage change
+  // avant sa consommation : la paire suivante ne doit pas réutiliser cette ancienne luma de 2.
+  rig.backend.on_scene_start([&](SourceId a, SourceId b) {
+    if (a == SourceId{1} && b == SourceId{2})
+      rig.live->set_reduction(gpu::Reduction{.kind = gpu::ReduceKind::Triangle});
+  });
+  rig.start(std::move(s));
+  rig.feed(1, 4);
+  REQUIRE(rig.collect(7));
+  rig.stage.reset();
+  REQUIRE(rig.backend.count("scene_flow_start 1 2") == 1);
+  REQUIRE(rig.backend.count("ingest 2") == 2);  // l'anticipation a réellement été rejetée
+  CHECK(rig.backend.count("scene_flow_restart 2 3") == 1);
+  CHECK(rig.backend.count("scene_flow_restart 3 4") == 0);
 }
 
 TEST_CASE("Étage gpu : facteur changé en direct, la grille repart de l'image suivante", "[app][stage]") {

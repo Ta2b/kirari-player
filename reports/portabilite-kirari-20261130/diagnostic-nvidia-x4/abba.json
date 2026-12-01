@@ -1,0 +1,488 @@
+{
+  "source_sha256": "ddc246d71ef9b54dddce34414fd92d06797f930137bef7064bbb949bc4f2ec38",
+  "summary_sha256": "af3e77930484332dfcca3a9658c55e7b54f8cd277a3741c3049801a76050e8f7",
+  "runs": [
+    {
+      "role": "nvidia",
+      "run": "3-nvidia",
+      "gpu_stage": {
+        "ingestion": {
+          "count": 161,
+          "total_ms": 25.604,
+          "p50_ms": 0.081,
+          "p95_ms": 0.765
+        },
+        "envoi de l'image décodée": null,
+        "mesures de la paire": {
+          "count": 174,
+          "total_ms": 6.296,
+          "p50_ms": 0.032,
+          "p95_ms": 0.067
+        },
+        "entrée de RIFE": {
+          "count": 130,
+          "total_ms": 69.895,
+          "p50_ms": 0.605,
+          "p95_ms": 0.715
+        },
+        "relecture du ring": {
+          "count": 141,
+          "total_ms": 30.917,
+          "p50_ms": 0.216,
+          "p95_ms": 0.259
+        },
+        "écriture du ring": {
+          "count": 299,
+          "total_ms": 84.628,
+          "p50_ms": 0.28,
+          "p95_ms": 0.328
+        },
+        "warp et mélange": {
+          "count": 378,
+          "total_ms": 334.223,
+          "p50_ms": 0.893,
+          "p95_ms": 0.92
+        },
+        "source jusqu'à son SPAN": {
+          "count": 142,
+          "total_ms": 8522.935,
+          "p50_ms": 60.195,
+          "p95_ms": 74.895
+        },
+        "moteur RIFE fusionné 1920×1088": {
+          "count": 130,
+          "total_ms": 328.579,
+          "p50_ms": 2.324,
+          "p95_ms": 3.441
+        },
+        "moteur SPAN FP16 natif 3×1080×1920": {
+          "count": 142,
+          "total_ms": 1322.423,
+          "p50_ms": 8.804,
+          "p95_ms": 12.202
+        }
+      },
+      "gpu_tsv_sha256": "f22639ba12c6fb145d1b5bf9f825eebe2dbb48f786be6b8da617a8a9b5344f2d",
+      "log_sha256": "6d90b88e7b841531482664e212e0fa7b530252ff29a5c67955cbe9a64eb60830",
+      "nvdec_surfaces_without_copy": true,
+      "warp_direct_to_ring": true,
+      "host_slot_wait": {
+        "count": 520,
+        "total_ms": 5845.7,
+        "max_ms": 44.2
+      },
+      "host_pair_wait": {
+        "count": 173,
+        "p50_ms": 0.01,
+        "p95_ms": 2.9
+      },
+      "grade_gpu": {
+        "hdr10": true,
+        "announced_max_nits": [
+          766
+        ],
+        "source": [
+          {
+            "frames": 141,
+            "mean_gpu_ms": 1.681
+          }
+        ],
+        "screen_passes": [],
+        "gpu_approx_sum_ms": 237.02100000000002
+      },
+      "rife_passes": 130,
+      "window_coverage": {
+        "start_pts_us": 220000000,
+        "end_pts_us_excluded": 226000000,
+        "expected": 576,
+        "confirmed": 519,
+        "missing": 57,
+        "confirmed_per_source_second": 86.5,
+        "phases": [
+          {
+            "expected": 144,
+            "confirmed": 143
+          },
+          {
+            "expected": 144,
+            "confirmed": 125
+          },
+          {
+            "expected": 144,
+            "confirmed": 125
+          },
+          {
+            "expected": 144,
+            "confirmed": 126
+          }
+        ]
+      },
+      "display": {
+        "fresh_rows": 520,
+        "display_gpu_known_samples": 520,
+        "display_gpu_p50_us": 515.0,
+        "render_host_p50_us": 1852.5
+      },
+      "frames_sha256": "79d2d6eb1ac0d59f3e9b2b134c05a8191c389ab859597ccd392720c866ec1eb5"
+    },
+    {
+      "role": "vulkan-rejeu",
+      "run": "4-vulkan-rejeu",
+      "gpu_stage": {
+        "ingestion": {
+          "count": 146,
+          "total_ms": 21.534,
+          "p50_ms": 0.111,
+          "p95_ms": 0.368
+        },
+        "envoi de l'image décodée": null,
+        "mesures de la paire": {
+          "count": 169,
+          "total_ms": 38.726,
+          "p50_ms": 0.191,
+          "p95_ms": 0.341
+        },
+        "entrée de RIFE": {
+          "count": 58,
+          "total_ms": 8.393,
+          "p50_ms": 0.125,
+          "p95_ms": 0.405
+        },
+        "relecture du ring": {
+          "count": 119,
+          "total_ms": 259.671,
+          "p50_ms": 2.0,
+          "p95_ms": 4.301
+        },
+        "écriture du ring": {
+          "count": 253,
+          "total_ms": 89.437,
+          "p50_ms": 0.294,
+          "p95_ms": 0.639
+        },
+        "warp et mélange": {
+          "count": 123,
+          "total_ms": 122.907,
+          "p50_ms": 0.953,
+          "p95_ms": 1.585
+        },
+        "source jusqu'à son SPAN": null,
+        "moteur 3×1080×1920": {
+          "count": 120,
+          "total_ms": 3668.706,
+          "p50_ms": 28.5,
+          "p95_ms": 55.066
+        },
+        "moteur RIFE fusionné 1920×1088": {
+          "count": 58,
+          "total_ms": 1556.614,
+          "p50_ms": 25.724,
+          "p95_ms": 44.915
+        }
+      },
+      "gpu_tsv_sha256": "00dbbe74ac876dc9c249c1fca8515366c20b544fb06427e523126dc68f7170bc",
+      "log_sha256": "c5c39d96680e9b8adab9e25f0b7f25d9a195fbd3825bbd2a7563cdecc96ade76",
+      "nvdec_surfaces_without_copy": false,
+      "warp_direct_to_ring": true,
+      "host_slot_wait": {
+        "count": 98,
+        "total_ms": 1657.7,
+        "max_ms": 81.6
+      },
+      "host_pair_wait": {
+        "count": 130,
+        "p50_ms": 27.07,
+        "p95_ms": 77.71
+      },
+      "grade_gpu": {
+        "hdr10": true,
+        "announced_max_nits": [
+          766
+        ],
+        "source": [
+          {
+            "frames": 119,
+            "mean_gpu_ms": 1.552
+          }
+        ],
+        "screen_passes": [],
+        "gpu_approx_sum_ms": 184.68800000000002
+      },
+      "rife_passes": 58,
+      "window_coverage": {
+        "start_pts_us": 220000000,
+        "end_pts_us_excluded": 226000000,
+        "expected": 576,
+        "confirmed": 164,
+        "missing": 412,
+        "confirmed_per_source_second": 27.333333333333332,
+        "phases": [
+          {
+            "expected": 144,
+            "confirmed": 101
+          },
+          {
+            "expected": 144,
+            "confirmed": 26
+          },
+          {
+            "expected": 144,
+            "confirmed": 16
+          },
+          {
+            "expected": 144,
+            "confirmed": 21
+          }
+        ]
+      },
+      "display": {
+        "fresh_rows": 165,
+        "display_gpu_known_samples": 165,
+        "display_gpu_p50_us": 662,
+        "render_host_p50_us": 2078
+      },
+      "frames_sha256": "6741b7f11be98b1c53354fe6f649efe5c8d05b42fe42c284bc2cda5a548eb964"
+    },
+    {
+      "role": "vulkan-rejeu",
+      "run": "5-vulkan-rejeu",
+      "gpu_stage": {
+        "ingestion": {
+          "count": 156,
+          "total_ms": 24.416,
+          "p50_ms": 0.11,
+          "p95_ms": 0.455
+        },
+        "envoi de l'image décodée": null,
+        "mesures de la paire": {
+          "count": 211,
+          "total_ms": 48.696,
+          "p50_ms": 0.194,
+          "p95_ms": 0.388
+        },
+        "entrée de RIFE": {
+          "count": 53,
+          "total_ms": 6.969,
+          "p50_ms": 0.132,
+          "p95_ms": 0.147
+        },
+        "relecture du ring": {
+          "count": 131,
+          "total_ms": 270.098,
+          "p50_ms": 1.938,
+          "p95_ms": 2.6
+        },
+        "écriture du ring": {
+          "count": 277,
+          "total_ms": 89.562,
+          "p50_ms": 0.288,
+          "p95_ms": 0.592
+        },
+        "warp et mélange": {
+          "count": 122,
+          "total_ms": 115.649,
+          "p50_ms": 0.948,
+          "p95_ms": 1.56
+        },
+        "source jusqu'à son SPAN": null,
+        "moteur 3×1080×1920": {
+          "count": 132,
+          "total_ms": 3790.484,
+          "p50_ms": 28.29,
+          "p95_ms": 31.817
+        },
+        "moteur RIFE fusionné 1920×1088": {
+          "count": 53,
+          "total_ms": 1385.376,
+          "p50_ms": 26.1,
+          "p95_ms": 30.441
+        }
+      },
+      "gpu_tsv_sha256": "c0edeb146cf2f7aecc68a863e175970860bbaac2bc6d796891a2040ab16b4e66",
+      "log_sha256": "85680901bda90112f6165c8e9cb9317e92b236ebdf67c59db17768625997e69f",
+      "nvdec_surfaces_without_copy": false,
+      "warp_direct_to_ring": true,
+      "host_slot_wait": {
+        "count": 98,
+        "total_ms": 1704.8,
+        "max_ms": 80.3
+      },
+      "host_pair_wait": {
+        "count": 149,
+        "p50_ms": 30.01,
+        "p95_ms": 64.04
+      },
+      "grade_gpu": {
+        "hdr10": true,
+        "announced_max_nits": [
+          766
+        ],
+        "source": [
+          {
+            "frames": 131,
+            "mean_gpu_ms": 1.513
+          }
+        ],
+        "screen_passes": [],
+        "gpu_approx_sum_ms": 198.20299999999997
+      },
+      "rife_passes": 53,
+      "window_coverage": {
+        "start_pts_us": 220000000,
+        "end_pts_us_excluded": 226000000,
+        "expected": 576,
+        "confirmed": 183,
+        "missing": 393,
+        "confirmed_per_source_second": 30.5,
+        "phases": [
+          {
+            "expected": 144,
+            "confirmed": 121
+          },
+          {
+            "expected": 144,
+            "confirmed": 24
+          },
+          {
+            "expected": 144,
+            "confirmed": 20
+          },
+          {
+            "expected": 144,
+            "confirmed": 18
+          }
+        ]
+      },
+      "display": {
+        "fresh_rows": 185,
+        "display_gpu_known_samples": 185,
+        "display_gpu_p50_us": 594,
+        "render_host_p50_us": 1636
+      },
+      "frames_sha256": "5ee676a96d49ddf8aa9bcf38e7c485ef8798c3082b9d23ea49cae8462ae8bc4c"
+    },
+    {
+      "role": "nvidia",
+      "run": "6-nvidia",
+      "gpu_stage": {
+        "ingestion": {
+          "count": 160,
+          "total_ms": 19.03,
+          "p50_ms": 0.081,
+          "p95_ms": 0.33
+        },
+        "envoi de l'image décodée": null,
+        "mesures de la paire": {
+          "count": 173,
+          "total_ms": 6.252,
+          "p50_ms": 0.032,
+          "p95_ms": 0.068
+        },
+        "entrée de RIFE": {
+          "count": 130,
+          "total_ms": 51.384,
+          "p50_ms": 0.365,
+          "p95_ms": 0.634
+        },
+        "relecture du ring": {
+          "count": 140,
+          "total_ms": 30.848,
+          "p50_ms": 0.22,
+          "p95_ms": 0.26
+        },
+        "écriture du ring": {
+          "count": 297,
+          "total_ms": 84.054,
+          "p50_ms": 0.283,
+          "p95_ms": 0.325
+        },
+        "warp et mélange": {
+          "count": 378,
+          "total_ms": 331.93,
+          "p50_ms": 0.89,
+          "p95_ms": 0.911
+        },
+        "source jusqu'à son SPAN": {
+          "count": 141,
+          "total_ms": 8448.721,
+          "p50_ms": 60.301,
+          "p95_ms": 76.461
+        },
+        "moteur RIFE fusionné 1920×1088": {
+          "count": 130,
+          "total_ms": 309.527,
+          "p50_ms": 2.272,
+          "p95_ms": 2.773
+        },
+        "moteur SPAN FP16 natif 3×1080×1920": {
+          "count": 141,
+          "total_ms": 1249.272,
+          "p50_ms": 8.395,
+          "p95_ms": 11.936
+        }
+      },
+      "gpu_tsv_sha256": "1c2e39284aaba2ae553e750c6d4417229faa6f32619e7d41c8bf92e85ca798c5",
+      "log_sha256": "d38dddb214ae958de0df62a6fab80c7b9b7d7acc7619ae2ce0499abf63e9829e",
+      "nvdec_surfaces_without_copy": true,
+      "warp_direct_to_ring": true,
+      "host_slot_wait": {
+        "count": 520,
+        "total_ms": 5888.1,
+        "max_ms": 52.7
+      },
+      "host_pair_wait": {
+        "count": 172,
+        "p50_ms": 0.01,
+        "p95_ms": 0.69
+      },
+      "grade_gpu": {
+        "hdr10": true,
+        "announced_max_nits": [
+          766
+        ],
+        "source": [
+          {
+            "frames": 140,
+            "mean_gpu_ms": 1.599
+          }
+        ],
+        "screen_passes": [],
+        "gpu_approx_sum_ms": 223.85999999999999
+      },
+      "rife_passes": 130,
+      "window_coverage": {
+        "start_pts_us": 220000000,
+        "end_pts_us_excluded": 226000000,
+        "expected": 576,
+        "confirmed": 518,
+        "missing": 58,
+        "confirmed_per_source_second": 86.33333333333333,
+        "phases": [
+          {
+            "expected": 144,
+            "confirmed": 143
+          },
+          {
+            "expected": 144,
+            "confirmed": 125
+          },
+          {
+            "expected": 144,
+            "confirmed": 125
+          },
+          {
+            "expected": 144,
+            "confirmed": 125
+          }
+        ]
+      },
+      "display": {
+        "fresh_rows": 519,
+        "display_gpu_known_samples": 519,
+        "display_gpu_p50_us": 505,
+        "render_host_p50_us": 1707
+      },
+      "frames_sha256": "21faeb7fbd5390760b9c9db0274142a2ce52d9b7e674cee94f1c9bd1429a1c5f"
+    }
+  ]
+}

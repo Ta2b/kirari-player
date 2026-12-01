@@ -1,0 +1,9 @@
+{
+  "numerical_pass": [
+    "historical",
+    "second"
+  ],
+  "graphics_diagnostic": true,
+  "expanded_plan_diagnostic": true,
+  "scope": "parit\u00e9 isol\u00e9e uniquement, sans verdict de disponibilit\u00e9 ou cadence"
+}

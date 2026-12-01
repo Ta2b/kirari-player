@@ -633,6 +633,9 @@ std::expected<void, Refusal> UpscaleStage::keep_still(const GmfssKey& key, float
 std::expected<void, Refusal> UpscaleStage::make_key(std::uint32_t k, float t) {
   gpu::KernelOps& ops = *setup_.backend->kernels();
   GmfssKey& key = gmfss_.keys[k];
+  key.fraction = t;
+  key.grade_attempted = false;
+  key.graded = false;
   if (auto ok = run_gmfss(t, key.middle->tensor()); !ok) return ok;
   if (key.work && gmfss_.high[0]) {  // la composition, ou l'agrandissement si le backend la refuse
     auto composed = compose_key(key, t);
@@ -664,22 +667,38 @@ std::expected<void, Refusal> UpscaleStage::make_key(std::uint32_t k, float t) {
   const std::array inputs{key.work ? key.work->tensor() : key.middle->tensor()};
   std::array results{key.spanned->tensor()};
   auto ok = blame_stage(setup_.backend->enqueue(*setup_.engine, inputs, results), kSpanRefusalKey);
-  // Les sources de la paire sont gradées avant le warp : la clé aussi, sinon l'image mêlerait les deux.
-  if (ok && setup_.grader && !setup_.yuv_slots && pair_graded()) {
-    const GradedSource source{
-        .epoch = head_.epoch,
-        .pts_us = head_.pts_us,
-        .effects =
-            setup_.live ? setup_.live->effect_book().for_source(head_.epoch, head_.pts_us) : std::nullopt};
-    auto graded = setup_.grader->grade(ops, key.spanned->tensor(), debanded_, source);
-    if (!graded) {
-      log_channel("gpu")->warn("grade avant le warp (GMFSS) : {} ; l'écran reprend le grade",
-                               graded.error().detail);
-      setup_.grader.reset();
-    }
-  }
+  // En avance, le drapeau du tampon B peut encore appartenir à une autre source. Tant que les deux
+  // endpoints n'ont pas été préparés, la clé reste en SDR ; son grade se décide à sa première lecture.
+  if (ok && spanned_now_ && (!smooth_first_ || smooth_spanned_) && pair_graded()) ok = grade_gmfss_key(key);
   use_lane(back);
   return ok;
+}
+
+std::expected<void, Refusal> UpscaleStage::grade_gmfss_key(GmfssKey& key) {
+  if (key.grade_attempted) return {};
+  key.grade_attempted = true;
+  if (!setup_.grader || setup_.yuv_slots) return {};
+  auto effects =
+      setup_.live ? setup_.live->effect_book().for_source(head_.epoch, head_.pts_us, head_.id) : std::nullopt;
+  // La clé GMFSS vient des deux vraies sources de la paire, mais n'est ni leur dessin ni leur PTS.
+  if (!previous_ || !effects || effects->left != previous_->id || effects->from_us != previous_->pts_us)
+    effects.reset();
+  const GradedSource source{
+      .epoch = head_.epoch, .effects = std::move(effects), .synthetic_fraction = key.fraction};
+  const gpu::Lane back = lane_;
+  use_lane(gpu::Lane::Upscale);
+  auto graded = setup_.grader->grade(*setup_.backend->kernels(), key.spanned->tensor(), debanded_, source);
+  use_lane(back);
+  if (!graded) {
+    if (!graded.error().recoverable || graded.error().code == RefusalCode::DeviceLost)
+      return std::unexpected(std::move(graded.error()));
+    log_channel("gpu")->warn("grade avant le warp (GMFSS) : {} ; l'écran reprend le grade",
+                             graded.error().detail);
+    setup_.grader.reset();
+    return {};
+  }
+  key.graded = *graded;
+  return {};
 }
 
 std::expected<void, Refusal> UpscaleStage::span_rife(const KeySide& left, const KeySide& right, float u) {
@@ -716,6 +735,18 @@ std::expected<void, Refusal> UpscaleStage::interpolate_middle(float t, const gpu
   if (auto ok = make_keys(); !ok) return ok;
   gpu::KernelOps& ops = *setup_.backend->kernels();
   const std::uint32_t keys = gmfss_.keys_made;
+  if (warps_spanned()) {
+    const bool wanted = pair_graded();  // les deux vraies sources sont maintenant prêtes
+    for (std::uint32_t k = 0; k < keys; ++k) {
+      GmfssKey& key = gmfss_.keys[k];
+      if (wanted) {
+        if (auto ok = grade_gmfss_key(key); !ok) return ok;
+      }
+      // Une clé refusée ou laissée SDR par un changement de recette ne peut ni être montrée seule en
+      // PQ ni être mélangée à ces sources. Répéter a, sans changer la cadence ni étiqueter M à tort.
+      if (key.graded != wanted) return repeat_grade_a(out);
+    }
+  }
   const float step = 1.0F / static_cast<float>(keys + 1);
   // Le sous-intervalle de t : entre la clé i − 1 (ou a) et la clé i (ou b).
   const auto i = std::min(static_cast<std::uint32_t>(t / step), keys);

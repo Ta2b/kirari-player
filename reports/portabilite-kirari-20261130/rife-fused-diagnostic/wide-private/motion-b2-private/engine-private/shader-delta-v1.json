@@ -1,0 +1,22 @@
+{
+  "change": "late Y2 SSBO F16 -> F32; early SPIR-V reused for B2, q identity; no other shader change",
+  "prior_late_sha256": "7b24e14f1a4c89d8295f0039e9a91144d17cdb3128f46849ae3f11a94db7fa79",
+  "candidate_late_sha256": "49c12268253f49c6a49a34c38a81c8e97d7ea6057e5b8cec2cfc1ce1fe5b5902",
+  "candidate_source_sha256": "bec1842d19f7f4bf927036ea9e05966a00a199381e8083b2cc7159c453e1d096",
+  "command": [
+    "/usr/bin/glslc",
+    "--target-env=vulkan1.2",
+    "-Werror",
+    "-O",
+    "-I",
+    "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/rife-motion-b2-engine-private-v1/compile/glsl",
+    "-I",
+    "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/rc115-stack-only-candidate/src/kernels/glsl",
+    "-I",
+    "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/build/src/kernels/glsl",
+    "-DKIRARI_TENSOR_F16",
+    "-o",
+    "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/rife-motion-b2-engine-private-v1/compile/late.spv",
+    "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/rife-motion-b2-engine-private-v1/compile/glsl/late.comp"
+  ]
+}

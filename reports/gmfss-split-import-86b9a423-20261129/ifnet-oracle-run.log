@@ -1,0 +1,7 @@
+synthetic {'nonfinite': 0, 'psnr_db': np.float64(13.839883615211948), 'max_abs': 0.872700035572052, 'p99_abs': 0.5292011624574662} {'nonfinite': 0, 'psnr_db': np.float64(13.839883357574688), 'max_abs': 0.872700035572052, 'p99_abs': 0.5291987013816832} {'nonfinite': 0, 'psnr_db': np.float64(103.68714276934364), 'max_abs': 0.00048828125, 'p99_abs': 0.0} False
+real {'nonfinite': 0, 'psnr_db': 999.0, 'max_abs': 0.0, 'p99_abs': 0.0} {'nonfinite': 0, 'psnr_db': 999.0, 'max_abs': 0.0, 'p99_abs': 0.0} {'nonfinite': 0, 'psnr_db': 999.0, 'max_abs': 0.0, 'p99_abs': 0.0} True
+Traceback (most recent call last):
+  File "/tmp/gmfss-ifnet-oracle-20261129.py", line 71, in <module>
+    assert all(row['accepted'] for row in rows)
+           ~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError

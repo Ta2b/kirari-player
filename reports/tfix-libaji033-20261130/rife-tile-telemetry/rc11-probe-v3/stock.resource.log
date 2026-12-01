@@ -1,0 +1,13 @@
+/opt/cuda/bin/cuobjdump --dump-resource-usage /home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/build/src/gpu/cuda/backend/CMakeFiles/kirari_backend_tensorrt_kernels.dir/rife_native_net.cu.o
+
+Fatbin elf code:
+================
+arch = sm_89
+code version = [1,8]
+host = linux
+compile_size = 64bit
+identifier = /home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/src/src/gpu/cuda/backend/rife_native_net.cu
+
+Resource usage:
+ Common:
+  GLOBAL:0

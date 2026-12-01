@@ -1,0 +1,44 @@
+{
+  "scope": "only CPU split mixed precision proxy; new model/shape, same threshold; not GPU evidence",
+  "case": "422lite-1080",
+  "fixture": "stress1080",
+  "prepare_receipt_sha256": "6e7ecf2ee194107283979ecff761c9b29b568a6d151fddbbc941c7401e7142a3",
+  "metrics": {
+    "whole": {
+      "shape": [
+        3,
+        1088,
+        1920
+      ],
+      "finite": true,
+      "max_abs": 0.18468695878982544,
+      "rmse": 0.0006498279033293736,
+      "peak": 0.9797776937484741,
+      "db_peak": 63.5665838395512,
+      "db_unit": 63.744032883465124
+    },
+    "crop": {
+      "shape": [
+        3,
+        1080,
+        1920
+      ],
+      "finite": true,
+      "max_abs": 0.18468695878982544,
+      "rmse": 0.0006522299476686285,
+      "peak": 0.9797776937484741,
+      "db_peak": 63.53453623784237,
+      "db_unit": 63.71198528175629
+    }
+  },
+  "admitted_55db": true,
+  "flow_range": [
+    -6.0,
+    7.1875
+  ],
+  "mask_range": [
+    0.0,
+    1.0
+  ],
+  "elapsed_cpu_seconds": 9.918004824998206
+}

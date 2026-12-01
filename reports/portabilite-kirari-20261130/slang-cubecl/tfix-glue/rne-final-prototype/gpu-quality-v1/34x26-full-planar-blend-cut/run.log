@@ -1,0 +1,5 @@
+device	NVIDIA GeForce RTX 4070 Ti
+launches	2
+resident_bytes	465280
+staging_bytes	465252
+codes	87260	different	0	max_ulp_motion_output	0	breaches	0

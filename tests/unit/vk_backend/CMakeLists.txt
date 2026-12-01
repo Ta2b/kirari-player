@@ -19,6 +19,7 @@ kirari_add_unit_tests(vk_backend
     family_test.cpp
     host_import_test.cpp
     kernel_ops_test.cpp
+    gmfss_test.cpp
     pan_warp_test.cpp
     kernel_planes_test.cpp
     net_alias_test.cpp
@@ -49,6 +50,13 @@ kirari_add_unit_tests(vk_backend
   # core : le SHA-256 du vrai modèle des références (core/model_index.h).
   DEPS kirari::gpu_ir kirari::gpu_span_fp8_onnx kirari::kernels kirari::core kirari::prepare ${CMAKE_DL_LIBS}
   MAIN kirari_test_vulkan)
+
+if(TARGET kirari_vulkan_ncnn_sdk)
+  set(shared_models_dir "${PROJECT_SOURCE_DIR}/src/gpu/vulkan/backend/shared_models")
+  target_sources(kirari_vk_backend_tests PRIVATE
+    "${shared_models_dir}/span_slang.cpp"
+    "${shared_models_dir}/span_slang_contract_test.cpp")
+endif()
 
 # Sorties de référence par modèle (vendor_runtime_test.cpp) : enregistrées sous le dossier du
 # build, puis comparées à chaque runtime des réseaux que ce build a (Core ML)

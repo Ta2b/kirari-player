@@ -1,0 +1,4 @@
+[0;93m2026-11-29 20:26:44.307208179 [W:onnxruntime:Default, telemetry_1ds.cc:600 operator()] Failed to persist telemetry device ID; using an in-memory identifier[m
+residual_model_01 64 576 960 0.204345703125 0.0733642578125 real intermediate /fusionnet/Add_output_0
+residual_model_11 128 288 480 0.051239013671875 0.01470947265625 real intermediate /fusionnet/Add_2_output_0
+residual_model_21 192 144 240 0.02197265625 0.005786895751953125 real intermediate /fusionnet/Add_3_output_0

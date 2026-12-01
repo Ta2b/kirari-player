@@ -1,0 +1,136 @@
+{
+  "complete": true,
+  "phases": {
+    "cold-first013": {
+      "returncode": 0,
+      "outputs": {
+        "rgb": {
+          "sha256": "4346673c849d89b8ced3d38496dd0fb65599718cc845ffe8b616ad825612b988",
+          "count": 6220800,
+          "max_abs": 0.001049429178237915,
+          "p99_abs": 0.0002377033233642578,
+          "rms": 6.084261139368249e-05,
+          "psnr_db": 84.31584308188516,
+          "pass": true,
+          "rgb_psnr_db": [
+            83.93509305931055,
+            84.38279094310599,
+            84.66068286330064
+          ]
+        }
+      },
+      "artifacts": {
+        "vulkan/temporalfix_s3_v1_op18_fp16-fusion1-encoder-half-540x960-671aa090c89fa048-encode-tfix-vk-private3-fixed-3f6c80b294b8f19e.ajpvk": {
+          "sha256": "3698260e47c25306ce053be22bf7ec4ade9898fc47cf938eb55cd669275e8659",
+          "bytes": 26842
+        },
+        "vulkan/temporalfix_s3_v1_op18_fp16-fusion1-window-half-540x960-671aa090c89fa048-bloc0-tfix-vk-private3-fixed-d9024f72fab9052e.ajpvk": {
+          "sha256": "848be86f44b99a1a7c12b1b7785db17b4a4483aa562ddc74f5cb62e4dcdaa55a",
+          "bytes": 1565916
+        },
+        "vulkan/temporalfix_s3_v1_op18_fp16-fusion1-window-half-540x960-671aa090c89fa048-bloc1-tfix-vk-private3-fixed-7c47a917d0c3f02d.ajpvk": {
+          "sha256": "674a75e9b769145bcc362ae603b4767fb31ea5b4374f98e7cb588976fedb346f",
+          "bytes": 216590
+        },
+        "vulkan/temporalfix_s3_v1_op18_fp16-fusion1-window-half-540x960-671aa090c89fa048-bloc2-tfix-vk-private3-fixed-d2bf0a3bf2ced361.ajpvk": {
+          "sha256": "e0986019ec4eae3ea93e17a4789ea751df1db83968ee54ab283ab68d1ae984ad",
+          "bytes": 138926
+        },
+        "vulkan/temporalfix_s3_v1_op18_fp16-fusion1-window-half-540x960-671aa090c89fa048-conf-tfix-vk-private3-fixed-b7cef3af33979f29.ajpvk": {
+          "sha256": "337605ad7e7404673cfa02fd55d572d5700ca8bec918da3875a5a8e7f3499c90",
+          "bytes": 70066
+        }
+      },
+      "constructed": true,
+      "scratch_bytes": 15701427
+    },
+    "warm-first013": {
+      "returncode": 0,
+      "outputs": {
+        "rgb": {
+          "sha256": "4346673c849d89b8ced3d38496dd0fb65599718cc845ffe8b616ad825612b988",
+          "count": 6220800,
+          "max_abs": 0.001049429178237915,
+          "p99_abs": 0.0002377033233642578,
+          "rms": 6.084261139368249e-05,
+          "psnr_db": 84.31584308188516,
+          "pass": true,
+          "rgb_psnr_db": [
+            83.93509305931055,
+            84.38279094310599,
+            84.66068286330064
+          ]
+        }
+      },
+      "artifacts": {
+        "vulkan/temporalfix_s3_v1_op18_fp16-fusion1-encoder-half-540x960-671aa090c89fa048-encode-tfix-vk-private3-fixed-3f6c80b294b8f19e.ajpvk": {
+          "sha256": "3698260e47c25306ce053be22bf7ec4ade9898fc47cf938eb55cd669275e8659",
+          "bytes": 26842
+        },
+        "vulkan/temporalfix_s3_v1_op18_fp16-fusion1-window-half-540x960-671aa090c89fa048-bloc0-tfix-vk-private3-fixed-d9024f72fab9052e.ajpvk": {
+          "sha256": "848be86f44b99a1a7c12b1b7785db17b4a4483aa562ddc74f5cb62e4dcdaa55a",
+          "bytes": 1565916
+        },
+        "vulkan/temporalfix_s3_v1_op18_fp16-fusion1-window-half-540x960-671aa090c89fa048-bloc1-tfix-vk-private3-fixed-7c47a917d0c3f02d.ajpvk": {
+          "sha256": "674a75e9b769145bcc362ae603b4767fb31ea5b4374f98e7cb588976fedb346f",
+          "bytes": 216590
+        },
+        "vulkan/temporalfix_s3_v1_op18_fp16-fusion1-window-half-540x960-671aa090c89fa048-bloc2-tfix-vk-private3-fixed-d2bf0a3bf2ced361.ajpvk": {
+          "sha256": "e0986019ec4eae3ea93e17a4789ea751df1db83968ee54ab283ab68d1ae984ad",
+          "bytes": 138926
+        },
+        "vulkan/temporalfix_s3_v1_op18_fp16-fusion1-window-half-540x960-671aa090c89fa048-conf-tfix-vk-private3-fixed-b7cef3af33979f29.ajpvk": {
+          "sha256": "337605ad7e7404673cfa02fd55d572d5700ca8bec918da3875a5a8e7f3499c90",
+          "bytes": 70066
+        }
+      },
+      "constructed": false,
+      "scratch_bytes": 28143027
+    },
+    "warm-first002": {
+      "returncode": 0,
+      "outputs": {
+        "rgb": {
+          "sha256": "629463b61697d09ea393143be48e91784bf8098a5350bae52991e30c632279a5",
+          "count": 6220800,
+          "max_abs": 0.0,
+          "p99_abs": 0.0,
+          "rms": 0.0,
+          "psnr_db": 3000.0,
+          "pass": true,
+          "rgb_psnr_db": [
+            3000.0,
+            3000.0,
+            3000.0
+          ]
+        }
+      },
+      "artifacts": {
+        "vulkan/temporalfix_s3_v1_op18_fp16-fusion1-encoder-half-540x960-671aa090c89fa048-encode-tfix-vk-private3-fixed-3f6c80b294b8f19e.ajpvk": {
+          "sha256": "3698260e47c25306ce053be22bf7ec4ade9898fc47cf938eb55cd669275e8659",
+          "bytes": 26842
+        },
+        "vulkan/temporalfix_s3_v1_op18_fp16-fusion1-window-half-540x960-671aa090c89fa048-bloc0-tfix-vk-private3-fixed-d9024f72fab9052e.ajpvk": {
+          "sha256": "848be86f44b99a1a7c12b1b7785db17b4a4483aa562ddc74f5cb62e4dcdaa55a",
+          "bytes": 1565916
+        },
+        "vulkan/temporalfix_s3_v1_op18_fp16-fusion1-window-half-540x960-671aa090c89fa048-bloc1-tfix-vk-private3-fixed-7c47a917d0c3f02d.ajpvk": {
+          "sha256": "674a75e9b769145bcc362ae603b4767fb31ea5b4374f98e7cb588976fedb346f",
+          "bytes": 216590
+        },
+        "vulkan/temporalfix_s3_v1_op18_fp16-fusion1-window-half-540x960-671aa090c89fa048-bloc2-tfix-vk-private3-fixed-d2bf0a3bf2ced361.ajpvk": {
+          "sha256": "e0986019ec4eae3ea93e17a4789ea751df1db83968ee54ab283ab68d1ae984ad",
+          "bytes": 138926
+        },
+        "vulkan/temporalfix_s3_v1_op18_fp16-fusion1-window-half-540x960-671aa090c89fa048-conf-tfix-vk-private3-fixed-b7cef3af33979f29.ajpvk": {
+          "sha256": "337605ad7e7404673cfa02fd55d572d5700ca8bec918da3875a5a8e7f3499c90",
+          "bytes": 70066
+        }
+      },
+      "constructed": false,
+      "scratch_bytes": 40584627
+    }
+  },
+  "scope": "qualit\u00e9 seule, fen\u00eatres isol\u00e9es, pas de d\u00e9bit",
+  "scratch": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/kirari-tfix-s3-window.z7jvujod"
+}

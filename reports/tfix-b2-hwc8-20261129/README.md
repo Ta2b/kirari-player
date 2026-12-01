@@ -1,0 +1,7 @@
+# TemporalFix Light B2 : entrée HWC8, sortie CHW — rejet numérique
+
+RTX 4070 Ti, TensorRT 11.3.0.99, témoin et candidat liés au graphe B2 scellé. Le premier essai s'arrêtait sur le contrôle de vectorisation : le runtime renvoie `-1` et non `1` pour les composants d'un tenseur non vectorisé. `NvInferRuntime.h` documente explicitement cette valeur. Le second essai corrige uniquement le test et confirme les formes, formats et strides réels (`run-v2/*/pitch.log`).
+
+Le candidat utilise une entrée HWC8 avec pitch de 32 FP16 pour 26 canaux utiles. L'Inspector confirme 12 couches et uniquement une copie de sortie ; la première conv consomme directement l'entrée vectorisée. Les tactiques de convolution diffèrent du témoin. La première fixture synthétique historique reproduit exactement le SHA du témoin ; oracle CPU FP32 indépendant. PSNR minimal global 64,834 → 64,671 dB, erreur max 0,0217064 → 0,0270624. Le seuil relatif d'erreur max est 0,0238770 (témoin + max(0,002, 10 %)). Il est dépassé même globalement ; le programme s'arrête avant les autres supports/fixtures et avant la mesure. Aucun claim de vitesse. La route CHW actuelle reste sélectionnée.
+
+Preuves : `run-v2/decision.json`, `parity.json`, `candidate/build.layers.json`, commandes et logs. Les deux oracles réels préparés sont dans `/tmp/kirari-tfix-b2-hwc8.cqlP76/cpu-real` et peuvent être reconstruits à partir des données SHA du préflight. La relance doit utiliser un nouveau répertoire, pas recycler cette décision rouge. Aucun code produit modifié.

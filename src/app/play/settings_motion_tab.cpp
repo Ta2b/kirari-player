@@ -109,11 +109,11 @@ std::string motion_description(const InterpChoice& choice) {
     case InterpLevel::GmfssMiddle:
       return i18n::tr(
           "RIFE 4.25 for most frames, GMFSS union for the middle of fast motion: holds fast pans and "
-          "rotations better. Heavier than RIFE. NVIDIA RTX (TensorRT) only; a trial.");
+          "rotations better. Heavier than RIFE. Requires TensorRT or ZML.");
     case InterpLevel::GmfssUnion:
       return i18n::tr(
           "Prioritizes GMFSS keys on every moving pair, with RIFE when time is short. The GMFSS options "
-          "also offer a mode without RIFE. NVIDIA RTX (TensorRT) only.");
+          "also offer a mode without RIFE. Requires TensorRT or ZML.");
     case InterpLevel::System:
       return i18n::tr(
           "Apple: macOS optical flow (VideoToolbox, macOS 15.4+), no model to download. Core ML backend "
@@ -600,6 +600,7 @@ void motion_advanced(PlaySettings& d, const SettingsChoices& choices, bool expor
     panel::next_box();
     ImGui::BeginDisabled(!on);
     gmfss_options(d, choices);
+    ImGui::BeginDisabled(choices.engine_in_use != core::EngineId::Cuda);
     ImGui::Checkbox(i18n::tr("Combined GridNet output (test)"), &d.experimental.gmfss_folded_tail);
     panel::tip(i18n::tr("Combined GridNet output (test)"),
                i18n::tr("Combines the last two GridNet convolutions on a verified model. Turning it off "
@@ -610,6 +611,7 @@ void motion_advanced(PlaySettings& d, const SettingsChoices& choices, bool expor
                i18n::tr("Tries the faster motion estimator for GMFSS. Motion can differ slightly. "
                         "Turning it off restores the stricter quality check."),
                panel::Apply::Reload);
+    ImGui::EndDisabled();
     panel::end_group();
     ImGui::EndDisabled();
   }
@@ -627,7 +629,8 @@ void motion_advanced(PlaySettings& d, const SettingsChoices& choices, bool expor
                "RIFE only; Smooth held drawings replaces it."));
   pair_scale_checkbox(d);
   strong_middle_checkbox(d);
-  if (choices.tensor_cores && d.motion_engine == MotionEngine::DistilDrba) {
+  if (choices.tensor_cores && choices.engine_in_use == core::EngineId::Cuda &&
+      d.motion_engine == MotionEngine::DistilDrba) {
     ImGui::Checkbox(i18n::tr("Native DistilDRBA final block (test)"), &d.experimental.drba_native_tail);
     panel::tip(i18n::tr("Native DistilDRBA final block (test)"),
                i18n::tr("Tries the CUDA Winograd final block after a quality and speed check. Turning it off "

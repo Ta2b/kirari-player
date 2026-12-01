@@ -1,0 +1,36 @@
+start 8x4-full
+ptxas info    : 0 bytes gmem
+ptxas info    : Compiling entry function 'fused_head' for 'sm_89'
+ptxas info    : Function properties for fused_head
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 255 registers, used 1 barriers, 448 bytes cmem[0]
+ptxas info    : Compile time = 853.973 ms
+
+8x4-full {'registers': 255, 'static_shared': 0, 'metadata_shared': 20480, 'stack': 0, 'local': 0, 'hmma_instructions': 200, 'cubin_sha': 'f5a817e1ea4d6a0940a280235f93c2b6c5f81bb4ec6b38ae32a7a8584a06f492', 'no_stack_local': True, 'compiler_arch': 89, 'num_warps': 4}
+start 8x4-share
+ptxas info    : 0 bytes gmem
+ptxas info    : Compiling entry function 'fused_head' for 'sm_89'
+ptxas info    : Function properties for fused_head
+    560 bytes stack frame, 556 bytes spill stores, 556 bytes spill loads
+ptxas info    : Used 255 registers, used 1 barriers, 560 bytes cumulative stack size, 448 bytes cmem[0]
+ptxas info    : Compile time = 1208.920 ms
+
+8x4-share {'registers': 255, 'static_shared': 0, 'metadata_shared': 20480, 'stack': 560, 'local': 0, 'hmma_instructions': 200, 'cubin_sha': 'e29d39feb9666c54845b567a21eff0c53f91fe0e2d24acc773d3803bdcb1b524', 'no_stack_local': False, 'compiler_arch': 89, 'num_warps': 4}
+start 16x4-full
+ptxas info    : 0 bytes gmem
+ptxas info    : Compiling entry function 'fused_head' for 'sm_89'
+ptxas info    : Function properties for fused_head
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 255 registers, used 1 barriers, 448 bytes cmem[0]
+ptxas info    : Compile time = 1627.583 ms
+
+16x4-full {'registers': 255, 'static_shared': 0, 'metadata_shared': 36864, 'stack': 0, 'local': 0, 'hmma_instructions': 200, 'cubin_sha': '5ae938a57e0ef0aedb819f58609215d7e0a09f7788ed5e171299065258d8e57f', 'no_stack_local': True, 'compiler_arch': 89, 'num_warps': 8}
+start 16x4-share
+ptxas info    : 0 bytes gmem
+ptxas info    : Compiling entry function 'fused_head' for 'sm_89'
+ptxas info    : Function properties for fused_head
+    1536 bytes stack frame, 1524 bytes spill stores, 1548 bytes spill loads
+ptxas info    : Used 255 registers, used 1 barriers, 1536 bytes cumulative stack size, 448 bytes cmem[0]
+ptxas info    : Compile time = 3251.976 ms
+
+16x4-share {'registers': 255, 'static_shared': 0, 'metadata_shared': 36864, 'stack': 1536, 'local': 0, 'hmma_instructions': 200, 'cubin_sha': '75efda9bee680ec82cc1904a70ca23c53e8a5a7ddd3db932ec0dd5814790554f', 'no_stack_local': False, 'compiler_arch': 89, 'num_warps': 8}

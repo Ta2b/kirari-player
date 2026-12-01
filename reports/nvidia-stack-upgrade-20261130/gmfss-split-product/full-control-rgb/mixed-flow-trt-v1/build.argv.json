@@ -1,0 +1,14 @@
+[
+  "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/trt-11.5-candidat/oss-build/trtexec",
+  "--onnx=/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/nvidia-stack-upgrade-20261130/gmfss-split-product/full-control-rgb/mixed-flow-cpu/gmflow.xy-f32.onnx",
+  "--builderOptimizationLevel=5",
+  "--tilingOptimizationLevel=3",
+  "--inputIOFormats=chw",
+  "--outputIOFormats=chw",
+  "--profilingVerbosity=detailed",
+  "--saveEngine=/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/nvidia-stack-upgrade-20261130/gmfss-split-product/full-control-rgb/mixed-flow-trt-v1/model.plan",
+  "--exportLayerInfo=/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/nvidia-stack-upgrade-20261130/gmfss-split-product/full-control-rgb/mixed-flow-trt-v1/build.layers.json",
+  "--timingCacheFile=/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/nvidia-stack-upgrade-20261130/gmfss-split-product/full-control-rgb/mixed-flow-trt-v1/timing.cache",
+  "--noTF32",
+  "--skipInference"
+]

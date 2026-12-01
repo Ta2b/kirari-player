@@ -1,0 +1,12 @@
+{
+  "argv": [
+    "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/adaptivecpp-spirv-export/pool-bda-vk",
+    "--authorized-owner",
+    "emulated",
+    "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/portable-syclomatic-pool-20261130/adaptive-vulkan-ce-v1/appdb-v3/apps/pool-acpp-vulkan-v3-16571603446737300289/jit-cache/753621575735328668.3723972687054274165.jit",
+    "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/portable-slang-rhi-20261130/pool-fixtures-v1/22x18-half",
+    "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/portable-syclomatic-pool-20261130/adaptive-vulkan-ce-v1/22x18-half-v3.out.f16",
+    "quality"
+  ],
+  "shader_sha256": "0272ba3eb322463429bcd1aa05121af980be9eb8c9b2b87e0590846e6b3df3df"
+}

@@ -1,0 +1,28 @@
+{
+  "scope": "CPU compiler/link and independent oracle only, no GPU",
+  "files": {
+    "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/polygeist-probe/pool_cuda.cu": "2d054178daeba0c5c2b8c151bb3ef673ad9b7f5f8d6bd6a8ac12c01919046c73",
+    "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/polygeist-probe/pool_vk.cpp": "0a874e8cae10a4fff7b3eb60587b872e9356329a45c14d727535e8f0ec8f18f3",
+    "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/polygeist-probe/cpu-v1/pool.cu": "e8664d030a7a2a00cde6bd8b1da706e8164e90a249ff2a7e96bcabd08b3550a3",
+    "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/polygeist-probe/fixtures/receipt.json": "030c26e8501a74f2a13210e26ed16ee83dc74268995ce7d74004f824d0e9257d",
+    "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/polygeist-probe/serialize-cpu-v1/binaries/pool_serializer_pool_ex_pool.spv": "4f77093876f4be288cb4052c0481129926b9494b10e2fda7890df21d6789ff1b",
+    "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/polygeist-probe/large-cpu-v1/binaries/pool_serializer_pool_ex_pool.spv": "07f7a2eb5c07b90845c77f9c2a6b85c2bfa44cd162b561dfd6cd3db4dc31a4cf",
+    "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/slang-cubecl/tfix-glue/tfix_pool.spv": "feb07341d3569b2a6d3e6d5c3465f4ed7d79433440a58dd050b5f17864eefe89",
+    "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/slang-cubecl/tfix-glue/tfix_pool.comp": "6cd833286d8c73e7fc548576fdb80de9463543d0408eef5df230c83ef236403d",
+    "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/slang-cubecl/tfix-glue/backend-private-reviewed/overlay/src/kernels/glsl/tfix_vk_pool.comp": "6cd833286d8c73e7fc548576fdb80de9463543d0408eef5df230c83ef236403d",
+    "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/polygeist-probe/runner-cpu-v1/pool-vk": "c338faffeca8319299865fc6ec8c6c6509635027d895f39d806bb0b6fe02593e",
+    "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/polygeist-probe/runner-cpu-v1/pool-cuda": "bfad47aaf417720d1841f4c7b2d04b81b0ea057657919b2c1c9c61865121f409"
+  },
+  "shaders": {
+    "mlir-odd": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/polygeist-probe/serialize-cpu-v1/binaries/pool_serializer_pool_ex_pool.spv",
+    "mlir-real": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/polygeist-probe/large-cpu-v1/binaries/pool_serializer_pool_ex_pool.spv",
+    "glsl-real": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/slang-cubecl/tfix-glue/tfix_pool.spv"
+  },
+  "bins": {
+    "vk": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/polygeist-probe/runner-cpu-v1/pool-vk",
+    "cuda": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/polygeist-probe/runner-cpu-v1/pool-cuda"
+  },
+  "owner_gpu_authorization_required": true,
+  "quality": "odd CUDA then MLIR, real CUDA then GLSL then MLIR; all codes exact twice; odd padding protected; stop first red",
+  "service": "real only if quality all green; GLSL/MLIR/MLIR/GLSL ABBA 1s warmup, 32 service and 32 GPU samples separate"
+}

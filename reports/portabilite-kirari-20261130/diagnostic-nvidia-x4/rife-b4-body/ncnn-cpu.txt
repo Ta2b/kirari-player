@@ -1,0 +1,1 @@
+mots_FP32_exacts=4177920 cstep=130560 elempack=1

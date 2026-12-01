@@ -1,0 +1,132 @@
+{
+  "plans": {
+    "vulkan/2x_AnimeJaNai_HD_V3.1_Balanced_SPANF3_b8f64_unshuffle_fp16-b29b2451673ccf33.ajpvk": {
+      "sha256": "9964f00d2d35acd6284e26fde171280d9b036911597754f3628ad3dbd6718574",
+      "bytes": 3912345
+    },
+    "vulkan/rife_v4.25-fusion3-1088x1920-de0fb71ae50fe082-bloc0.fp32-e45c1e91845ccb6b.ajpvk": {
+      "sha256": "ec892dff18e30195992565f835eba82a559a5447541f3c836ef5f4cafb09990e",
+      "bytes": 11994481
+    },
+    "vulkan/rife_v4.25-fusion3-1088x1920-de0fb71ae50fe082-bloc1.fp32-ba63c81efdf9b068.ajpvk": {
+      "sha256": "9dd6d54749c2eceace562fe8be616a49a1a3b23693f13925a0da90b7ba3b141d",
+      "bytes": 5526897
+    },
+    "vulkan/rife_v4.25-fusion3-1088x1920-de0fb71ae50fe082-bloc2-49f52f405d381e32.ajpvk": {
+      "sha256": "def28d3a698c01fb50ac24c413032f4ceb40a4b530ed8018b0bcaba15eea0032",
+      "bytes": 3206921
+    },
+    "vulkan/rife_v4.25-fusion3-1088x1920-de0fb71ae50fe082-bloc3-73467dfc97c82f63.ajpvk": {
+      "sha256": "72713b4bd083d8e735388bb5ba97a23ce0eb05b0037e9829d1f24a30308c101e",
+      "bytes": 1516353
+    },
+    "vulkan/rife_v4.25-fusion3-1088x1920-de0fb71ae50fe082-bloc4-8e7c5ad244bde5d5.ajpvk": {
+      "sha256": "cf14554a9484ae893bc1148366729ad81b64ff0052d56f93d39baad8cba082e2",
+      "bytes": 452432
+    },
+    "vulkan/rife_v4.25-fusion3-1088x1920-de0fb71ae50fe082-encode.fp32-8c12bfa64e139bdb.ajpvk": {
+      "sha256": "9fc9d24f8846fcfdb292d9255c06c64795414c833a41f4a140628d5fc1be917c",
+      "bytes": 33170
+    },
+    "vulkan/temporalfix_s1_v1.1_op18_fp16-fusion1-encoder-half-540x960-90deed0d4b672c91-encode-tfix-vk-private4-public-stock-tuned-63c19cd87943c0bf.ajpvk": {
+      "sha256": "6044dc7ab8fd7546b1cb37460c2c0ddbc12ec754108f11e443b793046c0351a0",
+      "bytes": 26893
+    },
+    "vulkan/temporalfix_s1_v1.1_op18_fp16-fusion1-window-half-540x960-90deed0d4b672c91-bloc0-tfix-vk-private4-public-stock-tuned-51f1f6ac85aac0c3.ajpvk": {
+      "sha256": "362002b541cae86b9441ca0b07cd1ddfc232597da0faca82438e0a937c02fa30",
+      "bytes": 1566007
+    },
+    "vulkan/temporalfix_s1_v1.1_op18_fp16-fusion1-window-half-540x960-90deed0d4b672c91-bloc1-tfix-vk-private4-public-stock-tuned-21ad9c62b5e60d5d.ajpvk": {
+      "sha256": "2c4aa73a55fe51e69013789aee99950ad4ed7a0b05505fee5369d185fedb5832",
+      "bytes": 216621
+    },
+    "vulkan/temporalfix_s1_v1.1_op18_fp16-fusion1-window-half-540x960-90deed0d4b672c91-bloc2-tfix-vk-private4-public-stock-tuned-9b8a103f2c00c17b.ajpvk": {
+      "sha256": "b808895b1f5a82d074866c53469024c53bb8850672c695d647b40fd2ede33088",
+      "bytes": 138985
+    },
+    "vulkan/temporalfix_s1_v1.1_op18_fp16-fusion1-window-half-540x960-90deed0d4b672c91-conf-tfix-vk-private4-public-stock-tuned-d74f55670e54b7e7.ajpvk": {
+      "sha256": "1e300f6f3cc73a7956f453a24d31289f479f4156edc072a7965cb1b100a78356",
+      "bytes": 70093
+    }
+  },
+  "inventory": {
+    "2x_AnimeJaNai_HD_V3.1_Balanced_SPANF3_b8f64_unshuffle_fp16-b29b2451673ccf33.ajpvk": {
+      "sha256": "9964f00d2d35acd6284e26fde171280d9b036911597754f3628ad3dbd6718574",
+      "bytes": 3912345,
+      "mtime_ns": 1796066181394724712,
+      "inode": 5681358
+    },
+    "autotune.tsv": {
+      "sha256": "96cb4a60bd8ca2bf7fd78e715b1993267cac60477b1049dcc715c0fcaa7e1d22",
+      "bytes": 8113,
+      "mtime_ns": 1796066181491006427,
+      "inode": 5681370
+    },
+    "rife_v4.25-fusion3-1088x1920-de0fb71ae50fe082-bloc0.fp32-e45c1e91845ccb6b.ajpvk": {
+      "sha256": "ec892dff18e30195992565f835eba82a559a5447541f3c836ef5f4cafb09990e",
+      "bytes": 11994481,
+      "mtime_ns": 1796066181421712516,
+      "inode": 5681359
+    },
+    "rife_v4.25-fusion3-1088x1920-de0fb71ae50fe082-bloc1.fp32-ba63c81efdf9b068.ajpvk": {
+      "sha256": "9dd6d54749c2eceace562fe8be616a49a1a3b23693f13925a0da90b7ba3b141d",
+      "bytes": 5526897,
+      "mtime_ns": 1796066181452001742,
+      "inode": 5681360
+    },
+    "rife_v4.25-fusion3-1088x1920-de0fb71ae50fe082-bloc2-49f52f405d381e32.ajpvk": {
+      "sha256": "def28d3a698c01fb50ac24c413032f4ceb40a4b530ed8018b0bcaba15eea0032",
+      "bytes": 3206921,
+      "mtime_ns": 1796066181467395580,
+      "inode": 5681361
+    },
+    "rife_v4.25-fusion3-1088x1920-de0fb71ae50fe082-bloc3-73467dfc97c82f63.ajpvk": {
+      "sha256": "72713b4bd083d8e735388bb5ba97a23ce0eb05b0037e9829d1f24a30308c101e",
+      "bytes": 1516353,
+      "mtime_ns": 1796066181476099483,
+      "inode": 5681362
+    },
+    "rife_v4.25-fusion3-1088x1920-de0fb71ae50fe082-bloc4-8e7c5ad244bde5d5.ajpvk": {
+      "sha256": "cf14554a9484ae893bc1148366729ad81b64ff0052d56f93d39baad8cba082e2",
+      "bytes": 452432,
+      "mtime_ns": 1796066181480132291,
+      "inode": 5681363
+    },
+    "rife_v4.25-fusion3-1088x1920-de0fb71ae50fe082-encode.fp32-8c12bfa64e139bdb.ajpvk": {
+      "sha256": "9fc9d24f8846fcfdb292d9255c06c64795414c833a41f4a140628d5fc1be917c",
+      "bytes": 33170,
+      "mtime_ns": 1796066181481545414,
+      "inode": 5681364
+    },
+    "temporalfix_s1_v1.1_op18_fp16-fusion1-encoder-half-540x960-90deed0d4b672c91-encode-tfix-vk-private4-public-stock-tuned-63c19cd87943c0bf.ajpvk": {
+      "sha256": "6044dc7ab8fd7546b1cb37460c2c0ddbc12ec754108f11e443b793046c0351a0",
+      "bytes": 26893,
+      "mtime_ns": 1796066181481991917,
+      "inode": 5681365
+    },
+    "temporalfix_s1_v1.1_op18_fp16-fusion1-window-half-540x960-90deed0d4b672c91-bloc0-tfix-vk-private4-public-stock-tuned-51f1f6ac85aac0c3.ajpvk": {
+      "sha256": "362002b541cae86b9441ca0b07cd1ddfc232597da0faca82438e0a937c02fa30",
+      "bytes": 1566007,
+      "mtime_ns": 1796066181484919628,
+      "inode": 5681366
+    },
+    "temporalfix_s1_v1.1_op18_fp16-fusion1-window-half-540x960-90deed0d4b672c91-bloc1-tfix-vk-private4-public-stock-tuned-21ad9c62b5e60d5d.ajpvk": {
+      "sha256": "2c4aa73a55fe51e69013789aee99950ad4ed7a0b05505fee5369d185fedb5832",
+      "bytes": 216621,
+      "mtime_ns": 1796066181488507295,
+      "inode": 5681367
+    },
+    "temporalfix_s1_v1.1_op18_fp16-fusion1-window-half-540x960-90deed0d4b672c91-bloc2-tfix-vk-private4-public-stock-tuned-9b8a103f2c00c17b.ajpvk": {
+      "sha256": "b808895b1f5a82d074866c53469024c53bb8850672c695d647b40fd2ede33088",
+      "bytes": 138985,
+      "mtime_ns": 1796066181489737423,
+      "inode": 5681368
+    },
+    "temporalfix_s1_v1.1_op18_fp16-fusion1-window-half-540x960-90deed0d4b672c91-conf-tfix-vk-private4-public-stock-tuned-d74f55670e54b7e7.ajpvk": {
+      "sha256": "1e300f6f3cc73a7956f453a24d31289f479f4156edc072a7965cb1b100a78356",
+      "bytes": 70093,
+      "mtime_ns": 1796066181490520395,
+      "inode": 5681369
+    }
+  }
+}

@@ -1,0 +1,26 @@
+diff --git a/src/app/play/engine_install.cpp b/src/app/play/engine_install.cpp
+index 4267990..f280389 100644
+--- a/src/app/play/engine_install.cpp
++++ b/src/app/play/engine_install.cpp
+@@ -140,6 +140,9 @@ std::expected<void, Refusal> check_engine_payload(const std::filesystem::path& s
+                                                   const std::filesystem::path& module,
+                                                   std::string_view name) {
+   std::error_code error;
++  if (!std::filesystem::is_regular_file(module, error))
++    return refuse(RefusalCode::HashMismatch,
++                  i18n::tr_format("package {} without {}", name, core::to_utf8(module.filename())));
+   for (std::filesystem::recursive_directory_iterator it(staging, error), end; !error && it != end;
+        it.increment(error)) {
+     const auto relative = it->path().lexically_relative(staging);
+@@ -415,11 +418,6 @@ std::expected<std::filesystem::path, Refusal> install_steps(const EngineCatalog&
+   // L'archive reste jusqu'à l'échange réussi : si un fichier tiers échoue (disque plein, réseau), la reprise
+   // la retrouve vérifiée au lieu de retélécharger le moteur (C06-05). Son espace est déjà dans le pic estimé.
+   const std::filesystem::path library = staging / core::backend_library(catalog.layout, package).filename();
+-  if (!std::filesystem::is_regular_file(library, error)) {
+-    std::filesystem::remove_all(staging, error);
+-    return refuse(RefusalCode::HashMismatch,
+-                  i18n::tr_format("package {} without {}", name, core::to_utf8(library.filename())));
+-  }
+   if (auto allowed = check_engine_payload(staging, library, name); !allowed) {
+     std::filesystem::remove_all(staging, error);
+     return std::unexpected(std::move(allowed.error()));

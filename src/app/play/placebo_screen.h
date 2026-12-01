@@ -16,6 +16,7 @@
 #include "app/play/final_scaler.h"
 #include "app/play/links.h"
 #include "app/play/present_level.h"
+#include "app/play/snapshot_filter.h"
 #include "core/frame.h"
 #include "core/gpu_device.h"
 #include "core/ring.h"
@@ -166,7 +167,7 @@ class PlaceboScreen final : public Screen {
   // La prochaine présentation est aussi rendue en SDR hors écran et écrite en PPM (P6) : ce
   // que montre la fenêtre, pour le vérifier sans capture d'écran.
   // count > 1 : autant de présentations de suite, « nom-001.pq.ppm », « nom-002.pq.ppm »…
-  void snapshot_next(std::filesystem::path path, int count = 1);
+  void snapshot_next(std::filesystem::path path, int count = 1, SnapshotFilter filter = {});
   // --effect-mask-view : le grade HDR peint le masque des effets au lieu de l'image (3-anime.hook, fx_view) ;
   // glow : une lueur vue dans l'image monte comme un effet sûr (GradeParams::fx_glow, --no-effect-highlights
   // l'éteint).

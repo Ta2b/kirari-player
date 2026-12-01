@@ -1,0 +1,12 @@
+In file included from /home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/port-chaine-nvidia/syclomatic/production/portable-options/gmfss_conv_plan/translated/gpu/cuda/backend/gmfss_conv_plan.dp.cpp:8:
+In file included from /home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/portable-syclomatic-pool-20261130/tool/include/dpct/dpct.hpp:52:
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/portable-syclomatic-pool-20261130/tool/include/dpct/device.hpp:359:2: warning: "get_device_info: querying memory_clock_rate and memory_bus_width are not supported by the compiler used. Use 3200000 kHz as memory_clock_rate default value. Use 64 bits as memory_bus_width default value." [-W#warnings]
+  359 | #warning "get_device_info: querying memory_clock_rate and \
+      |  ^
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/portable-syclomatic-pool-20261130/tool/include/dpct/device.hpp:387:2: warning: "get_device_info: querying the maximum number of work groups is not supported." [-W#warnings]
+  387 | #warning "get_device_info: querying the maximum number of \
+      |  ^
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/portable-syclomatic-pool-20261130/tool/include/dpct/device.hpp:449:10: fatal error: 'sycl/info/aspects.def' file not found
+  449 | #include <sycl/info/aspects.def>
+      |          ^~~~~~~~~~~~~~~~~~~~~~~
+2 warnings and 1 error generated.

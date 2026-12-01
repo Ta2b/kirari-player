@@ -1,0 +1,106 @@
+{
+  "model_sha": "2dfc473a9240dd49fe8e405c7f6f67f4564a5c9d3fe017156deef291320487a3",
+  "case": "mire-occlusion",
+  "roles": {
+    "/metricnet/Concat_30_output_0": {
+      "same_cpu_after_rounding": true
+    },
+    "/Div_1_output_0": {
+      "same_cpu_after_rounding": true,
+      "against_independent_fp32": {
+        "bit_exact": true,
+        "max_abs": 0.0,
+        "p99_abs": 0.0,
+        "psnr_db": 300.0
+      },
+      "old_against_independent_fp32": {
+        "bit_exact": false,
+        "max_abs": 0.062469482421875,
+        "p99_abs": 0.02335357666015625,
+        "psnr_db": 43.04271483901089
+      }
+    },
+    "/Mul_2_output_0": {
+      "same_cpu_after_rounding": true,
+      "against_independent_fp32": {
+        "bit_exact": true,
+        "max_abs": 0.0,
+        "p99_abs": 0.0,
+        "psnr_db": 300.0
+      },
+      "old_against_independent_fp32": {
+        "bit_exact": false,
+        "max_abs": 0.0312347412109375,
+        "p99_abs": 0.011735610961914222,
+        "psnr_db": 49.05838446772974
+      }
+    },
+    "/Mul_3_output_0": {
+      "same_cpu_after_rounding": true,
+      "against_independent_fp32": {
+        "bit_exact": true,
+        "max_abs": 0.0,
+        "p99_abs": 0.0,
+        "psnr_db": 300.0
+      },
+      "old_against_independent_fp32": {
+        "bit_exact": false,
+        "max_abs": 0.015544891357421875,
+        "p99_abs": 0.005843391418457022,
+        "psnr_db": 55.08651860921768
+      }
+    },
+    "/Div_2_output_0": {
+      "same_cpu_after_rounding": true,
+      "against_independent_fp32": {
+        "bit_exact": true,
+        "max_abs": 0.0,
+        "p99_abs": 0.0,
+        "psnr_db": 300.0
+      },
+      "old_against_independent_fp32": {
+        "bit_exact": false,
+        "max_abs": 0.03125,
+        "p99_abs": 0.01531982421875,
+        "psnr_db": 44.04334462731587
+      }
+    },
+    "/Mul_4_output_0": {
+      "same_cpu_after_rounding": true,
+      "against_independent_fp32": {
+        "bit_exact": true,
+        "max_abs": 0.0,
+        "p99_abs": 0.0,
+        "psnr_db": 300.0
+      },
+      "old_against_independent_fp32": {
+        "bit_exact": false,
+        "max_abs": 0.01561737060546875,
+        "p99_abs": 0.0076580047607421875,
+        "psnr_db": 50.08015476485553
+      }
+    },
+    "/Mul_5_output_0": {
+      "same_cpu_after_rounding": true,
+      "against_independent_fp32": {
+        "bit_exact": true,
+        "max_abs": 0.0,
+        "p99_abs": 0.0,
+        "psnr_db": 300.0
+      },
+      "old_against_independent_fp32": {
+        "bit_exact": false,
+        "max_abs": 0.00778961181640625,
+        "p99_abs": 0.0038318634033203125,
+        "psnr_db": 56.08117693904978
+      }
+    },
+    "half0": {
+      "same_cpu_after_rounding": true
+    },
+    "half1": {
+      "same_cpu_after_rounding": true
+    }
+  },
+  "gpu": false
+}

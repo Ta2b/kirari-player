@@ -1,0 +1,13 @@
+[
+  "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/slang-cubecl/graph-vulkan/vkgraph",
+  "run",
+  "temporalfix-b2",
+  "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/tfix-libaji033-20261130/partitions-half-derive/bloc2-batch1.onnx",
+  "99aae9393d94449987e71546d24d66c7c0c030e4e060476d0bb80113cad3b601",
+  "/dev/shm/kirari-vkgraph.wkbhufj3/kirari-cache",
+  "/dev/shm/kirari-vkgraph.wkbhufj3/temporalfix-b2.input.f16",
+  "/dev/shm/kirari-vkgraph.wkbhufj3/service.f16",
+  "fixed",
+  "10",
+  "/dev/shm/kirari-vkgraph.wkbhufj3/quality.f16"
+]

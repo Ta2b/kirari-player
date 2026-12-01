@@ -1,0 +1,10 @@
+{
+  "level": "s3",
+  "variant": "candidate",
+  "fixture": "002",
+  "exit": 0,
+  "completed": true,
+  "output_sha256": "629463b61697d09ea393143be48e91784bf8098a5350bae52991e30c632279a5",
+  "output_bytes": 12441600,
+  "cache_unchanged": true
+}

@@ -1,0 +1,10 @@
+{
+  "backend": {
+    "count": 35,
+    "relocation_table_matches_symbols": true
+  },
+  "compute": {
+    "count": 59,
+    "relocation_table_matches_symbols": true
+  }
+}

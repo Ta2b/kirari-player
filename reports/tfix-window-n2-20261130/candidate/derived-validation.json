@@ -1,0 +1,25 @@
+{
+  "providers": [
+    "CPUExecutionProvider"
+  ],
+  "ort_version": "1.32.0",
+  "input": "first013 conf N6",
+  "nodes_exact": 5,
+  "initializers_exact": 6,
+  "comparisons": [
+    {
+      "ref": "historical N2",
+      "exact_fp32": true,
+      "absmax": 0.0,
+      "half_diff": 0,
+      "words": 777600
+    },
+    {
+      "ref": "stock N6",
+      "exact_fp32": true,
+      "absmax": 0.0,
+      "half_diff": 0,
+      "words": 777600
+    }
+  ]
+}

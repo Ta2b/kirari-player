@@ -1,0 +1,17 @@
+--- a/docs/plans-tensorrt-preconstruits.md
++++ b/docs/plans-tensorrt-preconstruits.md
+@@ -60,6 +60,14 @@
+ FP16 exact et à la forme 1 × 7 × 2176 × 3840 en plans. Les plans historiques compatibles restent
+ réutilisables, sans reconstruction autorisée par un refus de la garde compacte.
+ 
++Sous Linux, le constructeur NVIDIA brut sépare ses clés et ses caches de tactiques de ceux de l'ancien
++constructeur. Si son compact est absent, le compact historique local peut être repris sous sa propre clé,
++uniquement en lecture de cache avec son reçu SHA-256 et après une nouvelle garde complète des tactiques et des
++mires. Il n'est ni copié dans le nouveau cache ni présenté comme un plan produit par le constructeur brut.
++Un plan brut refusé n'autorise pas ce détour. Sur une installation neuve, en l'absence d'un compact signé
++compatible, la construction locale reste soumise à la même garde ; un cache de tactiques froid peut produire
++un plan refusé. Cette voie n'autorise donc pas à elle seule la diffusion d'un plan non qualifié.
++
+ Les voies CUDA directes qui n'emploient pas de plan TensorRT ne font pas l'objet de cet import. Pour
+ RIFE et DistilDRBA, leurs variantes TensorRT gardent le contrat de leur manifeste, pas celui d'un
+ autre modèle. Un refus `DeviceLost` ou `Cancelled` ne lance aucun constructeur.

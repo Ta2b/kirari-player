@@ -1,0 +1,98 @@
+{
+  "scalar_exact": true,
+  "cases": [
+    {
+      "case": "dyadic",
+      "vulkan_vs_scalar": {
+        "words": 29120,
+        "different_words": 0,
+        "finite": true,
+        "max_abs": 0.0,
+        "p99_abs": 0.0,
+        "rms": 0.0,
+        "max_fp16_ulp": 0
+      },
+      "outside_active_unchanged": true,
+      "cuda_vs_scalar": {
+        "words": 29120,
+        "different_words": 2197,
+        "finite": true,
+        "max_abs": 0.0001220703125,
+        "p99_abs": 6.103515625e-05,
+        "rms": 1.1190461408812989e-05,
+        "max_fp16_ulp": 1024
+      },
+      "vulkan_vs_cuda": {
+        "words": 29120,
+        "different_words": 2197,
+        "finite": true,
+        "max_abs": 0.0001220703125,
+        "p99_abs": 6.103515625e-05,
+        "rms": 1.1190461408812989e-05,
+        "max_fp16_ulp": 1024
+      }
+    },
+    {
+      "case": "actual",
+      "vulkan_vs_scalar": {
+        "words": 29120,
+        "different_words": 0,
+        "finite": true,
+        "max_abs": 0.0,
+        "p99_abs": 0.0,
+        "rms": 0.0,
+        "max_fp16_ulp": 0
+      },
+      "outside_active_unchanged": true,
+      "cuda_vs_scalar": {
+        "words": 29120,
+        "different_words": 22793,
+        "finite": true,
+        "max_abs": 0.0009765625,
+        "p99_abs": 0.0003662109375,
+        "rms": 8.890252751609871e-05,
+        "max_fp16_ulp": 2560
+      },
+      "vulkan_vs_cuda": {
+        "words": 29120,
+        "different_words": 22793,
+        "finite": true,
+        "max_abs": 0.0009765625,
+        "p99_abs": 0.0003662109375,
+        "rms": 8.890252751609871e-05,
+        "max_fp16_ulp": 2560
+      }
+    },
+    {
+      "case": "actual-masked-band",
+      "vulkan_vs_scalar": {
+        "words": 29120,
+        "different_words": 0,
+        "finite": true,
+        "max_abs": 0.0,
+        "p99_abs": 0.0,
+        "rms": 0.0,
+        "max_fp16_ulp": 0
+      },
+      "outside_active_unchanged": true,
+      "cuda_vs_scalar": {
+        "words": 29120,
+        "different_words": 14465,
+        "finite": true,
+        "max_abs": 0.0009765625,
+        "p99_abs": 0.00030517578125,
+        "rms": 7.275610655213564e-05,
+        "max_fp16_ulp": 2560
+      },
+      "vulkan_vs_cuda": {
+        "words": 29120,
+        "different_words": 14465,
+        "finite": true,
+        "max_abs": 0.0009765625,
+        "p99_abs": 0.00030517578125,
+        "rms": 7.275610655213564e-05,
+        "max_fp16_ulp": 2560
+      }
+    }
+  ]
+}

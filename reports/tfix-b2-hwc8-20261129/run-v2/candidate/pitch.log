@@ -1,0 +1,6 @@
+/aligner/blocks.2/Concat_output_0 vector_dim=1 components=8
+/aligner/blocks.2/Concat_output_0 actual strides=(518400,1,1920,4)
+/aligner/blocks.2/Concat_output_0 HWC8 stride=(518400,1,1920,4) pitch=32
+/aligner/blocks.2/out_conv/Conv_output_0 vector_dim=-1 components=-1
+/aligner/blocks.2/out_conv/Conv_output_0 actual strides=(89760,8160,120,1)
+/aligner/blocks.2/out_conv/Conv_output_0 CHW stride=(89760,8160,120,1) pitch=0

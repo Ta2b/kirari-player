@@ -1,0 +1,106 @@
+{
+  "completed": true,
+  "rows": [
+    {
+      "variant": "base",
+      "phase": "a1",
+      "completed": true,
+      "assertions": 78,
+      "samples_ms": [
+        22.0046,
+        23.009,
+        23.0134,
+        21.5669,
+        23.0845,
+        24.5074,
+        21.6613,
+        22.677,
+        22.6594,
+        21.1192
+      ],
+      "p50_ms": 22.6682,
+      "p95_ms": 23.867095,
+      "p99_ms": 24.379339,
+      "samples_sha256": "b0a7e12228f609cb4f7cd2b0ce0f1f6bd4b72436f550e2820e8b64dea4154377"
+    },
+    {
+      "variant": "candidate",
+      "phase": "b1",
+      "completed": true,
+      "assertions": 78,
+      "samples_ms": [
+        26.5858,
+        26.0035,
+        25.7567,
+        26.0617,
+        26.295,
+        25.3232,
+        25.2163,
+        25.9428,
+        26.2291,
+        26.0893
+      ],
+      "p50_ms": 26.0326,
+      "p95_ms": 26.45494,
+      "p99_ms": 26.559628,
+      "samples_sha256": "3f1d56762e8b544b2c6adec8ee967b0d3e037a96a6bc9f4e62ddd82416081264"
+    },
+    {
+      "variant": "candidate",
+      "phase": "b2",
+      "completed": true,
+      "assertions": 78,
+      "samples_ms": [
+        26.4913,
+        26.7378,
+        24.8967,
+        26.0208,
+        27.1431,
+        25.919,
+        26.067,
+        24.5309,
+        26.1662,
+        25.9164
+      ],
+      "p50_ms": 26.0439,
+      "p95_ms": 26.960715,
+      "p99_ms": 27.106623,
+      "samples_sha256": "7ba1f8c3e6081e9ee5a466b95654f2e9efd9f1300520b36ca1db62494dc7002f"
+    },
+    {
+      "variant": "base",
+      "phase": "a2",
+      "completed": true,
+      "assertions": 78,
+      "samples_ms": [
+        23.4818,
+        23.1103,
+        21.2199,
+        22.5558,
+        22.6923,
+        21.1948,
+        22.6133,
+        22.6176,
+        21.246,
+        22.6573
+      ],
+      "p50_ms": 22.61545,
+      "p95_ms": 23.314625,
+      "p99_ms": 23.448365,
+      "samples_sha256": "e49d2dea55d8889fbb8e44ea294bf32e3ceedb1d78ef14ef902ab894ff543356"
+    }
+  ],
+  "scope": "3 warmup,10 measured enqueue+GPU finish, resident weights/input/output, no copy within timed window, ABBA same GPU",
+  "median_two_runs": {
+    "base": {
+      "p50_ms": 22.641824999999997,
+      "p95_ms": 23.59086,
+      "p99_ms": 23.913852
+    },
+    "candidate": {
+      "p50_ms": 26.038249999999998,
+      "p95_ms": 26.7078275,
+      "p99_ms": 26.8331255
+    }
+  }
+}

@@ -1,0 +1,242 @@
+[
+  {
+    "name": "continuous",
+    "frame": 0,
+    "coverage": 0.0,
+    "flip": 0.0,
+    "actor_weight": 0.0,
+    "allowed_quality_mean": 68.94523513234962,
+    "seam": {
+      "length": 0,
+      "injection_total": 0.0,
+      "p95_on_seam": 0.0,
+      "max_on_seam": 0.0,
+      "high_edges": 0
+    },
+    "selected": 0
+  },
+  {
+    "name": "continuous",
+    "frame": 1,
+    "coverage": 0.0,
+    "flip": 0.0,
+    "actor_weight": 0.0,
+    "allowed_quality_mean": 68.92112817941377,
+    "seam": {
+      "length": 0,
+      "injection_total": 0.0,
+      "p95_on_seam": 0.0,
+      "max_on_seam": 0.0,
+      "high_edges": 0
+    },
+    "selected": 0
+  },
+  {
+    "name": "continuous",
+    "frame": 2,
+    "coverage": 0.0,
+    "flip": 0.0,
+    "actor_weight": 0.0,
+    "allowed_quality_mean": 68.92130771053544,
+    "seam": {
+      "length": 0,
+      "injection_total": 0.0,
+      "p95_on_seam": 0.0,
+      "max_on_seam": 0.0,
+      "high_edges": 0
+    },
+    "selected": 0
+  },
+  {
+    "name": "continuous",
+    "frame": 3,
+    "coverage": 0.0,
+    "flip": 0.0,
+    "actor_weight": 0.0,
+    "allowed_quality_mean": 68.94081382347002,
+    "seam": {
+      "length": 0,
+      "injection_total": 0.0,
+      "p95_on_seam": 0.0,
+      "max_on_seam": 0.0,
+      "high_edges": 0
+    },
+    "selected": 0
+  },
+  {
+    "name": "continuous",
+    "frame": 4,
+    "coverage": 0.0,
+    "flip": 0.0,
+    "actor_weight": 0.0,
+    "allowed_quality_mean": 68.935281868941,
+    "seam": {
+      "length": 0,
+      "injection_total": 0.0,
+      "p95_on_seam": 0.0,
+      "max_on_seam": 0.0,
+      "high_edges": 0
+    },
+    "selected": 0
+  },
+  {
+    "name": "post",
+    "frame": 0,
+    "coverage": 0.471875,
+    "flip": 0.0,
+    "actor_weight": 0.0,
+    "allowed_quality_mean": 1.755817713444685e-15,
+    "seam": {
+      "length": 480,
+      "injection_total": 0.0,
+      "p95_on_seam": 0.0,
+      "max_on_seam": 0.0,
+      "high_edges": 0
+    },
+    "selected": 1
+  },
+  {
+    "name": "post",
+    "frame": 1,
+    "coverage": 0.471875,
+    "flip": 0.008437499999999964,
+    "actor_weight": 0.0,
+    "allowed_quality_mean": 1.7531988131197258e-15,
+    "seam": {
+      "length": 480,
+      "injection_total": 0.0,
+      "p95_on_seam": 0.0,
+      "max_on_seam": 0.0,
+      "high_edges": 0
+    },
+    "selected": 1
+  },
+  {
+    "name": "post",
+    "frame": 2,
+    "coverage": 0.496875,
+    "flip": 0.016562500000000036,
+    "actor_weight": 0.0,
+    "allowed_quality_mean": 1.7263299223870205e-15,
+    "seam": {
+      "length": 480,
+      "injection_total": 0.0,
+      "p95_on_seam": 0.0,
+      "max_on_seam": 0.0,
+      "high_edges": 0
+    },
+    "selected": 1
+  },
+  {
+    "name": "post",
+    "frame": 3,
+    "coverage": 0.496875,
+    "flip": 0.008437499999999964,
+    "actor_weight": 0.0,
+    "allowed_quality_mean": 1.7512618574235162e-15,
+    "seam": {
+      "length": 480,
+      "injection_total": 0.0,
+      "p95_on_seam": 0.0,
+      "max_on_seam": 0.0,
+      "high_edges": 0
+    },
+    "selected": 1
+  },
+  {
+    "name": "post",
+    "frame": 4,
+    "coverage": 0.496875,
+    "flip": 0.008437499999999964,
+    "actor_weight": 0.0,
+    "allowed_quality_mean": 1.7068867437073313e-15,
+    "seam": {
+      "length": 480,
+      "injection_total": 0.0,
+      "p95_on_seam": 0.0,
+      "max_on_seam": 0.0,
+      "high_edges": 0
+    },
+    "selected": 1
+  },
+  {
+    "name": "post_actor_sweep",
+    "frame": 0,
+    "coverage": 0.0,
+    "flip": 0.0,
+    "actor_weight": 0.0,
+    "allowed_quality_mean": 59.09929919240951,
+    "seam": {
+      "length": 0,
+      "injection_total": 0.0,
+      "p95_on_seam": 0.0,
+      "max_on_seam": 0.0,
+      "high_edges": 0
+    },
+    "selected": 0
+  },
+  {
+    "name": "post_actor_sweep",
+    "frame": 1,
+    "coverage": 0.0,
+    "flip": 0.0,
+    "actor_weight": 0.0,
+    "allowed_quality_mean": 58.6835583677894,
+    "seam": {
+      "length": 0,
+      "injection_total": 0.0,
+      "p95_on_seam": 0.0,
+      "max_on_seam": 0.0,
+      "high_edges": 0
+    },
+    "selected": 0
+  },
+  {
+    "name": "post_actor_sweep",
+    "frame": 2,
+    "coverage": 0.0,
+    "flip": 0.0,
+    "actor_weight": 0.0,
+    "allowed_quality_mean": 58.91860486275897,
+    "seam": {
+      "length": 0,
+      "injection_total": 0.0,
+      "p95_on_seam": 0.0,
+      "max_on_seam": 0.0,
+      "high_edges": 0
+    },
+    "selected": 0
+  },
+  {
+    "name": "post_actor_sweep",
+    "frame": 3,
+    "coverage": 0.0,
+    "flip": 0.0,
+    "actor_weight": 0.0,
+    "allowed_quality_mean": 59.20450367224309,
+    "seam": {
+      "length": 0,
+      "injection_total": 0.0,
+      "p95_on_seam": 0.0,
+      "max_on_seam": 0.0,
+      "high_edges": 0
+    },
+    "selected": 0
+  },
+  {
+    "name": "post_actor_sweep",
+    "frame": 4,
+    "coverage": 0.0,
+    "flip": 0.0,
+    "actor_weight": 0.0,
+    "allowed_quality_mean": 59.43168764906923,
+    "seam": {
+      "length": 0,
+      "injection_total": 0.0,
+      "p95_on_seam": 0.0,
+      "max_on_seam": 0.0,
+      "high_edges": 0
+    },
+    "selected": 0
+  }
+]

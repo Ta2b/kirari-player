@@ -1,0 +1,9 @@
+{
+  "contract_sha256": "9e264935db41b8fea4e27c51af3c63496762c365656a6f88ddea4dd9e6a41533",
+  "app": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/slang-cubecl/builder-relink-plan/relink-ddc984a1852d-attempt3/artifacts/linked/src/app/kirari",
+  "app_sha256": "4b981eac0709d05a79d2f930172a98f99093e7ab161cd25374c6a838c1f7069b",
+  "module": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/slang-cubecl/builder-relink-plan/relink-ddc984a1852d-attempt3/artifacts/linked/src/gpu/cuda/backend/kirari_backend_tensorrt.so",
+  "module_sha256": "98586a598e93a4e77e3a20e29da437797cac7cf7e43e9642b4c561bd8362d383",
+  "scratch": "/dev/shm/kirari-builder-receipts-reader-v1",
+  "timing_cache": "cold intentionally; prohibit automatic second attempt"
+}

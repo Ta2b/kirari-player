@@ -1,0 +1,72 @@
+
+File: /home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/ncnn-mnn/runtime-mnn/_mnncengine.cpython-312-x86_64-linux-gnu.so
+
+Elf file type is DYN (Shared object file)
+Entry point 0x6e620
+There are 12 program headers, starting at offset 64
+
+Program Headers:
+  Type           Offset   VirtAddr           PhysAddr           FileSiz  MemSiz   Flg Align
+  LOAD           0x000000 0x0000000000000000 0x0000000000000000 0x067048 0x067048 R   0x1000
+  GNU_STACK      0x000000 0x0000000000000000 0x0000000000000000 0x000000 0x000000 RWE 0x10
+  LOAD           0x068000 0x0000000000068000 0x0000000000068000 0x65bb15 0x65bb15 R E 0x1000
+  LOAD           0x6c4000 0x00000000006c4000 0x00000000006c4000 0x0bc7ee 0x0bc7ee R   0x1000
+  GNU_EH_FRAME   0x6f0130 0x00000000006f0130 0x00000000006f0130 0x0121f4 0x0121f4 R   0x4
+  LOAD           0x7812a0 0x00000000007822a0 0x00000000007822a0 0x017188 0x0191e0 RW  0x1000
+  TLS            0x7812a0 0x00000000007822a0 0x00000000007822a0 0x000000 0x0015a8 R   0x10
+  GNU_RELRO      0x7812a0 0x00000000007822a0 0x00000000007822a0 0x00bd60 0x00bd60 R   0x1
+  NOTE           0x16b8000 0x000000000079c000 0x000000000079c000 0x000024 0x000024 R   0x4
+  LOAD           0x16b8000 0x000000000079c000 0x000000000079c000 0x026848 0x026848 RW  0x1000
+  DYNAMIC        0x16df000 0x00000000007c3000 0x00000000007c3000 0x000240 0x000240 RW  0x8
+  LOAD           0x16df000 0x00000000007c3000 0x00000000007c3000 0x023270 0x023270 RW  0x1000
+
+ Section to Segment mapping:
+  Segment Sections...
+   00     .dynsym .gnu.version .gnu.version_r .rela.dyn .rela.plt 
+   01     
+   02     .init .plt .text .fini 
+   03     .rodata .eh_frame_hdr .eh_frame .gcc_except_table 
+   04     .eh_frame_hdr 
+   05     .init_array .fini_array .data.rel.ro .got .got.plt .data .bss 
+   06     .tbss 
+   07     .init_array .fini_array .data.rel.ro .got 
+   08     .note.gnu.build-id 
+   09     .note.gnu.build-id .gnu.hash 
+   10     .dynamic 
+   11     .dynamic .dynstr 
+
+File: /home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/ncnn-mnn/runtime-mnn/_tools.cpython-312-x86_64-linux-gnu.so
+
+Elf file type is DYN (Shared object file)
+Entry point 0x166e00
+There are 12 program headers, starting at offset 64
+
+Program Headers:
+  Type           Offset   VirtAddr           PhysAddr           FileSiz  MemSiz   Flg Align
+  LOAD           0x000000 0x0000000000000000 0x0000000000000000 0x1570b8 0x1570b8 R   0x1000
+  GNU_STACK      0x000000 0x0000000000000000 0x0000000000000000 0x000000 0x000000 RWE 0x10
+  LOAD           0x158000 0x0000000000158000 0x0000000000158000 0xc72d05 0xc72d05 R E 0x1000
+  LOAD           0xdcb000 0x0000000000dcb000 0x0000000000dcb000 0x1ab4d2 0x1ab4d2 R   0x1000
+  GNU_EH_FRAME   0xe247bc 0x0000000000e247bc 0x0000000000e247bc 0x02e054 0x02e054 R   0x4
+  LOAD           0xf76b40 0x0000000000f77b40 0x0000000000f77b40 0x0372c0 0x0416c0 RW  0x1000
+  TLS            0xf76b40 0x0000000000f77b40 0x0000000000f77b40 0x000040 0x001608 R   0x40
+  GNU_RELRO      0xf76b40 0x0000000000f77b40 0x0000000000f77b40 0x02c4c0 0x02c4c0 R   0x1
+  NOTE           0x2031000 0x0000000000fba000 0x0000000000fba000 0x000024 0x000024 R   0x4
+  LOAD           0x2031000 0x0000000000fba000 0x0000000000fba000 0x09ab40 0x09ab40 RW  0x1000
+  DYNAMIC        0x20cc000 0x0000000001055000 0x0000000001055000 0x000250 0x000250 RW  0x8
+  LOAD           0x20cc000 0x0000000001055000 0x0000000001055000 0x08d158 0x08d158 RW  0x1000
+
+ Section to Segment mapping:
+  Segment Sections...
+   00     .dynsym .gnu.version .gnu.version_r .rela.dyn .rela.plt 
+   01     
+   02     .init .plt .text .fini 
+   03     .rodata protodesc_cold .eh_frame_hdr .eh_frame .gcc_except_table 
+   04     .eh_frame_hdr 
+   05     .tdata .init_array .fini_array .data.rel.ro .got .got.plt .data .bss 
+   06     .tdata .tbss 
+   07     .tdata .init_array .fini_array .data.rel.ro .got 
+   08     .note.gnu.build-id 
+   09     .note.gnu.build-id .gnu.hash 
+   10     .dynamic 
+   11     .dynamic .dynstr 

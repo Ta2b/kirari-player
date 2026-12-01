@@ -1,0 +1,428 @@
+{
+  "scope": "source series against exact RC11 11.5 stack-only isolated source, no product checkout or GPU; stock catalogue recompiled via regular source build, not binary extraction",
+  "base": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/rc115-stack-only-candidate",
+  "base_file_sha256": {
+    "src/app/play/chain_temporal.cpp": "1b3662896b1ba6a9af1449d88e237a813d080e226fd17eead252be8f6d464dac",
+    "src/app/play/links.h": "d6eed5800aab9dc38d6ca8ca7c2b1f6375fe6b3c858bafe2a1efa46f1ebd0ce0",
+    "src/app/play/player_run.cpp": "740a12e2a8c97ba0f2cbfbc095e297b0e6558bb2b85d98347bdeab39294b0f80",
+    "src/app/play/stage_fallback.cpp": "104bbd516ffdfb51b2bf469eeb440cd2f45eccb1395a9b08125d9556683c4368",
+    "src/app/play/stage_fallback.h": "975c6bae754985cb9ba740adf23b46651baed94a030c9f022249092cd6e6a44e",
+    "src/app/play/upscale_temporal.cpp": "1a840eb2cc9b40cc533ce6543b3ea64c5e1cd281d07eafc1973c0173b5b975c1",
+    "src/gpu/tfix_vulkan_trials.h": null,
+    "src/gpu/vulkan/backend/CMakeLists.txt": "f58cb53f58c7e71e3e882f886cf79a268650bc37ac3eb41a7161c8682157e6f7",
+    "src/gpu/vulkan/backend/tfix_fused_contract.h": null,
+    "src/gpu/vulkan/backend/tfix_fused_engine.cpp": null,
+    "src/gpu/vulkan/backend/tfix_fused_engine.h": null,
+    "src/gpu/vulkan/backend/tfix_vk_owned_views.h": null,
+    "src/gpu/vulkan/backend/vulkan_backend.cpp": "0c3db7832a63e582aa361d3b16c64f5b5818013632969569eca9e9f7a5e5bd21",
+    "src/gpu/vulkan/backend/vulkan_backend.h": "916ccb15713a4122d16cdd94c3259180824561080afa60cbaf8598ef6b9e0daa",
+    "src/gpu/vulkan/backend/vulkan_tfix_fused.cpp": null,
+    "src/gpu/vulkan/compute/CMakeLists.txt": "6311258a695d70b69e956f6f785ac220436c158afffd36a132edac38d6373ddc",
+    "src/kernels/glsl/tfix_vk_blend.comp": null,
+    "src/kernels/glsl/tfix_vk_blocks.glsl": null,
+    "src/kernels/glsl/tfix_vk_conf.comp": null,
+    "src/kernels/glsl/tfix_vk_conf_full.comp": null,
+    "src/kernels/glsl/tfix_vk_final.glsl": null,
+    "src/kernels/glsl/tfix_vk_first.comp": null,
+    "src/kernels/glsl/tfix_vk_flow.comp": null,
+    "src/kernels/glsl/tfix_vk_glue.comp": null,
+    "src/kernels/glsl/tfix_vk_half_out.comp": null,
+    "src/kernels/glsl/tfix_vk_pool.comp": null,
+    "src/kernels/glsl/tfix_vk_prev.glsl": null,
+    "src/kernels/glsl/tfix_vk_pyramid.comp": null,
+    "src/kernels/glsl/tfix_vk_round_half.glsl": null,
+    "src/app/play/player_engines.cpp": "7d2d6dd28bfd6de8b3eff728e15cb918f30c15d219ea119eedc6d156afcb2178",
+    "src/gpu/vulkan/backend/rife_fused_engine.h": "8a096ac7559118d471e89e466e051a56ad5a14c90e452a499a539ed02aa231b9",
+    "src/gpu/vulkan/backend/rife_fused_engine.cpp": "0cec0b5f4f34b5ad1b10d0e24b8711222fbe0c212edc3f1a1e56ebfc3b02ac90",
+    "src/gpu/vulkan/backend/vulkan_rife_fused.cpp": "cacb45c6c193137b5915cfe68186c4f6659fd1e3cae3372c845bfd09d725a111",
+    "src/gpu/vulkan/backend/entry.cpp": "2f1af058a184d97b0a537f37943f9c1e31a47c5766c7d4109b5c627787bbeb8d",
+    "src/kernels/glsl/rife_mixed_private/cast.comp": null,
+    "src/kernels/glsl/rife_mixed_private/entry.comp": null,
+    "src/kernels/glsl/rife_mixed_private/early.comp": null,
+    "src/kernels/glsl/rife_mixed_private/late.comp": null,
+    "src/kernels/glsl/rife_mixed_private/rife_fused.glsl": null,
+    "src/kernels/glsl/rife_mixed_private/late_b2.comp": null,
+    "src/kernels/glsl/rife_mixed_private/finish/finish.comp": null,
+    "src/kernels/glsl/rife_mixed_private/finish/rife_fused.glsl": null,
+    "cmake/KirariSpirv.cmake": "23b8ca12b0037dae5a7a02c49ccd330477f26b2e864e04f7876847db15681ece",
+    "src/gpu/vulkan/backend/mixed_spirv.h": null
+  },
+  "changes": {
+    "src/app/play/chain_temporal.cpp": {
+      "tag": "TFix light/strong/full private levels",
+      "source": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/slang-cubecl/tfix-glue/backend-private-levels-v1/overlay/src/app/play/chain_temporal.cpp",
+      "source_sha256": "2f485be3a4d528222f51f3e2e6a85e0aa86405eefc7fc05777119f29d216c71d",
+      "transformed": false,
+      "final_sha256": "2f485be3a4d528222f51f3e2e6a85e0aa86405eefc7fc05777119f29d216c71d"
+    },
+    "src/app/play/links.h": {
+      "tag": "TFix corrected",
+      "source": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/slang-cubecl/tfix-glue/backend-private-corrected-v1/overlay/src/app/play/links.h",
+      "source_sha256": "e8fe59153068be095b69450ccd85cf6af9a3392405a5ad0d28badfd3d5687fbf",
+      "transformed": false,
+      "final_sha256": "e8fe59153068be095b69450ccd85cf6af9a3392405a5ad0d28badfd3d5687fbf"
+    },
+    "src/app/play/player_run.cpp": {
+      "tag": "TFix corrected",
+      "source": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/slang-cubecl/tfix-glue/backend-private-corrected-v1/overlay/src/app/play/player_run.cpp",
+      "source_sha256": "74326a19f410ce986f0f0b2165a1f3cc83904c65e2656901ea2796e30b819b3a",
+      "transformed": false,
+      "final_sha256": "74326a19f410ce986f0f0b2165a1f3cc83904c65e2656901ea2796e30b819b3a"
+    },
+    "src/app/play/stage_fallback.cpp": {
+      "tag": "TFix corrected",
+      "source": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/slang-cubecl/tfix-glue/backend-private-corrected-v1/overlay/src/app/play/stage_fallback.cpp",
+      "source_sha256": "a5ffc49b95de456671f618b95a9d49b88c7b4a10db3db4d0e8852f29b5eaf33f",
+      "transformed": false,
+      "final_sha256": "a5ffc49b95de456671f618b95a9d49b88c7b4a10db3db4d0e8852f29b5eaf33f"
+    },
+    "src/app/play/stage_fallback.h": {
+      "tag": "TFix corrected",
+      "source": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/slang-cubecl/tfix-glue/backend-private-corrected-v1/overlay/src/app/play/stage_fallback.h",
+      "source_sha256": "8d2d0cedbb7dba77877ef7fc424b1abd06e6b07cae2b5a877806667704306b69",
+      "transformed": false,
+      "final_sha256": "8d2d0cedbb7dba77877ef7fc424b1abd06e6b07cae2b5a877806667704306b69"
+    },
+    "src/app/play/upscale_temporal.cpp": {
+      "tag": "TFix corrected",
+      "source": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/slang-cubecl/tfix-glue/backend-private-corrected-v1/overlay/src/app/play/upscale_temporal.cpp",
+      "source_sha256": "8045768323cfa76f8b6dd73606d512ee02fe4e95c5eee7eb1328a7f549029409",
+      "transformed": false,
+      "final_sha256": "8045768323cfa76f8b6dd73606d512ee02fe4e95c5eee7eb1328a7f549029409"
+    },
+    "src/gpu/tfix_vulkan_trials.h": {
+      "tag": "TFix corrected",
+      "source": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/slang-cubecl/tfix-glue/backend-private-corrected-v1/overlay/src/gpu/tfix_vulkan_trials.h",
+      "source_sha256": "8ad5857f829acf1c4b6b07be5d15620e4f34e11b8bf3f3f407a546a972eed70f",
+      "transformed": false,
+      "final_sha256": "8ad5857f829acf1c4b6b07be5d15620e4f34e11b8bf3f3f407a546a972eed70f"
+    },
+    "src/gpu/vulkan/backend/CMakeLists.txt": {
+      "tag": "CMake TFix corrected plus RIFE private shader generation",
+      "source": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/slang-cubecl/tfix-glue/backend-private-corrected-v1/overlay/src/gpu/vulkan/backend/CMakeLists.txt",
+      "source_sha256": "88f57d009cf09ffd18a01c5ebbc5dcc224a7823fa51f78d036b4f18e40c72bca",
+      "transformed": true,
+      "final_sha256": "a48d95527ccff64b336479a0e0df504429074ec007132fab633036b96905ceed"
+    },
+    "src/gpu/vulkan/backend/tfix_fused_contract.h": {
+      "tag": "TFix private4 public namespace",
+      "source": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/slang-cubecl/tfix-glue/backend-public-catalog-v1/overlay/src/gpu/vulkan/backend/tfix_fused_contract.h",
+      "source_sha256": "61b6f3c82f7f001dd63942b664de00abaa8359491722e11c318390e440a110dc",
+      "transformed": false,
+      "final_sha256": "61b6f3c82f7f001dd63942b664de00abaa8359491722e11c318390e440a110dc"
+    },
+    "src/gpu/vulkan/backend/tfix_fused_engine.cpp": {
+      "tag": "TFix conf two-phase",
+      "source": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/tfix-conf-pack-reuse-v1/overlay/src/gpu/vulkan/backend/tfix_fused_engine.cpp",
+      "source_sha256": "aaf4a8c0acf879f20ba08a9538a2b528206c1f86f1fe7044097156c149977d70",
+      "transformed": false,
+      "final_sha256": "aaf4a8c0acf879f20ba08a9538a2b528206c1f86f1fe7044097156c149977d70"
+    },
+    "src/gpu/vulkan/backend/tfix_fused_engine.h": {
+      "tag": "TFix corrected",
+      "source": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/slang-cubecl/tfix-glue/backend-private-corrected-v1/overlay/src/gpu/vulkan/backend/tfix_fused_engine.h",
+      "source_sha256": "ee0defc8b543613710a80e00c6135a84ef79cdcfa346a67da46879a9f538e772",
+      "transformed": false,
+      "final_sha256": "ee0defc8b543613710a80e00c6135a84ef79cdcfa346a67da46879a9f538e772"
+    },
+    "src/gpu/vulkan/backend/tfix_vk_owned_views.h": {
+      "tag": "TFix corrected",
+      "source": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/slang-cubecl/tfix-glue/backend-private-corrected-v1/overlay/src/gpu/vulkan/backend/tfix_vk_owned_views.h",
+      "source_sha256": "5301542ce8479887ad92d8c0c4c401392266dcf34f2890bf2afb8b0dbb3a8685",
+      "transformed": false,
+      "final_sha256": "5301542ce8479887ad92d8c0c4c401392266dcf34f2890bf2afb8b0dbb3a8685"
+    },
+    "src/gpu/vulkan/backend/vulkan_backend.cpp": {
+      "tag": "TFix corrected",
+      "source": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/slang-cubecl/tfix-glue/backend-private-corrected-v1/overlay/src/gpu/vulkan/backend/vulkan_backend.cpp",
+      "source_sha256": "e38261d3afbe580eb87c36f08eb50a641e5dbf3605a1ec1a1ebb63d5b80a5baa",
+      "transformed": false,
+      "final_sha256": "e38261d3afbe580eb87c36f08eb50a641e5dbf3605a1ec1a1ebb63d5b80a5baa"
+    },
+    "src/gpu/vulkan/backend/vulkan_backend.h": {
+      "tag": "TFix corrected",
+      "source": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/slang-cubecl/tfix-glue/backend-private-corrected-v1/overlay/src/gpu/vulkan/backend/vulkan_backend.h",
+      "source_sha256": "ecc83fb8b295fc095908315da3675ac6ba3ad42dc96ce5d248210899c407b7ee",
+      "transformed": false,
+      "final_sha256": "ecc83fb8b295fc095908315da3675ac6ba3ad42dc96ce5d248210899c407b7ee"
+    },
+    "src/gpu/vulkan/backend/vulkan_tfix_fused.cpp": {
+      "tag": "TFix light/strong/full private levels",
+      "source": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/slang-cubecl/tfix-glue/backend-private-levels-v1/overlay/src/gpu/vulkan/backend/vulkan_tfix_fused.cpp",
+      "source_sha256": "96d89c0a7843adcc28589082c60f46f87fb114ce2f5d97d8c4498a5ded6165cb",
+      "transformed": false,
+      "final_sha256": "96d89c0a7843adcc28589082c60f46f87fb114ce2f5d97d8c4498a5ded6165cb"
+    },
+    "src/gpu/vulkan/compute/CMakeLists.txt": {
+      "tag": "TFix corrected",
+      "source": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/slang-cubecl/tfix-glue/backend-private-corrected-v1/overlay/src/gpu/vulkan/compute/CMakeLists.txt",
+      "source_sha256": "5caca37b1cc9a63e8dd8d8550b8ba4f313ecb7319e18bb8f971d4032c39dbab9",
+      "transformed": false,
+      "final_sha256": "5caca37b1cc9a63e8dd8d8550b8ba4f313ecb7319e18bb8f971d4032c39dbab9"
+    },
+    "src/kernels/glsl/tfix_vk_blend.comp": {
+      "tag": "TFix corrected",
+      "source": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/slang-cubecl/tfix-glue/backend-private-corrected-v1/overlay/src/kernels/glsl/tfix_vk_blend.comp",
+      "source_sha256": "79f997b2d94443946a5d27f672b651fae9932a9baabd74df0f1ac1d8e13b0baf",
+      "transformed": false,
+      "final_sha256": "79f997b2d94443946a5d27f672b651fae9932a9baabd74df0f1ac1d8e13b0baf"
+    },
+    "src/kernels/glsl/tfix_vk_blocks.glsl": {
+      "tag": "TFix corrected",
+      "source": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/slang-cubecl/tfix-glue/backend-private-corrected-v1/overlay/src/kernels/glsl/tfix_vk_blocks.glsl",
+      "source_sha256": "f75896da87b24d9ef75b5806da6c36fe4fc54b23b68fbb0e5e8008632f90ca79",
+      "transformed": false,
+      "final_sha256": "f75896da87b24d9ef75b5806da6c36fe4fc54b23b68fbb0e5e8008632f90ca79"
+    },
+    "src/kernels/glsl/tfix_vk_conf.comp": {
+      "tag": "TFix conf two-phase",
+      "source": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/tfix-conf-pack-reuse-v1/overlay/src/kernels/glsl/tfix_vk_conf.comp",
+      "source_sha256": "ac5ea174cc60115c34ab4b6dec842bc3c9c983fde9440f50319cd47ebf973997",
+      "transformed": false,
+      "final_sha256": "ac5ea174cc60115c34ab4b6dec842bc3c9c983fde9440f50319cd47ebf973997"
+    },
+    "src/kernels/glsl/tfix_vk_conf_full.comp": {
+      "tag": "TFix corrected",
+      "source": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/slang-cubecl/tfix-glue/backend-private-corrected-v1/overlay/src/kernels/glsl/tfix_vk_conf_full.comp",
+      "source_sha256": "6d0e28a1510304e2302d2e0940b100f0a449dc5ecc8ef8a9c6f2dab73c44c2b5",
+      "transformed": false,
+      "final_sha256": "6d0e28a1510304e2302d2e0940b100f0a449dc5ecc8ef8a9c6f2dab73c44c2b5"
+    },
+    "src/kernels/glsl/tfix_vk_final.glsl": {
+      "tag": "TFix corrected",
+      "source": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/slang-cubecl/tfix-glue/backend-private-corrected-v1/overlay/src/kernels/glsl/tfix_vk_final.glsl",
+      "source_sha256": "9a0afaffa4af0c6eb8370fcfe7975861938ce38f05e8471271803c7ad7552c77",
+      "transformed": false,
+      "final_sha256": "9a0afaffa4af0c6eb8370fcfe7975861938ce38f05e8471271803c7ad7552c77"
+    },
+    "src/kernels/glsl/tfix_vk_first.comp": {
+      "tag": "TFix corrected",
+      "source": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/slang-cubecl/tfix-glue/backend-private-corrected-v1/overlay/src/kernels/glsl/tfix_vk_first.comp",
+      "source_sha256": "ae2abae36f38224727428c8efd43f18891b712f864ec11928a353ecda1fbcfc3",
+      "transformed": false,
+      "final_sha256": "ae2abae36f38224727428c8efd43f18891b712f864ec11928a353ecda1fbcfc3"
+    },
+    "src/kernels/glsl/tfix_vk_flow.comp": {
+      "tag": "TFix corrected",
+      "source": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/slang-cubecl/tfix-glue/backend-private-corrected-v1/overlay/src/kernels/glsl/tfix_vk_flow.comp",
+      "source_sha256": "84ee517c6e2cec0ea7e16107d9f397478d32877dfc04a1d90ffeee564ca8ed0d",
+      "transformed": false,
+      "final_sha256": "84ee517c6e2cec0ea7e16107d9f397478d32877dfc04a1d90ffeee564ca8ed0d"
+    },
+    "src/kernels/glsl/tfix_vk_glue.comp": {
+      "tag": "TFix corrected",
+      "source": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/slang-cubecl/tfix-glue/backend-private-corrected-v1/overlay/src/kernels/glsl/tfix_vk_glue.comp",
+      "source_sha256": "6be737dcecd56ede5608bf862e95bdead9db0a8ceea8153a11bdef4830d17953",
+      "transformed": false,
+      "final_sha256": "6be737dcecd56ede5608bf862e95bdead9db0a8ceea8153a11bdef4830d17953"
+    },
+    "src/kernels/glsl/tfix_vk_half_out.comp": {
+      "tag": "TFix corrected",
+      "source": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/slang-cubecl/tfix-glue/backend-private-corrected-v1/overlay/src/kernels/glsl/tfix_vk_half_out.comp",
+      "source_sha256": "45ba533a14741d6e0d9c5b5f3d373b68c8ac8ecc0e46134aa5b6ed17d45395c7",
+      "transformed": false,
+      "final_sha256": "45ba533a14741d6e0d9c5b5f3d373b68c8ac8ecc0e46134aa5b6ed17d45395c7"
+    },
+    "src/kernels/glsl/tfix_vk_pool.comp": {
+      "tag": "TFix corrected",
+      "source": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/slang-cubecl/tfix-glue/backend-private-corrected-v1/overlay/src/kernels/glsl/tfix_vk_pool.comp",
+      "source_sha256": "6cd833286d8c73e7fc548576fdb80de9463543d0408eef5df230c83ef236403d",
+      "transformed": false,
+      "final_sha256": "6cd833286d8c73e7fc548576fdb80de9463543d0408eef5df230c83ef236403d"
+    },
+    "src/kernels/glsl/tfix_vk_prev.glsl": {
+      "tag": "TFix corrected",
+      "source": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/slang-cubecl/tfix-glue/backend-private-corrected-v1/overlay/src/kernels/glsl/tfix_vk_prev.glsl",
+      "source_sha256": "7fe8795a26927788abd0f942be7342aad21f96fec83aa5fd8228e7324f630d40",
+      "transformed": false,
+      "final_sha256": "7fe8795a26927788abd0f942be7342aad21f96fec83aa5fd8228e7324f630d40"
+    },
+    "src/kernels/glsl/tfix_vk_pyramid.comp": {
+      "tag": "TFix corrected",
+      "source": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/slang-cubecl/tfix-glue/backend-private-corrected-v1/overlay/src/kernels/glsl/tfix_vk_pyramid.comp",
+      "source_sha256": "a64198227246747edb39ab5472527546fa1b86eb89711099fecce8526d8f105e",
+      "transformed": false,
+      "final_sha256": "a64198227246747edb39ab5472527546fa1b86eb89711099fecce8526d8f105e"
+    },
+    "src/kernels/glsl/tfix_vk_round_half.glsl": {
+      "tag": "TFix corrected",
+      "source": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/slang-cubecl/tfix-glue/backend-private-corrected-v1/overlay/src/kernels/glsl/tfix_vk_round_half.glsl",
+      "source_sha256": "933a0dad322c21f61c4fe6974960042ea6fe9a8777c155845ebcd7fd95a03efa",
+      "transformed": false,
+      "final_sha256": "933a0dad322c21f61c4fe6974960042ea6fe9a8777c155845ebcd7fd95a03efa"
+    },
+    "src/app/play/player_engines.cpp": {
+      "tag": "TFix diagnostic app opt-in exact, no injected-failure hook",
+      "source": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/slang-cubecl/tfix-glue/backend-private-reviewed/diagnostic-src/player_engines.cpp",
+      "source_sha256": "51539aeceb233818d67d1603eafbfd7ce42e5e12dda91a8827d7a0e9b41ea7b0",
+      "transformed": false,
+      "final_sha256": "51539aeceb233818d67d1603eafbfd7ce42e5e12dda91a8827d7a0e9b41ea7b0"
+    },
+    "src/gpu/vulkan/backend/rife_fused_engine.h": {
+      "tag": "RIFE dual exact",
+      "source": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/rife-fused-diagnostic/wide-private/dual-engine-private/overlay/src/gpu/vulkan/backend/rife_fused_engine.h",
+      "source_sha256": "1d144ee0cd88b30f1930caaedad2cdf971d97b0501c8880af89eeffc9fb202b1",
+      "transformed": false,
+      "final_sha256": "1d144ee0cd88b30f1930caaedad2cdf971d97b0501c8880af89eeffc9fb202b1"
+    },
+    "src/gpu/vulkan/backend/rife_fused_engine.cpp": {
+      "tag": "RIFE dual exact",
+      "source": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/rife-fused-diagnostic/wide-private/dual-engine-private/overlay/src/gpu/vulkan/backend/rife_fused_engine.cpp",
+      "source_sha256": "85c8a79f9f4ae77c1dd2bc67c2f5cb367a41d54771cb57dffc8abf43a278ff99",
+      "transformed": false,
+      "final_sha256": "85c8a79f9f4ae77c1dd2bc67c2f5cb367a41d54771cb57dffc8abf43a278ff99"
+    },
+    "src/gpu/vulkan/backend/vulkan_rife_fused.cpp": {
+      "tag": "RIFE dual exact",
+      "source": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/rife-fused-diagnostic/wide-private/dual-engine-private/overlay/src/gpu/vulkan/backend/vulkan_rife_fused.cpp",
+      "source_sha256": "583cef82d658df3b8f0d7b7951cecf4f9a230f3591d862d0aa7a651169b17a78",
+      "transformed": false,
+      "final_sha256": "583cef82d658df3b8f0d7b7951cecf4f9a230f3591d862d0aa7a651169b17a78"
+    },
+    "src/gpu/vulkan/backend/entry.cpp": {
+      "tag": "RIFE dual exact",
+      "source": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/rife-fused-diagnostic/wide-private/dual-engine-private/overlay/src/gpu/vulkan/backend/entry.cpp",
+      "source_sha256": "200f40477dec7c5d28272809274bdc7e4ad7b5cc57de03e97a901456958cfdf5",
+      "transformed": false,
+      "final_sha256": "200f40477dec7c5d28272809274bdc7e4ad7b5cc57de03e97a901456958cfdf5"
+    },
+    "src/kernels/glsl/rife_mixed_private/cast.comp": {
+      "tag": "RIFE dual GLSL exact",
+      "source": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/rife-dual-engine-private-v1/compile/glsl/cast.comp",
+      "source_sha256": "6603b80f0a409f19c2843a21d2461c0f88015e17a3666867306dcd27793dbd39",
+      "transformed": false,
+      "final_sha256": "6603b80f0a409f19c2843a21d2461c0f88015e17a3666867306dcd27793dbd39"
+    },
+    "src/kernels/glsl/rife_mixed_private/entry.comp": {
+      "tag": "RIFE dual GLSL exact",
+      "source": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/rife-dual-engine-private-v1/compile/glsl/entry.comp",
+      "source_sha256": "da348e8c0205becdf566940520dc28611f87e22a10def437693ac6d9b0cdc338",
+      "transformed": false,
+      "final_sha256": "da348e8c0205becdf566940520dc28611f87e22a10def437693ac6d9b0cdc338"
+    },
+    "src/kernels/glsl/rife_mixed_private/early.comp": {
+      "tag": "RIFE dual GLSL exact",
+      "source": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/rife-dual-engine-private-v1/compile/glsl/early.comp",
+      "source_sha256": "e382b14d4d925033bf0b121e5821008cc63535c2a31cac86687c013fc01c4b7a",
+      "transformed": false,
+      "final_sha256": "e382b14d4d925033bf0b121e5821008cc63535c2a31cac86687c013fc01c4b7a"
+    },
+    "src/kernels/glsl/rife_mixed_private/late.comp": {
+      "tag": "RIFE dual GLSL exact",
+      "source": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/rife-dual-engine-private-v1/compile/glsl/late.comp",
+      "source_sha256": "70b66feeeeb4dc43585b9fd6ea224ea0631b667205d4567eefc0df6ac0c30905",
+      "transformed": false,
+      "final_sha256": "70b66feeeeb4dc43585b9fd6ea224ea0631b667205d4567eefc0df6ac0c30905"
+    },
+    "src/kernels/glsl/rife_mixed_private/rife_fused.glsl": {
+      "tag": "RIFE normalized grid common exact",
+      "source": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/rife-dual-engine-private-v1/compile/glsl/rife_fused.glsl",
+      "source_sha256": "8abae0f3e4c1f927ac138bea3900d2d196b3080d856d14fffb73e89029bc6b8b",
+      "transformed": false,
+      "final_sha256": "8abae0f3e4c1f927ac138bea3900d2d196b3080d856d14fffb73e89029bc6b8b"
+    },
+    "src/kernels/glsl/rife_mixed_private/late_b2.comp": {
+      "tag": "RIFE motion B2 GLSL exact",
+      "source": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/rife-motion-b2-engine-private-v1/compile/glsl/late.comp",
+      "source_sha256": "bec1842d19f7f4bf927036ea9e05966a00a199381e8083b2cc7159c453e1d096",
+      "transformed": false,
+      "final_sha256": "bec1842d19f7f4bf927036ea9e05966a00a199381e8083b2cc7159c453e1d096"
+    },
+    "src/kernels/glsl/rife_mixed_private/finish/finish.comp": {
+      "tag": "RIFE finish GLSL exact",
+      "source": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/rife-dual-engine-private-v1/compile/glsl/finish-inc/finish.comp",
+      "source_sha256": "eec4a0a82d9bcc5e01207c7281017c0a1c70d5b260c55099cceb2880cd596a68",
+      "transformed": false,
+      "final_sha256": "eec4a0a82d9bcc5e01207c7281017c0a1c70d5b260c55099cceb2880cd596a68"
+    },
+    "src/kernels/glsl/rife_mixed_private/finish/rife_fused.glsl": {
+      "tag": "RIFE finish half grid exact",
+      "source": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/rife-dual-engine-private-v1/compile/glsl/finish-inc/rife_fused.glsl",
+      "source_sha256": "ff77297afc885002beb543c7a5e7cd64c7939aaf56d20ebdd152977924788e1e",
+      "transformed": false,
+      "final_sha256": "ff77297afc885002beb543c7a5e7cd64c7939aaf56d20ebdd152977924788e1e"
+    },
+    "cmake/KirariSpirv.cmake": {
+      "tag": "CMake include extension for private GLSL subfolder",
+      "source": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/rc115-stack-only-candidate/cmake/KirariSpirv.cmake",
+      "source_sha256": "23b8ca12b0037dae5a7a02c49ccd330477f26b2e864e04f7876847db15681ece",
+      "transformed": true,
+      "final_sha256": "bae5bbade658b6f75fd2f75e5bce70e0aa5834954606b677ce11e4b040f9b4f6"
+    },
+    "src/gpu/vulkan/backend/mixed_spirv.h": {
+      "tag": "CMake generated-array wrapper (same six arrays)",
+      "source": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/rife-dual-engine-private-v1/compile/mixed_spirv.h",
+      "source_sha256": "29165b8a5ea484276ba741654b6ea5f8b9c7a58f987ce59cc8d31cf433c70435",
+      "transformed": true,
+      "final_sha256": "1639c9c6e1dfe6b94a25000356c307ed071752be033003f01117da5942508936"
+    }
+  },
+  "overridden_layers": [
+    {
+      "path": "src/app/play/chain_temporal.cpp",
+      "old": "TFix corrected",
+      "new": "TFix light/strong/full private levels"
+    },
+    {
+      "path": "src/gpu/vulkan/backend/tfix_fused_contract.h",
+      "old": "TFix corrected",
+      "new": "TFix light/strong/full private levels"
+    },
+    {
+      "path": "src/gpu/vulkan/backend/vulkan_tfix_fused.cpp",
+      "old": "TFix corrected",
+      "new": "TFix light/strong/full private levels"
+    },
+    {
+      "path": "src/gpu/vulkan/backend/tfix_fused_contract.h",
+      "old": "TFix light/strong/full private levels",
+      "new": "TFix private4 public namespace"
+    },
+    {
+      "path": "src/gpu/vulkan/backend/tfix_fused_engine.cpp",
+      "old": "TFix corrected",
+      "new": "TFix conf two-phase"
+    },
+    {
+      "path": "src/kernels/glsl/tfix_vk_conf.comp",
+      "old": "TFix corrected",
+      "new": "TFix conf two-phase"
+    },
+    {
+      "path": "src/gpu/vulkan/backend/CMakeLists.txt",
+      "old": "TFix corrected",
+      "new": "CMake TFix corrected plus RIFE private shader generation"
+    }
+  ],
+  "patch_sha256": {
+    "0001-tfix-private4-conf-rife-dual.patch": "f85132b28c30e5fdcc390983e059a3a07e0e61e09b2b909e8308a3a199aae2b0",
+    "0002-OPTIONAL-rife-dual-motion-reader.patch": "22ff347d1dbcd6b19894d592980af8c5e3986e0993ae7ed13ca815614115fe6c"
+  },
+  "patch_apply": "patch --dry-run + sparse application, zero fuzz, all changed files exact target SHA",
+  "optional_app": {
+    "path": "src/app/play/chain_rife.cpp",
+    "base_sha256": "f6c599eb012f9bfe2c0e4f5bde5385cddb710d85eb2815911a0acbcbc99bc526",
+    "prior_tu_sha256": "4ac9a7e22e94bbc323873a40617ed93dadb8cf79517c73b8657771f9a005d144",
+    "final_sha256": "de9a76978f494bf641ca0edb8cfbf7841f6ada50e323dd12e6a63b75ddf4c29d",
+    "sole_delta": "private app opt-in renamed, separate from module flag, never implicitly activated"
+  },
+  "combined_module_receipt_sha256": "25073ddfddb6a5163d36bd4177107c7fe14abac85cf7544857fad9782f9093bd",
+  "six_spirv_sha256_exact": {
+    "cast": "0663454d485e322a464765a5f042512de78785a777958180afe13cc7716fd48d",
+    "entry": "324cecc0bdddc7b59725c1bbdde6365c67651c3f89509c4df6e165a0b8d52977",
+    "early": "41c053331fd5b3f2ceb9534f50970d99b2e158c2f0172e2eb4da8ddda7cb6049",
+    "late": "7b24e14f1a4c89d8295f0039e9a91144d17cdb3128f46849ae3f11a94db7fa79",
+    "finish": "c4c217de70ff14b9d8aa61decf067b2cc3cc149dc9a8dd1f58c36b48e8edfc4d",
+    "late_b2": "49c12268253f49c6a49a34c38a81c8e97d7ea6057e5b8cec2cfc1ce1fe5b5902"
+  },
+  "conf_spirv_sha256_exact": "19e44a7017560d43b8c133aeac7d850d3b671c7c07646869b714fa19b9c8c453",
+  "cmake_mini_source_build": "PASS (6 glslc/spirv-val/dependency/embed, C++ compile/link static)",
+  "scratch_bytes": 969146,
+  "cap_bytes": 104857600,
+  "limitations": [
+    "not clean full application build; source-stock catalogue may differ from published RC11 blobs",
+    "optional motion app source not compiled or combined-public motion qualified",
+    "model FP32 preparation is external; no new model bytes or plans distributed",
+    "not promoted; full chain cadence remains red"
+  ]
+}

@@ -1,0 +1,26 @@
+{
+  "fresh": 496,
+  "first_submission_ms": 24778.222,
+  "first_visible_ms": 24795.009,
+  "confirmed_fresh_ids": 490,
+  "process_ms": 28367.083,
+  "imported": [],
+  "new_plans": {
+    "aji-v3-1a8ea7aa5b42a6821d10e04f0fb0d437e298dc2b03caafd91c40272947f633e2.engine": [
+      1934420,
+      "100e9cb752abec92c0f508aaf1f72a93af40959211fcce6539a8d68121a9283c"
+    ],
+    "aji-v3-075dbfc663df22ecc33cf1d7df6006bc2ddfe9a35a4d5560ce2b0171d0f29732.engine": [
+      3253996,
+      "2d990e380ea12028f942b842c16dc6cd7580afee26f1900bfe589c4d25bc4c28"
+    ],
+    "aji-v3-9b4099a8b6d1b3c1b4f5f9a506c395051347a65a0a0ed4a21b26ce38800edd29.engine": [
+      6323116,
+      "5c0d2e985d96a685e4662cf53269a4f00ebb98a22b5cb897dc5467d1cfe27b5a"
+    ],
+    "aji-v3-2eba464c37d96235b96860d4e6bbdebfa7309dabe06ec0172a28ad85a42aebfe.engine": [
+      110180,
+      "aec89a261c3a39574949e839d53e79e5608cfa91431c5d0116db0275dd0c0b97"
+    ]
+  }
+}

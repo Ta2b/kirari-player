@@ -1,0 +1,50 @@
+--- a/src/app/play/chain_rife.cpp
++++ b/src/app/play/chain_rife.cpp
+@@ -1,6 +1,8 @@
+ // RIFE dans la chaîne : le modèle au cran de précision, le fusionné, la variante mouvement et ses passes à
+ // l'essai (paires calmes, demi-taille), sinon RIFE image. Sorti de chain_setup.cpp (C08-14).
+ #include <cstdint>
++#include <cstdlib>
++#include <string_view>
+ #include <filesystem>
+ #include <format>
+ #include <memory>
+@@ -90,6 +92,7 @@
+   std::filesystem::path models_dir;
+   std::filesystem::path rife_model;  // le RIFE de la chaîne : appelé seulement quand c.rife_model en a un
+   bool fused_wanted = false;
++  bool private_b2_motion = false;
+   std::optional<Refusal> stopped;
+ 
+   // RIFE fusionné (kernels/spec/rife_fused.h) à la place du moteur entier, à la géométrie g.
+@@ -147,6 +150,15 @@
+ 
+ std::expected<bool, StageFailure> RifeLoad::motion_variant() {
+   const auto log = log_channel("app");
++  if (private_b2_motion) {
++    const Fused tried = try_fused(c.geometry, true, c.rife_motion);
++    if (tried == Fused::Closed) return false;
++    if (tried == Fused::Stopped) return stage_refused(std::move(*stopped), ChainStage::Motion);
++    if (tried == Fused::Loaded) return true;
++    // Le prototype ne rend pas soudain qualifié le graphe entier mouvement Vulkan.
++    log->warn("RIFE motion B2 privé refusé : repli image entière, pas de motion entière Vulkan");
++    return true;
++  }
+   auto derived = motion_model(rife_model, models_dir);
+   if (!derived) {
+     if (!engine_may_retry(derived.error()))
+@@ -218,7 +230,13 @@
+   fused_wanted = fused_declined.empty();
+   if (use_rife && settings.rife_fused && !fused_wanted)
+     log->info("RIFE fusionné non utilisé : {}", fused_declined);
+-  const bool image_only = rife_image_required(p.options.rife_image, c.backend->capabilities().name);
++  const char* opt = std::getenv("KIRARI_AB_RIFE_VK_GRID_DUAL_MOTION_PRIVATE");  // env: banc privé
++  private_b2_motion = use_rife && !p.options.rife_image && opt != nullptr && std::string_view(opt) == "1" &&
++      c.backend->capabilities().name == "vulkan" && fused_wanted && !settings.cubic_warp &&
++      c.geometry.padded_width == 1920 && c.geometry.padded_height == 1088 &&
++      core::to_utf8(rife_model.filename()) == "rife_v4.25.onnx";
++  if (private_b2_motion) log->info("RIFE motion B2 privé demandé (lecteur opt-in, forme exacte)");
++  const bool image_only = rife_image_required(p.options.rife_image, c.backend->capabilities().name) && !private_b2_motion;
+   if (use_rife && image_only && !p.options.rife_image)
+     log->info("RIFE Vulkan : image du réseau entier (voie mouvement non qualifiée)");
+   if (use_rife && !image_only) {

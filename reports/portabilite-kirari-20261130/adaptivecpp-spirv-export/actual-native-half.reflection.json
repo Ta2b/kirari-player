@@ -1,0 +1,88 @@
+{
+  "scope": "CPU extraction of actual SPIR-V reflection; no SYCL closure map or launch authorization",
+  "file": "build/chantier-nvidia/portable-syclomatic-pool-20261130/adaptive-vulkan-ce-v1/appdb-native-half/apps/pool-acpp-vulkan-native-half-15508051318633732171/jit-cache/13268434304942083444.17325223163929397244.jit",
+  "sha256": "b849afa9fbb0ae29dfa000dd47cec2b7bc444b5cb9c8873dc4f8c028e9516fdd",
+  "bytes": 5028,
+  "spirv_version": "1.5",
+  "generator": 1376256,
+  "id_bound": 209,
+  "capabilities": [
+    "Shader",
+    "Float16",
+    "Int64",
+    "Int16",
+    "PhysicalStorageBufferAddresses"
+  ],
+  "extensions": [
+    "SPV_KHR_physical_storage_buffer",
+    "SPV_KHR_non_semantic_info"
+  ],
+  "memory_model": [
+    "PhysicalStorageBuffer64",
+    "GLSL450"
+  ],
+  "reflection_import": "NonSemantic.ClspvReflection.5",
+  "workgroup_spec_ids": null,
+  "subgroup_max_size_spec_id": null,
+  "all_spec_ids": [],
+  "execution_modes": [
+    [
+      "OpExecutionMode",
+      "%14",
+      "LocalSize",
+      "16",
+      "16",
+      "1"
+    ]
+  ],
+  "kernels": [
+    {
+      "entry": "_Z18__acpp_sscp_kernelIN7hipsycl4glue15__sscp_dispatch20ndrange_parallel_forIZ11launch_poolPKNS0_4sycl6detail9half_impl4halfEPS7_iiPN4dpct13queue_adapterEE3$_0Li3EEEEvRKT_",
+      "entry_id": "%14",
+      "declared_args": 4,
+      "args": [
+        {
+          "ordinal": 0,
+          "storage": "push",
+          "offset": 0,
+          "size": 8,
+          "pointer": true,
+          "name": ""
+        },
+        {
+          "ordinal": 1,
+          "storage": "push",
+          "offset": 8,
+          "size": 8,
+          "pointer": true,
+          "name": ""
+        },
+        {
+          "ordinal": 2,
+          "storage": "push",
+          "offset": 16,
+          "size": 4,
+          "pointer": false,
+          "name": ""
+        },
+        {
+          "ordinal": 3,
+          "storage": "push",
+          "offset": 20,
+          "size": 4,
+          "pointer": false,
+          "name": ""
+        }
+      ],
+      "required_local_size": [
+        16,
+        16,
+        1
+      ],
+      "push_bytes": 24,
+      "ubos": []
+    }
+  ],
+  "ignored_local_memory_records": [],
+  "spirv_val_vulkan12": true
+}

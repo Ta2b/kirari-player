@@ -1,0 +1,16 @@
+{
+  "status": "stopped-before-playback",
+  "exit": 1,
+  "reason": "OFF exceeded 90s, ON not started",
+  "quality_verdict": "none",
+  "shot_probe_disabled": true,
+  "public_libs_proof": "same shaderc fallback 1.3 and 16 renderer cache objects as public RC11",
+  "previous_seven_plan_sha256_unchanged": true,
+  "renderer_cache_bytes_before_after": [7231876, 7231876],
+  "pipeline_cache_bytes_before_after": [2655468, 2655468],
+  "driver_glcache_bin_bytes_before_after": [35764335, 41252778],
+  "off_log_sha256": "ef359b611c4b3582bb77362926138061ff2f2c137014c3c87225fa8e126c04d7",
+  "contract_sha256": "8de8bde4c6b4fc7e1aa822bdcb5f0476d31c3c714d48733599d3ec3d4b1cd94d",
+  "identity_sha256": "b3b491e69f9a7d473a672cd48b380ea94ff034e8a504aecfe9984e7c246ac312",
+  "cpu_attribution": "shader-cache-audit-v2/run.log; public SPAN 2/2 and RIFE 9/9 shader FNV differ, net::check_artifact rejects shader hash; automatic build before prêt message. No evidence against TFix OFF; no reroll."
+}

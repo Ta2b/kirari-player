@@ -1,0 +1,415 @@
+--- a/src/app/play/chain_setup.cpp
++++ b/src/app/play/chain_setup.cpp
+@@ -449,15 +449,6 @@
+   return true;
+ }
+ 
+-// Le SPAN natif (docs/span-native16.md), par défaut sur un moteur qui a ses noyaux, aux SPAN d'AnimeJaNai. Il
+-// ne quantifie rien : une source HDR ne l'exclut pas.
+-bool native_span(const Player& p, const gpu::BackendCaps& caps, const ModelChoice& model) {
+-  const bool native = p.options.span_native && caps.span_fp16_cutlass && span_fp8_cutlass_model(model.path);
+-  if (p.options.span_native && !native && caps.name == "tensorrt")
+-    log_channel("app")->info("SPAN natif : pas sur ce moteur, cette carte ou ce modèle, TensorRT FP16");
+-  return native;
+-}
+-
+ // La variante de SPAN du cran (precision.h) quand tools/span/quantize_span.py ou derive_span_fp8.py en ont
+ // laissé une qui passe ses garde-fous (span_int8.h) : Performance prend le SPAN entier en noyaux CUTLASS
+ // FP8 (moteur qui l'annonce : RTX 40), puis le FP8 par Q/DQ (moteur qui l'accélère), puis l'INT8 ;
+@@ -484,18 +475,11 @@
+   // Un cran posé par un préréglage (Auto et les autres, auto_config.h) est strict : ni FP8 par Q/DQ, ni
+   // reçu v1 du FP8 CUTLASS (étape 3.6).
+   const bool strict = settings.preset != Preset::Custom;
+-  const bool aligned = even_dimensions(c.work.width, c.work.height);
+-  const bool cutlass = aligned && caps.span_fp8_cutlass && !hdr_source(p.video);
++  const SpanVariantCaps span_caps = span_loading_caps(p, caps, *c.model, c.work, direct_package);
++  const bool cutlass = span_caps.cutlass;
+   // Au banc, mesurer le paquet explicitement demandé, jamais construire une variante de ce paquet.
+   const std::vector<SpanVariantKind> wanted =
+-      direct_package
+-          ? std::vector<SpanVariantKind>{}
+-          : span_variant_order(tier,
+-                               SpanVariantCaps{.cutlass = cutlass,
+-                                               .native16 = aligned && native_span(p, caps, *c.model),
+-                                               .fp8 = caps.fp8,
+-                                               .int8 = caps.int8},
+-                               strict);
++      direct_package ? std::vector<SpanVariantKind>{} : span_variant_order(tier, span_caps, strict);
+   if (tier == PrecisionTier::Performance && !caps.fp8)
+     log->info("SPAN Performance (FP8) : ce moteur ne le calcule pas, variante INT8 ou FP16");
+   const auto prepare_span = [&] {
+@@ -517,7 +501,7 @@
+   const bool bench = p.options.bench_out.has_value();
+   if (tier == PrecisionTier::Performance && !strict && cutlass) {
+     auto ready = prepare_manual_fp8(p, init, c, settings, fp8_context);
+-    if (!ready || !*ready) return ready;
++    if (!ready.value_or(false)) return ready;
+   }
+   InnerFallbacks inner(p.stages, c.stage_notes, c.fallback_fresh);  // B08-02
+   for (const SpanVariantKind kind : wanted) {
+--- a/src/app/play/export_run.cpp
++++ b/src/app/play/export_run.cpp
+@@ -214,6 +214,25 @@
+                           .video_fps = static_cast<double>(rate.num) / static_cast<double>(rate.den)};
+ }
+ 
++// Sous TensorRT avec NVENC à la taille de la chaîne, l'étage gpu écrit les images de l'encodeur
++// lui-même (export_sink.h) ; sinon le ring, rendu par libplacebo (placebo_export.h).
++std::shared_ptr<ExportSink> try_export_sink(exporter::ExportWriter& writer, bool yuv_targets, ExportSize size,
++                                            ExportSize chain_size, const ExportDepth& depth,
++                                            const ExportGraded& graded) {
++  const auto log = log_channel("app");
++  if (const auto blocker = sink_blocker(yuv_targets, writer.cuda_frames() != nullptr, writer.layout(),
++                                        writer.color().matrix, size, chain_size, graded.params.has_value())) {
++    if (yuv_targets) log->info("export : rendu par libplacebo, {}", *blocker);
++  } else if (auto made = ExportSink::open(sink_setup(pool_frames(writer.cuda_frames()), size, writer.layout(),
++                                                     writer.color(), depth.ring_slots))) {
++    log->info("export : images écrites en YUV dans celles de l'encodeur, sans ring ni libplacebo");
++    return std::move(*made);
++  } else {
++    log->warn("export : puits CUDA refusé ({}), rendu par libplacebo", made.error().detail);
++  }
++  return {};
++}
++
+ }  // namespace
+ 
+ // NOLINTNEXTLINE(readability-function-cognitive-complexity,readability-function-size)
+@@ -297,22 +316,8 @@
+                              .caller_frames = depth.buffers,
+                              .constant_rate = job.constant_rate});
+   if (!writer) return stopped(writer.error());
+-  // Sous TensorRT avec NVENC à la taille de la chaîne, l'étage gpu écrit les images de l'encodeur
+-  // lui-même (export_sink.h) ; sinon le ring, rendu par libplacebo (placebo_export.h).
+-  std::shared_ptr<ExportSink> sink;
+-  const bool yuv_targets = c.backend->capabilities().yuv_targets;
+-  if (const auto blocker =
+-          sink_blocker(yuv_targets, (*writer)->cuda_frames() != nullptr, (*writer)->layout(),
+-                       (*writer)->color().matrix, size, chain_size, graded.params.has_value())) {
+-    if (yuv_targets) log->info("export : rendu par libplacebo, {}", *blocker);
+-  } else if (auto made =
+-                 ExportSink::open(sink_setup(pool_frames((*writer)->cuda_frames()), size, (*writer)->layout(),
+-                                             (*writer)->color(), depth.ring_slots))) {
+-    sink = std::move(*made);
+-    log->info("export : images écrites en YUV dans celles de l'encodeur, sans ring ni libplacebo");
+-  } else {
+-    log->warn("export : puits CUDA refusé ({}), rendu par libplacebo", made.error().detail);
+-  }
++  auto sink =
++      try_export_sink(**writer, c.backend->capabilities().yuv_targets, size, chain_size, depth, graded);
+   if (!sink) {
+     auto opened = FrameExport::open(p.screen, frame_setup(**writer, size, depth, graded, rate));
+     if (!opened) return stopped(opened.error());
+--- a/src/app/play/options.cpp
++++ b/src/app/play/options.cpp
+@@ -293,6 +293,19 @@
+   return true;
+ }
+ 
++// Les contraintes qui portent sur l'ensemble des options, une fois les arguments lus.
++std::expected<PlayOptions, Refusal> validate_play_options(PlayOptions options) {
++  if (options.registration != Registration::None && !options.file.empty()) {
++    return refuse(RefusalCode::OptionUnknown, "--register and --unregister take no video file");
++  }
++  if ((options.span_fp8_native_blocks || (options.model && options.model->extension() == ".span8")) &&
++      !span_package_research(options))
++    return refuse(RefusalCode::OptionUnknown,
++                  "SPAN package research requires --debug --bench-out=FILE --span-fp8-native-blocks "
++                  "--model=FILE.span8");
++  return options;  // sans fichier : l'écran d'accueil (home_screen.h)
++}
++
+ }  // namespace
+ 
+ // NOLINTNEXTLINE(readability-function-cognitive-complexity,readability-function-size)
+@@ -435,15 +448,7 @@
+       if (!known) return refuse(RefusalCode::OptionUnknown, std::format("unknown option: {}", arg));
+     }
+   }
+-  if (options.registration != Registration::None && !options.file.empty()) {
+-    return refuse(RefusalCode::OptionUnknown, "--register and --unregister take no video file");
+-  }
+-  if ((options.span_fp8_native_blocks || (options.model && options.model->extension() == ".span8")) &&
+-      !span_package_research(options))
+-    return refuse(RefusalCode::OptionUnknown,
+-                  "SPAN package research requires --debug --bench-out=FILE --span-fp8-native-blocks "
+-                  "--model=FILE.span8");
+-  return options;  // sans fichier : l'écran d'accueil (home_screen.h)
++  return validate_play_options(std::move(options));
+ }
+ 
+ std::string_view relaunched_name(RelaunchedFor reason) {
+--- a/src/app/play/player.cpp
++++ b/src/app/play/player.cpp
+@@ -400,15 +400,15 @@
+     if (auto reread = load_settings(settings_path)) saved = std::move(*reread);
+   }
+   // Après l'assistant, qui choisit le mode des mises à jour (A18-03).
+-  if (!options.bench_out && !options.data_dir)
+-    update_check = start_update_check(settings_path, paths, playing, update_news);
++  const bool automatic_updates = !options.bench_out && !options.data_dir;
++  if (automatic_updates) update_check = start_update_check(settings_path, paths, playing, update_news);
+   // Un moteur d'une version précédente ne s'ouvrirait pas : il se met à jour d'abord (une relance au plus).
+   const std::filesystem::path relaunch_marker = paths.data / "engines-relaunched";
+   std::error_code marker_error;
+   const bool relaunched = std::filesystem::remove(relaunch_marker, marker_error);
+   bool engines_updated = false;
+-  auto updated = refresh_chosen_engines(**screen, **ui, catalog, *engines, engines_path,
+-                                        !options.bench_out && !options.data_dir, engines_updated);
++  auto updated = refresh_chosen_engines(**screen, **ui, catalog, *engines, engines_path, automatic_updates,
++                                        engines_updated);
+   // Le moteur vérifié ici : un autre choisi ensuite à l'accueil se vérifie à son ouverture.
+   const std::optional<core::EngineId> checked_engine =
+       engines->preferred[static_cast<std::size_t>(core::Usage::Upscale)];
+--- a/src/app/play/player_engines.cpp
++++ b/src/app/play/player_engines.cpp
+@@ -306,6 +306,31 @@
+   }
+ }
+ 
++SpanVariantCaps span_loading_caps(const Player& p, const gpu::BackendCaps& caps, const ModelChoice& model,
++                                  WorkSize work, bool direct_package) {
++  const bool aligned = even_dimensions(work.width, work.height);
++  const bool cutlass = aligned && caps.span_fp8_cutlass && !hdr_source(p.video);
++  // Le SPAN natif ne quantifie rien : une source HDR ne l'exclut pas. Un paquet de banc ne demande
++  // aucune autre variante du modèle.
++  bool native = false;
++  if (!direct_package && aligned) {
++    native = p.options.span_native && caps.span_fp16_cutlass && span_fp8_cutlass_model(model.path);
++    if (p.options.span_native && !native && caps.name == "tensorrt")
++      log_channel("app")->info("SPAN natif : pas sur ce moteur, cette carte ou ce modèle, TensorRT FP16");
++  }
++  return {.cutlass = cutlass, .native16 = native, .fp8 = caps.fp8, .int8 = caps.int8};
++}
++
++namespace {
++
++std::expected<std::optional<bool>, Refusal> stop_span_opening(PrepareNote& note) {
++  stop_and_wait(note);
++  if (auto lost = span_device_loss(note)) return std::unexpected(std::move(*lost));
++  return std::nullopt;
++}
++
++}  // namespace
++
+ std::expected<std::optional<bool>, Refusal> prepare_span_fp8(Player& p, const gpu::BackendInit& init,
+                                                              const std::filesystem::path& model,
+                                                              const std::filesystem::path& models_dir,
+@@ -341,24 +366,15 @@
+     }
+     SDL_Event event;
+     while (SDL_PollEvent(&event)) {
+-      if (keep_drop(event, p.dropped_video, p.options.file)) {
+-        if (auto lost = stopped_device()) return std::unexpected(std::move(*lost));
+-        return std::nullopt;
+-      }
++      if (keep_drop(event, p.dropped_video, p.options.file)) return stop_span_opening(note);
+       if (p.ui.handle(event, host_now_us(), actions)) continue;
+       if (auto input = input_of(event, keys)) actions.push_back(*input);
+     }
+     take_loading_inputs(p.ui, actions, p.loading);
+-    if (p.loading.stops()) {
+-      if (auto lost = stopped_device()) return std::unexpected(std::move(*lost));
+-      return std::nullopt;
+-    }
++    if (p.loading.stops()) return stop_span_opening(note);
+     for (const Input& input : actions) {
+       const auto* command = std::get_if<Command>(&input);
+-      if (command != nullptr && std::holds_alternative<cmd::Quit>(*command)) {
+-        if (auto lost = stopped_device()) return std::unexpected(std::move(*lost));
+-        return std::nullopt;
+-      }
++      if (command != nullptr && std::holds_alternative<cmd::Quit>(*command)) return stop_span_opening(note);
+     }
+     actions.clear();
+     const auto [fraction, stage] = note.progress ? note.progress->get() : std::pair<float, std::string>{};
+--- a/src/app/play/player_engines.h
++++ b/src/app/play/player_engines.h
+@@ -29,6 +29,7 @@
+ #include "app/play/player.h"
+ #include "app/play/settings.h"
+ #include "app/play/span_auto.h"
++#include "app/play/span_int8.h"
+ #include "app/play/stage_fallback.h"
+ #include "app/play/ui.h"
+ #include "app/play/update_thread.h"
+@@ -189,6 +190,10 @@
+     Player& p, const gpu::BackendInit& init, gpu::Backend& backend, const std::filesystem::path& onnx,
+     const gpu::Shape& shape, EngineLabel label, gpu::Lane lane);
+ 
++// Les chemins SPAN réellement offerts par cette carte, cette source et ce modèle.
++SpanVariantCaps span_loading_caps(const Player& p, const gpu::BackendCaps& caps, const ModelChoice& model,
++                                  WorkSize work, bool direct_package);
++
+ // Le SPAN FP8 choisi dans la liste des modèles (cran Performance, réglage à la main) : sans paquet prêt pour
+ // cette carte, ces noyaux et cette taille de travail, le lecteur le prépare ici, sur l'écran de chargement,
+ // comme un moteur qui se construit (la première fois seulement ; une taille nouvelle : une validation d'une
+--- a/src/app/play/player_run.cpp
++++ b/src/app/play/player_run.cpp
+@@ -93,6 +93,18 @@
+ namespace kirari::app::play {
+ namespace {
+ 
++void poll_chain_inputs(Player& p, Chain& chain, const core::KeyMap& keys, std::vector<Input>& actions) {
++  SDL_Event event;
++  while (SDL_PollEvent(&event)) {
++    if (auto drop = dropped(event)) {  // vidéo, sous-titres ou refus (P3.85)
++      take_drop(chain, *drop, host_now_us());
++      continue;
++    }
++    if (p.ui.handle(event, host_now_us(), actions)) continue;  // saisie dans l'interface
++    if (auto input = input_of(event, keys)) actions.push_back(*input);
++  }
++}
++
+ // Seuils du vrai noir recalés au plus 5 fois par seconde pendant qu'on règle.
+ constexpr std::int64_t kBlackRefreshUs = 200'000;
+ // En pause, l'attente d'un événement SDL au plus (P4.7 : 33 ms, l'interface à 30 i/s ; une image réveille).
+@@ -601,15 +613,7 @@
+     // Remis à faux avant de vider la file (P2.24) : un message arrivé pendant ce tour repousse son réveil, au
+     // lieu de trouver pending vrai et de laisser l'attente suivante aller à son terme (jusqu'à 4 ms).
+     wake.pending.store(false, std::memory_order_release);
+-    SDL_Event event;
+-    while (SDL_PollEvent(&event)) {
+-      if (auto drop = dropped(event)) {  // vidéo, sous-titres ou refus (P3.85)
+-        take_drop(chain, *drop, host_now_us());
+-        continue;
+-      }
+-      if (p.ui.handle(event, host_now_us(), actions)) continue;  // saisie dans l'interface
+-      if (auto input = input_of(event, keys)) actions.push_back(*input);
+-    }
++    poll_chain_inputs(p, chain, keys, actions);
+     // L'écran de la fenêtre peut changer (déplacement, mode d'affichage) : on relit sa cadence.
+     if (host_now_us() - display_polled_at >= kDisplayPollUs || out.vrr_changed()) {  // 6.10 : sans attendre
+       display_polled_at = host_now_us();
+--- a/src/prepare/builder.cpp
++++ b/src/prepare/builder.cpp
+@@ -270,6 +270,47 @@
+       import_check_(std::move(import_check)),
+       log_(make_logger()) {}
+ 
++namespace {
++
++// Vrai : un plan signé compatible a été copié et validé ; faux : la construction locale peut prendre la
++// suite. Un refus fatal ou en cache seul ne doit jamais provoquer une construction.
++std::expected<bool, Refusal> import_prebuilt(const TrtexecConfig& config, const EngineCheck& check,
++                                             const BuildPlan& plan, const gpu::ModelSpec& model,
++                                             const ModelSource& source, const fs::path& output,
++                                             gpu::Progress& progress, spdlog::logger& log) {
++  // La vérification historique de construction locale ne suffit pas à valider un plan importé.
++  // En particulier, les sous-moteurs fusionnés ne doivent pas publier un plan de forme inconnue.
++  if (!check || !config.prebuilt_plans || plan.prebuilt_file.empty()) return false;
++  for (const auto& prebuilt : *config.prebuilt_plans) {
++    if (prebuilt.name != plan.prebuilt_file) continue;
++    auto imported = [&]() -> std::expected<void, Refusal> {
++      if (auto copied = copy_prebuilt_plan(prebuilt, output, progress.stop); !copied) return copied;
++      if (auto loaded = check(output); !loaded) return loaded;
++      auto after = read_model(model, config.input_name);
++      if (!after) return std::unexpected(after.error());
++      if (after->content_key != source.content_key)
++        return refuse(RefusalCode::ModelMismatch, "modèle modifié pendant l'import du plan");
++      return {};
++    }();
++    if (imported) {
++      log.info("{} {} : plan préconstruit {} validé", model.id, plan.label, prebuilt.name);
++      report(progress, 1.0F, "Done");
++      return true;
++    }
++    log.warn("{} {} : plan préconstruit refusé : {}", model.id, plan.label, imported.error().detail);
++    if (config.cache_only || imported.error().code == RefusalCode::Cancelled ||
++        imported.error().code == RefusalCode::DeviceLost)
++      return std::unexpected(std::move(imported.error()));
++    std::error_code error;
++    fs::remove(output, error);
++    if (error) return std::unexpected(io_refusal("retrait du plan préconstruit refusé", output, error));
++    break;  // le manifeste refuse les doublons ; le constructeur est le seul autre candidat
++  }
++  return false;
++}
++
++}  // namespace
++
+ std::expected<gpu::Artifact, Refusal> TrtexecBuilder::build(const gpu::ModelSpec& model,
+                                                             const gpu::ShapeSet& shapes,
+                                                             gpu::Progress& progress) const {
+@@ -299,37 +340,10 @@
+       entry,
+       [&](const fs::path& output) -> std::expected<void, Refusal> {
+         // Le cache local prime : ce producteur n'est appelé que si sa clé locale n'est pas réutilisable.
+-        // La vérification historique de construction locale ne suffit pas à valider un plan importé.
+-        // En particulier, les sous-moteurs fusionnés ne doivent pas publier un plan de forme inconnue.
+-        if (import_check_ && config_.prebuilt_plans && !plan->prebuilt_file.empty()) {
+-          for (const auto& prebuilt : *config_.prebuilt_plans) {
+-            if (prebuilt.name != plan->prebuilt_file) continue;
+-            auto imported = [&]() -> std::expected<void, Refusal> {
+-              if (auto copied = copy_prebuilt_plan(prebuilt, output, progress.stop); !copied) return copied;
+-              if (auto loaded = import_check_(output); !loaded) return loaded;
+-              auto after = read_model(model, config_.input_name);
+-              if (!after) return std::unexpected(after.error());
+-              if (after->content_key != source->content_key)
+-                return refuse(RefusalCode::ModelMismatch, "modèle modifié pendant l'import du plan");
+-              return {};
+-            }();
+-            if (imported) {
+-              log_->info("{} {} : plan préconstruit {} validé", model.id, plan->label, prebuilt.name);
+-              report(progress, 1.0F, "Done");
+-              return {};
+-            }
+-            log_->warn("{} {} : plan préconstruit refusé : {}", model.id, plan->label,
+-                       imported.error().detail);
+-            if (config_.cache_only || imported.error().code == RefusalCode::Cancelled ||
+-                imported.error().code == RefusalCode::DeviceLost)
+-              return imported;
+-            std::error_code error;
+-            fs::remove(output, error);
+-            if (error)
+-              return std::unexpected(io_refusal("retrait du plan préconstruit refusé", output, error));
+-            break;  // le manifeste refuse les doublons ; le constructeur est le seul autre candidat
+-          }
+-        }
++        auto imported =
++            import_prebuilt(config_, import_check_, *plan, model, *source, output, progress, *log_);
++        if (!imported) return std::unexpected(std::move(imported.error()));
++        if (*imported) return {};
+         // La désérialisation d'un plan déjà présent n'a pas besoin du constructeur. En revanche une
+         // absence ou une empreinte de plan invalide ne doit jamais lancer un constructeur interdit.
+         if (config_.cache_only)
+@@ -581,6 +595,20 @@
+   return check_warm_plan(output, prewarm_layers, staged_layers, model, source, plan, log);
+ }
+ 
++// Après validation du moteur seulement : garder la nouvelle copie, ou préserver le cache historique.
++void finish_timing_cache(const fs::path& timing_cache, const fs::path& staged_cache, bool cached,
++                         bool cache_suspect, bool replace_cache, std::string_view model,
++                         const BuildPlan& plan, spdlog::logger& log) {
++  if (cached && !cache_suspect && replace_cache) clear_strike(timing_cache);
++  if (replace_cache) {
++    if (cache_suspect) set_aside_bad_cache(timing_cache, log);
++    keep_timing_cache(staged_cache, timing_cache, log);
++  } else {
++    log.info("{} {} : l'échec avec le timing cache venait d'ailleurs (aucune mention du cache) : cache gardé",
++             model, plan.label);
++  }
++}
++
+ }  // namespace
+ 
+ std::expected<void, Refusal> TrtexecBuilder::run(const BuildPlan& plan, const gpu::ModelSpec& model,
+@@ -674,15 +702,8 @@
+   if (check_) {
+     if (auto usable = check_(output); !usable) return usable;
+   }
+-  if (cached && !cache_suspect && replace_cache) clear_strike(timing_cache);
+-  if (replace_cache) {
+-    if (cache_suspect) set_aside_bad_cache(timing_cache, *log_);
+-    keep_timing_cache(staged_cache, timing_cache, *log_);
+-  } else {
+-    log_->info(
+-        "{} {} : l'échec avec le timing cache venait d'ailleurs (aucune mention du cache) : cache gardé",
+-        model.id, plan.label);
+-  }
++  finish_timing_cache(timing_cache, staged_cache, cached, cache_suspect, replace_cache, model.id, plan,
++                      *log_);
+   keep_layer_info(staged_layers, plan, model.id, *log_);
+   return {};
+ }

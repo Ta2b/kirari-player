@@ -1,0 +1,17 @@
+{
+  "shape": "real",
+  "kind": "dyadic",
+  "arm": "gate-stock",
+  "exitcode": 0,
+  "output_sha256": "8a9e33edc4d7644f405fa6b712a6b64351dc6e2dcf16b20887aa5ee716e44081",
+  "oracle_sha256": "8a9e33edc4d7644f405fa6b712a6b64351dc6e2dcf16b20887aa5ee716e44081",
+  "complete": true,
+  "cpu_diagnostic": {
+    "n": 33177600,
+    "max_abs": 0.0,
+    "rms": 0.0,
+    "different_codes": 0
+  },
+  "split_sha256": "8a9e33edc4d7644f405fa6b712a6b64351dc6e2dcf16b20887aa5ee716e44081",
+  "split_exact": true
+}

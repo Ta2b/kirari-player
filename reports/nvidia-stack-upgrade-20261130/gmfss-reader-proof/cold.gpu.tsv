@@ -1,0 +1,12 @@
+etape	mesures	total_ms	mediane_ms	p95_ms
+GMFSS fusion native 1920×1152	61	1249.804	20.528	22.887
+GMFSS paire native 1920×1152	4	109.266	27.414	28.843
+GMFSS paire native, A reprise sans copie 1920×1152	57	1391.972	24.274	26.969
+entrée de GMFSS	62	6.936	0.091	0.352
+ingestion	88	17.772	0.090	0.514
+mesures de la paire	86	3.304	0.034	0.063
+recadrage de RIFE	61	2.103	0.035	0.037
+splatting de GMFSS	61	95.999	1.518	1.851
+écriture du ring	147	7.169	0.046	0.084
+rôle interpolation	122	2751.275	22.630	26.568
+rôle mesure	88	2.186	0.019	0.030

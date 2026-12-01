@@ -1,0 +1,18 @@
+{
+  "shape": [
+    540,
+    960,
+    16
+  ],
+  "weights": "OHWI / packed [KY][KX][CI][CO]",
+  "periodic": true,
+  "gate": "exact FP16 codes; non-dyadic and saturation not exercised",
+  "sha256": {
+    "packed.f16": "7782bdfe0819756c5ec89bd98ee28e62668ca40dcd8b60a4cf1a3619e0694644",
+    "rife.ref.f16": "ae50d70154c03f415b35f6005b9e695a563d494b6820527962ca7617b71f0017",
+    "span.ref.f16": "a083b0075e0e8e2450a2be748cf56edb098afba40e77e3e145ed208069a6477f",
+    "bias.f32": "2ff5c9f5b4d1c78828a0c556c67362b9cd731967f2f1180d8975ca223eaf8b87",
+    "weights.f16": "176f4895e231b8651a342cc92dbb8e8d96ea0389279e4b5f6f25b4655abd5160",
+    "x.f16": "5e51170d06839e95fa0c57158df9a4960314d280c83ca5572240e0a0abadb28d"
+  }
+}

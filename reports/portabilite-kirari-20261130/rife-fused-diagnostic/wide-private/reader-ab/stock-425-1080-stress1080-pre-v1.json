@@ -1,0 +1,20 @@
+{
+  "case": "425-1080",
+  "fixture": "stress1080",
+  "cache_before": {
+    "autotune.tsv": {
+      "sha256": "fd981926a6d1c39056cc7a8b0543e7272e003cc0317a65901eec0b90eb99a70c",
+      "bytes": 7720,
+      "inode": 5631490,
+      "mtime_ns": 1796021453896563262
+    },
+    "rife_v4.25-2f211e4460a13e57.ajpvk": {
+      "sha256": "afbb1d3eacac909a509c7042fd1fb3f718a273fba8ff0b7d6e56ad8f9d45af02",
+      "bytes": 22761492,
+      "inode": 5631489,
+      "mtime_ns": 1796021455852594935
+    }
+  },
+  "prepare_sha256": "8c59f6586117accfbca5ba7d6aeaefdf0b26ffffa64e6976e654420a210a92e2",
+  "gpu_accessed": false
+}

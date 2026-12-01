@@ -1,0 +1,5 @@
+7fb5b8200000-7fb5b821c000 r--p 00000000 00:23 5578108                    /home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/tfix-window-n2-20261130/candidate/relink/A/stage/kirari_backend_tensorrt.so
+7fb5b821c000-7fb5b8708000 r-xp 0001c000 00:23 5578108                    /home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/tfix-window-n2-20261130/candidate/relink/A/stage/kirari_backend_tensorrt.so
+7fb5b8708000-7fb5bbe23000 r--p 00508000 00:23 5578108                    /home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/tfix-window-n2-20261130/candidate/relink/A/stage/kirari_backend_tensorrt.so
+7fb5bbe23000-7fb5bbe2d000 r--p 03c23000 00:23 5578108                    /home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/tfix-window-n2-20261130/candidate/relink/A/stage/kirari_backend_tensorrt.so
+7fb5bbe2d000-7fb5bbe2f000 rw-p 03c2d000 00:23 5578108                    /home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/tfix-window-n2-20261130/candidate/relink/A/stage/kirari_backend_tensorrt.so

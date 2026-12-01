@@ -1,0 +1,5 @@
+device	NVIDIA GeForce RTX 4070 Ti
+launches	28
+resident_bytes	413113024
+staging_bytes	64748224
+PASS 28 dispatchs, double replay bit-exact, no timing

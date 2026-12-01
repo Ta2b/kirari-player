@@ -1,0 +1,19 @@
+{
+  "scope": "real C1 C64 FP16/HWC, same historical SPIR-V, all codes exact prior/post; no GPU timestamps",
+  "phase": "quality",
+  "all_pass": true,
+  "runner_receipt_sha256": "832fa394cc770ef5a01e576d7cf30695fd69353a68cd753a469979de260dab4b",
+  "arms": [
+    {
+      "arm": "direct",
+      "quality_passed": true,
+      "log_sha256": "b0c7397298034d132406dfbf1cd1fe34514a9a663100ce9d967d3aa0fc456637"
+    },
+    {
+      "arm": "iree",
+      "quality_passed": true,
+      "log_sha256": "2a4b8b60dfa773adcebccefc10cba56f8689a6ea2df1f69b66450af227b9c6cc"
+    }
+  ],
+  "service_scope": "direct reusable command buffer submit+wait; IREE sync VM invocation with own output allocation; warmed resident inputs/weights; no transfers timed"
+}

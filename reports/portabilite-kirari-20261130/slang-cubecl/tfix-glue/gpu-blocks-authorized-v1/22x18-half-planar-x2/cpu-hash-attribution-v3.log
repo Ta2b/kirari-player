@@ -1,0 +1,26 @@
+ratios only 73 different mismatch counts max 77 233 candidates 0 hash matches []
+with exact ratio FMA max 77 tested233 0 matches []
+no-residual bad 2861 sha 17efad7b039a71967f437561a193c639795d287dc7030f9bbbea2c92ae8407d9 matches False
+round-first bad 933 sha b768a598d05e896d7edbd6cf69ebc36bb5c52315166f33bafb62d754995fd3e8 matches False
+double-residual bad 1573 sha 076b23a5d9f321a6bff76d20d487841deeb85509f3cd545ff2d3a35e54eabd4b matches False
+half-residual bad 1958 sha 8dccf0d7897f8bc17f3fa6ec90602b1f095cd55663ef0ab6a0db2d4602344fbc matches False
+round-first-plus-residual bad 1041 sha a778a61a064ce7392fe9fa729cb3445737898b16c92cd029ddb88ebf5980c9fd matches False
+residual-after-second bad 0 sha 97518bee1e37989a85b3bd97f5c3f77ec00d6a72390d478e64e59c649e714945 matches False
+warp 1 bad 0 sha 97518bee1e37989a85b3bd97f5c3f77ec00d6a72390d478e64e59c649e714945 matches False
+warp 2 bad 0 sha 97518bee1e37989a85b3bd97f5c3f77ec00d6a72390d478e64e59c649e714945 matches False
+warp 3 bad 0 sha 97518bee1e37989a85b3bd97f5c3f77ec00d6a72390d478e64e59c649e714945 matches False
+warp 4 bad 0 sha 97518bee1e37989a85b3bd97f5c3f77ec00d6a72390d478e64e59c649e714945 matches False
+warp 5 bad 0 sha 97518bee1e37989a85b3bd97f5c3f77ec00d6a72390d478e64e59c649e714945 matches False
+warp 6 bad 0 sha 97518bee1e37989a85b3bd97f5c3f77ec00d6a72390d478e64e59c649e714945 matches False
+warp 7 bad 0 sha 97518bee1e37989a85b3bd97f5c3f77ec00d6a72390d478e64e59c649e714945 matches False
+warp 8 bad 0 sha 97518bee1e37989a85b3bd97f5c3f77ec00d6a72390d478e64e59c649e714945 matches False
+warp 9 bad 0 sha 97518bee1e37989a85b3bd97f5c3f77ec00d6a72390d478e64e59c649e714945 matches False
+warp 10 bad 0 sha 97518bee1e37989a85b3bd97f5c3f77ec00d6a72390d478e64e59c649e714945 matches False
+warp 11 bad 0 sha 97518bee1e37989a85b3bd97f5c3f77ec00d6a72390d478e64e59c649e714945 matches False
+warp 12 bad 0 sha 97518bee1e37989a85b3bd97f5c3f77ec00d6a72390d478e64e59c649e714945 matches False
+warp 13 bad 0 sha 97518bee1e37989a85b3bd97f5c3f77ec00d6a72390d478e64e59c649e714945 matches False
+warp 14 bad 0 sha 97518bee1e37989a85b3bd97f5c3f77ec00d6a72390d478e64e59c649e714945 matches False
+warp 15 bad 0 sha 97518bee1e37989a85b3bd97f5c3f77ec00d6a72390d478e64e59c649e714945 matches False
+warp separable bad 0 sha 97518bee1e37989a85b3bd97f5c3f77ec00d6a72390d478e64e59c649e714945 matches False
+warp reversed bad 0 sha 97518bee1e37989a85b3bd97f5c3f77ec00d6a72390d478e64e59c649e714945 matches False
+scalar shader physical addressing 97518bee1e37989a85b3bd97f5c3f77ec00d6a72390d478e64e59c649e714945 bad oracle 0 matches GPU False

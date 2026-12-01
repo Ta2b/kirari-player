@@ -1,0 +1,23 @@
+{
+  "artifact_hashes": {
+    "tfix_first.spv": "892a3e9c226f1d3f2fab9c75abcf12bac02189a04e2e5247d40e0b1afaecc635",
+    "tfix_glue.spv": "956b762f736862168e0f940ae4dcb14793b37f5a252cca9aa938b0cb2b053c19",
+    "tfix_zone_seed.spv": "a3b75d1c3ce186738f216a8444a4c46e2ec70947bdd4b253ae276b536c98063d",
+    "blocks_probe": "1656e4dbbefdb47ce841abd41642ced8504dc62b6b37ebd49dbf2e1fdbcdc23f"
+  },
+  "fixture_sha256": {
+    "shape.u32": "0fb0b41b899e343079e8678b48574d86d85e207a6f8a02e81a36531b9577ee00",
+    "packs.f16": "45371d84bc9f06b41205472c8ee6d57b602af94d5e7bc175755e89e9a532fbff",
+    "zone.f16": "a050d0e973f3525b10eb10c27cad18bcd4681f966028855b30a7929213873a81",
+    "zone.ref.f16": "97518bee1e37989a85b3bd97f5c3f77ec00d6a72390d478e64e59c649e714945"
+  },
+  "prior": {
+    "case": "22x18-half-planar-x2",
+    "exitcode": 1,
+    "output_sha256": "994471e142f78c32a5bab1e34b1f151d74f213bef72a9f31972e87b609db3373",
+    "expected_sha256": "97518bee1e37989a85b3bd97f5c3f77ec00d6a72390d478e64e59c649e714945",
+    "exact": false
+  },
+  "gpu_expected_bad": "994471e142f78c32a5bab1e34b1f151d74f213bef72a9f31972e87b609db3373",
+  "scope": "attribution seulement, jamais r\u00e9admission du banc original"
+}

@@ -1,0 +1,10 @@
+{
+  "argv": [
+    "timeout",
+    "90",
+    "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/rife-wide-reader-ab-v1/stock-stage-probe",
+    "[.rife_stock_425_nia]"
+  ],
+  "binary_sha256": "b2527e119068f19e2408c597394e607cb2f0056a533e38a0fbaffae3b5ffcd8f",
+  "gpu_only_timeout_s": 90
+}

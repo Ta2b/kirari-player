@@ -1,0 +1,12 @@
+#version 450
+// Banc seulement : initialise les traits que l'encodeur portable rendra dans la vraie vue packed.
+layout(local_size_x=128) in;
+layout(std430,binding=0) readonly buffer Source { uint v[]; } src;
+layout(std430,binding=1) buffer Packed { uint v[]; } dst;
+layout(std430,binding=2) readonly buffer Shape { uint w,h,image,traits,p0,p1,p2,half_mode; } s;
+void main() {
+    uint i=gl_GlobalInvocationID.x;
+    if(i>=2u*s.w*s.h) return;
+    uint off=(s.half_mode==1u?12u:3u)*s.w*s.h;
+    dst.v[s.traits/2u+i]=src.v[off/2u+i];
+}

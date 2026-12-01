@@ -1,0 +1,21 @@
+[
+  "/tmp/kirari-rife-verdict-v3.9Xrwaa/build/src/app/kirari",
+  "play",
+  "/home/ta2b/Downloads/[MTBB] Shingeki no Kyojin S1 (BD 1080p)/[MTBB] Shingeki no Kyojin - 01v2 (BD 1080p) [0FE64CCD].mkv",
+  "--debug",
+  "--mute",
+  "--no-resume",
+  "--present=wayland",
+  "--window=1280x720",
+  "--start=220.0",
+  "--work-height=1080",
+  "--model=/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/lecteur-zml/src/app/models/onnx/2x_AnimeJaNai_HD_V3.1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx",
+  "--rife=2",
+  "--trt-cache-only",
+  "--gmfss-dir=/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/lecteur-zml/src/app/models/rife",
+  "--seconds=3",
+  "--sdr",
+  "--data-dir=/tmp/kirari-four-models-smoke-final-20261129/rife422/settings",
+  "--stats=/tmp/kirari-four-models-smoke-final-20261129/rife422/lecture.tsv",
+  "--bench-out=/tmp/kirari-four-models-smoke-final-20261129/rife422/lecture.toml"
+]

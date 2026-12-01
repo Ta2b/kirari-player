@@ -1,0 +1,8 @@
+{
+  "case": "425-1080",
+  "fixture": "stress1080",
+  "phase": "cold",
+  "status": "stopped",
+  "reason": "Command '['/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/portable-combined-qualification-v1/wide-stage-probe', '[.rife_wide_425_stress]']' died with <Signals.SIGTERM: 15>.",
+  "capture_log_sha256": "7e7c3843dfdafc7408673193eb2c64d890a9b2adf17d0dd798687a2be89d3093"
+}

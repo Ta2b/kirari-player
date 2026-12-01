@@ -26,6 +26,7 @@ kirari_add_module(kernels
     ref/scene_camera.cpp
     ref/scene_fit.cpp
     ref/scene_flow.cpp
+    ref/scene_secondary.cpp
     ref/transfer.cpp
     ref/warp.cpp
     ref/warp_pan.cpp)

@@ -1,0 +1,1 @@
+g++ -std=c++23 -O2 -Wall -Wextra -Werror -I/dev/shm/kirari-tfix-vk-reviewed.l56hh3vb/spirv /home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/slang-cubecl/tfix-glue/backend-private-reviewed/embedded_check.cpp /dev/shm/kirari-tfix-vk-reviewed.l56hh3vb/libkirari_vk_compute.a -o /dev/shm/kirari-tfix-vk-reviewed.l56hh3vb/spirv_check

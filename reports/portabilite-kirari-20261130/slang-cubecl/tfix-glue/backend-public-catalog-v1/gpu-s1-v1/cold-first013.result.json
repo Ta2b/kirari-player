@@ -1,0 +1,43 @@
+{
+  "returncode": 0,
+  "outputs": {
+    "rgb": {
+      "sha256": "0fcd05c877fae11944a564f4e3f1af90c600881189921ad4b3174c2542fbcc58",
+      "count": 6220800,
+      "max_abs": 0.0012202560901641846,
+      "p99_abs": 0.00023728609085083008,
+      "rms": 5.970402933144588e-05,
+      "psnr_db": 84.479927160541,
+      "pass": true,
+      "rgb_psnr_db": [
+        84.19105627227285,
+        84.46888440858375,
+        84.80127978277082
+      ]
+    }
+  },
+  "artifacts": {
+    "vulkan/temporalfix_s1_v1.1_op18_fp16-fusion1-encoder-half-540x960-90deed0d4b672c91-encode-tfix-vk-private4-public-stock-fixed-7c57942a5120556a.ajpvk": {
+      "sha256": "a462227f8be55edf46b57beabdc996a700ac1070aa53c5aa44dd4de47adea864",
+      "bytes": 26857
+    },
+    "vulkan/temporalfix_s1_v1.1_op18_fp16-fusion1-window-half-540x960-90deed0d4b672c91-bloc0-tfix-vk-private4-public-stock-fixed-f168f64f302c6596.ajpvk": {
+      "sha256": "b3fb7e246cc9ce7952b8e8922ca111e36fdabf6a23e75e7c8a70e1f907799de6",
+      "bytes": 1565931
+    },
+    "vulkan/temporalfix_s1_v1.1_op18_fp16-fusion1-window-half-540x960-90deed0d4b672c91-bloc1-tfix-vk-private4-public-stock-fixed-343331bbb454eff0.ajpvk": {
+      "sha256": "33c415139e05b9f826509c2b1ac85f0195776b356389062d593d64ce219908d2",
+      "bytes": 216605
+    },
+    "vulkan/temporalfix_s1_v1.1_op18_fp16-fusion1-window-half-540x960-90deed0d4b672c91-bloc2-tfix-vk-private4-public-stock-fixed-2a2606eee3d92716.ajpvk": {
+      "sha256": "ca9fe7929bcd9ee78041bc5413e4ebc5658b6768ded3006e341e1ef35599322b",
+      "bytes": 138941
+    },
+    "vulkan/temporalfix_s1_v1.1_op18_fp16-fusion1-window-half-540x960-90deed0d4b672c91-conf-tfix-vk-private4-public-stock-fixed-8a549efc8bdd3ed2.ajpvk": {
+      "sha256": "a585d6f339fe8af437abb619e245704871f69bd82286a95f5bcccf2ec0d7e0fa",
+      "bytes": 70081
+    }
+  },
+  "constructed": true,
+  "scratch_bytes": 15787882
+}

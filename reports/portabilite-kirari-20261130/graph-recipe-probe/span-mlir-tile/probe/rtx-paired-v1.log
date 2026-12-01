@@ -1,0 +1,1 @@
+{"status":"pass","outputs":33177600,"different_bits":0,"nonfinite":0,"max_abs_error":0,"oracle_samples":512,"abba_cycles":3,"ordered_scalar":{"p50_ms":46.3285,"p95_ms":250.128,"values_ms":[250.128,61.994,43.5885,44.8471,44.6812,47.81]},"tiled":{"p50_ms":7.07134,"p95_ms":31.3988,"values_ms":[31.3988,27.0048,7.29267,5.624,6.85002,6.08301]}}

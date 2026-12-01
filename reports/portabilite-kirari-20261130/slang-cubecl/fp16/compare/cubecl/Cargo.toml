@@ -1,0 +1,30 @@
+[package]
+name = "kirari-portable-kernel-probe"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+cubecl = { package = "cubecl-core", version = "=0.11.4", default-features = false, features = ["std"], optional = true }
+cubecl-runtime = { version = "=0.11.4", default-features = false, features = ["std", "channel-mutex", "channel-mpsc", "channel-cell"], optional = true }
+cubecl-wgpu = { version = "=0.11.4", default-features = false, features = ["std", "spirv"], optional = true }
+# Déjà résolue dans le lockfile du runtime CubeCL, aucun nouveau téléchargement.
+half = { version = "=2.7.1", default-features = false }
+
+[features]
+default = ["cube"]
+cube = ["dep:cubecl"]
+runtime = ["cube", "dep:cubecl-runtime", "dep:cubecl-wgpu"]
+
+[[bin]]
+name = "cubecl_cmma_rife"
+path = "src/main.rs"
+required-features = ["runtime"]
+
+[profile.dev]
+debug = 0
+incremental = false
+[profile.release]
+debug = 0
+incremental = false
+strip = "debuginfo"

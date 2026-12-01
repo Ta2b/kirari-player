@@ -1,0 +1,500 @@
+{
+  "/metricnet/Concat_30_output_0": {
+    "absolute_eligible": false,
+    "eligible_vs_113": false,
+    "eligible_vs_115": false,
+    "min_channel_db": {
+      "current": 21.23287305576003,
+      "11.3": 23.938049933913423,
+      "11.5_old": 24.900833758954075
+    },
+    "max_abs": {
+      "current": 1.0,
+      "11.3": 1.0,
+      "11.5_old": 1.0
+    },
+    "p99_abs": {
+      "current": 0.0014136706292629392,
+      "11.3": 0.0010097702585335371,
+      "11.5_old": 0.001029516086928208
+    },
+    "bit_identical_vs_113": false,
+    "bit_identical_vs_115": false,
+    "current": {
+      "nonfinite": 0,
+      "psnr_db": 29.686192239912334,
+      "max_abs": 1.0,
+      "p99_abs": 0.0014136706292629392,
+      "peak": 1.0,
+      "channels": [
+        {
+          "psnr_db": 84.9691904223424,
+          "max_abs": 0.000244140625,
+          "p99_abs": 0.000244140625,
+          "peak": 1.0
+        },
+        {
+          "psnr_db": 85.45467768432513,
+          "max_abs": 0.000244140625,
+          "p99_abs": 0.000244140625,
+          "peak": 1.0
+        },
+        {
+          "psnr_db": 85.78315002293884,
+          "max_abs": 0.000244140625,
+          "p99_abs": 0.000244140625,
+          "peak": 1.0
+        },
+        {
+          "psnr_db": 84.97051135007914,
+          "max_abs": 0.000244140625,
+          "p99_abs": 0.000244140625,
+          "peak": 1.0
+        },
+        {
+          "psnr_db": 85.44642523349637,
+          "max_abs": 0.000244140625,
+          "p99_abs": 0.000244140625,
+          "peak": 1.0
+        },
+        {
+          "psnr_db": 85.77288558393009,
+          "max_abs": 0.000244140625,
+          "p99_abs": 0.000244140625,
+          "peak": 1.0
+        },
+        {
+          "psnr_db": 54.23579009362005,
+          "max_abs": 0.11755273770540953,
+          "p99_abs": 0.00658650349330856,
+          "peak": 1.0
+        },
+        {
+          "psnr_db": 53.684299346719854,
+          "max_abs": 0.2352566123008728,
+          "p99_abs": 0.006480063094131801,
+          "peak": 1.0
+        },
+        {
+          "psnr_db": 76.21251324766753,
+          "max_abs": 0.0007529277791036293,
+          "p99_abs": 0.00045668444065086156,
+          "peak": 1.0
+        },
+        {
+          "psnr_db": 75.69706849778088,
+          "max_abs": 0.0008399429043493001,
+          "p99_abs": 0.00046531398918887146,
+          "peak": 1.0
+        },
+        {
+          "psnr_db": 75.88794470509688,
+          "max_abs": 0.0006516119283332955,
+          "p99_abs": 0.00047062197994591836,
+          "peak": 1.0
+        },
+        {
+          "psnr_db": 76.2609335458174,
+          "max_abs": 0.0006807078568726865,
+          "p99_abs": 0.00041568017094959945,
+          "peak": 1.0
+        },
+        {
+          "psnr_db": 21.242272242637004,
+          "max_abs": 1.0,
+          "p99_abs": 0.0,
+          "peak": 1.0
+        },
+        {
+          "psnr_db": 21.23287305576003,
+          "max_abs": 1.0,
+          "p99_abs": 0.0,
+          "peak": 1.0
+        }
+      ],
+      "eligible": false,
+      "sha256_raw": "bce8adea1f937c94e5932eb627847bab98da5ee6312b5fffcbee56c066eab1cc",
+      "bit_identical_to_baseline": false
+    }
+  },
+  "/Div_1_output_0": {
+    "absolute_eligible": false,
+    "eligible_vs_113": false,
+    "eligible_vs_115": false,
+    "min_channel_db": {
+      "current": 22.59675222183486,
+      "11.3": 24.265336716721166,
+      "11.5_old": 23.775607713419447
+    },
+    "max_abs": {
+      "current": 0.36114259622991085,
+      "11.3": 0.3304082751274109,
+      "11.5_old": 0.32201054506003857
+    },
+    "p99_abs": {
+      "current": 0.19558018378920689,
+      "11.3": 0.1735751170443837,
+      "11.5_old": 0.1830946470025812
+    },
+    "bit_identical_vs_113": false,
+    "bit_identical_vs_115": false,
+    "current": {
+      "nonfinite": 0,
+      "psnr_db": 24.130896549325158,
+      "max_abs": 0.36114259622991085,
+      "p99_abs": 0.19558018378920689,
+      "peak": 1.0,
+      "channels": [
+        {
+          "psnr_db": 22.59675222183486,
+          "max_abs": 0.36114259622991085,
+          "p99_abs": 0.21896365809254356,
+          "peak": 1.0
+        },
+        {
+          "psnr_db": 26.524310246796542,
+          "max_abs": 0.24142421875149012,
+          "p99_abs": 0.1337714472343215,
+          "peak": 1.0
+        }
+      ],
+      "eligible": false,
+      "sha256_raw": "20843745c89d3bed65f10c1bac24ef074895f01f518621775dca6330c6fce319",
+      "bit_identical_to_baseline": false
+    }
+  },
+  "/Mul_2_output_0": {
+    "absolute_eligible": false,
+    "eligible_vs_113": false,
+    "eligible_vs_115": false,
+    "min_channel_db": {
+      "current": 28.646149736764897,
+      "11.3": 30.32905259789274,
+      "11.5_old": 29.83284747241197
+    },
+    "max_abs": {
+      "current": 0.17677300237119198,
+      "11.3": 0.16364485584199429,
+      "11.5_old": 0.1576049760915339
+    },
+    "p99_abs": {
+      "current": 0.09765258383420594,
+      "11.3": 0.08625553784891969,
+      "11.5_old": 0.09104773630853746
+    },
+    "bit_identical_vs_113": false,
+    "bit_identical_vs_115": false,
+    "current": {
+      "nonfinite": 0,
+      "psnr_db": 30.179264220032152,
+      "max_abs": 0.17677300237119198,
+      "p99_abs": 0.09765258383420594,
+      "peak": 1.0,
+      "channels": [
+        {
+          "psnr_db": 28.646149736764897,
+          "max_abs": 0.17677300237119198,
+          "p99_abs": 0.10889728609472511,
+          "peak": 1.0
+        },
+        {
+          "psnr_db": 32.57013490385215,
+          "max_abs": 0.11712509847711772,
+          "p99_abs": 0.06645938098896294,
+          "peak": 1.0
+        }
+      ],
+      "eligible": false,
+      "sha256_raw": "58232edd09695e5986145e19d984250187e29ead831d422aeb90bba31752bb02",
+      "bit_identical_to_baseline": false
+    }
+  },
+  "/Mul_3_output_0": {
+    "absolute_eligible": false,
+    "eligible_vs_113": false,
+    "eligible_vs_115": false,
+    "min_channel_db": {
+      "current": 34.50913848088615,
+      "11.3": 36.11585236975605,
+      "11.5_old": 35.65585861193129
+    },
+    "max_abs": {
+      "current": 0.08967342879623175,
+      "11.3": 0.08235521335154772,
+      "11.5_old": 0.08008020487613976
+    },
+    "p99_abs": {
+      "current": 0.0497964376301388,
+      "11.3": 0.044101421241648474,
+      "11.5_old": 0.04657624637009562
+    },
+    "bit_identical_vs_113": false,
+    "bit_identical_vs_115": false,
+    "current": {
+      "nonfinite": 0,
+      "psnr_db": 36.04634807146774,
+      "max_abs": 0.08967342879623175,
+      "p99_abs": 0.0497964376301388,
+      "peak": 1.0,
+      "channels": [
+        {
+          "psnr_db": 34.50913848088615,
+          "max_abs": 0.08967342879623175,
+          "p99_abs": 0.055451087769470164,
+          "peak": 1.0
+        },
+        {
+          "psnr_db": 38.44734328136412,
+          "max_abs": 0.05833989946404472,
+          "p99_abs": 0.03408912391401824,
+          "peak": 1.0
+        }
+      ],
+      "eligible": false,
+      "sha256_raw": "fa0e758ad06611c6ca789245507932826e06ce10b8487401b45df28a3a757644",
+      "bit_identical_to_baseline": false
+    }
+  },
+  "/Div_2_output_0": {
+    "absolute_eligible": false,
+    "eligible_vs_113": false,
+    "eligible_vs_115": false,
+    "min_channel_db": {
+      "current": 22.27219199327967,
+      "11.3": 23.670179099121942,
+      "11.5_old": 24.061852325952046
+    },
+    "max_abs": {
+      "current": 0.31247033178806305,
+      "11.3": 0.3517966978251934,
+      "11.5_old": 0.3489358052611351
+    },
+    "p99_abs": {
+      "current": 0.2012040584872016,
+      "11.3": 0.18260472347959888,
+      "11.5_old": 0.17203250789083574
+    },
+    "bit_identical_vs_113": false,
+    "bit_identical_vs_115": false,
+    "current": {
+      "nonfinite": 0,
+      "psnr_db": 24.044253236666634,
+      "max_abs": 0.31247033178806305,
+      "p99_abs": 0.2012040584872016,
+      "peak": 1.0,
+      "channels": [
+        {
+          "psnr_db": 22.27219199327967,
+          "max_abs": 0.31247033178806305,
+          "p99_abs": 0.22566651416011183,
+          "peak": 1.0
+        },
+        {
+          "psnr_db": 27.088171903662264,
+          "max_abs": 0.19567680597538128,
+          "p99_abs": 0.11950280811870496,
+          "peak": 1.0
+        }
+      ],
+      "eligible": false,
+      "sha256_raw": "f49dd92464d70a752588f06e096ab3bc20af53404aad75a1e2e87175ae778700",
+      "bit_identical_to_baseline": false
+    }
+  },
+  "/Mul_4_output_0": {
+    "absolute_eligible": false,
+    "eligible_vs_113": false,
+    "eligible_vs_115": false,
+    "min_channel_db": {
+      "current": 28.320015471899215,
+      "11.3": 29.729727034336317,
+      "11.5_old": 30.12479247934656
+    },
+    "max_abs": {
+      "current": 0.15415325108915567,
+      "11.3": 0.1690162718296051,
+      "11.5_old": 0.17186780273914337
+    },
+    "p99_abs": {
+      "current": 0.10038493778614796,
+      "11.3": 0.09083315040450544,
+      "11.5_old": 0.08543350994848886
+    },
+    "bit_identical_vs_113": false,
+    "bit_identical_vs_115": false,
+    "current": {
+      "nonfinite": 0,
+      "psnr_db": 30.09293432034302,
+      "max_abs": 0.15415325108915567,
+      "p99_abs": 0.10038493778614796,
+      "peak": 1.0,
+      "channels": [
+        {
+          "psnr_db": 28.320015471899215,
+          "max_abs": 0.15415325108915567,
+          "p99_abs": 0.11250960592995397,
+          "peak": 1.0
+        },
+        {
+          "psnr_db": 33.1394534955179,
+          "max_abs": 0.09658616094384342,
+          "p99_abs": 0.05933113219514775,
+          "peak": 1.0
+        }
+      ],
+      "eligible": false,
+      "sha256_raw": "8a563ba0e4f7efd88c0472299557c141d1d15887e1b6dd1c35a57ec84663eaf3",
+      "bit_identical_to_baseline": false
+    }
+  },
+  "/Mul_5_output_0": {
+    "absolute_eligible": false,
+    "eligible_vs_113": false,
+    "eligible_vs_115": false,
+    "min_channel_db": {
+      "current": 34.19033662620442,
+      "11.3": 35.53490691677587,
+      "11.5_old": 35.90863935105555
+    },
+    "max_abs": {
+      "current": 0.07741882745176554,
+      "11.3": 0.08514965884387493,
+      "11.5_old": 0.08533763885498047
+    },
+    "p99_abs": {
+      "current": 0.050957486961269664,
+      "11.3": 0.04644144655205307,
+      "11.5_old": 0.043977995985187576
+    },
+    "bit_identical_vs_113": false,
+    "bit_identical_vs_115": false,
+    "current": {
+      "nonfinite": 0,
+      "psnr_db": 35.95645063676919,
+      "max_abs": 0.07741882745176554,
+      "p99_abs": 0.050957486961269664,
+      "peak": 1.0,
+      "channels": [
+        {
+          "psnr_db": 34.19033662620442,
+          "max_abs": 0.07741882745176554,
+          "p99_abs": 0.05696917439105155,
+          "peak": 1.0
+        },
+        {
+          "psnr_db": 38.98239233576034,
+          "max_abs": 0.04755830793874338,
+          "p99_abs": 0.030591949218651254,
+          "peak": 1.0
+        }
+      ],
+      "eligible": false,
+      "sha256_raw": "4a2cf7581477288ad2ae0e05303fc7f93dc9b398b7bcd43e26a3e6c3c2201b79",
+      "bit_identical_to_baseline": false
+    }
+  },
+  "half0": {
+    "absolute_eligible": true,
+    "eligible_vs_113": true,
+    "eligible_vs_115": true,
+    "min_channel_db": {
+      "current": 84.9691904223424,
+      "11.3": 84.9691904223424,
+      "11.5_old": 84.9691904223424
+    },
+    "max_abs": {
+      "current": 0.000244140625,
+      "11.3": 0.000244140625,
+      "11.5_old": 0.000244140625
+    },
+    "p99_abs": {
+      "current": 0.000244140625,
+      "11.3": 0.000244140625,
+      "11.5_old": 0.000244140625
+    },
+    "bit_identical_vs_113": true,
+    "bit_identical_vs_115": true,
+    "current": {
+      "nonfinite": 0,
+      "psnr_db": 85.38940232806982,
+      "max_abs": 0.000244140625,
+      "p99_abs": 0.000244140625,
+      "peak": 1.0,
+      "channels": [
+        {
+          "psnr_db": 84.9691904223424,
+          "max_abs": 0.000244140625,
+          "p99_abs": 0.000244140625,
+          "peak": 1.0
+        },
+        {
+          "psnr_db": 85.45467768432513,
+          "max_abs": 0.000244140625,
+          "p99_abs": 0.000244140625,
+          "peak": 1.0
+        },
+        {
+          "psnr_db": 85.78315002293884,
+          "max_abs": 0.000244140625,
+          "p99_abs": 0.000244140625,
+          "peak": 1.0
+        }
+      ],
+      "eligible": true,
+      "sha256_raw": "60e4e4b622461db3def5318e88309cddee419c46b83578d2a4f19ee49f659e13",
+      "bit_identical_to_baseline": true
+    }
+  },
+  "half1": {
+    "absolute_eligible": true,
+    "eligible_vs_113": true,
+    "eligible_vs_115": true,
+    "min_channel_db": {
+      "current": 84.97051135007914,
+      "11.3": 84.97051135007914,
+      "11.5_old": 84.97051135007914
+    },
+    "max_abs": {
+      "current": 0.000244140625,
+      "11.3": 0.000244140625,
+      "11.5_old": 0.000244140625
+    },
+    "p99_abs": {
+      "current": 0.000244140625,
+      "11.3": 0.000244140625,
+      "11.5_old": 0.000244140625
+    },
+    "bit_identical_vs_113": true,
+    "bit_identical_vs_115": true,
+    "current": {
+      "nonfinite": 0,
+      "psnr_db": 85.38404962110997,
+      "max_abs": 0.000244140625,
+      "p99_abs": 0.000244140625,
+      "peak": 1.0,
+      "channels": [
+        {
+          "psnr_db": 84.97051135007914,
+          "max_abs": 0.000244140625,
+          "p99_abs": 0.000244140625,
+          "peak": 1.0
+        },
+        {
+          "psnr_db": 85.44642523349637,
+          "max_abs": 0.000244140625,
+          "p99_abs": 0.000244140625,
+          "peak": 1.0
+        },
+        {
+          "psnr_db": 85.77288558393009,
+          "max_abs": 0.000244140625,
+          "p99_abs": 0.000244140625,
+          "peak": 1.0
+        }
+      ],
+      "eligible": true,
+      "sha256_raw": "311748e6d8e0abf99e968302f02f9bf8e38bf2e562e95a519986b1beb5e8aa63",
+      "bit_identical_to_baseline": true
+    }
+  }
+}

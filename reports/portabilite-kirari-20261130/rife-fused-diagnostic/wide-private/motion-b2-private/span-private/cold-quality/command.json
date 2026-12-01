@@ -1,0 +1,8 @@
+{
+  "argv": [
+    "timeout",
+    "360",
+    "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/rife-motion-b2-span-v1/span-probe",
+    "[.rife_motion_b2_span_nia]"
+  ]
+}

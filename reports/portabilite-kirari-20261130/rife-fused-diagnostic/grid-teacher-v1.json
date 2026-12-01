@@ -1,0 +1,299 @@
+{
+  "scope": "normalized V1 grid from exact FP16 input promoted to float for coordinates; measured GPU encoder and piece residual injection diagnostics, not GPU output under new input",
+  "source_receipt_sha256": "82065ea053b29528ffed2b02436600473411b588e831ee1408ba04f87dbd3a41",
+  "gpu_vs_whole": {
+    "shape": [
+      3,
+      384,
+      640
+    ],
+    "finite": true,
+    "max_abs": 0.039930105209350586,
+    "rmse": 0.002034725277782997,
+    "peak": 1.0,
+    "db_peak": 53.82988439115352,
+    "db_unit": 53.82988439115352
+  },
+  "finish_only_pixel_teacher": {
+    "shape": [
+      3,
+      384,
+      640
+    ],
+    "finite": true,
+    "max_abs": 0.040418386459350586,
+    "rmse": 0.0020404661564145084,
+    "peak": 1.0,
+    "db_peak": 53.80541208254656,
+    "db_unit": 53.80541208254656
+  },
+  "finish_only_normalized_actual_gpu_X4Y4": {
+    "shape": [
+      3,
+      384,
+      640
+    ],
+    "finite": true,
+    "max_abs": 0.021484375,
+    "rmse": 0.0004860509879214944,
+    "peak": 1.0,
+    "db_peak": 66.26636339617633,
+    "db_unit": 66.26636339617633
+  },
+  "teacher_last_block": {
+    "pixel": {
+      "x_vs_actual": {
+        "shape": [
+          28,
+          384,
+          640
+        ],
+        "finite": true,
+        "max_abs": 0.0009765625,
+        "rmse": 7.5831094596781456e-06,
+        "peak": 1.77734375,
+        "db_peak": 107.39848212832365,
+        "db_unit": 102.4030535014184
+      },
+      "y_vs_actual": {
+        "shape": [
+          52,
+          192,
+          320
+        ],
+        "finite": true,
+        "max_abs": 0.111328125,
+        "rmse": 0.002420669890375215,
+        "peak": 6.8125,
+        "db_peak": 68.98741894117519,
+        "db_unit": 52.32128863548121
+      },
+      "image_vs_whole": {
+        "shape": [
+          3,
+          384,
+          640
+        ],
+        "finite": true,
+        "max_abs": 0.039930105209350586,
+        "rmse": 0.002040450242775405,
+        "peak": 1.0,
+        "db_peak": 53.805479824249396,
+        "db_unit": 53.805479824249396
+      },
+      "residual_injected_vs_whole": {
+        "shape": [
+          3,
+          384,
+          640
+        ],
+        "finite": true,
+        "max_abs": 0.040418386459350586,
+        "rmse": 0.002040450925559431,
+        "peak": 1.0,
+        "db_peak": 53.80547691774103,
+        "db_unit": 53.80547691774103
+      }
+    },
+    "normalized": {
+      "x_vs_actual": {
+        "shape": [
+          28,
+          384,
+          640
+        ],
+        "finite": true,
+        "max_abs": 0.107421875,
+        "rmse": 0.004687460734939042,
+        "peak": 1.77734375,
+        "db_peak": 51.57667577025152,
+        "db_unit": 46.58124714334626
+      },
+      "y_vs_actual": {
+        "shape": [
+          52,
+          192,
+          320
+        ],
+        "finite": true,
+        "max_abs": 1.01318359375,
+        "rmse": 0.03186338988162822,
+        "peak": 6.8125,
+        "db_peak": 46.60029075299555,
+        "db_unit": 29.934160447301572
+      },
+      "image_vs_whole": {
+        "shape": [
+          3,
+          384,
+          640
+        ],
+        "finite": true,
+        "max_abs": 0.0013543963432312012,
+        "rmse": 0.00018127121559887552,
+        "peak": 1.0,
+        "db_peak": 74.83342305753186,
+        "db_unit": 74.83342305753186
+      },
+      "residual_injected_vs_whole": {
+        "shape": [
+          3,
+          384,
+          640
+        ],
+        "finite": true,
+        "max_abs": 0.0013366937637329102,
+        "rmse": 0.00018142944037998371,
+        "peak": 1.0,
+        "db_peak": 74.82584478023217,
+        "db_unit": 74.82584478023217
+      }
+    }
+  },
+  "cascades": {
+    "pixel-cpu-pieces": {
+      "vs_whole": {
+        "shape": [
+          3,
+          384,
+          640
+        ],
+        "finite": true,
+        "max_abs": 0.039441823959350586,
+        "rmse": 0.0020406754407463782,
+        "peak": 1.0,
+        "db_peak": 53.80452124327137,
+        "db_unit": 53.80452124327137
+      },
+      "vs_actual_gpu": {
+        "shape": [
+          3,
+          384,
+          640
+        ],
+        "finite": true,
+        "max_abs": 0.0009765625,
+        "rmse": 0.0001791861895888562,
+        "peak": 1.0,
+        "db_peak": 74.93390931496003,
+        "db_unit": 74.93390931496003
+      },
+      "flow_range": [
+        -0.09820556640625,
+        0.08648681640625
+      ],
+      "mask_range": [
+        0.0010652542114257812,
+        0.76806640625
+      ]
+    },
+    "pixel-measured-residual-proxy": {
+      "vs_whole": {
+        "shape": [
+          3,
+          384,
+          640
+        ],
+        "finite": true,
+        "max_abs": 0.040418386459350586,
+        "rmse": 0.0020403278019042333,
+        "peak": 1.0,
+        "db_peak": 53.80600105225192,
+        "db_unit": 53.80600105225192
+      },
+      "vs_actual_gpu": {
+        "shape": [
+          3,
+          384,
+          640
+        ],
+        "finite": true,
+        "max_abs": 0.0009765625,
+        "rmse": 0.00017906264223523717,
+        "peak": 1.0,
+        "db_peak": 74.93990022756505,
+        "db_unit": 74.93990022756505
+      },
+      "flow_range": [
+        -0.09832763671875,
+        0.08642578125
+      ],
+      "mask_range": [
+        0.0010986328125,
+        0.7685546875
+      ]
+    },
+    "normalized-cpu-pieces": {
+      "vs_whole": {
+        "shape": [
+          3,
+          384,
+          640
+        ],
+        "finite": true,
+        "max_abs": 0.001021742820739746,
+        "rmse": 0.0001812553521718813,
+        "peak": 1.0,
+        "db_peak": 74.83418321134397,
+        "db_unit": 74.83418321134397
+      },
+      "vs_actual_gpu": {
+        "shape": [
+          3,
+          384,
+          640
+        ],
+        "finite": true,
+        "max_abs": 0.0400390625,
+        "rmse": 0.0020431802735767206,
+        "peak": 1.0,
+        "db_peak": 53.79386626142265,
+        "db_unit": 53.79386626142265
+      },
+      "flow_range": [
+        -0.11126708984375,
+        0.10064697265625
+      ],
+      "mask_range": [
+        0.0009436607360839844,
+        0.8310546875
+      ]
+    },
+    "normalized-measured-residual-proxy": {
+      "vs_whole": {
+        "shape": [
+          3,
+          384,
+          640
+        ],
+        "finite": true,
+        "max_abs": 0.0009943246841430664,
+        "rmse": 0.00018111703194695605,
+        "peak": 1.0,
+        "db_peak": 74.84081414857549,
+        "db_unit": 74.84081414857549
+      },
+      "vs_actual_gpu": {
+        "shape": [
+          3,
+          384,
+          640
+        ],
+        "finite": true,
+        "max_abs": 0.0400390625,
+        "rmse": 0.0020434028832484537,
+        "peak": 1.0,
+        "db_peak": 53.79291996327149,
+        "db_unit": 53.79291996327149
+      },
+      "flow_range": [
+        -0.11126708984375,
+        0.10040283203125
+      ],
+      "mask_range": [
+        0.0009737014770507812,
+        0.83349609375
+      ]
+    }
+  }
+}

@@ -19,6 +19,7 @@ kirari_add_unit_tests(kernels
     ring_pack_test.cpp
     scene_camera_test.cpp
     scene_flow_test.cpp
+    scene_secondary_test.cpp
     tolerance_test.cpp
     transfer_test.cpp
     frame_stats_test.cpp

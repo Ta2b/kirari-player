@@ -1,0 +1,4 @@
+/usr/bin/spirv-val --target-env vulkan1.2 /home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/slang-cubecl/span-qualification/mix-public-cpu-v3/spv/net_copy.spv
+error: line 94: [VUID-StandaloneSpirv-None-10684] Invalid explicit layout decorations on type '186[%_arr_uint_uint_4]', the Function storage class has an explicit layout from the ArrayStride decoration
+  %238 = OpVariable %_ptr_Function__arr_uint_uint_4 Function
+

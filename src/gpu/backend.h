@@ -187,6 +187,11 @@ inline constexpr std::uint32_t kTrialGmfssFeatureReuse = 1U << 11U;
 inline constexpr std::uint32_t kDisableSharp1Winograd = 1U << 13U;
 inline constexpr std::uint32_t kDisableDrbaNativeTail = 1U << 14U;
 inline constexpr std::uint32_t kDisableGmfssFoldedTail = 1U << 15U;
+// --trt-cache-only : qualifie l'ouverture sans constructeur, à partir de plans déjà validés.
+inline constexpr std::uint32_t kTrialTrtCacheOnly = 1U << 16U;
+// Relance de préparation après un refus du module partagé, sans changer l'ABI du backend.
+inline constexpr std::uint32_t kUseVulkanReferenceModels = 1U << 19U;
+inline constexpr std::string_view kSharedVulkanArtifactPrefix = "vk-shared:";
 
 // Ce que le lecteur passe à kirari_backend_create. Le backend garde ce qu'il lui faut de render,
 // cache_dir et log ; render reste valide jusqu'à kirari_backend_destroy. refusal ne vaut que le

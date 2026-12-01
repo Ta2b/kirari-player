@@ -1,0 +1,6 @@
+{"fresh": 107, "first_submission_ms": 23001.891, "first_visible_ms": 23009.077, "confirmed_fresh_ids": 85, "process_ms": 26867.486, "forms": [], "reused": []}
+Traceback (most recent call last):
+  File "/tmp/gmfss-conv-cache-bench-20261129.py", line 67, in <module>
+    assert len(forms_after) == 2 and all(v.startswith('kirari-gmfss-conv 1\n') for v in forms_after.values()), 'les deux caches de formes validées manquent'
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: les deux caches de formes validées manquent

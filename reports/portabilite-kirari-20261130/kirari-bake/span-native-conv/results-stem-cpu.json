@@ -1,0 +1,53 @@
+{
+  "capture": 3,
+  "node": 25,
+  "capture_rows": [
+    128,
+    256
+  ],
+  "weight_raw_match": true,
+  "model_sha256": "b308e93c3dda3c4f9f968295b2b7b8d1c0583a711bca53a08d51134d9d1cbd5c",
+  "input_sha256": "53ad5d7fbd6363c475fab62d5340f59b0ac0e28b6e1fdea2e616020406c4cf9b",
+  "crop_xywh": [
+    436,
+    308,
+    70,
+    26
+  ],
+  "source": "image de capture convertie NCHW FP16",
+  "cases": [
+    {
+      "case": "dyadic",
+      "rows": [
+        0,
+        13
+      ],
+      "compared": 29120,
+      "different": 0,
+      "updated": 29120,
+      "weight_pack_sha256": "48d7dc9d9fbbdb344e3263a07e1e8f199ec25aadf66e6a89152738eefa1f40a5"
+    },
+    {
+      "case": "real",
+      "rows": [
+        0,
+        13
+      ],
+      "compared": 29120,
+      "different": 0,
+      "updated": 29120,
+      "weight_pack_sha256": "0da57358244c361eb94ffadb3d73ad9bf479efc5059b1b3f9010753ea15f8976"
+    },
+    {
+      "case": "real-masked-band",
+      "rows": [
+        3,
+        12
+      ],
+      "compared": 29120,
+      "different": 0,
+      "updated": 16576,
+      "weight_pack_sha256": "0da57358244c361eb94ffadb3d73ad9bf479efc5059b1b3f9010753ea15f8976"
+    }
+  ]
+}

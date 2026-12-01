@@ -1,0 +1,450 @@
+diff --git a/src/gpu/cuda/backend/rife_d1_crd_policy.h b/src/gpu/cuda/backend/rife_d1_crd_policy.h
+--- a/src/gpu/cuda/backend/rife_d1_crd_policy.h
++++ b/src/gpu/cuda/backend/rife_d1_crd_policy.h
+@@ -1,20 +1,40 @@
+ // La porte de banc D1 CRD : deux modèles livrés, une forme et une architecture qualifiées.
+ #pragma once
+ 
+-#include <string>
++#include <bit>
++#include <cmath>
++#include <cstddef>
++#include <cstdint>
++#include <span>
+ #include <string_view>
+ 
+ namespace kirari::gpu::cuda::rife_d1_crd {
+ 
+ constexpr bool requested(std::string_view choice, std::string_view manifest_stem, bool motion, int height,
+-                         int width, int major, int minor, int sms) {
+-  if (!motion || height != 1088 || width != 1920 || major != 8 || minor != 9 || sms != 60) return false;
+-  return (choice == "425" && manifest_stem == "rife_v4.25-fusion3-1088x1920-de0fb71ae50fe082-motion") ||
++                         int width, int major, int minor, int sms, bool qualified_os,
++                         std::string_view device_name) {
++  if (!qualified_os || device_name != "NVIDIA GeForce RTX 4070 Ti" || !motion || height != 1088 ||
++      width != 1920 || major != 8 || minor != 9 || sms != 60)
++    return false;
++  // Le Lite reste un essai explicite jusqu'à sa qualification de chaîne.
++  return ((choice.empty() || choice == "425") &&
++          manifest_stem == "rife_v4.25-fusion3-1088x1920-de0fb71ae50fe082-motion") ||
+          (choice == "422" && manifest_stem == "rife_v4.22_lite-fusion3-1088x1920-8b30b93ef8ab0b3c-motion");
+ }
+ 
+-inline std::string verdict_key(const std::string& key, bool on) {
+-  return on ? key + "|d1-crd16-exp-v1" : key;
++constexpr bool selected_wide(bool native, bool glued, bool staged, bool hwc4) {
++  return native && glued && !staged && hwc4;
++}
++
++// Une valeur demi finie promue en float garde exactement ses bits utiles, zéro signé compris.
++inline bool exact_outputs(std::span<const float> stock, std::span<const float> candidate) {
++  if (stock.empty() || stock.size() != candidate.size()) return false;
++  for (std::size_t i = 0; i < stock.size(); ++i) {
++    if (!std::isfinite(stock[i]) || !std::isfinite(candidate[i]) ||
++        std::bit_cast<std::uint32_t>(stock[i]) != std::bit_cast<std::uint32_t>(candidate[i]))
++      return false;
++  }
++  return true;
+ }
+ 
+ }  // namespace kirari::gpu::cuda::rife_d1_crd
+diff --git a/src/gpu/cuda/backend/rife_fused_engine.h b/src/gpu/cuda/backend/rife_fused_engine.h
+--- a/src/gpu/cuda/backend/rife_fused_engine.h
++++ b/src/gpu/cuda/backend/rife_fused_engine.h
+@@ -131,7 +131,7 @@
+   };
+   std::expected<NativeTrial, Refusal> try_native(const std::vector<RifeNativePiece>& pieces,
+                                                  const std::shared_ptr<SharedActivations>& shared,
+-                                                 double min_db, bool d1_crd16 = false);
++                                                 double min_db);
+   // Le verdict gardé d'un essai précédent, à la place de l'essai : seuls les réseaux de son mélange sont
+   // réglés, et la chaîne rejugée une fois contre TensorRT (rife_verdict::still_holds). held : le verdict est
+   // repris (TensorRT garde tout s'il le disait) ; faux, la chaîne est rendue à TensorRT et l'appelant refait
+@@ -142,10 +142,12 @@
+   };
+   std::expected<CachedTrial, Refusal> try_cached(const std::vector<RifeNativePiece>& pieces,
+                                                  const std::shared_ptr<SharedActivations>& shared,
+-                                                 const rife_verdict::Verdict& verdict, bool d1_crd16 = false);
++                                                 const rife_verdict::Verdict& verdict);
+   bool can_try_hybrid_encoder() const { return encode_body_ != nullptr && piece_net(0) == nullptr; }
+   std::expected<std::string, Refusal> try_hybrid_encoder(const RifeNativeConv& tail,
+                                                          const std::shared_ptr<SharedActivations>& shared);
++  // Après le mélange et l'éventuel encodeur hybride : même recette et flot/masque au bit près.
++  std::expected<std::string, Refusal> try_d1_crd16(const std::shared_ptr<SharedActivations>& shared);
+   // Un morceau au moins passe par les noyaux natifs.
+   bool native() const { return native_on_ || encode_hybrid_; }
+ 
+diff --git a/src/gpu/cuda/backend/rife_native_layer.h b/src/gpu/cuda/backend/rife_native_layer.h
+--- a/src/gpu/cuda/backend/rife_native_layer.h
++++ b/src/gpu/cuda/backend/rife_native_layer.h
+@@ -90,6 +90,8 @@
+   // grille, sa mémoire partagée, les échelles des sources de la colle qui la dimensionnent et la réduction
+   // de son X.
+   GlueLaunch glue = nullptr;
++  // Variante de la même colle large, activée seulement après le verdict stock et sa parité.
++  GlueLaunch crd_glue = nullptr;
+   Buffer glue_w;
+   dim3 glue_grid;
+   int glue_smem = 0;
+diff --git a/src/gpu/cuda/backend/rife_native_mix.cpp b/src/gpu/cuda/backend/rife_native_mix.cpp
+--- a/src/gpu/cuda/backend/rife_native_mix.cpp
++++ b/src/gpu/cuda/backend/rife_native_mix.cpp
+@@ -22,6 +22,7 @@
+ 
+ #include "gpu/cuda/backend/cuda_status.h"
+ #include "gpu/cuda/backend/fused_trial_refusal.h"
++#include "gpu/cuda/backend/rife_d1_crd_policy.h"
+ #include "gpu/cuda/backend/rife_fused_engine.h"
+ #include "gpu/cuda/backend/rife_mix_choice.h"
+ #include "gpu/cuda/backend/rife_native_trial.h"
+@@ -194,13 +195,11 @@
+ // forme déjà réglée pour un cran d'avant.
+ std::expected<std::vector<std::unique_ptr<RifeNativeNet>>, Refusal> ladder_nets(
+     const std::vector<RifeNativePiece>& pieces, const std::vector<int>& reduce, int h, int w,
+-    cudaStream_t stream, const std::vector<std::size_t>& rungs, std::vector<RifeNativeTuned>& tuned,
+-    bool d1_crd16) {
++    cudaStream_t stream, const std::vector<std::size_t>& rungs, std::vector<RifeNativeTuned>& tuned) {
+   std::vector<std::unique_ptr<RifeNativeNet>> nets;
+   for (const std::size_t rung : rungs) {
+     std::string error;
+-    auto net =
+-        RifeNativeNet::create(pieces, reduce, h, w, kLadder[rung], stream, tuned, error, true, d1_crd16);
++    auto net = RifeNativeNet::create(pieces, reduce, h, w, kLadder[rung], stream, tuned, error);
+     if (!net) {
+       Refusal reason{RefusalCode::FormatUnsupported, "RIFE natif : " + error};
+       if (const cudaError_t lost = clear_error(); lost != cudaSuccess)
+@@ -243,6 +242,43 @@
+   return accepted;
+ }
+ 
++std::expected<std::string, Refusal> RifeFusedEngine::try_d1_crd16(
++    const std::shared_ptr<SharedActivations>& shared) {
++  const int last = plan_.blocks - 1;
++  const auto* selected = piece_net(last + 1);
++  if (!rife_d1_crd::selected_wide(selected != nullptr, glued(last),
++                                  selected != nullptr && selected->staged_glue(last),
++                                  piece_net(0) != nullptr || encode_hybrid_))
++    return std::string("RIFE D1 CRD FP16 : recette large HWC4 non retenue, inchangée");
++  auto& net = *natives_[static_cast<std::size_t>(route_[static_cast<std::size_t>(last) + 1])];
++  // Vérifie le lanceur possible sans changer la recette ni lancer de travail.
++  if (!net.use_d1_crd16(last, true)) return std::string("RIFE D1 CRD FP16 : couche non éligible, inchangée");
++  net.use_d1_crd16(last, false);
++  Pair pair;
++  if (auto ok = make_pair(pair, height_, width_, motion_); !ok) return std::unexpected(std::move(ok.error()));
++  const auto stream = pair.scratch.stream;
++  const auto saved_encodes = encodes_;
++  const auto finish = [&](bool keep, std::expected<std::string, Refusal> result) {
++    // Aucun changement de pointeur ou destruction de graphe tant que la voie n'a pas fini.
++    auto drained = drain_trial(stream, "RIFE D1 CRD FP16 : fin de la parité");
++    if (drained) {
++      if (!keep) net.use_d1_crd16(last, false);
++      forget_passes();
++      encodes_ = saved_encodes;
++    }
++    return fused_trial::finish_outcome(std::move(result), std::move(drained));
++  };
++  auto stock = trial_output(stream, shared, pair.input, pair.outputs, pair.elements);
++  if (!stock) return finish(false, std::unexpected(std::move(stock.error())));
++  if (!net.use_d1_crd16(last, true))
++    return finish(false, std::string("RIFE D1 CRD FP16 : colle stock conservée, variante indisponible"));
++  auto candidate = trial_output(stream, shared, pair.input, pair.outputs, pair.elements);
++  if (!candidate) return finish(false, std::unexpected(std::move(candidate.error())));
++  const bool exact = rife_d1_crd::exact_outputs(*stock, *candidate);
++  return finish(exact, std::string(exact ? "RIFE D1 CRD FP16 : retenu après parité exacte du flot et masque"
++                                         : "RIFE D1 CRD FP16 : parité refusée, colle stock conservée"));
++}
++
+ void RifeFusedEngine::keep_route(std::vector<int> route, std::int64_t trt_activation) {
+   std::vector<std::unique_ptr<RifeNativeNet>> kept;
+   std::vector<int> renamed(natives_.size(), -1);
+@@ -263,7 +299,7 @@
+ 
+ std::expected<RifeFusedEngine::NativeTrial, Refusal> RifeFusedEngine::try_native(
+     const std::vector<RifeNativePiece>& pieces, const std::shared_ptr<SharedActivations>& shared,
+-    double min_db, bool d1_crd16) {
++    double min_db) {
+   if (!hwc8_)
+     return refuse(RefusalCode::FormatUnsupported,
+                   "RIFE natif : blocs TensorRT en plans, le natif lit et écrit X et Y en HWC8");
+@@ -298,7 +334,7 @@
+   };
+   std::vector<RifeNativeTuned> tuned;
+   auto nets = ladder_nets(pieces, std::vector<int>(plan_.reduce.begin(), plan_.reduce.begin() + plan_.blocks),
+-                          h, w, stream, {0, 1, 2, 3}, tuned, d1_crd16);
++                          h, w, stream, {0, 1, 2, 3}, tuned);
+   if (!nets) return abandon(std::move(nets.error()));
+   natives_ = std::move(*nets);
+   const double tuning = seconds();
+@@ -384,7 +420,7 @@
+ 
+ std::expected<RifeFusedEngine::CachedTrial, Refusal> RifeFusedEngine::try_cached(
+     const std::vector<RifeNativePiece>& pieces, const std::shared_ptr<SharedActivations>& shared,
+-    const rife_verdict::Verdict& verdict, bool d1_crd16) {
++    const rife_verdict::Verdict& verdict) {
+   if (!hwc8_)
+     return refuse(RefusalCode::FormatUnsupported,
+                   "RIFE natif : blocs TensorRT en plans, le natif lit et écrit X et Y en HWC8");
+@@ -429,7 +465,7 @@
+   };
+   auto tuned = verdict.tuned;
+   auto nets = ladder_nets(pieces, std::vector<int>(plan_.reduce.begin(), plan_.reduce.begin() + plan_.blocks),
+-                          h, w, stream, rungs, tuned, d1_crd16);
++                          h, w, stream, rungs, tuned);
+   if (!nets) return abandon(std::move(nets.error()));
+   if (tuned.size() != verdict.tuned.size())
+     return CachedTrial{.held = false,
+diff --git a/src/gpu/cuda/backend/rife_native_net.cu b/src/gpu/cuda/backend/rife_native_net.cu
+--- a/src/gpu/cuda/backend/rife_native_net.cu
++++ b/src/gpu/cuda/backend/rife_native_net.cu
+@@ -47,12 +47,11 @@
+ class Net final : public RifeNativeNet {
+  public:
+   Net(RifeNativePrecision precision, cudaStream_t loading, bool encoder = true, bool autotune = true,
+-      bool direct_lite_1080 = false, bool d1_crd16 = false)
++      bool direct_lite_1080 = false)
+       : precision_(precision),
+         loading_(loading),
+         autotune_(autotune),
+         direct_lite_1080_(direct_lite_1080),
+-        d1_crd16_(d1_crd16),
+         first_block_(encoder ? 1 : 0) {
+     int device = 0;
+     if (cudaGetDevice(&device) == cudaSuccess) {
+@@ -159,6 +158,21 @@
+   bool staged_glue(int k) const override {
+     return glues(k) &&
+            pieces_[static_cast<std::size_t>(k) + static_cast<std::size_t>(first_block_)][0].stage_motion;
++  }
++  bool use_d1_crd16(int k, bool on) override {
++    if (!can_glue(k)) return false;
++    Layer& first = pieces_[static_cast<std::size_t>(k) + static_cast<std::size_t>(first_block_)][0];
++    if (!on) {
++      first.crd_glue = nullptr;
++      return true;
++    }
++    if (!glues(k) || first.stage_motion || !ada_ || sms_ != 60 || first.glue_reduce != 1 ||
++        first.sums != RifeNativeSums::kF16 || first.oh != 544 || first.ow != 960 || first.cout != 16 ||
++        first.ih != 1088 || first.iw != 1920 || first.in_ld != 32 || first.out_ld != 16 ||
++        first.out_ch != 16 || first.glue_grid.x != 30 || first.glue_grid.y != 136 || first.glue_grid.z != 1)
++      return false;
++    first.crd_glue = rn::pick_d1_crd16(first.glue_scales);
++    return first.crd_glue != nullptr;
+   }
+   int layers(int piece) const override {
+     return piece >= 0 && static_cast<std::size_t>(piece) < pieces_.size()
+@@ -248,13 +262,6 @@
+     return nullptr;
+   }
+ 
+-  rn::GlueLaunch d1_glue(const Layer& layer, std::span<const int> scales) const {
+-    if (!ada_ || sms_ != 60 || layer.oh != 544 || layer.ow != 960 || layer.cout != 16) return nullptr;
+-    if (!autotune_ && layer.sums == RifeNativeSums::kF32) return rn::pick_d1_direct32(scales);
+-    if (d1_crd16_ && layer.sums == RifeNativeSums::kF16) return rn::pick_d1_crd16(scales);
+-    return nullptr;
+-  }
+-
+   // La première couche d'un bloc dont l'entrée se calcule à la volée (scales : les échelles des blocs
+   // d'avant, vide sinon ; reduce : celle du bloc, 1 ou 2) : son noyau, s'il en est un pour ses sommes et ses
+   // canaux (X de 28 canaux, 32 rangés ; une convolution de pas 2 sans résiduel, toute en une tuile), et ses
+@@ -276,8 +283,9 @@
+     if (reduce == 2) {
+       if (const auto reuse = d2_glue(layer, scales)) layer.glue = reuse;
+     }
+-    if (reduce == 1) {
+-      if (const auto special = d1_glue(layer, scales)) layer.glue = special;
++    if (reduce == 1 && !autotune_ && ada_ && sms_ == 60 && layer.oh == 544 && layer.ow == 960 &&
++        layer.cout == 16 && layer.sums == RifeNativeSums::kF32) {
++      if (const auto fixed = rn::pick_d1_direct32(scales)) layer.glue = fixed;
+     }
+     layer.glue_scales = scales;
+     layer.glue_reduce = reduce;
+@@ -491,7 +499,7 @@
+         if (l.stage_motion)
+           l.staged_glue(l.staged_glue_grid, l.staged_glue_smem, stream, p, *glue);
+         else
+-          l.glue(l.glue_grid, l.glue_smem, stream, p, *glue);
++          (l.crd_glue != nullptr ? l.crd_glue : l.glue)(l.glue_grid, l.glue_smem, stream, p, *glue);
+       } else if (i + 1 == layers.size() && ends.finish != nullptr) {
+         const Layer& l = layers[i];
+         rn::Params p = rn::params(l, from, to, partial, l.finish_w.as<const void>());
+@@ -513,7 +521,6 @@
+   cudaStream_t loading_;  // la voie du chargement : envois et banc
+   bool autotune_;
+   bool direct_lite_1080_;
+-  bool d1_crd16_;
+   int first_block_ = 1;
+   int sms_ = 1;
+   bool ada_ = false;
+@@ -599,7 +606,7 @@
+                                                      const std::vector<int>& reduce, int height, int width,
+                                                      RifeNativePrecision precision, cudaStream_t stream,
+                                                      std::vector<RifeNativeTuned>& tuned, std::string& error,
+-                                                     bool autotune, bool d1_crd16) {
++                                                     bool autotune) {
+   if (pieces.size() != reduce.size() + 1 || pieces.empty()) {
+     error = "un encodeur et un morceau par bloc attendus";
+     return nullptr;
+@@ -611,7 +618,7 @@
+   }
+   const bool direct_lite_1080 =
+       !autotune && height == 1088 && width == 1920 && std::ranges::equal(reduce, std::array{8, 4, 2, 1});
+-  auto net = std::make_unique<Net>(precision, stream, true, autotune, direct_lite_1080, d1_crd16);
++  auto net = std::make_unique<Net>(precision, stream, true, autotune, direct_lite_1080);
+   const Entry image{.ih = height,
+                     .iw = width,
+                     .in_ld = 0,
+diff --git a/src/gpu/cuda/backend/rife_native_net.h b/src/gpu/cuda/backend/rife_native_net.h
+--- a/src/gpu/cuda/backend/rife_native_net.h
++++ b/src/gpu/cuda/backend/rife_native_net.h
+@@ -49,7 +49,7 @@
+                                                const std::vector<int>& reduce, int height, int width,
+                                                RifeNativePrecision precision, cudaStream_t stream,
+                                                std::vector<RifeNativeTuned>& tuned, std::string& error,
+-                                               bool autotune = true, bool d1_crd16 = false);
++                                               bool autotune = true);
+   // La transposée de l'encodeur Lite, depuis les seize canaux par pixel du préfixe TensorRT.
+   static std::unique_ptr<RifeNativeNet> create_encode_tail(const RifeNativeConv& tail, int height, int width,
+                                                            cudaStream_t stream, std::string& error);
+@@ -80,6 +80,8 @@
+   // Choisit la forme étroite de la colle D1, si le réseau la propose.
+   virtual bool use_staged_glue(int k, bool on) = 0;
+   virtual bool staged_glue(int k) const = 0;
++  // N'affecte ni la forme étroite ni le choix du mélange. Même poids, grille et buffers.
++  virtual bool use_d1_crd16(int k, bool on) = 0;
+   // Le profil d'un morceau (0 : l'encodeur, 1 + k : le bloc k) : ses couches comme encode ou block (glue
+   // comme pour block), marks[0] enregistré avant la première et marks[i + 1] après la couche i
+   // (cudaEventRecordExternal : la capture d'un graphe les garde). marks.size() doit valoir layers(piece) + 1.
+diff --git a/src/gpu/cuda/backend/tensorrt_rife_fused.cpp b/src/gpu/cuda/backend/tensorrt_rife_fused.cpp
+--- a/src/gpu/cuda/backend/tensorrt_rife_fused.cpp
++++ b/src/gpu/cuda/backend/tensorrt_rife_fused.cpp
+@@ -272,34 +272,48 @@
+   auto pieces = native_pieces(artifact.path, *manifest);
+   if (!pieces) return std::unexpected(std::move(pieces.error()));
+   const char* const crd_ab = std::getenv("KIRARI_AB_RIFE_D1_CRD");  // env: banc
++#if defined(__linux__)
++  constexpr bool qualified_os = true;
++#else
++  constexpr bool qualified_os = false;
++#endif
+   const bool d1_crd16 = rife_d1_crd::requested(
+       crd_ab != nullptr ? crd_ab : "", core::to_utf8(artifact.path.stem()),
+       manifest->output == prepare::RifeFusedOutput::Motion, manifest->height, manifest->width,
+-      properties_.major, properties_.minor, properties_.multiProcessorCount);
++      properties_.major, properties_.minor, properties_.multiProcessorCount, qualified_os, properties_.name);
+   if (d1_crd16) log(BackendLogLevel::Info, "RIFE D1 CRD FP16 : essai autorisé pour la colle large HWC4");
+   const auto finish = [&]() -> std::expected<void, Refusal> {
+-    if (!engine.can_try_hybrid_encoder()) return {};
+-    auto hybrid = engine.try_hybrid_encoder(pieces->front().back(), arena());
+-    if (!hybrid && fused_trial::fatal(hybrid.error().code)) return std::unexpected(std::move(hybrid.error()));
+-    if (hybrid)
+-      log(BackendLogLevel::Info, *hybrid);
+-    else
+-      log(BackendLogLevel::Info, "RIFE Lite : encodeur complet conservé (" + hybrid.error().detail + ")");
++    if (engine.can_try_hybrid_encoder()) {
++      auto hybrid = engine.try_hybrid_encoder(pieces->front().back(), arena());
++      if (!hybrid && fused_trial::fatal(hybrid.error().code))
++        return std::unexpected(std::move(hybrid.error()));
++      if (hybrid)
++        log(BackendLogLevel::Info, *hybrid);
++      else
++        log(BackendLogLevel::Info, "RIFE Lite : encodeur complet conservé (" + hybrid.error().detail + ")");
++    }
++    if (d1_crd16) {
++      auto crd = engine.try_d1_crd16(arena());
++      if (!crd && fused_trial::fatal(crd.error().code)) return std::unexpected(std::move(crd.error()));
++      if (crd)
++        log(BackendLogLevel::Info, *crd);
++      else
++        log(BackendLogLevel::Warn, "RIFE D1 CRD FP16 refusé, colle stock conservée : " + crd.error().detail);
++    }
+     return {};
+   };
+-  const std::filesystem::path file =
+-      cache_dir_ / rife_verdict::file_name(verdict_identity(
+-                       properties_, driver_version_, rife_d1_crd::verdict_key(artifact.cache_key, d1_crd16)));
++  const std::filesystem::path file = cache_dir_ / rife_verdict::file_name(verdict_identity(
++                                                      properties_, driver_version_, artifact.cache_key));
+   std::ifstream in(file, std::ios::binary);
+   const std::string text{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
+   if (const auto verdict = rife_verdict::parse(text, pieces->size(), rife_verdict::kOptionsMax)) {
+-    auto cached = engine.try_cached(*pieces, arena(), *verdict, d1_crd16);
++    auto cached = engine.try_cached(*pieces, arena(), *verdict);
+     if (!cached) return std::unexpected(std::move(cached.error()));
+     for (const std::string& line : cached->lines)
+       log(cached->held ? BackendLogLevel::Info : BackendLogLevel::Warn, line);
+     if (cached->held) return finish();
+   }
+-  auto trial = engine.try_native(*pieces, arena(), kNativeMinDb, d1_crd16);
++  auto trial = engine.try_native(*pieces, arena(), kNativeMinDb);
+   if (!trial) return std::unexpected(std::move(trial.error()));
+   // Les temps et la justesse de chaque morceau, le profil des couches, puis le verdict.
+   for (std::size_t i = 0; i < trial->lines.size(); ++i)
+diff --git a/tests/unit/gpu/rife_native_verdict_test.cpp b/tests/unit/gpu/rife_native_verdict_test.cpp
+--- a/tests/unit/gpu/rife_native_verdict_test.cpp
++++ b/tests/unit/gpu/rife_native_verdict_test.cpp
+@@ -2,6 +2,7 @@
+ // fichier abîmé ou d'un autre modèle refusé, un nom par identité.
+ #include "gpu/cuda/backend/rife_native_verdict.h"
+ 
++#include <array>
+ #include <limits>
+ #include <string>
+ #include <string_view>
+@@ -16,24 +17,48 @@
+ TEST_CASE("rife D1 CRD : option de banc limitée aux modèles et formes qualifiés") {
+   constexpr std::string_view full = "rife_v4.25-fusion3-1088x1920-de0fb71ae50fe082-motion";
+   constexpr std::string_view lite = "rife_v4.22_lite-fusion3-1088x1920-8b30b93ef8ab0b3c-motion";
++  constexpr std::string_view gpu = "NVIDIA GeForce RTX 4070 Ti";
+   const auto enabled = [](std::string_view choice, std::string_view stem) {
+-    return crd::requested(choice, stem, true, 1088, 1920, 8, 9, 60);
++    return crd::requested(choice, stem, true, 1088, 1920, 8, 9, 60, true, "NVIDIA GeForce RTX 4070 Ti");
+   };
+   CHECK(enabled("425", full));
+   CHECK(enabled("422", lite));
+-  CHECK_FALSE(enabled("", full));
++  CHECK(enabled("", full));
++  CHECK_FALSE(enabled("", lite));
++  CHECK_FALSE(enabled("0", full));
++  CHECK_FALSE(enabled("0", lite));
+   CHECK_FALSE(enabled("1", full));
+   CHECK_FALSE(enabled("422", full));
+   CHECK_FALSE(enabled("425", lite));
+   CHECK_FALSE(enabled("425", "rife_v4.26-fusion3-1088x1920-de0fb71ae50fe082-motion"));
+   CHECK_FALSE(enabled("425", "rife_v4.25-fusion3-1088x1920-0000000000000000-motion"));
+-  CHECK_FALSE(crd::requested("425", full, false, 1088, 1920, 8, 9, 60));
+-  CHECK_FALSE(crd::requested("425", full, true, 720, 1920, 8, 9, 60));
+-  CHECK_FALSE(crd::requested("425", full, true, 1088, 1920, 8, 6, 60));
+-  CHECK_FALSE(crd::requested("425", full, true, 1088, 1920, 8, 9, 46));
+-  CHECK(crd::verdict_key("rife-key", false) == "rife-key");
+-  CHECK(verdict::file_name(crd::verdict_key("rife-key", true)) !=
+-        verdict::file_name(crd::verdict_key("rife-key", false)));
++  CHECK_FALSE(crd::requested("425", full, false, 1088, 1920, 8, 9, 60, true, gpu));
++  CHECK_FALSE(crd::requested("425", full, true, 720, 1920, 8, 9, 60, true, gpu));
++  CHECK_FALSE(crd::requested("425", full, true, 1088, 1920, 8, 6, 60, true, gpu));
++  CHECK_FALSE(crd::requested("425", full, true, 1088, 1920, 8, 9, 46, true, gpu));
++  CHECK_FALSE(crd::requested("425", full, true, 1088, 1920, 8, 9, 60, false, gpu));
++  CHECK_FALSE(crd::requested("425", full, true, 1088, 1920, 8, 9, 60, true, "Autre Ada"));
++}
++
++TEST_CASE("rife D1 CRD : seule la recette large native HWC4 déjà retenue est éligible") {
++  CHECK(crd::selected_wide(true, true, false, true));
++  CHECK_FALSE(crd::selected_wide(false, true, false, true));
++  CHECK_FALSE(crd::selected_wide(true, false, false, true));
++  CHECK_FALSE(crd::selected_wide(true, true, true, true));
++  CHECK_FALSE(crd::selected_wide(true, true, false, false));
++}
++
++TEST_CASE("rife D1 CRD : parité exacte et finie avant promotion de la recette fixée") {
++  constexpr std::array<float, 3> stock{1.F, -0.F, .5F};
++  CHECK(crd::exact_outputs(stock, stock));
++  CHECK_FALSE(crd::exact_outputs(stock, std::array{1.F, 0.F, .5F}));
++  CHECK_FALSE(crd::exact_outputs(stock, std::array{1.F, -0.F, .5001F}));
++  CHECK_FALSE(crd::exact_outputs(stock, std::array{1.F, -0.F}));
++  CHECK_FALSE(crd::exact_outputs({}, {}));
++  const std::array<float, 3> nan{1.F, -0.F, std::numeric_limits<float>::quiet_NaN()};
++  const std::array<float, 3> inf{1.F, -0.F, std::numeric_limits<float>::infinity()};
++  CHECK_FALSE(crd::exact_outputs(nan, nan));
++  CHECK_FALSE(crd::exact_outputs(inf, inf));
+ }
+ 
+ TEST_CASE("rife natif, verdict : les choix exacts de calcul sont relus") {

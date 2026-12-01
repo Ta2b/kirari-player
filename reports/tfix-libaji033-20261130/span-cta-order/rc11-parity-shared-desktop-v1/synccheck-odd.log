@@ -1,0 +1,5 @@
+========= COMPUTE-SANITIZER
+abi=1,f16_nhwc,C=64,cta=32x4x1,threads=128,shared=29376,Params=184/8,shape=35x17,band=7,crop=7:11
+parite,C1,35x17,mots=38080,diff=0,nonfinis=0,rmse_relative=0.00055626017
+parite,C2,35x17,mots=38080,diff=0,nonfinis=0,rmse_relative=0.0016010384
+========= ERROR SUMMARY: 0 errors

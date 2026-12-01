@@ -1,0 +1,12 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+#include "final_common.glsl"
+// Prototype de portage, cellules full stockées en FP16 explicite, mêmes points d'arrondi que la tuile CUDA.
+uint one(uint i){
+    uint plane=net_plane(),k=i/(6u*plane),q=i%(6u*plane),c=q/plane,p=q%plane,x=p%nw(),y=p/nw();
+    if(c<2u)return hcode(2.0*last_full(k,c,x,y));
+    if(c==2u)return hcode(last_full(k,2u,x,y));
+    float fx=round_half(2.0*last_full(k,0u,x,y)),fy=round_half(2.0*last_full(k,1u,x,y));
+    Tap t=zero_tap(float(x)+fx,float(y)+fy,nw(),nh());return hcode(warp_rgb(frames[k],c-3u,t));
+}
+void main(){uint i=2u*linear_id();if(i>=36u*net_plane())return;full_cell.v[i/2u]=one(i)|(one(i+1u)<<16u);}

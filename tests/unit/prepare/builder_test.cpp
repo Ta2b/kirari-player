@@ -85,6 +85,49 @@ TEST_CASE("TrtexecBuilder : sans rapport des couches, le moteur est publié quan
   CHECK(test::stage_count(bench.cache()) == 0);
 }
 
+TEST_CASE("TrtexecBuilder : une recherche de tactiques garde sa route entière et isole ses caches",
+          "[prepare][builder]") {
+  Bench bench("ok");
+  const BuildPlan reference = bench.plan(kHd);
+  const auto reference_cache = device_timing_cache(bench.config);
+  const std::string route = "-tactic:sparse=off -tactic:cudnn=on";
+  bench.config.tuning = {.builder_level = 3,
+                         .tiling_level = 0,
+                         .l2_limit_bytes = 24 * 1024 * 1024,
+                         .workspace_mib = 1024,
+                         .max_aux_streams = 0,
+                         .route = route};
+  const BuildPlan experiment = bench.plan(kHd);
+  CHECK(experiment.engine_file != reference.engine_file);
+  CHECK(device_timing_cache(bench.config) != reference_cache);
+  Steps steps;
+  auto progress = steps.progress();
+  REQUIRE(TrtexecBuilder(bench.config).build(bench.model, kHd, progress));
+  const auto args = bench.logged_args(kHd);
+  CHECK(std::ranges::count(args, "--builderOptimizationLevel=3") == 1);
+  CHECK(std::ranges::count(args, "--builderOptimizationLevel=5") == 0);
+  CHECK(std::ranges::count(args, "--tilingOptimizationLevel=0") == 1);
+  CHECK(std::ranges::count(args, kTilingOption) == 0);
+  CHECK(std::ranges::count(args, "--l2LimitForTiling=25165824") == 1);
+  CHECK(std::ranges::count(args, "--memPoolSize=workspace:1024M") == 1);
+  CHECK(std::ranges::count(args, "--maxAuxStreams=0") == 1);
+  CHECK(std::ranges::count(args, "--setBuildRoute=" + route) == 1);
+  const auto experiment_cache = device_timing_cache(bench.config);
+  bench.config.tuning.route = "-tactic:sparse=on -tactic:cudnn=on";
+  CHECK(bench.plan(kHd).engine_file != experiment.engine_file);
+  CHECK(device_timing_cache(bench.config) != experiment_cache);
+}
+
+TEST_CASE("TrtexecBuilder : refuse un niveau de recherche TensorRT hors domaine", "[prepare][builder]") {
+  Bench bench("ok");
+  bench.config.tuning.builder_level = 6;
+  const auto source = read_model(bench.model, "input").value();
+  const auto planned = plan_build(bench.config, bench.model, source, kHd);
+  REQUIRE_FALSE(planned);
+  CHECK(planned.error().code == RefusalCode::FieldOutOfRange);
+  CHECK(bench.builder_calls() == 0);
+}
+
 TEST_CASE("TrtexecBuilder : RIFE garde ses îlots FP32, drapeaux TRT 11 retirés", "[prepare][builder]") {
   const test::FakeModel rife{.inputs = {{.dims = {1, 11, -1, -1}}}, .ops = {"Conv", "GridSample"}};
   Bench bench("ok", rife);
@@ -263,6 +306,49 @@ TEST_CASE("TrtexecBuilder : trtexec absent", "[prepare][builder]") {
   auto progress = steps.progress();
   CHECK(test::refusal(TrtexecBuilder(bench.config).build(bench.model, kHd, progress)) ==
         RefusalCode::BuilderFailed);
+  CHECK(test::stage_count(bench.cache()) == 0);
+}
+
+TEST_CASE("TrtexecBuilder : un plan valide reste chargeable sans constructeur", "[prepare][builder]") {
+  Bench bench("ok");
+  Steps steps;
+  auto progress = steps.progress();
+  const auto built = TrtexecBuilder(bench.config).build(bench.model, kHd, progress);
+  REQUIRE(built);
+  bench.config.trtexec.clear();
+  const auto cached = TrtexecBuilder(bench.config).build(bench.model, kHd, progress);
+  REQUIRE(cached);
+  CHECK(cached->reused);
+  CHECK(cached->path == built->path);
+  CHECK(bench.builder_calls() == 1);
+  CHECK(test::refusal(TrtexecBuilder(bench.config).build(bench.model, fixed(3, 720, 1280), progress)) ==
+        RefusalCode::FieldMissing);
+  CHECK(bench.builder_calls() == 1);
+  CHECK(test::stage_count(bench.cache()) == 0);
+}
+
+TEST_CASE("TrtexecBuilder : le cache seul interdit un constructeur pourtant disponible",
+          "[prepare][builder]") {
+  Bench bench("ok");
+  Steps steps;
+  auto progress = steps.progress();
+  bench.config.cache_only = true;
+  const auto missing = TrtexecBuilder(bench.config).build(bench.model, kHd, progress);
+  CHECK_FALSE(missing);
+  CHECK(bench.builder_calls() == 0);
+  if (!missing) {
+    CHECK(missing.error().code == RefusalCode::FieldMissing);
+    CHECK(missing.error().detail.find("construction locale désactivée") != std::string::npos);
+  }
+  bench.config.cache_only = false;
+  const auto built = TrtexecBuilder(bench.config).build(bench.model, kHd, progress);
+  REQUIRE(built);
+  bench.config.cache_only = true;
+  const auto cached = TrtexecBuilder(bench.config).build(bench.model, kHd, progress);
+  REQUIRE(cached);
+  CHECK(cached->reused);
+  CHECK(cached->path == built->path);
+  CHECK(bench.builder_calls() == 1);
   CHECK(test::stage_count(bench.cache()) == 0);
 }
 
@@ -460,6 +546,8 @@ TEST_CASE("TrtexecBuilder : l'attente du GPU se dit et s'annule", "[prepare][bui
   test::fs::create_directories(bench.cache());
   test::fs::path lock_file = device_timing_cache(bench.config);
   lock_file += ".build-lock";
+  const bool research = GENERATE(false, true);
+  if (research) bench.config.tuning.builder_level = 3;
   std::stop_source stop;
   std::vector<std::string> stages;
   kirari::gpu::Progress progress{.report =

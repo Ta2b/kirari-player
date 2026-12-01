@@ -1,0 +1,7 @@
+departages_rne_pair=59094 departages_rne_impair=57668
+encode_hwc4=0 output_pitch=16 elements_par_sortie=489600 fp16_bit_exact=1 fp32_bit_exact=1 soumissions=1
+encode_hwc4=0 output_pitch=0 elements_par_sortie=489600 fp16_bit_exact=1 fp32_bit_exact=1 soumissions=1
+encode_hwc4=1 output_pitch=16 elements_par_sortie=489600 fp16_bit_exact=1 fp32_bit_exact=1 soumissions=1
+encode_hwc4=1 output_pitch=0 elements_par_sortie=489600 fp16_bit_exact=1 fp32_bit_exact=1 soumissions=1
+gpu="NVIDIA GeForce RTX 4070 Ti" entry=1920x1088->240x136
+device=borrowed_kirari_vkdevice file_kirari_valide_apres_arret_ncnn=1

@@ -1,0 +1,9 @@
+[
+  "glslangValidator",
+  "--target-env",
+  "vulkan1.2",
+  "-V",
+  "convolution.comp",
+  "-o",
+  "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/port-chaine-nvidia/shaders-convolution-v1/glsl.spv"
+]

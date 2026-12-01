@@ -1,0 +1,37 @@
+{
+  "fixture": "temporalfix-b2",
+  "mode": "fixed",
+  "binary_sha256": "3be299c5dc99300b46a452934217bb5a6c117f949ff3caddc47edcbd0aea71a4",
+  "model_sha256": "99aae9393d94449987e71546d24d66c7c0c030e4e060476d0bb80113cad3b601",
+  "input_sha256": "ac829b1004be0863f92247356bdb2d9b253f253e2885fdfc33d97a1ce3e4ee94",
+  "oracle_sha256": "4feebf10304eb91e3fbdf2ea5638769571e6d7a2a4344e512bb05250e7a08fac",
+  "output_sha256": "2a56a20160704a6aaff02fae03de1aee0e2aa0413d9792e3eca15e33e39e50ba",
+  "precision": "FP16 NCHW; accumulations selon shaders r\u00e9ellement s\u00e9lectionn\u00e9s",
+  "quality": {
+    "elements": 89760,
+    "finite": true,
+    "max_abs": 0.006268829107284546,
+    "rms": 0.0005176929564606453,
+    "p99_abs": 0.0015393940359354024
+  },
+  "activation_admission_defined": false,
+  "service_ms": {
+    "samples": [
+      0.324785,
+      0.319734,
+      0.321156,
+      0.32065,
+      0.319488,
+      0.321922,
+      0.428567,
+      0.320233,
+      0.32057,
+      0.319627
+    ],
+    "p50": 0.32061,
+    "p95": 0.38186509999999985,
+    "p99": 0.41922662,
+    "warmups": 3,
+    "scope": "h\u00f4te enqueue/flush/wait jusqu\u2019\u00e0 fin GPU, E/S r\u00e9sidentes"
+  }
+}

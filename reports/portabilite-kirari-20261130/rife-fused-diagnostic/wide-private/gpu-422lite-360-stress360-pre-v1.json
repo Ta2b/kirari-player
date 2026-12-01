@@ -1,0 +1,22 @@
+{
+  "case": "422lite-360",
+  "fixture": "stress360",
+  "phase": "cold",
+  "cache_before": {
+    "autotune.tsv": {
+      "sha256": "897762df37418f169647c57fe8f5c5e9d7561b0e712eee0b0bf6b5b9024568cb",
+      "bytes": 11522,
+      "inode": 983621,
+      "mtime_ns": 1796058858614477238
+    }
+  },
+  "strict_keys": [
+    "rife_v4.22_lite-fusion3-384x640-8b30b93ef8ab0b3c-bloc0.fp32-023ac212448d4b57.ajpvk",
+    "rife_v4.22_lite-fusion3-384x640-8b30b93ef8ab0b3c-bloc1.fp32-3c738397ff32aa6f.ajpvk",
+    "rife_v4.22_lite-fusion3-384x640-8b30b93ef8ab0b3c-bloc2-3b278b3680514268.ajpvk",
+    "rife_v4.22_lite-fusion3-384x640-8b30b93ef8ab0b3c-bloc3-1a254239893de9b3.ajpvk",
+    "rife_v4.22_lite-fusion3-384x640-8b30b93ef8ab0b3c-encode.fp32-7d20b7991bcee1e8.ajpvk"
+  ],
+  "build_sha256": "cab6874f1a706d0e921a42848fd818c8b374377740efbf5d5f83d7ab1f37089e",
+  "gpu_accessed": false
+}

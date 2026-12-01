@@ -1,0 +1,4376 @@
+{
+  "scope": "Chaque n\u0153ud ONNX exact import\u00e9 seul. Aucune ex\u00e9cution GPU.",
+  "isolated_import_log": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/port-chaine-nvidia/import-kirari-v1/isolated-kirari-import.ndjson",
+  "rows": {
+    "onnx/2x_AnimeJaNai_HD_V3.1Sharp1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx:graph/41/000": {
+      "onnx_sha256": "addee7ffcc8e20f7a93284bba919f1961bd6715e88d4c7534db6473ccf901a14",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "onnx/2x_AnimeJaNai_HD_V3.1Sharp1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx:graph/42/000": {
+      "onnx_sha256": "edf037e90eb62f11d4fb5a35d146705194846d56cab0ef673721de0940165313",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "onnx/2x_AnimeJaNai_HD_V3.1Sharp1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx:graph/44/000": {
+      "onnx_sha256": "8d4566ddc66fb727431153e6b06bb41897ba7bee5a6cbe5efa59713bd025443f",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "onnx/2x_AnimeJaNai_HD_V3.1Sharp1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx:graph/46/000": {
+      "onnx_sha256": "a7cc7daea058b316e21a21b0af428e1c6a5bfe045a374e21760d434561c8f8ec",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "onnx/2x_AnimeJaNai_HD_V3.1Sharp1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx:graph/48/000": {
+      "onnx_sha256": "b306226c1874f1fdd8ca31dbe354a1d1a1b3b07f6b0acc39fe5a24006b45d251",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "onnx/2x_AnimeJaNai_HD_V3.1Sharp1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx:graph/51/000": {
+      "onnx_sha256": "5080eb1e02aee2e273a75507eb02d4b0243911177960009b05f6f94c40ac3a0d",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "onnx/2x_AnimeJaNai_HD_V3.1Sharp1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx:graph/53/000": {
+      "onnx_sha256": "158caf4c210c959d13a802d516a616a9194a444468a0dad8c101742178f4e302",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "onnx/2x_AnimeJaNai_HD_V3.1Sharp1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx:graph/55/000": {
+      "onnx_sha256": "48bf102b9c76bb81f8eaeff623a88ae5eae5862159026e2902998bee9363682a",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "onnx/2x_AnimeJaNai_HD_V3.1Sharp1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx:graph/57/000": {
+      "onnx_sha256": "324112e619bbd046e50ca94f000a80d451172704075342036118d081d58d2d76",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "onnx/2x_AnimeJaNai_HD_V3.1Sharp1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx:graph/60/000": {
+      "onnx_sha256": "8299a7f9f54ac9e1bdcba4c36839475c660dfba4d27e4bde96ebf340d8a7bd8f",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "onnx/2x_AnimeJaNai_HD_V3.1Sharp1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx:graph/62/000": {
+      "onnx_sha256": "6897d4dfefb9e46fbc561efd7f3452642217f19972ddd458fa9ca67db4797c41",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "onnx/2x_AnimeJaNai_HD_V3.1Sharp1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx:graph/64/000": {
+      "onnx_sha256": "d35685da28e9c2ffe8459f0f2f57dcbb8f9558f54c94c0b347bb90f40f6d2b22",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "onnx/2x_AnimeJaNai_HD_V3.1Sharp1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx:graph/66/000": {
+      "onnx_sha256": "88c0851b9ed19cdbbdf16516c0932cd359bd1a5e7e4633bcf3ea1de8c8bf8d13",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "onnx/2x_AnimeJaNai_HD_V3.1Sharp1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx:graph/69/000": {
+      "onnx_sha256": "f969ba260a74a5e8aedc7c6055d1d3e6ad4a2fd9d25e626eb7da93eea1963337",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "onnx/2x_AnimeJaNai_HD_V3.1Sharp1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx:graph/71/000": {
+      "onnx_sha256": "01d8f1980f900ec3e11684a8c99ebc688126f4145eb2a38c87ded129b2950eed",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "onnx/2x_AnimeJaNai_HD_V3.1Sharp1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx:graph/73/000": {
+      "onnx_sha256": "32caf167df45393faa41d29dab59f6cc8c97b47062e5a48c216bf84faef91c2e",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "onnx/2x_AnimeJaNai_HD_V3.1Sharp1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx:graph/75/000": {
+      "onnx_sha256": "e44033c24ca3354d24d53a7b0cb69f941155676870e9ddff7ac93efbca2383fe",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "onnx/2x_AnimeJaNai_HD_V3.1Sharp1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx:graph/78/000": {
+      "onnx_sha256": "3c9321d9b2a1edd3e134ca5f1c20026be7a099c4570c765d5d28c8c33d952855",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "onnx/2x_AnimeJaNai_HD_V3.1Sharp1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx:graph/80/000": {
+      "onnx_sha256": "7a0db61654f856e0a2aa0ebd2af63d13716f619bdcf030438b14ec95e79ed3d0",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "onnx/2x_AnimeJaNai_HD_V3.1Sharp1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx:graph/82/000": {
+      "onnx_sha256": "fb4af2df8ea66dc86a57e49626192e91edbf382b0d4b5251db2565c0ad2a02e0",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "onnx/2x_AnimeJaNai_HD_V3.1Sharp1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx:graph/84/000": {
+      "onnx_sha256": "f17ba2b8c11ba2edbb48256a5c6b622bd0802bd0575bb9e34368bb024948e5c7",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "onnx/2x_AnimeJaNai_HD_V3.1Sharp1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx:graph/87/000": {
+      "onnx_sha256": "dfe3657f6589b7255b538b35732dd5529eb8418a79dfa31b7ad1d6745625f3e7",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "onnx/2x_AnimeJaNai_HD_V3.1Sharp1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx:graph/89/000": {
+      "onnx_sha256": "a87633a8b08ca353c6136c9579921180cb9e042b5ec0c819a39f9a6e897c52b4",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "onnx/2x_AnimeJaNai_HD_V3.1Sharp1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx:graph/91/000": {
+      "onnx_sha256": "67916090dfff6927fb8a5478e0b584c33df01f415258a25759d814bbae58ad45",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "onnx/2x_AnimeJaNai_HD_V3.1Sharp1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx:graph/93/000": {
+      "onnx_sha256": "2cf164e868ca9bb88f6b700fcfeb265c5033e5d1a0f984d6d8bc9344fa5bd7a5",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "onnx/2x_AnimeJaNai_HD_V3.1Sharp1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx:graph/96/000": {
+      "onnx_sha256": "14e4ec003a4f4e656691210e663c6a845352eaf990885da21cac2007aefbd372",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "onnx/2x_AnimeJaNai_HD_V3.1Sharp1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx:graph/98/000": {
+      "onnx_sha256": "c747feaf431bb2e551da6587927356b3e3e82e5764c26885f16d2bc4912f1239",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "onnx/2x_AnimeJaNai_HD_V3.1Sharp1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx:graph/100/000": {
+      "onnx_sha256": "4776add42692c1a891bfd8822091c4777244f4f7c3b3bdd7890f390ee69118c9",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "onnx/2x_AnimeJaNai_HD_V3.1Sharp1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx:graph/102/000": {
+      "onnx_sha256": "49bf77e392ba5014da005b40e98079f9b29a4dd332cade1ba8e21d185d8551cb",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "onnx/2x_AnimeJaNai_HD_V3.1Sharp1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx:graph/105/000": {
+      "onnx_sha256": "7e74e443c63f09b124e0a3783bf65704e9ad0beccf4f3bb1ebed0d2aa8a67473",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "onnx/2x_AnimeJaNai_HD_V3.1Sharp1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx:graph/107/000": {
+      "onnx_sha256": "2d258e2ea736d14c581fea35fb2c828f31a3b7f5f3259e5f96ad4aceedc744de",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "onnx/2x_AnimeJaNai_HD_V3.1Sharp1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx:graph/109/000": {
+      "onnx_sha256": "a1a2a395867b8436e54cf8fde05242c85c1980445e9e6e215321c247ccda345d",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "onnx/2x_AnimeJaNai_HD_V3.1Sharp1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx:graph/111/000": {
+      "onnx_sha256": "33e00988b70b7e30fd3e7cdf703cec622479c4889baf71588db6f7032953c8dc",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "onnx/2x_AnimeJaNai_HD_V3.1Sharp1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx:graph/115/000": {
+      "onnx_sha256": "976b670a3dfd920a5c34f19f05502e4968251838c4abf1d8bbbc8fcf22f5d8b0",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "onnx/2x_AnimeJaNai_HD_V3.1Sharp1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx:graph/116/000": {
+      "onnx_sha256": "65beb15f8fb17b6fb66e2554c1e2b2d5b07e92685619888a46ec6b45e34c5abb",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "onnx/2x_AnimeJaNai_HD_V3.1Sharp1_Performance_SPANF3_b5f48_unshuffle_fp16.onnx:graph/41/000": {
+      "onnx_sha256": "b5072644e91716d791673aa043c1bcf73309e88fd1479b15420221a467acae17",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "onnx/2x_AnimeJaNai_HD_V3.1Sharp1_Performance_SPANF3_b5f48_unshuffle_fp16.onnx:graph/42/000": {
+      "onnx_sha256": "13784afc33c269947f4dae60593784ac85a0ca1dcc353adee6c78fb923832781",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "onnx/2x_AnimeJaNai_HD_V3.1Sharp1_Performance_SPANF3_b5f48_unshuffle_fp16.onnx:graph/44/000": {
+      "onnx_sha256": "2cc3d990d4e6c4d762165f1b4802ea6d5423f4aacf91a80306efc4c90b2b352d",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "onnx/2x_AnimeJaNai_HD_V3.1Sharp1_Performance_SPANF3_b5f48_unshuffle_fp16.onnx:graph/46/000": {
+      "onnx_sha256": "99e206e0556dcb81d1561f5dc19693b97562b3777dc7b52b75d621ce12a135a7",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "onnx/2x_AnimeJaNai_HD_V3.1Sharp1_Performance_SPANF3_b5f48_unshuffle_fp16.onnx:graph/48/000": {
+      "onnx_sha256": "c07617929476106a658c04bbc94292a7c2a47f98cbcd811afe0917c1f803c5b0",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "onnx/2x_AnimeJaNai_HD_V3.1Sharp1_Performance_SPANF3_b5f48_unshuffle_fp16.onnx:graph/51/000": {
+      "onnx_sha256": "0d83cb9020043e8f92842c9591e561cce1b4d119b8a93e315300070fbabd8bd7",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "onnx/2x_AnimeJaNai_HD_V3.1Sharp1_Performance_SPANF3_b5f48_unshuffle_fp16.onnx:graph/53/000": {
+      "onnx_sha256": "4417a730ac7901f30fd30344adec34e7a0c039e8bfc7558bcb0165db4d630c9c",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "onnx/2x_AnimeJaNai_HD_V3.1Sharp1_Performance_SPANF3_b5f48_unshuffle_fp16.onnx:graph/55/000": {
+      "onnx_sha256": "997f3f9fa737b933af749a0a4b7d267e7008be3a7b12f83472657efb882d4088",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "onnx/2x_AnimeJaNai_HD_V3.1Sharp1_Performance_SPANF3_b5f48_unshuffle_fp16.onnx:graph/57/000": {
+      "onnx_sha256": "5f229453222903eb61ed34e9073781fe7035b6af57e2226c03116bc3f385ab42",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "onnx/2x_AnimeJaNai_HD_V3.1Sharp1_Performance_SPANF3_b5f48_unshuffle_fp16.onnx:graph/60/000": {
+      "onnx_sha256": "98498a5df7e1f58dd4ee09dd3517ec9ac50db00de15b2dcd4adf5cac6e3057ec",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "onnx/2x_AnimeJaNai_HD_V3.1Sharp1_Performance_SPANF3_b5f48_unshuffle_fp16.onnx:graph/62/000": {
+      "onnx_sha256": "7a8587706a1fd645729f7a9613f82b2123c69b6fd6a6c1894c75ce97d8731e0d",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "onnx/2x_AnimeJaNai_HD_V3.1Sharp1_Performance_SPANF3_b5f48_unshuffle_fp16.onnx:graph/64/000": {
+      "onnx_sha256": "e7164657a1f661898764bdbc743d356896c37a429c78e56c691f3eeca5ea6d90",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "onnx/2x_AnimeJaNai_HD_V3.1Sharp1_Performance_SPANF3_b5f48_unshuffle_fp16.onnx:graph/66/000": {
+      "onnx_sha256": "5f644ec8f2f085c54b4bcef229a7d99afeeddb771297cc5d2d6f9ab21e71ea78",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "onnx/2x_AnimeJaNai_HD_V3.1Sharp1_Performance_SPANF3_b5f48_unshuffle_fp16.onnx:graph/69/000": {
+      "onnx_sha256": "515a79b3b62eb2ca4683fe8720c54875eab698cde95ea71b3d74f98d366289c9",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "onnx/2x_AnimeJaNai_HD_V3.1Sharp1_Performance_SPANF3_b5f48_unshuffle_fp16.onnx:graph/71/000": {
+      "onnx_sha256": "fc8e794c13921129e0cfb1808929fe93964627cd63ad68c8516d612b16094474",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "onnx/2x_AnimeJaNai_HD_V3.1Sharp1_Performance_SPANF3_b5f48_unshuffle_fp16.onnx:graph/73/000": {
+      "onnx_sha256": "2fa72d6a101ab6728fde4e0e6c20759551facf24aa929167e074f16d62ae2229",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "onnx/2x_AnimeJaNai_HD_V3.1Sharp1_Performance_SPANF3_b5f48_unshuffle_fp16.onnx:graph/75/000": {
+      "onnx_sha256": "8971b8a555a63ccbd83eaaa9bf2307e2117da4d76b9219bfc65c5dbaedcc1c48",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "onnx/2x_AnimeJaNai_HD_V3.1Sharp1_Performance_SPANF3_b5f48_unshuffle_fp16.onnx:graph/78/000": {
+      "onnx_sha256": "3d53efc2215b44fb4d6779a00703bac4317d7139288cb1bb57a8a890c03e7665",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "onnx/2x_AnimeJaNai_HD_V3.1Sharp1_Performance_SPANF3_b5f48_unshuffle_fp16.onnx:graph/80/000": {
+      "onnx_sha256": "a0d5d5a45c3c5301b8e2322a757a649bff01d2a5b99e71657709eab3c8e5cebb",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "onnx/2x_AnimeJaNai_HD_V3.1Sharp1_Performance_SPANF3_b5f48_unshuffle_fp16.onnx:graph/82/000": {
+      "onnx_sha256": "14afc41a1bc8948ed3f79d7910509d65e643c2e71d33167ecbc772e0463bd266",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "onnx/2x_AnimeJaNai_HD_V3.1Sharp1_Performance_SPANF3_b5f48_unshuffle_fp16.onnx:graph/84/000": {
+      "onnx_sha256": "e8b05d4a239637bbdc109145d60884cbeb51c06c80f44d5d2731472d05fdf052",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "onnx/2x_AnimeJaNai_HD_V3.1Sharp1_Performance_SPANF3_b5f48_unshuffle_fp16.onnx:graph/88/000": {
+      "onnx_sha256": "2a62daedf839e5b38e833aba6e9277c9f46f86fd6ea8d8cf21182ffe240ad8c1",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "onnx/2x_AnimeJaNai_HD_V3.1Sharp1_Performance_SPANF3_b5f48_unshuffle_fp16.onnx:graph/89/000": {
+      "onnx_sha256": "d3798e7ef4c7bdfa4d32a15f90e1348f0a3dd05874162bd3e65e03eddd6287e3",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "onnx/2x_AnimeJaNai_HD_V3.1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx:graph/41/000": {
+      "onnx_sha256": "f810a66bf021a7a3311fd8afd3b5b60db1e532f87cc2762e26cb54c7a4d00b29",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "onnx/2x_AnimeJaNai_HD_V3.1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx:graph/42/000": {
+      "onnx_sha256": "89f0eb81d6b292a84017a36ab12e09246726b864ec9edbb1cc8f30f534730dc5",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "onnx/2x_AnimeJaNai_HD_V3.1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx:graph/44/000": {
+      "onnx_sha256": "3b5b97cd130f4bcebdf5326795219a9339847f9a0f1f192ca2ff4d10bad3b4a8",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "onnx/2x_AnimeJaNai_HD_V3.1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx:graph/46/000": {
+      "onnx_sha256": "79b7c2a91802637837eabbc82f1353292f94173f82f14250801f3172039327a7",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "onnx/2x_AnimeJaNai_HD_V3.1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx:graph/48/000": {
+      "onnx_sha256": "1216b6846190788f2983dcde38abd1d9611c4e6f71d40ba4e27889a2ea4ad3bf",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "onnx/2x_AnimeJaNai_HD_V3.1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx:graph/51/000": {
+      "onnx_sha256": "97dfc4b302618087b745978396d662c97cbe1b9e6a2281f20926e3b33879baf7",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "onnx/2x_AnimeJaNai_HD_V3.1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx:graph/53/000": {
+      "onnx_sha256": "e82dab325947fc30b34a6c544139df10594ac04bc9f84ecb534f4e7f9d2f5543",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "onnx/2x_AnimeJaNai_HD_V3.1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx:graph/55/000": {
+      "onnx_sha256": "4c247de6b8cf7839df91601e7bbe9daab20925cd8ffbb9ebe7e23fa8218ce1c8",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "onnx/2x_AnimeJaNai_HD_V3.1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx:graph/57/000": {
+      "onnx_sha256": "6eb14898a7325e15bad5d6e96a65c3826e6fd0aa29d2a831d73938b352bdb635",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "onnx/2x_AnimeJaNai_HD_V3.1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx:graph/60/000": {
+      "onnx_sha256": "d45c7de2d601833495b096577f171ee50761a920469879e5c25d9a980d53d41e",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "onnx/2x_AnimeJaNai_HD_V3.1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx:graph/62/000": {
+      "onnx_sha256": "504196b4f1db77d67c5069ba5e44b25257e759db13f4e5a07f7ecece90af2f3e",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "onnx/2x_AnimeJaNai_HD_V3.1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx:graph/64/000": {
+      "onnx_sha256": "c10b3f543ff6377e58e5ad82f11507e07135c6c81b03559e772d192d87ff7a16",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "onnx/2x_AnimeJaNai_HD_V3.1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx:graph/66/000": {
+      "onnx_sha256": "1a1abe919f71903821682537005d1be6fef62ade39ddecfdb608f84eaa4c5a63",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "onnx/2x_AnimeJaNai_HD_V3.1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx:graph/69/000": {
+      "onnx_sha256": "d80d1e5dac75b0480af879caab1cd380c2e589d8fe4196a87e2ddf35ce54ca2f",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "onnx/2x_AnimeJaNai_HD_V3.1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx:graph/71/000": {
+      "onnx_sha256": "5711a48109d1d56aed0f2b6944adf28c5b695c54cc8570a30877cfa547f01ff5",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "onnx/2x_AnimeJaNai_HD_V3.1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx:graph/73/000": {
+      "onnx_sha256": "67391c9d4be791d362aa068bc1dd10304a4e9d9b0b4e62f249f3632783cb1523",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "onnx/2x_AnimeJaNai_HD_V3.1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx:graph/75/000": {
+      "onnx_sha256": "df4a67e252897aceda60c09ac2c944d58d1c778108e0abf1937305452a7e44c2",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "onnx/2x_AnimeJaNai_HD_V3.1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx:graph/78/000": {
+      "onnx_sha256": "203abc4c9ae7fb564acb17f32b4aefb88cd64cf234d6b2b4840892116d2e13ce",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "onnx/2x_AnimeJaNai_HD_V3.1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx:graph/80/000": {
+      "onnx_sha256": "009a2f3274ba0e954dcc939c796433b55cd50d399eef9bc5367d3c5965a2027a",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "onnx/2x_AnimeJaNai_HD_V3.1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx:graph/82/000": {
+      "onnx_sha256": "e4afc80bb241c26485fb2fe33b0cb0959702f53a9ccd3262bcd8feeebed06038",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "onnx/2x_AnimeJaNai_HD_V3.1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx:graph/84/000": {
+      "onnx_sha256": "d2d7a43b0967fd566e465cdc374344a0bf2fd7ff1fd6e1cfff5da6c9a3ffb952",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "onnx/2x_AnimeJaNai_HD_V3.1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx:graph/87/000": {
+      "onnx_sha256": "4e86e40867ea380a8e718fd9200c936c1cb6ecbe0d63004f283ae6f12acd36d1",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "onnx/2x_AnimeJaNai_HD_V3.1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx:graph/89/000": {
+      "onnx_sha256": "45639ab4e2567ab032c6842f23093fa49ed5fd1387711c6b68493721727df4cd",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "onnx/2x_AnimeJaNai_HD_V3.1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx:graph/91/000": {
+      "onnx_sha256": "84fd0d355ec4b0acd0ace61ed75c4d2dc14a88507c154dcbcd162f1dc88d995e",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "onnx/2x_AnimeJaNai_HD_V3.1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx:graph/93/000": {
+      "onnx_sha256": "304052d6b9f7bbece532954af94ca0baaad7c99e9d7f70dbaba8b8534d31f9d5",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "onnx/2x_AnimeJaNai_HD_V3.1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx:graph/96/000": {
+      "onnx_sha256": "3ddc14abc7a5d5d271e0aca551fae32bf05e6d44d37f5ee25815b37e7cd4ab2a",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "onnx/2x_AnimeJaNai_HD_V3.1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx:graph/98/000": {
+      "onnx_sha256": "6bf74b61a4b93ef49fde61a496f791cb76d1c6b044d9b8105ca413643e65f61d",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "onnx/2x_AnimeJaNai_HD_V3.1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx:graph/100/000": {
+      "onnx_sha256": "412f9d8387e33687d810644caa92ba8658010d874e0f4b60d93c5a224a4b0894",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "onnx/2x_AnimeJaNai_HD_V3.1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx:graph/102/000": {
+      "onnx_sha256": "d6a199f7e55c2a69a70b7121f0227ef079fa4768e484fccae82093e4adf45e45",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "onnx/2x_AnimeJaNai_HD_V3.1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx:graph/105/000": {
+      "onnx_sha256": "577b8e957be1951cc7fcf632d40cdf20dfb02ae54ddf3a7fcf2e5fc3ae6de888",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "onnx/2x_AnimeJaNai_HD_V3.1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx:graph/107/000": {
+      "onnx_sha256": "31147d9e4da03a3b6b634c36db64eac1dd0efd9914a2c378a0de58d86e12f9f2",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "onnx/2x_AnimeJaNai_HD_V3.1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx:graph/109/000": {
+      "onnx_sha256": "5d4a186244e52bd7552e1cae1268986c72e6a8e1fbfa6c39c474a28b17463da7",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "onnx/2x_AnimeJaNai_HD_V3.1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx:graph/111/000": {
+      "onnx_sha256": "2dbb0c194f0e10057ffd78f2d4c02de561201a441629d08919f27f4d6b8a66ac",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "onnx/2x_AnimeJaNai_HD_V3.1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx:graph/115/000": {
+      "onnx_sha256": "73f2080d06359dc6224cdbb821422a60290eae3e6b65463a405a952a270eb8ab",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "onnx/2x_AnimeJaNai_HD_V3.1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx:graph/116/000": {
+      "onnx_sha256": "d33c5c8474c63427a1a936c5b0a262bc24d7c79f878d81db981a478785af7db2",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "onnx/2x_AnimeJaNai_HD_V3.1_Performance_SPANF3_b5f48_unshuffle_fp16.onnx:graph/41/000": {
+      "onnx_sha256": "e004f46fd90434edebd9ec623b59a4a14a6535e6fb22f60df9560ba1f28cbda5",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "onnx/2x_AnimeJaNai_HD_V3.1_Performance_SPANF3_b5f48_unshuffle_fp16.onnx:graph/42/000": {
+      "onnx_sha256": "422d7f1deaff56be81ec34b8ccce9253b8709a7d147f72ecdc5a49b5cecd32ef",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "onnx/2x_AnimeJaNai_HD_V3.1_Performance_SPANF3_b5f48_unshuffle_fp16.onnx:graph/44/000": {
+      "onnx_sha256": "61324c5ee91b07f220ec834cdbe47f2e1670a112043957078be8b1be6f1d38fb",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "onnx/2x_AnimeJaNai_HD_V3.1_Performance_SPANF3_b5f48_unshuffle_fp16.onnx:graph/46/000": {
+      "onnx_sha256": "6ae25102cd2543217b3dd83ec155c00e36c5643892a3067575ca2418a5d0ecd4",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "onnx/2x_AnimeJaNai_HD_V3.1_Performance_SPANF3_b5f48_unshuffle_fp16.onnx:graph/48/000": {
+      "onnx_sha256": "d8b933ae3fb91fc073d471c370209e10c48bcd009839056c30d070b2b65e59b3",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "onnx/2x_AnimeJaNai_HD_V3.1_Performance_SPANF3_b5f48_unshuffle_fp16.onnx:graph/51/000": {
+      "onnx_sha256": "71c5cca0f53f397239ce1d2e5fecce33e0fcd9fada4106f661fcc9d7d1d186fd",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "onnx/2x_AnimeJaNai_HD_V3.1_Performance_SPANF3_b5f48_unshuffle_fp16.onnx:graph/53/000": {
+      "onnx_sha256": "5c4732a9392feee67530d212af94bf4e9ad3e196f3c3787fc014c352e8f7c2f0",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "onnx/2x_AnimeJaNai_HD_V3.1_Performance_SPANF3_b5f48_unshuffle_fp16.onnx:graph/55/000": {
+      "onnx_sha256": "d6fd1be7830fa829defc9d73bac32fdce9c7f563ad7b0fbe8aeaa9fb0f87dedb",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "onnx/2x_AnimeJaNai_HD_V3.1_Performance_SPANF3_b5f48_unshuffle_fp16.onnx:graph/57/000": {
+      "onnx_sha256": "be8836d7c100bec0391d2ec84e5f16e7f94c0f619b87a42c8fbececd333e2e92",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "onnx/2x_AnimeJaNai_HD_V3.1_Performance_SPANF3_b5f48_unshuffle_fp16.onnx:graph/60/000": {
+      "onnx_sha256": "890a42540d8ef8bafcad33d087269b0ef296302fd15614697837542f31fdfdf8",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "onnx/2x_AnimeJaNai_HD_V3.1_Performance_SPANF3_b5f48_unshuffle_fp16.onnx:graph/62/000": {
+      "onnx_sha256": "1529abbec23bd7a70ff0eb5c072a363fde387d46d3921536b9dc8f7cb1793d7f",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "onnx/2x_AnimeJaNai_HD_V3.1_Performance_SPANF3_b5f48_unshuffle_fp16.onnx:graph/64/000": {
+      "onnx_sha256": "3b9529c487e08b2929601f0e1383c7f41fa15d55138ba2736babde51d7630f16",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "onnx/2x_AnimeJaNai_HD_V3.1_Performance_SPANF3_b5f48_unshuffle_fp16.onnx:graph/66/000": {
+      "onnx_sha256": "28a3eab73193c3ab84a967818acec0da44737af61dafae88cbc035cf6c14a8c5",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "onnx/2x_AnimeJaNai_HD_V3.1_Performance_SPANF3_b5f48_unshuffle_fp16.onnx:graph/69/000": {
+      "onnx_sha256": "0d330b5d19cf9644ea0f70c381d6617b39c50f51b98ad358fb62327e845ffc62",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "onnx/2x_AnimeJaNai_HD_V3.1_Performance_SPANF3_b5f48_unshuffle_fp16.onnx:graph/71/000": {
+      "onnx_sha256": "fabf505ae06fa841ee10a71b27eceadc6947f5ce5a36cd8a91e9566bcb91720b",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "onnx/2x_AnimeJaNai_HD_V3.1_Performance_SPANF3_b5f48_unshuffle_fp16.onnx:graph/73/000": {
+      "onnx_sha256": "0b567450b62aec4d5a05d0528448837f0a03215d1ad2f81125ee7b7460eebd47",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "onnx/2x_AnimeJaNai_HD_V3.1_Performance_SPANF3_b5f48_unshuffle_fp16.onnx:graph/75/000": {
+      "onnx_sha256": "eb98520b3e30baeff2b6bfe0c6715fa0b9a37cd6f1e874bf41f32215fc2058a2",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "onnx/2x_AnimeJaNai_HD_V3.1_Performance_SPANF3_b5f48_unshuffle_fp16.onnx:graph/78/000": {
+      "onnx_sha256": "7765d6a0c16c0293159959d7364c645afb2d3466321c392c7b27b528e94992f8",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "onnx/2x_AnimeJaNai_HD_V3.1_Performance_SPANF3_b5f48_unshuffle_fp16.onnx:graph/80/000": {
+      "onnx_sha256": "7306dd3ddbd68880afece2e20e1a6cd3f30625b3b29391f5785e4e7fd47cfe04",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "onnx/2x_AnimeJaNai_HD_V3.1_Performance_SPANF3_b5f48_unshuffle_fp16.onnx:graph/82/000": {
+      "onnx_sha256": "c7b6b7bae99cdd06fed291aa46e04f4bb215a4fa8d13eb0f4d16553d865d46ad",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "onnx/2x_AnimeJaNai_HD_V3.1_Performance_SPANF3_b5f48_unshuffle_fp16.onnx:graph/84/000": {
+      "onnx_sha256": "50d26667d757bea1d8ff577b16e4cad46679045fc33b4ca7cf5734694a3a6b37",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "onnx/2x_AnimeJaNai_HD_V3.1_Performance_SPANF3_b5f48_unshuffle_fp16.onnx:graph/88/000": {
+      "onnx_sha256": "74c49a050c6160df546576f2a324d27d9769d88ed4e07d45a03105ad06eb5f7c",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "onnx/2x_AnimeJaNai_HD_V3.1_Performance_SPANF3_b5f48_unshuffle_fp16.onnx:graph/89/000": {
+      "onnx_sha256": "fe51e7482c1b92eee9968c08af6923a87b1ef16d306bb84cbe099b45531c743d",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "onnx/2x_ArtCNN_C4F16_rgb_fp16.onnx:graph/1/000": {
+      "onnx_sha256": "a023ac805fa71473adc9c4d7bf2fb50072616111b430e3384ae7c0ddbe2a1b06",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "onnx/2x_ArtCNN_C4F16_rgb_fp16.onnx:graph/5/000": {
+      "onnx_sha256": "eb1a9d7dc32d82977b689f4c19b2adc39fc6fb092a472928a66d3b343d060bbe",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "onnx/2x_ArtCNN_C4F16_rgb_fp16.onnx:graph/6/000": {
+      "onnx_sha256": "104292c42243d2c4101d1dba580f00b602c1c06c770da30362ec2818fd0f49d6",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "onnx/2x_ArtCNN_C4F16_rgb_fp16.onnx:graph/8/000": {
+      "onnx_sha256": "f55bfe012ed2a80c6e168714e92dd3b9c50520db7f0a4ddd614a0984ed82c8fd",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "onnx/2x_ArtCNN_C4F16_rgb_fp16.onnx:graph/10/000": {
+      "onnx_sha256": "7c1e93cca27d2cc64ed6e15594ae4d92b3e3eb5bf0e95f82343a5f617f34f4a5",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "onnx/2x_ArtCNN_C4F16_rgb_fp16.onnx:graph/12/000": {
+      "onnx_sha256": "9c448fdecac29bccf73d60f90030c4d1e6538d1f874c643a99a5e43772a28608",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "onnx/2x_ArtCNN_C4F16_rgb_fp16.onnx:graph/14/000": {
+      "onnx_sha256": "49871fe7e06c5727a1a1ef042e5e527a877d5f8866f5f2218e29f4eface64969",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "onnx/2x_ArtCNN_C4F16_rgb_fp16.onnx:graph/16/000": {
+      "onnx_sha256": "b994c14d5f739db91a06d284a1ef4673a421831d72a3e1e19629002e856e956b",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "onnx/2x_ArtCNN_C4F32_rgb_fp16.onnx:graph/1/000": {
+      "onnx_sha256": "a023ac805fa71473adc9c4d7bf2fb50072616111b430e3384ae7c0ddbe2a1b06",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "onnx/2x_ArtCNN_C4F32_rgb_fp16.onnx:graph/5/000": {
+      "onnx_sha256": "890847d42c4738ad75147b405dd0071ff333ecea4e8c9a8a8b6d49f9f32ea319",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "onnx/2x_ArtCNN_C4F32_rgb_fp16.onnx:graph/6/000": {
+      "onnx_sha256": "9f822d273b44d21f451dc0249034472bd7e2ddcfb8062f9b660c77503d21495b",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "onnx/2x_ArtCNN_C4F32_rgb_fp16.onnx:graph/8/000": {
+      "onnx_sha256": "49d22b9bd96fce2f130f73b2d2aeb501c7e452d76f094517d9ce9a10c45ce541",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "onnx/2x_ArtCNN_C4F32_rgb_fp16.onnx:graph/10/000": {
+      "onnx_sha256": "52ce6f6d1b44ac371dea28c20a38fa680b9e6552b9e38de72e8d4eff3f26ddf6",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "onnx/2x_ArtCNN_C4F32_rgb_fp16.onnx:graph/12/000": {
+      "onnx_sha256": "ef40f6b2c51be8b245254641620dcd84a37adeef3ca1a250524f7fde599a6ead",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "onnx/2x_ArtCNN_C4F32_rgb_fp16.onnx:graph/14/000": {
+      "onnx_sha256": "7af9ff915c3ee62249668293c0175d926d3be07861f55ac597fe37ab784087bc",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "onnx/2x_ArtCNN_C4F32_rgb_fp16.onnx:graph/16/000": {
+      "onnx_sha256": "950e71d562f6bccafff681bdf07ec76d7306d637462cea61497f299f64fa8599",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/distil_drba_v2_lite.onnx:graph/36/000": {
+      "onnx_sha256": "bfa0e0d4f8c2d14c1e7dc4b279e262d00faa15a5510ac864fc26f84b3aba5b8f",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/distil_drba_v2_lite.onnx:graph/38/000": {
+      "onnx_sha256": "80053635442b871dad1f2575e01a09e920d1b1433b1c5b7ee0c2f22b1276c52f",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/distil_drba_v2_lite.onnx:graph/40/000": {
+      "onnx_sha256": "311242f0ce553091753dec4432530ddf39c06be2ff129af595c769c3bf8cbb21",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/distil_drba_v2_lite.onnx:graph/42/000": {
+      "onnx_sha256": "d899a14653921889351e06209addf472467f56d15a4c3a9616df5fcfb332ecc4",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/distil_drba_v2_lite.onnx:graph/47/000": {
+      "onnx_sha256": "f8f38318acdc89d4b4c67c1d1abd65e6a4b17782e46972feb30c52fa9004d3ce",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/distil_drba_v2_lite.onnx:graph/49/000": {
+      "onnx_sha256": "e7cf47ee3f2f9e62a5155da5cdb6e2e77751ae4c5b9006922adf8bb6a6497651",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/distil_drba_v2_lite.onnx:graph/51/000": {
+      "onnx_sha256": "e3116efbd81ba9ea0b18dd67018943870e52698e462a7988f8b98d22a2a3fc4f",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/distil_drba_v2_lite.onnx:graph/53/000": {
+      "onnx_sha256": "0fd8150f68b534628d3ad9fa389ff0837b1e5b19939259bab6bc20b63e5d6183",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/distil_drba_v2_lite.onnx:graph/58/000": {
+      "onnx_sha256": "269555368dacca30d955547f476d8d3cd08ab34ab9c252e95842975b62a79e81",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/distil_drba_v2_lite.onnx:graph/60/000": {
+      "onnx_sha256": "59d18e0419a78d0dd8cf8f764c8ce6b3371cb227f647b3c6706a01c72c456646",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/distil_drba_v2_lite.onnx:graph/62/000": {
+      "onnx_sha256": "1a62f697bdd414e22c4fec44f47efbb27fbca3c6217a5f261d1ec1e60502e20e",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/distil_drba_v2_lite.onnx:graph/64/000": {
+      "onnx_sha256": "25f146f8d4382830b4e3879f19a4e594b5201bb4c3a1b02494c1a83dfca3169c",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/distil_drba_v2_lite.onnx:graph/114/000": {
+      "onnx_sha256": "9fbfe06e5009bc2e1bc3fbf13836ea862ded0d32cb0c1a43fb89657c4f1455ed",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/distil_drba_v2_lite.onnx:graph/116/000": {
+      "onnx_sha256": "ed3e30ca64767111420debb10ff37c7f945e86f0be472f753fb36a6eeb8fff76",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/distil_drba_v2_lite.onnx:graph/118/000": {
+      "onnx_sha256": "e7689953c6f9ae12f99e9d6c4fa52a3bac0b47356aebde218e01dfb17d70a4ff",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/distil_drba_v2_lite.onnx:graph/122/000": {
+      "onnx_sha256": "5d94b5149a1a403c9245164e4f6c721d84d31407ea8126c0cfc266fd2971ad10",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/distil_drba_v2_lite.onnx:graph/126/000": {
+      "onnx_sha256": "d33f1e9efc87e9920f0c49387c6ce3fd4adfdcdc616cc2218ee75976fa4b44f2",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/distil_drba_v2_lite.onnx:graph/130/000": {
+      "onnx_sha256": "e7ae6f58c47bd7ab19b4bc6bd900525cbd4f74d3332007006263827bd4c91435",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/distil_drba_v2_lite.onnx:graph/134/000": {
+      "onnx_sha256": "b2b9b51548d69fa07e41f17ecdca7d4aa6534fb4bf90c2d28898f0de4856d796",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/distil_drba_v2_lite.onnx:graph/138/000": {
+      "onnx_sha256": "272410546668ab347ca13ce0413860583791a92f8f06acc28bad3c2879166871",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/distil_drba_v2_lite.onnx:graph/142/000": {
+      "onnx_sha256": "fa541e4bf11caacb414d413e0eb1001da0942f60f8e85e241d251e119955fa39",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/distil_drba_v2_lite.onnx:graph/146/000": {
+      "onnx_sha256": "f1d7d9169af3398a4b4d5522ce46a906001c5fe3af75b2c79526ae349d3e68cb",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/distil_drba_v2_lite.onnx:graph/150/000": {
+      "onnx_sha256": "91ea2327cf5bac79ef4b895a18bb440535f4ccfcccc9cdf31c1ee5345d8e1ba3",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/distil_drba_v2_lite.onnx:graph/458/000": {
+      "onnx_sha256": "608f34f743e29b1edfd2183ee207d8399b19ac11196e02e974bb18e6b73596e2",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/distil_drba_v2_lite.onnx:graph/460/000": {
+      "onnx_sha256": "7d62de7e07901fbbe0eb4868e296f51a18b91e6f72779cdc2f708913b7939639",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/distil_drba_v2_lite.onnx:graph/462/000": {
+      "onnx_sha256": "874216ba37bd597b998f0daf25ef0de5a4d816d6be7b44faede139c518c4b88a",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/distil_drba_v2_lite.onnx:graph/466/000": {
+      "onnx_sha256": "2939ac29394cd02c20a93469161b6ffbc70d742d7b08c99c92de648857dec9de",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/distil_drba_v2_lite.onnx:graph/470/000": {
+      "onnx_sha256": "c434f615b5508913c61ca9397dfd086f1398fca79881d673e718f9f30aae1a70",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/distil_drba_v2_lite.onnx:graph/474/000": {
+      "onnx_sha256": "76dc2a0c9c43a188108a4866d114d828f3cddbe891a90f4435882c5afbf274b3",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/distil_drba_v2_lite.onnx:graph/478/000": {
+      "onnx_sha256": "37cf36fccd2ad2be61ea4469eb15a943f563985bea70f3cca73eee29b85d62b8",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/distil_drba_v2_lite.onnx:graph/482/000": {
+      "onnx_sha256": "35a6c23001d41137a6b2570c1047b41f0401dd48b255e9b18f2f9533be8cd7cb",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/distil_drba_v2_lite.onnx:graph/486/000": {
+      "onnx_sha256": "9f0a5aae710966328eb7937b9fe0d5d38e1edf2c350d7de4aa6e993e8ea8b0af",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/distil_drba_v2_lite.onnx:graph/490/000": {
+      "onnx_sha256": "b0dc2f518ad5a0d0147ffc1897eabedd9f168a8372d2a65837e71ce0860417b7",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/distil_drba_v2_lite.onnx:graph/494/000": {
+      "onnx_sha256": "83aa35b5d4a6a3ae9f0e21b80d2f2a347d843e579543b2bb29cefe9f8c2db859",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/distil_drba_v2_lite.onnx:graph/780/000": {
+      "onnx_sha256": "db2f77504cdd096b8473fddf108f24d19e2deceb61fd36a9dba75120ab7d22f2",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/distil_drba_v2_lite.onnx:graph/782/000": {
+      "onnx_sha256": "f6a2c07d09c620c545459d595e6b95514b0eae2ad04a309ccc88d81296fc36ca",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/distil_drba_v2_lite.onnx:graph/784/000": {
+      "onnx_sha256": "c8f77fd36205a37d57b653ac0bd39250dda5f9a06640c22df5789fb42fa936bb",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/distil_drba_v2_lite.onnx:graph/788/000": {
+      "onnx_sha256": "21bc3c465dc09384466ce04b41964e580ccf31a4a5c278bfae3642a7c35d9221",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/distil_drba_v2_lite.onnx:graph/792/000": {
+      "onnx_sha256": "901bcaf8095fccca4e138f5d669dd2b423ecc58e9f968e91555205f9e428fc76",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/distil_drba_v2_lite.onnx:graph/796/000": {
+      "onnx_sha256": "3a3a54892dfdbe62342546b3bd40dfa0080308fc646be007a95deeeb1c89f915",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/distil_drba_v2_lite.onnx:graph/800/000": {
+      "onnx_sha256": "878d3c08086d9a612158f38cc0c56f23afd9deeb39645af84647770d9f8de305",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/distil_drba_v2_lite.onnx:graph/804/000": {
+      "onnx_sha256": "ae13b7e89944a99d91dbfbc59b6637929e3210af9034d7e7bdd40c6bd2fb578b",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/distil_drba_v2_lite.onnx:graph/808/000": {
+      "onnx_sha256": "da1e38da8d8a44f5afae55ba9d4487d8c14c6e82f8628a7c92a432fe883c1293",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/distil_drba_v2_lite.onnx:graph/812/000": {
+      "onnx_sha256": "512ea561d54361634833ba09f63983dea2e084d603e98d104606091812cbee0f",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/distil_drba_v2_lite.onnx:graph/816/000": {
+      "onnx_sha256": "f7c0fe584d9a22ddbe335f26e1d51cf53b79eadad2f11ed642e79fddcd726b64",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/distil_drba_v2_lite_s05.onnx:graph/36/000": {
+      "onnx_sha256": "bfa0e0d4f8c2d14c1e7dc4b279e262d00faa15a5510ac864fc26f84b3aba5b8f",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/distil_drba_v2_lite_s05.onnx:graph/38/000": {
+      "onnx_sha256": "80053635442b871dad1f2575e01a09e920d1b1433b1c5b7ee0c2f22b1276c52f",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/distil_drba_v2_lite_s05.onnx:graph/40/000": {
+      "onnx_sha256": "311242f0ce553091753dec4432530ddf39c06be2ff129af595c769c3bf8cbb21",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/distil_drba_v2_lite_s05.onnx:graph/42/000": {
+      "onnx_sha256": "d899a14653921889351e06209addf472467f56d15a4c3a9616df5fcfb332ecc4",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/distil_drba_v2_lite_s05.onnx:graph/47/000": {
+      "onnx_sha256": "f8f38318acdc89d4b4c67c1d1abd65e6a4b17782e46972feb30c52fa9004d3ce",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/distil_drba_v2_lite_s05.onnx:graph/49/000": {
+      "onnx_sha256": "e7cf47ee3f2f9e62a5155da5cdb6e2e77751ae4c5b9006922adf8bb6a6497651",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/distil_drba_v2_lite_s05.onnx:graph/51/000": {
+      "onnx_sha256": "e3116efbd81ba9ea0b18dd67018943870e52698e462a7988f8b98d22a2a3fc4f",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/distil_drba_v2_lite_s05.onnx:graph/53/000": {
+      "onnx_sha256": "0fd8150f68b534628d3ad9fa389ff0837b1e5b19939259bab6bc20b63e5d6183",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/distil_drba_v2_lite_s05.onnx:graph/58/000": {
+      "onnx_sha256": "269555368dacca30d955547f476d8d3cd08ab34ab9c252e95842975b62a79e81",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/distil_drba_v2_lite_s05.onnx:graph/60/000": {
+      "onnx_sha256": "59d18e0419a78d0dd8cf8f764c8ce6b3371cb227f647b3c6706a01c72c456646",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/distil_drba_v2_lite_s05.onnx:graph/62/000": {
+      "onnx_sha256": "1a62f697bdd414e22c4fec44f47efbb27fbca3c6217a5f261d1ec1e60502e20e",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/distil_drba_v2_lite_s05.onnx:graph/64/000": {
+      "onnx_sha256": "25f146f8d4382830b4e3879f19a4e594b5201bb4c3a1b02494c1a83dfca3169c",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/distil_drba_v2_lite_s05.onnx:graph/114/000": {
+      "onnx_sha256": "9fbfe06e5009bc2e1bc3fbf13836ea862ded0d32cb0c1a43fb89657c4f1455ed",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/distil_drba_v2_lite_s05.onnx:graph/116/000": {
+      "onnx_sha256": "ed3e30ca64767111420debb10ff37c7f945e86f0be472f753fb36a6eeb8fff76",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/distil_drba_v2_lite_s05.onnx:graph/118/000": {
+      "onnx_sha256": "e7689953c6f9ae12f99e9d6c4fa52a3bac0b47356aebde218e01dfb17d70a4ff",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/distil_drba_v2_lite_s05.onnx:graph/122/000": {
+      "onnx_sha256": "5d94b5149a1a403c9245164e4f6c721d84d31407ea8126c0cfc266fd2971ad10",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/distil_drba_v2_lite_s05.onnx:graph/126/000": {
+      "onnx_sha256": "d33f1e9efc87e9920f0c49387c6ce3fd4adfdcdc616cc2218ee75976fa4b44f2",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/distil_drba_v2_lite_s05.onnx:graph/130/000": {
+      "onnx_sha256": "e7ae6f58c47bd7ab19b4bc6bd900525cbd4f74d3332007006263827bd4c91435",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/distil_drba_v2_lite_s05.onnx:graph/134/000": {
+      "onnx_sha256": "b2b9b51548d69fa07e41f17ecdca7d4aa6534fb4bf90c2d28898f0de4856d796",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/distil_drba_v2_lite_s05.onnx:graph/138/000": {
+      "onnx_sha256": "272410546668ab347ca13ce0413860583791a92f8f06acc28bad3c2879166871",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/distil_drba_v2_lite_s05.onnx:graph/142/000": {
+      "onnx_sha256": "fa541e4bf11caacb414d413e0eb1001da0942f60f8e85e241d251e119955fa39",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/distil_drba_v2_lite_s05.onnx:graph/146/000": {
+      "onnx_sha256": "f1d7d9169af3398a4b4d5522ce46a906001c5fe3af75b2c79526ae349d3e68cb",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/distil_drba_v2_lite_s05.onnx:graph/150/000": {
+      "onnx_sha256": "91ea2327cf5bac79ef4b895a18bb440535f4ccfcccc9cdf31c1ee5345d8e1ba3",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/distil_drba_v2_lite_s05.onnx:graph/458/000": {
+      "onnx_sha256": "608f34f743e29b1edfd2183ee207d8399b19ac11196e02e974bb18e6b73596e2",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/distil_drba_v2_lite_s05.onnx:graph/460/000": {
+      "onnx_sha256": "7d62de7e07901fbbe0eb4868e296f51a18b91e6f72779cdc2f708913b7939639",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/distil_drba_v2_lite_s05.onnx:graph/462/000": {
+      "onnx_sha256": "874216ba37bd597b998f0daf25ef0de5a4d816d6be7b44faede139c518c4b88a",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/distil_drba_v2_lite_s05.onnx:graph/466/000": {
+      "onnx_sha256": "2939ac29394cd02c20a93469161b6ffbc70d742d7b08c99c92de648857dec9de",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/distil_drba_v2_lite_s05.onnx:graph/470/000": {
+      "onnx_sha256": "c434f615b5508913c61ca9397dfd086f1398fca79881d673e718f9f30aae1a70",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/distil_drba_v2_lite_s05.onnx:graph/474/000": {
+      "onnx_sha256": "76dc2a0c9c43a188108a4866d114d828f3cddbe891a90f4435882c5afbf274b3",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/distil_drba_v2_lite_s05.onnx:graph/478/000": {
+      "onnx_sha256": "37cf36fccd2ad2be61ea4469eb15a943f563985bea70f3cca73eee29b85d62b8",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/distil_drba_v2_lite_s05.onnx:graph/482/000": {
+      "onnx_sha256": "35a6c23001d41137a6b2570c1047b41f0401dd48b255e9b18f2f9533be8cd7cb",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/distil_drba_v2_lite_s05.onnx:graph/486/000": {
+      "onnx_sha256": "9f0a5aae710966328eb7937b9fe0d5d38e1edf2c350d7de4aa6e993e8ea8b0af",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/distil_drba_v2_lite_s05.onnx:graph/490/000": {
+      "onnx_sha256": "b0dc2f518ad5a0d0147ffc1897eabedd9f168a8372d2a65837e71ce0860417b7",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/distil_drba_v2_lite_s05.onnx:graph/494/000": {
+      "onnx_sha256": "83aa35b5d4a6a3ae9f0e21b80d2f2a347d843e579543b2bb29cefe9f8c2db859",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/distil_drba_v2_lite_s05.onnx:graph/780/000": {
+      "onnx_sha256": "db2f77504cdd096b8473fddf108f24d19e2deceb61fd36a9dba75120ab7d22f2",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/distil_drba_v2_lite_s05.onnx:graph/782/000": {
+      "onnx_sha256": "f6a2c07d09c620c545459d595e6b95514b0eae2ad04a309ccc88d81296fc36ca",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/distil_drba_v2_lite_s05.onnx:graph/784/000": {
+      "onnx_sha256": "c8f77fd36205a37d57b653ac0bd39250dda5f9a06640c22df5789fb42fa936bb",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/distil_drba_v2_lite_s05.onnx:graph/788/000": {
+      "onnx_sha256": "21bc3c465dc09384466ce04b41964e580ccf31a4a5c278bfae3642a7c35d9221",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/distil_drba_v2_lite_s05.onnx:graph/792/000": {
+      "onnx_sha256": "901bcaf8095fccca4e138f5d669dd2b423ecc58e9f968e91555205f9e428fc76",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/distil_drba_v2_lite_s05.onnx:graph/796/000": {
+      "onnx_sha256": "3a3a54892dfdbe62342546b3bd40dfa0080308fc646be007a95deeeb1c89f915",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/distil_drba_v2_lite_s05.onnx:graph/800/000": {
+      "onnx_sha256": "878d3c08086d9a612158f38cc0c56f23afd9deeb39645af84647770d9f8de305",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/distil_drba_v2_lite_s05.onnx:graph/804/000": {
+      "onnx_sha256": "ae13b7e89944a99d91dbfbc59b6637929e3210af9034d7e7bdd40c6bd2fb578b",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/distil_drba_v2_lite_s05.onnx:graph/808/000": {
+      "onnx_sha256": "da1e38da8d8a44f5afae55ba9d4487d8c14c6e82f8628a7c92a432fe883c1293",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/distil_drba_v2_lite_s05.onnx:graph/812/000": {
+      "onnx_sha256": "512ea561d54361634833ba09f63983dea2e084d603e98d104606091812cbee0f",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/distil_drba_v2_lite_s05.onnx:graph/816/000": {
+      "onnx_sha256": "f7c0fe584d9a22ddbe335f26e1d51cf53b79eadad2f11ed642e79fddcd726b64",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/gmfss_fortuna_union_fusion.onnx:graph/39/000": {
+      "onnx_sha256": "f7665b5166bdcd8b9ff0d62b3c32ca6c815872cf6241c9f7897cda0afa0561ed",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/gmfss_fortuna_union_fusion.onnx:graph/41/000": {
+      "onnx_sha256": "8858f05f7957623c39cdfc5e118afa43ac7749ad857b9b4d4ee163a14c0b0da8",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/gmfss_fortuna_union_fusion.onnx:graph/43/000": {
+      "onnx_sha256": "5b38336c6295e6984872fa32982410014beb6ad68cd4fa9c07b17aa91b807f9d",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/gmfss_fortuna_union_fusion.onnx:graph/47/000": {
+      "onnx_sha256": "8f72d4a8bc4850fd6b4af0d5766d3ff7fcbb48ca115af7637b5cda81cc1188f3",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/gmfss_fortuna_union_fusion.onnx:graph/51/000": {
+      "onnx_sha256": "b96f0854ae128442e80f072564b7c12fb151524b1b7e9ecd7dae6349891fd31f",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/gmfss_fortuna_union_fusion.onnx:graph/55/000": {
+      "onnx_sha256": "5d41b8d0a477fd22ee8e9ab2953584725ed02ada85b32d1389ec8ba0fb4fca3d",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/gmfss_fortuna_union_fusion.onnx:graph/59/000": {
+      "onnx_sha256": "943303843bb7417603e0569a01413778a0acca249f26421247667de9892f96a1",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/gmfss_fortuna_union_fusion.onnx:graph/63/000": {
+      "onnx_sha256": "54be80a7a1b4a9ce91be50f5b9d725e0530f46680c32f062b6bcb86af431b315",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/gmfss_fortuna_union_fusion.onnx:graph/67/000": {
+      "onnx_sha256": "1c6d98ac6cf0673d649a6e3eb74bbc6638a4e8dc220917739e4df1103443b524",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/gmfss_fortuna_union_fusion.onnx:graph/71/000": {
+      "onnx_sha256": "20e7184fd5a684da7942ed1bb305ea191253737d34c68d4167abbb1e6fb9a21b",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/gmfss_fortuna_union_fusion.onnx:graph/75/000": {
+      "onnx_sha256": "bb4557eecb3e6b2b35c4b88b06af42b340bf9532738a7e24cd66a9b8f9b7fb8e",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/gmfss_fortuna_union_fusion.onnx:graph/315/000": {
+      "onnx_sha256": "d51a723b9cd4a4f3a1c6481ecb9e8a67c8acb4ad2f5ecb261f4a4783abb5b158",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/gmfss_fortuna_union_fusion.onnx:graph/317/000": {
+      "onnx_sha256": "f34c965a0acafa031860a674d94512158fe16bbfeeefe6a421f5a8ac8ba49d15",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/gmfss_fortuna_union_fusion.onnx:graph/319/000": {
+      "onnx_sha256": "cc6ecd7d320a8a4148677c578bec48724ef79a725a36db0df26c3ff9abb94c45",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/gmfss_fortuna_union_fusion.onnx:graph/323/000": {
+      "onnx_sha256": "e25e16f35931ac21bbd2bcff108d3a233888fb83e8411be02263e2ffa7edd31c",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/gmfss_fortuna_union_fusion.onnx:graph/327/000": {
+      "onnx_sha256": "49a1b9e59a66c52444e843e45060c90c93f2858c015ae001282d7c9680154d20",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/gmfss_fortuna_union_fusion.onnx:graph/331/000": {
+      "onnx_sha256": "7007a7e78125e84900ca3a0a24887c589ef8be935a17ea28ff913cc730c98a5f",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/gmfss_fortuna_union_fusion.onnx:graph/335/000": {
+      "onnx_sha256": "7f8b1afa266f1b88a4903c9fe35fb56019e468effe361504086f8051974662a6",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/gmfss_fortuna_union_fusion.onnx:graph/339/000": {
+      "onnx_sha256": "ab0648d6c2a83e7b9a13283e9032b081cd1d2df0929273752523e97c0ab9019c",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/gmfss_fortuna_union_fusion.onnx:graph/343/000": {
+      "onnx_sha256": "cfe55046c62c86317e1e790c43c9c98d68367e6476054b8fe022f52b259ec3dc",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/gmfss_fortuna_union_fusion.onnx:graph/347/000": {
+      "onnx_sha256": "9b0e441f80dcd6e8c87bce48b4743efe5bfc0dccd5d85af2d6bf465e51a80293",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/gmfss_fortuna_union_fusion.onnx:graph/351/000": {
+      "onnx_sha256": "971293a7bfa3fdc9d6c415e0daa5c6807706f4b09050361ea0bcb0928dd0ba3a",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/gmfss_fortuna_union_fusion.onnx:graph/477/000": {
+      "onnx_sha256": "aa9f598e8f37b292377521a21e0d9e4349fe8c184ae95b10f0168d5b372ba9e9",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/gmfss_fortuna_union_fusion.onnx:graph/479/000": {
+      "onnx_sha256": "0851e888ec68eb2f2083a4520109442f5a1605aa76841389caf882ba09197d9f",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/gmfss_fortuna_union_fusion.onnx:graph/481/000": {
+      "onnx_sha256": "135bcd30f9052543f04fccafd6b001f6e93e552972daf564273c796777e24ac3",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/gmfss_fortuna_union_fusion.onnx:graph/485/000": {
+      "onnx_sha256": "7f215204fe8e8752b66e5ae34d91ca12508bf3f00c4a081f97c68df8e9a4ac00",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/gmfss_fortuna_union_fusion.onnx:graph/489/000": {
+      "onnx_sha256": "e0500836617728ac6a56da2574c927624bbaa403675db4b8d9e8da6705a46a17",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/gmfss_fortuna_union_fusion.onnx:graph/493/000": {
+      "onnx_sha256": "c31cac7e4f2e73f5ad859fac3c766ba9db1418173f106063a7a867f19c0de5e4",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/gmfss_fortuna_union_fusion.onnx:graph/497/000": {
+      "onnx_sha256": "8a8c541f2e4606953efd9bfbe171a055c0bb7523eafdab8a59960ae36c0f5c47",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/gmfss_fortuna_union_fusion.onnx:graph/501/000": {
+      "onnx_sha256": "eaf0cb2de51e14b49cdb9f07a245d492ef45d36f701040902cd2a2f26a034ba8",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/gmfss_fortuna_union_fusion.onnx:graph/505/000": {
+      "onnx_sha256": "87d7db22f47f9a9126eb44a0633c0e593fffa7452a3fe84300561a29fa6493d8",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/gmfss_fortuna_union_fusion.onnx:graph/509/000": {
+      "onnx_sha256": "a97917855ce24ae065f81a23c2961912d8dae012decebd39760f32617cdeb3e7",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/gmfss_fortuna_union_fusion.onnx:graph/513/000": {
+      "onnx_sha256": "6c3e07fb6f35e1e6322dbbd4f6118a9a8c5e29763f2d8816e39d545ca4f37dd1",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/gmfss_fortuna_union_fusion.onnx:graph/639/000": {
+      "onnx_sha256": "f1671417e0ff0ebada0d09f79bdd4f0a5ca8bc7a0c70eaec37f25f6b0e9c06ec",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/gmfss_fortuna_union_fusion.onnx:graph/641/000": {
+      "onnx_sha256": "40e04b3f9273e54f31949ebc8cfc186ee258c49f6202d9fb263b0655fcd192ac",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/gmfss_fortuna_union_fusion.onnx:graph/643/000": {
+      "onnx_sha256": "7cd0986d6e452aea3c62e24aebd3f031b4fc365a536102a37db2db320055ef97",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/gmfss_fortuna_union_fusion.onnx:graph/647/000": {
+      "onnx_sha256": "e3034d3b2d3254bff7a9e600e2625b5212d167d97a126e6f13c1cdc916213f85",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/gmfss_fortuna_union_fusion.onnx:graph/651/000": {
+      "onnx_sha256": "e8ffc916423c139cc8c3cb7fe2854b91135150fb69d7891a765b6a39141b7d19",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/gmfss_fortuna_union_fusion.onnx:graph/655/000": {
+      "onnx_sha256": "6c1e5e8911711c61d7fc127580b4fcd79a82ec06909dc009888a8e30398150c6",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/gmfss_fortuna_union_fusion.onnx:graph/659/000": {
+      "onnx_sha256": "c2ead6a25711eb794946efc2f6ae9dea5264108b0c5914785c839fbc1283dd71",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/gmfss_fortuna_union_fusion.onnx:graph/663/000": {
+      "onnx_sha256": "6223d9eca3840e857800e8e20edf7880c0920fcff0d160ce1d3de927195d63eb",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/gmfss_fortuna_union_fusion.onnx:graph/667/000": {
+      "onnx_sha256": "2d706f7f0255197a54b1c9a123450eec37ea4847097cd16695bc78dbf16c7862",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/gmfss_fortuna_union_fusion.onnx:graph/671/000": {
+      "onnx_sha256": "17c11ca50d132dcd348e3376037d1cad0f2ef01b17e49eaf751fe3b970f95b92",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/gmfss_fortuna_union_fusion.onnx:graph/675/000": {
+      "onnx_sha256": "6e5ab3818b53d7967956ae66033c5cc43f13898bad80da86106ab0c24559147f",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/gmfss_fortuna_union_fusion.onnx:graph/814/000": {
+      "onnx_sha256": "2c4c7df99d2f737681fe018322df1c7c225e20133f6c29a7b3b626bd0106f1ed",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/gmfss_fortuna_union_fusion.onnx:graph/820/000": {
+      "onnx_sha256": "8a8a11c0bc8efd6e283bcf51116455b8458562fa64a85a801c6afa3119cf24b0",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/gmfss_fortuna_union_fusion.onnx:graph/826/000": {
+      "onnx_sha256": "d68c0c8bad6f97450483491ebafe7b148b5ffa9d87adbfb1d7ce0f8532023327",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/gmfss_fortuna_union_fusion.onnx:graph/832/000": {
+      "onnx_sha256": "74486ea806b5def657f6a949698097cd182becd07c294d39087590d4e140375d",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/gmfss_fortuna_union_fusion.onnx:graph/839/000": {
+      "onnx_sha256": "9e66b65b1f7d0b389d0ba203124509cec0bbc6fe49262374cb8fac253cd54c87",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/gmfss_fortuna_union_fusion.onnx:graph/845/000": {
+      "onnx_sha256": "7727a1cf0802679c2bdf56c90f03493871b3c9fb43518a1b3795e50331e20e70",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/gmfss_fortuna_union_fusion.onnx:graph/849/000": {
+      "onnx_sha256": "7bfabb42b307cfa7371c173482367de03312d26fc346930520aefa647bc0f105",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/gmfss_fortuna_union_fusion.onnx:graph/855/000": {
+      "onnx_sha256": "2b5c2bc275e20978c098b869ba07447add7a846f392ea3ae369caa16ea4d4212",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/gmfss_fortuna_union_fusion.onnx:graph/861/000": {
+      "onnx_sha256": "f1dc95048fb113df79ddc5d183951ac068bee66bcf4bd8f10c6f3197670885a2",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/gmfss_fortuna_union_fusion.onnx:graph/867/000": {
+      "onnx_sha256": "4096bacd910e6c351a8ec888a393cd47e6fdbc8df8b7622a1cf80b17bec7cc91",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/gmfss_fortuna_union_fusion.onnx:graph/874/000": {
+      "onnx_sha256": "ba8f2e8c2f64ffa50fbca907ebeb25378cdd383f96bea96fef1476a9e0687205",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/gmfss_fortuna_union_fusion.onnx:graph/880/000": {
+      "onnx_sha256": "10fdb43e4ba5bfc80b245c29bd7911d9751fcc9794f9dea4586e07103c2f52e6",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/gmfss_fortuna_union_fusion.onnx:graph/886/000": {
+      "onnx_sha256": "339162c1b9c3b9f34003fe20bf5885f6e450f48e845dca3e5c95c8b89e0cc8c3",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/gmfss_fortuna_union_fusion.onnx:graph/892/000": {
+      "onnx_sha256": "ad01a5da59d7709b6b937bd797061b570de5d0f1fa384adf0eecf5925d0f459d",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/gmfss_fortuna_union_fusion.onnx:graph/896/000": {
+      "onnx_sha256": "fa892b620ae955724a4f3528c84163737f41baa8000815d3841d3ef867aa5b74",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/gmfss_fortuna_union_fusion.onnx:graph/902/000": {
+      "onnx_sha256": "20fdcf6c635c7e04e62508004a703f72f28fe7912a3248a03dbac3c91487f680",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/gmfss_fortuna_union_fusion.onnx:graph/909/000": {
+      "onnx_sha256": "075c856cc10dec3154d869035cc85261025b55c25d2abedc40edf22f01a43ab5",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/gmfss_fortuna_union_fusion.onnx:graph/915/000": {
+      "onnx_sha256": "9800f13b27e3a65d4bf63774e1ef3958e54df2d8033d3c799e466b1083c753b5",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/gmfss_fortuna_union_fusion.onnx:graph/922/000": {
+      "onnx_sha256": "971e094f8686549de0502d0a159a71af634e6584328a32d8ada6d723bbd825a1",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/gmfss_fortuna_union_fusion.onnx:graph/928/000": {
+      "onnx_sha256": "1314d7949e3d1228493f46d9730c137fc862274a53d61f10e713247e6147607d",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/gmfss_fortuna_union_fusion.onnx:graph/935/000": {
+      "onnx_sha256": "d40d0f168afe2cef7e6a81a8dcbe6692feb16776178ad1de3a0bbaef27893d3f",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/gmfss_fortuna_union_fusion.onnx:graph/941/000": {
+      "onnx_sha256": "114830cb72d72d1b9269eab95c7a9ee22c508dc59e8dffc1aa9747fad8585977",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/gmfss_fortuna_union_fusion.onnx:graph/948/000": {
+      "onnx_sha256": "d19c29add950b06a5eaab620ae596786e9591964be5327536b17e4912bfa6f73",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/gmfss_fortuna_union_fusion.onnx:graph/954/000": {
+      "onnx_sha256": "a8a628cf636d75823152d3f1b50c11a026a0a849fc1b295424910ec4c0111046",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/gmfss_fortuna_union_fusion.onnx:graph/961/000": {
+      "onnx_sha256": "703ff0e97b5e4e7316b5b98a922779c3f4333da5c1afe6f0c9ef4beb81526e85",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/gmfss_fortuna_union_fusion.onnx:graph/967/000": {
+      "onnx_sha256": "fe855924b5abece8c60188b351240a098af8ac29ee8d739f1622415560605af5",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/gmfss_fortuna_union_fusion.onnx:graph/971/000": {
+      "onnx_sha256": "4c98f4cb21d691340f0aeadbb8d0f3e9d259bdd98484dfdaaec902627177c9e0",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/gmfss_fortuna_union_fusion.onnx:graph/977/000": {
+      "onnx_sha256": "15e21a733d3d8ef1cffe20747646dbcf48808bc502dc15a5011fe29a6bc618b1",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/gmfss_fortuna_union_fusion.onnx:graph/980/000": {
+      "onnx_sha256": "a358d00c50dea433a4799ab7f0473ea1188b44ea2ed9d90caea3816d4ed252da",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/gmfss_fortuna_union_fusion.onnx:graph/986/000": {
+      "onnx_sha256": "8a56353c59efa382a0b7afacd9d7dab687e718b21d33e53d34ffbb8343f9b4f9",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/gmfss_fortuna_union_fusion.onnx:graph/994/000": {
+      "onnx_sha256": "8a4517e06bf65435fb21dc18fc41b1365f5b4c8611c062aed5f3042cab52906b",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/gmfss_fortuna_union_fusion.onnx:graph/1000/000": {
+      "onnx_sha256": "7d3d1c2990d9f327d35d78452428afcc665c590a80acacdb1ddd7da7f3e5ce10",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/gmfss_fortuna_union_fusion.onnx:graph/1003/000": {
+      "onnx_sha256": "3d46ae77be0b32d1dfee5230571184235f51e3cf91cd128cde408c0fb7494867",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/gmfss_fortuna_union_fusion.onnx:graph/1009/000": {
+      "onnx_sha256": "8007418f244be81201070e2e194841df3eb859af16e7b7e2a54e826955d3e893",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/gmfss_fortuna_union_fusion.onnx:graph/1017/000": {
+      "onnx_sha256": "6fffa021b7de75199fc436b8a8679a73becfb1137272a1aad5b17d6f750c1763",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/gmfss_fortuna_union_fusion.onnx:graph/1023/000": {
+      "onnx_sha256": "3770f3200e5da55c03d793377c12bab3cc4aad8690cfc25d256512df54e12e92",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/gmfss_fortuna_union_fusion.onnx:graph/1026/000": {
+      "onnx_sha256": "ec9cd214b04f976dbf91ee4d65c398b9932347fa516ed3a83bd613afc15f78b4",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/gmfss_fortuna_union_fusion.onnx:graph/1032/000": {
+      "onnx_sha256": "23f599f6b309bbca665dcf71d49a80fd7f13a0a4b48ebc2ef0edf19fbd8ccdae",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/gmfss_fortuna_union_fusion.onnx:graph/1040/000": {
+      "onnx_sha256": "ae4410782b992328c94d5a18ba4c2e2809f8b8738656ada02d42b8ee10d105bf",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/gmfss_fortuna_union_fusion.onnx:graph/1046/000": {
+      "onnx_sha256": "1f8dd976b9df9b13bc712700a0ee0ecdb1b5e54343b3021b7cfe5ebde83268b6",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/gmfss_fortuna_union_fusion.onnx:graph/1052/000": {
+      "onnx_sha256": "9d2eb239d8dd9f4ef87201404bbe6b83339d06980d1320b531158b6511c4cbf4",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/gmfss_fortuna_union_fusion.onnx:graph/1058/000": {
+      "onnx_sha256": "2d125b548f723ba32c1778646eb1ea17446ac83acaac809abde990354b7a3f11",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/gmfss_fortuna_union_fusion.onnx:graph/1061/000": {
+      "onnx_sha256": "900297e42b0f56e4b3096729b85b0e9da3c548425f8f6564942fe409b7e5f20f",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/gmfss_fortuna_union_fusion.onnx:graph/1067/000": {
+      "onnx_sha256": "45efd31edf2f828cd42e3e7061dda440642af577b0ecbd4aab3e69eeb12a123c",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/gmfss_fortuna_union_fusion.onnx:graph/1111/000": {
+      "onnx_sha256": "7380eeb9864eeef1da05537604caffc59d24c99cd382a63447b7c7c8210ac9ab",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/gmfss_fortuna_union_pair.onnx:graph/79/000": {
+      "onnx_sha256": "a9dbdcaa5ffde358c368a76e8c32003ba10c6d7d43a713e2680667f2481b1d5d",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/gmfss_fortuna_union_pair.onnx:graph/85/000": {
+      "onnx_sha256": "fca8f5789b35330c04009e626b6c984a563aac0cc27528404503ed632d162b0c",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/gmfss_fortuna_union_pair.onnx:graph/91/000": {
+      "onnx_sha256": "15f0231cfae224d9fc8b76f32c9bf51a58d5b761b4ad3360796f28cb60f55e5b",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/gmfss_fortuna_union_pair.onnx:graph/97/000": {
+      "onnx_sha256": "4aebeba32cec8a78184fc1c6ed5a1fbf7a118cf5155b205b8f21b51b66474614",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/gmfss_fortuna_union_pair.onnx:graph/103/000": {
+      "onnx_sha256": "faf2aa28171848dadc201ac25ca7f05333a85cde05cd839adc57b9746fc8e7d8",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/gmfss_fortuna_union_pair.onnx:graph/109/000": {
+      "onnx_sha256": "cffb46b79e8f90212f0c76131a3fd5c13b67d39ee86a9d8ee0b2666d14a1fe57",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/gmfss_fortuna_union_pair.onnx:graph/115/000": {
+      "onnx_sha256": "1b1b5247202152a616dd1ec14cc80a637f4d3c369e100bfe04c7a935ea44a571",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/gmfss_fortuna_union_pair.onnx:graph/121/000": {
+      "onnx_sha256": "cdc418e2e1fe3524179098fbeec97a24e10835f858b4fe1742c9e47fd4afb7e2",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/gmfss_fortuna_union_pair.onnx:graph/127/000": {
+      "onnx_sha256": "c71348f1708dce73aecb8809754aa28a1cf6989e726e86ee54164e1a5214f796",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/gmfss_fortuna_union_pair.onnx:graph/133/000": {
+      "onnx_sha256": "afbf270f855b3749c47e69a198092694525b93d900d2a892d8e826c04b7390ec",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/gmfss_fortuna_union_pair.onnx:graph/139/000": {
+      "onnx_sha256": "42c5cd2cb11484643286143e614bb918c8b1f8ce8fbdd37795001deeb564d218",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/gmfss_fortuna_union_pair.onnx:graph/145/000": {
+      "onnx_sha256": "f369e5c759591fb42f29523725495a10bb315210402ed30596e1ac3aae942ff2",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/gmfss_fortuna_union_pair.onnx:graph/159/000": {
+      "onnx_sha256": "e2e0178aa2a4a71301b29a3bef58c2b66d0dd94e89165ccc5da7abfd632ba83c",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/gmfss_fortuna_union_pair.onnx:graph/164/000": {
+      "onnx_sha256": "aa8fd53f212d13b8003aebe7f792ef1de33272bab51d8776e56da5940881eb72",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/gmfss_fortuna_union_pair.onnx:graph/169/000": {
+      "onnx_sha256": "00996b18c904970c4a20633133fecfd681e9d45459d1fa595acff36da163a67b",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/gmfss_fortuna_union_pair.onnx:graph/176/000": {
+      "onnx_sha256": "8b70cc0cb01f5c1fa5a4308d46e843db33d70b25ddfd1f80e6fbf41a314c8935",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/gmfss_fortuna_union_pair.onnx:graph/181/000": {
+      "onnx_sha256": "974cad106160b940b1a42617785e463cf0102e33038a9beafaa10d0e8ec99118",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/gmfss_fortuna_union_pair.onnx:graph/188/000": {
+      "onnx_sha256": "98d10e6b8c66942069d147e1ef4e7dd7ef326fb86042fc8bbeaed7098639f569",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/gmfss_fortuna_union_pair.onnx:graph/193/000": {
+      "onnx_sha256": "4a9d7b6d7f12ccacc0e1dcc5f06a3422cf04869171f19119b712678fedb212ae",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/gmfss_fortuna_union_pair.onnx:graph/198/000": {
+      "onnx_sha256": "73485b11e4ac5032a2ab969205cc15a959fca1a2b186214e42c13203c01f952b",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/gmfss_fortuna_union_pair.onnx:graph/204/000": {
+      "onnx_sha256": "80a3a9c3ffcd84b8e04ffa4db971c9cf55b8f7e74a8505970f6ea4e5fcc5d524",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/gmfss_fortuna_union_pair.onnx:graph/209/000": {
+      "onnx_sha256": "32dfd8a5da24f61eb0a8046864136a1b8e559613bda59be051d82fad2737b31e",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/gmfss_fortuna_union_pair.onnx:graph/216/000": {
+      "onnx_sha256": "6c61a3852ccc0fca3cb92c5be0a8c4f1c0ceb521930c74f9d53b271ede6181fe",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/gmfss_fortuna_union_pair.onnx:graph/221/000": {
+      "onnx_sha256": "48a77feb08a8aa2a3163b8628002250286998ca28bde15c65be843f7c0785356",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/gmfss_fortuna_union_pair.onnx:graph/226/000": {
+      "onnx_sha256": "d5e93bb9a5e3856d17818b2dc430e9cf2f0e1e72d7ea86a15a9c4238299ff6e0",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/gmfss_fortuna_union_pair.onnx:graph/232/000": {
+      "onnx_sha256": "a7bdbbd23efec24b803b10d76a05b35683c5fe5747a3c5312110af9419baddb1",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/gmfss_fortuna_union_pair.onnx:graph/237/000": {
+      "onnx_sha256": "755665437e3f5afb2c6786759114efc1183bbe87be1d27ecdc6dd65c0444a953",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/gmfss_fortuna_union_pair.onnx:graph/244/000": {
+      "onnx_sha256": "e676dadb0f82c4d0c0d86f3db9fb3ad633b508551aa29d3e2b85e0a0ac6159e7",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/gmfss_fortuna_union_pair.onnx:graph/245/000": {
+      "onnx_sha256": "ae1fca24a9174eb6108b72584fc32ef4eddabed6ab7aa573d865adfb93a395dd",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/gmfss_fortuna_union_pair.onnx:graph/246/000": {
+      "onnx_sha256": "14e11d4aa3d765868de16dc8aa11131999ed2f8369184a6699f5b9e79c066e9a",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/gmfss_fortuna_union_pair.onnx:graph/11678/000": {
+      "onnx_sha256": "06372aef2e46f11e7f97891b7396bf4274b9c8826cd7235e11c2612a4ff11c55",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/gmfss_fortuna_union_pair.onnx:graph/11680/000": {
+      "onnx_sha256": "bcfd55bbade8d7d0e2d5d962afab0f18a227b2aa2e0bd607bbe281eec0fc44f6",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/gmfss_fortuna_union_pair.onnx:graph/12255/000": {
+      "onnx_sha256": "288d9c5b0619a06f5db878d6f83f35570cf62a9a25a82bd6437553fbb97e70c2",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/gmfss_fortuna_union_pair.onnx:graph/12261/000": {
+      "onnx_sha256": "1b349ca3fd0a170a87949d0543f49fd039edc03dc1af9e2c13231582d6b9ffaa",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/gmfss_fortuna_union_pair.onnx:graph/12268/000": {
+      "onnx_sha256": "608aecb7a67ccaabeaf2767b73911f4408f88bbd6c51d5b373db2acf75cd7a0f",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/gmfss_fortuna_union_pair.onnx:graph/12275/000": {
+      "onnx_sha256": "8ba1b0417d9ac76a37106a60b0a277ad18aeec74818a6e3519d8413553167857",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/gmfss_fortuna_union_pair.onnx:graph/12282/000": {
+      "onnx_sha256": "5ac466fee5cd817940352b70417a01c33c87f703e5d2c2c227dc21ebdb13dc33",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/gmfss_fortuna_union_s05_pair.onnx:graph/79/000": {
+      "onnx_sha256": "a9dbdcaa5ffde358c368a76e8c32003ba10c6d7d43a713e2680667f2481b1d5d",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/gmfss_fortuna_union_s05_pair.onnx:graph/85/000": {
+      "onnx_sha256": "fca8f5789b35330c04009e626b6c984a563aac0cc27528404503ed632d162b0c",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/gmfss_fortuna_union_s05_pair.onnx:graph/91/000": {
+      "onnx_sha256": "15f0231cfae224d9fc8b76f32c9bf51a58d5b761b4ad3360796f28cb60f55e5b",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/gmfss_fortuna_union_s05_pair.onnx:graph/97/000": {
+      "onnx_sha256": "4aebeba32cec8a78184fc1c6ed5a1fbf7a118cf5155b205b8f21b51b66474614",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/gmfss_fortuna_union_s05_pair.onnx:graph/103/000": {
+      "onnx_sha256": "faf2aa28171848dadc201ac25ca7f05333a85cde05cd839adc57b9746fc8e7d8",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/gmfss_fortuna_union_s05_pair.onnx:graph/109/000": {
+      "onnx_sha256": "cffb46b79e8f90212f0c76131a3fd5c13b67d39ee86a9d8ee0b2666d14a1fe57",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/gmfss_fortuna_union_s05_pair.onnx:graph/115/000": {
+      "onnx_sha256": "1b1b5247202152a616dd1ec14cc80a637f4d3c369e100bfe04c7a935ea44a571",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/gmfss_fortuna_union_s05_pair.onnx:graph/121/000": {
+      "onnx_sha256": "cdc418e2e1fe3524179098fbeec97a24e10835f858b4fe1742c9e47fd4afb7e2",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/gmfss_fortuna_union_s05_pair.onnx:graph/127/000": {
+      "onnx_sha256": "c71348f1708dce73aecb8809754aa28a1cf6989e726e86ee54164e1a5214f796",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/gmfss_fortuna_union_s05_pair.onnx:graph/133/000": {
+      "onnx_sha256": "afbf270f855b3749c47e69a198092694525b93d900d2a892d8e826c04b7390ec",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/gmfss_fortuna_union_s05_pair.onnx:graph/139/000": {
+      "onnx_sha256": "42c5cd2cb11484643286143e614bb918c8b1f8ce8fbdd37795001deeb564d218",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/gmfss_fortuna_union_s05_pair.onnx:graph/145/000": {
+      "onnx_sha256": "f369e5c759591fb42f29523725495a10bb315210402ed30596e1ac3aae942ff2",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/gmfss_fortuna_union_s05_pair.onnx:graph/163/000": {
+      "onnx_sha256": "1a724aef14ae17f25fd170f22841c91b2fcf6cb900d180c383880824e353e8ab",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/gmfss_fortuna_union_s05_pair.onnx:graph/168/000": {
+      "onnx_sha256": "37fbe30f0af5069b54b9ebf7e64953b49a68d1dccf9cf299171db2d21b88603b",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/gmfss_fortuna_union_s05_pair.onnx:graph/173/000": {
+      "onnx_sha256": "23d57a41ed08a34b50d78fb684514dbbb99dff3a0eb531c3ff59ca3fe73c63e2",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/gmfss_fortuna_union_s05_pair.onnx:graph/180/000": {
+      "onnx_sha256": "61a5d78fb722dbea40cb3a1e21918a7cb3372b8350f8245491197b13fa512418",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/gmfss_fortuna_union_s05_pair.onnx:graph/185/000": {
+      "onnx_sha256": "fe7b976adb24286ac8e1a485b3c21fe0a9cb9287cd829f53dd012ba236341a3b",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/gmfss_fortuna_union_s05_pair.onnx:graph/192/000": {
+      "onnx_sha256": "1e0aeba2529ca888810ff37ca654e12ceef26ce30c2a0b58a94308cad9181fa9",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/gmfss_fortuna_union_s05_pair.onnx:graph/197/000": {
+      "onnx_sha256": "9f7286f3cd1b5f86e8c9591536151b746fe618c33d734ca4e3ac02e6ee25a528",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/gmfss_fortuna_union_s05_pair.onnx:graph/202/000": {
+      "onnx_sha256": "0dea6bc886071ced6063f4038d0697d2a4b1b06d9a88e887e1413bdbeaa6d7f8",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/gmfss_fortuna_union_s05_pair.onnx:graph/208/000": {
+      "onnx_sha256": "767f14650cf03477ce55bab224287971d06c3bf5704fdb0fb7b314104228e12c",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/gmfss_fortuna_union_s05_pair.onnx:graph/213/000": {
+      "onnx_sha256": "2c0387bb9a29ed6fe50d06ab79803d6af2df75818a89a59f66d227102c0c53b6",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/gmfss_fortuna_union_s05_pair.onnx:graph/220/000": {
+      "onnx_sha256": "69548656d47e208f1ddd91809a9bf8c36f0eaff386412a8af1125bd17524af0c",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/gmfss_fortuna_union_s05_pair.onnx:graph/225/000": {
+      "onnx_sha256": "192f6b86931da564070ecf47c30f89ff5520e008cf8e94b58123a425611ddd04",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/gmfss_fortuna_union_s05_pair.onnx:graph/230/000": {
+      "onnx_sha256": "955b96fe41d0dccb09d76b9987d5298395af4aad7f523490c4cbcfdd30c58adc",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/gmfss_fortuna_union_s05_pair.onnx:graph/236/000": {
+      "onnx_sha256": "1308abbadc011dd827de4dfde14e19ee6175bf8f3fea404be49aca1d7358f06b",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/gmfss_fortuna_union_s05_pair.onnx:graph/241/000": {
+      "onnx_sha256": "b94e0fa7dbf104289c35ee9015cbb2ed9a6f12ef144a5b2fe36df205f6717b23",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/gmfss_fortuna_union_s05_pair.onnx:graph/248/000": {
+      "onnx_sha256": "17ca62b359fd5d807c7598267fb5035977ecdf45066c44d7f548c7978e37e062",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/gmfss_fortuna_union_s05_pair.onnx:graph/249/000": {
+      "onnx_sha256": "c2b52b64cabe2b0444adf34422196401c258611401ae5031f824df26e3d9540a",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/gmfss_fortuna_union_s05_pair.onnx:graph/250/000": {
+      "onnx_sha256": "fd5f4f83f74f5415671c76f1c71eef7f9d8664e07137bb89fd4663440f89a991",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/gmfss_fortuna_union_s05_pair.onnx:graph/11682/000": {
+      "onnx_sha256": "f47d14667d5641edfe9b1f97c1234c064ff26e41c8bdff7702fdafb9b1ee6a92",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/gmfss_fortuna_union_s05_pair.onnx:graph/11684/000": {
+      "onnx_sha256": "66f4a4fadae2f0fbe35d4000cd174101deb3d4c7ce1a5fff947f97034a28b5a2",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/gmfss_fortuna_union_s05_pair.onnx:graph/12267/000": {
+      "onnx_sha256": "288d9c5b0619a06f5db878d6f83f35570cf62a9a25a82bd6437553fbb97e70c2",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/gmfss_fortuna_union_s05_pair.onnx:graph/12273/000": {
+      "onnx_sha256": "1b349ca3fd0a170a87949d0543f49fd039edc03dc1af9e2c13231582d6b9ffaa",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/gmfss_fortuna_union_s05_pair.onnx:graph/12280/000": {
+      "onnx_sha256": "608aecb7a67ccaabeaf2767b73911f4408f88bbd6c51d5b373db2acf75cd7a0f",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/gmfss_fortuna_union_s05_pair.onnx:graph/12287/000": {
+      "onnx_sha256": "8ba1b0417d9ac76a37106a60b0a277ad18aeec74818a6e3519d8413553167857",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/gmfss_fortuna_union_s05_pair.onnx:graph/12294/000": {
+      "onnx_sha256": "5ac466fee5cd817940352b70417a01c33c87f703e5d2c2c227dc21ebdb13dc33",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/rife_v4.22_lite.onnx:graph/5/000": {
+      "onnx_sha256": "eea87acc134d6f174df37ca31a28674571996b096f32f2108addbd35de8c7886",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/rife_v4.22_lite.onnx:graph/7/000": {
+      "onnx_sha256": "ee5209e9bb578fa9cdc292f874d14b9fd06caa8a7ea6de4184d116c6e5a0e2d9",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/rife_v4.22_lite.onnx:graph/9/000": {
+      "onnx_sha256": "3a4f14900aca84897bb4c03c5145a77d1972e3ab669d7a88ac7b2df16c3ba5f1",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/rife_v4.22_lite.onnx:graph/11/000": {
+      "onnx_sha256": "bc78f729ac45136fdd52be17e0f1d8706b38349bc98b85dc7ec0de0fc24470e0",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/rife_v4.22_lite.onnx:graph/18/000": {
+      "onnx_sha256": "797cb02f156c7f28def5f7fbac96db947f07406dc50cdb6bd3cf4fdfd62322a4",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/rife_v4.22_lite.onnx:graph/20/000": {
+      "onnx_sha256": "aa9092a893e4f6d486ead09ab178bcc35a1ffedafbae2309df3b0f73e1cf402e",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/rife_v4.22_lite.onnx:graph/22/000": {
+      "onnx_sha256": "f5492132c821b8c096c005d53072a3ad5a4e2efd44b7202778595138924a6dec",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/rife_v4.22_lite.onnx:graph/26/000": {
+      "onnx_sha256": "ae353991e8a230f366df0baee74bce903e344f291fef9ab3978d9b42b126cb10",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/rife_v4.22_lite.onnx:graph/30/000": {
+      "onnx_sha256": "6a49f62492d81c079431f9c83664da317f95a8194485469d83423e4a60e19e73",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/rife_v4.22_lite.onnx:graph/34/000": {
+      "onnx_sha256": "14aa7c64ff23926b53a39a16cce880ed9b35f34af442152b7d0feec7bd925d5b",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/rife_v4.22_lite.onnx:graph/38/000": {
+      "onnx_sha256": "1197305d3ef96c7f90a5b44df1588a3807a3a37d6bc87c549d18111164f2502f",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/rife_v4.22_lite.onnx:graph/42/000": {
+      "onnx_sha256": "d7a2d5b7f4c5419c878702aa6592a3f964c824a2d3cfef9305eedc2aec58865e",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/rife_v4.22_lite.onnx:graph/46/000": {
+      "onnx_sha256": "82a456dd2f6dc04e2905a25e957550977ce610a39f84cfeec0630a3f916b9245",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/rife_v4.22_lite.onnx:graph/50/000": {
+      "onnx_sha256": "947baf2f20f115fa8591f100e526c2c5811d05f4a3d38e07bbe8e08d8a2af14d",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/rife_v4.22_lite.onnx:graph/54/000": {
+      "onnx_sha256": "80fc768d26b284364a7aafa79d1d9d70febef6291b6deebb9298a9b39b253832",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/rife_v4.22_lite.onnx:graph/84/000": {
+      "onnx_sha256": "7636f8e3ffa9b83a1cc28cd7a32a4df3189fed8e262da1e92c0db1b070ed065a",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/rife_v4.22_lite.onnx:graph/86/000": {
+      "onnx_sha256": "d9c191ca61a28b70bb0b53217230a7c2d3ca7edc5d75e33a840f6b88108fab5d",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/rife_v4.22_lite.onnx:graph/88/000": {
+      "onnx_sha256": "a5b374c94c9a70652b51ebd28c46a94a8b8a0a2727dd9d4d0b7e0dca35e04d15",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/rife_v4.22_lite.onnx:graph/92/000": {
+      "onnx_sha256": "422532b3528fae1810f1cbcb5d667fce1dfaacde45857da5e1c76065eecdfc3e",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/rife_v4.22_lite.onnx:graph/96/000": {
+      "onnx_sha256": "216a4f149d34d2b1307df1e6f4dcab6df67485ba981886b442798fdf7e669e36",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/rife_v4.22_lite.onnx:graph/100/000": {
+      "onnx_sha256": "94b168b0be0d0edbb5b6741e189225e5eb649a63c56cfa13adf4a198c750bc04",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/rife_v4.22_lite.onnx:graph/104/000": {
+      "onnx_sha256": "e0ae6a27741976fb992a647e32f38b907bb15a3b4cf03e2eb6468110ed8b513d",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/rife_v4.22_lite.onnx:graph/108/000": {
+      "onnx_sha256": "8d9ea2cdf18450c5524da06608c441c25ef82d176117ed1dbfc508619e338c78",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/rife_v4.22_lite.onnx:graph/112/000": {
+      "onnx_sha256": "4255b8e3bbb6aab23606bf2e2606441094c8a2b44ec99b430886d2db9be564f5",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/rife_v4.22_lite.onnx:graph/116/000": {
+      "onnx_sha256": "445f8e5e215049c0ffbf02536745449531b312aee46fb65815396a37e7ca1597",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/rife_v4.22_lite.onnx:graph/120/000": {
+      "onnx_sha256": "292855354cf20e7a3676f3035e22974460057ff5e5688aff5a87da3657d4a3a0",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/rife_v4.22_lite.onnx:graph/146/000": {
+      "onnx_sha256": "bc60014a6ed0a1c16df9ce800a1cccb81410d317f86e41d62082661bf79111e0",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/rife_v4.22_lite.onnx:graph/148/000": {
+      "onnx_sha256": "09d1e9c20dec8b95a97d679f28048caa97e2df4fdab42666eaea440e974ac95f",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/rife_v4.22_lite.onnx:graph/150/000": {
+      "onnx_sha256": "7675e1eec516c627162e1e2f798174841abf23cb703736fb25555495b89b0edb",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/rife_v4.22_lite.onnx:graph/154/000": {
+      "onnx_sha256": "1824e1bd89aca120cdbb1504e98cefe9f757f2b94c24c3335f3bef98c0040356",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/rife_v4.22_lite.onnx:graph/158/000": {
+      "onnx_sha256": "bc21a6a867df47d0be57aac3066ffcab574eddfbe9bd56268074c860ce6448e8",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/rife_v4.22_lite.onnx:graph/162/000": {
+      "onnx_sha256": "b5b9f70e109918be516f2ec38cf77ef7610b18656c7cdfc3748362076d2ca48a",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/rife_v4.22_lite.onnx:graph/166/000": {
+      "onnx_sha256": "c7de7916b31e96623113691a53765210124b9eb0a3151890315b76a99a70fbd1",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/rife_v4.22_lite.onnx:graph/170/000": {
+      "onnx_sha256": "a943467c5c7e64573b4bece50fa8cbf2b1a5e4422a3e03183e2b47637ed5fbca",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/rife_v4.22_lite.onnx:graph/174/000": {
+      "onnx_sha256": "a9ad79c0e29ce999ea950402868276f9224668bf21552a2cef1d01449fe4b4c7",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/rife_v4.22_lite.onnx:graph/178/000": {
+      "onnx_sha256": "b3501f9846f15671ab13f9fcd8bd8530310ba5fe37da5cb14802b03de8187795",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/rife_v4.22_lite.onnx:graph/182/000": {
+      "onnx_sha256": "d07c7b7db6454d7aedf96c6bbdf724aa6b9159c232ece3bdcca941ec5caf81a1",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/rife_v4.22_lite.onnx:graph/204/000": {
+      "onnx_sha256": "986752a92b44fa1449a01528496a79a632d086de216d0863880a466a2aab3135",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/rife_v4.22_lite.onnx:graph/206/000": {
+      "onnx_sha256": "2d6717aa5b1d64cd5c96cc1b999679cad58d1f4de0a5e4f6f4eb2c050af11ee8",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/rife_v4.22_lite.onnx:graph/208/000": {
+      "onnx_sha256": "9339d4b55cbcd04c574ece5fd197e1044cfb4a2976d44af167b1d4915c8d4a87",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/rife_v4.22_lite.onnx:graph/212/000": {
+      "onnx_sha256": "d36004554cc5d0b5530f4988bf1385b132e78103c1a135218ae222a5c62f16ef",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/rife_v4.22_lite.onnx:graph/216/000": {
+      "onnx_sha256": "d4605209b8ab2bc9f1e5b66a96a4f4706f139a14e5154c16ac174720c1e50874",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/rife_v4.22_lite.onnx:graph/220/000": {
+      "onnx_sha256": "054fda239e4cd17737b6e50a7505900ad07c0ddd6f93a41e98af5c00702d63f2",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/rife_v4.22_lite.onnx:graph/224/000": {
+      "onnx_sha256": "1c40de196e0e183aeb044e7969619a45d051f5eff5eb865da9d9065d11244051",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/rife_v4.22_lite.onnx:graph/228/000": {
+      "onnx_sha256": "e08dbc6cbdc8ba04ca70fd1c5f375990c8050c32d204495f2d6d2954bb2bc809",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/rife_v4.22_lite.onnx:graph/232/000": {
+      "onnx_sha256": "33df71b41d9b30d4202035af163a7acf8d7b27e4a2e5dea52cf8a4497c2a0e98",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/rife_v4.22_lite.onnx:graph/236/000": {
+      "onnx_sha256": "b49c01cca851662225c4f85269b1e9a9c000234a2f9f4e6e2e7d3d9879380f90",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/rife_v4.22_lite.onnx:graph/240/000": {
+      "onnx_sha256": "74a9c47c9b8bf9c09de3009168b986d952e9eb6195078be38f685569ce908083",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/rife_v4.25.onnx:graph/5/000": {
+      "onnx_sha256": "60b49b550a3d3eb6c8b2a643897fb5e9d6d87fa4062d2af2588cc5bb221e9e45",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/rife_v4.25.onnx:graph/7/000": {
+      "onnx_sha256": "33c835a1ac15179b5e9b347cccdb6f8f4dc19a9bc7741aa5fed85dfd31ca5845",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/rife_v4.25.onnx:graph/9/000": {
+      "onnx_sha256": "7d137466954ad1b11553f84d7dbcd85d119bf9e523dee0b43e7b7ff360a4c57b",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/rife_v4.25.onnx:graph/11/000": {
+      "onnx_sha256": "9ae039730dedaf378a74d3e29fed22b79901d98101b8c366f1b99fe252f35959",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/rife_v4.25.onnx:graph/18/000": {
+      "onnx_sha256": "9dd257cb56f337745bd8b6eb076f3f43dc782d118401044a98df4ab83e027a69",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/rife_v4.25.onnx:graph/20/000": {
+      "onnx_sha256": "8023ef8eba5e0957479eca34da96aa7c096843a5bd61c84d58343706189e9a9c",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/rife_v4.25.onnx:graph/22/000": {
+      "onnx_sha256": "4e5e96e5be5ef9cb57bb10b983c27a40b8ed3377a2c05379f9f2dc91ba9e3193",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/rife_v4.25.onnx:graph/26/000": {
+      "onnx_sha256": "3fc0a707ed4c58d389aac41a7d099bab7371cbe6e035a71de9c56444d5f3c615",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/rife_v4.25.onnx:graph/30/000": {
+      "onnx_sha256": "1d14a9118701c3201cfff87fa61d66e396b7ed75d7c26e6f30e2d582b6e0e75c",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/rife_v4.25.onnx:graph/34/000": {
+      "onnx_sha256": "14639fef02c81633c2d5cad95e35883a5b9d983a80b1ec9f7e000c3037a95056",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/rife_v4.25.onnx:graph/38/000": {
+      "onnx_sha256": "3bcaf4448568bbd575151017eab31c3bf53ff15b4150a0cb1095410ca92855ae",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/rife_v4.25.onnx:graph/42/000": {
+      "onnx_sha256": "be43e9026b613ad7d8044ca580736676195e1e5cbfba987f720a8edfa4c7c688",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/rife_v4.25.onnx:graph/46/000": {
+      "onnx_sha256": "1537fc00b9e2d735f4d2895dc7604fafa1c3d7440f088690fd43be38fcd08944",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/rife_v4.25.onnx:graph/50/000": {
+      "onnx_sha256": "76fa4c2296485b5fb3735082a4e45b01a2c51129bf7c902e391fcc77da86bafb",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/rife_v4.25.onnx:graph/54/000": {
+      "onnx_sha256": "37da9bcc1b163a490723b171b49c2e37c609a3228977c03cb9555b344c04a388",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/rife_v4.25.onnx:graph/84/000": {
+      "onnx_sha256": "7927b5074033c285e7935b330ea334a50136697e574b24fa60ea73a8228a33c8",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/rife_v4.25.onnx:graph/86/000": {
+      "onnx_sha256": "028dd2d0c28177f1232136cf4db85878c03b43a3699067ac6614798ab117f0ac",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/rife_v4.25.onnx:graph/88/000": {
+      "onnx_sha256": "80b29ceb00242c76b2270c12f97e28027034103f7ce0c2b8d75d81e6566ccfae",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/rife_v4.25.onnx:graph/92/000": {
+      "onnx_sha256": "bd5d0bb47b11ea39ebe36d623426234da512e49e1a3e65f631844b9f7b49c67b",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/rife_v4.25.onnx:graph/96/000": {
+      "onnx_sha256": "41e988c81784772bb2962f3da197d87cc1f1fd3dc4d611cd0e9837792208ad95",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/rife_v4.25.onnx:graph/100/000": {
+      "onnx_sha256": "aa60acdbfaa3df87774443fc54b82ae82f71d7955db8fc343b9a18d25a2dc970",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/rife_v4.25.onnx:graph/104/000": {
+      "onnx_sha256": "8221b9ed71fa3ff563e082986497b1e49898584a05f4828e3c6d9abe8cda4519",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/rife_v4.25.onnx:graph/108/000": {
+      "onnx_sha256": "b214e54d6b71f7e866499374877ca5d1c71fbc6e230856daae7aecc0806584e2",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/rife_v4.25.onnx:graph/112/000": {
+      "onnx_sha256": "89502b18873be9655020bc1d8441113c5b03270717ca33b818b2867a7db17772",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/rife_v4.25.onnx:graph/116/000": {
+      "onnx_sha256": "9e743f04fbff166d586cf1ad72efafaa34039ceef7722cd2e8afa8d38808d30e",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/rife_v4.25.onnx:graph/120/000": {
+      "onnx_sha256": "9cbb24972ed95ee0493d0f4ccd7be74240a242f6a2bdad0cfce7f59744f15d9b",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/rife_v4.25.onnx:graph/146/000": {
+      "onnx_sha256": "6726f7fbf3bc05c2f4ddd458d18d8c5a315ebc259004aa46a96084692cb5f602",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/rife_v4.25.onnx:graph/148/000": {
+      "onnx_sha256": "a6a8dcf9b2834cdbab933320c27eb8c4d94027c6bc01250342a3c94b6599663d",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/rife_v4.25.onnx:graph/150/000": {
+      "onnx_sha256": "337ceace318ac03cde120b4801134231923e8bf7f320f1ae59a9135daf1900b4",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/rife_v4.25.onnx:graph/154/000": {
+      "onnx_sha256": "7c04d9f2cb49da08a9ba984249a5d9bd0c17beffbd3e966609d728e49143351e",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/rife_v4.25.onnx:graph/158/000": {
+      "onnx_sha256": "c24b326940618030191ff1fafe23f657bb3cd291d2f1771038855a6a1721b64c",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/rife_v4.25.onnx:graph/162/000": {
+      "onnx_sha256": "1941c2a0a96ae7f02c07bee4a7c0893408d7df16715868f2094cbfec97c27a8e",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/rife_v4.25.onnx:graph/166/000": {
+      "onnx_sha256": "3aeaf0cb30159ba21ed99d20dc5a2d3cb51461d2772a33acfac5c51c22f60a5a",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/rife_v4.25.onnx:graph/170/000": {
+      "onnx_sha256": "498c561183920a0820d71972c6f392d64a438bb3165ba6d925e5af7055c914bd",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/rife_v4.25.onnx:graph/174/000": {
+      "onnx_sha256": "7d16b6a079d1a3e45aa742683a90d6195f42bb6df5fb44424b5e243eb73e704c",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/rife_v4.25.onnx:graph/178/000": {
+      "onnx_sha256": "cd54a3f8286a254592edd39df1e539d1c922e6022a9d7e4f12b8a09d1a5d853a",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/rife_v4.25.onnx:graph/182/000": {
+      "onnx_sha256": "b8a9177075bdba3ff8c0ad8616f3194e7b1dddf44090195b6d330a62dd8a1db7",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/rife_v4.25.onnx:graph/208/000": {
+      "onnx_sha256": "f20542f88e5e6c249623122ed3cd7c0d098267673dd52a9e561df35d6bcdbd58",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/rife_v4.25.onnx:graph/210/000": {
+      "onnx_sha256": "783d0b066f308331fecf499bae7b25e5bcbf28b7e02c65937739ee765c158859",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/rife_v4.25.onnx:graph/212/000": {
+      "onnx_sha256": "71cb9a10756f486c423319a777f4e466a3354f7501a74786d84aa54b2636bcce",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/rife_v4.25.onnx:graph/216/000": {
+      "onnx_sha256": "477c610e037e9fa3571f456e2820671729ba66314816f3392bcbd62e850a4683",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/rife_v4.25.onnx:graph/220/000": {
+      "onnx_sha256": "3b7c6a4f09d7f9239dfa6304794ec991cb89582fd529970d844cb5d44e775597",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/rife_v4.25.onnx:graph/224/000": {
+      "onnx_sha256": "1903f12592362017f9dc587aaf3dfdc7f03a1e35801718ed3e1dcc7a4f05c43c",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/rife_v4.25.onnx:graph/228/000": {
+      "onnx_sha256": "50627bfca9c7cfd189c62001c3cf2f2719f4844fe8d390b0cdd38f9f9ba262cd",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/rife_v4.25.onnx:graph/232/000": {
+      "onnx_sha256": "4b658c1f1c37d2a0b92e2875d8e0261e42829802d4da63d2ff4127ea75a66159",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/rife_v4.25.onnx:graph/236/000": {
+      "onnx_sha256": "3bae87c8807a6a5d740238fbba584744437dd880b1813d992145af500be6e7df",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/rife_v4.25.onnx:graph/240/000": {
+      "onnx_sha256": "539390eb1a97653b566fc14799635e0424b5663010661666156cad061d6c2e0a",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/rife_v4.25.onnx:graph/244/000": {
+      "onnx_sha256": "2ff60edaa8af9e82d65432aa9ccbcad7adec4f0615975017ae34b63f557f7df7",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/rife_v4.25.onnx:graph/266/000": {
+      "onnx_sha256": "88369fcbcf001dcd1b754044ff017c739a0ad9f22939d0db9162db87b9e1a766",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/rife_v4.25.onnx:graph/268/000": {
+      "onnx_sha256": "4dfa143bf61bb4117b1842f5a65ba5c8d6bea1ee1b82febca69ea22b2ef2c693",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/rife_v4.25.onnx:graph/270/000": {
+      "onnx_sha256": "ebdbb5c4495f8208a8ac6656a96cdf23c521ee0d4bdf8a66283e088d62212e9d",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/rife_v4.25.onnx:graph/274/000": {
+      "onnx_sha256": "f7aa69f1e5d2d320d66325796372fcfc298b622711bf9dfbcbd9e7c2744588df",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/rife_v4.25.onnx:graph/278/000": {
+      "onnx_sha256": "8420d77d52047f709f4ab8be7a2601fdb44764df5b6d1860d38f6afb2d9fbb0c",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/rife_v4.25.onnx:graph/282/000": {
+      "onnx_sha256": "8b378bb188b54742d0d766657099b2c8fa687f3f3e88d215e8e2cf96376c91e8",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/rife_v4.25.onnx:graph/286/000": {
+      "onnx_sha256": "b766a93823c735c384c57e11f319fc5ae1b5899190855f1a7c729429dfe069dc",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/rife_v4.25.onnx:graph/290/000": {
+      "onnx_sha256": "b0ace1616ba842cc951be01200be5132959c6c6bb30ab6c20c4ad7634cb722a2",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/rife_v4.25.onnx:graph/294/000": {
+      "onnx_sha256": "214fe8da28779cd85d38999b8468e550bf3b1a63adcd53c74a906d56473894ef",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/rife_v4.25.onnx:graph/298/000": {
+      "onnx_sha256": "81356a0d24ae0cc4f0d793d637756610ec61692f7e1d72f93cd16e6b01bede51",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "rife/rife_v4.25.onnx:graph/302/000": {
+      "onnx_sha256": "cb2b7f4b95e39f16ca5c6a27df753d3b5e71a01c330e397c70d86c46072ce234",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "temporalfix/temporalfix_s1_v1.1_op18_fp16.onnx:graph/51/000": {
+      "onnx_sha256": "31723af52126eab7e006a1dc93ed7f53e4ef16745b80e087c46af9d24e0a1bec",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "temporalfix/temporalfix_s1_v1.1_op18_fp16.onnx:graph/53/000": {
+      "onnx_sha256": "e7e9adcfb06c64bb58c16c8354322aafec3c3870e1090aebf1229e93cc9e9493",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "temporalfix/temporalfix_s1_v1.1_op18_fp16.onnx:graph/55/000": {
+      "onnx_sha256": "70d180b535da9b97f144d751dcc95d33f496268f5c9b7c14ea074568df0f0eeb",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "temporalfix/temporalfix_s1_v1.1_op18_fp16.onnx:graph/57/000": {
+      "onnx_sha256": "1a0ab328f62e187831c230f897bf55d5b8bc47c9d8b7dcd1a62f586fd1c38db6",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "temporalfix/temporalfix_s1_v1.1_op18_fp16.onnx:graph/171/000": {
+      "onnx_sha256": "4611082d52e59329b63f5a36bce4b4c209051db3c5f7402aceb5a60d7ae41fb5",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "temporalfix/temporalfix_s1_v1.1_op18_fp16.onnx:graph/287/000": {
+      "onnx_sha256": "69c555b335ea1c68b4726f5aa40333b39516b2c91e45652d64645df82d2a01c7",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "temporalfix/temporalfix_s1_v1.1_op18_fp16.onnx:graph/349/000": {
+      "onnx_sha256": "8565ffc752dfd02df65a65b3b11172373aee881f8948c9d37ad4739a5eb24dda",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "temporalfix/temporalfix_s1_v1.1_op18_fp16.onnx:graph/370/000": {
+      "onnx_sha256": "691107c1d724c6cfc4a86692474a5e26474213ccedd9268af51a7c39dccd8195",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "temporalfix/temporalfix_s1_v1.1_op18_fp16.onnx:graph/666/000": {
+      "onnx_sha256": "0b06134d01e9384234a019066b6686ca249d1af1f379825238c129e48361637c",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "temporalfix/temporalfix_s1_v1.1_op18_fp16.onnx:graph/668/000": {
+      "onnx_sha256": "5027ad998d2d7cc54c3ce706c0646b0dfcbb714db7d035f1f579dbf5cd56b038",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "temporalfix/temporalfix_s1_v1.1_op18_fp16.onnx:graph/670/000": {
+      "onnx_sha256": "9ec2a6a0fbb8767de54beebbda11deb14cdafbf8edc08921b25dc7f545191498",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "temporalfix/temporalfix_s1_v1.1_op18_fp16.onnx:graph/674/000": {
+      "onnx_sha256": "7d2b5964b568df34d656455d45e8315976c10e1a71191e47dd512fb438536505",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "temporalfix/temporalfix_s1_v1.1_op18_fp16.onnx:graph/678/000": {
+      "onnx_sha256": "82f64645fb2a11940162543bd793fc31ebf4490793724fe486e22581c0e24f8a",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "temporalfix/temporalfix_s1_v1.1_op18_fp16.onnx:graph/682/000": {
+      "onnx_sha256": "32e4ccaaf179167d6c2cb12fc1d61f1c7a8ddb1a86ada51c584a79ae746420d5",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "temporalfix/temporalfix_s1_v1.1_op18_fp16.onnx:graph/686/000": {
+      "onnx_sha256": "071f02bc0914791b721375293201d4610969bdb41d094fc285be5c64f79743e3",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "temporalfix/temporalfix_s1_v1.1_op18_fp16.onnx:graph/900/000": {
+      "onnx_sha256": "c92aa55443f330fc4c1ea156508d2ac239ab3e67a94b39166996648bb8ecbf02",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "temporalfix/temporalfix_s1_v1.1_op18_fp16.onnx:graph/902/000": {
+      "onnx_sha256": "5e4327adfaab6ddc9bfc62bf9d3e5776db6f45a16af4bbd29fb3dac9aee6e468",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "temporalfix/temporalfix_s1_v1.1_op18_fp16.onnx:graph/904/000": {
+      "onnx_sha256": "dd6034301bfa60cbedd5f6b40bbdaed721f5c65c37c01a71cf828c7f9f79ece7",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "temporalfix/temporalfix_s1_v1.1_op18_fp16.onnx:graph/905/000": {
+      "onnx_sha256": "b3c09f0039d5fec80f7fb45c7faa7485fc57313f2156feaeb65dcae69b411936",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "temporalfix/temporalfix_s1_v1.1_op18_fp16.onnx:graph/909/000": {
+      "onnx_sha256": "44ab7bebecd2c84ca176534cf5fc32ff25f60896a7b72399b0fa658e21bb7935",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "temporalfix/temporalfix_s1_v1.1_op18_fp16.onnx:graph/910/000": {
+      "onnx_sha256": "9416d99edeed4f4b601affd8caea75c16e9e4aeab1e619ffb076413db3ee9d31",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "temporalfix/temporalfix_s1_v1.1_op18_fp16.onnx:graph/914/000": {
+      "onnx_sha256": "c51bae0559e4151c8775ac20f6a14fbc5f0f94e413c5a9884b356496934b923c",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "temporalfix/temporalfix_s1_v1.1_op18_fp16.onnx:graph/915/000": {
+      "onnx_sha256": "e61c387ad2e2ee00b5e99ae0b7412bbaf985a65b1b15da38f91a4344289e4d01",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "temporalfix/temporalfix_s1_v1.1_op18_fp16.onnx:graph/919/000": {
+      "onnx_sha256": "5b4b11b9a404db9f091e704b8d95167ede32060cbdc0da86e634edbf74af9ff7",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "temporalfix/temporalfix_s1_v1.1_op18_fp16.onnx:graph/920/000": {
+      "onnx_sha256": "3143ed6fa12be2345a477eb4d14ecd60d8983866c73ca2e1e8d1b0b58ef3f8df",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "temporalfix/temporalfix_s1_v1.1_op18_fp16.onnx:graph/924/000": {
+      "onnx_sha256": "8140b75827c9ce8afecf846454a8f995a6bc98645b7d18a94fafe46e1f5d0aa9",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "temporalfix/temporalfix_s1_v1.1_op18_fp16.onnx:graph/1137/000": {
+      "onnx_sha256": "764abb7c7b3d68edd5045d8f6b544d780a1efb79c3b8b96012a149c378cb721d",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "temporalfix/temporalfix_s1_v1.1_op18_fp16.onnx:graph/1139/000": {
+      "onnx_sha256": "3670b9052e6f606460ec8a73e79d4f500ecaebcc66018be66137b5e1ee5c07fb",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "temporalfix/temporalfix_s1_v1.1_op18_fp16.onnx:graph/1141/000": {
+      "onnx_sha256": "1ab97df1546d51c2bb384460d4059f5683484a889187222b72f99d3f90251dc9",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "temporalfix/temporalfix_s1_v1.1_op18_fp16.onnx:graph/1142/000": {
+      "onnx_sha256": "799aa56de179db6c9f593977934167c606a015f76160fd8e7ad2ac74798e2779",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "temporalfix/temporalfix_s1_v1.1_op18_fp16.onnx:graph/1146/000": {
+      "onnx_sha256": "d29e2265f3efbc593c6af671db5fdc4ef6e006de0060741069b65c9757be71e9",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "temporalfix/temporalfix_s1_v1.1_op18_fp16.onnx:graph/1147/000": {
+      "onnx_sha256": "0ce4ed43ceb5d306fbcdc3a83f36f74027ef4bc57bf74fa4a3a48cbb18de2c58",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "temporalfix/temporalfix_s1_v1.1_op18_fp16.onnx:graph/1151/000": {
+      "onnx_sha256": "e4c74fd35c25073564b7e5270845c4c1827a085e0b74fe7e79895e1af645b3dd",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "temporalfix/temporalfix_s1_v1.1_op18_fp16.onnx:graph/1152/000": {
+      "onnx_sha256": "70eea20838d928290f4561ea95f5ee27fd91e7ffd958a7aaf3c2ece85299553b",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "temporalfix/temporalfix_s1_v1.1_op18_fp16.onnx:graph/1156/000": {
+      "onnx_sha256": "894dff928de7dade89d4b444379f108994f4c3d434a63d596f9ee4145aa53011",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "temporalfix/temporalfix_s1_v1.1_op18_fp16.onnx:graph/1157/000": {
+      "onnx_sha256": "a514925e3892b54be30f89541502fb3939c78c72abb3509cd9a2585866da3c23",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "temporalfix/temporalfix_s1_v1.1_op18_fp16.onnx:graph/1161/000": {
+      "onnx_sha256": "e6700acf7e558cf075c0494732a20f4b36bacb1a9f3ea6a1982cb08d0116affd",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "temporalfix/temporalfix_s1_v1.1_op18_fp16.onnx:graph/1421/000": {
+      "onnx_sha256": "68206bfbc173d6f598d2214f28b1bb74a4a2266423226e92c7f8638d6cabfc6b",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "temporalfix/temporalfix_s1_v1.1_op18_fp16.onnx:graph/1467/000": {
+      "onnx_sha256": "78ca76fe448983ce0b8ea6e9257fe087c6d28f6b655b36add4728d0b44e8ef54",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "temporalfix/temporalfix_s1_v1.1_op18_fp16.onnx:graph/1492/000": {
+      "onnx_sha256": "96d45076d916dbc179341f49b6f546e7f6f2dfd0307c7fcdfabfedfcf4e62f18",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "temporalfix/temporalfix_s1_v1.1_op18_fp16.onnx:graph/1511/000": {
+      "onnx_sha256": "a13ee893268c3228f53a63d2bc685145dd0649a5b5a87d09f9c7cb4b59b746a5",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "temporalfix/temporalfix_s1_v1.1_op18_fp16.onnx:graph/1645/000": {
+      "onnx_sha256": "2c97e8f56c9b52fd162077aaea0101f3c346db11bbc92dbbd25be756f3f88ab5",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "temporalfix/temporalfix_s1_v1.1_op18_fp16.onnx:graph/1647/000": {
+      "onnx_sha256": "38ac8771f03e71375f166e688a1f01f1a5164aab43a45e4fdfcfde6c0e3f22a7",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "temporalfix/temporalfix_s1_v1.1_op18_fp16.onnx:graph/1649/000": {
+      "onnx_sha256": "2cfdbe1404aad7fd5d2ee8dd35575db0333e2a152178ab14472dd70ccb8c6a07",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "temporalfix/temporalfix_s2_v1_op18_fp16.onnx:graph/51/000": {
+      "onnx_sha256": "4a3dc4f4ec1eb209e9206c44cdb8ae57844e07fbd53cde685bb277f0d95a1096",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "temporalfix/temporalfix_s2_v1_op18_fp16.onnx:graph/53/000": {
+      "onnx_sha256": "357f090906d827ad67128a8b922217ef715c8126e1b5a5af9f5e99ca8ed283f0",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "temporalfix/temporalfix_s2_v1_op18_fp16.onnx:graph/55/000": {
+      "onnx_sha256": "78a542aa59818c1e55d492c4cbd995dcb4148b995cb0446ce94971db54cefae5",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "temporalfix/temporalfix_s2_v1_op18_fp16.onnx:graph/57/000": {
+      "onnx_sha256": "8c74ee348827137d87c08ad328da4b33f6d8be304b9351cce20e6ce3c579cb26",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "temporalfix/temporalfix_s2_v1_op18_fp16.onnx:graph/171/000": {
+      "onnx_sha256": "4611082d52e59329b63f5a36bce4b4c209051db3c5f7402aceb5a60d7ae41fb5",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "temporalfix/temporalfix_s2_v1_op18_fp16.onnx:graph/287/000": {
+      "onnx_sha256": "69c555b335ea1c68b4726f5aa40333b39516b2c91e45652d64645df82d2a01c7",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "temporalfix/temporalfix_s2_v1_op18_fp16.onnx:graph/349/000": {
+      "onnx_sha256": "8565ffc752dfd02df65a65b3b11172373aee881f8948c9d37ad4739a5eb24dda",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "temporalfix/temporalfix_s2_v1_op18_fp16.onnx:graph/370/000": {
+      "onnx_sha256": "691107c1d724c6cfc4a86692474a5e26474213ccedd9268af51a7c39dccd8195",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "temporalfix/temporalfix_s2_v1_op18_fp16.onnx:graph/666/000": {
+      "onnx_sha256": "26a39ec8e30c6701635c425bb53cab3b44598878d05870b71808359f75069e5f",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "temporalfix/temporalfix_s2_v1_op18_fp16.onnx:graph/668/000": {
+      "onnx_sha256": "af6dfec24d0822e3c1e61a26066fa1b599a7726ad53043a9defe530892dc0684",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "temporalfix/temporalfix_s2_v1_op18_fp16.onnx:graph/670/000": {
+      "onnx_sha256": "dce1e68d56b8dab250a15230788f96e539bab7b9947ed7812e8231512d4b664b",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "temporalfix/temporalfix_s2_v1_op18_fp16.onnx:graph/674/000": {
+      "onnx_sha256": "7c39d44cde52605bcee1c44e717a02e2ce0cdf0f1ea66abee4faf72f97221e35",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "temporalfix/temporalfix_s2_v1_op18_fp16.onnx:graph/678/000": {
+      "onnx_sha256": "69e4413687cc06901019e90082bc7a7492e57dd39c3b6d7e4703cb0497219b79",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "temporalfix/temporalfix_s2_v1_op18_fp16.onnx:graph/682/000": {
+      "onnx_sha256": "f689c2f5c80af7ada3364bf6be7dad14ac31f405e6716f63c08805b4d65c2863",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "temporalfix/temporalfix_s2_v1_op18_fp16.onnx:graph/686/000": {
+      "onnx_sha256": "73ae8e7424f249a169e0c5892ec22d96981094cd47de5fe92a9605dde16370c4",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "temporalfix/temporalfix_s2_v1_op18_fp16.onnx:graph/900/000": {
+      "onnx_sha256": "a0bf76e4fcb00700e9f7270eed8c9bb034f7e5ac62c5354bf974386dd9c6a601",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "temporalfix/temporalfix_s2_v1_op18_fp16.onnx:graph/902/000": {
+      "onnx_sha256": "1a4a52b7db9480b9ce7bb76f58c2181670dd8a97adc1450bee716d3a971345dc",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "temporalfix/temporalfix_s2_v1_op18_fp16.onnx:graph/904/000": {
+      "onnx_sha256": "f61416cd8ebe3910201fe2ac5805e20a0c9ac58ba48711f76ecb73c177864db0",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "temporalfix/temporalfix_s2_v1_op18_fp16.onnx:graph/905/000": {
+      "onnx_sha256": "9c742244dca983b2c0610c9f1130a2d8782a8f834ed744c01b13d8307434e183",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "temporalfix/temporalfix_s2_v1_op18_fp16.onnx:graph/909/000": {
+      "onnx_sha256": "791b1b0d06b6064da6a6bcc51300aa182528c423a089ab98ffd5b0309ef62b08",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "temporalfix/temporalfix_s2_v1_op18_fp16.onnx:graph/910/000": {
+      "onnx_sha256": "3e0e0ef9e9ccb2560994fd419c517521a0178f17f90dfbdfcf88a6fd2ef967de",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "temporalfix/temporalfix_s2_v1_op18_fp16.onnx:graph/914/000": {
+      "onnx_sha256": "bd7df4e66f2a0fe4a72fb3baff83c75c76957ceba494b7e2f8845aed76a3eae4",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "temporalfix/temporalfix_s2_v1_op18_fp16.onnx:graph/915/000": {
+      "onnx_sha256": "14e8833c5395445e768d9b8ecd6940121e75e37a21c09e6ebd44cee080dfdaa6",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "temporalfix/temporalfix_s2_v1_op18_fp16.onnx:graph/919/000": {
+      "onnx_sha256": "da8d7c0c53b136fcacbed7f23351674112835db81cb5992545f42c0463c2df37",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "temporalfix/temporalfix_s2_v1_op18_fp16.onnx:graph/920/000": {
+      "onnx_sha256": "c6acc3ef2142778d216ebf1b28e2d2d428fc85f8fee2a048366e752bba7ac101",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "temporalfix/temporalfix_s2_v1_op18_fp16.onnx:graph/924/000": {
+      "onnx_sha256": "cd2e908874113787ca2fe4239566571cf630e7ea9e48653090387b5e1cbd4a86",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "temporalfix/temporalfix_s2_v1_op18_fp16.onnx:graph/1137/000": {
+      "onnx_sha256": "2128008e1691c571169c70ac5feb917a5a17a1917e76e7c6d6f527d101f21f93",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "temporalfix/temporalfix_s2_v1_op18_fp16.onnx:graph/1139/000": {
+      "onnx_sha256": "ea3a89d05bf6f3e06fb1411917e0277c444822044e4a9c423097a2e81b08e6a0",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "temporalfix/temporalfix_s2_v1_op18_fp16.onnx:graph/1141/000": {
+      "onnx_sha256": "b604591a196022b1856356dd346c009eb2295be7bee4c9b470f703c3a980b6fe",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "temporalfix/temporalfix_s2_v1_op18_fp16.onnx:graph/1142/000": {
+      "onnx_sha256": "a2b2b9fbd40b883e1d23412000cee6dba813e8ac896644b6d4ee1185ccb92f4c",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "temporalfix/temporalfix_s2_v1_op18_fp16.onnx:graph/1146/000": {
+      "onnx_sha256": "fe12d4ba0dfb1af0d655466c01f32cc52e5e89a84d68123d2eda8e3780af4805",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "temporalfix/temporalfix_s2_v1_op18_fp16.onnx:graph/1147/000": {
+      "onnx_sha256": "57c2660e76b117566e3dd844ddff51c76a880c6a9e982306768764ac29e15396",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "temporalfix/temporalfix_s2_v1_op18_fp16.onnx:graph/1151/000": {
+      "onnx_sha256": "242fabdab670dad7e0e12a7f212814cea8ca9a562cfcbd6de6d17882b831b866",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "temporalfix/temporalfix_s2_v1_op18_fp16.onnx:graph/1152/000": {
+      "onnx_sha256": "eed29a65cc8aeca7c366f397f7eaef16227fee9a2c4008d65db9dd1201de6ae0",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "temporalfix/temporalfix_s2_v1_op18_fp16.onnx:graph/1156/000": {
+      "onnx_sha256": "60722d10ad11c5d034fa32553104ed733310b538eeb244de31c62ec9ef1648ed",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "temporalfix/temporalfix_s2_v1_op18_fp16.onnx:graph/1157/000": {
+      "onnx_sha256": "6c8c5242543e0558b14ff39a922b6b41209b35b511d494dd573cb2a41c4014b8",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "temporalfix/temporalfix_s2_v1_op18_fp16.onnx:graph/1161/000": {
+      "onnx_sha256": "53c15ba5b57838de58456af2900258fc74dc519c551a182ee970ac5ae484c830",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "temporalfix/temporalfix_s2_v1_op18_fp16.onnx:graph/1421/000": {
+      "onnx_sha256": "68206bfbc173d6f598d2214f28b1bb74a4a2266423226e92c7f8638d6cabfc6b",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "temporalfix/temporalfix_s2_v1_op18_fp16.onnx:graph/1467/000": {
+      "onnx_sha256": "78ca76fe448983ce0b8ea6e9257fe087c6d28f6b655b36add4728d0b44e8ef54",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "temporalfix/temporalfix_s2_v1_op18_fp16.onnx:graph/1492/000": {
+      "onnx_sha256": "96d45076d916dbc179341f49b6f546e7f6f2dfd0307c7fcdfabfedfcf4e62f18",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "temporalfix/temporalfix_s2_v1_op18_fp16.onnx:graph/1511/000": {
+      "onnx_sha256": "a13ee893268c3228f53a63d2bc685145dd0649a5b5a87d09f9c7cb4b59b746a5",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "temporalfix/temporalfix_s2_v1_op18_fp16.onnx:graph/1645/000": {
+      "onnx_sha256": "1b34e860e68febb87a9f90fd885760565aa1be0a425368795e41e9b758345156",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "temporalfix/temporalfix_s2_v1_op18_fp16.onnx:graph/1647/000": {
+      "onnx_sha256": "972ad5e59819e00bcf84ba4e93ea419927e943a6984095f4f69b6242f27f64ee",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "temporalfix/temporalfix_s2_v1_op18_fp16.onnx:graph/1649/000": {
+      "onnx_sha256": "83ab949deb0661da5f6f80d32ce31f070bbc8ddd9bd3187727bcc9c17848d4b4",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "temporalfix/temporalfix_s3_v1_op18_fp16.onnx:graph/51/000": {
+      "onnx_sha256": "94c254beb98d5f77fda529afe47c6c0cc4c0827ccbb029ac5408e2a3658a3243",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "temporalfix/temporalfix_s3_v1_op18_fp16.onnx:graph/53/000": {
+      "onnx_sha256": "8580a2ec58b1b5ee454c17755d62af5d5fc35d75ed3c4e54bc04455ceae6759e",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "temporalfix/temporalfix_s3_v1_op18_fp16.onnx:graph/55/000": {
+      "onnx_sha256": "acc3f94d83ccc1615d422cb023d77b27e02f0585732b5d8ec8bd4875b4fa5c41",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "temporalfix/temporalfix_s3_v1_op18_fp16.onnx:graph/57/000": {
+      "onnx_sha256": "9467861ec60ff42fd858c09679152d4e6389f90bf1be0f1b527b0392b829f2b7",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "temporalfix/temporalfix_s3_v1_op18_fp16.onnx:graph/171/000": {
+      "onnx_sha256": "4611082d52e59329b63f5a36bce4b4c209051db3c5f7402aceb5a60d7ae41fb5",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "temporalfix/temporalfix_s3_v1_op18_fp16.onnx:graph/287/000": {
+      "onnx_sha256": "69c555b335ea1c68b4726f5aa40333b39516b2c91e45652d64645df82d2a01c7",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "temporalfix/temporalfix_s3_v1_op18_fp16.onnx:graph/349/000": {
+      "onnx_sha256": "8565ffc752dfd02df65a65b3b11172373aee881f8948c9d37ad4739a5eb24dda",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "temporalfix/temporalfix_s3_v1_op18_fp16.onnx:graph/370/000": {
+      "onnx_sha256": "691107c1d724c6cfc4a86692474a5e26474213ccedd9268af51a7c39dccd8195",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "temporalfix/temporalfix_s3_v1_op18_fp16.onnx:graph/666/000": {
+      "onnx_sha256": "053362158035ecd5d21f6cb04c004dad85b84bb7831283af6633ac0280fe599f",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "temporalfix/temporalfix_s3_v1_op18_fp16.onnx:graph/668/000": {
+      "onnx_sha256": "1b6bd15ced6c3e5b890968d268728cee35a7f2c18de6c739434d64f0088d5cef",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "temporalfix/temporalfix_s3_v1_op18_fp16.onnx:graph/670/000": {
+      "onnx_sha256": "defa2f83ad2f031229f1f669abfe3198126c1a6923a79694b8c7aac414b20a1a",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "temporalfix/temporalfix_s3_v1_op18_fp16.onnx:graph/674/000": {
+      "onnx_sha256": "004cc2994fda9a6c06bcacaf6d4fc71b271f703f0bacd3d982fe82a685cd3031",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "temporalfix/temporalfix_s3_v1_op18_fp16.onnx:graph/678/000": {
+      "onnx_sha256": "f3752712320f8692e969b3c7d74723b9542de9e3e09d679c06640c581836f644",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "temporalfix/temporalfix_s3_v1_op18_fp16.onnx:graph/682/000": {
+      "onnx_sha256": "a5b9160047f3d5a85c2ba15f57b9bde67d94ec37ceef2f598578b08084549486",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "temporalfix/temporalfix_s3_v1_op18_fp16.onnx:graph/686/000": {
+      "onnx_sha256": "e394c415c5bf3adfe3eed649102904aa833715ecee92de65fa981289f3373591",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "temporalfix/temporalfix_s3_v1_op18_fp16.onnx:graph/900/000": {
+      "onnx_sha256": "d797e6c5dcf23532cffed248bee7d4d42316a6464ac5f63df0b6187d513493ed",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "temporalfix/temporalfix_s3_v1_op18_fp16.onnx:graph/902/000": {
+      "onnx_sha256": "fec2b664f729a546af6e360f4a7de4305fdb18847ead5a92a192940a0c3f50e7",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "temporalfix/temporalfix_s3_v1_op18_fp16.onnx:graph/904/000": {
+      "onnx_sha256": "41338fce038eb4570eef45e5db8902a3ad98c85fb09efe88a632f9ee7347b614",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "temporalfix/temporalfix_s3_v1_op18_fp16.onnx:graph/905/000": {
+      "onnx_sha256": "73db3b002af1d410d33863acecfc4f7e133c44c90bf4c65ef009e58c550fe189",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "temporalfix/temporalfix_s3_v1_op18_fp16.onnx:graph/909/000": {
+      "onnx_sha256": "48c14f6a5bb40d847481190bdae3fb9df0f9306cf42f22ff0a1854c5cb555bb5",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "temporalfix/temporalfix_s3_v1_op18_fp16.onnx:graph/910/000": {
+      "onnx_sha256": "487a015095cad187bbaa10387044326d670b5d26fd7f3d72f6d5dbbb474c7cab",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "temporalfix/temporalfix_s3_v1_op18_fp16.onnx:graph/914/000": {
+      "onnx_sha256": "36119b65274d3b5354dd3f1c9b47474a4e047b6d90d7dc0040ed2ff15aace26f",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "temporalfix/temporalfix_s3_v1_op18_fp16.onnx:graph/915/000": {
+      "onnx_sha256": "af05028508e5a4243ce42d3a81a2d50503e998112576dca25186c6b1b31d6edd",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "temporalfix/temporalfix_s3_v1_op18_fp16.onnx:graph/919/000": {
+      "onnx_sha256": "449d5ea0a5958f2e8418244a7a15558916b6ea3758d19f732b28c3d36d434a7a",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "temporalfix/temporalfix_s3_v1_op18_fp16.onnx:graph/920/000": {
+      "onnx_sha256": "5926d1ce31e709ce9d267687d6194ba22a56ce3bd7e6afa3a664102dfe668a5b",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "temporalfix/temporalfix_s3_v1_op18_fp16.onnx:graph/924/000": {
+      "onnx_sha256": "2b982e6150fb3dac1314c4ec9053f705a5cc11d582a59e2753194d0c1276cf47",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "temporalfix/temporalfix_s3_v1_op18_fp16.onnx:graph/1137/000": {
+      "onnx_sha256": "ebe2451e6580bca66440e451c2d626f231313d2c620c233fcc1a08f5de7eb206",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "temporalfix/temporalfix_s3_v1_op18_fp16.onnx:graph/1139/000": {
+      "onnx_sha256": "b3586e08a27095bf53eb31b65985ce9a713e3ebdb1c589b436d11de834060eef",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "temporalfix/temporalfix_s3_v1_op18_fp16.onnx:graph/1141/000": {
+      "onnx_sha256": "f8461370b140bd74ed941c16418c0773d418207880b6b0d988d7c4a5bda45266",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "temporalfix/temporalfix_s3_v1_op18_fp16.onnx:graph/1142/000": {
+      "onnx_sha256": "933b7f007d2f9c08153488bcded55f6cd6ad5b76e3a09cc4aecc2cb7ff543a25",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "temporalfix/temporalfix_s3_v1_op18_fp16.onnx:graph/1146/000": {
+      "onnx_sha256": "73f30e539354a45dec39c7215033cabe0f4c33a9d1839d610ebcf8bee3b4a5eb",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "temporalfix/temporalfix_s3_v1_op18_fp16.onnx:graph/1147/000": {
+      "onnx_sha256": "0b1cb0695611b4f9f791f4088651263ed5d7390d96ac7d705e4e1b337d1a19a0",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "temporalfix/temporalfix_s3_v1_op18_fp16.onnx:graph/1151/000": {
+      "onnx_sha256": "87976e6c6398485c0d706323de3a49f9e114f73114f2bf64c143da297a087c6c",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "temporalfix/temporalfix_s3_v1_op18_fp16.onnx:graph/1152/000": {
+      "onnx_sha256": "d994d5b5e734b59121d701e7ddf1b127468338b812c519bf8a0ab873e1791ebd",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "temporalfix/temporalfix_s3_v1_op18_fp16.onnx:graph/1156/000": {
+      "onnx_sha256": "e1e3ff8af5bcfd928f590364122ecbab908cf377697218fc3aaebd220521814e",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "temporalfix/temporalfix_s3_v1_op18_fp16.onnx:graph/1157/000": {
+      "onnx_sha256": "1ccc939857397ff4eb9317399afdd7b51666abb7d110da180e84649ba895a781",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "temporalfix/temporalfix_s3_v1_op18_fp16.onnx:graph/1161/000": {
+      "onnx_sha256": "b3471fce6a02861495b77bca9c46947c0cff89108103c01c9b4e8a1d495fd8a0",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "temporalfix/temporalfix_s3_v1_op18_fp16.onnx:graph/1421/000": {
+      "onnx_sha256": "68206bfbc173d6f598d2214f28b1bb74a4a2266423226e92c7f8638d6cabfc6b",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "temporalfix/temporalfix_s3_v1_op18_fp16.onnx:graph/1467/000": {
+      "onnx_sha256": "78ca76fe448983ce0b8ea6e9257fe087c6d28f6b655b36add4728d0b44e8ef54",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "temporalfix/temporalfix_s3_v1_op18_fp16.onnx:graph/1492/000": {
+      "onnx_sha256": "96d45076d916dbc179341f49b6f546e7f6f2dfd0307c7fcdfabfedfcf4e62f18",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "temporalfix/temporalfix_s3_v1_op18_fp16.onnx:graph/1511/000": {
+      "onnx_sha256": "a13ee893268c3228f53a63d2bc685145dd0649a5b5a87d09f9c7cb4b59b746a5",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "temporalfix/temporalfix_s3_v1_op18_fp16.onnx:graph/1645/000": {
+      "onnx_sha256": "5fb5faf9deffadb30e42fa7ac4d68f0a8d16b630e1d080cfc5ab6f96bf310d20",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "temporalfix/temporalfix_s3_v1_op18_fp16.onnx:graph/1647/000": {
+      "onnx_sha256": "d7e2c1da46c29515da0fde5156533bbff34d79c75df595fbc8d356ee18d70582",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    },
+    "temporalfix/temporalfix_s3_v1_op18_fp16.onnx:graph/1649/000": {
+      "onnx_sha256": "fe89f8da111f841c1d6608252ab50776ee158c7599ff9d6b80e4a161922e36af",
+      "kirari_import": {
+        "direct": true,
+        "cooperative": true
+      }
+    }
+  },
+  "slang_signatures": {},
+  "kirari_import_sha256": "bc57f72d9cfd73633cdc53df7769149460d5b85b438ff597647f529942bcfeab"
+}

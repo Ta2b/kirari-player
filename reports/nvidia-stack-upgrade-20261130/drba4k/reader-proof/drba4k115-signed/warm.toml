@@ -1,0 +1,75 @@
+driver = '2601615744'
+dropped = 0
+engine = 'tensorrt'
+gpu = 'NVIDIA GeForce RTX 4070 Ti'
+interval_mean_us = 30385
+interval_median_us = 21034
+interval_p95_us = 42413
+interval_p99_us = 42444
+lag_p95_us = 0
+level = 0
+missing = 0
+new_frames = 83
+period_us = 6061
+presents = 83
+render_median_us = 179
+rife_model = 'rife_v4.22_lite.onnx'
+span_variant = ''
+uninterpolated = 38
+work_height = 2160
+
+[[gpu_stage]]
+count = 48
+median_ms = 1.6122879981994629
+name = 'entrée de RIFE'
+p95_ms = 2.0892798900604248
+total_ms = 68.750207841396332
+
+[[gpu_stage]]
+count = 65
+median_ms = 1.0089600086212158
+name = 'ingestion'
+p95_ms = 1.7680959701538086
+total_ms = 71.969695866107941
+
+[[gpu_stage]]
+count = 64
+median_ms = 0.54732799530029297
+name = 'mesures de la paire'
+p95_ms = 0.71724802255630493
+total_ms = 34.605759978294373
+
+[[gpu_stage]]
+count = 24
+median_ms = 15.987200260162354
+name = 'moteur 7×2176×3840'
+p95_ms = 20.110336303710938
+total_ms = 378.88717031478882
+
+[[gpu_stage]]
+count = 24
+median_ms = 0.46643200516700745
+name = 'recadrage de RIFE'
+p95_ms = 1.516543984413147
+total_ms = 13.122560068964958
+
+[[gpu_stage]]
+count = 87
+median_ms = 0.47615998983383179
+name = 'écriture du ring'
+p95_ms = 0.82636797428131104
+total_ms = 41.728672206401825
+
+[[gpu_stage]]
+count = 24
+median_ms = 15.98975944519043
+name = 'rôle interpolation'
+p95_ms = 20.112384796142578
+total_ms = 378.93939256668091
+
+[[gpu_stage]]
+count = 64
+median_ms = 0.044032000005245209
+name = 'rôle mesure'
+p95_ms = 0.097280003130435944
+total_ms = 3.131392028182745

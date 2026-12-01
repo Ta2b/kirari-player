@@ -1,0 +1,6 @@
+ptxas info    : 0 bytes gmem
+ptxas info    : Compiling entry function '_ZN49_GLOBAL__N__045e2254_20_conf_filter_probe_cu_main5probeEPK6__halfPfii' for 'sm_89'
+ptxas info    : Function properties for _ZN49_GLOBAL__N__045e2254_20_conf_filter_probe_cu_main5probeEPK6__halfPfii
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 46 registers, used 1 barriers, 29376 bytes smem, 376 bytes cmem[0]
+ptxas info    : Compile time = 13.810 ms

@@ -1,0 +1,9 @@
+Filters: [.rife_mlir_quality_stress] [.rife_mlir_quality_stress]
+Randomness seeded to: 2180191608
+tests sans la couche de validation Vulkan (couche VK_LAYER_KHRONOS_validation absente) ; KIRARI_TEST_VULKAN_VALIDATION=require pour l'exiger
+[2026-12-01 00:24:49.601] [vk_compute] [info] appareil créé : NVIDIA GeForce RTX 4070 Ti (NVIDIA 620.70.06), Vulkan 1.3, UUID 734b8f770247bd1e82eb5a94bb031e31, PCI 0000:01:00.0, timeline, stockage 16 bits, fp16, int16, int8, contrôle des sous-groupes, sous-groupes pleins, atomiques float, sous-groupes de 32, push 256 o, groupe 1024 invocations, partagée 49152 o, tampon 4294967295 o, matrices coopératives activées, modèle mémoire Vulkan, matrices FP8
+[2026-12-01 00:24:53.656] [vk_compute] [info] RIFE 4.25 MLIR Vulkan : 1 rejeux complets
+[2026-12-01 00:24:53.656] [vk_compute] [info] RIFE rejeu Vulkan privé : 1 Both, 0 Second, 0 None, 0 à chaud, 0 refus de capture
+===============================================================================
+All tests passed (126 assertions in 1 test case)
+

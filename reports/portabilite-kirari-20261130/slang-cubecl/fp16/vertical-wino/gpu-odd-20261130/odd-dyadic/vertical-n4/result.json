@@ -1,0 +1,9 @@
+{
+  "shape": "odd",
+  "kind": "dyadic",
+  "arm": "vertical-n4",
+  "exitcode": 0,
+  "output_sha256": "8eb7377ecf3b5fe33b697b02b09a9eae06a34ca5014cfaf869db785dea6f70df",
+  "expected_sha256": "8eb7377ecf3b5fe33b697b02b09a9eae06a34ca5014cfaf869db785dea6f70df",
+  "complete": true
+}

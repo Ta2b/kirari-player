@@ -1,0 +1,86 @@
+{
+  "relink_receipt_sha256": "857a70bcf26eb78967df77004036268c86f6382dcf33fad0b1529019c2fbeea2",
+  "historical_report_sha256": "608a79135ed4da43788a9f0bb8abf274d05859822f6d64daa2cfeacd86b74683",
+  "recipe": [
+    "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/cert-exact-stage/stage/kirari",
+    "play",
+    "/home/ta2b/Downloads/[MTBB] Shingeki no Kyojin S1 (BD 1080p)/[MTBB] Shingeki no Kyojin - 01v2 (BD 1080p) [0FE64CCD].mkv",
+    "--debug",
+    "--mute",
+    "--no-resume",
+    "--present=wayland",
+    "--window=1280x720",
+    "--seconds=45",
+    "--start=220",
+    "--work-height=1080",
+    "--model=/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/cert-exact-stage/stage/models/onnx/2x_AnimeJaNai_HD_V3.1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx",
+    "--rife=7",
+    "--motion=rife",
+    "--rife-model=/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/cert-exact-stage/stage/models/rife/rife_v4.25.onnx",
+    "--data-dir=/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/combined-11.5/settings-warm",
+    "--stats=/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/combined-11.5/warm.tsv",
+    "--bench-out=/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/combined-11.5/warm.toml",
+    "--span-native",
+    "--no-scene-map",
+    "--sdr",
+    "--trt-cache-only"
+  ],
+  "plans": {
+    "aji-v3-0b6ea70b157afe7afe8321e6805ac48312f4a147a8a9d3a201aa83bd78d3ebd6.engine": "70f5b6da2ac66b6b7a543e992b73f220472050c3007408106d9047a4ab934dcc",
+    "aji-v3-1e35c68045666a472bea2235266c180be7080690ee7f262ffc7cd559f6a13ace.engine": "d872ce071306f36fb6c10e1ed8567f9f6712e84f0f9bae1a8397be79e403972d",
+    "aji-v3-4f80c5720b287b92f4fc55e7bbc1c6cb9005e0664d3eb7a5937704a864959b6f.engine": "ba2aec79de3fb6d41c05b60a7562bcb83927388f472e9bb25003852c0dbb2799",
+    "aji-v3-87a1f84e4d84800e2f5521e1207172f0593b1f12f9576e52004c22bd6e000ed2.engine": "7bba9887c722616eab1942e42cc22b95901065038c3effdf53d4f195c8248c81",
+    "aji-v3-8814ee9a83d2dae1378d8ff16c7e25815181660163c3e23ddddc24ba0d0793a9.engine": "581feabecbed7d6dc40bbc2a64583134d64ee9298ed13e85fee0793dc4669661",
+    "aji-v3-bcaf7814e639987eba482d9d9f24ba649d1db2d859a950118ef3741182e65688.engine": "c7e0a946af407d6da28dd5eaeb3a846ba0e9eeb8554af5855c4f4a889997d06b",
+    "aji-v3-c73f9a43b5f9cb3da6d1e3e5dfd0c1c930446d452a24afbf630023f30ebd0353.engine": "6598ae5df100747fb10fe70694b152513915069f0eb36d841ef38e29d83d82f7",
+    "aji-v3-d9b83bc11fc21e9ea2c64e71c12c08c40b18babc99d2784c2a6875b1e1524032.engine": "123d8500c6f7b6027b79002510b00afdebbe0bde9821c65a7b08796ef94ea966",
+    "aji-v3-da960b606640104a3455b72430f023e408bbf638de5c6ae928ccd0438b6b44f7.engine": "3e5e7e80ce75f33e95b8727d1676dd805222dba5d62d6e46b759dfe5b3929209",
+    "aji-v3-f1d761da9b82101eeccd402770fc5cecab6b13714f2654915ab25fe6cfe2629e.engine": "0c79b19c7d7b3b8ece3986be9a5db8db8f798a658c16001ae7de3b70dfe5a528",
+    "aji-v3-f39e0d4da93c0fb13c4c9a1bab3bd71e20f1075841c9364589e8ea3b2d53c332.engine": "a6da6b748e382f9c5a8d8ffd5b364ecf374bb7c6a220375c436138edb5d92d51"
+  },
+  "shader_seed_sha256": "c6949fbcf4d1e208b0f84d1ce4f28431da228c75239e5a5e33b03b4109bfc7a1",
+  "video": {
+    "video": "/home/ta2b/Downloads/[MTBB] Shingeki no Kyojin S1 (BD 1080p)/[MTBB] Shingeki no Kyojin - 01v2 (BD 1080p) [0FE64CCD].mkv",
+    "sha256": "ddc246d71ef9b54dddce34414fd92d06797f930137bef7064bbb949bc4f2ec38",
+    "module_sha256": "bf9eff907b8440cbc9fdc20e1b686a55f6cd0ec3add5735640282288adc41dd4",
+    "span_sha256": "b308e93c3dda3c4f9f968295b2b7b8d1c0583a711bca53a08d51134d9d1cbd5c",
+    "rife_sha256": "de0fb71ae50fe082eb3903fd5cf752063dea5e9fd61e8bbf3c4577e11b877c9c"
+  },
+  "stages": {
+    "A": {
+      "stage": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/tfix-libaji033-20261130/rc11-exact-private-confirmation/prepared/A/stage",
+      "module_sha256": "3ec1716c1854092b7aad83540683b6fa4622842148d6789b586a5d1fb1379505",
+      "app_sha256": "d4945a8f8da6c82cfa146fd9d7fac7a56208e58910d48d2c41f86dc308659443",
+      "vulkan_sha256": "47829cb4b2f991ae95f63b2d4daa238ca777bf4cbe7c855d2e9896c5da71336a",
+      "archive_sha256": "bda4963fda65783399aee3ad4194920439874358ee741420dc5fb3978d32b16a",
+      "abi": {
+        "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/tfix-libaji033-20261130/rc11-exact-private-confirmation/prepared/A/stage/kirari_backend_tensorrt.so": {
+          "abi": 66,
+          "layout": "b7be1118b57903de"
+        },
+        "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/tfix-libaji033-20261130/rc11-exact-private-confirmation/prepared/A/stage/kirari_backend_vulkan.so": {
+          "abi": 66,
+          "layout": "b7be1118b57903de"
+        }
+      }
+    },
+    "B": {
+      "stage": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/tfix-libaji033-20261130/rc11-exact-private-confirmation/prepared/B/stage",
+      "module_sha256": "f8934f43bb11c7fa627cf609d6a56ce683ccc3f15d3e1f8b8a4ef01398c871fb",
+      "app_sha256": "d4945a8f8da6c82cfa146fd9d7fac7a56208e58910d48d2c41f86dc308659443",
+      "vulkan_sha256": "47829cb4b2f991ae95f63b2d4daa238ca777bf4cbe7c855d2e9896c5da71336a",
+      "archive_sha256": "b4c1152d2602097f693ac91a9eebf2a689401fa9672368c0ec26ecc6576d9b2e",
+      "abi": {
+        "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/tfix-libaji033-20261130/rc11-exact-private-confirmation/prepared/B/stage/kirari_backend_tensorrt.so": {
+          "abi": 66,
+          "layout": "b7be1118b57903de"
+        },
+        "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/tfix-libaji033-20261130/rc11-exact-private-confirmation/prepared/B/stage/kirari_backend_vulkan.so": {
+          "abi": 66,
+          "layout": "b7be1118b57903de"
+        }
+      }
+    }
+  },
+  "gpu": false
+}

@@ -1,0 +1,70 @@
+[0/2] Re-checking globbed directories...
+[1/70] Building CXX object src/prepare/CMakeFiles/kirari_prepare.dir/process_posix.cpp.o
+[2/70] cd /tmp/kirari-rife-verdict-v3.9Xrwaa/build/src/gpu/cuda/backend && /home/ta2b/.local/share/uv/tools/cmake/lib/python3.13/site-packages/cmake/data/bin/cmake -Dsource=/tmp/kirari-rife-verdict-v3.9Xrwaa/build/trtexec-paquet/trtexec -Ddestination=/tmp/kirari-rife-verdict-v3.9Xrwaa/build/src/gpu/cuda/backend/trtexec -Dforce_copy=ON -P /tmp/kirari-rife-verdict-v3.9Xrwaa/src/cmake/StageLocalAsset.cmake && /home/ta2b/.local/share/uv/tools/cmake/lib/python3.13/site-packages/cmake/data/bin/cmake -Dsource=/home/ta2b/ajp-sdk/tensorrt/lib/libnvinfer.so -Ddestination=/tmp/kirari-rife-verdict-v3.9Xrwaa/build/src/gpu/cuda/backend/libnvinfer.so -Dforce_copy=OFF -P /tmp/kirari-rife-verdict-v3.9Xrwaa/src/cmake/StageLocalAsset.cmake && /home/ta2b/.local/share/uv/tools/cmake/lib/python3.13/site-packages/cmake/data/bin/cmake -Dsource=/home/ta2b/ajp-sdk/tensorrt/lib/libnvinfer.so.11 -Ddestination=/tmp/kirari-rife-verdict-v3.9Xrwaa/build/src/gpu/cuda/backend/libnvinfer.so.11 -Dforce_copy=OFF -P /tmp/kirari-rife-verdict-v3.9Xrwaa/src/cmake/StageLocalAsset.cmake && /home/ta2b/.local/share/uv/tools/cmake/lib/python3.13/site-packages/cmake/data/bin/cmake -Dsource=/home/ta2b/ajp-sdk/tensorrt/lib/libnvinfer_builder_resource_ptx.so.11.3.0 -Ddestination=/tmp/kirari-rife-verdict-v3.9Xrwaa/build/src/gpu/cuda/backend/libnvinfer_builder_resource_ptx.so.11.3.0 -Dforce_copy=OFF -P /tmp/kirari-rife-verdict-v3.9Xrwaa/src/cmake/StageLocalAsset.cmake && /home/ta2b/.local/share/uv/tools/cmake/lib/python3.13/site-packages/cmake/data/bin/cmake -Dsource=/home/ta2b/ajp-sdk/tensorrt/lib/libnvinfer_builder_resource_sm89.so.11.3.0 -Ddestination=/tmp/kirari-rife-verdict-v3.9Xrwaa/build/src/gpu/cuda/backend/libnvinfer_builder_resource_sm89.so.11.3.0 -Dforce_copy=OFF -P /tmp/kirari-rife-verdict-v3.9Xrwaa/src/cmake/StageLocalAsset.cmake && /home/ta2b/.local/share/uv/tools/cmake/lib/python3.13/site-packages/cmake/data/bin/cmake -Dsource=/home/ta2b/ajp-sdk/tensorrt/lib/libnvinfer_plugin.so -Ddestination=/tmp/kirari-rife-verdict-v3.9Xrwaa/build/src/gpu/cuda/backend/libnvinfer_plugin.so -Dforce_copy=OFF -P /tmp/kirari-rife-verdict-v3.9Xrwaa/src/cmake/StageLocalAsset.cmake && /home/ta2b/.local/share/uv/tools/cmake/lib/python3.13/site-packages/cmake/data/bin/cmake -Dsource=/home/ta2b/ajp-sdk/tensorrt/lib/libnvinfer_plugin.so.11 -Ddestination=/tmp/kirari-rife-verdict-v3.9Xrwaa/build/src/gpu/cuda/backend/libnvinfer_plugin.so.11 -Dforce_copy=OFF -P /tmp/kirari-rife-verdict-v3.9Xrwaa/src/cmake/StageLocalAsset.cmake && /home/ta2b/.local/share/uv/tools/cmake/lib/python3.13/site-packages/cmake/data/bin/cmake -Dsource=/home/ta2b/ajp-sdk/tensorrt/lib/libnvonnxparser.so -Ddestination=/tmp/kirari-rife-verdict-v3.9Xrwaa/build/src/gpu/cuda/backend/libnvonnxparser.so -Dforce_copy=OFF -P /tmp/kirari-rife-verdict-v3.9Xrwaa/src/cmake/StageLocalAsset.cmake && /home/ta2b/.local/share/uv/tools/cmake/lib/python3.13/site-packages/cmake/data/bin/cmake -Dsource=/home/ta2b/ajp-sdk/tensorrt/lib/libnvonnxparser.so.11 -Ddestination=/tmp/kirari-rife-verdict-v3.9Xrwaa/build/src/gpu/cuda/backend/libnvonnxparser.so.11 -Dforce_copy=OFF -P /tmp/kirari-rife-verdict-v3.9Xrwaa/src/cmake/StageLocalAsset.cmake
+[3/70] Building CXX object src/prepare/CMakeFiles/kirari_prepare.dir/process_text.cpp.o
+[4/70] Building CXX object src/prepare/CMakeFiles/kirari_prepare.dir/trtexec_command.cpp.o
+[5/70] Building CXX object src/gpu/cuda/backend/CMakeFiles/kirari_backend_tensorrt.dir/entry.cpp.o
+[6/70] Building CXX object src/prepare/CMakeFiles/kirari_prepare.dir/builder.cpp.o
+[7/70] Linking CXX static library src/prepare/libkirari_prepare.a
+[8/70] Building CXX object src/gpu/cuda/backend/CMakeFiles/kirari_backend_tensorrt.dir/ingest_chroma.cpp.o
+[9/70] Building CXX object src/gpu/cuda/backend/CMakeFiles/kirari_backend_tensorrt.dir/tensorrt_export.cpp.o
+[10/70] Building CXX object src/gpu/cuda/backend/CMakeFiles/kirari_backend_tensorrt.dir/tensorrt_kernels.cpp.o
+[11/70] Building CXX object src/gpu/cuda/backend/CMakeFiles/kirari_backend_tensorrt.dir/tensorrt_backend.cpp.o
+[12/70] Building CXX object src/gpu/cuda/backend/CMakeFiles/kirari_backend_tensorrt.dir/tensorrt_gmfss.cpp.o
+[13/70] Building CXX object src/gpu/cuda/backend/CMakeFiles/kirari_backend_tensorrt.dir/tensorrt_gmfss_pair.cpp.o
+[14/70] Building CXX object src/gpu/cuda/backend/CMakeFiles/kirari_backend_tensorrt.dir/tensorrt_gmfss_fused.cpp.o
+[15/70] Building CXX object src/gpu/cuda/backend/CMakeFiles/kirari_backend_tensorrt.dir/tensorrt_lanes.cpp.o
+[16/70] Building CXX object src/gpu/cuda/backend/CMakeFiles/kirari_backend_tensorrt.dir/tensorrt_drba_fused.cpp.o
+[17/70] Building CXX object src/gpu/cuda/backend/CMakeFiles/kirari_backend_tensorrt.dir/tensorrt_rife.cpp.o
+[18/70] Building CXX object src/gpu/cuda/backend/CMakeFiles/kirari_backend_tensorrt.dir/tensorrt_span_derive.cpp.o
+[19/70] Building CXX object src/gpu/cuda/backend/CMakeFiles/kirari_backend_tensorrt.dir/tensorrt_rife_fused.cpp.o
+[20/70] Building CXX object src/gpu/cuda/backend/CMakeFiles/kirari_backend_tensorrt.dir/tensorrt_span_fp8.cpp.o
+[21/70] Building CXX object src/gpu/cuda/backend/CMakeFiles/kirari_backend_tensorrt.dir/tensorrt_stats.cpp.o
+[22/70] Linking CXX shared module src/gpu/vulkan/backend/kirari_backend_vulkan.so
+[23/70] Building CXX object src/gpu/cuda/backend/CMakeFiles/kirari_backend_tensorrt.dir/tensorrt_textures.cpp.o
+[24/70] Building CXX object src/gpu/cuda/backend/CMakeFiles/kirari_backend_tensorrt.dir/tensorrt_tfix_fused.cpp.o
+[25/70] Building CXX object src/gpu/cuda/backend/CMakeFiles/kirari_backend_tensorrt.dir/tensorrt_warp.cpp.o
+[26/70] Linking CXX shared module src/gpu/cuda/backend/kirari_backend_tensorrt.so
+[27/70] Building CXX object src/app/CMakeFiles/kirari_app.dir/play/bench_steps.cpp.o
+[28/70] Building CXX object src/app/CMakeFiles/kirari_app.dir/play/auto_bench_run.cpp.o
+[29/70] Building CXX object src/app/CMakeFiles/kirari_app.dir/play/settings_bench_results.cpp.o
+[30/70] Building CXX object src/app/CMakeFiles/kirari_app.dir/play/machine_calibration.cpp.o
+[31/70] Building CXX object src/app/CMakeFiles/kirari_app.dir/play/default_player.cpp.o
+[32/70] Building CXX object src/app/CMakeFiles/kirari_app.dir/play/data_dirs.cpp.o
+[33/70] Building CXX object src/app/CMakeFiles/kirari_app.dir/play/engine_install.cpp.o
+[34/70] Building CXX object src/app/CMakeFiles/kirari_app.dir/play/engine_cuda_arch.cpp.o
+[35/70] Building CXX object src/app/CMakeFiles/kirari_app.dir/play/engine_vendor.cpp.o
+[36/70] Building CXX object src/app/CMakeFiles/kirari_app.dir/play/engine_tools.cpp.o
+[37/70] Building CXX object src/app/CMakeFiles/kirari_app.dir/play/updater.cpp.o
+[38/70] Building CXX object src/app/CMakeFiles/kirari_app.dir/play/engine_screen.cpp.o
+[39/70] Building CXX object src/app/CMakeFiles/kirari_app.dir/play/host_choices.cpp.o
+[40/70] Building CXX object src/app/CMakeFiles/kirari_app.dir/play/first_run.cpp.o
+[41/70] cd /tmp/kirari-rife-verdict-v3.9Xrwaa/build/src/app && /home/ta2b/.local/share/uv/tools/cmake/lib/python3.13/site-packages/cmake/data/bin/cmake -Dsource=/tmp/kirari-rife-verdict-v3.9Xrwaa/build/src/gpu/cuda/backend/kirari_backend_tensorrt.so -Ddestination=/tmp/kirari-rife-verdict-v3.9Xrwaa/build/src/app/kirari_backend_tensorrt.so -P /tmp/kirari-rife-verdict-v3.9Xrwaa/src/cmake/StageLocalAsset.cmake && /home/ta2b/.local/share/uv/tools/cmake/lib/python3.13/site-packages/cmake/data/bin/cmake -Dsource=/tmp/kirari-rife-verdict-v3.9Xrwaa/build/src/gpu/vulkan/backend/kirari_backend_vulkan.so -Ddestination=/tmp/kirari-rife-verdict-v3.9Xrwaa/build/src/app/kirari_backend_vulkan.so -P /tmp/kirari-rife-verdict-v3.9Xrwaa/src/cmake/StageLocalAsset.cmake && /home/ta2b/.local/share/uv/tools/cmake/lib/python3.13/site-packages/cmake/data/bin/cmake -Dsource=/tmp/kirari-rife-verdict-v3.9Xrwaa/build/trtexec-paquet/trtexec -Ddestination=/tmp/kirari-rife-verdict-v3.9Xrwaa/build/src/app/trtexec -Dforce_copy=ON -P /tmp/kirari-rife-verdict-v3.9Xrwaa/src/cmake/StageLocalAsset.cmake && /home/ta2b/.local/share/uv/tools/cmake/lib/python3.13/site-packages/cmake/data/bin/cmake -Dsource=/home/ta2b/ajp-sdk/tensorrt/lib/libnvinfer.so -Ddestination=/tmp/kirari-rife-verdict-v3.9Xrwaa/build/src/app/libnvinfer.so -Dforce_copy=OFF -P /tmp/kirari-rife-verdict-v3.9Xrwaa/src/cmake/StageLocalAsset.cmake && /home/ta2b/.local/share/uv/tools/cmake/lib/python3.13/site-packages/cmake/data/bin/cmake -Dsource=/home/ta2b/ajp-sdk/tensorrt/lib/libnvinfer.so.11 -Ddestination=/tmp/kirari-rife-verdict-v3.9Xrwaa/build/src/app/libnvinfer.so.11 -Dforce_copy=OFF -P /tmp/kirari-rife-verdict-v3.9Xrwaa/src/cmake/StageLocalAsset.cmake && /home/ta2b/.local/share/uv/tools/cmake/lib/python3.13/site-packages/cmake/data/bin/cmake -Dsource=/home/ta2b/ajp-sdk/tensorrt/lib/libnvinfer_builder_resource_ptx.so.11.3.0 -Ddestination=/tmp/kirari-rife-verdict-v3.9Xrwaa/build/src/app/libnvinfer_builder_resource_ptx.so.11.3.0 -Dforce_copy=OFF -P /tmp/kirari-rife-verdict-v3.9Xrwaa/src/cmake/StageLocalAsset.cmake && /home/ta2b/.local/share/uv/tools/cmake/lib/python3.13/site-packages/cmake/data/bin/cmake -Dsource=/home/ta2b/ajp-sdk/tensorrt/lib/libnvinfer_builder_resource_sm89.so.11.3.0 -Ddestination=/tmp/kirari-rife-verdict-v3.9Xrwaa/build/src/app/libnvinfer_builder_resource_sm89.so.11.3.0 -Dforce_copy=OFF -P /tmp/kirari-rife-verdict-v3.9Xrwaa/src/cmake/StageLocalAsset.cmake && /home/ta2b/.local/share/uv/tools/cmake/lib/python3.13/site-packages/cmake/data/bin/cmake -Dsource=/home/ta2b/ajp-sdk/tensorrt/lib/libnvinfer_plugin.so -Ddestination=/tmp/kirari-rife-verdict-v3.9Xrwaa/build/src/app/libnvinfer_plugin.so -Dforce_copy=OFF -P /tmp/kirari-rife-verdict-v3.9Xrwaa/src/cmake/StageLocalAsset.cmake && /home/ta2b/.local/share/uv/tools/cmake/lib/python3.13/site-packages/cmake/data/bin/cmake -Dsource=/home/ta2b/ajp-sdk/tensorrt/lib/libnvinfer_plugin.so.11 -Ddestination=/tmp/kirari-rife-verdict-v3.9Xrwaa/build/src/app/libnvinfer_plugin.so.11 -Dforce_copy=OFF -P /tmp/kirari-rife-verdict-v3.9Xrwaa/src/cmake/StageLocalAsset.cmake && /home/ta2b/.local/share/uv/tools/cmake/lib/python3.13/site-packages/cmake/data/bin/cmake -Dsource=/home/ta2b/ajp-sdk/tensorrt/lib/libnvonnxparser.so -Ddestination=/tmp/kirari-rife-verdict-v3.9Xrwaa/build/src/app/libnvonnxparser.so -Dforce_copy=OFF -P /tmp/kirari-rife-verdict-v3.9Xrwaa/src/cmake/StageLocalAsset.cmake && /home/ta2b/.local/share/uv/tools/cmake/lib/python3.13/site-packages/cmake/data/bin/cmake -Dsource=/home/ta2b/ajp-sdk/tensorrt/lib/libnvonnxparser.so.11 -Ddestination=/tmp/kirari-rife-verdict-v3.9Xrwaa/build/src/app/libnvonnxparser.so.11 -Dforce_copy=OFF -P /tmp/kirari-rife-verdict-v3.9Xrwaa/src/cmake/StageLocalAsset.cmake
+[42/70] Building CXX object src/app/CMakeFiles/kirari_app.dir/play/settings_panel.cpp.o
+[43/70] Linking CXX executable tests/unit/prepare/kirari_prepare_helper
+[44/70] Building CXX object src/app/CMakeFiles/kirari_app.dir/play/settings_system.cpp.o
+[45/70] Building CXX object src/app/CMakeFiles/kirari.dir/main.cpp.o
+[46/70] Building CXX object src/app/CMakeFiles/kirari_app.dir/play/player.cpp.o
+[47/70] Linking CXX static library src/app/libkirari_app.a
+[48/70] Linking CXX executable src/app/kirari
+[49/70] Building CXX object tests/unit/backend_tensorrt/CMakeFiles/kirari_backend_tensorrt_tests.dir/backend_parts_test.cpp.o
+[50/70] Building CXX object tests/unit/prepare/CMakeFiles/kirari_prepare_tests.dir/prebuilt_test.cpp.o
+[51/70] Building CXX object tests/unit/app/CMakeFiles/kirari_app_tests.dir/e2e_play_test.cpp.o
+[52/70] Building CXX object tests/unit/prepare/CMakeFiles/kirari_prepare_tests.dir/builder_test.cpp.o
+[53/70] Building CXX object tests/unit/app/CMakeFiles/kirari_app_tests.dir/machine_calibration_test.cpp.o
+[54/70] Building CXX object tests/unit/app/CMakeFiles/kirari_app_tests.dir/machine_calibration_finer_test.cpp.o
+[55/70] Building CXX object tests/unit/app/CMakeFiles/kirari_app_tests.dir/engine_install_test.cpp.o
+[56/70] Building CXX object tests/unit/app/CMakeFiles/kirari_app_tests.dir/updater_test.cpp.o
+[57/70] Building CXX object tests/unit/app/CMakeFiles/kirari_app_tests.dir/e2e_chain_test.cpp.o
+[58/70] Building CXX object tests/unit/app/CMakeFiles/kirari_app_tests.dir/auto_bench_test.cpp.o
+[59/70] Building CXX object tests/unit/prepare/CMakeFiles/kirari_prepare_tests.dir/cache_test.cpp.o
+[60/70] Linking CXX executable src/gpu/vulkan/backend/kirari_onnx_info
+[61/70] Linking CXX executable tests/unit/backend_tensorrt/kirari_backend_tensorrt_tests
+[62/70] Linking CXX executable tests/unit/gpu_ir/kirari_gpu_ir_tests
+[63/70] Linking CXX executable tests/unit/vk_backend/kirari_vk_backend_tests
+[64/70] Linking CXX executable tests/fuzz/kirari_fuzz_replay
+[65/70] Building CXX object tests/unit/app/CMakeFiles/kirari_app_tests.dir/bench_steps_test.cpp.o
+[66/70] Linking CXX executable tests/unit/app/kirari_app_tests
+[67/70] Building CXX object tests/unit/prepare/CMakeFiles/kirari_prepare_tests.dir/process_test.cpp.o
+[68/70] Building CXX object tests/unit/prepare/CMakeFiles/kirari_prepare_tests.dir/engine_cache_test.cpp.o
+[69/70] Linking CXX executable tests/unit/prepare/kirari_prepare_tests

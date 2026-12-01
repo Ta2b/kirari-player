@@ -1,0 +1,94 @@
+{
+  "status": "completed",
+  "stock_source_sha256": "d69a40b565a3bf7041523f045ddc6b53cac724228a68b51211b4a4e2104cef6a",
+  "stock_plan_sha256": "2a9fe9d6bbfe46e8d07fa8baf58236033f2c7793ba095331ad24d6f2b77fea9d",
+  "cases": {
+    "real-ab": {
+      "bindings_bit_identical": true,
+      "callbacks": {
+        "/flownet/Add_28_output_0": {
+          "callbacks": [
+            {
+              "file": "0000__flownet_Add_28_output_0.raw",
+              "bytes": 69120,
+              "sha256": "e1823e5fc4647cc1c3c37621c4e46fbffc2697e2003e8e418b66e71ad8e20802"
+            },
+            {
+              "file": "0004__flownet_Add_28_output_0.raw",
+              "bytes": 69120,
+              "sha256": "e1823e5fc4647cc1c3c37621c4e46fbffc2697e2003e8e418b66e71ad8e20802"
+            },
+            {
+              "file": "0008__flownet_Add_28_output_0.raw",
+              "bytes": 69120,
+              "sha256": "e1823e5fc4647cc1c3c37621c4e46fbffc2697e2003e8e418b66e71ad8e20802"
+            }
+          ],
+          "shared_sha256": "e1823e5fc4647cc1c3c37621c4e46fbffc2697e2003e8e418b66e71ad8e20802"
+        },
+        "/flownet/feature_flow_attn_1/Softmax_output_0": {
+          "callbacks": [
+            {
+              "file": "0001__flownet_feature_flow_attn_1_Softmax_output_0.raw",
+              "bytes": 311040,
+              "sha256": "bcee7c1fd305fd3915c10f2d2f4eb94604721924044bf4646ef36b2d48cdfbb9"
+            },
+            {
+              "file": "0005__flownet_feature_flow_attn_1_Softmax_output_0.raw",
+              "bytes": 311040,
+              "sha256": "bcee7c1fd305fd3915c10f2d2f4eb94604721924044bf4646ef36b2d48cdfbb9"
+            },
+            {
+              "file": "0009__flownet_feature_flow_attn_1_Softmax_output_0.raw",
+              "bytes": 311040,
+              "sha256": "bcee7c1fd305fd3915c10f2d2f4eb94604721924044bf4646ef36b2d48cdfbb9"
+            }
+          ],
+          "shared_sha256": "bcee7c1fd305fd3915c10f2d2f4eb94604721924044bf4646ef36b2d48cdfbb9"
+        },
+        "/flownet/feature_flow_attn_1/Transpose_6_output_0": {
+          "callbacks": [
+            {
+              "file": "0002__flownet_feature_flow_attn_1_Transpose_6_output_0.raw",
+              "bytes": 69120,
+              "sha256": "22387ccff4a680ccab34f4a93d535efbef263034d12b7ccd62a8ba0aa069a12c"
+            },
+            {
+              "file": "0006__flownet_feature_flow_attn_1_Transpose_6_output_0.raw",
+              "bytes": 69120,
+              "sha256": "22387ccff4a680ccab34f4a93d535efbef263034d12b7ccd62a8ba0aa069a12c"
+            },
+            {
+              "file": "0010__flownet_feature_flow_attn_1_Transpose_6_output_0.raw",
+              "bytes": 69120,
+              "sha256": "22387ccff4a680ccab34f4a93d535efbef263034d12b7ccd62a8ba0aa069a12c"
+            }
+          ],
+          "shared_sha256": "22387ccff4a680ccab34f4a93d535efbef263034d12b7ccd62a8ba0aa069a12c"
+        },
+        "/flownet/upsampler/upsampler.2/Conv_output_0": {
+          "callbacks": [
+            {
+              "file": "0003__flownet_upsampler_upsampler.2_Conv_output_0.raw",
+              "bytes": 4976640,
+              "sha256": "116149f1884be0430ef0a56f4c31428ea59bd9edfb8312485a71a837890aff63"
+            },
+            {
+              "file": "0007__flownet_upsampler_upsampler.2_Conv_output_0.raw",
+              "bytes": 4976640,
+              "sha256": "116149f1884be0430ef0a56f4c31428ea59bd9edfb8312485a71a837890aff63"
+            },
+            {
+              "file": "0011__flownet_upsampler_upsampler.2_Conv_output_0.raw",
+              "bytes": 4976640,
+              "sha256": "116149f1884be0430ef0a56f4c31428ea59bd9edfb8312485a71a837890aff63"
+            }
+          ],
+          "shared_sha256": "116149f1884be0430ef0a56f4c31428ea59bd9edfb8312485a71a837890aff63"
+        }
+      }
+    }
+  },
+  "gpu_attempted": true,
+  "plan_sha256": "68fca6d08c874ae63e9093cb0ea25219ae219e002a10747dd606362cca96f1b8"
+}

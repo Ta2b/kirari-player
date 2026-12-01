@@ -1,0 +1,180 @@
+{
+  "completed": true,
+  "rows": [
+    {
+      "variant": "base",
+      "phase": "a1",
+      "completed": true,
+      "cache_unchanged": true,
+      "source_pairs": 16,
+      "interpolated": 5,
+      "cuts": 0,
+      "held": 11,
+      "cadence_coverage_green": false,
+      "fresh": 190,
+      "confirmed_fresh": 189,
+      "confirmed_fresh_hz": 23.510373952506544,
+      "visible_p50_ms": 42.425,
+      "visible_p95_ms": 48.50415,
+      "visible_p99_ms": 66.67456,
+      "dropped": 0,
+      "missing": 182,
+      "gpu_timings": {
+        "span": {
+          "samples": 185,
+          "p50_ms": 41.88,
+          "p95_ms": 44.92
+        },
+        "rife": {
+          "samples": 5,
+          "p50_ms": 28.13,
+          "p95_ms": 31.65
+        },
+        "warp": {
+          "samples": 5,
+          "p50_ms": 0.46,
+          "p95_ms": 0.46
+        }
+      },
+      "eof_last_pts_us": 7966000
+    },
+    {
+      "variant": "candidate",
+      "phase": "b1",
+      "completed": true,
+      "cache_unchanged": true,
+      "source_pairs": 83,
+      "interpolated": 72,
+      "cuts": 0,
+      "held": 11,
+      "cadence_coverage_green": false,
+      "fresh": 262,
+      "confirmed_fresh": 261,
+      "confirmed_fresh_hz": 32.71188716009361,
+      "visible_p50_ms": 30.3,
+      "visible_p95_ms": 60.608,
+      "visible_p99_ms": 60.614,
+      "dropped": 1,
+      "missing": 110,
+      "gpu_timings": {
+        "span": {
+          "samples": 191,
+          "p50_ms": 29.32,
+          "p95_ms": 31.75
+        },
+        "rife": {
+          "samples": 72,
+          "p50_ms": 27.53,
+          "p95_ms": 30.2
+        },
+        "warp": {
+          "samples": 72,
+          "p50_ms": 0.46,
+          "p95_ms": 0.67
+        }
+      },
+      "eof_last_pts_us": 7966000
+    },
+    {
+      "variant": "candidate",
+      "phase": "b2",
+      "completed": true,
+      "cache_unchanged": true,
+      "source_pairs": 86,
+      "interpolated": 74,
+      "cuts": 1,
+      "held": 11,
+      "cadence_coverage_green": true,
+      "fresh": 264,
+      "confirmed_fresh": 234,
+      "confirmed_fresh_hz": 29.292549722845962,
+      "visible_p50_ms": 30.307,
+      "visible_p95_ms": 60.605,
+      "visible_p99_ms": 60.61336,
+      "dropped": 2,
+      "missing": 107,
+      "gpu_timings": {
+        "span": {
+          "samples": 192,
+          "p50_ms": 29.05,
+          "p95_ms": 31.24
+        },
+        "rife": {
+          "samples": 74,
+          "p50_ms": 27.41,
+          "p95_ms": 30.07
+        },
+        "warp": {
+          "samples": 74,
+          "p50_ms": 0.46,
+          "p95_ms": 0.61
+        }
+      },
+      "eof_last_pts_us": 7966000
+    },
+    {
+      "variant": "base",
+      "phase": "a2",
+      "completed": true,
+      "cache_unchanged": true,
+      "source_pairs": 13,
+      "interpolated": 3,
+      "cuts": 0,
+      "held": 10,
+      "cadence_coverage_green": false,
+      "fresh": 192,
+      "confirmed_fresh": 188,
+      "confirmed_fresh_hz": 23.41126697895878,
+      "visible_p50_ms": 42.424,
+      "visible_p95_ms": 48.489,
+      "visible_p99_ms": 79.63783999999993,
+      "dropped": 0,
+      "missing": 181,
+      "gpu_timings": {
+        "span": {
+          "samples": 189,
+          "p50_ms": 40.5,
+          "p95_ms": 43.18
+        },
+        "rife": {
+          "samples": 3,
+          "p50_ms": 27.79,
+          "p95_ms": 29.23
+        },
+        "warp": {
+          "samples": 3,
+          "p50_ms": 0.43,
+          "p95_ms": 0.49
+        }
+      },
+      "eof_last_pts_us": 7966000
+    }
+  ],
+  "scope": "true reader ABBA same 8.008s source/recipe, first identity/rebuild error stops; red cadence/coverage deliberately measured as outcome, not treated as mechanical failure",
+  "median_two_runs": {
+    "base": {
+      "fresh": 191.0,
+      "confirmed_fresh": 188.5,
+      "confirmed_fresh_hz": 23.46082046573266,
+      "missing": 181.5,
+      "dropped": 0.0,
+      "visible_p95_ms": 48.496575,
+      "visible_p99_ms": 73.15619999999996,
+      "interpolated": 4.0,
+      "cuts": 0.0,
+      "span_p50_ms": 41.19
+    },
+    "candidate": {
+      "fresh": 263.0,
+      "confirmed_fresh": 247.5,
+      "confirmed_fresh_hz": 31.002218441469786,
+      "missing": 108.5,
+      "dropped": 1.5,
+      "visible_p95_ms": 60.6065,
+      "visible_p99_ms": 60.61368,
+      "interpolated": 73.0,
+      "cuts": 0.5,
+      "span_p50_ms": 29.185000000000002
+    }
+  }
+}

@@ -1,0 +1,64 @@
+{
+  "scope": "0003 optional source follow-up: legacy test engine exactly restored; dual separated, opt-ins and key namespaces exclusive, pre-dispatch view-size guards; no GPU and no math changes",
+  "v2_sha256": "56589a52c5b0cf143cbf1e68815e8528bae692fa1b1a7448de2d0412b70f0490",
+  "patch_sha256": "684a29a29a31ce7a900c7c614e4dc436acbf3c98c4b11576f4ec100aa66cb56e",
+  "changes": {
+    "src/gpu/vulkan/backend/rife_fused_engine.cpp": {
+      "before_sha256": "85c8a79f9f4ae77c1dd2bc67c2f5cb367a41d54771cb57dffc8abf43a278ff99",
+      "after_sha256": "0cec0b5f4f34b5ad1b10d0e24b8711222fbe0c212edc3f1a1e56ebfc3b02ac90"
+    },
+    "src/gpu/vulkan/backend/rife_fused_engine.h": {
+      "before_sha256": "1d144ee0cd88b30f1930caaedad2cdf971d97b0501c8880af89eeffc9fb202b1",
+      "after_sha256": "8a096ac7559118d471e89e466e051a56ad5a14c90e452a499a539ed02aa231b9"
+    },
+    "src/gpu/vulkan/backend/vulkan_rife_fused.cpp": {
+      "before_sha256": "583cef82d658df3b8f0d7b7951cecf4f9a230f3591d862d0aa7a651169b17a78",
+      "after_sha256": "cacb45c6c193137b5915cfe68186c4f6659fd1e3cae3372c845bfd09d725a111"
+    },
+    "src/gpu/vulkan/backend/rife_dual_engine.h": {
+      "before_sha256": null,
+      "after_sha256": "95d415f5b0e76d67e5e5f56fc925468c1c661fdf6f206bde384c6c991175d9b2"
+    },
+    "src/gpu/vulkan/backend/rife_dual_engine.cpp": {
+      "before_sha256": null,
+      "after_sha256": "f940f322e2967e53ac8dca269c1bb411312ff4f02eeed6ba1a9f19610d5112b7"
+    },
+    "src/gpu/vulkan/backend/vulkan_rife_dual.cpp": {
+      "before_sha256": null,
+      "after_sha256": "5435e2c7374cc48425f00e9cfb30bf6e4b8c6b29b3c3f8eef8ddb74acb2fe43c"
+    },
+    "src/gpu/vulkan/backend/vulkan_backend.h": {
+      "before_sha256": "ecc83fb8b295fc095908315da3675ac6ba3ad42dc96ce5d248210899c407b7ee",
+      "after_sha256": "25ffde91424218f47736abab0af5c1be27b5bf5f8ad87bb32d5e543d527f8c6e"
+    },
+    "src/gpu/vulkan/backend/vulkan_backend.cpp": {
+      "before_sha256": "e38261d3afbe580eb87c36f08eb50a641e5dbf3605a1ec1a1ebb63d5b80a5baa",
+      "after_sha256": "a23587930d4e3ac1a33aa40c686235ce5ef9dd723b6667c76c0ff1095ed925f9"
+    },
+    "src/gpu/vulkan/backend/entry.cpp": {
+      "before_sha256": "200f40477dec7c5d28272809274bdc7e4ad7b5cc57de03e97a901456958cfdf5",
+      "after_sha256": "00531da8f22d350b779d121bd69942f92b10be5097fef6b73a45027ec8bcdb28"
+    },
+    "src/gpu/vulkan/backend/CMakeLists.txt": {
+      "before_sha256": "a48d95527ccff64b336479a0e0df504429074ec007132fab633036b96905ceed",
+      "after_sha256": "e91b1fd0d6314dd63275d546eb3b3994ffdff631e06add83c36cf177aefd68bd"
+    },
+    "tests/unit/vk_backend/CMakeLists.txt": {
+      "before_sha256": "ae8fcf5600e4d4aa3117fd4abbcbfc40500a4321bb4615c0ade5a742721ecdf1",
+      "after_sha256": "88cb4eebdd70f1d6d7f614bc69508e7745ec470456fa134b19901ad039770ef7"
+    },
+    "tests/unit/vk_backend/rife_dual_test.cpp": {
+      "before_sha256": null,
+      "after_sha256": "88310e9bd5dbb398035cf59878ba4be06bfc3f89e3f1b38138b755107aa98b3a"
+    }
+  },
+  "legacy_test_sources_unchanged": {
+    "rife_fused_test.cpp": "86e97b90ad2015af2c85f2b700b958caf7358f9dc5392d9cdd7a043716f7d87d",
+    "rife_fused_chain_test.cpp": "877cb587e1162a01d34d1ae48bded89932559295460be085fcefe6ef6c59e16c",
+    "backend_rig.cpp": "4b70bdc2ae260a3a4ba4ec4f85ba414f44c033324539935623f33d2b18ab9e2b"
+  },
+  "gpu": false,
+  "requires_rebuild_all_backend_options_callers": true,
+  "scratch_bytes": 400870,
+  "next": "compile CPU, hardware legacy and dual fixtures remain future"
+}

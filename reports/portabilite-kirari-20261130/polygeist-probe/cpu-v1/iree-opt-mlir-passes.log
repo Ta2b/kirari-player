@@ -1,0 +1,3 @@
+--convert-gpu-to-spirv                                                                                                     -   Convert GPU dialect to SPIR-V dialect
+--gpu-kernel-outlining                                                                                                     -   Outline gpu.launch bodies to kernel functions
+--spirv-lower-abi-attrs                                                                                                    -   Lower SPIR-V ABI attributes to global variables and entry points

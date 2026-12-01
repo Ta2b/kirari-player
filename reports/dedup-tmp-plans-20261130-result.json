@@ -1,0 +1,539 @@
+{
+  "manifest": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/dedup-tmp-plans-20261130-plan.json",
+  "completed": [
+    {
+      "source": "/tmp/kirari-trt115-hwc8-rife-v3-combined-20261129/chw/profil/.cache/kirari/engines/aji-v3-01d3a56d47ecf636cb9d3e32e6df2122124931884aaf707678c2f3aa1dce6f8a.engine",
+      "target": "/tmp/kirari-trt115-hwc8-rife-v3-combined-20261129/hwc8/profil/.cache/kirari/engines/aji-v3-01d3a56d47ecf636cb9d3e32e6df2122124931884aaf707678c2f3aa1dce6f8a.engine",
+      "inode": 197702,
+      "bytes": 502380,
+      "sha256": "d872ce071306f36fb6c10e1ed8567f9f6712e84f0f9bae1a8397be79e403972d"
+    },
+    {
+      "source": "/tmp/kirari-trt115-hwc8-rife-v3-combined-20261129/chw/profil/.cache/kirari/engines/aji-v3-01d3a56d47ecf636cb9d3e32e6df2122124931884aaf707678c2f3aa1dce6f8a.engine",
+      "target": "/tmp/kirari-trt115-tfix-hwc8-export-combined-20261129/chw/profil/.cache/kirari/engines/aji-v3-01d3a56d47ecf636cb9d3e32e6df2122124931884aaf707678c2f3aa1dce6f8a.engine",
+      "inode": 197702,
+      "bytes": 502380,
+      "sha256": "d872ce071306f36fb6c10e1ed8567f9f6712e84f0f9bae1a8397be79e403972d"
+    },
+    {
+      "source": "/tmp/kirari-trt115-hwc8-rife-v3-combined-20261129/chw/profil/.cache/kirari/engines/aji-v3-01d3a56d47ecf636cb9d3e32e6df2122124931884aaf707678c2f3aa1dce6f8a.engine",
+      "target": "/tmp/kirari-trt115-tfix-hwc8-export-combined-20261129/hwc8/profil/.cache/kirari/engines/aji-v3-01d3a56d47ecf636cb9d3e32e6df2122124931884aaf707678c2f3aa1dce6f8a.engine",
+      "inode": 197702,
+      "bytes": 502380,
+      "sha256": "d872ce071306f36fb6c10e1ed8567f9f6712e84f0f9bae1a8397be79e403972d"
+    },
+    {
+      "source": "/tmp/kirari-trt115-hwc8-rife-v3-combined-20261129/chw/profil/.cache/kirari/engines/aji-v3-01d3a56d47ecf636cb9d3e32e6df2122124931884aaf707678c2f3aa1dce6f8a.engine",
+      "target": "/tmp/kirari-trt115-tfix-hwc8-export-control-20261129/chw/profil/.cache/kirari/engines/aji-v3-01d3a56d47ecf636cb9d3e32e6df2122124931884aaf707678c2f3aa1dce6f8a.engine",
+      "inode": 197702,
+      "bytes": 502380,
+      "sha256": "d872ce071306f36fb6c10e1ed8567f9f6712e84f0f9bae1a8397be79e403972d"
+    },
+    {
+      "source": "/tmp/kirari-trt115-hwc8-rife-v3-combined-20261129/chw/profil/.cache/kirari/engines/aji-v3-01d3a56d47ecf636cb9d3e32e6df2122124931884aaf707678c2f3aa1dce6f8a.engine",
+      "target": "/tmp/kirari-trt115-tfix-hwc8-export-control-20261129/hwc8/profil/.cache/kirari/engines/aji-v3-01d3a56d47ecf636cb9d3e32e6df2122124931884aaf707678c2f3aa1dce6f8a.engine",
+      "inode": 197702,
+      "bytes": 502380,
+      "sha256": "d872ce071306f36fb6c10e1ed8567f9f6712e84f0f9bae1a8397be79e403972d"
+    },
+    {
+      "source": "/tmp/kirari-trt115-hwc8-rife-v3-combined-20261129/chw/profil/.cache/kirari/engines/aji-v3-05509f78054c0163bd31edfc591fa4848f304afaf6cad3e3738381e27eb247bd.engine",
+      "target": "/tmp/kirari-trt115-hwc8-rife-v3-combined-20261129/hwc8/profil/.cache/kirari/engines/aji-v3-05509f78054c0163bd31edfc591fa4848f304afaf6cad3e3738381e27eb247bd.engine",
+      "inode": 197697,
+      "bytes": 262468,
+      "sha256": "5fabb978bc6658b63d41ea3792d40b549c410c4b7d48e8e4de32ead03519f840"
+    },
+    {
+      "source": "/tmp/kirari-trt115-hwc8-rife-v3-combined-20261129/chw/profil/.cache/kirari/engines/aji-v3-05509f78054c0163bd31edfc591fa4848f304afaf6cad3e3738381e27eb247bd.engine",
+      "target": "/tmp/kirari-trt115-tfix-hwc8-export-combined-20261129/chw/profil/.cache/kirari/engines/aji-v3-05509f78054c0163bd31edfc591fa4848f304afaf6cad3e3738381e27eb247bd.engine",
+      "inode": 197697,
+      "bytes": 262468,
+      "sha256": "5fabb978bc6658b63d41ea3792d40b549c410c4b7d48e8e4de32ead03519f840"
+    },
+    {
+      "source": "/tmp/kirari-trt115-hwc8-rife-v3-combined-20261129/chw/profil/.cache/kirari/engines/aji-v3-05509f78054c0163bd31edfc591fa4848f304afaf6cad3e3738381e27eb247bd.engine",
+      "target": "/tmp/kirari-trt115-tfix-hwc8-export-combined-20261129/hwc8/profil/.cache/kirari/engines/aji-v3-05509f78054c0163bd31edfc591fa4848f304afaf6cad3e3738381e27eb247bd.engine",
+      "inode": 197697,
+      "bytes": 262468,
+      "sha256": "5fabb978bc6658b63d41ea3792d40b549c410c4b7d48e8e4de32ead03519f840"
+    },
+    {
+      "source": "/tmp/kirari-trt115-hwc8-rife-v3-combined-20261129/chw/profil/.cache/kirari/engines/aji-v3-05509f78054c0163bd31edfc591fa4848f304afaf6cad3e3738381e27eb247bd.engine",
+      "target": "/tmp/kirari-trt115-tfix-hwc8-export-control-20261129/chw/profil/.cache/kirari/engines/aji-v3-05509f78054c0163bd31edfc591fa4848f304afaf6cad3e3738381e27eb247bd.engine",
+      "inode": 197697,
+      "bytes": 262468,
+      "sha256": "5fabb978bc6658b63d41ea3792d40b549c410c4b7d48e8e4de32ead03519f840"
+    },
+    {
+      "source": "/tmp/kirari-trt115-hwc8-rife-v3-combined-20261129/chw/profil/.cache/kirari/engines/aji-v3-05509f78054c0163bd31edfc591fa4848f304afaf6cad3e3738381e27eb247bd.engine",
+      "target": "/tmp/kirari-trt115-tfix-hwc8-export-control-20261129/hwc8/profil/.cache/kirari/engines/aji-v3-05509f78054c0163bd31edfc591fa4848f304afaf6cad3e3738381e27eb247bd.engine",
+      "inode": 197697,
+      "bytes": 262468,
+      "sha256": "5fabb978bc6658b63d41ea3792d40b549c410c4b7d48e8e4de32ead03519f840"
+    },
+    {
+      "source": "/tmp/kirari-trt115-hwc8-rife-v3-combined-20261129/chw/profil/.cache/kirari/engines/aji-v3-0f746dd0335f36919a7cf35dfd45aeb16bc09cd5a7b674f2acdea200358cfa93.engine",
+      "target": "/tmp/kirari-trt115-hwc8-rife-v3-combined-20261129/hwc8/profil/.cache/kirari/engines/aji-v3-0f746dd0335f36919a7cf35dfd45aeb16bc09cd5a7b674f2acdea200358cfa93.engine",
+      "inode": 197712,
+      "bytes": 29134396,
+      "sha256": "b488e367aa3f4a42374f62194fbb4cda9bebb49d27c3d1fedbae236b698cdea8"
+    },
+    {
+      "source": "/tmp/kirari-trt115-hwc8-rife-v3-combined-20261129/chw/profil/.cache/kirari/engines/aji-v3-0f746dd0335f36919a7cf35dfd45aeb16bc09cd5a7b674f2acdea200358cfa93.engine",
+      "target": "/tmp/kirari-trt115-tfix-hwc8-export-combined-20261129/chw/profil/.cache/kirari/engines/aji-v3-0f746dd0335f36919a7cf35dfd45aeb16bc09cd5a7b674f2acdea200358cfa93.engine",
+      "inode": 197712,
+      "bytes": 29134396,
+      "sha256": "b488e367aa3f4a42374f62194fbb4cda9bebb49d27c3d1fedbae236b698cdea8"
+    },
+    {
+      "source": "/tmp/kirari-trt115-hwc8-rife-v3-combined-20261129/chw/profil/.cache/kirari/engines/aji-v3-0f746dd0335f36919a7cf35dfd45aeb16bc09cd5a7b674f2acdea200358cfa93.engine",
+      "target": "/tmp/kirari-trt115-tfix-hwc8-export-combined-20261129/hwc8/profil/.cache/kirari/engines/aji-v3-0f746dd0335f36919a7cf35dfd45aeb16bc09cd5a7b674f2acdea200358cfa93.engine",
+      "inode": 197712,
+      "bytes": 29134396,
+      "sha256": "b488e367aa3f4a42374f62194fbb4cda9bebb49d27c3d1fedbae236b698cdea8"
+    },
+    {
+      "source": "/tmp/kirari-trt115-hwc8-rife-v3-combined-20261129/chw/profil/.cache/kirari/engines/aji-v3-0f746dd0335f36919a7cf35dfd45aeb16bc09cd5a7b674f2acdea200358cfa93.engine",
+      "target": "/tmp/kirari-trt115-tfix-hwc8-export-control-20261129/chw/profil/.cache/kirari/engines/aji-v3-0f746dd0335f36919a7cf35dfd45aeb16bc09cd5a7b674f2acdea200358cfa93.engine",
+      "inode": 197712,
+      "bytes": 29134396,
+      "sha256": "b488e367aa3f4a42374f62194fbb4cda9bebb49d27c3d1fedbae236b698cdea8"
+    },
+    {
+      "source": "/tmp/kirari-trt115-hwc8-rife-v3-combined-20261129/chw/profil/.cache/kirari/engines/aji-v3-0f746dd0335f36919a7cf35dfd45aeb16bc09cd5a7b674f2acdea200358cfa93.engine",
+      "target": "/tmp/kirari-trt115-tfix-hwc8-export-control-20261129/hwc8/profil/.cache/kirari/engines/aji-v3-0f746dd0335f36919a7cf35dfd45aeb16bc09cd5a7b674f2acdea200358cfa93.engine",
+      "inode": 197712,
+      "bytes": 29134396,
+      "sha256": "b488e367aa3f4a42374f62194fbb4cda9bebb49d27c3d1fedbae236b698cdea8"
+    },
+    {
+      "source": "/tmp/kirari-trt115-hwc8-rife-v3-combined-20261129/chw/profil/.cache/kirari/engines/aji-v3-6e7dbd50f310dbe3bea0c4cc17f050d1e5fa5ad8c220c13488041330bd3f53b9.engine",
+      "target": "/tmp/kirari-trt115-hwc8-rife-v3-combined-20261129/hwc8/profil/.cache/kirari/engines/aji-v3-6e7dbd50f310dbe3bea0c4cc17f050d1e5fa5ad8c220c13488041330bd3f53b9.engine",
+      "inode": 197667,
+      "bytes": 556068,
+      "sha256": "08ec424da95302f3d002976a2ffb031a296d837aaa78a6d96a77cfa1cc709cfd"
+    },
+    {
+      "source": "/tmp/kirari-trt115-hwc8-rife-v3-combined-20261129/chw/profil/.cache/kirari/engines/aji-v3-6e7dbd50f310dbe3bea0c4cc17f050d1e5fa5ad8c220c13488041330bd3f53b9.engine",
+      "target": "/tmp/kirari-trt115-tfix-hwc8-export-combined-20261129/chw/profil/.cache/kirari/engines/aji-v3-6e7dbd50f310dbe3bea0c4cc17f050d1e5fa5ad8c220c13488041330bd3f53b9.engine",
+      "inode": 197667,
+      "bytes": 556068,
+      "sha256": "08ec424da95302f3d002976a2ffb031a296d837aaa78a6d96a77cfa1cc709cfd"
+    },
+    {
+      "source": "/tmp/kirari-trt115-hwc8-rife-v3-combined-20261129/chw/profil/.cache/kirari/engines/aji-v3-6e7dbd50f310dbe3bea0c4cc17f050d1e5fa5ad8c220c13488041330bd3f53b9.engine",
+      "target": "/tmp/kirari-trt115-tfix-hwc8-export-combined-20261129/hwc8/profil/.cache/kirari/engines/aji-v3-6e7dbd50f310dbe3bea0c4cc17f050d1e5fa5ad8c220c13488041330bd3f53b9.engine",
+      "inode": 197667,
+      "bytes": 556068,
+      "sha256": "08ec424da95302f3d002976a2ffb031a296d837aaa78a6d96a77cfa1cc709cfd"
+    },
+    {
+      "source": "/tmp/kirari-trt115-hwc8-rife-v3-combined-20261129/chw/profil/.cache/kirari/engines/aji-v3-6e7dbd50f310dbe3bea0c4cc17f050d1e5fa5ad8c220c13488041330bd3f53b9.engine",
+      "target": "/tmp/kirari-trt115-tfix-hwc8-export-control-20261129/chw/profil/.cache/kirari/engines/aji-v3-6e7dbd50f310dbe3bea0c4cc17f050d1e5fa5ad8c220c13488041330bd3f53b9.engine",
+      "inode": 197667,
+      "bytes": 556068,
+      "sha256": "08ec424da95302f3d002976a2ffb031a296d837aaa78a6d96a77cfa1cc709cfd"
+    },
+    {
+      "source": "/tmp/kirari-trt115-hwc8-rife-v3-combined-20261129/chw/profil/.cache/kirari/engines/aji-v3-6e7dbd50f310dbe3bea0c4cc17f050d1e5fa5ad8c220c13488041330bd3f53b9.engine",
+      "target": "/tmp/kirari-trt115-tfix-hwc8-export-control-20261129/hwc8/profil/.cache/kirari/engines/aji-v3-6e7dbd50f310dbe3bea0c4cc17f050d1e5fa5ad8c220c13488041330bd3f53b9.engine",
+      "inode": 197667,
+      "bytes": 556068,
+      "sha256": "08ec424da95302f3d002976a2ffb031a296d837aaa78a6d96a77cfa1cc709cfd"
+    },
+    {
+      "source": "/tmp/kirari-trt115-hwc8-rife-v3-combined-20261129/chw/profil/.cache/kirari/engines/aji-v3-6f36758437d2373773fdb3c482aa52663a87b34f99a86e4d79711ea37f140057.engine",
+      "target": "/tmp/kirari-trt115-hwc8-rife-v3-combined-20261129/hwc8/profil/.cache/kirari/engines/aji-v3-6f36758437d2373773fdb3c482aa52663a87b34f99a86e4d79711ea37f140057.engine",
+      "inode": 197662,
+      "bytes": 79084,
+      "sha256": "29c0566c35c8765801b35cfad9d922e1990a14b5955cd9325994daf5cbb76e9d"
+    },
+    {
+      "source": "/tmp/kirari-trt115-hwc8-rife-v3-combined-20261129/chw/profil/.cache/kirari/engines/aji-v3-6f36758437d2373773fdb3c482aa52663a87b34f99a86e4d79711ea37f140057.engine",
+      "target": "/tmp/kirari-trt115-tfix-hwc8-export-combined-20261129/chw/profil/.cache/kirari/engines/aji-v3-6f36758437d2373773fdb3c482aa52663a87b34f99a86e4d79711ea37f140057.engine",
+      "inode": 197662,
+      "bytes": 79084,
+      "sha256": "29c0566c35c8765801b35cfad9d922e1990a14b5955cd9325994daf5cbb76e9d"
+    },
+    {
+      "source": "/tmp/kirari-trt115-hwc8-rife-v3-combined-20261129/chw/profil/.cache/kirari/engines/aji-v3-6f36758437d2373773fdb3c482aa52663a87b34f99a86e4d79711ea37f140057.engine",
+      "target": "/tmp/kirari-trt115-tfix-hwc8-export-combined-20261129/hwc8/profil/.cache/kirari/engines/aji-v3-6f36758437d2373773fdb3c482aa52663a87b34f99a86e4d79711ea37f140057.engine",
+      "inode": 197662,
+      "bytes": 79084,
+      "sha256": "29c0566c35c8765801b35cfad9d922e1990a14b5955cd9325994daf5cbb76e9d"
+    },
+    {
+      "source": "/tmp/kirari-trt115-hwc8-rife-v3-combined-20261129/chw/profil/.cache/kirari/engines/aji-v3-6f36758437d2373773fdb3c482aa52663a87b34f99a86e4d79711ea37f140057.engine",
+      "target": "/tmp/kirari-trt115-tfix-hwc8-export-control-20261129/chw/profil/.cache/kirari/engines/aji-v3-6f36758437d2373773fdb3c482aa52663a87b34f99a86e4d79711ea37f140057.engine",
+      "inode": 197662,
+      "bytes": 79084,
+      "sha256": "29c0566c35c8765801b35cfad9d922e1990a14b5955cd9325994daf5cbb76e9d"
+    },
+    {
+      "source": "/tmp/kirari-trt115-hwc8-rife-v3-combined-20261129/chw/profil/.cache/kirari/engines/aji-v3-6f36758437d2373773fdb3c482aa52663a87b34f99a86e4d79711ea37f140057.engine",
+      "target": "/tmp/kirari-trt115-tfix-hwc8-export-control-20261129/hwc8/profil/.cache/kirari/engines/aji-v3-6f36758437d2373773fdb3c482aa52663a87b34f99a86e4d79711ea37f140057.engine",
+      "inode": 197662,
+      "bytes": 79084,
+      "sha256": "29c0566c35c8765801b35cfad9d922e1990a14b5955cd9325994daf5cbb76e9d"
+    },
+    {
+      "source": "/tmp/kirari-trt115-hwc8-rife-v3-combined-20261129/chw/profil/.cache/kirari/engines/aji-v3-7866307616378a0b286cca77618f1978673a081b3e56bbec52c86f1250ec4f41.engine",
+      "target": "/tmp/kirari-trt115-hwc8-rife-v3-combined-20261129/hwc8/profil/.cache/kirari/engines/aji-v3-7866307616378a0b286cca77618f1978673a081b3e56bbec52c86f1250ec4f41.engine",
+      "inode": 197721,
+      "bytes": 229780,
+      "sha256": "969a7d011c0fc6a11938096248c576b2e30e8e93378db2eb779321aee802e808"
+    },
+    {
+      "source": "/tmp/kirari-trt115-hwc8-rife-v3-combined-20261129/chw/profil/.cache/kirari/engines/aji-v3-7866307616378a0b286cca77618f1978673a081b3e56bbec52c86f1250ec4f41.engine",
+      "target": "/tmp/kirari-trt115-tfix-hwc8-export-combined-20261129/chw/profil/.cache/kirari/engines/aji-v3-7866307616378a0b286cca77618f1978673a081b3e56bbec52c86f1250ec4f41.engine",
+      "inode": 197721,
+      "bytes": 229780,
+      "sha256": "969a7d011c0fc6a11938096248c576b2e30e8e93378db2eb779321aee802e808"
+    },
+    {
+      "source": "/tmp/kirari-trt115-hwc8-rife-v3-combined-20261129/chw/profil/.cache/kirari/engines/aji-v3-7866307616378a0b286cca77618f1978673a081b3e56bbec52c86f1250ec4f41.engine",
+      "target": "/tmp/kirari-trt115-tfix-hwc8-export-combined-20261129/hwc8/profil/.cache/kirari/engines/aji-v3-7866307616378a0b286cca77618f1978673a081b3e56bbec52c86f1250ec4f41.engine",
+      "inode": 197721,
+      "bytes": 229780,
+      "sha256": "969a7d011c0fc6a11938096248c576b2e30e8e93378db2eb779321aee802e808"
+    },
+    {
+      "source": "/tmp/kirari-trt115-hwc8-rife-v3-combined-20261129/chw/profil/.cache/kirari/engines/aji-v3-7866307616378a0b286cca77618f1978673a081b3e56bbec52c86f1250ec4f41.engine",
+      "target": "/tmp/kirari-trt115-tfix-hwc8-export-control-20261129/chw/profil/.cache/kirari/engines/aji-v3-7866307616378a0b286cca77618f1978673a081b3e56bbec52c86f1250ec4f41.engine",
+      "inode": 197721,
+      "bytes": 229780,
+      "sha256": "969a7d011c0fc6a11938096248c576b2e30e8e93378db2eb779321aee802e808"
+    },
+    {
+      "source": "/tmp/kirari-trt115-hwc8-rife-v3-combined-20261129/chw/profil/.cache/kirari/engines/aji-v3-7866307616378a0b286cca77618f1978673a081b3e56bbec52c86f1250ec4f41.engine",
+      "target": "/tmp/kirari-trt115-tfix-hwc8-export-control-20261129/hwc8/profil/.cache/kirari/engines/aji-v3-7866307616378a0b286cca77618f1978673a081b3e56bbec52c86f1250ec4f41.engine",
+      "inode": 197721,
+      "bytes": 229780,
+      "sha256": "969a7d011c0fc6a11938096248c576b2e30e8e93378db2eb779321aee802e808"
+    },
+    {
+      "source": "/tmp/kirari-trt115-hwc8-rife-v3-combined-20261129/chw/profil/.cache/kirari/engines/aji-v3-82c79d6cfc84cc326b40e8583a014fc4c94e62007e9f9d0a76377aa58991f632.engine",
+      "target": "/tmp/kirari-trt115-hwc8-rife-v3-combined-20261129/hwc8/profil/.cache/kirari/engines/aji-v3-82c79d6cfc84cc326b40e8583a014fc4c94e62007e9f9d0a76377aa58991f632.engine",
+      "inode": 197692,
+      "bytes": 233060,
+      "sha256": "2275b218c2bc796e3578c1d29cf0377f54a9e3b4f4876a7604edb8461ac4fdd7"
+    },
+    {
+      "source": "/tmp/kirari-trt115-hwc8-rife-v3-combined-20261129/chw/profil/.cache/kirari/engines/aji-v3-82c79d6cfc84cc326b40e8583a014fc4c94e62007e9f9d0a76377aa58991f632.engine",
+      "target": "/tmp/kirari-trt115-tfix-hwc8-export-combined-20261129/chw/profil/.cache/kirari/engines/aji-v3-82c79d6cfc84cc326b40e8583a014fc4c94e62007e9f9d0a76377aa58991f632.engine",
+      "inode": 197692,
+      "bytes": 233060,
+      "sha256": "2275b218c2bc796e3578c1d29cf0377f54a9e3b4f4876a7604edb8461ac4fdd7"
+    },
+    {
+      "source": "/tmp/kirari-trt115-hwc8-rife-v3-combined-20261129/chw/profil/.cache/kirari/engines/aji-v3-82c79d6cfc84cc326b40e8583a014fc4c94e62007e9f9d0a76377aa58991f632.engine",
+      "target": "/tmp/kirari-trt115-tfix-hwc8-export-combined-20261129/hwc8/profil/.cache/kirari/engines/aji-v3-82c79d6cfc84cc326b40e8583a014fc4c94e62007e9f9d0a76377aa58991f632.engine",
+      "inode": 197692,
+      "bytes": 233060,
+      "sha256": "2275b218c2bc796e3578c1d29cf0377f54a9e3b4f4876a7604edb8461ac4fdd7"
+    },
+    {
+      "source": "/tmp/kirari-trt115-hwc8-rife-v3-combined-20261129/chw/profil/.cache/kirari/engines/aji-v3-82c79d6cfc84cc326b40e8583a014fc4c94e62007e9f9d0a76377aa58991f632.engine",
+      "target": "/tmp/kirari-trt115-tfix-hwc8-export-control-20261129/chw/profil/.cache/kirari/engines/aji-v3-82c79d6cfc84cc326b40e8583a014fc4c94e62007e9f9d0a76377aa58991f632.engine",
+      "inode": 197692,
+      "bytes": 233060,
+      "sha256": "2275b218c2bc796e3578c1d29cf0377f54a9e3b4f4876a7604edb8461ac4fdd7"
+    },
+    {
+      "source": "/tmp/kirari-trt115-hwc8-rife-v3-combined-20261129/chw/profil/.cache/kirari/engines/aji-v3-82c79d6cfc84cc326b40e8583a014fc4c94e62007e9f9d0a76377aa58991f632.engine",
+      "target": "/tmp/kirari-trt115-tfix-hwc8-export-control-20261129/hwc8/profil/.cache/kirari/engines/aji-v3-82c79d6cfc84cc326b40e8583a014fc4c94e62007e9f9d0a76377aa58991f632.engine",
+      "inode": 197692,
+      "bytes": 233060,
+      "sha256": "2275b218c2bc796e3578c1d29cf0377f54a9e3b4f4876a7604edb8461ac4fdd7"
+    },
+    {
+      "source": "/tmp/kirari-trt115-hwc8-rife-v3-combined-20261129/chw/profil/.cache/kirari/engines/aji-v3-a0ed2ae6a718e867aaf812677c72874011382992ce623a32528d96d93fbe5179.engine",
+      "target": "/tmp/kirari-trt115-hwc8-rife-v3-combined-20261129/hwc8/profil/.cache/kirari/engines/aji-v3-a0ed2ae6a718e867aaf812677c72874011382992ce623a32528d96d93fbe5179.engine",
+      "inode": 197682,
+      "bytes": 6362868,
+      "sha256": "222e003a881899c52ff02de93ce0ba02fa55db4c2b2a92c1742ae9a2c8ddf34b"
+    },
+    {
+      "source": "/tmp/kirari-trt115-hwc8-rife-v3-combined-20261129/chw/profil/.cache/kirari/engines/aji-v3-a0ed2ae6a718e867aaf812677c72874011382992ce623a32528d96d93fbe5179.engine",
+      "target": "/tmp/kirari-trt115-tfix-hwc8-export-combined-20261129/chw/profil/.cache/kirari/engines/aji-v3-a0ed2ae6a718e867aaf812677c72874011382992ce623a32528d96d93fbe5179.engine",
+      "inode": 197682,
+      "bytes": 6362868,
+      "sha256": "222e003a881899c52ff02de93ce0ba02fa55db4c2b2a92c1742ae9a2c8ddf34b"
+    },
+    {
+      "source": "/tmp/kirari-trt115-hwc8-rife-v3-combined-20261129/chw/profil/.cache/kirari/engines/aji-v3-a0ed2ae6a718e867aaf812677c72874011382992ce623a32528d96d93fbe5179.engine",
+      "target": "/tmp/kirari-trt115-tfix-hwc8-export-combined-20261129/hwc8/profil/.cache/kirari/engines/aji-v3-a0ed2ae6a718e867aaf812677c72874011382992ce623a32528d96d93fbe5179.engine",
+      "inode": 197682,
+      "bytes": 6362868,
+      "sha256": "222e003a881899c52ff02de93ce0ba02fa55db4c2b2a92c1742ae9a2c8ddf34b"
+    },
+    {
+      "source": "/tmp/kirari-trt115-hwc8-rife-v3-combined-20261129/chw/profil/.cache/kirari/engines/aji-v3-a0ed2ae6a718e867aaf812677c72874011382992ce623a32528d96d93fbe5179.engine",
+      "target": "/tmp/kirari-trt115-tfix-hwc8-export-control-20261129/chw/profil/.cache/kirari/engines/aji-v3-a0ed2ae6a718e867aaf812677c72874011382992ce623a32528d96d93fbe5179.engine",
+      "inode": 197682,
+      "bytes": 6362868,
+      "sha256": "222e003a881899c52ff02de93ce0ba02fa55db4c2b2a92c1742ae9a2c8ddf34b"
+    },
+    {
+      "source": "/tmp/kirari-trt115-hwc8-rife-v3-combined-20261129/chw/profil/.cache/kirari/engines/aji-v3-a0ed2ae6a718e867aaf812677c72874011382992ce623a32528d96d93fbe5179.engine",
+      "target": "/tmp/kirari-trt115-tfix-hwc8-export-control-20261129/hwc8/profil/.cache/kirari/engines/aji-v3-a0ed2ae6a718e867aaf812677c72874011382992ce623a32528d96d93fbe5179.engine",
+      "inode": 197682,
+      "bytes": 6362868,
+      "sha256": "222e003a881899c52ff02de93ce0ba02fa55db4c2b2a92c1742ae9a2c8ddf34b"
+    },
+    {
+      "source": "/tmp/kirari-trt115-hwc8-rife-v3-combined-20261129/chw/profil/.cache/kirari/engines/aji-v3-abc4a16bfc38d8c927a7e084be0d7e9d57783803e39d20331a53a1e8d16890f3.engine",
+      "target": "/tmp/kirari-trt115-hwc8-rife-v3-combined-20261129/hwc8/profil/.cache/kirari/engines/aji-v3-abc4a16bfc38d8c927a7e084be0d7e9d57783803e39d20331a53a1e8d16890f3.engine",
+      "inode": 197707,
+      "bytes": 954524,
+      "sha256": "f372e12829a249606c85cd313f51aca2799a63abba562de7d444bd64ba7f3a33"
+    },
+    {
+      "source": "/tmp/kirari-trt115-hwc8-rife-v3-combined-20261129/chw/profil/.cache/kirari/engines/aji-v3-abc4a16bfc38d8c927a7e084be0d7e9d57783803e39d20331a53a1e8d16890f3.engine",
+      "target": "/tmp/kirari-trt115-tfix-hwc8-export-combined-20261129/chw/profil/.cache/kirari/engines/aji-v3-abc4a16bfc38d8c927a7e084be0d7e9d57783803e39d20331a53a1e8d16890f3.engine",
+      "inode": 197707,
+      "bytes": 954524,
+      "sha256": "f372e12829a249606c85cd313f51aca2799a63abba562de7d444bd64ba7f3a33"
+    },
+    {
+      "source": "/tmp/kirari-trt115-hwc8-rife-v3-combined-20261129/chw/profil/.cache/kirari/engines/aji-v3-abc4a16bfc38d8c927a7e084be0d7e9d57783803e39d20331a53a1e8d16890f3.engine",
+      "target": "/tmp/kirari-trt115-tfix-hwc8-export-combined-20261129/hwc8/profil/.cache/kirari/engines/aji-v3-abc4a16bfc38d8c927a7e084be0d7e9d57783803e39d20331a53a1e8d16890f3.engine",
+      "inode": 197707,
+      "bytes": 954524,
+      "sha256": "f372e12829a249606c85cd313f51aca2799a63abba562de7d444bd64ba7f3a33"
+    },
+    {
+      "source": "/tmp/kirari-trt115-hwc8-rife-v3-combined-20261129/chw/profil/.cache/kirari/engines/aji-v3-abc4a16bfc38d8c927a7e084be0d7e9d57783803e39d20331a53a1e8d16890f3.engine",
+      "target": "/tmp/kirari-trt115-tfix-hwc8-export-control-20261129/chw/profil/.cache/kirari/engines/aji-v3-abc4a16bfc38d8c927a7e084be0d7e9d57783803e39d20331a53a1e8d16890f3.engine",
+      "inode": 197707,
+      "bytes": 954524,
+      "sha256": "f372e12829a249606c85cd313f51aca2799a63abba562de7d444bd64ba7f3a33"
+    },
+    {
+      "source": "/tmp/kirari-trt115-hwc8-rife-v3-combined-20261129/chw/profil/.cache/kirari/engines/aji-v3-abc4a16bfc38d8c927a7e084be0d7e9d57783803e39d20331a53a1e8d16890f3.engine",
+      "target": "/tmp/kirari-trt115-tfix-hwc8-export-control-20261129/hwc8/profil/.cache/kirari/engines/aji-v3-abc4a16bfc38d8c927a7e084be0d7e9d57783803e39d20331a53a1e8d16890f3.engine",
+      "inode": 197707,
+      "bytes": 954524,
+      "sha256": "f372e12829a249606c85cd313f51aca2799a63abba562de7d444bd64ba7f3a33"
+    },
+    {
+      "source": "/tmp/kirari-trt115-hwc8-rife-v3-combined-20261129/chw/profil/.cache/kirari/engines/aji-v3-e29727406e18887b3ddb655df2f54b73d32e295b3db0ae5c8910f2fdfd82ffc9.engine",
+      "target": "/tmp/kirari-trt115-hwc8-rife-v3-combined-20261129/hwc8/profil/.cache/kirari/engines/aji-v3-e29727406e18887b3ddb655df2f54b73d32e295b3db0ae5c8910f2fdfd82ffc9.engine",
+      "inode": 197687,
+      "bytes": 103628,
+      "sha256": "787b519f56b6b54c28120096a8667ca67c501737e38d2882f8a696508c908435"
+    },
+    {
+      "source": "/tmp/kirari-trt115-hwc8-rife-v3-combined-20261129/chw/profil/.cache/kirari/engines/aji-v3-e29727406e18887b3ddb655df2f54b73d32e295b3db0ae5c8910f2fdfd82ffc9.engine",
+      "target": "/tmp/kirari-trt115-tfix-hwc8-export-combined-20261129/chw/profil/.cache/kirari/engines/aji-v3-e29727406e18887b3ddb655df2f54b73d32e295b3db0ae5c8910f2fdfd82ffc9.engine",
+      "inode": 197687,
+      "bytes": 103628,
+      "sha256": "787b519f56b6b54c28120096a8667ca67c501737e38d2882f8a696508c908435"
+    },
+    {
+      "source": "/tmp/kirari-trt115-hwc8-rife-v3-combined-20261129/chw/profil/.cache/kirari/engines/aji-v3-e29727406e18887b3ddb655df2f54b73d32e295b3db0ae5c8910f2fdfd82ffc9.engine",
+      "target": "/tmp/kirari-trt115-tfix-hwc8-export-combined-20261129/hwc8/profil/.cache/kirari/engines/aji-v3-e29727406e18887b3ddb655df2f54b73d32e295b3db0ae5c8910f2fdfd82ffc9.engine",
+      "inode": 197687,
+      "bytes": 103628,
+      "sha256": "787b519f56b6b54c28120096a8667ca67c501737e38d2882f8a696508c908435"
+    },
+    {
+      "source": "/tmp/kirari-trt115-hwc8-rife-v3-combined-20261129/chw/profil/.cache/kirari/engines/aji-v3-e29727406e18887b3ddb655df2f54b73d32e295b3db0ae5c8910f2fdfd82ffc9.engine",
+      "target": "/tmp/kirari-trt115-tfix-hwc8-export-control-20261129/chw/profil/.cache/kirari/engines/aji-v3-e29727406e18887b3ddb655df2f54b73d32e295b3db0ae5c8910f2fdfd82ffc9.engine",
+      "inode": 197687,
+      "bytes": 103628,
+      "sha256": "787b519f56b6b54c28120096a8667ca67c501737e38d2882f8a696508c908435"
+    },
+    {
+      "source": "/tmp/kirari-trt115-hwc8-rife-v3-combined-20261129/chw/profil/.cache/kirari/engines/aji-v3-e29727406e18887b3ddb655df2f54b73d32e295b3db0ae5c8910f2fdfd82ffc9.engine",
+      "target": "/tmp/kirari-trt115-tfix-hwc8-export-control-20261129/hwc8/profil/.cache/kirari/engines/aji-v3-e29727406e18887b3ddb655df2f54b73d32e295b3db0ae5c8910f2fdfd82ffc9.engine",
+      "inode": 197687,
+      "bytes": 103628,
+      "sha256": "787b519f56b6b54c28120096a8667ca67c501737e38d2882f8a696508c908435"
+    },
+    {
+      "source": "/tmp/kirari-trt115-hwc8-rife-v3-combined-20261129/chw/profil/.cache/kirari/engines/aji-v3-e405707c931ce2505cb7a651f590be6ea55bf7c0901b466e58e9fd50ae4a14e4.engine",
+      "target": "/tmp/kirari-trt115-hwc8-rife-v3-combined-20261129/hwc8/profil/.cache/kirari/engines/aji-v3-e405707c931ce2505cb7a651f590be6ea55bf7c0901b466e58e9fd50ae4a14e4.engine",
+      "inode": 197677,
+      "bytes": 3122020,
+      "sha256": "196219dc3b2871c6c86cbbf3e7a20b6b7f78426a0da7d36674821ed7731e70ae"
+    },
+    {
+      "source": "/tmp/kirari-trt115-hwc8-rife-v3-combined-20261129/chw/profil/.cache/kirari/engines/aji-v3-e405707c931ce2505cb7a651f590be6ea55bf7c0901b466e58e9fd50ae4a14e4.engine",
+      "target": "/tmp/kirari-trt115-tfix-hwc8-export-combined-20261129/chw/profil/.cache/kirari/engines/aji-v3-e405707c931ce2505cb7a651f590be6ea55bf7c0901b466e58e9fd50ae4a14e4.engine",
+      "inode": 197677,
+      "bytes": 3122020,
+      "sha256": "196219dc3b2871c6c86cbbf3e7a20b6b7f78426a0da7d36674821ed7731e70ae"
+    },
+    {
+      "source": "/tmp/kirari-trt115-hwc8-rife-v3-combined-20261129/chw/profil/.cache/kirari/engines/aji-v3-e405707c931ce2505cb7a651f590be6ea55bf7c0901b466e58e9fd50ae4a14e4.engine",
+      "target": "/tmp/kirari-trt115-tfix-hwc8-export-combined-20261129/hwc8/profil/.cache/kirari/engines/aji-v3-e405707c931ce2505cb7a651f590be6ea55bf7c0901b466e58e9fd50ae4a14e4.engine",
+      "inode": 197677,
+      "bytes": 3122020,
+      "sha256": "196219dc3b2871c6c86cbbf3e7a20b6b7f78426a0da7d36674821ed7731e70ae"
+    },
+    {
+      "source": "/tmp/kirari-trt115-hwc8-rife-v3-combined-20261129/chw/profil/.cache/kirari/engines/aji-v3-e405707c931ce2505cb7a651f590be6ea55bf7c0901b466e58e9fd50ae4a14e4.engine",
+      "target": "/tmp/kirari-trt115-tfix-hwc8-export-control-20261129/chw/profil/.cache/kirari/engines/aji-v3-e405707c931ce2505cb7a651f590be6ea55bf7c0901b466e58e9fd50ae4a14e4.engine",
+      "inode": 197677,
+      "bytes": 3122020,
+      "sha256": "196219dc3b2871c6c86cbbf3e7a20b6b7f78426a0da7d36674821ed7731e70ae"
+    },
+    {
+      "source": "/tmp/kirari-trt115-hwc8-rife-v3-combined-20261129/chw/profil/.cache/kirari/engines/aji-v3-e405707c931ce2505cb7a651f590be6ea55bf7c0901b466e58e9fd50ae4a14e4.engine",
+      "target": "/tmp/kirari-trt115-tfix-hwc8-export-control-20261129/hwc8/profil/.cache/kirari/engines/aji-v3-e405707c931ce2505cb7a651f590be6ea55bf7c0901b466e58e9fd50ae4a14e4.engine",
+      "inode": 197677,
+      "bytes": 3122020,
+      "sha256": "196219dc3b2871c6c86cbbf3e7a20b6b7f78426a0da7d36674821ed7731e70ae"
+    },
+    {
+      "source": "/tmp/kirari-trt115-hwc8-rife-v3-combined-20261129/chw/profil/.cache/kirari/engines/aji-v3-e8724915748dec15349476d552cb3fe5eccd70a556d55b322cde8f76c25c8642.engine",
+      "target": "/tmp/kirari-trt115-hwc8-rife-v3-combined-20261129/hwc8/profil/.cache/kirari/engines/aji-v3-e8724915748dec15349476d552cb3fe5eccd70a556d55b322cde8f76c25c8642.engine",
+      "inode": 197672,
+      "bytes": 1072836,
+      "sha256": "7ae9b9c37febe51923d0f73da76fcdc841547dfd6be609780b9a763aedc24693"
+    },
+    {
+      "source": "/tmp/kirari-trt115-hwc8-rife-v3-combined-20261129/chw/profil/.cache/kirari/engines/aji-v3-e8724915748dec15349476d552cb3fe5eccd70a556d55b322cde8f76c25c8642.engine",
+      "target": "/tmp/kirari-trt115-tfix-hwc8-export-combined-20261129/chw/profil/.cache/kirari/engines/aji-v3-e8724915748dec15349476d552cb3fe5eccd70a556d55b322cde8f76c25c8642.engine",
+      "inode": 197672,
+      "bytes": 1072836,
+      "sha256": "7ae9b9c37febe51923d0f73da76fcdc841547dfd6be609780b9a763aedc24693"
+    },
+    {
+      "source": "/tmp/kirari-trt115-hwc8-rife-v3-combined-20261129/chw/profil/.cache/kirari/engines/aji-v3-e8724915748dec15349476d552cb3fe5eccd70a556d55b322cde8f76c25c8642.engine",
+      "target": "/tmp/kirari-trt115-tfix-hwc8-export-combined-20261129/hwc8/profil/.cache/kirari/engines/aji-v3-e8724915748dec15349476d552cb3fe5eccd70a556d55b322cde8f76c25c8642.engine",
+      "inode": 197672,
+      "bytes": 1072836,
+      "sha256": "7ae9b9c37febe51923d0f73da76fcdc841547dfd6be609780b9a763aedc24693"
+    },
+    {
+      "source": "/tmp/kirari-trt115-hwc8-rife-v3-combined-20261129/chw/profil/.cache/kirari/engines/aji-v3-e8724915748dec15349476d552cb3fe5eccd70a556d55b322cde8f76c25c8642.engine",
+      "target": "/tmp/kirari-trt115-tfix-hwc8-export-control-20261129/chw/profil/.cache/kirari/engines/aji-v3-e8724915748dec15349476d552cb3fe5eccd70a556d55b322cde8f76c25c8642.engine",
+      "inode": 197672,
+      "bytes": 1072836,
+      "sha256": "7ae9b9c37febe51923d0f73da76fcdc841547dfd6be609780b9a763aedc24693"
+    },
+    {
+      "source": "/tmp/kirari-trt115-hwc8-rife-v3-combined-20261129/chw/profil/.cache/kirari/engines/aji-v3-e8724915748dec15349476d552cb3fe5eccd70a556d55b322cde8f76c25c8642.engine",
+      "target": "/tmp/kirari-trt115-tfix-hwc8-export-control-20261129/hwc8/profil/.cache/kirari/engines/aji-v3-e8724915748dec15349476d552cb3fe5eccd70a556d55b322cde8f76c25c8642.engine",
+      "inode": 197672,
+      "bytes": 1072836,
+      "sha256": "7ae9b9c37febe51923d0f73da76fcdc841547dfd6be609780b9a763aedc24693"
+    },
+    {
+      "source": "/tmp/kirari-rife-verdict-v3-rife425-repeat-20261129/chw/profil/.cache/kirari/engines/aji-v3-0387146226c814a82912ce9cc3c020db58e8d958a32102cedff973168f22d947.engine",
+      "target": "/tmp/kirari-rife-verdict-v3-rife425-repeat-20261129/hwc8/profil/.cache/kirari/engines/aji-v3-0387146226c814a82912ce9cc3c020db58e8d958a32102cedff973168f22d947.engine",
+      "inode": 194386,
+      "bytes": 3036100,
+      "sha256": "df1d884c62c2c8013c82852e20a9e521f2440f298c9a4a0a2cf3fdc922a7bb65"
+    },
+    {
+      "source": "/tmp/kirari-rife-verdict-v3-rife425-repeat-20261129/chw/profil/.cache/kirari/engines/aji-v3-084095aa76f6064a5a4b7887ffb6873ed48cc6dea6cc8ae103c1925d8522e45c.engine",
+      "target": "/tmp/kirari-rife-verdict-v3-rife425-repeat-20261129/hwc8/profil/.cache/kirari/engines/aji-v3-084095aa76f6064a5a4b7887ffb6873ed48cc6dea6cc8ae103c1925d8522e45c.engine",
+      "inode": 194373,
+      "bytes": 502372,
+      "sha256": "d83517b59e4f2a10075a6072f6787f38042d6e433bda4c850654a2ff3585e68f"
+    },
+    {
+      "source": "/tmp/kirari-rife-verdict-v3-rife425-repeat-20261129/chw/profil/.cache/kirari/engines/aji-v3-24221a435c3d72db5fe9c565e26f726c8d9d81668778b56d3267119a2e818268.engine",
+      "target": "/tmp/kirari-rife-verdict-v3-rife425-repeat-20261129/hwc8/profil/.cache/kirari/engines/aji-v3-24221a435c3d72db5fe9c565e26f726c8d9d81668778b56d3267119a2e818268.engine",
+      "inode": 194355,
+      "bytes": 6264284,
+      "sha256": "d7c26fe47aaf83bfd7f84abd68cb6a3b1fb4c383cf7366cadbb651bb1c134dae"
+    },
+    {
+      "source": "/tmp/kirari-rife-verdict-v3-rife425-repeat-20261129/chw/profil/.cache/kirari/engines/aji-v3-2ef123ff3d4677b9daf121aa046b2be4d25d0eea5a2ad72591d9dd639d0fa190.engine",
+      "target": "/tmp/kirari-rife-verdict-v3-rife425-repeat-20261129/hwc8/profil/.cache/kirari/engines/aji-v3-2ef123ff3d4677b9daf121aa046b2be4d25d0eea5a2ad72591d9dd639d0fa190.engine",
+      "inode": 194334,
+      "bytes": 531284,
+      "sha256": "e8bb35037553a427484e72cc2eb46846100b63ea171c5ac70ce9dc12dfbb5fde"
+    },
+    {
+      "source": "/tmp/kirari-rife-verdict-v3-rife425-repeat-20261129/chw/profil/.cache/kirari/engines/aji-v3-35ff579f78bd5b963946fec03f868c5e5bb64e30d375a09b6163b129a0ff94b9.engine",
+      "target": "/tmp/kirari-rife-verdict-v3-rife425-repeat-20261129/hwc8/profil/.cache/kirari/engines/aji-v3-35ff579f78bd5b963946fec03f868c5e5bb64e30d375a09b6163b129a0ff94b9.engine",
+      "inode": 194340,
+      "bytes": 1072812,
+      "sha256": "0a41be9c9eee6f8001fc8e86a9c5bb95c0125fe75ced82f1dc79a03d3ce66212"
+    },
+    {
+      "source": "/tmp/kirari-rife-verdict-v3-rife425-repeat-20261129/chw/profil/.cache/kirari/engines/aji-v3-416d64217426a472f66d40b7b1ded2ad307f74c9c1abb36ff79f772f081bd6fb.engine",
+      "target": "/tmp/kirari-rife-verdict-v3-rife425-repeat-20261129/hwc8/profil/.cache/kirari/engines/aji-v3-416d64217426a472f66d40b7b1ded2ad307f74c9c1abb36ff79f772f081bd6fb.engine",
+      "inode": 194382,
+      "bytes": 103604,
+      "sha256": "f3a6624c112a65094b56a8194d41df7975ff1c42e26f63e6e8f4956f3ab6f552"
+    },
+    {
+      "source": "/tmp/kirari-rife-verdict-v3-rife425-repeat-20261129/chw/profil/.cache/kirari/engines/aji-v3-55558997de2868e70e96fc87a375fced3468dcb06d27d88ae1660d2e50a37168.engine",
+      "target": "/tmp/kirari-rife-verdict-v3-rife425-repeat-20261129/hwc8/profil/.cache/kirari/engines/aji-v3-55558997de2868e70e96fc87a375fced3468dcb06d27d88ae1660d2e50a37168.engine",
+      "inode": 194360,
+      "bytes": 117082732,
+      "sha256": "5eef197fea15fa71399f0a78b77b71a1ad31a4a65adc72d4cd69d80f18bf8ea2"
+    },
+    {
+      "source": "/tmp/kirari-rife-verdict-v3-rife425-repeat-20261129/chw/profil/.cache/kirari/engines/aji-v3-60077e7ad218b7059d7fa5893ab05f94519769356aa6703c78f984cfb0a0b445.engine",
+      "target": "/tmp/kirari-rife-verdict-v3-rife425-repeat-20261129/hwc8/profil/.cache/kirari/engines/aji-v3-60077e7ad218b7059d7fa5893ab05f94519769356aa6703c78f984cfb0a0b445.engine",
+      "inode": 194390,
+      "bytes": 531284,
+      "sha256": "58937e1a61c100fd2046f15bf519e99c42cc6cb9bff2fb3344bf8bcd9b782908"
+    },
+    {
+      "source": "/tmp/kirari-rife-verdict-v3-rife425-repeat-20261129/chw/profil/.cache/kirari/engines/aji-v3-622795382c8fcc811d2b63b7a0edc67ec4c97dd718393716f81eb5b983df3af3.engine",
+      "target": "/tmp/kirari-rife-verdict-v3-rife425-repeat-20261129/hwc8/profil/.cache/kirari/engines/aji-v3-622795382c8fcc811d2b63b7a0edc67ec4c97dd718393716f81eb5b983df3af3.engine",
+      "inode": 194370,
+      "bytes": 954516,
+      "sha256": "5e6de3a25cefe0cca066880234aaaa24e1a3b44e95d734da37b93a10abd39de5"
+    },
+    {
+      "source": "/tmp/kirari-rife-verdict-v3-rife425-repeat-20261129/chw/profil/.cache/kirari/engines/aji-v3-8b80306362520a77bd33363641672d35cedb6eae1e4d2a3880a9e3ef8596679b.engine",
+      "target": "/tmp/kirari-rife-verdict-v3-rife425-repeat-20261129/hwc8/profil/.cache/kirari/engines/aji-v3-8b80306362520a77bd33363641672d35cedb6eae1e4d2a3880a9e3ef8596679b.engine",
+      "inode": 194345,
+      "bytes": 1865820,
+      "sha256": "fcf03cdb6209d13663900046a03a115946d5e22d4302c9639ddffb248903ecfc"
+    },
+    {
+      "source": "/tmp/kirari-rife-verdict-v3-rife425-repeat-20261129/chw/profil/.cache/kirari/engines/aji-v3-932594db5e810fc3f2d4b25086ae24980a5e626e8585c02fa38ee4ee208b4930.engine",
+      "target": "/tmp/kirari-rife-verdict-v3-rife425-repeat-20261129/hwc8/profil/.cache/kirari/engines/aji-v3-932594db5e810fc3f2d4b25086ae24980a5e626e8585c02fa38ee4ee208b4930.engine",
+      "inode": 194367,
+      "bytes": 29129116,
+      "sha256": "c3320e04875d933bfbdf3ff02405dd54b86237b61f2db4e0170eaad00669dbf5"
+    },
+    {
+      "source": "/tmp/kirari-rife-verdict-v3-rife425-repeat-20261129/chw/profil/.cache/kirari/engines/aji-v3-98a1341f6c7ee21f36df73c6df1fae627e4c62f096c4c49b75243e0536f82aa5.engine",
+      "target": "/tmp/kirari-rife-verdict-v3-rife425-repeat-20261129/hwc8/profil/.cache/kirari/engines/aji-v3-98a1341f6c7ee21f36df73c6df1fae627e4c62f096c4c49b75243e0536f82aa5.engine",
+      "inode": 194388,
+      "bytes": 1072812,
+      "sha256": "045b5b08390bceb0ca8c3eb289f956184e9530fb7e771b7152205a07be643804"
+    },
+    {
+      "source": "/tmp/kirari-rife-verdict-v3-rife425-repeat-20261129/chw/profil/.cache/kirari/engines/aji-v3-9fb3a961231f920e53677f716f24d3750be9ac521829fd268e450b72e203cc7f.engine",
+      "target": "/tmp/kirari-rife-verdict-v3-rife425-repeat-20261129/hwc8/profil/.cache/kirari/engines/aji-v3-9fb3a961231f920e53677f716f24d3750be9ac521829fd268e450b72e203cc7f.engine",
+      "inode": 194350,
+      "bytes": 3064412,
+      "sha256": "2492b70d83cf1f0b65d5a3f6dc2eedef628be0d38d285d9caeee7237d8ccdf25"
+    },
+    {
+      "source": "/tmp/kirari-rife-verdict-v3-rife425-repeat-20261129/chw/profil/.cache/kirari/engines/aji-v3-a5369ae3c2ca61a84a7eef8e748d75a228ea7b43e344a4acd09798a5a6df8607.engine",
+      "target": "/tmp/kirari-rife-verdict-v3-rife425-repeat-20261129/hwc8/profil/.cache/kirari/engines/aji-v3-a5369ae3c2ca61a84a7eef8e748d75a228ea7b43e344a4acd09798a5a6df8607.engine",
+      "inode": 194384,
+      "bytes": 6264284,
+      "sha256": "da9715bbb29b79074a486644556179a83b12456b0d8b38fc1d64104d064e03d1"
+    },
+    {
+      "source": "/tmp/kirari-rife-verdict-v3-rife425-repeat-20261129/chw/profil/.cache/kirari/engines/aji-v3-effed34c0b584767e19536f7e63a0387296b67135f98f3dce7bc649815191aea.engine",
+      "target": "/tmp/kirari-rife-verdict-v3-rife425-repeat-20261129/hwc8/profil/.cache/kirari/engines/aji-v3-effed34c0b584767e19536f7e63a0387296b67135f98f3dce7bc649815191aea.engine",
+      "inode": 194376,
+      "bytes": 261300,
+      "sha256": "0234df920e64e0727cbb0101273cf474c0a0c608484558b53a40a7345cf57101"
+    },
+    {
+      "source": "/tmp/kirari-rife-verdict-v3-rife425-repeat-20261129/chw/profil/.cache/kirari/engines/aji-v3-fca226eef13900eb79d197281067dc6e907ce371027ddbbcd37c96cc733ccd54.engine",
+      "target": "/tmp/kirari-rife-verdict-v3-rife425-repeat-20261129/hwc8/profil/.cache/kirari/engines/aji-v3-fca226eef13900eb79d197281067dc6e907ce371027ddbbcd37c96cc733ccd54.engine",
+      "inode": 194379,
+      "bytes": 233044,
+      "sha256": "e0c54c83915ca4b16390cf1bad7519fb5cf07b5abf12548af71a700597e19abe"
+    }
+  ],
+  "status": "completed",
+  "reclaim_bytes": 385035336
+}

@@ -84,6 +84,14 @@ std::expected<std::vector<std::string>, Refusal> GmfssPairEngine::try_native(
     const prepare::GmfssPairNets& nets_in, std::span<const std::byte> pair,
     const std::shared_ptr<SharedActivations>& shared, double min_db, bool fast) {
   gmfss_trial::Scratch scratch;
+  gmfss_trial::TrtTrialGuard finish(scratch, *full_, *flow_);
+  auto outcome = try_native_on(scratch, nets_in, pair, shared, min_db, fast);
+  return gmfss_trial::finish_outcome(std::move(outcome), finish.finish());
+}
+
+std::expected<std::vector<std::string>, Refusal> GmfssPairEngine::try_native_on(
+    gmfss_trial::Scratch& scratch, const prepare::GmfssPairNets& nets_in, std::span<const std::byte> pair,
+    const std::shared_ptr<SharedActivations>& shared, double min_db, bool fast) {
   const auto device = [&](std::size_t count) -> std::expected<void*, Refusal> {
     void* at = nullptr;
     if (auto ok = cuda_check(cudaMalloc(&at, count * 2), "GMFSS natif : essai de la paire"); !ok)

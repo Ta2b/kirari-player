@@ -1,0 +1,103 @@
+{
+  "torch": "2.14.1+cu130",
+  "ort": "1.31.0",
+  "device": "NVIDIA GeForce RTX 4070 Ti",
+  "model_sha256": "de0fb71ae50fe082eb3903fd5cf752063dea5e9fd61e8bbf3c4577e11b877c9c",
+  "library_sha256": "7d01a9a30f4d7c588f13f20d78838c57d4061390139ec894bfe74cf60a43513d",
+  "fixture_manifest_sha256": "e2b9a68a0bc0bdf9076d31f9b817b2b61f771ec5c869e5e7ab314857fc2c6001",
+  "gpu_before": "NVIDIA GeForce RTX 4070 Ti, 620.70.06, 37.88, 510 MHz, 5001 MHz, 26.60 W, 3588 MiB",
+  "cases": [
+    {
+      "time": 0.25,
+      "size": [
+        144,
+        208
+      ],
+      "layout": "hwc4",
+      "k": 4,
+      "exact": {
+        "flow": {
+          "values": 119808,
+          "different_codes": 0
+        },
+        "layer": {
+          "values": 119808,
+          "different_codes": 0
+        },
+        "glue": {
+          "values": 958464,
+          "different_codes": 0
+        },
+        "flow_diagnostic": {
+          "values": 119808,
+          "different_codes": 0
+        }
+      },
+      "oracle": {
+        "rgb_a": {
+          "max": 0.0,
+          "rms": 0.0,
+          "p99": 0.0,
+          "psnr_peak1": null,
+          "different_codes": 0
+        },
+        "rgb_b": {
+          "max": 0.0,
+          "rms": 0.0,
+          "p99": 0.0,
+          "psnr_peak1": null,
+          "different_codes": 0
+        },
+        "enc_a": {
+          "max": 0.000244140625,
+          "rms": 7.384075701019702e-07,
+          "p99": 0.0,
+          "psnr_peak1": 122.6340771920627,
+          "different_codes": 12
+        },
+        "enc_b": {
+          "max": 6.103515625e-05,
+          "rms": 2.0201677729463484e-07,
+          "p99": 0.0,
+          "psnr_peak1": 133.89225122652167,
+          "different_codes": 4
+        },
+        "time": {
+          "max": 0.0,
+          "rms": 0.0,
+          "p99": 0.0,
+          "psnr_peak1": null,
+          "different_codes": 0
+        },
+        "mask": {
+          "max": 0.0,
+          "rms": 0.0,
+          "p99": 0.0,
+          "psnr_peak1": null,
+          "different_codes": 0
+        },
+        "attributes": {
+          "max": 0.0,
+          "rms": 0.0,
+          "p99": 0.0,
+          "psnr_peak1": null,
+          "different_codes": 0
+        },
+        "flow": {
+          "max": 0.0,
+          "rms": 0.0,
+          "p99": 0.0,
+          "psnr_peak1": null,
+          "different_codes": 0
+        },
+        "conv": {
+          "max": 0.005859375,
+          "rms": 0.000486174729475638,
+          "p99": 0.001953125,
+          "psnr_peak1": 66.26415237569107,
+          "different_codes": 81129
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,8 @@
+{
+  "argv": [
+    "timeout",
+    "180",
+    "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/span-full-precision-retune-v3/qualify-probe",
+    "[.span_retune_quality]"
+  ]
+}

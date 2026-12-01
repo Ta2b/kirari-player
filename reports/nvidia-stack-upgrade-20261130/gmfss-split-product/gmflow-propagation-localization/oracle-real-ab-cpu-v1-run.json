@@ -1,0 +1,9 @@
+{
+  "exitcode": 0,
+  "elapsed_seconds": 3.1322328630049014,
+  "child_maxrss_kib": 1323672,
+  "gpu": false,
+  "timeout_seconds": 180,
+  "nice": 10,
+  "out": "/dev/shm/kirari-gmflow-propagation-oracle-real-ab-v1"
+}

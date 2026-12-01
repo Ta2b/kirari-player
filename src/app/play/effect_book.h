@@ -2,9 +2,9 @@
 // scene, kernels/spec/scene_flow.h), réduite par gpu à ce que le masque lit, notée ici avec l'intervalle de
 // pts de la paire, puis lue par main à la présentation de chaque image (Session::show_request), comme les
 // notes de pair_marks.h ; avec le grade avant le warp (source_grade.h), lue aussi par gpu pour chaque
-// source gradée (EffectBook::for_source). Rien ne s'écrit sans carte (cartes autres que NVIDIA, NVOF refusé)
-// ou avec
-// --no-effect-highlights : l'écran garde alors le grade d'aujourd'hui.
+// source gradée (EffectBook::for_source). Sans carte (cartes autres que NVIDIA, NVOF refusé), pas de
+// nouveau supplément. Une coupe connue peut néanmoins écrire une note vide, et une source répétée
+// conserver sa preuve. Avec --no-effect-highlights, le grade local reste seul.
 #pragma once
 
 #include <array>
@@ -13,8 +13,10 @@
 #include <memory>
 #include <mutex>
 #include <optional>
+#include <span>
 
 #include "core/frame.h"
+#include "core/ring.h"
 #include "kernels/spec/scene_flow.h"
 #include "render/effect_mask.h"
 
@@ -22,26 +24,34 @@ namespace kirari::app::play {
 
 // Ce que le masque lit d'une carte : une valeur d'effet par tuile, les drapeaux de la paire, et la part de
 // l'image que couvre la grille (work_width × work_height : l'image de travail de la carte).
-//  - Effet : 1 dans la couche des effets sûrs (EffectTiles::sure : la porte plus large, la montée plus
-//    haute), quelle que soit la confiance (l'éclat d'une explosion ne doit pas attendre) ;
+//  - Éclaircie prouvée de la source b (après caméra, sans historique) : 1 dans la couche des effets sûrs
+//    (EffectTiles::sure : la porte plus large, la montée plus haute) ;
 //  - Partout : la marge entière (1). Aucune classe de la carte ne sépare une lumière d'une surface : une
 //    bougie immobile sortait en décor, puis en dessin (son contour net sur le noir), et perdait 60 % de sa
 //    montée. Aucun éclat ne se perd en HDR.
-// Une coupe ne donne aucune tuile (le masque repart du neutre) ; une paire tenue ou un fondu n'apprennent
-// rien.
+// Une coupe ne donne aucune tuile (le masque repart du neutre) ; un fondu n'autorise aucun supplément.
 render::EffectTiles effect_tiles_of(const kernels::SceneMotion& scene, int work_width, int work_height,
-                                    std::int64_t span_us, bool cut);
+                                    std::int64_t span_us, bool cut,
+                                    std::span<const std::uint8_t> current_brightening = {});
 
-// Au-delà, la note la plus récente ne vaut plus pour une source gradée (EffectBook::for_source) : six images
-// à 23,976 i/s.
-inline constexpr std::int64_t kEffectStaleUs = 250'000;
+// Sans carte, aucune note ; une coupe remet le masque à zéro et une même SourceId le préserve,
+// même sans grille. La coupe et le fondu priment sur la tenue.
+std::optional<render::EffectTiles> effect_tiles_for_pair(
+    const kernels::SceneMotion* scene, int work_width, int work_height, std::int64_t span_us, bool cut,
+    std::span<const std::uint8_t> current_brightening = {}, bool same_source = false);
 
 struct EffectNote {
   std::uint32_t epoch = 0;
   std::int64_t from_us = 0;  // pts de a
   std::int64_t to_us = 0;    // pts de b
+  SourceId left;             // identité exacte de a et b, pour les images synthétiques à l'écran
+  SourceId right;
   std::shared_ptr<const render::EffectTiles> tiles;
 };
+
+// La note pourrait modifier le grade local de cette source. Un tampon déjà gradé ne doit pas laisser
+// ce supplément sur un autre dessin, même si sa luma est jugée tenue pour la reprise SPAN.
+bool effect_can_boost(const std::optional<EffectNote>& note);
 
 // Les dernières paires, écrites par gpu et lues par main à chaque présentation (verrou court).
 class EffectBook {
@@ -49,12 +59,12 @@ class EffectBook {
   // Assez pour l'avance de gpu sur l'écran (anneau et images en vol), comme PairMarks.
   static constexpr std::size_t kKept = 64;
   void add(EffectNote note);
-  // La paire qui finit sur ou après pts_us et commence avant : l'image montrée en fait partie.
+  // La note de la paire à cet instant ; le follower vérifie les IDs réels et limite le guide à la
+  // fraction d'une synthèse. Jamais au-delà de b.
   std::optional<EffectNote> at(std::uint32_t epoch, std::int64_t pts_us) const;
-  // Le grade avant le warp (source_grade.h) : la note la plus récente de l'époque, celle de la paire qui
-  // finit sur la source en tête (ou la précédente, quand la source est agrandie en avance), si elle finit au
-  // plus kEffectStaleUs avant pts_us. Plus ancienne, la carte s'est tue : rien, le masque revient au neutre.
-  std::optional<EffectNote> for_source(std::uint32_t epoch, std::int64_t pts_us) const;
+  // Le grade avant le warp : uniquement la note de la source au PTS exact dans son époque.
+  std::optional<EffectNote> for_source(std::uint32_t epoch, std::int64_t pts_us,
+                                       std::optional<SourceId> source_id = std::nullopt) const;
   void clear();
 
  private:
@@ -74,6 +84,8 @@ struct EffectSummary {
   double held = 0.0;
   double sure = 0.0;
   std::int64_t pts_us = kNoPts;
+  std::uint32_t epoch = 0;
+  SourceId source;
 };
 EffectSummary effect_summary(const render::EffectMask& mask, bool on);
 
@@ -119,11 +131,10 @@ class EffectFollower {
   // L'image montrée (pts_us, kNoPts : inconnu) et la note de sa paire. Sa propre époque fait foi,
   // même sans note. Vrai si le masque a changé.
   bool show(const std::optional<EffectNote>& note, std::int64_t pts_us,
-            std::optional<std::uint32_t> frame_epoch = std::nullopt);
+            std::optional<std::uint32_t> frame_epoch = std::nullopt, const RingFrame* frame = nullptr);
   // Une source gradée avant le warp, de l'époque epoch, et la note de EffectBook::for_source. Une autre
-  // époque remet le masque à zéro ; sans note, il fait un pas d'une image vers le neutre. Vrai si le masque a
-  // changé.
-  bool source(std::uint32_t epoch, const std::optional<EffectNote>& note);
+  // époque remet le masque à zéro ; sans note, le guide disparaît immédiatement. Vrai si le masque a changé.
+  bool source(std::uint32_t epoch, std::int64_t pts_us, const std::optional<EffectNote>& note);
   void reset();
   const render::EffectMask& mask() const { return mask_; }
 
@@ -132,8 +143,12 @@ class EffectFollower {
   std::optional<std::uint32_t> epoch_;
   std::int64_t from_us_ = 0;
   std::int64_t to_us_ = 0;
+  SourceId left_;
+  SourceId right_;
   bool seen_ = false;
-  std::optional<std::int64_t> last_pts_;  // la dernière image montrée sans note
+  float last_fraction_ = 0.0F;
+  std::optional<std::int64_t> last_pts_;  // la dernière image effectivement suivie
+  std::optional<RingFrame> last_frame_;   // identité du slot et de la vraie paire présentée
 };
 
 }  // namespace kirari::app::play

@@ -1,0 +1,12 @@
+etape	mesures	total_ms	mediane_ms	p95_ms
+ingestion	158	23.535	0.109	0.335
+analyse de l'image	151	14.700	0.093	0.293
+rôle agrandissement	135	3849.550	28.572	30.895
+moteur 3×1080×1920	135	3848.549	28.565	30.889
+écriture du ring	144	42.769	0.292	0.487
+mesures de la paire	152	31.069	0.167	0.370
+réduction Area	3	0.357	0.114	0.136
+entrée de RIFE	150	16.521	0.072	0.352
+rôle interpolation	107	2034.248	18.847	22.838
+moteur RIFE fusionné 1920×1088	107	2033.317	18.840	22.830
+recadrage de RIFE	107	5.263	0.040	0.053

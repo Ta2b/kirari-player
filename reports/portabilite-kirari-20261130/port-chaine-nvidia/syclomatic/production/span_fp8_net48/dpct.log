@@ -1,0 +1,29 @@
+warning: CUDA version 12.9 is only partially supported [-Wunknown-cuda-version]
+In file included from /home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/span_fp8_net48.cu:4:
+In file included from /home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/span_fp8_body.cuh:13:
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/span_fp8_kernels.cuh:17:10: fatal error: 'cutlass/conv/conv2d_problem_size.h' file not found
+   17 | #include "cutlass/conv/conv2d_problem_size.h"
+      |          ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/span_fp8_kernels.cuh:385:5: warning: DPCT1049:5: The work-group size passed to the SYCL kernel may exceed the limit. To get the device limit, query info::device::max_work_group_size. Adjust the work-group size if needed.
+  385 |     net_kernel<Base, Mode, Relu, Act16><<<grid, block, smem, s>>>(params, kp);
+      |     ^
+Previous migration result exist, try to merge it.
+Previous migration result exist, try to merge it.
+Previous migration result exist, try to merge it.
+Previous migration result exist, try to merge it.
+Previous migration result exist, try to merge it.
+Previous migration result exist, try to merge it.
+Previous migration result exist, try to merge it.
+Previous migration result exist, try to merge it.
+Previous migration result exist, try to merge it.
+Previous migration result exist, try to merge it.
+Previous migration result exist, try to merge it.
+Previous migration result exist, try to merge it.
+
+Parsing: /home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/span_fp8_net48.cu
+Analyzing: /home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/span_fp8_net48.cu
+Migrating: /home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/span_fp8_net48.cu
+Processed 13 file(s) in -in-root folder "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src"
+
+See Diagnostics Reference to resolve warnings and complete the migration:
+https://oneapi-src.github.io/SYCLomatic/dev_guide/reference/diagnostics-reference.html

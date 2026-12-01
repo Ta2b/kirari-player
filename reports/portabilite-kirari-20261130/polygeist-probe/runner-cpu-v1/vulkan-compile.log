@@ -1,0 +1,1 @@
+c++ -std=c++23 -O2 -Wall -Wextra -Werror -Wno-missing-field-initializers -I. -I/home/ta2b/ajp-deps-main/include /home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/polygeist-probe/pool_vk.cpp -lvulkan -o /home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/polygeist-probe/runner-cpu-v1/pool-vk

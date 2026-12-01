@@ -1,0 +1,457 @@
+{
+  "hashes": {
+    "/home/ta2b/.local/share/kirari/backends/tensorrt/11.3.0.99/trtexec": "da8bb323985238dd930c5f77216af93b835b01c8405a9a03713e02e7a25b19ca",
+    "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/lot2-drba-reprise-20261128/profil/.cache/kirari/modeles/temporalfix_s1_v1.1_op18_fp16-fusion1-window-half-540x960-90deed0d4b672c91-bloc2.onnx": "b84a9575bd03c02e1b7eefd8d778023be9afafe8622e396c9466bd0964730b82",
+    "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/lot2-drba-reprise-20261128/profil/.cache/kirari/engines/aji-v3-effed34c0b584767e19536f7e63a0387296b67135f98f3dce7bc649815191aea.engine": "0234df920e64e0727cbb0101273cf474c0a0c608484558b53a40a7345cf57101",
+    "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/lot2-drba-reprise-20261128/profil/.cache/kirari/engines/aji-v3-effed34c0b584767e19536f7e63a0387296b67135f98f3dce7bc649815191aea.engine.layers.json": "2b5a186b2d6a095d59951260f27cc5db8bfd5dac56667bcccb0c558705b74eff",
+    "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/lecteur-zml/src/app/models/temporalfix/temporalfix_s1_v1.1_op18_fp16.onnx": "90deed0d4b672c918e112a760107455a9a1689db22b5b45311b23953ab3dd35f",
+    "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/lot2-combine-export-20261128/source-cut.mkv": "00fc7e6ebbc4c45394b5d57b6937295fa51e68b44b087a75aae2e0be71bd050a",
+    "/tmp/kirari-tfix-b2-hwc8.cqlP76/verify_pitch.cpp": "ae990fb90d6f65462cc712465bb841425dbb6490637f90f6b2d161d9c82df6b5"
+  },
+  "cases": [
+    {
+      "label": "synth-0",
+      "input": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/lot3-tfix-bloc2-tuner-20261128/pair-0/input.f16",
+      "input_sha": "213072be9889242fadf534ad7585bbe3f78db58b5601308a932af4ca82ca7aac",
+      "oracle": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/lot3-tfix-bloc2-tuner-20261128/pair-0/oracle.f32",
+      "oracle_sha": "89f3f72efbcd3ef3e65c0618480354a14e5295cb9f7f1a97c2912bc73bbc78f3",
+      "old_baseline_sha": "368f85c8bbcb1ce0d473249cfeada3d5394f80fb08b04c6aed9fb2278353e344",
+      "old_baseline_quality": {
+        "whole": {
+          "nonfinite": 0,
+          "min_psnr_db": 64.83378782102821,
+          "psnr_per_role_db": [
+            65.4486769883548,
+            64.83378782102821,
+            65.51573557400643
+          ],
+          "max_abs_per_role": [
+            0.02170640230178833,
+            0.004565179347991943,
+            0.0144805908203125
+          ],
+          "p99_abs_per_role": [
+            0.005707800090312952,
+            0.00168756008148193,
+            0.004181265830993652
+          ],
+          "psnr_per_batch_db": [
+            64.89605528845263,
+            65.09513414637067,
+            64.8908503858965,
+            64.83378782102821,
+            65.12747687918655,
+            64.88320907104195
+          ],
+          "max_abs": 0.02170640230178833,
+          "p99_abs": 0.004354953765869141
+        },
+        "supports": [
+          {
+            "nonfinite": 0,
+            "min_psnr_db": 64.89605528845263,
+            "psnr_per_role_db": [
+              66.17696283666798,
+              64.89605528845263,
+              66.45073848286964
+            ],
+            "max_abs_per_role": [
+              0.02170640230178833,
+              0.0030721426010131836,
+              0.012811064720153809
+            ],
+            "p99_abs_per_role": [
+              0.00584998488426208,
+              0.001742201447486876,
+              0.004217135161161422
+            ],
+            "psnr_per_batch_db": [
+              64.89605528845263
+            ],
+            "max_abs": 0.02170640230178833,
+            "p99_abs": 0.004438310861587535
+          },
+          {
+            "nonfinite": 0,
+            "min_psnr_db": 65.09513414637067,
+            "psnr_per_role_db": [
+              71.47187477419742,
+              65.09513414637067,
+              66.69024390723095
+            ],
+            "max_abs_per_role": [
+              0.01636791229248047,
+              0.0030012130737304688,
+              0.009681463241577148
+            ],
+            "p99_abs_per_role": [
+              0.005586892478167985,
+              0.0016232743859291065,
+              0.004198819398880002
+            ],
+            "psnr_per_batch_db": [
+              65.09513414637067
+            ],
+            "max_abs": 0.01636791229248047,
+            "p99_abs": 0.0043493568897247335
+          },
+          {
+            "nonfinite": 0,
+            "min_psnr_db": 64.8908503858965,
+            "psnr_per_role_db": [
+              73.80920342084696,
+              64.8908503858965,
+              69.24022599836415
+            ],
+            "max_abs_per_role": [
+              0.018656501546502113,
+              0.003140002489089966,
+              0.0144805908203125
+            ],
+            "p99_abs_per_role": [
+              0.0057903957366943325,
+              0.0017331260442733749,
+              0.004155067801475525
+            ],
+            "psnr_per_batch_db": [
+              64.8908503858965
+            ],
+            "max_abs": 0.018656501546502113,
+            "p99_abs": 0.004333333969116213
+          },
+          {
+            "nonfinite": 0,
+            "min_psnr_db": 64.83378782102821,
+            "psnr_per_role_db": [
+              70.10209089252653,
+              64.83378782102821,
+              65.51573557400643
+            ],
+            "max_abs_per_role": [
+              0.01450490951538086,
+              0.004565179347991943,
+              0.009012281894683838
+            ],
+            "p99_abs_per_role": [
+              0.005522801391780371,
+              0.0016977497935295096,
+              0.004129811227321625
+            ],
+            "psnr_per_batch_db": [
+              64.83378782102821
+            ],
+            "max_abs": 0.01450490951538086,
+            "p99_abs": 0.004292955696582795
+          },
+          {
+            "nonfinite": 0,
+            "min_psnr_db": 65.12747687918655,
+            "psnr_per_role_db": [
+              72.63511674836218,
+              65.12747687918655,
+              65.96519416624648
+            ],
+            "max_abs_per_role": [
+              0.017102740705013275,
+              0.0028148889541625977,
+              0.012583017349243164
+            ],
+            "p99_abs_per_role": [
+              0.005603438876569269,
+              0.001580698490142822,
+              0.004227211475372314
+            ],
+            "psnr_per_batch_db": [
+              65.12747687918655
+            ],
+            "max_abs": 0.017102740705013275,
+            "p99_abs": 0.004383296370506289
+          },
+          {
+            "nonfinite": 0,
+            "min_psnr_db": 64.88320907104195,
+            "psnr_per_role_db": [
+              65.4486769883548,
+              64.88320907104195,
+              66.43218007111791
+            ],
+            "max_abs_per_role": [
+              0.020432651042938232,
+              0.003153085708618164,
+              0.010204792022705078
+            ],
+            "p99_abs_per_role": [
+              0.005980898141860958,
+              0.001723814904689788,
+              0.0041751044988632205
+            ],
+            "psnr_per_batch_db": [
+              64.88320907104195
+            ],
+            "max_abs": 0.020432651042938232,
+            "p99_abs": 0.00433698356151581
+          }
+        ]
+      }
+    },
+    {
+      "label": "synth-1",
+      "input": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/lot3-tfix-bloc2-tuner-20261128/pair-1/input.f16",
+      "input_sha": "5d2a4e7ffd19063d0a51f942b73a14f24de5759683803d0b2581ef550f6223ba",
+      "oracle": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/lot3-tfix-bloc2-tuner-20261128/pair-1/oracle.f32",
+      "oracle_sha": "1b3a33793350700f3651487bb408e775fea0c6693cbf5731b73821a66aa9b26a",
+      "old_baseline_sha": "1bf5ecbe943a062fa99bc29b47c3d79e800647d70b8f75798570886bb1f1c24f",
+      "old_baseline_quality": {
+        "whole": {
+          "nonfinite": 0,
+          "min_psnr_db": 62.86280092149929,
+          "psnr_per_role_db": [
+            62.86280092149929,
+            67.74267854185811,
+            67.70987389994465
+          ],
+          "max_abs_per_role": [
+            0.13163423538208008,
+            0.016220569610595703,
+            0.09505081176757812
+          ],
+          "p99_abs_per_role": [
+            0.037664337158203054,
+            0.006794140338897697,
+            0.0272322702407837
+          ],
+          "psnr_per_batch_db": [
+            62.92087142565484,
+            63.0427203923181,
+            63.10510050106974,
+            62.86280092149929,
+            63.00357303722873,
+            63.031469809133974
+          ],
+          "max_abs": 0.13163423538208008,
+          "p99_abs": 0.02851744174957277
+        },
+        "supports": [
+          {
+            "nonfinite": 0,
+            "min_psnr_db": 62.92087142565484,
+            "psnr_per_role_db": [
+              62.92087142565484,
+              67.74267854185811,
+              67.70987389994465
+            ],
+            "max_abs_per_role": [
+              0.09869956970214844,
+              0.016220569610595703,
+              0.09266185760498047
+            ],
+            "p99_abs_per_role": [
+              0.03682048559188843,
+              0.006700901985168454,
+              0.028045754432678222
+            ],
+            "psnr_per_batch_db": [
+              62.92087142565484
+            ],
+            "max_abs": 0.09869956970214844,
+            "p99_abs": 0.028890306949615606
+          },
+          {
+            "nonfinite": 0,
+            "min_psnr_db": 63.0427203923181,
+            "psnr_per_role_db": [
+              63.0427203923181,
+              67.89095544232299,
+              67.96512931199243
+            ],
+            "max_abs_per_role": [
+              0.11339473724365234,
+              0.015411853790283203,
+              0.07032251358032227
+            ],
+            "p99_abs_per_role": [
+              0.037780079841613676,
+              0.0066025668382644655,
+              0.026511936187744126
+            ],
+            "psnr_per_batch_db": [
+              63.0427203923181
+            ],
+            "max_abs": 0.11339473724365234,
+            "p99_abs": 0.02806067943573
+          },
+          {
+            "nonfinite": 0,
+            "min_psnr_db": 63.10510050106974,
+            "psnr_per_role_db": [
+              63.10510050106974,
+              67.7987368191821,
+              67.84946592654518
+            ],
+            "max_abs_per_role": [
+              0.09794044494628906,
+              0.016010046005249023,
+              0.09057998657226562
+            ],
+            "p99_abs_per_role": [
+              0.037503203153610214,
+              0.00722269296646117,
+              0.02711032390594482
+            ],
+            "psnr_per_batch_db": [
+              63.10510050106974
+            ],
+            "max_abs": 0.09794044494628906,
+            "p99_abs": 0.02820095539093019
+          },
+          {
+            "nonfinite": 0,
+            "min_psnr_db": 62.86280092149929,
+            "psnr_per_role_db": [
+              62.86280092149929,
+              68.60415677337062,
+              67.9393063930699
+            ],
+            "max_abs_per_role": [
+              0.13163423538208008,
+              0.015143394470214844,
+              0.07587242126464844
+            ],
+            "p99_abs_per_role": [
+              0.038189878463744935,
+              0.00651501178741455,
+              0.027527244091033937
+            ],
+            "psnr_per_batch_db": [
+              62.86280092149929
+            ],
+            "max_abs": 0.13163423538208008,
+            "p99_abs": 0.028912663459777874
+          },
+          {
+            "nonfinite": 0,
+            "min_psnr_db": 63.00357303722873,
+            "psnr_per_role_db": [
+              63.00357303722873,
+              68.15912886225836,
+              68.04665488663979
+            ],
+            "max_abs_per_role": [
+              0.0958547592163086,
+              0.015712738037109375,
+              0.09505081176757812
+            ],
+            "p99_abs_per_role": [
+              0.038196930885314936,
+              0.007089271545410142,
+              0.027485570907592773
+            ],
+            "psnr_per_batch_db": [
+              63.00357303722873
+            ],
+            "max_abs": 0.0958547592163086,
+            "p99_abs": 0.02856758117675784
+          },
+          {
+            "nonfinite": 0,
+            "min_psnr_db": 63.031469809133974,
+            "psnr_per_role_db": [
+              63.031469809133974,
+              68.5905606290713,
+              68.22888922554864
+            ],
+            "max_abs_per_role": [
+              0.10588741302490234,
+              0.01616048812866211,
+              0.09202194213867188
+            ],
+            "p99_abs_per_role": [
+              0.03766214370727529,
+              0.006825988292694087,
+              0.026787476539611808
+            ],
+            "psnr_per_batch_db": [
+              63.031469809133974
+            ],
+            "max_abs": 0.10588741302490234,
+            "p99_abs": 0.02828333854675294
+          }
+        ]
+      }
+    },
+    {
+      "label": "real-002",
+      "input": "/tmp/kirari-tfix-s1-b2-conf-first2-20261129/bloc2-first002.input.f16",
+      "input_sha": "3d4e98a81e990b41032887da299102130b081caee8a99e300734847e6d48fa3c",
+      "capture_manifest_sha": "b38d47630561ab2b2ecbdd0e761f9b4a46d2cd99e5b812aaf8f494baf1e41696",
+      "window_half_sha": "13f4e7a92ec18c1798e2c3e335f3c89b86c7209d4dcba0a8e241bc7bc22f0e8a",
+      "pts": [
+        {
+          "best_effort_timestamp": 83,
+          "best_effort_timestamp_time": "0.083000"
+        },
+        {
+          "best_effort_timestamp": 125,
+          "best_effort_timestamp_time": "0.125000"
+        },
+        {
+          "best_effort_timestamp": 167,
+          "best_effort_timestamp_time": "0.167000"
+        },
+        {
+          "best_effort_timestamp": 209,
+          "best_effort_timestamp_time": "0.209000"
+        },
+        {
+          "best_effort_timestamp": 250,
+          "best_effort_timestamp_time": "0.250000"
+        },
+        {
+          "best_effort_timestamp": 292,
+          "best_effort_timestamp_time": "0.292000"
+        },
+        {
+          "best_effort_timestamp": 334,
+          "best_effort_timestamp_time": "0.334000"
+        }
+      ]
+    }
+  ],
+  "first013_preparation_required": true,
+  "role_groups": {
+    "flow_xy": [
+      0,
+      2
+    ],
+    "mask": [
+      2,
+      3
+    ],
+    "attributes": [
+      3,
+      11
+    ]
+  },
+  "input_bytes": {
+    "chw": 40435200,
+    "hwc8": 49766400,
+    "extra": 9331200
+  },
+  "output_bytes_both": 1077120,
+  "expected_pitches": {
+    "A": [
+      0,
+      0
+    ],
+    "B": [
+      32,
+      0
+    ]
+  },
+  "onnx_raw_output_shape_declared": false,
+  "onnx_inferred_checked": true,
+  "runtime": 110300,
+  "builder": 5,
+  "tiling": 3,
+  "acceptance": "\u226545dB per support/role, relative unchanged; direct first conv; no named input/extra reformat; 2 ABBA p50/p95 \u22655%, p99 nondegraded"
+}

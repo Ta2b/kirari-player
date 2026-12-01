@@ -1,0 +1,16 @@
+{
+  "url": "https://files.pythonhosted.org/packages/cc/42/da0cbd3e2a06260c03ad95a0e8278b082283c7d7eb587f8c09b2c8975813/MNN-3.0.0-cp312-cp312-manylinux_2_17_x86_64.manylinux2014_x86_64.whl",
+  "size": 15077598,
+  "downloaded_header_bytes": 10948,
+  "extensions": {
+    "_tools.cpython-312-x86_64-linux-gnu.so": {
+      "status": "stack_executable",
+      "p_flags": 7
+    },
+    "_mnncengine.cpython-312-x86_64-linux-gnu.so": {
+      "status": "stack_executable",
+      "p_flags": 7
+    }
+  },
+  "full_archive_sha_not_verified": true
+}

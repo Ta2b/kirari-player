@@ -1,0 +1,14 @@
+{
+  "gpu": false,
+  "module_sha256": "f8934f43bb11c7fa627cf609d6a56ce683ccc3f15d3e1f8b8a4ef01398c871fb",
+  "test_sha256": "03532c97b3c6c6fa48d0b54c008d961121524a11f596bd7af270633199f5bc9d",
+  "catalogue_exact": true,
+  "command_future": [
+    "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/tfix-libaji033-20261130/rc11-exact-private-confirmation/quality-test-cpu/kirari_backend_tensorrt_tests",
+    "[.tfix_fused]",
+    "--reporter",
+    "junit",
+    "--out",
+    "hardware.xml"
+  ]
+}

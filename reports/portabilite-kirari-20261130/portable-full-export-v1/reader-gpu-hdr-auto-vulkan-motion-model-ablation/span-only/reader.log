@@ -1,0 +1,75 @@
+[2026-11-30 22:56:22.803] [app] [info] journal : kirari.log · kirari 0.13.0
+[2026-11-30 22:56:22.807] [app] [info] priorité haute : accordée
+[2026-11-30 22:56:22.817] [app] [info] interface : police CJK /usr/share/fonts/wenquanyi/wqy-zenhei/wqy-zenhei.ttc (sans-serif:lang=ja)
+[2026-11-30 22:56:23.254] [app] [warning] libplacebo : Vulkan 1.4 is not supported by the current version of shaderc. Falling back to 1.3!
+[2026-11-30 22:56:23.255] [app] [info] présentation : niveau wayland (present_id2 false, present_wait2 false, present timing false, date absolue false, horodatages calibrés false, wp_presentation true)
+[2026-11-30 22:56:23.256] [app] [info] surface Vulkan : 30 configurations, HDR10 (ST2084) offert [format 58 espace 0] [format 58 espace 1000104013] [format 58 espace 1000104006] [format 58 espace 1000104008] [format 58 espace 1000104010] [format 64 espace 0] [format 64 espace 1000104013] [format 64 espace 1000104006] [format 64 espace 1000104008] [format 64 espace 1000104010] [format 50 espace 0] [format 50 espace 1000104013] [format 50 espace 1000104006] [format 44 espace 0] [format 44 espace 1000104013] [format 44 espace 1000104006] [format 43 espace 0] [format 43 espace 1000104013] [format 43 espace 1000104006] [format 37 espace 0] [format 37 espace 1000104013] [format 37 espace 1000104006] [format 97 espace 0] [format 97 espace 1000104013] [format 97 espace 1000104002] [format 97 espace 1000104003] [format 97 espace 1000104005] [format 97 espace 1000104006] [format 97 espace 1000104007] [format 97 espace 1000104011]
+[2026-11-30 22:56:23.256] [app] [info] cache des shaders : 43 objets relus (494 Ko)
+[2026-11-30 22:56:23.256] [app] [info] moteurs sur leur propre file (famille 2, file 1), à côté de l'affichage
+[2026-11-30 22:56:23.261] [app] [info] interface : police embarquée Inter
+[2026-11-30 22:56:23.261] [app] [info] interface : police de repli /usr/share/fonts/noto/NotoSans-Regular.ttf chargée
+[2026-11-30 22:56:23.261] [app] [info] interface : police de repli /usr/share/fonts/wenquanyi/wqy-zenhei/wqy-zenhei.ttc chargée
+[2026-11-30 22:56:23.261] [app] [info] …/engines.lock missing: only bundled engines are offered
+[2026-11-30 22:56:23.268] [backend] [info] [vk_compute] appareil adopté : NVIDIA GeForce RTX 4070 Ti (NVIDIA 620.70.06), Vulkan 1.4, UUID 734b8f770247bd1e82eb5a94bb031e31, PCI 0000:01:00.0, timeline, stockage 16 bits, fp16, int16, int8, contrôle des sous-groupes, sous-groupes pleins, atomiques float, sous-groupes de 32, push 256 o, groupe 1024 invocations, partagée 49152 o, tampon 4294967295 o, matrices coopératives activées, modèle mémoire Vulkan, matrices FP8
+[2026-11-30 22:56:23.272] [backend] [info] backend Vulkan : NVIDIA GeForce RTX 4070 Ti, famille NVIDIA Ada, unités matricielles utilisées ; tuiles du pilote : 16×16×16 f16→f16, 16×8×16 f16→f16, 16×8×8 f16→f16, 16×16×16 f16→f32, 16×8×16 f16→f32, 16×8×8 f16→f32, 16×16×32 u8→u32, 16×16×32 u8→s32, 16×16×32 s8→s32, 16×8×32 u8→u32, 16×8×32 u8→s32, 16×8×32 s8→s32, 16×16×16 ?→f32, 16×16×32 e5m2→f16, 16×16×32 e5m2→f32, 16×16×32 e4m3→f16, 16×16×32 e4m3→f32
+[2026-11-30 22:56:23.299] [app] [info] écran card1-DP-1 : MAG 272U E16 · HDR10, peak 1037 nits, average 265, black 0.00064 nit · QD-OLED (known model) · VRR on
+[2026-11-30 22:56:23.299] [app] [info] GPU : NVIDIA GeForce RTX 4070 Ti · 12 GB · Resizable BAR active, 12 GB · Tensor cores
+[2026-11-30 22:56:23.300] [app] [info] écran sur la carte du rendu (NVIDIA GeForce RTX 4070 Ti)
+[2026-11-30 22:56:23.301] [backend] [info] [vk_compute] appareil adopté : NVIDIA GeForce RTX 4070 Ti (NVIDIA 620.70.06), Vulkan 1.4, UUID 734b8f770247bd1e82eb5a94bb031e31, PCI 0000:01:00.0, timeline, stockage 16 bits, fp16, int16, int8, contrôle des sous-groupes, sous-groupes pleins, atomiques float, sous-groupes de 32, push 256 o, groupe 1024 invocations, partagée 49152 o, tampon 4294967295 o, matrices coopératives activées, modèle mémoire Vulkan, matrices FP8
+[2026-11-30 22:56:23.304] [backend] [info] backend Vulkan : NVIDIA GeForce RTX 4070 Ti, famille NVIDIA Ada, unités matricielles utilisées ; tuiles du pilote : 16×16×16 f16→f16, 16×8×16 f16→f16, 16×8×8 f16→f16, 16×16×16 f16→f32, 16×8×16 f16→f32, 16×8×8 f16→f32, 16×16×32 u8→u32, 16×16×32 u8→s32, 16×16×32 s8→s32, 16×8×32 u8→u32, 16×8×32 u8→s32, 16×8×32 s8→s32, 16×16×16 ?→f32, 16×16×32 e5m2→f16, 16×16×32 e5m2→f32, 16×16×32 e4m3→f16, 16×16×32 e4m3→f32
+[2026-11-30 22:56:23.316] [app] [info] backend vulkan (NVIDIA GeForce RTX 4070 Ti) depuis bin/kirari_backend_vulkan.so
+[2026-11-30 22:56:23.333] [backend] [info] [vk_compute] appareil adopté : NVIDIA GeForce RTX 4070 Ti (NVIDIA 620.70.06), Vulkan 1.4, UUID 734b8f770247bd1e82eb5a94bb031e31, PCI 0000:01:00.0, timeline, stockage 16 bits, fp16, int16, int8, contrôle des sous-groupes, sous-groupes pleins, atomiques float, sous-groupes de 32, push 256 o, groupe 1024 invocations, partagée 49152 o, tampon 4294967295 o, matrices coopératives activées, modèle mémoire Vulkan, matrices FP8
+[2026-11-30 22:56:23.336] [backend] [info] backend Vulkan : NVIDIA GeForce RTX 4070 Ti, famille NVIDIA Ada, unités matricielles utilisées ; tuiles du pilote : 16×16×16 f16→f16, 16×8×16 f16→f16, 16×8×8 f16→f16, 16×16×16 f16→f32, 16×8×16 f16→f32, 16×8×8 f16→f32, 16×16×32 u8→u32, 16×16×32 u8→s32, 16×16×32 s8→s32, 16×8×32 u8→u32, 16×8×32 u8→s32, 16×8×32 s8→s32, 16×16×16 ?→f32, 16×16×32 e5m2→f16, 16×16×32 e5m2→f32, 16×16×32 e4m3→f16, 16×16×32 e4m3→f32
+[2026-11-30 22:56:23.342] [app] [info] moteur SPAN prêt en 0.0 s (construction prévue 115 s)
+[2026-11-30 22:56:23.342] [app] [info] moteur SPAN 2x_AnimeJaNai_HD_V3.1_Balanced_SPANF3_b8f64_unshuffle_fp16-b29b2451673ccf33.ajpvk
+[2026-11-30 22:56:23.391] [app] [info] HDR de l'écran selon SDL : activé=true marge=3.77 blanc SDR=3.31
+[2026-11-30 22:56:23.391] [app] [info] pic du système : aucune sortie DP-1 dans …/kwinoutputconfig.json (KDE seulement) : pic = marge de SDL × 203 nits
+[2026-11-30 22:56:23.391] [app] [info] [MTBB] Shingeki no Kyojin - 01v2 (BD 1080p) [0FE64CCD].mkv : HDR · SPAN ×2 · 2x_AnimeJaNai_HD_V3.1_Balanced_SPANF3_b8f64_unshuffle_fp16 FP16 · vulkan · 1920x1080 → 3840x2160
+[2026-11-30 22:56:23.414] [audio] [info] piste « opus » (48000 Hz, 2 canaux) vers 48000 Hz, 2 canaux
+[2026-11-30 22:56:23.418] [media] [info] piste 0 : hevc décodé par vulkan
+[2026-11-30 22:56:23.420] [app] [info] banc grade : écran final
+[2026-11-30 22:56:23.427] [app] [warning] look : HDR grading base ver.9.0 33 point.cube : 12839 entrees inutilisees remplacees
+[2026-11-30 22:56:23.427] [app] [info] look : HDR grading base ver.9.0 33 point.cube (33 points)
+[2026-11-30 22:56:23.432] [app] [info] look : HDR-contrast-Enhancement-L.cube (33 points)
+[2026-11-30 22:56:23.437] [app] [info] look : Highlight-Enhancement-L.cube (33 points)
+[2026-11-30 22:56:23.441] [app] [info] look : skin fix.cube (33 points)
+[2026-11-30 22:56:23.476] [app] [info] look : table de 129³ points, une lecture par pixel
+[2026-11-30 22:56:23.476] [app] [info] HDR · SPAN ×2 · 2x_AnimeJaNai_HD_V3.1_Balanced_SPANF3_b8f64_unshuffle_fp16 FP16 · vulkan · 1920x1080 → 3840x2160
+[2026-11-30 22:56:23.476] [app] [info] video hevc 1920x1080 (vulkan)
+[2026-11-30 22:56:23.476] [app] [info] audio opus jpn
+[2026-11-30 22:56:23.476] [app] [info] subtitles ass eng
+[2026-11-30 22:56:23.476] [app] [info] HDR10 output (PQ BT.2020) · HDR · grade
+[2026-11-30 22:56:23.493] [app] [info] VRR : capable · non armé
+[2026-11-30 22:56:23.498] [app] [info] contrat d'écran : référence 203 nits (par défaut, k 1.000), pic 766 nits (marge de SDL, 766 du contenu), MaxFALL 265 (MaxFALL de l'EDID, 265 du contenu), noir 0.0006, OLED, primaires R 0.684/0.305 G 0.250/0.715 B 0.147/0.062
+[2026-11-30 22:56:23.540] [app] [info] vrai noir : noir de la source 0.0000 nit, marches 1 et 2 0.0000 et 0.0000 nit ; 0 sous 0.0000, pied jusqu'à 0.0117 nit
+[2026-11-30 22:56:23.540] [app] [info] --hdr-metadata : maximum annoncé 766 nits, MaxFALL 265 (pic 766, blanc SDR 203)
+[2026-11-30 22:56:23.540] [app] [info] VRR : capable
+[2026-11-30 22:56:29.684] [app] [info] flashs rapides : pic du grade plafonné à 250 nits
+[2026-11-30 22:56:29.745] [app] [info] fin : 145 images neuves, 146 présentations, 0 sautées, 0 manquées, 0 sans interpolation à dessein (coupes, dessins tenus), 4 jetées au seek, 0 sans sous-titres en attente ; temps par image médian 42.0 ms (σ 1.6 ms), p95 42.6 ms ; retard p95 0.0 ms ; composition médiane 0.5 ms
+[2026-11-30 22:56:29.745] [app] [info] cadence haute : présentation fifo, marge VRR 1.0 %, pertes de l'affichage 0 (hors de la contre-pression), pertes du GPU 0 ; en mouvement (hors coupes et dessins tenus) 24.0 i/s ; mode Rapide inactif
+[2026-11-30 22:56:29.749] [app] [info] énergie : 994.1 J, 6855.7 mJ par image neuve
+[2026-11-30 22:56:29.761] [app] [info] ressources à la fermeture de la chaîne : mémoire 588 Mio, 25 threads, 202 descripteurs, mémoire vidéo 3578 / 12282 Mio
+[2026-11-30 22:56:29.795] [gpu] [info] Zone qui bouge sur 126 paires : blocs changés 96 %, boîte 100 %, boîte sous la moitié 0 fois
+[2026-11-30 22:56:29.795] [gpu] [info] SPAN repris : 14 sur 155 images (9.0 %), série la plus longue 11, arrêts à la limite 0, à l'ancre 0, images abîmées 0 ; paires par pire bloc (niveaux) : jusqu'à 0.7 14, 1 0, 1.5 0, 2 0, 3 0, 5 3, au-delà 136
+[2026-11-30 22:56:29.795] [gpu] [info] anneau : 144 attentes d'un slot libre, 5927.3 ms en tout, la plus longue 42.3 ms
+[2026-11-30 22:56:29.795] [gpu] [info] Interpolation : 0 instants laissés en retard sans calcul, 0 calculés après leur instant
+[2026-11-30 22:56:29.795] [gpu] [info] profil hôte · attente des mesures de la paire : médiane 0.14 ms, p95 0.81 ms (165)
+[2026-11-30 22:56:29.860] [app] [info] profil GPU : ingestion · 156 mesures, total 22 ms, médiane 0.11 ms, p95 0.35 ms
+[2026-11-30 22:56:29.860] [app] [info] profil GPU : analyse de l'image · 155 mesures, total 13 ms, médiane 0.10 ms, p95 0.10 ms
+[2026-11-30 22:56:29.860] [app] [info] profil GPU : rôle agrandissement · 140 mesures, total 4237 ms, médiane 29.95 ms, p95 32.70 ms
+[2026-11-30 22:56:29.860] [app] [info] profil GPU : moteur 3×1080×1920 · 140 mesures, total 4236 ms, médiane 29.94 ms, p95 32.69 ms
+[2026-11-30 22:56:29.860] [app] [info] profil GPU : écriture du ring · 154 mesures, total 44 ms, médiane 0.27 ms, p95 0.44 ms
+[2026-11-30 22:56:29.860] [app] [info] profil GPU : mesures de la paire · 166 mesures, total 37 ms, médiane 0.18 ms, p95 0.53 ms
+[2026-11-30 22:56:29.860] [app] [info] profil GPU : réduction Area · 2 mesures, total 0 ms, médiane 0.22 ms, p95 0.29 ms
+[2026-11-30 22:56:30.106] [app] [info] veilleur d'écriture : 148 réveils de main
+[2026-11-30 22:56:30.108] [app] [info] ressources après la fermeture de la chaîne : mémoire 417 Mio, 14 threads, 91 descripteurs
+[2026-11-30 22:56:30.109] [app] [info] profil GPU · grade HDR : médiane 1.56 ms, p95 1.75 ms (144 images, centiles sur 144)
+[2026-11-30 22:56:30.109] [app] [info] profil GPU · grade HDR · AnimeJaNai HDR grade - luminance locale 1/8 : moyenne 0.034 ms (145 passes)
+[2026-11-30 22:56:30.109] [app] [info] profil GPU · grade HDR · AnimeJaNai HDR grade - zone 1/32, flou et lissage temporel en une passe : moyenne 0.219 ms (145 passes)
+[2026-11-30 22:56:30.109] [app] [info] profil GPU · grade HDR · AnimeJaNai HDR anime - surfaces ancrees, seuls les emetteurs montent : moyenne 0.146 ms (145 passes)
+[2026-11-30 22:56:30.109] [app] [info] profil GPU · grade HDR · AnimeJaNai HDR - look : construction de la table : moyenne 0.000 ms (1 passes)
+[2026-11-30 22:56:30.109] [app] [info] profil GPU · grade HDR · AnimeJaNai HDR - look (table 3D) : moyenne 0.913 ms (145 passes)
+[2026-11-30 22:56:30.109] [app] [info] profil GPU · grade HDR · AnimeJaNai HDR - vrai noir, max local 8x8 : moyenne 0.066 ms (145 passes)
+[2026-11-30 22:56:30.109] [app] [info] profil GPU · grade HDR · AnimeJaNai HDR - fin du grade : vrai noir OLED, compression vers l'écran, sortie SDR : moyenne 0.123 ms (145 passes)
+[2026-11-30 22:56:30.110] [app] [info] présentation : niveau wayland, 149 présentées, 148 revenues (0 écartées), 0 perdues, 0 sans demande de date, 0 file pleine ; 165.000 Hz mesurés, latence de sortie 0 µs
+[2026-11-30 22:56:30.263] [app] [info] fermeture : 154 ms

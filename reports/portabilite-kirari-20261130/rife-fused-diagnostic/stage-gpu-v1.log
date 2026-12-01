@@ -1,0 +1,24 @@
+Filters: [.rife_stage_diag] [.rife_stage_diag]
+Randomness seeded to: 4291591043
+tests sans la couche de validation Vulkan (couche VK_LAYER_KHRONOS_validation absente) ; KIRARI_TEST_VULKAN_VALIDATION=require pour l'exiger
+[2026-11-30 17:19:39.356] [vk_compute] [info] appareil créé : NVIDIA GeForce RTX 4070 Ti (NVIDIA 620.70.06), Vulkan 1.3, UUID 734b8f770247bd1e82eb5a94bb031e31, PCI 0000:01:00.0, timeline, stockage 16 bits, fp16, int16, int8, contrôle des sous-groupes, sous-groupes pleins, atomiques float, sous-groupes de 32, push 256 o, groupe 1024 invocations, partagée 49152 o, tampon 4294967295 o, matrices coopératives activées, modèle mémoire Vulkan, matrices FP8
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+kirari-rife-stage-probe is a Catch2 v3.16.0 host application.
+Run with -? for options
+
+-------------------------------------------------------------------------------
+Diagnostic étage : RIFE4.25 Vulkan lecture double et scratch
+-------------------------------------------------------------------------------
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/rife-fused-diagnostic/stage_probe.inc:110
+...............................................................................
+
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/rc115-stack-only-candidate/tests/unit/vk_backend/rife_fused_chain_test.cpp:56: FAILED:
+  {Unknown expression after the reported line}
+due to a fatal error condition:
+  SIGTERM - Termination request signal
+
+===============================================================================
+test cases: 1 | 1 failed
+assertions: 6 | 5 passed | 1 failed
+

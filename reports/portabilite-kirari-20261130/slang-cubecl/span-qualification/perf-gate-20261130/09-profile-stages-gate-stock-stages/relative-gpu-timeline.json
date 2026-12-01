@@ -1,0 +1,72 @@
+[
+  {
+    "pass": 1,
+    "iteration": 0,
+    "stage": "fused",
+    "start_us": 0.0,
+    "end_us": 1277.95
+  },
+  {
+    "pass": 1,
+    "iteration": 1,
+    "stage": "fused",
+    "start_us": 0.0,
+    "end_us": 1278.98
+  },
+  {
+    "pass": 1,
+    "iteration": 2,
+    "stage": "fused",
+    "start_us": 0.0,
+    "end_us": 1278.98
+  },
+  {
+    "pass": 1,
+    "iteration": 3,
+    "stage": "fused",
+    "start_us": 0.0,
+    "end_us": 1277.95
+  },
+  {
+    "pass": 1,
+    "iteration": 4,
+    "stage": "fused",
+    "start_us": 0.0,
+    "end_us": 1276.93
+  },
+  {
+    "pass": 2,
+    "iteration": 0,
+    "stage": "fused",
+    "start_us": 0.0,
+    "end_us": 1277.95
+  },
+  {
+    "pass": 2,
+    "iteration": 1,
+    "stage": "fused",
+    "start_us": 0.0,
+    "end_us": 1309.7
+  },
+  {
+    "pass": 2,
+    "iteration": 2,
+    "stage": "fused",
+    "start_us": 0.0,
+    "end_us": 1277.95
+  },
+  {
+    "pass": 2,
+    "iteration": 3,
+    "stage": "fused",
+    "start_us": 0.0,
+    "end_us": 1275.9
+  },
+  {
+    "pass": 2,
+    "iteration": 4,
+    "stage": "fused",
+    "start_us": 0.0,
+    "end_us": 1278.98
+  }
+]

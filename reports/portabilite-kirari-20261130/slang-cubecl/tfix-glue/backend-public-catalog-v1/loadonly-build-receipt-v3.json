@@ -1,0 +1,36 @@
+{
+  "gpu": false,
+  "original_source": {
+    "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/slang-cubecl/tfix-glue/backend-private-corrected-v1/private_window.cpp",
+    "bytes": 12303,
+    "sha256": "505e346bec53a246b29282e73c5c433e3b2e8f69385db0d9056754adbc75fe5c"
+  },
+  "generated_source": {
+    "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/slang-cubecl/tfix-glue/backend-public-catalog-v1/private_window_loadonly_v3.cpp",
+    "bytes": 14753,
+    "sha256": "59d3a49b586469aebbac05ed7366bc61d5b79ec993fbfd7f0ed7323c5317155e"
+  },
+  "object": {
+    "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/tfix-vulkan-public-catalog-v1/objects/private_window_loadonly_v3.cpp.o",
+    "bytes": 144336,
+    "sha256": "013db0a038223377f750a937ab2365e4bbff0febe13b77c0434ade431f425ac7"
+  },
+  "exe": {
+    "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/tfix-vulkan-public-catalog-v1/private_window_loadonly_v3",
+    "bytes": 6096792,
+    "sha256": "15350f4c111c894d3c0dd89467571f51237af52a3ae678a8624bbfb216a9b887"
+  },
+  "relink_sha256": "d99a77b7bafc4c904e250b422a401ef0681459b44e27e54ef2f10bb94231a0d8",
+  "no_builder_calls": true,
+  "samples_per_role": 32,
+  "warm_per_role_s": 1,
+  "strict_precision_matches_existing": {
+    "fixed": false,
+    "tuned": true
+  },
+  "key_proof": {
+    "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/slang-cubecl/tfix-glue/backend-public-catalog-v1/relink-logs/loadonly-key.run.log",
+    "bytes": 7567,
+    "sha256": "01e9eebc328b5c025955e99b77ea94b1d2840ca177de957de9ebb3ed037c1a14"
+  }
+}

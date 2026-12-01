@@ -1,0 +1,9 @@
+{
+  "app": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/rife-motion-b2-reader-v1/bin/kirari-motion-grade-placement",
+  "app_sha256": "bb79431bd901e71a4f1972a96c574fb331a351ab80627d011e5e0c8908dee884",
+  "parent_app_sha256": "bac00782216afbbabeb99e8dbdc814571a57ec999c23c6a47226489bef92f1d5",
+  "source_sha256": "b7af47428ce3a0f21937d538693d61e43987b2ee009280d53f3aa8574592bcb7",
+  "chain_object_sha256": "f935f23fffd0878e036fdfed1617df583ebb8bd78d3ddbeb86a0472864d37c34",
+  "flag": "KIRARI_AB_GRADE_FINAL_ONLY",
+  "gpu_accessed": false
+}

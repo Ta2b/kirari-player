@@ -1,0 +1,327 @@
+Filters: [receipts]
+Randomness seeded to: 3178878951
+[2026-11-30 09:43:42.096] [prepare] [info] modele 1920x1080 : construction de aji-v3-7adef35cbbda8c363fd5b185c83be2810e8e0ab200c4e11d4b61bea26e96bb1e.engine
+[2026-11-30 09:43:42.119] [prepare] [info] modele 1920x1080 : 3 couches dont 2 reformatages ; rapport aji-v3-7adef35cbbda8c363fd5b185c83be2810e8e0ab200c4e11d4b61bea26e96bb1e.engine.layers.json
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+kirari_prepare_tests is a Catch2 v3.16.0 host application.
+Run with -? for options
+
+-------------------------------------------------------------------------------
+Constructeur brut : aucune réattestation d'un plan sans empreinte
+-------------------------------------------------------------------------------
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/nvidia-stack-upgrade-20261130/builder-receipts-hardening/overlay/tests/unit/prepare/builder_vendor_test.cpp:286
+...............................................................................
+
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/nvidia-stack-upgrade-20261130/builder-receipts-hardening/overlay/tests/unit/prepare/builder_vendor_test.cpp:297: FAILED:
+  CHECK_FALSE( TrtexecBuilder(bench.config).build(bench.model, kHd, progress) )
+with expansion:
+  !{?}
+
+[2026-11-30 09:43:42.119] [prepare] [info] modele 1920x1080 : moteur en cache aji-v3-7adef35cbbda8c363fd5b185c83be2810e8e0ab200c4e11d4b61bea26e96bb1e.engine
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/nvidia-stack-upgrade-20261130/builder-receipts-hardening/overlay/tests/unit/prepare/builder_vendor_test.cpp:305: FAILED:
+  CHECK( test::refusal(TrtexecBuilder(bench.config).build(bench.model, kHd, progress)) == RefusalCode::FieldMissing )
+with expansion:
+  {?} == 1
+
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/nvidia-stack-upgrade-20261130/builder-receipts-hardening/overlay/tests/unit/prepare/builder_vendor_test.cpp:306: FAILED:
+  CHECK_FALSE( test::fs::exists(digest) )
+with expansion:
+  !true
+
+[2026-11-30 09:43:42.119] [prepare] [info] modele 1920x1080 : moteur en cache aji-v3-7adef35cbbda8c363fd5b185c83be2810e8e0ab200c4e11d4b61bea26e96bb1e.engine
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/nvidia-stack-upgrade-20261130/builder-receipts-hardening/overlay/tests/unit/prepare/builder_vendor_test.cpp:311: FAILED:
+  CHECK_FALSE( rebuilt->reused )
+with expansion:
+  !true
+
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/nvidia-stack-upgrade-20261130/builder-receipts-hardening/overlay/tests/unit/prepare/builder_vendor_test.cpp:312: FAILED:
+  CHECK( bench.builder_calls() == 2 )
+with expansion:
+  1 == 2
+
+[2026-11-30 09:43:42.119] [prepare] [info] modele 1920x1080 : moteur en cache aji-v3-7adef35cbbda8c363fd5b185c83be2810e8e0ab200c4e11d4b61bea26e96bb1e.engine
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/nvidia-stack-upgrade-20261130/builder-receipts-hardening/overlay/tests/unit/prepare/builder_vendor_test.cpp:316: FAILED:
+  CHECK( bench.builder_calls() == 2 )
+with expansion:
+  1 == 2
+
+[2026-11-30 09:43:42.120] [prepare] [info] modele 1920x1080 : construction de aji-v3-7adef35cbbda8c363fd5b185c83be2810e8e0ab200c4e11d4b61bea26e96bb1e.engine
+[2026-11-30 09:43:42.142] [prepare] [info] modele 1920x1080 : 3 couches dont 2 reformatages ; rapport aji-v3-7adef35cbbda8c363fd5b185c83be2810e8e0ab200c4e11d4b61bea26e96bb1e.engine.layers.json
+[2026-11-30 09:43:42.143] [prepare] [info] modele 1920x1080 : moteur en cache aji-v3-7adef35cbbda8c363fd5b185c83be2810e8e0ab200c4e11d4b61bea26e96bb1e.engine
+-------------------------------------------------------------------------------
+Constructeur brut : aucune réattestation d'un plan sans empreinte
+-------------------------------------------------------------------------------
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/nvidia-stack-upgrade-20261130/builder-receipts-hardening/overlay/tests/unit/prepare/builder_vendor_test.cpp:286
+...............................................................................
+
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/nvidia-stack-upgrade-20261130/builder-receipts-hardening/overlay/tests/unit/prepare/builder_vendor_test.cpp:305: FAILED:
+  CHECK( test::refusal(TrtexecBuilder(bench.config).build(bench.model, kHd, progress)) == RefusalCode::FieldMissing )
+with expansion:
+  {?} == 1
+
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/nvidia-stack-upgrade-20261130/builder-receipts-hardening/overlay/tests/unit/prepare/builder_vendor_test.cpp:306: FAILED:
+  CHECK_FALSE( test::fs::exists(digest) )
+with expansion:
+  !true
+
+[2026-11-30 09:43:42.143] [prepare] [info] modele 1920x1080 : moteur en cache aji-v3-7adef35cbbda8c363fd5b185c83be2810e8e0ab200c4e11d4b61bea26e96bb1e.engine
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/nvidia-stack-upgrade-20261130/builder-receipts-hardening/overlay/tests/unit/prepare/builder_vendor_test.cpp:311: FAILED:
+  CHECK_FALSE( rebuilt->reused )
+with expansion:
+  !true
+
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/nvidia-stack-upgrade-20261130/builder-receipts-hardening/overlay/tests/unit/prepare/builder_vendor_test.cpp:312: FAILED:
+  CHECK( bench.builder_calls() == 2 )
+with expansion:
+  1 == 2
+
+[2026-11-30 09:43:42.143] [prepare] [info] modele 1920x1080 : moteur en cache aji-v3-7adef35cbbda8c363fd5b185c83be2810e8e0ab200c4e11d4b61bea26e96bb1e.engine
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/nvidia-stack-upgrade-20261130/builder-receipts-hardening/overlay/tests/unit/prepare/builder_vendor_test.cpp:316: FAILED:
+  CHECK( bench.builder_calls() == 2 )
+with expansion:
+  1 == 2
+
+[2026-11-30 09:43:42.144] [prepare] [info] modele 1920x1080 : construction de aji-v3-7adef35cbbda8c363fd5b185c83be2810e8e0ab200c4e11d4b61bea26e96bb1e.engine
+[2026-11-30 09:43:42.166] [prepare] [warning] modele 1920x1080 : trtexec a échoué faute de place : 280428544 octets libres dans le dossier du moteur, il en faut au moins 512 Mo ; journal : /tmp/kirari-prepare-2438874985-3682673787/moteurs/aji-v3-7adef35cbbda8c363fd5b185c83be2810e8e0ab200c4e11d4b61bea26e96bb1e.engine.build.log (InsufficientSpace)
+-------------------------------------------------------------------------------
+Constructeur brut : nouvel essai ne reprend pas les restes du précédent
+-------------------------------------------------------------------------------
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/nvidia-stack-upgrade-20261130/builder-receipts-hardening/overlay/tests/unit/prepare/builder_vendor_test.cpp:271
+...............................................................................
+
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/nvidia-stack-upgrade-20261130/builder-receipts-hardening/overlay/tests/unit/prepare/builder_vendor_test.cpp:282: FAILED:
+  CHECK( bench.builder_calls() == 2 )
+with expansion:
+  1 == 2
+with message:
+  mode := "stale-engine"
+
+[2026-11-30 09:43:42.168] [prepare] [info] modele 1920x1080 : construction de aji-v3-7adef35cbbda8c363fd5b185c83be2810e8e0ab200c4e11d4b61bea26e96bb1e.engine
+[2026-11-30 09:43:42.190] [prepare] [warning] modele 1920x1080 : trtexec a échoué faute de place : 280428544 octets libres dans le dossier du moteur, il en faut au moins 512 Mo ; journal : /tmp/kirari-prepare-773908530-3904362140/moteurs/aji-v3-7adef35cbbda8c363fd5b185c83be2810e8e0ab200c4e11d4b61bea26e96bb1e.engine.build.log (InsufficientSpace)
+-------------------------------------------------------------------------------
+Constructeur brut : nouvel essai ne reprend pas les restes du précédent
+-------------------------------------------------------------------------------
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/nvidia-stack-upgrade-20261130/builder-receipts-hardening/overlay/tests/unit/prepare/builder_vendor_test.cpp:271
+...............................................................................
+
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/nvidia-stack-upgrade-20261130/builder-receipts-hardening/overlay/tests/unit/prepare/builder_vendor_test.cpp:282: FAILED:
+  CHECK( bench.builder_calls() == 2 )
+with expansion:
+  1 == 2
+with message:
+  mode := "stale-inspector"
+
+[2026-11-30 09:43:42.192] [prepare] [info] modele 1920x1080 : construction de aji-v3-7adef35cbbda8c363fd5b185c83be2810e8e0ab200c4e11d4b61bea26e96bb1e.engine
+[2026-11-30 09:43:42.214] [prepare] [warning] modele 1920x1080 : trtexec n'a pas écrit de rapport des couches
+-------------------------------------------------------------------------------
+Constructeur brut : nouveau plan sans Inspector complet refusé
+-------------------------------------------------------------------------------
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/nvidia-stack-upgrade-20261130/builder-receipts-hardening/overlay/tests/unit/prepare/builder_vendor_test.cpp:254
+...............................................................................
+
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/nvidia-stack-upgrade-20261130/builder-receipts-hardening/overlay/tests/unit/prepare/builder_vendor_test.cpp:265: FAILED:
+  CHECK_FALSE( result )
+with expansion:
+  !{?}
+with message:
+  mode := "no-layers"
+
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/nvidia-stack-upgrade-20261130/builder-receipts-hardening/overlay/tests/unit/prepare/builder_vendor_test.cpp:267: FAILED:
+  CHECK_FALSE( test::fs::exists(plan.engine) )
+with expansion:
+  !true
+with message:
+  mode := "no-layers"
+
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/nvidia-stack-upgrade-20261130/builder-receipts-hardening/overlay/tests/unit/prepare/builder_vendor_test.cpp:268: FAILED:
+  CHECK_FALSE( test::fs::exists(CacheEntry{.destination=plan.engine}.digest_file()) )
+with expansion:
+  !true
+with message:
+  mode := "no-layers"
+
+[2026-11-30 09:43:42.215] [prepare] [info] modele 1920x1080 : construction de aji-v3-7adef35cbbda8c363fd5b185c83be2810e8e0ab200c4e11d4b61bea26e96bb1e.engine
+[2026-11-30 09:43:42.238] [prepare] [info] modele 1920x1080 : 0 couches dont 0 reformatages ; rapport aji-v3-7adef35cbbda8c363fd5b185c83be2810e8e0ab200c4e11d4b61bea26e96bb1e.engine.layers.json
+-------------------------------------------------------------------------------
+Constructeur brut : nouveau plan sans Inspector complet refusé
+-------------------------------------------------------------------------------
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/nvidia-stack-upgrade-20261130/builder-receipts-hardening/overlay/tests/unit/prepare/builder_vendor_test.cpp:254
+...............................................................................
+
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/nvidia-stack-upgrade-20261130/builder-receipts-hardening/overlay/tests/unit/prepare/builder_vendor_test.cpp:265: FAILED:
+  CHECK_FALSE( result )
+with expansion:
+  !{?}
+with message:
+  mode := "empty-layers"
+
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/nvidia-stack-upgrade-20261130/builder-receipts-hardening/overlay/tests/unit/prepare/builder_vendor_test.cpp:267: FAILED:
+  CHECK_FALSE( test::fs::exists(plan.engine) )
+with expansion:
+  !true
+with message:
+  mode := "empty-layers"
+
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/nvidia-stack-upgrade-20261130/builder-receipts-hardening/overlay/tests/unit/prepare/builder_vendor_test.cpp:268: FAILED:
+  CHECK_FALSE( test::fs::exists(CacheEntry{.destination=plan.engine}.digest_file()) )
+with expansion:
+  !true
+with message:
+  mode := "empty-layers"
+
+[2026-11-30 09:43:42.239] [prepare] [info] modele 1920x1080 : construction de aji-v3-7adef35cbbda8c363fd5b185c83be2810e8e0ab200c4e11d4b61bea26e96bb1e.engine
+[2026-11-30 09:43:42.262] [prepare] [info] modele 1920x1080 : 1 couches dont 0 reformatages ; rapport aji-v3-7adef35cbbda8c363fd5b185c83be2810e8e0ab200c4e11d4b61bea26e96bb1e.engine.layers.json
+-------------------------------------------------------------------------------
+Constructeur brut : nouveau plan sans Inspector complet refusé
+-------------------------------------------------------------------------------
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/nvidia-stack-upgrade-20261130/builder-receipts-hardening/overlay/tests/unit/prepare/builder_vendor_test.cpp:254
+...............................................................................
+
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/nvidia-stack-upgrade-20261130/builder-receipts-hardening/overlay/tests/unit/prepare/builder_vendor_test.cpp:265: FAILED:
+  CHECK_FALSE( result )
+with expansion:
+  !{?}
+with message:
+  mode := "malformed-layers"
+
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/nvidia-stack-upgrade-20261130/builder-receipts-hardening/overlay/tests/unit/prepare/builder_vendor_test.cpp:267: FAILED:
+  CHECK_FALSE( test::fs::exists(plan.engine) )
+with expansion:
+  !true
+with message:
+  mode := "malformed-layers"
+
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/nvidia-stack-upgrade-20261130/builder-receipts-hardening/overlay/tests/unit/prepare/builder_vendor_test.cpp:268: FAILED:
+  CHECK_FALSE( test::fs::exists(CacheEntry{.destination=plan.engine}.digest_file()) )
+with expansion:
+  !true
+with message:
+  mode := "malformed-layers"
+
+[2026-11-30 09:43:42.263] [prepare] [info] modele 1920x1080 : construction de aji-v3-7adef35cbbda8c363fd5b185c83be2810e8e0ab200c4e11d4b61bea26e96bb1e.engine
+[2026-11-30 09:43:42.285] [prepare] [info] modele 1920x1080 : 0 couches dont 0 reformatages ; rapport aji-v3-7adef35cbbda8c363fd5b185c83be2810e8e0ab200c4e11d4b61bea26e96bb1e.engine.layers.json
+-------------------------------------------------------------------------------
+Constructeur brut : nouveau plan sans Inspector complet refusé
+-------------------------------------------------------------------------------
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/nvidia-stack-upgrade-20261130/builder-receipts-hardening/overlay/tests/unit/prepare/builder_vendor_test.cpp:254
+...............................................................................
+
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/nvidia-stack-upgrade-20261130/builder-receipts-hardening/overlay/tests/unit/prepare/builder_vendor_test.cpp:265: FAILED:
+  CHECK_FALSE( result )
+with expansion:
+  !{?}
+with message:
+  mode := "empty-layers-array"
+
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/nvidia-stack-upgrade-20261130/builder-receipts-hardening/overlay/tests/unit/prepare/builder_vendor_test.cpp:267: FAILED:
+  CHECK_FALSE( test::fs::exists(plan.engine) )
+with expansion:
+  !true
+with message:
+  mode := "empty-layers-array"
+
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/nvidia-stack-upgrade-20261130/builder-receipts-hardening/overlay/tests/unit/prepare/builder_vendor_test.cpp:268: FAILED:
+  CHECK_FALSE( test::fs::exists(CacheEntry{.destination=plan.engine}.digest_file()) )
+with expansion:
+  !true
+with message:
+  mode := "empty-layers-array"
+
+[2026-11-30 09:43:42.287] [prepare] [info] modele 1920x1080 : construction de aji-v3-7adef35cbbda8c363fd5b185c83be2810e8e0ab200c4e11d4b61bea26e96bb1e.engine
+[2026-11-30 09:43:42.309] [prepare] [info] modele 1920x1080 : 1 couches dont 0 reformatages ; rapport aji-v3-7adef35cbbda8c363fd5b185c83be2810e8e0ab200c4e11d4b61bea26e96bb1e.engine.layers.json
+-------------------------------------------------------------------------------
+Constructeur brut : nouveau plan sans Inspector complet refusé
+-------------------------------------------------------------------------------
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/nvidia-stack-upgrade-20261130/builder-receipts-hardening/overlay/tests/unit/prepare/builder_vendor_test.cpp:254
+...............................................................................
+
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/nvidia-stack-upgrade-20261130/builder-receipts-hardening/overlay/tests/unit/prepare/builder_vendor_test.cpp:265: FAILED:
+  CHECK_FALSE( result )
+with expansion:
+  !{?}
+with message:
+  mode := "empty-io-array"
+
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/nvidia-stack-upgrade-20261130/builder-receipts-hardening/overlay/tests/unit/prepare/builder_vendor_test.cpp:267: FAILED:
+  CHECK_FALSE( test::fs::exists(plan.engine) )
+with expansion:
+  !true
+with message:
+  mode := "empty-io-array"
+
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/nvidia-stack-upgrade-20261130/builder-receipts-hardening/overlay/tests/unit/prepare/builder_vendor_test.cpp:268: FAILED:
+  CHECK_FALSE( test::fs::exists(CacheEntry{.destination=plan.engine}.digest_file()) )
+with expansion:
+  !true
+with message:
+  mode := "empty-io-array"
+
+[2026-11-30 09:43:42.311] [prepare] [info] modele 1920x1080 : construction de aji-v3-7adef35cbbda8c363fd5b185c83be2810e8e0ab200c4e11d4b61bea26e96bb1e.engine
+[2026-11-30 09:43:42.333] [prepare] [warning] modele 1920x1080 : rapport des couches non gardé : publication : /tmp/kirari-prepare-2012943787-2163520183/moteurs/aji-v3-7adef35cbbda8c363fd5b185c83be2810e8e0ab200c4e11d4b61bea26e96bb1e.engine.layers.json : Is a directory. Vérifiez le stockage du cache, puis rouvrez la vidéo.
+-------------------------------------------------------------------------------
+Constructeur brut : nouveau plan sans Inspector complet refusé
+-------------------------------------------------------------------------------
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/nvidia-stack-upgrade-20261130/builder-receipts-hardening/overlay/tests/unit/prepare/builder_vendor_test.cpp:254
+...............................................................................
+
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/nvidia-stack-upgrade-20261130/builder-receipts-hardening/overlay/tests/unit/prepare/builder_vendor_test.cpp:265: FAILED:
+  CHECK_FALSE( result )
+with expansion:
+  !{?}
+with message:
+  mode := "ok"
+
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/nvidia-stack-upgrade-20261130/builder-receipts-hardening/overlay/tests/unit/prepare/builder_vendor_test.cpp:267: FAILED:
+  CHECK_FALSE( test::fs::exists(plan.engine) )
+with expansion:
+  !true
+with message:
+  mode := "ok"
+
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/nvidia-stack-upgrade-20261130/builder-receipts-hardening/overlay/tests/unit/prepare/builder_vendor_test.cpp:268: FAILED:
+  CHECK_FALSE( test::fs::exists(CacheEntry{.destination=plan.engine}.digest_file()) )
+with expansion:
+  !true
+with message:
+  mode := "ok"
+
+[2026-11-30 09:43:42.334] [prepare] [info] modele 1920x1080 : construction de aji-v3-7adef35cbbda8c363fd5b185c83be2810e8e0ab200c4e11d4b61bea26e96bb1e.engine
+[2026-11-30 09:43:42.356] [prepare] [warning] journal aji-v3-7adef35cbbda8c363fd5b185c83be2810e8e0ab200c4e11d4b61bea26e96bb1e.engine.build.log illisible ou incomplet (droits ou disque plein, voir la place libre)
+[2026-11-30 09:43:42.357] [prepare] [warning] modele 1920x1080 : trtexec a échoué faute de place : 280440832 octets libres dans le dossier du moteur, il en faut au moins 512 Mo ; dernière erreur : [10/18/2026-15:29:26] [E] Error[6]: Could not deserialize timing cache ; journal : /tmp/kirari-prepare-1253243552-3255189449/moteurs/aji-v3-7adef35cbbda8c363fd5b185c83be2810e8e0ab200c4e11d4b61bea26e96bb1e.engine.build.log (InsufficientSpace)
+-------------------------------------------------------------------------------
+Constructeur brut : erreur de journal, construction refusée sans nouvel essai
+-------------------------------------------------------------------------------
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/nvidia-stack-upgrade-20261130/builder-receipts-hardening/overlay/tests/unit/prepare/builder_vendor_test.cpp:234
+...............................................................................
+
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/nvidia-stack-upgrade-20261130/builder-receipts-hardening/overlay/tests/unit/prepare/builder_vendor_test.cpp:248: FAILED:
+  CHECK( test::refusal(result) == RefusalCode::FileUnwritable )
+with expansion:
+  {?} == 8
+
+[2026-11-30 09:43:42.358] [prepare] [info] modele 1920x1080 : construction de aji-v3-7adef35cbbda8c363fd5b185c83be2810e8e0ab200c4e11d4b61bea26e96bb1e.engine
+[2026-11-30 09:43:42.380] [prepare] [warning] journal aji-v3-7adef35cbbda8c363fd5b185c83be2810e8e0ab200c4e11d4b61bea26e96bb1e.engine.build.log illisible ou incomplet (droits ou disque plein, voir la place libre)
+[2026-11-30 09:43:42.380] [prepare] [warning] modele 1920x1080 : trtexec a échoué faute de place : 280440832 octets libres dans le dossier du moteur, il en faut au moins 512 Mo ; dernière erreur : [10/18/2026-15:29:26] [E] Error[6]: Could not deserialize timing cache ; journal : /tmp/kirari-prepare-2428101308-3080945969/moteurs/aji-v3-7adef35cbbda8c363fd5b185c83be2810e8e0ab200c4e11d4b61bea26e96bb1e.engine.build.log (InsufficientSpace)
+-------------------------------------------------------------------------------
+Constructeur brut : erreur de journal, construction refusée sans nouvel essai
+-------------------------------------------------------------------------------
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/nvidia-stack-upgrade-20261130/builder-receipts-hardening/overlay/tests/unit/prepare/builder_vendor_test.cpp:234
+...............................................................................
+
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/nvidia-stack-upgrade-20261130/builder-receipts-hardening/overlay/tests/unit/prepare/builder_vendor_test.cpp:248: FAILED:
+  CHECK( test::refusal(result) == RefusalCode::FileUnwritable )
+with expansion:
+  {?} == 8
+
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/nvidia-stack-upgrade-20261130/builder-receipts-hardening/overlay/tests/unit/prepare/builder_vendor_test.cpp:249: FAILED:
+  CHECK( bench.builder_calls() == (during ? 1 : 0) )
+with expansion:
+  1 == 0
+
+[2026-11-30 09:43:42.382] [prepare] [info] modele 1920x1080 : plan préconstruit kirari-prebuilt-v1-2d293d30cdc750ee3b4a4a5ce3f3927e32306ac2921c5d9000f0430c9ec421cf.engine validé
+[2026-11-30 09:43:42.382] [prepare] [info] modele 1920x1080 : moteur en cache aji-v3-7adef35cbbda8c363fd5b185c83be2810e8e0ab200c4e11d4b61bea26e96bb1e.engine
+===============================================================================
+test cases:  5 |  1 passed |  4 failed
+assertions: 68 | 34 passed | 34 failed
+

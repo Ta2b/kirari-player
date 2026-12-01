@@ -1,0 +1,9 @@
+[
+  "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/span-vertical-perf-v1/probe",
+  "run",
+  "vertical-n4",
+  "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/slang-cubecl/fp16/vertical-wino/vertical-n4-glslc.spv",
+  "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/span-vertical-perf-v1/fixture",
+  "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/port-chaine-nvidia/span/vertical-perf/gpu-v1/one-output.f16",
+  "12"
+]

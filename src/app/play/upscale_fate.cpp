@@ -46,6 +46,11 @@ void UpscaleStage::skip(const DecodedFrame& frame, std::uint32_t output) {
 
 RingStage::Output UpscaleStage::held_b(Output made, const DecodedFrame& frame, std::uint32_t output) {
   const bool on_b = instants_[std::min<std::size_t>(output, instants_.size() - 1)].t >= 0.5F;
+  // DistilDRBA copie réellement une source sur un côté tenu, même si son PTS suit la grille intermédiaire.
+  if (drba_held_) {
+    made.t_num = 0;
+    made.t_den = 1;
+  }
   if (setup_.skip_held && drba() && drba_held_ && on_b) {
     made.left = frame.id;
     made.right = frame.id;

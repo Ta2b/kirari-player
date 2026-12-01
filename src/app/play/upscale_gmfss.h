@@ -52,6 +52,9 @@ struct GmfssKey {
   std::unique_ptr<gpu::TensorBuffer> work;
   std::unique_ptr<gpu::TensorBuffer> spanned;
   std::uint64_t serial = 0;  // comme une source (l'encodage de RIFE)
+  float fraction = 0.0F;     // vrai instant de cette génération de la clé
+  bool grade_attempted = false;
+  bool graded = false;  // domaine réel de spanned, pas celui supposé de la paire
 };
 
 struct GmfssBuffers {

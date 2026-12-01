@@ -1,0 +1,15 @@
+666dc7baf6ee2573dc71f11fdc39d3e75f2b5df176e07e86ecb8861e90776d6b  /home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/rc115-stack-only-candidate/src/gpu/cuda/backend/span_native_wino_vertical.cuh
+14f05c7905b2b7c5e89c1e5a5fd3ed697afb63f3367637efd9a1c4fb9e14965a  /home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/tfix-libaji033-20261130/span-cta-order/bench.cu
+4c30e4273366fcd9e5023cc82b7249146fbe5e7eaeb4864cbd97a2ed918432ee  /home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/tfix-libaji033-20261130/span-cta-order/cta_geometry.h
+cad2d2bfcdf4450834532a39e3533c37206a4af647242c254bbfc7f6cf4b4b88  /home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/tfix-libaji033-20261130/span-cta-order/header.py
+192561be385755dd2cd390bbbd756b01c197f6ba1e2799fd231c024ff0badecc  /home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/tfix-libaji033-20261130/span-cta-order/check_static.py
+046b14619cb5587c7eaf2e81c4869b8daab827d516d5804abbf47b672f98998d  /home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/tfix-libaji033-20261130/span-cta-order/run_sm89_locked.sh
+e3ff17e6f0f68aa133d0149fbbeace5951f59a3b4d7702a9b1376c3c7d67244b  /home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/tfix-libaji033-20261130/span-cta-order/release-sm89.exGKoD/bench
+2f78335a0ce70a97b9c5da19de8503951d070c26589a0ea08ad68204e6e188cf  /home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/tfix-libaji033-20261130/span-cta-order/release-sm89.exGKoD/span_vertical_reverse.cuh
+552c319cc53e41f711c84724e76b653d6b9c7e521d683831e4345e2d9b796b66  /home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/tfix-libaji033-20261130/span-cta-order/release-sm89.exGKoD/ptxas.log
+b1b11e66d8e47dab54c388fd4d31439a13044e00efe60b0b36067d3bf38eef08  /home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/tfix-libaji033-20261130/span-cta-order/release-sm89.exGKoD/resources.log
+523e85edba4063e0d3910aee30f2e35277ade361df4ddadd98fb726e1e393828  /home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/tfix-libaji033-20261130/span-cta-order/release-sm89.exGKoD/static.log
+16a2c22ae3be643493726c82ebb180a90f5ac56c64118c79d555baeea4becf9d  /home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/tfix-libaji033-20261130/span-cta-order/release-sm89.exGKoD/versions.log
+0c96ecf37f4d11dfd0389c578b26017322ba764c02918651449e641192424892  /home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/tfix-libaji033-20261130/span-cta-order/release-sm89.exGKoD/build.command
+7db308c191b7c48f5e5034546586b6ba2fa79d82665bf90ddc594cfdb2ae8ad1  /home/ta2b/.codex/worktrees/kirari-165hz/Ultimate-Anime-VideoPlayer/build/span-c64-toits/poids-deux.bin
+73e0b627fa0aae94e26940d29f4dad03663ef4a636a8afb8f366f238c1d420ce  /home/ta2b/.codex/worktrees/kirari-165hz/Ultimate-Anime-VideoPlayer/build/span-zml.caeXaa/mesure-f2-gemm/activations.f16

@@ -133,6 +133,7 @@ std::expected<std::unique_ptr<Engine>, Refusal> TensorRtBackend::load_drba_fused
                                : RifeNativePiece{};
   auto engine = DrbaFusedEngine::load(*runtime_, cache_dir_, *key, arena(), native_tail);
   if (!engine) return std::unexpected(std::move(engine.error()));
+  if (no_fused_graphs_) (*engine)->force_direct_graphs();
   if (!(*engine)->tail_notice().empty()) log(BackendLogLevel::Info, (*engine)->tail_notice());
   log(BackendLogLevel::Info, std::format("DistilDRBA fusionné chargé : {}×{}, réduction {}", key->width,
                                          key->height, key->plan.tail));

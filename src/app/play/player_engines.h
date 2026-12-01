@@ -64,11 +64,12 @@ struct SnapshotPlan {
   std::optional<std::filesystem::path> path;
   std::int64_t at_us = 0;
   int frames = 1;
+  SnapshotFilter filter;
   // Demande l'instantané à l'écran si since_us remonte à at_us ; true s'il vient d'être demandé
   // (une présentation doit suivre, même en pause).
   bool maybe(PlaceboScreen& screen, std::int64_t since_us) {
-    if (!path || host_now_us() - since_us < at_us) return false;
-    screen.snapshot_next(*path, frames);
+    if (!path || (!filter.media_at_us && host_now_us() - since_us < at_us)) return false;
+    screen.snapshot_next(*path, frames, filter);
     path.reset();
     return true;
   }

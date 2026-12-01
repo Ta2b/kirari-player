@@ -1,0 +1,9 @@
+{
+  "numerical_pass": [
+    "synthetic",
+    "historical",
+    "second"
+  ],
+  "expanded_plan_diagnostic": true,
+  "scope": "diagnostic isol\u00e9, aucune promotion"
+}

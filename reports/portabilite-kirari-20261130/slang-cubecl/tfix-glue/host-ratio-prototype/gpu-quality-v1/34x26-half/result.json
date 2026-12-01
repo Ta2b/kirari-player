@@ -1,0 +1,9 @@
+{
+  "case": "34x26-half",
+  "exitcode": 0,
+  "output_sha256": "3805cb3ec7fa2fae28867249d4b66842444793598294102b78ec5c698c07887d",
+  "expected_sha256": "3805cb3ec7fa2fae28867249d4b66842444793598294102b78ec5c698c07887d",
+  "host_ratio_sha256": "aea3b0b232830f245fc49f82c24c9278eed65f7841b0dac086561cb6a3ad581c",
+  "host_ratio_exact": true,
+  "exact": true
+}

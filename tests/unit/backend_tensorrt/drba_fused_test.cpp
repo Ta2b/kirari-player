@@ -19,6 +19,7 @@
 #include <cuda_runtime_api.h>
 #include <filesystem>
 #include <fstream>
+#include <memory>
 #include <random>
 #include <string>
 #include <vector>
@@ -27,6 +28,7 @@
 
 #include "backend_fixture.h"
 #include "gpu/cuda/backend/drba_fused_kernels.h"
+#include "gpu/cuda_trials.h"
 #include "kernels/ref/half.h"
 #include "prepare/drba_split.h"
 #include "prepare/model_source.h"
@@ -345,6 +347,100 @@ gpu::ShapeSet fixed_input(int h, int w) {
   return {.min = shape, .opt = shape, .max = shape};
 }
 
+// Même plan, même route T2 (la queue HWC8/native n'existe qu'en T4 1920×1088), deux instances :
+// ablation des graphes seulement. Les quatre passages synchronisés couvrent direct utile, warm,
+// capture/lancement et rejeu. Les mêmes adresses sont ensuite remplies d'autres images.
+void compare_capture_modes(gpu::Backend& graph_backend, const gpu::Artifact& artifact,
+                           const std::array<std::vector<float>, 3>& pictures, int h, int w) {
+  Loaded direct(false, gpu::kTrialNoFusedGraphs | gpu::kDisableDrbaNativeTail);
+  REQUIRE(direct.backend != nullptr);
+  struct Buffers {
+    std::vector<std::unique_ptr<gpu::TensorBuffer>> storage;
+    std::array<gpu::Tensor, 2> inputs, movement;
+    std::array<gpu::Tensor, 1> image;
+  };
+  const auto allocate = [&](gpu::Backend& backend) {
+    Buffers out;
+    const auto tensor = [&](std::int64_t channels) {
+      auto buffer = backend.alloc_tensor(gpu::TensorType::F16, {.dims = {1, channels, h, w}});
+      REQUIRE(buffer);
+      const auto value = (*buffer)->tensor();
+      out.storage.push_back(std::move(*buffer));
+      return value;
+    };
+    out.inputs = {tensor(7), tensor(7)};
+    out.image = {tensor(3)};
+    out.movement = {tensor(4), tensor(1)};
+    return out;
+  };
+  auto graph_buffers = allocate(graph_backend);
+  auto direct_buffers = allocate(*direct.backend);
+  // Les moteurs (et leurs capsules) partent avant les buffers et leurs backends, même sur REQUIRE.
+  auto graph_engine = graph_backend.load(artifact);
+  auto direct_engine = direct.backend->load(artifact);
+  REQUIRE(graph_engine);
+  REQUIRE(direct_engine);
+
+  const auto run = [&](gpu::Backend& backend, gpu::Engine& engine, Buffers& buffers, bool motion,
+                       bool times) {
+    std::span<gpu::Tensor> outputs =
+        motion ? std::span<gpu::Tensor>(buffers.movement) : std::span<gpu::Tensor>(buffers.image);
+    const auto bytes = [](const gpu::Tensor& tensor) {
+      return static_cast<std::size_t>(gpu::dense_tensor_bytes(tensor.type, tensor.shape));
+    };
+    for (const auto& output : outputs)
+      REQUIRE(cudaMemset(reinterpret_cast<void*>(output.handle + output.offset), 0xff, bytes(output)) ==
+              cudaSuccess);
+    REQUIRE(cudaDeviceSynchronize() == cudaSuccess);
+    if (times) engine.next_times_only();
+    REQUIRE(backend.enqueue(engine, buffers.inputs, outputs));
+    REQUIRE(cudaDeviceSynchronize() == cudaSuccess);
+    std::vector<std::uint16_t> codes;
+    for (const auto& output : outputs) {
+      const auto start = codes.size();
+      codes.resize(start + bytes(output) / sizeof(std::uint16_t));
+      REQUIRE(cudaMemcpy(codes.data() + start, reinterpret_cast<const void*>(output.handle + output.offset),
+                         bytes(output), cudaMemcpyDeviceToHost) == cudaSuccess);
+    }
+    REQUIRE(std::ranges::all_of(codes, [](std::uint16_t code) { return (code & 0x7c00U) != 0x7c00U; }));
+    return codes;
+  };
+  auto current = pictures;
+  std::vector<std::uint16_t> previous;
+  for (int phase = 0; phase < 2; ++phase) {
+    if (phase != 0) std::swap(current[0], current[2]);
+    const auto [a, b] = pairs_of(current, h, w, phase == 0 ? 0.5F : 1.25F);
+    for (auto* buffers : {&graph_buffers, &direct_buffers}) {
+      upload(buffers->inputs[0], a);
+      upload(buffers->inputs[1], b);
+    }
+    for (const bool motion : {false, true}) {
+      for (int pass = 0; pass < 4; ++pass) {
+        const auto got = run(graph_backend, **graph_engine, graph_buffers, motion, false);
+        const auto want = run(*direct.backend, **direct_engine, direct_buffers, motion, false);
+        CHECK(got == want);  // codes FP16 exacts, pas une moyenne PSNR
+        if (!motion && pass == 3) {
+          if (phase != 0) CHECK(got != previous);
+          previous = got;
+        }
+      }
+    }
+    // D6, l'instant seul par la voie scalaire, puis image ou flot/masque sur la même paire tenue.
+    for (auto [backend, buffers] :
+         {std::pair{&graph_backend, &graph_buffers}, std::pair{direct.backend, &direct_buffers}}) {
+      REQUIRE(backend->kernels() != nullptr);
+      for (const auto& input : buffers->inputs) REQUIRE(backend->kernels()->rife_time(input, 0.375F));
+    }
+    for (const bool motion : {false, true})
+      for (int pass = 0; pass < 4; ++pass)
+        CHECK(run(graph_backend, **graph_engine, graph_buffers, motion, true) ==
+              run(*direct.backend, **direct_engine, direct_buffers, motion, true));
+  }
+  graph_backend.drain();
+  direct.backend->drain();
+  // Les compteurs réels du registre de la chaîne sont journalisés à la destruction de graph_engine.
+}
+
 // Compare la chaîne fusionnée au DistilDRBA entier de TensorRT sur une paire de paires, des deux côtés.
 void compare_engines(const std::string& file, int h, int w) {
   const fs::path onnx = fs::path(KIRARI_DRBA_MODEL_DIR) / file;
@@ -409,9 +505,11 @@ void compare_engines(const std::string& file, int h, int w) {
     auto buffer = loaded.backend->alloc_tensor(gpu::TensorType::F16, rgb);
     REQUIRE(buffer);
     std::vector<gpu::Tensor> outs{(*buffer)->tensor()};
-    // Trois lancements de suite : exécution à froid, capture du graphe CUDA, rejeu ; le dernier est celui
-    // qu'on lit.
-    for (int i = 0; i < 3; ++i) REQUIRE(loaded.backend->enqueue(engine, inputs, outs));
+    // Direct utile, warm terminé, capture/lancement et rejeu ; le dernier est celui qu'on lit.
+    for (int i = 0; i < 4; ++i) {
+      REQUIRE(loaded.backend->enqueue(engine, inputs, outs));
+      REQUIRE(cudaDeviceSynchronize() == cudaSuccess);
+    }
     return download(outs[0]);
   };
   for (const float tau : {0.5F, 1.25F}) {
@@ -447,9 +545,10 @@ void compare_engines(const std::string& file, int h, int w) {
     REQUIRE(loaded.backend->kernels() != nullptr);
     REQUIRE(loaded.backend->kernels()->rife_time(inputs[0], tau / 2.0F));
     REQUIRE(loaded.backend->kernels()->rife_time(inputs[1], tau / 2.0F));
-    for (int i = 0; i < 3; ++i) {
+    for (int i = 0; i < 4; ++i) {
       (*fused)->next_times_only();
       REQUIRE(loaded.backend->enqueue(**fused, inputs, outs));
+      REQUIRE(cudaDeviceSynchronize() == cudaSuccess);
     }
     const auto got = download(outs[0]);
     CHECK(got == fused_dense);
@@ -458,6 +557,13 @@ void compare_engines(const std::string& file, int h, int w) {
     const double score = psnr_of(got, want, worst);
     WARN(file << " tau " << tau << " (temps seul) : PSNR " << score << " dB contre TensorRT entier");
     CHECK(score >= 50.0);
+  }
+  if (w <= 640) {
+    // Pas de duplication des plans : recharger le même artefact, après les témoins de qualité.
+    loaded.backend->drain();
+    fused->reset();
+    reference->reset();
+    compare_capture_modes(*loaded.backend, *fused_artifact, images, h, w);
   }
 }
 

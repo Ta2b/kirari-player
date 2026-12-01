@@ -1,0 +1,13 @@
+{
+  "source_file": "strict-stage-calibration-gpu-v1.log",
+  "source_bytes": 46528659,
+  "source_sha256": "ca2bf0b09c73a8cefc34e840f5a831d613cccdc0172b908f4f56087765aecfbe",
+  "archive_file": "strict-stage-calibration-gpu-v1.log.gz",
+  "archive_bytes": 2054270,
+  "archive_sha256": "85d89cb3b0fe4cb1ac9165bed072df7d96b5ee49fa5148b8b89cd0c39643008f",
+  "decompressed_sha256": "ca2bf0b09c73a8cefc34e840f5a831d613cccdc0172b908f4f56087765aecfbe",
+  "lossless_verified": true,
+  "command": "gzip -n -k strict-stage-calibration-gpu-v1.log; gzip -cd strict-stage-calibration-gpu-v1.log.gz | sha256sum",
+  "original_gpu_exit": 42,
+  "note": "Full original Catch2 log retained losslessly; one mechanical wrong-archive assertion expands both complete byte vectors. No GPU replay. Restore with gzip -cd to an unused file."
+}

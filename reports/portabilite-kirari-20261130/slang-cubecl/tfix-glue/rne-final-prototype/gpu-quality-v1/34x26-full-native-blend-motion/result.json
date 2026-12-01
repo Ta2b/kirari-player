@@ -1,0 +1,14 @@
+{
+  "case": "34x26-full-native-blend-motion",
+  "exitcode": 0,
+  "output_sha256": "006ae207268fa35352831132b5170af32a093ced9c19e7008ee53ad055aae636",
+  "expected_sha256": "006ae207268fa35352831132b5170af32a093ced9c19e7008ee53ad055aae636",
+  "pass": true,
+  "exact": true,
+  "metrics": [
+    116700,
+    0,
+    0,
+    0
+  ]
+}

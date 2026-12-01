@@ -1,0 +1,678 @@
+{
+  "records": [
+    {
+      "case": "22x18-half-planar-conf-held",
+      "exitcode": 0,
+      "output_sha256": "68b8db1b9dbada897d1c8b430576be58d09f5f0f03611545a769018fb04f073d",
+      "expected_sha256": "68b8db1b9dbada897d1c8b430576be58d09f5f0f03611545a769018fb04f073d",
+      "pass": true,
+      "exact": true,
+      "metrics": [
+        44688,
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "case": "22x18-half-planar-conf-cut",
+      "exitcode": 0,
+      "output_sha256": "6076f96cb9d4bcddd54e21a3406c2394e7ef63c950e6197fbeb4699bee268a6a",
+      "expected_sha256": "6076f96cb9d4bcddd54e21a3406c2394e7ef63c950e6197fbeb4699bee268a6a",
+      "pass": true,
+      "exact": true,
+      "metrics": [
+        44688,
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "case": "22x18-half-planar-conf-motion",
+      "exitcode": 0,
+      "output_sha256": "928ea1c91de62721ed8126257a4ff0b953dea14db80e95fb09664ebeb598716b",
+      "expected_sha256": "928ea1c91de62721ed8126257a4ff0b953dea14db80e95fb09664ebeb598716b",
+      "pass": true,
+      "exact": true,
+      "metrics": [
+        44688,
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "case": "22x18-half-planar-blend-held",
+      "exitcode": 0,
+      "output_sha256": "6d17b3f8eb48de1fc14dca1c90d03ba6bef5a2fcc1921f018d446b49bf381a0b",
+      "expected_sha256": "6d17b3f8eb48de1fc14dca1c90d03ba6bef5a2fcc1921f018d446b49bf381a0b",
+      "pass": true,
+      "exact": true,
+      "metrics": [
+        44688,
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "case": "22x18-half-planar-blend-cut",
+      "exitcode": 0,
+      "output_sha256": "0a97b7de69f7072ed379fe2ee7086099a156c185248ada2fcd52fe7e9af5be5f",
+      "expected_sha256": "0a97b7de69f7072ed379fe2ee7086099a156c185248ada2fcd52fe7e9af5be5f",
+      "pass": true,
+      "exact": true,
+      "metrics": [
+        44688,
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "case": "22x18-half-planar-blend-motion",
+      "exitcode": 0,
+      "output_sha256": "93af34e0ad66aae7ecf5d61cbacfb7f722f0261ec90c8418fef1b60983f4bd49",
+      "expected_sha256": "93af34e0ad66aae7ecf5d61cbacfb7f722f0261ec90c8418fef1b60983f4bd49",
+      "pass": true,
+      "exact": true,
+      "metrics": [
+        44688,
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "case": "22x18-half-native-conf-held",
+      "exitcode": 0,
+      "output_sha256": "2beacfc572329635ef3e5d3826f9a514554c92b2029ae3af968ffe1d10fd6f99",
+      "expected_sha256": "2beacfc572329635ef3e5d3826f9a514554c92b2029ae3af968ffe1d10fd6f99",
+      "pass": true,
+      "exact": true,
+      "metrics": [
+        57872,
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "case": "22x18-half-native-conf-cut",
+      "exitcode": 0,
+      "output_sha256": "208f9f7766c11bd68c6ba96d932670f79b525e6fefbf47c73de4b494bf5519fc",
+      "expected_sha256": "208f9f7766c11bd68c6ba96d932670f79b525e6fefbf47c73de4b494bf5519fc",
+      "pass": true,
+      "exact": true,
+      "metrics": [
+        57872,
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "case": "22x18-half-native-conf-motion",
+      "exitcode": 0,
+      "output_sha256": "e3c971b6add9b941c0b7551604014924dfcce49d0be804ff2dca4f8b6ae171a3",
+      "expected_sha256": "e3c971b6add9b941c0b7551604014924dfcce49d0be804ff2dca4f8b6ae171a3",
+      "pass": true,
+      "exact": true,
+      "metrics": [
+        57872,
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "case": "22x18-half-native-blend-held",
+      "exitcode": 0,
+      "output_sha256": "004ffd010a1e0a2b32351500894971b64198052468ef3762fd2538f045de1979",
+      "expected_sha256": "004ffd010a1e0a2b32351500894971b64198052468ef3762fd2538f045de1979",
+      "pass": true,
+      "exact": true,
+      "metrics": [
+        57872,
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "case": "22x18-half-native-blend-cut",
+      "exitcode": 0,
+      "output_sha256": "5c027e6b4c4afa345c1b676c535e5f8119d8ed058b050925f54ad38e4c62ac3b",
+      "expected_sha256": "5c027e6b4c4afa345c1b676c535e5f8119d8ed058b050925f54ad38e4c62ac3b",
+      "pass": true,
+      "exact": true,
+      "metrics": [
+        57872,
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "case": "22x18-half-native-blend-motion",
+      "exitcode": 0,
+      "output_sha256": "0671c557f1f7ead0aa3ef7706ca9cb385aaee3c390f11c7c8a38ea8f81e4b29c",
+      "expected_sha256": "0671c557f1f7ead0aa3ef7706ca9cb385aaee3c390f11c7c8a38ea8f81e4b29c",
+      "pass": true,
+      "exact": true,
+      "metrics": [
+        57872,
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "case": "22x18-full-planar-conf-held",
+      "exitcode": 0,
+      "output_sha256": "1f60c2748851b95599620391674a9920732dd8e5e89761d3c405a6bf13ad0d10",
+      "expected_sha256": "1f60c2748851b95599620391674a9920732dd8e5e89761d3c405a6bf13ad0d10",
+      "pass": true,
+      "exact": true,
+      "metrics": [
+        39844,
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "case": "22x18-full-planar-conf-cut",
+      "exitcode": 0,
+      "output_sha256": "ade052ce28cdbf5b3b302008e0442a8b3a1f58d04d320d03065158c662deae68",
+      "expected_sha256": "ade052ce28cdbf5b3b302008e0442a8b3a1f58d04d320d03065158c662deae68",
+      "pass": true,
+      "exact": true,
+      "metrics": [
+        39844,
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "case": "22x18-full-planar-conf-motion",
+      "exitcode": 0,
+      "output_sha256": "13ada21401775c3fea8c5a9ad92fb51f3ae72cfa6b0aed8f9c976ef6eaa76fee",
+      "expected_sha256": "13ada21401775c3fea8c5a9ad92fb51f3ae72cfa6b0aed8f9c976ef6eaa76fee",
+      "pass": true,
+      "exact": true,
+      "metrics": [
+        39844,
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "case": "22x18-full-planar-blend-held",
+      "exitcode": 0,
+      "output_sha256": "65d304057cd94c0434fef40c486462079c51a4ca0f788dbdceac80e2c681ba9f",
+      "expected_sha256": "65d304057cd94c0434fef40c486462079c51a4ca0f788dbdceac80e2c681ba9f",
+      "pass": true,
+      "exact": true,
+      "metrics": [
+        39844,
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "case": "22x18-full-planar-blend-cut",
+      "exitcode": 0,
+      "output_sha256": "8ee024b09da25a7267121d536dd2a32cac9cbcd3c9d9e8dad7d41568b8a3ee5d",
+      "expected_sha256": "8ee024b09da25a7267121d536dd2a32cac9cbcd3c9d9e8dad7d41568b8a3ee5d",
+      "pass": true,
+      "exact": true,
+      "metrics": [
+        39844,
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "case": "22x18-full-planar-blend-motion",
+      "exitcode": 0,
+      "output_sha256": "eff0d69b783e00944bc25ed7aae491b94f827bfc9d506a4709ba0db7f222ef5e",
+      "expected_sha256": "eff0d69b783e00944bc25ed7aae491b94f827bfc9d506a4709ba0db7f222ef5e",
+      "pass": true,
+      "exact": true,
+      "metrics": [
+        39844,
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "case": "22x18-full-native-conf-held",
+      "exitcode": 0,
+      "output_sha256": "39010518e8b5d04f162b5f7429f34edc2ddcbcb1106a71a21aad705d55fe8579",
+      "expected_sha256": "39010518e8b5d04f162b5f7429f34edc2ddcbcb1106a71a21aad705d55fe8579",
+      "pass": true,
+      "exact": true,
+      "metrics": [
+        53028,
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "case": "22x18-full-native-conf-cut",
+      "exitcode": 0,
+      "output_sha256": "4d5261e6d8be72dab2aeda3f5c32212160e0d0fb9d427e3c196fbdcdd5dee0d5",
+      "expected_sha256": "4d5261e6d8be72dab2aeda3f5c32212160e0d0fb9d427e3c196fbdcdd5dee0d5",
+      "pass": true,
+      "exact": true,
+      "metrics": [
+        53028,
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "case": "22x18-full-native-conf-motion",
+      "exitcode": 0,
+      "output_sha256": "bdb72cc35f2f35870c12ccd6bc4a2e7065869334c9a2e211cd6eadb26b8c3d4d",
+      "expected_sha256": "bdb72cc35f2f35870c12ccd6bc4a2e7065869334c9a2e211cd6eadb26b8c3d4d",
+      "pass": true,
+      "exact": true,
+      "metrics": [
+        53028,
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "case": "22x18-full-native-blend-held",
+      "exitcode": 0,
+      "output_sha256": "fc51410314eec0e312423320cc8f7ec5377b694c5ed86ab6221def49b5c0dc22",
+      "expected_sha256": "fc51410314eec0e312423320cc8f7ec5377b694c5ed86ab6221def49b5c0dc22",
+      "pass": true,
+      "exact": true,
+      "metrics": [
+        53028,
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "case": "22x18-full-native-blend-cut",
+      "exitcode": 0,
+      "output_sha256": "c47ac9c8110af89de5467ca202181f6f6b0591ce2fdb36a5340d4ac142623498",
+      "expected_sha256": "c47ac9c8110af89de5467ca202181f6f6b0591ce2fdb36a5340d4ac142623498",
+      "pass": true,
+      "exact": true,
+      "metrics": [
+        53028,
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "case": "22x18-full-native-blend-motion",
+      "exitcode": 0,
+      "output_sha256": "3189fafe54c673a1b0656dcd7ad4f85331b297ad842b487b1b101725a38fedf5",
+      "expected_sha256": "3189fafe54c673a1b0656dcd7ad4f85331b297ad842b487b1b101725a38fedf5",
+      "pass": true,
+      "exact": true,
+      "metrics": [
+        53028,
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "case": "34x26-half-planar-conf-held",
+      "exitcode": 0,
+      "output_sha256": "578e14fabec8a28893a3499f676d654afb73393b56f358f73012a386a73114bd",
+      "expected_sha256": "578e14fabec8a28893a3499f676d654afb73393b56f358f73012a386a73114bd",
+      "pass": true,
+      "exact": true,
+      "metrics": [
+        97904,
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "case": "34x26-half-planar-conf-cut",
+      "exitcode": 0,
+      "output_sha256": "4a657b15c24f10d3df5b189d2757613492d36022cb75cbc850007fe72a25bfc2",
+      "expected_sha256": "4a657b15c24f10d3df5b189d2757613492d36022cb75cbc850007fe72a25bfc2",
+      "pass": true,
+      "exact": true,
+      "metrics": [
+        97904,
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "case": "34x26-half-planar-conf-motion",
+      "exitcode": 0,
+      "output_sha256": "47b892f28372038be680d1bf866857d32e5325ea55c1bc79a3d06d32812b09cd",
+      "expected_sha256": "47b892f28372038be680d1bf866857d32e5325ea55c1bc79a3d06d32812b09cd",
+      "pass": true,
+      "exact": true,
+      "metrics": [
+        97904,
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "case": "34x26-half-planar-blend-held",
+      "exitcode": 0,
+      "output_sha256": "fe7f6cc57236c370a70cbc7a8cb143675b0445fc35e8fed0cb66654c972dcf92",
+      "expected_sha256": "fe7f6cc57236c370a70cbc7a8cb143675b0445fc35e8fed0cb66654c972dcf92",
+      "pass": true,
+      "exact": true,
+      "metrics": [
+        97904,
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "case": "34x26-half-planar-blend-cut",
+      "exitcode": 0,
+      "output_sha256": "2a3998da6a25f74aeccf965a742875330bb2b1124404972bfa9d70a207587e7d",
+      "expected_sha256": "2a3998da6a25f74aeccf965a742875330bb2b1124404972bfa9d70a207587e7d",
+      "pass": true,
+      "exact": true,
+      "metrics": [
+        97904,
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "case": "34x26-half-planar-blend-motion",
+      "exitcode": 0,
+      "output_sha256": "89b90cfbe32cf672608c745063c21e1691d40274e01294480eb6123f5dbbf5b4",
+      "expected_sha256": "89b90cfbe32cf672608c745063c21e1691d40274e01294480eb6123f5dbbf5b4",
+      "pass": true,
+      "exact": true,
+      "metrics": [
+        97904,
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "case": "34x26-half-native-conf-held",
+      "exitcode": 0,
+      "output_sha256": "a4b813aa11d999c94da0c2b2d45af88a7216bdab433fd877250145c97723e4b5",
+      "expected_sha256": "a4b813aa11d999c94da0c2b2d45af88a7216bdab433fd877250145c97723e4b5",
+      "pass": true,
+      "exact": true,
+      "metrics": [
+        127344,
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "case": "34x26-half-native-conf-cut",
+      "exitcode": 0,
+      "output_sha256": "4ab69f59f9d978207aae672433818321beae3f31942beab1d52da5001609e87b",
+      "expected_sha256": "4ab69f59f9d978207aae672433818321beae3f31942beab1d52da5001609e87b",
+      "pass": true,
+      "exact": true,
+      "metrics": [
+        127344,
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "case": "34x26-half-native-conf-motion",
+      "exitcode": 0,
+      "output_sha256": "e24914ba63dd3392d5538ef44b96d8ba8f7c2839176d689a90957585d42e7d5b",
+      "expected_sha256": "e24914ba63dd3392d5538ef44b96d8ba8f7c2839176d689a90957585d42e7d5b",
+      "pass": true,
+      "exact": true,
+      "metrics": [
+        127344,
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "case": "34x26-half-native-blend-held",
+      "exitcode": 0,
+      "output_sha256": "4a79873eb711177e76600512e27b06f419aab3bc1721c71c1fdbb619db593857",
+      "expected_sha256": "4a79873eb711177e76600512e27b06f419aab3bc1721c71c1fdbb619db593857",
+      "pass": true,
+      "exact": true,
+      "metrics": [
+        127344,
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "case": "34x26-half-native-blend-cut",
+      "exitcode": 0,
+      "output_sha256": "e75ff6f81da10de4e964727e047537e3f4eb20977e34da46e3029d3a729290a3",
+      "expected_sha256": "e75ff6f81da10de4e964727e047537e3f4eb20977e34da46e3029d3a729290a3",
+      "pass": true,
+      "exact": true,
+      "metrics": [
+        127344,
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "case": "34x26-half-native-blend-motion",
+      "exitcode": 0,
+      "output_sha256": "919bd64d81ecc89c3330c74c8af4780220f795188118c9acb5548a09101779e8",
+      "expected_sha256": "919bd64d81ecc89c3330c74c8af4780220f795188118c9acb5548a09101779e8",
+      "pass": true,
+      "exact": true,
+      "metrics": [
+        127344,
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "case": "34x26-full-planar-conf-held",
+      "exitcode": 0,
+      "output_sha256": "986847bbb549cf6ea1f0cd05c82c6fff3b1d4cadc90a1b4946a8a462c7a89e54",
+      "expected_sha256": "986847bbb549cf6ea1f0cd05c82c6fff3b1d4cadc90a1b4946a8a462c7a89e54",
+      "pass": true,
+      "exact": true,
+      "metrics": [
+        87260,
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "case": "34x26-full-planar-conf-cut",
+      "exitcode": 0,
+      "output_sha256": "cbbe5b1fd2c7a1e298acc12e8b06b9588adb789e56c240557a963e55db437d6e",
+      "expected_sha256": "cbbe5b1fd2c7a1e298acc12e8b06b9588adb789e56c240557a963e55db437d6e",
+      "pass": true,
+      "exact": true,
+      "metrics": [
+        87260,
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "case": "34x26-full-planar-conf-motion",
+      "exitcode": 0,
+      "output_sha256": "ad380c130910c5924484b85733b4c7fcbdd280733d27a38ed6ee182b13d86afe",
+      "expected_sha256": "ad380c130910c5924484b85733b4c7fcbdd280733d27a38ed6ee182b13d86afe",
+      "pass": true,
+      "exact": true,
+      "metrics": [
+        87260,
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "case": "34x26-full-planar-blend-held",
+      "exitcode": 0,
+      "output_sha256": "82f766570a7f982910480b72fa8ed219736ce12109e845be0c41b6b7911d8f6f",
+      "expected_sha256": "82f766570a7f982910480b72fa8ed219736ce12109e845be0c41b6b7911d8f6f",
+      "pass": true,
+      "exact": true,
+      "metrics": [
+        87260,
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "case": "34x26-full-planar-blend-cut",
+      "exitcode": 0,
+      "output_sha256": "f96a029b6931bb944099c191a4965b0dfd8128ef5252e246e4c8c549cd17de0c",
+      "expected_sha256": "f96a029b6931bb944099c191a4965b0dfd8128ef5252e246e4c8c549cd17de0c",
+      "pass": true,
+      "exact": true,
+      "metrics": [
+        87260,
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "case": "34x26-full-planar-blend-motion",
+      "exitcode": 0,
+      "output_sha256": "e5498b28eb24c62eeb9ed71d63adcad8f9d84939a2d92248c6ac924a10c61ee3",
+      "expected_sha256": "e5498b28eb24c62eeb9ed71d63adcad8f9d84939a2d92248c6ac924a10c61ee3",
+      "pass": true,
+      "exact": true,
+      "metrics": [
+        87260,
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "case": "34x26-full-native-conf-held",
+      "exitcode": 0,
+      "output_sha256": "0118ac10d140a757ab0bcf11c78387aa5557cb0713b8914eb0d993825f4af1f1",
+      "expected_sha256": "0118ac10d140a757ab0bcf11c78387aa5557cb0713b8914eb0d993825f4af1f1",
+      "pass": true,
+      "exact": true,
+      "metrics": [
+        116700,
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "case": "34x26-full-native-conf-cut",
+      "exitcode": 0,
+      "output_sha256": "4da7f48c91160920632d2bbc392d8dc1f97ee89de95df65f20dabb2d1fcc4174",
+      "expected_sha256": "4da7f48c91160920632d2bbc392d8dc1f97ee89de95df65f20dabb2d1fcc4174",
+      "pass": true,
+      "exact": true,
+      "metrics": [
+        116700,
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "case": "34x26-full-native-conf-motion",
+      "exitcode": 0,
+      "output_sha256": "9bd90a5288e524489667172079e2b774ccc2e5ccc3391f780071f2df5e15884c",
+      "expected_sha256": "9bd90a5288e524489667172079e2b774ccc2e5ccc3391f780071f2df5e15884c",
+      "pass": true,
+      "exact": true,
+      "metrics": [
+        116700,
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "case": "34x26-full-native-blend-held",
+      "exitcode": 0,
+      "output_sha256": "7f6ee46cff437fe6113db48022d10ffb241d3f558083bd96d7e984a4ca66c1a1",
+      "expected_sha256": "7f6ee46cff437fe6113db48022d10ffb241d3f558083bd96d7e984a4ca66c1a1",
+      "pass": true,
+      "exact": true,
+      "metrics": [
+        116700,
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "case": "34x26-full-native-blend-cut",
+      "exitcode": 0,
+      "output_sha256": "42902d148397a621fbd9529674ccd3b1b7393285d49cd93a1bc47045e1ce9956",
+      "expected_sha256": "42902d148397a621fbd9529674ccd3b1b7393285d49cd93a1bc47045e1ce9956",
+      "pass": true,
+      "exact": true,
+      "metrics": [
+        116700,
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "case": "34x26-full-native-blend-motion",
+      "exitcode": 0,
+      "output_sha256": "006ae207268fa35352831132b5170af32a093ced9c19e7008ee53ad055aae636",
+      "expected_sha256": "006ae207268fa35352831132b5170af32a093ced9c19e7008ee53ad055aae636",
+      "pass": true,
+      "exact": true,
+      "metrics": [
+        116700,
+        0,
+        0,
+        0
+      ]
+    }
+  ],
+  "complete": true,
+  "timing": false
+}

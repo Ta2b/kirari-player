@@ -129,6 +129,8 @@ RingFrame RingStage::ring_frame(const Output& produced, std::uint32_t epoch, std
                    .pts_us = produced.pts_us,
                    .left = produced.left,
                    .right = produced.right,
+                   .t_num = produced.t_num,
+                   .t_den = produced.t_den,
                    .repeated = produced.repeated,
                    .uninterpolated = produced.uninterpolated || gap_,
                    .planned_gap_us = planned_gap_us(front_done_),

@@ -1,0 +1,11 @@
+{
+  "variant": "candidate",
+  "fixture": "002",
+  "phase": "quality002",
+  "completed": true,
+  "exit_code": 0,
+  "cached_graphs_exact": true,
+  "output": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/tfix-conf-pack-reuse-v1/quality002.f16",
+  "output_sha256": "629463b61697d09ea393143be48e91784bf8098a5350bae52991e30c632279a5",
+  "expected_sha256": "629463b61697d09ea393143be48e91784bf8098a5350bae52991e30c632279a5"
+}

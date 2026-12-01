@@ -1,0 +1,14 @@
+Modèle /home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/port-chaine-nvidia-temporal-drba/tfix_resize.onnx — opset 18, 3 tenseurs
+  entrée  /encode/proj/Conv_output_0 F16 [1,4,270,480]
+  sortie  /encode/Resize_output_0 (à inférer)
+Avant les passes : 1 nœuds
+  Resize 1
+Après l'inférence des formes
+  entrée  /encode/proj/Conv_output_0 F16 [1,4,270,480]
+  sortie  /encode/Resize_output_0 F16 [1,4,540,960]
+Après la préparation Vulkan (sans matrices, float16 du modèle) : 1 nœuds
+  Resize 1
+Mémoire
+  arène 0.0 Kio pour 0 tampons (sans réutilisation : 0.0 Kio)
+  constantes 0.0 Kio
+  entrées et sorties 4.9 Mio

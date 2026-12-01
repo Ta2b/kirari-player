@@ -1,0 +1,188 @@
+{
+  "driver": "2601615744",
+  "dropped": 0,
+  "engine": "tensorrt",
+  "gpu": "NVIDIA GeForce RTX 4070 Ti",
+  "interval_mean_us": 27701,
+  "interval_median_us": 24228,
+  "interval_p95_us": 54410,
+  "interval_p99_us": 65675,
+  "lag_p95_us": 66707,
+  "level": 0,
+  "missing": 84,
+  "new_frames": 427,
+  "period_us": 6061,
+  "presents": 458,
+  "render_median_us": 187,
+  "rife_model": "rife_v4.22_lite.onnx",
+  "span_variant": "FP16 native",
+  "uninterpolated": 46,
+  "work_height": 1080,
+  "gpu_stage": [
+    {
+      "count": 160,
+      "median_ms": 19.766783714294434,
+      "name": "GMFSS fusion native 1920×1152",
+      "p95_ms": 21.540864944458008,
+      "total_ms": 3165.6385650634766
+    },
+    {
+      "count": 31,
+      "median_ms": 22.26688003540039,
+      "name": "GMFSS paire native 1920×1152",
+      "p95_ms": 24.95795249938965,
+      "total_ms": 696.1319999694824
+    },
+    {
+      "count": 145,
+      "median_ms": 19.704832077026367,
+      "name": "GMFSS paire native, A reprise sans copie 1920×1152",
+      "p95_ms": 22.09894371032715,
+      "total_ms": 2878.0390129089355
+    },
+    {
+      "count": 303,
+      "median_ms": 0.12902399897575378,
+      "name": "TemporalFix fusionné encodeur 1920×1080",
+      "p95_ms": 0.14745600521564484,
+      "total_ms": 39.569472178816795
+    },
+    {
+      "count": 294,
+      "median_ms": 2.8513280153274536,
+      "name": "TemporalFix fusionné fenêtre 1920×1080",
+      "p95_ms": 3.4119679927825928,
+      "total_ms": 821.1550397872925
+    },
+    {
+      "count": 177,
+      "median_ms": 0.09113600105047226,
+      "name": "entrée de GMFSS",
+      "p95_ms": 0.35283198952674866,
+      "total_ms": 21.824800044298172
+    },
+    {
+      "count": 303,
+      "median_ms": 0.08579199761152267,
+      "name": "ingestion",
+      "p95_ms": 0.5874879956245422,
+      "total_ms": 67.59680038690567
+    },
+    {
+      "count": 296,
+      "median_ms": 0.035840000957250595,
+      "name": "mesures de la paire",
+      "p95_ms": 0.03891199827194214,
+      "total_ms": 11.16220823302865
+    },
+    {
+      "count": 433,
+      "median_ms": 9.051712036132812,
+      "name": "moteur SPAN FP16 natif 3×1080×1920",
+      "p95_ms": 10.546175956726074,
+      "total_ms": 3944.2619829177856
+    },
+    {
+      "count": 160,
+      "median_ms": 0.03481600061058998,
+      "name": "recadrage de RIFE",
+      "p95_ms": 0.050175998359918594,
+      "total_ms": 7.057504091411829
+    },
+    {
+      "count": 160,
+      "median_ms": 1.6748480200767517,
+      "name": "splatting de GMFSS",
+      "p95_ms": 2.0401599407196045,
+      "total_ms": 265.33811211586
+    },
+    {
+      "count": 11,
+      "median_ms": 0.20707200467586517,
+      "name": "écriture du ring",
+      "p95_ms": 0.45683199167251587,
+      "total_ms": 2.4881280064582825
+    },
+    {
+      "count": 1030,
+      "median_ms": 2.9818880558013916,
+      "name": "rôle agrandissement",
+      "p95_ms": 10.07699203491211,
+      "total_ms": 4807.159722432494
+    },
+    {
+      "count": 336,
+      "median_ms": 19.880959510803223,
+      "name": "rôle interpolation",
+      "p95_ms": 22.88435173034668,
+      "total_ms": 6740.487171173096
+    },
+    {
+      "count": 286,
+      "median_ms": 0.020479999482631683,
+      "name": "rôle mesure",
+      "p95_ms": 0.02457600086927414,
+      "total_ms": 6.059967860579491
+    }
+  ],
+  "ahead_wasted": 0,
+  "ahead_avoided": 23,
+  "presentation": {
+    "feedback": 426,
+    "fresh": 427,
+    "first_fresh_host_us": 45633052914,
+    "presentation_span_us": 11961363,
+    "media_span_us": 11511000,
+    "fresh_fps": 35.614670334810505,
+    "visible_fps": 35.60993364654434,
+    "levels": "wayland",
+    "composite_gpu_p95": 468
+  },
+  "seek": {
+    "valid": true,
+    "jumps": [
+      {
+        "index": 100,
+        "before_pts_us": 222618000,
+        "after_pts_us": 227602000,
+        "delta_us": 4984000,
+        "submission_gap_us": 163476
+      },
+      {
+        "index": 242,
+        "before_pts_us": 231419000,
+        "after_pts_us": 226393000,
+        "delta_us": -5026000,
+        "submission_gap_us": 201592
+      }
+    ],
+    "epochs": [
+      {
+        "fresh": 100,
+        "confirmed": 80,
+        "min_pts_us": 219970000,
+        "max_pts_us": 222618000,
+        "duration_media_us": 2648000,
+        "monotonic": true
+      },
+      {
+        "fresh": 142,
+        "confirmed": 110,
+        "min_pts_us": 227602000,
+        "max_pts_us": 231419000,
+        "duration_media_us": 3817000,
+        "monotonic": true
+      },
+      {
+        "fresh": 185,
+        "confirmed": 140,
+        "min_pts_us": 226393000,
+        "max_pts_us": 231481000,
+        "duration_media_us": 5088000,
+        "monotonic": true
+      }
+    ],
+    "fresh": 427,
+    "confirmed": 330
+  }
+}

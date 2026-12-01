@@ -1,0 +1,211 @@
+[2026-11-29 16:26:20.236] [app] [info] journal : kirari.log · kirari 0.13.0
+[2026-11-29 16:26:20.240] [app] [info] priorité haute : accordée
+[2026-11-29 16:26:20.249] [app] [info] interface : police CJK /usr/share/fonts/wenquanyi/wqy-zenhei/wqy-zenhei.ttc (sans-serif:lang=ja)
+[2026-11-29 16:26:20.688] [app] [info] présentation : niveau wayland (present_id2 false, present_wait2 false, present timing false, date absolue false, horodatages calibrés false, wp_presentation true)
+[2026-11-29 16:26:20.689] [app] [info] surface Vulkan : 30 configurations, HDR10 (ST2084) offert [format 58 espace 0] [format 58 espace 1000104013] [format 58 espace 1000104006] [format 58 espace 1000104008] [format 58 espace 1000104010] [format 64 espace 0] [format 64 espace 1000104013] [format 64 espace 1000104006] [format 64 espace 1000104008] [format 64 espace 1000104010] [format 50 espace 0] [format 50 espace 1000104013] [format 50 espace 1000104006] [format 44 espace 0] [format 44 espace 1000104013] [format 44 espace 1000104006] [format 43 espace 0] [format 43 espace 1000104013] [format 43 espace 1000104006] [format 37 espace 0] [format 37 espace 1000104013] [format 37 espace 1000104006] [format 97 espace 0] [format 97 espace 1000104013] [format 97 espace 1000104002] [format 97 espace 1000104003] [format 97 espace 1000104005] [format 97 espace 1000104006] [format 97 espace 1000104007] [format 97 espace 1000104011]
+[2026-11-29 16:26:20.689] [app] [info] moteurs sur leur propre file (famille 2, file 1), à côté de l'affichage
+[2026-11-29 16:26:20.693] [app] [info] interface : police embarquée Inter
+[2026-11-29 16:26:20.694] [app] [info] interface : police de repli /usr/share/fonts/noto/NotoSans-Regular.ttf chargée
+[2026-11-29 16:26:20.694] [app] [info] interface : police de repli /usr/share/fonts/wenquanyi/wqy-zenhei/wqy-zenhei.ttc chargée
+[2026-11-29 16:26:20.694] [app] [info] …/engines.lock missing: only bundled engines are offered
+[2026-11-29 16:26:20.811] [backend] [info] TensorRT : plans en cache uniquement, constructeur désactivé
+[2026-11-29 16:26:21.024] [backend] [info] TensorRT 110300 sur NVIDIA GeForce RTX 4070 Ti (sm 8.9), 4 voies de calcul
+[2026-11-29 16:26:21.032] [app] [info] écran card1-DP-1 : MAG 272U E16 · HDR10, peak 1037 nits, average 265, black 0.00064 nit · QD-OLED (known model) · VRR on
+[2026-11-29 16:26:21.032] [app] [info] GPU : NVIDIA GeForce RTX 4070 Ti · 12 GB · Resizable BAR active, 12 GB · Tensor cores
+[2026-11-29 16:26:21.032] [app] [info] écran sur la carte du rendu (NVIDIA GeForce RTX 4070 Ti)
+[2026-11-29 16:26:21.034] [backend] [info] TensorRT : plans en cache uniquement, constructeur désactivé
+[2026-11-29 16:26:21.034] [backend] [info] TensorRT 110300 sur NVIDIA GeForce RTX 4070 Ti (sm 8.9), 4 voies de calcul
+[2026-11-29 16:26:21.049] [app] [info] backend tensorrt (NVIDIA GeForce RTX 4070 Ti) depuis bin/kirari_backend_tensorrt.so
+[2026-11-29 16:26:21.080] [backend] [info] TensorRT : plans en cache uniquement, constructeur désactivé
+[2026-11-29 16:26:21.080] [backend] [warning] TensorRT : WARNING The logger passed into createInferRuntime differs from one already registered for an existing builder, runtime, or refitter. So the current new logger is ignored, and TensorRT will use the existing one which is returned by nvinfer1::getLogger() instead.
+[2026-11-29 16:26:21.080] [backend] [info] TensorRT 110300 sur NVIDIA GeForce RTX 4070 Ti (sm 8.9), 4 voies de calcul
+[2026-11-29 16:26:21.088] [app] [info] moteur SPAN FP16 native prêt en 0.0 s (construction prévue 115 s)
+[2026-11-29 16:26:21.088] [app] [info] moteur SPAN FP16 native 2x_AnimeJaNai_HD_V3.1_Balanced_SPANF3_b8f64_unshuffle_fp16-fp16c-b308e93c3dda3c4f.span8
+[2026-11-29 16:26:22.115] [backend] [info] SPAN FP16 natif chargé : 1920×1080, sommes f16
+[2026-11-29 16:26:22.115] [backend] [info] SPAN FP16 : Winograd vertical retenu, 8.39 ms contre 9.97 ms, parité 54.8 dB
+[2026-11-29 16:26:22.115] [backend] [info] SPAN FP16 natif (NVIDIA GeForce RTX 4070 Ti) : sortie de la carte à 66.6 dB du calcul du processeur, au chargement
+[2026-11-29 16:26:22.137] [backend] [info] [prepare] temporalfix_s1_v1.1_op18_fp16-fusion1-encoder-half-540x960-90deed0d4b672c91-encode 960x540 : moteur en cache aji-v3-932594db5e810fc3f2d4b25086ae24980a5e626e8585c02fa38ee4ee208b4930.engine
+[2026-11-29 16:26:22.137] [app] [info] moteur Temporal stabilization prêt en 0.0 s (construction prévue 19 s)
+[2026-11-29 16:26:22.137] [app] [info] moteur Temporal stabilization temporalfix_s1_v1.1_op18_fp16-fusion1-encoder-half-540x960-90deed0d4b672c91.tfixfused
+kirari-bench {"event":"build"}
+[2026-11-29 16:26:22.179] [backend] [info] [prepare] temporalfix_s1_v1.1_op18_fp16-fusion1-window-half-540x960-90deed0d4b672c91-bloc0 120x68 : moteur en cache aji-v3-622795382c8fcc811d2b63b7a0edc67ec4c97dd718393716f81eb5b983df3af3.engine
+[2026-11-29 16:26:22.180] [backend] [info] [prepare] temporalfix_s1_v1.1_op18_fp16-fusion1-window-half-540x960-90deed0d4b672c91-bloc1 240x135 : moteur en cache aji-v3-084095aa76f6064a5a4b7887ffb6873ed48cc6dea6cc8ae103c1925d8522e45c.engine
+[2026-11-29 16:26:22.180] [backend] [info] [prepare] temporalfix_s1_v1.1_op18_fp16-fusion1-window-half-540x960-90deed0d4b672c91-bloc2 480x270 : moteur en cache aji-v3-effed34c0b584767e19536f7e63a0387296b67135f98f3dce7bc649815191aea.engine
+[2026-11-29 16:26:22.181] [backend] [info] [prepare] temporalfix_s1_v1.1_op18_fp16-fusion1-window-half-540x960-90deed0d4b672c91-conf 480x270 : moteur en cache aji-v3-fca226eef13900eb79d197281067dc6e907ce371027ddbbcd37c96cc733ccd54.engine
+[2026-11-29 16:26:22.181] [app] [info] moteur Temporal stabilization prêt en 0.0 s (construction prévue 77 s)
+[2026-11-29 16:26:22.181] [app] [info] moteur Temporal stabilization temporalfix_s1_v1.1_op18_fp16-fusion1-window-half-540x960-90deed0d4b672c91.tfixfused
+[2026-11-29 16:26:22.201] [backend] [info] TemporalFix fusionné chargé : réseau 960×540, demi-taille
+[2026-11-29 16:26:22.213] [app] [info] stabilisation temporelle light fusionnée : temporalfix_s1_v1.1_op18_fp16.onnx en 1920x1080, réseau à demi-taille
+[2026-11-29 16:26:22.703] [backend] [info] [prepare] gmfss_fortuna_union_s05_pair-1920x1152-t2-7b8e76826304da62 : « --inputIOFormats=fp16:chw » retiré de la ligne de commande (TensorRT 11)
+[2026-11-29 16:26:22.703] [backend] [info] [prepare] gmfss_fortuna_union_s05_pair-1920x1152-t2-7b8e76826304da62 : « --outputIOFormats=fp16:chw » retiré de la ligne de commande (TensorRT 11)
+[2026-11-29 16:26:22.703] [backend] [info] [prepare] gmfss_fortuna_union_s05_pair-1920x1152-t2-7b8e76826304da62 : « --tacticSources=-CUDNN,-CUBLAS,-CUBLAS_LT » retiré de la ligne de commande (TensorRT 11)
+[2026-11-29 16:26:22.989] [backend] [warning] [prepare] gmfss_fortuna_union_s05_pair-1920x1152-t2-7b8e76826304da62 1920x1152 : plan préconstruit refusé : GMFSS : contrat du plan préconstruit différent : GMFSS natif : paire ou flot de forme inattendue
+[2026-11-29 16:26:22.990] [backend] [warning] [prepare] gmfss_fortuna_union_s05_pair-1920x1152-t2-7b8e76826304da62 1920x1152 : GMFSS : contrat du plan préconstruit différent : GMFSS natif : paire ou flot de forme inattendue (ModelMismatch)
+[2026-11-29 16:26:22.990] [app] [warning] GMFSS union natif indisponible (GMFSS : contrat du plan préconstruit différent : GMFSS natif : paire ou flot de forme inattendue) : mêmes graphes GMFSS sous TensorRT
+[2026-11-29 16:26:23.011] [backend] [info] [prepare] gmfss_fortuna_union_s05_pair-1920x1152-t2-7b8e76826304da62 : « --inputIOFormats=fp16:chw » retiré de la ligne de commande (TensorRT 11)
+[2026-11-29 16:26:23.011] [backend] [info] [prepare] gmfss_fortuna_union_s05_pair-1920x1152-t2-7b8e76826304da62 : « --outputIOFormats=fp16:chw » retiré de la ligne de commande (TensorRT 11)
+[2026-11-29 16:26:23.011] [backend] [info] [prepare] gmfss_fortuna_union_s05_pair-1920x1152-t2-7b8e76826304da62 : « --tacticSources=-CUDNN,-CUBLAS,-CUBLAS_LT » retiré de la ligne de commande (TensorRT 11)
+[2026-11-29 16:26:23.270] [backend] [warning] [prepare] gmfss_fortuna_union_s05_pair-1920x1152-t2-7b8e76826304da62 1920x1152 : plan préconstruit refusé : plan préconstruit : nombre d'entrées ou sorties différent
+[2026-11-29 16:26:23.271] [backend] [warning] [prepare] gmfss_fortuna_union_s05_pair-1920x1152-t2-7b8e76826304da62 1920x1152 : plan préconstruit : nombre d'entrées ou sorties différent (ModelMismatch)
+[2026-11-29 16:26:23.271] [app] [warning] GMFSS union refusé (plan préconstruit : nombre d'entrées ou sorties différent) : RIFE à la place
+kirari-bench {"event":"build"}
+[2026-11-29 16:26:23.370] [backend] [info] [prepare] rife_v4.22_lite-fusion3-1088x1920-8b30b93ef8ab0b3c-encode 1920x1088 : moteur en cache aji-v3-416d64217426a472f66d40b7b1ded2ad307f74c9c1abb36ff79f772f081bd6fb.engine
+[2026-11-29 16:26:23.412] [backend] [info] [prepare] rife_v4.22_lite-fusion3-1088x1920-8b30b93ef8ab0b3c-bloc0 240x136 : moteur en cache aji-v3-a5369ae3c2ca61a84a7eef8e748d75a228ea7b43e344a4acd09798a5a6df8607.engine
+[2026-11-29 16:26:23.432] [backend] [info] [prepare] rife_v4.22_lite-fusion3-1088x1920-8b30b93ef8ab0b3c-bloc1 480x272 : moteur en cache aji-v3-0387146226c814a82912ce9cc3c020db58e8d958a32102cedff973168f22d947.engine
+[2026-11-29 16:26:23.437] [backend] [info] [prepare] rife_v4.22_lite-fusion3-1088x1920-8b30b93ef8ab0b3c-bloc2 960x544 : moteur en cache aji-v3-98a1341f6c7ee21f36df73c6df1fae627e4c62f096c4c49b75243e0536f82aa5.engine
+[2026-11-29 16:26:23.439] [backend] [info] [prepare] rife_v4.22_lite-fusion3-1088x1920-8b30b93ef8ab0b3c-bloc3 1920x1088 : moteur en cache aji-v3-60077e7ad218b7059d7fa5893ab05f94519769356aa6703c78f984cfb0a0b445.engine
+[2026-11-29 16:26:23.439] [backend] [warning] [prepare] rife_v4.22_lite-fusion3-1088x1920-8b30b93ef8ab0b3c-encode-body-bf6af8a55c7d53b7 1920x1088 : plan TensorRT absent ou invalide ; construction locale désactivée (FieldMissing)
+[2026-11-29 16:26:23.439] [backend] [warning] RIFE Lite : préfixe hybride écarté : plan TensorRT absent ou invalide ; construction locale désactivée
+[2026-11-29 16:26:23.439] [app] [info] moteur Fused RIFE prêt en 0.1 s (construction prévue 115 s)
+[2026-11-29 16:26:23.439] [app] [info] moteur Fused RIFE rife_v4.22_lite-fusion3-1088x1920-8b30b93ef8ab0b3c-motion.rifefused
+[2026-11-29 16:26:28.740] [backend] [info] RIFE natif : 4 réseaux réglés couche par couche en 1.46 s
+[2026-11-29 16:26:28.740] [backend] [info] RIFE natif, encodeur seul : TensorRT 0.522 ms ; f16 0.204 ms (67.5 dB) ; f16 et tête f32 0.199 ms (67.5 dB) ; mixtes et tête f32 0.216 ms (72.3 dB) ; f32 0.158 ms (79.6 dB)
+[2026-11-29 16:26:28.740] [backend] [info] RIFE natif, bloc 0 seul : TensorRT 0.143 ms ; f16 0.170 ms (59.6 dB) ; f16 et tête f32 0.180 ms (59.7 dB) ; mixtes et tête f32 0.190 ms (59.2 dB) ; f32 0.278 ms (59.3 dB)
+[2026-11-29 16:26:28.740] [backend] [info] RIFE natif, bloc 1 seul : TensorRT 0.279 ms ; f16 0.272 ms (59.7 dB) ; f16 et tête f32 0.287 ms (60.2 dB) ; mixtes et tête f32 0.319 ms (58.1 dB) ; f32 0.450 ms (58.2 dB)
+[2026-11-29 16:26:28.740] [backend] [info] RIFE natif, bloc 2 seul : TensorRT 0.647 ms ; f16 0.534 ms (59.2 dB) ; f16 et tête f32 0.562 ms (59.2 dB) ; mixtes et tête f32 0.609 ms (59.6 dB) ; f32 0.720 ms (60.2 dB)
+[2026-11-29 16:26:28.740] [backend] [info] RIFE natif, bloc 3 seul : TensorRT 1.420 ms ; f16 0.848 ms (57.5 dB) ; f16 et tête f32 0.870 ms (57.5 dB) ; mixtes et tête f32 0.964 ms (58.9 dB) ; f32 1.027 ms (59.3 dB)
+[2026-11-29 16:26:28.740] [backend] [info] RIFE natif f16, encodeur couche 0 : 0.095 ms (image 3×3 pas 2 16→16 sur 960×544, tranche 16, tuile 16, 1 ligne par warp, K en 1, sommes f16)
+[2026-11-29 16:26:28.740] [backend] [info] RIFE natif f16, encodeur couche 1 : 0.039 ms (3×3 16→16 sur 960×544, tranche 16, tuile 16, 2 lignes par warp, K en 1, sommes f16)
+[2026-11-29 16:26:28.740] [backend] [info] RIFE natif f16, encodeur couche 2 : 0.040 ms (3×3 16→16 sur 960×544, tranche 16, tuile 16, 2 lignes par warp, K en 1, sommes f16)
+[2026-11-29 16:26:28.740] [backend] [info] RIFE natif f16, encodeur couche 3 : 0.035 ms (transposée en plans 16→16 sur 960×544, tranche 16, tuile 16, 2 lignes par warp, K en 1, sommes f16)
+[2026-11-29 16:26:28.740] [backend] [info] RIFE natif f16, bloc 0 couche 0 : 0.010 ms (3×3 pas 2 16→96 sur 120×68, tranche 16, tuile 32, 1 ligne par warp, K en 1, sommes f16)
+[2026-11-29 16:26:28.740] [backend] [info] RIFE natif f16, bloc 0 couche 1 : 0.013 ms (3×3 pas 2 96→192 sur 60×34, tranche 32, tuile 64, 1 ligne par warp, K en 1, sommes f16)
+[2026-11-29 16:26:28.740] [backend] [info] RIFE natif f16, bloc 0 couche 2 : 0.018 ms (3×3 192→192 sur 60×34, tranche 64, tuile 32, 1 ligne par warp, K en 1, sommes f16)
+[2026-11-29 16:26:28.740] [backend] [info] RIFE natif f16, bloc 0 couche 3 : 0.018 ms (3×3 192→192 sur 60×34, tranche 64, tuile 32, 1 ligne par warp, K en 1, sommes f16)
+[2026-11-29 16:26:28.740] [backend] [info] RIFE natif f16, bloc 0 couche 4 : 0.018 ms (3×3 192→192 sur 60×34, tranche 64, tuile 32, 1 ligne par warp, K en 1, sommes f16)
+[2026-11-29 16:26:28.740] [backend] [info] RIFE natif f16, bloc 0 couche 5 : 0.017 ms (3×3 192→192 sur 60×34, tranche 64, tuile 32, 1 ligne par warp, K en 1, sommes f16)
+[2026-11-29 16:26:28.740] [backend] [info] RIFE natif f16, bloc 0 couche 6 : 0.018 ms (3×3 192→192 sur 60×34, tranche 64, tuile 32, 1 ligne par warp, K en 1, sommes f16)
+[2026-11-29 16:26:28.740] [backend] [info] RIFE natif f16, bloc 0 couche 7 : 0.018 ms (3×3 192→192 sur 60×34, tranche 64, tuile 32, 1 ligne par warp, K en 1, sommes f16)
+[2026-11-29 16:26:28.740] [backend] [info] RIFE natif f16, bloc 0 couche 8 : 0.018 ms (3×3 192→192 sur 60×34, tranche 64, tuile 32, 1 ligne par warp, K en 1, sommes f16)
+[2026-11-29 16:26:28.740] [backend] [info] RIFE natif f16, bloc 0 couche 9 : 0.018 ms (3×3 192→192 sur 60×34, tranche 64, tuile 32, 1 ligne par warp, K en 1, sommes f16)
+[2026-11-29 16:26:28.740] [backend] [info] RIFE natif f16, bloc 0 couche 10 : 0.013 ms (transposée 192→64 sur 60×34, tranche 64, tuile 32, 1 ligne par warp, K en 1, sommes f16)
+[2026-11-29 16:26:28.740] [backend] [info] RIFE natif f16, bloc 1 couche 0 : 0.020 ms (3×3 pas 2 32→64 sur 240×136, tranche 32, tuile 64, 1 ligne par warp, K en 1, sommes f16)
+[2026-11-29 16:26:28.740] [backend] [info] RIFE natif f16, bloc 1 couche 1 : 0.022 ms (3×3 pas 2 64→128 sur 120×68, tranche 32, tuile 64, 1 ligne par warp, K en 1, sommes f16)
+[2026-11-29 16:26:28.740] [backend] [info] RIFE natif f16, bloc 1 couche 2 : 0.027 ms (3×3 128→128 sur 120×68, tranche 64, tuile 32, 1 ligne par warp, K en 1, poids à l'avance, sommes f16)
+[2026-11-29 16:26:28.740] [backend] [info] RIFE natif f16, bloc 1 couche 3 : 0.028 ms (3×3 128→128 sur 120×68, tranche 64, tuile 32, 1 ligne par warp, K en 1, poids à l'avance, sommes f16)
+[2026-11-29 16:26:28.740] [backend] [info] RIFE natif f16, bloc 1 couche 4 : 0.027 ms (3×3 128→128 sur 120×68, tranche 64, tuile 32, 1 ligne par warp, K en 1, poids à l'avance, sommes f16)
+[2026-11-29 16:26:28.740] [backend] [info] RIFE natif f16, bloc 1 couche 5 : 0.027 ms (3×3 128→128 sur 120×68, tranche 64, tuile 32, 1 ligne par warp, K en 1, poids à l'avance, sommes f16)
+[2026-11-29 16:26:28.740] [backend] [info] RIFE natif f16, bloc 1 couche 6 : 0.028 ms (3×3 128→128 sur 120×68, tranche 64, tuile 32, 1 ligne par warp, K en 1, poids à l'avance, sommes f16)
+[2026-11-29 16:26:28.740] [backend] [info] RIFE natif f16, bloc 1 couche 7 : 0.027 ms (3×3 128→128 sur 120×68, tranche 64, tuile 32, 1 ligne par warp, K en 1, poids à l'avance, sommes f16)
+[2026-11-29 16:26:28.740] [backend] [info] RIFE natif f16, bloc 1 couche 8 : 0.027 ms (3×3 128→128 sur 120×68, tranche 64, tuile 32, 1 ligne par warp, K en 1, poids à l'avance, sommes f16)
+[2026-11-29 16:26:28.740] [backend] [info] RIFE natif f16, bloc 1 couche 9 : 0.028 ms (3×3 128→128 sur 120×68, tranche 64, tuile 32, 1 ligne par warp, K en 1, poids à l'avance, sommes f16)
+[2026-11-29 16:26:28.740] [backend] [info] RIFE natif f16, bloc 1 couche 10 : 0.023 ms (transposée 128→64 sur 120×68, tranche 64, tuile 64, 1 ligne par warp, K en 1, sommes f16)
+[2026-11-29 16:26:28.740] [backend] [info] RIFE natif f16, bloc 2 couche 0 : 0.255 ms (3×3 pas 2 32→32 sur 480×272, entrée calculée à la volée (colle), tranche 16, tuile 32, 1 ligne par warp, sommes f16)
+[2026-11-29 16:26:28.740] [backend] [info] RIFE natif f16, bloc 2 couche 1 : 0.025 ms (3×3 pas 2 32→64 sur 240×136, tranche 32, tuile 64, 1 ligne par warp, K en 1, sommes f16)
+[2026-11-29 16:26:28.740] [backend] [info] RIFE natif f16, bloc 2 couche 2 : 0.027 ms (3×3 64→64 sur 240×136, tranche 32, tuile 64, 1 ligne par warp, K en 1, sommes f16)
+[2026-11-29 16:26:28.740] [backend] [info] RIFE natif f16, bloc 2 couche 3 : 0.027 ms (3×3 64→64 sur 240×136, tranche 32, tuile 64, 1 ligne par warp, K en 1, sommes f16)
+[2026-11-29 16:26:28.740] [backend] [info] RIFE natif f16, bloc 2 couche 4 : 0.027 ms (3×3 64→64 sur 240×136, tranche 32, tuile 64, 1 ligne par warp, K en 1, sommes f16)
+[2026-11-29 16:26:28.740] [backend] [info] RIFE natif f16, bloc 2 couche 5 : 0.026 ms (3×3 64→64 sur 240×136, tranche 32, tuile 64, 1 ligne par warp, K en 1, sommes f16)
+[2026-11-29 16:26:28.740] [backend] [info] RIFE natif f16, bloc 2 couche 6 : 0.027 ms (3×3 64→64 sur 240×136, tranche 32, tuile 64, 1 ligne par warp, K en 1, sommes f16)
+[2026-11-29 16:26:28.740] [backend] [info] RIFE natif f16, bloc 2 couche 7 : 0.026 ms (3×3 64→64 sur 240×136, tranche 32, tuile 64, 1 ligne par warp, K en 1, sommes f16)
+[2026-11-29 16:26:28.740] [backend] [info] RIFE natif f16, bloc 2 couche 8 : 0.027 ms (3×3 64→64 sur 240×136, tranche 64, tuile 64, 1 ligne par warp, K en 1, sommes f16)
+[2026-11-29 16:26:28.740] [backend] [info] RIFE natif f16, bloc 2 couche 9 : 0.026 ms (3×3 64→64 sur 240×136, tranche 32, tuile 64, 1 ligne par warp, K en 1, sommes f16)
+[2026-11-29 16:26:28.740] [backend] [info] RIFE natif f16, bloc 2 couche 10 : 0.041 ms (transposée 64→64 sur 240×136, tranche 64, tuile 64, 1 ligne par warp, K en 1, sommes f16)
+[2026-11-29 16:26:28.740] [backend] [info] RIFE natif f16, bloc 3 couche 0 : 0.399 ms (3×3 pas 2 32→16 sur 960×544, entrée calculée à la volée (colle), tranche 16, tuile 16, 1 ligne par warp, sommes f16)
+[2026-11-29 16:26:28.740] [backend] [info] RIFE natif f16, bloc 3 couche 1 : 0.051 ms (3×3 pas 2 16→32 sur 480×272, tranche 16, tuile 32, 1 ligne par warp, K en 1, sommes f16)
+[2026-11-29 16:26:28.740] [backend] [info] RIFE natif f16, bloc 3 couche 2 : 0.024 ms (3×3 32→32 sur 480×272, tranche 32, tuile 32, 1 ligne par warp, K en 1, résiduel en mémoire partagée, sommes f16)
+[2026-11-29 16:26:28.740] [backend] [info] RIFE natif f16, bloc 3 couche 3 : 0.025 ms (3×3 32→32 sur 480×272, tranche 32, tuile 32, 1 ligne par warp, K en 1, résiduel en mémoire partagée, sommes f16)
+[2026-11-29 16:26:28.740] [backend] [info] RIFE natif f16, bloc 3 couche 4 : 0.023 ms (3×3 32→32 sur 480×272, tranche 32, tuile 32, 1 ligne par warp, K en 1, résiduel en mémoire partagée, sommes f16)
+[2026-11-29 16:26:28.740] [backend] [info] RIFE natif f16, bloc 3 couche 5 : 0.024 ms (3×3 32→32 sur 480×272, tranche 32, tuile 32, 1 ligne par warp, K en 1, résiduel en mémoire partagée, sommes f16)
+[2026-11-29 16:26:28.740] [backend] [info] RIFE natif f16, bloc 3 couche 6 : 0.023 ms (3×3 32→32 sur 480×272, tranche 32, tuile 32, 1 ligne par warp, K en 1, résiduel en mémoire partagée, sommes f16)
+[2026-11-29 16:26:28.740] [backend] [info] RIFE natif f16, bloc 3 couche 7 : 0.023 ms (3×3 32→32 sur 480×272, tranche 32, tuile 32, 1 ligne par warp, K en 1, résiduel en mémoire partagée, sommes f16)
+[2026-11-29 16:26:28.740] [backend] [info] RIFE natif f16, bloc 3 couche 8 : 0.023 ms (3×3 32→32 sur 480×272, tranche 32, tuile 32, 1 ligne par warp, K en 1, résiduel en mémoire partagée, sommes f16)
+[2026-11-29 16:26:28.740] [backend] [info] RIFE natif f16, bloc 3 couche 9 : 0.023 ms (3×3 32→32 sur 480×272, tranche 32, tuile 32, 1 ligne par warp, K en 1, résiduel en mémoire partagée, sommes f16)
+[2026-11-29 16:26:28.740] [backend] [info] RIFE natif f16, bloc 3 couche 10 : 0.149 ms (transposée 32→64 sur 480×272, tranche 32, tuile 64, 1 ligne par warp, K en 1, sommes f16, fin fondue possible (première tuile de 32 seulement))
+[2026-11-29 16:26:28.740] [backend] [info] RIFE natif, bloc 3 : colle 32 × 4 0.799 ms, colle 16 × 4 0.791 ms (32 × 4 gardée)
+[2026-11-29 16:26:28.740] [backend] [info] RIFE natif, bloc 3 : colle 32 × 4 0.902 ms, colle 16 × 4 0.879 ms (16 × 4 gardée)
+[2026-11-29 16:26:28.740] [backend] [info] RIFE natif f16, bloc 2 : colle à la volée 0.534 ms, colle à part 0.631 ms (à la volée gardée)
+[2026-11-29 16:26:28.740] [backend] [info] RIFE natif f16 et tête f32, bloc 2 : colle à la volée 0.562 ms, colle à part 0.660 ms (à la volée gardée)
+[2026-11-29 16:26:28.740] [backend] [info] RIFE natif mixtes et tête f32, bloc 2 : colle à la volée 0.609 ms, colle à part 0.697 ms (à la volée gardée)
+[2026-11-29 16:26:28.740] [backend] [info] RIFE natif f32, bloc 2 : colle à la volée 0.720 ms, colle à part 0.882 ms (à la volée gardée)
+[2026-11-29 16:26:28.740] [backend] [info] RIFE natif f16, bloc 3 : colle à la volée 0.848 ms, colle à part 1.304 ms (à la volée gardée)
+[2026-11-29 16:26:28.740] [backend] [info] RIFE natif f16 et tête f32, bloc 3 : colle à la volée 0.870 ms, colle à part 1.369 ms (à la volée gardée)
+[2026-11-29 16:26:28.740] [backend] [info] RIFE natif mixtes et tête f32, bloc 3 : colle à la volée 0.964 ms, colle à part 1.512 ms (à la volée gardée)
+[2026-11-29 16:26:28.740] [backend] [info] RIFE natif f32, bloc 3 : colle à la volée 1.027 ms, colle à part 1.594 ms (à la volée gardée)
+[2026-11-29 16:26:28.740] [backend] [info] RIFE natif, référence du mélange : TensorRT (bloc 0 du natif f32 à 59.3 dB de TensorRT, moins de 60)
+[2026-11-29 16:26:28.740] [backend] [info] RIFE natif, effet de chaque option sur la chaîne (le reste à TensorRT) ; encodeur f16 37.4 dB ; encodeur f16 et tête f32 37.3 dB ; encodeur mixtes et tête f32 39.7 dB ; encodeur f32 43.8 dB ; bloc 1 f16 48.4 dB ; bloc 2 f16 47.1 dB ; bloc 2 f16 et tête f32 47.1 dB ; bloc 2 mixtes et tête f32 47.6 dB ; bloc 3 f16 51.2 dB ; bloc 3 f16 et tête f32 51.2 dB ; bloc 3 mixtes et tête f32 52.7 dB ; bloc 3 f32 53.1 dB
+[2026-11-29 16:26:28.740] [backend] [info] RIFE natif retenu (1920×1088, encodeur TensorRT, bloc 0 TensorRT, bloc 1 TensorRT, bloc 2 f16, bloc 3 f16 ; chaîne contre la référence 46.6 dB (prévus 45.7), seuil 45.0 dB ; contre TensorRT 46.6 dB ; contre le natif f32 : chaîne 43.4 dB, TensorRT 43.6 dB ; passe de lecture ×2 : TensorRT 4.02 ms, mélange 2.57 ms ; essai 4.9 s)
+[2026-11-29 16:26:28.740] [backend] [info] RIFE natif, fin du dernier bloc : fondue 2.573 ms, à part 2.634 ms, fondue gardée
+[2026-11-29 16:26:28.741] [backend] [info] RIFE fusionné chargé : 1920×1088, 4 blocs, sortie flot et masque
+[2026-11-29 16:26:28.755] [app] [info] RIFE fusionné : six moteurs et noyaux de colle, flot et masque
+[2026-11-29 16:26:28.755] [app] [info] RIFE mouvement : estimé en 1920x1080, warp en 1920x1080
+[2026-11-29 16:26:28.755] [app] [info] HDR de l'écran selon SDL : activé=true marge=200.00 blanc SDR=1.00
+[2026-11-29 16:26:28.755] [app] [info] pic du système : aucune sortie DP-1 dans …/kwinoutputconfig.json (KDE seulement) : pic = marge de SDL × 203 nits
+[2026-11-29 16:26:28.755] [app] [info] sortie SDR (réglage auto, HDR du système absent, coupé ou sous 350 nits) : image SDR gradée
+[2026-11-29 16:26:28.755] [app] [info] sortie demandée : SDR
+[2026-11-29 16:26:28.755] [app] [info] [MTBB] Shingeki no Kyojin - 01v2 (BD 1080p) [0FE64CCD].mkv : RIFE ×2 · rife_v4.22_lite fused · SPAN ×2 · 2x_AnimeJaNai_HD_V3.1_Balanced_SPANF3_b8f64_unshuffle_fp16 FP16 native · tensorrt · 1920x1080 → 3840x2160
+[2026-11-29 16:26:28.784] [audio] [info] piste « opus » (48000 Hz, 2 canaux) vers 48000 Hz, 2 canaux
+[2026-11-29 16:26:28.789] [media] [info] piste 0 : hevc décodé par cuda
+[2026-11-29 16:26:28.789] [media] [info] NVDEC : surfaces rendues sans copie, 22 images tenues au plus
+[2026-11-29 16:26:28.794] [gpu] [info] SPAN par tuiles : grille de 30 × 68 tuiles de 64 × 16 pixels de travail
+[2026-11-29 16:26:28.795] [gpu] [info] images intermédiaires écrites directement dans le slot du ring
+[2026-11-29 16:26:28.795] [gpu] [info] stabilisation temporelle : 9 tampons de 1920x1080 (traits à 3 canaux), 4 images d'avance
+[2026-11-29 16:26:28.796] [app] [warning] look : look : HDR grading base ver.9.0 33 point.cube introuvable
+[2026-11-29 16:26:28.796] [app] [warning] look : look : HDR-contrast-Enhancement-L.cube introuvable
+[2026-11-29 16:26:28.796] [app] [warning] look : look : Highlight-Enhancement-L.cube introuvable
+[2026-11-29 16:26:28.796] [app] [warning] look : look : skin fix.cube introuvable
+[2026-11-29 16:26:28.796] [app] [warning] look : pile incomplète (4 fichier(s) manquant(s)), image sans look
+[2026-11-29 16:26:28.796] [app] [info] RIFE ×2 · rife_v4.22_lite fused · SPAN ×2 · 2x_AnimeJaNai_HD_V3.1_Balanced_SPANF3_b8f64_unshuffle_fp16 FP16 native · tensorrt · 1920x1080 → 3840x2160
+[2026-11-29 16:26:28.796] [app] [info] video hevc 1920x1080 (cuda)
+[2026-11-29 16:26:28.796] [app] [info] audio opus jpn
+[2026-11-29 16:26:28.796] [app] [info] subtitles ass eng
+[2026-11-29 16:26:28.796] [app] [info] SDR output
+[2026-11-29 16:26:28.821] [app] [info] VRR : capable · non armé
+[2026-11-29 16:26:28.826] [app] [info] contrat d'écran : référence 203 nits (par défaut, k 1.000), pic 40600 nits (marge de SDL, 40600 du contenu), MaxFALL 265 (MaxFALL de l'EDID, 265 du contenu), noir 0.0006, OLED, primaires R 0.684/0.305 G 0.250/0.715 B 0.147/0.062
+[2026-11-29 16:26:28.827] [app] [info] VRR : capable
+[2026-11-29 16:26:29.071] [backend] [info] anneau : slot 0 3840x2160 importé dans CUDA, mémoire dédiée (décalage 0, 66846720 octets)
+[2026-11-29 16:26:29.078] [backend] [info] anneau : slot 1 3840x2160 importé dans CUDA, mémoire dédiée (décalage 0, 66846720 octets)
+[2026-11-29 16:26:29.079] [backend] [info] anneau : slot 2 3840x2160 importé dans CUDA, mémoire dédiée (décalage 0, 66846720 octets)
+[2026-11-29 16:26:29.095] [backend] [info] anneau : slot 3 3840x2160 importé dans CUDA, mémoire dédiée (décalage 0, 66846720 octets)
+[2026-11-29 16:26:29.098] [backend] [info] anneau : slot 4 3840x2160 importé dans CUDA, mémoire dédiée (décalage 0, 66846720 octets)
+[2026-11-29 16:26:29.101] [backend] [info] anneau : slot 5 3840x2160 importé dans CUDA, mémoire dédiée (décalage 0, 66846720 octets)
+[2026-11-29 16:26:29.104] [backend] [info] anneau : slot 6 3840x2160 importé dans CUDA, mémoire dédiée (décalage 0, 66846720 octets)
+[2026-11-29 16:26:29.107] [backend] [info] anneau : slot 7 3840x2160 importé dans CUDA, mémoire dédiée (décalage 0, 66846720 octets)
+[2026-11-29 16:26:29.110] [backend] [info] anneau : slot 8 3840x2160 importé dans CUDA, mémoire dédiée (décalage 0, 66846720 octets)
+[2026-11-29 16:26:29.113] [backend] [info] anneau : slot 9 3840x2160 importé dans CUDA, mémoire dédiée (décalage 0, 66846720 octets)
+[2026-11-29 16:26:30.147] [app] [info] fin : 38 images neuves, 39 présentations, 1 sautées, 1 manquées, 11 sans interpolation à dessein (coupes, dessins tenus), 0 jetées au seek, 0 sans sous-titres en attente ; temps par image médian 20.9 ms (σ 12.1 ms), p95 41.8 ms ; retard p95 0.0 ms ; composition médiane 0.2 ms
+[2026-11-29 16:26:30.147] [app] [info] cadence haute : présentation fifo, marge VRR 1.0 %, pertes de l'affichage 0 (hors de la contre-pression), pertes du GPU 1 ; en mouvement (hors coupes et dessins tenus) 43.7 i/s ; mode Rapide inactif
+[2026-11-29 16:26:30.154] [app] [info] énergie : 167.1 J, 4398.0 mJ par image neuve
+[2026-11-29 16:26:30.155] [app] [info] ressources à la fermeture de la chaîne : mémoire 1663 Mio, 26 threads, 188 descripteurs, mémoire vidéo 5374 / 11891 Mio
+[2026-11-29 16:26:30.189] [gpu] [info] stabilisation temporelle : 35 passes, 3 reflétées à un bord, 38 ingestions brutes encodées une fois
+[2026-11-29 16:26:30.189] [gpu] [info] RIFE mouvement : 22 passes ; 0 paires à une passe, 0 à plusieurs (dont 0 sans passe au milieu)
+[2026-11-29 16:26:30.189] [gpu] [info] SPAN repris : 11 sur 34 images (32.4 %), série la plus longue 11, arrêts à la limite 0, à l'ancre 0, images abîmées 0 ; paires par pire bloc (niveaux) : jusqu'à 0.7 11, 1 0, 1.5 0, 2 0, 3 0, 5 3, au-delà 19
+[2026-11-29 16:26:30.189] [gpu] [info] SPAN par tuiles : 0 images sur 23 calculées (0.0 %) ; images entières : 23 chaîne sans tuiles (export, YUV, TemporalFix, Smooth)
+[2026-11-29 16:26:30.189] [gpu] [info] anneau : 40 attentes d'un slot libre, 1024.7 ms en tout, la plus longue 61.1 ms
+[2026-11-29 16:26:30.189] [gpu] [info] RIFE : encodage repris sur 0 passes, B seule sur 20, A et B sur 1 après une paire sans passe et 1 à froid
+[2026-11-29 16:26:30.189] [gpu] [info] Interpolation : 0 instants laissés en retard sans calcul, 0 calculés après leur instant
+[2026-11-29 16:26:30.189] [gpu] [info] RIFE ×2 : 33 paires, 22 interpolées, 0 coupes de scène, 11 dessins tenus
+[2026-11-29 16:26:30.189] [gpu] [info] profil hôte · attente des mesures de la paire : médiane 0.01 ms, p95 3.00 ms (43)
+[2026-11-29 16:26:30.189] [app] [info] grade avant le warp : 0 images sources gradées, moyenne GPU 0.000 ms ; 23 laissées à l'écran (pas de grade sur cette sortie)
+[2026-11-29 16:26:30.194] [app] [info] profil GPU : TemporalFix fusionné encodeur 1920×1080 · 37 mesures, total 5 ms, médiane 0.13 ms, p95 0.16 ms
+[2026-11-29 16:26:30.194] [app] [info] profil GPU : TemporalFix fusionné fenêtre 1920×1080 · 34 mesures, total 89 ms, médiane 2.63 ms, p95 2.97 ms
+[2026-11-29 16:26:30.194] [app] [info] profil GPU : entrée de RIFE · 21 mesures, total 7 ms, médiane 0.35 ms, p95 0.50 ms
+[2026-11-29 16:26:30.194] [app] [info] profil GPU : ingestion · 37 mesures, total 3 ms, médiane 0.08 ms, p95 0.19 ms
+[2026-11-29 16:26:30.194] [app] [info] profil GPU : mesures de la paire · 43 mesures, total 2 ms, médiane 0.04 ms, p95 0.07 ms
+[2026-11-29 16:26:30.194] [app] [info] profil GPU : moteur RIFE fusionné 1920×1088 · 21 mesures, total 55 ms, médiane 2.38 ms, p95 3.39 ms
+[2026-11-29 16:26:30.194] [app] [info] profil GPU : moteur SPAN FP16 natif 3×1080×1920 · 21 mesures, total 187 ms, médiane 8.85 ms, p95 9.92 ms
+[2026-11-29 16:26:30.194] [app] [info] profil GPU : warp et mélange · 20 mesures, total 29 ms, médiane 1.35 ms, p95 1.84 ms
+[2026-11-29 16:26:30.194] [app] [info] profil GPU : écriture du ring · 32 mesures, total 8 ms, médiane 0.27 ms, p95 0.33 ms
+[2026-11-29 16:26:30.194] [app] [info] profil GPU : rôle agrandissement · 92 mesures, total 281 ms, médiane 2.44 ms, p95 9.62 ms
+[2026-11-29 16:26:30.194] [app] [info] profil GPU : rôle interpolation · 21 mesures, total 55 ms, médiane 2.39 ms, p95 3.40 ms
+[2026-11-29 16:26:30.194] [app] [info] profil GPU : rôle mesure · 33 mesures, total 1 ms, médiane 0.03 ms, p95 0.03 ms
+[2026-11-29 16:26:30.224] [backend] [info] [tensorrt] RIFE fusionné : graphes CUDA, 124 rejeux, 26 captures, 0 refusées, 0 rejeux refusés, 0 lancements directs faute de place
+[2026-11-29 16:26:30.230] [backend] [info] [tensorrt] TemporalFix fusionné : graphes CUDA, 31 rejeux, 3 captures, 0 refusées, 0 rejeux refusés, 0 lancements directs faute de place
+[2026-11-29 16:26:30.232] [backend] [info] profil GPU · TemporalFix fusionné encodeur 1920×1080 : médiane 0.13 ms, p95 0.16 ms, min 0.12 ms, total 5 ms (38 mesures)
+[2026-11-29 16:26:30.232] [backend] [info] profil GPU · TemporalFix fusionné fenêtre 1920×1080 : médiane 2.63 ms, p95 2.97 ms, min 2.20 ms, total 91 ms (35 mesures)
+[2026-11-29 16:26:30.232] [backend] [info] profil GPU · entrée de RIFE : médiane 0.35 ms, p95 0.50 ms, min 0.13 ms, total 8 ms (22 mesures)
+[2026-11-29 16:26:30.232] [backend] [info] profil GPU · ingestion : médiane 0.08 ms, p95 0.19 ms, min 0.07 ms, total 4 ms (38 mesures)
+[2026-11-29 16:26:30.232] [backend] [info] profil GPU · mesures de la paire : médiane 0.04 ms, p95 0.07 ms, min 0.03 ms, total 2 ms (44 mesures)
+[2026-11-29 16:26:30.232] [backend] [info] profil GPU · moteur RIFE fusionné 1920×1088 : médiane 2.38 ms, p95 3.39 ms, min 2.32 ms, total 57 ms (22 mesures)
+[2026-11-29 16:26:30.232] [backend] [info] profil GPU · moteur SPAN FP16 natif 3×1080×1920 : médiane 8.87 ms, p95 9.95 ms, min 7.60 ms, total 207 ms (23 mesures)
+[2026-11-29 16:26:30.232] [backend] [info] profil GPU · warp et mélange : médiane 1.35 ms, p95 1.84 ms, min 1.01 ms, total 32 ms (22 mesures)
+[2026-11-29 16:26:30.232] [backend] [info] profil GPU · écriture du ring : médiane 0.27 ms, p95 0.33 ms, min 0.17 ms, total 9 ms (34 mesures)
+[2026-11-29 16:26:30.232] [backend] [info] profil GPU · rôle agrandissement : médiane 2.46 ms, p95 9.72 ms, min 0.13 ms, total 304 ms (96 mesures)
+[2026-11-29 16:26:30.232] [backend] [info] profil GPU · rôle interpolation : médiane 2.39 ms, p95 3.40 ms, min 2.32 ms, total 57 ms (22 mesures)
+[2026-11-29 16:26:30.232] [backend] [info] profil GPU · rôle mesure : médiane 0.03 ms, p95 0.03 ms, min 0.02 ms, total 1 ms (34 mesures)
+[2026-11-29 16:26:30.232] [backend] [info] profil GPU · SPAN, corps : médiane 8.56 ms, p95 9.62 ms, min 7.31 ms, total 200 ms (23 mesures)
+[2026-11-29 16:26:30.232] [backend] [info] profil GPU · SPAN, queue (to_pixel, anneau) : médiane 0.30 ms, p95 0.34 ms, min 0.28 ms, total 7 ms (23 mesures)
+[2026-11-29 16:26:30.429] [app] [info] veilleur d'écriture : 41 réveils de main
+[2026-11-29 16:26:30.434] [app] [info] ressources après la fermeture de la chaîne : mémoire 1448 Mio, 15 threads, 124 descripteurs
+[2026-11-29 16:26:30.436] [app] [info] présentation : niveau wayland, 46 présentées, 45 revenues (0 écartées), 0 perdues, 0 sans demande de date, 0 file pleine ; 164.719 Hz mesurés, latence de sortie 0 µs
+[2026-11-29 16:26:30.584] [app] [info] fermeture : 149 ms

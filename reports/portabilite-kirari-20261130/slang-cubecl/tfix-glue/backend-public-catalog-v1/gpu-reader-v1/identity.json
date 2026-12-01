@@ -1,0 +1,14 @@
+{
+  "stock_plans": {
+    "vulkan/2x_AnimeJaNai_HD_V3.1_Balanced_SPANF3_b8f64_unshuffle_fp16-b29b2451673ccf33.ajpvk": {
+      "sha256": "9964f00d2d35acd6284e26fde171280d9b036911597754f3628ad3dbd6718574",
+      "bytes": 3912345
+    },
+    "vulkan/rife_v4.25-2f211e4460a13e57.ajpvk": {
+      "sha256": "afbb1d3eacac909a509c7042fd1fb3f718a273fba8ff0b7d6e56ad8f9d45af02",
+      "bytes": 22761492
+    }
+  },
+  "scratch_bytes": 72359244,
+  "isolated_qualification_sha256": "a8ea987b37208e5a5a380b4d96a078a4c785e646d516c7755fac0479b1c31eaf"
+}

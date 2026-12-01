@@ -11,6 +11,7 @@
 #include "app/play/rife_plan.h"
 #include "app/play/upscale_stage.h"
 #include "core/log.h"
+#include "gpu/cuda_mode.h"
 #include "kernels/spec/rife.h"
 
 namespace kirari::app::play {
@@ -57,10 +58,15 @@ UpscaleStage::UpscaleStage(VideoStageInit init, UpscaleSetup setup)
           std::move(init), static_cast<std::uint32_t>(setup.slots.size()), setup.slots.front().generation,
           smooth_extra_frames(setup.smooth_drawings) + temporal_extra_frames(setup.temporal_fix != nullptr)),
       setup_(std::move(setup)),
-      scene_(setup_.scene_map, setup_.nvof_roundtrip) {
+      scene_(setup_.scene_map, setup_.nvof_roundtrip,
+             setup_.scene_parallax ? SceneMap::parallax_detector() : nullptr) {
   graded_copies_ = graded_copies(setup_);
   note_screen_grade(setup_, interpolates(), warps_spanned());
   reuse_.enabled = setup_.span_reuse.whole;
+  log_channel("gpu")->info(
+      "diagnostic ablation : réemploi SPAN {}, encodages RIFE tous {}, RIFE au slot {}, SPAN B en avance {}",
+      setup_.span_reuse.whole ? 1 : 0, setup_.rife_encode_all ? 1 : 0, setup_.rife_at_slot ? 1 : 0,
+      setup_.span_b_ahead ? 1 : 0);
   triage_.for_gmfss(gmfss_only());
   reuse_.tiles.enabled = setup_.span_reuse.tiles;
   reuse_.check = setup_.span_reuse.check;
@@ -175,7 +181,7 @@ void UpscaleStage::log_interpolation() const {
     log_channel("gpu")->info(
         "anneau : {} attentes d'un slot libre, {:.1f} ms en tout, la plus longue {:.1f} ms", waits.count,
         static_cast<double>(waits.total_us) / 1000.0, static_cast<double>(waits.longest_us) / 1000.0);
-  if (early_.passes > 0)
+  if (early_.passes > 0 || setup_.rife_at_slot)
     log_channel("gpu")->info("RIFE : {} passes enfilées à l'arrivée de {} paires, sans attendre leur slot",
                              early_.passes, early_.pairs);
   if (setup_.span_b_ahead)
@@ -277,6 +283,9 @@ void UpscaleStage::map_yuv_fences() {
 std::expected<void, Refusal> UpscaleStage::allocate() {
   gpu::Backend& backend = *setup_.backend;
   const gpu::BackendCaps caps = backend.capabilities();
+  effect_lookahead_ = !looks_ahead() && !drba() && !setup_.drba_by_shot && scene_.on() &&
+                      gpu::is_cuda_backend(caps.name) && setup_.live && setup_.live->effect_highlights() &&
+                      !setup_.yuv_slots;
   copies_ = caps.lanes > 1 && !setup_.one_lane ? 2U : 1U;
   if (setup_.yuv_slots && !caps.yuv_targets) {
     return refuse(RefusalCode::FormatUnsupported,
@@ -324,7 +333,15 @@ std::expected<void, Refusal> UpscaleStage::allocate() {
     return ok;
   if (auto ok = allocate_temporal(); !ok) return ok;
   if (looks_ahead()) {  // plan par plan aussi : RIFE d'abord, DistilDRBA avec (allocate_ahead)
-    if (auto ok = allocate_ahead(); !ok) return ok;
+    if (auto ok = allocate_ahead(); !ok) {
+      if (!effect_lookahead_) return ok;
+      // Cette avance ne sert qu'au guide facultatif ; un refus ne retire pas la chaîne de lecture.
+      effect_lookahead_ = false;
+      ahead_ = {};
+      log_channel("gpu")->info("éclats sur les effets : avance refusée, carte à l'heure seulement");
+    } else if (effect_lookahead_) {
+      log_channel("gpu")->info("éclats sur les effets : une source d'avance sans interpolation");
+    }
   }
   if (drba()) return allocate_drba();
   if (interpolates()) {

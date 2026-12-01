@@ -1,0 +1,38 @@
+{
+  "scope": "manual MLIR pool lowering, true CUDA source + existing GLSL on real frame; no automatic CUDA\u2192MLIR",
+  "phase": "quality",
+  "all_pass": true,
+  "preflight_sha256": "62e1c9cd4d66dd18e5025ec7e960145e3612ea4408d212c30b1f219b60faca93",
+  "arms": [
+    {
+      "case": "odd",
+      "arm": "cuda",
+      "quality_passed": true,
+      "log_sha256": "b203b8a23fc02827a33a8e4ca2787567ac7276a561c581d6e4e12a964c737ddf"
+    },
+    {
+      "case": "odd",
+      "arm": "mlir",
+      "quality_passed": true,
+      "log_sha256": "b203b8a23fc02827a33a8e4ca2787567ac7276a561c581d6e4e12a964c737ddf"
+    },
+    {
+      "case": "real",
+      "arm": "cuda",
+      "quality_passed": true,
+      "log_sha256": "91d74f0fe422267a4ae580522567171018f6cbb0b751597dddfd241a9613fa04"
+    },
+    {
+      "case": "real",
+      "arm": "glsl",
+      "quality_passed": true,
+      "log_sha256": "91d74f0fe422267a4ae580522567171018f6cbb0b751597dddfd241a9613fa04"
+    },
+    {
+      "case": "real",
+      "arm": "mlir",
+      "quality_passed": true,
+      "log_sha256": "91d74f0fe422267a4ae580522567171018f6cbb0b751597dddfd241a9613fa04"
+    }
+  ]
+}

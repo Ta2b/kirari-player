@@ -21,6 +21,7 @@
 
 #include "gpu/backend.h"
 #include "gpu/cuda/backend/drba_tail_native.h"
+#include "gpu/cuda/backend/fused_captured_graphs.h"
 #include "gpu/cuda/backend/fused_graphs.h"
 #include "gpu/cuda/backend/fused_keys.h"
 #include "gpu/cuda/backend/trt_engine.h"
@@ -35,8 +36,8 @@ namespace kirari::gpu::cuda {
 class DrbaFusedEngine final : public Engine {
  public:
   // Charge les quatre moteurs (chacun leurs activations dans shared), vérifie leurs formes, prend la place
-  // des tampons intermédiaires dans shared et fait passer trois fois une paire de zéros par toute la chaîne
-  // (une exécution à froid, une capture de graphe, un rejeu) : un noyau ou un moteur qui ne tourne pas sur
+  // des tampons intermédiaires dans shared et fait passer quatre fois une paire de zéros par toute la chaîne
+  // (direct utile, warm, capture/lancement et rejeu si admis) : un noyau ou un moteur qui ne tourne pas sur
   // cet appareil se voit ici, au chargement, pas en pleine lecture. Refus : un moteur illisible ou de forme
   // inattendue, mémoire, erreur CUDA de l'essai.
   static std::expected<std::unique_ptr<DrbaFusedEngine>, Refusal> load(
@@ -50,9 +51,9 @@ class DrbaFusedEngine final : public Engine {
   std::span<const std::string> output_names() const override { return outputs_; }
   Shape input_shape() const { return {.dims = {1, kernels::kDrbaFusedInputPlanes, height_, width_}}; }
 
-  // Enfile la chaîne sur stream (arena : la zone de la voie de stream). Les mêmes adresses une troisième fois
-  // : le lancement passe par un graphe CUDA capturé à la deuxième. Une sortie : l'image ; deux : le flot et
-  // le masque du warp final (variante mouvement, le warp après SPAN).
+  // Enfile la chaîne sur stream (arena : la zone de la voie de stream). Après direct utile et warm validé,
+  // les occurrences capturées gardent leur contexte, sans reconfiguration au rejeu. Une sortie : l'image ;
+  // deux : le flot et le masque du warp final (variante mouvement, le warp après SPAN).
   std::expected<void, Refusal> enqueue(cudaStream_t stream, const std::shared_ptr<SharedActivations>& arena,
                                        std::span<const Tensor> inputs, std::span<const Tensor> outputs,
                                        bool scalar_time = false);
@@ -64,6 +65,7 @@ class DrbaFusedEngine final : public Engine {
 
   // Le mot du moteur pour le journal du backend (graphes coupés, registre plein), une fois ; vide sinon.
   std::string take_notice() { return graphs_.take_notice(); }
+  void force_direct_graphs() { graphs_.force_direct(); }
   std::string_view tail_notice() const { return tail_notice_; }
 
  private:
@@ -77,7 +79,9 @@ class DrbaFusedEngine final : public Engine {
   // La chaîne, lancée ou capturée selon l'appelant.
   // outputs : l'image (1 × 3), ou le flot (1 × 4) et le masque (1 × 1) de la variante mouvement.
   // times_only : pre n'écrit que les plans du temps, l'encodeur et post sont sautés (D6).
-  std::expected<void, Refusal> run(cudaStream_t stream, const std::shared_ptr<SharedActivations>& arena,
+  using Dispatch = FusedCapturedGraphs::Dispatch;
+  std::expected<void, Refusal> run(Dispatch& dispatch, cudaStream_t stream,
+                                   const std::shared_ptr<SharedActivations>& arena,
                                    std::span<const Tensor> inputs, std::span<const Tensor> outputs,
                                    bool times_only, bool scalar_time);
   std::expected<void, Refusal> enqueue_chain(cudaStream_t stream,
@@ -117,7 +121,9 @@ class DrbaFusedEngine final : public Engine {
   // Graphes par jeu d'adresses (pair01, pair12, sortie ou flot, masque), de zone et de variante : deux par
   // jeu d'adresses, complet et temps seul (D6).
   static constexpr std::size_t kMaxGraphs = 16;
-  FusedGraphs graphs_{kMaxGraphs, "DistilDRBA fusionné"};
+  FusedCapturedGraphs graphs_{kMaxGraphs, "DistilDRBA fusionné"};
+  // Un refus du drain du chargement (même non collant) interdit de rendre ce moteur au secours.
+  std::optional<Refusal> trial_failure_;
   // Ce que le dernier appel mené jusqu'au bout a laissé dans la zone : images réduites et encodages de ces
   // paires (D6). Repris seulement si la zone est la même et qu'aucun autre moteur n'a écrit sur ces tampons.
   struct Kept {

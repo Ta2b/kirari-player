@@ -31,7 +31,11 @@ void GpuTiming::begin(cudaStream_t stream) {
   // refermer ici mesurerait du début de l'image précédente à la fin de celle-ci, une fausse pointe au profil.
   if (begun_ != ended_) --begun_;
   if (begun_ - read_ >= kPairs) return;  // toutes en vol : on saute
-  cuda_warn(cudaEventRecord(start_[begun_ % kPairs], stream), "cudaEventRecord");
+  const cudaError_t recorded = cudaEventRecord(start_[begun_ % kPairs], stream);
+  if (recorded != cudaSuccess) {
+    cuda_warn(recorded, "cudaEventRecord");
+    return;
+  }
   open_stream_ = stream;
   ++begun_;
 }
@@ -44,7 +48,12 @@ void GpuTiming::end(cudaStream_t stream) {
     --begun_;
     return;
   }
-  cuda_warn(cudaEventRecord(stop_[ended_ % kPairs], stream), "cudaEventRecord");
+  const cudaError_t recorded = cudaEventRecord(stop_[ended_ % kPairs], stream);
+  if (recorded != cudaSuccess) {
+    cuda_warn(recorded, "cudaEventRecord");
+    --begun_;
+    return;
+  }
   ++ended_;
 }
 

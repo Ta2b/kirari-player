@@ -1,0 +1,16 @@
+Filters: [.rife_dual_switch_quality] [.rife_dual_switch_quality]
+Randomness seeded to: 3058397109
+tests sans la couche de validation Vulkan (couche VK_LAYER_KHRONOS_validation absente) ; KIRARI_TEST_VULKAN_VALIDATION=require pour l'exiger
+[2026-11-30 20:43:00.555] [vk_compute] [info] appareil créé : NVIDIA GeForce RTX 4070 Ti (NVIDIA 620.70.06), Vulkan 1.3, UUID 734b8f770247bd1e82eb5a94bb031e31, PCI 0000:01:00.0, timeline, stockage 16 bits, fp16, int16, int8, contrôle des sous-groupes, sous-groupes pleins, atomiques float, sous-groupes de 32, push 256 o, groupe 1024 invocations, partagée 49152 o, tampon 4294967295 o, matrices coopératives activées, modèle mémoire Vulkan, matrices FP8
+DUAL_CROSSED_KEYS_REFUSED image-motion / motion-image
+DUAL_EPOCH_PASS 1 425-1080 image stress1080 encodes=2
+DUAL_EPOCH_PASS 2 425-1080 image nia1080 encodes=4
+DUAL_EPOCH_PASS 3 425-1080 motion stress1080 encodes=2 direct1+2 exact
+DUAL_EPOCH_PASS 4 425-1080 motion nia1080 encodes=4 direct1+2 exact
+DUAL_EPOCH_PASS 5 425-1080 image stress1080 encodes=2
+DUAL_EPOCH_PASS 6 422lite-1080 image stress1080 encodes=2
+DUAL_EPOCH_PASS 7 422lite-1080 image nia1080 encodes=4
+DUAL_EPOCH_PASS 8 425-1080 image nia1080 encodes=2
+===============================================================================
+All tests passed (735 assertions in 1 test case)
+

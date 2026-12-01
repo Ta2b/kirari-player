@@ -1,0 +1,16 @@
+{
+  "gpu": false,
+  "scope": "same promoted graph, weights, dtype, input bits; only ORT graph optimizations level differs",
+  "source_sha256": "d69a40b565a3bf7041523f045ddc6b53cac724228a68b51211b4a4e2104cef6a",
+  "promoted_bytes_sha256": "131341d6e476e44ecfb9d97da0463e179d724ebe168d5f3022135c80863ae44c",
+  "oracle_manifest_sha256": "19fdc9fb95e4ad4717451e7919c8e2ceee94185f1c9521261be2aab3cc14d48a",
+  "case": "mire-translation",
+  "input_sha256": "f570c3297d669f03f1741b3ca780c4c5c472f2eb4dc73994bb363951be269c06",
+  "provider": "CPUExecutionProvider",
+  "threads": 4,
+  "schedule": [
+    "ORT_ENABLE_ALL",
+    "ORT_DISABLE_ALL"
+  ],
+  "gates": "original M3 45/55 floors + both historical eligible"
+}

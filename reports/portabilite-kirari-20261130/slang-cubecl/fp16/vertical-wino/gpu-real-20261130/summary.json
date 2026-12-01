@@ -1,0 +1,87 @@
+{
+  "records": [
+    {
+      "shape": "real",
+      "kind": "dyadic",
+      "arm": "direct",
+      "exitcode": 0,
+      "output_sha256": "c44cb25febcc8a8ad3ee67a7c9dae255cecb76d4c1d44ede67c03109bf492a2d",
+      "expected_sha256": "c44cb25febcc8a8ad3ee67a7c9dae255cecb76d4c1d44ede67c03109bf492a2d",
+      "complete": true
+    },
+    {
+      "shape": "real",
+      "kind": "dyadic",
+      "arm": "vertical-n2",
+      "exitcode": 0,
+      "output_sha256": "c44cb25febcc8a8ad3ee67a7c9dae255cecb76d4c1d44ede67c03109bf492a2d",
+      "expected_sha256": "c44cb25febcc8a8ad3ee67a7c9dae255cecb76d4c1d44ede67c03109bf492a2d",
+      "complete": true
+    },
+    {
+      "shape": "real",
+      "kind": "dyadic",
+      "arm": "vertical-n4",
+      "exitcode": 0,
+      "output_sha256": "c44cb25febcc8a8ad3ee67a7c9dae255cecb76d4c1d44ede67c03109bf492a2d",
+      "expected_sha256": "c44cb25febcc8a8ad3ee67a7c9dae255cecb76d4c1d44ede67c03109bf492a2d",
+      "complete": true
+    },
+    {
+      "shape": "real",
+      "kind": "actual",
+      "arm": "direct",
+      "exitcode": 0,
+      "output_sha256": "01f89750918519a25d4fe17f0cc0fbe3202451ae4151764033f6a79894d961cc",
+      "expected_sha256": "8c46f772d598f9d4e8d84aa97605718888475f8df69a1e7dcace0510a3c26ba7",
+      "complete": true,
+      "numeric": {
+        "n": 33177600,
+        "breaches": 0,
+        "different_codes": 54426,
+        "max_abs_vs_own_cpu": 0.001953125,
+        "rms_vs_own_cpu": 3.389874321167512e-05,
+        "max_error_over_bound": 0.33589309336558887,
+        "scope": "implementation conformance, not network acceptance"
+      }
+    },
+    {
+      "shape": "real",
+      "kind": "actual",
+      "arm": "vertical-n2",
+      "exitcode": 0,
+      "output_sha256": "e00c9f41a4b14e768713d636e98fdf46401bd118805b8b152bd07efe9d62d48b",
+      "expected_sha256": "e270a020fb62899154343377bfdbaccd345ef6bc3adbfc72f0f28365b53782f1",
+      "complete": true,
+      "numeric": {
+        "n": 33177600,
+        "breaches": 0,
+        "different_codes": 19548,
+        "max_abs_vs_own_cpu": 0.0009765625,
+        "rms_vs_own_cpu": 1.0266527955327525e-05,
+        "max_error_over_bound": 0.3618446537679847,
+        "scope": "implementation conformance, not network acceptance"
+      }
+    },
+    {
+      "shape": "real",
+      "kind": "actual",
+      "arm": "vertical-n4",
+      "exitcode": 0,
+      "output_sha256": "e00c9f41a4b14e768713d636e98fdf46401bd118805b8b152bd07efe9d62d48b",
+      "expected_sha256": "e270a020fb62899154343377bfdbaccd345ef6bc3adbfc72f0f28365b53782f1",
+      "complete": true,
+      "numeric": {
+        "n": 33177600,
+        "breaches": 0,
+        "different_codes": 19548,
+        "max_abs_vs_own_cpu": 0.0009765625,
+        "rms_vs_own_cpu": 1.0266527955327525e-05,
+        "max_error_over_bound": 0.3618446537679847,
+        "scope": "implementation conformance, not network acceptance"
+      }
+    }
+  ],
+  "complete": true,
+  "timing": false
+}

@@ -1,0 +1,179 @@
+{
+  "frames": [
+    {
+      "best_effort_timestamp_time": "0.000000"
+    },
+    {
+      "best_effort_timestamp_time": "0.021000"
+    },
+    {
+      "best_effort_timestamp_time": "0.042000"
+    },
+    {
+      "best_effort_timestamp_time": "0.063000"
+    },
+    {
+      "best_effort_timestamp_time": "0.083000"
+    },
+    {
+      "best_effort_timestamp_time": "0.104000"
+    },
+    {
+      "best_effort_timestamp_time": "0.125000"
+    },
+    {
+      "best_effort_timestamp_time": "0.146000"
+    },
+    {
+      "best_effort_timestamp_time": "0.167000"
+    },
+    {
+      "best_effort_timestamp_time": "0.188000"
+    },
+    {
+      "best_effort_timestamp_time": "0.209000"
+    },
+    {
+      "best_effort_timestamp_time": "0.230000"
+    },
+    {
+      "best_effort_timestamp_time": "0.250000"
+    },
+    {
+      "best_effort_timestamp_time": "0.271000"
+    },
+    {
+      "best_effort_timestamp_time": "0.292000"
+    },
+    {
+      "best_effort_timestamp_time": "0.313000"
+    },
+    {
+      "best_effort_timestamp_time": "0.334000"
+    },
+    {
+      "best_effort_timestamp_time": "0.355000"
+    },
+    {
+      "best_effort_timestamp_time": "0.375000"
+    },
+    {
+      "best_effort_timestamp_time": "0.396000"
+    },
+    {
+      "best_effort_timestamp_time": "0.417000"
+    },
+    {
+      "best_effort_timestamp_time": "0.438000"
+    },
+    {
+      "best_effort_timestamp_time": "0.459000"
+    },
+    {
+      "best_effort_timestamp_time": "0.480000"
+    },
+    {
+      "best_effort_timestamp_time": "0.501000"
+    },
+    {
+      "best_effort_timestamp_time": "0.522000"
+    },
+    {
+      "best_effort_timestamp_time": "0.542000"
+    },
+    {
+      "best_effort_timestamp_time": "0.563000"
+    },
+    {
+      "best_effort_timestamp_time": "0.584000"
+    },
+    {
+      "best_effort_timestamp_time": "0.605000"
+    },
+    {
+      "best_effort_timestamp_time": "0.626000"
+    },
+    {
+      "best_effort_timestamp_time": "0.647000"
+    },
+    {
+      "best_effort_timestamp_time": "0.667000"
+    },
+    {
+      "best_effort_timestamp_time": "0.688000"
+    },
+    {
+      "best_effort_timestamp_time": "0.709000"
+    },
+    {
+      "best_effort_timestamp_time": "0.730000"
+    },
+    {
+      "best_effort_timestamp_time": "0.751000"
+    },
+    {
+      "best_effort_timestamp_time": "0.772000"
+    },
+    {
+      "best_effort_timestamp_time": "0.792000"
+    },
+    {
+      "best_effort_timestamp_time": "0.813000"
+    },
+    {
+      "best_effort_timestamp_time": "0.834000"
+    },
+    {
+      "best_effort_timestamp_time": "0.855000"
+    },
+    {
+      "best_effort_timestamp_time": "0.876000"
+    },
+    {
+      "best_effort_timestamp_time": "0.897000"
+    },
+    {
+      "best_effort_timestamp_time": "0.918000"
+    },
+    {
+      "best_effort_timestamp_time": "0.939000"
+    },
+    {
+      "best_effort_timestamp_time": "0.959000"
+    }
+  ],
+  "programs": [],
+  "stream_groups": [],
+  "streams": [
+    {
+      "codec_name": "ffv1",
+      "width": 3840,
+      "height": 2160,
+      "pix_fmt": "yuv420p10le",
+      "disposition": {
+        "default": 1,
+        "dub": 0,
+        "original": 0,
+        "comment": 0,
+        "lyrics": 0,
+        "karaoke": 0,
+        "forced": 0,
+        "hearing_impaired": 0,
+        "visual_impaired": 0,
+        "clean_effects": 0,
+        "attached_pic": 0,
+        "timed_thumbnails": 0,
+        "non_diegetic": 0,
+        "captions": 0,
+        "descriptions": 0,
+        "metadata": 0,
+        "dependent": 0,
+        "still_image": 0,
+        "multilayer": 0
+      },
+      "tags": {
+        "DURATION": "00:00:00.980000000"
+      }
+    }
+  ]
+}

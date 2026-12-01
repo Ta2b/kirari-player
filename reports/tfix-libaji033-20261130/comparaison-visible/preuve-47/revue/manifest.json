@@ -1,0 +1,156 @@
+{
+  "schema": 1,
+  "videos": {
+    "A": "A.video",
+    "B": "B.video"
+  },
+  "pts": [
+    "0/1",
+    "21/1000",
+    "21/500",
+    "63/1000",
+    "83/1000",
+    "13/125",
+    "1/8",
+    "73/500",
+    "167/1000",
+    "47/250",
+    "209/1000",
+    "23/100",
+    "1/4",
+    "271/1000",
+    "73/250",
+    "313/1000",
+    "167/500",
+    "71/200",
+    "3/8",
+    "99/250",
+    "417/1000",
+    "219/500",
+    "459/1000",
+    "12/25",
+    "501/1000",
+    "261/500",
+    "271/500",
+    "563/1000",
+    "73/125",
+    "121/200",
+    "313/500",
+    "647/1000",
+    "667/1000",
+    "86/125",
+    "709/1000",
+    "73/100",
+    "751/1000",
+    "193/250",
+    "99/125",
+    "813/1000",
+    "417/500",
+    "171/200",
+    "219/250",
+    "897/1000",
+    "459/500",
+    "939/1000",
+    "959/1000"
+  ],
+  "unite_pts": "seconde",
+  "nombre_images": 47,
+  "metadonnees_communes": {
+    "width": 3840,
+    "height": 2160,
+    "pix_fmt": "yuv420p10le",
+    "sample_aspect_ratio": "1:1",
+    "coded_width": 3840,
+    "coded_height": 2160,
+    "display_aspect_ratio": "16:9",
+    "field_order": null,
+    "color_range": "tv",
+    "color_space": "bt709",
+    "color_transfer": "bt709",
+    "color_primaries": "bt709",
+    "chroma_location": "left",
+    "annexes": [],
+    "rotate": null
+  },
+  "source": {
+    "etat": "non fournie"
+  },
+  "reperes": {
+    "ecart_ab": [
+      {
+        "debut_pts": "121/200",
+        "pts": "121/200"
+      },
+      {
+        "debut_pts": "813/1000",
+        "pts": "813/1000"
+      },
+      {
+        "debut_pts": "959/1000",
+        "pts": "959/1000"
+      },
+      {
+        "debut_pts": "0/1",
+        "pts": "0/1"
+      }
+    ],
+    "changements_a_verifier": [
+      {
+        "debut_pts": "12/25",
+        "pts": "501/1000"
+      },
+      {
+        "debut_pts": "709/1000",
+        "pts": "73/100"
+      },
+      {
+        "debut_pts": "459/500",
+        "pts": "939/1000"
+      }
+    ],
+    "poses_tenues_a_verifier": [
+      {
+        "debut_pts": "0/1",
+        "pts": "21/1000"
+      },
+      {
+        "debut_pts": "73/500",
+        "pts": "167/1000"
+      },
+      {
+        "debut_pts": "73/250",
+        "pts": "313/1000"
+      },
+      {
+        "debut_pts": "219/500",
+        "pts": "459/1000"
+      }
+    ],
+    "bords_de_sequence": [
+      "0/1",
+      "959/1000"
+    ],
+    "manuels": []
+  },
+  "cas_a_couvrir": [
+    "traits fins et aplats",
+    "panoramique lent ou mouvement sous-pixel",
+    "occlusion et bords",
+    "pose tenue",
+    "coupe ou fondu",
+    "début et fin",
+    "vraies images et synthétiques",
+    "couleurs et dégradés"
+  ],
+  "limites": [
+    "métadonnées absentes ou inconnues non certifiées ; vérifier le cadrage à l’œil",
+    "repères 160×90 sans recalage, ni note ni décision de qualité",
+    "revoir à cadence réelle, mêmes écran et réglages, sans incrustation"
+  ],
+  "fiche": {
+    "cas": null,
+    "pts": null,
+    "observation": null,
+    "preference": "A / B / aucune différence / différent sans préférence / non couvert"
+  }
+}

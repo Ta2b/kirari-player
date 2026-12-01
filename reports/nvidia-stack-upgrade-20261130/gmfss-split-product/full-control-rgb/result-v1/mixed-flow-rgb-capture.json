@@ -1,0 +1,138 @@
+{
+  "complete": true,
+  "new_gpu_work": false,
+  "mode": "capture",
+  "m3_candidate": {
+    "model_sha": "2dfc473a9240dd49fe8e405c7f6f67f4564a5c9d3fe017156deef291320487a3",
+    "plan_sha": "1307f8e585b989ca0e0226853335083703c14eee45090e09678100a7bbb19c32",
+    "failures_m3": [
+      [
+        "mire-translation",
+        "/metricnet/Concat_30_output_0"
+      ],
+      [
+        "mire-occlusion",
+        "/metricnet/Concat_30_output_0"
+      ]
+    ],
+    "passes_m3": 34,
+    "scope": "Candidate priv\u00e9, une construction, aucun chrono ni promotion."
+  },
+  "results": {
+    "mire-translation": {
+      "oracle_rgb_sha": "5db6973d847c0a9f2d78d497a190935195bf9496e1218bc583095140bc2f7c79",
+      "direct_ifnet": "TensorRT mixte observ\u00e9",
+      "historical_full_control": {
+        "rgb_sha": "7afacd06ea4e25b902928f8a1ef732e4694a10a42977f0ba6c1d7bbf045d0e9a",
+        "rgb_vs_oracle": {
+          "psnr_rgb_db": [
+            53.46974615236654,
+            54.20007652981664,
+            54.683953320086815
+          ],
+          "psnr_global_db": 54.0890298750124,
+          "max_abs": 0.2367534339427948,
+          "p99_abs": 0.006306425780057884,
+          "mean_abs": 0.00045411889075327696,
+          "pixels_any_diff": 2048256,
+          "pixels_gt_1_255": 67615,
+          "pixels_gt_01": 17228,
+          "pixels_total": 2073600
+        }
+      },
+      "same_ifnet_historical_flows_f16": {
+        "rgb_sha": "f7880c54777d4c708b2dec255228b927cba44b9093b327e5adbce4131abec660",
+        "rgb_vs_oracle": {
+          "psnr_rgb_db": [
+            58.65105684148206,
+            60.98694143911434,
+            61.917336244391336
+          ],
+          "psnr_global_db": 60.293349757509695,
+          "max_abs": 0.10995149612426758,
+          "p99_abs": 0.0036191940307617188,
+          "mean_abs": 0.00029587283600857116,
+          "pixels_any_diff": 2048261,
+          "pixels_gt_1_255": 32957,
+          "pixels_gt_01": 5314,
+          "pixels_total": 2073600
+        }
+      },
+      "same_ifnet_candidate_flows_rounded_f16": {
+        "rgb_sha": "a0eba83202c940911482f4743a823dd83b5011878a852f650c14aaa930d6e5c5",
+        "rgb_vs_oracle": {
+          "psnr_rgb_db": [
+            58.667769644891564,
+            60.991615221762146,
+            61.9166935349869
+          ],
+          "psnr_global_db": 60.30265518969696,
+          "max_abs": 0.10995423793792725,
+          "p99_abs": 0.0036117443442344466,
+          "mean_abs": 0.0002938480606110869,
+          "pixels_any_diff": 2048263,
+          "pixels_gt_1_255": 32808,
+          "pixels_gt_01": 5350,
+          "pixels_total": 2073600
+        }
+      },
+      "same_ifnet_candidate_flows_f32": {
+        "rgb_sha": "50859aa45338b728a05758a95b616a089d0e77a0fff00a2086ad184bf4daa7c1",
+        "rgb_vs_oracle": {
+          "psnr_rgb_db": [
+            63.332661214655054,
+            66.2494871105903,
+            65.28500069642391
+          ],
+          "psnr_global_db": 64.78191784724976,
+          "max_abs": 0.1059790849685669,
+          "p99_abs": 0.0017312467098236084,
+          "mean_abs": 0.0001450538558826409,
+          "pixels_any_diff": 2048249,
+          "pixels_gt_1_255": 8577,
+          "pixels_gt_01": 1216,
+          "pixels_total": 2073600
+        }
+      },
+      "candidate_f32_vs_rounded_same_context": {
+        "psnr_rgb_db": [
+          59.10725413207964,
+          61.39698173979184,
+          62.76466246794521
+        ],
+        "psnr_global_db": 60.822756903994424,
+        "max_abs": 0.10239513218402863,
+        "p99_abs": 0.003317029029130919,
+        "mean_abs": 0.00020334402141649919,
+        "pixels_any_diff": 2048227,
+        "pixels_gt_1_255": 27892,
+        "pixels_gt_01": 5152,
+        "pixels_total": 2073600
+      },
+      "all_candidate_gmflow_ports": {
+        "rgb_sha": "e8e180941bb15174eb19c4c0539292d4c22083e9ee70e1184123ad68519bee77",
+        "rgb_vs_oracle": {
+          "psnr_rgb_db": [
+            63.41430642737242,
+            66.33427924842418,
+            65.32474838424636
+          ],
+          "psnr_global_db": 64.85182841257152,
+          "max_abs": 0.10597872734069824,
+          "p99_abs": 0.001699686050415039,
+          "mean_abs": 0.00014275697060977348,
+          "pixels_any_diff": 2048249,
+          "pixels_gt_1_255": 8178,
+          "pixels_gt_01": 1212,
+          "pixels_total": 2073600
+        }
+      },
+      "nonflow_ports_match_historical": {
+        "half1": true,
+        "/metricnet/Concat_30_output_0": false,
+        "half0": true
+      }
+    }
+  },
+  "admission": "aucune, diagnostic \u00e0 t=.5"
+}

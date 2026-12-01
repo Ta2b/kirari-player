@@ -61,6 +61,11 @@ Prototype et banc : `tools/bench/fp8/rife_fusion/` de la branche `worktree-agent
   A et B sur G après une paire sans passe et F à froid » (G : la paire d'avant était un dessin tenu ou sans
   instant ; F : début, coupe, saut, autre moteur, B lissée, ou `--rife-encode-all`).
   `--debug --rife-encode-all` coupe les annonces, pour mesurer.
+- `--debug --no-fused-graphs` force seulement les lancements directs des graphes persistants de RIFE
+  fusionné, de la fenêtre TemporalFix fusionnée et de DistilDRBA fusionné, après les essais et le choix du
+  moteur au chargement (recette identique). Le journal isole les compteurs de lecture, captures et rejeux nuls
+  et lancements directs comptés. Ne touche ni SPAN, ni GMFSS, ni les autres graphes, et ne mesure pas une
+  éventuelle capture composite. Protocole : [`../reports/nvidia-no-fused-graphs-20261128.md`](../reports/nvidia-no-fused-graphs-20261128.md).
 - Repli sur le RIFE entier : réglage éteint, autre backend, graphe `_fp8` ou `_fp32` chargé (un cran dont le graphe manque garde la chaîne), entrée v2 (7 plans),
   structure inconnue, taille refusée, échec de construction ou de chargement, essai raté. À chaque chargement la chaîne
   passe trois fois sur une image de zéros (exécution à froid, capture du graphe, rejeu) avec synchronisation : une

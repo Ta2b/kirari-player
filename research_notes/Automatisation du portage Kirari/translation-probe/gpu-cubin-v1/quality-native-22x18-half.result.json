@@ -1,0 +1,12 @@
+{
+  "returncode": 0,
+  "case": "22x18-half",
+  "route": "native",
+  "mode": "quality",
+  "output": {
+    "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/kirari-pool-sycl-cubin.dedooo35/quality-native-22x18-half.f16",
+    "bytes": 2376,
+    "sha256": "d78ca18193018c7afa42d6d9b7425f782a72121d093af2ff47564465688a264a"
+  },
+  "scratch_bytes": 5448
+}

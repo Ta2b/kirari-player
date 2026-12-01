@@ -1,0 +1,92 @@
+{
+  "source_sha": "796bcaf98e0d3fa5b0cff301c45420a1449aeab470f10439867b617d3fd57863",
+  "weights_exact_bytes": 120,
+  "removed_casts": {
+    "__kirari_in32_0": "half0",
+    "__kirari_in32_1": "half1"
+  },
+  "rewired_input_references": 6,
+  "before_nodes": 789,
+  "after_nodes": 787,
+  "ports": {
+    "half0": [
+      "Float",
+      [
+        1,
+        3,
+        576,
+        960
+      ]
+    ],
+    "half1": [
+      "Float",
+      [
+        1,
+        3,
+        576,
+        960
+      ]
+    ],
+    "time": [
+      "Half",
+      [
+        1,
+        1,
+        1,
+        1
+      ]
+    ],
+    "/ifnet/Add_16_output_0": [
+      "Half",
+      [
+        1,
+        3,
+        576,
+        960
+      ]
+    ]
+  },
+  "model_sha": "c2f18d29608abd9ece8ec58a6043b99ab9c90508ae6160c7ce9d50b30409d05f",
+  "model_bytes": 21348959,
+  "oracle_fusion_source_sha": "76b14e6b8fc49cc12b914f82bc8accfbc5ff0abc684b902ec056e762c1320f9e",
+  "cases": {
+    "mire-translation": {
+      "bit_exact_cpu_mixed_vs_independent_rounded": true,
+      "oracle_unrounded_sha": "5b6704b9db9a1d76856de1b29a12a59b01761d0f3b395315048adb075d8512ab",
+      "oracle_rounded_sha": "cb7b1479da22b0119a128f0ee4a56edf5c27fba7323c0a106da1f64777b17f69",
+      "boundary_fp16": {
+        "bit_exact": false,
+        "max_abs": 0.000244140625,
+        "p99_abs": 0.00023436546325683594,
+        "psnr_db": 82.309411755649
+      }
+    },
+    "real-ab": {
+      "bit_exact_cpu_mixed_vs_independent_rounded": true,
+      "oracle_unrounded_sha": "2526a2649e2df2ed11b5ac8df8d021496c84ebd196ad6fdeee5377174b3dffdc",
+      "oracle_rounded_sha": "270e34a486626b6eeddfd4c97b5b82eb85c4e7ca882307fb089d3fc594036173",
+      "boundary_fp16": {
+        "bit_exact": false,
+        "max_abs": 0.000244140625,
+        "p99_abs": 0.00020629167556762695,
+        "psnr_db": 85.93830080056505
+      }
+    },
+    "real-bc": {
+      "bit_exact_cpu_mixed_vs_independent_rounded": true,
+      "oracle_unrounded_sha": "aa92503eefff511bea3adacadb5d93b8c8f926fcd6688fee3c9a650cc0a35b9c",
+      "oracle_rounded_sha": "38cd70df7e9763b0af672b1d4808890efb53a5201f47ca718af8da1914ef26ea",
+      "boundary_fp16": {
+        "bit_exact": false,
+        "max_abs": 0.000244140625,
+        "p99_abs": 0.0002052783966064453,
+        "psnr_db": 85.92778196297218
+      }
+    }
+  },
+  "bytes": 31302241,
+  "gpu": false,
+  "future_plan_cap_bytes": 225000000,
+  "artifact_cap_bytes": 300000000,
+  "scope": "independent IFNet oracle, no M3 or final-product eligibility change"
+}

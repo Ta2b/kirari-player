@@ -1,0 +1,125 @@
+{
+  "module": "4332acde34fa369cb3a88fb1333e991a8e5f63d8a32dc783876050691bf3d4c1",
+  "reader": "17951d7702b24709991024e2ad73280a0a00714b1a4d16967446b50e65b6df1c",
+  "source_sha256": "ddc246d71ef9b54dddce34414fd92d06797f930137bef7064bbb949bc4f2ec38",
+  "models": {
+    "--model=": {
+      "relative": "models/onnx/2x_AnimeJaNai_HD_V3.1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx",
+      "sha256": "b308e93c3dda3c4f9f968295b2b7b8d1c0583a711bca53a08d51134d9d1cbd5c"
+    },
+    "--rife-model=": {
+      "relative": "models/rife/rife_v4.25.onnx",
+      "sha256": "de0fb71ae50fe082eb3903fd5cf752063dea5e9fd61e8bbf3c4577e11b877c9c"
+    }
+  },
+  "tfix_model_sha256": "90deed0d4b672c918e112a760107455a9a1689db22b5b45311b23953ab3dd35f",
+  "seed_plans": {
+    "vulkan/2x_AnimeJaNai_HD_V3.1_Balanced_SPANF3_b8f64_unshuffle_fp16-b29b2451673ccf33.ajpvk": {
+      "path": "/dev/shm/kirari-rc11-published.mxqODU/profile-portable-witness-v1/cache/kirari/engines/vulkan/2x_AnimeJaNai_HD_V3.1_Balanced_SPANF3_b8f64_unshuffle_fp16-b29b2451673ccf33.ajpvk",
+      "sha256": "9964f00d2d35acd6284e26fde171280d9b036911597754f3628ad3dbd6718574",
+      "bytes": 3912345
+    },
+    "vulkan/rife_v4.25-2f211e4460a13e57.ajpvk": {
+      "path": "/dev/shm/kirari-rc11-published.mxqODU/profile-portable-witness-v1/cache/kirari/engines/vulkan/rife_v4.25-2f211e4460a13e57.ajpvk",
+      "sha256": "afbb1d3eacac909a509c7042fd1fb3f718a273fba8ff0b7d6e56ad8f9d45af02",
+      "bytes": 22761492
+    },
+    "vulkan/temporalfix_s1_v1.1_op18_fp16-fusion1-encoder-half-540x960-90deed0d4b672c91-encode-tfix-vk-private3-tuned-1a85ddff2e80e817.ajpvk": {
+      "path": "/dev/shm/kirari-tfix-vk-reader.iusf_fd6/profil/.cache/kirari/engines/vulkan/temporalfix_s1_v1.1_op18_fp16-fusion1-encoder-half-540x960-90deed0d4b672c91-encode-tfix-vk-private3-tuned-1a85ddff2e80e817.ajpvk",
+      "sha256": "6386e43151c1717d542a10d2068cb7748c002bc812c70ab24c5c3fbb121dda4b",
+      "bytes": 26880
+    },
+    "vulkan/temporalfix_s1_v1.1_op18_fp16-fusion1-window-half-540x960-90deed0d4b672c91-bloc0-tfix-vk-private3-tuned-69b95fd2c446a123.ajpvk": {
+      "path": "/dev/shm/kirari-tfix-vk-reader.iusf_fd6/profil/.cache/kirari/engines/vulkan/temporalfix_s1_v1.1_op18_fp16-fusion1-window-half-540x960-90deed0d4b672c91-bloc0-tfix-vk-private3-tuned-69b95fd2c446a123.ajpvk",
+      "sha256": "aa531c1f7751bbc5b1c0365d07416fc9b40eccd63be97e646066d0c12e361bbe",
+      "bytes": 1565930
+    },
+    "vulkan/temporalfix_s1_v1.1_op18_fp16-fusion1-window-half-540x960-90deed0d4b672c91-bloc1-tfix-vk-private3-tuned-ccbae75a3b60643b.ajpvk": {
+      "path": "/dev/shm/kirari-tfix-vk-reader.iusf_fd6/profil/.cache/kirari/engines/vulkan/temporalfix_s1_v1.1_op18_fp16-fusion1-window-half-540x960-90deed0d4b672c91-bloc1-tfix-vk-private3-tuned-ccbae75a3b60643b.ajpvk",
+      "sha256": "7297d5697d45bbd2fc42d2bf9cd5cbdc05c363cbcf063dacb7ef756183f40d4b",
+      "bytes": 216608
+    },
+    "vulkan/temporalfix_s1_v1.1_op18_fp16-fusion1-window-half-540x960-90deed0d4b672c91-bloc2-tfix-vk-private3-tuned-25e5cc99134fcd53.ajpvk": {
+      "path": "/dev/shm/kirari-tfix-vk-reader.iusf_fd6/profil/.cache/kirari/engines/vulkan/temporalfix_s1_v1.1_op18_fp16-fusion1-window-half-540x960-90deed0d4b672c91-bloc2-tfix-vk-private3-tuned-25e5cc99134fcd53.ajpvk",
+      "sha256": "46edeae2810cc3b9cc1fc23090954c253be1946d2693da0125e0102a822964b2",
+      "bytes": 138972
+    },
+    "vulkan/temporalfix_s1_v1.1_op18_fp16-fusion1-window-half-540x960-90deed0d4b672c91-conf-tfix-vk-private3-tuned-11453ee88032cbff.ajpvk": {
+      "path": "/dev/shm/kirari-tfix-vk-reader.iusf_fd6/profil/.cache/kirari/engines/vulkan/temporalfix_s1_v1.1_op18_fp16-fusion1-window-half-540x960-90deed0d4b672c91-conf-tfix-vk-private3-tuned-11453ee88032cbff.ajpvk",
+      "sha256": "6a83c881baf92bae31222210aada05336da06ef5140ce06c17d537c6d24041b3",
+      "bytes": 70092
+    }
+  },
+  "recipe_template_sha256": "e02b4ab5fb43f53ac7eed6cd845830510c60304d97fb7797db94676761cbee1e",
+  "guards": {
+    "min_feedback": 0.9,
+    "first_pts_us": 219970000,
+    "min_media_span_us": 5900000,
+    "max_last_pts_us": 226100000,
+    "max_display_lost": 0,
+    "min_motion_passes": 1,
+    "min_tfix_passes": 1,
+    "real_time_goal_fps": 48,
+    "scope": "fonctionnel seul ; pertes GPU/débit descriptifs"
+  },
+  "public_reference": {
+    "fresh": 142,
+    "feedback": 141,
+    "first_pts_us": 219970000,
+    "media_span_us": 6006000,
+    "visible_fps": 23.589646638888173,
+    "missing": 136
+  },
+  "compilation_cache": {
+    "kirari/engines/vulkan/pipelines-10de-2782.bin": {
+      "path": "/dev/shm/kirari-rc11-published.mxqODU/profile-portable-witness-v1/cache/kirari/engines/vulkan/pipelines-10de-2782.bin",
+      "sha256": "d1768afa9ce884b6f4c3ec1509085a460191ca0397f19525e8e9202716700d76",
+      "bytes": 2655468
+    },
+    "kirari/shaders.cache": {
+      "path": "/dev/shm/kirari-rc11-published.mxqODU/profile-portable-witness-v1/cache/kirari/shaders.cache",
+      "sha256": "d11cc8a5db74859b086bcc01e3a5d6f7c28367074448c80ffef9d8f3b69bf56b",
+      "bytes": 7231876
+    },
+    "nvidia/GLCache/e2fac26bce7e17befdff66145536420d/7229644d431261a1/addc2bc6d4382503.bin": {
+      "path": "/dev/shm/kirari-rc11-published.mxqODU/profile-portable-witness-v1/cache/nvidia/GLCache/e2fac26bce7e17befdff66145536420d/7229644d431261a1/addc2bc6d4382503.bin",
+      "sha256": "c002c4b5aab071a1e72c7423e4e594c1c98c33c92c64b81849ce700a38d28531",
+      "bytes": 35764335
+    },
+    "nvidia/GLCache/e2fac26bce7e17befdff66145536420d/7229644d431261a1/addc2bc6d4382503.toc": {
+      "path": "/dev/shm/kirari-rc11-published.mxqODU/profile-portable-witness-v1/cache/nvidia/GLCache/e2fac26bce7e17befdff66145536420d/7229644d431261a1/addc2bc6d4382503.toc",
+      "sha256": "d959a46d7420b9c23d2822029e5c734da3c7300a510e5237cb7f3af731f6f3f0",
+      "bytes": 33728
+    }
+  },
+  "compilation_cache_attribution": {
+    "driver_identity": "NVIDIA 620.70.06), Vulkan 1.4, UUID 734b8f770247bd1e82eb5a94bb031e31",
+    "pipeline_header_hex": "2000000001000000de10000082270000a16112434d6429726bc2fae2be177ece",
+    "v1": {
+      "kirari/engines/vulkan/pipelines-10de-2782.bin": {
+        "sha256": "1962929fb0f4a157ed10beacfa056dbe265737f79c7554e460798e6b7a202a98",
+        "bytes": 44,
+        "mtime_ns": 1796059078841594627
+      },
+      "kirari/shaders.cache": {
+        "sha256": "85b1523faad87718f0d16c1390d5b09c098a43143a3e43b12cfaf8f80b835022",
+        "bytes": 18064,
+        "mtime_ns": 1796059098891878446
+      },
+      "nvidia/GLCache/e2fac26bce7e17befdff66145536420d/7229644d431261a1/addc2bc6d4382503.bin": {
+        "sha256": "b6a694bf7ce3320a08b628b076d85906c7deac514a8e8887fb6b9d45899ed73c",
+        "bytes": 11400057,
+        "mtime_ns": 1796059168264860441
+      },
+      "nvidia/GLCache/e2fac26bce7e17befdff66145536420d/7229644d431261a1/addc2bc6d4382503.toc": {
+        "sha256": "0de2c1d4c6fd5a07dd9f6512b73f6372121bcfab9e02d6a590514f69e528f775",
+        "bytes": 8608,
+        "mtime_ns": 1796059168264860441
+      }
+    },
+    "plans_v1_unchanged": true,
+    "timeout_v1": 90,
+    "scope": "cache de pipeline, shaders de rendu, GLCache pilote déjà compilés ; aucun autotune copié"
+  },
+  "tfix_seed_provenance": "SHA après no-SPAN + reçu offline ; ancien SHA avant injection non conservé"
+}

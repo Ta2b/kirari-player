@@ -1,0 +1,1 @@
+/home/ta2b/.local/share/kirari-modelopt/venv/bin/python -m iree.compiler.tools.import_onnx /home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/lot3-span-c64-block4-20261129/cpu/whole.onnx -o /home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/iree-burn/artifacts/span.mlir

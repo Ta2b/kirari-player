@@ -1,0 +1,1 @@
+spirv-val --target-env vulkan1.2 /home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/port-chaine-nvidia-temporal-drba/rgb_window_f16.spv

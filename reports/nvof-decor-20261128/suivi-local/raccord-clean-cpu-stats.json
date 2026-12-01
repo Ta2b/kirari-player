@@ -1,0 +1,310 @@
+{
+  "RIFE_vs_GPU_roi": {
+    "direct": {
+      "corr_at_zero": 0.9685797982567536,
+      "mae_at_zero": 14.237458097599632,
+      "corr_best": 0.9716544136215194,
+      "mae_best": 14.836907958733105,
+      "dx": -0.20000000000000018,
+      "dy": -2.220446049250313e-16
+    },
+    "middle": {
+      "corr_at_zero": 0.9447138177286852,
+      "mae_at_zero": 17.273634892654353,
+      "corr_best": 0.9450004178672952,
+      "mae_best": 17.780771095480727,
+      "dx": -2.220446049250313e-16,
+      "dy": 0.09999999999999964
+    },
+    "poses": {
+      "corr_at_zero": 0.8560162454905872,
+      "mae_at_zero": 22.920182368123378,
+      "corr_best": 0.877524066463238,
+      "mae_best": 22.78919273972858,
+      "dx": 0.3999999999999997,
+      "dy": 0.09999999999999964
+    }
+  },
+  "chosen": "direct",
+  "raccord": {
+    "bande_enti\u00e8re": {
+      "8": {
+        "coverage": 0.004049917367788461,
+        "seam": {
+          "length": 700,
+          "injection_total": 387.34664729444773,
+          "p95_on_seam": 1.8500460572462605,
+          "max_on_seam": 5.211050636341291,
+          "high_edges": 0
+        },
+        "candidate_components": [
+          {
+            "blocks": 71,
+            "box": [
+              0,
+              88,
+              40,
+              248
+            ],
+            "certified": true,
+            "selected": true,
+            "evidence": null
+          }
+        ],
+        "largest_forbidden": 5464
+      },
+      "4": {
+        "coverage": 0.0,
+        "seam": {
+          "length": 0,
+          "injection_total": 0.0,
+          "p95_on_seam": 0.0,
+          "max_on_seam": 0.0,
+          "high_edges": 0
+        },
+        "candidate_components": [],
+        "largest_forbidden": 21458
+      },
+      "2": {
+        "coverage": 0.0,
+        "seam": {
+          "length": 0,
+          "injection_total": 0.0,
+          "p95_on_seam": 0.0,
+          "max_on_seam": 0.0,
+          "high_edges": 0
+        },
+        "candidate_components": [],
+        "largest_forbidden": 84024
+      },
+      "8-flat": {
+        "coverage": 0.004049917367788461,
+        "seam": {
+          "length": 700,
+          "injection_total": 387.34664729444773,
+          "p95_on_seam": 1.8500460572462605,
+          "max_on_seam": 5.211050636341291,
+          "high_edges": 0
+        },
+        "candidate_components": [
+          {
+            "blocks": 71,
+            "box": [
+              0,
+              88,
+              40,
+              248
+            ],
+            "certified": true,
+            "selected": true,
+            "evidence": null
+          }
+        ],
+        "largest_forbidden": 5464
+      }
+    },
+    "grillage": {
+      "8": {
+        "coverage": 0.00500732421875,
+        "seam": {
+          "length": 564,
+          "injection_total": 277.3866401436411,
+          "p95_on_seam": 1.563097635743759,
+          "max_on_seam": 3.7326692997272772,
+          "high_edges": 0
+        },
+        "candidate_components": [
+          {
+            "blocks": 67,
+            "box": [
+              0,
+              0,
+              40,
+              152
+            ],
+            "certified": true,
+            "selected": true,
+            "evidence": null
+          }
+        ],
+        "largest_forbidden": 5215
+      },
+      "4": {
+        "coverage": 0.0,
+        "seam": {
+          "length": 0,
+          "injection_total": 0.0,
+          "p95_on_seam": 0.0,
+          "max_on_seam": 0.0,
+          "high_edges": 0
+        },
+        "candidate_components": [],
+        "largest_forbidden": 20731
+      },
+      "2": {
+        "coverage": 0.0,
+        "seam": {
+          "length": 0,
+          "injection_total": 0.0,
+          "p95_on_seam": 0.0,
+          "max_on_seam": 0.0,
+          "high_edges": 0
+        },
+        "candidate_components": [],
+        "largest_forbidden": 81963
+      },
+      "8-flat": {
+        "coverage": 0.00500732421875,
+        "seam": {
+          "length": 564,
+          "injection_total": 277.3866401436411,
+          "p95_on_seam": 1.563097635743759,
+          "max_on_seam": 3.7326692997272772,
+          "high_edges": 0
+        },
+        "candidate_components": [
+          {
+            "blocks": 67,
+            "box": [
+              0,
+              0,
+              40,
+              152
+            ],
+            "certified": true,
+            "selected": true,
+            "evidence": null
+          }
+        ],
+        "largest_forbidden": 5215
+      }
+    },
+    "gauche": {
+      "8": {
+        "coverage": 0.0114453125,
+        "seam": {
+          "length": 564,
+          "injection_total": 277.3866401436411,
+          "p95_on_seam": 1.563097635743759,
+          "max_on_seam": 3.7326692997272772,
+          "high_edges": 0
+        },
+        "candidate_components": [
+          {
+            "blocks": 67,
+            "box": [
+              0,
+              0,
+              40,
+              152
+            ],
+            "certified": true,
+            "selected": true,
+            "evidence": null
+          }
+        ],
+        "largest_forbidden": 5215
+      },
+      "4": {
+        "coverage": 0.0,
+        "seam": {
+          "length": 0,
+          "injection_total": 0.0,
+          "p95_on_seam": 0.0,
+          "max_on_seam": 0.0,
+          "high_edges": 0
+        },
+        "candidate_components": [],
+        "largest_forbidden": 20731
+      },
+      "2": {
+        "coverage": 0.0,
+        "seam": {
+          "length": 0,
+          "injection_total": 0.0,
+          "p95_on_seam": 0.0,
+          "max_on_seam": 0.0,
+          "high_edges": 0
+        },
+        "candidate_components": [],
+        "largest_forbidden": 81963
+      },
+      "8-flat": {
+        "coverage": 0.0114453125,
+        "seam": {
+          "length": 564,
+          "injection_total": 277.3866401436411,
+          "p95_on_seam": 1.563097635743759,
+          "max_on_seam": 3.7326692997272772,
+          "high_edges": 0
+        },
+        "candidate_components": [
+          {
+            "blocks": 67,
+            "box": [
+              0,
+              0,
+              40,
+              152
+            ],
+            "certified": true,
+            "selected": true,
+            "evidence": null
+          }
+        ],
+        "largest_forbidden": 5215
+      }
+    },
+    "droite": {
+      "8": {
+        "coverage": 0.0,
+        "seam": {
+          "length": 0,
+          "injection_total": 0.0,
+          "p95_on_seam": 0.0,
+          "max_on_seam": 0.0,
+          "high_edges": 0
+        },
+        "candidate_components": [],
+        "largest_forbidden": 3348
+      },
+      "4": {
+        "coverage": 0.0,
+        "seam": {
+          "length": 0,
+          "injection_total": 0.0,
+          "p95_on_seam": 0.0,
+          "max_on_seam": 0.0,
+          "high_edges": 0
+        },
+        "candidate_components": [],
+        "largest_forbidden": 13322
+      },
+      "2": {
+        "coverage": 0.0,
+        "seam": {
+          "length": 0,
+          "injection_total": 0.0,
+          "p95_on_seam": 0.0,
+          "max_on_seam": 0.0,
+          "high_edges": 0
+        },
+        "candidate_components": [],
+        "largest_forbidden": 52650
+      },
+      "8-flat": {
+        "coverage": 0.0,
+        "seam": {
+          "length": 0,
+          "injection_total": 0.0,
+          "p95_on_seam": 0.0,
+          "max_on_seam": 0.0,
+          "high_edges": 0
+        },
+        "candidate_components": [],
+        "largest_forbidden": 3348
+      }
+    }
+  },
+  "note": "CPU FP32, rendu approxim\u00e9 ; permission A optimiste, aucune preuve atlas ajout\u00e9e"
+}

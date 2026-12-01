@@ -10,8 +10,9 @@ kirari_add_module(vk_backend
     drba_fused_engine.cpp
     device_profile.cpp
     family.cpp
-    host_tensor.cpp
+    host_tensor.cpp device_tensor.cpp
     kernel_frames.cpp
+    kernel_gmfss.cpp
     kernel_image.cpp
     kernel_ops.cpp
     kernel_ring.cpp
@@ -116,6 +117,10 @@ set_target_properties(kirari_vk_backend kirari_vk_compute kirari_gpu_ir kirari_k
 # statiques liées (spdlog, vk_compute, gpu_ir…) restent privées à la bibliothèque.
 add_library(kirari_backend_vulkan MODULE entry.cpp)
 target_link_libraries(kirari_backend_vulkan PRIVATE kirari::vk_backend kirari::core_log kirari::dep::spdlog)
+set(KIRARI_VULKAN_NCNN_SDK "" CACHE PATH "SDK ncnn Vulkan asynchrone du backend expérimental")
+if(KIRARI_VULKAN_NCNN_SDK)
+  add_subdirectory(shared_models)
+endif()
 set_target_properties(kirari_backend_vulkan PROPERTIES
   PREFIX ""
   CXX_VISIBILITY_PRESET hidden

@@ -1,0 +1,20 @@
+{
+  "case": "425-1080",
+  "fixture": "nia1080",
+  "cache_before": {
+    "autotune.tsv": {
+      "sha256": "fd981926a6d1c39056cc7a8b0543e7272e003cc0317a65901eec0b90eb99a70c",
+      "bytes": 7720,
+      "inode": 5632845,
+      "mtime_ns": 1796062951524881564
+    },
+    "rife_v4.25-2f211e4460a13e57.ajpvk": {
+      "sha256": "72905b023bb8f99f1d148b627da868044bafd7426e14e0b61afa0652e3074854",
+      "bytes": 22761492,
+      "inode": 5632850,
+      "mtime_ns": 1796062956672958402
+    }
+  },
+  "prepare_sha256": "8c59f6586117accfbca5ba7d6aeaefdf0b26ffffa64e6976e654420a210a92e2",
+  "gpu_accessed": false
+}

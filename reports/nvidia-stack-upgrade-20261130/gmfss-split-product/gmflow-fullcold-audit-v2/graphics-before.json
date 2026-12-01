@@ -1,0 +1,134 @@
+{
+  "scope": "parit\u00e9 num\u00e9rique sans chrono, bureau actif autoris\u00e9",
+  "aggregate_sm_pct": 33,
+  "decode_pct": 0,
+  "encode_pct": 0,
+  "samples": [
+    {
+      "process": "kwin_wayland",
+      "type": "C+G",
+      "sm": 23,
+      "encode": 0,
+      "decode": 0
+    },
+    {
+      "process": "plasmashell",
+      "type": "G",
+      "sm": 0,
+      "encode": 0,
+      "decode": 0
+    },
+    {
+      "process": "polkit-kde-auth",
+      "type": "G",
+      "sm": 0,
+      "encode": 0,
+      "decode": 0
+    },
+    {
+      "process": "Xwayland",
+      "type": "G",
+      "sm": 0,
+      "encode": 0,
+      "decode": 0
+    },
+    {
+      "process": "Code",
+      "type": "C+G",
+      "sm": 0,
+      "encode": 0,
+      "decode": 0
+    },
+    {
+      "process": "Codex",
+      "type": "G",
+      "sm": 2,
+      "encode": 0,
+      "decode": 0
+    },
+    {
+      "process": "kwin_wayland",
+      "type": "C+G",
+      "sm": 10,
+      "encode": 0,
+      "decode": 0
+    },
+    {
+      "process": "plasmashell",
+      "type": "G",
+      "sm": 0,
+      "encode": 0,
+      "decode": 0
+    },
+    {
+      "process": "polkit-kde-auth",
+      "type": "G",
+      "sm": 0,
+      "encode": 0,
+      "decode": 0
+    },
+    {
+      "process": "Xwayland",
+      "type": "G",
+      "sm": 0,
+      "encode": 0,
+      "decode": 0
+    },
+    {
+      "process": "Code",
+      "type": "C+G",
+      "sm": 0,
+      "encode": 0,
+      "decode": 0
+    },
+    {
+      "process": "Codex",
+      "type": "G",
+      "sm": 7,
+      "encode": 0,
+      "decode": 0
+    },
+    {
+      "process": "kwin_wayland",
+      "type": "C+G",
+      "sm": 17,
+      "encode": 0,
+      "decode": 0
+    },
+    {
+      "process": "plasmashell",
+      "type": "G",
+      "sm": 0,
+      "encode": 0,
+      "decode": 0
+    },
+    {
+      "process": "polkit-kde-auth",
+      "type": "G",
+      "sm": 0,
+      "encode": 0,
+      "decode": 0
+    },
+    {
+      "process": "Xwayland",
+      "type": "G",
+      "sm": 0,
+      "encode": 0,
+      "decode": 0
+    },
+    {
+      "process": "Code",
+      "type": "C+G",
+      "sm": 0,
+      "encode": 0,
+      "decode": 0
+    },
+    {
+      "process": "Codex",
+      "type": "G",
+      "sm": 7,
+      "encode": 0,
+      "decode": 0
+    }
+  ]
+}

@@ -1,0 +1,14 @@
+{
+  "case": "34x26-full-planar-blend-held",
+  "exitcode": 0,
+  "output_sha256": "82f766570a7f982910480b72fa8ed219736ce12109e845be0c41b6b7911d8f6f",
+  "expected_sha256": "82f766570a7f982910480b72fa8ed219736ce12109e845be0c41b6b7911d8f6f",
+  "pass": true,
+  "exact": true,
+  "metrics": [
+    87260,
+    0,
+    0,
+    0
+  ]
+}

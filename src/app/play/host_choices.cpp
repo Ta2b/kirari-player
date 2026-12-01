@@ -29,7 +29,7 @@ void fill_host_choices(SettingsChoices& choices, const PlaceboScreen& screen, co
   // Le moteur en service : celui de la bibliothèque chargée, ou à l'accueil le préféré s'il est installé.
   choices.calibration_host = {.gpu = machine.name,
                               .display_height = display_height(screen.window()),
-                              .tensorrt = choices.engine_in_use == core::EngineId::TensorRt &&
+                              .tensorrt = (choices.engine_in_use == core::EngineId::TensorRt || choices.engine_in_use == core::EngineId::Cuda) &&
                                           tensorrt_backend_present(catalog, paths),
                               .driver = machine.driver,
                               .display_hz = display_refresh_hz(screen.window())};
@@ -50,7 +50,7 @@ void fill_host_choices(SettingsChoices& choices, const PlaceboScreen& screen, co
   choices.tensor_cores = machine.tensor_cores;
   choices.nvidia = vendor_from_pci(screen.device_facts().pci_vendor) == GpuVendor::Nvidia;
   choices.luts_dir = paths::luts(paths);
-  choices.switchable = installed_switchable(catalog, paths);
+  choices.switchable = installed_switchable(catalog, paths, machine.vendor);
   choices.engines_dir_default = prepare::utf8_path(paths::backends_install(paths));
   choices.place = place_of(paths);
   choices.settings_dir = settings_dir;

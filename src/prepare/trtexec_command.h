@@ -79,6 +79,23 @@ struct TrtexecPaths {
   std::filesystem::path layer_info;    // rapport des couches (--exportLayerInfo) ; vide : aucun
 };
 
+// Profil de recherche interne : réglages explicitement évalués, sans changer la recette ni le format
+// des bindings attendus par le consommateur. Une route est un seul argument, même avec des espaces.
+struct TrtexecTuning {
+  std::optional<int> builder_level;
+  std::optional<int> tiling_level;
+  std::optional<std::int64_t> l2_limit_bytes;
+  std::optional<int> workspace_mib;
+  std::optional<int> max_aux_streams;
+  std::optional<int> max_tactics;
+  std::string route;
+};
+
+std::expected<std::vector<std::string>, Refusal> tuning_arguments(const TrtexecTuning& tuning);
+// Encadrement des arguments : ne pas confondre une route à espaces avec plusieurs arguments. Vide pour
+// le profil de production historique, dont la clé reste donc inchangée.
+std::string tuning_identity(std::span<const std::string> arguments);
+
 // « <moteur>.layers.json » : le rapport des couches de la dernière construction, à côté du moteur.
 std::filesystem::path layer_info_for(const std::filesystem::path& engine);
 
@@ -108,7 +125,7 @@ inline std::string command_line_version() {
 inline constexpr std::string_view kTilingOption = "--tilingOptimizationLevel=3";
 
 std::vector<std::string> trtexec_arguments(const TrtexecPaths& paths, std::string_view command_settings,
-                                           int cuda_device = -1);
+                                           int cuda_device = -1, std::span<const std::string> tuning = {});
 
 // La carte sur laquelle trtexec dit construire (« [I] Selected Device: NVIDIA GeForce RTX 4070 ») ; rien si
 // la ligne n'est pas celle-là. Le constructeur la compare à la carte du rendu (C37-01).

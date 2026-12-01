@@ -1,0 +1,529 @@
+diff --git a/src/app/play/options.cpp b/src/app/play/options.cpp
+index bc23934..d36d76e 100644
+--- a/src/app/play/options.cpp
++++ b/src/app/play/options.cpp
+@@ -179,7 +179,7 @@ constexpr std::string_view kTrialOptions[]{
+     "--effect-highlights", "--no-rife-native", "--nvof-roundtrip", "--fused-layers",
+     "--span-fp8-native-blocks", "--gmfss-feature-reuse", "--no-gmfss-feature-reuse",
+     "--gmfss-budget", "--nvof-layer-guard", "--trt-cache-only", "--scene-parallax", "--trace-scene-layers", "--scene-map-wait-us",
+-    "--snapshot-interpolated", "--snapshot-media-at", "--snapshot-video-only", "--no-fused-graphs", "--grade-at-screen"};
++    "--snapshot-interpolated", "--snapshot-media-at", "--snapshot-video-only", "--snapshot-presented", "--no-fused-graphs", "--grade-at-screen"};
+ // clang-format on
+ 
+ bool is_trial(std::string_view arg) {
+@@ -261,6 +261,7 @@ constexpr Flag kFlags[]{
+     {"--grade-at-screen", &PlayOptions::grade_at_screen, true},
+     {"--snapshot-interpolated", &PlayOptions::snapshot_interpolated, true},
+     {"--snapshot-video-only", &PlayOptions::snapshot_video_only, true},
++    {"--snapshot-presented", &PlayOptions::snapshot_presented, true},
+     {"--nvof-layer-guard", &PlayOptions::nvof_layer_guard, true},
+     {"--skip-held", &PlayOptions::skip_held, true},
+     {"--no-span-reuse", &PlayOptions::span_reuse, false},
+@@ -478,6 +479,11 @@ std::expected<PlayOptions, Refusal> parse_play_options(std::span<const std::stri
+   if (options.registration != Registration::None && !options.file.empty()) {
+     return refuse(RefusalCode::OptionUnknown, "--register and --unregister take no video file");
+   }
++  if (options.snapshot_presented) {
++    if (!options.snapshot)
++      return refuse(RefusalCode::OptionUnknown, "--snapshot-presented requires --snapshot=FILE");
++    options.snapshot_video_only = true;
++  }
+   return options;  // sans fichier : l'écran d'accueil (home_screen.h)
+ }
+ 
+diff --git a/src/app/play/options.h b/src/app/play/options.h
+index e059098..31cec5d 100644
+--- a/src/app/play/options.h
++++ b/src/app/play/options.h
+@@ -94,6 +94,7 @@ struct PlayOptions {
+   std::int64_t snapshot_at_us = 3'000'000;
+   bool snapshot_interpolated = false;                // --debug : ignore les sources et les écrans sans vidéo
+   bool snapshot_video_only = false;                  // --debug : vidéo rendue sans interface ni incrustations
++  bool snapshot_presented = false;                   // --debug : observer les codes vidéo déjà composés
+   std::optional<std::int64_t> snapshot_media_at_us;  // --debug --snapshot-media-at=S : PTS média minimal
+   // --pause-at=S (essai) : la lecture se met en pause sur la première image source (pas un instant
+   // interpolé) de pts S ou après : la même image d'une lecture à l'autre, pour comparer deux instantanés.
+diff --git a/src/app/play/options_usage.cpp b/src/app/play/options_usage.cpp
+index d844f38..75e5e18 100644
+--- a/src/app/play/options_usage.cpp
++++ b/src/app/play/options_usage.cpp
+@@ -168,6 +168,8 @@ std::string trial_usage() {
+          "                         image from one run to the next (to compare two --snapshot runs)\n"
+          "  --snapshot-interpolated trial: capture only presented frames between two sources\n"
+          "  --snapshot-video-only trial: capture the graded video without UI, OSD or subtitles\n"
++         "  --snapshot-presented  trial: observe video-only screen codes, no second video render;\n"
++         "                         refuse if an exact clean capture is unavailable\n"
+          "  --snapshot-media-at=S  trial: arm immediately, capture at media PTS S or later; the\n"
+          "                         log gives the actual PTS, source pair and interpolation instant\n"
+          "  --warp-l2              trial: TensorRT warp keeps the flow in persisting L2 (same output)\n"
+diff --git a/src/app/play/placebo_impl.h b/src/app/play/placebo_impl.h
+index ce0ea74..85f80fd 100644
+--- a/src/app/play/placebo_impl.h
++++ b/src/app/play/placebo_impl.h
+@@ -34,6 +34,7 @@
+ #include "app/play/present_level.h"
+ #include "app/play/present_watch.h"
+ #include "app/play/ring_watcher.h"
++#include "app/play/snapshot_presented.h"
+ #include "app/play/source_grade.h"
+ #include "app/play/video_rate.h"
+ #include "app/play/vulkan_share.h"
+@@ -173,6 +174,7 @@ struct PlaceboScreen::Impl {
+                                              std::span<const pl_overlay> layers) const;
+   pl_tex composed = nullptr;
+   std::optional<ComposeKey> composed_key;
++  bool composed_video_only = false;  // propriété du contenu gardé, pas des overlays de la nouvelle demande
+   std::uint64_t recompositions = 0;  // compositions gardées refaites, puis recopies sans recomposition
+   std::uint64_t reuses = 0;
+   // L'interface par-dessus la composition ; un refus est écrit au journal une fois, la lecture
+@@ -180,9 +182,17 @@ struct PlaceboScreen::Impl {
+   void draw_ui(const ImDrawData* ui, const pl_frame& target, std::uint64_t serial = 0);
+   std::expected<void, Refusal> save_snapshot(const pl_frame* image, const pl_frame& target, OutputSize out,
+                                              const ImDrawData* ui, const std::filesystem::path& path);
++  bool snapshot_readable(const pl_frame& target, pl_tex tex) const;
++  bool snapshot_clean_possible(const pl_frame& target) const;
++  std::expected<void, Refusal> save_presented_snapshot(const pl_frame& target, pl_tex tex,
++                                                       const std::filesystem::path& path);
++  // false : aucune composition n'a eu lieu ; le chemin normal peut encore rendre l'image.
++  std::expected<bool, Refusal> compose_snapshot_video(const pl_frame* image, const pl_frame& target,
++                                                      OutputSize out, const RingFrame* frame);
+   // L'instantané demandé (--snapshot), numéroté s'il y en a plusieurs ; un refus est écrit au journal.
+   void take_snapshot(const pl_frame* image, const pl_frame& target, OutputSize out,
+-                     const ImDrawData* drawn_ui, const RingFrame* frame);
++                     const ImDrawData* drawn_ui, const RingFrame* frame, pl_tex presented = nullptr,
++                     std::string_view refusal = {});
+   // Ce que le masque des effets posait sur l'image de l'instantané (carte là ou non, part retenue).
+   void note_snapshot_effects(const std::string& name, const RingFrame* frame) const;
+   std::string device_choice;  // la carte préférée à l'ouverture (B37-01), lue par libplacebo
+diff --git a/src/app/play/placebo_screen.cpp b/src/app/play/placebo_screen.cpp
+index abd6963..3c7ec06 100644
+--- a/src/app/play/placebo_screen.cpp
++++ b/src/app/play/placebo_screen.cpp
+@@ -398,6 +398,7 @@ std::expected<bool, Refusal> PlaceboScreen::Impl::compose_kept(const pl_frame* i
+     into.num_overlays = static_cast<int>(subtitles.size());
+     if (auto drawn = compose(image, into); !drawn) return std::unexpected(std::move(drawn.error()));
+     composed_key = key;
++    composed_video_only = subtitles.empty();
+     ++recompositions;
+   } else {
+     // Rien de recomposé : les passes de cette présentation ne sont que la copie et l'OSD.
+@@ -592,6 +593,9 @@ std::expected<ScreenTiming, Refusal> PlaceboScreen::show(const ShowRequest& requ
+   target.overlays = overlays->all.data();
+   target.num_overlays = static_cast<int>(overlays->all.size());
+ 
++  const pl_frame* video = frame != nullptr ? &image : nullptr;
++  const bool observe = s.snapshot && s.snapshot_filter.presented && s.snapshot_filter.accepts(frame);
++
+   // La composition gardée : seulement si d'autres présentations de la même image suivent.
+   bool kept = false;
+   if (request.redraws_expected) {
+@@ -607,23 +611,47 @@ std::expected<ScreenTiming, Refusal> PlaceboScreen::show(const ShowRequest& requ
+                              .max_luma = target.color.hdr.max_luma};
+     const ComposeKey key = compose_key(frame, request.subtitles, out.width, out.height,
+                                        request.ui != nullptr ? request.ui_bottom : 0, state);
+-    auto done = s.compose_kept(frame != nullptr ? &image : nullptr, target, key, overlays->subtitles);
++    auto done = s.compose_kept(video, target, key, overlays->subtitles);
+     if (!done) return std::unexpected(std::move(done.error()));
+     kept = *done;
+     if (kept) {
+       if (auto drawn = s.draw_overlays(target, overlays->osd); !drawn)
+         return std::unexpected(std::move(drawn.error()));
++      if (observe) {
++        const auto route =
++            presented_route(true, !s.composed_video_only, s.snapshot_readable(target, s.composed), false);
++        s.take_snapshot(video, target, out, nullptr, frame,
++                        route == PresentedRoute::Existing ? s.composed : nullptr,
++                        s.composed_video_only ? "copie de composition incompatible"
++                                              : "sous-titres déjà incorporés à la composition gardée");
++      }
+     }
+   } else {
+     s.composed_key.reset();
+   }
+   if (!kept) {
+-    if (auto drawn = s.compose(frame != nullptr ? &image : nullptr, target); !drawn) {
+-      return std::unexpected(std::move(drawn.error()));
++    auto route = PresentedRoute::Refuse;
++    bool observed = false;
++    if (observe) {
++      route = presented_route(false, target.num_overlays != 0,
++                              target.num_planes == 1 && s.snapshot_readable(target, target.planes[0].texture),
++                              s.snapshot_clean_possible(target));
++      if (route == PresentedRoute::Clean) {
++        auto drawn = s.compose_snapshot_video(video, target, out, frame);
++        if (!drawn) return std::unexpected(std::move(drawn.error()));
++        observed = *drawn;
++      }
++    }
++    if (!observed) {
++      if (auto drawn = s.compose(video, target); !drawn) return std::unexpected(std::move(drawn.error()));
++      if (observe)
++        s.take_snapshot(video, target, out, nullptr, frame,
++                        route == PresentedRoute::Existing ? target.planes[0].texture : nullptr,
++                        "cible vidéo propre non lisible ou non allouable au format exact");
+     }
+   }
+   s.draw_ui(request.ui, target, request.ui_serial);
+-  if (s.snapshot) s.take_snapshot(frame != nullptr ? &image : nullptr, target, out, request.ui, frame);
++  if (s.snapshot && !s.snapshot_filter.presented) s.take_snapshot(video, target, out, request.ui, frame);
+   if (s.offscreen) {
+     pl_gpu_flush(gpu);
+     const std::int64_t submitted = host_now_us();
+diff --git a/src/app/play/placebo_snapshot.cpp b/src/app/play/placebo_snapshot.cpp
+index 26a4d59..fc8ad56 100644
+--- a/src/app/play/placebo_snapshot.cpp
++++ b/src/app/play/placebo_snapshot.cpp
+@@ -15,6 +15,128 @@
+ 
+ namespace kirari::app::play {
+ 
++namespace {
++
++std::optional<PresentedLayout> display_layout(const pl_frame& target, const std::filesystem::path& path) {
++  if (target.num_planes != 1 || target.planes[0].texture == nullptr ||
++      target.repr.sys != PL_COLOR_SYSTEM_RGB || pl_color_levels_guess(&target.repr) != PL_COLOR_LEVELS_FULL)
++    return std::nullopt;
++  const bool pq = target.color.transfer == PL_COLOR_TRC_PQ && target.color.primaries == PL_COLOR_PRIM_BT_2020;
++  // Pas de conversion implicite en SDR ni de fichier PQ qui contiendrait d'autres codes.
++  if (core::to_utf8(path).ends_with(".pq.ppm") != pq ||
++      (pl_color_transfer_is_hdr(target.color.transfer) && !pq))
++    return std::nullopt;
++  const pl_fmt fmt = target.planes[0].texture->params.format;
++  if (fmt == nullptr || (fmt->caps & PL_FMT_CAP_HOST_READABLE) == 0) return std::nullopt;
++  return presented_layout(*fmt, target.planes[0]);
++}
++
++bool same_target(const pl_frame& target, pl_tex tex) {
++  if (target.num_planes != 1 || target.planes[0].texture == nullptr || tex == nullptr) return false;
++  const auto& out = target.planes[0].texture->params;
++  return tex->params.w == out.w && tex->params.h == out.h && tex->params.format == out.format;
++}
++
++}  // namespace
++
++bool PlaceboScreen::Impl::snapshot_readable(const pl_frame& target, pl_tex tex) const {
++  if (!snapshot || !same_target(target, tex) || !display_layout(target, *snapshot)) return false;
++  return tex->params.host_readable ||
++         (tex->params.blit_src && (tex->params.format->caps & PL_FMT_CAP_BLITTABLE) != 0);
++}
++
++bool PlaceboScreen::Impl::snapshot_clean_possible(const pl_frame& target) const {
++  if (!snapshot || !display_layout(target, *snapshot)) return false;
++  const auto& out = target.planes[0].texture->params;
++  constexpr auto caps = static_cast<pl_fmt_caps>(PL_FMT_CAP_RENDERABLE | PL_FMT_CAP_BLITTABLE);
++  return out.blit_dst && (out.format->caps & caps) == caps;
++}
++
++std::expected<void, Refusal> PlaceboScreen::Impl::save_presented_snapshot(const pl_frame& target, pl_tex tex,
++                                                                          const std::filesystem::path& path) {
++  const auto layout = display_layout(target, path);
++  if (!layout || !same_target(target, tex))
++    return std::unexpected(
++        Refusal{RefusalCode::FormatUnsupported, "instantané présenté : cible incompatible"});
++  const pl_gpu gpu = vk->gpu;
++  const auto& src = tex->params;
++  pl_tex readback = nullptr;
++  if (!src.host_readable) {
++    if (!src.blit_src || (src.format->caps & PL_FMT_CAP_BLITTABLE) == 0)
++      return std::unexpected(
++          Refusal{RefusalCode::FormatUnsupported, "instantané présenté : copie interdite"});
++    pl_tex_params params{};
++    params.w = src.w;
++    params.h = src.h;
++    params.format = src.format;
++    params.host_readable = true;
++    params.blit_dst = true;
++    readback = pl_tex_create(gpu, &params);
++    if (readback == nullptr)
++      return std::unexpected(
++          Refusal{RefusalCode::VendorCallFailed, "instantané présenté : allocation de copie"});
++    pl_tex_blit_params blit{};
++    blit.src = tex;
++    blit.dst = readback;
++    pl_tex_blit(gpu, &blit);
++  }
++  const bool ppm16 = target.color.transfer == PL_COLOR_TRC_PQ || layout->bits > 8;
++  std::vector<std::uint8_t> pixels(static_cast<std::size_t>(src.w) * static_cast<std::size_t>(src.h) *
++                                   layout->bytes);
++  pl_tex_transfer_params download{};
++  download.tex = readback != nullptr ? readback : tex;
++  download.ptr = pixels.data();
++  const bool read = pl_tex_download(gpu, &download);
++  if (readback != nullptr) pl_tex_destroy(gpu, &readback);
++  if (!read)
++    return std::unexpected(Refusal{RefusalCode::VendorCallFailed, "instantané présenté : relecture refusée"});
++  const auto raster = presented_raster(pixels, *layout, ppm16);
++  std::ofstream file(path, std::ios::binary);
++  file << std::format("P6\n{} {}\n{}\n", src.w, src.h, ppm16 ? 65535 : 255);
++  file.write(reinterpret_cast<const char*>(raster.data()), static_cast<std::streamsize>(raster.size()));
++  if (!file) return std::unexpected(Refusal{RefusalCode::IoFailed, "écriture de l'instantané présenté"});
++  channel->info("instantané présenté {} : codes écran {}, RGB {} bits, primaires {}, transfert {}, PPM{}",
++                core::to_utf8(path.filename()), src.format->name, layout->bits,
++                static_cast<int>(target.color.primaries), static_cast<int>(target.color.transfer),
++                ppm16 ? 16 : 8);
++  return {};
++}
++
++std::expected<bool, Refusal> PlaceboScreen::Impl::compose_snapshot_video(const pl_frame* image,
++                                                                         const pl_frame& target,
++                                                                         OutputSize out,
++                                                                         const RingFrame* frame) {
++  if (!snapshot_clean_possible(target)) return false;
++  const pl_gpu gpu = vk->gpu;
++  const pl_tex dst = target.planes[0].texture;
++  pl_tex_params params{};
++  params.w = dst->params.w;
++  params.h = dst->params.h;
++  params.format = dst->params.format;
++  params.renderable = true;
++  params.blit_src = true;
++  params.blit_dst = true;
++  params.host_readable = true;
++  pl_tex clean = pl_tex_create(gpu, &params);
++  if (clean == nullptr) return false;  // refus avant la seule avance du grade
++  pl_frame into = target;
++  into.planes[0].texture = clean;
++  into.overlays = nullptr;
++  into.num_overlays = 0;
++  auto drawn = compose(image, into);
++  if (drawn) {
++    pl_tex_blit_params blit{};
++    blit.src = clean;
++    blit.dst = dst;
++    pl_tex_blit(gpu, &blit);
++    drawn = draw_overlays(target, {target.overlays, static_cast<std::size_t>(target.num_overlays)});
++    if (drawn) take_snapshot(image, target, out, nullptr, frame, clean);
++  }
++  pl_tex_destroy(gpu, &clean);
++  if (!drawn) return std::unexpected(std::move(drawn.error()));
++  return true;
++}
++
+ std::expected<void, Refusal> PlaceboScreen::Impl::save_snapshot(const pl_frame* image, const pl_frame& target,
+                                                                 OutputSize out, const ImDrawData* ui_data,
+                                                                 const std::filesystem::path& path) {
+@@ -92,7 +214,8 @@ std::expected<void, Refusal> PlaceboScreen::Impl::save_snapshot(const pl_frame*
+ }
+ 
+ void PlaceboScreen::Impl::take_snapshot(const pl_frame* image, const pl_frame& target, OutputSize out,
+-                                        const ImDrawData* drawn_ui, const RingFrame* frame) {
++                                        const ImDrawData* drawn_ui, const RingFrame* frame, pl_tex presented,
++                                        std::string_view refusal) {
+   if (!snapshot || !snapshot_filter.accepts(frame)) return;
+   std::filesystem::path path = *snapshot;
+   if (snapshot_count > 1) {
+@@ -106,11 +229,21 @@ void PlaceboScreen::Impl::take_snapshot(const pl_frame* image, const pl_frame& t
+   if (++snapshot_index >= snapshot_count) snapshot.reset();
+   if (snapshot_index == 1 && snapshot_filter.video_only)
+     channel->info("instantané vidéo seule : sans interface ni incrustations");
+-  if (auto saved = save_snapshot(image, target, out, drawn_ui, path); !saved) {
++  if (snapshot_filter.presented && presented == nullptr) {
++    channel->warn("instantané présenté {} : refus ({}) au PTS {} us ; aucun second rendu",
++                  core::to_utf8(path.filename()), refusal, frame != nullptr ? frame->pts_us : kNoPts);
++    return;
++  }
++  auto saved = snapshot_filter.presented ? save_presented_snapshot(target, presented, path)
++                                         : save_snapshot(image, target, out, drawn_ui, path);
++  if (!saved) {
+     channel->warn("instantané {} : {}", core::to_utf8(path.filename()), saved.error().detail);
+     return;
+   }
+   note_snapshot_effects(core::to_utf8(path.filename()), frame);
++  if (snapshot_filter.presented && frame != nullptr)
++    channel->info("instantané présenté : génération {}, époque {}, slot {}, signal {}", frame->generation,
++                  frame->epoch, frame->slot, frame->ready_value);
+   if (frame != nullptr)
+     channel->info("instantané {} : pts {} us, paire {}→{}, instant {}/{}", core::to_utf8(path.filename()),
+                   frame->pts_us, frame->left.value, frame->right.value, frame->t_num, frame->t_den);
+diff --git a/src/app/play/player.cpp b/src/app/play/player.cpp
+index 5b6f57f..777be1f 100644
+--- a/src/app/play/player.cpp
++++ b/src/app/play/player.cpp
+@@ -389,7 +389,8 @@ std::expected<void, Refusal> play(const PlayOptions& launch_options, const Playe
+                         .frames = options.snapshot_frames,
+                         .filter = {.interpolated = options.snapshot_interpolated,
+                                    .media_at_us = options.snapshot_media_at_us,
+-                                   .video_only = options.snapshot_video_only},
++                                   .video_only = options.snapshot_video_only,
++                                   .presented = options.snapshot_presented},
+                         .pause_at_us = options.pause_at_us};
+   std::size_t next_key = 0;
+ 
+diff --git a/src/app/play/snapshot_filter.h b/src/app/play/snapshot_filter.h
+index 11766ec..16685b8 100644
+--- a/src/app/play/snapshot_filter.h
++++ b/src/app/play/snapshot_filter.h
+@@ -12,9 +12,10 @@ struct SnapshotFilter {
+   bool interpolated = false;
+   std::optional<std::int64_t> media_at_us;
+   bool video_only = false;  // une vraie image de vidéo, sans interface ni incrustations dans le fichier
++  bool presented = false;   // observation des codes de la cible vidéo, jamais un second rendu
+ 
+   bool accepts(const RingFrame* frame) const {
+-    if (!interpolated && !media_at_us && !video_only)
++    if (!interpolated && !media_at_us && !video_only && !presented)
+       return true;  // comportement historique, écran de préparation inclus
+     if (frame == nullptr) return false;
+     if (interpolated && (frame->t_num <= 0 || frame->t_num >= frame->t_den || frame->left == frame->right ||
+diff --git a/src/app/play/snapshot_presented.h b/src/app/play/snapshot_presented.h
+new file mode 100644
+index 0000000..40c9d09
+--- /dev/null
++++ b/src/app/play/snapshot_presented.h
+@@ -0,0 +1,83 @@
++// Diagnostic : codes de la cible vidéo, sans refaire un rendu temporel.
++#pragma once
++
++#include <array>
++#include <bit>
++#include <cstdint>
++#include <optional>
++#include <span>
++#include <vector>
++
++#include <libplacebo/renderer.h>
++
++namespace kirari::app::play {
++
++enum class PresentedRoute { Existing, Clean, Refuse };
++
++// Une composition gardée avec sous-titres est déjà rendue : aucun deuxième grade pour l'observer.
++constexpr PresentedRoute presented_route(bool kept, bool baked_overlays, bool readable, bool clean_possible) {
++  if (!baked_overlays && readable) return PresentedRoute::Existing;
++  return !kept && clean_possible ? PresentedRoute::Clean : PresentedRoute::Refuse;
++}
++
++struct PresentedLayout {
++  std::array<int, 3> offsets{};  // dans le texel little endian, selon sample_order ET component_mapping
++  int bits = 0;                  // même profondeur effective R, G et B
++  std::size_t bytes = 0;
++};
++
++inline std::optional<PresentedLayout> presented_layout(const pl_fmt_t& fmt, const pl_plane& plane) {
++  if (std::endian::native != std::endian::little || fmt.type != PL_FMT_UNORM || fmt.opaque || fmt.emulated ||
++      fmt.num_components < 3 || fmt.num_components > 4 || plane.components < 3 || plane.components > 4 ||
++      fmt.texel_size == 0 || fmt.texel_size > 8 || plane.flipped)
++    return std::nullopt;
++  PresentedLayout layout{.offsets = {-1, -1, -1}, .bytes = fmt.texel_size};
++  int offset = 0;
++  unsigned sampled = 0;
++  for (int host = 0; host < fmt.num_components; ++host) {
++    const int index = fmt.sample_order[host];
++    const int bits = fmt.host_bits[host];
++    if (index < 0 || index >= fmt.num_components || bits <= 0 || bits > 16 || (sampled & (1U << index)) != 0)
++      return std::nullopt;
++    sampled |= 1U << index;
++    const int channel = index < plane.components ? plane.component_mapping[index] : PL_CHANNEL_NONE;
++    if (channel >= 0 && channel < 3) {
++      const auto semantic = static_cast<std::size_t>(channel);
++      if (layout.offsets[semantic] >= 0 || (bits != 8 && bits != 10 && bits != 16) ||
++          (layout.bits != 0 && layout.bits != bits) || fmt.component_depth[index] != bits)
++        return std::nullopt;
++      layout.bits = bits;
++      layout.offsets[semantic] = offset;
++    }
++    offset += bits;
++  }
++  if (offset != static_cast<int>(fmt.texel_size * 8) || layout.offsets[0] < 0 || layout.offsets[1] < 0 ||
++      layout.offsets[2] < 0)
++    return std::nullopt;
++  return layout;
++}
++
++// Expansion injective des codes écran 8/10/16 bits vers la profondeur PPM déclarée.
++// Le caller impose 16 bits pour PQ et pour tout écran à plus de 8 bits.
++inline std::vector<std::uint8_t> presented_raster(std::span<const std::uint8_t> pixels,
++                                                  const PresentedLayout& layout, bool ppm16) {
++  const std::uint32_t input_max = (1U << layout.bits) - 1;
++  const std::uint32_t output_max = ppm16 ? 65535U : 255U;
++  std::vector<std::uint8_t> raster;
++  raster.reserve(pixels.size() / layout.bytes * (ppm16 ? 6U : 3U));
++  for (std::size_t i = 0; i + layout.bytes <= pixels.size(); i += layout.bytes) {
++    std::uint64_t texel = 0;
++    for (std::size_t b = 0; b < layout.bytes; ++b)
++      texel |= static_cast<std::uint64_t>(pixels[i + b]) << (8 * b);
++    for (const int offset : layout.offsets) {
++      const auto code = static_cast<std::uint32_t>((texel >> offset) & input_max);
++      const std::uint32_t scaled = static_cast<std::uint32_t>(
++          (static_cast<std::uint64_t>(code) * output_max + input_max / 2) / input_max);
++      if (ppm16) raster.push_back(static_cast<std::uint8_t>(scaled >> 8));
++      raster.push_back(static_cast<std::uint8_t>(scaled & 255U));
++    }
++  }
++  return raster;
++}
++
++}  // namespace kirari::app::play
+diff --git a/tests/unit/app/options_test.cpp b/tests/unit/app/options_test.cpp
+index 9aa4f24..1e5f8e2 100644
+--- a/tests/unit/app/options_test.cpp
++++ b/tests/unit/app/options_test.cpp
+@@ -15,6 +15,7 @@
+ #include "app/play/scene_map_wait.h"
+ #include "app/play/settings.h"
+ #include "app/play/snapshot_filter.h"
++#include "app/play/snapshot_presented.h"
+ #include "doubles.h"
+ #include "french_ui.h"
+ 
+@@ -57,6 +58,60 @@ TEST_CASE("instantané : la capture de la vidéo seule est une option de diagnos
+   CHECK(play_usage(true).find("--snapshot-video-only") != std::string::npos);
+ }
+ 
++TEST_CASE("instantané présenté : diagnostic indépendant, vidéo seule sans second rendu", "[app][options]") {
++  const auto options = parse({"video.mkv", "--snapshot=x.pq.ppm", "--snapshot-presented"});
++  REQUIRE(options);
++  CHECK(options->snapshot_presented);
++  CHECK(options->snapshot_video_only);
++  CHECK_FALSE(parse({"video.mkv", "--snapshot=x.pq.ppm"})->snapshot_presented);
++  CHECK_FALSE(parse({"video.mkv", "--snapshot-presented"}));
++  CHECK_FALSE(parse_play_options(
++      std::vector<std::string_view>{"video.mkv", "--snapshot=x.ppm", "--snapshot-presented"}));
++  CHECK(play_usage().find("--snapshot-presented") == std::string::npos);
++  CHECK(play_usage(true).find("--snapshot-presented") != std::string::npos);
++  const SnapshotFilter filter{.presented = true};
++  CHECK_FALSE(filter.accepts(nullptr));
++  const RingFrame source{.pts_us = 1234};
++  CHECK(filter.accepts(&source));
++  CHECK(presented_route(true, true, true, true) == PresentedRoute::Refuse);  // sous-titres incorporés
++  CHECK(presented_route(true, false, true, false) == PresentedRoute::Existing);
++  CHECK(presented_route(true, false, false, true) == PresentedRoute::Refuse);  // ne pas recomposer
++  CHECK(presented_route(false, true, true, true) == PresentedRoute::Clean);
++  CHECK(presented_route(false, false, false, false) == PresentedRoute::Refuse);
++  CHECK(presented_route(false, false, true, true) == PresentedRoute::Existing);
++}
++
++TEST_CASE("instantané présenté : codes packed 10 bits et permutation BGRA sans troncature",
++          "[app][options]") {
++  pl_fmt_t fmt{};
++  fmt.type = PL_FMT_UNORM;
++  fmt.num_components = 4;
++  fmt.texel_size = 4;
++  pl_plane plane{};
++  plane.components = 4;
++  for (int i = 0; i < 4; ++i) {
++    fmt.sample_order[i] = plane.component_mapping[i] = i;
++    fmt.host_bits[i] = fmt.component_depth[i] = i == 3 ? 2 : 10;
++  }
++  auto layout = presented_layout(fmt, plane);
++  REQUIRE(layout);
++  CHECK(layout->bits == 10);
++  const std::uint32_t code = 1023U | (512U << 10) | (3U << 30);
++  const std::array<std::uint8_t, 4> packed{
++      static_cast<std::uint8_t>(code), static_cast<std::uint8_t>(code >> 8),
++      static_cast<std::uint8_t>(code >> 16), static_cast<std::uint8_t>(code >> 24)};
++  CHECK(presented_raster(packed, *layout, true) == std::vector<std::uint8_t>{255, 255, 128, 32, 0, 0});
++  fmt.sample_order[0] = 2;
++  fmt.sample_order[2] = 0;
++  for (int i = 0; i < 4; ++i) fmt.host_bits[i] = fmt.component_depth[i] = 8;
++  layout = presented_layout(fmt, plane);
++  REQUIRE(layout);
++  const std::array<std::uint8_t, 4> bgra{2, 4, 8, 255};
++  CHECK(presented_raster(bgra, *layout, false) == std::vector<std::uint8_t>{8, 4, 2});
++  plane.component_mapping[0] = PL_CHANNEL_NONE;
++  CHECK_FALSE(presented_layout(fmt, plane));
++}
++
+ TEST_CASE("Grade à l'écran : option de diagnostic compatible avec les captures et les calques",
+           "[app][options]") {
+   const auto options = parse({"video.mkv", "--grade-at-screen", "--scene-parallax", "--trace-scene-layers",

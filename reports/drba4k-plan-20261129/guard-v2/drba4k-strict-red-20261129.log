@@ -1,0 +1,50 @@
+Filters: [certified-cache]
+Randomness seeded to: 624909124
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+kirari_prepare_tests is a Catch2 v3.16.0 host application.
+Run with -? for options
+
+-------------------------------------------------------------------------------
+Cache certifié : une publication sans reçu écrit ne rend pas un succès
+-------------------------------------------------------------------------------
+./tests/unit/prepare/cache_test.cpp:329
+...............................................................................
+
+./tests/unit/prepare/cache_test.cpp:336: FAILED:
+  CHECK_FALSE( produced )
+with expansion:
+  !{?}
+
+[2026-11-29 19:49:56.419] [prepare] [info] modele : « --inputIOFormats=fp16:chw » retiré de la ligne de commande (TensorRT 11)
+[2026-11-29 19:49:56.419] [prepare] [info] modele : « --outputIOFormats=fp16:chw » retiré de la ligne de commande (TensorRT 11)
+[2026-11-29 19:49:56.419] [prepare] [info] modele : « --tacticSources=-CUDNN,-CUBLAS,-CUBLAS_LT » retiré de la ligne de commande (TensorRT 11)
+[2026-11-29 19:49:56.420] [prepare] [warning] modele 3840x2176 : plan préconstruit refusé : tactiques différentes
+[2026-11-29 19:49:56.420] [prepare] [warning] modele 3840x2176 : tactiques différentes (ModelMismatch)
+-------------------------------------------------------------------------------
+Recette classique : le plan historique signé reste disponible si le compact est
+                    refusé
+-------------------------------------------------------------------------------
+./tests/unit/prepare/prebuilt_test.cpp:117
+...............................................................................
+
+./tests/unit/prepare/prebuilt_test.cpp:137: FAILED:
+  REQUIRE( result )
+with expansion:
+  {?}
+
+-------------------------------------------------------------------------------
+Cache certifié : une corruption à taille et date inchangées est refusée
+-------------------------------------------------------------------------------
+./tests/unit/prepare/cache_test.cpp:313
+...............................................................................
+
+./tests/unit/prepare/cache_test.cpp:325: FAILED:
+  CHECK_FALSE( refused )
+with expansion:
+  !{?}
+
+===============================================================================
+test cases: 3 | 3 failed
+assertions: 7 | 4 passed | 3 failed
+

@@ -12,6 +12,10 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include "app/play/frame_stats.h"
+#include "app/play/scene_map_wait.h"
+#include "app/play/settings.h"
+#include "app/play/snapshot_filter.h"
+#include "app/play/snapshot_presented.h"
 #include "doubles.h"
 #include "french_ui.h"
 
@@ -22,6 +26,211 @@ namespace {
 std::expected<PlayOptions, Refusal> parse(std::vector<std::string_view> args) {
   args.insert(args.begin(), "--debug");
   return parse_play_options(args);
+}
+
+TEST_CASE("instantané : sélection interpolée et seuil média restent des diagnostics", "[app][options]") {
+  const auto options = parse({"video.mkv", "--snapshot=x.ppm", "--snapshot-interpolated",
+                              "--snapshot-media-at=1266.5", "--snapshot-frames=3", "--scene-parallax"});
+  REQUIRE(options);
+  CHECK(options->snapshot_interpolated);
+  CHECK(options->snapshot_media_at_us == 1'266'500'000);
+  CHECK(options->snapshot_frames == 3);
+  CHECK(options->scene_parallax);
+  CHECK_FALSE(parse({"video.mkv"})->snapshot_interpolated);
+  CHECK_FALSE(parse({"video.mkv"})->snapshot_media_at_us);
+  CHECK(parse({"video.mkv", "--snapshot-media-at=0"})->snapshot_media_at_us == 0);
+  for (const auto flag : {"--snapshot-interpolated", "--snapshot-media-at=1"})
+    CHECK_FALSE(parse_play_options(std::vector<std::string_view>{"video.mkv", flag}));
+  for (const auto bad : {"--snapshot-media-at=-1", "--snapshot-media-at=nan", "--snapshot-media-at=inf"})
+    CHECK_FALSE(parse({"video.mkv", bad}));
+  CHECK(play_usage().find("--snapshot-interpolated") == std::string::npos);
+  CHECK(play_usage(true).find("--snapshot-media-at") != std::string::npos);
+}
+
+TEST_CASE("instantané : la capture de la vidéo seule est une option de diagnostic explicite",
+          "[app][options]") {
+  const auto options = parse({"video.mkv", "--snapshot=x.pq.ppm", "--snapshot-video-only"});
+  REQUIRE(options);
+  CHECK(options->snapshot_video_only);
+  CHECK_FALSE(parse({"video.mkv", "--snapshot=x.pq.ppm"})->snapshot_video_only);
+  CHECK_FALSE(parse_play_options(std::vector<std::string_view>{"video.mkv", "--snapshot-video-only"}));
+  CHECK(play_usage().find("--snapshot-video-only") == std::string::npos);
+  CHECK(play_usage(true).find("--snapshot-video-only") != std::string::npos);
+}
+
+TEST_CASE("instantané présenté : diagnostic indépendant, vidéo seule sans second rendu", "[app][options]") {
+  const auto options = parse({"video.mkv", "--snapshot=x.pq.ppm", "--snapshot-presented"});
+  REQUIRE(options);
+  CHECK(options->snapshot_presented);
+  CHECK(options->snapshot_video_only);
+  CHECK_FALSE(parse({"video.mkv", "--snapshot=x.pq.ppm"})->snapshot_presented);
+  CHECK_FALSE(parse({"video.mkv", "--snapshot-presented"}));
+  CHECK_FALSE(parse_play_options(
+      std::vector<std::string_view>{"video.mkv", "--snapshot=x.ppm", "--snapshot-presented"}));
+  CHECK(play_usage().find("--snapshot-presented") == std::string::npos);
+  CHECK(play_usage(true).find("--snapshot-presented") != std::string::npos);
+  const SnapshotFilter filter{.presented = true};
+  CHECK_FALSE(filter.accepts(nullptr));
+  const RingFrame source{.pts_us = 1234};
+  CHECK(filter.accepts(&source));
+  CHECK(presented_route(true, true, true, true) == PresentedRoute::Refuse);  // sous-titres incorporés
+  CHECK(presented_route(true, false, true, false) == PresentedRoute::Existing);
+  CHECK(presented_route(true, false, false, true) == PresentedRoute::Refuse);  // ne pas recomposer
+  CHECK(presented_route(false, true, true, true) == PresentedRoute::Clean);
+  CHECK(presented_route(false, false, false, false) == PresentedRoute::Refuse);
+  CHECK(presented_route(false, false, true, true) == PresentedRoute::Existing);
+}
+
+TEST_CASE("instantané présenté : codes packed 10 bits et permutation BGRA sans troncature",
+          "[app][options]") {
+  pl_fmt_t fmt{};
+  fmt.type = PL_FMT_UNORM;
+  fmt.num_components = 4;
+  fmt.texel_size = 4;
+  pl_plane plane{};
+  plane.components = 4;
+  for (int i = 0; i < 4; ++i) {
+    fmt.sample_order[i] = plane.component_mapping[i] = i;
+    fmt.host_bits[i] = fmt.component_depth[i] = i == 3 ? 2 : 10;
+  }
+  auto layout = presented_layout(fmt, plane);
+  REQUIRE(layout);
+  CHECK(layout->bits == 10);
+  const std::uint32_t code = 1023U | (512U << 10) | (3U << 30);
+  const std::array<std::uint8_t, 4> packed{
+      static_cast<std::uint8_t>(code), static_cast<std::uint8_t>(code >> 8),
+      static_cast<std::uint8_t>(code >> 16), static_cast<std::uint8_t>(code >> 24)};
+  CHECK(presented_raster(packed, *layout, true) == std::vector<std::uint8_t>{255, 255, 128, 32, 0, 0});
+  fmt.sample_order[0] = 2;
+  fmt.sample_order[2] = 0;
+  for (int i = 0; i < 4; ++i) fmt.host_bits[i] = fmt.component_depth[i] = 8;
+  layout = presented_layout(fmt, plane);
+  REQUIRE(layout);
+  const std::array<std::uint8_t, 4> bgra{2, 4, 8, 255};
+  CHECK(presented_raster(bgra, *layout, false) == std::vector<std::uint8_t>{8, 4, 2});
+  plane.component_mapping[0] = PL_CHANNEL_NONE;
+  CHECK_FALSE(presented_layout(fmt, plane));
+}
+
+TEST_CASE("Grade à l'écran : option de diagnostic compatible avec les captures et les calques",
+          "[app][options]") {
+  const auto options = parse({"video.mkv", "--grade-at-screen", "--scene-parallax", "--trace-scene-layers",
+                              "--snapshot=video.pq.ppm", "--snapshot-video-only", "--rife=7"});
+  REQUIRE(options);
+  CHECK(options->grade_at_screen);
+  CHECK(options->scene_parallax);
+  CHECK(options->trace_scene_layers);
+  CHECK(options->snapshot_video_only);
+  CHECK(options->rife_factor == 7);
+  CHECK_FALSE(parse({"video.mkv"})->grade_at_screen);
+  CHECK_FALSE(parse_play_options(std::vector<std::string_view>{"video.mkv", "--grade-at-screen"}));
+  CHECK(play_usage().find("--grade-at-screen") == std::string::npos);
+  CHECK(play_usage(true).find("--grade-at-screen") != std::string::npos);
+}
+
+TEST_CASE("Grade à l'écran : le diagnostic ne force ni ne désactive le grade de l'utilisateur",
+          "[app][options]") {
+  const auto options = parse({"film.mkv", "--grade-at-screen"});
+  REQUIRE(options);
+  for (const bool active : {true, false}) {
+    PlaySettings file;
+    file.grade = active;
+    file.grade_values.anime_saturation = 130;
+    const auto started = settings_for(file, *options);
+    CHECK(started.grade == active);
+    CHECK(started.grade_values.anime_saturation == 130);
+    CHECK(options_for(*options, started).grade_at_screen);
+    const auto saved = settings_to_save(started, file, started, *options);
+    CHECK(saved.grade == active);
+    CHECK(format_settings(saved).find("grade_at_screen") == std::string::npos);
+    CHECK(format_settings(saved).find("grade_before_warp") == std::string::npos);
+  }
+}
+
+TEST_CASE("instantané : filtre appliqué à chaque RingFrame présenté", "[app][options]") {
+  CHECK(SnapshotFilter{}.accepts(nullptr));  // comportement historique de l'écran de préparation
+  RingFrame frame{.pts_us = 1'500'000, .left = {1}, .right = {2}, .t_num = 1, .t_den = 2};
+  CHECK_FALSE(SnapshotFilter{.video_only = true}.accepts(nullptr));  // pas d'écran de préparation seul
+  CHECK(SnapshotFilter{.video_only = true}.accepts(&frame));
+  const SnapshotFilter filter{.interpolated = true, .media_at_us = 1'000'000};
+  CHECK_FALSE(filter.accepts(nullptr));
+  CHECK(filter.accepts(&frame));
+  frame.t_num = 0;
+  CHECK_FALSE(filter.accepts(&frame));
+  CHECK(SnapshotFilter{.media_at_us = 1'000'000}.accepts(&frame));
+  frame.t_num = 1;
+  frame.pts_us = 999'999;
+  CHECK_FALSE(filter.accepts(&frame));
+  frame.pts_us = kNoPts;
+  CHECK_FALSE(filter.accepts(&frame));
+  frame.pts_us = 1'000'000;
+  CHECK(filter.accepts(&frame));
+  frame.right = frame.left;
+  CHECK_FALSE(filter.accepts(&frame));
+  frame.right = {2};
+  frame.scene_cut = true;
+  CHECK_FALSE(filter.accepts(&frame));
+  frame.scene_cut = false;
+  frame.repeated = true;
+  CHECK_FALSE(filter.accepts(&frame));
+  frame.repeated = false;
+  frame.t_num = frame.t_den;
+  CHECK_FALSE(filter.accepts(&frame));
+}
+
+TEST_CASE("graphes fusionnés : diagnostic de lancement direct seulement avec --debug", "[app][options]") {
+  const auto requested = parse({"video.mkv", "--no-fused-graphs"});
+  REQUIRE(requested);
+  CHECK(requested->no_fused_graphs);
+  CHECK_FALSE(parse({"video.mkv"})->no_fused_graphs);
+  CHECK_FALSE(parse_play_options(std::vector<std::string_view>{"video.mkv", "--no-fused-graphs"}));
+  CHECK(play_usage().find("--no-fused-graphs") == std::string::npos);
+  CHECK(play_usage(true).find("--no-fused-graphs") != std::string::npos);
+}
+
+TEST_CASE("trace du décor : option de diagnostic hors réglages", "[app][options]") {
+  REQUIRE(parse({"video.mkv", "--trace-scene-layers"}));
+  CHECK(parse({"video.mkv", "--trace-scene-layers"})->trace_scene_layers);
+  CHECK_FALSE(parse({"video.mkv"})->trace_scene_layers);
+  CHECK_FALSE(parse_play_options(std::vector<std::string_view>{"video.mkv", "--trace-scene-layers"}));
+  CHECK(play_usage().find("--trace-scene-layers") == std::string::npos);
+  CHECK(play_usage(true).find("--trace-scene-layers") != std::string::npos);
+}
+
+TEST_CASE("admission de carte exacte : budget borné, diagnostic explicite seulement", "[app][options]") {
+  REQUIRE(parse({"video.mkv", "--scene-map-wait-us=5000"}));
+  CHECK(parse({"video.mkv", "--scene-map-wait-us=5000"})->scene_map_wait_us == 5000);
+  CHECK(parse({"video.mkv", "--scene-map-wait-us", "0"})->scene_map_wait_us == 0);
+  CHECK(parse({"video.mkv"})->scene_map_wait_us == 0);
+  CHECK_FALSE(parse_play_options(std::vector<std::string_view>{"video.mkv", "--scene-map-wait-us=1"}));
+  CHECK_FALSE(parse({"video.mkv", "--scene-map-wait-us=5001"}));
+  CHECK_FALSE(parse({"video.mkv", "--scene-map-wait-us=-1"}));
+  CHECK_FALSE(parse({"video.mkv", "--scene-map-wait-us=0.5"}));
+  CHECK(play_usage().find("--scene-map-wait-us") == std::string::npos);
+  CHECK(play_usage(true).find("--scene-map-wait-us") != std::string::npos);
+}
+
+TEST_CASE("Carte de scène : la réserve de délai est calculée en temps hôte et refuse données inconnues",
+          "[app][scene][scene_wait]") {
+  ClockSnapshot now{.media_us = 1'000'000, .host_us = 50'000, .rate = 1.0, .epoch = 9, .valid = true};
+  const auto budget = [&](std::int64_t pts, std::int64_t latency = 10'000, std::int64_t service = 0,
+                          std::uint32_t epoch = 9) {
+    return scene_wait_budget(5'000, now, epoch, 50'000, pts, 40'000, latency, service);
+  };
+  CHECK(budget(1'100'000).granted_us == 5'000);
+  CHECK(budget(1'052'500).granted_us == 1'500);
+  CHECK(budget(1'050'000).granted_us == 0);
+  CHECK(budget(1'100'000, 0).granted_us == 0);
+  CHECK(budget(1'100'000, 10'000, 90'000).granted_us == 0);
+  CHECK(budget(kNoPts).granted_us == 0);
+  CHECK(budget(1'100'000, 10'000, 0, 8).granted_us == 0);
+  now.rate = 2.0;
+  CHECK(budget(1'066'000).granted_us == 2'000);
+  now.rate = 0.0;
+  CHECK(budget(1'100'000).granted_us == 0);
+  now.rate = 1.0;
+  now.valid = false;
+  CHECK(budget(1'100'000).granted_us == 0);
 }
 
 TEST_CASE("kirari --register et --unregister : sans fichier, l'un ou l'autre", "[app][options]") {
@@ -137,6 +346,10 @@ TEST_CASE("kirari play : fichier et options", "[app][options]") {
   CHECK(parse({"épisode.mkv", "--effect-highlights"})->map_effects);
   CHECK_FALSE(parse({"épisode.mkv", "--no-effect-highlights"})->effect_highlights);
   CHECK_FALSE(parse({"épisode.mkv", "--no-scene-map"})->scene_map);
+  CHECK_FALSE(options->scene_parallax);
+  CHECK(parse({"épisode.mkv", "--scene-parallax"})->scene_parallax);
+  CHECK_FALSE(parse_play_options(std::vector<std::string_view>{"video.mkv", "--scene-parallax"}));
+  CHECK(play_usage().find("--scene-parallax") == std::string::npos);
   CHECK_FALSE(options->nvof_roundtrip);
   CHECK(parse({"épisode.mkv", "--nvof-roundtrip"})->nvof_roundtrip);
   CHECK_FALSE(options->effect_mask_view);  // défaut : l'image, pas le masque
@@ -202,6 +415,12 @@ TEST_CASE("kirari play : fichier et options", "[app][options]") {
   const auto planar = parse({"épisode.mkv", "--no-rife-hwc8"});
   REQUIRE(planar);
   CHECK_FALSE(planar->rife_hwc8);
+  CHECK_FALSE(options->rife_partitioned_graphs);
+  const auto partitioned = parse({"épisode.mkv", "--rife-partitioned-graphs", "--no-rife-native"});
+  REQUIRE(partitioned);
+  CHECK(partitioned->rife_partitioned_graphs);
+  CHECK_FALSE(parse({"épisode.mkv", "--rife-partitioned-graphs"}));
+  CHECK_FALSE(parse({"épisode.mkv", "--rife-partitioned-graphs", "--no-rife-native", "--no-fused-graphs"}));
   // Le RIFE natif : allumé par défaut, --no-rife-native rend la chaîne à TensorRT, --rife-native reste lu.
   CHECK(options->rife_native);
   const auto trt = parse({"épisode.mkv", "--no-rife-native"});
@@ -451,6 +670,10 @@ TEST_CASE("kirari play : l'aide ne cite aucune option inconnue de l'analyseur", 
   CHECK(parse({"video.mkv"})->span_tiles);
   CHECK_FALSE(parse({"video.mkv", "--no-span-tiles"})->span_tiles);
   CHECK(parse({"video.mkv", "--no-span-tiles", "--span-tiles"})->span_tiles);
+  // Qualification d'un paquet de plans : aucun constructeur TensorRT, même s'il est installé.
+  CHECK_FALSE(parse_play_options(std::vector<std::string_view>{"video.mkv", "--trt-cache-only"}));
+  CHECK_FALSE(parse({"video.mkv"})->trt_cache_only);
+  CHECK(parse({"video.mkv", "--trt-cache-only"})->trt_cache_only);
 }
 
 }  // namespace kirari::app::play

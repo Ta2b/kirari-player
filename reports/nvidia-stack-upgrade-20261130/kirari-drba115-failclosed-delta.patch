@@ -1,0 +1,229 @@
+diff -ruN base/src/gpu/cuda/backend/tensorrt_backend.cpp work/src/gpu/cuda/backend/tensorrt_backend.cpp
+--- base/src/gpu/cuda/backend/tensorrt_backend.cpp	2026-11-30 01:22:19.692390215 +0100
++++ work/src/gpu/cuda/backend/tensorrt_backend.cpp	2026-11-30 01:23:27.424933615 +0100
+@@ -533,7 +533,7 @@
+     if (!loaded) return std::unexpected(std::move(loaded.error()));
+     return certified_gmfss ? certify_gmfss_fusion(**loaded, progress.stop) : std::expected<void, Refusal>{};
+   };
+-  const bool certified_drba = prepare::drba4k_prefers_certified_115(model, config, shapes);
++  const bool certified_drba = prepare::drba4k_requires_certified_115(model, config, shapes);
+   if (certified_drba || prepare::drba4k_prefers_classic(model, config, shapes)) {
+     if (certified_drba && !certified_runtime_wheel())
+       return refuse(RefusalCode::ModelMismatch, "DistilDRBA 4K 11.5 : runtime certifié absent");
+diff -ruN base/src/prepare/certified_115_identity.h work/src/prepare/certified_115_identity.h
+--- base/src/prepare/certified_115_identity.h	1970-01-01 01:00:00.000000000 +0100
++++ work/src/prepare/certified_115_identity.h	2026-11-30 01:23:43.492075258 +0100
+@@ -0,0 +1,18 @@
++#pragma once
++
++#include "prepare/builder.h"
++
++namespace kirari::prepare {
++
++inline constexpr std::string_view kCertifiedWheel115Sha =
++    "cb9bfff609c289d349c4782dedd16d38f4bb5417c444c62acba45ba80fb99268";
++
++inline bool certified_115_raw_identity(const TrtexecConfig& config) {
++  const auto& runtime = config.runtime;
++  return config.raw_vendor && runtime.major == 11 && runtime.minor == 5 && runtime.patch == 0 &&
++         runtime.headers_build == 63 && config.prebuilt_runtime_build == 63 &&
++         runtime.cuda_runtime == 13050 &&
++         config.prebuilt_builder_sha256 == "af9ed937b357eef04f7ce050f2a89cb8689ff407dc820ccb8653c5192b8ebb85";
++}
++
++}  // namespace kirari::prepare
+diff -ruN base/src/prepare/drba4k_prewarm.h work/src/prepare/drba4k_prewarm.h
+--- base/src/prepare/drba4k_prewarm.h	2026-11-30 01:22:19.690971876 +0100
++++ work/src/prepare/drba4k_prewarm.h	2026-11-30 01:23:43.497937159 +0100
+@@ -3,7 +3,7 @@
+ 
+ #include <utility>
+ 
+-#include "prepare/builder.h"
++#include "prepare/certified_115_identity.h"
+ 
+ namespace kirari::prepare {
+ 
+@@ -27,8 +27,8 @@
+ 
+ // Le certificat 11.5 est distinct : une recherche froide de cette même recette 3/0 peut produire
+ // d'autres tactiques et échouer à la garde indépendante. Ne pas étendre la qualification 11.3.
+-inline bool drba4k_prefers_certified_115(const gpu::ModelSpec& model, const TrtexecConfig& config,
+-                                         const gpu::ShapeSet& shapes) {
++inline bool drba4k_requires_certified_115(const gpu::ModelSpec& model, const TrtexecConfig& config,
++                                          const gpu::ShapeSet& shapes) {
+ #if defined(__linux__)
+   constexpr bool qualified_os = true;
+ #else
+@@ -37,11 +37,8 @@
+   const auto& runtime = config.runtime;
+   const auto& device = config.device;
+   const gpu::Shape exact{{1, 7, 2176, 3840}};
+-  return qualified_os && runtime.major == 11 && runtime.minor == 5 && runtime.patch == 0 &&
+-         runtime.headers_build == 63 && config.prebuilt_runtime_build == 63 &&
+-         runtime.cuda_runtime == 13050 && config.raw_vendor &&
+-         config.prebuilt_builder_sha256 ==
+-             "af9ed937b357eef04f7ce050f2a89cb8689ff407dc820ccb8653c5192b8ebb85" &&
++  // Une pile 11.5 inconnue ne doit jamais contourner cette garde par la recette générique.
++  return qualified_os && runtime.major == 11 && runtime.minor == 5 &&
+          device.name == "NVIDIA GeForce RTX 4070 Ti" && device.sm_major == 8 && device.sm_minor == 9 &&
+          model.precision == gpu::TensorType::F16 && model.tuned && !config.hwc8_io && !config.hwc8_output &&
+          model.sha256 == "33943bec3fbaf2624673a7311e2ec52a300f2d5dd6e24c2a8ca0e0cee9764648" &&
+@@ -56,6 +53,8 @@
+                                                                         gpu::Progress& progress,
+                                                                         const EngineCheck& compact_check) {
+   if (progress.stop.stop_requested()) return refuse(RefusalCode::Cancelled, "recette 11.5 annulée");
++  if (!certified_115_raw_identity(config))
++    return refuse(RefusalCode::ModelMismatch, "DistilDRBA 4K 11.5 : provenance certifiée absente");
+   if (!compact_check) return refuse(RefusalCode::FieldMissing, "garde DistilDRBA 4K 11.5 absente");
+   config.classic_prewarm = config.prewarm_cache = config.cache_only = true;
+   config.certified_recipe = CertifiedRecipe::Drba4k115;
+diff -ruN base/src/prepare/gmfss_fusion_certified.h work/src/prepare/gmfss_fusion_certified.h
+--- base/src/prepare/gmfss_fusion_certified.h	2026-11-30 01:22:19.691735812 +0100
++++ work/src/prepare/gmfss_fusion_certified.h	2026-11-30 01:23:27.378932946 +0100
+@@ -2,22 +2,11 @@
+ 
+ #include <system_error>
+ 
+-#include "prepare/builder.h"
++#include "prepare/certified_115_identity.h"
+ #include "prepare/gmfss_fused.h"
+ 
+ namespace kirari::prepare {
+ 
+-inline constexpr std::string_view kCertifiedWheel115Sha =
+-    "cb9bfff609c289d349c4782dedd16d38f4bb5417c444c62acba45ba80fb99268";
+-
+-inline bool certified_115_raw_identity(const TrtexecConfig& config) {
+-  const auto& runtime = config.runtime;
+-  return config.raw_vendor && runtime.major == 11 && runtime.minor == 5 && runtime.patch == 0 &&
+-         runtime.headers_build == 63 && config.prebuilt_runtime_build == 63 && runtime.cuda_runtime == 13050 &&
+-         config.prebuilt_builder_sha256 ==
+-             "af9ed937b357eef04f7ce050f2a89cb8689ff407dc820ccb8653c5192b8ebb85";
+-}
+-
+ inline bool gmfss_fusion_requires_certified(const gpu::ModelSpec& model, const TrtexecConfig& config,
+                                             const gpu::ShapeSet& shapes) {
+ #if defined(__linux__) && defined(__x86_64__)
+diff -ruN base/tests/unit/prepare/drba4k_prewarm_test.cpp work/tests/unit/prepare/drba4k_prewarm_test.cpp
+--- base/tests/unit/prepare/drba4k_prewarm_test.cpp	2026-11-30 01:22:19.693000561 +0100
++++ work/tests/unit/prepare/drba4k_prewarm_test.cpp	2026-11-30 01:23:43.536188028 +0100
+@@ -60,7 +60,7 @@
+   CHECK_FALSE(drba4k_prefers_classic(model, bad, shape));
+ }
+ 
+-TEST_CASE("DistilDRBA 4K : certificat 11.5 distinct et limité aux octets du constructeur brut",
++TEST_CASE("DistilDRBA 4K : périmètre 11.5 distinct de la provenance certifiée",
+           "[prepare][builder][drba4k-115]") {
+   TrtexecConfig cfg;
+   cfg.runtime = {.major = 11, .minor = 5, .patch = 0, .headers_build = 63, .cuda_runtime = 13050};
+@@ -71,35 +71,49 @@
+   kirari::gpu::ModelSpec model{.sha256 = "33943bec3fbaf2624673a7311e2ec52a300f2d5dd6e24c2a8ca0e0cee9764648"};
+   const auto shape = fixed(7, 2176, 3840);
+ #if defined(__linux__)
+-  CHECK(drba4k_prefers_certified_115(model, cfg, shape));
++  CHECK(drba4k_requires_certified_115(model, cfg, shape));
+ #else
+-  CHECK_FALSE(drba4k_prefers_certified_115(model, cfg, shape));
++  CHECK_FALSE(drba4k_requires_certified_115(model, cfg, shape));
+ #endif
++  CHECK(certified_115_raw_identity(cfg));
+   CHECK_FALSE(drba4k_prefers_classic(model, cfg, shape));
+-  CHECK_FALSE(drba4k_prefers_certified_115(model, cfg, fixed(7, 1088, 1920)));
++  CHECK_FALSE(drba4k_requires_certified_115(model, cfg, fixed(7, 1088, 1920)));
++  const auto in_scope = drba4k_requires_certified_115(model, cfg, shape);
+   auto bad = cfg;
+   bad.raw_vendor = false;
+-  CHECK_FALSE(drba4k_prefers_certified_115(model, bad, shape));
++  CHECK(drba4k_requires_certified_115(model, bad, shape) == in_scope);
++  CHECK_FALSE(certified_115_raw_identity(bad));
+   bad = cfg;
+   bad.prebuilt_builder_sha256[0] = '0';
+-  CHECK_FALSE(drba4k_prefers_certified_115(model, bad, shape));
++  CHECK(drba4k_requires_certified_115(model, bad, shape) == in_scope);
++  CHECK_FALSE(certified_115_raw_identity(bad));
+   bad = cfg;
+   bad.runtime.cuda_runtime = 13040;
+-  CHECK_FALSE(drba4k_prefers_certified_115(model, bad, shape));
++  CHECK(drba4k_requires_certified_115(model, bad, shape) == in_scope);
++  CHECK_FALSE(certified_115_raw_identity(bad));
+   bad = cfg;
+   bad.prebuilt_runtime_build = 99;
+-  CHECK_FALSE(drba4k_prefers_certified_115(model, bad, shape));
++  CHECK(drba4k_requires_certified_115(model, bad, shape) == in_scope);
++  CHECK_FALSE(certified_115_raw_identity(bad));
+   bad = cfg;
+   bad.runtime.headers_build = 99;
+-  CHECK_FALSE(drba4k_prefers_certified_115(model, bad, shape));
++  CHECK(drba4k_requires_certified_115(model, bad, shape) == in_scope);
++  CHECK_FALSE(certified_115_raw_identity(bad));
++  bad = cfg;
++  bad.runtime.patch = 1;
++  CHECK(drba4k_requires_certified_115(model, bad, shape) == in_scope);
++  CHECK_FALSE(certified_115_raw_identity(bad));
+   bad = cfg;
+   bad.device.name = "NVIDIA GeForce RTX 4090";
+-  CHECK_FALSE(drba4k_prefers_certified_115(model, bad, shape));
++  CHECK_FALSE(drba4k_requires_certified_115(model, bad, shape));
+   bad = cfg;
+   bad.hwc8_io = true;
+-  CHECK_FALSE(drba4k_prefers_certified_115(model, bad, shape));
++  CHECK_FALSE(drba4k_requires_certified_115(model, bad, shape));
++  bad = cfg;
++  bad.runtime.minor = 3;
++  CHECK_FALSE(drba4k_requires_certified_115(model, bad, shape));
+   model.sha256[0] = '0';
+-  CHECK_FALSE(drba4k_prefers_certified_115(model, cfg, shape));
++  CHECK_FALSE(drba4k_requires_certified_115(model, cfg, shape));
+ }
+ 
+ #if defined(__linux__)
+@@ -481,6 +495,48 @@
+   CHECK(test::fs::exists(historical.engine));
+ }
+ 
++TEST_CASE("DistilDRBA 4K 11.5 : provenance inconnue refusée sans consultation du cache",
++          "[prepare][builder][drba4k-115]") {
++  Bench bench("ok", kCompactGraph);
++  certified_drba_115(bench);
++  const auto generic = bench.plan(kCompactShape);
++  publish_compact(generic);
++  const auto certified = certified_drba_plan(bench);
++  publish_compact(certified);
++  const auto variant = GENERATE(0, 1, 2, 3, 4, 5);
++  switch (variant) {
++    case 0:
++      bench.config.raw_vendor = false;
++      break;
++    case 1:
++      bench.config.prebuilt_builder_sha256[0] = '0';
++      break;
++    case 2:
++      bench.config.runtime.cuda_runtime = 13040;
++      break;
++    case 3:
++      bench.config.prebuilt_runtime_build = 99;
++      break;
++    case 4:
++      bench.config.runtime.headers_build = 99;
++      break;
++    case 5:
++      bench.config.runtime.patch = 1;
++      break;
++  }
++  Steps steps;
++  auto progress = steps.progress();
++  const auto rejected = build_certified_drba4k_115(bench.config, bench.model, kCompactShape, progress,
++                                                   [](const auto&) -> std::expected<void, kirari::Refusal> {
++                                                     FAIL("provenance inconnue présentée à la garde");
++                                                     return {};
++                                                   });
++  CHECK(test::refusal(rejected) == RefusalCode::ModelMismatch);
++  CHECK(bench.builder_calls() == 0);
++  CHECK(test::fs::exists(generic.engine));
++  CHECK(test::fs::exists(certified.engine));
++}
++
+ TEST_CASE("DistilDRBA 4K 11.5 : import signé certifié, reçu et revalidation locale, sans build",
+           "[prepare][builder][drba4k-115]") {
+   Bench bench("ok", kCompactGraph);

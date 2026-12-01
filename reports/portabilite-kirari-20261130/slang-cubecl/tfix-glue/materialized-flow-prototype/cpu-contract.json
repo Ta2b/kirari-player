@@ -1,0 +1,700 @@
+{
+  "hashes": {
+    "blocks_probe": "060d29a3e582da8d746c8c65926fd5b7a8d9ea9fe8d37ce8dadaa44e81250d61",
+    "tfix_flow.spv": "4b836ed6c36e7c0beb81f29304e33eb1d29fa42e30ee3902a2f543e484808ebb",
+    "tfix_glue.spv": "7900e6f14409d6906e7c32816e3530772b7ce5aecfdd83c2c031d3d8f4d3bd6b",
+    "tfix_first.spv": "892a3e9c226f1d3f2fab9c75abcf12bac02189a04e2e5247d40e0b1afaecc635",
+    "tfix_zone_seed.spv": "a3b75d1c3ce186738f216a8444a4c46e2ec70947bdd4b253ae276b536c98063d"
+  },
+  "oracle_sha": "72bdea77736da64c0fddafb6e9221eb7019be08b1a94a858ff37bec92c534dc3",
+  "network_sha": "9ee99662cc83c351991c4c76cee32c9ace7ea7eb535c802014d2b3e0dc633897",
+  "vulkan_sha": "e401b09eef828f0d54b2457dbe3ae4704b8bb4eeea383eb56ded73f2767d0c85",
+  "cases": [
+    {
+      "case": [
+        "22",
+        "18",
+        "half",
+        "planar",
+        "0"
+      ],
+      "sha256": {
+        "shape.u32": "0de3ed5f0655c0bef62846f6c11d77897c0e46534ce39e5ac6661b3b6a97240d",
+        "packs.f16": "45371d84bc9f06b41205472c8ee6d57b602af94d5e7bc175755e89e9a532fbff",
+        "zone.f16": "fb25d08e5189cff0fa422c0ac6f80e75c59bd7a1bafe380a88504d756e3fd4dc",
+        "zone.ref.f16": "5cf619849038fdc207888b01764f82b82daa5faa9cf398da4084043be13faff4"
+      },
+      "plane": 9,
+      "odd_plane": true,
+      "flow_pairs": 0,
+      "glue_pairs": 405
+    },
+    {
+      "case": [
+        "22",
+        "18",
+        "half",
+        "planar",
+        "1"
+      ],
+      "sha256": {
+        "shape.u32": "0a841758f0669c42b1f5bba5c5f7a665ce1557eb9b203f4e330841a7893dcd57",
+        "packs.f16": "45371d84bc9f06b41205472c8ee6d57b602af94d5e7bc175755e89e9a532fbff",
+        "zone.f16": "20c2c301e4379b45cf176754427941c7ab6b7f7c8d793937295347093b6989fe",
+        "zone.ref.f16": "d1a4e91000281ec86d99c5b2898cfcdcee3d83f24c3e87baed3290de8168c218"
+      },
+      "plane": 30,
+      "odd_plane": false,
+      "flow_pairs": 180,
+      "glue_pairs": 2160
+    },
+    {
+      "case": [
+        "22",
+        "18",
+        "half",
+        "planar",
+        "2"
+      ],
+      "sha256": {
+        "shape.u32": "0fb0b41b899e343079e8678b48574d86d85e207a6f8a02e81a36531b9577ee00",
+        "packs.f16": "45371d84bc9f06b41205472c8ee6d57b602af94d5e7bc175755e89e9a532fbff",
+        "zone.f16": "a050d0e973f3525b10eb10c27cad18bcd4681f966028855b30a7929213873a81",
+        "zone.ref.f16": "97518bee1e37989a85b3bd97f5c3f77ec00d6a72390d478e64e59c649e714945"
+      },
+      "plane": 99,
+      "odd_plane": true,
+      "flow_pairs": 594,
+      "glue_pairs": 7128
+    },
+    {
+      "case": [
+        "22",
+        "18",
+        "half",
+        "native",
+        "0"
+      ],
+      "sha256": {
+        "shape.u32": "f83d77d97e94d45bed18585beb9fe5d040b20e126aaa4fe86bc718f40f01b439",
+        "packs.f16": "45371d84bc9f06b41205472c8ee6d57b602af94d5e7bc175755e89e9a532fbff",
+        "zone.f16": "ea1c7e9f07b1e9ec761eb003fbe79a91bfd2dfb10d7cc1c41f251f8d4fa7826d",
+        "zone.ref.f16": "841a5ec47a239e0df22ec7c61eae7d91e76c1ff3490b80b97fb09132f3bafe58"
+      },
+      "plane": 9,
+      "odd_plane": true,
+      "flow_pairs": 0,
+      "glue_pairs": 432
+    },
+    {
+      "case": [
+        "22",
+        "18",
+        "half",
+        "native",
+        "1"
+      ],
+      "sha256": {
+        "shape.u32": "50485c325b598b951757522ad65e66a34adf227778a3266c36c3681af1bb831e",
+        "packs.f16": "45371d84bc9f06b41205472c8ee6d57b602af94d5e7bc175755e89e9a532fbff",
+        "zone.f16": "fb2b1f586b3e83693a6f82b6f9610dde94f61a38889477318e031cee31de19c9",
+        "zone.ref.f16": "839146795e2c9a40cf871fe2816a6c85e785924998561fa7b0773bfa3635e83b"
+      },
+      "plane": 30,
+      "odd_plane": false,
+      "flow_pairs": 180,
+      "glue_pairs": 2700
+    },
+    {
+      "case": [
+        "22",
+        "18",
+        "half",
+        "native",
+        "2"
+      ],
+      "sha256": {
+        "shape.u32": "369a1d5a28be57016cd2bd321ce3266e8f0499316edb128283c3c601812529c3",
+        "packs.f16": "45371d84bc9f06b41205472c8ee6d57b602af94d5e7bc175755e89e9a532fbff",
+        "zone.f16": "85c25594249ae60c7c0d161b9ce7ef93dd8b64f4d40081f0e1ea62425f58b384",
+        "zone.ref.f16": "48a513a785d18ed3838442b644889ac47727614b16d8e5f32ccc8c4628defa52"
+      },
+      "plane": 99,
+      "odd_plane": true,
+      "flow_pairs": 594,
+      "glue_pairs": 8910
+    },
+    {
+      "case": [
+        "22",
+        "18",
+        "full",
+        "planar",
+        "0"
+      ],
+      "sha256": {
+        "shape.u32": "7b5f34a569a6ce889322189e258f16ee6abcaedc4c9fe1e1027d29c3d8bf324a",
+        "packs.f16": "ed7fb5f77c21e0a733b8dd06d30aa460dbe1c8364ca0f6b34a4270578bc75459",
+        "zone.f16": "6a39e5bec69c6bd85697dc07f42c3927c994643e97a19afc48fae0883cd4fc6f",
+        "zone.ref.f16": "50c150805860bf67f7c0773bdb7de826b3a65c046692483bbea2df084f4fbfe1"
+      },
+      "plane": 9,
+      "odd_plane": true,
+      "flow_pairs": 0,
+      "glue_pairs": 405
+    },
+    {
+      "case": [
+        "22",
+        "18",
+        "full",
+        "planar",
+        "1"
+      ],
+      "sha256": {
+        "shape.u32": "535aa155953d704f1759360ba79c07f1f433ab966dd81062b4da3dd76916f5f0",
+        "packs.f16": "ed7fb5f77c21e0a733b8dd06d30aa460dbe1c8364ca0f6b34a4270578bc75459",
+        "zone.f16": "7505b0af281d279f9a8cdf9e0f4d5770ad13bddaa82b4e6d6758980d9d8e5ffe",
+        "zone.ref.f16": "2c6139760c718a6c03dbafcd866e9994f3d928dc6df6933867cb96e71b7892a9"
+      },
+      "plane": 30,
+      "odd_plane": false,
+      "flow_pairs": 180,
+      "glue_pairs": 2160
+    },
+    {
+      "case": [
+        "22",
+        "18",
+        "full",
+        "planar",
+        "2"
+      ],
+      "sha256": {
+        "shape.u32": "dc327b0c8cb61eb9aa5a22de5389d058f5f8cda00a3cc659481664a5cf7c4063",
+        "packs.f16": "ed7fb5f77c21e0a733b8dd06d30aa460dbe1c8364ca0f6b34a4270578bc75459",
+        "zone.f16": "8321b9dcb459ead95d000af01ec42970ef09d5f5d581ba5175b142ce86e53103",
+        "zone.ref.f16": "d4c8923d0ac785c00220c94eea959e50e8ec5e0e8e8d93ec46a9c8ffd9ab5899"
+      },
+      "plane": 99,
+      "odd_plane": true,
+      "flow_pairs": 594,
+      "glue_pairs": 7128
+    },
+    {
+      "case": [
+        "22",
+        "18",
+        "full",
+        "native",
+        "0"
+      ],
+      "sha256": {
+        "shape.u32": "84fcb61f045cf0dedb99b80a95a391bff8591b9ce06fcf1268f4b5f5c2d2f4b3",
+        "packs.f16": "ed7fb5f77c21e0a733b8dd06d30aa460dbe1c8364ca0f6b34a4270578bc75459",
+        "zone.f16": "29435dcbfdf6319c7f87190bfbbce62d1c4864c2d505450b7e0dfc6ddd34f071",
+        "zone.ref.f16": "88ca1cd8d0aa42bb2ec89b6c95f4fe4fe9db72ad0cba7d39c010fc31f6f0ff2f"
+      },
+      "plane": 9,
+      "odd_plane": true,
+      "flow_pairs": 0,
+      "glue_pairs": 432
+    },
+    {
+      "case": [
+        "22",
+        "18",
+        "full",
+        "native",
+        "1"
+      ],
+      "sha256": {
+        "shape.u32": "a3730d12dc6610d4ec85f832ec40bfbf033e46903597b6c4b914431be05f04d4",
+        "packs.f16": "ed7fb5f77c21e0a733b8dd06d30aa460dbe1c8364ca0f6b34a4270578bc75459",
+        "zone.f16": "647f6fad168e08ea96e16760a99a0fce01ef9e1dfeba8602a565221ce0596245",
+        "zone.ref.f16": "2b4561fb19ef3698e45d3e5628060beec3a8a8428637f17e1b50a56b5f4eb3ff"
+      },
+      "plane": 30,
+      "odd_plane": false,
+      "flow_pairs": 180,
+      "glue_pairs": 2700
+    },
+    {
+      "case": [
+        "22",
+        "18",
+        "full",
+        "native",
+        "2"
+      ],
+      "sha256": {
+        "shape.u32": "e3546479acd63b788ee691108874303362574e1822218333ed1264cd3d700a30",
+        "packs.f16": "ed7fb5f77c21e0a733b8dd06d30aa460dbe1c8364ca0f6b34a4270578bc75459",
+        "zone.f16": "0b31cbfddf3c5ec055f344e9d2ccae49e4487074fb81e1412fdd59b43ad75a33",
+        "zone.ref.f16": "18839d7b2bb9bc2b35f7ffd2c5904e6e18bcb4daea922674fbf56802d9aa2cae"
+      },
+      "plane": 99,
+      "odd_plane": true,
+      "flow_pairs": 594,
+      "glue_pairs": 8910
+    },
+    {
+      "case": [
+        "34",
+        "26",
+        "half",
+        "planar",
+        "0"
+      ],
+      "sha256": {
+        "shape.u32": "05c2fc78294e6e47ea5a158699e8362bb73b0f4da789a3efb85ac7052ef3b292",
+        "packs.f16": "9a18980ae12d7c2aaf6fbe193e03ad12f9a7ddb73bccab34cc1111edb78f69ed",
+        "zone.f16": "1d2a049d2d14586552b223ee1beb2d2819651bf8f316ab76c54bb89427e429e0",
+        "zone.ref.f16": "3a51120b782fe7acb56e44dd861b79267e43320ed42bacb08978340ec03ad976"
+      },
+      "plane": 20,
+      "odd_plane": false,
+      "flow_pairs": 0,
+      "glue_pairs": 900
+    },
+    {
+      "case": [
+        "34",
+        "26",
+        "half",
+        "planar",
+        "1"
+      ],
+      "sha256": {
+        "shape.u32": "1bbb5c86486536bfae0c62ff4ee9740759e3bc5d15d4c6c136b4cebdae9d5b27",
+        "packs.f16": "9a18980ae12d7c2aaf6fbe193e03ad12f9a7ddb73bccab34cc1111edb78f69ed",
+        "zone.f16": "8e97c14190d13606d4b76263301e6697d828a0dab53a702d9fdc2baa3adf3207",
+        "zone.ref.f16": "03f4c60ecb15e857b53eeb74423f1b4ba654496f78ff7d53f300f7ba9ed0baad"
+      },
+      "plane": 63,
+      "odd_plane": true,
+      "flow_pairs": 378,
+      "glue_pairs": 4536
+    },
+    {
+      "case": [
+        "34",
+        "26",
+        "half",
+        "planar",
+        "2"
+      ],
+      "sha256": {
+        "shape.u32": "279e46a3b20cdcdf9d2e09deecc37e92490281125efda55f1fca85749c75451d",
+        "packs.f16": "9a18980ae12d7c2aaf6fbe193e03ad12f9a7ddb73bccab34cc1111edb78f69ed",
+        "zone.f16": "cc959d6f77bf528b6c8ecd7d6f255a615f095b5a491c2eb37e489580bc85db62",
+        "zone.ref.f16": "56117d46a1b0bb423649dc16c1f4b77a3c16cb3859e497260118e1cee3a8a5c4"
+      },
+      "plane": 221,
+      "odd_plane": true,
+      "flow_pairs": 1326,
+      "glue_pairs": 15912
+    },
+    {
+      "case": [
+        "34",
+        "26",
+        "half",
+        "native",
+        "0"
+      ],
+      "sha256": {
+        "shape.u32": "c3c1d7c65943126b5114c15f2c2b6069b82ec250c38d42a91e863ab9d16880a1",
+        "packs.f16": "9a18980ae12d7c2aaf6fbe193e03ad12f9a7ddb73bccab34cc1111edb78f69ed",
+        "zone.f16": "ba766cd4989e708d357fc9bbd3ea2801c95c07dcece00d103de7548e9ed159fa",
+        "zone.ref.f16": "9f171248bfd7e2a81f1d13ea61fc6da3b4521310acfcd026b2d3d08e4bdcd0eb"
+      },
+      "plane": 20,
+      "odd_plane": false,
+      "flow_pairs": 0,
+      "glue_pairs": 960
+    },
+    {
+      "case": [
+        "34",
+        "26",
+        "half",
+        "native",
+        "1"
+      ],
+      "sha256": {
+        "shape.u32": "b359789b55491e33f01539db7d1ef2b8d8d39200fba542155a1d4f34f0d93987",
+        "packs.f16": "9a18980ae12d7c2aaf6fbe193e03ad12f9a7ddb73bccab34cc1111edb78f69ed",
+        "zone.f16": "fb9ef898fbc2845e9d3a260bd9ff8f0aa2b8e134ca7443e44b023eaffe03ddaf",
+        "zone.ref.f16": "af41744ac25e46f5d2851ffe49e27a435adb334ea43e69bbe573b404bf728836"
+      },
+      "plane": 63,
+      "odd_plane": true,
+      "flow_pairs": 378,
+      "glue_pairs": 5670
+    },
+    {
+      "case": [
+        "34",
+        "26",
+        "half",
+        "native",
+        "2"
+      ],
+      "sha256": {
+        "shape.u32": "edc25f745d8f394f9d1cd06e78ce92621f2af4dab1deec2efe1ef252fced3ee3",
+        "packs.f16": "9a18980ae12d7c2aaf6fbe193e03ad12f9a7ddb73bccab34cc1111edb78f69ed",
+        "zone.f16": "3ead702aeeb64b3186560d0e0d82eb41d50c8868eafe31b23882bf279c4dec3e",
+        "zone.ref.f16": "74b3cf90f5d18923428046aaa1863c90e79fdd7d9de2194b26bb92f5f0c5a89e"
+      },
+      "plane": 221,
+      "odd_plane": true,
+      "flow_pairs": 1326,
+      "glue_pairs": 19890
+    },
+    {
+      "case": [
+        "34",
+        "26",
+        "full",
+        "planar",
+        "0"
+      ],
+      "sha256": {
+        "shape.u32": "c28c7a90f8ed9cdaba0dbc1767eea88330c4b632b879461837704e29887142b4",
+        "packs.f16": "38944a6985e74f96205b5f17742415df9a1a3442133de3adab1f177b63dd19f0",
+        "zone.f16": "b12a01d8724cbc918077b4a15b32f9646fd157f664470ca395a4de8eed80b79f",
+        "zone.ref.f16": "984314c13abb0278aa6dc1d2d300ea22bba07c3251eedae7accf2c82f5b8a67e"
+      },
+      "plane": 20,
+      "odd_plane": false,
+      "flow_pairs": 0,
+      "glue_pairs": 900
+    },
+    {
+      "case": [
+        "34",
+        "26",
+        "full",
+        "planar",
+        "1"
+      ],
+      "sha256": {
+        "shape.u32": "310c02252aa54f04e7ccc16ea84455f38ae30b84cc17f812d9a4e448a896779b",
+        "packs.f16": "38944a6985e74f96205b5f17742415df9a1a3442133de3adab1f177b63dd19f0",
+        "zone.f16": "bd47f5d7746e9dc67e9f4f2f8f4b94316c1410243fa4882d48860c7293eab3d1",
+        "zone.ref.f16": "bed9150167c3213dc51b0dfcab75476ba2098a55b01ab8dd24e06c5a15f97107"
+      },
+      "plane": 63,
+      "odd_plane": true,
+      "flow_pairs": 378,
+      "glue_pairs": 4536
+    },
+    {
+      "case": [
+        "34",
+        "26",
+        "full",
+        "planar",
+        "2"
+      ],
+      "sha256": {
+        "shape.u32": "9016210b182fb613949377524dbf05ca269f719410eb15db6bcea9ef22c92f63",
+        "packs.f16": "38944a6985e74f96205b5f17742415df9a1a3442133de3adab1f177b63dd19f0",
+        "zone.f16": "7348f9a0c3e8186149acb85d813c462e34ebedae6ee1c6e71090b4f838151511",
+        "zone.ref.f16": "14d21006ad8d6b241224e0c907486dd257c6d396d9669a42d9d9636865b49970"
+      },
+      "plane": 221,
+      "odd_plane": true,
+      "flow_pairs": 1326,
+      "glue_pairs": 15912
+    },
+    {
+      "case": [
+        "34",
+        "26",
+        "full",
+        "native",
+        "0"
+      ],
+      "sha256": {
+        "shape.u32": "c5dfc42c9831f350163dc7d5302020bef70981d9e1b7f567386c5592bd668332",
+        "packs.f16": "38944a6985e74f96205b5f17742415df9a1a3442133de3adab1f177b63dd19f0",
+        "zone.f16": "8d3138d63a6311691656ba548b465f940e4ef3a5d78a9a1716ce42ca3a6977c2",
+        "zone.ref.f16": "27bd853e0c806619d07dd26cc8ecf709f86a4803b8761ede9e4d7a8cdbd8e37f"
+      },
+      "plane": 20,
+      "odd_plane": false,
+      "flow_pairs": 0,
+      "glue_pairs": 960
+    },
+    {
+      "case": [
+        "34",
+        "26",
+        "full",
+        "native",
+        "1"
+      ],
+      "sha256": {
+        "shape.u32": "b0df504315cf52ede03a9c0051730bd5dbdb363061ceb5daa47128d31e366f52",
+        "packs.f16": "38944a6985e74f96205b5f17742415df9a1a3442133de3adab1f177b63dd19f0",
+        "zone.f16": "253f40c824e3b4b9ade60ab19512ec38bc9a62ef1ec363fdeb2571d708c92e42",
+        "zone.ref.f16": "af9c8d0c946b0632d39a05292aae9c7afdbf6f943cb1042834d745f99bfc57bd"
+      },
+      "plane": 63,
+      "odd_plane": true,
+      "flow_pairs": 378,
+      "glue_pairs": 5670
+    },
+    {
+      "case": [
+        "34",
+        "26",
+        "full",
+        "native",
+        "2"
+      ],
+      "sha256": {
+        "shape.u32": "f639c0028fefec332e96c3925ef9d754117445358eb4d04bd8d7e87ad87cfb64",
+        "packs.f16": "38944a6985e74f96205b5f17742415df9a1a3442133de3adab1f177b63dd19f0",
+        "zone.f16": "c11b658857305c099e05a99ca8674db02d13858f6804f52fc5dd570886512423",
+        "zone.ref.f16": "d25364e5bd99b14329654b4991452ae5725d23e469844f7734140f6a59269a11"
+      },
+      "plane": 221,
+      "odd_plane": true,
+      "flow_pairs": 1326,
+      "glue_pairs": 19890
+    },
+    {
+      "case": [
+        "64",
+        "48",
+        "half",
+        "planar",
+        "0"
+      ],
+      "sha256": {
+        "shape.u32": "0d71a96ba68f49bb0909238ea4253f69aba9bcd6cd3784edad252428bf9fd052",
+        "packs.f16": "b64c62ad9421a3f9ff0470fc4ab47a20545c4eddafe4b5ee36c74061a99eeb68",
+        "zone.f16": "00c611dbd70e7dfb151d4f2a29b98252de7c24e6a4cc2c2136dfdab2510b4a89",
+        "zone.ref.f16": "c6fc092cbdd0721c8a2f2ebff56993f587f6737b6664b986aafcb47dd01e31f4"
+      },
+      "plane": 48,
+      "odd_plane": false,
+      "flow_pairs": 0,
+      "glue_pairs": 2160
+    },
+    {
+      "case": [
+        "64",
+        "48",
+        "half",
+        "planar",
+        "1"
+      ],
+      "sha256": {
+        "shape.u32": "45e05980960d11da3d35bfe690b215914fa2f41cc203fed709a9cd95865e0c6c",
+        "packs.f16": "b64c62ad9421a3f9ff0470fc4ab47a20545c4eddafe4b5ee36c74061a99eeb68",
+        "zone.f16": "62b7fdbac981e3eb568aa6f68bde3a64df068a04b7cf3760b15778432265f324",
+        "zone.ref.f16": "dfd6ada48c8225f169f186692f0e4fad34c478f62a74410f07ee73bf2548e01c"
+      },
+      "plane": 192,
+      "odd_plane": false,
+      "flow_pairs": 1152,
+      "glue_pairs": 13824
+    },
+    {
+      "case": [
+        "64",
+        "48",
+        "half",
+        "planar",
+        "2"
+      ],
+      "sha256": {
+        "shape.u32": "84d2af589a3c2b73770b74b83269c7c5a476efd8d69b8ca0e0feeaa408ec0eee",
+        "packs.f16": "b64c62ad9421a3f9ff0470fc4ab47a20545c4eddafe4b5ee36c74061a99eeb68",
+        "zone.f16": "91a737ef50f470caa1ff17514e3293f8fbfc70058177e4fc9fafa1557c3d3cf9",
+        "zone.ref.f16": "b40eda40eb5edd6c24ab09afb0a75f2429d02249a208c09333cc0de753908fbd"
+      },
+      "plane": 768,
+      "odd_plane": false,
+      "flow_pairs": 4608,
+      "glue_pairs": 55296
+    },
+    {
+      "case": [
+        "64",
+        "48",
+        "half",
+        "native",
+        "0"
+      ],
+      "sha256": {
+        "shape.u32": "4a7b8a6dd981a3f76c1b64cc42d3b70d8dc1a090017f455309fe617ac969e85e",
+        "packs.f16": "b64c62ad9421a3f9ff0470fc4ab47a20545c4eddafe4b5ee36c74061a99eeb68",
+        "zone.f16": "a0ffa671bbfbb1daf661caccbfd699ff17ea9a00bf9b0c897b7db2411a238449",
+        "zone.ref.f16": "0e9f5e90b3b2c3a2791878764ea6892e20ef2b8b357d0d6d64c58deb2b01f951"
+      },
+      "plane": 48,
+      "odd_plane": false,
+      "flow_pairs": 0,
+      "glue_pairs": 2304
+    },
+    {
+      "case": [
+        "64",
+        "48",
+        "half",
+        "native",
+        "1"
+      ],
+      "sha256": {
+        "shape.u32": "346131538f3a6402fc7b86af055fcee58728e2d54358358cd1b70f686f2c96b1",
+        "packs.f16": "b64c62ad9421a3f9ff0470fc4ab47a20545c4eddafe4b5ee36c74061a99eeb68",
+        "zone.f16": "e850a3e20ce9066674d46f113f19d942060682811f61633efac6fd559aa8d869",
+        "zone.ref.f16": "e924da2c136578d23f57acdf0c405a6fbcfa6e9f978e576bb7fa8545aa1c4f96"
+      },
+      "plane": 192,
+      "odd_plane": false,
+      "flow_pairs": 1152,
+      "glue_pairs": 17280
+    },
+    {
+      "case": [
+        "64",
+        "48",
+        "half",
+        "native",
+        "2"
+      ],
+      "sha256": {
+        "shape.u32": "27fa7a6375f4cd4ac07c54c312d10a35a83e770b10202848d428571e90b5dc97",
+        "packs.f16": "b64c62ad9421a3f9ff0470fc4ab47a20545c4eddafe4b5ee36c74061a99eeb68",
+        "zone.f16": "8825b09e27d77433cbd714a66d5fd4a777a8c0cc8843dff287f02dcabca53f83",
+        "zone.ref.f16": "19e90c8044249a23ee098cd63740a82eebe3d16a0aaa9237ae34a6a72cca94db"
+      },
+      "plane": 768,
+      "odd_plane": false,
+      "flow_pairs": 4608,
+      "glue_pairs": 69120
+    },
+    {
+      "case": [
+        "64",
+        "48",
+        "full",
+        "planar",
+        "0"
+      ],
+      "sha256": {
+        "shape.u32": "29ed919ff8a1feb728fbb1e3b265b8f524a31463d081b673ff8d952b8e07a5f2",
+        "packs.f16": "75142d0c100c5be3f063f4a035c0f6bc0907b62044d80782948ad4080e808deb",
+        "zone.f16": "e175af28c31df91d809869a9de7b42718558e31afbf330a39d0637f52764e196",
+        "zone.ref.f16": "4dd3f7a0af36d1805e3b694b31d43ea482dc35d6abab29b976d78d30d4a180c7"
+      },
+      "plane": 48,
+      "odd_plane": false,
+      "flow_pairs": 0,
+      "glue_pairs": 2160
+    },
+    {
+      "case": [
+        "64",
+        "48",
+        "full",
+        "planar",
+        "1"
+      ],
+      "sha256": {
+        "shape.u32": "112c5dadb76ee4fb8b7012d1076a00d54731ac7d555b30b870b62bd775170ff0",
+        "packs.f16": "75142d0c100c5be3f063f4a035c0f6bc0907b62044d80782948ad4080e808deb",
+        "zone.f16": "6c093e8897e0c24730fdadcd2eabf05ecc420f9e1964c82c69350483828e0a7e",
+        "zone.ref.f16": "9f3444570d8446ab4ce3e5477ef3fd6087e73aa0f6337f6e8d675ea25c16180b"
+      },
+      "plane": 192,
+      "odd_plane": false,
+      "flow_pairs": 1152,
+      "glue_pairs": 13824
+    },
+    {
+      "case": [
+        "64",
+        "48",
+        "full",
+        "planar",
+        "2"
+      ],
+      "sha256": {
+        "shape.u32": "a46e1f05d76a0e902c82ade1f843057c55e142c14541856c0c2c29ddfe8bad5c",
+        "packs.f16": "75142d0c100c5be3f063f4a035c0f6bc0907b62044d80782948ad4080e808deb",
+        "zone.f16": "baacd5b8c3f7bf8ecef400dac7a2a3e1c812e5eb19ce0f94a9b103c94f8a02b2",
+        "zone.ref.f16": "165ccdee6e92482818ff92c4252a82f4b1c76f1b139455955603dd5cc26368a8"
+      },
+      "plane": 768,
+      "odd_plane": false,
+      "flow_pairs": 4608,
+      "glue_pairs": 55296
+    },
+    {
+      "case": [
+        "64",
+        "48",
+        "full",
+        "native",
+        "0"
+      ],
+      "sha256": {
+        "shape.u32": "6beb28eeaaafd31ceb9be281c1a9904169a3233a4aadf589284aeba5bdbe6af0",
+        "packs.f16": "75142d0c100c5be3f063f4a035c0f6bc0907b62044d80782948ad4080e808deb",
+        "zone.f16": "4118de5260227bccead33cd3e636655d3ff89c3620a07e5d92d4af0b00f4bdc0",
+        "zone.ref.f16": "d57d59cb352a00d9e3cef18ff4489560656e3cc2317da8ad1acac9fc629129e0"
+      },
+      "plane": 48,
+      "odd_plane": false,
+      "flow_pairs": 0,
+      "glue_pairs": 2304
+    },
+    {
+      "case": [
+        "64",
+        "48",
+        "full",
+        "native",
+        "1"
+      ],
+      "sha256": {
+        "shape.u32": "21b562e972d1a189e859b82f0741aeac24b36367b8b5979e9eb624a78ce4451c",
+        "packs.f16": "75142d0c100c5be3f063f4a035c0f6bc0907b62044d80782948ad4080e808deb",
+        "zone.f16": "53492160a4f32d459cfeb239e70cf63178d313dfde18d9328485e8a733b959a6",
+        "zone.ref.f16": "0fe409713473611777b3e0673d952ccd912eb3ebacf46f674ca83faf23b16c9e"
+      },
+      "plane": 192,
+      "odd_plane": false,
+      "flow_pairs": 1152,
+      "glue_pairs": 17280
+    },
+    {
+      "case": [
+        "64",
+        "48",
+        "full",
+        "native",
+        "2"
+      ],
+      "sha256": {
+        "shape.u32": "78cbf41dc0b662cec2bcd455cfa50eef2eccf422f1a7a313b3d8bee6273a9865",
+        "packs.f16": "75142d0c100c5be3f063f4a035c0f6bc0907b62044d80782948ad4080e808deb",
+        "zone.f16": "bdd4ba69fb285d8fdaa35d5bb3019040d04c2622c403ddda123028f3e9be58dc",
+        "zone.ref.f16": "66ddce8d809e356e880a754f280b2b932fa7e0116e71bf7874afb6c99703613c"
+      },
+      "plane": 768,
+      "odd_plane": false,
+      "flow_pairs": 4608,
+      "glue_pairs": 69120
+    }
+  ],
+  "gpu": false,
+  "scope": "flux F16 mat\u00e9rialis\u00e9 ; oracle bit-exact inchang\u00e9 ; aucune perf"
+}

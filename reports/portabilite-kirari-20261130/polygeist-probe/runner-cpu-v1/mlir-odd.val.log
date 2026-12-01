@@ -1,0 +1,1 @@
+spirv-val --target-env vulkan1.2 /home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/polygeist-probe/serialize-cpu-v1/binaries/pool_serializer_pool_ex_pool.spv

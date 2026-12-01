@@ -1,0 +1,2 @@
+[0;93m2026-11-30 23:23:30.332343021 [W:onnxruntime:Default, telemetry_1ds.cc:600 operator()] Failed to persist telemetry device ID; using an in-memory identifier[m
+mire-translation : ancien 60.2933, candidat arrondi 60.3027, candidat FP32 64.7819 dB

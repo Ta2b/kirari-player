@@ -1,0 +1,6 @@
+global free before 5124501504
+Traceback (most recent call last):
+  File "<string>", line 1, in <module>
+    import os,tempfile,shutil; p="/dev/shm"; free=shutil.disk_usage(p).free; print("global free before",free,flush=True); assert free>2*1024**3; n=512*1024**2; f=tempfile.TemporaryFile(dir=p,prefix="kirari-tfix-scratch-preflight."); os.posix_fallocate(f.fileno(),0,n); assert os.fstat(f.fileno()).st_size==n; print("actual reserve",n,flush=True); f.close(); print("global free after release",shutil.disk_usage(p).free,flush=True)
+                                                                                                                                                                                                                                         ~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^
+OSError: [Errno 122] Disk quota exceeded

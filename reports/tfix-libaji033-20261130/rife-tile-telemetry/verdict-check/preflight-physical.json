@@ -1,0 +1,151 @@
+{
+  "abi": "ABI 66, layout b7be1118b57903de",
+  "module_sha256": "a8b7ea2f2201cb57c656453ff2172c2a64aaf559c6bf7a9bacf09e19ae59bb5c",
+  "probe_sha256": "34e84d0079ec7c7a8032b410092f7426e510da49ba804dc08531ee664fe02acb",
+  "plans": {
+    "aji-v3-0b6ea70b157afe7afe8321e6805ac48312f4a147a8a9d3a201aa83bd78d3ebd6.engine": "70f5b6da2ac66b6b7a543e992b73f220472050c3007408106d9047a4ab934dcc",
+    "aji-v3-4f80c5720b287b92f4fc55e7bbc1c6cb9005e0664d3eb7a5937704a864959b6f.engine": "ba2aec79de3fb6d41c05b60a7562bcb83927388f472e9bb25003852c0dbb2799",
+    "aji-v3-8814ee9a83d2dae1378d8ff16c7e25815181660163c3e23ddddc24ba0d0793a9.engine": "581feabecbed7d6dc40bbc2a64583134d64ee9298ed13e85fee0793dc4669661",
+    "aji-v3-da960b606640104a3455b72430f023e408bbf638de5c6ae928ccd0438b6b44f7.engine": "3e5e7e80ce75f33e95b8727d1676dd805222dba5d62d6e46b759dfe5b3929209",
+    "aji-v3-f1d761da9b82101eeccd402770fc5cecab6b13714f2654915ab25fe6cfe2629e.engine": "0c79b19c7d7b3b8ece3986be9a5db8db8f798a658c16001ae7de3b70dfe5a528",
+    "aji-v3-f39e0d4da93c0fb13c4c9a1bab3bd71e20f1075841c9364589e8ea3b2d53c332.engine": "a6da6b748e382f9c5a8d8ffd5b364ecf374bb7c6a220375c436138edb5d92d51"
+  },
+  "attestations": {
+    "aji-v3-0b6ea70b157afe7afe8321e6805ac48312f4a147a8a9d3a201aa83bd78d3ebd6.engine.sha256": "75cd778bdc517ca1f6b93a212ffdaad24393752a2604530a1a367dc90ce5006a",
+    "aji-v3-4f80c5720b287b92f4fc55e7bbc1c6cb9005e0664d3eb7a5937704a864959b6f.engine.sha256": "d7414e94d1a10016cfe2f7463364686c3c70355288c91be8557323d8bf67222e",
+    "aji-v3-8814ee9a83d2dae1378d8ff16c7e25815181660163c3e23ddddc24ba0d0793a9.engine.sha256": "1fb8232188d26651f2b2662137878509341a200b6b0543be4944d0db3b4823b8",
+    "aji-v3-da960b606640104a3455b72430f023e408bbf638de5c6ae928ccd0438b6b44f7.engine.sha256": "06605c196796e518f57a5e2519a4637af12ad67a84f15231691e0e28a3719597",
+    "aji-v3-f1d761da9b82101eeccd402770fc5cecab6b13714f2654915ab25fe6cfe2629e.engine.sha256": "6f0d6d1debe73dccefe451a930cd7b66c85f51d7bcfb140e17a8514dcce5e3a5",
+    "aji-v3-f39e0d4da93c0fb13c4c9a1bab3bd71e20f1075841c9364589e8ea3b2d53c332.engine.sha256": "6c7d51c9ec9a074f1bdb7df46dacfacfee4de3140bb0f803622088de884bdfd6"
+  },
+  "pieces": [
+    "7014097d86534349ea7204e9da3c5972469058a27a4b4044f8a38d2ee906adaa",
+    "3f64f3911f229e3bc56e456e7840700057f9c107da2e2e420bc6371dd4050443",
+    "50b7e71ea81b12f8e38de156da3565042645a02c4dfec765c824185f2f8d2107",
+    "8781803968bd7c047b8506ca37ec13cf9ea7438ef4f968852203858ed0e18600",
+    "8390629579ce769b09c43a20cb6b35f73a42999599fccf18237e92c71b046724",
+    "50b6112231c6142e985d45a6813efa3600c8018bad7ede0fb7186fa67ecc6810"
+  ],
+  "verdicts": {
+    "a1": {
+      "source": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/tfix-libaji033-20261130/rife-tile-telemetry/trace-shortlist-abba-v1-a1/verdict.txt",
+      "name": "rife-natif-959ad06c270262fe.verdict",
+      "sha256": "8daabd50671ed30289f11ee19846007ee4d8d88c7ab71aba1b11bdd3465c38d9",
+      "staged": 0,
+      "block3_option": 2
+    },
+    "b1": {
+      "source": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/tfix-libaji033-20261130/rife-tile-telemetry/trace-shortlist-abba-v1-b1/verdict.txt",
+      "name": "rife-natif-f8912005dae748de.verdict",
+      "sha256": "f28f00a532cd42e4973e2ac196e93779c3ba3b6f90e4f5ef63e3bfa716c082d4",
+      "staged": 1,
+      "block3_option": 1
+    },
+    "b2": {
+      "source": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/tfix-libaji033-20261130/rife-tile-telemetry/trace-shortlist-abba-v1-b2/verdict.txt",
+      "name": "rife-natif-f8912005dae748de.verdict",
+      "sha256": "027bfd0118fc75e223055b0b779b4ce656aaf85a6cd37dd23b1898e30e87021f",
+      "staged": 1,
+      "block3_option": 1
+    },
+    "a2": {
+      "source": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/tfix-libaji033-20261130/rife-tile-telemetry/trace-shortlist-abba-v1-a2/verdict.txt",
+      "name": "rife-natif-959ad06c270262fe.verdict",
+      "sha256": "9a520d5bbc01bc8949647ac295e91d3fc5ff9e47d10945c032cbd15b78bb5145",
+      "staged": 1,
+      "block3_option": 2
+    }
+  },
+  "manifest": {
+    "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/combined-11.5/profil/.cache/kirari/modeles/rife_v4.25-fusion3-1088x1920-de0fb71ae50fe082-motion.rifefused",
+    "sha256": "386a1ef70ce9519b6c0403faaf17fd342ec56483ec220a054ea9c184209bcdb1"
+  },
+  "fixtures": {
+    "stress1080": {
+      "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/portable-combined-qualification-v2/fixtures/stress1080.f16",
+      "sha256": "c084500234562322487ead3d84810971606fc297d958b007d527bc0ae251e008",
+      "t": 0.5
+    },
+    "nia1080": {
+      "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/portable-combined-qualification-v2/fixtures/nia1080.f16",
+      "sha256": "31d9093da3c9696c53942f65540cea85e937ea83070bba6bb087874a48607cc7",
+      "t": 0.5
+    }
+  },
+  "physical_oracle": {
+    "stress1080": {
+      "fixture_sha256": "c084500234562322487ead3d84810971606fc297d958b007d527bc0ae251e008",
+      "whole_sha256": "de0fb71ae50fe082eb3903fd5cf752063dea5e9fd61e8bbf3c4577e11b877c9c",
+      "crop": [
+        4,
+        1080,
+        1920
+      ],
+      "t": 0.5,
+      "provider": "CPUExecutionProvider",
+      "onnx": "1.23.2",
+      "onnxruntime": "1.32.0",
+      "npz_sha256": "aa00762ca7950fe9470a283d8503325d0c780f2671539d780ee886bf6595d6d1",
+      "whole_tensors": {
+        "flow_tensor": "/Add_7_output_0",
+        "mask_tensor": "/Sigmoid_output_0"
+      },
+      "physical_vs_onnx_geometry": {
+        "shape": [
+          3,
+          1080,
+          1920
+        ],
+        "finite": true,
+        "max_abs": 0.5274712443351746,
+        "rmse": 0.020176336761661445,
+        "peak": 0.9799677729606628,
+        "db_peak": 33.727389514687104,
+        "db_unit": 33.90315363870425
+      },
+      "npz_path": "/tmp/kirari-rife-shortlist-fp32-v1/stress1080.npz"
+    },
+    "nia1080": {
+      "fixture_sha256": "31d9093da3c9696c53942f65540cea85e937ea83070bba6bb087874a48607cc7",
+      "whole_sha256": "de0fb71ae50fe082eb3903fd5cf752063dea5e9fd61e8bbf3c4577e11b877c9c",
+      "crop": [
+        4,
+        1080,
+        1920
+      ],
+      "t": 0.5,
+      "nia_b": {
+        "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/nvidia-stack-upgrade-20261130/gmfss-split-product/midpoint-triplet18/B.f16",
+        "sha256": "f95b3ed5ec525a09140a4c733c741cceca9bc4005aa905c1111d1b2946000486",
+        "pts": {
+          "A.f16": 751,
+          "B.f16": 792,
+          "C.f16": 834
+        }
+      },
+      "provider": "CPUExecutionProvider",
+      "onnx": "1.23.2",
+      "onnxruntime": "1.32.0",
+      "npz_sha256": "7602b6683f3db3e4ba71650af4e9eb230390f5caac8fa4b21fb3e3c2ebed25aa",
+      "whole_tensors": {
+        "flow_tensor": "/Add_7_output_0",
+        "mask_tensor": "/Sigmoid_output_0"
+      },
+      "physical_vs_onnx_geometry": {
+        "shape": [
+          3,
+          1080,
+          1920
+        ],
+        "finite": true,
+        "max_abs": 0.08673131465911865,
+        "rmse": 0.0017155629165689597,
+        "peak": 1.0,
+        "db_peak": 55.31186699992453,
+        "db_unit": 55.31186699992453
+      },
+      "npz_path": "/tmp/kirari-rife-shortlist-fp32-v1/nia1080.npz"
+    }
+  },
+  "gpu": false
+}

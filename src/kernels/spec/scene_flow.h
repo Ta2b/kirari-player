@@ -116,7 +116,8 @@ struct SceneRoundtripTiles {
 // contredit la caméra, vecteurs sans correspondance sans effet, mouvement sans caméra ajustée). Un aplat qui
 // suit la caméra et ne change guère est décor : rien n'y bouge de visible. Caméra affinée, c'est l'écart
 // après la caméra mesuré sur l'image qui sépare le décor du dessin et de l'effet (kMovingShare). Une lumière
-// qui change sur place est un effet (kLightAgree).
+// qui change sur place est un effet (kLightAgree). Une tuile suffisamment mesurée qui ne bouge pas après
+// la caméra reste décor même si NVOF l'apparie mal (motifs répétitifs) ; sa confiance vient alors de l'image.
 enum class SceneClass : std::uint8_t { Uncertain, Background, Drawing, Effect };
 
 struct SceneTile {
@@ -134,6 +135,17 @@ struct SceneTile {
   bool changed = false;
 };
 
+// Un second plan rigide de décor, qualifié séparément de la caméra globale. Repère de a, mêmes tuiles
+// (cols × rows) que SceneMotion ; decor est binaire. camera suit la convention de SceneMotion::camera et
+// residual est en pixels de travail. L'absence du plan ne change aucun consommateur de la carte globale.
+// Le producteur ne le publie qu'après preuve photométrique et stabilité temporelle ; un mouvement rigide
+// seul ne prouve pas qu'un objet est du décor. Aucun producteur n'est activé par ce contrat.
+struct SceneDecorPlane {
+  std::array<double, 6> camera{0.0, 1.0, 0.0, 0.0, 0.0, 1.0};
+  float residual = 0.0F;
+  std::vector<std::uint8_t> decor;
+};
+
 // La carte d'une paire (a, b) d'images de travail.
 struct SceneMotion {
   // Mouvement de caméra, affine, en pixels de travail : le point (x, y) de a est en
@@ -149,7 +161,8 @@ struct SceneMotion {
   int tile_px = 0;  // côté d'une tuile, pixels de travail
   int cols = 0;
   int rows = 0;
-  std::vector<SceneTile> tiles;                  // cols × rows, lissées dans le temps (ref::SceneHistory)
+  std::vector<SceneTile> tiles;                    // cols × rows, lissées dans le temps (ref::SceneHistory)
+  std::optional<SceneDecorPlane> secondary_decor;  // absent tant qu'aucun second plan n'est qualifié
   std::optional<SceneRoundtripTiles> roundtrip;  // relue à temps pour cette seule paire, hors coupe et fondu
   // Une tuile mesurée où des bords nets restent après la caméra affinée de cette paire, dans le repère de a.
   std::vector<std::uint8_t> roundtrip_photo_edge_a;

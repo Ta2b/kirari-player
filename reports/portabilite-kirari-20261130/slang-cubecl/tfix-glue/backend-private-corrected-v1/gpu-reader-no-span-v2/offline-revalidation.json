@@ -1,0 +1,103 @@
+{
+  "functional_complete": true,
+  "original_runner_exit": 1,
+  "original_runner_reason": "REOPEN literal lacking gpu prefix; process_run returned before validation",
+  "phases": {
+    "disabled": {
+      "fresh": 121,
+      "loaded": false,
+      "injected": 0,
+      "reopened_without_tfix": false,
+      "constructed": false,
+      "first_fresh_pts_us": 219970000,
+      "last_fresh_pts_us": 224975000,
+      "presentation": [
+        125,
+        124,
+        0,
+        0
+      ],
+      "log_sha256": "b6652575d2ef4d1f8398df0b8414d45f6f38a2dc85dde973849cbdd8ae15a5c1"
+    },
+    "cold": {
+      "fresh": 120,
+      "loaded": true,
+      "injected": 0,
+      "reopened_without_tfix": false,
+      "constructed": true,
+      "first_fresh_pts_us": 219970000,
+      "last_fresh_pts_us": 224933000,
+      "presentation": [
+        1052,
+        1051,
+        0,
+        0
+      ],
+      "log_sha256": "ebaf73c04d390999e82f3ed2ab0a3413c2b227c5a57e62a969dac816b318e63b"
+    },
+    "inject": {
+      "fresh": 121,
+      "loaded": true,
+      "injected": 1,
+      "reopened_without_tfix": true,
+      "constructed": false,
+      "first_fresh_pts_us": 219970000,
+      "last_fresh_pts_us": 224975000,
+      "presentation": [
+        130,
+        129,
+        1,
+        0
+      ],
+      "log_sha256": "97b615cc534439792b5084ed4bf8528e3046dcfbc915e99fb2e50740905bec06"
+    }
+  },
+  "cache": {
+    "five_cold_ids": [
+      "temporalfix_s1_v1.1_op18_fp16-fusion1-encoder-half-540x960-90deed0d4b672c91-encode-tfix-vk-private3-tuned",
+      "temporalfix_s1_v1.1_op18_fp16-fusion1-window-half-540x960-90deed0d4b672c91-bloc0-tfix-vk-private3-tuned",
+      "temporalfix_s1_v1.1_op18_fp16-fusion1-window-half-540x960-90deed0d4b672c91-bloc1-tfix-vk-private3-tuned",
+      "temporalfix_s1_v1.1_op18_fp16-fusion1-window-half-540x960-90deed0d4b672c91-bloc2-tfix-vk-private3-tuned",
+      "temporalfix_s1_v1.1_op18_fp16-fusion1-window-half-540x960-90deed0d4b672c91-conf-tfix-vk-private3-tuned"
+    ],
+    "warm_no_build_log": true,
+    "all_mtime_ctime_before_inject": true,
+    "inject_start_ns": 1796058586479000064,
+    "sha_before_after_comparison": false,
+    "sha_before_unavailable": "ancien script ne persistait pas sa variable cold avant validation inject",
+    "after": {
+      "vulkan/temporalfix_s1_v1.1_op18_fp16-fusion1-encoder-half-540x960-90deed0d4b672c91-encode-tfix-vk-private3-tuned-1a85ddff2e80e817.ajpvk": {
+        "sha256_after": "6386e43151c1717d542a10d2068cb7748c002bc812c70ab24c5c3fbb121dda4b",
+        "bytes": 26880,
+        "mtime_ns": 1796058502112430804,
+        "ctime_ns": 1796058502112430804
+      },
+      "vulkan/temporalfix_s1_v1.1_op18_fp16-fusion1-window-half-540x960-90deed0d4b672c91-bloc0-tfix-vk-private3-tuned-69b95fd2c446a123.ajpvk": {
+        "sha256_after": "aa531c1f7751bbc5b1c0365d07416fc9b40eccd63be97e646066d0c12e361bbe",
+        "bytes": 1565930,
+        "mtime_ns": 1796058516618636146,
+        "ctime_ns": 1796058516618636146
+      },
+      "vulkan/temporalfix_s1_v1.1_op18_fp16-fusion1-window-half-540x960-90deed0d4b672c91-bloc1-tfix-vk-private3-tuned-ccbae75a3b60643b.ajpvk": {
+        "sha256_after": "7297d5697d45bbd2fc42d2bf9cd5cbdc05c363cbcf063dacb7ef756183f40d4b",
+        "bytes": 216608,
+        "mtime_ns": 1796058532459860386,
+        "ctime_ns": 1796058532459860386
+      },
+      "vulkan/temporalfix_s1_v1.1_op18_fp16-fusion1-window-half-540x960-90deed0d4b672c91-bloc2-tfix-vk-private3-tuned-25e5cc99134fcd53.ajpvk": {
+        "sha256_after": "46edeae2810cc3b9cc1fc23090954c253be1946d2693da0125e0102a822964b2",
+        "bytes": 138972,
+        "mtime_ns": 1796058549291098640,
+        "ctime_ns": 1796058549291098640
+      },
+      "vulkan/temporalfix_s1_v1.1_op18_fp16-fusion1-window-half-540x960-90deed0d4b672c91-conf-tfix-vk-private3-tuned-11453ee88032cbff.ajpvk": {
+        "sha256_after": "6a83c881baf92bae31222210aada05336da06ef5140ce06c17d537c6d24041b3",
+        "bytes": 70092,
+        "mtime_ns": 1796058579969532907,
+        "ctime_ns": 1796058579969532907
+      }
+    }
+  },
+  "gpu_executed_by_revalidation": false,
+  "scope": "preuves du run existant ; pas de reroll ni création de reçu historique"
+}

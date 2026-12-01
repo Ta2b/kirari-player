@@ -1,0 +1,47 @@
+# TemporalFix NVIDIA — seul levier repris : filtre de confiance séparé
+
+Préparation CPU et tri court GPU sur réservation explicite le 30/11, **porte rouge**, stock conservé. Aucun reroll RIFE D1/TFix N2, aucune modification du produit. Candidat **privé** RC11 compilé et relié, pas de promotion. RIFE D1 CRD large est inéligible au profil réellement choisi sur 11.5 (`A0 staged=1`, 760 images nouvelles, verdict `bc0cabfa…`) ; ne pas forcer un autre choix. TFix N2 local exact `c1ef633…` vs `c7e0…` a gagné 13–20% de la fenêtre isolée, p99 7,146→2,068 et 3,206→2,082 ms, mais les deux passages lecteur n'ont pas franchi leur porte p50/p95 et un bras s'est ralenti avec d'autres étages. Ne pas reconstruire ni réessayer. SPAN Ada est clôturé sur ses preuves antérieures. Aucun de ces résultats ne prouve que le GPU est à son plafond global.
+
+## Pourquoi cette seule reprise
+
+Le filtre TFix séparable est le seul candidat non rejeté, préparé, avec attribution physique d'un gain et une preuve encore incomplète : [conf-filter-prototype.md](../conf-filter-prototype.md). Quatre Compute Sanitizer et sonde opérationnelle bit-exacte au FP16 ; vrai test intégré Strong ≥52dB passé. Ptxas SM89 CUDA13.5.37 : 62→60 registres, stack 24→0 o, shared 35 904→34 176 o, zéro spill. Le profil Nsight avait 424,128→282,424µs sur `conf_prepare` p50 (−33,4%), 476,653→312,824µs p99 ; réduction du travail du filtre, pas gain affichage. Les deux ABBA/BAAB non profilés de 45s donnent p50 fenêtre 2,336→2,185 / 2,330→2,186 ms et p95 2,988→2,850 / 3,064→2,944 ms, mêmes 157 i/s environ. En revanche le p99 **profilé** 3,298→3,459 ms (+4,89%) n'autorise pas promotion. Le seul ABBA non profilé instrumenté 45s a 1088 événements chacun, 95,03% PTS communs, p50 −3,66%, p95 −8,37%, p99 **3,528→3,401 ms** (−3,60%). Le second cycle a été interrompu à la demande du propriétaire ; ce n'est pas une porte rouge ni une raison de reroll.
+
+Gain espéré ~0,14–0,15 ms par fenêtre TFix, significatif à ce rôle et à la queue, **pas** un gain majeur sur toute la chaîne où SPAN ~9 ms et RIFE ~3 ms. Le coût de mise au point est minime parce que le noyau candidat est déjà qualifié et compilé ; ce n'est pas une nouvelle recherche de pavages. Contre-argument : les deux précédents p95 ne gagnent que 4%, et les deux instruments p99 n'ont pas le même signe. Un A/B court non profilé sur un stage RC11 authentique peut réfuter l'intérêt ; même vert, un tri court ne valide pas une queue rare à la promotion.
+
+## Stage privé exact préparé CPU
+
+`prepare_exact.py` a produit `prepared/receipt.json` PASS :
+
+- Comparison SHA source 1292/1292 et tests 515/515 stock RC11 vs arbre CMake historique ; **seule** divergence GMFSS (`tensorrt_gmfss_fused.cpp`) recompilée depuis RC11 stock dans A et B. Le module conf ancien `5ad3145e…` ne servira donc pas de témoin produit exact. La même TU `gpu_timing.cpp` instrumente p99 dans A/B (`window_p99_timing.patch` SHA `3e08072c…cedc`); le changement n'ajoute aucun événement ou attente sur la voie chaude. Les deux modules reposent sur les mêmes autres objets.
+- Archives CUDA stock `bda4963f…` et candidate `b4c1152d…`, 37 autres membres byte-identiques, seul `tfix_blend_kernels.cu.o` diffère. Objet candidate `9182b873ad8575b3ebbbc734bde8ea6ae64ad3ac763cf44c4f1c56dc2af64e82`, commandes compilées exactement `-O3` SM89 réauthentifiées, pas de nouvelle compilation NVCC. Patch composable de deux fichiers contre RC11 `prepared/rc11-conf-separable.patch` SHA `e76408364554084cdb003abb6757f2bca96435b956833dd77ef180d751962efb` : apply-check et application dans copie privée donnent les deux fichiers candidate byte-exact. Aucun changement de key/plan/cache ni CMake/ABI public.
+- A module `3ec1716c1854092b7aad83540683b6fa4622842148d6789b586a5d1fb1379505`, B `f8934f43bb11c7fa627cf609d6a56ce683ccc3f15d3e1f8b8a4ef01398c871fb`. Nombre ABI66/layout `b7be1118b57903de` des modules, loader, stage app/Vulkan stock, 8 vendor et poids SHA exacts. `--version` CPU. App et modules physiques en dossier privé, gros runtime/poids symlinks épinglés. Aucune charge GPU.
+- `prepare_quality_test.py` a relié le groupe matériel exact `[.tfix_fused]` contre le module B privé, deux TU ciblées `Release -Werror`, catalogue CPU identique à l'ancien test. `quality-test-cpu/receipt.json`, aucun test matériel relancé ici. L'ancien intégré portait les mêmes kernels et TFix RC11 ; ce nouveau groupe permet la requalification finale 52dB si le tri donne un intérêt réel, sous créneau séparé (126s historique, petites pièces construites dans son cache privé). Pas de reconstruction du cache de lecteur pendant le tri.
+
+Ne pas publier les modules instrumentés : le futur produit retirerait le patch p99 (sauf décision séparée) et régénérerait build/CMake et identités avec le seul patch deux fichiers après qualification. Garder capacité/repli ABI stock et noyau original disponible si la garde ou une autre forme/architecture refuse. Si une qualification élargie échoue, conserver stock. Pas de combinaison N2 ou CRD pour fabriquer un chiffre.
+
+## Protocole court exact RC11 (GPU non lancé)
+
+Préflight CPU `run_exact.py` PASS (`preflight-20261130.json`). Il réauthentifie les 8 bras historiques, la sonde/sanitizer et l'intégré 52dB, les 11 plans et reçus stock 11.5 b63, vidéo Poids SPAN/RIFE, stage et recette. Le seul nouveau test demandé est la chaîne 1080p→4K, SNK 220s, TFix Light demi + SPAN Balanced natif + RIFE4.25 ×7 SDR, grade OFF, Wayland165Hz, --trt-cache-only. Même app, modèles, settings, réemploi native verdict stock et même profil cache cloné par reflink (aucun plan reconstruit). `LD_LIBRARY_PATH` stage, `LD_PRELOAD` ôté, CRD=0. Sorties/consommateur présentation, 2 verrous habituels, RTX UUID/pilote exacts ; pas de mode écran changé. Aucun GPU avant réservation propriétaire.
+
+```sh
+cd /home/ta2b/Documents/Ultimate-Anime-VideoPlayer
+d=reports/tfix-libaji033-20261130/rc11-exact-private-confirmation
+python -B "$d/run_exact.py" # CPU, lecture seule
+# Réservation explicite exclusivement, 8 bras 15 secondes média :
+python -B "$d/run_exact.py" --local-authorized --seconds 15 --cycles 2 --out "$d/gpu-short-20261130"
+```
+
+Ordre ABBA puis BAAB (8 ×15s média, 120s + startup, délais bornés `15+35s`/process). Les deux cycles opposés servent à ne pas choisir le meilleur bras. Comparabilité même route, ≥90% intersection PTS confirmés, thermiques médianes ±3°C, horloge graphique ±5%, ≥15 mesures/s. Pas de profileur pendant les temps. Fenêtre mesurée en **ms** par CUDA events existants, p99 ordre linéaire à la fermeture sur toutes valeurs conservées, jamais p99 Wayland ou p95 déduit. Rapporter `n`, p50/p95/p99 par run, médiane des deux run-quantiles par arm et cycle (pas quantile de fenêtres concaténées). `p99` court de ~350 mesures/bras est de quelques événements seulement et reste diagnostic.
+
+Porte prospective fixée avant ce test : pour **chaque** cycle comparable ≥3% gain p50 **et** ≥3% gain p95 fenêtre, p99 non dégradé, cadence confirmée ≥99% témoin, manques/pertes non augmentés, même recette et garde amont. Un seul des deux cycles rouge → pas de promotion ni reroll. Un cycle non comparable est conservé et arrête le banc, pas supprimé. Logs et profil hors plans clonés ≤32Mio, réserve disque ≥512Mio, pas de modification source ou cache stock. Même si les deux cycles courts sont verts, requalifier plus long (45s×4 ou 45s×8 selon décision propriétaire, p99 event count suffisante), test intégré privé (52dB identique), HDR/seek/coupe et autres états couverts avant proposition produit. Si gain chaîne non significatif malgré fenêtre plus rapide, ne pas le vendre comme amélioration de FPS.
+
+## Résultat RTX 30/11 18:21–18:24, tri court exact rouge
+
+Réservation exclusive explicite, sortie `gpu-short-20261130/report.json`. Les 8/8 bras sont exit0, mêmes 11 plans bit-identiques avant/après, cache only, mêmes poids, modules exacts A/B (SHA ci-dessus) et même recette. 368–372 événements de fenêtre par bras, tous conservés. ABBA/BAAB comparables, intersections PTS 93,77% / 93,60%, horloges médianes 2805MHz dans les deux bras et cycles. Aucun profil Nsight pendant les mesures. Les temps sont les médianes des quantiles par run, pas l'agrégation des événements.
+
+| Passage | p50 A→B (ms) | p95 A→B (ms) | p99 A→B (ms) | Confirmées i/s A→B | Manques / pertes A→B |
+|---|---:|---:|---:|---:|---:|
+| ABBA | 2,5969→2,4049 (−7,39%) | 3,0598→2,9834 (−2,50%) | 3,5288→3,4568 (−2,04%) | 141,47→141,53 | 45/45→44/44 |
+| BAAB | 2,5349→2,4105 (−4,91%) | 3,1749→3,1872 (+0,39%) | 3,6286→3,5840 (−1,23%) | 141,27→140,12 | 48/42→56,5/53,5 |
+
+Porte préfixée `candidate_screen_passed: false` : p95 <3% de gain au premier cycle et légère régression au second, second cycle manque/pertes dégradés. Le p50 est favorable aux deux cycles, le p99 court légèrement favorable aussi; cette mesure n'établit pas la stabilité de queue rare et ne suffit pas à promouvoir. La cadence est davantage contrainte par le bureau actif qu'aux passages nocturnes 157 i/s, aucune prétention de plafond. Les thermiques A/B restent comparables (62,575/64,195°C et 63,67/63,495°C, 2805 MHz). Conserver **stock** ; aucun reroll, aucune relance qualité coûteuse du module B, aucun changement de seuil. Ce résultat clôt la piste de gain directeur de lecteur à ce périmètre malgré un vrai microgain du filtre. Aucun autre candidat NVIDIA significatif préparé ne reste promouvable sans une nouvelle attribution causale ou un changement de recette explicitement autorisé.

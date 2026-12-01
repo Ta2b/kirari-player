@@ -35,13 +35,14 @@ class FakeTensorBuffer final : public gpu::TensorBuffer {
 
 }  // namespace
 
-void FakeBackend::score(SourceId left, SourceId right, double scene_score, std::uint32_t worst_block) {
+void FakeBackend::score(SourceId left, SourceId right, double scene_score, std::uint32_t worst_block,
+                        bool identical) {
   const std::scoped_lock lock(mutex_);
   scores_[{left.value, right.value}] = gpu::PairScores{.left = left,
                                                        .right = right,
                                                        .scene_score = scene_score,
                                                        .worst_block = worst_block,
-                                                       .identical = false};
+                                                       .identical = identical};
 }
 
 std::vector<std::string> FakeBackend::log() const {
@@ -135,6 +136,10 @@ std::expected<void, Refusal> FakeBackend::enqueue(gpu::Engine& engine, std::span
   }
   if (name == "span" || name == "temporalfix") {  // la sortie porte l'image de la première entrée
     const std::scoped_lock lock(mutex_);
+    if (plated_.contains(inputs[0].handle))
+      plated_.insert(outputs[0].handle);
+    else
+      plated_.erase(outputs[0].handle);
     const auto source = ingested_.find(inputs[0].handle);
     if (source != ingested_.end()) {
       ingested_[outputs[0].handle] = source->second;
@@ -156,6 +161,10 @@ std::expected<void, Refusal> FakeBackend::resample(const gpu::Tensor& in, kernel
                                                    const gpu::Tensor& out) {
   {
     const std::scoped_lock lock(mutex_);
+    if (plated_.contains(in.handle))
+      plated_.insert(out.handle);
+    else
+      plated_.erase(out.handle);
     const auto source = ingested_.find(in.handle);
     if (source != ingested_.end()) {
       ingested_[out.handle] = source->second;
@@ -166,6 +175,49 @@ std::expected<void, Refusal> FakeBackend::resample(const gpu::Tensor& in, kernel
   return note("resample");
 }
 
+std::expected<void, Refusal> FakeBackend::compose_layers(const LayerJob& job) {
+  if (job.params.count == 1) {
+    // Le test observe quelle texture le code réel a choisie comme destination de la plaque. Il
+    // n'invente pas ses pixels ; une copie/une nouvelle sortie SPAN propage/efface cette provenance.
+    const std::scoped_lock lock(mutex_);
+    plated_.insert(job.out.handle);
+    const auto source = ingested_.find(job.out.handle);
+    plate_writes_.push_back(source == ingested_.end() ? 0U : source->second.value);
+  }
+  return note("compose_layers");
+}
+
+void FakeBackend::offer_scene(SourceId left, SourceId right, kernels::SceneFlowTiles tiles,
+                              kernels::SceneCameraRefined refined) {
+  const std::scoped_lock lock(mutex_);
+  scene_fixtures_.insert_or_assign(PairKey{left.value, right.value},
+                                   SceneFixture{.tiles = std::move(tiles), .refined = std::move(refined)});
+}
+
+std::expected<std::uint64_t, Refusal> FakeBackend::scene_camera_start(
+    std::uint64_t ticket, const kernels::SceneCameraRequest& request) {
+  const std::scoped_lock lock(mutex_);
+  if (scene_fixtures_.empty()) return gpu::KernelOps::scene_camera_start(ticket, request);
+  const auto pair = scene_ticket_pairs_.find(ticket);
+  if (pair == scene_ticket_pairs_.end()) return std::uint64_t{0};
+  const auto fixture = scene_fixtures_.find(pair->second);
+  if (fixture == scene_fixtures_.end()) return std::uint64_t{0};
+  const auto asked = next_ticket_++;
+  scene_refines_.emplace(asked, fixture->second.refined);
+  return asked;
+}
+
+std::expected<std::optional<kernels::SceneCameraRefined>, Refusal> FakeBackend::scene_camera_take(
+    std::uint64_t ticket) {
+  const std::scoped_lock lock(mutex_);
+  if (scene_fixtures_.empty()) return gpu::KernelOps::scene_camera_take(ticket);
+  const auto found = scene_refines_.find(ticket);
+  if (found == scene_refines_.end()) return std::optional<kernels::SceneCameraRefined>{};
+  auto result = std::move(found->second);
+  scene_refines_.erase(found);
+  return std::optional{std::move(result)};
+}
+
 std::expected<void, Refusal> FakeBackend::ingest(const DecodedFrame& frame, const gpu::IngestSpec&,
                                                  const gpu::Tensor& rgb) {
   const std::scoped_lock lock(mutex_);
@@ -173,15 +225,21 @@ std::expected<void, Refusal> FakeBackend::ingest(const DecodedFrame& frame, cons
     return refuse(RefusalCode::VendorCallFailed,
                   std::format("backend factice : image {} refusée", frame.id.value));
   ingested_[rgb.handle] = frame.id;
+  plated_.erase(rgb.handle);
   push(std::format("ingest {}", frame.id.value));
   return {};
 }
 
-std::expected<void, Refusal> FakeBackend::write_ring(const gpu::Tensor&, const RingSlotDesc& slot,
+std::expected<void, Refusal> FakeBackend::write_ring(const gpu::Tensor& rgb, const RingSlotDesc& slot,
                                                      const gpu::RingWrite& sync) {
   const std::scoped_lock lock(mutex_);
   push(std::format("write {}", slot.index));
-  written_.push_back({.slot = slot.index, .wait_value = sync.wait_value, .signal_value = sync.signal_value});
+  const auto source = ingested_.find(rgb.handle);
+  written_.push_back({.slot = slot.index,
+                      .wait_value = sync.wait_value,
+                      .signal_value = sync.signal_value,
+                      .source = source == ingested_.end() ? 0U : source->second.value,
+                      .plated = plated_.contains(rgb.handle)});
   return {};
 }
 

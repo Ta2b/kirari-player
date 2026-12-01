@@ -1,0 +1,68 @@
+driver = '2601615744'
+dropped = 0
+engine = 'vulkan'
+gpu = 'NVIDIA GeForce RTX 4070 Ti'
+interval_mean_us = 41561
+interval_median_us = 41995
+interval_p95_us = 42591
+interval_p99_us = 42839
+lag_p95_us = 0
+level = 0
+missing = 0
+new_frames = 145
+period_us = 6061
+presents = 146
+render_median_us = 474
+rife_model = 'rife_v4.25.onnx'
+span_variant = 'FP16'
+uninterpolated = 0
+work_height = 1080
+
+[[gpu_stage]]
+count = 156
+median_ms = 0.10751999914646149
+name = 'ingestion'
+p95_ms = 0.34790399670600891
+total_ms = 21.902655936777592
+
+[[gpu_stage]]
+count = 155
+median_ms = 0.096288003027439117
+name = "analyse de l'image"
+p95_ms = 0.099583998322486877
+total_ms = 13.270527988672256
+
+[[gpu_stage]]
+count = 140
+median_ms = 29.946688652038574
+name = 'rôle agrandissement'
+p95_ms = 32.697216033935547
+total_ms = 4237.0154685974121
+
+[[gpu_stage]]
+count = 140
+median_ms = 29.939087867736816
+name = 'moteur 3×1080×1920'
+p95_ms = 32.690078735351562
+total_ms = 4236.0080032348633
+
+[[gpu_stage]]
+count = 154
+median_ms = 0.26828800141811371
+name = 'écriture du ring'
+p95_ms = 0.43593600392341614
+total_ms = 44.328608050942421
+
+[[gpu_stage]]
+count = 166
+median_ms = 0.18208000063896179
+name = 'mesures de la paire'
+p95_ms = 0.5279039740562439
+total_ms = 37.122079968452454
+
+[[gpu_stage]]
+count = 2
+median_ms = 0.21553599834442139
+name = 'réduction Area'
+p95_ms = 0.28668799996376038
+total_ms = 0.43107199668884277

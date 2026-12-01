@@ -1,0 +1,10 @@
+[
+  "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/trt-11.5-candidat/oss-build/trtexec",
+  "--loadEngine=/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/nvidia-stack-upgrade-20261130/gmfss-split-product/full-control-rgb/level1-diagnostic/isolated-tail-gpu-v4/apply/model.plan",
+  "--loadInputs=__m3_precision__2062:/tmp/kirari-gmflow-prefix-xthd4e6p/prefix-infer/__m3_precision__2062.output.2.2.72.120.fp32.raw,__m3_precision__2074:/tmp/kirari-gmflow-prefix-xthd4e6p/cnn-infer/__m3_precision__2074.output.2.144.72.120.fp32.raw",
+  "--warmUp=0",
+  "--duration=0",
+  "--iterations=1",
+  "--dumpRawBindingsToFile",
+  "--exportLayerInfo=/tmp/kirari-gmflow-prefix-xthd4e6p/apply-infer/layers.json"
+]

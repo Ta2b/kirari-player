@@ -1,0 +1,52 @@
+{
+  "scope": "same original raw JITs and SYCL/CPU oracle, 64-byte nonzero device-address offsets with guards, no kernel rewrite",
+  "phase": "quality",
+  "preflight_sha256": "e78878cba189a63c170e623eabf457913de776c6698aa71e7a8f7a9b025af056",
+  "gpu": true,
+  "desktop_active": true,
+  "rows": [
+    {
+      "mode": "emulated",
+      "case": "16x16-half",
+      "quality_pass": true,
+      "codes": 768,
+      "log_sha256": "b5f11cd95b606475c060fbc7f870c47139354033f1bdcf33a82c3cf8e88e1483"
+    },
+    {
+      "mode": "native",
+      "case": "16x16-half",
+      "quality_pass": true,
+      "codes": 768,
+      "log_sha256": "7bf979291f6037f69e2f51fe0626b4679d20a38ea71e6c66d6da49d887e08c81"
+    },
+    {
+      "mode": "emulated",
+      "case": "22x18-half",
+      "quality_pass": true,
+      "codes": 1188,
+      "log_sha256": "9034f968224cc16b13439223955002b0fe9a16faa45ac62f3b47e18600ec0abe"
+    },
+    {
+      "mode": "native",
+      "case": "22x18-half",
+      "quality_pass": true,
+      "codes": 1188,
+      "log_sha256": "35c7b4b7815ce55fae572d170842588fa3d142c17a320058b272ca5f21676a9c"
+    },
+    {
+      "mode": "emulated",
+      "case": "960x540-half",
+      "quality_pass": true,
+      "codes": 1555200,
+      "log_sha256": "d184ca581e5557bd4ea4aa05101a26e5a757b3c8328334254a3249e651911ac5"
+    },
+    {
+      "mode": "native",
+      "case": "960x540-half",
+      "quality_pass": true,
+      "codes": 1555200,
+      "log_sha256": "efa9e68e015409b855517a2fe1a2e8cbb61fd9d27397d75931667310c47b86e2"
+    }
+  ],
+  "complete": true
+}

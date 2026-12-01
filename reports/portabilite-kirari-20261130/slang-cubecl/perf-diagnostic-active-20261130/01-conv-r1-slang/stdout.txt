@@ -1,0 +1,28 @@
+device	NVIDIA GeForce RTX 4070 Ti	driverVersion	2601615744	apiVersion	4211045
+device	NVIDIA GeForce RTX 4070 Ti
+launches	1
+resident_bytes	72585308
+staging_bytes	72585308
+parity	conv	count	8294400	bad	0	max_abs	0
+measure	conv	batch	4
+device	NVIDIA GeForce RTX 4070 Ti
+launches	4
+resident_bytes	72585308
+staging_bytes	72585308
+gpu_us_1	9021.44
+gpu_us_1	12327.9
+gpu_us_1	13057
+gpu_us_1	10401.8
+gpu_us_1	10008.6
+gpu_us_1	9346.05
+gpu_us_1	9011.2
+gpu_us_1	9860.1
+gpu_us_2	9013.25
+gpu_us_2	9009.15
+gpu_us_2	9736.19
+gpu_us_2	10078.2
+gpu_us_2	9013.25
+gpu_us_2	9012.22
+gpu_us_2	10806.3
+gpu_us_2	9012.22
+parity	conv	count	8294400	bad	0	max_abs	0

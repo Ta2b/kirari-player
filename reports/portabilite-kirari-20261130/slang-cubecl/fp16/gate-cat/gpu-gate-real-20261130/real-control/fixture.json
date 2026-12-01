@@ -1,0 +1,70 @@
+{
+  "shape": [
+    540,
+    960,
+    64
+  ],
+  "identity": {
+    "kind": "synthetic exact control (\u00b11/0 tanh)"
+  },
+  "kind": "control",
+  "classes": [
+    16,
+    19
+  ],
+  "stock_gate_fp32_vs_dense_fp64_store": {
+    "n": 33177600,
+    "max_abs": 0.0,
+    "rms": 0.0,
+    "p99_abs": 0.0,
+    "nonzero": 0
+  },
+  "stock_cat_fp32_vs_dense_fp64_store": {
+    "n": 33177600,
+    "max_abs": 0.0,
+    "rms": 0.0,
+    "p99_abs": 0.0,
+    "nonzero": 0
+  },
+  "native_like_V32_vs_stock_V16": {
+    "n": 33177600,
+    "max_abs": 0.0,
+    "rms": 0.0,
+    "p99_abs": 0.0,
+    "nonzero": 0
+  },
+  "wrong_cat_order_vs_correct": {
+    "n": 33177600,
+    "max_abs": 0.1376953125,
+    "rms": 0.0324305744437483,
+    "p99_abs": 0.084716796875,
+    "nonzero": 33147374
+  },
+  "missing_skip_vs_correct": {
+    "n": 33177600,
+    "max_abs": 0.25,
+    "rms": 0.13072548577253224,
+    "p99_abs": 0.25,
+    "nonzero": 19401833
+  },
+  "exact_control_signs": true,
+  "x_sha256": "7719724c44ec3d07ee4fef19dcdcf288f2850bc25b5f1120fe0545d20fbc2ada",
+  "sha256": {
+    "cat.ref.f16": "919427e86daf32b7f13674484a2f3cc0f62ef2d7db3cf57691cf2fd538433411",
+    "native-like.ref.f16": "c0d1b544b34fd9660a170acce2afcc1434160adf402363cfbdd223dc204ff91e",
+    "gate.ref.f16": "c0d1b544b34fd9660a170acce2afcc1434160adf402363cfbdd223dc204ff91e",
+    "bias.f32": "6ff47507f07743e33bc8de29434ffb9fe42bdbb3b44804f1fdf806741fdc8be0",
+    "packed.f16": "1d5f69719e75e61cc8e0e6169893598c9b919f95d55315903547a97bfea25f09",
+    "bc.f32": "fa53398fd28333da7d965f5fcd083c49f88a24d1b63755cc85fe8d3d09878597",
+    "bg.f32": "1f5086aea65813ef5340c01133d44c44e756acdb7459eeade89de3eaf10dd1b3",
+    "b3.f32": "691c3b46761cbab7628014eff8faf1ab341ae10b06e55a5b5f0e5d6bea9ec2c0",
+    "wc.f16": "13fe6bb6c1fda9e2fc6f544a8531c6849fd68600bce28421141954e92956d8d7",
+    "wg.f16": "892506c955e49144d6d98be6b2fc7aafb39c6099fe45ca327fc8a953258c2ca3",
+    "w3.f16": "c5d4028c8e6295c52523a8e1916b615e318b4da467661d20074db3d17e198541",
+    "relu1.f16": "11aef4c68bb7519c9be2e15d5ee04c456a231170f62cd0a54edef5b8fca1252d",
+    "first.f16": "add42a80f67db87317432fa9a6804b98878e4759e73911753c53d624e93ef9cd",
+    "stem.f16": "1d272453bda02520c867745904c278ea62f4e5b1bfce8c640509a4a55506ca46",
+    "skip.f16": "5e624848745a91290a50468d92ddeea8990cebfcf6c1156ba232b3308a608e99",
+    "x.f16": "69574ea111ea7e888c64152bd6ed317c7c37e9ec1d6ff46c9a42d8e7281c3d45"
+  }
+}

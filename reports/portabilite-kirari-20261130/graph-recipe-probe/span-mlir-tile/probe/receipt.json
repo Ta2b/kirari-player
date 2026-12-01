@@ -1,0 +1,78 @@
+{
+  "probe_sha256": "d07c4be1720b41bbacb9d3b7ffb03d2dedd7083f178084fdf866791a7214fdc3",
+  "compile_command": [
+    "c++",
+    "-std=c++23",
+    "-O2",
+    "-Wall",
+    "-Wextra",
+    "-Wpedantic",
+    "-Werror",
+    "-Wno-missing-field-initializers",
+    "-I/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src",
+    "-I/home/ta2b/ajp-deps/include",
+    "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/graph-recipe-probe/span-mlir-tile/probe/probe.cpp",
+    "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/kernels/ref/half.cpp",
+    "-Wl,-l:libvulkan.so.1",
+    "-o",
+    "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/graph-recipe-probe/span-mlir-tile/probe/paired_probe"
+  ],
+  "gpu_accessed": false,
+  "fixture_salt": 4374628,
+  "fixture_sha256": {
+    "weights.bin": "52b0158fa38b3bd8808448a37432aafb6cf5130ddf31a77b3262e36c03920f61",
+    "bias.bin": "34d0879f6909f970d55b874528786239a27967b0bab40cfa0edf05d5b65494d8",
+    "case.txt": "5b728c4afbdef057039004fa9a8b653650c5056f30ad2d6cd9360d325b8820c8"
+  },
+  "source_job": {
+    "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/port-convolutions-fixed-v1/conv-0059.onnx",
+    "sha256": "6266c9448f40c004c14f93722253f0fd44621459c8cc4ed1b388860382e07122",
+    "source": "onnx/2x_AnimeJaNai_HD_V3.1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx",
+    "node": "/block_1/c1_r/eval_conv/Conv",
+    "original_index": "graph/42",
+    "profile": {
+      "input": [
+        1,
+        64,
+        540,
+        960
+      ],
+      "output": [
+        1,
+        64,
+        540,
+        960
+      ]
+    }
+  },
+  "preflights": {
+    "ordered-scalar": {
+      "status": "cpu_preflight_pass",
+      "samples": 512,
+      "tiles": 5,
+      "guards": 106
+    },
+    "tiled": {
+      "status": "cpu_preflight_pass",
+      "samples": 512,
+      "tiles": 5,
+      "guards": 106
+    }
+  },
+  "sparse_oracle_counts": [
+    5,
+    512,
+    106,
+    132784256
+  ],
+  "bytes_in_device_local_host_visible_ssbo": 132784256,
+  "run_argv": [
+    "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/graph-recipe-probe/span-mlir-tile/probe/paired_probe",
+    "pair",
+    "GPU_UUID",
+    "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/graph-recipe-probe/span-mlir-tile/probe",
+    "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/graph-recipe-probe/span-mlir-tile/compiled/ordered-scalar/conv.spv",
+    "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/graph-recipe-probe/span-mlir-tile/compiled/tiled/conv.spv",
+    "3"
+  ]
+}

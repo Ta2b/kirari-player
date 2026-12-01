@@ -1,0 +1,6 @@
+Modèle /home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/cert-exact-stage/stage/models/onnx/2x_ArtCNN_C4F16_rgb_fp16.onnx — opset 19, 44 tenseurs
+  entrée  input F16 [1,3,?,?]
+  sortie  output (à inférer)
+Avant les passes : 23 nœuds
+  Conv 8, Relu 4, Add 2, Cast 2, Clip 2, Concat 2, DepthToSpace 1, Resize 1, Sub 1
+refus ShapeInvalid : entrée input [1,3,?,?] : forme à donner

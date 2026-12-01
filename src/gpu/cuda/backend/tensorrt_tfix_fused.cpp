@@ -146,24 +146,30 @@ std::expected<std::unique_ptr<Engine>, Refusal> TensorRtBackend::load_tfix_fused
     return native_pieces(artifact.path, *manifest);
   };
   // L'essai et sa ligne du journal : retenu (Info), écarté ou refusé (Warn) ; TensorRT reste chargé.
-  const auto try_native = [&](auto& engine) {
+  const auto try_native = [&](auto& engine) -> std::expected<void, Refusal> {
     auto parts = pieces();
     auto kept = parts ? engine.try_native(*parts, arena(), kNativeMinDb)
                       : std::expected<std::string, Refusal>(std::unexpected(std::move(parts.error())));
     if (kept)
       log(engine.native() ? BackendLogLevel::Info : BackendLogLevel::Warn, *kept);
+    else if (kept.error().code == RefusalCode::DeviceLost || !engine.trial_clean())
+      return std::unexpected(std::move(kept.error()));
     else
       log(BackendLogLevel::Warn, "TemporalFix natif refusé, TensorRT garde l'étage : " + kept.error().detail);
+    return {};
   };
   if (!key->window) {
     auto engine = TfixEncoderEngine::load(*runtime_, cache_dir_, *key, arena());
     if (!engine) return std::unexpected(std::move(engine.error()));
-    if (tfix_native_) try_native(**engine);
+    if (tfix_native_)
+      if (auto ok = try_native(**engine); !ok) return std::unexpected(std::move(ok.error()));
     return std::unique_ptr<Engine>(std::move(*engine));
   }
   auto engine = TfixWindowEngine::load(*runtime_, cache_dir_, *key, arena());
   if (!engine) return std::unexpected(std::move(engine.error()));
-  if (tfix_native_) try_native(**engine);
+  if (tfix_native_)
+    if (auto ok = try_native(**engine); !ok) return std::unexpected(std::move(ok.error()));
+  if (no_fused_graphs_) (*engine)->force_direct_graphs();
   log(BackendLogLevel::Info, std::format("TemporalFix fusionné chargé : réseau {}×{}{}", key->width,
                                          key->height, key->half ? ", demi-taille" : ""));
   return std::unique_ptr<Engine>(std::move(*engine));

@@ -1,0 +1,111 @@
+{
+  "historical_inspector_sha256": "117b45769a5b05fce09989744959ae508d8d18ef6df35d1b40d0304c928a5ccc",
+  "historical_layers": 630,
+  "prefix_onnx_sha256": "f0dc12445b2c117f4f68c14e5228b07e853b437d1d3d31080359355639f178f2",
+  "trtexec_sha256": "c5549924c975b1e99d345684a2cbc4c0d0461d99a293c374e469e9fc441effe5",
+  "explicit_boundaries": {
+    "__m3_precision__1106": [
+      {
+        "layer": 246,
+        "side": "Outputs",
+        "binding": {
+          "Name": "__m3_precision__1106",
+          "Dimensions": [
+            2,
+            2,
+            36,
+            60
+          ],
+          "Strides": [
+            4320,
+            2160,
+            60,
+            1
+          ],
+          "StrideOrder": [
+            3,
+            2,
+            1,
+            0
+          ],
+          "Datatype": "Float",
+          "Format": "(Linear) Row major linear format"
+        }
+      },
+      {
+        "layer": 247,
+        "side": "Inputs",
+        "binding": {
+          "Name": "__m3_precision__1106",
+          "Location": "Device",
+          "Dimensions": [
+            2,
+            2,
+            36,
+            60
+          ],
+          "Datatype": "Float",
+          "Format": "(Linear) Row major linear format"
+        }
+      }
+    ],
+    "__m3_precision__1109": [
+      {
+        "layer": 247,
+        "side": "Outputs",
+        "binding": {
+          "Name": "__m3_precision__1109",
+          "Location": "Device",
+          "Dimensions": [
+            2,
+            2,
+            72,
+            120
+          ],
+          "Datatype": "Float",
+          "Format": "(Linear) Row major linear format"
+        }
+      },
+      {
+        "layer": 248,
+        "side": "Inputs",
+        "binding": {
+          "Name": "__m3_precision__1109",
+          "Dimensions": [
+            2,
+            2,
+            72,
+            120
+          ],
+          "Strides": [
+            17280,
+            8640,
+            120,
+            1
+          ],
+          "StrideOrder": [
+            3,
+            2,
+            1,
+            0
+          ],
+          "Datatype": "Float",
+          "Format": "(Linear) Row major linear format"
+        }
+      }
+    ],
+    "__m3_precision__1111": [],
+    "/flownet/Cast_28_output_0": [],
+    "/flownet/Concat_37_output_0": [],
+    "/flownet/GridSample_output_0": [],
+    "__m3_precision__1766": [],
+    "__m3_precision__2029": [],
+    "__m3_precision__2030": [],
+    "__m3_precision__2059": []
+  },
+  "gate_mask_flips": 17,
+  "historical_plan_sha256": "6b43808a263073a386134262501c9a931a41c0230047063a1467c0c82409d3ed",
+  "status": "stopped",
+  "identity_accepted": false,
+  "error": "charge non graphique concurrente"
+}

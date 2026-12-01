@@ -1,0 +1,60 @@
+diff -ruN complexity-base/src/prepare/builder.cpp complexity-updated/src/prepare/builder.cpp
+--- complexity-base/src/prepare/builder.cpp	2026-11-29 23:04:58.771546557 +0100
++++ complexity-updated/src/prepare/builder.cpp	2026-11-29 23:05:22.817246006 +0100
+@@ -429,6 +429,18 @@
+       "la vidéo"};
+ }
+ 
++std::expected<std::vector<std::string>, Refusal> builder_environment(const TrtexecConfig& config) {
++  if (!config.raw_vendor) return std::vector<std::string>{};
++  const std::string runtime_dir = utf8_path(config.raw_runtime_dir);
++  std::error_code error;
++  // Le chargeur Linux interprète ces séparateurs et jetons ; refuser plutôt que chercher ailleurs.
++  if (!config.raw_runtime_dir.is_absolute() || runtime_dir.find_first_of(":;$") != std::string::npos ||
++      !fs::is_directory(config.raw_runtime_dir, error))
++    return std::unexpected(
++        Refusal{RefusalCode::FieldOutOfRange, "dossier du runtime TensorRT brut invalide"});
++  return std::vector<std::string>{"LD_LIBRARY_PATH=" + runtime_dir};
++}
++
+ // C37-01 : un moteur construit sur une autre carte que celle du rendu serait refusé au chargement, et son
+ // cache de temps prendrait les tactiques de l'autre carte. trtexec nomme la sienne ; elle doit être la bonne.
+ std::optional<Refusal> wrong_device(const std::optional<std::string>& selected, const std::string& wanted) {
+@@ -666,17 +678,8 @@
+   // chronomètrent sur le même GPU, jamais en concurrence.
+   auto device = lock_device(timing_cache_for(config_, ""), progress);
+   if (!device) return std::unexpected(std::move(device.error()));
+-  std::vector<std::string> extra_env;
+-  if (config_.raw_vendor) {
+-    const std::string runtime_dir = utf8_path(config_.raw_runtime_dir);
+-    std::error_code error;
+-    // Le chargeur Linux interprète ces séparateurs et jetons ; refuser plutôt que chercher ailleurs.
+-    if (!config_.raw_runtime_dir.is_absolute() || runtime_dir.find_first_of(":;$") != std::string::npos ||
+-        !fs::is_directory(config_.raw_runtime_dir, error))
+-      return std::unexpected(
+-          Refusal{RefusalCode::FieldOutOfRange, "dossier du runtime TensorRT brut invalide"});
+-    extra_env.push_back("LD_LIBRARY_PATH=" + runtime_dir);
+-  }
++  const auto extra_env = builder_environment(config_);
++  if (!extra_env) return std::unexpected(extra_env.error());
+   const fs::path staged_cache = output.parent_path() / "timing.cache";
+   const fs::path staged_layers = output.parent_path() / "layers.json";
+   const fs::path prewarm_layers = output.parent_path() / "prewarm.layers.json";
+@@ -698,7 +701,7 @@
+                                  .layer_info = staged_layers},
+                                 plan.command.kept, config_.cuda_device),
+       .timeout = config_.timeout,
+-      .extra_env = extra_env,
++      .extra_env = *extra_env,
+       .max_file_bytes = config_.classic_prewarm ? (std::uint64_t{64} << 20U) : 0,
+   };
+   const ProcessSpec prewarm_spec{
+@@ -707,7 +710,7 @@
+           {.onnx = model.onnx_path, .engine = {}, .timing_cache = staged_cache, .layer_info = prewarm_layers},
+           plan.command.kept, config_.cuda_device),
+       .timeout = config_.timeout,
+-      .extra_env = extra_env,
++      .extra_env = *extra_env,
+       .max_file_bytes = config_.classic_prewarm ? (std::uint64_t{64} << 20U) : 0,
+   };
+   const bool prewarm = config_.prewarm_cache;

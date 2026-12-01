@@ -1,0 +1,42 @@
+{
+  "shape_metadata_inferred": true,
+  "no_mma": true,
+  "split_encoder_resize": true,
+  "scope": "ONNX FP16 exact \u2192 torch MLIR \u2192 IREE Vulkan Ada. Sans ex\u00e9cution GPU.",
+  "compiler_sha256": "577e9a85d77ebfc19c2e41fb713e443aba497a60e9edfa1c7790d8be26f4f891",
+  "pieces": {
+    "tfix-s1-half-1080/encode": {
+      "onnx_sha256": "81c54a34244c80a045e15bd2c6facfa4d65393187fca27886f057510fd3bbae8",
+      "imported_onnx_sha256": "f8309c698a340dd7ec410e391dbe01ce14402783dcbb133c8be8887756e1140a",
+      "convolutions": 4,
+      "import_exit": 0,
+      "import_log": "iree-inferred-no-mma-split-encoder-resize/tfix-s1-half-1080-encode.import.log",
+      "compile_exit": 0,
+      "compile_stage": "compile",
+      "compile_log": "iree-inferred-no-mma-split-encoder-resize/tfix-s1-half-1080-encode.compile.log",
+      "vmfb_sha256": "a865f3cf8d42becdc9dfc809c9b0b0480628ab3e4bd2de195ba7dd83e2376de5"
+    },
+    "tfix-s2-half-1080/encode": {
+      "onnx_sha256": "81b9da91d219dc1727e68fc1cf4133bbadfd53ba5c5ec51b1ff676d0373503ed",
+      "imported_onnx_sha256": "ada9efd9898e661b616fdccfb34b5c896752307dd7599040acf860bb6235d031",
+      "convolutions": 4,
+      "import_exit": 0,
+      "import_log": "iree-inferred-no-mma-split-encoder-resize/tfix-s2-half-1080-encode.import.log",
+      "compile_exit": 0,
+      "compile_stage": "compile",
+      "compile_log": "iree-inferred-no-mma-split-encoder-resize/tfix-s2-half-1080-encode.compile.log",
+      "vmfb_sha256": "a3f41f720502fd2b9e31a43dc03412b71a9e60d2bc0c000892ac4fa6c6ea7bc7"
+    },
+    "tfix-s3-half-1080/encode": {
+      "onnx_sha256": "fdb7d3666564f8a83f8a051436751d40bc34090f439eeb20fae2dc3f1f6c5a19",
+      "imported_onnx_sha256": "542d6133d9bf17007ab7a4b87663fde270c260d1ada35bc66e4122b087404b49",
+      "convolutions": 4,
+      "import_exit": 0,
+      "import_log": "iree-inferred-no-mma-split-encoder-resize/tfix-s3-half-1080-encode.import.log",
+      "compile_exit": 0,
+      "compile_stage": "compile",
+      "compile_log": "iree-inferred-no-mma-split-encoder-resize/tfix-s3-half-1080-encode.compile.log",
+      "vmfb_sha256": "06cae6a283c1c2f9e90622e60ab3def1c2438d4b30c4a3bb43984f9e59aa85e4"
+    }
+  }
+}

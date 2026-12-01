@@ -1,0 +1,101 @@
+ptxas info    : 0 bytes gmem
+ptxas info    : Compiling entry function '_ZN6kirari3gpu4cuda11rife_native11conv_kernelILi64ELi64ELi3ELi1ELi2ELNS2_2InE0ELNS2_3OutE0ELNS2_3AccE0ELb1ELb0EEEvNSt11conditionalIXT8_ENS2_11BatchParamsENS2_6ParamsEE4typeE' for 'sm_89'
+ptxas info    : Function properties for _ZN6kirari3gpu4cuda11rife_native11conv_kernelILi64ELi64ELi3ELi1ELi2ELNS2_2InE0ELNS2_3OutE0ELNS2_3AccE0ELb1ELb0EEEvNSt11conditionalIXT8_ENS2_11BatchParamsENS2_6ParamsEE4typeE
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 250 registers, used 1 barriers, 480 bytes cmem[0]
+ptxas info    : Compile time = 106.583 ms
+ptxas info    : Compiling entry function '_ZN6kirari3gpu4cuda11rife_native11conv_kernelILi64ELi64ELi3ELi1ELi2ELNS2_2InE0ELNS2_3OutE0ELNS2_3AccE0ELb0ELb0EEEvNSt11conditionalIXT8_ENS2_11BatchParamsENS2_6ParamsEE4typeE' for 'sm_89'
+ptxas info    : Function properties for _ZN6kirari3gpu4cuda11rife_native11conv_kernelILi64ELi64ELi3ELi1ELi2ELNS2_2InE0ELNS2_3OutE0ELNS2_3AccE0ELb0ELb0EEEvNSt11conditionalIXT8_ENS2_11BatchParamsENS2_6ParamsEE4typeE
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 192 registers, used 1 barriers, 480 bytes cmem[0]
+ptxas info    : Compile time = 98.292 ms
+ptxas info    : Compiling entry function '_ZN6kirari3gpu4cuda11rife_native11conv_kernelILi32ELi64ELi3ELi1ELi2ELNS2_2InE0ELNS2_3OutE0ELNS2_3AccE0ELb0ELb0EEEvNSt11conditionalIXT8_ENS2_11BatchParamsENS2_6ParamsEE4typeE' for 'sm_89'
+ptxas info    : Function properties for _ZN6kirari3gpu4cuda11rife_native11conv_kernelILi32ELi64ELi3ELi1ELi2ELNS2_2InE0ELNS2_3OutE0ELNS2_3AccE0ELb0ELb0EEEvNSt11conditionalIXT8_ENS2_11BatchParamsENS2_6ParamsEE4typeE
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 156 registers, used 1 barriers, 480 bytes cmem[0]
+ptxas info    : Compile time = 90.075 ms
+ptxas info    : Compiling entry function '_ZN6kirari3gpu4cuda11rife_native11conv_kernelILi64ELi64ELi3ELi1ELi1ELNS2_2InE0ELNS2_3OutE0ELNS2_3AccE0ELb0ELb0EEEvNSt11conditionalIXT8_ENS2_11BatchParamsENS2_6ParamsEE4typeE' for 'sm_89'
+ptxas info    : Function properties for _ZN6kirari3gpu4cuda11rife_native11conv_kernelILi64ELi64ELi3ELi1ELi1ELNS2_2InE0ELNS2_3OutE0ELNS2_3AccE0ELb0ELb0EEEvNSt11conditionalIXT8_ENS2_11BatchParamsENS2_6ParamsEE4typeE
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 151 registers, used 1 barriers, 480 bytes cmem[0]
+ptxas info    : Compile time = 63.867 ms
+ptxas info    : Compiling entry function '_ZN6kirari3gpu4cuda11rife_native11conv_kernelILi32ELi64ELi3ELi1ELi1ELNS2_2InE0ELNS2_3OutE0ELNS2_3AccE0ELb0ELb0EEEvNSt11conditionalIXT8_ENS2_11BatchParamsENS2_6ParamsEE4typeE' for 'sm_89'
+ptxas info    : Function properties for _ZN6kirari3gpu4cuda11rife_native11conv_kernelILi32ELi64ELi3ELi1ELi1ELNS2_2InE0ELNS2_3OutE0ELNS2_3AccE0ELb0ELb0EEEvNSt11conditionalIXT8_ENS2_11BatchParamsENS2_6ParamsEE4typeE
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 114 registers, used 1 barriers, 480 bytes cmem[0]
+ptxas info    : Compile time = 57.865 ms
+ptxas info    : Compiling entry function '_Z17fused_preact_convILi64ELi2ELb1ELi3EEvN6kirari3gpu4cuda11rife_native6ParamsE' for 'sm_89'
+ptxas info    : Function properties for _Z17fused_preact_convILi64ELi2ELb1ELi3EEvN6kirari3gpu4cuda11rife_native6ParamsE
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 226 registers, used 1 barriers, 480 bytes cmem[0]
+ptxas info    : Compile time = 60.175 ms
+ptxas info    : Compiling entry function '_Z17fused_preact_convILi64ELi2ELb1ELi2EEvN6kirari3gpu4cuda11rife_native6ParamsE' for 'sm_89'
+ptxas info    : Function properties for _Z17fused_preact_convILi64ELi2ELb1ELi2EEvN6kirari3gpu4cuda11rife_native6ParamsE
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 234 registers, used 1 barriers, 480 bytes cmem[0]
+ptxas info    : Compile time = 67.825 ms
+ptxas info    : Compiling entry function '_Z17fused_preact_convILi64ELi2ELb1ELi1EEvN6kirari3gpu4cuda11rife_native6ParamsE' for 'sm_89'
+ptxas info    : Function properties for _Z17fused_preact_convILi64ELi2ELb1ELi1EEvN6kirari3gpu4cuda11rife_native6ParamsE
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 240 registers, used 1 barriers, 480 bytes cmem[0]
+ptxas info    : Compile time = 72.401 ms
+ptxas info    : Compiling entry function '_Z17fused_preact_convILi64ELi2ELb0ELi3EEvN6kirari3gpu4cuda11rife_native6ParamsE' for 'sm_89'
+ptxas info    : Function properties for _Z17fused_preact_convILi64ELi2ELb0ELi3EEvN6kirari3gpu4cuda11rife_native6ParamsE
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 168 registers, used 1 barriers, 480 bytes cmem[0]
+ptxas info    : Compile time = 54.207 ms
+ptxas info    : Compiling entry function '_Z17fused_preact_convILi64ELi2ELb0ELi2EEvN6kirari3gpu4cuda11rife_native6ParamsE' for 'sm_89'
+ptxas info    : Function properties for _Z17fused_preact_convILi64ELi2ELb0ELi2EEvN6kirari3gpu4cuda11rife_native6ParamsE
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 176 registers, used 1 barriers, 480 bytes cmem[0]
+ptxas info    : Compile time = 59.201 ms
+ptxas info    : Compiling entry function '_Z17fused_preact_convILi64ELi2ELb0ELi1EEvN6kirari3gpu4cuda11rife_native6ParamsE' for 'sm_89'
+ptxas info    : Function properties for _Z17fused_preact_convILi64ELi2ELb0ELi1EEvN6kirari3gpu4cuda11rife_native6ParamsE
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 188 registers, used 1 barriers, 480 bytes cmem[0]
+ptxas info    : Compile time = 65.576 ms
+ptxas info    : Compiling entry function '_Z17fused_preact_convILi32ELi2ELb0ELi3EEvN6kirari3gpu4cuda11rife_native6ParamsE' for 'sm_89'
+ptxas info    : Function properties for _Z17fused_preact_convILi32ELi2ELb0ELi3EEvN6kirari3gpu4cuda11rife_native6ParamsE
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 132 registers, used 1 barriers, 480 bytes cmem[0]
+ptxas info    : Compile time = 44.052 ms
+ptxas info    : Compiling entry function '_Z17fused_preact_convILi32ELi2ELb0ELi2EEvN6kirari3gpu4cuda11rife_native6ParamsE' for 'sm_89'
+ptxas info    : Function properties for _Z17fused_preact_convILi32ELi2ELb0ELi2EEvN6kirari3gpu4cuda11rife_native6ParamsE
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 140 registers, used 1 barriers, 480 bytes cmem[0]
+ptxas info    : Compile time = 48.884 ms
+ptxas info    : Compiling entry function '_Z17fused_preact_convILi32ELi2ELb0ELi1EEvN6kirari3gpu4cuda11rife_native6ParamsE' for 'sm_89'
+ptxas info    : Function properties for _Z17fused_preact_convILi32ELi2ELb0ELi1EEvN6kirari3gpu4cuda11rife_native6ParamsE
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 150 registers, used 1 barriers, 480 bytes cmem[0]
+ptxas info    : Compile time = 56.153 ms
+ptxas info    : Compiling entry function '_Z17fused_preact_convILi64ELi1ELb0ELi3EEvN6kirari3gpu4cuda11rife_native6ParamsE' for 'sm_89'
+ptxas info    : Function properties for _Z17fused_preact_convILi64ELi1ELb0ELi3EEvN6kirari3gpu4cuda11rife_native6ParamsE
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 135 registers, used 1 barriers, 480 bytes cmem[0]
+ptxas info    : Compile time = 31.564 ms
+ptxas info    : Compiling entry function '_Z17fused_preact_convILi64ELi1ELb0ELi2EEvN6kirari3gpu4cuda11rife_native6ParamsE' for 'sm_89'
+ptxas info    : Function properties for _Z17fused_preact_convILi64ELi1ELb0ELi2EEvN6kirari3gpu4cuda11rife_native6ParamsE
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 142 registers, used 1 barriers, 480 bytes cmem[0]
+ptxas info    : Compile time = 35.394 ms
+ptxas info    : Compiling entry function '_Z17fused_preact_convILi64ELi1ELb0ELi1EEvN6kirari3gpu4cuda11rife_native6ParamsE' for 'sm_89'
+ptxas info    : Function properties for _Z17fused_preact_convILi64ELi1ELb0ELi1EEvN6kirari3gpu4cuda11rife_native6ParamsE
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 153 registers, used 1 barriers, 480 bytes cmem[0]
+ptxas info    : Compile time = 54.264 ms
+ptxas info    : Compiling entry function '_Z17fused_preact_convILi32ELi1ELb0ELi3EEvN6kirari3gpu4cuda11rife_native6ParamsE' for 'sm_89'
+ptxas info    : Function properties for _Z17fused_preact_convILi32ELi1ELb0ELi3EEvN6kirari3gpu4cuda11rife_native6ParamsE
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 88 registers, used 1 barriers, 480 bytes cmem[0]
+ptxas info    : Compile time = 26.280 ms
+ptxas info    : Compiling entry function '_Z17fused_preact_convILi32ELi1ELb0ELi2EEvN6kirari3gpu4cuda11rife_native6ParamsE' for 'sm_89'
+ptxas info    : Function properties for _Z17fused_preact_convILi32ELi1ELb0ELi2EEvN6kirari3gpu4cuda11rife_native6ParamsE
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 96 registers, used 1 barriers, 480 bytes cmem[0]
+ptxas info    : Compile time = 31.012 ms
+ptxas info    : Compiling entry function '_Z17fused_preact_convILi32ELi1ELb0ELi1EEvN6kirari3gpu4cuda11rife_native6ParamsE' for 'sm_89'
+ptxas info    : Function properties for _Z17fused_preact_convILi32ELi1ELb0ELi1EEvN6kirari3gpu4cuda11rife_native6ParamsE
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 110 registers, used 1 barriers, 480 bytes cmem[0]
+ptxas info    : Compile time = 36.789 ms

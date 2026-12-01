@@ -1,0 +1,190 @@
+[2026-11-29 16:57:20.429] [app] [info] journal : kirari.log · kirari 0.13.0
+[2026-11-29 16:57:20.433] [app] [info] priorité haute : accordée
+[2026-11-29 16:57:20.442] [app] [info] interface : police CJK /usr/share/fonts/wenquanyi/wqy-zenhei/wqy-zenhei.ttc (sans-serif:lang=ja)
+[2026-11-29 16:57:20.925] [app] [info] présentation : niveau wayland (present_id2 false, present_wait2 false, present timing false, date absolue false, horodatages calibrés false, wp_presentation true)
+[2026-11-29 16:57:20.926] [app] [info] surface Vulkan : 30 configurations, HDR10 (ST2084) offert [format 58 espace 0] [format 58 espace 1000104013] [format 58 espace 1000104006] [format 58 espace 1000104008] [format 58 espace 1000104010] [format 64 espace 0] [format 64 espace 1000104013] [format 64 espace 1000104006] [format 64 espace 1000104008] [format 64 espace 1000104010] [format 50 espace 0] [format 50 espace 1000104013] [format 50 espace 1000104006] [format 44 espace 0] [format 44 espace 1000104013] [format 44 espace 1000104006] [format 43 espace 0] [format 43 espace 1000104013] [format 43 espace 1000104006] [format 37 espace 0] [format 37 espace 1000104013] [format 37 espace 1000104006] [format 97 espace 0] [format 97 espace 1000104013] [format 97 espace 1000104002] [format 97 espace 1000104003] [format 97 espace 1000104005] [format 97 espace 1000104006] [format 97 espace 1000104007] [format 97 espace 1000104011]
+[2026-11-29 16:57:20.926] [app] [info] cache des shaders : 16 objets relus (113 Ko)
+[2026-11-29 16:57:20.926] [app] [info] moteurs sur leur propre file (famille 2, file 1), à côté de l'affichage
+[2026-11-29 16:57:20.931] [app] [info] interface : police embarquée Inter
+[2026-11-29 16:57:20.931] [app] [info] interface : police de repli /usr/share/fonts/noto/NotoSans-Regular.ttf chargée
+[2026-11-29 16:57:20.931] [app] [info] interface : police de repli /usr/share/fonts/wenquanyi/wqy-zenhei/wqy-zenhei.ttc chargée
+[2026-11-29 16:57:20.931] [app] [info] …/engines.lock missing: only bundled engines are offered
+[2026-11-29 16:57:20.960] [backend] [info] TensorRT : plans en cache uniquement, constructeur désactivé
+[2026-11-29 16:57:21.181] [backend] [info] TensorRT 110300 sur NVIDIA GeForce RTX 4070 Ti (sm 8.9), 4 voies de calcul
+[2026-11-29 16:57:21.182] [app] [info] écran card1-DP-1 : MAG 272U E16 · HDR10, peak 1037 nits, average 265, black 0.00064 nit · QD-OLED (known model) · VRR on
+[2026-11-29 16:57:21.182] [app] [info] GPU : NVIDIA GeForce RTX 4070 Ti · 12 GB · Resizable BAR active, 12 GB · Tensor cores
+[2026-11-29 16:57:21.182] [app] [info] écran sur la carte du rendu (NVIDIA GeForce RTX 4070 Ti)
+[2026-11-29 16:57:21.182] [backend] [info] TensorRT : plans en cache uniquement, constructeur désactivé
+[2026-11-29 16:57:21.182] [backend] [info] TensorRT 110300 sur NVIDIA GeForce RTX 4070 Ti (sm 8.9), 4 voies de calcul
+[2026-11-29 16:57:21.198] [app] [info] backend tensorrt (NVIDIA GeForce RTX 4070 Ti) depuis bin/kirari_backend_tensorrt.so
+[2026-11-29 16:57:21.229] [backend] [info] TensorRT : plans en cache uniquement, constructeur désactivé
+[2026-11-29 16:57:21.229] [backend] [warning] TensorRT : WARNING The logger passed into createInferRuntime differs from one already registered for an existing builder, runtime, or refitter. So the current new logger is ignored, and TensorRT will use the existing one which is returned by nvinfer1::getLogger() instead.
+[2026-11-29 16:57:21.229] [backend] [info] TensorRT 110300 sur NVIDIA GeForce RTX 4070 Ti (sm 8.9), 4 voies de calcul
+[2026-11-29 16:57:21.237] [app] [info] moteur SPAN FP16 native prêt en 0.0 s (construction prévue 115 s)
+[2026-11-29 16:57:21.237] [app] [info] moteur SPAN FP16 native 2x_AnimeJaNai_HD_V3.1_Balanced_SPANF3_b8f64_unshuffle_fp16-fp16c-b308e93c3dda3c4f.span8
+[2026-11-29 16:57:22.269] [backend] [info] SPAN FP16 natif chargé : 1920×1080, sommes f16
+[2026-11-29 16:57:22.269] [backend] [info] SPAN FP16 : Winograd vertical retenu, 7.64 ms contre 10.43 ms, parité 54.8 dB
+[2026-11-29 16:57:22.269] [backend] [info] SPAN FP16 natif (NVIDIA GeForce RTX 4070 Ti) : sortie de la carte à 66.6 dB du calcul du processeur, au chargement
+[2026-11-29 16:57:22.302] [backend] [info] [prepare] temporalfix_s1_v1.1_op18_fp16-fusion1-encoder-half-540x960-90deed0d4b672c91-encode 960x540 : moteur en cache aji-v3-932594db5e810fc3f2d4b25086ae24980a5e626e8585c02fa38ee4ee208b4930.engine
+[2026-11-29 16:57:22.302] [app] [info] moteur Temporal stabilization prêt en 0.0 s (construction prévue 19 s)
+[2026-11-29 16:57:22.302] [app] [info] moteur Temporal stabilization temporalfix_s1_v1.1_op18_fp16-fusion1-encoder-half-540x960-90deed0d4b672c91.tfixfused
+kirari-bench {"event":"build"}
+[2026-11-29 16:57:22.344] [backend] [info] [prepare] temporalfix_s1_v1.1_op18_fp16-fusion1-window-half-540x960-90deed0d4b672c91-bloc0 120x68 : moteur en cache aji-v3-622795382c8fcc811d2b63b7a0edc67ec4c97dd718393716f81eb5b983df3af3.engine
+[2026-11-29 16:57:22.345] [backend] [info] [prepare] temporalfix_s1_v1.1_op18_fp16-fusion1-window-half-540x960-90deed0d4b672c91-bloc1 240x135 : moteur en cache aji-v3-084095aa76f6064a5a4b7887ffb6873ed48cc6dea6cc8ae103c1925d8522e45c.engine
+[2026-11-29 16:57:22.346] [backend] [info] [prepare] temporalfix_s1_v1.1_op18_fp16-fusion1-window-half-540x960-90deed0d4b672c91-bloc2 480x270 : moteur en cache aji-v3-effed34c0b584767e19536f7e63a0387296b67135f98f3dce7bc649815191aea.engine
+[2026-11-29 16:57:22.346] [backend] [info] [prepare] temporalfix_s1_v1.1_op18_fp16-fusion1-window-half-540x960-90deed0d4b672c91-conf 480x270 : moteur en cache aji-v3-fca226eef13900eb79d197281067dc6e907ce371027ddbbcd37c96cc733ccd54.engine
+[2026-11-29 16:57:22.346] [app] [info] moteur Temporal stabilization prêt en 0.0 s (construction prévue 77 s)
+[2026-11-29 16:57:22.346] [app] [info] moteur Temporal stabilization temporalfix_s1_v1.1_op18_fp16-fusion1-window-half-540x960-90deed0d4b672c91.tfixfused
+[2026-11-29 16:57:22.366] [backend] [info] TemporalFix fusionné chargé : réseau 960×540, demi-taille
+[2026-11-29 16:57:22.378] [app] [info] stabilisation temporelle light fusionnée : temporalfix_s1_v1.1_op18_fp16.onnx en 1920x1080, réseau à demi-taille
+[2026-11-29 16:57:22.873] [backend] [info] [prepare] gmfss_fortuna_union_s05_pair-1920x1152-t2-7b8e76826304da62 : « --inputIOFormats=fp16:chw » retiré de la ligne de commande (TensorRT 11)
+[2026-11-29 16:57:22.873] [backend] [info] [prepare] gmfss_fortuna_union_s05_pair-1920x1152-t2-7b8e76826304da62 : « --outputIOFormats=fp16:chw » retiré de la ligne de commande (TensorRT 11)
+[2026-11-29 16:57:22.873] [backend] [info] [prepare] gmfss_fortuna_union_s05_pair-1920x1152-t2-7b8e76826304da62 : « --tacticSources=-CUDNN,-CUBLAS,-CUBLAS_LT » retiré de la ligne de commande (TensorRT 11)
+kirari-bench {"event":"build"}
+[2026-11-29 16:57:22.956] [backend] [info] [prepare] gmfss_fortuna_union_s05_pair-1920x1152-t2-7b8e76826304da62 1920x1152 : moteur en cache aji-v3-6910bf1398905ddb6404817d13bf94044d8e78d0e075d5ed44fb4f5c85c6ca08.engine
+[2026-11-29 16:57:23.041] [backend] [info] [prepare] gmfss_fortuna_union_s05_pair-1920x1152-t2-7b8e76826304da62-natif1-576x960-3a97c5c7739732c7-flow : « --inputIOFormats=fp16:chw » retiré de la ligne de commande (TensorRT 11)
+[2026-11-29 16:57:23.041] [backend] [info] [prepare] gmfss_fortuna_union_s05_pair-1920x1152-t2-7b8e76826304da62-natif1-576x960-3a97c5c7739732c7-flow : « --outputIOFormats=fp16:chw » retiré de la ligne de commande (TensorRT 11)
+[2026-11-29 16:57:23.041] [backend] [info] [prepare] gmfss_fortuna_union_s05_pair-1920x1152-t2-7b8e76826304da62-natif1-576x960-3a97c5c7739732c7-flow : « --tacticSources=-CUDNN,-CUBLAS,-CUBLAS_LT » retiré de la ligne de commande (TensorRT 11)
+[2026-11-29 16:57:23.115] [backend] [info] [prepare] gmfss_fortuna_union_s05_pair-1920x1152-t2-7b8e76826304da62-natif1-576x960-3a97c5c7739732c7-flow 1920x1152 : moteur en cache aji-v3-1206ef13cc5cc919969421f474a893b0a32d9b8ebd43a54b71bc79391ccdfe89.engine
+[2026-11-29 16:57:23.115] [app] [info] moteur GMFSS (pair) prêt en 0.3 s (construction prévue 342 s)
+[2026-11-29 16:57:23.115] [app] [info] moteur GMFSS (pair) gmfss_fortuna_union_s05_pair-1920x1152-t2-7b8e76826304da62-natif1-576x960-3a97c5c7739732c7.gmfsspair
+[2026-11-29 16:57:38.212] [backend] [info] GMFSS natif, paire : 11 convolutions réglées au banc pour les sommes f16, mixtes et f32 en 2.19 s (312 formes mesurées, 0 écartées ; 0 sans choix ; 2 convolutions reprises d'une jumelle)
+[2026-11-29 16:57:38.212] [backend] [info] GMFSS natif, paire, réglage : convolution 1 (3×3 64→64 sur 960×576), sommes f16 : en flux au mieux 324 µs (36 bandes par bloc, tuile 64), en tuile au mieux 298 µs : tuile gardée
+[2026-11-29 16:57:38.212] [backend] [info] GMFSS natif, paire, réglage : convolution 1 (3×3 64→64 sur 960×576), sommes mixtes : en flux au mieux 389 µs (72 bandes par bloc, tuile 32), en tuile au mieux 447 µs : flux retenu
+[2026-11-29 16:57:38.212] [backend] [info] GMFSS natif, paire, réglage : convolution 1 (3×3 64→64 sur 960×576), sommes f16 : en flux au mieux 366 µs (36 bandes par bloc, tuile 64), en tuile au mieux 314 µs : tuile gardée
+[2026-11-29 16:57:38.212] [backend] [info] GMFSS natif, paire, réglage : convolution 1 (3×3 64→64 sur 960×576), sommes mixtes : en flux au mieux 461 µs (72 bandes par bloc, tuile 32), en tuile au mieux 449 µs : tuile gardée
+[2026-11-29 16:57:38.212] [backend] [info] GMFSS natif, paire, FeatureNet seul : f16 4.727 ms (70.5 dB) ; f16 et tête f32 6.439 ms (71.9 dB) ; mixtes 6.579 ms (77.3 dB) ; f32 7.025 ms (base)
+[2026-11-29 16:57:38.212] [backend] [info] GMFSS natif, paire, MetricNet seul : f16 1.602 ms (66.2 dB) ; f16 et tête f32 1.843 ms (66.4 dB) ; mixtes 2.268 ms (69.6 dB) ; f32 2.244 ms (base)
+[2026-11-29 16:57:38.212] [backend] [info] GMFSS natif, paire, tout le réseau contre TensorRT : f32 67.7 dB, f16 64.8 dB, mixtes 66.0 dB
+[2026-11-29 16:57:38.212] [backend] [info] GMFSS natif retenu pour la paire (1920×1152, FeatureNet f16, MetricNet f16 ; contre TensorRT 64.8 dB (prévus 64.8), seuil 45 dB ; contre le natif f32 : mélange 66.2 dB, TensorRT 67.7 dB ; une passe : TensorRT 24.64 ms, mélange 20.78 ms ; zone 135 Mio ; réglage 2.2 s, essai 11.3 s)
+[2026-11-29 16:57:38.212] [backend] [info] GMFlow natif écarté : 39.3 dB sur motion1_1 (seuil 45), flot TensorRT
+[2026-11-29 16:57:38.430] [backend] [info] [prepare] gmfss_fortuna_union_fusion-1920x1152-t2-8b50ad681f7c32ec : « --inputIOFormats=fp16:chw » retiré de la ligne de commande (TensorRT 11)
+[2026-11-29 16:57:38.430] [backend] [info] [prepare] gmfss_fortuna_union_fusion-1920x1152-t2-8b50ad681f7c32ec : « --outputIOFormats=fp16:chw » retiré de la ligne de commande (TensorRT 11)
+[2026-11-29 16:57:38.430] [backend] [info] [prepare] gmfss_fortuna_union_fusion-1920x1152-t2-8b50ad681f7c32ec : « --tacticSources=-CUDNN,-CUBLAS,-CUBLAS_LT » retiré de la ligne de commande (TensorRT 11)
+kirari-bench {"event":"build"}
+[2026-11-29 16:57:38.539] [backend] [info] [prepare] gmfss_fortuna_union_fusion-1920x1152-t2-8b50ad681f7c32ec 960x576 : moteur en cache aji-v3-ecc934ab9fe847ecc2d89740bcbc1cb238a4e856d2772485258406d199a06c0a.engine
+[2026-11-29 16:57:38.616] [backend] [info] [prepare] gmfss_fortuna_union_fusion-1920x1152-t2-8b50ad681f7c32ec-natif1-576x960-76b14e6b8fc49cc1-ifnet : « --inputIOFormats=fp16:chw » retiré de la ligne de commande (TensorRT 11)
+[2026-11-29 16:57:38.616] [backend] [info] [prepare] gmfss_fortuna_union_fusion-1920x1152-t2-8b50ad681f7c32ec-natif1-576x960-76b14e6b8fc49cc1-ifnet : « --outputIOFormats=fp16:chw » retiré de la ligne de commande (TensorRT 11)
+[2026-11-29 16:57:38.616] [backend] [info] [prepare] gmfss_fortuna_union_fusion-1920x1152-t2-8b50ad681f7c32ec-natif1-576x960-76b14e6b8fc49cc1-ifnet : « --tacticSources=-CUDNN,-CUBLAS,-CUBLAS_LT » retiré de la ligne de commande (TensorRT 11)
+[2026-11-29 16:57:38.705] [backend] [info] [prepare] gmfss_fortuna_union_fusion-1920x1152-t2-8b50ad681f7c32ec-natif1-576x960-76b14e6b8fc49cc1-ifnet 960x576 : moteur en cache aji-v3-bea66ef426e24207fd455f76e64fa71106a5208b505e3b366d6a793c2da6c967.engine
+[2026-11-29 16:57:38.705] [app] [info] moteur GMFSS (fusion) prêt en 0.5 s (construction prévue 220 s)
+[2026-11-29 16:57:38.705] [app] [info] moteur GMFSS (fusion) gmfss_fortuna_union_fusion-1920x1152-t2-8b50ad681f7c32ec-natif1-576x960-76b14e6b8fc49cc1.gmfssfused
+[2026-11-29 16:57:54.586] [backend] [info] [tensorrt] GMFSS natif, essai du PixelShuffle : graphes CUDA, 32 rejeux, 2 captures, 0 refusées, 0 rejeux refusés, 0 lancements directs faute de place
+[2026-11-29 16:57:54.815] [backend] [info] [tensorrt] GMFSS natif, essai du PixelShuffle : graphes CUDA, 32 rejeux, 2 captures, 0 refusées, 0 rejeux refusés, 0 lancements directs faute de place
+[2026-11-29 16:57:54.820] [backend] [info] GMFSS natif, fusion : 45 convolutions réglées au banc pour les sommes f16, mixtes et f32 en 8.11 s (1036 formes mesurées, 0 écartées ; 0 sans choix ; 23 convolutions reprises d'une jumelle)
+[2026-11-29 16:57:54.820] [backend] [info] GMFSS natif, fusion, réglage : convolution 1 (3×3 64→64 sur 960×576), sommes f16 : en flux au mieux 326 µs (36 bandes par bloc, tuile 64), en tuile au mieux 297 µs : tuile gardée
+[2026-11-29 16:57:54.820] [backend] [info] GMFSS natif, fusion, réglage : convolution 1 (3×3 64→64 sur 960×576), sommes mixtes : en flux au mieux 386 µs (72 bandes par bloc, tuile 32), en tuile au mieux 445 µs : flux retenu
+[2026-11-29 16:57:54.820] [backend] [info] GMFSS natif, fusion, réglage : convolution 3 (3×3 64→64 sur 960×576), sommes f16 : en flux au mieux 354 µs (36 bandes par bloc, tuile 64), en tuile au mieux 307 µs : tuile gardée
+[2026-11-29 16:57:54.820] [backend] [info] GMFSS natif, fusion, réglage : convolution 3 (3×3 64→64 sur 960×576), sommes mixtes : en flux au mieux 428 µs (72 bandes par bloc, tuile 32), en tuile au mieux 459 µs : flux retenu
+[2026-11-29 16:57:54.820] [backend] [info] GMFSS natif, fusion, réglage : convolution 4 (3×3 64→64 sur 960×576), sommes f16 : en flux au mieux 359 µs (36 bandes par bloc, tuile 64), en tuile au mieux 314 µs : tuile gardée
+[2026-11-29 16:57:54.820] [backend] [info] GMFSS natif, fusion, réglage : convolution 4 (3×3 64→64 sur 960×576), sommes mixtes : en flux au mieux 459 µs (72 bandes par bloc, tuile 32), en tuile au mieux 452 µs : tuile gardée
+[2026-11-29 16:57:54.820] [backend] [info] GMFSS natif, fusion, réglage : convolution 28 (transposée 192→128 sur 240×144), sommes f16 : transposée groupée non essayée, forme dense Kc32/CT64/R1
+[2026-11-29 16:57:54.820] [backend] [info] GMFSS natif, fusion, réglage : convolution 33 (3×3 64→64 sur 960×576), sommes f16 : en flux au mieux 368 µs (36 bandes par bloc, tuile 64), en tuile au mieux 318 µs : tuile gardée
+[2026-11-29 16:57:54.820] [backend] [info] GMFSS natif, fusion, réglage : convolution 33 (3×3 64→64 sur 960×576), sommes mixtes : en flux au mieux 475 µs (72 bandes par bloc, tuile 32), en tuile au mieux 449 µs : tuile gardée
+[2026-11-29 16:57:54.820] [backend] [info] GMFSS natif, fusion, réglage : convolution 42 (3×3 64→64 sur 960×576), sommes f16 : en flux au mieux 345 µs (36 bandes par bloc, tuile 64), en tuile au mieux 314 µs : tuile gardée
+[2026-11-29 16:57:54.820] [backend] [info] GMFSS natif, fusion, réglage : convolution 42 (3×3 64→64 sur 960×576), sommes mixtes : en flux au mieux 423 µs (72 bandes par bloc, tuile 32), en tuile au mieux 451 µs : flux retenu
+[2026-11-29 16:57:54.820] [backend] [info] GMFSS natif, fusion, réglage : anneaux C64 avec addition, convolutions 30–33 : Kc64/CT64/R1, Kc32/CT64/R1, Kc64/CT64/R2/avance : forme compatible en sommes f16
+[2026-11-29 16:57:54.820] [backend] [info] GMFSS natif, fusion, réglage : anneaux C64 avec addition, convolutions 38–41 : Kc64/CT64/R1, Kc32/CT64/R1, Kc64/CT64/R2/avance : forme compatible en sommes f16
+[2026-11-29 16:57:54.820] [backend] [info] GMFSS natif, fusion, ligne 0 seul : f16 6.922 ms (70.0 dB) ; mixtes 8.378 ms (76.0 dB) ; f32 10.062 ms (base)
+[2026-11-29 16:57:54.820] [backend] [info] GMFSS natif, fusion, ligne 1 seul : f16 6.321 ms (75.2 dB) ; mixtes 9.292 ms (78.7 dB) ; f32 10.513 ms (base)
+[2026-11-29 16:57:54.820] [backend] [info] GMFSS natif, fusion, ligne 2 seul : f16 2.857 ms (75.1 dB) ; mixtes 3.559 ms (79.2 dB) ; f32 4.696 ms (base)
+[2026-11-29 16:57:54.820] [backend] [info] GMFSS natif, fusion, queue seul : f16 2.859 ms (64.2 dB) ; f16 et tête f32 2.701 ms (73.5 dB) ; mixtes 4.074 ms (75.8 dB) ; f32 4.004 ms (base)
+[2026-11-29 16:57:54.820] [backend] [info] GMFSS natif, fusion, tout le réseau contre TensorRT : f32 65.3 dB, f16 62.5 dB, mixtes 65.2 dB
+[2026-11-29 16:57:54.820] [backend] [info] GMFSS natif retenu pour la fusion (1920×1152, ligne 0 f16, ligne 1 f16, ligne 2 f16, queue f16 et tête f32 ; contre TensorRT 66.6 dB (prévus 63.0), seuil 45 dB ; contre le natif f32 : mélange 68.8 dB, TensorRT 65.3 dB ; une passe : TensorRT 27.92 ms, mélange 21.79 ms ; zone 337 Mio ; réglage 8.1 s, essai 5.0 s)
+[2026-11-29 16:57:54.820] [backend] [info] GMFSS natif, IFNet retenu sur 960×576 : 73.19 dB seul, 66.45 dB en fusion (seuil 45 dB) ; TensorRT 2.385 ms, CUDA 1.501 ms
+[2026-11-29 16:57:54.820] [backend] [info] GMFSS natif, anneaux C64 avec addition retenus (FP16 identique)
+[2026-11-29 16:57:54.820] [backend] [info] GMFSS natif, lecture de la tête en neuf plans retenue (FP16 identique)
+[2026-11-29 16:57:54.820] [backend] [info] GMFSS natif, anneau de la tête planaire, garde (producteur 2=f16/Kc16/CT64/R2/split=1/bandes=0, consommateur 3=f16/Kc64/CT64/R1/split=1/bandes=0) : prêt pour le contrôle de parité
+[2026-11-29 16:57:54.820] [backend] [info] GMFSS natif, anneau de la tête planaire retenu (FP16 identique)
+[2026-11-29 16:57:54.820] [backend] [info] GMFSS natif, anneau du PixelShuffle retenu (FP16 identique) : 2.692 à 2.013 ms en direct, 2.548 à 2.012 ms sous graphe
+[2026-11-29 16:57:54.820] [backend] [info] GMFSS natif, queue composée retenu (écart 76.37 dB au natif et 66.50 dB à TensorRT, pic 0.000977) : 2.204 à 0.689 ms en direct, 1.990 à 0.682 ms sous graphe
+[2026-11-29 16:57:54.831] [app] [info] GMFSS union : à chaque instant en 1920x1080
+[2026-11-29 16:57:54.831] [app] [info] HDR de l'écran selon SDL : activé=true marge=200.00 blanc SDR=1.00
+[2026-11-29 16:57:54.831] [app] [info] pic du système : aucune sortie DP-1 dans …/kwinoutputconfig.json (KDE seulement) : pic = marge de SDL × 203 nits
+[2026-11-29 16:57:54.831] [app] [info] sortie SDR (réglage auto, HDR du système absent, coupé ou sous 350 nits) : image SDR gradée
+[2026-11-29 16:57:54.831] [app] [info] sortie demandée : SDR
+[2026-11-29 16:57:54.831] [app] [info] [MTBB] Shingeki no Kyojin - 01v2 (BD 1080p) [0FE64CCD].mkv : GMFSS union ×2 · SPAN ×2 · 2x_AnimeJaNai_HD_V3.1_Balanced_SPANF3_b8f64_unshuffle_fp16 FP16 native · tensorrt · 1920x1080 → 3840x2160
+[2026-11-29 16:57:54.857] [audio] [info] piste « opus » (48000 Hz, 2 canaux) vers 48000 Hz, 2 canaux
+[2026-11-29 16:57:54.862] [media] [info] piste 0 : hevc décodé par cuda
+[2026-11-29 16:57:54.862] [media] [info] NVDEC : surfaces rendues sans copie, 22 images tenues au plus
+[2026-11-29 16:57:54.867] [gpu] [info] grade avant le warp : pas sur cette chaîne (GMFSS, Smooth, TemporalFix ou warp avant SPAN), l'écran grade chaque image
+[2026-11-29 16:57:54.867] [gpu] [info] SPAN par tuiles : grille de 30 × 68 tuiles de 64 × 16 pixels de travail
+[2026-11-29 16:57:54.868] [gpu] [info] stabilisation temporelle : 9 tampons de 1920x1080 (traits à 3 canaux), 4 images d'avance
+[2026-11-29 16:57:54.869] [app] [warning] look : look : HDR grading base ver.9.0 33 point.cube introuvable
+[2026-11-29 16:57:54.869] [app] [warning] look : look : HDR-contrast-Enhancement-L.cube introuvable
+[2026-11-29 16:57:54.869] [app] [warning] look : look : Highlight-Enhancement-L.cube introuvable
+[2026-11-29 16:57:54.869] [app] [warning] look : look : skin fix.cube introuvable
+[2026-11-29 16:57:54.869] [app] [warning] look : pile incomplète (4 fichier(s) manquant(s)), image sans look
+[2026-11-29 16:57:54.869] [app] [info] GMFSS union ×2 · SPAN ×2 · 2x_AnimeJaNai_HD_V3.1_Balanced_SPANF3_b8f64_unshuffle_fp16 FP16 native · tensorrt · 1920x1080 → 3840x2160
+[2026-11-29 16:57:54.869] [app] [info] video hevc 1920x1080 (cuda)
+[2026-11-29 16:57:54.869] [app] [info] audio opus jpn
+[2026-11-29 16:57:54.869] [app] [info] subtitles ass eng
+[2026-11-29 16:57:54.869] [app] [info] SDR output
+[2026-11-29 16:57:54.895] [app] [info] VRR : capable · non armé
+[2026-11-29 16:57:54.900] [app] [info] contrat d'écran : référence 203 nits (par défaut, k 1.000), pic 40600 nits (marge de SDL, 40600 du contenu), MaxFALL 265 (MaxFALL de l'EDID, 265 du contenu), noir 0.0006, OLED, primaires R 0.684/0.305 G 0.250/0.715 B 0.147/0.062
+[2026-11-29 16:57:54.901] [app] [info] VRR : capable
+[2026-11-29 16:57:55.174] [backend] [info] anneau : slot 0 3840x2160 importé dans CUDA, mémoire dédiée (décalage 0, 66846720 octets)
+[2026-11-29 16:57:55.209] [backend] [info] anneau : slot 1 3840x2160 importé dans CUDA, mémoire dédiée (décalage 0, 66846720 octets)
+[2026-11-29 16:57:55.210] [backend] [info] anneau : slot 2 3840x2160 importé dans CUDA, mémoire dédiée (décalage 0, 66846720 octets)
+[2026-11-29 16:57:55.264] [backend] [info] anneau : slot 3 3840x2160 importé dans CUDA, mémoire dédiée (décalage 0, 66846720 octets)
+[2026-11-29 16:57:55.274] [backend] [info] anneau : slot 4 3840x2160 importé dans CUDA, mémoire dédiée (décalage 0, 66846720 octets)
+[2026-11-29 16:57:55.277] [backend] [info] anneau : slot 5 3840x2160 importé dans CUDA, mémoire dédiée (décalage 0, 66846720 octets)
+[2026-11-29 16:57:55.280] [backend] [info] anneau : slot 6 3840x2160 importé dans CUDA, mémoire dédiée (décalage 0, 66846720 octets)
+[2026-11-29 16:57:55.283] [backend] [info] anneau : slot 7 3840x2160 importé dans CUDA, mémoire dédiée (décalage 0, 66846720 octets)
+[2026-11-29 16:57:55.286] [backend] [info] anneau : slot 8 3840x2160 importé dans CUDA, mémoire dédiée (décalage 0, 66846720 octets)
+[2026-11-29 16:57:55.289] [backend] [info] anneau : slot 9 3840x2160 importé dans CUDA, mémoire dédiée (décalage 0, 66846720 octets)
+[2026-11-29 16:57:56.829] [gpu] [info] analyse des images : une relecture en retard abandonnée (les suivantes ne sont plus journalisées)
+[2026-11-29 16:57:58.100] [backend] [info] agrandissement : médiane 2.88 ms, p95 10.06 ms, max 10.76 ms sur 242 images
+[2026-11-29 16:57:58.186] [app] [info] fin : 109 images neuves, 110 présentations, 0 sautées, 24 manquées, 10 sans interpolation à dessein (coupes, dessins tenus), 0 jetées au seek, 0 sans sous-titres en attente ; temps par image médian 20.9 ms (σ 17.6 ms), p95 55.6 ms ; retard p95 68.2 ms ; composition médiane 0.2 ms
+[2026-11-29 16:57:58.186] [app] [info] cadence haute : présentation fifo, marge VRR 1.0 %, pertes de l'affichage 0 (hors de la contre-pression), pertes du GPU 23 ; en mouvement (hors coupes et dessins tenus) 38.0 i/s ; mode Rapide inactif
+[2026-11-29 16:57:58.191] [app] [info] énergie : 820.5 J, 7527.3 mJ par image neuve
+[2026-11-29 16:57:58.192] [app] [info] ressources à la fermeture de la chaîne : mémoire 1938 Mio, 26 threads, 188 descripteurs, mémoire vidéo 7805 / 11891 Mio
+[2026-11-29 16:57:58.193] [gpu] [info] stabilisation temporelle : 77 passes, 3 reflétées à un bord, 80 ingestions brutes encodées une fois
+[2026-11-29 16:57:58.193] [gpu] [info] GMFSS union : 47 paires, 40 fusions, 0 passes de RIFE entre clés, 0 paires fortes laissées à RIFE en retard, 0 clés sous le seuil, 0 clés de plus sur les grands mouvements, 40 paires en avance dont 40 reprises et 7 sans clé, 0 clés composées
+[2026-11-29 16:57:58.193] [gpu] [info] GMFSS seul : 6 avances reprises sans instant à temps, 0 avances évitées (échéance passée)
+[2026-11-29 16:57:58.193] [gpu] [info] SPAN repris : 11 sur 72 images (15.3 %), série la plus longue 11, arrêts à la limite 0, à l'ancre 0, images abîmées 0 ; paires par pire bloc (niveaux) : jusqu'à 0.7 11, 1 0, 1.5 0, 2 0, 3 0, 5 3, au-delà 53
+[2026-11-29 16:57:58.193] [gpu] [info] SPAN par tuiles : 0 images sur 61 calculées (0.0 %) ; images entières : 61 chaîne sans tuiles (export, YUV, TemporalFix, Smooth)
+[2026-11-29 16:57:58.193] [gpu] [info] anneau : 29 attentes d'un slot libre, 524.7 ms en tout, la plus longue 41.6 ms
+[2026-11-29 16:57:58.193] [gpu] [info] Interpolation : 0 instants laissés en retard sans calcul, 0 calculés après leur instant
+[2026-11-29 16:57:58.193] [gpu] [info] GMFSS union : 17 paires en retard sur l'horloge, 17 instants sautés pour la rattraper
+[2026-11-29 16:57:58.193] [gpu] [info] 4 images source sautées avant calcul, déjà passées : la chaîne est plus lente que la vidéo
+[2026-11-29 16:57:58.193] [gpu] [info] GMFSS union ×2 : 50 paires, 40 interpolées, 0 coupes de scène, 11 dessins tenus
+[2026-11-29 16:57:58.193] [gpu] [info] profil hôte · attente des mesures de la paire : médiane 12.44 ms, p95 81.22 ms (77)
+[2026-11-29 16:57:58.199] [app] [info] profil GPU : GMFSS fusion native 1920×1152 · 40 mesures, total 791 ms, médiane 19.79 ms, p95 21.77 ms
+[2026-11-29 16:57:58.199] [app] [info] profil GPU : GMFSS paire native 1920×1152 · 7 mesures, total 155 ms, médiane 22.26 ms, p95 24.50 ms
+[2026-11-29 16:57:58.199] [app] [info] profil GPU : GMFSS paire native, A reprise sans copie 1920×1152 · 40 mesures, total 784 ms, médiane 19.56 ms, p95 20.90 ms
+[2026-11-29 16:57:58.199] [app] [info] profil GPU : TemporalFix fusionné encodeur 1920×1080 · 79 mesures, total 10 ms, médiane 0.13 ms, p95 0.15 ms
+[2026-11-29 16:57:58.199] [app] [info] profil GPU : TemporalFix fusionné fenêtre 1920×1080 · 76 mesures, total 210 ms, médiane 2.77 ms, p95 3.45 ms
+[2026-11-29 16:57:58.199] [app] [info] profil GPU : entrée de GMFSS · 47 mesures, total 5 ms, médiane 0.09 ms, p95 0.10 ms
+[2026-11-29 16:57:58.199] [app] [info] profil GPU : ingestion · 79 mesures, total 16 ms, médiane 0.08 ms, p95 0.67 ms
+[2026-11-29 16:57:58.199] [app] [info] profil GPU : mesures de la paire · 81 mesures, total 3 ms, médiane 0.04 ms, p95 0.06 ms
+[2026-11-29 16:57:58.199] [app] [info] profil GPU : moteur SPAN FP16 natif 3×1080×1920 · 99 mesures, total 892 ms, médiane 9.08 ms, p95 10.42 ms
+[2026-11-29 16:57:58.199] [app] [info] profil GPU : recadrage de RIFE · 40 mesures, total 2 ms, médiane 0.04 ms, p95 0.05 ms
+[2026-11-29 16:57:58.199] [app] [info] profil GPU : splatting de GMFSS · 40 mesures, total 66 ms, médiane 1.68 ms, p95 2.10 ms
+[2026-11-29 16:57:58.199] [app] [info] profil GPU : écriture du ring · 11 mesures, total 2 ms, médiane 0.18 ms, p95 0.26 ms
+[2026-11-29 16:57:58.199] [app] [info] profil GPU : rôle agrandissement · 254 mesures, total 1113 ms, médiane 2.89 ms, p95 10.06 ms
+[2026-11-29 16:57:58.199] [app] [info] profil GPU : rôle interpolation · 87 mesures, total 1730 ms, médiane 19.80 ms, p95 22.26 ms
+[2026-11-29 16:57:58.199] [app] [info] profil GPU : rôle mesure · 71 mesures, total 2 ms, médiane 0.02 ms, p95 0.03 ms
+[2026-11-29 16:57:58.383] [backend] [info] [tensorrt] TemporalFix fusionné : graphes CUDA, 73 rejeux, 3 captures, 0 refusées, 0 rejeux refusés, 0 lancements directs faute de place
+[2026-11-29 16:57:58.385] [backend] [info] profil GPU · GMFSS fusion native 1920×1152 : médiane 19.79 ms, p95 21.77 ms, min 17.33 ms, total 791 ms (40 mesures)
+[2026-11-29 16:57:58.385] [backend] [info] profil GPU · GMFSS paire native 1920×1152 : médiane 22.26 ms, p95 24.50 ms, min 20.38 ms, total 155 ms (7 mesures)
+[2026-11-29 16:57:58.385] [backend] [info] profil GPU · GMFSS paire native, A reprise sans copie 1920×1152 : médiane 19.56 ms, p95 20.90 ms, min 17.69 ms, total 784 ms (40 mesures)
+[2026-11-29 16:57:58.385] [backend] [info] profil GPU · TemporalFix fusionné encodeur 1920×1080 : médiane 0.13 ms, p95 0.15 ms, min 0.12 ms, total 11 ms (80 mesures)
+[2026-11-29 16:57:58.385] [backend] [info] profil GPU · TemporalFix fusionné fenêtre 1920×1080 : médiane 2.78 ms, p95 3.47 ms, min 2.23 ms, total 213 ms (77 mesures)
+[2026-11-29 16:57:58.385] [backend] [info] profil GPU · entrée de GMFSS : médiane 0.09 ms, p95 0.10 ms, min 0.08 ms, total 5 ms (47 mesures)
+[2026-11-29 16:57:58.385] [backend] [info] profil GPU · ingestion : médiane 0.08 ms, p95 0.64 ms, min 0.07 ms, total 17 ms (80 mesures)
+[2026-11-29 16:57:58.385] [backend] [info] profil GPU · mesures de la paire : médiane 0.04 ms, p95 0.06 ms, min 0.03 ms, total 3 ms (82 mesures)
+[2026-11-29 16:57:58.385] [backend] [info] profil GPU · moteur SPAN FP16 natif 3×1080×1920 : médiane 9.08 ms, p95 10.42 ms, min 7.65 ms, total 911 ms (101 mesures)
+[2026-11-29 16:57:58.385] [backend] [info] profil GPU · recadrage de RIFE : médiane 0.04 ms, p95 0.05 ms, min 0.03 ms, total 2 ms (40 mesures)
+[2026-11-29 16:57:58.385] [backend] [info] profil GPU · splatting de GMFSS : médiane 1.68 ms, p95 2.10 ms, min 1.32 ms, total 66 ms (40 mesures)
+[2026-11-29 16:57:58.385] [backend] [info] profil GPU · écriture du ring : médiane 0.18 ms, p95 0.26 ms, min 0.17 ms, total 2 ms (11 mesures)
+[2026-11-29 16:57:58.385] [backend] [info] profil GPU · rôle agrandissement : médiane 2.89 ms, p95 10.06 ms, min 0.13 ms, total 1136 ms (258 mesures)
+[2026-11-29 16:57:58.385] [backend] [info] profil GPU · rôle interpolation : médiane 19.80 ms, p95 22.26 ms, min 17.33 ms, total 1730 ms (87 mesures)
+[2026-11-29 16:57:58.385] [backend] [info] profil GPU · rôle mesure : médiane 0.02 ms, p95 0.03 ms, min 0.02 ms, total 2 ms (72 mesures)
+[2026-11-29 16:57:58.385] [backend] [info] profil GPU · SPAN, corps : médiane 8.60 ms, p95 9.93 ms, min 7.31 ms, total 864 ms (101 mesures)
+[2026-11-29 16:57:58.385] [backend] [info] profil GPU · SPAN, attente de l'emplacement de l'anneau : médiane 0.00 ms, p95 0.00 ms, min 0.00 ms, total 1 ms (101 mesures)
+[2026-11-29 16:57:58.385] [backend] [info] profil GPU · SPAN, queue (to_pixel, anneau) : médiane 0.46 ms, p95 0.54 ms, min 0.31 ms, total 46 ms (101 mesures)
+[2026-11-29 16:57:58.505] [app] [info] veilleur d'écriture : 111 réveils de main
+[2026-11-29 16:57:58.509] [app] [info] ressources après la fermeture de la chaîne : mémoire 1759 Mio, 15 threads, 124 descripteurs
+[2026-11-29 16:57:58.510] [app] [info] présentation : niveau wayland, 120 présentées, 119 revenues (0 écartées), 0 perdues, 0 sans demande de date, 0 file pleine ; 164.952 Hz mesurés, latence de sortie 0 µs
+[2026-11-29 16:57:58.650] [app] [info] fermeture : 141 ms

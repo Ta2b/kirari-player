@@ -1,0 +1,2054 @@
+[
+  {
+    "paire": 123,
+    "coupe": false,
+    "fondu": false,
+    "regions": {
+      "corne": {
+        "tuiles": 14,
+        "mesurees": 14,
+        "effets": 0,
+        "mobile": {
+          "p50": 0.0,
+          "p95": 0.0
+        },
+        "accord": {
+          "p50": 0.0,
+          "p95": 0.0
+        },
+        "bords_par_mobile": {
+          "p50": 0.0,
+          "p95": 0.0
+        },
+        "ecart_garde": {
+          "p50": 1.0,
+          "p95": 1.074844036974301
+        },
+        "erreur": {
+          "p50": 0.05608895,
+          "p95": 0.6297497499999999
+        }
+      },
+      "visage": {
+        "tuiles": 84,
+        "mesurees": 84,
+        "effets": 0,
+        "mobile": {
+          "p50": 0.0,
+          "p95": 0.0
+        },
+        "accord": {
+          "p50": 0.0,
+          "p95": 0.0
+        },
+        "bords_par_mobile": {
+          "p50": 0.0,
+          "p95": 0.0
+        },
+        "ecart_garde": {
+          "p50": 1.0,
+          "p95": 1.0189591873702275
+        },
+        "erreur": {
+          "p50": 0.06726399999999999,
+          "p95": 0.24911864999999997
+        }
+      }
+    }
+  },
+  {
+    "paire": 124,
+    "coupe": false,
+    "fondu": false,
+    "regions": {
+      "corne": {
+        "tuiles": 14,
+        "mesurees": 14,
+        "effets": 0,
+        "mobile": {
+          "p50": 0.0,
+          "p95": 0.0
+        },
+        "accord": {
+          "p50": 0.0,
+          "p95": 0.0
+        },
+        "bords_par_mobile": {
+          "p50": 0.0,
+          "p95": 0.0
+        },
+        "ecart_garde": {
+          "p50": 1.0,
+          "p95": 1.0
+        },
+        "erreur": {
+          "p50": 0.1528655,
+          "p95": 0.6602026
+        }
+      },
+      "visage": {
+        "tuiles": 84,
+        "mesurees": 84,
+        "effets": 0,
+        "mobile": {
+          "p50": 0.0,
+          "p95": 0.0
+        },
+        "accord": {
+          "p50": 0.0,
+          "p95": 0.0
+        },
+        "bords_par_mobile": {
+          "p50": 0.0,
+          "p95": 0.0
+        },
+        "ecart_garde": {
+          "p50": 1.0,
+          "p95": 1.0337800757558793
+        },
+        "erreur": {
+          "p50": 0.0597298,
+          "p95": 0.26087469999999985
+        }
+      }
+    }
+  },
+  {
+    "paire": 125,
+    "coupe": false,
+    "fondu": false,
+    "regions": {
+      "corne": {
+        "tuiles": 14,
+        "mesurees": 14,
+        "effets": 0,
+        "mobile": {
+          "p50": 0.0,
+          "p95": 0.0
+        },
+        "accord": {
+          "p50": 0.0,
+          "p95": 0.0
+        },
+        "bords_par_mobile": {
+          "p50": 0.0,
+          "p95": 0.0
+        },
+        "ecart_garde": {
+          "p50": 1.0,
+          "p95": 1.0
+        },
+        "erreur": {
+          "p50": 0.123617,
+          "p95": 0.752585
+        }
+      },
+      "visage": {
+        "tuiles": 84,
+        "mesurees": 84,
+        "effets": 0,
+        "mobile": {
+          "p50": 0.0,
+          "p95": 0.0
+        },
+        "accord": {
+          "p50": 0.0,
+          "p95": 0.0
+        },
+        "bords_par_mobile": {
+          "p50": 0.0,
+          "p95": 0.0
+        },
+        "ecart_garde": {
+          "p50": 1.0,
+          "p95": 1.0289895168792393
+        },
+        "erreur": {
+          "p50": 0.05451035,
+          "p95": 0.28584304999999965
+        }
+      }
+    }
+  },
+  {
+    "paire": 126,
+    "coupe": false,
+    "fondu": false,
+    "regions": {
+      "corne": {
+        "tuiles": 14,
+        "mesurees": 14,
+        "effets": 0,
+        "mobile": {
+          "p50": 0.0,
+          "p95": 0.0
+        },
+        "accord": {
+          "p50": 0.0,
+          "p95": 0.0
+        },
+        "bords_par_mobile": {
+          "p50": 0.0,
+          "p95": 0.0
+        },
+        "ecart_garde": {
+          "p50": 1.0,
+          "p95": 1.0014610959703627
+        },
+        "erreur": {
+          "p50": 0.10465485000000001,
+          "p95": 0.6764610499999999
+        }
+      },
+      "visage": {
+        "tuiles": 84,
+        "mesurees": 84,
+        "effets": 0,
+        "mobile": {
+          "p50": 0.0,
+          "p95": 0.0
+        },
+        "accord": {
+          "p50": 0.0,
+          "p95": 0.0
+        },
+        "bords_par_mobile": {
+          "p50": 0.0,
+          "p95": 0.0
+        },
+        "ecart_garde": {
+          "p50": 1.0,
+          "p95": 1.0149839309010928
+        },
+        "erreur": {
+          "p50": 0.0666821,
+          "p95": 0.25903944999999995
+        }
+      }
+    }
+  },
+  {
+    "paire": 127,
+    "coupe": false,
+    "fondu": false,
+    "regions": {
+      "corne": {
+        "tuiles": 14,
+        "mesurees": 14,
+        "effets": 0,
+        "mobile": {
+          "p50": 0.0,
+          "p95": 0.0
+        },
+        "accord": {
+          "p50": 0.0,
+          "p95": 0.0
+        },
+        "bords_par_mobile": {
+          "p50": 0.0,
+          "p95": 0.0
+        },
+        "ecart_garde": {
+          "p50": 1.0,
+          "p95": 1.0
+        },
+        "erreur": {
+          "p50": 0.205474,
+          "p95": 0.73862115
+        }
+      },
+      "visage": {
+        "tuiles": 84,
+        "mesurees": 84,
+        "effets": 0,
+        "mobile": {
+          "p50": 0.0,
+          "p95": 0.0
+        },
+        "accord": {
+          "p50": 0.0,
+          "p95": 0.0
+        },
+        "bords_par_mobile": {
+          "p50": 0.0,
+          "p95": 0.0
+        },
+        "ecart_garde": {
+          "p50": 1.0,
+          "p95": 1.0208284802138932
+        },
+        "erreur": {
+          "p50": 0.060495,
+          "p95": 0.2696910999999999
+        }
+      }
+    }
+  },
+  {
+    "paire": 128,
+    "coupe": false,
+    "fondu": false,
+    "regions": {
+      "corne": {
+        "tuiles": 14,
+        "mesurees": 14,
+        "effets": 0,
+        "mobile": {
+          "p50": 0.0,
+          "p95": 0.0
+        },
+        "accord": {
+          "p50": 0.0,
+          "p95": 0.0
+        },
+        "bords_par_mobile": {
+          "p50": 0.0,
+          "p95": 0.0
+        },
+        "ecart_garde": {
+          "p50": 1.0,
+          "p95": 1.0
+        },
+        "erreur": {
+          "p50": 0.08171300000000001,
+          "p95": 0.6891151
+        }
+      },
+      "visage": {
+        "tuiles": 84,
+        "mesurees": 84,
+        "effets": 0,
+        "mobile": {
+          "p50": 0.0,
+          "p95": 0.0
+        },
+        "accord": {
+          "p50": 0.0,
+          "p95": 0.0
+        },
+        "bords_par_mobile": {
+          "p50": 0.0,
+          "p95": 0.0
+        },
+        "ecart_garde": {
+          "p50": 1.0,
+          "p95": 1.0164525282570136
+        },
+        "erreur": {
+          "p50": 0.0651027,
+          "p95": 0.2689372
+        }
+      }
+    }
+  },
+  {
+    "paire": 129,
+    "coupe": false,
+    "fondu": false,
+    "regions": {
+      "corne": {
+        "tuiles": 14,
+        "mesurees": 14,
+        "effets": 0,
+        "mobile": {
+          "p50": 0.0,
+          "p95": 0.0
+        },
+        "accord": {
+          "p50": 0.0,
+          "p95": 0.0
+        },
+        "bords_par_mobile": {
+          "p50": 0.0,
+          "p95": 0.0
+        },
+        "ecart_garde": {
+          "p50": 1.0,
+          "p95": 1.0
+        },
+        "erreur": {
+          "p50": 0.1453295,
+          "p95": 0.6544424499999999
+        }
+      },
+      "visage": {
+        "tuiles": 84,
+        "mesurees": 84,
+        "effets": 0,
+        "mobile": {
+          "p50": 0.0,
+          "p95": 0.0
+        },
+        "accord": {
+          "p50": 0.0,
+          "p95": 0.0
+        },
+        "bords_par_mobile": {
+          "p50": 0.0,
+          "p95": 0.0
+        },
+        "ecart_garde": {
+          "p50": 1.0,
+          "p95": 1.050553792970455
+        },
+        "erreur": {
+          "p50": 0.0699056,
+          "p95": 0.28062545
+        }
+      }
+    }
+  },
+  {
+    "paire": 130,
+    "coupe": false,
+    "fondu": false,
+    "regions": {
+      "corne": {
+        "tuiles": 14,
+        "mesurees": 14,
+        "effets": 0,
+        "mobile": {
+          "p50": 0.0,
+          "p95": 0.0
+        },
+        "accord": {
+          "p50": 0.0,
+          "p95": 0.0
+        },
+        "bords_par_mobile": {
+          "p50": 0.0,
+          "p95": 0.0
+        },
+        "ecart_garde": {
+          "p50": 1.0,
+          "p95": 1.0
+        },
+        "erreur": {
+          "p50": 0.157509,
+          "p95": 0.6345951999999999
+        }
+      },
+      "visage": {
+        "tuiles": 84,
+        "mesurees": 84,
+        "effets": 0,
+        "mobile": {
+          "p50": 0.0,
+          "p95": 0.0
+        },
+        "accord": {
+          "p50": 0.0,
+          "p95": 0.0
+        },
+        "bords_par_mobile": {
+          "p50": 0.0,
+          "p95": 0.0
+        },
+        "ecart_garde": {
+          "p50": 1.0,
+          "p95": 1.0174907364548358
+        },
+        "erreur": {
+          "p50": 0.07138535,
+          "p95": 0.24525479999999997
+        }
+      }
+    }
+  },
+  {
+    "paire": 131,
+    "coupe": false,
+    "fondu": false,
+    "regions": {
+      "corne": {
+        "tuiles": 14,
+        "mesurees": 14,
+        "effets": 0,
+        "mobile": {
+          "p50": 0.0,
+          "p95": 0.0
+        },
+        "accord": {
+          "p50": 0.0,
+          "p95": 0.0
+        },
+        "bords_par_mobile": {
+          "p50": 0.0,
+          "p95": 0.0
+        },
+        "ecart_garde": {
+          "p50": 1.0,
+          "p95": 1.0306514661365784
+        },
+        "erreur": {
+          "p50": 0.150766,
+          "p95": 0.7237660499999999
+        }
+      },
+      "visage": {
+        "tuiles": 84,
+        "mesurees": 84,
+        "effets": 0,
+        "mobile": {
+          "p50": 0.0,
+          "p95": 0.0
+        },
+        "accord": {
+          "p50": 0.0,
+          "p95": 0.0
+        },
+        "bords_par_mobile": {
+          "p50": 0.0,
+          "p95": 0.0
+        },
+        "ecart_garde": {
+          "p50": 1.0,
+          "p95": 1.0166260362930852
+        },
+        "erreur": {
+          "p50": 0.07162099999999999,
+          "p95": 0.2545840999999999
+        }
+      }
+    }
+  },
+  {
+    "paire": 132,
+    "coupe": false,
+    "fondu": false,
+    "regions": {
+      "corne": {
+        "tuiles": 14,
+        "mesurees": 14,
+        "effets": 0,
+        "mobile": {
+          "p50": 0.0,
+          "p95": 0.0
+        },
+        "accord": {
+          "p50": 0.0,
+          "p95": 0.0
+        },
+        "bords_par_mobile": {
+          "p50": 0.0,
+          "p95": 0.0
+        },
+        "ecart_garde": {
+          "p50": 1.0,
+          "p95": 1.0173017407880258
+        },
+        "erreur": {
+          "p50": 0.1620625,
+          "p95": 0.7275948999999999
+        }
+      },
+      "visage": {
+        "tuiles": 84,
+        "mesurees": 84,
+        "effets": 0,
+        "mobile": {
+          "p50": 0.0,
+          "p95": 0.0
+        },
+        "accord": {
+          "p50": 0.0,
+          "p95": 0.0
+        },
+        "bords_par_mobile": {
+          "p50": 0.0,
+          "p95": 0.0
+        },
+        "ecart_garde": {
+          "p50": 1.0,
+          "p95": 1.0186797581520535
+        },
+        "erreur": {
+          "p50": 0.0660761,
+          "p95": 0.25556099999999987
+        }
+      }
+    }
+  },
+  {
+    "paire": 133,
+    "coupe": false,
+    "fondu": false,
+    "regions": {
+      "corne": {
+        "tuiles": 14,
+        "mesurees": 14,
+        "effets": 0,
+        "mobile": {
+          "p50": 0.0,
+          "p95": 0.0
+        },
+        "accord": {
+          "p50": 0.0,
+          "p95": 0.0
+        },
+        "bords_par_mobile": {
+          "p50": 0.0,
+          "p95": 0.0
+        },
+        "ecart_garde": {
+          "p50": 1.0,
+          "p95": 1.005765857301015
+        },
+        "erreur": {
+          "p50": 0.1426315,
+          "p95": 0.71707045
+        }
+      },
+      "visage": {
+        "tuiles": 84,
+        "mesurees": 84,
+        "effets": 0,
+        "mobile": {
+          "p50": 0.0,
+          "p95": 0.0
+        },
+        "accord": {
+          "p50": 0.0,
+          "p95": 0.0
+        },
+        "bords_par_mobile": {
+          "p50": 0.0,
+          "p95": 0.0
+        },
+        "ecart_garde": {
+          "p50": 1.0,
+          "p95": 1.023341598633865
+        },
+        "erreur": {
+          "p50": 0.07809079999999999,
+          "p95": 0.25520734999999994
+        }
+      }
+    }
+  },
+  {
+    "paire": 134,
+    "coupe": false,
+    "fondu": false,
+    "regions": {
+      "corne": {
+        "tuiles": 14,
+        "mesurees": 14,
+        "effets": 0,
+        "mobile": {
+          "p50": 0.0,
+          "p95": 0.0
+        },
+        "accord": {
+          "p50": 0.0,
+          "p95": 0.0
+        },
+        "bords_par_mobile": {
+          "p50": 0.0,
+          "p95": 0.0
+        },
+        "ecart_garde": {
+          "p50": 1.0,
+          "p95": 1.0
+        },
+        "erreur": {
+          "p50": 0.1516685,
+          "p95": 0.8257369999999999
+        }
+      },
+      "visage": {
+        "tuiles": 84,
+        "mesurees": 84,
+        "effets": 0,
+        "mobile": {
+          "p50": 0.0,
+          "p95": 0.0
+        },
+        "accord": {
+          "p50": 0.0,
+          "p95": 0.0
+        },
+        "bords_par_mobile": {
+          "p50": 0.0,
+          "p95": 0.0
+        },
+        "ecart_garde": {
+          "p50": 1.0,
+          "p95": 1.0308170867067687
+        },
+        "erreur": {
+          "p50": 0.067462,
+          "p95": 0.2717438499999999
+        }
+      }
+    }
+  },
+  {
+    "paire": 135,
+    "coupe": false,
+    "fondu": false,
+    "regions": {
+      "corne": {
+        "tuiles": 14,
+        "mesurees": 14,
+        "effets": 0,
+        "mobile": {
+          "p50": 0.0,
+          "p95": 0.0
+        },
+        "accord": {
+          "p50": 0.0,
+          "p95": 0.0
+        },
+        "bords_par_mobile": {
+          "p50": 0.0,
+          "p95": 0.0
+        },
+        "ecart_garde": {
+          "p50": 1.0,
+          "p95": 1.0
+        },
+        "erreur": {
+          "p50": 0.1592135,
+          "p95": 0.79947435
+        }
+      },
+      "visage": {
+        "tuiles": 84,
+        "mesurees": 84,
+        "effets": 0,
+        "mobile": {
+          "p50": 0.0,
+          "p95": 0.0
+        },
+        "accord": {
+          "p50": 0.0,
+          "p95": 0.0
+        },
+        "bords_par_mobile": {
+          "p50": 0.0,
+          "p95": 0.0
+        },
+        "ecart_garde": {
+          "p50": 1.0,
+          "p95": 1.0348515072279367
+        },
+        "erreur": {
+          "p50": 0.06925505000000001,
+          "p95": 0.25737109999999996
+        }
+      }
+    }
+  },
+  {
+    "paire": 136,
+    "coupe": false,
+    "fondu": false,
+    "regions": {
+      "corne": {
+        "tuiles": 14,
+        "mesurees": 14,
+        "effets": 0,
+        "mobile": {
+          "p50": 0.0,
+          "p95": 0.0
+        },
+        "accord": {
+          "p50": 0.0,
+          "p95": 0.0
+        },
+        "bords_par_mobile": {
+          "p50": 0.0,
+          "p95": 0.0
+        },
+        "ecart_garde": {
+          "p50": 1.0,
+          "p95": 1.0
+        },
+        "erreur": {
+          "p50": 0.133991,
+          "p95": 0.69026975
+        }
+      },
+      "visage": {
+        "tuiles": 84,
+        "mesurees": 84,
+        "effets": 0,
+        "mobile": {
+          "p50": 0.0,
+          "p95": 0.0
+        },
+        "accord": {
+          "p50": 0.0,
+          "p95": 0.0
+        },
+        "bords_par_mobile": {
+          "p50": 0.0,
+          "p95": 0.0
+        },
+        "ecart_garde": {
+          "p50": 1.0,
+          "p95": 1.0320298604392695
+        },
+        "erreur": {
+          "p50": 0.0796165,
+          "p95": 0.2579026999999999
+        }
+      }
+    }
+  },
+  {
+    "paire": 137,
+    "coupe": false,
+    "fondu": false,
+    "regions": {
+      "corne": {
+        "tuiles": 14,
+        "mesurees": 14,
+        "effets": 0,
+        "mobile": {
+          "p50": 0.0,
+          "p95": 0.0
+        },
+        "accord": {
+          "p50": 0.0,
+          "p95": 0.0
+        },
+        "bords_par_mobile": {
+          "p50": 0.0,
+          "p95": 0.0
+        },
+        "ecart_garde": {
+          "p50": 1.0,
+          "p95": 1.0006643253041447
+        },
+        "erreur": {
+          "p50": 0.1193455,
+          "p95": 0.7324064
+        }
+      },
+      "visage": {
+        "tuiles": 84,
+        "mesurees": 84,
+        "effets": 0,
+        "mobile": {
+          "p50": 0.0,
+          "p95": 0.0
+        },
+        "accord": {
+          "p50": 0.0,
+          "p95": 0.0
+        },
+        "bords_par_mobile": {
+          "p50": 0.0,
+          "p95": 0.0
+        },
+        "ecart_garde": {
+          "p50": 1.0,
+          "p95": 1.013175337976719
+        },
+        "erreur": {
+          "p50": 0.06400914999999999,
+          "p95": 0.2805939499999999
+        }
+      }
+    }
+  },
+  {
+    "paire": 138,
+    "coupe": false,
+    "fondu": false,
+    "regions": {
+      "corne": {
+        "tuiles": 14,
+        "mesurees": 14,
+        "effets": 0,
+        "mobile": {
+          "p50": 0.0,
+          "p95": 0.0
+        },
+        "accord": {
+          "p50": 0.0,
+          "p95": 0.0
+        },
+        "bords_par_mobile": {
+          "p50": 0.0,
+          "p95": 0.0
+        },
+        "ecart_garde": {
+          "p50": 1.0,
+          "p95": 1.001368333507963
+        },
+        "erreur": {
+          "p50": 0.154811,
+          "p95": 0.6612319499999999
+        }
+      },
+      "visage": {
+        "tuiles": 84,
+        "mesurees": 84,
+        "effets": 0,
+        "mobile": {
+          "p50": 0.0,
+          "p95": 0.0
+        },
+        "accord": {
+          "p50": 0.0,
+          "p95": 0.0
+        },
+        "bords_par_mobile": {
+          "p50": 0.0,
+          "p95": 0.0
+        },
+        "ecart_garde": {
+          "p50": 1.0,
+          "p95": 1.0316787219079835
+        },
+        "erreur": {
+          "p50": 0.07208805,
+          "p95": 0.2503391
+        }
+      }
+    }
+  },
+  {
+    "paire": 139,
+    "coupe": false,
+    "fondu": false,
+    "regions": {
+      "corne": {
+        "tuiles": 14,
+        "mesurees": 14,
+        "effets": 0,
+        "mobile": {
+          "p50": 0.0,
+          "p95": 0.0
+        },
+        "accord": {
+          "p50": 0.0,
+          "p95": 0.0
+        },
+        "bords_par_mobile": {
+          "p50": 0.0,
+          "p95": 0.0
+        },
+        "ecart_garde": {
+          "p50": 1.0,
+          "p95": 1.0043153587875897
+        },
+        "erreur": {
+          "p50": 0.12328349999999999,
+          "p95": 0.8135977999999999
+        }
+      },
+      "visage": {
+        "tuiles": 84,
+        "mesurees": 84,
+        "effets": 0,
+        "mobile": {
+          "p50": 0.0,
+          "p95": 0.0
+        },
+        "accord": {
+          "p50": 0.0,
+          "p95": 0.0
+        },
+        "bords_par_mobile": {
+          "p50": 0.0,
+          "p95": 0.0
+        },
+        "ecart_garde": {
+          "p50": 1.0,
+          "p95": 1.0257567269386396
+        },
+        "erreur": {
+          "p50": 0.0849694,
+          "p95": 0.2598816999999999
+        }
+      }
+    }
+  },
+  {
+    "paire": 140,
+    "coupe": false,
+    "fondu": false,
+    "regions": {
+      "corne": {
+        "tuiles": 14,
+        "mesurees": 14,
+        "effets": 0,
+        "mobile": {
+          "p50": 0.0,
+          "p95": 0.0
+        },
+        "accord": {
+          "p50": 0.0,
+          "p95": 0.0
+        },
+        "bords_par_mobile": {
+          "p50": 0.0,
+          "p95": 0.0
+        },
+        "ecart_garde": {
+          "p50": 1.0,
+          "p95": 1.0004118194425482
+        },
+        "erreur": {
+          "p50": 0.1866585,
+          "p95": 0.6815122499999998
+        }
+      },
+      "visage": {
+        "tuiles": 84,
+        "mesurees": 84,
+        "effets": 0,
+        "mobile": {
+          "p50": 0.0,
+          "p95": 0.0
+        },
+        "accord": {
+          "p50": 0.0,
+          "p95": 0.0
+        },
+        "bords_par_mobile": {
+          "p50": 0.0,
+          "p95": 0.0
+        },
+        "ecart_garde": {
+          "p50": 1.0,
+          "p95": 1.0213243940923766
+        },
+        "erreur": {
+          "p50": 0.0663732,
+          "p95": 0.2734881499999999
+        }
+      }
+    }
+  },
+  {
+    "paire": 141,
+    "coupe": false,
+    "fondu": false,
+    "regions": {
+      "corne": {
+        "tuiles": 14,
+        "mesurees": 14,
+        "effets": 0,
+        "mobile": {
+          "p50": 0.0,
+          "p95": 0.0
+        },
+        "accord": {
+          "p50": 0.0,
+          "p95": 0.0
+        },
+        "bords_par_mobile": {
+          "p50": 0.0,
+          "p95": 0.0
+        },
+        "ecart_garde": {
+          "p50": 1.0,
+          "p95": 1.0
+        },
+        "erreur": {
+          "p50": 0.1512865,
+          "p95": 0.7588801499999998
+        }
+      },
+      "visage": {
+        "tuiles": 84,
+        "mesurees": 84,
+        "effets": 0,
+        "mobile": {
+          "p50": 0.0,
+          "p95": 0.0
+        },
+        "accord": {
+          "p50": 0.0,
+          "p95": 0.0
+        },
+        "bords_par_mobile": {
+          "p50": 0.0,
+          "p95": 0.0
+        },
+        "ecart_garde": {
+          "p50": 1.0,
+          "p95": 1.0408703069789471
+        },
+        "erreur": {
+          "p50": 0.06036615,
+          "p95": 0.2753713
+        }
+      }
+    }
+  },
+  {
+    "paire": 142,
+    "coupe": false,
+    "fondu": false,
+    "regions": {
+      "corne": {
+        "tuiles": 14,
+        "mesurees": 14,
+        "effets": 0,
+        "mobile": {
+          "p50": 0.0,
+          "p95": 0.0
+        },
+        "accord": {
+          "p50": 0.0,
+          "p95": 0.0
+        },
+        "bords_par_mobile": {
+          "p50": 0.0,
+          "p95": 0.0
+        },
+        "ecart_garde": {
+          "p50": 1.0,
+          "p95": 1.0004012186675855
+        },
+        "erreur": {
+          "p50": 0.275116,
+          "p95": 0.7267545499999998
+        }
+      },
+      "visage": {
+        "tuiles": 84,
+        "mesurees": 84,
+        "effets": 0,
+        "mobile": {
+          "p50": 0.0,
+          "p95": 0.0
+        },
+        "accord": {
+          "p50": 0.0,
+          "p95": 0.0
+        },
+        "bords_par_mobile": {
+          "p50": 0.0,
+          "p95": 0.0
+        },
+        "ecart_garde": {
+          "p50": 1.0,
+          "p95": 1.0223279486244794
+        },
+        "erreur": {
+          "p50": 0.176354,
+          "p95": 0.30810075
+        }
+      }
+    }
+  },
+  {
+    "paire": 143,
+    "coupe": false,
+    "fondu": false,
+    "regions": {
+      "corne": {
+        "tuiles": 14,
+        "mesurees": 14,
+        "effets": 0,
+        "mobile": {
+          "p50": 0.0,
+          "p95": 0.0
+        },
+        "accord": {
+          "p50": 0.0,
+          "p95": 0.0
+        },
+        "bords_par_mobile": {
+          "p50": 0.0,
+          "p95": 0.0
+        },
+        "ecart_garde": {
+          "p50": 1.0,
+          "p95": 1.0
+        },
+        "erreur": {
+          "p50": 0.117955,
+          "p95": 0.6293794999999998
+        }
+      },
+      "visage": {
+        "tuiles": 84,
+        "mesurees": 84,
+        "effets": 0,
+        "mobile": {
+          "p50": 0.0,
+          "p95": 0.0
+        },
+        "accord": {
+          "p50": 0.0,
+          "p95": 0.0
+        },
+        "bords_par_mobile": {
+          "p50": 0.0,
+          "p95": 0.0
+        },
+        "ecart_garde": {
+          "p50": 1.0,
+          "p95": 1.0458786583868678
+        },
+        "erreur": {
+          "p50": 0.051050200000000004,
+          "p95": 0.23744844999999984
+        }
+      }
+    }
+  },
+  {
+    "paire": 144,
+    "coupe": false,
+    "fondu": false,
+    "regions": {
+      "corne": {
+        "tuiles": 14,
+        "mesurees": 14,
+        "effets": 0,
+        "mobile": {
+          "p50": 0.0,
+          "p95": 0.0
+        },
+        "accord": {
+          "p50": 0.0,
+          "p95": 0.0
+        },
+        "bords_par_mobile": {
+          "p50": 0.0,
+          "p95": 0.0
+        },
+        "ecart_garde": {
+          "p50": 1.0,
+          "p95": 1.0075080487818897
+        },
+        "erreur": {
+          "p50": 0.2273335,
+          "p95": 0.7968482999999998
+        }
+      },
+      "visage": {
+        "tuiles": 84,
+        "mesurees": 84,
+        "effets": 0,
+        "mobile": {
+          "p50": 0.0,
+          "p95": 0.0
+        },
+        "accord": {
+          "p50": 0.0,
+          "p95": 0.0
+        },
+        "bords_par_mobile": {
+          "p50": 0.0,
+          "p95": 0.0
+        },
+        "ecart_garde": {
+          "p50": 1.0,
+          "p95": 1.027381459159437
+        },
+        "erreur": {
+          "p50": 0.0488802,
+          "p95": 0.25133129999999987
+        }
+      }
+    }
+  },
+  {
+    "paire": 145,
+    "coupe": false,
+    "fondu": false,
+    "regions": {
+      "corne": {
+        "tuiles": 14,
+        "mesurees": 14,
+        "effets": 0,
+        "mobile": {
+          "p50": 0.0,
+          "p95": 0.0
+        },
+        "accord": {
+          "p50": 0.0,
+          "p95": 0.0
+        },
+        "bords_par_mobile": {
+          "p50": 0.0,
+          "p95": 0.0
+        },
+        "ecart_garde": {
+          "p50": 1.0,
+          "p95": 1.0
+        },
+        "erreur": {
+          "p50": 0.144418,
+          "p95": 0.6740880999999999
+        }
+      },
+      "visage": {
+        "tuiles": 84,
+        "mesurees": 84,
+        "effets": 0,
+        "mobile": {
+          "p50": 0.0,
+          "p95": 0.0
+        },
+        "accord": {
+          "p50": 0.0,
+          "p95": 0.0
+        },
+        "bords_par_mobile": {
+          "p50": 0.0,
+          "p95": 0.0
+        },
+        "ecart_garde": {
+          "p50": 1.0,
+          "p95": 1.0600651154286722
+        },
+        "erreur": {
+          "p50": 0.05876275,
+          "p95": 0.2933252999999999
+        }
+      }
+    }
+  },
+  {
+    "paire": 146,
+    "coupe": false,
+    "fondu": false,
+    "regions": {
+      "corne": {
+        "tuiles": 14,
+        "mesurees": 14,
+        "effets": 0,
+        "mobile": {
+          "p50": 0.0,
+          "p95": 0.0
+        },
+        "accord": {
+          "p50": 0.0,
+          "p95": 0.0
+        },
+        "bords_par_mobile": {
+          "p50": 0.0,
+          "p95": 0.0
+        },
+        "ecart_garde": {
+          "p50": 1.0,
+          "p95": 1.0067144102646397
+        },
+        "erreur": {
+          "p50": 0.16172999999999998,
+          "p95": 0.71175305
+        }
+      },
+      "visage": {
+        "tuiles": 84,
+        "mesurees": 84,
+        "effets": 0,
+        "mobile": {
+          "p50": 0.0,
+          "p95": 0.0
+        },
+        "accord": {
+          "p50": 0.0,
+          "p95": 0.0
+        },
+        "bords_par_mobile": {
+          "p50": 0.0,
+          "p95": 0.0
+        },
+        "ecart_garde": {
+          "p50": 1.0,
+          "p95": 1.0368604725939659
+        },
+        "erreur": {
+          "p50": 0.0639914,
+          "p95": 0.27649114999999996
+        }
+      }
+    }
+  },
+  {
+    "paire": 147,
+    "coupe": false,
+    "fondu": false,
+    "regions": {
+      "corne": {
+        "tuiles": 14,
+        "mesurees": 14,
+        "effets": 0,
+        "mobile": {
+          "p50": 0.0,
+          "p95": 0.0
+        },
+        "accord": {
+          "p50": 0.0,
+          "p95": 0.0
+        },
+        "bords_par_mobile": {
+          "p50": 0.0,
+          "p95": 0.0
+        },
+        "ecart_garde": {
+          "p50": 1.0,
+          "p95": 1.029719304027065
+        },
+        "erreur": {
+          "p50": 0.1608325,
+          "p95": 0.7174421
+        }
+      },
+      "visage": {
+        "tuiles": 84,
+        "mesurees": 84,
+        "effets": 0,
+        "mobile": {
+          "p50": 0.0,
+          "p95": 0.0
+        },
+        "accord": {
+          "p50": 0.0,
+          "p95": 0.0
+        },
+        "bords_par_mobile": {
+          "p50": 0.0,
+          "p95": 0.0
+        },
+        "ecart_garde": {
+          "p50": 1.0,
+          "p95": 1.0402786375352622
+        },
+        "erreur": {
+          "p50": 0.06495945,
+          "p95": 0.26521444999999993
+        }
+      }
+    }
+  },
+  {
+    "paire": 148,
+    "coupe": false,
+    "fondu": false,
+    "regions": {
+      "corne": {
+        "tuiles": 14,
+        "mesurees": 14,
+        "effets": 0,
+        "mobile": {
+          "p50": 0.0,
+          "p95": 0.0
+        },
+        "accord": {
+          "p50": 0.0,
+          "p95": 0.0
+        },
+        "bords_par_mobile": {
+          "p50": 0.0,
+          "p95": 0.0
+        },
+        "ecart_garde": {
+          "p50": 1.0,
+          "p95": 1.0198806115087526
+        },
+        "erreur": {
+          "p50": 0.16453,
+          "p95": 0.68660955
+        }
+      },
+      "visage": {
+        "tuiles": 84,
+        "mesurees": 84,
+        "effets": 0,
+        "mobile": {
+          "p50": 0.0,
+          "p95": 0.0
+        },
+        "accord": {
+          "p50": 0.0,
+          "p95": 0.0
+        },
+        "bords_par_mobile": {
+          "p50": 0.0,
+          "p95": 0.0
+        },
+        "ecart_garde": {
+          "p50": 1.0,
+          "p95": 1.0370328744621906
+        },
+        "erreur": {
+          "p50": 0.0643065,
+          "p95": 0.25662839999999987
+        }
+      }
+    }
+  },
+  {
+    "paire": 149,
+    "coupe": false,
+    "fondu": false,
+    "regions": {
+      "corne": {
+        "tuiles": 14,
+        "mesurees": 14,
+        "effets": 0,
+        "mobile": {
+          "p50": 0.0,
+          "p95": 0.0
+        },
+        "accord": {
+          "p50": 0.0,
+          "p95": 0.0
+        },
+        "bords_par_mobile": {
+          "p50": 0.0,
+          "p95": 0.0
+        },
+        "ecart_garde": {
+          "p50": 1.0,
+          "p95": 1.0003893531918813
+        },
+        "erreur": {
+          "p50": 0.13533250000000002,
+          "p95": 0.6584686999999999
+        }
+      },
+      "visage": {
+        "tuiles": 84,
+        "mesurees": 84,
+        "effets": 0,
+        "mobile": {
+          "p50": 0.0,
+          "p95": 0.0
+        },
+        "accord": {
+          "p50": 0.0,
+          "p95": 0.0
+        },
+        "bords_par_mobile": {
+          "p50": 0.0,
+          "p95": 0.0
+        },
+        "ecart_garde": {
+          "p50": 1.0,
+          "p95": 1.0352390379247687
+        },
+        "erreur": {
+          "p50": 0.07582459999999999,
+          "p95": 0.2718046999999998
+        }
+      }
+    }
+  },
+  {
+    "paire": 150,
+    "coupe": false,
+    "fondu": false,
+    "regions": {
+      "corne": {
+        "tuiles": 14,
+        "mesurees": 14,
+        "effets": 0,
+        "mobile": {
+          "p50": 0.0,
+          "p95": 0.0
+        },
+        "accord": {
+          "p50": 0.0,
+          "p95": 0.0
+        },
+        "bords_par_mobile": {
+          "p50": 0.0,
+          "p95": 0.0
+        },
+        "ecart_garde": {
+          "p50": 1.0,
+          "p95": 1.0177538401130561
+        },
+        "erreur": {
+          "p50": 0.14651065,
+          "p95": 0.63733685
+        }
+      },
+      "visage": {
+        "tuiles": 84,
+        "mesurees": 84,
+        "effets": 0,
+        "mobile": {
+          "p50": 0.0,
+          "p95": 0.0
+        },
+        "accord": {
+          "p50": 0.0,
+          "p95": 0.0
+        },
+        "bords_par_mobile": {
+          "p50": 0.0,
+          "p95": 0.0
+        },
+        "ecart_garde": {
+          "p50": 1.0,
+          "p95": 1.0299549967050168
+        },
+        "erreur": {
+          "p50": 0.07109425,
+          "p95": 0.27235844999999986
+        }
+      }
+    }
+  },
+  {
+    "paire": 151,
+    "coupe": false,
+    "fondu": false,
+    "regions": {
+      "corne": {
+        "tuiles": 14,
+        "mesurees": 14,
+        "effets": 0,
+        "mobile": {
+          "p50": 0.0,
+          "p95": 0.0
+        },
+        "accord": {
+          "p50": 0.0,
+          "p95": 0.0
+        },
+        "bords_par_mobile": {
+          "p50": 0.0,
+          "p95": 0.0
+        },
+        "ecart_garde": {
+          "p50": 1.0,
+          "p95": 1.003583710947181
+        },
+        "erreur": {
+          "p50": 0.12185019999999999,
+          "p95": 0.56245935
+        }
+      },
+      "visage": {
+        "tuiles": 84,
+        "mesurees": 84,
+        "effets": 0,
+        "mobile": {
+          "p50": 0.0,
+          "p95": 0.0
+        },
+        "accord": {
+          "p50": 0.0,
+          "p95": 0.0
+        },
+        "bords_par_mobile": {
+          "p50": 0.0,
+          "p95": 0.0
+        },
+        "ecart_garde": {
+          "p50": 1.0,
+          "p95": 1.0358060182008604
+        },
+        "erreur": {
+          "p50": 0.07231645,
+          "p95": 0.2792927499999999
+        }
+      }
+    }
+  },
+  {
+    "paire": 152,
+    "coupe": false,
+    "fondu": false,
+    "regions": {
+      "corne": {
+        "tuiles": 14,
+        "mesurees": 14,
+        "effets": 0,
+        "mobile": {
+          "p50": 0.0,
+          "p95": 0.0
+        },
+        "accord": {
+          "p50": 0.0,
+          "p95": 0.0
+        },
+        "bords_par_mobile": {
+          "p50": 0.0,
+          "p95": 0.0
+        },
+        "ecart_garde": {
+          "p50": 1.0,
+          "p95": 1.0103584254589906
+        },
+        "erreur": {
+          "p50": 0.133399,
+          "p95": 0.51635965
+        }
+      },
+      "visage": {
+        "tuiles": 84,
+        "mesurees": 84,
+        "effets": 0,
+        "mobile": {
+          "p50": 0.0,
+          "p95": 0.0
+        },
+        "accord": {
+          "p50": 0.0,
+          "p95": 0.0
+        },
+        "bords_par_mobile": {
+          "p50": 0.0,
+          "p95": 0.0
+        },
+        "ecart_garde": {
+          "p50": 1.0,
+          "p95": 1.044799117053928
+        },
+        "erreur": {
+          "p50": 0.0780276,
+          "p95": 0.2563727499999999
+        }
+      }
+    }
+  },
+  {
+    "paire": 153,
+    "coupe": false,
+    "fondu": false,
+    "regions": {
+      "corne": {
+        "tuiles": 14,
+        "mesurees": 14,
+        "effets": 0,
+        "mobile": {
+          "p50": 0.0,
+          "p95": 0.0
+        },
+        "accord": {
+          "p50": 0.0,
+          "p95": 0.0
+        },
+        "bords_par_mobile": {
+          "p50": 0.0,
+          "p95": 0.0
+        },
+        "ecart_garde": {
+          "p50": 1.0,
+          "p95": 1.0100724298883532
+        },
+        "erreur": {
+          "p50": 0.23827900000000002,
+          "p95": 0.48652164999999997
+        }
+      },
+      "visage": {
+        "tuiles": 84,
+        "mesurees": 84,
+        "effets": 0,
+        "mobile": {
+          "p50": 0.0,
+          "p95": 0.0
+        },
+        "accord": {
+          "p50": 0.0,
+          "p95": 0.0
+        },
+        "bords_par_mobile": {
+          "p50": 0.0,
+          "p95": 0.0
+        },
+        "ecart_garde": {
+          "p50": 1.0,
+          "p95": 1.0253448605597801
+        },
+        "erreur": {
+          "p50": 0.0681508,
+          "p95": 0.26845779999999997
+        }
+      }
+    }
+  },
+  {
+    "paire": 154,
+    "coupe": false,
+    "fondu": false,
+    "regions": {
+      "corne": {
+        "tuiles": 14,
+        "mesurees": 14,
+        "effets": 0,
+        "mobile": {
+          "p50": 0.0,
+          "p95": 0.0
+        },
+        "accord": {
+          "p50": 0.0,
+          "p95": 0.0
+        },
+        "bords_par_mobile": {
+          "p50": 0.0,
+          "p95": 0.0
+        },
+        "ecart_garde": {
+          "p50": 1.0,
+          "p95": 1.0
+        },
+        "erreur": {
+          "p50": 0.186278,
+          "p95": 0.49965919999999997
+        }
+      },
+      "visage": {
+        "tuiles": 84,
+        "mesurees": 84,
+        "effets": 0,
+        "mobile": {
+          "p50": 0.0,
+          "p95": 0.0
+        },
+        "accord": {
+          "p50": 0.0,
+          "p95": 0.0
+        },
+        "bords_par_mobile": {
+          "p50": 0.0,
+          "p95": 0.0
+        },
+        "ecart_garde": {
+          "p50": 1.0,
+          "p95": 1.0431583492589829
+        },
+        "erreur": {
+          "p50": 0.07746995000000001,
+          "p95": 0.23820434999999998
+        }
+      }
+    }
+  },
+  {
+    "paire": 155,
+    "coupe": false,
+    "fondu": false,
+    "regions": {
+      "corne": {
+        "tuiles": 14,
+        "mesurees": 14,
+        "effets": 0,
+        "mobile": {
+          "p50": 0.0,
+          "p95": 0.0
+        },
+        "accord": {
+          "p50": 0.0,
+          "p95": 0.0
+        },
+        "bords_par_mobile": {
+          "p50": 0.0,
+          "p95": 0.0
+        },
+        "ecart_garde": {
+          "p50": 1.0,
+          "p95": 1.0
+        },
+        "erreur": {
+          "p50": 0.19127650000000002,
+          "p95": 0.4787316
+        }
+      },
+      "visage": {
+        "tuiles": 84,
+        "mesurees": 84,
+        "effets": 0,
+        "mobile": {
+          "p50": 0.0,
+          "p95": 0.0
+        },
+        "accord": {
+          "p50": 0.0,
+          "p95": 0.0
+        },
+        "bords_par_mobile": {
+          "p50": 0.0,
+          "p95": 0.0
+        },
+        "ecart_garde": {
+          "p50": 1.0,
+          "p95": 1.0361184736489641
+        },
+        "erreur": {
+          "p50": 0.08493615,
+          "p95": 0.2637102499999999
+        }
+      }
+    }
+  },
+  {
+    "paire": 156,
+    "coupe": false,
+    "fondu": false,
+    "regions": {
+      "corne": {
+        "tuiles": 14,
+        "mesurees": 14,
+        "effets": 0,
+        "mobile": {
+          "p50": 0.0,
+          "p95": 0.0
+        },
+        "accord": {
+          "p50": 0.0,
+          "p95": 0.0
+        },
+        "bords_par_mobile": {
+          "p50": 0.0,
+          "p95": 0.0
+        },
+        "ecart_garde": {
+          "p50": 1.0,
+          "p95": 1.000724000387051
+        },
+        "erreur": {
+          "p50": 0.19477450000000002,
+          "p95": 0.4673118
+        }
+      },
+      "visage": {
+        "tuiles": 84,
+        "mesurees": 84,
+        "effets": 0,
+        "mobile": {
+          "p50": 0.0,
+          "p95": 0.0
+        },
+        "accord": {
+          "p50": 0.0,
+          "p95": 0.0
+        },
+        "bords_par_mobile": {
+          "p50": 0.0,
+          "p95": 0.0
+        },
+        "ecart_garde": {
+          "p50": 1.0,
+          "p95": 1.0543555572537238
+        },
+        "erreur": {
+          "p50": 0.0735479,
+          "p95": 0.2617533999999999
+        }
+      }
+    }
+  },
+  {
+    "paire": 157,
+    "coupe": false,
+    "fondu": false,
+    "regions": {
+      "corne": {
+        "tuiles": 14,
+        "mesurees": 14,
+        "effets": 0,
+        "mobile": {
+          "p50": 0.0,
+          "p95": 0.0
+        },
+        "accord": {
+          "p50": 0.0,
+          "p95": 0.0
+        },
+        "bords_par_mobile": {
+          "p50": 0.0,
+          "p95": 0.0
+        },
+        "ecart_garde": {
+          "p50": 1.0,
+          "p95": 1.0365121621226943
+        },
+        "erreur": {
+          "p50": 0.230482,
+          "p95": 0.52851755
+        }
+      },
+      "visage": {
+        "tuiles": 84,
+        "mesurees": 84,
+        "effets": 0,
+        "mobile": {
+          "p50": 0.0,
+          "p95": 0.0
+        },
+        "accord": {
+          "p50": 0.0,
+          "p95": 0.0
+        },
+        "bords_par_mobile": {
+          "p50": 0.0,
+          "p95": 0.0
+        },
+        "ecart_garde": {
+          "p50": 1.0,
+          "p95": 1.0620539070610175
+        },
+        "erreur": {
+          "p50": 0.0645499,
+          "p95": 0.25379209999999996
+        }
+      }
+    }
+  },
+  {
+    "paire": 158,
+    "coupe": false,
+    "fondu": false,
+    "regions": {
+      "corne": {
+        "tuiles": 14,
+        "mesurees": 14,
+        "effets": 0,
+        "mobile": {
+          "p50": 0.0,
+          "p95": 0.0
+        },
+        "accord": {
+          "p50": 0.0,
+          "p95": 0.0
+        },
+        "bords_par_mobile": {
+          "p50": 0.0,
+          "p95": 0.0
+        },
+        "ecart_garde": {
+          "p50": 1.0,
+          "p95": 1.0092909686391225
+        },
+        "erreur": {
+          "p50": 0.1667115,
+          "p95": 0.5538609
+        }
+      },
+      "visage": {
+        "tuiles": 84,
+        "mesurees": 84,
+        "effets": 0,
+        "mobile": {
+          "p50": 0.0,
+          "p95": 0.0
+        },
+        "accord": {
+          "p50": 0.0,
+          "p95": 0.0
+        },
+        "bords_par_mobile": {
+          "p50": 0.0,
+          "p95": 0.0
+        },
+        "ecart_garde": {
+          "p50": 1.0,
+          "p95": 1.045332836218021
+        },
+        "erreur": {
+          "p50": 0.07159215,
+          "p95": 0.2618188
+        }
+      }
+    }
+  }
+]

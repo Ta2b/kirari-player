@@ -1,0 +1,88 @@
+{
+  "gpu": false,
+  "original_preflight_sha256": "31077e3419db93fc61e733575301a39f9fe269cbf3488c94052b3f09ceb86206",
+  "first_result": {
+    "returncode": 0,
+    "case": "16x16-half",
+    "route": "rhi",
+    "mode": "quality",
+    "output": {
+      "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/kirari-rhi-pool.6swa_up0/quality-rhi-16x16-half.f16",
+      "bytes": 1536,
+      "sha256": "fcccd18cf08f0ecc099b09d31311a3139add761dd6a25fd9d2642c0a27ee9f7a"
+    },
+    "spv": {
+      "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/kirari-rhi-pool.6swa_up0/quality-rhi-16x16-half.spv",
+      "bytes": 4112,
+      "sha256": "241a9a50807f017decce62d4a25649c34eb5d35392e0f854dad696e47b1fcd22"
+    }
+  },
+  "first_result_sha256": "c67736eac7aece19898528cde21ff415036f85680c74ea845183f3c832a3e1fd",
+  "first_log_sha256": "da993efe1221d03fe02487a7e29b8477b9fa201bcde5f2f8d03a7dd9bdfdf25e",
+  "actual_runtime_spv": {
+    "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/kirari-rhi-pool.6swa_up0/quality-rhi-16x16-half.spv",
+    "bytes": 4112,
+    "sha256": "241a9a50807f017decce62d4a25649c34eb5d35392e0f854dad696e47b1fcd22"
+  },
+  "direct": {
+    "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/portable-slang-rhi-20261130/pool_direct-v13",
+    "bytes": 84432,
+    "sha256": "fedb186b5215dbb278806e0ed47c0719d755d5a8d2fc499faa6892319458918f"
+  },
+  "headers": {
+    "network.h": {
+      "stock_sha256": "9ee99662cc83c351991c4c76cee32c9ace7ea7eb535c802014d2b3e0dc633897",
+      "overlay": {
+        "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/portable-slang-rhi-20261130/direct-v13-include/gpu/slang/network.h",
+        "bytes": 15022,
+        "sha256": "9ee99662cc83c351991c4c76cee32c9ace7ea7eb535c802014d2b3e0dc633897"
+      },
+      "changed": false
+    },
+    "vulkan.h": {
+      "stock_sha256": "e401b09eef828f0d54b2457dbe3ae4704b8bb4eeea383eb56ded73f2767d0c85",
+      "overlay": {
+        "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/portable-slang-rhi-20261130/direct-v13-include/gpu/slang/vulkan.h",
+        "bytes": 12563,
+        "sha256": "bcb359f63caab5a8222b4b16908fa5a0bae658a6759adcff237cd2f2e2ca586c"
+      },
+      "changed": true
+    },
+    "plan.h": {
+      "stock_sha256": "d701bb3b063f1939fe47a7a0821d4e3006e329427c4a91dbd0dc12b38f7c0fe7",
+      "overlay": {
+        "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/portable-slang-rhi-20261130/direct-v13-include/gpu/slang/plan.h",
+        "bytes": 5342,
+        "sha256": "d701bb3b063f1939fe47a7a0821d4e3006e329427c4a91dbd0dc12b38f7c0fe7"
+      },
+      "changed": false
+    },
+    "data.h": {
+      "stock_sha256": "eb78bccd06bfb69dc88ddaa899a0a2316b0b2fb3dea122426e9ae7ae36c85839",
+      "overlay": {
+        "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/portable-slang-rhi-20261130/direct-v13-include/gpu/slang/data.h",
+        "bytes": 1014,
+        "sha256": "eb78bccd06bfb69dc88ddaa899a0a2316b0b2fb3dea122426e9ae7ae36c85839"
+      },
+      "changed": false
+    }
+  },
+  "command": [
+    "g++",
+    "-std=c++23",
+    "-O2",
+    "-Wall",
+    "-Wextra",
+    "-Werror",
+    "-Wno-missing-field-initializers",
+    "-I",
+    "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/portable-slang-rhi-20261130/direct-v13-include",
+    "-isystem",
+    "/home/ta2b/ajp-deps-main/include",
+    "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/research_notes/Automatisation du portage Kirari/rhi-pool/pool_direct.cpp",
+    "-l:libvulkan.so.1",
+    "-o",
+    "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/portable-slang-rhi-20261130/pool_direct-v13"
+  ],
+  "scope": "Only Vulkan API1.3 + VulkanMemoryModel queried/enabled for direct generic; same actual SPIR-V and fixture, no changed shader"
+}

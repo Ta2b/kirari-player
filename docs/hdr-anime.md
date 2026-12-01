@@ -173,6 +173,8 @@ pile, un quart d'image 4K, une seule fois.
 ## Le grade avant le warp (13/11, toujours pris depuis le 19/11)
 
 Sans réglage depuis le 19/11 (choix de Tatoub) ; la clé `grade_before_warp` d'un ancien `play.toml` est ignorée.
+Le diagnostic CLI `--debug --grade-at-screen` laisse la préférence de grade inchangée mais saute le grade des
+sources pour comparer le grade final à PTS et recette identiques ; il n'est ni le défaut, ni une clé de réglage.
 Avec RIFE ou DistilDRBA en variante mouvement, chaque image source est gradée une fois avant que le warp n'en tire
 les images intermédiaires : à ×7, un grade par source au lieu de sept, un par image affichée. Warp après SPAN,
 c'est la sortie de SPAN, gradée sur place. Sans SPAN (le 19/11), c'est une copie de la source à la taille de
@@ -234,11 +236,17 @@ carte ne sépare une lumière d'une surface ; la marge reste donc entière parto
 La tache verte de la même image venait de la paire qui enjambait la coupe de 977,2 s : NVOF y voyait 243
 tuiles d'effet. Une coupe ne donne plus de tuiles.
 
-- **Le masque** (`render/effect_mask.h`) : par tuile, la marge entière, et la couche des effets sûrs sur
-  la classe effet (`app/play/effect_book.h`, `effect_tiles_of`) ; une coupe le remet au neutre. Dilaté
-  d'une tuile, lissé dans le temps (vers l'effet en 40 ms, hors de lui en 0,7 s), flouté en 3 × 3, lu en
-  bilinéaire. Une paire tenue ou un fondu n'apprennent rien (un effet animé en deux ne retombe pas une
-  paire sur deux).
+- **Le masque** (`render/effect_mask.h`) : par tuile, la marge entière, et le supplément sur les seules
+  éclaircies prouvées de la paire courante (`app/play/effect_book.h`, `effect_tiles_of`). La preuve est
+  directionnelle après le recalage de la caméra, sans dépendre des classes lissées ni de l'écart brut
+  NVOF. Elle est ramenée prudemment sur la grille de la source b (affine affinée, déplacement au plus
+  d'une demi-tuile et résidu décor mesuré dans la tolérance photométrique existante). Dilaté d'une tuile,
+  lissé vers l'effet en 40 ms, flouté en 3 × 3, lu en bilinéaire.
+  Sans preuve actuelle (y compris sur un assombrissement ou un fondu), le supplément disparaît sans
+  la traîne historique de 0,7 s. Une même source réellement représentée conserve sa preuve. Deux sources
+  distinctes, même de luma identique, ne sont pas prouvées identiques en RGB : une tenue distincte sans
+  nouvelle preuve perd donc le supplément (rappel et risque de scintillement à qualifier). Une coupe remet
+  le masque au neutre.
 - **Le grade** : un hook de plus sur OUTPUT, devant la passe anime (`render/effect_pass.h`), met le masque
   dans l'alpha. Il n'ajoute pas de passe : ses quelques lignes se fondent dans la couleur en attente
   (`PL_HOOK_SIG_COLOR`), que libplacebo rend de toute façon pour la passe anime. Une passe à part recopiait
@@ -250,7 +258,7 @@ tuiles d'effet. Une coupe ne donne plus de tuiles.
 - **Plus haut sur les effets sûrs** (essai du PC du 19/11 sur main 5bc93d99 : l'effet se voyait, 2 % des
   pixels à plus de 10 % d'écart à 16:20, d'où la demande d'un effet plus marqué sur les vrais effets sans
   toucher au reste). Une seconde couche du masque (`EffectMask::sure`, lissée, dilatée et floutée comme la
-  première) suit les seules tuiles de la classe effet. La passe du masque pose les deux couches dans une
+  première, mais sans traîne temporelle) suit les seules tuiles d'éclaircie prouvée. La passe du masque pose les deux couches dans une
   seule valeur (codes 0 à 127 sur 255 pour la part gardée, 127 à 255 pour l'effet sûr : « tout gardé,
   aucun effet » reste exact en 8 bits). Sur un effet sûr, la porte des lumières s'ouvre dès 30 % du blanc
   (pleine à 60 %, `fx_gate_lo`, `fx_gate_hi`) au lieu de 55 à 95 %, sur un écart à la zone de 0,02 à 0,15
@@ -279,14 +287,28 @@ tuiles d'effet. Une coupe ne donne plus de tuiles.
 - **Les effets de la carte, éteints par défaut.** Dans **HDR → Avancé**, « Éclats guidés par la carte de la scène
   (essai) » active le masque pendant la lecture, comme `--effect-highlights` (avec `--debug`).
   « Renforcer les lueurs locales » agit sur les lueurs détectées dans l'image, en lecture et à l'export.
-- **Sans carte** (AMD, Intel, NVOF refusé, sans `--effect-highlights` ou avec `--no-effect-highlights`), le masque revient lentement au neutre
-  puis la passe s'ôte : le grade est celui d'aujourd'hui, au code près du lissage temporel de la passe de
+- **Sans carte** (AMD, Intel, NVOF refusé, sans `--effect-highlights` ou avec `--no-effect-highlights`), le supplément
+  guidé disparaît (hors tenue identique prouvée). Le grade local reste inchangé, au code près du lissage temporel de la passe de
   zone (`tests/unit/render/grade_gpu_effects_test.cpp`). Si le GPU refuse la passe du masque (aucun format
   échantillonnable pour sa texture), le journal le dit une fois et le grade reste celui d'aujourd'hui.
   Le grade avant le warp (`source_grade.h`) suit son propre masque, nourri pour chaque source gradée par la
-  note de son époque qui se termine le plus près de la source, sans la dépasser
-  (`EffectBook::for_source`, au plus 250 ms avant elle : au-delà, le masque revient au neutre). Une paire
-  calculée en avance ne peut donc pas prêter sa lueur à une image antérieure. L'export ne lit pas le masque.
+  note de son époque et de son PTS exact (`EffectBook::for_source`). Une carte en retard n'est jamais
+  réétiquetée pour une autre image. Une source agrandie avant que sa preuve soit relue ne reçoit pas le
+  supplément. Sans grade source, une synthèse reçoit au plus la fraction du guide de b sur l'intervalle
+  exact de la paire dont les deux identifiants correspondent réellement (un Smooth vers une autre source
+  ne reçoit pas cette preuve). La montée tient compte du pas de présentation ; à l'extinction, le guide
+  est nul dès le premier instant de la paire suivante. Une tenue de même identité vaut sur l'intervalle.
+  Une clé GMFSS hybride, qui n'est pas une source, ne reçoit qu'une fraction de sa propre preuve sans
+  avancer l'historique du grade des sources. Le SPAN entier déjà gradé ne reprend pas un ancien ou ne
+  manque pas un nouveau supplément guidé sur des sources distinctes, même si leur luma est jugée tenue.
+  Le rappel des lueurs en mouvement important ou en extinction
+  est volontairement réduit : sans preuve, le détecteur local indépendant reste seul. L'export ne lit pas le masque.
+  Sans interpolation ni SPAN déjà anticipé, l'option guide ouvre une source d'avance en CUDA à la
+  création de la chaîne : un tampon RGB FP16 de travail (environ 12 Mio en 1080p) et une image de décodage,
+  réutilisée à son tour. La carte est lancée derrière la paire, sans mesure synchrone additionnelle ni
+  attente de NVOF. Une carte en retard n'est pas un
+  échec de lecture. Si l'option a été désactivée à l'ouverture, réouvrir la chaîne pour bénéficier de
+  cette avance ; un refus du tampon ou de l'avance garde la lecture sans supplément non prouvé.
 - **Le journal de fin** dit ce que le masque a fait, à l'écran et au grade avant le warp, dès qu'une image
   a eu la carte : « éclats sur les effets (grade avant le warp) : N images gradées, … avec la carte de la
   scène, … avec le masque (… %), marge des éclats retenue hors effet … % en moyenne ; à voir : 1:23 (effet
@@ -299,9 +321,15 @@ tuiles d'effet. Une coupe ne donne plus de tuiles.
   une lumière retenue magenta, un décor sans lumière bleu ; sans masque, ni vert ni bleu. La vue passe par
   la pile de LUT du lecteur et s'y lit (`grade_gpu_effects_test.cpp`). Chaque
   instantané dit au journal son image et le masque de celle-ci, celui de l'écran ou celui du grade avant
-  le warp, retrouvé par son pts (« instantané … (image source à 16:20,042) : masque des effets (grade avant
+  le warp, retrouvé par ses époque, identifiant et pts exacts (« instantané … (image source à 16:20,042) : masque des effets (grade avant
   le warp) de 60 × 34 tuiles, effet sûr sur … % d'entre elles, marge des éclats retenue sur … % », ou
-  « neutre » sans carte). Après un départ ou un saut, le masque part du neutre et descend en 0,7 s : lancer
+  « neutre » sans carte). Pour une synthèse issue de sources déjà gradées, aucun masque unique n'a été
+  mesuré ; le journal dit « non mesuré pour cette image » plutôt que de lui attribuer une source voisine.
+  Pour un banc de pixels, `--debug --snapshot-video-only` exclut uniquement de l'instantané les contrôles,
+  leurs dégradés animés, l'OSD et les sous-titres ; l'affichage normal reste inchangé. Le PPM historique,
+  sans cette option, capture toujours la fenêtre avec son interface. Les bancs `lumieres_gpu.py` et
+  `lumieres_interp_gpu.py` exigent ce mode vidéo seule afin que l'activité du pointeur ne change pas la
+  mesure HDR au même PTS. Après un départ ou un saut, seul un nouvel éclaircissement prouvé peut réactiver le supplément : lancer
   la lecture une dizaine de secondes avant le moment voulu. Pour comparer deux lectures (avec et sans
   `--effect-highlights`), `--pause-at=S` (essai) met en pause sur la première image source de pts S ou
   après, la même d'une lecture à l'autre ; l'instantané se prend ensuite, en pause, et son pts le

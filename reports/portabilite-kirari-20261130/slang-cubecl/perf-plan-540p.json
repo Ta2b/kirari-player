@@ -1,0 +1,1090 @@
+{
+  "fixture": "/dev/shm/kirari-cubecl.m5uCuD/perf-rife16-540p",
+  "fixture_manifest_sha256": "99d4dcddcb552e63e7153f7ca53fd0b548f1eaf6bff8603c08f5e19ae89e69af",
+  "shape_hwc": [
+    540,
+    960,
+    16
+  ],
+  "counts": 8294400,
+  "batch": 8,
+  "iterations_per_pass": 12,
+  "passes_per_run": 2,
+  "rounds": 2,
+  "expected_device": "NVIDIA GeForce RTX 4070 Ti",
+  "gpu_index": 0,
+  "gate": {
+    "atol": 1e-05,
+    "rtol": 2e-05
+  },
+  "sha256_binaries": {
+    "slang": "60877ef94daf644c945c77d08cd07c8779cd2b7057db0f75baa33be2cd72bac2",
+    "cubecl": "5d35319caece1132bb2287334499fd3cfed203ba64e321daab1449028d54a1de"
+  },
+  "sha256_shaders": {
+    "conv.spv": "fa97f5728c3c091feb95da9bcd62a0ffd9cd60c733391a9d1be58413d7da3b86",
+    "fused.spv": "408de0e2d6c7cb1e6d1a3770fa10b494242bd2a935509fc9a66479d94bd7f7b0",
+    "mix.spv": "d52fe9426c2f2bb15b2e2e0ece2494cbfc0bd72dc8486bb7fe56e78ef093c410",
+    "warp.spv": "8a34f76ab9fe797d2b44afbaa16cf3cbc8675ecb45678cbe7ef15d7b73a2df7f"
+  },
+  "quality": [
+    {
+      "backend": "slang",
+      "op": "conv",
+      "command": [
+        "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/slang-cubecl/vulkan_perf_probe",
+        "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/slang-cubecl/perf-shaders",
+        "/dev/shm/kirari-cubecl.m5uCuD/perf-rife16-540p",
+        "/dev/shm/kirari-cubecl.m5uCuD/perf-output/quality-conv-slang",
+        "check",
+        "1",
+        "conv",
+        "NVIDIA GeForce RTX 4070 Ti"
+      ],
+      "check": [
+        "python3",
+        "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/slang-cubecl/perf_fixture.py",
+        "check",
+        "/dev/shm/kirari-cubecl.m5uCuD/perf-rife16-540p",
+        "/dev/shm/kirari-cubecl.m5uCuD/perf-output/quality-conv-slang",
+        "--op",
+        "conv"
+      ],
+      "output": "/dev/shm/kirari-cubecl.m5uCuD/perf-output/quality-conv-slang"
+    },
+    {
+      "backend": "cubecl",
+      "op": "conv",
+      "command": [
+        "/dev/shm/kirari-cubecl.m5uCuD/cubecl_perf_probe",
+        "/dev/shm/kirari-cubecl.m5uCuD/perf-rife16-540p",
+        "/dev/shm/kirari-cubecl.m5uCuD/perf-output/quality-conv-cubecl",
+        "check",
+        "0",
+        "NVIDIA GeForce RTX 4070 Ti",
+        "1",
+        "conv"
+      ],
+      "check": [
+        "python3",
+        "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/slang-cubecl/perf_fixture.py",
+        "check",
+        "/dev/shm/kirari-cubecl.m5uCuD/perf-rife16-540p",
+        "/dev/shm/kirari-cubecl.m5uCuD/perf-output/quality-conv-cubecl",
+        "--op",
+        "conv"
+      ],
+      "output": "/dev/shm/kirari-cubecl.m5uCuD/perf-output/quality-conv-cubecl"
+    },
+    {
+      "backend": "slang",
+      "op": "warp",
+      "command": [
+        "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/slang-cubecl/vulkan_perf_probe",
+        "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/slang-cubecl/perf-shaders",
+        "/dev/shm/kirari-cubecl.m5uCuD/perf-rife16-540p",
+        "/dev/shm/kirari-cubecl.m5uCuD/perf-output/quality-warp-slang",
+        "check",
+        "1",
+        "warp",
+        "NVIDIA GeForce RTX 4070 Ti"
+      ],
+      "check": [
+        "python3",
+        "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/slang-cubecl/perf_fixture.py",
+        "check",
+        "/dev/shm/kirari-cubecl.m5uCuD/perf-rife16-540p",
+        "/dev/shm/kirari-cubecl.m5uCuD/perf-output/quality-warp-slang",
+        "--op",
+        "warp"
+      ],
+      "output": "/dev/shm/kirari-cubecl.m5uCuD/perf-output/quality-warp-slang"
+    },
+    {
+      "backend": "cubecl",
+      "op": "warp",
+      "command": [
+        "/dev/shm/kirari-cubecl.m5uCuD/cubecl_perf_probe",
+        "/dev/shm/kirari-cubecl.m5uCuD/perf-rife16-540p",
+        "/dev/shm/kirari-cubecl.m5uCuD/perf-output/quality-warp-cubecl",
+        "check",
+        "0",
+        "NVIDIA GeForce RTX 4070 Ti",
+        "1",
+        "warp"
+      ],
+      "check": [
+        "python3",
+        "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/slang-cubecl/perf_fixture.py",
+        "check",
+        "/dev/shm/kirari-cubecl.m5uCuD/perf-rife16-540p",
+        "/dev/shm/kirari-cubecl.m5uCuD/perf-output/quality-warp-cubecl",
+        "--op",
+        "warp"
+      ],
+      "output": "/dev/shm/kirari-cubecl.m5uCuD/perf-output/quality-warp-cubecl"
+    },
+    {
+      "backend": "slang",
+      "op": "fused",
+      "command": [
+        "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/slang-cubecl/vulkan_perf_probe",
+        "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/slang-cubecl/perf-shaders",
+        "/dev/shm/kirari-cubecl.m5uCuD/perf-rife16-540p",
+        "/dev/shm/kirari-cubecl.m5uCuD/perf-output/quality-fused-slang",
+        "check",
+        "1",
+        "fused",
+        "NVIDIA GeForce RTX 4070 Ti"
+      ],
+      "check": [
+        "python3",
+        "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/slang-cubecl/perf_fixture.py",
+        "check",
+        "/dev/shm/kirari-cubecl.m5uCuD/perf-rife16-540p",
+        "/dev/shm/kirari-cubecl.m5uCuD/perf-output/quality-fused-slang",
+        "--op",
+        "fused"
+      ],
+      "output": "/dev/shm/kirari-cubecl.m5uCuD/perf-output/quality-fused-slang"
+    },
+    {
+      "backend": "cubecl",
+      "op": "fused",
+      "command": [
+        "/dev/shm/kirari-cubecl.m5uCuD/cubecl_perf_probe",
+        "/dev/shm/kirari-cubecl.m5uCuD/perf-rife16-540p",
+        "/dev/shm/kirari-cubecl.m5uCuD/perf-output/quality-fused-cubecl",
+        "check",
+        "0",
+        "NVIDIA GeForce RTX 4070 Ti",
+        "1",
+        "fused"
+      ],
+      "check": [
+        "python3",
+        "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/slang-cubecl/perf_fixture.py",
+        "check",
+        "/dev/shm/kirari-cubecl.m5uCuD/perf-rife16-540p",
+        "/dev/shm/kirari-cubecl.m5uCuD/perf-output/quality-fused-cubecl",
+        "--op",
+        "fused"
+      ],
+      "output": "/dev/shm/kirari-cubecl.m5uCuD/perf-output/quality-fused-cubecl"
+    },
+    {
+      "backend": "slang",
+      "op": "split",
+      "command": [
+        "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/slang-cubecl/vulkan_perf_probe",
+        "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/slang-cubecl/perf-shaders",
+        "/dev/shm/kirari-cubecl.m5uCuD/perf-rife16-540p",
+        "/dev/shm/kirari-cubecl.m5uCuD/perf-output/quality-split-slang",
+        "check",
+        "1",
+        "split",
+        "NVIDIA GeForce RTX 4070 Ti"
+      ],
+      "check": [
+        "python3",
+        "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/slang-cubecl/perf_fixture.py",
+        "check",
+        "/dev/shm/kirari-cubecl.m5uCuD/perf-rife16-540p",
+        "/dev/shm/kirari-cubecl.m5uCuD/perf-output/quality-split-slang",
+        "--op",
+        "split"
+      ],
+      "output": "/dev/shm/kirari-cubecl.m5uCuD/perf-output/quality-split-slang"
+    },
+    {
+      "backend": "cubecl",
+      "op": "split",
+      "command": [
+        "/dev/shm/kirari-cubecl.m5uCuD/cubecl_perf_probe",
+        "/dev/shm/kirari-cubecl.m5uCuD/perf-rife16-540p",
+        "/dev/shm/kirari-cubecl.m5uCuD/perf-output/quality-split-cubecl",
+        "check",
+        "0",
+        "NVIDIA GeForce RTX 4070 Ti",
+        "1",
+        "split"
+      ],
+      "check": [
+        "python3",
+        "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/slang-cubecl/perf_fixture.py",
+        "check",
+        "/dev/shm/kirari-cubecl.m5uCuD/perf-rife16-540p",
+        "/dev/shm/kirari-cubecl.m5uCuD/perf-output/quality-split-cubecl",
+        "--op",
+        "split"
+      ],
+      "output": "/dev/shm/kirari-cubecl.m5uCuD/perf-output/quality-split-cubecl"
+    }
+  ],
+  "steps": [
+    {
+      "run_id": "conv-r1-p1-slang",
+      "op": "conv",
+      "backend": "slang",
+      "round": 1,
+      "position": 1,
+      "output": "/dev/shm/kirari-cubecl.m5uCuD/perf-output/conv-r1-p1-slang",
+      "command": [
+        "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/slang-cubecl/vulkan_perf_probe",
+        "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/slang-cubecl/perf-shaders",
+        "/dev/shm/kirari-cubecl.m5uCuD/perf-rife16-540p",
+        "/dev/shm/kirari-cubecl.m5uCuD/perf-output/conv-r1-p1-slang",
+        "12",
+        "8",
+        "conv",
+        "NVIDIA GeForce RTX 4070 Ti"
+      ],
+      "check": [
+        "python3",
+        "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/slang-cubecl/perf_fixture.py",
+        "check",
+        "/dev/shm/kirari-cubecl.m5uCuD/perf-rife16-540p",
+        "/dev/shm/kirari-cubecl.m5uCuD/perf-output/conv-r1-p1-slang",
+        "--op",
+        "conv"
+      ]
+    },
+    {
+      "run_id": "conv-r1-p2-cubecl",
+      "op": "conv",
+      "backend": "cubecl",
+      "round": 1,
+      "position": 2,
+      "output": "/dev/shm/kirari-cubecl.m5uCuD/perf-output/conv-r1-p2-cubecl",
+      "command": [
+        "/dev/shm/kirari-cubecl.m5uCuD/cubecl_perf_probe",
+        "/dev/shm/kirari-cubecl.m5uCuD/perf-rife16-540p",
+        "/dev/shm/kirari-cubecl.m5uCuD/perf-output/conv-r1-p2-cubecl",
+        "12",
+        "0",
+        "NVIDIA GeForce RTX 4070 Ti",
+        "8",
+        "conv"
+      ],
+      "check": [
+        "python3",
+        "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/slang-cubecl/perf_fixture.py",
+        "check",
+        "/dev/shm/kirari-cubecl.m5uCuD/perf-rife16-540p",
+        "/dev/shm/kirari-cubecl.m5uCuD/perf-output/conv-r1-p2-cubecl",
+        "--op",
+        "conv"
+      ]
+    },
+    {
+      "run_id": "conv-r1-p3-cubecl",
+      "op": "conv",
+      "backend": "cubecl",
+      "round": 1,
+      "position": 3,
+      "output": "/dev/shm/kirari-cubecl.m5uCuD/perf-output/conv-r1-p3-cubecl",
+      "command": [
+        "/dev/shm/kirari-cubecl.m5uCuD/cubecl_perf_probe",
+        "/dev/shm/kirari-cubecl.m5uCuD/perf-rife16-540p",
+        "/dev/shm/kirari-cubecl.m5uCuD/perf-output/conv-r1-p3-cubecl",
+        "12",
+        "0",
+        "NVIDIA GeForce RTX 4070 Ti",
+        "8",
+        "conv"
+      ],
+      "check": [
+        "python3",
+        "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/slang-cubecl/perf_fixture.py",
+        "check",
+        "/dev/shm/kirari-cubecl.m5uCuD/perf-rife16-540p",
+        "/dev/shm/kirari-cubecl.m5uCuD/perf-output/conv-r1-p3-cubecl",
+        "--op",
+        "conv"
+      ]
+    },
+    {
+      "run_id": "conv-r1-p4-slang",
+      "op": "conv",
+      "backend": "slang",
+      "round": 1,
+      "position": 4,
+      "output": "/dev/shm/kirari-cubecl.m5uCuD/perf-output/conv-r1-p4-slang",
+      "command": [
+        "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/slang-cubecl/vulkan_perf_probe",
+        "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/slang-cubecl/perf-shaders",
+        "/dev/shm/kirari-cubecl.m5uCuD/perf-rife16-540p",
+        "/dev/shm/kirari-cubecl.m5uCuD/perf-output/conv-r1-p4-slang",
+        "12",
+        "8",
+        "conv",
+        "NVIDIA GeForce RTX 4070 Ti"
+      ],
+      "check": [
+        "python3",
+        "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/slang-cubecl/perf_fixture.py",
+        "check",
+        "/dev/shm/kirari-cubecl.m5uCuD/perf-rife16-540p",
+        "/dev/shm/kirari-cubecl.m5uCuD/perf-output/conv-r1-p4-slang",
+        "--op",
+        "conv"
+      ]
+    },
+    {
+      "run_id": "conv-r2-p1-slang",
+      "op": "conv",
+      "backend": "slang",
+      "round": 2,
+      "position": 1,
+      "output": "/dev/shm/kirari-cubecl.m5uCuD/perf-output/conv-r2-p1-slang",
+      "command": [
+        "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/slang-cubecl/vulkan_perf_probe",
+        "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/slang-cubecl/perf-shaders",
+        "/dev/shm/kirari-cubecl.m5uCuD/perf-rife16-540p",
+        "/dev/shm/kirari-cubecl.m5uCuD/perf-output/conv-r2-p1-slang",
+        "12",
+        "8",
+        "conv",
+        "NVIDIA GeForce RTX 4070 Ti"
+      ],
+      "check": [
+        "python3",
+        "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/slang-cubecl/perf_fixture.py",
+        "check",
+        "/dev/shm/kirari-cubecl.m5uCuD/perf-rife16-540p",
+        "/dev/shm/kirari-cubecl.m5uCuD/perf-output/conv-r2-p1-slang",
+        "--op",
+        "conv"
+      ]
+    },
+    {
+      "run_id": "conv-r2-p2-cubecl",
+      "op": "conv",
+      "backend": "cubecl",
+      "round": 2,
+      "position": 2,
+      "output": "/dev/shm/kirari-cubecl.m5uCuD/perf-output/conv-r2-p2-cubecl",
+      "command": [
+        "/dev/shm/kirari-cubecl.m5uCuD/cubecl_perf_probe",
+        "/dev/shm/kirari-cubecl.m5uCuD/perf-rife16-540p",
+        "/dev/shm/kirari-cubecl.m5uCuD/perf-output/conv-r2-p2-cubecl",
+        "12",
+        "0",
+        "NVIDIA GeForce RTX 4070 Ti",
+        "8",
+        "conv"
+      ],
+      "check": [
+        "python3",
+        "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/slang-cubecl/perf_fixture.py",
+        "check",
+        "/dev/shm/kirari-cubecl.m5uCuD/perf-rife16-540p",
+        "/dev/shm/kirari-cubecl.m5uCuD/perf-output/conv-r2-p2-cubecl",
+        "--op",
+        "conv"
+      ]
+    },
+    {
+      "run_id": "conv-r2-p3-cubecl",
+      "op": "conv",
+      "backend": "cubecl",
+      "round": 2,
+      "position": 3,
+      "output": "/dev/shm/kirari-cubecl.m5uCuD/perf-output/conv-r2-p3-cubecl",
+      "command": [
+        "/dev/shm/kirari-cubecl.m5uCuD/cubecl_perf_probe",
+        "/dev/shm/kirari-cubecl.m5uCuD/perf-rife16-540p",
+        "/dev/shm/kirari-cubecl.m5uCuD/perf-output/conv-r2-p3-cubecl",
+        "12",
+        "0",
+        "NVIDIA GeForce RTX 4070 Ti",
+        "8",
+        "conv"
+      ],
+      "check": [
+        "python3",
+        "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/slang-cubecl/perf_fixture.py",
+        "check",
+        "/dev/shm/kirari-cubecl.m5uCuD/perf-rife16-540p",
+        "/dev/shm/kirari-cubecl.m5uCuD/perf-output/conv-r2-p3-cubecl",
+        "--op",
+        "conv"
+      ]
+    },
+    {
+      "run_id": "conv-r2-p4-slang",
+      "op": "conv",
+      "backend": "slang",
+      "round": 2,
+      "position": 4,
+      "output": "/dev/shm/kirari-cubecl.m5uCuD/perf-output/conv-r2-p4-slang",
+      "command": [
+        "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/slang-cubecl/vulkan_perf_probe",
+        "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/slang-cubecl/perf-shaders",
+        "/dev/shm/kirari-cubecl.m5uCuD/perf-rife16-540p",
+        "/dev/shm/kirari-cubecl.m5uCuD/perf-output/conv-r2-p4-slang",
+        "12",
+        "8",
+        "conv",
+        "NVIDIA GeForce RTX 4070 Ti"
+      ],
+      "check": [
+        "python3",
+        "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/slang-cubecl/perf_fixture.py",
+        "check",
+        "/dev/shm/kirari-cubecl.m5uCuD/perf-rife16-540p",
+        "/dev/shm/kirari-cubecl.m5uCuD/perf-output/conv-r2-p4-slang",
+        "--op",
+        "conv"
+      ]
+    },
+    {
+      "run_id": "warp-r1-p1-slang",
+      "op": "warp",
+      "backend": "slang",
+      "round": 1,
+      "position": 1,
+      "output": "/dev/shm/kirari-cubecl.m5uCuD/perf-output/warp-r1-p1-slang",
+      "command": [
+        "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/slang-cubecl/vulkan_perf_probe",
+        "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/slang-cubecl/perf-shaders",
+        "/dev/shm/kirari-cubecl.m5uCuD/perf-rife16-540p",
+        "/dev/shm/kirari-cubecl.m5uCuD/perf-output/warp-r1-p1-slang",
+        "12",
+        "8",
+        "warp",
+        "NVIDIA GeForce RTX 4070 Ti"
+      ],
+      "check": [
+        "python3",
+        "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/slang-cubecl/perf_fixture.py",
+        "check",
+        "/dev/shm/kirari-cubecl.m5uCuD/perf-rife16-540p",
+        "/dev/shm/kirari-cubecl.m5uCuD/perf-output/warp-r1-p1-slang",
+        "--op",
+        "warp"
+      ]
+    },
+    {
+      "run_id": "warp-r1-p2-cubecl",
+      "op": "warp",
+      "backend": "cubecl",
+      "round": 1,
+      "position": 2,
+      "output": "/dev/shm/kirari-cubecl.m5uCuD/perf-output/warp-r1-p2-cubecl",
+      "command": [
+        "/dev/shm/kirari-cubecl.m5uCuD/cubecl_perf_probe",
+        "/dev/shm/kirari-cubecl.m5uCuD/perf-rife16-540p",
+        "/dev/shm/kirari-cubecl.m5uCuD/perf-output/warp-r1-p2-cubecl",
+        "12",
+        "0",
+        "NVIDIA GeForce RTX 4070 Ti",
+        "8",
+        "warp"
+      ],
+      "check": [
+        "python3",
+        "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/slang-cubecl/perf_fixture.py",
+        "check",
+        "/dev/shm/kirari-cubecl.m5uCuD/perf-rife16-540p",
+        "/dev/shm/kirari-cubecl.m5uCuD/perf-output/warp-r1-p2-cubecl",
+        "--op",
+        "warp"
+      ]
+    },
+    {
+      "run_id": "warp-r1-p3-cubecl",
+      "op": "warp",
+      "backend": "cubecl",
+      "round": 1,
+      "position": 3,
+      "output": "/dev/shm/kirari-cubecl.m5uCuD/perf-output/warp-r1-p3-cubecl",
+      "command": [
+        "/dev/shm/kirari-cubecl.m5uCuD/cubecl_perf_probe",
+        "/dev/shm/kirari-cubecl.m5uCuD/perf-rife16-540p",
+        "/dev/shm/kirari-cubecl.m5uCuD/perf-output/warp-r1-p3-cubecl",
+        "12",
+        "0",
+        "NVIDIA GeForce RTX 4070 Ti",
+        "8",
+        "warp"
+      ],
+      "check": [
+        "python3",
+        "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/slang-cubecl/perf_fixture.py",
+        "check",
+        "/dev/shm/kirari-cubecl.m5uCuD/perf-rife16-540p",
+        "/dev/shm/kirari-cubecl.m5uCuD/perf-output/warp-r1-p3-cubecl",
+        "--op",
+        "warp"
+      ]
+    },
+    {
+      "run_id": "warp-r1-p4-slang",
+      "op": "warp",
+      "backend": "slang",
+      "round": 1,
+      "position": 4,
+      "output": "/dev/shm/kirari-cubecl.m5uCuD/perf-output/warp-r1-p4-slang",
+      "command": [
+        "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/slang-cubecl/vulkan_perf_probe",
+        "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/slang-cubecl/perf-shaders",
+        "/dev/shm/kirari-cubecl.m5uCuD/perf-rife16-540p",
+        "/dev/shm/kirari-cubecl.m5uCuD/perf-output/warp-r1-p4-slang",
+        "12",
+        "8",
+        "warp",
+        "NVIDIA GeForce RTX 4070 Ti"
+      ],
+      "check": [
+        "python3",
+        "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/slang-cubecl/perf_fixture.py",
+        "check",
+        "/dev/shm/kirari-cubecl.m5uCuD/perf-rife16-540p",
+        "/dev/shm/kirari-cubecl.m5uCuD/perf-output/warp-r1-p4-slang",
+        "--op",
+        "warp"
+      ]
+    },
+    {
+      "run_id": "warp-r2-p1-slang",
+      "op": "warp",
+      "backend": "slang",
+      "round": 2,
+      "position": 1,
+      "output": "/dev/shm/kirari-cubecl.m5uCuD/perf-output/warp-r2-p1-slang",
+      "command": [
+        "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/slang-cubecl/vulkan_perf_probe",
+        "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/slang-cubecl/perf-shaders",
+        "/dev/shm/kirari-cubecl.m5uCuD/perf-rife16-540p",
+        "/dev/shm/kirari-cubecl.m5uCuD/perf-output/warp-r2-p1-slang",
+        "12",
+        "8",
+        "warp",
+        "NVIDIA GeForce RTX 4070 Ti"
+      ],
+      "check": [
+        "python3",
+        "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/slang-cubecl/perf_fixture.py",
+        "check",
+        "/dev/shm/kirari-cubecl.m5uCuD/perf-rife16-540p",
+        "/dev/shm/kirari-cubecl.m5uCuD/perf-output/warp-r2-p1-slang",
+        "--op",
+        "warp"
+      ]
+    },
+    {
+      "run_id": "warp-r2-p2-cubecl",
+      "op": "warp",
+      "backend": "cubecl",
+      "round": 2,
+      "position": 2,
+      "output": "/dev/shm/kirari-cubecl.m5uCuD/perf-output/warp-r2-p2-cubecl",
+      "command": [
+        "/dev/shm/kirari-cubecl.m5uCuD/cubecl_perf_probe",
+        "/dev/shm/kirari-cubecl.m5uCuD/perf-rife16-540p",
+        "/dev/shm/kirari-cubecl.m5uCuD/perf-output/warp-r2-p2-cubecl",
+        "12",
+        "0",
+        "NVIDIA GeForce RTX 4070 Ti",
+        "8",
+        "warp"
+      ],
+      "check": [
+        "python3",
+        "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/slang-cubecl/perf_fixture.py",
+        "check",
+        "/dev/shm/kirari-cubecl.m5uCuD/perf-rife16-540p",
+        "/dev/shm/kirari-cubecl.m5uCuD/perf-output/warp-r2-p2-cubecl",
+        "--op",
+        "warp"
+      ]
+    },
+    {
+      "run_id": "warp-r2-p3-cubecl",
+      "op": "warp",
+      "backend": "cubecl",
+      "round": 2,
+      "position": 3,
+      "output": "/dev/shm/kirari-cubecl.m5uCuD/perf-output/warp-r2-p3-cubecl",
+      "command": [
+        "/dev/shm/kirari-cubecl.m5uCuD/cubecl_perf_probe",
+        "/dev/shm/kirari-cubecl.m5uCuD/perf-rife16-540p",
+        "/dev/shm/kirari-cubecl.m5uCuD/perf-output/warp-r2-p3-cubecl",
+        "12",
+        "0",
+        "NVIDIA GeForce RTX 4070 Ti",
+        "8",
+        "warp"
+      ],
+      "check": [
+        "python3",
+        "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/slang-cubecl/perf_fixture.py",
+        "check",
+        "/dev/shm/kirari-cubecl.m5uCuD/perf-rife16-540p",
+        "/dev/shm/kirari-cubecl.m5uCuD/perf-output/warp-r2-p3-cubecl",
+        "--op",
+        "warp"
+      ]
+    },
+    {
+      "run_id": "warp-r2-p4-slang",
+      "op": "warp",
+      "backend": "slang",
+      "round": 2,
+      "position": 4,
+      "output": "/dev/shm/kirari-cubecl.m5uCuD/perf-output/warp-r2-p4-slang",
+      "command": [
+        "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/slang-cubecl/vulkan_perf_probe",
+        "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/slang-cubecl/perf-shaders",
+        "/dev/shm/kirari-cubecl.m5uCuD/perf-rife16-540p",
+        "/dev/shm/kirari-cubecl.m5uCuD/perf-output/warp-r2-p4-slang",
+        "12",
+        "8",
+        "warp",
+        "NVIDIA GeForce RTX 4070 Ti"
+      ],
+      "check": [
+        "python3",
+        "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/slang-cubecl/perf_fixture.py",
+        "check",
+        "/dev/shm/kirari-cubecl.m5uCuD/perf-rife16-540p",
+        "/dev/shm/kirari-cubecl.m5uCuD/perf-output/warp-r2-p4-slang",
+        "--op",
+        "warp"
+      ]
+    },
+    {
+      "run_id": "fused-r1-p1-slang",
+      "op": "fused",
+      "backend": "slang",
+      "round": 1,
+      "position": 1,
+      "output": "/dev/shm/kirari-cubecl.m5uCuD/perf-output/fused-r1-p1-slang",
+      "command": [
+        "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/slang-cubecl/vulkan_perf_probe",
+        "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/slang-cubecl/perf-shaders",
+        "/dev/shm/kirari-cubecl.m5uCuD/perf-rife16-540p",
+        "/dev/shm/kirari-cubecl.m5uCuD/perf-output/fused-r1-p1-slang",
+        "12",
+        "8",
+        "fused",
+        "NVIDIA GeForce RTX 4070 Ti"
+      ],
+      "check": [
+        "python3",
+        "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/slang-cubecl/perf_fixture.py",
+        "check",
+        "/dev/shm/kirari-cubecl.m5uCuD/perf-rife16-540p",
+        "/dev/shm/kirari-cubecl.m5uCuD/perf-output/fused-r1-p1-slang",
+        "--op",
+        "fused"
+      ]
+    },
+    {
+      "run_id": "fused-r1-p2-cubecl",
+      "op": "fused",
+      "backend": "cubecl",
+      "round": 1,
+      "position": 2,
+      "output": "/dev/shm/kirari-cubecl.m5uCuD/perf-output/fused-r1-p2-cubecl",
+      "command": [
+        "/dev/shm/kirari-cubecl.m5uCuD/cubecl_perf_probe",
+        "/dev/shm/kirari-cubecl.m5uCuD/perf-rife16-540p",
+        "/dev/shm/kirari-cubecl.m5uCuD/perf-output/fused-r1-p2-cubecl",
+        "12",
+        "0",
+        "NVIDIA GeForce RTX 4070 Ti",
+        "8",
+        "fused"
+      ],
+      "check": [
+        "python3",
+        "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/slang-cubecl/perf_fixture.py",
+        "check",
+        "/dev/shm/kirari-cubecl.m5uCuD/perf-rife16-540p",
+        "/dev/shm/kirari-cubecl.m5uCuD/perf-output/fused-r1-p2-cubecl",
+        "--op",
+        "fused"
+      ]
+    },
+    {
+      "run_id": "fused-r1-p3-cubecl",
+      "op": "fused",
+      "backend": "cubecl",
+      "round": 1,
+      "position": 3,
+      "output": "/dev/shm/kirari-cubecl.m5uCuD/perf-output/fused-r1-p3-cubecl",
+      "command": [
+        "/dev/shm/kirari-cubecl.m5uCuD/cubecl_perf_probe",
+        "/dev/shm/kirari-cubecl.m5uCuD/perf-rife16-540p",
+        "/dev/shm/kirari-cubecl.m5uCuD/perf-output/fused-r1-p3-cubecl",
+        "12",
+        "0",
+        "NVIDIA GeForce RTX 4070 Ti",
+        "8",
+        "fused"
+      ],
+      "check": [
+        "python3",
+        "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/slang-cubecl/perf_fixture.py",
+        "check",
+        "/dev/shm/kirari-cubecl.m5uCuD/perf-rife16-540p",
+        "/dev/shm/kirari-cubecl.m5uCuD/perf-output/fused-r1-p3-cubecl",
+        "--op",
+        "fused"
+      ]
+    },
+    {
+      "run_id": "fused-r1-p4-slang",
+      "op": "fused",
+      "backend": "slang",
+      "round": 1,
+      "position": 4,
+      "output": "/dev/shm/kirari-cubecl.m5uCuD/perf-output/fused-r1-p4-slang",
+      "command": [
+        "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/slang-cubecl/vulkan_perf_probe",
+        "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/slang-cubecl/perf-shaders",
+        "/dev/shm/kirari-cubecl.m5uCuD/perf-rife16-540p",
+        "/dev/shm/kirari-cubecl.m5uCuD/perf-output/fused-r1-p4-slang",
+        "12",
+        "8",
+        "fused",
+        "NVIDIA GeForce RTX 4070 Ti"
+      ],
+      "check": [
+        "python3",
+        "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/slang-cubecl/perf_fixture.py",
+        "check",
+        "/dev/shm/kirari-cubecl.m5uCuD/perf-rife16-540p",
+        "/dev/shm/kirari-cubecl.m5uCuD/perf-output/fused-r1-p4-slang",
+        "--op",
+        "fused"
+      ]
+    },
+    {
+      "run_id": "fused-r2-p1-slang",
+      "op": "fused",
+      "backend": "slang",
+      "round": 2,
+      "position": 1,
+      "output": "/dev/shm/kirari-cubecl.m5uCuD/perf-output/fused-r2-p1-slang",
+      "command": [
+        "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/slang-cubecl/vulkan_perf_probe",
+        "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/slang-cubecl/perf-shaders",
+        "/dev/shm/kirari-cubecl.m5uCuD/perf-rife16-540p",
+        "/dev/shm/kirari-cubecl.m5uCuD/perf-output/fused-r2-p1-slang",
+        "12",
+        "8",
+        "fused",
+        "NVIDIA GeForce RTX 4070 Ti"
+      ],
+      "check": [
+        "python3",
+        "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/slang-cubecl/perf_fixture.py",
+        "check",
+        "/dev/shm/kirari-cubecl.m5uCuD/perf-rife16-540p",
+        "/dev/shm/kirari-cubecl.m5uCuD/perf-output/fused-r2-p1-slang",
+        "--op",
+        "fused"
+      ]
+    },
+    {
+      "run_id": "fused-r2-p2-cubecl",
+      "op": "fused",
+      "backend": "cubecl",
+      "round": 2,
+      "position": 2,
+      "output": "/dev/shm/kirari-cubecl.m5uCuD/perf-output/fused-r2-p2-cubecl",
+      "command": [
+        "/dev/shm/kirari-cubecl.m5uCuD/cubecl_perf_probe",
+        "/dev/shm/kirari-cubecl.m5uCuD/perf-rife16-540p",
+        "/dev/shm/kirari-cubecl.m5uCuD/perf-output/fused-r2-p2-cubecl",
+        "12",
+        "0",
+        "NVIDIA GeForce RTX 4070 Ti",
+        "8",
+        "fused"
+      ],
+      "check": [
+        "python3",
+        "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/slang-cubecl/perf_fixture.py",
+        "check",
+        "/dev/shm/kirari-cubecl.m5uCuD/perf-rife16-540p",
+        "/dev/shm/kirari-cubecl.m5uCuD/perf-output/fused-r2-p2-cubecl",
+        "--op",
+        "fused"
+      ]
+    },
+    {
+      "run_id": "fused-r2-p3-cubecl",
+      "op": "fused",
+      "backend": "cubecl",
+      "round": 2,
+      "position": 3,
+      "output": "/dev/shm/kirari-cubecl.m5uCuD/perf-output/fused-r2-p3-cubecl",
+      "command": [
+        "/dev/shm/kirari-cubecl.m5uCuD/cubecl_perf_probe",
+        "/dev/shm/kirari-cubecl.m5uCuD/perf-rife16-540p",
+        "/dev/shm/kirari-cubecl.m5uCuD/perf-output/fused-r2-p3-cubecl",
+        "12",
+        "0",
+        "NVIDIA GeForce RTX 4070 Ti",
+        "8",
+        "fused"
+      ],
+      "check": [
+        "python3",
+        "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/slang-cubecl/perf_fixture.py",
+        "check",
+        "/dev/shm/kirari-cubecl.m5uCuD/perf-rife16-540p",
+        "/dev/shm/kirari-cubecl.m5uCuD/perf-output/fused-r2-p3-cubecl",
+        "--op",
+        "fused"
+      ]
+    },
+    {
+      "run_id": "fused-r2-p4-slang",
+      "op": "fused",
+      "backend": "slang",
+      "round": 2,
+      "position": 4,
+      "output": "/dev/shm/kirari-cubecl.m5uCuD/perf-output/fused-r2-p4-slang",
+      "command": [
+        "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/slang-cubecl/vulkan_perf_probe",
+        "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/slang-cubecl/perf-shaders",
+        "/dev/shm/kirari-cubecl.m5uCuD/perf-rife16-540p",
+        "/dev/shm/kirari-cubecl.m5uCuD/perf-output/fused-r2-p4-slang",
+        "12",
+        "8",
+        "fused",
+        "NVIDIA GeForce RTX 4070 Ti"
+      ],
+      "check": [
+        "python3",
+        "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/slang-cubecl/perf_fixture.py",
+        "check",
+        "/dev/shm/kirari-cubecl.m5uCuD/perf-rife16-540p",
+        "/dev/shm/kirari-cubecl.m5uCuD/perf-output/fused-r2-p4-slang",
+        "--op",
+        "fused"
+      ]
+    },
+    {
+      "run_id": "split-r1-p1-slang",
+      "op": "split",
+      "backend": "slang",
+      "round": 1,
+      "position": 1,
+      "output": "/dev/shm/kirari-cubecl.m5uCuD/perf-output/split-r1-p1-slang",
+      "command": [
+        "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/slang-cubecl/vulkan_perf_probe",
+        "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/slang-cubecl/perf-shaders",
+        "/dev/shm/kirari-cubecl.m5uCuD/perf-rife16-540p",
+        "/dev/shm/kirari-cubecl.m5uCuD/perf-output/split-r1-p1-slang",
+        "12",
+        "8",
+        "split",
+        "NVIDIA GeForce RTX 4070 Ti"
+      ],
+      "check": [
+        "python3",
+        "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/slang-cubecl/perf_fixture.py",
+        "check",
+        "/dev/shm/kirari-cubecl.m5uCuD/perf-rife16-540p",
+        "/dev/shm/kirari-cubecl.m5uCuD/perf-output/split-r1-p1-slang",
+        "--op",
+        "split"
+      ]
+    },
+    {
+      "run_id": "split-r1-p2-cubecl",
+      "op": "split",
+      "backend": "cubecl",
+      "round": 1,
+      "position": 2,
+      "output": "/dev/shm/kirari-cubecl.m5uCuD/perf-output/split-r1-p2-cubecl",
+      "command": [
+        "/dev/shm/kirari-cubecl.m5uCuD/cubecl_perf_probe",
+        "/dev/shm/kirari-cubecl.m5uCuD/perf-rife16-540p",
+        "/dev/shm/kirari-cubecl.m5uCuD/perf-output/split-r1-p2-cubecl",
+        "12",
+        "0",
+        "NVIDIA GeForce RTX 4070 Ti",
+        "8",
+        "split"
+      ],
+      "check": [
+        "python3",
+        "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/slang-cubecl/perf_fixture.py",
+        "check",
+        "/dev/shm/kirari-cubecl.m5uCuD/perf-rife16-540p",
+        "/dev/shm/kirari-cubecl.m5uCuD/perf-output/split-r1-p2-cubecl",
+        "--op",
+        "split"
+      ]
+    },
+    {
+      "run_id": "split-r1-p3-cubecl",
+      "op": "split",
+      "backend": "cubecl",
+      "round": 1,
+      "position": 3,
+      "output": "/dev/shm/kirari-cubecl.m5uCuD/perf-output/split-r1-p3-cubecl",
+      "command": [
+        "/dev/shm/kirari-cubecl.m5uCuD/cubecl_perf_probe",
+        "/dev/shm/kirari-cubecl.m5uCuD/perf-rife16-540p",
+        "/dev/shm/kirari-cubecl.m5uCuD/perf-output/split-r1-p3-cubecl",
+        "12",
+        "0",
+        "NVIDIA GeForce RTX 4070 Ti",
+        "8",
+        "split"
+      ],
+      "check": [
+        "python3",
+        "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/slang-cubecl/perf_fixture.py",
+        "check",
+        "/dev/shm/kirari-cubecl.m5uCuD/perf-rife16-540p",
+        "/dev/shm/kirari-cubecl.m5uCuD/perf-output/split-r1-p3-cubecl",
+        "--op",
+        "split"
+      ]
+    },
+    {
+      "run_id": "split-r1-p4-slang",
+      "op": "split",
+      "backend": "slang",
+      "round": 1,
+      "position": 4,
+      "output": "/dev/shm/kirari-cubecl.m5uCuD/perf-output/split-r1-p4-slang",
+      "command": [
+        "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/slang-cubecl/vulkan_perf_probe",
+        "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/slang-cubecl/perf-shaders",
+        "/dev/shm/kirari-cubecl.m5uCuD/perf-rife16-540p",
+        "/dev/shm/kirari-cubecl.m5uCuD/perf-output/split-r1-p4-slang",
+        "12",
+        "8",
+        "split",
+        "NVIDIA GeForce RTX 4070 Ti"
+      ],
+      "check": [
+        "python3",
+        "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/slang-cubecl/perf_fixture.py",
+        "check",
+        "/dev/shm/kirari-cubecl.m5uCuD/perf-rife16-540p",
+        "/dev/shm/kirari-cubecl.m5uCuD/perf-output/split-r1-p4-slang",
+        "--op",
+        "split"
+      ]
+    },
+    {
+      "run_id": "split-r2-p1-slang",
+      "op": "split",
+      "backend": "slang",
+      "round": 2,
+      "position": 1,
+      "output": "/dev/shm/kirari-cubecl.m5uCuD/perf-output/split-r2-p1-slang",
+      "command": [
+        "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/slang-cubecl/vulkan_perf_probe",
+        "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/slang-cubecl/perf-shaders",
+        "/dev/shm/kirari-cubecl.m5uCuD/perf-rife16-540p",
+        "/dev/shm/kirari-cubecl.m5uCuD/perf-output/split-r2-p1-slang",
+        "12",
+        "8",
+        "split",
+        "NVIDIA GeForce RTX 4070 Ti"
+      ],
+      "check": [
+        "python3",
+        "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/slang-cubecl/perf_fixture.py",
+        "check",
+        "/dev/shm/kirari-cubecl.m5uCuD/perf-rife16-540p",
+        "/dev/shm/kirari-cubecl.m5uCuD/perf-output/split-r2-p1-slang",
+        "--op",
+        "split"
+      ]
+    },
+    {
+      "run_id": "split-r2-p2-cubecl",
+      "op": "split",
+      "backend": "cubecl",
+      "round": 2,
+      "position": 2,
+      "output": "/dev/shm/kirari-cubecl.m5uCuD/perf-output/split-r2-p2-cubecl",
+      "command": [
+        "/dev/shm/kirari-cubecl.m5uCuD/cubecl_perf_probe",
+        "/dev/shm/kirari-cubecl.m5uCuD/perf-rife16-540p",
+        "/dev/shm/kirari-cubecl.m5uCuD/perf-output/split-r2-p2-cubecl",
+        "12",
+        "0",
+        "NVIDIA GeForce RTX 4070 Ti",
+        "8",
+        "split"
+      ],
+      "check": [
+        "python3",
+        "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/slang-cubecl/perf_fixture.py",
+        "check",
+        "/dev/shm/kirari-cubecl.m5uCuD/perf-rife16-540p",
+        "/dev/shm/kirari-cubecl.m5uCuD/perf-output/split-r2-p2-cubecl",
+        "--op",
+        "split"
+      ]
+    },
+    {
+      "run_id": "split-r2-p3-cubecl",
+      "op": "split",
+      "backend": "cubecl",
+      "round": 2,
+      "position": 3,
+      "output": "/dev/shm/kirari-cubecl.m5uCuD/perf-output/split-r2-p3-cubecl",
+      "command": [
+        "/dev/shm/kirari-cubecl.m5uCuD/cubecl_perf_probe",
+        "/dev/shm/kirari-cubecl.m5uCuD/perf-rife16-540p",
+        "/dev/shm/kirari-cubecl.m5uCuD/perf-output/split-r2-p3-cubecl",
+        "12",
+        "0",
+        "NVIDIA GeForce RTX 4070 Ti",
+        "8",
+        "split"
+      ],
+      "check": [
+        "python3",
+        "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/slang-cubecl/perf_fixture.py",
+        "check",
+        "/dev/shm/kirari-cubecl.m5uCuD/perf-rife16-540p",
+        "/dev/shm/kirari-cubecl.m5uCuD/perf-output/split-r2-p3-cubecl",
+        "--op",
+        "split"
+      ]
+    },
+    {
+      "run_id": "split-r2-p4-slang",
+      "op": "split",
+      "backend": "slang",
+      "round": 2,
+      "position": 4,
+      "output": "/dev/shm/kirari-cubecl.m5uCuD/perf-output/split-r2-p4-slang",
+      "command": [
+        "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/slang-cubecl/vulkan_perf_probe",
+        "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/slang-cubecl/perf-shaders",
+        "/dev/shm/kirari-cubecl.m5uCuD/perf-rife16-540p",
+        "/dev/shm/kirari-cubecl.m5uCuD/perf-output/split-r2-p4-slang",
+        "12",
+        "8",
+        "split",
+        "NVIDIA GeForce RTX 4070 Ti"
+      ],
+      "check": [
+        "python3",
+        "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/slang-cubecl/perf_fixture.py",
+        "check",
+        "/dev/shm/kirari-cubecl.m5uCuD/perf-rife16-540p",
+        "/dev/shm/kirari-cubecl.m5uCuD/perf-output/split-r2-p4-slang",
+        "--op",
+        "split"
+      ]
+    }
+  ]
+}

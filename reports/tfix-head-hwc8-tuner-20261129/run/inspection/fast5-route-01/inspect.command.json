@@ -1,0 +1,7 @@
+[
+  "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/trt-11.5-candidat/oss-build/trtexec",
+  "--loadEngine=/tmp/kirari-tfix-head-tuner.YKv4sv/run/campaigns/fast5/tuned.plan.iter1",
+  "--device=0",
+  "--skipInference",
+  "--exportLayerInfo=/tmp/kirari-tfix-head-tuner.YKv4sv/run/inspection/fast5-route-01/engine.layers.json"
+]

@@ -1,0 +1,15 @@
+Filters: [.rife_motion_b2_span_nia] [.rife_motion_b2_span_nia]
+Randomness seeded to: 4116855256
+[2026-11-30 19:56:33.318] [vk_compute] [info] appareil créé : NVIDIA GeForce RTX 4070 Ti (NVIDIA 620.70.06), Vulkan 1.3, UUID 734b8f770247bd1e82eb5a94bb031e31, PCI 0000:01:00.0, timeline, stockage 16 bits, fp16, int16, int8, contrôle des sous-groupes, sous-groupes pleins, atomiques float, sous-groupes de 32, push 256 o, groupe 1024 invocations, partagée 49152 o, tampon 4294967295 o, matrices coopératives activées, modèle mémoire Vulkan, matrices FP8
+backend Vulkan : NVIDIA GeForce RTX 4070 Ti, famille NVIDIA Ada, unités matricielles utilisées ; tuiles du pilote : 16×16×16 f16→f16, 16×8×16 f16→f16, 16×8×8 f16→f16, 16×16×16 f16→f32, 16×8×16 f16→f32, 16×8×8 f16→f32, 16×16×32 u8→u32, 16×16×32 u8→s32, 16×16×32 s8→s32, 16×8×32 u8→u32, 16×8×32 u8→s32, 16×8×32 s8→s32, 16×16×16 ?→f32, 16×16×32 e5m2→f16, 16×16×32 e5m2→f32, 16×16×32 e4m3→f16, 16×16×32 e4m3→f32
+2x_AnimeJaNai_HD_V3.1_Balanced_SPANF3_b8f64_unshuffle_fp16 : nœud 1 (/conv_1/conv_1.1/eval_conv/Conv) : coopmat 2,2, 213.3 ± 7.6 µs parmi 9 mesurés
+2x_AnimeJaNai_HD_V3.1_Balanced_SPANF3_b8f64_unshuffle_fp16 : nœud 2 (/block_1/c1_r/eval_conv/Conv) : coopmat_acc16 4,4,0,0,1, 457.7 ± 76.7 µs parmi 20 mesurés
+2x_AnimeJaNai_HD_V3.1_Balanced_SPANF3_b8f64_unshuffle_fp16 : nœud 4 (/block_1/c3_r/eval_conv/Conv) : coopmat_acc16 4,4,0,0,1, 447.1 ± 48.8 µs parmi 17 mesurés
+2x_AnimeJaNai_HD_V3.1_Balanced_SPANF3_b8f64_unshuffle_fp16 : nœud 5 (/block_1/att_conv/Conv) : coopmat 1,16, 490.7 ± 46.6 µs parmi 8 mesurés
+2x_AnimeJaNai_HD_V3.1_Balanced_SPANF3_b8f64_unshuffle_fp16 : nœud 35 (/conv_cat/Conv) : coopmat 2,4,1, 778.9 ± 150.7 µs parmi 4 mesurés
+2x_AnimeJaNai_HD_V3.1_Balanced_SPANF3_b8f64_unshuffle_fp16 : nœud 36 (/to_pixel/eval_conv/Conv) : coopmat_acc16 4,4,0,0,1, 357.9 ± 6.0 µs parmi 7 mesurés
+2x_AnimeJaNai_HD_V3.1_Balanced_SPANF3_b8f64_unshuffle_fp16 : sortie du réseau trop loin de la référence, précision pleine à la place de la précision réduite (65.5 dB puis 75.7 dB contre le calcul en float, 75.6 dB aux noyaux de référence)
+2x_AnimeJaNai_HD_V3.1_Balanced_SPANF3_b8f64_unshuffle_fp16 construit en 154.5 s : 37 nœuds, 36 dispatchs, 6 couches mesurées, 0 variantes écartées (sortie discordante), 371 dès leur sondage, 0 choix revérifiés sous ce pilote (NVIDIA Ada, 620.70.06:9b118180)
+===============================================================================
+All tests passed (138 assertions in 1 test case)
+

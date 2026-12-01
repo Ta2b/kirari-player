@@ -1,0 +1,35 @@
+RGB bytes=87091200 packs bytes=67481344 zone+external bytes=110969600 conf scratch bytes=37324800
+layout packed=4820096 zone=49264000 conf_in=26713600 mask=46153600 conf_out=46931200 net_out=47708800
+host_ratio_bits 1090519040 1090395678 1082130432 1082130432 1073741824 1073741824
+[2026-11-30 17:57:36.869] [vk_compute] [info] appareil créé : NVIDIA GeForce RTX 4070 Ti (NVIDIA 620.70.06), Vulkan 1.3, UUID 734b8f770247bd1e82eb5a94bb031e31, PCI 0000:01:00.0, timeline, stockage 16 bits, fp16, int16, int8, contrôle des sous-groupes, sous-groupes pleins, atomiques float, sous-groupes de 32, push 256 o, groupe 1024 invocations, partagée 49152 o, tampon 4294967295 o, matrices coopératives activées, modèle mémoire Vulkan, matrices FP8
+backend backend Vulkan : NVIDIA GeForce RTX 4070 Ti, famille NVIDIA Ada, unités matricielles utilisées ; tuiles du pilote : 16×16×16 f16→f16, 16×8×16 f16→f16, 16×8×8 f16→f16, 16×16×16 f16→f32, 16×8×16 f16→f32, 16×8×8 f16→f32, 16×16×32 u8→u32, 16×16×32 u8→s32, 16×16×32 s8→s32, 16×8×32 u8→u32, 16×8×32 u8→s32, 16×8×32 s8→s32, 16×16×16 ?→f32, 16×16×32 e5m2→f16, 16×16×32 e5m2→f32, 16×16×32 e4m3→f16, 16×16×32 e4m3→f32
+device=NVIDIA GeForce RTX 4070 Ti driver=620.70.06 lanes=3 current_file=0
+backend tfix-stock-s1-half-540x960-encode construit en 0.0 s : 5 nœuds, 5 dispatchs
+tfix-stock-s1-half-540x960-encode dispatches=5 scratch_bytes=0
+tfix-stock-s1-half-540x960-encode shader=net_conv_coopmat_f16 sha=11237699347023279098
+tfix-stock-s1-half-540x960-encode shader=net_conv_f16 sha=16500759939347602822
+tfix-stock-s1-half-540x960-encode shader=net_resize_f16 sha=12444982158697567029
+tfix-stock-s1-half-540x960-encode arena_bytes=8294400 artifact="/dev/shm/kirari-tfix-vkwindow-cache.d2_zt3p9/cache/vulkan/tfix-stock-s1-half-540x960-encode-49ea1130443fb3ca.ajpvk"
+backend tfix-stock-s1-half-540x960-bloc0 construit en 0.0 s : 7 nœuds, 7 dispatchs
+tfix-stock-s1-half-540x960-bloc0 dispatches=7 scratch_bytes=0
+tfix-stock-s1-half-540x960-bloc0 shader=net_conv_coopmat_f16 sha=11237699347023279098
+tfix-stock-s1-half-540x960-bloc0 shader=net_conv_f16 sha=16500759939347602822
+tfix-stock-s1-half-540x960-bloc0 arena_bytes=1762560 artifact="/dev/shm/kirari-tfix-vkwindow-cache.d2_zt3p9/cache/vulkan/tfix-stock-s1-half-540x960-bloc0-2c6f449631d71ea6.ajpvk"
+backend tfix-stock-s1-half-540x960-bloc1 construit en 0.0 s : 11 nœuds, 11 dispatchs
+tfix-stock-s1-half-540x960-bloc1 dispatches=11 scratch_bytes=0
+tfix-stock-s1-half-540x960-bloc1 shader=net_conv_coopmat_f16 sha=11237699347023279098
+tfix-stock-s1-half-540x960-bloc1 shader=net_conv_f16 sha=16500759939347602822
+tfix-stock-s1-half-540x960-bloc1 arena_bytes=4700160 artifact="/dev/shm/kirari-tfix-vkwindow-cache.d2_zt3p9/cache/vulkan/tfix-stock-s1-half-540x960-bloc1-106255c04ebe8a08.ajpvk"
+backend tfix-stock-s1-half-540x960-bloc2 construit en 0.0 s : 11 nœuds, 11 dispatchs
+tfix-stock-s1-half-540x960-bloc2 dispatches=11 scratch_bytes=0
+tfix-stock-s1-half-540x960-bloc2 shader=net_conv_coopmat_f16 sha=11237699347023279098
+tfix-stock-s1-half-540x960-bloc2 shader=net_conv_f16 sha=16500759939347602822
+tfix-stock-s1-half-540x960-bloc2 arena_bytes=17141760 artifact="/dev/shm/kirari-tfix-vkwindow-cache.d2_zt3p9/cache/vulkan/tfix-stock-s1-half-540x960-bloc2-a122306a5a90b32e.ajpvk"
+backend tfix-stock-s1-half-540x960-conf construit en 0.0 s : 3 nœuds, 3 dispatchs
+tfix-stock-s1-half-540x960-conf dispatches=3 scratch_bytes=0
+tfix-stock-s1-half-540x960-conf shader=net_conv_coopmat_f16 sha=11237699347023279098
+tfix-stock-s1-half-540x960-conf shader=net_conv_f16 sha=16500759939347602822
+tfix-stock-s1-half-540x960-conf arena_bytes=99532800 artifact="/dev/shm/kirari-tfix-vkwindow-cache.d2_zt3p9/cache/vulkan/tfix-stock-s1-half-540x960-conf-44545694c6ed2bba.ajpvk"
+PASS flow materialized level=1 barrier=1
+PASS flow materialized level=2 barrier=1
+PASS fenetre Vulkan S1 stock resident, recordings=22 deux dispatchs flot additionnels, sans transfert inter-stage ni chrono

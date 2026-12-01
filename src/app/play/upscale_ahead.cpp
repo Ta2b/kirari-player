@@ -8,6 +8,7 @@
 // Entrée de RIFE : les images de la paire une fois, sur la voie des mesures et dans l'autre des deux
 // entrées, puis l'instant seul pour les autres instants.
 #include <memory>
+#include <span>
 #include <utility>
 
 #include "app/play/effect_book.h"
@@ -121,6 +122,7 @@ std::expected<void, Refusal> UpscaleStage::look_ahead(const DecodedFrame& frame,
   // l'autre.
   if (after->epoch == frame.epoch)
     scene_.start(ops, rgb_[current_]->tensor(), ahead_.rgb->tensor(), frame.id, after->id, frame.epoch);
+  if (effect_lookahead_) return {};  // ce chemin facultatif n'ajoute aucune mesure synchrone de la paire
   if (!ahead_scores_ || !(always_scores || reuse_.measures_pairs() || next_pair_measured())) return {};
   const gpu::Tensor& next_source = ahead_.small ? ahead_.small->tensor() : ahead_.rgb->tensor();
   auto ticket = ops.scores_start(rife_source(current_), next_source);
@@ -258,29 +260,31 @@ void UpscaleStage::mark_pair(const DecodedFrame& frame, const PairFacts& facts) 
 
 namespace {
 
-// Rien sans carte (pas encore relue, refusée) ni sans paire de la même époque : l'écran revient alors au
-// grade d'aujourd'hui. Sans interpolation, la carte de la paire d'avant (celle qui finit sur left) sert à la
-// paire en cours : une paire de retard, que le lissage du masque couvre ; sur une coupe, elle décrirait le
-// plan d'avant et le masque revient au neutre.
+// Le supplément HDR est une preuve de b, pas une classe du dessin a. Ne jamais recycler une carte
+// relue en retard pour une autre paire. Sans carte, seule la coupe ou l'identité exacte de a et b se note.
 void note_effects(LiveSettings& live, const SceneMap& map, SourceId left, std::int64_t from_us,
-                  const DecodedFrame& b, const PairFacts& facts, int width, int height, bool cut) {
-  if (!live.effect_highlights() || !facts.same_epoch || from_us == kNoPts || b.pts_us == kNoPts) return;
+                  const DecodedFrame& b, const PairFacts& facts, int width, int height, bool cut,
+                  bool input_matches) {
+  if (!live.effect_highlights() || !facts.same_epoch || from_us == kNoPts || b.pts_us == kNoPts ||
+      b.pts_us <= from_us)
+    return;
   const kernels::SceneMotion* scene = facts.scene ? &*facts.scene : nullptr;
-  if (scene == nullptr && map.latest() && map.latest()->right == left) scene = &map.latest()->motion;
-  if (scene == nullptr) return;
-  render::EffectTiles tiles;
-  if (cut && !facts.scene) {
-    // Sur une coupe, la carte de la paire d'avant décrit le plan d'avant : une note sans tuiles remet le
-    // masque au neutre plutôt que de poser l'ancien plan sur le nouveau.
-    tiles.cut = true;
-    tiles.span_us = facts.gap_us;
-  } else {
-    tiles = effect_tiles_of(*scene, width, height, facts.gap_us, cut);
-  }
+  std::span<const std::uint8_t> current_brightening;
+  if (input_matches && !b.corrupt && scene != nullptr && map.latest() && map.latest()->left == left &&
+      map.latest()->right == b.id && map.latest()->epoch == b.epoch)
+    current_brightening = map.latest()->effect_brightening;
+  // PairScores::identical ne compare que la luma (parfois réduite) : deux dessins isoluminants peuvent
+  // différer. Seule l'identité de la source, jamais une simple égalité de luminance, préserve le guide.
+  const bool same_source = input_matches && !b.corrupt && left == b.id;
+  auto tiles =
+      effect_tiles_for_pair(scene, width, height, facts.gap_us, cut, current_brightening, same_source);
+  if (!tiles) return;
   live.effect_book().add(EffectNote{.epoch = b.epoch,
                                     .from_us = from_us,
                                     .to_us = b.pts_us,
-                                    .tiles = std::make_shared<const render::EffectTiles>(std::move(tiles))});
+                                    .left = left,
+                                    .right = b.id,
+                                    .tiles = std::make_shared<const render::EffectTiles>(std::move(*tiles))});
 }
 
 }  // namespace
@@ -290,18 +294,50 @@ void note_effects(LiveSettings& live, const SceneMap& map, SourceId left, std::i
 // lancée ici et sa carte n'arrive qu'à l'image suivante (SceneMap::latest) ; rgb_[current_ ^ 1U] tient alors
 // previous_ dans les trois cas (next_source, take_ahead, drba_arrive). D'une époque à l'autre : ni carte ni
 // lancement.
-PairFacts& UpscaleStage::scene_pair(const DecodedFrame& frame, PairFacts& facts) {
-  if (!scene_.on() || !previous_ || !facts.same_epoch) return facts;
+PairFacts& UpscaleStage::scene_pair(const DecodedFrame& frame, PairFacts& facts, bool effect_input_matches,
+                                    ScenePairRead* read, SceneWaitBudget wait) {
+  if (!previous_ || !facts.same_epoch) return facts;
   gpu::KernelOps& ops = *setup_.backend->kernels();
+  const bool cut = pair_cut(facts);
+  if (!effect_input_matches)
+    wait = {.reason = "recette changée"};
+  else if (!scene_.on())
+    wait = {.reason = "carte inactive"};
+  else if (cut || frame.corrupt)
+    wait = {.reason = cut ? "coupe" : "source corrompue"};
   // La paire enjambe une coupe : sa carte ne dit rien, la suivante repart sans indices.
-  if (facts.scores && pair_cut(facts)) scene_.cut(previous_->id, frame.id, frame.epoch);
-  facts.scene = scene_.for_pair(ops, previous_->id, frame.id, frame.epoch);
+  if (scene_.on()) {
+    if (!effect_input_matches) {
+      // Le b anticipé n'est plus celui effectivement utilisé : ne pas laisser son ancienne luma
+      // servir de a à NVOF, ni sa carte/sa caméra entraîner un consommateur de la nouvelle recette.
+      scene_.invalidate_input();
+      facts.scene.reset();
+      if (read != nullptr) *read = {ScenePairRead::State::InputChanged, 0};
+    } else {
+      if (cut) scene_.cut(previous_->id, frame.id, frame.epoch);
+      facts.scene = scene_.for_pair(ops, previous_->id, frame.id, frame.epoch, read, wait.granted_us);
+    }
+  }
+  if (setup_.scene_map_wait_us > 0 && read != nullptr) {
+    const std::string_view reason = !effect_input_matches ? "recette changée"
+                                    : !scene_.on()        ? "carte inactive"
+                                                          : wait.reason;
+    log_channel("gpu")->info(
+        "admission carte exacte (essai) {}:{}@{}→{}@{} ticket {} : budget {}/{} µs ({}), attente {} µs, "
+        "admission {} µs, {} sondages, expiration {}, résultat {}",
+        frame.epoch, previous_->id.value, previous_->pts_us, frame.id.value, frame.pts_us, read->ticket,
+        wait.granted_us, setup_.scene_map_wait_us, reason, read->waited_us, read->admission_us,
+        read->wait_polls, read->wait_expired, read->name());
+  }
+  if (!effect_input_matches) layers_.forget();
   if (setup_.live != nullptr) {
     note_effects(*setup_.live, scene_, previous_->id, previous_->pts_us, frame, facts,
                  setup_.work_width > 0 ? setup_.work_width : setup_.source_width,
-                 setup_.work_height > 0 ? setup_.work_height : setup_.source_height,
-                 facts.scores && pair_cut(facts));
+                 setup_.work_height > 0 ? setup_.work_height : setup_.source_height, cut,
+                 effect_input_matches);
   }
+  // Un refus NVOF interdit tout lancement, mais pas la note de coupe qui efface l'éclat du plan d'avant.
+  if (!scene_.on() || !effect_input_matches) return facts;
   // Avec l'image suivante déjà là, look_ahead ou drba_next lance (frame, suivante) plus loin dans cette
   // image : lancer aussi (previous_, frame) en retard, pour latest() seulement, prendrait NVOF à la paire à
   // l'heure (passage 9 : 460 paires sautées sur 473, chacune lancée en retard faisant sauter la suivante).

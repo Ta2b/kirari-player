@@ -1,0 +1,23 @@
+{
+  "producer_log": "/tmp/kirari-drba4k-signed-20261129/producer/producer.log",
+  "producer_log_sha256": "2ec2e5cb7286c3c95bfb7540801004c5250e308285793f68814d8e62dae9bb48",
+  "plans": {
+    "kirari-prebuilt-v1-091e774922173e7b3907b4c116c29c2fc9d719f5ff551783059dfd20f1fced54.engine": {
+      "local": "/tmp/kirari-drba4k-signed-20261129/producer/profil/.cache/kirari/engines/aji-v3-2deff846cfe45da774c20f526d6fff688972afce5ec409400161b7edf5522f8b.engine",
+      "size": 12154772,
+      "sha256": "cfc52cd1659d2d703a150deaccd7b4c39a980880f3ae24a896c689621b2205ba",
+      "model": "distil_drba_v2_lite_s05-3840x2176-t2-2a254537b573ff57.onnx",
+      "trt_version": "110300",
+      "trt_build": "99",
+      "device": "NVIDIA GeForce RTX 4070 Ti",
+      "sm": "8.9",
+      "producer_uuid": "GPU-734b8f77-0247-bd1e-82eb-5a94bb031e31",
+      "construction": "2026-11-29T19:17:26",
+      "construction_end": "2026-11-29T19:17:56",
+      "construction_passes": 2,
+      "publication": "2026-11-29T19:17:57.064000",
+      "build_log_sha256": "97e4f356421d4b968bce506d1a293df5d36358c1c5cf6f48c94926faf27d30fb",
+      "inspector_sha256": "de0b24954a857d222001d3a9d59df680eecf0a58366f6e024c8461dd5bf6402f"
+    }
+  }
+}

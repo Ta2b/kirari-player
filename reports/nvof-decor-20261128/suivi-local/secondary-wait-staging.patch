@@ -1,0 +1,157 @@
+diff --git a/src/app/play/scene_map.h b/src/app/play/scene_map.h
+--- a/src/app/play/scene_map.h
++++ b/src/app/play/scene_map.h
+@@ -56,6 +56,17 @@
+   std::int64_t admission_us = 0;
+   std::uint32_t wait_polls = 0;
+   bool wait_expired = false;
++  std::uint64_t secondary_ticket = 0;  // ticket d'affinage exact, pas celui du flot
++  std::int64_t secondary_waited_us = 0;
++  std::uint32_t secondary_wait_polls = 0;
++  bool secondary_wait_expired = false;
++  bool secondary_pending = false;
++  bool secondary_attached = false;
++  constexpr std::string_view secondary_name() const {
++    if (secondary_attached) return "relue";
++    if (secondary_pending) return "trop-tard";
++    return secondary_ticket != 0 ? "sans preuve" : "sans demande";
++  }
+   constexpr std::string_view name() const {
+     switch (state) {
+       case State::Inactive:
+diff --git a/src/app/play/scene_map.cpp b/src/app/play/scene_map.cpp
+--- a/src/app/play/scene_map.cpp
++++ b/src/app/play/scene_map.cpp
+@@ -386,6 +386,9 @@
+     return std::ranges::find_if(pending_, [&](const Pending& p) { return key.matches(p); });
+   };
+   const auto attached_exact = [&] { return latest_ && key.matches(*latest_); };
++  const auto secondary_exact_pending = [&] {
++    return attached_exact() && !latest_decided_ && secondary_pending_ && key.matches(*secondary_pending_);
++  };
+   if (wait_us > 0) {
+     using Clock = std::chrono::steady_clock;
+     using Microseconds = std::chrono::microseconds;
+@@ -409,6 +412,23 @@
+     }
+     // Si le flot est prêt mais l'affinage encore en vol, le repli historique fixe la caméra NVOF.
+     settle(ops, left, right, epoch, &key);
++    // Le primaire attaché ne termine pas forcément le travail : finish() vient parfois de lancer la
++    // vérification secondaire de cette même paire. Utiliser uniquement le RESTE de la même échéance.
++    // Ne jamais faire avancer d'autres cartes, ni relancer/attendre une preuve d'une paire voisine.
++    if (secondary_exact_pending()) {
++      const auto waiting = Clock::now();
++      while (secondary_exact_pending() && Clock::now() < deadline) {
++        if (read != nullptr) ++read->secondary_wait_polls;
++        poll_secondary(ops);
++        if (!secondary_exact_pending()) break;
++        const auto at = Clock::now();
++        if (at < deadline) std::this_thread::sleep_until(std::min(at + Microseconds(100), deadline));
++      }
++      if (read != nullptr) {
++        read->secondary_waited_us = std::chrono::duration_cast<Microseconds>(Clock::now() - waiting).count();
++        read->secondary_wait_expired = secondary_exact_pending() && Clock::now() >= deadline;
++      }
++    }
+     if (read != nullptr)
+       read->admission_us = std::chrono::duration_cast<Microseconds>(Clock::now() - started).count();
+   } else {
+@@ -429,6 +449,9 @@
+   if (read != nullptr) {
+     read->state = ScenePairRead::State::Attached;
+     read->ticket = latest.ticket;
++    read->secondary_attached = latest.motion.secondary_decor.has_value();
++    read->secondary_pending = secondary_exact_pending();
++    if (secondary_last_ && key.matches(*secondary_last_)) read->secondary_ticket = secondary_last_->refine;
+   }
+   if (roundtrip_ && !latest.motion.cut_likely && !latest.motion.fade && !latest.motion.roundtrip) {
+     auto measured = ops.scene_roundtrip_take(latest.ticket);
+diff --git a/src/app/play/upscale_ahead.cpp b/src/app/play/upscale_ahead.cpp
+--- a/src/app/play/upscale_ahead.cpp
++++ b/src/app/play/upscale_ahead.cpp
+@@ -324,10 +324,12 @@
+                                                           : wait.reason;
+     log_channel("gpu")->info(
+         "admission carte exacte (essai) {}:{}@{}→{}@{} ticket {} : budget {}/{} µs ({}), attente {} µs, "
+-        "admission {} µs, {} sondages, expiration {}, résultat {}",
++        "admission {} µs, {} sondages, expiration {}, résultat {} ; secondaire ticket {} {}, attente {} µs, "
++        "{} sondages, expiration {}",
+         frame.epoch, previous_->id.value, previous_->pts_us, frame.id.value, frame.pts_us, read->ticket,
+         wait.granted_us, setup_.scene_map_wait_us, reason, read->waited_us, read->admission_us,
+-        read->wait_polls, read->wait_expired, read->name());
++        read->wait_polls, read->wait_expired, read->name(), read->secondary_ticket, read->secondary_name(),
++        read->secondary_waited_us, read->secondary_wait_polls, read->secondary_wait_expired);
+   }
+   if (!effect_input_matches) layers_.forget();
+   if (setup_.live != nullptr) {
+diff --git a/tests/unit/app/scene_map_test.cpp b/tests/unit/app/scene_map_test.cpp
+--- a/tests/unit/app/scene_map_test.cpp
++++ b/tests/unit/app/scene_map_test.cpp
+@@ -99,6 +99,7 @@
+   bool invalid_camera_shape = false;
+   bool stale_camera = false;
+   std::map<std::uint64_t, int> ready_after_takes;
++  std::map<std::uint64_t, int> ready_after_refine_takes;
+ 
+   void done_flow(std::uint64_t ticket) { flows_.at(ticket).done = true; }
+   void done_refine(std::uint64_t ticket) { refines_.at(ticket).done = true; }
+@@ -160,7 +161,12 @@
+   }
+   std::expected<std::optional<SceneCameraRefined>, Refusal> scene_camera_take(std::uint64_t ticket) override {
+     if (stale_camera) return refuse(RefusalCode::SequenceOrder, "affinage factice périmé");
+-    const Refining& r = refines_.at(ticket);
++    Refining& r = refines_.at(ticket);
++    if (auto it = ready_after_refine_takes.find(ticket);
++        it != ready_after_refine_takes.end() && --it->second <= 0) {
++      r.done = true;
++      ready_after_refine_takes.erase(it);
++    }
+     if (!r.done) return std::optional<SceneCameraRefined>{};
+     const Flow& f = flows_.at(r.flow).flow;
+     auto refined = ref::scene_camera_refine(f.a, f.b, r.request);
+@@ -540,9 +546,7 @@
+   CHECK_FALSE(cut->roundtrip);
+   CHECK(cut->roundtrip_photo_edge_a.empty());
+ }
+-
+ }  // namespace kirari::app::play
+-
+ namespace kirari::app::play {
+ TEST_CASE("Carte secondaire : sans attente, seulement sur sa paire avant sa décision", "[scene_map]") {
+   Ops ops;
+@@ -561,16 +565,23 @@
+   CHECK_FALSE(map.latest()->motion.secondary_decor);
+   REQUIRE(ops.asked.size() == 2);
+   CHECK(seen->requests == 1);
+-  SECTION("fini avant la décision : publication sur cette paire") {
+-    ops.done_refine(2);
+-    const auto motion = map.for_pair(ops, id(1), id(2), 4);
++  SECTION("fini avant la décision ou dans le reste du budget : secondaire exact") {
++    const bool wait = GENERATE(false, true);
++    ops.ready_after_refine_takes[2] = wait ? 2 : 1;
++    ScenePairRead read;
++    const auto motion = map.for_pair(ops, id(1), id(2), 4, &read, wait ? 5'000 : 0);
+     REQUIRE(motion);
+     REQUIRE(motion->secondary_decor);
+     CHECK(motion->secondary_decor->decor[0] == 1U);
++    CHECK(read.secondary_attached);
++    CHECK((read.secondary_wait_polls > 0) == wait);
+     CHECK(seen->verified == 1);
+   }
+   SECTION("fini après la décision : aucun ajout rétroactif") {
+-    REQUIRE(map.for_pair(ops, id(1), id(2), 4));
++    ScenePairRead read;
++    REQUIRE(map.for_pair(ops, id(1), id(2), 4, &read, 1'000));
++    CHECK(read.secondary_pending);
++    CHECK(read.secondary_wait_expired);
+     ops.done_refine(2);
+     map.advance(ops);
+     CHECK_FALSE(map.latest()->motion.secondary_decor);
+@@ -614,7 +625,6 @@
+     CHECK(map.on());
+   }
+ }
+-
+ TEST_CASE("Carte secondaire : refus et saturation ne désactivent jamais le primaire", "[scene_map]") {
+   Ops ops;
+   ops.queue = {translated(1, 0), translated(1, 0)};

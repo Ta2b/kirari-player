@@ -1,0 +1,151 @@
+--- a/src/gpu/cuda/backend/tfix_blend_kernels.cu
++++ b/src/gpu/cuda/backend/tfix_blend_kernels.cu
+@@ -4,6 +4,7 @@
+ // réduit à demi-résolution), une fois au pixel pour le mélange. Référence :
+ // tools/temporalfix/fused_reference.py.
+ #include "gpu/cuda/backend/tfix_fused.cuh"
++#include "gpu/cuda/backend/tfix_conf_filter_tile.cuh"
+ 
+ namespace kirari::gpu::cuda {
+ namespace {
+@@ -54,9 +55,11 @@
+ constexpr int kLowSide = kConfTile + 4;       // niveau 2 : la tuile, deux de plus de chaque côté
+ constexpr int kFullSide = 2 * kConfTile + 4;  // image : 2 × la tuile, deux de plus de chaque côté (flou)
+ 
+-__global__ void __launch_bounds__(kConfTile* kConfTile) conf_kernel(TfixShape s) {
++static_assert(kConfTile == tfix_research::kSize && kFullSide == tfix_research::kSide);
++
++__global__ void __launch_bounds__(kConfTile* kConfTile) conf_kernel_separable(TfixShape s) {
+   __shared__ float low[kLowSide][kLowSide][3];
+-  __shared__ float full[kFullSide][kFullSide][6];  // flot x, y, masque, appui déplacé (3)
++  __shared__ tfix_research::FilterTile filter;
+   const int k = static_cast<int>(blockIdx.z);
+   const Last l = last_of(s, k);
+   const int tx0 = static_cast<int>(blockIdx.x) * kConfTile;
+@@ -82,9 +85,10 @@
+   for (int i = tid; i < kFullSide * kFullSide; i += threads) {
+     const int py = 2 * ty0 - 2 + i / kFullSide;
+     const int px = 2 * tx0 - 2 + i % kFullSide;
+-    float* cell = full[i / kFullSide][i % kFullSide];
++    const int row = i / kFullSide;
++    const int col = i % kFullSide;
+     if (py < 0 || py >= s.height || px < 0 || px >= s.width) {
+-      for (int c = 0; c < 6; ++c) cell[c] = 0.0F;
++      for (int c = 0; c < 6; ++c) filter.full[c][row][col] = __float2half_rn(0.0F);
+       continue;
+     }
+     const Axis ax = tfix::resize_axis(px, l.w2, s.width);
+@@ -99,14 +103,18 @@
+       v[c] = warp::lerp2(low[r0][c0][c], low[r0][c1][c], low[r1][c0][c], low[r1][c1][c], ax, ay);
+     const float fx = warp::rounded(2.0F * v[0]);
+     const float fy = warp::rounded(2.0F * v[1]);
+-    cell[0] = fx;
+-    cell[1] = fy;
+-    cell[2] = warp::rounded(v[2]);
++    // Les valeurs du producteur ont déjà la précision FP16 du graphe ; aucun nouvel arrondi.
++    filter.full[0][row][col] = __float2half_rn(fx);
++    filter.full[1][row][col] = __float2half_rn(fy);
++    filter.full[2][row][col] = __float2half_rn(warp::rounded(v[2]));
+     const tfix::ZeroTap tap =
+         tfix::zero_tap(static_cast<float>(px) + fx, static_cast<float>(py) + fy, s.height, s.width);
+     for (int c = 0; c < kernels::kTfixImage; ++c)
+-      cell[3 + c] = warp::rounded(tfix::zero_sample(image + c * plane, tap));
+-  }
++      filter.full[3 + c][row][col] = __float2half_rn(warp::rounded(tfix::zero_sample(image + c * plane, tap)));
++  }
++  __syncthreads();
++  // Pas d'arrondi entre les deux passes FP32 ; ordre de somme à qualifier séparément.
++  tfix_research::filter_horizontal(filter, tid, threads);
+   __syncthreads();
+ 
+   // 3. Un fil par point du niveau 2 : le flou 5 × 5 réduit ×2 des six plans, puis la Concat de la tête.
+@@ -114,14 +122,7 @@
+   const int y = ty0 + static_cast<int>(threadIdx.y);
+   if (x >= l.w2 || y >= l.h2) return;
+   float down[6] = {};
+-#pragma unroll 1  // déroulé, le flou garde 36 cellules en registres (plus de 230 sous nvcc)
+-  for (int r = 0; r < 6; ++r) {
+-    for (int c = 0; c < 6; ++c) {
+-      const float w = tfix::half_kernel(r) * tfix::half_kernel(c);
+-      const float* cell = full[2 * static_cast<int>(threadIdx.y) + r][2 * static_cast<int>(threadIdx.x) + c];
+-      for (int ch = 0; ch < 6; ++ch) down[ch] += w * cell[ch];
+-    }
+-  }
++  tfix_research::filter_vertical(filter, static_cast<int>(threadIdx.x), static_cast<int>(threadIdx.y), down);
+   const float hx = warp::rounded(0.5F * warp::rounded(down[0]));
+   const float hy = warp::rounded(0.5F * warp::rounded(down[1]));
+   const long long lplane = static_cast<long long>(l.h2) * l.w2;
+@@ -270,8 +271,8 @@
+ }  // namespace
+ 
+ cudaError_t launch_tfix_conf(const TfixShape& shape, cudaStream_t stream) {
+-  conf_kernel<<<grid_for(shape.lw[2], shape.lh[2], kConfTile, kConfTile, kernels::kTfixSupports),
+-                dim3(kConfTile, kConfTile), 0, stream>>>(shape);
++  conf_kernel_separable<<<grid_for(shape.lw[2], shape.lh[2], kConfTile, kConfTile, kernels::kTfixSupports),
++                          dim3(kConfTile, kConfTile), 0, stream>>>(shape);
+   return cudaGetLastError();
+ }
+ 
+--- /dev/null
++++ b/src/gpu/cuda/backend/tfix_conf_filter_tile.cuh
+@@ -0,0 +1,60 @@
++// Prototype indépendant Kirari : filtre de confiance 6 x 6 séparable, sans code externe repris.
++// Les six plans d'entrée contiennent exactement les FP16 déjà arrondis par le warp/Resize produit.
++#pragma once
++
++#include <cuda_fp16.h>
++#include <cuda_runtime.h>
++
++namespace kirari::tfix_research {
++
++inline constexpr int kSize = 16;
++inline constexpr int kSide = 2 * kSize + 4;
++inline constexpr int kChannels = 6;
++inline constexpr int kThreads = kSize * kSize;
++
++struct FilterTile {
++  // Planarité partagée : pour un tap horizontal, x_out successifs lisent deux half consécutifs.
++  __half full[kChannels][kSide][kSide];
++  float horizontal[kChannels][kSide][kSize];
++};
++static_assert(sizeof(FilterTile) == 29376);
++
++__device__ __forceinline__ float filter_weight(int i) {
++  constexpr float weights[6] = {1.0F / 32, 5.0F / 32, 10.0F / 32,
++                                10.0F / 32, 5.0F / 32, 1.0F / 32};
++  return weights[i];
++}
++
++// Toutes les lanes du bloc participent ; un seul écrivain par cellule intermédiaire.
++// Le caller doit avoir entièrement rempli full et franchi __syncthreads() avant cet appel.
++__device__ __forceinline__ void filter_horizontal(FilterTile& tile, int tid, int count) {
++  for (int pos = tid; pos < kSide * kSize; pos += count) {
++    const int row = pos / kSize;
++    const int x = pos % kSize;
++#pragma unroll
++    for (int ch = 0; ch < kChannels; ++ch) {
++      float sum = 0.0F;
++#pragma unroll
++      for (int tap = 0; tap < 6; ++tap) {
++        sum = __fmaf_rn(filter_weight(tap), __half2float(tile.full[ch][row][2 * x + tap]), sum);
++      }
++      tile.horizontal[ch][row][x] = sum;
++    }
++  }
++}
++
++// Après la seconde barrière, un seul fil par point de sortie, accumulation FP32 non arrondie en FP16.
++__device__ __forceinline__ void filter_vertical(const FilterTile& tile, int local_x, int local_y,
++                                                float (&down)[kChannels]) {
++#pragma unroll
++  for (int ch = 0; ch < kChannels; ++ch) {
++    float sum = 0.0F;
++#pragma unroll
++    for (int tap = 0; tap < 6; ++tap) {
++      sum = __fmaf_rn(filter_weight(tap), tile.horizontal[ch][2 * local_y + tap][local_x], sum);
++    }
++    down[ch] = sum;
++  }
++}
++
++}  // namespace kirari::tfix_research

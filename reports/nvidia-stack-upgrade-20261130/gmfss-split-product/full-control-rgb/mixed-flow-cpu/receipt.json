@@ -1,0 +1,407 @@
+{
+  "source_sha": "f7ee7aa3910a94f841935f73959f5c436bc70ad5ff3e778d2f04bf91981dbcf2",
+  "model_sha": "2dfc473a9240dd49fe8e405c7f6f67f4564a5c9d3fe017156deef291320487a3",
+  "model_bytes": 11536432,
+  "cpu_provider": "CPUExecutionProvider",
+  "boundaries": {
+    "/Div_1_output_0": {
+      "value": "__m3_precision__2093",
+      "producer": "/Div_1",
+      "boundary_node": "__m3_precision__2094",
+      "shape": [
+        1,
+        2,
+        576,
+        960
+      ]
+    },
+    "/Div_2_output_0": {
+      "value": "__m3_precision__2097",
+      "producer": "/Div_2",
+      "boundary_node": "__m3_precision__2098",
+      "shape": [
+        1,
+        2,
+        576,
+        960
+      ]
+    },
+    "/Mul_2_output_0": {
+      "value": "__m3_precision__2146",
+      "producer": "/Mul_2",
+      "boundary_node": "__m3_precision__2147",
+      "shape": [
+        1,
+        2,
+        288,
+        480
+      ]
+    },
+    "/Mul_3_output_0": {
+      "value": "__m3_precision__2150",
+      "producer": "/Mul_3",
+      "boundary_node": "__m3_precision__2151",
+      "shape": [
+        1,
+        2,
+        144,
+        240
+      ]
+    },
+    "/Mul_4_output_0": {
+      "value": "__m3_precision__2154",
+      "producer": "/Mul_4",
+      "boundary_node": "__m3_precision__2155",
+      "shape": [
+        1,
+        2,
+        288,
+        480
+      ]
+    },
+    "/Mul_5_output_0": {
+      "value": "__m3_precision__2158",
+      "producer": "/Mul_5",
+      "boundary_node": "__m3_precision__2159",
+      "shape": [
+        1,
+        2,
+        144,
+        240
+      ]
+    }
+  },
+  "cases": {
+    "mire-translation": {
+      "/metricnet/Concat_30_output_0": {
+        "old_cpu_binding_sha": "f19307aa91d5b5f28624d2ebdc57cf753c6e478cc77b1c613d4dc1be5539f432",
+        "binding_sha": "f19307aa91d5b5f28624d2ebdc57cf753c6e478cc77b1c613d4dc1be5539f432"
+      },
+      "/Div_1_output_0": {
+        "old_cpu_binding_sha": "784d7e5c2284989688f3278414746dfa9caf25786fb9b42f391573fd62eea7d2",
+        "binding_sha": "41087af700cd1bc647063dd38a95b813c2bea3bea9899486099af6eac8d67c52",
+        "against_independent_fp32": {
+          "bit_exact": true,
+          "max_abs": 0.0,
+          "p99_abs": 0.0,
+          "psnr_db": 300.0
+        },
+        "old_against_independent_fp32": {
+          "bit_exact": false,
+          "max_abs": 0.0625,
+          "p99_abs": 0.057342529296875,
+          "psnr_db": 37.92998348351246
+        }
+      },
+      "/Mul_2_output_0": {
+        "old_cpu_binding_sha": "fd99e128d368239a3361e6b62ec4f84f5d9958796da9f14f1d13ee3d1075615e",
+        "binding_sha": "9d1aa6b267988bfae9e61c7c46f60d8c3d5cd7aa6b9461e42bbf7d4e8b8890ca",
+        "against_independent_fp32": {
+          "bit_exact": true,
+          "max_abs": 0.0,
+          "p99_abs": 0.0,
+          "psnr_db": 300.0
+        },
+        "old_against_independent_fp32": {
+          "bit_exact": false,
+          "max_abs": 0.03125,
+          "p99_abs": 0.0286712646484375,
+          "psnr_db": 43.96319596114787
+        }
+      },
+      "/Mul_3_output_0": {
+        "old_cpu_binding_sha": "fd9863acd12c3b7a34db746eefa348a86dd8a53d9fa46cd055d22ff263938876",
+        "binding_sha": "92b8e6a994b358550a52345471a118563e726e7187187aa44dabeae43466c687",
+        "against_independent_fp32": {
+          "bit_exact": true,
+          "max_abs": 0.0,
+          "p99_abs": 0.0,
+          "psnr_db": 300.0
+        },
+        "old_against_independent_fp32": {
+          "bit_exact": false,
+          "max_abs": 0.015625,
+          "p99_abs": 0.014373054504394522,
+          "psnr_db": 49.91758371832596
+        }
+      },
+      "/Div_2_output_0": {
+        "old_cpu_binding_sha": "34fae75a90272fa254221a3b89c5ed81bb0b7be806c7a2d9e5531e9a6d11e554",
+        "binding_sha": "433ab569056dd2988c98a4a500b156331a42543e564003ffd269a17796ee4959",
+        "against_independent_fp32": {
+          "bit_exact": true,
+          "max_abs": 0.0,
+          "p99_abs": 0.0,
+          "psnr_db": 300.0
+        },
+        "old_against_independent_fp32": {
+          "bit_exact": false,
+          "max_abs": 0.0625,
+          "p99_abs": 0.0573577880859375,
+          "psnr_db": 37.9188285211728
+        }
+      },
+      "/Mul_4_output_0": {
+        "old_cpu_binding_sha": "0ee1dd4d7b237874d73fb040b42f73c07bff9a3c1cdc98111046fa0cf83ad443",
+        "binding_sha": "dfa05e3351b35ef6421f2b7bdb8e756f84d0a53cfdaf94a4312f4d3d1f4bd66e",
+        "against_independent_fp32": {
+          "bit_exact": true,
+          "max_abs": 0.0,
+          "p99_abs": 0.0,
+          "psnr_db": 300.0
+        },
+        "old_against_independent_fp32": {
+          "bit_exact": false,
+          "max_abs": 0.03125,
+          "p99_abs": 0.02872467041015625,
+          "psnr_db": 43.924238174636784
+        }
+      },
+      "/Mul_5_output_0": {
+        "old_cpu_binding_sha": "d4eeec7ad514c2d17f72762940833e58adc605fe083c0b5a2c8e7c48a1f88aa5",
+        "binding_sha": "bf4bfd9c95db4487f335168a132b2f63df6a9889af509d0076eb2f3bd466bd6c",
+        "against_independent_fp32": {
+          "bit_exact": true,
+          "max_abs": 0.0,
+          "p99_abs": 0.0,
+          "psnr_db": 300.0
+        },
+        "old_against_independent_fp32": {
+          "bit_exact": false,
+          "max_abs": 0.015625,
+          "p99_abs": 0.014300575256347647,
+          "psnr_db": 49.97822783383013
+        }
+      },
+      "half0": {
+        "old_cpu_binding_sha": "642a1069a71055aa6b80501055ba3f3b7eb69beaa1e3c88d092d64bfb2e12b86",
+        "binding_sha": "642a1069a71055aa6b80501055ba3f3b7eb69beaa1e3c88d092d64bfb2e12b86"
+      },
+      "half1": {
+        "old_cpu_binding_sha": "8f054d9663f3ac5c74a5ef6df1d885dcc00946eaa10e870be3b456e4421b5309",
+        "binding_sha": "8f054d9663f3ac5c74a5ef6df1d885dcc00946eaa10e870be3b456e4421b5309"
+      }
+    },
+    "real-ab": {
+      "/metricnet/Concat_30_output_0": {
+        "old_cpu_binding_sha": "4efc1f3d2c0657f90645abadec62f45b4e3b60b05651e5389e6eea8f694acd73",
+        "binding_sha": "4efc1f3d2c0657f90645abadec62f45b4e3b60b05651e5389e6eea8f694acd73"
+      },
+      "/Div_1_output_0": {
+        "old_cpu_binding_sha": "5f891947d4dba01aa804b82794676b86df19f7fb0258e2b329486520dc81761e",
+        "binding_sha": "f69c49ed4eea0adda0eae4075af19734559f3b64322f74b0ebf88f9afd1cf905",
+        "against_independent_fp32": {
+          "bit_exact": true,
+          "max_abs": 0.0,
+          "p99_abs": 0.0,
+          "psnr_db": 300.0
+        },
+        "old_against_independent_fp32": {
+          "bit_exact": false,
+          "max_abs": 1.52587890625e-05,
+          "p99_abs": 7.461756467819214e-06,
+          "psnr_db": 113.07907217287416
+        }
+      },
+      "/Mul_2_output_0": {
+        "old_cpu_binding_sha": "4f00cafc0bc66abee1523f7a1f4650a4599c716464ab126f9217986015f56aee",
+        "binding_sha": "cb4e94d64edb01767bbdafd148488964ae62ac3571475fb3b689f1b10bbfff4d",
+        "against_independent_fp32": {
+          "bit_exact": true,
+          "max_abs": 0.0,
+          "p99_abs": 0.0,
+          "psnr_db": 300.0
+        },
+        "old_against_independent_fp32": {
+          "bit_exact": false,
+          "max_abs": 7.627531886100769e-06,
+          "p99_abs": 3.7373974919319153e-06,
+          "psnr_db": 119.07888955227239
+        }
+      },
+      "/Mul_3_output_0": {
+        "old_cpu_binding_sha": "1ac7011a3943eb051e308869db975a32c1e52d5d84c455331b7c074468c246d7",
+        "binding_sha": "84c040ff59665e8eb51ca67de2b25a650195ebbb696e406db849a0ca9432d2b6",
+        "against_independent_fp32": {
+          "bit_exact": true,
+          "max_abs": 0.0,
+          "p99_abs": 0.0,
+          "psnr_db": 300.0
+        },
+        "old_against_independent_fp32": {
+          "bit_exact": false,
+          "max_abs": 3.8081780076026917e-06,
+          "p99_abs": 1.8738210201263428e-06,
+          "psnr_db": 125.1012447517906
+        }
+      },
+      "/Div_2_output_0": {
+        "old_cpu_binding_sha": "683e885d307932362086193736b9db80abc07d5a8fe095bfc194d4801cf98172",
+        "binding_sha": "bf4a98955911845267ccd4a51bae84f1c1645c77c43d5013071f6aacb0a02ba6",
+        "against_independent_fp32": {
+          "bit_exact": true,
+          "max_abs": 0.0,
+          "p99_abs": 0.0,
+          "psnr_db": 300.0
+        },
+        "old_against_independent_fp32": {
+          "bit_exact": false,
+          "max_abs": 1.5251338481903076e-05,
+          "p99_abs": 7.206574082374573e-06,
+          "psnr_db": 113.35728211808896
+        }
+      },
+      "/Mul_4_output_0": {
+        "old_cpu_binding_sha": "b486ac067bb18c64fab9e680d26d18f46b7dda5bac90b46e67519e100881d6a6",
+        "binding_sha": "74414fbffa62904383b5b35427ec0d65125efc792c465bd90e83c97add6c9655",
+        "against_independent_fp32": {
+          "bit_exact": true,
+          "max_abs": 0.0,
+          "p99_abs": 0.0,
+          "psnr_db": 300.0
+        },
+        "old_against_independent_fp32": {
+          "bit_exact": false,
+          "max_abs": 7.621943950653076e-06,
+          "p99_abs": 3.594905138015747e-06,
+          "psnr_db": 119.40082792265223
+        }
+      },
+      "/Mul_5_output_0": {
+        "old_cpu_binding_sha": "a6c23d156d7baba0204eab05aa8ee51acfba3bacb46134b11f2a5dc38be0a08f",
+        "binding_sha": "72cd4c7277b97ed2307e2dc10eea140748c1a4a62a026fd7584ce6e0fca2150a",
+        "against_independent_fp32": {
+          "bit_exact": true,
+          "max_abs": 0.0,
+          "p99_abs": 0.0,
+          "psnr_db": 300.0
+        },
+        "old_against_independent_fp32": {
+          "bit_exact": false,
+          "max_abs": 3.800727427005768e-06,
+          "p99_abs": 1.8039718270301819e-06,
+          "psnr_db": 125.40605224767131
+        }
+      },
+      "half0": {
+        "old_cpu_binding_sha": "60e4e4b622461db3def5318e88309cddee419c46b83578d2a4f19ee49f659e13",
+        "binding_sha": "60e4e4b622461db3def5318e88309cddee419c46b83578d2a4f19ee49f659e13"
+      },
+      "half1": {
+        "old_cpu_binding_sha": "311748e6d8e0abf99e968302f02f9bf8e38bf2e562e95a519986b1beb5e8aa63",
+        "binding_sha": "311748e6d8e0abf99e968302f02f9bf8e38bf2e562e95a519986b1beb5e8aa63"
+      }
+    },
+    "real-bc": {
+      "/metricnet/Concat_30_output_0": {
+        "old_cpu_binding_sha": "be4fbe030b97f6dc381ad09467740ec0f7de650990cb6dfe8c6a6f0e58d20c89",
+        "binding_sha": "be4fbe030b97f6dc381ad09467740ec0f7de650990cb6dfe8c6a6f0e58d20c89"
+      },
+      "/Div_1_output_0": {
+        "old_cpu_binding_sha": "5813ae281b7afc8ecc9585bb898225ffd3939139df73f0f5dcd2432c61e82ab0",
+        "binding_sha": "f9f5f0871c9a59f2484425416353ed7fc6f0811239fa7fba537f2f07a9872cfc",
+        "against_independent_fp32": {
+          "bit_exact": true,
+          "max_abs": 0.0,
+          "p99_abs": 0.0,
+          "psnr_db": 300.0
+        },
+        "old_against_independent_fp32": {
+          "bit_exact": false,
+          "max_abs": 0.0009763240814208984,
+          "p99_abs": 6.681680679321289e-05,
+          "psnr_db": 88.66888954935362
+        }
+      },
+      "/Mul_2_output_0": {
+        "old_cpu_binding_sha": "8c165e04d5ab9ef2e65a81e2789092e7500395d3a2bdccc612828822a7b9225e",
+        "binding_sha": "4f033eccff1fdbe0b9aec2299f821f61f0d7a859f356958c09bac52f892e3bdc",
+        "against_independent_fp32": {
+          "bit_exact": true,
+          "max_abs": 0.0,
+          "p99_abs": 0.0,
+          "psnr_db": 300.0
+        },
+        "old_against_independent_fp32": {
+          "bit_exact": false,
+          "max_abs": 0.0004876852035522461,
+          "p99_abs": 3.3671110868454916e-05,
+          "psnr_db": 94.8364104760757
+        }
+      },
+      "/Mul_3_output_0": {
+        "old_cpu_binding_sha": "056ceeb7f4bed85f77a595e530289eea89527257975ed46c9aef8272225e27b1",
+        "binding_sha": "053092de63c1f78310012a048d60e60ec4278269f3712518bc1e6c9cf322f66b",
+        "against_independent_fp32": {
+          "bit_exact": true,
+          "max_abs": 0.0,
+          "p99_abs": 0.0,
+          "psnr_db": 300.0
+        },
+        "old_against_independent_fp32": {
+          "bit_exact": false,
+          "max_abs": 0.00024056434631347656,
+          "p99_abs": 1.699939370155331e-05,
+          "psnr_db": 100.88361629161298
+        }
+      },
+      "/Div_2_output_0": {
+        "old_cpu_binding_sha": "6b9b76ef1b3eb799c676c7d773cc10740cf4ca6acfaa6aaca99ec5d3f0c6e154",
+        "binding_sha": "eb5f260c3caaa9f2660fe3d210c09400e800c26da0fd1eadf2395d3269e24d22",
+        "against_independent_fp32": {
+          "bit_exact": true,
+          "max_abs": 0.0,
+          "p99_abs": 0.0,
+          "psnr_db": 300.0
+        },
+        "old_against_independent_fp32": {
+          "bit_exact": false,
+          "max_abs": 0.001934051513671875,
+          "p99_abs": 7.826089859008789e-05,
+          "psnr_db": 88.31021966558986
+        }
+      },
+      "/Mul_4_output_0": {
+        "old_cpu_binding_sha": "89398a8cba4eac09d66fdeff02487c4cbd7e5f837729e03e614e5d72dbc9f532",
+        "binding_sha": "4f635e8397fa970f38125f25a17ee3709f43617576a01c31096605e191d6a11d",
+        "against_independent_fp32": {
+          "bit_exact": true,
+          "max_abs": 0.0,
+          "p99_abs": 0.0,
+          "psnr_db": 300.0
+        },
+        "old_against_independent_fp32": {
+          "bit_exact": false,
+          "max_abs": 0.0004876852035522461,
+          "p99_abs": 3.7673264741897895e-05,
+          "psnr_db": 94.532931495709
+        }
+      },
+      "/Mul_5_output_0": {
+        "old_cpu_binding_sha": "c0ecee6c39c08e7fba6b4904c72498fc21d94c0045304984048a339f0e613ee0",
+        "binding_sha": "4192c71abb50ca4d6c44dfaad5837c67616aa1c49c9a52ed60975dd0121fbef3",
+        "against_independent_fp32": {
+          "bit_exact": true,
+          "max_abs": 0.0,
+          "p99_abs": 0.0,
+          "psnr_db": 300.0
+        },
+        "old_against_independent_fp32": {
+          "bit_exact": false,
+          "max_abs": 0.00024169683456420898,
+          "p99_abs": 1.9818916916847142e-05,
+          "psnr_db": 100.36167120861366
+        }
+      },
+      "half0": {
+        "old_cpu_binding_sha": "311748e6d8e0abf99e968302f02f9bf8e38bf2e562e95a519986b1beb5e8aa63",
+        "binding_sha": "311748e6d8e0abf99e968302f02f9bf8e38bf2e562e95a519986b1beb5e8aa63"
+      },
+      "half1": {
+        "old_cpu_binding_sha": "113cdaeba7a582a78293e5612f17158de68d90afac403b6045d9e046e07fed86",
+        "binding_sha": "113cdaeba7a582a78293e5612f17158de68d90afac403b6045d9e046e07fed86"
+      }
+    }
+  },
+  "scope": "Candidate priv\u00e9. Comparaison ORT CPU. Aucun changement M3 ou lecteur."
+}

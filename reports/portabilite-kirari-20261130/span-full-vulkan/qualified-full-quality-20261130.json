@@ -1,0 +1,59 @@
+{
+  "scope": "validation CPU des octets d\u2019une future ex\u00e9cution FP16 Vulkan, pas qualit\u00e9 vid\u00e9o enti\u00e8re",
+  "source_sha256": "b308e93c3dda3c4f9f968295b2b7b8d1c0583a711bca53a08d51134d9d1cbd5c",
+  "image_sha256": "8c8b55645d1aec50a10d960b8f278f20fe2bfbbdf3ffc3eeef58cca7c41d137f",
+  "oracle_sha256": "197807bc4fa64a0900bba1cbdd53e3a888368ff6ea961fac3a27957a897333c9",
+  "stock_sha256": "cc34d3da068775f7afe4f9c6fc097a2d2d8902d163fb39b80e442de6a6a2c942",
+  "binary_sha256": "421fff8b05b9e7b23e579c2efb50cff38790e0f7288cde3821c8682615714a26",
+  "quality_sha256": "f5e0fd4cddc9b588b4f63d5882a95ba8ed4beab919940814e8af505f8aa9b219",
+  "metrics_stock": {
+    "max_abs": 0.0054890066385269165,
+    "p99_abs": 0.0012223422527313232,
+    "rms": [
+      0.0003992948253926472,
+      0.00031270026524073336,
+      0.0004380482085173506
+    ],
+    "psnr_db": [
+      67.97412635899735,
+      70.09743500753417,
+      67.169561829144
+    ],
+    "finite": true,
+    "shape": [
+      1,
+      3,
+      2160,
+      3840
+    ]
+  },
+  "metrics_fp16_vulkan": {
+    "max_abs": 0.0011065006256103516,
+    "p99_abs": 0.00020372867584228516,
+    "rms": [
+      5.82347678234744e-05,
+      5.449958905828794e-05,
+      7.393189737336199e-05
+    ],
+    "psnr_db": [
+      84.6963530336083,
+      85.27213544818855,
+      82.62336296026245
+    ],
+    "finite": true,
+    "shape": [
+      1,
+      3,
+      2160,
+      3840
+    ]
+  },
+  "exploratory_guard": {
+    "passed": true,
+    "max_abs_ratio": 1.1,
+    "p99_abs_ratio": 1.1,
+    "db_loss": 0.25,
+    "min_db_channel": 55
+  },
+  "service_admitted": false
+}

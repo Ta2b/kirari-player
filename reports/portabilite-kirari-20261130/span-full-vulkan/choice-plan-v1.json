@@ -1,0 +1,15 @@
+{
+  "scope": "CPU artifact introspection and lowering; no GPU, no new player cache",
+  "artifact": "/dev/shm/kirari-rc11-published.mxqODU/profile-portable-witness-v1/cache/kirari/engines/vulkan/2x_AnimeJaNai_HD_V3.1_Balanced_SPANF3_b8f64_unshuffle_fp16-b29b2451673ccf33.ajpvk",
+  "artifact_sha256": "9964f00d2d35acd6284e26fde171280d9b036911597754f3628ad3dbd6718574",
+  "source_sha256": "b308e93c3dda3c4f9f968295b2b7b8d1c0583a711bca53a08d51134d9d1cbd5c",
+  "runner_sha256": "5e3b02b02b19707d36f16839ae6cbbde4d8c9d36c53a11a322d740360223f84b",
+  "runner_source_sha256": "5649d50e6fbe68746273e666fd0ce4795dbecd86ce573fb2c64d4706e5a2ba24",
+  "argv": [
+    "/dev/shm/kirari-span-choice-plan-v1/choice-plan",
+    "/dev/shm/kirari-rc11-published.mxqODU/profile-portable-witness-v1/cache/kirari/engines/vulkan/2x_AnimeJaNai_HD_V3.1_Balanced_SPANF3_b8f64_unshuffle_fp16-b29b2451673ccf33.ajpvk",
+    "b308e93c3dda3c4f9f968295b2b7b8d1c0583a711bca53a08d51134d9d1cbd5c"
+  ],
+  "exit": 2,
+  "stdout": "REFUS l'abaissement CPU ne reproduit pas le t\u00e9moin lecteur\n"
+}

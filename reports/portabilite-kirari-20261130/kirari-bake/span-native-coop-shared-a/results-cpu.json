@@ -1,0 +1,488 @@
+{
+  "source_receipt_sha256": "711737d7db68aadce0f80e25beab1cb88a4b18c1649ba7b6f16da6f9bff30f8d",
+  "plan_sha256": "a61677d7c265eeb27b22aadd95d3441bad145b61c8089c9b17ec7f65204d62db",
+  "n16_baseline_profile_cost": {
+    "c1_c2_dispatches": 80,
+    "workgroups": 1036800,
+    "local_invocations": 32,
+    "stem_transforms": 3185049600,
+    "valid_stem_f16_loads": 12707774464,
+    "mma_fragments": 49766400
+  },
+  "variants": {
+    "sg2": {
+      "shader_sha256": "b47cf14d4da3fe4ffb54e1efb85a386c7542b3fc22e1cac83d9818072184157d",
+      "index_slots": {
+        "a_half_words": 4608,
+        "b_half_words": 2048,
+        "c_half_words": 2048
+      },
+      "case_count": 18,
+      "words": 524160,
+      "different_words": 0,
+      "cases": [
+        {
+          "case": "c1-1",
+          "words": 29120,
+          "different_words": 0,
+          "sha256": "eb0037b90046b67f6143d07c9bee7b770fd0ac4fe618ab0f0cb6a0ceba851a4d",
+          "grid": [
+            3,
+            7,
+            2
+          ],
+          "writes": 29120
+        },
+        {
+          "case": "c2-1",
+          "words": 29120,
+          "different_words": 0,
+          "sha256": "8fa0ab9cca39e53fa24a5f1d0dbf7704e854efb46c11d637b9a7323516868a8d",
+          "grid": [
+            3,
+            7,
+            2
+          ],
+          "writes": 29120
+        },
+        {
+          "case": "c1-2",
+          "words": 29120,
+          "different_words": 0,
+          "sha256": "daaf423cb90b798c40e43b28291008e64697e8e7c5072af82a186e1c2296c66c",
+          "grid": [
+            3,
+            7,
+            2
+          ],
+          "writes": 29120
+        },
+        {
+          "case": "c2-2",
+          "words": 29120,
+          "different_words": 0,
+          "sha256": "124e14870a0e440bd2211e6f44be97c2d8ee7f0fff4e1cd65ffe56470b2f86cd",
+          "grid": [
+            3,
+            7,
+            2
+          ],
+          "writes": 29120
+        },
+        {
+          "case": "c1-3",
+          "words": 29120,
+          "different_words": 0,
+          "sha256": "67ebb40fdc6127490deb2c108ce46eec687f524a88f5ae94db49ca20ef7e1c85",
+          "grid": [
+            3,
+            7,
+            2
+          ],
+          "writes": 29120
+        },
+        {
+          "case": "c2-3",
+          "words": 29120,
+          "different_words": 0,
+          "sha256": "296abeab239e9eff5ab72f816d1b5a6b6ea9e1d2728ac01dd9634d95073a1cce",
+          "grid": [
+            3,
+            7,
+            2
+          ],
+          "writes": 29120
+        },
+        {
+          "case": "c1-4",
+          "words": 29120,
+          "different_words": 0,
+          "sha256": "3f459be4c494cbe9f51a7fa5651045cbf6010bc33558247b05a7d576387d5405",
+          "grid": [
+            3,
+            7,
+            2
+          ],
+          "writes": 29120
+        },
+        {
+          "case": "c2-4",
+          "words": 29120,
+          "different_words": 0,
+          "sha256": "1711503e2ff50d418b371a9b1914caa546b580b608bdf9ee11a8d563d8cf6838",
+          "grid": [
+            3,
+            7,
+            2
+          ],
+          "writes": 29120
+        },
+        {
+          "case": "c1-5",
+          "words": 29120,
+          "different_words": 0,
+          "sha256": "ad5624b5737579a50a777ac10ce984b71473474d2a080bc52cb8aaded7447285",
+          "grid": [
+            3,
+            7,
+            2
+          ],
+          "writes": 29120
+        },
+        {
+          "case": "c2-5",
+          "words": 29120,
+          "different_words": 0,
+          "sha256": "e6eb1d468613ab229180b0a985adb54b98a3a5760d896a96767206440dc6cce8",
+          "grid": [
+            3,
+            7,
+            2
+          ],
+          "writes": 29120
+        },
+        {
+          "case": "c1-6",
+          "words": 29120,
+          "different_words": 0,
+          "sha256": "c6697f4cfcfab0068b92c83d0163d1a4c944acdf501bafb689bc5657c78af0bb",
+          "grid": [
+            3,
+            7,
+            2
+          ],
+          "writes": 29120
+        },
+        {
+          "case": "c2-6",
+          "words": 29120,
+          "different_words": 0,
+          "sha256": "234dd26d3f4a1e579b0b124deb86a8a43b52137013e76f78fdcd48c3c97f000a",
+          "grid": [
+            3,
+            7,
+            2
+          ],
+          "writes": 29120
+        },
+        {
+          "case": "c1-7",
+          "words": 29120,
+          "different_words": 0,
+          "sha256": "7f49d48159f39c571d0e0707369bda8dbabd45116627b656e6ea4a4091c99f06",
+          "grid": [
+            3,
+            7,
+            2
+          ],
+          "writes": 29120
+        },
+        {
+          "case": "c2-7",
+          "words": 29120,
+          "different_words": 0,
+          "sha256": "d376b45f58cf15f505fce385f93461645350b7b88680d7b15f393ddb78b15d2e",
+          "grid": [
+            3,
+            7,
+            2
+          ],
+          "writes": 29120
+        },
+        {
+          "case": "c1-8",
+          "words": 29120,
+          "different_words": 0,
+          "sha256": "403c5a8a73a57a624cd9007600efd80c072d614cbeff4362d701e883c5427bac",
+          "grid": [
+            3,
+            7,
+            2
+          ],
+          "writes": 29120
+        },
+        {
+          "case": "c2-8",
+          "words": 29120,
+          "different_words": 0,
+          "sha256": "bf4a59583a9fbcc3e8ee4931ad4db069758781d23f719bd1ea32c628cbc79c40",
+          "grid": [
+            3,
+            7,
+            2
+          ],
+          "writes": 29120
+        },
+        {
+          "case": "c2-8-masked-band",
+          "words": 29120,
+          "different_words": 0,
+          "sha256": "9b7d0082eaa529c5335bc98e314f721ce78cd6dabccd4bb26926f85dc54c4bca",
+          "grid": [
+            3,
+            5,
+            2
+          ],
+          "writes": 11008
+        },
+        {
+          "case": "dyadic",
+          "words": 29120,
+          "different_words": 0,
+          "sha256": "882a0b2e2eaedaff867038198e44fb78cfe5f46fa669d152024d8d9b26718773",
+          "grid": [
+            3,
+            7,
+            2
+          ],
+          "writes": 29120
+        }
+      ],
+      "captured_profile_cost": {
+        "c1_c2_dispatches": 80,
+        "workgroups": 518400,
+        "local_invocations": 64,
+        "stem_transforms": 597196800,
+        "valid_stem_f16_loads": 2379948032,
+        "mma_fragments": 49766400
+      }
+    },
+    "sg4": {
+      "shader_sha256": "433ed18df668707b088bc5c713782efdb43f510a86d0cd3343cab065caacabd5",
+      "index_slots": {
+        "a_half_words": 4608,
+        "b_half_words": 4096,
+        "c_half_words": 4096
+      },
+      "case_count": 18,
+      "words": 524160,
+      "different_words": 0,
+      "cases": [
+        {
+          "case": "c1-1",
+          "words": 29120,
+          "different_words": 0,
+          "sha256": "eb0037b90046b67f6143d07c9bee7b770fd0ac4fe618ab0f0cb6a0ceba851a4d",
+          "grid": [
+            3,
+            7,
+            1
+          ],
+          "writes": 29120
+        },
+        {
+          "case": "c2-1",
+          "words": 29120,
+          "different_words": 0,
+          "sha256": "8fa0ab9cca39e53fa24a5f1d0dbf7704e854efb46c11d637b9a7323516868a8d",
+          "grid": [
+            3,
+            7,
+            1
+          ],
+          "writes": 29120
+        },
+        {
+          "case": "c1-2",
+          "words": 29120,
+          "different_words": 0,
+          "sha256": "daaf423cb90b798c40e43b28291008e64697e8e7c5072af82a186e1c2296c66c",
+          "grid": [
+            3,
+            7,
+            1
+          ],
+          "writes": 29120
+        },
+        {
+          "case": "c2-2",
+          "words": 29120,
+          "different_words": 0,
+          "sha256": "124e14870a0e440bd2211e6f44be97c2d8ee7f0fff4e1cd65ffe56470b2f86cd",
+          "grid": [
+            3,
+            7,
+            1
+          ],
+          "writes": 29120
+        },
+        {
+          "case": "c1-3",
+          "words": 29120,
+          "different_words": 0,
+          "sha256": "67ebb40fdc6127490deb2c108ce46eec687f524a88f5ae94db49ca20ef7e1c85",
+          "grid": [
+            3,
+            7,
+            1
+          ],
+          "writes": 29120
+        },
+        {
+          "case": "c2-3",
+          "words": 29120,
+          "different_words": 0,
+          "sha256": "296abeab239e9eff5ab72f816d1b5a6b6ea9e1d2728ac01dd9634d95073a1cce",
+          "grid": [
+            3,
+            7,
+            1
+          ],
+          "writes": 29120
+        },
+        {
+          "case": "c1-4",
+          "words": 29120,
+          "different_words": 0,
+          "sha256": "3f459be4c494cbe9f51a7fa5651045cbf6010bc33558247b05a7d576387d5405",
+          "grid": [
+            3,
+            7,
+            1
+          ],
+          "writes": 29120
+        },
+        {
+          "case": "c2-4",
+          "words": 29120,
+          "different_words": 0,
+          "sha256": "1711503e2ff50d418b371a9b1914caa546b580b608bdf9ee11a8d563d8cf6838",
+          "grid": [
+            3,
+            7,
+            1
+          ],
+          "writes": 29120
+        },
+        {
+          "case": "c1-5",
+          "words": 29120,
+          "different_words": 0,
+          "sha256": "ad5624b5737579a50a777ac10ce984b71473474d2a080bc52cb8aaded7447285",
+          "grid": [
+            3,
+            7,
+            1
+          ],
+          "writes": 29120
+        },
+        {
+          "case": "c2-5",
+          "words": 29120,
+          "different_words": 0,
+          "sha256": "e6eb1d468613ab229180b0a985adb54b98a3a5760d896a96767206440dc6cce8",
+          "grid": [
+            3,
+            7,
+            1
+          ],
+          "writes": 29120
+        },
+        {
+          "case": "c1-6",
+          "words": 29120,
+          "different_words": 0,
+          "sha256": "c6697f4cfcfab0068b92c83d0163d1a4c944acdf501bafb689bc5657c78af0bb",
+          "grid": [
+            3,
+            7,
+            1
+          ],
+          "writes": 29120
+        },
+        {
+          "case": "c2-6",
+          "words": 29120,
+          "different_words": 0,
+          "sha256": "234dd26d3f4a1e579b0b124deb86a8a43b52137013e76f78fdcd48c3c97f000a",
+          "grid": [
+            3,
+            7,
+            1
+          ],
+          "writes": 29120
+        },
+        {
+          "case": "c1-7",
+          "words": 29120,
+          "different_words": 0,
+          "sha256": "7f49d48159f39c571d0e0707369bda8dbabd45116627b656e6ea4a4091c99f06",
+          "grid": [
+            3,
+            7,
+            1
+          ],
+          "writes": 29120
+        },
+        {
+          "case": "c2-7",
+          "words": 29120,
+          "different_words": 0,
+          "sha256": "d376b45f58cf15f505fce385f93461645350b7b88680d7b15f393ddb78b15d2e",
+          "grid": [
+            3,
+            7,
+            1
+          ],
+          "writes": 29120
+        },
+        {
+          "case": "c1-8",
+          "words": 29120,
+          "different_words": 0,
+          "sha256": "403c5a8a73a57a624cd9007600efd80c072d614cbeff4362d701e883c5427bac",
+          "grid": [
+            3,
+            7,
+            1
+          ],
+          "writes": 29120
+        },
+        {
+          "case": "c2-8",
+          "words": 29120,
+          "different_words": 0,
+          "sha256": "bf4a59583a9fbcc3e8ee4931ad4db069758781d23f719bd1ea32c628cbc79c40",
+          "grid": [
+            3,
+            7,
+            1
+          ],
+          "writes": 29120
+        },
+        {
+          "case": "c2-8-masked-band",
+          "words": 29120,
+          "different_words": 0,
+          "sha256": "9b7d0082eaa529c5335bc98e314f721ce78cd6dabccd4bb26926f85dc54c4bca",
+          "grid": [
+            3,
+            5,
+            1
+          ],
+          "writes": 11008
+        },
+        {
+          "case": "dyadic",
+          "words": 29120,
+          "different_words": 0,
+          "sha256": "882a0b2e2eaedaff867038198e44fb78cfe5f46fa669d152024d8d9b26718773",
+          "grid": [
+            3,
+            7,
+            1
+          ],
+          "writes": 29120
+        }
+      ],
+      "captured_profile_cost": {
+        "c1_c2_dispatches": 80,
+        "workgroups": 259200,
+        "local_invocations": 128,
+        "stem_transforms": 298598400,
+        "valid_stem_f16_loads": 1189974016,
+        "mma_fragments": 49766400
+      }
+    }
+  }
+}

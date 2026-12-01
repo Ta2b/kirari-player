@@ -1,0 +1,28 @@
+{
+  "case": "rife425-b4",
+  "status": "flex-cpu-only",
+  "backend": "flex",
+  "dtype": "f16",
+  "model_sha256": "6118b4fa1897d671cea4f740abbb8347e6b038177149660dfc90b3da0e161a6f",
+  "input_sha256": "e0b965b5dc3c0a4f43bef0d7b1036790b3553871a8cb86bf93535854b5493cee",
+  "imported_sha256": "8fd4b4ae41fabf1eff832fe8f5eb50f01fb56c7c13ad1b0f6aa96088d15e430b",
+  "binary_sha256": "497beba793892a67f389728833afef83b956bbe17fd3614d28bba10a99f4d2ea",
+  "returncode": 0,
+  "log": "case=rife backend=flex shape=[1, 52, 192, 320] dtype=f16\n",
+  "difference": {
+    "shape": [
+      1,
+      52,
+      192,
+      320
+    ],
+    "type": "float16",
+    "max_abs": 0.02971935272216797,
+    "mae": 0.0004997943552252374,
+    "p99_abs": 0.00701904296875,
+    "rms": 0.0013475895631832762,
+    "exact_after_reference_rounding_fraction": 0.1665943634815705,
+    "sha256_output_f16": "982d5da68d5694ceff03a247f439cd4d0b375e81c40edb555e78635e13d0ff18",
+    "sha256_oracle_f32": "4df7d775de80d9e39fef13b7fd3651d20b39eda5183414e8c759a72d361c8225"
+  }
+}

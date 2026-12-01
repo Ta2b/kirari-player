@@ -1,0 +1,9 @@
+All available test cases:
+  RIFE dual : contrat FP32 préfixe et mode B2
+      [rife_dual_cpu][vk_backend]
+  RIFE dual : whitelist géométrie mode et warp
+      [rife_dual_cpu][vk_backend]
+  RIFE dual : namespace distinct et aucune activation implicite
+      [rife_dual_cpu][vk_backend]
+3 test cases
+

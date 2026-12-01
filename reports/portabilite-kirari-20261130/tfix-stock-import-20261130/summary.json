@@ -1,0 +1,383 @@
+{
+  "tool_sha256": "bc57f72d9cfd73633cdc53df7769149460d5b85b438ff597647f529942bcfeab",
+  "scope": "CPU : import/inf\u00e9rence/passes Vulkan, sans ex\u00e9cution GPU",
+  "cells": [
+    {
+      "label": "s1-encode-cooperative",
+      "source_sha256": "90deed0d4b672c918e112a760107455a9a1689db22b5b45311b23953ab3dd35f",
+      "piece_sha256": "81c54a34244c80a045e15bd2c6facfa4d65393187fca27886f057510fd3bbae8",
+      "command": [
+        "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/build/src/gpu/vulkan/backend/kirari_onnx_info",
+        "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/combined-11.5/profil/.cache/kirari/modeles/temporalfix_s1_v1.1_op18_fp16-fusion1-encoder-half-540x960-90deed0d4b672c91-encode.onnx",
+        "--vulkan",
+        "--matrices"
+      ],
+      "returncode": 0,
+      "import_pass": true
+    },
+    {
+      "label": "s1-encode-direct",
+      "source_sha256": "90deed0d4b672c918e112a760107455a9a1689db22b5b45311b23953ab3dd35f",
+      "piece_sha256": "81c54a34244c80a045e15bd2c6facfa4d65393187fca27886f057510fd3bbae8",
+      "command": [
+        "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/build/src/gpu/vulkan/backend/kirari_onnx_info",
+        "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/combined-11.5/profil/.cache/kirari/modeles/temporalfix_s1_v1.1_op18_fp16-fusion1-encoder-half-540x960-90deed0d4b672c91-encode.onnx",
+        "--vulkan"
+      ],
+      "returncode": 0,
+      "import_pass": true
+    },
+    {
+      "label": "s1-bloc0-cooperative",
+      "source_sha256": "90deed0d4b672c918e112a760107455a9a1689db22b5b45311b23953ab3dd35f",
+      "piece_sha256": "ed0cad860121f0968b4237ef2f50ce8e9763f14e3f1d6311de0bdfbaa44a5996",
+      "command": [
+        "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/build/src/gpu/vulkan/backend/kirari_onnx_info",
+        "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/combined-11.5/profil/.cache/kirari/modeles/temporalfix_s1_v1.1_op18_fp16-fusion1-window-half-540x960-90deed0d4b672c91-bloc0.onnx",
+        "--vulkan",
+        "--matrices"
+      ],
+      "returncode": 0,
+      "import_pass": true
+    },
+    {
+      "label": "s1-bloc0-direct",
+      "source_sha256": "90deed0d4b672c918e112a760107455a9a1689db22b5b45311b23953ab3dd35f",
+      "piece_sha256": "ed0cad860121f0968b4237ef2f50ce8e9763f14e3f1d6311de0bdfbaa44a5996",
+      "command": [
+        "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/build/src/gpu/vulkan/backend/kirari_onnx_info",
+        "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/combined-11.5/profil/.cache/kirari/modeles/temporalfix_s1_v1.1_op18_fp16-fusion1-window-half-540x960-90deed0d4b672c91-bloc0.onnx",
+        "--vulkan"
+      ],
+      "returncode": 0,
+      "import_pass": true
+    },
+    {
+      "label": "s1-bloc1-cooperative",
+      "source_sha256": "90deed0d4b672c918e112a760107455a9a1689db22b5b45311b23953ab3dd35f",
+      "piece_sha256": "63a4247e9edcbe959c5bc357e3a89223f23443d295d4fc84695784af46a37ca3",
+      "command": [
+        "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/build/src/gpu/vulkan/backend/kirari_onnx_info",
+        "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/combined-11.5/profil/.cache/kirari/modeles/temporalfix_s1_v1.1_op18_fp16-fusion1-window-half-540x960-90deed0d4b672c91-bloc1.onnx",
+        "--vulkan",
+        "--matrices"
+      ],
+      "returncode": 0,
+      "import_pass": true
+    },
+    {
+      "label": "s1-bloc1-direct",
+      "source_sha256": "90deed0d4b672c918e112a760107455a9a1689db22b5b45311b23953ab3dd35f",
+      "piece_sha256": "63a4247e9edcbe959c5bc357e3a89223f23443d295d4fc84695784af46a37ca3",
+      "command": [
+        "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/build/src/gpu/vulkan/backend/kirari_onnx_info",
+        "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/combined-11.5/profil/.cache/kirari/modeles/temporalfix_s1_v1.1_op18_fp16-fusion1-window-half-540x960-90deed0d4b672c91-bloc1.onnx",
+        "--vulkan"
+      ],
+      "returncode": 0,
+      "import_pass": true
+    },
+    {
+      "label": "s1-bloc2-cooperative",
+      "source_sha256": "90deed0d4b672c918e112a760107455a9a1689db22b5b45311b23953ab3dd35f",
+      "piece_sha256": "b84a9575bd03c02e1b7eefd8d778023be9afafe8622e396c9466bd0964730b82",
+      "command": [
+        "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/build/src/gpu/vulkan/backend/kirari_onnx_info",
+        "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/combined-11.5/profil/.cache/kirari/modeles/temporalfix_s1_v1.1_op18_fp16-fusion1-window-half-540x960-90deed0d4b672c91-bloc2.onnx",
+        "--vulkan",
+        "--matrices"
+      ],
+      "returncode": 0,
+      "import_pass": true
+    },
+    {
+      "label": "s1-bloc2-direct",
+      "source_sha256": "90deed0d4b672c918e112a760107455a9a1689db22b5b45311b23953ab3dd35f",
+      "piece_sha256": "b84a9575bd03c02e1b7eefd8d778023be9afafe8622e396c9466bd0964730b82",
+      "command": [
+        "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/build/src/gpu/vulkan/backend/kirari_onnx_info",
+        "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/combined-11.5/profil/.cache/kirari/modeles/temporalfix_s1_v1.1_op18_fp16-fusion1-window-half-540x960-90deed0d4b672c91-bloc2.onnx",
+        "--vulkan"
+      ],
+      "returncode": 0,
+      "import_pass": true
+    },
+    {
+      "label": "s1-conf-cooperative",
+      "source_sha256": "90deed0d4b672c918e112a760107455a9a1689db22b5b45311b23953ab3dd35f",
+      "piece_sha256": "192380f2f94c515aa94b4f2e1c4b9e52ae464a3eb3cf7e39196a5c175bc70fc8",
+      "command": [
+        "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/build/src/gpu/vulkan/backend/kirari_onnx_info",
+        "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/combined-11.5/profil/.cache/kirari/modeles/temporalfix_s1_v1.1_op18_fp16-fusion1-window-half-540x960-90deed0d4b672c91-conf.onnx",
+        "--vulkan",
+        "--matrices"
+      ],
+      "returncode": 0,
+      "import_pass": true
+    },
+    {
+      "label": "s1-conf-direct",
+      "source_sha256": "90deed0d4b672c918e112a760107455a9a1689db22b5b45311b23953ab3dd35f",
+      "piece_sha256": "192380f2f94c515aa94b4f2e1c4b9e52ae464a3eb3cf7e39196a5c175bc70fc8",
+      "command": [
+        "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/build/src/gpu/vulkan/backend/kirari_onnx_info",
+        "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/combined-11.5/profil/.cache/kirari/modeles/temporalfix_s1_v1.1_op18_fp16-fusion1-window-half-540x960-90deed0d4b672c91-conf.onnx",
+        "--vulkan"
+      ],
+      "returncode": 0,
+      "import_pass": true
+    },
+    {
+      "label": "s2-encode-cooperative",
+      "source_sha256": "9d6c7f6f3d63ebe5b4db0d715f9760c949d7dc1fe8142fce48ccfedcca62a477",
+      "piece_sha256": "81b9da91d219dc1727e68fc1cf4133bbadfd53ba5c5ec51b1ff676d0373503ed",
+      "command": [
+        "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/build/src/gpu/vulkan/backend/kirari_onnx_info",
+        "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/nvof-nia7-1265-20261128/profil/.cache/kirari/modeles/temporalfix_s2_v1_op18_fp16-fusion1-encoder-half-540x960-9d6c7f6f3d63ebe5-encode.onnx",
+        "--vulkan",
+        "--matrices"
+      ],
+      "returncode": 0,
+      "import_pass": true
+    },
+    {
+      "label": "s2-encode-direct",
+      "source_sha256": "9d6c7f6f3d63ebe5b4db0d715f9760c949d7dc1fe8142fce48ccfedcca62a477",
+      "piece_sha256": "81b9da91d219dc1727e68fc1cf4133bbadfd53ba5c5ec51b1ff676d0373503ed",
+      "command": [
+        "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/build/src/gpu/vulkan/backend/kirari_onnx_info",
+        "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/nvof-nia7-1265-20261128/profil/.cache/kirari/modeles/temporalfix_s2_v1_op18_fp16-fusion1-encoder-half-540x960-9d6c7f6f3d63ebe5-encode.onnx",
+        "--vulkan"
+      ],
+      "returncode": 0,
+      "import_pass": true
+    },
+    {
+      "label": "s2-bloc0-cooperative",
+      "source_sha256": "9d6c7f6f3d63ebe5b4db0d715f9760c949d7dc1fe8142fce48ccfedcca62a477",
+      "piece_sha256": "c3aabeb584a4d3999142852ddb8b8cb26468ffe303f5e5c701aa0ca7397ad421",
+      "command": [
+        "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/build/src/gpu/vulkan/backend/kirari_onnx_info",
+        "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/nvof-nia7-1265-20261128/profil/.cache/kirari/modeles/temporalfix_s2_v1_op18_fp16-fusion1-window-half-540x960-9d6c7f6f3d63ebe5-bloc0.onnx",
+        "--vulkan",
+        "--matrices"
+      ],
+      "returncode": 0,
+      "import_pass": true
+    },
+    {
+      "label": "s2-bloc0-direct",
+      "source_sha256": "9d6c7f6f3d63ebe5b4db0d715f9760c949d7dc1fe8142fce48ccfedcca62a477",
+      "piece_sha256": "c3aabeb584a4d3999142852ddb8b8cb26468ffe303f5e5c701aa0ca7397ad421",
+      "command": [
+        "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/build/src/gpu/vulkan/backend/kirari_onnx_info",
+        "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/nvof-nia7-1265-20261128/profil/.cache/kirari/modeles/temporalfix_s2_v1_op18_fp16-fusion1-window-half-540x960-9d6c7f6f3d63ebe5-bloc0.onnx",
+        "--vulkan"
+      ],
+      "returncode": 0,
+      "import_pass": true
+    },
+    {
+      "label": "s2-bloc1-cooperative",
+      "source_sha256": "9d6c7f6f3d63ebe5b4db0d715f9760c949d7dc1fe8142fce48ccfedcca62a477",
+      "piece_sha256": "3be3c0a1d9e6bf6a5665a01da454bbddd5ff33fa16ce202e5441d1d985d23ccb",
+      "command": [
+        "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/build/src/gpu/vulkan/backend/kirari_onnx_info",
+        "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/nvof-nia7-1265-20261128/profil/.cache/kirari/modeles/temporalfix_s2_v1_op18_fp16-fusion1-window-half-540x960-9d6c7f6f3d63ebe5-bloc1.onnx",
+        "--vulkan",
+        "--matrices"
+      ],
+      "returncode": 0,
+      "import_pass": true
+    },
+    {
+      "label": "s2-bloc1-direct",
+      "source_sha256": "9d6c7f6f3d63ebe5b4db0d715f9760c949d7dc1fe8142fce48ccfedcca62a477",
+      "piece_sha256": "3be3c0a1d9e6bf6a5665a01da454bbddd5ff33fa16ce202e5441d1d985d23ccb",
+      "command": [
+        "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/build/src/gpu/vulkan/backend/kirari_onnx_info",
+        "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/nvof-nia7-1265-20261128/profil/.cache/kirari/modeles/temporalfix_s2_v1_op18_fp16-fusion1-window-half-540x960-9d6c7f6f3d63ebe5-bloc1.onnx",
+        "--vulkan"
+      ],
+      "returncode": 0,
+      "import_pass": true
+    },
+    {
+      "label": "s2-bloc2-cooperative",
+      "source_sha256": "9d6c7f6f3d63ebe5b4db0d715f9760c949d7dc1fe8142fce48ccfedcca62a477",
+      "piece_sha256": "2ab3746e50167e6735be03302a8505c673d85803405d5a514bffc64658288a69",
+      "command": [
+        "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/build/src/gpu/vulkan/backend/kirari_onnx_info",
+        "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/nvof-nia7-1265-20261128/profil/.cache/kirari/modeles/temporalfix_s2_v1_op18_fp16-fusion1-window-half-540x960-9d6c7f6f3d63ebe5-bloc2.onnx",
+        "--vulkan",
+        "--matrices"
+      ],
+      "returncode": 0,
+      "import_pass": true
+    },
+    {
+      "label": "s2-bloc2-direct",
+      "source_sha256": "9d6c7f6f3d63ebe5b4db0d715f9760c949d7dc1fe8142fce48ccfedcca62a477",
+      "piece_sha256": "2ab3746e50167e6735be03302a8505c673d85803405d5a514bffc64658288a69",
+      "command": [
+        "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/build/src/gpu/vulkan/backend/kirari_onnx_info",
+        "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/nvof-nia7-1265-20261128/profil/.cache/kirari/modeles/temporalfix_s2_v1_op18_fp16-fusion1-window-half-540x960-9d6c7f6f3d63ebe5-bloc2.onnx",
+        "--vulkan"
+      ],
+      "returncode": 0,
+      "import_pass": true
+    },
+    {
+      "label": "s2-conf-cooperative",
+      "source_sha256": "9d6c7f6f3d63ebe5b4db0d715f9760c949d7dc1fe8142fce48ccfedcca62a477",
+      "piece_sha256": "00bac8e6db0c4411d60c0ade645a403a090c4580d77d1e6c6241ac9b1c9f60c9",
+      "command": [
+        "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/build/src/gpu/vulkan/backend/kirari_onnx_info",
+        "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/nvof-nia7-1265-20261128/profil/.cache/kirari/modeles/temporalfix_s2_v1_op18_fp16-fusion1-window-half-540x960-9d6c7f6f3d63ebe5-conf.onnx",
+        "--vulkan",
+        "--matrices"
+      ],
+      "returncode": 0,
+      "import_pass": true
+    },
+    {
+      "label": "s2-conf-direct",
+      "source_sha256": "9d6c7f6f3d63ebe5b4db0d715f9760c949d7dc1fe8142fce48ccfedcca62a477",
+      "piece_sha256": "00bac8e6db0c4411d60c0ade645a403a090c4580d77d1e6c6241ac9b1c9f60c9",
+      "command": [
+        "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/build/src/gpu/vulkan/backend/kirari_onnx_info",
+        "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/nvof-nia7-1265-20261128/profil/.cache/kirari/modeles/temporalfix_s2_v1_op18_fp16-fusion1-window-half-540x960-9d6c7f6f3d63ebe5-conf.onnx",
+        "--vulkan"
+      ],
+      "returncode": 0,
+      "import_pass": true
+    },
+    {
+      "label": "s3-encode-cooperative",
+      "source_sha256": "671aa090c89fa048dd3051551fe34f081291a902713831afedafa17fb7dda333",
+      "piece_sha256": "fdb7d3666564f8a83f8a051436751d40bc34090f439eeb20fae2dc3f1f6c5a19",
+      "command": [
+        "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/build/src/gpu/vulkan/backend/kirari_onnx_info",
+        "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/nvof-nia7-1265-20261128/profil/.cache/kirari/modeles/temporalfix_s3_v1_op18_fp16-fusion1-encoder-half-540x960-671aa090c89fa048-encode.onnx",
+        "--vulkan",
+        "--matrices"
+      ],
+      "returncode": 0,
+      "import_pass": true
+    },
+    {
+      "label": "s3-encode-direct",
+      "source_sha256": "671aa090c89fa048dd3051551fe34f081291a902713831afedafa17fb7dda333",
+      "piece_sha256": "fdb7d3666564f8a83f8a051436751d40bc34090f439eeb20fae2dc3f1f6c5a19",
+      "command": [
+        "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/build/src/gpu/vulkan/backend/kirari_onnx_info",
+        "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/nvof-nia7-1265-20261128/profil/.cache/kirari/modeles/temporalfix_s3_v1_op18_fp16-fusion1-encoder-half-540x960-671aa090c89fa048-encode.onnx",
+        "--vulkan"
+      ],
+      "returncode": 0,
+      "import_pass": true
+    },
+    {
+      "label": "s3-bloc0-cooperative",
+      "source_sha256": "671aa090c89fa048dd3051551fe34f081291a902713831afedafa17fb7dda333",
+      "piece_sha256": "03d6acdde5aaef49c3fe82564263ff3f4f736348a018e6b85a400517a50b8727",
+      "command": [
+        "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/build/src/gpu/vulkan/backend/kirari_onnx_info",
+        "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/nvof-nia7-1265-20261128/profil/.cache/kirari/modeles/temporalfix_s3_v1_op18_fp16-fusion1-window-half-540x960-671aa090c89fa048-bloc0.onnx",
+        "--vulkan",
+        "--matrices"
+      ],
+      "returncode": 0,
+      "import_pass": true
+    },
+    {
+      "label": "s3-bloc0-direct",
+      "source_sha256": "671aa090c89fa048dd3051551fe34f081291a902713831afedafa17fb7dda333",
+      "piece_sha256": "03d6acdde5aaef49c3fe82564263ff3f4f736348a018e6b85a400517a50b8727",
+      "command": [
+        "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/build/src/gpu/vulkan/backend/kirari_onnx_info",
+        "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/nvof-nia7-1265-20261128/profil/.cache/kirari/modeles/temporalfix_s3_v1_op18_fp16-fusion1-window-half-540x960-671aa090c89fa048-bloc0.onnx",
+        "--vulkan"
+      ],
+      "returncode": 0,
+      "import_pass": true
+    },
+    {
+      "label": "s3-bloc1-cooperative",
+      "source_sha256": "671aa090c89fa048dd3051551fe34f081291a902713831afedafa17fb7dda333",
+      "piece_sha256": "0c87165035b462cd71d7d29010cb9066f100a84290d51c0993c489826c3edd57",
+      "command": [
+        "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/build/src/gpu/vulkan/backend/kirari_onnx_info",
+        "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/nvof-nia7-1265-20261128/profil/.cache/kirari/modeles/temporalfix_s3_v1_op18_fp16-fusion1-window-half-540x960-671aa090c89fa048-bloc1.onnx",
+        "--vulkan",
+        "--matrices"
+      ],
+      "returncode": 0,
+      "import_pass": true
+    },
+    {
+      "label": "s3-bloc1-direct",
+      "source_sha256": "671aa090c89fa048dd3051551fe34f081291a902713831afedafa17fb7dda333",
+      "piece_sha256": "0c87165035b462cd71d7d29010cb9066f100a84290d51c0993c489826c3edd57",
+      "command": [
+        "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/build/src/gpu/vulkan/backend/kirari_onnx_info",
+        "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/nvof-nia7-1265-20261128/profil/.cache/kirari/modeles/temporalfix_s3_v1_op18_fp16-fusion1-window-half-540x960-671aa090c89fa048-bloc1.onnx",
+        "--vulkan"
+      ],
+      "returncode": 0,
+      "import_pass": true
+    },
+    {
+      "label": "s3-bloc2-cooperative",
+      "source_sha256": "671aa090c89fa048dd3051551fe34f081291a902713831afedafa17fb7dda333",
+      "piece_sha256": "1b98a3fc5020ec72fcf03e2db64eaae43589ad1cef42644236708ae83024ab73",
+      "command": [
+        "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/build/src/gpu/vulkan/backend/kirari_onnx_info",
+        "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/nvof-nia7-1265-20261128/profil/.cache/kirari/modeles/temporalfix_s3_v1_op18_fp16-fusion1-window-half-540x960-671aa090c89fa048-bloc2.onnx",
+        "--vulkan",
+        "--matrices"
+      ],
+      "returncode": 0,
+      "import_pass": true
+    },
+    {
+      "label": "s3-bloc2-direct",
+      "source_sha256": "671aa090c89fa048dd3051551fe34f081291a902713831afedafa17fb7dda333",
+      "piece_sha256": "1b98a3fc5020ec72fcf03e2db64eaae43589ad1cef42644236708ae83024ab73",
+      "command": [
+        "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/build/src/gpu/vulkan/backend/kirari_onnx_info",
+        "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/nvof-nia7-1265-20261128/profil/.cache/kirari/modeles/temporalfix_s3_v1_op18_fp16-fusion1-window-half-540x960-671aa090c89fa048-bloc2.onnx",
+        "--vulkan"
+      ],
+      "returncode": 0,
+      "import_pass": true
+    },
+    {
+      "label": "s3-conf-cooperative",
+      "source_sha256": "671aa090c89fa048dd3051551fe34f081291a902713831afedafa17fb7dda333",
+      "piece_sha256": "d418e1d5085d0987af874b2447120966566f9582b140dff46fa956e3dfce2adf",
+      "command": [
+        "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/build/src/gpu/vulkan/backend/kirari_onnx_info",
+        "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/nvof-nia7-1265-20261128/profil/.cache/kirari/modeles/temporalfix_s3_v1_op18_fp16-fusion1-window-half-540x960-671aa090c89fa048-conf.onnx",
+        "--vulkan",
+        "--matrices"
+      ],
+      "returncode": 0,
+      "import_pass": true
+    },
+    {
+      "label": "s3-conf-direct",
+      "source_sha256": "671aa090c89fa048dd3051551fe34f081291a902713831afedafa17fb7dda333",
+      "piece_sha256": "d418e1d5085d0987af874b2447120966566f9582b140dff46fa956e3dfce2adf",
+      "command": [
+        "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/build/src/gpu/vulkan/backend/kirari_onnx_info",
+        "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/nvof-nia7-1265-20261128/profil/.cache/kirari/modeles/temporalfix_s3_v1_op18_fp16-fusion1-window-half-540x960-671aa090c89fa048-conf.onnx",
+        "--vulkan"
+      ],
+      "returncode": 0,
+      "import_pass": true
+    }
+  ],
+  "passed": 30,
+  "total": 30
+}

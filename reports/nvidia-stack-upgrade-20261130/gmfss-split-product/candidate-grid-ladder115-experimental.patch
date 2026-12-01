@@ -1,0 +1,1386 @@
+--- a/src/gpu/cuda/backend/CMakeLists.txt
++++ b/src/gpu/cuda/backend/CMakeLists.txt
+@@ -95,6 +95,32 @@
+   tensorrt_gmfss.cpp tensorrt_gmfss_fused.cpp tensorrt_gmfss_pair.cpp tensorrt_lanes.cpp tensorrt_drba_fused.cpp tensorrt_rife.cpp tensorrt_rife_fused.cpp tensorrt_span_derive.cpp
+   span_timing.cpp tensorrt_span_fp8.cpp tensorrt_stats.cpp tensorrt_textures.cpp tensorrt_tfix_fused.cpp tensorrt_warp.cpp tfix_fused_engine.cpp tfix_fused_native.cpp
+   trt_engine.cpp)
++target_sources(kirari_backend_tensorrt PRIVATE gmfss_split_guard.cpp)
++# La qualification du lecteur et de nouvelles constructions est encore nécessaire.
++# Même avec la ressource présente, les configurations normales conservent la route connue.
++option(KIRARI_EXPERIMENTAL_GMFSS_SPLIT115 "Qualifier le GMFSS IFNet nonconv-f32 / GridNet CUDA" OFF)
++set(KIRARI_GMFSS_SPLIT_ORACLE "${CMAKE_CURRENT_SOURCE_DIR}/gmfss_split_oracle.deflate"
++    CACHE FILEPATH "Oracle synthétique reproduit pour la qualification GMFSS")
++set(gmfss_split_oracle "${KIRARI_GMFSS_SPLIT_ORACLE}")
++set(gmfss_split_bounds "${CMAKE_CURRENT_SOURCE_DIR}/gmfss_split_bounds.h")
++if(KIRARI_EXPERIMENTAL_GMFSS_SPLIT115)
++  if(NOT CMAKE_SYSTEM_NAME STREQUAL "Linux" OR NOT CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|amd64)$")
++    message(FATAL_ERROR "GMFSS : certificat autonome non qualifié pour cette plateforme")
++  endif()
++  if(EXISTS "${gmfss_split_oracle}" AND EXISTS "${gmfss_split_bounds}")
++    file(SHA256 "${gmfss_split_oracle}" gmfss_split_oracle_sha)
++    if(NOT gmfss_split_oracle_sha STREQUAL "39f24411e28d4423d0d651f8ba25fba28a729b406893749a1f3009910992c135")
++      message(FATAL_ERROR "GMFSS : oracle synthétique différent du certificat")
++    endif()
++    target_compile_definitions(kirari_backend_tensorrt PRIVATE
++      KIRARI_GMFSS_SPLIT_ORACLE_PATH="${gmfss_split_oracle}"
++      KIRARI_GMFSS_SPLIT_BOUNDS_HEADER="${gmfss_split_bounds}")
++    set_source_files_properties(gmfss_split_guard.cpp PROPERTIES
++      OBJECT_DEPENDS "${gmfss_split_oracle};${gmfss_split_bounds}")
++  else()
++    message(FATAL_ERROR "GMFSS : certificat autonome incomplet")
++  endif()
++endif()
+ target_include_directories(kirari_backend_tensorrt PRIVATE "${PROJECT_SOURCE_DIR}/src")
+ target_link_libraries(kirari_backend_tensorrt PRIVATE
+   kirari::gpu kirari::gpu_span_fp8 kirari::cuda_fused_keys kirari::cuda_native_mix kirari::cuda_rife_mix kirari::prepare kirari::core_log kirari::dep::spdlog kirari_backend_tensorrt_kernels kirari_backend_span_net
+--- a/src/gpu/cuda/backend/gmfss_fused_engine.cpp
++++ b/src/gpu/cuda/backend/gmfss_fused_engine.cpp
+@@ -11,6 +11,10 @@
+ #include "core/utf8_path.h"
+ #include "gpu/cuda/backend/cuda_status.h"
+ #include "gpu/cuda/backend/fused_graphs.h"
++#include "gpu/cuda/backend/gmfss_mix.h"
++#include "gpu/cuda/backend/gmfss_split_grid115.h"
++#include "prepare/gmfss_split115.h"
++#include "prepare/sha256.h"
+ 
+ namespace kirari::gpu::cuda {
+ namespace {
+@@ -112,6 +116,74 @@
+   return engine;
+ }
+ 
++std::expected<std::unique_ptr<GmfssFusedEngine>, Refusal> GmfssFusedEngine::load_split115(
++    std::unique_ptr<TrtEngine> ifnet, const prepare::GmfssGrid& grid, cudaStream_t stream,
++    GmfssSplitGridMode grid_mode) {
++  const bool fast_grid = grid_mode != GmfssSplitGridMode::Fixed;
++  const bool combo14 = grid_mode == GmfssSplitGridMode::Combo14;
++  constexpr int h = 576, w = 960;
++  if (!ifnet || grid.steps.size() != 45)
++    return refuse(RefusalCode::ModelMismatch, "GMFSS séparé 11.5 : réseau absent");
++  auto engine = std::unique_ptr<GmfssFusedEngine>(new GmfssFusedEngine());
++  if (auto ok = check_piece(*ifnet, h, w, true, engine->ifnet_from_); !ok)
++    return std::unexpected(std::move(ok.error()));
++  if (ifnet->output_names()[0] != prepare::kGmfssIfnet115Output)
++    return refuse(RefusalCode::ModelMismatch, "GMFSS séparé 11.5 : sortie IFNet différente");
++  std::vector<GmfssConvTuned> shapes;
++  if (fast_grid) {
++    const auto parsed = gmfss_mix::parse_conv_hints(kGmfssSplitGridHints);
++    if (!grid.folded_tail_verified || prepare::sha256_hex(kGmfssSplitGridHints) != kGmfssSplitGridHintsSha ||
++        !parsed || parsed->size() != 66)
++      return refuse(RefusalCode::ModelMismatch, "GMFSS séparé : formes locales combo14 invalides");
++    shapes = *parsed;
++  }
++  std::string error;
++  auto native = GmfssNativeNet::create(grid, h, w, stream, error, fast_grid, fast_grid, shapes);
++  if (!native) {
++    if (const auto lost = clear_error(); lost != cudaSuccess)
++      return std::unexpected(lost_refusal(lost, "GMFSS séparé : création GridNet"));
++    return refuse(RefusalCode::FormatUnsupported, "GridNet GMFSS : " + error);
++  }
++  const auto& tuning = native->tuning();
++  if (native->pieces() != 4 || (!fast_grid && tuning.measured != 0) ||
++      (fast_grid && (tuning.restored != 66 || tuning.rejected != 0 || tuning.chosen != shapes)))
++    return refuse(RefusalCode::ModelMismatch, "GridNet GMFSS : formes attendues non restaurées");
++  using Sum = RifeNativeSums;
++  std::array<RifeNativePrecision, 4> precision;
++  precision.fill({Sum::kF32, Sum::kF32});
++  if (grid_mode == GmfssSplitGridMode::Mixed) {
++    precision.fill({Sum::kMixed, Sum::kMixed});
++    precision[3].head = Sum::kF32;
++  }
++  if (combo14)
++    precision = {
++        {{Sum::kMixed, Sum::kMixed}, {Sum::kF16, Sum::kF16}, {Sum::kF16, Sum::kF16}, {Sum::kF16, Sum::kF32}}};
++  native->use(precision);
++  native->use_join(false);
++  if (combo14 && (!native->tail_ready() || !native->folded_tail_ready()))
++    return refuse(RefusalCode::ModelMismatch, "GridNet GMFSS : queue combo14 indisponible");
++  native->use_tail(combo14);
++  native->use_folded_tail(combo14);
++  native->use_planar_head(false);
++  native->use_planar_ring(false);
++  engine->height_ = h;
++  engine->width_ = w;
++  // Les splats restent planaires ; seul le rangement interne du GridNet est C8.
++  engine->features_c8_ = fast_grid;
++  engine->split_grid_mode_ = grid_mode;
++  engine->ifnet_ = std::move(ifnet);
++  engine->native_ = std::move(native);
++  std::iota(engine->at_.begin(), engine->at_.end(), std::size_t{0});
++  if (auto ok = cuda_check(cudaMalloc(&engine->rife_, 3ULL * h * w * sizeof(std::uint16_t)),
++                           "GMFSS séparé 11.5 : image IFNet");
++      !ok) {
++    engine->rife_ = nullptr;
++    return std::unexpected(std::move(ok.error()));
++  }
++  engine->native_on_ = true;
++  return engine;
++}
++
+ std::expected<std::unique_ptr<GmfssFusedEngine>, Refusal> GmfssFusedEngine::load_direct(
+     const prepare::GmfssGrid& grid, const std::array<RifeNativePiece, 4>& ifnet, int h, int w,
+     cudaStream_t stream, bool direct_splats) {
+@@ -155,7 +227,10 @@
+                                                        bool packed_features) {
+   if (inputs.size() != kInputs || outputs.size() != 1)
+     return refuse(RefusalCode::ShapeInvalid, "GMFSS natif : neuf entrées et une sortie attendues");
++  if (split115() && packed_features)
++    return refuse(RefusalCode::ShapeInvalid, "GMFSS séparé : entrées planaires obligatoires");
+   if (!native_on_) {
++    if (!full_) return refuse(RefusalCode::GraphInvalid, "GMFSS : route sans réseau actif");
+     KIRARI_TRACE("gmfss.fusion.tensorrt");
+     return full_->enqueue(stream, shared, inputs, outputs);
+   }
+--- a/src/gpu/cuda/backend/gmfss_fused_engine.h
++++ b/src/gpu/cuda/backend/gmfss_fused_engine.h
+@@ -21,6 +21,7 @@
+ #include "gpu/cuda/backend/fused_keys.h"
+ #include "gpu/cuda/backend/gmfss_ifnet_native.h"
+ #include "gpu/cuda/backend/gmfss_native_net.h"
++#include "gpu/cuda/backend/gmfss_split_grid115.h"
+ #include "gpu/cuda/backend/trt_engine.h"
+ 
+ namespace nvinfer1 {
+@@ -44,13 +45,21 @@
+   static std::expected<std::unique_ptr<GmfssFusedEngine>, Refusal> load_direct(
+       const prepare::GmfssGrid& grid, const std::array<RifeNativePiece, 4>& ifnet, int height, int width,
+       cudaStream_t stream, bool direct_splats);
++  static std::expected<std::unique_ptr<GmfssFusedEngine>, Refusal> load_split115(
++      std::unique_ptr<TrtEngine> ifnet, const prepare::GmfssGrid& grid, cudaStream_t stream,
++      GmfssSplitGridMode grid_mode);
+   ~GmfssFusedEngine() override;
+   GmfssFusedEngine(const GmfssFusedEngine&) = delete;
+   GmfssFusedEngine& operator=(const GmfssFusedEngine&) = delete;
+ 
+   std::span<const std::string> input_names() const override;
+   std::span<const std::string> output_names() const override;
+-  bool direct() const { return full_ == nullptr; }
++  bool direct() const { return full_ == nullptr && ifnet_ == nullptr; }
++  bool split115() const { return full_ == nullptr && ifnet_ != nullptr; }
++  GmfssSplitGridMode split_grid_mode() const { return split_grid_mode_; }
++  void forget_split_guard() {
++    if (ifnet_) ifnet_->forget_trial_graphs();
++  }
+   bool direct_tail() const { return direct() && native_->tail_ready(); }
+ 
+   // Les entrées dans l'ordre de input_names(), la sortie 1 × 3 × 2h × 2w.
+@@ -105,6 +114,7 @@
+   std::unique_ptr<TrtEngine> full_;
+   std::unique_ptr<TrtEngine> ifnet_;
+   std::unique_ptr<GmfssIfnetNative> native_ifnet_;
++  GmfssSplitGridMode split_grid_mode_ = GmfssSplitGridMode::Fixed;
+   std::unique_ptr<GmfssNativeNet> native_;
+   bool native_on_ = false;
+   bool features_c8_ = false;
+--- /dev/null
++++ b/src/gpu/cuda/backend/gmfss_split_bounds.h
+@@ -0,0 +1,14 @@
++// Résultat du témoin TensorRT 11.3 de calibration-sparse-v1, explicitement rouge au plancher de 73 dB.
++// Ces bornes fixées avant la construction du candidat restent inchangées ; elles ne certifient pas le témoin.
++#pragma once
++#include <array>
++#include <string_view>
++namespace gmfss_split_bounds {
++inline constexpr std::string_view compressed_sha =
++    "39f24411e28d4423d0d651f8ba25fba28a729b406893749a1f3009910992c135";
++inline constexpr std::string_view oracle_sha =
++    "9792ec509781329280af30ffe816d0a04fe82db88269c2de6ac52dfd29f6153c";
++inline constexpr std::array<double, 3> psnr{69.7045104608717, 71.89993344795458, 69.53840647119793};
++inline constexpr double maximum = 0.003895878791809082;
++inline constexpr double p99 = 0.0006896555423736572;
++}  // namespace gmfss_split_bounds
+--- /dev/null
++++ b/src/gpu/cuda/backend/gmfss_split_grid115.h
+@@ -0,0 +1,95 @@
++#pragma once
++
++#include <string_view>
++
++namespace kirari::gpu::cuda {
++// Provenance : mêmes 66 formes historiques, revalidées sur deux passages indépendants avant la
++// garde synthétique et les deux paires réelles (grid-hints-v1 et grid-ablation-v1). Ne suppose
++// pas qu'elles restent valides sur une autre architecture/ABI pilote. 13050 désigne l'ABI CUDA
++// renvoyée par cudaDriverGetVersion, pas le numéro de patch du pilote (testé ici : 620.70.06).
++inline constexpr int kGmfssSplitGridDriver = 13050;
++inline constexpr std::string_view kGmfssSplitGridTag = "ifnet115-nonconv-f32-grid-combo14-hints-v1-";
++inline constexpr std::string_view kGmfssSplitGridMixedTag = "ifnet115-nonconv-f32-grid-mixed-hints-v1-";
++enum class GmfssSplitGridMode { Fixed, Combo14, Mixed };
++inline constexpr std::string_view gmfss_split_grid_name(GmfssSplitGridMode mode) {
++  switch (mode) {
++    case GmfssSplitGridMode::Combo14:
++      return "combo14";
++    case GmfssSplitGridMode::Mixed:
++      return "mixte";
++    case GmfssSplitGridMode::Fixed:
++      return "fixe FP32";
++  }
++  return "inconnu";
++}
++inline constexpr std::string_view kGmfssSplitGridHintsSha =
++    "4732f89f606da377cfa4eafbebd3cb410e7cef677e9b71df8135df16cb000c31";
++inline constexpr std::string_view kGmfssSplitGridHints = R"(kirari-gmfss-conv 1
++0 0 16 64 1 1 0 0 0 0
++0 1 64 32 1 1 0 0 0 0
++0 2 32 32 2 1 0 0 0 0
++1 0 32 64 1 1 0 0 0 0
++1 1 64 32 1 1 72 0 0 0
++1 2 32 32 2 1 0 0 0 0
++2 0 16 64 2 1 0 0 0 0
++2 1 16 32 2 1 0 0 0 0
++2 2 16 32 2 1 0 0 0 0
++3 0 32 64 1 1 0 0 0 0
++3 1 64 32 1 1 72 0 0 0
++3 2 32 32 2 1 0 0 0 0
++4 0 64 64 2 1 0 1 0 0
++4 1 64 32 1 1 72 0 0 0
++4 2 32 32 2 1 0 0 0 0
++6 0 64 64 2 1 0 1 0 0
++6 1 64 32 1 1 0 1 0 0
++6 2 32 32 2 1 0 0 0 0
++7 0 32 64 1 1 0 0 0 0
++7 1 64 32 1 1 0 0 0 0
++7 2 32 32 2 1 0 0 0 0
++8 0 32 64 1 1 0 0 0 0
++8 1 32 32 1 1 0 0 0 0
++8 2 32 32 1 1 0 0 0 0
++9 0 32 64 1 1 0 0 0 0
++9 1 64 32 1 1 0 1 0 0
++9 2 32 32 2 1 0 0 0 0
++10 0 64 64 1 1 0 0 0 0
++10 1 64 32 1 1 0 0 0 0
++10 2 32 32 2 1 0 0 0 0
++11 0 64 64 1 1 0 0 0 0
++11 1 32 32 1 1 0 0 0 0
++11 2 32 32 2 1 0 0 0 0
++12 0 16 64 1 1 0 0 0 0
++12 1 32 32 1 1 0 0 0 0
++12 2 16 32 1 1 0 0 0 0
++13 0 64 64 1 1 0 0 0 0
++13 1 64 32 1 1 0 0 0 0
++13 2 16 16 2 1 0 0 0 0
++14 0 32 64 1 1 0 0 0 0
++14 1 64 32 1 1 0 0 0 0
++14 2 32 32 2 1 0 0 0 0
++18 0 64 64 1 1 0 0 0 0
++18 1 64 32 2 1 0 1 0 0
++18 2 32 32 2 1 0 0 0 0
++28 0 64 64 2 1 0 0 0 0
++28 1 64 32 1 1 0 0 0 0
++28 2 32 32 2 1 0 0 0 0
++29 0 32 64 1 1 0 0 0 0
++29 1 64 32 1 1 0 1 0 0
++29 2 32 32 2 1 0 0 0 0
++32 0 32 64 1 1 0 0 0 0
++32 1 32 32 1 1 0 0 0 0
++32 2 32 32 2 1 0 0 0 0
++33 0 64 64 2 1 0 0 0 0
++33 1 64 32 1 1 0 0 0 0
++33 2 32 32 2 1 0 0 0 0
++42 0 64 64 1 1 0 0 0 0
++42 1 64 32 1 1 72 0 0 0
++42 2 32 32 2 1 0 0 0 0
++43 0 64 64 2 1 0 0 0 0
++43 1 64 32 1 1 0 0 0 0
++43 2 64 32 2 1 0 0 0 0
++44 0 64 16 1 1 0 0 0 0
++44 1 32 16 2 1 0 1 0 0
++44 2 32 16 2 1 0 0 0 0
++)";
++}  // namespace kirari::gpu::cuda
+--- /dev/null
++++ b/src/gpu/cuda/backend/gmfss_split_guard.cpp
+@@ -0,0 +1,203 @@
++#include "gpu/cuda/backend/gmfss_split_guard.h"
++
++#if defined(__linux__) && defined(__x86_64__) && defined(KIRARI_GMFSS_SPLIT_ORACLE_PATH)
++#include <algorithm>
++#include <array>
++#include <cmath>
++#include <cstdint>
++#include <cstring>
++#include <cuda_fp16.h>
++#include <format>
++#include <vector>
++
++#include "core/inflate.h"
++#include "gpu/cuda/backend/cuda_status.h"
++#include "gpu/cuda/backend/fused_graphs.h"
++#include "gpu/cuda/backend/fused_trial_refusal.h"
++#include "gpu/cuda/backend/gmfss_fused_engine.h"
++#include "gpu/cuda/backend/gmfss_trial.h"
++#include "prepare/sha256.h"
++#include KIRARI_GMFSS_SPLIT_BOUNDS_HEADER
++
++// La ressource est liée au module (pas de fichier à installer ni de plan externe).
++asm(".pushsection .rodata\n"
++    ".balign 16\n"
++    ".global kirari_gmfss_oracle_begin\n.hidden kirari_gmfss_oracle_begin\n"
++    "kirari_gmfss_oracle_begin:\n"
++    ".incbin \"" KIRARI_GMFSS_SPLIT_ORACLE_PATH
++    "\"\n"
++    ".global kirari_gmfss_oracle_end\n.hidden kirari_gmfss_oracle_end\n"
++    "kirari_gmfss_oracle_end:\n.popsection\n");
++extern "C" const unsigned char kirari_gmfss_oracle_begin[], kirari_gmfss_oracle_end[];
++
++namespace kirari::gpu::cuda {
++namespace {
++constexpr int kH = 576, kW = 960;
++constexpr std::size_t kPlane = 4ULL * kH * kW, kPixels = 3 * kPlane;
++struct Input {
++  int c, h, w;
++  std::string_view sha;
++};
++constexpr std::array<Input, 9> kInputs{{
++    {3, kH, kW, "cc2e5df08e010b96ec7479be79cfa25bb8931f48bf5f9793306f182291c3c3a1"},
++    {3, kH, kW, "1f50fc217f397566753074a9160c5c94d8f02cc7de4df251bd20afdbc583351b"},
++    {1, 1, 1, "195f58bc6d6b7b36335c95e08343825a7ae6f30437b4a7e6fa7b89d76907570a"},
++    {67, kH, kW, "37f830440d86f1a59834c27b83885bf4605d01913282f6d1b67f34cea4fe1d04"},
++    {128, kH / 2, kW / 2, "8ebe8a2540a57ef3be5f1a753a30e33409a5247b487e9f6abd6db2a824eeb9da"},
++    {192, kH / 4, kW / 4, "8f468368a4f317c9f1475c36df6e98aa070f5c10db6d342efe5211c69f704f4b"},
++    {67, kH, kW, "81f38697f24b1e2d8b5c5dae69ab8f0ac30c78e0e22e7c5c0c06ae534a700766"},
++    {128, kH / 2, kW / 2, "1ba0e1f026273ddc9eef0b531567a8f38ce184bde3a769b0cda7bcaf535c49f5"},
++    {192, kH / 4, kW / 4, "145e5896fcc3c98b9dc3644dfd37472f4a0942aa1123f2b6fd2fa4957edbae28"},
++}};
++
++std::string bytes_sha(const void* data, std::size_t size) {
++  return prepare::sha256_hex({static_cast<const char*>(data), size});
++}
++
++// Réplique entière et dyadique de generate_oracle.py. Les coordonnées actives sont toutes >= 0.
++std::vector<__half> make_input(int i, const Input& in) {
++  std::vector<__half> data(static_cast<std::size_t>(in.c) * static_cast<std::size_t>(in.h) *
++                           static_cast<std::size_t>(in.w));
++  const int side = i == 1 || i >= 6;
++  std::size_t at = 0;
++  for (int c = 0; c < in.c; ++c)
++    for (int y = 0; y < in.h; ++y)
++      for (int x = 0; x < in.w; ++x) {
++        const int xx = x * (kW / in.w) - 5 * side, yy = y * (kH / in.h) - 3 * side;
++        const bool active = (xx >= 432 && xx < 528 && yy >= 240 && yy < 336) ||
++                            (xx >= 0 && xx < 64 && yy >= 0 && yy < 64) ||
++                            (xx >= 896 && xx < 960 && yy >= 512 && yy < 576);
++        const bool rgb = c < 3 && (i == 0 || i == 1 || i == 3 || i == 6);
++        int num = i == 2 ? 8 : (rgb ? 4 + c : 0);
++        if (active && i != 2)
++          num = rgb ? (xx / 8 + 2 * (yy / 8) + 3 * c) % 12 + 2 : (xx / 8 + 3 * (yy / 8) + 7 * c + i) % 17 - 8;
++        data[at++] = __float2half_rn(static_cast<float>(num) / 16.F);
++      }
++  return data;
++}
++
++std::expected<std::vector<float>, Refusal> oracle(const std::stop_token& stop) {
++  const auto* data = kirari_gmfss_oracle_begin;
++  const auto size = reinterpret_cast<std::uintptr_t>(kirari_gmfss_oracle_end) -
++                    reinterpret_cast<std::uintptr_t>(kirari_gmfss_oracle_begin);
++  if (size != 5824371 || bytes_sha(data, size) != gmfss_split_bounds::compressed_sha)
++    return refuse(RefusalCode::ModelMismatch, "GMFSS séparé : oracle compressé modifié");
++  std::vector<float> values(kPixels);
++  auto raw = std::as_writable_bytes(std::span(values));
++  std::size_t input = 0, output = 0;
++  auto count = core::inflate_raw(
++      [&](std::span<std::uint8_t> buffer) {
++        const auto n = std::min(buffer.size(), size - input);
++        std::memcpy(buffer.data(), data + input, n);
++        input += n;
++        return n;
++      },
++      [&](std::span<const std::uint8_t> bytes) {
++        if (stop.stop_requested() || bytes.size() > raw.size() - output) return false;
++        std::memcpy(raw.data() + output, bytes.data(), bytes.size());
++        output += bytes.size();
++        return true;
++      });
++  if (!count) return std::unexpected(std::move(count.error()));
++  if (output != raw.size() || *count != raw.size() ||
++      bytes_sha(raw.data(), raw.size()) != gmfss_split_bounds::oracle_sha)
++    return refuse(RefusalCode::ModelMismatch, "GMFSS séparé : oracle FP32 incomplet");
++  return values;
++}
++
++std::expected<GmfssSplitQuality, Refusal> compare(std::span<const float> ref,
++                                                  std::span<const __half> candidate) {
++  std::array<double, 3> mse{};
++  float peak = 0.F;
++  std::vector<float> errors(kPixels);
++  for (std::size_t i = 0; i < kPixels; ++i) {
++    const float value = __half2float(candidate[i]);
++    if (!std::isfinite(value) || value < 0.F || value > 1.F)
++      return refuse(RefusalCode::ModelMismatch, "GMFSS séparé : sortie non finie ou hors [0,1]");
++    const float delta = std::abs(ref[i] - value);
++    if (!std::isfinite(delta)) return refuse(RefusalCode::ModelMismatch, "GMFSS séparé : oracle non fini");
++    errors[i] = delta;
++    peak = std::max(peak, delta);
++    mse[i / kPlane] += static_cast<double>(delta * delta);
++  }
++  constexpr double q = 0.99 * static_cast<double>(kPixels - 1);
++  constexpr std::size_t lo = static_cast<std::size_t>(q);
++  std::nth_element(errors.begin(), errors.begin() + lo, errors.end());
++  const double a = errors[lo];
++  std::nth_element(errors.begin() + lo + 1, errors.begin() + lo + 1, errors.end());
++  const double p99 = a + (q - static_cast<double>(lo)) * (static_cast<double>(errors[lo + 1]) - a);
++  std::array<double, 3> db{};
++  bool accepted = peak <= 1.1 * gmfss_split_bounds::maximum && p99 <= 1.1 * gmfss_split_bounds::p99;
++  for (std::size_t c = 0; c < 3; ++c) {
++    db[c] = -10.0 * std::log10(mse[c] / static_cast<double>(kPlane));
++    accepted = accepted && db[c] >= std::max(73.0, gmfss_split_bounds::psnr[c] - 0.25);
++  }
++  if (!accepted)
++    return refuse(RefusalCode::ModelMismatch,
++                  std::format("GMFSS séparé : garde RGB {:.3f}/{:.3f}/{:.3f} dB, max {:.6g}, p99 {:.6g}",
++                              db[0], db[1], db[2], peak, p99));
++  return GmfssSplitQuality{.psnr = db, .maximum = peak, .p99 = p99};
++}
++}  // namespace
++
++bool gmfss_split_certificate_available() noexcept {
++  return true;
++}
++
++std::expected<GmfssSplitQuality, Refusal> certify_gmfss_split115(GmfssFusedEngine& engine,
++                                                                 const std::stop_token& stop) {
++  if (!engine.split115()) return refuse(RefusalCode::ModelMismatch, "GMFSS : route de garde différente");
++  auto reference = oracle(stop);
++  if (!reference) return std::unexpected(std::move(reference.error()));
++  gmfss_trial::Scratch scratch;
++  if (auto ok = cuda_check(cudaStreamCreateWithFlags(&scratch.stream, cudaStreamNonBlocking),
++                           "GMFSS séparé : voie de garde");
++      !ok)
++    return std::unexpected(std::move(ok.error()));
++  scratch.buffers.resize(10, nullptr);
++  std::array<Tensor, 9> inputs;
++  for (std::size_t i = 0; i < kInputs.size(); ++i) {
++    if (stop.stop_requested()) return refuse(RefusalCode::Cancelled, "GMFSS séparé : garde annulée");
++    const Input& d = kInputs[i];
++    auto host = make_input(static_cast<int>(i), d);
++    const auto bytes = host.size() * sizeof(__half);
++    if (bytes_sha(host.data(), bytes) != d.sha)
++      return refuse(RefusalCode::ModelMismatch, "GMFSS séparé : dessin de garde différent");
++    if (auto ok = cuda_check(cudaMalloc(&scratch.buffers[i], bytes), "GMFSS séparé : entrée de garde"); !ok)
++      return std::unexpected(std::move(ok.error()));
++    if (auto ok = cuda_check(cudaMemcpy(scratch.buffers[i], host.data(), bytes, cudaMemcpyHostToDevice),
++                             "GMFSS séparé : copie de garde");
++        !ok)
++      return std::unexpected(std::move(ok.error()));
++    inputs[i] = fused_tensor(reinterpret_cast<std::uintptr_t>(scratch.buffers[i]), 0, d.c, d.h, d.w);
++  }
++  auto& result = scratch.buffers.back();
++  constexpr auto bytes = kPixels * sizeof(__half);
++  if (auto ok = cuda_check(cudaMalloc(&result, bytes), "GMFSS séparé : sortie de garde"); !ok)
++    return std::unexpected(std::move(ok.error()));
++  const std::array outputs{fused_tensor(reinterpret_cast<std::uintptr_t>(result), 0, 3, 2 * kH, 2 * kW)};
++  auto queued = cuda_check(cudaMemsetAsync(result, 0xff, bytes, scratch.stream), "GMFSS : garde NaN");
++  if (queued) queued = engine.enqueue(scratch.stream, nullptr, inputs, outputs);
++  auto done = fused_trial::finish_outcome(
++      std::move(queued), cuda_check(cudaStreamSynchronize(scratch.stream), "GMFSS séparé : fin de garde"));
++  if (!done) return std::unexpected(std::move(done.error()));
++  if (stop.stop_requested()) return refuse(RefusalCode::Cancelled, "GMFSS séparé : garde annulée");
++  std::vector<__half> host(kPixels);
++  if (auto ok = cuda_check(cudaMemcpy(host.data(), result, bytes, cudaMemcpyDeviceToHost),
++                           "GMFSS séparé : lecture de garde");
++      !ok)
++    return std::unexpected(std::move(ok.error()));
++  return compare(*reference, host);
++}
++}  // namespace kirari::gpu::cuda
++
++#else
++namespace kirari::gpu::cuda {
++bool gmfss_split_certificate_available() noexcept {
++  return false;
++}
++std::expected<GmfssSplitQuality, Refusal> certify_gmfss_split115(GmfssFusedEngine&, const std::stop_token&) {
++  return refuse(RefusalCode::FieldMissing, "GMFSS séparé : certificat autonome absent");
++}
++}  // namespace kirari::gpu::cuda
++#endif
+--- /dev/null
++++ b/src/gpu/cuda/backend/gmfss_split_guard.h
+@@ -0,0 +1,21 @@
++#pragma once
++
++#include <array>
++#include <expected>
++#include <stop_token>
++
++#include "core/types.h"
++
++namespace kirari::gpu::cuda {
++class GmfssFusedEngine;
++bool gmfss_split_certificate_available() noexcept;
++struct GmfssSplitQuality {
++  std::array<double, 3> psnr;
++  double maximum;
++  double p99;
++};
++
++// Garde autonome au chargement, oracle complet CPU FP32 sur un dessin synthétique figé.
++std::expected<GmfssSplitQuality, Refusal> certify_gmfss_split115(GmfssFusedEngine& engine,
++                                                                 const std::stop_token& stop);
++}  // namespace kirari::gpu::cuda
+--- a/src/gpu/cuda/backend/tensorrt_gmfss_fused.cpp
++++ b/src/gpu/cuda/backend/tensorrt_gmfss_fused.cpp
+@@ -18,11 +18,14 @@
+ #include "gpu/cuda/backend/fused_trial_refusal.h"
+ #include "gpu/cuda/backend/gmfss_fused_engine.h"
+ #include "gpu/cuda/backend/gmfss_pair_engine.h"
++#include "gpu/cuda/backend/gmfss_split_grid115.h"
++#include "gpu/cuda/backend/gmfss_split_guard.h"
+ #include "gpu/cuda/backend/gmfss_trial.h"
+ #include "gpu/cuda/backend/tensorrt_backend.h"
+ #include "prepare/gmfss_fused.h"
+ #include "prepare/gmfss_fusion_certified.h"
+ #include "prepare/gmfss_native.h"
++#include "prepare/gmfss_split115.h"
+ #include "prepare/sha256.h"
+ 
+ namespace kirari::gpu::cuda {
+@@ -60,6 +63,32 @@
+ namespace {
+ 
+ constexpr char kGmfssCudaTag[] = "cuda-fixe-v1";
++constexpr std::string_view kGmfssSplitTag = "ifnet115-nonconv-f32-grid-fixe-v1-";
++std::string_view split_grid_tag(GmfssSplitGridMode mode) {
++  switch (mode) {
++    case GmfssSplitGridMode::Combo14:
++      return kGmfssSplitGridTag;
++    case GmfssSplitGridMode::Mixed:
++      return kGmfssSplitGridMixedTag;
++    case GmfssSplitGridMode::Fixed:
++      return kGmfssSplitTag;
++  }
++  return {};
++}
++std::optional<GmfssSplitGridMode> split_grid_mode(std::string_view tag) {
++  for (auto mode : {GmfssSplitGridMode::Combo14, GmfssSplitGridMode::Mixed, GmfssSplitGridMode::Fixed})
++    if (tag.starts_with(split_grid_tag(mode))) return mode;
++  return std::nullopt;
++}
++
++ModelSpec fusion_spec(const std::filesystem::path& manifest_path,
++                      const prepare::GmfssFusedManifest& manifest) {
++  return {.id = core::to_utf8(manifest_path.stem()),
++          .onnx_path = manifest_path.parent_path() / core::path_from_utf8(manifest.pieces[0]),
++          .sha256 = manifest.digests[0],
++          .precision = TensorType::F16,
++          .tuned = false};
++}
+ 
+ std::expected<prepare::GmfssFusedManifest, Refusal> read_manifest(const std::filesystem::path& path) {
+   std::ifstream file(path, std::ios::binary);
+@@ -72,12 +101,18 @@
+ 
+ // Le GridNet lu dans la fusion entière que nomme le manifeste, vérifiée par son empreinte.
+ std::expected<prepare::GmfssGrid, Refusal> native_grid(const std::filesystem::path& manifest_path,
+-                                                       bool folded_tail) {
++                                                       bool folded_tail, bool exact = false) {
+   auto manifest = read_manifest(manifest_path);
+   if (!manifest) return std::unexpected(std::move(manifest.error()));
+   auto bytes =
+       prepare::read_gmfss_piece(manifest_path.parent_path(), manifest->pieces[0], manifest->digests[0]);
+   if (!bytes) return std::unexpected(std::move(bytes.error()));
++  if (exact) {
++    prepare::Sha256 sha;
++    sha.update(*bytes);
++    if (sha.hex() != prepare::kGmfssFusion1080T2Sha)
++      return refuse(RefusalCode::ModelMismatch, "GMFSS séparé : GridNet source modifié");
++  }
+   auto grid = prepare::gmfss_grid(*bytes);
+   // Le graphe de models-interp-1, préparé pour 1920 × 1152 par la dérivation t2. La queue composée
+   // a été vérifiée sur cette version, y compris le PixelShuffle et les deux convolutions.
+@@ -217,6 +252,89 @@
+     const GmfssFusedKey direct{.height = h, .width = w, .engines = {kGmfssCudaTag, model.sha256}};
+     return Artifact{.cache_key = gmfss_fused_artifact_key(direct), .path = model.onnx_path};
+   }
++  const auto source = fusion_spec(model.onnx_path, *manifest);
++  auto config = trtexec_config(source.sha256);
++  if (gmfss_native_ && gmfss_split_certificate_available() &&
++      prepare::gmfss_fusion_requires_certified(source, config, shapes)) {
++    const auto attempt = [&]() -> std::expected<Artifact, Refusal> {
++      if (!prepare::certified_115_raw_identity(config) || !certified_runtime_wheel())
++        return refuse(RefusalCode::ModelMismatch, "GMFSS séparé : pile 11.5 certifiée absente");
++      config = prepare::gmfss_split115_config(std::move(config));
++      auto ifnet = prepare::derive_gmfss_ifnet115(model.onnx_path, *manifest);
++      if (!ifnet) return std::unexpected(std::move(ifnet.error()));
++      const ModelSpec piece{.id = core::to_utf8(ifnet->stem()),
++                            .onnx_path = *ifnet,
++                            .sha256 = std::string(prepare::kGmfssIfnet115Sha),
++                            .precision = TensorType::F16,
++                            .tuned = false};
++      const bool fast_available = driver_version_ == kGmfssSplitGridDriver;
++      auto grid = native_grid(model.onnx_path, fast_available, true);
++      if (!grid) return std::unexpected(std::move(grid.error()));
++      std::string validated_sha;
++      auto validated_mode = GmfssSplitGridMode::Fixed;
++      const auto certify = [&](const std::filesystem::path& plan,
++                               GmfssSplitGridMode grid_mode) -> std::expected<void, Refusal> {
++        if (progress.stop.stop_requested()) return refuse(RefusalCode::Cancelled, "GMFSS : garde annulée");
++        if (auto size = prepare::gmfss_split115_plan_size(plan); !size) return size;
++        if (auto ok = bind(); !ok) return ok;
++        auto loaded = TrtEngine::load(*runtime_, plan);
++        if (!loaded) return std::unexpected(std::move(loaded.error()));
++        if (auto ok = check_plan_source(**loaded, piece, config.input_name, shapes); !ok) return ok;
++        auto inspector = (*loaded)->inspector_sha256();
++        if (!inspector) return std::unexpected(std::move(inspector.error()));
++        gmfss_trial::Scratch loading;
++        if (auto ok = cuda_check(cudaStreamCreateWithFlags(&loading.stream, cudaStreamNonBlocking),
++                                 "GMFSS séparé : chargement de garde");
++            !ok)
++          return ok;
++        auto split = GmfssFusedEngine::load_split115(std::move(*loaded), *grid, loading.stream, grid_mode);
++        auto drained = cuda_check(cudaStreamSynchronize(loading.stream), "GMFSS séparé : fin de chargement");
++        auto ready = fused_trial::finish_outcome(std::move(split), std::move(drained));
++        if (!ready) return std::unexpected(std::move(ready.error()));
++        auto quality = certify_gmfss_split115(**ready, progress.stop);
++        if (!quality) return std::unexpected(std::move(quality.error()));
++        auto sha = prepare::sha256_file(plan);
++        if (!sha) return std::unexpected(std::move(sha.error()));
++        validated_sha = *sha;
++        validated_mode = grid_mode;
++        log(BackendLogLevel::Info,
++            std::format("GMFSS séparé : garde autonome admise RGB {:.3f}/{:.3f}/{:.3f} dB, max {:.6g}, "
++                        "p99 {:.6g}, Inspector {}, GridNet {}",
++                        quality->psnr[0], quality->psnr[1], quality->psnr[2], quality->maximum, quality->p99,
++                        *inspector, gmfss_split_grid_name(grid_mode)));
++        return {};
++      };
++      const prepare::EngineCheck check =
++          [&](const std::filesystem::path& plan) -> std::expected<void, Refusal> {
++        if (fast_available) {
++          for (auto mode : {GmfssSplitGridMode::Combo14, GmfssSplitGridMode::Mixed}) {
++            auto fast = certify(plan, mode);
++            if (fast || fused_trial::fatal(fast.error().code)) return fast;
++            log(BackendLogLevel::Warn, std::format("GMFSS séparé {} non admis, précision suivante : {}",
++                                                   gmfss_split_grid_name(mode), fast.error().detail));
++          }
++        } else {
++          log(BackendLogLevel::Info, std::format("GMFSS séparé : ABI pilote CUDA {} hors recette rapide {}",
++                                                 driver_version_, kGmfssSplitGridDriver));
++        }
++        return certify(plan, GmfssSplitGridMode::Fixed);
++      };
++      const prepare::TrtexecBuilder builder(config, check, check);
++      auto built = builder.build(piece, shapes, progress);
++      if (!built) return std::unexpected(std::move(built.error()));
++      auto sha = prepare::sha256_file(built->path);
++      if (!sha || validated_sha.empty() || *sha != validated_sha)
++        return refuse(RefusalCode::ModelMismatch, "GMFSS séparé : plan différent après garde");
++      const GmfssFusedKey key{.height = h,
++                              .width = w,
++                              .engines = {std::string(split_grid_tag(validated_mode)) + validated_sha,
++                                          core::to_utf8(built->path.filename())}};
++      return Artifact{.cache_key = gmfss_fused_artifact_key(key), .path = model.onnx_path};
++    };
++    auto split = attempt();
++    if (split || fused_trial::fatal(split.error().code)) return split;
++    log(BackendLogLevel::Warn, "GMFSS séparé refusé, repli historique : " + split.error().detail);
++  }
+   auto engines = build_gmfss_pieces(model.onnx_path.parent_path(), manifest->pieces, manifest->digests, h, w,
+                                     nullptr, progress);
+   if (!engines) return std::unexpected(std::move(engines.error()));
+@@ -240,6 +358,57 @@
+                     (*direct)->direct_tail()));
+     return std::unique_ptr<Engine>(std::move(*direct));
+   }
++  if (auto grid_mode = split_grid_mode(key->engines[0])) {
++    const bool fast_grid = *grid_mode != GmfssSplitGridMode::Fixed;
++    auto manifest = read_manifest(artifact.path);
++    if (!manifest) return std::unexpected(std::move(manifest.error()));
++    const auto model = fusion_spec(artifact.path, *manifest);
++    const Shape shape{.dims = {1, 3, key->height, key->width}};
++    const ShapeSet shapes{.min = shape, .opt = shape, .max = shape};
++    auto config = trtexec_config(model.sha256);
++    if (!gmfss_split_certificate_available() || key->height != manifest->height ||
++        key->width != manifest->width || !prepare::gmfss_fusion_requires_certified(model, config, shapes) ||
++        !prepare::certified_115_raw_identity(config) || !certified_runtime_wheel() ||
++        (fast_grid && driver_version_ != kGmfssSplitGridDriver))
++      return refuse(RefusalCode::ModelMismatch, "GMFSS séparé : artefact hors périmètre");
++    const auto plan = cache_dir_ / core::path_from_utf8(key->engines[1]);
++    const auto tag = split_grid_tag(*grid_mode);
++    const std::string_view expected = std::string_view(key->engines[0]).substr(tag.size());
++    if (auto size = prepare::gmfss_split115_plan_size(plan); !size)
++      return std::unexpected(std::move(size.error()));
++    auto sha = prepare::sha256_file(plan);
++    if (!prepare::is_sha256_hex(expected) || !sha || *sha != expected)
++      return refuse(RefusalCode::ModelMismatch, "GMFSS séparé : plan différent du plan gardé");
++    auto grid = native_grid(artifact.path, fast_grid, true);
++    if (!grid) return std::unexpected(std::move(grid.error()));
++    auto ifnet = TrtEngine::load(*runtime_, plan, arena());
++    if (!ifnet) return std::unexpected(std::move(ifnet.error()));
++    gmfss_trial::Scratch loading;
++    if (auto ok = cuda_check(cudaStreamCreateWithFlags(&loading.stream, cudaStreamNonBlocking),
++                             "GMFSS séparé : chargement");
++        !ok)
++      return std::unexpected(std::move(ok.error()));
++    auto split = GmfssFusedEngine::load_split115(std::move(*ifnet), *grid, loading.stream, *grid_mode);
++    auto drained = cuda_check(cudaStreamSynchronize(loading.stream), "GMFSS séparé : fin de chargement");
++    auto ready = fused_trial::finish_outcome(std::move(split), std::move(drained));
++    if (!ready) return std::unexpected(std::move(ready.error()));
++    // Le même plan IFNet est partagé, mais le GridNet réinstancié doit lui-même franchir l'oracle.
++    // La zone d'activation de l'interpolation n'est disponible pour cette garde qu'après drainage.
++    if (auto ok = drain_trial_device("GMFSS séparé : zone d'activation avant garde"); !ok)
++      return std::unexpected(std::move(ok.error()));
++    auto quality = certify_gmfss_split115(**ready, {});
++    if (!quality) return std::unexpected(std::move(quality.error()));
++    (*ready)->forget_split_guard();
++    log(BackendLogLevel::Info,
++        std::format("GMFSS séparé : garde de chargement {} admise RGB {:.3f}/{:.3f}/{:.3f} dB, max "
++                    "{:.6g}, p99 {:.6g}",
++                    gmfss_split_grid_name(*grid_mode), quality->psnr[0], quality->psnr[1], quality->psnr[2],
++                    quality->maximum, quality->p99));
++    log(BackendLogLevel::Info,
++        std::format("GMFSS séparé : IFNet TensorRT, GridNet CUDA {}, sans fusion entière",
++                    gmfss_split_grid_name(*grid_mode)));
++    return std::unique_ptr<Engine>(std::move(*ready));
++  }
+   auto engine = GmfssFusedEngine::load(*runtime_, cache_dir_, *key, arena());
+   if (!engine) return std::unexpected(std::move(engine.error()));
+   if (gmfss_native_) {
+@@ -282,9 +451,14 @@
+   const std::shared_ptr<SharedActivations>& zone = arena();
+   if (auto ok = order_engine(&engine, inputs, outputs, false); !ok) return ok;
+   const Shape shape = outputs.empty() ? Shape{} : outputs[0].shape;
+-  const char* mode = engine.direct()    ? (packed_features ? "CUDA direct, splats directs" : "CUDA direct")
+-                     : !engine.native() ? "TensorRT"
+-                                        : (packed_features ? "native, splats directs" : "native");
++  const char* mode = engine.split115() && engine.split_grid_mode() == GmfssSplitGridMode::Combo14
++                         ? "IFNet TRT, GridNet CUDA combo14"
++                     : engine.split115() && engine.split_grid_mode() == GmfssSplitGridMode::Mixed
++                         ? "IFNet TRT, GridNet CUDA mixte"
++                     : engine.split115() ? "IFNet TRT, GridNet CUDA fixe"
++                     : engine.direct()   ? (packed_features ? "CUDA direct, splats directs" : "CUDA direct")
++                     : !engine.native()  ? "TensorRT"
++                                         : (packed_features ? "native, splats directs" : "native");
+   GpuTiming& timing = stage_named("GMFSS fusion {} {}×{}", mode, shape.dims[3], shape.dims[2]);
+   role(Role::Interpolation).begin(stream_);
+   timing.begin(stream_);
+--- a/src/prepare/CMakeLists.txt
++++ b/src/prepare/CMakeLists.txt
+@@ -10,7 +10,7 @@
+ kirari_add_module(prepare
+   SOURCES
+     builder.cpp cache.cpp cache_io.cpp cache_purge.cpp identity.cpp key_lock.cpp model_source.cpp prebuilt_plan.cpp
+-    drba_split.cpp gmflow_mlp.cpp gmflow_native.cpp gmflow_propagation.cpp gmfss_fused.cpp gmfss_ifnet.cpp gmfss_native.cpp gmfss_pair_native.cpp gmfss_pair_split.cpp onnx_blend.cpp onnx_cache.cpp onnx_dims.cpp onnx_frames.cpp onnx_outputs.cpp onnx_scan.cpp onnx_split.cpp rife_native.cpp rife_split.cpp tfix_split.cpp process_text.cpp ${kirari_prepare_process}
++    drba_split.cpp gmflow_mlp.cpp gmflow_native.cpp gmflow_propagation.cpp gmfss_fused.cpp gmfss_nonconv_precision.cpp gmfss_ifnet.cpp gmfss_native.cpp gmfss_pair_native.cpp gmfss_pair_split.cpp onnx_blend.cpp onnx_cache.cpp onnx_dims.cpp onnx_frames.cpp onnx_outputs.cpp onnx_scan.cpp onnx_split.cpp rife_native.cpp rife_split.cpp tfix_split.cpp process_text.cpp ${kirari_prepare_process}
+     sha256.cpp trtexec_command.cpp trtexec_progress.cpp utf8.cpp
+     gmflow_attention_check.cpp gmflow_attention_mask.cpp gmflow_attention_native.cpp gmflow_onnx_view.cpp
+   DEPS kirari::core kirari::gpu kirari::kernels
+--- a/src/prepare/builder.cpp
++++ b/src/prepare/builder.cpp
+@@ -26,6 +26,7 @@
+ #include "core/text.h"
+ #include "prepare/cache.h"
+ #include "prepare/cache_io.h"
++#include "prepare/gmfss_split115.h"
+ #include "prepare/key_lock.h"
+ #include "prepare/log.h"
+ #include "prepare/prebuilt_plan.h"
+@@ -217,9 +218,9 @@
+   std::string result = config.raw_vendor ? "\nraw-vendor:" + config.prebuilt_builder_sha256 : "";
+   if (config.certified_recipe == CertifiedRecipe::GmfssFusion115) result += "\ngmfss-fusion115-certified-v1";
+   if (config.certified_recipe == CertifiedRecipe::Drba4k115) result += "\ndrba4k115-certified-v1";
++  if (config.gmfss_split_cold()) result += "\ngmfss-split115-nonconv-f32-sparse-v1";
+   return result;
+ }
+-
+ std::filesystem::path timing_cache_for(const TrtexecConfig& config, std::string_view suffix) {
+   const std::string id =
+       sha256_hex(config.runtime.token() + "\n" + config.device.token() + std::string(suffix)).substr(0, 16);
+@@ -231,7 +232,6 @@
+ std::filesystem::path device_timing_cache(const TrtexecConfig& config) {
+   return timing_cache_for(config, builder_namespace(config));
+ }
+-
+ std::filesystem::path recipe_timing_cache(const TrtexecConfig& config) {
+   if (!config.classic_prewarm) return device_timing_cache(config);
+   return timing_cache_for(config, "\nDRBA4K classic 2" + builder_namespace(config));
+@@ -242,6 +242,10 @@
+   if (config.raw_vendor && !is_sha256_hex(config.prebuilt_builder_sha256))
+     return std::unexpected(
+         Refusal{RefusalCode::FieldMissing, "empreinte du constructeur TensorRT brut absente"});
++  if (config.gmfss_split_cold() &&
++      (!gmfss_split115_model(model, config, shapes) || config.prewarm_cache || config.classic_prewarm ||
++       config.prebuilt_plans || !source.summary.external_locations.empty()))
++    return refuse(RefusalCode::ModelMismatch, "GMFSS séparé 11.5 : identité de recette inattendue");
+   auto recipe = recipe_for(model, source.summary);
+   if (!recipe) return std::unexpected(recipe.error());
+   if (config.classic_prewarm) {
+@@ -276,6 +280,10 @@
+     plan.settings += format;
+     plan.command.kept += format;
+   }
++  if (config.gmfss_split_cold()) {
++    plan.settings = kGmfssSplit115Settings;
++    plan.command = {.kept = plan.settings};
++  }
+   // Les plans compacts v1 n'avaient pas de garde de tactiques et de sortie numérique. Ne jamais les
+   // reprendre sous la nouvelle recette, même si leur reçu local est valide. Les autres clés restent.
+   const std::string environment = command_line_version() +
+@@ -290,7 +298,7 @@
+   if (!name) return std::unexpected(name.error());
+   plan.engine_file = std::move(*name);
+   // Une identité portable incomplète ne gêne jamais le cache historique ou la construction locale.
+-  if (config.runtime.cuda_runtime > 0 && config.runtime.headers_build > 0) {
++  if (!config.gmfss_split_cold() && config.runtime.cuda_runtime > 0 && config.runtime.headers_build > 0) {
+     if (auto portable = prebuilt_engine_name(identity, config.device, prebuilt_platform(),
+                                              config.prebuilt_builder_sha256, config.prebuilt_runtime_build))
+       plan.prebuilt_file = std::move(*portable);
+@@ -688,15 +696,16 @@
+   // chronomètrent sur le même GPU, jamais en concurrence.
+   auto device = lock_device(timing_cache_for(config_, ""), progress);
+   if (!device) return std::unexpected(std::move(device.error()));
+-  const auto extra_env = builder_environment(config_);
++  auto extra_env = builder_environment(config_);
+   if (!extra_env) return std::unexpected(extra_env.error());
++  if (config_.gmfss_split_cold()) extra_env->emplace_back("CUDA_CACHE_DISABLE=1");
+   const fs::path staged_cache = output.parent_path() / "timing.cache";
+   const fs::path staged_layers = output.parent_path() / "layers.json";
+   const fs::path prewarm_layers = output.parent_path() / "prewarm.layers.json";
+   if (auto unreachable =
+           unreachable_refusal({model.onnx_path, output, staged_layers, staged_cache, prewarm_layers}))
+     return std::unexpected(std::move(*unreachable));
+-  const bool cached = stage_timing_cache(timing_cache, staged_cache, *log_);
++  const bool cached = !config_.gmfss_split_cold() && stage_timing_cache(timing_cache, staged_cache, *log_);
+   // Un cache persistant qu'on n'a pas pu copier (fichier tenu par un antivirus) n'est pas remplacé par celui
+   // de cette seule construction : il garde les mesures de tous les modèles et de toutes les tailles (C05-07).
+   const bool persistent_exists = [&] {
+@@ -707,12 +716,14 @@
+       .program = config_.trtexec,
+       .args = trtexec_arguments({.onnx = model.onnx_path,
+                                  .engine = output,
+-                                 .timing_cache = staged_cache,
++                                 .timing_cache = config_.gmfss_split_cold() ? fs::path{} : staged_cache,
+                                  .layer_info = staged_layers},
+                                 plan.command.kept, config_.cuda_device),
+       .timeout = config_.timeout,
+       .extra_env = *extra_env,
+-      .max_file_bytes = config_.classic_prewarm ? (std::uint64_t{64} << 20U) : 0,
++      .max_file_bytes = config_.gmfss_split_cold() ? kGmfssIfnet115PlanLimit
++                        : config_.classic_prewarm  ? (std::uint64_t{64} << 20U)
++                                                   : 0,
+   };
+   const ProcessSpec prewarm_spec{
+       .program = config_.trtexec,
+@@ -779,8 +790,9 @@
+   if (guard) {
+     if (auto usable = guard(output); !usable) return usable;
+   }
+-  finish_timing_cache(timing_cache, staged_cache, cached, cache_suspect, replace_cache, model.id, plan,
+-                      *log_);
++  if (!config_.gmfss_split_cold())
++    finish_timing_cache(timing_cache, staged_cache, cached, cache_suspect, replace_cache, model.id, plan,
++                        *log_);
+   keep_layer_info(staged_layers, plan, model.id, *log_);
+   return {};
+ }
+--- a/src/prepare/builder.h
++++ b/src/prepare/builder.h
+@@ -29,7 +29,7 @@
+ namespace kirari::prepare {
+ 
+ // Classe de recette certifiée : identité distincte et garde d'import obligatoire, même sur le cache local.
+-enum class CertifiedRecipe { None, GmfssFusion115, Drba4k115 };
++enum class CertifiedRecipe { None, GmfssFusion115, Drba4k115, GmfssSplit115 };
+ 
+ struct TrtexecConfig {
+   std::filesystem::path trtexec;    // exécutable acquis avec le backend TensorRT
+@@ -65,7 +65,12 @@
+   // Dossier du backend authentifié, seul chemin de bibliothèques ajouté à chaque processus enfant.
+   std::filesystem::path raw_runtime_dir;
+   CertifiedRecipe certified_recipe = CertifiedRecipe::None;
+-  [[nodiscard]] constexpr int maximum_build_attempts() const { return prewarm_cache ? 3 : 2; }
++  [[nodiscard]] constexpr bool gmfss_split_cold() const {
++    return certified_recipe == CertifiedRecipe::GmfssSplit115;
++  }
++  [[nodiscard]] constexpr int maximum_build_attempts() const {
++    return gmfss_split_cold() ? 1 : (prewarm_cache ? 3 : 2);
++  }
+ };
+ 
+ // Vérifie un moteur avant sa publication, par exemple en le désérialisant.
+--- a/src/prepare/gmfss_fused.cpp
++++ b/src/prepare/gmfss_fused.cpp
+@@ -15,6 +15,8 @@
+ #include "core/file_sync.h"
+ #include "core/utf8_path.h"
+ #include "prepare/derived_files.h"
++#include "prepare/gmfss_nonconv_precision.h"
++#include "prepare/gmfss_split115.h"
+ #include "prepare/model_source.h"
+ #include "prepare/onnx_scan.h"
+ #include "prepare/onnx_split.h"
+@@ -165,6 +167,36 @@
+   return extract_subgraph(fusion, inputs, outputs, "gmfss_ifnet");
+ }
+ 
++std::expected<std::filesystem::path, Refusal> derive_gmfss_ifnet115(
++    const std::filesystem::path& manifest_path, const GmfssFusedManifest& manifest) {
++  if (manifest.height != 576 || manifest.width != 960 || manifest.pieces.size() != 2 ||
++      manifest.digests.size() != 2 || manifest.digests[0] != kGmfssFusion1080T2Sha)
++    return refuse(RefusalCode::ModelMismatch, "GMFSS séparé 11.5 : fusion source inattendue");
++  const auto path = manifest_path.parent_path() /
++                    core::path_from_utf8(core::to_utf8(manifest_path.stem()) + "-ifnet-nonconv-f32-115-v1.onnx");
++  auto fusion = read_gmfss_piece(manifest_path.parent_path(), manifest.pieces[0], manifest.digests[0]);
++  if (!fusion) return std::unexpected(std::move(fusion.error()));
++  if (fusion->size() != 26504467 || sha256_hex(byte_text(*fusion)) != kGmfssFusion1080T2Sha)
++    return refuse(RefusalCode::ModelMismatch, "GMFSS séparé 11.5 : fusion source modifiée");
++  if (file_matches(path, kGmfssIfnet115Bytes, std::string(kGmfssIfnet115Sha))) return path;
++  auto image = gmfss_ifnet_tensor(*fusion);
++  if (!image || *image != kGmfssIfnet115Output)
++    return refuse(RefusalCode::GraphInvalid, "GMFSS séparé 11.5 : frontière IFNet différente");
++  const std::array<SplitTensor, 3> inputs{{{.name = "half0", .dims = {1, 3, 576, 960}},
++                                           {.name = "half1", .dims = {1, 3, 576, 960}},
++                                           {.name = "time", .dims = {1, 1, 1, 1}}}};
++  const std::array<SplitTensor, 1> outputs{{{.name = std::move(*image), .dims = {1, 3, 576, 960}}}};
++  auto part = extract_subgraph(*fusion, inputs, outputs, "gmfss_ifnet");
++  if (!part) return std::unexpected(std::move(part.error()));
++  auto precise = gmfss_nonconv_precision(*part);
++  if (!precise) return std::unexpected(std::move(precise.error()));
++  if (precise->size() != kGmfssIfnet115Bytes || sha256_hex(byte_text(*precise)) != kGmfssIfnet115Sha)
++    return refuse(RefusalCode::ModelMismatch, "GMFSS séparé 11.5 : dérivation non qualifiée");
++  if (auto written = core::write_atomic(path, *precise); !written)
++    return std::unexpected(std::move(written.error()));
++  return path;
++}
++
+ std::expected<std::filesystem::path, Refusal> derive_gmfss_fused(const std::filesystem::path& fusion,
+                                                                  int height, int width) {
+   if (!size_valid(height, width))
+--- a/src/prepare/gmfss_fused.h
++++ b/src/prepare/gmfss_fused.h
+@@ -64,6 +64,10 @@
+ std::expected<std::vector<std::byte>, Refusal> gmfss_ifnet(std::span<const std::byte> fusion, int height,
+                                                            int width);
+ 
++// Dérivation distincte de natif1 : sortie statique, identité du seul IFNet 1080p t2 qualifiable.
++std::expected<std::filesystem::path, Refusal> derive_gmfss_ifnet115(
++    const std::filesystem::path& manifest_path, const GmfssFusedManifest& manifest);
++
+ // Les convolutions de l'IFNet d'origine de Fortuna Union, blocs 0 à 3 (réductions 8, 4, 2, 1).
+ // Dimensions de l'IFNet dérivé par gmfss_ifnet : celles des demi-images de la fusion.
+ // Chaque bloc va de sa première Conv à sa ConvTranspose, avant le PixelShuffle à 6 canaux.
+--- /dev/null
++++ b/src/prepare/gmfss_nonconv_precision.cpp
+@@ -0,0 +1,301 @@
++// Dérivation autonome de nonconv-f32 sans ONNX/Python au runtime.
++// Seule la source IFNet statique authentifiée est acceptée ; les poids des tours restent octet-pour-octet.
++#include "prepare/gmfss_nonconv_precision.h"
++
++#include <array>
++#include <bit>
++#include <cmath>
++#include <expected>
++#include <map>
++#include <set>
++#include <stdexcept>
++#include <string>
++#include <vector>
++
++#include "prepare/onnx_build.h"
++#include "prepare/sha256.h"
++
++namespace kirari::prepare {
++namespace {
++using kirari::prepare::onnx_build::as_text;
++using kirari::prepare::onnx_build::int_attribute;
++using kirari::prepare::onnx_build::Message;
++using kirari::prepare::onnx_build::node;
++using kirari::prepare::protobuf::Bytes;
++using kirari::prepare::protobuf::Fields;
++using kirari::prepare::protobuf::RawField;
++constexpr std::string_view kMid = "/ifnet/Add_16_output_0";
++constexpr std::array<std::string_view, 3> kInputs{"half0", "half1", "time"};
++
++void require(bool ok, std::string_view error) {
++  if (!ok) throw std::runtime_error(std::string(error));
++}
++
++std::string_view named(Bytes data, std::uint32_t field_name) {
++  Fields fields(data);
++  RawField f;
++  while (fields.next(f))
++    if (f.number == field_name && f.delimited) return as_text(f.payload);
++  require(fields.ok(), "protobuf tronqué");
++  return {};
++}
++
++struct Node {
++  Bytes raw;
++  std::string_view name, op;
++  std::vector<std::string_view> in, out;
++  bool tower = false;
++};
++
++bool tower_name(std::string_view name) {
++  constexpr std::string_view prefix = "/ifnet/block";
++  if (!name.starts_with(prefix)) return false;
++  name.remove_prefix(prefix.size());
++  if (name.size() < 2 || name[0] < '0' || name[0] > '3' || name[1] != '/') return false;
++  name.remove_prefix(2);
++  return name.starts_with("conv0/") || name.starts_with("convblock/") ||
++         name.starts_with("lastconv/lastconv.0/");
++}
++
++Node read_node(Bytes raw) {
++  Node n{.raw = raw, .name = named(raw, 3), .op = named(raw, 4), .in = {}, .out = {}};
++  n.tower = tower_name(n.name);
++  Fields fields(raw);
++  RawField f;
++  while (fields.next(f)) {
++    if (f.number == 1 && f.delimited) n.in.push_back(as_text(f.payload));
++    if (f.number == 2 && f.delimited) n.out.push_back(as_text(f.payload));
++  }
++  require(fields.ok() && !n.name.empty() && !n.op.empty(), "nœud incohérent");
++  if (n.tower)
++    require(
++        n.op == "Conv" || n.op == "ConvTranspose" || n.op == "Mul" || n.op == "Add" || n.op == "LeakyRelu",
++        "opérateur inattendu dans une tour");
++  return n;
++}
++
++std::vector<std::byte> f16_to_f32(Bytes raw) {
++  require(raw.size() % 2 == 0, "constante float16 tronquée");
++  std::vector<std::byte> out;
++  out.reserve(raw.size() * 2);
++  for (std::size_t i = 0; i < raw.size(); i += 2) {
++    const auto bits =
++        std::to_integer<std::uint32_t>(raw[i]) | (std::to_integer<std::uint32_t>(raw[i + 1]) << 8U);
++    const int exponent = static_cast<int>((bits >> 10U) & 31U);
++    const int mantissa = static_cast<int>(bits & 1023U);
++    require(exponent != 31, "constante non finie");
++    float value = exponent == 0 ? std::ldexp(static_cast<float>(mantissa), -24)
++                                : std::ldexp(1.F + static_cast<float>(mantissa) / 1024.F, exponent - 15);
++    if (bits & 0x8000U) value = -value;
++    const auto f = std::bit_cast<std::uint32_t>(value);
++    for (unsigned b = 0; b < 4; ++b) out.push_back(static_cast<std::byte>((f >> (8U * b)) & 255U));
++  }
++  return out;
++}
++
++Message promoted_tensor(Bytes data, std::size_t& count) {
++  bool half = false;
++  Fields scan(data);
++  RawField f;
++  while (scan.next(f))
++    if (f.number == 2) half = f.scalar == 10;
++  require(scan.ok(), "TensorProto tronqué");
++  Message out;
++  if (!half) return out.raw(data);
++  ++count;
++  Fields fields(data);
++  bool bytes = false;
++  while (fields.next(f)) {
++    if (f.number == 2)
++      out.varint(2, 1);
++    else if (f.number == 9 && f.delimited) {
++      const auto converted = f16_to_f32(f.payload);
++      out.bytes(9, converted);
++      bytes = true;
++    } else {
++      require(f.number == 1 || f.number == 8, "constante FP16 au format non supporté");
++      out.raw(f.raw);
++    }
++  }
++  require(fields.ok() && bytes, "constante FP16 sans raw_data");
++  return out;
++}
++
++Message promoted_attr(Bytes data, bool cast, std::size_t& tensors) {
++  const bool change_to = cast && named(data, 1) == "to";
++  Fields fields(data);
++  RawField f;
++  Message out;
++  while (fields.next(f)) {
++    if (change_to && f.number == 3 && f.scalar == 10)
++      out.varint(3, 1);
++    else if (f.number == 5 && f.delimited)
++      out.message(5, promoted_tensor(f.payload, tensors));
++    else
++      out.raw(f.raw);
++  }
++  require(fields.ok(), "attribut tronqué");
++  return out;
++}
++
++Message cast(std::string_view name, std::string_view source, std::string_view result, int type) {
++  auto out = node("Cast", name, std::array{source}, result);
++  out.message(5, int_attribute("to", type));
++  return out;
++}
++
++std::string wrap(std::string_view name) {
++  for (std::size_t i = 0; i < kInputs.size(); ++i)
++    if (name == kInputs[i]) return "__kirari_in32_" + std::to_string(i);
++  if (name == kMid) return "__kirari_out32_0";
++  return std::string(name);
++}
++
++Message rename_tensor(Bytes raw, std::string_view name) {
++  Fields fields(raw);
++  RawField f;
++  Message out;
++  bool renamed = false;
++  while (fields.next(f)) {
++    if (f.number == 8) {
++      require(!renamed && f.delimited, "nom de poids invalide");
++      out.text(8, name);
++      renamed = true;
++    } else
++      out.raw(f.raw);
++  }
++  require(fields.ok() && renamed, "nom de poids absent");
++  return out;
++}
++
++Message precision_graph(Bytes raw) {
++  std::vector<Node> nodes;
++  std::map<std::string_view, Bytes> weights;
++  std::set<std::string_view> nonconv_weights;
++  Fields scan(raw);
++  RawField f;
++  while (scan.next(f)) {
++    if (f.number == 1 && f.delimited)
++      nodes.push_back(read_node(f.payload));
++    else if (f.number == 5 && f.delimited) {
++      auto name = named(f.payload, 8);
++      require(!name.empty() && weights.emplace(name, f.payload).second, "poids dupliqué");
++    } else
++      require(f.number != 13, "value_info nouveau : transformation à revoir");
++  }
++  require(scan.ok() && nodes.size() == 785 && weights.size() == 120, "contrat IFNet différent");
++  for (const auto& n : nodes) {
++    if (n.op == "Conv" || n.op == "ConvTranspose") continue;
++    for (auto input : n.in)
++      if (weights.contains(input)) nonconv_weights.insert(input);
++  }
++  require(nonconv_weights.size() == 32, "poids résiduels inattendus");
++  std::vector<Message> rewritten, clones;
++  for (auto name : kInputs) {
++    const auto tag = wrap(name);
++    rewritten.push_back(cast(tag, name, tag, 1));
++  }
++  std::size_t conv = 0, constants = 0;
++  for (const auto& n : nodes) {
++    const bool is_conv = n.op == "Conv" || n.op == "ConvTranspose";
++    const std::string prefix = "__kirari_conv16_" + std::to_string(conv);
++    const std::string cast_in = prefix + "_in", cast_out = prefix + "_out";
++    if (is_conv) {
++      require(n.in.size() == 3 && n.out.size() == 1, "convolution inattendue");
++      rewritten.push_back(cast(cast_in, wrap(n.in[0]), cast_in, 10));
++    }
++    Message out;
++    Fields fields(n.raw);
++    std::size_t input = 0;
++    while (fields.next(f)) {
++      if (f.number == 1 && f.delimited) {
++        const auto name = as_text(f.payload);
++        if (is_conv) {
++          if (input == 0)
++            out.text(1, cast_in);
++          else {
++            const auto clone = prefix + "_weight" + std::to_string(input);
++            clones.push_back(rename_tensor(weights.at(name), clone));
++            out.text(1, clone);
++          }
++        } else
++          out.text(1, wrap(name));
++        ++input;
++      } else if (f.number == 2 && f.delimited)
++        out.text(2, is_conv ? cast_out : wrap(as_text(f.payload)));
++      else if (f.number == 5 && f.delimited)
++        out.message(5, promoted_attr(f.payload, n.op == "Cast", constants));
++      else
++        out.raw(f.raw);
++    }
++    require(fields.ok(), "nœud tronqué");
++    rewritten.push_back(std::move(out));
++    if (is_conv) {
++      rewritten.push_back(cast(cast_out, cast_out, wrap(n.out[0]), 1));
++      ++conv;
++    }
++  }
++  rewritten.push_back(cast(wrap(kMid), wrap(kMid), kMid, 10));
++  require(constants == 10 && conv == 44U && rewritten.size() == 877U && clones.size() == 2 * conv,
++          "nombre de transformations inattendu");
++  Message out;
++  Fields fields(raw);
++  bool emitted_nodes = false, emitted_weights = false;
++  std::size_t promoted = 0;
++  while (fields.next(f)) {
++    if (f.number == 1) {
++      if (!emitted_nodes)
++        for (const auto& n : rewritten) out.message(1, n);
++      emitted_nodes = true;
++    } else if (f.number == 5 && f.delimited) {
++      if (!emitted_weights) {
++        // Conserver l'ordre exact des initializers source, puis les clones convolution dans l'ordre des
++        // nœuds.
++        Fields ordered(raw);
++        RawField item;
++        while (ordered.next(item))
++          if (item.number == 5 && item.delimited) {
++            if (nonconv_weights.contains(named(item.payload, 8)))
++              out.message(5, promoted_tensor(item.payload, promoted));
++          }
++        require(ordered.ok(), "poids tronqués");
++        for (const auto& clone : clones) out.message(5, clone);
++        emitted_weights = true;
++      }
++    } else
++      out.raw(f.raw);
++  }
++  require(fields.ok() && emitted_nodes && emitted_weights && promoted == 32U, "graphe/poids tronqués");
++  return out;
++}
++}  // namespace
++
++std::expected<std::vector<std::byte>, Refusal> gmfss_nonconv_precision(std::span<const std::byte> bytes) {
++  try {
++    require(
++        bytes.size() == 10736271 &&
++            sha256_hex(as_text(bytes)) == "10889bcf408bb272864eb331d93702fe443b36020b192798be219d33f7c59d2a",
++        "source IFNet non authentifiée");
++    Message out;
++    Fields fields(bytes);
++    RawField f;
++    bool done = false;
++    while (fields.next(f)) {
++      if (f.number == 7 && f.delimited) {
++        require(!done, "deux graphes source");
++        out.message(7, precision_graph(f.payload));
++        done = true;
++      } else
++        out.raw(f.raw);
++    }
++    require(fields.ok() && done, "ModelProto invalide");
++    require(out.data().size() == 10749750 &&
++                sha256_hex(as_text(out.data())) ==
++                    "dbdaef15d3b1809d35bd0c153b929acdbb0dd2b7551d030406afdfda1e3c0fde",
++            "dérivation IFNet nonconv-f32 différente");
++    return out.data();
++  } catch (const std::exception& error) {
++    return refuse(RefusalCode::GraphInvalid, error.what());
++  }
++}
++}  // namespace kirari::prepare
+--- /dev/null
++++ b/src/prepare/gmfss_nonconv_precision.h
+@@ -0,0 +1,14 @@
++#pragma once
++
++#include <cstddef>
++#include <expected>
++#include <span>
++#include <vector>
++
++#include "core/types.h"
++
++namespace kirari::prepare {
++// Convolutions/poids FP16 d'origine, tout le reste du calcul FP32, I/O FP16.
++// Seule la dérivation exacte d'IFNet 1080p t2 est acceptée.
++std::expected<std::vector<std::byte>, Refusal> gmfss_nonconv_precision(std::span<const std::byte> source);
++}  // namespace kirari::prepare
+--- /dev/null
++++ b/src/prepare/gmfss_split115.h
+@@ -0,0 +1,39 @@
++#pragma once
++
++#include "prepare/gmfss_fusion_certified.h"
++
++namespace kirari::prepare {
++inline constexpr std::string_view kGmfssIfnet115Sha =
++    "dbdaef15d3b1809d35bd0c153b929acdbb0dd2b7551d030406afdfda1e3c0fde";
++inline constexpr std::uint64_t kGmfssIfnet115Bytes = 10749750;
++inline constexpr std::uint64_t kGmfssIfnet115PlanLimit = std::uint64_t{384} << 20U;
++inline constexpr std::string_view kGmfssIfnet115Output = "/ifnet/Add_16_output_0";
++inline constexpr std::string_view kGmfssSplit115Settings =
++    "--stronglyTyped --skipInference --builderOptimizationLevel=3 --tilingOptimizationLevel=0 "
++    "--noCompilationCache --noTF32 --inputIOFormats=chw,chw,chw --outputIOFormats=chw";
++
++inline bool gmfss_split115_model(const gpu::ModelSpec& model, const TrtexecConfig& config,
++                                 const gpu::ShapeSet& shapes) {
++  auto fusion = model;
++  if (model.sha256 != kGmfssIfnet115Sha) return false;
++  fusion.sha256 = kGmfssFusion1080T2Sha;
++  return certified_115_raw_identity(config) && gmfss_fusion_requires_certified(fusion, config, shapes);
++}
++
++inline TrtexecConfig gmfss_split115_config(TrtexecConfig config) {
++  // Première ouverture autonome, sans plan externe et sans historique de tactiques.
++  config.prewarm_cache = config.classic_prewarm = false;
++  config.prebuilt_plans.reset();
++  config.certified_recipe = CertifiedRecipe::GmfssSplit115;
++  config.timeout = std::chrono::minutes(4);
++  return config;
++}
++
++inline std::expected<void, Refusal> gmfss_split115_plan_size(const std::filesystem::path& path) {
++  std::error_code error;
++  const auto size = std::filesystem::file_size(path, error);
++  if (error || size == 0 || size > kGmfssIfnet115PlanLimit)
++    return refuse(RefusalCode::ModelMismatch, "GMFSS séparé 11.5 : taille du plan hors budget");
++  return {};
++}
++}  // namespace kirari::prepare
+--- a/src/prepare/trtexec_command.cpp
++++ b/src/prepare/trtexec_command.cpp
+@@ -165,7 +165,7 @@
+   // la plus rapide qu'il mesure : sans gain, le moteur reste celui d'avant, la construction seule est plus
+   // longue.
+   if (!command_settings.contains("--tilingOptimizationLevel=")) args.emplace_back(kTilingOption);
+-  args.push_back("--timingCacheFile=" + ansi_safe_path(paths.timing_cache));
++  if (!paths.timing_cache.empty()) args.push_back("--timingCacheFile=" + ansi_safe_path(paths.timing_cache));
+   return args;
+ }
+ 
+--- a/tests/unit/prepare/builder_certified_test.cpp
++++ b/tests/unit/prepare/builder_certified_test.cpp
+@@ -1,3 +1,4 @@
++#include <algorithm>
+ #include <memory>
+ #include <string>
+ #include <vector>
+@@ -7,6 +8,7 @@
+ #include "bench.h"
+ #include "prepare/cache.h"
+ #include "prepare/gmfss_fusion_certified.h"
++#include "prepare/gmfss_split115.h"
+ 
+ using namespace kirari::prepare;
+ using kirari::RefusalCode;
+@@ -82,6 +84,35 @@
+   CHECK(certified.certified_recipe == CertifiedRecipe::GmfssFusion115);
+ }
+ 
++TEST_CASE("GMFSS séparé : route froide distincte et cache seul conservé",
++          "[prepare][builder][certified115]") {
++  TrtexecConfig config;
++  config.raw_vendor = true;
++  config.runtime = {.major = 11, .minor = 5, .headers_build = 63, .cuda_runtime = 13050};
++  config.prebuilt_runtime_build = 63;
++  config.prebuilt_builder_sha256 = "af9ed937b357eef04f7ce050f2a89cb8689ff407dc820ccb8653c5192b8ebb85";
++  config.device.name = "NVIDIA GeForce RTX 4070 Ti";
++  config.device.sm_major = 8;
++  config.device.sm_minor = 9;
++  config.cache_only = true;
++  config.prewarm_cache = true;
++  const auto cold = gmfss_split115_config(config);
++  CHECK(cold.cache_only);
++  CHECK_FALSE(cold.prewarm_cache);
++  CHECK_FALSE(cold.prebuilt_plans);
++  CHECK(cold.maximum_build_attempts() == 1);
++  CHECK(cold.certified_recipe == CertifiedRecipe::GmfssSplit115);
++  CHECK(recipe_timing_cache(cold) != recipe_timing_cache(config));
++  const auto args = trtexec_arguments(
++      {.onnx = "source.onnx", .engine = "out.engine", .timing_cache = {}, .layer_info = "layers.json"},
++      kGmfssSplit115Settings, 0);
++  CHECK(std::ranges::find(args, "--builderOptimizationLevel=3") != args.end());
++  CHECK(std::ranges::find(args, "--tilingOptimizationLevel=0") != args.end());
++  CHECK(std::ranges::find(args, "--noCompilationCache") != args.end());
++  CHECK(std::ranges::find(args, "--noTF32") != args.end());
++  CHECK(std::ranges::none_of(args, [](const auto& a) { return a.starts_with("--timingCacheFile="); }));
++}
++
+ TEST_CASE("Certificat : identité distincte et pas de reprise d'un plan froid homonyme",
+           "[prepare][builder][certified115]") {
+   Bench bench("ok");

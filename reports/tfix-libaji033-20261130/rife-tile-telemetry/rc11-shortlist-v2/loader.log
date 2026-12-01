@@ -1,0 +1,13 @@
+ldd -r /home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/tfix-libaji033-20261130/rife-tile-telemetry/rc11-shortlist-v2/stage/kirari_backend_tensorrt.so
+	linux-vdso.so.1 (0x00007fcc58e92000)
+	libcuda.so.1 => /usr/lib/libcuda.so.1 (0x00007fcc4f000000)
+	libz.so.1 => /usr/lib/libz.so.1 (0x00007fcc551c8000)
+	libnvinfer.so.11 => /home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/tfix-libaji033-20261130/rife-tile-telemetry/rc11-shortlist-v2/stage/libnvinfer.so.11 (0x00007fcc1ca00000)
+	libstdc++.so.6 => /usr/lib/libstdc++.so.6 (0x00007fcc1c600000)
+	libm.so.6 => /usr/lib/libm.so.6 (0x00007fcc4eef8000)
+	libgcc_s.so.1 => /usr/lib/libgcc_s.so.1 (0x00007fcc55192000)
+	libc.so.6 => /usr/lib/libc.so.6 (0x00007fcc1c200000)
+	/usr/lib64/ld-linux-x86-64.so.2 (0x00007fcc58e94000)
+	libpthread.so.0 => /usr/lib/libpthread.so.0 (0x00007fcc58e4f000)
+	libdl.so.2 => /usr/lib/libdl.so.2 (0x00007fcc58e4a000)
+	librt.so.1 => /usr/lib/librt.so.1 (0x00007fcc58e45000)

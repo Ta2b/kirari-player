@@ -1,0 +1,22 @@
+[
+  "/tmp/kirari-drba-contract-20261129/producer-bin/kirari",
+  "play",
+  "/home/ta2b/Downloads/[MTBB] Shingeki no Kyojin S1 (BD 1080p)/[MTBB] Shingeki no Kyojin - 01v2 (BD 1080p) [0FE64CCD].mkv",
+  "--debug",
+  "--mute",
+  "--no-resume",
+  "--present=wayland",
+  "--window=1280x720",
+  "--seconds=3",
+  "--start=222",
+  "--work-height=1080",
+  "--model=/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/lecteur-zml/src/app/models/onnx/2x_AnimeJaNai_HD_V3.1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx",
+  "--rife=7",
+  "--motion=drba",
+  "--rife-model=/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/lecteur-zml/src/app/models/rife/rife_v4.22_lite.onnx",
+  "--data-dir=/tmp/kirari-drba-contract-20261129/runs/drba-fixture-producer/reglages",
+  "--stats=/tmp/kirari-drba-contract-20261129/runs/drba-fixture-producer/lecture.tsv",
+  "--bench-out=/tmp/kirari-drba-contract-20261129/runs/drba-fixture-producer/lecture.toml",
+  "--sdr",
+  "--span-native"
+]

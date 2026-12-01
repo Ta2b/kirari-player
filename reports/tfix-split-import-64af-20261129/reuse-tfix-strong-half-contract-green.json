@@ -1,0 +1,154 @@
+{
+  "recipe": "tfix-strong-half",
+  "bundle": "/tmp/kirari-tfix-contract-20261129/prebuilt-tfix",
+  "class": [
+    "NVIDIA GeForce RTX 4070 Ti",
+    "8.9",
+    "110300",
+    "99",
+    "GPU-734b8f77-0247-bd1e-82eb-5a94bb031e31"
+  ],
+  "source_graph_sha256": {
+    "temporalfix/temporalfix_s3_v1_op18_fp16.onnx": "671aa090c89fa048dd3051551fe34f081291a902713831afedafa17fb7dda333"
+  },
+  "support_span": null,
+  "video_sha256": "00fc7e6ebbc4c45394b5d57b6937295fa51e68b44b087a75aae2e0be71bd050a",
+  "cases": [
+    {
+      "fresh": 23,
+      "first_submission_ms": 1130.732,
+      "first_visible_ms": 1146.805,
+      "confirmed_fresh_ids": 21,
+      "process_ms": 2614.745,
+      "tag": "signed",
+      "height": 1080,
+      "cache": "/tmp/kirari-tfix-contract-20261129/runs/reuse-tfix-strong-half-contract-green-signed/profil/.cache/kirari/engines",
+      "plans": {
+        "aji-v3-77d83f7995c41b1bd93503051c35d6f53b50dbc511f5af3d8df6f05f2dc0e3d2.engine": [
+          233044,
+          "882ebcf343a2b3210477f055371fa120caab2af99b7339a0eacc7d01c0c74c13"
+        ],
+        "aji-v3-cc586c226d02ab521819a01cf7a366e03294f561e8f03a74b1c1d3c8e89c3e33.engine": [
+          262468,
+          "4698f6da56a001b640634fca9a332509d77c36283df256d284a72826e643dee3"
+        ],
+        "aji-v3-a8582573a1ca2ff4f5ef0a926c972847fc26c50a6d1ebd2055ab8c1377435bd1.engine": [
+          446820,
+          "a729d67f02561a0cfb59ad443e65f5473267ba9cc3ff22353453939ae41d13ed"
+        ],
+        "aji-v3-d25c9f226c284a556c648ba84ffc161a764b9acc749efde724564953091e9f78.engine": [
+          954404,
+          "14191a0fcf60662693a7f32b40e5b6981770ce58e48f4bd99139318142380865"
+        ],
+        "aji-v3-b6412e1873321929eb66c25e6e8193b85b9f06e28ccc58a2ed127d6a7f7e11ff.engine": [
+          114364,
+          "980a443dc6801a9c8c8ebc4640f948fbb34ac43cf415fc01bfe367e5a65f989a"
+        ]
+      }
+    },
+    {
+      "fresh": 24,
+      "first_submission_ms": 903.543,
+      "first_visible_ms": 914.902,
+      "confirmed_fresh_ids": 23,
+      "process_ms": 2414.438,
+      "tag": "warm",
+      "height": 1080,
+      "cache": "/tmp/kirari-tfix-contract-20261129/runs/reuse-tfix-strong-half-contract-green-signed/profil/.cache/kirari/engines",
+      "plans": {
+        "aji-v3-77d83f7995c41b1bd93503051c35d6f53b50dbc511f5af3d8df6f05f2dc0e3d2.engine": [
+          233044,
+          "882ebcf343a2b3210477f055371fa120caab2af99b7339a0eacc7d01c0c74c13"
+        ],
+        "aji-v3-cc586c226d02ab521819a01cf7a366e03294f561e8f03a74b1c1d3c8e89c3e33.engine": [
+          262468,
+          "4698f6da56a001b640634fca9a332509d77c36283df256d284a72826e643dee3"
+        ],
+        "aji-v3-a8582573a1ca2ff4f5ef0a926c972847fc26c50a6d1ebd2055ab8c1377435bd1.engine": [
+          446820,
+          "a729d67f02561a0cfb59ad443e65f5473267ba9cc3ff22353453939ae41d13ed"
+        ],
+        "aji-v3-d25c9f226c284a556c648ba84ffc161a764b9acc749efde724564953091e9f78.engine": [
+          954404,
+          "14191a0fcf60662693a7f32b40e5b6981770ce58e48f4bd99139318142380865"
+        ],
+        "aji-v3-b6412e1873321929eb66c25e6e8193b85b9f06e28ccc58a2ed127d6a7f7e11ff.engine": [
+          114364,
+          "980a443dc6801a9c8c8ebc4640f948fbb34ac43cf415fc01bfe367e5a65f989a"
+        ]
+      }
+    },
+    {
+      "fresh": 24,
+      "first_submission_ms": 1081.551,
+      "first_visible_ms": 1098.099,
+      "confirmed_fresh_ids": 22,
+      "process_ms": 2564.589,
+      "tag": "altered-plan",
+      "height": 1080,
+      "cache": "/tmp/kirari-tfix-contract-20261129/runs/reuse-tfix-strong-half-contract-green-altered-plan/profil/.cache/kirari/engines",
+      "plans": {
+        "aji-v3-cc586c226d02ab521819a01cf7a366e03294f561e8f03a74b1c1d3c8e89c3e33.engine": [
+          262468,
+          "4698f6da56a001b640634fca9a332509d77c36283df256d284a72826e643dee3"
+        ],
+        "aji-v3-a8582573a1ca2ff4f5ef0a926c972847fc26c50a6d1ebd2055ab8c1377435bd1.engine": [
+          446820,
+          "a729d67f02561a0cfb59ad443e65f5473267ba9cc3ff22353453939ae41d13ed"
+        ],
+        "aji-v3-d25c9f226c284a556c648ba84ffc161a764b9acc749efde724564953091e9f78.engine": [
+          954404,
+          "14191a0fcf60662693a7f32b40e5b6981770ce58e48f4bd99139318142380865"
+        ],
+        "aji-v3-b6412e1873321929eb66c25e6e8193b85b9f06e28ccc58a2ed127d6a7f7e11ff.engine": [
+          114364,
+          "980a443dc6801a9c8c8ebc4640f948fbb34ac43cf415fc01bfe367e5a65f989a"
+        ]
+      }
+    },
+    {
+      "fresh": 24,
+      "first_submission_ms": 1000.601,
+      "first_visible_ms": 1018.695,
+      "confirmed_fresh_ids": 22,
+      "process_ms": 2514.641,
+      "tag": "bad-signature",
+      "height": 1080,
+      "cache": "/tmp/kirari-tfix-contract-20261129/runs/reuse-tfix-strong-half-contract-green-bad-signature/profil/.cache/kirari/engines",
+      "plans": {}
+    },
+    {
+      "fresh": 24,
+      "first_submission_ms": 1012.159,
+      "first_visible_ms": 1025.874,
+      "confirmed_fresh_ids": 22,
+      "process_ms": 2464.48,
+      "tag": "revoked",
+      "height": 1080,
+      "cache": "/tmp/kirari-tfix-contract-20261129/runs/reuse-tfix-strong-half-contract-green-revoked/profil/.cache/kirari/engines",
+      "plans": {}
+    },
+    {
+      "fresh": 23,
+      "first_submission_ms": 1005.92,
+      "first_visible_ms": 1021.18,
+      "confirmed_fresh_ids": 21,
+      "process_ms": 2464.527,
+      "tag": "absent",
+      "height": 1080,
+      "cache": "/tmp/kirari-tfix-contract-20261129/runs/reuse-tfix-strong-half-contract-green-absent/profil/.cache/kirari/engines",
+      "plans": {}
+    },
+    {
+      "fresh": 24,
+      "first_submission_ms": 988.724,
+      "first_visible_ms": 1002.628,
+      "confirmed_fresh_ids": 22,
+      "process_ms": 2464.6,
+      "tag": "wrong-shape",
+      "height": 720,
+      "cache": "/tmp/kirari-tfix-contract-20261129/runs/reuse-tfix-strong-half-contract-green-wrong-shape/profil/.cache/kirari/engines",
+      "plans": {}
+    }
+  ]
+}

@@ -1,0 +1,14 @@
+Modèle /home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/nvof-nia7-1265-20261128/profil/.cache/kirari/modeles/temporalfix_s3_v1_op18_fp16-fusion1-encoder-half-540x960-671aa090c89fa048-encode.onnx — opset 18, 35 tenseurs
+  entrée  /Reshape_1_output_0 F16 [1,3,540,960]
+  sortie  /encode/Resize_output_0 (à inférer)
+Avant les passes : 19 nœuds
+  Conv 4, LeakyRelu 3, Shape 3, Concat 2, Gather 2, Unsqueeze 2, Cast 1, Resize 1, Slice 1
+Après l'inférence des formes
+  entrée  /Reshape_1_output_0 F16 [1,3,540,960]
+  sortie  /encode/Resize_output_0 F16 [1,4,540,960]
+Après la préparation Vulkan (matrices coopératives, float16 du modèle) : 5 nœuds
+  Conv 4, Resize 1
+Mémoire
+  arène 7.9 Mio pour 4 tampons (sans réutilisation : 12.9 Mio)
+  constantes 11.1 Kio
+  entrées et sorties 6.9 Mio

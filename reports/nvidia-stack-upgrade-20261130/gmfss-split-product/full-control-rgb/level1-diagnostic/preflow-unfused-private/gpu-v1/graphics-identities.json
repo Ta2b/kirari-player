@@ -1,0 +1,8 @@
+[
+  {
+    "pid": "8764",
+    "pmon_type": "C+G",
+    "exe": "/opt/vesktop/vesktop",
+    "gpu_type_exact": true
+  }
+]

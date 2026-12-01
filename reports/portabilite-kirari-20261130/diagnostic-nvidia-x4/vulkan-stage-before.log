@@ -1,0 +1,11 @@
+Filters: "*chrono du ring*"
+RNG seed: 351369843
+tests sans la couche de validation Vulkan (couche VK_LAYER_KHRONOS_validation absente) ; KIRARI_TEST_VULKAN_VALIDATION=require pour l'exiger
+[2026-12-01 03:22:30.309] [vk_compute] [info] appareil créé : llvmpipe (LLVM 23.1.1, 256 bits) (llvmpipe Mesa 26.2.4-arch3.1 (LLVM 23.1.1)), Vulkan 1.3, UUID 6d65736132362e322e342d6172636800, timeline, stockage 16 bits, fp16, int16, int8, contrôle des sous-groupes, sous-groupes pleins, atomiques float, sous-groupes de 8, push 256 o, groupe 1024 invocations, partagée 32768 o, tampon 134217728 o, matrices coopératives activées, modèle mémoire Vulkan
+/tmp/kirari-vk-stage.J8kz7R/tests/unit/vk_backend/stage_clock_test.cpp:164: failed: context.submit_infos() == infos + 1 for: 6 == 5
+[2026-12-01 03:22:30.419] [vk_compute] [error] soumission refusée : 3 enregistrements perdus, leurs signaux envoyés sans eux
+/tmp/kirari-vk-stage.J8kz7R/tests/unit/vk_backend/stage_clock_test.cpp:50: failed: s.count == count for: 2 == 1 with 1 message: 'relecture du ring'
+test cases:  1 |  0 passed | 1 failed
+assertions: 17 | 15 passed | 2 failed
+
+

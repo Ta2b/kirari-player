@@ -1,0 +1,46 @@
+{
+  "schema": "kirari-gmfss-source-evidence/v1",
+  "scope": {
+    "device": {
+      "platform": "linux",
+      "name": "NVIDIA GeForce RTX 4070 Ti",
+      "sm": [8, 9],
+      "sms": null,
+      "uuid": null
+    },
+    "runtime": {
+      "driver": "620.70.06",
+      "cuda": "13.5.37",
+      "trt": "11.3.0.99",
+      "trt_integer": 110300,
+      "compiler": null
+    },
+    "abi": {
+      "layout_schema": "kirari-gmfss-conv 1",
+      "historical_cache_id": "gmfss-mix-8d55bdfc975131778e8c11af856277d40a6fb586b7f065667a22248b819dc742.formes",
+      "reported_integration_commit": "f39ab921c0a3b6a3b9b17de98ca3445b1b49b35d",
+      "audit_target_commit": "6a7fe551b8b9d149272efc0d48335818050f08fb",
+      "source_build_sha256": null,
+      "archived_sass_sha256": {
+        "gmfss_conv_plan": "3cde7fcd7420d36a79f5ad5e93b9266e31b16c94bdff80938ddce2b96f17ef5f",
+        "gmfss_conv_tune": "3c268641d9ef731320f06d1f1e06c2009ce29a3140e85e37fe2180eedd9d06d9"
+      }
+    },
+    "artifact": "gmfss_fortuna_union_fusion-1920x1152-t2-8b50ad681f7c32ec-natif1-576x960-76b14e6b8fc49cc1.gmfssfused",
+    "model_sha256": "76b14e6b8fc49cc12b914f82bc8accfbc5ff0abc684b902ec056e762c1320f9e"
+  },
+  "files": {
+    "report": {"path": "../../gmfss-conv-cache-20261129.md", "sha256": "6885c7faa213249c9c7f55c3c0604f3a6dd897e9ceeacd39fa63a556af5229f4"},
+    "cold": {"path": "../../gmfss-conv-cache-20261129/final-cold/lecture.log", "sha256": "1c782dfd6b90bedb1e6a7baddf63b49e7bc805c90a363730dc039ef3f4ff8e3a"},
+    "warm": {"path": "../../gmfss-conv-cache-20261129/final-warm/lecture.log", "sha256": "72a3864fdd43da3ebd1ac2565fd2ccc589ce8d67676eeffc630f89751cfeaeb6"},
+    "cold_result": {"path": "../../gmfss-conv-cache-20261129/final-cold/result.json", "sha256": "6c4cb82221b5d6a543f8134214479497d959ad9a496b2b7e1c9e9240cbf863eb"},
+    "warm_result": {"path": "../../gmfss-conv-cache-20261129/final-warm/result.json", "sha256": "f0a6dd75276d5dc03f85291fd383c6f9df62ed4da99fcbe3718ced0e67d12cd1"},
+    "forms": {"path": "../../gmfss-conv-cache-20261129/formes-finales/gmfss-mix-8d55bdfc975131778e8c11af856277d40a6fb586b7f065667a22248b819dc742.formes", "sha256": "7c233a186da346a950c0d656a8b0aa9518d4d2db4a7bda0fef5db79aea6353d5"},
+    "model": {"path": "/tmp/kirari-gmfss-conv-cache-final-20261129/profil/.cache/kirari/modeles/gmfss_fortuna_union_fusion-1920x1152-t2-8b50ad681f7c32ec.onnx", "sha256": "76b14e6b8fc49cc12b914f82bc8accfbc5ff0abc684b902ec056e762c1320f9e"},
+    "manifest": {"path": "/tmp/kirari-gmfss-conv-cache-final-20261129/profil/.cache/kirari/modeles/gmfss_fortuna_union_fusion-1920x1152-t2-8b50ad681f7c32ec-natif1-576x960-76b14e6b8fc49cc1.gmfssfused", "sha256": "62c12090d59d5dc96b49b6935eea3b97d98e183ace779bb470880dfe7b1d33f1"},
+    "sass_plan": {"path": "../../gmfss-conv-cache-20261129/gmfss-conv-cache-after-gmfss_conv_plan-sass-20261129.sha256", "sha256": "c38979243c95d36e2b8fd4eab18eb4340201eadc1d287ffed619bdcbcd963dc9"},
+    "sass_tune": {"path": "../../gmfss-conv-cache-20261129/gmfss-conv-cache-after-gmfss_conv_tune-sass-20261129.sha256", "sha256": "2ce90761170aa992c048832adae1fcc70fda3616b5817022b29aeeedcacba8d3"},
+    "rife_lite": {"path": "../../../build/chantier-nvidia/rife-verdict-v3-seed-20261129/rife-natif-098e5cd8c955b09d.verdict", "sha256": "9d1aedb33d5745e36d2f2afbf26e1d87030c005c969c1afd24b53bcc77c1217a"},
+    "rife_425": {"path": "../../../build/chantier-nvidia/rife-verdict-v3-rife425-seed-20261129/rife-natif-fec3db99764d5065.verdict", "sha256": "c3b5459333baa3641db7a59042f56819082fae64b9b120877bf807b4bd3d8114"}
+  }
+}

@@ -1,0 +1,23 @@
+{
+  "case": "422lite-1080",
+  "variant": "stock",
+  "phase": "a2",
+  "completed": true,
+  "cache_unchanged": true,
+  "source_pairs": 140,
+  "interpolated": 127,
+  "cuts": 2,
+  "held": 11,
+  "fresh": 310,
+  "confirmed_fresh": 291,
+  "confirmed_fresh_hz": 36.486326497515215,
+  "visible_p50_ms": 12.122,
+  "visible_p95_ms": 54.561550000000004,
+  "visible_p99_ms": 60.61222,
+  "dropped": 9,
+  "missing": 60,
+  "motor_gpu_samples": 127,
+  "motor_gpu_p50_ms": 57.58,
+  "motor_gpu_p95_ms": 60.58,
+  "eof_last_pts_us": 7966000
+}

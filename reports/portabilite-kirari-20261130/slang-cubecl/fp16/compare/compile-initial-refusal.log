@@ -1,0 +1,6 @@
+In file included from reports/portabilite-kirari-20261130/slang-cubecl/fp16/compare/../../../../../src/gpu/slang/network.h:2,
+                 from reports/portabilite-kirari-20261130/slang-cubecl/fp16/compare/compare.cpp:2:
+reports/portabilite-kirari-20261130/slang-cubecl/fp16/compare/../../../../../src/gpu/slang/plan.h:4:10: fatal error: vulkan/vulkan.h: No such file or directory
+    4 | #include <vulkan/vulkan.h>
+      |          ^~~~~~~~~~~~~~~~~
+compilation terminated.

@@ -1,0 +1,80 @@
+{
+  "identity": {
+    "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/trt-11.5-candidat/oss-build/trtexec": "c5549924c975b1e99d345684a2cbc4c0d0461d99a293c374e469e9fc441effe5",
+    "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/lot2-drba-reprise-20261128/profil/.cache/kirari/modeles/temporalfix_s1_v1.1_op18_fp16-fusion1-window-half-540x960-90deed0d4b672c91-conf.onnx": "192380f2f94c515aa94b4f2e1c4b9e52ae464a3eb3cf7e39196a5c175bc70fc8",
+    "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/tfix-conf-layout-20261129/hwc8-115/model.plan": "d1e175a622a6f4483dfe43b7922216f519c9efa72cff15d63bf2012b900d85c2",
+    "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/tfix-conf-layout-20261129/hwc8-115/build.layers.json": "f7b79cb1f2accb9f9800e70df40d8a2b02b52bec636d73034eca3fed66d400f2",
+    "/tmp/kirari-tfix-s1-b2-conf-first2-20261129/conf-first002.input.f16": "7dab6c42e969f34ef188464e24626ede5589886833eb88113a635f101a9828d9",
+    "/tmp/kirari-tfix-s1-conf-first13-20261129/conf-first013.input.f16": "8b9062ac49db220f7c823adb850ee44c73ca1d94c16f3e2f97f77770394c3d5c",
+    "/tmp/kirari-tfix-head-preflight.VCG3b3/trt115.so": "0aaa2f71432255e2ab04a5277c5e8e5582df4076e10b5194c8cc486025708aa6",
+    "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/tfix-conf-layout-20261129/qualification.json": "190b57a06104baa69e7ca1a4c6f540eb9392be62574c788851f81cb4c3813e4b"
+  },
+  "ort_previous": "1.31.0",
+  "cases": {
+    "mire-uniforme-20261128": {
+      "logical_sha": "474263526a03559a35d7c5eb4b12b37156e324a8522dc53d05864017848f2fdd",
+      "physical_sha": "a8dbc3adf1da7d204c9a647c91c786bfa189deed07d63a510431e4ead9c8a2f6",
+      "oracle_sha": "6686710089c90ee9668c7fcf09b5fc71fcdd9789e6a7e236f152e625dab32e8f",
+      "old_logical_result_sha": "4f3b038177ee6a348ca13575e8245afbb92083e692f461ebd51cc56c6df3e649"
+    },
+    "/tmp/kirari-tfix-s1-b2-conf-first2-20261129/conf-first002.input.f16": {
+      "logical_sha": "7dab6c42e969f34ef188464e24626ede5589886833eb88113a635f101a9828d9",
+      "physical_sha": "efb391f926b8111b884f14dd93d897e02576786af30eb433544b242b942baedc",
+      "oracle_sha": "922e921481e672afb1fedd8bcaf573b7dee742f8ffac7813f621263786e65e8b",
+      "old_logical_result_sha": "3d6c7534a4521ca2366b2637907797935f91a7b70e49064f272229fd256b506a"
+    },
+    "/tmp/kirari-tfix-s1-conf-first13-20261129/conf-first013.input.f16": {
+      "logical_sha": "8b9062ac49db220f7c823adb850ee44c73ca1d94c16f3e2f97f77770394c3d5c",
+      "physical_sha": "45ceab2221b575d80b97123e7f03d229515d7d5ee392edb93f8d839f04ccfd65",
+      "oracle_sha": "2eb777e25347555dd4e9e773ddbd6e0c8bd9731366ba076b45c1e5cedc01f136",
+      "old_logical_result_sha": "ebc8f6bcd19222e2f5de12cd991248ac89eb8723ec4d797aba93ebce9ff4c2d7"
+    }
+  },
+  "layers": [
+    [
+      "/conf_head/net/net.0/net.0.0/Conv + PWN(/conf_head/net/net.0/net.0.1/LeakyRelu)",
+      "sm80_xmma_fprop_implicit_gemm_f16f16_f16f16_f16_nhwckrsc_nhwc_tilesize128x32x32_stage4_warpsize4x1x1_g1_tensor16x8x16_linkable"
+    ],
+    [
+      "/conf_head/net/net.1/net.1.0/Conv + PWN(/conf_head/net/net.1/net.1.1/LeakyRelu)",
+      "sm80_xmma_fprop_implicit_gemm_f16f16_f16f16_f16_nhwckrsc_nhwc_tilesize128x32x32_stage4_warpsize4x1x1_g1_tensor16x8x16_linkable"
+    ],
+    [
+      "/conf_head/net/net.2/Conv",
+      "sm80_xmma_fprop_implicit_gemm_indexed_wo_smem_f16f16_f16f16_f16_nhwckrsc_nhwc_tilesize128x16x32_stage1_warpsize4x1x1_g1_tensor16x8x16_alignc4"
+    ]
+  ],
+  "campaigns": [
+    {
+      "label": "fast5",
+      "route": "-tactic:global_tactics=[on|off] -cask:allow_tactic_updates=[off|on] -tactic:tiled_layout=[on|off] -cask_fusion:cost=[on|off]",
+      "expected_count": 5,
+      "tuning_timeout_s": 300
+    },
+    {
+      "label": "tactics40",
+      "route": "-cask_fusion:num_tactics=40",
+      "expected_count": 1,
+      "tuning_timeout_s": 90
+    }
+  ],
+  "build_flags": [
+    "--onnx=/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/lot2-drba-reprise-20261128/profil/.cache/kirari/modeles/temporalfix_s1_v1.1_op18_fp16-fusion1-window-half-540x960-90deed0d4b672c91-conf.onnx",
+    "--device=0",
+    "--builderOptimizationLevel=5",
+    "--tilingOptimizationLevel=3",
+    "--inputIOFormats=hwc8",
+    "--outputIOFormats=hwc8",
+    "--noTF32",
+    "--profilingVerbosity=detailed"
+  ],
+  "physical_input_bytes": 49766400,
+  "physical_output_bytes": 12441600,
+  "retained_limit_bytes": 104857600,
+  "selection": "p50 et p95 \u22655% dans deux ABBA ; p99 non d\u00e9grad\u00e9",
+  "gpu_lock_order": [
+    "essai_exclusif",
+    "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/rtx.lock"
+  ],
+  "playing_guard": "pgrep -x kirari doit retourner 1"
+}

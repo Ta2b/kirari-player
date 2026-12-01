@@ -1,0 +1,15 @@
+[
+  "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/runtime-exact/trtexec",
+  "--onnx=/dev/shm/kirari-gmfss-localize-sparse-v1/ifnet.onnx",
+  "--device=0",
+  "--stronglyTyped",
+  "--skipInference",
+  "--builderOptimizationLevel=3",
+  "--tilingOptimizationLevel=0",
+  "--noCompilationCache",
+  "--profilingVerbosity=detailed",
+  "--inputIOFormats=chw,chw,chw",
+  "--outputIOFormats=chw",
+  "--saveEngine=/dev/shm/kirari-gmfss-localize-sparse-v1/ifnet.engine",
+  "--exportLayerInfo=/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/nvidia-stack-upgrade-20261130/gmfss-split-product/localize-gpu-sparse-v1/ifnet-builder.layers.json"
+]

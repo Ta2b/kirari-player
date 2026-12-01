@@ -1,0 +1,12 @@
+{
+  "prior_prepare": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/rife-fused-diagnostic/span_full_tile_retune_prepare.py",
+  "prior_prepare_sha256": "0f99c85e4b9056e99cfc06d0d79e3fe7d43b9694c2035220bd09f66b283ef9f7",
+  "derived_prepare_sha256": "3e85b4bec5197afb9d1ffd40ab0bde08e961fa8ab8effb9fe5f909153234b33b",
+  "prior_run": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/rife-fused-diagnostic/span_full_tile_retune_run.py",
+  "prior_run_sha256": "ccf66b53a9ae0457b888f72fecb296f43848431c33e0e3e979319b110b2d03d7",
+  "derived_run_sha256": "e94d91fe21a34678991909dd0259961fded4fa24199b207aaef2e831d3fc76ee",
+  "wrapper_sha256": "4602ea5fba68d00499ce03e54d4cee10fe0ec2a656196a220c92e7366b4f4f9c",
+  "profiles_reflink": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/span-full-precision-qualify-v4",
+  "scratch_volatile": "/tmp/kirari-span-full-precision-captures-v4",
+  "quality_gate": "production strict kGateLossDb=0.5; unchanged independent prior guards"
+}

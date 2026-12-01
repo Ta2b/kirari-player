@@ -1,0 +1,21 @@
+{
+  "layers": 171,
+  "verdict": {
+    "engines/rife-natif-f8912005dae748de.verdict": "f28f00a532cd42e4973e2ac196e93779c3ba3b6f90e4f5ef63e3bfa716c082d4"
+  },
+  "desktop_diagnostic": true,
+  "shortlist_requested": true,
+  "trial_seconds": [
+    {
+      "mode": "short",
+      "seconds": 4.438912624
+    }
+  ],
+  "shortlist_coverage": [
+    "171\t171\t171\t0\t610"
+  ],
+  "fallbacks": [],
+  "process_wall_seconds": 9.547080516989809,
+  "native_retained": true,
+  "log_sha256": "8fb8c7205c1d2dc59ed432e196c78cff4e98a736d6304feabcf4e563600b8e9c"
+}

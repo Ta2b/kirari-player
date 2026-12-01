@@ -147,13 +147,49 @@ std::filesystem::path layer_info_for(const std::filesystem::path& engine) {
   return info;
 }
 
+std::expected<std::vector<std::string>, Refusal> tuning_arguments(const TrtexecTuning& tuning) {
+  const auto outside = [](auto value, auto min, auto max) { return value && (*value < min || *value > max); };
+  if (outside(tuning.builder_level, 0, 5) || outside(tuning.tiling_level, 0, 3) ||
+      (tuning.l2_limit_bytes && *tuning.l2_limit_bytes < 0) ||
+      (tuning.workspace_mib && *tuning.workspace_mib <= 0) ||
+      (tuning.max_aux_streams && *tuning.max_aux_streams < 0) ||
+      (tuning.max_tactics && *tuning.max_tactics <= 0) ||
+      tuning.route.find_first_of(std::string_view("\r\n\0", 3)) != std::string::npos) {
+    return std::unexpected(Refusal{RefusalCode::FieldOutOfRange, "profil de recherche TensorRT invalide"});
+  }
+  std::vector<std::string> args;
+  if (tuning.builder_level)
+    args.push_back(std::format("--builderOptimizationLevel={}", *tuning.builder_level));
+  if (tuning.tiling_level) args.push_back(std::format("--tilingOptimizationLevel={}", *tuning.tiling_level));
+  if (tuning.l2_limit_bytes) args.push_back(std::format("--l2LimitForTiling={}", *tuning.l2_limit_bytes));
+  if (tuning.workspace_mib) args.push_back(std::format("--memPoolSize=workspace:{}M", *tuning.workspace_mib));
+  if (tuning.max_aux_streams) args.push_back(std::format("--maxAuxStreams={}", *tuning.max_aux_streams));
+  if (tuning.max_tactics) args.push_back(std::format("--maxTactics={}", *tuning.max_tactics));
+  if (!tuning.route.empty()) args.push_back("--setBuildRoute=" + tuning.route);
+  return args;
+}
+
+std::string tuning_identity(std::span<const std::string> arguments) {
+  if (arguments.empty()) return {};
+  std::string identity = "\ntrtexec-research-v1\n";
+  for (const std::string& arg : arguments) identity += std::format("{}:{}\n", arg.size(), arg);
+  return identity;
+}
+
 std::vector<std::string> trtexec_arguments(const TrtexecPaths& paths, std::string_view command_settings,
-                                           int cuda_device) {
+                                           int cuda_device, std::span<const std::string> tuning) {
   std::vector<std::string> args{"--onnx=" + ansi_safe_path(paths.onnx),
                                 "--saveEngine=" + ansi_safe_path(paths.engine)};
   if (cuda_device >= 0) args.push_back(std::format("--device={}", cuda_device));
   for (auto&& word : std::views::split(command_settings, ' ')) {
     if (!word.empty()) args.emplace_back(word.begin(), word.end());
+  }
+  for (const std::string& arg : tuning) {
+    if (const auto equals = arg.find('='); equals != std::string::npos) {
+      const auto flag = std::string_view(arg).substr(0, equals + 1);
+      std::erase_if(args, [flag](const std::string& old) { return old.starts_with(flag); });
+    }
+    args.push_back(arg);
   }
   if (!paths.layer_info.empty()) {
     args.emplace_back("--profilingVerbosity=detailed");
@@ -164,7 +200,9 @@ std::vector<std::string> trtexec_arguments(const TrtexecPaths& paths, std::strin
   // fait passer 66 Mo par activation pour 48 Mo de L2 sur une RTX 4070 Ti. Le constructeur garde la tactique
   // la plus rapide qu'il mesure : sans gain, le moteur reste celui d'avant, la construction seule est plus
   // longue.
-  if (!command_settings.contains("--tilingOptimizationLevel=")) args.emplace_back(kTilingOption);
+  if (std::ranges::none_of(
+          args, [](const std::string& arg) { return arg.starts_with("--tilingOptimizationLevel="); }))
+    args.emplace_back(kTilingOption);
   args.push_back("--timingCacheFile=" + ansi_safe_path(paths.timing_cache));
   return args;
 }

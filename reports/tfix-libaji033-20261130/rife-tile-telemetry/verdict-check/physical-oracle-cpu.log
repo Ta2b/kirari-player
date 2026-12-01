@@ -1,0 +1,80 @@
+[0;93m2026-12-01 01:33:08.189950603 [W:onnxruntime:Default, telemetry_1ds.cc:613 operator()] Failed to persist telemetry device ID; using an in-memory identifier[m
+stress1080 : inférence ONNX entière FP32 sur CPU
+stress1080 : référence aa00762ca7950fe9470a283d8503325d0c780f2671539d780ee886bf6595d6d1
+nia1080 : inférence ONNX entière FP32 sur CPU
+nia1080 : référence 7602b6683f3db3e4ba71650af4e9eb230390f5caac8fa4b21fb3e3c2ebed25aa
+{
+  "stress1080": {
+    "fixture_sha256": "c084500234562322487ead3d84810971606fc297d958b007d527bc0ae251e008",
+    "whole_sha256": "de0fb71ae50fe082eb3903fd5cf752063dea5e9fd61e8bbf3c4577e11b877c9c",
+    "crop": [
+      4,
+      1080,
+      1920
+    ],
+    "t": 0.5,
+    "provider": "CPUExecutionProvider",
+    "onnx": "1.23.2",
+    "onnxruntime": "1.32.0",
+    "npz_sha256": "aa00762ca7950fe9470a283d8503325d0c780f2671539d780ee886bf6595d6d1",
+    "whole_tensors": {
+      "flow_tensor": "/Add_7_output_0",
+      "mask_tensor": "/Sigmoid_output_0"
+    },
+    "physical_vs_onnx_geometry": {
+      "shape": [
+        3,
+        1080,
+        1920
+      ],
+      "finite": true,
+      "max_abs": 0.5274712443351746,
+      "rmse": 0.020176336761661445,
+      "peak": 0.9799677729606628,
+      "db_peak": 33.727389514687104,
+      "db_unit": 33.90315363870425
+    },
+    "npz_path": "/tmp/kirari-rife-shortlist-fp32-v1/stress1080.npz"
+  },
+  "nia1080": {
+    "fixture_sha256": "31d9093da3c9696c53942f65540cea85e937ea83070bba6bb087874a48607cc7",
+    "whole_sha256": "de0fb71ae50fe082eb3903fd5cf752063dea5e9fd61e8bbf3c4577e11b877c9c",
+    "crop": [
+      4,
+      1080,
+      1920
+    ],
+    "t": 0.5,
+    "nia_b": {
+      "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/nvidia-stack-upgrade-20261130/gmfss-split-product/midpoint-triplet18/B.f16",
+      "sha256": "f95b3ed5ec525a09140a4c733c741cceca9bc4005aa905c1111d1b2946000486",
+      "pts": {
+        "A.f16": 751,
+        "B.f16": 792,
+        "C.f16": 834
+      }
+    },
+    "provider": "CPUExecutionProvider",
+    "onnx": "1.23.2",
+    "onnxruntime": "1.32.0",
+    "npz_sha256": "7602b6683f3db3e4ba71650af4e9eb230390f5caac8fa4b21fb3e3c2ebed25aa",
+    "whole_tensors": {
+      "flow_tensor": "/Add_7_output_0",
+      "mask_tensor": "/Sigmoid_output_0"
+    },
+    "physical_vs_onnx_geometry": {
+      "shape": [
+        3,
+        1080,
+        1920
+      ],
+      "finite": true,
+      "max_abs": 0.08673131465911865,
+      "rmse": 0.0017155629165689597,
+      "peak": 1.0,
+      "db_peak": 55.31186699992453,
+      "db_unit": 55.31186699992453
+    },
+    "npz_path": "/tmp/kirari-rife-shortlist-fp32-v1/nia1080.npz"
+  }
+}

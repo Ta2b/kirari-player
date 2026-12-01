@@ -1,0 +1,122 @@
+[2026-11-30 22:32:18.508] [app] [info] journal : kirari.log · kirari 0.13.0
+[2026-11-30 22:32:18.512] [app] [info] priorité haute : accordée
+[2026-11-30 22:32:18.521] [app] [info] interface : police CJK /usr/share/fonts/wenquanyi/wqy-zenhei/wqy-zenhei.ttc (sans-serif:lang=ja)
+[2026-11-30 22:32:18.974] [app] [info] présentation : niveau wayland (present_id2 false, present_wait2 false, present timing false, date absolue false, horodatages calibrés false, wp_presentation true)
+[2026-11-30 22:32:18.975] [app] [info] surface Vulkan : 30 configurations, HDR10 (ST2084) offert [format 58 espace 0] [format 58 espace 1000104013] [format 58 espace 1000104006] [format 58 espace 1000104008] [format 58 espace 1000104010] [format 64 espace 0] [format 64 espace 1000104013] [format 64 espace 1000104006] [format 64 espace 1000104008] [format 64 espace 1000104010] [format 50 espace 0] [format 50 espace 1000104013] [format 50 espace 1000104006] [format 44 espace 0] [format 44 espace 1000104013] [format 44 espace 1000104006] [format 43 espace 0] [format 43 espace 1000104013] [format 43 espace 1000104006] [format 37 espace 0] [format 37 espace 1000104013] [format 37 espace 1000104006] [format 97 espace 0] [format 97 espace 1000104013] [format 97 espace 1000104002] [format 97 espace 1000104003] [format 97 espace 1000104005] [format 97 espace 1000104006] [format 97 espace 1000104007] [format 97 espace 1000104011]
+[2026-11-30 22:32:18.975] [app] [info] cache des shaders : 34 objets relus (253 Ko)
+[2026-11-30 22:32:18.975] [app] [info] moteurs sur leur propre file (famille 2, file 1), à côté de l'affichage
+[2026-11-30 22:32:18.980] [app] [info] interface : police embarquée Inter
+[2026-11-30 22:32:18.980] [app] [info] interface : police de repli /usr/share/fonts/noto/NotoSans-Regular.ttf chargée
+[2026-11-30 22:32:18.980] [app] [info] interface : police de repli /usr/share/fonts/wenquanyi/wqy-zenhei/wqy-zenhei.ttc chargée
+[2026-11-30 22:32:18.980] [app] [info] …/engines.lock missing: only bundled engines are offered
+[2026-11-30 22:32:19.107] [backend] [info] TensorRT : plans en cache uniquement, constructeur désactivé
+[2026-11-30 22:32:19.325] [backend] [info] TensorRT 110500 sur NVIDIA GeForce RTX 4070 Ti (sm 8.9), 4 voies de calcul
+[2026-11-30 22:32:19.338] [app] [info] écran card1-DP-1 : MAG 272U E16 · HDR10, peak 1037 nits, average 265, black 0.00064 nit · QD-OLED (known model) · VRR on
+[2026-11-30 22:32:19.338] [app] [info] GPU : NVIDIA GeForce RTX 4070 Ti · 12 GB · Resizable BAR active, 12 GB · Tensor cores
+[2026-11-30 22:32:19.339] [app] [info] écran sur la carte du rendu (NVIDIA GeForce RTX 4070 Ti)
+[2026-11-30 22:32:19.340] [backend] [info] TensorRT : plans en cache uniquement, constructeur désactivé
+[2026-11-30 22:32:19.340] [backend] [info] TensorRT 110500 sur NVIDIA GeForce RTX 4070 Ti (sm 8.9), 4 voies de calcul
+[2026-11-30 22:32:19.356] [app] [info] backend tensorrt (NVIDIA GeForce RTX 4070 Ti) depuis bin/kirari_backend_tensorrt.so
+[2026-11-30 22:32:19.386] [backend] [info] TensorRT : plans en cache uniquement, constructeur désactivé
+[2026-11-30 22:32:19.387] [backend] [warning] TensorRT : WARNING The logger passed into createInferRuntime differs from one already registered for an existing builder, runtime, or refitter. So the current new logger is ignored, and TensorRT will use the existing one which is returned by nvinfer1::getLogger() instead.
+[2026-11-30 22:32:19.387] [backend] [info] TensorRT 110500 sur NVIDIA GeForce RTX 4070 Ti (sm 8.9), 4 voies de calcul
+[2026-11-30 22:32:19.395] [app] [info] moteur SPAN FP16 native prêt en 0.0 s (construction prévue 115 s)
+[2026-11-30 22:32:19.395] [app] [info] moteur SPAN FP16 native 2x_AnimeJaNai_HD_V3.1_Balanced_SPANF3_b8f64_unshuffle_fp16-fp16c-b308e93c3dda3c4f.span8
+[2026-11-30 22:32:20.424] [backend] [info] SPAN FP16 natif chargé : 1920×1080, sommes f16
+[2026-11-30 22:32:20.424] [backend] [info] SPAN FP16 : Winograd vertical retenu, 7.66 ms contre 11.02 ms, parité 54.8 dB
+[2026-11-30 22:32:20.424] [backend] [info] SPAN FP16 natif (NVIDIA GeForce RTX 4070 Ti) : sortie de la carte à 66.6 dB du calcul du processeur, au chargement
+kirari-bench {"event":"build"}
+[2026-11-30 22:32:20.539] [backend] [info] [prepare] rife_v4.25-fusion3-1088x1920-de0fb71ae50fe082-encode 1920x1088 : moteur en cache aji-v3-4f80c5720b287b92f4fc55e7bbc1c6cb9005e0664d3eb7a5937704a864959b6f.engine
+[2026-11-30 22:32:20.581] [backend] [info] [prepare] rife_v4.25-fusion3-1088x1920-de0fb71ae50fe082-bloc0 240x136 : moteur en cache aji-v3-8814ee9a83d2dae1378d8ff16c7e25815181660163c3e23ddddc24ba0d0793a9.engine
+[2026-11-30 22:32:20.600] [backend] [info] [prepare] rife_v4.25-fusion3-1088x1920-de0fb71ae50fe082-bloc1 240x136 : moteur en cache aji-v3-f39e0d4da93c0fb13c4c9a1bab3bd71e20f1075841c9364589e8ea3b2d53c332.engine
+[2026-11-30 22:32:20.612] [backend] [info] [prepare] rife_v4.25-fusion3-1088x1920-de0fb71ae50fe082-bloc2 480x272 : moteur en cache aji-v3-da960b606640104a3455b72430f023e408bbf638de5c6ae928ccd0438b6b44f7.engine
+[2026-11-30 22:32:20.617] [backend] [info] [prepare] rife_v4.25-fusion3-1088x1920-de0fb71ae50fe082-bloc3 960x544 : moteur en cache aji-v3-f1d761da9b82101eeccd402770fc5cecab6b13714f2654915ab25fe6cfe2629e.engine
+[2026-11-30 22:32:20.619] [backend] [info] [prepare] rife_v4.25-fusion3-1088x1920-de0fb71ae50fe082-bloc4 1920x1088 : moteur en cache aji-v3-0b6ea70b157afe7afe8321e6805ac48312f4a147a8a9d3a201aa83bd78d3ebd6.engine
+[2026-11-30 22:32:20.619] [app] [info] moteur Fused RIFE prêt en 0.1 s (construction prévue 115 s)
+[2026-11-30 22:32:20.619] [app] [info] moteur Fused RIFE rife_v4.25-fusion3-1088x1920-de0fb71ae50fe082-motion.rifefused
+[2026-11-30 22:32:21.223] [backend] [info] RIFE natif : 171 formes gardées, colle 16 × 4
+[2026-11-30 22:32:21.223] [backend] [info] RIFE natif repris du verdict gardé (1920×1088, encodeur f32, bloc 0 TensorRT, bloc 1 TensorRT, bloc 2 TensorRT, bloc 3 mixtes et tête f32, bloc 4 f16, fin fondue ; chaîne contre TensorRT 48.6 dB, 48.6 au verdict ; 3 réseau(x) réglé(s), 0.5 s)
+[2026-11-30 22:32:21.223] [backend] [info] RIFE fusionné chargé : 1920×1088, 5 blocs, sortie flot et masque
+[2026-11-30 22:32:21.230] [app] [info] RIFE fusionné : six moteurs et noyaux de colle, flot et masque
+[2026-11-30 22:32:21.230] [app] [info] RIFE mouvement : estimé en 1920x1080, warp en 1920x1080
+[2026-11-30 22:32:21.230] [app] [info] HDR de l'écran selon SDL : activé=true marge=3.77 blanc SDR=3.31
+[2026-11-30 22:32:21.230] [app] [info] pic du système : aucune sortie DP-1 dans …/kwinoutputconfig.json (KDE seulement) : pic = marge de SDL × 203 nits
+[2026-11-30 22:32:21.230] [app] [info] [MTBB] Shingeki no Kyojin - 01v2 (BD 1080p) [0FE64CCD].mkv : RIFE ×2 · rife_v4.25 fused · HDR · SPAN ×2 · 2x_AnimeJaNai_HD_V3.1_Balanced_SPANF3_b8f64_unshuffle_fp16 FP16 native · tensorrt · 1920x1080 → 3840x2160
+[2026-11-30 22:32:21.259] [audio] [info] piste « opus » (48000 Hz, 2 canaux) vers 48000 Hz, 2 canaux
+[2026-11-30 22:32:21.263] [media] [info] piste 0 : hevc décodé par cuda
+[2026-11-30 22:32:21.263] [media] [info] NVDEC : surfaces rendues sans copie, 18 images tenues au plus
+[2026-11-30 22:32:21.266] [gpu] [info] images intermédiaires écrites directement dans le slot du ring
+[2026-11-30 22:32:21.272] [app] [warning] look : HDR grading base ver.9.0 33 point.cube : 12839 entrees inutilisees remplacees
+[2026-11-30 22:32:21.272] [app] [info] look : HDR grading base ver.9.0 33 point.cube (33 points)
+[2026-11-30 22:32:21.276] [app] [info] look : HDR-contrast-Enhancement-L.cube (33 points)
+[2026-11-30 22:32:21.281] [app] [info] look : Highlight-Enhancement-L.cube (33 points)
+[2026-11-30 22:32:21.286] [app] [info] look : skin fix.cube (33 points)
+[2026-11-30 22:32:21.313] [backend] [info] anneau : slot 0 3840x2160 importé dans CUDA, mémoire dédiée (décalage 0, 66846720 octets)
+[2026-11-30 22:32:21.314] [backend] [info] anneau : slot 1 3840x2160 importé dans CUDA, mémoire dédiée (décalage 0, 66846720 octets)
+[2026-11-30 22:32:21.314] [app] [info] look : table de 129³ points, une lecture par pixel
+[2026-11-30 22:32:21.314] [app] [info] RIFE ×2 · rife_v4.25 fused · HDR · SPAN ×2 · 2x_AnimeJaNai_HD_V3.1_Balanced_SPANF3_b8f64_unshuffle_fp16 FP16 native · tensorrt · 1920x1080 → 3840x2160
+[2026-11-30 22:32:21.314] [app] [info] video hevc 1920x1080 (cuda)
+[2026-11-30 22:32:21.314] [app] [info] audio opus jpn
+[2026-11-30 22:32:21.314] [app] [info] subtitles ass eng
+[2026-11-30 22:32:21.314] [app] [info] HDR10 output (PQ BT.2020) · HDR · grade
+[2026-11-30 22:32:21.315] [backend] [info] anneau : slot 2 3840x2160 importé dans CUDA, mémoire dédiée (décalage 0, 66846720 octets)
+[2026-11-30 22:32:21.315] [backend] [info] anneau : slot 3 3840x2160 importé dans CUDA, mémoire dédiée (décalage 0, 66846720 octets)
+[2026-11-30 22:32:21.342] [app] [info] VRR : capable · non armé
+[2026-11-30 22:32:21.346] [app] [info] contrat d'écran : référence 203 nits (par défaut, k 1.000), pic 766 nits (marge de SDL, 766 du contenu), MaxFALL 265 (MaxFALL de l'EDID, 265 du contenu), noir 0.0006, OLED, primaires R 0.684/0.305 G 0.250/0.715 B 0.147/0.062
+[2026-11-30 22:32:21.615] [app] [info] vrai noir : noir de la source 0.0000 nit, marches 1 et 2 0.0000 et 0.0000 nit ; 0 sous 0.0000, pied jusqu'à 0.0117 nit
+[2026-11-30 22:32:21.615] [app] [info] --hdr-metadata : maximum annoncé 766 nits, MaxFALL 265 (pic 766, blanc SDR 203)
+[2026-11-30 22:32:21.615] [app] [info] VRR : capable
+[2026-11-30 22:32:22.221] [backend] [info] anneau : slot 62 3840x2160 importé dans CUDA, mémoire dédiée (décalage 0, 66846720 octets)
+[2026-11-30 22:32:22.238] [backend] [info] anneau : slot 63 3840x2160 importé dans CUDA, mémoire dédiée (décalage 0, 66846720 octets)
+[2026-11-30 22:32:27.727] [app] [info] flashs rapides : pic du grade plafonné à 250 nits
+[2026-11-30 22:32:27.787] [app] [info] fin : 269 images neuves, 270 présentations, 2 sautées, 2 manquées, 18 sans interpolation à dessein (coupes, dessins tenus), 4 jetées au seek, 0 sans sous-titres en attente ; temps par image médian 20.5 ms (σ 4.3 ms), p95 24.8 ms ; retard p95 0.2 ms ; composition médiane 0.8 ms
+[2026-11-30 22:32:27.787] [app] [info] cadence haute : présentation fifo, marge VRR 1.0 %, pertes de l'affichage 2 (hors de la contre-pression), pertes du GPU 0 ; en mouvement (hors coupes et dessins tenus) 47.6 i/s ; mode Rapide inactif
+[2026-11-30 22:32:27.791] [app] [info] énergie : 915.3 J, 3402.5 mJ par image neuve
+[2026-11-30 22:32:27.804] [app] [info] ressources à la fermeture de la chaîne : mémoire 1700 Mio, 26 threads, 176 descripteurs, mémoire vidéo 4454 / 11891 Mio
+[2026-11-30 22:32:27.816] [gpu] [info] RIFE mouvement : 126 passes ; 0 paires à une passe, 0 à plusieurs (dont 0 sans passe au milieu)
+[2026-11-30 22:32:27.816] [gpu] [info] SPAN repris : 15 sur 156 images (9.6 %), série la plus longue 11, arrêts à la limite 0, à l'ancre 0, images abîmées 0 ; paires par pire bloc (niveaux) : jusqu'à 0.7 15, 1 0, 1.5 0, 2 0, 3 0, 5 3, au-delà 136
+[2026-11-30 22:32:27.816] [gpu] [info] anneau : 270 attentes d'un slot libre, 6083.3 ms en tout, la plus longue 195.8 ms
+[2026-11-30 22:32:27.816] [gpu] [info] RIFE : encodage repris sur 0 passes, B seule sur 124, A et B sur 1 après une paire sans passe et 1 à froid
+[2026-11-30 22:32:27.816] [gpu] [info] Interpolation : 0 instants laissés en retard sans calcul, 0 calculés après leur instant
+[2026-11-30 22:32:27.816] [gpu] [info] RIFE ×2 : 154 paires, 126 interpolées, 13 coupes de scène, 15 dessins tenus
+[2026-11-30 22:32:27.816] [gpu] [info] profil hôte · attente des mesures de la paire : médiane 0.00 ms, p95 1.39 ms (167)
+[2026-11-30 22:32:27.816] [app] [info] grade avant le warp : 137 images sources gradées, moyenne GPU 1.574 ms ; 3 laissées à l'écran (pas de grade sur cette sortie)
+[2026-11-30 22:32:27.838] [app] [info] profil GPU : entrée de RIFE · 126 mesures, total 58 ms, médiane 0.38 ms, p95 0.71 ms
+[2026-11-30 22:32:27.838] [app] [info] profil GPU : ingestion · 158 mesures, total 16 ms, médiane 0.08 ms, p95 0.29 ms
+[2026-11-30 22:32:27.838] [app] [info] profil GPU : mesures de la paire · 169 mesures, total 6 ms, médiane 0.03 ms, p95 0.07 ms
+[2026-11-30 22:32:27.838] [app] [info] profil GPU : moteur RIFE fusionné 1920×1088 · 126 mesures, total 304 ms, médiane 2.30 ms, p95 2.94 ms
+[2026-11-30 22:32:27.838] [app] [info] profil GPU : moteur SPAN FP16 natif 3×1080×1920 · 140 mesures, total 1205 ms, médiane 8.38 ms, p95 9.56 ms
+[2026-11-30 22:32:27.838] [app] [info] profil GPU : relecture du ring · 137 mesures, total 30 ms, médiane 0.22 ms, p95 0.25 ms
+[2026-11-30 22:32:27.838] [app] [info] profil GPU : warp et mélange · 126 mesures, total 111 ms, médiane 0.89 ms, p95 0.90 ms
+[2026-11-30 22:32:27.838] [app] [info] profil GPU : écriture du ring · 291 mesures, total 83 ms, médiane 0.29 ms, p95 0.33 ms
+[2026-11-30 22:32:27.838] [app] [info] profil GPU : rôle agrandissement · 140 mesures, total 1206 ms, médiane 8.38 ms, p95 9.57 ms
+[2026-11-30 22:32:27.838] [app] [info] profil GPU : rôle interpolation · 126 mesures, total 304 ms, médiane 2.30 ms, p95 2.94 ms
+[2026-11-30 22:32:27.838] [app] [info] profil GPU : rôle mesure · 156 mesures, total 4 ms, médiane 0.02 ms, p95 0.03 ms
+[2026-11-30 22:32:27.838] [app] [info] profil GPU : source jusqu'à son SPAN · 140 mesures, total 9686 ms, médiane 69.55 ms, p95 76.10 ms
+[2026-11-30 22:32:27.849] [backend] [info] [tensorrt] RIFE fusionné : graphes CUDA, 123 rejeux, 5 captures, 0 refusées, 0 rejeux refusés, 0 lancements directs faute de place
+[2026-11-30 22:32:27.856] [backend] [info] profil GPU · entrée de RIFE : médiane 0.38 ms, p95 0.71 ms, min 0.11 ms, total 58 ms (126 mesures)
+[2026-11-30 22:32:27.856] [backend] [info] profil GPU · ingestion : médiane 0.08 ms, p95 0.29 ms, min 0.07 ms, total 16 ms (158 mesures)
+[2026-11-30 22:32:27.856] [backend] [info] profil GPU · mesures de la paire : médiane 0.03 ms, p95 0.07 ms, min 0.03 ms, total 6 ms (169 mesures)
+[2026-11-30 22:32:27.856] [backend] [info] profil GPU · moteur RIFE fusionné 1920×1088 : médiane 2.30 ms, p95 2.94 ms, min 2.07 ms, total 304 ms (126 mesures)
+[2026-11-30 22:32:27.856] [backend] [info] profil GPU · moteur SPAN FP16 natif 3×1080×1920 : médiane 8.38 ms, p95 9.56 ms, min 7.58 ms, total 1205 ms (140 mesures)
+[2026-11-30 22:32:27.856] [backend] [info] profil GPU · relecture du ring : médiane 0.22 ms, p95 0.25 ms, min 0.13 ms, total 30 ms (137 mesures)
+[2026-11-30 22:32:27.856] [backend] [info] profil GPU · warp et mélange : médiane 0.89 ms, p95 0.90 ms, min 0.43 ms, total 111 ms (126 mesures)
+[2026-11-30 22:32:27.856] [backend] [info] profil GPU · écriture du ring : médiane 0.29 ms, p95 0.33 ms, min 0.20 ms, total 83 ms (291 mesures)
+[2026-11-30 22:32:27.856] [backend] [info] profil GPU · rôle agrandissement : médiane 8.38 ms, p95 9.57 ms, min 7.58 ms, total 1206 ms (140 mesures)
+[2026-11-30 22:32:27.856] [backend] [info] profil GPU · rôle interpolation : médiane 2.30 ms, p95 2.94 ms, min 2.07 ms, total 304 ms (126 mesures)
+[2026-11-30 22:32:27.856] [backend] [info] profil GPU · rôle mesure : médiane 0.02 ms, p95 0.03 ms, min 0.02 ms, total 4 ms (156 mesures)
+[2026-11-30 22:32:27.856] [backend] [info] profil GPU · SPAN, corps : médiane 8.05 ms, p95 9.26 ms, min 7.29 ms, total 1161 ms (140 mesures)
+[2026-11-30 22:32:27.856] [backend] [info] profil GPU · SPAN, queue (to_pixel, anneau) : médiane 0.30 ms, p95 0.34 ms, min 0.28 ms, total 43 ms (140 mesures)
+[2026-11-30 22:32:27.856] [backend] [info] profil GPU · source jusqu'à son SPAN : médiane 69.55 ms, p95 76.10 ms, min 8.15 ms, total 9686 ms (140 mesures)
+[2026-11-30 22:32:27.955] [app] [info] veilleur d'écriture : 272 réveils de main
+[2026-11-30 22:32:27.957] [app] [info] ressources après la fermeture de la chaîne : mémoire 1539 Mio, 15 threads, 124 descripteurs
+[2026-11-30 22:32:27.957] [app] [info] profil GPU · grade HDR : médiane 0.52 ms, p95 0.58 ms (13 images, centiles sur 13)
+[2026-11-30 22:32:27.957] [app] [info] profil GPU · grade HDR · AnimeJaNai HDR grade - luminance locale 1/8 : moyenne 0.021 ms (14 passes)
+[2026-11-30 22:32:27.957] [app] [info] profil GPU · grade HDR · AnimeJaNai HDR grade - zone 1/32, flou et lissage temporel en une passe : moyenne 0.006 ms (14 passes)
+[2026-11-30 22:32:27.957] [app] [info] profil GPU · grade HDR · AnimeJaNai HDR anime - surfaces ancrees, seuls les emetteurs montent : moyenne 0.104 ms (14 passes)
+[2026-11-30 22:32:27.957] [app] [info] profil GPU · grade HDR · AnimeJaNai HDR - look : construction de la table : moyenne 0.000 ms (1 passes)
+[2026-11-30 22:32:27.957] [app] [info] profil GPU · grade HDR · AnimeJaNai HDR - look (table 3D) : moyenne 0.148 ms (14 passes)
+[2026-11-30 22:32:27.957] [app] [info] profil GPU · grade HDR · AnimeJaNai HDR - vrai noir, max local 8x8 : moyenne 0.075 ms (14 passes)
+[2026-11-30 22:32:27.957] [app] [info] profil GPU · grade HDR · AnimeJaNai HDR - fin du grade : vrai noir OLED, compression vers l'écran, sortie SDR : moyenne 0.145 ms (14 passes)
+[2026-11-30 22:32:27.966] [app] [info] présentation : niveau wayland, 274 présentées, 273 revenues (1 écartées), 0 perdues, 0 sans demande de date, 0 file pleine ; 164.995 Hz mesurés, latence de sortie 0 µs
+[2026-11-30 22:32:28.129] [app] [info] fermeture : 172 ms

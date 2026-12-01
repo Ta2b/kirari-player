@@ -1,0 +1,46 @@
+workspace_bytes=99532800
+first002 N2-direct conf_in words=19440000 diff=0
+first002 N2-direct conf_out words=777600 diff=0
+first002 N2-direct net words=1555200 diff=0
+first002 N2-direct rgb words=6220800 diff=0
+oracle "first002.net.ref.f32" psnr_db=3000
+oracle "first002.output.ref.f32" psnr_db=3000
+first013 N2-direct conf_in words=19440000 diff=0
+first013 N2-direct conf_out words=777600 diff=0
+first013 N2-direct net words=1555200 diff=0
+first013 N2-direct rgb words=6220800 diff=0
+oracle "first013.net.ref.f32" psnr_db=85.0195
+oracle "first013.output.ref.f32" psnr_db=84.1389
+first002 N6-graph conf_in words=19440000 diff=0
+first002 N6-graph conf_out words=777600 diff=0
+first002 N6-graph net words=1555200 diff=0
+first002 N6-graph rgb words=6220800 diff=0
+first002 N2-graph conf_in words=19440000 diff=0
+first002 N2-graph conf_out words=777600 diff=0
+first002 N2-graph net words=1555200 diff=0
+first002 N2-graph rgb words=6220800 diff=0
+first013 N6-graph conf_in words=19440000 diff=0
+first013 N6-graph conf_out words=777600 diff=0
+first013 N6-graph net words=1555200 diff=0
+first013 N6-graph rgb words=6220800 diff=0
+first013 N2-graph conf_in words=19440000 diff=0
+first013 N2-graph conf_out words=777600 diff=0
+first013 N2-graph net words=1555200 diff=0
+first013 N2-graph rgb words=6220800 diff=0
+first002 N6-graph conf_in words=19440000 diff=0
+first002 N6-graph conf_out words=777600 diff=0
+first002 N6-graph net words=1555200 diff=0
+first002 N6-graph rgb words=6220800 diff=0
+first002 N2-graph conf_in words=19440000 diff=0
+first002 N2-graph conf_out words=777600 diff=0
+first002 N2-graph net words=1555200 diff=0
+first002 N2-graph rgb words=6220800 diff=0
+first013 N6-graph conf_in words=19440000 diff=0
+first013 N6-graph conf_out words=777600 diff=0
+first013 N6-graph net words=1555200 diff=0
+first013 N6-graph rgb words=6220800 diff=0
+first013 N2-graph conf_in words=19440000 diff=0
+first013 N2-graph conf_out words=777600 diff=0
+first013 N2-graph net words=1555200 diff=0
+first013 N2-graph rgb words=6220800 diff=0
+PASS 2 fenêtres, 2 comparaisons directes et 8 captures, tous les mots et slots, oracle CPU

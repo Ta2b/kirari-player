@@ -1,0 +1,12 @@
+{
+  "layers": 171,
+  "candidate_statuses": {
+    "eligible": 2822
+  },
+  "distinct_shape_signatures": 63,
+  "shape_signatures_with_multiple_winners": 3,
+  "median_eligible_per_layer": 12,
+  "multi_candidate_layers": 166,
+  "runner_up_margin_p50_pct": 2.923901247192465,
+  "runner_up_margin_under_3pct": 86
+}

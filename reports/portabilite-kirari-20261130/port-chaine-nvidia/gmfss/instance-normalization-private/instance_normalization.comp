@@ -1,0 +1,68 @@
+#version 450
+#extension GL_EXT_shader_16bit_storage : require
+
+// Un groupe par plan (instance, canal), dans le rangement NCHW.
+layout(local_size_x = 128) in;
+
+layout(std430, set = 0, binding = 0) readonly buffer Input { float16_t values[]; } source;
+layout(std430, set = 0, binding = 1) readonly buffer Scale { float16_t values[]; } scale;
+layout(std430, set = 0, binding = 2) readonly buffer Bias { float16_t values[]; } bias;
+layout(std430, set = 0, binding = 3) writeonly buffer Output { float16_t values[]; } destination;
+
+layout(push_constant) uniform Params {
+  uint channels;
+  uint spatial;
+  float epsilon;
+} params;
+
+shared float partials[gl_WorkGroupSize.x];
+
+float reduce_sum(float local_value) {
+  uint lane = gl_LocalInvocationID.x;
+  partials[lane] = local_value;
+  barrier();
+  for (uint stride = gl_WorkGroupSize.x / 2u; stride != 0u; stride >>= 1u) {
+    if (lane < stride) {
+      precise float sum = partials[lane] + partials[lane + stride];
+      partials[lane] = sum;
+    }
+    barrier();
+  }
+  return partials[0];
+}
+
+void main() {
+  uint lane = gl_LocalInvocationID.x;
+  uint channel = gl_WorkGroupID.x;
+  uint base = (gl_WorkGroupID.y * params.channels + channel) * params.spatial;
+
+  // Soustraire un ancrage FP16 déjà représentable avant de sommer la moyenne.
+  // Les petites variations d'un aplat à forte magnitude restent dans le repère centré.
+  float anchor = float(source.values[base]);
+  precise float sum = 0.0;
+  for (uint i = lane; i < params.spatial; i += gl_WorkGroupSize.x) {
+    precise float centered = float(source.values[base + i]) - anchor;
+    sum += centered;
+  }
+  precise float mean = reduce_sum(sum) / float(params.spatial);
+  // Chaque lecture de partials[0] précède sa réutilisation par la deuxième réduction.
+  barrier();
+
+  // Variance de population autour de la moyenne, sans différence de deux grands carrés.
+  precise float square_sum = 0.0;
+  for (uint i = lane; i < params.spatial; i += gl_WorkGroupSize.x) {
+    precise float centered = float(source.values[base + i]) - anchor;
+    precise float delta = centered - mean;
+    square_sum += delta * delta;
+  }
+  precise float variance = reduce_sum(square_sum) / float(params.spatial);
+  float inverse = inversesqrt(variance + params.epsilon);
+  float s = float(scale.values[channel]);
+  float b = float(bias.values[channel]);
+  for (uint i = lane; i < params.spatial; i += gl_WorkGroupSize.x) {
+    precise float centered = float(source.values[base + i]) - anchor;
+    precise float normalized = (centered - mean) * inverse;
+    precise float value = normalized * s + b;
+    destination.values[base + i] = float16_t(value);
+  }
+}

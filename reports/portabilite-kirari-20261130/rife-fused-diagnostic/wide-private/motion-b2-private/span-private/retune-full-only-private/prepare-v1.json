@@ -1,0 +1,374 @@
+{
+  "scope": "CPU-only reader/quality setup for measured full-only 25 exact fallback nodes; same graph/shaders. Not a public cache import, two private profiles. Actual product strict and independent quality required before timings.",
+  "gpu_accessed": false,
+  "local_plan": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/rife-motion-b2-span-v1/profile/profil/.cache/kirari/engines/vulkan/2x_AnimeJaNai_HD_V3.1_Balanced_SPANF3_b8f64_unshuffle_fp16-b29b2451673ccf33.ajpvk",
+  "local_plan_sha256": "18e37f9635c77ff57364dfc7ffd2f10401b84d1afe1ae782687525f09fe936b8",
+  "public_plan": "/dev/shm/kirari-rc11-published.mxqODU/profile-portable-witness-v1/cache/kirari/engines/vulkan/2x_AnimeJaNai_HD_V3.1_Balanced_SPANF3_b8f64_unshuffle_fp16-b29b2451673ccf33.ajpvk",
+  "public_plan_sha256": "9964f00d2d35acd6284e26fde171280d9b036911597754f3628ad3dbd6718574",
+  "candidate_plan": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/span-full-precision-retune-v3/gpu/candidate.ajpvk",
+  "candidate_plan_sha256": "14bba8f6d09abd4de57460038bd955ca5a5e7bcba83458ad383e6ed7daccdade",
+  "tune_result_sha256": "d7d4a43c4f837bd03f6d044c4e26b01d5247d81431966d64d18270a1b68952a3",
+  "audit_sha256": "9b05d2fb7f7b16cf3f7b3bc9644a16062ae9581af312431698cf1d27e631790f",
+  "changed_nodes": [
+    2,
+    3,
+    4,
+    6,
+    7,
+    8,
+    10,
+    11,
+    12,
+    14,
+    15,
+    16,
+    18,
+    19,
+    20,
+    22,
+    23,
+    24,
+    26,
+    27,
+    28,
+    30,
+    31,
+    32,
+    36
+  ],
+  "local_to_candidate_comparison": [
+    "identity\t2x_AnimeJaNai_HD_V3.1_Balanced_SPANF3_b8f64_unshuffle_fp16\tb308e93c3dda3c4f9f968295b2b7b8d1c0583a711bca53a08d51134d9d1cbd5c\t10de:2782:NVIDIA:620.70.06:9b118180\ttrue\t12\t10\t[1,3,1080,1920]",
+    "graph_same\ttrue",
+    "choices_same\tfalse\t37\t37",
+    "choice\t2\tcoopmat\tcoopmat\t4,4,0,0,1,\t4,8,0,1,1,",
+    "choice\t3\tcoopmat\tcoopmat\t4,4,0,0,1,\t4,8,0,1,1,",
+    "choice\t4\tcoopmat\tcoopmat\t4,4,0,0,1,\t2,4,0,0,1,",
+    "choice\t6\tcoopmat\tcoopmat\t4,4,0,0,1,\t4,8,0,1,1,",
+    "choice\t7\tcoopmat\tcoopmat\t4,4,0,0,1,\t4,8,0,1,1,",
+    "choice\t8\tcoopmat\tcoopmat\t4,4,0,0,1,\t2,4,0,0,1,",
+    "choice\t10\tcoopmat\tcoopmat\t4,4,0,0,1,\t4,8,0,1,1,",
+    "choice\t11\tcoopmat\tcoopmat\t4,4,0,0,1,\t4,8,0,1,1,",
+    "choice\t12\tcoopmat\tcoopmat\t4,4,0,0,1,\t2,4,0,0,1,",
+    "choice\t14\tcoopmat\tcoopmat\t4,4,0,0,1,\t4,8,0,1,1,",
+    "choice\t15\tcoopmat\tcoopmat\t4,4,0,0,1,\t4,8,0,1,1,",
+    "choice\t16\tcoopmat\tcoopmat\t4,4,0,0,1,\t2,4,0,0,1,",
+    "choice\t18\tcoopmat\tcoopmat\t4,4,0,0,1,\t4,8,0,1,1,",
+    "choice\t19\tcoopmat\tcoopmat\t4,4,0,0,1,\t4,8,0,1,1,",
+    "choice\t20\tcoopmat\tcoopmat\t4,4,0,0,1,\t2,4,0,0,1,",
+    "choice\t22\tcoopmat\tcoopmat\t4,4,0,0,1,\t4,8,0,1,1,",
+    "choice\t23\tcoopmat\tcoopmat\t4,4,0,0,1,\t4,8,0,1,1,",
+    "choice\t24\tcoopmat\tcoopmat\t4,4,0,0,1,\t2,4,0,0,1,",
+    "choice\t26\tcoopmat\tcoopmat\t4,4,0,0,1,\t4,8,0,1,1,",
+    "choice\t27\tcoopmat\tcoopmat\t4,4,0,0,1,\t4,8,0,1,1,",
+    "choice\t28\tcoopmat\tcoopmat\t4,4,0,0,1,\t2,4,0,0,1,",
+    "choice\t30\tcoopmat\tcoopmat\t4,4,0,0,1,\t4,8,0,1,1,",
+    "choice\t31\tcoopmat\tcoopmat\t4,4,0,0,1,\t4,8,0,1,1,",
+    "choice\t32\tcoopmat\tcoopmat\t4,4,0,0,1,\t2,4,0,0,1,",
+    "choice\t36\tcoopmat\tcoopmat\t4,4,0,0,1,\t2,8,0,0,1,",
+    "dispatches_same\tfalse\t36\t36",
+    "dispatch\t2\t2\t2\tnet_conv_coopmat_f16\tnet_conv_coopmat_f16\t1,1,0,1,1,0,256,64,1,1,64,540,960,64,540,960,3,3,1,1,1,1,1,1,1,1,0,0,0,0,4,128,32,16,0,0,0,0,1,0,\t1,1,0,1,1,0,256,64,1,1,64,540,960,64,540,960,3,3,1,1,1,1,1,1,1,1,0,0,0,0,4,256,32,16,0,0,0,1,1,0,",
+    "dispatch\t3\t3\t3\tnet_conv_coopmat_f16\tnet_conv_coopmat_f16\t1,1,0,1,1,0,64,64,1,1,64,540,960,64,540,960,3,3,1,1,1,1,1,1,1,1,0,0,0,0,4,128,32,16,0,0,0,0,1,0,\t1,1,0,1,1,0,64,64,1,1,64,540,960,64,540,960,3,3,1,1,1,1,1,1,1,1,0,0,0,0,4,256,32,16,0,0,0,1,1,0,",
+    "dispatch\t4\t4\t4\tnet_conv_coopmat_f16\tnet_conv_coopmat_f16\t1,1,0,1,1,0,64,64,1,1,64,540,960,64,540,960,3,3,1,1,1,1,1,1,1,0,0,0,0,0,4,128,32,16,0,0,0,0,1,0,\t1,1,0,1,1,0,64,64,1,1,64,540,960,64,540,960,3,3,1,1,1,1,1,1,1,0,0,0,0,0,2,128,32,32,0,0,0,0,1,0,",
+    "dispatch\t6\t6\t6\tnet_conv_coopmat_f16\tnet_conv_coopmat_f16\t1,1,0,1,1,0,256,64,1,1,64,540,960,64,540,960,3,3,1,1,1,1,1,1,1,1,0,0,0,0,4,128,32,16,0,0,0,0,1,0,\t1,1,0,1,1,0,256,64,1,1,64,540,960,64,540,960,3,3,1,1,1,1,1,1,1,1,0,0,0,0,4,256,32,16,0,0,0,1,1,0,",
+    "dispatch\t7\t7\t7\tnet_conv_coopmat_f16\tnet_conv_coopmat_f16\t1,1,0,1,1,0,64,64,1,1,64,540,960,64,540,960,3,3,1,1,1,1,1,1,1,1,0,0,0,0,4,128,32,16,0,0,0,0,1,0,\t1,1,0,1,1,0,64,64,1,1,64,540,960,64,540,960,3,3,1,1,1,1,1,1,1,1,0,0,0,0,4,256,32,16,0,0,0,1,1,0,",
+    "dispatch\t8\t8\t8\tnet_conv_coopmat_f16\tnet_conv_coopmat_f16\t1,1,0,1,1,0,64,64,1,1,64,540,960,64,540,960,3,3,1,1,1,1,1,1,1,0,0,0,0,0,4,128,32,16,0,0,0,0,1,0,\t1,1,0,1,1,0,64,64,1,1,64,540,960,64,540,960,3,3,1,1,1,1,1,1,1,0,0,0,0,0,2,128,32,32,0,0,0,0,1,0,",
+    "dispatch\t10\t10\t10\tnet_conv_coopmat_f16\tnet_conv_coopmat_f16\t1,1,0,1,1,0,64,64,1,1,64,540,960,64,540,960,3,3,1,1,1,1,1,1,1,1,0,0,0,0,4,128,32,16,0,0,0,0,1,0,\t1,1,0,1,1,0,64,64,1,1,64,540,960,64,540,960,3,3,1,1,1,1,1,1,1,1,0,0,0,0,4,256,32,16,0,0,0,1,1,0,",
+    "dispatch\t11\t11\t11\tnet_conv_coopmat_f16\tnet_conv_coopmat_f16\t1,1,0,1,1,0,64,64,1,1,64,540,960,64,540,960,3,3,1,1,1,1,1,1,1,1,0,0,0,0,4,128,32,16,0,0,0,0,1,0,\t1,1,0,1,1,0,64,64,1,1,64,540,960,64,540,960,3,3,1,1,1,1,1,1,1,1,0,0,0,0,4,256,32,16,0,0,0,1,1,0,",
+    "dispatch\t12\t12\t12\tnet_conv_coopmat_f16\tnet_conv_coopmat_f16\t1,1,0,1,1,0,64,64,1,1,64,540,960,64,540,960,3,3,1,1,1,1,1,1,1,0,0,0,0,0,4,128,32,16,0,0,0,0,1,0,\t1,1,0,1,1,0,64,64,1,1,64,540,960,64,540,960,3,3,1,1,1,1,1,1,1,0,0,0,0,0,2,128,32,32,0,0,0,0,1,0,",
+    "dispatch\t14\t14\t14\tnet_conv_coopmat_f16\tnet_conv_coopmat_f16\t1,1,0,1,1,0,64,64,1,1,64,540,960,64,540,960,3,3,1,1,1,1,1,1,1,1,0,0,0,0,4,128,32,16,0,0,0,0,1,0,\t1,1,0,1,1,0,64,64,1,1,64,540,960,64,540,960,3,3,1,1,1,1,1,1,1,1,0,0,0,0,4,256,32,16,0,0,0,1,1,0,",
+    "dispatch\t15\t15\t15\tnet_conv_coopmat_f16\tnet_conv_coopmat_f16\t1,1,0,1,1,0,64,64,1,1,64,540,960,64,540,960,3,3,1,1,1,1,1,1,1,1,0,0,0,0,4,128,32,16,0,0,0,0,1,0,\t1,1,0,1,1,0,64,64,1,1,64,540,960,64,540,960,3,3,1,1,1,1,1,1,1,1,0,0,0,0,4,256,32,16,0,0,0,1,1,0,",
+    "dispatch\t16\t16\t16\tnet_conv_coopmat_f16\tnet_conv_coopmat_f16\t1,1,0,1,1,0,64,64,1,1,64,540,960,64,540,960,3,3,1,1,1,1,1,1,1,0,0,0,0,0,4,128,32,16,0,0,0,0,1,0,\t1,1,0,1,1,0,64,64,1,1,64,540,960,64,540,960,3,3,1,1,1,1,1,1,1,0,0,0,0,0,2,128,32,32,0,0,0,0,1,0,",
+    "dispatch\t18\t18\t18\tnet_conv_coopmat_f16\tnet_conv_coopmat_f16\t1,1,0,1,1,0,64,64,1,1,64,540,960,64,540,960,3,3,1,1,1,1,1,1,1,1,0,0,0,0,4,128,32,16,0,0,0,0,1,0,\t1,1,0,1,1,0,64,64,1,1,64,540,960,64,540,960,3,3,1,1,1,1,1,1,1,1,0,0,0,0,4,256,32,16,0,0,0,1,1,0,",
+    "dispatch\t19\t19\t19\tnet_conv_coopmat_f16\tnet_conv_coopmat_f16\t1,1,0,1,1,0,64,64,1,1,64,540,960,64,540,960,3,3,1,1,1,1,1,1,1,1,0,0,0,0,4,128,32,16,0,0,0,0,1,0,\t1,1,0,1,1,0,64,64,1,1,64,540,960,64,540,960,3,3,1,1,1,1,1,1,1,1,0,0,0,0,4,256,32,16,0,0,0,1,1,0,",
+    "dispatch\t20\t20\t20\tnet_conv_coopmat_f16\tnet_conv_coopmat_f16\t1,1,0,1,1,0,64,64,1,1,64,540,960,64,540,960,3,3,1,1,1,1,1,1,1,0,0,0,0,0,4,128,32,16,0,0,0,0,1,0,\t1,1,0,1,1,0,64,64,1,1,64,540,960,64,540,960,3,3,1,1,1,1,1,1,1,0,0,0,0,0,2,128,32,32,0,0,0,0,1,0,",
+    "dispatch\t22\t22\t22\tnet_conv_coopmat_f16\tnet_conv_coopmat_f16\t1,1,0,1,1,0,64,64,1,1,64,540,960,64,540,960,3,3,1,1,1,1,1,1,1,1,0,0,0,0,4,128,32,16,0,0,0,0,1,0,\t1,1,0,1,1,0,64,64,1,1,64,540,960,64,540,960,3,3,1,1,1,1,1,1,1,1,0,0,0,0,4,256,32,16,0,0,0,1,1,0,",
+    "dispatch\t23\t23\t23\tnet_conv_coopmat_f16\tnet_conv_coopmat_f16\t1,1,0,1,1,0,64,64,1,1,64,540,960,64,540,960,3,3,1,1,1,1,1,1,1,1,0,0,0,0,4,128,32,16,0,0,0,0,1,0,\t1,1,0,1,1,0,64,64,1,1,64,540,960,64,540,960,3,3,1,1,1,1,1,1,1,1,0,0,0,0,4,256,32,16,0,0,0,1,1,0,",
+    "dispatch\t24\t24\t24\tnet_conv_coopmat_f16\tnet_conv_coopmat_f16\t1,1,0,1,1,0,64,64,1,1,64,540,960,64,540,960,3,3,1,1,1,1,1,1,1,0,0,0,0,0,4,128,32,16,0,0,0,0,1,0,\t1,1,0,1,1,0,64,64,1,1,64,540,960,64,540,960,3,3,1,1,1,1,1,1,1,0,0,0,0,0,2,128,32,32,0,0,0,0,1,0,",
+    "dispatch\t26\t26\t26\tnet_conv_coopmat_f16\tnet_conv_coopmat_f16\t1,1,0,1,1,0,64,64,1,1,64,540,960,64,540,960,3,3,1,1,1,1,1,1,1,1,0,0,0,0,4,128,32,16,0,0,0,0,1,0,\t1,1,0,1,1,0,64,64,1,1,64,540,960,64,540,960,3,3,1,1,1,1,1,1,1,1,0,0,0,0,4,256,32,16,0,0,0,1,1,0,",
+    "dispatch\t27\t27\t27\tnet_conv_coopmat_f16\tnet_conv_coopmat_f16\t1,1,0,1,1,0,64,64,1,1,64,540,960,64,540,960,3,3,1,1,1,1,1,1,1,1,0,0,0,0,4,128,32,16,0,0,0,0,1,0,\t1,1,0,1,1,0,64,64,1,1,64,540,960,64,540,960,3,3,1,1,1,1,1,1,1,1,0,0,0,0,4,256,32,16,0,0,0,1,1,0,",
+    "dispatch\t28\t28\t28\tnet_conv_coopmat_f16\tnet_conv_coopmat_f16\t1,1,0,1,1,0,64,64,1,1,64,540,960,64,540,960,3,3,1,1,1,1,1,1,1,0,0,0,0,0,4,128,32,16,0,0,0,0,1,0,\t1,1,0,1,1,0,64,64,1,1,64,540,960,64,540,960,3,3,1,1,1,1,1,1,1,0,0,0,0,0,2,128,32,32,0,0,0,0,1,0,",
+    "dispatch\t30\t30\t30\tnet_conv_coopmat_f16\tnet_conv_coopmat_f16\t1,1,0,1,1,0,64,256,1,1,64,540,960,64,540,960,3,3,1,1,1,1,1,1,1,1,0,0,0,0,4,128,32,16,0,0,0,0,1,0,\t1,1,0,1,1,0,64,256,1,1,64,540,960,64,540,960,3,3,1,1,1,1,1,1,1,1,0,0,0,0,4,256,32,16,0,0,0,1,1,0,",
+    "dispatch\t31\t31\t31\tnet_conv_coopmat_f16\tnet_conv_coopmat_f16\t1,1,0,1,1,0,256,64,1,1,64,540,960,64,540,960,3,3,1,1,1,1,1,1,1,1,0,0,0,0,4,128,32,16,0,0,0,0,1,0,\t1,1,0,1,1,0,256,64,1,1,64,540,960,64,540,960,3,3,1,1,1,1,1,1,1,1,0,0,0,0,4,256,32,16,0,0,0,1,1,0,",
+    "dispatch\t32\t32\t32\tnet_conv_coopmat_f16\tnet_conv_coopmat_f16\t1,1,0,1,1,0,64,64,1,1,64,540,960,64,540,960,3,3,1,1,1,1,1,1,1,0,0,0,0,0,4,128,32,16,0,0,0,0,1,0,\t1,1,0,1,1,0,64,64,1,1,64,540,960,64,540,960,3,3,1,1,1,1,1,1,1,0,0,0,0,0,2,128,32,32,0,0,0,0,1,0,",
+    "dispatch\t35\t36\t36\tnet_conv_coopmat_f16\tnet_conv_coopmat_f16\t1,1,0,1,0,0,64,3,1,1,64,540,960,48,540,960,3,3,1,1,1,1,1,1,1,0,0,0,0,0,4,128,32,16,4,1,0,0,1,0,\t1,1,0,1,0,0,64,3,1,1,64,540,960,48,540,960,3,3,1,1,1,1,1,1,1,0,0,0,0,0,2,256,32,16,4,1,0,0,1,0,",
+    "shaders_same\ttrue"
+  ],
+  "candidate_catalogue": [
+    "net_conv_coopmat_f16\t9bf4540427f633fa\t9bf4540427f633fa\t8439",
+    "net_depth_space_f16\t19f69840a6cfabae\t19f69840a6cfabae\t1744",
+    "catalogue_exact\ttrue\t2\t2"
+  ],
+  "base_quality_sha256": "81335ad0dc331f75718f59255325a1af41c00ca0185d10c45547a521284a119b",
+  "prev_reader_red_sha256": "0af4c0c98911084632ee7fd8332cff8f5a0affd3c5fa336025f40f716559ae30",
+  "span_prepare_sha256": "47ec4385276ef8d6253c4bdd72345f988106a7b241aa88f440004e7a156325d8",
+  "binary": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/span-full-precision-retune-v3/qualify-probe",
+  "binary_sha256": "99f50ca7ae3abcace60feb337ce91159cadeaefb17847044951985937cf5000d",
+  "probe_sha256": "8792a7e53fd6511007c075ccaaae8761c9bc498802dd4bbb69c768be9aaa9747",
+  "compile": [
+    "/usr/bin/c++",
+    "-I/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/rc115-stack-only-candidate/tests/unit/vk_backend",
+    "-I/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/span-full-precision-qualify-v4/span-retune-compile-grc_c2hs",
+    "-DKIRARI_ARTCNN_MODEL_DIR=\"/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/src/tools/upscale/models\"",
+    "-DKIRARI_BOUNDARY_HASH=0xf0c8ed2b280f0543ULL",
+    "-DKIRARI_RIFE_MODEL_DIR=\"/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/lecteur-zml/src/app/models/rife\"",
+    "-DKIRARI_SPAN_MODEL=\"/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/lecteur-zml/src/app/models/onnx/2x_AnimeJaNai_HD_V3.1Sharp1_Performance_SPANF3_b5f48_unshuffle_fp16.onnx\"",
+    "-DKIRARI_TEST_BACKEND=\"/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/build/src/gpu/vulkan/backend/kirari_backend_vulkan.so\"",
+    "-DKIRARI_TEST_FAKE_BACKEND=\"/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/build/tests/unit/vk_backend/kirari_vk_backend_fake.so\"",
+    "-DKIRARI_TEST_REFERENCE_DIR=\"/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/build/tests/unit/vk_backend/reference\"",
+    "-DKIRARI_WITH_NVTX",
+    "-DSPDLOG_COMPILED_LIB",
+    "-DSPDLOG_USE_STD_FORMAT",
+    "-DVK_NO_PROTOTYPES",
+    "-I/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/rc115-stack-only-candidate/src",
+    "-I/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/build/src/gpu/vulkan/backend/kirari_vk_backend_spirv",
+    "-I/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/build/src/gpu/vulkan/compute/kirari_vk_compute_spirv",
+    "-I/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/rc115-stack-only-candidate/tests/support",
+    "-isystem",
+    "/opt/cuda/targets/x86_64-linux/include",
+    "-isystem",
+    "/opt/cuda/targets/x86_64-linux/include/cccl",
+    "-isystem",
+    "/home/ta2b/ajp-deps-main/include",
+    "-O3",
+    "-DNDEBUG",
+    "-std=c++23",
+    "-fvisibility=hidden",
+    "-fvisibility-inlines-hidden",
+    "-fno-semantic-interposition",
+    "-ffile-prefix-map=/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/src=.",
+    "-ffile-prefix-map=/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/build=_build",
+    "-Wall",
+    "-Wextra",
+    "-Wpedantic",
+    "-Wshadow",
+    "-Wconversion",
+    "-Wsign-conversion",
+    "-Wnon-virtual-dtor",
+    "-Wold-style-cast",
+    "-Woverloaded-virtual",
+    "-Wno-missing-field-initializers",
+    "-ffp-contract=off",
+    "-Werror",
+    "-c",
+    "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/span-full-precision-qualify-v4/span-retune-compile-grc_c2hs/retune.cpp",
+    "-o",
+    "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/span-full-precision-qualify-v4/span-retune-compile-grc_c2hs/rife_fused_chain_test.cpp.o"
+  ],
+  "link": [
+    "/usr/bin/c++",
+    "-O3",
+    "-DNDEBUG",
+    "-Wl,--build-id",
+    "tests/support/CMakeFiles/kirari_test_vulkan.dir/vulkan_validation.cpp.o",
+    "tests/support/CMakeFiles/kirari_test_vulkan.dir/vulkan_test_main.cpp.o",
+    "tests/unit/vk_backend/CMakeFiles/kirari_vk_backend_tests.dir/backend_rig.cpp.o",
+    "tests/unit/vk_backend/CMakeFiles/kirari_vk_backend_tests.dir/backend_test.cpp.o",
+    "tests/unit/vk_backend/CMakeFiles/kirari_vk_backend_tests.dir/deband_test.cpp.o",
+    "tests/unit/vk_backend/CMakeFiles/kirari_vk_backend_tests.dir/deferred_steps_test.cpp.o",
+    "tests/unit/vk_backend/CMakeFiles/kirari_vk_backend_tests.dir/entry_test.cpp.o",
+    "tests/unit/vk_backend/CMakeFiles/kirari_vk_backend_tests.dir/family_test.cpp.o",
+    "tests/unit/vk_backend/CMakeFiles/kirari_vk_backend_tests.dir/host_import_test.cpp.o",
+    "tests/unit/vk_backend/CMakeFiles/kirari_vk_backend_tests.dir/kernel_ops_test.cpp.o",
+    "tests/unit/vk_backend/CMakeFiles/kirari_vk_backend_tests.dir/pan_warp_test.cpp.o",
+    "tests/unit/vk_backend/CMakeFiles/kirari_vk_backend_tests.dir/kernel_planes_test.cpp.o",
+    "tests/unit/vk_backend/CMakeFiles/kirari_vk_backend_tests.dir/net_alias_test.cpp.o",
+    "tests/unit/vk_backend/CMakeFiles/kirari_vk_backend_tests.dir/net_artcnn_test.cpp.o",
+    "tests/unit/vk_backend/CMakeFiles/kirari_vk_backend_tests.dir/net_conv_m8_test.cpp.o",
+    "tests/unit/vk_backend/CMakeFiles/kirari_vk_backend_tests.dir/net_conv_test.cpp.o",
+    "tests/unit/vk_backend/CMakeFiles/kirari_vk_backend_tests.dir/net_int8_test.cpp.o",
+    "tests/unit/vk_backend/CMakeFiles/kirari_vk_backend_tests.dir/net_gate_test.cpp.o",
+    "tests/unit/vk_backend/CMakeFiles/kirari_vk_backend_tests.dir/net_hoist_test.cpp.o",
+    "tests/unit/vk_backend/CMakeFiles/kirari_vk_backend_tests.dir/net_measure_test.cpp.o",
+    "tests/unit/vk_backend/CMakeFiles/kirari_vk_backend_tests.dir/net_ops_test.cpp.o",
+    "tests/unit/vk_backend/CMakeFiles/kirari_vk_backend_tests.dir/net_passes_test.cpp.o",
+    "tests/unit/vk_backend/CMakeFiles/kirari_vk_backend_tests.dir/net_profile_test.cpp.o",
+    "tests/unit/vk_backend/CMakeFiles/kirari_vk_backend_tests.dir/net_rig.cpp.o",
+    "tests/unit/vk_backend/CMakeFiles/kirari_vk_backend_tests.dir/net_runtime_test.cpp.o",
+    "tests/unit/vk_backend/CMakeFiles/kirari_vk_backend_tests.dir/span8_test.cpp.o",
+    "tests/unit/vk_backend/CMakeFiles/kirari_vk_backend_tests.dir/net_sums_test.cpp.o",
+    "tests/unit/vk_backend/CMakeFiles/kirari_vk_backend_tests.dir/drba_fused_chain_test.cpp.o",
+    "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/span-full-precision-qualify-v4/span-retune-compile-grc_c2hs/rife_fused_chain_test.cpp.o",
+    "tests/unit/vk_backend/CMakeFiles/kirari_vk_backend_tests.dir/rife_fused_test.cpp.o",
+    "tests/unit/vk_backend/CMakeFiles/kirari_vk_backend_tests.dir/ring_warp_test.cpp.o",
+    "tests/unit/vk_backend/CMakeFiles/kirari_vk_backend_tests.dir/runtime_queue_test.cpp.o",
+    "tests/unit/vk_backend/CMakeFiles/kirari_vk_backend_tests.dir/slice_ops_test.cpp.o",
+    "tests/unit/vk_backend/CMakeFiles/kirari_vk_backend_tests.dir/spirv_shared.cpp.o",
+    "tests/unit/vk_backend/CMakeFiles/kirari_vk_backend_tests.dir/stage_clock_test.cpp.o",
+    "tests/unit/vk_backend/CMakeFiles/kirari_vk_backend_tests.dir/test_models.cpp.o",
+    "tests/unit/vk_backend/CMakeFiles/kirari_vk_backend_tests.dir/vendor_runtime_test.cpp.o",
+    "-o",
+    "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/span-full-precision-retune-v3/qualify-probe",
+    "src/gpu/vulkan/backend/libkirari_vk_backend.a",
+    "src/gpu/ir/libkirari_gpu_ir.a",
+    "src/gpu/span_fp8/libkirari_gpu_span_fp8_onnx.a",
+    "src/kernels/libkirari_kernels.a",
+    "src/core/libkirari_core.a",
+    "src/prepare/libkirari_prepare.a",
+    "-ldl",
+    "/home/ta2b/ajp-deps-main/lib/libCatch2.a",
+    "src/gpu/span_fp8/libkirari_gpu_span_fp8.a",
+    "src/gpu/ir/libkirari_gpu_ir.a",
+    "src/gpu/vulkan/compute/libkirari_vk_compute.a",
+    "src/core/libkirari_core_os.a",
+    "-ldl",
+    "src/kernels/libkirari_kernels.a",
+    "src/core/libkirari_core.a",
+    "/usr/lib/libz.so",
+    "src/core/libkirari_core_log.a",
+    "/home/ta2b/ajp-deps-main/lib/libspdlog.a"
+  ],
+  "profiles": {
+    "base": {
+      "folder": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/span-full-precision-qualify-v4/reader/base",
+      "cache": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/span-full-precision-qualify-v4/reader/base/profil/.cache/kirari/engines/vulkan",
+      "cache_initial": {
+        "2x_AnimeJaNai_HD_V3.1_Balanced_SPANF3_b8f64_unshuffle_fp16-b29b2451673ccf33.ajpvk": {
+          "sha256": "18e37f9635c77ff57364dfc7ffd2f10401b84d1afe1ae782687525f09fe936b8",
+          "bytes": 3912357,
+          "inode": 5710037,
+          "mtime_ns": 1796065147794056665
+        },
+        "autotune.tsv": {
+          "sha256": "10e619230f4f73cf33e32589c97801df1f60c7081b14dffdc09398d2eea55a3c",
+          "bytes": 22334,
+          "inode": 5710038,
+          "mtime_ns": 1796065144165003615
+        },
+        "rife_v4.25-fusion3-1088x1920-de0fb71ae50fe082-bloc0.fp32-e45c1e91845ccb6b.ajpvk": {
+          "sha256": "3724e0037ede91de0454af5295c39d7d3a43c180fc2237108aedb40ae43e6acb",
+          "bytes": 11996537,
+          "inode": 5710039,
+          "mtime_ns": 1796060831724036682
+        },
+        "rife_v4.25-fusion3-1088x1920-de0fb71ae50fe082-bloc1.fp32-ba63c81efdf9b068.ajpvk": {
+          "sha256": "3b08aae0326c9f9ecd3654c71a64d3cf1eb302810fdebfac682adcdfc6518987",
+          "bytes": 5524841,
+          "inode": 5710040,
+          "mtime_ns": 1796060837303120801
+        },
+        "rife_v4.25-fusion3-1088x1920-de0fb71ae50fe082-bloc2.fp32-127d80e724877a1e.ajpvk": {
+          "sha256": "63c85dd98cca0a83d5b2066e2b52b65dfc2ae115f83a4d9063adc594d14f4a1a",
+          "bytes": 3206542,
+          "inode": 5710041,
+          "mtime_ns": 1796063846893163843
+        },
+        "rife_v4.25-fusion3-1088x1920-de0fb71ae50fe082-bloc3-73467dfc97c82f63.ajpvk": {
+          "sha256": "571ce10246e760b51fc464035fca7e9c00026c3dd67ad27855fe74b6996f6907",
+          "bytes": 1516201,
+          "inode": 5710042,
+          "mtime_ns": 1796060914722285255
+        },
+        "rife_v4.25-fusion3-1088x1920-de0fb71ae50fe082-bloc4-8e7c5ad244bde5d5.ajpvk": {
+          "sha256": "bd5a48480bd68cc7f7f661a98f052c28475bf83ac8b0dfd57a1089ac5ee661f8",
+          "bytes": 452420,
+          "inode": 5710043,
+          "mtime_ns": 1796060968217087036
+        },
+        "rife_v4.25-fusion3-1088x1920-de0fb71ae50fe082-encode.fp32-8c12bfa64e139bdb.ajpvk": {
+          "sha256": "4d3c497c4984b7ba7ea82c5648f51505daff5589c4d3c8f64daaf16a3137f364",
+          "bytes": 33170,
+          "inode": 5710044,
+          "mtime_ns": 1796060825774946952
+        }
+      },
+      "models": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/span-full-precision-qualify-v4/reader/base/profil/.cache/kirari/modeles",
+      "settings": {
+        "a1": {
+          "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/span-full-precision-qualify-v4/reader/base/settings-a1",
+          "sha256": "d7cd46c407d27ee826c14539d76ed2b72faffbb382c320661825fcc4258f99ba"
+        },
+        "a2": {
+          "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/span-full-precision-qualify-v4/reader/base/settings-a2",
+          "sha256": "ccf103d779d904491279793865a074427afda0a2ff2631fb32a8151dc1641c98"
+        }
+      }
+    },
+    "candidate": {
+      "folder": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/span-full-precision-qualify-v4/reader/candidate",
+      "cache": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/span-full-precision-qualify-v4/reader/candidate/profil/.cache/kirari/engines/vulkan",
+      "cache_initial": {
+        "2x_AnimeJaNai_HD_V3.1_Balanced_SPANF3_b8f64_unshuffle_fp16-b29b2451673ccf33.ajpvk": {
+          "sha256": "14bba8f6d09abd4de57460038bd955ca5a5e7bcba83458ad383e6ed7daccdade",
+          "bytes": 3912357,
+          "inode": 5710068,
+          "mtime_ns": 1796068427623280736
+        },
+        "autotune.tsv": {
+          "sha256": "10e619230f4f73cf33e32589c97801df1f60c7081b14dffdc09398d2eea55a3c",
+          "bytes": 22334,
+          "inode": 5710069,
+          "mtime_ns": 1796065144165003615
+        },
+        "rife_v4.25-fusion3-1088x1920-de0fb71ae50fe082-bloc0.fp32-e45c1e91845ccb6b.ajpvk": {
+          "sha256": "3724e0037ede91de0454af5295c39d7d3a43c180fc2237108aedb40ae43e6acb",
+          "bytes": 11996537,
+          "inode": 5710070,
+          "mtime_ns": 1796060831724036682
+        },
+        "rife_v4.25-fusion3-1088x1920-de0fb71ae50fe082-bloc1.fp32-ba63c81efdf9b068.ajpvk": {
+          "sha256": "3b08aae0326c9f9ecd3654c71a64d3cf1eb302810fdebfac682adcdfc6518987",
+          "bytes": 5524841,
+          "inode": 5710071,
+          "mtime_ns": 1796060837303120801
+        },
+        "rife_v4.25-fusion3-1088x1920-de0fb71ae50fe082-bloc2.fp32-127d80e724877a1e.ajpvk": {
+          "sha256": "63c85dd98cca0a83d5b2066e2b52b65dfc2ae115f83a4d9063adc594d14f4a1a",
+          "bytes": 3206542,
+          "inode": 5710072,
+          "mtime_ns": 1796063846893163843
+        },
+        "rife_v4.25-fusion3-1088x1920-de0fb71ae50fe082-bloc3-73467dfc97c82f63.ajpvk": {
+          "sha256": "571ce10246e760b51fc464035fca7e9c00026c3dd67ad27855fe74b6996f6907",
+          "bytes": 1516201,
+          "inode": 5710073,
+          "mtime_ns": 1796060914722285255
+        },
+        "rife_v4.25-fusion3-1088x1920-de0fb71ae50fe082-bloc4-8e7c5ad244bde5d5.ajpvk": {
+          "sha256": "bd5a48480bd68cc7f7f661a98f052c28475bf83ac8b0dfd57a1089ac5ee661f8",
+          "bytes": 452420,
+          "inode": 5710074,
+          "mtime_ns": 1796060968217087036
+        },
+        "rife_v4.25-fusion3-1088x1920-de0fb71ae50fe082-encode.fp32-8c12bfa64e139bdb.ajpvk": {
+          "sha256": "4d3c497c4984b7ba7ea82c5648f51505daff5589c4d3c8f64daaf16a3137f364",
+          "bytes": 33170,
+          "inode": 5710075,
+          "mtime_ns": 1796060825774946952
+        }
+      },
+      "models": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/span-full-precision-qualify-v4/reader/candidate/profil/.cache/kirari/modeles",
+      "settings": {
+        "b1": {
+          "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/span-full-precision-qualify-v4/reader/candidate/settings-b1",
+          "sha256": "2012d76a5661ae091583a0399f6b1b2804b3051443891658b62fd4bad04075cd"
+        },
+        "b2": {
+          "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/span-full-precision-qualify-v4/reader/candidate/settings-b2",
+          "sha256": "8a8e0c1ead844efa58a69b6cabe7d3e05846384415eccfd0524febf9452c037d"
+        }
+      }
+    }
+  },
+  "schedule": [
+    [
+      "base",
+      "a1"
+    ],
+    [
+      "candidate",
+      "b1"
+    ],
+    [
+      "candidate",
+      "b2"
+    ],
+    [
+      "base",
+      "a2"
+    ]
+  ],
+  "cap_bytes": 805306368,
+  "capture_bytes_expected": 265420800,
+  "quality_scope": "strict internal gate then fixed historical+real Nia; exact previous independent-qualified bytes expected, else ORT independent same guards. No chrono if red.",
+  "scratch_initial_bytes": 170513932
+}

@@ -1,0 +1,9 @@
+Using CPython 3.13.18
+Resolved 3 packages in 69ms
+Downloading pygments (1.2MiB)
+ Downloaded pygments
+Prepared 3 packages in 24ms
+Installed 3 packages in 2ms
+ + lizard==1.25.1
+ + pathspec==1.1.1
+ + pygments==2.21.0

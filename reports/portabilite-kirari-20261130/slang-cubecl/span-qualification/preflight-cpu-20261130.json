@@ -1,0 +1,60 @@
+{
+  "files": [
+    {
+      "file": "/dev/shm/kirari-portable-span-vulkan-v1/vkgraph-full",
+      "bytes": 5392216,
+      "sha256": "421fff8b05b9e7b23e579c2efb50cff38790e0f7288cde3821c8682615714a26"
+    },
+    {
+      "file": "/dev/shm/kirari-portable-span-vulkan-v1/vkgraph-full.cpp",
+      "bytes": 11220,
+      "sha256": "c1b47329fc21957c31dd668b6e3f66baf0e43ed7f8cb93b96ab643e38ed7c4ce"
+    },
+    {
+      "file": "/dev/shm/kirari-span-mix-v3/mix-vkgraph",
+      "bytes": 5414888,
+      "sha256": "54ae62ab3ea9855f4035ffb026d93b85e17c28fa47874a7e7ddb0f17ee80c4da"
+    },
+    {
+      "file": "/dev/shm/kirari-span-mix-v3/vkgraph-full.cpp",
+      "bytes": 11220,
+      "sha256": "c1b47329fc21957c31dd668b6e3f66baf0e43ed7f8cb93b96ab643e38ed7c4ce"
+    },
+    {
+      "file": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/span-full-vulkan/mix_run.inc",
+      "bytes": 7094,
+      "sha256": "5d1d43dffe4259f0cd133d1d484eaa45e665e60f6b4a77c5ac4df8e300283cea"
+    },
+    {
+      "file": "/dev/shm/kirari-rc11-published.mxqODU/profile-portable-witness-v1/cache/kirari/engines/vulkan/2x_AnimeJaNai_HD_V3.1_Balanced_SPANF3_b8f64_unshuffle_fp16-b29b2451673ccf33.ajpvk",
+      "bytes": 3912345,
+      "sha256": "9964f00d2d35acd6284e26fde171280d9b036911597754f3628ad3dbd6718574"
+    },
+    {
+      "file": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/cert-exact-stage/stage/models/onnx/2x_AnimeJaNai_HD_V3.1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx",
+      "bytes": 1971970,
+      "sha256": "b308e93c3dda3c4f9f968295b2b7b8d1c0583a711bca53a08d51134d9d1cbd5c"
+    },
+    {
+      "file": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/lot0-span-release-abba/input.f16",
+      "bytes": 12441600,
+      "sha256": "8c8b55645d1aec50a10d960b8f278f20fe2bfbbdf3ffc3eeef58cca7c41d137f"
+    },
+    {
+      "file": "/dev/shm/kirari-portable-span-ncnn-v1/oracle.f32",
+      "bytes": 99532800,
+      "sha256": "197807bc4fa64a0900bba1cbdd53e3a888368ff6ea961fac3a27957a897333c9"
+    },
+    {
+      "file": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/lot0-span-release-abba/native.f32",
+      "bytes": 99532800,
+      "sha256": "cc34d3da068775f7afe4f9c6fc097a2d2d8902d163fb39b80e442de6a6a2c942"
+    }
+  ],
+  "small_preflight": true,
+  "shm_free_bytes": 5124501504,
+  "shm_fallocate_verified_mib": 64,
+  "gpu": false,
+  "full_output_f16_bytes": 49766400,
+  "remaining_output_bytes": 199065600
+}

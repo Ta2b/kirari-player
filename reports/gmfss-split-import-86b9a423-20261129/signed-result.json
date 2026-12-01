@@ -1,0 +1,31 @@
+{
+  "fresh": 108,
+  "first_submission_ms": 35934.64,
+  "first_visible_ms": 35943.902,
+  "confirmed_fresh_ids": 84,
+  "process_ms": 39768.548,
+  "imported": [
+    "kirari-prebuilt-v1-127f80a6fb1c5c6c7570292a4486e068899515ce5558195f213af43ca3f89c01.engine",
+    "kirari-prebuilt-v1-1691e70b34d538574fdd3bde791817f82ac585ddecdb30d20ccbbb48fc6d0d03.engine",
+    "kirari-prebuilt-v1-1fc40b0a92ecc83dce0dec09c6b23355192b80d48ca959d9d6e2e0a84a6e71e2.engine",
+    "kirari-prebuilt-v1-65a6052208c2f737cb1707609516161f8f8faf65a50e2accdc3eaa6a16746005.engine"
+  ],
+  "new_plans": {
+    "aji-v3-bea66ef426e24207fd455f76e64fa71106a5208b505e3b366d6a793c2da6c967.engine": [
+      25251188,
+      "f0154292ac77877e65733ed640e66db1a9d103ab36514ed92cb9e6cfaacfe4e2"
+    ],
+    "aji-v3-ecc934ab9fe847ecc2d89740bcbc1cb238a4e856d2772485258406d199a06c0a.engine": [
+      30822332,
+      "590e2f3f411940a437306aab91f021df00305a169733c406b10bbe76e3726172"
+    ],
+    "aji-v3-1206ef13cc5cc919969421f474a893b0a32d9b8ebd43a54b71bc79391ccdfe89.engine": [
+      21029284,
+      "4bc668c9d2d4419598d3883fd3e94defcf48a840ddc7912b92fe96ffa6054106"
+    ],
+    "aji-v3-6910bf1398905ddb6404817d13bf94044d8e78d0e075d5ed44fb4f5c85c6ca08.engine": [
+      23826196,
+      "6abbceed1929635e2d8499b38dbb9e02e877ddec4643e6ec1557e6a29315b534"
+    ]
+  }
+}

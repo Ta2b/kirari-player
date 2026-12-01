@@ -1,0 +1,326 @@
+--- a/src/gpu/cuda/backend/trt_engine.h
++++ b/src/gpu/cuda/backend/trt_engine.h
+@@ -20,6 +20,7 @@
+ #include "core/types.h"
+ #include "gpu/backend.h"
+ #include "gpu/cuda/backend/shared_activations.h"
++#include "gpu/cuda/backend/trt_captured_call.h"
+ #include "gpu/graph_book.h"
+ 
+ namespace nvinfer1 {
+@@ -72,6 +73,18 @@
+                                              const std::shared_ptr<SharedActivations>& arena,
+                                              std::span<const Tensor> inputs, std::span<const Tensor> outputs);
+ 
++  // Lot B : crée un appel résident distinct du contexte direct, dans une zone déjà réservée. Le
++  // même moteur partage ses huit jetons entre graphes ordinaires, chaînes et retraits.
++  std::expected<TrtCapturedCall, CaptureDenial> prepare_call(cudaStream_t stream,
++                                                             const std::shared_ptr<SharedActivations>& arena,
++                                                             std::span<const Tensor> inputs,
++                                                             std::span<const Tensor> outputs);
++  std::expected<void, Refusal> dispatch_call(CapturedCalls<TrtCapturedCall>::Dispatch& dispatch,
++                                             cudaStream_t stream,
++                                             const std::shared_ptr<SharedActivations>& arena,
++                                             std::span<const Tensor> inputs, std::span<const Tensor> outputs);
++  std::size_t captured_resident() const { return residency_.resident(); }
++
+   // La mémoire d'activation que ce moteur demande à sa zone.
+   std::int64_t activation_bytes() const;
+ 
+@@ -119,9 +132,10 @@
+     friend bool operator==(const GraphKey&, const GraphKey&) = default;
+   };
+   struct Capsule;
+-  static constexpr std::size_t kMaxGraphs = 8;
++  static constexpr std::size_t kMaxGraphs = TrtCaptureResidency::kCapacity;
+   static constexpr int kCaptureAttempts = 3;
+   GraphBook<GraphKey> book_{kMaxGraphs, kCaptureAttempts};
++  TrtCaptureResidency residency_;
+   // Un emplacement en retrait occupe encore sa place : même après clear(), pas de 9e contexte capturé.
+   std::array<std::unique_ptr<Capsule>, kMaxGraphs> capsules_{};
+   // Files auxiliaires du moteur, non bloquantes, créées ici et données au contexte : celles que
+--- a/src/gpu/cuda/backend/trt_engine_graphs.cpp
++++ b/src/gpu/cuda/backend/trt_engine_graphs.cpp
+@@ -1,6 +1,7 @@
+ // Un contexte TensorRT capturé n'est plus configuré ni enfilé par le contexte direct.
+ #include <NvInferRuntime.h>
+ #include <algorithm>
++#include <cassert>
+ #include <format>
+ 
+ #include "gpu/cuda/backend/cuda_status.h"
+@@ -10,14 +11,6 @@
+ namespace kirari::gpu::cuda {
+ namespace {
+ 
+-bool same_shape(const nvinfer1::Dims& dims, const Shape& shape) {
+-  if (dims.nbDims != 4) return false;
+-  for (std::size_t i = 0; i < shape.dims.size(); ++i) {
+-    if (dims.d[i] != shape.dims[i]) return false;
+-  }
+-  return true;
+-}
+-
+ // Le résultat d'une API CUDA peut déjà être collant sans apparaître dans cudaGetLastError.
+ std::expected<void, Refusal> recover(cudaError_t error, std::string_view operation) {
+   if (sticky(error)) return std::unexpected(cuda_refusal(error, operation));
+@@ -26,29 +19,21 @@
+   return {};
+ }
+ 
+-std::expected<void, Refusal> capture_headroom() {
+-  // Garde d'admission observée, pas un quota sur les allocations internes du runtime.
+-  constexpr std::size_t kHeadroom = std::size_t{256} << 20;
+-  std::size_t free = 0, total = 0;
+-  if (auto ok = cuda_check(cudaMemGetInfo(&free, &total), "cudaMemGetInfo (capsule)"); !ok) return ok;
+-  if (free < kHeadroom)
+-    return refuse(RefusalCode::GpuMemoryExhausted, "marge vidéo insuffisante pour une capsule");
+-  return {};
+-}
+-
+ }  // namespace
+ 
+ struct TrtEngine::Capsule {
+   GraphKey key;
+   std::shared_ptr<SharedActivations> arena;
+-  std::unique_ptr<nvinfer1::IExecutionContext> context;
+-  std::vector<cudaStream_t> aux;
++  TrtCapturedCall call;
+   cudaEvent_t done = nullptr;  // fin du warm, puis dernière utilisation après retrait
+   cudaGraphExec_t exec = nullptr;
+   bool pending = false;  // une utilisation a pu être soumise depuis la dernière preuve de fin
+   bool retiring = false;
+   bool retired_mark = false;
+ 
++  Capsule(GraphKey signature, std::shared_ptr<SharedActivations> zone, TrtCapturedCall&& prepared)
++      : key(signature), arena(std::move(zone)), call(std::move(prepared)) {}
++
+   ~Capsule() {
+     if (pending) {
+       cudaError_t error = retired_mark ? cudaEventSynchronize(done) : cudaStreamSynchronize(key.stream);
+@@ -57,16 +42,12 @@
+       if (error != cudaSuccess && !sticky(error) && clear_error() == cudaSuccess)
+         error = cudaDeviceSynchronize();
+       cuda_warn(error, "fin de capsule TensorRT");
++      if (error == cudaSuccess) pending = false;
+     }
+     if (exec != nullptr) cuda_warn(cudaGraphExecDestroy(exec), "cudaGraphExecDestroy");
+-    context.reset();
+-    for (cudaStream_t stream : aux) cuda_warn(cudaStreamDestroy(stream), "cudaStreamDestroy");
++    if (!pending) call.prove_idle();  // contexte et auxiliaires disparaissent après l'exec
+     if (done != nullptr) cuda_warn(cudaEventDestroy(done), "cudaEventDestroy");
+   }
+-
+-  void prepare_aux() {
+-    if (!aux.empty()) context->setAuxStreams(aux.data(), static_cast<int>(aux.size()));
+-  }
+ };
+ 
+ TrtEngine::TrtEngine() = default;
+@@ -77,6 +58,7 @@
+   if (device_ >= 0) cuda_warn(cudaSetDevice(device_), "cudaSetDevice (moteur TensorRT)");
+   // L'ICudaEngine vit encore : le graphe et son contexte disparaissent dans cet ordre, après leur travail.
+   for (auto& capsule : capsules_) capsule.reset();
++  assert(residency_.resident() == 0);  // le détenteur a drainé les chaînes avant les plans
+   if (direct_pending_) {
+     cudaError_t error =
+         direct_marked_ ? cudaEventSynchronize(direct_done_) : cudaStreamSynchronize(direct_stream_);
+@@ -227,64 +209,58 @@
+ std::expected<std::unique_ptr<TrtEngine::Capsule>, Refusal> TrtEngine::prepare_capsule(
+     const GraphKey& key, const std::shared_ptr<SharedActivations>& arena, std::span<const Tensor> inputs,
+     std::span<const Tensor> outputs) {
+-  // Admission optionnelle, hors rejeu : protéger la marge de lecture, sans prétendre connaître toutes les
+-  // allocations internes de TensorRT. Le plafond physique de huit inclut les retraits en attente.
+-  if (auto ok = capture_headroom(); !ok) return std::unexpected(ok.error());
+-
+-  auto result = std::make_unique<Capsule>();
+-  result->key = key;
+-  result->arena = arena;
+-  result->context.reset(
+-      engine_->createExecutionContext(nvinfer1::ExecutionContextAllocationStrategy::kUSER_MANAGED));
+-  if (!result->context) {
+-    if (const cudaError_t lost = clear_error(); lost != cudaSuccess)
+-      return std::unexpected(lost_refusal(lost, "création du contexte de capture"));
+-    return refuse(RefusalCode::VendorCallFailed, "création du contexte de capture refusée");
+-  }
+-  auto& context = *result->context;
+-  // TensorRT 11 attribue le profil 0 au nouveau contexte. Reposer les formes OPT que load a résolues
+-  // pour ce profil, avant le warm ; jamais de changement de profil ou de forme en capture/rejeu.
+-  for (std::size_t i = 0; i < inputs_.size(); ++i) {
+-    const char* name = inputs_[i].c_str();
+-    if (!same_shape(context.getTensorShape(name), input_shapes_[i])) {
+-      nvinfer1::Dims dims{};
+-      dims.nbDims = 4;
+-      for (std::size_t d = 0; d < input_shapes_[i].dims.size(); ++d) dims.d[d] = input_shapes_[i].dims[d];
+-      if (context.getOptimizationProfile() != 0 || !context.setInputShape(name, dims) ||
+-          !same_shape(context.getTensorShape(name), input_shapes_[i])) {
+-        return refuse(RefusalCode::ShapeInvalid, "profil OPT du contexte de capture refusé");
+-      }
+-    }
+-  }
+-  for (std::size_t i = 0; i < outputs_.size(); ++i) {
+-    if (!same_shape(context.getTensorShape(outputs_[i].c_str()), output_shapes_[i]))
+-      return refuse(RefusalCode::ShapeInvalid, "sortie du contexte de capture différente du moteur");
+-  }
+-  context.setDeviceMemoryV2(arena->data(), arena->bytes());
+-  if (auto ok = bind_context(context, inputs, outputs); !ok) return std::unexpected(ok.error());
+-
+-  if (const int count = engine_->getNbAuxStreams(); count > 0) {
+-    int priority = 0;
+-    if (auto ok = cuda_check(cudaStreamGetPriority(key.stream, &priority), "priorité capsule"); !ok)
+-      return std::unexpected(ok.error());
+-    result->aux.reserve(static_cast<std::size_t>(count));
+-    for (int i = 0; i < count; ++i) {
+-      cudaStream_t aux = nullptr;
+-      if (auto ok = cuda_check(cudaStreamCreateWithPriority(&aux, cudaStreamNonBlocking, priority),
+-                               "file auxiliaire capsule");
+-          !ok)
+-        return std::unexpected(ok.error());
+-      result->aux.push_back(aux);
+-    }
+-  }
++  auto prepared = prepare_call(key.stream, arena, inputs, outputs);
++  if (!prepared) return std::unexpected(std::move(prepared.error().refusal));
++  auto result = std::make_unique<Capsule>(key, arena, std::move(*prepared));
+   if (auto ok = cuda_check(cudaEventCreateWithFlags(&result->done, cudaEventDisableTiming),
+                            "événement capsule TensorRT");
+       !ok)
+     return std::unexpected(ok.error());
+-  if (auto ok = capture_headroom(); !ok) return std::unexpected(ok.error());
++  if (auto ok = TrtCapturedCall::headroom(); !ok) return std::unexpected(ok.error());
+   return result;
+ }
+ 
++std::expected<TrtCapturedCall, CaptureDenial> TrtEngine::prepare_call(
++    cudaStream_t stream, const std::shared_ptr<SharedActivations>& arena, std::span<const Tensor> inputs,
++    std::span<const Tensor> outputs) {
++  static_assert(kMaxInputs == CaptureSignature::kMaxInputs && kMaxOutputs == CaptureSignature::kMaxOutputs);
++  const auto denied = [](CaptureDeny kind, Refusal refusal) {
++    return std::unexpected(CaptureDenial{kind, std::move(refusal)});
++  };
++  if (!trial_clean())
++    return denied(CaptureDeny::Fatal, trial_refusal(trial_failure_, "préparation d'une occurrence TensorRT"));
++  if (auto valid = validate(inputs, outputs); !valid)
++    return denied(CaptureDeny::Fatal, std::move(valid.error()));
++  if (!direct_warmed_)
++    return denied(CaptureDeny::ColdDirect, {RefusalCode::FeatureUnavailable, "contexte direct non amorcé"});
++  if (!shared_ || !arena || !stream)
++    return denied(CaptureDeny::Unavailable,
++                  {RefusalCode::FeatureUnavailable, "capsule sans zone ou flux propre"});
++  const auto signature =
++      CaptureSignature::make(this, stream, arena.get(), arena->data(), arena->generation(), inputs, outputs);
++  if (!signature) return denied(CaptureDeny::Fatal, signature.error());
++  // Aucun reserve ici : la zone/scratch et la comptabilité de la chaîne appartiennent à son propriétaire.
++  return TrtCapturedCall::prepare(residency_, *engine_, device_, stream, arena, *signature, inputs_,
++                                  outputs_);
++}
++
++std::expected<void, Refusal> TrtEngine::dispatch_call(CapturedCalls<TrtCapturedCall>::Dispatch& dispatch,
++                                                      cudaStream_t stream,
++                                                      const std::shared_ptr<SharedActivations>& arena,
++                                                      std::span<const Tensor> inputs,
++                                                      std::span<const Tensor> outputs) {
++  const auto direct = [&]() -> std::expected<void, Refusal> {
++    if (!trial_clean()) return std::unexpected(trial_refusal(trial_failure_, "occurrence TensorRT directe"));
++    return enqueue_direct(stream, arena, inputs, outputs);
++  };
++  const auto prepare = [&] { return prepare_call(stream, arena, inputs, outputs); };
++  if (!dispatch.uses_signature()) return dispatch.invoke({}, prepare, direct);
++  const auto signature = CaptureSignature::make(this, stream, arena.get(), arena ? arena->data() : nullptr,
++                                                arena ? arena->generation() : 0, inputs, outputs);
++  if (!signature) return dispatch.fail(signature.error());
++  return dispatch.invoke(*signature, prepare, direct);
++}
++
+ std::expected<void, Refusal> TrtEngine::enqueue(cudaStream_t stream,
+                                                 const std::shared_ptr<SharedActivations>& arena,
+                                                 std::span<const Tensor> inputs,
+@@ -338,13 +314,12 @@
+       return direct();
+     }
+     slot = std::move(*prepared);
+-    slot->prepare_aux();
+     slot->pending = true;
+-    if (!slot->context->enqueueV3(key.stream)) {
+-      if (auto ok = recover(cudaSuccess, "warm TensorRT"); !ok) return ok;
++    if (auto queued = slot->call.warm(); !queued) {
++      if (queued.error().code == RefusalCode::DeviceLost) return queued;
+       book_.rewarm(pick.index);
+       if (auto ok = retire(pick.index); !ok) return ok;
+-      return refuse(RefusalCode::VendorCallFailed, "chauffe du contexte TensorRT refusée");
++      return queued;
+     }
+     const cudaError_t marked = cudaEventRecord(slot->done, key.stream);
+     if (marked != cudaSuccess) {
+@@ -387,8 +362,9 @@
+     return direct();
+   }
+   slot->pending = false;
++  slot->call.prove_idle();
+   const auto admit = [&]() -> std::expected<bool, Refusal> {
+-    auto headroom = capture_headroom();
++    auto headroom = TrtCapturedCall::headroom();
+     if (headroom) return true;
+     if (headroom.error().code == RefusalCode::DeviceLost) return std::unexpected(headroom.error());
+     if (auto ok = recover(cudaSuccess, "admission de capture TensorRT"); !ok)
+@@ -400,12 +376,16 @@
+   auto admitted = admit();  // chauffe achevée : ses allocations lazy sont maintenant visibles
+   if (!admitted) return std::unexpected(admitted.error());
+   if (!*admitted) return direct();
+-  slot->prepare_aux();  // pour le prochain enqueueV3, celui capturé ; plus aucun appel ensuite
++  if (auto armed = slot->call.arm_capture(); !armed) {
++    book_.defer_warm(pick.index, armed.error().detail);
++    if (auto ok = retire(pick.index); !ok) return ok;
++    return direct();
++  }
+   cudaGraph_t captured = nullptr;
+   bool queued = false;
+   cudaError_t error = cudaStreamBeginCapture(key.stream, cudaStreamCaptureModeThreadLocal);
+   if (error == cudaSuccess) {
+-    queued = slot->context->enqueueV3(key.stream);
++    queued = slot->call.capture().has_value();
+     error = cudaStreamEndCapture(key.stream, &captured);
+   }
+   if (error == cudaSuccess && queued && captured != nullptr)
+--- a/src/gpu/cuda/backend/CMakeLists.txt
++++ b/src/gpu/cuda/backend/CMakeLists.txt
+@@ -83,7 +83,7 @@
+   ingest_chroma.cpp nvof_session.cpp scene_camera.cpp scene_flow.cpp scene_roundtrip.cpp shared_activations.cpp span_fp8_check.cpp span_fp8_engine.cpp span_fp8_tiles.cpp tensorrt_backend.cpp tensorrt_doubt.cpp tensorrt_export.cpp tensorrt_kernels.cpp
+   tensorrt_gmfss.cpp tensorrt_gmfss_fused.cpp tensorrt_gmfss_pair.cpp tensorrt_layers.cpp tensorrt_lanes.cpp tensorrt_drba_fused.cpp tensorrt_rife.cpp tensorrt_rife_fused.cpp tensorrt_scene_flow.cpp tensorrt_span_derive.cpp
+   span_timing.cpp tensorrt_span_fp8.cpp tensorrt_stats.cpp tensorrt_textures.cpp tensorrt_tfix_fused.cpp tensorrt_warp.cpp tfix_fused_engine.cpp tfix_fused_native.cpp
+-  trt_engine.cpp trt_engine_graphs.cpp)
++  trt_engine.cpp trt_engine_graphs.cpp trt_captured_call.cpp)
+ target_include_directories(kirari_backend_tensorrt PRIVATE "${PROJECT_SOURCE_DIR}/src")
+ # En-têtes BSD de NVIDIA Optical Flow (nvof_session.cpp) : types et signatures seulement, la bibliothèque vient
+ # du pilote ; aucun fichier de NVIDIA n'est livré.
+--- a/tests/unit/gpu/CMakeLists.txt
++++ b/tests/unit/gpu/CMakeLists.txt
+@@ -3,7 +3,7 @@
+ kirari_add_unit_tests(gpu
+   SOURCES graph_book_test.cpp backend_test.cpp conv_stream_test.cpp coreml_compiled_test.cpp cuda_fused_keys_test.cpp
+     lanes_test.cpp native_mix_test.cpp vt_pixels_test.cpp gpu_profile_test.cpp guarded_relay_test.cpp
+-    rife_mix_choice_test.cpp rife_native_verdict_test.cpp scene_roundtrip_test.cpp
++    rife_mix_choice_test.cpp rife_native_verdict_test.cpp scene_roundtrip_test.cpp trt_capture_calls_test.cpp
+   DEPS kirari::media kirari::coreml_pixels kirari::cuda_fused_keys kirari::cuda_native_mix kirari::cuda_rife_mix
+     kirari::kernels)
+ # A21-04 : guarded_relay_test.cpp lit les en-têtes de la frontière.
+--- a/tests/unit/backend_tensorrt/CMakeLists.txt
++++ b/tests/unit/backend_tensorrt/CMakeLists.txt
+@@ -22,9 +22,9 @@
+ # Les pièces du module testées seules (backend_parts_test.cpp, B01-09) : compilées ici, le module n'étant pas lié.
+ set(kirari_trt_dir "${PROJECT_SOURCE_DIR}/src/gpu/cuda/backend")
+ add_executable(kirari_backend_tensorrt_tests backend_fixture.cpp backend_motion_test.cpp backend_pan_test.cpp backend_parts_test.cpp backend_test.cpp cuda_status_test.cpp drba_fused_test.cpp export_test.cpp frame_stats_test.cpp gmfss_test.cpp trt_capsule_test.cpp
+-  ingest_chroma_test.cpp rife_fused_encode_test.cpp rife_fused_test.cpp span_derive_test.cpp span_fp8_test.cpp warp_lib_test.cpp layers_test.cpp
++  trt_fused_capsules_test.cpp ingest_chroma_test.cpp rife_fused_encode_test.cpp rife_fused_test.cpp span_derive_test.cpp span_fp8_test.cpp warp_lib_test.cpp layers_test.cpp
+   ${kirari_trt_dir}/gpu_timing.cpp ${kirari_trt_dir}/host_upload.cpp ${kirari_trt_dir}/shared_activations.cpp
+-  ${kirari_trt_dir}/trt_engine.cpp ${kirari_trt_dir}/trt_engine_graphs.cpp)
++  ${kirari_trt_dir}/trt_engine.cpp ${kirari_trt_dir}/trt_engine_graphs.cpp ${kirari_trt_dir}/trt_captured_call.cpp)
+ target_link_libraries(kirari_backend_tensorrt_tests PRIVATE
+   kirari::gpu kirari::gpu_ir kirari::gpu_span_fp8 kirari::gpu_span_fp8_onnx kirari::kernels kirari::prepare kirari::core_log kirari_backend_tensorrt_kernels kirari::dep::cudart kirari::dep::tensorrt CUDA::cuda_driver ${CMAKE_DL_LIBS} Catch2::Catch2WithMain)
+ target_compile_definitions(kirari_backend_tensorrt_tests PRIVATE
+@@ -46,4 +46,4 @@
+ # Les tests cachés qui jugent la qualité sur la vraie carte (B40-02) : RIFE et DistilDRBA fusionnés contre le moteur entier,
+ # SPAN FP8 dérivé et ses noyaux. `ctest -L nvidia` les lance tous avant un tag (voir tests/CMakeLists.txt). Sans modèle ni
+ # image (variables CMake ci-dessus), un groupe se saute avec sa raison.
+-kirari_add_hardware_tests(kirari_backend_tensorrt_tests nvidia 3600 rife_fused drba_fused span_derive span_fp8 trt_capsules)
++kirari_add_hardware_tests(kirari_backend_tensorrt_tests nvidia 3600 rife_fused drba_fused span_derive span_fp8 trt_capsules trt_fused_capsules)

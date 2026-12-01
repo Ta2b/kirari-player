@@ -1,0 +1,32 @@
+{
+  "scope": "source RC11 pool CUDA exact cubin vs logical SYCL, exact Slang, fixed real-shape MLIR; common input prefix, oracle, GPU/service loops; no runtime SYCL on dispatch",
+  "phase": "quality",
+  "complete": true,
+  "preflight_sha256": "0246858396c5bb025ef95583d57953e29f68c14dfa592ab1ca30793ebe6eecac",
+  "rows": [
+    {
+      "arm": "cuda",
+      "exit": 0,
+      "quality_pass": true,
+      "log_sha256": "5a2e16701490163b4fe286ae6c5e1c33e9ea3ed57f5721cd9cbaa5a460f990ac"
+    },
+    {
+      "arm": "sycl",
+      "exit": 0,
+      "quality_pass": true,
+      "log_sha256": "f64ffde1bc0eff3a07e76efcd53f95f221e593f250d3bd7662e4fa832265e664"
+    },
+    {
+      "arm": "slang",
+      "exit": 0,
+      "quality_pass": true,
+      "log_sha256": "efa9e68e015409b855517a2fe1a2e8cbb61fd9d27397d75931667310c47b86e2"
+    },
+    {
+      "arm": "mlir",
+      "exit": 0,
+      "quality_pass": true,
+      "log_sha256": "efa9e68e015409b855517a2fe1a2e8cbb61fd9d27397d75931667310c47b86e2"
+    }
+  ]
+}

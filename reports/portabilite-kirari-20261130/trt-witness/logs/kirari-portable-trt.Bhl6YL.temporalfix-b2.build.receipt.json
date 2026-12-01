@@ -1,0 +1,112 @@
+{
+  "schema": 1,
+  "contract": {
+    "fixture": "temporalfix-b2",
+    "source_path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/tfix-libaji033-20261130/partitions-half-derive/bloc2-batch1.onnx",
+    "source_sha256": "99aae9393d94449987e71546d24d66c7c0c030e4e060476d0bb80113cad3b601",
+    "source_precision": "float16",
+    "input_name": "/aligner/blocks.2/Concat_output_0",
+    "input_shape": [
+      1,
+      26,
+      270,
+      480
+    ],
+    "output_name": "/aligner/blocks.2/out_conv/Conv_output_0",
+    "output_shape": [
+      1,
+      11,
+      68,
+      120
+    ],
+    "input_sha256_raw_le": "ac829b1004be0863f92247356bdb2d9b253f253e2885fdfc33d97a1ce3e4ee94",
+    "oracle_output_sha256_raw_le": "4feebf10304eb91e3fbdf2ea5638769571e6d7a2a4344e512bb05250e7a08fac",
+    "output_shape_metadata_on_source": true,
+    "format": "NCHW linear CHW",
+    "dtype": "float16"
+  },
+  "runtime": {
+    "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/runtime-exact/trtexec": {
+      "sha256": "af9ed937b357eef04f7ce050f2a89cb8689ff407dc820ccb8653c5192b8ebb85",
+      "bytes": 2747640
+    },
+    "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/runtime-exact/libnvinfer.so.11": {
+      "sha256": "cb9bfff609c289d349c4782dedd16d38f4bb5417c444c62acba45ba80fb99268",
+      "bytes": 825086672
+    },
+    "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/runtime-exact/libnvonnxparser.so.11": {
+      "sha256": "3679441efa20ff6bc5b0ddfaea03e917a52a54fd20404f9bebc72e65e27ca2b4",
+      "bytes": 3627808
+    },
+    "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/runtime-exact/libnvinfer_plugin.so.11": {
+      "sha256": "0a4c2b91a501ec3254a9f1d5904719e800ce1b0c3fa0435a2d5a17567cd9d9a9",
+      "bytes": 47121840
+    },
+    "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/runtime-exact/libnvinfer_builder_resource_ptx.so.11.5.0": {
+      "sha256": "3b34e62ac3d2b19f5fa1ee2c392d30d255e543ea4ab53d93ad5ce201c0efd273",
+      "bytes": 241230200
+    },
+    "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/runtime-exact/libnvinfer_builder_resource_sm89.so.11.5.0": {
+      "sha256": "d63722411e0af2a08b56798e32a755dc147a800064588ab374094d5c74dcc2e6",
+      "bytes": 188873736
+    },
+    "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/runtime-exact/libnvrtc.so.13": {
+      "sha256": "98a317ff5d2176dee5a04235c6663f8d553d5ed95b3104cbf7fb198cbf76a10d",
+      "bytes": 141163664
+    },
+    "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/runtime-exact/libnvrtc-builtins.so.13.5": {
+      "sha256": "6cecb2fd3e562bab1cb1c6e192f8f828157683c8febb22a00e178f9faf4e7f6a",
+      "bytes": 7268296
+    },
+    "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/trt-11.5-candidat/TensorRT-11.5.0.63/include/NvInferRuntime.h": {
+      "sha256": "0cd2fb92e6b13e8015085859f3904bef090ca2b381abfad2e8b411d1f9291e23",
+      "bytes": 226922
+    },
+    "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/trt-11.5-candidat/TensorRT-11.5.0.63/include/NvInferVersion.h": {
+      "sha256": "1280dfe33ebf9f4d74921fd5aaa2717eac551f29bb3890bab33a849e9bd03e62",
+      "bytes": 1838
+    },
+    "/opt/cuda/targets/x86_64-linux/lib/libcudart.so.13": {
+      "sha256": "be114eaabb3f3251cf30b6e334be5e8c3cf1b12c0a11c17295a810dd83cc141a",
+      "bytes": 806720
+    }
+  },
+  "argv": [
+    "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/runtime-exact/trtexec",
+    "--onnx=/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/tfix-libaji033-20261130/partitions-half-derive/bloc2-batch1.onnx",
+    "--device=0",
+    "--skipInference",
+    "--builderOptimizationLevel=3",
+    "--tilingOptimizationLevel=0",
+    "--noCompilationCache",
+    "--profilingVerbosity=detailed",
+    "--inputIOFormats=chw",
+    "--outputIOFormats=chw",
+    "--memPoolSize=workspace:2048M",
+    "--saveEngine=/dev/shm/kirari-portable-trt.Bhl6YL/temporalfix-b2/model.plan",
+    "--exportLayerInfo=/dev/shm/kirari-portable-trt.Bhl6YL/temporalfix-b2/builder.layers.json"
+  ],
+  "cold": true,
+  "cuda_cache_disabled": true,
+  "locks": [
+    "/run/user/1000/kirari-banc-zml-1000.lock",
+    "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/rtx.lock"
+  ],
+  "bounds": {
+    "scratch_bytes": 536870912,
+    "process_rss_bytes": 6442450944,
+    "log_bytes": 16777216,
+    "plan_bytes": 268435456,
+    "workspace_gpu_mib": 2048
+  },
+  "status": "ENGINE_BUILT_PENDING_GPU_QUALIFICATION",
+  "plan_path": "/dev/shm/kirari-portable-trt.Bhl6YL/temporalfix-b2/model.plan",
+  "plan_sha256": "ff89955d66e6dfe213fa818b1540a0636d00a00eaf3c11c72f256f4223fa5cb1",
+  "builder_inspector_sha256": "89b5f382b99a26b25b7ca98993f543d55dc384e952e5f6e18f8541392cd5b165",
+  "builder_log_path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/trt-witness/logs/kirari-portable-trt.Bhl6YL.temporalfix-b2.build.log",
+  "builder_log_sha256": "3dece47d128a72c573ee055eb6188e08d84f9f8af631ad628b7630fda3667fae",
+  "cap_reason": null,
+  "peak_sampled_scratch_bytes": 331776,
+  "peak_sampled_process_rss_bytes": 1603661824,
+  "timeout_seconds": 300
+}

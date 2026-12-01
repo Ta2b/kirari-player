@@ -1,0 +1,27 @@
+TensorRT : plans en cache uniquement, constructeur désactivé
+TensorRT 110500 sur NVIDIA GeForce RTX 4070 Ti (sm 8.9), 4 voies de calcul
+[prepare] rife_v4.25-fusion3-1088x1920-de0fb71ae50fe082-encode 1920x1088 : moteur en cache aji-v3-4f80c5720b287b92f4fc55e7bbc1c6cb9005e0664d3eb7a5937704a864959b6f.engine
+[prepare] rife_v4.25-fusion3-1088x1920-de0fb71ae50fe082-bloc0 240x136 : moteur en cache aji-v3-8814ee9a83d2dae1378d8ff16c7e25815181660163c3e23ddddc24ba0d0793a9.engine
+[prepare] rife_v4.25-fusion3-1088x1920-de0fb71ae50fe082-bloc1 240x136 : moteur en cache aji-v3-f39e0d4da93c0fb13c4c9a1bab3bd71e20f1075841c9364589e8ea3b2d53c332.engine
+[prepare] rife_v4.25-fusion3-1088x1920-de0fb71ae50fe082-bloc2 480x272 : moteur en cache aji-v3-da960b606640104a3455b72430f023e408bbf638de5c6ae928ccd0438b6b44f7.engine
+[prepare] rife_v4.25-fusion3-1088x1920-de0fb71ae50fe082-bloc3 960x544 : moteur en cache aji-v3-f1d761da9b82101eeccd402770fc5cecab6b13714f2654915ab25fe6cfe2629e.engine
+[prepare] rife_v4.25-fusion3-1088x1920-de0fb71ae50fe082-bloc4 1920x1088 : moteur en cache aji-v3-0b6ea70b157afe7afe8321e6805ac48312f4a147a8a9d3a201aa83bd78d3ebd6.engine
+TensorRT : Loaded engine size: 0 MiB
+TensorRT : [MemUsageChange] TensorRT-managed allocation in IExecutionContext creation: CPU +0, GPU +8, now: CPU 0, GPU 15 (MiB)
+TensorRT : Loaded engine size: 5 MiB
+TensorRT : [MemUsageChange] TensorRT-managed allocation in IExecutionContext creation: CPU +0, GPU +0, now: CPU 0, GPU 21 (MiB)
+TensorRT : Loaded engine size: 2 MiB
+TensorRT : [MemUsageChange] TensorRT-managed allocation in IExecutionContext creation: CPU +0, GPU +0, now: CPU 0, GPU 24 (MiB)
+TensorRT : Loaded engine size: 1 MiB
+TensorRT : [MemUsageChange] TensorRT-managed allocation in IExecutionContext creation: CPU +0, GPU +0, now: CPU 0, GPU 26 (MiB)
+TensorRT : Loaded engine size: 1 MiB
+TensorRT : [MemUsageChange] TensorRT-managed allocation in IExecutionContext creation: CPU +0, GPU +1, now: CPU 0, GPU 28 (MiB)
+TensorRT : Loaded engine size: 0 MiB
+TensorRT : [MemUsageChange] TensorRT-managed allocation in IExecutionContext creation: CPU +0, GPU +2, now: CPU 0, GPU 32 (MiB)
+RIFE natif : 171 formes gardées, colle 16 × 4
+RIFE natif repris du verdict gardé (1920×1088, encodeur f32, bloc 0 TensorRT, bloc 1 TensorRT, bloc 2 TensorRT, bloc 3 f16 et tête f32, bloc 4 f16, fin fondue ; chaîne contre TensorRT 48.5 dB, 48.5 au verdict ; 3 réseau(x) réglé(s), 0.6 s)
+RIFE fusionné chargé : 1920×1088, 5 blocs, sortie flot et masque
+[tensorrt] RIFE fusionné : graphes CUDA, 3 rejeux, 3 captures, 0 refusées, 0 rejeux refusés, 0 lancements directs faute de place
+profil GPU · moteur RIFE fusionné 1920×1088 : médiane 6.72 ms, p95 6.72 ms, min 6.72 ms, total 7 ms (1 mesures)
+profil GPU · rôle interpolation : médiane 6.72 ms, p95 6.72 ms, min 6.72 ms, total 7 ms (1 mesures)
+ABI 66, layout b7be1118b57903de

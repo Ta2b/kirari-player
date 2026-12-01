@@ -1,0 +1,1196 @@
+{
+  "scratch": "/dev/shm/kirari-tfix-vk-reviewed.l56hh3vb",
+  "base": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/rc115-stack-only-candidate",
+  "gpu": false,
+  "objects": [
+    {
+      "source": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/slang-cubecl/tfix-glue/backend-private-reviewed/overlay/src/gpu/vulkan/backend/vulkan_backend.cpp",
+      "source_sha256": "e38261d3afbe580eb87c36f08eb50a641e5dbf3605a1ec1a1ebb63d5b80a5baa",
+      "object": "/dev/shm/kirari-tfix-vk-reviewed.l56hh3vb/objects/vulkan_backend.cpp.o",
+      "sha256": "e804181449f15ce0a08c20bf887fb3454fb1accb7ab2cc914030137c8ea09736",
+      "bytes": 445640,
+      "reused": true,
+      "original_compile_log": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/slang-cubecl/tfix-glue/backend-private-reviewed/objects/vulkan_backend.log"
+    },
+    {
+      "source": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/slang-cubecl/tfix-glue/backend-private-reviewed/overlay/src/app/play/chain_temporal.cpp",
+      "source_sha256": "942b280a7168f27a884164fe257448d4815f0f9321c6d9a7a95f9bc370b8f1ed",
+      "object": "/dev/shm/kirari-tfix-vk-reviewed.l56hh3vb/objects/chain_temporal.cpp.o",
+      "sha256": "80b94b53a5a9285800b3538cd4bf5c2565cfa5af02a1872d020a2c8495ae52a1",
+      "bytes": 280600,
+      "reused": true,
+      "original_compile_log": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/slang-cubecl/tfix-glue/backend-private-reviewed/objects/chain_temporal.log"
+    },
+    {
+      "source": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/slang-cubecl/tfix-glue/backend-private-reviewed/overlay/src/app/play/player_run.cpp",
+      "source_sha256": "74326a19f410ce986f0f0b2165a1f3cc83904c65e2656901ea2796e30b819b3a",
+      "object": "/dev/shm/kirari-tfix-vk-reviewed.l56hh3vb/objects/player_run.cpp.o",
+      "sha256": "8573d1046d4e99db7ef3013f8a533d6773fe786a3369254dfa25040db6a27f63",
+      "bytes": 838512,
+      "reused": true,
+      "original_compile_log": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/slang-cubecl/tfix-glue/backend-private-reviewed/objects/player_run.log"
+    },
+    {
+      "source": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/slang-cubecl/tfix-glue/backend-private-reviewed/overlay/src/app/play/stage_fallback.cpp",
+      "source_sha256": "a5ffc49b95de456671f618b95a9d49b88c7b4a10db3db4d0e8852f29b5eaf33f",
+      "object": "/dev/shm/kirari-tfix-vk-reviewed.l56hh3vb/objects/stage_fallback.cpp.o",
+      "sha256": "5168e022307f39743f290e0912ffe44d10168edc0fde96f2011fa57e2d22415b",
+      "bytes": 308216,
+      "reused": true,
+      "original_compile_log": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/slang-cubecl/tfix-glue/backend-private-reviewed/objects/stage_fallback.log"
+    },
+    {
+      "source": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/slang-cubecl/tfix-glue/backend-private-reviewed/overlay/src/app/play/upscale_temporal.cpp",
+      "source_sha256": "8045768323cfa76f8b6dd73606d512ee02fe4e95c5eee7eb1328a7f549029409",
+      "object": "/dev/shm/kirari-tfix-vk-reviewed.l56hh3vb/objects/upscale_temporal.cpp.o",
+      "sha256": "593f370894ec2e8a44932eb18d3c3e9916a879c83305260fd51a7428994295bc",
+      "bytes": 251736,
+      "reused": true,
+      "original_compile_log": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/slang-cubecl/tfix-glue/backend-private-reviewed/objects/upscale_temporal.log"
+    },
+    {
+      "source": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/slang-cubecl/tfix-glue/backend-private-reviewed/overlay/src/gpu/vulkan/backend/tfix_fused_engine.cpp",
+      "source_sha256": "c61bf3e161bf20abd56e79546d8e431179b801d83608841922398e742d2ed76d",
+      "object": "/dev/shm/kirari-tfix-vk-reviewed.l56hh3vb/objects/tfix_fused_engine.cpp.o",
+      "sha256": "a30c1854db9d7e28afcae8848d4e9962b22c83c06d5ddeb596207eb98967e691",
+      "bytes": 72528,
+      "reused": true,
+      "original_compile_log": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/slang-cubecl/tfix-glue/backend-private-reviewed/objects/tfix_fused_engine.log"
+    },
+    {
+      "source": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/slang-cubecl/tfix-glue/backend-private-reviewed/overlay/src/gpu/vulkan/backend/vulkan_tfix_fused.cpp",
+      "source_sha256": "b08a79d8b9cab20663710c5f0fc097de330f55faa7f752514f3cae28e6741324",
+      "object": "/dev/shm/kirari-tfix-vk-reviewed.l56hh3vb/objects/vulkan_tfix_fused.cpp.o",
+      "sha256": "72e6350b02f07c1dab834f01bcc3f0cae6a7d49fbdedbb8c9427ca2ebd01470e",
+      "bytes": 152080,
+      "reused": true,
+      "original_compile_log": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/slang-cubecl/tfix-glue/backend-private-reviewed/objects/vulkan_tfix_fused.log"
+    },
+    {
+      "source": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/rc115-stack-only-candidate/src/gpu/vulkan/backend/drba_fused_engine.cpp",
+      "source_sha256": "6e8288a0a50483276cd2152342c7cf5671cca4e7dde6bf349afb2a7c687bdf92",
+      "object": "/dev/shm/kirari-tfix-vk-reviewed.l56hh3vb/objects/drba_fused_engine.cpp.o",
+      "sha256": "e14e8ee7539b0db54a41bcac708deaa31f90dfc25387e8313ae5cb5fc47eb16b",
+      "bytes": 280040,
+      "reused": false
+    },
+    {
+      "source": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/rc115-stack-only-candidate/src/gpu/vulkan/backend/vulkan_span8.cpp",
+      "source_sha256": "2ec2be7bbd13a349d72cee1f6294c7aa0d563bf2393fb88af7cffce59857a4b8",
+      "object": "/dev/shm/kirari-tfix-vk-reviewed.l56hh3vb/objects/vulkan_span8.cpp.o",
+      "sha256": "25e9cce5685e34b750ba4479c7d8285b6282fec54352510a81a75b0f6a38bd85",
+      "bytes": 79416,
+      "reused": false
+    },
+    {
+      "source": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/rc115-stack-only-candidate/src/gpu/vulkan/backend/rife_fused_engine.cpp",
+      "source_sha256": "0cec0b5f4f34b5ad1b10d0e24b8711222fbe0c212edc3f1a1e56ebfc3b02ac90",
+      "object": "/dev/shm/kirari-tfix-vk-reviewed.l56hh3vb/objects/rife_fused_engine.cpp.o",
+      "sha256": "ffbbccc1da7af0de5b6644dc1b44d2b407af48a8252fa7486345504500e5f98e",
+      "bytes": 298416,
+      "reused": false
+    },
+    {
+      "source": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/rc115-stack-only-candidate/src/gpu/vulkan/backend/vulkan_drba_fused.cpp",
+      "source_sha256": "eebb37259904405594d23214adf11aeeb121858e4561a8e11b8f254b4a5ccd1a",
+      "object": "/dev/shm/kirari-tfix-vk-reviewed.l56hh3vb/objects/vulkan_drba_fused.cpp.o",
+      "sha256": "57847801181577f9ce21f9533f9340f12245020da6790d6903d5445711b65444",
+      "bytes": 254824,
+      "reused": false
+    },
+    {
+      "source": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/rc115-stack-only-candidate/src/gpu/vulkan/backend/vulkan_rife_fused.cpp",
+      "source_sha256": "cacb45c6c193137b5915cfe68186c4f6659fd1e3cae3372c845bfd09d725a111",
+      "object": "/dev/shm/kirari-tfix-vk-reviewed.l56hh3vb/objects/vulkan_rife_fused.cpp.o",
+      "sha256": "af03a64994e9eff4fa0b785c31edc8e4dbb08caab125bc16cb21e47e101bb0d9",
+      "bytes": 253552,
+      "reused": false
+    },
+    {
+      "source": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/rc115-stack-only-candidate/src/gpu/vulkan/backend/vulkan_backend_runtime.cpp",
+      "source_sha256": "a866d5e3c0c52116590e9cd66e416792d3a8646c54c68b526644d285cae1b726",
+      "object": "/dev/shm/kirari-tfix-vk-reviewed.l56hh3vb/objects/vulkan_backend_runtime.cpp.o",
+      "sha256": "19233860ebb7ef8dde992d38fdac3584b69a687275a54c6642583f05466eec0b",
+      "bytes": 309184,
+      "reused": false
+    },
+    {
+      "source": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/rc115-stack-only-candidate/src/gpu/vulkan/backend/vulkan_span_derive.cpp",
+      "source_sha256": "0c0dac9dd12fca12acfd13374e26f1d606c6e298f83dd3e5ebaefb963920b99f",
+      "object": "/dev/shm/kirari-tfix-vk-reviewed.l56hh3vb/objects/vulkan_span_derive.cpp.o",
+      "sha256": "535f63fdfac2b96ef0462bf82ab3deea241a325cddba7818818c5ea7b1ec3243",
+      "bytes": 294696,
+      "reused": false
+    },
+    {
+      "source": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/rc115-stack-only-candidate/src/gpu/vulkan/backend/entry.cpp",
+      "source_sha256": "2f1af058a184d97b0a537f37943f9c1e31a47c5766c7d4109b5c627787bbeb8d",
+      "object": "/dev/shm/kirari-tfix-vk-reviewed.l56hh3vb/objects/entry.cpp.o",
+      "sha256": "1f8926753ec29d7fb636899158998020312112ed73c0dac5a200b3418e6e576c",
+      "bytes": 366952,
+      "reused": false
+    },
+    {
+      "source": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/rc115-stack-only-candidate/src/app/play/machine_calibration.cpp",
+      "source_sha256": "89066db34f049abad2f4edeb529d3973ce3b773d204e2863aceec5622385a2fe",
+      "object": "/dev/shm/kirari-tfix-vk-reviewed.l56hh3vb/objects/machine_calibration.cpp.o",
+      "sha256": "6691e89a3c9869cc950e5d1c51ebca0a14b0253e0bae73ffd8f99050cfdc0f9e",
+      "bytes": 827376,
+      "reused": false
+    },
+    {
+      "source": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/rc115-stack-only-candidate/src/app/play/chain.cpp",
+      "source_sha256": "a6780c7ca1b93f5fe09967923c03387f5b8821f49b8d8b814ad0d3cc5afb5c56",
+      "object": "/dev/shm/kirari-tfix-vk-reviewed.l56hh3vb/objects/chain.cpp.o",
+      "sha256": "f101fd9ede20e7ab930c41db4045d532b5255cf3018156758b26a33f8d8e2b94",
+      "bytes": 501440,
+      "reused": false
+    },
+    {
+      "source": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/rc115-stack-only-candidate/src/app/play/chain_shots.cpp",
+      "source_sha256": "c916f2bebbb8e6c7136e63bc933631b973662f74cd09d61e85cc602e9c4718e8",
+      "object": "/dev/shm/kirari-tfix-vk-reviewed.l56hh3vb/objects/chain_shots.cpp.o",
+      "sha256": "dead3977c14c4937d892c4e53c73af71dba1eeb6985326a4ffd4ca62d1105190",
+      "bytes": 298744,
+      "reused": false
+    },
+    {
+      "source": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/rc115-stack-only-candidate/src/app/play/chain_half.cpp",
+      "source_sha256": "2cef5ff1865367e06d3cdd0afc04446a658eee98dd820056e2cc2a56841adb39",
+      "object": "/dev/shm/kirari-tfix-vk-reviewed.l56hh3vb/objects/chain_half.cpp.o",
+      "sha256": "f97337a36dea9b2f52d564af168731289af291dbe05c54a9a0a5858f34926cb1",
+      "bytes": 236816,
+      "reused": false
+    },
+    {
+      "source": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/rc115-stack-only-candidate/src/app/play/chain_rife.cpp",
+      "source_sha256": "f6c599eb012f9bfe2c0e4f5bde5385cddb710d85eb2815911a0acbcbc99bc526",
+      "object": "/dev/shm/kirari-tfix-vk-reviewed.l56hh3vb/objects/chain_rife.cpp.o",
+      "sha256": "c53aa95d905d3c549842f443ac3e27080b7d53f5c5c1ad7a20d6b905362bc89c",
+      "bytes": 277808,
+      "reused": false
+    },
+    {
+      "source": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/rc115-stack-only-candidate/src/app/play/chain_gmfss.cpp",
+      "source_sha256": "d65d9d95a8542b79f52da73eef5e5663bf45192e9f1ff1b0852d046befab31ac",
+      "object": "/dev/shm/kirari-tfix-vk-reviewed.l56hh3vb/objects/chain_gmfss.cpp.o",
+      "sha256": "36b14e305ff95e8c27c83752e4dc24fdf1c93a3ae0cc35c93f1cd4b67468e6d2",
+      "bytes": 263256,
+      "reused": false
+    },
+    {
+      "source": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/rc115-stack-only-candidate/src/app/play/chain_hdr.cpp",
+      "source_sha256": "2c14555b0c303f4cd53ed1f059908c73e69aeb436ea519aad512ad423a748f23",
+      "object": "/dev/shm/kirari-tfix-vk-reviewed.l56hh3vb/objects/chain_hdr.cpp.o",
+      "sha256": "bea8bdd6ac080b57456beea7d7982b97b66f7396b0698e0a782d74a5125f5928",
+      "bytes": 345632,
+      "reused": false
+    },
+    {
+      "source": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/rc115-stack-only-candidate/src/app/play/chain_setup.cpp",
+      "source_sha256": "cc9d8a6379d913f0fdb182da4f3e55336ff8a78fbcb269fe389bd8b7d53c3db1",
+      "object": "/dev/shm/kirari-tfix-vk-reviewed.l56hh3vb/objects/chain_setup.cpp.o",
+      "sha256": "9435f5f5e9b1d18aecd7a1a5d11a40cb216e7adcfddaef93e1e62dbe952b2b70",
+      "bytes": 498776,
+      "reused": false
+    },
+    {
+      "source": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/rc115-stack-only-candidate/src/app/play/chain_shot_plan.cpp",
+      "source_sha256": "d094aa8fb025d579be7ecbf55e0b3f0f7ccdd0f7793660e1c68fbb73629f9142",
+      "object": "/dev/shm/kirari-tfix-vk-reviewed.l56hh3vb/objects/chain_shot_plan.cpp.o",
+      "sha256": "3c7be4896509d6cbd9e57fe221506cd3b0706d1ac27b534eba3d364340f978d1",
+      "bytes": 214528,
+      "reused": false
+    },
+    {
+      "source": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/rc115-stack-only-candidate/src/app/play/chain_upscaler.cpp",
+      "source_sha256": "ebd3d6b0fc5652acced0366570c681b7c8a692b9c3aba5a1527bc9ba120e3a14",
+      "object": "/dev/shm/kirari-tfix-vk-reviewed.l56hh3vb/objects/chain_upscaler.cpp.o",
+      "sha256": "e77236f4945112ffc7697b801199e1ea17204dfaf06cb60645e3069216991490",
+      "bytes": 228672,
+      "reused": false
+    },
+    {
+      "source": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/rc115-stack-only-candidate/src/app/play/chain_stats.cpp",
+      "source_sha256": "ef9062d782c9404fc53cbbc8259825f7a42c6ef7186afb40e5a7f7df344f7818",
+      "object": "/dev/shm/kirari-tfix-vk-reviewed.l56hh3vb/objects/chain_stats.cpp.o",
+      "sha256": "c49f04015d2f2ee06b6c89483bd338a8d4919802ac1d2be41c22c088f80259a2",
+      "bytes": 341976,
+      "reused": false
+    },
+    {
+      "source": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/rc115-stack-only-candidate/src/app/play/chain_shape.cpp",
+      "source_sha256": "e1e391f6adf39e474cb83f2d00b1781f089f88e2f84891274a4e91820303a97f",
+      "object": "/dev/shm/kirari-tfix-vk-reviewed.l56hh3vb/objects/chain_shape.cpp.o",
+      "sha256": "63b355754832a28da1e24dcc00705428c38e76dfd159c8d9c8d337acb0ebf17c",
+      "bytes": 240696,
+      "reused": false
+    },
+    {
+      "source": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/rc115-stack-only-candidate/src/app/play/engine_downloads.cpp",
+      "source_sha256": "0dc5859dbd8384c823c2ed39a310473a467337bb13fc4587a93a9a450847ad7e",
+      "object": "/dev/shm/kirari-tfix-vk-reviewed.l56hh3vb/objects/engine_downloads.cpp.o",
+      "sha256": "a72d14058acf9549524d57a93f3f424ced4739f24d550d1a4868c5c88004e55b",
+      "bytes": 409384,
+      "reused": false
+    },
+    {
+      "source": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/rc115-stack-only-candidate/src/app/play/export_sink.cpp",
+      "source_sha256": "3d87ea0cd4b6ad00e74fd213e835bbf561279edf3819f92fc6bf7af223667330",
+      "object": "/dev/shm/kirari-tfix-vk-reviewed.l56hh3vb/objects/export_sink.cpp.o",
+      "sha256": "55d2811842e38a816b78a856d21450b84791db816af54e1c67f8a38f6c509dce",
+      "bytes": 250952,
+      "reused": false
+    },
+    {
+      "source": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/rc115-stack-only-candidate/src/app/play/engine_screen.cpp",
+      "source_sha256": "85eab81167032dfe27b34c2642ba6a817c7d217dc5f4f6feec835587b72d2226",
+      "object": "/dev/shm/kirari-tfix-vk-reviewed.l56hh3vb/objects/engine_screen.cpp.o",
+      "sha256": "abc54b9c8a7eb68fb6b0d5b657c0fe56bac1c8b3262af11bad5fa7ac3e33544f",
+      "bytes": 679696,
+      "reused": false
+    },
+    {
+      "source": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/rc115-stack-only-candidate/src/app/play/export_run.cpp",
+      "source_sha256": "0d546535bef6d258c61771779edb84fdd9d4ca5051a096a894783ac248dd0d05",
+      "object": "/dev/shm/kirari-tfix-vk-reviewed.l56hh3vb/objects/export_run.cpp.o",
+      "sha256": "d5b337bd2026a293f837d201c7b35a3a619360cb26314116252075f247f338e1",
+      "bytes": 419296,
+      "reused": false
+    },
+    {
+      "source": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/rc115-stack-only-candidate/src/app/play/host_choices.cpp",
+      "source_sha256": "111b374f947aa7fd056ae242afcc5f16670320f5232a2cadfecb38f567b3c345",
+      "object": "/dev/shm/kirari-tfix-vk-reviewed.l56hh3vb/objects/host_choices.cpp.o",
+      "sha256": "333680f8a48f5096ee8bdd54d5bcfd4d3a95b261133c450d121d0115e2354b3b",
+      "bytes": 34632,
+      "reused": false
+    },
+    {
+      "source": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/rc115-stack-only-candidate/src/app/play/window_vrr.cpp",
+      "source_sha256": "6be8c814f43d5e5f2cee337ce1069ba80cea2b51c9ca514a39ab5a98ae5edb2e",
+      "object": "/dev/shm/kirari-tfix-vk-reviewed.l56hh3vb/objects/window_vrr.cpp.o",
+      "sha256": "d283b19cfc52d813537f734fc53a61f98cb56c67411dfc3c2db75cc78047eba4",
+      "bytes": 3800,
+      "reused": false
+    },
+    {
+      "source": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/rc115-stack-only-candidate/src/app/play/home_screen.cpp",
+      "source_sha256": "b6d5da9310f0c5874ceffc5542b830a197807fe2cb308cf50cdea1c775d01811",
+      "object": "/dev/shm/kirari-tfix-vk-reviewed.l56hh3vb/objects/home_screen.cpp.o",
+      "sha256": "fad43170265592f5b0f771d027b7b3236e0bf46db95130dc5995cd9866cfdae7",
+      "bytes": 571872,
+      "reused": false
+    },
+    {
+      "source": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/rc115-stack-only-candidate/src/app/play/host_facts.cpp",
+      "source_sha256": "1fb258b5f77f81eb19e1291dceeee4e6b2e75212b72bdfa4ddfde97aee1eb82b",
+      "object": "/dev/shm/kirari-tfix-vk-reviewed.l56hh3vb/objects/host_facts.cpp.o",
+      "sha256": "e14393c4a99bcdba4f3d0f7425ac92b51b1b3df70a77109f41867f2cc0c36e4d",
+      "bytes": 234480,
+      "reused": false
+    },
+    {
+      "source": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/rc115-stack-only-candidate/src/app/play/resource_usage.cpp",
+      "source_sha256": "e549dbc1b7c6479fd730c703300f2826f62c5b58619a10edfcdf2470ad262a06",
+      "object": "/dev/shm/kirari-tfix-vk-reviewed.l56hh3vb/objects/resource_usage.cpp.o",
+      "sha256": "b14dbb8cd8073260684f7f4cffe7111744a87cb6fe210991b441b62971b29b18",
+      "bytes": 287656,
+      "reused": false
+    },
+    {
+      "source": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/rc115-stack-only-candidate/src/app/play/display_probe.cpp",
+      "source_sha256": "0a192d3d2430884fd9aff4177fbbe74a1459a53ed10fd47c0f549152398ef8fb",
+      "object": "/dev/shm/kirari-tfix-vk-reviewed.l56hh3vb/objects/display_probe.cpp.o",
+      "sha256": "c07414b0dbb0aafc4e3aaec8bb469d079c10c05adcd972597d4b94ff15369237",
+      "bytes": 284424,
+      "reused": false
+    },
+    {
+      "source": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/rc115-stack-only-candidate/src/app/play/chain_retreat.cpp",
+      "source_sha256": "c488d87aceeb1bc25c0ba8c336d1ef097fa0116f7634764177174381d311107d",
+      "object": "/dev/shm/kirari-tfix-vk-reviewed.l56hh3vb/objects/chain_retreat.cpp.o",
+      "sha256": "0868491ecc30a1b7a7fbb36e256fc69bb1596e43aa192697d633a35eab2145d7",
+      "bytes": 2408,
+      "reused": false
+    },
+    {
+      "source": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/rc115-stack-only-candidate/src/app/play/display_gpu.cpp",
+      "source_sha256": "cb1d3bc1746a77a38afff0e095621bad8be2e7411bdb55f4941bd4d77046ef56",
+      "object": "/dev/shm/kirari-tfix-vk-reviewed.l56hh3vb/objects/display_gpu.cpp.o",
+      "sha256": "6cea5d79c0e9a1816e02edab0e25f5fc53d9f3446c73ffce57ffd739b77a3a3f",
+      "bytes": 233632,
+      "reused": false
+    },
+    {
+      "source": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/rc115-stack-only-candidate/src/app/play/display_follow.cpp",
+      "source_sha256": "2c540364afa6ad745ba59f64697e61d4ca1638f34cb73df99aeb18fc1b04d43d",
+      "object": "/dev/shm/kirari-tfix-vk-reviewed.l56hh3vb/objects/display_follow.cpp.o",
+      "sha256": "2206ec25d79946060c8573f45c1a2db7d6dcdaf20b6cafdb920ef455396940af",
+      "bytes": 320128,
+      "reused": false
+    },
+    {
+      "source": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/rc115-stack-only-candidate/src/app/play/player_probe.cpp",
+      "source_sha256": "23506b2bc39b5d29c146a0cc5d2b0097fdad09feae914709711a1ecbed9d7ee9",
+      "object": "/dev/shm/kirari-tfix-vk-reviewed.l56hh3vb/objects/player_probe.cpp.o",
+      "sha256": "b3a5c5fbd10fb7e2d547f060ba7f39580ba848207153b089edf13e83d4e48bd7",
+      "bytes": 346016,
+      "reused": false
+    },
+    {
+      "source": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/rc115-stack-only-candidate/src/app/play/motion_cut.cpp",
+      "source_sha256": "33ea34bff464c87182e13a6513c620e324d1dcf8b6c6881970029b01bedeb504",
+      "object": "/dev/shm/kirari-tfix-vk-reviewed.l56hh3vb/objects/motion_cut.cpp.o",
+      "sha256": "b0116d27ba121754acc336daffe6dc1c8fd72abb6db7bcd0d10184df5dbe11ad",
+      "bytes": 215824,
+      "reused": false
+    },
+    {
+      "source": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/rc115-stack-only-candidate/src/app/play/osd_text.cpp",
+      "source_sha256": "c951304225585b537d6a2fa156c296861c42bd484d8f1173053a2dda82f695e2",
+      "object": "/dev/shm/kirari-tfix-vk-reviewed.l56hh3vb/objects/osd_text.cpp.o",
+      "sha256": "f00170c409fd2a08cf774365567bfae10532c493ab2b58c1edbe7444b6d27bca",
+      "bytes": 247040,
+      "reused": false
+    },
+    {
+      "source": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/rc115-stack-only-candidate/src/app/play/placebo_export_vulkan.cpp",
+      "source_sha256": "994dceee5f7b0047c4eaf6767ff2b12a4851c89648d76c088dbc99353b7752ec",
+      "object": "/dev/shm/kirari-tfix-vk-reviewed.l56hh3vb/objects/placebo_export_vulkan.cpp.o",
+      "sha256": "7163ea81ef92a8b8666b7daa6a7b7469f38bdbe828ef8569646b351d0a6688bc",
+      "bytes": 233832,
+      "reused": false
+    },
+    {
+      "source": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/rc115-stack-only-candidate/src/app/play/placebo_export.cpp",
+      "source_sha256": "83b358409fab4adac30c51a3421dc703aa477894eb18e4265a3f80bc639c64a9",
+      "object": "/dev/shm/kirari-tfix-vk-reviewed.l56hh3vb/objects/placebo_export.cpp.o",
+      "sha256": "28957d638be997f5a9b509219ff4958e91fcd1d8393ea673d2decf8e2dcbb119",
+      "bytes": 293744,
+      "reused": false
+    },
+    {
+      "source": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/rc115-stack-only-candidate/src/app/play/placebo_grade.cpp",
+      "source_sha256": "40fac13c5ddd954e118fe2e3e1b98dfe6dacbf41892e3c51c6261f83caa7443b",
+      "object": "/dev/shm/kirari-tfix-vk-reviewed.l56hh3vb/objects/placebo_grade.cpp.o",
+      "sha256": "842ca4825bd6f89522a7da6dd1f8e44c009a34b3a056cf2a4e6e40671098aeeb",
+      "bytes": 255472,
+      "reused": false
+    },
+    {
+      "source": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/rc115-stack-only-candidate/src/app/play/pipeline.cpp",
+      "source_sha256": "db44f38ef11b2efcff0790bd7da7872c23e44deed899013759a85a70a6408be3",
+      "object": "/dev/shm/kirari-tfix-vk-reviewed.l56hh3vb/objects/pipeline.cpp.o",
+      "sha256": "94f60a73ca2ea10c59971eca3967915de99ccf11198951e84124efc1b20135fc",
+      "bytes": 440696,
+      "reused": false
+    },
+    {
+      "source": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/rc115-stack-only-candidate/src/app/play/placebo_cache.cpp",
+      "source_sha256": "e57a7c24b6c4269c3411ec38072f7fde24c7052ce21fed5ecbebc93479c20373",
+      "object": "/dev/shm/kirari-tfix-vk-reviewed.l56hh3vb/objects/placebo_cache.cpp.o",
+      "sha256": "8e48f25cbdb9f3ba1298ba8916e69642c3c9b639dc3c06a4ee02f8145ed8b25e",
+      "bytes": 242320,
+      "reused": false
+    },
+    {
+      "source": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/rc115-stack-only-candidate/src/app/play/placebo_open.cpp",
+      "source_sha256": "e79b86d2e6c5ee40e5b938af1cb0378e103b0d07a5a4088319ba4a571958e183",
+      "object": "/dev/shm/kirari-tfix-vk-reviewed.l56hh3vb/objects/placebo_open.cpp.o",
+      "sha256": "7ee27d5a24a5e5546ae33068799349a5db62e87b75c5ac2c4de5942f90d321cf",
+      "bytes": 397152,
+      "reused": false
+    },
+    {
+      "source": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/rc115-stack-only-candidate/src/app/play/placebo_offscreen.cpp",
+      "source_sha256": "eae4e70a58f8146f5d1ea440d96d92b086a9a83eb7b253abda970bb6900b45e9",
+      "object": "/dev/shm/kirari-tfix-vk-reviewed.l56hh3vb/objects/placebo_offscreen.cpp.o",
+      "sha256": "081aa561cdfd7e12aa5ae50e635056517de601b398159ed66916940c4dbdabc1",
+      "bytes": 3880,
+      "reused": false
+    },
+    {
+      "source": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/rc115-stack-only-candidate/src/app/play/placebo_overlays.cpp",
+      "source_sha256": "1511b57c5a6a241d202050098861c876c07e5a8b33b1d112db06f3e913894c4d",
+      "object": "/dev/shm/kirari-tfix-vk-reviewed.l56hh3vb/objects/placebo_overlays.cpp.o",
+      "sha256": "e3baddbbf6b65e9ce58a90e247a71f5d712fcd61b18d4de4b9120b9e73c727de",
+      "bytes": 233536,
+      "reused": false
+    },
+    {
+      "source": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/rc115-stack-only-candidate/src/app/play/placebo_source_grade.cpp",
+      "source_sha256": "e48b5287dc66adb4012c3df519ff4669b04c1ec23b05fa5472a97a8370acc949",
+      "object": "/dev/shm/kirari-tfix-vk-reviewed.l56hh3vb/objects/placebo_source_grade.cpp.o",
+      "sha256": "ec88e86f190730543bb59e0f63cc10e7eef5b5658a7073613b3fff567ce8c263",
+      "bytes": 243328,
+      "reused": false
+    },
+    {
+      "source": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/rc115-stack-only-candidate/src/app/play/placebo_ring.cpp",
+      "source_sha256": "6206918100c1743177032e40b58af4b5c5e1ce515b75f815a6dd9e92f0dd4247",
+      "object": "/dev/shm/kirari-tfix-vk-reviewed.l56hh3vb/objects/placebo_ring.cpp.o",
+      "sha256": "893b98a61ed25ddb41eadd9d9c690b99c5e5d7ea6bb2a4e226ac16b378b0addd",
+      "bytes": 240344,
+      "reused": false
+    },
+    {
+      "source": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/rc115-stack-only-candidate/src/app/play/placebo_screen.cpp",
+      "source_sha256": "a98f731d4b55828476ced61870f19e4393d4defd6f1bd3c592f6baa7189f5f19",
+      "object": "/dev/shm/kirari-tfix-vk-reviewed.l56hh3vb/objects/placebo_screen.cpp.o",
+      "sha256": "fb6de5f65eab7f96f4e35d6fea6c47a96c78566968e8ad24e491ab79aa2a1dc2",
+      "bytes": 404504,
+      "reused": false
+    },
+    {
+      "source": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/rc115-stack-only-candidate/src/app/play/placebo_snapshot.cpp",
+      "source_sha256": "a9f746f145cc155a680bdca3dd6cf169747d46cdf73a29f3f00b689570df3e88",
+      "object": "/dev/shm/kirari-tfix-vk-reviewed.l56hh3vb/objects/placebo_snapshot.cpp.o",
+      "sha256": "fddc7b978e08bd1c033e54611213c6bcf86c9a582e3f33483d8d61953e8efaca",
+      "bytes": 242384,
+      "reused": false
+    },
+    {
+      "source": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/rc115-stack-only-candidate/src/app/play/player_after.cpp",
+      "source_sha256": "77064b502e0ac68424ed8836a6822114ba3cbb0a69aadf74cce6f51b44eb9049",
+      "object": "/dev/shm/kirari-tfix-vk-reviewed.l56hh3vb/objects/player_after.cpp.o",
+      "sha256": "e8ced1c8142b6fc5300e77fda5bd0fbe98a646b9096539f23f83b20f6f2bf5f0",
+      "bytes": 333816,
+      "reused": false
+    },
+    {
+      "source": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/rc115-stack-only-candidate/src/app/play/player_engines.cpp",
+      "source_sha256": "7d2d6dd28bfd6de8b3eff728e15cb918f30c15d219ea119eedc6d156afcb2178",
+      "object": "/dev/shm/kirari-tfix-vk-reviewed.l56hh3vb/objects/player_engines.cpp.o",
+      "sha256": "7b98ee3f307913250fc0f85667465374ec92599f09c55a7adfaec24adabb766e",
+      "bytes": 635552,
+      "reused": false
+    },
+    {
+      "source": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/rc115-stack-only-candidate/src/app/play/player.cpp",
+      "source_sha256": "cf6cc18bde352fdcb5569cce2dfba690bc3cfce4fa19619ab007847e29078b7b",
+      "object": "/dev/shm/kirari-tfix-vk-reviewed.l56hh3vb/objects/player.cpp.o",
+      "sha256": "25549d617b48ef818158e9d34c92ec8437be1c9670481ef4e89ff55d5edfe084",
+      "bytes": 519184,
+      "reused": false
+    },
+    {
+      "source": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/rc115-stack-only-candidate/src/app/play/session_steps.cpp",
+      "source_sha256": "5fe404b6f82c3f432eee2c49a7bd8e8ba25422f53a83485c738504ff3d6b2ac5",
+      "object": "/dev/shm/kirari-tfix-vk-reviewed.l56hh3vb/objects/session_steps.cpp.o",
+      "sha256": "1f33603448a45265edc83adb0fe5771699ec1f63901e7011c4943e7232222a0e",
+      "bytes": 15112,
+      "reused": false
+    },
+    {
+      "source": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/rc115-stack-only-candidate/src/app/play/present_stats.cpp",
+      "source_sha256": "31fa0c4c0794b341f2b2e2ec306a14f49301c3032e3ce657fa485b333d20e3fb",
+      "object": "/dev/shm/kirari-tfix-vk-reviewed.l56hh3vb/objects/present_stats.cpp.o",
+      "sha256": "64794eaa54f105552c4c6d9acf1852736fa57ad17dc8a2f3a5da650386e51c88",
+      "bytes": 224808,
+      "reused": false
+    },
+    {
+      "source": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/rc115-stack-only-candidate/src/app/play/ring_stage.cpp",
+      "source_sha256": "586680603263140b079e9a860e6d70dff172b0ab551ce631f10c932ea803767f",
+      "object": "/dev/shm/kirari-tfix-vk-reviewed.l56hh3vb/objects/ring_stage.cpp.o",
+      "sha256": "2bd4d07479881d29f2a9fd1fb582cef9b6e2ba06df47e8e1a70f66851b98dbe3",
+      "bytes": 429720,
+      "reused": false
+    },
+    {
+      "source": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/rc115-stack-only-candidate/src/app/play/scripted_input.cpp",
+      "source_sha256": "c8259aefd76cf9ab81608b6a07c671f0cefec5141aaf1afc2563c45448f80612",
+      "object": "/dev/shm/kirari-tfix-vk-reviewed.l56hh3vb/objects/scripted_input.cpp.o",
+      "sha256": "9c2358f48f7a0435d7a86267c7af9ad176fe8c51cfccc7728246fb77c2a541c2",
+      "bytes": 262064,
+      "reused": false
+    },
+    {
+      "source": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/rc115-stack-only-candidate/src/app/play/session.cpp",
+      "source_sha256": "0eabb15dcfa088220d5316b75852c0863a8010b48ae2730e1a760f3bfab39a64",
+      "object": "/dev/shm/kirari-tfix-vk-reviewed.l56hh3vb/objects/session.cpp.o",
+      "sha256": "f9c7d48c753f3994ade0660ea39f6fd38a75d25c97efef4b541d2d5302222035",
+      "bytes": 316840,
+      "reused": false
+    },
+    {
+      "source": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/rc115-stack-only-candidate/src/app/play/session_subtitles.cpp",
+      "source_sha256": "4d1c1330f7ce6a8988814aae58e0ef49c139246704bf1191f5722578d97de211",
+      "object": "/dev/shm/kirari-tfix-vk-reviewed.l56hh3vb/objects/session_subtitles.cpp.o",
+      "sha256": "c1c942991485c17268349d8f61cf829b2962e32f070ef96f59e2ca9a96ad6490",
+      "bytes": 2016,
+      "reused": false
+    },
+    {
+      "source": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/rc115-stack-only-candidate/src/app/play/chain_choices.cpp",
+      "source_sha256": "35c2ea4f92bc2bbc3265e2a93d0d34be9a950e77347d312716d2058c0e3e0df9",
+      "object": "/dev/shm/kirari-tfix-vk-reviewed.l56hh3vb/objects/chain_choices.cpp.o",
+      "sha256": "b32b68c76e5208fa055c37527975648968ceb98480af3769a4cbef14de204b44",
+      "bytes": 60992,
+      "reused": false
+    },
+    {
+      "source": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/rc115-stack-only-candidate/src/app/play/session_display.cpp",
+      "source_sha256": "19d51adbccc46c9c8129faacfa73afa561a7e467d8f117fef276f76dc321349d",
+      "object": "/dev/shm/kirari-tfix-vk-reviewed.l56hh3vb/objects/session_display.cpp.o",
+      "sha256": "97a06b21f45ae6373f16ef4a6066c7de2c54ae40d35885eda2ee4999b0a9d313",
+      "bytes": 6136,
+      "reused": false
+    },
+    {
+      "source": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/rc115-stack-only-candidate/src/app/play/session_osd.cpp",
+      "source_sha256": "1c1f487908c07dda78acb5d3096c5f913fe409bd2b716a602cbb35583e437134",
+      "object": "/dev/shm/kirari-tfix-vk-reviewed.l56hh3vb/objects/session_osd.cpp.o",
+      "sha256": "e136db9c20eba9b3cbed7cae2a91e137343236e9dbe17a372ffd2d47a4856976",
+      "bytes": 244408,
+      "reused": false
+    },
+    {
+      "source": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/rc115-stack-only-candidate/src/app/play/loading_settings.cpp",
+      "source_sha256": "58944e4e5fa147f78b1c1a8bf835d01d6788b8f7627839443dc577afc5ea579c",
+      "object": "/dev/shm/kirari-tfix-vk-reviewed.l56hh3vb/objects/loading_settings.cpp.o",
+      "sha256": "e8b67085446accf0bbc860ca751ea55e91e4eeba0ec065e0019ab9d74cd34801",
+      "bytes": 254496,
+      "reused": false
+    },
+    {
+      "source": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/rc115-stack-only-candidate/src/app/play/ui.cpp",
+      "source_sha256": "f5533a5faf06d28607ee9fb720ff78c6d227bca375fc5d1fb7cbec0abec01ef5",
+      "object": "/dev/shm/kirari-tfix-vk-reviewed.l56hh3vb/objects/ui.cpp.o",
+      "sha256": "636ef21106bece423948deac06f672eef00e13261da5e443b4bac8e4a9d52107",
+      "bytes": 439280,
+      "reused": false
+    },
+    {
+      "source": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/rc115-stack-only-candidate/src/app/play/upscale_half.cpp",
+      "source_sha256": "4074d9b1c8a51567d7cedad2d018b822eea59dd6797c3056d4ba68e0dabfae37",
+      "object": "/dev/shm/kirari-tfix-vk-reviewed.l56hh3vb/objects/upscale_half.cpp.o",
+      "sha256": "9d3dc893b0a3a5a74e4a4b7a9a1d773edcf0f2f04352b73fac2184c880e328fe",
+      "bytes": 31368,
+      "reused": false
+    },
+    {
+      "source": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/rc115-stack-only-candidate/src/app/play/upscale_late.cpp",
+      "source_sha256": "239b420e5593fa7bdc15b6243ad25dac15f2b9a9add289bf511394b242f8091e",
+      "object": "/dev/shm/kirari-tfix-vk-reviewed.l56hh3vb/objects/upscale_late.cpp.o",
+      "sha256": "15460bb2c2e8c9ad4cb189f505877bcbe1635afc16a39fba549dd5fbd66d8134",
+      "bytes": 12824,
+      "reused": false
+    },
+    {
+      "source": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/rc115-stack-only-candidate/src/app/play/upscale_drba.cpp",
+      "source_sha256": "16059cbd8fd0763e1f4aa155a48e57d34aedd2be41ec68287332136f65955b7a",
+      "object": "/dev/shm/kirari-tfix-vk-reviewed.l56hh3vb/objects/upscale_drba.cpp.o",
+      "sha256": "26db58db5b17e6f8c5412cbce4d0ae9f776a4c42962c8b3afa033c60d7b48e1b",
+      "bytes": 224216,
+      "reused": false
+    },
+    {
+      "source": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/rc115-stack-only-candidate/src/app/play/upscale_fate.cpp",
+      "source_sha256": "9d8f4cc9618105e5a2a2a4e8274dea677a2d4be1dec69a9f90d89001f51c071c",
+      "object": "/dev/shm/kirari-tfix-vk-reviewed.l56hh3vb/objects/upscale_fate.cpp.o",
+      "sha256": "82e240736a5a0d2ab45889290cca056742e7ecc5e96cc73d5c5d2f3ccaadb1a4",
+      "bytes": 6992,
+      "reused": false
+    },
+    {
+      "source": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/rc115-stack-only-candidate/src/app/play/upscale_early.cpp",
+      "source_sha256": "04ff09bbc18e78e8f49198e61fce911d2eca67649ecee3d4b4034537499a92c8",
+      "object": "/dev/shm/kirari-tfix-vk-reviewed.l56hh3vb/objects/upscale_early.cpp.o",
+      "sha256": "1967649e6d374dbfeeebe4550bda21374d0db8ac5821eaa9009a05d8c788f1e4",
+      "bytes": 220800,
+      "reused": false
+    },
+    {
+      "source": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/rc115-stack-only-candidate/src/app/play/upscale_ahead.cpp",
+      "source_sha256": "40e3fe171c9fecc0e90c84ea6ef2e4a94720c4850a21bb0a99403fdeb12b92db",
+      "object": "/dev/shm/kirari-tfix-vk-reviewed.l56hh3vb/objects/upscale_ahead.cpp.o",
+      "sha256": "42c41c7e000fbb50070e64d91902e55c1614fe719bb5089424738a32c22a3b61",
+      "bytes": 355672,
+      "reused": false
+    },
+    {
+      "source": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/rc115-stack-only-candidate/src/app/play/upscale_motion.cpp",
+      "source_sha256": "c8ce9319eed7a4e25ed7bf75d58b56df29c766ccb911215e7d88d59f86c8ce8d",
+      "object": "/dev/shm/kirari-tfix-vk-reviewed.l56hh3vb/objects/upscale_motion.cpp.o",
+      "sha256": "1eaeb46716fa12adfe2876fa1db53f73f1713e0498c6dd5ece00c315d84ce433",
+      "bytes": 45352,
+      "reused": false
+    },
+    {
+      "source": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/rc115-stack-only-candidate/src/app/play/upscale_gmfss.cpp",
+      "source_sha256": "7e9af777ef2db8326e5388ebdecb04005276fe3978e60000dcfeff04268b4aff",
+      "object": "/dev/shm/kirari-tfix-vk-reviewed.l56hh3vb/objects/upscale_gmfss.cpp.o",
+      "sha256": "ccf90f764e62e884c2469b250ce6ca9eb9e75b1cb225109f814b34928ce9ba4a",
+      "bytes": 394232,
+      "reused": false
+    },
+    {
+      "source": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/rc115-stack-only-candidate/src/app/play/upscale_smooth.cpp",
+      "source_sha256": "96d3af0d8b6dfcd3e64d3671807acbda385009756afa5bba6aac080152f5f059",
+      "object": "/dev/shm/kirari-tfix-vk-reviewed.l56hh3vb/objects/upscale_smooth.cpp.o",
+      "sha256": "34ea24bf5e3a3008771dc7f9c47d70504c5e4b87eaf6eae6a168b39d911438e2",
+      "bytes": 30120,
+      "reused": false
+    },
+    {
+      "source": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/rc115-stack-only-candidate/src/app/play/upscale_shot.cpp",
+      "source_sha256": "0501ebe3da9feadd4c7e95afdeff0c1ba75ff60ea62bc3c01ced7308238c2d8b",
+      "object": "/dev/shm/kirari-tfix-vk-reviewed.l56hh3vb/objects/upscale_shot.cpp.o",
+      "sha256": "2d00e54dab968bf31c1bf9f4a1493d66997baeacef7df31cf768223f235e7a24",
+      "bytes": 231112,
+      "reused": false
+    },
+    {
+      "source": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/rc115-stack-only-candidate/src/app/play/upscale_stage.cpp",
+      "source_sha256": "b1684ef9870be0dacb21a3d9f82f52c8cf3ab85de5caf464b96da1e027b3f809",
+      "object": "/dev/shm/kirari-tfix-vk-reviewed.l56hh3vb/objects/upscale_stage.cpp.o",
+      "sha256": "ff4dc50fba6f1d0a8674c7f37abd140866339dae88787ff79400c12fc1fff81b",
+      "bytes": 372544,
+      "reused": false
+    },
+    {
+      "source": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/rc115-stack-only-candidate/src/app/play/upscale_start.cpp",
+      "source_sha256": "3d13f3a0049812d694d3443998ccab2a251f1dded70c97e4cf7185bc3de5ef0d",
+      "object": "/dev/shm/kirari-tfix-vk-reviewed.l56hh3vb/objects/upscale_start.cpp.o",
+      "sha256": "f31f09a0508651850cf504fe975e7022522cff4d4821a13f12eeb751050d36cf",
+      "bytes": 341216,
+      "reused": false
+    },
+    {
+      "source": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/rc115-stack-only-candidate/src/app/play/upscale_span.cpp",
+      "source_sha256": "fb0fe90547a68f7709c1ad0a83d41dbb62ad2ca127bd92bfdb175ae0a83083eb",
+      "object": "/dev/shm/kirari-tfix-vk-reviewed.l56hh3vb/objects/upscale_span.cpp.o",
+      "sha256": "5ac975641c4b4356963dc937b51f6e246875d361395d90ae1d64f78df40e03f8",
+      "bytes": 383776,
+      "reused": false
+    },
+    {
+      "source": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/rc115-stack-only-candidate/src/app/play/wiring.cpp",
+      "source_sha256": "97230875b0da980e8245700a677d7faf40fffaae213bdd6748fd49d77acd8895",
+      "object": "/dev/shm/kirari-tfix-vk-reviewed.l56hh3vb/objects/wiring.cpp.o",
+      "sha256": "36539d181ec5b0a396a11832a86a49337d076e84ebe9f2b165e82e7056aabb5f",
+      "bytes": 304616,
+      "reused": false
+    },
+    {
+      "source": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/rc115-stack-only-candidate/src/app/play/after_gap.cpp",
+      "source_sha256": "d910f7e132f99d12cd4517e2784716067dc1983aafde5d5a877145c2d605d986",
+      "object": "/dev/shm/kirari-tfix-vk-reviewed.l56hh3vb/objects/after_gap.cpp.o",
+      "sha256": "52556c6eef9ffa96fa3d11e3fabd1abb9e2a7e98cfee6c260c9fdff9893cd6ad",
+      "bytes": 219640,
+      "reused": false
+    },
+    {
+      "source": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/rc115-stack-only-candidate/src/app/play/player_machine.cpp",
+      "source_sha256": "635665bcf4bce1d2d4ff9d331f65be419baf80c9bdf93094f2f9faeb81aaafec",
+      "object": "/dev/shm/kirari-tfix-vk-reviewed.l56hh3vb/objects/player_machine.cpp.o",
+      "sha256": "ed6d31ae3ccb6e19a764ef996e2a2d816752e179fb2812f9a0ffff4f66500aaf",
+      "bytes": 281312,
+      "reused": false
+    },
+    {
+      "source": "/dev/shm/kirari-tfix-vk-reviewed.l56hh3vb/spirv/kirari_vk_compute_spirv.cpp",
+      "source_sha256": "787892e2a6b17926852d9176d5d61cb75387d5d35d1c4090841560a24a6da0de",
+      "object": "/dev/shm/kirari-tfix-vk-reviewed.l56hh3vb/objects/kirari_vk_compute_spirv.cpp.o",
+      "sha256": "2e0b879f6bb6d76b5f3024ff774f9e8e1e834f40e14d3865d6d8134e40c0179c",
+      "bytes": 914424,
+      "reused": false
+    }
+  ],
+  "shaders": [
+    {
+      "id": "tfix_vk_pool",
+      "sha256": "f4e5b8c6f48e25814eff436a4533a3a7871e59a92cc5245607f6e6a322205881",
+      "bytes": 4076,
+      "source_sha256": "6cd833286d8c73e7fc548576fdb80de9463543d0408eef5df230c83ef236403d"
+    },
+    {
+      "id": "tfix_vk_pyramid",
+      "sha256": "ba1c21478c34231a789bdca26526ee58099e61c30465cb11e7b246f4cdb2ca0c",
+      "bytes": 21832,
+      "source_sha256": "fee6c355cc758fa276fd595bac4856db78ca49cd8aa6a4d56f05896d950a9626"
+    },
+    {
+      "id": "tfix_vk_first",
+      "sha256": "d1e8f397f84674db1971aa97664ecb74d29391fd2cd36ce7ee75cbbe7e66360a",
+      "bytes": 9440,
+      "source_sha256": "ae2abae36f38224727428c8efd43f18891b712f864ec11928a353ecda1fbcfc3"
+    },
+    {
+      "id": "tfix_vk_glue",
+      "sha256": "f13cb1e27a15f3b855794cf4bfe055f55db1f29c8d94c16bcabfe830a10ef91e",
+      "bytes": 157664,
+      "source_sha256": "8ca7ba2dacc22062466c316697d070a43bf90b11276f7c0db535d33ed32630c8"
+    },
+    {
+      "id": "tfix_vk_conf_full",
+      "sha256": "470b3705a8b8cf42cecec81c628dda7a1a7c51df0f997e31430f234bf2eb96ae",
+      "bytes": 93248,
+      "source_sha256": "6d0e28a1510304e2302d2e0940b100f0a449dc5ecc8ef8a9c6f2dab73c44c2b5"
+    },
+    {
+      "id": "tfix_vk_conf",
+      "sha256": "32947cf79058a3e8285c13f52a6503fe2d6df91b9893c491bdbde152bd5a57e0",
+      "bytes": 35908,
+      "source_sha256": "b6ac689c91156564f31423b3de5914fabfbf68a524884b3f75c01b07bbdd4501"
+    },
+    {
+      "id": "tfix_vk_blend",
+      "sha256": "18f6743ce359143e9e853538cb14d35fa402bb12b35084d0174198a4c641ac6d",
+      "bytes": 54212,
+      "source_sha256": "79f997b2d94443946a5d27f672b651fae9932a9baabd74df0f1ac1d8e13b0baf"
+    },
+    {
+      "id": "tfix_vk_half_out",
+      "sha256": "6c4b95c83ecc88dec723e78b0558480fdbe43a5d4fe4acaa5c8c56df85d2849f",
+      "bytes": 8416,
+      "source_sha256": "45ba533a14741d6e0d9c5b5f3d373b68c8ac8ecc0e46134aa5b6ed17d45395c7"
+    }
+  ],
+  "outputs": {
+    "libkirari_vk_backend.a": {
+      "path": "/dev/shm/kirari-tfix-vk-reviewed.l56hh3vb/libkirari_vk_backend.a",
+      "sha256": "9be78e019020baaaba11c5d192a7b13c9eaa1f1e65a2a8d5ee21e17e7c91301e",
+      "bytes": 9966984
+    },
+    "libkirari_vk_compute.a": {
+      "path": "/dev/shm/kirari-tfix-vk-reviewed.l56hh3vb/libkirari_vk_compute.a",
+      "sha256": "915344ff3d2ada28b9d9717f1dacbd7f719ddee2d4e2b04fbd2e467d4053194c",
+      "bytes": 6399672
+    },
+    "libkirari_app.a": {
+      "path": "/dev/shm/kirari-tfix-vk-reviewed.l56hh3vb/libkirari_app.a",
+      "sha256": "f2de155440fd7b7f2b9f45d2139f5513df99dd26053a264985838567162afd22",
+      "bytes": 54340250
+    },
+    "kirari_backend_vulkan.so": {
+      "path": "/dev/shm/kirari-tfix-vk-reviewed.l56hh3vb/kirari_backend_vulkan.so",
+      "sha256": "69de0ea1f1227abb627ec6d6da3dbc486c3e7bc4e0e7f4bdad9daab77ffbe89f",
+      "bytes": 6058488
+    },
+    "kirari": {
+      "path": "/dev/shm/kirari-tfix-vk-reviewed.l56hh3vb/kirari",
+      "sha256": "2744edb713816f91e971a7782f3cb6a72fdbe089b81c8d3c4c33a0bb09c3e811",
+      "bytes": 15631648
+    }
+  },
+  "source_audit": {
+    "compared": 1292,
+    "differences": [
+      "gpu/cuda/backend/tensorrt_gmfss_fused.cpp"
+    ],
+    "backend_header_sha256": "a3e3afc4a036fcd92be6e0f309792e9fa0bfe8daeda30d44bc7aff13ebcf8f90"
+  },
+  "reviewed_patch_sha256": "608a38e88d9d47edb85a4794084a70cddda3cc4364dc8864e8fe20eca94f3d07",
+  "dependent_objects": [
+    "src/gpu/vulkan/backend/CMakeFiles/kirari_vk_backend.dir/drba_fused_engine.cpp.o",
+    "src/gpu/vulkan/backend/CMakeFiles/kirari_vk_backend.dir/vulkan_span8.cpp.o",
+    "src/gpu/vulkan/backend/CMakeFiles/kirari_vk_backend.dir/rife_fused_engine.cpp.o",
+    "src/gpu/vulkan/backend/CMakeFiles/kirari_vk_backend.dir/vulkan_drba_fused.cpp.o",
+    "src/gpu/vulkan/backend/CMakeFiles/kirari_vk_backend.dir/vulkan_rife_fused.cpp.o",
+    "src/gpu/vulkan/backend/CMakeFiles/kirari_vk_backend.dir/vulkan_backend_runtime.cpp.o",
+    "src/gpu/vulkan/backend/CMakeFiles/kirari_vk_backend.dir/vulkan_backend.cpp.o",
+    "src/gpu/vulkan/backend/CMakeFiles/kirari_vk_backend.dir/vulkan_span_derive.cpp.o",
+    "src/gpu/vulkan/backend/CMakeFiles/kirari_backend_vulkan.dir/entry.cpp.o"
+  ],
+  "app_dependent_objects": [
+    "src/app/CMakeFiles/kirari_app.dir/play/machine_calibration.cpp.o",
+    "src/app/CMakeFiles/kirari_app.dir/play/chain.cpp.o",
+    "src/app/CMakeFiles/kirari_app.dir/play/chain_shots.cpp.o",
+    "src/app/CMakeFiles/kirari_app.dir/play/chain_half.cpp.o",
+    "src/app/CMakeFiles/kirari_app.dir/play/chain_rife.cpp.o",
+    "src/app/CMakeFiles/kirari_app.dir/play/chain_gmfss.cpp.o",
+    "src/app/CMakeFiles/kirari_app.dir/play/chain_hdr.cpp.o",
+    "src/app/CMakeFiles/kirari_app.dir/play/chain_temporal.cpp.o",
+    "src/app/CMakeFiles/kirari_app.dir/play/chain_setup.cpp.o",
+    "src/app/CMakeFiles/kirari_app.dir/play/chain_shot_plan.cpp.o",
+    "src/app/CMakeFiles/kirari_app.dir/play/chain_upscaler.cpp.o",
+    "src/app/CMakeFiles/kirari_app.dir/play/chain_stats.cpp.o",
+    "src/app/CMakeFiles/kirari_app.dir/play/chain_shape.cpp.o",
+    "src/app/CMakeFiles/kirari_app.dir/play/engine_downloads.cpp.o",
+    "src/app/CMakeFiles/kirari_app.dir/play/export_sink.cpp.o",
+    "src/app/CMakeFiles/kirari_app.dir/play/engine_screen.cpp.o",
+    "src/app/CMakeFiles/kirari_app.dir/play/export_run.cpp.o",
+    "src/app/CMakeFiles/kirari_app.dir/play/host_choices.cpp.o",
+    "src/app/CMakeFiles/kirari_app.dir/play/window_vrr.cpp.o",
+    "src/app/CMakeFiles/kirari_app.dir/play/home_screen.cpp.o",
+    "src/app/CMakeFiles/kirari_app.dir/play/host_facts.cpp.o",
+    "src/app/CMakeFiles/kirari_app.dir/play/resource_usage.cpp.o",
+    "src/app/CMakeFiles/kirari_app.dir/play/display_probe.cpp.o",
+    "src/app/CMakeFiles/kirari_app.dir/play/chain_retreat.cpp.o",
+    "src/app/CMakeFiles/kirari_app.dir/play/display_gpu.cpp.o",
+    "src/app/CMakeFiles/kirari_app.dir/play/display_follow.cpp.o",
+    "src/app/CMakeFiles/kirari_app.dir/play/player_probe.cpp.o",
+    "src/app/CMakeFiles/kirari_app.dir/play/motion_cut.cpp.o",
+    "src/app/CMakeFiles/kirari_app.dir/play/osd_text.cpp.o",
+    "src/app/CMakeFiles/kirari_app.dir/play/placebo_export_vulkan.cpp.o",
+    "src/app/CMakeFiles/kirari_app.dir/play/placebo_export.cpp.o",
+    "src/app/CMakeFiles/kirari_app.dir/play/placebo_grade.cpp.o",
+    "src/app/CMakeFiles/kirari_app.dir/play/pipeline.cpp.o",
+    "src/app/CMakeFiles/kirari_app.dir/play/placebo_cache.cpp.o",
+    "src/app/CMakeFiles/kirari_app.dir/play/placebo_open.cpp.o",
+    "src/app/CMakeFiles/kirari_app.dir/play/placebo_offscreen.cpp.o",
+    "src/app/CMakeFiles/kirari_app.dir/play/placebo_overlays.cpp.o",
+    "src/app/CMakeFiles/kirari_app.dir/play/placebo_source_grade.cpp.o",
+    "src/app/CMakeFiles/kirari_app.dir/play/placebo_ring.cpp.o",
+    "src/app/CMakeFiles/kirari_app.dir/play/placebo_screen.cpp.o",
+    "src/app/CMakeFiles/kirari_app.dir/play/placebo_snapshot.cpp.o",
+    "src/app/CMakeFiles/kirari_app.dir/play/player_after.cpp.o",
+    "src/app/CMakeFiles/kirari_app.dir/play/player_engines.cpp.o",
+    "src/app/CMakeFiles/kirari_app.dir/play/player.cpp.o",
+    "src/app/CMakeFiles/kirari_app.dir/play/player_run.cpp.o",
+    "src/app/CMakeFiles/kirari_app.dir/play/session_steps.cpp.o",
+    "src/app/CMakeFiles/kirari_app.dir/play/present_stats.cpp.o",
+    "src/app/CMakeFiles/kirari_app.dir/play/ring_stage.cpp.o",
+    "src/app/CMakeFiles/kirari_app.dir/play/scripted_input.cpp.o",
+    "src/app/CMakeFiles/kirari_app.dir/play/session.cpp.o",
+    "src/app/CMakeFiles/kirari_app.dir/play/session_subtitles.cpp.o",
+    "src/app/CMakeFiles/kirari_app.dir/play/chain_choices.cpp.o",
+    "src/app/CMakeFiles/kirari_app.dir/play/session_display.cpp.o",
+    "src/app/CMakeFiles/kirari_app.dir/play/stage_fallback.cpp.o",
+    "src/app/CMakeFiles/kirari_app.dir/play/session_osd.cpp.o",
+    "src/app/CMakeFiles/kirari_app.dir/play/loading_settings.cpp.o",
+    "src/app/CMakeFiles/kirari_app.dir/play/ui.cpp.o",
+    "src/app/CMakeFiles/kirari_app.dir/play/upscale_half.cpp.o",
+    "src/app/CMakeFiles/kirari_app.dir/play/upscale_late.cpp.o",
+    "src/app/CMakeFiles/kirari_app.dir/play/upscale_drba.cpp.o",
+    "src/app/CMakeFiles/kirari_app.dir/play/upscale_fate.cpp.o",
+    "src/app/CMakeFiles/kirari_app.dir/play/upscale_early.cpp.o",
+    "src/app/CMakeFiles/kirari_app.dir/play/upscale_ahead.cpp.o",
+    "src/app/CMakeFiles/kirari_app.dir/play/upscale_motion.cpp.o",
+    "src/app/CMakeFiles/kirari_app.dir/play/upscale_gmfss.cpp.o",
+    "src/app/CMakeFiles/kirari_app.dir/play/upscale_smooth.cpp.o",
+    "src/app/CMakeFiles/kirari_app.dir/play/upscale_shot.cpp.o",
+    "src/app/CMakeFiles/kirari_app.dir/play/upscale_temporal.cpp.o",
+    "src/app/CMakeFiles/kirari_app.dir/play/upscale_stage.cpp.o",
+    "src/app/CMakeFiles/kirari_app.dir/play/upscale_start.cpp.o",
+    "src/app/CMakeFiles/kirari_app.dir/play/upscale_span.cpp.o",
+    "src/app/CMakeFiles/kirari_app.dir/play/wiring.cpp.o",
+    "src/app/CMakeFiles/kirari_app.dir/play/after_gap.cpp.o",
+    "src/app/CMakeFiles/kirari_app.dir/play/player_machine.cpp.o"
+  ],
+  "dependency_inventory": {
+    "src/gpu/vulkan/backend/CMakeFiles/kirari_vk_backend.dir/drba_fused_engine.cpp.o": [
+      "vulkan_backend.h"
+    ],
+    "src/gpu/vulkan/backend/CMakeFiles/kirari_vk_backend.dir/vulkan_span8.cpp.o": [
+      "vulkan_backend.h"
+    ],
+    "src/gpu/vulkan/backend/CMakeFiles/kirari_vk_backend.dir/rife_fused_engine.cpp.o": [
+      "vulkan_backend.h"
+    ],
+    "src/gpu/vulkan/backend/CMakeFiles/kirari_vk_backend.dir/vulkan_drba_fused.cpp.o": [
+      "vulkan_backend.h"
+    ],
+    "src/gpu/vulkan/backend/CMakeFiles/kirari_vk_backend.dir/vulkan_rife_fused.cpp.o": [
+      "vulkan_backend.h"
+    ],
+    "src/gpu/vulkan/backend/CMakeFiles/kirari_vk_backend.dir/vulkan_backend_runtime.cpp.o": [
+      "vulkan_backend.h"
+    ],
+    "src/gpu/vulkan/backend/CMakeFiles/kirari_vk_backend.dir/vulkan_backend.cpp.o": [
+      "vulkan_backend.h"
+    ],
+    "src/gpu/vulkan/backend/CMakeFiles/kirari_vk_backend.dir/vulkan_span_derive.cpp.o": [
+      "vulkan_backend.h"
+    ],
+    "src/gpu/vulkan/backend/CMakeFiles/kirari_backend_vulkan.dir/entry.cpp.o": [
+      "vulkan_backend.h"
+    ],
+    "src/app/CMakeFiles/kirari_app.dir/play/machine_calibration.cpp.o": [
+      "links.h"
+    ],
+    "src/app/CMakeFiles/kirari_app.dir/play/chain.cpp.o": [
+      "links.h",
+      "stage_fallback.h"
+    ],
+    "src/app/CMakeFiles/kirari_app.dir/play/chain_shots.cpp.o": [
+      "links.h",
+      "stage_fallback.h"
+    ],
+    "src/app/CMakeFiles/kirari_app.dir/play/chain_half.cpp.o": [
+      "links.h",
+      "stage_fallback.h"
+    ],
+    "src/app/CMakeFiles/kirari_app.dir/play/chain_rife.cpp.o": [
+      "links.h",
+      "stage_fallback.h"
+    ],
+    "src/app/CMakeFiles/kirari_app.dir/play/chain_gmfss.cpp.o": [
+      "links.h",
+      "stage_fallback.h"
+    ],
+    "src/app/CMakeFiles/kirari_app.dir/play/chain_hdr.cpp.o": [
+      "links.h",
+      "stage_fallback.h"
+    ],
+    "src/app/CMakeFiles/kirari_app.dir/play/chain_temporal.cpp.o": [
+      "links.h",
+      "stage_fallback.h"
+    ],
+    "src/app/CMakeFiles/kirari_app.dir/play/chain_setup.cpp.o": [
+      "links.h",
+      "stage_fallback.h"
+    ],
+    "src/app/CMakeFiles/kirari_app.dir/play/chain_shot_plan.cpp.o": [
+      "links.h",
+      "stage_fallback.h"
+    ],
+    "src/app/CMakeFiles/kirari_app.dir/play/chain_upscaler.cpp.o": [
+      "links.h",
+      "stage_fallback.h"
+    ],
+    "src/app/CMakeFiles/kirari_app.dir/play/chain_stats.cpp.o": [
+      "links.h"
+    ],
+    "src/app/CMakeFiles/kirari_app.dir/play/chain_shape.cpp.o": [
+      "links.h"
+    ],
+    "src/app/CMakeFiles/kirari_app.dir/play/engine_downloads.cpp.o": [
+      "links.h",
+      "stage_fallback.h"
+    ],
+    "src/app/CMakeFiles/kirari_app.dir/play/export_sink.cpp.o": [
+      "links.h"
+    ],
+    "src/app/CMakeFiles/kirari_app.dir/play/engine_screen.cpp.o": [
+      "links.h",
+      "stage_fallback.h"
+    ],
+    "src/app/CMakeFiles/kirari_app.dir/play/export_run.cpp.o": [
+      "links.h",
+      "stage_fallback.h"
+    ],
+    "src/app/CMakeFiles/kirari_app.dir/play/host_choices.cpp.o": [
+      "links.h",
+      "stage_fallback.h"
+    ],
+    "src/app/CMakeFiles/kirari_app.dir/play/window_vrr.cpp.o": [
+      "links.h"
+    ],
+    "src/app/CMakeFiles/kirari_app.dir/play/home_screen.cpp.o": [
+      "links.h",
+      "stage_fallback.h"
+    ],
+    "src/app/CMakeFiles/kirari_app.dir/play/host_facts.cpp.o": [
+      "links.h"
+    ],
+    "src/app/CMakeFiles/kirari_app.dir/play/resource_usage.cpp.o": [
+      "links.h"
+    ],
+    "src/app/CMakeFiles/kirari_app.dir/play/display_probe.cpp.o": [
+      "links.h"
+    ],
+    "src/app/CMakeFiles/kirari_app.dir/play/chain_retreat.cpp.o": [
+      "links.h",
+      "stage_fallback.h"
+    ],
+    "src/app/CMakeFiles/kirari_app.dir/play/display_gpu.cpp.o": [
+      "links.h"
+    ],
+    "src/app/CMakeFiles/kirari_app.dir/play/display_follow.cpp.o": [
+      "links.h",
+      "stage_fallback.h"
+    ],
+    "src/app/CMakeFiles/kirari_app.dir/play/player_probe.cpp.o": [
+      "links.h",
+      "stage_fallback.h"
+    ],
+    "src/app/CMakeFiles/kirari_app.dir/play/motion_cut.cpp.o": [
+      "links.h",
+      "stage_fallback.h"
+    ],
+    "src/app/CMakeFiles/kirari_app.dir/play/osd_text.cpp.o": [
+      "links.h"
+    ],
+    "src/app/CMakeFiles/kirari_app.dir/play/placebo_export_vulkan.cpp.o": [
+      "links.h"
+    ],
+    "src/app/CMakeFiles/kirari_app.dir/play/placebo_export.cpp.o": [
+      "links.h"
+    ],
+    "src/app/CMakeFiles/kirari_app.dir/play/placebo_grade.cpp.o": [
+      "links.h"
+    ],
+    "src/app/CMakeFiles/kirari_app.dir/play/pipeline.cpp.o": [
+      "links.h"
+    ],
+    "src/app/CMakeFiles/kirari_app.dir/play/placebo_cache.cpp.o": [
+      "links.h"
+    ],
+    "src/app/CMakeFiles/kirari_app.dir/play/placebo_open.cpp.o": [
+      "links.h"
+    ],
+    "src/app/CMakeFiles/kirari_app.dir/play/placebo_offscreen.cpp.o": [
+      "links.h"
+    ],
+    "src/app/CMakeFiles/kirari_app.dir/play/placebo_overlays.cpp.o": [
+      "links.h"
+    ],
+    "src/app/CMakeFiles/kirari_app.dir/play/placebo_source_grade.cpp.o": [
+      "links.h"
+    ],
+    "src/app/CMakeFiles/kirari_app.dir/play/placebo_ring.cpp.o": [
+      "links.h"
+    ],
+    "src/app/CMakeFiles/kirari_app.dir/play/placebo_screen.cpp.o": [
+      "links.h"
+    ],
+    "src/app/CMakeFiles/kirari_app.dir/play/placebo_snapshot.cpp.o": [
+      "links.h"
+    ],
+    "src/app/CMakeFiles/kirari_app.dir/play/player_after.cpp.o": [
+      "links.h",
+      "stage_fallback.h"
+    ],
+    "src/app/CMakeFiles/kirari_app.dir/play/player_engines.cpp.o": [
+      "links.h",
+      "stage_fallback.h"
+    ],
+    "src/app/CMakeFiles/kirari_app.dir/play/player.cpp.o": [
+      "links.h",
+      "stage_fallback.h"
+    ],
+    "src/app/CMakeFiles/kirari_app.dir/play/player_run.cpp.o": [
+      "links.h",
+      "stage_fallback.h"
+    ],
+    "src/app/CMakeFiles/kirari_app.dir/play/session_steps.cpp.o": [
+      "links.h"
+    ],
+    "src/app/CMakeFiles/kirari_app.dir/play/present_stats.cpp.o": [
+      "links.h"
+    ],
+    "src/app/CMakeFiles/kirari_app.dir/play/ring_stage.cpp.o": [
+      "links.h"
+    ],
+    "src/app/CMakeFiles/kirari_app.dir/play/scripted_input.cpp.o": [
+      "links.h",
+      "stage_fallback.h"
+    ],
+    "src/app/CMakeFiles/kirari_app.dir/play/session.cpp.o": [
+      "links.h"
+    ],
+    "src/app/CMakeFiles/kirari_app.dir/play/session_subtitles.cpp.o": [
+      "links.h"
+    ],
+    "src/app/CMakeFiles/kirari_app.dir/play/chain_choices.cpp.o": [
+      "links.h",
+      "stage_fallback.h"
+    ],
+    "src/app/CMakeFiles/kirari_app.dir/play/session_display.cpp.o": [
+      "links.h"
+    ],
+    "src/app/CMakeFiles/kirari_app.dir/play/stage_fallback.cpp.o": [
+      "links.h",
+      "stage_fallback.h"
+    ],
+    "src/app/CMakeFiles/kirari_app.dir/play/session_osd.cpp.o": [
+      "links.h"
+    ],
+    "src/app/CMakeFiles/kirari_app.dir/play/loading_settings.cpp.o": [
+      "links.h",
+      "stage_fallback.h"
+    ],
+    "src/app/CMakeFiles/kirari_app.dir/play/ui.cpp.o": [
+      "links.h"
+    ],
+    "src/app/CMakeFiles/kirari_app.dir/play/upscale_half.cpp.o": [
+      "links.h"
+    ],
+    "src/app/CMakeFiles/kirari_app.dir/play/upscale_late.cpp.o": [
+      "links.h"
+    ],
+    "src/app/CMakeFiles/kirari_app.dir/play/upscale_drba.cpp.o": [
+      "links.h"
+    ],
+    "src/app/CMakeFiles/kirari_app.dir/play/upscale_fate.cpp.o": [
+      "links.h"
+    ],
+    "src/app/CMakeFiles/kirari_app.dir/play/upscale_early.cpp.o": [
+      "links.h"
+    ],
+    "src/app/CMakeFiles/kirari_app.dir/play/upscale_ahead.cpp.o": [
+      "links.h"
+    ],
+    "src/app/CMakeFiles/kirari_app.dir/play/upscale_motion.cpp.o": [
+      "links.h"
+    ],
+    "src/app/CMakeFiles/kirari_app.dir/play/upscale_gmfss.cpp.o": [
+      "links.h"
+    ],
+    "src/app/CMakeFiles/kirari_app.dir/play/upscale_smooth.cpp.o": [
+      "links.h"
+    ],
+    "src/app/CMakeFiles/kirari_app.dir/play/upscale_shot.cpp.o": [
+      "links.h"
+    ],
+    "src/app/CMakeFiles/kirari_app.dir/play/upscale_temporal.cpp.o": [
+      "links.h"
+    ],
+    "src/app/CMakeFiles/kirari_app.dir/play/upscale_stage.cpp.o": [
+      "links.h"
+    ],
+    "src/app/CMakeFiles/kirari_app.dir/play/upscale_start.cpp.o": [
+      "links.h"
+    ],
+    "src/app/CMakeFiles/kirari_app.dir/play/upscale_span.cpp.o": [
+      "links.h"
+    ],
+    "src/app/CMakeFiles/kirari_app.dir/play/wiring.cpp.o": [
+      "links.h"
+    ],
+    "src/app/CMakeFiles/kirari_app.dir/play/after_gap.cpp.o": [
+      "links.h",
+      "stage_fallback.h"
+    ],
+    "src/app/CMakeFiles/kirari_app.dir/play/player_machine.cpp.o": [
+      "links.h",
+      "stage_fallback.h"
+    ]
+  },
+  "scratch_bytes": 196665633,
+  "boundary": {
+    "stock": {
+      "abi": 66,
+      "layout": "b7be1118b57903de"
+    },
+    "private": {
+      "abi": 66,
+      "layout": "b7be1118b57903de"
+    },
+    "device_created": false
+  },
+  "reader_version": "kirari 0.13.0",
+  "embedded_check": "CPU PASS embedded 8 TFix + 59 shaders stock byte-exacts",
+  "private_window": {
+    "path": "/dev/shm/kirari-tfix-vk-reviewed.l56hh3vb/private_window",
+    "sha256": "6cfb406c51ddab420ac58372766c4c13385480c2400cc5ad7255576d17155ca9",
+    "source_sha256": "505e346bec53a246b29282e73c5c433e3b2e8f69385db0d9056754adbc75fe5c",
+    "bytes": 6059312,
+    "cpu_help": true,
+    "gpu": false
+  },
+  "diagnostic_reader": {
+    "path": "/dev/shm/kirari-tfix-vk-reviewed.l56hh3vb/kirari-tfix-vk-diagnostic",
+    "sha256": "17951d7702b24709991024e2ad73280a0a00714b1a4d16967446b50e65b6df1c",
+    "bytes": 15631840,
+    "sources": [
+      {
+        "source": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/slang-cubecl/tfix-glue/backend-private-reviewed/diagnostic-src/player_engines.cpp",
+        "source_sha256": "51539aeceb233818d67d1603eafbfd7ce42e5e12dda91a8827d7a0e9b41ea7b0",
+        "object_sha256": "c8c9fe0ef314279f00b3c60ac26f2eafd20ee48c262e4895a327820537bb9d04"
+      },
+      {
+        "source": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/slang-cubecl/tfix-glue/backend-private-reviewed/diagnostic-src/upscale_temporal.cpp",
+        "source_sha256": "0564fd1478105ab26cd94e39b462382a1ca8dd849fcc885f549d2deef21d12da",
+        "object_sha256": "58fdfc7b8a6f8cbae5b9a58d70150c2dafa292a8aef971faa91456d880f2e0ce"
+      }
+    ],
+    "archive_sha256": "088bb46512662ef6779f2c07ecb83c23149ec96de85f1346737f588740c04343",
+    "distinct_test_only": true,
+    "gpu": false
+  }
+}

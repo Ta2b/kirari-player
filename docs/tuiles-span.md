@@ -31,14 +31,14 @@ temps du PC.
   l'image suivante part de cette copie. La copie ne se fait que si les tuiles peuvent servir (moteur à
   grille, tuiles non coupées, chaîne en lecture) et que le grade a écrit l'image d'avant : un grader qui ne grade
   pas ne coûte rien. Sans elle (refus de place), l'image se calcule entière.
-- **Sous la plaque de décor** (`docs/calques.md`) : elle réécrit de même le décor de la sortie de SPAN. La
-  copie se fait juste avant elle, sur chaque image dont elle reprend le décor ; la clé, copie de la sortie de
-  SPAN, ne la réécrit pas.
+- **Sous la plaque de décor** (`docs/calques.md`) : elle copie la source canonique dans un tampon de
+  présentation distinct, que ni les warps ni les tuiles de SPAN ne relisent. Elle ne nécessite donc plus
+  de copie spéciale du cache de tuiles ; le grade avant le warp conserve sa propre copie.
 
 La ligne de fin du journal sort sous SPAN, sauf avec `--no-span-tiles`, même sans aucune image par tuiles :
 « SPAN par tuiles : t images sur n calculées (p %), x % des tuiles recalculées (y % avec le halo) ; images
 entières : … ». Chaque image entière y compte sous une seule raison (seules les raisons non nulles sont
-écrites) : sans mesure des blocs, région trop large, refus du moteur, sortie d'avant gradée ou plaquée sur place
+écrites) : sans mesure des blocs, région trop large, refus du moteur, sortie d'avant gradée sur place
 (pas de copie), sortie d'avant écrasée (image créée par-dessus, source sautée), chaîne sans tuiles (export, YUV,
 TemporalFix, Smooth), début, saut ou image abîmée, entrée de SPAN changée, rafraîchissement. La région
 trop large dit ce qui la remplissait : part des tuiles en cause et de la région une fois les deux portées

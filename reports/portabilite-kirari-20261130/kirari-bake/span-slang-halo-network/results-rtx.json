@@ -1,0 +1,134 @@
+{
+  "scope": "service résident du graphe entier, RTX 4070 Ti, Vulkan 620.73.04, bureau filtré",
+  "qualification_b3": {
+    "identity": {
+      "arm": "b3",
+      "precision": "acc16",
+      "input": "8c8b55645d1aec50a10d960b8f278f20fe2bfbbdf3ffc3eeef58cca7c41d137f",
+      "artifact": "528064e99fcc02075e5d641f3db790f01e55aafa07d323c919ad29d319a356bb",
+      "binary": "456a4c9947a0ecf120ddd6fa07b91bad190f397575fc925e02a0a9b768df88dd",
+      "dense_shader": "070e4bc1bb1dc29abffa9ca48d31bc303bab7a8b6c645565ed107446fb6dc664",
+      "acc16_shader": "8d354866adcb418e8f478ac36f0452f6863adf823f1620c9f1d2fcb5171f7d0a"
+    },
+    "fp16_exact": true,
+    "output_sha256": "ecc7fed7614bf31d5ab1a3ca09d9f37a72fb9a7c664c101c7e4d352f80de0bfe",
+    "candidate_sha256": "ecc7fed7614bf31d5ab1a3ca09d9f37a72fb9a7c664c101c7e4d352f80de0bfe",
+    "vs_independent": {
+      "psnr_per_channel": [
+        75.44862655820782,
+        78.80007650652675,
+        74.32027997059228
+      ],
+      "mae": 0.00010139377359805078,
+      "max_abs": 0.003705263137817383,
+      "oracle_sha256": "88ecdbfe08b1eb8018de391dd3ffe3f4af329c6281de79f576d8f34a33e0835c"
+    }
+  },
+  "qualification_all": {
+    "identity": {
+      "arm": "all",
+      "precision": "acc16",
+      "input": "8c8b55645d1aec50a10d960b8f278f20fe2bfbbdf3ffc3eeef58cca7c41d137f",
+      "artifact": "528064e99fcc02075e5d641f3db790f01e55aafa07d323c919ad29d319a356bb",
+      "binary": "456a4c9947a0ecf120ddd6fa07b91bad190f397575fc925e02a0a9b768df88dd",
+      "dense_shader": "070e4bc1bb1dc29abffa9ca48d31bc303bab7a8b6c645565ed107446fb6dc664",
+      "acc16_shader": "8d354866adcb418e8f478ac36f0452f6863adf823f1620c9f1d2fcb5171f7d0a"
+    },
+    "fp16_exact": true,
+    "output_sha256": "ecc7fed7614bf31d5ab1a3ca09d9f37a72fb9a7c664c101c7e4d352f80de0bfe",
+    "candidate_sha256": "ecc7fed7614bf31d5ab1a3ca09d9f37a72fb9a7c664c101c7e4d352f80de0bfe",
+    "vs_independent": {
+      "psnr_per_channel": [
+        75.44862655820782,
+        78.80007650652675,
+        74.32027997059228
+      ],
+      "mae": 0.00010139377359805078,
+      "max_abs": 0.003705263137817383,
+      "oracle_sha256": "88ecdbfe08b1eb8018de391dd3ffe3f4af329c6281de79f576d8f34a33e0835c"
+    }
+  },
+  "resident_abba": {
+    "identity": {
+      "arm": "all",
+      "precision": "acc16",
+      "input": "8c8b55645d1aec50a10d960b8f278f20fe2bfbbdf3ffc3eeef58cca7c41d137f",
+      "artifact": "528064e99fcc02075e5d641f3db790f01e55aafa07d323c919ad29d319a356bb",
+      "binary": "456a4c9947a0ecf120ddd6fa07b91bad190f397575fc925e02a0a9b768df88dd",
+      "dense_shader": "070e4bc1bb1dc29abffa9ca48d31bc303bab7a8b6c645565ed107446fb6dc664",
+      "acc16_shader": "8d354866adcb418e8f478ac36f0452f6863adf823f1620c9f1d2fcb5171f7d0a"
+    },
+    "samples": [
+      {
+        "arm": "stock",
+        "samples_service_ms": [
+          24.2389,
+          22.9876,
+          26.6419,
+          23.703,
+          23.4337,
+          22.8955,
+          23.6185,
+          23.4499
+        ],
+        "median_ms": 23.5342,
+        "p95_service_ms": 25.800850000000004
+      },
+      {
+        "arm": "all",
+        "samples_service_ms": [
+          26.6238,
+          26.6155,
+          26.6422,
+          26.5476,
+          29.9812,
+          25.9973,
+          25.184,
+          26.144
+        ],
+        "median_ms": 26.58155,
+        "p95_service_ms": 28.812549999999998
+      },
+      {
+        "arm": "all",
+        "samples_service_ms": [
+          28.7553,
+          27.5461,
+          26.1492,
+          30.8417,
+          27.4052,
+          26.3111,
+          28.3432,
+          27.7827
+        ],
+        "median_ms": 27.6644,
+        "p95_service_ms": 30.11146
+      },
+      {
+        "arm": "stock",
+        "samples_service_ms": [
+          26.8071,
+          26.8397,
+          25.9525,
+          25.3588,
+          26.2187,
+          25.211,
+          23.7012,
+          23.5863
+        ],
+        "median_ms": 25.65565,
+        "p95_service_ms": 26.828290000000003
+      }
+    ]
+  },
+  "matched_regressions_percent": [
+    12.948602459399527,
+    7.829659353787566
+  ],
+  "mean_of_arm_medians_regression_percent": 10.278746530026005,
+  "raw_receipts": [
+    "build/kirari-bake/span-slang-halo-network/rtx-acc16-b3/qualification.json",
+    "build/kirari-bake/span-slang-halo-network/rtx-acc16-all/qualification.json",
+    "build/kirari-bake/span-slang-halo-network/rtx-acc16-all-abba/timing.json"
+  ]
+}

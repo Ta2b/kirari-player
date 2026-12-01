@@ -1,0 +1,10 @@
+etape	mesures	total_ms	mediane_ms	p95_ms
+ingestion	192	25.270	0.104	0.277
+analyse de l'image	191	18.079	0.094	0.102
+réduction Area	191	39.357	0.122	0.564
+écriture du ring	191	9.761	0.039	0.068
+mesures de la paire	189	34.813	0.163	0.193
+entrée de RIFE	172	27.643	0.128	0.248
+rôle interpolation	172	4772.150	26.751	29.723
+moteur RIFE fusionné 1920×1088	172	4770.586	26.742	29.713
+warp et mélange	172	31.201	0.157	0.334

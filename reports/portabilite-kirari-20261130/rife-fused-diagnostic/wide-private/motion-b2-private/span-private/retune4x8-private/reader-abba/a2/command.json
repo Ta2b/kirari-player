@@ -1,0 +1,24 @@
+{
+  "argv": [
+    "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/rife-motion-b2-reader-v1/bin/kirari",
+    "play",
+    "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/rife-wide-reader-ab-v1/scene-cut-native1920x1080.mkv",
+    "--debug",
+    "--mute",
+    "--no-resume",
+    "--present=wayland",
+    "--window=1920x1080",
+    "--work-height=0",
+    "--rife=2",
+    "--motion=rife",
+    "--rife-model=/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/cert-exact-stage/stage/models/rife/rife_v4.25.onnx",
+    "--model=/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/cert-exact-stage/stage/models/onnx/2x_AnimeJaNai_HD_V3.1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx",
+    "--no-scene-map",
+    "--no-span-reuse",
+    "--no-span-tiles",
+    "--sdr",
+    "--data-dir=/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/span-full-acc32-retune4x8-local-v1/reader/base/settings-a2",
+    "--stats=/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/rife-fused-diagnostic/wide-private/motion-b2-private/span-private/retune4x8-private/reader-abba/a2/frames.tsv"
+  ],
+  "timeout_s": 180
+}

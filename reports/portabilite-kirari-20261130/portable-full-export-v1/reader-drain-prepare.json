@@ -1,0 +1,8 @@
+{
+  "app": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/portable-full-export-v1/nvidia/bin/kirari-reader-drain",
+  "app_sha256": "151541b8c2fb489599335df85a7f202cfaae5bd9821fdad2281d5b6fc25967e8",
+  "parent_app_sha256": "1fd9e3dddce14e60fd9450020c9ab355dcf4128dd6f0086bdc6ccb13dcf82d55",
+  "source_sha256": "441dd4f2b3d622b9c9b575bbe9f47da17169520ad05bf820bf86b141b02c3eaa",
+  "object_sha256": "5c684e48cd8b84cae19a6782503862db309cc7c0a02663c47e278250019852bd",
+  "scope": "Vidage de la file apr\u00e8s arr\u00eat de la lecture, avant lecture des horodatages."
+}

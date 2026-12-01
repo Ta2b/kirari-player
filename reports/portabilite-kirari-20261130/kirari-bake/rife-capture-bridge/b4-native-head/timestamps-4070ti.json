@@ -1,0 +1,48 @@
+{
+  "scope": "one B4 dispatch; excludes format conversion and rest of reader",
+  "gpu": "RTX 4070 Ti",
+  "driver": "620.73.04",
+  "warmup": 8,
+  "samples": 32,
+  "desktop_coactivity": true,
+  "abba": {
+    "a1": {
+      "shader": "scalar",
+      "ms": {
+        "min_ms": 3.33722,
+        "median_ms": 3.34848,
+        "p95_ms": 4.3264,
+        "max_ms": 4.68275
+      }
+    },
+    "b1": {
+      "shader": "cooperative",
+      "ms": {
+        "min_ms": 0.178176,
+        "median_ms": 0.1792,
+        "p95_ms": 0.180224,
+        "max_ms": 0.180224
+      }
+    },
+    "b2": {
+      "shader": "cooperative",
+      "ms": {
+        "min_ms": 0.178176,
+        "median_ms": 0.1792,
+        "p95_ms": 0.4352,
+        "max_ms": 0.86016
+      }
+    },
+    "a2": {
+      "shader": "scalar",
+      "ms": {
+        "min_ms": 3.22355,
+        "median_ms": 3.25069,
+        "p95_ms": 4.23526,
+        "max_ms": 4.42573
+      }
+    }
+  },
+  "device_before": "name, driver_version, temperature.gpu, clocks.current.sm [MHz], clocks.current.memory [MHz], utilization.gpu [%]\nNVIDIA GeForce RTX 4070 Ti, 620.73.04, 38.65, 390 MHz, 5001 MHz, 14 %\n",
+  "device_after": "name, driver_version, temperature.gpu, clocks.current.sm [MHz], clocks.current.memory [MHz], utilization.gpu [%]\nNVIDIA GeForce RTX 4070 Ti, 620.73.04, 63.43, 2820 MHz, 10501 MHz, 12 %\n"
+}

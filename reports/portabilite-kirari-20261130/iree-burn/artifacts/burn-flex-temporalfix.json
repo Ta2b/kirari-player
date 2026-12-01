@@ -1,0 +1,28 @@
+{
+  "case": "temporalfix-b2",
+  "status": "flex-cpu-only",
+  "backend": "flex",
+  "dtype": "f16",
+  "model_sha256": "99aae9393d94449987e71546d24d66c7c0c030e4e060476d0bb80113cad3b601",
+  "input_sha256": "ac829b1004be0863f92247356bdb2d9b253f253e2885fdfc33d97a1ce3e4ee94",
+  "imported_sha256": "99aae9393d94449987e71546d24d66c7c0c030e4e060476d0bb80113cad3b601",
+  "binary_sha256": "497beba793892a67f389728833afef83b956bbe17fd3614d28bba10a99f4d2ea",
+  "returncode": 0,
+  "log": "case=temporalfix backend=flex shape=[1, 11, 68, 120] dtype=f16\n",
+  "difference": {
+    "shape": [
+      1,
+      11,
+      68,
+      120
+    ],
+    "type": "float16",
+    "max_abs": 0.01214832067489624,
+    "mae": 0.0007744606123422065,
+    "p99_abs": 0.0032157928217202425,
+    "rms": 0.001059023015289304,
+    "exact_after_reference_rounding_fraction": 0.12425356506238859,
+    "sha256_output_f16": "39b409e8cf2093ac8d1241c44e2e73b139ce951779148a9db8d30d2b5a1c7ecd",
+    "sha256_oracle_f32": "4feebf10304eb91e3fbdf2ea5638769571e6d7a2a4344e512bb05250e7a08fac"
+  }
+}

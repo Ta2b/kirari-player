@@ -1,0 +1,9 @@
+[
+  "/tmp/kirari-rife-verdict-v3.9Xrwaa/build/src/gpu/cuda/backend/trtexec",
+  "--loadEngine=/tmp/kirari-drba4k-prewarm-20261129/product-cache/aji-v3-2deff846cfe45da774c20f526d6fff688972afce5ec409400161b7edf5522f8b.engine",
+  "--loadInputs=pair01:/tmp/kirari-drba4k-prewarm-20261129/real-oracle/pair01.f16,pair12:/tmp/kirari-drba4k-prewarm-20261129/real-oracle/pair12.f16",
+  "--warmUp=0",
+  "--duration=0",
+  "--iterations=1",
+  "--dumpRawBindingsToFile"
+]

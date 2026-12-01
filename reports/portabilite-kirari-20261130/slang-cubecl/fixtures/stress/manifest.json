@@ -1,0 +1,39 @@
+{
+  "shape": [
+    19,
+    23,
+    5
+  ],
+  "count": 2185,
+  "layout": {
+    "image": [
+      0,
+      2185
+    ],
+    "flow": [
+      2185,
+      874
+    ],
+    "weights": [
+      3059,
+      225
+    ],
+    "bias": [
+      3284,
+      5
+    ],
+    "gate": [
+      3289,
+      437
+    ]
+  },
+  "atol": 1e-05,
+  "rtol": 2e-05,
+  "sha256": {
+    "input.f32": "84c5b496ca10f839d3bbbfff339414634a3e30f04fe325ebfce0f6a60218bba1",
+    "shape.u32": "2701202fb43266d2f00456bf008d295c16c66089cf6a3641f4f35234c1d611ff",
+    "conv.ref.f32": "bc85d794dd36a14416845c17752653cecabdabe2c3d3e2bbd5dbd7233cf7ea48",
+    "warp.ref.f32": "caee06a8eb44facf29677e168f819c45a1a35a85cebdb556abe69395e29478e3",
+    "fused.ref.f32": "e18f4acba0e1fa89adb7acf2c8b42bd8b650b595ca5d54a20aa0ada24f7dec73"
+  }
+}

@@ -1,0 +1,22 @@
+
+Fatbin elf code:
+================
+arch = sm_89
+code version = [1,8]
+host = linux
+compile_size = 64bit
+identifier = /tmp/kirari-rife-verdict-v3.9Xrwaa/src/src/gpu/cuda/backend/gmfss_pair_native_net.cu
+
+Resource usage:
+ Common:
+  GLOBAL:0
+ Function _ZN6kirari3gpu4cuda57_GLOBAL__N__4a1ffe64_24_gmfss_pair_native_net_cu_336480ae12unpack_tilesEPK6__halfiiiPS3_:
+  REG:34 STACK:0 SHARED:2176 LOCAL:0 CONSTANT[0]:384 TEXTURE:0 SURFACE:0 SAMPLER:0
+ Function _ZN6kirari3gpu4cuda57_GLOBAL__N__4a1ffe64_24_gmfss_pair_native_net_cu_336480ae13unpack_planesEPK6__halfiliPS3_:
+  REG:28 STACK:0 SHARED:0 LOCAL:0 CONSTANT[0]:392 TEXTURE:0 SURFACE:0 SAMPLER:0
+ Function _ZN6kirari3gpu4cuda57_GLOBAL__N__4a1ffe64_24_gmfss_pair_native_net_cu_336480ae11pack_metricEPK6__halflPS3_:
+  REG:33 STACK:0 SHARED:0 LOCAL:0 CONSTANT[0]:376 TEXTURE:0 SURFACE:0 SAMPLER:0
+ Function _ZN6kirari3gpu4cuda12gmfss_metric13metric_motionILb0EEEvPK6__halfiiNS2_12MotionPlanesE:
+  REG:40 STACK:0 SHARED:0 LOCAL:0 CONSTANT[0]:416 TEXTURE:0 SURFACE:0 SAMPLER:0
+ Function _ZN6kirari3gpu4cuda12gmfss_metric13metric_motionILb1EEEvPK6__halfiiNS2_12MotionPlanesE:
+  REG:34 STACK:0 SHARED:0 LOCAL:0 CONSTANT[0]:416 TEXTURE:0 SURFACE:0 SAMPLER:0

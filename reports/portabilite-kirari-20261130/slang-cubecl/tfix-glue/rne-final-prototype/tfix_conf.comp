@@ -1,0 +1,37 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+#include "final_common.glsl"
+const float weights[6]=float[6](0.03125,0.15625,0.3125,0.3125,0.15625,0.03125);
+float cell(uint k,uint ch,int x,int y){
+    if(x<0||y<0||x>=int(nw())||y>=int(nh()))return 0.0;
+    uint i=(k*6u+ch)*net_plane()+uint(y)*nw()+uint(x);return unpackHalf2x16(full_cell.v[i/2u])[i%2u];
+}
+float down(uint k,uint c,uint x,uint y){
+    precise float z=0.0;for(int r=0;r<6;++r)for(int q=0;q<6;++q)
+        z=z+weights[r]*weights[q]*cell(k,c,int(2u*x)-2+q,int(2u*y)-2+r);
+    return z;
+}
+float half_flow(uint k,uint c,uint x,uint y){return round_half(0.5*round_half(down(k,c,x,y)));}
+uint one(uint i){
+    uvec3 a=coords(i,lp(),s.v[39]);uint k=a.x,c=a.y,p=a.z,x=p%width(2u),y=p/width(2u);
+    if(c>=25u)return 0u;
+    if(c<3u)return pcode(3u,2u,c,p);
+    if(c<6u)return hcode(down(k,c,x,y));
+    if(c<9u)return hcode(abs(round_half(down(k,c-3u,x,y))-pack_read(3u,2u,c-6u,p)));
+    if(c<13u)return pcode(3u,2u,c-6u,p);
+    if(c==24u)return hcode(times[k]);
+    float hx=half_flow(k,0u,x,y),hy=half_flow(k,1u,x,y);
+    if(c>=21u){if(c==21u)return hcode(hx);if(c==22u)return hcode(hy);precise float norm=hx*hx+hy*hy;return hcode(sqrt(norm));}
+    Tap t=zero_tap(float(x)+hx,float(y)+hy,width(2u),height(2u));
+    uint ch=c<17u?c-13u:c-17u;float wf=round_half(warp_traits(frames[k],ch,t));
+    return c<17u?hcode(wf):hcode(abs(wf-pack_read(3u,2u,3u+ch,p)));
+}
+void main(){
+    uint i=2u*linear_id(),n=6u*s.v[39]*lp();
+    if(i<n){zone.v[(s.v[32]+i)/2u]=one(i)|(one(i+1u)<<16u);return;}
+    i-=n;if(i>=6u*lp())return;
+    uint a=i%lp(),b=(i+1u)%lp();
+    uint lo=hcode(down(i/lp(),2u,a%width(2u),a/width(2u)));
+    uint hi=hcode(down((i+1u)/lp(),2u,b%width(2u),b/width(2u)));
+    zone.v[(s.v[33]+i)/2u]=lo|(hi<<16u);
+}

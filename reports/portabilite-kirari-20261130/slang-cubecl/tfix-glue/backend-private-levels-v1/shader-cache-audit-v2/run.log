@@ -1,0 +1,17 @@
+2x_AnimeJaNai_HD_V3.1_Balanced_SPANF3_b8f64_unshuffle_fp16-b29b2451673ccf33.ajpvk model=2x_AnimeJaNai_HD_V3.1_Balanced_SPANF3_b8f64_unshuffle_fp16 device=10de:2782:NVIDIA:620.70.06:9b118180 lowering=12
+shader net_conv_coopmat_f16 public=8c8cf3192d2515b2 local=9bf4540427f633fa words=8439 MISMATCH
+shader net_depth_space_f16 public=cb362535b8e44304 local=19f69840a6cfabae words=1744 MISMATCH
+shader_mismatches=2/2
+check_artifact_key_only=shader net_conv_coopmat_f16 changé depuis la construction
+rife_v4.25-2f211e4460a13e57.ajpvk model=rife_v4.25 device=10de:2782:NVIDIA:620.70.06:9b118180 lowering=12
+shader net_binary public=e0317eba7a29bcac local=90a4aa346de625ad words=1575 MISMATCH
+shader net_conv public=8c5d1fc79fd9f935 local=e1ba5fc07fbd5e67 words=4319 MISMATCH
+shader net_conv_reduce public=044cc92eb0aabee8 local=9931f1f2e2c1d20d words=2681 MISMATCH
+shader net_copy public=67e8f474a2755048 local=b45b3ee30a61ee60 words=1200 MISMATCH
+shader net_depth_space public=e4fd5d8e23315476 local=366cccc07b5f075d words=1343 MISMATCH
+shader net_grid_sample public=325d847fb40d9ff5 local=013ef20e34dc5021 words=3512 MISMATCH
+shader net_resize public=c4fe2694df16c417 local=0b05a0b8ee61d29f words=2504 MISMATCH
+shader net_unary public=14e9cac9c1f5dd83 local=ce6fdde1faa4edf7 words=1649 MISMATCH
+shader net_unary_f16 public=39191d36a9cad435 local=afb1611a4f46bce0 words=1884 MISMATCH
+shader_mismatches=9/9
+check_artifact_key_only=shader net_binary changé depuis la construction

@@ -1,0 +1,19 @@
+device	NVIDIA GeForce RTX 4070 Ti	runtime	wgpu<spirv>	fingerprint	spirv_4318_10114	CMMA 16³ F16,F16,F32	plane32
+exact	8294400	bad_codes	0
+gpu_us_1	64.768000
+gpu_us_1	66.304000
+gpu_us_1	65.536000
+gpu_us_1	65.024000
+gpu_us_1	65.024000
+gpu_us_1	65.024000
+gpu_us_1	64.512000
+gpu_us_1	66.048000
+gpu_us_2	65.024000
+gpu_us_2	64.512000
+gpu_us_2	65.024000
+gpu_us_2	64.768000
+gpu_us_2	64.768000
+gpu_us_2	64.512000
+gpu_us_2	65.536000
+gpu_us_2	64.000000
+exact	8294400	bad_codes	0

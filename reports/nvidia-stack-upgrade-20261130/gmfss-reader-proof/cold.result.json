@@ -1,0 +1,122 @@
+{
+  "driver": "2601615744",
+  "dropped": 19,
+  "engine": "tensorrt",
+  "gpu": "NVIDIA GeForce RTX 4070 Ti",
+  "interval_mean_us": 27153,
+  "interval_median_us": 20960,
+  "interval_p95_us": 46495,
+  "interval_p99_us": 59494,
+  "lag_p95_us": 20581,
+  "level": 0,
+  "missing": 21,
+  "new_frames": 111,
+  "period_us": 6061,
+  "presents": 112,
+  "render_median_us": 193,
+  "rife_model": "rife_v4.22_lite.onnx",
+  "span_variant": "",
+  "uninterpolated": 11,
+  "work_height": 1080,
+  "gpu_stage": [
+    {
+      "count": 61,
+      "median_ms": 20.528127670288086,
+      "name": "GMFSS fusion native 1920×1152",
+      "p95_ms": 22.88742446899414,
+      "total_ms": 1249.8035774230957
+    },
+    {
+      "count": 4,
+      "median_ms": 27.413744926452637,
+      "name": "GMFSS paire native 1920×1152",
+      "p95_ms": 28.843008041381836,
+      "total_ms": 109.26576232910156
+    },
+    {
+      "count": 57,
+      "median_ms": 24.2739200592041,
+      "name": "GMFSS paire native, A reprise sans copie 1920×1152",
+      "p95_ms": 26.969087600708008,
+      "total_ms": 1391.9719581604004
+    },
+    {
+      "count": 62,
+      "median_ms": 0.09113600105047226,
+      "name": "entrée de GMFSS",
+      "p95_ms": 0.3521279990673065,
+      "total_ms": 6.9363840743899345
+    },
+    {
+      "count": 88,
+      "median_ms": 0.08979200199246407,
+      "name": "ingestion",
+      "p95_ms": 0.5135999917984009,
+      "total_ms": 17.771808072924614
+    },
+    {
+      "count": 86,
+      "median_ms": 0.03379200026392937,
+      "name": "mesures de la paire",
+      "p95_ms": 0.06348799914121628,
+      "total_ms": 3.3044480103999376
+    },
+    {
+      "count": 61,
+      "median_ms": 0.03481600061058998,
+      "name": "recadrage de RIFE",
+      "p95_ms": 0.03686400130391121,
+      "total_ms": 2.102528030052781
+    },
+    {
+      "count": 61,
+      "median_ms": 1.5183039903640747,
+      "name": "splatting de GMFSS",
+      "p95_ms": 1.8513920307159424,
+      "total_ms": 95.99888002872467
+    },
+    {
+      "count": 147,
+      "median_ms": 0.04608000069856644,
+      "name": "écriture du ring",
+      "p95_ms": 0.08396799862384796,
+      "total_ms": 7.169248022139072
+    },
+    {
+      "count": 122,
+      "median_ms": 22.630399703979492,
+      "name": "rôle interpolation",
+      "p95_ms": 26.56768035888672,
+      "total_ms": 2751.2750091552734
+    },
+    {
+      "count": 88,
+      "median_ms": 0.01945599913597107,
+      "name": "rôle mesure",
+      "p95_ms": 0.02969600073993206,
+      "total_ms": 2.1855679731816053
+    }
+  ],
+  "imported": [
+    "kirari-prebuilt-v1-6d0b7026e1c8bd3e115a54daecf433efb9a07370f702ed4a4f5026fc2bc5d014.engine"
+  ],
+  "cache_before": {},
+  "cache_after": {
+    "aji-v3-db84c669d030cd7083ba0d7c65d5c039a67941db2d8ed3fdd6e5cdfc8a4fdfb5.engine": [
+      1015497028,
+      "622c85359618c34da182978e9702d8b5db14aa154579412f8a9af125d3688d22"
+    ],
+    "aji-v3-b4e5834c7ec80f28a24868bb572db10e84f1151595f25e73a306e03e476bfa7d.engine": [
+      19553124,
+      "d25e70941fd0a7f7dee0f72c9930f2a570182de361e71255a1171096c2e78dc1"
+    ],
+    "aji-v3-a3f258d9b22face054bb4eb412404414d967c6d1a160e101b08c97517cab5c72.engine": [
+      30714628,
+      "139c63b23b9d87bd1d93e5994fd0a8240fab180bb8024df62cf7d70721b5f36a"
+    ],
+    "aji-v3-cb3d4e5614ffacdeff39ba04f8bb54dcf051268a12d557c80fe698d4271c07f6.engine": [
+      64097668,
+      "e7f6ca40f8a22d55db55a2021d7dc5e46590a426812a65670c1ec9d0ee5a67b5"
+    ]
+  }
+}

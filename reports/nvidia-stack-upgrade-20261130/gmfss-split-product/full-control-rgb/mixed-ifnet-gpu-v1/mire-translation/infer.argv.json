@@ -1,0 +1,10 @@
+[
+  "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/runtime-exact/trtexec",
+  "--loadEngine=/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/nvidia-stack-upgrade-20261130/gmfss-split-product/full-control-rgb/mixed-ifnet-gpu-v1/mixed.plan",
+  "--loadInputs=half0:/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/lot3-gmflow-m3.AEiSBV/cpu/mire-translation/oracle-07.f32,half1:/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/lot3-gmflow-m3.AEiSBV/cpu/mire-translation/oracle-08.f32,time:/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/nvidia-stack-upgrade-20261130/gmfss-split-product/full-control-rgb/mixed-ifnet-cpu/time.f16",
+  "--warmUp=0",
+  "--duration=0",
+  "--iterations=1",
+  "--dumpRawBindingsToFile",
+  "--exportLayerInfo=/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/nvidia-stack-upgrade-20261130/gmfss-split-product/full-control-rgb/mixed-ifnet-gpu-v1/mire-translation/infer.layers.json"
+]

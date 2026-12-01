@@ -1,0 +1,8 @@
+{
+  "case": "425-1080",
+  "fixture": "stress1080",
+  "cpu_only": true,
+  "prepare_sha256": "8c59f6586117accfbca5ba7d6aeaefdf0b26ffffa64e6976e654420a210a92e2",
+  "status": "stopped",
+  "reason": "cache stock strict diff\u00e9rent"
+}

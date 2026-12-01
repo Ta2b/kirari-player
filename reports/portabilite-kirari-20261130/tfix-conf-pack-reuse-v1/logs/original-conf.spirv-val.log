@@ -1,0 +1,1 @@
+spirv-val --target-env vulkan1.2 /home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/tfix-conf-pack-reuse-v1/spirv/original.spv

@@ -1,0 +1,60 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+#include "tfix_vk_final.glsl"
+const float weights[6]=float[6](0.03125,0.15625,0.3125,0.3125,0.15625,0.03125);
+float cell(uint k,uint ch,int x,int y){
+    if(x<0||y<0||x>=int(nw())||y>=int(nh()))return 0.0;
+    uint i=(k*6u+ch)*net_plane()+uint(y)*nw()+uint(x);return unpackHalf2x16(full_cell.v[i/2u])[i%2u];
+}
+float down(uint k,uint c,uint x,uint y){
+    precise float z=0.0;for(int r=0;r<6;++r)for(int q=0;q<6;++q)
+        z=z+weights[r]*weights[q]*cell(k,c,int(2u*x)-2+q,int(2u*y)-2+r);
+    return z;
+}
+float half_flow(uint k,uint c,uint x,uint y){return round_half(0.5*round_half(down(k,c,x,y)));}
+uint conf_addr(uint k,uint c,uint p){return address(s.v[32],s.v[39],lp(),k,c,p);}
+void pair_at(uint addr,uint lo,uint hi){zone.v[addr/2u]=lo|(hi<<16u);}
+// Préparation dans la zone déjà allouée. Chaque thread possède deux pixels adjacents d'un seul
+// plan CHW (lp pair). Les canaux RGB stockés et leurs écarts sont calculés de la même valeur FP32 ;
+// l'écart garde round_half, sans supposer le mode d'arrondi de PackHalf2x16. Les flots et leurs
+// consommateurs restent dans les registres : aucun aller-retour half supplémentaire.
+void prepare_pair(uint i){
+    if(i>=30u*lp())return;
+    uvec3 a=coords(i,lp(),5u);uint k=a.x,c=a.y,p=a.z,p1=p+1u,w=width(2u);
+    uint x=p%w,y=p/w,x1=p1%w,y1=p1/w;
+    if(c<3u){
+        float d0=down(k,c+3u,x,y),d1=down(k,c+3u,x1,y1);
+        pair_at(conf_addr(k,c+3u,p),hcode(d0),hcode(d1));
+        pair_at(conf_addr(k,c+6u,p),hcode(abs(round_half(d0)-pack_read(3u,2u,c,p))),
+                hcode(abs(round_half(d1)-pack_read(3u,2u,c,p1))));return;
+    }
+    if(c==3u){
+        float hx=half_flow(k,0u,x,y),hy=half_flow(k,1u,x,y);
+        float hx1=half_flow(k,0u,x1,y1),hy1=half_flow(k,1u,x1,y1);
+        pair_at(conf_addr(k,21u,p),hcode(hx),hcode(hx1));
+        pair_at(conf_addr(k,22u,p),hcode(hy),hcode(hy1));
+        precise float norm=hx*hx+hy*hy,norm1=hx1*hx1+hy1*hy1;
+        pair_at(conf_addr(k,23u,p),hcode(sqrt(norm)),hcode(sqrt(norm1)));
+        Tap t=zero_tap(float(x)+hx,float(y)+hy,w,height(2u));
+        Tap t1=zero_tap(float(x1)+hx1,float(y1)+hy1,w,height(2u));
+        for(uint ch=0u;ch<4u;++ch){
+            float wf=round_half(warp_traits(frames[k],ch,t)),wf1=round_half(warp_traits(frames[k],ch,t1));
+            pair_at(conf_addr(k,13u+ch,p),hcode(wf),hcode(wf1));
+            pair_at(conf_addr(k,17u+ch,p),hcode(abs(wf-pack_read(3u,2u,3u+ch,p))),
+                    hcode(abs(wf1-pack_read(3u,2u,3u+ch,p1))));
+        }
+        return;
+    }
+    pair_at(s.v[33]+k*lp()+p,hcode(down(k,2u,x,y)),hcode(down(k,2u,x1,y1)));
+}
+void direct_pair(uint i){
+    if(i>=48u*lp())return;
+    uvec3 a=coords(i,lp(),8u);uint k=a.x,c=a.y,p=a.z;
+    if(c<7u){uint out_c=c<3u?c:c+6u;pair_at(conf_addr(k,out_c,p),pcode(3u,2u,c,p),pcode(3u,2u,c,p+1u));return;}
+    uint t=hcode(times[k]);pair_at(conf_addr(k,24u,p),t,t);
+}
+void main(){
+    uint i=2u*linear_id();
+    if(s.v[36]!=0u){prepare_pair(i);return;}
+    direct_pair(i);
+}

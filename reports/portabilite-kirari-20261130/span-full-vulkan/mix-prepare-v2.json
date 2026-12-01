@@ -1,0 +1,90 @@
+{
+  "scope": "CPU compile/link only; no Vulkan API, no GPU run, no product cache write",
+  "artifact": "/dev/shm/kirari-rc11-published.mxqODU/profile-portable-witness-v1/cache/kirari/engines/vulkan/2x_AnimeJaNai_HD_V3.1_Balanced_SPANF3_b8f64_unshuffle_fp16-b29b2451673ccf33.ajpvk",
+  "artifact_sha256": "9964f00d2d35acd6284e26fde171280d9b036911597754f3628ad3dbd6718574",
+  "source_sha256": "b308e93c3dda3c4f9f968295b2b7b8d1c0583a711bca53a08d51134d9d1cbd5c",
+  "input_sha256": "8c8b55645d1aec50a10d960b8f278f20fe2bfbbdf3ffc3eeef58cca7c41d137f",
+  "oracle_sha256": "197807bc4fa64a0900bba1cbdd53e3a888368ff6ea961fac3a27957a897333c9",
+  "binary_sha256": "ef548d52db9c3c83caf72f198ad2231044c5c2dea3cdb668eff3ed5f252c89af",
+  "base_source_sha256": "c1b47329fc21957c31dd668b6e3f66baf0e43ed7f8cb93b96ab643e38ed7c4ce",
+  "mix_source_sha256": "5f7bcbdc6b8d15bd5af653fd83f0210b600cae1d430c9d81b81d8c15951a24bb",
+  "scratch": "/dev/shm/kirari-span-mix-v2",
+  "strict_product_gate": true,
+  "future_commands_require_owner_gpu_authorization": {
+    "base": {
+      "quality": [
+        "/dev/shm/kirari-span-mix-v2/mix-vkgraph",
+        "--authorized-owner",
+        "/dev/shm/kirari-rc11-published.mxqODU/profile-portable-witness-v1/cache/kirari/engines/vulkan/2x_AnimeJaNai_HD_V3.1_Balanced_SPANF3_b8f64_unshuffle_fp16-b29b2451673ccf33.ajpvk",
+        "base",
+        "/dev/shm/kirari-span-mix-v2/base/cache",
+        "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/lot0-span-release-abba/input.f16",
+        "/dev/shm/kirari-span-mix-v2/base/quality.f16",
+        "strict-v1",
+        "0"
+      ],
+      "service_after_guard": [
+        "/dev/shm/kirari-span-mix-v2/mix-vkgraph",
+        "--authorized-owner",
+        "/dev/shm/kirari-rc11-published.mxqODU/profile-portable-witness-v1/cache/kirari/engines/vulkan/2x_AnimeJaNai_HD_V3.1_Balanced_SPANF3_b8f64_unshuffle_fp16-b29b2451673ccf33.ajpvk",
+        "base",
+        "/dev/shm/kirari-span-mix-v2/base/cache",
+        "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/lot0-span-release-abba/input.f16",
+        "/dev/shm/kirari-span-mix-v2/base/service.f16",
+        "strict-v1",
+        "10",
+        "/dev/shm/kirari-span-mix-v2/base/quality.f16"
+      ]
+    },
+    "mix4": {
+      "quality": [
+        "/dev/shm/kirari-span-mix-v2/mix-vkgraph",
+        "--authorized-owner",
+        "/dev/shm/kirari-rc11-published.mxqODU/profile-portable-witness-v1/cache/kirari/engines/vulkan/2x_AnimeJaNai_HD_V3.1_Balanced_SPANF3_b8f64_unshuffle_fp16-b29b2451673ccf33.ajpvk",
+        "mix4",
+        "/dev/shm/kirari-span-mix-v2/mix4/cache",
+        "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/lot0-span-release-abba/input.f16",
+        "/dev/shm/kirari-span-mix-v2/mix4/quality.f16",
+        "strict-v1",
+        "0"
+      ],
+      "service_after_guard": [
+        "/dev/shm/kirari-span-mix-v2/mix-vkgraph",
+        "--authorized-owner",
+        "/dev/shm/kirari-rc11-published.mxqODU/profile-portable-witness-v1/cache/kirari/engines/vulkan/2x_AnimeJaNai_HD_V3.1_Balanced_SPANF3_b8f64_unshuffle_fp16-b29b2451673ccf33.ajpvk",
+        "mix4",
+        "/dev/shm/kirari-span-mix-v2/mix4/cache",
+        "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/lot0-span-release-abba/input.f16",
+        "/dev/shm/kirari-span-mix-v2/mix4/service.f16",
+        "strict-v1",
+        "10",
+        "/dev/shm/kirari-span-mix-v2/mix4/quality.f16"
+      ]
+    },
+    "mix8": {
+      "quality": [
+        "/dev/shm/kirari-span-mix-v2/mix-vkgraph",
+        "--authorized-owner",
+        "/dev/shm/kirari-rc11-published.mxqODU/profile-portable-witness-v1/cache/kirari/engines/vulkan/2x_AnimeJaNai_HD_V3.1_Balanced_SPANF3_b8f64_unshuffle_fp16-b29b2451673ccf33.ajpvk",
+        "mix8",
+        "/dev/shm/kirari-span-mix-v2/mix8/cache",
+        "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/lot0-span-release-abba/input.f16",
+        "/dev/shm/kirari-span-mix-v2/mix8/quality.f16",
+        "strict-v1",
+        "0"
+      ],
+      "service_after_guard": [
+        "/dev/shm/kirari-span-mix-v2/mix-vkgraph",
+        "--authorized-owner",
+        "/dev/shm/kirari-rc11-published.mxqODU/profile-portable-witness-v1/cache/kirari/engines/vulkan/2x_AnimeJaNai_HD_V3.1_Balanced_SPANF3_b8f64_unshuffle_fp16-b29b2451673ccf33.ajpvk",
+        "mix8",
+        "/dev/shm/kirari-span-mix-v2/mix8/cache",
+        "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/lot0-span-release-abba/input.f16",
+        "/dev/shm/kirari-span-mix-v2/mix8/service.f16",
+        "strict-v1",
+        "10",
+        "/dev/shm/kirari-span-mix-v2/mix8/quality.f16"
+      ]
+    }
+  }
+}

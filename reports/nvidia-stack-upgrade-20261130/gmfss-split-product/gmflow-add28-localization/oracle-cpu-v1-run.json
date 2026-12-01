@@ -1,0 +1,8 @@
+{
+  "exitcode": 0,
+  "elapsed_seconds": 2.8805441459990107,
+  "child_maxrss_kib": 1347228,
+  "gpu": false,
+  "timeout_seconds": 180,
+  "nice": 10
+}

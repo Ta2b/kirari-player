@@ -1,0 +1,285 @@
+{
+  "scope": "CPU prep only, 1080 native source both players identical except module, image-only RIFE strict, no SPAN/TFix/grade; old stock cache exact, not rerolled",
+  "root": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/rife-wide-reader-ab-v1",
+  "cap_bytes": 805306368,
+  "clip": {
+    "file": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/rife-wide-reader-ab-v1/scene-cut-native1920x1080.mkv",
+    "sha256": "721d8e98f5a68cf4c20d946f00655293edeac5c91d3ecaf9f8525f1da24c1f6e",
+    "frames": 192,
+    "duration": 8.008,
+    "cut_mean_luma": 0.19520016014575958,
+    "source_sha256": "ddc246d71ef9b54dddce34414fd92d06797f930137bef7064bbb949bc4f2ec38",
+    "ffmpeg_argv": [
+      "ffmpeg",
+      "-nostdin",
+      "-hide_banner",
+      "-loglevel",
+      "error",
+      "-hwaccel",
+      "none",
+      "-threads",
+      "2",
+      "-ss",
+      "220",
+      "-t",
+      "4.3",
+      "-i",
+      "/home/ta2b/Downloads/[MTBB] Shingeki no Kyojin S1 (BD 1080p)/[MTBB] Shingeki no Kyojin - 01v2 (BD 1080p) [0FE64CCD].mkv",
+      "-hwaccel",
+      "none",
+      "-threads",
+      "2",
+      "-ss",
+      "480",
+      "-t",
+      "4.3",
+      "-i",
+      "/home/ta2b/Downloads/[MTBB] Shingeki no Kyojin S1 (BD 1080p)/[MTBB] Shingeki no Kyojin - 01v2 (BD 1080p) [0FE64CCD].mkv",
+      "-filter_complex_threads",
+      "2",
+      "-filter_complex",
+      "[0:v:0]scale=1920:1080:flags=bicubic,setsar=1,fps=24000/1001,trim=end_frame=96,setpts=PTS-STARTPTS[a];[1:v:0]scale=1920:1080:flags=bicubic,setsar=1,fps=24000/1001,trim=end_frame=96,setpts=PTS-STARTPTS[b];[a][b]concat=n=2:v=1:a=0[v]",
+      "-map",
+      "[v]",
+      "-an",
+      "-sn",
+      "-c:v",
+      "libx264",
+      "-threads",
+      "2",
+      "-preset",
+      "fast",
+      "-crf",
+      "18",
+      "-g",
+      "96",
+      "-sc_threshold",
+      "0",
+      "-pix_fmt",
+      "yuv420p",
+      "-n",
+      "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/rife-wide-reader-ab-v1/scene-cut-native1920x1080.mkv"
+    ]
+  },
+  "programs": {
+    "stock": {
+      "app": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/rife-wide-reader-ab-v1/bin/stock/kirari",
+      "app_sha256": "d4945a8f8da6c82cfa146fd9d7fac7a56208e58910d48d2c41f86dc308659443",
+      "module": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/rife-wide-reader-ab-v1/bin/stock/kirari_backend_vulkan.so",
+      "module_sha256": "47829cb4b2f991ae95f63b2d4daa238ca777bf4cbe7c855d2e9896c5da71336a"
+    },
+    "mixed": {
+      "app": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/rife-wide-reader-ab-v1/bin/mixed/kirari",
+      "app_sha256": "d4945a8f8da6c82cfa146fd9d7fac7a56208e58910d48d2c41f86dc308659443",
+      "module": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/rife-wide-reader-ab-v1/bin/mixed/kirari_backend_vulkan.so",
+      "module_sha256": "80dd207ac2d2451c8b30eaacf4ebdd3531fa6de9dc3cd00800ce80924e1664c4"
+    }
+  },
+  "contracts": {
+    "425-1080": {
+      "model": "rife_v4.25",
+      "whole": {
+        "file": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/cert-exact-stage/stage/models/rife/rife_v4.25.onnx",
+        "sha256": "de0fb71ae50fe082eb3903fd5cf752063dea5e9fd61e8bbf3c4577e11b877c9c"
+      },
+      "stock_artifact_identity": [
+        "identity",
+        "rife_v4.25",
+        "de0fb71ae50fe082eb3903fd5cf752063dea5e9fd61e8bbf3c4577e11b877c9c",
+        "10de:2782:NVIDIA:620.70.06:9b118180",
+        "true",
+        "12",
+        "10",
+        "[1,11,1088,1920]"
+      ],
+      "variants": {
+        "stock": {
+          "folder": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/rife-wide-reader-ab-v1/425-1080/stock",
+          "cache": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/rife-wide-reader-ab-v1/425-1080/stock/profil/.cache/kirari/engines/vulkan",
+          "cache_sha256": {
+            "rife_v4.25-2f211e4460a13e57.ajpvk": "afbb1d3eacac909a509c7042fd1fb3f718a273fba8ff0b7d6e56ad8f9d45af02",
+            "autotune.tsv": "fd981926a6d1c39056cc7a8b0543e7272e003cc0317a65901eec0b90eb99a70c"
+          },
+          "derived_sha256": {},
+          "settings": {
+            "qualify": {
+              "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/rife-wide-reader-ab-v1/425-1080/stock/settings-qualify",
+              "sha256": "251b256cd9f68b1465c4c6370ca64cf0cfed54d6fc7acba9f3be629ad9edbd38"
+            },
+            "a1": {
+              "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/rife-wide-reader-ab-v1/425-1080/stock/settings-a1",
+              "sha256": "4ac270eb1b7312b5c9d0053f5fec176c6c3d589074ab455acd7b1b367c92ce10"
+            },
+            "a2": {
+              "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/rife-wide-reader-ab-v1/425-1080/stock/settings-a2",
+              "sha256": "b40f7dfb7bed9e5dc6c64bc9c6ae1d0b3207dad7645d8e536051c29b677b889e"
+            },
+            "b1": {
+              "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/rife-wide-reader-ab-v1/425-1080/stock/settings-b1",
+              "sha256": "639741903e7f29c9412c1e2a15522532006c862590b1690761c9edf4ce00c5c7"
+            },
+            "b2": {
+              "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/rife-wide-reader-ab-v1/425-1080/stock/settings-b2",
+              "sha256": "4991f4eee9c91827e7169ed64cc662838a71861845eb16a57380e6c4b117067a"
+            }
+          }
+        },
+        "mixed": {
+          "folder": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/rife-wide-reader-ab-v1/425-1080/mixed",
+          "cache": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/rife-wide-reader-ab-v1/425-1080/mixed/profil/.cache/kirari/engines/vulkan",
+          "cache_sha256": {
+            "autotune.tsv": "e1dbd79e656330842607c9d4f761bea42ae2a2a03d7e45aa9213f70227113f01",
+            "rife_v4.25-fusion3-1088x1920-de0fb71ae50fe082-bloc0.fp32-e45c1e91845ccb6b.ajpvk": "3724e0037ede91de0454af5295c39d7d3a43c180fc2237108aedb40ae43e6acb",
+            "rife_v4.25-fusion3-1088x1920-de0fb71ae50fe082-bloc1.fp32-ba63c81efdf9b068.ajpvk": "3b08aae0326c9f9ecd3654c71a64d3cf1eb302810fdebfac682adcdfc6518987",
+            "rife_v4.25-fusion3-1088x1920-de0fb71ae50fe082-bloc2-49f52f405d381e32.ajpvk": "6c85b9b7892de2920708cd1f5ef3ceed24a58a986d3dbd0bd892acea9f8b618e",
+            "rife_v4.25-fusion3-1088x1920-de0fb71ae50fe082-bloc3-73467dfc97c82f63.ajpvk": "571ce10246e760b51fc464035fca7e9c00026c3dd67ad27855fe74b6996f6907",
+            "rife_v4.25-fusion3-1088x1920-de0fb71ae50fe082-bloc4-8e7c5ad244bde5d5.ajpvk": "bd5a48480bd68cc7f7f661a98f052c28475bf83ac8b0dfd57a1089ac5ee661f8",
+            "rife_v4.25-fusion3-1088x1920-de0fb71ae50fe082-encode.fp32-8c12bfa64e139bdb.ajpvk": "4d3c497c4984b7ba7ea82c5648f51505daff5589c4d3c8f64daaf16a3137f364"
+          },
+          "derived_sha256": {
+            "rife_v4.25-fusion3-1088x1920-de0fb71ae50fe082-encode.onnx": "7014097d86534349ea7204e9da3c5972469058a27a4b4044f8a38d2ee906adaa",
+            "rife_v4.25-fusion3-1088x1920-de0fb71ae50fe082-encode.fp32.onnx": "69fce8de17dd0f370ad10185a3427388c1173d62870350251c04f8bfc7019b50",
+            "rife_v4.25-fusion3-1088x1920-de0fb71ae50fe082-bloc0.onnx": "3f64f3911f229e3bc56e456e7840700057f9c107da2e2e420bc6371dd4050443",
+            "rife_v4.25-fusion3-1088x1920-de0fb71ae50fe082-bloc0.fp32.onnx": "50ed226c15aff6c7c66a95a5a8e8e67233042525e98465c7264d2fbff86fb034",
+            "rife_v4.25-fusion3-1088x1920-de0fb71ae50fe082-bloc1.onnx": "50b7e71ea81b12f8e38de156da3565042645a02c4dfec765c824185f2f8d2107",
+            "rife_v4.25-fusion3-1088x1920-de0fb71ae50fe082-bloc1.fp32.onnx": "6718d899883a3ba7ba0ec5330b1de66799e38670d84d479ee9cd465e6d8e2bff",
+            "rife_v4.25-fusion3-1088x1920-de0fb71ae50fe082-bloc2.onnx": "8781803968bd7c047b8506ca37ec13cf9ea7438ef4f968852203858ed0e18600",
+            "rife_v4.25-fusion3-1088x1920-de0fb71ae50fe082-bloc3.onnx": "8390629579ce769b09c43a20cb6b35f73a42999599fccf18237e92c71b046724",
+            "rife_v4.25-fusion3-1088x1920-de0fb71ae50fe082-bloc4.onnx": "50b6112231c6142e985d45a6813efa3600c8018bad7ede0fb7186fa67ecc6810",
+            "rife_v4.25-fusion3-1088x1920-de0fb71ae50fe082-image.rifefused": "79584395afb84018e279db7c64a0176a596a4fa458738382ca71ce77eecb0456"
+          },
+          "settings": {
+            "qualify": {
+              "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/rife-wide-reader-ab-v1/425-1080/mixed/settings-qualify",
+              "sha256": "5cb22db4edc7c976ef864d7c6011714b9d9a290e6affb28f040dcbf5dcc2145a"
+            },
+            "a1": {
+              "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/rife-wide-reader-ab-v1/425-1080/mixed/settings-a1",
+              "sha256": "e510df604642dc2425941efd1e07b3f4dbd0f3010c46109c2e52500783734eff"
+            },
+            "a2": {
+              "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/rife-wide-reader-ab-v1/425-1080/mixed/settings-a2",
+              "sha256": "0bd363f7dcd9a20342a4c95c6382a111566beeb1f79283538e83e9e0df2ed350"
+            },
+            "b1": {
+              "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/rife-wide-reader-ab-v1/425-1080/mixed/settings-b1",
+              "sha256": "782372784ccfa1a443b1479680f1c698e6f21ca6f63f9bb66b8677241ea124b0"
+            },
+            "b2": {
+              "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/rife-wide-reader-ab-v1/425-1080/mixed/settings-b2",
+              "sha256": "98bb772c7c712f230fefae7a4afdfdaf00ba9da0e18a754fa470f3ea1eddaaf6"
+            }
+          }
+        }
+      },
+      "mixed_quality_receipts": {
+        "stress1080": "70b055a2c612037939bdf45c3ed09833e3c2ddd0993f7b09c75a58e9fa13a414",
+        "nia1080": "89fb81f8483317f04b47ff518a9685cd1c613fa8e4609542d431de2bf263e3f9"
+      }
+    },
+    "422lite-1080": {
+      "model": "rife_v4.22_lite",
+      "whole": {
+        "file": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/cert-exact-stage/stage/models/rife/rife_v4.22_lite.onnx",
+        "sha256": "8b30b93ef8ab0b3cd1bb8905ad8b911eb887ff4b2900558eb1914d99568e2ca5"
+      },
+      "stock_artifact_identity": [
+        "identity",
+        "rife_v4.22_lite",
+        "8b30b93ef8ab0b3cd1bb8905ad8b911eb887ff4b2900558eb1914d99568e2ca5",
+        "10de:2782:NVIDIA:620.70.06:9b118180",
+        "true",
+        "12",
+        "10",
+        "[1,11,1088,1920]"
+      ],
+      "variants": {
+        "stock": {
+          "folder": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/rife-wide-reader-ab-v1/422lite-1080/stock",
+          "cache": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/rife-wide-reader-ab-v1/422lite-1080/stock/profil/.cache/kirari/engines/vulkan",
+          "cache_sha256": {
+            "rife_v4.22_lite-58d9e0b2a0afd62d.ajpvk": "b231e6178f6fc6b120c8cc63bfb72e4992110ed7f9b8cc171c6d5487465b35e5",
+            "autotune.tsv": "6d491e20b3b8b838da61aeb4068325728d319bd60f367462ee302af42d70c95e"
+          },
+          "derived_sha256": {},
+          "settings": {
+            "qualify": {
+              "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/rife-wide-reader-ab-v1/422lite-1080/stock/settings-qualify",
+              "sha256": "f7580540af48e29d9acacab48ef80a981ea480cc2c8972914d806196de368c76"
+            },
+            "a1": {
+              "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/rife-wide-reader-ab-v1/422lite-1080/stock/settings-a1",
+              "sha256": "a4c3f291c37387d4d6dd5698770ff6a61487468efe7bc5263ff58bc44756208d"
+            },
+            "a2": {
+              "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/rife-wide-reader-ab-v1/422lite-1080/stock/settings-a2",
+              "sha256": "00c8d56054213a926e72fbe263c36a1c964872bb02fcb78826264324ac378c42"
+            },
+            "b1": {
+              "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/rife-wide-reader-ab-v1/422lite-1080/stock/settings-b1",
+              "sha256": "ade38401f37b420561307ee33ef9c342e9612c3e2977fbb53a59ebf01d653b68"
+            },
+            "b2": {
+              "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/rife-wide-reader-ab-v1/422lite-1080/stock/settings-b2",
+              "sha256": "c49ac2fb2eef6c511a531819363cab8fff16d0b3730cb9296207be2f7d181c49"
+            }
+          }
+        },
+        "mixed": {
+          "folder": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/rife-wide-reader-ab-v1/422lite-1080/mixed",
+          "cache": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/rife-wide-reader-ab-v1/422lite-1080/mixed/profil/.cache/kirari/engines/vulkan",
+          "cache_sha256": {
+            "autotune.tsv": "6a487af159c37edc0327a190426acaa2aaa7ad1dae246de98f8567e31b9caed7",
+            "rife_v4.22_lite-fusion3-1088x1920-8b30b93ef8ab0b3c-bloc0.fp32-bdff326cb01fdf6d.ajpvk": "bc7fc2cff7eba2edab65c30e7fa088b8830bc3ed25723b693f31d9771fae6ba9",
+            "rife_v4.22_lite-fusion3-1088x1920-8b30b93ef8ab0b3c-bloc1.fp32-afcc3f99a4576147.ajpvk": "c52bfb1256ec7acf53bf6ae7285c8af037511c76138037f077175500e617ce69",
+            "rife_v4.22_lite-fusion3-1088x1920-8b30b93ef8ab0b3c-bloc2-087bf23459f56810.ajpvk": "58122f332ad354d34dbdfd733e7efaac37aa2c1c2fa015a68ef2ba4eb961822b",
+            "rife_v4.22_lite-fusion3-1088x1920-8b30b93ef8ab0b3c-bloc3-6379d12f7e5bb2a3.ajpvk": "40cba64be581b2c4da49a1b879cbfde5474843aae2f8703361fc6fd60bff0d64",
+            "rife_v4.22_lite-fusion3-1088x1920-8b30b93ef8ab0b3c-encode.fp32-96d8af459170b622.ajpvk": "d4391acef02fe97396eeb8fc7eecdee4343daa4eab3cd9194a97fe63c6f14865"
+          },
+          "derived_sha256": {
+            "rife_v4.22_lite-fusion3-1088x1920-8b30b93ef8ab0b3c-encode.onnx": "864ea7ddb5359c3f58ef61f538b3aaae33a9721e586227be41490cfb40cdce13",
+            "rife_v4.22_lite-fusion3-1088x1920-8b30b93ef8ab0b3c-encode.fp32.onnx": "5a169302fc844acf417336fb3535ee982f2cfd5d5e900e6ca568e20984a7e29e",
+            "rife_v4.22_lite-fusion3-1088x1920-8b30b93ef8ab0b3c-bloc0.onnx": "a47dac137ae19b568685ef2412a63f4ffd6799fbb923222293c0beccdca487cb",
+            "rife_v4.22_lite-fusion3-1088x1920-8b30b93ef8ab0b3c-bloc0.fp32.onnx": "e38b46d72bdd62cbdb4a50f678480f2e911aaa87f5c7bd719d7c56b77f66a75e",
+            "rife_v4.22_lite-fusion3-1088x1920-8b30b93ef8ab0b3c-bloc1.onnx": "337fe3ee2cb2b54b5712986324663258ca101b3178fe45decfa5b5b02280f570",
+            "rife_v4.22_lite-fusion3-1088x1920-8b30b93ef8ab0b3c-bloc1.fp32.onnx": "3aefce539088433fc7a0605a08bf3bdc21388a5fe8cf5ee028a05470a1de5f2c",
+            "rife_v4.22_lite-fusion3-1088x1920-8b30b93ef8ab0b3c-bloc2.onnx": "3075600478aac53ea29f08838fb4801326a9da5df70c1c2686598a3129633c6e",
+            "rife_v4.22_lite-fusion3-1088x1920-8b30b93ef8ab0b3c-bloc3.onnx": "9378bf9df6b16c9d4360162aea2983376b04c0cb442e75c453d8420c3177f2f9",
+            "rife_v4.22_lite-fusion3-1088x1920-8b30b93ef8ab0b3c-image.rifefused": "a1e7130cca6c0773be96bd95ed33347a50a7f30af54cbff8870e6083fab1aaf5"
+          },
+          "settings": {
+            "qualify": {
+              "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/rife-wide-reader-ab-v1/422lite-1080/mixed/settings-qualify",
+              "sha256": "47f1be492f319d1dfb7a3ddf3827647b81257cba4147847adbd8efc07465476c"
+            },
+            "a1": {
+              "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/rife-wide-reader-ab-v1/422lite-1080/mixed/settings-a1",
+              "sha256": "d7c9f680febda16895da3ed009b9f936ab757ceb4c48e0fe02d2a36dd28d0cb4"
+            },
+            "a2": {
+              "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/rife-wide-reader-ab-v1/422lite-1080/mixed/settings-a2",
+              "sha256": "f3cb845d312aa3de9e1855721decd19fd3abe0ebed648070657b927e23563a01"
+            },
+            "b1": {
+              "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/rife-wide-reader-ab-v1/422lite-1080/mixed/settings-b1",
+              "sha256": "addadf4825b43711e4a9bbe906dac563601d67bc35b48827827155fa684b2fba"
+            },
+            "b2": {
+              "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/rife-wide-reader-ab-v1/422lite-1080/mixed/settings-b2",
+              "sha256": "7c5ead59214a0626ed4c46cc867c09e0176c24f11ef00d2b35a9cd3f46e6bf13"
+            }
+          }
+        }
+      },
+      "mixed_quality_receipts": {
+        "stress1080": "d9b59b039d4c65ef6ab569ad34f66a2fd5a0c829dd5297aca6bedf2d36920ea5",
+        "nia1080": "70bfa7849081cca15048da014c25352e8e5a4ba18548b953ac7062db30bc1b17"
+      }
+    }
+  },
+  "stock_stage_binary": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/rife-wide-reader-ab-v1/stock-stage-probe",
+  "stock_stage_binary_sha256": "b2527e119068f19e2408c597394e607cb2f0056a533e38a0fbaffae3b5ffcd8f",
+  "stock_stage_probe_source_sha256": "df429ea9eb336460063ff5375f7bb0a0fcb7d22e11da467d53feb96327225133",
+  "gpu_accessed": false,
+  "scratch_initial_bytes": 257220048
+}

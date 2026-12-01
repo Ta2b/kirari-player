@@ -1,0 +1,20 @@
+# gpu         pid   type     sm    mem    enc    dec    jpg    ofa    command 
+# Idx           #    C/G      %      %      %      %      %      %    name 
+    0       1404   C+G     17      6      -      -      -      -    kwin_wayland   
+    0       1454     G      -      -      -      -      -      -    plasmashell    
+    0       2530     G      -      -      -      -      -      -    polkit-kde-auth
+    0       2537     G      7      2      -      -      -      -    Xwayland       
+    0    1112721     G      -      -      -      -      -      -    Codex --change-
+    0    1559988     G      -      -      -      -      -      -    krunner        
+    0       1404   C+G     16      6      -      -      -      -    kwin_wayland   
+    0       1454     G      -      -      -      -      -      -    plasmashell    
+    0       2530     G      -      -      -      -      -      -    polkit-kde-auth
+    0       2537     G      -      -      -      -      -      -    Xwayland       
+    0    1112721     G      -      -      -      -      -      -    Codex --change-
+    0    1559988     G      -      -      -      -      -      -    krunner        
+    0       1404   C+G     20      7      -      -      -      -    kwin_wayland   
+    0       1454     G      -      -      -      -      -      -    plasmashell    
+    0       2530     G      -      -      -      -      -      -    polkit-kde-auth
+    0       2537     G      -      -      -      -      -      -    Xwayland       
+    0    1112721     G      -      -      -      -      -      -    Codex --change-
+    0    1559988     G      -      -      -      -      -      -    krunner        

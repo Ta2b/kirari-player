@@ -1,0 +1,20 @@
+[
+  {
+    "pid": "1559988",
+    "pmon_type": "G",
+    "exe": "/usr/bin/krunner",
+    "gpu_type_exact": false
+  },
+  {
+    "pid": "1559988",
+    "pmon_type": "G",
+    "exe": "/usr/bin/krunner",
+    "gpu_type_exact": false
+  },
+  {
+    "pid": "1559988",
+    "pmon_type": "G",
+    "exe": "/usr/bin/krunner",
+    "gpu_type_exact": false
+  }
+]

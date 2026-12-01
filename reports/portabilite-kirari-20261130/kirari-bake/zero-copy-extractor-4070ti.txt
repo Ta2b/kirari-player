@@ -1,0 +1,1 @@
+mode=extractor gpu="NVIDIA GeForce RTX 4070 Ti" largeur=7 hauteur=5 canaux=3 cstep=36 offset_entree_octets=16 offset_sortie_octets=448 meme_vue=0 dispatches=3 groupes=5 soumissions_chaine=1 lectures_cpu=1 oracle_exact=105

@@ -1,0 +1,37 @@
+{
+  "variant": "candidate",
+  "phase": "b2",
+  "completed": true,
+  "cache_unchanged": true,
+  "source_pairs": 86,
+  "interpolated": 74,
+  "cuts": 1,
+  "held": 11,
+  "cadence_coverage_green": true,
+  "fresh": 264,
+  "confirmed_fresh": 234,
+  "confirmed_fresh_hz": 29.292549722845962,
+  "visible_p50_ms": 30.307,
+  "visible_p95_ms": 60.605,
+  "visible_p99_ms": 60.61336,
+  "dropped": 2,
+  "missing": 107,
+  "gpu_timings": {
+    "span": {
+      "samples": 192,
+      "p50_ms": 29.05,
+      "p95_ms": 31.24
+    },
+    "rife": {
+      "samples": 74,
+      "p50_ms": 27.41,
+      "p95_ms": 30.07
+    },
+    "warp": {
+      "samples": 74,
+      "p50_ms": 0.46,
+      "p95_ms": 0.61
+    }
+  },
+  "eof_last_pts_us": 7966000
+}

@@ -1,0 +1,439 @@
+--- a/src/gpu/cuda/backend/fused_keys.cpp
++++ b/src/gpu/cuda/backend/fused_keys.cpp
+@@ -119,17 +119,19 @@
+ 
+ std::string tfix_fused_artifact_key(const TfixFusedKey& key) {
+   std::string engines;
+-  for (const std::string& engine : key.engines)
+-    engines += std::format("{}{}", engines.empty() ? "" : ",", engine);
+-  return std::format("{}{}:{}x{}:{}:{}", kTfixPrefix, key.window ? "window" : "encoder", key.height,
+-                     key.width, key.half ? 1 : 0, engines);
++  const bool n2 = key.window && key.engines.size() == 5;
++  for (std::size_t i = 0; i < key.engines.size() - static_cast<std::size_t>(n2); ++i)
++    engines += std::format("{}{}", engines.empty() ? "" : ",", key.engines[i]);
++  const std::string base = std::format("{}{}:{}x{}:{}:{}", kTfixPrefix, key.window ? "window" : "encoder",
++                                       key.height, key.width, key.half ? 1 : 0, engines);
++  return n2 ? std::format("{}:n2:{}", base, key.engines[4]) : base;
+ }
+ 
+ std::optional<TfixFusedKey> tfix_fused_artifact_key_parse(std::string_view text) {
+   if (!text.starts_with(kTfixPrefix)) return std::nullopt;
+   text.remove_prefix(kTfixPrefix.size());
+   const std::vector<std::string_view> fields = split(text, ':');
+-  if (fields.size() != 4 || (fields[0] != "window" && fields[0] != "encoder") ||
++  if ((fields.size() != 4 && fields.size() != 6) || (fields[0] != "window" && fields[0] != "encoder") ||
+       (fields[2] != "0" && fields[2] != "1"))
+     return std::nullopt;
+   const std::vector<std::string_view> size = split(fields[1], 'x');
+@@ -145,6 +147,12 @@
+   }
+   if (!kernels::tfix_size_valid(key.height, key.width) || key.engines.size() != (key.window ? 4U : 1U))
+     return std::nullopt;
++  if (fields.size() == 6) {
++    if (fields[4] != "n2" || !plain_file_name(fields[5]) || !key.window || !key.half || key.height != 540 ||
++        key.width != 960 || fields[5] == key.engines[3])
++      return std::nullopt;
++    key.engines.emplace_back(fields[5]);
++  }
+   return key;
+ }
+ 
+--- a/src/gpu/cuda/backend/tfix_fused_engine.h
++++ b/src/gpu/cuda/backend/tfix_fused_engine.h
+@@ -119,6 +119,9 @@
+                                                  double min_db);
+   bool native() const { return native_on_; }
+   bool trial_clean() const { return trial_clean_; }
++  bool head_n2() const { return head_n2_on_; }
++  std::expected<void, Refusal> try_head_n2(nvinfer1::IRuntime& runtime, const std::filesystem::path& plan,
++                                           const std::shared_ptr<SharedActivations>& shared);
+ 
+  private:
+   TfixWindowEngine() = default;
+@@ -135,6 +138,8 @@
+ 
+   std::array<std::unique_ptr<TrtEngine>, kernels::kTfixLevels> blocks_;
+   std::unique_ptr<TrtEngine> conf_;
++  std::array<std::unique_ptr<TrtEngine>, 3> conf_n2_;
++  bool head_n2_on_ = false;
+   int height_ = 0;  // le réseau
+   int width_ = 0;
+   bool half_ = false;
+--- a/src/gpu/cuda/backend/tfix_fused_engine.cpp
++++ b/src/gpu/cuda/backend/tfix_fused_engine.cpp
+@@ -300,6 +300,18 @@
+     return cuda_check(launch_tfix_blend(shape, stream), "tfix_blend<<<>>>");
+   }
+   const kernels::TfixDims half_level = kernels::tfix_level(2, h, w, 1);
++  if (head_n2_on_) {
++    constexpr std::size_t pair_in = 2 * kernels::kTfixConf * 270ULL * 480ULL;
++    constexpr std::size_t pair_out = 2 * 270ULL * 480ULL;
++    static_assert(pair_in * 2 % 256 == 0 && pair_out * 2 % 256 == 0);
++    for (std::size_t i = 0; i < conf_n2_.size(); ++i) {
++      const Tensor in = fused_tensor(at(layout_.conf_in + i * pair_in), 0, kernels::kTfixConf, 270, 480, 2);
++      const Tensor out = fused_tensor(at(layout_.conf_out + i * pair_out), 0, 1, 270, 480, 2);
++      if (auto ok = conf_n2_[i]->enqueue_plain(stream, arena, std::span(&in, 1), std::span(&out, 1)); !ok)
++        return ok;  // aucune reprise au milieu d'une capture/lancement ; backend décide après drainage
++    }
++    return cuda_check(launch_tfix_blend(shape, stream), "tfix_blend<<<>>>");
++  }
+   const Tensor conf_in = fused_tensor(at(layout_.conf_in), 0, kernels::kTfixConf, half_level.height,
+                                       half_level.width, kernels::kTfixSupports);
+   const Tensor conf_out =
+@@ -345,7 +357,7 @@
+   const FusedGraphs::Key key{reinterpret_cast<std::uintptr_t>(arena->data()),
+                              static_cast<std::uintptr_t>(arena->generation()),
+                              scratch_offset_,
+-                             native_on_ ? 1U : 0U,  // la disposition des tampons en dépend
++                             native_on_ ? 1U : (head_n2_on_ ? 2U : 0U),  // la route capturée en dépend
+                              0,
+                              0,
+                              0};
+--- a/src/gpu/cuda/backend/tfix_fused_native.cpp
++++ b/src/gpu/cuda/backend/tfix_fused_native.cpp
+@@ -329,6 +329,130 @@
+ 
+ // --- La fenêtre ---
+ 
++std::expected<void, Refusal> TfixWindowEngine::try_head_n2(nvinfer1::IRuntime& runtime,
++                                                           const std::filesystem::path& plan,
++                                                           const std::shared_ptr<SharedActivations>& shared) {
++  if (!half_ || height_ != 540 || width_ != 960 || native_on_ || head_n2_on_)
++    return refuse(RefusalCode::ShapeInvalid, "TemporalFix : tête N2 non applicable");
++  trial_clean_ = true;
++  FusedScratch scratch;
++  const auto drain = [&] {
++    auto done = drain_trial(scratch.stream, "TemporalFix N2 : drainage essai");
++    trial_clean_ = trial_clean_ && done.has_value();
++    return done;
++  };
++  const auto restore = [&]() -> std::expected<void, Refusal> {
++    if (auto clean = drain(); !clean) return clean;
++    graphs_.clear();
++    head_n2_on_ = false;
++    for (auto& p : conf_n2_) p.reset();
++    own_activation_ = trt_activation_;
++    scratch_offset_ = scratch_offset_for(*shared);
++    auto restored = use_zone(shared);
++    trial_clean_ = trial_clean_ && restored.has_value();
++    return restored;
++  };
++  const auto reject = [&](Refusal why) -> std::expected<void, Refusal> {
++    if (!trial_clean_ || fused_trial::fatal(why.code)) return std::unexpected(std::move(why));
++    return fused_trial::finish_outcome(std::expected<void, Refusal>(std::unexpected(std::move(why))),
++                                       restore());
++  };
++  if (auto done = drain_trial_device("TemporalFix N2 : fin autres voies"); !done) {
++    trial_clean_ = false;
++    return done;
++  }
++  auto window = trial_window(scratch, height_, width_, half_, packed_shape());
++  if (auto done = drain(); !done) return done;
++  if (!window) return reject(std::move(window.error()));
++  using Words = std::vector<std::uint16_t>;
++  const auto snapshot = [&](const auto& arena) -> std::expected<Words, Refusal> {
++    constexpr std::size_t head = 6 * 270ULL * 480ULL, net = 3 * 540ULL * 960ULL, full = net * 4;
++    auto* base = static_cast<const std::byte*>(arena->data()) + scratch_offset_;
++    Words words(head + net + full);
++    const std::array<const void*, 3> src{base + layout_.conf_out * 2, base + layout_.net_out * 2,
++                                         fused_address(window->out)};
++    const std::array<std::size_t, 3> counts{head, net, full};
++    std::size_t offset = 0;
++    for (std::size_t i = 0; i < src.size(); ++i) {
++      if (auto e = cudaMemcpy(words.data() + offset, src[i], counts[i] * 2, cudaMemcpyDeviceToHost);
++          e != cudaSuccess)
++        return failed(e, "lecture N2");
++      offset += counts[i];
++    }
++    if (std::ranges::any_of(words, [](std::uint16_t v) { return (v & 0x7c00) == 0x7c00; }))
++      return refuse(RefusalCode::ModelMismatch, "TemporalFix : résultat non fini");
++    return words;
++  };
++  const auto passes = [&](const auto& arena) -> std::expected<Words, Refusal> {
++    Words first;
++    const auto before = graphs_.counters();
++    for (int pass = 0; pass < 3; ++pass) {  // directe, capture, rejeu ; contrôler chacune
++      if (auto zone = follow_zone(arena); !zone) return std::unexpected(std::move(zone.error()));
++      auto* base = static_cast<std::byte*>(arena->data()) + scratch_offset_;
++      constexpr std::size_t head_bytes = 6 * 270ULL * 480ULL * 2, net_bytes = 3 * 540ULL * 960ULL * 2;
++      // Poison NaN pour distinguer un résultat recalculé d'une sortie non écrite.
++      for (auto [ptr, bytes] :
++           std::array<std::pair<void*, std::size_t>, 3>{{{base + layout_.conf_out * 2, head_bytes},
++                                                         {base + layout_.net_out * 2, net_bytes},
++                                                         {fused_address(window->out), net_bytes * 4}}}) {
++        if (auto e = cudaMemsetAsync(ptr, 0xff, bytes, scratch.stream); e != cudaSuccess)
++          return failed(e, "poison N2");
++      }
++      auto ran = enqueue(scratch.stream, arena, window->inputs, std::span(&window->out, 1));
++      if (auto done = fused_trial::finish_outcome(std::move(ran), drain()); !done)
++        return std::unexpected(std::move(done.error()));
++      auto got = snapshot(arena);
++      if (!got) return got;
++      if (pass == 0)
++        first = std::move(*got);
++      else if (*got != first)
++        return refuse(RefusalCode::ModelMismatch, "TemporalFix N2 : direct/capture/rejeu différents");
++    }
++    const auto after = graphs_.counters();
++    // GraphBook compte le lancement après capture comme capture, non comme rejeu.
++    if (after.captures <= before.captures || after.replays <= before.replays ||
++        after.capture_failures != before.capture_failures || after.launch_failures != before.launch_failures)
++      return refuse(RefusalCode::VendorCallFailed, "TemporalFix N2 : capture/rejeu non prouvés");
++    return first;
++  };
++  graphs_.clear();
++  auto reference = passes(shared);
++  if (!reference) return reject(std::move(reference.error()));
++  auto own = std::make_shared<SharedActivations>();
++  TfixPieceShapes contract = tfix_piece_shapes(true, 3, height_, width_);
++  contract.input.dims[0] = 2;
++  contract.output.dims[0] = 2;
++  std::int64_t activation = trt_activation_;
++  for (auto& p : conf_n2_) {
++    auto loaded = TrtEngine::load(runtime, plan, own);
++    if (!loaded) return reject(std::move(loaded.error()));
++    if (!tfix_piece_matches(**loaded, contract))
++      return reject({RefusalCode::ShapeInvalid, "TemporalFix N2 : contrat"});
++    activation = std::max(activation, (*loaded)->activation_bytes());
++    p = std::move(*loaded);
++  }
++  head_n2_on_ = true;
++  own_activation_ = activation;
++  graphs_.clear();
++  scratch_offset_ = scratch_offset_for(*own);
++  if (auto ok = use_zone(own); !ok) return reject(std::move(ok.error()));
++  auto candidate = passes(own);
++  if (!candidate) return reject(std::move(candidate.error()));
++  if (*candidate != *reference)
++    return reject({RefusalCode::ModelMismatch, "TemporalFix : tête N2 différente de N6 local"});
++  // Contexte N6 local prêt pour repli hors capture ; mémoire commune = maximum, jamais somme.
++  graphs_.clear();
++  scratch_offset_ = scratch_offset_for(*shared);
++  if (auto ok = use_zone(shared); !ok) return reject(std::move(ok.error()));
++  auto shared_candidate = passes(shared);
++  if (!shared_candidate) return reject(std::move(shared_candidate.error()));
++  if (*shared_candidate != *reference)
++    return reject({RefusalCode::ModelMismatch, "TemporalFix : tête N2 différente dans la zone de lecture"});
++  // Les sous-moteurs se sont désormais replacés sur shared ; la zone d'essai est libérable.
++  graphs_.clear();
++  return {};
++}
++
+ std::expected<void, Refusal> TfixWindowEngine::use_native(bool on,
+                                                           const std::shared_ptr<SharedActivations>& shared) {
+   native_on_ = on && native_ != nullptr;
+--- a/src/gpu/cuda/backend/tensorrt_tfix_fused.cpp
++++ b/src/gpu/cuda/backend/tensorrt_tfix_fused.cpp
+@@ -7,6 +7,7 @@
+ #include <fstream>
+ #include <iterator>
+ 
++#include "core/file_sync.h"
+ #include "core/utf8_path.h"
+ #include "gpu/cuda/backend/fused_trial_refusal.h"
+ #include "gpu/cuda/backend/tensorrt_backend.h"
+@@ -22,6 +23,73 @@
+ 
+ // Le seuil de l'essai de TemporalFix natif contre TensorRT FP16 (docs/tfix-natif.md) ; la séance vise 50 dB.
+ constexpr double kNativeMinDb = 45.0;
++// Garde de l'expérience : aucun changement de la voie produit tant que froid local/stock/lecture non
++// qualifiés.
++#if defined(KIRARI_TRIAL_TFIX_HEAD_N2)
++constexpr bool kEnableHeadN2Candidate = true;  // uniquement le relink privé de cette expérience
++#else
++constexpr bool kEnableHeadN2Candidate = false;
++#endif
++
++// Expérimentation bornée : S1 v1.1 half 540x960, TensorRT 11.5 b63/CUDA 13.5, RTX 4070 Ti.
++// L'identité est celle des morceaux, pas un nom de fichier ni le plan historique du banc.
++bool head_n2_runtime(const prepare::TrtexecConfig& cfg) {
++  return cfg.runtime.major == 11 && cfg.runtime.minor == 5 && cfg.runtime.patch == 0 &&
++         cfg.runtime.headers_build == 63 && cfg.runtime.cuda_runtime == 13050 &&
++         cfg.prebuilt_runtime_build == 63 && cfg.device.name == "NVIDIA GeForce RTX 4070 Ti" &&
++         cfg.device.sm_major == 8 && cfg.device.sm_minor == 9;
++}
++bool head_n2_manifest(const prepare::TfixFusedManifest& m) {
++  return m.role == prepare::TfixRole::Window && m.height == 540 && m.width == 960 && m.half &&
++         m.digests ==
++             std::vector<std::string>{"ed0cad860121f0968b4237ef2f50ce8e9763f14e3f1d6311de0bdfbaa44a5996",
++                                      "63a4247e9edcbe959c5bc357e3a89223f23443d295d4fc84695784af46a37ca3",
++                                      "b84a9575bd03c02e1b7eefd8d778023be9afafe8622e396c9466bd0964730b82",
++                                      "192380f2f94c515aa94b4f2e1c4b9e52ae464a3eb3cf7e39196a5c175bc70fc8"};
++}
++prepare::TrtexecConfig head_n2_config(prepare::TrtexecConfig config) {
++  config.hwc8_io = false;
++  config.hwc8_output = false;
++  config.classic_prewarm = false;
++  config.prewarm_cache = false;
++  config.certified_recipe = prepare::CertifiedRecipe::None;
++  config.prebuilt_plans.reset();  // le moteur expérimental se construit dans le cache local uniquement
++  return config;
++}
++std::expected<ModelSpec, Refusal> head_n2_model(const std::filesystem::path& folder,
++                                                const prepare::TfixFusedManifest& m, bool write) {
++  if (!head_n2_manifest(m)) return refuse(RefusalCode::ModelMismatch, "TemporalFix N2 : identité S1");
++  for (std::size_t i = 0; i < m.pieces.size(); ++i) {
++    auto sha = prepare::sha256_file(folder / core::path_from_utf8(m.pieces[i]));
++    if (!sha) return std::unexpected(std::move(sha.error()));
++    if (*sha != m.digests[i]) return refuse(RefusalCode::ModelMismatch, "TemporalFix N2 : morceau différent");
++  }
++  auto bytes = prepare::read_onnx_bytes(folder / core::path_from_utf8(m.pieces[3]));
++  if (!bytes) return std::unexpected(std::move(bytes.error()));
++  const prepare::TfixSplit names;
++  const prepare::SplitTensor in{.name = names.conf_input, .dims = {2, 25, 270, 480}};
++  const prepare::SplitTensor out{.name = names.conf_output, .dims = {2, 1, 270, 480}};
++  auto cut = prepare::extract_subgraph(*bytes, std::span(&in, 1), std::span(&out, 1), "conf_n2");
++  if (!cut) return std::unexpected(std::move(cut.error()));
++  const auto sha =
++      prepare::sha256_hex(std::string_view(reinterpret_cast<const char*>(cut->data()), cut->size()));
++  auto path = folder / core::path_from_utf8(std::format("tfix-s1-conf-n2-v1-{}.onnx", sha));
++  auto existing = prepare::sha256_file(path);
++  if (!existing || *existing != sha) {
++    if (!write) return refuse(RefusalCode::ModelMismatch, "TemporalFix N2 : ONNX dérivé absent/différent");
++    if (auto saved = core::write_atomic(path, *cut); !saved) return std::unexpected(std::move(saved.error()));
++  }
++  return ModelSpec{.id = core::to_utf8(path.stem()),
++                   .onnx_path = std::move(path),
++                   .sha256 = sha,
++                   .precision = TensorType::F16};
++}
++TfixPieceShapes head_n2_shapes() {
++  auto c = tfix_piece_shapes(true, 3, 540, 960);
++  c.input.dims[0] = 2;
++  c.output.dims[0] = 2;
++  return c;
++}
+ 
+ // Les couches des morceaux que nomme le manifeste (le même découpage que les moteurs TensorRT), vérifiés par
+ // leur empreinte, rangées pour TfixNativeNet : l'encodeur seul (coupé avant son Resize), ou les blocs et la
+@@ -140,6 +208,39 @@
+     if (!built) return std::unexpected(std::move(built.error()));
+     key.engines.push_back(core::to_utf8(built->path.filename()));
+   }
++  if (kEnableHeadN2Candidate && !tfix_native_ && head_n2_manifest(*manifest) && head_n2_runtime(config)) {
++    const auto attempt = [&]() -> std::expected<std::string, Refusal> {
++      auto piece = head_n2_model(folder, *manifest, true);
++      if (!piece) return std::unexpected(std::move(piece.error()));
++      const auto cfg = head_n2_config(config);
++      const auto contract = head_n2_shapes();
++      const prepare::EngineCheck check =
++          [&](const std::filesystem::path& path) -> std::expected<void, Refusal> {
++        if (auto ok = bind(); !ok) return ok;
++        auto plan = TrtEngine::load(*runtime_, path);
++        if (!plan) return std::unexpected(std::move(plan.error()));
++        const prepare::TfixSplit names;
++        if (!tfix_piece_matches(**plan, contract) || (*plan)->input_names()[0] != names.conf_input ||
++            (*plan)->output_names()[0] != names.conf_output)
++          return refuse(RefusalCode::ModelMismatch, "TemporalFix N2 : contrat de plan");
++        return {};
++      };
++      const prepare::TrtexecBuilder builder(cfg, check, {});
++      Progress part{.stop = progress.stop};
++      auto built = builder.build(
++          *piece, ShapeSet{.min = contract.input, .opt = contract.input, .max = contract.input}, part);
++      if (!built) return std::unexpected(std::move(built.error()));
++      return core::to_utf8(built->path.filename());
++    };
++    auto n2 = attempt();
++    if (n2)
++      key.engines.push_back(std::move(*n2));
++    else if (fused_trial::fatal(n2.error().code))
++      return std::unexpected(std::move(n2.error()));
++    else
++      log(BackendLogLevel::Warn,
++          "TemporalFix N2 : construction/cache refusé, N6 local : " + n2.error().detail);
++  }
+   return Artifact{.cache_key = tfix_fused_artifact_key(key), .path = model.onnx_path};
+ }
+ 
+@@ -174,8 +275,40 @@
+       if (auto ok = try_native(**engine); !ok) return std::unexpected(std::move(ok.error()));
+     return std::unique_ptr<Engine>(std::move(*engine));
+   }
+-  auto engine = TfixWindowEngine::load(*runtime_, cache_dir_, *key, arena());
++  TfixFusedKey baseline = *key;
++  baseline.engines.resize(4);  // le chargement historique reçoit strictement les quatre moteurs N6
++  auto engine = TfixWindowEngine::load(*runtime_, cache_dir_, baseline, arena());
+   if (!engine) return std::unexpected(std::move(engine.error()));
++  if (kEnableHeadN2Candidate && key->engines.size() == 5 && !tfix_native_) {
++    const auto attempt = [&]() -> std::expected<void, Refusal> {
++      const auto cfg = head_n2_config(trtexec_config());
++      if (!head_n2_runtime(cfg))
++        return refuse(RefusalCode::ModelMismatch, "TemporalFix N2 : runtime différent");
++      std::ifstream file(artifact.path, std::ios::binary);
++      const std::string text{std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>()};
++      auto manifest = prepare::parse_tfix_manifest(text);
++      if (!manifest) return std::unexpected(std::move(manifest.error()));
++      auto piece = head_n2_model(artifact.path.parent_path(), *manifest, false);
++      if (!piece) return std::unexpected(std::move(piece.error()));
++      auto source = prepare::read_model(*piece, cfg.input_name);
++      if (!source) return std::unexpected(std::move(source.error()));
++      const auto c = head_n2_shapes();
++      auto current =
++          prepare::plan_build(cfg, *piece, *source, ShapeSet{.min = c.input, .opt = c.input, .max = c.input});
++      if (!current) return std::unexpected(std::move(current.error()));
++      if (current->engine_file != key->engines[4])
++        return refuse(RefusalCode::ModelMismatch, "TemporalFix N2 : clé locale différente");
++      return (*engine)->try_head_n2(*runtime_, current->engine, arena());
++    };
++    auto selected = attempt();
++    if (!selected && !fused_trial::may_fallback(selected.error().code, (*engine)->trial_clean()))
++      return std::unexpected(std::move(selected.error()));
++    if (!selected)
++      log(BackendLogLevel::Warn, "TemporalFix N2 : essai refusé, N6 local : " + selected.error().detail);
++    else
++      log(BackendLogLevel::Info,
++          "TemporalFix : N2 série retenue (garde directe/capture/rejeu exacte contre N6 local)");
++  }
+   if (tfix_native_)
+     if (auto ok = try_native(**engine); !ok) return std::unexpected(std::move(ok.error()));
+   log(BackendLogLevel::Info, std::format("TemporalFix fusionné chargé : réseau {}×{}{}", key->width,
+--- a/src/prepare/builder.cpp
++++ b/src/prepare/builder.cpp
+@@ -226,6 +226,11 @@
+   return config.cache_dir / std::format("aji-timing-{}.cache", id);
+ }
+ 
++bool tfix_head_n2_model(const gpu::ModelSpec& model) {
++  // Identité locale de la dérivation, sans changer l'ABI de TrtexecConfig.
++  return is_sha256_hex(model.sha256) && model.id == "tfix-s1-conf-n2-v1-" + model.sha256;
++}
++
+ }  // namespace
+ 
+ std::filesystem::path device_timing_cache(const TrtexecConfig& config) {
+@@ -276,11 +281,19 @@
+     plan.settings += format;
+     plan.command.kept += format;
+   }
++  if (tfix_head_n2_model(model)) {
++    if (config.hwc8_io || config.hwc8_output || config.classic_prewarm || !model.tuned ||
++        *recipe != Recipe::Upscaler)
++      return std::unexpected(Refusal{RefusalCode::FieldOutOfRange, "recette tête N2 incompatible"});
++    constexpr std::string_view fmt = " --inputIOFormats=chw --outputIOFormats=chw";
++    plan.settings += fmt;  // aussi dans EngineIdentity, après le nettoyage strong typing
++    plan.command.kept += fmt;
++  }
+   // Les plans compacts v1 n'avaient pas de garde de tactiques et de sortie numérique. Ne jamais les
+   // reprendre sous la nouvelle recette, même si leur reçu local est valide. Les autres clés restent.
+-  const std::string environment = command_line_version() +
+-                                  (config.classic_prewarm ? "+drba4k-certified-v2" : "") +
+-                                  builder_namespace(config);
++  const std::string environment =
++      command_line_version() + (config.classic_prewarm ? "+drba4k-certified-v2" : "") +
++      (tfix_head_n2_model(model) ? "+tfix-head-n2-v1" : "") + builder_namespace(config);
+   const EngineIdentity identity{.content = source.content_key,
+                                 .settings = plan.settings,
+                                 .runtime = config.runtime.token(),
+@@ -683,7 +696,10 @@
+ std::expected<void, Refusal> TrtexecBuilder::run(const BuildPlan& plan, const gpu::ModelSpec& model,
+                                                  const ModelSource& source, const fs::path& output,
+                                                  gpu::Progress& progress) const {
+-  const fs::path timing_cache = recipe_timing_cache(config_);
++  const fs::path timing_cache =
++      tfix_head_n2_model(model)
++          ? timing_cache_for(config_, "\nTFIX S1 head-n2 v1 5/3 CHW" + builder_namespace(config_))
++          : recipe_timing_cache(config_);
+   // Le verrou n'a volontairement aucun espace de noms de constructeur : anciens et nouveaux builds
+   // chronomètrent sur le même GPU, jamais en concurrence.
+   auto device = lock_device(timing_cache_for(config_, ""), progress);

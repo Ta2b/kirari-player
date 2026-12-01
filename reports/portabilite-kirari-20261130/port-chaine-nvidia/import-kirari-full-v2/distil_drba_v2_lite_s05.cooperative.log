@@ -1,0 +1,16 @@
+Modèle /home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/cert-exact-stage/stage/models/rife/distil_drba_v2_lite_s05.onnx — opset 17, 1130 tenseurs
+  entrée  pair01 F16 [1,7,?,?]
+  entrée  pair12 F16 [1,7,?,?]
+  sortie  out (à inférer)
+Avant les passes : 659 nœuds
+  Cast 133, Mul 102, Add 47, Sub 47, Conv 39, LeakyRelu 39, Slice 38, Gather 32, Reciprocal 32, Shape 32, Resize 26, Concat 25, Range 12, Reshape 12, Unsqueeze 12, GridSample 10, Transpose 10, ConvTranspose 6, DepthToSpace 3, Clip 1, Sigmoid 1
+Après l'inférence des formes
+  entrée  pair01 F16 [1,7,2176,3840]
+  entrée  pair12 F16 [1,7,2176,3840]
+  sortie  out F16 [1,3,2176,3840]
+Après la préparation Vulkan (matrices coopératives, float16 du modèle) : 230 nœuds
+  Conv 63, Slice 38, Mul 34, Resize 26, Add 23, Concat 19, GridSample 10, DepthToSpace 9, Cast 3, Sub 3, Clip 1, Sigmoid 1
+Mémoire
+  arène 322.5 Mio pour 229 tampons (sans réutilisation : 1374.4 Mio)
+  constantes 10.2 Mio
+  entrées et sorties 270.9 Mio

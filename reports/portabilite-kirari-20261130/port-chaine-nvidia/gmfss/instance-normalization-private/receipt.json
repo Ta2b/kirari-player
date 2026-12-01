@@ -1,0 +1,1173 @@
+{
+  "scope": "Shader GLSL Vulkan et oracle CPU, aucun GPU",
+  "gpu_accessed": false,
+  "shader": {
+    "source_sha256": "47ca4968631f90b0129ceae6d5230072d02bb5413b36c32981aec0e40c59ecba",
+    "spirv_sha256": "3e99c1477638ed20b670e620208781f9000c7428e78c6c343294523fa2c9a435",
+    "compiler": "Glslang Version: 11:16.6.0",
+    "commands": [
+      [
+        "glslangValidator",
+        "-V",
+        "--target-env",
+        "vulkan1.3",
+        "-S",
+        "comp",
+        "-o",
+        "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/port-chaine-nvidia/gmfss/instance-normalization-private/instance_normalization.spv",
+        "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/port-chaine-nvidia/gmfss/instance-normalization-private/instance_normalization.comp"
+      ],
+      [
+        "spirv-val",
+        "--target-env",
+        "vulkan1.3",
+        "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/port-chaine-nvidia/gmfss/instance-normalization-private/instance_normalization.spv"
+      ]
+    ],
+    "local_size": [
+      128,
+      1,
+      1
+    ],
+    "descriptor_set": 0,
+    "bindings": {
+      "source": 0,
+      "scale": 1,
+      "bias": 2,
+      "destination": 3
+    },
+    "parameter_bytes": 12,
+    "workgroup_shared_bytes": 512,
+    "precision": "FP16 storage, FP32 math"
+  },
+  "models": {
+    "pair_full": {
+      "model_sha256": "8a156ed4745a0bab614bb98eb7e9a55d0ab8b3cd745be9d996ec0f06f0bd7272",
+      "opsets": {
+        "ai.onnx": 17
+      },
+      "nodes": [
+        {
+          "node": "/flownet/backbone/norm1/InstanceNormalization",
+          "x": "/flownet/backbone/conv1/Conv_output_0",
+          "scale": "/flownet/backbone/norm1/Constant_output_0",
+          "bias": "/flownet/backbone/norm1/Constant_1_output_0",
+          "y": "/flownet/backbone/norm1/InstanceNormalization_output_0",
+          "shape": [
+            2,
+            64,
+            288,
+            480
+          ],
+          "epsilon_f32": 9.999999747378752e-06,
+          "push": [
+            64,
+            138240,
+            9.999999747378752e-06
+          ],
+          "groups": [
+            64,
+            2,
+            1
+          ],
+          "scale_sha256": "dba486f693668dded9ad2fad9f62bb399b36545c771207f7c52e496e98f036aa",
+          "bias_sha256": "38723a2e5e8a17aa7950dc008209944e898f69a7bd10a23c839d341e935fd5ca",
+          "scale_all_one": true,
+          "bias_all_zero": true
+        },
+        {
+          "node": "/flownet/backbone/layer1/layer1.0/norm1/InstanceNormalization",
+          "x": "/flownet/backbone/layer1/layer1.0/conv1/Conv_output_0",
+          "scale": "/flownet/backbone/layer1/layer1.0/norm1/Constant_output_0",
+          "bias": "/flownet/backbone/layer1/layer1.0/norm1/Constant_1_output_0",
+          "y": "/flownet/backbone/layer1/layer1.0/norm1/InstanceNormalization_output_0",
+          "shape": [
+            2,
+            64,
+            288,
+            480
+          ],
+          "epsilon_f32": 9.999999747378752e-06,
+          "push": [
+            64,
+            138240,
+            9.999999747378752e-06
+          ],
+          "groups": [
+            64,
+            2,
+            1
+          ],
+          "scale_sha256": "dba486f693668dded9ad2fad9f62bb399b36545c771207f7c52e496e98f036aa",
+          "bias_sha256": "38723a2e5e8a17aa7950dc008209944e898f69a7bd10a23c839d341e935fd5ca",
+          "scale_all_one": true,
+          "bias_all_zero": true
+        },
+        {
+          "node": "/flownet/backbone/layer1/layer1.0/norm2/InstanceNormalization",
+          "x": "/flownet/backbone/layer1/layer1.0/conv2/Conv_output_0",
+          "scale": "/flownet/backbone/layer1/layer1.0/norm2/Constant_output_0",
+          "bias": "/flownet/backbone/layer1/layer1.0/norm2/Constant_1_output_0",
+          "y": "/flownet/backbone/layer1/layer1.0/norm2/InstanceNormalization_output_0",
+          "shape": [
+            2,
+            64,
+            288,
+            480
+          ],
+          "epsilon_f32": 9.999999747378752e-06,
+          "push": [
+            64,
+            138240,
+            9.999999747378752e-06
+          ],
+          "groups": [
+            64,
+            2,
+            1
+          ],
+          "scale_sha256": "dba486f693668dded9ad2fad9f62bb399b36545c771207f7c52e496e98f036aa",
+          "bias_sha256": "38723a2e5e8a17aa7950dc008209944e898f69a7bd10a23c839d341e935fd5ca",
+          "scale_all_one": true,
+          "bias_all_zero": true
+        },
+        {
+          "node": "/flownet/backbone/layer1/layer1.1/norm1/InstanceNormalization",
+          "x": "/flownet/backbone/layer1/layer1.1/conv1/Conv_output_0",
+          "scale": "/flownet/backbone/layer1/layer1.1/norm1/Constant_output_0",
+          "bias": "/flownet/backbone/layer1/layer1.1/norm1/Constant_1_output_0",
+          "y": "/flownet/backbone/layer1/layer1.1/norm1/InstanceNormalization_output_0",
+          "shape": [
+            2,
+            64,
+            288,
+            480
+          ],
+          "epsilon_f32": 9.999999747378752e-06,
+          "push": [
+            64,
+            138240,
+            9.999999747378752e-06
+          ],
+          "groups": [
+            64,
+            2,
+            1
+          ],
+          "scale_sha256": "dba486f693668dded9ad2fad9f62bb399b36545c771207f7c52e496e98f036aa",
+          "bias_sha256": "38723a2e5e8a17aa7950dc008209944e898f69a7bd10a23c839d341e935fd5ca",
+          "scale_all_one": true,
+          "bias_all_zero": true
+        },
+        {
+          "node": "/flownet/backbone/layer1/layer1.1/norm2/InstanceNormalization",
+          "x": "/flownet/backbone/layer1/layer1.1/conv2/Conv_output_0",
+          "scale": "/flownet/backbone/layer1/layer1.1/norm2/Constant_output_0",
+          "bias": "/flownet/backbone/layer1/layer1.1/norm2/Constant_1_output_0",
+          "y": "/flownet/backbone/layer1/layer1.1/norm2/InstanceNormalization_output_0",
+          "shape": [
+            2,
+            64,
+            288,
+            480
+          ],
+          "epsilon_f32": 9.999999747378752e-06,
+          "push": [
+            64,
+            138240,
+            9.999999747378752e-06
+          ],
+          "groups": [
+            64,
+            2,
+            1
+          ],
+          "scale_sha256": "dba486f693668dded9ad2fad9f62bb399b36545c771207f7c52e496e98f036aa",
+          "bias_sha256": "38723a2e5e8a17aa7950dc008209944e898f69a7bd10a23c839d341e935fd5ca",
+          "scale_all_one": true,
+          "bias_all_zero": true
+        },
+        {
+          "node": "/flownet/backbone/layer2/layer2.0/norm1/InstanceNormalization",
+          "x": "/flownet/backbone/layer2/layer2.0/conv1/Conv_output_0",
+          "scale": "/flownet/backbone/layer2/layer2.0/norm1/Constant_output_0",
+          "bias": "/flownet/backbone/layer2/layer2.0/norm1/Constant_1_output_0",
+          "y": "/flownet/backbone/layer2/layer2.0/norm1/InstanceNormalization_output_0",
+          "shape": [
+            2,
+            96,
+            144,
+            240
+          ],
+          "epsilon_f32": 9.999999747378752e-06,
+          "push": [
+            96,
+            34560,
+            9.999999747378752e-06
+          ],
+          "groups": [
+            96,
+            2,
+            1
+          ],
+          "scale_sha256": "376caa69a343e2d6163ed9a1ac00acd70cc7d99ec08985c65f61d17b426d915f",
+          "bias_sha256": "5d89f056865052bcb89c910d2d62872e029fb273c3db03f8968a52a41593c1b5",
+          "scale_all_one": true,
+          "bias_all_zero": true
+        },
+        {
+          "node": "/flownet/backbone/layer2/layer2.0/norm2/InstanceNormalization",
+          "x": "/flownet/backbone/layer2/layer2.0/conv2/Conv_output_0",
+          "scale": "/flownet/backbone/layer2/layer2.0/norm2/Constant_output_0",
+          "bias": "/flownet/backbone/layer2/layer2.0/norm2/Constant_1_output_0",
+          "y": "/flownet/backbone/layer2/layer2.0/norm2/InstanceNormalization_output_0",
+          "shape": [
+            2,
+            96,
+            144,
+            240
+          ],
+          "epsilon_f32": 9.999999747378752e-06,
+          "push": [
+            96,
+            34560,
+            9.999999747378752e-06
+          ],
+          "groups": [
+            96,
+            2,
+            1
+          ],
+          "scale_sha256": "376caa69a343e2d6163ed9a1ac00acd70cc7d99ec08985c65f61d17b426d915f",
+          "bias_sha256": "5d89f056865052bcb89c910d2d62872e029fb273c3db03f8968a52a41593c1b5",
+          "scale_all_one": true,
+          "bias_all_zero": true
+        },
+        {
+          "node": "/flownet/backbone/layer2/layer2.0/downsample/norm3/InstanceNormalization",
+          "x": "/flownet/backbone/layer2/layer2.0/downsample/downsample.0/Conv_output_0",
+          "scale": "/flownet/backbone/layer2/layer2.0/downsample/norm3/Constant_output_0",
+          "bias": "/flownet/backbone/layer2/layer2.0/downsample/norm3/Constant_1_output_0",
+          "y": "/flownet/backbone/layer2/layer2.0/downsample/norm3/InstanceNormalization_output_0",
+          "shape": [
+            2,
+            96,
+            144,
+            240
+          ],
+          "epsilon_f32": 9.999999747378752e-06,
+          "push": [
+            96,
+            34560,
+            9.999999747378752e-06
+          ],
+          "groups": [
+            96,
+            2,
+            1
+          ],
+          "scale_sha256": "376caa69a343e2d6163ed9a1ac00acd70cc7d99ec08985c65f61d17b426d915f",
+          "bias_sha256": "5d89f056865052bcb89c910d2d62872e029fb273c3db03f8968a52a41593c1b5",
+          "scale_all_one": true,
+          "bias_all_zero": true
+        },
+        {
+          "node": "/flownet/backbone/layer2/layer2.1/norm1/InstanceNormalization",
+          "x": "/flownet/backbone/layer2/layer2.1/conv1/Conv_output_0",
+          "scale": "/flownet/backbone/layer2/layer2.1/norm1/Constant_output_0",
+          "bias": "/flownet/backbone/layer2/layer2.1/norm1/Constant_1_output_0",
+          "y": "/flownet/backbone/layer2/layer2.1/norm1/InstanceNormalization_output_0",
+          "shape": [
+            2,
+            96,
+            144,
+            240
+          ],
+          "epsilon_f32": 9.999999747378752e-06,
+          "push": [
+            96,
+            34560,
+            9.999999747378752e-06
+          ],
+          "groups": [
+            96,
+            2,
+            1
+          ],
+          "scale_sha256": "376caa69a343e2d6163ed9a1ac00acd70cc7d99ec08985c65f61d17b426d915f",
+          "bias_sha256": "5d89f056865052bcb89c910d2d62872e029fb273c3db03f8968a52a41593c1b5",
+          "scale_all_one": true,
+          "bias_all_zero": true
+        },
+        {
+          "node": "/flownet/backbone/layer2/layer2.1/norm2/InstanceNormalization",
+          "x": "/flownet/backbone/layer2/layer2.1/conv2/Conv_output_0",
+          "scale": "/flownet/backbone/layer2/layer2.1/norm2/Constant_output_0",
+          "bias": "/flownet/backbone/layer2/layer2.1/norm2/Constant_1_output_0",
+          "y": "/flownet/backbone/layer2/layer2.1/norm2/InstanceNormalization_output_0",
+          "shape": [
+            2,
+            96,
+            144,
+            240
+          ],
+          "epsilon_f32": 9.999999747378752e-06,
+          "push": [
+            96,
+            34560,
+            9.999999747378752e-06
+          ],
+          "groups": [
+            96,
+            2,
+            1
+          ],
+          "scale_sha256": "376caa69a343e2d6163ed9a1ac00acd70cc7d99ec08985c65f61d17b426d915f",
+          "bias_sha256": "5d89f056865052bcb89c910d2d62872e029fb273c3db03f8968a52a41593c1b5",
+          "scale_all_one": true,
+          "bias_all_zero": true
+        },
+        {
+          "node": "/flownet/backbone/layer3/layer3.0/norm1/InstanceNormalization",
+          "x": "/flownet/backbone/layer3/layer3.0/conv1/Conv_output_0",
+          "scale": "/flownet/backbone/layer3/layer3.0/norm1/Constant_output_0",
+          "bias": "/flownet/backbone/layer3/layer3.0/norm1/Constant_1_output_0",
+          "y": "/flownet/backbone/layer3/layer3.0/norm1/InstanceNormalization_output_0",
+          "shape": [
+            2,
+            128,
+            144,
+            240
+          ],
+          "epsilon_f32": 9.999999747378752e-06,
+          "push": [
+            128,
+            34560,
+            9.999999747378752e-06
+          ],
+          "groups": [
+            128,
+            2,
+            1
+          ],
+          "scale_sha256": "94db0fae1410ff7a113dcd9c611d72ba28198e11f635941653c42ad3521be145",
+          "bias_sha256": "5341e6b2646979a70e57653007a1f310169421ec9bdd9f1a5648f75ade005af1",
+          "scale_all_one": true,
+          "bias_all_zero": true
+        },
+        {
+          "node": "/flownet/backbone/layer3/layer3.0/norm2/InstanceNormalization",
+          "x": "/flownet/backbone/layer3/layer3.0/conv2/Conv_output_0",
+          "scale": "/flownet/backbone/layer3/layer3.0/norm2/Constant_output_0",
+          "bias": "/flownet/backbone/layer3/layer3.0/norm2/Constant_1_output_0",
+          "y": "/flownet/backbone/layer3/layer3.0/norm2/InstanceNormalization_output_0",
+          "shape": [
+            2,
+            128,
+            144,
+            240
+          ],
+          "epsilon_f32": 9.999999747378752e-06,
+          "push": [
+            128,
+            34560,
+            9.999999747378752e-06
+          ],
+          "groups": [
+            128,
+            2,
+            1
+          ],
+          "scale_sha256": "94db0fae1410ff7a113dcd9c611d72ba28198e11f635941653c42ad3521be145",
+          "bias_sha256": "5341e6b2646979a70e57653007a1f310169421ec9bdd9f1a5648f75ade005af1",
+          "scale_all_one": true,
+          "bias_all_zero": true
+        },
+        {
+          "node": "/flownet/backbone/layer3/layer3.0/downsample/norm3/InstanceNormalization",
+          "x": "/flownet/backbone/layer3/layer3.0/downsample/downsample.0/Conv_output_0",
+          "scale": "/flownet/backbone/layer3/layer3.0/downsample/norm3/Constant_output_0",
+          "bias": "/flownet/backbone/layer3/layer3.0/downsample/norm3/Constant_1_output_0",
+          "y": "/flownet/backbone/layer3/layer3.0/downsample/norm3/InstanceNormalization_output_0",
+          "shape": [
+            2,
+            128,
+            144,
+            240
+          ],
+          "epsilon_f32": 9.999999747378752e-06,
+          "push": [
+            128,
+            34560,
+            9.999999747378752e-06
+          ],
+          "groups": [
+            128,
+            2,
+            1
+          ],
+          "scale_sha256": "94db0fae1410ff7a113dcd9c611d72ba28198e11f635941653c42ad3521be145",
+          "bias_sha256": "5341e6b2646979a70e57653007a1f310169421ec9bdd9f1a5648f75ade005af1",
+          "scale_all_one": true,
+          "bias_all_zero": true
+        },
+        {
+          "node": "/flownet/backbone/layer3/layer3.1/norm1/InstanceNormalization",
+          "x": "/flownet/backbone/layer3/layer3.1/conv1/Conv_output_0",
+          "scale": "/flownet/backbone/layer3/layer3.1/norm1/Constant_output_0",
+          "bias": "/flownet/backbone/layer3/layer3.1/norm1/Constant_1_output_0",
+          "y": "/flownet/backbone/layer3/layer3.1/norm1/InstanceNormalization_output_0",
+          "shape": [
+            2,
+            128,
+            144,
+            240
+          ],
+          "epsilon_f32": 9.999999747378752e-06,
+          "push": [
+            128,
+            34560,
+            9.999999747378752e-06
+          ],
+          "groups": [
+            128,
+            2,
+            1
+          ],
+          "scale_sha256": "94db0fae1410ff7a113dcd9c611d72ba28198e11f635941653c42ad3521be145",
+          "bias_sha256": "5341e6b2646979a70e57653007a1f310169421ec9bdd9f1a5648f75ade005af1",
+          "scale_all_one": true,
+          "bias_all_zero": true
+        },
+        {
+          "node": "/flownet/backbone/layer3/layer3.1/norm2/InstanceNormalization",
+          "x": "/flownet/backbone/layer3/layer3.1/conv2/Conv_output_0",
+          "scale": "/flownet/backbone/layer3/layer3.1/norm2/Constant_output_0",
+          "bias": "/flownet/backbone/layer3/layer3.1/norm2/Constant_1_output_0",
+          "y": "/flownet/backbone/layer3/layer3.1/norm2/InstanceNormalization_output_0",
+          "shape": [
+            2,
+            128,
+            144,
+            240
+          ],
+          "epsilon_f32": 9.999999747378752e-06,
+          "push": [
+            128,
+            34560,
+            9.999999747378752e-06
+          ],
+          "groups": [
+            128,
+            2,
+            1
+          ],
+          "scale_sha256": "94db0fae1410ff7a113dcd9c611d72ba28198e11f635941653c42ad3521be145",
+          "bias_sha256": "5341e6b2646979a70e57653007a1f310169421ec9bdd9f1a5648f75ade005af1",
+          "scale_all_one": true,
+          "bias_all_zero": true
+        }
+      ]
+    },
+    "pair_half": {
+      "model_sha256": "7b8e76826304da62aaefd58fb6c9ae205bda0b6c1db67598ec8ff8fe72c921a6",
+      "opsets": {
+        "ai.onnx": 17
+      },
+      "nodes": [
+        {
+          "node": "/flownet/backbone/norm1/InstanceNormalization",
+          "x": "/flownet/backbone/conv1/Conv_output_0",
+          "scale": "/flownet/backbone/norm1/Constant_output_0",
+          "bias": "/flownet/backbone/norm1/Constant_1_output_0",
+          "y": "/flownet/backbone/norm1/InstanceNormalization_output_0",
+          "shape": [
+            2,
+            64,
+            144,
+            240
+          ],
+          "epsilon_f32": 9.999999747378752e-06,
+          "push": [
+            64,
+            34560,
+            9.999999747378752e-06
+          ],
+          "groups": [
+            64,
+            2,
+            1
+          ],
+          "scale_sha256": "dba486f693668dded9ad2fad9f62bb399b36545c771207f7c52e496e98f036aa",
+          "bias_sha256": "38723a2e5e8a17aa7950dc008209944e898f69a7bd10a23c839d341e935fd5ca",
+          "scale_all_one": true,
+          "bias_all_zero": true
+        },
+        {
+          "node": "/flownet/backbone/layer1/layer1.0/norm1/InstanceNormalization",
+          "x": "/flownet/backbone/layer1/layer1.0/conv1/Conv_output_0",
+          "scale": "/flownet/backbone/layer1/layer1.0/norm1/Constant_output_0",
+          "bias": "/flownet/backbone/layer1/layer1.0/norm1/Constant_1_output_0",
+          "y": "/flownet/backbone/layer1/layer1.0/norm1/InstanceNormalization_output_0",
+          "shape": [
+            2,
+            64,
+            144,
+            240
+          ],
+          "epsilon_f32": 9.999999747378752e-06,
+          "push": [
+            64,
+            34560,
+            9.999999747378752e-06
+          ],
+          "groups": [
+            64,
+            2,
+            1
+          ],
+          "scale_sha256": "dba486f693668dded9ad2fad9f62bb399b36545c771207f7c52e496e98f036aa",
+          "bias_sha256": "38723a2e5e8a17aa7950dc008209944e898f69a7bd10a23c839d341e935fd5ca",
+          "scale_all_one": true,
+          "bias_all_zero": true
+        },
+        {
+          "node": "/flownet/backbone/layer1/layer1.0/norm2/InstanceNormalization",
+          "x": "/flownet/backbone/layer1/layer1.0/conv2/Conv_output_0",
+          "scale": "/flownet/backbone/layer1/layer1.0/norm2/Constant_output_0",
+          "bias": "/flownet/backbone/layer1/layer1.0/norm2/Constant_1_output_0",
+          "y": "/flownet/backbone/layer1/layer1.0/norm2/InstanceNormalization_output_0",
+          "shape": [
+            2,
+            64,
+            144,
+            240
+          ],
+          "epsilon_f32": 9.999999747378752e-06,
+          "push": [
+            64,
+            34560,
+            9.999999747378752e-06
+          ],
+          "groups": [
+            64,
+            2,
+            1
+          ],
+          "scale_sha256": "dba486f693668dded9ad2fad9f62bb399b36545c771207f7c52e496e98f036aa",
+          "bias_sha256": "38723a2e5e8a17aa7950dc008209944e898f69a7bd10a23c839d341e935fd5ca",
+          "scale_all_one": true,
+          "bias_all_zero": true
+        },
+        {
+          "node": "/flownet/backbone/layer1/layer1.1/norm1/InstanceNormalization",
+          "x": "/flownet/backbone/layer1/layer1.1/conv1/Conv_output_0",
+          "scale": "/flownet/backbone/layer1/layer1.1/norm1/Constant_output_0",
+          "bias": "/flownet/backbone/layer1/layer1.1/norm1/Constant_1_output_0",
+          "y": "/flownet/backbone/layer1/layer1.1/norm1/InstanceNormalization_output_0",
+          "shape": [
+            2,
+            64,
+            144,
+            240
+          ],
+          "epsilon_f32": 9.999999747378752e-06,
+          "push": [
+            64,
+            34560,
+            9.999999747378752e-06
+          ],
+          "groups": [
+            64,
+            2,
+            1
+          ],
+          "scale_sha256": "dba486f693668dded9ad2fad9f62bb399b36545c771207f7c52e496e98f036aa",
+          "bias_sha256": "38723a2e5e8a17aa7950dc008209944e898f69a7bd10a23c839d341e935fd5ca",
+          "scale_all_one": true,
+          "bias_all_zero": true
+        },
+        {
+          "node": "/flownet/backbone/layer1/layer1.1/norm2/InstanceNormalization",
+          "x": "/flownet/backbone/layer1/layer1.1/conv2/Conv_output_0",
+          "scale": "/flownet/backbone/layer1/layer1.1/norm2/Constant_output_0",
+          "bias": "/flownet/backbone/layer1/layer1.1/norm2/Constant_1_output_0",
+          "y": "/flownet/backbone/layer1/layer1.1/norm2/InstanceNormalization_output_0",
+          "shape": [
+            2,
+            64,
+            144,
+            240
+          ],
+          "epsilon_f32": 9.999999747378752e-06,
+          "push": [
+            64,
+            34560,
+            9.999999747378752e-06
+          ],
+          "groups": [
+            64,
+            2,
+            1
+          ],
+          "scale_sha256": "dba486f693668dded9ad2fad9f62bb399b36545c771207f7c52e496e98f036aa",
+          "bias_sha256": "38723a2e5e8a17aa7950dc008209944e898f69a7bd10a23c839d341e935fd5ca",
+          "scale_all_one": true,
+          "bias_all_zero": true
+        },
+        {
+          "node": "/flownet/backbone/layer2/layer2.0/norm1/InstanceNormalization",
+          "x": "/flownet/backbone/layer2/layer2.0/conv1/Conv_output_0",
+          "scale": "/flownet/backbone/layer2/layer2.0/norm1/Constant_output_0",
+          "bias": "/flownet/backbone/layer2/layer2.0/norm1/Constant_1_output_0",
+          "y": "/flownet/backbone/layer2/layer2.0/norm1/InstanceNormalization_output_0",
+          "shape": [
+            2,
+            96,
+            72,
+            120
+          ],
+          "epsilon_f32": 9.999999747378752e-06,
+          "push": [
+            96,
+            8640,
+            9.999999747378752e-06
+          ],
+          "groups": [
+            96,
+            2,
+            1
+          ],
+          "scale_sha256": "376caa69a343e2d6163ed9a1ac00acd70cc7d99ec08985c65f61d17b426d915f",
+          "bias_sha256": "5d89f056865052bcb89c910d2d62872e029fb273c3db03f8968a52a41593c1b5",
+          "scale_all_one": true,
+          "bias_all_zero": true
+        },
+        {
+          "node": "/flownet/backbone/layer2/layer2.0/norm2/InstanceNormalization",
+          "x": "/flownet/backbone/layer2/layer2.0/conv2/Conv_output_0",
+          "scale": "/flownet/backbone/layer2/layer2.0/norm2/Constant_output_0",
+          "bias": "/flownet/backbone/layer2/layer2.0/norm2/Constant_1_output_0",
+          "y": "/flownet/backbone/layer2/layer2.0/norm2/InstanceNormalization_output_0",
+          "shape": [
+            2,
+            96,
+            72,
+            120
+          ],
+          "epsilon_f32": 9.999999747378752e-06,
+          "push": [
+            96,
+            8640,
+            9.999999747378752e-06
+          ],
+          "groups": [
+            96,
+            2,
+            1
+          ],
+          "scale_sha256": "376caa69a343e2d6163ed9a1ac00acd70cc7d99ec08985c65f61d17b426d915f",
+          "bias_sha256": "5d89f056865052bcb89c910d2d62872e029fb273c3db03f8968a52a41593c1b5",
+          "scale_all_one": true,
+          "bias_all_zero": true
+        },
+        {
+          "node": "/flownet/backbone/layer2/layer2.0/downsample/norm3/InstanceNormalization",
+          "x": "/flownet/backbone/layer2/layer2.0/downsample/downsample.0/Conv_output_0",
+          "scale": "/flownet/backbone/layer2/layer2.0/downsample/norm3/Constant_output_0",
+          "bias": "/flownet/backbone/layer2/layer2.0/downsample/norm3/Constant_1_output_0",
+          "y": "/flownet/backbone/layer2/layer2.0/downsample/norm3/InstanceNormalization_output_0",
+          "shape": [
+            2,
+            96,
+            72,
+            120
+          ],
+          "epsilon_f32": 9.999999747378752e-06,
+          "push": [
+            96,
+            8640,
+            9.999999747378752e-06
+          ],
+          "groups": [
+            96,
+            2,
+            1
+          ],
+          "scale_sha256": "376caa69a343e2d6163ed9a1ac00acd70cc7d99ec08985c65f61d17b426d915f",
+          "bias_sha256": "5d89f056865052bcb89c910d2d62872e029fb273c3db03f8968a52a41593c1b5",
+          "scale_all_one": true,
+          "bias_all_zero": true
+        },
+        {
+          "node": "/flownet/backbone/layer2/layer2.1/norm1/InstanceNormalization",
+          "x": "/flownet/backbone/layer2/layer2.1/conv1/Conv_output_0",
+          "scale": "/flownet/backbone/layer2/layer2.1/norm1/Constant_output_0",
+          "bias": "/flownet/backbone/layer2/layer2.1/norm1/Constant_1_output_0",
+          "y": "/flownet/backbone/layer2/layer2.1/norm1/InstanceNormalization_output_0",
+          "shape": [
+            2,
+            96,
+            72,
+            120
+          ],
+          "epsilon_f32": 9.999999747378752e-06,
+          "push": [
+            96,
+            8640,
+            9.999999747378752e-06
+          ],
+          "groups": [
+            96,
+            2,
+            1
+          ],
+          "scale_sha256": "376caa69a343e2d6163ed9a1ac00acd70cc7d99ec08985c65f61d17b426d915f",
+          "bias_sha256": "5d89f056865052bcb89c910d2d62872e029fb273c3db03f8968a52a41593c1b5",
+          "scale_all_one": true,
+          "bias_all_zero": true
+        },
+        {
+          "node": "/flownet/backbone/layer2/layer2.1/norm2/InstanceNormalization",
+          "x": "/flownet/backbone/layer2/layer2.1/conv2/Conv_output_0",
+          "scale": "/flownet/backbone/layer2/layer2.1/norm2/Constant_output_0",
+          "bias": "/flownet/backbone/layer2/layer2.1/norm2/Constant_1_output_0",
+          "y": "/flownet/backbone/layer2/layer2.1/norm2/InstanceNormalization_output_0",
+          "shape": [
+            2,
+            96,
+            72,
+            120
+          ],
+          "epsilon_f32": 9.999999747378752e-06,
+          "push": [
+            96,
+            8640,
+            9.999999747378752e-06
+          ],
+          "groups": [
+            96,
+            2,
+            1
+          ],
+          "scale_sha256": "376caa69a343e2d6163ed9a1ac00acd70cc7d99ec08985c65f61d17b426d915f",
+          "bias_sha256": "5d89f056865052bcb89c910d2d62872e029fb273c3db03f8968a52a41593c1b5",
+          "scale_all_one": true,
+          "bias_all_zero": true
+        },
+        {
+          "node": "/flownet/backbone/layer3/layer3.0/norm1/InstanceNormalization",
+          "x": "/flownet/backbone/layer3/layer3.0/conv1/Conv_output_0",
+          "scale": "/flownet/backbone/layer3/layer3.0/norm1/Constant_output_0",
+          "bias": "/flownet/backbone/layer3/layer3.0/norm1/Constant_1_output_0",
+          "y": "/flownet/backbone/layer3/layer3.0/norm1/InstanceNormalization_output_0",
+          "shape": [
+            2,
+            128,
+            72,
+            120
+          ],
+          "epsilon_f32": 9.999999747378752e-06,
+          "push": [
+            128,
+            8640,
+            9.999999747378752e-06
+          ],
+          "groups": [
+            128,
+            2,
+            1
+          ],
+          "scale_sha256": "94db0fae1410ff7a113dcd9c611d72ba28198e11f635941653c42ad3521be145",
+          "bias_sha256": "5341e6b2646979a70e57653007a1f310169421ec9bdd9f1a5648f75ade005af1",
+          "scale_all_one": true,
+          "bias_all_zero": true
+        },
+        {
+          "node": "/flownet/backbone/layer3/layer3.0/norm2/InstanceNormalization",
+          "x": "/flownet/backbone/layer3/layer3.0/conv2/Conv_output_0",
+          "scale": "/flownet/backbone/layer3/layer3.0/norm2/Constant_output_0",
+          "bias": "/flownet/backbone/layer3/layer3.0/norm2/Constant_1_output_0",
+          "y": "/flownet/backbone/layer3/layer3.0/norm2/InstanceNormalization_output_0",
+          "shape": [
+            2,
+            128,
+            72,
+            120
+          ],
+          "epsilon_f32": 9.999999747378752e-06,
+          "push": [
+            128,
+            8640,
+            9.999999747378752e-06
+          ],
+          "groups": [
+            128,
+            2,
+            1
+          ],
+          "scale_sha256": "94db0fae1410ff7a113dcd9c611d72ba28198e11f635941653c42ad3521be145",
+          "bias_sha256": "5341e6b2646979a70e57653007a1f310169421ec9bdd9f1a5648f75ade005af1",
+          "scale_all_one": true,
+          "bias_all_zero": true
+        },
+        {
+          "node": "/flownet/backbone/layer3/layer3.0/downsample/norm3/InstanceNormalization",
+          "x": "/flownet/backbone/layer3/layer3.0/downsample/downsample.0/Conv_output_0",
+          "scale": "/flownet/backbone/layer3/layer3.0/downsample/norm3/Constant_output_0",
+          "bias": "/flownet/backbone/layer3/layer3.0/downsample/norm3/Constant_1_output_0",
+          "y": "/flownet/backbone/layer3/layer3.0/downsample/norm3/InstanceNormalization_output_0",
+          "shape": [
+            2,
+            128,
+            72,
+            120
+          ],
+          "epsilon_f32": 9.999999747378752e-06,
+          "push": [
+            128,
+            8640,
+            9.999999747378752e-06
+          ],
+          "groups": [
+            128,
+            2,
+            1
+          ],
+          "scale_sha256": "94db0fae1410ff7a113dcd9c611d72ba28198e11f635941653c42ad3521be145",
+          "bias_sha256": "5341e6b2646979a70e57653007a1f310169421ec9bdd9f1a5648f75ade005af1",
+          "scale_all_one": true,
+          "bias_all_zero": true
+        },
+        {
+          "node": "/flownet/backbone/layer3/layer3.1/norm1/InstanceNormalization",
+          "x": "/flownet/backbone/layer3/layer3.1/conv1/Conv_output_0",
+          "scale": "/flownet/backbone/layer3/layer3.1/norm1/Constant_output_0",
+          "bias": "/flownet/backbone/layer3/layer3.1/norm1/Constant_1_output_0",
+          "y": "/flownet/backbone/layer3/layer3.1/norm1/InstanceNormalization_output_0",
+          "shape": [
+            2,
+            128,
+            72,
+            120
+          ],
+          "epsilon_f32": 9.999999747378752e-06,
+          "push": [
+            128,
+            8640,
+            9.999999747378752e-06
+          ],
+          "groups": [
+            128,
+            2,
+            1
+          ],
+          "scale_sha256": "94db0fae1410ff7a113dcd9c611d72ba28198e11f635941653c42ad3521be145",
+          "bias_sha256": "5341e6b2646979a70e57653007a1f310169421ec9bdd9f1a5648f75ade005af1",
+          "scale_all_one": true,
+          "bias_all_zero": true
+        },
+        {
+          "node": "/flownet/backbone/layer3/layer3.1/norm2/InstanceNormalization",
+          "x": "/flownet/backbone/layer3/layer3.1/conv2/Conv_output_0",
+          "scale": "/flownet/backbone/layer3/layer3.1/norm2/Constant_output_0",
+          "bias": "/flownet/backbone/layer3/layer3.1/norm2/Constant_1_output_0",
+          "y": "/flownet/backbone/layer3/layer3.1/norm2/InstanceNormalization_output_0",
+          "shape": [
+            2,
+            128,
+            72,
+            120
+          ],
+          "epsilon_f32": 9.999999747378752e-06,
+          "push": [
+            128,
+            8640,
+            9.999999747378752e-06
+          ],
+          "groups": [
+            128,
+            2,
+            1
+          ],
+          "scale_sha256": "94db0fae1410ff7a113dcd9c611d72ba28198e11f635941653c42ad3521be145",
+          "bias_sha256": "5341e6b2646979a70e57653007a1f310169421ec9bdd9f1a5648f75ade005af1",
+          "scale_all_one": true,
+          "bias_all_zero": true
+        }
+      ]
+    }
+  },
+  "shapes": [
+    [
+      2,
+      64,
+      144,
+      240
+    ],
+    [
+      2,
+      64,
+      288,
+      480
+    ],
+    [
+      2,
+      96,
+      72,
+      120
+    ],
+    [
+      2,
+      96,
+      144,
+      240
+    ],
+    [
+      2,
+      128,
+      72,
+      120
+    ],
+    [
+      2,
+      128,
+      144,
+      240
+    ]
+  ],
+  "onnx_version": "1.23.2",
+  "oracle": "NumPy FP64, variance de population et conversion FP16 indépendante",
+  "cases": [
+    {
+      "case": "flat",
+      "spatial": 1,
+      "max_ulp16": 0,
+      "different_bits": 0,
+      "variance_fp32": 0.0,
+      "variance_oracle_fp64": 0.0,
+      "max_abs_fp16": 0.0
+    },
+    {
+      "case": "near_constant_high",
+      "spatial": 1,
+      "max_ulp16": 0,
+      "different_bits": 0,
+      "variance_fp32": 0.0,
+      "variance_oracle_fp64": 0.0,
+      "max_abs_fp16": 0.0
+    },
+    {
+      "case": "near_constant_epsilon",
+      "spatial": 1,
+      "max_ulp16": 0,
+      "different_bits": 0,
+      "variance_fp32": 0.0,
+      "variance_oracle_fp64": 0.0,
+      "max_abs_fp16": 0.0
+    },
+    {
+      "case": "near_constant_sparse_outlier",
+      "spatial": 1,
+      "max_ulp16": 0,
+      "different_bits": 0,
+      "variance_fp32": 0.0,
+      "variance_oracle_fp64": 0.0,
+      "max_abs_fp16": 0.0
+    },
+    {
+      "case": "signed_data",
+      "spatial": 1,
+      "max_ulp16": 0,
+      "different_bits": 0,
+      "variance_fp32": 0.0,
+      "variance_oracle_fp64": 0.0,
+      "max_abs_fp16": 0.0
+    },
+    {
+      "case": "flat",
+      "spatial": 129,
+      "max_ulp16": 0,
+      "different_bits": 0,
+      "variance_fp32": 0.0,
+      "variance_oracle_fp64": 0.0,
+      "max_abs_fp16": 0.0
+    },
+    {
+      "case": "near_constant_high",
+      "spatial": 129,
+      "max_ulp16": 0,
+      "different_bits": 0,
+      "variance_fp32": 3.555555820465088,
+      "variance_oracle_fp64": 3.5555555555555554,
+      "max_abs_fp16": 0.0
+    },
+    {
+      "case": "near_constant_epsilon",
+      "spatial": 129,
+      "max_ulp16": 0,
+      "different_bits": 0,
+      "variance_fp32": 2.9943805657239864e-08,
+      "variance_oracle_fp64": 2.994380327638156e-08,
+      "max_abs_fp16": 0.0
+    },
+    {
+      "case": "near_constant_sparse_outlier",
+      "spatial": 129,
+      "max_ulp16": 0,
+      "different_bits": 0,
+      "variance_fp32": 0.007691844832152128,
+      "variance_oracle_fp64": 0.007691845441980651,
+      "max_abs_fp16": 0.0
+    },
+    {
+      "case": "signed_data",
+      "spatial": 129,
+      "max_ulp16": 0,
+      "different_bits": 0,
+      "variance_fp32": 30.436325073242188,
+      "variance_oracle_fp64": 30.436325302105352,
+      "max_abs_fp16": 0.0
+    },
+    {
+      "case": "flat",
+      "spatial": 8640,
+      "max_ulp16": 0,
+      "different_bits": 0,
+      "variance_fp32": 0.0,
+      "variance_oracle_fp64": 0.0,
+      "max_abs_fp16": 0.0
+    },
+    {
+      "case": "near_constant_high",
+      "spatial": 8640,
+      "max_ulp16": 0,
+      "different_bits": 0,
+      "variance_fp32": 3.5555543899536133,
+      "variance_oracle_fp64": 3.555555555555555,
+      "max_abs_fp16": 0.0
+    },
+    {
+      "case": "near_constant_epsilon",
+      "spatial": 8640,
+      "max_ulp16": 0,
+      "different_bits": 0,
+      "variance_fp32": 2.920821273733054e-08,
+      "variance_oracle_fp64": 2.9208189047699274e-08,
+      "max_abs_fp16": 0.0
+    },
+    {
+      "case": "near_constant_sparse_outlier",
+      "spatial": 8640,
+      "max_ulp16": 0,
+      "different_bits": 0,
+      "variance_fp32": 0.00011572733637876809,
+      "variance_oracle_fp64": 0.0001157273448216735,
+      "max_abs_fp16": 0.0
+    },
+    {
+      "case": "signed_data",
+      "spatial": 8640,
+      "max_ulp16": 0,
+      "different_bits": 0,
+      "variance_fp32": 33.3541145324707,
+      "variance_oracle_fp64": 33.354118936422246,
+      "max_abs_fp16": 0.0
+    },
+    {
+      "case": "flat",
+      "spatial": 34560,
+      "max_ulp16": 0,
+      "different_bits": 0,
+      "variance_fp32": 0.0,
+      "variance_oracle_fp64": 0.0,
+      "max_abs_fp16": 0.0
+    },
+    {
+      "case": "near_constant_high",
+      "spatial": 34560,
+      "max_ulp16": 0,
+      "different_bits": 0,
+      "variance_fp32": 3.5555481910705566,
+      "variance_oracle_fp64": 3.555555555555555,
+      "max_abs_fp16": 0.0
+    },
+    {
+      "case": "near_constant_epsilon",
+      "spatial": 34560,
+      "max_ulp16": 0,
+      "different_bits": 0,
+      "variance_fp32": 2.919826336267306e-08,
+      "variance_oracle_fp64": 2.9198335265211854e-08,
+      "max_abs_fp16": 0.0
+    },
+    {
+      "case": "near_constant_sparse_outlier",
+      "spatial": 34560,
+      "max_ulp16": 0,
+      "different_bits": 0,
+      "variance_fp32": 2.8934349757037126e-05,
+      "variance_oracle_fp64": 2.8934347940243485e-05,
+      "max_abs_fp16": 0.0
+    },
+    {
+      "case": "signed_data",
+      "spatial": 34560,
+      "max_ulp16": 1,
+      "different_bits": 5,
+      "variance_fp32": 33.30014419555664,
+      "variance_oracle_fp64": 33.30014305435248,
+      "max_abs_fp16": 7.62939453125e-06
+    },
+    {
+      "case": "flat",
+      "spatial": 138240,
+      "max_ulp16": 0,
+      "different_bits": 0,
+      "variance_fp32": 0.0,
+      "variance_oracle_fp64": 0.0,
+      "max_abs_fp16": 0.0
+    },
+    {
+      "case": "near_constant_high",
+      "spatial": 138240,
+      "max_ulp16": 0,
+      "different_bits": 0,
+      "variance_fp32": 3.5555732250213623,
+      "variance_oracle_fp64": 3.555555555555555,
+      "max_abs_fp16": 0.0
+    },
+    {
+      "case": "near_constant_epsilon",
+      "spatial": 138240,
+      "max_ulp16": 0,
+      "different_bits": 0,
+      "variance_fp32": 2.919459163308602e-08,
+      "variance_oracle_fp64": 2.919463968507364e-08,
+      "max_abs_fp16": 0.0
+    },
+    {
+      "case": "near_constant_sparse_outlier",
+      "spatial": 138240,
+      "max_ulp16": 0,
+      "different_bits": 0,
+      "variance_fp32": 7.233744781842688e-06,
+      "variance_oracle_fp64": 7.23374396848744e-06,
+      "max_abs_fp16": 0.0
+    },
+    {
+      "case": "signed_data",
+      "spatial": 138240,
+      "max_ulp16": 1,
+      "different_bits": 12,
+      "variance_fp32": 33.31130599975586,
+      "variance_oracle_fp64": 33.31130643588341,
+      "max_abs_fp16": 3.814697265625e-06
+    }
+  ],
+  "counterexample_raw_moments": {
+    "spatial": 138240,
+    "variance_moments_fp32": 0.0,
+    "variance_fp64": 0.00011573990349579903
+  }
+}

@@ -1,0 +1,14 @@
+Modèle /home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/nvof-nia7-1265-20261128/profil/.cache/kirari/modeles/temporalfix_s3_v1_op18_fp16-fusion1-window-half-540x960-671aa090c89fa048-conf.onnx — opset 18, 12 tenseurs
+  entrée  /conf_head/Concat_output_0 F16 [6,25,270,480]
+  sortie  /conf_head/net/net.2/Conv_output_0 (à inférer)
+Avant les passes : 5 nœuds
+  Conv 3, LeakyRelu 2
+Après l'inférence des formes
+  entrée  /conf_head/Concat_output_0 F16 [6,25,270,480]
+  sortie  /conf_head/net/net.2/Conv_output_0 F16 [6,1,270,480]
+Après la préparation Vulkan (sans matrices, float16 du modèle) : 3 nœuds
+  Conv 3
+Mémoire
+  arène 94.9 Mio pour 2 tampons (sans réutilisation : 94.9 Mio)
+  constantes 32.8 Kio
+  entrées et sorties 38.6 Mio

@@ -17,6 +17,18 @@ FusedGraphs::~FusedGraphs() {
   // Le bilan de la séance (B33-03) : combien de passages ont rejoué un graphe, et combien sont restés en
   // lancement direct faute de place ou après un refus.
   const GraphCounters& c = book_.counters();
+  if (book_.forced()) {
+    try {
+      log_channel("tensorrt")
+          ->info(
+              "{} : graphes CUDA désactivés, {} lancements directs, {} rejeux, {} captures, {} refusées, "
+              "{} rejeux refusés, {} lancements directs faute de place",
+              who_, c.forced_direct, c.replays, c.captures, c.capture_failures, c.launch_failures,
+              c.overflow);
+    } catch (...) {  // NOLINT(bugprone-empty-catch) : un destructeur ne lève pas
+    }
+    return;
+  }
   if (c.replays + c.overflow + c.capture_failures + c.launch_failures == 0) return;
   try {
     log_channel("tensorrt")
@@ -39,6 +51,21 @@ void FusedGraphs::clear() {
   for (std::size_t i = 0; i < execs_.size(); ++i) destroy(i);
   execs_.clear();
   book_.clear();
+}
+
+void FusedGraphs::force_direct() {
+  if (book_.forced()) return;
+  const GraphCounters before = book_.counters();
+  clear();
+  book_.force_direct();
+  try {
+    log_channel("tensorrt")
+        ->info(
+            "{} : --no-fused-graphs, exécution directe après qualification ({} captures, {} rejeux "
+            "pendant le chargement) ; compteurs de lecture remis à zéro",
+            who_, before.captures, before.replays);
+  } catch (...) {  // NOLINT(bugprone-empty-catch) : la mesure reste directe même sans journal
+  }
 }
 
 std::expected<bool, Refusal> FusedGraphs::instantiate(std::size_t index, cudaError_t error,

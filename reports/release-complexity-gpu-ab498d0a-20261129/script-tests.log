@@ -1,0 +1,10 @@
+ok : check-skips : rapport absent
+ok : check-skips : rapport vide
+ok : check-skips : rapport complet
+ok : check-skips : rapport amputé
+ok : check-path-string : deux appels sur une ligne comptent deux
+ok : check-path-string : generic_string() compte
+ok : check-path-string : to_utf8 passe
+ok : check-comments : « novembre 2026 » refusé
+ok : check-comments : jj/mm/aaaa refusé
+ok : check-comments : un exemple de format passe

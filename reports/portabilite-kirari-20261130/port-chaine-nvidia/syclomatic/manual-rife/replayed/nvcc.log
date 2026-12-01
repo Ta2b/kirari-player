@@ -1,0 +1,16 @@
+ptxas info    : 0 bytes gmem
+ptxas info    : Compiling entry function '_Z12native_sliceILi2ELb1ELb0EEvN6kirari3gpu4cuda11rife_native6ParamsEPf' for 'sm_89'
+ptxas info    : Function properties for _Z12native_sliceILi2ELb1ELb0EEvN6kirari3gpu4cuda11rife_native6ParamsEPf
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 55 registers, used 1 barriers, 488 bytes cmem[0]
+ptxas info    : Compile time = 14.647 ms
+ptxas info    : Compiling entry function '_Z12native_sliceILi2ELb0ELb1EEvN6kirari3gpu4cuda11rife_native6ParamsEPf' for 'sm_89'
+ptxas info    : Function properties for _Z12native_sliceILi2ELb0ELb1EEvN6kirari3gpu4cuda11rife_native6ParamsEPf
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 54 registers, used 1 barriers, 488 bytes cmem[0]
+ptxas info    : Compile time = 13.175 ms
+ptxas info    : Compiling entry function '_Z12native_sliceILi1ELb0ELb0EEvN6kirari3gpu4cuda11rife_native6ParamsEPf' for 'sm_89'
+ptxas info    : Function properties for _Z12native_sliceILi1ELb0ELb0EEvN6kirari3gpu4cuda11rife_native6ParamsEPf
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 62 registers, used 1 barriers, 488 bytes cmem[0]
+ptxas info    : Compile time = 11.995 ms

@@ -1,0 +1,4 @@
+Périphérique : AdaptiveCpp OpenMP host device
+S=1 Blocked8=0 Ahead=0 valeurs=2048 écarts=0 erreur_abs_max=0
+S=2 Blocked8=0 Ahead=1 valeurs=2048 écarts=0 erreur_abs_max=0
+S=2 Blocked8=1 Ahead=0 valeurs=2048 écarts=0 erreur_abs_max=0

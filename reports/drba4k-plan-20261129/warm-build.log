@@ -1,0 +1,173 @@
+&&&& RUNNING TensorRT.trtexec [TensorRT v110300] [b99] # /tmp/kirari-rife-verdict-v3.9Xrwaa/build/src/gpu/cuda/backend/trtexec --onnx=/tmp/kirari-drba4k-prewarm-20261129/model.onnx --saveEngine=/tmp/kirari-drba4k-prewarm-20261129/warm.engine --device=0 --builderOptimizationLevel=5 --stronglyTyped --skipInference --profilingVerbosity=detailed --exportLayerInfo=/tmp/kirari-drba4k-prewarm-20261129/warm.layers.json --tilingOptimizationLevel=3 --timingCacheFile=/tmp/kirari-drba4k-prewarm-20261129/timing.cache
+[11/29/2026-18:39:30] [I] === Model Options ===
+[11/29/2026-18:39:30] [I] Format: ONNX
+[11/29/2026-18:39:30] [I] Model: /tmp/kirari-drba4k-prewarm-20261129/model.onnx
+[11/29/2026-18:39:30] [I] Output:
+[11/29/2026-18:39:30] [I] === Build Options ===
+[11/29/2026-18:39:30] [I] Memory Pools: workspace: default, dlaSRAM: default, dlaLocalDRAM: default, dlaGlobalDRAM: default, tacticSharedMem: default
+[11/29/2026-18:39:30] [I] avgTiming: 8
+[11/29/2026-18:39:30] [I] Precision: Strongly Typed
+[11/29/2026-18:39:30] [I] Layer Device Types: 
+[11/29/2026-18:39:30] [I] Decomposable Attentions: 
+[11/29/2026-18:39:30] [I] Refit: Disabled
+[11/29/2026-18:39:30] [I] Strip weights: Disabled
+[11/29/2026-18:39:30] [I] Version Compatible: Disabled
+[11/29/2026-18:39:30] [I] ONNX Plugin InstanceNorm: Disabled
+[11/29/2026-18:39:30] [I] ONNX kENABLE_UINT8_AND_ASYMMETRIC_QUANTIZATION_DLA flag: Disabled
+[11/29/2026-18:39:30] [I] ONNX kREPORT_CAPABILITY_DLA flag: Disabled
+[11/29/2026-18:39:30] [I] ONNX kADJUST_FOR_DLA flag: Disabled
+[11/29/2026-18:39:30] [I] ONNX kENABLE_PLUGIN_OVERRIDE flag: Disabled
+[11/29/2026-18:39:30] [I] TensorRT runtime: full
+[11/29/2026-18:39:30] [I] Lean DLL Path: 
+[11/29/2026-18:39:30] [I] Tempfile Controls: { in_memory: allow, temporary: allow }
+[11/29/2026-18:39:30] [I] Exclude Lean Runtime: Disabled
+[11/29/2026-18:39:30] [I] Sparsity: Disabled
+[11/29/2026-18:39:30] [I] Safe mode: Disabled
+[11/29/2026-18:39:30] [I] Build DLA standalone loadable: Disabled
+[11/29/2026-18:39:30] [I] Allow GPU fallback for DLA: Disabled
+[11/29/2026-18:39:30] [I] DirectIO mode: Disabled
+[11/29/2026-18:39:30] [I] Skip inference: Enabled
+[11/29/2026-18:39:30] [I] Save engine: /tmp/kirari-drba4k-prewarm-20261129/warm.engine
+[11/29/2026-18:39:30] [I] Load engine: 
+[11/29/2026-18:39:30] [I] Profiling verbosity: 2
+[11/29/2026-18:39:30] [I] Tactic sources: Using default tactic sources
+[11/29/2026-18:39:30] [I] timingCacheMode: global
+[11/29/2026-18:39:30] [I] timingCacheFile: /tmp/kirari-drba4k-prewarm-20261129/timing.cache
+[11/29/2026-18:39:30] [I] Enable Compilation Cache: Enabled
+[11/29/2026-18:39:30] [I] Enable Monitor Memory: Disabled
+[11/29/2026-18:39:30] [I] CPU Only Mode: Disabled
+[11/29/2026-18:39:30] [I] errorOnTimingCacheMiss: Disabled
+[11/29/2026-18:39:30] [I] Preview Features: Use default preview flags.
+[11/29/2026-18:39:30] [I] MaxAuxStreams: -1
+[11/29/2026-18:39:30] [I] BuilderOptimizationLevel: 5
+[11/29/2026-18:39:30] [I] MaxTactics: -1
+[11/29/2026-18:39:30] [I] Weight Streaming: Disabled
+[11/29/2026-18:39:30] [I] Runtime Platform: Same As Build
+[11/29/2026-18:39:30] [I] Debug Tensors: 
+[11/29/2026-18:39:30] [I] Distributive Independence: Disabled
+[11/29/2026-18:39:30] [I] Mark Unfused Tensors As Debug Tensors: Disabled
+[11/29/2026-18:39:30] [I] Input(s)s format: CHW
+[11/29/2026-18:39:30] [I] Output(s)s format: CHW
+[11/29/2026-18:39:30] [I] Input build shapes: model
+[11/29/2026-18:39:30] [I] === System Options ===
+[11/29/2026-18:39:30] [I] Device: 0
+[11/29/2026-18:39:30] [I] DLACore: 
+[11/29/2026-18:39:30] [I] Loaded static plugins:
+[11/29/2026-18:39:30] [I] DLA Workspace Allocation Strategy: default
+[11/29/2026-18:39:30] [I] setPluginsToSerialize:
+[11/29/2026-18:39:30] [I] dynamicPlugins:
+[11/29/2026-18:39:30] [I] ignoreParsedPluginLibs: 0
+[11/29/2026-18:39:30] [I] 
+[11/29/2026-18:39:30] [I] === Inference Options ===
+[11/29/2026-18:39:30] [I] Batch: Explicit
+[11/29/2026-18:39:30] [I] Input inference shapes: model
+[11/29/2026-18:39:30] [I] Iterations: 10
+[11/29/2026-18:39:30] [I] Duration: 3s (+ 200ms warm up)
+[11/29/2026-18:39:30] [I] Sleep time: 0ms
+[11/29/2026-18:39:30] [I] Idle time: 0ms
+[11/29/2026-18:39:30] [I] Inference Streams: 1
+[11/29/2026-18:39:30] [I] ExposeDMA: Disabled
+[11/29/2026-18:39:30] [I] Data transfers: Disabled
+[11/29/2026-18:39:30] [I] Spin-wait: Enabled
+[11/29/2026-18:39:30] [I] Multithreading: Disabled
+[11/29/2026-18:39:30] [I] CUDA Graph: Enabled
+[11/29/2026-18:39:30] [I] Time Deserialize: Disabled
+[11/29/2026-18:39:30] [I] Time Refit: Disabled
+[11/29/2026-18:39:30] [I] NVTX verbosity: 2
+[11/29/2026-18:39:30] [I] Persistent Cache Ratio: 0
+[11/29/2026-18:39:30] [I] Optimization Profile Index: 0
+[11/29/2026-18:39:30] [I] Weight Streaming Budget: 100.000000%
+[11/29/2026-18:39:30] [I] Accuracy Algorithm: L0
+[11/29/2026-18:39:30] [I] Absolute Tolerance (atol): 1e-05
+[11/29/2026-18:39:30] [I] Relative Tolerance (rtol): 1e-05
+[11/29/2026-18:39:30] [I] Inputs:
+[11/29/2026-18:39:30] [I] Debug Tensor Save Destinations:
+[11/29/2026-18:39:30] [I] Dump All Debug Tensor in Formats: 
+[11/29/2026-18:39:30] [I] === Reporting Options ===
+[11/29/2026-18:39:30] [I] Verbose: Disabled
+[11/29/2026-18:39:30] [I] Averages: 10 inferences
+[11/29/2026-18:39:30] [I] Percentiles: 90,95,99
+[11/29/2026-18:39:30] [I] Dump refittable layers:Disabled
+[11/29/2026-18:39:30] [I] Dump output: Disabled
+[11/29/2026-18:39:30] [I] Profile: Disabled
+[11/29/2026-18:39:30] [I] Export timing to JSON file: 
+[11/29/2026-18:39:30] [I] Export output to JSON file: 
+[11/29/2026-18:39:30] [I] Export profile to JSON file: 
+[11/29/2026-18:39:30] [I] 
+[11/29/2026-18:39:30] [I] === Device Information ===
+[11/29/2026-18:39:30] [I] Available Devices: 
+[11/29/2026-18:39:30] [I]   Device 0: "NVIDIA GeForce RTX 4070 Ti" UUID: GPU-734b8f77-0247-bd1e-82eb-5a94bb031e31
+[11/29/2026-18:39:30] [I] Selected Device: NVIDIA GeForce RTX 4070 Ti
+[11/29/2026-18:39:30] [I] Selected Device ID: 0
+[11/29/2026-18:39:30] [I] Selected Device UUID: GPU-734b8f77-0247-bd1e-82eb-5a94bb031e31
+[11/29/2026-18:39:30] [I] Compute Capability: 8.9
+[11/29/2026-18:39:30] [I] SMs: 60
+[11/29/2026-18:39:30] [I] Device Global Memory: 11891 MiB
+[11/29/2026-18:39:30] [I] Shared Memory per SM: 100 KiB
+[11/29/2026-18:39:30] [I] Memory Bus Width: 192 bits (ECC disabled)
+[11/29/2026-18:39:30] [I] Application Compute Clock Rate: 2.73 GHz
+[11/29/2026-18:39:30] [I] Application Memory Clock Rate: 10.501 GHz
+[11/29/2026-18:39:30] [I] 
+[11/29/2026-18:39:30] [I] Note: The application clock rates do not reflect the actual clock rates that the GPU is currently running at.
+[11/29/2026-18:39:30] [I] 
+[11/29/2026-18:39:30] [I] TensorRT version: 11.3.0
+[11/29/2026-18:39:30] [I] Loading standard plugins
+[11/29/2026-18:39:30] [I] [TRT] [MemUsageChange] Init CUDA: CPU +0, GPU +0, now: CPU 29, GPU 2228 (MiB)
+[11/29/2026-18:39:31] [I] Start parsing network model.
+[11/29/2026-18:39:31] [I] [TRT] ----------------------------------------------------------------
+[11/29/2026-18:39:31] [I] [TRT] Input filename:   /tmp/kirari-drba4k-prewarm-20261129/model.onnx
+[11/29/2026-18:39:31] [I] [TRT] ONNX IR version:  0.0.8
+[11/29/2026-18:39:31] [I] [TRT] Opset version:    17
+[11/29/2026-18:39:31] [I] [TRT] Producer name:    pytorch
+[11/29/2026-18:39:31] [I] [TRT] Producer version: 2.15.0
+[11/29/2026-18:39:31] [I] [TRT] Domain:           
+[11/29/2026-18:39:31] [I] [TRT] Model version:    0
+[11/29/2026-18:39:31] [I] [TRT] Doc string:       
+[11/29/2026-18:39:31] [I] [TRT] ----------------------------------------------------------------
+[11/29/2026-18:39:31] [I] Finished parsing network model. Parse time: 0.0256079
+[11/29/2026-18:39:31] [I] [TRT] Loaded 30502852 bytes of cache from file: /tmp/kirari-drba4k-prewarm-20261129/timing.cache
+[11/29/2026-18:39:31] [I] [TRT] [MemUsageChange] Init builder kernel library: CPU +212, GPU +4, now: CPU 555, GPU 2232 (MiB)
+[11/29/2026-18:39:31] [I] [TRT] Global timing cache in use. Profiling results in this builder pass will be stored.
+[11/29/2026-18:39:31] [I] [TRT] Compiler backend is used during engine build.
+[11/29/2026-18:39:33] [I] [TRT] [GraphReduction] The approximate region cut reduction algorithm is called.
+[11/29/2026-18:39:33] [I] [TRT] Detected 7 inputs and 1 output network tensors.
+[11/29/2026-18:39:34] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-18:39:34] [W] [TRT] Engine generation failed with backend strategy 4.
+Error message: [convBaseBuilder.cpp::writeGlob::1761] Error Code 2: Internal Error (Assertion shaderPtr != nullptr failed.  In writeGlob at /_src/optimizer/gpu/cask/convBaseBuilder.cpp:1761).
+Skipping this backend strategy.
+[11/29/2026-18:39:34] [I] [TRT] Global timing cache in use. Profiling results in this builder pass will be stored.
+[11/29/2026-18:39:34] [I] [TRT] Compiler backend is used during engine build.
+[11/29/2026-18:40:07] [I] [TRT] Detected 2 inputs and 1 output network tensors.
+[11/29/2026-18:40:07] [I] [TRT] Total Host Persistent Memory: 29408 bytes
+[11/29/2026-18:40:07] [I] [TRT] Total Device Persistent Memory: 1753088 bytes
+[11/29/2026-18:40:07] [I] [TRT] Max Scratch Memory: 133693440 bytes
+[11/29/2026-18:40:07] [I] [TRT] [BlockAssignment] Started assigning block shifts. This will take 65 steps to complete.
+[11/29/2026-18:40:07] [I] [TRT] [BlockAssignment] Algorithm ShiftNTopDown took 6.49802ms to assign 26 blocks to 65 nodes requiring 858725888 bytes.
+[11/29/2026-18:40:07] [I] [TRT] Total Activation Memory: 858725888 bytes
+[11/29/2026-18:40:07] [I] [TRT] Total Weights Memory: 213862020 bytes
+[11/29/2026-18:40:07] [I] [TRT] Compiler backend is used during engine execution.
+[11/29/2026-18:40:07] [I] [TRT] Engine generation completed in 32.6241 seconds.
+[11/29/2026-18:40:07] [I] [TRT] [MS] Running engine with multi stream info
+[11/29/2026-18:40:07] [I] [TRT] [MS] Number of aux streams is 2
+[11/29/2026-18:40:07] [I] [TRT] [MS] Number of total worker streams is 3
+[11/29/2026-18:40:07] [I] [TRT] [MS] The main stream provided by execute/enqueue calls is the first worker stream
+[11/29/2026-18:40:07] [I] [TRT] [MemUsageChange] TensorRT-managed allocation in IExecutionContext creation: CPU +0, GPU +821, now: CPU 0, GPU 1026 (MiB)
+[11/29/2026-18:40:07] [I] [TRT] Global timing cache in use. Profiling results in this builder pass will be stored.
+[11/29/2026-18:40:07] [I] [TRT] Compiler backend is used during engine build.
+[11/29/2026-18:40:14] [I] [TRT] [GraphReduction] The approximate region cut reduction algorithm is called.
+[11/29/2026-18:40:14] [I] [TRT] Detected 6 inputs and 1 output network tensors.
+[11/29/2026-18:40:14] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-18:40:14] [W] [TRT] Engine generation failed with backend strategy 2.
+Error message: [convBaseBuilder.cpp::writeGlob::1761] Error Code 2: Internal Error (Assertion shaderPtr != nullptr failed.  In writeGlob at /_src/optimizer/gpu/cask/convBaseBuilder.cpp:1761).
+Skipping this backend strategy.
+[11/29/2026-18:40:14] [I] [TRT] [MemUsageStats] Peak memory usage of TRT CPU/GPU memory allocators: CPU 0 MiB, GPU 1297 MiB
+[11/29/2026-18:40:14] [I] Created engine with size: 205.078 MiB
+[11/29/2026-18:40:14] [I] Engine built in 43.275 sec.
+[11/29/2026-18:40:14] [I] [TRT] Loaded 30502852 bytes of cache from file: /tmp/kirari-drba4k-prewarm-20261129/timing.cache
+[11/29/2026-18:40:14] [I] [TRT] Serialized 45710 bytes of code generator cache.
+[11/29/2026-18:40:15] [I] [TRT] Serialized 30151681 bytes of compilation cache.
+[11/29/2026-18:40:15] [I] [TRT] Serialized 13016 timing cache entries
+[11/29/2026-18:40:15] [I] [TRT] Saved 31551223 bytes of timing cache to /tmp/kirari-drba4k-prewarm-20261129/timing.cache
+[11/29/2026-18:40:15] [I] Engine deserialized in 0.0433975 sec.
+[11/29/2026-18:40:15] [I] Skipped inference phase since --skipInference is added.
+&&&& PASSED TensorRT.trtexec [TensorRT v110300] [b99] # /tmp/kirari-rife-verdict-v3.9Xrwaa/build/src/gpu/cuda/backend/trtexec --onnx=/tmp/kirari-drba4k-prewarm-20261129/model.onnx --saveEngine=/tmp/kirari-drba4k-prewarm-20261129/warm.engine --device=0 --builderOptimizationLevel=5 --stronglyTyped --skipInference --profilingVerbosity=detailed --exportLayerInfo=/tmp/kirari-drba4k-prewarm-20261129/warm.layers.json --tilingOptimizationLevel=3 --timingCacheFile=/tmp/kirari-drba4k-prewarm-20261129/timing.cache

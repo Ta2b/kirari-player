@@ -1,0 +1,8 @@
+kernel_decl,pool2
+kernel,pool2,arg,source,argOrdinal,0,descriptorSet,0,binding,0,offset,0,argKind,buffer
+kernel,pool2,arg,dest,argOrdinal,1,descriptorSet,0,binding,1,offset,0,argKind,buffer
+kernel,pool2,arg,width,argOrdinal,2,offset,0,argKind,pod_pushconstant,argSize,4
+kernel,pool2,arg,height,argOrdinal,3,offset,4,argKind,pod_pushconstant,argSize,4
+spec_constant,workgroup_size_x,spec_id,0
+spec_constant,workgroup_size_y,spec_id,1
+spec_constant,workgroup_size_z,spec_id,2

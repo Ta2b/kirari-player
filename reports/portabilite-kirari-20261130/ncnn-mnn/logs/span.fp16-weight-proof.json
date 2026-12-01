@@ -1,0 +1,15 @@
+{
+  "half_weight_values_exact": 114688,
+  "half_weight_tensors": 4,
+  "fp32_bias_values_byte_equal": 256,
+  "status": "exact_storage_conversion",
+  "topology_equal": true,
+  "optimize_flag0_weights_byte_identical": true,
+  "flag0_flag1_param_byte_identical": true,
+  "layers": 10,
+  "f32_bytes": 459792,
+  "f16_bytes": 230416,
+  "f32_sha256": "b3212c380c63e72a7181c3f0f0d295f939a2ca22505cca7a9e0e4a1970789bef",
+  "f16_sha256": "1ac7a4e64ff15eb9fba7c149f23204ec04da1574ca893ef90b643a5e314b0df3",
+  "param_sha256": "0f671938a53f6c137c00d99e2123cbada627ff6e0bfd93cc47a8040572e6bbc7"
+}

@@ -1,0 +1,35 @@
+
+Fatbin elf code:
+================
+arch = sm_89
+code version = [1,8]
+host = linux
+compile_size = 64bit
+
+Resource usage:
+ Common:
+  GLOBAL:0
+
+Fatbin elf code:
+================
+arch = sm_89
+code version = [1,8]
+host = linux
+compile_size = 64bit
+
+Resource usage:
+ Common:
+  GLOBAL:0
+ Function _ZN6kirari3gpu4cuda11span_native8vertical16convolution_rowsILi64ELb0ELb1ELb1ELb0EEEvNS2_6ParamsE:
+  REG:168 STACK:0 SHARED:0 LOCAL:0 CONSTANT[0]:536 TEXTURE:0 SURFACE:0 SAMPLER:0
+ Function _ZN6kirari3gpu4cuda11span_native8vertical11convolutionILi64ELb0ELb1ELb1ELb0EEEvNS2_6ParamsE:
+  REG:168 STACK:0 SHARED:0 LOCAL:0 CONSTANT[0]:536 TEXTURE:0 SURFACE:0 SAMPLER:0
+
+Fatbin ptx code:
+================
+arch = sm_89
+code version = [9,5]
+host = linux
+compile_size = 64bit
+compressed
+ptxasOptions = -v  

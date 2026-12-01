@@ -1,0 +1,52 @@
+{
+  "panoramique5": {
+    "pairs": 159,
+    "published": 38,
+    "primary_loss_before": 15180,
+    "primary_loss_after": 2127,
+    "secondary_composable_before": 25,
+    "secondary_composable_after": 25,
+    "changed_secondary_masks": 0,
+    "effect_after": 0
+  },
+  "dialogue": {
+    "pairs": 159,
+    "published": 42,
+    "primary_loss_before": 17450,
+    "primary_loss_after": 0,
+    "secondary_composable_before": 0,
+    "secondary_composable_after": 0,
+    "changed_secondary_masks": 0,
+    "effect_after": 0
+  },
+  "lueur": {
+    "pairs": 159,
+    "published": 24,
+    "primary_loss_before": 1353,
+    "primary_loss_after": 1353,
+    "secondary_composable_before": 24,
+    "secondary_composable_after": 24,
+    "changed_secondary_masks": 0,
+    "effect_after": 0
+  },
+  "aura": {
+    "pairs": 159,
+    "published": 31,
+    "primary_loss_before": 11083,
+    "primary_loss_after": 2746,
+    "secondary_composable_before": 10,
+    "secondary_composable_after": 10,
+    "changed_secondary_masks": 0,
+    "effect_after": 0
+  },
+  "nia7": {
+    "pairs": 144,
+    "published": 106,
+    "primary_loss_before": 5328,
+    "primary_loss_after": 5328,
+    "secondary_composable_before": 106,
+    "secondary_composable_after": 106,
+    "changed_secondary_masks": 0,
+    "effect_after": 0
+  }
+}

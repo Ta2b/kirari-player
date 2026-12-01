@@ -1,0 +1,23 @@
+Filters: [scene_flow]
+Randomness seeded to: 5686931
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+scene-tests is a Catch2 v3.16.0 host application.
+Run with -? for options
+
+-------------------------------------------------------------------------------
+carte de la scène sur des flux synthétiques
+  un décor vérifié sous caméra reste décor malgré un appariement ambigu
+-------------------------------------------------------------------------------
+tests/unit/kernels/scene_flow_test.cpp:129
+...............................................................................
+
+tests/unit/kernels/scene_flow_test.cpp:144: FAILED:
+  CHECK( decor.at(5, 3).kind == SceneClass::Background )
+with expansion:
+  3 == 1
+
+===============================================================================
+test cases:   2 |   1 passed | 1 failed
+assertions: 806 | 805 passed | 1 failed
+

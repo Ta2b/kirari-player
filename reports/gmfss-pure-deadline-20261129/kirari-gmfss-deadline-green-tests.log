@@ -1,0 +1,99 @@
+Filters: "Étage gpu : GMFSS*"
+RNG seed: 2323236494
+[2026-11-29 20:57:34.652] [gpu] [info] SPAN par tuiles : ce moteur ne calcule que l'image entière (seul le SPAN natif les calcule)
+[2026-11-29 20:57:34.652] [gpu] [info] GMFSS union : 3 paires, 6 fusions, 2 paires en avance dont 2 reprises et 0 sans fusion
+[2026-11-29 20:57:34.652] [gpu] [info] GMFSS seul : 0 avances reprises sans instant à temps, 0 avances évitées (échéance passée)
+[2026-11-29 20:57:34.652] [gpu] [info] SPAN repris : 0 sur 4 images (0.0 %), série la plus longue 0, arrêts à la limite 0, à l'ancre 0, images abîmées 0 ; paires par pire bloc (niveaux) : jusqu'à 0.7 0, 1 0, 1.5 0, 2 0, 3 0, 5 3, au-delà 0
+[2026-11-29 20:57:34.652] [gpu] [info] SPAN par tuiles : aucune, ce moteur ne calcule que l'image entière
+[2026-11-29 20:57:34.652] [gpu] [info] anneau : 2 attentes d'un slot libre, 0.0 ms en tout, la plus longue 0.0 ms
+[2026-11-29 20:57:34.652] [gpu] [info] GMFSS union ×3 : 3 paires, 3 interpolées, 0 coupes de scène, 0 dessins tenus
+[2026-11-29 20:57:34.652] [gpu] [info] profil hôte · attente des mesures de la paire : médiane 0.00 ms, p95 0.00 ms (3)
+[2026-11-29 20:57:34.652] [gpu] [info] SPAN par tuiles : ce moteur ne calcule que l'image entière (seul le SPAN natif les calcule)
+[2026-11-29 20:57:34.653] [gpu] [info] GMFSS union : 1 paires, 1 fusions, 0 paires en avance dont 0 reprises et 0 sans fusion
+[2026-11-29 20:57:34.653] [gpu] [info] GMFSS seul : 0 avances reprises sans instant à temps, 0 avances évitées (échéance passée)
+[2026-11-29 20:57:34.653] [gpu] [info] SPAN repris : 0 sur 3 images (0.0 %), série la plus longue 0, arrêts à la limite 0, à l'ancre 0, images abîmées 0 ; paires par pire bloc (niveaux) : jusqu'à 0.7 0, 1 0, 1.5 0, 2 0, 3 0, 5 1, au-delà 0
+[2026-11-29 20:57:34.653] [gpu] [info] SPAN par tuiles : aucune, ce moteur ne calcule que l'image entière
+[2026-11-29 20:57:34.653] [gpu] [info] anneau : 1 attentes d'un slot libre, 0.0 ms en tout, la plus longue 0.0 ms
+[2026-11-29 20:57:34.653] [gpu] [info] Interpolation : 0 instants laissés en retard sans calcul, 0 calculés après leur instant
+[2026-11-29 20:57:34.653] [gpu] [info] GMFSS union Auto : 1 paires, 1 interpolées, 0 coupes de scène, 0 dessins tenus
+[2026-11-29 20:57:34.653] [gpu] [info] profil hôte · attente des mesures de la paire : médiane 0.00 ms, p95 0.00 ms (2)
+[2026-11-29 20:57:34.653] [gpu] [info] SPAN par tuiles : ce moteur ne calcule que l'image entière (seul le SPAN natif les calcule)
+[2026-11-29 20:57:34.654] [gpu] [info] GMFSS union : 1 paires, 1 fusions, 0 paires en avance dont 0 reprises et 0 sans fusion
+[2026-11-29 20:57:34.654] [gpu] [info] GMFSS seul : 0 avances reprises sans instant à temps, 0 avances évitées (échéance passée)
+[2026-11-29 20:57:34.654] [gpu] [info] SPAN repris : 0 sur 2 images (0.0 %), série la plus longue 0, arrêts à la limite 0, à l'ancre 0, images abîmées 0 ; paires par pire bloc (niveaux) : jusqu'à 0.7 0, 1 0, 1.5 0, 2 0, 3 0, 5 1, au-delà 0
+[2026-11-29 20:57:34.654] [gpu] [info] SPAN par tuiles : aucune, ce moteur ne calcule que l'image entière
+[2026-11-29 20:57:34.654] [gpu] [info] anneau : 2 attentes d'un slot libre, 1.1 ms en tout, la plus longue 1.1 ms
+[2026-11-29 20:57:34.654] [gpu] [info] Interpolation : 0 instants laissés en retard sans calcul, 0 calculés après leur instant
+[2026-11-29 20:57:34.654] [gpu] [info] GMFSS union Auto : 1 paires, 1 interpolées, 0 coupes de scène, 0 dessins tenus
+[2026-11-29 20:57:34.654] [gpu] [info] profil hôte · attente des mesures de la paire : médiane 0.00 ms, p95 0.00 ms (1)
+[2026-11-29 20:57:34.654] [gpu] [info] SPAN par tuiles : ce moteur ne calcule que l'image entière (seul le SPAN natif les calcule)
+[2026-11-29 20:57:34.656] [gpu] [info] GMFSS union : 0 paires, 0 fusions, 0 paires en avance dont 0 reprises et 0 sans fusion
+[2026-11-29 20:57:34.656] [gpu] [info] GMFSS seul : 0 avances reprises sans instant à temps, 0 avances évitées (échéance passée)
+[2026-11-29 20:57:34.656] [gpu] [info] SPAN repris : 0 sur 2 images (0.0 %), série la plus longue 0, arrêts à la limite 0, à l'ancre 0, images abîmées 0 ; paires par pire bloc (niveaux) : jusqu'à 0.7 0, 1 0, 1.5 0, 2 0, 3 0, 5 1, au-delà 0
+[2026-11-29 20:57:34.656] [gpu] [info] SPAN par tuiles : aucune, ce moteur ne calcule que l'image entière
+[2026-11-29 20:57:34.656] [gpu] [info] Interpolation : 2 instants laissés en retard sans calcul, 0 calculés après leur instant
+[2026-11-29 20:57:34.656] [gpu] [info] GMFSS union Auto : 1 paires, 1 interpolées, 0 coupes de scène, 0 dessins tenus
+[2026-11-29 20:57:34.656] [gpu] [info] profil hôte · attente des mesures de la paire : médiane 0.00 ms, p95 0.00 ms (1)
+[2026-11-29 20:57:34.656] [gpu] [info] SPAN par tuiles : ce moteur ne calcule que l'image entière (seul le SPAN natif les calcule)
+[2026-11-29 20:57:34.656] [gpu] [info] GMFSS union : 0 paires, 0 fusions, 0 paires en avance dont 0 reprises et 0 sans fusion
+[2026-11-29 20:57:34.656] [gpu] [info] GMFSS seul : 0 avances reprises sans instant à temps, 0 avances évitées (échéance passée)
+[2026-11-29 20:57:34.656] [gpu] [info] SPAN par tuiles : aucune, ce moteur ne calcule que l'image entière
+[2026-11-29 20:57:34.656] [gpu] [info] GMFSS union ×2 : 0 paires, 0 interpolées, 0 coupes de scène, 0 dessins tenus
+[2026-11-29 20:57:34.656] [gpu] [info] SPAN par tuiles : ce moteur ne calcule que l'image entière (seul le SPAN natif les calcule)
+[2026-11-29 20:57:34.656] [gpu] [info] GMFSS union : 0 paires, 0 fusions, 0 paires en avance dont 0 reprises et 0 sans fusion
+[2026-11-29 20:57:34.656] [gpu] [info] GMFSS seul : 0 avances reprises sans instant à temps, 0 avances évitées (échéance passée)
+[2026-11-29 20:57:34.656] [gpu] [info] SPAN par tuiles : aucune, ce moteur ne calcule que l'image entière
+[2026-11-29 20:57:34.656] [gpu] [info] GMFSS union ×2 : 0 paires, 0 interpolées, 0 coupes de scène, 0 dessins tenus
+[2026-11-29 20:57:34.656] [gpu] [info] SPAN par tuiles : ce moteur ne calcule que l'image entière (seul le SPAN natif les calcule)
+[2026-11-29 20:57:34.657] [gpu] [info] GMFSS union : 4 paires, 4 fusions, 3 paires en avance dont 3 reprises et 0 sans fusion
+[2026-11-29 20:57:34.657] [gpu] [info] GMFSS seul : 0 avances reprises sans instant à temps, 0 avances évitées (échéance passée)
+[2026-11-29 20:57:34.657] [gpu] [info] SPAN repris : 0 sur 5 images (0.0 %), série la plus longue 0, arrêts à la limite 0, à l'ancre 0, images abîmées 0 ; paires par pire bloc (niveaux) : jusqu'à 0.7 0, 1 0, 1.5 0, 2 0, 3 0, 5 4, au-delà 0
+[2026-11-29 20:57:34.657] [gpu] [info] SPAN par tuiles : aucune, ce moteur ne calcule que l'image entière
+[2026-11-29 20:57:34.657] [gpu] [info] anneau : 2 attentes d'un slot libre, 1.0 ms en tout, la plus longue 1.0 ms
+[2026-11-29 20:57:34.657] [gpu] [info] GMFSS union ×2 : 4 paires, 4 interpolées, 0 coupes de scène, 0 dessins tenus
+[2026-11-29 20:57:34.657] [gpu] [info] profil hôte · attente des mesures de la paire : médiane 0.00 ms, p95 0.00 ms (4)
+[2026-11-29 20:57:34.657] [gpu] [info] SPAN par tuiles : ce moteur ne calcule que l'image entière (seul le SPAN natif les calcule)
+[2026-11-29 20:57:34.658] [gpu] [info] GMFSS union : 6 paires, 6 fusions, 4 paires en avance dont 4 reprises et 0 sans fusion
+[2026-11-29 20:57:34.658] [gpu] [info] GMFSS seul : 0 avances reprises sans instant à temps, 0 avances évitées (échéance passée)
+[2026-11-29 20:57:34.658] [gpu] [info] SPAN repris : 0 sur 8 images (0.0 %), série la plus longue 0, arrêts à la limite 0, à l'ancre 0, images abîmées 0 ; paires par pire bloc (niveaux) : jusqu'à 0.7 0, 1 0, 1.5 0, 2 0, 3 0, 5 6, au-delà 0
+[2026-11-29 20:57:34.658] [gpu] [info] SPAN par tuiles : aucune, ce moteur ne calcule que l'image entière
+[2026-11-29 20:57:34.658] [gpu] [info] anneau : 3 attentes d'un slot libre, 1.0 ms en tout, la plus longue 1.0 ms
+[2026-11-29 20:57:34.658] [gpu] [info] GMFSS union ×2 : 6 paires, 6 interpolées, 0 coupes de scène, 0 dessins tenus
+[2026-11-29 20:57:34.658] [gpu] [info] profil hôte · attente des mesures de la paire : médiane 0.00 ms, p95 0.00 ms (6)
+[2026-11-29 20:57:34.658] [gpu] [info] SPAN par tuiles : ce moteur ne calcule que l'image entière (seul le SPAN natif les calcule)
+[2026-11-29 20:57:34.660] [gpu] [info] GMFSS union : 2 paires, 2 fusions, 0 paires en avance dont 0 reprises et 0 sans fusion
+[2026-11-29 20:57:34.660] [gpu] [info] GMFSS seul : 0 avances reprises sans instant à temps, 1 avances évitées (échéance passée)
+[2026-11-29 20:57:34.660] [gpu] [info] SPAN repris : 0 sur 4 images (0.0 %), série la plus longue 0, arrêts à la limite 0, à l'ancre 0, images abîmées 0 ; paires par pire bloc (niveaux) : jusqu'à 0.7 0, 1 0, 1.5 0, 2 0, 3 0, 5 2, au-delà 0
+[2026-11-29 20:57:34.660] [gpu] [info] SPAN par tuiles : aucune, ce moteur ne calcule que l'image entière
+[2026-11-29 20:57:34.660] [gpu] [info] anneau : 5 attentes d'un slot libre, 1.1 ms en tout, la plus longue 1.1 ms
+[2026-11-29 20:57:34.660] [gpu] [info] GMFSS union : 1 paires en retard sur l'horloge, 1 instants sautés pour la rattraper
+[2026-11-29 20:57:34.660] [gpu] [info] GMFSS union ×2 : 2 paires, 2 interpolées, 0 coupes de scène, 0 dessins tenus
+[2026-11-29 20:57:34.660] [gpu] [info] profil hôte · attente des mesures de la paire : médiane 0.00 ms, p95 0.00 ms (3)
+[2026-11-29 20:57:34.660] [gpu] [info] SPAN par tuiles : ce moteur ne calcule que l'image entière (seul le SPAN natif les calcule)
+[2026-11-29 20:57:34.661] [gpu] [info] GMFSS union : 2 paires, 2 fusions, 0 paires en avance dont 0 reprises et 0 sans fusion
+[2026-11-29 20:57:34.661] [gpu] [info] GMFSS seul : 0 avances reprises sans instant à temps, 1 avances évitées (échéance passée)
+[2026-11-29 20:57:34.661] [gpu] [info] SPAN repris : 0 sur 4 images (0.0 %), série la plus longue 0, arrêts à la limite 0, à l'ancre 0, images abîmées 0 ; paires par pire bloc (niveaux) : jusqu'à 0.7 0, 1 0, 1.5 0, 2 0, 3 0, 5 2, au-delà 0
+[2026-11-29 20:57:34.661] [gpu] [info] SPAN par tuiles : aucune, ce moteur ne calcule que l'image entière
+[2026-11-29 20:57:34.661] [gpu] [info] anneau : 5 attentes d'un slot libre, 1.1 ms en tout, la plus longue 1.0 ms
+[2026-11-29 20:57:34.661] [gpu] [info] GMFSS union : 1 paires en retard sur l'horloge, 1 instants sautés pour la rattraper
+[2026-11-29 20:57:34.661] [gpu] [info] GMFSS union ×2 : 2 paires, 2 interpolées, 0 coupes de scène, 0 dessins tenus
+[2026-11-29 20:57:34.661] [gpu] [info] profil hôte · attente des mesures de la paire : médiane 0.00 ms, p95 0.00 ms (3)
+[2026-11-29 20:57:34.661] [gpu] [info] SPAN par tuiles : ce moteur ne calcule que l'image entière (seul le SPAN natif les calcule)
+[2026-11-29 20:57:34.662] [gpu] [info] GMFSS union : 3 paires, 3 fusions, 0 paires en avance dont 0 reprises et 0 sans fusion
+[2026-11-29 20:57:34.662] [gpu] [info] GMFSS seul : 0 avances reprises sans instant à temps, 1 avances évitées (échéance passée)
+[2026-11-29 20:57:34.662] [gpu] [info] SPAN repris : 0 sur 4 images (0.0 %), série la plus longue 0, arrêts à la limite 0, à l'ancre 0, images abîmées 0 ; paires par pire bloc (niveaux) : jusqu'à 0.7 0, 1 0, 1.5 0, 2 0, 3 0, 5 3, au-delà 0
+[2026-11-29 20:57:34.662] [gpu] [info] SPAN par tuiles : aucune, ce moteur ne calcule que l'image entière
+[2026-11-29 20:57:34.662] [gpu] [info] anneau : 6 attentes d'un slot libre, 1.1 ms en tout, la plus longue 1.0 ms
+[2026-11-29 20:57:34.662] [gpu] [info] GMFSS union ×2 : 3 paires, 3 interpolées, 0 coupes de scène, 0 dessins tenus
+[2026-11-29 20:57:34.662] [gpu] [info] profil hôte · attente des mesures de la paire : médiane 0.00 ms, p95 0.00 ms (3)
+[2026-11-29 20:57:34.662] [gpu] [info] SPAN par tuiles : ce moteur ne calcule que l'image entière (seul le SPAN natif les calcule)
+[2026-11-29 20:57:34.663] [gpu] [info] GMFSS union : 3 paires, 3 fusions, 0 paires en avance dont 0 reprises et 0 sans fusion
+[2026-11-29 20:57:34.663] [gpu] [info] GMFSS seul : 0 avances reprises sans instant à temps, 1 avances évitées (échéance passée)
+[2026-11-29 20:57:34.663] [gpu] [info] SPAN repris : 0 sur 4 images (0.0 %), série la plus longue 0, arrêts à la limite 0, à l'ancre 0, images abîmées 0 ; paires par pire bloc (niveaux) : jusqu'à 0.7 0, 1 0, 1.5 0, 2 0, 3 0, 5 3, au-delà 0
+[2026-11-29 20:57:34.663] [gpu] [info] SPAN par tuiles : aucune, ce moteur ne calcule que l'image entière
+[2026-11-29 20:57:34.663] [gpu] [info] anneau : 6 attentes d'un slot libre, 1.1 ms en tout, la plus longue 1.0 ms
+[2026-11-29 20:57:34.663] [gpu] [info] GMFSS union ×2 : 3 paires, 3 interpolées, 0 coupes de scène, 0 dessins tenus
+[2026-11-29 20:57:34.663] [gpu] [info] profil hôte · attente des mesures de la paire : médiane 0.00 ms, p95 0.00 ms (3)
+All tests passed (227 assertions in 6 test cases)
+
+

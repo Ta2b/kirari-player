@@ -1,0 +1,87 @@
+diff --git a/cmake/Dependencies.cmake b/cmake/Dependencies.cmake
+index c94fa73..60fca04 100644
+--- a/cmake/Dependencies.cmake
++++ b/cmake/Dependencies.cmake
+@@ -40,10 +40,10 @@ find_package(spdlog 1.17 CONFIG REQUIRED)
+ kirari_alias_dep(spdlog spdlog::spdlog)
+ target_compile_definitions(kirari_dep_spdlog INTERFACE SPDLOG_USE_STD_FORMAT)
+ 
+-# CUDA 13.4 (au moins ; la version exacte livrée est épinglée dans tools/release/versions.env), seulement avec KIRARI_WITH_CUDA (backend TensorRT et ses noyaux). Le runtime statique
++# CUDA 13.5 (au moins ; la version exacte livrée est épinglée dans tools/release/versions.env), seulement avec KIRARI_WITH_CUDA (backend TensorRT et ses noyaux). Le runtime statique
+ # charge le pilote (libcuda) à l'exécution : sans pilote, un binaire démarre et refuse proprement.
+ if(KIRARI_WITH_CUDA)
+-  find_package(CUDAToolkit 13.4 REQUIRED)
++  find_package(CUDAToolkit 13.5 REQUIRED)
+   kirari_alias_dep(cudart CUDA::cudart_static)
+   # NVTX3 (en-têtes seuls, kit CUDA) : plages de src/core/trace.h pour Nsight Systems.
+   if(TARGET CUDA::nvtx3)
+@@ -204,7 +204,7 @@ else()
+   kirari_alias_dep(imgui kirari_imgui)
+ endif()
+ 
+-# TensorRT 11.3, seulement avec KIRARI_WITH_CUDA : en-têtes publics et libnvinfer. Sous Linux,
++# TensorRT 11.5, seulement avec KIRARI_WITH_CUDA : en-têtes publics et libnvinfer. Sous Linux,
+ # KIRARI_TENSORRT_ROOT pointe un dossier include/ lib/ bin/ (sur le PC de référence ~/kirari-sdk/tensorrt :
+ # bibliothèques du paquet PyPI tensorrt-cu13-libs, en-têtes de NVIDIA/TensorRT, trtexec).
+ # libnvonnxparser et trtexec ne servent qu'aux tests, qui construisent leurs propres moteurs.
+@@ -224,8 +224,8 @@ if(KIRARI_WITH_CUDA)
+       set(KIRARI_TRT_MINOR "${CMAKE_MATCH_1}")
+     endif()
+   endforeach()
+-  if(NOT KIRARI_TRT_MAJOR STREQUAL "11" OR NOT KIRARI_TRT_MINOR STREQUAL "3")
+-    message(FATAL_ERROR "TensorRT 11.3 exigé, les en-têtes de ${KIRARI_TENSORRT_INCLUDE_DIR} sont en "
++  if(NOT KIRARI_TRT_MAJOR STREQUAL "11" OR NOT KIRARI_TRT_MINOR STREQUAL "5")
++    message(FATAL_ERROR "TensorRT 11.5 exigé, les en-têtes de ${KIRARI_TENSORRT_INCLUDE_DIR} sont en "
+                         "'${KIRARI_TRT_MAJOR}.${KIRARI_TRT_MINOR}' (KIRARI_TENSORRT_ROOT)")
+   endif()
+   message(STATUS "TensorRT ${KIRARI_TRT_MAJOR}.${KIRARI_TRT_MINOR} (${KIRARI_TENSORRT_INCLUDE_DIR})")
+diff --git a/tools/release/versions.env b/tools/release/versions.env
+index 2ed1891..e210b6c 100644
+--- a/tools/release/versions.env
++++ b/tools/release/versions.env
+@@ -23,29 +23,30 @@ APT_PACKAGE="patchelf p7zip-full desktop-file-utils"
+ # TensorRT de Windows (moteur NVIDIA), construit par release-windows.yml seulement quand son entrée
+ # tensorrt le demande : le propriétaire du dépôt y accepte la licence du kit CUDA et celle de
+ # TensorRT (tools/deps/windows-tensorrt.ps1). Le kit CUDA vient des archives redist de NVIDIA,
+-# de la 13.4.x épinglée plus bas ; TensorRT, du zip que nomme le README de NVIDIA/TensorRT 11.3.
+-CUDA_REDIST_SERIES=13.4
++# de la 13.5.x épinglée plus bas ; TensorRT, du zip que nomme le README de NVIDIA/TensorRT 11.5.
++CUDA_REDIST_SERIES=13.5
+ # La version exacte du kit et l'empreinte de son manifeste (redistrib_<version>.json) : nvcc et ptxas ne changent
+ # plus d'une construction à l'autre, donc ni les registres des noyaux ni leurs arrondis sans qu'un commit le montre.
+-# Passer à une autre 13.4.x se fait ici, exprès, avec une mesure des noyaux (ptxas --verbose).
+-CUDA_REDIST_VERSION=13.4.3
+-CUDA_REDIST_MANIFEST_SHA256=1420d5c676cad98a5ff423d529f116fee92f6b99559a3afdad41e782d6a11dba
++# Passer à une autre 13.5.x se fait ici, exprès, avec une mesure des noyaux (ptxas --verbose).
++CUDA_REDIST_VERSION=13.5.0
++CUDA_REDIST_MANIFEST_SHA256=401529e951b845788177f999c0756c520c4d0db1cd4cd05c0a295e331884b596
+ # TensorRT de Linux pour la CI (tools/deps/linux-tensorrt.sh) : la roue tensorrt-cu13-libs de
+-# pypi.nvidia.com par son empreinte, et les en-têtes de NVIDIA/TensorRT au commit de l'étiquette v11.3.
+-TENSORRT_LIBS_VERSION=11.3.0.99
+-TENSORRT_LIBS_SHA256=cef957e0b48a525f2bcc8849742de06883cedcc6b96185b9cf0b17c9c75a858a
+-TENSORRT_HEADERS_COMMIT=98adec82349b3ae22aa3f753d733b9a1a84d497d
++# pypi.nvidia.com par son empreinte, et les en-têtes de NVIDIA/TensorRT au commit de l'étiquette v11.5.
++TENSORRT_LIBS_VERSION=11.5.0.63
++TENSORRT_LIBS_SHA256=56f4b6764cf86ed22202234b7a89d22a6b817493ab76f0c9d1a8d55d8497efdc
++TENSORRT_HEADERS_COMMIT=7fe18f085276e1e1dd1f872c5b6568143b31b57d
++# CANDIDAT LOCAL LINUX SEULEMENT : les pins et verrous Windows restent à actualiser avant toute publication.
+ TENSORRT_WINDOWS_URL=https://developer.nvidia.com/downloads/compute/machine-learning/tensorrt/11.3.0/zip/TensorRT-Enterprise-11.3.0.99-Windows-amd64-cuda-13.4-Release-external.zip
+ TENSORRT_WINDOWS_SHA256=8ffd112d7bab97bc81eed818358b85df8c317bcdfc3cd3c731c220df7ca737eb
+ TENSORRT_WINDOWS_BUILDER_SHA256=d32899c4a9fcd254e626092a34ab83631222c1d7904bb61da6a1801feef62139
+ # L'archive Linux de TensorRT, dont seul trtexec sort (tools/deps/linux-tensorrt.sh --trtexec, paquet de la CI, P1.19).
+-TENSORRT_LINUX_URL=https://developer.nvidia.com/downloads/compute/machine-learning/tensorrt/11.3.0/tars/TensorRT-Enterprise-11.3.0.99-Linux-x86_64-cuda-13.4-Release-external.tar.zst
+-TENSORRT_LINUX_SHA256=c383126a0e51e5962afac9caf97149a3c1908bf6b4e0ccc781a6eb6d984bf0c6
++TENSORRT_LINUX_URL=https://developer.nvidia.com/downloads/compute/machine-learning/tensorrt/11.5.0/tars/TensorRT-Enterprise-11.5.0.63-Linux-x86_64-cuda-13.5-Release-external.tar.zst
++TENSORRT_LINUX_SHA256=ebeaadd0e259e461c2c39d21ca8232f6a575241006eb0d93050e38d6b324d7bc
+ # Le constructeur brut de release, sans patchelf : petit paquet Debian et seul membre exécuté.
+-TENSORRT_LINUX_BUILDER_URL=https://developer.download.nvidia.com/compute/cuda/repos/ubuntu2404/x86_64/libnvinfer-bin_11.3.0.99-1+cuda13.4_amd64.deb
+-TENSORRT_LINUX_BUILDER_ARCHIVE_SIZE=805470
+-TENSORRT_LINUX_BUILDER_ARCHIVE_SHA256=7e8ca0e614318edeeda5ac511f0084081fbfed566b5883c2eeaf83d60a41b05f
+-TENSORRT_LINUX_BUILDER_SHA256=d49f72d015be669c1ba584a3ed3bd02b245414f8b13073841c3d625daab56ac2
++TENSORRT_LINUX_BUILDER_URL=https://developer.download.nvidia.com/compute/cuda/repos/ubuntu2404/x86_64/libnvinfer-bin_11.5.0.63-1+cuda13.5_amd64.deb
++TENSORRT_LINUX_BUILDER_ARCHIVE_SIZE=903518
++TENSORRT_LINUX_BUILDER_ARCHIVE_SHA256=6f29eaff8bfc658dd917c31701f09991e5fed6593781c32a9c5cbeb07a5289de
++TENSORRT_LINUX_BUILDER_SHA256=af9ed937b357eef04f7ce050f2a89cb8689ff407dc820ccb8653c5192b8ebb85
+ 
+ # Le dépôt public qui porte les releases (A28-05) : une seule source, lue par les workflows de release, les scripts
+ # de paquet et CMake (src/app/CMakeLists.txt, le lecteur y cherche ses mises à jour et ses moteurs).

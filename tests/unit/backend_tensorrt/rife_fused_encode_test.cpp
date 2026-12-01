@@ -20,6 +20,7 @@
 
 #include "backend_fixture.h"
 #include "gpu/cuda/backend/rife_fused_engine.h"
+#include "gpu/cuda_trials.h"
 #include "prepare/rife_split.h"
 #include "prepare/sha256.h"
 
@@ -74,11 +75,12 @@ std::unique_ptr<gpu::Engine> fused_engine(gpu::Backend& backend, const fs::path&
   return std::move(*engine);
 }
 
-void kept_encoding_is_exact(const std::string& file, bool motion) {
+std::vector<std::vector<std::uint16_t>> kept_encoding_is_exact(const std::string& file, bool motion,
+                                                               bool partitioned = false) {
   const fs::path onnx = fs::path(KIRARI_RIFE_MODEL_DIR) / file;
   if (!fs::is_regular_file(onnx)) SKIP("modèle absent : " << onnx.string());
   if (!has_cuda()) SKIP("pas de GPU NVIDIA");
-  Loaded loaded;
+  Loaded loaded(false, partitioned ? gpu::kTrialRifePartitionedGraphs : 0U);
   REQUIRE(loaded.backend != nullptr);
   REQUIRE(loaded.backend->capabilities().rife_fused);
   gpu::Backend& backend = *loaded.backend;
@@ -87,6 +89,8 @@ void kept_encoding_is_exact(const std::string& file, bool motion) {
   const fs::path scratch = fs::temp_directory_path() / "kirari-rife-fused-encode-test";
   fs::create_directories(scratch);
   const std::unique_ptr<gpu::Engine> fused = fused_engine(backend, onnx, scratch, h, w, motion);
+  auto* engine = static_cast<gpu::cuda::RifeFusedEngine*>(fused.get());
+  REQUIRE(engine->partitioned() == partitioned);
   // L'autre variante, qui partage la zone d'activation de la voie.
   const std::unique_ptr<gpu::Engine> other = fused_engine(backend, onnx, scratch, h, w, !motion);
 
@@ -116,12 +120,12 @@ void kept_encoding_is_exact(const std::string& file, bool motion) {
     }
     return buffers;
   };
-  const auto outs = outputs_for(motion);
+  const std::array outs{outputs_for(motion), outputs_for(motion), outputs_for(motion), outputs_for(motion)};
   const auto other_outs = outputs_for(!motion);
   std::vector<gpu::Tensor> out_tensors;
-  for (const auto& b : outs) out_tensors.push_back(b->tensor());
   std::vector<gpu::Tensor> other_tensors;
   for (const auto& b : other_outs) other_tensors.push_back(b->tensor());
+  std::size_t calls = 0;
   const auto read = [&] {
     std::vector<std::uint16_t> all;
     for (const gpu::Tensor& t : out_tensors) {
@@ -135,6 +139,23 @@ void kept_encoding_is_exact(const std::string& file, bool motion) {
   // La paire (first, first + 1) dans le tampon buffer à l'instant t ; whole réécrit tout, sinon rife_time
   // n'écrit que l'instant.
   const auto call = [&](std::size_t first, std::size_t buffer, float t, bool whole, Say say) {
+    // Les sorties tournent indépendamment de l'entrée : aucune adresse externe ne doit se figer au hit.
+    const std::size_t target = (calls++ / 3U) % outs.size();
+    out_tensors.clear();
+    for (const auto& b : outs[target]) out_tensors.push_back(b->tensor());
+    const std::size_t guard_target = (target + outs.size() - 1U) % outs.size();
+    if (partitioned) {
+      // Un ancien paramètre dans le graphe ne peut pas se cacher derrière une sortie identique du tour
+      // précédent, ni écraser celle du voisin par mégarde.
+      for (const auto i : {target, guard_target}) {
+        for (const auto& b : outs[i]) {
+          std::size_t count = 1;
+          for (const auto d : b->tensor().shape.dims) count *= static_cast<std::size_t>(d);
+          REQUIRE(cudaMemset(reinterpret_cast<void*>(b->tensor().handle), 0xFF, count * 2U) == cudaSuccess);
+        }
+      }
+      REQUIRE(cudaDeviceSynchronize() == cudaSuccess);
+    }
     const gpu::Tensor& input = inputs[buffer]->tensor();
     if (whole) {
       REQUIRE(backend.kernels()->rife_input(images[first]->tensor(), images[first + 1]->tensor(), t, input));
@@ -145,7 +166,15 @@ void kept_encoding_is_exact(const std::string& file, bool motion) {
     if (say == Say::Follows) fused->next_pair_follows();
     const std::array ins{input};
     REQUIRE(backend.enqueue(*fused, ins, out_tensors));
-    return read();
+    auto result = read();
+    if (partitioned) {
+      CHECK(std::ranges::none_of(result, [](auto v) { return v == 0xFFFFU; }));
+      for (const auto& b : outs[guard_target]) {
+        const auto untouched = bytes_of(b->tensor());
+        CHECK(std::ranges::all_of(untouched, [](auto v) { return v == 0xFFFFU; }));
+      }
+    }
+    return result;
   };
   struct Step {
     std::size_t first;
@@ -169,7 +198,11 @@ void kept_encoding_is_exact(const std::string& file, bool motion) {
   }
   // --l2-keep : la fenêtre persistante ne change que ce que le L2 garde, pas les octets (direct, capture,
   // rejeu, les graphes d'avant jetés).
-  auto* engine = static_cast<gpu::cuda::RifeFusedEngine*>(fused.get());
+  if (partitioned) {
+    CHECK(engine->block_graph_counters().replays > 0);
+    CHECK(engine->block_graph_counters().preparation_failures == 0);
+    CHECK(engine->encoder_graph_counters().preparation_failures == 0);
+  }
   engine->keep_in_l2(std::size_t{4} << 20U, std::size_t{4} << 20U);
   for (int round = 0; round < 3; ++round) {
     for (std::size_t i = 0; i < steps.size(); ++i) {
@@ -194,7 +227,7 @@ void kept_encoding_is_exact(const std::string& file, bool motion) {
   // calculés sur les mêmes plans : les octets ne changent pas. Une annonce sans appel mené au bout (refus,
   // autre moteur) n'est pas tenue.
   INFO("à chaud");
-  if (!fused->next_warm()) return;  // aucun bloc à la réduction du premier avant le dernier
+  if (!fused->next_warm()) return want;  // aucun bloc à la réduction du premier avant le dernier
   CHECK(call(1, 1, 0.25F, false, Say::TimesOnly) == want[3]);
   REQUIRE(fused->next_warm());
   CHECK(call(1, 1, 0.25F, false, Say::TimesOnly) == want[3]);
@@ -205,18 +238,19 @@ void kept_encoding_is_exact(const std::string& file, bool motion) {
   REQUIRE_FALSE(refused);
   CHECK(refused.error().code == RefusalCode::ShapeInvalid);
   CHECK(call(1, 1, 0.5F, false, Say::TimesOnly) == want[2]);
+  return want;
 }
 
 // C03-01 : sur une seule voie, SPAN et RIFE partagent la zone d'activation. Un SPAN passé entre deux appels
 // n'écrit que sous les tampons de RIFE : l'encodage gardé sert encore (compté par le moteur), et les octets
 // restent ceux de la chaîne qui encode tout.
-void kept_encoding_survives_span(const std::string& file) {
+void kept_encoding_survives_span(const std::string& file, bool partitioned = false) {
   const fs::path onnx = fs::path(KIRARI_RIFE_MODEL_DIR) / file;
   const fs::path span_model(KIRARI_SPAN_MODEL);
   if (!fs::is_regular_file(onnx)) SKIP("modèle absent : " << onnx.string());
   if (!fs::is_regular_file(span_model)) SKIP("SPAN absent : " << span_model.string());
   if (!has_cuda()) SKIP("pas de GPU NVIDIA");
-  Loaded loaded;
+  Loaded loaded(false, partitioned ? gpu::kTrialRifePartitionedGraphs : 0U);
   REQUIRE(loaded.backend != nullptr);
   REQUIRE(loaded.backend->capabilities().rife_fused);
   gpu::Backend& backend = *loaded.backend;
@@ -287,6 +321,16 @@ void kept_encoding_survives_span(const std::string& file) {
 TEST_CASE("RIFE fusionné : un SPAN sur la même voie n'efface pas l'encodage gardé (C03-01)",
           "[.rife_fused][backend_tensorrt][cuda]") {
   kept_encoding_survives_span("rife_v4.22_lite.onnx");
+}
+
+TEST_CASE("RIFE partitionné : les mêmes plans et sorties rotatives rendent les mêmes octets",
+          "[.rife_partitioned][backend_tensorrt][cuda]") {
+  for (const bool motion : {false, true}) {
+    INFO("sortie mouvement : " << motion);
+    const auto monolithic = kept_encoding_is_exact("rife_v4.22_lite.onnx", motion);
+    CHECK(kept_encoding_is_exact("rife_v4.22_lite.onnx", motion, true) == monolithic);
+  }
+  kept_encoding_survives_span("rife_v4.22_lite.onnx", true);
 }
 
 TEST_CASE("RIFE fusionné : l'encodage repris d'un appel à l'autre rend les mêmes octets sur TensorRT",

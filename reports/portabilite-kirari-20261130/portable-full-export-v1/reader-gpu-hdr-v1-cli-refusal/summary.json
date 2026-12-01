@@ -1,0 +1,41 @@
+{
+  "completed": false,
+  "rows": [
+    {
+      "variant": "stock",
+      "completed": false,
+      "reason": "sortie 1, voir /home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/portable-full-export-v1/reader-gpu-hdr-v1/stock/reader.log"
+    },
+    {
+      "variant": "dual_conf",
+      "completed": false,
+      "reason": "sortie 1, voir /home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/portable-full-export-v1/reader-gpu-hdr-v1/dual_conf/reader.log"
+    },
+    {
+      "variant": "nvidia",
+      "completed": false,
+      "reason": "sortie 1, voir /home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/portable-full-export-v1/reader-gpu-hdr-v1/nvidia/reader.log"
+    },
+    {
+      "variant": "slang",
+      "completed": false,
+      "reason": "sortie 1, voir /home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/portable-full-export-v1/reader-gpu-hdr-v1/slang/reader.log"
+    },
+    {
+      "variant": "sycl",
+      "completed": false,
+      "reason": "sortie 1, voir /home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/portable-full-export-v1/reader-gpu-hdr-v1/sycl/reader.log"
+    },
+    {
+      "variant": "mlir",
+      "completed": false,
+      "reason": "sortie 1, voir /home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/portable-full-export-v1/reader-gpu-hdr-v1/mlir/reader.log"
+    }
+  ],
+  "source_sha256": "ddc246d71ef9b54dddce34414fd92d06797f930137bef7064bbb949bc4f2ec38",
+  "start_seconds": 220,
+  "duration_seconds": 6,
+  "hdr_grade": true,
+  "temporalfix": false,
+  "scope": "Lecture Wayland. Les totaux GPU décrivent le travail réellement exécuté et doivent être accompagnés de leurs compteurs."
+}

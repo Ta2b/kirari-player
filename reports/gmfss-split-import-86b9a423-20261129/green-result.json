@@ -1,0 +1,16 @@
+{
+  "fresh": 38,
+  "first_submission_ms": 9333.736,
+  "first_visible_ms": 9350.392,
+  "confirmed_fresh_ids": 36,
+  "process_ms": 10966.126,
+  "imported": [
+    "kirari-prebuilt-v1-65a6052208c2f737cb1707609516161f8f8faf65a50e2accdc3eaa6a16746005.engine"
+  ],
+  "new_plans": {
+    "aji-v3-6910bf1398905ddb6404817d13bf94044d8e78d0e075d5ed44fb4f5c85c6ca08.engine": [
+      23826196,
+      "38cfa763542bb7b8381253d10482657279d58ec8ee915c9ddbbda48defdf3cf8"
+    ]
+  }
+}

@@ -1,0 +1,21 @@
+[package]
+name = "kirari-c64-cubecl"
+edition = "2024"
+version = "0.1.0"
+publish = false
+
+[features]
+default = ["cuda"]
+cuda = ["cubecl/cuda"]
+vulkan = ["cubecl/vulkan"]
+metal = ["cubecl/metal"]
+rocm = ["cubecl/hip"]
+
+[dependencies]
+cubecl = { version = "=0.11.4", default-features = false, features = ["std"] }
+half = "2"
+pollster = "0.4"
+
+[profile.dev]
+debug = 0
+incremental = false

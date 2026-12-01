@@ -1,0 +1,73 @@
+{
+  "jobs_sha256": "24201e16d331c19dce0846b6457ed955b43eba3f511ebae03b7f0afa8acc96fc",
+  "routes_sha256": "5a30fae1fb93f2f41ba3220e728be9199a6fdf904e253b87fbf04a6291685c94",
+  "runner_sha256": "c4efcd8ccb7bd008af4de9e1a217780bf4c1619c0936825e506c4665e6afcae4",
+  "cases": 624,
+  "cpu": true,
+  "op_counts": {
+    "Conv": 593,
+    "ConvTranspose": 31
+  },
+  "distinct_geometries": 134,
+  "sampled_outputs": 4992,
+  "dense_outputs": 1632,
+  "bitwise_mismatches": 0,
+  "nonfinite": 0,
+  "max_abs": 0.0,
+  "dense_synthetic_cases": {
+    "conv-grouped-dilation": {
+      "parameters": [
+        2,
+        6,
+        7,
+        9,
+        9,
+        3,
+        10,
+        3,
+        3,
+        2,
+        1,
+        2,
+        1,
+        1,
+        2,
+        3,
+        0,
+        1,
+        0
+      ],
+      "outputs": 540,
+      "nonfinite": 0,
+      "bitwise_mismatches": 0,
+      "max_abs": 0.0
+    },
+    "transpose-grouped-padding": {
+      "parameters": [
+        2,
+        4,
+        3,
+        4,
+        6,
+        7,
+        13,
+        3,
+        4,
+        2,
+        3,
+        1,
+        1,
+        1,
+        0,
+        2,
+        1,
+        0,
+        1
+      ],
+      "outputs": 1092,
+      "nonfinite": 0,
+      "bitwise_mismatches": 0,
+      "max_abs": 0.0
+    }
+  }
+}

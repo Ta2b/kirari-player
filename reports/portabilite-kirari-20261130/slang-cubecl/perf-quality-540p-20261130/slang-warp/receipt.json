@@ -1,0 +1,36 @@
+{
+  "arm": "slang-warp",
+  "backend": "slang",
+  "op": "warp",
+  "command": [
+    "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/slang-cubecl/vulkan_perf_probe",
+    "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/slang-cubecl/perf-shaders",
+    "/dev/shm/kirari-cubecl.m5uCuD/perf-rife16-540p",
+    "/dev/shm/kirari-cubecl.m5uCuD/perf-quality-outputs/slang-warp-7h1z3kue",
+    "check",
+    "1",
+    "warp",
+    "NVIDIA GeForce RTX 4070 Ti"
+  ],
+  "start_utc": "2026-11-30T05:15:07.705203+00:00",
+  "binary_sha256": "60877ef94daf644c945c77d08cd07c8779cd2b7057db0f75baa33be2cd72bac2",
+  "exit_code": 0,
+  "device": [
+    "device\tNVIDIA GeForce RTX 4070 Ti\tdriverVersion\t2601615744\tapiVersion\t4211045",
+    "device\tNVIDIA GeForce RTX 4070 Ti"
+  ],
+  "unexpected_measure": false,
+  "oracle": {
+    "ops": {
+      "warp": {
+        "pass": true,
+        "bad": 0,
+        "max_abs": 0.0
+      }
+    },
+    "pass": true
+  },
+  "output_sha256": "bc46aba878b7242d4a1e00f0acea7f9ae863a95a8286a49621381790b008776e",
+  "pass": true,
+  "finish_utc": "2026-11-30T05:15:08.353183+00:00"
+}

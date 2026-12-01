@@ -1,0 +1,16 @@
+{
+  "scope": "composition CPU C++ g\u00e9n\u00e9r\u00e9 depuis les shaders Slang, poids authentiques",
+  "width": 9,
+  "height": 257,
+  "band": 64,
+  "banded_dispatches": 126,
+  "unbanded_dispatches": 26,
+  "compare_s0_words": 148032,
+  "compare_rgb_words": 111024,
+  "banded_unbanded_different": 0,
+  "rgb_sha256": "95e7585d35f769ae9ab0d74b778971a7a6d96db53efe07abf958edc83d9d40b4",
+  "s0_sha256": "e514bd3990090a11ac5a975716db97adc56dd7ab2d5d5c23b652f4233d7f200e",
+  "fp32_onnx_max_abs": 0.0018545091152191162,
+  "fp32_onnx_p99_abs": 0.0005535449087619782,
+  "fp32_onnx_psnr_db_peak_1": 74.87314790452368
+}

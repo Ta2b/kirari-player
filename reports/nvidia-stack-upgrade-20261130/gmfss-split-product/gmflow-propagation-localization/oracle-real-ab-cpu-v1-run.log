@@ -1,0 +1,2 @@
+['timeout', '--signal=TERM', '--kill-after=10s', '180s', 'nice', '-n', '10', '/home/ta2b/ajp-nvof-venv/bin/python', '-B', '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/nvidia-stack-upgrade-20261130/gmfss-split-product/gmflow-propagation-localization/capture_reference.py', '--execute', '--case', 'real-ab', '--out', '/dev/shm/kirari-gmflow-propagation-oracle-real-ab-v1']
+CPU preflight capture PASS ; aucune whole inference encore

@@ -1,0 +1,139 @@
+{
+  "scope": "scalar K16 model; no CUDA or Vulkan execution",
+  "onnxruntime": "1.30.0",
+  "numpy": "2.5.5",
+  "cases": [
+    {
+      "case": "dyadic",
+      "params": [
+        35,
+        13,
+        0,
+        0,
+        0
+      ],
+      "source": {
+        "kind": "synthetic dyadic; exact gating 0, +1, -1"
+      },
+      "elements": 29120,
+      "updated_elements": 29120,
+      "outside_region_untouched": true,
+      "nonexact_words": 0,
+      "max_abs": 0.0,
+      "input_tap_sha256": {
+        "c2": "2af8af0f035569f9c6018e2e97e4d75feb1586e68380dd486ea178a67f98219a",
+        "skip": "c2ba13c00ddeb698513f5fa6a0fb514301492af5c9c40ef63b797912ad5ec78c",
+        "stem": "cdaf6ec0af78372579cb97279456ca247de67380b1be69a4b8913bb58fd961f7",
+        "first_gate": "1bb1ffe0a6dcab2d71bd1198d4a193683af2e2f802d99ae9d227ee3f8b8de2c5",
+        "last_relu": "588449a7d4504aea5242fbb59548e5fc6b28c1240537a2f01f518e8fb5000308"
+      },
+      "output_sha256": "8668b30f6fa2f2e38d2e2f00552d6c59f1bf082256e84364ae5a02b231518a14"
+    },
+    {
+      "case": "actual",
+      "params": [
+        35,
+        13,
+        0,
+        0,
+        0
+      ],
+      "source": {
+        "input_sha256": "53ad5d7fbd6363c475fab62d5340f59b0ac0e28b6e1fdea2e616020406c4cf9b",
+        "model_sha256": "b308e93c3dda3c4f9f968295b2b7b8d1c0583a711bca53a08d51134d9d1cbd5c",
+        "crop_xywh": [
+          436,
+          308,
+          70,
+          26
+        ],
+        "taps": {
+          "c2": "/block_8/act1_1/Relu_output_0",
+          "skip": "/block_7/Mul_output_0",
+          "stem": "/conv_1/conv_1.1/eval_conv/Conv_output_0",
+          "first_gate": "/block_1/Mul_output_0",
+          "last_relu": "/block_8/act1/Relu_output_0"
+        },
+        "provider": [
+          "CPUExecutionProvider"
+        ],
+        "weights_sha256": [
+          "c3ad08590d2a4d9d406d51419f7dc9d6beec7d5b061368e049794b039f30fdc2",
+          "c8e4b5b4b831806a1c09c3f7d550ea1ba4dd58465320ebedcec9e9c1d44f4be8",
+          "1884dd4c35d3332e1010382a965ec799204f73e9c46afebb82bfb07351fb575d"
+        ],
+        "biases_sha256": [
+          "5be69927bce3189c78d948e1e00bbcbfd87e3cdb7b9582a88fbcc9bb38b790c6",
+          "ef630802f410de368d6946403e528784fba05d9d084ed5d9ad63694ab3be24c2",
+          "9ea0c2d5d43ad7aebf20695b2e871b8c075fafd87dd4bd904032f0af1f6f1d9a"
+        ]
+      },
+      "elements": 29120,
+      "updated_elements": 29120,
+      "outside_region_untouched": true,
+      "nonexact_words": 0,
+      "max_abs": 0.0,
+      "input_tap_sha256": {
+        "c2": "347b39aa410ff9484fb4fbb165bed5799a8187b922af02c71e4571f46d3cfea8",
+        "skip": "ef66f0ea80f50a8826c4854a32d66a14a6184f733c50fa9c179cd93fae3801c3",
+        "stem": "d5957503bb1db099193c60fd475564bcdf8b039ae0cd9f7e4fa8c3cde6ec8618",
+        "first_gate": "f451b55d6e719963bd729d271717251fe17eeb411356c336675573aec695c4c0",
+        "last_relu": "0a68ff343c2a05d22814addd7900ebc3b95947e35b64d258aa8f7a2c052cf068"
+      },
+      "output_sha256": "13f37fc296b7eeef050c23b9fcb1628ee229e084443a4bbf48cb55a4a76d0e12"
+    },
+    {
+      "case": "actual-masked-band",
+      "params": [
+        35,
+        13,
+        3,
+        12,
+        1
+      ],
+      "source": {
+        "input_sha256": "53ad5d7fbd6363c475fab62d5340f59b0ac0e28b6e1fdea2e616020406c4cf9b",
+        "model_sha256": "b308e93c3dda3c4f9f968295b2b7b8d1c0583a711bca53a08d51134d9d1cbd5c",
+        "crop_xywh": [
+          436,
+          308,
+          70,
+          26
+        ],
+        "taps": {
+          "c2": "/block_8/act1_1/Relu_output_0",
+          "skip": "/block_7/Mul_output_0",
+          "stem": "/conv_1/conv_1.1/eval_conv/Conv_output_0",
+          "first_gate": "/block_1/Mul_output_0",
+          "last_relu": "/block_8/act1/Relu_output_0"
+        },
+        "provider": [
+          "CPUExecutionProvider"
+        ],
+        "weights_sha256": [
+          "c3ad08590d2a4d9d406d51419f7dc9d6beec7d5b061368e049794b039f30fdc2",
+          "c8e4b5b4b831806a1c09c3f7d550ea1ba4dd58465320ebedcec9e9c1d44f4be8",
+          "1884dd4c35d3332e1010382a965ec799204f73e9c46afebb82bfb07351fb575d"
+        ],
+        "biases_sha256": [
+          "5be69927bce3189c78d948e1e00bbcbfd87e3cdb7b9582a88fbcc9bb38b790c6",
+          "ef630802f410de368d6946403e528784fba05d9d084ed5d9ad63694ab3be24c2",
+          "9ea0c2d5d43ad7aebf20695b2e871b8c075fafd87dd4bd904032f0af1f6f1d9a"
+        ]
+      },
+      "elements": 29120,
+      "updated_elements": 18432,
+      "outside_region_untouched": true,
+      "nonexact_words": 0,
+      "max_abs": 0.0,
+      "input_tap_sha256": {
+        "c2": "347b39aa410ff9484fb4fbb165bed5799a8187b922af02c71e4571f46d3cfea8",
+        "skip": "ef66f0ea80f50a8826c4854a32d66a14a6184f733c50fa9c179cd93fae3801c3",
+        "stem": "d5957503bb1db099193c60fd475564bcdf8b039ae0cd9f7e4fa8c3cde6ec8618",
+        "first_gate": "f451b55d6e719963bd729d271717251fe17eeb411356c336675573aec695c4c0",
+        "last_relu": "0a68ff343c2a05d22814addd7900ebc3b95947e35b64d258aa8f7a2c052cf068"
+      },
+      "output_sha256": "2dc6ef280aa843d3419a24e05ba95815a21e6bc0e00b0176e5d4c077e545c014"
+    }
+  ]
+}

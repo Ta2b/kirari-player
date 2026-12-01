@@ -1,0 +1,96 @@
+driver = '2601615744'
+dropped = 14
+engine = 'tensorrt'
+gpu = 'NVIDIA GeForce RTX 4070 Ti'
+interval_mean_us = 25471
+interval_median_us = 20946
+interval_p95_us = 45209
+interval_p99_us = 49837
+lag_p95_us = 16893
+level = 0
+missing = 16
+new_frames = 118
+period_us = 6061
+presents = 119
+render_median_us = 176
+rife_model = 'rife_v4.22_lite.onnx'
+span_variant = ''
+uninterpolated = 11
+work_height = 1080
+
+[[gpu_stage]]
+count = 62
+median_ms = 20.067839622497559
+name = 'GMFSS fusion native 1920×1152'
+p95_ms = 22.230016708374023
+total_ms = 1252.7201995849609
+
+[[gpu_stage]]
+count = 4
+median_ms = 26.610176086425781
+name = 'GMFSS paire native 1920×1152'
+p95_ms = 26.779647827148438
+total_ms = 105.88272094726562
+
+[[gpu_stage]]
+count = 59
+median_ms = 24.266752243041992
+name = 'GMFSS paire native, A reprise sans copie 1920×1152'
+p95_ms = 26.618879318237305
+total_ms = 1433.9447937011719
+
+[[gpu_stage]]
+count = 63
+median_ms = 0.090112000703811646
+name = 'entrée de GMFSS'
+p95_ms = 0.10163199901580811
+total_ms = 6.5963840633630753
+
+[[gpu_stage]]
+count = 89
+median_ms = 0.088224001228809357
+name = 'ingestion'
+p95_ms = 0.6823040246963501
+total_ms = 18.826720036566257
+
+[[gpu_stage]]
+count = 86
+median_ms = 0.033792000263929367
+name = 'mesures de la paire'
+p95_ms = 0.057344000786542892
+total_ms = 3.2265920098870993
+
+[[gpu_stage]]
+count = 62
+median_ms = 0.035840000957250595
+name = 'recadrage de RIFE'
+p95_ms = 0.037888001650571823
+total_ms = 2.1662400420755148
+
+[[gpu_stage]]
+count = 63
+median_ms = 1.5621119737625122
+name = 'splatting de GMFSS'
+p95_ms = 1.9036159515380859
+total_ms = 100.96604788303375
+
+[[gpu_stage]]
+count = 148
+median_ms = 0.04556800052523613
+name = 'écriture du ring'
+p95_ms = 0.082943998277187347
+total_ms = 7.1371200177818537
+
+[[gpu_stage]]
+count = 125
+median_ms = 22.327295303344727
+name = 'rôle interpolation'
+p95_ms = 26.469375610351562
+total_ms = 2792.7951316833496
+
+[[gpu_stage]]
+count = 88
+median_ms = 0.020479999482631683
+name = 'rôle mesure'
+p95_ms = 0.027648000046610832
+total_ms = 2.2087039593607187

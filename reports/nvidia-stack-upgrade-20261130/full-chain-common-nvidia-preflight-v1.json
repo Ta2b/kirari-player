@@ -1,0 +1,212 @@
+{
+  "scope": "RC11 NVIDIA actual reader SPAN native C64 + RIFE425 x2 + TFix Light half, grade off, SNK 220\u2013226s, same portable settings, diagnostic measured work not necessarily equal frames",
+  "gpu": false,
+  "argv": [
+    "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/cert-exact-stage/stage/kirari",
+    "play",
+    "/home/ta2b/Downloads/[MTBB] Shingeki no Kyojin S1 (BD 1080p)/[MTBB] Shingeki no Kyojin - 01v2 (BD 1080p) [0FE64CCD].mkv",
+    "--debug",
+    "--mute",
+    "--no-resume",
+    "--present=wayland",
+    "--window=1280x720",
+    "--seconds=6",
+    "--start=220",
+    "--work-height=1080",
+    "--model=/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/cert-exact-stage/stage/models/onnx/2x_AnimeJaNai_HD_V3.1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx",
+    "--rife=2",
+    "--motion=rife",
+    "--rife-model=/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/cert-exact-stage/stage/models/rife/rife_v4.25.onnx",
+    "--data-dir=/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/full-chain-common-nvidia-v1/settings",
+    "--stats=/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/full-chain-common-nvidia-v1/reader.tsv",
+    "--bench-out=/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/full-chain-common-nvidia-v1/reader.toml",
+    "--span-native",
+    "--no-scene-map",
+    "--sdr",
+    "--trt-cache-only",
+    "--no-shot-cuts"
+  ],
+  "source_sha256": "ddc246d71ef9b54dddce34414fd92d06797f930137bef7064bbb949bc4f2ec38",
+  "settings_sha256": "2573d93029f26f31fa879e8501e7116d4b5332eec83433265968cfab6c90e7aa",
+  "stage_bin_sha256": "d4945a8f8da6c82cfa146fd9d7fac7a56208e58910d48d2c41f86dc308659443",
+  "base_cache": {
+    "aji-v3-0b6ea70b157afe7afe8321e6805ac48312f4a147a8a9d3a201aa83bd78d3ebd6.engine": {
+      "sha256": "70f5b6da2ac66b6b7a543e992b73f220472050c3007408106d9047a4ab934dcc",
+      "bytes": 547892
+    },
+    "aji-v3-0b6ea70b157afe7afe8321e6805ac48312f4a147a8a9d3a201aa83bd78d3ebd6.engine.sha256": {
+      "sha256": "75cd778bdc517ca1f6b93a212ffdaad24393752a2604530a1a367dc90ce5006a",
+      "bytes": 93
+    },
+    "aji-v3-1e35c68045666a472bea2235266c180be7080690ee7f262ffc7cd559f6a13ace.engine": {
+      "sha256": "d872ce071306f36fb6c10e1ed8567f9f6712e84f0f9bae1a8397be79e403972d",
+      "bytes": 502380
+    },
+    "aji-v3-1e35c68045666a472bea2235266c180be7080690ee7f262ffc7cd559f6a13ace.engine.sha256": {
+      "sha256": "0ba29602b62b78e79903a73c3f08ab0578c1eca0ac19499ebee77b3e83f2c37b",
+      "bytes": 93
+    },
+    "aji-v3-4f80c5720b287b92f4fc55e7bbc1c6cb9005e0664d3eb7a5937704a864959b6f.engine": {
+      "sha256": "ba2aec79de3fb6d41c05b60a7562bcb83927388f472e9bb25003852c0dbb2799",
+      "bytes": 100852
+    },
+    "aji-v3-4f80c5720b287b92f4fc55e7bbc1c6cb9005e0664d3eb7a5937704a864959b6f.engine.sha256": {
+      "sha256": "d7414e94d1a10016cfe2f7463364686c3c70355288c91be8557323d8bf67222e",
+      "bytes": 93
+    },
+    "aji-v3-87a1f84e4d84800e2f5521e1207172f0593b1f12f9576e52004c22bd6e000ed2.engine": {
+      "sha256": "7bba9887c722616eab1942e42cc22b95901065038c3effdf53d4f195c8248c81",
+      "bytes": 29134388
+    },
+    "aji-v3-87a1f84e4d84800e2f5521e1207172f0593b1f12f9576e52004c22bd6e000ed2.engine.sha256": {
+      "sha256": "d23ac8f6638daba3651c5b0ab3bb43d07f4849111775c4b401647767d1fd856d",
+      "bytes": 95
+    },
+    "aji-v3-8814ee9a83d2dae1378d8ff16c7e25815181660163c3e23ddddc24ba0d0793a9.engine": {
+      "sha256": "581feabecbed7d6dc40bbc2a64583134d64ee9298ed13e85fee0793dc4669661",
+      "bytes": 6264292
+    },
+    "aji-v3-8814ee9a83d2dae1378d8ff16c7e25815181660163c3e23ddddc24ba0d0793a9.engine.sha256": {
+      "sha256": "1fb8232188d26651f2b2662137878509341a200b6b0543be4944d0db3b4823b8",
+      "bytes": 94
+    },
+    "aji-v3-bcaf7814e639987eba482d9d9f24ba649d1db2d859a950118ef3741182e65688.engine": {
+      "sha256": "c7e0a946af407d6da28dd5eaeb3a846ba0e9eeb8554af5855c4f4a889997d06b",
+      "bytes": 152332
+    },
+    "aji-v3-bcaf7814e639987eba482d9d9f24ba649d1db2d859a950118ef3741182e65688.engine.sha256": {
+      "sha256": "f52358eab5c42e3873552dc4e15b1f1d00cf14c89cc5d9d1170644907d4c764a",
+      "bytes": 93
+    },
+    "aji-v3-c73f9a43b5f9cb3da6d1e3e5dfd0c1c930446d452a24afbf630023f30ebd0353.engine": {
+      "sha256": "6598ae5df100747fb10fe70694b152513915069f0eb36d841ef38e29d83d82f7",
+      "bytes": 1054292
+    },
+    "aji-v3-c73f9a43b5f9cb3da6d1e3e5dfd0c1c930446d452a24afbf630023f30ebd0353.engine.sha256": {
+      "sha256": "39211500b76a5b0f06a919c1a691cb2c1421900258f7575de3e0772e4dd6503a",
+      "bytes": 94
+    },
+    "aji-v3-d9b83bc11fc21e9ea2c64e71c12c08c40b18babc99d2784c2a6875b1e1524032.engine": {
+      "sha256": "123d8500c6f7b6027b79002510b00afdebbe0bde9821c65a7b08796ef94ea966",
+      "bytes": 261540
+    },
+    "aji-v3-d9b83bc11fc21e9ea2c64e71c12c08c40b18babc99d2784c2a6875b1e1524032.engine.sha256": {
+      "sha256": "66c4d8755b874025e07eac00e290f81bee165795dd6ae20cd064b55b30427c6b",
+      "bytes": 93
+    },
+    "aji-v3-da960b606640104a3455b72430f023e408bbf638de5c6ae928ccd0438b6b44f7.engine": {
+      "sha256": "3e5e7e80ce75f33e95b8727d1676dd805222dba5d62d6e46b759dfe5b3929209",
+      "bytes": 1865956
+    },
+    "aji-v3-da960b606640104a3455b72430f023e408bbf638de5c6ae928ccd0438b6b44f7.engine.sha256": {
+      "sha256": "06605c196796e518f57a5e2519a4637af12ad67a84f15231691e0e28a3719597",
+      "bytes": 94
+    },
+    "aji-v3-f1d761da9b82101eeccd402770fc5cecab6b13714f2654915ab25fe6cfe2629e.engine": {
+      "sha256": "0c79b19c7d7b3b8ece3986be9a5db8db8f798a658c16001ae7de3b70dfe5a528",
+      "bytes": 1072836
+    },
+    "aji-v3-f1d761da9b82101eeccd402770fc5cecab6b13714f2654915ab25fe6cfe2629e.engine.sha256": {
+      "sha256": "6f0d6d1debe73dccefe451a930cd7b66c85f51d7bcfb140e17a8514dcce5e3a5",
+      "bytes": 94
+    },
+    "aji-v3-f39e0d4da93c0fb13c4c9a1bab3bd71e20f1075841c9364589e8ea3b2d53c332.engine": {
+      "sha256": "a6da6b748e382f9c5a8d8ffd5b364ecf374bb7c6a220375c436138edb5d92d51",
+      "bytes": 3064420
+    },
+    "aji-v3-f39e0d4da93c0fb13c4c9a1bab3bd71e20f1075841c9364589e8ea3b2d53c332.engine.sha256": {
+      "sha256": "6c7d51c9ec9a074f1bdb7df46dacfacfee4de3140bb0f803622088de884bdfd6",
+      "bytes": 94
+    }
+  },
+  "private_cache": {
+    "aji-v3-0b6ea70b157afe7afe8321e6805ac48312f4a147a8a9d3a201aa83bd78d3ebd6.engine": {
+      "sha256": "70f5b6da2ac66b6b7a543e992b73f220472050c3007408106d9047a4ab934dcc",
+      "bytes": 547892
+    },
+    "aji-v3-0b6ea70b157afe7afe8321e6805ac48312f4a147a8a9d3a201aa83bd78d3ebd6.engine.sha256": {
+      "sha256": "75cd778bdc517ca1f6b93a212ffdaad24393752a2604530a1a367dc90ce5006a",
+      "bytes": 93
+    },
+    "aji-v3-1e35c68045666a472bea2235266c180be7080690ee7f262ffc7cd559f6a13ace.engine": {
+      "sha256": "d872ce071306f36fb6c10e1ed8567f9f6712e84f0f9bae1a8397be79e403972d",
+      "bytes": 502380
+    },
+    "aji-v3-1e35c68045666a472bea2235266c180be7080690ee7f262ffc7cd559f6a13ace.engine.sha256": {
+      "sha256": "0ba29602b62b78e79903a73c3f08ab0578c1eca0ac19499ebee77b3e83f2c37b",
+      "bytes": 93
+    },
+    "aji-v3-4f80c5720b287b92f4fc55e7bbc1c6cb9005e0664d3eb7a5937704a864959b6f.engine": {
+      "sha256": "ba2aec79de3fb6d41c05b60a7562bcb83927388f472e9bb25003852c0dbb2799",
+      "bytes": 100852
+    },
+    "aji-v3-4f80c5720b287b92f4fc55e7bbc1c6cb9005e0664d3eb7a5937704a864959b6f.engine.sha256": {
+      "sha256": "d7414e94d1a10016cfe2f7463364686c3c70355288c91be8557323d8bf67222e",
+      "bytes": 93
+    },
+    "aji-v3-87a1f84e4d84800e2f5521e1207172f0593b1f12f9576e52004c22bd6e000ed2.engine": {
+      "sha256": "7bba9887c722616eab1942e42cc22b95901065038c3effdf53d4f195c8248c81",
+      "bytes": 29134388
+    },
+    "aji-v3-87a1f84e4d84800e2f5521e1207172f0593b1f12f9576e52004c22bd6e000ed2.engine.sha256": {
+      "sha256": "d23ac8f6638daba3651c5b0ab3bb43d07f4849111775c4b401647767d1fd856d",
+      "bytes": 95
+    },
+    "aji-v3-8814ee9a83d2dae1378d8ff16c7e25815181660163c3e23ddddc24ba0d0793a9.engine": {
+      "sha256": "581feabecbed7d6dc40bbc2a64583134d64ee9298ed13e85fee0793dc4669661",
+      "bytes": 6264292
+    },
+    "aji-v3-8814ee9a83d2dae1378d8ff16c7e25815181660163c3e23ddddc24ba0d0793a9.engine.sha256": {
+      "sha256": "1fb8232188d26651f2b2662137878509341a200b6b0543be4944d0db3b4823b8",
+      "bytes": 94
+    },
+    "aji-v3-bcaf7814e639987eba482d9d9f24ba649d1db2d859a950118ef3741182e65688.engine": {
+      "sha256": "c7e0a946af407d6da28dd5eaeb3a846ba0e9eeb8554af5855c4f4a889997d06b",
+      "bytes": 152332
+    },
+    "aji-v3-bcaf7814e639987eba482d9d9f24ba649d1db2d859a950118ef3741182e65688.engine.sha256": {
+      "sha256": "f52358eab5c42e3873552dc4e15b1f1d00cf14c89cc5d9d1170644907d4c764a",
+      "bytes": 93
+    },
+    "aji-v3-c73f9a43b5f9cb3da6d1e3e5dfd0c1c930446d452a24afbf630023f30ebd0353.engine": {
+      "sha256": "6598ae5df100747fb10fe70694b152513915069f0eb36d841ef38e29d83d82f7",
+      "bytes": 1054292
+    },
+    "aji-v3-c73f9a43b5f9cb3da6d1e3e5dfd0c1c930446d452a24afbf630023f30ebd0353.engine.sha256": {
+      "sha256": "39211500b76a5b0f06a919c1a691cb2c1421900258f7575de3e0772e4dd6503a",
+      "bytes": 94
+    },
+    "aji-v3-d9b83bc11fc21e9ea2c64e71c12c08c40b18babc99d2784c2a6875b1e1524032.engine": {
+      "sha256": "123d8500c6f7b6027b79002510b00afdebbe0bde9821c65a7b08796ef94ea966",
+      "bytes": 261540
+    },
+    "aji-v3-d9b83bc11fc21e9ea2c64e71c12c08c40b18babc99d2784c2a6875b1e1524032.engine.sha256": {
+      "sha256": "66c4d8755b874025e07eac00e290f81bee165795dd6ae20cd064b55b30427c6b",
+      "bytes": 93
+    },
+    "aji-v3-da960b606640104a3455b72430f023e408bbf638de5c6ae928ccd0438b6b44f7.engine": {
+      "sha256": "3e5e7e80ce75f33e95b8727d1676dd805222dba5d62d6e46b759dfe5b3929209",
+      "bytes": 1865956
+    },
+    "aji-v3-da960b606640104a3455b72430f023e408bbf638de5c6ae928ccd0438b6b44f7.engine.sha256": {
+      "sha256": "06605c196796e518f57a5e2519a4637af12ad67a84f15231691e0e28a3719597",
+      "bytes": 94
+    },
+    "aji-v3-f1d761da9b82101eeccd402770fc5cecab6b13714f2654915ab25fe6cfe2629e.engine": {
+      "sha256": "0c79b19c7d7b3b8ece3986be9a5db8db8f798a658c16001ae7de3b70dfe5a528",
+      "bytes": 1072836
+    },
+    "aji-v3-f1d761da9b82101eeccd402770fc5cecab6b13714f2654915ab25fe6cfe2629e.engine.sha256": {
+      "sha256": "6f0d6d1debe73dccefe451a930cd7b66c85f51d7bcfb140e17a8514dcce5e3a5",
+      "bytes": 94
+    },
+    "aji-v3-f39e0d4da93c0fb13c4c9a1bab3bd71e20f1075841c9364589e8ea3b2d53c332.engine": {
+      "sha256": "a6da6b748e382f9c5a8d8ffd5b364ecf374bb7c6a220375c436138edb5d92d51",
+      "bytes": 3064420
+    },
+    "aji-v3-f39e0d4da93c0fb13c4c9a1bab3bd71e20f1075841c9364589e8ea3b2d53c332.engine.sha256": {
+      "sha256": "6c7d51c9ec9a074f1bdb7df46dacfacfee4de3140bb0f803622088de884bdfd6",
+      "bytes": 94
+    }
+  }
+}

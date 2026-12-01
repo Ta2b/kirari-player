@@ -1,0 +1,107 @@
+{
+  "scope": "source RC11 pool CUDA exact cubin vs logical SYCL, exact Slang, fixed real-shape MLIR; common input prefix, oracle, GPU/service loops; no runtime SYCL on dispatch",
+  "gpu": false,
+  "fixture": {
+    "input.f16": {
+      "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/portable-syclomatic-pool-20261130/adaptive-vulkan-ce-v1/four-way-common-fixture-v1/input.f16",
+      "sha256": "43e5b202351f4ed3e9357c67fcb1797342830b6d4707a8d9bd6dc024f8d52092",
+      "bytes": 12441600
+    },
+    "shape.u32": {
+      "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/portable-syclomatic-pool-20261130/adaptive-vulkan-ce-v1/four-way-common-fixture-v1/shape.u32",
+      "sha256": "479cfd2cb98e85376eb0de0ef1e251bf6695c6aef1717bb8ec44da1cb10df54f",
+      "bytes": 32
+    },
+    "pool.ref.f16": {
+      "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/portable-syclomatic-pool-20261130/adaptive-vulkan-ce-v1/four-way-common-fixture-v1/pool.ref.f16",
+      "sha256": "f2d605ed8921e42c2c874e38aa9a1eda43f0b630d3311509c84bba120522d971",
+      "bytes": 3110400
+    }
+  },
+  "runtime_ref": {
+    "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/portable-syclomatic-pool-20261130/adaptive-vulkan-ce-v1/960x540-half-native-half.out.f16",
+    "sha256": "f2d605ed8921e42c2c874e38aa9a1eda43f0b630d3311509c84bba120522d971",
+    "bytes": 3110400
+  },
+  "arms": {
+    "cuda": {
+      "mode": "cuda",
+      "binary": {
+        "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/adaptivecpp-spirv-export/pool-cuda-native-comparable",
+        "sha256": "812462deb1122c4564276670de3199901a056c0591377b2ac04580d611e04ad7",
+        "bytes": 38360
+      },
+      "shader": {
+        "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/portable-syclomatic-pool-20261130/dpcpp-codegen-v1/native-pool.cubin",
+        "sha256": "13d09198818cf69c61155b9ff47fd87fc5f56509e86ff2d469a3c806189e1ade",
+        "bytes": 4648
+      }
+    },
+    "sycl": {
+      "mode": "main",
+      "binary": {
+        "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/portable-syclomatic-pool-20261130/adaptive-vulkan-ce-v1/logical-descriptor-v1/pool-logical-vk",
+        "sha256": "1b41b7b73973daa56b43ec780456da4aafd3938d90d875fb5957bf23435ad264",
+        "bytes": 61152
+      },
+      "shader": {
+        "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/portable-syclomatic-pool-20261130/adaptive-vulkan-ce-v1/logical-descriptor-v1/logical-main-reflected.spv",
+        "sha256": "b57c6dcd7b3d7f0134e4277de3e743e387c4077126755dc92b5654915f51603f",
+        "bytes": 4992
+      }
+    },
+    "slang": {
+      "mode": "slang",
+      "binary": {
+        "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/adaptivecpp-spirv-export/pool-slang-direct-vk",
+        "sha256": "656699912ce49655f0d2ee96e0c668f0f90c10828148b56e79d1c6db313423bf",
+        "bytes": 61360
+      },
+      "shader": {
+        "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/portable-slang-rhi-20261130/pool-cpu-v3.spv",
+        "sha256": "ccafc1fc16e0d4bc1c4cd8a17fe83135beaa3b40fc35ca10a13dda38aaab3119",
+        "bytes": 4072
+      }
+    },
+    "mlir": {
+      "mode": "mlir",
+      "binary": {
+        "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/adaptivecpp-spirv-export/pool-mlir-storage16-vk",
+        "sha256": "97c481e313fb6d95a7b09d83f2eac1205bf0345c2feda821d8f914a43f05cb08",
+        "bytes": 61584
+      },
+      "shader": {
+        "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/polygeist-probe/large-cpu-v1/binaries/pool_serializer_pool_ex_pool.spv",
+        "sha256": "07f7a2eb5c07b90845c77f9c2a6b85c2bfa44cd162b561dfd6cd3db4dc31a4cf",
+        "bytes": 2080
+      }
+    }
+  },
+  "native_resource_receipt": {
+    "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/research_notes/Automatisation du portage Kirari/translation-probe/cubin-preflight.json",
+    "sha256": "2b422a8855e1d763fa8cca6b498a0670345a596517fa54fef3ea8b460779ea2a",
+    "bytes": 9163
+  },
+  "order": [
+    "cuda",
+    "sycl",
+    "slang",
+    "mlir",
+    "mlir",
+    "slang",
+    "sycl",
+    "cuda",
+    "sycl",
+    "cuda",
+    "mlir",
+    "slang",
+    "slang",
+    "mlir",
+    "cuda",
+    "sycl"
+  ],
+  "warmup": 5,
+  "samples_per_block": 32,
+  "blocks_per_arm": 4,
+  "cuda_vulkan_timestamp_domains_differ": true
+}

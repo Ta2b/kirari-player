@@ -1,0 +1,6 @@
+both encodes=2 slot_a=0 computations=1 explicit_oracle_readbacks=2 groups=384276
+times encodes=0 slot_a=0 computations=1 explicit_oracle_readbacks=2 groups=384276
+next encodes=1 slot_a=1 computations=1 explicit_oracle_readbacks=2 groups=384276
+times_cold encodes=2 slot_a=0 computations=1 explicit_oracle_readbacks=2 groups=384276
+next_cold encodes=2 slot_a=0 computations=1 explicit_oracle_readbacks=2 groups=384276
+borrowed_kirari_vkdevice=1 queue_after_teardown=1

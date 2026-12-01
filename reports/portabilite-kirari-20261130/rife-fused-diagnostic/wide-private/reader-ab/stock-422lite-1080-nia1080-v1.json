@@ -1,0 +1,114 @@
+{
+  "scope": "stock whole RIFE strict Vulkan, same source and independent oracle, CPU analysis only",
+  "case": "422lite-1080",
+  "fixture": "nia1080",
+  "prepare_sha256": "8c59f6586117accfbca5ba7d6aeaefdf0b26ffffa64e6976e654420a210a92e2",
+  "preflight_sha256": "1a52826156c717065f16bd9533ab714d7cd87e4af930132a39864fd09de9bc26",
+  "capture_log_sha256": "e2fb203f1dfe6c490d3a0bf07d77c2d2606a80a4886382b862829254e388d613",
+  "local_stock_adoption_sha256": "5791b12d227adbd33d80af17cfa910bdc1c3377a39ff40c1fdff5fe70bfe9268",
+  "cache_sha_inode_mtime_unchanged": true,
+  "assertions": 67,
+  "raw_sha256": {
+    "input.f16": "31d9093da3c9696c53942f65540cea85e937ea83070bba6bb087874a48607cc7",
+    "output.f16": "295c8d0c765a9161f8ebd8e4cb010d9f9d33fb6db7e36c58a9fc6b47b7f6183d",
+    "crop.f16": "e26b3c9405e0d0691accd4227099511fe7266b09b855f1a7b1b76c0b10faf21e",
+    "ring.rgba16": "9850f39398fa685deaafd3c4525e3eba1ef9f0358800f574636916ecb5505a23"
+  },
+  "crop_ring_byte_exact": true,
+  "output_to_whole": {
+    "shape": [
+      3,
+      1088,
+      1920
+    ],
+    "finite": true,
+    "max_abs": 0.0002478361129760742,
+    "rmse": 4.963296621550052e-05,
+    "peak": 1.0,
+    "db_peak": 86.08459538562454,
+    "db_unit": 86.08459538562454
+  },
+  "crop_to_whole": {
+    "shape": [
+      3,
+      1080,
+      1920
+    ],
+    "finite": true,
+    "max_abs": 0.0002478361129760742,
+    "rmse": 4.981645285315003e-05,
+    "peak": 1.0,
+    "db_peak": 86.05254398687242,
+    "db_unit": 86.05254398687242
+  },
+  "admitted_55db": true,
+  "mixed_output_to_whole": {
+    "shape": [
+      3,
+      1088,
+      1920
+    ],
+    "finite": true,
+    "max_abs": 0.00032258033752441406,
+    "rmse": 4.965856675053929e-05,
+    "peak": 1.0,
+    "db_peak": 86.08011638484155,
+    "db_unit": 86.08011638484155
+  },
+  "stock_vs_mixed": {
+    "shape": [
+      3,
+      1088,
+      1920
+    ],
+    "finite": true,
+    "max_abs": 0.00048828125,
+    "rmse": 1.0912422919998596e-05,
+    "peak": 1.0,
+    "db_peak": 99.24157621837352,
+    "db_unit": 99.24157621837352
+  },
+  "diagnostic_vs_B": {
+    "scope": "not gate",
+    "stock": {
+      "shape": [
+        3,
+        1080,
+        1920
+      ],
+      "finite": true,
+      "max_abs": 0.090087890625,
+      "rmse": 0.0022611093846541066,
+      "peak": 1.0,
+      "db_peak": 52.91356854962003,
+      "db_unit": 52.91356854962003
+    },
+    "mixed": {
+      "shape": [
+        3,
+        1080,
+        1920
+      ],
+      "finite": true,
+      "max_abs": 0.090087890625,
+      "rmse": 0.002261172126588056,
+      "peak": 1.0,
+      "db_peak": 52.913327534321596,
+      "db_unit": 52.913327534321596
+    },
+    "whole": {
+      "shape": [
+        3,
+        1080,
+        1920
+      ],
+      "finite": true,
+      "max_abs": 0.09010952711105347,
+      "rmse": 0.0022604306179017145,
+      "peak": 1.0,
+      "db_peak": 52.91617637489293,
+      "db_unit": 52.91617637489293
+    }
+  },
+  "status": "completed"
+}

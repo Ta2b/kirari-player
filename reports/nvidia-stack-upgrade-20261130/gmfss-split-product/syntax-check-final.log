@@ -1,0 +1,8 @@
+src/prepare/builder.cpp
+src/prepare/trtexec_command.cpp
+src/prepare/gmfss_fused.cpp
+src/gpu/cuda/backend/gmfss_fused_engine.cpp
+src/gpu/cuda/backend/tensorrt_gmfss_fused.cpp
+src/gpu/cuda/backend/gmfss_split_guard.cpp
+tests/unit/prepare/builder_certified_test.cpp
+Tous les fichiers C++ candidats passent -fsyntax-only -Werror

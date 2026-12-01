@@ -1,0 +1,77 @@
+{
+  "scope": "CPU original local propagation cut, only shape input synthetic; no GPU or whole ORT",
+  "stock_source_sha256": "d69a40b565a3bf7041523f045ddc6b53cac724228a68b51211b4a4e2104cef6a",
+  "full_control_source_sha256": "f7ee7aa3910a94f841935f73959f5c436bc70ad5ff3e778d2f04bf91981dbcf2",
+  "cut_sha256": "68b122a811e8b53cde41330dfb795370f64e62d3285c45d30af033ef73658725",
+  "ops": {
+    "Shape": 7,
+    "Constant": 36,
+    "Gather": 9,
+    "Unsqueeze": 11,
+    "Concat": 4,
+    "Mul": 3,
+    "Add": 4,
+    "Sub": 2,
+    "Range": 2,
+    "Pad": 1,
+    "Transpose": 3,
+    "Reshape": 4,
+    "MatMul": 1
+  },
+  "nodes": 87,
+  "ort": "1.30.0",
+  "feature_shape_only_users": [
+    "/flownet/Shape_59",
+    "/flownet/Shape_61",
+    "/flownet/Shape_62"
+  ],
+  "feature_tensor": "__m3_precision__1764",
+  "taps": {
+    "fine_flow": {
+      "stock_name": "/flownet/Add_28_output_0",
+      "control_name": "__m3_precision__2030",
+      "shape": [
+        2,
+        2,
+        72,
+        120
+      ],
+      "stock_dtype": "HALF"
+    },
+    "local_probabilities": {
+      "stock_name": "/flownet/feature_flow_attn_1/Softmax_output_0",
+      "control_name": "__m3_precision__2059",
+      "shape": [
+        17280,
+        1,
+        9
+      ],
+      "stock_dtype": "HALF"
+    },
+    "propagated_flow": {
+      "stock_name": "/flownet/feature_flow_attn_1/Transpose_6_output_0",
+      "control_name": "__m3_precision__2062",
+      "shape": [
+        2,
+        2,
+        72,
+        120
+      ],
+      "stock_dtype": "HALF"
+    }
+  },
+  "onehot_neighbour_order_exact": 9,
+  "weighted_max_abs": 1.1920928955078125e-07,
+  "weighted_rmse": 1.3398190112923203e-08,
+  "boundary_f16_preserves_existing_m3_gate_on_real_ab": {
+    "oracle_preflow_f16_quant_max": 1.902692e-06,
+    "psnr_db": [
+      93.5677020524,
+      92.3653775317
+    ],
+    "mask_flips": [
+      0,
+      0
+    ]
+  }
+}

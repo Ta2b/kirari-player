@@ -1,0 +1,72 @@
+[
+  {
+    "pass": 1,
+    "iteration": 0,
+    "stage": "conv",
+    "start_us": 0.0,
+    "end_us": 863.232
+  },
+  {
+    "pass": 1,
+    "iteration": 1,
+    "stage": "conv",
+    "start_us": 0.0,
+    "end_us": 865.28
+  },
+  {
+    "pass": 1,
+    "iteration": 2,
+    "stage": "conv",
+    "start_us": 0.0,
+    "end_us": 865.28
+  },
+  {
+    "pass": 1,
+    "iteration": 3,
+    "stage": "conv",
+    "start_us": 0.0,
+    "end_us": 863.232
+  },
+  {
+    "pass": 1,
+    "iteration": 4,
+    "stage": "conv",
+    "start_us": 0.0,
+    "end_us": 863.232
+  },
+  {
+    "pass": 2,
+    "iteration": 0,
+    "stage": "conv",
+    "start_us": 0.0,
+    "end_us": 865.28
+  },
+  {
+    "pass": 2,
+    "iteration": 1,
+    "stage": "conv",
+    "start_us": 0.0,
+    "end_us": 865.28
+  },
+  {
+    "pass": 2,
+    "iteration": 2,
+    "stage": "conv",
+    "start_us": 0.0,
+    "end_us": 864.256
+  },
+  {
+    "pass": 2,
+    "iteration": 3,
+    "stage": "conv",
+    "start_us": 0.0,
+    "end_us": 865.28
+  },
+  {
+    "pass": 2,
+    "iteration": 4,
+    "stage": "conv",
+    "start_us": 0.0,
+    "end_us": 864.256
+  }
+]

@@ -1,0 +1,21 @@
+ptxas info    : 0 bytes gmem, 48 bytes cmem[3]
+ptxas info    : Compiling entry function '_ZN6kirari3gpu4cuda54_GLOBAL__N__e3d2cc8e_21_tfix_fused_kernels_cu_8d66fb8d11glue_kernelENS1_9TfixShapeEi' for 'sm_89'
+ptxas info    : Function properties for _ZN6kirari3gpu4cuda54_GLOBAL__N__e3d2cc8e_21_tfix_fused_kernels_cu_8d66fb8d11glue_kernelENS1_9TfixShapeEi
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 104 registers, used 0 barriers, 588 bytes cmem[0], 16 bytes cmem[2]
+ptxas info    : Compile time = 89.951 ms
+ptxas info    : Compiling entry function '_ZN6kirari3gpu4cuda54_GLOBAL__N__e3d2cc8e_21_tfix_fused_kernels_cu_8d66fb8d12first_kernelENS1_9TfixShapeE' for 'sm_89'
+ptxas info    : Function properties for _ZN6kirari3gpu4cuda54_GLOBAL__N__e3d2cc8e_21_tfix_fused_kernels_cu_8d66fb8d12first_kernelENS1_9TfixShapeE
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 40 registers, used 0 barriers, 584 bytes cmem[0]
+ptxas info    : Compile time = 4.075 ms
+ptxas info    : Compiling entry function '_ZN6kirari3gpu4cuda54_GLOBAL__N__e3d2cc8e_21_tfix_fused_kernels_cu_8d66fb8d14pyramid_kernelEPK6__halfS5_PS3_iiyyy' for 'sm_89'
+ptxas info    : Function properties for _ZN6kirari3gpu4cuda54_GLOBAL__N__e3d2cc8e_21_tfix_fused_kernels_cu_8d66fb8d14pyramid_kernelEPK6__halfS5_PS3_iiyyy
+    16 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 53 registers, used 0 barriers, 16 bytes cumulative stack size, 408 bytes cmem[0]
+ptxas info    : Compile time = 27.053 ms
+ptxas info    : Compiling entry function '_ZN6kirari3gpu4cuda54_GLOBAL__N__e3d2cc8e_21_tfix_fused_kernels_cu_8d66fb8d11pool_kernelEPK6__halfPS3_ii' for 'sm_89'
+ptxas info    : Function properties for _ZN6kirari3gpu4cuda54_GLOBAL__N__e3d2cc8e_21_tfix_fused_kernels_cu_8d66fb8d11pool_kernelEPK6__halfPS3_ii
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 20 registers, used 0 barriers, 376 bytes cmem[0]
+ptxas info    : Compile time = 2.158 ms

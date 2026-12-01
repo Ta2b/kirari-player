@@ -1,0 +1,115 @@
+warning: CUDA version 12.9 is only partially supported [-Wunknown-cuda-version]
+In file included from /home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_net.cu:17:
+In file included from /home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_layer.h:16:
+In file included from /home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_plan.h:14:
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_kernels.cuh:112:3: warning: DPCT1053:0: Migration of device assembly code is not supported.
+  112 |   asm volatile("cp.async.cg.shared.global [%0], [%1], 16, %2;\n" ::"r"(dst), "l"(src), "r"(ok ? 16 : 0));
+      |   ^
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_kernels.cuh:121:3: warning: DPCT1026:1: The call to "cp.async.commit_group;
+cp.async.wait_group 0;
+" was removed because current "cp.async" is migrated to synchronous copy operation. You may need to adjust the code to tune the performance.
+  121 |   asm volatile("cp.async.commit_group;\ncp.async.wait_group 0;\n" ::: "memory");
+      |   ^
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_kernels.cuh:495:1: warning: DPCT1110:2: The total declared local variable size in device function reduce_kernel exceeds 128 bytes and may cause high register pressure. Consult with your hardware vendor to find the total register size available and adjust the code, or use smaller sub-group size to avoid high register pressure.
+  495 | __global__ void reduce_kernel(ParamsOf<Batch> p, int width) {
+      | ^
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_kernels.cuh:563:5: warning: DPCT1118:3: SYCL group functions and algorithms must be encountered in converged control flow. You may need to adjust the code.
+  563 |     __syncthreads();
+      |     ^
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_kernels.cuh:555:25: warning: DPCT1118:4: SYCL group functions and algorithms must be encountered in converged control flow. You may need to adjust the code.
+  555 |     if (q > u0 / kTaps) __syncthreads();  // la tranche d'avant n'est plus lue
+      |                         ^
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_kernels.cuh:566:7: warning: DPCT1118:5: SYCL group functions and algorithms must be encountered in converged control flow. You may need to adjust the code.
+  566 |       __syncthreads();
+      |       ^
+In file included from /home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_net.cu:17:
+In file included from /home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_layer.h:16:
+In file included from /home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_plan.h:15:
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_net.h:56:3: warning: DPCT1109:6: Virtual functions cannot be called in SYCL device code. You need to adjust the code.
+   56 |   virtual ~RifeNativeNet() = default;
+      |   ^
+In file included from /home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_net.cu:17:
+In file included from /home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_layer.h:16:
+In file included from /home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_plan.h:14:
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_kernels.cuh:300:46: warning: DPCT1098:7: The '*' expression is used instead of the __ldg call. These two expressions do not provide the exact same functionality. Check the generated code for potential precision and/or performance issues.
+  300 |     for (int np = 0; np < kNP; ++np) b[np] = __ldg(wl + (ks * kNP + np) * 32);
+      |                                              ^
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_kernels.cuh:382:24: warning: DPCT1098:8: The '*' expression is used instead of the __ldg call. These two expressions do not provide the exact same functionality. Check the generated code for potential precision and/or performance issues.
+  382 |       const float2 b = __ldg(reinterpret_cast<const float2*>(bias + ch));
+      |                        ^
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_kernels.cuh:396:40: warning: DPCT1098:9: The '*' expression is used instead of the __ldg call. These two expressions do not provide the exact same functionality. Check the generated code for potential precision and/or performance issues.
+  396 |   const uint4 sk = p.skip != nullptr ? __ldg(reinterpret_cast<const uint4*>(p.skip + pixel * p.skip_ld + n))
+      |                                        ^
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_kernels.cuh:409:25: warning: DPCT1098:10: The '*' expression is used instead of the __ldg call. These two expressions do not provide the exact same functionality. Check the generated code for potential precision and/or performance issues.
+  409 |       const float2 sl = __ldg(reinterpret_cast<const float2*>(p.slope + n + 2 * j));
+      |                         ^
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_kernels.cuh:563:5: warning: DPCT1065:11: Consider replacing sycl::nd_item::barrier() with sycl::nd_item::barrier(sycl::access::fence_space::local_space) for better performance if there is no access to global memory.
+  563 |     __syncthreads();
+      |     ^
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_kernels.cuh:555:25: warning: DPCT1065:12: Consider replacing sycl::nd_item::barrier() with sycl::nd_item::barrier(sycl::access::fence_space::local_space) for better performance if there is no access to global memory.
+  555 |     if (q > u0 / kTaps) __syncthreads();  // la tranche d'avant n'est plus lue
+      |                         ^
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_kernels.cuh:566:7: warning: DPCT1065:13: Consider replacing sycl::nd_item::barrier() with sycl::nd_item::barrier(sycl::access::fence_space::local_space) for better performance if there is no access to global memory.
+  566 |       __syncthreads();
+      |       ^
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_kernels.cuh:602:3: warning: DPCT1065:14: Consider replacing sycl::nd_item::barrier() with sycl::nd_item::barrier(sycl::access::fence_space::local_space) for better performance if there is no access to global memory.
+  602 |   __syncthreads();  // la tuile d'entrée n'est plus lue : la mémoire partagée reçoit la sortie
+      |   ^
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_kernels.cuh:605:3: warning: DPCT1065:15: Consider replacing sycl::nd_item::barrier() with sycl::nd_item::barrier(sycl::access::fence_space::local_space) for better performance if there is no access to global memory.
+  605 |   __syncthreads();
+      |   ^
+In file included from /home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_net.cu:17:
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_layer.h:36:31: warning: DPCT1001:16: The statement could not be removed.
+   36 |     if (error != cudaSuccess) ptr_ = nullptr;
+      |                               ^
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_layer.h:36:5: warning: DPCT1000:17: Error handling if-stmt was detected but could not be rewritten.
+   36 |     if (error != cudaSuccess) ptr_ = nullptr;
+      |     ^
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_layer.h:43:43: warning: DPCT1124:18: cudaMemcpyAsync is migrated to asynchronous memcpy API. While the origin API might be synchronous, it depends on the type of operand memory, so you may need to call wait() on event return by memcpy API to ensure synchronization behavior.
+   43 |     return error != cudaSuccess ? error : cudaMemcpyAsync(ptr_, host, bytes, cudaMemcpyHostToDevice, stream);
+      |                                           ^
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_net.cu:217:23: warning: DPCT1010:19: SYCL uses exceptions to report errors and does not use the error codes. The cudaGetLastError function call was replaced with 0. You need to rewrite this code.
+  217 |     static_cast<void>(cudaGetLastError());
+      |                       ^
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_net.cu:218:53: warning: DPCT1009:20: SYCL reports errors using exceptions and does not use error codes. Please replace the "get_error_string_dummy(...)" with a real error-handling function.
+  218 |     error = std::string("poids du RIFE natif : ") + cudaGetErrorString(result);
+      |                                                     ^
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_net.cu:426:45: warning: DPCT1010:21: SYCL uses exceptions to report errors and does not use the error codes. The cudaGetLastError function call was replaced with 0. You need to rewrite this code.
+  426 |     return result != cudaSuccess ? result : cudaGetLastError();
+      |                                             ^
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_net.cu:503:5: warning: DPCT1001:22: The statement could not be removed.
+  503 |     error = cudaGetErrorString(result);
+      |     ^
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_net.cu:502:3: warning: DPCT1000:23: Error handling if-stmt was detected but could not be rewritten.
+  502 |   if (const cudaError_t result = cudaStreamSynchronize(stream); result != cudaSuccess) {
+      |   ^
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_net.cu:503:13: warning: DPCT1009:24: SYCL reports errors using exceptions and does not use error codes. Please replace the "get_error_string_dummy(...)" with a real error-handling function.
+  503 |     error = cudaGetErrorString(result);
+      |             ^
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_net.cu:559:5: warning: DPCT1001:25: The statement could not be removed.
+  559 |     static_cast<void>(cudaGetLastError());
+      |     ^
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_net.cu:558:3: warning: DPCT1000:26: Error handling if-stmt was detected but could not be rewritten.
+  558 |   if (const cudaError_t result = cudaStreamSynchronize(stream); result != cudaSuccess) {
+      |   ^
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_net.cu:559:23: warning: DPCT1010:27: SYCL uses exceptions to report errors and does not use the error codes. The cudaGetLastError function call was replaced with 0. You need to rewrite this code.
+  559 |     static_cast<void>(cudaGetLastError());
+      |                       ^
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_net.cu:560:44: warning: DPCT1009:28: SYCL reports errors using exceptions and does not use error codes. Please replace the "get_error_string_dummy(...)" with a real error-handling function.
+  560 |     error = std::string("chargement : ") + cudaGetErrorString(result);
+      |                                            ^
+Previous migration result exist, try to merge it.
+Previous migration result exist, try to merge it.
+Previous migration result exist, try to merge it.
+Previous migration result exist, try to merge it.
+Previous migration result exist, try to merge it.
+Previous migration result exist, try to merge it.
+Previous migration result exist, try to merge it.
+
+Parsing: /home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_net.cu
+Analyzing: /home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_net.cu
+Migrating: /home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_net.cu
+Processed 8 file(s) in -in-root folder "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src"
+
+See Diagnostics Reference to resolve warnings and complete the migration:
+https://oneapi-src.github.io/SYCLomatic/dev_guide/reference/diagnostics-reference.html

@@ -1,0 +1,19 @@
+{
+  "w": 22,
+  "h": 18,
+  "half": false,
+  "native": false,
+  "stage": "conf",
+  "kind": "cut",
+  "zone_and_output_codes": 39844,
+  "invalid_support_positions": 2376,
+  "partial_support_positions": 0,
+  "gate": "exact except motion RGB blend output <=1 FP16 ULP",
+  "sha256": {
+    "final.ref.f16": "ade052ce28cdbf5b3b302008e0442a8b3a1f58d04d320d03065158c662deae68",
+    "zone.f16": "7a1452f88f68d6f8fc9a71f1e0ecde478230cd81dbf217ab99f9263fe502b0e6",
+    "rgb.f16": "80f9f5ac19da4ec96c0451b42155aa2aa43dcf3678e12ba7796516a390223678",
+    "packs.f16": "15bff00f33e4e6bc2ae92aab4007934d49221dd944abe8cc9ae8d07296370518",
+    "shape.u32": "edef733247c2573b3fcbedec02740d3d4bcbe8357e1af53460939693d4c6e612"
+  }
+}

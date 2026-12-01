@@ -1,0 +1,31 @@
+{
+  "argv": [
+    "/dev/shm/kirari-rife-engine-private-v1/kirari",
+    "play",
+    "/dev/shm/kirari-rife-engine-private-v1/qualification/scene-cut-640x360.mkv",
+    "--debug",
+    "--mute",
+    "--no-resume",
+    "--present=wayland",
+    "--window=640x360",
+    "--work-height=0",
+    "--rife=2",
+    "--motion=rife",
+    "--rife-image",
+    "--rife-model=/dev/shm/kirari-rife-engine-private-v1/models/rife/rife_v4.25.onnx",
+    "--no-scene-map",
+    "--no-span-reuse",
+    "--no-span-tiles",
+    "--sdr",
+    "--data-dir=/dev/shm/kirari-rife-engine-private-v1/qualification/settings-initial",
+    "--stats=/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/rife-fused-diagnostic/mixed-engine-private/reader-initial-v2/frames.tsv",
+    "--no-upscale"
+  ],
+  "env": {
+    "HOME": "/dev/shm/kirari-rife-engine-private-v1/qualification/profil",
+    "XDG_CACHE_HOME": "/dev/shm/kirari-rife-engine-private-v1/qualification/profil/.cache",
+    "KIRARI_AB_RIFE_VK_GRID_PRIVATE": "1",
+    "VK_ICD_FILENAMES": "/usr/share/vulkan/icd.d/nvidia_icd.json"
+  },
+  "timeout_s": 90
+}

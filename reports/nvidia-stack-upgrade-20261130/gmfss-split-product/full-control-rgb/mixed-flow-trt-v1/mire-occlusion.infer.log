@@ -1,0 +1,121 @@
+&&&& RUNNING TensorRT.trtexec [TensorRT v110500] [b63] # /home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/trt-11.5-candidat/oss-build/trtexec --loadEngine=/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/nvidia-stack-upgrade-20261130/gmfss-split-product/full-control-rgb/mixed-flow-trt-v1/model.plan --loadInputs=frames:/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/lot3-gmflow-m3.AEiSBV/cpu/mire-occlusion/input.f16 --warmUp=0 --duration=0 --iterations=1 --dumpRawBindingsToFile --exportLayerInfo=/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/nvidia-stack-upgrade-20261130/gmfss-split-product/full-control-rgb/mixed-flow-trt-v1/mire-occlusion.layers.json
+[11/30/2026-22:30:17] [I] === Model Options ===
+[11/30/2026-22:30:17] [I] Format: *
+[11/30/2026-22:30:17] [I] Model: 
+[11/30/2026-22:30:17] [I] Output:
+[11/30/2026-22:30:17] [I] 
+[11/30/2026-22:30:17] [I] === System Options ===
+[11/30/2026-22:30:17] [I] Device: 0
+[11/30/2026-22:30:17] [I] DLACore: 
+[11/30/2026-22:30:17] [I] Loaded static plugins:
+[11/30/2026-22:30:17] [I] DLA Workspace Allocation Strategy: default
+[11/30/2026-22:30:17] [I] setPluginsToSerialize:
+[11/30/2026-22:30:17] [I] dynamicPlugins:
+[11/30/2026-22:30:17] [I] ignoreParsedPluginLibs: 0
+[11/30/2026-22:30:17] [I] 
+[11/30/2026-22:30:17] [I] === Inference Options ===
+[11/30/2026-22:30:17] [I] Batch: Explicit
+[11/30/2026-22:30:17] [I] Input inference shapes: model
+[11/30/2026-22:30:17] [I] Iterations: 1
+[11/30/2026-22:30:17] [I] Duration: 0s (+ 0ms warm up)
+[11/30/2026-22:30:17] [I] Sleep time: 0ms
+[11/30/2026-22:30:17] [I] Idle time: 0ms
+[11/30/2026-22:30:17] [I] Inference Streams: 1
+[11/30/2026-22:30:17] [I] ExposeDMA: Disabled
+[11/30/2026-22:30:17] [I] Data transfers: Disabled
+[11/30/2026-22:30:17] [I] Spin-wait: Enabled
+[11/30/2026-22:30:17] [I] Multithreading: Disabled
+[11/30/2026-22:30:17] [I] CUDA Graph: Enabled
+[11/30/2026-22:30:17] [I] Time Deserialize: Disabled
+[11/30/2026-22:30:17] [I] Time Refit: Disabled
+[11/30/2026-22:30:17] [I] NVTX verbosity: 0
+[11/30/2026-22:30:17] [I] Persistent Cache Ratio: 0
+[11/30/2026-22:30:17] [I] Optimization Profile Index: 0
+[11/30/2026-22:30:17] [I] Weight Streaming Budget: 100.000000%
+[11/30/2026-22:30:17] [I] Accuracy Algorithm: L0
+[11/30/2026-22:30:17] [I] Absolute Tolerance (atol): 1e-05
+[11/30/2026-22:30:17] [I] Relative Tolerance (rtol): 1e-05
+[11/30/2026-22:30:17] [I] Inputs:
+[11/30/2026-22:30:17] [I] frames<-/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/lot3-gmflow-m3.AEiSBV/cpu/mire-occlusion/input.f16
+[11/30/2026-22:30:17] [I] Debug Tensor Save Destinations:
+[11/30/2026-22:30:17] [I] Dump All Debug Tensor in Formats: 
+[11/30/2026-22:30:17] [I] === Reporting Options ===
+[11/30/2026-22:30:17] [I] Verbose: Disabled
+[11/30/2026-22:30:17] [I] Averages: 10 inferences
+[11/30/2026-22:30:17] [I] Percentiles: 90,95,99
+[11/30/2026-22:30:17] [I] Dump refittable layers:Disabled
+[11/30/2026-22:30:17] [I] Dump output: Disabled
+[11/30/2026-22:30:17] [I] Profile: Disabled
+[11/30/2026-22:30:17] [I] Export timing to JSON file: 
+[11/30/2026-22:30:17] [I] Export output to JSON file: 
+[11/30/2026-22:30:17] [I] Export profile to JSON file: 
+[11/30/2026-22:30:17] [I] 
+[11/30/2026-22:30:17] [I] === Device Information ===
+[11/30/2026-22:30:17] [I] Available Devices: 
+[11/30/2026-22:30:17] [I]   Device 0: "NVIDIA GeForce RTX 4070 Ti" UUID: GPU-734b8f77-0247-bd1e-82eb-5a94bb031e31
+[11/30/2026-22:30:17] [I] Selected Device: NVIDIA GeForce RTX 4070 Ti
+[11/30/2026-22:30:17] [I] Selected Device ID: 0
+[11/30/2026-22:30:17] [I] Selected Device UUID: GPU-734b8f77-0247-bd1e-82eb-5a94bb031e31
+[11/30/2026-22:30:17] [I] Compute Capability: 8.9
+[11/30/2026-22:30:17] [I] SMs: 60
+[11/30/2026-22:30:17] [I] Device Global Memory: 11891 MiB
+[11/30/2026-22:30:17] [I] Shared Memory per SM: 100 KiB
+[11/30/2026-22:30:17] [I] Memory Bus Width: 192 bits (ECC disabled)
+[11/30/2026-22:30:17] [I] Application Compute Clock Rate: 2.73 GHz
+[11/30/2026-22:30:17] [I] Application Memory Clock Rate: 10.501 GHz
+[11/30/2026-22:30:17] [I] 
+[11/30/2026-22:30:17] [I] Note: The application clock rates do not reflect the actual clock rates that the GPU is currently running at.
+[11/30/2026-22:30:17] [I] 
+[11/30/2026-22:30:17] [I] TensorRT version: 11.5.0
+[11/30/2026-22:30:17] [I] Loading standard plugins
+[11/30/2026-22:30:17] [I] Engine deserialized in 0.0169846 sec.
+[11/30/2026-22:30:17] [I] [TRT] [MS] Running engine with multi stream info
+[11/30/2026-22:30:17] [I] [TRT] [MS] Number of aux streams is 2
+[11/30/2026-22:30:17] [I] [TRT] [MS] Number of total worker streams is 3
+[11/30/2026-22:30:17] [I] [TRT] [MS] The main stream provided by execute/enqueue calls is the first worker stream
+[11/30/2026-22:30:17] [I] [TRT] [MemUsageChange] TensorRT-managed allocation in IExecutionContext creation: CPU +0, GPU +430, now: CPU 0, GPU 458 (MiB)
+[11/30/2026-22:30:17] [I] Setting persistentCacheLimit to 0 bytes.
+[11/30/2026-22:30:17] [I] Created execution context with device memory size: 429.92 MiB
+[11/30/2026-22:30:17] [I] Using values loaded from /home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/lot3-gmflow-m3.AEiSBV/cpu/mire-occlusion/input.f16 for input frames
+[11/30/2026-22:30:17] [I] Input binding for frames with dimensions 1x6x1152x1920 and type fp16 is created.
+[11/30/2026-22:30:17] [I] Output binding for /metricnet/Concat_30_output_0 with dimensions 1x14x576x960 and type fp16 is created.
+[11/30/2026-22:30:17] [I] Output binding for /Div_1_output_0 with dimensions 1x2x576x960 and type fp32 is created.
+[11/30/2026-22:30:17] [I] Output binding for /Mul_2_output_0 with dimensions 1x2x288x480 and type fp32 is created.
+[11/30/2026-22:30:17] [I] Output binding for /Mul_3_output_0 with dimensions 1x2x144x240 and type fp32 is created.
+[11/30/2026-22:30:17] [I] Output binding for /Div_2_output_0 with dimensions 1x2x576x960 and type fp32 is created.
+[11/30/2026-22:30:17] [I] Output binding for /Mul_4_output_0 with dimensions 1x2x288x480 and type fp32 is created.
+[11/30/2026-22:30:17] [I] Output binding for /Mul_5_output_0 with dimensions 1x2x144x240 and type fp32 is created.
+[11/30/2026-22:30:17] [I] Output binding for half0 with dimensions 1x3x576x960 and type fp16 is created.
+[11/30/2026-22:30:17] [I] Output binding for half1 with dimensions 1x3x576x960 and type fp16 is created.
+[11/30/2026-22:30:17] [I] Starting inference
+[11/30/2026-22:30:17] [I] Capturing CUDA graph for the current execution context
+[11/30/2026-22:30:17] [I] Successfully captured CUDA graph for the current execution context. When profiling with Nsight Systems, add "--cuda-graph-trace=node" to the nsys command to see per-kernel execution times.
+[11/30/2026-22:30:17] [I] Warmup completed 0 queries over 0 ms
+[11/30/2026-22:30:17] [I] Timing trace has 2 queries over 0.0828774 s
+[11/30/2026-22:30:17] [I] 
+[11/30/2026-22:30:17] [I] === Trace details ===
+[11/30/2026-22:30:17] [I] Trace averages of 10 runs:
+[11/30/2026-22:30:17] [I] 
+[11/30/2026-22:30:17] [I] === Performance summary ===
+[11/30/2026-22:30:17] [I] Throughput: 24.132 qps
+[11/30/2026-22:30:17] [I] Latency: min = 38.7267 ms, max = 38.9448 ms, mean = 38.8357 ms, median = 38.8357 ms, percentile(90%) = 38.9448 ms, percentile(95%) = 38.9448 ms, percentile(99%) = 38.9448 ms
+[11/30/2026-22:30:17] [I] Enqueue Time: min = 0.0335846 ms, max = 0.232941 ms, mean = 0.133263 ms, median = 0.133263 ms, percentile(90%) = 0.232941 ms, percentile(95%) = 0.232941 ms, percentile(99%) = 0.232941 ms
+[11/30/2026-22:30:17] [I] H2D Latency: min = 0 ms, max = 0 ms, mean = 0 ms, median = 0 ms, percentile(90%) = 0 ms, percentile(95%) = 0 ms, percentile(99%) = 0 ms
+[11/30/2026-22:30:17] [I] GPU Compute Time: min = 38.7267 ms, max = 38.9448 ms, mean = 38.8357 ms, median = 38.8357 ms, percentile(90%) = 38.9448 ms, percentile(95%) = 38.9448 ms, percentile(99%) = 38.9448 ms
+[11/30/2026-22:30:17] [I] D2H Latency: min = 0 ms, max = 0 ms, mean = 0 ms, median = 0 ms, percentile(90%) = 0 ms, percentile(95%) = 0 ms, percentile(99%) = 0 ms
+[11/30/2026-22:30:17] [I] Total Host Walltime: 0.0828774 s
+[11/30/2026-22:30:17] [I] Total GPU Compute Time: 0.0776714 s
+[11/30/2026-22:30:17] [I] Explanations of the performance metrics are printed in the verbose logs.
+[11/30/2026-22:30:17] [I] 
+[11/30/2026-22:30:17] [I] Dumping I/O Bindings to RAW Files:
+[11/30/2026-22:30:17] [I] Writing file for output binding half0 (with datatype fp16 and dimensions 1.3.576.960) to half0.output.1.3.576.960.fp16.raw
+[11/30/2026-22:30:17] [I] Writing file for output binding /Mul_5_output_0 (with datatype fp32 and dimensions 1.2.144.240) to _Mul_5_output_0.output.1.2.144.240.fp32.raw
+[11/30/2026-22:30:17] [I] Writing file for output binding /Mul_4_output_0 (with datatype fp32 and dimensions 1.2.288.480) to _Mul_4_output_0.output.1.2.288.480.fp32.raw
+[11/30/2026-22:30:17] [I] Writing file for output binding /Div_2_output_0 (with datatype fp32 and dimensions 1.2.576.960) to _Div_2_output_0.output.1.2.576.960.fp32.raw
+[11/30/2026-22:30:17] [I] Writing file for output binding /Mul_2_output_0 (with datatype fp32 and dimensions 1.2.288.480) to _Mul_2_output_0.output.1.2.288.480.fp32.raw
+[11/30/2026-22:30:17] [I] Writing file for output binding half1 (with datatype fp16 and dimensions 1.3.576.960) to half1.output.1.3.576.960.fp16.raw
+[11/30/2026-22:30:17] [I] Writing file for output binding /Mul_3_output_0 (with datatype fp32 and dimensions 1.2.144.240) to _Mul_3_output_0.output.1.2.144.240.fp32.raw
+[11/30/2026-22:30:17] [I] Writing file for output binding /Div_1_output_0 (with datatype fp32 and dimensions 1.2.576.960) to _Div_1_output_0.output.1.2.576.960.fp32.raw
+[11/30/2026-22:30:17] [I] Writing file for output binding /metricnet/Concat_30_output_0 (with datatype fp16 and dimensions 1.14.576.960) to _metricnet_Concat_30_output_0.output.1.14.576.960.fp16.raw
+[11/30/2026-22:30:17] [I] Writing file for input binding frames (with datatype fp16 and dimensions 1.6.1152.1920) to frames.input.1.6.1152.1920.fp16.raw
+&&&& PASSED TensorRT.trtexec [TensorRT v110500] [b63] # /home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/trt-11.5-candidat/oss-build/trtexec --loadEngine=/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/nvidia-stack-upgrade-20261130/gmfss-split-product/full-control-rgb/mixed-flow-trt-v1/model.plan --loadInputs=frames:/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/lot3-gmflow-m3.AEiSBV/cpu/mire-occlusion/input.f16 --warmUp=0 --duration=0 --iterations=1 --dumpRawBindingsToFile --exportLayerInfo=/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/nvidia-stack-upgrade-20261130/gmfss-split-product/full-control-rgb/mixed-flow-trt-v1/mire-occlusion.layers.json

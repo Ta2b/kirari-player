@@ -1,0 +1,6 @@
+device	NVIDIA GeForce RTX 4070 Ti	driverVersion	2601615744	apiVersion	4211045
+device	NVIDIA GeForce RTX 4070 Ti
+launches	1
+resident_bytes	72585308
+staging_bytes	72585308
+parity	fused	count	8294400	bad	0	max_abs	0

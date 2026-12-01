@@ -1,0 +1,18 @@
+src/app/play/chain_setup.cpp : kirari::app::play::load_span : CCN 29, 83 lignes (au plus 25 et 120)
+src/app/play/export_run.cpp : kirari::app::play::run_export grossit : CCN 77 → 78, 302 → 312 lignes
+src/app/play/options.cpp : kirari::app::play::parse_play_options grossit : CCN 77 → 79, 149 → 149 lignes
+src/app/play/player.cpp : kirari::app::play::play grossit : CCN 119 → 120, 446 → 445 lignes
+src/app/play/player_engines.cpp : kirari::app::play::prepare_span_fp8 : CCN 27, 77 lignes (au plus 25 et 120)
+src/app/play/player_run.cpp : kirari::app::play::run_chain grossit : CCN 157 → 160, 616 → 610 lignes
+src/gpu/cuda/backend/gmfss_fused_trial.cpp : kirari::gpu::cuda::GmfssFusedEngine::try_native : CCN 31, 124 lignes (au plus 25 et 120)
+src/gpu/cuda/backend/rife_native_mix.cpp : kirari::gpu::cuda::RifeFusedEngine::try_native : CCN 28, 130 lignes (au plus 25 et 120)
+src/gpu/cuda/backend/rife_native_net.cu : kirari::gpu::cuda::Net::tune : CCN 35, 92 lignes (au plus 25 et 120)
+src/gpu/cuda/backend/rife_native_verdict.cpp : kirari::gpu::cuda::rife_verdict::parse : CCN 49, 63 lignes (au plus 25 et 120)
+src/gpu/cuda/backend/tensorrt_backend.cpp : kirari::gpu::cuda::TensorRtBackend::create : CCN 27, 110 lignes (au plus 25 et 120)
+src/gpu/cuda/backend/tensorrt_drba_fused.cpp : kirari::gpu::cuda::TensorRtBackend::build_drba_fused : CCN 31, 81 lignes (au plus 25 et 120)
+src/gpu/cuda/backend/tensorrt_rife_fused.cpp : kirari::gpu::cuda::TensorRtBackend::build_rife_fused : CCN 28, 87 lignes (au plus 25 et 120)
+src/gpu/cuda/backend/tfix_fused_native.cpp : kirari::gpu::cuda::TfixWindowEngine::try_native : CCN 29, 106 lignes (au plus 25 et 120)
+src/prepare/builder.cpp : kirari::prepare::TrtexecBuilder::build : CCN 27, 93 lignes (au plus 25 et 120)
+src/prepare/builder.cpp : kirari::prepare::TrtexecBuilder::run : CCN 26, 103 lignes (au plus 25 et 120)
+complexité : 1 fonctions passées sous les bornes, à retirer de la liste (--update)
+::error::complexité : découper la fonction (tools/ci/check-complexity.py)

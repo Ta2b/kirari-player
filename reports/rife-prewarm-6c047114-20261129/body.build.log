@@ -1,0 +1,363 @@
+[kirari] préchauffage sans écrire de moteur
+&&&& RUNNING TensorRT.trtexec [TensorRT v110300] [b99] # /tmp/kirari-rife-verdict-v3.9Xrwaa/build/src/app/trtexec --onnx=/tmp/kirari-rife-prewarm-body1080-20261129/profil/.cache/kirari/modeles/rife_v4.22_lite-fusion3-1088x1920-8b30b93ef8ab0b3c-encode-body-bf6af8a55c7d53b7.onnx --device=0 --builderOptimizationLevel=5 --skipInference --tilingOptimizationLevel=0 --inputIOFormats=chw --outputIOFormats=hwc8 --profilingVerbosity=detailed --exportLayerInfo=/tmp/kirari-rife-prewarm-body1080-20261129/profil/.cache/kirari/engines/.aji-build-2967321163-566243281/prewarm.layers.json --timingCacheFile=/tmp/kirari-rife-prewarm-body1080-20261129/profil/.cache/kirari/engines/.aji-build-2967321163-566243281/timing.cache
+[11/29/2026-16:10:02] [I] === Model Options ===
+[11/29/2026-16:10:02] [I] Format: ONNX
+[11/29/2026-16:10:02] [I] Model: /tmp/kirari-rife-prewarm-body1080-20261129/profil/.cache/kirari/modeles/rife_v4.22_lite-fusion3-1088x1920-8b30b93ef8ab0b3c-encode-body-bf6af8a55c7d53b7.onnx
+[11/29/2026-16:10:02] [I] Output:
+[11/29/2026-16:10:02] [I] === Build Options ===
+[11/29/2026-16:10:02] [I] Memory Pools: workspace: default, dlaSRAM: default, dlaLocalDRAM: default, dlaGlobalDRAM: default, tacticSharedMem: default
+[11/29/2026-16:10:02] [I] avgTiming: 8
+[11/29/2026-16:10:02] [I] Precision: Strongly Typed
+[11/29/2026-16:10:02] [I] Layer Device Types: 
+[11/29/2026-16:10:02] [I] Decomposable Attentions: 
+[11/29/2026-16:10:02] [I] Refit: Disabled
+[11/29/2026-16:10:02] [I] Strip weights: Disabled
+[11/29/2026-16:10:02] [I] Version Compatible: Disabled
+[11/29/2026-16:10:02] [I] ONNX Plugin InstanceNorm: Disabled
+[11/29/2026-16:10:02] [I] ONNX kENABLE_UINT8_AND_ASYMMETRIC_QUANTIZATION_DLA flag: Disabled
+[11/29/2026-16:10:02] [I] ONNX kREPORT_CAPABILITY_DLA flag: Disabled
+[11/29/2026-16:10:02] [I] ONNX kADJUST_FOR_DLA flag: Disabled
+[11/29/2026-16:10:02] [I] ONNX kENABLE_PLUGIN_OVERRIDE flag: Disabled
+[11/29/2026-16:10:02] [I] TensorRT runtime: full
+[11/29/2026-16:10:02] [I] Lean DLL Path: 
+[11/29/2026-16:10:02] [I] Tempfile Controls: { in_memory: allow, temporary: allow }
+[11/29/2026-16:10:02] [I] Exclude Lean Runtime: Disabled
+[11/29/2026-16:10:02] [I] Sparsity: Disabled
+[11/29/2026-16:10:02] [I] Safe mode: Disabled
+[11/29/2026-16:10:02] [I] Build DLA standalone loadable: Disabled
+[11/29/2026-16:10:02] [I] Allow GPU fallback for DLA: Disabled
+[11/29/2026-16:10:02] [I] DirectIO mode: Disabled
+[11/29/2026-16:10:02] [I] Skip inference: Enabled
+[11/29/2026-16:10:02] [I] Save engine: 
+[11/29/2026-16:10:02] [I] Load engine: 
+[11/29/2026-16:10:02] [I] Profiling verbosity: 2
+[11/29/2026-16:10:02] [I] Tactic sources: Using default tactic sources
+[11/29/2026-16:10:02] [I] timingCacheMode: global
+[11/29/2026-16:10:02] [I] timingCacheFile: /tmp/kirari-rife-prewarm-body1080-20261129/profil/.cache/kirari/engines/.aji-build-2967321163-566243281/timing.cache
+[11/29/2026-16:10:02] [I] Enable Compilation Cache: Enabled
+[11/29/2026-16:10:02] [I] Enable Monitor Memory: Disabled
+[11/29/2026-16:10:02] [I] CPU Only Mode: Disabled
+[11/29/2026-16:10:02] [I] errorOnTimingCacheMiss: Disabled
+[11/29/2026-16:10:02] [I] Preview Features: Use default preview flags.
+[11/29/2026-16:10:02] [I] MaxAuxStreams: -1
+[11/29/2026-16:10:02] [I] BuilderOptimizationLevel: 5
+[11/29/2026-16:10:02] [I] MaxTactics: -1
+[11/29/2026-16:10:02] [I] Weight Streaming: Disabled
+[11/29/2026-16:10:02] [I] Runtime Platform: Same As Build
+[11/29/2026-16:10:02] [I] Debug Tensors: 
+[11/29/2026-16:10:02] [I] Distributive Independence: Disabled
+[11/29/2026-16:10:02] [I] Mark Unfused Tensors As Debug Tensors: Disabled
+[11/29/2026-16:10:02] [I] Input(s): chw
+[11/29/2026-16:10:02] [I] Output(s): +hwc8
+[11/29/2026-16:10:02] [I] Input build shapes: model
+[11/29/2026-16:10:02] [I] === System Options ===
+[11/29/2026-16:10:02] [I] Device: 0
+[11/29/2026-16:10:02] [I] DLACore: 
+[11/29/2026-16:10:02] [I] Loaded static plugins:
+[11/29/2026-16:10:02] [I] DLA Workspace Allocation Strategy: default
+[11/29/2026-16:10:02] [I] setPluginsToSerialize:
+[11/29/2026-16:10:02] [I] dynamicPlugins:
+[11/29/2026-16:10:02] [I] ignoreParsedPluginLibs: 0
+[11/29/2026-16:10:02] [I] 
+[11/29/2026-16:10:02] [I] === Inference Options ===
+[11/29/2026-16:10:02] [I] Batch: Explicit
+[11/29/2026-16:10:02] [I] Input inference shapes: model
+[11/29/2026-16:10:02] [I] Iterations: 10
+[11/29/2026-16:10:02] [I] Duration: 3s (+ 200ms warm up)
+[11/29/2026-16:10:02] [I] Sleep time: 0ms
+[11/29/2026-16:10:02] [I] Idle time: 0ms
+[11/29/2026-16:10:02] [I] Inference Streams: 1
+[11/29/2026-16:10:02] [I] ExposeDMA: Disabled
+[11/29/2026-16:10:02] [I] Data transfers: Disabled
+[11/29/2026-16:10:02] [I] Spin-wait: Enabled
+[11/29/2026-16:10:02] [I] Multithreading: Disabled
+[11/29/2026-16:10:02] [I] CUDA Graph: Enabled
+[11/29/2026-16:10:02] [I] Time Deserialize: Disabled
+[11/29/2026-16:10:02] [I] Time Refit: Disabled
+[11/29/2026-16:10:02] [I] NVTX verbosity: 2
+[11/29/2026-16:10:02] [I] Persistent Cache Ratio: 0
+[11/29/2026-16:10:02] [I] Optimization Profile Index: 0
+[11/29/2026-16:10:02] [I] Weight Streaming Budget: 100.000000%
+[11/29/2026-16:10:02] [I] Accuracy Algorithm: L0
+[11/29/2026-16:10:02] [I] Absolute Tolerance (atol): 1e-05
+[11/29/2026-16:10:02] [I] Relative Tolerance (rtol): 1e-05
+[11/29/2026-16:10:02] [I] Inputs:
+[11/29/2026-16:10:02] [I] Debug Tensor Save Destinations:
+[11/29/2026-16:10:02] [I] Dump All Debug Tensor in Formats: 
+[11/29/2026-16:10:02] [I] === Reporting Options ===
+[11/29/2026-16:10:02] [I] Verbose: Disabled
+[11/29/2026-16:10:02] [I] Averages: 10 inferences
+[11/29/2026-16:10:02] [I] Percentiles: 90,95,99
+[11/29/2026-16:10:02] [I] Dump refittable layers:Disabled
+[11/29/2026-16:10:02] [I] Dump output: Disabled
+[11/29/2026-16:10:02] [I] Profile: Disabled
+[11/29/2026-16:10:02] [I] Export timing to JSON file: 
+[11/29/2026-16:10:02] [I] Export output to JSON file: 
+[11/29/2026-16:10:02] [I] Export profile to JSON file: 
+[11/29/2026-16:10:02] [I] 
+[11/29/2026-16:10:02] [I] === Device Information ===
+[11/29/2026-16:10:02] [I] Available Devices: 
+[11/29/2026-16:10:02] [I]   Device 0: "NVIDIA GeForce RTX 4070 Ti" UUID: GPU-734b8f77-0247-bd1e-82eb-5a94bb031e31
+[11/29/2026-16:10:02] [I] Selected Device: NVIDIA GeForce RTX 4070 Ti
+[11/29/2026-16:10:02] [I] Selected Device ID: 0
+[11/29/2026-16:10:02] [I] Selected Device UUID: GPU-734b8f77-0247-bd1e-82eb-5a94bb031e31
+[11/29/2026-16:10:02] [I] Compute Capability: 8.9
+[11/29/2026-16:10:02] [I] SMs: 60
+[11/29/2026-16:10:02] [I] Device Global Memory: 11891 MiB
+[11/29/2026-16:10:02] [I] Shared Memory per SM: 100 KiB
+[11/29/2026-16:10:02] [I] Memory Bus Width: 192 bits (ECC disabled)
+[11/29/2026-16:10:02] [I] Application Compute Clock Rate: 2.73 GHz
+[11/29/2026-16:10:02] [I] Application Memory Clock Rate: 10.501 GHz
+[11/29/2026-16:10:02] [I] 
+[11/29/2026-16:10:02] [I] Note: The application clock rates do not reflect the actual clock rates that the GPU is currently running at.
+[11/29/2026-16:10:02] [I] 
+[11/29/2026-16:10:02] [I] TensorRT version: 11.3.0
+[11/29/2026-16:10:02] [I] Loading standard plugins
+[11/29/2026-16:10:02] [I] [TRT] [MemUsageChange] Init CUDA: CPU +0, GPU +0, now: CPU 37, GPU 3114 (MiB)
+[11/29/2026-16:10:03] [I] Start parsing network model.
+[11/29/2026-16:10:03] [I] [TRT] ----------------------------------------------------------------
+[11/29/2026-16:10:03] [I] [TRT] Input filename:   /tmp/kirari-rife-prewarm-body1080-20261129/profil/.cache/kirari/modeles/rife_v4.22_lite-fusion3-1088x1920-8b30b93ef8ab0b3c-encode-body-bf6af8a55c7d53b7.onnx
+[11/29/2026-16:10:03] [I] [TRT] ONNX IR version:  0.0.8
+[11/29/2026-16:10:03] [I] [TRT] Opset version:    16
+[11/29/2026-16:10:03] [I] [TRT] Producer name:    pytorch
+[11/29/2026-16:10:03] [I] [TRT] Producer version: 2.2.0
+[11/29/2026-16:10:03] [I] [TRT] Domain:           
+[11/29/2026-16:10:03] [I] [TRT] Model version:    0
+[11/29/2026-16:10:03] [I] [TRT] Doc string:       
+[11/29/2026-16:10:03] [I] [TRT] ----------------------------------------------------------------
+[11/29/2026-16:10:03] [I] Finished parsing network model. Parse time: 0.000289774
+[11/29/2026-16:10:03] [W] [TRT] Could not read cache from: /tmp/kirari-rife-prewarm-body1080-20261129/profil/.cache/kirari/engines/.aji-build-2967321163-566243281/timing.cache. A new cache will be generated and written.
+[11/29/2026-16:10:03] [I] [TRT] [MemUsageChange] Init builder kernel library: CPU +211, GPU +4, now: CPU 451, GPU 3118 (MiB)
+[11/29/2026-16:10:03] [I] [TRT] Global timing cache in use. Profiling results in this builder pass will be stored.
+[11/29/2026-16:10:04] [I] [TRT] Compiler backend is used during engine build.
+[11/29/2026-16:10:05] [I] [TRT] Detected 1 inputs and 1 output network tensors.
+[11/29/2026-16:10:06] [I] [TRT] Total Host Persistent Memory: 16624 bytes
+[11/29/2026-16:10:06] [I] [TRT] Total Device Persistent Memory: 0 bytes
+[11/29/2026-16:10:06] [I] [TRT] Max Scratch Memory: 0 bytes
+[11/29/2026-16:10:06] [I] [TRT] [BlockAssignment] Started assigning block shifts. This will take 6 steps to complete.
+[11/29/2026-16:10:06] [I] [TRT] [BlockAssignment] Algorithm ShiftNTopDown took 0.011752ms to assign 3 blocks to 6 nodes requiring 33423872 bytes.
+[11/29/2026-16:10:06] [I] [TRT] Total Activation Memory: 33423360 bytes
+[11/29/2026-16:10:06] [I] [TRT] Total Weights Memory: 116994688 bytes
+[11/29/2026-16:10:06] [I] [TRT] Compiler backend is used during engine execution.
+[11/29/2026-16:10:06] [I] [TRT] Engine generation completed in 2.95103 seconds.
+[11/29/2026-16:10:06] [I] [TRT] [MemUsageChange] TensorRT-managed allocation in IExecutionContext creation: CPU +0, GPU +32, now: CPU 0, GPU 144 (MiB)
+[11/29/2026-16:10:06] [I] [TRT] Global timing cache in use. Profiling results in this builder pass will be stored.
+[11/29/2026-16:10:06] [I] [TRT] Compiler backend is used during engine build.
+[11/29/2026-16:10:13] [I] [TRT] Detected 1 inputs and 1 output network tensors.
+[11/29/2026-16:10:13] [I] [TRT] Total Host Persistent Memory: 80 bytes
+[11/29/2026-16:10:13] [I] [TRT] Total Device Persistent Memory: 0 bytes
+[11/29/2026-16:10:13] [I] [TRT] Max Scratch Memory: 33423360 bytes
+[11/29/2026-16:10:13] [I] [TRT] [BlockAssignment] Started assigning block shifts. This will take 1 steps to complete.
+[11/29/2026-16:10:13] [I] [TRT] [BlockAssignment] Algorithm ShiftNTopDown took 0.003395ms to assign 1 blocks to 1 nodes requiring 33423360 bytes.
+[11/29/2026-16:10:13] [I] [TRT] Total Activation Memory: 33423360 bytes
+[11/29/2026-16:10:13] [I] [TRT] Total Weights Memory: 4189056 bytes
+[11/29/2026-16:10:13] [I] [TRT] Compiler backend is used during engine execution.
+[11/29/2026-16:10:13] [I] [TRT] Engine generation completed in 7.00115 seconds.
+[11/29/2026-16:10:13] [I] [TRT] [MemUsageChange] TensorRT-managed allocation in IExecutionContext creation: CPU +0, GPU +32, now: CPU 0, GPU 148 (MiB)
+[11/29/2026-16:10:13] [I] [TRT] Global timing cache in use. Profiling results in this builder pass will be stored.
+[11/29/2026-16:10:13] [I] [TRT] Detected 1 inputs and 1 output network tensors.
+[11/29/2026-16:10:13] [I] [TRT] Compiler backend is used during engine build.
+[11/29/2026-16:10:13] [I] [TRT] Total Host Persistent Memory: 16624 bytes
+[11/29/2026-16:10:13] [I] [TRT] Total Device Persistent Memory: 0 bytes
+[11/29/2026-16:10:13] [I] [TRT] Max Scratch Memory: 0 bytes
+[11/29/2026-16:10:13] [I] [TRT] [BlockAssignment] Started assigning block shifts. This will take 6 steps to complete.
+[11/29/2026-16:10:13] [I] [TRT] [BlockAssignment] Algorithm ShiftNTopDown took 0.008903ms to assign 3 blocks to 6 nodes requiring 33423872 bytes.
+[11/29/2026-16:10:13] [I] [TRT] Total Activation Memory: 33423360 bytes
+[11/29/2026-16:10:13] [I] [TRT] Total Weights Memory: 12804 bytes
+[11/29/2026-16:10:13] [I] [TRT] Compiler backend is used during engine execution.
+[11/29/2026-16:10:13] [I] [TRT] Engine generation completed in 0.0617059 seconds.
+[11/29/2026-16:10:13] [I] [TRT] [MemUsageChange] TensorRT-managed allocation in IExecutionContext creation: CPU +0, GPU +32, now: CPU 0, GPU 145 (MiB)
+[11/29/2026-16:10:13] [I] [TRT] [MemUsageStats] Peak memory usage of TRT CPU/GPU memory allocators: CPU 0 MiB, GPU 366 MiB
+[11/29/2026-16:10:13] [I] Created engine with size: 111.638 MiB
+[11/29/2026-16:10:13] [I] Engine built in 10.3087 sec.
+[11/29/2026-16:10:13] [W] [TRT] Could not read cache from: /tmp/kirari-rife-prewarm-body1080-20261129/profil/.cache/kirari/engines/.aji-build-2967321163-566243281/timing.cache. A new cache will be generated and written.
+[11/29/2026-16:10:13] [I] [TRT] Serialized 506 bytes of code generator cache.
+[11/29/2026-16:10:13] [I] [TRT] Serialized 875629 bytes of compilation cache.
+[11/29/2026-16:10:13] [I] [TRT] Serialized 133 timing cache entries
+[11/29/2026-16:10:13] [I] [TRT] Saved 890135 bytes of timing cache to /tmp/kirari-rife-prewarm-body1080-20261129/profil/.cache/kirari/engines/.aji-build-2967321163-566243281/timing.cache
+[11/29/2026-16:10:13] [I] [TRT] Loaded engine size: 111 MiB
+[11/29/2026-16:10:13] [I] Engine deserialized in 0.0138841 sec.
+[11/29/2026-16:10:13] [I] Skipped inference phase since --skipInference is added.
+&&&& PASSED TensorRT.trtexec [TensorRT v110300] [b99] # /tmp/kirari-rife-verdict-v3.9Xrwaa/build/src/app/trtexec --onnx=/tmp/kirari-rife-prewarm-body1080-20261129/profil/.cache/kirari/modeles/rife_v4.22_lite-fusion3-1088x1920-8b30b93ef8ab0b3c-encode-body-bf6af8a55c7d53b7.onnx --device=0 --builderOptimizationLevel=5 --skipInference --tilingOptimizationLevel=0 --inputIOFormats=chw --outputIOFormats=hwc8 --profilingVerbosity=detailed --exportLayerInfo=/tmp/kirari-rife-prewarm-body1080-20261129/profil/.cache/kirari/engines/.aji-build-2967321163-566243281/prewarm.layers.json --timingCacheFile=/tmp/kirari-rife-prewarm-body1080-20261129/profil/.cache/kirari/engines/.aji-build-2967321163-566243281/timing.cache
+[kirari] trtexec : code 0 après 11.5 s
+[kirari] sérialisation à cache chaud
+&&&& RUNNING TensorRT.trtexec [TensorRT v110300] [b99] # /tmp/kirari-rife-verdict-v3.9Xrwaa/build/src/app/trtexec --onnx=/tmp/kirari-rife-prewarm-body1080-20261129/profil/.cache/kirari/modeles/rife_v4.22_lite-fusion3-1088x1920-8b30b93ef8ab0b3c-encode-body-bf6af8a55c7d53b7.onnx --saveEngine=/tmp/kirari-rife-prewarm-body1080-20261129/profil/.cache/kirari/engines/.aji-build-2967321163-566243281/model.engine --device=0 --builderOptimizationLevel=5 --skipInference --tilingOptimizationLevel=0 --inputIOFormats=chw --outputIOFormats=hwc8 --profilingVerbosity=detailed --exportLayerInfo=/tmp/kirari-rife-prewarm-body1080-20261129/profil/.cache/kirari/engines/.aji-build-2967321163-566243281/layers.json --timingCacheFile=/tmp/kirari-rife-prewarm-body1080-20261129/profil/.cache/kirari/engines/.aji-build-2967321163-566243281/timing.cache
+[11/29/2026-16:10:14] [I] === Model Options ===
+[11/29/2026-16:10:14] [I] Format: ONNX
+[11/29/2026-16:10:14] [I] Model: /tmp/kirari-rife-prewarm-body1080-20261129/profil/.cache/kirari/modeles/rife_v4.22_lite-fusion3-1088x1920-8b30b93ef8ab0b3c-encode-body-bf6af8a55c7d53b7.onnx
+[11/29/2026-16:10:14] [I] Output:
+[11/29/2026-16:10:14] [I] === Build Options ===
+[11/29/2026-16:10:14] [I] Memory Pools: workspace: default, dlaSRAM: default, dlaLocalDRAM: default, dlaGlobalDRAM: default, tacticSharedMem: default
+[11/29/2026-16:10:14] [I] avgTiming: 8
+[11/29/2026-16:10:14] [I] Precision: Strongly Typed
+[11/29/2026-16:10:14] [I] Layer Device Types: 
+[11/29/2026-16:10:14] [I] Decomposable Attentions: 
+[11/29/2026-16:10:14] [I] Refit: Disabled
+[11/29/2026-16:10:14] [I] Strip weights: Disabled
+[11/29/2026-16:10:14] [I] Version Compatible: Disabled
+[11/29/2026-16:10:14] [I] ONNX Plugin InstanceNorm: Disabled
+[11/29/2026-16:10:14] [I] ONNX kENABLE_UINT8_AND_ASYMMETRIC_QUANTIZATION_DLA flag: Disabled
+[11/29/2026-16:10:14] [I] ONNX kREPORT_CAPABILITY_DLA flag: Disabled
+[11/29/2026-16:10:14] [I] ONNX kADJUST_FOR_DLA flag: Disabled
+[11/29/2026-16:10:14] [I] ONNX kENABLE_PLUGIN_OVERRIDE flag: Disabled
+[11/29/2026-16:10:14] [I] TensorRT runtime: full
+[11/29/2026-16:10:14] [I] Lean DLL Path: 
+[11/29/2026-16:10:14] [I] Tempfile Controls: { in_memory: allow, temporary: allow }
+[11/29/2026-16:10:14] [I] Exclude Lean Runtime: Disabled
+[11/29/2026-16:10:14] [I] Sparsity: Disabled
+[11/29/2026-16:10:14] [I] Safe mode: Disabled
+[11/29/2026-16:10:14] [I] Build DLA standalone loadable: Disabled
+[11/29/2026-16:10:14] [I] Allow GPU fallback for DLA: Disabled
+[11/29/2026-16:10:14] [I] DirectIO mode: Disabled
+[11/29/2026-16:10:14] [I] Skip inference: Enabled
+[11/29/2026-16:10:14] [I] Save engine: /tmp/kirari-rife-prewarm-body1080-20261129/profil/.cache/kirari/engines/.aji-build-2967321163-566243281/model.engine
+[11/29/2026-16:10:14] [I] Load engine: 
+[11/29/2026-16:10:14] [I] Profiling verbosity: 2
+[11/29/2026-16:10:14] [I] Tactic sources: Using default tactic sources
+[11/29/2026-16:10:14] [I] timingCacheMode: global
+[11/29/2026-16:10:14] [I] timingCacheFile: /tmp/kirari-rife-prewarm-body1080-20261129/profil/.cache/kirari/engines/.aji-build-2967321163-566243281/timing.cache
+[11/29/2026-16:10:14] [I] Enable Compilation Cache: Enabled
+[11/29/2026-16:10:14] [I] Enable Monitor Memory: Disabled
+[11/29/2026-16:10:14] [I] CPU Only Mode: Disabled
+[11/29/2026-16:10:14] [I] errorOnTimingCacheMiss: Disabled
+[11/29/2026-16:10:14] [I] Preview Features: Use default preview flags.
+[11/29/2026-16:10:14] [I] MaxAuxStreams: -1
+[11/29/2026-16:10:14] [I] BuilderOptimizationLevel: 5
+[11/29/2026-16:10:14] [I] MaxTactics: -1
+[11/29/2026-16:10:14] [I] Weight Streaming: Disabled
+[11/29/2026-16:10:14] [I] Runtime Platform: Same As Build
+[11/29/2026-16:10:14] [I] Debug Tensors: 
+[11/29/2026-16:10:14] [I] Distributive Independence: Disabled
+[11/29/2026-16:10:14] [I] Mark Unfused Tensors As Debug Tensors: Disabled
+[11/29/2026-16:10:14] [I] Input(s): chw
+[11/29/2026-16:10:14] [I] Output(s): +hwc8
+[11/29/2026-16:10:14] [I] Input build shapes: model
+[11/29/2026-16:10:14] [I] === System Options ===
+[11/29/2026-16:10:14] [I] Device: 0
+[11/29/2026-16:10:14] [I] DLACore: 
+[11/29/2026-16:10:14] [I] Loaded static plugins:
+[11/29/2026-16:10:14] [I] DLA Workspace Allocation Strategy: default
+[11/29/2026-16:10:14] [I] setPluginsToSerialize:
+[11/29/2026-16:10:14] [I] dynamicPlugins:
+[11/29/2026-16:10:14] [I] ignoreParsedPluginLibs: 0
+[11/29/2026-16:10:14] [I] 
+[11/29/2026-16:10:14] [I] === Inference Options ===
+[11/29/2026-16:10:14] [I] Batch: Explicit
+[11/29/2026-16:10:14] [I] Input inference shapes: model
+[11/29/2026-16:10:14] [I] Iterations: 10
+[11/29/2026-16:10:14] [I] Duration: 3s (+ 200ms warm up)
+[11/29/2026-16:10:14] [I] Sleep time: 0ms
+[11/29/2026-16:10:14] [I] Idle time: 0ms
+[11/29/2026-16:10:14] [I] Inference Streams: 1
+[11/29/2026-16:10:14] [I] ExposeDMA: Disabled
+[11/29/2026-16:10:14] [I] Data transfers: Disabled
+[11/29/2026-16:10:14] [I] Spin-wait: Enabled
+[11/29/2026-16:10:14] [I] Multithreading: Disabled
+[11/29/2026-16:10:14] [I] CUDA Graph: Enabled
+[11/29/2026-16:10:14] [I] Time Deserialize: Disabled
+[11/29/2026-16:10:14] [I] Time Refit: Disabled
+[11/29/2026-16:10:14] [I] NVTX verbosity: 2
+[11/29/2026-16:10:14] [I] Persistent Cache Ratio: 0
+[11/29/2026-16:10:14] [I] Optimization Profile Index: 0
+[11/29/2026-16:10:14] [I] Weight Streaming Budget: 100.000000%
+[11/29/2026-16:10:14] [I] Accuracy Algorithm: L0
+[11/29/2026-16:10:14] [I] Absolute Tolerance (atol): 1e-05
+[11/29/2026-16:10:14] [I] Relative Tolerance (rtol): 1e-05
+[11/29/2026-16:10:14] [I] Inputs:
+[11/29/2026-16:10:14] [I] Debug Tensor Save Destinations:
+[11/29/2026-16:10:14] [I] Dump All Debug Tensor in Formats: 
+[11/29/2026-16:10:14] [I] === Reporting Options ===
+[11/29/2026-16:10:14] [I] Verbose: Disabled
+[11/29/2026-16:10:14] [I] Averages: 10 inferences
+[11/29/2026-16:10:14] [I] Percentiles: 90,95,99
+[11/29/2026-16:10:14] [I] Dump refittable layers:Disabled
+[11/29/2026-16:10:14] [I] Dump output: Disabled
+[11/29/2026-16:10:14] [I] Profile: Disabled
+[11/29/2026-16:10:14] [I] Export timing to JSON file: 
+[11/29/2026-16:10:14] [I] Export output to JSON file: 
+[11/29/2026-16:10:14] [I] Export profile to JSON file: 
+[11/29/2026-16:10:14] [I] 
+[11/29/2026-16:10:14] [I] === Device Information ===
+[11/29/2026-16:10:14] [I] Available Devices: 
+[11/29/2026-16:10:14] [I]   Device 0: "NVIDIA GeForce RTX 4070 Ti" UUID: GPU-734b8f77-0247-bd1e-82eb-5a94bb031e31
+[11/29/2026-16:10:14] [I] Selected Device: NVIDIA GeForce RTX 4070 Ti
+[11/29/2026-16:10:14] [I] Selected Device ID: 0
+[11/29/2026-16:10:14] [I] Selected Device UUID: GPU-734b8f77-0247-bd1e-82eb-5a94bb031e31
+[11/29/2026-16:10:14] [I] Compute Capability: 8.9
+[11/29/2026-16:10:14] [I] SMs: 60
+[11/29/2026-16:10:14] [I] Device Global Memory: 11891 MiB
+[11/29/2026-16:10:14] [I] Shared Memory per SM: 100 KiB
+[11/29/2026-16:10:14] [I] Memory Bus Width: 192 bits (ECC disabled)
+[11/29/2026-16:10:14] [I] Application Compute Clock Rate: 2.73 GHz
+[11/29/2026-16:10:14] [I] Application Memory Clock Rate: 10.501 GHz
+[11/29/2026-16:10:14] [I] 
+[11/29/2026-16:10:14] [I] Note: The application clock rates do not reflect the actual clock rates that the GPU is currently running at.
+[11/29/2026-16:10:14] [I] 
+[11/29/2026-16:10:14] [I] TensorRT version: 11.3.0
+[11/29/2026-16:10:14] [I] Loading standard plugins
+[11/29/2026-16:10:14] [I] [TRT] [MemUsageChange] Init CUDA: CPU +0, GPU +0, now: CPU 37, GPU 3111 (MiB)
+[11/29/2026-16:10:14] [I] Start parsing network model.
+[11/29/2026-16:10:14] [I] [TRT] ----------------------------------------------------------------
+[11/29/2026-16:10:14] [I] [TRT] Input filename:   /tmp/kirari-rife-prewarm-body1080-20261129/profil/.cache/kirari/modeles/rife_v4.22_lite-fusion3-1088x1920-8b30b93ef8ab0b3c-encode-body-bf6af8a55c7d53b7.onnx
+[11/29/2026-16:10:14] [I] [TRT] ONNX IR version:  0.0.8
+[11/29/2026-16:10:14] [I] [TRT] Opset version:    16
+[11/29/2026-16:10:14] [I] [TRT] Producer name:    pytorch
+[11/29/2026-16:10:14] [I] [TRT] Producer version: 2.2.0
+[11/29/2026-16:10:14] [I] [TRT] Domain:           
+[11/29/2026-16:10:14] [I] [TRT] Model version:    0
+[11/29/2026-16:10:14] [I] [TRT] Doc string:       
+[11/29/2026-16:10:14] [I] [TRT] ----------------------------------------------------------------
+[11/29/2026-16:10:14] [I] Finished parsing network model. Parse time: 0.000279876
+[11/29/2026-16:10:14] [I] [TRT] Loaded 890135 bytes of cache from file: /tmp/kirari-rife-prewarm-body1080-20261129/profil/.cache/kirari/engines/.aji-build-2967321163-566243281/timing.cache
+[11/29/2026-16:10:14] [I] [TRT] [MemUsageChange] Init builder kernel library: CPU +204, GPU +4, now: CPU 516, GPU 3115 (MiB)
+[11/29/2026-16:10:14] [I] [TRT] Global timing cache in use. Profiling results in this builder pass will be stored.
+[11/29/2026-16:10:14] [I] [TRT] Detected 1 inputs and 1 output network tensors.
+[11/29/2026-16:10:14] [I] [TRT] Compiler backend is used during engine build.
+[11/29/2026-16:10:15] [I] [TRT] Total Host Persistent Memory: 16624 bytes
+[11/29/2026-16:10:15] [I] [TRT] Total Device Persistent Memory: 0 bytes
+[11/29/2026-16:10:15] [I] [TRT] Max Scratch Memory: 0 bytes
+[11/29/2026-16:10:15] [I] [TRT] [BlockAssignment] Started assigning block shifts. This will take 6 steps to complete.
+[11/29/2026-16:10:15] [I] [TRT] [BlockAssignment] Algorithm ShiftNTopDown took 0.00845ms to assign 3 blocks to 6 nodes requiring 33423872 bytes.
+[11/29/2026-16:10:15] [I] [TRT] Total Activation Memory: 33423360 bytes
+[11/29/2026-16:10:15] [I] [TRT] Total Weights Memory: 12804 bytes
+[11/29/2026-16:10:15] [I] [TRT] Compiler backend is used during engine execution.
+[11/29/2026-16:10:15] [I] [TRT] Engine generation completed in 0.268179 seconds.
+[11/29/2026-16:10:15] [I] [TRT] [MemUsageChange] TensorRT-managed allocation in IExecutionContext creation: CPU +0, GPU +31, now: CPU 0, GPU 32 (MiB)
+[11/29/2026-16:10:15] [I] [TRT] Global timing cache in use. Profiling results in this builder pass will be stored.
+[11/29/2026-16:10:15] [I] [TRT] Compiler backend is used during engine build.
+[11/29/2026-16:10:16] [I] [TRT] Detected 1 inputs and 1 output network tensors.
+[11/29/2026-16:10:16] [I] [TRT] Total Host Persistent Memory: 80 bytes
+[11/29/2026-16:10:16] [I] [TRT] Total Device Persistent Memory: 0 bytes
+[11/29/2026-16:10:16] [I] [TRT] Max Scratch Memory: 33423360 bytes
+[11/29/2026-16:10:16] [I] [TRT] [BlockAssignment] Started assigning block shifts. This will take 1 steps to complete.
+[11/29/2026-16:10:16] [I] [TRT] [BlockAssignment] Algorithm ShiftNTopDown took 0.003446ms to assign 1 blocks to 1 nodes requiring 33423360 bytes.
+[11/29/2026-16:10:16] [I] [TRT] Total Activation Memory: 33423360 bytes
+[11/29/2026-16:10:16] [I] [TRT] Total Weights Memory: 4189056 bytes
+[11/29/2026-16:10:16] [I] [TRT] Compiler backend is used during engine execution.
+[11/29/2026-16:10:16] [I] [TRT] Engine generation completed in 1.41164 seconds.
+[11/29/2026-16:10:16] [I] [TRT] [MemUsageChange] TensorRT-managed allocation in IExecutionContext creation: CPU +0, GPU +32, now: CPU 0, GPU 36 (MiB)
+[11/29/2026-16:10:16] [I] [TRT] Global timing cache in use. Profiling results in this builder pass will be stored.
+[11/29/2026-16:10:16] [I] [TRT] Detected 1 inputs and 1 output network tensors.
+[11/29/2026-16:10:16] [I] [TRT] Compiler backend is used during engine build.
+[11/29/2026-16:10:16] [I] [TRT] Total Host Persistent Memory: 16624 bytes
+[11/29/2026-16:10:16] [I] [TRT] Total Device Persistent Memory: 0 bytes
+[11/29/2026-16:10:16] [I] [TRT] Max Scratch Memory: 0 bytes
+[11/29/2026-16:10:16] [I] [TRT] [BlockAssignment] Started assigning block shifts. This will take 6 steps to complete.
+[11/29/2026-16:10:16] [I] [TRT] [BlockAssignment] Algorithm ShiftNTopDown took 0.008588ms to assign 3 blocks to 6 nodes requiring 33423872 bytes.
+[11/29/2026-16:10:16] [I] [TRT] Total Activation Memory: 33423360 bytes
+[11/29/2026-16:10:16] [I] [TRT] Total Weights Memory: 12804 bytes
+[11/29/2026-16:10:16] [I] [TRT] Compiler backend is used during engine execution.
+[11/29/2026-16:10:16] [I] [TRT] Engine generation completed in 0.0574588 seconds.
+[11/29/2026-16:10:16] [I] [TRT] [MemUsageChange] TensorRT-managed allocation in IExecutionContext creation: CPU +0, GPU +31, now: CPU 0, GPU 33 (MiB)
+[11/29/2026-16:10:16] [I] [TRT] [MemUsageStats] Peak memory usage of TRT CPU/GPU memory allocators: CPU 0 MiB, GPU 64 MiB
+[11/29/2026-16:10:16] [I] Created engine with size: 0.0753899 MiB
+[11/29/2026-16:10:16] [I] Engine built in 2.02217 sec.
+[11/29/2026-16:10:16] [I] [TRT] Loaded 890135 bytes of cache from file: /tmp/kirari-rife-prewarm-body1080-20261129/profil/.cache/kirari/engines/.aji-build-2967321163-566243281/timing.cache
+[11/29/2026-16:10:16] [I] [TRT] Serialized 506 bytes of code generator cache.
+[11/29/2026-16:10:16] [I] [TRT] Serialized 875629 bytes of compilation cache.
+[11/29/2026-16:10:16] [I] [TRT] Serialized 133 timing cache entries
+[11/29/2026-16:10:16] [I] [TRT] Saved 890135 bytes of timing cache to /tmp/kirari-rife-prewarm-body1080-20261129/profil/.cache/kirari/engines/.aji-build-2967321163-566243281/timing.cache
+[11/29/2026-16:10:16] [I] Engine deserialized in 0.000846217 sec.
+[11/29/2026-16:10:16] [I] Skipped inference phase since --skipInference is added.
+&&&& PASSED TensorRT.trtexec [TensorRT v110300] [b99] # /tmp/kirari-rife-verdict-v3.9Xrwaa/build/src/app/trtexec --onnx=/tmp/kirari-rife-prewarm-body1080-20261129/profil/.cache/kirari/modeles/rife_v4.22_lite-fusion3-1088x1920-8b30b93ef8ab0b3c-encode-body-bf6af8a55c7d53b7.onnx --saveEngine=/tmp/kirari-rife-prewarm-body1080-20261129/profil/.cache/kirari/engines/.aji-build-2967321163-566243281/model.engine --device=0 --builderOptimizationLevel=5 --skipInference --tilingOptimizationLevel=0 --inputIOFormats=chw --outputIOFormats=hwc8 --profilingVerbosity=detailed --exportLayerInfo=/tmp/kirari-rife-prewarm-body1080-20261129/profil/.cache/kirari/engines/.aji-build-2967321163-566243281/layers.json --timingCacheFile=/tmp/kirari-rife-prewarm-body1080-20261129/profil/.cache/kirari/engines/.aji-build-2967321163-566243281/timing.cache
+[kirari] trtexec : code 0 après 3.2 s

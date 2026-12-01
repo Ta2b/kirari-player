@@ -1,0 +1,9 @@
+[
+  "/tmp/kirari-rife-verdict-v3.9Xrwaa/build/src/gpu/cuda/backend/trtexec",
+  "--loadEngine=/tmp/kirari-rife-verdict-v3.9Xrwaa/build/tests/unit/backend_tensorrt/engines/aji-v3-e62b396ceecee988c1378a0dfc6a2a26391f38a08ca1a08eb7427f42fa109071.engine",
+  "--loadInputs=pair01:/tmp/kirari-drba4k-prewarm-20261129/real-oracle/pair01.f16,pair12:/tmp/kirari-drba4k-prewarm-20261129/real-oracle/pair12.f16",
+  "--warmUp=0",
+  "--duration=0",
+  "--iterations=1",
+  "--dumpRawBindingsToFile"
+]

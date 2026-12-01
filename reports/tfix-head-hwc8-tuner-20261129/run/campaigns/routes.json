@@ -1,0 +1,72 @@
+[
+  {
+    "label": "fast5-route-00",
+    "sha": "0560def90557400139d27d029098fd3efa25cc3a52d24d11ec61b731ba60e9d7",
+    "route": "-tactic:global_tactics=on -cask:allow_tactic_updates=off -tactic:tiled_layout=on -cask_fusion:cost=on",
+    "tuner_record": {
+      "iter": 0,
+      "build_route": "-tactic:global_tactics=on -cask:allow_tactic_updates=off -tactic:tiled_layout=on -cask_fusion:cost=on",
+      "crash": false,
+      "error_message": "",
+      "accuracy_loss": null,
+      "gpu_time": 0.7343809239445707,
+      "engine_path": "/tmp/kirari-tfix-head-tuner.YKv4sv/run/campaigns/fast5/tuned.plan.iter0"
+    }
+  },
+  {
+    "label": "fast5-route-01",
+    "sha": "fd3a1efe6a48b5a5dd273c34f7d583095a70bf59a9f0c706ea6d97a50e642d59",
+    "route": "-tactic:global_tactics=on -cask:allow_tactic_updates=off -tactic:tiled_layout=on -cask_fusion:cost=off",
+    "tuner_record": {
+      "iter": 1,
+      "build_route": "-tactic:global_tactics=on -cask:allow_tactic_updates=off -tactic:tiled_layout=on -cask_fusion:cost=off",
+      "crash": false,
+      "error_message": "",
+      "accuracy_loss": null,
+      "gpu_time": 0.720826330806643,
+      "engine_path": "/tmp/kirari-tfix-head-tuner.YKv4sv/run/campaigns/fast5/tuned.plan.iter1"
+    }
+  },
+  {
+    "label": "fast5-route-03",
+    "sha": "cb5c4b079057092fef675cc4dff71a0e691992b24e778362ed18c25e8c9f7035",
+    "route": "-tactic:global_tactics=on -cask:allow_tactic_updates=on -tactic:tiled_layout=on -cask_fusion:cost=on",
+    "tuner_record": {
+      "iter": 3,
+      "build_route": "-tactic:global_tactics=on -cask:allow_tactic_updates=on -tactic:tiled_layout=on -cask_fusion:cost=on",
+      "crash": false,
+      "error_message": "",
+      "accuracy_loss": null,
+      "gpu_time": 0.7320620992909307,
+      "engine_path": "/tmp/kirari-tfix-head-tuner.YKv4sv/run/campaigns/fast5/tuned.plan.iter3"
+    }
+  },
+  {
+    "label": "fast5-route-04",
+    "sha": "fe7b583f96bff3b59543f427a0a530d05e4c4590d619dc81301fa9f0b3c73018",
+    "route": "-tactic:global_tactics=off -cask:allow_tactic_updates=off -tactic:tiled_layout=on -cask_fusion:cost=on",
+    "tuner_record": {
+      "iter": 4,
+      "build_route": "-tactic:global_tactics=off -cask:allow_tactic_updates=off -tactic:tiled_layout=on -cask_fusion:cost=on",
+      "crash": false,
+      "error_message": "",
+      "accuracy_loss": null,
+      "gpu_time": 0.832514656914605,
+      "engine_path": "/tmp/kirari-tfix-head-tuner.YKv4sv/run/campaigns/fast5/tuned.plan.iter4"
+    }
+  },
+  {
+    "label": "tactics40-route-00",
+    "sha": "aee636145ea83f0542d9d55a79507432a94315f064d1696d9d47e69b171358da",
+    "route": "-cask_fusion:num_tactics=40",
+    "tuner_record": {
+      "iter": 0,
+      "build_route": "-cask_fusion:num_tactics=40",
+      "crash": false,
+      "error_message": "",
+      "accuracy_loss": null,
+      "gpu_time": 0.7251164669773529,
+      "engine_path": "/tmp/kirari-tfix-head-tuner.YKv4sv/run/campaigns/tactics40/tuned.plan.iter0"
+    }
+  }
+]

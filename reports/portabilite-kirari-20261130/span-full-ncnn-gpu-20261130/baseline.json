@@ -1,0 +1,34 @@
+{
+  "stock_sha256": "cc34d3da068775f7afe4f9c6fc097a2d2d8902d163fb39b80e442de6a6a2c942",
+  "oracle_sha256": "197807bc4fa64a0900bba1cbdd53e3a888368ff6ea961fac3a27957a897333c9",
+  "metrics": {
+    "max_abs": 0.0054890066385269165,
+    "p99_abs": 0.0012223422527313232,
+    "rms": [
+      0.0003992948253926472,
+      0.00031270026524073336,
+      0.0004380482085173506
+    ],
+    "psnr_db": [
+      67.97412635899735,
+      70.09743500753417,
+      67.169561829144
+    ],
+    "finite": true,
+    "shape": [
+      1,
+      3,
+      2160,
+      3840
+    ]
+  },
+  "guards": {
+    "fp32_max_abs": 0.0001,
+    "fp32_min_db_channel": 80,
+    "fp16_max_abs_ratio": 1.1,
+    "fp16_p99_ratio": 1.1,
+    "fp16_db_loss": 0.25,
+    "fp16_min_db_channel": 55
+  },
+  "scope": "garde exploratoire contre NVIDIA stock historique, pas qualit\u00e9 vid\u00e9o enti\u00e8re"
+}

@@ -1,0 +1,5 @@
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/iree-custom-c64/cpu-v1/tool/iree/compiler/_mlir_libs/iree-compile --version
+IREE (https://iree.dev):
+  IREE compiler version 3.14.0rc20261115 @ 5332c68297a68fafd596277d7686f91009ebf1cb
+  LLVM version 24.0.0git
+  Optimized build

@@ -1,0 +1,121 @@
+diff -ruN base/src/prepare/gmfss_fused.h work/src/prepare/gmfss_fused.h
+--- base/src/prepare/gmfss_fused.h	2026-11-30 00:17:46.000000000 +0100
++++ work/src/prepare/gmfss_fused.h	2026-11-30 00:30:43.516576607 +0100
+@@ -24,9 +24,8 @@
+ // entière et l'IFNet, avec leurs tailles et leurs SHA-256.
+ inline constexpr std::string_view kGmfssFusedExtension = ".gmfssfused";
+ 
+-// Seule la fusion 1920 × 1152 t2 a reproduit le gonflement à froid et passé la qualification
+-// du préchauffage sur RTX 4070 Ti/TensorRT 11.3/Linux. Ne pas changer la sélection historique
+-// des tactiques des autres graphes ou configurations sans qualification.
++// Seule la fusion 1920 × 1152 t2 a reproduit le gonflement à froid sur RTX 4070 Ti/Linux.
++// La 11.3 est qualifiée ; le candidat exact 11.5 doit repasser les contrôles avant publication.
+ inline constexpr std::string_view kGmfssFusion1080T2Sha =
+     "76b14e6b8fc49cc12b914f82bc8accfbc5ff0abc684b902ec056e762c1320f9e";
+ constexpr bool gmfss_fusion_needs_prewarm(std::string_view sha, const TrtRuntime& runtime,
+@@ -36,8 +35,7 @@
+ #else
+   constexpr bool qualified_os = false;
+ #endif
+-  return qualified_os && sha == kGmfssFusion1080T2Sha && runtime.major == 11 && runtime.minor == 3 &&
+-         runtime.patch == 0 && runtime.headers_build == 99 && loaded_build == 99 &&
++  return qualified_os && sha == kGmfssFusion1080T2Sha && prewarm_runtime_candidate(runtime, loaded_build) &&
+          device.name == "NVIDIA GeForce RTX 4070 Ti" && device.sm_major == 8 && device.sm_minor == 9;
+ }
+ 
+diff -ruN base/src/prepare/identity.h work/src/prepare/identity.h
+--- base/src/prepare/identity.h	2026-11-30 00:17:46.000000000 +0100
++++ work/src/prepare/identity.h	2026-11-30 00:30:43.495576309 +0100
+@@ -78,6 +78,16 @@
+   std::string token() const;
+ };
+ 
++// Candidat de migration : vérifier les sérialisations chaudes RIFE/GMFSS sous 11.5.0.63 / CUDA 13.5,
++// sans étendre le certificat DistilDRBA 4K. Le manifeste de release fixe aussi le patch exact de CUDA.
++// La qualification numérique et la publication du paquet restent des étapes distinctes.
++inline constexpr bool prewarm_runtime_candidate(const TrtRuntime& runtime, int loaded_build) {
++  return runtime.major == 11 && runtime.patch == 0 &&
++         ((runtime.minor == 3 && runtime.headers_build == 99 && loaded_build == 99) ||
++          (runtime.minor == 5 && runtime.headers_build == 63 && loaded_build == 63 &&
++           runtime.cuda_runtime == 13050));
++}
++
+ // Décode getInferLibVersion() : 110300 → 11.3.0, et l'ancien codage 8601 → 8.6.1.
+ TrtRuntime decode_infer_lib_version(std::int32_t version);
+ 
+diff -ruN base/src/prepare/rife_prewarm.h work/src/prepare/rife_prewarm.h
+--- base/src/prepare/rife_prewarm.h	2026-11-30 00:17:46.000000000 +0100
++++ work/src/prepare/rife_prewarm.h	2026-11-30 00:30:43.536576891 +0100
+@@ -13,8 +13,7 @@
+ #endif
+   const auto& runtime = config.runtime;
+   const auto& device = config.device;
+-  if (!qualified_os || runtime.major != 11 || runtime.minor != 3 || runtime.patch != 0 ||
+-      runtime.headers_build != 99 || config.prebuilt_runtime_build != 99 ||
++  if (!qualified_os || !prewarm_runtime_candidate(runtime, config.prebuilt_runtime_build) ||
+       device.name != "NVIDIA GeForce RTX 4070 Ti" || device.sm_major != 8 || device.sm_minor != 9 ||
+       model.precision != gpu::TensorType::F16 || config.hwc8_io)
+     return false;
+diff -ruN base/tests/unit/prepare/builder_test.cpp work/tests/unit/prepare/builder_test.cpp
+--- base/tests/unit/prepare/builder_test.cpp	2026-11-30 00:17:46.000000000 +0100
++++ work/tests/unit/prepare/builder_test.cpp	2026-11-30 00:31:01.642834073 +0100
+@@ -107,6 +107,45 @@
+   CHECK_FALSE(rife_encoder_needs_prewarm(encoder, bad_config));
+ }
+ 
++TEST_CASE("TrtexecBuilder : candidat 11.5.0.63 CUDA 13.5, préchauffage strictement borné",
++          "[prepare][builder][prewarm]") {
++  TrtexecConfig config;
++  config.runtime = {.major = 11, .minor = 5, .patch = 0, .headers_build = 63, .cuda_runtime = 13050};
++  config.device = {.name = "NVIDIA GeForce RTX 4070 Ti", .sm_major = 8, .sm_minor = 9};
++  config.prebuilt_runtime_build = 63;
++  const kirari::gpu::ModelSpec encoder{
++      .sha256 = "259e83faeffe18555ddbb522e3efe68a4d95410bce5da3e699332a5b421ac774"};
++  const kirari::gpu::ModelSpec body{
++      .sha256 = "bf6af8a55c7d53b70c9ef9eeea2c088bd1218516afdaf2965bde257f491c4f09", .tuned = false};
++  const auto check = [&](TrtexecConfig candidate, bool expected) {
++    CHECK(gmfss_fusion_needs_prewarm(kGmfssFusion1080T2Sha, candidate.runtime, candidate.device,
++                                     candidate.prebuilt_runtime_build) == expected);
++    CHECK(rife_encoder_needs_prewarm(encoder, candidate) == expected);
++    candidate.hwc8_output = true;
++    CHECK(rife_encoder_needs_prewarm(body, candidate) == expected);
++  };
++#if defined(__linux__)
++  check(config, true);
++#else
++  check(config, false);
++#endif
++  auto other = config;
++  other.runtime.patch = 1;
++  check(other, false);
++  other = config;
++  other.runtime.headers_build = 99;
++  check(other, false);
++  other = config;
++  other.prebuilt_runtime_build = 99;
++  check(other, false);
++  other = config;
++  other.runtime.cuda_runtime = 13040;
++  check(other, false);
++  other = config;
++  other.device.name = "NVIDIA GeForce RTX 4090";
++  check(other, false);
++}
++
+ TEST_CASE("TrtexecBuilder : préchauffe sans écrire le plan froid", "[prepare][builder][prewarm]") {
+   Bench bench("prewarm-needed");
+   bench.config.prewarm_cache = true;
+diff -ruN base/tests/unit/prepare/drba4k_prewarm_test.cpp work/tests/unit/prepare/drba4k_prewarm_test.cpp
+--- base/tests/unit/prepare/drba4k_prewarm_test.cpp	2026-11-30 00:17:46.000000000 +0100
++++ work/tests/unit/prepare/drba4k_prewarm_test.cpp	2026-11-30 00:31:01.664834385 +0100
+@@ -48,6 +48,10 @@
+   bad = cfg;
+   bad.runtime.minor = 5;
+   CHECK_FALSE(drba4k_prefers_classic(model, bad, shape));
++  bad.runtime.headers_build = 63;
++  bad.runtime.cuda_runtime = 13050;
++  bad.prebuilt_runtime_build = 63;
++  CHECK_FALSE(drba4k_prefers_classic(model, bad, shape));  // certificat 11.3, pas celui du candidat 11.5
+   bad = cfg;
+   bad.prebuilt_runtime_build = 63;
+   CHECK_FALSE(drba4k_prefers_classic(model, bad, shape));

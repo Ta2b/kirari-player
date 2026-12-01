@@ -1,0 +1,60 @@
+{
+  "graph": "span",
+  "target": "rdna3",
+  "source_sha256": "f6e79e4f83a81b47659924069a16ae8830349667a83b9542e8953921451236d4",
+  "torch_mlir_sha256": "b5e32dc460770fe767fcbfe5c731eddf1cfeeaa8f73473f4601802199b7c375f",
+  "inputs": [
+    {
+      "name": "/block_3/Mul_output_0",
+      "type": "FLOAT16",
+      "shape": [
+        1,
+        64,
+        540,
+        960
+      ]
+    }
+  ],
+  "outputs": [
+    {
+      "name": "/block_4/Mul_output_0",
+      "type": "FLOAT16",
+      "shape": [
+        1,
+        64,
+        540,
+        960
+      ]
+    }
+  ],
+  "method": "remove target WGP mma capability list only; keep compute/storage FP16 and all other bytes",
+  "execution": "not-run",
+  "executable_sources": {
+    "returncode": 0,
+    "sha256": "e82885ac3e058834e8d061ab5acce531610158517654668fba0c2fab01e99f5f",
+    "bytes": 495042
+  },
+  "modified_executable_sources": {
+    "sha256": "b7fb0b5bfb0013e614de6fddd52f64b1d4c2bf048240cd269b611c86ee7197e2",
+    "removed_lists": 6,
+    "removed_mma_types": [
+      "mma = [<WMMAR3_F32_16x16x16_F16>, <WMMAR3_F16_16x16x16_F16>, <WMMAR3_F32_16x16x16_BF16>, <WMMAR3_BF16_16x16x16_BF16>, <WMMAR3_I32_16x16x16_I8>]"
+    ]
+  },
+  "executable_configurations": {
+    "returncode": 0,
+    "sha256": "30fe401c85d695050ecfe75e34dc0777c58974a38d1783533c3d28d2152a9607",
+    "bytes": 497454,
+    "translation_pipelines": [
+      "#iree_codegen.translation_info<pipeline = #iree_gpu.spirv_pipeline<BaseDistribute",
+      "#iree_codegen.translation_info<pipeline = #iree_gpu.spirv_pipeline<MatmulPromoteVectorize"
+    ]
+  },
+  "compile": {
+    "returncode": 0,
+    "log": "span-rdna3-no-mma-target-compile.log",
+    "artifact": "span-rdna3-no-mma-target.vmfb",
+    "bytes": 349994,
+    "sha256": "6efdf69b731dad5a352595b08e08dd9a8685a091b8a8c196440c3032b3424043"
+  }
+}

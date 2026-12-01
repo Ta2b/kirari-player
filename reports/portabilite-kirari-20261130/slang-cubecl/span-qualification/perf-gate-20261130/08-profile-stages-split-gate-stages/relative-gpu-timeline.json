@@ -1,0 +1,142 @@
+[
+  {
+    "pass": 1,
+    "iteration": 0,
+    "stage": "c3",
+    "start_us": 0.0,
+    "end_us": 801.792
+  },
+  {
+    "pass": 1,
+    "iteration": 0,
+    "stage": "gate",
+    "start_us": 801.792,
+    "end_us": 1321.984
+  },
+  {
+    "pass": 1,
+    "iteration": 1,
+    "stage": "c3",
+    "start_us": 0.0,
+    "end_us": 799.744
+  },
+  {
+    "pass": 1,
+    "iteration": 1,
+    "stage": "gate",
+    "start_us": 799.744,
+    "end_us": 1311.7440000000001
+  },
+  {
+    "pass": 1,
+    "iteration": 2,
+    "stage": "c3",
+    "start_us": 0.0,
+    "end_us": 1390.59
+  },
+  {
+    "pass": 1,
+    "iteration": 2,
+    "stage": "gate",
+    "start_us": 1390.59,
+    "end_us": 1936.382
+  },
+  {
+    "pass": 1,
+    "iteration": 3,
+    "stage": "c3",
+    "start_us": 0.0,
+    "end_us": 1047.55
+  },
+  {
+    "pass": 1,
+    "iteration": 3,
+    "stage": "gate",
+    "start_us": 1047.55,
+    "end_us": 1798.1419999999998
+  },
+  {
+    "pass": 1,
+    "iteration": 4,
+    "stage": "c3",
+    "start_us": 0.0,
+    "end_us": 806.912
+  },
+  {
+    "pass": 1,
+    "iteration": 4,
+    "stage": "gate",
+    "start_us": 806.912,
+    "end_us": 1703.9360000000001
+  },
+  {
+    "pass": 2,
+    "iteration": 0,
+    "stage": "c3",
+    "start_us": 0.0,
+    "end_us": 797.696
+  },
+  {
+    "pass": 2,
+    "iteration": 0,
+    "stage": "gate",
+    "start_us": 797.696,
+    "end_us": 1310.72
+  },
+  {
+    "pass": 2,
+    "iteration": 1,
+    "stage": "c3",
+    "start_us": 0.0,
+    "end_us": 797.696
+  },
+  {
+    "pass": 2,
+    "iteration": 1,
+    "stage": "gate",
+    "start_us": 797.696,
+    "end_us": 1311.7440000000001
+  },
+  {
+    "pass": 2,
+    "iteration": 2,
+    "stage": "c3",
+    "start_us": 0.0,
+    "end_us": 803.84
+  },
+  {
+    "pass": 2,
+    "iteration": 2,
+    "stage": "gate",
+    "start_us": 803.84,
+    "end_us": 1356.8000000000002
+  },
+  {
+    "pass": 2,
+    "iteration": 3,
+    "stage": "c3",
+    "start_us": 0.0,
+    "end_us": 803.84
+  },
+  {
+    "pass": 2,
+    "iteration": 3,
+    "stage": "gate",
+    "start_us": 803.84,
+    "end_us": 1330.176
+  },
+  {
+    "pass": 2,
+    "iteration": 4,
+    "stage": "c3",
+    "start_us": 0.0,
+    "end_us": 802.816
+  },
+  {
+    "pass": 2,
+    "iteration": 4,
+    "stage": "gate",
+    "start_us": 802.816,
+    "end_us": 1316.864
+  }
+]

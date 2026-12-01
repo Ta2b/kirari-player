@@ -1,0 +1,17 @@
+{
+  "scope": "exact RC11 gate drawn input/FP32 twin, challenger prospective \u226575.5711 dB; no timing",
+  "floor_db": 75.57107858,
+  "base_db": 75.69373414,
+  "threshold_db": 75.5711,
+  "candidate_db": 63.807636221075725,
+  "rc11_code_threshold_db": 75.07107858,
+  "rc11_historical_rule_pass": false,
+  "meets_reference_floor": false,
+  "strict_pass": false,
+  "finite": true,
+  "input_sha256": "74035ad1728707a8c2fd0d461c3b340ae28a00eac127223fb713f246a4d2330c",
+  "twin_sha256": "9e5a56e8c6182bab08a7fbf02ef2857bfbcb5c546ace5a261ba7955b74cf8323",
+  "candidate_sha256": "40b1720be367fd822e7c766e07462f35de62cdcab302f7088aa913c914a1ceb0",
+  "gate_log_sha256": "3de8071b3e6f14ac5427ce91a930d15f4704609918de8f3cecf0915abf8c6638",
+  "candidate_log_sha256": "c43097b65b4b71e08706a0ebe79487e2913c0b3b70a4375b53870bef66e154df"
+}

@@ -1,0 +1,401 @@
+diff --git a/src/gpu/vulkan/backend/queue.cpp b/src/gpu/vulkan/backend/queue.cpp
+index e2f068e..a5c8f65 100644
+--- a/src/gpu/vulkan/backend/queue.cpp
++++ b/src/gpu/vulkan/backend/queue.cpp
+@@ -131,22 +131,45 @@ Done BackendQueue::submit(Recording& recording, std::span<const TimelinePoint> e
+ }
+ 
+ Done BackendQueue::submit_shared(const SharedSubmission& submit) {
++  bool stamped = false;
++  return submit_shared(submit, {}, stamped);
++}
++
++Done BackendQueue::submit_shared(const SharedSubmission& submit, SubmitStamps stamps, bool& stamped) {
++  stamped = false;
+   if (files_ != 1 || !submit)
+     return std::unexpected(Refusal{.code = RefusalCode::InputMismatch,
+                                    .detail = "soumission partagée sans file unique ou sans moteur"});
++  if ((stamps.before != nullptr) != (stamps.after != nullptr) ||
++      (stamps.before &&
++       (stamps.before == stamps.after || &stamps.before->context() != context_ ||
++        &stamps.after->context() != context_ || !stamps.before->finished() || !stamps.after->finished())))
++    return std::unexpected(Refusal{.code = RefusalCode::InputMismatch,
++                                   .detail = "estampilles de soumission partagée invalides"});
+   LaneState& state = lanes_[kMain];
+-  if (state.value == 0 || !state.pending.empty()) {
++  if (stamps.before || state.value == 0 || !state.pending.empty()) {
+     waits_.assign(state.pending.begin(), state.pending.end());
+     if (state.value > 0) waits_.push_back(last());
+     const std::array ready{state.timeline.at(state.value + 1)};
+-    if (auto joined = context_->enqueue_join(waits_, ready, state.file); !joined) return joined;
++    auto published = stamps.before ? context_->enqueue(*stamps.before, waits_, ready, state.file)
++                                   : context_->enqueue_join(waits_, ready, state.file);
++    if (!published) return published;
+     ++state.value;
+     state.pending.clear();
+   }
+   if (auto flushed = context_->flush(); !flushed) return flushed;
+-  auto done = submit(last(), state.timeline.at(state.value + 1));
+-  if (done) ++state.value;
+-  return done;
++  const TimelinePoint end = state.timeline.at(state.value + 1);
++  auto submitted = submit(last(), end);
++  if (!submitted) return submitted;
++  ++state.value;
++  // Le point publié au consommateur reste celui du calcul. L'estampille attend ce
++  // point avec sa propre timeline, sans réemprunter les vues du moteur ni promettre
++  // une seconde valeur sur la timeline commune.
++  if (stamps.after) {
++    const std::array waits{end};
++    if (context_->enqueue(*stamps.after, waits, {}, state.file)) stamped = context_->flush().has_value();
++  }
++  return {};
+ }
+ 
+ std::expected<TimelinePoint, Refusal> BackendQueue::joined() {
+diff --git a/src/gpu/vulkan/backend/queue.h b/src/gpu/vulkan/backend/queue.h
+index 979d580..8cc85a9 100644
+--- a/src/gpu/vulkan/backend/queue.h
++++ b/src/gpu/vulkan/backend/queue.h
+@@ -61,6 +61,9 @@ class BackendQueue {
+   // Sur refus, le callback garantit qu'il n'a engagé aucun travail non retraité.
+   using SharedSubmission = std::function<Done(TimelinePoint ready, TimelinePoint done)>;
+   Done submit_shared(const SharedSubmission& submit);
++  // Les deux estampilles ne touchent aucun résultat de l'inférence. ready suit la première,
++  // et la seconde attend done. Un refus de l'estampille de fin perd seulement la mesure.
++  Done submit_shared(const SharedSubmission& submit, SubmitStamps stamps, bool& stamped);
+ 
+   // Le point atteint quand la dernière soumission de la voie courante s'achève (valeur 0 avant la
+   // première).
+diff --git a/src/gpu/vulkan/backend/shared_model_runtime.h b/src/gpu/vulkan/backend/shared_model_runtime.h
+index 007d5ae..7878e6f 100644
+--- a/src/gpu/vulkan/backend/shared_model_runtime.h
++++ b/src/gpu/vulkan/backend/shared_model_runtime.h
+@@ -4,6 +4,7 @@
+ #include <functional>
+ #include <memory>
+ #include <span>
++#include <string_view>
+ 
+ #include "gpu/backend.h"
+ #include "gpu/vulkan/compute/refuse.h"
+@@ -14,12 +15,16 @@ class BackendQueue;
+ class VkContext;
+ class MemoryAllocator;
+ class PipelineCache;
++class StageClock;
+ 
+ // Les tenseurs et leurs offsets appartiennent à VulkanBackend. Le moteur
+ // conserve ses enregistrements jusqu'à la retraite de leurs soumissions.
+ class SharedModelEngine : public Engine {
+  public:
+   virtual Done enqueue(BackendQueue& queue, std::span<const Tensor> inputs, std::span<Tensor> outputs) = 0;
++  virtual Done enqueue_profiled(BackendQueue& queue, std::span<const Tensor> inputs,
++                                std::span<Tensor> outputs, StageClock* clock, std::string_view role,
++                                std::string_view stage);
+ };
+ 
+ class SharedModelProvider {
+diff --git a/src/gpu/vulkan/backend/shared_models/rife_ncnn.cpp b/src/gpu/vulkan/backend/shared_models/rife_ncnn.cpp
+index d14af73..64b2c9f 100644
+--- a/src/gpu/vulkan/backend/shared_models/rife_ncnn.cpp
++++ b/src/gpu/vulkan/backend/shared_models/rife_ncnn.cpp
+@@ -10,6 +10,7 @@
+ #include "gpu/vulkan/backend/queue.h"
+ #include "gpu/vulkan/backend/shared_model_runtime.h"
+ #include "gpu/vulkan/backend/shared_models/rife_ncnn_runtime.h"
++#include "gpu/vulkan/backend/stage_clock.h"
+ #include "gpu/vulkan/compute/caps.h"
+ #include "prepare/rife_split.h"
+ #include "prepare/sha256.h"
+@@ -103,6 +104,11 @@ class MotionEngine final : public SharedModelEngine {
+   void next_pair_follows() override { hint_ = Reuse::Follows; }
+ 
+   Done enqueue(BackendQueue& queue, std::span<const Tensor> inputs, std::span<Tensor> outputs) override {
++    return enqueue_profiled(queue, inputs, outputs, nullptr, {}, {});
++  }
++
++  Done enqueue_profiled(BackendQueue& queue, std::span<const Tensor> inputs, std::span<Tensor> outputs,
++                        StageClock* clock, std::string_view role, std::string_view stage) override {
+     const Reuse reuse = std::exchange(hint_, Reuse::None);
+     if (inputs.size() != 1 || outputs.size() != 2 || !valid(inputs[0], kInput) || !valid(outputs[0], kFlow) ||
+         !valid(outputs[1], kMask) || overlaps(inputs[0], outputs[0]) || overlaps(inputs[0], outputs[1]) ||
+@@ -110,11 +116,12 @@ class MotionEngine final : public SharedModelEngine {
+       device_->invalidate();
+       return rife_refusal(RefusalCode::InputMismatch, "paire, flot ou masque FP16 hors contrat");
+     }
+-    const auto result = queue.submit_shared([&](TimelinePoint ready, TimelinePoint done) {
++    const auto work = [&](TimelinePoint ready, TimelinePoint done) {
+       return device_->submit(inputs[0], {outputs[0], outputs[1]}, reuse,
+                              {reinterpret_cast<std::uintptr_t>(ready.semaphore), ready.value},
+                              {reinterpret_cast<std::uintptr_t>(done.semaphore), done.value});
+-    });
++    };
++    const auto result = clock ? clock->submit_shared(role, stage, work) : queue.submit_shared(work);
+     if (!result) device_->invalidate();
+     return result;
+   }
+diff --git a/src/gpu/vulkan/backend/stage_clock.cpp b/src/gpu/vulkan/backend/stage_clock.cpp
+index b812bf9..a928058 100644
+--- a/src/gpu/vulkan/backend/stage_clock.cpp
++++ b/src/gpu/vulkan/backend/stage_clock.cpp
+@@ -44,13 +44,11 @@ std::expected<std::unique_ptr<Recording>, Refusal> StageClock::stamp(std::uint32
+           [&](VkCommandBuffer cb) {
+             pool.fn().reset(cb, pool.handle(), query, 1);
+             pool.fn().write(cb, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, pool.handle(), query);
+-            // En début de paire, le travail mesuré ne peut pas dépasser son estampille.
+-            if (query % 2 == 0) {
+-              context_.fn().vkCmdPipelineBarrier(
+-                  cb, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT,
+-                  VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT | VK_PIPELINE_STAGE_TRANSFER_BIT,
+-                  0, 0, nullptr, 0, nullptr, 0, nullptr);
+-            }
++            // Le calcul qui suit (moteur ou consommateur) reste après l'écriture du point.
++            context_.fn().vkCmdPipelineBarrier(
++                cb, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT,
++                VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT | VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 0, nullptr, 0,
++                nullptr, 0, nullptr);
+           },
+           {}, false);
+       !ok) {
+@@ -90,7 +88,9 @@ void StageClock::collect() {
+         pool.fn().results(context_.device(), pool.handle(), static_cast<std::uint32_t>(2 * i), 2,
+                           sizeof(ticks), ticks.data(), sizeof(std::uint64_t), VK_QUERY_RESULT_64_BIT);
+     if (read == VK_SUCCESS) {
+-      stages_[pair.stage].all.add(static_cast<float>(net::ticks_to_ns(ticks[0], ticks[1], support_) / 1.0e6));
++      const auto elapsed = static_cast<float>(net::ticks_to_ns(ticks[0], ticks[1], support_) / 1.0e6);
++      stages_[pair.stage].all.add(elapsed);
++      if (pair.alias != kNone && pair.alias != pair.stage) stages_[pair.alias].all.add(elapsed);
+     }
+     pair.state = State::Free;  // une lecture refusée perd la mesure, pas la paire
+   }
+@@ -111,6 +111,7 @@ std::size_t StageClock::open(std::string_view name) {
+   pair.file = queue_.current_file();
+   if (!context_.enqueue(*pair.begin, {}, {}, pair.file)) return kNone;
+   pair.stage = stage_index(name);
++  pair.alias = kNone;
+   pair.state = State::Open;
+   return i;
+ }
+@@ -132,12 +133,27 @@ Done StageClock::submit(std::string_view name, Recording& recording, std::span<c
+   if (i == kNone) return queue_.submit(recording, waits, signals);
+   Pair& pair = pairs_[i];
+   pair.stage = stage_index(name);
++  pair.alias = kNone;
+   const SubmitStamps stamps{.before = pair.begin.get(), .after = pair.end.get()};
+   auto submitted = queue_.submit(recording, waits, signals, true, stamps);
+   pair.state = submitted ? State::Closed : State::Abandoned;
+   return submitted;
+ }
+ 
++Done StageClock::submit_shared(std::string_view role, std::string_view name,
++                               const BackendQueue::SharedSubmission& work) {
++  std::scoped_lock lock(mutex_);
++  const std::size_t i = available_pair();
++  if (i == kNone) return queue_.submit_shared(work);
++  Pair& pair = pairs_[i];
++  pair.stage = stage_index(name);
++  pair.alias = stage_index(role);
++  bool stamped = false;
++  auto submitted = queue_.submit_shared(work, {.before = pair.begin.get(), .after = pair.end.get()}, stamped);
++  pair.state = submitted && stamped ? State::Closed : State::Abandoned;
++  return submitted;
++}
++
+ std::vector<GpuStageSummary> StageClock::profile() {
+   std::scoped_lock lock(mutex_);
+   collect();
+diff --git a/src/gpu/vulkan/backend/stage_clock.h b/src/gpu/vulkan/backend/stage_clock.h
+index 3ac35b1..7e1febc 100644
+--- a/src/gpu/vulkan/backend/stage_clock.h
++++ b/src/gpu/vulkan/backend/stage_clock.h
+@@ -8,8 +8,9 @@
+ // plus dans les enregistrements de la chaîne, sans attente hôte : une paire se relit quand ses deux
+ // estampilles sont finies, constaté sans attendre, au début d'une étape suivante ou à profile().
+ //
+-// Comme sous CUDA (GpuTiming), une étape qui attend un sémaphore d'ailleurs (image décodée, slot du ring)
+-// compte cette attente. Toutes les paires en vol : l'étape n'est pas mesurée, rien n'attend. Une étape
++// Scope compte les attentes qui suivent son ouverture. Les opérations à attente déclarée par submit
++// ou submit_shared placent la première estampille après les dépendances. Toutes les paires en vol :
++// l'étape n'est pas mesurée, rien n'attend. Une étape
+ // fermée sur une autre file que celle de son ouverture est abandonnée (ses deux estampilles ne se
+ // comparent pas). Sans horodatage sur la file de calcul, create() rend nullptr : gpu_profile reste vide.
+ #pragma once
+@@ -61,6 +62,11 @@ class StageClock {
+   Done submit(std::string_view name, Recording& recording, std::span<const TimelinePoint> waits,
+               std::span<const TimelinePoint> signals);
+ 
++  // Intervalle entre ready (après les dépendances) et done du moteur emprunté.
++  // Les deux noms, rôle et forme, reçoivent la même mesure.
++  Done submit_shared(std::string_view role, std::string_view name,
++                     const BackendQueue::SharedSubmission& work);
++
+   // Les étapes mesurées jusqu'ici, par nom ; seules les paires finies comptent. Appelable depuis un autre
+   // fil que celui de la file.
+   std::vector<GpuStageSummary> profile();
+@@ -90,6 +96,7 @@ class StageClock {
+     std::unique_ptr<Recording> end;    // requête 2 i + 1
+     State state = State::Free;
+     std::size_t stage = 0;  // indice dans stages_
++    std::size_t alias = kNone;
+     std::size_t file = 0;   // la file de l'ouverture
+   };
+   struct Stage {
+diff --git a/src/gpu/vulkan/backend/vulkan_backend.cpp b/src/gpu/vulkan/backend/vulkan_backend.cpp
+index 935f003..cad3d17 100644
+--- a/src/gpu/vulkan/backend/vulkan_backend.cpp
++++ b/src/gpu/vulkan/backend/vulkan_backend.cpp
+@@ -565,15 +565,22 @@ std::expected<std::unique_ptr<TensorBuffer>, Refusal> VulkanBackend::alloc_tenso
+   return std::make_unique<VulkanTensorBuffer>(*context_, std::move(*buffer), type, shape);
+ }
+ 
++Done SharedModelEngine::enqueue_profiled(BackendQueue& queue, std::span<const Tensor> inputs,
++                                         std::span<Tensor> outputs, StageClock* clock, std::string_view role,
++                                         std::string_view stage) {
++  const StageClock::Scope timed_role(clock, role);
++  const StageClock::Scope timed_stage(clock, stage);
++  return enqueue(queue, inputs, outputs);
++}
++
+ std::expected<void, Refusal> VulkanBackend::enqueue(Engine& engine, std::span<const Tensor> inputs,
+                                                     std::span<Tensor> outputs) {
+   // Le profil GPU (stage_clock.h), aux noms de TensorRT : le moteur, et son rôle.
+   StageClock* clock = kernels_ ? kernels_->clock() : nullptr;
+   if (auto* shared = shared_models_ ? dynamic_cast<SharedModelEngine*>(&engine) : nullptr) {
+     if (!queue_) return refuse_backend(RefusalCode::DeviceUnavailable, "file du backend absente");
+-    const StageClock::Scope role(clock, engine_role(inputs, outputs));
+-    const StageClock::Scope timed(clock, engine_stage(inputs));
+-    return shared->enqueue(*queue_, inputs, outputs);
++    return shared->enqueue_profiled(*queue_, inputs, outputs, clock, engine_role(inputs, outputs),
++                                    engine_stage(inputs));
+   }
+   if (auto* rife = dynamic_cast<RifeFusedEngine*>(&engine)) {
+     if (!queue_) {
+diff --git a/tests/unit/vk_backend/stage_clock_test.cpp b/tests/unit/vk_backend/stage_clock_test.cpp
+index 2513452..8992281 100644
+--- a/tests/unit/vk_backend/stage_clock_test.cpp
++++ b/tests/unit/vk_backend/stage_clock_test.cpp
+@@ -6,6 +6,7 @@
+ #include <array>
+ #include <chrono>
+ #include <cmath>
++#include <cstring>
+ #include <string_view>
+ #include <thread>
+ #include <vector>
+@@ -185,6 +186,115 @@ TEST_CASE("Profil GPU : le chrono du ring démarre après son attente externe",
+   check_measured(*ring_after_failure, 1);
+ }
+ 
++TEST_CASE("Profil GPU : une soumission empruntée borne le même calcul pour rôle et forme",
++          "[vk_backend][stage_clock][shared_timeline]") {
++  TempDir dir("profil-partage");
++  auto backend = make_backend(dir.path(), {.autotune = false});
++  auto& context = backend->context();
++  auto queue = require_value(vk::BackendQueue::create(context, false));
++  auto clock = vk::StageClock::create(context, backend->memory(), queue);
++  if (!clock) SKIP("pas d'horodatage sur la file de calcul : profil vide");
++  const auto settle = [&] {
++    auto fence = require_value(vk::TimelineSemaphore::create(context, 0));
++    const std::array signals{fence.at(1)};
++    require_ok(context.enqueue_join({}, signals, queue.current_file()));
++    require_ok(context.wait_on_host(signals.front()));
++  };
++
++  auto tensor = rgb_tensor(*backend, 4, 4, TensorType::F32);
++  constexpr std::size_t bytes = 4U * 3 * 4 * 4;
++  const auto view = vk::BufferView{.buffer = vk::detail::to_buffer(tensor->tensor().handle),
++                                   .offset = tensor->tensor().offset,
++                                   .size = bytes};
++  auto recorder = require_value(vk::Recorder::begin(context, backend->memory(), {}));
++  require_ok(recorder.fill(view, 0x3f800000u));
++  auto work = require_value(recorder.finish());
++  auto external = require_value(vk::TimelineSemaphore::create(context, 0));
++  const auto callback = [&](vk::TimelinePoint ready, vk::TimelinePoint done) -> vk::Done {
++    CHECK(ready.semaphore == queue.semaphore());
++    CHECK(done.semaphore == ready.semaphore);
++    CHECK(done.value == ready.value + 1);
++    const std::array waits{ready};
++    const std::array signals{done};
++    if (auto issued = context.enqueue(*work, waits, signals, queue.current_file()); !issued) return issued;
++    return context.flush();
++  };
++
++  queue.wait(external.at(1));
++  const auto infos = context.submit_infos();
++  const auto host_waits = context.host_waits();
++  const auto first = queue.last();
++  const auto issued = clock->submit_shared("rôle partagé", "forme partagée", callback);
++  // Toujours débloquer et retirer les commandes avant d'évaluer issued ou une assertion fatale.
++  const auto blocked = external.value();
++  const auto submitted_infos = context.submit_infos();
++  const auto submitted_waits = context.host_waits();
++  const auto last = queue.last();
++  require_ok(external.signal(1));
++  require_ok(context.wait_on_host(last));
++  settle();
++  require_ok(issued);
++  REQUIRE(blocked);
++  CHECK(*blocked == 0);
++  CHECK(submitted_infos == infos + 3);  // ready estampillé, calcul, done suivi de l'estampille
++  CHECK(submitted_waits == host_waits);
++  CHECK(last.value == first.value + 2);  // done du moteur, pas le point interne de l'estampille de fin
++
++  const auto stages = clock->profile();
++  const auto* role = find_stage(stages, "rôle partagé");
++  const auto* shape = find_stage(stages, "forme partagée");
++  REQUIRE(role != nullptr);
++  REQUIRE(shape != nullptr);
++  check_measured(*role, 1);
++  check_measured(*shape, 1);
++  CHECK(role->total_ms == shape->total_ms);
++  const auto output = read_tensor(*backend, tensor->tensor(), bytes);
++  for (std::size_t i = 0; i < bytes; i += sizeof(std::uint32_t)) {
++    std::uint32_t word = 0;
++    std::memcpy(&word, output.data() + i, sizeof(word));
++    CHECK(word == 0x3f800000u);
++  }
++
++  const auto before_refusal = queue.last();
++  const auto refused = clock->submit_shared(
++      "rôle partagé", "forme partagée", [](vk::TimelinePoint, vk::TimelinePoint) -> vk::Done {
++        return refuse(RefusalCode::InputMismatch, "moteur emprunté refusé avant soumission");
++      });
++  CHECK_FALSE(refused);
++  CHECK(queue.last().value == before_refusal.value + 1);  // le prochain done n'a pas été promis
++  settle();
++  const auto after_refusal = clock->profile();
++  const auto* still_one = find_stage(after_refusal, "forme partagée");
++  REQUIRE(still_one != nullptr);
++  check_measured(*still_one, 1);
++
++  // Le moteur a déjà soumis son calcul et son signal. Le refus de l'estampille de fin
++  // ne rend pas un refus d'inférence et n'ajoute pas une ancienne valeur de requête.
++  const auto terminal_before = queue.last();
++  require_ok(clock->submit_shared("rôle partagé", "forme partagée",
++                                  [&](vk::TimelinePoint ready, vk::TimelinePoint done) -> vk::Done {
++                                    auto result = callback(ready, done);
++                                    if (result) context.fail_next_submits(1);
++                                    return result;
++                                  }));
++  CHECK(queue.last().value == terminal_before.value + 2);
++  require_ok(context.wait_on_host(queue.last()));
++  settle();
++  const auto after_stamp_failure = clock->profile();
++  const auto* after_stamp = find_stage(after_stamp_failure, "forme partagée");
++  REQUIRE(after_stamp != nullptr);
++  check_measured(*after_stamp, 1);
++  CHECK(read_tensor(*backend, tensor->tensor(), bytes) == output);
++
++  require_ok(clock->submit_shared("rôle partagé", "forme partagée", callback));
++  require_ok(context.wait_on_host(queue.last()));
++  settle();
++  const auto replayed = clock->profile();
++  const auto* twice = find_stage(replayed, "forme partagée");
++  REQUIRE(twice != nullptr);
++  check_measured(*twice, 2);
++}
++
+ TEST_CASE("Profil GPU : un moteur agrandit, son rôle et sa forme", "[vk_backend][stage_clock]") {
+   TempDir dir("profil-moteur");
+   auto backend = make_backend(dir.path() / "cache", {.autotune = false});

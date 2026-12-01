@@ -1,0 +1,1314 @@
+{
+  "cuda_device": "NVIDIA GeForce RTX 4070 Ti",
+  "ort": "1.31.0",
+  "providers": [
+    "CPUExecutionProvider"
+  ],
+  "plans": {
+    "fast5-route-00": {
+      "eligible": true,
+      "cases": [
+        {
+          "label": "mire-uniforme-20261128",
+          "quality": {
+            "global": {
+              "nonfinite": 0,
+              "min_psnr_db": 68.5831950907314,
+              "psnr_per_batch_db": [
+                69.05407827782946,
+                69.13091715886677,
+                69.94211503581587,
+                68.96013781106976,
+                68.5831950907314,
+                68.6103011791732
+              ],
+              "max_abs": 2.206298828125,
+              "p99_abs": 0.6847840881347658
+            },
+            "supports": [
+              {
+                "nonfinite": 0,
+                "min_psnr_db": 69.05407827782946,
+                "psnr_per_batch_db": [
+                  69.05407827782946
+                ],
+                "max_abs": 1.796875,
+                "p99_abs": 0.6808018493652341
+              },
+              {
+                "nonfinite": 0,
+                "min_psnr_db": 69.13091715886677,
+                "psnr_per_batch_db": [
+                  69.13091715886677
+                ],
+                "max_abs": 2.057952880859375,
+                "p99_abs": 0.6900032043457027
+              },
+              {
+                "nonfinite": 0,
+                "min_psnr_db": 69.94211503581587,
+                "psnr_per_batch_db": [
+                  69.94211503581587
+                ],
+                "max_abs": 2.206298828125,
+                "p99_abs": 0.690676345825194
+              },
+              {
+                "nonfinite": 0,
+                "min_psnr_db": 68.96013781106976,
+                "psnr_per_batch_db": [
+                  68.96013781106976
+                ],
+                "max_abs": 1.73565673828125,
+                "p99_abs": 0.6878665161132811
+              },
+              {
+                "nonfinite": 0,
+                "min_psnr_db": 68.5831950907314,
+                "psnr_per_batch_db": [
+                  68.5831950907314
+                ],
+                "max_abs": 1.7965087890625,
+                "p99_abs": 0.6783012390136707
+              },
+              {
+                "nonfinite": 0,
+                "min_psnr_db": 68.6103011791732,
+                "psnr_per_batch_db": [
+                  68.6103011791732
+                ],
+                "max_abs": 1.755828857421875,
+                "p99_abs": 0.6780171966552732
+              }
+            ]
+          },
+          "eligible": true,
+          "bits_identical_to_saved": true,
+          "output_logical_sha": "4f3b038177ee6a348ca13575e8245afbb92083e692f461ebd51cc56c6df3e649",
+          "padding": {
+            "count": 5443200,
+            "nonfinite": 0,
+            "nonzero": 0
+          },
+          "input_physical_sha": "a8dbc3adf1da7d204c9a647c91c786bfa189deed07d63a510431e4ead9c8a2f6",
+          "oracle_sha": "6686710089c90ee9668c7fcf09b5fc71fcdd9789e6a7e236f152e625dab32e8f"
+        },
+        {
+          "label": "/tmp/kirari-tfix-s1-b2-conf-first2-20261129/conf-first002.input.f16",
+          "quality": {
+            "global": {
+              "nonfinite": 0,
+              "min_psnr_db": 53.88751853110227,
+              "psnr_per_batch_db": [
+                53.88751853110227,
+                54.67649201935216,
+                54.50423930272721,
+                54.640160110063256,
+                55.49011878199345,
+                54.326024600490655
+              ],
+              "max_abs": 0.02864837646484375,
+              "p99_abs": 0.01485348582267762
+            },
+            "supports": [
+              {
+                "nonfinite": 0,
+                "min_psnr_db": 53.88751853110227,
+                "psnr_per_batch_db": [
+                  53.88751853110227
+                ],
+                "max_abs": 0.027426838874816895,
+                "p99_abs": 0.015276612043380705
+              },
+              {
+                "nonfinite": 0,
+                "min_psnr_db": 54.67649201935216,
+                "psnr_per_batch_db": [
+                  54.67649201935216
+                ],
+                "max_abs": 0.024730443954467773,
+                "p99_abs": 0.013143796920776357
+              },
+              {
+                "nonfinite": 0,
+                "min_psnr_db": 54.50423930272721,
+                "psnr_per_batch_db": [
+                  54.50423930272721
+                ],
+                "max_abs": 0.02481698989868164,
+                "p99_abs": 0.013829593658447263
+              },
+              {
+                "nonfinite": 0,
+                "min_psnr_db": 54.640160110063256,
+                "psnr_per_batch_db": [
+                  54.640160110063256
+                ],
+                "max_abs": 0.026219964027404785,
+                "p99_abs": 0.01519361495971678
+              },
+              {
+                "nonfinite": 0,
+                "min_psnr_db": 55.49011878199345,
+                "psnr_per_batch_db": [
+                  55.49011878199345
+                ],
+                "max_abs": 0.023172855377197266,
+                "p99_abs": 0.013673676252365105
+              },
+              {
+                "nonfinite": 0,
+                "min_psnr_db": 54.326024600490655,
+                "psnr_per_batch_db": [
+                  54.326024600490655
+                ],
+                "max_abs": 0.02864837646484375,
+                "p99_abs": 0.016380460262298568
+              }
+            ]
+          },
+          "eligible": true,
+          "bits_identical_to_saved": true,
+          "output_logical_sha": "3d6c7534a4521ca2366b2637907797935f91a7b70e49064f272229fd256b506a",
+          "padding": {
+            "count": 5443200,
+            "nonfinite": 0,
+            "nonzero": 0
+          },
+          "input_physical_sha": "efb391f926b8111b884f14dd93d897e02576786af30eb433544b242b942baedc",
+          "oracle_sha": "922e921481e672afb1fedd8bcaf573b7dee742f8ffac7813f621263786e65e8b"
+        },
+        {
+          "label": "/tmp/kirari-tfix-s1-conf-first13-20261129/conf-first013.input.f16",
+          "quality": {
+            "global": {
+              "nonfinite": 0,
+              "min_psnr_db": 61.3685446678152,
+              "psnr_per_batch_db": [
+                62.30695079855202,
+                61.755528544624134,
+                61.49600478684144,
+                61.3685446678152,
+                61.89465554885146,
+                62.096979143102246
+              ],
+              "max_abs": 0.2099454402923584,
+              "p99_abs": 0.04298106789588932
+            },
+            "supports": [
+              {
+                "nonfinite": 0,
+                "min_psnr_db": 62.30695079855202,
+                "psnr_per_batch_db": [
+                  62.30695079855202
+                ],
+                "max_abs": 0.17813128232955933,
+                "p99_abs": 0.041354939937591526
+              },
+              {
+                "nonfinite": 0,
+                "min_psnr_db": 61.755528544624134,
+                "psnr_per_batch_db": [
+                  61.755528544624134
+                ],
+                "max_abs": 0.2099454402923584,
+                "p99_abs": 0.0433106517791748
+              },
+              {
+                "nonfinite": 0,
+                "min_psnr_db": 61.49600478684144,
+                "psnr_per_batch_db": [
+                  61.49600478684144
+                ],
+                "max_abs": 0.13867932558059692,
+                "p99_abs": 0.043253747224807695
+              },
+              {
+                "nonfinite": 0,
+                "min_psnr_db": 61.3685446678152,
+                "psnr_per_batch_db": [
+                  61.3685446678152
+                ],
+                "max_abs": 0.1551753282546997,
+                "p99_abs": 0.044027161598205404
+              },
+              {
+                "nonfinite": 0,
+                "min_psnr_db": 61.89465554885146,
+                "psnr_per_batch_db": [
+                  61.89465554885146
+                ],
+                "max_abs": 0.1595834493637085,
+                "p99_abs": 0.043639495372772175
+              },
+              {
+                "nonfinite": 0,
+                "min_psnr_db": 62.096979143102246,
+                "psnr_per_batch_db": [
+                  62.096979143102246
+                ],
+                "max_abs": 0.16318383812904358,
+                "p99_abs": 0.04194858431816093
+              }
+            ]
+          },
+          "eligible": true,
+          "bits_identical_to_saved": true,
+          "output_logical_sha": "ebc8f6bcd19222e2f5de12cd991248ac89eb8723ec4d797aba93ebce9ff4c2d7",
+          "padding": {
+            "count": 5443200,
+            "nonfinite": 0,
+            "nonzero": 0
+          },
+          "input_physical_sha": "45ceab2221b575d80b97123e7f03d229515d7d5ee392edb93f8d839f04ccfd65",
+          "oracle_sha": "2eb777e25347555dd4e9e773ddbd6e0c8bd9731366ba076b45c1e5cedc01f136"
+        }
+      ],
+      "plan_sha": "0560def90557400139d27d029098fd3efa25cc3a52d24d11ec61b731ba60e9d7"
+    },
+    "fast5-route-01": {
+      "eligible": true,
+      "cases": [
+        {
+          "label": "mire-uniforme-20261128",
+          "quality": {
+            "global": {
+              "nonfinite": 0,
+              "min_psnr_db": 68.5831950907314,
+              "psnr_per_batch_db": [
+                69.05407827782946,
+                69.13091715886677,
+                69.94211503581587,
+                68.96013781106976,
+                68.5831950907314,
+                68.6103011791732
+              ],
+              "max_abs": 2.206298828125,
+              "p99_abs": 0.6847840881347658
+            },
+            "supports": [
+              {
+                "nonfinite": 0,
+                "min_psnr_db": 69.05407827782946,
+                "psnr_per_batch_db": [
+                  69.05407827782946
+                ],
+                "max_abs": 1.796875,
+                "p99_abs": 0.6808018493652341
+              },
+              {
+                "nonfinite": 0,
+                "min_psnr_db": 69.13091715886677,
+                "psnr_per_batch_db": [
+                  69.13091715886677
+                ],
+                "max_abs": 2.057952880859375,
+                "p99_abs": 0.6900032043457027
+              },
+              {
+                "nonfinite": 0,
+                "min_psnr_db": 69.94211503581587,
+                "psnr_per_batch_db": [
+                  69.94211503581587
+                ],
+                "max_abs": 2.206298828125,
+                "p99_abs": 0.690676345825194
+              },
+              {
+                "nonfinite": 0,
+                "min_psnr_db": 68.96013781106976,
+                "psnr_per_batch_db": [
+                  68.96013781106976
+                ],
+                "max_abs": 1.73565673828125,
+                "p99_abs": 0.6878665161132811
+              },
+              {
+                "nonfinite": 0,
+                "min_psnr_db": 68.5831950907314,
+                "psnr_per_batch_db": [
+                  68.5831950907314
+                ],
+                "max_abs": 1.7965087890625,
+                "p99_abs": 0.6783012390136707
+              },
+              {
+                "nonfinite": 0,
+                "min_psnr_db": 68.6103011791732,
+                "psnr_per_batch_db": [
+                  68.6103011791732
+                ],
+                "max_abs": 1.755828857421875,
+                "p99_abs": 0.6780171966552732
+              }
+            ]
+          },
+          "eligible": true,
+          "bits_identical_to_saved": true,
+          "output_logical_sha": "4f3b038177ee6a348ca13575e8245afbb92083e692f461ebd51cc56c6df3e649",
+          "padding": {
+            "count": 5443200,
+            "nonfinite": 0,
+            "nonzero": 0
+          },
+          "input_physical_sha": "a8dbc3adf1da7d204c9a647c91c786bfa189deed07d63a510431e4ead9c8a2f6",
+          "oracle_sha": "6686710089c90ee9668c7fcf09b5fc71fcdd9789e6a7e236f152e625dab32e8f"
+        },
+        {
+          "label": "/tmp/kirari-tfix-s1-b2-conf-first2-20261129/conf-first002.input.f16",
+          "quality": {
+            "global": {
+              "nonfinite": 0,
+              "min_psnr_db": 53.88751853110227,
+              "psnr_per_batch_db": [
+                53.88751853110227,
+                54.67649201935216,
+                54.50423930272721,
+                54.640160110063256,
+                55.49011878199345,
+                54.326024600490655
+              ],
+              "max_abs": 0.02864837646484375,
+              "p99_abs": 0.01485348582267762
+            },
+            "supports": [
+              {
+                "nonfinite": 0,
+                "min_psnr_db": 53.88751853110227,
+                "psnr_per_batch_db": [
+                  53.88751853110227
+                ],
+                "max_abs": 0.027426838874816895,
+                "p99_abs": 0.015276612043380705
+              },
+              {
+                "nonfinite": 0,
+                "min_psnr_db": 54.67649201935216,
+                "psnr_per_batch_db": [
+                  54.67649201935216
+                ],
+                "max_abs": 0.024730443954467773,
+                "p99_abs": 0.013143796920776357
+              },
+              {
+                "nonfinite": 0,
+                "min_psnr_db": 54.50423930272721,
+                "psnr_per_batch_db": [
+                  54.50423930272721
+                ],
+                "max_abs": 0.02481698989868164,
+                "p99_abs": 0.013829593658447263
+              },
+              {
+                "nonfinite": 0,
+                "min_psnr_db": 54.640160110063256,
+                "psnr_per_batch_db": [
+                  54.640160110063256
+                ],
+                "max_abs": 0.026219964027404785,
+                "p99_abs": 0.01519361495971678
+              },
+              {
+                "nonfinite": 0,
+                "min_psnr_db": 55.49011878199345,
+                "psnr_per_batch_db": [
+                  55.49011878199345
+                ],
+                "max_abs": 0.023172855377197266,
+                "p99_abs": 0.013673676252365105
+              },
+              {
+                "nonfinite": 0,
+                "min_psnr_db": 54.326024600490655,
+                "psnr_per_batch_db": [
+                  54.326024600490655
+                ],
+                "max_abs": 0.02864837646484375,
+                "p99_abs": 0.016380460262298568
+              }
+            ]
+          },
+          "eligible": true,
+          "bits_identical_to_saved": true,
+          "output_logical_sha": "3d6c7534a4521ca2366b2637907797935f91a7b70e49064f272229fd256b506a",
+          "padding": {
+            "count": 5443200,
+            "nonfinite": 0,
+            "nonzero": 0
+          },
+          "input_physical_sha": "efb391f926b8111b884f14dd93d897e02576786af30eb433544b242b942baedc",
+          "oracle_sha": "922e921481e672afb1fedd8bcaf573b7dee742f8ffac7813f621263786e65e8b"
+        },
+        {
+          "label": "/tmp/kirari-tfix-s1-conf-first13-20261129/conf-first013.input.f16",
+          "quality": {
+            "global": {
+              "nonfinite": 0,
+              "min_psnr_db": 61.3685446678152,
+              "psnr_per_batch_db": [
+                62.30695079855202,
+                61.755528544624134,
+                61.49600478684144,
+                61.3685446678152,
+                61.89465554885146,
+                62.096979143102246
+              ],
+              "max_abs": 0.2099454402923584,
+              "p99_abs": 0.04298106789588932
+            },
+            "supports": [
+              {
+                "nonfinite": 0,
+                "min_psnr_db": 62.30695079855202,
+                "psnr_per_batch_db": [
+                  62.30695079855202
+                ],
+                "max_abs": 0.17813128232955933,
+                "p99_abs": 0.041354939937591526
+              },
+              {
+                "nonfinite": 0,
+                "min_psnr_db": 61.755528544624134,
+                "psnr_per_batch_db": [
+                  61.755528544624134
+                ],
+                "max_abs": 0.2099454402923584,
+                "p99_abs": 0.0433106517791748
+              },
+              {
+                "nonfinite": 0,
+                "min_psnr_db": 61.49600478684144,
+                "psnr_per_batch_db": [
+                  61.49600478684144
+                ],
+                "max_abs": 0.13867932558059692,
+                "p99_abs": 0.043253747224807695
+              },
+              {
+                "nonfinite": 0,
+                "min_psnr_db": 61.3685446678152,
+                "psnr_per_batch_db": [
+                  61.3685446678152
+                ],
+                "max_abs": 0.1551753282546997,
+                "p99_abs": 0.044027161598205404
+              },
+              {
+                "nonfinite": 0,
+                "min_psnr_db": 61.89465554885146,
+                "psnr_per_batch_db": [
+                  61.89465554885146
+                ],
+                "max_abs": 0.1595834493637085,
+                "p99_abs": 0.043639495372772175
+              },
+              {
+                "nonfinite": 0,
+                "min_psnr_db": 62.096979143102246,
+                "psnr_per_batch_db": [
+                  62.096979143102246
+                ],
+                "max_abs": 0.16318383812904358,
+                "p99_abs": 0.04194858431816093
+              }
+            ]
+          },
+          "eligible": true,
+          "bits_identical_to_saved": true,
+          "output_logical_sha": "ebc8f6bcd19222e2f5de12cd991248ac89eb8723ec4d797aba93ebce9ff4c2d7",
+          "padding": {
+            "count": 5443200,
+            "nonfinite": 0,
+            "nonzero": 0
+          },
+          "input_physical_sha": "45ceab2221b575d80b97123e7f03d229515d7d5ee392edb93f8d839f04ccfd65",
+          "oracle_sha": "2eb777e25347555dd4e9e773ddbd6e0c8bd9731366ba076b45c1e5cedc01f136"
+        }
+      ],
+      "plan_sha": "fd3a1efe6a48b5a5dd273c34f7d583095a70bf59a9f0c706ea6d97a50e642d59"
+    },
+    "fast5-route-03": {
+      "eligible": true,
+      "cases": [
+        {
+          "label": "mire-uniforme-20261128",
+          "quality": {
+            "global": {
+              "nonfinite": 0,
+              "min_psnr_db": 68.5831950907314,
+              "psnr_per_batch_db": [
+                69.05407827782946,
+                69.13091715886677,
+                69.94211503581587,
+                68.96013781106976,
+                68.5831950907314,
+                68.6103011791732
+              ],
+              "max_abs": 2.206298828125,
+              "p99_abs": 0.6847840881347658
+            },
+            "supports": [
+              {
+                "nonfinite": 0,
+                "min_psnr_db": 69.05407827782946,
+                "psnr_per_batch_db": [
+                  69.05407827782946
+                ],
+                "max_abs": 1.796875,
+                "p99_abs": 0.6808018493652341
+              },
+              {
+                "nonfinite": 0,
+                "min_psnr_db": 69.13091715886677,
+                "psnr_per_batch_db": [
+                  69.13091715886677
+                ],
+                "max_abs": 2.057952880859375,
+                "p99_abs": 0.6900032043457027
+              },
+              {
+                "nonfinite": 0,
+                "min_psnr_db": 69.94211503581587,
+                "psnr_per_batch_db": [
+                  69.94211503581587
+                ],
+                "max_abs": 2.206298828125,
+                "p99_abs": 0.690676345825194
+              },
+              {
+                "nonfinite": 0,
+                "min_psnr_db": 68.96013781106976,
+                "psnr_per_batch_db": [
+                  68.96013781106976
+                ],
+                "max_abs": 1.73565673828125,
+                "p99_abs": 0.6878665161132811
+              },
+              {
+                "nonfinite": 0,
+                "min_psnr_db": 68.5831950907314,
+                "psnr_per_batch_db": [
+                  68.5831950907314
+                ],
+                "max_abs": 1.7965087890625,
+                "p99_abs": 0.6783012390136707
+              },
+              {
+                "nonfinite": 0,
+                "min_psnr_db": 68.6103011791732,
+                "psnr_per_batch_db": [
+                  68.6103011791732
+                ],
+                "max_abs": 1.755828857421875,
+                "p99_abs": 0.6780171966552732
+              }
+            ]
+          },
+          "eligible": true,
+          "bits_identical_to_saved": true,
+          "output_logical_sha": "4f3b038177ee6a348ca13575e8245afbb92083e692f461ebd51cc56c6df3e649",
+          "padding": {
+            "count": 5443200,
+            "nonfinite": 0,
+            "nonzero": 0
+          },
+          "input_physical_sha": "a8dbc3adf1da7d204c9a647c91c786bfa189deed07d63a510431e4ead9c8a2f6",
+          "oracle_sha": "6686710089c90ee9668c7fcf09b5fc71fcdd9789e6a7e236f152e625dab32e8f"
+        },
+        {
+          "label": "/tmp/kirari-tfix-s1-b2-conf-first2-20261129/conf-first002.input.f16",
+          "quality": {
+            "global": {
+              "nonfinite": 0,
+              "min_psnr_db": 53.88751853110227,
+              "psnr_per_batch_db": [
+                53.88751853110227,
+                54.67649201935216,
+                54.50423930272721,
+                54.640160110063256,
+                55.49011878199345,
+                54.326024600490655
+              ],
+              "max_abs": 0.02864837646484375,
+              "p99_abs": 0.01485348582267762
+            },
+            "supports": [
+              {
+                "nonfinite": 0,
+                "min_psnr_db": 53.88751853110227,
+                "psnr_per_batch_db": [
+                  53.88751853110227
+                ],
+                "max_abs": 0.027426838874816895,
+                "p99_abs": 0.015276612043380705
+              },
+              {
+                "nonfinite": 0,
+                "min_psnr_db": 54.67649201935216,
+                "psnr_per_batch_db": [
+                  54.67649201935216
+                ],
+                "max_abs": 0.024730443954467773,
+                "p99_abs": 0.013143796920776357
+              },
+              {
+                "nonfinite": 0,
+                "min_psnr_db": 54.50423930272721,
+                "psnr_per_batch_db": [
+                  54.50423930272721
+                ],
+                "max_abs": 0.02481698989868164,
+                "p99_abs": 0.013829593658447263
+              },
+              {
+                "nonfinite": 0,
+                "min_psnr_db": 54.640160110063256,
+                "psnr_per_batch_db": [
+                  54.640160110063256
+                ],
+                "max_abs": 0.026219964027404785,
+                "p99_abs": 0.01519361495971678
+              },
+              {
+                "nonfinite": 0,
+                "min_psnr_db": 55.49011878199345,
+                "psnr_per_batch_db": [
+                  55.49011878199345
+                ],
+                "max_abs": 0.023172855377197266,
+                "p99_abs": 0.013673676252365105
+              },
+              {
+                "nonfinite": 0,
+                "min_psnr_db": 54.326024600490655,
+                "psnr_per_batch_db": [
+                  54.326024600490655
+                ],
+                "max_abs": 0.02864837646484375,
+                "p99_abs": 0.016380460262298568
+              }
+            ]
+          },
+          "eligible": true,
+          "bits_identical_to_saved": true,
+          "output_logical_sha": "3d6c7534a4521ca2366b2637907797935f91a7b70e49064f272229fd256b506a",
+          "padding": {
+            "count": 5443200,
+            "nonfinite": 0,
+            "nonzero": 0
+          },
+          "input_physical_sha": "efb391f926b8111b884f14dd93d897e02576786af30eb433544b242b942baedc",
+          "oracle_sha": "922e921481e672afb1fedd8bcaf573b7dee742f8ffac7813f621263786e65e8b"
+        },
+        {
+          "label": "/tmp/kirari-tfix-s1-conf-first13-20261129/conf-first013.input.f16",
+          "quality": {
+            "global": {
+              "nonfinite": 0,
+              "min_psnr_db": 61.3685446678152,
+              "psnr_per_batch_db": [
+                62.30695079855202,
+                61.755528544624134,
+                61.49600478684144,
+                61.3685446678152,
+                61.89465554885146,
+                62.096979143102246
+              ],
+              "max_abs": 0.2099454402923584,
+              "p99_abs": 0.04298106789588932
+            },
+            "supports": [
+              {
+                "nonfinite": 0,
+                "min_psnr_db": 62.30695079855202,
+                "psnr_per_batch_db": [
+                  62.30695079855202
+                ],
+                "max_abs": 0.17813128232955933,
+                "p99_abs": 0.041354939937591526
+              },
+              {
+                "nonfinite": 0,
+                "min_psnr_db": 61.755528544624134,
+                "psnr_per_batch_db": [
+                  61.755528544624134
+                ],
+                "max_abs": 0.2099454402923584,
+                "p99_abs": 0.0433106517791748
+              },
+              {
+                "nonfinite": 0,
+                "min_psnr_db": 61.49600478684144,
+                "psnr_per_batch_db": [
+                  61.49600478684144
+                ],
+                "max_abs": 0.13867932558059692,
+                "p99_abs": 0.043253747224807695
+              },
+              {
+                "nonfinite": 0,
+                "min_psnr_db": 61.3685446678152,
+                "psnr_per_batch_db": [
+                  61.3685446678152
+                ],
+                "max_abs": 0.1551753282546997,
+                "p99_abs": 0.044027161598205404
+              },
+              {
+                "nonfinite": 0,
+                "min_psnr_db": 61.89465554885146,
+                "psnr_per_batch_db": [
+                  61.89465554885146
+                ],
+                "max_abs": 0.1595834493637085,
+                "p99_abs": 0.043639495372772175
+              },
+              {
+                "nonfinite": 0,
+                "min_psnr_db": 62.096979143102246,
+                "psnr_per_batch_db": [
+                  62.096979143102246
+                ],
+                "max_abs": 0.16318383812904358,
+                "p99_abs": 0.04194858431816093
+              }
+            ]
+          },
+          "eligible": true,
+          "bits_identical_to_saved": true,
+          "output_logical_sha": "ebc8f6bcd19222e2f5de12cd991248ac89eb8723ec4d797aba93ebce9ff4c2d7",
+          "padding": {
+            "count": 5443200,
+            "nonfinite": 0,
+            "nonzero": 0
+          },
+          "input_physical_sha": "45ceab2221b575d80b97123e7f03d229515d7d5ee392edb93f8d839f04ccfd65",
+          "oracle_sha": "2eb777e25347555dd4e9e773ddbd6e0c8bd9731366ba076b45c1e5cedc01f136"
+        }
+      ],
+      "plan_sha": "cb5c4b079057092fef675cc4dff71a0e691992b24e778362ed18c25e8c9f7035"
+    },
+    "fast5-route-04": {
+      "eligible": true,
+      "cases": [
+        {
+          "label": "mire-uniforme-20261128",
+          "quality": {
+            "global": {
+              "nonfinite": 0,
+              "min_psnr_db": 68.5831950907314,
+              "psnr_per_batch_db": [
+                69.05407827782946,
+                69.13091715886677,
+                69.94211503581587,
+                68.96013781106976,
+                68.5831950907314,
+                68.6103011791732
+              ],
+              "max_abs": 2.206298828125,
+              "p99_abs": 0.6847840881347658
+            },
+            "supports": [
+              {
+                "nonfinite": 0,
+                "min_psnr_db": 69.05407827782946,
+                "psnr_per_batch_db": [
+                  69.05407827782946
+                ],
+                "max_abs": 1.796875,
+                "p99_abs": 0.6808018493652341
+              },
+              {
+                "nonfinite": 0,
+                "min_psnr_db": 69.13091715886677,
+                "psnr_per_batch_db": [
+                  69.13091715886677
+                ],
+                "max_abs": 2.057952880859375,
+                "p99_abs": 0.6900032043457027
+              },
+              {
+                "nonfinite": 0,
+                "min_psnr_db": 69.94211503581587,
+                "psnr_per_batch_db": [
+                  69.94211503581587
+                ],
+                "max_abs": 2.206298828125,
+                "p99_abs": 0.690676345825194
+              },
+              {
+                "nonfinite": 0,
+                "min_psnr_db": 68.96013781106976,
+                "psnr_per_batch_db": [
+                  68.96013781106976
+                ],
+                "max_abs": 1.73565673828125,
+                "p99_abs": 0.6878665161132811
+              },
+              {
+                "nonfinite": 0,
+                "min_psnr_db": 68.5831950907314,
+                "psnr_per_batch_db": [
+                  68.5831950907314
+                ],
+                "max_abs": 1.7965087890625,
+                "p99_abs": 0.6783012390136707
+              },
+              {
+                "nonfinite": 0,
+                "min_psnr_db": 68.6103011791732,
+                "psnr_per_batch_db": [
+                  68.6103011791732
+                ],
+                "max_abs": 1.755828857421875,
+                "p99_abs": 0.6780171966552732
+              }
+            ]
+          },
+          "eligible": true,
+          "bits_identical_to_saved": true,
+          "output_logical_sha": "4f3b038177ee6a348ca13575e8245afbb92083e692f461ebd51cc56c6df3e649",
+          "padding": {
+            "count": 5443200,
+            "nonfinite": 0,
+            "nonzero": 0
+          },
+          "input_physical_sha": "a8dbc3adf1da7d204c9a647c91c786bfa189deed07d63a510431e4ead9c8a2f6",
+          "oracle_sha": "6686710089c90ee9668c7fcf09b5fc71fcdd9789e6a7e236f152e625dab32e8f"
+        },
+        {
+          "label": "/tmp/kirari-tfix-s1-b2-conf-first2-20261129/conf-first002.input.f16",
+          "quality": {
+            "global": {
+              "nonfinite": 0,
+              "min_psnr_db": 53.88751853110227,
+              "psnr_per_batch_db": [
+                53.88751853110227,
+                54.67649201935216,
+                54.50423930272721,
+                54.640160110063256,
+                55.49011878199345,
+                54.326024600490655
+              ],
+              "max_abs": 0.02864837646484375,
+              "p99_abs": 0.01485348582267762
+            },
+            "supports": [
+              {
+                "nonfinite": 0,
+                "min_psnr_db": 53.88751853110227,
+                "psnr_per_batch_db": [
+                  53.88751853110227
+                ],
+                "max_abs": 0.027426838874816895,
+                "p99_abs": 0.015276612043380705
+              },
+              {
+                "nonfinite": 0,
+                "min_psnr_db": 54.67649201935216,
+                "psnr_per_batch_db": [
+                  54.67649201935216
+                ],
+                "max_abs": 0.024730443954467773,
+                "p99_abs": 0.013143796920776357
+              },
+              {
+                "nonfinite": 0,
+                "min_psnr_db": 54.50423930272721,
+                "psnr_per_batch_db": [
+                  54.50423930272721
+                ],
+                "max_abs": 0.02481698989868164,
+                "p99_abs": 0.013829593658447263
+              },
+              {
+                "nonfinite": 0,
+                "min_psnr_db": 54.640160110063256,
+                "psnr_per_batch_db": [
+                  54.640160110063256
+                ],
+                "max_abs": 0.026219964027404785,
+                "p99_abs": 0.01519361495971678
+              },
+              {
+                "nonfinite": 0,
+                "min_psnr_db": 55.49011878199345,
+                "psnr_per_batch_db": [
+                  55.49011878199345
+                ],
+                "max_abs": 0.023172855377197266,
+                "p99_abs": 0.013673676252365105
+              },
+              {
+                "nonfinite": 0,
+                "min_psnr_db": 54.326024600490655,
+                "psnr_per_batch_db": [
+                  54.326024600490655
+                ],
+                "max_abs": 0.02864837646484375,
+                "p99_abs": 0.016380460262298568
+              }
+            ]
+          },
+          "eligible": true,
+          "bits_identical_to_saved": true,
+          "output_logical_sha": "3d6c7534a4521ca2366b2637907797935f91a7b70e49064f272229fd256b506a",
+          "padding": {
+            "count": 5443200,
+            "nonfinite": 0,
+            "nonzero": 0
+          },
+          "input_physical_sha": "efb391f926b8111b884f14dd93d897e02576786af30eb433544b242b942baedc",
+          "oracle_sha": "922e921481e672afb1fedd8bcaf573b7dee742f8ffac7813f621263786e65e8b"
+        },
+        {
+          "label": "/tmp/kirari-tfix-s1-conf-first13-20261129/conf-first013.input.f16",
+          "quality": {
+            "global": {
+              "nonfinite": 0,
+              "min_psnr_db": 61.3685446678152,
+              "psnr_per_batch_db": [
+                62.30695079855202,
+                61.755528544624134,
+                61.49600478684144,
+                61.3685446678152,
+                61.89465554885146,
+                62.096979143102246
+              ],
+              "max_abs": 0.2099454402923584,
+              "p99_abs": 0.04298106789588932
+            },
+            "supports": [
+              {
+                "nonfinite": 0,
+                "min_psnr_db": 62.30695079855202,
+                "psnr_per_batch_db": [
+                  62.30695079855202
+                ],
+                "max_abs": 0.17813128232955933,
+                "p99_abs": 0.041354939937591526
+              },
+              {
+                "nonfinite": 0,
+                "min_psnr_db": 61.755528544624134,
+                "psnr_per_batch_db": [
+                  61.755528544624134
+                ],
+                "max_abs": 0.2099454402923584,
+                "p99_abs": 0.0433106517791748
+              },
+              {
+                "nonfinite": 0,
+                "min_psnr_db": 61.49600478684144,
+                "psnr_per_batch_db": [
+                  61.49600478684144
+                ],
+                "max_abs": 0.13867932558059692,
+                "p99_abs": 0.043253747224807695
+              },
+              {
+                "nonfinite": 0,
+                "min_psnr_db": 61.3685446678152,
+                "psnr_per_batch_db": [
+                  61.3685446678152
+                ],
+                "max_abs": 0.1551753282546997,
+                "p99_abs": 0.044027161598205404
+              },
+              {
+                "nonfinite": 0,
+                "min_psnr_db": 61.89465554885146,
+                "psnr_per_batch_db": [
+                  61.89465554885146
+                ],
+                "max_abs": 0.1595834493637085,
+                "p99_abs": 0.043639495372772175
+              },
+              {
+                "nonfinite": 0,
+                "min_psnr_db": 62.096979143102246,
+                "psnr_per_batch_db": [
+                  62.096979143102246
+                ],
+                "max_abs": 0.16318383812904358,
+                "p99_abs": 0.04194858431816093
+              }
+            ]
+          },
+          "eligible": true,
+          "bits_identical_to_saved": true,
+          "output_logical_sha": "ebc8f6bcd19222e2f5de12cd991248ac89eb8723ec4d797aba93ebce9ff4c2d7",
+          "padding": {
+            "count": 5443200,
+            "nonfinite": 0,
+            "nonzero": 0
+          },
+          "input_physical_sha": "45ceab2221b575d80b97123e7f03d229515d7d5ee392edb93f8d839f04ccfd65",
+          "oracle_sha": "2eb777e25347555dd4e9e773ddbd6e0c8bd9731366ba076b45c1e5cedc01f136"
+        }
+      ],
+      "plan_sha": "fe7b583f96bff3b59543f427a0a530d05e4c4590d619dc81301fa9f0b3c73018"
+    },
+    "tactics40-route-00": {
+      "eligible": true,
+      "cases": [
+        {
+          "label": "mire-uniforme-20261128",
+          "quality": {
+            "global": {
+              "nonfinite": 0,
+              "min_psnr_db": 68.5831950907314,
+              "psnr_per_batch_db": [
+                69.05407827782946,
+                69.13091715886677,
+                69.94211503581587,
+                68.96013781106976,
+                68.5831950907314,
+                68.6103011791732
+              ],
+              "max_abs": 2.206298828125,
+              "p99_abs": 0.6847840881347658
+            },
+            "supports": [
+              {
+                "nonfinite": 0,
+                "min_psnr_db": 69.05407827782946,
+                "psnr_per_batch_db": [
+                  69.05407827782946
+                ],
+                "max_abs": 1.796875,
+                "p99_abs": 0.6808018493652341
+              },
+              {
+                "nonfinite": 0,
+                "min_psnr_db": 69.13091715886677,
+                "psnr_per_batch_db": [
+                  69.13091715886677
+                ],
+                "max_abs": 2.057952880859375,
+                "p99_abs": 0.6900032043457027
+              },
+              {
+                "nonfinite": 0,
+                "min_psnr_db": 69.94211503581587,
+                "psnr_per_batch_db": [
+                  69.94211503581587
+                ],
+                "max_abs": 2.206298828125,
+                "p99_abs": 0.690676345825194
+              },
+              {
+                "nonfinite": 0,
+                "min_psnr_db": 68.96013781106976,
+                "psnr_per_batch_db": [
+                  68.96013781106976
+                ],
+                "max_abs": 1.73565673828125,
+                "p99_abs": 0.6878665161132811
+              },
+              {
+                "nonfinite": 0,
+                "min_psnr_db": 68.5831950907314,
+                "psnr_per_batch_db": [
+                  68.5831950907314
+                ],
+                "max_abs": 1.7965087890625,
+                "p99_abs": 0.6783012390136707
+              },
+              {
+                "nonfinite": 0,
+                "min_psnr_db": 68.6103011791732,
+                "psnr_per_batch_db": [
+                  68.6103011791732
+                ],
+                "max_abs": 1.755828857421875,
+                "p99_abs": 0.6780171966552732
+              }
+            ]
+          },
+          "eligible": true,
+          "bits_identical_to_saved": true,
+          "output_logical_sha": "4f3b038177ee6a348ca13575e8245afbb92083e692f461ebd51cc56c6df3e649",
+          "padding": {
+            "count": 5443200,
+            "nonfinite": 0,
+            "nonzero": 0
+          },
+          "input_physical_sha": "a8dbc3adf1da7d204c9a647c91c786bfa189deed07d63a510431e4ead9c8a2f6",
+          "oracle_sha": "6686710089c90ee9668c7fcf09b5fc71fcdd9789e6a7e236f152e625dab32e8f"
+        },
+        {
+          "label": "/tmp/kirari-tfix-s1-b2-conf-first2-20261129/conf-first002.input.f16",
+          "quality": {
+            "global": {
+              "nonfinite": 0,
+              "min_psnr_db": 53.88751853110227,
+              "psnr_per_batch_db": [
+                53.88751853110227,
+                54.67649201935216,
+                54.50423930272721,
+                54.640160110063256,
+                55.49011878199345,
+                54.326024600490655
+              ],
+              "max_abs": 0.02864837646484375,
+              "p99_abs": 0.01485348582267762
+            },
+            "supports": [
+              {
+                "nonfinite": 0,
+                "min_psnr_db": 53.88751853110227,
+                "psnr_per_batch_db": [
+                  53.88751853110227
+                ],
+                "max_abs": 0.027426838874816895,
+                "p99_abs": 0.015276612043380705
+              },
+              {
+                "nonfinite": 0,
+                "min_psnr_db": 54.67649201935216,
+                "psnr_per_batch_db": [
+                  54.67649201935216
+                ],
+                "max_abs": 0.024730443954467773,
+                "p99_abs": 0.013143796920776357
+              },
+              {
+                "nonfinite": 0,
+                "min_psnr_db": 54.50423930272721,
+                "psnr_per_batch_db": [
+                  54.50423930272721
+                ],
+                "max_abs": 0.02481698989868164,
+                "p99_abs": 0.013829593658447263
+              },
+              {
+                "nonfinite": 0,
+                "min_psnr_db": 54.640160110063256,
+                "psnr_per_batch_db": [
+                  54.640160110063256
+                ],
+                "max_abs": 0.026219964027404785,
+                "p99_abs": 0.01519361495971678
+              },
+              {
+                "nonfinite": 0,
+                "min_psnr_db": 55.49011878199345,
+                "psnr_per_batch_db": [
+                  55.49011878199345
+                ],
+                "max_abs": 0.023172855377197266,
+                "p99_abs": 0.013673676252365105
+              },
+              {
+                "nonfinite": 0,
+                "min_psnr_db": 54.326024600490655,
+                "psnr_per_batch_db": [
+                  54.326024600490655
+                ],
+                "max_abs": 0.02864837646484375,
+                "p99_abs": 0.016380460262298568
+              }
+            ]
+          },
+          "eligible": true,
+          "bits_identical_to_saved": true,
+          "output_logical_sha": "3d6c7534a4521ca2366b2637907797935f91a7b70e49064f272229fd256b506a",
+          "padding": {
+            "count": 5443200,
+            "nonfinite": 0,
+            "nonzero": 0
+          },
+          "input_physical_sha": "efb391f926b8111b884f14dd93d897e02576786af30eb433544b242b942baedc",
+          "oracle_sha": "922e921481e672afb1fedd8bcaf573b7dee742f8ffac7813f621263786e65e8b"
+        },
+        {
+          "label": "/tmp/kirari-tfix-s1-conf-first13-20261129/conf-first013.input.f16",
+          "quality": {
+            "global": {
+              "nonfinite": 0,
+              "min_psnr_db": 61.3685446678152,
+              "psnr_per_batch_db": [
+                62.30695079855202,
+                61.755528544624134,
+                61.49600478684144,
+                61.3685446678152,
+                61.89465554885146,
+                62.096979143102246
+              ],
+              "max_abs": 0.2099454402923584,
+              "p99_abs": 0.04298106789588932
+            },
+            "supports": [
+              {
+                "nonfinite": 0,
+                "min_psnr_db": 62.30695079855202,
+                "psnr_per_batch_db": [
+                  62.30695079855202
+                ],
+                "max_abs": 0.17813128232955933,
+                "p99_abs": 0.041354939937591526
+              },
+              {
+                "nonfinite": 0,
+                "min_psnr_db": 61.755528544624134,
+                "psnr_per_batch_db": [
+                  61.755528544624134
+                ],
+                "max_abs": 0.2099454402923584,
+                "p99_abs": 0.0433106517791748
+              },
+              {
+                "nonfinite": 0,
+                "min_psnr_db": 61.49600478684144,
+                "psnr_per_batch_db": [
+                  61.49600478684144
+                ],
+                "max_abs": 0.13867932558059692,
+                "p99_abs": 0.043253747224807695
+              },
+              {
+                "nonfinite": 0,
+                "min_psnr_db": 61.3685446678152,
+                "psnr_per_batch_db": [
+                  61.3685446678152
+                ],
+                "max_abs": 0.1551753282546997,
+                "p99_abs": 0.044027161598205404
+              },
+              {
+                "nonfinite": 0,
+                "min_psnr_db": 61.89465554885146,
+                "psnr_per_batch_db": [
+                  61.89465554885146
+                ],
+                "max_abs": 0.1595834493637085,
+                "p99_abs": 0.043639495372772175
+              },
+              {
+                "nonfinite": 0,
+                "min_psnr_db": 62.096979143102246,
+                "psnr_per_batch_db": [
+                  62.096979143102246
+                ],
+                "max_abs": 0.16318383812904358,
+                "p99_abs": 0.04194858431816093
+              }
+            ]
+          },
+          "eligible": true,
+          "bits_identical_to_saved": true,
+          "output_logical_sha": "ebc8f6bcd19222e2f5de12cd991248ac89eb8723ec4d797aba93ebce9ff4c2d7",
+          "padding": {
+            "count": 5443200,
+            "nonfinite": 0,
+            "nonzero": 0
+          },
+          "input_physical_sha": "45ceab2221b575d80b97123e7f03d229515d7d5ee392edb93f8d839f04ccfd65",
+          "oracle_sha": "2eb777e25347555dd4e9e773ddbd6e0c8bd9731366ba076b45c1e5cedc01f136"
+        }
+      ],
+      "plan_sha": "aee636145ea83f0542d9d55a79507432a94315f064d1696d9d47e69b171358da"
+    }
+  }
+}

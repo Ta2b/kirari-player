@@ -1,0 +1,15 @@
+Traceback (most recent call last):
+  File "/tmp/kirari-drba-b1-tactic.6oSCsd/bench.py", line 411, in <module>
+    run()
+    ~~~^^
+  File "/tmp/kirari-drba-b1-tactic.6oSCsd/bench.py", line 362, in run
+    qualified, signatures[label] = qualify(np, metrics, label, plan, cases, base, folder / "parity")
+                                   ~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/tmp/kirari-drba-b1-tactic.6oSCsd/bench.py", line 292, in qualify
+    require(a <= max(1.1 * old, old + 1e-6),
+    ~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+            f"{label}/{c['name']}: dégradation {key} >10% (plancher 1e−6)")
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/tmp/kirari-drba-b1-tactic.6oSCsd/bench.py", line 42, in require
+    raise RuntimeError(message)
+RuntimeError: route20/synthetic0: dégradation max_abs_per_role >10% (plancher 1e−6)

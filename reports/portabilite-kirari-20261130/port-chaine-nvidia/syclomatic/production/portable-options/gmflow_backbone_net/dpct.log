@@ -1,0 +1,166 @@
+warning: CUDA version 12.9 is only partially supported [-Wunknown-cuda-version]
+In file included from /home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/gmflow_backbone_net.cu:14:
+In file included from /home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/gmflow_backbone_kernels.cuh:26:
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_kernels.cuh:112:3: warning: DPCT1053:0: Migration of device assembly code is not supported.
+  112 |   asm volatile("cp.async.cg.shared.global [%0], [%1], 16, %2;\n" ::"r"(dst), "l"(src), "r"(ok ? 16 : 0));
+      |   ^
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_kernels.cuh:121:3: warning: DPCT1026:1: The call to "cp.async.commit_group;
+cp.async.wait_group 0;
+" was removed because current "cp.async" is migrated to synchronous copy operation. You may need to adjust the code to tune the performance.
+  121 |   asm volatile("cp.async.commit_group;\ncp.async.wait_group 0;\n" ::: "memory");
+      |   ^
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_kernels.cuh:288:1: warning: DPCT1110:2: The total declared local variable size in device function accumulate exceeds 128 bytes and may cause high register pressure. Consult with your hardware vendor to find the total register size available and adjust the code, or use smaller sub-group size to avoid high register pressure.
+  288 | __device__ __forceinline__ void accumulate(Frag<A> (&acc)[Rows * 2][CT / 8], const __half* s, const uint4* w,
+      | ^
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_kernels.cuh:495:1: warning: DPCT1110:3: The total declared local variable size in device function reduce_kernel exceeds 128 bytes and may cause high register pressure. Consult with your hardware vendor to find the total register size available and adjust the code, or use smaller sub-group size to avoid high register pressure.
+  495 | __global__ void reduce_kernel(ParamsOf<Batch> p, int width) {
+      | ^
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_kernels.cuh:563:5: warning: DPCT1118:4: SYCL group functions and algorithms must be encountered in converged control flow. You may need to adjust the code.
+  563 |     __syncthreads();
+      |     ^
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_kernels.cuh:555:25: warning: DPCT1118:5: SYCL group functions and algorithms must be encountered in converged control flow. You may need to adjust the code.
+  555 |     if (q > u0 / kTaps) __syncthreads();  // la tranche d'avant n'est plus lue
+      |                         ^
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_kernels.cuh:566:7: warning: DPCT1118:6: SYCL group functions and algorithms must be encountered in converged control flow. You may need to adjust the code.
+  566 |       __syncthreads();
+      |       ^
+In file included from /home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/gmflow_backbone_net.cu:14:
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/gmflow_backbone_kernels.cuh:87:1: warning: DPCT1110:7: The total declared local variable size in device function load_tile exceeds 128 bytes and may cause high register pressure. Consult with your hardware vendor to find the total register size available and adjust the code, or use smaller sub-group size to avoid high register pressure.
+   87 | __device__ __forceinline__ void load_tile(__half* s, const Params& p, const __half* in, const float2* stats,
+      | ^
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/gmflow_backbone_kernels.cuh:222:5: warning: DPCT1118:8: SYCL group functions and algorithms must be encountered in converged control flow. You may need to adjust the code.
+  222 |     __syncthreads();
+      |     ^
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/gmflow_backbone_kernels.cuh:219:16: warning: DPCT1118:9: SYCL group functions and algorithms must be encountered in converged control flow. You may need to adjust the code.
+  219 |     if (q > 0) __syncthreads();  // la tranche d'avant n'est plus lue
+      |                ^
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/gmflow_backbone_kernels.cuh:193:1: warning: DPCT1110:10: The total declared local variable size in device function conv_kernel exceeds 128 bytes and may cause high register pressure. Consult with your hardware vendor to find the total register size available and adjust the code, or use smaller sub-group size to avoid high register pressure.
+  193 | __global__ void __launch_bounds__(kThreads, 2) conv_kernel(Params p) {
+      | ^
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/gmflow_backbone_kernels.cuh:232:1: warning: DPCT1110:11: The total declared local variable size in device function stem_kernel exceeds 128 bytes and may cause high register pressure. Consult with your hardware vendor to find the total register size available and adjust the code, or use smaller sub-group size to avoid high register pressure.
+  232 | __global__ void __launch_bounds__(kThreads, 2) stem_kernel(Params p) {
+      | ^
+In file included from /home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/gmflow_backbone_net.cu:15:
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/gmflow_backbone_net.h:27:3: warning: DPCT1109:12: Virtual functions cannot be called in SYCL device code. You need to adjust the code.
+   27 |   virtual ~GmflowBackboneNet() = default;
+      |   ^
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/gmflow_backbone_net.cu:69:1: warning: DPCT1110:13: The total declared local variable size in device function block_end_kernel exceeds 128 bytes and may cause high register pressure. Consult with your hardware vendor to find the total register size available and adjust the code, or use smaller sub-group size to avoid high register pressure.
+   69 | __global__ void __launch_bounds__(256) block_end_kernel(EndParams p) {
+      | ^
+In file included from /home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/gmflow_backbone_net.cu:14:
+In file included from /home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/gmflow_backbone_kernels.cuh:26:
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_kernels.cuh:300:46: warning: DPCT1098:14: The '*' expression is used instead of the __ldg call. These two expressions do not provide the exact same functionality. Check the generated code for potential precision and/or performance issues.
+  300 |     for (int np = 0; np < kNP; ++np) b[np] = __ldg(wl + (ks * kNP + np) * 32);
+      |                                              ^
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_kernels.cuh:382:24: warning: DPCT1098:15: The '*' expression is used instead of the __ldg call. These two expressions do not provide the exact same functionality. Check the generated code for potential precision and/or performance issues.
+  382 |       const float2 b = __ldg(reinterpret_cast<const float2*>(bias + ch));
+      |                        ^
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_kernels.cuh:396:40: warning: DPCT1098:16: The '*' expression is used instead of the __ldg call. These two expressions do not provide the exact same functionality. Check the generated code for potential precision and/or performance issues.
+  396 |   const uint4 sk = p.skip != nullptr ? __ldg(reinterpret_cast<const uint4*>(p.skip + pixel * p.skip_ld + n))
+      |                                        ^
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_kernels.cuh:409:25: warning: DPCT1098:17: The '*' expression is used instead of the __ldg call. These two expressions do not provide the exact same functionality. Check the generated code for potential precision and/or performance issues.
+  409 |       const float2 sl = __ldg(reinterpret_cast<const float2*>(p.slope + n + 2 * j));
+      |                         ^
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_kernels.cuh:563:5: warning: DPCT1065:18: Consider replacing sycl::nd_item::barrier() with sycl::nd_item::barrier(sycl::access::fence_space::local_space) for better performance if there is no access to global memory.
+  563 |     __syncthreads();
+      |     ^
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_kernels.cuh:555:25: warning: DPCT1065:19: Consider replacing sycl::nd_item::barrier() with sycl::nd_item::barrier(sycl::access::fence_space::local_space) for better performance if there is no access to global memory.
+  555 |     if (q > u0 / kTaps) __syncthreads();  // la tranche d'avant n'est plus lue
+      |                         ^
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_kernels.cuh:566:7: warning: DPCT1065:20: Consider replacing sycl::nd_item::barrier() with sycl::nd_item::barrier(sycl::access::fence_space::local_space) for better performance if there is no access to global memory.
+  566 |       __syncthreads();
+      |       ^
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_kernels.cuh:602:3: warning: DPCT1065:21: Consider replacing sycl::nd_item::barrier() with sycl::nd_item::barrier(sycl::access::fence_space::local_space) for better performance if there is no access to global memory.
+  602 |   __syncthreads();  // la tuile d'entrée n'est plus lue : la mémoire partagée reçoit la sortie
+      |   ^
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_kernels.cuh:605:3: warning: DPCT1065:22: Consider replacing sycl::nd_item::barrier() with sycl::nd_item::barrier(sycl::access::fence_space::local_space) for better performance if there is no access to global memory.
+  605 |   __syncthreads();
+      |   ^
+In file included from /home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/gmflow_backbone_net.cu:14:
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/gmflow_backbone_kernels.cuh:96:24: warning: DPCT1098:23: The '*' expression is used instead of the __ldg call. These two expressions do not provide the exact same functionality. Check the generated code for potential precision and/or performance issues.
+   96 |       const float2 n = __ldg(stats + c0 + chunk * 8 + j);
+      |                        ^
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/gmflow_backbone_kernels.cuh:111:27: warning: DPCT1098:24: The '*' expression is used instead of the __ldg call. These two expressions do not provide the exact same functionality. Check the generated code for potential precision and/or performance issues.
+  111 |           ok ? normalize8(__ldg(reinterpret_cast<const uint4*>(from)), m, r) : make_uint4(0U, 0U, 0U, 0U);
+      |                           ^
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/gmflow_backbone_kernels.cuh:155:3: warning: DPCT1065:25: Consider replacing sycl::nd_item::barrier() with sycl::nd_item::barrier(sycl::access::fence_space::local_space) for better performance if there is no access to global memory.
+  155 |   __syncthreads();
+      |   ^
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/gmflow_backbone_kernels.cuh:177:3: warning: DPCT1065:26: Consider replacing sycl::nd_item::barrier() with sycl::nd_item::barrier(sycl::access::fence_space::local_space) for better performance if there is no access to global memory.
+  177 |   __syncthreads();
+      |   ^
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/gmflow_backbone_kernels.cuh:225:3: warning: DPCT1065:27: Consider replacing sycl::nd_item::barrier() with sycl::nd_item::barrier(sycl::access::fence_space::local_space) for better performance if there is no access to global memory.
+  225 |   __syncthreads();  // la tuile d'entrée n'est plus lue : la mémoire partagée reçoit la sortie
+      |   ^
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/gmflow_backbone_kernels.cuh:222:5: warning: DPCT1065:28: Consider replacing sycl::nd_item::barrier() with sycl::nd_item::barrier(sycl::access::fence_space::local_space) for better performance if there is no access to global memory.
+  222 |     __syncthreads();
+      |     ^
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/gmflow_backbone_kernels.cuh:219:16: warning: DPCT1065:29: Consider replacing sycl::nd_item::barrier() with sycl::nd_item::barrier(sycl::access::fence_space::local_space) for better performance if there is no access to global memory.
+  219 |     if (q > 0) __syncthreads();  // la tranche d'avant n'est plus lue
+      |                ^
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/gmflow_backbone_kernels.cuh:256:33: warning: DPCT1013:30: The rounding mode could not be specified and the generated code may have different accuracy than the original code. Verify the correctness. SYCL math built-in function rounding mode is aligned with OpenCL C 1.2 standard.
+  256 |         value = __float2half_rn(__fdiv_rn(__half2float(centered), p.deviation[c]));
+      |                                 ^
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/gmflow_backbone_kernels.cuh:261:3: warning: DPCT1065:31: Consider replacing sycl::nd_item::barrier() with sycl::nd_item::barrier(sycl::access::fence_space::local_space) for better performance if there is no access to global memory.
+  261 |   __syncthreads();
+      |   ^
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/gmflow_backbone_kernels.cuh:280:3: warning: DPCT1065:32: Consider replacing sycl::nd_item::barrier() with sycl::nd_item::barrier(sycl::access::fence_space::local_space) for better performance if there is no access to global memory.
+  280 |   __syncthreads();
+      |   ^
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/gmflow_backbone_kernels.cuh:288:3: warning: DPCT1065:33: Consider replacing sycl::nd_item::barrier() with sycl::nd_item::barrier(sycl::access::fence_space::local_space) for better performance if there is no access to global memory.
+  288 |   __syncthreads();
+      |   ^
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/gmflow_backbone_net.cu:77:3: warning: DPCT1065:34: Consider replacing sycl::nd_item::barrier() with sycl::nd_item::barrier(sycl::access::fence_space::local_space) for better performance if there is no access to global memory.
+   77 |   __syncthreads();
+      |   ^
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/gmflow_backbone_net.cu:74:42: warning: DPCT1098:35: The '*' expression is used instead of the __ldg call. These two expressions do not provide the exact same functionality. Check the generated code for potential precision and/or performance issues.
+   74 |     coef[0][c] = p.in_stats != nullptr ? __ldg(p.in_stats + static_cast<long>(image) * ld + c) : none;
+      |                                          ^
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/gmflow_backbone_net.cu:75:44: warning: DPCT1098:36: The '*' expression is used instead of the __ldg call. These two expressions do not provide the exact same functionality. Check the generated code for potential precision and/or performance issues.
+   75 |     coef[1][c] = p.skip_stats != nullptr ? __ldg(p.skip_stats + static_cast<long>(image) * ld + c) : none;
+      |                                            ^
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/gmflow_backbone_net.cu:83:19: warning: DPCT1098:37: The '*' expression is used instead of the __ldg call. These two expressions do not provide the exact same functionality. Check the generated code for potential precision and/or performance issues.
+   83 |   const uint4 a = __ldg(reinterpret_cast<const uint4*>(p.in + at));
+      |                   ^
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/gmflow_backbone_net.cu:84:19: warning: DPCT1098:38: The '*' expression is used instead of the __ldg call. These two expressions do not provide the exact same functionality. Check the generated code for potential precision and/or performance issues.
+   84 |   const uint4 b = __ldg(reinterpret_cast<const uint4*>(p.skip + at));
+      |                   ^
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/gmflow_backbone_net.cu:159:31: warning: DPCT1001:39: The statement could not be removed.
+  159 |     if (error != cudaSuccess) ptr_ = nullptr;
+      |                               ^
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/gmflow_backbone_net.cu:159:5: warning: DPCT1000:40: Error handling if-stmt was detected but could not be rewritten.
+  159 |     if (error != cudaSuccess) ptr_ = nullptr;
+      |     ^
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/gmflow_backbone_net.cu:163:74: warning: DPCT1001:41: The statement could not be removed.
+  163 |     if (const cudaError_t error = allocate(bytes); error != cudaSuccess) return error;
+      |                                                                          ^
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/gmflow_backbone_net.cu:163:5: warning: DPCT1000:42: Error handling if-stmt was detected but could not be rewritten.
+  163 |     if (const cudaError_t error = allocate(bytes); error != cudaSuccess) return error;
+      |     ^
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/gmflow_backbone_net.cu:360:12: warning: DPCT1010:43: SYCL uses exceptions to report errors and does not use the error codes. The cudaGetLastError function call was replaced with 0. You need to rewrite this code.
+  360 |     return cudaGetLastError();
+      |            ^
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/gmflow_backbone_net.cu:366:23: warning: DPCT1010:44: SYCL uses exceptions to report errors and does not use the error codes. The cudaGetLastError function call was replaced with 0. You need to rewrite this code.
+  366 |     static_cast<void>(cudaGetLastError());
+      |                       ^
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/gmflow_backbone_net.cu:367:65: warning: DPCT1009:45: SYCL reports errors using exceptions and does not use error codes. Please replace the "get_error_string_dummy(...)" with a real error-handling function.
+  367 |     error = std::string("mémoire du squelette de GMFlow : ") + cudaGetErrorString(result);
+      |                                                                ^
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/gmflow_backbone_net.cu:70:21: warning: DPCT1101:46: 'kMaxChannels' expression was replaced with a value. Modify the code to use the original expression, provided in comments, if it is correct.
+   70 |   __shared__ float2 coef[2][kMaxChannels];  // (m, r) de in, puis de skip
+      |                     ^
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/gmflow_backbone_net.cu:27:21: warning: DPCT1101:47: 'kNormGroups' expression was replaced with a value. Modify the code to use the original expression, provided in comments, if it is correct.
+   27 |   __shared__ float2 sums[kNormGroups][kNormChannels];
+      |                     ^
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/gmflow_backbone_net.cu:27:21: warning: DPCT1101:48: 'kNormChannels' expression was replaced with a value. Modify the code to use the original expression, provided in comments, if it is correct.
+Previous migration result exist, try to merge it.
+Previous migration result exist, try to merge it.
+Previous migration result exist, try to merge it.
+
+Parsing: /home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/gmflow_backbone_net.cu
+Analyzing: /home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/gmflow_backbone_net.cu
+Migrating: /home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/gmflow_backbone_net.cu
+Processed 4 file(s) in -in-root folder "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src"
+
+See Diagnostics Reference to resolve warnings and complete the migration:
+https://oneapi-src.github.io/SYCLomatic/dev_guide/reference/diagnostics-reference.html

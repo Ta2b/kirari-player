@@ -1,0 +1,23 @@
+# gpu         pid   type     sm    mem    enc    dec    jpg    ofa    command 
+# Idx           #    C/G      %      %      %      %      %      %    name 
+    0       1423   C+G      7      2      -      -      -      -    kwin_wayland   
+    0       1472     G      -      -      -      -      -      -    plasmashell    
+    0       2556     G      -      -      -      -      -      -    Xwayland       
+    0       5171     G     31     12      -      -      -      -    Codex --subproc
+    0       8054   C+G      -      -      -      -      -      -    Code           
+    0       8764   C+G      -      -      -      -      -      -    vesktop --gpu  
+    0       9322   C+G      -      -      -      5      -      -    renderD128 --us
+    0       1423   C+G      -      -      -      -      -      -    kwin_wayland   
+    0       1472     G      -      -      -      -      -      -    plasmashell    
+    0       2556     G      6      2      -      -      -      -    Xwayland       
+    0       5171     G     30     11      -      -      -      -    Codex --subproc
+    0       8054   C+G      -      -      -      -      -      -    Code           
+    0       8764   C+G      -      -      -      -      -      -    vesktop --gpu  
+    0       9322   C+G      -      -      -      5      -      -    renderD128 --us
+    0       1423   C+G      7      3      -      -      -      -    kwin_wayland   
+    0       1472     G      -      -      -      -      -      -    plasmashell    
+    0       2556     G      7      3      -      -      -      -    Xwayland       
+    0       5171     G     26     10      -      -      -      -    Codex --subproc
+    0       8054   C+G      -      -      -      -      -      -    Code           
+    0       8764   C+G      -      -      -      -      -      -    vesktop --gpu  
+    0       9322   C+G      -      -      -      5      -      -    renderD128 --us

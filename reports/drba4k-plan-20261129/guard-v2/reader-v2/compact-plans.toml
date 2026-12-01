@@ -1,0 +1,6 @@
+version = 1
+tag = "v0.13.0"
+[[plan]]
+name = "kirari-prebuilt-v1-bcca8fb1f055d6d22f925e79b977c08f45836c84e48b1e8e82719a02d5b2e2f1.engine"
+size = 11904060
+sha256 = "6b8b696aeecd9b8c053076d8bdfc94b1b1fbf121496431cc4b44e986333e8315"

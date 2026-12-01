@@ -1,0 +1,15 @@
+{
+  "M": 16,
+  "N": 16,
+  "K": 16,
+  "components": "f16/f16/f16/f16",
+  "subgroups_per_group": 4,
+  "scope": "Subgroup",
+  "subgroup_must_be": 32,
+  "matmuladd_static": 1,
+  "barriers_static": 4,
+  "loads_static": 2,
+  "stores_static": 1,
+  "mma_per_group_runtime": 192,
+  "shared_bytes": 25600
+}

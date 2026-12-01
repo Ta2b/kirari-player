@@ -1,0 +1,63 @@
+{
+  "shape": [
+    13,
+    17,
+    64
+  ],
+  "identity": {
+    "kind": "synthetic exact control (\u00b11/0 tanh)"
+  },
+  "kind": "control",
+  "classes": [
+    13,
+    17
+  ],
+  "stock_gate_fp32_vs_dense_fp64_store": {
+    "n": 14144,
+    "max_abs": 0.0,
+    "rms": 0.0,
+    "p99_abs": 0.0,
+    "nonzero": 0
+  },
+  "stock_cat_fp32_vs_dense_fp64_store": {
+    "n": 14144,
+    "max_abs": 0.0,
+    "rms": 0.0,
+    "p99_abs": 0.0,
+    "nonzero": 0
+  },
+  "native_like_V32_vs_stock_V16": {
+    "n": 14144,
+    "max_abs": 0.0,
+    "rms": 0.0,
+    "p99_abs": 0.0,
+    "nonzero": 0
+  },
+  "wrong_cat_order_vs_correct": {
+    "n": 14144,
+    "max_abs": 0.1376953125,
+    "rms": 0.0323010019967052,
+    "p99_abs": 0.08489990234375,
+    "nonzero": 14132
+  },
+  "skip_is_required": true,
+  "x_sha256": "7719724c44ec3d07ee4fef19dcdcf288f2850bc25b5f1120fe0545d20fbc2ada",
+  "sha256": {
+    "x.f16": "8e95157fe3d77685e1a97992c66c80fb714c2519308d4a21b083838ef53dd20a",
+    "skip.f16": "deb7f9cb49e7847acc45358c1bcadcd52272f8fec3049f182cd548a90651e4fc",
+    "stem.f16": "8e67297c9ec51cf580ddfd13af0262ba719561c674ff53673b44f640fc9320ab",
+    "first.f16": "951db4ccf17337a23b9df7ce31a14ca5bba1f7adb8ebfb9a5230611528436da9",
+    "relu1.f16": "f710b9477ed544a7e8536009dd71b6e4a24932ebf55704990a21e52e6d5d46de",
+    "w3.f16": "c5d4028c8e6295c52523a8e1916b615e318b4da467661d20074db3d17e198541",
+    "wg.f16": "892506c955e49144d6d98be6b2fc7aafb39c6099fe45ca327fc8a953258c2ca3",
+    "wc.f16": "13fe6bb6c1fda9e2fc6f544a8531c6849fd68600bce28421141954e92956d8d7",
+    "b3.f32": "691c3b46761cbab7628014eff8faf1ab341ae10b06e55a5b5f0e5d6bea9ec2c0",
+    "bg.f32": "1f5086aea65813ef5340c01133d44c44e756acdb7459eeade89de3eaf10dd1b3",
+    "bc.f32": "fa53398fd28333da7d965f5fcd083c49f88a24d1b63755cc85fe8d3d09878597",
+    "packed.f16": "1d5f69719e75e61cc8e0e6169893598c9b919f95d55315903547a97bfea25f09",
+    "bias.f32": "6ff47507f07743e33bc8de29434ffb9fe42bdbb3b44804f1fdf806741fdc8be0",
+    "gate.ref.f16": "e47037ad5d3987972f7e1b6a080a480527cf6ad83b7c8eb463a4276e050be940",
+    "native-like.ref.f16": "e47037ad5d3987972f7e1b6a080a480527cf6ad83b7c8eb463a4276e050be940",
+    "cat.ref.f16": "035912b3f0ec4242c71170e2617dea614c615191c189b945e2c3db373a9d4acd"
+  }
+}

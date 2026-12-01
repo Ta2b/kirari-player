@@ -1,0 +1,1582 @@
+diff --git a/.github/workflows/ci.yml b/.github/workflows/ci.yml
+index 0ad0c42..3755645 100644
+--- a/.github/workflows/ci.yml
++++ b/.github/workflows/ci.yml
+@@ -186,7 +186,7 @@ jobs:
+           shaderc glslang spirv-tools freetype2
+           harfbuzz fribidi fontconfig lcms2 dav1d svt-av1 alsa-lib libpulse libx11 libxext libxrandr libxcursor libxi
+           libxss libxtst libxfixes libxinerama libxkbcommon libxkbcommon-x11 wayland wayland-protocols libdecor
+-          libdrm libva mesa dbus xorg-server-xvfb xorg-xauth ttf-dejavu
++          libdrm libva mesa dbus xz xorg-server-xvfb xorg-xauth ttf-dejavu
+       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+         with:
+           persist-credentials: false
+diff --git a/.github/workflows/release-linux.yml b/.github/workflows/release-linux.yml
+index 5ae3b54..c06745b 100644
+--- a/.github/workflows/release-linux.yml
++++ b/.github/workflows/release-linux.yml
+@@ -120,6 +120,7 @@ jobs:
+           fp="$(tools/release/trt-fingerprint.sh)"
+           if gh release download "trt-$fp" -R "$KIRARI_RELEASE_REPO" -p engines-nvidia.lock -D "$RUNNER_TEMP" \
+              || gh release download "$KIRARI_TAG" -R "$KIRARI_RELEASE_REPO" -p engines-nvidia.lock -D "$RUNNER_TEMP"; then
++            python3 tools/release/check-vendor.py --lock-only linux "$RUNNER_TEMP/engines-nvidia.lock"
+             echo "KIRARI_ENGINES_LOCK=$RUNNER_TEMP/engines-nvidia.lock" >>"$GITHUB_ENV"
+           elif [[ "$KIRARI_TAG" == *-* ]]; then
+             echo "::warning::pas de paquet TensorRT Linux pour l'empreinte $fp : préversion publiée sans lui"
+diff --git a/.github/workflows/release-windows.yml b/.github/workflows/release-windows.yml
+index bd6ef65..1d96e57 100644
+--- a/.github/workflows/release-windows.yml
++++ b/.github/workflows/release-windows.yml
+@@ -6,7 +6,7 @@ name: Release Windows
+ # une étiquette, il reconstruit le paquet de cette étiquette au commit de l'étiquette (la garde refuse tout autre
+ # commit) et le joint à sa release tant qu'elle n'est pas publiée.
+ #
+-# Le paquet TensorRT Windows (notre module et trtexec.exe, sans fichier de NVIDIA) vit dans la release
++# Le paquet TensorRT Windows (notre module, sans fichier de NVIDIA) vit dans la release
+ # « trt-win-<empreinte de ses entrées> » (tools/release/trt-fingerprint.sh --windows), comme celui de Linux : il ne se
+ # construit que quand l'empreinte change, ici même, avant le paquet du lecteur, qui reprend son index (A28-01, A28-17).
+ # Pour une étiquette, le propriétaire du dépôt accepte les licences du kit CUDA et de TensorRT de NVIDIA en
+@@ -223,10 +223,7 @@ jobs:
+           $env:KIRARI_RELEASE_TAG = "trt-win-$env:FP"
+           pwsh tools/release/package-windows.ps1 "$env:RUNNER_TEMP/package" -TensorRtOnly
+           if ($LASTEXITCODE -ne 0) { throw "paquet TensorRT" }
+-          # Un paquet sans module ni trtexec.exe ne sert à rien : refusé ici plutôt que chez l'utilisateur (TRT-04).
+-          $members = tar tzf "$env:RUNNER_TEMP/package/kirari-engine-tensorrt-windows-x64.tar.gz"
+-          if (-not ($members -match 'kirari_backend_tensorrt\.dll$')) { throw "module TensorRT absent de l'archive" }
+-          if (-not ($members -match 'trtexec\.exe$')) { throw "trtexec.exe absent de l'archive" }
++          # Le contrôle refuse tout binaire NVIDIA dans l'archive et exige le constructeur exact dans le lock.
+           pwsh tools/release/attach-nvidia-windows.ps1 "$env:RUNNER_TEMP/package" "trt-win-$env:FP"
+           if ($LASTEXITCODE -ne 0) { throw "contrôle du paquet TensorRT" }
+       - name: Sauver sccache
+@@ -238,7 +235,7 @@ jobs:
+         with:
+           path: C:\sc
+           key: ${{ steps.sccache.outputs.cache-primary-key }}
+-      # Seulement l'archive du moteur (notre module et trtexec.exe) et son index : le contrôle
++      # Seulement l'archive du moteur (notre module) et son index : le contrôle
+       # d'attach-nvidia-windows.ps1 refuse une archive qui contient un fichier de NVIDIA.
+       - name: Publication dans trt-win-${{ env.FP }}
+         if: env.SKIP != '1' && env.KIRARI_TAG != ''
+@@ -300,6 +297,7 @@ jobs:
+         run: |
+           if gh release download "trt-win-$FP" -R "$KIRARI_RELEASE_REPO" -p engines-nvidia.lock -D "$RUNNER_TEMP" \
+              || gh release download "$KIRARI_TAG" -R "$KIRARI_RELEASE_REPO" -p engines-nvidia.lock -D "$RUNNER_TEMP"; then
++            python tools/release/check-vendor.py --lock-only windows "$RUNNER_TEMP/engines-nvidia.lock"
+             echo "KIRARI_ENGINES_LOCK=$RUNNER_TEMP/engines-nvidia.lock" >>"$GITHUB_ENV"
+           elif [[ "$KIRARI_TAG" == *-* ]]; then
+             echo "::warning::pas de paquet TensorRT Windows pour l'empreinte $FP : préversion publiée sans lui"
+diff --git a/.github/workflows/trt-package.yml b/.github/workflows/trt-package.yml
+index f7f9ab0..e9550cf 100644
+--- a/.github/workflows/trt-package.yml
++++ b/.github/workflows/trt-package.yml
+@@ -1,6 +1,6 @@
+ # Le paquet TensorRT Linux construit par la CI (P1.19), sur un runner jetable : notre module (le kit CUDA compile sans
+-# carte) et trtexec, sorti de l'archive Linux de TensorRT à l'empreinte épinglée (tools/deps/linux-tensorrt.sh
+-# --trtexec). Rien de NVIDIA d'autre dans l'archive (package-linux.sh, lien direct). Le paquet part en artefact avec
++# carte). Aucun binaire NVIDIA dans l'archive (package-linux.sh, lien direct) ; le constructeur de build brut
++# est extrait du .deb épinglé (tools/deps/linux-tensorrt.sh --trtexec --raw-vendor). Le paquet part en artefact avec
+ # son empreinte. Avec « publier », il est joint à la release « trt-<empreinte> » (attach-nvidia-linux.sh --publish,
+ # secret AJP_RELEASE_TOKEN), que Release Linux lit pour toutes les étiquettes de la même empreinte.
+ #
+@@ -92,7 +92,7 @@ jobs:
+         run: tools/deps/linux-from-source.sh "$KIRARI_DEPS_PREFIX" "$RUNNER_TEMP/deps-src"
+       - name: CUDA, TensorRT et trtexec
+         if: env.SKIP != '1'
+-        run: tools/deps/linux-tensorrt.sh --trtexec "$RUNNER_TEMP/nvidia"
++        run: tools/deps/linux-tensorrt.sh --trtexec --raw-vendor "$RUNNER_TEMP/nvidia"
+       - name: Paquet
+         if: env.SKIP != '1'
+         env:
+@@ -105,10 +105,10 @@ jobs:
+           # Les liens de l'index nomment la release fixe de l'empreinte, celle que lit Release Linux.
+           KIRARI_RELEASE_TAG="trt-$FP" tools/release/package-linux.sh "$RUNNER_TEMP/out"
+           archive="$RUNNER_TEMP/out/kirari-engine-tensorrt-linux-x64.tar.gz"
+-          # Un paquet sans module ni trtexec ne sert à rien : refusé ici plutôt que chez l'utilisateur (TRT-04).
++          # Le constructeur doit être dans le verrou livré, pas dans l'archive.
+           # Et rien d'autre : ni fichier de NVIDIA, ni bibliothèque copiée par une dépendance (liste blanche, B51-10).
+           tar -tzf "$archive" >>"$GITHUB_STEP_SUMMARY"
+-          tools/release/check-engine-archive.sh "$archive"
++          tools/release/check-engine-archive.sh "$archive" "$RUNNER_TEMP/out/engines.lock"
+           sha="$(sha256sum "$archive" | cut -d' ' -f1)"
+           { echo; echo "empreinte des entrées : $FP ; archive : $sha"; } | tee -a "$GITHUB_STEP_SUMMARY"
+           echo "SHA=$sha" >>"$GITHUB_ENV"
+diff --git a/docs/nvidia-linux.md b/docs/nvidia-linux.md
+index 1043fc4..787b0dc 100644
+--- a/docs/nvidia-linux.md
++++ b/docs/nvidia-linux.md
+@@ -9,11 +9,10 @@ machine, et ce qu'il reste à mesurer.
+ - **Vulkan** : livrée à tous. Décodage Vulkan Video, réseaux en shaders (matrices coopératives,
+   préréglages Ada pour SPAN 720p et RIFE 4.25 dans `tools/vk/presets/`).
+ - **TensorRT + CUDA + NVDEC** : la voie de performance maximale. Nos releases ne redistribuent pas
+-  les bibliothèques de NVIDIA (licence TensorRT, clause 12.1 : seules libnvinfer et libnvinfer_plugin
+-  sont redistribuables, avec des conditions). L'appli les **télécharge chez NVIDIA** (les roues
+-  de pypi.nvidia.com) après l'acceptation de la licence à l'écran des moteurs : notre paquet ne
++  les binaires de NVIDIA. L'appli les **télécharge chez NVIDIA** (les roues
++  de pypi.nvidia.com et le petit paquet Debian du constructeur) après l'acceptation de la licence à l'écran des moteurs : notre paquet ne
+   porte que le module et le lecteur n'en tire que les fichiers utiles à la carte (libnvinfer, le
+-  lecteur ONNX, les ressources de l'architecture du GPU, NVRTC), par plages HTTP, chacun vérifié par
++  lecteur ONNX, les ressources de l'architecture du GPU, NVRTC, trtexec), par plages HTTP, chacun vérifié par
+   son SHA-256 (`[[vendor_file]]` d'engines.lock ; `tools/release/vendor-index.py` les écrit). Sans
+   index (une release sans paquet NVIDIA), la construction sur la machine reste possible.
+ 
+@@ -84,7 +83,7 @@ Balanced aux Q/DQ posés à la main tourne 15 % plus lentement en FP8 (19,90 ms)
+ 
+ ## Paquet TensorRT indépendant de l'étiquette (depuis la 0.6)
+ 
+-Le paquet TensorRT (notre module et trtexec) ne change presque jamais d'une release à l'autre ; le joindre à chaque étiquette,
++Le paquet TensorRT (notre module) ne change presque jamais d'une release à l'autre ; le joindre à chaque étiquette,
+ puis relancer Release Linux pour que son index entre dans l'`engines.lock`, coûtait plus de 30 minutes par release (v0.5.1).
+ Il est donc versionné par **l'empreinte de ses entrées** (`tools/release/trt-fingerprint.sh` : le code que le module lie,
+ les définitions CMake, la recette des dépendances et de l'image, l'empaquetage, l'index NVIDIA ; pas `src/app`, `src/audio`,
+@@ -93,8 +92,9 @@ vit dans la release fixe `trt-<empreinte>` du dépôt des releases.
+ 
+ La CI le construit elle-même sur un runner jetable, sans carte : `release-linux.yml` appelle « Paquet TensorRT Linux »
+ (`.github/workflows/trt-package.yml`) avant le paquet du lecteur. S'il manque pour l'empreinte courante, ce workflow
+-compile le module avec le kit CUDA, prend trtexec dans l'archive Linux de TensorRT à l'empreinte épinglée
+-(`tools/deps/linux-tensorrt.sh --trtexec`, `versions.env`), vérifie que l'archive a le module et trtexec, et la publie
++compile le module avec le kit CUDA, prend trtexec brut dans le paquet Debian NVIDIA à l'empreinte épinglée
++(`tools/deps/linux-tensorrt.sh --trtexec --raw-vendor`, `versions.env`), vérifie son SHA et les dépendances dynamiques,
++puis publie notre module seul avec le verrou exact du constructeur
+ dans `trt-<empreinte>`. La release Linux reprend ensuite son index ; une release finale sans TensorRT Linux échoue. Les
+ tests sur GPU restent au poste NVIDIA. Le poste peut toujours construire le paquet lui-même :
+ 
+@@ -103,15 +103,18 @@ tools/release/trt-package.sh --check   # dit si le paquet de l'empreinte courant
+ tools/release/trt-package.sh           # le construit (préflight Docker) et le joint à trt-<empreinte>, une seule fois
+ ```
+ 
+-L'image Docker de préflight garde ses couches : seule une modification de `versions.env` ou de
++Le préflight vérifie avant Docker le constructeur déjà acquis (`KIRARI_TRTEXEC`, facultatif). Sans ce chemin,
++si le SDK local n'a que l'ancien constructeur, il acquiert le petit `.deb` épinglé et monte le seul `trtexec` brut
++vérifié en lecture seule, sans modifier le SDK. L'image Docker de préflight garde ses couches : seule une modification de `versions.env` ou de
+ `tools/deps/linux-from-source.sh` la reconstruit (c'est ce qui a coûté ~30 minutes à la 0.5.1), et ces deux fichiers font
+ justement partie de l'empreinte : le paquet et l'image changent ensemble, jamais l'un sans l'autre. L'ancienne méthode (paquet
+ joint à l'étiquette elle-même) reste lue en second.
+ 
+ ## Joindre le moteur TensorRT à une étiquette (ancienne méthode, poste NVIDIA)
+ 
+-Le paquet TensorRT d'une release ne porte que notre module et trtexec ; libnvinfer, le lecteur ONNX, NVRTC
++Le paquet TensorRT d'une release ne porte que notre module ; trtexec, libnvinfer, le lecteur ONNX, NVRTC
+ et les ressources du constructeur de la carte se tirent de chez NVIDIA (`tools/release/nvidia-vendor/`).
++Le constructeur brut est vérifié au build puis au téléchargement, sans `patchelf` ni gestionnaire de paquets système.
+ Il se construit sur un poste NVIDIA et se joint à la release avant l'étiquette ; la CI fusionne ensuite son
+ index dans l'`engines.lock` de la release :
+ 
+@@ -119,6 +122,7 @@ index dans l'`engines.lock` de la release :
+ # Depuis la 0.5, le paquet se construit dans le conteneur de préflight (image reconstruite d'abord, contrôle de portabilité intact) :
+ #   tools/release/preflight/nvidia-package.sh <worktree à l'étiquette> v0.3.0 <sortie>
+ # À la main, sur un poste dont les bibliothèques sont celles d'Ubuntu 24.04 :
++# Préparer le SDK avec tools/deps/linux-tensorrt.sh --trtexec --raw-vendor <dossier> ; utiliser son TensorRT.
+ KIRARI_WITH_CUDA=ON KIRARI_TENSORRT_ROOT=$HOME/kirari-sdk/tensorrt KIRARI_PACKAGE_NVIDIA=1 KIRARI_DEPS_PREFIX=... \
+ KIRARI_RELEASE_REPO=<dépôt des releases> KIRARI_RELEASE_TAG=v0.3.0 tools/release/package-linux.sh <dossier>
+ tools/release/attach-nvidia-linux.sh <dossier> v0.3.0               # contrôle seulement
+@@ -127,7 +131,7 @@ git tag v0.3.0 && git push origin v0.3.0                            # la CI fusi
+ ```
+ 
+ Le script refuse une archive qui contient des fichiers NVIDIA, un index qui ne nomme pas cette archive à cette
+-étiquette et dans ce dépôt (hachage et taille compris), ou sans `[[vendor_file]]`. Le paquet ne doit pas
++étiquette et dans ce dépôt (hachage et taille compris), ou sans l'entrée `[[vendor_file]]` exacte du constructeur. Le paquet ne doit pas
+ changer entre la construction et l'étiquette : son SHA-256 est dans l'index. Le test caché
+ `kirari_app_tests "[.package]"` (`KIRARI_PACKAGE_DIR=<dossier>`) installe le paquet avec le vrai code du lecteur,
+ fichiers de NVIDIA tirés pour de bon (~0,74 Go pour une carte sm89).
+diff --git a/docs/nvidia-windows.md b/docs/nvidia-windows.md
+index 9a8876c..9b3c0b3 100644
+--- a/docs/nvidia-windows.md
++++ b/docs/nvidia-windows.md
+@@ -1,7 +1,7 @@
+ # TensorRT sous Windows (poste NVIDIA)
+ 
+ Même principe que sous Linux (`docs/nvidia-linux.md`) : le paquet du moteur ne porte que **notre module**
+-(`kirari_backend_tensorrt.dll`) et `trtexec.exe` ; les bibliothèques de NVIDIA (`nvinfer`, `nvonnxparser`, NVRTC, les ressources
++(`kirari_backend_tensorrt.dll`) ; le constructeur `trtexec.exe` et les bibliothèques de NVIDIA (`nvinfer`, `nvonnxparser`, NVRTC, les ressources
+ par architecture) se tirent de chez NVIDIA par lien direct (entrées `[[vendor_file]]` de
+ `tools/release/nvidia-vendor/tensorrt-windows-x64.lock`), après l'acceptation de la licence à l'écran du lecteur, et sont
+ vérifiées par leur SHA-256.
+@@ -21,7 +21,8 @@ git tag v0.5.0; git push origin v0.5.0                                        #
+ ```
+ 
+ Le contrôle refuse une archive qui contient un fichier de NVIDIA, un index qui ne nomme pas cette archive (adresse, SHA-256,
+-taille) ou sans `[[vendor_file]]`. La CI (`release-windows.yml`) télécharge `engines-nvidia.lock` de la release de
++taille) ou sans l'entrée `[[vendor_file]]` exacte du constructeur. Le constructeur de build doit posséder le même SHA-256
++que le membre ZIP acquis directement par le lecteur. La CI (`release-windows.yml`) télécharge `engines-nvidia.lock` de la release de
+ l'étiquette, s'il existe, et en reprend les moteurs dans l'`engines.lock` qu'elle joint.
+ 
+ ## Essayer le SPAN FP16 natif
+@@ -62,7 +63,7 @@ de fin de lecture pour les horloges.
+ 
+ ## À essayer sur le poste Windows (non fait : aucune machine Windows côté développement)
+ 
+-1. `package-windows.ps1` sort `kirari-engine-tensorrt-windows-x64.tar.gz` avec `kirari_backend_tensorrt.dll` et `trtexec.exe`.
++1. `package-windows.ps1` sort `kirari-engine-tensorrt-windows-x64.tar.gz` avec `kirari_backend_tensorrt.dll`, sans `trtexec.exe`.
+ 2. Installer le moteur depuis l'écran des moteurs : licence, téléchargement des fichiers NVIDIA par plage HTTP, SHA-256 vérifiés.
+ 3. Lire une vidéo ×3 avec SPAN + RIFE : le moteur se construit (trtexec.exe) la première fois, puis la lecture tient.
+ 4. RTX HDR : le lecteur charge le pont `aji_rtx.dll` (pas de `rtx_video_api.dll`, qui n'existe pas dans le SDK). Importer un dossier qui contient `aji_rtx.dll`, `nvngx_truehdr.dll`, `nvngx_vsr.dll` et `cudart64_12.dll` ; vérifier que le SDK s'importe (version lue sur `nvngx_truehdr.dll`) et qu'une image HDR sort. Chargeur non exécuté sur Windows (rc.4).
+diff --git a/docs/signature-des-releases.md b/docs/signature-des-releases.md
+index bc1f67e..d2c1bbe 100644
+--- a/docs/signature-des-releases.md
++++ b/docs/signature-des-releases.md
+@@ -48,7 +48,8 @@ Tatoub. Le workflow `release.yml` fait le reste :
+    - un paquet TensorRT publié est **immuable** : `attach-nvidia-*` refuse de réécrire une release `trt-*` qui a déjà
+      son index (le SHA-256 du paquet est dans l'index signé des releases), et un seul paquet de chaque système se
+      construit à la fois (`concurrency`) ; la liste blanche de `check-engine-archive.sh` n'admet dans l'archive que
+-     notre module et `trtexec` ;
++     notre module et, facultativement, les plans Kirari qualifiés, et exige l'entrée catalogue exacte de `trtexec`
++     téléchargé depuis NVIDIA ;
+    - avant de joindre quoi que ce soit, chacune **lance son paquet** tel que l'utilisateur le recevra
+      (`smoke-linux.sh` : bibliothèques trouvées, `--help`, clip joué en Vulkan logiciel jusqu'à un instantané, AppImage ;
+      `smoke-windows.ps1` : zip et installeur, `--help`, désinstallation) ; un échec arrête la release ;
+diff --git a/tools/ci/check-release-scripts.sh b/tools/ci/check-release-scripts.sh
+index aa44f0f..3ab13eb 100755
+--- a/tools/ci/check-release-scripts.sh
++++ b/tools/ci/check-release-scripts.sh
+@@ -22,7 +22,7 @@ expect() {  # attendu (0|1) description message-attendu commande…   (message v
+     echo "ok : $what"
+   fi
+ }
+-engine() { printf '\n[[engine]]\nid = "tensorrt"\nplatform = "%s"\nurl = "https://github.com/o/r/releases/download/%s/m.tar.gz"\nsha256 = "%s"\nsize = %s\n\n[[vendor_file]]\nid = "tensorrt"\nplatform = "%s"\nurl = "https://pypi.nvidia.com/x"\nname = "n"\n' "$1" "$2" "$3" "$4" "$1"; }
++engine() { printf '\n[[engine]]\nid = "tensorrt"\nplatform = "%s"\nurl = "https://github.com/o/r/releases/download/%s/m.tar.gz"\nsha256 = "%s"\nsize = %s\n' "$1" "$2" "$3" "$4"; cat "$R/nvidia-vendor/tensorrt-$1-x64.lock"; }
+ 
+ # B51-01 : l'index du jour nomme les paquets embarqués ; un ancien index joint ne passe plus devant.
+ { echo 'version = 1'; engine linux trt-NEW aaa 1; } > linux.lock
+@@ -33,20 +33,24 @@ expect 0 "paquet Windows : exclut les anciens modules de moteur" "" grep -Fq \
+ 
+ { echo 'version = 1'; engine linux trt-OLD aaa 1; } > joint.lock
+ KIRARI_RELEASE_TAG=v1.0.0 "$R/nvidia-index.sh" index.lock linux.lock windows.lock >/dev/null
+-expect 0 "index d'après les paquets embarqués" "" "$R/check-nvidia-index.sh" index.lock linux.lock windows.lock
++expect 0 "index d'après les paquets embarqués" "" env KIRARI_RELEASE_REPO=o/r "$R/check-nvidia-index.sh" index.lock linux.lock windows.lock
+ grep -qx 'tag = "v1.0.0"' index.lock && echo "ok : l'index porte son étiquette" || { echo "ÉCHEC : étiquette absente de l'index" >&2; fail=1; }
+ "$R/nvidia-index.sh" stale.lock joint.lock linux.lock windows.lock >/dev/null
+-expect 1 "un ancien index joint qui gagnerait est refusé" "ne nomme pas le paquet TensorRT" "$R/check-nvidia-index.sh" stale.lock linux.lock windows.lock
++expect 1 "un ancien index joint qui gagnerait est refusé" "ne nomme pas le paquet TensorRT" env KIRARI_RELEASE_REPO=o/r "$R/check-nvidia-index.sh" stale.lock linux.lock windows.lock
++sed 's/packed_size = 805470/packed_size = 805471/' index.lock > bad-builder.lock
++expect 1 "l'index signé ne peut substituer le constructeur" "constructeur trtexec absent ou différent" env KIRARI_RELEASE_REPO=o/r "$R/check-nvidia-index.sh" bad-builder.lock linux.lock windows.lock
+ 
+ # B51-16 : la lecture par plage des roues de NVIDIA, sans réseau.
+ expect 0 "surveillance des roues de NVIDIA (essai)" "" python3 -I "$R/check-vendor.py" --selftest
++expect 0 "plages HTTP et constructeurs NVIDIA (essais)" "" python3 "$R/test_vendor_builder.py"
+ 
+ # B51-10 : liste blanche des archives de moteur.
+ mkdir good evil
+-touch good/kirari_backend_tensorrt.so good/trtexec evil/kirari_backend_tensorrt.so evil/trtexec evil/libnvJitLink.so.13
++touch good/kirari_backend_tensorrt.so evil/kirari_backend_tensorrt.so evil/trtexec evil/libnvJitLink.so.13
+ tar -C good -czf good.tar.gz . && tar -C evil -czf evil.tar.gz .
+-expect 0 "archive de moteur : module et trtexec seulement" "" "$R/check-engine-archive.sh" good.tar.gz
+-expect 1 "archive de moteur : un fichier de plus est refusé" "autre chose que notre module" "$R/check-engine-archive.sh" evil.tar.gz
++expect 0 "archive de moteur : module seul et constructeur dans le verrou" "" "$R/check-engine-archive.sh" good.tar.gz linux.lock
++expect 1 "archive de moteur : un fichier de plus est refusé" "autre chose que notre module" "$R/check-engine-archive.sh" evil.tar.gz linux.lock
++expect 1 "archive de moteur : aucun verrou réel fourni" "engines.lock" "$R/check-engine-archive.sh" good.tar.gz
+ 
+ # B51-07 : les archives téléchargées sont celles de la construction.
+ mkdir rel && echo archive > rel/kirari-linux-x64.tar.gz
+@@ -56,23 +60,76 @@ expect 1 "archive remplacée dans la release" "n'est pas celui que le job de con
+ expect 1 "archive non construite mais présente" "aucun job de construction n'en a donné" "$R/check-built-sums.sh" rel "kirari-linux-x64.tar.gz="
+ 
+ # B51-02, B51-16 : l'archive de chaque moteur existe avec la taille et le SHA-256 de l'index.
+-mkdir bin
+-printf 'payload\n' > payload.tar.gz
+-psha="$(sha256sum payload.tar.gz | cut -d' ' -f1)" psize="$(stat -c %s payload.tar.gz)"
+-printf '#!/bin/bash\nout=""; while [ $# -gt 0 ]; do [ "$1" = -o ] && out=$2; shift; done; cp "%s/payload.tar.gz" "$out"\n' "$work" > bin/curl
++mkdir bin payload-win old
++touch payload-win/kirari_backend_tensorrt.dll old/kirari_backend_tensorrt.so old/trtexec
++tar -C good -czf payload-linux.tar.gz .; tar -C payload-win -czf payload-win.tar.gz .; tar -C old -czf payload-old.tar.gz .
++psha="$(sha256sum payload-linux.tar.gz | cut -d' ' -f1)" psize="$(stat -c %s payload-linux.tar.gz)"
++wsha="$(sha256sum payload-win.tar.gz | cut -d' ' -f1)" wsize="$(stat -c %s payload-win.tar.gz)"
++osha="$(sha256sum payload-old.tar.gz | cut -d' ' -f1)" osize="$(stat -c %s payload-old.tar.gz)"
++printf '#!/bin/bash\nout=""; for arg in "$@"; do case "$arg" in *trt-win-A*) name=win;; *trt-old*) name=old;; *trt-A*) name=linux;; esac; done; while [ $# -gt 0 ]; do [ "$1" = -o ] && out=$2; shift; done; cp "%s/payload-$name.tar.gz" "$out"\n' "$work" > bin/curl
+ chmod +x bin/curl
+ check_dir() {  # dossier d'une release factice
+   mkdir -p "$1" "$1.stage/kirari-linux-x64"
+-  { echo 'version = 1'; engine linux trt-A "$2" "$3"; } > "$1/engines.lock"
++  { echo 'version = 1'; engine linux "${4:-trt-A}" "$2" "$3"; } > "$1/engines.lock"
+   cp "$1/engines.lock" "$1.stage/kirari-linux-x64/engines.lock"
+   tar -C "$1.stage" -czf "$1/kirari-linux-x64.tar.gz" kirari-linux-x64
+-  { echo 'version = 1'; engine windows trt-win-A "$2" "$3"; } > w.lock
++  { echo 'version = 1'; engine windows trt-win-A "$wsha" "$wsize"; } > w.lock
+   python3 -I -c "import sys, zipfile; z = zipfile.ZipFile(sys.argv[1], 'w'); z.write('w.lock', 'kirari/engines.lock')" "$1/kirari-windows-x64.zip"
+ }
+ check_dir good_rel "$psha" "$psize"
+ check_dir bad_rel "$(printf 'f%.0s' {1..64})" "$psize"
++check_dir old_rel "$osha" "$osize" trt-old
+ expect 0 "release complète, archives des moteurs vérifiées" "" env PATH="$work/bin:$PATH" KIRARI_RELEASE_REPO=o/r "$R/check-release.sh" v1.0.0 good_rel
+ expect 1 "archive de moteur réécrite après coup" "n'a pas la taille ou le SHA-256" env PATH="$work/bin:$PATH" KIRARI_RELEASE_REPO=o/r "$R/check-release.sh" v1.0.0 bad_rel
++expect 1 "ancien paquet contenant le constructeur NVIDIA refusé" "autre chose que notre module" env PATH="$work/bin:$PATH" KIRARI_RELEASE_REPO=o/r "$R/check-release.sh" v1.0.0 old_rel
++check_dir foreign_rel "$psha" "$psize"
++# Une URL de même hôte que le constructeur ne suffit pas pour une autre entrée.
++sed -i '0,/https:\/\/pypi.nvidia.com\//s|https://pypi.nvidia.com/[^\"]*|https://developer.download.nvidia.com/foreign.deb|' foreign_rel/engines.lock
++cp foreign_rel/engines.lock foreign_rel.stage/kirari-linux-x64/engines.lock
++tar -C foreign_rel.stage -czf foreign_rel/kirari-linux-x64.tar.gz kirari-linux-x64
++expect 1 "URL NVIDIA étrangère au constructeur refusée" "liens hors du dépôt des releases" env PATH="$work/bin:$PATH" KIRARI_RELEASE_REPO=o/r "$R/check-release.sh" v1.0.0 foreign_rel
++check_dir wrong_member_rel "$psha" "$psize"
++builder_url="$(sed -n 's/^url = "\(https:\/\/developer.download.nvidia.com\/.*\)"$/\1/p' "$R/nvidia-vendor/tensorrt-linux-x64.lock")"
++sed -i "0,/https:\/\/pypi.nvidia.com\//s|https://pypi.nvidia.com/[^\"]*|$builder_url|" wrong_member_rel/engines.lock
++cp wrong_member_rel/engines.lock wrong_member_rel.stage/kirari-linux-x64/engines.lock
++tar -C wrong_member_rel.stage -czf wrong_member_rel/kirari-linux-x64.tar.gz kirari-linux-x64
++expect 1 "URL exacte du constructeur interdite pour une autre bibliothèque" "liens hors du dépôt des releases" env PATH="$work/bin:$PATH" KIRARI_RELEASE_REPO=o/r "$R/check-release.sh" v1.0.0 wrong_member_rel
++expect 1 "empaquetage NVIDIA demande explicitement CUDA" "KIRARI_PACKAGE_NVIDIA demande KIRARI_WITH_CUDA=ON" \
++  env KIRARI_PACKAGE_NVIDIA=1 KIRARI_WITH_CUDA=OFF "$R/package-linux.sh" "$work/package-no-cuda"
++mkdir -p historical-sdk/bin dummy-cuda
++printf 'constructeur historique\n' > historical-sdk/bin/trtexec
++chmod +x historical-sdk/bin/trtexec
++expect 1 "préflight : constructeur explicite non épinglé refusé avant Docker" "empreinte constructeur" \
++  env KIRARI_TRT_ROOT="$work/historical-sdk" KIRARI_TRTEXEC="$work/historical-sdk/bin/trtexec" CUDA_DIR="$work/dummy-cuda" \
++  "$R/preflight/nvidia-package.sh" "$R/../.." v1.0.0 "$work/preflight-out"
++# Petit paquet Debian et SDK de substitution : ni réseau, ni Docker réel, ni dépendances téléchargées.
++mkdir -p deb-root/usr/bin historical-sdk/include dummy-cuda/bin preflight-bin preflight-repo/tools/{release/preflight,deps} \
++  preflight-repo/ports/{libplacebo,libass}
++printf 'constructeur brut de test\n' > deb-root/usr/bin/trtexec
++tar -C deb-root -cJf data.tar.xz ./usr/bin/trtexec
++ar r preflight.deb data.tar.xz >/dev/null 2>&1
++raw_sha="$(sha256sum deb-root/usr/bin/trtexec | cut -d' ' -f1)"
++deb_sha="$(sha256sum preflight.deb | cut -d' ' -f1)"
++printf 'TENSORRT_LIBS_VERSION=11.3.0.99\nCUDA_REDIST_SERIES=13.4\nTENSORRT_LINUX_BUILDER_URL=https://example.invalid/raw.deb\nTENSORRT_LINUX_BUILDER_ARCHIVE_SIZE=%s\nTENSORRT_LINUX_BUILDER_ARCHIVE_SHA256=%s\nTENSORRT_LINUX_BUILDER_SHA256=%s\n' \
++  "$(stat -c %s preflight.deb)" "$deb_sha" "$raw_sha" > preflight-repo/tools/release/versions.env
++printf '#define TRT_MAJOR_ENTERPRISE 11\n#define TRT_MINOR_ENTERPRISE 3\n#define TRT_PATCH_ENTERPRISE 0\n' > historical-sdk/include/NvInferVersion.h
++printf '#!/bin/bash\necho "Cuda compilation tools, release 13.4, V13.4.3"\n' > dummy-cuda/bin/nvcc
++printf '#!/bin/bash\nwhile [ "$#" -gt 0 ]; do if [ "$1" = -o ]; then cp "$PREFLIGHT_DEB" "$2"; exit; fi; shift; done\nexit 1\n' > preflight-bin/curl
++printf '#!/bin/bash\nfor arg in "$@"; do case "$arg" in *:/trt-builder:ro) raw=${arg%%:/trt-builder:ro}; [ "$(sha256sum "$raw" | cut -d\x27 \x27 -f1)" = "$PREFLIGHT_SHA" ] || exit 1; touch "$PREFLIGHT_MARKER";; esac; done\n' > preflight-bin/docker
++chmod +x dummy-cuda/bin/nvcc preflight-bin/{curl,docker}
++touch preflight-repo/tools/release/preflight/Dockerfile preflight-repo/tools/deps/linux-from-source.sh \
++  preflight-repo/ports/libplacebo/0001-kirari-present-timing.patch preflight-repo/ports/libass/rendu-sur-plusieurs-fils.patch
++git -C preflight-repo init -q; git -C preflight-repo add .
++git -C preflight-repo -c user.name=fixture -c user.email=fixture@example.invalid commit -qm fixture
++preflight_fixture() {
++  env -u KIRARI_TRTEXEC PATH="$work/preflight-bin:$PATH" KIRARI_RELEASE_REPO=o/r KIRARI_ALLOW_UNTAGGED=1 \
++    KIRARI_TRT_ROOT="$work/historical-sdk" CUDA_DIR="$work/dummy-cuda" PREFLIGHT_DEB="$1" PREFLIGHT_SHA="$raw_sha" \
++    PREFLIGHT_MARKER="$work/preflight-mounted" "$R/preflight/nvidia-package.sh" "$work/preflight-repo" trt-fixture "$work/preflight-out"
++}
++expect 1 "préflight : taille du .deb contrôlée avant Docker" "taille archive constructeur inattendue" preflight_fixture "$work/historical-sdk/bin/trtexec"
++expect 0 "préflight : acquisition brute épinglée sans modifier le SDK" "" preflight_fixture "$work/preflight.deb"
++expect 0 "préflight : seul le constructeur vérifié est monté en lecture seule" "" test -f preflight-mounted
++expect 0 "préflight : ancien constructeur du SDK intact" "" grep -qx 'constructeur historique' historical-sdk/bin/trtexec
+ # C51-01 : l'engines.lock joint à part n'est pas cru ; celui de l'archive vérifiée prime, et une différence est refusée.
+ cp -r good_rel swapped_rel
+ { echo 'version = 1'; engine linux trt-EVIL "$psha" "$psize"; } > swapped_rel/engines.lock
+diff --git a/tools/release/attach-nvidia-linux.sh b/tools/release/attach-nvidia-linux.sh
+index 0821bdb..cd75010 100755
+--- a/tools/release/attach-nvidia-linux.sh
++++ b/tools/release/attach-nvidia-linux.sh
+@@ -27,9 +27,11 @@ lock="$dir/engines.lock"
+ [ -f "$lock" ] || { echo "$lock absent" >&2; exit 1; }
+ 
+ repo="${KIRARI_RELEASE_REPO:-$(gh variable get KIRARI_RELEASE_REPO 2>/dev/null || gh repo view --json nameWithOwner -q .nameWithOwner)}"
++here="$(dirname "$0")"
++python3 "$here/check-vendor.py" --release-lock "$repo" "$lock"
+ 
+-# Rien de NVIDIA dans l'archive : seulement notre module et trtexec (liste blanche : B51-10).
+-"$(dirname "$0")/check-engine-archive.sh" "$archive"
++# Rien de NVIDIA dans l'archive ; le verrou livré doit porter le constructeur exact.
++"$(dirname "$0")/check-engine-archive.sh" "$archive" "$lock"
+ 
+ sha="$(sha256sum "$archive" | cut -d' ' -f1)"
+ size="$(stat -c %s "$archive")"
+@@ -51,6 +53,7 @@ awk '
+   inside && /^id = / { id = $3; gsub(/"/, "", id) }
+   inside && NF { block = block $0 "\n" }
+   END { flush() }' "$lock" > "$out"
++python3 "$here/check-vendor.py" --release-lock "$repo" "$out"
+ echo "archive      : $archive ($size octets, sha256 $sha)"
+ echo "index NVIDIA : $out ($(grep -c '^\[\[engine\]\]' "$out") moteur(s), $(grep -c '^\[\[vendor_file\]\]' "$out") fichier(s) NVIDIA)"
+ echo "release      : $repo $tag"
+@@ -73,6 +76,7 @@ if gh release download "$tag" -R "$repo" -p engines-nvidia.lock -O "$previous" -
+     END { flush() }' "$previous" >> "$out"
+ fi
+ rm -f "$previous"
++python3 "$here/check-vendor.py" --release-lock "$repo" "$out"
+ # Les releases fixes trt-<empreinte> sont immuables : leur SHA-256 est déjà dans l'index signé de releases du lecteur.
+ # Une archive refaite (une construction n'est pas reproductible à l'octet) ne la remplace jamais (B51-02).
+ clobber=(--clobber)
+diff --git a/tools/release/attach-nvidia-windows.ps1 b/tools/release/attach-nvidia-windows.ps1
+index 513c081..902fd1c 100644
+--- a/tools/release/attach-nvidia-windows.ps1
++++ b/tools/release/attach-nvidia-windows.ps1
+@@ -23,14 +23,11 @@ if (-not (Test-Path $archive)) { throw "$archive absent : le paquet TensorRT n'a
+ if (-not (Test-Path $lock)) { throw "$lock absent" }
+ $repo = if ($env:KIRARI_RELEASE_REPO) { $env:KIRARI_RELEASE_REPO } else { (gh repo view --json nameWithOwner -q .nameWithOwner) }
+ 
+-# Rien de NVIDIA dans l'archive : seulement notre module et trtexec.exe (liste blanche : B51-10).
+-$members = tar tzf $archive
+-$allowed = @("kirari_backend_tensorrt.dll", "trtexec.exe")
+-$foreign = $members | ForEach-Object { ($_ -replace '^\./', '').TrimEnd('/') } | Where-Object { $_ -and $_ -ne "." -and ($allowed -notcontains $_) }
+-if ($foreign) { throw ("L'archive contient autre chose que notre module et trtexec.exe (un fichier de NVIDIA ?) :`n" + ($foreign -join "`n")) }
+-foreach ($want in $allowed) {
+-  if (-not ($members | Where-Object { ($_ -replace '^\./', '') -eq $want })) { throw "$want absent de l'archive" }
+-}
++# Même contrôle de liste blanche et du verrou exact que sous Linux.
++python "$PSScriptRoot/check-engine-archive.py" $archive $lock
++if ($LASTEXITCODE -ne 0) { throw "archive ou verrou NVIDIA refusé" }
++python "$PSScriptRoot/check-vendor.py" --release-lock $repo $lock
++if ($LASTEXITCODE -ne 0) { throw "index de release refusé" }
+ 
+ $sha = (Get-FileHash $archive -Algorithm SHA256).Hash.ToLower()
+ $size = (Get-Item $archive).Length
+@@ -54,6 +51,8 @@ foreach ($block in $blocks) {
+ if (-not ($kept -match '(?m)^id = "tensorrt"$')) { throw "$out n'a aucun bloc tensorrt : $lock mal lu" }
+ if (-not ($kept -match '(?m)^\[\[vendor_file\]\]$')) { throw "$out n'a aucun [[vendor_file]] : $lock mal lu" }
+ Set-Content -Path $out -Value $kept -Encoding utf8NoBOM
++python "$PSScriptRoot/check-vendor.py" --release-lock $repo $out
++if ($LASTEXITCODE -ne 0) { throw "index NVIDIA filtré refusé" }
+ Write-Host "archive      : $archive ($size octets, sha256 $sha)"
+ Write-Host "index NVIDIA : $out"
+ Write-Host "release      : $repo $Tag"
+@@ -71,6 +70,8 @@ if ($LASTEXITCODE -eq 0 -and (Test-Path $previous)) {
+   foreach ($block in $others) { Add-Content -Path $out -Value @("", $block.TrimEnd()) -Encoding utf8NoBOM }
+   Remove-Item $previous
+ }
++python "$PSScriptRoot/check-vendor.py" --release-lock $repo $out
++if ($LASTEXITCODE -ne 0) { throw "index NVIDIA fusionné refusé" }
+ # Les releases fixes trt-win-<empreinte> sont immuables : leur SHA-256 est déjà dans l'index signé de releases du
+ # lecteur. Une archive refaite (celle-ci n'est jamais reproductible : dates des fichiers) ne la remplace jamais (B51-02).
+ if ($Tag -like "trt-*") {
+diff --git a/tools/release/check-engine-archive.py b/tools/release/check-engine-archive.py
+new file mode 100644
+index 0000000..0b81504
+--- /dev/null
++++ b/tools/release/check-engine-archive.py
+@@ -0,0 +1,82 @@
++#!/usr/bin/env python3
++"""Liste blanche commune aux publications Linux et Windows (sans extraction)."""
++import hashlib
++from pathlib import Path
++import subprocess
++import sys
++import tarfile
++import tomllib
++
++from make_prebuilt_bundle import MAX_MANIFEST, MAX_PLAN, PORTABLE, SIGNATURE, SHA256, TAG
++
++
++def check(path):
++    modules = {"kirari_backend_tensorrt.so": "linux", "kirari_backend_tensorrt.dll": "windows"}
++    platform = None
++    seen = set()
++    manifest = signature = None
++    plans = {}
++    with tarfile.open(path, "r|gz") as archive:
++        for member in archive:
++            name = member.name.removeprefix("./").rstrip("/")
++            if name in ("", ".", "prebuilt") and member.isdir():
++                continue
++            if name in seen or not member.isfile():
++                raise ValueError(f"{name} : membre dupliqué ou non régulier")
++            seen.add(name)
++            if name in modules and platform is None:
++                platform = modules[name]
++            elif name == "prebuilt/plans.toml" and 0 < member.size <= MAX_MANIFEST:
++                manifest = tomllib.loads(archive.extractfile(member).read().decode("utf-8"))
++            elif name == "prebuilt/plans.toml.sig" and 0 < member.size <= 512:
++                signature = archive.extractfile(member).read()
++            elif name.startswith("prebuilt/") and PORTABLE.fullmatch(name.removeprefix("prebuilt/")) and 0 < member.size <= MAX_PLAN:
++                digest = hashlib.sha256()
++                stream = archive.extractfile(member)
++                while chunk := stream.read(1 << 20):
++                    digest.update(chunk)
++                plans[name.removeprefix("prebuilt/")] = (member.size, digest.hexdigest())
++            else:
++                raise ValueError(f"{path} contient autre chose que notre module et ses plans : {name}")
++    if platform is None:
++        raise ValueError(f"{path} : le module kirari_backend_tensorrt est absent")
++    if plans or manifest is not None or signature is not None:
++        if (not isinstance(manifest, dict) or set(manifest) != {"version", "tag", "plan"}
++                or type(manifest["version"]) is not int or manifest["version"] != 1 or not TAG.fullmatch(manifest["tag"])
++                or not isinstance(manifest["plan"], list) or not plans
++                or not signature or not SIGNATURE.fullmatch(signature)):
++            raise ValueError("manifeste des plans préconstruits absent ou invalide")
++        declared = {}
++        for entry in manifest["plan"]:
++            if (not isinstance(entry, dict) or set(entry) != {"name", "size", "sha256"} or entry["name"] in declared
++                    or type(entry["size"]) is not int
++                    or not PORTABLE.fullmatch(entry["name"]) or not SHA256.fullmatch(entry["sha256"])):
++                raise ValueError("entrée de plan invalide ou dupliquée")
++            declared[entry["name"]] = (entry["size"], entry["sha256"])
++        if declared != plans:
++            raise ValueError("plans préconstruits différents de leur manifeste")
++    return platform
++
++
++def main():
++    if len(sys.argv) != 3:
++        print("check-engine-archive.py <archive.tar.gz> <engines.lock>", file=sys.stderr)
++        return 1
++    path = Path(sys.argv[1])
++    here = Path(__file__).resolve().parent
++    try:
++        platform = check(path)
++        for expected in ("linux", "windows"):
++            if path.name == f"kirari-engine-tensorrt-{expected}-x64.tar.gz" and expected != platform:
++                raise ValueError(f"{path} : module de la mauvaise plateforme")
++        lock = Path(sys.argv[2])
++        subprocess.run([sys.executable, str(here / "check-vendor.py"), "--lock-only", platform, str(lock)], check=True)
++    except (OSError, tarfile.TarError, ValueError, TypeError, subprocess.CalledProcessError) as error:
++        print(error, file=sys.stderr)
++        return 1
++    print(f"{path} : module Kirari, constructeur acquis depuis NVIDIA")
++    return 0
++
++
++if __name__ == "__main__":
++    sys.exit(main())
+diff --git a/tools/release/check-engine-archive.sh b/tools/release/check-engine-archive.sh
+index 2e48e36..7d5c70b 100755
+--- a/tools/release/check-engine-archive.sh
++++ b/tools/release/check-engine-archive.sh
+@@ -1,33 +1,6 @@
+ #!/usr/bin/env bash
+-# Contrôle d'une archive de moteur avant de la joindre à une release : elle ne contient que notre module et trtexec,
+-# jamais un fichier de NVIDIA (CLAUDE.md : aucun fichier de NVIDIA dans nos archives). Liste blanche, pas liste noire :
+-# une bibliothèque que la construction copierait en plus (libnvJitLink, libnvptxcompiler, libnvfatbin…) arrête
+-# la publication au lieu de passer (B51-10).
+-#
+-#   tools/release/check-engine-archive.sh <archive.tar.gz>
++# Contrôle de publication commun aux deux plateformes : aucun binaire de NVIDIA dans l'archive.
++#   tools/release/check-engine-archive.sh <archive.tar.gz> <engines.lock>
+ set -euo pipefail
+ 
+-[ $# -eq 1 ] || { sed -n '2,7p' "$0"; exit 2; }
+-archive=$1
+-[ -f "$archive" ] || { echo "$archive absent" >&2; exit 1; }
+-members="$(tar tzf "$archive")" || { echo "$archive : archive illisible" >&2; exit 1; }
+-bad=""
+-module=0 trtexec=0
+-while IFS= read -r member; do
+-  name="${member#./}"
+-  name="${name%/}"
+-  case "$name" in
+-    "" | .) ;;  # la racine de l'archive
+-    kirari_backend_tensorrt.so | kirari_backend_tensorrt.dll) module=1 ;;
+-    trtexec | trtexec.exe) trtexec=1 ;;
+-    *) bad="$bad$member"$'\n' ;;
+-  esac
+-done <<<"$members"
+-if [ -n "$bad" ]; then
+-  echo "$archive contient autre chose que notre module et trtexec (un fichier de NVIDIA ?) :" >&2
+-  printf '%s' "$bad" >&2
+-  exit 1
+-fi
+-[ "$module" -eq 1 ] || { echo "$archive : le module kirari_backend_tensorrt est absent" >&2; exit 1; }
+-[ "$trtexec" -eq 1 ] || { echo "$archive : trtexec est absent" >&2; exit 1; }
+-echo "$archive : module et trtexec seulement"
++exec python3 "$(dirname "$0")/check-engine-archive.py" "$@"
+diff --git a/tools/release/check-nvidia-index.sh b/tools/release/check-nvidia-index.sh
+index 05c53bd..2eda01d 100755
+--- a/tools/release/check-nvidia-index.sh
++++ b/tools/release/check-nvidia-index.sh
+@@ -8,6 +8,11 @@ set -euo pipefail
+ 
+ [ $# -eq 3 ] || { sed -n '2,7p' "$0"; exit 2; }
+ index=$1 linux=$2 windows=$3
++here="$(cd "$(dirname "$0")" && pwd)"
++repo="${KIRARI_RELEASE_REPO:-$(sed -n 's/^KIRARI_RELEASE_REPO=//p' "$here/versions.env")}"
++for lock in "$index" "$linux" "$windows"; do
++  python3 "$here/check-vendor.py" --release-lock "$repo" "$lock"
++done
+ 
+ # « plateforme|url|sha256|size » de chaque [[engine]] tensorrt.
+ engines() {
+diff --git a/tools/release/check-release.sh b/tools/release/check-release.sh
+index c700504..8acd516 100755
+--- a/tools/release/check-release.sh
++++ b/tools/release/check-release.sh
+@@ -68,17 +68,20 @@ has_tensorrt() {  # index plateforme
+ # Les archives des moteurs TensorRT d'un index : adresse, taille et SHA-256 relus sur le serveur.
+ check_archives() {  # index plateforme
+   [ "${KIRARI_CHECK_ARCHIVES:-1}" = 0 ] && return 0
+-  local line url sha size tmp
++  local line url sha size tmp tempdir
+   while IFS='|' read -r url sha size; do
+-    tmp="$(mktemp)"
++    tempdir="$(mktemp -d)"
++    tmp="$tempdir/kirari-engine-tensorrt-$2-x64.tar.gz"
+     if ! curl -fsSL --proto =https --retry 5 --retry-delay 5 -o "$tmp" "$url"; then
+       error "$2 : archive introuvable : $url"
+     elif [ "$(wc -c < "$tmp" | tr -d ' ')" != "$size" ] || [ "$(sha256sum "$tmp" | cut -d' ' -f1)" != "$sha" ]; then
+       error "$2 : $url n'a pas la taille ou le SHA-256 de l'index (paquet réécrit après coup ?)"
++    elif ! "$root/tools/release/check-engine-archive.sh" "$tmp" "$1"; then
++      error "$2 : archive du moteur ou verrou NVIDIA refusé ($url)"
+     else
+       echo "$2 : archive vérifiée ($url)"
+     fi
+-    rm -f "$tmp"
++    rm -f "$tmp"; rmdir "$tempdir"
+   done < <(awk -v want="$2" '
+     function flush() { if (inside && id == "tensorrt" && platform == want) print url "|" sha "|" size; id = platform = url = sha = size = "" }
+     /^\[\[/ { flush(); inside = ($0 == "[[engine]]"); next }
+@@ -93,9 +96,10 @@ check_archives() {  # index plateforme
+ for pair in "engines.lock:linux" "engines-windows.lock:windows"; do
+   lock="$dir/${pair%%:*}" platform="${pair#*:}"
+   tr -d '\r' < "$lock" > "$lock.lf"
+-  bad="$(sed -n 's/^url = "\(.*\)"$/\1/p' "$lock.lf" \
+-    | grep -v "^https://github.com/$repo/releases/download/" | grep -v '^https://pypi\.nvidia\.com/' || true)"
+-  [ -z "$bad" ] || error "$platform : liens hors du dépôt des releases : $bad"
++  if ! python3 "$root/tools/release/check-vendor.py" --release-lock "$repo" "$lock.lf"; then
++    error "$platform : index de release refusé"
++    continue  # aucune URL d'un index refusé n'est téléchargée
++  fi
+   if has_tensorrt "$lock.lf" "$platform"; then
+     echo "$platform : paquet TensorRT présent"
+     # Des fichiers de NVIDIA à tirer pour cette plateforme (B51-16).
+diff --git a/tools/release/check-vendor.py b/tools/release/check-vendor.py
+index 62f565e..da5e738 100755
+--- a/tools/release/check-vendor.py
++++ b/tools/release/check-vendor.py
+@@ -8,31 +8,83 @@ avant les utilisateurs.
+ 
+   python3 tools/release/check-vendor.py tools/release/nvidia-vendor/*.lock
+ 
+-Chaque adresse est interrogée (HEAD) ; et, par index, le plus petit fichier est relu par plage, décompressé et comparé
++Chaque adresse est interrogée (HEAD) ; et, par index, le plus petit fichier de bibliothèque est relu par plage, décompressé et comparé
+ à sa taille et à son SHA-256 (les plus gros pèsent des centaines de Mo : un seul par index suffit à voir qu'une roue
+-a changé). Code de sortie 1 au premier écart. --selftest essaie la lecture sans réseau.
++a changé). Le constructeur exact est toujours contrôlé séparément (ZIP Windows, archive Debian Linux).
++Code de sortie 1 au premier écart. --selftest essaie la lecture sans réseau.
+ """
+ import hashlib
++from pathlib import Path
+ import sys
++import tomllib
+ import urllib.request
+ import zlib
++sys.path.insert(0, str(Path(__file__).resolve().parent))
++from vendor_range import MAX_RANGE, read_response
++
++
++# Coordonnées observées indépendamment dans les deux archives NVIDIA épinglées.
++BUILDERS = {
++    "linux": dict(id="tensorrt", platform="linux", name="trtexec", data_offset=0,
++                  packed_size=805470, size=2446792, method="deb-trtexec",
++                  url="https://developer.download.nvidia.com/compute/cuda/repos/ubuntu2404/x86_64/libnvinfer-bin_11.3.0.99-1+cuda13.4_amd64.deb",
++                  archive_sha256="7e8ca0e614318edeeda5ac511f0084081fbfed566b5883c2eeaf83d60a41b05f",
++                  sha256="d49f72d015be669c1ba584a3ed3bd02b245414f8b13073841c3d625daab56ac2"),
++    "windows": dict(id="tensorrt", platform="windows", name="trtexec.exe", data_offset=1174183655,
++                    packed_size=436628, size=956528, method="deflate",
++                    url="https://developer.nvidia.com/downloads/compute/machine-learning/tensorrt/11.3.0/zip/TensorRT-Enterprise-11.3.0.99-Windows-amd64-cuda-13.4-Release-external.zip",
++                    sha256="d32899c4a9fcd254e626092a34ab83631222c1d7904bb61da6a1801feef62139"),
++}
+ 
+ 
+ def read_entries(text):
+     """Les tables [[vendor_file]] d'un index : une liste de dictionnaires clé -> valeur."""
+-    entries, current = [], None
+-    for line in text.replace("\r", "").split("\n"):
+-        line = line.strip()
+-        if line.startswith("["):
+-            current = {} if line == "[[vendor_file]]" else None
+-            if current is not None:
+-                entries.append(current)
+-        elif current is not None and "=" in line:
+-            key, value = (part.strip() for part in line.split("=", 1))
+-            current[key] = value.strip('"')
++    entries = tomllib.loads(text).get("vendor_file", [])
++    if not isinstance(entries, list) or any(not isinstance(entry, dict) for entry in entries):
++        raise ValueError("tables [[vendor_file]] invalides")
+     return entries
+ 
+ 
++def check_builder(entries, platform):
++    expected = BUILDERS[platform]
++    # Les locks fusionnés peuvent aussi porter le constructeur de l'autre plateforme.
++    builders = [e for e in entries if e.get("platform") == platform and
++                (e.get("name", "").lower() in ("trtexec", "trtexec.exe") or e.get("method") == "deb-trtexec")]
++    if len(builders) != 1 or builders[0] != expected:
++        return f"constructeur {expected['name']} absent ou différent du verrou NVIDIA exact ({platform})"
++    return None
++
++
++def check_release_lock(text, repo):
++    """Contrat de l'index complet qui sera embarqué ou signé (sans réseau)."""
++    document = tomllib.loads(text)
++    entries = read_entries(text)
++    engines = document.get("engine", [])
++    if not isinstance(engines, list) or any(not isinstance(entry, dict) for entry in engines):
++        raise ValueError("tables [[engine]] invalides")
++    platforms = {e.get("platform") for e in engines if e.get("id") == "tensorrt"}
++    for platform in platforms:
++        if platform not in BUILDERS:
++            raise ValueError("plateforme TensorRT inconnue")
++        if not any(e.get("platform") == platform for e in entries):
++            raise ValueError(f"{platform} : aucun [[vendor_file]]")
++        problem = check_builder(entries, platform)
++        if problem:
++            raise ValueError(problem)
++    # Seul le bloc constructeur EXACT permet l'exception aux roues pypi.nvidia.com.
++    for entry in entries:
++        url = entry.get("url", "")
++        if entry.get("id") == "tensorrt" and entry.get("platform") not in platforms:
++            raise ValueError("fichier NVIDIA sans moteur TensorRT de sa plateforme")
++        if entry not in BUILDERS.values() and not (isinstance(url, str) and url.startswith("https://pypi.nvidia.com/")):
++            raise ValueError(f"liens hors du dépôt des releases : {url}")
++    prefix = f"https://github.com/{repo}/releases/download/"
++    for entry in engines:
++        url = entry.get("url", "")
++        if not isinstance(url, str) or not url.startswith(prefix):
++            raise ValueError(f"liens hors du dépôt des releases : {url}")
++
++
+ def check_range(entry, read_range):
+     """Lit la plage du fichier, la décompresse et la compare ; rend un message d'écart, ou None."""
+     start = int(entry["data_offset"])
+@@ -40,6 +92,11 @@ def check_range(entry, read_range):
+     data = read_range(entry["url"], start, start + packed - 1)
+     if len(data) != packed:
+         return f"{entry['name']} : {len(data)} octets lus au lieu de {packed}"
++    if entry.get("method") == "deb-trtexec":
++        # L'empreinte de l'archive exacte scelle aussi le membre déjà inspecté et épinglé.
++        if hashlib.sha256(data).hexdigest() != entry["archive_sha256"]:
++            return f"{entry['name']} : SHA-256 de l'archive Debian différent de l'index"
++        return None
+     if entry.get("method") == "deflate":
+         data = zlib.decompressobj(-15).decompress(data)
+     if len(data) != int(entry["size"]):
+@@ -50,11 +107,11 @@ def check_range(entry, read_range):
+ 
+ 
+ def http_range(url, first, last):
++    if first < 0 or not 0 < last - first + 1 <= MAX_RANGE:
++        raise ValueError("plage HTTP hors limites")
+     request = urllib.request.Request(url, headers={"Range": f"bytes={first}-{last}"})
+     with urllib.request.urlopen(request, timeout=120) as answer:
+-        if answer.status != 206:
+-            raise OSError(f"{url} : réponse {answer.status} à une demande de plage")
+-        return answer.read()
++        return read_response(answer, first, last)
+ 
+ 
+ def http_head(url):
+@@ -66,6 +123,11 @@ def http_head(url):
+ def check_index(name, entries, read_range, head):
+     """Les écarts d'un index (liste de messages) : une adresse qui ne répond plus, ou la plus petite plage qui a changé."""
+     problems = []
++    platforms = {e.get("platform") for e in entries if e.get("id") == "tensorrt"}
++    for platform in sorted(platforms & BUILDERS.keys()):
++        problem = check_builder(entries, platform)
++        if problem:
++            problems.append(f"{name} : {problem}")
+     for url in sorted({e["url"] for e in entries}):
+         try:
+             if head(url) != 200:
+@@ -73,13 +135,17 @@ def check_index(name, entries, read_range, head):
+         except OSError as error:
+             problems.append(f"{name} : {url} : {error}")
+     if entries and not problems:
+-        smallest = min(entries, key=lambda e: int(e["packed_size"]))
+-        try:
+-            problem = check_range(smallest, read_range)
+-        except OSError as error:
+-            problem = f"{smallest['name']} : {error}"
+-        if problem:
+-            problems.append(f"{name} : {problem}")
++        selected = [e for e in entries if e.get("name") in ("trtexec", "trtexec.exe")]
++        libraries = [e for e in entries if e not in selected]
++        if libraries:
++            selected.append(min(libraries, key=lambda e: int(e["packed_size"])))
++        for entry in selected:
++            try:
++                problem = check_range(entry, read_range)
++            except (OSError, ValueError, zlib.error) as error:
++                problem = f"{entry['name']} : {error}"
++            if problem:
++                problems.append(f"{name} : {problem}")
+     return problems
+ 
+ 
+@@ -107,6 +173,22 @@ def selftest():
+ 
+ 
+ def main(paths):
++    if len(paths) == 3 and paths[0] == "--release-lock":
++        try:
++            check_release_lock(Path(paths[2]).read_text(encoding="utf-8"), paths[1])
++        except (OSError, ValueError, TypeError) as error:
++            print(error, file=sys.stderr)
++            return 1
++        return 0
++    if len(paths) == 3 and paths[0] == "--lock-only" and paths[1] in BUILDERS:
++        try:
++            problem = check_builder(read_entries(Path(paths[2]).read_text(encoding="utf-8")), paths[1])
++        except (OSError, ValueError, TypeError) as error:
++            problem = str(error)
++        if problem:
++            print(problem, file=sys.stderr)
++            return 1
++        return 0
+     if paths == ["--selftest"]:
+         selftest()
+         return 0
+diff --git a/tools/release/nvidia-vendor/LISEZMOI.txt b/tools/release/nvidia-vendor/LISEZMOI.txt
+index 5c7c933..02f0b5c 100644
+--- a/tools/release/nvidia-vendor/LISEZMOI.txt
++++ b/tools/release/nvidia-vendor/LISEZMOI.txt
+@@ -1,4 +1,4 @@
+-Fichiers de NVIDIA tirés de leurs roues (lien direct), pas republiés par nos releases.
++Fichiers de NVIDIA tirés de leurs archives (lien direct), pas republiés par nos releases.
+ 
+ tensorrt-linux-x64.lock / tensorrt-windows-x64.lock : entrées [[vendor_file]] de TensorRT 11.3.0.99
+ (roue tensorrt-cu13-libs) et de NVRTC 13.4.92 (roue nvidia-cuda-nvrtc), lues sur pypi.nvidia.com sans
+@@ -18,4 +18,9 @@ Régénérer (une version de TensorRT ou de NVRTC qui change) :
+ Vérifier avec le vrai lecteur, réseau, ~0,74 Go pour une carte sm89 (caché) :
+   cd build/<préréglage> && ./tests/unit/app/kirari_app_tests "[.vendor]"
+   (KIRARI_VENDOR_OUT=dossier garde les fichiers tirés.)
+-Il n'y a pas de trtexec dans ces roues : il vient de notre paquet.
++Il n'y a pas de trtexec dans ces roues : trtexec.exe vient du ZIP NVIDIA Windows officiel (plage HTTP),
++et trtexec Linux vient du petit paquet Debian NVIDIA exact (méthode deb-trtexec, empreintes de l'archive
++et du membre ./usr/bin/trtexec). Aucun des deux n'est redistribué. Le paquet Linux n'est jamais installé
++comme paquet système ; seul ce membre est extrait par le lecteur. check-vendor.py contrôle explicitement
++les deux constructeurs, en plus du témoin des roues. En changeant de version, refaire les pins,
++la recette de génération et la qualification du constructeur et des plans.
+diff --git a/tools/release/nvidia-vendor/tensorrt-linux-x64.lock b/tools/release/nvidia-vendor/tensorrt-linux-x64.lock
+index fb6df63..77fd826 100644
+--- a/tools/release/nvidia-vendor/tensorrt-linux-x64.lock
++++ b/tools/release/nvidia-vendor/tensorrt-linux-x64.lock
+@@ -2,6 +2,18 @@
+ # Lu dans les roues par tools/release/vendor-index.py (lecture seule par plages HTTP) ; à fusionner dans engines.lock
+ # à côté de l'[[engine]] tensorrt de la plateforme. Voir tools/release/nvidia-vendor/LISEZMOI.txt.
+ 
++[[vendor_file]]
++id = "tensorrt"
++platform = "linux"
++url = "https://developer.download.nvidia.com/compute/cuda/repos/ubuntu2404/x86_64/libnvinfer-bin_11.3.0.99-1+cuda13.4_amd64.deb"
++name = "trtexec"
++data_offset = 0
++packed_size = 805470
++size = 2446792
++method = "deb-trtexec"
++sha256 = "d49f72d015be669c1ba584a3ed3bd02b245414f8b13073841c3d625daab56ac2"
++archive_sha256 = "7e8ca0e614318edeeda5ac511f0084081fbfed566b5883c2eeaf83d60a41b05f"
++
+ [[vendor_file]]
+ id = "tensorrt"
+ platform = "linux"
+diff --git a/tools/release/nvidia-vendor/tensorrt-windows-x64.lock b/tools/release/nvidia-vendor/tensorrt-windows-x64.lock
+index 7b433d1..1875d93 100644
+--- a/tools/release/nvidia-vendor/tensorrt-windows-x64.lock
++++ b/tools/release/nvidia-vendor/tensorrt-windows-x64.lock
+@@ -2,6 +2,17 @@
+ # Lu dans les roues par tools/release/vendor-index.py (lecture seule par plages HTTP) ; à fusionner dans engines.lock
+ # à côté de l'[[engine]] tensorrt de la plateforme. Voir tools/release/nvidia-vendor/LISEZMOI.txt.
+ 
++[[vendor_file]]
++id = "tensorrt"
++platform = "windows"
++url = "https://developer.nvidia.com/downloads/compute/machine-learning/tensorrt/11.3.0/zip/TensorRT-Enterprise-11.3.0.99-Windows-amd64-cuda-13.4-Release-external.zip"
++name = "trtexec.exe"
++data_offset = 1174183655
++packed_size = 436628
++size = 956528
++method = "deflate"
++sha256 = "d32899c4a9fcd254e626092a34ab83631222c1d7904bb61da6a1801feef62139"
++
+ [[vendor_file]]
+ id = "tensorrt"
+ platform = "windows"
+diff --git a/tools/release/package-linux.sh b/tools/release/package-linux.sh
+index 59e3d14..9fb0853 100755
+--- a/tools/release/package-linux.sh
++++ b/tools/release/package-linux.sh
+@@ -3,7 +3,7 @@
+ #
+ #   kirari-linux-x64.tar.gz                  le lecteur, le backend Vulkan, leurs bibliothèques et
+ #                                         engines.lock (l'index haché des paquets ci-dessous)
+-#   kirari-engine-tensorrt-linux-x64.tar.gz  backend TensorRT, TensorRT et trtexec (NVIDIA)
++#   kirari-engine-tensorrt-linux-x64.tar.gz  notre module TensorRT seul ; téléchargement NVIDIA à la demande
+ #
+ # Une release peut réunir deux constructions : la CI (le lecteur) et un poste NVIDIA ou le paquet
+ # TensorRT de la CI (trt-package.yml). KIRARI_ENGINES_LOCK=<fichier ou lien de l'engines.lock de l'autre> reprend ses
+@@ -24,6 +24,12 @@
+ set -euo pipefail
+ 
+ ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
++RAW_VENDOR=OFF
++if [ -n "${KIRARI_PACKAGE_NVIDIA:-}" ]; then
++  [ "${KIRARI_WITH_CUDA:-OFF}" = ON ] || { echo "KIRARI_PACKAGE_NVIDIA demande KIRARI_WITH_CUDA=ON" >&2; exit 1; }
++  [ -z "${KIRARI_NVIDIA_BUNDLE:-}" ] || { echo "KIRARI_NVIDIA_BUNDLE : distribution NVIDIA non autorisée" >&2; exit 1; }
++  RAW_VENDOR=ON
++fi
+ OUT="$(mkdir -p "${1:-$ROOT/build/package}" && cd "${1:-$ROOT/build/package}" && pwd)"
+ : "${KIRARI_DEPS_PREFIX:?KIRARI_DEPS_PREFIX : le préfixe des dépendances}"
+ command -v patchelf >/dev/null || { echo "patchelf manquant (apt install patchelf)" >&2; exit 1; }
+@@ -47,6 +53,8 @@ SUFFIX=""
+ case "$TAG" in "v$VERSION"-*) SUFFIX="${TAG#"v$VERSION"}" ;; esac
+ cmake --preset linux-release -S "$ROOT" \
+   -DKIRARI_WITH_CUDA="${KIRARI_WITH_CUDA:-OFF}" -DKIRARI_VERSION_SUFFIX="$SUFFIX" \
++  -DKIRARI_TRTEXEC_RAW_VENDOR="$RAW_VENDOR" \
++  ${KIRARI_TRTEXEC:+-DKIRARI_TRTEXEC="$KIRARI_TRTEXEC"} \
+   ${KIRARI_TENSORRT_ROOT:+-DKIRARI_TENSORRT_ROOT="$KIRARI_TENSORRT_ROOT"} \
+   ${KIRARI_BUILD_TESTS:+-DKIRARI_BUILD_TESTS="$KIRARI_BUILD_TESTS"}
+ cmake --build --preset linux-release
+@@ -107,18 +115,18 @@ check_portable() {  # dossier des binaires vérifiés, [autres dossiers livrés
+ # Lien direct (paquet TensorRT sans les bibliothèques de NVIDIA) : chaque NEEDED du module et de trtexec doit être
+ # livré dans le dossier, tiré par un [[vendor_file]] du lock de NVIDIA, ou être un nom portable du système. Sans
+ # ce contrôle, un paquet publié (release trt-* immuable) pouvait ne jamais se charger (C51-06).
+-check_direct_needed() {  # dossier lock-vendor
+-  local dir="$1" vendor="$2" bad=0 f soname
++check_direct_needed() {  # dossier lock-vendor constructeur
++  local dir="$1" vendor="$2" builder="$3" bad=0 f soname dynamic
+   local names=" $(sed -n 's/^name = "\(.*\)"$/\1/p' "$vendor" | xargs -n1 basename | tr '\n' ' ')"
+-  for f in "$dir/kirari_backend_tensorrt.so" "$dir/trtexec"; do
+-    [ -e "$f" ] || continue
++  for f in "$dir/kirari_backend_tensorrt.so" "$builder"; do
++    dynamic="$(readelf -d "$f")" || return 1
+     while read -r soname; do
+       [ -e "$dir/$soname" ] && continue
+       case "$names" in *" $soname "*) continue ;; esac
+       case "$PORTABLE_SONAMES" in *" $soname "*) continue ;; esac
+       echo "$(basename "$f") demande $soname : ni livré, ni tiré par un [[vendor_file]] de $(basename "$vendor"), ni portable : le moteur ne se chargerait pas chez l'utilisateur" >&2
+       bad=1
+-    done < <(readelf -d "$f" | sed -n 's/.*(NEEDED).*\[\(.*\)\]/\1/p')
++    done < <(sed -n 's/.*(NEEDED).*\[\(.*\)\]/\1/p' <<<"$dynamic")
+   done
+   return "$bad"
+ }
+@@ -147,18 +155,6 @@ copy_deps() {
+   done
+ }
+ 
+-# ldd ne voit pas ce qu'une bibliothèque ouvre à l'exécution : copiés par motif depuis le
+-# dossier d'une dépendance connue.
+-copy_beside() {  # dossier binaire nom-de-la-dépendance motifs…
+-  local dest="$1" known="$2" name="$3"; shift 3
+-  local dir pattern f
+-  dir="$(dirname "$(ldd "$known" | awk -v n="$name" 'index($1, n) == 1 {print $3; exit}')")"
+-  for pattern in "$@"; do
+-    for f in "$dir"/$pattern; do [ -e "$f" ] && cp -L "$f" "$dest/"; done
+-  done
+-  return 0
+-}
+-
+ # --force-rpath partout : sans lui patchelf pose un DT_RUNPATH, que LD_LIBRARY_PATH devance. Le paquet
+ # chargeait alors le libass ou le libplacebo d'un autre logiciel (sans nos correctifs) dès qu'un environnement
+ # en exportait un. Un DT_RPATH passe avant LD_LIBRARY_PATH et vaut aussi pour les dépendances indirectes.
+@@ -236,21 +232,31 @@ fi
+ if [ -f "$TRT_MODULE" ] && [ -z "${KIRARI_PACKAGE_NVIDIA:-}" ]; then
+   echo "TensorRT trouvé, non empaqueté (KIRARI_PACKAGE_NVIDIA=1 pour le joindre)" >&2
+ fi
+-if [ -f "$TRT_MODULE" ] && [ -n "${KIRARI_PACKAGE_NVIDIA:-}" ]; then
++if [ -n "${KIRARI_PACKAGE_NVIDIA:-}" ]; then
++  [ -f "$TRT_MODULE" ] || { echo "module TensorRT absent : $TRT_MODULE" >&2; exit 1; }
+   dir="$OUT/engine-tensorrt"; rm -rf "$dir"; mkdir -p "$dir"
+   cp "$TRT_MODULE" "$dir/"
+   TRTEXEC="$(sed -n 's/^KIRARI_TRTEXEC_PACKAGED:[A-Z]*=//p' "$BUILD/CMakeCache.txt")"
+   # Sans trtexec, le moteur ne construit aucun réseau : le paquet ne part pas (TRT-04).
+   [ -n "$TRTEXEC" ] && [ -x "$TRTEXEC" ] || { echo "trtexec introuvable (KIRARI_TRTEXEC_PACKAGED : « $TRTEXEC »)" >&2; exit 1; }
+-  cp "$TRTEXEC" "$dir/trtexec"
++  VENDOR="$ROOT/tools/release/nvidia-vendor/tensorrt-linux-x64.lock"
++  python3 "$ROOT/tools/release/check-vendor.py" --lock-only linux "$VENDOR"
++  expected="$(sed -n 's/^TENSORRT_LINUX_BUILDER_SHA256=//p' "$ROOT/tools/release/versions.env")"
++  actual="$(sha256sum "$TRTEXEC" | cut -d' ' -f1)"
++  [ -n "$expected" ] && [ "$actual" = "$expected" ] || { echo "trtexec : SHA-256 NVIDIA brut inattendu" >&2; exit 1; }
++  grep -Fx "sha256 = \"$actual\"" "$VENDOR" >/dev/null || { echo "trtexec : empreinte absente du lock" >&2; exit 1; }
+   # Le module ne lance que le trtexec dont il garde l'empreinte : un paquet où elle manque ne construirait rien.
+   # Lire la sortie jusqu'au bout évite que strings reçoive SIGPIPE avec pipefail quand l'empreinte est présente.
+-  if [ -f "$dir/trtexec" ] && ! strings "$dir/kirari_backend_tensorrt.so" |
+-      grep -Fx "$(sha256sum "$dir/trtexec" | cut -d' ' -f1)" >/dev/null; then
++  if ! strings "$dir/kirari_backend_tensorrt.so" | grep -Fx "$actual" >/dev/null; then
+     echo "trtexec : son SHA-256 n'est pas celui que le module attend (reconfigurer la construction)" >&2
+     exit 1
+   fi
+-  copy_deps "$dir" "$dir"/*
++  # Vérifier les dépendances du constructeur source, sans le copier ni le modifier.
++  check_direct_needed "$dir" "$VENDOR" "$TRTEXEC" || exit 1
++  dynamic="$(readelf -d "$TRTEXEC")" || exit 1
++  if grep -E '\((RPATH|RUNPATH)\)' <<<"$dynamic" >/dev/null; then
++    echo "trtexec : RPATH/RUNPATH inattendu pour le constructeur brut" >&2; exit 1
++  fi
+   if [ -n "${KIRARI_PREBUILT_BUNDLE_DIR:-}" ]; then
+     python3 "$ROOT/tools/release/make_prebuilt_bundle.py" stage --source "$KIRARI_PREBUILT_BUNDLE_DIR" \
+       --tag "v$VERSION$SUFFIX" --out "$dir/prebuilt"
+@@ -259,26 +265,11 @@ if [ -f "$TRT_MODULE" ] && [ -n "${KIRARI_PACKAGE_NVIDIA:-}" ]; then
+   # seul numéro majeur, ni la version du lecteur par défaut (A28-09). Elle nomme le dossier d'installation.
+   TRT_VERSION="$(sed -n 's/^TENSORRT_LIBS_VERSION=//p' "$ROOT/tools/release/versions.env")"
+   [ -n "$TRT_VERSION" ] || { echo "TENSORRT_LIBS_VERSION absent de versions.env" >&2; exit 1; }
+-  VENDOR="$ROOT/tools/release/nvidia-vendor/tensorrt-linux-x64.lock"
+-  if [ -z "${KIRARI_NVIDIA_BUNDLE:-}" ] && [ -f "$VENDOR" ]; then
+-    # Lien direct : le paquet ne porte que ce qui est à nous (module, trtexec). Les bibliothèques de
+-    # NVIDIA n'y entrent pas : le lecteur les tire des archives de NVIDIA elles-mêmes, après
+-    # l'acceptation de sa licence à l'écran (entrées [[vendor_file]], tools/release/vendor-index.py).
+-    rm -f "$dir"/libnvinfer* "$dir"/libnvonnxparser* "$dir"/libnvrtc* "$dir"/libcu*
+-    check_direct_needed "$dir" "$VENDOR" || exit 1
+-    engine_package tensorrt "$TRT_VERSION" \
+-      "https://docs.nvidia.com/deeplearning/tensorrt/latest/reference/sla.html" "$dir"
+-    { echo; cat "$VENDOR"; } >> "$LOCK"
+-  else
+-    # Les ressources du constructeur, ouvertes par libnvinfer selon l'architecture du GPU, et les
+-    # bibliothèques que trtexec ouvre lui-même (dlopen, invisibles pour ldd) : greffons et lecteur ONNX.
+-    copy_beside "$dir" "$dir/kirari_backend_tensorrt.so" libnvinfer 'libnvinfer_builder_resource*' \
+-      'libnvinfer_plugin.so.[0-9]*' 'libnvonnxparser.so.[0-9]*'
+-    for f in "$dir"/*; do [ -e "$STAGE/lib/$(basename "$f")" ] && [ "$f" != "$dir/kirari_backend_tensorrt.so" ] && rm "$f"; done
+-    check_portable "$dir" "$STAGE/lib"
+-    engine_package tensorrt "$TRT_VERSION" \
+-      "https://docs.nvidia.com/deeplearning/tensorrt/latest/reference/sla.html" "$dir"
+-  fi
++  # Aucun binaire NVIDIA : le constructeur et les bibliothèques se tirent après consentement.
++  engine_package tensorrt "$TRT_VERSION" \
++    "https://docs.nvidia.com/deeplearning/tensorrt/latest/reference/sla.html" "$dir"
++  { echo; cat "$VENDOR"; } >> "$LOCK"
++  "$ROOT/tools/release/check-engine-archive.sh" "$OUT/kirari-engine-tensorrt-linux-x64.tar.gz" "$LOCK"
+ fi
+ 
+ if [ -n "${KIRARI_ENGINES_LOCK:-}" ]; then
+@@ -300,6 +291,7 @@ if [ -n "${KIRARI_ENGINES_LOCK:-}" ]; then
+     END { flush() }' "$other" >> "$LOCK"
+   echo "moteurs d'engines.lock : $(sed -n 's/^id = "\(.*\)"$/\1/p' "$LOCK" | tr '\n' ' ')"
+ fi
++python3 "$ROOT/tools/release/check-vendor.py" --release-lock "$KIRARI_RELEASE_REPO" "$LOCK"
+ cp "$LOCK" "$OUT/engines.lock"
+ 
+ pack "$OUT" kirari-linux-x64 "$OUT/kirari-linux-x64.tar.gz"
+diff --git a/tools/release/package-windows.ps1 b/tools/release/package-windows.ps1
+index 13f541d..0b34bde 100644
+--- a/tools/release/package-windows.ps1
++++ b/tools/release/package-windows.ps1
+@@ -3,7 +3,7 @@
+ #
+ #   kirari-windows-x64.zip                     le lecteur, le backend Vulkan, leurs DLL, engines.lock
+ #                                           et les modèles (models/, sauf KIRARI_WITHOUT_MODELS)
+-#   kirari-engine-tensorrt-windows-x64.tar.gz  backend TensorRT et trtexec (NVIDIA), si
++#   kirari-engine-tensorrt-windows-x64.tar.gz  notre module TensorRT seul, si
+ #                                           construit (KIRARI_WITH_CUDA=ON, TensorRT installé)
+ #
+ #   $env:VCPKG_ROOT = "C:\vcpkg"; [$env:KIRARI_WITH_CUDA = "ON"]; [$env:KIRARI_RELEASE_TAG = "v0.2.0"]
+@@ -29,6 +29,7 @@ $Repo = if ($env:KIRARI_RELEASE_REPO) { $env:KIRARI_RELEASE_REPO } else {
+ $BaseUrl = "https://github.com/$Repo/releases/download/$Tag"
+ $Cuda = if ($env:KIRARI_WITH_CUDA) { $env:KIRARI_WITH_CUDA } else { "OFF" }
+ if ($TensorRtOnly -and $Cuda -ne "ON") { throw "-TensorRtOnly demande KIRARI_WITH_CUDA=ON" }
++if ($Cuda -eq "ON" -and $env:KIRARI_NVIDIA_BUNDLE) { throw "KIRARI_NVIDIA_BUNDLE : distribution NVIDIA non autorisée" }
+ if ($env:KIRARI_PREBUILT_BUNDLE_DIR -and $Cuda -ne "ON") { throw "KIRARI_PREBUILT_BUNDLE_DIR demande KIRARI_WITH_CUDA=ON" }
+ 
+ $Extra = @()
+@@ -100,8 +101,7 @@ Set-Content -Path $Lock -Value "version = 1" -Encoding utf8NoBOM
+ 
+ function Add-Engine([string]$Id, [string]$EngineVersion, [string]$License, [string]$Dir) {
+   $archive = "kirari-engine-$Id-windows-x64.tar.gz"
+-  # Notre module est signé comme le reste (B51-05) ; trtexec.exe est celui de NVIDIA, laissé tel quel : le module en
+-  # garde l'empreinte. Sans compte de signature, sign.ps1 ne fait rien.
++  # Notre module est signé comme le reste (B51-05). Sans compte de signature, sign.ps1 ne fait rien.
+   $module = Join-Path $Dir "kirari_backend_$Id.dll"
+   if (Test-Path $module) {
+     pwsh (Join-Path $PSScriptRoot "windows/sign.ps1") $module
+@@ -126,13 +126,46 @@ if ($Cuda -eq "ON") {
+   New-Item -ItemType Directory -Force -Path $dir | Out-Null
+   Copy-Item $TrtModule $dir
+   $cache = Get-Content "$Build/CMakeCache.txt" -Raw
+-  $trtRoot = [regex]::Match($cache, '(?m)^KIRARI_TENSORRT_ROOT:PATH=([^\r\n]*)').Groups[1].Value
+-  # Le fichier archivé doit être celui dont CMake a gravé le SHA-256 dans le module.
++  # Le constructeur téléchargé par le lecteur doit être celui dont CMake a gravé le SHA-256 dans le module.
+   $trtexec = [regex]::Match($cache, '(?m)^KIRARI_TRTEXEC_PACKAGED:INTERNAL=([^\r\n]*)').Groups[1].Value
+   if (-not $trtexec -or -not (Test-Path -LiteralPath $trtexec -PathType Leaf)) {
+     throw "trtexec.exe absent de la configuration du module TensorRT ($trtexec)"
+   }
+-  Copy-Item -LiteralPath $trtexec -Destination (Join-Path $dir "trtexec.exe")
++  $vendor = "$Root/tools/release/nvidia-vendor/tensorrt-windows-x64.lock"
++  python "$PSScriptRoot/check-vendor.py" --lock-only windows $vendor
++  if ($LASTEXITCODE -ne 0) { throw "constructeur absent ou différent du lock NVIDIA" }
++  $expected = (Select-String -Path "$PSScriptRoot/versions.env" -Pattern '^TENSORRT_WINDOWS_BUILDER_SHA256=([0-9a-f]{64})$').Matches[0].Groups[1].Value
++  $actual = (Get-FileHash -LiteralPath $trtexec -Algorithm SHA256).Hash.ToLower()
++  if (-not $expected -or $actual -cne $expected -or -not ((Get-Content $vendor) -contains "sha256 = `"$actual`"")) {
++    throw "trtexec.exe : SHA-256 NVIDIA inattendu"
++  }
++  # Le SHA littéral est gravé dans le module ; ne jamais signer ni réécrire le constructeur NVIDIA.
++  $moduleBytes = [System.Text.Encoding]::ASCII.GetString([System.IO.File]::ReadAllBytes($TrtModule))
++  if (-not $moduleBytes.Contains($actual)) { throw "trtexec.exe : empreinte absente du module" }
++  # Les importations NVIDIA doivent être déclarées dans le catalogue. Les DLL système et le CRT
++  # livré avec le lecteur restent pris en charge par Windows et le paquet de base.
++  $vendorNames = (Select-String -Path $vendor -Pattern '^name = "(.*)"$').Matches | ForEach-Object { $_.Groups[1].Value }
++  foreach ($bin in @($TrtModule, $trtexec)) {
++    $dependencies = & dumpbin /dependents $bin
++    if ($LASTEXITCODE -ne 0) { throw "importations illisibles : $bin" }
++    $count = 0
++    foreach ($line in $dependencies) {
++      if ($line -match '^\s+([^\s]+\.dll)\s*$') {
++        $name = $Matches[1]
++        $count++
++        if ($vendorNames -contains $name -or $name -match '^(nvcuda|nvml)\.dll$') { continue }
++        if ($name -match '^(nv|cu)') {
++          throw "$bin demande $name absent du lock NVIDIA"
++        }
++        # Le CRT dynamique est livré par le paquet de base ; le reste doit provenir de Windows.
++        if ($name -match '^(api-ms-win-|ext-ms-win-)' -or $name -match '^(msvcp140|vcruntime140|concrt140)(_[a-z0-9]+)?\.dll$') { continue }
++        if (Test-Path (Join-Path "$env:SystemRoot/System32" $name) -PathType Leaf) { continue }
++        if (-not $TensorRtOnly -and (Test-Path (Join-Path $Stage $name) -PathType Leaf)) { continue }
++        throw "$bin demande $name absent du système, du lecteur et du lock NVIDIA"
++      }
++    }
++    if ($count -eq 0) { throw "aucune importation PE trouvée : $bin" }
++  }
+   if ($env:KIRARI_PREBUILT_BUNDLE_DIR) {
+     python "$Root/tools/release/make_prebuilt_bundle.py" stage --source $env:KIRARI_PREBUILT_BUNDLE_DIR --tag "v$Version$Suffix" --out (Join-Path $dir "prebuilt")
+     if ($LASTEXITCODE -ne 0) { throw "paquet de plans TensorRT préconstruits" }
+@@ -141,29 +174,16 @@ if ($Cuda -eq "ON") {
+   # du lecteur par défaut (A28-09). Elle nomme le dossier d'installation.
+   $trtVersion = (Select-String -Path "$PSScriptRoot/versions.env" -Pattern '^TENSORRT_LIBS_VERSION=(.+)$').Matches[0].Groups[1].Value
+   if (-not $trtVersion) { throw "TENSORRT_LIBS_VERSION absent de versions.env" }
+-  $vendor = "$Root/tools/release/nvidia-vendor/tensorrt-windows-x64.lock"
+-  if (-not $env:KIRARI_NVIDIA_BUNDLE -and (Test-Path $vendor)) {
+-    # Lien direct : le paquet ne porte que le module ; les bibliothèques de NVIDIA et trtexec se
+-    # tirent des archives de NVIDIA elles-mêmes, après l'acceptation de sa licence à l'écran
+-    # (entrées [[vendor_file]], tools/release/vendor-index.py).
+-    Add-Engine "tensorrt" $trtVersion "https://docs.nvidia.com/deeplearning/tensorrt/latest/reference/sla.html" $dir
+-    Add-Content -Path $Lock -Value (@("") + (Get-Content $vendor)) -Encoding utf8NoBOM
+-  } else {
+-    # TensorRT et ses ressources du constructeur, depuis le dossier lib de KIRARI_TENSORRT_ROOT.
+-    foreach ($pattern in "nvinfer*.dll", "nvonnxparser*.dll") {
+-      Copy-Item "$trtRoot/lib/$pattern" $dir -ErrorAction SilentlyContinue
+-      Copy-Item "$trtRoot/bin/$pattern" $dir -ErrorAction SilentlyContinue
+-    }
+-    # Le runtime CUDA lié au backend (cudart64_*.dll), du kit CUDA.
+-    if ($env:CUDA_PATH) {
+-      Copy-Item "$env:CUDA_PATH/bin/cudart64_*.dll" $dir -ErrorAction SilentlyContinue
+-      Copy-Item "$env:CUDA_PATH/bin/x64/cudart64_*.dll" $dir -ErrorAction SilentlyContinue
+-    }
+-    Add-Engine "tensorrt" $trtVersion "https://docs.nvidia.com/deeplearning/tensorrt/latest/reference/sla.html" $dir
+-  }
++  # Aucun binaire NVIDIA : constructeur et bibliothèques se tirent après consentement.
++  Add-Engine "tensorrt" $trtVersion "https://docs.nvidia.com/deeplearning/tensorrt/latest/reference/sla.html" $dir
++  Add-Content -Path $Lock -Value (@("") + (Get-Content $vendor)) -Encoding utf8NoBOM
++  python "$PSScriptRoot/check-engine-archive.py" (Join-Path $Out "kirari-engine-tensorrt-windows-x64.tar.gz") $Lock
++  if ($LASTEXITCODE -ne 0) { throw "archive TensorRT ou verrou NVIDIA refusé" }
+ }
+ 
+ if ($TensorRtOnly) {
++  python "$PSScriptRoot/check-vendor.py" --release-lock $Repo $Lock
++  if ($LASTEXITCODE -ne 0) { throw "index de release refusé" }
+   Write-Host "Paquet TensorRT : $Out"
+   return
+ }
+@@ -196,6 +216,8 @@ if ($env:KIRARI_ENGINES_LOCK) {
+   }
+   Write-Host ("moteurs d'engines.lock : " + (([regex]::Matches(((Get-Content $Lock -Raw) -replace "`r`n", "`n"), '(?m)^id = "(.*)"$') | ForEach-Object { $_.Groups[1].Value } | Sort-Object -Unique) -join " "))
+ }
++python "$PSScriptRoot/check-vendor.py" --release-lock $Repo $Lock
++if ($LASTEXITCODE -ne 0) { throw "index de release refusé" }
+ Copy-Item $Lock (Join-Path $Out "engines.lock") -Force
+ 
+ # Signature Authenticode du lecteur et de ses DLL avant l'archive (P7.1 ; sans effet sans certificat).
+diff --git a/tools/release/preflight/nvidia-package.sh b/tools/release/preflight/nvidia-package.sh
+index f40de50..945c3ca 100755
+--- a/tools/release/preflight/nvidia-package.sh
++++ b/tools/release/preflight/nvidia-package.sh
+@@ -7,8 +7,9 @@
+ #   tools/release/attach-nvidia-linux.sh ~/kirari-work/rel-v0.5.0-nv/package v0.5.0 --publish
+ #
+ # Entrées : le dépôt à l'étiquette (monté en lecture seule), l'étiquette, le dossier de sortie.
+-# Variables : KIRARI_TRT_ROOT (défaut ~/kirari-trt-release : bin/trtexec construit en conteneur, lib/ des ressources du
+-# constructeur), KIRARI_RELEASE_REPO (défaut : celui de versions.env), CUDA_DIR (défaut /opt/cuda), CCCL_DIR (/usr/include/cccl).
++# Variables : KIRARI_TRT_ROOT (défaut ~/kirari-trt-release : SDK TensorRT épinglé), KIRARI_TRTEXEC (constructeur brut
++# officiel déjà acquis, facultatif), KIRARI_RELEASE_REPO (défaut : versions.env), CUDA_DIR (défaut /opt/cuda), CCCL_DIR.
++# Si le SDK ne porte pas le constructeur brut exact, seul le petit .deb NVIDIA est acquis ; le SDK reste intact.
+ #
+ # L'IMAGE EST RECONSTRUITE d'abord (comme run.sh) : une image plus ancienne que tools/deps/linux-from-source.sh embarque
+ # un FFmpeg d'avant --disable-bzlib, et le contrôle de portabilité de package-linux.sh (libbz2.so.1.0 n'existe que sous
+@@ -19,20 +20,23 @@ REPO="${1:?dépôt a la version etiquetee (worktree)}"
+ TAG="${2:?etiquette, par exemple v0.5.0}"
+ OUT="$(mkdir -p "${3:?dossier de sortie}" && cd "$3" && pwd)"
+ REPO="$(cd "$REPO" && pwd)"
+-HERE="$(cd "$(dirname "$0")" && pwd)"
+-ROOT="$(cd "$HERE/../../.." && pwd)"
+ TRT="${KIRARI_TRT_ROOT:-$HOME/kirari-trt-release}"
+-RELEASE_REPO="${KIRARI_RELEASE_REPO:-$(sed -n 's/^KIRARI_RELEASE_REPO=//p' "$ROOT/tools/release/versions.env")}"
++RELEASE_REPO="${KIRARI_RELEASE_REPO:-$(sed -n 's/^KIRARI_RELEASE_REPO=//p' "$REPO/tools/release/versions.env")}"
+ CUDA="${CUDA_DIR:-/opt/cuda}"
+ CCCL="${CCCL_DIR:-/usr/include/cccl}"
+ IMAGE=kirari-preflight
+ STAGE=deps
+ 
+-[ -x "$TRT/bin/trtexec" ] || { echo "$TRT/bin/trtexec absent (KIRARI_TRT_ROOT)" >&2; exit 1; }
+ [ -d "$CUDA" ] || { echo "$CUDA absent (CUDA_DIR)" >&2; exit 1; }
+ # Le paquet de ce poste et celui de trt-package.yml partent sous le même nom trt-<empreinte> (A28-10) : le
+ # TensorRT et la série CUDA d'ici doivent être ceux de versions.env, que les [[vendor_file]] font tirer au client.
+-. "$ROOT/tools/release/versions.env"
++. "$REPO/tools/release/versions.env"
++: "${TENSORRT_LINUX_BUILDER_URL:?}" "${TENSORRT_LINUX_BUILDER_ARCHIVE_SIZE:?}" "${TENSORRT_LINUX_BUILDER_ARCHIVE_SHA256:?}" "${TENSORRT_LINUX_BUILDER_SHA256:?}"
++builder="${KIRARI_TRTEXEC:-$TRT/bin/trtexec}"
++if [ ! -x "$builder" ] || [ "$(sha256sum "$builder" | cut -d' ' -f1)" != "$TENSORRT_LINUX_BUILDER_SHA256" ]; then
++  [ -z "${KIRARI_TRTEXEC:-}" ] || { echo "empreinte constructeur brut inattendue : $builder" >&2; exit 1; }
++  builder=""  # ancien SDK intact : on prendra le petit .deb épinglé, pas le binaire historique
++fi
+ header="$(find "$TRT" -maxdepth 3 -name NvInferVersion.h | head -1)"
+ [ -n "$header" ] || { echo "NvInferVersion.h introuvable sous $TRT" >&2; exit 1; }
+ IFS=. read -r want_major want_minor want_patch _ <<<"$TENSORRT_LIBS_VERSION"
+@@ -54,7 +58,30 @@ fi
+ 
+ # L'image, depuis les fichiers du dépôt à l'étiquette (le contexte de run.sh).
+ CTX="$(mktemp -d)"
+-trap 'rm -rf "$CTX"' EXIT
++builder_stage=""
++cleanup() {
++  rm -rf "$CTX"
++  if [ -n "$builder_stage" ]; then
++    rm -f "$builder_stage/trtexec" "$builder_stage/trtexec.deb"
++    rmdir "$builder_stage"
++  fi
++}
++trap cleanup EXIT
++if [ -z "$builder" ]; then
++  builder_stage="$(mktemp -d)"
++  curl -fsSL --proto =https --proto-redir =https --max-filesize "$TENSORRT_LINUX_BUILDER_ARCHIVE_SIZE" \
++    "$TENSORRT_LINUX_BUILDER_URL" -o "$builder_stage/trtexec.deb"
++  [ "$(stat -c %s "$builder_stage/trtexec.deb")" = "$TENSORRT_LINUX_BUILDER_ARCHIVE_SIZE" ] ||
++    { echo "taille archive constructeur inattendue" >&2; exit 1; }
++  [ "$(sha256sum "$builder_stage/trtexec.deb" | cut -d' ' -f1)" = "$TENSORRT_LINUX_BUILDER_ARCHIVE_SHA256" ] ||
++    { echo "empreinte archive constructeur inattendue" >&2; exit 1; }
++  builder="$builder_stage/trtexec"
++  ar p "$builder_stage/trtexec.deb" data.tar.xz | tar -xJOf - ./usr/bin/trtexec > "$builder"
++  [ "$(sha256sum "$builder" | cut -d' ' -f1)" = "$TENSORRT_LINUX_BUILDER_SHA256" ] ||
++    { echo "empreinte constructeur brut inattendue" >&2; exit 1; }
++  chmod 755 "$builder"
++fi
++builder="$(realpath "$builder")"
+ mkdir -p "$CTX/tools/deps" "$CTX/tools/release"
+ cp "$REPO/tools/release/preflight/Dockerfile" "$CTX/"
+ cp "$REPO/tools/deps/linux-from-source.sh" "$CTX/tools/deps/"
+@@ -70,6 +97,7 @@ docker run --rm \
+   -v "$REPO:/src:ro" -v "$OUT:/out" \
+   -v kirari-preflight-work-cuda:/home/runner/work -v kirari-preflight-cache:/home/runner/.cache \
+   -v "$CUDA:/opt/cuda:ro" -v "$CUDA:/usr/local/cuda:ro" -v "$CCCL:/usr/include/cccl:ro" -v "$TRT:/trt:ro" \
++  -v "$builder:/trt-builder:ro" -e KIRARI_TRTEXEC=/trt-builder \
+   -e KIRARI_WITH_CUDA=ON -e KIRARI_TENSORRT_ROOT=/trt -e KIRARI_WITHOUT_MODELS=1 -e KIRARI_PACKAGE_NVIDIA=1 \
+   -e KIRARI_RELEASE_REPO="$RELEASE_REPO" -e KIRARI_RELEASE_TAG="$TAG" \
+   "$IMAGE:$STAGE" bash -c '
+diff --git a/tools/release/test-windows-scripts.ps1 b/tools/release/test-windows-scripts.ps1
+index 457e837..f34efad 100644
+--- a/tools/release/test-windows-scripts.ps1
++++ b/tools/release/test-windows-scripts.ps1
+@@ -11,7 +11,7 @@ $fail = $false
+ $env:KIRARI_RELEASE_REPO = "o/r"
+ 
+ # Un dossier de paquet : l'archive du moteur avec les fichiers donnés, et l'engines.lock qui la décrit.
+-function New-Package([string]$Name, [string[]]$Files) {
++function New-Package([string]$Name, [string[]]$Files, [switch]$NoBuilder) {
+   $dir = Join-Path $work $Name
+   $content = Join-Path $dir "contenu"
+   New-Item -ItemType Directory -Path $content -Force | Out-Null
+@@ -24,8 +24,10 @@ function New-Package([string]$Name, [string[]]$Files) {
+   $url = "https://github.com/o/r/releases/download/v1.0.0/kirari-engine-tensorrt-windows-x64.tar.gz"
+   Set-Content -Path (Join-Path $dir "engines.lock") -Value @(
+     "version = 1", "", "[[engine]]", 'id = "tensorrt"', 'platform = "windows"', "url = `"$url`"", "sha256 = `"$sha`"",
+-    "size = $size", "", "[[vendor_file]]", 'id = "tensorrt"', 'platform = "windows"',
+-    'url = "https://pypi.nvidia.com/x"', 'name = "n"')
++    "size = $size")
++  if (-not $NoBuilder) {
++    Add-Content -Path (Join-Path $dir "engines.lock") -Value (@("") + (Get-Content "$PSScriptRoot/nvidia-vendor/tensorrt-windows-x64.lock"))
++  }
+   return $dir
+ }
+ 
+@@ -41,11 +43,14 @@ function Expect([int]$Want, [string]$What, [string]$Message, [string]$Dir) {
+ }
+ 
+ try {
+-  Expect 0 "archive du moteur : module et trtexec.exe seulement" "" (New-Package "sain" @("kirari_backend_tensorrt.dll", "trtexec.exe"))
++  Expect 0 "archive du moteur : module seul, constructeur dans le lock" "" (New-Package "sain" @("kirari_backend_tensorrt.dll"))
+   Expect 1 "archive du moteur : une bibliothèque de NVIDIA en plus est refusée" "autre chose que notre module" `
+-    (New-Package "intrus" @("kirari_backend_tensorrt.dll", "trtexec.exe", "nvinfer_10.dll"))
+-  Expect 1 "archive du moteur : trtexec.exe absent est refusé" "trtexec.exe absent" (New-Package "sans-trtexec" @("kirari_backend_tensorrt.dll"))
+-  Expect 1 "archive du moteur : module absent est refusé" "kirari_backend_tensorrt.dll absent" (New-Package "sans-module" @("trtexec.exe"))
++    (New-Package "intrus" @("kirari_backend_tensorrt.dll", "nvinfer_10.dll"))
++  Expect 1 "archive du moteur : trtexec.exe livré est refusé" "autre chose que notre module" `
++    (New-Package "trtexec" @("kirari_backend_tensorrt.dll", "trtexec.exe"))
++  Expect 1 "archive du moteur : constructeur absent du lock" "constructeur trtexec.exe absent" `
++    (New-Package "sans-trtexec" @("kirari_backend_tensorrt.dll") -NoBuilder)
++  Expect 1 "archive du moteur : module absent est refusé" "module kirari_backend_tensorrt est absent" (New-Package "sans-module" @())
+ } finally {
+   Remove-Item -Recurse -Force $work -ErrorAction SilentlyContinue
+ }
+diff --git a/tools/release/test_vendor_builder.py b/tools/release/test_vendor_builder.py
+new file mode 100644
+index 0000000..157ec57
+--- /dev/null
++++ b/tools/release/test_vendor_builder.py
+@@ -0,0 +1,192 @@
++#!/usr/bin/env python3
++"""Contrats de publication, sans réseau ni constructeur NVIDIA."""
++import contextlib
++import hashlib
++import io
++from pathlib import Path
++import runpy
++import subprocess
++import sys
++import tarfile
++import tempfile
++import tomllib
++import unittest
++from unittest.mock import patch
++import zipfile
++
++
++HERE = Path(__file__).resolve().parent
++URL = "https://example.invalid/large.zip"
++LINUX_LOCK = '''[[vendor_file]]
++id = "tensorrt"
++platform = "linux"
++url = "https://developer.download.nvidia.com/compute/cuda/repos/ubuntu2404/x86_64/libnvinfer-bin_11.3.0.99-1+cuda13.4_amd64.deb"
++name = "trtexec"
++data_offset = 0
++packed_size = 805470
++size = 2446792
++method = "deb-trtexec"
++sha256 = "d49f72d015be669c1ba584a3ed3bd02b245414f8b13073841c3d625daab56ac2"
++archive_sha256 = "7e8ca0e614318edeeda5ac511f0084081fbfed566b5883c2eeaf83d60a41b05f"
++'''
++WINDOWS_LOCK = '''[[vendor_file]]
++id = "tensorrt"
++platform = "windows"
++url = "https://developer.nvidia.com/downloads/compute/machine-learning/tensorrt/11.3.0/zip/TensorRT-Enterprise-11.3.0.99-Windows-amd64-cuda-13.4-Release-external.zip"
++name = "trtexec.exe"
++data_offset = 1174183655
++packed_size = 436628
++size = 956528
++method = "deflate"
++sha256 = "d32899c4a9fcd254e626092a34ab83631222c1d7904bb61da6a1801feef62139"
++'''
++
++
++class Response:
++    def __init__(self, status, headers, body=b""):
++        self.status = status
++        self.headers = headers
++        self.body = io.BytesIO(body)
++        self.reads = []
++
++    def __enter__(self):
++        return self
++
++    def __exit__(self, *exc):
++        return False
++
++    def read(self, size=-1):
++        self.reads.append(size)
++        return self.body.read(size)
++
++
++class RangeTests(unittest.TestCase):
++    def run_index(self, bad=None):
++        stream = io.BytesIO()
++        with zipfile.ZipFile(stream, "w", compression=zipfile.ZIP_DEFLATED) as archive:
++            archive.writestr("pkg/trtexec.exe", b"vendor builder")
++        data = stream.getvalue()
++        requests = []
++
++        def fetch(req, **kwargs):
++            if req.get_method() == "HEAD":
++                return Response(200, {"Content-Length": str(2_000_000_000 if bad else len(data))})
++            first, last = map(int, req.headers["Range"].removeprefix("bytes=").split("-"))
++            total = 2_000_000_000 if bad else len(data)
++            headers = {"Content-Range": f"bytes {first}-{last}/{total}", "Content-Length": str(last-first+1)}
++            status = 206
++            if bad == "status":
++                status = 200
++            elif bad == "range":
++                headers["Content-Range"] = f"bytes {first-1}-{last}/{total}"
++            elif bad == "length":
++                headers["Content-Length"] = "2000000000"
++            response = Response(status, headers, data[first:last+1])
++            requests.append(response)
++            return response
++
++        argv = [str(HERE / "vendor-index.py"), "--engine", "tensorrt", "--platform", "windows",
++                "--url", URL, "--include", r"^trtexec\.exe$"]
++        out = io.StringIO()
++        with patch.object(sys, "argv", argv), patch("urllib.request.urlopen", side_effect=fetch), contextlib.redirect_stdout(out):
++            if bad:
++                with self.assertRaises((ValueError, OSError, SystemExit)):
++                    runpy.run_path(argv[0], run_name="__main__")
++            else:
++                runpy.run_path(argv[0], run_name="__main__")
++        return requests, out.getvalue()
++
++    def test_range_exact(self):
++        requests, out = self.run_index()
++        self.assertIn('name = "trtexec.exe"', out)
++        self.assertTrue(requests)
++        self.assertTrue(all(0 <= n <= 8 * 1024 * 1024 + 1 for r in requests for n in r.reads))
++
++    def test_reject_ignored_range_before_body(self):
++        requests, _ = self.run_index("status")
++        self.assertTrue(requests)
++        self.assertFalse(any(r.reads for r in requests))
++
++    def test_reject_wrong_content_range_before_body(self):
++        requests, _ = self.run_index("range")
++        self.assertFalse(any(r.reads for r in requests))
++
++    def test_reject_wrong_length_before_body(self):
++        requests, _ = self.run_index("length")
++        self.assertFalse(any(r.reads for r in requests))
++
++
++class ArchiveTests(unittest.TestCase):
++    def check(self, members, lock):
++        with tempfile.TemporaryDirectory() as tmp:
++            directory = Path(tmp)
++            archive, vendor = directory / "engine.tar.gz", directory / "vendor.lock"
++            with tarfile.open(archive, "w:gz") as tar:
++                for member in members:
++                    name, data = member if isinstance(member, tuple) else (member, b"fake")
++                    info = tarfile.TarInfo(name)
++                    info.size = len(data)
++                    tar.addfile(info, io.BytesIO(data))
++            if lock is not None:
++                vendor.write_text(lock)
++            return subprocess.run(["bash", str(HERE / "check-engine-archive.sh"), str(archive), str(vendor)],
++                                  capture_output=True, text=True)
++
++    def test_linux_module_only_with_exact_lock(self):
++        result = self.check(["kirari_backend_tensorrt.so"], LINUX_LOCK)
++        self.assertEqual(result.returncode, 0, result.stderr)
++
++    def test_windows_module_only_with_exact_lock(self):
++        result = self.check(["kirari_backend_tensorrt.dll"], WINDOWS_LOCK)
++        self.assertEqual(result.returncode, 0, result.stderr)
++
++    def test_refuses_vendor_builder(self):
++        for module, builder, lock in [("kirari_backend_tensorrt.so", "trtexec", LINUX_LOCK),
++                                      ("kirari_backend_tensorrt.dll", "trtexec.exe", WINDOWS_LOCK)]:
++            with self.subTest(builder=builder):
++                result = self.check([module, builder], lock)
++                self.assertEqual(result.returncode, 1, result.stderr)
++
++    def test_refuses_missing_builder_lock(self):
++        for lock in [None, "version = 1\n", LINUX_LOCK.replace("packed_size = 805470", "packed_size = 5"),
++                     LINUX_LOCK + LINUX_LOCK]:
++            with self.subTest(lock=lock):
++                result = self.check(["kirari_backend_tensorrt.so"], lock)
++                self.assertEqual(result.returncode, 1, result.stderr)
++
++    def test_accepts_optional_prebuilt_manifest(self):
++        name = "kirari-prebuilt-v1-" + "a" * 64 + ".engine"
++        plan = b"fixture plan"
++        manifest = (f'version = 1\ntag = "v1.0.0"\n[[plan]]\nname = "{name}"\nsize = {len(plan)}\n'
++                    f'sha256 = "{hashlib.sha256(plan).hexdigest()}"\n').encode()
++        members = ["kirari_backend_tensorrt.so", ("prebuilt/plans.toml", manifest),
++                   ("prebuilt/plans.toml.sig", b"a" * 128), (f"prebuilt/{name}", plan)]
++        self.assertEqual(self.check(members, LINUX_LOCK).returncode, 0)
++        self.assertEqual(self.check(members + ["prebuilt/trtexec"], LINUX_LOCK).returncode, 1)
++
++
++class WatchTests(unittest.TestCase):
++    def test_builder_checked_separately_from_library(self):
++        watcher = runpy.run_path(str(HERE / "check-vendor.py"))
++        for lock in (LINUX_LOCK, WINDOWS_LOCK):
++            builder = tomllib.loads(lock)["vendor_file"][0]
++            payload = b"a"
++            library = dict(id="tensorrt", platform=builder["platform"], url="https://example.invalid/w.whl",
++                           name="library", data_offset=7, packed_size=1, size=1, method="stored",
++                           sha256=hashlib.sha256(payload).hexdigest())
++            visits = []
++
++            def read_range(url, first, last):
++                visits.append((url, first, last))
++                # La roue est saine, mais le constructeur épinglé est délibérément différent.
++                return payload if url == library["url"] else b""
++
++            problems = watcher["check_index"]("test", [library, builder], read_range, lambda _: 200)
++            self.assertIn((library["url"], 7, 7), visits)
++            self.assertIn((builder["url"], builder["data_offset"], builder["data_offset"] + builder["packed_size"] - 1), visits)
++            self.assertEqual(len(problems), 1)
++            self.assertIn(builder["name"], problems[0])
++
++
++if __name__ == "__main__":
++    unittest.main()
+diff --git a/tools/release/trt-fingerprint.sh b/tools/release/trt-fingerprint.sh
+index d89fbfd..5cac6d8 100755
+--- a/tools/release/trt-fingerprint.sh
++++ b/tools/release/trt-fingerprint.sh
+@@ -30,11 +30,13 @@ fi
+ root="${1:-$(cd "$(dirname "$0")/../.." && pwd)}"
+ cd "$root"
+ paths=(src/core src/gpu src/kernels src/prepare third_party/cutlass cmake
+-  CMakeLists.txt CMakePresets.json tools/release/versions.env)
++  CMakeLists.txt CMakePresets.json tools/release/versions.env
++  tools/release/check-engine-archive.py tools/release/check-vendor.py tools/release/vendor_range.py
++  tools/release/make_prebuilt_bundle.py)
+ if [ "$platform" = linux ]; then
+   paths+=(tools/deps/linux-from-source.sh tools/deps/linux-tensorrt.sh tools/release/package-linux.sh
+     tools/release/trt-package.sh tools/release/attach-nvidia-linux.sh
+-    tools/release/preflight/Dockerfile tools/release/nvidia-vendor/tensorrt-linux-x64.lock
++    tools/release/preflight/Dockerfile tools/release/preflight/nvidia-package.sh tools/release/nvidia-vendor/tensorrt-linux-x64.lock
+     .github/workflows/trt-package.yml)
+ else
+   paths+=(vcpkg.json ports tools/deps/windows-tensorrt.ps1 tools/release/package-windows.ps1
+diff --git a/tools/release/vendor-index.py b/tools/release/vendor-index.py
+index 0580ddc..7880a00 100755
+--- a/tools/release/vendor-index.py
++++ b/tools/release/vendor-index.py
+@@ -17,12 +17,15 @@ module.
+ """
+ import argparse
+ import hashlib
++from pathlib import Path
+ import re
+ import struct
+ import sys
+ import time
+ import urllib.request
+ import zlib
++sys.path.insert(0, str(Path(__file__).resolve().parent))
++from vendor_range import MAX_RANGE, read_response
+ 
+ 
+ class Source:
+@@ -34,21 +37,30 @@ class Source:
+                 self.size = f.tell()
+         else:
+             req = urllib.request.Request(url, method="HEAD")
+-            with urllib.request.urlopen(req) as r:
++            with urllib.request.urlopen(req, timeout=60) as r:
++                if r.status != 200:
++                    raise ValueError(f"réponse {r.status} au HEAD")
+                 self.size = int(r.headers["Content-Length"])
++                if self.size <= 0:
++                    raise ValueError("taille de l'archive invalide")
+ 
+     def read(self, start, length):
++        if start < 0 or not 0 < length <= MAX_RANGE or start + length > self.size:
++            raise ValueError("plage d'archive hors limites")
+         if self.local:
+             with open(self.local, "rb") as f:
+                 f.seek(start)
+-                return f.read(length)
++                data = f.read(length)
++                if len(data) != length:
++                    raise ValueError("archive locale tronquée")
++                return data
+         req = urllib.request.Request(self.url, headers={"Range": f"bytes={start}-{start + length - 1}"})
+         # Le CDN de NVIDIA coupe parfois une connexion (« Connection reset by peer ») : une plage se
+         # redemande, la lecture complète n'a pas à recommencer.
+         for attempt in range(6):
+             try:
+                 with urllib.request.urlopen(req, timeout=60) as r:
+-                    return r.read()
++                    return read_response(r, start, start + length - 1, self.size)
+             except OSError:
+                 if attempt == 5:
+                     raise
+diff --git a/tools/release/vendor_range.py b/tools/release/vendor_range.py
+new file mode 100644
+index 0000000..0492aee
+--- /dev/null
++++ b/tools/release/vendor_range.py
+@@ -0,0 +1,24 @@
++"""Lecture bornée d'une plage HTTP ; une réponse entière n'est jamais lue."""
++import re
++
++MAX_RANGE = 8 * 1024 * 1024
++
++
++def read_response(response, first, last, total=None):
++    length = last - first + 1
++    if first < 0 or not 0 < length <= MAX_RANGE:
++        raise ValueError("plage HTTP hors limites")
++    if response.status != 206:
++        raise ValueError(f"réponse {response.status} à une demande de plage")
++    match = re.fullmatch(r"bytes (\d+)-(\d+)/(\d+)", response.headers.get("Content-Range", ""))
++    if not match:
++        raise ValueError("Content-Range absent ou invalide")
++    a, b, size = map(int, match.groups())
++    if (a, b) != (first, last) or last >= size or (total is not None and size != total):
++        raise ValueError("Content-Range ne correspond pas à la demande")
++    if response.headers.get("Content-Length") != str(length):
++        raise ValueError("Content-Length ne correspond pas à la plage")
++    data = response.read(length + 1)
++    if len(data) != length:
++        raise ValueError("longueur du corps HTTP différente de la plage")
++    return data

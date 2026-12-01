@@ -1,0 +1,107 @@
+&&&& RUNNING TensorRT.trtexec [TensorRT v110500] [b63] # /home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/trt-11.5-candidat/oss-build/trtexec --loadEngine=/tmp/kirari-gmflow-level1-4mmsxmkf/capture/cnn/model.plan --loadInputs=__m3_precision__2062:/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/nvidia-stack-upgrade-20261130/gmfss-split-product/full-control-rgb/level1-diagnostic/isolated-tail-fixture/flow.f32,__m3_precision__1764:/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/nvidia-stack-upgrade-20261130/gmfss-split-product/full-control-rgb/level1-diagnostic/isolated-tail-fixture/feature.f32 --warmUp=0 --duration=0 --iterations=1 --dumpRawBindingsToFile --exportLayerInfo=/tmp/kirari-gmflow-level1-4mmsxmkf/capture/cnn-oracle-inputs/layers.json
+[12/01/2026-00:32:45] [I] === Model Options ===
+[12/01/2026-00:32:45] [I] Format: *
+[12/01/2026-00:32:45] [I] Model: 
+[12/01/2026-00:32:45] [I] Output:
+[12/01/2026-00:32:45] [I] 
+[12/01/2026-00:32:45] [I] === System Options ===
+[12/01/2026-00:32:45] [I] Device: 0
+[12/01/2026-00:32:45] [I] DLACore: 
+[12/01/2026-00:32:45] [I] Loaded static plugins:
+[12/01/2026-00:32:45] [I] DLA Workspace Allocation Strategy: default
+[12/01/2026-00:32:45] [I] setPluginsToSerialize:
+[12/01/2026-00:32:45] [I] dynamicPlugins:
+[12/01/2026-00:32:45] [I] ignoreParsedPluginLibs: 0
+[12/01/2026-00:32:45] [I] 
+[12/01/2026-00:32:45] [I] === Inference Options ===
+[12/01/2026-00:32:45] [I] Batch: Explicit
+[12/01/2026-00:32:45] [I] Input inference shapes: model
+[12/01/2026-00:32:45] [I] Iterations: 1
+[12/01/2026-00:32:45] [I] Duration: 0s (+ 0ms warm up)
+[12/01/2026-00:32:45] [I] Sleep time: 0ms
+[12/01/2026-00:32:45] [I] Idle time: 0ms
+[12/01/2026-00:32:45] [I] Inference Streams: 1
+[12/01/2026-00:32:45] [I] ExposeDMA: Disabled
+[12/01/2026-00:32:45] [I] Data transfers: Disabled
+[12/01/2026-00:32:45] [I] Spin-wait: Enabled
+[12/01/2026-00:32:45] [I] Multithreading: Disabled
+[12/01/2026-00:32:45] [I] CUDA Graph: Enabled
+[12/01/2026-00:32:45] [I] Time Deserialize: Disabled
+[12/01/2026-00:32:45] [I] Time Refit: Disabled
+[12/01/2026-00:32:45] [I] NVTX verbosity: 0
+[12/01/2026-00:32:45] [I] Persistent Cache Ratio: 0
+[12/01/2026-00:32:45] [I] Optimization Profile Index: 0
+[12/01/2026-00:32:45] [I] Weight Streaming Budget: 100.000000%
+[12/01/2026-00:32:45] [I] Accuracy Algorithm: L0
+[12/01/2026-00:32:45] [I] Absolute Tolerance (atol): 1e-05
+[12/01/2026-00:32:45] [I] Relative Tolerance (rtol): 1e-05
+[12/01/2026-00:32:45] [I] Inputs:
+[12/01/2026-00:32:45] [I] __m3_precision__1764<-/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/nvidia-stack-upgrade-20261130/gmfss-split-product/full-control-rgb/level1-diagnostic/isolated-tail-fixture/feature.f32
+[12/01/2026-00:32:45] [I] __m3_precision__2062<-/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/nvidia-stack-upgrade-20261130/gmfss-split-product/full-control-rgb/level1-diagnostic/isolated-tail-fixture/flow.f32
+[12/01/2026-00:32:45] [I] Debug Tensor Save Destinations:
+[12/01/2026-00:32:45] [I] Dump All Debug Tensor in Formats: 
+[12/01/2026-00:32:45] [I] === Reporting Options ===
+[12/01/2026-00:32:45] [I] Verbose: Disabled
+[12/01/2026-00:32:45] [I] Averages: 10 inferences
+[12/01/2026-00:32:45] [I] Percentiles: 90,95,99
+[12/01/2026-00:32:45] [I] Dump refittable layers:Disabled
+[12/01/2026-00:32:45] [I] Dump output: Disabled
+[12/01/2026-00:32:45] [I] Profile: Disabled
+[12/01/2026-00:32:45] [I] Export timing to JSON file: 
+[12/01/2026-00:32:45] [I] Export output to JSON file: 
+[12/01/2026-00:32:45] [I] Export profile to JSON file: 
+[12/01/2026-00:32:45] [I] 
+[12/01/2026-00:32:45] [I] === Device Information ===
+[12/01/2026-00:32:45] [I] Available Devices: 
+[12/01/2026-00:32:45] [I]   Device 0: "NVIDIA GeForce RTX 4070 Ti" UUID: GPU-734b8f77-0247-bd1e-82eb-5a94bb031e31
+[12/01/2026-00:32:45] [I] Selected Device: NVIDIA GeForce RTX 4070 Ti
+[12/01/2026-00:32:45] [I] Selected Device ID: 0
+[12/01/2026-00:32:45] [I] Selected Device UUID: GPU-734b8f77-0247-bd1e-82eb-5a94bb031e31
+[12/01/2026-00:32:45] [I] Compute Capability: 8.9
+[12/01/2026-00:32:45] [I] SMs: 60
+[12/01/2026-00:32:45] [I] Device Global Memory: 11891 MiB
+[12/01/2026-00:32:45] [I] Shared Memory per SM: 100 KiB
+[12/01/2026-00:32:45] [I] Memory Bus Width: 192 bits (ECC disabled)
+[12/01/2026-00:32:45] [I] Application Compute Clock Rate: 2.73 GHz
+[12/01/2026-00:32:45] [I] Application Memory Clock Rate: 10.501 GHz
+[12/01/2026-00:32:45] [I] 
+[12/01/2026-00:32:45] [I] Note: The application clock rates do not reflect the actual clock rates that the GPU is currently running at.
+[12/01/2026-00:32:45] [I] 
+[12/01/2026-00:32:45] [I] TensorRT version: 11.5.0
+[12/01/2026-00:32:45] [I] Loading standard plugins
+[12/01/2026-00:32:45] [I] Engine deserialized in 0.0106314 sec.
+[12/01/2026-00:32:45] [I] [TRT] [MemUsageChange] TensorRT-managed allocation in IExecutionContext creation: CPU +0, GPU +29, now: CPU 0, GPU 29 (MiB)
+[12/01/2026-00:32:45] [I] Setting persistentCacheLimit to 0 bytes.
+[12/01/2026-00:32:45] [I] Created execution context with device memory size: 28.7651 MiB
+[12/01/2026-00:32:45] [I] Using values loaded from /home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/nvidia-stack-upgrade-20261130/gmfss-split-product/full-control-rgb/level1-diagnostic/isolated-tail-fixture/flow.f32 for input __m3_precision__2062
+[12/01/2026-00:32:45] [I] Input binding for __m3_precision__2062 with dimensions 2x2x72x120 and type fp32 is created.
+[12/01/2026-00:32:45] [I] Using values loaded from /home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/nvidia-stack-upgrade-20261130/gmfss-split-product/full-control-rgb/level1-diagnostic/isolated-tail-fixture/feature.f32 for input __m3_precision__1764
+[12/01/2026-00:32:45] [I] Input binding for __m3_precision__1764 with dimensions 2x128x72x120 and type fp32 is created.
+[12/01/2026-00:32:45] [I] Output binding for __m3_precision__2074 with dimensions 2x144x72x120 and type fp32 is created.
+[12/01/2026-00:32:45] [I] Starting inference
+[12/01/2026-00:32:45] [I] Capturing CUDA graph for the current execution context
+[12/01/2026-00:32:45] [I] Successfully captured CUDA graph for the current execution context. When profiling with Nsight Systems, add "--cuda-graph-trace=node" to the nsys command to see per-kernel execution times.
+[12/01/2026-00:32:45] [I] Warmup completed 0 queries over 0 ms
+[12/01/2026-00:32:45] [I] Timing trace has 2 queries over 0.0023081 s
+[12/01/2026-00:32:45] [I] 
+[12/01/2026-00:32:45] [I] === Trace details ===
+[12/01/2026-00:32:45] [I] Trace averages of 10 runs:
+[12/01/2026-00:32:45] [I] 
+[12/01/2026-00:32:45] [I] === Performance summary ===
+[12/01/2026-00:32:45] [I] Throughput: 866.515 qps
+[12/01/2026-00:32:45] [I] Latency: min = 0.381952 ms, max = 0.40448 ms, mean = 0.393216 ms, median = 0.393216 ms, percentile(90%) = 0.40448 ms, percentile(95%) = 0.40448 ms, percentile(99%) = 0.40448 ms
+[12/01/2026-00:32:45] [I] Enqueue Time: min = 0.00367737 ms, max = 0.0113049 ms, mean = 0.00749111 ms, median = 0.00749111 ms, percentile(90%) = 0.0113049 ms, percentile(95%) = 0.0113049 ms, percentile(99%) = 0.0113049 ms
+[12/01/2026-00:32:45] [I] H2D Latency: min = 0 ms, max = 0 ms, mean = 0 ms, median = 0 ms, percentile(90%) = 0 ms, percentile(95%) = 0 ms, percentile(99%) = 0 ms
+[12/01/2026-00:32:45] [I] GPU Compute Time: min = 0.381952 ms, max = 0.40448 ms, mean = 0.393216 ms, median = 0.393216 ms, percentile(90%) = 0.40448 ms, percentile(95%) = 0.40448 ms, percentile(99%) = 0.40448 ms
+[12/01/2026-00:32:45] [I] D2H Latency: min = 0 ms, max = 0 ms, mean = 0 ms, median = 0 ms, percentile(90%) = 0 ms, percentile(95%) = 0 ms, percentile(99%) = 0 ms
+[12/01/2026-00:32:45] [I] Total Host Walltime: 0.0023081 s
+[12/01/2026-00:32:45] [I] Total GPU Compute Time: 0.000786432 s
+[12/01/2026-00:32:45] [W] * GPU compute time is unstable, with coefficient of variance = 2.86454%.
+[12/01/2026-00:32:45] [W]   If not already in use, locking GPU clock frequency may improve the stability.
+[12/01/2026-00:32:45] [I] Explanations of the performance metrics are printed in the verbose logs.
+[12/01/2026-00:32:45] [I] 
+[12/01/2026-00:32:45] [I] Dumping I/O Bindings to RAW Files:
+[12/01/2026-00:32:45] [I] Writing file for output binding __m3_precision__2074 (with datatype fp32 and dimensions 2.144.72.120) to __m3_precision__2074.output.2.144.72.120.fp32.raw
+[12/01/2026-00:32:45] [I] Writing file for input binding __m3_precision__1764 (with datatype fp32 and dimensions 2.128.72.120) to __m3_precision__1764.input.2.128.72.120.fp32.raw
+[12/01/2026-00:32:45] [I] Writing file for input binding __m3_precision__2062 (with datatype fp32 and dimensions 2.2.72.120) to __m3_precision__2062.input.2.2.72.120.fp32.raw
+&&&& PASSED TensorRT.trtexec [TensorRT v110500] [b63] # /home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/trt-11.5-candidat/oss-build/trtexec --loadEngine=/tmp/kirari-gmflow-level1-4mmsxmkf/capture/cnn/model.plan --loadInputs=__m3_precision__2062:/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/nvidia-stack-upgrade-20261130/gmfss-split-product/full-control-rgb/level1-diagnostic/isolated-tail-fixture/flow.f32,__m3_precision__1764:/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/nvidia-stack-upgrade-20261130/gmfss-split-product/full-control-rgb/level1-diagnostic/isolated-tail-fixture/feature.f32 --warmUp=0 --duration=0 --iterations=1 --dumpRawBindingsToFile --exportLayerInfo=/tmp/kirari-gmflow-level1-4mmsxmkf/capture/cnn-oracle-inputs/layers.json

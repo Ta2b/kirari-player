@@ -1,0 +1,62 @@
+{
+  "scope": "SPAN entier, CPU analyse octets; garde interne RC11 strict inchang\u00e9e, garde image ind\u00e9pendante",
+  "cell": "base",
+  "source_sha256": "b308e93c3dda3c4f9f968295b2b7b8d1c0583a711bca53a08d51134d9d1cbd5c",
+  "input_sha256": "8c8b55645d1aec50a10d960b8f278f20fe2bfbbdf3ffc3eeef58cca7c41d137f",
+  "oracle_sha256": "197807bc4fa64a0900bba1cbdd53e3a888368ff6ea961fac3a27957a897333c9",
+  "stock_sha256": "cc34d3da068775f7afe4f9c6fc097a2d2d8902d163fb39b80e442de6a6a2c942",
+  "artifact_sha256": "9964f00d2d35acd6284e26fde171280d9b036911597754f3628ad3dbd6718574",
+  "binary_sha256": "cbca12a5b6813d00b12be1366298df1d084f1098e1683fab7656f721fb501494",
+  "quality_sha256": "57bd3a810f8361589d04a1ab6e395a2fcc10fc16e0cbdd02976b5b2ca3ff5a1c",
+  "strict_gate": {
+    "floor_db": 75.5711,
+    "candidate_db": 75.6937,
+    "against_float": true,
+    "fallback": false,
+    "log_sha256": "dd77f4d312f63aede9fa498592d2b82fdb4f1378cb74b098de8a4b6187552697"
+  },
+  "metrics_stock": {
+    "max_abs": 0.0054890066385269165,
+    "p99_abs": 0.0012223422527313232,
+    "rms": [
+      0.0003992948253926472,
+      0.00031270026524073336,
+      0.0004380482085173506
+    ],
+    "psnr_db": [
+      67.97412635899735,
+      70.09743500753417,
+      67.169561829144
+    ],
+    "finite": true,
+    "shape": [
+      1,
+      3,
+      2160,
+      3840
+    ]
+  },
+  "metrics_candidate": {
+    "max_abs": 0.0009180307388305664,
+    "p99_abs": 0.00020350515842437744,
+    "rms": [
+      5.8188930078707904e-05,
+      5.446936724573792e-05,
+      7.392704021057283e-05
+    ],
+    "psnr_db": [
+      84.70319256233047,
+      85.27695339531965,
+      82.62393362282293
+    ],
+    "finite": true,
+    "shape": [
+      1,
+      3,
+      2160,
+      3840
+    ]
+  },
+  "external_guard_passed": true,
+  "service_admitted": false
+}

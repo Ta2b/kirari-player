@@ -1,0 +1,123 @@
+{
+  "inventory_sha256": "26ab620353ee35eb6fe3e45d230c1b8526a2cf8eba9501d792c61451523bb397",
+  "occurrences": 116,
+  "modules": {
+    "12x64x3x3": {
+      "occurrences": 2,
+      "slang_spirv_sha256": "74b688568c4b12bd07f41b7a7c019ce659d7e4dd0a05e2761ad45fe6683a51d2",
+      "mlir_linalg_verified_sha256": "776a724267311a7bf3cc4e58d8ac9de7e657cefb1481c972959385768f78fa4f",
+      "mlir_bufferized_loops_sha256": "135ac8010bcfee86f8954787b578501fed2706c6fe585d1681ef06883bb18552",
+      "mlir_weight_layout": "HWCF = transpose(OIHW, (2,3,1,0))",
+      "mlir_shape_nhwc": [
+        1,
+        9,
+        67,
+        12
+      ]
+    },
+    "64x64x3x3": {
+      "occurrences": 48,
+      "slang_spirv_sha256": "4549ad7eb3168d541f17d3f07ab19ee91dd40b51300ddd69910ec2892105d79b",
+      "mlir_linalg_verified_sha256": "9b3c5f4db1b7c2dc6386f22a4d8bed2634419846a2cc97e92d3dfc89d74bdfa4",
+      "mlir_bufferized_loops_sha256": "cc3dca9eb9c714278333c542ae7dddf0234c6a91e3f2a4c10aaa3475e9c7be14",
+      "mlir_weight_layout": "HWCF = transpose(OIHW, (2,3,1,0))",
+      "mlir_shape_nhwc": [
+        1,
+        9,
+        67,
+        64
+      ]
+    },
+    "64x64x1x1": {
+      "occurrences": 16,
+      "slang_spirv_sha256": "7bd4e41fdee01f5459f85173d6b5bb887916baea3e773239777c123335f5da74",
+      "mlir_linalg_verified_sha256": "58c452b7349eae1731124b777eee84c983c3ed7e3e41b5b8da9c52e7cfe7c6cb",
+      "mlir_bufferized_loops_sha256": "01299fe57381a87ee90ee155d58c772ebbdb9869fb8091504e595af7290d9601",
+      "mlir_weight_layout": "HWCF = transpose(OIHW, (2,3,1,0))",
+      "mlir_shape_nhwc": [
+        1,
+        9,
+        67,
+        64
+      ]
+    },
+    "256x64x1x1": {
+      "occurrences": 2,
+      "slang_spirv_sha256": "0c879ddd1354245921486636a415bab50b99efd03ce22c74df9bf4ae3addae80",
+      "mlir_linalg_verified_sha256": "1c0f8cb2fc9c47cccaf1eaec78b195db686da4cb53753c977c0a5a116a3b09aa",
+      "mlir_bufferized_loops_sha256": "4d9e48fbe775fcb502d045800f1cc8c2422d5e22c4a98627a5888996feddef3d",
+      "mlir_weight_layout": "HWCF = transpose(OIHW, (2,3,1,0))",
+      "mlir_shape_nhwc": [
+        1,
+        9,
+        67,
+        256
+      ]
+    },
+    "64x48x3x3": {
+      "occurrences": 2,
+      "slang_spirv_sha256": "258032cec21dcb3f3c1a86291c995c0d29f1b512920f26bfbe91287f54c4c495",
+      "mlir_linalg_verified_sha256": "40121f6ce368e4b1af5ea34b2e18b86bd5fffcb15c5e97bb8c827802ce82a5c4",
+      "mlir_bufferized_loops_sha256": "f25c173d10069096f66c54287faf3e26f2ce1c30dfb2741678754e2472abd954",
+      "mlir_weight_layout": "HWCF = transpose(OIHW, (2,3,1,0))",
+      "mlir_shape_nhwc": [
+        1,
+        9,
+        67,
+        64
+      ]
+    },
+    "12x48x3x3": {
+      "occurrences": 2,
+      "slang_spirv_sha256": "9e29598f2e5a20835651af5b32e02fc9312920966ea8043b594f1f6be201481d",
+      "mlir_linalg_verified_sha256": "2d8d856195b4c82b168ff3bf50d76d3d3fa3f24a24b0acd5fc475b27e01838a6",
+      "mlir_bufferized_loops_sha256": "7c00a52ea5f6152425d2f7fdade138da6fcd902fcbf5848dfc8504a477f214c6",
+      "mlir_weight_layout": "HWCF = transpose(OIHW, (2,3,1,0))",
+      "mlir_shape_nhwc": [
+        1,
+        9,
+        67,
+        12
+      ]
+    },
+    "48x48x3x3": {
+      "occurrences": 32,
+      "slang_spirv_sha256": "919e2d1139378bee75d39e29362c157297cffd9f2910d7ef4a4428f8c201c655",
+      "mlir_linalg_verified_sha256": "69adee3acb79f66730058a1af375f48abbe5838d6a69cb8f169c578dab1b5408",
+      "mlir_bufferized_loops_sha256": "83b4275651feb6204d37f892cce6d1188f974985486e1637f8eae9a3b093c9d0",
+      "mlir_weight_layout": "HWCF = transpose(OIHW, (2,3,1,0))",
+      "mlir_shape_nhwc": [
+        1,
+        9,
+        67,
+        48
+      ]
+    },
+    "48x48x1x1": {
+      "occurrences": 10,
+      "slang_spirv_sha256": "84edd31bc9dc3c1b9537e69d00dfb68021eca49847d36ffdf6b5ee8119449f9e",
+      "mlir_linalg_verified_sha256": "d930fee17908aa9fc9b009837fc02a3689d4a0d9b7292ab61334ab49cffb2b7c",
+      "mlir_bufferized_loops_sha256": "1ee46263a063953b917125a7c8de2a9cdf9d581b17c09995152e373957f634a9",
+      "mlir_weight_layout": "HWCF = transpose(OIHW, (2,3,1,0))",
+      "mlir_shape_nhwc": [
+        1,
+        9,
+        67,
+        48
+      ]
+    },
+    "192x48x1x1": {
+      "occurrences": 2,
+      "slang_spirv_sha256": "a077165c30d1ad689e9d7749baef3f026be93fc300cee1801c397702aea0cd11",
+      "mlir_linalg_verified_sha256": "f7bb57990ca5c88e4552deebf8a38475fe0d450238df9cd9e7873a062bdb386a",
+      "mlir_bufferized_loops_sha256": "e5fde7c512c6c7ebb7c4a7861e09e7aa6d44b56c80031525d84e4118240ed9c8",
+      "mlir_weight_layout": "HWCF = transpose(OIHW, (2,3,1,0))",
+      "mlir_shape_nhwc": [
+        1,
+        9,
+        67,
+        192
+      ]
+    }
+  }
+}

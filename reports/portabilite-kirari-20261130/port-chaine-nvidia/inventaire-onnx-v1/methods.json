@@ -1,0 +1,20 @@
+{
+  "cuda_graph_recipe": "recette des dispatchs CUDA à la frontière native",
+  "glsl": "génération GLSL et SPIR-V depuis les paramètres",
+  "slang": "génération Slang depuis les paramètres",
+  "slang_rhi": "exécution Slang sur une file Vulkan importée",
+  "cubecl": "abaissement du noyau en CubeCL",
+  "syclomatic_adaptivecpp": "traduction de la source CUDA",
+  "mlir": "abaissement convolution en MLIR puis SPIR-V",
+  "polygeist": "abaissement de la source CUDA en MLIR",
+  "triton_vulkan": "Triton vers SPIR-V",
+  "ncnn": "import ONNX puis backend Vulkan NCNN",
+  "mnn": "import ONNX puis backend Vulkan MNN",
+  "iree": "import ONNX/TOSA puis backend Vulkan IREE",
+  "tvm": "import ONNX puis codegen Vulkan TVM",
+  "burn": "import ONNX puis backend GPU Burn",
+  "hipify": "conversion de la source CUDA vers HIP",
+  "arm_ml_sdk": "conversion ONNX vers Arm ML Vulkan",
+  "crosstl": "conversion de la source CUDA en shader",
+  "luisacompute": "abaissement du noyau dans LuisaCompute"
+}

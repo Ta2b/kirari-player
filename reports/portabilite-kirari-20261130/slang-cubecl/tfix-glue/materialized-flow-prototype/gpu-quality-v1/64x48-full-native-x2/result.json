@@ -1,0 +1,9 @@
+{
+  "case": "64x48-full-native-x2",
+  "exitcode": 0,
+  "output_sha256": "66ddce8d809e356e880a754f280b2b932fa7e0116e71bf7874afb6c99703613c",
+  "expected_sha256": "66ddce8d809e356e880a754f280b2b932fa7e0116e71bf7874afb6c99703613c",
+  "launches_expected": 3,
+  "launches_ok": true,
+  "exact": true
+}

@@ -1,0 +1,10 @@
+--- a/tools/ci/complexity-baseline.txt
++++ b/tools/ci/complexity-baseline.txt
+@@ -34,7 +34,6 @@
+ src/gpu/ir/import_attrs.cpp	kirari::gpu::ir::detail::import_attrs	38	87
+ src/gpu/ir/interpreter.cpp	kirari::gpu::ir::run	28	61
+ src/gpu/ir/memory_plan.cpp	kirari::gpu::ir::plan_memory	32	99
+-src/gpu/ir/onnx_unshuffle.cpp	kirari::gpu::ir::onnx::plan_of	30	68
+ src/gpu/ir/op_sample.cpp	kirari::gpu::ir::detail::resize_plan	30	59
+ src/gpu/ir/op_window.cpp	kirari::gpu::ir::detail::eval_conv	26	62
+ src/gpu/ir/pass_transpose.cpp	kirari::gpu::ir::rewrite	49	120

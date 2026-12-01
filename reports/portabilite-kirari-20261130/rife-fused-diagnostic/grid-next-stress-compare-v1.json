@@ -1,0 +1,453 @@
+{
+  "scope": "one distinct scene, RIFE4.25 384x640, image/crop/ring; no full player presentation",
+  "scene": "stress",
+  "source_height": 384,
+  "build_receipt_sha256": "97636ae27576417cc24b8e5efa70eac67ad7adccf669c56cafbe1ed39ed0cb74",
+  "cpu_analysis_only": true,
+  "capture_log_sha256": "ef9c20fd28cd0d7a434ff7f69082fd31aa99e0713a9599a75df40096a2ea4b08",
+  "same_calibration_shaders_pieces_autotune": true,
+  "archived_sources_sha256": {
+    "rife_v4.25-stress-public-input.f32": "7ed9a5b9904b4b77d24dc9156811b8ac5455cc6483fe89afd3036c7a05ac5776",
+    "rife_v4.25-stress-input.f32": "7ed9a5b9904b4b77d24dc9156811b8ac5455cc6483fe89afd3036c7a05ac5776",
+    "rife_v4.25-stress-fused.f32": "a02f285aaa0182d662c61492008d95976c873044a73c52c848f5d30b06c7c5a8"
+  },
+  "assertions": 172,
+  "capture_sha256": {
+    "Y4.f16": "6c4e8b307512aaa23dc1a7f8d6bdaf581ef73dbdfb423cd631d8282ae707a24d",
+    "X4.f16": "ac4a707574c9460c8f4d7d1b58294cf3808f630a0e2b4ec1de70add0763a7eee",
+    "Y3.f16": "56813b423d0c6f40a0b6172e50cbe87b62ef9f6820df1c054d23f82fe37c26e9",
+    "X3.f16": "e5e526a5047482597593f6791cccfe07a924c724e8df7c05a666fad67fb9c489",
+    "Y2.f16": "059a73d655020ff6f3bb1d7b1d8616e345f5075380403ac4a42ebecf1095b3ba",
+    "X2.f16": "6b1a45da6ad445d26f6c2c745d358f0d084511abbfa1a9b562e2c771e5d23b88",
+    "Y1.f16": "f63b9df86af831296f784955ee67f64e801c4ff826429a5e0bc8bb5b18fbca31",
+    "X1.f16": "59ad6b7cc3166fef0d8c01150bdeb00119009810b168ae5eedccccc9c0a181ce",
+    "Y0.f16": "7a13cff3f267738ed473261cf2be342d5066833bc04acb56d6023dc3654ca935",
+    "X0.f16": "93ea2e34fe6ae4de01d815a6aca410b6835567d14383504f24882ecc94acc37a",
+    "encode.f16": "5cb4722a21f8e14aa306a9f8a2eb2e931ff186821731612f77ff05d2091aa3d4",
+    "input-after.f16": "90516e9724934e679e61a168760b3887f0815626d383330c4cb9d64086162164",
+    "crop.f16": "46760d99185ac62093deaa236de614b6cc0327a0c4ac3fdd0d2aac4b2fdfa419",
+    "output.f16": "46760d99185ac62093deaa236de614b6cc0327a0c4ac3fdd0d2aac4b2fdfa419",
+    "output-legacy.f16": "46760d99185ac62093deaa236de614b6cc0327a0c4ac3fdd0d2aac4b2fdfa419",
+    "input.f16": "90516e9724934e679e61a168760b3887f0815626d383330c4cb9d64086162164",
+    "input-legacy.f16": "90516e9724934e679e61a168760b3887f0815626d383330c4cb9d64086162164",
+    "ring.rgba16": "8a5f30ff914adf8c6c3847a1da8bfb8727a47c5ece56aa91751627c382beedf0"
+  },
+  "input_readbacks_byte_identical": true,
+  "crop_and_rgba16_ring_byte_exact": true,
+  "analysis_sha256": "c00fb7668e02eb2e0f913e946b98df14e1a075c875843898c6dc4d994abf5c26",
+  "output_to_whole": {
+    "shape": [
+      3,
+      384,
+      640
+    ],
+    "finite": true,
+    "max_abs": 0.4935360550880432,
+    "rmse": 0.007259176247120213,
+    "peak": 0.9799340963363647,
+    "db_peak": 42.60619056274355,
+    "db_unit": 42.782253182768734
+  },
+  "crop_to_whole": {
+    "shape": [
+      3,
+      384,
+      640
+    ],
+    "finite": true,
+    "max_abs": 0.4935360550880432,
+    "rmse": 0.007259176247120213,
+    "peak": 0.9799340963363647,
+    "db_peak": 42.60619056274355,
+    "db_unit": 42.782253182768734
+  },
+  "finish_teacher": {
+    "shape": [
+      3,
+      384,
+      640
+    ],
+    "finite": true,
+    "max_abs": 0.0009765625,
+    "rmse": 0.0001729750522882213,
+    "peak": 0.97998046875,
+    "db_peak": 75.06467899252569,
+    "db_unit": 75.24033058885183,
+    "exact": 584954,
+    "max_ulp": 78,
+    "gt2ulp": 3317,
+    "elements": 737280
+  },
+  "historical_signature": {
+    "vertical_grid_step": 0.005222320556640625,
+    "red_prefix_matching": 0,
+    "red_prefix_matching_bytes_f16": 0,
+    "red_prefix_matching_rows": 0.0,
+    "red_total_matching": 0,
+    "channels": [
+      {
+        "shape": [
+          1,
+          384,
+          640
+        ],
+        "finite": true,
+        "max_abs": 0.4935360550880432,
+        "rmse": 0.007259249234385599,
+        "peak": 0.9799340963363647,
+        "db_peak": 42.606103231051435,
+        "db_unit": 42.78216585107661
+      },
+      {
+        "shape": [
+          1,
+          384,
+          640
+        ],
+        "finite": true,
+        "max_abs": 0.4935360550880432,
+        "rmse": 0.007259138926136039,
+        "peak": 0.9062274694442749,
+        "db_peak": 41.92704228527134,
+        "db_unit": 42.78229783890767
+      },
+      {
+        "shape": [
+          1,
+          384,
+          640
+        ],
+        "finite": true,
+        "max_abs": 0.4935360550880432,
+        "rmse": 0.00725914058028852,
+        "peak": 0.953746497631073,
+        "db_peak": 42.37095498244105,
+        "db_unit": 42.78229585963928
+      }
+    ]
+  },
+  "blocks": [
+    {
+      "k": 0,
+      "d": 8,
+      "glue_teacher": {
+        "shape": [
+          15,
+          48,
+          80
+        ],
+        "finite": true,
+        "max_abs": 0.0,
+        "rmse": 0.0,
+        "peak": 1.6474609375,
+        "db_peak": null,
+        "db_unit": null,
+        "exact": 57600,
+        "max_ulp": 0,
+        "gt2ulp": 0,
+        "elements": 57600
+      },
+      "piece_teacher": {
+        "shape": [
+          52,
+          24,
+          40
+        ],
+        "finite": true,
+        "max_abs": 0.0048828125,
+        "rmse": 0.00031252758011850824,
+        "peak": 1.1376953125,
+        "db_peak": 71.22275238949885,
+        "db_unit": 70.10223301505432,
+        "exact": 8853,
+        "max_ulp": 10412,
+        "gt2ulp": 23478,
+        "elements": 49920
+      },
+      "x_to_whole": {
+        "shape": [
+          15,
+          48,
+          80
+        ],
+        "finite": true,
+        "max_abs": 0.002849102020263672,
+        "rmse": 0.0002030531119696063,
+        "peak": 1.64895761013031,
+        "db_peak": 78.19199683045414,
+        "db_unit": 73.84780700347187
+      },
+      "y_to_whole": {
+        "shape": [
+          52,
+          24,
+          40
+        ],
+        "finite": true,
+        "max_abs": 0.005204916000366211,
+        "rmse": 0.0003134934222024503,
+        "peak": 1.136932134628296,
+        "db_peak": 71.19012217828347,
+        "db_unit": 70.07543134426649
+      }
+    },
+    {
+      "k": 1,
+      "d": 8,
+      "glue_teacher": {
+        "shape": [
+          28,
+          48,
+          80
+        ],
+        "finite": true,
+        "max_abs": 0.0009765625,
+        "rmse": 9.356100872730742e-05,
+        "peak": 1.6240234375,
+        "db_peak": 84.78994794149361,
+        "db_unit": 80.57810208989947,
+        "exact": 87414,
+        "max_ulp": 1052,
+        "gt2ulp": 1030,
+        "elements": 107520
+      },
+      "piece_teacher": {
+        "shape": [
+          52,
+          24,
+          40
+        ],
+        "finite": true,
+        "max_abs": 0.01171875,
+        "rmse": 0.0004248654720922139,
+        "peak": 4.50390625,
+        "db_peak": 80.50675807285018,
+        "db_unit": 67.43497123319318,
+        "exact": 15228,
+        "max_ulp": 5868,
+        "gt2ulp": 15707,
+        "elements": 49920
+      },
+      "x_to_whole": {
+        "shape": [
+          28,
+          48,
+          80
+        ],
+        "finite": true,
+        "max_abs": 0.010590076446533203,
+        "rmse": 0.000406887262609103,
+        "peak": 1.6228556632995605,
+        "db_peak": 72.01611601415941,
+        "db_unit": 67.81051810586692
+      },
+      "y_to_whole": {
+        "shape": [
+          52,
+          24,
+          40
+        ],
+        "finite": true,
+        "max_abs": 0.027241230010986328,
+        "rmse": 0.0010004560017803108,
+        "peak": 4.487325668334961,
+        "db_peak": 73.03579191493243,
+        "db_unit": 59.99604012164865
+      }
+    },
+    {
+      "k": 2,
+      "d": 4,
+      "glue_teacher": {
+        "shape": [
+          28,
+          96,
+          160
+        ],
+        "finite": true,
+        "max_abs": 0.00390625,
+        "rmse": 0.00011754134982269508,
+        "peak": 4.30859375,
+        "db_peak": 91.28289746730788,
+        "db_unit": 78.59618652474106,
+        "exact": 337112,
+        "max_ulp": 1808,
+        "gt2ulp": 5811,
+        "elements": 430080
+      },
+      "piece_teacher": {
+        "shape": [
+          52,
+          48,
+          80
+        ],
+        "finite": true,
+        "max_abs": 0.01025390625,
+        "rmse": 0.0005700617662756729,
+        "peak": 3.7734375,
+        "db_peak": 76.4163049402228,
+        "db_unit": 64.88156171814992,
+        "exact": 32573,
+        "max_ulp": 11063,
+        "gt2ulp": 94588,
+        "elements": 199680
+      },
+      "x_to_whole": {
+        "shape": [
+          28,
+          96,
+          160
+        ],
+        "finite": true,
+        "max_abs": 0.0261116623878479,
+        "rmse": 0.0010740318749010865,
+        "peak": 4.29023551940918,
+        "db_peak": 72.02927927355114,
+        "db_unit": 59.37965659082545
+      },
+      "y_to_whole": {
+        "shape": [
+          52,
+          48,
+          80
+        ],
+        "finite": true,
+        "max_abs": 0.09979057312011719,
+        "rmse": 0.0036909005186071516,
+        "peak": 3.785881757736206,
+        "db_peak": 60.22069412041734,
+        "db_unit": 48.65735320501238
+      }
+    },
+    {
+      "k": 3,
+      "d": 2,
+      "glue_teacher": {
+        "shape": [
+          28,
+          192,
+          320
+        ],
+        "finite": true,
+        "max_abs": 0.001953125,
+        "rmse": 0.00012875009308400932,
+        "peak": 3.37109375,
+        "db_peak": 88.36046557405786,
+        "db_unit": 77.80504896599066,
+        "exact": 1291207,
+        "max_ulp": 2752,
+        "gt2ulp": 35304,
+        "elements": 1720320
+      },
+      "piece_teacher": {
+        "shape": [
+          52,
+          96,
+          160
+        ],
+        "finite": true,
+        "max_abs": 0.015625,
+        "rmse": 0.0006856931438227095,
+        "peak": 8.078125,
+        "db_peak": 81.42361524180276,
+        "db_unit": 63.27740385960166,
+        "exact": 139934,
+        "max_ulp": 12955,
+        "gt2ulp": 339163,
+        "elements": 798720
+      },
+      "x_to_whole": {
+        "shape": [
+          28,
+          192,
+          320
+        ],
+        "finite": true,
+        "max_abs": 0.09497237205505371,
+        "rmse": 0.0032786026337982186,
+        "peak": 3.392284393310547,
+        "db_peak": 60.29606941820519,
+        "db_unit": 49.686224331487814
+      },
+      "y_to_whole": {
+        "shape": [
+          52,
+          96,
+          160
+        ],
+        "finite": true,
+        "max_abs": 0.31675130128860474,
+        "rmse": 0.00951956993450525,
+        "peak": 8.083727836608887,
+        "db_peak": 58.57988709055769,
+        "db_unit": 40.42765342577717
+      }
+    },
+    {
+      "k": 4,
+      "d": 1,
+      "glue_teacher": {
+        "shape": [
+          28,
+          384,
+          640
+        ],
+        "finite": true,
+        "max_abs": 0.0078125,
+        "rmse": 0.00020648439325815276,
+        "peak": 6.86328125,
+        "db_peak": 90.43289128595191,
+        "db_unit": 73.702255362283,
+        "exact": 5368936,
+        "max_ulp": 9813,
+        "gt2ulp": 316822,
+        "elements": 6881280
+      },
+      "piece_teacher": {
+        "shape": [
+          52,
+          192,
+          320
+        ],
+        "finite": true,
+        "max_abs": 0.09765625,
+        "rmse": 0.0028771025226084343,
+        "peak": 50.84375,
+        "db_peak": 84.94564473621622,
+        "db_unit": 50.82089324387716,
+        "exact": 561841,
+        "max_ulp": 19541,
+        "gt2ulp": 1445100,
+        "elements": 3194880
+      },
+      "x_to_whole": {
+        "shape": [
+          28,
+          384,
+          640
+        ],
+        "finite": true,
+        "max_abs": 0.30353260040283203,
+        "rmse": 0.007338832664658055,
+        "peak": 6.859745502471924,
+        "db_peak": 59.413620366197044,
+        "db_unit": 42.687460293818155
+      },
+      "y_to_whole": {
+        "shape": [
+          52,
+          192,
+          320
+        ],
+        "finite": true,
+        "max_abs": 6.132800102233887,
+        "rmse": 0.09390062554310545,
+        "peak": 51.54277038574219,
+        "db_peak": 54.78998544818427,
+        "db_unit": 20.546630291203023
+      }
+    }
+  ],
+  "admitted_55db": false,
+  "status": "red-unchanged-gate"
+}

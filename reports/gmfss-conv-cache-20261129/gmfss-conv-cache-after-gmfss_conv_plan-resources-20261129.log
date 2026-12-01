@@ -1,0 +1,110 @@
+
+Fatbin elf code:
+================
+arch = sm_89
+code version = [1,8]
+host = linux
+compile_size = 64bit
+identifier = /tmp/kirari-rife-verdict-v3.9Xrwaa/src/src/gpu/cuda/backend/gmfss_conv_plan.cu
+
+Resource usage:
+ Common:
+  GLOBAL:0
+ Function _ZN6kirari3gpu4cuda15gmfss_grid_join9conv_bandILi64ELi2ELb0ELb1ELb0EEEvNS1_11rife_native6ParamsEi:
+  REG:162 STACK:0 SHARED:0 LOCAL:0 CONSTANT[0]:484 TEXTURE:0 SURFACE:0 SAMPLER:0
+ Function _ZN6kirari3gpu4cuda15gmfss_grid_join9conv_bandILi64ELi2ELb0ELb1ELb1EEEvNS1_11rife_native6ParamsEi:
+  REG:222 STACK:0 SHARED:0 LOCAL:0 CONSTANT[0]:484 TEXTURE:0 SURFACE:0 SAMPLER:0
+ Function _ZN6kirari3gpu4cuda15gmfss_grid_join9conv_bandILi64ELi1ELb0ELb0ELb0EEEvNS1_11rife_native6ParamsEi:
+  REG:120 STACK:0 SHARED:0 LOCAL:0 CONSTANT[0]:484 TEXTURE:0 SURFACE:0 SAMPLER:0
+ Function _ZN6kirari3gpu4cuda15gmfss_grid_join9conv_bandILi32ELi1ELb0ELb0ELb0EEEvNS1_11rife_native6ParamsEi:
+  REG:106 STACK:0 SHARED:0 LOCAL:0 CONSTANT[0]:484 TEXTURE:0 SURFACE:0 SAMPLER:0
+ Function _ZN6kirari3gpu4cuda15gmfss_grid_join9conv_bandILi64ELi2ELb1ELb0ELb0EEEvNS1_11rife_native6ParamsEi:
+  REG:190 STACK:0 SHARED:0 LOCAL:0 CONSTANT[0]:484 TEXTURE:0 SURFACE:0 SAMPLER:0
+ Function _ZN6kirari3gpu4cuda15gmfss_grid_join7up_pairILi64ELi2EEEvNS1_11rife_native6ParamsEi:
+  REG:255 STACK:0 SHARED:0 LOCAL:0 CONSTANT[0]:484 TEXTURE:0 SURFACE:0 SAMPLER:0
+ Function _ZN6kirari3gpu4cuda15gmfss_grid_join9conv_bandILi64ELi1ELb1ELb0ELb0EEEvNS1_11rife_native6ParamsEi:
+  REG:148 STACK:0 SHARED:0 LOCAL:0 CONSTANT[0]:484 TEXTURE:0 SURFACE:0 SAMPLER:0
+ Function _ZN6kirari3gpu4cuda15gmfss_grid_join7up_pairILi64ELi1EEEvNS1_11rife_native6ParamsEi:
+  REG:190 STACK:0 SHARED:0 LOCAL:0 CONSTANT[0]:484 TEXTURE:0 SURFACE:0 SAMPLER:0
+ Function _ZN6kirari3gpu4cuda15gmfss_grid_join9conv_bandILi32ELi2ELb1ELb0ELb0EEEvNS1_11rife_native6ParamsEi:
+  REG:148 STACK:0 SHARED:0 LOCAL:0 CONSTANT[0]:484 TEXTURE:0 SURFACE:0 SAMPLER:0
+ Function _ZN6kirari3gpu4cuda15gmfss_grid_join7up_pairILi32ELi2EEEvNS1_11rife_native6ParamsEi:
+  REG:220 STACK:0 SHARED:0 LOCAL:0 CONSTANT[0]:484 TEXTURE:0 SURFACE:0 SAMPLER:0
+ Function _ZN6kirari3gpu4cuda15gmfss_grid_join9conv_bandILi32ELi1ELb1ELb0ELb0EEEvNS1_11rife_native6ParamsEi:
+  REG:114 STACK:0 SHARED:0 LOCAL:0 CONSTANT[0]:484 TEXTURE:0 SURFACE:0 SAMPLER:0
+ Function _ZN6kirari3gpu4cuda15gmfss_grid_join7up_pairILi32ELi1EEEvNS1_11rife_native6ParamsEi:
+  REG:150 STACK:0 SHARED:0 LOCAL:0 CONSTANT[0]:484 TEXTURE:0 SURFACE:0 SAMPLER:0
+ Function _ZN6kirari3gpu4cuda15gmfss_grid_head11conv_planesILi32ELi2ELNS1_11rife_native3AccE2ELb0EEEvNS4_6ParamsENS2_6ImagesEi:
+  REG:106 STACK:0 SHARED:0 LOCAL:0 CONSTANT[0]:508 TEXTURE:0 SURFACE:0 SAMPLER:0
+ Function _ZN6kirari3gpu4cuda15gmfss_grid_head11conv_planesILi64ELi2ELNS1_11rife_native3AccE0ELb0EEEvNS4_6ParamsENS2_6ImagesEi:
+  REG:120 STACK:0 SHARED:0 LOCAL:0 CONSTANT[0]:508 TEXTURE:0 SURFACE:0 SAMPLER:0
+ Function _ZN6kirari3gpu4cuda15gmfss_grid_head11conv_planesILi64ELi1ELNS1_11rife_native3AccE0ELb0EEEvNS4_6ParamsENS2_6ImagesEi:
+  REG:82 STACK:0 SHARED:0 LOCAL:0 CONSTANT[0]:508 TEXTURE:0 SURFACE:0 SAMPLER:0
+ Function _ZN6kirari3gpu4cuda15gmfss_grid_head11conv_planesILi32ELi1ELNS1_11rife_native3AccE0ELb0EEEvNS4_6ParamsENS2_6ImagesEi:
+  REG:51 STACK:0 SHARED:0 LOCAL:0 CONSTANT[0]:508 TEXTURE:0 SURFACE:0 SAMPLER:0
+ Function _ZN6kirari3gpu4cuda15gmfss_grid_head11conv_planesILi64ELi1ELNS1_11rife_native3AccE0ELb1EEEvNS4_6ParamsENS2_6ImagesEi:
+  REG:82 STACK:0 SHARED:0 LOCAL:0 CONSTANT[0]:508 TEXTURE:0 SURFACE:0 SAMPLER:0
+ Function _ZN6kirari3gpu4cuda15gmfss_grid_head11conv_planesILi64ELi2ELNS1_11rife_native3AccE0ELb1EEEvNS4_6ParamsENS2_6ImagesEi:
+  REG:120 STACK:0 SHARED:0 LOCAL:0 CONSTANT[0]:508 TEXTURE:0 SURFACE:0 SAMPLER:0
+ Function _ZN6kirari3gpu4cuda15gmfss_grid_ring9conv_bandILi2ELb0ELb0EEEvNS1_11rife_native6ParamsEi:
+  REG:188 STACK:0 SHARED:0 LOCAL:0 CONSTANT[0]:484 TEXTURE:0 SURFACE:0 SAMPLER:0
+ Function _ZN6kirari3gpu4cuda15gmfss_grid_ring9conv_bandILi2ELb0ELb1EEEvNS1_11rife_native6ParamsEi:
+  REG:246 STACK:0 SHARED:0 LOCAL:0 CONSTANT[0]:484 TEXTURE:0 SURFACE:0 SAMPLER:0
+ Function _ZN6kirari3gpu4cuda15gmfss_grid_ring9conv_bandILi1ELb0ELb0EEEvNS1_11rife_native6ParamsEi:
+  REG:142 STACK:0 SHARED:0 LOCAL:0 CONSTANT[0]:484 TEXTURE:0 SURFACE:0 SAMPLER:0
+ Function _ZN6kirari3gpu4cuda15gmfss_grid_ring9conv_bandILi1ELb0ELb1EEEvNS1_11rife_native6ParamsEi:
+  REG:207 STACK:0 SHARED:0 LOCAL:0 CONSTANT[0]:484 TEXTURE:0 SURFACE:0 SAMPLER:0
+ Function _ZN6kirari3gpu4cuda15gmfss_grid_ring8read_k32ILi2ELb0EEEvNS1_11rife_native6ParamsEi:
+  REG:148 STACK:0 SHARED:0 LOCAL:0 CONSTANT[0]:484 TEXTURE:0 SURFACE:0 SAMPLER:0
+ Function _ZN6kirari3gpu4cuda15gmfss_grid_ring8read_k32ILi2ELb1EEEvNS1_11rife_native6ParamsEi:
+  REG:183 STACK:0 SHARED:0 LOCAL:0 CONSTANT[0]:484 TEXTURE:0 SURFACE:0 SAMPLER:0
+ Function _ZN6kirari3gpu4cuda15gmfss_grid_ring8read_k32ILi1ELb0EEEvNS1_11rife_native6ParamsEi:
+  REG:108 STACK:0 SHARED:0 LOCAL:0 CONSTANT[0]:484 TEXTURE:0 SURFACE:0 SAMPLER:0
+ Function _ZN6kirari3gpu4cuda15gmfss_grid_ring8read_k32ILi1ELb1EEEvNS1_11rife_native6ParamsEi:
+  REG:148 STACK:0 SHARED:0 LOCAL:0 CONSTANT[0]:484 TEXTURE:0 SURFACE:0 SAMPLER:0
+ Function _ZN6kirari3gpu4cuda15gmfss_grid_ring9conv_bandILi2ELb1ELb0EEEvNS1_11rife_native6ParamsEi:
+  REG:162 STACK:0 SHARED:0 LOCAL:0 CONSTANT[0]:484 TEXTURE:0 SURFACE:0 SAMPLER:0
+ Function _ZN6kirari3gpu4cuda15gmfss_grid_ring9conv_bandILi2ELb1ELb1EEEvNS1_11rife_native6ParamsEi:
+  REG:222 STACK:0 SHARED:0 LOCAL:0 CONSTANT[0]:484 TEXTURE:0 SURFACE:0 SAMPLER:0
+ Function _ZN6kirari3gpu4cuda15gmfss_grid_ring9conv_bandILi1ELb1ELb0EEEvNS1_11rife_native6ParamsEi:
+  REG:120 STACK:0 SHARED:0 LOCAL:0 CONSTANT[0]:484 TEXTURE:0 SURFACE:0 SAMPLER:0
+ Function _ZN6kirari3gpu4cuda15gmfss_grid_ring9conv_bandILi1ELb1ELb1EEEvNS1_11rife_native6ParamsEi:
+  REG:182 STACK:0 SHARED:0 LOCAL:0 CONSTANT[0]:484 TEXTURE:0 SURFACE:0 SAMPLER:0
+ Function _ZN6kirari3gpu4cuda17gmfss_grid_folded5edgesENS2_6ParamsE:
+  REG:35 STACK:0 SHARED:0 LOCAL:0 CONSTANT[0]:400 TEXTURE:0 SURFACE:0 SAMPLER:0
+ Function _ZN6kirari3gpu4cuda17gmfss_grid_folded4convENS2_6ParamsE:
+  REG:80 STACK:0 SHARED:0 LOCAL:0 CONSTANT[0]:400 TEXTURE:0 SURFACE:0 SAMPLER:0
+ Function _ZN6kirari3gpu4cuda14gmfss_grid_rgb13conv_rgb_ringILi64ELNS1_11rife_native3AccE0EEEvNS4_6ParamsEii:
+  REG:58 STACK:0 SHARED:0 LOCAL:0 CONSTANT[0]:488 TEXTURE:0 SURFACE:0 SAMPLER:0
+ Function _ZN6kirari3gpu4cuda14gmfss_grid_rgb13conv_rgb_ringILi64ELNS1_11rife_native3AccE2EEEvNS4_6ParamsEii:
+  REG:66 STACK:0 SHARED:0 LOCAL:0 CONSTANT[0]:488 TEXTURE:0 SURFACE:0 SAMPLER:0
+ Function _ZN6kirari3gpu4cuda14gmfss_grid_rgb13conv_rgb_ringILi32ELNS1_11rife_native3AccE0EEEvNS4_6ParamsEii:
+  REG:64 STACK:0 SHARED:0 LOCAL:0 CONSTANT[0]:488 TEXTURE:0 SURFACE:0 SAMPLER:0
+ Function _ZN6kirari3gpu4cuda14gmfss_grid_rgb13conv_rgb_ringILi32ELNS1_11rife_native3AccE2EEEvNS4_6ParamsEii:
+  REG:72 STACK:0 SHARED:0 LOCAL:0 CONSTANT[0]:488 TEXTURE:0 SURFACE:0 SAMPLER:0
+ Function _ZN6kirari3gpu4cuda14gmfss_grid_rgb13conv_rgb_ringILi16ELNS1_11rife_native3AccE0EEEvNS4_6ParamsEii:
+  REG:64 STACK:0 SHARED:0 LOCAL:0 CONSTANT[0]:488 TEXTURE:0 SURFACE:0 SAMPLER:0
+ Function _ZN6kirari3gpu4cuda14gmfss_grid_rgb13conv_rgb_ringILi16ELNS1_11rife_native3AccE2EEEvNS4_6ParamsEii:
+  REG:74 STACK:0 SHARED:0 LOCAL:0 CONSTANT[0]:488 TEXTURE:0 SURFACE:0 SAMPLER:0
+ Function _ZN6kirari3gpu4cuda14gmfss_grid_rgb8conv_rgbILi64ELi2ELNS1_11rife_native3AccE2EEEvNS4_6ParamsE:
+  REG:96 STACK:0 SHARED:0 LOCAL:0 CONSTANT[0]:480 TEXTURE:0 SURFACE:0 SAMPLER:0
+ Function _ZN6kirari3gpu4cuda14gmfss_grid_rgb8conv_rgbILi32ELi2ELNS1_11rife_native3AccE2EEEvNS4_6ParamsE:
+  REG:76 STACK:0 SHARED:0 LOCAL:0 CONSTANT[0]:480 TEXTURE:0 SURFACE:0 SAMPLER:0
+ Function _ZN6kirari3gpu4cuda14gmfss_grid_rgb8conv_rgbILi16ELi2ELNS1_11rife_native3AccE2EEEvNS4_6ParamsE:
+  REG:72 STACK:0 SHARED:0 LOCAL:0 CONSTANT[0]:480 TEXTURE:0 SURFACE:0 SAMPLER:0
+ Function _ZN6kirari3gpu4cuda14gmfss_grid_rgb8conv_rgbILi64ELi2ELNS1_11rife_native3AccE1EEEvNS4_6ParamsE:
+  REG:94 STACK:0 SHARED:0 LOCAL:0 CONSTANT[0]:480 TEXTURE:0 SURFACE:0 SAMPLER:0
+ Function _ZN6kirari3gpu4cuda14gmfss_grid_rgb8conv_rgbILi32ELi2ELNS1_11rife_native3AccE1EEEvNS4_6ParamsE:
+  REG:82 STACK:0 SHARED:0 LOCAL:0 CONSTANT[0]:480 TEXTURE:0 SURFACE:0 SAMPLER:0
+ Function _ZN6kirari3gpu4cuda14gmfss_grid_rgb8conv_rgbILi16ELi2ELNS1_11rife_native3AccE1EEEvNS4_6ParamsE:
+  REG:72 STACK:0 SHARED:0 LOCAL:0 CONSTANT[0]:480 TEXTURE:0 SURFACE:0 SAMPLER:0
+ Function _ZN6kirari3gpu4cuda14gmfss_grid_rgb8conv_rgbILi64ELi2ELNS1_11rife_native3AccE0EEEvNS4_6ParamsE:
+  REG:90 STACK:0 SHARED:0 LOCAL:0 CONSTANT[0]:480 TEXTURE:0 SURFACE:0 SAMPLER:0
+ Function _ZN6kirari3gpu4cuda14gmfss_grid_rgb8conv_rgbILi32ELi2ELNS1_11rife_native3AccE0EEEvNS4_6ParamsE:
+  REG:68 STACK:0 SHARED:0 LOCAL:0 CONSTANT[0]:480 TEXTURE:0 SURFACE:0 SAMPLER:0
+ Function _ZN6kirari3gpu4cuda14gmfss_grid_rgb8conv_rgbILi16ELi2ELNS1_11rife_native3AccE0EEEvNS4_6ParamsE:
+  REG:64 STACK:0 SHARED:0 LOCAL:0 CONSTANT[0]:480 TEXTURE:0 SURFACE:0 SAMPLER:0
+ Function _ZN6kirari3gpu4cuda19gmfss_shuffle_reuse17conv_shuffle_ringILNS1_11rife_native3AccE0EEEvNS4_6ParamsEi:
+  REG:128 STACK:0 SHARED:0 LOCAL:0 CONSTANT[0]:484 TEXTURE:0 SURFACE:0 SAMPLER:0
+ Function _ZN6kirari3gpu4cuda19gmfss_shuffle_reuse17conv_shuffle_ringILNS1_11rife_native3AccE2EEEvNS4_6ParamsEi:
+  REG:164 STACK:0 SHARED:0 LOCAL:0 CONSTANT[0]:484 TEXTURE:0 SURFACE:0 SAMPLER:0

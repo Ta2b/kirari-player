@@ -1,0 +1,14 @@
+[
+  "/home/ta2b/.local/share/kirari/backends/tensorrt/11.3.0.99/trtexec",
+  "--onnx=/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/lot2-drba-reprise-20261128/profil/.cache/kirari/modeles/temporalfix_s1_v1.1_op18_fp16-fusion1-window-half-540x960-90deed0d4b672c91-bloc2.onnx",
+  "--device=0",
+  "--builderOptimizationLevel=5",
+  "--tilingOptimizationLevel=3",
+  "--inputIOFormats=hwc8",
+  "--outputIOFormats=chw",
+  "--profilingVerbosity=detailed",
+  "--saveEngine=/tmp/kirari-tfix-b2-hwc8.cqlP76/run-v2/candidate/model.plan",
+  "--exportLayerInfo=/tmp/kirari-tfix-b2-hwc8.cqlP76/run-v2/candidate/build.layers.json",
+  "--timingCacheFile=/tmp/kirari-tfix-b2-hwc8.cqlP76/run-v2/candidate/new.timing.cache",
+  "--skipInference"
+]

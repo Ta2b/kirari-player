@@ -1,0 +1,21 @@
+{
+  "returncode": 0,
+  "variant": "fixed",
+  "first": 13,
+  "bench": false,
+  "output": {
+    "sha256": "0fcd05c877fae11944a564f4e3f1af90c600881189921ad4b3174c2542fbcc58",
+    "count": 6220800,
+    "max_abs": 0.0012202560901641846,
+    "p99_abs": 0.00023728609085083008,
+    "rms": 5.970402933144588e-05,
+    "psnr_db": 84.479927160541,
+    "pass": true,
+    "rgb_psnr_db": [
+      84.19105627227285,
+      84.46888440858375,
+      84.80127978277082
+    ]
+  },
+  "cache_before_after_exact": true
+}

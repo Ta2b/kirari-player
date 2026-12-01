@@ -1,0 +1,132 @@
+{
+  "case": "mire-translation",
+  "plan_sha256": "1307f8e585b989ca0e0226853335083703c14eee45090e09678100a7bbb19c32",
+  "model_sha256": "2dfc473a9240dd49fe8e405c7f6f67f4564a5c9d3fe017156deef291320487a3",
+  "cut_sha256": "3334c05e6834c7d64a7a148160219ab7f2179190853046640e1adcbbaf218df1",
+  "input_sha256": "f570c3297d669f03f1741b3ca780c4c5c472f2eb4dc73994bb363951be269c06",
+  "cnn_logits_oracle_exact": true,
+  "oracle_nine_bindings_exact": true,
+  "cut_oracle_level1_bindings_exact": true,
+  "held_out": "pixels interm\u00e9diaires (y+x) pairs, fit sur les autres",
+  "jacobian": {
+    "centered_step": 0.00390625,
+    "support": "3x3",
+    "iterations": 3
+  },
+  "results": {
+    "real_mixed": {
+      "all": {
+        "remaining": {
+          "rmse": 0.0007808203495965867,
+          "max_abs": 0.046844482421875,
+          "p99_abs": 0.0026509937644004083
+        },
+        "remaining_energy_fraction": 0.06519097834529214,
+        "remaining_mask_flips": [
+          33,
+          41
+        ],
+        "fitted_mask_flips": [
+          173,
+          180
+        ],
+        "heldout_middle_energy_fraction": [
+          0.11482995275103097,
+          0.09239105838335243
+        ],
+        "inferred_preflow_delta": {
+          "rmse": 0.0008960016421042383,
+          "max_abs": 0.03501605987548828,
+          "p99_abs": 0.002658672397956252
+        }
+      },
+      "heldout": {
+        "remaining": {
+          "rmse": 0.0008009718521143702,
+          "max_abs": 0.0484619140625,
+          "p99_abs": 0.0027268457412719105
+        },
+        "remaining_energy_fraction": 0.06859931209773715,
+        "remaining_mask_flips": [
+          29,
+          39
+        ],
+        "fitted_mask_flips": [
+          171,
+          181
+        ],
+        "heldout_middle_energy_fraction": [
+          0.13225803064378697,
+          0.10694487396283221
+        ],
+        "inferred_preflow_delta": {
+          "rmse": 0.0009357754606753588,
+          "max_abs": 0.04170599579811096,
+          "p99_abs": 0.002781107323244214
+        }
+      }
+    },
+    "coupled_flow_positive": {
+      "all": {
+        "remaining": {
+          "rmse": 3.332086305275489e-06,
+          "max_abs": 6.103515625e-05,
+          "p99_abs": 1.52587890625e-05
+        },
+        "remaining_energy_fraction": 1.2258757285671453e-06,
+        "remaining_mask_flips": [
+          0,
+          0
+        ],
+        "fitted_mask_flips": [
+          795,
+          768
+        ],
+        "heldout_middle_energy_fraction": [
+          2.4316808267347342e-06,
+          2.541434821758187e-06
+        ],
+        "inferred_preflow_delta": {
+          "rmse": 0.0007036460447125137,
+          "max_abs": 0.0028400421142578125,
+          "p99_abs": 0.0018131205579265952
+        },
+        "known_preflow_delta_recovery": {
+          "rmse": 6.729140409333922e-07,
+          "max_abs": 4.529851139523089e-05,
+          "p99_abs": 2.605698000479606e-06
+        }
+      },
+      "heldout": {
+        "remaining": {
+          "rmse": 4.127975686989207e-06,
+          "max_abs": 6.103515625e-05,
+          "p99_abs": 1.52587890625e-05
+        },
+        "remaining_energy_fraction": 1.881430692352279e-06,
+        "remaining_mask_flips": [
+          0,
+          0
+        ],
+        "fitted_mask_flips": [
+          795,
+          768
+        ],
+        "heldout_middle_energy_fraction": [
+          3.609431242156818e-06,
+          3.7488329229373493e-06
+        ],
+        "inferred_preflow_delta": {
+          "rmse": 0.0007036381284706295,
+          "max_abs": 0.002841949462890625,
+          "p99_abs": 0.0018126588547602296
+        },
+        "known_preflow_delta_recovery": {
+          "rmse": 1.2042054322591866e-06,
+          "max_abs": 7.899935735622421e-05,
+          "p99_abs": 4.232037099427544e-06
+        }
+      }
+    }
+  }
+}

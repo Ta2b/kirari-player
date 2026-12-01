@@ -1,0 +1,16 @@
+[
+  "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/rd-slang/usr/bin/slangc",
+  "convolution.slang",
+  "-entry",
+  "main",
+  "-stage",
+  "compute",
+  "-target",
+  "spirv",
+  "-profile",
+  "spirv_1_5",
+  "-emit-spirv-directly",
+  "-O3",
+  "-o",
+  "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/port-chaine-nvidia/shaders-convolution-v1/slang.spv"
+]

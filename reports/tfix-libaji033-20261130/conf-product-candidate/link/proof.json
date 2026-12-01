@@ -1,0 +1,10 @@
+{
+  "stock_module_sha256": "bf9eff907b8440cbc9fdc20e1b686a55f6cd0ec3add5735640282288adc41dd4",
+  "candidate_module_sha256": "5ad3145e5721ab551fd64d55037fa670d5eae0f3e04d5143cc9a01f989a70bf8",
+  "stock_archive_sha256": "bda4963fda65783399aee3ad4194920439874358ee741420dc5fb3978d32b16a",
+  "candidate_archive_sha256": "b4c1152d2602097f693ac91a9eebf2a689401fa9672368c0ec26ecc6576d9b2e",
+  "candidate_object_sha256": "9182b873ad8575b3ebbbc734bde8ea6ae64ad3ac763cf44c4f1c56dc2af64e82",
+  "other_archive_members_identical": 37,
+  "private_module": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/tfix-libaji033-20261130/conf-product-candidate/link/kirari_backend_tensorrt.so",
+  "distributable": false
+}

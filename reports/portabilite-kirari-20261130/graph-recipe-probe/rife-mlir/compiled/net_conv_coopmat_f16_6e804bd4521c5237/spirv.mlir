@@ -1,0 +1,149 @@
+spirv.module @__spv__rife Logical GLSL450 requires #spirv.vce<v1.3, [Shader, Float16, StorageBuffer16BitAccess], [SPV_KHR_16bit_storage]> {
+    spirv.GlobalVariable @__builtin__LocalInvocationId__ built_in("LocalInvocationId") : !spirv.ptr<vector<3xi32>, Input>
+    spirv.GlobalVariable @__builtin__NumWorkgroups__ built_in("NumWorkgroups") : !spirv.ptr<vector<3xi32>, Input>
+    spirv.GlobalVariable @__builtin__WorkgroupId__ built_in("WorkgroupId") : !spirv.ptr<vector<3xi32>, Input>
+    spirv.GlobalVariable @main_arg_0 bind(0, 0) {non_writable} : !spirv.ptr<!spirv.struct<(!spirv.rtarray<f16, stride=2> [0])>, StorageBuffer>
+    spirv.GlobalVariable @main_arg_1 bind(0, 1) {non_writable} : !spirv.ptr<!spirv.struct<(!spirv.rtarray<f16, stride=2> [0])>, StorageBuffer>
+    spirv.GlobalVariable @main_arg_2 bind(0, 2) {non_writable} : !spirv.ptr<!spirv.struct<(!spirv.rtarray<f32, stride=4> [0])>, StorageBuffer>
+    spirv.GlobalVariable @main_arg_3 bind(0, 3) {non_writable} : !spirv.ptr<!spirv.struct<(!spirv.rtarray<f32, stride=4> [0])>, StorageBuffer>
+    spirv.GlobalVariable @main_arg_4 bind(0, 4) {non_writable} : !spirv.ptr<!spirv.struct<(!spirv.rtarray<f32, stride=4> [0])>, StorageBuffer>
+    spirv.GlobalVariable @main_arg_5 bind(0, 5) : !spirv.ptr<!spirv.struct<(!spirv.rtarray<f16, stride=2> [0])>, StorageBuffer>
+    spirv.func @main() "None" attributes {kernel} {
+      %main_arg_0_addr = spirv.mlir.addressof @main_arg_0 : !spirv.ptr<!spirv.struct<(!spirv.rtarray<f16, stride=2> [0])>, StorageBuffer>
+      %main_arg_1_addr = spirv.mlir.addressof @main_arg_1 : !spirv.ptr<!spirv.struct<(!spirv.rtarray<f16, stride=2> [0])>, StorageBuffer>
+      %main_arg_2_addr = spirv.mlir.addressof @main_arg_2 : !spirv.ptr<!spirv.struct<(!spirv.rtarray<f32, stride=4> [0])>, StorageBuffer>
+      %main_arg_3_addr = spirv.mlir.addressof @main_arg_3 : !spirv.ptr<!spirv.struct<(!spirv.rtarray<f32, stride=4> [0])>, StorageBuffer>
+      %main_arg_4_addr = spirv.mlir.addressof @main_arg_4 : !spirv.ptr<!spirv.struct<(!spirv.rtarray<f32, stride=4> [0])>, StorageBuffer>
+      %main_arg_5_addr = spirv.mlir.addressof @main_arg_5 : !spirv.ptr<!spirv.struct<(!spirv.rtarray<f16, stride=2> [0])>, StorageBuffer>
+      %cst256_i32 = spirv.Constant 256 : i32
+      %cst32640_i32 = spirv.Constant 32640 : i32
+      %cst_f32 = spirv.Constant 6.550400e+04 : f32
+      %cst_f32_0 = spirv.Constant -6.550400e+04 : f32
+      %cst2_i32 = spirv.Constant 2 : i32
+      %cst_f32_1 = spirv.Constant 0.000000e+00 : f32
+      %cst64_i32 = spirv.Constant 64 : i32
+      %cst0_i32 = spirv.Constant 0 : i32
+      %cst240_i32 = spirv.Constant 240 : i32
+      %cst136_i32 = spirv.Constant 136 : i32
+      %cst52_i32 = spirv.Constant 52 : i32
+      %cst1_i32 = spirv.Constant 1 : i32
+      %cst1697280_i32 = spirv.Constant 1697280 : i32
+      %cst128_i32 = spirv.Constant 128 : i32
+      %__builtin__WorkgroupId___addr = spirv.mlir.addressof @__builtin__WorkgroupId__ : !spirv.ptr<vector<3xi32>, Input>
+      %0 = spirv.Load "Input" %__builtin__WorkgroupId___addr : vector<3xi32>
+      %1 = spirv.CompositeExtract %0[0 : i32] : vector<3xi32>
+      %__builtin__WorkgroupId___addr_2 = spirv.mlir.addressof @__builtin__WorkgroupId__ : !spirv.ptr<vector<3xi32>, Input>
+      %2 = spirv.Load "Input" %__builtin__WorkgroupId___addr_2 : vector<3xi32>
+      %3 = spirv.CompositeExtract %2[1 : i32] : vector<3xi32>
+      %__builtin__NumWorkgroups___addr = spirv.mlir.addressof @__builtin__NumWorkgroups__ : !spirv.ptr<vector<3xi32>, Input>
+      %4 = spirv.Load "Input" %__builtin__NumWorkgroups___addr : vector<3xi32>
+      %5 = spirv.CompositeExtract %4[0 : i32] : vector<3xi32>
+      %__builtin__LocalInvocationId___addr = spirv.mlir.addressof @__builtin__LocalInvocationId__ : !spirv.ptr<vector<3xi32>, Input>
+      %6 = spirv.Load "Input" %__builtin__LocalInvocationId___addr : vector<3xi32>
+      %7 = spirv.CompositeExtract %6[0 : i32] : vector<3xi32>
+      %8 = spirv.IMul %3, %5 : i32
+      %9 = spirv.IAdd %8, %1 : i32
+      %10 = spirv.IMul %9, %cst128_i32 : i32
+      %11 = spirv.IAdd %10, %7 : i32
+      %12 = spirv.ULessThan %11, %cst1697280_i32 : i32
+      spirv.mlir.selection {
+        spirv.BranchConditional %12, ^bb1, ^bb2
+      ^bb1:  // pred: ^bb0
+        %13 = spirv.UDiv %11, %cst32640_i32 : i32
+        %14 = spirv.UDiv %13, %cst52_i32 : i32
+        %15 = spirv.UMod %13, %cst52_i32 : i32
+        %16 = spirv.UDiv %11, %cst240_i32 : i32
+        %17 = spirv.UMod %16, %cst136_i32 : i32
+        %18 = spirv.UMod %11, %cst240_i32 : i32
+        %19 = spirv.Variable : !spirv.ptr<f32, Function>
+        spirv.mlir.loop {
+          spirv.Branch ^bb1(%cst0_i32, %cst_f32_1 : i32, f32)
+        ^bb1(%37: i32, %38: f32):  // 2 preds: ^bb0, ^bb2
+          %39 = spirv.SLessThan %37, %cst256_i32 : i32
+          spirv.BranchConditional %39, ^bb2, ^bb3
+        ^bb2:  // pred: ^bb1
+          %40 = spirv.UDiv %37, %cst64_i32 : i32
+          %41 = spirv.UDiv %40, %cst2_i32 : i32
+          %42 = spirv.UMod %40, %cst2_i32 : i32
+          %43 = spirv.UMod %37, %cst64_i32 : i32
+          %44 = spirv.IAdd %17, %41 : i32
+          %45 = spirv.ISub %44, %cst1_i32 : i32
+          %46 = spirv.IAdd %18, %42 : i32
+          %47 = spirv.ULessThan %45, %cst136_i32 : i32
+          %48 = spirv.ULessThan %46, %cst240_i32 : i32
+          %49 = spirv.LogicalAnd %47, %48 : i1
+          %50 = spirv.Variable : !spirv.ptr<f32, Function>
+          spirv.mlir.selection {
+            spirv.BranchConditional %49, ^bb1, ^bb2
+          ^bb1:  // pred: ^bb0
+            %53 = spirv.IMul %14, %cst136_i32 : i32
+            %54 = spirv.IAdd %53, %45 : i32
+            %55 = spirv.IMul %54, %cst240_i32 : i32
+            %56 = spirv.IAdd %55, %46 : i32
+            %57 = spirv.IMul %56, %cst64_i32 : i32
+            %58 = spirv.IAdd %57, %43 : i32
+            %cst0_i32_9 = spirv.Constant 0 : i32
+            %cst0_i32_10 = spirv.Constant 0 : i32
+            %cst1_i32_11 = spirv.Constant 1 : i32
+            %59 = spirv.AccessChain %main_arg_0_addr[%cst0_i32_9, %58] : !spirv.ptr<!spirv.struct<(!spirv.rtarray<f16, stride=2> [0])>, StorageBuffer>, i32, i32 -> !spirv.ptr<f16, StorageBuffer>
+            %60 = spirv.Load "StorageBuffer" %59 : f16
+            %61 = spirv.FConvert %60 : f16 to f32
+            %62 = spirv.IMul %40, %cst64_i32 : i32
+            %63 = spirv.IAdd %62, %43 : i32
+            %64 = spirv.IMul %63, %cst64_i32 : i32
+            %65 = spirv.IAdd %64, %15 : i32
+            %cst0_i32_12 = spirv.Constant 0 : i32
+            %cst0_i32_13 = spirv.Constant 0 : i32
+            %cst1_i32_14 = spirv.Constant 1 : i32
+            %66 = spirv.AccessChain %main_arg_1_addr[%cst0_i32_12, %65] : !spirv.ptr<!spirv.struct<(!spirv.rtarray<f16, stride=2> [0])>, StorageBuffer>, i32, i32 -> !spirv.ptr<f16, StorageBuffer>
+            %67 = spirv.Load "StorageBuffer" %66 : f16
+            %68 = spirv.FConvert %67 : f16 to f32
+            %69 = spirv.GL.Fma %61, %68, %38 : f32
+            spirv.Store "Function" %50, %69 : f32
+            spirv.Branch ^bb3
+          ^bb2:  // pred: ^bb0
+            spirv.Store "Function" %50, %38 : f32
+            spirv.Branch ^bb3
+          ^bb3:  // 2 preds: ^bb1, ^bb2
+            spirv.mlir.merge
+          }
+          %51 = spirv.Load "Function" %50 : f32
+          spirv.Store "Function" %19, %51 : f32
+          %52 = spirv.IAdd %37, %cst1_i32 : i32
+          spirv.Branch ^bb1(%52, %51 : i32, f32)
+        ^bb3:  // pred: ^bb1
+          spirv.mlir.merge
+        }
+        %20 = spirv.Load "Function" %19 : f32
+        %cst0_i32_3 = spirv.Constant 0 : i32
+        %cst0_i32_4 = spirv.Constant 0 : i32
+        %cst1_i32_5 = spirv.Constant 1 : i32
+        %21 = spirv.AccessChain %main_arg_2_addr[%cst0_i32_3, %15] : !spirv.ptr<!spirv.struct<(!spirv.rtarray<f32, stride=4> [0])>, StorageBuffer>, i32, i32 -> !spirv.ptr<f32, StorageBuffer>
+        %22 = spirv.Load "StorageBuffer" %21 : f32
+        %23 = spirv.FAdd %20, %22 : f32
+        %24 = spirv.IMul %14, %cst136_i32 : i32
+        %25 = spirv.IAdd %24, %17 : i32
+        %26 = spirv.IMul %25, %cst240_i32 : i32
+        %27 = spirv.IAdd %26, %18 : i32
+        %28 = spirv.IMul %27, %cst64_i32 : i32
+        %29 = spirv.IAdd %28, %15 : i32
+        %30 = spirv.IsNan %23 : f32
+        %31 = spirv.IsNan %23 : f32
+        %32 = spirv.LogicalOr %30, %31 : i1
+        %33 = spirv.GL.FClamp %23, %cst_f32_0, %cst_f32 : f32
+        %34 = spirv.Select %32, %23, %33 : i1, f32
+        %35 = spirv.FConvert %34 : f32 to f16
+        %cst0_i32_6 = spirv.Constant 0 : i32
+        %cst0_i32_7 = spirv.Constant 0 : i32
+        %cst1_i32_8 = spirv.Constant 1 : i32
+        %36 = spirv.AccessChain %main_arg_5_addr[%cst0_i32_6, %29] : !spirv.ptr<!spirv.struct<(!spirv.rtarray<f16, stride=2> [0])>, StorageBuffer>, i32, i32 -> !spirv.ptr<f16, StorageBuffer>
+        spirv.Store "StorageBuffer" %36, %35 : f16
+        spirv.Branch ^bb2
+      ^bb2:  // 2 preds: ^bb0, ^bb1
+        spirv.mlir.merge
+      }
+      spirv.Return
+    }
+    spirv.EntryPoint "GLCompute" @main, @__builtin__WorkgroupId__, @__builtin__NumWorkgroups__, @__builtin__LocalInvocationId__
+    spirv.ExecutionMode @main "LocalSize", 128, 1, 1
+  }

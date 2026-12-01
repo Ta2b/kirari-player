@@ -1,0 +1,117 @@
+{
+  "phase": "quality",
+  "completed": true,
+  "prepare_sha256": "5439952134642ef7b8b5f453f5bc70f50f52e9a8bacaa0b0c8234f4411594da4",
+  "assertions": 140,
+  "strict_gate": {
+    "floor": 75.5711,
+    "db": 75.4568,
+    "against_float": true,
+    "fallback": false
+  },
+  "raw_sha256": {
+    "span-fixed.f16": "7b9c3086598317fa15341cd1faf15f74552ee703e758ccd74040e6b12d021745",
+    "span-A.f16": "cd9749a8833f048853248cedfffb1d7d500ac8d04e81693a28aeb672bb513f17",
+    "span-C.f16": "bc9bd91096f222c4b6a06f069e03721b7105c968ff1f4c1f79428a2ba8136dc0",
+    "warp-span.f16": "a035f162725ad65dee00d0eaf14a7862ca463516c563d348be30b0fc6e7b3b13",
+    "ring-span.rgba16": "0dc30112f0aa085cdb87537206c791891b7514674a9de74652ef9f3006e80db5"
+  },
+  "byte_exact_to_independently_qualified_local": false,
+  "fixed_span_metrics": {
+    "max_abs": 0.00093097984790802,
+    "p99_abs": 0.00019735097885131836,
+    "rms": [
+      5.722854443894663e-05,
+      5.383238226778442e-05,
+      7.325160982205727e-05
+    ],
+    "psnr_db": [
+      84.8477459974962,
+      85.37912801473568,
+      82.70365653097087
+    ],
+    "finite": true,
+    "shape": [
+      1,
+      3,
+      2160,
+      3840
+    ]
+  },
+  "fixed_span_gate": true,
+  "warp_teacher": {
+    "shape": [
+      3,
+      2160,
+      3840
+    ],
+    "finite": true,
+    "max_abs": 0.0,
+    "rmse": 0.0,
+    "peak": 1.00390625,
+    "db_peak": null,
+    "db_unit": null
+  },
+  "ring_exact": true,
+  "nia_span_endpoints": {
+    "A": {
+      "max_abs": 0.0011226534843444824,
+      "p99_abs": 0.00022155046463012695,
+      "rms": [
+        6.21483331403817e-05,
+        5.814491423400358e-05,
+        5.869285588417461e-05
+      ],
+      "psnr_db": [
+        84.13141029865818,
+        84.70976531491041,
+        84.6282951603633
+      ],
+      "finite": true,
+      "shape": [
+        1,
+        3,
+        2160,
+        3840
+      ]
+    },
+    "C": {
+      "max_abs": 0.001051187515258789,
+      "p99_abs": 0.00022149085998535156,
+      "rms": [
+        6.204111217361878e-05,
+        5.793926525542908e-05,
+        5.8624639844943664e-05
+      ],
+      "psnr_db": [
+        84.14640850906542,
+        84.74054033022401,
+        84.63839624633349
+      ],
+      "finite": true,
+      "shape": [
+        1,
+        3,
+        2160,
+        3840
+      ]
+    },
+    "A_oracle_sha256": "762c0cccd11bbed0359f9e1d074fbdabfca8ae131a43e7291d2cf75644d170d7",
+    "C_oracle_sha256": "8e37d9abe05c2272799dbbc2e3d02b2bbe8a4fdd5dcef4e06d77ce0e6cdbe951"
+  },
+  "combined_rgb": {
+    "shape": [
+      3,
+      2160,
+      3840
+    ],
+    "finite": true,
+    "max_abs": 0.001026749610900879,
+    "rmse": 6.817429711159803e-05,
+    "peak": 1.004037857055664,
+    "db_peak": 83.36258838240389,
+    "db_unit": 83.32758662023946
+  },
+  "combined_rgb_gate55": true,
+  "combined_oracle_sha256": "768cc0b9639c408a80640621eb6accbb903760ed1838a5095358e8c3eeeb5c65"
+}

@@ -1,0 +1,152 @@
+{
+  "gpu": false,
+  "scope": "standalone Vulkan own RHI versus direct SPIR-V, not CUDA source translation, no Kirari queue adoption claim",
+  "runtime_proof_sha256": "7b7f9801bd5dd25f910966347f01a36a89b166713e5b44c61a524bf0bfab569a",
+  "libs": {
+    "libsgl": {
+      "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/portable-slang-rhi-20261130/wheel/slangpy/libsgl.so",
+      "bytes": 79512840,
+      "sha256": "96633994992a79f80b303171d405866dc06176f1d2fd40215d9c55ebaf76cffc"
+    },
+    "slang": {
+      "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/portable-slang-rhi-20261130/wheel/slangpy/libslang-compiler.so.0.2026.12",
+      "bytes": 29823128,
+      "sha256": "195f1fbbf7342517aed3064657c8cfaaae5791065158189610253dce070c4678"
+    }
+  },
+  "source": {
+    "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/research_notes/Automatisation du portage Kirari/rhi-pool/pool.slang",
+    "bytes": 1370,
+    "sha256": "14e028a092e04885b2d1b8917eb27cff81e04ee9e192031e10a30a17432ac106"
+  },
+  "rhi_source": {
+    "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/research_notes/Automatisation du portage Kirari/rhi-pool/pool_rhi.cpp",
+    "bytes": 11160,
+    "sha256": "79fd48ffb41194d8eccf50b0ca7c2e10a2a467667b1a2147d94e29bc076e8d01"
+  },
+  "direct_source": {
+    "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/research_notes/Automatisation du portage Kirari/rhi-pool/pool_direct.cpp",
+    "bytes": 2286,
+    "sha256": "d5407192acf54069aaa0cd713e3997b85bd670d0c79a31f3085b75603a94c7f7"
+  },
+  "cpu_spv": {
+    "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/portable-slang-rhi-20261130/pool-cpu-v3.spv",
+    "bytes": 4072,
+    "sha256": "ccafc1fc16e0d4bc1c4cd8a17fe83135beaa3b40fc35ca10a13dda38aaab3119"
+  },
+  "rhi": {
+    "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/portable-slang-rhi-20261130/pool_rhi-v2",
+    "bytes": 52400,
+    "sha256": "de5e5d7bc7864c1463db4ebc36d70782de3c9ad41ed1a72f9c92d833207dc3bb"
+  },
+  "direct": {
+    "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/portable-slang-rhi-20261130/pool_direct-v13",
+    "bytes": 84432,
+    "sha256": "fedb186b5215dbb278806e0ed47c0719d755d5a8d2fc499faa6892319458918f"
+  },
+  "fixtures": {
+    "16x16-half": {
+      "shape.u32": {
+        "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/portable-slang-rhi-20261130/pool-fixtures-v1/16x16-half/shape.u32",
+        "bytes": 32,
+        "sha256": "4fb3839cfbefde28f12500a20fc7265b03883ae7371ca171e6ff88d384f89db7"
+      },
+      "input.f16": {
+        "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/portable-slang-rhi-20261130/pool-fixtures-v1/16x16-half/input.f16",
+        "bytes": 8192,
+        "sha256": "a45a52305fff8a6d3a4f8ffec75b9835a720ea1e2669af6f53c81be86f6de066"
+      },
+      "packed.ref.f16": {
+        "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/portable-slang-rhi-20261130/pool-fixtures-v1/16x16-half/packed.ref.f16",
+        "bytes": 5120,
+        "sha256": "5c2d44702c4715fe9cd12b63b1afbafc5d801f1b360633dab8b417252d3dde2e"
+      },
+      "pool.ref.f16": {
+        "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/portable-slang-rhi-20261130/pool-fixtures-v1/16x16-half/pool.ref.f16",
+        "bytes": 1536,
+        "sha256": "fcccd18cf08f0ecc099b09d31311a3139add761dd6a25fd9d2642c0a27ee9f7a"
+      }
+    },
+    "22x18-half": {
+      "shape.u32": {
+        "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/portable-slang-rhi-20261130/pool-fixtures-v1/22x18-half/shape.u32",
+        "bytes": 32,
+        "sha256": "748fb2cb6eddaf9a8ce8dca9e5a0a7ae6e460f54cf19d79500fdebb341c86961"
+      },
+      "input.f16": {
+        "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/portable-slang-rhi-20261130/pool-fixtures-v1/22x18-half/input.f16",
+        "bytes": 12672,
+        "sha256": "4cc6dc1dfafcba4ad9338ada3e881891f9d79249839368bba9612548be841e36"
+      },
+      "packed.ref.f16": {
+        "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/portable-slang-rhi-20261130/pool-fixtures-v1/22x18-half/packed.ref.f16",
+        "bytes": 8192,
+        "sha256": "906de6250bd61eb43443818e736bfe65d16c745d6eed0211d84323d170ee06c1"
+      },
+      "pool.ref.f16": {
+        "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/portable-slang-rhi-20261130/pool-fixtures-v1/22x18-half/pool.ref.f16",
+        "bytes": 2376,
+        "sha256": "d78ca18193018c7afa42d6d9b7425f782a72121d093af2ff47564465688a264a"
+      }
+    },
+    "960x540-half": {
+      "shape.u32": {
+        "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/portable-slang-rhi-20261130/pool-fixtures-v1/960x540-half/shape.u32",
+        "bytes": 32,
+        "sha256": "479cfd2cb98e85376eb0de0ef1e251bf6695c6aef1717bb8ec44da1cb10df54f"
+      },
+      "input.f16": {
+        "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/portable-slang-rhi-20261130/pool-fixtures-v1/960x540-half/input.f16",
+        "bytes": 16588800,
+        "sha256": "68160a5b30df85b4a33eadc2ce1747b00894cdf97e3909a08f78b96714cb9697"
+      },
+      "packed.ref.f16": {
+        "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/portable-slang-rhi-20261130/pool-fixtures-v1/960x540-half/packed.ref.f16",
+        "bytes": 9640192,
+        "sha256": "b1d43e2ba347f582754a476a6b1ea3b7faf7d30f162bdc587d6c0cabfc15002b"
+      },
+      "pool.ref.f16": {
+        "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/portable-slang-rhi-20261130/pool-fixtures-v1/960x540-half/pool.ref.f16",
+        "bytes": 3110400,
+        "sha256": "f2d605ed8921e42c2c874e38aa9a1eda43f0b630d3311509c84bba120522d971"
+      }
+    }
+  },
+  "cases": [
+    "16x16-half",
+    "22x18-half",
+    "960x540-half"
+  ],
+  "benchmark_schedule": [
+    "direct",
+    "rhi",
+    "rhi",
+    "direct"
+  ],
+  "samples_per_batch": 32,
+  "batches_per_arm": 2,
+  "scratch_budget_bytes": 125829120,
+  "runtime_v13": true,
+  "continuation_sha256": "b7799017a59c231c6395879259df43adf9df3f9d5dd9ca8addcf4c33d5a10b0a",
+  "prior_rhi_first": {
+    "returncode": 0,
+    "case": "16x16-half",
+    "route": "rhi",
+    "mode": "quality",
+    "output": {
+      "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/kirari-rhi-pool.6swa_up0/quality-rhi-16x16-half.f16",
+      "bytes": 1536,
+      "sha256": "fcccd18cf08f0ecc099b09d31311a3139add761dd6a25fd9d2642c0a27ee9f7a"
+    },
+    "spv": {
+      "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/kirari-rhi-pool.6swa_up0/quality-rhi-16x16-half.spv",
+      "bytes": 4112,
+      "sha256": "241a9a50807f017decce62d4a25649c34eb5d35392e0f854dad696e47b1fcd22"
+    }
+  },
+  "actual_runtime_spv": {
+    "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/kirari-rhi-pool.6swa_up0/quality-rhi-16x16-half.spv",
+    "bytes": 4112,
+    "sha256": "241a9a50807f017decce62d4a25649c34eb5d35392e0f854dad696e47b1fcd22"
+  }
+}

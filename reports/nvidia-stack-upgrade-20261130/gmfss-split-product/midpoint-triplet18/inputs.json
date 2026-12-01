@@ -1,0 +1,106 @@
+{
+  "source": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/lot2-combine-export-20261128/source-cut.mkv",
+  "source_sha256": "00fc7e6ebbc4c45394b5d57b6937295fa51e68b44b087a75aae2e0be71bd050a",
+  "first": 18,
+  "stream": {
+    "width": 1920,
+    "height": 1080,
+    "color_range": "tv",
+    "color_space": "bt709",
+    "time_base": "1/1000",
+    "disposition": {
+      "default": 0,
+      "dub": 0,
+      "original": 0,
+      "comment": 0,
+      "lyrics": 0,
+      "karaoke": 0,
+      "forced": 0,
+      "hearing_impaired": 0,
+      "visual_impaired": 0,
+      "clean_effects": 0,
+      "attached_pic": 0,
+      "timed_thumbnails": 0,
+      "non_diegetic": 0,
+      "captions": 0,
+      "descriptions": 0,
+      "metadata": 0,
+      "dependent": 0,
+      "still_image": 0,
+      "multilayer": 0
+    },
+    "tags": {
+      "ENCODER": "Lavc63.1.102 ffv1",
+      "DURATION": "00:00:01.001000000"
+    }
+  },
+  "shape": [
+    1,
+    3,
+    1080,
+    1920
+  ],
+  "dtype": "<f2",
+  "probe": [
+    "ffprobe",
+    "-v",
+    "error",
+    "-select_streams",
+    "v:0",
+    "-show_streams",
+    "-show_frames",
+    "-show_entries",
+    "stream=width,height,time_base,color_space,color_range,color_transfer,color_primaries:frame=pts,best_effort_timestamp",
+    "-of",
+    "json",
+    "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/lot2-combine-export-20261128/source-cut.mkv"
+  ],
+  "decode": [
+    "ffmpeg",
+    "-v",
+    "error",
+    "-nostdin",
+    "-i",
+    "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/lot2-combine-export-20261128/source-cut.mkv",
+    "-map",
+    "0:v:0",
+    "-an",
+    "-sn",
+    "-dn",
+    "-vf",
+    "select=between(n\\,18\\,20)",
+    "-fps_mode",
+    "passthrough",
+    "-frames:v",
+    "3",
+    "-pix_fmt",
+    "gbrpf32le",
+    "-f",
+    "rawvideo",
+    "pipe:1"
+  ],
+  "frames": [
+    {
+      "file": "A.f16",
+      "sha256": "420ab0e755d5dc16486b3a14630cee7121b7ee7c40f7551de3ec5470b3b13814",
+      "pts": 751,
+      "min": 0.0014495849609375,
+      "max": 1.0
+    },
+    {
+      "file": "B.f16",
+      "sha256": "f95b3ed5ec525a09140a4c733c741cceca9bc4005aa905c1111d1b2946000486",
+      "pts": 792,
+      "min": 0.005401611328125,
+      "max": 1.0
+    },
+    {
+      "file": "C.f16",
+      "sha256": "6db171756606290f0c66d47562431ed3ffb798a57bd46896c6d9b2e39754feaf",
+      "pts": 834,
+      "min": 0.0030517578125,
+      "max": 1.0
+    }
+  ],
+  "scope": "RGB FFmpeg SDR signé par PTS, pas oracle couleur du lecteur"
+}

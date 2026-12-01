@@ -1,0 +1,41 @@
+temporalfix.rs: OK
+temporalfix.bpk: OK
+span.rs: OK
+span.bpk: OK
+rife.rs: OK
+rife.bpk: OK
+Prévol MemAvailable=18353108 KiB, tmpfs_free=14907719680 octets
+warning: associated function `from_bytes` is never used
+  --> /dev/shm/kirari-burn-SgNWiz/target/debug/build/kirari-burn-vulkan-generated-f9c214cf3605302d/out/model/temporalfix.rs:61:12
+   |
+45 | impl Model {
+   | ---------- associated function in this implementation
+...
+61 |     pub fn from_bytes(bytes: Bytes, device: &Device) -> Self {
+   |            ^^^^^^^^^^
+   |
+   = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: associated function `from_bytes` is never used
+  --> /dev/shm/kirari-burn-SgNWiz/target/debug/build/kirari-burn-vulkan-generated-f9c214cf3605302d/out/model/span.rs:50:12
+   |
+34 | impl Model {
+   | ---------- associated function in this implementation
+...
+50 |     pub fn from_bytes(bytes: Bytes, device: &Device) -> Self {
+   |            ^^^^^^^^^^
+
+warning: associated function `from_bytes` is never used
+  --> /dev/shm/kirari-burn-SgNWiz/target/debug/build/kirari-burn-vulkan-generated-f9c214cf3605302d/out/model/rife.rs:67:12
+   |
+51 | impl Model {
+   | ---------- associated function in this implementation
+...
+67 |     pub fn from_bytes(bytes: Bytes, device: &Device) -> Self {
+   |            ^^^^^^^^^^
+
+warning: `kirari-burn-vulkan-generated` (bin "kirari-burn-vulkan-generated") generated 3 warnings
+   Compiling kirari-burn-vulkan-generated v0.1.0 (/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/iree-burn/burn-generated-runner)
+warning: `kirari-burn-vulkan-generated` (bin "resident_service") generated 3 warnings (3 duplicates)
+    Finished `dev` profile [unoptimized] target(s) in 1.57s
+4.1G	/dev/shm/kirari-burn-SgNWiz

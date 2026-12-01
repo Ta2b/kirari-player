@@ -75,11 +75,24 @@ std::expected<std::vector<RingSlotDesc>, Refusal> PlaceboScreen::create_ring(int
                                                                              std::uint32_t count,
                                                                              bool external,
                                                                              RingFormat format) {
-  return impl_->ring.create(impl_->vk->gpu, width, height, count, external, format);
+  Impl& s = *impl_;
+  // create détruit le ring précédent même si le nouveau est refusé. Aucun état de grade n'en survit.
+  s.source_grade_share->clear_generation();
+  s.source_grade_generation.reset();
+  s.source_grade_published = false;
+  auto slots = s.ring.create(s.vk->gpu, width, height, count, external, format);
+  if (slots && !slots->empty()) {
+    s.source_grade_generation = slots->front().generation;
+    s.source_grade_share->begin_generation(*s.source_grade_generation);
+  }
+  return slots;
 }
 
 void PlaceboScreen::release_ring() {
   Impl& s = *impl_;
+  s.source_grade_share->clear_generation();
+  s.source_grade_generation.reset();
+  s.source_grade_published = false;
   s.ring.clear(s.vk->gpu);
   pl_tex_destroy(s.vk->gpu, &s.composed);
   s.composed_key.reset();
@@ -113,8 +126,9 @@ void PlaceboScreen::flush() {
   pl_gpu_flush(impl_->vk->gpu);
 }
 
-void PlaceboScreen::snapshot_next(std::filesystem::path path, int count) {
+void PlaceboScreen::snapshot_next(std::filesystem::path path, int count, SnapshotFilter filter) {
   impl_->snapshot = std::move(path);
+  impl_->snapshot_filter = filter;
   impl_->snapshot_count = std::max(count, 1);
   impl_->snapshot_index = 0;
 }
@@ -384,6 +398,7 @@ std::expected<bool, Refusal> PlaceboScreen::Impl::compose_kept(const pl_frame* i
     into.num_overlays = static_cast<int>(subtitles.size());
     if (auto drawn = compose(image, into); !drawn) return std::unexpected(std::move(drawn.error()));
     composed_key = key;
+    composed_video_only = subtitles.empty();
     ++recompositions;
   } else {
     // Rien de recomposé : les passes de cette présentation ne sont que la copie et l'OSD.
@@ -578,6 +593,9 @@ std::expected<ScreenTiming, Refusal> PlaceboScreen::show(const ShowRequest& requ
   target.overlays = overlays->all.data();
   target.num_overlays = static_cast<int>(overlays->all.size());
 
+  const pl_frame* video = frame != nullptr ? &image : nullptr;
+  const bool observe = s.snapshot && s.snapshot_filter.presented && s.snapshot_filter.accepts(frame);
+
   // La composition gardée : seulement si d'autres présentations de la même image suivent.
   bool kept = false;
   if (request.redraws_expected) {
@@ -593,23 +611,47 @@ std::expected<ScreenTiming, Refusal> PlaceboScreen::show(const ShowRequest& requ
                              .max_luma = target.color.hdr.max_luma};
     const ComposeKey key = compose_key(frame, request.subtitles, out.width, out.height,
                                        request.ui != nullptr ? request.ui_bottom : 0, state);
-    auto done = s.compose_kept(frame != nullptr ? &image : nullptr, target, key, overlays->subtitles);
+    auto done = s.compose_kept(video, target, key, overlays->subtitles);
     if (!done) return std::unexpected(std::move(done.error()));
     kept = *done;
     if (kept) {
       if (auto drawn = s.draw_overlays(target, overlays->osd); !drawn)
         return std::unexpected(std::move(drawn.error()));
+      if (observe) {
+        const auto route =
+            presented_route(true, !s.composed_video_only, s.snapshot_readable(target, s.composed), false);
+        s.take_snapshot(video, target, out, nullptr, frame,
+                        route == PresentedRoute::Existing ? s.composed : nullptr,
+                        s.composed_video_only ? "copie de composition incompatible"
+                                              : "sous-titres déjà incorporés à la composition gardée");
+      }
     }
   } else {
     s.composed_key.reset();
   }
   if (!kept) {
-    if (auto drawn = s.compose(frame != nullptr ? &image : nullptr, target); !drawn) {
-      return std::unexpected(std::move(drawn.error()));
+    auto route = PresentedRoute::Refuse;
+    bool observed = false;
+    if (observe) {
+      route = presented_route(false, target.num_overlays != 0,
+                              target.num_planes == 1 && s.snapshot_readable(target, target.planes[0].texture),
+                              s.snapshot_clean_possible(target));
+      if (route == PresentedRoute::Clean) {
+        auto drawn = s.compose_snapshot_video(video, target, out, frame);
+        if (!drawn) return std::unexpected(std::move(drawn.error()));
+        observed = *drawn;
+      }
+    }
+    if (!observed) {
+      if (auto drawn = s.compose(video, target); !drawn) return std::unexpected(std::move(drawn.error()));
+      if (observe)
+        s.take_snapshot(video, target, out, nullptr, frame,
+                        route == PresentedRoute::Existing ? target.planes[0].texture : nullptr,
+                        "cible vidéo propre non lisible ou non allouable au format exact");
     }
   }
   s.draw_ui(request.ui, target, request.ui_serial);
-  if (s.snapshot) s.take_snapshot(frame != nullptr ? &image : nullptr, target, out, request.ui);
+  if (s.snapshot && !s.snapshot_filter.presented) s.take_snapshot(video, target, out, request.ui, frame);
   if (s.offscreen) {
     pl_gpu_flush(gpu);
     const std::int64_t submitted = host_now_us();

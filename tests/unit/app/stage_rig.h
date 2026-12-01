@@ -15,6 +15,7 @@
 #include <memory>
 #include <mutex>
 #include <optional>
+#include <set>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -27,13 +28,14 @@
 #include "core/ring.h"
 #include "gpu/backend.h"
 #include "gpu/kernel_ops.h"
+#include "gpu/rife_features.h"
 #include "kernels/spec/scene_flow.h"
 #include "kernels/spec/span_tiles.h"
 
 namespace kirari::app::play::test {
 
 // Un moteur nommé par ses entrées et sorties ; l'étage ne fait que l'enfiler.
-class FakeEngine final : public gpu::Engine {
+class FakeEngine final : public gpu::Engine, public gpu::RifeFeatureHints {
  public:
   FakeEngine(std::string name, std::vector<std::string> inputs, std::vector<std::string> outputs)
       : name_(std::move(name)), inputs_(std::move(inputs)), outputs_(std::move(outputs)) {}
@@ -50,6 +52,8 @@ class FakeEngine final : public gpu::Engine {
   void next_pair_follows() override { ++follows_; }
   int times_only() const { return times_only_; }
   int follows() const { return follows_; }
+  void next_rife_features(gpu::RifeFeatureRequest request) override { features_.push_back(request); }
+  const auto& feature_requests() const { return features_; }
   void offer_gmfss_reuse() { gmfss_reuse_ = true; }
   bool next_gmfss_pair(bool follows) override { return gmfss_reuse_ && follows; }
   std::span<const std::string> input_names() const override { return inputs_; }
@@ -75,6 +79,7 @@ class FakeEngine final : public gpu::Engine {
   bool warm_ = false;
   bool gmfss_reuse_ = false;
   int warm_asked_ = 0;
+  std::vector<gpu::RifeFeatureRequest> features_;
   int times_only_ = 0;
   int follows_ = 0;
 };
@@ -84,6 +89,8 @@ struct RingWritten {
   std::uint32_t slot = 0;
   std::uint64_t wait_value = 0;
   std::uint64_t signal_value = 0;
+  std::uint32_t source = 0;
+  bool plated = false;
 };
 
 // Une écriture YUV de l'export (write_yuv), telle que le backend l'a reçue.
@@ -98,7 +105,8 @@ struct YuvWritten {
 class FakeBackend final : public gpu::Backend, public gpu::KernelOps {
  public:
   // Mesures de la paire (left, right) ; sans entrée, une paire qui bouge (ni coupe ni dessin tenu).
-  void score(SourceId left, SourceId right, double scene_score, std::uint32_t worst_block);
+  void score(SourceId left, SourceId right, double scene_score, std::uint32_t worst_block,
+             bool identical = false);
   // L'écart de chaque bloc (PairScores::blocks), donné à chaque paire mesurée ; vide par défaut.
   void offer_blocks(std::vector<std::uint32_t> blocks, std::uint32_t cols) {
     const std::scoped_lock lock(mutex_);
@@ -109,6 +117,8 @@ class FakeBackend final : public gpu::Backend, public gpu::KernelOps {
   void offer_ahead(bool on) { ahead_ = on; }
   // Le nombre de voies de calcul que disent les capacités ; 1 par défaut.
   void offer_lanes(int lanes) { lanes_ = lanes; }
+  // Le contrat CUDA (sans aucun GPU réel), pour les politiques réservées à ce backend.
+  void offer_cuda(bool on) { cuda_ = on; }
   // Cette image est refusée à l'ingestion (VendorCallFailed).
   void refuse_ingest(SourceId id) { refused_ = id; }
   // Ce moteur (« span », « rife »…) refuse chaque lancement (VendorCallFailed).
@@ -146,7 +156,7 @@ class FakeBackend final : public gpu::Backend, public gpu::KernelOps {
 
   // gpu::Backend
   gpu::BackendCaps capabilities() const override {
-    return {.name = "factice",
+    return {.name = cuda_ ? "cuda" : "factice",
             .device_name = "aucun",
             .lanes = lanes_,
             .ring_targets = ring_targets_,
@@ -180,10 +190,8 @@ class FakeBackend final : public gpu::Backend, public gpu::KernelOps {
   // gpu::KernelOps
   std::expected<void, Refusal> ingest(const DecodedFrame& frame, const gpu::IngestSpec& spec,
                                       const gpu::Tensor& rgb) override;
-  // La composition des calques et de la plaque (layer_stage.h) : au journal seulement.
-  std::expected<void, Refusal> compose_layers(const LayerJob& /*job*/) override {
-    return note("compose_layers");
-  }
+  // La composition des calques et de la plaque : provenance du tenseur modifié, sans calcul RGB factice.
+  std::expected<void, Refusal> compose_layers(const LayerJob& job) override;
   std::expected<void, Refusal> warp_layered(const LayerJob& job, const gpu::Motion& /*motion*/,
                                             const gpu::Motion* /*previous*/, float /*t*/, bool /*poses*/,
                                             bool same_sources) override {
@@ -252,6 +260,19 @@ class FakeBackend final : public gpu::Backend, public gpu::KernelOps {
     const std::scoped_lock lock(mutex_);
     return warp_pairs_;
   }
+  struct WarpRead {
+    std::uint32_t left = 0, right = 0;
+    bool left_plated = false, right_plated = false;
+    bool operator==(const WarpRead&) const = default;
+  };
+  std::vector<WarpRead> warp_reads() const {
+    const std::scoped_lock lock(mutex_);
+    return warp_reads_;
+  }
+  std::vector<std::uint32_t> plate_writes() const {
+    const std::scoped_lock lock(mutex_);
+    return plate_writes_;
+  }
   // L'instant de chaque warp_blend, dans l'ordre.
   std::vector<float> warp_ts() const {
     const std::scoped_lock lock(mutex_);
@@ -317,18 +338,38 @@ class FakeBackend final : public gpu::Backend, public gpu::KernelOps {
   // La carte de la scène : chaque paire lancée au journal (« scene_flow_start a b »). Jamais relue, sauf avec
   // offer_still_scene : relue aussitôt, une scène où rien n'est mesuré (ni mouvement, ni changement).
   void offer_still_scene(bool on) { still_scene_ = on; }
+  // Preuve de l'image réelle donnée par le test pour une paire précise, jamais une autre paire.
+  void offer_scene(SourceId left, SourceId right, kernels::SceneFlowTiles tiles,
+                   kernels::SceneCameraRefined refined);
+  void on_scene_start(std::function<void(SourceId, SourceId)> hook) { scene_start_hook_ = std::move(hook); }
   std::expected<std::uint64_t, Refusal> scene_flow_start(const gpu::Tensor& a, const gpu::Tensor& b,
-                                                         bool /*restart*/) override {
-    const std::scoped_lock lock(mutex_);
-    const gpu::PairScores ids = scores_of(a, b);
-    push(std::format("scene_flow_start {} {}", ids.left.value, ids.right.value));
-    flow_size_ = {static_cast<int>(a.shape.dims[3]), static_cast<int>(a.shape.dims[2])};
-    return next_ticket_++;
+                                                         bool restart) override {
+    gpu::PairScores ids;
+    std::uint64_t ticket = 0;
+    {
+      const std::scoped_lock lock(mutex_);
+      ids = scores_of(a, b);
+      push(std::format("scene_flow_start {} {}", ids.left.value, ids.right.value));
+      if (restart) push(std::format("scene_flow_restart {} {}", ids.left.value, ids.right.value));
+      flow_size_ = {static_cast<int>(a.shape.dims[3]), static_cast<int>(a.shape.dims[2])};
+      ticket = next_ticket_++;
+      if (!scene_fixtures_.empty())
+        scene_ticket_pairs_.emplace(ticket, PairKey{ids.left.value, ids.right.value});
+    }
+    if (scene_start_hook_) scene_start_hook_(ids.left, ids.right);
+    return ticket;
   }
   std::expected<std::optional<kernels::SceneFlowTiles>, Refusal> scene_flow_take(
-      std::uint64_t /*ticket*/) override {
-    if (!still_scene_) return std::optional<kernels::SceneFlowTiles>{};
+      std::uint64_t ticket) override {
     const std::scoped_lock lock(mutex_);
+    if (!scene_fixtures_.empty()) {
+      const auto pair = scene_ticket_pairs_.find(ticket);
+      if (pair == scene_ticket_pairs_.end()) return std::optional<kernels::SceneFlowTiles>{};
+      const auto fixture = scene_fixtures_.find(pair->second);
+      if (fixture == scene_fixtures_.end()) return std::optional<kernels::SceneFlowTiles>{};
+      return std::optional{fixture->second.tiles};
+    }
+    if (!still_scene_) return std::optional<kernels::SceneFlowTiles>{};
     const int cols = kernels::span_tiles_along(flow_size_.first, kernels::kSceneTileFlowPixels);
     const int rows = kernels::span_tiles_along(flow_size_.second, kernels::kSceneTileFlowPixels);
     return kernels::SceneFlowTiles{.flow_width = flow_size_.first,
@@ -338,6 +379,10 @@ class FakeBackend final : public gpu::Backend, public gpu::KernelOps {
                                    .tiles = std::vector<kernels::SceneTileSums>(
                                        static_cast<std::size_t>(cols) * static_cast<std::size_t>(rows))};
   }
+  std::expected<std::uint64_t, Refusal> scene_camera_start(
+      std::uint64_t ticket, const kernels::SceneCameraRequest& request) override;
+  std::expected<std::optional<kernels::SceneCameraRefined>, Refusal> scene_camera_take(
+      std::uint64_t ticket) override;
   std::size_t pending_flow_tickets() const {
     const std::scoped_lock lock(mutex_);
     return flow_tickets_.size();
@@ -391,9 +436,12 @@ class FakeBackend final : public gpu::Backend, public gpu::KernelOps {
       return found == ingested_.end() ? 0U : found->second.value;
     };
     warp_pairs_.emplace_back(id(a), id(b));
+    warp_reads_.push_back({id(a), id(b), plated_.contains(a.handle), plated_.contains(b.handle)});
   }
   std::vector<float> warp_ts_;
   std::vector<std::pair<std::uint32_t, std::uint32_t>> warp_pairs_;
+  std::vector<WarpRead> warp_reads_;
+  std::vector<std::uint32_t> plate_writes_;
   std::vector<float> rife_ts_;
   std::vector<std::pair<std::uint32_t, std::uint32_t>> rife_pairs_;
   std::vector<std::pair<std::uint32_t, std::uint32_t>> gmfss_pairs_;
@@ -403,10 +451,12 @@ class FakeBackend final : public gpu::Backend, public gpu::KernelOps {
   std::vector<float> splat_ts_;
   std::map<std::string, std::vector<std::uintptr_t>, std::less<>> targets_;
   int lanes_ = 1;
+  bool cuda_ = false;
   gpu::Lane lane_ = gpu::Lane::Upscale;
   std::vector<RingWritten> written_;
   std::vector<YuvWritten> yuv_written_;
   std::map<std::uintptr_t, SourceId> ingested_;  // tenseur → dernière image ingérée dedans
+  std::set<std::uintptr_t> plated_;              // provenance : ce contenu a été modifié par la plaque
   std::map<PairKey, gpu::PairScores> scores_;
   std::vector<std::uint32_t> blocks_;
   std::uint32_t blocks_x_ = 0;
@@ -424,6 +474,14 @@ class FakeBackend final : public gpu::Backend, public gpu::KernelOps {
   bool yuv_targets_ = false;
   bool grade_ = false;
   std::atomic<bool> still_scene_{false};
+  struct SceneFixture {
+    kernels::SceneFlowTiles tiles;
+    kernels::SceneCameraRefined refined;
+  };
+  std::map<PairKey, SceneFixture> scene_fixtures_;
+  std::map<std::uint64_t, PairKey> scene_ticket_pairs_;
+  std::map<std::uint64_t, kernels::SceneCameraRefined> scene_refines_;
+  std::function<void(SourceId, SourceId)> scene_start_hook_;
   std::pair<int, int> flow_size_{0, 0};  // l'image de la dernière carte lancée
   std::optional<SourceId> refused_;
   std::string refused_engine_;

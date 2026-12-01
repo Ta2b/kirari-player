@@ -1,0 +1,98 @@
+{
+  "shape": [
+    1,
+    52,
+    68,
+    120
+  ],
+  "reference_shape": [
+    1,
+    52,
+    68,
+    120
+  ],
+  "dtype": "float32",
+  "atol": 0.0001,
+  "rtol": 0.0001,
+  "pass": true,
+  "finite": true,
+  "max_abs": 9.059906005859375e-06,
+  "rmse": 4.281469077462694e-07,
+  "outside_tolerance": 0,
+  "elements": 424320,
+  "oracle": {
+    "version": "1.30.0",
+    "backend": "CPUExecutionProvider",
+    "onnx_sha256": "1cc0ad31cd25e65c14746dd5469fa0983b9e9724d10da940a5fb9ca00ffba3fa",
+    "output": "/block0/lastconv/lastconv.0/ConvTranspose_output_0",
+    "output_sha256_raw_le": "f3dbe205d3491e77da13db86e9eaa2782c227b4334e2c852288a15e5c4dd9f31"
+  },
+  "output_sha256_raw_le": "e4df64cce6aba127b456948300a1faf0524c287a25159bb11c1188433ad2d17e",
+  "import_basis_sha256": "1cc0ad31cd25e65c14746dd5469fa0983b9e9724d10da940a5fb9ca00ffba3fa",
+  "original_f16_onnx_sha256": null,
+  "runtime": {
+    "device": "NVIDIA GeForce RTX 4070 Ti",
+    "vendor": 4318,
+    "device_id": 10114,
+    "driver_version": 2601664768,
+    "device_index": 0,
+    "layer_audit_non_input": 51,
+    "precision": "fp32",
+    "cpu_fallback": false,
+    "fp16_packed": false,
+    "fp16_storage": false,
+    "fp16_arithmetic": false,
+    "device_input_bits": 32,
+    "device_output_bits": 32,
+    "device_input_elempack": 1,
+    "device_output_elempack": 4,
+    "explicit_h2d_count": 1,
+    "explicit_d2h_count": 1,
+    "logical_h2d_bytes": 1958400,
+    "logical_d2h_bytes": 1697280,
+    "host_input_fp16_bytes": 979200,
+    "host_output_fp32_bytes": 1697280,
+    "warmups": 1,
+    "service_ms_host_excluding_explicit_io": [],
+    "backend": "NCNN Vulkan device-only (dispatch audit)",
+    "version": "20261020 C++",
+    "runner_sha256": "751c55b10bf55154764aab15dc7e8010262c881d4b8faaf7596cef09ce1289a0",
+    "qualification_before_timing": {
+      "shape": [
+        1,
+        52,
+        68,
+        120
+      ],
+      "reference_shape": [
+        1,
+        52,
+        68,
+        120
+      ],
+      "dtype": "float32",
+      "atol": 0.0001,
+      "rtol": 0.0001,
+      "pass": true,
+      "finite": true,
+      "max_abs": 9.059906005859375e-06,
+      "rmse": 4.281469077462694e-07,
+      "outside_tolerance": 0,
+      "elements": 424320
+    },
+    "model_sha256": "06bbaa1449b569eaccfb90e44ec98babed8b367518ae85305952398cf20fcfae",
+    "weights_sha256": "17505bd93cc849d46db8f59363968d0202e0f91d8311e726ccad91665da37c2f"
+  },
+  "input": {
+    "shape": [
+      1,
+      15,
+      136,
+      240
+    ],
+    "dtype": "float16",
+    "sha256_raw_le": "3b48334b487b576af9cc1ef521acf8c08e0380eeb97346dd9b896944e42ec2f3",
+    "fixture": null,
+    "seed": null
+  }
+}

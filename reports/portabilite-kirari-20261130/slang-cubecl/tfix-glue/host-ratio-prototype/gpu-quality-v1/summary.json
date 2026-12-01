@@ -1,0 +1,78 @@
+{
+  "records": [
+    {
+      "case": "16x16-half",
+      "exitcode": 0,
+      "output_sha256": "5c2d44702c4715fe9cd12b63b1afbafc5d801f1b360633dab8b417252d3dde2e",
+      "expected_sha256": "5c2d44702c4715fe9cd12b63b1afbafc5d801f1b360633dab8b417252d3dde2e",
+      "host_ratio_sha256": "6fbac531e9bebb77d5224dad8df33bf4fb43b7ae15423f6c45fb225444e49a94",
+      "host_ratio_exact": true,
+      "exact": true
+    },
+    {
+      "case": "16x16-full",
+      "exitcode": 0,
+      "output_sha256": "9f1b2049a9bf58c12bd190f2974328d1b620312235be6b444c46ed8c729bd554",
+      "expected_sha256": "9f1b2049a9bf58c12bd190f2974328d1b620312235be6b444c46ed8c729bd554",
+      "host_ratio_sha256": "6fbac531e9bebb77d5224dad8df33bf4fb43b7ae15423f6c45fb225444e49a94",
+      "host_ratio_exact": true,
+      "exact": true
+    },
+    {
+      "case": "22x18-half",
+      "exitcode": 0,
+      "output_sha256": "906de6250bd61eb43443818e736bfe65d16c745d6eed0211d84323d170ee06c1",
+      "expected_sha256": "906de6250bd61eb43443818e736bfe65d16c745d6eed0211d84323d170ee06c1",
+      "host_ratio_sha256": "ee3fdb7dd529b9298c1a567506c9880e1289fadacbd0500f8fbc436790b6faa2",
+      "host_ratio_exact": true,
+      "exact": true
+    },
+    {
+      "case": "22x18-full",
+      "exitcode": 0,
+      "output_sha256": "4bba01a05f012d49486c00fd360570797cb35aa12687f8e75f4b2770ca84e445",
+      "expected_sha256": "4bba01a05f012d49486c00fd360570797cb35aa12687f8e75f4b2770ca84e445",
+      "host_ratio_sha256": "ee3fdb7dd529b9298c1a567506c9880e1289fadacbd0500f8fbc436790b6faa2",
+      "host_ratio_exact": true,
+      "exact": true
+    },
+    {
+      "case": "34x26-half",
+      "exitcode": 0,
+      "output_sha256": "3805cb3ec7fa2fae28867249d4b66842444793598294102b78ec5c698c07887d",
+      "expected_sha256": "3805cb3ec7fa2fae28867249d4b66842444793598294102b78ec5c698c07887d",
+      "host_ratio_sha256": "aea3b0b232830f245fc49f82c24c9278eed65f7841b0dac086561cb6a3ad581c",
+      "host_ratio_exact": true,
+      "exact": true
+    },
+    {
+      "case": "34x26-full",
+      "exitcode": 0,
+      "output_sha256": "c34e83e9e80bdaba4c0c70b22db48e00a9343560b1e3809fe9523415f66dadee",
+      "expected_sha256": "c34e83e9e80bdaba4c0c70b22db48e00a9343560b1e3809fe9523415f66dadee",
+      "host_ratio_sha256": "aea3b0b232830f245fc49f82c24c9278eed65f7841b0dac086561cb6a3ad581c",
+      "host_ratio_exact": true,
+      "exact": true
+    },
+    {
+      "case": "960x540-half",
+      "exitcode": 0,
+      "output_sha256": "b1d43e2ba347f582754a476a6b1ea3b7faf7d30f162bdc587d6c0cabfc15002b",
+      "expected_sha256": "b1d43e2ba347f582754a476a6b1ea3b7faf7d30f162bdc587d6c0cabfc15002b",
+      "host_ratio_sha256": "c392e843892048b204eeab8cbf1356d54b9fb750bd6694ec352d9eee898edc6c",
+      "host_ratio_exact": true,
+      "exact": true
+    },
+    {
+      "case": "960x540-full",
+      "exitcode": 0,
+      "output_sha256": "1672e832f897b63eea3613c07cf38e934378eddc1ef50e2b338eb27f9264cb85",
+      "expected_sha256": "1672e832f897b63eea3613c07cf38e934378eddc1ef50e2b338eb27f9264cb85",
+      "host_ratio_sha256": "c392e843892048b204eeab8cbf1356d54b9fb750bd6694ec352d9eee898edc6c",
+      "host_ratio_exact": true,
+      "exact": true
+    }
+  ],
+  "complete": true,
+  "timing": false
+}

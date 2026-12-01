@@ -1,0 +1,27 @@
+[package]
+name = "kirari-burn-probe"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[workspace]
+
+[features]
+default = ["flex"]
+flex = ["burn/flex"]
+vulkan = ["burn/vulkan", "burn/fusion", "burn/autotune"]
+
+[dependencies]
+burn = { version = "=0.22.0", default-features = false, features = ["std"] }
+burn-store = { version = "=0.22.0", default-features = false, features = ["std"] }
+
+[build-dependencies]
+burn-onnx = { version = "=0.22.0", default-features = false, features = ["import"] }
+
+[profile.dev]
+debug = 0
+incremental = false
+
+[profile.release]
+debug = 0
+incremental = false

@@ -1,0 +1,66 @@
+{
+  "mask_flips": [
+    24,
+    32
+  ],
+  "capture_sha256": "6ed884378894c7f808a5243161c21ba17c9701c989436d002edb05ba1d57f5dc",
+  "capture_scope": "same promoted graph ORT CPU DISABLE_ALL, not new weights",
+  "metric_outputs": {
+    "/metricnet/Slice_8_output_0": {
+      "bit_exact": false,
+      "max_abs": 1.275351107120514,
+      "p99_abs": 0.002719950305763827,
+      "psnr_db": 39.50636988910689
+    },
+    "/Resize_7_output_0": {
+      "bit_exact": false,
+      "max_abs": 0.4940223693847656,
+      "p99_abs": 0.0037731587886806056,
+      "psnr_db": 43.49180972139518
+    },
+    "/Resize_9_output_0": {
+      "bit_exact": false,
+      "max_abs": 0.3721909523010254,
+      "p99_abs": 0.0035816812515257652,
+      "psnr_db": 43.29546275347356
+    },
+    "/metricnet/Slice_9_output_0": {
+      "bit_exact": false,
+      "max_abs": 1.587105929851532,
+      "p99_abs": 0.0022936844825744707,
+      "psnr_db": 39.91904504853703
+    },
+    "/Resize_11_output_0": {
+      "bit_exact": false,
+      "max_abs": 0.5644431114196777,
+      "p99_abs": 0.00277764678001384,
+      "psnr_db": 43.71149031751604
+    },
+    "/Resize_13_output_0": {
+      "bit_exact": false,
+      "max_abs": 0.5429196357727051,
+      "p99_abs": 0.0024309873580932347,
+      "psnr_db": 42.912200741799616
+    }
+  },
+  "rgb": {
+    "psnr_rgb_db": [
+      79.11130581937465,
+      81.44474529078991,
+      82.98518237004666
+    ],
+    "psnr_global_db": 80.88490693208256,
+    "max_abs": 0.021335825324058533,
+    "p99_abs": 0.0001863241195678711,
+    "mean_abs": 8.492689072084997e-06,
+    "pixels_any_diff": 851604,
+    "pixels_gt_1_255": 296,
+    "pixels_gt_01": 22,
+    "pixels_total": 2073600
+  },
+  "rgb_output": {
+    "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/nvidia-stack-upgrade-20261130/gmfss-split-product/mask-propagation-cpu/result-v1/mire-translation/cpu-disable-all-rgb.f32",
+    "bytes": 26542080,
+    "sha256": "eae2296abd0e9113ba007f440effa00d2fa0f050424f21353a104cb27adc4162"
+  }
+}

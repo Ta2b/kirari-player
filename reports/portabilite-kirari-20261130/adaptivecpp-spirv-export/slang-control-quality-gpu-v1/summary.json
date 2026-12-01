@@ -1,0 +1,31 @@
+{
+  "scope": "exact existing Slang descriptor SPIR-V vs exact native AdaptiveCpp physical JIT, same service/GPU timestamp loop, same fixture and guards",
+  "phase": "quality",
+  "preflight_sha256": "523c30f9aeca82bd5833b088436de1735eaa692907389109f38cbe1a017e3b33",
+  "gpu": true,
+  "desktop_active": true,
+  "rows": [
+    {
+      "mode": "slang",
+      "case": "16x16-half",
+      "quality_pass": true,
+      "codes": 768,
+      "log_sha256": "7bf979291f6037f69e2f51fe0626b4679d20a38ea71e6c66d6da49d887e08c81"
+    },
+    {
+      "mode": "slang",
+      "case": "22x18-half",
+      "quality_pass": true,
+      "codes": 1188,
+      "log_sha256": "35c7b4b7815ce55fae572d170842588fa3d142c17a320058b272ca5f21676a9c"
+    },
+    {
+      "mode": "slang",
+      "case": "960x540-half",
+      "quality_pass": true,
+      "codes": 1555200,
+      "log_sha256": "efa9e68e015409b855517a2fe1a2e8cbb61fd9d27397d75931667310c47b86e2"
+    }
+  ],
+  "complete": true
+}

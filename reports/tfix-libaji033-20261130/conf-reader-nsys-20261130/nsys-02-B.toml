@@ -1,0 +1,103 @@
+driver = '2601615744'
+dropped = 20
+engine = 'tensorrt'
+gpu = 'NVIDIA GeForce RTX 4070 Ti'
+interval_mean_us = 7677
+interval_median_us = 6060
+interval_p95_us = 6176
+interval_p99_us = 42463
+lag_p95_us = 563
+level = 0
+missing = 20
+new_frames = 1128
+period_us = 6061
+presents = 1129
+render_median_us = 134
+rife_model = 'rife_v4.25.onnx'
+span_variant = 'FP16 native'
+uninterpolated = 198
+work_height = 1080
+
+[[gpu_stage]]
+count = 207
+median_ms = 0.13033600151538849
+name = 'TemporalFix fusionné encodeur 1920×1080'
+p95_ms = 0.1589760035276413
+total_ms = 28.118655979633331
+
+[[gpu_stage]]
+count = 201
+median_ms = 2.184096097946167
+name = 'TemporalFix fusionné fenêtre 1920×1080'
+p95_ms = 3.0096640586853027
+total_ms = 465.08655905723572
+
+[[gpu_stage]]
+count = 245
+median_ms = 0.13862399756908417
+name = 'entrée de RIFE'
+p95_ms = 0.56547200679779053
+total_ms = 43.063167925574817
+
+[[gpu_stage]]
+count = 207
+median_ms = 0.083103999495506287
+name = 'ingestion'
+p95_ms = 0.46768000721931458
+total_ms = 25.712831951677799
+
+[[gpu_stage]]
+count = 211
+median_ms = 0.03731200098991394
+name = 'mesures de la paire'
+p95_ms = 0.065024003386497498
+total_ms = 8.4928000271320343
+
+[[gpu_stage]]
+count = 245
+median_ms = 2.4481279850006104
+name = 'moteur RIFE fusionné 1920×1088'
+p95_ms = 3.2403199672698975
+total_ms = 609.22883093357086
+
+[[gpu_stage]]
+count = 185
+median_ms = 9.6068477630615234
+name = 'moteur SPAN FP16 natif 3×1080×1920'
+p95_ms = 10.598015785217285
+total_ms = 1785.1975355148315
+
+[[gpu_stage]]
+count = 964
+median_ms = 1.3864799737930298
+name = 'warp et mélange'
+p95_ms = 2.379040002822876
+total_ms = 1490.3256631493568
+
+[[gpu_stage]]
+count = 198
+median_ms = 0.28817600011825562
+name = 'écriture du ring'
+p95_ms = 0.339711993932724
+total_ms = 57.603584080934525
+
+[[gpu_stage]]
+count = 593
+median_ms = 2.1815359592437744
+name = 'rôle agrandissement'
+p95_ms = 10.234911918640137
+total_ms = 2279.8609558194876
+
+[[gpu_stage]]
+count = 245
+median_ms = 2.4500160217285156
+name = 'rôle interpolation'
+p95_ms = 3.2423040866851807
+total_ms = 609.7176011800766
+
+[[gpu_stage]]
+count = 199
+median_ms = 0.022304000332951546
+name = 'rôle mesure'
+p95_ms = 0.036639999598264694
+total_ms = 5.5640640184283257

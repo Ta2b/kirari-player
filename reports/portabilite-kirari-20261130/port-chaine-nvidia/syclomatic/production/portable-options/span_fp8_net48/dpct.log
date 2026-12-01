@@ -1,0 +1,265 @@
+warning: CUDA version 12.9 is only partially supported [-Wunknown-cuda-version]
+In file included from /home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/span_fp8_net48.cu:4:
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/span_fp8_body.cuh:238:49: warning: DPCT1048:0: The original value cudaHostAllocMapped is not meaningful in the migrated code and was removed or replaced with 0. You may need to check the migrated code.
+  238 |     if (!sent(cudaHostAlloc(&host, sizeof(int), cudaHostAllocMapped), "mot de débordement")) return false;
+      |                                                 ^
+In file included from /home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/span_fp8_net48.cu:4:
+In file included from /home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/span_fp8_body.cuh:12:
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/span_fp8_body.h:20:3: warning: DPCT1109:1: Virtual functions cannot be called in SYCL device code. You need to adjust the code.
+   20 |   virtual ~SpanFp8Body() = default;
+      |   ^
+In file included from /home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/span_fp8_net48.cu:4:
+In file included from /home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/span_fp8_body.cuh:13:
+In file included from /home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/span_fp8_kernels.cuh:22:
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/pixel_kernels.cuh:30:23: warning: DPCT1121:2: Make sure that the "value" which is used in the SYCL group function/algorithm is initialized.
+   30 |     value = op(value, __shfl_down_sync(0xFFFFFFFFU, value, offset));
+      |                       ^
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/pixel_kernels.cuh:37:25: warning: DPCT1121:3: Make sure that the "value" which is used in the SYCL group function/algorithm is initialized.
+   37 |       value = op(value, __shfl_down_sync(0xFFFFFFFFU, value, offset));
+      |                         ^
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/pixel_kernels.cuh:88:3: warning: DPCT1119:4: Migration of 'surf2Dwrite' is not supported, please try to remigrate with option: '--use-experimental-features=bindless_images'.
+   88 |   surf2Dwrite(pixel, surface.object, x * static_cast<int>(sizeof(ushort4)), y);
+      |   ^
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/pixel_kernels.cuh:84:5: warning: DPCT1119:5: Migration of 'surf2Dwrite' is not supported, please try to remigrate with option: '--use-experimental-features=bindless_images'.
+   84 |     surf2Dwrite(pixel, surface.object, x * static_cast<int>(sizeof(std::uint32_t)), y);
+      |     ^
+In file included from /home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/span_fp8_net48.cu:4:
+In file included from /home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/span_fp8_body.cuh:13:
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/span_fp8_kernels.cuh:164:1: warning: DPCT1110:6: The total declared local variable size in device function net_kernel exceeds 128 bytes and may cause high register pressure. Consult with your hardware vendor to find the total register size available and adjust the code, or use smaller sub-group size to avoid high register pressure.
+  164 | __global__ void __launch_bounds__(Base::kThreadCount, 1) net_kernel(typename Base::Params params, KP tp) {
+      | ^
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/span_fp8_kernels.cuh:385:5: warning: DPCT1049:7: The work-group size passed to the SYCL kernel may exceed the limit. To get the device limit, query info::device::max_work_group_size. Adjust the work-group size if needed.
+  385 |     net_kernel<Base, Mode, Relu, Act16><<<grid, block, smem, s>>>(params, kp);
+      |     ^
+In file included from /home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/span_fp8_net48.cu:4:
+In file included from /home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/span_fp8_body.cuh:15:
+In file included from /home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/span_native16_edges.cuh:13:
+In file included from /home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/span_native_conv.cuh:4:
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/span_native16_kernels.cuh:114:3: warning: DPCT1053:8: Migration of device assembly code is not supported.
+  114 |   asm volatile("cp.async.cg.shared.global [%0], [%1], 16, %2;\n" ::"r"(dst), "l"(src), "r"(ok ? 16 : 0));
+      |   ^
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/span_native16_kernels.cuh:117:3: warning: DPCT1026:9: The call to "cp.async.commit_group;
+cp.async.wait_group 0;
+" was removed because current "cp.async" is migrated to synchronous copy operation. You may need to adjust the code to tune the performance.
+  117 |   asm volatile("cp.async.commit_group;\ncp.async.wait_group 0;\n" ::: "memory");
+      |   ^
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/span_native16_kernels.cuh:252:1: warning: DPCT1110:10: The total declared local variable size in device function accumulate exceeds 128 bytes and may cause high register pressure. Consult with your hardware vendor to find the total register size available and adjust the code, or use smaller sub-group size to avoid high register pressure.
+  252 | __device__ __forceinline__ void accumulate(Frag<A> (&acc)[kMF][Cout / 8], const __half* s, const uint4* w,
+      | ^
+In file included from /home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/span_fp8_net48.cu:4:
+In file included from /home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/span_fp8_body.cuh:15:
+In file included from /home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/span_native16_edges.cuh:13:
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/span_native_conv.cuh:13:1: warning: DPCT1110:11: The total declared local variable size in device function accumulate_shared exceeds 128 bytes and may cause high register pressure. Consult with your hardware vendor to find the total register size available and adjust the code, or use smaller sub-group size to avoid high register pressure.
+   13 | __device__ __forceinline__ void accumulate_shared(Frag<A> (&acc)[kMF][Cout / 8], const __half* s,
+      | ^
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/span_native_conv.cuh:38:7: warning: DPCT1118:12: SYCL group functions and algorithms must be encountered in converged control flow. You may need to adjust the code.
+   38 |       __syncthreads();  // le pas ks est là ; plus personne ne lit le pas ks - 1, sa place est libre
+      |       ^
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/span_native_conv.cuh:138:5: warning: DPCT1118:13: SYCL group functions and algorithms must be encountered in converged control flow. You may need to adjust the code.
+  138 |     __syncthreads();
+      |     ^
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/span_native_conv.cuh:122:18: warning: DPCT1118:14: SYCL group functions and algorithms must be encountered in converged control flow. You may need to adjust the code.
+  122 |     if (src > 0) __syncthreads();  // la source d'avant n'est plus lue
+      |                  ^
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/span_native_conv.cuh:99:1: warning: DPCT1110:15: The total declared local variable size in device function conv_kernel exceeds 128 bytes and may cause high register pressure. Consult with your hardware vendor to find the total register size available and adjust the code, or use smaller sub-group size to avoid high register pressure.
+   99 | __global__ void __launch_bounds__(kThreads) conv_kernel(Params p) {
+      | ^
+In file included from /home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/span_fp8_net48.cu:4:
+In file included from /home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/span_fp8_body.cuh:16:
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/span_native8_relu.cuh:51:3: warning: DPCT1053:16: Migration of device assembly code is not supported.
+   51 |   asm("mma.sync.aligned.m16n8k32.row.col.f16.e4m3.e4m3.f16 {%0,%1}, {%2,%3,%4,%5}, {%6,%7}, {%0,%1};"
+      |   ^
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/span_native8_relu.cuh:57:3: warning: DPCT1053:17: Migration of device assembly code is not supported.
+   57 |   asm("mma.sync.aligned.m16n8k32.row.col.f32.e4m3.e4m3.f32 {%0,%1,%2,%3}, {%4,%5,%6,%7}, {%8,%9}, "
+      |   ^
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/span_native8_relu.cuh:101:1: warning: DPCT1110:18: The total declared local variable size in device function mma_group exceeds 128 bytes and may cause high register pressure. Consult with your hardware vendor to find the total register size available and adjust the code, or use smaller sub-group size to avoid high register pressure.
+  101 | __device__ __forceinline__ void mma_group(sn::Frag<A> (&sum)[MF][C / 8], U32 tile, const uint4* weights,
+      | ^
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/span_native8_relu.cuh:131:1: warning: DPCT1110:19: The total declared local variable size in device function store_gate exceeds 128 bytes and may cause high register pressure. Consult with your hardware vendor to find the total register size available and adjust the code, or use smaller sub-group size to avoid high register pressure.
+  131 | __device__ __forceinline__ void store_gate(const Params& p, const sn::Frag<A> (&sum)[C / 8],
+      | ^
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/span_native8_relu.cuh:183:1: warning: DPCT1110:20: The total declared local variable size in device function conv exceeds 128 bytes and may cause high register pressure. Consult with your hardware vendor to find the total register size available and adjust the code, or use smaller sub-group size to avoid high register pressure.
+  183 | __global__ void __launch_bounds__(sn::kThreads) conv(Params p) {
+      | ^
+In file included from /home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/span_fp8_net48.cu:4:
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/span_fp8_body.cuh:295:104: warning: DPCT1110:21: The total declared local variable size in device function operator() exceeds 128 bytes and may cause high register pressure. Consult with your hardware vendor to find the total register size available and adjust the code, or use smaller sub-group size to avoid high register pressure.
+  295 |   const auto init = [&](auto& plain, auto& half, const std::uint8_t* in, std::size_t i, const sk::KP& k) {
+      |                                                                                                        ^
+In file included from /home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/span_fp8_net48.cu:4:
+In file included from /home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/span_fp8_body.cuh:13:
+In file included from /home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/span_fp8_kernels.cuh:22:
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/pixel_kernels.cuh:32:3: warning: DPCT1065:22: Consider replacing sycl::nd_item::barrier() with sycl::nd_item::barrier(sycl::access::fence_space::local_space) for better performance if there is no access to global memory.
+   32 |   __syncthreads();
+      |   ^
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/pixel_kernels.cuh:39:3: warning: DPCT1065:23: Consider replacing sycl::nd_item::barrier() with sycl::nd_item::barrier(sycl::access::fence_space::local_space) for better performance if there is no access to global memory.
+   39 |   __syncthreads();
+      |   ^
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/pixel_kernels.cuh:55:37: warning: DPCT1013:24: The rounding mode could not be specified and the generated code may have different accuracy than the original code. Verify the correctness. SYCL math built-in function rounding mode is aligned with OpenCL C 1.2 standard.
+   55 |   return static_cast<std::uint32_t>(__fadd_rn(__fmul_rn(clamp_unit(v), 1023.0F), 0.5F));
+      |                                     ^
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/pixel_kernels.cuh:64:10: warning: DPCT1013:25: The rounding mode could not be specified and the generated code may have different accuracy than the original code. Verify the correctness. SYCL math built-in function rounding mode is aligned with OpenCL C 1.2 standard.
+   64 |   return __fmul_rn(static_cast<float>(ring_hash(x, y, salt) >> 8U), 1.0F / 16777216.0F);
+      |          ^
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/pixel_kernels.cuh:69:23: warning: DPCT1013:26: The rounding mode could not be specified and the generated code may have different accuracy than the original code. Verify the correctness. SYCL math built-in function rounding mode is aligned with OpenCL C 1.2 standard.
+   69 |   const float noise = __fadd_rn(__fadd_rn(ring_uniform(ux, uy, 5U), ring_uniform(ux, uy, 6U)), -1.0F);
+      |                       ^
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/pixel_kernels.cuh:70:24: warning: DPCT1013:27: The rounding mode could not be specified and the generated code may have different accuracy than the original code. Verify the correctness. SYCL math built-in function rounding mode is aligned with OpenCL C 1.2 standard.
+   70 |   const float biased = __fadd_rn(__fadd_rn(__fmul_rn(clamp_unit(v), 1023.0F), 0.5F), noise);
+      |                        ^
+In file included from /home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/span_fp8_net48.cu:4:
+In file included from /home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/span_fp8_body.cuh:13:
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/span_fp8_kernels.cuh:79:23: warning: DPCT1098:28: The '*' expression is used instead of the __ldg call. These two expressions do not provide the exact same functionality. Check the generated code for potential precision and/or performance issues.
+   79 |         n < nt_used ? __ldg(reinterpret_cast<const float2*>(tp.bias + n * 8 + 2 * t)) : make_float2(0.f, 0.f);
+      |                       ^
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/span_fp8_kernels.cuh:81:29: warning: DPCT1098:29: The '*' expression is used instead of the __ldg call. These two expressions do not provide the exact same functionality. Check the generated code for potential precision and/or performance issues.
+   81 |                           ? __ldg(reinterpret_cast<const float2*>(tp.alpha_col + n * 8 + 2 * t))
+      |                             ^
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/span_fp8_kernels.cuh:126:9: warning: DPCT1007:30: Migration of __nv_cvt_float2_to_fp8x2 is not supported.
+  126 |         __nv_cvt_float2_to_fp8x2(make_float2(x0 * p.inv_s8, x1 * p.inv_s8), __NV_SATFINITE, __NV_E4M3);
+      |         ^
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/span_fp8_kernels.cuh:289:22: warning: DPCT1098:31: The '*' expression is used instead of the __ldg call. These two expressions do not provide the exact same functionality. Check the generated code for potential precision and/or performance issues.
+  289 |         float2 bb1 = __ldg(reinterpret_cast<const float2*>(tp.b1 + nt * 8 + 2 * t));
+      |                      ^
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/span_fp8_kernels.cuh:186:3: warning: DPCT1065:32: Consider replacing sycl::nd_item::barrier() with sycl::nd_item::barrier(sycl::access::fence_space::local_space) for better performance if there is no access to global memory.
+  186 |   __syncthreads();
+      |   ^
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/span_fp8_kernels.cuh:376:19: warning: DPCT1027:33: The call to cudaFuncSetAttribute was replaced with 0 because SYCL currently does not support corresponding setting.
+  376 |       attribute = cudaFuncSetAttribute(net_kernel<Base, Mode, Relu, Act16>,
+      |                   ^
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/span_fp8_kernels.cuh:381:19: warning: DPCT1027:34: The call to cudaFuncSetAttribute was replaced with 0 because SYCL currently does not support corresponding setting.
+  381 |       attribute = cudaFuncSetAttribute(net_kernel<Base, Mode, Relu, Act16>,
+      |                   ^
+In file included from /home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/span_fp8_net48.cu:4:
+In file included from /home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/span_fp8_body.cuh:14:
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/span_fp8_layout.cuh:36:31: warning: DPCT1001:35: The statement could not be removed.
+   36 |     if (error != cudaSuccess) ptr_ = nullptr;
+      |                               ^
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/span_fp8_layout.cuh:36:5: warning: DPCT1000:36: Error handling if-stmt was detected but could not be rewritten.
+   36 |     if (error != cudaSuccess) ptr_ = nullptr;
+      |     ^
+In file included from /home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/span_fp8_net48.cu:4:
+In file included from /home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/span_fp8_body.cuh:15:
+In file included from /home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/span_native16_edges.cuh:13:
+In file included from /home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/span_native_conv.cuh:4:
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/span_native16_kernels.cuh:241:15: warning: DPCT1098:37: The '*' expression is used instead of the __ldg call. These two expressions do not provide the exact same functionality. Check the generated code for potential precision and/or performance issues.
+  241 |               __ldg(reinterpret_cast<const unsigned int*>(img + c * plane + (2L * y + a) * width + 2L * x));
+      |               ^
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/span_native16_kernels.cuh:263:45: warning: DPCT1098:38: The '*' expression is used instead of the __ldg call. These two expressions do not provide the exact same functionality. Check the generated code for potential precision and/or performance issues.
+  263 |   for (int np = 0; np < kNP; ++np) bc[np] = __ldg(wl + np * 32);
+      |                                             ^
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/span_native16_kernels.cuh:273:49: warning: DPCT1098:39: The '*' expression is used instead of the __ldg call. These two expressions do not provide the exact same functionality. Check the generated code for potential precision and/or performance issues.
+  273 |       for (int np = 0; np < kNP; ++np) bn[np] = __ldg(wl + (static_cast<long>(next) * kNP + np) * 32);
+      |                                                 ^
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/span_native16_kernels.cuh:315:13: warning: DPCT1007:40: Migration of __nv_cvt_float2_to_fp8x2 is not supported.
+  315 |             __nv_cvt_float2_to_fp8x2(make_float2(f.x * p.inv_s8, f.y * p.inv_s8), __NV_SATFINITE, __NV_E4M3);
+      |             ^
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/span_native16_kernels.cuh:373:24: warning: DPCT1098:41: The '*' expression is used instead of the __ldg call. These two expressions do not provide the exact same functionality. Check the generated code for potential precision and/or performance issues.
+  373 |       const float2 b = __ldg(reinterpret_cast<const float2*>(p.bias + nt * 8 + 2 * t));
+      |                        ^
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/span_native16_kernels.cuh:405:27: warning: DPCT1098:42: The '*' expression is used instead of the __ldg call. These two expressions do not provide the exact same functionality. Check the generated code for potential precision and/or performance issues.
+  405 |         const float2 b1 = __ldg(reinterpret_cast<const float2*>(p.b1 + ch));
+      |                           ^
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/span_native16_kernels.cuh:430:24: warning: DPCT1098:43: The '*' expression is used instead of the __ldg call. These two expressions do not provide the exact same functionality. Check the generated code for potential precision and/or performance issues.
+  430 |       const float2 b = __ldg(reinterpret_cast<const float2*>(bias + ch));
+      |                        ^
+In file included from /home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/span_fp8_net48.cu:4:
+In file included from /home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/span_fp8_body.cuh:15:
+In file included from /home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/span_native16_edges.cuh:13:
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/span_native_conv.cuh:38:7: warning: DPCT1065:44: Consider replacing sycl::nd_item::barrier() with sycl::nd_item::barrier(sycl::access::fence_space::local_space) for better performance if there is no access to global memory.
+   38 |       __syncthreads();  // le pas ks est là ; plus personne ne lit le pas ks - 1, sa place est libre
+      |       ^
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/span_native_conv.cuh:70:3: warning: DPCT1065:45: Consider replacing sycl::nd_item::barrier() with sycl::nd_item::barrier(sycl::access::fence_space::local_space) for better performance if there is no access to global memory.
+   70 |   __syncthreads();
+      |   ^
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/span_native_conv.cuh:88:3: warning: DPCT1065:46: Consider replacing sycl::nd_item::barrier() with sycl::nd_item::barrier(sycl::access::fence_space::local_space) for better performance if there is no access to global memory.
+   88 |   __syncthreads();
+      |   ^
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/span_native_conv.cuh:111:11: warning: DPCT1098:47: The '*' expression is used instead of the __ldg call. These two expressions do not provide the exact same functionality. Check the generated code for potential precision and/or performance issues.
+  111 |     if (((__ldg(p.mask + (tile >> 5U)) >> (tile & 31U)) & 1U) == 0U) return;
+      |           ^
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/span_native_conv.cuh:147:3: warning: DPCT1065:48: Consider replacing sycl::nd_item::barrier() with sycl::nd_item::barrier(sycl::access::fence_space::local_space) for better performance if there is no access to global memory.
+  147 |   __syncthreads();  // la tuile d'entrée n'est plus lue : la mémoire partagée reçoit la sortie
+      |   ^
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/span_native_conv.cuh:138:5: warning: DPCT1065:49: Consider replacing sycl::nd_item::barrier() with sycl::nd_item::barrier(sycl::access::fence_space::local_space) for better performance if there is no access to global memory.
+  138 |     __syncthreads();
+      |     ^
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/span_native_conv.cuh:122:18: warning: DPCT1065:50: Consider replacing sycl::nd_item::barrier() with sycl::nd_item::barrier(sycl::access::fence_space::local_space) for better performance if there is no access to global memory.
+  122 |     if (src > 0) __syncthreads();  // la source d'avant n'est plus lue
+      |                  ^
+In file included from /home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/span_fp8_net48.cu:4:
+In file included from /home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/span_fp8_body.cuh:16:
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/span_native8_relu.cuh:77:42: warning: DPCT1013:51: The rounding mode could not be specified and the generated code may have different accuracy than the original code. Verify the correctness. SYCL math built-in function rounding mode is aligned with OpenCL C 1.2 standard.
+   77 |   for (int i = 0; i < 4; ++i) sum.r[i] = __fadd_rn(sum.r[i], stage.r[i]);
+      |                                          ^
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/span_native8_relu.cuh:110:22: warning: DPCT1098:52: The '*' expression is used instead of the __ldg call. These two expressions do not provide the exact same functionality. Check the generated code for potential precision and/or performance issues.
+  110 |     const uint4 b0 = __ldg(w);
+      |                      ^
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/span_native8_relu.cuh:112:30: warning: DPCT1098:53: The '*' expression is used instead of the __ldg call. These two expressions do not provide the exact same functionality. Check the generated code for potential precision and/or performance issues.
+  112 |     if constexpr (Pair) b1 = __ldg(w + kPairs * 32);
+      |                              ^
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/span_native8_relu.cuh:142:25: warning: DPCT1098:54: The '*' expression is used instead of the __ldg call. These two expressions do not provide the exact same functionality. Check the generated code for potential precision and/or performance issues.
+  142 |     const float2 bias = __ldg(reinterpret_cast<const float2*>(tp.bias + c));
+      |                         ^
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/span_native8_relu.cuh:143:26: warning: DPCT1098:55: The '*' expression is used instead of the __ldg call. These two expressions do not provide the exact same functionality. Check the generated code for potential precision and/or performance issues.
+  143 |     const float2 scale = __ldg(reinterpret_cast<const float2*>(tp.alpha_col + c));
+      |                          ^
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/span_native8_relu.cuh:168:22: warning: DPCT1098:56: The '*' expression is used instead of the __ldg call. These two expressions do not provide the exact same functionality. Check the generated code for potential precision and/or performance issues.
+  168 |     const float2 b = __ldg(reinterpret_cast<const float2*>(tp.b1 + c));
+      |                      ^
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/span_native8_relu.cuh:228:24: warning: DPCT1098:57: The '*' expression is used instead of the __ldg call. These two expressions do not provide the exact same functionality. Check the generated code for potential precision and/or performance issues.
+  228 |       const float2 b = __ldg(reinterpret_cast<const float2*>(p.epilogue.bias + c));
+      |                        ^
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/span_native8_relu.cuh:229:24: warning: DPCT1098:58: The '*' expression is used instead of the __ldg call. These two expressions do not provide the exact same functionality. Check the generated code for potential precision and/or performance issues.
+  229 |       const float2 s = __ldg(reinterpret_cast<const float2*>(p.epilogue.alpha_col + c));
+      |                        ^
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/span_native8_relu.cuh:203:3: warning: DPCT1065:59: Consider replacing sycl::nd_item::barrier() with sycl::nd_item::barrier(sycl::access::fence_space::local_space) for better performance if there is no access to global memory.
+  203 |   __syncthreads();
+      |   ^
+In file included from /home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/span_fp8_net48.cu:4:
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/span_fp8_body.cuh:55:37: warning: DPCT1007:60: Migration of __nv_cvt_float_to_fp8 is not supported.
+   55 |           static_cast<std::uint8_t>(__nv_cvt_float_to_fp8(values[i] / scales[c], __NV_SATFINITE, __NV_E4M3));
+      |                                     ^
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/span_fp8_body.cuh:217:23: warning: DPCT1010:61: SYCL uses exceptions to report errors and does not use the error codes. The cudaGetLastError function call was replaced with 0. You need to rewrite this code.
+  217 |     static_cast<void>(cudaGetLastError());
+      |                       ^
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/span_fp8_body.cuh:219:41: warning: DPCT1009:62: SYCL reports errors using exceptions and does not use error codes. Please replace the "get_error_string_dummy(...)" with a real error-handling function.
+  219 |     error = std::string(what) + " : " + cudaGetErrorString(result);
+      |                                         ^
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/span_fp8_body.cuh:431:72: warning: DPCT1009:63: SYCL reports errors using exceptions and does not use error codes. Please replace the "get_error_string_dummy(...)" with a real error-handling function.
+  431 |     error = std::string("mémoire partagée des noyaux refusée : ") + cudaGetErrorString(attribute_);
+      |                                                                     ^
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/span_fp8_body.cuh:434:21: warning: DPCT1010:64: SYCL uses exceptions to report errors and does not use the error codes. The cudaGetLastError function call was replaced with 0. You need to rewrite this code.
+  434 |   static_cast<void>(cudaGetLastError());  // une erreur d'un appel d'avant n'est pas celle de ces lancements
+      |                     ^
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/span_fp8_body.cuh:255:23: warning: DPCT1010:65: SYCL uses exceptions to report errors and does not use the error codes. The cudaGetLastError function call was replaced with 0. You need to rewrite this code.
+  255 |     static_cast<void>(cudaGetLastError());
+      |                       ^
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/span_fp8_body.cuh:257:41: warning: DPCT1009:66: SYCL reports errors using exceptions and does not use error codes. Please replace the "get_error_string_dummy(...)" with a real error-handling function.
+  257 |     error = std::string(what) + " : " + cudaGetErrorString(result);
+      |                                         ^
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/span_fp8_body.cuh:418:30: warning: DPCT1010:67: SYCL uses exceptions to report errors and does not use the error codes. The cudaGetLastError function call was replaced with 0. You need to rewrite this code.
+  418 |   const cudaError_t result = cudaGetLastError();
+      |                              ^
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/span_fp8_body.cuh:420:52: warning: DPCT1009:68: SYCL reports errors using exceptions and does not use error codes. Please replace the "get_error_string_dummy(...)" with a real error-handling function.
+  420 |   error = std::string("lancement des noyaux : ") + cudaGetErrorString(result);
+      |                                                    ^
+Previous migration result exist, try to merge it.
+Previous migration result exist, try to merge it.
+Previous migration result exist, try to merge it.
+Previous migration result exist, try to merge it.
+Previous migration result exist, try to merge it.
+Previous migration result exist, try to merge it.
+Previous migration result exist, try to merge it.
+Previous migration result exist, try to merge it.
+Previous migration result exist, try to merge it.
+Previous migration result exist, try to merge it.
+Previous migration result exist, try to merge it.
+Previous migration result exist, try to merge it.
+
+Parsing: /home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/span_fp8_net48.cu
+Analyzing: /home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/span_fp8_net48.cu
+Migrating: /home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/span_fp8_net48.cu
+Processed 13 file(s) in -in-root folder "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src"
+
+See Diagnostics Reference to resolve warnings and complete the migration:
+https://oneapi-src.github.io/SYCLomatic/dev_guide/reference/diagnostics-reference.html

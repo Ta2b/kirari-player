@@ -1,0 +1,20 @@
+[
+  {
+    "pid": "1434967",
+    "pmon_type": "C+G",
+    "exe": "/usr/lib/electron42/electron",
+    "gpu_type_exact": true
+  },
+  {
+    "pid": "1434967",
+    "pmon_type": "C+G",
+    "exe": "/usr/lib/electron42/electron",
+    "gpu_type_exact": true
+  },
+  {
+    "pid": "1434967",
+    "pmon_type": "C+G",
+    "exe": "/usr/lib/electron42/electron",
+    "gpu_type_exact": true
+  }
+]

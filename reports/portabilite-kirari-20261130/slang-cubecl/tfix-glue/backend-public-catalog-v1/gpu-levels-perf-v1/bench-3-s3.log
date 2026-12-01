@@ -1,0 +1,80 @@
+[2026-11-30 19:38:51.313] [vk_compute] [info] appareil créé : NVIDIA GeForce RTX 4070 Ti (NVIDIA 620.70.06), Vulkan 1.3, UUID 734b8f770247bd1e82eb5a94bb031e31, PCI 0000:01:00.0, timeline, stockage 16 bits, fp16, int16, int8, contrôle des sous-groupes, sous-groupes pleins, atomiques float, sous-groupes de 32, push 256 o, groupe 1024 invocations, partagée 49152 o, tampon 4294967295 o, matrices coopératives activées, modèle mémoire Vulkan, matrices FP8
+backend Vulkan : NVIDIA GeForce RTX 4070 Ti, famille NVIDIA Ada, unités matricielles utilisées ; tuiles du pilote : 16×16×16 f16→f16, 16×8×16 f16→f16, 16×8×8 f16→f16, 16×16×16 f16→f32, 16×8×16 f16→f32, 16×8×8 f16→f32, 16×16×32 u8→u32, 16×16×32 u8→s32, 16×16×32 s8→s32, 16×8×32 u8→u32, 16×8×32 u8→s32, 16×8×32 s8→s32, 16×16×16 ?→f32, 16×16×32 e5m2→f16, 16×16×32 e5m2→f32, 16×16×32 e4m3→f16, 16×16×32 e4m3→f32
+LOADED_INPUT temporalfix_s3_v1_op18_fp16-fusion1-encoder-half-540x960-671aa090c89fa048-encode-tfix-vk-private4-public-stock-fixed-407671f831edfa16.ajpvk 725e594b30326f22e8fef6119dca1e3ef9a98162aa4b733bd768eccab9fb9a44
+LOADED_INPUT temporalfix_s3_v1_op18_fp16-fusion1-window-half-540x960-671aa090c89fa048-bloc0-tfix-vk-private4-public-stock-fixed-7ab24fb9e3eb5cb6.ajpvk 50f65e60f8af2726326facbc77a9f191c722f4401202b0104a476d29b346a066
+LOADED_INPUT temporalfix_s3_v1_op18_fp16-fusion1-window-half-540x960-671aa090c89fa048-bloc1-tfix-vk-private4-public-stock-fixed-5036b3cfaef3e9f3.ajpvk 6cae8505da34d495bff531d1f5e166215691e5948fcca22687b9e055502aacce
+LOADED_INPUT temporalfix_s3_v1_op18_fp16-fusion1-window-half-540x960-671aa090c89fa048-bloc2-tfix-vk-private4-public-stock-fixed-82792ac0ad22c1f1.ajpvk cb0acd906d5688b7e6bd69b4415df9b216d1ff9109a1fe4e7a0696c5c55af9fd
+LOADED_INPUT temporalfix_s3_v1_op18_fp16-fusion1-window-half-540x960-671aa090c89fa048-conf-tfix-vk-private4-public-stock-fixed-7d356aaf3ce22619.ajpvk dd9c343e699c7f040e2520e4d71f3a19a6ed7f309a39e73614196b578ad2ccbd
+PASS refus avant GPU : range, alignement, inconnu, alias, type allocation, libéré
+[2026-11-30 19:38:51.518] [vk_compute] [info] appareil créé : NVIDIA GeForce RTX 4070 Ti (NVIDIA 620.70.06), Vulkan 1.3, UUID 734b8f770247bd1e82eb5a94bb031e31, PCI 0000:01:00.0, timeline, stockage 16 bits, fp16, int16, int8, contrôle des sous-groupes, sous-groupes pleins, atomiques float, sous-groupes de 32, push 256 o, groupe 1024 invocations, partagée 49152 o, tampon 4294967295 o, matrices coopératives activées, modèle mémoire Vulkan, matrices FP8
+backend Vulkan : NVIDIA GeForce RTX 4070 Ti, famille NVIDIA Ada, unités matricielles utilisées ; tuiles du pilote : 16×16×16 f16→f16, 16×8×16 f16→f16, 16×8×8 f16→f16, 16×16×16 f16→f32, 16×8×16 f16→f32, 16×8×8 f16→f32, 16×16×32 u8→u32, 16×16×32 u8→s32, 16×16×32 s8→s32, 16×8×32 u8→u32, 16×8×32 u8→s32, 16×8×32 s8→s32, 16×16×16 ?→f32, 16×16×32 e5m2→f16, 16×16×32 e5m2→f32, 16×16×32 e4m3→f16, 16×16×32 e4m3→f32
+[2026-11-30 19:38:51.627] [vk_compute] [info] appareil créé : NVIDIA GeForce RTX 4070 Ti (NVIDIA 620.70.06), Vulkan 1.3, UUID 734b8f770247bd1e82eb5a94bb031e31, PCI 0000:01:00.0, timeline, stockage 16 bits, fp16, int16, int8, contrôle des sous-groupes, sous-groupes pleins, atomiques float, sous-groupes de 32, push 256 o, groupe 1024 invocations, partagée 49152 o, tampon 4294967295 o, matrices coopératives activées, modèle mémoire Vulkan, matrices FP8
+backend Vulkan : NVIDIA GeForce RTX 4070 Ti, famille NVIDIA Ada, unités matricielles utilisées ; tuiles du pilote : 16×16×16 f16→f16, 16×8×16 f16→f16, 16×8×8 f16→f16, 16×16×16 f16→f32, 16×8×16 f16→f32, 16×8×8 f16→f32, 16×16×32 u8→u32, 16×16×32 u8→s32, 16×16×32 s8→s32, 16×8×32 u8→u32, 16×8×32 u8→s32, 16×8×32 s8→s32, 16×16×16 ?→f32, 16×16×32 e5m2→f16, 16×16×32 e5m2→f32, 16×16×32 e4m3→f16, 16×16×32 e4m3→f32
+PASS opt-in disabled load/enqueue, moteur étranger, namespace opposé
+SERVICE encode 0 1.64956
+SERVICE encode 1 1.56585
+SERVICE encode 2 1.34139
+SERVICE encode 3 1.20627
+SERVICE encode 4 1.22616
+SERVICE encode 5 1.19091
+SERVICE encode 6 1.20941
+SERVICE encode 7 1.1979
+SERVICE encode 8 1.2162
+SERVICE encode 9 1.21778
+SERVICE encode 10 1.19437
+SERVICE encode 11 1.19758
+SERVICE encode 12 1.20931
+SERVICE encode 13 1.18873
+SERVICE encode 14 1.18544
+SERVICE encode 15 1.18262
+SERVICE encode 16 1.20191
+SERVICE encode 17 1.18776
+SERVICE encode 18 1.18507
+SERVICE encode 19 1.18383
+SERVICE encode 20 1.18432
+SERVICE encode 21 1.19075
+SERVICE encode 22 1.18717
+SERVICE encode 23 1.18225
+SERVICE encode 24 1.18371
+SERVICE encode 25 1.18755
+SERVICE encode 26 1.1998
+SERVICE encode 27 1.26456
+SERVICE encode 28 1.18791
+SERVICE encode 29 1.18542
+SERVICE encode 30 1.18833
+SERVICE encode 31 1.62
+SERVICE window_reuse 0 10.9326
+SERVICE window_reuse 1 12.0022
+SERVICE window_reuse 2 10.8879
+SERVICE window_reuse 3 10.8401
+SERVICE window_reuse 4 11.4223
+SERVICE window_reuse 5 11.1574
+SERVICE window_reuse 6 10.8747
+SERVICE window_reuse 7 11.9896
+SERVICE window_reuse 8 10.9149
+SERVICE window_reuse 9 10.8864
+SERVICE window_reuse 10 11.4257
+SERVICE window_reuse 11 11.1694
+SERVICE window_reuse 12 10.8807
+SERVICE window_reuse 13 12.1723
+SERVICE window_reuse 14 11.0128
+SERVICE window_reuse 15 10.874
+SERVICE window_reuse 16 11.6479
+SERVICE window_reuse 17 11.0315
+SERVICE window_reuse 18 11.0387
+SERVICE window_reuse 19 12.047
+SERVICE window_reuse 20 10.8789
+SERVICE window_reuse 21 10.8771
+SERVICE window_reuse 22 11.9383
+SERVICE window_reuse 23 10.9105
+SERVICE window_reuse 24 10.8442
+SERVICE window_reuse 25 12.0206
+SERVICE window_reuse 26 10.8848
+SERVICE window_reuse 27 10.8581
+SERVICE window_reuse 28 12.1852
+SERVICE window_reuse 29 10.9231
+SERVICE window_reuse 30 11.0447
+SERVICE window_reuse 31 12.0729
+GPU_TIME encode 32 1.16296 1.51795 38.1675
+GPU_TIME window_reuse 32 10.9065 12.1369 358.489
+PASS 7 encodes, 2 fenetres, 15 vues distinctes, offsets 256 valides, cache repeat exact, bord répété exact

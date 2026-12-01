@@ -1,0 +1,1 @@
+cmake -DKIRARI_SPIRV_IN=/dev/shm/kirari-tfix-vk-private.h9ftvghy/spirv/tfix_vk_first.spv -DKIRARI_SPIRV_OUT=/dev/shm/kirari-tfix-vk-private.h9ftvghy/spirv/tfix_vk_first.spv.inc -P /home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/rc115-stack-only-candidate/cmake/KirariSpirv.cmake

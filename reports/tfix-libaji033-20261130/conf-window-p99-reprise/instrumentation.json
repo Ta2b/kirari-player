@@ -1,0 +1,18 @@
+{
+  "object_sha256": "e1eb5fa05a7f06600196249362d3f1dac7116c0b473d267c1aea50534a5be5c3",
+  "source_sha256": "1d8e2e10985c97262f7ac56fd7e4af3bfba623772638e861400d834a738b7dec",
+  "patch_sha256": "3e08072ca8f5d96cd5cc3d1acc82578d238c3c89277eabd2e30240dfbca7cedc",
+  "arms": {
+    "A": {
+      "module_sha256": "3ec1716c1854092b7aad83540683b6fa4622842148d6789b586a5d1fb1379505",
+      "volatile_bytes": 65305744,
+      "archive_sha256": "bda4963fda65783399aee3ad4194920439874358ee741420dc5fb3978d32b16a"
+    },
+    "B": {
+      "module_sha256": "f8934f43bb11c7fa627cf609d6a56ce683ccc3f15d3e1f8b8a4ef01398c871fb",
+      "volatile_bytes": 65314008,
+      "archive_sha256": "b4c1152d2602097f693ac91a9eebf2a689401fa9672368c0ec26ecc6576d9b2e"
+    }
+  },
+  "distributable": false
+}

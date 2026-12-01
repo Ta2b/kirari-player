@@ -1,0 +1,102 @@
+{
+  "records": [
+    {
+      "shape": "real",
+      "kind": "control",
+      "arm": "split-gate",
+      "exitcode": 0,
+      "output_sha256": "c0d1b544b34fd9660a170acce2afcc1434160adf402363cfbdd223dc204ff91e",
+      "oracle_sha256": "c0d1b544b34fd9660a170acce2afcc1434160adf402363cfbdd223dc204ff91e",
+      "complete": true,
+      "cpu_diagnostic": {
+        "n": 33177600,
+        "max_abs": 0.0,
+        "rms": 0.0,
+        "different_codes": 0
+      }
+    },
+    {
+      "shape": "real",
+      "kind": "control",
+      "arm": "gate-stock",
+      "exitcode": 0,
+      "output_sha256": "c0d1b544b34fd9660a170acce2afcc1434160adf402363cfbdd223dc204ff91e",
+      "oracle_sha256": "c0d1b544b34fd9660a170acce2afcc1434160adf402363cfbdd223dc204ff91e",
+      "complete": true,
+      "cpu_diagnostic": {
+        "n": 33177600,
+        "max_abs": 0.0,
+        "rms": 0.0,
+        "different_codes": 0
+      },
+      "split_sha256": "c0d1b544b34fd9660a170acce2afcc1434160adf402363cfbdd223dc204ff91e",
+      "split_exact": true
+    },
+    {
+      "shape": "real",
+      "kind": "dyadic",
+      "arm": "split-gate",
+      "exitcode": 0,
+      "output_sha256": "8a9e33edc4d7644f405fa6b712a6b64351dc6e2dcf16b20887aa5ee716e44081",
+      "oracle_sha256": "8a9e33edc4d7644f405fa6b712a6b64351dc6e2dcf16b20887aa5ee716e44081",
+      "complete": true,
+      "cpu_diagnostic": {
+        "n": 33177600,
+        "max_abs": 0.0,
+        "rms": 0.0,
+        "different_codes": 0
+      }
+    },
+    {
+      "shape": "real",
+      "kind": "dyadic",
+      "arm": "gate-stock",
+      "exitcode": 0,
+      "output_sha256": "8a9e33edc4d7644f405fa6b712a6b64351dc6e2dcf16b20887aa5ee716e44081",
+      "oracle_sha256": "8a9e33edc4d7644f405fa6b712a6b64351dc6e2dcf16b20887aa5ee716e44081",
+      "complete": true,
+      "cpu_diagnostic": {
+        "n": 33177600,
+        "max_abs": 0.0,
+        "rms": 0.0,
+        "different_codes": 0
+      },
+      "split_sha256": "8a9e33edc4d7644f405fa6b712a6b64351dc6e2dcf16b20887aa5ee716e44081",
+      "split_exact": true
+    },
+    {
+      "shape": "real",
+      "kind": "actual",
+      "arm": "split-gate",
+      "exitcode": 0,
+      "output_sha256": "172252eb76e2f8fc148f18c3c273e502ee9515b1033dec6f5370cf372e525db3",
+      "oracle_sha256": "419de7be1f6e0ef4b260889547c9e4a1df3ced7c5439b144a89dbaa60a972b31",
+      "complete": true,
+      "cpu_diagnostic": {
+        "n": 33177600,
+        "max_abs": 0.001953125,
+        "rms": 4.483534896914478e-05,
+        "different_codes": 494404
+      }
+    },
+    {
+      "shape": "real",
+      "kind": "actual",
+      "arm": "gate-stock",
+      "exitcode": 0,
+      "output_sha256": "172252eb76e2f8fc148f18c3c273e502ee9515b1033dec6f5370cf372e525db3",
+      "oracle_sha256": "419de7be1f6e0ef4b260889547c9e4a1df3ced7c5439b144a89dbaa60a972b31",
+      "complete": true,
+      "cpu_diagnostic": {
+        "n": 33177600,
+        "max_abs": 0.001953125,
+        "rms": 4.483534896914478e-05,
+        "different_codes": 494404
+      },
+      "split_sha256": "172252eb76e2f8fc148f18c3c273e502ee9515b1033dec6f5370cf372e525db3",
+      "split_exact": true
+    }
+  ],
+  "complete": true,
+  "timing": false
+}

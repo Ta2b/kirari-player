@@ -1,0 +1,16 @@
+{
+  "commit": "fb6b1b58d4d3054904bbaff3ec60e23b322b2168",
+  "gpu": false,
+  "fingerprints": {
+    "RIFE": "829552d84555cebc",
+    "GMFSS": "9322837130144d9b19d4b59271266af4ea734eccb936c595db8e14e8b78544b8"
+  },
+  "sha256": {
+    "stage/kirari_backend_tensorrt.so": "8909330a5ce7a0b905f84bc774520e0ab5baf8ee81f8194b00fbaaf1e8d03f1e",
+    "rife_native_net.cu.o": "64477628507bc3f451ad1d76977e294e83d93de4c949ae19ccdaf8697e1a3242",
+    "tensorrt_rife_fused.cpp.o": "75cfda55c7baeb184b506b54cd14560208752fe671640f33faa8925eb0dd8493",
+    "tensorrt_gmfss_fused.cpp.o": "1eeafaabdd62b942efaacc3f96167740381a4dae2bc473e12fbef9c42baef4ed",
+    "gmfss_trial.cpp.o": "45946cbc577e74c9edcc36b37d750d0d6d9ee99355c01c8408bfa363fe767c18",
+    "probe.patch": "9df1d05842ca7e211ef5ceb12e4f429d4e18347bd72d4439a4bc739b9654012f"
+  }
+}

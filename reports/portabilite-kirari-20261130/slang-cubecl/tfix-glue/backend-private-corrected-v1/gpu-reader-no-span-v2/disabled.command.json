@@ -1,0 +1,26 @@
+{
+  "argv": [
+    "/dev/shm/kirari-tfix-vk-reader.iusf_fd6/disabled-bin/kirari",
+    "play",
+    "/home/ta2b/Downloads/[MTBB] Shingeki no Kyojin S1 (BD 1080p)/[MTBB] Shingeki no Kyojin - 01v2 (BD 1080p) [0FE64CCD].mkv",
+    "--debug",
+    "--mute",
+    "--no-resume",
+    "--present=wayland",
+    "--window=1280x720",
+    "--seconds=5",
+    "--start=220.0",
+    "--work-height=1080",
+    "--no-upscale",
+    "--rife=0",
+    "--no-scene-map",
+    "--no-span-reuse",
+    "--no-span-tiles",
+    "--sdr",
+    "--data-dir=/dev/shm/kirari-tfix-vk-reader.iusf_fd6/settings-disabled",
+    "--stats=/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/slang-cubecl/tfix-glue/backend-private-corrected-v1/gpu-reader-no-span-v2/disabled.tsv"
+  ],
+  "private": false,
+  "inject": false,
+  "bench_out": false
+}

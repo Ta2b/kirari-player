@@ -1,0 +1,517 @@
+--- a/src/command.cpp
++++ b/src/command.cpp
+@@ -5,11 +5,33 @@
+ 
+ #if NCNN_VULKAN
+ 
++#include "gpu.h"
+ #include "option.h"
+ #include "pipeline.h"
+ 
++#include <stdlib.h>
++
+ namespace ncnn {
+ 
++namespace {
++#if defined(VK_VERSION_1_2)
++typedef VkTimelineSemaphoreSubmitInfo TimelineSubmitInfo;
++static const VkStructureType timeline_submit_info_type = VK_STRUCTURE_TYPE_TIMELINE_SEMAPHORE_SUBMIT_INFO;
++#else
++// SimpleVK predates Vulkan 1.2. Only this structure is passed through vkQueueSubmit.
++struct TimelineSubmitInfo
++{
++    VkStructureType sType;
++    const void* pNext;
++    uint32_t waitSemaphoreValueCount;
++    const uint64_t* pWaitSemaphoreValues;
++    uint32_t signalSemaphoreValueCount;
++    const uint64_t* pSignalSemaphoreValues;
++};
++static const VkStructureType timeline_submit_info_type = (VkStructureType)1000207003;
++#endif
++} // namespace
++
+ class VkComputePrivate
+ {
+ public:
+@@ -19,6 +41,19 @@
+     int init();
+     int begin_command_buffer();
+     int end_command_buffer();
++    void clear_delayed_records();
++    bool can_record() const;
++
++    enum AsyncState
++    {
++        open,
++        sealed,
++        pending,
++        complete,
++        device_lost,
++    };
++    AsyncState async_state;
++    bool delayed_commands_recorded;
+ 
+     const VulkanDevice* vkdev;
+ 
+@@ -198,6 +233,8 @@
+     compute_command_buffer = 0;
+     compute_command_fence = 0;
+ 
++    async_state = open;
++    delayed_commands_recorded = false;
+     pending_dispatch_total = 0;
+ 
+ #if NCNN_BENCHMARK
+@@ -210,6 +247,7 @@
+ 
+ VkComputePrivate::~VkComputePrivate()
+ {
++    clear_delayed_records();
+     for (size_t i = 0; i < image_blocks_to_destroy.size(); i++)
+     {
+         VkImageMemory* ptr = image_blocks_to_destroy[i];
+@@ -356,13 +394,62 @@
+ {
+ }
+ 
++bool VkComputePrivate::can_record() const
++{
++    if (async_state == open && !delayed_commands_recorded)
++        return true;
++
++    NCNN_LOGE("VkCompute async submission requires completion and reset before recording");
++    return false;
++}
++
++void VkComputePrivate::clear_delayed_records()
++{
++    if (!delayed_commands_recorded)
++    {
++        // reset/destruction may discard work before it was encoded in Vulkan.
++        for (size_t i = 0; i < delayed_records.size(); i++)
++        {
++            const record& r = delayed_records[i];
++            switch (r.type)
++            {
++            case record::TYPE_copy_buffer: delete[] r.copy_buffer.regions; break;
++            case record::TYPE_copy_image: delete[] r.copy_image.regions; break;
++            case record::TYPE_copy_buffer_to_image: delete[] r.copy_buffer_to_image.regions; break;
++            case record::TYPE_copy_image_to_buffer: delete[] r.copy_image_to_buffer.regions; break;
++            case record::TYPE_push_constants: delete[](const unsigned char*)r.push_constants.values; break;
++            case record::TYPE_memory_barrers: delete[] r.memory_barrers.barriers; break;
++            case record::TYPE_buffer_barrers: delete[] r.buffer_barrers.barriers; break;
++            case record::TYPE_image_barrers: delete[] r.image_barrers.barriers; break;
++            default: break;
++            }
++        }
++    }
++    delayed_records.clear();
++    delayed_commands_recorded = false;
++}
++
+ VkCompute::~VkCompute()
+ {
++    if (d->async_state == VkComputePrivate::pending)
++    {
++        const VkResult ret = wait_async((uint64_t)-1);
++        if (ret != VK_SUCCESS && ret != VK_ERROR_DEVICE_LOST)
++        {
++            // Only success or device loss proves Vulkan objects can be released.
++            // Do not destroy Vulkan objects that might still be in use.
++            NCNN_LOGE("unretired VkCompute during destruction %d", ret);
++            abort();
++        }
++    }
+     delete d;
+ }
+ 
+ void VkCompute::record_upload(const Mat& src, VkMat& dst, const Option& opt)
+ {
++    if (!d->can_record())
++        return;
++
+     // NCNN_LOGE("record_upload buffer");
+ 
+     Mat src_fp16;
+@@ -444,6 +531,9 @@
+ 
+ void VkCompute::record_download(const VkMat& src, Mat& dst, const Option& opt)
+ {
++    if (!d->can_record())
++        return;
++
+     // NCNN_LOGE("record_download buffer");
+ 
+     // resolve dst_elempack
+@@ -603,6 +693,9 @@
+ 
+ void VkCompute::record_clone(const Mat& src, VkMat& dst, const Option& opt)
+ {
++    if (!d->can_record())
++        return;
++
+     //     NCNN_LOGE("record_clone host to buffer");
+ 
+     // host to staging
+@@ -633,6 +726,9 @@
+ 
+ void VkCompute::record_clone(const Mat& src, VkImageMat& dst, const Option& opt)
+ {
++    if (!d->can_record())
++        return;
++
+     //     NCNN_LOGE("record_clone host to image");
+ 
+     // host to staging
+@@ -650,6 +746,9 @@
+ 
+ void VkCompute::record_clone(const VkMat& src, Mat& dst, const Option& opt)
+ {
++    if (!d->can_record())
++        return;
++
+     //     NCNN_LOGE("record_clone buffer to host");
+ 
+     if (!src.allocator->mappable)
+@@ -727,6 +826,9 @@
+ 
+ void VkCompute::record_clone(const VkImageMat& src, Mat& dst, const Option& opt)
+ {
++    if (!d->can_record())
++        return;
++
+     //     NCNN_LOGE("record_clone image to host");
+ 
+     // image to staging
+@@ -741,6 +843,9 @@
+ 
+ void VkCompute::record_clone(const VkMat& src, VkMat& dst, const Option& opt)
+ {
++    if (!d->can_record())
++        return;
++
+     //     NCNN_LOGE("record_clone buffer to buffer");
+ 
+     // create dst
+@@ -823,6 +928,9 @@
+ 
+ void VkCompute::record_clone(const VkImageMat& src, VkImageMat& dst, const Option& opt)
+ {
++    if (!d->can_record())
++        return;
++
+     //     NCNN_LOGE("record_clone image to image");
+ 
+     // create dst
+@@ -969,6 +1077,9 @@
+ 
+ void VkCompute::record_clone(const VkMat& src, VkImageMat& dst, const Option& opt)
+ {
++    if (!d->can_record())
++        return;
++
+     //     NCNN_LOGE("record_clone buffer to image");
+ 
+     // create dst
+@@ -1129,6 +1240,9 @@
+ 
+ void VkCompute::record_clone(const VkImageMat& src, VkMat& dst, const Option& opt)
+ {
++    if (!d->can_record())
++        return;
++
+     //     NCNN_LOGE("record_clone image to buffer");
+ 
+     // create dst
+@@ -1283,6 +1397,9 @@
+ 
+ void VkCompute::record_pipeline(const Pipeline* pipeline, const std::vector<VkMat>& buffer_bindings, const std::vector<VkImageMat>& image_bindings, const std::vector<vk_constant_type>& constants, const Mat& dispatcher)
+ {
++    if (!d->can_record())
++        return;
++
+     //     NCNN_LOGE("record_pipeline %p", pipeline);
+ 
+     const int buffer_binding_count = (int)buffer_bindings.size();
+@@ -1624,6 +1741,9 @@
+ #if NCNN_BENCHMARK
+ void VkCompute::record_write_timestamp(uint32_t query)
+ {
++    if (!d->can_record())
++        return;
++
+     if (vkdev->info.support_VK_KHR_push_descriptor())
+     {
+         if (d->query_pool)
+@@ -1644,6 +1764,9 @@
+ #if __ANDROID_API__ >= 26
+ void VkCompute::record_import_android_hardware_buffer(const ImportAndroidHardwareBufferPipeline* pipeline, const VkImageMat& src, const VkMat& dst)
+ {
++    if (!d->can_record())
++        return;
++
+     // image layout transform undefined @ null to general @ compute
+     {
+         VkImageMemoryBarrier* barriers = new VkImageMemoryBarrier[1];
+@@ -1871,13 +1994,15 @@
+ #endif // __ANDROID_API__ >= 26
+ #endif // NCNN_PLATFORM_API
+ 
+-int VkCompute::submit_and_wait()
++VkResult VkCompute::submit_commands(const VkComputeTimelinePoint* wait, const VkComputeTimelinePoint* signal)
+ {
+-    //     NCNN_LOGE("submit_and_wait");
++    if (d->delayed_commands_recorded || !d->compute_command_pool || !d->compute_command_buffer || !d->compute_command_fence)
++        return VK_ERROR_INITIALIZATION_FAILED;
+ 
+     if (!vkdev->info.support_VK_KHR_push_descriptor())
+     {
+-        d->begin_command_buffer();
++        if (d->begin_command_buffer() != 0)
++            return VK_ERROR_INITIALIZATION_FAILED;
+ 
+ #if NCNN_BENCHMARK
+         if (d->query_pool)
+@@ -1976,42 +2101,93 @@
+         }
+     }
+ 
+-    // end command buffer
+-    {
+-        d->end_command_buffer();
+-    }
++    d->delayed_commands_recorded = true;
++    if (d->end_command_buffer() != 0)
++        return VK_ERROR_INITIALIZATION_FAILED;
+ 
+-    // acquire queue and reclaim on return
+-    VkQueue compute_queue = vkdev->acquire_queue(vkdev->info.compute_queue_family_index());
++    const uint32_t family = vkdev->info.compute_queue_family_index();
++    VkQueue compute_queue = vkdev->acquire_queue(family);
+     if (compute_queue == 0)
+     {
+         NCNN_LOGE("out of compute queue");
+-        return -1;
++        return VK_ERROR_INITIALIZATION_FAILED;
+     }
+ 
+-    // submit compute
+-    {
+-        VkSubmitInfo submitInfo;
+-        submitInfo.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO;
+-        submitInfo.pNext = 0;
+-        submitInfo.waitSemaphoreCount = 0;
+-        submitInfo.pWaitSemaphores = 0;
+-        submitInfo.pWaitDstStageMask = 0;
+-        submitInfo.commandBufferCount = 1;
+-        submitInfo.pCommandBuffers = &d->compute_command_buffer;
+-        submitInfo.signalSemaphoreCount = 0;
+-        submitInfo.pSignalSemaphores = 0;
++    const VkPipelineStageFlags wait_stage = VK_PIPELINE_STAGE_ALL_COMMANDS_BIT;
++    TimelineSubmitInfo timeline_info = {};
++    timeline_info.sType = timeline_submit_info_type;
++    timeline_info.waitSemaphoreValueCount = wait ? 1 : 0;
++    timeline_info.pWaitSemaphoreValues = wait ? &wait->value : 0;
++    timeline_info.signalSemaphoreValueCount = signal ? 1 : 0;
++    timeline_info.pSignalSemaphoreValues = signal ? &signal->value : 0;
++
++    VkSubmitInfo submit_info = {};
++    submit_info.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO;
++    submit_info.pNext = signal ? &timeline_info : 0;
++    submit_info.waitSemaphoreCount = timeline_info.waitSemaphoreValueCount;
++    submit_info.pWaitSemaphores = wait ? &wait->semaphore : 0;
++    submit_info.pWaitDstStageMask = wait ? &wait_stage : 0;
++    submit_info.commandBufferCount = 1;
++    submit_info.pCommandBuffers = &d->compute_command_buffer;
++    submit_info.signalSemaphoreCount = timeline_info.signalSemaphoreValueCount;
++    submit_info.pSignalSemaphores = signal ? &signal->semaphore : 0;
++
++    // The borrowed queue callback locks only the vkQueueSubmit call.
++    const VkResult ret = vkdev->submit_queue(compute_queue, submit_info, d->compute_command_fence);
++    vkdev->reclaim_queue(family, compute_queue);
++    if (ret != VK_SUCCESS)
++        NCNN_LOGE("vkQueueSubmit failed %d", ret);
+ 
+-        VkResult ret = vkdev->submit_queue(compute_queue, submitInfo, d->compute_command_fence);
+-        if (ret != VK_SUCCESS)
+-        {
+-            NCNN_LOGE("vkQueueSubmit failed %d", ret);
+-            vkdev->reclaim_queue(vkdev->info.compute_queue_family_index(), compute_queue);
+-            return -1;
+-        }
++    return ret;
++}
++
++VkResult VkCompute::submit_async(const VkComputeTimelinePoint* wait, const VkComputeTimelinePoint& signal)
++{
++    if (!vkdev->is_borrowed())
++        return VK_ERROR_FEATURE_NOT_PRESENT;
++    if (d->async_state != VkComputePrivate::open || !signal.semaphore || signal.value == 0 ||
++            (wait && (!wait->semaphore || (wait->semaphore == signal.semaphore && wait->value >= signal.value))))
++        return VK_ERROR_INITIALIZATION_FAILED;
++    if (!d->upload_staging_buffers.empty() || !d->download_post_buffers.empty() ||
++            !d->download_post_mats_fp16.empty() || !d->download_post_mats.empty())
++        return VK_ERROR_FEATURE_NOT_PRESENT;
++
++    d->async_state = VkComputePrivate::sealed;
++    const VkResult ret = submit_commands(wait, &signal);
++    if (ret == VK_SUCCESS)
++    {
++        d->async_state = VkComputePrivate::pending;
++        d->clear_delayed_records();
++        d->pending_dispatch_total = 0;
++    }
++    else if (ret == VK_ERROR_DEVICE_LOST)
++    {
++        d->async_state = VkComputePrivate::device_lost;
+     }
++    return ret;
++}
++
++VkResult VkCompute::wait_async(uint64_t timeout_ns)
++{
++    if (d->async_state == VkComputePrivate::complete)
++        return VK_SUCCESS;
++    if (d->async_state == VkComputePrivate::device_lost)
++        return VK_ERROR_DEVICE_LOST;
++    if (d->async_state != VkComputePrivate::pending)
++        return VK_NOT_READY;
++
++    const VkResult ret = vkWaitForFences(vkdev->vkdevice(), 1, &d->compute_command_fence, VK_TRUE, timeout_ns);
++    if (ret == VK_SUCCESS)
++        d->async_state = VkComputePrivate::complete;
++    else if (ret == VK_ERROR_DEVICE_LOST)
++        d->async_state = VkComputePrivate::device_lost;
++    return ret;
++}
+ 
+-    vkdev->reclaim_queue(vkdev->info.compute_queue_family_index(), compute_queue);
++int VkCompute::submit_and_wait()
++{
++    if (d->async_state != VkComputePrivate::open || submit_commands(0, 0) != VK_SUCCESS)
++        return -1;
+ 
+     // wait
+     {
+@@ -2077,7 +2253,7 @@
+         }
+     }
+ 
+-    d->delayed_records.clear();
++    d->clear_delayed_records();
+ 
+     d->pending_dispatch_total = 0;
+ 
+@@ -2086,6 +2262,9 @@
+ 
+ int VkCompute::reset()
+ {
++    if (d->async_state == VkComputePrivate::pending || d->async_state == VkComputePrivate::device_lost)
++        return -1;
++
+     d->upload_staging_buffers.clear();
+     d->download_post_buffers.clear();
+     d->download_post_mats_fp16.clear();
+@@ -2122,7 +2301,7 @@
+         d->descriptorsets.clear();
+     }
+ 
+-    d->delayed_records.clear();
++    d->clear_delayed_records();
+ 
+     d->pending_dispatch_total = 0;
+ 
+@@ -2154,6 +2333,7 @@
+ #endif // NCNN_BENCHMARK
+     }
+ 
++    d->async_state = VkComputePrivate::open;
+     return 0;
+ }
+ 
+@@ -2165,6 +2345,9 @@
+ #if NCNN_BENCHMARK
+ int VkCompute::create_query_pool(uint32_t _query_count)
+ {
++    if (!d->can_record())
++        return -1;
++
+     d->query_count = _query_count;
+ 
+     VkQueryPoolCreateInfo queryPoolCreateInfo;
+--- a/src/command.h
++++ b/src/command.h
+@@ -18,6 +18,12 @@
+ class ImportAndroidHardwareBufferPipeline;
+ #endif // __ANDROID_API__ >= 26
+ #endif // NCNN_PLATFORM_API
++struct VkComputeTimelinePoint
++{
++    VkSemaphore semaphore;
++    uint64_t value;
++};
++
+ class VkComputePrivate;
+ class NCNN_EXPORT VkCompute
+ {
+@@ -66,6 +72,16 @@
+ 
+     int submit_and_wait();
+ 
++    // Borrowed Vulkan 1.2 device with timelineSemaphore enabled by its owner.
++    // Record GPU-only work. The optional wait and required signal are caller-owned
++    // timeline semaphores on the borrowed device. Retain all data, allocators and
++    // pipelines through wait_async completion. Single host thread per VkCompute.
++    VkResult submit_async(const VkComputeTimelinePoint* wait, const VkComputeTimelinePoint& signal);
++
++    // VK_TIMEOUT keeps the submission pending. A successful wait permits reset().
++    // An unretired submission is waited on when VkCompute is destroyed.
++    VkResult wait_async(uint64_t timeout_ns);
++
+     int reset();
+ 
+     uint64_t pending_dispatch_total() const;
+@@ -84,6 +100,8 @@
+     void barrier_readonly(const VkImageMat& binding);
+ 
+ private:
++    VkResult submit_commands(const VkComputeTimelinePoint* wait, const VkComputeTimelinePoint* signal);
++
+     VkComputePrivate* const d;
+ };
+ 
+--- a/src/gpu.cpp
++++ b/src/gpu.cpp
+@@ -3699,6 +3699,9 @@
+     gpu_info->d->support_VK_KHR_shader_float16_int8 = context.shader_float16 != 0;
+     gpu_info->d->query_extension_properties(get_properties);
+     gpu_info->d->querySubgroupProperties.supportedOperations = 0;
++    // Use the ordinary timeout guard's hardware score for the borrowed device too.
++    // Its extension list remains empty here, so unadvertised features get no bonus.
++    gpu_info->d->evaluate_rough_score();
+ 
+     g_gpu_infos[0] = gpu_info;
+     g_gpu_count = 1;
+@@ -5084,6 +5087,11 @@
+     return memoryType.propertyFlags & VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT;
+ }
+ 
++bool VulkanDevice::is_borrowed() const
++{
++    return d->borrowed != 0;
++}
++
+ VkResult VulkanDevice::submit_queue(VkQueue queue, const VkSubmitInfo& submit_info, VkFence fence) const
+ {
+     const BorrowedVulkanContext* context = d->borrowed;
+--- a/src/gpu.h
++++ b/src/gpu.h
+@@ -508,6 +508,7 @@
+ 
+     VkQueue acquire_queue(uint32_t queue_family_index) const;
+     void reclaim_queue(uint32_t queue_family_index, VkQueue queue) const;
++    bool is_borrowed() const;
+     VkResult submit_queue(VkQueue queue, const VkSubmitInfo& submit_info, VkFence fence) const;
+ 
+     // allocator on this device

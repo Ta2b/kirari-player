@@ -1,0 +1,187 @@
+{
+  "schema": 1,
+  "original_onnx_sha256": "b308e93c3dda3c4f9f968295b2b7b8d1c0583a711bca53a08d51134d9d1cbd5c",
+  "original_param_sha256": "91882e2bd25ff2dadd9966355e9f67d74822d37fe30cf71c5a1d4d01f4112af7",
+  "original_bin_sha256": "770c834575db76b670ff0aaad507460c1eef0dc34a2704f45279f3447305a68b",
+  "original_layer_count": 80,
+  "profile": "Vulkan FP32, m\u00eame NCNN et m\u00eames options que le paquet qualifi\u00e9",
+  "budget_reference_groups": 4194304,
+  "hardware_workgroups": null,
+  "partitions": [
+    {
+      "folder": "part-00",
+      "original_layer_range": [
+        0,
+        30
+      ],
+      "inputs": [
+        {
+          "name": "in0",
+          "whc": [
+            1920,
+            1080,
+            3
+          ],
+          "scalar_bytes": 4,
+          "last_original_consumer": 1
+        }
+      ],
+      "outputs": [
+        {
+          "name": "3",
+          "whc": [
+            960,
+            540,
+            64
+          ],
+          "scalar_bytes": 4,
+          "last_original_consumer": 76
+        },
+        {
+          "name": "15",
+          "whc": [
+            960,
+            540,
+            64
+          ],
+          "scalar_bytes": 4,
+          "last_original_consumer": 76
+        },
+        {
+          "name": "37",
+          "whc": [
+            960,
+            540,
+            64
+          ],
+          "scalar_bytes": 4,
+          "last_original_consumer": 30
+        }
+      ],
+      "original_weight_range": [
+        0,
+        1407284
+      ],
+      "param_sha256": "e571c65c92a253fd915e9d74f263b83068b20a50bbe3ae985d7370a15da7e47b",
+      "bin_sha256": "e344558e2e3406b898aee9545cd1b175ab8956566e8a590dcd4b3afcc7c1ded6",
+      "convolutions": 13
+    },
+    {
+      "folder": "part-01",
+      "original_layer_range": [
+        30,
+        57
+      ],
+      "inputs": [
+        {
+          "name": "37",
+          "whc": [
+            960,
+            540,
+            64
+          ],
+          "scalar_bytes": 4,
+          "last_original_consumer": 30
+        }
+      ],
+      "outputs": [
+        {
+          "name": "70",
+          "whc": [
+            960,
+            540,
+            64
+          ],
+          "scalar_bytes": 4,
+          "last_original_consumer": 57
+        }
+      ],
+      "original_weight_range": [
+        1407284,
+        2786660
+      ],
+      "param_sha256": "063daa64285847a360e2b8f99e09e4adc59b90673f8c19b4762d87b225567368",
+      "bin_sha256": "eac1b68131ab175afdd9924e9d0732e372562d4281a9bad1c55c0da2068bd500",
+      "convolutions": 12
+    },
+    {
+      "folder": "part-02",
+      "original_layer_range": [
+        57,
+        80
+      ],
+      "inputs": [
+        {
+          "name": "70",
+          "whc": [
+            960,
+            540,
+            64
+          ],
+          "scalar_bytes": 4,
+          "last_original_consumer": 57
+        },
+        {
+          "name": "3",
+          "whc": [
+            960,
+            540,
+            64
+          ],
+          "scalar_bytes": 4,
+          "last_original_consumer": 76
+        },
+        {
+          "name": "15",
+          "whc": [
+            960,
+            540,
+            64
+          ],
+          "scalar_bytes": 4,
+          "last_original_consumer": 76
+        }
+      ],
+      "outputs": [
+        {
+          "name": "out0",
+          "whc": [
+            3840,
+            2160,
+            3
+          ],
+          "scalar_bytes": 4,
+          "last_original_consumer": 80
+        }
+      ],
+      "original_weight_range": [
+        2786660,
+        3882828
+      ],
+      "param_sha256": "156969f303c7c9ac06812c6f0c0e8927ea2c4dca3ea43eebf9ef81ba3e84b804",
+      "bin_sha256": "d03a7ca1b9bc6e51dcf88061b51ee8fe293ec19962565648d4dbe53bc29c4972",
+      "convolutions": 10
+    }
+  ],
+  "merge_evidence": {
+    "receipt_sha256": "49d053cc01c0019ec5c71418f89d281a9ffff9728db62c72ed369d727aee1cf8",
+    "groups_budget": 4194304,
+    "max_baseline_groups": [
+      1382608,
+      1260732,
+      1260732,
+      1260732,
+      1260732,
+      1260732,
+      1260732,
+      1260732,
+      959539
+    ],
+    "predicted_groups_by_partition": [
+      3904072,
+      3782196,
+      3481003
+    ],
+    "merged_gpu_measurements": null
+  }
+}

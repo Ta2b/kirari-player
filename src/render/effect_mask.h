@@ -7,17 +7,16 @@
 //
 // Piège majeur : un masque qui bouge d'une image à l'autre fait pulser la luminosité. Le masque est donc :
 //  - dilaté d'une tuile (le halo d'une explosion déborde de la tuile où le flux la voit) ;
-//  - lissé dans le temps, vite vers 1 (l'éclat d'une explosion part tout de suite), lentement vers 0 (une
-//    tuile qui hésite d'une paire à l'autre reste haute) ; une paire tenue ou un fondu n'apprennent rien
-//    (un effet animé en deux ne retombe pas une paire sur deux) ; une coupe pose le masque d'un coup, ce
-//    qu'un changement de plan cache ;
+//  - pour la marge de base seulement, lissé dans le temps, vite vers 1, lentement vers 0 (une tuile qui
+//    hésite d'une paire à l'autre reste haute) ; une tenue prouvée ne change rien ; une coupe pose le masque
+//    d'un coup, ce qu'un changement de plan cache ;
 //  - adouci d'un flou 3 × 3, puis lu en bilinéaire par le GPU.
 // Sans carte, il revient lentement vers 1 partout, puis s'éteint (neutral) : le grade redevient celui
 // d'aujourd'hui, image pour image.
 //
-// Une seconde couche, lissée, dilatée et floutée de même, suit les seuls effets sûrs (la classe effet de la
-// carte) : là, la passe anime ouvre plus large la porte des lumières et monte plus haut (fx_gain, essai du
-// PC du 19 novembre : l'effet se voyait, mais sur 2 % des pixels). Elle ne touche rien hors des effets.
+// Une seconde couche, dilatée et floutée de même mais sans traîne temporelle, suit les éclaircies prouvées
+// de cette source (ou sa tenue identique). Elle ouvre plus large la porte des éclats et monte plus haut
+// (fx_gain). Sans preuve actuelle, ce supplément seul disparaît ; le détecteur local de lumière reste actif.
 #pragma once
 
 #include <cstdint>
@@ -38,10 +37,10 @@ struct EffectTiles {
   // Par tuile, ligne par ligne : kEffectUnsure si la carte ne tranche pas, sinon de 0 (décor ou dessin
   // sûr) à 1 (effet sûr).
   std::vector<float> effect;
-  // Par tuile, 1 sur un effet sûr (la classe effet de la carte), 0 ailleurs ; vide : aucun.
+  // Par tuile, 1 sur une éclaircie prouvée de cette source, 0 ailleurs ; vide : aucun.
   std::vector<float> sure;
   bool cut = false;          // coupe de scène : le masque est posé d'un coup
-  bool hold = false;         // dessin tenu ou fondu : rien n'est appris de la paire
+  bool hold = false;         // tenue identique prouvée : rien n'est appris de la paire
   std::int64_t span_us = 0;  // durée de la paire (pts(b) − pts(a)) ; ≤ 0 : 41 708 µs (23,976 i/s)
 };
 
@@ -57,8 +56,10 @@ class EffectMask {
  public:
   // La carte de la paire suivante. Une coupe sans tuiles (pas de carte du nouveau plan) remet le masque au
   // neutre.
-  void update(const EffectTiles& tiles);
-  // Une paire sans carte (absente, pas encore relue) : retour lent vers le neutre.
+  // Une image intermédiaire du grade écran ne reçoit qu'une fraction du guide de b, avec le vrai pas
+  // temporel d'affichage. Pour la source b, les paramètres par défaut gardent le calcul habituel.
+  void update(const EffectTiles& tiles, float proof_fraction = 1.0F, std::int64_t shown_span_us = 0);
+  // Une paire sans carte (absente, pas encore relue) : suppression immédiate du guide, marge vers le neutre.
   void relax(std::int64_t span_us);
   void reset();
 

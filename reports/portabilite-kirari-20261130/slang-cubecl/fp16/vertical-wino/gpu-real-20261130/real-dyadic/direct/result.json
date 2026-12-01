@@ -1,0 +1,9 @@
+{
+  "shape": "real",
+  "kind": "dyadic",
+  "arm": "direct",
+  "exitcode": 0,
+  "output_sha256": "c44cb25febcc8a8ad3ee67a7c9dae255cecb76d4c1d44ede67c03109bf492a2d",
+  "expected_sha256": "c44cb25febcc8a8ad3ee67a7c9dae255cecb76d4c1d44ede67c03109bf492a2d",
+  "complete": true
+}

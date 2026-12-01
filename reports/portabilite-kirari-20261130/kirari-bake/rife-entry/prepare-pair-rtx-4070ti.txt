@@ -1,0 +1,5 @@
+[2026-12-01 03:54:03.293] [vk_compute] [info] appareil créé : NVIDIA GeForce RTX 4070 Ti (NVIDIA 620.73.04), Vulkan 1.3, UUID 734b8f770247bd1e82eb5a94bb031e31, PCI 0000:01:00.0, timeline, stockage 16 bits, fp16, int16, int8, contrôle des sous-groupes, sous-groupes pleins, atomiques float, sous-groupes de 32, push 256 o, groupe 1024 invocations, partagée 49152 o, tampon 4294967295 o, matrices coopératives présentes mais NON activées sur ce VkDevice
+padded=1920x1088 planes=11 mesh=1 replicate=0 exact_words=22978560
+padded=24x16 planes=11 mesh=0 replicate=1 exact_words=4224
+padded=24x16 planes=7 mesh=0 replicate=0 exact_words=4224
+padded=24x16 planes=6 mesh=0 replicate=1 exact_words=4224

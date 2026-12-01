@@ -1,0 +1,53 @@
+{
+  "shape": [
+    1,
+    11,
+    68,
+    120
+  ],
+  "reference_shape": [
+    1,
+    11,
+    68,
+    120
+  ],
+  "dtype": "float32",
+  "atol": 0.0001,
+  "rtol": 0.0001,
+  "pass": false,
+  "finite": true,
+  "max_abs": 0.0013089179992675781,
+  "rmse": 3.3622095955209386e-05,
+  "outside_tolerance": 831,
+  "elements": 89760,
+  "oracle": {
+    "version": "1.30.0",
+    "backend": "CPUExecutionProvider",
+    "onnx_sha256": "73eb0dfb39e18d3380f04c7bb7f10901bd1d57b9e63b3f19c727574b69872fe0",
+    "output": "/aligner/blocks.2/out_conv/Conv_output_0",
+    "output_sha256_raw_le": "4feebf10304eb91e3fbdf2ea5638769571e6d7a2a4344e512bb05250e7a08fac"
+  },
+  "import_basis_sha256": "73eb0dfb39e18d3380f04c7bb7f10901bd1d57b9e63b3f19c727574b69872fe0",
+  "original_f16_onnx_sha256": "99aae9393d94449987e71546d24d66c7c0c030e4e060476d0bb80113cad3b601",
+  "runtime": {
+    "backend": "CPU",
+    "version": "3.6.2",
+    "main_forward_type": 0,
+    "winograd_hint": 3,
+    "output_bytes": 359040,
+    "runner_sha256": "97cbe06156202731c33b32232a426274150a7b5156edc271d5702088e59f340e",
+    "model_sha256": "8c4764192a18ba341f648e1a5d68acb9faac2af981528f0e2841a1dca746aa00"
+  },
+  "input": {
+    "shape": [
+      1,
+      26,
+      270,
+      480
+    ],
+    "dtype": "float16",
+    "sha256_raw_le": "ac829b1004be0863f92247356bdb2d9b253f253e2885fdfc33d97a1ce3e4ee94",
+    "fixture": "temporalfix-b2",
+    "seed": 1729
+  }
+}

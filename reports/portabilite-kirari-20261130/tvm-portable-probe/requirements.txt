@@ -1,0 +1,3 @@
+# Official PyPI wheels, isolated experimental target, not a Kirari dependency.
+apache-tvm==0.27.0.post1 --hash=sha256:f503fc903b6e16fda5daacac6698ecb8bc38937f57da7aa29f6c7ab169d08657
+apache-tvm-ffi==0.1.16 --hash=sha256:0649b9ade81b984705068aa74a721bcccbe3270fa332b22e40b2471f90d9701e

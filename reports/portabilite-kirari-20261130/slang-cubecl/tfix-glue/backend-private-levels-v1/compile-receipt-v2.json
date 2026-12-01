@@ -1,0 +1,37 @@
+{
+  "gpu": false,
+  "objects": [
+    {
+      "source": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/slang-cubecl/tfix-glue/backend-private-corrected-v1/overlay/src/gpu/vulkan/backend/tfix_fused_engine.cpp",
+      "source_sha256": "f70d56b60c8b3b94b08a92e183c4204e54035baadd5bd8143c1ca13e1d8ccc8b",
+      "historical_command_sha256": "23532eb6cc3279c9669901eeaadfb8ee68abdc0aa9f0e26c2eaeb84e6538ac22",
+      "object": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/slang-cubecl/tfix-glue/backend-private-levels-v1/objects-v2/tfix_fused_engine.cpp.o",
+      "object_sha256": "d79c1998ab78911182000aca7b986c5dd9057e31c32f0224769f3da6828479f7",
+      "bytes": 81472
+    },
+    {
+      "source": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/slang-cubecl/tfix-glue/backend-private-levels-v1/overlay/src/gpu/vulkan/backend/vulkan_tfix_fused.cpp",
+      "source_sha256": "96d89c0a7843adcc28589082c60f46f87fb114ce2f5d97d8c4498a5ded6165cb",
+      "historical_command_sha256": "e91fbe3e872356555e008337514e5f1e92658e74aac1da97e398f19b91a6347a",
+      "object": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/slang-cubecl/tfix-glue/backend-private-levels-v1/objects-v2/vulkan_tfix_fused.cpp.o",
+      "object_sha256": "ff9c6a27c4364b70cce6949e38596aa24871ddd88e5283160187fdcc9249ed5e",
+      "bytes": 160704
+    },
+    {
+      "source": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/slang-cubecl/tfix-glue/backend-private-corrected-v1/overlay/src/gpu/vulkan/backend/vulkan_backend.cpp",
+      "source_sha256": "e38261d3afbe580eb87c36f08eb50a641e5dbf3605a1ec1a1ebb63d5b80a5baa",
+      "historical_command_sha256": "5d766e619ecfa44a5b48007be3844a0ce580b3b7f69da1ea8bf94692729a9938",
+      "object": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/slang-cubecl/tfix-glue/backend-private-levels-v1/objects-v2/vulkan_backend.cpp.o",
+      "object_sha256": "ef401088d96626bd5cc6c3725145274e5a7fe84be84ec68893a760f80ce8ea68",
+      "bytes": 445608
+    },
+    {
+      "source": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/slang-cubecl/tfix-glue/backend-private-levels-v1/overlay/src/app/play/chain_temporal.cpp",
+      "source_sha256": "2f485be3a4d528222f51f3e2e6a85e0aa86405eefc7fc05777119f29d216c71d",
+      "historical_command_sha256": "5d690a61dc4806f7fb62a9e922f5b942cf7a6a97bc1b40a6f8cd6baf32c9f666",
+      "object": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/slang-cubecl/tfix-glue/backend-private-levels-v1/objects-v2/chain_temporal.cpp.o",
+      "object_sha256": "5d3aee751df791a75a7ca2194550285f1d6f65db9955a0d8e68f1039f551b281",
+      "bytes": 280528
+    }
+  ]
+}

@@ -1,0 +1,26 @@
+{
+  "scope": "manual GPU MLIR\u2192SPIR-V dialect\u2192IREE Vulkan serializer; no CUDA frontend or GPU",
+  "input_dialect_sha256": "f5f9a1da269aa2aa7927cef9bad56128f2e83c5b91613619924d02e28744cb24",
+  "wrapper_sha256": "d86521d919ae4d23eed5baf392585c41c1d05804940eb5a6eb66c07a535ba502",
+  "command": [
+    "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/iree-custom-c64/cpu-v1/tool/iree/compiler/_mlir_libs/iree-compile",
+    "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/polygeist-probe/serialize-cpu-v1/pool_hal_target.mlir",
+    "--compile-from=executable-targets",
+    "--compile-to=hal",
+    "--iree-hal-target-device=vulkan",
+    "--iree-vulkan-target=ada",
+    "--iree-vulkan-dispatch-abi=descriptors",
+    "--iree-hal-link-executables=false",
+    "--iree-hal-dump-executable-binaries-to=/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/polygeist-probe/serialize-cpu-v1/binaries",
+    "-o",
+    "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/polygeist-probe/serialize-cpu-v1/pool_hal.mlir"
+  ],
+  "exit": 0,
+  "spirv": [
+    {
+      "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/polygeist-probe/serialize-cpu-v1/binaries/pool_serializer_pool_ex_pool.spv",
+      "sha256": "4f77093876f4be288cb4052c0481129926b9494b10e2fda7890df21d6789ff1b",
+      "val_exit": 0
+    }
+  ]
+}

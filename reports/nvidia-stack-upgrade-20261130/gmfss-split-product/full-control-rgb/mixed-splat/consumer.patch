@@ -1,0 +1,75 @@
+--- a/src/gpu/cuda/backend/gmfss_kernels.h
++++ b/src/gpu/cuda/backend/gmfss_kernels.h
+@@ -12,7 +12,7 @@
+ 
+ struct SoftSplatParams {
+   const void* source = nullptr;  // 1 × channels × height × width, FP16
+-  const void* motion = nullptr;  // 1 × 3 × height × width, FP16 : fx, fy, z pour t = 1
++  const void* motion = nullptr;  // FP16 : plans fx, fy, z ; seul le plan z quand flow_xy est fourni
+   int width = 0;
+   int height = 0;
+   int channels = 0;
+@@ -25,6 +25,7 @@
+   bool reuse_weights = false;  // le premier lot du même travail les a déjà accumulés
+   int out_pitch = 0;           // 0 : plans ; > 0 : HWC ; < 0 : groupes C8, out pointe le début du côté
+   int out_first = 0;           // C8 : canal de la première somme de cette étape dans le côté
++  const float* flow_xy = nullptr;  // Deux plans FP32 sur la même grille, en pixels du niveau.
+ };
+ 
+ inline constexpr int kMaxSplatJobs = 8;
+--- a/src/gpu/cuda/backend/gmfss_kernels.cu
++++ b/src/gpu/cuda/backend/gmfss_kernels.cu
+@@ -124,9 +124,15 @@
+   if (pixel) {
+     const auto* motion = static_cast<const __half*>(p.motion);
+     s.i = at(x, y, p.width);
+-    fx = __half2float(motion[s.i]);
+-    fy = __half2float(motion[plane + s.i]);
+-    s.z = __half2float(motion[2 * plane + s.i]);
++    if (p.flow_xy == nullptr) {
++      fx = __half2float(motion[s.i]);
++      fy = __half2float(motion[plane + s.i]);
++      s.z = __half2float(motion[2 * plane + s.i]);
++    } else {
++      fx = p.flow_xy[s.i];
++      fy = p.flow_xy[plane + s.i];
++      s.z = __half2float(motion[s.i]);
++    }
+   }
+   s.tx = static_cast<float>(x) + p.s * fx;
+   s.ty = static_cast<float>(y) + p.s * fy;
+--- a/src/gpu/cuda/backend/gmfss_splat_indexed.cu
++++ b/src/gpu/cuda/backend/gmfss_splat_indexed.cu
+@@ -72,8 +72,11 @@
+ __device__ bool project(SoftSplatParams p, int src, int pixels, Projection& q) {
+   const auto* motion = static_cast<const __half*>(p.motion);
+   const int y = src / p.width, x = src - y * p.width;
+-  const float tx = static_cast<float>(x) + p.s * __half2float(motion[src]);
+-  const float ty = static_cast<float>(y) + p.s * __half2float(motion[pixels + src]);
++  const bool separate = p.flow_xy != nullptr;
++  const float fx = separate ? p.flow_xy[src] : __half2float(motion[src]);
++  const float fy = separate ? p.flow_xy[pixels + src] : __half2float(motion[pixels + src]);
++  const float tx = static_cast<float>(x) + p.s * fx;
++  const float ty = static_cast<float>(y) + p.s * fy;
+   if (!(tx > -1.F && ty > -1.F && tx < static_cast<float>(p.width) && ty < static_cast<float>(p.height)))
+     return false;
+   q.left = __float2int_rd(tx);
+@@ -82,7 +85,7 @@
+   q.south = ty - static_cast<float>(q.top);
+   q.west = static_cast<float>(q.left + 1) - tx;
+   q.north = static_cast<float>(q.top + 1) - ty;
+-  const float z = __half2float(motion[2 * pixels + src]);
++  const float z = __half2float(motion[(separate ? 0 : 2 * pixels) + src]);
+   q.factor = expf(p.s * fminf(fmaxf(z, -kernels::kGmfssMetricLimit), kernels::kGmfssMetricLimit));
+   return true;
+ }
+@@ -280,7 +283,8 @@
+ }
+ 
+ bool same_projection(const SoftSplatParams& a, const SoftSplatParams& b) {
+-  return a.motion == b.motion && a.width == b.width && a.height == b.height && a.s == b.s;
++  return a.motion == b.motion && a.flow_xy == b.flow_xy && a.width == b.width && a.height == b.height &&
++         a.s == b.s;
+ }
+ 
+ cudaError_t enqueue_index(const SoftSplatParams& p, SplatIndex index, std::size_t pixels,

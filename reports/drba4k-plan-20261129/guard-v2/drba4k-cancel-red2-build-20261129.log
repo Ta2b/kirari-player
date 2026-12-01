@@ -1,0 +1,3 @@
+[0/2] Re-checking globbed directories...
+[1/3] Building CXX object tests/unit/prepare/CMakeFiles/kirari_prepare_tests.dir/prebuilt_test.cpp.o
+[2/3] Linking CXX executable tests/unit/prepare/kirari_prepare_tests

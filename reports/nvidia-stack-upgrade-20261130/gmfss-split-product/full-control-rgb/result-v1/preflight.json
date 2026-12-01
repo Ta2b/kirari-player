@@ -1,0 +1,28 @@
+{
+  "plan_sha256_current": "60e95ecd5e7482347bddbd7933f8e8e1b13b6accf399b25ab17703e65c0fb3f7",
+  "historical_plan_sha_available": false,
+  "runtime_loader": "\tlinux-vdso.so.1 (0x00007fb34ad91000)\n\tlibnvonnxparser.so.11 => /home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/trt-11.5-candidat/TensorRT-11.5.0.63/lib/libnvonnxparser.so.11 (0x00007fb34a600000)\n\tlibstdc++.so.6 => /usr/lib/libstdc++.so.6 (0x00007fb34a200000)\n\tlibm.so.6 => /usr/lib/libm.so.6 (0x00007fb34aa4f000)\n\tlibgcc_s.so.1 => /usr/lib/libgcc_s.so.1 (0x00007fb34aa19000)\n\tlibc.so.6 => /usr/lib/libc.so.6 (0x00007fb349e00000)\n\t/lib64/ld-linux-x86-64.so.2 => /usr/lib64/ld-linux-x86-64.so.2 (0x00007fb34ad93000)\n\tlibrt.so.1 => /usr/lib/librt.so.1 (0x00007fb34aa12000)\n\tlibdl.so.2 => /usr/lib/libdl.so.2 (0x00007fb34aa0d000)\n\tlibpthread.so.0 => /usr/lib/libpthread.so.0 (0x00007fb34aa08000)\n",
+  "feature_independence": {
+    "outputs": 6,
+    "ancestor_nodes": 82,
+    "gmflow_or_metric_dependency": false
+  },
+  "expected_outputs_per_case_bytes": 27924480,
+  "peak_raw_bytes": 110315520,
+  "cap_bytes": 150000000,
+  "M3_historical": {
+    "eligible": false,
+    "failures": [
+      [
+        "mire-translation",
+        "/metricnet/Concat_30_output_0"
+      ],
+      [
+        "mire-occlusion",
+        "/metricnet/Concat_30_output_0"
+      ]
+    ],
+    "scope": "seule parit\u00e9 M3, aucun chrono/tuner/promotion"
+  },
+  "identity_rule": "27/27 raw outputs SHA before RGB, same inspected graph and current plan SHA; historical plan file SHA absent"
+}

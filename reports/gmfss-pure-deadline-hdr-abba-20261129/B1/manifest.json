@@ -1,0 +1,28 @@
+{
+  "argv": [
+    "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/release-stable-45865593/kirari",
+    "play",
+    "/home/ta2b/Downloads/[MTBB] Shingeki no Kyojin S1 (BD 1080p)/[MTBB] Shingeki no Kyojin - 01v2 (BD 1080p) [0FE64CCD].mkv",
+    "--debug",
+    "--mute",
+    "--no-resume",
+    "--present=wayland",
+    "--window=1280x720",
+    "--start=220.0",
+    "--work-height=1080",
+    "--model=/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/lecteur-zml/src/app/models/onnx/2x_AnimeJaNai_HD_V3.1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx",
+    "--rife=2",
+    "--motion=gmfss",
+    "--rife-model=/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/lecteur-zml/src/app/models/rife/rife_v4.22_lite.onnx",
+    "--trt-cache-only",
+    "--gmfss-dir=/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/lecteur-zml/src/app/models/rife",
+    "--seconds=20.0",
+    "--data-dir=/tmp/kirari-gmfss-deadline-hdr-abba-20261129/B1/settings",
+    "--stats=/tmp/kirari-gmfss-deadline-hdr-abba-20261129/B1/lecture.tsv",
+    "--bench-out=/tmp/kirari-gmfss-deadline-hdr-abba-20261129/B1/lecture.toml"
+  ],
+  "deadline": true,
+  "grade": true,
+  "measured": true,
+  "telemetry_before": "47.82, 2835 MHz, 83.76 W, 3704 MiB"
+}

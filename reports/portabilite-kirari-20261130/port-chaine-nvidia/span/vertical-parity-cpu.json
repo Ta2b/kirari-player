@@ -1,0 +1,347 @@
+{
+  "source_frame_sha256": "8c8b55645d1aec50a10d960b8f278f20fe2bfbbdf3ffc3eeef58cca7c41d137f",
+  "model_sha256": {
+    "64": "b308e93c3dda3c4f9f968295b2b7b8d1c0583a711bca53a08d51134d9d1cbd5c",
+    "48": "7b804d87320f37b7269d6e27796046fbd975e95e2aa1f65d5557f52a36282716"
+  },
+  "crop_nchw_yx": [
+    [
+      320,
+      338
+    ],
+    [
+      768,
+      902
+    ]
+  ],
+  "cases": [
+    {
+      "case": "c64-layer1-capture",
+      "conv": "/block_1/c1_r/eval_conv/Conv",
+      "shape_hwc": [
+        9,
+        67,
+        64
+      ],
+      "files_sha256": {
+        "input.f16": "1d31e57a4078f905a46b416beeffcf5ef386ccf36d69caa1631ac791b6ff8ea4",
+        "weights.f16": "c8778e4d045ad9de1e3f3f52a6231612d6a3c2062e42e3bf2fd6a848a632d948",
+        "bias.f32": "f7aef4a277db43a3f7bd106b04835e95b9c01e868750f04cf8460df75e68bfcd",
+        "direct.f32": "b7b5a8c5a63be4db9f0e7cd8ea367f707ae48822687f1d2ffdf04696379087e7"
+      },
+      "profiles": {
+        "a32": {
+          "cpu_vs_direct": {
+            "max": 0.0003884732723236084,
+            "p99": 0.0001520439237356183,
+            "rms": 4.5098052496222377e-05
+          },
+          "gpu_vs_direct_limits": {
+            "max": 0.004333570599555969,
+            "p99": 0.0011438108161091801,
+            "rms": 0.0010261703577458445
+          }
+        },
+        "a16": {
+          "cpu_vs_direct": {
+            "max": 0.0006043203175067902,
+            "p99": 0.00024737134575843764,
+            "rms": 6.935463197687932e-05
+          },
+          "gpu_vs_direct_limits": {
+            "max": 0.0045710023492574695,
+            "p99": 0.0012486709803342815,
+            "rms": 0.0010528525951745674
+          }
+        }
+      }
+    },
+    {
+      "case": "c64-layer1-pixel",
+      "conv": "/block_1/c1_r/eval_conv/Conv",
+      "shape_hwc": [
+        1,
+        1,
+        64
+      ],
+      "files_sha256": {
+        "input.f16": "e7d7683b6460c505f6e2a0676a102b5191d1c86a23325464eb100b98c125a3e2",
+        "weights.f16": "c8778e4d045ad9de1e3f3f52a6231612d6a3c2062e42e3bf2fd6a848a632d948",
+        "bias.f32": "f7aef4a277db43a3f7bd106b04835e95b9c01e868750f04cf8460df75e68bfcd",
+        "direct.f32": "076c88b4526ef81b8d7845c2c200b732c937e3888f2322406a2ee950a178123a"
+      },
+      "profiles": {
+        "a32": {
+          "cpu_vs_direct": {
+            "max": 0.0009601116180419922,
+            "p99": 0.0007059669494628895,
+            "rms": 0.00021116661229870874
+          },
+          "gpu_vs_direct_limits": {
+            "max": 0.00886862277984619,
+            "p99": 0.0027296886444091784,
+            "rms": 0.00218540827352858
+          }
+        },
+        "a16": {
+          "cpu_vs_direct": {
+            "max": 0.0013816356658935547,
+            "p99": 0.0011368036270141592,
+            "rms": 0.00028209735412777515
+          },
+          "gpu_vs_direct_limits": {
+            "max": 0.00933229923248291,
+            "p99": 0.0032036089897155753,
+            "rms": 0.0022634320895405526
+          }
+        }
+      }
+    },
+    {
+      "case": "c64-layer1-tuile",
+      "conv": "/block_1/c1_r/eval_conv/Conv",
+      "shape_hwc": [
+        4,
+        32,
+        64
+      ],
+      "files_sha256": {
+        "input.f16": "b10778be55755cdb12ac3a2cd8e8d335043000d78fe8d4d621e816020fd2c726",
+        "weights.f16": "c8778e4d045ad9de1e3f3f52a6231612d6a3c2062e42e3bf2fd6a848a632d948",
+        "bias.f32": "f7aef4a277db43a3f7bd106b04835e95b9c01e868750f04cf8460df75e68bfcd",
+        "direct.f32": "0ff844a7cfb155e58cb69f1738f06f2801471845d35ab91111aada3fadf6520b"
+      },
+      "profiles": {
+        "a32": {
+          "cpu_vs_direct": {
+            "max": 0.0034439563751220703,
+            "p99": 0.001668336391448976,
+            "rms": 0.00044921376192192275
+          },
+          "gpu_vs_direct_limits": {
+            "max": 0.03503835201263428,
+            "p99": 0.009647670030593873,
+            "rms": 0.008306635138114115
+          }
+        },
+        "a16": {
+          "cpu_vs_direct": {
+            "max": 0.008840560913085938,
+            "p99": 0.0035834014415740997,
+            "rms": 0.0009248948704513795
+          },
+          "gpu_vs_direct_limits": {
+            "max": 0.04097461700439453,
+            "p99": 0.01175424158573151,
+            "rms": 0.008829884357496518
+          }
+        }
+      }
+    },
+    {
+      "case": "c64-layer2-capture",
+      "conv": "/block_1/c2_r/eval_conv/Conv",
+      "shape_hwc": [
+        9,
+        67,
+        64
+      ],
+      "files_sha256": {
+        "input.f16": "0f5062e0cdeaaf9fe6e1c48860b5bff1d2e6fbb5dae9d7ca7aec32ced27d8746",
+        "weights.f16": "6fc8730f45b11eae741ab9c11642d3a4308daa5cefd1a62c3fd3c04e55f17989",
+        "bias.f32": "c91dfae0fd17b93ade428b018617b90b8cc722dfb1d38406950dc82f67491fdf",
+        "direct.f32": "c106e9ba7416b687b7428bfdb1e38a5dfa63e23076b8f4e49632fed4fc1ea509"
+      },
+      "profiles": {
+        "a32": {
+          "cpu_vs_direct": {
+            "max": 0.00048141926527023315,
+            "p99": 0.000218231119215488,
+            "rms": 6.634338257234055e-05
+          },
+          "gpu_vs_direct_limits": {
+            "max": 0.0044358111917972565,
+            "p99": 0.0012166167311370368,
+            "rms": 0.0010495402208295745
+          }
+        },
+        "a16": {
+          "cpu_vs_direct": {
+            "max": 0.0007387418299913406,
+            "p99": 0.00031845770776271786,
+            "rms": 9.664279924834273e-05
+          },
+          "gpu_vs_direct_limits": {
+            "max": 0.0047188660129904745,
+            "p99": 0.0013268659785389896,
+            "rms": 0.001082869579173177
+          }
+        }
+      }
+    },
+    {
+      "case": "c48-layer1-capture",
+      "conv": "/block_1/c1_r/eval_conv/Conv",
+      "shape_hwc": [
+        9,
+        67,
+        48
+      ],
+      "files_sha256": {
+        "input.f16": "ad42a89a1cdc2f5ead9bee2ecad329faa2d6d12d74bd7d605d35c97939f38377",
+        "weights.f16": "72cf17829dac9009ffbbc1a362bcff1d274dbdf7051f7777b2d9f3c792137647",
+        "bias.f32": "3d3bdc0ec79b7721d6e43131e22cf20884f62d87831f6b8eacafc87dcd082cc0",
+        "direct.f32": "9fe9c0783165441485352fafaf0a89abde299182b617e726a7f50bdd4d9559a8"
+      },
+      "profiles": {
+        "a32": {
+          "cpu_vs_direct": {
+            "max": 0.0002245008945465088,
+            "p99": 0.00013508111238479613,
+            "rms": 4.421533059312683e-05
+          },
+          "gpu_vs_direct_limits": {
+            "max": 0.004153200984001159,
+            "p99": 0.0011251517236232757,
+            "rms": 0.0010251993636524396
+          }
+        },
+        "a16": {
+          "cpu_vs_direct": {
+            "max": 0.0003610551357269287,
+            "p99": 0.00018580466508865356,
+            "rms": 5.783832412546029e-05
+          },
+          "gpu_vs_direct_limits": {
+            "max": 0.004303410649299622,
+            "p99": 0.001180947631597519,
+            "rms": 0.0010401846565380062
+          }
+        }
+      }
+    },
+    {
+      "case": "c48-layer1-pixel",
+      "conv": "/block_1/c1_r/eval_conv/Conv",
+      "shape_hwc": [
+        1,
+        1,
+        48
+      ],
+      "files_sha256": {
+        "input.f16": "513189b4f635934f78f8f3b738ee7d7df2e4c0f7106654bcd1b742bd4ba93e93",
+        "weights.f16": "72cf17829dac9009ffbbc1a362bcff1d274dbdf7051f7777b2d9f3c792137647",
+        "bias.f32": "3d3bdc0ec79b7721d6e43131e22cf20884f62d87831f6b8eacafc87dcd082cc0",
+        "direct.f32": "5e70089b0df7abec38ee3142b521ff35e673581b2f0aaf6a5d52d425158537b8"
+      },
+      "profiles": {
+        "a32": {
+          "cpu_vs_direct": {
+            "max": 0.0006208419799804688,
+            "p99": 0.0005932760238647461,
+            "rms": 0.00018470454994754857
+          },
+          "gpu_vs_direct_limits": {
+            "max": 0.008495426177978516,
+            "p99": 0.002605728626251221,
+            "rms": 0.0021563000049423034
+          }
+        },
+        "a16": {
+          "cpu_vs_direct": {
+            "max": 0.0008248090744018555,
+            "p99": 0.0007922005653381349,
+            "rms": 0.0002763823606329259
+          },
+          "gpu_vs_direct_limits": {
+            "max": 0.00871978998184204,
+            "p99": 0.0028245456218719484,
+            "rms": 0.0022571455966962184
+          }
+        }
+      }
+    },
+    {
+      "case": "c48-layer1-tuile",
+      "conv": "/block_1/c1_r/eval_conv/Conv",
+      "shape_hwc": [
+        4,
+        32,
+        48
+      ],
+      "files_sha256": {
+        "input.f16": "8e32399416085c5b145798bba45863ed4cc2ef4e89ad2d319dbe4b7328cb14b5",
+        "weights.f16": "72cf17829dac9009ffbbc1a362bcff1d274dbdf7051f7777b2d9f3c792137647",
+        "bias.f32": "3d3bdc0ec79b7721d6e43131e22cf20884f62d87831f6b8eacafc87dcd082cc0",
+        "direct.f32": "d914d23af8cb04c3960e34a65eca8819e041dae4bc304d337beff843cfec017d"
+      },
+      "profiles": {
+        "a32": {
+          "cpu_vs_direct": {
+            "max": 0.0034780502319335938,
+            "p99": 0.0014717817306518534,
+            "rms": 0.0004011174348261364
+          },
+          "gpu_vs_direct_limits": {
+            "max": 0.019450855255126954,
+            "p99": 0.005525209903717038,
+            "rms": 0.00434747917830875
+          }
+        },
+        "a16": {
+          "cpu_vs_direct": {
+            "max": 0.005189418792724609,
+            "p99": 0.0028257679939270013,
+            "rms": 0.0007016070481524113
+          },
+          "gpu_vs_direct_limits": {
+            "max": 0.02133336067199707,
+            "p99": 0.007014594793319702,
+            "rms": 0.004678017752967652
+          }
+        }
+      }
+    },
+    {
+      "case": "c48-layer2-capture",
+      "conv": "/block_1/c2_r/eval_conv/Conv",
+      "shape_hwc": [
+        9,
+        67,
+        48
+      ],
+      "files_sha256": {
+        "input.f16": "9a81ac350aff00c8885c4b86f1c94a675cdb839a8064597f7e9c802ee467e459",
+        "weights.f16": "aa12ce8023b55a610706864107897975687d1ea1b5417bf12f981e543fe13555",
+        "bias.f32": "b57377f02a9e50ce7bf7bc109d3b61b0f45665e3729397a209c714a6fa3b6036",
+        "direct.f32": "7184497e1fc71db253a02203abbd0c7a2c605136bc1c2c0d50d0b5c78396b015"
+      },
+      "profiles": {
+        "a32": {
+          "cpu_vs_direct": {
+            "max": 0.0008418802171945572,
+            "p99": 0.00032149512320756913,
+            "rms": 9.982059898655432e-05
+          },
+          "gpu_vs_direct_limits": {
+            "max": 0.004832318238914013,
+            "p99": 0.0013302071355283261,
+            "rms": 0.0010863651588852098
+          }
+        },
+        "a16": {
+          "cpu_vs_direct": {
+            "max": 0.0010209036991000175,
+            "p99": 0.0004188938066363332,
+            "rms": 0.00013340164300894072
+          },
+          "gpu_vs_direct_limits": {
+            "max": 0.0050292440690100195,
+            "p99": 0.0014373456872999665,
+            "rms": 0.0011233043073098348
+          }
+        }
+      }
+    }
+  ]
+}

@@ -387,6 +387,10 @@ std::expected<void, Refusal> play(const PlayOptions& launch_options, const Playe
   SnapshotPlan snapshot{.path = options.snapshot,
                         .at_us = options.snapshot_at_us,
                         .frames = options.snapshot_frames,
+                        .filter = {.interpolated = options.snapshot_interpolated,
+                                   .media_at_us = options.snapshot_media_at_us,
+                                   .video_only = options.snapshot_video_only,
+                                   .presented = options.snapshot_presented},
                         .pause_at_us = options.pause_at_us};
   std::size_t next_key = 0;
 
@@ -605,8 +609,8 @@ std::expected<void, Refusal> play(const PlayOptions& launch_options, const Playe
       library_wanted = wanted;
       // A31-03 : le moteur choisi refuse ce GPU (pilote trop ancien, module abîmé) : un autre le remplace,
       // plus lent ; dit à l'écran une fois, la raison au journal et dans Vidéo > Général.
-      if (const std::optional<core::EngineId> in_use = engine_of_library(library->path());
-          wanted && in_use && wanted != in_use)
+      if (const std::optional<core::EngineId> in_use = fallback_engine(library->path(), *engines);
+          wanted && in_use)
         engine_fallback = fallback_notice(library->passed_over_code(), *wanted, *in_use);
     }
 

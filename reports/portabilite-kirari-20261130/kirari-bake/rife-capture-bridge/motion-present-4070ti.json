@@ -1,0 +1,16 @@
+{
+  "width": 3840,
+  "height": 2160,
+  "presented": 2,
+  "reuse_slot_timeline": [
+    0,
+    1,
+    2,
+    3,
+    4
+  ],
+  "rgb_code_max_delta": 0,
+  "rgb_code_mismatches": 0,
+  "alpha_exact_both": true,
+  "different_times": true
+}

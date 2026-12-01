@@ -31,6 +31,9 @@ namespace kirari::gpu::cuda {
 
 class SharedActivations;
 class GmflowPairFlowNet;
+namespace gmfss_trial {
+struct Scratch;
+}
 
 class GmfssPairEngine final : public Engine {
  public:
@@ -62,11 +65,12 @@ class GmfssPairEngine final : public Engine {
   // réseau par réseau (gmfss_trial.h) ; le natif n'est gardé que si chacune des quatorze sorties tient min_db
   // contre TensorRT (rapporté à l'étendue de la sortie de TensorRT) et s'il le bat d'au moins 2 % en temps.
   // Les lignes du journal, la dernière disant ce qui a été retenu ; refus : l'essai n'a pas pu tourner (la
-  // paire entière reste).
+  // paire entière reste si le drain des captures d'essai est réussi).
   std::expected<std::vector<std::string>, Refusal> try_native(
       const prepare::GmfssPairNets& nets, std::span<const std::byte> pair,
       const std::shared_ptr<SharedActivations>& shared, double min_db, bool fast = false);
   bool native() const { return native_on_; }
+  bool trial_clean() const { return full_->trial_clean() && flow_->trial_clean(); }
 
   // Les sorties de la paire, dans l'ordre de kOutputNames (gmfss_pair_engine.cpp) : half0, half1, puis par
   // côté feature{k}_1, source{k}_2, source{k}_3, enfin motion{k}_{l}, rangés k · 3 + l - 1.
@@ -81,6 +85,9 @@ class GmfssPairEngine final : public Engine {
 
  private:
   GmfssPairEngine() = default;
+  std::expected<std::vector<std::string>, Refusal> try_native_on(
+      gmfss_trial::Scratch& scratch, const prepare::GmfssPairNets& nets, std::span<const std::byte> pair,
+      const std::shared_ptr<SharedActivations>& shared, double min_db, bool fast);
   std::expected<void, Refusal> enqueue_native(cudaStream_t stream,
                                               const std::shared_ptr<SharedActivations>& shared,
                                               const Tensor& frames, std::span<const Tensor> outputs,

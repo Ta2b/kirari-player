@@ -1,0 +1,12 @@
+{
+  "cache_before": {},
+  "strict_keys": [
+    "rife_v4.22_lite-fusion3-1088x1920-8b30b93ef8ab0b3c-bloc0.fp32-bdff326cb01fdf6d.ajpvk",
+    "rife_v4.22_lite-fusion3-1088x1920-8b30b93ef8ab0b3c-bloc1.fp32-afcc3f99a4576147.ajpvk",
+    "rife_v4.22_lite-fusion3-1088x1920-8b30b93ef8ab0b3c-bloc2-087bf23459f56810.ajpvk",
+    "rife_v4.22_lite-fusion3-1088x1920-8b30b93ef8ab0b3c-bloc3-6379d12f7e5bb2a3.ajpvk",
+    "rife_v4.22_lite-fusion3-1088x1920-8b30b93ef8ab0b3c-encode.fp32-96d8af459170b622.ajpvk"
+  ],
+  "probe_sha256": "1b15530988f10a777af0d563892b23fe592cd184661bf42aa871edc75cbb7efc",
+  "cap_s": 600
+}

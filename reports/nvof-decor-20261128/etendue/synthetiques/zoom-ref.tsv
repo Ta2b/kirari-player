@@ -1,0 +1,4 @@
+pair	candidate	published	support	residual	fence_n	fence_safe	score_n	score_safe	actor_n	actor_safe	m0	m1	m2	m3	m4	m5	cut	fade	on_drawing	on_effect	p0	p1	p2	p3	p4	p5	primary_residual	primary_skip	primary_tiles	secondary_tiles	primary_after	effect_after	gap50	gap95	gapmax
+0	0	0	0	-1	80	0	190	0	493	0	0	0	0	0	0	0	0	0	0	0	2.99912	0.95875	0.000798986	-0.00098971	-0.000781063	0.960424	0.00601744	0	2040	0	2040	0	-1	-1	-1
+1	0	0	0	-1	80	0	190	0	493	0	0	0	0	0	0	0	0	0	0	0	2.99319	0.958635	0.000807154	-0.000860514	-0.000627794	0.961394	0.00632827	0	2040	0	2040	0	-1	-1	-1
+2	0	0	0	-1	80	0	190	0	493	0	0	0	0	0	0	0	0	0	0	0	2.98743	0.959135	0.000951594	-0.00121585	-0.00134443	0.96114	0.00612748	0	2040	0	2040	0	-1	-1	-1

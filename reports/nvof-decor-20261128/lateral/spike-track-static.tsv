@@ -1,0 +1,4 @@
+pair	mainfit	mainref	maincheck	bound	outliers	secondfit	secondref	secondcheck	support	stable	left	right	gap	error	shift	tracked	span_x	span_y	fence_n	fence_primary	fence_secondary	fence_union	fence_sx	fence_sy	fence_error	fence_moving	score_n	score_primary	score_secondary	score_union	score_sx	score_sy	score_error	score_moving	actor_n	actor_primary	actor_secondary	actor_union	actor_sx	actor_sy	actor_error	actor_moving	m0	m1	m2	m3	m4	m5
+0	1	1	0	0.75	0	0	0	-1	0	0	0	0	999	0	0	0	0	0	80	80	0	80	0	0	0	0	190	190	0	190	0	0	0	0	493	493	0	493	0	0	0	0	0	0	0	0	0	0
+1	1	1	0	0.75	0	0	0	-1	0	0	0	0	999	0	0	0	0	0	80	80	0	80	0	0	0	0	190	190	0	190	0	0	0	0	493	493	0	493	0	0	0	0	0	0	0	0	0	0
+2	1	1	0	0.75	0	0	0	-1	0	0	0	0	999	0	0	0	0	0	80	80	0	80	0	0	0	0	190	190	0	190	0	0	0	0	493	493	0	493	0	0	0	0	0	0	0	0	0	0

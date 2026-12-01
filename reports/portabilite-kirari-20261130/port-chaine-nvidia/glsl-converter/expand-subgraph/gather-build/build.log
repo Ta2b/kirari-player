@@ -1,0 +1,6 @@
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/port-chaine-nvidia/glsl-converter/expand-subgraph/runner.cpp: In function ‘void {anonymous}::gather_audit(const std::filesystem::__cxx11::path&, bool, uint64_t)’:
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/port-chaine-nvidia/glsl-converter/expand-subgraph/runner.cpp:85:91: error: narrowing conversion of ‘alignment’ from ‘uint64_t’ {aka ‘long unsigned int’} to ‘uint32_t’ {aka ‘unsigned int’} [-Werror=narrowing]
+   85 |       .f16_storage = true, .f16_math = true, .matrix_units = matrix, .storage_alignment = alignment};
+      |                                                                                           ^~~~~~~~~
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/port-chaine-nvidia/glsl-converter/expand-subgraph/runner.cpp:85:91: error: conversion from ‘uint64_t’ {aka ‘long unsigned int’} to ‘uint32_t’ {aka ‘unsigned int’} may change value [-Werror=conversion]
+cc1plus: all warnings being treated as errors

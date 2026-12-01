@@ -5,6 +5,7 @@
 #pragma once
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstddef>
 #include <cuda_fp16.h>
@@ -18,6 +19,7 @@
 
 #include "gpu/cuda/backend/cuda_status.h"
 #include "gpu/cuda/backend/gmfss_native_parts.h"
+#include "gpu/cuda/backend/trt_engine.h"
 
 namespace kirari::gpu::cuda::gmfss_trial {
 
@@ -43,6 +45,43 @@ struct Scratch {
     for (void* buffer : buffers) cudaFree(buffer);
   }
 };
+
+// Déclarée après le Scratch : ses moteurs ordinaires survivent à l'essai, leurs captures non.
+// finish() rend un refus de drain au chemin normal ; le destructeur couvre aussi les sorties d'exception.
+class TrtTrialGuard {
+ public:
+  TrtTrialGuard(Scratch& scratch, TrtEngine& a, TrtEngine& b) : scratch_(scratch), motors_{&a, &b} {}
+  ~TrtTrialGuard() { drain(); }
+  TrtTrialGuard(const TrtTrialGuard&) = delete;
+  TrtTrialGuard& operator=(const TrtTrialGuard&) = delete;
+  std::expected<void, Refusal> finish();
+
+ private:
+  void drain() noexcept;
+  Scratch& scratch_;
+  std::array<TrtEngine*, 2> motors_;
+  std::array<TrtEngine::TrialFinish, 2> results_{};
+  bool finished_ = false;
+};
+
+// Le drain doit toujours être tenté, mais son refus non collant ne peut jamais déclasser un DeviceLost
+// déjà constaté par le calcul. Garder également le motif de l'autre refus dans le journal.
+inline std::expected<std::vector<std::string>, Refusal> finish_outcome(
+    std::expected<std::vector<std::string>, Refusal>&& outcome, std::expected<void, Refusal>&& drained) {
+  // Déplacer uniquement le membre actif de chaque expected, jamais son union entière après le test.
+  if (drained) {
+    if (outcome) return std::move(*outcome);
+    return std::unexpected(std::move(outcome.error()));
+  }
+  if (!outcome) {
+    if (outcome.error().code == RefusalCode::DeviceLost) {
+      outcome.error().detail += " ; fin d'essai : " + drained.error().detail;
+      return std::unexpected(std::move(outcome.error()));
+    }
+    drained.error().detail += " ; essai : " + outcome.error().detail;
+  }
+  return std::unexpected(std::move(drained.error()));
+}
 
 // Un événement CUDA rendu quoi qu'il arrive.
 struct Event {

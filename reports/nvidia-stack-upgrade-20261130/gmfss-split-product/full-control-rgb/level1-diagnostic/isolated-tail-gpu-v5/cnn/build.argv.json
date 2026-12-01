@@ -1,0 +1,13 @@
+[
+  "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/trt-11.5-candidat/oss-build/trtexec",
+  "--onnx=/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/nvidia-stack-upgrade-20261130/gmfss-split-product/full-control-rgb/level1-diagnostic/isolated-tail-fixture/cnn.onnx",
+  "--builderOptimizationLevel=5",
+  "--tilingOptimizationLevel=3",
+  "--inputIOFormats=chw",
+  "--outputIOFormats=chw",
+  "--profilingVerbosity=detailed",
+  "--noTF32",
+  "--skipInference",
+  "--saveEngine=/tmp/kirari-gmflow-level1-xt_7fwff/capture/cnn/model.plan",
+  "--exportLayerInfo=/tmp/kirari-gmflow-level1-xt_7fwff/capture/cnn/layers.json"
+]

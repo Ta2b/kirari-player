@@ -1,0 +1,17 @@
+{
+  "status": "host-compiled-vulkan-not-executed",
+  "crate": "kirari-burn-vulkan-generated",
+  "profile": "dev-unoptimized",
+  "features": ["vulkan", "burn/fusion", "burn/autotune"],
+  "rustc": "1.99.0",
+  "binary": "/dev/shm/kirari-burn-SgNWiz/target/debug/kirari-burn-vulkan-generated",
+  "binary_bytes": 263903888,
+  "binary_sha256": "3cf80487394e9735ae98c731db0c44a0ee03ee7aee51b52c644dcb0ba6797ba3",
+  "source_code_and_bpk_sha_checks": "6/6 against artifacts/burn-generated/SHA256SUMS",
+  "scratch_allocated_bytes": 4053659648,
+  "mem_available_preflight_kib": 20779532,
+  "tmpfs_free_preflight_bytes": 17788653568,
+  "build_log": "burn-vulkan-generated-build-5g.log",
+  "build_exit": 0,
+  "gpu_execution": "not-run"
+}

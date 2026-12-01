@@ -1,0 +1,22 @@
+[
+  "/tmp/kirari-rife-verdict-v3.9Xrwaa/build/src/app/kirari",
+  "play",
+  "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/lot2-combine-export-20261128/source-cut.mkv",
+  "--debug",
+  "--mute",
+  "--no-resume",
+  "--window=1280x720",
+  "--present=open",
+  "--seconds=1",
+  "--sdr",
+  "--work-height=1080",
+  "--trt-cache-only",
+  "--data-dir=/tmp/kirari-rife-verdict-v3-rife425-repeat-20261129/hwc8/reglages",
+  "--stats=/tmp/kirari-rife-verdict-v3-rife425-repeat-20261129/hwc8/lecture.tsv",
+  "--bench-out=/tmp/kirari-rife-verdict-v3-rife425-repeat-20261129/hwc8/lecture.toml",
+  "--keys=0.5:export-lossless=/tmp/kirari-rife-verdict-v3-rife425-repeat-20261129/hwc8/export.mkv",
+  "--model=/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/lecteur-zml/src/app/models/onnx/2x_AnimeJaNai_HD_V3.1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx",
+  "--rife=2",
+  "--motion=rife",
+  "--rife-model=/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/lecteur-zml/src/app/models/rife/rife_v4.25.onnx"
+]

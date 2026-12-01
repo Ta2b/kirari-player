@@ -1,0 +1,4 @@
+etape	mesures	total_ms	mediane_ms	p95_ms
+ingestion	162	20.114	0.113	0.217
+analyse de l'image	156	14.546	0.101	0.110
+écriture du ring	154	12.811	0.063	0.144

@@ -1,0 +1,15 @@
+[0;93m2026-11-29 20:25:33.149478409 [W:onnxruntime:Default, telemetry_1ds.cc:600 operator()] Failed to persist telemetry device ID; using an in-memory identifier[m
+oracle full first002 equal channels [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12] range -0.50867534 3.4640775
+oracle full first013 equal channels [0, 1, 2, 9, 10, 11, 12] range -6.879183 15.158665
+first002-crop 8x4-full CPU metric True max staged delta 0.0029296875
+first002-crop 8x4-share CPU metric True max staged delta 0.0029296875
+first002-crop 16x4-full CPU metric True max staged delta 0.0029296875
+first002-crop 16x4-share CPU metric True max staged delta 0.0029296875
+first013-crop 8x4-full CPU metric True max staged delta 0.0029296875
+first013-crop 8x4-share CPU metric True max staged delta 0.00390625
+first013-crop 16x4-full CPU metric True max staged delta 0.0029296875
+first013-crop 16x4-share CPU metric True max staged delta 0.00390625
+synthetic 8x4-full CPU metric False max staged delta 0.0625
+synthetic 8x4-share CPU metric False max staged delta 0.0625
+synthetic 16x4-full CPU metric False max staged delta 0.0625
+synthetic 16x4-share CPU metric False max staged delta 0.0625

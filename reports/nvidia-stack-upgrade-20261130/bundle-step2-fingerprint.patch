@@ -1,0 +1,224 @@
+diff -ruN base/tools/ci/check-release-scripts.sh work/tools/ci/check-release-scripts.sh
+--- base/tools/ci/check-release-scripts.sh	2026-11-30 01:56:31.246948539 +0100
++++ work/tools/ci/check-release-scripts.sh	2026-11-30 01:59:19.010524410 +0100
+@@ -237,4 +237,44 @@
+ printf 'index Linux modifié\n' > fingerprint/tools/release/attach-nvidia-linux.sh
+ expect 0 "empreinte TensorRT Linux sensible à son index" "" test "$linux_fp" != "$("$R/trt-fingerprint.sh" fingerprint)"
+ expect 0 "empreinte TensorRT Windows indépendante de l'index Linux" "" test "$windows_fp" = "$("$R/trt-fingerprint.sh" --windows fingerprint)"
++
++# L'identité bundle vient du stage validé (octets originaux), jamais du chemin ou d'une variable d'ambiance.
++printf 'project(kirari\n  VERSION 1.2.3\n)\n' > fingerprint/CMakeLists.txt
++git -C fingerprint add CMakeLists.txt
++linux_fp="$("$R/trt-fingerprint.sh" fingerprint)"
++windows_fp="$("$R/trt-fingerprint.sh" --windows fingerprint)"
++printf 'project(kirari\n  VERSION 1.2.4\n)\n' > fingerprint/CMakeLists.txt
++expect 0 "empreinte TensorRT Linux stock indépendante du tag lecteur" "" test "$linux_fp" = "$("$R/trt-fingerprint.sh" fingerprint)"
++expect 0 "empreinte TensorRT Windows stock indépendante du tag lecteur" "" test "$windows_fp" = "$("$R/trt-fingerprint.sh" --windows fingerprint)"
++manifest_sha="$(printf 'a%.0s' {1..64})"
++signature_sha="$(printf 'b%.0s' {1..64})"
++other_sha="$(printf 'c%.0s' {1..64})"
++bundle_fp() {
++  "$R/trt-fingerprint.sh" --bundle-tag "$1" --bundle-manifest-sha "$2" --bundle-signature-sha "$3" fingerprint
++}
++bundle="$(bundle_fp v1.2.3 "$manifest_sha" "$signature_sha")"
++expect 0 "empreinte bundle distincte du paquet module seul" "" test "$bundle" != "$linux_fp"
++expected="$(printf '%s\n' kirari-trt-prebuilt-v1 "$linux_fp" v1.2.3 "$manifest_sha" "$signature_sha" | sha256sum | cut -c1-12)"
++expect 0 "empreinte bundle canonique" "" test "$bundle" = "$expected"
++expect 0 "empreinte bundle stable" "" test "$bundle" = "$(bundle_fp v1.2.3 "$manifest_sha" "$signature_sha")"
++expect 0 "empreinte bundle indépendante de l'ordre des options" "" test "$bundle" = "$("$R/trt-fingerprint.sh" --bundle-signature-sha "$signature_sha" --bundle-tag v1.2.3 --bundle-manifest-sha "$manifest_sha" fingerprint)"
++expect 0 "empreinte bundle sensible au tag lecteur" "" test "$bundle" != "$(bundle_fp v1.2.3-rc.1 "$manifest_sha" "$signature_sha")"
++expect 0 "empreinte bundle sensible au manifeste brut" "" test "$bundle" != "$(bundle_fp v1.2.3 "$other_sha" "$signature_sha")"
++expect 0 "empreinte bundle sensible à la signature brute" "" test "$bundle" != "$(bundle_fp v1.2.3 "$manifest_sha" "$other_sha")"
++expect 1 "empreinte bundle sans signature refusée" "identité de bundle incomplète" "$R/trt-fingerprint.sh" --bundle-tag v1.2.3 --bundle-manifest-sha "$manifest_sha" fingerprint
++expect 1 "empreinte bundle sans tag refusée" "identité de bundle incomplète" "$R/trt-fingerprint.sh" --bundle-manifest-sha "$manifest_sha" --bundle-signature-sha "$signature_sha" fingerprint
++expect 1 "empreinte bundle refuse le tag d'hébergement" "tag lecteur invalide" bundle_fp trt-123456789abc "$manifest_sha" "$signature_sha"
++expect 1 "empreinte bundle refuse une empreinte non canonique" "SHA-256" bundle_fp v1.2.3 "${manifest_sha^^}" "$signature_sha"
++expect 1 "empreinte bundle refuse un argument sans valeur" "identité de bundle incomplète" "$R/trt-fingerprint.sh" --bundle-tag
++expect 1 "empreinte bundle refuse un tag en double" "tag lecteur en double" "$R/trt-fingerprint.sh" --bundle-tag v1.2.3 --bundle-tag v1.2.4
++expect 1 "empreinte bundle refuse Windows" "bundle Linux seulement" "$R/trt-fingerprint.sh" --windows --bundle-tag v1.2.3 --bundle-manifest-sha "$manifest_sha" --bundle-signature-sha "$signature_sha" fingerprint
++expect 0 "empreinte stock inchangée malgré les identités de bundle" "" test "$linux_fp" = "$("$R/trt-fingerprint.sh" fingerprint)"
++
++# Collision simulée avec le namespace historique : ne jamais réutiliser le tag module seul.
++real_sha="$(command -v sha256sum)"
++mkdir fp-tools
++# Le substitut garde les LF des entrées pour le hash historique (les chaînes de shell les retirent).
++printf '#!/usr/bin/env bash\nfile=$(mktemp)\ntrap '\''rm -f "$file"'\'' EXIT\ncat > "$file"\nif head -n1 "$file" | grep -qx kirari-trt-prebuilt-v1; then printf "%%s  -\\n" "$COLLISION_SHA"; else "%s" < "$file"; fi\n' "$real_sha" > fp-tools/sha256sum
++chmod +x fp-tools/sha256sum
++expect 1 "collision simulée avec le paquet stock refusée" "collision avec le paquet sans bundle" env PATH="$work/fp-tools:$PATH" COLLISION_SHA="$linux_fp$(printf '0%.0s' {1..52})" "$R/trt-fingerprint.sh" --bundle-tag v1.2.3 --bundle-manifest-sha "$manifest_sha" --bundle-signature-sha "$signature_sha" fingerprint
+ exit "$fail"
+diff -ruN base/tools/release/check-engine-archive.py work/tools/release/check-engine-archive.py
+--- base/tools/release/check-engine-archive.py	2026-11-30 01:56:31.248151952 +0100
++++ work/tools/release/check-engine-archive.py	2026-11-30 01:58:29.977793605 +0100
+@@ -7,10 +7,14 @@
+ import sys
+ import tarfile
+ 
+-from make_prebuilt_bundle import MAX_MANIFEST, MAX_PLAN, PORTABLE, checked_manifest
++from make_prebuilt_bundle import MAX_MANIFEST, MAX_PLAN, PORTABLE, SHA256, checked_manifest
+ 
+ 
+-def check(path, tag=""):
++def check(path, tag="", manifest_sha=None, signature_sha=None):
++    expected_bundle = manifest_sha is not None or signature_sha is not None
++    if expected_bundle and (not tag or not SHA256.fullmatch(manifest_sha or "") or
++                            not SHA256.fullmatch(signature_sha or "")):
++        raise ValueError("identité de bundle incomplète : tag lecteur et deux SHA-256 requis")
+     modules = {"kirari_backend_tensorrt.so": "linux", "kirari_backend_tensorrt.dll": "windows"}
+     platform = None
+     seen = set()
+@@ -40,12 +44,19 @@
+                 raise ValueError(f"{path} contient autre chose que notre module et ses plans : {name}")
+     if platform is None:
+         raise ValueError(f"{path} : le module kirari_backend_tensorrt est absent")
++    if expected_bundle and (not manifest or not signature or not plans):
++        raise ValueError("bundle attendu absent de l'archive")
+     if plans or manifest is not None or signature is not None:
+         if not manifest or not signature or not plans:
+             raise ValueError("manifeste des plans préconstruits absent ou invalide")
+         declared = checked_manifest(manifest, signature, tag)
+         if declared != plans:
+             raise ValueError("plans préconstruits différents de leur manifeste")
++        # Même tag et signature authentique ne suffisent pas pour réutiliser une adresse courte publiée.
++        if expected_bundle and hashlib.sha256(manifest).hexdigest() != manifest_sha:
++            raise ValueError("SHA-256 du manifeste des plans différent du bundle attendu")
++        if expected_bundle and hashlib.sha256(signature).hexdigest() != signature_sha:
++            raise ValueError("SHA-256 de la signature des plans différent du bundle attendu")
+     return platform
+ 
+ 
+@@ -54,11 +65,13 @@
+     parser.add_argument("archive", type=Path)
+     parser.add_argument("lock", type=Path, metavar="engines.lock")
+     parser.add_argument("--tag", default="", help="étiquette lecteur exacte, requise si des plans sont présents")
++    parser.add_argument("--manifest-sha", help="SHA-256 des octets originaux du manifeste attendu")
++    parser.add_argument("--signature-sha", help="SHA-256 des octets originaux de la signature attendue")
+     args = parser.parse_args()
+     path = args.archive
+     here = Path(__file__).resolve().parent
+     try:
+-        platform = check(path, args.tag)
++        platform = check(path, args.tag, args.manifest_sha, args.signature_sha)
+         for expected in ("linux", "windows"):
+             if path.name == f"kirari-engine-tensorrt-{expected}-x64.tar.gz" and expected != platform:
+                 raise ValueError(f"{path} : module de la mauvaise plateforme")
+diff -ruN base/tools/release/test_prebuilt_bundle.py work/tools/release/test_prebuilt_bundle.py
+--- base/tools/release/test_prebuilt_bundle.py	2026-11-30 01:56:31.249383992 +0100
++++ work/tools/release/test_prebuilt_bundle.py	2026-11-30 01:57:52.074228555 +0100
+@@ -62,7 +62,7 @@
+                                              "-in", str(self.bundle / "plans.toml")])
+         (self.bundle / "plans.toml.sig").write_text(signature.hex() + "\n", encoding="ascii")
+ 
+-    def archive(self, tag=None, platform="linux"):
++    def archive(self, tag=None, platform="linux", *extra):
+         archive = self.root / "engine.tar.gz"
+         module = "kirari_backend_tensorrt.so" if platform == "linux" else "kirari_backend_tensorrt.dll"
+         with tarfile.open(archive, "w:gz") as tar:
+@@ -75,6 +75,7 @@
+         cmd = [sys.executable, str(self.release / "check-engine-archive.py"), str(archive), str(lock)]
+         if tag is not None:
+             cmd += ["--tag", tag]
++        cmd += list(extra)
+         return subprocess.run(cmd, capture_output=True, text=True)
+ 
+     def test_create_and_stage(self):
+@@ -153,6 +154,40 @@
+         (self.bundle / "plans.toml.sig").write_text("0" * 128, encoding="ascii")
+         self.assertNotEqual(self.archive(TAG).returncode, 0)
+ 
++    def test_existing_archive_requires_expected_raw_bundle_digests(self):
++        self.assertEqual(self.create().returncode, 0)
++        self.sign()
++        manifest = self.bundle / "plans.toml"
++        signature = self.bundle / "plans.toml.sig"
++        manifest_sha = hashlib.sha256(manifest.read_bytes()).hexdigest()
++        signature_sha = hashlib.sha256(signature.read_bytes()).hexdigest()
++        expected = ("--manifest-sha", manifest_sha, "--signature-sha", signature_sha)
++        self.assertEqual(self.archive(TAG, "linux", *expected).returncode, 0)
++        for extra in (("--manifest-sha", manifest_sha),
++                      ("--manifest-sha", "0"*64, "--signature-sha", signature_sha),
++                      ("--manifest-sha", manifest_sha, "--signature-sha", "0"*64),
++                      ("--manifest-sha", manifest_sha.upper(), "--signature-sha", signature_sha)):
++            self.assertNotEqual(self.archive(TAG, "linux", *extra).returncode, 0)
++        self.assertNotEqual(self.archive(None, "linux", *expected).returncode, 0)
++        # Même signature Ed25519 interprétée, octets distincts : l'adresse immuable doit changer.
++        signature.write_bytes(signature.read_bytes() + b"\n")
++        self.assertEqual(self.archive(TAG).returncode, 0)
++        rejected = self.archive(TAG, "linux", *expected)
++        self.assertNotEqual(rejected.returncode, 0)
++        self.assertIn("signature", rejected.stderr)
++        # Une autre archive valide, même tag, nouveau manifeste signé : collision de fp simulée.
++        manifest.write_bytes(manifest.read_bytes() + b"\n")
++        self.sign()
++        self.assertEqual(self.archive(TAG).returncode, 0)
++        rejected = self.archive(TAG, "linux", *expected)
++        self.assertNotEqual(rejected.returncode, 0)
++        self.assertIn("manifeste", rejected.stderr)
++        # Archive module seul valide en stock mais jamais à l'adresse d'un bundle attendu.
++        for path in self.bundle.iterdir():
++            path.unlink()
++        self.assertEqual(self.archive().returncode, 0)
++        self.assertNotEqual(self.archive(TAG, "linux", *expected).returncode, 0)
++
+     def test_reader_tag_not_hosting_tag(self):
+         for hosting, target, want in ((TAG, "", TAG), (TAG + "-rc.1", "", TAG + "-rc.1"),
+                                       ("trt-123456789abc", TAG + "-rc.1", TAG + "-rc.1"),
+diff -ruN base/tools/release/trt-fingerprint.sh work/tools/release/trt-fingerprint.sh
+--- base/tools/release/trt-fingerprint.sh	2026-11-30 01:55:51.886412034 +0100
++++ work/tools/release/trt-fingerprint.sh	2026-11-30 01:58:29.955793277 +0100
+@@ -17,6 +17,9 @@
+ # refont pas.
+ #
+ #   tools/release/trt-fingerprint.sh [--windows [--span-fp16]] [dépôt]   # défaut : Linux
++#   tools/release/trt-fingerprint.sh --bundle-tag TAG --bundle-manifest-sha SHA --bundle-signature-sha SHA [dépôt]
++# Les trois valeurs du bundle Linux proviennent exclusivement d'une archive/fixture vérifiée (octets bruts).
++# Elles ne remplacent pas sa validation cryptographique, ni la revérification de l'archive à l'adresse calculée.
+ set -euo pipefail
+ 
+ platform=linux
+@@ -27,6 +30,24 @@
+   span_fp16=ON
+   shift
+ fi
++bundle_tag="" manifest_sha="" signature_sha=""
++while [[ "${1:-}" == --bundle-* ]]; do
++  [[ $# -ge 2 && -n "$2" && "$2" != --* ]] || { echo "identité de bundle incomplète" >&2; exit 2; }
++  case "$1" in
++    --bundle-tag) [[ -z "$bundle_tag" ]] && bundle_tag="$2" || { echo "tag lecteur en double" >&2; exit 2; } ;;
++    --bundle-manifest-sha) [[ -z "$manifest_sha" ]] && manifest_sha="$2" || { echo "SHA-256 manifeste en double" >&2; exit 2; } ;;
++    --bundle-signature-sha) [[ -z "$signature_sha" ]] && signature_sha="$2" || { echo "SHA-256 signature en double" >&2; exit 2; } ;;
++    *) echo "option bundle inconnue : $1" >&2; exit 2 ;;
++  esac
++  shift 2
++done
++if [[ -n "$bundle_tag$manifest_sha$signature_sha" ]]; then
++  [[ "$platform" = linux ]] || { echo "bundle Linux seulement" >&2; exit 2; }
++  [[ -n "$bundle_tag" && -n "$manifest_sha" && -n "$signature_sha" ]] || { echo "identité de bundle incomplète" >&2; exit 2; }
++  [[ "$bundle_tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$ ]] || { echo "tag lecteur invalide" >&2; exit 2; }
++  [[ "$manifest_sha" =~ ^[0-9a-f]{64}$ && "$signature_sha" =~ ^[0-9a-f]{64}$ ]] || { echo "SHA-256 bundle invalide" >&2; exit 2; }
++fi
++[[ $# -le 1 && "${1:-}" != --* ]] || { echo "arguments d'empreinte inattendus" >&2; exit 2; }
+ root="${1:-$(cd "$(dirname "$0")/../.." && pwd)}"
+ cd "$root"
+ paths=(src/core src/gpu src/kernels src/prepare third_party/cutlass cmake
+@@ -43,7 +64,7 @@
+     tools/release/attach-nvidia-windows.ps1
+     tools/release/nvidia-vendor/tensorrt-windows-x64.lock tools/release/windows/sign.ps1)
+ fi
+-{
++fp_base="$({
+   if [ "$span_fp16" = ON ]; then echo "KIRARI_WITH_SPAN_FP16=ON"; fi
+   git ls-files -- "${paths[@]}" | LC_ALL=C sort | while IFS= read -r file; do
+     # Fins de ligne ramenées à LF : l'empreinte est la même quel que soit le poste qui l'a extraite.
+@@ -58,4 +79,11 @@
+       tr -d '\r' < "$file" | sha256sum
+     fi | cut -d' ' -f1 | sed "s|\$|  $file|"
+   done
+-} | sha256sum | cut -c1-12
++} | sha256sum | cut -c1-12)"
++if [[ -z "$bundle_tag" ]]; then
++  printf '%s\n' "$fp_base"
++else
++  fp="$(printf '%s\n' kirari-trt-prebuilt-v1 "$fp_base" "$bundle_tag" "$manifest_sha" "$signature_sha" | sha256sum | cut -c1-12)"
++  [[ "$fp" != "$fp_base" ]] || { echo "collision avec le paquet sans bundle" >&2; exit 1; }
++  printf '%s\n' "$fp"
++fi

@@ -1,0 +1,13 @@
+{
+  "eligible": false,
+  "inspector": {
+    "layers": 12,
+    "first": "/aligner/blocks.2/conv0/conv0.0/conv0.0.0/Conv + PWN(/aligner/blocks.2/conv0/conv0.0/conv0.0.1/LeakyRelu)",
+    "tactic": "sm75_xmma_fprop_implicit_gemm_indexed_f16f16_f16f16_f16_nhwckrsc_nhwc_tilesize256x32x32_stage1_warpsize4x1x1_g1_tensor16x8x8",
+    "copy_layers": [
+      "Reformatting CopyNode for Output Tensor 0 to /aligner/blocks.2/out_conv/Conv"
+    ]
+  },
+  "same_convolution_tactics": false,
+  "error": "RuntimeError('garde par support/r\u00f4le rouge, aucun chrono')"
+}

@@ -1,0 +1,14 @@
+{
+  "case": "34x26-half-native-blend-held",
+  "exitcode": 0,
+  "output_sha256": "4a79873eb711177e76600512e27b06f419aab3bc1721c71c1fdbb619db593857",
+  "expected_sha256": "4a79873eb711177e76600512e27b06f419aab3bc1721c71c1fdbb619db593857",
+  "pass": true,
+  "exact": true,
+  "metrics": [
+    127344,
+    0,
+    0,
+    0
+  ]
+}

@@ -1,0 +1,644 @@
+--- a/src/prepare/cache.h
++++ b/src/prepare/cache.h
+@@ -38,6 +38,9 @@
+   // Une nouvelle recette certifiée n'a jamais de plan antérieur au reçu. Ne pas lui fabriquer un reçu
+   // lors d'une reprise : il faut repasser par le producteur et sa garde si l'empreinte manque.
+   bool require_digest = false;
++  // Le constructeur brut moderne a toujours publié un reçu ; ne pas en inventer en reprise. Contrairement
++  // au cache certifié, son estampille ordinaire peut éviter de relire un plan de centaines de Mio.
++  bool require_digest_presence = false;
+ 
+   std::filesystem::path lock_file() const;  // « <destination>.key-lock », jamais supprimé
+   // « <destination>.sha256 » : l'empreinte écrite à la publication, revérifiée à chaque reprise (P2.31).
+--- a/src/prepare/cache.cpp
++++ b/src/prepare/cache.cpp
+@@ -88,7 +88,8 @@
+ // Une empreinte qui porte la taille et la date du fichier et les retrouve intactes se croit sans relecture.
+ std::expected<bool, Refusal> intact(const CacheEntry& entry, bool locked) {
+   const StoredDigest stored = stored_digest(entry);
+-  if (stored.digest.empty() && (!locked || entry.require_digest)) return false;
++  if (stored.digest.empty() && (!locked || entry.require_digest || entry.require_digest_presence))
++    return false;
+   if (stored.stamped && !entry.require_digest) {
+     std::uintmax_t size = 0;
+     std::int64_t modified = 0;
+@@ -205,10 +206,24 @@
+   }
+   auto digest = sha256_file(output);
+   if (!digest) return std::unexpected(digest.error());
++  const bool strict = entry.require_digest || entry.require_digest_presence;
++  // Sous le verrou : un ancien reçu ne doit jamais attester le remplaçant si sa propre écriture échoue.
++  // Un obstacle étranger (dossier etc.) reste intact et fait refuser avant de renommer le moteur.
++  if (strict) {
++    const auto path = entry.digest_file();
++    const bool exists = fs::exists(path, error);
++    if (error) return std::unexpected(io_refusal("lecture du reçu", path, error));
++    if (exists) {
++      if (!fs::is_regular_file(path, error) || error)
++        return std::unexpected(io_refusal("reçu inutilisable", path, error));
++      fs::remove(path, error);
++      if (error) return std::unexpected(io_refusal("retrait du reçu périmé", path, error));
++    }
++  }
+   if (auto published = publish_file(output, entry.destination); !published) {
+     return std::unexpected(published.error());
+   }
+-  if (auto stored = store_digest(entry, *digest); !stored && entry.require_digest)
++  if (auto stored = store_digest(entry, *digest); !stored && strict)
+     return std::unexpected(std::move(stored.error()));
+   return Production::Produced;
+ }
+--- a/src/prepare/builder.cpp
++++ b/src/prepare/builder.cpp
+@@ -26,6 +26,7 @@
+ #include "core/text.h"
+ #include "prepare/cache.h"
+ #include "prepare/cache_io.h"
++#include "prepare/inspector_report.h"
+ #include "prepare/key_lock.h"
+ #include "prepare/log.h"
+ #include "prepare/prebuilt_plan.h"
+@@ -169,22 +170,41 @@
+ 
+ // Le rapport des couches publié à côté du moteur, et son résumé au journal : un reformatage hors
+ // des E/S est une fusion manquée, à corriger dans l'export ONNX (tools/trt/layer_report.py).
+-void keep_layer_info(const fs::path& staged, const BuildPlan& plan, std::string_view model,
+-                     spdlog::logger& log) {
++std::expected<void, Refusal> keep_layer_info(const fs::path& staged, const BuildPlan& plan,
++                                             std::string_view model, spdlog::logger& log, bool strict) {
++  const auto incomplete = [&]() -> std::expected<void, Refusal> {
++    return std::unexpected(Refusal{RefusalCode::FileUnwritable,
++                                   "TensorRT : rapport des couches incomplet : " + utf8_path(staged)});
++  };
++  std::error_code error;
++  const auto size = fs::file_size(staged, error);
++  if (strict && (error || size == 0 || size > (std::uintmax_t{64} << 20U))) return incomplete();
+   std::ifstream in(staged, std::ios::binary);
+   if (!in) {
+     log.warn("{} {} : trtexec n'a pas écrit de rapport des couches", model, plan.label);
+-    return;
++    return strict ? incomplete() : std::expected<void, Refusal>{};
++  }
++  std::string json;
++  if (strict) {
++    json.resize(static_cast<std::size_t>(size));
++    if (!in.read(json.data(), static_cast<std::streamsize>(size)) ||
++        in.peek() != std::char_traits<char>::eof() || in.bad() || !complete_inspector_report(json))
++      return incomplete();
++    in.clear();  // seul eofbit après la vérification de fin attendue
++  } else {
++    json.assign(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
+   }
+-  const std::string json{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
+   in.close();
++  if (strict && !in) return incomplete();
+   const LayerCounts counts = layer_counts(json);
+   if (auto kept = publish_file(staged, plan.layer_info); !kept) {
+     log.warn("{} {} : rapport des couches non gardé : {}", model, plan.label, kept.error().detail);
+-    return;
++    if (strict) return kept;
++    return {};
+   }
+   log.info("{} {} : {} couches dont {} reformatages ; rapport {}", model, plan.label, counts.layers,
+            counts.reformats, utf8_path(plan.layer_info.filename()));
++  return {};
+ }
+ 
+ // Le marqueur du premier plantage « sans plainte » : le cache n'est écarté que s'il revient (C05-07).
+@@ -376,7 +396,8 @@
+       .max_wait = std::chrono::duration_cast<std::chrono::milliseconds>(
+           kMaxLockWait + config_.maximum_build_attempts() * config_.timeout + std::chrono::minutes(1)),
+       .on_wait = [&progress] { report(progress, 0.0F, "Waiting for another build of this engine"); },
+-      .require_digest = config_.classic_prewarm || certified};
++      .require_digest = config_.classic_prewarm || certified,
++      .require_digest_presence = config_.raw_vendor};
+   bool built_locally = false;
+   auto produced = produce_once(
+       entry,
+@@ -576,6 +597,12 @@
+   // Même un nouvel essai après un cache fautif ne doit jamais lancer un constructeur remplacé.
+   if (auto replaced = trtexec_replaced(config)) return std::unexpected(std::move(*replaced));
+   std::ofstream log_file(plan.log_file, mode);
++  const auto log_unwritable = [&]() -> std::expected<void, Refusal> {
++    return std::unexpected(
++        Refusal{RefusalCode::FileUnwritable,
++                "TensorRT : journal de construction incomplet : " + utf8_path(plan.log_file)});
++  };
++  if (config.raw_vendor && !log_file) return log_unwritable();
+   state.reported_version.clear();  // chaque processus doit annoncer son propre runtime
+   TrtexecProgress parsed;
+   std::optional<std::string> selected;  // la carte où trtexec dit construire
+@@ -601,21 +628,39 @@
+                                  .progress = phase});
+       },
+       progress.stop);
++  std::expected<void, Refusal> verdict;
+   if (!exit) {
+     log_file << "[kirari] " << exit.error().detail << '\n';
+-    return std::unexpected(exit.error());
++    verdict = std::unexpected(exit.error());
++  } else {
++    log_file << "[kirari] trtexec : " << describe(*exit) << '\n';
++    if (auto wrong = wrong_device(selected, config.device.name)) {
++      verdict = std::unexpected(std::move(*wrong));
++    } else {
++      verdict = judge(*exit, parsed, plan, config.timeout);
++    }
++    if (verdict && config.raw_vendor) {
++      int version = 0;
++      const auto digits =
++          std::string_view(state.reported_version).substr(state.reported_version.empty() ? 0 : 1);
++      const auto decoded = std::from_chars(digits.data(), digits.data() + digits.size(), version);
++      if (!parsed.passed() || decoded.ec != std::errc{} || decoded.ptr != digits.data() + digits.size() ||
++          version <= 0)
++        verdict = std::unexpected(Refusal{
++            RefusalCode::FileUnwritable,
++            "TensorRT : journal sans version ou confirmation de réussite : " + utf8_path(plan.log_file)});
++    }
++    if (!verdict) log_file << "[kirari] " << verdict.error().detail << '\n';
+   }
+-  log_file << "[kirari] trtexec : " << describe(*exit) << '\n';
+   log_file.flush();
+-  if (!log_file)
++  log_file.close();
++  if (!log_file) {
+     log.warn("journal {} illisible ou incomplet (droits ou disque plein, voir la place libre)",
+              utf8_path(plan.log_file.filename()));
+-  if (auto wrong = wrong_device(selected, config.device.name)) {
+-    log_file << "[kirari] " << wrong->detail << '\n';
+-    return std::unexpected(std::move(*wrong));
++    if (config.raw_vendor && (verdict || (verdict.error().code != RefusalCode::Cancelled &&
++                                          verdict.error().code != RefusalCode::DeviceLost)))
++      return log_unwritable();
+   }
+-  auto verdict = judge(*exit, parsed, plan, config.timeout);
+-  if (!verdict) log_file << "[kirari] " << verdict.error().detail << '\n';
+   return verdict;
+ }
+ 
+@@ -747,14 +792,15 @@
+         state.cache_complaint || (first == RefusalCode::BuilderCrashed && second_strike(timing_cache));
+     log_->warn("{} {} : trtexec a échoué avec le timing cache {} ({}), nouvel essai sans lui", model.id,
+                plan.label, utf8_path(timing_cache.filename()), name(first));
+-    std::error_code removed;
+-    fs::remove(staged_cache, removed);
+-    // Ne jamais utiliser le rapport laissé par le préchauffage en échec comme témoin du nouvel essai.
+-    if (prewarm) {
+-      if (!removed) fs::remove(prewarm_layers, removed);
++    // Aucun octet de la tentative précédente ne peut attester la nouvelle : ni moteur, ni rapport,
++    // ni timing cache, y compris lors d'un préchauffage.
++    for (const auto& path : {staged_cache, output, staged_layers, prewarm_layers}) {
++      std::error_code removed;
++      fs::remove(path, removed);
+       if (removed)
+         return std::unexpected(
+-            Refusal{RefusalCode::FileUnwritable, "TensorRT : impossible de nettoyer le préchauffage échoué"});
++            Refusal{RefusalCode::FileUnwritable,
++                    "TensorRT : impossible de nettoyer l'essai échoué : " + utf8_path(path)});
+     }
+     report(progress, 0.0F, "Preparing");
+     built = attempt(first_spec, std::ios::app, false);
+@@ -779,9 +825,10 @@
+   if (guard) {
+     if (auto usable = guard(output); !usable) return usable;
+   }
++  if (auto info = keep_layer_info(staged_layers, plan, model.id, *log_, config_.raw_vendor); !info)
++    return info;
+   finish_timing_cache(timing_cache, staged_cache, cached, cache_suspect, replace_cache, model.id, plan,
+                       *log_);
+-  keep_layer_info(staged_layers, plan, model.id, *log_);
+   return {};
+ }
+ 
+--- a/tests/unit/prepare/helper.cpp
++++ b/tests/unit/prepare/helper.cpp
+@@ -43,8 +43,9 @@
+ 
+ int fake_trtexec(std::string_view mode, const std::vector<std::string>& args) {
+   // « old-tensorrt » : trtexec a chargé un autre libnvinfer que celui du lecteur (C05-10).
+-  say(mode == "old-tensorrt" ? "&&&& RUNNING TensorRT.trtexec [TensorRT v110100] [b99] # trtexec"
+-                             : "&&&& RUNNING TensorRT.trtexec [TensorRT v110300] [b99] # trtexec");
++  if (mode != "no-running")
++    say(mode == "old-tensorrt" ? "&&&& RUNNING TensorRT.trtexec [TensorRT v110100] [b99] # trtexec"
++                               : "&&&& RUNNING TensorRT.trtexec [TensorRT v110300] [b99] # trtexec");
+   for (const std::string& arg : args) say("[I] arg " + arg);
+   // Deux cartes : l'appareil 0 sans --device, comme trtexec (C37-01).
+   say(std::string("[I] Selected Device: ") +
+@@ -67,6 +68,13 @@
+   std::error_code cache_error;
+   const bool has_cache =
+       fs::exists(timing_cache, cache_error) && fs::file_size(timing_cache, cache_error) > 0;
++  if ((mode == "stale-engine" || mode == "stale-inspector") && has_cache) {
++    std::ofstream(engine) << "plan périmé";
++    std::ofstream(value_of(args, "--exportLayerInfo="))
++        << R"j({"Layers":[{"LayerType":"Convolution"}],"I/O Tensors":[{"Name":"input"}]})j";
++    say("&&&& FAILED TensorRT.trtexec [TensorRT v110300] [b99]");
++    return 1;
++  }
+   if (mode == "prewarm-needed" && !engine.empty() && !has_cache) {
+     say("[E] Error[4]: plan froid disproportionné");
+     say("&&&& FAILED TensorRT.trtexec [TensorRT v110300] [b99]");
+@@ -112,7 +120,7 @@
+   if (mode == "mutate") append_line(value_of(args, "--onnx="), "octets ajoutés pendant la construction");
+   say("[I] [TRT] Total Activation Memory: 1024 bytes");
+   say("[I] [TRT] Engine generation completed in 0.01 seconds.");
+-  if (!engine.empty()) {
++  if (!engine.empty() && mode != "stale-engine") {
+     std::ofstream out(engine, std::ios::binary);
+     if (mode != "empty") out << "moteur factice pour " << value_of(args, "--onnx=");
+   }
+@@ -121,17 +129,27 @@
+   if (mode != "prewarm-missing-cache")
+     append_line(timing_cache, "passe");  // le cache reçu, plus les temps de cette construction
+   if (const fs::path layers = value_of(args, "--exportLayerInfo=");
+-      !layers.empty() && mode != "no-layers" && !(mode == "prewarm-bad-cache" && engine.empty())) {
++      !layers.empty() && mode != "no-layers" && mode != "stale-inspector" &&
++      !(mode == "prewarm-bad-cache" && engine.empty())) {
+     if (mode == "prewarm-changed-inspector" && !engine.empty()) {
+       std::ofstream(layers) << R"j({"Layers":[{"Name":"different","LayerType":"CaskConvolution"}]})j";
++    } else if (mode == "empty-layers") {
++      std::ofstream out(layers);
++    } else if (mode == "malformed-layers") {
++      std::ofstream(layers)
++          << R"j({"Layers":[{"LayerType":"Convolution"}],"I/O Tensors":[{"Name":"input"}])j";
++    } else if (mode == "empty-layers-array") {
++      std::ofstream(layers) << R"j({"Layers":[],"I/O Tensors":[{"Name":"input"}]})j";
++    } else if (mode == "empty-io-array") {
++      std::ofstream(layers) << R"j({"Layers":[{"LayerType":"Convolution"}],"I/O Tensors":[]})j";
+     } else {
+       std::ofstream(layers) << R"j({"Layers": [{"Name": "input", "LayerType": "Reformat"},
+  {"Name": "/conv1/Conv + PWN(/act/PRelu)", "LayerType":"CaskConvolution"},
+- {"Name": "output", "LayerType" : "Reformat"}], "Bindings": ["input", "output"]})j";
++ {"Name": "output", "LayerType" : "Reformat"}], "Bindings": ["input", "output"], "I/O Tensors": [{"Name":"input"},{"Name":"output"}]})j";
+     }
+   }
+   say("[I] Engine built in 0.02 sec.");
+-  say("&&&& PASSED TensorRT.trtexec [TensorRT v110300] [b99]");
++  if (mode != "no-passed") say("&&&& PASSED TensorRT.trtexec [TensorRT v110300] [b99]");
+   return 0;
+ }
+ 
+--- a/tests/unit/prepare/builder_vendor_test.cpp
++++ b/tests/unit/prepare/builder_vendor_test.cpp
+@@ -1,6 +1,7 @@
+ #include <algorithm>
+ #include <cstdlib>
+ #include <fstream>
++#include <memory>
+ #include <optional>
+ #include <string>
+ #include <vector>
+@@ -9,7 +10,10 @@
+ #include <catch2/generators/catch_generators.hpp>
+ 
+ #include "bench.h"
++#include "gpu/prebuilt_plan.h"
+ #include "prepare/builder.h"
++#include "prepare/cache.h"
++#include "prepare/inspector_report.h"
+ #include "prepare/key_lock.h"
+ #include "support.h"
+ 
+@@ -227,4 +231,177 @@
+   }
+   CHECK_FALSE(test::fs::exists(bench.plan(kHd).engine));
+ }
++
++TEST_CASE("Constructeur brut : erreur de journal, construction refusée sans nouvel essai",
++          "[prepare][builder][receipts]") {
++  Bench bench("bad-cache");
++  raw_config(bench);
++  const auto plan = bench.plan(kHd);
++  test::write_file(device_timing_cache(bench.config), "ancien\n");
++  const bool during = GENERATE(true, false);
++  if (during)
++    test::fs::create_symlink("/dev/full", plan.log_file);
++  else
++    test::fs::create_directory(plan.log_file);
++  Steps steps;
++  auto progress = steps.progress();
++  const auto result = TrtexecBuilder(bench.config).build(bench.model, kHd, progress);
++  CHECK(test::refusal(result) == RefusalCode::FileUnwritable);
++  CHECK(bench.builder_calls() == (during ? 1 : 0));
++  CHECK_FALSE(test::fs::exists(plan.engine));
++  CHECK(bench.timing_cache() == std::vector<std::string>{"ancien"});
++}
++
++TEST_CASE("Constructeur brut : nouveau plan sans Inspector complet refusé", "[prepare][builder][receipts]") {
++  const auto mode =
++      GENERATE("no-layers", "empty-layers", "malformed-layers", "empty-layers-array", "empty-io-array", "ok");
++  Bench bench(mode);
++  raw_config(bench);
++  const auto plan = bench.plan(kHd);
++  if (std::string_view(mode) == "ok") test::fs::create_directories(plan.layer_info);
++  Steps steps;
++  auto progress = steps.progress();
++  const auto result = TrtexecBuilder(bench.config).build(bench.model, kHd, progress);
++  CAPTURE(mode);
++  CHECK_FALSE(result);
++  CHECK(bench.builder_calls() == 1);
++  CHECK_FALSE(test::fs::exists(plan.engine));
++  CHECK_FALSE(test::fs::exists(CacheEntry{.destination = plan.engine}.digest_file()));
++}
++
++TEST_CASE("Constructeur brut : annulation prioritaire malgré un journal illisible",
++          "[prepare][builder][receipts]") {
++  Bench bench("hang");
++  raw_config(bench);
++  const auto plan = bench.plan(kHd);
++  test::fs::create_directories(plan.log_file.parent_path());
++  test::fs::create_symlink("/dev/full", plan.log_file);
++  std::stop_source stop;
++  kirari::gpu::Progress progress{.report =
++                                     [&](float, const std::string& stage) {
++                                       if (stage == "Choosing tactics") stop.request_stop();
++                                     },
++                                 .stop = stop.get_token()};
++  CHECK(test::refusal(TrtexecBuilder(bench.config).build(bench.model, kHd, progress)) ==
++        RefusalCode::Cancelled);
++  CHECK(bench.builder_calls() == 1);
++  CHECK_FALSE(test::fs::exists(plan.engine));
++}
++
++TEST_CASE("Constructeur brut : réussite sans preuve de version ou de fin refusée",
++          "[prepare][builder][receipts]") {
++  const auto mode = GENERATE("no-running", "no-passed");
++  Bench bench(mode);
++  raw_config(bench);
++  test::write_file(device_timing_cache(bench.config), "ancien\n");
++  Steps steps;
++  auto progress = steps.progress();
++  CHECK(test::refusal(TrtexecBuilder(bench.config).build(bench.model, kHd, progress)) ==
++        RefusalCode::FileUnwritable);
++  CHECK(bench.builder_calls() == 1);
++  CHECK_FALSE(test::fs::exists(bench.plan(kHd).engine));
++  CHECK(bench.timing_cache() == std::vector<std::string>{"ancien"});
++}
++
++TEST_CASE("Constructeur brut : nouvel essai ne reprend pas les restes du précédent",
++          "[prepare][builder][receipts]") {
++  const auto mode = GENERATE("stale-engine", "stale-inspector");
++  Bench bench(mode);
++  raw_config(bench);
++  test::write_file(device_timing_cache(bench.config), "ancien\n");
++  Steps steps;
++  auto progress = steps.progress();
++  const auto result = TrtexecBuilder(bench.config).build(bench.model, kHd, progress);
++  CAPTURE(mode);
++  CHECK_FALSE(result);
++  CHECK(bench.builder_calls() == 2);
++  CHECK_FALSE(test::fs::exists(bench.plan(kHd).engine));
++}
++
++TEST_CASE("Constructeur brut : aucune réattestation d'un plan sans empreinte",
++          "[prepare][builder][receipts]") {
++  Bench bench("ok");
++  raw_config(bench);
++  const auto plan = bench.plan(kHd);
++  const auto digest = CacheEntry{.destination = plan.engine}.digest_file();
++  Steps steps;
++  auto progress = steps.progress();
++  const bool failed_publish = GENERATE(true, false);
++  if (failed_publish) {
++    test::fs::create_directories(digest);
++    CHECK_FALSE(TrtexecBuilder(bench.config).build(bench.model, kHd, progress));
++    REQUIRE(test::fs::is_directory(digest));
++    test::fs::remove(digest);
++  } else {
++    REQUIRE(TrtexecBuilder(bench.config).build(bench.model, kHd, progress));
++    REQUIRE(test::fs::remove(digest));
++  }
++  bench.config.cache_only = true;
++  CHECK(test::refusal(TrtexecBuilder(bench.config).build(bench.model, kHd, progress)) ==
++        RefusalCode::FieldMissing);
++  CHECK_FALSE(test::fs::exists(digest));
++  CHECK(bench.builder_calls() == 1);
++  bench.config.cache_only = false;
++  const auto rebuilt = TrtexecBuilder(bench.config).build(bench.model, kHd, progress);
++  REQUIRE(rebuilt);
++  CHECK_FALSE(rebuilt->reused);
++  CHECK(bench.builder_calls() == 2);
++  CHECK(test::fs::is_regular_file(digest));
++  bench.config.cache_only = true;
++  REQUIRE(TrtexecBuilder(bench.config).build(bench.model, kHd, progress));
++  CHECK(bench.builder_calls() == 2);
++}
++
++TEST_CASE("Constructeur brut : import autorisé demeure exploitable sans Inspector local",
++          "[prepare][builder][receipts]") {
++  Bench bench("ok");
++  raw_config(bench);
++  const auto plan = bench.plan(kHd);
++  REQUIRE_FALSE(plan.prebuilt_file.empty());
++  const std::string bytes = "plan autorisé";
++  const auto supplied = bench.dir_ / "paquet" / plan.prebuilt_file;
++  test::write_file(supplied, bytes);
++  bench.config.prebuilt_plans =
++      std::make_shared<const std::vector<kirari::gpu::PrebuiltPlan>>(std::vector<kirari::gpu::PrebuiltPlan>{
++          {.name = plan.prebuilt_file, .path = supplied, .size = bytes.size(), .sha256 = sha256_hex(bytes)}});
++  bench.config.cache_only = true;
++  const EngineCheck guard = [&](const auto& file) -> std::expected<void, kirari::Refusal> {
++    CHECK(test::read_file(file) == bytes);
++    return {};
++  };
++  Steps steps;
++  auto progress = steps.progress();
++  const TrtexecBuilder builder(bench.config, {}, guard);
++  REQUIRE(builder.build(bench.model, kHd, progress));
++  CHECK_FALSE(test::fs::exists(plan.layer_info));
++  CHECK(test::fs::exists(CacheEntry{.destination = plan.engine}.digest_file()));
++  const auto hit = builder.build(bench.model, kHd, progress);
++  REQUIRE(hit);
++  CHECK(hit->reused);
++  CHECK(bench.builder_calls() == 0);
++}
++
++TEST_CASE("Inspector : document entier, échappements, imbrication et deux listes",
++          "[prepare][builder][receipts]") {
++  CHECK(complete_inspector_report(
++      R"j({"Layers":[{"LayerType":"Conv\"\\","nested":[[true,null,-1.5e+2],{"x":"\u00e9"}]}],"I/O Tensors":[{"Name":"input"}]})j"));
++  CHECK_FALSE(complete_inspector_report(
++      R"j({"Layers":[{"LayerType":"Conv"}],"I/O Tensors":[{"Name":"input"}]} trailing)j"));
++  CHECK_FALSE(complete_inspector_report(R"j({"Layers":[{"nested":{"I/O Tensors":[{"Name":"input"}]}}]})j"));
++  CHECK_FALSE(
++      complete_inspector_report(R"j({"Layers":[{"LayerType":"Conv\q"}],"I/O Tensors":[{"Name":"input"}]})j"));
++  CHECK_FALSE(complete_inspector_report(R"j({"Layers":[{"x":01}],"I/O Tensors":[{"Name":"input"}]})j"));
++  CHECK_FALSE(complete_inspector_report(R"j({"Layers":[1],"I/O Tensors":[{"Name":"input"}]})j"));
++  CHECK_FALSE(complete_inspector_report(R"j({"Layers":[{}],"Layers":[{}],"I/O Tensors":[{}]})j"));
++  CHECK_FALSE(complete_inspector_report(R"j({"Layers":[{}],"I/O Tensors":[{}]})j"));
++  CHECK_FALSE(complete_inspector_report(R"j({"Layers":[{"LayerType":"Conv"}],"I/O Tensors":[{}]})j"));
++  CHECK_FALSE(complete_inspector_report(
++      R"j({"Layers":[{"nested":{"LayerType":"Conv"}}],"I/O Tensors":[{"Name":"input"}]})j"));
++  CHECK_FALSE(
++      complete_inspector_report(R"j({"Layers":[{"LayerType":""}],"I/O Tensors":[{"Name":"input"}]})j"));
++  CHECK_FALSE(
++      complete_inspector_report(R"j({"Layers":[{"LayerType":"Conv"}],"I/O Tensors":[{"Name":""}]})j"));
++  CHECK_FALSE(complete_inspector_report("{\"Layers\":[{\"x\":" + std::string(100, '[') + "null" +
++                                        std::string(100, ']') + "}],\"I/O Tensors\":[{}]}"));
++}
+ #endif
+--- /dev/null
++++ b/src/prepare/inspector_report.h
+@@ -0,0 +1,162 @@
++// Validation syntaxique bornée du rapport détaillé de trtexec, sans dépendance JSON supplémentaire.
++#pragma once
++
++#include <cstddef>
++#include <string_view>
++
++namespace kirari::prepare {
++namespace detail {
++
++class InspectorReport {
++ public:
++  explicit InspectorReport(std::string_view text) : rest_(text) {}
++
++  bool complete() {
++    if (!take('{')) return false;
++    bool layers = false, io = false;
++    do {
++      std::string_view key;
++      if (!string(&key) || !take(':')) return false;
++      if (key == "Layers" || key == "I/O Tensors") {
++        bool& seen = key == "Layers" ? layers : io;
++        if (seen || !objects(key == "Layers" ? "LayerType" : "Name")) return false;
++        seen = true;
++      } else if (!value(1)) {
++        return false;
++      }
++    } while (take(','));
++    if (!take('}')) return false;
++    space();
++    return layers && io && rest_.empty();
++  }
++
++ private:
++  static constexpr unsigned kMaxDepth = 64;
++  std::string_view rest_;
++
++  void space() {
++    while (!rest_.empty() && std::string_view(" \t\r\n").find(rest_.front()) != std::string_view::npos)
++      rest_.remove_prefix(1);
++  }
++  char front() const { return rest_.empty() ? '\0' : rest_.front(); }
++  bool take(char c) {
++    space();
++    if (rest_.empty() || front() != c) return false;
++    rest_.remove_prefix(1);
++    return true;
++  }
++  bool literal(std::string_view word) {
++    if (!rest_.starts_with(word)) return false;
++    rest_.remove_prefix(word.size());
++    return true;
++  }
++  bool string(std::string_view* raw = nullptr) {
++    if (!take('"')) return false;
++    const std::string_view start = rest_;
++    while (!rest_.empty()) {
++      const char c = front();
++      rest_.remove_prefix(1);
++      if (c == '"') {
++        if (raw) *raw = start.substr(0, start.size() - rest_.size() - 1);
++        return true;
++      }
++      if (static_cast<unsigned char>(c) < 0x20) return false;
++      if (c != '\\') continue;
++      if (rest_.empty()) return false;
++      const char escaped = front();
++      rest_.remove_prefix(1);
++      if (std::string_view("\"\\/bfnrt").find(escaped) != std::string_view::npos) continue;
++      if (escaped != 'u' || rest_.size() < 4) return false;
++      for (char digit : rest_.substr(0, 4))
++        if (std::string_view("0123456789abcdefABCDEF").find(digit) == std::string_view::npos) return false;
++      rest_.remove_prefix(4);
++    }
++    return false;
++  }
++  static bool digit(char c) { return c >= '0' && c <= '9'; }
++  bool digits() {
++    if (!digit(front())) return false;
++    do {
++      rest_.remove_prefix(1);
++    } while (digit(front()));
++    return true;
++  }
++  bool number() {
++    if (front() == '-') rest_.remove_prefix(1);
++    if (front() == '0')
++      rest_.remove_prefix(1);
++    else if (!digits())
++      return false;
++    if (front() == '.') {
++      rest_.remove_prefix(1);
++      if (!digits()) return false;
++    }
++    if (front() == 'e' || front() == 'E') {
++      rest_.remove_prefix(1);
++      if (front() == '+' || front() == '-') rest_.remove_prefix(1);
++      if (!digits()) return false;
++    }
++    return true;
++  }
++  bool object(unsigned depth, std::string_view required = {}) {
++    if (!take('{')) return false;
++    if (take('}')) return required.empty();
++    bool seen = false;
++    do {
++      std::string_view key;
++      if (!string(&key) || !take(':')) return false;
++      if (!required.empty() && key == required) {
++        std::string_view text;
++        if (seen || !string(&text) || text.empty()) return false;
++        seen = true;
++      } else if (!value(depth)) {
++        return false;
++      }
++    } while (take(','));
++    return take('}') && (required.empty() || seen);
++  }
++  bool array(unsigned depth) {
++    if (!take('[')) return false;
++    if (take(']')) return true;
++    do {
++      if (!value(depth)) return false;
++    } while (take(','));
++    return take(']');
++  }
++  bool objects(std::string_view required) {
++    if (!take('[')) return false;
++    // Les deux listes de niveau racine ont au moins un objet chacune.
++    do {
++      if (!object(2, required)) return false;
++    } while (take(','));
++    return take(']');
++  }
++  bool value(unsigned depth) {
++    if (depth > kMaxDepth) return false;
++    space();
++    switch (front()) {
++      case '{':
++        return object(depth + 1);
++      case '[':
++        return array(depth + 1);
++      case '"':
++        return string();
++      case 't':
++        return literal("true");
++      case 'f':
++        return literal("false");
++      case 'n':
++        return literal("null");
++      default:
++        return number();
++    }
++  }
++};
++
++}  // namespace detail
++
++inline bool complete_inspector_report(std::string_view text) {
++  return detail::InspectorReport(text).complete();
++}
++
++}  // namespace kirari::prepare

@@ -1,0 +1,16 @@
+{
+  "source": "/dev/shm/kirari-rife-wide-cpu-v1/models/rife_v4.25-fusion3-1088x1920-de0fb71ae50fe082-bloc2.onnx",
+  "source_sha256": "8781803968bd7c047b8506ca37ec13cf9ea7438ef4f968852203858ed0e18600",
+  "run_name": "rife_v4.25-fusion3-1088x1920-de0fb71ae50fe082-bloc2.fp32.onnx",
+  "run_sha256": "2eef05fde2efc12c984a396e2ba9b652a822de8f9a691f4c19ffb7249c390c8e",
+  "run_path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/rife-motion-b2-models-v1/rife_v4.25-fusion3-1088x1920-de0fb71ae50fe082-bloc2.fp32.onnx",
+  "precision": "fp32",
+  "exact_promoted_initializers": 798724,
+  "output_shape": [
+    1,
+    52,
+    136,
+    240
+  ],
+  "gpu_accessed": false
+}

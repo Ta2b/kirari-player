@@ -1,0 +1,51 @@
+{
+  "scope": "CPU compile only; no GPU, no changed tuiling or weights/storage",
+  "source_sha256": "3ae81194195138742db0e05026b9878a4aa56e13f06833bc3bd5ea6838b9401c",
+  "candidate_sha256": "8e74b0bc5815f263bb74830f100df6e38a0d78247970a28b23ea457797a7ab0f",
+  "cases": {
+    "relu": {
+      "argv": [
+        "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/rd-slang/usr/bin/slangc",
+        "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/research_notes/Automatisation du portage Kirari/translation-probe/acc32-compile/c64_winograd_acc32.slang",
+        "-entry",
+        "main",
+        "-target",
+        "spirv",
+        "-O3",
+        "-DCOLUMN_MAJOR=1",
+        "-DBODY_RELU=1",
+        "-DBODY_GATE=0",
+        "-DBODY_PROJECT=0",
+        "-o",
+        "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/research_notes/Automatisation du portage Kirari/translation-probe/acc32-compile/relu.spv"
+      ],
+      "exit": 0,
+      "diagnostic": "",
+      "spirv_val": 0,
+      "validation_diagnostic": "",
+      "spv_sha256": "c38b5a0d8ac2b26f2664df236105b65f9499542b18e3ebaa57fe9e94d56c206c"
+    },
+    "fused_gate": {
+      "argv": [
+        "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/rd-slang/usr/bin/slangc",
+        "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/research_notes/Automatisation du portage Kirari/translation-probe/acc32-compile/c64_winograd_acc32.slang",
+        "-entry",
+        "main",
+        "-target",
+        "spirv",
+        "-O3",
+        "-DCOLUMN_MAJOR=1",
+        "-DBODY_RELU=0",
+        "-DBODY_GATE=1",
+        "-DBODY_PROJECT=0",
+        "-o",
+        "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/research_notes/Automatisation du portage Kirari/translation-probe/acc32-compile/fused_gate.spv"
+      ],
+      "exit": 0,
+      "diagnostic": "",
+      "spirv_val": 0,
+      "validation_diagnostic": "",
+      "spv_sha256": "6f124590e4bc9000384a819946613c51c3b433e4dfc7130895ede2a044819166"
+    }
+  }
+}

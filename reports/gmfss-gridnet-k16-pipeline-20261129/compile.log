@@ -1,0 +1,16 @@
+ptxas info    : 0 bytes gmem
+ptxas info    : Compiling entry function '_ZN6kirari3gpu4cuda11rife_native11conv_kernelILi32ELi64ELi3ELi1ELi1ELNS2_2InE0ELNS2_3OutE0ELNS2_3AccE0ELb0ELb0EEEvNSt11conditionalIXT8_ENS2_11BatchParamsENS2_6ParamsEE4typeE' for 'sm_89'
+ptxas info    : Function properties for _ZN6kirari3gpu4cuda11rife_native11conv_kernelILi32ELi64ELi3ELi1ELi1ELNS2_2InE0ELNS2_3OutE0ELNS2_3AccE0ELb0ELb0EEEvNSt11conditionalIXT8_ENS2_11BatchParamsENS2_6ParamsEE4typeE
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 114 registers, used 1 barriers, 480 bytes cmem[0]
+ptxas info    : Compile time = 57.961 ms
+ptxas info    : Compiling entry function '_ZN6kirari3gpu4cuda11rife_native11conv_kernelILi16ELi64ELi3ELi1ELi1ELNS2_2InE0ELNS2_3OutE0ELNS2_3AccE0ELb0ELb0EEEvNSt11conditionalIXT8_ENS2_11BatchParamsENS2_6ParamsEE4typeE' for 'sm_89'
+ptxas info    : Function properties for _ZN6kirari3gpu4cuda11rife_native11conv_kernelILi16ELi64ELi3ELi1ELi1ELNS2_2InE0ELNS2_3OutE0ELNS2_3AccE0ELb0ELb0EEEvNSt11conditionalIXT8_ENS2_11BatchParamsENS2_6ParamsEE4typeE
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 118 registers, used 1 barriers, 480 bytes cmem[0]
+ptxas info    : Compile time = 54.678 ms
+ptxas info    : Compiling entry function '_Z14head1_pipelineN6kirari3gpu4cuda11rife_native6ParamsE' for 'sm_89'
+ptxas info    : Function properties for _Z14head1_pipelineN6kirari3gpu4cuda11rife_native6ParamsE
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 104 registers, used 1 barriers, 480 bytes cmem[0]
+ptxas info    : Compile time = 41.218 ms

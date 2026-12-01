@@ -1,0 +1,23 @@
+[
+  "/tmp/kirari-rife-verdict-v3.9Xrwaa/build/src/app/kirari",
+  "play",
+  "/home/ta2b/Downloads/[MTBB] Shingeki no Kyojin S1 (BD 1080p)/[MTBB] Shingeki no Kyojin - 01v2 (BD 1080p) [0FE64CCD].mkv",
+  "--debug",
+  "--mute",
+  "--no-resume",
+  "--present=wayland",
+  "--window=1280x720",
+  "--seconds=3",
+  "--start=220.0",
+  "--work-height=1080",
+  "--model=/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/lecteur-zml/src/app/models/onnx/2x_AnimeJaNai_HD_V3.1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx",
+  "--rife=2",
+  "--motion=gmfss",
+  "--rife-model=/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/lecteur-zml/src/app/models/rife/rife_v4.22_lite.onnx",
+  "--data-dir=/tmp/kirari-gmfss-conv-cache-final-20261129/reglages",
+  "--stats=/tmp/kirari-gmfss-conv-cache-final-20261129/warm-after-bad/lecture.tsv",
+  "--bench-out=/tmp/kirari-gmfss-conv-cache-final-20261129/warm-after-bad/lecture.toml",
+  "--sdr",
+  "--gmfss-dir=/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/lecteur-zml/src/app/models/rife",
+  "--trt-cache-only"
+]

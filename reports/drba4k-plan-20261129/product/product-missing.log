@@ -1,0 +1,11 @@
+TensorRT : plans en cache uniquement, constructeur désactivé
+TensorRT 110300 sur NVIDIA GeForce RTX 4070 Ti (sm 8.9), 4 voies de calcul
+[prepare] drba4k-product : « --inputIOFormats=fp16:chw » retiré de la ligne de commande (TensorRT 11)
+[prepare] drba4k-product : « --outputIOFormats=fp16:chw » retiré de la ligne de commande (TensorRT 11)
+[prepare] drba4k-product : « --tacticSources=-CUDNN,-CUBLAS,-CUBLAS_LT » retiré de la ligne de commande (TensorRT 11)
+[prepare] drba4k-product 3840x2176 : plan TensorRT absent ou invalide ; construction locale désactivée (FieldMissing)
+[prepare] drba4k-product : « --inputIOFormats=fp16:chw » retiré de la ligne de commande (TensorRT 11)
+[prepare] drba4k-product : « --outputIOFormats=fp16:chw » retiré de la ligne de commande (TensorRT 11)
+[prepare] drba4k-product : « --tacticSources=-CUDNN,-CUBLAS,-CUBLAS_LT » retiré de la ligne de commande (TensorRT 11)
+[prepare] drba4k-product 3840x2176 : plan TensorRT absent ou invalide ; construction locale désactivée (FieldMissing)
+REFUSAL=1 plan TensorRT absent ou invalide ; construction locale désactivée

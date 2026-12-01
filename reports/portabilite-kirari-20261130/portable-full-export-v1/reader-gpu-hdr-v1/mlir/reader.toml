@@ -1,0 +1,96 @@
+driver = '2601615744'
+dropped = 1
+engine = 'vulkan'
+gpu = 'NVIDIA GeForce RTX 4070 Ti'
+interval_mean_us = 35612
+interval_median_us = 31049
+interval_p95_us = 51023
+interval_p99_us = 53318
+lag_p95_us = 106450
+level = 0
+missing = 103
+new_frames = 169
+period_us = 6061
+presents = 170
+render_median_us = 464
+rife_model = 'rife_v4.25.onnx'
+span_variant = 'FP16'
+uninterpolated = 17
+work_height = 1080
+
+[[gpu_stage]]
+count = 148
+median_ms = 0.12772800028324127
+name = 'ingestion'
+p95_ms = 0.54079997539520264
+total_ms = 34.028895929455757
+
+[[gpu_stage]]
+count = 136
+median_ms = 0.097216002643108368
+name = "analyse de l'image"
+p95_ms = 0.34380799531936646
+total_ms = 17.404032092541456
+
+[[gpu_stage]]
+count = 164
+median_ms = 28.810671806335449
+name = 'rôle agrandissement'
+p95_ms = 30.849248886108398
+total_ms = 4737.9430980682373
+
+[[gpu_stage]]
+count = 164
+median_ms = 28.802255630493164
+name = 'moteur 3×1080×1920'
+p95_ms = 30.841823577880859
+total_ms = 4736.6566009521484
+
+[[gpu_stage]]
+count = 178
+median_ms = 0.28681598603725433
+name = 'écriture du ring'
+p95_ms = 0.47916799783706665
+total_ms = 54.20912016928196
+
+[[gpu_stage]]
+count = 190
+median_ms = 0.25526399910449982
+name = 'mesures de la paire'
+p95_ms = 0.42761600017547607
+total_ms = 51.823615938425064
+
+[[gpu_stage]]
+count = 2
+median_ms = 0.10638399794697762
+name = 'réduction Area'
+p95_ms = 0.10751999914646149
+total_ms = 0.21276799589395523
+
+[[gpu_stage]]
+count = 43
+median_ms = 0.30409601330757141
+name = 'entrée de RIFE'
+p95_ms = 0.3914560079574585
+total_ms = 11.590176101773977
+
+[[gpu_stage]]
+count = 43
+median_ms = 19.922208786010742
+name = 'rôle interpolation'
+p95_ms = 22.345727920532227
+total_ms = 867.82831764221191
+
+[[gpu_stage]]
+count = 43
+median_ms = 19.909151077270508
+name = 'moteur RIFE fusionné 1920×1088'
+p95_ms = 22.338720321655273
+total_ms = 866.95471954345703
+
+[[gpu_stage]]
+count = 43
+median_ms = 0.040800001472234726
+name = 'recadrage de RIFE'
+p95_ms = 0.041664000600576401
+total_ms = 1.754624005407095

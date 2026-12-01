@@ -1,0 +1,2 @@
+DEVICE NVIDIA GeForce RTX 4070 Ti UUID exact BDA=OFF Int64+Int16+Float16+storage16 enabled, queue 0:0
+PASS quality 1555200 codes exact x2, both boundaries + source unchanged, UUID RTX

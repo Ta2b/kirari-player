@@ -67,6 +67,8 @@ class RingStage : public VideoStage, public FrameSink {
     std::int64_t pts_us = 0;
     SourceId left;
     SourceId right;
+    std::int64_t t_num = 0;  // RingFrame : 0 pour une source, fraction de la paire sinon
+    std::int64_t t_den = 1;
     bool uninterpolated = false;  // RingFrame::uninterpolated
     bool debanded = false;        // RingFrame::debanded
     bool graded = false;          // RingFrame::graded

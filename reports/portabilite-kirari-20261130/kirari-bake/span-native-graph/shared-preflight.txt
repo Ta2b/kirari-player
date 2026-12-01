@@ -1,0 +1,1 @@
+contrats_cpu=1 recette_1080p=1 app_sans_device_refuse=1 tailles=12441600,49766400

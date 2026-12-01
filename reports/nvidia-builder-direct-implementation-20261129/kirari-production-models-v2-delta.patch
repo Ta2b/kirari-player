@@ -1,0 +1,234 @@
+diff --git a/.github/workflows/release-linux.yml b/.github/workflows/release-linux.yml
+index f05b5fa..772da32 100644
+--- a/.github/workflows/release-linux.yml
++++ b/.github/workflows/release-linux.yml
+@@ -213,6 +213,11 @@ jobs:
+           sudo apt-get install -y -qq $APT_TESTS ffmpeg
+           tools/release/smoke-linux.sh "$RUNNER_TEMP/package/kirari-linux-x64.tar.gz" \
+             "$RUNNER_TEMP/package/kirari-linux-x86_64.AppImage"
++      - name: Inventaire de production (release rapide)
++        if: ${{ inputs.sans_tests }}
++        run: |
++          tools/release/smoke-linux.sh "$RUNNER_TEMP/package/kirari-linux-x64.tar.gz" \
++            "$RUNNER_TEMP/package/kirari-linux-x86_64.AppImage" --inventory-only
+       # Le quota de stockage des artefacts du compte peut être plein : le paquet est construit quand même.
+       - name: Artefact
+         if: env.KIRARI_TAG == ''
+diff --git a/.github/workflows/release-windows.yml b/.github/workflows/release-windows.yml
+index 1d96e57..4c34787 100644
+--- a/.github/workflows/release-windows.yml
++++ b/.github/workflows/release-windows.yml
+@@ -408,6 +408,12 @@ jobs:
+         run: |
+           pwsh tools/release/smoke-windows.ps1 "$env:RUNNER_TEMP/package/kirari-windows-x64.zip" "$env:RUNNER_TEMP/package/kirari-windows-x64-setup.exe"
+           if ($LASTEXITCODE -ne 0) { throw "fumée du paquet" }
++      - name: Inventaire de production (release rapide)
++        if: ${{ inputs.sans_tests }}
++        shell: pwsh
++        run: |
++          pwsh tools/release/smoke-windows.ps1 "$env:RUNNER_TEMP/package/kirari-windows-x64.zip" "$env:RUNNER_TEMP/package/kirari-windows-x64-setup.exe" -InventoryOnly
++          if ($LASTEXITCODE -ne 0) { throw "inventaire du paquet" }
+       # Les tests sans GPU du build même du paquet (préréglage de test windows-release-nogpu, la liste de windows-ci :
+       # le runner n'a ni GPU ni Vulkan, les tests Vulkan et e2e passent sous lavapipe dans ci.yml) : un échec
+       # arrête tout avant l'artefact et la release, préversions comprises (P1.15).
+diff --git a/tools/release/check-production-package.py b/tools/release/check-production-package.py
+index 81c6822..f5d144d 100644
+--- a/tools/release/check-production-package.py
++++ b/tools/release/check-production-package.py
+@@ -87,7 +87,10 @@ def check(entries, platform, without_models):
+             actual.add(name)
+         elif basename.endswith(MODEL_SUFFIXES) or basename in ("trtexec", "trtexec.exe") or basename.startswith(
+                 ("libnvinfer", "nvinfer_", "nvinfer_builder", "nvinfer_plugin", "libnvonnxparser", "nvonnxparser_",
+-                 "libnvrtc", "nvrtc64_", "nvrtc-builtins", "libcudart", "cudart64_")):
++                 "libnvrtc", "nvrtc64_", "nvrtc-builtins", "libcuda", "cudart64_", "nvcuda", "libnvidia-", "nvml",
++                 "libcublas", "cublas", "libnvjitlink", "nvjitlink", "libnvptxcompiler", "nvptxcompiler",
++                 "libnvfatbin", "nvfatbin", "libcufft", "cufft", "libcurand", "curand", "libcusolver", "cusolver",
++                 "libcusparse", "cusparse")):
+             raise ValueError(f"fichier hors du périmètre du lecteur : {name}")
+     missing = (required | {module}) - actual
+     if missing:
+diff --git a/tools/release/check-vendor.py b/tools/release/check-vendor.py
+index 74f3261..ebc7c50 100755
+--- a/tools/release/check-vendor.py
++++ b/tools/release/check-vendor.py
+@@ -62,6 +62,14 @@ def check_release_lock(text, repo):
+     engines = document.get("engine", [])
+     if not isinstance(engines, list) or any(not isinstance(entry, dict) for entry in engines):
+         raise ValueError("tables [[engine]] invalides")
++    # Vulkan est livré, pas téléchargé. Les moteurs de recherche et plateformes hors cible ne sont
++    # jamais présents dans un index que la release publie ou signe.
++    for entry in engines:
++        if entry.get("id") != "tensorrt" or entry.get("platform") not in BUILDERS:
++            raise ValueError(f"moteur hors production : {entry.get('id')} ({entry.get('platform')})")
++    for entry in entries:
++        if entry.get("id") != "tensorrt" or entry.get("platform") not in BUILDERS:
++            raise ValueError(f"fichier vendor hors production : {entry.get('id')} ({entry.get('platform')})")
+     platforms = {e.get("platform") for e in engines if e.get("id") == "tensorrt"}
+     for platform in platforms:
+         if platform not in BUILDERS:
+@@ -74,7 +82,7 @@ def check_release_lock(text, repo):
+     # Seul le bloc constructeur EXACT permet l'exception aux roues pypi.nvidia.com.
+     for entry in entries:
+         url = entry.get("url", "")
+-        if entry.get("id") == "tensorrt" and entry.get("platform") not in platforms:
++        if entry.get("platform") not in platforms:
+             raise ValueError("fichier NVIDIA sans moteur TensorRT de sa plateforme")
+         if entry not in BUILDERS.values() and not (isinstance(url, str) and url.startswith("https://pypi.nvidia.com/")):
+             raise ValueError(f"liens hors du dépôt des releases : {url}")
+diff --git a/tools/release/package-macos.sh b/tools/release/package-macos.sh
+index 0fdffac..8ade947 100755
+--- a/tools/release/package-macos.sh
++++ b/tools/release/package-macos.sh
+@@ -37,7 +37,8 @@ cp -R "$ROOT/data/luts" "$APP/Contents/Resources/luts"
+ # SDL_GetBasePath, Contents/Resources dans un paquet .app (sauf KIRARI_WITHOUT_MODELS).
+ if [ -z "${KIRARI_WITHOUT_MODELS:-}" ]; then
+   command -v 7z >/dev/null || command -v 7zz >/dev/null || brew install --quiet sevenzip
+-  "$ROOT/tools/release/fetch-models.sh" "$APP/Contents/Resources/models"
++  # Même inventaire de poids que les deux plateformes publiques, même pour ce paquet hors cible CI.
++  "$ROOT/tools/release/fetch-models.sh" --production "$APP/Contents/Resources/models"
+ fi
+ 
+ # Le chargeur Vulkan et MoltenVK, ouverts à l'exécution : copiés à la main depuis le préfixe, aux
+diff --git a/tools/release/smoke-linux.sh b/tools/release/smoke-linux.sh
+index 8ed3ba3..c874515 100755
+--- a/tools/release/smoke-linux.sh
++++ b/tools/release/smoke-linux.sh
+@@ -4,7 +4,7 @@
+ # logiciel jusqu'à un instantané non vide (CLAUDE.md : xvfb-run kirari --software-gpu --snapshot=…). L'AppImage, si
+ # donnée, passe les mêmes essais par --appimage-extract-and-run.
+ #
+-#   tools/release/smoke-linux.sh <kirari-linux-x64.tar.gz> [kirari-linux-x86_64.AppImage]
++#   tools/release/smoke-linux.sh <kirari-linux-x64.tar.gz> [kirari-linux-x86_64.AppImage] [--inventory-only]
+ #
+ # Demande xvfb-run, mesa-vulkan-drivers (lavapipe) et ffmpeg (pour le clip d'essai) ; sans ffmpeg ni xvfb-run, l'instantané
+ # est sauté avec un avertissement (le reste compte).
+@@ -12,6 +12,7 @@ set -euo pipefail
+ 
+ [ $# -ge 1 ] || { sed -n '2,11p' "$0"; exit 2; }
+ archive=$1 appimage=${2:-}
++inventory_only=${3:-}
+ here="$(cd "$(dirname "$0")" && pwd)"
+ work="$(mktemp -d)"
+ trap 'rm -rf "$work"' EXIT
+@@ -25,6 +26,7 @@ if [ -n "$appimage" ]; then
+   (cd "$work" && "$appimage" --appimage-extract >/dev/null)
+   python3 "$here/check-production-package.py" --stage "$work/squashfs-root/usr/lib/kirari" linux
+ fi
++[ "$inventory_only" != --inventory-only ] || exit 0
+ 
+ # 1. Aucune dépendance introuvable, pour le lecteur et son moteur Vulkan.
+ for bin in "$root/kirari" "$root/kirari_backend_vulkan.so"; do
+diff --git a/tools/release/smoke-windows.ps1 b/tools/release/smoke-windows.ps1
+index 830de14..e35a35c 100644
+--- a/tools/release/smoke-windows.ps1
++++ b/tools/release/smoke-windows.ps1
+@@ -3,10 +3,11 @@
+ # l'installeur, installé en silence dans un dossier neuf, l'kirari.exe installé répond, et la désinstallation retire le
+ # dossier. Pas d'instantané : le runner n'a pas de Vulkan logiciel.
+ #
+-#   pwsh tools/release/smoke-windows.ps1 <kirari-windows-x64.zip> [kirari-windows-x64-setup.exe]
++#   pwsh tools/release/smoke-windows.ps1 <kirari-windows-x64.zip> [kirari-windows-x64-setup.exe] [-InventoryOnly]
+ param(
+   [Parameter(Mandatory = $true)][string]$Zip,
+-  [string]$Setup
++  [string]$Setup,
++  [switch]$InventoryOnly
+ )
+ $ErrorActionPreference = "Stop"
+ $work = Join-Path ([IO.Path]::GetTempPath()) "kirari-smoke-$([guid]::NewGuid().ToString('N'))"
+@@ -26,7 +27,7 @@ try {
+   Expand-Archive -Path $Zip -DestinationPath $portable
+   $exe = Get-ChildItem $portable -Recurse -Filter kirari.exe | Select-Object -First 1
+   if (-not $exe) { throw "$Zip : pas de kirari.exe" }
+-  Test-Start $exe.FullName "zip"
++  if (-not $InventoryOnly) { Test-Start $exe.FullName "zip" }
+ 
+   if ($Setup) {
+     $dir = Join-Path $work "installed"
+@@ -35,7 +36,7 @@ try {
+     if ($p.ExitCode -ne 0) { throw "installeur : code $($p.ExitCode) (journal : $log)" }
+     python "$PSScriptRoot/check-production-package.py" --stage $dir windows
+     if ($LASTEXITCODE -ne 0) { throw "inventaire de l'installation refusé" }
+-    Test-Start (Join-Path $dir "kirari.exe") "installeur"
++    if (-not $InventoryOnly) { Test-Start (Join-Path $dir "kirari.exe") "installeur" }
+     $uninstall = Get-ChildItem $dir -Filter "unins*.exe" | Select-Object -First 1
+     if (-not $uninstall) { throw "installeur : pas de désinstalleur dans $dir" }
+     $p = Start-Process -FilePath $uninstall.FullName -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART" -Wait -PassThru
+diff --git a/tools/release/test-production-package.py b/tools/release/test-production-package.py
+index 84737b4..471096e 100644
+--- a/tools/release/test-production-package.py
++++ b/tools/release/test-production-package.py
+@@ -68,7 +68,8 @@ class ProductionTests(unittest.TestCase):
+             self.stage(root, "linux")
+             for extra in ["models/rife/rife_v4.26.onnx", "models/rife/rife_v4.25_lite.onnx",
+                           "kirari_backend_zml.so", "lib/kirari_backend_triton.so", "kirari_backend_slang.so",
+-                          "lib/obsolete.onnx", "trtexec", "lib/libzml_cuda.so", "lib/libonnxruntime.so"]:
++                          "lib/obsolete.onnx", "trtexec", "lib/libzml_cuda.so", "lib/libonnxruntime.so",
++                          "lib/libcuda.so.1", "lib/libcublas.so.13", "lib/libnvJitLink.so.13", "lib/libnvidia-ml.so.1"]:
+                 path = root / extra
+                 path.parent.mkdir(exist_ok=True, parents=True)
+                 path.write_bytes(b"unused")
+@@ -95,6 +96,42 @@ class ProductionTests(unittest.TestCase):
+             result = self.check("--archive", archive, "windows")
+             self.assertEqual(result.returncode, 1, result.stderr)
+             self.assertIn("kirari_backend_slang.dll", result.stderr)
++            for name in ("nvcuda.dll", "nvml.dll", "cublas64_13.dll", "nvJitLink_130_0.dll"):
++                with zipfile.ZipFile(archive, "w") as dest:
++                    for path in root.rglob("*"):
++                        if path.is_file():
++                            dest.write(path, path.relative_to(root.parent).as_posix())
++                    dest.writestr("kirari/" + name, b"unused")
++                result = self.check("--archive", archive, "windows")
++                self.assertEqual(result.returncode, 1, result.stderr)
++                self.assertIn(name, result.stderr)
++
++    def test_appimage_inventory_only_checks_extracted_payload_without_starting_player(self):
++        if os.name != "posix":
++            self.skipTest("fixture AppImage locale")
++        with tempfile.TemporaryDirectory() as tmp:
++            work = Path(tmp)
++            root = work / "kirari-linux-x64"
++            root.mkdir()
++            self.stage(root, "linux")
++            player = root / "kirari"
++            player.write_text("#!/bin/bash\nexit 99\n")
++            player.chmod(0o755)
++            archive = work / "reader.tar.gz"
++            with tarfile.open(archive, "w:gz") as dest:
++                dest.add(root, arcname=root.name)
++            appimage = work / "reader.AppImage"
++            appimage.write_text('#!/bin/bash\n[ "$1" = --appimage-extract ] || exit 99\n'
++                                'mkdir -p squashfs-root/usr/lib\ncp -a "$FIXTURE_STAGE" squashfs-root/usr/lib/kirari\n')
++            appimage.chmod(0o755)
++            argv = ["bash", str(HERE / "smoke-linux.sh"), str(archive), str(appimage), "--inventory-only"]
++            env = dict(os.environ, FIXTURE_STAGE=str(root))
++            result = subprocess.run(argv, capture_output=True, text=True, env=env)
++            self.assertEqual(result.returncode, 0, result.stderr)
++            (root / "models/rife/rife_v4.26.onnx").write_bytes(b"unused")
++            result = subprocess.run(argv, capture_output=True, text=True, env=env)
++            self.assertEqual(result.returncode, 1, result.stderr)
++            self.assertIn("rife_v4.26.onnx", result.stderr)
+ 
+     def test_vendor_index_refuses_unlisted_onnx_even_from_vendor_host(self):
+         with tempfile.TemporaryDirectory() as tmp:
+@@ -109,6 +146,20 @@ class ProductionTests(unittest.TestCase):
+             self.assertEqual(result.returncode, 1, result.stderr)
+             self.assertIn("inventaire NVIDIA", result.stderr)
+ 
++    def test_index_refuses_nonproduction_engine_ids_and_platforms(self):
++        with tempfile.TemporaryDirectory() as tmp:
++            path = Path(tmp) / "engines.lock"
++            engine = '[[engine]]\nid = "{}"\nplatform = "{}"\nurl = "https://github.com/o/r/releases/download/v1/m.tar.gz"\n'
++            valid = 'version = 1\n' + engine.format("tensorrt", "linux") + (HERE / "nvidia-vendor/tensorrt-linux-x64.lock").read_text()
++            for entry in (engine.format("vulkan", "linux"), engine.format("triton", "linux"), engine.format("tensorrt", "macos"),
++                          '[[vendor_file]]\nid = "vulkan"\nplatform = "linux"\nurl = "https://pypi.nvidia.com/unused.whl"\nname = "bad"\n',
++                          '[[vendor_file]]\nid = "triton"\nplatform = "linux"\nurl = "https://pypi.nvidia.com/unused.whl"\nname = "bad"\n'):
++                with self.subTest(entry=entry):
++                    path.write_text(valid + "\n" + entry)
++                    result = subprocess.run([sys.executable, str(HERE / "check-vendor.py"), "--release-lock", "o/r", str(path)],
++                                            capture_output=True, text=True)
++                    self.assertEqual(result.returncode, 1, result.stderr)
++
+     def test_fetch_production_keeps_research_pins_out_of_package(self):
+         if os.name != "posix":
+             self.skipTest("fixture bash locale")

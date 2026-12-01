@@ -1,0 +1,92 @@
+{
+  "binary": "/tmp/nia-decor/campaign-build/scene_secondary_replay",
+  "binary_sha256": "989f1a4cf5cbb9db92ddf1328e3716e85eef6cb685392080ee9f34112eb6c918",
+  "clips": {
+    "panoramique": {
+      "archives": {
+        "/home/ta2b/kirari-seance/flux-carte-arch/flux-carte-panoramique.tar.zst": "131bcaff96dbe78ad1784f48461a41b87aec48dde58d59c4c9f1df738359a8d7"
+      },
+      "description": "source\t[Erai-raws] Re Zero kara Hajimeru Isekai Seikatsu 4th Season - 18 [1080p CR WEB-DL AVC AAC][MultiSub][AD8121A0].mkv\ndebut\t2:24.9\nlargeur\t960\nhauteur\t540\ndiviseur\t2\nimages\t160\ncommande_nvof\tnvof_dump --grid 4 --preset medium --one-way --cost --hints\nrejeu\tcarte_rejeu --diviseur 2 < taches.tsv (chemins relatifs à ce dossier)\n",
+      "pairs": 159,
+      "result_sha256": "393137dfa7363e9ffb5c19e36cbb51ff6a3a619a2b87c22ef248ee17de58b2df"
+    },
+    "panoramique2": {
+      "archives": {
+        "/home/ta2b/kirari-seance/flux-carte-arch/flux-carte-panoramique2.tar.zst": "0d9e60b6d3250c13c77f60387ca77fbe3619ea19f6988fc37861af2868f75d8a"
+      },
+      "description": "source\t[Erai-raws] Re Zero kara Hajimeru Isekai Seikatsu 4th Season - 18 [1080p CR WEB-DL AVC AAC][MultiSub][AD8121A0].mkv\ndebut\t7:21.8\nlargeur\t960\nhauteur\t540\ndiviseur\t2\nimages\t160\ncommande_nvof\tnvof_dump --grid 4 --preset medium --one-way --cost --hints\nrejeu\tcarte_rejeu --diviseur 2 < taches.tsv (chemins relatifs à ce dossier)\n",
+      "pairs": 159,
+      "result_sha256": "e936d9f6c97d1f1e8cff329b322831f1233854cb9e86742cb264b8d694199eb7"
+    },
+    "panoramique3": {
+      "archives": {
+        "/home/ta2b/kirari-seance/flux-carte-arch/flux-carte-panoramique3.tar.zst": "8bfde2d1a7c8381794129569cc9e0a8ef42cc05d5d746848983b8002e19d84bf"
+      },
+      "description": "source\t[Erai-raws] Re Zero kara Hajimeru Isekai Seikatsu 4th Season - 18 [1080p CR WEB-DL AVC AAC][MultiSub][AD8121A0].mkv\ndebut\t12:10.1\nlargeur\t960\nhauteur\t540\ndiviseur\t2\nimages\t160\ncommande_nvof\tnvof_dump --grid 4 --preset medium --one-way --cost --hints\nrejeu\tcarte_rejeu --diviseur 2 < taches.tsv (chemins relatifs à ce dossier)\n",
+      "pairs": 159,
+      "result_sha256": "faad2261b7cce27400bfcb61cfbc710d2270b06cbe56a8abdcd8c94314551c60"
+    },
+    "panoramique4": {
+      "archives": {
+        "/home/ta2b/kirari-seance/flux-carte-arch/flux-carte-panoramique4.tar.zst": "6ae7a4810fb6ddbba687b714cf01d539fb217077e8bd91068b22eae8de3e33af"
+      },
+      "description": "source\t[Erai-raws] Re Zero kara Hajimeru Isekai Seikatsu 4th Season - 18 [1080p CR WEB-DL AVC AAC][MultiSub][AD8121A0].mkv\ndebut\t13:02.2\nlargeur\t960\nhauteur\t540\ndiviseur\t2\nimages\t160\ncommande_nvof\tnvof_dump --grid 4 --preset medium --one-way --cost --hints\nrejeu\tcarte_rejeu --diviseur 2 < taches.tsv (chemins relatifs à ce dossier)\n",
+      "pairs": 159,
+      "result_sha256": "7abcffd54e09506d817b4a34c393ecf0e846ce8043bc755ff33eb8725e06678f"
+    },
+    "panoramique5": {
+      "archives": {
+        "/home/ta2b/kirari-seance/flux-carte-arch/flux-carte-panoramique5.tar.zst.part0": "bcfcf77f876d7c871d225ac4fce893b06da5398d4bbba55c4605891580f3031d",
+        "/home/ta2b/kirari-seance/flux-carte-arch/flux-carte-panoramique5.tar.zst.part1": "4ac7a2e386f6ad599190db8c61ccd29231d9fe6c09988d4de6fc71d13b000109"
+      },
+      "description": "source\tSPY.x.FAMILY.S01E13.PROJECT.APPLE.1080p.BluRay.REMUX.AVC.FLAC.2.0-NAN0.mkv\ndebut\t4:53.3\nlargeur\t960\nhauteur\t540\ndiviseur\t2\nimages\t160\ncommande_nvof\tnvof_dump --grid 4 --preset medium --one-way --cost --hints\nrejeu\tcarte_rejeu --diviseur 2 < taches.tsv (chemins relatifs à ce dossier)\n",
+      "pairs": 159,
+      "result_sha256": "8982dcd58ff2bafdd5009123cb733ecf2e7959b1417b31147b39e287a9c1bbdf"
+    },
+    "panoramique6": {
+      "archives": {
+        "/home/ta2b/kirari-seance/flux-carte-arch/flux-carte-panoramique6.tar.zst.part0": "03382b0b9981e056f5f0f688d29b2f251eb36c3af23ee7b566a77ec0912a7c28",
+        "/home/ta2b/kirari-seance/flux-carte-arch/flux-carte-panoramique6.tar.zst.part1": "a1bef8f187e586b38f81dab07fe0efb29c421f623e30519a35ae8ca63d01dcab"
+      },
+      "description": "source\tSPY.x.FAMILY.S01E13.PROJECT.APPLE.1080p.BluRay.REMUX.AVC.FLAC.2.0-NAN0.mkv\ndebut\t13:15.5\nlargeur\t960\nhauteur\t540\ndiviseur\t2\nimages\t160\ncommande_nvof\tnvof_dump --grid 4 --preset medium --one-way --cost --hints\nrejeu\tcarte_rejeu --diviseur 2 < taches.tsv (chemins relatifs à ce dossier)\n",
+      "pairs": 159,
+      "result_sha256": "a471b6e6fb3df51315920a67b1319508969a94168594d66ba5e4a0331f4616db"
+    },
+    "dialogue": {
+      "archives": {
+        "/home/ta2b/kirari-seance/flux-carte-arch/flux-carte-dialogue.tar.zst.part0": "40ef4a7431ed38cf3e82b590a6582e45f9e600c7b8b79e1353153edf5aad8d10",
+        "/home/ta2b/kirari-seance/flux-carte-arch/flux-carte-dialogue.tar.zst.part1": "109ac015a40686186a0ce18534f3ea842b1f12336945c609a82ba5adcd708b07"
+      },
+      "description": "source\tSPY.x.FAMILY.S01E13.PROJECT.APPLE.1080p.BluRay.REMUX.AVC.FLAC.2.0-NAN0.mkv\ndebut\t8:42.2\nlargeur\t960\nhauteur\t540\ndiviseur\t2\nimages\t160\ncommande_nvof\tnvof_dump --grid 4 --preset medium --one-way --cost --hints\nrejeu\tcarte_rejeu --diviseur 2 < taches.tsv (chemins relatifs à ce dossier)\n",
+      "pairs": 159,
+      "result_sha256": "944fab3a6e1d2cef414193618bb5def9bb57a7759898ba43ea33c1e0f2053bea"
+    },
+    "dialogue2": {
+      "archives": {
+        "/home/ta2b/kirari-seance/flux-carte-arch/flux-carte-dialogue2.tar.zst.part0": "84e28591fbc83e911dafd7c15e1d7f16782ca60dcfc25f27cb377f5f7c3a046d",
+        "/home/ta2b/kirari-seance/flux-carte-arch/flux-carte-dialogue2.tar.zst.part1": "5f3054f13bc63c611ba716e10646ed40413f95ee891671d2954b91a11b07997c",
+        "/home/ta2b/kirari-seance/flux-carte-arch/flux-carte-dialogue2.tar.zst.part2": "c53c8ebd594227773df74a97877c6fcf46df2154ab2a1e34d367e424c1301155"
+      },
+      "description": "source\tSPY.x.FAMILY.S01E13.PROJECT.APPLE.1080p.BluRay.REMUX.AVC.FLAC.2.0-NAN0.mkv\ndebut\t17:06.1\nlargeur\t960\nhauteur\t540\ndiviseur\t2\nimages\t160\ncommande_nvof\tnvof_dump --grid 4 --preset medium --one-way --cost --hints\nrejeu\tcarte_rejeu --diviseur 2 < taches.tsv (chemins relatifs à ce dossier)\n",
+      "pairs": 159,
+      "result_sha256": "9ec138b2ff61a20d3d4f810220d81a9091dd38e1d68badd8c804f213f7b8e650"
+    },
+    "lueur": {
+      "archives": {
+        "/home/ta2b/kirari-seance/flux-carte-arch/flux-carte-lueur.tar.zst.part0": "c08ad1408cce374832198171bb8e2ed605ef402e8ecf0f54d0d4833c5b56962d",
+        "/home/ta2b/kirari-seance/flux-carte-arch/flux-carte-lueur.tar.zst.part1": "0ef9503912b344ca8e05504cfe2de311101123f5fecd4ca997d3dc8e67ffc93f"
+      },
+      "description": "source\t[Erai-raws] Re Zero kara Hajimeru Isekai Seikatsu 4th Season - 18 [1080p CR WEB-DL AVC AAC][MultiSub][AD8121A0].mkv\ndebut\t16:17\nlargeur\t960\nhauteur\t540\ndiviseur\t2\nimages\t160\ncommande_nvof\tnvof_dump --grid 4 --preset medium --one-way --cost --hints\nrejeu\tcarte_rejeu --diviseur 2 < taches.tsv (chemins relatifs à ce dossier)\n",
+      "pairs": 159,
+      "result_sha256": "60a14267c044f28b3bff1d89a7702c0bddf721dac2f882e5130b8ecd909f1b3d"
+    },
+    "aura": {
+      "archives": {
+        "/home/ta2b/kirari-seance/flux-carte-arch/flux-carte-aura.tar.zst": "46095d4e97a897102ba2e7949da2d98538a324ae75aa83b0d71eb92a439ec8d7"
+      },
+      "description": "source\t[Erai-raws] Re Zero kara Hajimeru Isekai Seikatsu 4th Season - 18 [1080p CR WEB-DL AVC AAC][MultiSub][AD8121A0].mkv\ndebut\t16:40\nlargeur\t960\nhauteur\t540\ndiviseur\t2\nimages\t160\ncommande_nvof\tnvof_dump --grid 4 --preset medium --one-way --cost --hints\nrejeu\tcarte_rejeu --diviseur 2 < taches.tsv (chemins relatifs à ce dossier)\n",
+      "pairs": 159,
+      "result_sha256": "35a090f5779d0998da5cb8c2dcf6e0aec1f0c65529c0bdd2728f4b3e324cf759"
+    }
+  }
+}

@@ -1,0 +1,9 @@
+{
+  "calibration_log_sha256": "d4f48e38ae6dfd4da099e0b0467d2efc030cd25cc38963081ec388adc616b32d",
+  "heldout_log_sha256": "035b12fa5c5ca7968a33422361348262052aadcb7981e225253babb75d5c4b85",
+  "calibration_fingerprint": "829552d84555cebc",
+  "layers": 171,
+  "base_configs": 483,
+  "heldout_winners_covered": 171,
+  "header_sha256": "ee341dc66d9fd026fe936e6b254130e4494d9b6ed111396b0ce759088c864281"
+}

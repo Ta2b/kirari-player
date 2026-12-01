@@ -1,0 +1,4 @@
+etape	mesures	total_ms	mediane_ms	p95_ms
+ingestion	66	65.816	0.989	1.383
+écriture du ring	65	28.275	0.461	0.560
+rôle mesure	66	4.392	0.059	0.091

@@ -1,0 +1,89 @@
+{
+  "source_manifest_sha256": "b38d47630561ab2b2ecbdd0e761f9b4a46d2cd99e5b812aaf8f494baf1e41696",
+  "pieces": {
+    "bloc2": {
+      "source": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/lot2-drba-reprise-20261128/profil/.cache/kirari/modeles/temporalfix_s1_v1.1_op18_fp16-fusion1-window-half-540x960-90deed0d4b672c91-bloc2.onnx",
+      "source_sha256": "b84a9575bd03c02e1b7eefd8d778023be9afafe8622e396c9466bd0964730b82",
+      "batches": {
+        "6": {
+          "sha256": "408a5540102c735946ea5d7dfeae8659d91e46398983c330ea098019b47a7273",
+          "output_shape": [
+            6,
+            11,
+            68,
+            120
+          ]
+        },
+        "3": {
+          "sha256": "99f4869f787c1c66ed193df9b4fcab8de81d830e84bab998b08a80816cfd411e",
+          "output_shape": [
+            3,
+            11,
+            68,
+            120
+          ]
+        },
+        "2": {
+          "sha256": "cc9579851e46be13b4ea020bfbaa304d4593679aafeda7eef13c767005b537bb",
+          "output_shape": [
+            2,
+            11,
+            68,
+            120
+          ]
+        },
+        "1": {
+          "sha256": "99aae9393d94449987e71546d24d66c7c0c030e4e060476d0bb80113cad3b601",
+          "output_shape": [
+            1,
+            11,
+            68,
+            120
+          ]
+        }
+      }
+    },
+    "conf": {
+      "source": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/lot2-drba-reprise-20261128/profil/.cache/kirari/modeles/temporalfix_s1_v1.1_op18_fp16-fusion1-window-half-540x960-90deed0d4b672c91-conf.onnx",
+      "source_sha256": "192380f2f94c515aa94b4f2e1c4b9e52ae464a3eb3cf7e39196a5c175bc70fc8",
+      "batches": {
+        "6": {
+          "sha256": "692f2ed53d425cc043c2b271a3f38603a577c9fa9941cd8dcc82da2729f40c2c",
+          "output_shape": [
+            6,
+            1,
+            270,
+            480
+          ]
+        },
+        "3": {
+          "sha256": "0b467ee8710c1100d7f9efde6f451975d4a94ebe0536209411f86706eeb037df",
+          "output_shape": [
+            3,
+            1,
+            270,
+            480
+          ]
+        },
+        "2": {
+          "sha256": "64d56603cfe73f09471dcc4bea6baeff95436d6869d582364743f71266156ef1",
+          "output_shape": [
+            2,
+            1,
+            270,
+            480
+          ]
+        },
+        "1": {
+          "sha256": "59bdae178abd446ba8673852ec83831c6efb2b252a6b60e04a1716ba62ab4060",
+          "output_shape": [
+            1,
+            1,
+            270,
+            480
+          ]
+        }
+      }
+    }
+  }
+}

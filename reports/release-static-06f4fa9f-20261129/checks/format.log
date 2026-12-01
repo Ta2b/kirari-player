@@ -1,0 +1,248 @@
+tests/unit/backend_tensorrt/tfix_fused_test.cpp:5:1: error: code should be clang-formatted [-Wclang-format-violations]
+#include <algorithm>
+^
+tests/unit/backend_tensorrt/tfix_fused_test.cpp:33:23: error: code should be clang-formatted [-Wclang-format-violations]
+              kW = 64; // taille du réseau, pas celle de l'image en demi-taille
+tests/unit/backend_tensorrt/tfix_fused_test.cpp:38:39: error: code should be clang-formatted [-Wclang-format-violations]
+std::size_t elements(const gpu::Tensor &t) {
+                                      ^
+tests/unit/backend_tensorrt/tfix_fused_test.cpp:38:41: error: code should be clang-formatted [-Wclang-format-violations]
+std::size_t elements(const gpu::Tensor &t) {
+                                        ^
+tests/unit/backend_tensorrt/tfix_fused_test.cpp:39:77: error: code should be clang-formatted [-Wclang-format-violations]
+  return static_cast<std::size_t>(gpu::dense_tensor_bytes(t.type, t.shape) /
+                                                                            ^
+tests/unit/backend_tensorrt/tfix_fused_test.cpp:43:30: error: code should be clang-formatted [-Wclang-format-violations]
+Halves read(const gpu::Tensor &t) {
+                             ^
+tests/unit/backend_tensorrt/tfix_fused_test.cpp:43:32: error: code should be clang-formatted [-Wclang-format-violations]
+Halves read(const gpu::Tensor &t) {
+                               ^
+tests/unit/backend_tensorrt/tfix_fused_test.cpp:47:36: error: code should be clang-formatted [-Wclang-format-violations]
+  REQUIRE(cudaMemcpy(values.data(),
+                                   ^
+tests/unit/backend_tensorrt/tfix_fused_test.cpp:48:49: error: code should be clang-formatted [-Wclang-format-violations]
+                     reinterpret_cast<const void *>(t.handle + t.offset),
+                                                ^
+tests/unit/backend_tensorrt/tfix_fused_test.cpp:49:60: error: code should be clang-formatted [-Wclang-format-violations]
+                     values.size() * sizeof(std::uint16_t),
+                                                           ^
+tests/unit/backend_tensorrt/tfix_fused_test.cpp:54:30: error: code should be clang-formatted [-Wclang-format-violations]
+void poison(const gpu::Tensor &t) {
+                             ^
+tests/unit/backend_tensorrt/tfix_fused_test.cpp:54:32: error: code should be clang-formatted [-Wclang-format-violations]
+void poison(const gpu::Tensor &t) {
+                               ^
+tests/unit/backend_tensorrt/tfix_fused_test.cpp:56:43: error: code should be clang-formatted [-Wclang-format-violations]
+  REQUIRE(cudaMemset(reinterpret_cast<void *>(t.handle + t.offset), 0xFF,
+                                          ^
+tests/unit/backend_tensorrt/tfix_fused_test.cpp:62:36: error: code should be clang-formatted [-Wclang-format-violations]
+  CHECK(std::ranges::all_of(values,
+                                   ^
+tests/unit/backend_tensorrt/tfix_fused_test.cpp:66:32: error: code should be clang-formatted [-Wclang-format-violations]
+void finite_packed(const Halves &values, bool half) {
+                               ^
+tests/unit/backend_tensorrt/tfix_fused_test.cpp:66:34: error: code should be clang-formatted [-Wclang-format-violations]
+void finite_packed(const Halves &values, bool half) {
+                                 ^
+tests/unit/backend_tensorrt/tfix_fused_test.cpp:75:12: error: code should be clang-formatted [-Wclang-format-violations]
+  if (half)
+           ^
+tests/unit/backend_tensorrt/tfix_fused_test.cpp:76:24: error: code should be clang-formatted [-Wclang-format-violations]
+    check(layout.image,
+                       ^
+tests/unit/backend_tensorrt/tfix_fused_test.cpp:78:23: error: code should be clang-formatted [-Wclang-format-violations]
+  check(layout.traits,
+                      ^
+tests/unit/backend_tensorrt/tfix_fused_test.cpp:81:55: error: code should be clang-formatted [-Wclang-format-violations]
+    check(layout.pyramid[static_cast<std::size_t>(l)],
+                                                      ^
+tests/unit/backend_tensorrt/tfix_fused_test.cpp:94:68: error: code should be clang-formatted [-Wclang-format-violations]
+            (box ? 0.75F : 0.2F) + 0.035F * static_cast<float>(c) +
+                                                                   ^
+tests/unit/backend_tensorrt/tfix_fused_test.cpp:100:48: error: code should be clang-formatted [-Wclang-format-violations]
+std::unique_ptr<gpu::Engine> build(gpu::Backend &backend, const fs::path &model,
+                                               ^
+tests/unit/backend_tensorrt/tfix_fused_test.cpp:100:50: error: code should be clang-formatted [-Wclang-format-violations]
+std::unique_ptr<gpu::Engine> build(gpu::Backend &backend, const fs::path &model,
+                                                 ^
+tests/unit/backend_tensorrt/tfix_fused_test.cpp:100:73: error: code should be clang-formatted [-Wclang-format-violations]
+std::unique_ptr<gpu::Engine> build(gpu::Backend &backend, const fs::path &model,
+                                                                        ^
+tests/unit/backend_tensorrt/tfix_fused_test.cpp:100:75: error: code should be clang-formatted [-Wclang-format-violations]
+std::unique_ptr<gpu::Engine> build(gpu::Backend &backend, const fs::path &model,
+                                                                          ^
+tests/unit/backend_tensorrt/tfix_fused_test.cpp:100:81: error: code should be clang-formatted [-Wclang-format-violations]
+std::unique_ptr<gpu::Engine> build(gpu::Backend &backend, const fs::path &model,
+                                                                                ^
+tests/unit/backend_tensorrt/tfix_fused_test.cpp:101:52: error: code should be clang-formatted [-Wclang-format-violations]
+                                   const gpu::Shape &shape, bool whole) {
+                                                   ^
+tests/unit/backend_tensorrt/tfix_fused_test.cpp:101:54: error: code should be clang-formatted [-Wclang-format-violations]
+                                   const gpu::Shape &shape, bool whole) {
+                                                     ^
+tests/unit/backend_tensorrt/tfix_fused_test.cpp:101:60: error: code should be clang-formatted [-Wclang-format-violations]
+                                   const gpu::Shape &shape, bool whole) {
+                                                           ^
+tests/unit/backend_tensorrt/tfix_fused_test.cpp:107:13: error: code should be clang-formatted [-Wclang-format-violations]
+  if (whole)
+            ^
+tests/unit/backend_tensorrt/tfix_fused_test.cpp:111:56: error: code should be clang-formatted [-Wclang-format-violations]
+      gpu::ModelSpec{.id = core::to_utf8(model.stem()),
+                                                       ^
+tests/unit/backend_tensorrt/tfix_fused_test.cpp:112:41: error: code should be clang-formatted [-Wclang-format-violations]
+                     .onnx_path = model,
+                                        ^
+tests/unit/backend_tensorrt/tfix_fused_test.cpp:113:37: error: code should be clang-formatted [-Wclang-format-violations]
+                     .sha256 = *sha,
+                                    ^
+tests/unit/backend_tensorrt/tfix_fused_test.cpp:124:36: error: code should be clang-formatted [-Wclang-format-violations]
+fs::path whole_graph(const fs::path &model, const fs::path &dir, bool half) {
+                                   ^
+tests/unit/backend_tensorrt/tfix_fused_test.cpp:124:38: error: code should be clang-formatted [-Wclang-format-violations]
+fs::path whole_graph(const fs::path &model, const fs::path &dir, bool half) {
+                                     ^
+tests/unit/backend_tensorrt/tfix_fused_test.cpp:124:59: error: code should be clang-formatted [-Wclang-format-violations]
+fs::path whole_graph(const fs::path &model, const fs::path &dir, bool half) {
+                                                          ^
+tests/unit/backend_tensorrt/tfix_fused_test.cpp:124:61: error: code should be clang-formatted [-Wclang-format-violations]
+fs::path whole_graph(const fs::path &model, const fs::path &dir, bool half) {
+                                                            ^
+tests/unit/backend_tensorrt/tfix_fused_test.cpp:127:21: error: code should be clang-formatted [-Wclang-format-violations]
+  const auto graph =
+                    ^
+tests/unit/backend_tensorrt/tfix_fused_test.cpp:132:56: error: code should be clang-formatted [-Wclang-format-violations]
+  const auto path = dir / (std::string("tfix-whole-") +
+                                                       ^
+tests/unit/backend_tensorrt/tfix_fused_test.cpp:136:40: error: code should be clang-formatted [-Wclang-format-violations]
+  out.write(reinterpret_cast<const char *>(graph->data()),
+                                       ^
+tests/unit/backend_tensorrt/tfix_fused_test.cpp:136:59: error: code should be clang-formatted [-Wclang-format-violations]
+  out.write(reinterpret_cast<const char *>(graph->data()),
+                                                          ^
+tests/unit/backend_tensorrt/tfix_fused_test.cpp:143:26: error: code should be clang-formatted [-Wclang-format-violations]
+void enqueue(gpu::Backend &backend, gpu::Engine &engine,
+                         ^
+tests/unit/backend_tensorrt/tfix_fused_test.cpp:143:28: error: code should be clang-formatted [-Wclang-format-violations]
+void enqueue(gpu::Backend &backend, gpu::Engine &engine,
+                           ^
+tests/unit/backend_tensorrt/tfix_fused_test.cpp:143:48: error: code should be clang-formatted [-Wclang-format-violations]
+void enqueue(gpu::Backend &backend, gpu::Engine &engine,
+                                               ^
+tests/unit/backend_tensorrt/tfix_fused_test.cpp:143:50: error: code should be clang-formatted [-Wclang-format-violations]
+void enqueue(gpu::Backend &backend, gpu::Engine &engine,
+                                                 ^
+tests/unit/backend_tensorrt/tfix_fused_test.cpp:143:57: error: code should be clang-formatted [-Wclang-format-violations]
+void enqueue(gpu::Backend &backend, gpu::Engine &engine,
+                                                        ^
+tests/unit/backend_tensorrt/tfix_fused_test.cpp:144:50: error: code should be clang-formatted [-Wclang-format-violations]
+             std::span<const gpu::Tensor> inputs, const gpu::Tensor &output) {
+                                                 ^
+tests/unit/backend_tensorrt/tfix_fused_test.cpp:144:68: error: code should be clang-formatted [-Wclang-format-violations]
+             std::span<const gpu::Tensor> inputs, const gpu::Tensor &output) {
+                                                                   ^
+tests/unit/backend_tensorrt/tfix_fused_test.cpp:144:70: error: code should be clang-formatted [-Wclang-format-violations]
+             std::span<const gpu::Tensor> inputs, const gpu::Tensor &output) {
+                                                                     ^
+tests/unit/backend_tensorrt/tfix_fused_test.cpp:154:26: error: code should be clang-formatted [-Wclang-format-violations]
+void compare(const Halves &got, const Halves &want) {
+                         ^
+tests/unit/backend_tensorrt/tfix_fused_test.cpp:154:28: error: code should be clang-formatted [-Wclang-format-violations]
+void compare(const Halves &got, const Halves &want) {
+                           ^
+tests/unit/backend_tensorrt/tfix_fused_test.cpp:154:45: error: code should be clang-formatted [-Wclang-format-violations]
+void compare(const Halves &got, const Halves &want) {
+                                            ^
+tests/unit/backend_tensorrt/tfix_fused_test.cpp:154:47: error: code should be clang-formatted [-Wclang-format-violations]
+void compare(const Halves &got, const Halves &want) {
+                                              ^
+tests/unit/backend_tensorrt/tfix_fused_test.cpp:163:23: error: code should be clang-formatted [-Wclang-format-violations]
+  const double score =
+                      ^
+tests/unit/backend_tensorrt/tfix_fused_test.cpp:165:76: error: code should be clang-formatted [-Wclang-format-violations]
+  INFO("PSNR contre le graphe entier : " << score << " dB, écart maximal "
+tests/unit/backend_tensorrt/tfix_fused_test.cpp:170:32: error: code should be clang-formatted [-Wclang-format-violations]
+void run_windows(const fs::path &model, bool half) {
+                               ^
+tests/unit/backend_tensorrt/tfix_fused_test.cpp:170:34: error: code should be clang-formatted [-Wclang-format-violations]
+void run_windows(const fs::path &model, bool half) {
+                                 ^
+tests/unit/backend_tensorrt/tfix_fused_test.cpp:174:7: error: code should be clang-formatted [-Wclang-format-violations]
+  auto &backend = *loaded.backend;
+      ^
+tests/unit/backend_tensorrt/tfix_fused_test.cpp:174:9: error: code should be clang-formatted [-Wclang-format-violations]
+  auto &backend = *loaded.backend;
+        ^
+tests/unit/backend_tensorrt/tfix_fused_test.cpp:178:33: error: code should be clang-formatted [-Wclang-format-violations]
+  const gpu::Shape packed_shape{
+                                ^
+tests/unit/backend_tensorrt/tfix_fused_test.cpp:182:42: error: code should be clang-formatted [-Wclang-format-violations]
+  const auto alloc = [&](const gpu::Shape &shape) {
+                                         ^
+tests/unit/backend_tensorrt/tfix_fused_test.cpp:182:44: error: code should be clang-formatted [-Wclang-format-violations]
+  const auto alloc = [&](const gpu::Shape &shape) {
+                                           ^
+tests/unit/backend_tensorrt/tfix_fused_test.cpp:193:61: error: code should be clang-formatted [-Wclang-format-violations]
+  std::array outputs{alloc(image_shape), alloc(image_shape),
+                                                            ^
+tests/unit/backend_tensorrt/tfix_fused_test.cpp:201:23: error: code should be clang-formatted [-Wclang-format-violations]
+    const auto whole =
+                      ^
+tests/unit/backend_tensorrt/tfix_fused_test.cpp:206:23: error: code should be clang-formatted [-Wclang-format-violations]
+      if (state == 2U)
+                      ^
+tests/unit/backend_tensorrt/tfix_fused_test.cpp:213:26: error: code should be clang-formatted [-Wclang-format-violations]
+        const auto name =
+                         ^
+tests/unit/backend_tensorrt/tfix_fused_test.cpp:217:78: error: code should be clang-formatted [-Wclang-format-violations]
+        inputs[static_cast<std::size_t>(it - whole->input_names().begin())] =
+                                                                             ^
+tests/unit/backend_tensorrt/tfix_fused_test.cpp:230:56: error: code should be clang-formatted [-Wclang-format-violations]
+  const auto encoder_path = prepare::derive_tfix_fused(
+                                                       ^
+tests/unit/backend_tensorrt/tfix_fused_test.cpp:232:55: error: code should be clang-formatted [-Wclang-format-violations]
+  const auto window_path = prepare::derive_tfix_fused(
+                                                      ^
+tests/unit/backend_tensorrt/tfix_fused_test.cpp:243:40: error: code should be clang-formatted [-Wclang-format-violations]
+    REQUIRE(window->input_names()[k] ==
+                                       ^
+tests/unit/backend_tensorrt/tfix_fused_test.cpp:259:42: error: code should be clang-formatted [-Wclang-format-violations]
+  for (std::size_t i = 0; i < kPool; ++i)
+                                         ^
+tests/unit/backend_tensorrt/tfix_fused_test.cpp:268:20: error: code should be clang-formatted [-Wclang-format-violations]
+    if (pass == 6U)
+                   ^
+tests/unit/backend_tensorrt/tfix_fused_test.cpp:283:20: error: code should be clang-formatted [-Wclang-format-violations]
+    for (const auto &out : outputs)
+                   ^
+tests/unit/backend_tensorrt/tfix_fused_test.cpp:283:22: error: code should be clang-formatted [-Wclang-format-violations]
+    for (const auto &out : outputs)
+                     ^
+tests/unit/backend_tensorrt/tfix_fused_test.cpp:283:36: error: code should be clang-formatted [-Wclang-format-violations]
+    for (const auto &out : outputs)
+                                   ^
+tests/unit/backend_tensorrt/tfix_fused_test.cpp:296:62: error: code should be clang-formatted [-Wclang-format-violations]
+        CHECK(std::ranges::all_of(read(outputs[i]->tensor()),
+                                                             ^
+tests/unit/backend_tensorrt/tfix_fused_test.cpp:308:2: error: code should be clang-formatted [-Wclang-format-violations]
+} // namespace
+ ^
+tests/unit/backend_tensorrt/tfix_fused_test.cpp:310:11: error: code should be clang-formatted [-Wclang-format-violations]
+TEST_CASE("TemporalFix Strong fusionné : graphe entier, fenêtres et adresses "
+tests/unit/backend_tensorrt/tfix_fused_test.cpp:310:81: error: code should be clang-formatted [-Wclang-format-violations]
+TEST_CASE("TemporalFix Strong fusionné : graphe entier, fenêtres et adresses "
+tests/unit/backend_tensorrt/tfix_fused_test.cpp:311:23: error: code should be clang-formatted [-Wclang-format-violations]
+          "rotatives",
+                      ^
+tests/unit/backend_tensorrt/tfix_fused_test.cpp:313:21: error: code should be clang-formatted [-Wclang-format-violations]
+  const auto model =
+                    ^
+tests/unit/backend_tensorrt/tfix_fused_test.cpp:315:35: error: code should be clang-formatted [-Wclang-format-violations]
+  if (!fs::is_regular_file(model))
+                                  ^
+tests/unit/backend_tensorrt/tfix_fused_test.cpp:317:19: error: code should be clang-formatted [-Wclang-format-violations]
+  if (!has_cuda())
+                  ^
+tests/unit/backend_tensorrt/tfix_fused_test.cpp:325:2: error: code should be clang-formatted [-Wclang-format-violations]
+} // namespace kirari::test
+ ^

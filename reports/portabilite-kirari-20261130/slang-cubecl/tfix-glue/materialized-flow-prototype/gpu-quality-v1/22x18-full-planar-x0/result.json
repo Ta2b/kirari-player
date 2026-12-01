@@ -1,0 +1,9 @@
+{
+  "case": "22x18-full-planar-x0",
+  "exitcode": 0,
+  "output_sha256": "50c150805860bf67f7c0773bdb7de826b3a65c046692483bbea2df084f4fbfe1",
+  "expected_sha256": "50c150805860bf67f7c0773bdb7de826b3a65c046692483bbea2df084f4fbfe1",
+  "launches_expected": 2,
+  "launches_ok": true,
+  "exact": true
+}

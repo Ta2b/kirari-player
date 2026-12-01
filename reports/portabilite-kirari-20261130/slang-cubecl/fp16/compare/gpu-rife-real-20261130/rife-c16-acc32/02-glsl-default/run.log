@@ -1,0 +1,27 @@
+device	NVIDIA GeForce RTX 4070 Ti
+launches	1
+resident_bytes	33182272
+staging_bytes	33182272
+exact	8294400	bad_codes	0
+device	NVIDIA GeForce RTX 4070 Ti
+launches	1
+resident_bytes	33182272
+staging_bytes	33182272
+gpu_us_1	77.824
+gpu_us_1	77.824
+gpu_us_1	76.8
+gpu_us_1	77.824
+gpu_us_1	77.824
+gpu_us_1	76.8
+gpu_us_1	77.824
+gpu_us_1	76.8
+gpu_us_2	76.8
+gpu_us_2	76.8
+gpu_us_2	76.8
+gpu_us_2	76.8
+gpu_us_2	76.8
+gpu_us_2	76.8
+gpu_us_2	77.824
+gpu_us_2	76.8
+exact	8294400	bad_codes	0
+PASS quality before and after timestamps

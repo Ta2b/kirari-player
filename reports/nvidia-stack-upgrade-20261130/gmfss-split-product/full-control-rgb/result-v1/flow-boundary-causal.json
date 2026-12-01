@@ -1,0 +1,91 @@
+{
+  "complete": true,
+  "gpu": false,
+  "scope": "one causal intervention at t=.5, fixed restored IFNet FP32 direct inputs, actual half RGB splat and actual MetricNet identical; flow boundary F32 vs rounded F16 vs captured plan; no M3 change",
+  "results": {
+    "oracle_f32_flows": {
+      "rgb_vs_whole_oracle": {
+        "psnr_rgb_db": [
+          70.6510942973695,
+          72.86840488374013,
+          72.8771698230366
+        ],
+        "psnr_global_db": 71.99982702452775,
+        "max_abs": 0.021323025226593018,
+        "p99_abs": 0.0009714365005493164,
+        "mean_abs": 6.604696154846415e-05,
+        "pixels_any_diff": 2048216,
+        "pixels_gt_1_255": 2743,
+        "pixels_gt_01": 115,
+        "pixels_total": 2073600
+      },
+      "rgb_sha": "d008d6b011035d8023c5516ddda0fecc20e565f93277ccd6934ea05d9ef22f7c"
+    },
+    "oracle_round_f16_flows": {
+      "rgb_vs_whole_oracle": {
+        "psnr_rgb_db": [
+          59.38081634765773,
+          61.50473102025232,
+          62.8084409965085
+        ],
+        "psnr_global_db": 60.997785911638964,
+        "max_abs": 0.08930814266204834,
+        "p99_abs": 0.003376558870077123,
+        "mean_abs": 0.00024031875011986152,
+        "pixels_any_diff": 2048240,
+        "pixels_gt_1_255": 29062,
+        "pixels_gt_01": 4790,
+        "pixels_total": 2073600
+      },
+      "rgb_sha": "34cdfaa060f7e2b6593ced117e829694ef05e5819cd3f9231520b8509d92946b"
+    },
+    "actual_f16_flows": {
+      "rgb_vs_whole_oracle": {
+        "psnr_rgb_db": [
+          58.653394270323425,
+          60.99156206604229,
+          61.920778346364486
+        ],
+        "psnr_global_db": 60.29658915198215,
+        "max_abs": 0.10994881391525269,
+        "p99_abs": 0.003617405891418457,
+        "mean_abs": 0.00029349495774042055,
+        "pixels_any_diff": 2048258,
+        "pixels_gt_1_255": 32966,
+        "pixels_gt_01": 5311,
+        "pixels_total": 2073600
+      },
+      "rgb_sha": "6e33d2590d8b437dffcf59ef470dbb239bc4456ec61cf7d2890b3286aebd8b55"
+    }
+  },
+  "rounding_effect_vs_true_same_context": {
+    "psnr_rgb_db": [
+      59.711269818800254,
+      61.82688004498577,
+      63.21746198522848
+    ],
+    "psnr_global_db": 61.342904006937886,
+    "max_abs": 0.08930236101150513,
+    "p99_abs": 0.0031831497699022077,
+    "mean_abs": 0.00019495647528440903,
+    "pixels_any_diff": 2048223,
+    "pixels_gt_1_255": 26218,
+    "pixels_gt_01": 4650,
+    "pixels_total": 2073600
+  },
+  "actual_excess_vs_rounding_same_context": {
+    "psnr_rgb_db": [
+      65.99218849962958,
+      69.15885879382039,
+      67.22775647124857
+    ],
+    "psnr_global_db": 67.27119365413286,
+    "max_abs": 0.10689020156860352,
+    "p99_abs": 0.0014140009880065918,
+    "mean_abs": 0.00011724682679272174,
+    "pixels_any_diff": 2048162,
+    "pixels_gt_1_255": 5058,
+    "pixels_gt_01": 765,
+    "pixels_total": 2073600
+  }
+}

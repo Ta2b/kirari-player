@@ -1,0 +1,5 @@
+In file included from /home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/rife-dual-switch-qualification-v1/compile/dual.cpp:3:
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/rife-fused-diagnostic/wide-private/dual-switch-qualification/dual_switch_probe.inc: In function ‘void kirari::gpu::vk::test::{anonymous}::image_epoch(kirari::gpu::vk::VulkanBackend&, kirari::gpu::vk::RifeFusedEngine&, DualRings&, const std::string&, const std::string&, uint32_t)’:
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/rife-fused-diagnostic/wide-private/dual-switch-qualification/dual_switch_probe.inc:121:40: error: ‘rife_crop’ is not a member of ‘kirari::kernels::ref’
+  121 |   const auto expect_crop=kernels::ref::rife_crop(rgb_from(actual,dw,dh,TensorType::F16),kernels::rife_window(dw,dsource,dw,dh));REQUIRE(expect_crop);
+      |                                        ^~~~~~~~~

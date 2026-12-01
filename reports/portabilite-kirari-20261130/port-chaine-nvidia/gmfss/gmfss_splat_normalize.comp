@@ -1,0 +1,27 @@
+#version 450
+#extension GL_EXT_shader_16bit_storage : require
+
+layout(local_size_x = 64) in;
+
+layout(std430, set = 0, binding = 0) readonly buffer Sums { uint sum_bits[]; };
+layout(std430, set = 0, binding = 1) writeonly buffer Output { float16_t output_values[]; };
+
+layout(push_constant) uniform Job {
+  uint plane;
+  uint channels;
+  uint coverage;
+} job;
+
+// Valeur de kernels/spec/gmfss.h, contrôlée dans la sonde.
+const float normalize_epsilon = 1e-7;
+
+void main() {
+  uint index = gl_GlobalInvocationID.x;
+  uint channel = gl_WorkGroupID.y;
+  if (index >= job.plane || channel >= job.channels + job.coverage) return;
+
+  uint offset = channel * job.plane + index;
+  float sum = uintBitsToFloat(sum_bits[offset]);
+  float weight = uintBitsToFloat(sum_bits[job.channels * job.plane + index]);
+  output_values[offset] = float16_t(sum / (weight + normalize_epsilon));
+}

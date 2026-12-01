@@ -1,0 +1,13 @@
+{
+  "gpu": false,
+  "oracle_receipt_sha256": "63130c69c2ebf6ffc7e91115b244f479fb1530a0f3665a0c5098d810744df511",
+  "cut_sha256": "68b122a811e8b53cde41330dfb795370f64e62d3285c45d30af033ef73658725",
+  "oracle_local_replay_exact": true,
+  "max_abs": 0.0,
+  "different_codes": 0,
+  "p_sum_max_abs_error": 2.384185791015625e-07,
+  "p_range": [
+    1.6909214306526366e-10,
+    0.8912833333015442
+  ]
+}

@@ -1,0 +1,18 @@
+{
+  "source_path": "src/gpu/cuda/backend/tfix_fused_kernels.cu",
+  "source_sha256": "16d885deb5243eec49ab919de6d8be31ee7d5f59248cbc3c4f60ea794fed2fa4",
+  "spec_sha256": "130b5a2acfb76885cbee1838f1fd8e264f23d0dce013d1f9fb2ac4a99c3b6c62",
+  "input_sha256": "a53e769a276fc5268843bf14404a59e0b99ef5af8c1dee9fe5545c73c283f855",
+  "source_lines": [
+    18,
+    30
+  ],
+  "adaptation": "kernels::kTfixImage -> 3 (constexpr du header)",
+  "gpu_executed": false,
+  "threadgroup_size": [
+    16,
+    16,
+    1
+  ],
+  "translation_error": "SlangLoweringRefused: Slang cannot lower 1 construct: pointer declaration: 'pool_kernel.p' points into device memory, and a bound Slang buffer has no device address (Slang User's Guide, \"Pointers (limited)\") (target slang) [project.translate.slang-lowering-unsupported]"
+}

@@ -18,11 +18,13 @@ void plan_plate(ChainEngines& c, const PlaySettings& settings) {
 }
 
 LayerSetup layer_setup(const ChainEngines& c, const MasterClock* clock) {
-  if (clock == nullptr || !c.scene_map) return {};
+  if (clock == nullptr) return {};
+  if (!c.scene_map) return {.trace = c.trace_scene_layers};
   return {.layers = c.layers && c.rife_motion != nullptr,
           .plate = c.plate,
           .fused = c.fused_layers,
-          .nvof_guard = c.nvof_layer_guard};
+          .nvof_guard = c.nvof_layer_guard,
+          .trace = c.trace_scene_layers};
 }
 
 }  // namespace kirari::app::play

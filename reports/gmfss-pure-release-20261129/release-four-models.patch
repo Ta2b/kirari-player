@@ -1,0 +1,2756 @@
+diff --git a/CLAUDE.md b/CLAUDE.md
+index c3c14681..6e823922 100644
+--- a/CLAUDE.md
++++ b/CLAUDE.md
+@@ -8,7 +8,7 @@ documents décrivent le code actuel et lesquels sont historiques.
+ `kirari` (Kirari Player, qui s'appelait ajp jusqu'à la 0.11 : [ADR 0016](docs/adr/0016-kirari-player.md)), un lecteur vidéo C++23 pour l'anime : agrandissement SPAN ×2 (AnimeJaNai), ou Anime4K en shaders pour
+ les petites cartes ([`docs/anime4k.md`](docs/anime4k.md)), stabilisation temporelle avant SPAN (TemporalFix, TensorRT,
+ [`docs/temporalfix.md`](docs/temporalfix.md)), interpolation (DistilDRBA v2 lite,
+-RIFE 4.22 lite ou RIFE 4.25, nommés tels quels dans le menu) en mode Auto, grade HDR anime (surfaces fixes d'un plan à l'autre, marge des éclats par plan en SDR), export qui rejoue la même chaîne. Linux,
++RIFE 4.22 lite, RIFE 4.25 ou GMFSS Fortuna Union seul, nommés tels quels dans le menu) en mode Auto, grade HDR anime (surfaces fixes d'un plan à l'autre, marge des éclats par plan en SDR), export qui rejoue la même chaîne. Linux,
+ Windows ; macOS est délaissé pour l'instant (plus construit par la CI ni par les releases, novembre 2026). Le propriétaire est Tatoub ; il écrit en français et décide des releases.
+ 
+ Principes tenus depuis le tri de novembre 2026 ([ADR 0012](docs/adr/0012-lecteur-simple.md)) :
+@@ -29,9 +29,10 @@ Principes tenus depuis le tri de novembre 2026 ([ADR 0012](docs/adr/0012-lecteur
+   MIGraphX et OpenVINO sont retirés des sources : n'en remettre aucun sans une mesure face à Vulkan
+   (`docs/moteurs.md`). RIFE 4.26 et 4.25 lite restent dans le code mais ont quitté le menu en
+   novembre 2026 : un ancien `play.toml` tombe sur le plus proche (`src/app/play/interp_retired.h`,
+-  `docs/interpolation.md`). GMFSS union (TensorRT seulement) est revenu au menu avec ses petits réseaux par nos
+-  noyaux, par défaut, quand ses deux graphes sont là (`docs/gmfss-natif.md`, `--no-gmfss-native` pour l'en
+-  retirer).
++  `docs/interpolation.md`). GMFSS union (TensorRT seulement) tourne seul, avec ses petits réseaux par nos
++  noyaux par défaut quand ses deux graphes sont là (`docs/gmfss-natif.md`). `--no-gmfss-native` garde GMFSS
++  intégralement sous TensorRT. Les deux mélanges RIFE/GMFSS ont été abandonnés le 29 novembre : cadence variable
++  constatée en lecture, code historique conservé sur `codex/dev-gmfss-rife-hybrid` à `4b7e15a6`.
+ 
+ ## Où est quoi
+ 
+diff --git a/docs/README.md b/docs/README.md
+index 3c7b171d..4438b9cc 100644
+--- a/docs/README.md
++++ b/docs/README.md
+@@ -10,7 +10,7 @@ comment construire et tester, les pièges). Ensuite, selon le sujet :
+ | [`ARCHITECTURE.md`](ARCHITECTURE.md) | Modules, threads, graphe des cibles, règles de dépendance |
+ | [`adr/`](adr/README.md) | Décisions d'architecture, une page chacune |
+ | [`moteurs.md`](moteurs.md) | Moteurs des réseaux : Vulkan et TensorRT hybride CUDA ; livraison de TensorRT et migration des anciens choix |
+-| [`interpolation.md`](interpolation.md) | Moteurs du mouvement : RIFE, DistilDRBA, GMFSS union (TensorRT, expérimental) |
++| [`interpolation.md`](interpolation.md) | Les quatre modèles : DistilDRBA v2 lite, RIFE 4.22 lite, RIFE 4.25 et GMFSS Fortuna Union seul (TensorRT) |
+ | [`auto-libre.md`](auto-libre.md) | Mode Auto de l'interpolation : Rapide et Stable (le § 3, mesures d'octobre 2026, est historique) |
+ | [`hdr-anime.md`](hdr-anime.md) | Le grade HDR anime guidé ; la sortie HDR ou SDR qui suit le système |
+ | [`luts.md`](luts.md) | Les LUT 3D du grade (le choix des looks n'est plus dans le menu) |
+@@ -65,3 +65,4 @@ prendre pour l'état du code.
+ | Arbre en trois catégories | menu à la manière de Dolphin | Général, Vidéo, Audio, Langues, Export ([`ux-parametres.md`](ux-parametres.md), section 0) |
+ | MIGraphX, OpenVINO, Windows ML | 0.10.0 | Vulkan sur AMD et Intel |
+ | GMFSS Fortuna (base, fusionné, FP8, demi-flot) | 0.10.0 | RIFE ; union revenu au flot entier (niveau Élevé, novembre 2026) |
++| Mélanges RIFE 4.25 + GMFSS et GMFSS avec RIFE de secours par paire | 29 novembre 2026, cadence variable constatée | RIFE 4.25 et GMFSS union seul ; historique sur `codex/dev-gmfss-rife-hybrid` à `4b7e15a6` |
+diff --git a/docs/gmfss-natif.md b/docs/gmfss-natif.md
+index 98e79997..4a6cd123 100644
+--- a/docs/gmfss-natif.md
++++ b/docs/gmfss-natif.md
+@@ -5,7 +5,7 @@ FeatureNet, MetricNet et l'IFNet d'Union tournent par nos noyaux CUDA sur les fo
+ reprise du 20 novembre. L'essai au chargement juge la paire, la fusion, l'IFNet et GMFlow contre les moteurs
+ TensorRT correspondants. GMFlow a une chaîne CUDA complète qui doit encore franchir ce contrôle de fidélité
+ pour le mode automatique.
+-`--no-gmfss-native` choisit la voie TensorRT historique et retire GMFSS du menu. Une demande explicite de
++`--no-gmfss-native` choisit la voie TensorRT historique sans changer le choix GMFSS du menu. Une demande explicite de
+ CUDA direct peut encore charger GMFSS depuis la ligne de commande. Les mesures de reprise et les anciennes
+ estimations sont dans [`gmfss-bilan.md`](gmfss-bilan.md).
+ 
+@@ -15,7 +15,8 @@ Le chantier s'est fait par étapes, chacune derrière `--gmfss-native` :
+ 2. les lectures des splats sur la bibliothèque de warp ([`warp-lib.md`](warp-lib.md)) ;
+ 3. **le GridNet de la fusion** (ce document) ;
+ 4. **FeatureNet et MetricNet de la paire** (ce document) ;
+-5. **GMFSS union de retour au menu**, seulement derrière le natif (ce document) ;
++5. **GMFSS union de retour au menu**, initialement seulement derrière le natif (ce document) ; seul depuis le
++   retrait des modes mixtes le 29 novembre 2026 ;
+ 6. GMFlow natif, s'il égale TensorRT FP16 en qualité et en vitesse (GMFlow n'a pas de FP8) ; sinon TensorRT
+    reste.
+ 
+@@ -438,9 +439,8 @@ profil Nsight Systems (étape 3 de la séance) dit où sont les écarts.
+ 
+ ## Séance finale (sur le PC, binaire `linux-release`)
+ 
+-Avec le natif (le défaut), le menu propose de nouveau « RIFE 4.25 + GMFSS union » (l'ancien Élevé) et « GMFSS
+-union » (l'ancien Très élevé), et `play.toml` les garde ; sous `--no-gmfss-native`, ils tombent sur RIFE 4.25 comme
+-avant (`interp_retired.h`). `--motion=gmfss` joue GMFSS union seul pour une lecture, natif ou non : la comparaison
++Le menu propose uniquement « GMFSS Fortuna Union » pour GMFSS ; `play.toml` le garde aussi sous
++`--no-gmfss-native`. `--motion=gmfss` joue GMFSS union seul pour une lecture, natif ou non : la comparaison
+ du natif et de TensorRT sur le même extrait. `kirari compare` passe `--debug` à ses deux variantes.
+ 
+ ```sh
+@@ -481,7 +481,7 @@ ffmpeg -i n.mkv -i t.mkv -lavfi psnr -f null - 2>&1 | tail -1
+ #    morceau (KIRARI_TRACE, src/core/trace.h) : gmfss.paire.gmflow (le moteur TensorRT du flot, avec ce qui
+ #    prépare l'entrée du MetricNet), gmfss.paire.featurenet, gmfss.paire.metricnet, ou gmfss.paire.tensorrt
+ #    quand TensorRT garde la paire entière ; gmfss.fusion.ifnet, gmfss.fusion.gridnet, ou gmfss.fusion.tensorrt ;
+-#    gmfss.splats (les huit splats d'un instant) ; gmfss.cle (une clé du mélange, hors --motion=gmfss).
++#    gmfss.splats (les huit splats d'un instant).
+ #    --cuda-graph-trace=node : les moteurs TensorRT rejouent un graphe CUDA, dont chaque noyau compte alors
+ #    dans sa plage. L'essai au chargement passe par les mêmes plages : --delay le laisse passer (les moteurs
+ #    sont construits depuis l'étape 0).
+diff --git a/docs/interpolation.md b/docs/interpolation.md
+index 922c8eab..33587ab9 100644
+--- a/docs/interpolation.md
++++ b/docs/interpolation.md
+@@ -8,8 +8,9 @@ de calcul qui l'exécute (TensorRT hybride CUDA ou Vulkan) est un autre choix :
+ 
+ | Moteur | Clé `play.toml` | Lecture | Export | Code |
+ |---|---|---|---|---|
+-| RIFE (4.25 lite, 4.22 lite, 4.26, 4.25) | `rife` | oui, par défaut | oui | `src/app/play/rife_*`, `kernels/spec/rife*` |
++| RIFE (4.22 lite, 4.25) | `rife` | oui, par défaut | oui | `src/app/play/rife_*`, `kernels/spec/rife*` |
+ | DistilDRBA | `distil_drba` | oui | oui | `kernels/spec/distil_drba.h` |
++| GMFSS Fortuna Union | `gmfss_union` | NVIDIA RTX (TensorRT) | oui, même moteur | `src/app/play/upscale_gmfss.cpp` |
+ 
+ ## Cadences interpolées (11/2026)
+ 
+@@ -28,8 +29,7 @@ inconnue (0) ne change rien.
+ | --- | --- |
+ | Désactivée, RIFE 4.22 lite, RIFE 4.25 | Désactivée conserve les images source. Les deux versions de RIFE font un compromis différent sur les traits et le mouvement. Le modèle effectif dépend des fichiers présents. |
+ | DistilDRBA v2 lite | Une autre façon de respecter le rythme des dessins. La variante mouvement est distincte du réseau qui produit l'image entière. Le panneau indique celle qui tourne et le repli éventuel du fusionné. |
+-| RIFE 4.25 + GMFSS union, GMFSS union | Le premier réserve des clés GMFSS aux paires admises. Le second privilégie une clé par paire et conserve RIFE lorsque le débit manque. « À chaque instant » tourne sans RIFE. |
+-| Système macOS | Option de plateforme. Les résultats GPU de cette séance concernent Linux et la RTX 4070 Ti. |
++| GMFSS Fortuna Union | GMFSS fait toutes les images intermédiaires, sans RIFE. NVIDIA RTX (TensorRT), si les graphes sont présents. |
+ | Stable, Instantané, limite d'i/s | Stable choisit une cadence parmi des paliers. Instantané vise les instants de présentation, avec répétition possible sous charge. La limite agit en Auto. Une lecture explicitement à facteur fixe affiche ce facteur, puis choisir un mode réactive l'Auto. |
+ | Couper si la carte ne suit pas | Garde d'Instantané. Après une coupure, un changement de plafond ou d'un réglage direct qui change le nombre de passes permet un nouvel essai. Les coupes de scène et dessins tenus sont exclus du compte. |
+ | Garder les poses, lisser les dessins tenus | Choix de rythme. Le lissage des tenues remplace la conservation des poses et lit plusieurs images en avance. |
+@@ -38,17 +38,10 @@ inconnue (0) ne change rien.
+ | Estimer le mouvement en 720p | Compromis sur la grille du mouvement, pour RIFE et DistilDRBA Mouvement. Disponible quand la résolution de travail dépasse 720p. Le warp conserve la résolution de travail. |
+ | RIFE rapide à demi-taille | Certaines passes de paires fortes utilisent le deuxième moteur. Le milieu que le lecteur calcule pour mesurer la paire garde sa taille normale. |
+ | Moins de passes sur les mouvements rapides | Réutilise le flot du milieu sur certains instants voisins. Demande Garder les poses. |
+-| GMFSS à demi-flot, GMFSS et RIFE en 540p | Le premier réduit le travail de GMFlow. Le second réduit la grille du mélange. Le budget et le plafond d'Auto suivent le modèle de paire retenu. |
+-| GMFSS garde le détail de la source | Compose les clés à partir de détails de travail en plus de la fusion. Les splats de cette composition ont leur propre ligne de profil. |
++| GMFSS à demi-flot | Réduit le travail de GMFlow. Le plafond d'Auto suit le modèle de paire effectivement retenu. |
+ | Smooth Motion | Couche de présentation du pilote NVIDIA sous Linux. Le réglage demande une relance et Kirari affiche le débit de ses propres présentations. Le profil Windows relève de l'application NVIDIA. |
+ | Multiplicateur d'export | Le fichier emploie le facteur fixe affiché. Un profil de lecture Auto se traduit par ×2 à l'export. La fréquence de l'écran ne borne pas le fichier. |
+ 
+-Trois contrôles méritent un essai produit. Un indicateur du mode effectif permettrait de lire côte à côte le
+-modèle choisi, le modèle chargé, la résolution du flot et la part des clés GMFSS. Un budget de clés par seconde
+-permettrait de régler le coût du mélange directement. Une résolution de flot adaptative pourrait utiliser la
+-cohérence aller-retour de NVOF pour réserver l'estimation pleine taille aux bords fins, mouvements ambigus et
+-occlusions, après vérification sur les paires de référence. Le réseau garderait ses poids.
+-
+ Depuis novembre 2026 (choix de Tatoub après le vote à l'aveugle et Kill Blue 4:08), le menu ne propose plus de
+ niveaux. Il liste les modèles disponibles par leur nom (`kInterpLevels`, `settings.h`). Le mode avancé
+ regroupe les essais de RIFE, les options de GMFSS et Smooth Motion.
+@@ -58,18 +51,20 @@ regroupe les essais de RIFE, les options de GMFSS et Smooth Motion.
+ | DistilDRBA v2 lite | garde le rythme de l'animation (poses tenues) ; juste sur les barreaux de Kill Blue (4:08,6) où 4.26 et 4.25 lite se trompent ; un réseau environ 5 fois plus léger que 4.22 lite (140 ms contre 776 par image en 720p sur processeur), mais refait à chaque image créée : plus léger que RIFE jusqu'à ×5, plus lourd au-delà ; une image de retard ; hors de l'Auto (`kDistilDrbaInAuto`) |
+ | RIFE 4.22 lite | le RIFE le plus léger, traits fins ; le défaut hors RTX |
+ | RIFE 4.25 | le RIFE le plus précis (premier bloc au 1/8 : juste sur les barreaux) ; environ 15 % de calcul en plus que 4.22 lite (906 ms contre 776 sur processeur) ; le défaut sur une RTX, et l'Auto en Qualité et Ultra |
+-| RIFE 4.25 + GMFSS union | avec ses deux graphes, sauf sous `--no-gmfss-native` : RIFE 4.25, et GMFSS union au milieu des paires fortes (l'ancien Élevé) ; NVIDIA RTX (TensorRT) |
+-| GMFSS union | avec ses deux graphes, sauf sous `--no-gmfss-native` : GMFSS union à chaque image (l'ancien Très élevé), le plus lourd ; NVIDIA RTX (TensorRT) |
++| GMFSS Fortuna Union | GMFSS à chaque image intermédiaire si les graphes sont présents ; NVIDIA RTX (TensorRT) |
+ 
+ Retirés du menu : RIFE 4.25 lite (Très rapide) et RIFE 4.26 (Équilibré). Un `play.toml` ou une calibration qui
+ les nomme se relit et tombe sur le plus proche (`src/app/play/interp_retired.h`) : 4.26 sur 4.25, 4.25 lite sur
+ 4.22 lite. Un ancien moteur `apple` se relit en RIFE. Leurs moteurs restent dans le code ;
+ `--rife-model` charge encore 4.26 ou 4.25 lite pour un essai.
+-GMFSS, retiré du menu en novembre 2026, y revient avec le natif, par défaut depuis le 19 novembre 2026
+-([`gmfss-natif.md`](gmfss-natif.md), étape 5) : le lecteur pose `keep_gmfss` avant de lire `play.toml`, qui garde
+-GMFSS tel quel, et le menu propose ses deux niveaux quand ses deux graphes sont là. Sous `--no-gmfss-native`
+-(essai), GMFSS reste entier à TensorRT et tombe sur RIFE 4.25 comme avant. `--motion=gmfss` joue GMFSS union seul
+-pour une lecture (la comparaison du natif et de TensorRT), sans l'écrire dans `play.toml`.
++GMFSS utilise ses petits réseaux CUDA par défaut depuis le 19 novembre 2026
++([`gmfss-natif.md`](gmfss-natif.md), étape 5). Sous `--no-gmfss-native`, les mêmes graphes restent calculés
++intégralement par TensorRT. `--motion=gmfss` sélectionne GMFSS union seul pour une lecture sans l'écrire dans
++`play.toml`. Si GMFSS ne se charge pas, le lecteur emploie RIFE pour la séance (le choix enregistré ne change pas).
++Le 29 novembre 2026, Tatoub a écarté les deux modes de mélange RIFE/GMFSS après des sautes de cadence en lecture :
++un ancien RIFE avec `gmfss_middle = true` devient RIFE 4.25, `engine = "gmfss_union"` devient toujours GMFSS seul.
++Les autres clés du mélange sont ignorées puis omises à l'écriture. Le code historique reste sur
++`codex/dev-gmfss-rife-hybrid` au commit `4b7e15a6` ; `--gmfss-budget` reste accepté mais sans effet.
+ Un niveau dont le modèle manque n'est pas proposé. Le multiplicateur offre « Arrêt » et « Auto » en lecture.
+ Les facteurs fixes (×1,5 à ×8) ne sont proposés qu'à l'export. En lecture, ils restent possibles par
+ `--rife=N` ou par `play.toml`, pour le diagnostic.
+@@ -452,8 +447,8 @@ tests sont retirés ; le bit `1U << 2U` des essais du backend reste libre.
+ 
+ Les paquets Linux et Windows installent ses trois graphes FP16 dans `models/rife/`, avec RIFE et
+ DistilDRBA. Sur NVIDIA RTX avec TensorRT actif, ouvrir Vidéo > Interpolation et sélectionner
+-« GMFSS Fortuna Union » ou « RIFE 4.25 + GMFSS Fortuna Union ». La case « GMFSS à chaque instant, sans
+-RIFE » choisit la variante seule. Le lecteur construit et met en cache les moteurs à la première utilisation.
++« GMFSS Fortuna Union ». Toutes les images intermédiaires utilisent ce modèle ; le lecteur construit et met
++en cache les moteurs à la première utilisation.
+ Un ancien export local dont les deux paires sont périmées cède la place aux modèles du paquet.
+ 
+ Retiré en 0.10.0, GMFSS revient en novembre 2026 à la demande de Tatoub, après la mesure de qualité
+@@ -461,13 +456,15 @@ Retiré en 0.10.0, GMFSS revient en novembre 2026 à la demande de Tatoub, aprè
+ LPIPS, mais union tient mieux les rotations et panoramiques rapides à l'œil. Seul union revient, flot entier
+ (le demi-flot de l'ancien lecteur coûtait 0,5 dB) ; ni la base, ni le fusionné, ni le FP8.
+ 
+-- **Élevé** (`gmfss_middle = true`, RIFE 4.26) : une paire dont le mouvement mesuré atteint `gmfss_motion`
++Les passages sur le mélange ci-dessous décrivent les essais historiques, pas le code livré depuis le 29
++novembre 2026.
++
++- **Élevé** (retiré, `gmfss_middle = true`, RIFE 4.26) : une paire dont le mouvement mesuré atteint `gmfss_motion`
+   (15 px à 720p par défaut, de 4 à 60) a son image du milieu M par une fusion union ; chaque autre instant est
+   RIFE mouvement sur la demi-paire (a, M) ou (M, b), puis le warp de l'étage. Les autres paires restent à RIFE
+   seul. Mesuré : 30,12 dB / 0,0739 contre 30,40 / 0,0734 pour RIFE seul et 29,92 / 0,0745 pour union seul.
+-- **Très élevé** (GMFSS union seul, `engine = "gmfss_union"`) : la fusion à chaque instant, sans RIFE. Proposé
+-  hors du mode avancé depuis le 15 novembre 2026, à la demande de Tatoub : l'utilisateur choisit entre le mélange
+-  (Élevé) et union seul (Très élevé).
++- **GMFSS Fortuna Union** (`engine = "gmfss_union"`) : la fusion à chaque instant, sans RIFE, seul choix
++  GMFSS conservé.
+ 
+ Code : `src/app/play/upscale_gmfss.cpp` (l'étage), `chain_gmfss.cpp` (les deux moteurs),
+ `src/kernels/spec/gmfss.h` et `ref/gmfss.cpp` (le softmax splatting), `src/gpu/cuda/backend/gmfss_kernels.cu`
+@@ -512,7 +509,7 @@ voisines (l'eau de la fontaine de Tempal 08, 5:06), parce que le splat poussé 
+ voisins. La composition pousse maintenant le flot, puis lit chaque source en Catmull-Rom là d'où vient le pixel,
+ comme le warp de RIFE : même occultation, détail de la source intact.
+ 
+-**Clés GMFSS du mélange** (novembre 2026) : une paire qui bouge reçoit une à trois images union, les clés, aux
++**Historique — clés GMFSS du mélange** (retiré le 29 novembre 2026) : une paire qui bouge recevait une à trois images union, les clés, aux
+ instants k/(n+1) ; RIFE mouvement fait chaque autre instant entre les deux voisines (source ou clé), une passe
+ par image créée. Une clé de plus à chaque doublement du mouvement au-delà de 30 px à 720p (`gmfss_keys`) ;
+ aucune sous `gmfss_key_floor` (0 par défaut). En lecture, un crédit de temps (0,75 de la durée de chaque
+@@ -608,13 +605,13 @@ tuile de dessin qui se déplace empêche le dessin tenu par le flux.
+ Les seuils (`triage::` dans `rife_triage.h`) ne sont pas mesurés ; la porte : le test à l'aveugle gagné sur
+ les passages de rife-fantomes, sans hausse du scintillement (outil 0.1).
+ 
+-**GMFSS** (19 novembre 2026). GMFSS seul garde le dessin tenu copié ; la paire impossible et le
++**GMFSS — historique NVOF** (19 novembre 2026, absent de la version stable). GMFSS seul garde le dessin tenu copié ; la paire impossible et le
+ **panoramique pur** (la caméra ajustée bouge, pas une seule tuile de dessin qui bouge hors d'elle ni d'effet,
+ décor à moins d'un pixel du modèle, moins de 10 % de vecteurs sans correspondance : `flow_pan`) ne passent ni
+ par la paire ni par la fusion. Un seul petit personnage qui marche suffit à laisser la paire à la fusion :
+ décalé avec la caméra, il saccaderait, quand un vrai panoramique fusionné ne coûte que du calcul. `KernelOps::motion_camera` (ABI 53, `kernels/spec/motion_camera.h`, référence
+ `kernels/ref/motion_camera.cpp`, noyau dans `doubt_kernels.cu`) écrit le mouvement de la caméra de la carte au
+ format de RIFE (caméra identité pour le fondu), une fois par paire, et le warp de l'étage fait chaque instant.
+-Pas de zone fondue par endroits : GMFSS y fait mieux que RIFE. Le mélange garde le tri de RIFE, sans clé GMFSS
++Pas de zone fondue par endroits : GMFSS y fait mieux que RIFE. Le mélange retiré gardait le tri de RIFE, sans clé GMFSS
+ sur une paire fondue. Un backend sans `motion_camera` (Vulkan) garde la fusion. La ligne de fin de GMFSS compte
+ les paires faites par la caméra.
+diff --git a/docs/ux-parametres.md b/docs/ux-parametres.md
+index c9144a67..6272ce34 100644
+--- a/docs/ux-parametres.md
++++ b/docs/ux-parametres.md
+@@ -19,7 +19,7 @@ titrés, les libellés à gauche en colonne ; les réglages rares sont sous « A
+ | Général | Statistiques | ce que Tab affiche. Avancé : débogage (paires tenues et coupées) |
+ | Vidéo | Général | préréglage de qualité, moteur de calcul et carte graphique, sortie HDR (Auto par défaut, Activé, Désactivé), couleurs (en HDR comme en SDR), « Afficher les FPS ». Avancé : affichage (filtre, débandage, vrai noir, OLED, cadence fixe), moteurs (vitesse avant précision, dossier, moteurs construits), calibration |
+ | Vidéo | Agrandissement | liste Agrandissement (Désactivé, Très bas : Anime4K, Bas : ArtCNN, Moyen : AnimeJaNai Performance, Élevé : AnimeJaNai Balanced), restaurer les traits, traits nets (Sharp1) et FP8 grisés hors AnimeJaNai, résolution de travail, netteté. Avancé : filtre de réduction, précision (Qualité · FP32 : les sommes de SPAN en f32 par nos noyaux, offerte sur RTX 40 et 50 ; ailleurs avec une variante FP32 du modèle), préparation FP8 (grisée hors FP8) |
+-| Vidéo | Interpolation | liste Interpolation (Désactivée, DistilDRBA v2 lite, RIFE 4.22 lite, RIFE 4.25 : les modèles par leur nom depuis novembre 2026 ; avec les deux graphes de GMFSS, RIFE 4.25 + GMFSS union et GMFSS union, sauf sous `--no-gmfss-native`), coupure si la carte ne suit pas, mode, limite d'images par seconde (curseur jusqu'à l'écran), dessins tenus, warp cubique, panoramiques lents stables (RIFE et DistilDRBA). Avancé : essais, Smooth Motion (GMFSS n'y paraît qu'à une chaîne qui le joue) |
++| Vidéo | Interpolation | liste Interpolation (Désactivée, DistilDRBA v2 lite, RIFE 4.22 lite, RIFE 4.25 et GMFSS Fortuna Union seul si disponible sous TensorRT), coupure si la carte ne suit pas, mode, limite d'images par seconde (curseur jusqu'à l'écran), dessins tenus, warp cubique, panoramiques lents stables (RIFE et DistilDRBA). Avancé : essais, Smooth Motion (GMFSS n'y paraît que s'il est sélectionné) |
+ | Vidéo | HDR | pic de l'écran, blanc des surfaces, flashs. Avancé : peau des visages (le grade avant l'interpolation et la LUT en une table sont toujours pris, sans case) |
+ | Audio | Audio | sortie, délai, calage sur l'écran, latence |
+ | Langues | Langues | langues préférées, taille et délai des sous-titres |
+diff --git a/src/app/play/auto_config.cpp b/src/app/play/auto_config.cpp
+index 84085e72..f4cdcabd 100644
+--- a/src/app/play/auto_config.cpp
++++ b/src/app/play/auto_config.cpp
+@@ -324,13 +324,9 @@ PlaySettings apply_preset(const PlaySettings& settings, const Machine& machine,
+ 
+ namespace {
+ 
+-// Les réglages de GMFSS (gmfss_middle, gmfss_motion, gmfss_half_flow, gmfss_compose, gmfss_every_instant,
+-// gmfss_light, gmfss_key_floor).
++// Le réglage du demi-flot de GMFSS.
+ bool gmfss_differs(const PlaySettings& a, const PlaySettings& b) {
+-  return a.gmfss_middle != b.gmfss_middle || a.gmfss_motion != b.gmfss_motion ||
+-         a.gmfss_half_flow != b.gmfss_half_flow || a.gmfss_compose != b.gmfss_compose ||
+-         a.gmfss_every_instant != b.gmfss_every_instant || a.gmfss_light != b.gmfss_light ||
+-         a.gmfss_key_floor != b.gmfss_key_floor;
++  return a.gmfss_half_flow != b.gmfss_half_flow;
+ }
+ 
+ // Les réglages avancés du mouvement que l'infobulle de Personnalisé promet de suivre (C23-06).
+diff --git a/src/app/play/card_advice.cpp b/src/app/play/card_advice.cpp
+index 641d7fe1..a2145cb4 100644
+--- a/src/app/play/card_advice.cpp
++++ b/src/app/play/card_advice.cpp
+@@ -63,9 +63,4 @@ std::string interpolation_level_advice(const CardAdvice& card) {
+   return "RIFE 4.22 lite";
+ }
+ 
+-std::string light_motion_advice(const CardAdvice& card) {
+-  return card.tier == Tier::Quality || card.tier == Tier::Ultra ? i18n::tr("turned off")
+-                                                                : i18n::tr("turned on");
+-}
+-
+ }  // namespace kirari::app::play
+diff --git a/src/app/play/card_advice.h b/src/app/play/card_advice.h
+index 8a9fc6e7..feba01c3 100644
+--- a/src/app/play/card_advice.h
++++ b/src/app/play/card_advice.h
+@@ -26,7 +26,6 @@ std::string upscale_advice(const CardAdvice& card);      // « désactivé » en
+ std::string model_advice(const CardAdvice& card);        // le modèle de la tranche
+ std::string work_height_advice(const CardAdvice& card);  // 540p, 720p, la source jusqu'à 1080p
+ std::string interpolation_level_advice(const CardAdvice& card);
+-std::string light_motion_advice(const CardAdvice& card);  // GMFSS et RIFE en 540p
+ 
+ // La phrase de recommandation d'une valeur conseillée pour la carte de choices.
+ std::string advice_line(const SettingsChoices& choices, std::string (*value)(const CardAdvice&));
+diff --git a/src/app/play/chain_choices.cpp b/src/app/play/chain_choices.cpp
+index df3da6ac..b55d3224 100644
+--- a/src/app/play/chain_choices.cpp
++++ b/src/app/play/chain_choices.cpp
+@@ -14,7 +14,6 @@
+ #include "app/play/first_run.h"
+ #include "app/play/gmfss_model.h"
+ #include "app/play/host_facts.h"
+-#include "app/play/interp_retired.h"
+ #include "app/play/model_choice.h"
+ #include "app/play/paths.h"
+ #include "app/play/placebo_screen.h"
+@@ -56,7 +55,7 @@ SettingsChoices chain_choices(Player& p, const ChainEngines& c, const SpanPrepar
+   const bool rife_loaded = c.interpolates();
+   const bool fp8_engine = c.backend && c.backend->capabilities().fp8;
+   const std::optional<DrbaModel> drba_file = find_distil_drba(c.model_places);
+-  const bool gmfss_supported = gmfss_kept() && c.backend && c.backend->capabilities().gmfss;
++  const bool gmfss_supported = c.backend && c.backend->capabilities().gmfss;
+   GmfssMenuProbe probe;
+   const GmfssAvailability gmfss = gmfss_supported ? probe.read(c.model_places) : GmfssAvailability{};
+   // Les modèles du poste, que SPAN tourne ou non : un agrandissement désactivé ne vide pas le menu.
+diff --git a/src/app/play/chain_gmfss.cpp b/src/app/play/chain_gmfss.cpp
+index e6aae54d..3543c448 100644
+--- a/src/app/play/chain_gmfss.cpp
++++ b/src/app/play/chain_gmfss.cpp
+@@ -1,8 +1,7 @@
+ // GMFSS Fortuna Union dans la chaîne (upscale_gmfss.cpp) : ses deux graphes trouvés à côté de RIFE, fixés aux
+-// plans remplis de la lecture, construits puis chargés. Le mélange (niveau Élevé : RIFE 4.26 et GMFSS au
+-// milieu des paires fortes) à la taille où RIFE mesure ; GMFSS seul à la taille de travail. TensorRT
+-// seulement (BackendCaps::gmfss : GMFlow et ses transformeurs). Un refus laisse RIFE seul, la raison au
+-// journal, retenu pour la séance (C08-12).
++// plans remplis de la lecture, construits puis chargés à la taille de travail. TensorRT seulement
++// (BackendCaps::gmfss : GMFlow et ses transformeurs). Un refus laisse RIFE seul, la raison au journal,
++// retenu pour la séance (C08-12).
+ #include <algorithm>
+ #include <cmath>
+ #include <expected>
+@@ -78,46 +77,18 @@ GmfssLoad build_gmfss_networks(Player& p, const gpu::BackendInit& init, gpu::Bac
+   return GmfssNetworks{.pair = std::move(**pair), .fusion = std::move(**fusion)};
+ }
+ 
+-void configure_gmfss(ChainEngines& c, const PlaySettings& settings, const PlayOptions& options,
+-                     const GmfssModels& chosen, WorkSize size, GmfssUse use) {
++void configure_gmfss(ChainEngines& c, const PlayOptions& options, const GmfssModels& chosen, WorkSize size) {
+   const auto log = log_channel("app");
+-  c.gmfss_use = use;
+-  // Très élevé par le mélange : chaque paire qui bouge (seuil 0).
+-  c.gmfss_px =
+-      settings.motion_engine == MotionEngine::Gmfss ? 0.0F : static_cast<float>(settings.gmfss_motion);
++  c.gmfss_use = GmfssUse::Only;
+   c.gmfss_half_loaded = !chosen.half_pair.empty() && chosen.pair == chosen.half_pair;
+-  GmfssCost cost = gmfss_cost(size, c.gmfss_half_loaded);
+-  if (const auto& budget = options.gmfss_budget) {
+-    cost = {.total_us = budget->pair_us + budget->key_us, .pair_us = budget->pair_us};
+-    log->info("GMFSS : budget d'essai paire {:.2f} ms et clé {:.2f} ms ({}×{})",
+-              static_cast<double>(budget->pair_us) / 1000.0, static_cast<double>(budget->key_us) / 1000.0,
+-              size.width, size.height);
+-  }
+-  c.gmfss_cost_us = cost.total_us;
+-  c.gmfss_pair_us = cost.pair_us;
+-  log->info("GMFSS union : {} en {}x{}",
+-            use == GmfssUse::Only ? "à chaque instant"
+-            : c.gmfss_px == 0.0F  ? "au milieu de chaque paire"
+-                                  : "au milieu des paires fortes",
+-            size.width, size.height);
++  if (options.gmfss_budget) log->info("GMFSS : --gmfss-budget ignoré depuis le retrait du mélange");
++  log->info("GMFSS union : à chaque instant en {}x{}", size.width, size.height);
+ }
+ 
+ }  // namespace
+ 
+-GmfssCost gmfss_cost(WorkSize size, bool half) {
+-  // Mesuré sur une RTX 4070 Ti à 1280x720 : paire 35 ms (12 au demi-flot), fusion 12 ms, splats 3,3 ms ;
+-  // à l'échelle des pixels.
+-  constexpr double kReference = 1280.0 * 720.0;
+-  const double scale = static_cast<double>(size.width) * static_cast<double>(size.height) / kReference;
+-  const auto us = [scale](double ms) { return static_cast<std::int64_t>(std::llround(ms * 1000.0 * scale)); };
+-  const double pair_ms = half ? 12.0 : 35.0;
+-  return {.total_us = us(pair_ms + 12.0 + 3.3), .pair_us = us(pair_ms)};
+-}
+-
+ int gmfss_auto_cap(const ChainEngines& c, int cap, double source_fps) {
+   // GMFSS à chaque instant : ×2, ×2,5 avec le demi-flot chargé (mesuré sur une RTX 4070 Ti).
+-  // Le mélange (Élevé, Très élevé) vise l'écran : les clés GMFSS servent de sources à RIFE, qui fait
+-  // toutes les autres images ; le crédit de temps décide des clés, une paire sans crédit reste à RIFE seul.
+   if (c.gmfss_use != GmfssUse::Only || source_fps <= 0.0) return cap;
+   const int most = gmfss_frame_limit(source_fps, c.gmfss_half_loaded);
+   return cap > 0 ? std::min(cap, most) : most;
+@@ -125,12 +96,7 @@ int gmfss_auto_cap(const ChainEngines& c, int cap, double source_fps) {
+ 
+ GmfssUse gmfss_wanted(const PlaySettings& settings) {
+   if (settings.rife_factor < 2) return GmfssUse::Off;
+-  // Très élevé : le milieu de chaque paire par la chaîne du mélange (RIFE en secours), ou la fusion à chaque
+-  // instant sans RIFE (gmfss_every_instant).
+-  if (settings.motion_engine == MotionEngine::Gmfss)
+-    return settings.gmfss_every_instant ? GmfssUse::Only : GmfssUse::Middle;
+-  return settings.motion_engine == MotionEngine::Rife && settings.gmfss_middle ? GmfssUse::Middle
+-                                                                               : GmfssUse::Off;
++  return settings.motion_engine == MotionEngine::Gmfss ? GmfssUse::Only : GmfssUse::Off;
+ }
+ 
+ // NOLINTNEXTLINE(readability-function-cognitive-complexity)
+@@ -140,11 +106,7 @@ std::expected<bool, StageFailure> load_gmfss(Player& p, const gpu::BackendInit&
+   const GmfssUse use = gmfss_wanted(settings);
+   if (use == GmfssUse::Off) return true;
+   const auto log = log_channel("app");
+-  const char* const without = use == GmfssUse::Only ? "RIFE à la place" : "RIFE seul";
+-  if (use == GmfssUse::Middle && !c.rife_motion) {
+-    log->warn("GMFSS au milieu des paires fortes : RIFE mouvement absent, {}", without);
+-    return true;
+-  }
++  const char* const without = "RIFE à la place";
+   if (!c.backend->capabilities().gmfss) {
+     log->warn("GMFSS union : le moteur {} ne le fait pas tourner (TensorRT seulement), {}", c.backend_name,
+               without);
+@@ -162,7 +124,7 @@ std::expected<bool, StageFailure> load_gmfss(Player& p, const gpu::BackendInit&
+   if (!dropped.empty())
+     log->warn("GMFSS union : {} ; {} à sa place", dropped, core::to_utf8(usable->pair.filename()));
+   const GmfssModels& chosen = *usable;
+-  const WorkSize size = use == GmfssUse::Only ? c.work : c.rife_size;
++  const WorkSize size = c.work;
+   const kernels::RifeGeometry g = kernels::rife_geometry(size.width, size.height, kernels::kGmfssAlign);
+   const bool cuda_direct = settings.experimental.rife_cuda_direct;
+   const std::string key =
+@@ -199,7 +161,7 @@ std::expected<bool, StageFailure> load_gmfss(Player& p, const gpu::BackendInit&
+   if (!*loaded) return false;
+   c.gmfss_pair = std::move((**loaded).pair);
+   c.gmfss_fusion = std::move((**loaded).fusion);
+-  configure_gmfss(c, settings, p.options, chosen, size, use);
++  configure_gmfss(c, p.options, chosen, size);
+   return true;
+ }
+ 
+@@ -213,7 +175,6 @@ std::expected<bool, StageFailure> load_motion(Player& p, const gpu::BackendInit&
+   }
+   auto rife = load_rife(p, init, c, settings, inner, library);
+   if (!rife || !*rife) return rife;
+-  if (use == GmfssUse::Middle) return load_gmfss(p, init, c, settings, inner, library);
+   return true;
+ }
+ 
+diff --git a/src/app/play/chain_setup.cpp b/src/app/play/chain_setup.cpp
+index 3ea15268..76b73456 100644
+--- a/src/app/play/chain_setup.cpp
++++ b/src/app/play/chain_setup.cpp
+@@ -120,13 +120,13 @@ std::string_view ChainEngines::motion_name() const {
+ 
+ std::string ChainEngines::auto_memory_engine(std::string_view span_variant) const {
+   std::string out(motion_name());
+-  if (!use_drba() && rife_model) out += " " + core::to_utf8(rife_model->stem());
++  if (!use_drba() && rife_model && gmfss_use != GmfssUse::Only)
++    out += " " + core::to_utf8(rife_model->stem());
+   if (rife_cuda_direct)
+     out += " CUDA direct";
+   else if (rife_fused || drba_fused)
+     out += " fusionné";
+   if (rife_motion || drba_motion) out += " mouvement";
+-  if (gmfss_use == GmfssUse::Middle) out += " GMFSS au milieu";
+   if (model) out += " " + core::to_utf8(model->path.stem());
+   return std::format("{} {}", out, span_variant);
+ }
+@@ -153,10 +153,7 @@ std::string ChainEngines::motion_label(const PlaySettings& settings) const {
+     const std::string_view implementation = rife_cuda_direct ? i18n::tr(" · Direct CUDA")
+                                             : rife_fused     ? i18n::tr(" fused")
+                                                              : "";
+-    return std::format("RIFE {} · {}{}{}{} · ", cadence, core::to_utf8(rife_model->stem()), implementation,
+-                       gmfss_use != GmfssUse::Middle ? ""
+-                       : gmfss_px == 0.0F            ? i18n::tr(" + GMFSS union on every pair")
+-                                                     : i18n::tr(" + GMFSS union on fast motion"),
++    return std::format("RIFE {} · {}{}{} · ", cadence, core::to_utf8(rife_model->stem()), implementation,
+                        reduced);
+   }
+   return {};
+@@ -224,12 +221,7 @@ UpscaleSetup ChainEngines::upscale(const PlaySettings& settings, std::shared_ptr
+       .gmfss = {.use = gmfss_use,
+                 .pair = gmfss_pair.get(),
+                 .fusion = gmfss_fusion.get(),
+-                .strong_px = gmfss_px,
+-                .floor_px = static_cast<float>(settings.gmfss_key_floor),
+-                .compose = settings.gmfss_compose,
+-                .direct_splats = settings.experimental.gmfss_direct_splats,
+-                .cost_us = gmfss_cost_us,
+-                .pair_us = gmfss_pair_us},
++                .direct_splats = settings.experimental.gmfss_direct_splats},
+       .warp =
+           settings.cubic_warp && rife_motion ? kernels::RifeWarp::CatmullRom : kernels::RifeWarp::Bilinear,
+       // Mouvement d'ensemble : le warp de RIFE mouvement et celui de DistilDRBA mouvement.
+@@ -633,13 +625,10 @@ void announce_backend(spdlog::logger& log, const gpu::Backend& backend, const Gp
+ 
+ // NOLINTNEXTLINE(readability-function-cognitive-complexity,readability-function-size)
+ // Où RIFE mouvement estime. Au-delà de 720 lignes de travail (la 4K sans réduction), sur une copie réduite à
+-// 720p, le warp déformant les images de travail : la variante mouvement seulement. Le mélange léger de GMFSS
+-// (gmfss_light) : RIFE et GMFSS en 540 lignes.
++// 720p, le warp déformant les images de travail : la variante mouvement seulement.
+ WorkSize motion_size(const media::TrackInfo& video, const WorkSize& work, const PlaySettings& settings,
+                      bool rife_image) {
+   if (rife_image) return work;
+-  if (settings.gmfss_light && gmfss_wanted(settings) == GmfssUse::Middle && work.height > kGmfssLightHeight)
+-    return work_size(video.decoded_width(), video.decoded_height(), kGmfssLightHeight);
+   return rife_motion_reduced(work, settings.motion_720p)
+              ? work_size(video.decoded_width(), video.decoded_height(), kRifeMotionHeight)
+              : work;
+diff --git a/src/app/play/chain_setup.h b/src/app/play/chain_setup.h
+index 1d048526..ac9a4453 100644
+--- a/src/app/play/chain_setup.h
++++ b/src/app/play/chain_setup.h
+@@ -161,15 +161,11 @@ struct ChainEngines {
+   // fort ; nul sans l'option ou si sa préparation est refusée.
+   std::unique_ptr<gpu::Engine> rife_motion_half;
+   WorkSize rife_half_size;
+-  // GMFSS Fortuna Union (chain_gmfss.cpp) : ses deux graphes, le mélange ou seul ; gmfss_px, le seuil du
+-  // mélange en pixels à 720 lignes.
++  // GMFSS Fortuna Union (chain_gmfss.cpp) : ses deux graphes.
+   std::unique_ptr<gpu::Engine> gmfss_pair;
+   std::unique_ptr<gpu::Engine> gmfss_fusion;
+   GmfssUse gmfss_use = GmfssUse::Off;
+   bool gmfss_half_loaded = false;
+-  float gmfss_px = 15.0F;
+-  std::int64_t gmfss_cost_us = 0;  // GmfssSetup::cost_us et pair_us
+-  std::int64_t gmfss_pair_us = 0;
+   bool rife_fused = false;        // rife ou rife_motion suit le découpage fusionné
+   bool rife_cuda_direct = false;  // les poids ont été chargés directement dans nos noyaux CUDA
+   bool drba_fused = false;        // drba est DistilDRBA fusionné (quatre moteurs et noyaux de colle)
+@@ -239,28 +235,19 @@ std::expected<bool, StageFailure> load_half_rife(Player& p, const gpu::BackendIn
+                                                  const std::string& library,
+                                                  const std::filesystem::path& models_dir, bool cuda_direct);
+ 
+-// GMFSS (chain_gmfss.cpp) : ce que settings demande (le mélange avec RIFE, ou GMFSS seul), puis ses deux
+-// moteurs dans c, à c.rife_size pour le mélange (après load_rife), à c.work seul (avant). Rien si
++// GMFSS (chain_gmfss.cpp) : ses deux moteurs à c.work, chargés avant RIFE. Rien si
+ // l'utilisateur ferme la fenêtre ; un refus (moteur autre que TensorRT, graphes absents, construction) laisse
+ // RIFE, la raison au journal, retenu pour la séance dans inner.
+ GmfssUse gmfss_wanted(const PlaySettings& settings);
+-// Le coût d'une paire GMFSS du mélange au-delà de RIFE, à la taille size (GmfssSetup::cost_us, pair_us).
+-struct GmfssCost {
+-  std::int64_t total_us = 0;
+-  std::int64_t pair_us = 0;  // le graphe « paire » seul
+-};
+-GmfssCost gmfss_cost(WorkSize size, bool half);
+ // Le plafond de la cadence Auto (Hz, 0 : l'écran) quand GMFSS tourne, ce qu'une RTX 4070 Ti tient en travail
+ // 720p (une fusion de 11 à 13 ms par instant, une paire de 35 ms, 12 au demi-flot) au lieu de monter à ×8 :
+-// GMFSS seul, ×2 de la source (×2,5 au demi-flot) ; le mélange, budgété comme si chaque paire était forte,
+-// ×3 (×4 au demi-flot, à mesurer), là où l'Auto Stable se posait sur un anime nerveux au lieu d'osciller de
+-// ×1 à ×7 entre scènes calmes et fortes. cap, le plafond choisi.
++// GMFSS seul, ×2 de la source (×2,5 au demi-flot). cap, le plafond choisi.
+ int gmfss_auto_cap(const ChainEngines& c, int cap, double source_fps);
+ std::expected<bool, StageFailure> load_gmfss(Player& p, const gpu::BackendInit& init, ChainEngines& c,
+                                              const PlaySettings& settings, InnerFallbacks& inner,
+                                              const std::string& library);
+-// L'interpolation entière : GMFSS seul d'abord (RIFE ne se charge que s'il est refusé), puis RIFE, puis le
+-// mélange sur le RIFE chargé. Faux : la fenêtre fermée.
++// L'interpolation entière : GMFSS seul d'abord (RIFE ne se charge que s'il est refusé), sinon RIFE.
++// Faux : la fenêtre fermée.
+ std::expected<bool, StageFailure> load_motion(Player& p, const gpu::BackendInit& init, ChainEngines& c,
+                                               const PlaySettings& settings, InnerFallbacks& inner,
+                                               const std::string& library);
+diff --git a/src/app/play/chain_shape.cpp b/src/app/play/chain_shape.cpp
+index 3567c8fd..121d1032 100644
+--- a/src/app/play/chain_shape.cpp
++++ b/src/app/play/chain_shape.cpp
+@@ -37,11 +37,8 @@ std::uint32_t ring_depth(const PlaySettings& settings, Factor factor, double dis
+   const int den = std::max(factor.den, 1);
+   const std::uint32_t depth = factor.num >= 5 * den ? 8U : factor.num >= 3 * den ? 6U : 4U;
+   // GMFSS (gmfss_wanted) : une paire forte coûte plus qu'une période de source, une paire tenue presque rien.
+-  // Dix images d'avance (167 ms à 60 i/s) laissent la paire forte emprunter le temps des dessins tenus
+-  // autour d'elle au lieu de passer à RIFE.
+-  const bool gmfss =
+-      factor.num > den && (settings.motion_engine == MotionEngine::Gmfss ||
+-                           (settings.motion_engine == MotionEngine::Rife && settings.gmfss_middle));
++  // Dix images d'avance (167 ms à 60 i/s) permettent de préparer les images coûteuses en avance.
++  const bool gmfss = factor.num > den && settings.motion_engine == MotionEngine::Gmfss;
+   return gmfss ? std::max(depth, kGmfssRingSlots) : depth;
+ }
+ 
+@@ -65,11 +62,7 @@ OpenedChain::Loaded loaded_by(const PlaySettings& settings) {
+           .motion_720p = settings.motion_720p,
+           .pan_lock = settings.pan_lock,
+           .pair_scale = settings.pair_scale,
+-          .gmfss_middle = settings.gmfss_middle,
+-          .gmfss_half_flow = settings.gmfss_half_flow,
+-          .gmfss_compose = settings.gmfss_compose,
+-          .gmfss_light = settings.gmfss_light,
+-          .gmfss_every_instant = settings.gmfss_every_instant};
++          .gmfss_half_flow = settings.gmfss_half_flow};
+ }
+ 
+ bool fits(const OpenedChain& opened, const PlaySettings& wanted) {
+diff --git a/src/app/play/chain_shape.h b/src/app/play/chain_shape.h
+index ae73793f..fc637400 100644
+--- a/src/app/play/chain_shape.h
++++ b/src/app/play/chain_shape.h
+@@ -59,11 +59,7 @@ struct OpenedChain {
+     bool motion_720p = false;
+     bool pan_lock = false;
+     bool pair_scale = false;
+-    bool gmfss_middle = false;
+     bool gmfss_half_flow = false;
+-    bool gmfss_compose = false;
+-    bool gmfss_light = false;
+-    bool gmfss_every_instant = false;
+     bool operator==(const Loaded&) const = default;
+   };
+ 
+diff --git a/src/app/play/gmfss_credit.h b/src/app/play/gmfss_credit.h
+deleted file mode 100644
+index 73e13b78..00000000
+--- a/src/app/play/gmfss_credit.h
++++ /dev/null
+@@ -1,24 +0,0 @@
+-// Le crédit de temps des clés GMFSS du mélange (upscale_late.cpp, credit_gmfss) : ce qu'une image source
+-// ajoute au crédit.
+-#pragma once
+-
+-#include <algorithm>
+-#include <cstdint>
+-
+-namespace kirari::app::play {
+-
+-// Les images de RIFE et SPAN qu'une paire garde toujours devant ses clés.
+-inline constexpr int kGmfssFloorImages = 2;
+-
+-// Ce que gagne une image source de durée `pts_step_us` : les trois quarts (le reste : RIFE, ingestion,
+-// rendu), sans jamais prendre le temps de kGmfssFloorImages images, `image_us` le temps de service mesuré
+-// d'une image interpolée (0 : inconnu, la seule part des trois quarts). Sans ce plancher, un travail lourd
+-// (SPAN vers la 4K) laissait les clés prendre presque toute la paire : la cadence tombait sous celle de
+-// RIFE seul et variait d'une seconde à l'autre.
+-constexpr std::int64_t gmfss_earned_us(std::int64_t pts_step_us, std::int64_t image_us) {
+-  const std::int64_t share = pts_step_us * 3 / 4;
+-  const std::int64_t left = pts_step_us - image_us * kGmfssFloorImages;
+-  return std::max<std::int64_t>(std::min(share, left), 0);
+-}
+-
+-}  // namespace kirari::app::play
+diff --git a/src/app/play/home_screen.cpp b/src/app/play/home_screen.cpp
+index 7462dd14..e534e774 100644
+--- a/src/app/play/home_screen.cpp
++++ b/src/app/play/home_screen.cpp
+@@ -39,7 +39,6 @@
+ #include "app/play/host_facts.h"
+ #include "app/play/i18n.h"
+ #include "app/play/input.h"
+-#include "app/play/interp_retired.h"
+ #include "app/play/latest_writer.h"
+ #include "app/play/model_choice.h"
+ #include "app/play/paths.h"
+@@ -149,7 +148,7 @@ bool native_span_here(const HomeScreen& h, bool tensorrt) {
+ 
+ // Le moteur effectif n'est connu qu'à l'ouverture. Vérifier les fichiers seulement si TensorRT est choisi.
+ bool home_gmfss_supported(const HomeState& st, const SpanFp8Facts& facts) {
+-  return gmfss_kept() && facts.tensorrt_present && facts.vendor == GpuVendor::Nvidia &&
++  return facts.tensorrt_present && facts.vendor == GpuVendor::Nvidia &&
+          chosen(st.engines, core::EngineId::TensorRt);
+ }
+ 
+diff --git a/src/app/play/i18n_fr_image.cpp b/src/app/play/i18n_fr_image.cpp
+index 515e5ac0..3034a074 100644
+--- a/src/app/play/i18n_fr_image.cpp
++++ b/src/app/play/i18n_fr_image.cpp
+@@ -122,16 +122,6 @@ constexpr std::array kImageTabs{
+           "RTX.",
+           "Le RIFE le plus précis, pour environ 15 % de calcul en plus que RIFE 4.22 lite. Conseillé sur "
+           "NVIDIA RTX."},
+-    Entry{"RIFE 4.25 for most frames, GMFSS union for the middle of fast motion: holds fast pans and "
+-          "rotations better. Heavier than RIFE. NVIDIA RTX (TensorRT) only; a trial.",
+-          "RIFE 4.25 pour la plupart des images, GMFSS union pour le milieu des mouvements rapides : tient "
+-          "mieux "
+-          "les panoramiques et les rotations rapides. Plus lourd que RIFE. NVIDIA RTX (TensorRT) seulement ; "
+-          "un essai."},
+-    Entry{"Prioritizes GMFSS keys on every moving pair, with RIFE when time is short. The GMFSS options "
+-          "also offer a mode without RIFE. NVIDIA RTX (TensorRT) only.",
+-          "Privilégie une clé GMFSS sur chaque paire en mouvement et utilise RIFE quand le temps manque. "
+-          "Les options GMFSS proposent aussi un mode sans RIFE. NVIDIA RTX (TensorRT) seulement."},
+     Entry{
+         "Adds frames between the video's own frames for smoother motion, as many as the display and the "
+         "graphics card allow. DistilDRBA v2 lite keeps the rhythm of the animation; RIFE 4.22 lite is the "
+@@ -141,11 +131,6 @@ constexpr std::array kImageTabs{
+         "est le plus léger ; RIFE 4.25 est le RIFE le plus précis."},
+     Entry{"High", "Élevé"},
+     Entry{"GMFSS motion at half size", "Mouvement de GMFSS à demi-taille"},
+-    Entry{"GMFSS keeps the source detail", "GMFSS garde le détail de la source"},
+-    Entry{"GMFSS and RIFE at 540p", "GMFSS et RIFE en 540p"},
+-    Entry{"GMFSS at every instant, without RIFE", "GMFSS à chaque instant, sans RIFE"},
+-    Entry{" + GMFSS union on fast motion", " + GMFSS union sur les mouvements rapides"},
+-    Entry{" + GMFSS union on every pair", " + GMFSS union sur chaque paire"},
+     Entry{"GMFSS (pair)", "GMFSS (paire)"},
+     Entry{"GMFSS (fusion)", "GMFSS (fusion)"},
+     Entry{"Update the NVIDIA driver to use Smooth Motion on this GPU.",
+diff --git a/src/app/play/i18n_fr_menu.cpp b/src/app/play/i18n_fr_menu.cpp
+index 2c6d2e2e..89fdfa65 100644
+--- a/src/app/play/i18n_fr_menu.cpp
++++ b/src/app/play/i18n_fr_menu.cpp
+@@ -161,19 +161,9 @@ constexpr std::array kMenuTexts{
+     Entry{"GMFlow measures motion at half size to save GPU time. Very small movements can be less precise.",
+           "GMFlow estime le mouvement à demi-taille pour économiser du temps GPU. Les très petits "
+           "mouvements peuvent être moins précis."},
+-    Entry{"Every interpolated instant uses GMFSS. It costs more than sharing the work with RIFE, and "
+-          "playback can miss instants when the GPU falls behind.",
+-          "Chaque instant interpolé utilise GMFSS. Cela coûte plus cher que le mélange avec RIFE et la "
+-          "lecture peut sauter des instants si le GPU prend du retard."},
+-    Entry{"Limits the working size of the hybrid motion models to 540p. Saves GPU time, which can allow "
+-          "more GMFSS keys, with less precise motion and softer keys.",
+-          "Limite les modèles de mouvement du mélange à 540p. Le temps GPU gagné peut permettre plus "
+-          "de clés GMFSS, avec un mouvement moins précis et des clés plus douces."},
+-    Entry{"When the hybrid models work below the working image size, add source detail to the GMFSS keys. "
+-          "This costs two extra splats per input image.",
+-          "Quand le mélange travaille sur une taille inférieure à la résolution de travail, ajoute du "
+-          "détail des sources aux clés GMFSS. Cela coûte deux projections supplémentaires par image "
+-          "source."},
++    Entry{
++        "Uses GMFSS for every interpolated frame. Heavier than RIFE. NVIDIA RTX (TensorRT) only.",
++        "Utilise GMFSS pour chaque image interpolée. Plus lourd que RIFE. NVIDIA RTX (TensorRT) seulement."},
+     Entry{"The NVIDIA driver can add intermediate frames on compatible GPUs. The gain depends on the "
+           "display refresh rate and frames can look rougher. Recommended: off.",
+           "Le pilote NVIDIA peut ajouter des images intermédiaires sur les cartes compatibles. Le gain "
+diff --git a/src/app/play/i18n_fr_settings.cpp b/src/app/play/i18n_fr_settings.cpp
+index 524d4041..ebb2b355 100644
+--- a/src/app/play/i18n_fr_settings.cpp
++++ b/src/app/play/i18n_fr_settings.cpp
+@@ -248,18 +248,8 @@ constexpr std::array kSettingsPages{
+     Entry{"fast motion is estimated at half size (second engine)",
+           "les mouvements rapides sont estimés à demi-taille (second moteur)"},
+     Entry{"fast motion is estimated at full size", "les mouvements rapides sont estimés en pleine taille"},
+-    Entry{"GMFSS union makes the middle of fast motion",
+-          "GMFSS union fait l'image du milieu des mouvements rapides"},
+-    Entry{"RIFE alone on fast motion", "RIFE seul sur les mouvements rapides"},
+     Entry{"GMFSS estimates motion at half size", "GMFSS estime le mouvement à demi-taille"},
+     Entry{"GMFSS estimates motion at full size", "GMFSS estime le mouvement à pleine taille"},
+-    Entry{"GMFSS keeps the detail of the working size", "GMFSS garde le détail de la taille de travail"},
+-    Entry{"GMFSS middle frame enlarged", "image du milieu de GMFSS agrandie"},
+-    Entry{"GMFSS and RIFE estimate at 540p", "GMFSS et RIFE estiment en 540p"},
+-    Entry{"GMFSS and RIFE estimate at 720p", "GMFSS et RIFE estiment en 720p"},
+-    Entry{"GMFSS union at every instant, without RIFE", "GMFSS union à chaque instant, sans RIFE"},
+-    Entry{"GMFSS union on every pair, RIFE when time runs short",
+-          "GMFSS union sur chaque paire, RIFE quand le temps manque"},
+     Entry{"the frame ring grows for this interpolation",
+           "l'anneau d'images s'agrandit pour cette interpolation"},
+     Entry{"the interpolation engine loads (built the first time for this size)",
+diff --git a/src/app/play/interp_retired.cpp b/src/app/play/interp_retired.cpp
+index 0d4311bc..82b210e1 100644
+--- a/src/app/play/interp_retired.cpp
++++ b/src/app/play/interp_retired.cpp
+@@ -1,8 +1,6 @@
+ // Les choix d'interpolation retirés du menu (interp_retired.h).
+ #include "app/play/interp_retired.h"
+ 
+-#include <atomic>
+-
+ namespace kirari::app::play {
+ 
+ namespace {
+@@ -10,12 +8,6 @@ namespace {
+ constexpr std::string_view kRife426 = "rife_v4.26.onnx";
+ constexpr std::string_view kRife425Lite = "rife_v4.25_lite.onnx";
+ 
+-// keep_gmfss : posé au lancement du lecteur, lu à chaque lecture de play.toml.
+-std::atomic<bool>& gmfss_switch() {
+-  static std::atomic<bool> on{false};
+-  return on;
+-}
+-
+ }  // namespace
+ 
+ std::string_view nearest_rife_model(std::string_view model) {
+@@ -27,20 +19,6 @@ std::string_view nearest_rife_model(std::string_view model) {
+ void retire_interpolation(PlaySettings& settings) {
+   settings.rife_model = std::string(nearest_rife_model(settings.rife_model));
+   if (settings.motion_engine == MotionEngine::Apple) settings.motion_engine = MotionEngine::Rife;
+-  if (gmfss_kept()) return;
+-  if (settings.motion_engine == MotionEngine::Gmfss || settings.gmfss_middle) {
+-    settings.motion_engine = MotionEngine::Rife;
+-    settings.rife_model = std::string(kRife425File);
+-    settings.gmfss_middle = false;
+-  }
+-}
+-
+-void keep_gmfss(bool keep) {
+-  gmfss_switch().store(keep, std::memory_order_relaxed);
+-}
+-
+-bool gmfss_kept() {
+-  return gmfss_switch().load(std::memory_order_relaxed);
+ }
+ 
+ }  // namespace kirari::app::play
+diff --git a/src/app/play/interp_retired.h b/src/app/play/interp_retired.h
+index 29ad8378..350f2731 100644
+--- a/src/app/play/interp_retired.h
++++ b/src/app/play/interp_retired.h
+@@ -1,13 +1,6 @@
+-// Les choix d'interpolation retirés du menu (docs/interpolation.md) : le menu ne propose
+-// plus que DistilDRBA v2 lite, RIFE 4.22 lite et RIFE 4.25. Un play.toml ou une calibration d'avant qui nomme
+-// un modèle ou un moteur retiré se lit encore et tombe sur le plus proche : RIFE 4.26 sur 4.25, 4.25 lite sur
+-// 4.22 lite, GMFSS (union seul, ou au milieu des paires fortes) sur RIFE 4.25. Les moteurs restent dans le
+-// code :
+-// --rife-model charge encore 4.26 ou 4.25 lite pour un essai.
+-//
+-// GMFSS revient avec le natif, par défaut (docs/gmfss-natif.md, étape 5) : le lecteur le dit avant toute
+-// lecture de play.toml (keep_gmfss), et GMFSS union, seul ou au milieu des paires fortes, reste alors tel
+-// quel dans play.toml et au menu. Sous --no-gmfss-native, il tombe sur RIFE 4.25.
++// Les choix d'interpolation retirés du menu (docs/interpolation.md) : RIFE 4.26 sur 4.25, 4.25 lite sur
++// 4.22 lite. --rife-model charge encore ces fichiers pour un essai. Le TOML migre ses anciens mélanges
++// dans settings_toml.cpp ; GMFSS union reste GMFSS, avec ou sans ses noyaux CUDA.
+ #pragma once
+ 
+ #include <string>
+@@ -21,12 +14,7 @@ namespace kirari::app::play {
+ // tels quels.
+ std::string_view nearest_rife_model(std::string_view model);
+ 
+-// play.toml relu : modèle retiré remplacé, GMFSS ramené à RIFE 4.25 sauf sous keep_gmfss(true).
++// play.toml relu : modèle retiré remplacé.
+ void retire_interpolation(PlaySettings& settings);
+ 
+-// GMFSS gardé dans play.toml et proposé au menu (le natif, PlayOptions::gmfss_native) : posé une fois au
+-// lancement du lecteur, avant toute lecture des réglages ; éteint tant qu'il n'est pas posé (les tests).
+-void keep_gmfss(bool keep);
+-bool gmfss_kept();
+-
+ }  // namespace kirari::app::play
+diff --git a/src/app/play/options.h b/src/app/play/options.h
+index 8a7d9138..0407a25f 100644
+--- a/src/app/play/options.h
++++ b/src/app/play/options.h
+@@ -203,7 +203,7 @@ struct PlayOptions {
+   bool gmflow_fast = false;
+   bool gmfss_direct_splats = false;
+   bool gmfss_feature_reuse = true;  // reprend FeatureNet quand deux paires partagent la même source
+-  // --gmfss-budget : coûts mesurés à la taille de l'essai.
++  // --gmfss-budget : ancien mélange, accepté pour la compatibilité des commandes, ignoré.
+   struct GmfssBudget {
+     std::int64_t pair_us;
+     std::int64_t key_us;
+diff --git a/src/app/play/options_usage.cpp b/src/app/play/options_usage.cpp
+index 6ebf8c55..9999ef80 100644
+--- a/src/app/play/options_usage.cpp
++++ b/src/app/play/options_usage.cpp
+@@ -135,7 +135,7 @@ std::string trial_usage() {
+          "  --rife-encode-all      measurement: fused RIFE encodes both images at every pass (same output)\n"
+          "  --no-span-reuse        measurement: SPAN on every frame, held drawings included\n"
+          "  --no-rife-native       trial: fused RIFE by TensorRT alone (our CUDA kernels by default)\n"
+-         "  --no-gmfss-native      GMFSS union wholly by TensorRT and off the menu (default: its small\n"
++         "  --no-gmfss-native      GMFSS union wholly by TensorRT (default: its small\n"
+          "                         nets by our CUDA kernels where they pass their load-time trial)\n"
+          "  --tfix-native          trial: fused stabilization by our CUDA kernels instead of TensorRT\n"
+          "  --trt-cache-only       trial: reuse TensorRT plans, never launch their builder\n"
+@@ -147,7 +147,6 @@ std::string trial_usage() {
+          "  --span-fp8-native-blocks  research only: native FP8 ReLU convolutions on Ada, requires\n"
+          "                           --debug --bench-out=FILE --model=FILE.span8\n"
+          "  --no-gmfss-feature-reuse trial: recompute FeatureNet on both sides of every GMFSS pair\n"
+-         "  --gmfss-budget=PAIR_MS,KEY_MS  trial: pair cost and extra cost per key at the playback size\n"
+          "  --no-effect-highlights no higher highlights on glows seen in the picture\n"
+          "  --effect-mask-view     trial: the grade shows lights in red and local glows in green\n"
+          "  --pause-at=S           pauses on the first source image at S seconds or later, the same\n"
+diff --git a/src/app/play/player.cpp b/src/app/play/player.cpp
+index 0b967160..b1eb246c 100644
+--- a/src/app/play/player.cpp
++++ b/src/app/play/player.cpp
+@@ -41,7 +41,6 @@
+ #include "app/play/host_facts.h"
+ #include "app/play/i18n.h"
+ #include "app/play/input.h"
+-#include "app/play/interp_retired.h"
+ #include "app/play/invalid_copies.h"
+ #include "app/play/look_catalog.h"
+ #include "app/play/machine_calibration.h"
+@@ -307,7 +306,6 @@ std::expected<void, Refusal> play(const PlayOptions& launch_options, const Playe
+   PlayOptions options = launch_options;
+   const std::int64_t launched_s = relaunch_now_s();
+   const std::optional<RelaunchTarget> reopened_after = take_relaunch(options, paths, launched_s);
+-  keep_gmfss(options.gmfss_native);  // GMFSS au menu et dans play.toml : avant toute lecture des réglages
+   set_bench_child(options.bench_out.has_value());  // l'essai d'un banc parle à son parent (bench_events.h)
+   FontSearch fonts = FontSearch::start();  // pendant la lecture des réglages et l'ouverture de l'écran
+   // Un essai scripté lit le fichier donné avant d'ouvrir la fenêtre : un fichier illisible n'en ouvre aucune,
+diff --git a/src/app/play/rife_fused_choice.cpp b/src/app/play/rife_fused_choice.cpp
+index 2af3de5c..8d33f1d0 100644
+--- a/src/app/play/rife_fused_choice.cpp
++++ b/src/app/play/rife_fused_choice.cpp
+@@ -11,7 +11,7 @@ bool rife_image_required(bool explicit_image, std::string_view backend_name) {
+ std::string rife_fused_declined(const PlaySettings& settings, bool backend_does_it, int rife_planes,
+                                 PrecisionTier tier) {
+   if (!settings.rife_fused) return "réglage éteint";
+-  // Très élevé (GMFSS au milieu de chaque paire) fait ses autres instants par RIFE : le fusionné aussi.
++  // GMFSS indisponible : le RIFE de repli pour toute la séance peut lui aussi être fusionné.
+   if (settings.motion_engine != MotionEngine::Rife && settings.motion_engine != MotionEngine::Gmfss)
+     return "moteur du mouvement autre que RIFE";
+   if (!backend_does_it) return "ce moteur ne le fait pas";
+diff --git a/src/app/play/settings.cpp b/src/app/play/settings.cpp
+index 13eed3f4..31cee00b 100644
+--- a/src/app/play/settings.cpp
++++ b/src/app/play/settings.cpp
+@@ -262,12 +262,10 @@ std::string_view badge_text(Badge badge) {
+   return {};
+ }
+ 
+-std::optional<InterpLevel> interp_level(MotionEngine engine, std::string_view rife_model, bool gmfss_middle) {
+-  // Le milieu des paires fortes n'a de sens qu'avec RIFE (chain_gmfss.cpp : gmfss_wanted).
+-  const bool middle = engine == MotionEngine::Rife && gmfss_middle;
++std::optional<InterpLevel> interp_level(MotionEngine engine, std::string_view rife_model) {
+   for (const InterpChoice& choice : kInterpLevels) {
+-    if (choice.engine != engine || choice.gmfss_middle != middle) continue;
+-    if (engine == MotionEngine::Rife && !middle && choice.rife_model != rife_model) continue;
++    if (choice.engine != engine) continue;
++    if (engine == MotionEngine::Rife && choice.rife_model != rife_model) continue;
+     return choice.level;
+   }
+   return std::nullopt;
+@@ -406,8 +404,11 @@ PlaySettings live_part(const PlaySettings& running, const PlaySettings& wanted,
+     s.motion_720p = wanted.motion_720p;
+     s.pan_lock = wanted.pan_lock;
+     s.pair_scale = wanted.pair_scale;
+-    s.gmfss_middle = wanted.gmfss_middle;
+   }
++  // Le demi-flot est sans effet tant que GMFSS n'est pas chargé.
++  if (wanted.rife_factor < 2 ||
++      (running.motion_engine != MotionEngine::Gmfss && wanted.motion_engine != MotionEngine::Gmfss))
++    s.gmfss_half_flow = wanted.gmfss_half_flow;
+   // Le modèle RIFE ne sert pas à un autre moteur du mouvement : le changer ne recharge rien.
+   if (running.motion_engine == wanted.motion_engine && wanted.motion_engine != MotionEngine::Rife)
+     s.rife_model = wanted.rife_model;
+@@ -484,12 +485,7 @@ PlaySettings follow_running(const PlaySettings& draft, const PlaySettings& seen,
+   keep(&PlaySettings::motion_720p);
+   keep(&PlaySettings::pan_lock);
+   keep(&PlaySettings::pair_scale);
+-  keep(&PlaySettings::gmfss_middle);
+   keep(&PlaySettings::gmfss_half_flow);
+-  keep(&PlaySettings::gmfss_compose);
+-  keep(&PlaySettings::gmfss_every_instant);
+-  keep(&PlaySettings::gmfss_light);
+-  keep(&PlaySettings::gmfss_key_floor);
+   keep(&PlaySettings::span_precision);
+   keep(&PlaySettings::experimental);
+   return s;
+@@ -543,29 +539,11 @@ void add_rife_option_reasons(std::vector<std::string>& reopen, const PlaySetting
+ void add_gmfss_option_reasons(std::vector<std::string>& reopen, const PlaySettings& base,
+                               const PlaySettings& wanted) {
+   if (wanted.rife_factor < 2) return;
+-  const bool rife = wanted.motion_engine == MotionEngine::Rife;
+-  if (!rife && wanted.motion_engine != MotionEngine::Gmfss) return;
+-  if (rife && base.gmfss_middle != wanted.gmfss_middle) {
+-    reopen.emplace_back(wanted.gmfss_middle ? i18n::tr("GMFSS union makes the middle of fast motion")
+-                                            : i18n::tr("RIFE alone on fast motion"));
+-  }
++  if (wanted.motion_engine != MotionEngine::Gmfss) return;
+   if (base.gmfss_half_flow != wanted.gmfss_half_flow) {
+     reopen.emplace_back(wanted.gmfss_half_flow ? i18n::tr("GMFSS estimates motion at half size")
+                                                : i18n::tr("GMFSS estimates motion at full size"));
+   }
+-  if (base.gmfss_every_instant != wanted.gmfss_every_instant) {
+-    reopen.emplace_back(wanted.gmfss_every_instant
+-                            ? i18n::tr("GMFSS union at every instant, without RIFE")
+-                            : i18n::tr("GMFSS union on every pair, RIFE when time runs short"));
+-  }
+-  if (base.gmfss_light != wanted.gmfss_light) {
+-    reopen.emplace_back(wanted.gmfss_light ? i18n::tr("GMFSS and RIFE estimate at 540p")
+-                                           : i18n::tr("GMFSS and RIFE estimate at 720p"));
+-  }
+-  if (base.gmfss_compose != wanted.gmfss_compose) {
+-    reopen.emplace_back(wanted.gmfss_compose ? i18n::tr("GMFSS keeps the detail of the working size")
+-                                             : i18n::tr("GMFSS middle frame enlarged"));
+-  }
+ }
+ 
+ void add_warp_order_reason(std::vector<std::string>& reopen, const PlaySettings& base,
+@@ -637,11 +615,7 @@ static PlaySettings loaded_base(const PlaySettings& running, bool rife_loaded, c
+   base.motion_720p = opened->loaded->motion_720p;
+   base.pan_lock = opened->loaded->pan_lock;
+   base.pair_scale = opened->loaded->pair_scale;
+-  base.gmfss_middle = opened->loaded->gmfss_middle;
+   base.gmfss_half_flow = opened->loaded->gmfss_half_flow;
+-  base.gmfss_compose = opened->loaded->gmfss_compose;
+-  base.gmfss_light = opened->loaded->gmfss_light;
+-  base.gmfss_every_instant = opened->loaded->gmfss_every_instant;
+   return base;
+ }
+ 
+diff --git a/src/app/play/settings.h b/src/app/play/settings.h
+index 13d88e0b..59a8d9c3 100644
+--- a/src/app/play/settings.h
++++ b/src/app/play/settings.h
+@@ -46,20 +46,11 @@ std::string_view label(Downscale filter);  // « Area », pour le menu
+ // Libellé lisible d'un modèle RIFE : « rife_v4.22_lite.onnx » devient « RIFE 4.22 lite ».
+ std::string rife_label(const std::string& file);
+ 
+-// Le seuil du mélange de GMFSS, en pixels de mouvement à 720 lignes : celui où RIFE passe déjà à chaque
+-// instant (kernels::single_run_motion). Bornes de play.toml : [kGmfssMotionMin, kGmfssMotionMax].
+-inline constexpr int kDefaultGmfssMotion = 15;
+-inline constexpr int kGmfssMotionMin = 4;
+-inline constexpr int kGmfssMotionMax = 60;
+-// Le mouvement sous lequel le mélange ne pose aucune clé GMFSS, en pixels à 720 lignes ; 0 : une clé sur
+-// toute paire qui bouge (Très élevé). Bornes de play.toml : [0, kGmfssMotionMax].
+-inline constexpr int kDefaultGmfssKeyFloor = 0;
+-
+ // Ce qui fait les images intermédiaires : RIFE (réseau, 4.25 ou 4.22 lite, avec ou sans garder les
+ // poses), ou DistilDRBA (kernels/spec/distil_drba.h : un RIFE à trois images
+ // entraîné à imiter DRBA, les poses gardées par le réseau lui-même, une image de retard), ou
+ // GMFSS Fortuna Union seul (upscale_gmfss.cpp, TensorRT seulement ; RIFE
+-// le remplace ailleurs ou sans ses graphes). Le mélange de RIFE et de GMFSS reste RIFE (gmfss_middle). Les
++// le remplace ailleurs ou sans ses graphes, pour toute la séance). Les
+ // noms de l'ancien GMFSS (0.10.0) : « gmfss » se lit en RIFE, « gmfss_union » en GMFSS seul. La valeur
+ // numérique n'est écrite nulle part : play.toml porte le nom.
+ enum class MotionEngine : std::uint8_t { Rife, DistilDrba, Apple, Gmfss };
+@@ -72,34 +63,24 @@ std::string_view name(MotionEngine engine);   // « rife », la clé de play.tom
+ std::string_view label(MotionEngine engine);  // « RIFE », pour le menu
+ 
+ // Les modèles d'interpolation que montre le menu (docs/interpolation.md), par leur nom
+-// : DistilDRBA v2 lite, RIFE 4.22 lite et RIFE 4.25.
+-// Avec le natif de GMFSS (le défaut, interp_retired.h : gmfss_kept), RIFE 4.25 avec GMFSS union au milieu
+-// des paires fortes, et GMFSS union seul. Les niveaux d'avant (4.25 lite, 4.26, GMFSS sous --no-gmfss-native)
+-// se relisent sur le plus proche (interp_retired.h).
+-enum class InterpLevel : std::uint8_t { DistilDrba, Rife422Lite, Rife425, GmfssMiddle, GmfssUnion };
++// : DistilDRBA v2 lite, RIFE 4.22 lite, RIFE 4.25 et GMFSS Fortuna Union seul.
++enum class InterpLevel : std::uint8_t { DistilDrba, Rife422Lite, Rife425, GmfssUnion };
+ inline constexpr std::string_view kRife422LiteFile = "rife_v4.22_lite.onnx";
+ inline constexpr std::string_view kRife425File = "rife_v4.25.onnx";
+ struct InterpChoice {
+   InterpLevel level;
+   MotionEngine engine;
+   std::string_view rife_model;  // vide hors RIFE
+-  bool gmfss_middle = false;    // RIFE avec GMFSS union au milieu des paires fortes (Élevé)
+ };
+-inline constexpr std::array<InterpChoice, 5> kInterpLevels{{
++inline constexpr std::array<InterpChoice, 4> kInterpLevels{{
+     {.level = InterpLevel::DistilDrba, .engine = MotionEngine::DistilDrba, .rife_model = {}},
+     {.level = InterpLevel::Rife422Lite, .engine = MotionEngine::Rife, .rife_model = kRife422LiteFile},
+     {.level = InterpLevel::Rife425, .engine = MotionEngine::Rife, .rife_model = kRife425File},
+-    {.level = InterpLevel::GmfssMiddle,
+-     .engine = MotionEngine::Rife,
+-     .rife_model = kRife425File,
+-     .gmfss_middle = true},
+     {.level = InterpLevel::GmfssUnion, .engine = MotionEngine::Gmfss, .rife_model = {}},
+ }};
+ // Le choix d'un moteur et du modèle RIFE qu'il charge (le nom vide de play.toml déjà résolu) ; nullopt pour
+-// un autre modèle RIFE seul, ou un moteur débranché. GMFSS au milieu des paires fortes est GmfssMiddle quel
+-// que soit le modèle RIFE.
+-std::optional<InterpLevel> interp_level(MotionEngine engine, std::string_view rife_model,
+-                                        bool gmfss_middle = false);
++// un autre modèle RIFE seul, ou un moteur débranché.
++std::optional<InterpLevel> interp_level(MotionEngine engine, std::string_view rife_model);
+ 
+ // Les repères des listes (docs/ux-parametres.md, 3) : une pastille à côté du choix, le détail en infobulle.
+ enum class Badge : std::uint8_t { Recommended, Fastest, Finest, Experimental };
+@@ -276,33 +257,11 @@ struct PlaySettings {
+   // panoramique de moins d'un pixel par image la copie 720p fait coller le milieu de 4.25 lite à la source et
+   // le panoramique ondule (docs/interpolation.md). Recharge la chaîne.
+   bool motion_720p = false;
+-  // Élevé (upscale_gmfss.cpp) : une paire dont le mouvement atteint gmfss_motion pixels (à 720 lignes) a son
+-  // image du milieu par GMFSS Fortuna Union, ses autres instants par RIFE sur chaque demi-paire ; les autres
+-  // paires restent à RIFE. TensorRT seulement ; recharge la chaîne (deux moteurs à construire).
+-  bool gmfss_middle = false;
+-  int gmfss_motion = kDefaultGmfssMotion;
+   // La paire de GMFSS au demi-flot (gmfss_model.h, kGmfssHalfPairFile) : GMFlow sur les images réduites de
+-  // moitié, environ trois fois moins cher, un peu moins juste sur les petits mouvements. Élevé et Très élevé
+-  // ; recharge la chaîne (la paire a son propre moteur). Sans ce graphe, la paire au flot entier. Pris par
++  // moitié, environ trois fois moins cher, un peu moins juste sur les petits mouvements.
++  // Recharge la chaîne (la paire a son propre moteur). Sans ce graphe, la paire au flot entier. Pris par
+   // défaut : c'est lui qui fait tenir la cadence, pour une perte mineure.
+   bool gmfss_half_flow = true;
+-  // Élevé en travail plus grand que RIFE (1080p) : l'image du milieu composée des sources de travail
+-  // splattées par le flot de GMFSS, corrigées du résidu de sa fusion (kernels/spec/gmfss.h, composition), au
+-  // lieu de la sortie 720p agrandie. Le détail de la source reste ; 4 splats et une composition de plus par
+-  // paire forte. Recharge la chaîne.
+-  bool gmfss_compose = false;
+-  // Très élevé : faux (le défaut), GMFSS fait l'image du milieu de chaque paire qui bouge, par la chaîne du
+-  // mélange (seuil 0) : à ×2 chaque image interpolée est de GMFSS, RIFE ne la remplace que si le temps
+-  // manque, ou fait les autres instants au-delà de ×2 depuis M. Vrai : la fusion à chaque instant, sans RIFE
+-  // (le Très élevé d'avant). Recharge la chaîne.
+-  bool gmfss_every_instant = false;
+-  // Élevé et Très élevé par le mélange : RIFE et GMFSS estiment en 540 lignes au lieu de 720
+-  // (kGmfssLightHeight), environ 1,8 fois moins de pixels ; le flot un peu moins juste, l'image du milieu
+-  // agrandie ou composée (gmfss_compose). Pour tenir ×2,5 au flot entier. Recharge la chaîne.
+-  bool gmfss_light = false;
+-  // Aucune clé GMFSS sous ce mouvement (kDefaultGmfssKeyFloor) : à juger à l'œil, les métriques de fidélité
+-  // donnent RIFE seul devant sur les petits mouvements. play.toml seulement ; à la prochaine ouverture.
+-  int gmfss_key_floor = kDefaultGmfssKeyFloor;
+   // RIFE fusionné (kernels/spec/rife_fused.h) : le réseau coupé en six petits moteurs TensorRT reliés par des
+   // noyaux CUDA, à la place du moteur RIFE entier (2,2 ms au lieu de 6,5 ms par passe à 768×1280 sur une RTX
+   // 4070 Ti) ; seulement sous TensorRT et pour un RIFE dont la structure est reconnue (4.25, 4.22 lite), le
+@@ -492,7 +451,6 @@ inline WorkSize chain_work_size(const PlaySettings& s, int width, int height) {
+ // Hauteur où RIFE estime le mouvement quand la chaîne travaille plus haut (sortie 4K) : chain_setup et la
+ // note du panneau lisent la même (C23-04).
+ inline constexpr int kRifeMotionHeight = 720;
+-inline constexpr int kGmfssLightHeight = 540;
+ inline bool rife_motion_reduced(const WorkSize& work, bool at_720p) {
+   return at_720p && work.height > kRifeMotionHeight;
+ }
+diff --git a/src/app/play/settings_format.cpp b/src/app/play/settings_format.cpp
+index 9fa411bf..e2b2adef 100644
+--- a/src/app/play/settings_format.cpp
++++ b/src/app/play/settings_format.cpp
+@@ -58,13 +58,7 @@ std::string format_settings(const PlaySettings& s) {
+                             {"pair_scale", s.pair_scale},
+                             {"strong_middle", s.strong_middle},
+                             {"motion_720p", s.motion_720p},
+-                            {"gmfss_middle", s.gmfss_middle},
+-                            {"gmfss_motion", s.gmfss_motion},
+                             {"gmfss_half_flow", s.gmfss_half_flow},
+-                            {"gmfss_compose", s.gmfss_compose},
+-                            {"gmfss_every_instant", s.gmfss_every_instant},
+-                            {"gmfss_light", s.gmfss_light},
+-                            {"gmfss_key_floor", s.gmfss_key_floor},
+                             {"rife_fused", s.rife_fused},
+                             {"cubic_warp", s.cubic_warp},
+                             {"pan_lock", s.pan_lock},
+diff --git a/src/app/play/settings_motion_tab.cpp b/src/app/play/settings_motion_tab.cpp
+index e21d4873..480f528b 100644
+--- a/src/app/play/settings_motion_tab.cpp
++++ b/src/app/play/settings_motion_tab.cpp
+@@ -15,7 +15,6 @@
+ #include "app/play/export_job.h"
+ #include "app/play/gmfss_model.h"
+ #include "app/play/gpu_telemetry.h"
+-#include "app/play/interp_retired.h"
+ #include "app/play/panel_style.h"
+ #include "app/play/settings_chain_tabs.h"
+ #include "app/play/source_fit.h"
+@@ -106,14 +105,9 @@ std::string motion_description(const InterpChoice& choice) {
+       return i18n::tr(
+           "The most precise RIFE, for about 15 % more computation than RIFE 4.22 lite. Recommended on NVIDIA "
+           "RTX.");
+-    case InterpLevel::GmfssMiddle:
+-      return i18n::tr(
+-          "RIFE 4.25 for most frames, GMFSS union for the middle of fast motion: holds fast pans and "
+-          "rotations better. Heavier than RIFE. NVIDIA RTX (TensorRT) only; a trial.");
+     case InterpLevel::GmfssUnion:
+       return i18n::tr(
+-          "Prioritizes GMFSS keys on every moving pair, with RIFE when time is short. The GMFSS options "
+-          "also offer a mode without RIFE. NVIDIA RTX (TensorRT) only.");
++          "Uses GMFSS for every interpolated frame. Heavier than RIFE. NVIDIA RTX (TensorRT) only.");
+   }
+   return {};
+ }
+@@ -161,8 +155,6 @@ std::string level_name(InterpLevel level) {
+       return std::string("RIFE 4.22 lite");
+     case InterpLevel::Rife425:
+       return std::string("RIFE 4.25");
+-    case InterpLevel::GmfssMiddle:
+-      return std::string("RIFE 4.25 + GMFSS Fortuna Union");
+     case InterpLevel::GmfssUnion:
+       return std::string("GMFSS Fortuna Union");
+   }
+@@ -170,7 +162,7 @@ std::string level_name(InterpLevel level) {
+ }
+ 
+ bool gmfss_available(const SettingsChoices& choices) {
+-  return choices.gmfss_available && gmfss_kept();
++  return choices.gmfss_available;
+ }
+ 
+ bool interpolation_available(const SettingsChoices& choices) {
+@@ -181,20 +173,15 @@ void gmfss_state_note(const PlaySettings& d, const SettingsChoices& choices) {
+   const auto* chain = choices.chain();
+   if (chain == nullptr || !chain->loaded || choices.gmfss_loaded || !choices.rife_loaded) return;
+   const auto& loaded = *chain->loaded;
+-  if (d.motion_engine != loaded.motion_engine || d.gmfss_middle != loaded.gmfss_middle ||
+-      d.gmfss_every_instant != loaded.gmfss_every_instant)
+-    return;
+-  if (loaded.motion_engine == MotionEngine::Gmfss ||
+-      (loaded.motion_engine == MotionEngine::Rife && loaded.gmfss_middle))
++  if (d.motion_engine != loaded.motion_engine) return;
++  if (loaded.motion_engine == MotionEngine::Gmfss)
+     note(i18n::tr("GMFSS could not load for this video. RIFE is running instead."));
+ }
+ 
+-// Le choix se montre : son moteur est proposé ici, son modèle est là. GMFSS union, seul ou au milieu des
+-// paires fortes, seulement avec le natif (interp_retired.h, sauf --no-gmfss-native) et ses deux graphes.
++// Le choix se montre : son moteur est proposé ici, son modèle est là.
+ bool level_present(const InterpChoice& choice, const SettingsChoices& choices) {
+   if (!offered(choice.engine)) return false;
+-  if ((choice.engine == MotionEngine::Gmfss || choice.gmfss_middle) && !gmfss_available(choices))
+-    return false;
++  if (choice.engine == MotionEngine::Gmfss && !gmfss_available(choices)) return false;
+   if (choice.engine == MotionEngine::DistilDrba) return choices.distil_drba_available;
+   if (choice.engine == MotionEngine::Rife)
+     return std::ranges::find(choices.rife_models, choice.rife_model) != choices.rife_models.end();
+@@ -209,9 +196,6 @@ void level_items(PlaySettings& d, const SettingsChoices& choices, bool exporting
+     if (!level_present(choice, choices)) continue;
+     if (ImGui::Selectable(level_text(choice).c_str(), on && level_now == choice.level)) {
+       d.motion_engine = choice.engine;
+-      d.gmfss_middle = choice.gmfss_middle;
+-      if (choice.engine == MotionEngine::Gmfss && choices.default_rife_model.empty())
+-        d.gmfss_every_instant = true;
+       if (choice.engine == MotionEngine::Rife)
+         d.rife_model =
+             choice.rife_model == choices.default_rife_model ? std::string() : std::string(choice.rife_model);
+@@ -232,13 +216,12 @@ void interpolation_combo(PlaySettings& d, const SettingsChoices& choices, bool e
+   const bool chosen_here =
+       choices.default_rife_model.empty() || std::ranges::contains(choices.rife_models, d.rife_model);
+   const std::string& rife_now = chosen_here ? d.rife_model : choices.default_rife_model;
+-  const std::optional<InterpLevel> level_now = interp_level(d.motion_engine, rife_now, d.gmfss_middle);
++  const std::optional<InterpLevel> level_now = interp_level(d.motion_engine, rife_now);
+   const Factor now = exporting ? export_factor(d, choices.source_fps) : factor_of(d);
+   const bool on = now.num > now.den;
+   const auto level_text = [&](const InterpChoice& choice) {
+     std::string text = level_name(choice.level);
+-    if (choice.engine == MotionEngine::Rife && !choice.gmfss_middle &&
+-        choice.rife_model == choices.default_rife_model)
++    if (choice.engine == MotionEngine::Rife && choice.rife_model == choices.default_rife_model)
+       text += i18n::tr(" (recommended)");
+     return text;
+   };
+@@ -271,7 +254,7 @@ void interpolation_combo(PlaySettings& d, const SettingsChoices& choices, bool e
+              panel::Apply::Reload);
+ }
+ 
+-// Les options de GMFSS (Élevé et Très élevé), dans l'Avancé de l'onglet.
++// Les options de GMFSS, dans l'Avancé de l'onglet.
+ void gmfss_options(PlaySettings& d, const SettingsChoices& choices) {
+   section(i18n::tr("GMFSS"));
+   ImGui::BeginDisabled(!choices.gmfss_half_flow_available && !d.gmfss_half_flow);
+@@ -282,30 +265,6 @@ void gmfss_options(PlaySettings& d, const SettingsChoices& choices) {
+       i18n::tr(
+           "GMFlow measures motion at half size to save GPU time. Very small movements can be less precise."),
+       panel::Apply::Reload);
+-  const bool very_high = d.motion_engine == MotionEngine::Gmfss;
+-  if (very_high) {
+-    ImGui::BeginDisabled(choices.default_rife_model.empty() && d.gmfss_every_instant);
+-    ImGui::Checkbox(i18n::tr("GMFSS at every instant, without RIFE"), &d.gmfss_every_instant);
+-    ImGui::EndDisabled();
+-    panel::tip(i18n::tr("GMFSS at every instant, without RIFE"),
+-               i18n::tr("Every interpolated instant uses GMFSS. It costs more than sharing the work with "
+-                        "RIFE, and playback can miss instants when the GPU falls behind."),
+-               panel::Apply::Reload);
+-  }
+-  if (!very_high || !d.gmfss_every_instant) {
+-    ImGui::Checkbox(i18n::tr("GMFSS and RIFE at 540p"), &d.gmfss_light);
+-    panel::tip(i18n::tr("GMFSS and RIFE at 540p"),
+-               std::string(i18n::tr(
+-                   "Limits the working size of the hybrid motion models to 540p. Saves GPU time, which "
+-                   "can allow more GMFSS keys, with less precise motion and softer keys.")) +
+-                   " " + advice_line(choices, light_motion_advice),
+-               panel::Apply::Reload);
+-    ImGui::Checkbox(i18n::tr("GMFSS keeps the source detail"), &d.gmfss_compose);
+-    panel::tip(i18n::tr("GMFSS keeps the source detail"),
+-               i18n::tr("When the hybrid models work below the working image size, add source detail to "
+-                        "the GMFSS keys. This costs two extra splats per input image."),
+-               panel::Apply::Reload);
+-  }
+ }
+ 
+ // Smooth Motion est une couche de l'écran, absente du fichier, et du seul pilote NVIDIA. Le lecteur ne sait
+@@ -498,7 +457,7 @@ void load_notes(const PlaySettings& d, const SettingsChoices& choices, Factor no
+ void auto_limit_note(const PlaySettings& d, const SettingsChoices& choices) {
+   const double limit_hz = core::auto_limit_hz(choices.display_hz, d.auto_cap);
+   int gmfss_cap = 0;
+-  if (d.motion_engine == MotionEngine::Gmfss && d.gmfss_every_instant) {
++  if (d.motion_engine == MotionEngine::Gmfss) {
+     gmfss_cap = choices.gmfss_only_auto_cap;
+     if (choices.chain() == nullptr && gmfss_available(choices))
+       gmfss_cap =
+@@ -589,7 +548,7 @@ void motion_advanced(PlaySettings& d, const SettingsChoices& choices, bool expor
+   const Factor now = exporting ? export_factor(d, choices.source_fps) : factor_of(d);
+   const bool on = now.num > now.den && interpolation_available(choices);
+   // Les options de GMFSS ne se montrent que si ce moteur peut être choisi.
+-  const bool gmfss = (d.motion_engine == MotionEngine::Gmfss || d.gmfss_middle) && gmfss_available(choices);
++  const bool gmfss = d.motion_engine == MotionEngine::Gmfss && gmfss_available(choices);
+   if (gmfss) {
+     panel::next_box();
+     ImGui::BeginDisabled(!on);
+diff --git a/src/app/play/settings_options.cpp b/src/app/play/settings_options.cpp
+index 7c09fc8d..1e476601 100644
+--- a/src/app/play/settings_options.cpp
++++ b/src/app/play/settings_options.cpp
+@@ -39,7 +39,6 @@ PlaySettings settings_for(const PlaySettings& saved, const PlayOptions& options)
+   if (options.motion) {
+     constexpr std::array kEngines{MotionEngine::Rife, MotionEngine::DistilDrba, MotionEngine::Gmfss};
+     s.motion_engine = kEngines[static_cast<std::size_t>(*options.motion)];
+-    if (s.motion_engine == MotionEngine::Gmfss) s.gmfss_every_instant = true;
+   }
+   if (options.was_given("--rife")) {
+     s.rife_factor = options.rife_factor;
+@@ -75,7 +74,6 @@ PlaySettings settings_to_save(const PlaySettings& running, const PlaySettings& f
+   keep("--rife-model", &PlaySettings::rife_model);
+   keep("--rife-model", &PlaySettings::motion_engine);
+   keep("--motion", &PlaySettings::motion_engine);
+-  if (options.motion == MotionChoice::Gmfss) keep("--motion", &PlaySettings::gmfss_every_instant);
+   keep("--rife", &PlaySettings::rife_factor);
+   keep("--rife", &PlaySettings::rife_factor_den);
+   keep("--rife", &PlaySettings::rife_auto);  // l'option la coupe pour cette lecture seulement (A22-05)
+diff --git a/src/app/play/settings_toml.cpp b/src/app/play/settings_toml.cpp
+index fb80e46f..0a4e6b19 100644
+--- a/src/app/play/settings_toml.cpp
++++ b/src/app/play/settings_toml.cpp
+@@ -170,36 +170,25 @@ void read_auto_mode(const toml::table& table, PlaySettings& s,
+   }
+ }
+ 
+-// Ce qui change les passes sur les mouvements rapides : les essais pair_scale et strong_middle, et le mélange
+-// de GMFSS (gmfss_middle, gmfss_motion, borné, gmfss_half_flow, gmfss_compose,
+-// gmfss_every_instant, gmfss_light, gmfss_key_floor, borné).
++// Les essais RIFE et le demi-flot de GMFSS.
+ void read_motion_trials(const toml::table& table, PlaySettings& s,
+                         std::vector<std::expected<void, Refusal>>& reads) {
+   reads.push_back(read(table, "interpolation", "pair_scale", s.pair_scale));
+   reads.push_back(read(table, "interpolation", "strong_middle", s.strong_middle));
+   reads.push_back(read(table, "interpolation", "motion_720p", s.motion_720p));
+-  reads.push_back(read(table, "interpolation", "gmfss_middle", s.gmfss_middle));
+   reads.push_back(read(table, "interpolation", "gmfss_half_flow", s.gmfss_half_flow));
+-  reads.push_back(read(table, "interpolation", "gmfss_compose", s.gmfss_compose));
+-  reads.push_back(read(table, "interpolation", "gmfss_every_instant", s.gmfss_every_instant));
+-  reads.push_back(read(table, "interpolation", "gmfss_light", s.gmfss_light));
+-  int motion = s.gmfss_motion;
+-  reads.push_back(read(table, "interpolation", "gmfss_motion", motion));
+-  if (motion >= kGmfssMotionMin && motion <= kGmfssMotionMax) {
+-    s.gmfss_motion = motion;
+-  } else {
+-    reads.emplace_back(
+-        refuse_key(RefusalCode::FieldOutOfRange, "interpolation.gmfss_motion",
+-                   std::format(" : {} (de {} à {})", motion, kGmfssMotionMin, kGmfssMotionMax)));
+-  }
+-  int floor = s.gmfss_key_floor;
+-  reads.push_back(read(table, "interpolation", "gmfss_key_floor", floor));
+-  if (floor >= 0 && floor <= kGmfssMotionMax) {
+-    s.gmfss_key_floor = floor;
+-  } else {
+-    reads.emplace_back(refuse_key(RefusalCode::FieldOutOfRange, "interpolation.gmfss_key_floor",
+-                                  std::format(" : {} (de 0 à {})", floor, kGmfssMotionMax)));
+-  }
++}
++
++// Flux optique des RTX et GMFSS base retirés : RIFE ; « gmfss_union » : GMFSS seul.
++void read_motion_engine(const toml::table& table, PlaySettings& s,
++                        std::vector<std::expected<void, Refusal>>& reads) {
++  constexpr std::array<std::string_view, 2> kRetiredMotion{"optical_flow", "gmfss"};
++  reads.push_back(read_named(table, "interpolation", "engine", s.motion_engine, kMotionEngineCount,
++                             kRetiredMotion, MotionEngine::Rife));
++  // Ancien RIFE + GMFSS : RIFE 4.25 seul, même si le fichier nommait un autre modèle RIFE.
++  // L'ancien GMFSS union hybride reste GMFSS, maintenant seul. Toutes ses autres clés sont ignorées.
++  if (s.motion_engine == MotionEngine::Rife && table["gmfss_middle"].value_or(false))
++    s.rife_model = kRife425File;
+ }
+ 
+ // interpolation.rife : un entier (×3), ou un réel en moitié (×1.5).
+@@ -386,10 +375,7 @@ std::expected<PlaySettings, Refusal> settings_from_table(const toml::table& root
+     reads.push_back(read(*interpolation, "interpolation", "warp_after_span", legacy_after));
+     if (legacy_after) s.span_order = SpanOrder::After;
+     reads.push_back(read_named(*interpolation, "interpolation", "span_order", s.span_order, kSpanOrderCount));
+-    // Flux optique des RTX et GMFSS base retirés (P5.2) : RIFE, sans plainte ; « gmfss_union » : GMFSS union.
+-    constexpr std::array<std::string_view, 2> kRetiredMotion{"optical_flow", "gmfss"};
+-    reads.push_back(read_named(*interpolation, "interpolation", "engine", s.motion_engine, kMotionEngineCount,
+-                               kRetiredMotion, MotionEngine::Rife));
++    read_motion_engine(*interpolation, s, reads);
+   }
+   // Le pic du grade HDR et la sortie voulue ; hdr.engine, rtx_hdr (sauf son pic) et le HDR adaptatif :
+   // ignorés.
+diff --git a/src/app/play/upscale_ahead.cpp b/src/app/play/upscale_ahead.cpp
+index f48dcc50..1e3a9d4a 100644
+--- a/src/app/play/upscale_ahead.cpp
++++ b/src/app/play/upscale_ahead.cpp
+@@ -93,8 +93,6 @@ bool UpscaleStage::next_pair_measured() const {
+ 
+ bool UpscaleStage::motion_direct(float t) const {
+   if (!by_motion() || !flow_max_async_ || (setup_.live && setup_.live->keep_poses())) return false;
+-  if (setup_.gmfss.use == GmfssUse::Middle)
+-    return false;  // le mélange mesure chaque paire (upscale_gmfss.cpp)
+   return (strong_motion_ && intermediates_ > 1) || (intermediates_ == 1 && t != 0.5F);
+ }
+ 
+diff --git a/src/app/play/upscale_early.cpp b/src/app/play/upscale_early.cpp
+index bd77d993..51845632 100644
+--- a/src/app/play/upscale_early.cpp
++++ b/src/app/play/upscale_early.cpp
+@@ -65,11 +65,6 @@ std::expected<void, Refusal> UpscaleStage::run_early_passes() {
+   use_lane(gpu::Lane::Interpolate);
+   if (auto ok = begin_motion_pair(instants_[first].t); !ok) return ok;
+   early_.ready = true;
+-  // Le mélange fait M ici (run_gmfss_early), puis RIFE sur la demi-paire de chaque instant au slot.
+-  if (gmfss_pair()) {
+-    use_lane(back);
+-    return run_gmfss_early();
+-  }
+   bool queued = false;
+   for (std::uint32_t k = first; k < outputs_ && !early_.refused; ++k) {
+     const float t = instants_[k].t;
+diff --git a/src/app/play/upscale_gmfss.cpp b/src/app/play/upscale_gmfss.cpp
+index 83296f44..e7b379d1 100644
+--- a/src/app/play/upscale_gmfss.cpp
++++ b/src/app/play/upscale_gmfss.cpp
+@@ -3,14 +3,6 @@
+ // caractéristiques du niveau 1, les niveaux 2 et 3, deux côtés) puis le graphe « fusion », qui reçoit
+ // l'instant.
+ //
+-// Le mélange (GmfssUse::Middle) : une paire qui bouge fort (mouvement mesuré au seuil strong_px) a ses
+-// clés, des images GMFSS qui servent de sources à RIFE : une au milieu, deux ou trois aux instants k / (n +
+-// 1) quand le mouvement est grand (gmfss_keys). Une paire qui bouge moins a sa clé quand le crédit de temps
+-// déborde (gmfss_.spare). Chaque autre instant t est fait par RIFE mouvement sur son sous-intervalle (a, K1),
+-// (K1, K2)… (Kn, b), puis le warp de l'étage ; un instant sur une clé est la clé elle-même. Le mouvement y
+-// est deux à quatre fois plus petit, là où RIFE fait le moins de fantômes, et les formes viennent de GMFSS.
+-// Mesuré sur Re:Zero (docs/reports/gmfss-union-qualite-2026-11-14.md). Les autres paires restent à RIFE seul.
+-//
+ // GMFSS seul (GmfssUse::Only) : la fusion à chaque instant, comme RIFE image, sans RIFE.
+ #include <algorithm>
+ #include <array>
+@@ -57,13 +49,10 @@ std::expected<void, Refusal> alloc_f16(gpu::Backend& backend, std::unique_ptr<gp
+   return {};
+ }
+ 
+-// Ce que le mode demande à l'étage : les deux graphes ; le mélange avec RIFE mouvement ; GMFSS seul sans
+-// autre interpolation, à la taille de travail.
++// Ce que le mode demande à l'étage : les deux graphes, sans autre interpolation, à la taille de travail.
+ std::expected<void, Refusal> gmfss_fits(const UpscaleSetup& s, bool by_motion, bool drba) {
+   if (s.gmfss.pair == nullptr || s.gmfss.fusion == nullptr)
+     return refuse(RefusalCode::FieldMissing, "GMFSS : les graphes « paire » et « fusion » manquent");
+-  if (s.gmfss.use == GmfssUse::Middle && !by_motion)
+-    return refuse(RefusalCode::FieldMissing, "GMFSS au milieu : RIFE mouvement manque");
+   const bool alone = s.rife == nullptr && !by_motion && !drba;
+   if (s.gmfss.use == GmfssUse::Only &&
+       (!alone || s.rife_width != s.work_width || s.rife_height != s.work_height))
+@@ -239,123 +228,14 @@ std::expected<void, Refusal> UpscaleStage::allocate_gmfss() {
+     list_splats(gmfss_, set);
+   }
+   record_feature_views(gmfss_, setup.pair->output_names());
+-  if (setup.use == GmfssUse::Only) return {};
+-  // Le mélange : chaque clé à la taille de RIFE, puis à celle de travail et après SPAN si le warp les lit ;
+-  // l'entrée de RIFE des sous-intervalles.
+-  const int w = setup_.work_width;
+-  const int h = setup_.work_height;
+-  const std::uint32_t keys = std::clamp<std::uint32_t>(setup.max_keys, 1, kGmfssMaxKeys);
+-  for (std::uint32_t k = 0; k < keys; ++k) {
+-    GmfssKey& key = gmfss_.keys[k];
+-    if (auto ok = alloc_f16(backend, key.middle, 3, setup_.rife_width, setup_.rife_height); !ok) return ok;
+-    if (setup_.rife_width != w || setup_.rife_height != h) {
+-      if (auto ok = alloc_f16(backend, key.work, 3, w, h); !ok) return ok;
+-    }
+-    if (warps_spanned()) {
+-      if (auto ok = alloc_f16(backend, key.spanned, 3, w * kSpanFactor, h * kSpanFactor); !ok) return ok;
+-    }
+-  }
+-  if (setup_.rife_width != w || setup_.rife_height != h) {
+-    if (auto ok = allocate_compose(); !ok) return ok;
+-  }
+-  const kernels::RifeGeometry r =
+-      kernels::rife_geometry(setup_.rife_width, setup_.rife_height, setup_.rife_align);
+-  return alloc_f16(backend, gmfss_.input, setup_.rife_planes, r.padded_width, r.padded_height);
+-}
+-
+-std::expected<void, Refusal> UpscaleStage::allocate_compose() {
+-  // Une seule échelle du travail à RIFE (MotionGrid) : les deux axes au même rapport, à 1 % près.
+-  const double rx = static_cast<double>(setup_.work_width) / setup_.rife_width;
+-  const double ry = static_cast<double>(setup_.work_height) / setup_.rife_height;
+-  if (!setup_.gmfss.compose || std::abs(rx - ry) > 0.01 * rx) return {};
+-  constexpr int kSplatted = kernels::kGmfssImagePlanes + 1;  // et la couverture
+-  for (std::size_t side = 0; side < 2; ++side) {
+-    if (auto ok =
+-            alloc_f16(*setup_.backend, gmfss_.high[side], kSplatted, setup_.work_width, setup_.work_height);
+-        !ok)
+-      return ok;
+-    if (auto ok =
+-            alloc_f16(*setup_.backend, gmfss_.low[side], kSplatted, setup_.rife_width, setup_.rife_height);
+-        !ok)
+-      return ok;
+-  }
+   return {};
+ }
+ 
+-std::expected<void, Refusal> UpscaleStage::compose_key(const GmfssKey& key, float t) {
+-  // Les sources de la paire tirées par le flot du niveau 1 à l'instant t de la clé (splat tiré : le détail de
+-  // la source tel quel, là où le splat poussé l'étalait), à la taille de travail et à celle de RIFE, puis
+-  // K = H + up(F − L) dans key.work.
+-  gpu::KernelOps& ops = *setup_.backend->kernels();
+-  const kernels::RifeGeometry g = gmfss_geometry(setup_.rife_width, setup_.rife_height);
+-  const float ox = static_cast<float>(g.left) / 2.0F;
+-  const float oy = static_cast<float>(g.top) / 2.0F;
+-  const float scale = 2.0F * static_cast<float>(setup_.work_width) / static_cast<float>(setup_.rife_width);
+-  gmfss_.jobs.clear();
+-  for (std::uint32_t side = 0; side < 2; ++side) {
+-    const std::uint32_t image = side == 0 ? current_ ^ 1U : current_;
+-    const gpu::Tensor motion = *set_tensor(gmfss_, std::format("motion{}_1", side), gmfss_.set);
+-    const float s = kernels::gmfss_side_time(static_cast<int>(side), t);
+-    gmfss_.jobs.push_back({.source = rgb_[image]->tensor(),
+-                           .motion = motion,
+-                           .s = s,
+-                           .out = gmfss_.high[side]->tensor(),
+-                           .grid = {.scale = scale, .x = ox, .y = oy},
+-                           .coverage = true,
+-                           .pull = true});
+-    gmfss_.jobs.push_back({.source = rife_source(image),
+-                           .motion = motion,
+-                           .s = s,
+-                           .out = gmfss_.low[side]->tensor(),
+-                           .grid = {.scale = 2.0F, .x = ox, .y = oy},
+-                           .coverage = true,
+-                           .pull = true});
+-  }
+-  KIRARI_TRACE("gmfss.cle");  // Nsight Systems : les splats tirés et la composition de la clé
+-  if (auto ok = ops.soft_splat_fill(gmfss_.jobs, gpu::Tensor{}, t); !ok) return ok;
+-  return ops.gmfss_compose(
+-      {.high_a = gmfss_.high[0]->tensor(),
+-       .high_b = gmfss_.high[1]->tensor(),
+-       .low_a = gmfss_.low[0]->tensor(),
+-       .low_b = gmfss_.low[1]->tensor(),
+-       .fusion = gmfss_.out->tensor(),
+-       .window = {.x = g.left, .y = g.top, .width = setup_.rife_width, .height = setup_.rife_height},
+-       .t = t,
+-       .out = key.work->tensor()});
+-}
+-
+-bool UpscaleStage::gmfss_pair() const {
+-  // Une B lissée n'est pas une source : la paire reste à RIFE. Le mouvement est celui que la paire a décidé
+-  // (begin_motion_pair : le sien, ou celui de la précédente relu sans attente) ; le mélange n'a pas de paire
+-  // prise d'emblée à chaque instant (motion_direct), la passe du milieu de RIFE mesure chaque paire. Le
+-  // seuil est donné à 720 lignes : mis à la hauteur où RIFE mesure.
+-  // Jamais de clé sur une paire qui bouge peu (gmfss_moving) ; sous le seuil, la clé ne se pose que si le
+-  // crédit déborde (gmfss_.spare).
+-  if (gmfss_.behind || !gmfss_moving()) return false;
+-  return gmfss_strong() || gmfss_.spare;
+-}
+-
+-bool UpscaleStage::gmfss_moving() const {
+-  // À 720 lignes, le plancher choisi, au moins 4 px pour une clé sous le seuil (gmfss_.spare). Mesuré sur
+-  // Re:Zero (720p, demi-flot, 40 fenêtres de sept images) : sous 15 px, RIFE seul fait 36,8 dB contre 35,5
+-  // avec une clé, plus douce ; à juger à l'œil (gmfss_key_floor).
+-  constexpr float kSpareFloorPx = 4.0F;
+-  if (setup_.gmfss.use != GmfssUse::Middle || smooth_first_ || copy_pair_) return false;
+-  const float floor = gmfss_strong() ? setup_.gmfss.floor_px : std::max(setup_.gmfss.floor_px, kSpareFloorPx);
+-  return pair_motion_ >= floor * static_cast<float>(setup_.rife_height) / 720.0F;
+-}
+-
+-bool UpscaleStage::gmfss_strong() const {
+-  if (setup_.gmfss.use != GmfssUse::Middle || smooth_first_ || copy_pair_) return false;
+-  return pair_motion_ >= setup_.gmfss.strong_px * static_cast<float>(setup_.rife_height) / 720.0F;
+-}
+-
+ std::expected<void, Refusal> UpscaleStage::run_gmfss(float t, const gpu::Tensor& into) {
+   gpu::KernelOps& ops = *setup_.backend->kernels();
+-  if (gmfss_only()) {  // fusion déjà enfilée à l'arrivée de la paire (run_gmfss_early)
+-    for (std::size_t k = 0; k < gmfss_.early_t.size(); ++k) {
+-      if (gmfss_.early_t[k] == t) return ops.rife_crop(gmfss_.early[k]->tensor(), into);
+-    }
++  // Fusion déjà enfilée à l'arrivée de la paire (run_gmfss_early).
++  for (std::size_t k = 0; k < gmfss_.early_t.size(); ++k) {
++    if (gmfss_.early_t[k] == t) return ops.rife_crop(gmfss_.early[k]->tensor(), into);
+   }
+   if (auto ok = fuse_gmfss(t, gmfss_.out->tensor()); !ok) return ok;
+   return ops.rife_crop(gmfss_.out->tensor(), into);
+@@ -407,9 +287,8 @@ bool UpscaleStage::gmfss_ahead_expired() const {
+ }
+ 
+ std::expected<void, Refusal> UpscaleStage::run_gmfss_ahead() {
+-  // La paire en cours a eu son graphe « paire » (sinon le jeu de l'autre côté pourrait encore lui servir) ;
+-  // le mélange ne le lance que si celle-ci bougeait fort : la suivante bougera sans doute de même. Rien
+-  // pendant une tenue lissée, où l'image d'après n'est pas la B de la paire suivante.
++  // La paire en cours a eu son graphe « paire » (sinon le jeu de l'autre côté pourrait encore lui servir).
++  // Rien pendant une tenue lissée, où l'image d'après n'est pas la B de la paire suivante.
+   if (setup_.gmfss.use == GmfssUse::Off) return {};
+   // La paire en cours a-t-elle eu une fusion depuis le dernier passage ? (ahead_cool)
+   if (gmfss_.fusions != gmfss_.fusions_seen) {
+@@ -420,15 +299,13 @@ std::expected<void, Refusal> UpscaleStage::run_gmfss_ahead() {
+   }
+   gmfss_.fusions_seen = gmfss_.fusions;
+   gmfss_.ahead_adopted = false;
+-  if (gmfss_only() && late_fate_now_) return {};
++  if (late_fate_now_) return {};
+   if (!gmfss_.pair_ready || gmfss_.ahead_queued || gmfss_.ahead_cool) return {};
+-  if ((!gmfss_only() && !gmfss_strong()) || smooth_first_ || smooth_second_ || !ahead_.id) return {};
++  if (smooth_first_ || smooth_second_ || !ahead_.id) return {};
+   if (gmfss_ahead_expired()) {
+     ++gmfss_.ahead_declined_expired;
+     return {};
+   }
+-  // Le mélange sans le crédit d'une M à l'image d'après : la paire suivante ira à RIFE, rien à préparer.
+-  if (!gmfss_only() && gmfss_.credit_us + gmfss_.credit_step_us < setup_.gmfss.cost_us) return {};
+   gpu::KernelOps& ops = *setup_.backend->kernels();
+   const std::uint32_t set = gmfss_.set ^ 1U;
+   const gpu::Tensor& next = ahead_.small ? ahead_.small->tensor() : ahead_.rgb->tensor();
+@@ -503,21 +380,15 @@ std::expected<void, Refusal> UpscaleStage::fuse_gmfss(float t, const gpu::Tensor
+ std::expected<void, Refusal> UpscaleStage::run_gmfss_early() {
+   // Comme les passes à l'arrivée de RIFE (upscale_early.cpp) : sans elles, une fusion partait à chaque slot
+   // rendu par l'écran et le GPU attendait entre elles. Les splats et la fusion d'un instant se suivent sur la
+-  // voie d'interpolation, dans l'ordre : warped et time servent à tour de rôle sans se marcher dessus. Le
+-  // mélange y fait M ; les demi-paires de RIFE restent au slot.
++  // voie d'interpolation, dans l'ordre : warped et time servent à tour de rôle sans se marcher dessus.
+   gmfss_.early_t.fill(-1.0F);
+   // En Instantané, fate peut abandonner l'instant pendant l'attente du slot. La fusion à la demande
+   // garde le même instant et les mêmes entrées, et ne lance rien avant le verdict.
+-  if (gmfss_only() && late_fate_now_) return {};
++  if (late_fate_now_) return {};
+   if (!early_possible()) return {};  // early_.runs et gmfss_.early ont kMaxInstantsPerPair places
+   const gpu::Lane back = lane_;
+   use_lane(gpu::Lane::Interpolate);
+   std::expected<void, Refusal> ok;
+-  if (!gmfss_only()) {
+-    if (gmfss_pair()) ok = make_keys();
+-    use_lane(back);
+-    return ok;
+-  }
+   const kernels::RifeGeometry g = gmfss_geometry(setup_.rife_width, setup_.rife_height);
+   for (std::uint32_t k = 0; k < outputs_ && ok; ++k) {
+     const float t = instants_[k].t;
+@@ -541,154 +412,4 @@ std::expected<void, Refusal> UpscaleStage::run_gmfss_early() {
+   return ok;
+ }
+ 
+-std::uint32_t UpscaleStage::gmfss_keys() const {
+-  // Une clé par paire du mélange, une de plus à chaque doublement du mouvement au-delà de kGmfssKeyStepPx
+-  // (à 720 lignes) : plus le mouvement est grand, plus RIFE a de chemin à inventer. Pas plus de clés que
+-  // d'instants interpolés, ni que le crédit n'en paie (gmfss_.extra_keys).
+-  if (!gmfss_pair()) return 0;
+-  return std::min({gmfss_motion_keys(), 1 + gmfss_.extra_keys, std::max<std::uint32_t>(intermediates_, 1)});
+-}
+-
+-std::uint32_t UpscaleStage::gmfss_motion_keys() const {
+-  constexpr float kGmfssKeyStepPx = 30.0F;
+-  const float step = kGmfssKeyStepPx * static_cast<float>(setup_.rife_height) / 720.0F;
+-  std::uint32_t keys = 1;
+-  for (float at = step; pair_motion_ >= at && keys < kGmfssMaxKeys; at *= 2.0F) ++keys;
+-  return std::min(keys, std::clamp<std::uint32_t>(setup_.gmfss.max_keys, 1, kGmfssMaxKeys));
+-}
+-
+-std::expected<void, Refusal> UpscaleStage::make_keys() {
+-  const std::uint32_t keys = gmfss_keys();
+-  while (gmfss_.keys_made < keys) {
+-    const std::uint32_t k = gmfss_.keys_made;
+-    const float t = static_cast<float>(k + 1) / static_cast<float>(keys + 1);
+-    if (auto ok = make_key(k, t); !ok) return ok;
+-    ++gmfss_.keys_made;
+-  }
+-  return {};
+-}
+-
+-// Le décor fixe repris des sources (spec gmfss_still), à la taille de la clé qui s'affiche : sans lui, la
+-// clé était plus molle que ses voisines sur toute l'image, et la couleur de ses traits changeait. Un backend
+-// sans l'opération garde la clé.
+-std::expected<void, Refusal> UpscaleStage::keep_still(const GmfssKey& key, float t) {
+-  const bool work = key.work != nullptr;
+-  auto still = setup_.backend->kernels()->gmfss_still(
+-      {.key = work ? key.work->tensor() : key.middle->tensor(),
+-       .a = work ? rgb_[current_ ^ 1U]->tensor() : rife_source(current_ ^ 1U),
+-       .b = work ? rgb_[current_]->tensor() : rife_source(current_),
+-       .t = t});
+-  if (!still && still.error().code != RefusalCode::FormatUnsupported) return still;
+-  return {};
+-}
+-
+-std::expected<void, Refusal> UpscaleStage::make_key(std::uint32_t k, float t) {
+-  gpu::KernelOps& ops = *setup_.backend->kernels();
+-  GmfssKey& key = gmfss_.keys[k];
+-  if (auto ok = run_gmfss(t, key.middle->tensor()); !ok) return ok;
+-  if (key.work && gmfss_.high[0]) {  // la composition, ou l'agrandissement si le backend la refuse
+-    auto composed = compose_key(key, t);
+-    if (!composed && composed.error().code != RefusalCode::FormatUnsupported) return composed;
+-    if (!composed) {
+-      log_channel("gpu")->warn("GMFSS : composition refusée ({}), clé agrandie", composed.error().detail);
+-      gmfss_.high = {};
+-      gmfss_.low = {};
+-    } else {
+-      ++gmfss_.composed;
+-    }
+-  }
+-  if (key.work && !gmfss_.high[0]) {  // RIFE plus petit que le travail (travail 1080p, RIFE 720p) : agrandie
+-    if (auto ok = ops.resample(key.middle->tensor(), kernels::Filter::Spline36, key.work->tensor()); !ok)
+-      return ok;
+-  }
+-  if (auto ok = keep_still(key, t); !ok) return ok;
+-  // La première clé paie la paire, les suivantes leur fusion et leurs splats : un coût fixe de la paire,
+-  // que le mode Rapide ne compte pas dans l'écart de ses images.
+-  const std::int64_t key_us = k == 0 ? setup_.gmfss.cost_us : setup_.gmfss.cost_us - setup_.gmfss.pair_us;
+-  gmfss_.credit_us -= key_us;
+-  if (setup_.live) setup_.live->auto_fixed(gmfss_.frame_id, key_us);
+-  if (k == 0 && !gmfss_strong()) ++gmfss_.spare_keys;
+-  if (k > 0) ++gmfss_.more_keys;
+-  key.serial = ++serials_;  // jamais celui d'une source
+-  if (!warps_spanned()) return {};
+-  const gpu::Lane back = lane_;
+-  use_lane(gpu::Lane::Upscale);
+-  const std::array inputs{key.work ? key.work->tensor() : key.middle->tensor()};
+-  std::array results{key.spanned->tensor()};
+-  auto ok = blame_stage(setup_.backend->enqueue(*setup_.engine, inputs, results), kSpanRefusalKey);
+-  // Les sources de la paire sont gradées avant le warp : la clé aussi, sinon l'image mêlerait les deux.
+-  if (ok && setup_.grader && !setup_.yuv_slots && pair_graded()) {
+-    const GradedSource source{.epoch = head_.epoch, .pts_us = head_.pts_us};
+-    auto graded = setup_.grader->grade(ops, key.spanned->tensor(), debanded_, source);
+-    if (!graded) {
+-      log_channel("gpu")->warn("grade avant le warp (GMFSS) : {} ; l'écran reprend le grade",
+-                               graded.error().detail);
+-      setup_.grader.reset();
+-    }
+-  }
+-  use_lane(back);
+-  return ok;
+-}
+-
+-std::expected<void, Refusal> UpscaleStage::span_rife(const KeySide& left, const KeySide& right, float u) {
+-  // Le sous-intervalle à son instant u ; l'entrée de RIFE n'est réécrite que pour un autre sous-intervalle.
+-  gpu::KernelOps& ops = *setup_.backend->kernels();
+-  const std::array<std::uint64_t, 2> images{left.serial, right.serial};
+-  const gpu::Tensor& input = gmfss_.input->tensor();
+-  if (gmfss_.in_pair && gmfss_.in_images == images && rife_time_) {
+-    if (gmfss_.in_t != u) {
+-      if (auto ok = ops.rife_time(input, u); !ok) return ok;
+-    }
+-  } else {
+-    auto ok = ops.rife_input(*left.rife, *right.rife, u, input);
+-    gmfss_.in_pair = ok.has_value();
+-    if (!ok) return ok;
+-    gmfss_.in_images = images;
+-  }
+-  gmfss_.in_t = u;
+-  std::array results{flow_->tensor(), mask_->tensor()};
+-  // Le moteur garde l'encodage de sa dernière passe : celui de la paire en cours n'y est plus.
+-  const std::uint32_t buffer = rife_pair_;
+-  rife_pair_ = copies_;  // un tampon d'entrée qui n'est pas celui de rife_ins_
+-  auto queued = enqueue_on(*setup_.rife_motion, input, images, rife_encoded_, results);
+-  rife_pair_ = buffer;
+-  warm_from_ = nullptr;
+-  if (!queued) return queued;
+-  ++rife_runs_;
+-  ++gmfss_.halves;
+-  return {};
+-}
+-
+-std::expected<void, Refusal> UpscaleStage::interpolate_middle(float t, const gpu::Tensor& a,
+-                                                              const gpu::Tensor& b, const Target& out) {
+-  if (auto ok = make_keys(); !ok) return ok;
+-  gpu::KernelOps& ops = *setup_.backend->kernels();
+-  const std::uint32_t keys = gmfss_.keys_made;
+-  const float step = 1.0F / static_cast<float>(keys + 1);
+-  // Le sous-intervalle de t : entre la clé i − 1 (ou a) et la clé i (ou b).
+-  const auto i = std::min(static_cast<std::uint32_t>(t / step), keys);
+-  const float u = (t - static_cast<float>(i) * step) / step;
+-  const auto shown = [this](std::uint32_t k) -> const gpu::Tensor& {
+-    const GmfssKey& key = gmfss_.keys[k];
+-    return warps_spanned() ? key.spanned->tensor() : key.work ? key.work->tensor() : key.middle->tensor();
+-  };
+-  constexpr float kOnKey = 1.0e-4F;
+-  const auto on = [&](std::uint32_t k) -> std::expected<void, Refusal> {  // la clé elle-même
+-    const gpu::Tensor& m = shown(k);
+-    if (out.ring != nullptr) return ops.write_ring(m, *out.ring->slot, out.ring->sync);
+-    return ops.resample(m, kernels::Filter::Area, *out.tensor);  // même taille : copie exacte
+-  };
+-  if (i > 0 && u < kOnKey) return on(i - 1);
+-  if (i < keys && u > 1.0F - kOnKey) return on(i);
+-  const KeySide left =
+-      i == 0 ? KeySide{.rife = &rife_source(current_ ^ 1U), .serial = source_serial_[current_ ^ 1U]}
+-             : KeySide{.rife = &gmfss_.keys[i - 1].middle->tensor(), .serial = gmfss_.keys[i - 1].serial};
+-  const KeySide right =
+-      i == keys ? KeySide{.rife = &rife_source(current_), .serial = source_serial_[current_]}
+-                : KeySide{.rife = &gmfss_.keys[i].middle->tensor(), .serial = gmfss_.keys[i].serial};
+-  if (auto ok = span_rife(left, right, u); !ok) return ok;
+-  const gpu::Motion motion{.flow = flow_->tensor(), .mask = mask_->tensor(), .area = mid_motion(mid_).area};
+-  return blend(i == 0 ? a : shown(i - 1), i == keys ? b : shown(i), motion, 0.5F, out);
+-}
+-
+ }  // namespace kirari::app::play
+diff --git a/src/app/play/upscale_gmfss.h b/src/app/play/upscale_gmfss.h
+index 5fce3066..74fca072 100644
+--- a/src/app/play/upscale_gmfss.h
++++ b/src/app/play/upscale_gmfss.h
+@@ -19,40 +19,14 @@
+ 
+ namespace kirari::app::play {
+ 
+-// Le choix de l'étage (UpscaleSetup::gmfss) : rien, le mélange (une fusion au milieu des paires qui bougent
+-// fort, RIFE 4.26 sur chaque demi-paire), ou GMFSS seul (une fusion à chaque instant, sans RIFE).
+-enum class GmfssUse : std::uint8_t { Off, Middle, Only };
+-
+-// Le mélange : au plus trois clés par paire, aux instants k / (n + 1) ; RIFE fait les sous-intervalles.
+-inline constexpr std::uint32_t kGmfssMaxKeys = 3;
++// Le choix de l'étage (UpscaleSetup::gmfss) : rien ou GMFSS seul, une fusion à chaque instant.
++enum class GmfssUse : std::uint8_t { Off, Only };
+ 
+ struct GmfssSetup {
+   GmfssUse use = GmfssUse::Off;
+-  gpu::Engine* pair = nullptr;    // le graphe « paire », à rife_geometry(taille de RIFE, 64)
+-  gpu::Engine* fusion = nullptr;  // le graphe « fusion », mêmes plans remplis
+-  // Le mélange : le mouvement de la paire, en pixels à 720 lignes (mis à la hauteur de RIFE), à partir duquel
+-  // la fusion fait le milieu.
+-  float strong_px = 15.0F;
+-  float floor_px = 0.0F;  // aucune clé sous ce mouvement (PlaySettings::gmfss_key_floor), à 720 lignes
+-  // Le mélange en travail plus grand que RIFE : M composée à la taille de travail (kernels/spec/gmfss.h),
+-  // au lieu de la sortie de la fusion agrandie.
+-  bool compose = false;
++  gpu::Engine* pair = nullptr;
++  gpu::Engine* fusion = nullptr;
+   bool direct_splats = false;
+-  // Le coût d'une paire GMFSS au-delà de RIFE (paire, fusion, splats), en µs de temps réel : le mélange la
+-  // laisse à RIFE si son premier instant serait alors en retard (upscale_late.cpp).
+-  std::int64_t cost_us = 0;
+-  std::int64_t pair_us = 0;  // la part du graphe « paire » dans cost_us
+-  // Le mélange : le nombre de clés au plus par paire ; la paire en pose une de plus à chaque doublement du
+-  // mouvement au-delà du seuil (kGmfssKeyStepPx), tant que le crédit la paie.
+-  std::uint32_t max_keys = kGmfssMaxKeys;
+-};
+-
+-// Une clé du mélange : l'image GMFSS à son instant, à la taille de RIFE, de travail, et après SPAN.
+-struct GmfssKey {
+-  std::unique_ptr<gpu::TensorBuffer> middle;
+-  std::unique_ptr<gpu::TensorBuffer> work;
+-  std::unique_ptr<gpu::TensorBuffer> spanned;
+-  std::uint64_t serial = 0;  // comme une source (l'encodage de RIFE)
+ };
+ 
+ struct GmfssBuffers {
+@@ -85,45 +59,10 @@ struct GmfssBuffers {
+   std::vector<gpu::KernelOps::SplatJob> jobs;
+   gpu::Tensor time;                        // l'entrée « time » de la fusion
+   std::unique_ptr<gpu::TensorBuffer> out;  // sortie de la fusion, 1 × 3 × ph × pw
+-  // Le mélange : les clés de la paire (work si RIFE est plus petit que le travail, spanned si le warp suit
+-  // SPAN).
+-  std::array<GmfssKey, kGmfssMaxKeys> keys;
+-  // La composition (GmfssSetup::compose) : par côté, la source de travail et celle de RIFE splattées avec
+-  // leur couverture (4 plans) ; vide sans composition ou après un refus du backend.
+-  std::array<std::unique_ptr<gpu::TensorBuffer>, 2> high;
+-  std::array<std::unique_ptr<gpu::TensorBuffer>, 2> low;
+-  std::unique_ptr<gpu::TensorBuffer> input;  // l'entrée de RIFE d'une demi-paire
+-  bool pair_ready = false;                   // la paire en cours est passée par le graphe « paire »
+-  std::uint32_t frame_id = 0;                // l'image de la paire en cours (LiveSettings::auto_fixed)
+-  std::uint32_t keys_made = 0;               // les clés faites de la paire en cours (le mélange)
+-  std::array<std::uint64_t, 2> in_images{};
+-  bool in_pair = false;  // input tient la demi-paire in_images
+-  float in_t = 0.0F;
++  bool pair_ready = false;
+   std::uint64_t pairs = 0;            // passes du graphe « paire »
+   std::uint64_t last_pair_right = 0;  // numéro de B à la dernière passe, zéro tant qu'elle est en avance
+   std::uint64_t fusions = 0;          // passes de la fusion
+-  std::uint64_t halves = 0;           // passes de RIFE sur une demi-paire
+-  std::uint64_t composed = 0;         // M composées à la taille de travail
+-  // Le mélange sans le temps de GMFSS (upscale_late.cpp, plan_gaps) : la paire forte dont le premier instant
+-  // serait passé reste à RIFE, en quelques ms, au lieu de figer l'image derrière une paire GMFSS de 50 ms.
+-  bool behind = false;
+-  std::uint64_t behind_pairs = 0;  // paires fortes laissées à RIFE faute de temps
+-  // Le crédit déborde (kGmfssSpareUs au-delà d'une M) : une paire qui bouge sous le seuil strong_px a aussi
+-  // sa clé GMFSS. Le seuil ne fait plus que donner la priorité aux paires fortes. Décidé à l'arrivée de la
+-  // paire (plan_gaps), avant que sa M ne prenne sur le crédit.
+-  bool spare = false;
+-  std::uint64_t spare_keys = 0;  // clés posées sur une paire sous le seuil
+-  // Les clés au-delà de la première que le crédit paie pour cette paire (plan_gaps), et celles posées.
+-  std::uint32_t extra_keys = 0;
+-  std::uint64_t more_keys = 0;
+-  // Le crédit de temps de GMFSS : chaque image source lui donne kGmfssShare de sa durée, chaque M lui coûte
+-  // GmfssSetup::cost_us ; sans crédit, la paire forte reste à RIFE. Le coût moyen tient dans la cadence, quel
+-  // que soit le retard que mesure l'horloge (elle le voit trop tard : la file du GPU l'a déjà pris). Plafonné
+-  // à kGmfssCreditMaxUs, l'avance de l'anneau : les dessins tenus en remplissent assez pour les paires
+-  // fortes.
+-  std::int64_t credit_us = 0;
+-  std::int64_t credit_step_us = 0;  // ce que la dernière image a donné : la paire en avance s'y fie
+-  std::int64_t credit_pts = std::numeric_limits<std::int64_t>::min();
+   // La paire suivante en avance (upscale_gmfss.cpp, run_gmfss_ahead) : dès que l'image d'après est ingérée en
+   // avance, son graphe « paire » part dans l'autre jeu, derrière le travail de la paire en cours. À son
+   // arrivée, la paire n'attend plus ses 12 à 35 ms : le pic tombe pendant la paire d'avant.
+diff --git a/src/app/play/upscale_late.cpp b/src/app/play/upscale_late.cpp
+index e2f5d53b..b6e75851 100644
+--- a/src/app/play/upscale_late.cpp
++++ b/src/app/play/upscale_late.cpp
+@@ -9,17 +9,11 @@
+ #include <utility>
+ 
+ #include "app/play/frame_latency.h"
+-#include "app/play/gmfss_credit.h"
+ #include "app/play/upscale_stage.h"
+ 
+ namespace kirari::app::play {
+ namespace {
+ 
+-constexpr std::int64_t kGmfssCreditMaxUs = 120'000;
+-// Ce que le crédit doit garder après la M d'une paire sous le seuil : la moitié du plein, pour les paires
+-// fortes qui suivent.
+-constexpr std::int64_t kGmfssSpareUs = kGmfssCreditMaxUs / 2;
+-
+ // L'écart de pts planifié entre deux instants qui se suivent ; 0 : inconnu (pas d'instant d'avant, pts absent
+ // ou qui recule).
+ std::int64_t planned_gap(std::int64_t before_us, std::int64_t pts_us) {
+@@ -41,28 +35,6 @@ void UpscaleStage::resync_grids(bool unrun, bool free_mode, bool steady) {
+ // gardés.
+ void UpscaleStage::plan_gaps(const DecodedFrame& frame, const core::CadenceStep* step, std::size_t late,
+                              bool on) {
+-  // Le mélange qui serait en retard au premier instant de la paire s'il y ajoutait le coût de GMFSS : une
+-  // paire forte reste à RIFE (gmfss_.behind). Prévu avant le retard plutôt que constaté : la cadence tient,
+-  // GMFSS prend les paires fortes que le temps laisse.
+-  // La paire déjà faite en avance (adopt_gmfss_ahead) n'en coûte plus que la fusion et les splats.
+-  const std::int64_t cost = setup_.gmfss.cost_us - (gmfss_.pair_ready ? setup_.gmfss.pair_us : 0);
+-  credit_gmfss(frame.pts_us);
+-  // Sans horloge (l'export), le temps ne compte pas : toutes les clés, sans crédit.
+-  const bool timed = setup_.clock != nullptr;
+-  gmfss_.behind = timed && setup_.gmfss.use == GmfssUse::Middle && outputs_ > 1 &&
+-                  (gmfss_.credit_us < setup_.gmfss.cost_us || instant_late(frame, 0, cost));
+-  gmfss_.spare = !timed || gmfss_.credit_us >= setup_.gmfss.cost_us + kGmfssSpareUs;
+-  // Les clés de plus (gmfss_keys) : leur fusion et leurs splats chacune, si le crédit en garde le quart du
+-  // plein après elles et que le premier instant n'en serait pas en retard.
+-  const std::int64_t key_us = setup_.gmfss.cost_us - setup_.gmfss.pair_us;
+-  gmfss_.extra_keys = 0;
+-  while (!gmfss_.behind && gmfss_.extra_keys + 1 < kGmfssMaxKeys) {
+-    const std::int64_t more = key_us * (gmfss_.extra_keys + 1);
+-    if (timed && (gmfss_.credit_us < setup_.gmfss.cost_us + more + kGmfssSpareUs / 2 ||
+-                  instant_late(frame, 0, cost + more)))
+-      break;
+-    ++gmfss_.extra_keys;
+-  }
+   if (!on) {
+     planned_pts_ = kNoPts;  // les instants de la paire, neufs, valent 0 : inconnu
+     return;
+@@ -86,52 +58,6 @@ void UpscaleStage::plan_gaps(const DecodedFrame& frame, const core::CadenceStep*
+   }
+ }
+ 
+-// Rapide libre : le temps des clés GMFSS que la paire calculera avant sa première image, que free_inputs
+-// ajoute à l'horloge prédite de la grille. Sans lui, la grille posait les premiers instants comme si les
+-// clés ne coûtaient rien : ils paraissaient en retard (manqués), la contre-pression montait à ×2 pour toutes
+-// les paires, et plan_gaps rendait à RIFE la paire forte dont le premier instant serait en retard. Le même
+-// choix que plan_gaps, sur le crédit d'avant cette paire : la clé de la paire forte ou celle du crédit qui
+-// déborde, puis les clés que le mouvement demande tant que le crédit les paie. room_us : ce qui reste de la
+-// paire après l'horloge prédite ; une clé qui ne laisserait aucun instant n'est pas comptée (la paire garde
+-// RIFE, que plan_gaps lui laisse alors).
+-std::int64_t UpscaleStage::gmfss_lead_us(std::int64_t room_us) const {
+-  if (setup_.gmfss.use != GmfssUse::Middle || setup_.clock == nullptr || !gmfss_moving()) return 0;
+-  const std::int64_t whole = setup_.gmfss.cost_us;
+-  const std::int64_t credit = gmfss_.credit_us;
+-  if (credit < whole || (!gmfss_strong() && credit < whole + kGmfssSpareUs)) return 0;
+-  const std::int64_t key_us = whole - setup_.gmfss.pair_us;
+-  std::int64_t lead = whole - (gmfss_.pair_ready ? setup_.gmfss.pair_us : 0);
+-  if (lead >= room_us) return 0;
+-  for (std::uint32_t k = 1; k < gmfss_motion_keys(); ++k) {
+-    if (credit < whole + key_us * k + kGmfssSpareUs / 2 || lead + key_us >= room_us) break;
+-    lead += key_us;
+-  }
+-  return lead;
+-}
+-
+-void UpscaleStage::credit_gmfss(std::int64_t pts_us) {
+-  // Une image d'après ajoute sa durée (gmfss_earned_us) ; un saut en arrière (seek, nouvelle époque) repart
+-  // plein.
+-  if (pts_us == kNoPts) return;
+-  const std::int64_t last = std::exchange(gmfss_.credit_pts, pts_us);
+-  if (last == std::numeric_limits<std::int64_t>::min() || pts_us <= last || pts_us - last > 1'000'000) {
+-    gmfss_.credit_us = kGmfssCreditMaxUs;
+-    return;
+-  }
+-  // Le temps de service d'une image du mode Rapide, celui du mouvement fort pour une paire forte, avec la
+-  // contre-pression : des images perdues réservent plus de place à RIFE.
+-  std::int64_t image_us = 0;
+-  if (setup_.live != nullptr) {
+-    const core::FreeInfo info = setup_.live->free_info(host_now_us());
+-    const std::int64_t service =
+-        heavy_pair_ && info.heavy_service_us > 0 ? info.heavy_service_us : info.service_us;
+-    image_us = static_cast<std::int64_t>(static_cast<double>(service) * std::max(info.pressure, 1.0));
+-  }
+-  const std::int64_t earned = gmfss_earned_us(pts_us - last, image_us);
+-  gmfss_.credit_step_us = earned;
+-  gmfss_.credit_us = std::min(gmfss_.credit_us + earned, kGmfssCreditMaxUs);
+-}
+-
+ std::int64_t UpscaleStage::planned_gap_us(std::uint32_t output) const {
+   return instants_[std::min<std::size_t>(output, instants_.size() - 1)].gap_us;
+ }
+@@ -153,7 +79,6 @@ bool UpscaleStage::instant_late(const DecodedFrame& frame, std::uint32_t output,
+ // mesure. Toute autre image seule (coupe, dessin tenu, copie d'une pose) ne dit rien.
+ void UpscaleStage::expect_pair(std::uint32_t id, int written, std::int64_t lead_us, bool free, bool steady,
+                                bool runs) {
+-  gmfss_.frame_id = id;  // les clés du mélange y ajoutent leur coût fixe (LiveSettings::auto_fixed)
+   LonePair lone = LonePair::Source;
+   if (free && !steady && free_grid_.starved()) {
+     lone = LonePair::Starved;
+diff --git a/src/app/play/upscale_motion.cpp b/src/app/play/upscale_motion.cpp
+index 8d1df9e4..ff4cf71c 100644
+--- a/src/app/play/upscale_motion.cpp
++++ b/src/app/play/upscale_motion.cpp
+@@ -136,7 +136,8 @@ std::expected<bool, Refusal> UpscaleStage::measure_first_pair(const gpu::Motion&
+ }
+ 
+ std::expected<void, Refusal> UpscaleStage::blend(const gpu::Tensor& a, const gpu::Tensor& b,
+-                                                 const gpu::Motion& motion, float t, const Target& out) {
++                                                 const gpu::Motion& motion, float t,
++                                                 const Target& out) const {
+   gpu::KernelOps& ops = *setup_.backend->kernels();
+   gpu::Motion read = motion;
+   read.warp = setup_.warp;
+@@ -147,7 +148,7 @@ std::expected<void, Refusal> UpscaleStage::blend(const gpu::Tensor& a, const gpu
+ 
+ std::expected<void, Refusal> UpscaleStage::blend_poses(const gpu::Tensor& a, const gpu::Tensor& b,
+                                                        const gpu::Motion& motion, const gpu::Motion* previous,
+-                                                       float t, const Target& out) {
++                                                       float t, const Target& out) const {
+   gpu::KernelOps& ops = *setup_.backend->kernels();
+   gpu::Motion read = motion;
+   read.warp = setup_.warp;
+@@ -234,12 +235,8 @@ std::expected<void, Refusal> UpscaleStage::begin_motion_pair(float t) {
+     // Warp après SPAN : SPAN de b enfilé entre la mesure et sa relecture, qui ne l'attend pas.
+     auto ticket = ops.flow_max_start(middle);
+     std::expected<float, Refusal> biggest;
+-    // Le mélange (upscale_gmfss.cpp) décide d'après la paire elle-même : après une paire forte, la mesure est
+-    // attendue, la paire calme suivante reprend la mesure en fond.
+-    const bool own_measure = strong_motion_ && setup_.gmfss.use == GmfssUse::Middle;
+-    if (ticket && motion_measured_ && !own_measure) {
+-      // La paire précédente, calme, a décidé : celle-ci n'a qu'une passe ; sa mesure décide la suivante. Son
+-      // mouvement reste celui de la paire (les clés du mélange sous le seuil le lisent).
++    if (ticket && motion_measured_) {
++      // La paire précédente, calme, a décidé : celle-ci n'a qu'une passe ; sa mesure décide la suivante.
+       motion_ = PendingMotion{.ticket = *ticket, .scale = 1.0F, .known = true};
+       biggest = pair_motion_;
+     } else if (ticket) {
+@@ -263,7 +260,6 @@ std::expected<void, Refusal> UpscaleStage::begin_motion_pair(float t) {
+     }
+   }
+   now_ = PairMotion::Moving;
+-  if (gmfss_.behind && gmfss_strong()) ++gmfss_.behind_pairs;
+   return {};
+ }
+ 
+@@ -294,13 +290,6 @@ std::expected<void, Refusal> UpscaleStage::interpolate_by_motion(std::uint32_t o
+   if (first_middle() && !early_.ready) {
+     if (auto ok = begin_motion_pair(t); !ok) return ok;
+   }
+-  // Le mélange (upscale_gmfss.cpp) : M par GMFSS, RIFE sur les demi-paires ; b passée par SPAN avant.
+-  if (gmfss_pair()) {
+-    if (warps_spanned()) {
+-      if (auto ok = span_current(); !ok) return ok;
+-    }
+-    return interpolate_middle(t, a, b, out);
+-  }
+   if (direct_run_) return interpolate_direct(output, t, other, a, b, out);
+   // Warp après SPAN : b agrandie ici (si la relecture du mouvement maximal ne l'a pas déjà enfilée),
+   // après la passe de RIFE et la mesure que l'hôte attend : elles ne passent pas derrière SPAN.
+diff --git a/src/app/play/upscale_stage.cpp b/src/app/play/upscale_stage.cpp
+index 0d5e1a56..9bd66f93 100644
+--- a/src/app/play/upscale_stage.cpp
++++ b/src/app/play/upscale_stage.cpp
+@@ -337,10 +337,6 @@ core::FreeInputs UpscaleStage::free_inputs(const DecodedFrame& frame) const {
+   inputs.max_instants = free_instants_limit(engine_kind());
+   if (running) {
+     inputs.ready_us = ready_media_us(now, at, inputs.min_gap_us, latency_us());
+-    // Les clés GMFSS de la paire passent avant sa première image (gmfss_lead_us), sans prendre son dernier
+-    // instant : la place qui reste avant la source droite, en temps réel.
+-    const std::int64_t room = frame.pts_us == kNoPts ? 0 : frame.pts_us - inputs.ready_us - inputs.min_gap_us;
+-    inputs.ready_us += media(gmfss_lead_us(static_cast<std::int64_t>(static_cast<double>(room) / rate)));
+     // Écran à fréquence fixe : la grille des vsyncs en temps de contenu, calée sur la dernière phase mesurée.
+     if (const auto grid = setup_.live->vsync_grid(at); grid.period_us > 0) {
+       inputs.vsync_period_us = media(grid.period_us);
+diff --git a/src/app/play/upscale_stage.h b/src/app/play/upscale_stage.h
+index 55208091..8084a0a0 100644
+--- a/src/app/play/upscale_stage.h
++++ b/src/app/play/upscale_stage.h
+@@ -133,7 +133,7 @@ struct UpscaleSetup {
+   // gardées ; l'étage lit alors jusqu'à kSmoothMaxHold - 1 images en avance (frames_ahead). Une tenue plus
+   // longue, ou coupée, garde le rythme des sources.
+   bool smooth_drawings = false;
+-  GmfssSetup gmfss;  // GMFSS Fortuna Union (upscale_gmfss.cpp) : avec rife_motion, ou seul
++  GmfssSetup gmfss;  // GMFSS Fortuna Union (upscale_gmfss.cpp)
+   // Le filtre qui lit les images au warp de la variante mouvement de RIFE (PlaySettings::cubic_warp).
+   kernels::RifeWarp warp = kernels::RifeWarp::Bilinear;
+   bool pan_lock = false;  // mouvement d'ensemble au même warp (PlaySettings::pan_lock, spec/warp_pan.h)
+@@ -190,10 +190,10 @@ class UpscaleStage final : public RingStage {
+                                                   const Target& out);
+   // warp_blend et warp_blend_poses vers out (KernelOps, ou leurs variantes _ring).
+   std::expected<void, Refusal> blend(const gpu::Tensor& a, const gpu::Tensor& b, const gpu::Motion& motion,
+-                                     float t, const Target& out);
++                                     float t, const Target& out) const;
+   std::expected<void, Refusal> blend_poses(const gpu::Tensor& a, const gpu::Tensor& b,
+                                            const gpu::Motion& motion, const gpu::Motion* previous, float t,
+-                                           const Target& out);
++                                           const Target& out) const;
+   // Le warp et la composition écrivent l'image intermédiaire directement dans le slot
+   // (BackendCaps::ring_targets, étude 1) : après SPAN, ou sans SPAN par la variante mouvement.
+   // middle_outs_ et middles_ ne sont alors pas alloués.
+@@ -328,8 +328,7 @@ class UpscaleStage final : public RingStage {
+   void next_source() {
+     current_ ^= 1U;
+     source_serial_[current_] = ++serials_;
+-    gmfss_.pair_ready = false;  // GMFSS : la paire et ses clés sont à refaire
+-    gmfss_.keys_made = 0;
++    gmfss_.pair_ready = false;  // GMFSS : la paire est à refaire
+   }
+   std::uint64_t serials_ = 0;
+   // Les images de chaque tampon de rife_ins_ par leur numéro, A puis B ; 0 pour une image qui n'est pas une
+@@ -514,37 +513,17 @@ class UpscaleStage final : public RingStage {
+   HalfRife half_;
+   bool halves() const { return setup_.rife_motion_half != nullptr && by_motion(); }
+   std::expected<void, Refusal> allocate_half();
+-  // GMFSS (upscale_gmfss.cpp) : ses tenseurs ; la paire forte qui prend le mélange ; l'image à t du mélange
+-  // (M, ou RIFE sur la demi-paire puis le warp) ; GMFSS seul, l'image à t dans middle().
++  // GMFSS (upscale_gmfss.cpp) : ses tenseurs, une fusion à chaque instant dans middle().
+   GmfssBuffers gmfss_;
+   bool gmfss_only() const { return setup_.gmfss.use == GmfssUse::Only; }
+   std::expected<void, Refusal> allocate_gmfss();
+-  bool gmfss_pair() const;
+-  bool gmfss_strong() const;  // la paire forte du mélange, en retard ou non (gmfss_.behind)
+-  bool gmfss_moving() const;  // la paire du mélange qui bouge assez pour une clé
+   std::expected<void, Refusal> run_gmfss(float t, const gpu::Tensor& into);
+   std::expected<void, Refusal> fuse_gmfss(float t, const gpu::Tensor& padded);  // la fusion, sans recadrage
+   std::expected<void, Refusal> run_gmfss_pair();   // le graphe « paire », sur sa voie, dans l'autre jeu
+-  std::expected<void, Refusal> run_gmfss_early();  // à l'arrivée : les fusions (seul) ou M (le mélange)
++  std::expected<void, Refusal> run_gmfss_early();  // à l'arrivée : les fusions
+   std::expected<void, Refusal> run_gmfss_ahead();  // la paire suivante en avance, dans l'autre jeu
+   bool gmfss_ahead_expired() const;
+-  std::expected<void, Refusal> allocate_compose();  // les splats de la composition, si elle est demandée
+-  std::expected<void, Refusal> compose_key(const GmfssKey& key, float t);  // clé composée au travail
+-  void adopt_gmfss_ahead(const DecodedFrame& frame, bool taken);           // à l'arrivée de l'image d'après
+-  std::expected<void, Refusal> interpolate_middle(float t, const gpu::Tensor& a, const gpu::Tensor& b,
+-                                                  const Target& out);
+-  std::uint32_t gmfss_keys() const;         // les clés de la paire en cours
+-  std::uint32_t gmfss_motion_keys() const;  // les clés que demande le mouvement seul (1 à kGmfssMaxKeys)
+-  std::int64_t gmfss_lead_us(std::int64_t room_us) const;  // Rapide libre : les clés avant la 1re image
+-  std::expected<void, Refusal> make_keys();                // les clés, une fois par paire
+-  std::expected<void, Refusal> make_key(std::uint32_t k, float t);
+-  std::expected<void, Refusal> keep_still(const GmfssKey& key, float t);  // le décor fixe de la clé
+-  // RIFE mouvement entre deux images voisines (source ou clé) à l'instant u du sous-intervalle.
+-  struct KeySide {
+-    const gpu::Tensor* rife = nullptr;  // à la taille de RIFE
+-    std::uint64_t serial = 0;
+-  };
+-  std::expected<void, Refusal> span_rife(const KeySide& left, const KeySide& right, float u);
++  void adopt_gmfss_ahead(const DecodedFrame& frame, bool taken);  // à l'arrivée de l'image d'après
+   gpu::Motion half_motion() const;
+   // La source du tampon index de rgb_ (ou B lissée, smooth) réduite pour le second RIFE.
+   std::expected<const gpu::Tensor*, Refusal> half_source(std::uint32_t index, bool smooth);
+@@ -715,7 +694,6 @@ class UpscaleStage final : public RingStage {
+   // L'instant de la sortie serait passé quand une image soumise maintenant paraîtrait.
+   // margin_us : le temps réel qu'un travail de plus ajouterait avant l'image (le coût de GMFSS).
+   bool instant_late(const DecodedFrame& frame, std::uint32_t output, std::int64_t margin_us = 0) const;
+-  void credit_gmfss(std::int64_t pts_us);  // le crédit de temps de GMFSS (GmfssBuffers::credit_us)
+   // Annonce la paire en cours au compte du mode auto ou du Rapide (`free`), avec ce qu'elle vaut si elle
+   // n'a qu'une image (LonePair, A12-12). `runs` : l'interpolation tourne sur cette paire.
+   void expect_pair(std::uint32_t id, int written, std::int64_t lead_us, bool free, bool steady, bool runs);
+diff --git a/src/app/play/upscale_start.cpp b/src/app/play/upscale_start.cpp
+index a2042093..2ffc74b4 100644
+--- a/src/app/play/upscale_start.cpp
++++ b/src/app/play/upscale_start.cpp
+@@ -135,16 +135,12 @@ void UpscaleStage::log_interpolation() const {
+     log_channel("gpu")->info("échelle par paire : {} passes à demi-taille sur {}", half_.runs, rife_runs_);
+   if (setup_.gmfss.use != GmfssUse::Off) {
+     log_channel("gpu")->info(
+-        "GMFSS union : {} paires, {} fusions, {} passes de RIFE entre clés, {} paires fortes laissées à "
+-        "RIFE en retard, {} clés sous le seuil, {} clés de plus sur les grands mouvements, {} paires en "
+-        "avance dont {} reprises et {} sans clé, {} clés composées",
+-        gmfss_.pairs + gmfss_.ahead_pairs, gmfss_.fusions, gmfss_.halves, gmfss_.behind_pairs,
+-        gmfss_.spare_keys, gmfss_.more_keys, gmfss_.ahead_pairs, gmfss_.ahead_used, gmfss_.ahead_wasted,
+-        gmfss_.composed);
+-    if (gmfss_only())
+-      log_channel("gpu")->info(
+-          "GMFSS seul : {} avances reprises sans instant à temps, {} avances évitées (échéance passée)",
+-          gmfss_.ahead_adopted_all_late, gmfss_.ahead_declined_expired);
++        "GMFSS union : {} paires, {} fusions, {} paires en avance dont {} reprises et {} sans fusion",
++        gmfss_.pairs + gmfss_.ahead_pairs, gmfss_.fusions, gmfss_.ahead_pairs, gmfss_.ahead_used,
++        gmfss_.ahead_wasted);
++    log_channel("gpu")->info(
++        "GMFSS seul : {} avances reprises sans instant à temps, {} avances évitées (échéance passée)",
++        gmfss_.ahead_adopted_all_late, gmfss_.ahead_declined_expired);
+   }
+   // RIFE à chaud, un compromis qualité contre vitesse (B45-07) : le milieu d'une paire calme qui accélère
+   // garde l'échelle grossière de la paire d'avant. Ni le gain ni la perte ne sont mesurés : l'essai reste
+diff --git a/src/prepare/builder.cpp b/src/prepare/builder.cpp
+index d3a49ca0..484d3e1e 100644
+--- a/src/prepare/builder.cpp
++++ b/src/prepare/builder.cpp
+@@ -508,7 +508,7 @@ bool disproportionate_zero_plan(const fs::path& path, const gpu::ModelSpec& mode
+   if (size / 4 <= source_bytes) return false;
+   std::ifstream file(path, std::ios::binary);
+   if (!file) return false;
+-  constexpr std::size_t kSamples = 16, kBytes = 64U * 1024U;
++  constexpr std::size_t kSamples = 16, kBytes = std::size_t{64} * 1024U;
+   std::array<char, kBytes> block{};
+   std::size_t zeros = 0;
+   for (std::size_t i = 0; i < kSamples; ++i) {
+diff --git a/src/prepare/gmfss_fused.h b/src/prepare/gmfss_fused.h
+index 43fecbdc..42efd0fe 100644
+--- a/src/prepare/gmfss_fused.h
++++ b/src/prepare/gmfss_fused.h
+@@ -29,8 +29,8 @@ inline constexpr std::string_view kGmfssFusedExtension = ".gmfssfused";
+ // des tactiques des autres graphes ou configurations sans qualification.
+ inline constexpr std::string_view kGmfssFusion1080T2Sha =
+     "76b14e6b8fc49cc12b914f82bc8accfbc5ff0abc684b902ec056e762c1320f9e";
+-inline constexpr bool gmfss_fusion_needs_prewarm(std::string_view sha, const TrtRuntime& runtime,
+-                                                 const CudaDevice& device, int loaded_build) {
++constexpr bool gmfss_fusion_needs_prewarm(std::string_view sha, const TrtRuntime& runtime,
++                                          const CudaDevice& device, int loaded_build) {
+ #if defined(__linux__)
+   constexpr bool qualified_os = true;
+ #else
+diff --git a/tests/unit/app/chain_setup_test.cpp b/tests/unit/app/chain_setup_test.cpp
+index 0e3c5b49..8abbd48c 100644
+--- a/tests/unit/app/chain_setup_test.cpp
++++ b/tests/unit/app/chain_setup_test.cpp
+@@ -32,10 +32,10 @@ TEST_CASE("Rapide : le warp et l'anneau suivent l'écran, pas le facteur demand
+   CHECK(ring_depth(s, factor_of(s), 90.0, 23.976) == 6U);
+   CHECK(ring_depth(s, factor_of(s), 0.0, 23.976) == 8U);
+   CHECK(ring_depth(s, Factor{}, 165.0, 23.976) == 4U);  // sans interpolation chargée
+-  PlaySettings mixed = s;  // GMFSS : dix images d'avance pour emprunter le temps des dessins tenus
+-  mixed.gmfss_middle = true;
+-  CHECK(ring_depth(mixed, factor_of(mixed), 60.0, 23.976) == kGmfssRingSlots);
+-  CHECK(ring_depth(mixed, Factor{}, 60.0, 23.976) == 4U);
++  PlaySettings gmfss = s;                               // GMFSS : dix images d'avance
++  gmfss.motion_engine = MotionEngine::Gmfss;
++  CHECK(ring_depth(gmfss, factor_of(gmfss), 60.0, 23.976) == kGmfssRingSlots);
++  CHECK(ring_depth(gmfss, Factor{}, 60.0, 23.976) == 4U);
+ 
+   s.auto_free = false;  // Stable : le facteur demandé borne toujours
+   CHECK(top_factor(s, 165.0, 23.976) == 2);
+@@ -48,7 +48,6 @@ TEST_CASE("GMFSS seul prend la taille de travail sans moteur RIFE", "[app][chain
+   chain.rife_size = {.width = 960, .height = 540};  // une variante réduite réglée auparavant
+   PlaySettings settings;
+   settings.motion_engine = MotionEngine::Gmfss;
+-  settings.gmfss_every_instant = true;
+   settings.work_height = 720;
+   const auto stage = chain.upscale(settings, nullptr, nullptr, 1920, 1080, {});
+   CHECK(stage.rife_motion == nullptr);
+diff --git a/tests/unit/app/interp_retired_test.cpp b/tests/unit/app/interp_retired_test.cpp
+index 93aa951c..da805f17 100644
+--- a/tests/unit/app/interp_retired_test.cpp
++++ b/tests/unit/app/interp_retired_test.cpp
+@@ -4,10 +4,32 @@
+ 
+ #include <catch2/catch_test_macros.hpp>
+ 
++#include "app/play/chain_setup.h"
+ #include "app/play/settings.h"
+ 
+ namespace kirari::app::play {
+ 
++TEST_CASE("Les quatre modèles et leurs migrations ne demandent jamais un mélange",
++          "[app][gmfss][release_models]") {
++  CHECK(kInterpLevels.size() == 4);
++  const auto mixed = parse_settings(
++      "[interpolation]\nengine = \"rife\"\nmodel = \"rife_v4.22_lite.onnx\"\ngmfss_middle = true\n");
++  REQUIRE(mixed);
++  CHECK(mixed->motion_engine == MotionEngine::Rife);
++  CHECK(mixed->rife_model == kRife425File);
++  CHECK(gmfss_wanted(*mixed) == GmfssUse::Off);
++  const auto union_hybrid =
++      parse_settings("[interpolation]\nengine = \"gmfss_union\"\ngmfss_every_instant = false\n");
++  REQUIRE(union_hybrid);
++  CHECK(union_hybrid->motion_engine == MotionEngine::Gmfss);
++  PlaySettings alone = *union_hybrid;
++  alone.rife_factor = 3;
++  CHECK(gmfss_wanted(alone) == GmfssUse::Only);
++  const auto written = format_settings(alone);
++  CHECK(written.find("gmfss_middle") == std::string::npos);
++  CHECK(written.find("gmfss_every_instant") == std::string::npos);
++}
++
+ TEST_CASE("play.toml d'avant le menu par modèles : chaque ancien choix tombe sur le plus proche",
+           "[app][settings][interp_retired]") {
+   struct Old {
+@@ -24,7 +46,7 @@ TEST_CASE("play.toml d'avant le menu par modèles : chaque ancien choix tombe su
+       // Élevé (4.26 et GMFSS au milieu des paires fortes) et GMFSS union seul.
+       {"[interpolation]\nengine = \"rife\"\nmodel = \"rife_v4.26.onnx\"\ngmfss_middle = true\n",
+        MotionEngine::Rife, "rife_v4.25.onnx"},
+-      {"[interpolation]\nengine = \"gmfss_union\"\n", MotionEngine::Rife, "rife_v4.25.onnx"},
++      {"[interpolation]\nengine = \"gmfss_union\"\n", MotionEngine::Gmfss, ""},
+       // Les trois du menu, et le défaut (nom vide), ne bougent pas.
+       {"[interpolation]\nengine = \"rife\"\nmodel = \"rife_v4.25.onnx\"\n", MotionEngine::Rife,
+        "rife_v4.25.onnx"},
+@@ -39,7 +61,6 @@ TEST_CASE("play.toml d'avant le menu par modèles : chaque ancien choix tombe su
+     REQUIRE(read);
+     CHECK(read->motion_engine == old.engine);
+     CHECK(read->rife_model == old.model);
+-    CHECK_FALSE(read->gmfss_middle);
+     // Relu puis réécrit : le fichier garde le choix du menu.
+     const auto again = parse_settings(format_settings(*read));
+     REQUIRE(again);
+diff --git a/tests/unit/app/settings_applied_test.cpp b/tests/unit/app/settings_applied_test.cpp
+index a0e43dee..1527ebd2 100644
+--- a/tests/unit/app/settings_applied_test.cpp
++++ b/tests/unit/app/settings_applied_test.cpp
+@@ -182,10 +182,7 @@ TEST_CASE("Chaque réglage du menu est appliqué ou annoncé", "[app][settings]"
+       {"motion_720p", [](PlaySettings& s) { s.motion_720p = !s.motion_720p; }},
+       {"pan_lock", [](PlaySettings& s) { s.pan_lock = !s.pan_lock; }},
+       {"auto_off", [](PlaySettings& s) { s.auto_off = !s.auto_off; }},
+-      {"gmfss_compose", [](PlaySettings& s) { s.gmfss_compose = !s.gmfss_compose; }},
+-      {"gmfss_every_instant", [](PlaySettings& s) { s.gmfss_every_instant = !s.gmfss_every_instant; }},
+       {"gmfss_half_flow", [](PlaySettings& s) { s.gmfss_half_flow = !s.gmfss_half_flow; }},
+-      {"gmfss_light", [](PlaySettings& s) { s.gmfss_light = !s.gmfss_light; }},
+       {"pair_scale", [](PlaySettings& s) { s.pair_scale = !s.pair_scale; }},
+       {"strong_middle", [](PlaySettings& s) { s.strong_middle = !s.strong_middle; }},
+       {"span_precision", [](PlaySettings& s) { s.span_precision = PrecisionTier::Quality; }},
+diff --git a/tests/unit/app/settings_gmfss_test.cpp b/tests/unit/app/settings_gmfss_test.cpp
+index 8cfddfd1..9cce3c39 100644
+--- a/tests/unit/app/settings_gmfss_test.cpp
++++ b/tests/unit/app/settings_gmfss_test.cpp
+@@ -1,5 +1,4 @@
+-// GMFSS Fortuna Union dans play.toml (settings_toml.cpp) : le niveau Élevé (gmfss_middle, gmfss_motion), le
+-// demi-flot (gmfss_half_flow) et les noms de l'ancien GMFSS (0.10.0) ; la paire au demi-flot (gmfss_model.h).
++// GMFSS Fortuna Union dans play.toml, le demi-flot, les anciens noms et la migration des mélanges.
+ #include <array>
+ #include <cstdint>
+ #include <filesystem>
+@@ -23,120 +22,54 @@
+ 
+ namespace kirari::app::play {
+ 
+-TEST_CASE("GMFSS 540p attend Appliquer sans disparaître lors d'un changement de volume", "[app][gmfss]") {
++TEST_CASE("GMFSS demi-flot attend Appliquer sans disparaître lors d'un changement de volume",
++          "[app][gmfss]") {
+   const PlaySettings seen;
+   PlaySettings draft = seen;
+-  draft.gmfss_light = true;
++  draft.gmfss_half_flow = false;
+   PlaySettings running = seen;
+   running.volume = 0.5F;
+   const PlaySettings followed = follow_running(draft, seen, running, true);
+-  CHECK(followed.gmfss_light);
++  CHECK_FALSE(followed.gmfss_half_flow);
+   CHECK(followed.volume == running.volume);
+ }
+ 
+-TEST_CASE("GMFSS : les options avancées rouvrent la chaîne avec le moteur GMFSS", "[app][gmfss]") {
++TEST_CASE("GMFSS : le demi-flot rouvre la chaîne", "[app][gmfss]") {
+   PlaySettings running;
+   running.rife_factor = 3;
+   running.motion_engine = MotionEngine::Gmfss;
+-  for (auto option : {&PlaySettings::gmfss_half_flow, &PlaySettings::gmfss_every_instant,
+-                      &PlaySettings::gmfss_light, &PlaySettings::gmfss_compose}) {
+-    PlaySettings draft = running;
+-    draft.*option = !(running.*option);
+-    CHECK(change_between(running, draft, true).cost == ChangeCost::Reopen);
+-    CHECK(change_between(draft, running, true).cost == ChangeCost::Reopen);
+-  }
+-  running.gmfss_every_instant = true;
+   PlaySettings draft = running;
+   draft.gmfss_half_flow = !running.gmfss_half_flow;
+   CHECK(change_between(running, draft, true).cost == ChangeCost::Reopen);
++  CHECK(change_between(draft, running, true).cost == ChangeCost::Reopen);
+ }
+ 
+-TEST_CASE("play.toml : GMFSS union, le niveau Élevé et les noms de l'ancien GMFSS",
+-          "[app][settings][gmfss]") {
+-  // L'ancien GMFSS (0.10.0) : « gmfss » se lit en RIFE (A22-18). GMFSS union, retiré du menu en novembre
+-  // 2026, tombe sur RIFE 4.25 (interp_retired.h).
++TEST_CASE("play.toml : GMFSS union et ses anciens noms", "[app][settings][gmfss]") {
+   const auto old_gmfss = parse_settings("[interpolation]\nengine = \"gmfss\"\n");
+   REQUIRE(old_gmfss);
+   CHECK(old_gmfss->motion_engine == MotionEngine::Rife);
+   const auto old_union = parse_settings("[interpolation]\nengine = \"gmfss_union\"\n");
+   REQUIRE(old_union);
+-  CHECK(old_union->motion_engine == MotionEngine::Rife);
+-  CHECK(old_union->rife_model == "rife_v4.25.onnx");
+-  // L'ancien niveau Élevé (GMFSS au milieu) tombe sur RIFE 4.25 ; son seuil se relit.
+-  PlaySettings high;
+-  high.gmfss_middle = true;
+-  high.gmfss_motion = 22;
+-  const auto high_back = parse_settings(format_settings(high));
+-  REQUIRE(high_back);
+-  CHECK_FALSE(high_back->gmfss_middle);
+-  CHECK(high_back->motion_engine == MotionEngine::Rife);
+-  CHECK(high_back->rife_model == "rife_v4.25.onnx");
+-  CHECK(high_back->gmfss_motion == 22);
+-  const auto without = parse_settings("version = 1\n[interpolation]\nengine = \"rife\"\n");
++  CHECK(old_union->motion_engine == MotionEngine::Gmfss);
++  const auto without = parse_settings("[interpolation]\nengine = \"rife\"\n");
+   REQUIRE(without);
+-  CHECK_FALSE(without->gmfss_middle);
+-  CHECK(without->gmfss_motion == kDefaultGmfssMotion);
+-  CHECK_FALSE(parse_settings("version = 1\n[interpolation]\ngmfss_motion = 200\n"));
+-  CHECK(interp_level(MotionEngine::Rife, "rife_v4.25.onnx", true) == InterpLevel::GmfssMiddle);
+-  CHECK(interp_level(MotionEngine::Rife, "rife_v4.22_lite.onnx", true) == InterpLevel::GmfssMiddle);
++  CHECK(without->gmfss_half_flow);
+   CHECK(interp_level(MotionEngine::Gmfss, "") == InterpLevel::GmfssUnion);
+-  CHECK(interp_level(MotionEngine::Gmfss, "", true) == InterpLevel::GmfssUnion);
+-  // Le demi-flot se relit ; absent (un fichier d'avant), il est pris par défaut ; éteint, il le reste.
+   PlaySettings half;
+   half.motion_engine = MotionEngine::Gmfss;
+   half.gmfss_half_flow = false;
+   const auto half_back = parse_settings(format_settings(half));
+   REQUIRE(half_back);
++  CHECK(half_back->motion_engine == MotionEngine::Gmfss);
+   CHECK_FALSE(half_back->gmfss_half_flow);
+-  CHECK(without->gmfss_half_flow);
+-  // La composition à la taille de travail se relit ; absente (un fichier d'avant), éteinte.
+-  PlaySettings composed;
+-  composed.gmfss_middle = true;
+-  composed.gmfss_compose = true;
+-  const auto composed_back = parse_settings(format_settings(composed));
+-  REQUIRE(composed_back);
+-  CHECK(composed_back->gmfss_compose);
+-  CHECK_FALSE(without->gmfss_compose);
+-  // Le mélange léger en 540 lignes se relit ; absent, éteint.
+-  PlaySettings light;
+-  light.gmfss_middle = true;
+-  light.gmfss_light = true;
+-  const auto light_back = parse_settings(format_settings(light));
+-  REQUIRE(light_back);
+-  CHECK(light_back->gmfss_light);
+-  CHECK_FALSE(without->gmfss_light);
+-}
+-
+-TEST_CASE("play.toml avec le natif (défaut) : GMFSS union, seul ou au milieu, se relit tel quel",
+-          "[app][settings][gmfss]") {
+-  // keep_gmfss est posé par le lecteur au lancement ; le test le rend éteint quoi qu'il arrive.
+-  struct Kept {
+-    Kept() { keep_gmfss(true); }
+-    ~Kept() { keep_gmfss(false); }
+-    Kept(const Kept&) = delete;
+-    Kept& operator=(const Kept&) = delete;
+-  };
+-  {
+-    const Kept kept;
+-    const auto alone = parse_settings("[interpolation]\nengine = \"gmfss_union\"\n");
+-    REQUIRE(alone);
+-    CHECK(alone->motion_engine == MotionEngine::Gmfss);
+-    PlaySettings high;
+-    high.gmfss_middle = true;
+-    high.rife_model = "rife_v4.26.onnx";  // l'ancien Élevé : RIFE 4.26, retiré, tombe sur 4.25
+-    const auto high_back = parse_settings(format_settings(high));
+-    REQUIRE(high_back);
+-    CHECK(high_back->gmfss_middle);
+-    CHECK(high_back->motion_engine == MotionEngine::Rife);
+-    CHECK(high_back->rife_model == "rife_v4.25.onnx");
+-    CHECK(interp_level(high_back->motion_engine, high_back->rife_model, high_back->gmfss_middle) ==
+-          InterpLevel::GmfssMiddle);
+-  }
+-  // Sous --no-gmfss-native, le même fichier retombe sur RIFE 4.25.
+-  const auto alone = parse_settings("[interpolation]\nengine = \"gmfss_union\"\n");
+-  REQUIRE(alone);
+-  CHECK(alone->motion_engine == MotionEngine::Rife);
+-  CHECK(alone->rife_model == "rife_v4.25.onnx");
++  const auto old = parse_settings(
++      "[interpolation]\nengine = \"gmfss_union\"\ngmfss_motion = 200\ngmfss_light = true\ngmfss_compose = "
++      "true\ngmfss_key_floor = 99\n");
++  REQUIRE(old);
++  CHECK(old->motion_engine == MotionEngine::Gmfss);
++  const auto settings = format_settings(*old);
++  for (const std::string_view key : {"gmfss_motion", "gmfss_light", "gmfss_compose", "gmfss_key_floor"})
++    CHECK(settings.find(key) == std::string::npos);
+ }
+ 
+ TEST_CASE("GMFSS : la paire au demi-flot trouvée à côté des deux graphes, choisie si demandée",
+@@ -298,14 +231,11 @@ TEST_CASE("GMFSS : une paire d'avant le format 2 est écartée avant la construc
+ 
+ namespace kirari::app::play {
+ 
+-TEST_CASE(
+-    "GMFSS : la cadence Auto plafonnée seul à ×2 de la source (×2,5 au demi-flot), le mélange à l'écran",
+-    "[app][gmfss]") {
++TEST_CASE("GMFSS : la cadence Auto plafonnée à ×2 de la source (×2,5 au demi-flot)", "[app][gmfss]") {
+   ChainEngines c;
+   CHECK(gmfss_auto_cap(c, 0, 23.976) == 0);  // RIFE : l'écran
+   c.gmfss_use = GmfssUse::Only;
+   c.played.gmfss_half_flow = true;  // demandé, mais le flot entier a été chargé
+-  c.played.gmfss_light = true;      // ce réglage ne change que le mélange
+   CHECK(gmfss_auto_cap(c, 0, 23.976) == 48);
+   CHECK(gmfss_auto_cap(c, 30, 23.976) == 30);  // un plafond choisi plus bas reste
+   c.gmfss_half_loaded = true;
+@@ -313,12 +243,6 @@ TEST_CASE(
+   CHECK(gmfss_auto_cap(c, 0, 23.976) == 60);
+   CHECK(gmfss_auto_cap(c, 165, 24.0) == 60);
+   CHECK(gmfss_auto_cap(c, 90, 0.0) == 90);
+-  // Le mélange, Élevé comme Très élevé : les clés guident RIFE jusqu'à l'écran, le plafond choisi reste.
+-  c.gmfss_use = GmfssUse::Middle;
+-  CHECK(gmfss_auto_cap(c, 0, 24.0) == 0);
+-  CHECK(gmfss_auto_cap(c, 120, 24.0) == 120);
+-  c.played.motion_engine = MotionEngine::Gmfss;
+-  CHECK(gmfss_auto_cap(c, 0, 24.0) == 0);
+   c.gmfss_use = GmfssUse::Off;
+   CHECK(gmfss_auto_cap(c, 0, 24.0) == 0);
+ }
+@@ -330,42 +254,18 @@ TEST_CASE("GMFSS : l'Auto Rapide reste au choix", "[app][gmfss]") {
+   CHECK(kirari::app::play::free_refusal(kirari::app::play::MotionEngine::Gmfss, true, true).empty());
+ }
+ 
+-TEST_CASE("GMFSS : le coût d'une paire du mélange, à l'échelle des pixels, moindre au demi-flot",
+-          "[app][gmfss]") {
+-  using kirari::app::play::gmfss_cost;
+-  CHECK(gmfss_cost({.width = 1280, .height = 720}, false).total_us == 50300);
+-  CHECK(gmfss_cost({.width = 1280, .height = 720}, false).pair_us == 35000);
+-  CHECK(gmfss_cost({.width = 1280, .height = 720}, true).total_us == 27300);
+-  CHECK(gmfss_cost({.width = 640, .height = 360}, true).total_us == 6825);
+-}
+-
+-TEST_CASE("GMFSS : Très élevé par la chaîne du mélange, ou à chaque instant sans RIFE", "[app][gmfss]") {
++TEST_CASE("GMFSS : toujours seul ou désactivé", "[app][gmfss]") {
+   using namespace kirari::app::play;
+   PlaySettings s;
+   s.motion_engine = MotionEngine::Gmfss;
+   s.rife_factor = 2;
+-  CHECK(gmfss_wanted(s) == GmfssUse::Middle);
+-  s.gmfss_every_instant = true;
+   CHECK(gmfss_wanted(s) == GmfssUse::Only);
+   const auto back = parse_settings(format_settings(s));
+   REQUIRE(back);
+-  CHECK(back->gmfss_every_instant);
+-  CHECK_FALSE(parse_settings("version = 1\n")->gmfss_every_instant);
+-  // Très élevé par le mélange : l'écran, RIFE reprenant les paires que GMFSS ne tient pas.
+-  ChainEngines c;
+-  c.gmfss_use = GmfssUse::Middle;
+-  c.played.motion_engine = MotionEngine::Gmfss;
+-  CHECK(gmfss_auto_cap(c, 0, 24.0) == 0);
+-}
+-
+-TEST_CASE("GMFSS : le plancher des clés dans play.toml, borné, 0 dans un ancien fichier", "[app][gmfss]") {
+-  using kirari::app::play::format_settings;
+-  using kirari::app::play::parse_settings;
+-  CHECK(parse_settings("version = 1\n")->gmfss_key_floor == 0);
+-  kirari::app::play::PlaySettings s;
+-  s.gmfss_key_floor = 15;
+-  const auto back = parse_settings(format_settings(s));
+-  REQUIRE(back);
+-  CHECK(back->gmfss_key_floor == 15);
+-  CHECK_FALSE(parse_settings("version = 1\n[interpolation]\ngmfss_key_floor = 99\n"));
++  CHECK(gmfss_wanted(*back) == GmfssUse::Only);
++  s.rife_factor = 0;
++  CHECK(gmfss_wanted(s) == GmfssUse::Off);
++  s.rife_factor = 2;
++  s.motion_engine = MotionEngine::Rife;
++  CHECK(gmfss_wanted(s) == GmfssUse::Off);
+ }
+diff --git a/tests/unit/app/settings_test.cpp b/tests/unit/app/settings_test.cpp
+index 0c06fab9..e2ce3103 100644
+--- a/tests/unit/app/settings_test.cpp
++++ b/tests/unit/app/settings_test.cpp
+@@ -342,10 +342,8 @@ TEST_CASE(
+   REQUIRE(union_only);
+   const PlaySettings only = settings_for(rife_file, *union_only);
+   CHECK(only.motion_engine == MotionEngine::Gmfss);
+-  CHECK(only.gmfss_every_instant);
+   const PlaySettings restored = settings_to_save(only, rife_file, only, *union_only);
+   CHECK(restored.motion_engine == MotionEngine::Rife);
+-  CHECK_FALSE(restored.gmfss_every_instant);
+   const std::array<std::string_view, 2> wrong{"film.mkv", "--motion=dain"};
+   CHECK_FALSE(parse_play_options(wrong));
+ }
+diff --git a/tests/unit/app/upscale_stage_gmfss_test.cpp b/tests/unit/app/upscale_stage_gmfss_test.cpp
+index 4e969ff5..adfff6eb 100644
+--- a/tests/unit/app/upscale_stage_gmfss_test.cpp
++++ b/tests/unit/app/upscale_stage_gmfss_test.cpp
+@@ -1,5 +1,4 @@
+-// GMFSS Fortuna Union dans l'étage gpu (upscale_gmfss.cpp) : le mélange (M au milieu des paires fortes, RIFE
+-// sur les demi-paires) et GMFSS seul, sur le backend factice.
++// GMFSS Fortuna Union seul dans l'étage gpu (upscale_gmfss.cpp), sur le backend factice.
+ #include <algorithm>
+ #include <chrono>
+ #include <cmath>
+@@ -15,7 +14,6 @@
+ #include <catch2/catch_test_macros.hpp>
+ #include <catch2/generators/catch_generators.hpp>
+ 
+-#include "app/play/gmfss_credit.h"
+ #include "doubles.h"
+ #include "upscale_rig.h"
+ 
+@@ -54,73 +52,6 @@ struct HeldClock final : MasterClock {
+ 
+ }  // namespace
+ 
+-TEST_CASE("Étage gpu : le mélange, M par GMFSS au milieu des paires fortes, RIFE sur les demi-paires",
+-          "[app][stage][gmfss]") {
+-  const bool poses = GENERATE(false, true);
+-  INFO((poses ? "poses gardées" : "sans poses"));
+-  Rig rig;
+-  GmfssEngines gmfss;
+-  rig.live->set_keep_poses(poses);
+-  UpscaleSetup s = rig.setup(true, Factor{.num = 4, .den = 1});
+-  s.rife = nullptr;
+-  s.rife_motion = &rig.motion;
+-  s.gmfss = gmfss.setup(GmfssUse::Middle);
+-  s.gmfss.max_keys = 1;  // la clé au milieu seulement
+-  rig.start(std::move(s));
+-  rig.feed(1, 4);
+-  REQUIRE(rig.collect(13));
+-  // Mouvement faible : RIFE seul.
+-  CHECK(rig.backend.count("engine gmfss_pair") == 0);
+-  CHECK(rig.backend.count("soft_splat_fill") == 0);
+-  const std::size_t calm_warps = rig.backend.warp_pairs().size();
+-  rig.backend.motion_max(40.0F);
+-  rig.feed(5, 8);
+-  REQUIRE(rig.collect(29));
+-  rig.stage.reset();
+-  CHECK(rig.reported().empty());
+-  // Les paires fortes : une paire et une fusion chacune, au milieu seulement.
+-  const std::size_t pairs = rig.backend.count("engine gmfss_pair");
+-  CHECK(pairs >= 2);
+-  CHECK(rig.backend.count("engine gmfss_fusion") == pairs);
+-  CHECK(rig.backend.count("gmfss_still") == pairs);  // le décor fixe de chaque clé repris des sources
+-  const std::vector<float> splats = rig.backend.splat_ts();
+-  CHECK(std::ranges::all_of(splats, [](float t) { return t == 0.5F; }));
+-  // Chaque instant hors du milieu se warpe entre une source et M (qui n'est pas une image ingérée, 0) : a et
+-  // M avant le milieu, M et b après ; M elle-même au milieu, sans warp.
+-  const std::vector<std::pair<std::uint32_t, std::uint32_t>> warps = rig.backend.warp_pairs();
+-  std::size_t with_middle = 0;
+-  for (std::size_t i = calm_warps; i < warps.size(); ++i) {
+-    if ((warps[i].first != 0) != (warps[i].second != 0)) ++with_middle;
+-  }
+-  CHECK(with_middle == 2 * pairs);
+-}
+-
+-TEST_CASE("Étage gpu : le mélange en travail plus grand que RIFE, M composée ou agrandie",
+-          "[app][stage][gmfss]") {
+-  const bool compose = GENERATE(false, true);
+-  INFO((compose ? "composée" : "agrandie"));
+-  Rig rig;
+-  GmfssEngines gmfss;
+-  UpscaleSetup s = rig.setup(true, Factor{.num = 4, .den = 1});
+-  s.rife = nullptr;
+-  s.rife_motion = &rig.motion;
+-  s.rife_width = kWidth / 2;
+-  s.rife_height = kHeight / 2;
+-  s.gmfss = gmfss.setup(GmfssUse::Middle);
+-  s.gmfss.compose = compose;
+-  rig.backend.motion_max(40.0F);
+-  rig.start(std::move(s));
+-  rig.feed(1, 5);
+-  REQUIRE(rig.collect(17));
+-  rig.stage.reset();
+-  CHECK(rig.reported().empty());
+-  const std::size_t pairs = rig.backend.count("engine gmfss_fusion");
+-  CHECK(pairs >= 2);
+-  // Une composition par M (ses quatre splats d'abord), sinon un agrandissement.
+-  CHECK(rig.backend.count("soft_splat_grid") == (compose ? pairs : 0));
+-  CHECK(rig.backend.count("gmfss_compose") == (compose ? pairs : 0));
+-}
+-
+ TEST_CASE("Étage gpu : GMFSS seul, la fusion à chaque instant, la paire une fois", "[app][stage][gmfss]") {
+   Rig rig;
+   GmfssEngines gmfss;
+@@ -277,178 +208,10 @@ TEST_CASE("Étage gpu : GMFSS refusé sans ses graphes, ou seul à côté de RIF
+   CHECK(both.error().code == RefusalCode::FieldOutOfRange);
+   UpscaleSetup missing = rig.setup(true, Factor{.num = 2, .den = 1});
+   missing.rife = nullptr;
+-  missing.rife_motion = &rig.motion;
+-  missing.gmfss = {.use = GmfssUse::Middle};
++  missing.gmfss = {.use = GmfssUse::Only};
+   auto none = UpscaleStage::start(rig.init(nullptr), std::move(missing));
+   REQUIRE_FALSE(none);
+   CHECK(none.error().code == RefusalCode::FieldMissing);
+ }
+ 
+-TEST_CASE("Étage gpu : le mélange au crédit de temps, une M plus chère que la durée d'une image reste rare",
+-          "[app][stage][gmfss]") {
+-  Rig rig;
+-  GmfssEngines gmfss;
+-  UpscaleSetup s = rig.setup(true, Factor{.num = 4, .den = 1});
+-  s.rife = nullptr;
+-  s.rife_motion = &rig.motion;
+-  s.gmfss = gmfss.setup(GmfssUse::Middle);
+-  s.gmfss.cost_us = 100'000;  // plus que les trois quarts de deux images : une M toutes les trois au plus
+-  test::FakeClock clock;  // le crédit ne vaut qu'en lecture (sans horloge, l'export prend toutes les clés)
+-  s.clock = &clock;
+-  rig.start(std::move(s), &clock);
+-  rig.backend.motion_max(40.0F);
+-  rig.feed(1, 4);
+-  REQUIRE(rig.collect(13));
+-  rig.feed(5, 8);
+-  REQUIRE(rig.collect(29));
+-  rig.feed(9, 12);
+-  REQUIRE(rig.collect(45));
+-  rig.stage.reset();
+-  CHECK(rig.reported().empty());
+-  const std::size_t fusions = rig.backend.count("engine gmfss_fusion");
+-  CHECK(fusions >= 1);
+-  CHECK(fusions <= 5);  // onze paires fortes : le crédit plein de départ, puis une sur trois environ
+-}
+-
+-TEST_CASE("Étage gpu : le mélange, une clé sous le seuil quand le crédit déborde, aucune sinon",
+-          "[app][stage][gmfss]") {
+-  const bool spare = GENERATE(false, true);
+-  INFO((spare ? "crédit qui déborde" : "crédit juste"));
+-  Rig rig;
+-  GmfssEngines gmfss;
+-  UpscaleSetup s = rig.setup(true, Factor{.num = 4, .den = 1});
+-  s.rife = nullptr;
+-  s.rife_motion = &rig.motion;
+-  s.gmfss = gmfss.setup(GmfssUse::Middle);
+-  // Plein à 120 ms : une M de 30 ms laisse la moitié du plein, une de 80 ms non.
+-  s.gmfss.cost_us = spare ? 30'000 : 80'000;
+-  s.gmfss.strong_px = 1.0e6F;  // aucune paire forte, quelle que soit la taille du banc
+-  test::FakeClock clock;  // le crédit ne vaut qu'en lecture (sans horloge, l'export prend toutes les clés)
+-  s.clock = &clock;
+-  rig.start(std::move(s), &clock);
+-  rig.backend.motion_max(8.0F);  // au-dessus du plancher de 15 px à 720 lignes (3,75 px ici)
+-  rig.feed(1, 4);
+-  REQUIRE(rig.collect(13));
+-  rig.stage.reset();
+-  CHECK(rig.reported().empty());
+-  const std::size_t fusions = rig.backend.count("engine gmfss_fusion");
+-  if (spare) {
+-    CHECK(fusions >= 1);
+-  } else {
+-    CHECK(fusions == 0);
+-  }
+-}
+-
+-TEST_CASE("Étage gpu : le mélange, plus de clés quand le mouvement grandit, RIFE entre elles",
+-          "[app][stage][gmfss]") {
+-  const float motion = GENERATE(0.6F, 1.5F, 3.0F);
+-  INFO("mouvement " << motion << " fois le pas");
+-  Rig rig;
+-  GmfssEngines gmfss;
+-  UpscaleSetup s = rig.setup(true, Factor{.num = 4, .den = 1});
+-  s.rife = nullptr;
+-  s.rife_motion = &rig.motion;
+-  s.gmfss = gmfss.setup(GmfssUse::Middle);
+-  s.gmfss.strong_px = 0.0F;  // Très élevé : chaque paire qui bouge
+-  s.gmfss.floor_px = 15.0F;  // sauf sous 15 px (gmfss_key_floor)
+-  rig.start(std::move(s));
+-  // Le mouvement se mesure à la paire d'avant : un plan calme d'abord (aucune clé sous le plancher, même en
+-  // Très élevé), puis le pas de 30 px à 720 lignes, à la hauteur du banc.
+-  rig.feed(1, 4);
+-  REQUIRE(rig.collect(13));
+-  const std::size_t calm_pairs = rig.backend.count("engine gmfss_pair");
+-  const std::size_t calm_fusions = rig.backend.count("engine gmfss_fusion");
+-  const std::size_t calm_splats = rig.backend.splat_ts().size();
+-  rig.backend.motion_max(motion * 30.0F * static_cast<float>(kHeight) / 720.0F);  // RIFE à la taille du banc
+-  rig.feed(5, 8);
+-  REQUIRE(rig.collect(29));
+-  rig.stage.reset();
+-  CHECK(rig.reported().empty());
+-  const std::size_t pairs = rig.backend.count("engine gmfss_pair") - calm_pairs;
+-  REQUIRE(pairs >= 2);
+-  const std::size_t keys = motion < 1.0F ? 1 : motion < 2.0F ? 2 : 3;  // une de plus par doublement
+-  // Au calme, aucune clé (ni paire GMFSS) ; la première paire du mouvement, décidée d'après la mesure de la
+-  // paire calme d'avant, non plus.
+-  CHECK(calm_fusions == 0);
+-  CHECK(rig.backend.count("engine gmfss_fusion") == keys * pairs);
+-  // Les clés aux instants k / (n + 1) ; à ×4, trois clés tombent sur les trois instants.
+-  const std::vector<float> all = rig.backend.splat_ts();
+-  const std::vector<float> splats(all.begin() + static_cast<std::ptrdiff_t>(calm_splats), all.end());
+-  const auto at = [&](float t) {
+-    return std::ranges::count_if(splats, [t](float x) { return std::abs(x - t) < 1e-4F; });
+-  };
+-  if (keys == 1) {
+-    CHECK(at(0.5F) == static_cast<std::ptrdiff_t>(splats.size()));
+-  } else if (keys == 2) {
+-    CHECK(at(1.0F / 3.0F) > 0);
+-    CHECK(at(2.0F / 3.0F) > 0);
+-    CHECK(at(0.5F) == 0);
+-  } else {
+-    CHECK(at(0.25F) > 0);
+-    CHECK(at(0.5F) > 0);
+-    CHECK(at(0.75F) > 0);
+-  }
+-}
+-
+-TEST_CASE("Étage gpu : le mélange sans horloge (l'export), une clé à chaque paire, sans crédit",
+-          "[app][stage][gmfss]") {
+-  Rig rig;
+-  GmfssEngines gmfss;
+-  UpscaleSetup s = rig.setup(true, Factor{.num = 4, .den = 1});
+-  s.rife = nullptr;
+-  s.rife_motion = &rig.motion;
+-  s.gmfss = gmfss.setup(GmfssUse::Middle);
+-  s.gmfss.max_keys = 1;
+-  s.gmfss.cost_us = 1'000'000;  // bien plus que le crédit plein
+-  rig.start(std::move(s));
+-  rig.backend.motion_max(40.0F);
+-  rig.feed(1, 4);
+-  REQUIRE(rig.collect(13));
+-  rig.stage.reset();
+-  CHECK(rig.reported().empty());
+-  const std::size_t pairs = rig.backend.count("engine gmfss_pair");
+-  CHECK(pairs >= 2);
+-  CHECK(rig.backend.count("engine gmfss_fusion") == pairs);
+-}
+-
+-TEST_CASE("Étage gpu : Rapide, la grille place la première image après les clés de la paire",
+-          "[app][stage][gmfss][free]") {
+-  // L'horloge tient chaque paire au plus juste : prête à la source gauche. Sans le temps des clés dans la
+-  // grille, le premier instant serait en retard dès qu'on y ajoute la clé, et la paire forte restait à RIFE.
+-  constexpr std::int64_t kGap = 6'060;  // 165 Hz
+-  Rig rig;
+-  GmfssEngines gmfss;
+-  rig.live->set_free(true, kGap, host_now_us());
+-  UpscaleSetup s = rig.setup(true, Factor{.num = 2, .den = 1});
+-  s.rife = nullptr;
+-  s.rife_motion = &rig.motion;
+-  s.gmfss = gmfss.setup(GmfssUse::Middle);
+-  s.gmfss.max_keys = 1;
+-  s.gmfss.cost_us = 20'000;  // la moitié d'une paire de 40 ms
+-  HeldClock clock;
+-  s.clock = &clock;
+-  rig.start(std::move(s), &clock);
+-  rig.backend.motion_max(40.0F);
+-  for (std::uint32_t id = 1; id <= 6; ++id) {
+-    clock.hold((static_cast<std::int64_t>(id) - 1) * kPeriodUs - kGap);
+-    rig.feed(id, id);
+-    (void)rig.collect(2 * id - 1, true, std::chrono::milliseconds(500));
+-  }
+-  rig.stage.reset();
+-  CHECK(rig.reported().empty());
+-  CHECK(rig.backend.count("engine gmfss_fusion") >= 2);
+-}
+-
+-TEST_CASE("Étage gpu : le crédit des clés GMFSS garde toujours deux images de RIFE et SPAN",
+-          "[app][stage][gmfss]") {
+-  constexpr std::int64_t kSource = 41'708;  // 23,976 i/s
+-  // Service inconnu ou léger (travail 720p) : les trois quarts de l'image, comme avant.
+-  CHECK(gmfss_earned_us(kSource, 0) == kSource * 3 / 4);
+-  CHECK(gmfss_earned_us(kSource, 5'000) == kSource * 3 / 4);
+-  // Travail 1080p vers la 4K, 16 ms par image : les clés n'ont plus que ce qui reste après deux images.
+-  CHECK(gmfss_earned_us(kSource, 16'000) == kSource - 32'000);
+-  // Une image plus chère que la moitié de la source : plus aucune clé.
+-  CHECK(gmfss_earned_us(kSource, 25'000) == 0);
+-}
+-
+ }  // namespace kirari::app::play

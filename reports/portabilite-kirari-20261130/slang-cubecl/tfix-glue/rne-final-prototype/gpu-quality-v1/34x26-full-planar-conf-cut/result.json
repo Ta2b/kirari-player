@@ -1,0 +1,14 @@
+{
+  "case": "34x26-full-planar-conf-cut",
+  "exitcode": 0,
+  "output_sha256": "cbbe5b1fd2c7a1e298acc12e8b06b9588adb789e56c240557a963e55db437d6e",
+  "expected_sha256": "cbbe5b1fd2c7a1e298acc12e8b06b9588adb789e56c240557a963e55db437d6e",
+  "pass": true,
+  "exact": true,
+  "metrics": [
+    87260,
+    0,
+    0,
+    0
+  ]
+}

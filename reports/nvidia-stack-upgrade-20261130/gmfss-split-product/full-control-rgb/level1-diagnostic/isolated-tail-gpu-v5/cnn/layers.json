@@ -1,0 +1,381 @@
+{"Layers": [{
+  "Name": "gmfss.flownet.upsampler.0.weight",
+  "LayerType": "Constant",
+  "Inputs": [],
+  "Outputs": [
+  {
+    "Name": "(Unnamed Layer* 1) [Constant]_output",
+    "Location": "Device",
+    "Dimensions": [256,130,3,3],
+    "Datatype": "Half",
+    "Format": "Format not available due to dynamic shapes"
+  }],
+  "ParameterType": "Constant",
+  "weights": {"Type": "Half", "Count": 299520},
+  "dimensions": [256,130,3,3],
+  "TacticValue": "0x0000000000000000",
+  "StreamId": 0,
+  "Metadata": ""
+},{
+  "Name": "gmfss.flownet.upsampler.0.bias",
+  "LayerType": "Constant",
+  "Inputs": [],
+  "Outputs": [
+  {
+    "Name": "(Unnamed Layer* 3) [Constant]_output",
+    "Location": "Device",
+    "Dimensions": [256],
+    "Datatype": "Half",
+    "Format": "Format not available due to dynamic shapes"
+  }],
+  "ParameterType": "Constant",
+  "weights": {"Type": "Half", "Count": 256},
+  "dimensions": [256],
+  "TacticValue": "0x0000000000000000",
+  "StreamId": 0,
+  "Metadata": ""
+},{
+  "Name": "gmfss.flownet.upsampler.2.weight",
+  "LayerType": "Constant",
+  "Inputs": [],
+  "Outputs": [
+  {
+    "Name": "(Unnamed Layer* 7) [Constant]_output",
+    "Location": "Device",
+    "Dimensions": [144,256,1,1],
+    "Datatype": "Half",
+    "Format": "Format not available due to dynamic shapes"
+  }],
+  "ParameterType": "Constant",
+  "weights": {"Type": "Half", "Count": 36864},
+  "dimensions": [144,256,1,1],
+  "TacticValue": "0x0000000000000000",
+  "StreamId": 0,
+  "Metadata": ""
+},{
+  "Name": "gmfss.flownet.upsampler.2.bias",
+  "LayerType": "Constant",
+  "Inputs": [],
+  "Outputs": [
+  {
+    "Name": "(Unnamed Layer* 9) [Constant]_output",
+    "Location": "Device",
+    "Dimensions": [144],
+    "Datatype": "Half",
+    "Format": "Format not available due to dynamic shapes"
+  }],
+  "ParameterType": "Constant",
+  "weights": {"Type": "Half", "Count": 144},
+  "dimensions": [144],
+  "TacticValue": "0x0000000000000000",
+  "StreamId": 0,
+  "Metadata": ""
+},{
+  "Name": "__myl_Move_myl4_0",
+  "LayerType": "kgen",
+  "Inputs": [
+  {
+    "Name": "__m3_precision__2062",
+    "Dimensions": [2,2,72,120],
+    "Strides": [17280,8640,120,1],
+    "StrideOrder": [3,2,1,0],
+    "Datatype": "Float",
+    "Format": "(Linear) Row major linear format"
+  }],
+  "Constants": [],
+  "Outputs": [
+  {
+    "Name": "__m3_precision__2063",
+    "Dimensions": [2,2,72,120],
+    "Strides": [1123200,8640,120,1],
+    "StrideOrder": [3,2,1,0],
+    "Datatype": "Float",
+    "Format": "(Linear) Row major linear format"
+  }],
+  "TacticName": "__myl_Move_0x06909ce35180913a0b1a36fc4a7c17f2",
+  "StreamId": 0,
+  "Metadata": ""
+},{
+  "Name": "__myl_Move_myl5_0",
+  "LayerType": "kgen",
+  "Inputs": [
+  {
+    "Name": "__m3_precision__1764",
+    "Dimensions": [2,128,72,120],
+    "Strides": [1105920,8640,120,1],
+    "StrideOrder": [3,2,1,0],
+    "Datatype": "Float",
+    "Format": "(Linear) Row major linear format"
+  }],
+  "Constants": [],
+  "Outputs": [
+  {
+    "Name": "__m3_precision__2063",
+    "Dimensions": [2,128,72,120],
+    "Strides": [1123200,8640,120,1],
+    "StrideOrder": [3,2,1,0],
+    "Datatype": "Float",
+    "Format": "(Linear) Row major linear format"
+  }],
+  "TacticName": "__myl_Move_0x005a1193caec1f4e02b805c00a3e0680",
+  "StreamId": 0,
+  "Metadata": ""
+},{
+  "Name": "__m3_precision__2065",
+  "LayerType": "Reformat",
+  "Inputs": [
+  {
+    "Name": "(Unnamed Layer* 1) [Constant]_output",
+    "Location": "Device",
+    "Dimensions": [256,130,3,3],
+    "Datatype": "Half",
+    "Format": "Format not available due to dynamic shapes"
+  }],
+  "Outputs": [
+  {
+    "Name": "__m3_precision__2064",
+    "Location": "Device",
+    "Dimensions": [256,130,3,3],
+    "Datatype": "Float",
+    "Format": "Format not available due to dynamic shapes"
+  }],
+  "ParameterType": "Reformat",
+  "Origin": "CAST",
+  "TacticValue": "0x00000000000003e8",
+  "StreamId": 0,
+  "Metadata": ""
+},{
+  "Name": "__m3_precision__2067",
+  "LayerType": "Reformat",
+  "Inputs": [
+  {
+    "Name": "(Unnamed Layer* 3) [Constant]_output",
+    "Location": "Device",
+    "Dimensions": [256],
+    "Datatype": "Half",
+    "Format": "Format not available due to dynamic shapes"
+  }],
+  "Outputs": [
+  {
+    "Name": "__m3_precision__2066",
+    "Location": "Device",
+    "Dimensions": [256],
+    "Datatype": "Float",
+    "Format": "Format not available due to dynamic shapes"
+  }],
+  "ParameterType": "Reformat",
+  "Origin": "CAST",
+  "TacticValue": "0x00000000000003e8",
+  "StreamId": 0,
+  "Metadata": ""
+},{
+  "Name": "__m3_precision__2071",
+  "LayerType": "Reformat",
+  "Inputs": [
+  {
+    "Name": "(Unnamed Layer* 7) [Constant]_output",
+    "Location": "Device",
+    "Dimensions": [144,256,1,1],
+    "Datatype": "Half",
+    "Format": "Format not available due to dynamic shapes"
+  }],
+  "Outputs": [
+  {
+    "Name": "__m3_precision__2070",
+    "Location": "Device",
+    "Dimensions": [144,256,1,1],
+    "Datatype": "Float",
+    "Format": "Format not available due to dynamic shapes"
+  }],
+  "ParameterType": "Reformat",
+  "Origin": "CAST",
+  "TacticValue": "0x0000000000000000",
+  "StreamId": 0,
+  "Metadata": ""
+},{
+  "Name": "__m3_precision__2073",
+  "LayerType": "Reformat",
+  "Inputs": [
+  {
+    "Name": "(Unnamed Layer* 9) [Constant]_output",
+    "Location": "Device",
+    "Dimensions": [144],
+    "Datatype": "Half",
+    "Format": "Format not available due to dynamic shapes"
+  }],
+  "Outputs": [
+  {
+    "Name": "__m3_precision__2072",
+    "Location": "Device",
+    "Dimensions": [144],
+    "Datatype": "Float",
+    "Format": "Format not available due to dynamic shapes"
+  }],
+  "ParameterType": "Reformat",
+  "Origin": "CAST",
+  "TacticValue": "0x00000000000003e8",
+  "StreamId": 0,
+  "Metadata": ""
+},{
+  "Name": "/flownet/upsampler/upsampler.0/Conv + /flownet/upsampler/upsampler.1/Relu",
+  "LayerType": "CaskConvolution",
+  "Inputs": [
+  {
+    "Name": "__m3_precision__2063",
+    "Location": "Device",
+    "Dimensions": [2,130,72,120],
+    "Datatype": "Float",
+    "Format": "Format not available due to dynamic shapes"
+  },
+  {
+    "Name": "__m3_precision__2064",
+    "Location": "Device",
+    "Dimensions": [256,130,3,3],
+    "Datatype": "Float",
+    "Format": "Format not available due to dynamic shapes"
+  },
+  {
+    "Name": "__m3_precision__2066",
+    "Location": "Device",
+    "Dimensions": [256],
+    "Datatype": "Float",
+    "Format": "Format not available due to dynamic shapes"
+  }],
+  "Outputs": [
+  {
+    "Name": "__m3_precision__2069",
+    "Location": "Device",
+    "Dimensions": [2,256,72,120],
+    "Datatype": "Float",
+    "Format": "Format not available due to dynamic shapes"
+  }],
+  "ParameterType": "Convolution",
+  "Kernel": [3,3],
+  "PaddingMode": "kEXPLICIT_ROUND_DOWN",
+  "PrePadding": [1,1],
+  "PostPadding": [1,1],
+  "Stride": [1,1],
+  "Dilation": [1,1],
+  "OutMaps": 256,
+  "Groups": 1,
+  "Weights": {"Type": "Float", "Count": 0},
+  "Bias": {"Type": "Float", "Count": 0},
+  "HasBias": 0,
+  "HasReLU": 1,
+  "HasSparseWeights": 0,
+  "HasDynamicFilter": 1,
+  "HasDynamicBias": 1,
+  "HasResidual": 0,
+  "ConvXAsActInputIdx": -1,
+  "BiasAsActInputIdx": -1,
+  "ResAsActInputIdx": -1,
+  "Activation": "RELU",
+  "TacticName": "sm80_xmma_fprop_wngd_f32f32_f32_f32_nchwkcrs_nchw_tilesize8x16x64x8_warpsize8x1x1_wngd2x2",
+  "TacticValue": "0x0190806602534cfd",
+  "StreamId": 0,
+  "Metadata": "[ONNX Layer: /flownet/upsampler/upsampler.0/Conv]\u001e[ONNX Layer: /flownet/upsampler/upsampler.1/Relu]"
+},{
+  "Name": "/flownet/upsampler/upsampler.2/Conv",
+  "LayerType": "CaskConvolution",
+  "Inputs": [
+  {
+    "Name": "__m3_precision__2069",
+    "Location": "Device",
+    "Dimensions": [2,256,72,120],
+    "Datatype": "Float",
+    "Format": "Format not available due to dynamic shapes"
+  },
+  {
+    "Name": "__m3_precision__2070",
+    "Location": "Device",
+    "Dimensions": [144,256,1,1],
+    "Datatype": "Float",
+    "Format": "Format not available due to dynamic shapes"
+  },
+  {
+    "Name": "__m3_precision__2072",
+    "Location": "Device",
+    "Dimensions": [144],
+    "Datatype": "Float",
+    "Format": "Format not available due to dynamic shapes"
+  }],
+  "Outputs": [
+  {
+    "Name": "__m3_precision__2074",
+    "Location": "Device",
+    "Dimensions": [2,144,72,120],
+    "Datatype": "Float",
+    "Format": "Format not available due to dynamic shapes"
+  }],
+  "ParameterType": "Convolution",
+  "Kernel": [1,1],
+  "PaddingMode": "kEXPLICIT_ROUND_DOWN",
+  "PrePadding": [0,0],
+  "PostPadding": [0,0],
+  "Stride": [1,1],
+  "Dilation": [1,1],
+  "OutMaps": 144,
+  "Groups": 1,
+  "Weights": {"Type": "Float", "Count": 0},
+  "Bias": {"Type": "Float", "Count": 0},
+  "HasBias": 0,
+  "HasReLU": 0,
+  "HasSparseWeights": 0,
+  "HasDynamicFilter": 1,
+  "HasDynamicBias": 1,
+  "HasResidual": 0,
+  "ConvXAsActInputIdx": -1,
+  "BiasAsActInputIdx": -1,
+  "ResAsActInputIdx": -1,
+  "Activation": "NONE",
+  "TacticName": "ampere_scudnn_128x32_relu_interior_nn_v1",
+  "TacticValue": "0x9808072e706def96",
+  "StreamId": 0,
+  "Metadata": "[ONNX Layer: /flownet/upsampler/upsampler.2/Conv]"
+}],
+"I/O Tensors": [
+{
+  "Name": "__m3_precision__2062",
+  "IOMode": "Input",
+  "DataType": "Float",
+  "Dimensions": [2,2,72,120],
+  "Location": "Device",
+  "IsShapeInferenceIO": false,
+  "ProfileInfo": [
+  {
+    "MinShape": [2,2,72,120],
+    "OptShape": [2,2,72,120],
+    "MaxShape": [2,2,72,120],
+    "Format": "Row major linear FP32 format (kLINEAR)"
+  }]
+},
+{
+  "Name": "__m3_precision__1764",
+  "IOMode": "Input",
+  "DataType": "Float",
+  "Dimensions": [2,128,72,120],
+  "Location": "Device",
+  "IsShapeInferenceIO": false,
+  "ProfileInfo": [
+  {
+    "MinShape": [2,128,72,120],
+    "OptShape": [2,128,72,120],
+    "MaxShape": [2,128,72,120],
+    "Format": "Row major linear FP32 format (kLINEAR)"
+  }]
+},
+{
+  "Name": "__m3_precision__2074",
+  "IOMode": "Output",
+  "DataType": "Float",
+  "Dimensions": [2,144,72,120],
+  "Location": "Device",
+  "IsShapeInferenceIO": false,
+  "ProfileInfo": [
+  {
+    "Format": "Row major linear FP32 format (kLINEAR)"
+  }]
+}],
+"Engine Metadata": {
+  "Multi-Device": "Disabled"
+}}

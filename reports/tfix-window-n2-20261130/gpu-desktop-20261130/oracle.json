@@ -1,0 +1,30 @@
+[
+  {
+    "window": 2,
+    "field": "net",
+    "max_abs": 0.0,
+    "psnr_db": 3000.0,
+    "pass": true
+  },
+  {
+    "window": 2,
+    "field": "output",
+    "max_abs": 0.0,
+    "psnr_db": 3000.0,
+    "pass": true
+  },
+  {
+    "window": 13,
+    "field": "net",
+    "max_abs": 0.003639698028564453,
+    "psnr_db": 85.01951816644134,
+    "pass": true
+  },
+  {
+    "window": 13,
+    "field": "output",
+    "max_abs": 0.002704918384552002,
+    "psnr_db": 84.13889743002224,
+    "pass": true
+  }
+]

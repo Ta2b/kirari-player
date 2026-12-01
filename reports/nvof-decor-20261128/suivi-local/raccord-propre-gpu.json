@@ -1,0 +1,1021 @@
+{
+  "matches": 10,
+  "rejected": [],
+  "longest_stable": 0,
+  "distinct_fractions_stable": 0,
+  "pass": false,
+  "captures": [
+    {
+      "pts": 1266503286,
+      "frame": 35,
+      "fraction": [
+        5,
+        7
+      ],
+      "owner_share": {
+        "0": 0.14214029947916668,
+        "1": 0.00025065104166666665,
+        "2": 0.04419189453125,
+        "-1": 0.8134171549479167
+      },
+      "mask_A": 0.189814453125,
+      "allowed": 0.104658203125,
+      "physical_edges": 0,
+      "components": [
+        {
+          "blocks": 17058,
+          "box": [
+            0,
+            200,
+            2560,
+            1440
+          ],
+          "certified": false,
+          "selected": false,
+          "evidence": null
+        }
+      ],
+      "coverage": 0.0,
+      "support": {
+        "full_weight_pixels": 0,
+        "feather_pixels": 0,
+        "outside_permission_pixels": 0
+      },
+      "texture_grillage": {
+        "roi_display": [
+          120,
+          1140,
+          420,
+          1340
+        ],
+        "full_weight_share": 0.0,
+        "phase_and_support_pass": false,
+        "metrics": {
+          "OFF": {
+            "period_mae": 9.998281105215826,
+            "period_corr": 0.975327982706256,
+            "lap_rms": 92.21893778747422,
+            "highfreq_energy": 12.999297520651092
+          },
+          "ON": {
+            "period_mae": 29.583046397482015,
+            "period_corr": 0.715559738199276,
+            "lap_rms": 127.20175357225403,
+            "highfreq_energy": 27.935569463337153
+          },
+          "G": {
+            "period_mae": 8.468193794667895,
+            "period_corr": 0.9830105244577079,
+            "lap_rms": 83.76270687725824,
+            "highfreq_energy": 11.885913897812594
+          },
+          "candidate": {
+            "period_mae": 9.998281105215826,
+            "period_corr": 0.975327982706256,
+            "lap_rms": 92.21893778747422,
+            "highfreq_energy": 12.999297520651092
+          }
+        },
+        "mean_candidate_to_G": 92.44086769313614
+      },
+      "seam": {
+        "length": 0,
+        "injection_total": 0.0,
+        "p95_on_seam": 0.0,
+        "max_on_seam": 0.0,
+        "high_edges": 0
+      },
+      "seam_proof": {
+        "unproved_high": 0,
+        "physical_high": 0
+      },
+      "seam_proof_before_reject": {
+        "unproved_high": 0,
+        "physical_high": 0
+      },
+      "new_delta_rgb_mean": 0.0,
+      "current_ON_delta_rgb_mean": 8.692302703857422
+    },
+    {
+      "pts": 1266545000,
+      "frame": 36,
+      "fraction": [
+        5,
+        7
+      ],
+      "owner_share": {
+        "0": 0.1382988823784722,
+        "1": 0.0004595269097222222,
+        "2": 0.001982964409722222,
+        "-1": 0.8592586263020834
+      },
+      "mask_A": 0.18585828993055556,
+      "allowed": 0.09812364366319444,
+      "physical_edges": 0,
+      "components": [
+        {
+          "blocks": 14011,
+          "box": [
+            0,
+            192,
+            2120,
+            1440
+          ],
+          "certified": false,
+          "selected": false,
+          "evidence": null
+        },
+        {
+          "blocks": 4073,
+          "box": [
+            2096,
+            464,
+            2560,
+            1440
+          ],
+          "certified": false,
+          "selected": false,
+          "evidence": null
+        }
+      ],
+      "coverage": 0.0,
+      "support": {
+        "full_weight_pixels": 0,
+        "feather_pixels": 0,
+        "outside_permission_pixels": 0
+      },
+      "texture_grillage": {
+        "roi_display": [
+          120,
+          1140,
+          420,
+          1340
+        ],
+        "full_weight_share": 0.0,
+        "phase_and_support_pass": false,
+        "metrics": {
+          "OFF": {
+            "period_mae": 12.526738384892086,
+            "period_corr": 0.9399225870851361,
+            "lap_rms": 91.44835036789624,
+            "highfreq_energy": 13.017946376156244
+          },
+          "ON": {
+            "period_mae": 29.101383679856113,
+            "period_corr": 0.7236502398739298,
+            "lap_rms": 126.16091297168501,
+            "highfreq_energy": 25.788937732225754
+          },
+          "G": {
+            "period_mae": 8.745346954957961,
+            "period_corr": 0.9817849925737399,
+            "lap_rms": 83.65266366444571,
+            "highfreq_energy": 11.829533750164826
+          },
+          "candidate": {
+            "period_mae": 12.526738384892086,
+            "period_corr": 0.9399225870851361,
+            "lap_rms": 91.44835036789624,
+            "highfreq_energy": 13.017946376156244
+          }
+        },
+        "mean_candidate_to_G": 92.02208214302712
+      },
+      "seam": {
+        "length": 0,
+        "injection_total": 0.0,
+        "p95_on_seam": 0.0,
+        "max_on_seam": 0.0,
+        "high_edges": 0
+      },
+      "seam_proof": {
+        "unproved_high": 0,
+        "physical_high": 0
+      },
+      "seam_proof_before_reject": {
+        "unproved_high": 0,
+        "physical_high": 0
+      },
+      "new_delta_rgb_mean": 0.0,
+      "current_ON_delta_rgb_mean": 9.104920387268066,
+      "transported_flip_fraction": 0.0,
+      "both_nonempty": false
+    },
+    {
+      "pts": 1266587000,
+      "frame": 37,
+      "fraction": [
+        5,
+        7
+      ],
+      "owner_share": {
+        "0": 0.14625054253472222,
+        "1": 0.0006027560763888889,
+        "2": 0.0024785698784722224,
+        "-1": 0.8506681315104166
+      },
+      "mask_A": 0.18811686197916666,
+      "allowed": 0.10335232204861111,
+      "physical_edges": 0,
+      "components": [
+        {
+          "blocks": 16975,
+          "box": [
+            0,
+            192,
+            2560,
+            1440
+          ],
+          "certified": false,
+          "selected": false,
+          "evidence": null
+        }
+      ],
+      "coverage": 0.0,
+      "support": {
+        "full_weight_pixels": 0,
+        "feather_pixels": 0,
+        "outside_permission_pixels": 0
+      },
+      "texture_grillage": {
+        "roi_display": [
+          120,
+          1140,
+          420,
+          1340
+        ],
+        "full_weight_share": 0.0,
+        "phase_and_support_pass": false,
+        "metrics": {
+          "OFF": {
+            "period_mae": 12.315102504496402,
+            "period_corr": 0.9565384125134959,
+            "lap_rms": 93.24245569260403,
+            "highfreq_energy": 13.909956794269752
+          },
+          "ON": {
+            "period_mae": 30.70058170233813,
+            "period_corr": 0.6978700617185445,
+            "lap_rms": 123.98976820488274,
+            "highfreq_energy": 26.047801625311738
+          },
+          "G": {
+            "period_mae": 8.644611329864603,
+            "period_corr": 0.982181212598064,
+            "lap_rms": 83.81422558193994,
+            "highfreq_energy": 11.846876083278623
+          },
+          "candidate": {
+            "period_mae": 12.315102504496402,
+            "period_corr": 0.9565384125134959,
+            "lap_rms": 93.24245569260403,
+            "highfreq_energy": 13.909956794269752
+          }
+        },
+        "mean_candidate_to_G": 91.17064883903093
+      },
+      "seam": {
+        "length": 0,
+        "injection_total": 0.0,
+        "p95_on_seam": 0.0,
+        "max_on_seam": 0.0,
+        "high_edges": 0
+      },
+      "seam_proof": {
+        "unproved_high": 0,
+        "physical_high": 0
+      },
+      "seam_proof_before_reject": {
+        "unproved_high": 0,
+        "physical_high": 0
+      },
+      "new_delta_rgb_mean": 0.0,
+      "current_ON_delta_rgb_mean": 8.599549293518066,
+      "transported_flip_fraction": 0.0,
+      "both_nonempty": false
+    },
+    {
+      "pts": 1266593000,
+      "frame": 37,
+      "fraction": [
+        6,
+        7
+      ],
+      "owner_share": {
+        "0": 0.14617594401041667,
+        "1": 0.0006027560763888889,
+        "2": 0.0024785698784722224,
+        "-1": 0.8507427300347222
+      },
+      "mask_A": 0.18811686197916666,
+      "allowed": 0.10338541666666666,
+      "physical_edges": 0,
+      "components": [
+        {
+          "blocks": 11009,
+          "box": [
+            1064,
+            192,
+            2560,
+            1440
+          ],
+          "certified": false,
+          "selected": false,
+          "evidence": null
+        },
+        {
+          "blocks": 5492,
+          "box": [
+            0,
+            1024,
+            1072,
+            1440
+          ],
+          "certified": false,
+          "selected": false,
+          "evidence": null
+        }
+      ],
+      "coverage": 0.0,
+      "support": {
+        "full_weight_pixels": 0,
+        "feather_pixels": 0,
+        "outside_permission_pixels": 0
+      },
+      "texture_grillage": {
+        "roi_display": [
+          120,
+          1140,
+          420,
+          1340
+        ],
+        "full_weight_share": 0.0,
+        "phase_and_support_pass": false,
+        "metrics": {
+          "OFF": {
+            "period_mae": 16.027525025179852,
+            "period_corr": 0.9071933300315677,
+            "lap_rms": 93.36753783464276,
+            "highfreq_energy": 13.852446002613098
+          },
+          "ON": {
+            "period_mae": 24.126180434352516,
+            "period_corr": 0.8273960689905948,
+            "lap_rms": 112.07510856053867,
+            "highfreq_energy": 18.183407159834953
+          },
+          "G": {
+            "period_mae": 9.34325310505366,
+            "period_corr": 0.9788207208462061,
+            "lap_rms": 88.57674727476883,
+            "highfreq_energy": 12.52014016614982
+          },
+          "candidate": {
+            "period_mae": 16.027525025179852,
+            "period_corr": 0.9071933300315677,
+            "lap_rms": 93.36753783464276,
+            "highfreq_energy": 13.852446002613098
+          }
+        },
+        "mean_candidate_to_G": 62.92699950025811
+      },
+      "seam": {
+        "length": 0,
+        "injection_total": 0.0,
+        "p95_on_seam": 0.0,
+        "max_on_seam": 0.0,
+        "high_edges": 0
+      },
+      "seam_proof": {
+        "unproved_high": 0,
+        "physical_high": 0
+      },
+      "seam_proof_before_reject": {
+        "unproved_high": 0,
+        "physical_high": 0
+      },
+      "new_delta_rgb_mean": 0.0,
+      "current_ON_delta_rgb_mean": 5.142453193664551,
+      "transported_flip_fraction": 0.0,
+      "both_nonempty": false
+    },
+    {
+      "pts": 1266628286,
+      "frame": 38,
+      "fraction": [
+        5,
+        7
+      ],
+      "owner_share": {
+        "0": 0.14185736762152779,
+        "1": 0.00012532552083333333,
+        "2": 0.04292127821180555,
+        "-1": 0.8150960286458333
+      },
+      "mask_A": 0.19830403645833333,
+      "allowed": 0.10427218967013889,
+      "physical_edges": 0,
+      "components": [
+        {
+          "blocks": 13009,
+          "box": [
+            8,
+            192,
+            2136,
+            1440
+          ],
+          "certified": false,
+          "selected": false,
+          "evidence": null
+        },
+        {
+          "blocks": 3858,
+          "box": [
+            2112,
+            464,
+            2560,
+            1440
+          ],
+          "certified": false,
+          "selected": false,
+          "evidence": null
+        }
+      ],
+      "coverage": 0.0,
+      "support": {
+        "full_weight_pixels": 0,
+        "feather_pixels": 0,
+        "outside_permission_pixels": 0
+      },
+      "texture_grillage": {
+        "roi_display": [
+          120,
+          1140,
+          420,
+          1340
+        ],
+        "full_weight_share": 0.0,
+        "phase_and_support_pass": false,
+        "metrics": {
+          "OFF": {
+            "period_mae": 16.525119696942443,
+            "period_corr": 0.8826835129622485,
+            "lap_rms": 93.04840672775248,
+            "highfreq_energy": 13.150211553407216
+          },
+          "ON": {
+            "period_mae": 29.712292653776977,
+            "period_corr": 0.7187413811250021,
+            "lap_rms": 124.56409559890777,
+            "highfreq_energy": 27.263992691240624
+          },
+          "G": {
+            "period_mae": 8.647153782172808,
+            "period_corr": 0.9820441276259834,
+            "lap_rms": 83.90897409221182,
+            "highfreq_energy": 11.95086981382642
+          },
+          "candidate": {
+            "period_mae": 16.525119696942443,
+            "period_corr": 0.8826835129622485,
+            "lap_rms": 93.04840672775248,
+            "highfreq_energy": 13.150211553407216
+          }
+        },
+        "mean_candidate_to_G": 87.3412125178428
+      },
+      "seam": {
+        "length": 0,
+        "injection_total": 0.0,
+        "p95_on_seam": 0.0,
+        "max_on_seam": 0.0,
+        "high_edges": 0
+      },
+      "seam_proof": {
+        "unproved_high": 0,
+        "physical_high": 0
+      },
+      "seam_proof_before_reject": {
+        "unproved_high": 0,
+        "physical_high": 0
+      },
+      "new_delta_rgb_mean": 0.0,
+      "current_ON_delta_rgb_mean": 8.944066047668457,
+      "transported_flip_fraction": 0.0,
+      "both_nonempty": false
+    },
+    {
+      "pts": 1266646000,
+      "frame": 39,
+      "fraction": [
+        1,
+        7
+      ],
+      "owner_share": {
+        "0": 0.1463422309027778,
+        "1": 0.00029839409722222225,
+        "2": 0.0074131944444444445,
+        "-1": 0.8459461805555556
+      },
+      "mask_A": 0.18827528211805555,
+      "allowed": 0.10026529947916667,
+      "physical_edges": 0,
+      "components": [
+        {
+          "blocks": 13433,
+          "box": [
+            16,
+            192,
+            2136,
+            1440
+          ],
+          "certified": false,
+          "selected": false,
+          "evidence": null
+        },
+        {
+          "blocks": 3652,
+          "box": [
+            2112,
+            464,
+            2560,
+            1440
+          ],
+          "certified": false,
+          "selected": false,
+          "evidence": null
+        }
+      ],
+      "coverage": 0.0,
+      "support": {
+        "full_weight_pixels": 0,
+        "feather_pixels": 0,
+        "outside_permission_pixels": 0
+      },
+      "texture_grillage": {
+        "roi_display": [
+          120,
+          1140,
+          420,
+          1340
+        ],
+        "full_weight_share": 0.0,
+        "phase_and_support_pass": false,
+        "metrics": {
+          "OFF": {
+            "period_mae": 13.15669400359712,
+            "period_corr": 0.9377597254715155,
+            "lap_rms": 92.40678289783965,
+            "highfreq_energy": 13.134964626047378
+          },
+          "ON": {
+            "period_mae": 13.15669400359712,
+            "period_corr": 0.9377597254715155,
+            "lap_rms": 92.40678289783965,
+            "highfreq_energy": 13.134964626047378
+          },
+          "G": {
+            "period_mae": 9.335303857024963,
+            "period_corr": 0.9787161410737527,
+            "lap_rms": 88.45233835994553,
+            "highfreq_energy": 12.617780998892048
+          },
+          "candidate": {
+            "period_mae": 13.15669400359712,
+            "period_corr": 0.9377597254715155,
+            "lap_rms": 92.40678289783965,
+            "highfreq_energy": 13.134964626047378
+          }
+        },
+        "mean_candidate_to_G": 60.16965411520127
+      },
+      "seam": {
+        "length": 0,
+        "injection_total": 0.0,
+        "p95_on_seam": 0.0,
+        "max_on_seam": 0.0,
+        "high_edges": 0
+      },
+      "seam_proof": {
+        "unproved_high": 0,
+        "physical_high": 0
+      },
+      "seam_proof_before_reject": {
+        "unproved_high": 0,
+        "physical_high": 0
+      },
+      "new_delta_rgb_mean": 0.0,
+      "current_ON_delta_rgb_mean": 0.0,
+      "transported_flip_fraction": 0.0,
+      "both_nonempty": false
+    },
+    {
+      "pts": 1266688000,
+      "frame": 40,
+      "fraction": [
+        1,
+        7
+      ],
+      "owner_share": {
+        "0": 0.15052842881944445,
+        "1": 0.0005609809027777778,
+        "2": 0.007407497829861111,
+        "-1": 0.8415030924479167
+      },
+      "mask_A": 0.1980976019965278,
+      "allowed": 0.11229763454861111,
+      "physical_edges": 0,
+      "components": [
+        {
+          "blocks": 16180,
+          "box": [
+            24,
+            200,
+            2560,
+            1440
+          ],
+          "certified": false,
+          "selected": false,
+          "evidence": null
+        }
+      ],
+      "coverage": 0.0,
+      "support": {
+        "full_weight_pixels": 0,
+        "feather_pixels": 0,
+        "outside_permission_pixels": 0
+      },
+      "texture_grillage": {
+        "roi_display": [
+          120,
+          1140,
+          420,
+          1340
+        ],
+        "full_weight_share": 0.0,
+        "phase_and_support_pass": false,
+        "metrics": {
+          "OFF": {
+            "period_mae": 11.612022244604317,
+            "period_corr": 0.9620870828723234,
+            "lap_rms": 93.12440664542588,
+            "highfreq_energy": 13.412040814591133
+          },
+          "ON": {
+            "period_mae": 11.612022244604317,
+            "period_corr": 0.9620870828723234,
+            "lap_rms": 93.12440664542588,
+            "highfreq_energy": 13.412040814591133
+          },
+          "G": {
+            "period_mae": 9.26822021907283,
+            "period_corr": 0.9790639439338535,
+            "lap_rms": 88.51484152408722,
+            "highfreq_energy": 12.527285828328734
+          },
+          "candidate": {
+            "period_mae": 11.612022244604317,
+            "period_corr": 0.9620870828723234,
+            "lap_rms": 93.12440664542588,
+            "highfreq_energy": 13.412040814591133
+          }
+        },
+        "mean_candidate_to_G": 61.06878984946818
+      },
+      "seam": {
+        "length": 0,
+        "injection_total": 0.0,
+        "p95_on_seam": 0.0,
+        "max_on_seam": 0.0,
+        "high_edges": 0
+      },
+      "seam_proof": {
+        "unproved_high": 0,
+        "physical_high": 0
+      },
+      "seam_proof_before_reject": {
+        "unproved_high": 0,
+        "physical_high": 0
+      },
+      "new_delta_rgb_mean": 0.0,
+      "current_ON_delta_rgb_mean": 0.0,
+      "transported_flip_fraction": 0.0,
+      "both_nonempty": false
+    },
+    {
+      "pts": 1266729857,
+      "frame": 41,
+      "fraction": [
+        1,
+        7
+      ],
+      "owner_share": {
+        "0": 0.15040879991319445,
+        "1": 0.0004833984375,
+        "2": 0.04152099609375,
+        "-1": 0.8075868055555555
+      },
+      "mask_A": 0.19361626519097222,
+      "allowed": 0.10981201171875,
+      "physical_edges": 0,
+      "components": [
+        {
+          "blocks": 12635,
+          "box": [
+            32,
+            200,
+            2152,
+            1440
+          ],
+          "certified": false,
+          "selected": false,
+          "evidence": null
+        },
+        {
+          "blocks": 3390,
+          "box": [
+            2128,
+            464,
+            2560,
+            1440
+          ],
+          "certified": false,
+          "selected": false,
+          "evidence": null
+        }
+      ],
+      "coverage": 0.0,
+      "support": {
+        "full_weight_pixels": 0,
+        "feather_pixels": 0,
+        "outside_permission_pixels": 0
+      },
+      "texture_grillage": {
+        "roi_display": [
+          120,
+          1140,
+          420,
+          1340
+        ],
+        "full_weight_share": 0.0,
+        "phase_and_support_pass": false,
+        "metrics": {
+          "OFF": {
+            "period_mae": 14.245792552158274,
+            "period_corr": 0.9227452872839152,
+            "lap_rms": 92.77808910538319,
+            "highfreq_energy": 12.997406610060258
+          },
+          "ON": {
+            "period_mae": 14.245792552158274,
+            "period_corr": 0.9227452872839152,
+            "lap_rms": 92.77808910538319,
+            "highfreq_energy": 12.997406610060258
+          },
+          "G": {
+            "period_mae": 8.933739779415925,
+            "period_corr": 0.9808185677394433,
+            "lap_rms": 88.91757677562813,
+            "highfreq_energy": 12.606195098348719
+          },
+          "candidate": {
+            "period_mae": 14.245792552158274,
+            "period_corr": 0.9227452872839152,
+            "lap_rms": 92.77808910538319,
+            "highfreq_energy": 12.997406610060258
+          }
+        },
+        "mean_candidate_to_G": 59.73234803027659
+      },
+      "seam": {
+        "length": 0,
+        "injection_total": 0.0,
+        "p95_on_seam": 0.0,
+        "max_on_seam": 0.0,
+        "high_edges": 0
+      },
+      "seam_proof": {
+        "unproved_high": 0,
+        "physical_high": 0
+      },
+      "seam_proof_before_reject": {
+        "unproved_high": 0,
+        "physical_high": 0
+      },
+      "new_delta_rgb_mean": 0.0,
+      "current_ON_delta_rgb_mean": 0.0,
+      "transported_flip_fraction": 0.0,
+      "both_nonempty": false
+    },
+    {
+      "pts": 1266825000,
+      "frame": 43,
+      "fraction": [
+        3,
+        7
+      ],
+      "owner_share": {
+        "0": 0.14506727430555555,
+        "1": 0.00022677951388888889,
+        "2": 0.004934353298611111,
+        "-1": 0.8497715928819445
+      },
+      "mask_A": 0.18397759331597222,
+      "allowed": 0.10414822048611111,
+      "physical_edges": 0,
+      "components": [
+        {
+          "blocks": 17004,
+          "box": [
+            0,
+            200,
+            2560,
+            1440
+          ],
+          "certified": false,
+          "selected": false,
+          "evidence": null
+        }
+      ],
+      "coverage": 0.0,
+      "support": {
+        "full_weight_pixels": 0,
+        "feather_pixels": 0,
+        "outside_permission_pixels": 0
+      },
+      "texture_grillage": {
+        "roi_display": [
+          120,
+          1140,
+          420,
+          1340
+        ],
+        "full_weight_share": 0.0,
+        "phase_and_support_pass": false,
+        "metrics": {
+          "OFF": {
+            "period_mae": 21.423436553057556,
+            "period_corr": 0.8096342312174497,
+            "lap_rms": 96.80663499657857,
+            "highfreq_energy": 13.907880868290507
+          },
+          "ON": {
+            "period_mae": 21.423436553057556,
+            "period_corr": 0.8096342312174497,
+            "lap_rms": 96.80663499657857,
+            "highfreq_energy": 13.907880868290507
+          },
+          "G": {
+            "period_mae": 7.876169625821695,
+            "period_corr": 0.9854263730527216,
+            "lap_rms": 81.54217923956669,
+            "highfreq_energy": 11.510918147675511
+          },
+          "candidate": {
+            "period_mae": 21.423436553057556,
+            "period_corr": 0.8096342312174497,
+            "lap_rms": 96.80663499657857,
+            "highfreq_energy": 13.907880868290507
+          }
+        },
+        "mean_candidate_to_G": 83.79676678975365
+      },
+      "seam": {
+        "length": 0,
+        "injection_total": 0.0,
+        "p95_on_seam": 0.0,
+        "max_on_seam": 0.0,
+        "high_edges": 0
+      },
+      "seam_proof": {
+        "unproved_high": 0,
+        "physical_high": 0
+      },
+      "seam_proof_before_reject": {
+        "unproved_high": 0,
+        "physical_high": 0
+      },
+      "new_delta_rgb_mean": 0.0,
+      "current_ON_delta_rgb_mean": 0.0,
+      "transported_flip_fraction": 0.0,
+      "both_nonempty": false
+    },
+    {
+      "pts": 1266873000,
+      "frame": 44,
+      "fraction": [
+        4,
+        7
+      ],
+      "owner_share": {
+        "0": 0.14696207682291668,
+        "1": 0.0003938802083333333,
+        "2": 0.04514919704861111,
+        "-1": 0.8074948459201389
+      },
+      "mask_A": 0.1843459743923611,
+      "allowed": 0.1030783420138889,
+      "physical_edges": 0,
+      "components": [
+        {
+          "blocks": 12909,
+          "box": [
+            56,
+            200,
+            2184,
+            1440
+          ],
+          "certified": false,
+          "selected": false,
+          "evidence": null
+        },
+        {
+          "blocks": 3358,
+          "box": [
+            2160,
+            464,
+            2560,
+            1440
+          ],
+          "certified": false,
+          "selected": false,
+          "evidence": null
+        },
+        {
+          "blocks": 376,
+          "box": [
+            0,
+            1104,
+            96,
+            1440
+          ],
+          "certified": false,
+          "selected": false,
+          "evidence": null
+        }
+      ],
+      "coverage": 0.0,
+      "support": {
+        "full_weight_pixels": 0,
+        "feather_pixels": 0,
+        "outside_permission_pixels": 0
+      },
+      "texture_grillage": {
+        "roi_display": [
+          120,
+          1140,
+          420,
+          1340
+        ],
+        "full_weight_share": 0.0,
+        "phase_and_support_pass": false,
+        "metrics": {
+          "OFF": {
+            "period_mae": 22.53910090827338,
+            "period_corr": 0.7931916426992972,
+            "lap_rms": 93.10800353359235,
+            "highfreq_energy": 13.054566861056093
+          },
+          "ON": {
+            "period_mae": 22.53910090827338,
+            "period_corr": 0.7931916426992972,
+            "lap_rms": 93.10800353359235,
+            "highfreq_energy": 13.054566861056093
+          },
+          "G": {
+            "period_mae": 7.684193355341184,
+            "period_corr": 0.9861604908913189,
+            "lap_rms": 81.37542134243591,
+            "highfreq_energy": 11.575480811877318
+          },
+          "candidate": {
+            "period_mae": 22.53910090827338,
+            "period_corr": 0.7931916426992972,
+            "lap_rms": 93.10800353359235,
+            "highfreq_energy": 13.054566861056093
+          }
+        },
+        "mean_candidate_to_G": 81.30021973622671
+      },
+      "seam": {
+        "length": 0,
+        "injection_total": 0.0,
+        "p95_on_seam": 0.0,
+        "max_on_seam": 0.0,
+        "high_edges": 0
+      },
+      "seam_proof": {
+        "unproved_high": 0,
+        "physical_high": 0
+      },
+      "seam_proof_before_reject": {
+        "unproved_high": 0,
+        "physical_high": 0
+      },
+      "new_delta_rgb_mean": 0.0,
+      "current_ON_delta_rgb_mean": 0.0,
+      "transported_flip_fraction": 0.0,
+      "both_nonempty": false
+    }
+  ]
+}

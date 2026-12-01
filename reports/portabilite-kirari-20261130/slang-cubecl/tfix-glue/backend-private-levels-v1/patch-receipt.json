@@ -1,0 +1,23 @@
+{
+  "scope": "CPU only, three files delta against corrected S1 private overlay, not main",
+  "base_combined_patch_sha256": "1683e0c0b5bc9474004f207f0b911992b391be843e353bb88d8c081c1215d68b",
+  "patch_sha256": "6e40200da4830cfada096061d130268778268adefe6bbf4c333247d82db91a56",
+  "apply_byte_exact": true,
+  "files": [
+    {
+      "file": "src/app/play/chain_temporal.cpp",
+      "base_sha256": "942b280a7168f27a884164fe257448d4815f0f9321c6d9a7a95f9bc370b8f1ed",
+      "overlay_sha256": "2f485be3a4d528222f51f3e2e6a85e0aa86405eefc7fc05777119f29d216c71d"
+    },
+    {
+      "file": "src/gpu/vulkan/backend/tfix_fused_contract.h",
+      "base_sha256": "e60144f14c307157b31f78914b05d1642a9b26826c030daa20b233a2721cfcef",
+      "overlay_sha256": "ddbf16ae0ae9b2e8bbff3acb2b0be91738fe19f41e224b50b764b9f78ab6fb33"
+    },
+    {
+      "file": "src/gpu/vulkan/backend/vulkan_tfix_fused.cpp",
+      "base_sha256": "b08a79d8b9cab20663710c5f0fc097de330f55faa7f752514f3cae28e6741324",
+      "overlay_sha256": "96d89c0a7843adcc28589082c60f46f87fb114ce2f5d97d8c4498a5ded6165cb"
+    }
+  ]
+}

@@ -1,0 +1,24 @@
+[image]
+upscale = true
+restore_lines = true
+span_precision = "balanced"
+temporal_fix = "light"
+temporal_fix_full = false
+
+[interpolation]
+factor = 0
+auto = false
+smooth_motion = false
+span_order = "after"
+motion_720p = false
+motion_precision = "balanced"
+
+[grade]
+enabled = false
+
+[engines]
+fast_precision = false
+install_dir = "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/tfix-libaji033-20261130/conf-reader-abba-20261130/settings-08-B/moteurs"
+
+[updates]
+mode = "never"

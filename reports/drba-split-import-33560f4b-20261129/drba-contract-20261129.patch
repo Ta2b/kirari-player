@@ -1,0 +1,188 @@
+--- a/src/gpu/cuda/backend/drba_fused_engine.h
++++ b/src/gpu/cuda/backend/drba_fused_engine.h
+@@ -34,6 +34,17 @@
+ 
+ namespace kirari::gpu::cuda {
+ 
++struct DrbaPieceContract {
++  Shape input;
++  Shape output;
++  int input_pitch = 0;
++  int output_pitch = 0;
++};
++
++// Pièce 0 : encodeur. Pièces 1 à 3 : blocs. Contrat commun à la construction et au chargement.
++DrbaPieceContract drba_piece_contract(const DrbaFusedKey& key, std::size_t piece, bool hwc8);
++bool drba_piece_matches(const TrtEngine& engine, const DrbaPieceContract& contract);
++
+ class DrbaFusedEngine final : public Engine {
+  public:
+   // Charge les quatre moteurs (chacun leurs activations dans shared), vérifie leurs formes, prend la place
+--- a/src/gpu/cuda/backend/drba_fused_engine.cpp
++++ b/src/gpu/cuda/backend/drba_fused_engine.cpp
+@@ -18,6 +18,33 @@
+ 
+ }  // namespace
+ 
++DrbaPieceContract drba_piece_contract(const DrbaFusedKey& key, std::size_t piece, bool hwc8) {
++  const int h = key.height;
++  const int w = key.width;
++  const int t = key.plan.tail;
++  if (piece == 0)
++    return {.input = {.dims = {3, 3, h / t, w / t}},
++            .output = {.dims = {3, kernels::kDrbaFusedEncodeChannels, h / t, w / t}}};
++  const int b = static_cast<int>(piece) - 1;
++  const auto x = kernels::drba_fused_x(key.plan, b, h, w);
++  const auto y = kernels::drba_fused_y(key.plan, b, h, w);
++  const bool packed = hwc8 && b == kLastBlock && t == 4 && h == 1088 && w == 1920;
++  return {.input = {.dims = {1, x.channels, x.height, x.width}},
++          .output = {.dims = {1, y.channels, y.height, y.width}},
++          .input_pitch = packed ? kPackedX2 : 0,
++          .output_pitch = packed ? kPackedY2 : 0};
++}
++
++static bool drba_piece_shapes_match(const TrtEngine& engine, const DrbaPieceContract& contract) {
++  return engine.input_names().size() == 1 && engine.output_names().size() == 1 && engine.static_inputs() &&
++         engine.input_shape(0) == contract.input && engine.output_shape(0) == contract.output;
++}
++
++bool drba_piece_matches(const TrtEngine& engine, const DrbaPieceContract& contract) {
++  return drba_piece_shapes_match(engine, contract) && engine.input_pitch(0) == contract.input_pitch &&
++         engine.output_pitch(0) == contract.output_pitch;
++}
++
+ DrbaFusedEngine::~DrbaFusedEngine() {
+   if (zone_) zone_->drop_region(this);  // sa région ne repousse plus celles des autres moteurs fusionnés
+ }
+@@ -36,7 +63,6 @@
+   engine->width_ = key.width;
+   const int h = key.height;
+   const int w = key.width;
+-  const int t = key.plan.tail;
+   if (h == 1088 && w == 1920) {
+     int device = 0, major = 0, minor = 0;
+     engine->ada_1080p_ =
+@@ -49,10 +75,7 @@
+ 
+   auto encode = TrtEngine::load(runtime, cache_dir / core::path_from_utf8(key.engines[0]), shared);
+   if (!encode) return std::unexpected(std::move(encode.error()));
+-  const bool encode_ok =
+-      (*encode)->input_shape(0) == Shape{.dims = {3, 3, h / t, w / t}} &&
+-      (*encode)->output_shape(0) == Shape{.dims = {3, kernels::kDrbaFusedEncodeChannels, h / t, w / t}} &&
+-      (*encode)->input_pitch(0) == 0 && (*encode)->output_pitch(0) == 0;
++  const bool encode_ok = drba_piece_matches(**encode, drba_piece_contract(key, 0, false));
+   if (!encode_ok)
+     return refuse(RefusalCode::ShapeInvalid, "DistilDRBA fusionné : moteur d'encodage de forme inattendue");
+   activation = std::max(activation, (*encode)->activation_bytes());
+@@ -127,26 +150,21 @@
+ std::expected<std::int64_t, Refusal> DrbaFusedEngine::load_blocks(
+     nvinfer1::IRuntime& runtime, const std::filesystem::path& cache_dir, const DrbaFusedKey& key,
+     const std::shared_ptr<SharedActivations>& shared) {
+-  const int h = key.height;
+-  const int w = key.width;
+   const int t = key.plan.tail;
+   std::int64_t activation = 0;
+   for (int b = 0; b < kernels::kDrbaFusedBlocks; ++b) {
+     auto block = TrtEngine::load(
+         runtime, cache_dir / core::path_from_utf8(key.engines[static_cast<std::size_t>(b) + 1]), shared);
+     if (!block) return std::unexpected(std::move(block.error()));
+-    const kernels::DrbaFusedDims x = kernels::drba_fused_x(key.plan, b, h, w);
+-    const kernels::DrbaFusedDims y = kernels::drba_fused_y(key.plan, b, h, w);
+-    const bool ok = (*block)->input_shape(0) == Shape{.dims = {1, x.channels, x.height, x.width}} &&
+-                    (*block)->output_shape(0) == Shape{.dims = {1, y.channels, y.height, y.width}};
++    const auto piece = static_cast<std::size_t>(b) + 1;
++    const auto planar = drba_piece_contract(key, piece, false);
++    const bool ok = drba_piece_shapes_match(**block, planar);
+     if (!ok)
+       return refuse(RefusalCode::ShapeInvalid,
+                     std::format("DistilDRBA fusionné : moteur du bloc {} de forme inattendue", b));
+-    const int x_pitch = (*block)->input_pitch(0);
+-    const int y_pitch = (*block)->output_pitch(0);
+-    const bool packed =
+-        b == kLastBlock && t == 4 && ada_1080p_ && x_pitch == kPackedX2 && y_pitch == kPackedY2;
+-    if (!packed && (x_pitch != 0 || y_pitch != 0)) {
++    const bool packed = b == kLastBlock && t == 4 && ada_1080p_ &&
++                        drba_piece_matches(**block, drba_piece_contract(key, piece, true));
++    if (!packed && !drba_piece_matches(**block, planar)) {
+       return refuse(RefusalCode::FormatUnsupported,
+                     std::format("DistilDRBA fusionné : rangement inattendu du bloc {}", b));
+     }
+--- a/src/gpu/cuda/backend/tensorrt_drba_fused.cpp
++++ b/src/gpu/cuda/backend/tensorrt_drba_fused.cpp
+@@ -133,23 +133,32 @@
+                               h, w, shape_text(shapes)));
+   }
+   if (rife_cuda_direct_) return direct_artifact(model, *manifest, progress);
+-  // Un moteur publié doit se désérialiser ici : sinon le constructeur le refait.
+-  const prepare::EngineCheck check =
+-      [this](const std::filesystem::path& engine) -> std::expected<void, Refusal> {
+-    if (auto ok = bind(); !ok) return ok;
+-    auto loaded = TrtEngine::load(*runtime_, engine);
+-    if (!loaded) return std::unexpected(std::move(loaded.error()));
+-    return {};
++  // Un plan importé ou construit doit respecter le contrat exact de sa pièce, y compris le rangement.
++  const auto make_check = [this](ModelSpec piece, std::string input_name, DrbaPieceContract contract) {
++    return prepare::EngineCheck{[this, piece = std::move(piece), input_name = std::move(input_name),
++                                 contract](
++                                    const std::filesystem::path& path) -> std::expected<void, Refusal> {
++      auto source = prepare::read_model(piece, input_name);
++      if (!source) return std::unexpected(std::move(source.error()));
++      auto outputs = prepare::onnx_declared_outputs(source->graph);
++      if (!outputs) return std::unexpected(std::move(outputs.error()));
++      if (source->summary.inputs.size() != 1 || outputs->size() != 1 ||
++          (*outputs)[0].elem_type != static_cast<int>(prepare::OnnxType::Float16))
++        return refuse(RefusalCode::ModelMismatch, "DistilDRBA : contrat ONNX du plan préconstruit différent");
++      if (auto ok = bind(); !ok) return ok;
++      auto loaded = TrtEngine::load(*runtime_, path);
++      if (!loaded) return std::unexpected(std::move(loaded.error()));
++      if (!drba_piece_matches(**loaded, contract) || (*loaded)->input_names()[0] != source->input.name ||
++          (*loaded)->output_names()[0] != (*outputs)[0].name)
++        return refuse(RefusalCode::ModelMismatch, "DistilDRBA : contrat du plan préconstruit différent");
++      return {};
++    }};
+   };
+-  const prepare::TrtexecBuilder builder(trtexec_config(), check);
++  const auto config = trtexec_config();
+   const bool measured_hwc8 =
+       h == 1088 && w == 1920 && manifest->plan.tail == 4 && properties_.major == 8 && properties_.minor == 9;
+-  prepare::TrtexecConfig tail_config = trtexec_config();
+-  tail_config.hwc8_io = true;
+-  const prepare::TrtexecBuilder tail_builder(std::move(tail_config), check);
+   const std::filesystem::path folder = model.onnx_path.parent_path();
+   const std::size_t count = manifest->pieces.size();
+-  const int t = manifest->plan.tail;
+   DrbaFusedKey key{.height = h, .width = w, .plan = manifest->plan};
+   for (std::size_t i = 0; i < count; ++i) {
+     const std::filesystem::path onnx =
+@@ -158,11 +167,8 @@
+     if (!sha) return std::unexpected(std::move(sha.error()));
+     const ModelSpec piece{
+         .id = core::to_utf8(onnx.stem()), .onnx_path = onnx, .sha256 = *sha, .precision = TensorType::F16};
+-    Shape input{.dims = {3, 3, h / t, w / t}};
+-    if (i > 0) {
+-      const kernels::DrbaFusedDims x = kernels::drba_fused_x(manifest->plan, static_cast<int>(i) - 1, h, w);
+-      input = {.dims = {1, x.channels, x.height, x.width}};
+-    }
++    const auto planar = drba_piece_contract(key, i, false);
++    const auto& input = planar.input;
+     // La progression de la chaîne : le morceau i occupe le i-ième quart.
+     Progress part{.report =
+                       [&progress, i, count](float fraction, const std::string& stage) {
+@@ -173,10 +179,15 @@
+                   .stop = progress.stop};
+     const ShapeSet fixed{.min = input, .opt = input, .max = input};
+     const bool packed_tail = measured_hwc8 && i + 1 == count;
+-    auto built = (packed_tail ? tail_builder : builder).build(piece, fixed, part);
++    auto piece_config = config;
++    piece_config.hwc8_io = packed_tail;
++    const auto contract = drba_piece_contract(key, i, packed_tail);
++    const auto check = make_check(piece, piece_config.input_name, contract);
++    auto built = prepare::TrtexecBuilder(piece_config, check, check).build(piece, fixed, part);
+     if (!built && packed_tail && !part.stop.stop_requested() && !fused_trial::fatal(built.error().code)) {
+       log(BackendLogLevel::Warn, "DistilDRBA : bloc final HWC8 refusé, essai en plans");
+-      built = builder.build(piece, fixed, part);
++      const auto planar_check = make_check(piece, config.input_name, planar);
++      built = prepare::TrtexecBuilder(config, planar_check, planar_check).build(piece, fixed, part);
+     }
+     if (!built) return std::unexpected(std::move(built.error()));
+     key.engines.push_back(core::to_utf8(built->path.filename()));

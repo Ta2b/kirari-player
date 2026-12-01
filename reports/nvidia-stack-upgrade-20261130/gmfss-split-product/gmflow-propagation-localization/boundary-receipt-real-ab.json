@@ -1,0 +1,112 @@
+{
+  "scope": "CPU existing exact taps, no whole inference or GPU",
+  "previous_receipt_sha256": "29572bc088ac635439085b5edd08052fc16470333105208668fde45599689c9a",
+  "oracle_preflow_sha256": "6d9a895b0291b6a2b75bcfc3e4a0279e0e7cbdf8722586599b3d2f65257f5feb",
+  "stock_logits_sha256": "116149f1884be0430ef0a56f4c31428ea59bd9edfb8312485a71a837890aff63",
+  "combos": {
+    "oracle_f32": {
+      "flow_metrics": {
+        "/Div_1_output_0": {
+          "nonfinite": 0,
+          "psnr_db": 93.5797098422975,
+          "max_abs": 0.00035965070128440857,
+          "p99_abs": 7.904547266662136e-05,
+          "peak": 1.0,
+          "channels": [
+            {
+              "psnr_db": 94.13094030017398,
+              "max_abs": 0.000295842532068491,
+              "p99_abs": 7.165679940953867e-05,
+              "peak": 1.0
+            },
+            {
+              "psnr_db": 93.0906300592114,
+              "max_abs": 0.00035965070128440857,
+              "p99_abs": 8.612016215920454e-05,
+              "peak": 1.0
+            }
+          ]
+        },
+        "/Div_2_output_0": {
+          "nonfinite": 0,
+          "psnr_db": 92.37767689702551,
+          "max_abs": 0.00037990789860486984,
+          "p99_abs": 9.293836541473871e-05,
+          "peak": 1.0,
+          "channels": [
+            {
+              "psnr_db": 91.99456521525867,
+              "max_abs": 0.00037990789860486984,
+              "p99_abs": 9.364124387502737e-05,
+              "peak": 1.0
+            },
+            {
+              "psnr_db": 92.7978833485868,
+              "max_abs": 0.00032053515315055847,
+              "p99_abs": 9.241907857358465e-05,
+              "peak": 1.0
+            }
+          ]
+        }
+      },
+      "mask_flips": [
+        0,
+        0
+      ],
+      "preflow_quant_max_abs": 0.0,
+      "admitted": true
+    },
+    "oracle_rounded_fp16": {
+      "flow_metrics": {
+        "/Div_1_output_0": {
+          "nonfinite": 0,
+          "psnr_db": 93.56770205239579,
+          "max_abs": 0.0003603380173444748,
+          "p99_abs": 7.923734840005665e-05,
+          "peak": 1.0,
+          "channels": [
+            {
+              "psnr_db": 94.11730273216813,
+              "max_abs": 0.00029517244547605515,
+              "p99_abs": 7.16503430157905e-05,
+              "peak": 1.0
+            },
+            {
+              "psnr_db": 93.07990531787985,
+              "max_abs": 0.0003603380173444748,
+              "p99_abs": 8.636645972728754e-05,
+              "peak": 1.0
+            }
+          ]
+        },
+        "/Div_2_output_0": {
+          "nonfinite": 0,
+          "psnr_db": 92.36537753172408,
+          "max_abs": 0.0003804834559559822,
+          "p99_abs": 9.297003038227563e-05,
+          "peak": 1.0,
+          "channels": [
+            {
+              "psnr_db": 91.97823461421478,
+              "max_abs": 0.0003804834559559822,
+              "p99_abs": 9.367526508867756e-05,
+              "peak": 1.0
+            },
+            {
+              "psnr_db": 92.79043926381901,
+              "max_abs": 0.0003183223307132721,
+              "p99_abs": 9.242128813639284e-05,
+              "peak": 1.0
+            }
+          ]
+        }
+      },
+      "mask_flips": [
+        0,
+        0
+      ],
+      "preflow_quant_max_abs": 1.9026920199394226e-06,
+      "admitted": true
+    }
+  }
+}

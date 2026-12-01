@@ -1,0 +1,32 @@
+{
+  "plans": {
+    "vulkan/2x_AnimeJaNai_HD_V3.1_Balanced_SPANF3_b8f64_unshuffle_fp16-b29b2451673ccf33.ajpvk": {
+      "sha256": "9964f00d2d35acd6284e26fde171280d9b036911597754f3628ad3dbd6718574",
+      "bytes": 3912345
+    },
+    "vulkan/rife_v4.22_lite-58d9e0b2a0afd62d.ajpvk": {
+      "sha256": "b231e6178f6fc6b120c8cc63bfb72e4992110ed7f9b8cc171c6d5487465b35e5",
+      "bytes": 19545974
+    }
+  },
+  "inventory": {
+    "2x_AnimeJaNai_HD_V3.1_Balanced_SPANF3_b8f64_unshuffle_fp16-b29b2451673ccf33.ajpvk": {
+      "sha256": "9964f00d2d35acd6284e26fde171280d9b036911597754f3628ad3dbd6718574",
+      "bytes": 3912345,
+      "mtime_ns": 1796066370337603224,
+      "inode": 5682430
+    },
+    "autotune.tsv": {
+      "sha256": "6d491e20b3b8b838da61aeb4068325728d319bd60f367462ee302af42d70c95e",
+      "bytes": 13100,
+      "mtime_ns": 1796066370416331088,
+      "inode": 5682432
+    },
+    "rife_v4.22_lite-58d9e0b2a0afd62d.ajpvk": {
+      "sha256": "b231e6178f6fc6b120c8cc63bfb72e4992110ed7f9b8cc171c6d5487465b35e5",
+      "bytes": 19545974,
+      "mtime_ns": 1796066370381011212,
+      "inode": 5682431
+    }
+  }
+}

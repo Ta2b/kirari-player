@@ -1,0 +1,32 @@
+warning[E41012]: profile implicitly upgraded
+  --> /home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/slang-cubecl/fp16/compare/coopmat_halo.slang:41:6
+   |
+41 | void main(uint3 group:SV_GroupID,uint tid:SV_GroupIndex){
+   |      ^^^^ entry point 'main' uses additional capabilities that are not part of the specified profile 'spirv_1_5'. The profile setting is automatically updated to include these capabilities: 'spvGroupNonUniform + spvGroupNonUniformBallot + spvCooperativeMatrixKHR'
+---'
+warning[E41012]: profile implicitly upgraded
+  --> /home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/slang-cubecl/fp16/compare/coopmat_halo.slang:41:6
+   |
+41 | void main(uint3 group:SV_GroupID,uint tid:SV_GroupIndex){
+   |      ^^^^ entry point 'main' uses additional capabilities that are not part of the specified profile 'spirv_1_5'. The profile setting is automatically updated to include these capabilities: 'spvGroupNonUniform + spvGroupNonUniformBallot + spvCooperativeMatrixKHR'
+---'
+warning[E41012]: profile implicitly upgraded
+  --> /home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/slang-cubecl/fp16/compare/coopmat_halo.slang:41:6
+   |
+41 | void main(uint3 group:SV_GroupID,uint tid:SV_GroupIndex){
+   |      ^^^^ entry point 'main' uses additional capabilities that are not part of the specified profile 'spirv_1_5'. The profile setting is automatically updated to include these capabilities: 'spvGroupNonUniform + spvGroupNonUniformBallot + spvCooperativeMatrixKHR'
+---'
+warning[E41012]: profile implicitly upgraded
+  --> /home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/slang-cubecl/fp16/compare/coopmat_halo.slang:41:6
+   |
+41 | void main(uint3 group:SV_GroupID,uint tid:SV_GroupIndex){
+   |      ^^^^ entry point 'main' uses additional capabilities that are not part of the specified profile 'spirv_1_5'. The profile setting is automatically updated to include these capabilities: 'spvGroupNonUniform + spvGroupNonUniformBallot + spvCooperativeMatrixKHR'
+---'
+warning[E41012]: profile implicitly upgraded
+  --> /home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/slang-cubecl/fp16/compare/coopmat_halo.slang:41:6
+   |
+41 | void main(uint3 group:SV_GroupID,uint tid:SV_GroupIndex){
+   |      ^^^^ entry point 'main' uses additional capabilities that are not part of the specified profile 'spirv_1_5'. The profile setting is automatically updated to include these capabilities: 'spvGroupNonUniform + spvGroupNonUniformBallot + spvCooperativeMatrixKHR'
+---'
+PASS 10 contrats (5 modes × 2 tailles), 5 Slang nouveaux +20 GLSL figés
+PASS oracle périodique vs calcul entier direct, trois C et bords

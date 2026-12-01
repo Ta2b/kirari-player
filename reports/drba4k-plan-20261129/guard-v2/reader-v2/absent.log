@@ -1,0 +1,92 @@
+[2026-11-29 20:09:05.069] [app] [info] journal : kirari.log · kirari 0.13.0
+[2026-11-29 20:09:05.073] [app] [info] priorité haute : accordée
+[2026-11-29 20:09:05.083] [app] [info] interface : police CJK /usr/share/fonts/wenquanyi/wqy-zenhei/wqy-zenhei.ttc (sans-serif:lang=ja)
+[2026-11-29 20:09:05.542] [app] [info] présentation : niveau wayland (present_id2 false, present_wait2 false, present timing false, date absolue false, horodatages calibrés false, wp_presentation true)
+[2026-11-29 20:09:05.543] [app] [info] surface Vulkan : 30 configurations, HDR10 (ST2084) offert [format 58 espace 0] [format 58 espace 1000104013] [format 58 espace 1000104006] [format 58 espace 1000104008] [format 58 espace 1000104010] [format 64 espace 0] [format 64 espace 1000104013] [format 64 espace 1000104006] [format 64 espace 1000104008] [format 64 espace 1000104010] [format 50 espace 0] [format 50 espace 1000104013] [format 50 espace 1000104006] [format 44 espace 0] [format 44 espace 1000104013] [format 44 espace 1000104006] [format 43 espace 0] [format 43 espace 1000104013] [format 43 espace 1000104006] [format 37 espace 0] [format 37 espace 1000104013] [format 37 espace 1000104006] [format 97 espace 0] [format 97 espace 1000104013] [format 97 espace 1000104002] [format 97 espace 1000104003] [format 97 espace 1000104005] [format 97 espace 1000104006] [format 97 espace 1000104007] [format 97 espace 1000104011]
+[2026-11-29 20:09:05.543] [app] [info] moteurs sur leur propre file (famille 2, file 1), à côté de l'affichage
+[2026-11-29 20:09:05.548] [app] [info] interface : police embarquée Inter
+[2026-11-29 20:09:05.548] [app] [info] interface : police de repli /usr/share/fonts/noto/NotoSans-Regular.ttf chargée
+[2026-11-29 20:09:05.548] [app] [info] interface : police de repli /usr/share/fonts/wenquanyi/wqy-zenhei/wqy-zenhei.ttc chargée
+[2026-11-29 20:09:05.651] [app] [info] …/engines.lock missing: only bundled engines are offered
+[2026-11-29 20:09:05.671] [backend] [info] TensorRT : plans en cache uniquement, constructeur désactivé
+[2026-11-29 20:09:05.902] [backend] [info] TensorRT 110300 sur NVIDIA GeForce RTX 4070 Ti (sm 8.9), 4 voies de calcul
+[2026-11-29 20:09:05.910] [app] [info] écran card1-DP-1 : MAG 272U E16 · HDR10, peak 1037 nits, average 265, black 0.00064 nit · QD-OLED (known model) · VRR on
+[2026-11-29 20:09:05.910] [app] [info] pic du système : aucune sortie DP-1 dans …/kwinoutputconfig.json (KDE seulement) : pic = marge de SDL × 203 nits
+[2026-11-29 20:09:05.910] [app] [info] GPU : NVIDIA GeForce RTX 4070 Ti · 12 GB · Resizable BAR active, 12 GB · Tensor cores
+[2026-11-29 20:09:05.910] [app] [info] écran sur la carte du rendu (NVIDIA GeForce RTX 4070 Ti)
+[2026-11-29 20:09:05.910] [backend] [info] TensorRT : plans en cache uniquement, constructeur désactivé
+[2026-11-29 20:09:05.911] [backend] [info] TensorRT 110300 sur NVIDIA GeForce RTX 4070 Ti (sm 8.9), 4 voies de calcul
+[2026-11-29 20:09:05.927] [app] [info] backend tensorrt (NVIDIA GeForce RTX 4070 Ti) depuis bin/kirari_backend_tensorrt.so
+[2026-11-29 20:09:06.019] [backend] [info] TensorRT : plans en cache uniquement, constructeur désactivé
+[2026-11-29 20:09:06.020] [backend] [warning] TensorRT : WARNING The logger passed into createInferRuntime differs from one already registered for an existing builder, runtime, or refitter. So the current new logger is ignored, and TensorRT will use the existing one which is returned by nvinfer1::getLogger() instead.
+[2026-11-29 20:09:06.020] [backend] [info] TensorRT 110300 sur NVIDIA GeForce RTX 4070 Ti (sm 8.9), 4 voies de calcul
+[2026-11-29 20:09:06.098] [backend] [info] [prepare] distil_drba_v2_lite_s05-3840x2176-t2-2a254537b573ff57 : « --inputIOFormats=fp16:chw » retiré de la ligne de commande (TensorRT 11)
+[2026-11-29 20:09:06.098] [backend] [info] [prepare] distil_drba_v2_lite_s05-3840x2176-t2-2a254537b573ff57 : « --outputIOFormats=fp16:chw » retiré de la ligne de commande (TensorRT 11)
+[2026-11-29 20:09:06.098] [backend] [info] [prepare] distil_drba_v2_lite_s05-3840x2176-t2-2a254537b573ff57 : « --tacticSources=-CUDNN,-CUBLAS,-CUBLAS_LT » retiré de la ligne de commande (TensorRT 11)
+[2026-11-29 20:09:06.098] [backend] [warning] [prepare] distil_drba_v2_lite_s05-3840x2176-t2-2a254537b573ff57 3840x2176 : plan TensorRT absent ou invalide ; construction locale désactivée (FieldMissing)
+[2026-11-29 20:09:06.100] [backend] [info] [prepare] distil_drba_v2_lite_s05-3840x2176-t2-2a254537b573ff57 : « --inputIOFormats=fp16:chw » retiré de la ligne de commande (TensorRT 11)
+[2026-11-29 20:09:06.100] [backend] [info] [prepare] distil_drba_v2_lite_s05-3840x2176-t2-2a254537b573ff57 : « --outputIOFormats=fp16:chw » retiré de la ligne de commande (TensorRT 11)
+[2026-11-29 20:09:06.100] [backend] [info] [prepare] distil_drba_v2_lite_s05-3840x2176-t2-2a254537b573ff57 : « --tacticSources=-CUDNN,-CUBLAS,-CUBLAS_LT » retiré de la ligne de commande (TensorRT 11)
+[2026-11-29 20:09:06.100] [backend] [warning] [prepare] distil_drba_v2_lite_s05-3840x2176-t2-2a254537b573ff57 3840x2176 : plan TensorRT absent ou invalide ; construction locale désactivée (FieldMissing)
+[2026-11-29 20:09:06.100] [app] [warning] plan TensorRT absent ou invalide ; construction locale désactivée ; RIFE à la place
+[2026-11-29 20:09:06.137] [app] [info] RIFE fusionné non utilisé : moteur du mouvement autre que RIFE
+[2026-11-29 20:09:06.208] [media] [info] h264_cuvid : images réduites à 256x144
+[2026-11-29 20:09:06.208] [media] [info] piste 0 : h264 décodé par logiciel
+[2026-11-29 20:09:06.208] [media] [info] pré-analyse des plans : 1 thread(s) de décodage, depuis 0.0 s
+[2026-11-29 20:09:06.259] [backend] [info] [prepare] rife_v4.22_lite-mouvement-t2-8b30b93ef8ab0b3c : « --inputIOFormats=fp16:chw » retiré de la ligne de commande (TensorRT 11)
+[2026-11-29 20:09:06.259] [backend] [info] [prepare] rife_v4.22_lite-mouvement-t2-8b30b93ef8ab0b3c : « --outputIOFormats=fp16:chw » retiré de la ligne de commande (TensorRT 11)
+[2026-11-29 20:09:06.259] [backend] [info] [prepare] rife_v4.22_lite-mouvement-t2-8b30b93ef8ab0b3c : « --tacticSources=-CUDNN,-CUBLAS,-CUBLAS_LT » retiré de la ligne de commande (TensorRT 11)
+[2026-11-29 20:09:06.259] [backend] [warning] [prepare] rife_v4.22_lite-mouvement-t2-8b30b93ef8ab0b3c 3840x2176 : plan TensorRT absent ou invalide ; construction locale désactivée (FieldMissing)
+[2026-11-29 20:09:06.259] [app] [warning] RIFE mouvement refusé (plan TensorRT absent ou invalide ; construction locale désactivée) : RIFE image
+[2026-11-29 20:09:06.344] [backend] [info] [prepare] rife_v4.22_lite : « --inputIOFormats=fp16:chw » retiré de la ligne de commande (TensorRT 11)
+[2026-11-29 20:09:06.344] [backend] [info] [prepare] rife_v4.22_lite : « --outputIOFormats=fp16:chw » retiré de la ligne de commande (TensorRT 11)
+[2026-11-29 20:09:06.344] [backend] [info] [prepare] rife_v4.22_lite : « --tacticSources=-CUDNN,-CUBLAS,-CUBLAS_LT » retiré de la ligne de commande (TensorRT 11)
+[2026-11-29 20:09:06.344] [backend] [warning] [prepare] rife_v4.22_lite 3840x2176 : plan TensorRT absent ou invalide ; construction locale désactivée (FieldMissing)
+[2026-11-29 20:09:06.344] [app] [warning] interpolation refusé : plan TensorRT absent ou invalide ; construction locale désactivée
+[2026-11-29 20:09:06.344] [app] [warning] interpolation : refusé, lecture sans lui (plan TensorRT absent ou invalide ; construction locale désactivée)
+[2026-11-29 20:09:06.344] [app] [info] GPU : NVIDIA GeForce RTX 4070 Ti · 12 GB · Resizable BAR active, 12 GB · Tensor cores
+[2026-11-29 20:09:06.344] [app] [info] écran sur la carte du rendu (NVIDIA GeForce RTX 4070 Ti)
+[2026-11-29 20:09:06.344] [app] [info] backend tensorrt (NVIDIA GeForce RTX 4070 Ti) depuis bin/kirari_backend_tensorrt.so
+[2026-11-29 20:09:06.345] [app] [info] HDR de l'écran selon SDL : activé=true marge=3.77 blanc SDR=3.31
+[2026-11-29 20:09:06.345] [app] [info] sortie SDR (réglage auto, HDR du système absent, coupé ou sous 350 nits) : image SDR gradée
+[2026-11-29 20:09:06.345] [app] [info] sortie demandée : SDR
+[2026-11-29 20:09:06.345] [app] [info] source-4k.mkv : no upscaling · 3840x2160
+[2026-11-29 20:09:06.381] [media] [info] NVDEC : copie de sécurité gardée, 3840x2160 au-delà de 1440p
+[2026-11-29 20:09:06.381] [media] [info] piste 0 : h264 décodé par cuda
+[2026-11-29 20:09:06.387] [app] [warning] look : look : HDR grading base ver.9.0 33 point.cube introuvable
+[2026-11-29 20:09:06.387] [app] [warning] look : look : HDR-contrast-Enhancement-L.cube introuvable
+[2026-11-29 20:09:06.387] [app] [warning] look : look : Highlight-Enhancement-L.cube introuvable
+[2026-11-29 20:09:06.387] [app] [warning] look : look : skin fix.cube introuvable
+[2026-11-29 20:09:06.387] [app] [warning] look : pile incomplète (4 fichier(s) manquant(s)), image sans look
+[2026-11-29 20:09:06.387] [app] [info] no upscaling · 3840x2160
+[2026-11-29 20:09:06.387] [app] [info] video h264 3840x2160 (cuda)
+[2026-11-29 20:09:06.387] [app] [info] audio: none, host clock
+[2026-11-29 20:09:06.387] [app] [info] subtitles: none
+[2026-11-29 20:09:06.387] [app] [info] SDR output
+[2026-11-29 20:09:06.416] [app] [info] VRR : capable · non armé
+[2026-11-29 20:09:06.421] [app] [info] contrat d'écran : référence 203 nits (par défaut, k 1.000), pic 766 nits (marge de SDL, 766 du contenu), MaxFALL 265 (MaxFALL de l'EDID, 265 du contenu), noir 0.0006, OLED, primaires R 0.684/0.305 G 0.250/0.715 B 0.147/0.062
+[2026-11-29 20:09:06.432] [app] [info] VRR : capable
+[2026-11-29 20:09:06.446] [backend] [info] anneau : slot 0 3840x2160 importé dans CUDA, mémoire dédiée (décalage 0, 66846720 octets)
+[2026-11-29 20:09:06.459] [backend] [info] anneau : slot 1 3840x2160 importé dans CUDA, mémoire dédiée (décalage 0, 66846720 octets)
+[2026-11-29 20:09:06.473] [backend] [info] anneau : slot 2 3840x2160 importé dans CUDA, mémoire dédiée (décalage 0, 66846720 octets)
+[2026-11-29 20:09:06.487] [backend] [info] anneau : slot 3 3840x2160 importé dans CUDA, mémoire dédiée (décalage 0, 66846720 octets)
+[2026-11-29 20:09:06.493] [media] [info] pré-analyse des plans finie : 72 images en 0.3 s, 6 plans
+[2026-11-29 20:09:06.504] [app] [info] plans de source-4k.mkv gardés : 6 plans
+[2026-11-29 20:09:09.008] [app] [info] fin : 61 images neuves, 181 présentations, 0 sautées, 0 manquées, 0 sans interpolation à dessein (coupes, dessins tenus), 0 jetées au seek, 0 sans sous-titres en attente ; temps par image médian 42.0 ms (σ 1.5 ms), p95 42.1 ms ; retard p95 0.0 ms ; composition médiane 0.2 ms
+[2026-11-29 20:09:09.008] [app] [info] cadence haute : présentation fifo, marge VRR 1.0 %, pertes de l'affichage 0 (hors de la contre-pression), pertes du GPU 0 ; en mouvement (hors coupes et dessins tenus) 24.0 i/s ; mode Rapide inactif
+[2026-11-29 20:09:09.016] [app] [info] énergie : 161.5 J, 2647.2 mJ par image neuve
+[2026-11-29 20:09:09.017] [app] [info] ressources à la fermeture de la chaîne : mémoire 1478 Mio, 25 threads, 152 descripteurs, mémoire vidéo 4675 / 11891 Mio
+[2026-11-29 20:09:09.032] [gpu] [info] anneau : 61 attentes d'un slot libre, 2516.6 ms en tout, la plus longue 41.9 ms
+[2026-11-29 20:09:09.032] [gpu] [info] Interpolation : 0 instants laissés en retard sans calcul, 0 calculés après leur instant
+[2026-11-29 20:09:09.032] [gpu] [info] coupes : 0 désaccords entre RIFE et les plans de la pré-analyse, 0 coupes de RIFE en rafale écartées
+[2026-11-29 20:09:09.032] [app] [info] profil GPU : ingestion · 67 mesures, total 25 ms, médiane 0.33 ms, p95 0.68 ms
+[2026-11-29 20:09:09.032] [app] [info] profil GPU : écriture du ring · 66 mesures, total 18 ms, médiane 0.25 ms, p95 0.50 ms
+[2026-11-29 20:09:09.032] [app] [info] profil GPU : rôle mesure · 67 mesures, total 2 ms, médiane 0.02 ms, p95 0.03 ms
+[2026-11-29 20:09:09.033] [backend] [info] profil GPU · ingestion : médiane 0.33 ms, p95 0.68 ms, min 0.31 ms, total 25 ms (67 mesures)
+[2026-11-29 20:09:09.033] [backend] [info] profil GPU · écriture du ring : médiane 0.25 ms, p95 0.50 ms, min 0.19 ms, total 18 ms (66 mesures)
+[2026-11-29 20:09:09.033] [backend] [info] profil GPU · rôle mesure : médiane 0.02 ms, p95 0.03 ms, min 0.02 ms, total 2 ms (67 mesures)
+[2026-11-29 20:09:09.236] [app] [info] veilleur d'écriture : 62 réveils de main
+[2026-11-29 20:09:09.239] [app] [info] ressources après la fermeture de la chaîne : mémoire 1289 Mio, 16 threads, 124 descripteurs
+[2026-11-29 20:09:09.239] [app] [info] composition gardée : 62 recompositions, 119 recopies sans recomposition
+[2026-11-29 20:09:09.241] [app] [info] présentation : niveau wayland, 185 présentées, 184 revenues (0 écartées), 0 perdues, 0 sans demande de date, 0 file pleine ; 164.997 Hz mesurés, latence de sortie 0 µs
+[2026-11-29 20:09:09.427] [app] [info] fermeture : 187 ms

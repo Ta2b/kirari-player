@@ -1,0 +1,4 @@
+# Auto-generated version info.
+PACKAGE_SUFFIX = ""
+VERSION = "3.14.0rc20261115"
+REVISIONS = {"IREE": "5332c68297a68fafd596277d7686f91009ebf1cb"}

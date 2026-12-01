@@ -1,0 +1,18 @@
+{
+  "shape_hwc": [
+    13,
+    17,
+    16
+  ],
+  "weights": "OHWI",
+  "gate": "bit identical f16 codes",
+  "partial_integer_abs_bound": 288,
+  "product_scale": "1/256",
+  "sha256": {
+    "bias.f32": "2ff5c9f5b4d1c78828a0c556c67362b9cd731967f2f1180d8975ca223eaf8b87",
+    "rife.ref.f16": "7923145b9e7066c86cc45e6da7f61e7e1936ab7f4801aa4635466c2dd338370b",
+    "span.ref.f16": "6e54a9c57624e132d7da035f01e9721d917c4c294f68fdf7feb5221c90877bfd",
+    "weights.f16": "176f4895e231b8651a342cc92dbb8e8d96ea0389279e4b5f6f25b4655abd5160",
+    "x.f16": "414547933f939246b6a50491e0c5e39412bb4986535df4843a7013f89d8bfb2e"
+  }
+}

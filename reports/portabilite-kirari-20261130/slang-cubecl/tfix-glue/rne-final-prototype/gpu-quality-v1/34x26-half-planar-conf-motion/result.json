@@ -1,0 +1,14 @@
+{
+  "case": "34x26-half-planar-conf-motion",
+  "exitcode": 0,
+  "output_sha256": "47b892f28372038be680d1bf866857d32e5325ea55c1bc79a3d06d32812b09cd",
+  "expected_sha256": "47b892f28372038be680d1bf866857d32e5325ea55c1bc79a3d06d32812b09cd",
+  "pass": true,
+  "exact": true,
+  "metrics": [
+    97904,
+    0,
+    0,
+    0
+  ]
+}

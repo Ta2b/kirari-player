@@ -1,0 +1,42 @@
+{
+  "graph": "span",
+  "source_sha256": "f6e79e4f83a81b47659924069a16ae8830349667a83b9542e8953921451236d4",
+  "mlir_sha256": "b5e32dc460770fe767fcbfe5c731eddf1cfeeaa8f73473f4601802199b7c375f",
+  "input": [
+    {
+      "name": "/block_3/Mul_output_0",
+      "type": "FLOAT16",
+      "shape": [
+        1,
+        64,
+        540,
+        960
+      ]
+    }
+  ],
+  "output": [
+    {
+      "name": "/block_4/Mul_output_0",
+      "type": "FLOAT16",
+      "shape": [
+        1,
+        64,
+        540,
+        960
+      ]
+    }
+  ],
+  "target": "ada",
+  "flags": [
+    "--iree-hal-target-device=vulkan",
+    "--iree-vulkan-target=ada",
+    "--iree-vulkan-dispatch-abi=descriptors",
+    "--iree-opt-numeric-precision-reduction=false",
+    "--iree-opt-generalize-matmul=true"
+  ],
+  "compile": {
+    "returncode": 1,
+    "log": "span-ada-generalize-matmul.log"
+  },
+  "execution": "not-run"
+}

@@ -1,0 +1,42 @@
+{
+  "paths": [
+    "/home/ta2b/.animejanai-tools/venv-gpu/lib/python3.14/site-packages/nvidia/cudnn/lib/libcudnn.so.9",
+    "/home/ta2b/.animejanai-tools/venv-gpu/lib/python3.14/site-packages/nvidia/cudnn/lib/libcudnn_engines_precompiled.so.9",
+    "/home/ta2b/.animejanai-tools/venv-gpu/lib/python3.14/site-packages/nvidia/cudnn/lib/libcudnn_engines_runtime_compiled.so.9",
+    "/home/ta2b/.animejanai-tools/venv-gpu/lib/python3.14/site-packages/nvidia/cudnn/lib/libcudnn_engines_tensor_ir.so.9",
+    "/home/ta2b/.animejanai-tools/venv-gpu/lib/python3.14/site-packages/nvidia/cudnn/lib/libcudnn_graph.so.9",
+    "/home/ta2b/.animejanai-tools/venv-gpu/lib/python3.14/site-packages/nvidia/cudnn/lib/libcudnn_heuristic.so.9",
+    "/home/ta2b/.animejanai-tools/venv-gpu/lib/python3.14/site-packages/nvidia/cudnn/lib/libcudnn_ops.so.9"
+  ],
+  "files": {
+    "libcudnn.so.9": {
+      "path": "/home/ta2b/.animejanai-tools/venv-gpu/lib/python3.14/site-packages/nvidia/cudnn/lib/libcudnn.so.9",
+      "sha256": "0f43113ec6b171f93236560541f3b95104fed2516b19000a0e7047a5cc12f8ee"
+    },
+    "libcudnn_engines_precompiled.so.9": {
+      "path": "/home/ta2b/.animejanai-tools/venv-gpu/lib/python3.14/site-packages/nvidia/cudnn/lib/libcudnn_engines_precompiled.so.9",
+      "sha256": "0723ff6f2e611c73b62035b0f9e798f42c91bd3a671bc494139344b605097cf1"
+    },
+    "libcudnn_engines_runtime_compiled.so.9": {
+      "path": "/home/ta2b/.animejanai-tools/venv-gpu/lib/python3.14/site-packages/nvidia/cudnn/lib/libcudnn_engines_runtime_compiled.so.9",
+      "sha256": "53e1b583bdfecf8714240f993ea2b524ecca8476e0d5111cde0aa5e06f274f59"
+    },
+    "libcudnn_engines_tensor_ir.so.9": {
+      "path": "/home/ta2b/.animejanai-tools/venv-gpu/lib/python3.14/site-packages/nvidia/cudnn/lib/libcudnn_engines_tensor_ir.so.9",
+      "sha256": "3d33ea0436c23dffbc00e6ee5f106d667342d2fb90bf3e46ebcdf38dca45d0e5"
+    },
+    "libcudnn_graph.so.9": {
+      "path": "/home/ta2b/.animejanai-tools/venv-gpu/lib/python3.14/site-packages/nvidia/cudnn/lib/libcudnn_graph.so.9",
+      "sha256": "2e8a0e4e66c0c8f9dc273c486698614c0561832626fadf76a8a37b94d0e2f895"
+    },
+    "libcudnn_heuristic.so.9": {
+      "path": "/home/ta2b/.animejanai-tools/venv-gpu/lib/python3.14/site-packages/nvidia/cudnn/lib/libcudnn_heuristic.so.9",
+      "sha256": "6239e5cdef8ba0d9613bff776d1487b8a59a101c4cdf4b4e59a61fa340eb2539"
+    },
+    "libcudnn_ops.so.9": {
+      "path": "/home/ta2b/.animejanai-tools/venv-gpu/lib/python3.14/site-packages/nvidia/cudnn/lib/libcudnn_ops.so.9",
+      "sha256": "267d032a500ca4f77328477087ace53be2e69588dcf81a402ff12feba6904412"
+    }
+  },
+  "attested": true
+}

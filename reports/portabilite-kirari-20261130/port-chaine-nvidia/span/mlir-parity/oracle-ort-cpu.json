@@ -1,0 +1,42 @@
+{
+  "ort": "1.30.0",
+  "cpu_only": true,
+  "cases": [
+    {
+      "case": "rife/gmfss_fortuna_union_fusion.onnx:graph/39",
+      "samples": 464,
+      "outside": 0,
+      "max_abs_vs_cpu_ort_fp32": 0.0
+    },
+    {
+      "case": "temporalfix/temporalfix_s1_v1.1_op18_fp16.onnx:graph/686",
+      "samples": 382,
+      "outside": 0,
+      "max_abs_vs_cpu_ort_fp32": 9.5367431640625e-07
+    },
+    {
+      "case": "rife/distil_drba_v2_lite.onnx:graph/150",
+      "samples": 408,
+      "outside": 0,
+      "max_abs_vs_cpu_ort_fp32": 0.0
+    },
+    {
+      "case": "temporalfix/temporalfix_s1_v1.1_op18_fp16.onnx:graph/904",
+      "samples": 408,
+      "outside": 0,
+      "max_abs_vs_cpu_ort_fp32": 0.0
+    },
+    {
+      "case": "rife/gmfss_fortuna_union_s05_pair.onnx:graph/250",
+      "samples": 464,
+      "outside": 0,
+      "max_abs_vs_cpu_ort_fp32": 0.0
+    },
+    {
+      "case": "onnx/2x_ArtCNN_C4F16_rgb_fp16.onnx:graph/1",
+      "samples": 640,
+      "outside": 0,
+      "max_abs_vs_cpu_ort_fp32": 5.960464477539063e-08
+    }
+  ]
+}

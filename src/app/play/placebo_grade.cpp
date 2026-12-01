@@ -188,8 +188,8 @@ void PlaceboScreen::Impl::follow_effects(const ShowRequest& request) {
   if (!grade) return;
   const std::int64_t pts = request.frame != nullptr ? request.frame->pts_us : kNoPts;
   const auto epoch = request.frame != nullptr ? std::optional(request.frame->epoch) : std::nullopt;
-  const bool changed = effects.show(request.effects, pts, epoch);
-  if (changed) {  // le même masque sert à toutes les présentations de la paire
+  const bool changed = effects.show(request.effects, pts, epoch, request.frame);
+  if (changed) {  // une synthèse peut ne recevoir qu'une fraction du guide de la source b
     const bool on = grade->set_effect_mask(&effects.mask());
     if (const auto& refused = grade->effect_mask_refusal(); refused && !effects_refusal_noted) {
       effects_refusal_noted = true;
@@ -374,20 +374,28 @@ void PlaceboScreen::Impl::ready_grade(const RingFrame* frame) {
   take_next_grade(frame);
   select_grade(target_color);
   match_kwin();
-  publish_source_grade(target_color);
+  // Seule une vraie présentation établit la recette de cette génération. Ensuite un tour d'interface
+  // sans image peut encore publier les réglages en direct (pause) ; jamais ceux d'un ring précédent.
+  if (!source_grade_generation) return;
+  if (frame != nullptr) {
+    if (frame->generation != *source_grade_generation) return;
+    source_grade_published = true;
+  }
+  if (source_grade_published) publish_source_grade(target_color, *source_grade_generation);
 }
 
 // Le grade avant le warp suit l'écran, toujours là où il s'applique : sur une sortie HDR10 gradée, sans
 // Anime4K (il agrandit la source SDR avant le grade, et une image déjà gradée lui arriverait en PQ). La
 // netteté ne l'écarte pas : elle reste à l'écran, sur l'image agrandie par l'affichage, après le grade et en
 // valeurs PQ comme pour toute source HDR (render/sharpen.h).
-void PlaceboScreen::Impl::publish_source_grade(const pl_color_space& target) {
+void PlaceboScreen::Impl::publish_source_grade(const pl_color_space& target, std::uint32_t generation) {
   SourceGradeState state;
-  const bool pq = target.transfer == PL_COLOR_TRC_PQ;
-  if (!grade || !graded(target)) {
+  if (pl_color_transfer_is_hdr(source.transfer)) {
+    state.off = "source HDR";
+  } else if (!grade || !graded(target)) {
     state.off = "pas de grade sur cette sortie";
-  } else if (!pq) {
-    state.off = "sortie SDR";
+  } else if (!hdr10_encoding(target)) {
+    state.off = "sortie hors HDR10 PQ BT.2020";
   } else if (anime4k) {
     state.off = "Anime4K";
   } else {
@@ -398,7 +406,7 @@ void PlaceboScreen::Impl::publish_source_grade(const pl_color_space& target) {
   state.source = source;
   state.target = target;
   state.deband = deband;
-  source_grade_share->put(std::move(state));
+  source_grade_share->put(generation, std::move(state));
 }
 
 bool PlaceboScreen::Impl::graded(const pl_color_space& target) const {

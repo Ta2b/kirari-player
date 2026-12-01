@@ -1,0 +1,14 @@
+{
+  "case": "22x18-half-planar-conf-cut",
+  "exitcode": 0,
+  "output_sha256": "6076f96cb9d4bcddd54e21a3406c2394e7ef63c950e6197fbeb4699bee268a6a",
+  "expected_sha256": "6076f96cb9d4bcddd54e21a3406c2394e7ef63c950e6197fbeb4699bee268a6a",
+  "pass": true,
+  "exact": true,
+  "metrics": [
+    44688,
+    0,
+    0,
+    0
+  ]
+}

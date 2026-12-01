@@ -1,0 +1,101 @@
+&&&& RUNNING TensorRT.trtexec [TensorRT v110300] [b99] # /home/ta2b/.local/share/kirari/backends/tensorrt/11.3.0.99/trtexec --loadEngine=/tmp/kirari-tfix-b2-hwc8.cqlP76/run-v2/candidate/model.plan --device=0 --loadInputs=/aligner/blocks.2/Concat_output_0:/tmp/kirari-tfix-b2-hwc8.cqlP76/run-v2/parity/synth-0/raw-_hvalh3p/packed.f16 --warmUp=0 --duration=0 --iterations=1 --dumpRawBindingsToFile --exportLayerInfo=/tmp/kirari-tfix-b2-hwc8.cqlP76/run-v2/parity/synth-0/B/layers.json
+[11/29/2026-21:21:13] [I] === Model Options ===
+[11/29/2026-21:21:13] [I] Format: *
+[11/29/2026-21:21:13] [I] Model: 
+[11/29/2026-21:21:13] [I] Output:
+[11/29/2026-21:21:13] [I] 
+[11/29/2026-21:21:13] [I] === System Options ===
+[11/29/2026-21:21:13] [I] Device: 0
+[11/29/2026-21:21:13] [I] DLACore: 
+[11/29/2026-21:21:13] [I] Loaded static plugins:
+[11/29/2026-21:21:13] [I] DLA Workspace Allocation Strategy: default
+[11/29/2026-21:21:13] [I] setPluginsToSerialize:
+[11/29/2026-21:21:13] [I] dynamicPlugins:
+[11/29/2026-21:21:13] [I] ignoreParsedPluginLibs: 0
+[11/29/2026-21:21:13] [I] 
+[11/29/2026-21:21:13] [I] === Inference Options ===
+[11/29/2026-21:21:13] [I] Batch: Explicit
+[11/29/2026-21:21:13] [I] Input inference shapes: model
+[11/29/2026-21:21:13] [I] Iterations: 1
+[11/29/2026-21:21:13] [I] Duration: 0s (+ 0ms warm up)
+[11/29/2026-21:21:13] [I] Sleep time: 0ms
+[11/29/2026-21:21:13] [I] Idle time: 0ms
+[11/29/2026-21:21:13] [I] Inference Streams: 1
+[11/29/2026-21:21:13] [I] ExposeDMA: Disabled
+[11/29/2026-21:21:13] [I] Data transfers: Disabled
+[11/29/2026-21:21:13] [I] Spin-wait: Enabled
+[11/29/2026-21:21:13] [I] Multithreading: Disabled
+[11/29/2026-21:21:13] [I] CUDA Graph: Enabled
+[11/29/2026-21:21:13] [I] Time Deserialize: Disabled
+[11/29/2026-21:21:13] [I] Time Refit: Disabled
+[11/29/2026-21:21:13] [I] NVTX verbosity: 0
+[11/29/2026-21:21:13] [I] Persistent Cache Ratio: 0
+[11/29/2026-21:21:13] [I] Optimization Profile Index: 0
+[11/29/2026-21:21:13] [I] Weight Streaming Budget: 100.000000%
+[11/29/2026-21:21:13] [I] Accuracy Algorithm: L0
+[11/29/2026-21:21:13] [I] Absolute Tolerance (atol): 1e-05
+[11/29/2026-21:21:13] [I] Relative Tolerance (rtol): 1e-05
+[11/29/2026-21:21:13] [I] Inputs:
+[11/29/2026-21:21:13] [I] /aligner/blocks.2/Concat_output_0<-/tmp/kirari-tfix-b2-hwc8.cqlP76/run-v2/parity/synth-0/raw-_hvalh3p/packed.f16
+[11/29/2026-21:21:13] [I] Debug Tensor Save Destinations:
+[11/29/2026-21:21:13] [I] Dump All Debug Tensor in Formats: 
+[11/29/2026-21:21:13] [I] === Reporting Options ===
+[11/29/2026-21:21:13] [I] Verbose: Disabled
+[11/29/2026-21:21:13] [I] Averages: 10 inferences
+[11/29/2026-21:21:13] [I] Percentiles: 90,95,99
+[11/29/2026-21:21:13] [I] Dump refittable layers:Disabled
+[11/29/2026-21:21:13] [I] Dump output: Disabled
+[11/29/2026-21:21:13] [I] Profile: Disabled
+[11/29/2026-21:21:13] [I] Export timing to JSON file: 
+[11/29/2026-21:21:13] [I] Export output to JSON file: 
+[11/29/2026-21:21:13] [I] Export profile to JSON file: 
+[11/29/2026-21:21:13] [I] 
+[11/29/2026-21:21:13] [I] === Device Information ===
+[11/29/2026-21:21:13] [I] Available Devices: 
+[11/29/2026-21:21:13] [I]   Device 0: "NVIDIA GeForce RTX 4070 Ti" UUID: GPU-734b8f77-0247-bd1e-82eb-5a94bb031e31
+[11/29/2026-21:21:13] [I] Selected Device: NVIDIA GeForce RTX 4070 Ti
+[11/29/2026-21:21:13] [I] Selected Device ID: 0
+[11/29/2026-21:21:13] [I] Selected Device UUID: GPU-734b8f77-0247-bd1e-82eb-5a94bb031e31
+[11/29/2026-21:21:13] [I] Compute Capability: 8.9
+[11/29/2026-21:21:13] [I] SMs: 60
+[11/29/2026-21:21:13] [I] Device Global Memory: 11891 MiB
+[11/29/2026-21:21:13] [I] Shared Memory per SM: 100 KiB
+[11/29/2026-21:21:13] [I] Memory Bus Width: 192 bits (ECC disabled)
+[11/29/2026-21:21:13] [I] Application Compute Clock Rate: 2.73 GHz
+[11/29/2026-21:21:13] [I] Application Memory Clock Rate: 10.501 GHz
+[11/29/2026-21:21:13] [I] 
+[11/29/2026-21:21:13] [I] Note: The application clock rates do not reflect the actual clock rates that the GPU is currently running at.
+[11/29/2026-21:21:13] [I] 
+[11/29/2026-21:21:13] [I] TensorRT version: 11.3.0
+[11/29/2026-21:21:13] [I] Loading standard plugins
+[11/29/2026-21:21:13] [I] Engine deserialized in 0.0142322 sec.
+[11/29/2026-21:21:13] [I] [TRT] [MemUsageChange] TensorRT-managed allocation in IExecutionContext creation: CPU +0, GPU +17, now: CPU 0, GPU 17 (MiB)
+[11/29/2026-21:21:13] [I] Setting persistentCacheLimit to 0 bytes.
+[11/29/2026-21:21:13] [I] Created execution context with device memory size: 17.8638 MiB
+[11/29/2026-21:21:13] [I] Using values loaded from /tmp/kirari-tfix-b2-hwc8.cqlP76/run-v2/parity/synth-0/raw-_hvalh3p/packed.f16 for input /aligner/blocks.2/Concat_output_0
+[11/29/2026-21:21:13] [I] Input binding for /aligner/blocks.2/Concat_output_0 with dimensions 6x26x270x480 and type fp16 is created.
+[11/29/2026-21:21:13] [I] Output binding for /aligner/blocks.2/out_conv/Conv_output_0 with dimensions 6x11x68x120 and type fp16 is created.
+[11/29/2026-21:21:13] [I] Starting inference
+[11/29/2026-21:21:13] [I] Capturing CUDA graph for the current execution context
+[11/29/2026-21:21:13] [I] Successfully captured CUDA graph for the current execution context. When profiling with Nsight Systems, add "--cuda-graph-trace=node" to the nsys command to see per-kernel execution times.
+[11/29/2026-21:21:13] [I] Warmup completed 0 queries over 0 ms
+[11/29/2026-21:21:13] [I] Timing trace has 2 queries over 0.00203571 s
+[11/29/2026-21:21:13] [I] 
+[11/29/2026-21:21:13] [I] === Trace details ===
+[11/29/2026-21:21:13] [I] Trace averages of 10 runs:
+[11/29/2026-21:21:13] [I] 
+[11/29/2026-21:21:13] [I] === Performance summary ===
+[11/29/2026-21:21:13] [I] Throughput: 982.458 qps
+[11/29/2026-21:21:13] [I] Latency: min = 0.720896 ms, max = 0.755713 ms, mean = 0.738304 ms, median = 0.738304 ms, percentile(90%) = 0.755713 ms, percentile(95%) = 0.755713 ms, percentile(99%) = 0.755713 ms
+[11/29/2026-21:21:13] [I] Enqueue Time: min = 0.00473595 ms, max = 0.0228176 ms, mean = 0.0137768 ms, median = 0.0137768 ms, percentile(90%) = 0.0228176 ms, percentile(95%) = 0.0228176 ms, percentile(99%) = 0.0228176 ms
+[11/29/2026-21:21:13] [I] H2D Latency: min = 0 ms, max = 0 ms, mean = 0 ms, median = 0 ms, percentile(90%) = 0 ms, percentile(95%) = 0 ms, percentile(99%) = 0 ms
+[11/29/2026-21:21:13] [I] GPU Compute Time: min = 0.720896 ms, max = 0.755713 ms, mean = 0.738304 ms, median = 0.738304 ms, percentile(90%) = 0.755713 ms, percentile(95%) = 0.755713 ms, percentile(99%) = 0.755713 ms
+[11/29/2026-21:21:13] [I] D2H Latency: min = 0 ms, max = 0 ms, mean = 0 ms, median = 0 ms, percentile(90%) = 0 ms, percentile(95%) = 0 ms, percentile(99%) = 0 ms
+[11/29/2026-21:21:13] [I] Total Host Walltime: 0.00203571 s
+[11/29/2026-21:21:13] [I] Total GPU Compute Time: 0.00147661 s
+[11/29/2026-21:21:13] [I] Explanations of the performance metrics are printed in the verbose logs.
+[11/29/2026-21:21:13] [I] 
+[11/29/2026-21:21:13] [I] Dumping I/O Bindings to RAW Files:
+[11/29/2026-21:21:13] [I] Writing file for output binding /aligner/blocks.2/out_conv/Conv_output_0 (with datatype fp16 and dimensions 6.11.68.120) to _aligner_blocks.2_out_conv_Conv_output_0.output.6.11.68.120.fp16.raw
+[11/29/2026-21:21:13] [I] Writing file for input binding /aligner/blocks.2/Concat_output_0 (with datatype fp16 and dimensions 6.26.270.480) to _aligner_blocks.2_Concat_output_0.input.6.26.270.480.fp16.raw
+&&&& PASSED TensorRT.trtexec [TensorRT v110300] [b99] # /home/ta2b/.local/share/kirari/backends/tensorrt/11.3.0.99/trtexec --loadEngine=/tmp/kirari-tfix-b2-hwc8.cqlP76/run-v2/candidate/model.plan --device=0 --loadInputs=/aligner/blocks.2/Concat_output_0:/tmp/kirari-tfix-b2-hwc8.cqlP76/run-v2/parity/synth-0/raw-_hvalh3p/packed.f16 --warmUp=0 --duration=0 --iterations=1 --dumpRawBindingsToFile --exportLayerInfo=/tmp/kirari-tfix-b2-hwc8.cqlP76/run-v2/parity/synth-0/B/layers.json

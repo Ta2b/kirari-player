@@ -92,6 +92,12 @@ TEST_CASE("Étage gpu : Smooth, la tenue (1, 2) se fond dans le mouvement de 1 v
   CHECK(shape_of(frames) == std::vector<std::string>{"1", "1-3", "1-3", "2-3", "3", "3-4", "4"});
   CHECK(pts_of(frames) ==
         std::vector<std::int64_t>{40'000, 60'000, 80'000, 100'000, 120'000, 140'000, 160'000});
+  // La grille source passe aussi par l'image tenue à t=1/2 du mouvement réellement calculé.
+  const std::vector<core::Ratio> expected_fractions{{0, 1}, {1, 4}, {2, 4}, {3, 4}, {0, 1}, {1, 2}, {0, 1}};
+  for (std::size_t i = 0; i < frames.size(); ++i) {
+    CHECK(frames[i].t_num == expected_fractions[i].num);
+    CHECK(frames[i].t_den == expected_fractions[i].den);
+  }
   // Le warp de la paire (1, 3) : 1/4 et 1/2 sur la passe du milieu. La paire (2, 3) reprend à 3/4 : RIFE y
   // estime l'instant lui-même (une seule image, pas de passe au milieu qui la serve).
   const std::vector<float> warps = rig.backend.warp_ts();

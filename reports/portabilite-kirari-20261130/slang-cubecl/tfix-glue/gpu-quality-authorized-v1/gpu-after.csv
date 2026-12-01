@@ -1,0 +1,2 @@
+uuid, name, driver_version, temperature.gpu, power.draw [W], utilization.gpu [%], clocks.current.sm [MHz], memory.used [MiB]
+GPU-734b8f77-0247-bd1e-82eb-5a94bb031e31, NVIDIA GeForce RTX 4070 Ti, 620.70.06, 39.59, 51.11 W, 7 %, 2730 MHz, 2123 MiB

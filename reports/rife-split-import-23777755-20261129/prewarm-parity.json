@@ -1,0 +1,102 @@
+[
+  {
+    "recipe": "encode640",
+    "input": 0,
+    "cold_bytes": 13867140,
+    "warm_bytes": 104444,
+    "cold": {
+      "nonfinite": 0,
+      "min_psnr_db": 75.18784025822254,
+      "psnr_per_batch_db": [
+        75.18784025822254
+      ],
+      "max_abs": 0.011791706085205078,
+      "p99_abs": 0.004086017608642578
+    },
+    "warm": {
+      "nonfinite": 0,
+      "min_psnr_db": 75.18784025822254,
+      "psnr_per_batch_db": [
+        75.18784025822254
+      ],
+      "max_abs": 0.011791706085205078,
+      "p99_abs": 0.004086017608642578
+    },
+    "bit_exact": true
+  },
+  {
+    "recipe": "encode640",
+    "input": 1,
+    "cold_bytes": 13867140,
+    "warm_bytes": 104444,
+    "cold": {
+      "nonfinite": 0,
+      "min_psnr_db": 69.9809797776895,
+      "psnr_per_batch_db": [
+        69.9809797776895
+      ],
+      "max_abs": 0.0039683133363723755,
+      "p99_abs": 0.0011124999821186064
+    },
+    "warm": {
+      "nonfinite": 0,
+      "min_psnr_db": 69.9809797776895,
+      "psnr_per_batch_db": [
+        69.9809797776895
+      ],
+      "max_abs": 0.0039683133363723755,
+      "p99_abs": 0.0011124999821186064
+    },
+    "bit_exact": true
+  },
+  {
+    "recipe": "body1080",
+    "input": 0,
+    "cold_bytes": 117060948,
+    "warm_bytes": 79052,
+    "cold": {
+      "nonfinite": 0,
+      "min_psnr_db": 77.95097490724305,
+      "psnr_per_batch_db": [
+        77.95097490724305
+      ],
+      "max_abs": 0.0082244873046875,
+      "p99_abs": 0.002071857452392578
+    },
+    "warm": {
+      "nonfinite": 0,
+      "min_psnr_db": 77.95097490724305,
+      "psnr_per_batch_db": [
+        77.95097490724305
+      ],
+      "max_abs": 0.0082244873046875,
+      "p99_abs": 0.002071857452392578
+    },
+    "bit_exact": true
+  },
+  {
+    "recipe": "body1080",
+    "input": 1,
+    "cold_bytes": 117060948,
+    "warm_bytes": 79052,
+    "cold": {
+      "nonfinite": 0,
+      "min_psnr_db": 76.41505850700906,
+      "psnr_per_batch_db": [
+        76.41505850700906
+      ],
+      "max_abs": 0.0031214356422424316,
+      "p99_abs": 0.0006434842944145203
+    },
+    "warm": {
+      "nonfinite": 0,
+      "min_psnr_db": 76.41505850700906,
+      "psnr_per_batch_db": [
+        76.41505850700906
+      ],
+      "max_abs": 0.0031214356422424316,
+      "p99_abs": 0.0006434842944145203
+    },
+    "bit_exact": true
+  }
+]

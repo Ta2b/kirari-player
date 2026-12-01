@@ -1,0 +1,20 @@
+{
+  "url": "https://github.com/alibaba/MNN/releases/download/3.6.2/mnn_3.6.2_linux_x64_cpu_opencl_vulkan.zip",
+  "size": 314662232,
+  "downloaded_header_bytes": 9378,
+  "extensions": {
+    "mnn_3.6.2_linux_x64_cpu_opencl_vulkan/lib/Debug/libMNN.so": {
+      "status": "stack_executable",
+      "p_flags": 7,
+      "compressed_bytes": 100953036,
+      "uncompressed_bytes": 258633568
+    },
+    "mnn_3.6.2_linux_x64_cpu_opencl_vulkan/lib/Release/libMNN.so": {
+      "status": "stack_executable",
+      "p_flags": 7,
+      "compressed_bytes": 4434421,
+      "uncompressed_bytes": 12452096
+    }
+  },
+  "full_archive_sha_not_verified": true
+}

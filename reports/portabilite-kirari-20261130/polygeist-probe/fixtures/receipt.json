@@ -1,0 +1,30 @@
+{
+  "odd": {
+    "input": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/polygeist-probe/fixtures/odd-input.f16",
+    "input_sha256": "fd34f663cfdf96d4849d119fb6bf8fa96bce49ad53dfc2e07c07c67bf6c9dedf",
+    "oracle": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/polygeist-probe/fixtures/odd-oracle.f16",
+    "oracle_sha256": "e82722cad21d879fd33529fb69290a46a40d348ea4fb5bf0d49dfa2b964efe34",
+    "shape": [
+      3,
+      17,
+      31
+    ],
+    "elements": 1581,
+    "subnormals_input": 430,
+    "glsl_eligible": false
+  },
+  "real": {
+    "input": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/lot0-span-release-abba/input.f16",
+    "input_sha256": "8c8b55645d1aec50a10d960b8f278f20fe2bfbbdf3ffc3eeef58cca7c41d137f",
+    "oracle": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/polygeist-probe/fixtures/real-oracle.f16",
+    "oracle_sha256": "5723f95640e5caded49c6d82ccd034876dd87572c572c0faccb16c3f60ed4131",
+    "shape": [
+      3,
+      540,
+      960
+    ],
+    "elements": 1555200,
+    "subnormals_input": 0,
+    "glsl_eligible": true
+  }
+}

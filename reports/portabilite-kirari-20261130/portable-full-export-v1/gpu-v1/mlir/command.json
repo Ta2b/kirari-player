@@ -1,0 +1,33 @@
+{
+  "argv": [
+    "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/portable-pool-variants-v1/mlir/bin/kirari",
+    "play",
+    "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/lot2-combine-export-20261128/source-cut.mkv",
+    "--debug",
+    "--mute",
+    "--no-resume",
+    "--window=1280x720",
+    "--present=open",
+    "--seconds=1",
+    "--sdr",
+    "--work-height=1080",
+    "--model=/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/portable-full-export-v1/rc11-assets/models/onnx/2x_AnimeJaNai_HD_V3.1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx",
+    "--rife=2",
+    "--motion=rife",
+    "--rife-model=/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/portable-full-export-v1/rc11-assets/models/rife/rife_v4.25.onnx",
+    "--no-span-native",
+    "--no-scene-map",
+    "--rife-image",
+    "--data-dir=/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/portable-full-export-v1/mlir/settings",
+    "--stats=/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/portable-full-export-v1/gpu-v1/mlir/reader.tsv",
+    "--keys=0.5:export-lossless=/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/portable-full-export-v1/mlir/rendered.mkv"
+  ],
+  "timeout_s": 180,
+  "env": {
+    "XDG_CACHE_HOME": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/portable-full-export-v1/mlir/profil/.cache",
+    "KIRARI_AB_TFIX_VK_PRIVATE": "1",
+    "KIRARI_AB_RIFE_VK_GRID_DUAL_PRIVATE": "1",
+    "LD_LIBRARY_PATH": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/portable-full-export-v1/rc11-assets/lib",
+    "VK_ICD_FILENAMES": "/usr/share/vulkan/icd.d/nvidia_icd.json"
+  }
+}

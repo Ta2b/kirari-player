@@ -1,0 +1,118 @@
+{
+  "phase": "quality",
+  "completed": true,
+  "prepare_sha256": "21f20b328f8bac4d1a5219471c7947fcbebf4bbcc5d8927da9b3c2917d7ea835",
+  "assertions": 140,
+  "strict_gate": {
+    "floor": 75.5711,
+    "db": 75.6936,
+    "against_float": true,
+    "fallback": false
+  },
+  "raw_sha256": {
+    "span-fixed.f16": "f9f88b40e61bc48873fffcc3ce2c1d4229eafb9a7862e2b63f91cf55218d467b",
+    "span-A.f16": "63d889d60fa99544135390e236e49036f1c2aae88f1874d1343c60729470dd12",
+    "span-C.f16": "cb21e2305debeb2a8599f57b59cd9cb7b336de5e5b8d5e65d5d83e2dff919db1",
+    "warp-span.f16": "2db3f9fb963c372c26976599e0da4b8d99f9283af4156cb26516422c3e87def3",
+    "ring-span.rgba16": "7b493ee003b3a5b49024b21ca8c680e533b262daa950aadcb418246b4c69d395"
+  },
+  "byte_exact_to_independently_qualified_local": true,
+  "fixed_span_metrics": {
+    "max_abs": 0.0009180307388305664,
+    "p99_abs": 0.0002034902572631836,
+    "rms": [
+      5.81874986350072e-05,
+      5.446952781447266e-05,
+      7.392672927799553e-05
+    ],
+    "psnr_db": [
+      84.7034062372498,
+      85.27692779046458,
+      82.62397015521654
+    ],
+    "finite": true,
+    "shape": [
+      1,
+      3,
+      2160,
+      3840
+    ]
+  },
+  "fixed_span_gate": true,
+  "nia_span_endpoints": {
+    "A": {
+      "max_abs": 0.0011050701141357422,
+      "p99_abs": 0.00022149085998535156,
+      "rms": [
+        6.214560457232021e-05,
+        5.814200592541572e-05,
+        5.871332742454775e-05
+      ],
+      "psnr_db": [
+        84.13179165339668,
+        84.71019977903413,
+        84.6252661283789
+      ],
+      "finite": true,
+      "shape": [
+        1,
+        3,
+        2160,
+        3840
+      ]
+    },
+    "C": {
+      "max_abs": 0.001051187515258789,
+      "p99_abs": 0.00022161006927490234,
+      "rms": [
+        6.205452061011844e-05,
+        5.792805212855067e-05,
+        5.862979081579599e-05
+      ],
+      "psnr_db": [
+        84.14453150183326,
+        84.74222149424968,
+        84.63763310648231
+      ],
+      "finite": true,
+      "shape": [
+        1,
+        3,
+        2160,
+        3840
+      ]
+    },
+    "A_oracle_sha256": "762c0cccd11bbed0359f9e1d074fbdabfca8ae131a43e7291d2cf75644d170d7",
+    "C_oracle_sha256": "8e37d9abe05c2272799dbbc2e3d02b2bbe8a4fdd5dcef4e06d77ce0e6cdbe951",
+    "onnxruntime": "1.30.0"
+  },
+  "combined_rgb": {
+    "shape": [
+      3,
+      2160,
+      3840
+    ],
+    "finite": true,
+    "max_abs": 0.001026749610900879,
+    "rmse": 6.81703716576815e-05,
+    "peak": 1.004037857055664,
+    "db_peak": 83.36308852751134,
+    "db_unit": 83.32808676534694
+  },
+  "combined_rgb_gate55": true,
+  "warp_teacher": {
+    "shape": [
+      3,
+      2160,
+      3840
+    ],
+    "finite": true,
+    "max_abs": 0.0,
+    "rmse": 0.0,
+    "peak": 1.00390625,
+    "db_peak": null,
+    "db_unit": null
+  },
+  "ring_exact": true,
+  "full_oracle_proof": "exact all five dumps, inherits independent FP32 Nia whole result from /home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/rife-fused-diagnostic/wide-private/motion-b2-private/span-private/cold-quality/result-precision-correction-v2.json"
+}

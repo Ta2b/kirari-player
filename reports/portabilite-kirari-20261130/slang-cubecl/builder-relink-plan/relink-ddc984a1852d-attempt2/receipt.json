@@ -1,0 +1,41 @@
+{
+  "patch": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/nvidia-stack-upgrade-20261130/builder-receipts-hardening/rc11-builder-receipts-hardening.patch",
+  "patch_sha256": "ddc984a1852df7581510d1002ac602b1e634ac949f598f7f1854a5cc72c8ca45",
+  "scratch": "/dev/shm/kirari-raw-vendor.9h34ngif",
+  "stage": "/dev/shm/kirari-raw-vendor.9h34ngif/stage",
+  "gpu": false,
+  "compiled": [],
+  "archives": [],
+  "links": [],
+  "status": "failed",
+  "scratch_bytes": 577961,
+  "plan_sha256": "7d7c3168f54763a2ca7015f2859b9ae7081eb26b87be4dbda34252d4f881e6ae",
+  "patch_files": [
+    {
+      "source": "src/prepare/builder.cpp",
+      "sha256": "0e632c883b24abbd4356db21ba3f616d0656258caa9ed1cd1221302eb6dab985"
+    },
+    {
+      "source": "src/prepare/cache.cpp",
+      "sha256": "8fa362e8b5a5311499015fd5a908a8f1fd9bab926a7b3ca6ab5cb5ffb2bf90d7"
+    },
+    {
+      "source": "src/prepare/cache.h",
+      "sha256": "011a7890a7eb715d87e8c81fa79ced62fc13e3c94a40c84bcca35c2ab2a284ca"
+    },
+    {
+      "source": "src/prepare/inspector_report.h",
+      "sha256": "7be195d5cbf57f2e5bdf8bc8c4178df429b68ebd34d522f9fc35d0a3ec7f76cf"
+    },
+    {
+      "source": "tests/unit/prepare/builder_vendor_test.cpp",
+      "sha256": "a729606391a42153161874c87d3f86165faa60ffcea822e5c221c3829a918fc5"
+    },
+    {
+      "source": "tests/unit/prepare/helper.cpp",
+      "sha256": "079abe545b052d5482b7b10489f9c6aea31aa248f024a82dd577c7491bbba108"
+    }
+  ],
+  "stock_gmfss_source_sha256": "ce11097e42d0cb54219a6adf4e5c3e5ebdd57db6de77e9a3ce8c38d0661316b0",
+  "exception": "Command '['/usr/bin/c++', '-DKIRARI_BOUNDARY_HASH=0xf0c8ed2b280f0543ULL', '-DKIRARI_RELEASE_REPO=\"Ta2b/kirari-player\"', '-DKIRARI_SYSTEM_LIBS=\"dav1d 1.5.4, shaderc 2026.4.1, lcms2 2.20, freetype2 26.7.20, harfbuzz 15.1.0, fribidi 1.0.18\"', '-DKIRARI_UPDATE_PUBKEY=\"c09703350d91e8a6ebdb815bf27ec8b662e301c954aed52568da164258d45088\"', '-DKIRARI_UPDATE_PUBKEY_BACKUP=\"5300ff802baa8ad547045edf4a02bf469e5837cc7ae7eee1b39980c876880e2a\"', '-DKIRARI_VERSION=\"0.13.0\"', '-DKIRARI_WITH_FONTCONFIG=1', '-DKIRARI_WITH_FREETYPE=1', '-DKIRARI_WITH_NVTX', '-DKIRARI_WITH_WAYLAND_PRESENTATION=1', '-DSPDLOG_COMPILED_LIB', '-DSPDLOG_USE_STD_FORMAT', '-DTOML_CONFIG_HEADER=\"/dev/shm/kirari-raw-vendor.9h34ngif/source/cmake/../src/core/toml_config.h\"', '-DTOML_HEADER_ONLY=1', '-I/dev/shm/kirari-raw-vendor.9h34ngif/source/src', '-isystem', '/opt/cuda/targets/x86_64-linux/include', '-isystem', '/opt/cuda/targets/x86_64-linux/include/cccl', '-isystem', '/home/ta2b/ajp-deps-main/include', '-isystem', '/home/ta2b/ajp-deps-main/share/imgui', '-isystem', '/home/ta2b/ajp-deps-main/share/imgui/misc/freetype', '-isystem', '/usr/include/freetype2', '-isystem', '/usr/include/libpng16', '-isystem', '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/build/toml-fixed', '-isystem', '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/build/src/app/wayland', '-O3', '-DNDEBUG', '-std=c++23', '-fvisibility=hidden', '-fvisibility-inlines-hidden', '-fno-semantic-interposition', '-ffile-prefix-map=/dev/shm/kirari-raw-vendor.9h34ngif/source=.', '-ffile-prefix-map=/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/build=_build', '-Wall', '-Wextra', '-Wpedantic', '-Wshadow', '-Wconversion', '-Wsign-conversion', '-Wnon-virtual-dtor', '-Wold-style-cast', '-Woverloaded-virtual', '-Wno-missing-field-initializers', '-DWITH_GZFILEOP', '-o', '/dev/shm/kirari-raw-vendor.9h34ngif/objects/src/app/CMakeFiles/kirari_app.dir/play/player_engines.cpp.o', '-c', '/dev/shm/kirari-raw-vendor.9h34ngif/source/src/app/play/player_engines.cpp', '-Werror', '-MMD', '-MF', '/dev/shm/kirari-raw-vendor.9h34ngif/objects/src/app/CMakeFiles/kirari_app.dir/play/player_engines.cpp.d']' returned non-zero exit status 1."
+}

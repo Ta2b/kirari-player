@@ -1,0 +1,15 @@
+[
+  "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/runtime-exact/trtexec",
+  "--onnx=/dev/shm/kirari-ifnet-gridnet-b4m6e3an/ifnet.onnx",
+  "--device=0",
+  "--stronglyTyped",
+  "--skipInference",
+  "--builderOptimizationLevel=3",
+  "--tilingOptimizationLevel=0",
+  "--noCompilationCache",
+  "--profilingVerbosity=detailed",
+  "--inputIOFormats=chw,chw,chw",
+  "--outputIOFormats=chw",
+  "--saveEngine=/dev/shm/kirari-ifnet-gridnet-b4m6e3an/ifnet.engine",
+  "--exportLayerInfo=/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/nvidia-stack-upgrade-20261130/gmfss-ifnet-gridnet-split/graphics-diagnostic-20261130-expanded-context-v2/ifnet-builder.layers.json"
+]

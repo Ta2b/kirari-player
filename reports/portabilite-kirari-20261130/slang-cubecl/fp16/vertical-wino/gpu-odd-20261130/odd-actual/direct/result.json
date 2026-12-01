@@ -1,0 +1,18 @@
+{
+  "shape": "odd",
+  "kind": "actual",
+  "arm": "direct",
+  "exitcode": 0,
+  "output_sha256": "01722c512d48870f7f544b155298a62cf5444e121145c079614c027237590ed1",
+  "expected_sha256": "adebe905fc25f166549c40e298790595fcc9d19e14440dc732e7c61dd818302a",
+  "complete": true,
+  "numeric": {
+    "n": 14144,
+    "breaches": 0,
+    "different_codes": 24,
+    "max_abs_vs_own_cpu": 0.001953125,
+    "rms_vs_own_cpu": 3.791332093832205e-05,
+    "max_error_over_bound": 0.33589309336558887,
+    "scope": "implementation conformance, not network acceptance"
+  }
+}

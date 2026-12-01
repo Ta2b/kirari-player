@@ -1,0 +1,13 @@
+[
+  "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/slang-cubecl/graph-vulkan/vkgraph",
+  "run",
+  "rife425-b4",
+  "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/hardware-certified-isolated/tmp/kirari-rife-fused-test/rife_v4.25-fusion3-384x640-de0fb71ae50fe082-bloc4.onnx",
+  "6118b4fa1897d671cea4f740abbb8347e6b038177149660dfc90b3da0e161a6f",
+  "/dev/shm/kirari-vkgraph.8wpsx5ac/kirari-cache",
+  "/dev/shm/kirari-vkgraph.8wpsx5ac/rife425-b4.input.f16",
+  "/dev/shm/kirari-vkgraph.8wpsx5ac/service.f16",
+  "fixed",
+  "10",
+  "/dev/shm/kirari-vkgraph.8wpsx5ac/quality.f16"
+]

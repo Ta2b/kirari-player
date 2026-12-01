@@ -1,0 +1,12 @@
+# Candidat non intégré ; archive officielle NVIDIA 11.3.0.99, pas de redistribution locale.
+# HEAD 1 985 279 435 octets ; plages 206 et Content-Range vérifiées, extraction deflate sans exécution.
+[[vendor_file]]
+id = "tensorrt"
+platform = "windows"
+url = "https://developer.nvidia.com/downloads/compute/machine-learning/tensorrt/11.3.0/zip/TensorRT-Enterprise-11.3.0.99-Windows-amd64-cuda-13.4-Release-external.zip"
+name = "trtexec.exe"
+data_offset = 1174183655
+packed_size = 436628
+size = 956528
+method = "deflate"
+sha256 = "d32899c4a9fcd254e626092a34ab83631222c1d7904bb61da6a1801feef62139"

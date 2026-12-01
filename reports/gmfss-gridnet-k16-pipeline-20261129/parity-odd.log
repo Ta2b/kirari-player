@@ -1,0 +1,2 @@
+head1.1 n=15808 bit_exact=1 rel_rmse_CPU=0.00555772 max_abs=0.000617981
+head1 bloc n=15808 bit_exact=1 rel_rmse_CPU=0.00261631 max_abs=0.000427246

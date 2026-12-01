@@ -1,0 +1,42 @@
+tuning,1,45,72,66,0,353894400
+tuning-note,convolution 28 (transposée 192→128 sur 240×144), sommes f16 : transposée groupée retenue, 227 µs contre 239 µs (sortie exacte)
+tuning-note,anneaux C64 avec addition, convolutions 30–33 : Kc32/CT64/R1, Kc32/CT64/R1, Kc64/CT64/R2 : forme compatible en sommes f16
+tuning-note,anneaux C64 avec addition, convolutions 38–41 : Kc32/CT64/R1, Kc32/CT64/R1, Kc64/CT64/R2 : forme compatible en sommes f16
+route,mixed,0,0,0,0
+quality,mixed,synthetic,80.5298,75.987,76.5402,0.00319463,0.000265241,1
+quality,mixed,historical,84.5756,84.9844,85.2192,0.000618577,0.000222862,1
+quality,mixed,second,84.5622,84.9521,85.1888,0.000708103,0.000223815,1
+timed,mixed,fusion,29.5664,ifnet,2.52099,gridnet,27.0257
+route,line0,1,1,0,0
+quality,line0,synthetic,70.3604,72.2672,65.6622,0.00307384,0.000659823,0
+quality,line0,historical,79.6866,79.9224,80.231,0.00137353,0.000437498,1
+quality,line0,second,79.7699,80.0446,80.3547,0.00138402,0.000428319,1
+route,line1,0,0,0,0
+quality,line1,synthetic,81.8167,77.3924,77.7921,0.00319463,0.000242412,1
+quality,line1,historical,84.5082,84.9381,85.1513,0.000721276,0.000224173,1
+quality,line1,second,84.5109,84.9138,85.1293,0.000708103,0.000225067,1
+timed,line1,fusion,25.6061,ifnet,2.54925,gridnet,23.2375
+route,line2,0,0,0,0
+quality,line2,synthetic,80.2958,75.9995,76.7313,0.00348473,0.000268459,1
+quality,line2,historical,84.5458,84.9697,85.1976,0.000686765,0.000222564,1
+quality,line2,second,84.5454,84.9435,85.1717,0.000708103,0.000223696,1
+timed,line2,fusion,28.3843,ifnet,2.48667,gridnet,25.8675
+route,queue,0,0,1,1
+quality,queue,synthetic,81.6522,79.326,79.8198,0.00348473,0.000261486,1
+quality,queue,historical,83.0325,83.37,83.0105,0.00103718,0.000284255,1
+quality,queue,second,83.0477,83.3561,83.0158,0.00100553,0.000283599,1
+timed,queue,fusion,27.4526,ifnet,2.56461,gridnet,24.6821
+route,combined-14,0,0,1,1
+quality,combined-14,synthetic,81.5524,80.1642,80.3344,0.00348473,0.000254244,1
+quality,combined-14,historical,82.9647,83.3203,82.9374,0.00103086,0.0002864,1
+quality,combined-14,second,82.975,83.3045,82.9487,0.00108683,0.000285029,1
+timed,combined-14,fusion,22.9817,ifnet,2.49954,gridnet,20.3701
+route,mixed,0,0,0,0
+abba,mixed,fusion,28.7646,ifnet,2.49235,gridnet,26.2445
+route,combined-14,0,0,1,1
+abba,combined-14,fusion,22.6989,ifnet,2.53952,gridnet,19.9552
+abba,combined-14,fusion,22.6222,ifnet,2.51955,gridnet,20.1178
+route,mixed,0,0,0,0
+abba,mixed,fusion,29.9524,ifnet,2.63782,gridnet,27.6186
+route,combined-14,0,0,1,1
+chosen,combined-14,fusion,23.6124,ifnet,2.46738,gridnet,20.8164

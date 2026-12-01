@@ -1,0 +1,110 @@
+driver = '2601615744'
+dropped = 0
+engine = 'vulkan'
+gpu = 'NVIDIA GeForce RTX 4070 Ti'
+interval_mean_us = 41081
+interval_median_us = 41259
+interval_p95_us = 55411
+interval_p99_us = 56755
+lag_p95_us = 127119
+level = 0
+missing = 129
+new_frames = 147
+period_us = 6061
+presents = 154
+render_median_us = 215
+rife_model = 'rife_v4.25.onnx'
+span_variant = 'FP16'
+uninterpolated = 11
+work_height = 1080
+
+[[gpu_stage]]
+count = 155
+median_ms = 0.10649599879980087
+name = 'ingestion'
+p95_ms = 0.42492800951004028
+total_ms = 23.772927932441235
+
+[[gpu_stage]]
+count = 155
+median_ms = 1.2888319492340088
+name = 'TFix export encode'
+p95_ms = 2.2558081150054932
+total_ms = 169.06371185183525
+
+[[gpu_stage]]
+count = 137
+median_ms = 9.8151359558105469
+name = 'TFix export fenêtre'
+p95_ms = 11.740127563476562
+total_ms = 1262.8481550216675
+
+[[gpu_stage]]
+count = 126
+median_ms = 0.097168002277612686
+name = "analyse de l'image"
+p95_ms = 0.10067199915647507
+total_ms = 11.184319999068975
+
+[[gpu_stage]]
+count = 216
+median_ms = 0.18574400246143341
+name = 'mesures de la paire'
+p95_ms = 0.65507197380065918
+total_ms = 56.873727902770042
+
+[[gpu_stage]]
+count = 138
+median_ms = 27.865568161010742
+name = 'rôle agrandissement'
+p95_ms = 30.247104644775391
+total_ms = 3892.0288696289062
+
+[[gpu_stage]]
+count = 138
+median_ms = 27.858400344848633
+name = 'moteur 3×1080×1920'
+p95_ms = 30.240032196044922
+total_ms = 3891.0272312164307
+
+[[gpu_stage]]
+count = 149
+median_ms = 0.28342399001121521
+name = 'écriture du ring'
+p95_ms = 0.45504000782966614
+total_ms = 43.869792103767395
+
+[[gpu_stage]]
+count = 24
+median_ms = 0.30766400694847107
+name = 'entrée de RIFE'
+p95_ms = 0.4880639910697937
+total_ms = 7.117888018488884
+
+[[gpu_stage]]
+count = 24
+median_ms = 19.087615966796875
+name = 'rôle interpolation'
+p95_ms = 21.006847381591797
+total_ms = 456.03273010253906
+
+[[gpu_stage]]
+count = 24
+median_ms = 19.080112457275391
+name = 'moteur RIFE fusionné 1920×1088'
+p95_ms = 20.999423980712891
+total_ms = 455.85430335998535
+
+[[gpu_stage]]
+count = 24
+median_ms = 0.041007999330759048
+name = 'recadrage de RIFE'
+p95_ms = 0.042015999555587769
+total_ms = 0.9830080009996891
+
+[[gpu_stage]]
+count = 1
+median_ms = 0.3715519905090332
+name = 'réduction Area'
+p95_ms = 0.3715519905090332
+total_ms = 0.3715519905090332

@@ -1,0 +1,20 @@
+{
+  "shape": "real",
+  "size_wh": [
+    960,
+    540
+  ],
+  "model_sha256": "b308e93c3dda3c4f9f968295b2b7b8d1c0583a711bca53a08d51134d9d1cbd5c",
+  "rgb_sha256": "53ad5d7fbd6363c475fab62d5340f59b0ac0e28b6e1fdea2e616020406c4cf9b",
+  "activation": "/block_2/Mul_output_0",
+  "oracle": "Convolution directe FP64 OIHW, ReLU et stockage FP16 \u00e0 chaque fronti\u00e8re",
+  "files": {
+    "c1.bias.f32": "2d6e4fa3a6a282bdb618f23ff6d558607fc93e925d79f77121fb10a583020ef7",
+    "c1.ref.f16": "46772a2650d00433c866bb94dc4c4b6c7a66c12001f31b3fe5cc8bcb0368f799",
+    "c1.weights.f16": "f1f3a7fff828e9b7345707a3df600abd8bf7d45b7e2f3271efc2c8d877b63f2b",
+    "c2.bias.f32": "45b42120c25dd0eadca554357b4b6e94c8eee49484846f57b399570b151f6e4a",
+    "c2.ref.f16": "caeb2808cbb786adb74b310a3fce076fdbd39430d738a23c324781f8fadba7c4",
+    "c2.weights.f16": "5bde95686baecc4f0b3c352f4c88eef4d9cb14f08cfb4d1a1c6d073ce879628c",
+    "x.f16": "4ccb3df45b1a21066a06cce491784a8381335d0ea02415c624df76b713d039b2"
+  }
+}

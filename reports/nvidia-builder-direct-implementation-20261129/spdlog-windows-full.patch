@@ -1,0 +1,229 @@
+--- a/tools/release/package-windows.ps1
++++ b/tools/release/package-windows.ps1
+@@ -67,6 +67,22 @@
+ if ($LASTEXITCODE -ne 0) { throw "configuration" }
+ cmake --build $Build @BuildTargets -- -k 0  # toutes les erreurs de MSVC en une passe
+ if ($LASTEXITCODE -ne 0) { throw "construction" }
++$cache = Get-Content "$Build/CMakeCache.txt" -Raw
++
++# Le lecteur et ses modules utilisent le même spdlog dynamique du manifeste vcpkg (format std, pas fmt).
++# En TensorRtOnly le lecteur n'est pas construit : seule cette copie app-local du port configuré est admissible.
++function Test-PlayerSpdlog([string]$Copy) {
++  $installed = [regex]::Match($cache, '(?m)^VCPKG_INSTALLED_DIR:PATH=([^\r\n]+)').Groups[1].Value
++  $triplet = [regex]::Match($cache, '(?m)^VCPKG_TARGET_TRIPLET:STRING=([^\r\n]+)').Groups[1].Value
++  if (-not $installed -or $triplet -notmatch '^x64-windows(-release)?$') { return $false }
++  $source = Join-Path $installed "$triplet/bin/spdlog.dll"
++  foreach ($path in @($source, $Copy)) {
++    if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { return $false }
++    $file = Get-Item -LiteralPath $path
++    if ($file.Length -le 0 -or ($file.Attributes -band [IO.FileAttributes]::ReparsePoint)) { return $false }
++  }
++  return (Get-FileHash -LiteralPath $source -Algorithm SHA256).Hash -ceq (Get-FileHash -LiteralPath $Copy -Algorithm SHA256).Hash
++}
+ 
+ # --- Le lecteur. ---
+ $Stage = Join-Path $Out "kirari"
+@@ -80,6 +96,7 @@
+   Copy-Item (Join-Path $PSScriptRoot "windows/LISEZMOI.txt") $Stage
+   Copy-Item "$Build/src/gpu/vulkan/backend/kirari_backend_vulkan.dll" $Stage
+   Copy-Item "$Build/src/gpu/vulkan/backend/*.dll" $Stage -Exclude "kirari_backend_*" -ErrorAction SilentlyContinue
++  if (-not (Test-PlayerSpdlog (Join-Path $Stage "spdlog.dll"))) { throw "spdlog.dll du lecteur absent ou différent du port vcpkg" }
+   # Le runtime C++ de Visual Studio (CRT dynamique, triplet x64-windows-release) est déployé à côté de
+   # kirari.exe. Ces DLL servent aussi aux modules chargés dans le même processus (C51-05).
+   if (-not $env:VCToolsRedistDir) { throw "VCToolsRedistDir absent : lancer depuis une invite x64 Native Tools (runtime C++ à livrer)" }
+@@ -125,7 +142,6 @@
+   Remove-Item -Recurse -Force $dir -ErrorAction SilentlyContinue
+   New-Item -ItemType Directory -Force -Path $dir | Out-Null
+   Copy-Item $TrtModule $dir
+-  $cache = Get-Content "$Build/CMakeCache.txt" -Raw
+   # Le constructeur téléchargé par le lecteur doit être celui dont CMake a gravé le SHA-256 dans le module.
+   $trtexec = [regex]::Match($cache, '(?m)^KIRARI_TRTEXEC_PACKAGED:INTERNAL=([^\r\n]*)').Groups[1].Value
+   if (-not $trtexec -or -not (Test-Path -LiteralPath $trtexec -PathType Leaf)) {
+@@ -161,6 +177,8 @@
+         if ($name -match '^(api-ms-win-|ext-ms-win-)' -or $name -match '^(msvcp140|vcruntime140|concrt140)(_[a-z0-9]+)?\.dll$') { continue }
+         if (Test-Path (Join-Path "$env:SystemRoot/System32" $name) -PathType Leaf) { continue }
+         if (-not $TensorRtOnly -and (Test-Path (Join-Path $Stage $name) -PathType Leaf)) { continue }
++        if ($TensorRtOnly -and $bin -eq $TrtModule -and $name -eq "spdlog.dll" -and
++            (Test-PlayerSpdlog (Join-Path (Split-Path $TrtModule -Parent) "spdlog.dll"))) { continue }
+         throw "$bin demande $name absent du système, du lecteur et du lock NVIDIA"
+       }
+     }
+--- a/tools/release/test-windows-scripts.ps1
++++ b/tools/release/test-windows-scripts.ps1
+@@ -42,6 +42,77 @@
+   } else { Write-Host "ok : $What" }
+ }
+ 
++# Le vrai script de paquet TensorRT, sur un build synthétique : les outils de construction et le
++# catalogue NVIDIA sont doublés, mais le contrôle PE, les fichiers app-local et l'archive sont réels.
++function Expect-PlayerDependency([string]$Name, [string]$Import, [string]$Mode, [int]$Want) {
++  $fixture = Join-Path $work "dependency-$Name"
++  $release = Join-Path $fixture "tools/release"
++  $build = Join-Path $fixture "build/windows-release-tensorrt"
++  $backend = Join-Path $build "src/gpu/cuda/backend"
++  $installed = Join-Path $build "vcpkg_installed"
++  $bin = Join-Path $installed "x64-windows-release/bin"
++  $system = Join-Path $fixture "system"
++  $out = Join-Path $fixture "out"
++  New-Item -ItemType Directory -Force -Path $release, "$release/nvidia-vendor", $backend, $bin, "$system/System32" | Out-Null
++  Copy-Item "$PSScriptRoot/package-windows.ps1" $release
++  Set-Content "$fixture/CMakeLists.txt" '  VERSION 1.0.0'
++  $trtexec = Join-Path $fixture "trtexec.exe"
++  Set-Content $trtexec "constructeur fixture"
++  $sha = (Get-FileHash $trtexec -Algorithm SHA256).Hash.ToLower()
++  Set-Content "$release/versions.env" @("TENSORRT_WINDOWS_BUILDER_SHA256=$sha", "TENSORRT_LIBS_VERSION=11.3.0.99")
++  Set-Content "$release/nvidia-vendor/tensorrt-windows-x64.lock" @('name = "trtexec.exe"', "sha256 = `"$sha`"")
++  Set-Content "$backend/kirari_backend_tensorrt.dll" $sha
++  Set-Content "$system/System32/kernel32.dll" "système"
++  Set-Content "$build/CMakeCache.txt" @("KIRARI_TRTEXEC_PACKAGED:INTERNAL=$trtexec",
++    "VCPKG_INSTALLED_DIR:PATH=$installed", 'VCPKG_TARGET_TRIPLET:STRING=x64-windows-release')
++  if ($Mode -ne "sans-source" -and $Mode -ne "mauvais-triplet") { Set-Content (Join-Path $bin $Import) "vcpkg" }
++  if ($Mode -eq "mauvais-triplet") {
++    New-Item -ItemType Directory -Force -Path "$installed/x64-windows/bin" | Out-Null
++    Set-Content "$installed/x64-windows/bin/$Import" "vcpkg"
++  }
++  if ($Mode -ne "sans-copie") {
++    $bytes = if ($Mode -eq "copie-differente") { "autres octets" } else { "vcpkg" }
++    Set-Content (Join-Path $backend $Import) $bytes
++  }
++  function cmake { $global:LASTEXITCODE = 0 }
++  function python { $global:LASTEXITCODE = 0 }
++  function pwsh { $global:LASTEXITCODE = 0 }
++  function dumpbin {
++    $global:LASTEXITCODE = 0
++    if ($args[-1] -like '*kirari_backend_tensorrt.dll') { "    $Import" } else { "    kernel32.dll" }
++  }
++  $oldCuda = $env:KIRARI_WITH_CUDA
++  $oldSystem = $env:SystemRoot
++  $oldBundle = $env:KIRARI_NVIDIA_BUNDLE
++  $oldPrebuilt = $env:KIRARI_PREBUILT_BUNDLE_DIR
++  $output = ""
++  $got = 0
++  try {
++    $env:KIRARI_WITH_CUDA = "ON"
++    $env:SystemRoot = $system
++    $env:KIRARI_NVIDIA_BUNDLE = $null
++    $env:KIRARI_PREBUILT_BUNDLE_DIR = $null
++    $output = (& "$release/package-windows.ps1" $out -TensorRtOnly 2>&1 | Out-String)
++  } catch {
++    $output += ($_ | Out-String)
++    $got = 1
++  } finally {
++    $env:KIRARI_WITH_CUDA = $oldCuda
++    $env:SystemRoot = $oldSystem
++    $env:KIRARI_NVIDIA_BUNDLE = $oldBundle
++    $env:KIRARI_PREBUILT_BUNDLE_DIR = $oldPrebuilt
++  }
++  if ($got -ne $Want -or ($Want -eq 1 -and -not $output.Contains("demande $Import absent du système"))) {
++    Write-Host "ÉCHEC : import $Name (code attendu $Want)"; Write-Host $output; $script:fail = $true
++  } elseif ($Want -eq 0) {
++    $archive = Join-Path $out "kirari-engine-tensorrt-windows-x64.tar.gz"
++    $members = @(tar -tzf $archive | Where-Object { $_ -match '\.dll$' })
++    if ($LASTEXITCODE -ne 0 -or $members.Count -ne 1 -or $members[0] -notmatch '(^|/)kirari_backend_tensorrt\.dll$') {
++      Write-Host "ÉCHEC : import $Name a ajouté une DLL à l'archive moteur"; $script:fail = $true
++    } else { Write-Host "ok : import $Name, archive moteur module seul" }
++  } else { Write-Host "ok : import $Name refusé" }
++}
++
+ try {
+   Expect 0 "archive du moteur : module seul, constructeur dans le lock" "" (New-Package "sain" @("kirari_backend_tensorrt.dll"))
+   Expect 1 "archive du moteur : une bibliothèque de NVIDIA en plus est refusée" "autre chose que notre module" `
+@@ -51,6 +122,12 @@
+   Expect 1 "archive du moteur : constructeur absent du lock" "constructeur trtexec.exe absent" `
+     (New-Package "sans-trtexec" @("kirari_backend_tensorrt.dll") -NoBuilder)
+   Expect 1 "archive du moteur : module absent est refusé" "module kirari_backend_tensorrt est absent" (New-Package "sans-module" @())
++  Expect-PlayerDependency "spdlog-sain" "spdlog.dll" "sain" 0
++  Expect-PlayerDependency "spdlog-sans-source" "spdlog.dll" "sans-source" 1
++  Expect-PlayerDependency "spdlog-sans-copie" "spdlog.dll" "sans-copie" 1
++  Expect-PlayerDependency "spdlog-different" "spdlog.dll" "copie-differente" 1
++  Expect-PlayerDependency "spdlog-mauvais-triplet" "spdlog.dll" "mauvais-triplet" 1
++  Expect-PlayerDependency "fmt-non-autorise" "fmt.dll" "sain" 1
+ } finally {
+   Remove-Item -Recurse -Force $work -ErrorAction SilentlyContinue
+ }
+--- a/tools/release/check-production-package.py
++++ b/tools/release/check-production-package.py
+@@ -55,6 +55,7 @@
+ 
+ def check(entries, platform, without_models):
+     required = set() if without_models else manifest()
++    shared_dlls = {"spdlog.dll"} if platform == "windows" else set()
+     model_dirs = {parent.as_posix() for name in required for parent in PurePosixPath(name).parents if parent.name}
+     module = "kirari_backend_vulkan." + ("so" if platform == "linux" else "dll")
+     seen = set()
+@@ -70,6 +71,13 @@
+             raise ValueError(f"entrée de paquet dupliquée : {name}")
+         seen.add(key)
+ 
++        # Le module TensorRT acquis séparément partage ce runtime applicatif, à côté de kirari.exe.
++        if key in shared_dlls:
++            if entry_kind != "file":
++                raise ValueError(f"DLL commune non régulière : {name}")
++            actual.add(key)
++            continue
++
+         if path.parts[0].casefold() == "models":
+             if entry_kind == "directory" and name in model_dirs:
+                 continue
+@@ -92,7 +100,7 @@
+                  "libnvfatbin", "nvfatbin", "libcufft", "cufft", "libcurand", "curand", "libcusolver", "cusolver",
+                  "libcusparse", "cusparse")):
+             raise ValueError(f"fichier hors du périmètre du lecteur : {name}")
+-    missing = (required | {module}) - actual
++    missing = (required | {module} | shared_dlls) - actual
+     if missing:
+         raise ValueError("fichiers de production manquants : " + ", ".join(sorted(missing)))
+ 
+--- a/tools/release/test-production-package.py
++++ b/tools/release/test-production-package.py
+@@ -35,6 +35,8 @@
+     def stage(self, root, platform):
+         ext = "so" if platform == "linux" else "dll"
+         (root / f"kirari_backend_vulkan.{ext}").write_bytes(b"module")
++        if platform == "windows":
++            (root / "spdlog.dll").write_bytes(b"vcpkg")
+         for name in PUBLIC:
+             path = root / "models" / name
+             path.parent.mkdir(exist_ok=True, parents=True)
+@@ -106,6 +108,31 @@
+                 self.assertEqual(result.returncode, 1, result.stderr)
+                 self.assertIn(name, result.stderr)
+ 
++    def test_windows_shared_spdlog_requires_regular_file_at_root(self):
++        with tempfile.TemporaryDirectory() as tmp:
++            root = Path(tmp) / "kirari"
++            root.mkdir()
++            self.stage(root, "windows")
++            (root / "spdlog.dll").unlink()
++            (root / "lib").mkdir()
++            (root / "lib/spdlog.dll").write_bytes(b"wrong location")
++            result = self.check("--stage", root, "windows")
++            self.assertEqual(result.returncode, 1, result.stderr)
++            self.assertIn("spdlog.dll", result.stderr)
++            (root / "spdlog.dll").mkdir()
++            result = self.check("--stage", root, "windows")
++            self.assertEqual(result.returncode, 1, result.stderr)
++            self.assertIn("spdlog.dll", result.stderr)
++            archive = root.with_suffix(".zip")
++            with zipfile.ZipFile(archive, "w") as dest:
++                for path in root.rglob("*"):
++                    if path.is_file():
++                        dest.write(path, path.relative_to(root.parent).as_posix())
++                dest.writestr("kirari/spdlog.dll/", b"")
++            result = self.check("--archive", archive, "windows")
++            self.assertEqual(result.returncode, 1, result.stderr)
++            self.assertIn("spdlog.dll", result.stderr)
++
+     def test_appimage_inventory_only_checks_extracted_payload_without_starting_player(self):
+         if os.name != "posix":
+             self.skipTest("fixture AppImage locale")
+--- a/tools/ci/check-release-scripts.sh
++++ b/tools/ci/check-release-scripts.sh
+@@ -72,6 +72,7 @@
+ public_stage() {  # dossier de lecteur, suffixe du backend
+   mkdir -p "$1"
+   touch "$1/kirari_backend_vulkan.$2"
++  if [ "$2" = dll ]; then touch "$1/spdlog.dll"; fi
+   while IFS= read -r name; do
+     case "$name" in ''|\#*) continue;; esac
+     mkdir -p "$(dirname "$1/models/$name")"

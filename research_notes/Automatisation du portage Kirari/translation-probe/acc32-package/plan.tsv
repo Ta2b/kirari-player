@@ -1,0 +1,113 @@
+span-slang-v1	1920	1080	b308e93c3dda3c4f9f968295b2b7b8d1c0583a711bca53a08d51134d9d1cbd5c
+buffer	X	12441600	-
+buffer	Y	49766400	-
+buffer	input16	16588800	-
+buffer	stem	66355200	-
+buffer	first	66355200	-
+buffer	state	66355200	-
+buffer	a	66355200	-
+buffer	b	66355200	-
+buffer	w0	18432	w0.bin
+buffer	b0	256	b0.bin
+buffer	w1	98304	w1.bin
+buffer	b1	256	b1.bin
+buffer	w2	98304	w2.bin
+buffer	b2	256	b2.bin
+buffer	w3	98304	w3.bin
+buffer	b3	256	b3.bin
+buffer	w4	8192	w4.bin
+buffer	b4	256	b4.bin
+buffer	w5	98304	w5.bin
+buffer	b5	256	b5.bin
+buffer	w6	98304	w6.bin
+buffer	b6	256	b6.bin
+buffer	w7	98304	w7.bin
+buffer	b7	256	b7.bin
+buffer	w8	8192	w8.bin
+buffer	b8	256	b8.bin
+buffer	w9	98304	w9.bin
+buffer	b9	256	b9.bin
+buffer	w10	98304	w10.bin
+buffer	b10	256	b10.bin
+buffer	w11	98304	w11.bin
+buffer	b11	256	b11.bin
+buffer	w12	8192	w12.bin
+buffer	b12	256	b12.bin
+buffer	w13	98304	w13.bin
+buffer	b13	256	b13.bin
+buffer	w14	98304	w14.bin
+buffer	b14	256	b14.bin
+buffer	w15	98304	w15.bin
+buffer	b15	256	b15.bin
+buffer	w16	8192	w16.bin
+buffer	b16	256	b16.bin
+buffer	w17	98304	w17.bin
+buffer	b17	256	b17.bin
+buffer	w18	98304	w18.bin
+buffer	b18	256	b18.bin
+buffer	w19	98304	w19.bin
+buffer	b19	256	b19.bin
+buffer	w20	8192	w20.bin
+buffer	b20	256	b20.bin
+buffer	w21	98304	w21.bin
+buffer	b21	256	b21.bin
+buffer	w22	98304	w22.bin
+buffer	b22	256	b22.bin
+buffer	w23	98304	w23.bin
+buffer	b23	256	b23.bin
+buffer	w24	8192	w24.bin
+buffer	b24	256	b24.bin
+buffer	w25	98304	w25.bin
+buffer	b25	256	b25.bin
+buffer	w26	98304	w26.bin
+buffer	b26	256	b26.bin
+buffer	w27	98304	w27.bin
+buffer	b27	256	b27.bin
+buffer	w28	8192	w28.bin
+buffer	b28	256	b28.bin
+buffer	w29	98304	w29.bin
+buffer	b29	256	b29.bin
+buffer	w30	98304	w30.bin
+buffer	b30	256	b30.bin
+buffer	w31	98304	w31.bin
+buffer	b31	256	b31.bin
+buffer	w32	8192	w32.bin
+buffer	b32	256	b32.bin
+buffer	w33	32768	w33.bin
+buffer	b33	256	b33.bin
+buffer	w34	55296	w34.bin
+buffer	b34	192	b34.bin
+kernel	unshuffle	unshuffle.spv	4050	1
+kernel	stem	stem.spv	60	135
+kernel	relu	relu.spv	30	135
+kernel	fused_gate	fused_gate.spv	30	135
+kernel	project	project.spv	8100	1
+kernel	pixel	pixel.spv	60	135
+launch	unshuffle	X	input16
+launch	stem	input16	w0	b0	stem
+launch	relu	stem	w1	b1	a
+launch	relu	a	w2	b2	b
+launch	fused_gate	b	w3	b3	stem	w4	b4	first
+launch	relu	first	w5	b5	a
+launch	relu	a	w6	b6	b
+launch	fused_gate	b	w7	b7	first	w8	b8	state
+launch	relu	state	w9	b9	a
+launch	relu	a	w10	b10	b
+launch	fused_gate	b	w11	b11	state	w12	b12	state
+launch	relu	state	w13	b13	a
+launch	relu	a	w14	b14	b
+launch	fused_gate	b	w15	b15	state	w16	b16	state
+launch	relu	state	w17	b17	a
+launch	relu	a	w18	b18	b
+launch	fused_gate	b	w19	b19	state	w20	b20	state
+launch	relu	state	w21	b21	a
+launch	relu	a	w22	b22	b
+launch	fused_gate	b	w23	b23	state	w24	b24	state
+launch	relu	state	w25	b25	a
+launch	relu	a	w26	b26	b
+launch	fused_gate	b	w27	b27	state	w28	b28	state
+launch	relu	state	w29	b29	a
+launch	relu	a	w30	b30	b
+launch	fused_gate	b	w31	b31	state	w32	b32	state
+launch	project	stem	state	first	a	w33	b33	b
+launch	pixel	b	w34	b34	Y

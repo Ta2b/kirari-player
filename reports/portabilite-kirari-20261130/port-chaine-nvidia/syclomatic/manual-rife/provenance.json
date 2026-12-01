@@ -1,0 +1,28 @@
+{
+  "head": "198ac94cc23f990f4ae01fbea207ec763e7d5450",
+  "file": "src/gpu/cuda/backend/rife_native_kernels.cuh",
+  "source_sha256": "e3cd405d029555c9c1c571fc71c8eb1b3167ef75f6f8e47985d2b5f6d1f0e6f0",
+  "ranges": {
+    "geometry": {
+      "begin_line": 24,
+      "end_line": 27,
+      "sha256": "a3c3de732ba0f6c96e8cea574f0fd6599545f0a1d6fa7bbc40fa3010e9201efa"
+    },
+    "geometry_and_column": {
+      "begin_line": 79,
+      "end_line": 96,
+      "sha256": "22f2b0991c08d3599c651368b41ff3328a7bd09d427db11791b3d314cad6ad08"
+    },
+    "load_nhwc": {
+      "begin_line": 224,
+      "end_line": 240,
+      "sha256": "2867ab2ec0af644870aacb8c236a0c21a508f12c680e386ecf7301106d88be90"
+    },
+    "accumulate": {
+      "begin_line": 287,
+      "end_line": 369,
+      "sha256": "8a0e9148690078f5bf470cfb4a107207aba97e951a2774c4d1f2274a91879f15"
+    }
+  },
+  "derived_sha256": "a44d4f33c58f17e943cad0b72532428dbd57bc429f0e85903cb3d2ec8d439e58"
+}

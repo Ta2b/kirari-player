@@ -1,0 +1,6 @@
+patch --batch --fuzz=0 -p1 -i /home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/tfix-libaji033-20261130/rife-tile-telemetry/rc11-shortlist-v1/probe.patch
+patching file src/gpu/cuda/backend/rife_native_net.cu
+patching file src/gpu/cuda/backend/tensorrt_rife_fused.cpp
+patching file src/gpu/cuda/backend/rife_tile_trace.h
+patching file src/gpu/cuda/backend/rife_tile_shortlist_data.h
+patching file src/gpu/cuda/backend/rife_tile_shortlist.h

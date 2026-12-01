@@ -1,0 +1,25 @@
+{
+  "mask_flips": [
+    0,
+    0
+  ],
+  "capture_sha256": "4da54756198d3c53e33ae3dad81095d12a9eebde27799e600a9b7cbdc145b768",
+  "capture_scope": "authentic CUDA EP full-control result",
+  "rgb_identical_by_input_identity": true,
+  "rgb": {
+    "psnr_rgb_db": [
+      300.0,
+      300.0,
+      300.0
+    ],
+    "psnr_global_db": 300.0,
+    "max_abs": 0.0,
+    "p99_abs": 0.0,
+    "mean_abs": 0.0,
+    "pixels_any_diff": 0,
+    "pixels_gt_1_255": 0,
+    "pixels_gt_01": 0,
+    "pixels_total": 2073600
+  },
+  "metric_outputs_identical": true
+}

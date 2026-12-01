@@ -1,0 +1,27 @@
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/tfix-vulkan-public-catalog-v1/check_catalog /home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/kirari-tfix-publiclibs.18g77nc7/profil/.cache/kirari/engines/vulkan/2x_AnimeJaNai_HD_V3.1_Balanced_SPANF3_b8f64_unshuffle_fp16-b29b2451673ccf33.ajpvk /home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/kirari-tfix-publiclibs.18g77nc7/profil/.cache/kirari/engines/vulkan/rife_v4.25-2f211e4460a13e57.ajpvk
+2x_AnimeJaNai_HD_V3.1_Balanced_SPANF3_b8f64_unshuffle_fp16 net_conv_coopmat_f16 8c8cf3192d2515b2 MATCH
+2x_AnimeJaNai_HD_V3.1_Balanced_SPANF3_b8f64_unshuffle_fp16 net_depth_space_f16 cb362535b8e44304 MATCH
+2x_AnimeJaNai_HD_V3.1_Balanced_SPANF3_b8f64_unshuffle_fp16 alignment=4 check=PASS verify=PASS
+2x_AnimeJaNai_HD_V3.1_Balanced_SPANF3_b8f64_unshuffle_fp16 alignment=8 check=PASS verify=PASS
+2x_AnimeJaNai_HD_V3.1_Balanced_SPANF3_b8f64_unshuffle_fp16 alignment=16 check=PASS verify=PASS
+2x_AnimeJaNai_HD_V3.1_Balanced_SPANF3_b8f64_unshuffle_fp16 alignment=32 check=PASS verify=PASS
+2x_AnimeJaNai_HD_V3.1_Balanced_SPANF3_b8f64_unshuffle_fp16 alignment=64 check=PASS verify=PASS
+2x_AnimeJaNai_HD_V3.1_Balanced_SPANF3_b8f64_unshuffle_fp16 alignment=128 check=PASS verify=PASS
+2x_AnimeJaNai_HD_V3.1_Balanced_SPANF3_b8f64_unshuffle_fp16 alignment=256 check=PASS verify=le programme ne se refait pas à l'identique : artefact à reconstruire
+rife_v4.25 net_binary e0317eba7a29bcac MATCH
+rife_v4.25 net_conv 8c5d1fc79fd9f935 MATCH
+rife_v4.25 net_conv_reduce 044cc92eb0aabee8 MATCH
+rife_v4.25 net_copy 67e8f474a2755048 MATCH
+rife_v4.25 net_depth_space e4fd5d8e23315476 MATCH
+rife_v4.25 net_grid_sample 325d847fb40d9ff5 MATCH
+rife_v4.25 net_resize c4fe2694df16c417 MATCH
+rife_v4.25 net_unary 14e9cac9c1f5dd83 MATCH
+rife_v4.25 net_unary_f16 39191d36a9cad435 MATCH
+rife_v4.25 alignment=4 check=PASS verify=PASS
+rife_v4.25 alignment=8 check=PASS verify=PASS
+rife_v4.25 alignment=16 check=PASS verify=PASS
+rife_v4.25 alignment=32 check=PASS verify=PASS
+rife_v4.25 alignment=64 check=PASS verify=PASS
+rife_v4.25 alignment=128 check=PASS verify=PASS
+rife_v4.25 alignment=256 check=PASS verify=le programme ne se refait pas à l'identique : artefact à reconstruire
+CPU PASS stock SPAN/RIFE both check_artifact and verify_artifact; TFix private4 namespace

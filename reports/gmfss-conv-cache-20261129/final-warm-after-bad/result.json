@@ -1,0 +1,15 @@
+{
+  "fresh": 108,
+  "first_submission_ms": 13454.16,
+  "first_visible_ms": 13463.889,
+  "confirmed_fresh_ids": 84,
+  "process_ms": 17165.701,
+  "forms": [
+    "gmfss-mix-8d55bdfc975131778e8c11af856277d40a6fb586b7f065667a22248b819dc742.formes",
+    "gmfss-mix-e7d243afd66d8e6f3ece8ff3905cf7567a424e959094c3c447009db20040ec34.formes"
+  ],
+  "reused": [
+    27,
+    66
+  ]
+}

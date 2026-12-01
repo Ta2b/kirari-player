@@ -1,0 +1,215 @@
+{
+  "temporalfix": {
+    "source": "reports/tfix-libaji033-20261130/partitions-half-derive/bloc2-batch1.onnx",
+    "sha256_source": "99aae9393d94449987e71546d24d66c7c0c030e4e060476d0bb80113cad3b601",
+    "effective": "reports/tfix-libaji033-20261130/partitions-half-derive/bloc2-batch1.onnx",
+    "sha256_effective": "99aae9393d94449987e71546d24d66c7c0c030e4e060476d0bb80113cad3b601",
+    "opsets": {
+      "": 18
+    },
+    "operators": {
+      "Add": 4,
+      "Conv": 11,
+      "LeakyRelu": 6,
+      "Mul": 4
+    },
+    "inputs": [
+      {
+        "name": "/aligner/blocks.2/Concat_output_0",
+        "type": "FLOAT16",
+        "shape": [
+          1,
+          26,
+          270,
+          480
+        ]
+      }
+    ],
+    "outputs": [
+      {
+        "name": "/aligner/blocks.2/out_conv/Conv_output_0",
+        "type": "FLOAT16",
+        "shape": [
+          1,
+          11,
+          68,
+          120
+        ]
+      }
+    ],
+    "import": {
+      "returncode": 0,
+      "log": "temporalfix-import.log",
+      "artifact": "temporalfix.mlir",
+      "bytes": 142936,
+      "sha256": "9af12de1f1e21daf035ebe3d0df297f6d691b5f124742fea95c05caa89e0ac83"
+    },
+    "vulkan-ada": {
+      "returncode": 1,
+      "log": "temporalfix-vulkan-ada.log"
+    },
+    "llvm-cpu": {
+      "returncode": 0,
+      "log": "temporalfix-llvm-cpu.log",
+      "artifact": "temporalfix-llvm-cpu.vmfb",
+      "bytes": 126964,
+      "sha256": "e95b1e860bd04721fca8d20572c3b5626df22f9fcf6f14d859e4a3d4ac683458"
+    },
+    "vulkan-rdna3": {
+      "returncode": 1,
+      "log": "temporalfix-vulkan-rdna3.log"
+    },
+    "vulkan-generic": {
+      "returncode": 1,
+      "log": "temporalfix-vulkan-generic.log"
+    }
+  },
+  "span": {
+    "source": "build/chantier-nvidia/lot3-span-c64-block4-20261129/cpu/whole.onnx",
+    "sha256_source": "f6e79e4f83a81b47659924069a16ae8830349667a83b9542e8953921451236d4",
+    "effective": "build/chantier-nvidia/lot3-span-c64-block4-20261129/cpu/whole.onnx",
+    "sha256_effective": "f6e79e4f83a81b47659924069a16ae8830349667a83b9542e8953921451236d4",
+    "opsets": {
+      "": 20,
+      "com.microsoft.nchwc": 1,
+      "ai.onnx.ml": 5,
+      "ai.onnx.training": 1,
+      "ai.onnx.preview.training": 1,
+      "com.microsoft": 1,
+      "com.microsoft.experimental": 1,
+      "org.pytorch.aten": 1
+    },
+    "operators": {
+      "Add": 1,
+      "Conv": 4,
+      "Mul": 1,
+      "Relu": 2,
+      "Tanh": 1
+    },
+    "inputs": [
+      {
+        "name": "/block_3/Mul_output_0",
+        "type": "FLOAT16",
+        "shape": [
+          1,
+          64,
+          540,
+          960
+        ]
+      }
+    ],
+    "outputs": [
+      {
+        "name": "/block_4/Mul_output_0",
+        "type": "FLOAT16",
+        "shape": [
+          1,
+          64,
+          540,
+          960
+        ]
+      }
+    ],
+    "import": {
+      "returncode": 0,
+      "log": "span-import.log",
+      "artifact": "span.mlir",
+      "bytes": 464681,
+      "sha256": "b5e32dc460770fe767fcbfe5c731eddf1cfeeaa8f73473f4601802199b7c375f"
+    },
+    "vulkan-ada": {
+      "returncode": 1,
+      "log": "span-vulkan-ada.log"
+    },
+    "llvm-cpu": {
+      "returncode": 0,
+      "log": "span-llvm-cpu.log",
+      "artifact": "span-llvm-cpu.vmfb",
+      "bytes": 266765,
+      "sha256": "a1083b61df1c4b8399cbebaeb6e6dd17e7a267ff31f08c16750f4272984087ba"
+    },
+    "vulkan-rdna3": {
+      "returncode": 1,
+      "log": "span-vulkan-rdna3.log"
+    },
+    "vulkan-generic": {
+      "returncode": 1,
+      "log": "span-vulkan-generic.log"
+    }
+  },
+  "rife": {
+    "source": "build/chantier-nvidia/upgrade-11.5-20261130/hardware-certified-isolated/tmp/kirari-rife-fused-test/rife_v4.25-fusion3-384x640-de0fb71ae50fe082-bloc4.onnx",
+    "sha256_source": "6118b4fa1897d671cea4f740abbb8347e6b038177149660dfc90b3da0e161a6f",
+    "effective": "reports/portabilite-kirari-20261130/iree-burn/artifacts/rife-sortie-inferee.onnx",
+    "sha256_effective": "8fd4b4ae41fabf1eff832fe8f5eb50f01fb56c7c13ad1b0f6aa96088d15e430b",
+    "opsets": {
+      "": 16
+    },
+    "operators": {
+      "Add": 8,
+      "Conv": 10,
+      "ConvTranspose": 1,
+      "LeakyRelu": 10,
+      "Mul": 8
+    },
+    "inputs": [
+      {
+        "name": "/Concat_5_output_0",
+        "type": "FLOAT16",
+        "shape": [
+          1,
+          28,
+          384,
+          640
+        ]
+      }
+    ],
+    "outputs": [
+      {
+        "name": "/block4/lastconv/lastconv.0/ConvTranspose_output_0",
+        "type": "FLOAT16",
+        "shape": [
+          1,
+          52,
+          192,
+          320
+        ]
+      }
+    ],
+    "import": {
+      "returncode": 0,
+      "log": "rife-import.log",
+      "artifact": "rife.mlir",
+      "bytes": 454007,
+      "sha256": "ae8e57e057ccaaa1eaa51b5924f6cd0c0b6b56e9abcc39a51d1cdd815686bde3"
+    },
+    "vulkan-ada": {
+      "returncode": 0,
+      "log": "rife-vulkan-ada.log",
+      "artifact": "rife-vulkan-ada.vmfb",
+      "bytes": 372747,
+      "sha256": "e061cc930f6390893bd67bc071e10c1d7dcddf8ba1c65793448eb8bee175f6d5"
+    },
+    "llvm-cpu": {
+      "returncode": 0,
+      "log": "rife-llvm-cpu.log",
+      "artifact": "rife-llvm-cpu.vmfb",
+      "bytes": 312741,
+      "sha256": "34889c342c8407ad51eb0ccc744551cf5630b92c21d93d1d7c3f465eec76ea8b"
+    },
+    "vulkan-rdna3": {
+      "returncode": 0,
+      "log": "rife-vulkan-rdna3.log",
+      "artifact": "rife-vulkan-rdna3.vmfb",
+      "bytes": 372811,
+      "sha256": "431e720bcb5dd6a701709afbdff2aecf728447bac32aaee301449fe524d0017b"
+    },
+    "vulkan-generic": {
+      "returncode": 0,
+      "log": "rife-vulkan-generic.log",
+      "artifact": "rife-vulkan-generic.vmfb",
+      "bytes": 370539,
+      "sha256": "c314f34c90b78703da8889ac5cf6f65de1ea19c2bf3b199719e0746e87bd8eef"
+    }
+  }
+}

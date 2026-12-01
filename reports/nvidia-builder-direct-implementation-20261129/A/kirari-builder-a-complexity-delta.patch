@@ -1,0 +1,104 @@
+diff --git a/src/app/play/engine_install.cpp b/src/app/play/engine_install.cpp
+index e9274e1..8f16980 100644
+--- a/src/app/play/engine_install.cpp
++++ b/src/app/play/engine_install.cpp
+@@ -201,8 +201,13 @@ std::expected<void, Refusal> swap_in_place(const core::EnginePackage& package,
+                                            const std::vector<core::VendorFile>& vendor, std::string_view arch,
+                                            const std::filesystem::path& staging,
+                                            const std::filesystem::path& target,
+-                                           const InstallProgress& progress) {
++                                           const InstallProgress& progress, std::string& step) {
+   std::error_code error;
++  if (progress.stop.stop_requested()) {
++    std::filesystem::remove_all(staging, error);
++    return refuse(RefusalCode::Cancelled, std::string(core::engine_name(package.engine)));
++  }
++  step = i18n::tr("replacing the installed version");
+   // Chaque fichier sur le disque, puis la note en dernier (A36-03) : après une coupure, un dossier de version
+   // (ou un « .partiel » qui a sa note, recover_interrupted_install) est entier, jamais fait de fichiers
+   // vides.
+@@ -416,12 +421,8 @@ std::expected<std::filesystem::path, Refusal> install_steps(const EngineCatalog&
+     }
+     done_bytes += static_cast<double>(file.packed_size);
+   }
+-  if (progress.stop.stop_requested()) {
+-    std::filesystem::remove_all(staging, error);
+-    return refuse(RefusalCode::Cancelled, name);
+-  }
+-  step = i18n::tr("replacing the installed version");
+-  if (auto swapped = swap_in_place(package, vendor, progress.cuda_arch, staging, target, progress); !swapped)
++  if (auto swapped = swap_in_place(package, vendor, progress.cuda_arch, staging, target, progress, step);
++      !swapped)
+     return std::unexpected(swapped.error());
+   std::filesystem::remove(part, error);
+   report(1.0F, i18n::tr_format("{} installed", name));
+diff --git a/src/app/play/engine_vendor_deb.cpp b/src/app/play/engine_vendor_deb.cpp
+index eb30a37..f7f0252 100644
+--- a/src/app/play/engine_vendor_deb.cpp
++++ b/src/app/play/engine_vendor_deb.cpp
+@@ -119,6 +119,17 @@ std::optional<std::string_view> tar_name(std::string_view field) {
+   return field.substr(0, nul);
+ }
+ 
++bool valid_tar_header(std::string_view header) {
++  const auto magic = header.substr(257, 8);
++  constexpr std::string_view posix_magic(
++      "ustar\0"
++      "00",
++      8);
++  const bool posix = magic == posix_magic;
++  const bool gnu = magic == std::string_view("ustar  \0", 8);
++  return (posix || gnu) && (!posix || zeroes(header.substr(345, 155))) && tar_checksum(header);
++}
++
+ // Seuls les en-têtes ustar simples (POSIX ou GNU du fournisseur) sont nécessaires. Aucun chemin
+ // d'archive ne devient un chemin local ; liens, préfixes et extensions de nom ne sont pas acceptés.
+ std::expected<std::string_view, Refusal> tar_member(std::string_view tar, std::uint64_t expected_size,
+@@ -134,15 +145,7 @@ std::expected<std::string_view, Refusal> tar_member(std::string_view tar, std::u
+       return *member;
+     }
+     tar.remove_prefix(kTarBlock);
+-    const auto magic = header.substr(257, 8);
+-    constexpr std::string_view posix_magic(
+-        "ustar\0"
+-        "00",
+-        8);
+-    const bool posix = magic == posix_magic;
+-    const bool gnu = magic == std::string_view("ustar  \0", 8);
+-    if ((!posix && !gnu) || (posix && !zeroes(header.substr(345, 155))) || !tar_checksum(header))
+-      return bad_archive("en-tête tar invalide");
++    if (!valid_tar_header(header)) return bad_archive("en-tête tar invalide");
+     const auto name = tar_name(header.substr(0, 100));
+     const auto size = number(header.substr(124, 12), 8, true);
+     const auto mode = number(header.substr(100, 8), 8, true);
+diff --git a/src/core/model_index.cpp b/src/core/model_index.cpp
+index 685aee5..3fd549d 100644
+--- a/src/core/model_index.cpp
++++ b/src/core/model_index.cpp
+@@ -155,9 +155,8 @@ std::expected<EnginePackage, Refusal> parse_package(const toml::table& table, co
+                        .license = license->value_or("")};
+ }
+ 
+-std::expected<VendorFile, Refusal> parse_vendor_file(const toml::table& table, const std::string& where,
+-                                                     const std::vector<VendorFile>& previous) {
+-  VendorFile file;
++std::expected<void, Refusal> parse_vendor_identity(const toml::table& table, const std::string& where,
++                                                   VendorFile& file) {
+   auto id = fields::required<std::string>(table, "id", where);
+   if (!id) return std::unexpected(id.error());
+   const std::optional<EngineId> engine = parse_engine(*id);
+@@ -187,6 +186,14 @@ std::expected<VendorFile, Refusal> parse_vendor_file(const toml::table& table, c
+   if (!sha) return std::unexpected(sha.error());
+   if (!hex_digest(*sha)) return refuse(RefusalCode::FieldType, where + ".sha256");
+   file.sha256 = std::move(*sha);
++  return {};
++}
++
++std::expected<VendorFile, Refusal> parse_vendor_file(const toml::table& table, const std::string& where,
++                                                     const std::vector<VendorFile>& previous) {
++  VendorFile file;
++  if (auto identity = parse_vendor_identity(table, where, file); !identity)
++    return std::unexpected(identity.error());
+   const auto number = [&](std::string_view key, Range<std::int64_t> range,
+                           std::uint64_t& out) -> std::expected<void, Refusal> {
+     auto value = fields::required<std::int64_t>(table, key, where);

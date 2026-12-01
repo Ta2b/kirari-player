@@ -1,0 +1,14 @@
+Modèle /home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/hardware-certified-isolated/tmp/kirari-drba-fused-test/distil_drba_v2_lite_s05-fusion2-2176x3840-2a254537b573ff57-encode.onnx — opset 17, 16 tenseurs
+  entrée  /Resize_output_0/cast16 F16 [3,3,272,480]
+  sortie  /encode/cnn3/ConvTranspose_output_0 (à inférer)
+Avant les passes : 7 nœuds
+  Conv 3, LeakyRelu 3, ConvTranspose 1
+Après l'inférence des formes
+  entrée  /Resize_output_0/cast16 F16 [3,3,272,480]
+  sortie  /encode/cnn3/ConvTranspose_output_0 F16 [3,16,272,480]
+Après la préparation Vulkan (matrices coopératives, float16 du modèle) : 9 nœuds
+  Conv 7, Concat 1, DepthToSpace 1
+Mémoire
+  arène 23.9 Mio pour 8 tampons (sans réutilisation : 32.9 Mio)
+  constantes 18.1 Kio
+  entrées et sorties 14.2 Mio

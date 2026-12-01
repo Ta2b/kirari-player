@@ -1,0 +1,20 @@
+{
+  "scope": "CPU preparation only; FP32 fragment accumulator then explicit FP16 phase storage, no GPU",
+  "historical_package_sha256": "bdb50f8a525f65107686c6db3075714a5f8b0f8b93d67faf4b68c82bdd3d25cf",
+  "package_sha256": "703128f42b9245112e90fa3678c82315d1551fba50a3b3c65e767c3379017348",
+  "unchanged_plan_sha256": "ff40472a602d036a6c1d9077388bc927d5a597af884bc0463201b021c93508ca",
+  "changed_shaders": {
+    "relu.spv": {
+      "old_sha256": "e5c3c4ce06b27cff944cc6cdd93f72b7851ff9ff7b225de9d73614c543d85d18",
+      "new_sha256": "0d465c8eef6fa06bfaa5b25eca6810c859dd30f5f13215016ea38766724d712c"
+    },
+    "fused_gate.spv": {
+      "old_sha256": "292e21b141712cb7c123f67c11daf9369cf50303834bd6bf63c6c3c511490787",
+      "new_sha256": "b701278f855d62f1025b5d8778ed22add5a21b313c4e9688979fc67266721415"
+    }
+  },
+  "validated_shader_count": 6,
+  "unchanged_asset_count": 75,
+  "guard_db": 75.5711,
+  "owner_gpu_authorization_required": true
+}

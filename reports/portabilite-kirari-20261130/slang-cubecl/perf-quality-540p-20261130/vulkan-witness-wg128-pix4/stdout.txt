@@ -1,0 +1,6 @@
+device	NVIDIA GeForce RTX 4070 Ti	wg	128	pix	4
+device	NVIDIA GeForce RTX 4070 Ti
+launches	1
+resident_bytes	66364480
+staging_bytes	66364480
+parity	conv	count	8294400	bad	0	max_abs	0

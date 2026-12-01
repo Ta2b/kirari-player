@@ -1,0 +1,46 @@
+[
+  {
+    "input": "synthetic",
+    "baseline": {
+      "nonfinite": 0,
+      "psnr_db": 72.26454135452666,
+      "max_abs": 0.010898053646087646,
+      "p99_abs": 0.0007613897323608398
+    },
+    "candidate": {
+      "nonfinite": 0,
+      "psnr_db": 72.26450969328934,
+      "max_abs": 0.010898053646087646,
+      "p99_abs": 0.0007613897323608398
+    },
+    "candidate_vs_baseline": {
+      "nonfinite": 0,
+      "psnr_db": 120.18918824195744,
+      "max_abs": 0.00048828125,
+      "p99_abs": 0.0
+    },
+    "accepted": true
+  },
+  {
+    "input": "real",
+    "baseline": {
+      "nonfinite": 0,
+      "psnr_db": 69.23846928854444,
+      "max_abs": 0.02026832103729248,
+      "p99_abs": 0.0011878609657287598
+    },
+    "candidate": {
+      "nonfinite": 0,
+      "psnr_db": 69.23847747301485,
+      "max_abs": 0.02026832103729248,
+      "p99_abs": 0.0011878609657287598
+    },
+    "candidate_vs_baseline": {
+      "nonfinite": 0,
+      "psnr_db": 118.15507737861131,
+      "max_abs": 0.00048828125,
+      "p99_abs": 0.0
+    },
+    "accepted": true
+  }
+]

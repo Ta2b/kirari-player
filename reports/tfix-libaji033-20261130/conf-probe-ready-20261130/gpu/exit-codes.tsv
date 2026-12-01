@@ -1,0 +1,9 @@
+materiel	0
+partial-probe	0
+partial-oracle	0
+memcheck	0
+racecheck	0
+synccheck	0
+initcheck	0
+production-probe	0
+production-oracle	0

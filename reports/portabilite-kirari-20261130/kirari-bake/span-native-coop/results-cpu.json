@@ -1,0 +1,615 @@
+{
+  "captured_symbol": "vertical::convolution<64,false,true,true,false>",
+  "captured_calls_c1_c2": 80,
+  "model_sha256": "b308e93c3dda3c4f9f968295b2b7b8d1c0583a711bca53a08d51134d9d1cbd5c",
+  "rgb_sha256": "53ad5d7fbd6363c475fab62d5340f59b0ac0e28b6e1fdea2e616020406c4cf9b",
+  "rgb_layout": "NCHW FP32 [1,3,1080,1920]",
+  "crop_xywh": [
+    436,
+    308,
+    70,
+    26
+  ],
+  "source": "ORT CPU FP32 aux fronti\u00e8res des 16 C1/C2, converties HWC FP16",
+  "comparison": "cooperative-shaped scalar vs scalar shader and independent NumPy",
+  "shaders": {
+    "n8": "f28762843fa59f5d1587fbd27fa87d526b8cd04a31ed4e25959ded926d965775",
+    "n16": "bfde6777d45ad044e99a350378dc785844d357368b9511e605d2d91c3ec1ab1d"
+  },
+  "cases": [
+    {
+      "case": "c1-1",
+      "rows": [
+        0,
+        13
+      ],
+      "compared": 29120,
+      "different": 0,
+      "updated": 29120,
+      "weight_pack_sha256": "6a183ac4e7fafafac4e27c45a56a0bbc169a285a7ffcc5b55e131bf266ce29f6",
+      "tiles": {
+        "n8": {
+          "grid": [
+            3,
+            7,
+            8
+          ],
+          "writes": 29120,
+          "different_words": 0,
+          "sha256": "eb0037b90046b67f6143d07c9bee7b770fd0ac4fe618ab0f0cb6a0ceba851a4d"
+        },
+        "n16": {
+          "grid": [
+            3,
+            7,
+            4
+          ],
+          "writes": 29120,
+          "different_words": 0,
+          "sha256": "eb0037b90046b67f6143d07c9bee7b770fd0ac4fe618ab0f0cb6a0ceba851a4d"
+        }
+      }
+    },
+    {
+      "case": "c2-1",
+      "rows": [
+        0,
+        13
+      ],
+      "compared": 29120,
+      "different": 0,
+      "updated": 29120,
+      "weight_pack_sha256": "459f47716e17338f767f16aa1837e09115b3ddc84b0225a973794a0ce9595324",
+      "tiles": {
+        "n8": {
+          "grid": [
+            3,
+            7,
+            8
+          ],
+          "writes": 29120,
+          "different_words": 0,
+          "sha256": "8fa0ab9cca39e53fa24a5f1d0dbf7704e854efb46c11d637b9a7323516868a8d"
+        },
+        "n16": {
+          "grid": [
+            3,
+            7,
+            4
+          ],
+          "writes": 29120,
+          "different_words": 0,
+          "sha256": "8fa0ab9cca39e53fa24a5f1d0dbf7704e854efb46c11d637b9a7323516868a8d"
+        }
+      }
+    },
+    {
+      "case": "c1-2",
+      "rows": [
+        0,
+        13
+      ],
+      "compared": 29120,
+      "different": 0,
+      "updated": 29120,
+      "weight_pack_sha256": "40550a729d7901a1f34717a6b33cbbe609e3e21834faff35c639b59fa257dd5c",
+      "tiles": {
+        "n8": {
+          "grid": [
+            3,
+            7,
+            8
+          ],
+          "writes": 29120,
+          "different_words": 0,
+          "sha256": "daaf423cb90b798c40e43b28291008e64697e8e7c5072af82a186e1c2296c66c"
+        },
+        "n16": {
+          "grid": [
+            3,
+            7,
+            4
+          ],
+          "writes": 29120,
+          "different_words": 0,
+          "sha256": "daaf423cb90b798c40e43b28291008e64697e8e7c5072af82a186e1c2296c66c"
+        }
+      }
+    },
+    {
+      "case": "c2-2",
+      "rows": [
+        0,
+        13
+      ],
+      "compared": 29120,
+      "different": 0,
+      "updated": 29120,
+      "weight_pack_sha256": "b05bc4ad01a77a9de8e1b14758749080fbf15e64ce1ff929ab9239cebe6dbcfe",
+      "tiles": {
+        "n8": {
+          "grid": [
+            3,
+            7,
+            8
+          ],
+          "writes": 29120,
+          "different_words": 0,
+          "sha256": "124e14870a0e440bd2211e6f44be97c2d8ee7f0fff4e1cd65ffe56470b2f86cd"
+        },
+        "n16": {
+          "grid": [
+            3,
+            7,
+            4
+          ],
+          "writes": 29120,
+          "different_words": 0,
+          "sha256": "124e14870a0e440bd2211e6f44be97c2d8ee7f0fff4e1cd65ffe56470b2f86cd"
+        }
+      }
+    },
+    {
+      "case": "c1-3",
+      "rows": [
+        0,
+        13
+      ],
+      "compared": 29120,
+      "different": 0,
+      "updated": 29120,
+      "weight_pack_sha256": "4cbe8fc6d8da3a194530cae67c9d785233f804ec0a9505bf9a076be5eb5fd3ee",
+      "tiles": {
+        "n8": {
+          "grid": [
+            3,
+            7,
+            8
+          ],
+          "writes": 29120,
+          "different_words": 0,
+          "sha256": "67ebb40fdc6127490deb2c108ce46eec687f524a88f5ae94db49ca20ef7e1c85"
+        },
+        "n16": {
+          "grid": [
+            3,
+            7,
+            4
+          ],
+          "writes": 29120,
+          "different_words": 0,
+          "sha256": "67ebb40fdc6127490deb2c108ce46eec687f524a88f5ae94db49ca20ef7e1c85"
+        }
+      }
+    },
+    {
+      "case": "c2-3",
+      "rows": [
+        0,
+        13
+      ],
+      "compared": 29120,
+      "different": 0,
+      "updated": 29120,
+      "weight_pack_sha256": "b466f8913a82fd075f6073099ce2afb453b438f090cc08fd11e067473e47047d",
+      "tiles": {
+        "n8": {
+          "grid": [
+            3,
+            7,
+            8
+          ],
+          "writes": 29120,
+          "different_words": 0,
+          "sha256": "296abeab239e9eff5ab72f816d1b5a6b6ea9e1d2728ac01dd9634d95073a1cce"
+        },
+        "n16": {
+          "grid": [
+            3,
+            7,
+            4
+          ],
+          "writes": 29120,
+          "different_words": 0,
+          "sha256": "296abeab239e9eff5ab72f816d1b5a6b6ea9e1d2728ac01dd9634d95073a1cce"
+        }
+      }
+    },
+    {
+      "case": "c1-4",
+      "rows": [
+        0,
+        13
+      ],
+      "compared": 29120,
+      "different": 0,
+      "updated": 29120,
+      "weight_pack_sha256": "7ee09ab435b8d3124a159910b9f693d5f1df5120da4ce9b64ccb8f2baa5828bc",
+      "tiles": {
+        "n8": {
+          "grid": [
+            3,
+            7,
+            8
+          ],
+          "writes": 29120,
+          "different_words": 0,
+          "sha256": "3f459be4c494cbe9f51a7fa5651045cbf6010bc33558247b05a7d576387d5405"
+        },
+        "n16": {
+          "grid": [
+            3,
+            7,
+            4
+          ],
+          "writes": 29120,
+          "different_words": 0,
+          "sha256": "3f459be4c494cbe9f51a7fa5651045cbf6010bc33558247b05a7d576387d5405"
+        }
+      }
+    },
+    {
+      "case": "c2-4",
+      "rows": [
+        0,
+        13
+      ],
+      "compared": 29120,
+      "different": 0,
+      "updated": 29120,
+      "weight_pack_sha256": "308573fc9867568ad810c400cddbfc66b9a9d5f28e48c326e4127db4200190fa",
+      "tiles": {
+        "n8": {
+          "grid": [
+            3,
+            7,
+            8
+          ],
+          "writes": 29120,
+          "different_words": 0,
+          "sha256": "1711503e2ff50d418b371a9b1914caa546b580b608bdf9ee11a8d563d8cf6838"
+        },
+        "n16": {
+          "grid": [
+            3,
+            7,
+            4
+          ],
+          "writes": 29120,
+          "different_words": 0,
+          "sha256": "1711503e2ff50d418b371a9b1914caa546b580b608bdf9ee11a8d563d8cf6838"
+        }
+      }
+    },
+    {
+      "case": "c1-5",
+      "rows": [
+        0,
+        13
+      ],
+      "compared": 29120,
+      "different": 0,
+      "updated": 29120,
+      "weight_pack_sha256": "58d29934431583fbe89d879dcddacb8fe55ef47f3f618daeb6953cb23ec062f4",
+      "tiles": {
+        "n8": {
+          "grid": [
+            3,
+            7,
+            8
+          ],
+          "writes": 29120,
+          "different_words": 0,
+          "sha256": "ad5624b5737579a50a777ac10ce984b71473474d2a080bc52cb8aaded7447285"
+        },
+        "n16": {
+          "grid": [
+            3,
+            7,
+            4
+          ],
+          "writes": 29120,
+          "different_words": 0,
+          "sha256": "ad5624b5737579a50a777ac10ce984b71473474d2a080bc52cb8aaded7447285"
+        }
+      }
+    },
+    {
+      "case": "c2-5",
+      "rows": [
+        0,
+        13
+      ],
+      "compared": 29120,
+      "different": 0,
+      "updated": 29120,
+      "weight_pack_sha256": "7dcbc110bd36583b76fdba72c2be54693d4b135c2afe841b287d36bc66ee4aec",
+      "tiles": {
+        "n8": {
+          "grid": [
+            3,
+            7,
+            8
+          ],
+          "writes": 29120,
+          "different_words": 0,
+          "sha256": "e6eb1d468613ab229180b0a985adb54b98a3a5760d896a96767206440dc6cce8"
+        },
+        "n16": {
+          "grid": [
+            3,
+            7,
+            4
+          ],
+          "writes": 29120,
+          "different_words": 0,
+          "sha256": "e6eb1d468613ab229180b0a985adb54b98a3a5760d896a96767206440dc6cce8"
+        }
+      }
+    },
+    {
+      "case": "c1-6",
+      "rows": [
+        0,
+        13
+      ],
+      "compared": 29120,
+      "different": 0,
+      "updated": 29120,
+      "weight_pack_sha256": "1fa225b014e3911180dd1dc94088fc532cffe46d6fc72fb0730809dacfd2ab8c",
+      "tiles": {
+        "n8": {
+          "grid": [
+            3,
+            7,
+            8
+          ],
+          "writes": 29120,
+          "different_words": 0,
+          "sha256": "c6697f4cfcfab0068b92c83d0163d1a4c944acdf501bafb689bc5657c78af0bb"
+        },
+        "n16": {
+          "grid": [
+            3,
+            7,
+            4
+          ],
+          "writes": 29120,
+          "different_words": 0,
+          "sha256": "c6697f4cfcfab0068b92c83d0163d1a4c944acdf501bafb689bc5657c78af0bb"
+        }
+      }
+    },
+    {
+      "case": "c2-6",
+      "rows": [
+        0,
+        13
+      ],
+      "compared": 29120,
+      "different": 0,
+      "updated": 29120,
+      "weight_pack_sha256": "4e91bdfb3e593364d24927bf9cb29dd88a0b46914ae7c3cb2e9cc57f25fceef8",
+      "tiles": {
+        "n8": {
+          "grid": [
+            3,
+            7,
+            8
+          ],
+          "writes": 29120,
+          "different_words": 0,
+          "sha256": "234dd26d3f4a1e579b0b124deb86a8a43b52137013e76f78fdcd48c3c97f000a"
+        },
+        "n16": {
+          "grid": [
+            3,
+            7,
+            4
+          ],
+          "writes": 29120,
+          "different_words": 0,
+          "sha256": "234dd26d3f4a1e579b0b124deb86a8a43b52137013e76f78fdcd48c3c97f000a"
+        }
+      }
+    },
+    {
+      "case": "c1-7",
+      "rows": [
+        0,
+        13
+      ],
+      "compared": 29120,
+      "different": 0,
+      "updated": 29120,
+      "weight_pack_sha256": "02b61de5b874b1e5387e537c4d092f44903bf81080e4dba730cdd3e906a66d6e",
+      "tiles": {
+        "n8": {
+          "grid": [
+            3,
+            7,
+            8
+          ],
+          "writes": 29120,
+          "different_words": 0,
+          "sha256": "7f49d48159f39c571d0e0707369bda8dbabd45116627b656e6ea4a4091c99f06"
+        },
+        "n16": {
+          "grid": [
+            3,
+            7,
+            4
+          ],
+          "writes": 29120,
+          "different_words": 0,
+          "sha256": "7f49d48159f39c571d0e0707369bda8dbabd45116627b656e6ea4a4091c99f06"
+        }
+      }
+    },
+    {
+      "case": "c2-7",
+      "rows": [
+        0,
+        13
+      ],
+      "compared": 29120,
+      "different": 0,
+      "updated": 29120,
+      "weight_pack_sha256": "bb14f64f93b59d5dd65bbf020556d0de4ac9934b4a9cda45d020e459431ff25b",
+      "tiles": {
+        "n8": {
+          "grid": [
+            3,
+            7,
+            8
+          ],
+          "writes": 29120,
+          "different_words": 0,
+          "sha256": "d376b45f58cf15f505fce385f93461645350b7b88680d7b15f393ddb78b15d2e"
+        },
+        "n16": {
+          "grid": [
+            3,
+            7,
+            4
+          ],
+          "writes": 29120,
+          "different_words": 0,
+          "sha256": "d376b45f58cf15f505fce385f93461645350b7b88680d7b15f393ddb78b15d2e"
+        }
+      }
+    },
+    {
+      "case": "c1-8",
+      "rows": [
+        0,
+        13
+      ],
+      "compared": 29120,
+      "different": 0,
+      "updated": 29120,
+      "weight_pack_sha256": "2ebf808ccf48c4a08c594967860b64ec9cb19dd4285cc7c221eb948aaba02f90",
+      "tiles": {
+        "n8": {
+          "grid": [
+            3,
+            7,
+            8
+          ],
+          "writes": 29120,
+          "different_words": 0,
+          "sha256": "403c5a8a73a57a624cd9007600efd80c072d614cbeff4362d701e883c5427bac"
+        },
+        "n16": {
+          "grid": [
+            3,
+            7,
+            4
+          ],
+          "writes": 29120,
+          "different_words": 0,
+          "sha256": "403c5a8a73a57a624cd9007600efd80c072d614cbeff4362d701e883c5427bac"
+        }
+      }
+    },
+    {
+      "case": "c2-8",
+      "rows": [
+        0,
+        13
+      ],
+      "compared": 29120,
+      "different": 0,
+      "updated": 29120,
+      "weight_pack_sha256": "e55f17c338b575a3172af044360323c39851be4a19d96978aa5b86dfd72c6d00",
+      "tiles": {
+        "n8": {
+          "grid": [
+            3,
+            7,
+            8
+          ],
+          "writes": 29120,
+          "different_words": 0,
+          "sha256": "bf4a59583a9fbcc3e8ee4931ad4db069758781d23f719bd1ea32c628cbc79c40"
+        },
+        "n16": {
+          "grid": [
+            3,
+            7,
+            4
+          ],
+          "writes": 29120,
+          "different_words": 0,
+          "sha256": "bf4a59583a9fbcc3e8ee4931ad4db069758781d23f719bd1ea32c628cbc79c40"
+        }
+      }
+    },
+    {
+      "case": "c2-8-masked-band",
+      "rows": [
+        3,
+        12
+      ],
+      "compared": 29120,
+      "different": 0,
+      "updated": 11008,
+      "weight_pack_sha256": "e55f17c338b575a3172af044360323c39851be4a19d96978aa5b86dfd72c6d00",
+      "tiles": {
+        "n8": {
+          "grid": [
+            3,
+            5,
+            8
+          ],
+          "writes": 11008,
+          "different_words": 0,
+          "sha256": "9b7d0082eaa529c5335bc98e314f721ce78cd6dabccd4bb26926f85dc54c4bca"
+        },
+        "n16": {
+          "grid": [
+            3,
+            5,
+            4
+          ],
+          "writes": 11008,
+          "different_words": 0,
+          "sha256": "9b7d0082eaa529c5335bc98e314f721ce78cd6dabccd4bb26926f85dc54c4bca"
+        }
+      }
+    },
+    {
+      "case": "dyadic",
+      "rows": [
+        0,
+        13
+      ],
+      "compared": 29120,
+      "different": 0,
+      "updated": 29120,
+      "weight_pack_sha256": "f87148034cb5f5538ad1f48ab404e47143b2fbc4750259452aa950a08580a9af",
+      "tiles": {
+        "n8": {
+          "grid": [
+            3,
+            7,
+            8
+          ],
+          "writes": 29120,
+          "different_words": 0,
+          "sha256": "882a0b2e2eaedaff867038198e44fb78cfe5f46fa669d152024d8d9b26718773"
+        },
+        "n16": {
+          "grid": [
+            3,
+            7,
+            4
+          ],
+          "writes": 29120,
+          "different_words": 0,
+          "sha256": "882a0b2e2eaedaff867038198e44fb78cfe5f46fa669d152024d8d9b26718773"
+        }
+      }
+    }
+  ]
+}

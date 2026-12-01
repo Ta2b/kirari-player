@@ -1,0 +1,49 @@
+{
+  "gpu": "GPU-734b8f77-0247-bd1e-82eb-5a94bb031e31, NVIDIA GeForce RTX 4070 Ti, 620.70.06",
+  "module": {
+    "commit": "fb6b1b58d4d3054904bbaff3ec60e23b322b2168",
+    "gpu": false,
+    "fingerprints": {
+      "RIFE": "3eb732be3f43e5ab",
+      "GMFSS": "fab4cd93469e935af014bfea0128a609c082afafb0b3bc4badbf59c930b9e176"
+    },
+    "sha256": {
+      "stage/kirari_backend_tensorrt.so": "a8b7ea2f2201cb57c656453ff2172c2a64aaf559c6bf7a9bacf09e19ae59bb5c",
+      "rife_native_net.cu.o": "be8c97c198ae1a7dc8562ab12cbf4ba036768a4eaa002ff76c2908194de1a44b",
+      "tensorrt_rife_fused.cpp.o": "ccfe357e4a8e728eaad662bb0b7a5e912630095735c42537db3187a219c40ff7",
+      "tensorrt_gmfss_fused.cpp.o": "1eeafaabdd62b942efaacc3f96167740381a4dae2bc473e12fbef9c42baef4ed",
+      "gmfss_trial.cpp.o": "75c9a9936255fd550f38d9b9a10ea1370c0e94492ac3e1c2dc58454acb606b36",
+      "probe.patch": "3fd5706a1d2e3ebc5d3c13c2bde60b97b12e9e3bd05e9e8e9c17162bc19c75e4",
+      "overlay/src/gpu/cuda/backend/rife_tile_shortlist_data.h": "ee341dc66d9fd026fe936e6b254130e4494d9b6ed111396b0ce759088c864281",
+      "overlay/src/gpu/cuda/backend/rife_tile_shortlist.h": "32d553680b225d01289c0bbb71c2503b61c7f11361bf630bb1908c275a7516a9"
+    },
+    "shortlist": {
+      "calibration_log_sha256": "d4f48e38ae6dfd4da099e0b0467d2efc030cd25cc38963081ec388adc616b32d",
+      "heldout_log_sha256": "035b12fa5c5ca7968a33422361348262052aadcb7981e225253babb75d5c4b85",
+      "calibration_fingerprint": "829552d84555cebc",
+      "layers": 171,
+      "base_configs": 483,
+      "heldout_winners_covered": 171,
+      "header_sha256": "ee341dc66d9fd026fe936e6b254130e4494d9b6ed111396b0ce759088c864281"
+    }
+  },
+  "video": "ddc246d71ef9b54dddce34414fd92d06797f930137bef7064bbb949bc4f2ec38",
+  "plans": {
+    "aji-v3-0b6ea70b157afe7afe8321e6805ac48312f4a147a8a9d3a201aa83bd78d3ebd6.engine": "70f5b6da2ac66b6b7a543e992b73f220472050c3007408106d9047a4ab934dcc",
+    "aji-v3-1e35c68045666a472bea2235266c180be7080690ee7f262ffc7cd559f6a13ace.engine": "d872ce071306f36fb6c10e1ed8567f9f6712e84f0f9bae1a8397be79e403972d",
+    "aji-v3-4f80c5720b287b92f4fc55e7bbc1c6cb9005e0664d3eb7a5937704a864959b6f.engine": "ba2aec79de3fb6d41c05b60a7562bcb83927388f472e9bb25003852c0dbb2799",
+    "aji-v3-87a1f84e4d84800e2f5521e1207172f0593b1f12f9576e52004c22bd6e000ed2.engine": "7bba9887c722616eab1942e42cc22b95901065038c3effdf53d4f195c8248c81",
+    "aji-v3-8814ee9a83d2dae1378d8ff16c7e25815181660163c3e23ddddc24ba0d0793a9.engine": "581feabecbed7d6dc40bbc2a64583134d64ee9298ed13e85fee0793dc4669661",
+    "aji-v3-bcaf7814e639987eba482d9d9f24ba649d1db2d859a950118ef3741182e65688.engine": "c7e0a946af407d6da28dd5eaeb3a846ba0e9eeb8554af5855c4f4a889997d06b",
+    "aji-v3-c73f9a43b5f9cb3da6d1e3e5dfd0c1c930446d452a24afbf630023f30ebd0353.engine": "6598ae5df100747fb10fe70694b152513915069f0eb36d841ef38e29d83d82f7",
+    "aji-v3-d9b83bc11fc21e9ea2c64e71c12c08c40b18babc99d2784c2a6875b1e1524032.engine": "123d8500c6f7b6027b79002510b00afdebbe0bde9821c65a7b08796ef94ea966",
+    "aji-v3-da960b606640104a3455b72430f023e408bbf638de5c6ae928ccd0438b6b44f7.engine": "3e5e7e80ce75f33e95b8727d1676dd805222dba5d62d6e46b759dfe5b3929209",
+    "aji-v3-f1d761da9b82101eeccd402770fc5cecab6b13714f2654915ab25fe6cfe2629e.engine": "0c79b19c7d7b3b8ece3986be9a5db8db8f798a658c16001ae7de3b70dfe5a528",
+    "aji-v3-f39e0d4da93c0fb13c4c9a1bab3bd71e20f1075841c9364589e8ea3b2d53c332.engine": "a6da6b748e382f9c5a8d8ffd5b364ecf374bb7c6a220375c436138edb5d92d51"
+  },
+  "desktop_diagnostic": true,
+  "compute_before": [
+    "/usr/bin/kwin_wayland"
+  ],
+  "shortlist_requested": false
+}

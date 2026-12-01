@@ -1,0 +1,36 @@
+{
+  "resolution": [
+    3840,
+    2160
+  ],
+  "format": "RGBA16",
+  "frames": {
+    "both": {
+      "sha256": {
+        "nia-gpu-span-split-v1": "b7a90d2565160a33b8998c56d99651504403897a64d895ebe55369cf17e98e41",
+        "nia-gpu-span-present-v4": "b7a90d2565160a33b8998c56d99651504403897a64d895ebe55369cf17e98e41"
+      },
+      "bytes": 66355200,
+      "byte_exact": true
+    },
+    "times": {
+      "sha256": {
+        "nia-gpu-span-split-v1": "9a3e71259722a43e53490b62327b502eeb14ee624e0d6fe883245770619d410c",
+        "nia-gpu-span-present-v4": "9a3e71259722a43e53490b62327b502eeb14ee624e0d6fe883245770619d410c"
+      },
+      "bytes": 66355200,
+      "byte_exact": true
+    }
+  },
+  "driver": "620.73.04",
+  "physical": true,
+  "gpu_motion_readbacks": 0,
+  "explicit_submits": {
+    "both": 20,
+    "times": 2
+  },
+  "implicit_submits": {
+    "both": 0,
+    "times": 0
+  }
+}

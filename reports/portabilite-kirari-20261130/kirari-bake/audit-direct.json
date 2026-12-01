@@ -1,0 +1,1030 @@
+{
+  "pnnx_sha256": "4db234cb90a27dc15e04e0d0edf5706c7a488ab8e6235cf8c146c6ec80fd9355",
+  "audit_sha256": "89f5fbf26246fcf76e2a869c9c3b066e5916dc2fdc16011f8a6a0466fac1d742",
+  "precision": "direct",
+  "device": [],
+  "rows": [
+    {
+      "graph": "onnx/2x_AnimeJaNai_HD_V3.1Sharp1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx",
+      "source": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/lecteur-zml/src/app/models/onnx/2x_AnimeJaNai_HD_V3.1Sharp1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx",
+      "mode": "direct",
+      "sha256": "dde763c8202cfebac5ec030ea6644f3ee339ea35bbda8a76e257405399552f0f",
+      "onnx_operators": {
+        "ai.onnx::Add": 8,
+        "ai.onnx::Concat": 5,
+        "ai.onnx::Conv": 35,
+        "ai.onnx::DepthToSpace": 1,
+        "ai.onnx::Div": 2,
+        "ai.onnx::Gather": 6,
+        "ai.onnx::Mod": 4,
+        "ai.onnx::Mul": 12,
+        "ai.onnx::Pad": 1,
+        "ai.onnx::Relu": 16,
+        "ai.onnx::Reshape": 4,
+        "ai.onnx::Shape": 2,
+        "ai.onnx::Slice": 3,
+        "ai.onnx::Sub": 2,
+        "ai.onnx::Tanh": 8,
+        "ai.onnx::Transpose": 2,
+        "ai.onnx::Unsqueeze": 9
+      },
+      "inputs": [
+        {
+          "name": "input",
+          "shape": [
+            1,
+            3,
+            1080,
+            1920
+          ],
+          "dtype": "f16"
+        }
+      ],
+      "onnx_outputs": [
+        "output"
+      ],
+      "pnnx_exit": 0,
+      "ncnn": {
+        "proof": null,
+        "status": "error",
+        "error": "load_param refusé"
+      },
+      "audit_exit": 2,
+      "status": "ncnn_rejected",
+      "diagnostic": "layer Conv not exists or registered\n",
+      "converter_log": "up=1\nignore Conv Conv_59 param kernel_shape=(3,3)\nignore Conv Conv_59 param pads=(1,1,1,1)\nignore Conv Conv_59 param strides=(1,1)\nignore Conv Conv_61 param auto_pad=NOTSET\nignore Conv Conv_61 param dilations=(1,1)\nignore Conv Conv_61 param group=1\nignore Conv Conv_61 param kernel_shape=(3,3)\nignore Conv Conv_61 param pads=(1,1,1,1)\nignore Conv Conv_61 param strides=(1,1)\nignore Conv Conv_63 param auto_pad=NOTSET\nignore Conv Conv_63 param dilations=(1,1)\nignore Conv Conv_63 param group=1\nignore Conv Conv_63 param kernel_shape=(3,3)\nignore Conv Conv_63 param pads=(1,1,1,1)\nignore Conv Conv_63 param strides=(1,1)\nignore Conv Conv_65 param auto_pad=NOTSET\nignore Conv Conv_65 param dilations=(1,1)\nignore Conv Conv_65 param group=1\nignore Conv Conv_65 param kernel_shape=(1,1)\nignore Conv Conv_65 param pads=(0,0,0,0)\nignore Conv Conv_65 param strides=(1,1)\nignore Conv Conv_68 param auto_pad=NOTSET\nignore Conv Conv_68 param dilations=(1,1)\nignore Conv Conv_68 param group=1\nignore Conv Conv_68 param kernel_shape=(3,3)\nignore Conv Conv_68 param pads=(1,1,1,1)\nignore Conv Conv_68 param strides=(1,1)\nignore Conv Conv_70 param auto_pad=NOTSET\nignore Conv Conv_70 param dilations=(1,1)\nignore Conv Conv_70 param group=1\nignore Conv Conv_70 param kernel_shape=(3,3)\nignore Conv Conv_70 param pads=(1,1,1,1)\nignore Conv Conv_70 param strides=(1,1)\nignore Conv Conv_72 param auto_pad=NOTSET\nignore Conv Conv_72 param dilations=(1,1)\nignore Conv Conv_72 param group=1\nignore Conv Conv_72 param kernel_shape=(3,3)\nignore Conv Conv_72 param pads=(1,1,1,1)\nignore Conv Conv_72 param strides=(1,1)\nignore Conv Conv_74 param auto_pad=NOTSET\nignore Conv Conv_74 param dilations=(1,1)\nignore Conv Conv_74 param group=1\nignore Conv Conv_74 param kernel_shape=(1,1)\nignore Conv Conv_74 param pads=(0,0,0,0)\nignore Conv Conv_74 param strides=(1,1)\nignore Conv Conv_78 param auto_pad=NOTSET\nignore Conv Conv_78 param dilations=(1,1)\nignore Conv Conv_78 param group=1\nignore Conv Conv_78 param kernel_shape=(1,1)\nignore Conv Conv_78 param pads=(0,0,0,0)\nignore Conv Conv_78 param strides=(1,1)\nignore Conv Conv_79 param auto_pad=NOTSET\nignore Conv Conv_79 param dilations=(1,1)\nignore Conv Conv_79 param group=1\nignore Conv Conv_79 param kernel_shape=(3,3)\nignore Conv Conv_79 param pads=(1,1,1,1)\nignore Conv Conv_79 param strides=(1,1)\nmodel inputshape = [1,3,1080,1920]f16\nFLOPS = 2.654G\nmemory OPS = 2.982G\n"
+    },
+    {
+      "graph": "onnx/2x_AnimeJaNai_HD_V3.1Sharp1_Performance_SPANF3_b5f48_unshuffle_fp16.onnx",
+      "source": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/lecteur-zml/src/app/models/onnx/2x_AnimeJaNai_HD_V3.1Sharp1_Performance_SPANF3_b5f48_unshuffle_fp16.onnx",
+      "mode": "direct",
+      "sha256": "72246eded3aab52f8d1a71613c0a1d900734b358d1820b62eb36f1ed376e1cf4",
+      "onnx_operators": {
+        "ai.onnx::Add": 5,
+        "ai.onnx::Concat": 5,
+        "ai.onnx::Conv": 23,
+        "ai.onnx::DepthToSpace": 1,
+        "ai.onnx::Div": 2,
+        "ai.onnx::Gather": 6,
+        "ai.onnx::Mod": 4,
+        "ai.onnx::Mul": 9,
+        "ai.onnx::Pad": 1,
+        "ai.onnx::Relu": 10,
+        "ai.onnx::Reshape": 4,
+        "ai.onnx::Shape": 2,
+        "ai.onnx::Slice": 3,
+        "ai.onnx::Sub": 2,
+        "ai.onnx::Tanh": 5,
+        "ai.onnx::Transpose": 2,
+        "ai.onnx::Unsqueeze": 9
+      },
+      "inputs": [
+        {
+          "name": "input",
+          "shape": [
+            1,
+            3,
+            1080,
+            1920
+          ],
+          "dtype": "f16"
+        }
+      ],
+      "onnx_outputs": [
+        "output"
+      ],
+      "pnnx_exit": 0,
+      "ncnn": {
+        "proof": null,
+        "status": "error",
+        "error": "load_param refusé"
+      },
+      "audit_exit": 2,
+      "status": "ncnn_rejected",
+      "diagnostic": "layer Conv not exists or registered\n",
+      "converter_log": "up=1\nignore Conv Conv_32 param kernel_shape=(3,3)\nignore Conv Conv_32 param pads=(1,1,1,1)\nignore Conv Conv_32 param strides=(1,1)\nignore Conv Conv_34 param auto_pad=NOTSET\nignore Conv Conv_34 param dilations=(1,1)\nignore Conv Conv_34 param group=1\nignore Conv Conv_34 param kernel_shape=(3,3)\nignore Conv Conv_34 param pads=(1,1,1,1)\nignore Conv Conv_34 param strides=(1,1)\nignore Conv Conv_36 param auto_pad=NOTSET\nignore Conv Conv_36 param dilations=(1,1)\nignore Conv Conv_36 param group=1\nignore Conv Conv_36 param kernel_shape=(3,3)\nignore Conv Conv_36 param pads=(1,1,1,1)\nignore Conv Conv_36 param strides=(1,1)\nignore Conv Conv_38 param auto_pad=NOTSET\nignore Conv Conv_38 param dilations=(1,1)\nignore Conv Conv_38 param group=1\nignore Conv Conv_38 param kernel_shape=(1,1)\nignore Conv Conv_38 param pads=(0,0,0,0)\nignore Conv Conv_38 param strides=(1,1)\nignore Conv Conv_41 param auto_pad=NOTSET\nignore Conv Conv_41 param dilations=(1,1)\nignore Conv Conv_41 param group=1\nignore Conv Conv_41 param kernel_shape=(3,3)\nignore Conv Conv_41 param pads=(1,1,1,1)\nignore Conv Conv_41 param strides=(1,1)\nignore Conv Conv_43 param auto_pad=NOTSET\nignore Conv Conv_43 param dilations=(1,1)\nignore Conv Conv_43 param group=1\nignore Conv Conv_43 param kernel_shape=(3,3)\nignore Conv Conv_43 param pads=(1,1,1,1)\nignore Conv Conv_43 param strides=(1,1)\nignore Conv Conv_45 param auto_pad=NOTSET\nignore Conv Conv_45 param dilations=(1,1)\nignore Conv Conv_45 param group=1\nignore Conv Conv_45 param kernel_shape=(3,3)\nignore Conv Conv_45 param pads=(1,1,1,1)\nignore Conv Conv_45 param strides=(1,1)\nignore Conv Conv_47 param auto_pad=NOTSET\nignore Conv Conv_47 param dilations=(1,1)\nignore Conv Conv_47 param group=1\nignore Conv Conv_47 param kernel_shape=(1,1)\nignore Conv Conv_47 param pads=(0,0,0,0)\nignore Conv Conv_47 param strides=(1,1)\nignore Conv Conv_51 param auto_pad=NOTSET\nignore Conv Conv_51 param dilations=(1,1)\nignore Conv Conv_51 param group=1\nignore Conv Conv_51 param kernel_shape=(1,1)\nignore Conv Conv_51 param pads=(0,0,0,0)\nignore Conv Conv_51 param strides=(1,1)\nignore Conv Conv_52 param auto_pad=NOTSET\nignore Conv Conv_52 param dilations=(1,1)\nignore Conv Conv_52 param group=1\nignore Conv Conv_52 param kernel_shape=(3,3)\nignore Conv Conv_52 param pads=(1,1,1,1)\nignore Conv Conv_52 param strides=(1,1)\nmodel inputshape = [1,3,1080,1920]f16\nFLOPS = 1.244G\nmemory OPS = 1.505G\n"
+    },
+    {
+      "graph": "onnx/2x_AnimeJaNai_HD_V3.1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx",
+      "source": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/lecteur-zml/src/app/models/onnx/2x_AnimeJaNai_HD_V3.1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx",
+      "mode": "direct",
+      "sha256": "b308e93c3dda3c4f9f968295b2b7b8d1c0583a711bca53a08d51134d9d1cbd5c",
+      "onnx_operators": {
+        "ai.onnx::Add": 8,
+        "ai.onnx::Concat": 5,
+        "ai.onnx::Conv": 35,
+        "ai.onnx::DepthToSpace": 1,
+        "ai.onnx::Div": 2,
+        "ai.onnx::Gather": 6,
+        "ai.onnx::Mod": 4,
+        "ai.onnx::Mul": 12,
+        "ai.onnx::Pad": 1,
+        "ai.onnx::Relu": 16,
+        "ai.onnx::Reshape": 4,
+        "ai.onnx::Shape": 2,
+        "ai.onnx::Slice": 3,
+        "ai.onnx::Sub": 2,
+        "ai.onnx::Tanh": 8,
+        "ai.onnx::Transpose": 2,
+        "ai.onnx::Unsqueeze": 9
+      },
+      "inputs": [
+        {
+          "name": "input",
+          "shape": [
+            1,
+            3,
+            1080,
+            1920
+          ],
+          "dtype": "f16"
+        }
+      ],
+      "onnx_outputs": [
+        "output"
+      ],
+      "pnnx_exit": 0,
+      "ncnn": {
+        "proof": null,
+        "status": "error",
+        "error": "load_param refusé"
+      },
+      "audit_exit": 2,
+      "status": "ncnn_rejected",
+      "diagnostic": "layer Conv not exists or registered\n",
+      "converter_log": "up=1\nignore Conv Conv_59 param kernel_shape=(3,3)\nignore Conv Conv_59 param pads=(1,1,1,1)\nignore Conv Conv_59 param strides=(1,1)\nignore Conv Conv_61 param auto_pad=NOTSET\nignore Conv Conv_61 param dilations=(1,1)\nignore Conv Conv_61 param group=1\nignore Conv Conv_61 param kernel_shape=(3,3)\nignore Conv Conv_61 param pads=(1,1,1,1)\nignore Conv Conv_61 param strides=(1,1)\nignore Conv Conv_63 param auto_pad=NOTSET\nignore Conv Conv_63 param dilations=(1,1)\nignore Conv Conv_63 param group=1\nignore Conv Conv_63 param kernel_shape=(3,3)\nignore Conv Conv_63 param pads=(1,1,1,1)\nignore Conv Conv_63 param strides=(1,1)\nignore Conv Conv_65 param auto_pad=NOTSET\nignore Conv Conv_65 param dilations=(1,1)\nignore Conv Conv_65 param group=1\nignore Conv Conv_65 param kernel_shape=(1,1)\nignore Conv Conv_65 param pads=(0,0,0,0)\nignore Conv Conv_65 param strides=(1,1)\nignore Conv Conv_68 param auto_pad=NOTSET\nignore Conv Conv_68 param dilations=(1,1)\nignore Conv Conv_68 param group=1\nignore Conv Conv_68 param kernel_shape=(3,3)\nignore Conv Conv_68 param pads=(1,1,1,1)\nignore Conv Conv_68 param strides=(1,1)\nignore Conv Conv_70 param auto_pad=NOTSET\nignore Conv Conv_70 param dilations=(1,1)\nignore Conv Conv_70 param group=1\nignore Conv Conv_70 param kernel_shape=(3,3)\nignore Conv Conv_70 param pads=(1,1,1,1)\nignore Conv Conv_70 param strides=(1,1)\nignore Conv Conv_72 param auto_pad=NOTSET\nignore Conv Conv_72 param dilations=(1,1)\nignore Conv Conv_72 param group=1\nignore Conv Conv_72 param kernel_shape=(3,3)\nignore Conv Conv_72 param pads=(1,1,1,1)\nignore Conv Conv_72 param strides=(1,1)\nignore Conv Conv_74 param auto_pad=NOTSET\nignore Conv Conv_74 param dilations=(1,1)\nignore Conv Conv_74 param group=1\nignore Conv Conv_74 param kernel_shape=(1,1)\nignore Conv Conv_74 param pads=(0,0,0,0)\nignore Conv Conv_74 param strides=(1,1)\nignore Conv Conv_78 param auto_pad=NOTSET\nignore Conv Conv_78 param dilations=(1,1)\nignore Conv Conv_78 param group=1\nignore Conv Conv_78 param kernel_shape=(1,1)\nignore Conv Conv_78 param pads=(0,0,0,0)\nignore Conv Conv_78 param strides=(1,1)\nignore Conv Conv_79 param auto_pad=NOTSET\nignore Conv Conv_79 param dilations=(1,1)\nignore Conv Conv_79 param group=1\nignore Conv Conv_79 param kernel_shape=(3,3)\nignore Conv Conv_79 param pads=(1,1,1,1)\nignore Conv Conv_79 param strides=(1,1)\nmodel inputshape = [1,3,1080,1920]f16\nFLOPS = 2.654G\nmemory OPS = 2.982G\n"
+    },
+    {
+      "graph": "onnx/2x_AnimeJaNai_HD_V3.1_Performance_SPANF3_b5f48_unshuffle_fp16.onnx",
+      "source": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/lecteur-zml/src/app/models/onnx/2x_AnimeJaNai_HD_V3.1_Performance_SPANF3_b5f48_unshuffle_fp16.onnx",
+      "mode": "direct",
+      "sha256": "7b804d87320f37b7269d6e27796046fbd975e95e2aa1f65d5557f52a36282716",
+      "onnx_operators": {
+        "ai.onnx::Add": 5,
+        "ai.onnx::Concat": 5,
+        "ai.onnx::Conv": 23,
+        "ai.onnx::DepthToSpace": 1,
+        "ai.onnx::Div": 2,
+        "ai.onnx::Gather": 6,
+        "ai.onnx::Mod": 4,
+        "ai.onnx::Mul": 9,
+        "ai.onnx::Pad": 1,
+        "ai.onnx::Relu": 10,
+        "ai.onnx::Reshape": 4,
+        "ai.onnx::Shape": 2,
+        "ai.onnx::Slice": 3,
+        "ai.onnx::Sub": 2,
+        "ai.onnx::Tanh": 5,
+        "ai.onnx::Transpose": 2,
+        "ai.onnx::Unsqueeze": 9
+      },
+      "inputs": [
+        {
+          "name": "input",
+          "shape": [
+            1,
+            3,
+            1080,
+            1920
+          ],
+          "dtype": "f16"
+        }
+      ],
+      "onnx_outputs": [
+        "output"
+      ],
+      "pnnx_exit": 0,
+      "ncnn": {
+        "proof": null,
+        "status": "error",
+        "error": "load_param refusé"
+      },
+      "audit_exit": 2,
+      "status": "ncnn_rejected",
+      "diagnostic": "layer Conv not exists or registered\n",
+      "converter_log": "up=1\nignore Conv Conv_32 param kernel_shape=(3,3)\nignore Conv Conv_32 param pads=(1,1,1,1)\nignore Conv Conv_32 param strides=(1,1)\nignore Conv Conv_34 param auto_pad=NOTSET\nignore Conv Conv_34 param dilations=(1,1)\nignore Conv Conv_34 param group=1\nignore Conv Conv_34 param kernel_shape=(3,3)\nignore Conv Conv_34 param pads=(1,1,1,1)\nignore Conv Conv_34 param strides=(1,1)\nignore Conv Conv_36 param auto_pad=NOTSET\nignore Conv Conv_36 param dilations=(1,1)\nignore Conv Conv_36 param group=1\nignore Conv Conv_36 param kernel_shape=(3,3)\nignore Conv Conv_36 param pads=(1,1,1,1)\nignore Conv Conv_36 param strides=(1,1)\nignore Conv Conv_38 param auto_pad=NOTSET\nignore Conv Conv_38 param dilations=(1,1)\nignore Conv Conv_38 param group=1\nignore Conv Conv_38 param kernel_shape=(1,1)\nignore Conv Conv_38 param pads=(0,0,0,0)\nignore Conv Conv_38 param strides=(1,1)\nignore Conv Conv_41 param auto_pad=NOTSET\nignore Conv Conv_41 param dilations=(1,1)\nignore Conv Conv_41 param group=1\nignore Conv Conv_41 param kernel_shape=(3,3)\nignore Conv Conv_41 param pads=(1,1,1,1)\nignore Conv Conv_41 param strides=(1,1)\nignore Conv Conv_43 param auto_pad=NOTSET\nignore Conv Conv_43 param dilations=(1,1)\nignore Conv Conv_43 param group=1\nignore Conv Conv_43 param kernel_shape=(3,3)\nignore Conv Conv_43 param pads=(1,1,1,1)\nignore Conv Conv_43 param strides=(1,1)\nignore Conv Conv_45 param auto_pad=NOTSET\nignore Conv Conv_45 param dilations=(1,1)\nignore Conv Conv_45 param group=1\nignore Conv Conv_45 param kernel_shape=(3,3)\nignore Conv Conv_45 param pads=(1,1,1,1)\nignore Conv Conv_45 param strides=(1,1)\nignore Conv Conv_47 param auto_pad=NOTSET\nignore Conv Conv_47 param dilations=(1,1)\nignore Conv Conv_47 param group=1\nignore Conv Conv_47 param kernel_shape=(1,1)\nignore Conv Conv_47 param pads=(0,0,0,0)\nignore Conv Conv_47 param strides=(1,1)\nignore Conv Conv_51 param auto_pad=NOTSET\nignore Conv Conv_51 param dilations=(1,1)\nignore Conv Conv_51 param group=1\nignore Conv Conv_51 param kernel_shape=(1,1)\nignore Conv Conv_51 param pads=(0,0,0,0)\nignore Conv Conv_51 param strides=(1,1)\nignore Conv Conv_52 param auto_pad=NOTSET\nignore Conv Conv_52 param dilations=(1,1)\nignore Conv Conv_52 param group=1\nignore Conv Conv_52 param kernel_shape=(3,3)\nignore Conv Conv_52 param pads=(1,1,1,1)\nignore Conv Conv_52 param strides=(1,1)\nmodel inputshape = [1,3,1080,1920]f16\nFLOPS = 1.244G\nmemory OPS = 1.505G\n"
+    },
+    {
+      "graph": "onnx/2x_ArtCNN_C4F16_rgb_fp16.onnx",
+      "source": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/lecteur-zml/src/app/models/onnx/2x_ArtCNN_C4F16_rgb_fp16.onnx",
+      "mode": "direct",
+      "sha256": "0c9f39abf2d0a8cc899192771761cd3ad865aa3d0db1f95417e85c1f89c8b8fe",
+      "onnx_operators": {
+        "ai.onnx::Add": 2,
+        "ai.onnx::Cast": 2,
+        "ai.onnx::Clip": 2,
+        "ai.onnx::Concat": 2,
+        "ai.onnx::Conv": 8,
+        "ai.onnx::DepthToSpace": 1,
+        "ai.onnx::Relu": 4,
+        "ai.onnx::Resize": 1,
+        "ai.onnx::Sub": 1
+      },
+      "inputs": [
+        {
+          "name": "input",
+          "shape": [
+            1,
+            3,
+            1080,
+            1920
+          ],
+          "dtype": "f16"
+        }
+      ],
+      "onnx_outputs": [
+        "output"
+      ],
+      "pnnx_exit": 0,
+      "ncnn": {
+        "proof": null,
+        "status": "error",
+        "error": "load_param refusé"
+      },
+      "audit_exit": 2,
+      "status": "ncnn_rejected",
+      "diagnostic": "layer Tensor.to not exists or registered\n",
+      "converter_log": "liminate_noop_with_shape ...         0.01ms\n┌──────────────────┬──────────┬──────────┐\n│                  │ orig     │ opt      │\n├──────────────────┼──────────┼──────────┤\n│ node             │ 23       │ 23       │\n│ initializer      │ 20       │ 15       │\n│ functions        │ 0        │ 0        │\n├──────────────────┼──────────┼──────────┤\n│ nn module op     │ 0        │ 0        │\n│ custom module op │ 0        │ 0        │\n│ aten op          │ 0        │ 0        │\n│ prims op         │ 0        │ 0        │\n│ onnx native op   │ 23       │ 23       │\n├──────────────────┼──────────┼──────────┤\n│ Add              │ 2        │ 2        │\n│ Cast             │ 2        │ 2        │\n│ Clip             │ 2        │ 2        │\n│ Concat           │ 2        │ 2        │\n│ Conv             │ 8        │ 8        │\n│ DepthToSpace     │ 1        │ 1        │\n│ Relu             │ 4        │ 4        │\n│ Resize           │ 1        │ 1        │\n│ Sub              │ 1        │ 1        │\n└──────────────────┴──────────┴──────────┘\n############# pass_level1 onnx\n############# pass_level2\n############# pass_level3\n############# pass_level4\n############# pass_level5\ntodo DepthToSpace\n############# pass_ncnn\nignore Tensor.to Tensor.to_2 param copy=False\nignore Tensor.to Tensor.to_2 param dtype=torch.float\nignore Tensor.to Tensor.to_2 param memory_format=torch.preserve_format\nignore Tensor.to Tensor.to_2 param non_blocking=False\nignore DepthToSpace DepthToSpace_17 param blocksize=2\nignore DepthToSpace DepthToSpace_17 param mode=DCR\nignore Tensor.to Tensor.to_3 param copy=False\nignore Tensor.to Tensor.to_3 param dtype=torch.half\nignore Tensor.to Tensor.to_3 param memory_format=torch.preserve_format\nignore Tensor.to Tensor.to_3 param non_blocking=False\nmodel inputshape = [1,3,1080,1920]f16\nFLOPS = 51.485G\nmemory OPS = 1.097G\n"
+    },
+    {
+      "graph": "onnx/2x_ArtCNN_C4F32_rgb_fp16.onnx",
+      "source": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/lecteur-zml/src/app/models/onnx/2x_ArtCNN_C4F32_rgb_fp16.onnx",
+      "mode": "direct",
+      "sha256": "0f14a4cc990c5a00544fd8b939c35e2607d19ae872c4c4f31bc6e6b2dd643c12",
+      "onnx_operators": {
+        "ai.onnx::Add": 2,
+        "ai.onnx::Cast": 2,
+        "ai.onnx::Clip": 2,
+        "ai.onnx::Concat": 2,
+        "ai.onnx::Conv": 8,
+        "ai.onnx::DepthToSpace": 1,
+        "ai.onnx::Relu": 4,
+        "ai.onnx::Resize": 1,
+        "ai.onnx::Sub": 1
+      },
+      "inputs": [
+        {
+          "name": "input",
+          "shape": [
+            1,
+            3,
+            1080,
+            1920
+          ],
+          "dtype": "f16"
+        }
+      ],
+      "onnx_outputs": [
+        "output"
+      ],
+      "pnnx_exit": 0,
+      "ncnn": {
+        "proof": null,
+        "status": "error",
+        "error": "load_param refusé"
+      },
+      "audit_exit": 2,
+      "status": "ncnn_rejected",
+      "diagnostic": "layer Tensor.to not exists or registered\n",
+      "converter_log": "liminate_noop_with_shape ...         0.01ms\n┌──────────────────┬──────────┬──────────┐\n│                  │ orig     │ opt      │\n├──────────────────┼──────────┼──────────┤\n│ node             │ 23       │ 23       │\n│ initializer      │ 20       │ 15       │\n│ functions        │ 0        │ 0        │\n├──────────────────┼──────────┼──────────┤\n│ nn module op     │ 0        │ 0        │\n│ custom module op │ 0        │ 0        │\n│ aten op          │ 0        │ 0        │\n│ prims op         │ 0        │ 0        │\n│ onnx native op   │ 23       │ 23       │\n├──────────────────┼──────────┼──────────┤\n│ Add              │ 2        │ 2        │\n│ Cast             │ 2        │ 2        │\n│ Clip             │ 2        │ 2        │\n│ Concat           │ 2        │ 2        │\n│ Conv             │ 8        │ 8        │\n│ DepthToSpace     │ 1        │ 1        │\n│ Relu             │ 4        │ 4        │\n│ Resize           │ 1        │ 1        │\n│ Sub              │ 1        │ 1        │\n└──────────────────┴──────────┴──────────┘\n############# pass_level1 onnx\n############# pass_level2\n############# pass_level3\n############# pass_level4\n############# pass_level5\ntodo DepthToSpace\n############# pass_ncnn\nignore Tensor.to Tensor.to_2 param copy=False\nignore Tensor.to Tensor.to_2 param dtype=torch.float\nignore Tensor.to Tensor.to_2 param memory_format=torch.preserve_format\nignore Tensor.to Tensor.to_2 param non_blocking=False\nignore DepthToSpace DepthToSpace_17 param blocksize=2\nignore DepthToSpace DepthToSpace_17 param mode=DCR\nignore Tensor.to Tensor.to_3 param copy=False\nignore Tensor.to Tensor.to_3 param dtype=torch.half\nignore Tensor.to Tensor.to_3 param memory_format=torch.preserve_format\nignore Tensor.to Tensor.to_3 param non_blocking=False\nmodel inputshape = [1,3,1080,1920]f16\nFLOPS = 198.164G\nmemory OPS = 1.86G\n"
+    },
+    {
+      "graph": "rife/distil_drba_v2_lite.onnx",
+      "source": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/lecteur-zml/src/app/models/rife/distil_drba_v2_lite.onnx",
+      "mode": "direct",
+      "sha256": "40bda3486348dd1ad33f728eeb669f5178e73051bd64ea10c767e0ab8cd17a50",
+      "onnx_operators": {
+        "ai.onnx::Add": 47,
+        "ai.onnx::Cast": 133,
+        "ai.onnx::Clip": 1,
+        "ai.onnx::Concat": 25,
+        "ai.onnx::Constant": 371,
+        "ai.onnx::Conv": 39,
+        "ai.onnx::ConvTranspose": 6,
+        "ai.onnx::DepthToSpace": 3,
+        "ai.onnx::Gather": 32,
+        "ai.onnx::GridSample": 10,
+        "ai.onnx::LeakyRelu": 39,
+        "ai.onnx::Mul": 102,
+        "ai.onnx::Range": 12,
+        "ai.onnx::Reciprocal": 32,
+        "ai.onnx::Reshape": 12,
+        "ai.onnx::Resize": 26,
+        "ai.onnx::Shape": 32,
+        "ai.onnx::Sigmoid": 1,
+        "ai.onnx::Slice": 38,
+        "ai.onnx::Sub": 47,
+        "ai.onnx::Transpose": 10,
+        "ai.onnx::Unsqueeze": 12
+      },
+      "inputs": [
+        {
+          "name": "pair01",
+          "shape": [
+            1,
+            7,
+            1088,
+            1920
+          ],
+          "dtype": "f16"
+        },
+        {
+          "name": "pair12",
+          "shape": [
+            1,
+            7,
+            1088,
+            1920
+          ],
+          "dtype": "f16"
+        }
+      ],
+      "onnx_outputs": [
+        "out"
+      ],
+      "pnnx_exit": 0,
+      "ncnn": {
+        "proof": null,
+        "status": "error",
+        "error": "load_param refusé"
+      },
+      "audit_exit": 2,
+      "status": "ncnn_rejected",
+      "diagnostic": "layer Tensor.to not exists or registered\n",
+      "converter_log": "ose_321 param strides=(2,2)\nignore Tensor.to Tensor.to_61 param copy=False\nignore Tensor.to Tensor.to_61 param dtype=torch.float\nignore Tensor.to Tensor.to_61 param memory_format=torch.preserve_format\nignore Tensor.to Tensor.to_61 param non_blocking=False\nignore Tensor.to Tensor.to_62 param copy=False\nignore Tensor.to Tensor.to_62 param dtype=torch.half\nignore Tensor.to Tensor.to_62 param memory_format=torch.preserve_format\nignore Tensor.to Tensor.to_62 param non_blocking=False\nignore Tensor.to Tensor.to_63 param copy=False\nignore Tensor.to Tensor.to_63 param dtype=torch.float\nignore Tensor.to Tensor.to_63 param memory_format=torch.preserve_format\nignore Tensor.to Tensor.to_63 param non_blocking=False\nignore Tensor.to Tensor.to_64 param copy=False\nignore Tensor.to Tensor.to_64 param dtype=torch.half\nignore Tensor.to Tensor.to_64 param memory_format=torch.preserve_format\nignore Tensor.to Tensor.to_64 param non_blocking=False\nignore Tensor.to Tensor.to_65 param copy=False\nignore Tensor.to Tensor.to_65 param dtype=torch.float\nignore Tensor.to Tensor.to_65 param memory_format=torch.preserve_format\nignore Tensor.to Tensor.to_65 param non_blocking=False\nignore Tensor.to Tensor.to_66 param copy=False\nignore Tensor.to Tensor.to_66 param dtype=torch.float\nignore Tensor.to Tensor.to_66 param memory_format=torch.preserve_format\nignore Tensor.to Tensor.to_66 param non_blocking=False\nignore Tensor.to Tensor.to_67 param copy=False\nignore Tensor.to Tensor.to_67 param dtype=torch.half\nignore Tensor.to Tensor.to_67 param memory_format=torch.preserve_format\nignore Tensor.to Tensor.to_67 param non_blocking=False\nignore Tensor.to Tensor.to_68 param copy=False\nignore Tensor.to Tensor.to_68 param dtype=torch.float\nignore Tensor.to Tensor.to_68 param memory_format=torch.preserve_format\nignore Tensor.to Tensor.to_68 param non_blocking=False\nignore Tensor.to Tensor.to_69 param copy=False\nignore Tensor.to Tensor.to_69 param dtype=torch.float\nignore Tensor.to Tensor.to_69 param memory_format=torch.preserve_format\nignore Tensor.to Tensor.to_69 param non_blocking=False\nignore Tensor.to Tensor.to_70 param copy=False\nignore Tensor.to Tensor.to_70 param dtype=torch.half\nignore Tensor.to Tensor.to_70 param memory_format=torch.preserve_format\nignore Tensor.to Tensor.to_70 param non_blocking=False\nmodel inputshape = [1,7,1088,1920]f16,[1,7,1088,1920]f16\nFLOPS = 331.851M\nmemory OPS = 515.873M\n"
+    },
+    {
+      "graph": "rife/distil_drba_v2_lite_s05.onnx",
+      "source": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/lecteur-zml/src/app/models/rife/distil_drba_v2_lite_s05.onnx",
+      "mode": "direct",
+      "sha256": "2a254537b573ff5777d7fe62336818c850313db8ab8b8e896ba496e06e5ea648",
+      "onnx_operators": {
+        "ai.onnx::Add": 47,
+        "ai.onnx::Cast": 133,
+        "ai.onnx::Clip": 1,
+        "ai.onnx::Concat": 25,
+        "ai.onnx::Constant": 371,
+        "ai.onnx::Conv": 39,
+        "ai.onnx::ConvTranspose": 6,
+        "ai.onnx::DepthToSpace": 3,
+        "ai.onnx::Gather": 32,
+        "ai.onnx::GridSample": 10,
+        "ai.onnx::LeakyRelu": 39,
+        "ai.onnx::Mul": 102,
+        "ai.onnx::Range": 12,
+        "ai.onnx::Reciprocal": 32,
+        "ai.onnx::Reshape": 12,
+        "ai.onnx::Resize": 26,
+        "ai.onnx::Shape": 32,
+        "ai.onnx::Sigmoid": 1,
+        "ai.onnx::Slice": 38,
+        "ai.onnx::Sub": 47,
+        "ai.onnx::Transpose": 10,
+        "ai.onnx::Unsqueeze": 12
+      },
+      "inputs": [
+        {
+          "name": "pair01",
+          "shape": [
+            1,
+            7,
+            2176,
+            3840
+          ],
+          "dtype": "f16"
+        },
+        {
+          "name": "pair12",
+          "shape": [
+            1,
+            7,
+            2176,
+            3840
+          ],
+          "dtype": "f16"
+        }
+      ],
+      "onnx_outputs": [
+        "out"
+      ],
+      "pnnx_exit": 0,
+      "ncnn": {
+        "proof": null,
+        "status": "error",
+        "error": "load_param refusé"
+      },
+      "audit_exit": 2,
+      "status": "ncnn_rejected",
+      "diagnostic": "layer Tensor.to not exists or registered\n",
+      "converter_log": "spose_321 param strides=(2,2)\nignore Tensor.to Tensor.to_61 param copy=False\nignore Tensor.to Tensor.to_61 param dtype=torch.float\nignore Tensor.to Tensor.to_61 param memory_format=torch.preserve_format\nignore Tensor.to Tensor.to_61 param non_blocking=False\nignore Tensor.to Tensor.to_62 param copy=False\nignore Tensor.to Tensor.to_62 param dtype=torch.half\nignore Tensor.to Tensor.to_62 param memory_format=torch.preserve_format\nignore Tensor.to Tensor.to_62 param non_blocking=False\nignore Tensor.to Tensor.to_63 param copy=False\nignore Tensor.to Tensor.to_63 param dtype=torch.float\nignore Tensor.to Tensor.to_63 param memory_format=torch.preserve_format\nignore Tensor.to Tensor.to_63 param non_blocking=False\nignore Tensor.to Tensor.to_64 param copy=False\nignore Tensor.to Tensor.to_64 param dtype=torch.half\nignore Tensor.to Tensor.to_64 param memory_format=torch.preserve_format\nignore Tensor.to Tensor.to_64 param non_blocking=False\nignore Tensor.to Tensor.to_65 param copy=False\nignore Tensor.to Tensor.to_65 param dtype=torch.float\nignore Tensor.to Tensor.to_65 param memory_format=torch.preserve_format\nignore Tensor.to Tensor.to_65 param non_blocking=False\nignore Tensor.to Tensor.to_66 param copy=False\nignore Tensor.to Tensor.to_66 param dtype=torch.float\nignore Tensor.to Tensor.to_66 param memory_format=torch.preserve_format\nignore Tensor.to Tensor.to_66 param non_blocking=False\nignore Tensor.to Tensor.to_67 param copy=False\nignore Tensor.to Tensor.to_67 param dtype=torch.half\nignore Tensor.to Tensor.to_67 param memory_format=torch.preserve_format\nignore Tensor.to Tensor.to_67 param non_blocking=False\nignore Tensor.to Tensor.to_68 param copy=False\nignore Tensor.to Tensor.to_68 param dtype=torch.float\nignore Tensor.to Tensor.to_68 param memory_format=torch.preserve_format\nignore Tensor.to Tensor.to_68 param non_blocking=False\nignore Tensor.to Tensor.to_69 param copy=False\nignore Tensor.to Tensor.to_69 param dtype=torch.float\nignore Tensor.to Tensor.to_69 param memory_format=torch.preserve_format\nignore Tensor.to Tensor.to_69 param non_blocking=False\nignore Tensor.to Tensor.to_70 param copy=False\nignore Tensor.to Tensor.to_70 param dtype=torch.half\nignore Tensor.to Tensor.to_70 param memory_format=torch.preserve_format\nignore Tensor.to Tensor.to_70 param non_blocking=False\nmodel inputshape = [1,7,2176,3840]f16,[1,7,2176,3840]f16\nFLOPS = 920.938M\nmemory OPS = 1.475G\n"
+    },
+    {
+      "graph": "rife/gmfss_fortuna_union_fusion.onnx",
+      "source": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/lecteur-zml/src/app/models/rife/gmfss_fortuna_union_fusion.onnx",
+      "mode": "direct",
+      "sha256": "8b50ad681f7c32ece405bd6a950f2e509931b0acc62f0064ef8efaa0b988e4b3",
+      "onnx_operators": {
+        "ai.onnx::Add": 67,
+        "ai.onnx::Cast": 38,
+        "ai.onnx::Clip": 1,
+        "ai.onnx::Concat": 36,
+        "ai.onnx::Constant": 340,
+        "ai.onnx::ConstantOfShape": 3,
+        "ai.onnx::Conv": 81,
+        "ai.onnx::ConvTranspose": 8,
+        "ai.onnx::Div": 30,
+        "ai.onnx::Equal": 2,
+        "ai.onnx::Expand": 3,
+        "ai.onnx::Gather": 29,
+        "ai.onnx::GridSample": 8,
+        "ai.onnx::LeakyRelu": 40,
+        "ai.onnx::Mul": 97,
+        "ai.onnx::Neg": 37,
+        "ai.onnx::Range": 2,
+        "ai.onnx::Relu": 74,
+        "ai.onnx::Reshape": 15,
+        "ai.onnx::Resize": 11,
+        "ai.onnx::Shape": 32,
+        "ai.onnx::Sigmoid": 1,
+        "ai.onnx::Slice": 44,
+        "ai.onnx::Sub": 50,
+        "ai.onnx::Tile": 1,
+        "ai.onnx::Transpose": 13,
+        "ai.onnx::Unsqueeze": 50,
+        "ai.onnx::Where": 2
+      },
+      "inputs": [
+        {
+          "name": "half0",
+          "shape": [
+            1,
+            3,
+            576,
+            960
+          ],
+          "dtype": "f16"
+        },
+        {
+          "name": "half1",
+          "shape": [
+            1,
+            3,
+            576,
+            960
+          ],
+          "dtype": "f16"
+        },
+        {
+          "name": "time",
+          "shape": [
+            1,
+            1,
+            1,
+            1
+          ],
+          "dtype": "f16"
+        },
+        {
+          "name": "warped0_1",
+          "shape": [
+            1,
+            67,
+            576,
+            960
+          ],
+          "dtype": "f16"
+        },
+        {
+          "name": "warped0_2",
+          "shape": [
+            1,
+            128,
+            288,
+            480
+          ],
+          "dtype": "f16"
+        },
+        {
+          "name": "warped0_3",
+          "shape": [
+            1,
+            192,
+            144,
+            240
+          ],
+          "dtype": "f16"
+        },
+        {
+          "name": "warped1_1",
+          "shape": [
+            1,
+            67,
+            576,
+            960
+          ],
+          "dtype": "f16"
+        },
+        {
+          "name": "warped1_2",
+          "shape": [
+            1,
+            128,
+            288,
+            480
+          ],
+          "dtype": "f16"
+        },
+        {
+          "name": "warped1_3",
+          "shape": [
+            1,
+            192,
+            144,
+            240
+          ],
+          "dtype": "f16"
+        }
+      ],
+      "onnx_outputs": [
+        "out"
+      ],
+      "pnnx_exit": 0,
+      "ncnn": {
+        "proof": null,
+        "status": "error",
+        "error": "load_param refusé"
+      },
+      "audit_exit": 2,
+      "status": "ncnn_rejected",
+      "diagnostic": "layer torch.tile not exists or registered\n",
+      "converter_log": "up=1\nignore Conv Conv_529 param kernel_shape=(3,3)\nignore Conv Conv_529 param pads=(1,1,1,1)\nignore Conv Conv_529 param strides=(1,1)\nignore Conv Conv_532 param dilations=(1,1)\nignore Conv Conv_532 param group=1\nignore Conv Conv_532 param kernel_shape=(3,3)\nignore Conv Conv_532 param pads=(1,1,1,1)\nignore Conv Conv_532 param strides=(1,1)\nignore Conv Conv_538 param dilations=(1,1)\nignore Conv Conv_538 param group=1\nignore Conv Conv_538 param kernel_shape=(3,3)\nignore Conv Conv_538 param pads=(1,1,1,1)\nignore Conv Conv_538 param strides=(1,1)\nignore ConvTranspose ConvTranspose_546 param dilations=(1,1)\nignore ConvTranspose ConvTranspose_546 param group=1\nignore ConvTranspose ConvTranspose_546 param kernel_shape=(4,4)\nignore ConvTranspose ConvTranspose_546 param pads=(1,1,1,1)\nignore ConvTranspose ConvTranspose_546 param strides=(2,2)\nignore Conv Conv_552 param dilations=(1,1)\nignore Conv Conv_552 param group=1\nignore Conv Conv_552 param kernel_shape=(3,3)\nignore Conv Conv_552 param pads=(1,1,1,1)\nignore Conv Conv_552 param strides=(1,1)\nignore Conv Conv_558 param dilations=(1,1)\nignore Conv Conv_558 param group=1\nignore Conv Conv_558 param kernel_shape=(3,3)\nignore Conv Conv_558 param pads=(1,1,1,1)\nignore Conv Conv_558 param strides=(1,1)\nignore Conv Conv_564 param dilations=(1,1)\nignore Conv Conv_564 param group=1\nignore Conv Conv_564 param kernel_shape=(3,3)\nignore Conv Conv_564 param pads=(1,1,1,1)\nignore Conv Conv_564 param strides=(1,1)\nignore Conv Conv_567 param dilations=(1,1)\nignore Conv Conv_567 param group=1\nignore Conv Conv_567 param kernel_shape=(3,3)\nignore Conv Conv_567 param pads=(1,1,1,1)\nignore Conv Conv_567 param strides=(1,1)\nignore Conv Conv_573 param dilations=(1,1)\nignore Conv Conv_573 param group=1\nignore Conv Conv_573 param kernel_shape=(3,3)\nignore Conv Conv_573 param pads=(1,1,1,1)\nignore Conv Conv_573 param strides=(1,1)\nignore Conv Conv_577 param dilations=(1,1)\nignore Conv Conv_577 param group=1\nignore Conv Conv_577 param kernel_shape=(3,3)\nignore Conv Conv_577 param pads=(1,1,1,1)\nignore Conv Conv_577 param strides=(1,1)\nignore pnnx.Expression pnnx_expr_1 param expr=0.0\nignore pnnx.Expression pnnx_expr_0 param expr=1.0\nmodel inputshape = [1,3,576,960]f16,[1,3,576,960]f16,[1,1,1,1]f16,[1,67,576,960]f16,[1,128,288,480]f16,[1,192,144,240]f16,[1,67,576,960]f16,[1,128,288,480]f16,[1,192,144,240]f16\nFLOPS = 4.899G\nmemory OPS = 9.336G\n"
+    },
+    {
+      "graph": "rife/gmfss_fortuna_union_pair.onnx",
+      "source": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/lecteur-zml/src/app/models/rife/gmfss_fortuna_union_pair.onnx",
+      "mode": "direct",
+      "sha256": "8a156ed4745a0bab614bb98eb7e9a55d0ab8b3cd745be9d996ec0f06f0bd7272",
+      "onnx_operators": {
+        "ai.onnx::Abs": 2,
+        "ai.onnx::Add": 325,
+        "ai.onnx::And": 3,
+        "ai.onnx::Cast": 600,
+        "ai.onnx::Concat": 670,
+        "ai.onnx::Constant": 4752,
+        "ai.onnx::ConstantOfShape": 27,
+        "ai.onnx::Conv": 37,
+        "ai.onnx::Cos": 4,
+        "ai.onnx::CumSum": 4,
+        "ai.onnx::Div": 313,
+        "ai.onnx::Equal": 4,
+        "ai.onnx::Erf": 12,
+        "ai.onnx::Expand": 34,
+        "ai.onnx::Gather": 659,
+        "ai.onnx::Greater": 2,
+        "ai.onnx::GreaterOrEqual": 10,
+        "ai.onnx::GridSample": 5,
+        "ai.onnx::Identity": 62,
+        "ai.onnx::InstanceNormalization": 15,
+        "ai.onnx::LayerNormalization": 36,
+        "ai.onnx::Less": 2,
+        "ai.onnx::MatMul": 179,
+        "ai.onnx::Mul": 449,
+        "ai.onnx::Neg": 18,
+        "ai.onnx::Not": 3,
+        "ai.onnx::Pad": 4,
+        "ai.onnx::Pow": 27,
+        "ai.onnx::Range": 24,
+        "ai.onnx::ReduceL2": 4,
+        "ai.onnx::ReduceMean": 2,
+        "ai.onnx::ReduceSum": 82,
+        "ai.onnx::Relu": 52,
+        "ai.onnx::Reshape": 476,
+        "ai.onnx::Resize": 11,
+        "ai.onnx::Shape": 686,
+        "ai.onnx::Sin": 4,
+        "ai.onnx::Slice": 346,
+        "ai.onnx::Softmax": 29,
+        "ai.onnx::Squeeze": 2,
+        "ai.onnx::Sub": 158,
+        "ai.onnx::Tanh": 1,
+        "ai.onnx::Tile": 24,
+        "ai.onnx::Transpose": 163,
+        "ai.onnx::Unsqueeze": 1999,
+        "ai.onnx::Where": 5
+      },
+      "inputs": [
+        {
+          "name": "frames",
+          "shape": [
+            1,
+            6,
+            1152,
+            1920
+          ],
+          "dtype": "f16"
+        }
+      ],
+      "onnx_outputs": [
+        "feature0_1",
+        "motion0_1",
+        "source0_2",
+        "motion0_2",
+        "source0_3",
+        "motion0_3",
+        "feature1_1",
+        "motion1_1",
+        "source1_2",
+        "motion1_2",
+        "source1_3",
+        "motion1_3",
+        "half0",
+        "half1"
+      ],
+      "status": "error",
+      "diagnostic": "Command '[PosixPath('/tmp/kirari-bake-tools.70cB0H/pnnx'), PosixPath('/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/lecteur-zml/src/app/models/rife/gmfss_fortuna_union_pair.onnx'), 'inputshape=[1,6,1152,1920]f16', 'fp16=0', 'device=cpu', 'pnnxparam=graph.pnnx.param', 'pnnxbin=graph.pnnx.bin', 'pnnxpy=graph_pnnx.py', 'pnnxonnx=graph.pnnx.onnx', 'ncnnparam=graph.ncnn.param', 'ncnnbin=graph.ncnn.bin', 'ncnnpy=graph_ncnn.py']' timed out after 39.99999432000004 seconds"
+    },
+    {
+      "graph": "rife/gmfss_fortuna_union_s05_pair.onnx",
+      "source": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/lecteur-zml/src/app/models/rife/gmfss_fortuna_union_s05_pair.onnx",
+      "mode": "direct",
+      "sha256": "7b8e76826304da62aaefd58fb6c9ae205bda0b6c1db67598ec8ff8fe72c921a6",
+      "onnx_operators": {
+        "ai.onnx::Abs": 2,
+        "ai.onnx::Add": 325,
+        "ai.onnx::And": 3,
+        "ai.onnx::Cast": 600,
+        "ai.onnx::Concat": 670,
+        "ai.onnx::Constant": 4758,
+        "ai.onnx::ConstantOfShape": 27,
+        "ai.onnx::Conv": 37,
+        "ai.onnx::Cos": 4,
+        "ai.onnx::CumSum": 4,
+        "ai.onnx::Div": 315,
+        "ai.onnx::Equal": 4,
+        "ai.onnx::Erf": 12,
+        "ai.onnx::Expand": 34,
+        "ai.onnx::Gather": 659,
+        "ai.onnx::Greater": 2,
+        "ai.onnx::GreaterOrEqual": 10,
+        "ai.onnx::GridSample": 5,
+        "ai.onnx::Identity": 62,
+        "ai.onnx::InstanceNormalization": 15,
+        "ai.onnx::LayerNormalization": 36,
+        "ai.onnx::Less": 2,
+        "ai.onnx::MatMul": 179,
+        "ai.onnx::Mul": 449,
+        "ai.onnx::Neg": 18,
+        "ai.onnx::Not": 3,
+        "ai.onnx::Pad": 4,
+        "ai.onnx::Pow": 27,
+        "ai.onnx::Range": 24,
+        "ai.onnx::ReduceL2": 4,
+        "ai.onnx::ReduceMean": 2,
+        "ai.onnx::ReduceSum": 82,
+        "ai.onnx::Relu": 52,
+        "ai.onnx::Reshape": 476,
+        "ai.onnx::Resize": 15,
+        "ai.onnx::Shape": 686,
+        "ai.onnx::Sin": 4,
+        "ai.onnx::Slice": 346,
+        "ai.onnx::Softmax": 29,
+        "ai.onnx::Squeeze": 2,
+        "ai.onnx::Sub": 158,
+        "ai.onnx::Tanh": 1,
+        "ai.onnx::Tile": 24,
+        "ai.onnx::Transpose": 163,
+        "ai.onnx::Unsqueeze": 1999,
+        "ai.onnx::Where": 5
+      },
+      "inputs": [
+        {
+          "name": "frames",
+          "shape": [
+            1,
+            6,
+            1152,
+            1920
+          ],
+          "dtype": "f16"
+        }
+      ],
+      "onnx_outputs": [
+        "feature0_1",
+        "motion0_1",
+        "source0_2",
+        "motion0_2",
+        "source0_3",
+        "motion0_3",
+        "feature1_1",
+        "motion1_1",
+        "source1_2",
+        "motion1_2",
+        "source1_3",
+        "motion1_3",
+        "half0",
+        "half1"
+      ],
+      "pnnx_exit": 0,
+      "ncnn": {
+        "proof": null,
+        "status": "error",
+        "error": "load_param refusé"
+      },
+      "audit_exit": 2,
+      "status": "ncnn_rejected",
+      "diagnostic": "layer Conv not exists or registered\n",
+      "converter_log": "nsor.to_251 param memory_format=torch.preserve_format\nignore Tensor.to Tensor.to_251 param non_blocking=False\nignore Tensor.to Tensor.to_252 param copy=False\nignore Tensor.to Tensor.to_252 param dtype=torch.half\nignore Tensor.to Tensor.to_252 param memory_format=torch.preserve_format\nignore Tensor.to Tensor.to_252 param non_blocking=False\nignore Tensor.to Tensor.to_253 param copy=False\nignore Tensor.to Tensor.to_253 param dtype=torch.half\nignore Tensor.to Tensor.to_253 param memory_format=torch.preserve_format\nignore Tensor.to Tensor.to_253 param non_blocking=False\nignore Tensor.to Tensor.to_254 param copy=False\nignore Tensor.to Tensor.to_254 param dtype=torch.half\nignore Tensor.to Tensor.to_254 param memory_format=torch.preserve_format\nignore Tensor.to Tensor.to_254 param non_blocking=False\nignore Tensor.to Tensor.to_255 param copy=False\nignore Tensor.to Tensor.to_255 param dtype=torch.half\nignore Tensor.to Tensor.to_255 param memory_format=torch.preserve_format\nignore Tensor.to Tensor.to_255 param non_blocking=False\nignore Tensor.to Tensor.to_256 param copy=False\nignore Tensor.to Tensor.to_256 param dtype=torch.half\nignore Tensor.to Tensor.to_256 param memory_format=torch.preserve_format\nignore Tensor.to Tensor.to_256 param non_blocking=False\nignore Conv Conv_1837 param dilations=(1,1)\nignore Conv Conv_1837 param group=1\nignore Conv Conv_1837 param kernel_shape=(3,3)\nignore Conv Conv_1837 param pads=(1,1,1,1)\nignore Conv Conv_1837 param strides=(1,1)\nignore Conv Conv_1843 param dilations=(1,1)\nignore Conv Conv_1843 param group=1\nignore Conv Conv_1843 param kernel_shape=(3,3)\nignore Conv Conv_1843 param pads=(1,1,1,1)\nignore Conv Conv_1843 param strides=(1,1)\nignore Conv Conv_1850 param dilations=(1,1)\nignore Conv Conv_1850 param group=1\nignore Conv Conv_1850 param kernel_shape=(3,3)\nignore Conv Conv_1850 param pads=(1,1,1,1)\nignore Conv Conv_1850 param strides=(1,1)\nignore Conv Conv_1857 param dilations=(1,1)\nignore Conv Conv_1857 param group=1\nignore Conv Conv_1857 param kernel_shape=(3,3)\nignore Conv Conv_1857 param pads=(1,1,1,1)\nignore Conv Conv_1857 param strides=(1,1)\nignore Conv Conv_1864 param dilations=(1,1)\nignore Conv Conv_1864 param group=1\nignore Conv Conv_1864 param kernel_shape=(3,3)\nignore Conv Conv_1864 param pads=(1,1,1,1)\nignore Conv Conv_1864 param strides=(1,1)\nmodel inputshape = [1,6,1152,1920]f16\nFLOPS = 299.162G\nmemory OPS = 8.479G\n"
+    },
+    {
+      "graph": "rife/rife_v4.22_lite.onnx",
+      "source": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/lecteur-zml/src/app/models/rife/rife_v4.22_lite.onnx",
+      "mode": "direct",
+      "sha256": "8b30b93ef8ab0b3cd1bb8905ad8b911eb887ff4b2900558eb1914d99568e2ca5",
+      "onnx_operators": {
+        "ai.onnx::Add": 40,
+        "ai.onnx::Cast": 12,
+        "ai.onnx::Concat": 5,
+        "ai.onnx::Constant": 28,
+        "ai.onnx::Conv": 43,
+        "ai.onnx::ConvTranspose": 5,
+        "ai.onnx::DepthToSpace": 4,
+        "ai.onnx::GridSample": 4,
+        "ai.onnx::LeakyRelu": 43,
+        "ai.onnx::Mul": 43,
+        "ai.onnx::Reshape": 12,
+        "ai.onnx::Resize": 6,
+        "ai.onnx::Sigmoid": 1,
+        "ai.onnx::Split": 9,
+        "ai.onnx::Sub": 1,
+        "ai.onnx::Transpose": 4
+      },
+      "inputs": [
+        {
+          "name": "input",
+          "shape": [
+            1,
+            11,
+            1088,
+            1920
+          ],
+          "dtype": "f16"
+        }
+      ],
+      "onnx_outputs": [
+        "output"
+      ],
+      "pnnx_exit": 0,
+      "ncnn": {
+        "proof": null,
+        "status": "error",
+        "error": "load_param refusé"
+      },
+      "audit_exit": 2,
+      "status": "ncnn_rejected",
+      "diagnostic": "layer Conv not exists or registered\n",
+      "converter_log": "m kernel_shape=(3,3)\nignore Conv Conv_186 param pads=(1,1,1,1)\nignore Conv Conv_186 param strides=(1,1)\nignore Conv Conv_190 param dilations=(1,1)\nignore Conv Conv_190 param group=1\nignore Conv Conv_190 param kernel_shape=(3,3)\nignore Conv Conv_190 param pads=(1,1,1,1)\nignore Conv Conv_190 param strides=(1,1)\nignore Conv Conv_194 param dilations=(1,1)\nignore Conv Conv_194 param group=1\nignore Conv Conv_194 param kernel_shape=(3,3)\nignore Conv Conv_194 param pads=(1,1,1,1)\nignore Conv Conv_194 param strides=(1,1)\nignore Conv Conv_198 param dilations=(1,1)\nignore Conv Conv_198 param group=1\nignore Conv Conv_198 param kernel_shape=(3,3)\nignore Conv Conv_198 param pads=(1,1,1,1)\nignore Conv Conv_198 param strides=(1,1)\nignore Conv Conv_202 param dilations=(1,1)\nignore Conv Conv_202 param group=1\nignore Conv Conv_202 param kernel_shape=(3,3)\nignore Conv Conv_202 param pads=(1,1,1,1)\nignore Conv Conv_202 param strides=(1,1)\nignore Conv Conv_206 param dilations=(1,1)\nignore Conv Conv_206 param group=1\nignore Conv Conv_206 param kernel_shape=(3,3)\nignore Conv Conv_206 param pads=(1,1,1,1)\nignore Conv Conv_206 param strides=(1,1)\nignore Conv Conv_210 param dilations=(1,1)\nignore Conv Conv_210 param group=1\nignore Conv Conv_210 param kernel_shape=(3,3)\nignore Conv Conv_210 param pads=(1,1,1,1)\nignore Conv Conv_210 param strides=(1,1)\nignore ConvTranspose ConvTranspose_214 param dilations=(1,1)\nignore ConvTranspose ConvTranspose_214 param group=1\nignore ConvTranspose ConvTranspose_214 param kernel_shape=(4,4)\nignore ConvTranspose ConvTranspose_214 param pads=(1,1,1,1)\nignore ConvTranspose ConvTranspose_214 param strides=(2,2)\nignore Tensor.to Tensor.to_13 param copy=False\nignore Tensor.to Tensor.to_13 param dtype=torch.float\nignore Tensor.to Tensor.to_13 param memory_format=torch.preserve_format\nignore Tensor.to Tensor.to_13 param non_blocking=False\nignore Tensor.to Tensor.to_14 param copy=False\nignore Tensor.to Tensor.to_14 param dtype=torch.float\nignore Tensor.to Tensor.to_14 param memory_format=torch.preserve_format\nignore Tensor.to Tensor.to_14 param non_blocking=False\nignore Tensor.to Tensor.to_15 param copy=False\nignore Tensor.to Tensor.to_15 param dtype=torch.half\nignore Tensor.to Tensor.to_15 param memory_format=torch.preserve_format\nignore Tensor.to Tensor.to_15 param non_blocking=False\nmodel inputshape = [1,11,1088,1920]f16\nFLOPS = 1.667G\nmemory OPS = 2.109G\n"
+    },
+    {
+      "graph": "rife/rife_v4.25.onnx",
+      "source": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/lecteur-zml/src/app/models/rife/rife_v4.25.onnx",
+      "mode": "direct",
+      "sha256": "de0fb71ae50fe082eb3903fd5cf752063dea5e9fd61e8bbf3c4577e11b877c9c",
+      "onnx_operators": {
+        "ai.onnx::Add": 50,
+        "ai.onnx::Cast": 14,
+        "ai.onnx::Concat": 6,
+        "ai.onnx::Constant": 35,
+        "ai.onnx::Conv": 53,
+        "ai.onnx::ConvTranspose": 6,
+        "ai.onnx::DepthToSpace": 5,
+        "ai.onnx::GridSample": 5,
+        "ai.onnx::LeakyRelu": 53,
+        "ai.onnx::Mul": 54,
+        "ai.onnx::Reshape": 15,
+        "ai.onnx::Resize": 8,
+        "ai.onnx::Sigmoid": 1,
+        "ai.onnx::Split": 11,
+        "ai.onnx::Sub": 1,
+        "ai.onnx::Transpose": 5
+      },
+      "inputs": [
+        {
+          "name": "input",
+          "shape": [
+            1,
+            11,
+            1088,
+            1920
+          ],
+          "dtype": "f16"
+        }
+      ],
+      "onnx_outputs": [
+        "output"
+      ],
+      "pnnx_exit": 0,
+      "ncnn": {
+        "proof": null,
+        "status": "error",
+        "error": "load_param refusé"
+      },
+      "audit_exit": 2,
+      "status": "ncnn_rejected",
+      "diagnostic": "layer Conv not exists or registered\n",
+      "converter_log": "m kernel_shape=(3,3)\nignore Conv Conv_241 param pads=(1,1,1,1)\nignore Conv Conv_241 param strides=(1,1)\nignore Conv Conv_245 param dilations=(1,1)\nignore Conv Conv_245 param group=1\nignore Conv Conv_245 param kernel_shape=(3,3)\nignore Conv Conv_245 param pads=(1,1,1,1)\nignore Conv Conv_245 param strides=(1,1)\nignore Conv Conv_249 param dilations=(1,1)\nignore Conv Conv_249 param group=1\nignore Conv Conv_249 param kernel_shape=(3,3)\nignore Conv Conv_249 param pads=(1,1,1,1)\nignore Conv Conv_249 param strides=(1,1)\nignore Conv Conv_253 param dilations=(1,1)\nignore Conv Conv_253 param group=1\nignore Conv Conv_253 param kernel_shape=(3,3)\nignore Conv Conv_253 param pads=(1,1,1,1)\nignore Conv Conv_253 param strides=(1,1)\nignore Conv Conv_257 param dilations=(1,1)\nignore Conv Conv_257 param group=1\nignore Conv Conv_257 param kernel_shape=(3,3)\nignore Conv Conv_257 param pads=(1,1,1,1)\nignore Conv Conv_257 param strides=(1,1)\nignore Conv Conv_261 param dilations=(1,1)\nignore Conv Conv_261 param group=1\nignore Conv Conv_261 param kernel_shape=(3,3)\nignore Conv Conv_261 param pads=(1,1,1,1)\nignore Conv Conv_261 param strides=(1,1)\nignore Conv Conv_265 param dilations=(1,1)\nignore Conv Conv_265 param group=1\nignore Conv Conv_265 param kernel_shape=(3,3)\nignore Conv Conv_265 param pads=(1,1,1,1)\nignore Conv Conv_265 param strides=(1,1)\nignore ConvTranspose ConvTranspose_269 param dilations=(1,1)\nignore ConvTranspose ConvTranspose_269 param group=1\nignore ConvTranspose ConvTranspose_269 param kernel_shape=(4,4)\nignore ConvTranspose ConvTranspose_269 param pads=(1,1,1,1)\nignore ConvTranspose ConvTranspose_269 param strides=(2,2)\nignore Tensor.to Tensor.to_16 param copy=False\nignore Tensor.to Tensor.to_16 param dtype=torch.float\nignore Tensor.to Tensor.to_16 param memory_format=torch.preserve_format\nignore Tensor.to Tensor.to_16 param non_blocking=False\nignore Tensor.to Tensor.to_17 param copy=False\nignore Tensor.to Tensor.to_17 param dtype=torch.float\nignore Tensor.to Tensor.to_17 param memory_format=torch.preserve_format\nignore Tensor.to Tensor.to_17 param non_blocking=False\nignore Tensor.to Tensor.to_18 param copy=False\nignore Tensor.to Tensor.to_18 param dtype=torch.half\nignore Tensor.to Tensor.to_18 param memory_format=torch.preserve_format\nignore Tensor.to Tensor.to_18 param non_blocking=False\nmodel inputshape = [1,11,1088,1920]f16\nFLOPS = 2.017G\nmemory OPS = 2.522G\n"
+    },
+    {
+      "graph": "temporalfix/temporalfix_s1_v1.1_op18_fp16.onnx",
+      "source": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/lecteur-zml/src/app/models/temporalfix/temporalfix_s1_v1.1_op18_fp16.onnx",
+      "mode": "direct",
+      "sha256": "90deed0d4b672c918e112a760107455a9a1689db22b5b45311b23953ab3dd35f",
+      "onnx_operators": {
+        "ai.onnx::Abs": 3,
+        "ai.onnx::Add": 51,
+        "ai.onnx::Cast": 53,
+        "ai.onnx::Clip": 11,
+        "ai.onnx::Concat": 130,
+        "ai.onnx::Constant": 745,
+        "ai.onnx::ConstantOfShape": 14,
+        "ai.onnx::Conv": 44,
+        "ai.onnx::CumSum": 10,
+        "ai.onnx::Div": 9,
+        "ai.onnx::Equal": 13,
+        "ai.onnx::Expand": 23,
+        "ai.onnx::Gather": 30,
+        "ai.onnx::GridSample": 5,
+        "ai.onnx::LeakyRelu": 23,
+        "ai.onnx::Mul": 81,
+        "ai.onnx::Reciprocal": 10,
+        "ai.onnx::ReduceL2": 1,
+        "ai.onnx::ReduceMean": 1,
+        "ai.onnx::ReduceSum": 13,
+        "ai.onnx::Reshape": 47,
+        "ai.onnx::Resize": 31,
+        "ai.onnx::Shape": 74,
+        "ai.onnx::Sigmoid": 3,
+        "ai.onnx::Slice": 79,
+        "ai.onnx::Sub": 33,
+        "ai.onnx::Tanh": 1,
+        "ai.onnx::Transpose": 5,
+        "ai.onnx::Unsqueeze": 205,
+        "ai.onnx::Where": 13
+      },
+      "inputs": [
+        {
+          "name": "input",
+          "shape": [
+            1,
+            21,
+            540,
+            960
+          ],
+          "dtype": "f16"
+        }
+      ],
+      "onnx_outputs": [
+        "output"
+      ],
+      "pnnx_exit": 0,
+      "ncnn": {
+        "proof": null,
+        "status": "error",
+        "error": "load_param refusé"
+      },
+      "audit_exit": 2,
+      "status": "ncnn_rejected",
+      "diagnostic": "layer Conv not exists or registered\n",
+      "converter_log": "locking=False\nignore Conv Conv_313 param dilations=(1,1)\nignore Conv Conv_313 param group=1\nignore Conv Conv_313 param kernel_shape=(5,5)\nignore Conv Conv_313 param pads=(2,2,2,2)\nignore Conv Conv_313 param strides=(1,1)\nignore Conv Conv_315 param dilations=(1,1)\nignore Conv Conv_315 param group=2\nignore Conv Conv_315 param kernel_shape=(5,5)\nignore Conv Conv_315 param pads=(2,2,2,2)\nignore Conv Conv_315 param strides=(1,1)\nignore Conv Conv_322 param dilations=(1,1)\nignore Conv Conv_322 param group=3\nignore Conv Conv_322 param kernel_shape=(5,5)\nignore Conv Conv_322 param pads=(2,2,2,2)\nignore Conv Conv_322 param strides=(1,1)\nignore Conv Conv_325 param dilations=(1,1)\nignore Conv Conv_325 param group=4\nignore Conv Conv_325 param kernel_shape=(5,5)\nignore Conv Conv_325 param pads=(2,2,2,2)\nignore Conv Conv_325 param strides=(1,1)\nignore Conv Conv_371 param dilations=(1,1)\nignore Conv Conv_371 param group=1\nignore Conv Conv_371 param kernel_shape=(3,3)\nignore Conv Conv_371 param pads=(1,1,1,1)\nignore Conv Conv_371 param strides=(1,1)\nignore Conv Conv_373 param dilations=(1,1)\nignore Conv Conv_373 param group=1\nignore Conv Conv_373 param kernel_shape=(3,3)\nignore Conv Conv_373 param pads=(1,1,1,1)\nignore Conv Conv_373 param strides=(1,1)\nignore Conv Conv_375 param dilations=(1,1)\nignore Conv Conv_375 param group=1\nignore Conv Conv_375 param kernel_shape=(3,3)\nignore Conv Conv_375 param pads=(1,1,1,1)\nignore Conv Conv_375 param strides=(1,1)\nignore Tensor.reshape sub_125_ncnnbatch2dim_0 param shape=(1,6,1,540,960)\nignore Tensor.reshape mul_127_ncnnbatch2dim_0 param shape=(1,6,1,540,960)\nignore Tensor.reshape mul_128_ncnnbatch2dim_1 param shape=(1,6,3,540,960)\nignore pnnx.Expression pnnx_expr_23 param expr=1.013279e-6\nignore Tensor.reshape Tensor.to_42_ncnnbatch2dim_0 param shape=(1,6,3,540,960)\nignore Tensor.to Tensor.to_42 param copy=False\nignore Tensor.to Tensor.to_42 param dtype=torch.float\nignore Tensor.to Tensor.to_42 param memory_format=torch.preserve_format\nignore Tensor.to Tensor.to_42 param non_blocking=False\nignore torch.unbind Tensor.select_102 param dim=1\nignore Tensor.to Tensor.to_43 param copy=False\nignore Tensor.to Tensor.to_43 param dtype=torch.half\nignore Tensor.to Tensor.to_43 param memory_format=torch.preserve_format\nignore Tensor.to Tensor.to_43 param non_blocking=False\nmodel inputshape = [1,21,540,960]f16\nFLOPS = 1.153G\nmemory OPS = 1.009G\n"
+    },
+    {
+      "graph": "temporalfix/temporalfix_s2_v1_op18_fp16.onnx",
+      "source": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/lecteur-zml/src/app/models/temporalfix/temporalfix_s2_v1_op18_fp16.onnx",
+      "mode": "direct",
+      "sha256": "9d6c7f6f3d63ebe5b4db0d715f9760c949d7dc1fe8142fce48ccfedcca62a477",
+      "onnx_operators": {
+        "ai.onnx::Abs": 3,
+        "ai.onnx::Add": 51,
+        "ai.onnx::Cast": 53,
+        "ai.onnx::Clip": 11,
+        "ai.onnx::Concat": 130,
+        "ai.onnx::Constant": 745,
+        "ai.onnx::ConstantOfShape": 14,
+        "ai.onnx::Conv": 44,
+        "ai.onnx::CumSum": 10,
+        "ai.onnx::Div": 9,
+        "ai.onnx::Equal": 13,
+        "ai.onnx::Expand": 23,
+        "ai.onnx::Gather": 30,
+        "ai.onnx::GridSample": 5,
+        "ai.onnx::LeakyRelu": 23,
+        "ai.onnx::Mul": 81,
+        "ai.onnx::Reciprocal": 10,
+        "ai.onnx::ReduceL2": 1,
+        "ai.onnx::ReduceMean": 1,
+        "ai.onnx::ReduceSum": 13,
+        "ai.onnx::Reshape": 47,
+        "ai.onnx::Resize": 31,
+        "ai.onnx::Shape": 74,
+        "ai.onnx::Sigmoid": 3,
+        "ai.onnx::Slice": 79,
+        "ai.onnx::Sub": 33,
+        "ai.onnx::Tanh": 1,
+        "ai.onnx::Transpose": 5,
+        "ai.onnx::Unsqueeze": 205,
+        "ai.onnx::Where": 13
+      },
+      "inputs": [
+        {
+          "name": "input",
+          "shape": [
+            1,
+            21,
+            540,
+            960
+          ],
+          "dtype": "f16"
+        }
+      ],
+      "onnx_outputs": [
+        "output"
+      ],
+      "pnnx_exit": 0,
+      "ncnn": {
+        "proof": null,
+        "status": "error",
+        "error": "load_param refusé"
+      },
+      "audit_exit": 2,
+      "status": "ncnn_rejected",
+      "diagnostic": "layer Conv not exists or registered\n",
+      "converter_log": "locking=False\nignore Conv Conv_313 param dilations=(1,1)\nignore Conv Conv_313 param group=1\nignore Conv Conv_313 param kernel_shape=(5,5)\nignore Conv Conv_313 param pads=(2,2,2,2)\nignore Conv Conv_313 param strides=(1,1)\nignore Conv Conv_315 param dilations=(1,1)\nignore Conv Conv_315 param group=2\nignore Conv Conv_315 param kernel_shape=(5,5)\nignore Conv Conv_315 param pads=(2,2,2,2)\nignore Conv Conv_315 param strides=(1,1)\nignore Conv Conv_322 param dilations=(1,1)\nignore Conv Conv_322 param group=3\nignore Conv Conv_322 param kernel_shape=(5,5)\nignore Conv Conv_322 param pads=(2,2,2,2)\nignore Conv Conv_322 param strides=(1,1)\nignore Conv Conv_325 param dilations=(1,1)\nignore Conv Conv_325 param group=4\nignore Conv Conv_325 param kernel_shape=(5,5)\nignore Conv Conv_325 param pads=(2,2,2,2)\nignore Conv Conv_325 param strides=(1,1)\nignore Conv Conv_371 param dilations=(1,1)\nignore Conv Conv_371 param group=1\nignore Conv Conv_371 param kernel_shape=(3,3)\nignore Conv Conv_371 param pads=(1,1,1,1)\nignore Conv Conv_371 param strides=(1,1)\nignore Conv Conv_373 param dilations=(1,1)\nignore Conv Conv_373 param group=1\nignore Conv Conv_373 param kernel_shape=(3,3)\nignore Conv Conv_373 param pads=(1,1,1,1)\nignore Conv Conv_373 param strides=(1,1)\nignore Conv Conv_375 param dilations=(1,1)\nignore Conv Conv_375 param group=1\nignore Conv Conv_375 param kernel_shape=(3,3)\nignore Conv Conv_375 param pads=(1,1,1,1)\nignore Conv Conv_375 param strides=(1,1)\nignore Tensor.reshape sub_125_ncnnbatch2dim_0 param shape=(1,6,1,540,960)\nignore Tensor.reshape mul_127_ncnnbatch2dim_0 param shape=(1,6,1,540,960)\nignore Tensor.reshape mul_128_ncnnbatch2dim_1 param shape=(1,6,3,540,960)\nignore pnnx.Expression pnnx_expr_23 param expr=1.013279e-6\nignore Tensor.reshape Tensor.to_42_ncnnbatch2dim_0 param shape=(1,6,3,540,960)\nignore Tensor.to Tensor.to_42 param copy=False\nignore Tensor.to Tensor.to_42 param dtype=torch.float\nignore Tensor.to Tensor.to_42 param memory_format=torch.preserve_format\nignore Tensor.to Tensor.to_42 param non_blocking=False\nignore torch.unbind Tensor.select_102 param dim=1\nignore Tensor.to Tensor.to_43 param copy=False\nignore Tensor.to Tensor.to_43 param dtype=torch.half\nignore Tensor.to Tensor.to_43 param memory_format=torch.preserve_format\nignore Tensor.to Tensor.to_43 param non_blocking=False\nmodel inputshape = [1,21,540,960]f16\nFLOPS = 1.153G\nmemory OPS = 1.009G\n"
+    },
+    {
+      "graph": "temporalfix/temporalfix_s3_v1_op18_fp16.onnx",
+      "source": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/lecteur-zml/src/app/models/temporalfix/temporalfix_s3_v1_op18_fp16.onnx",
+      "mode": "direct",
+      "sha256": "671aa090c89fa048dd3051551fe34f081291a902713831afedafa17fb7dda333",
+      "onnx_operators": {
+        "ai.onnx::Abs": 3,
+        "ai.onnx::Add": 51,
+        "ai.onnx::Cast": 53,
+        "ai.onnx::Clip": 11,
+        "ai.onnx::Concat": 130,
+        "ai.onnx::Constant": 745,
+        "ai.onnx::ConstantOfShape": 14,
+        "ai.onnx::Conv": 44,
+        "ai.onnx::CumSum": 10,
+        "ai.onnx::Div": 9,
+        "ai.onnx::Equal": 13,
+        "ai.onnx::Expand": 23,
+        "ai.onnx::Gather": 30,
+        "ai.onnx::GridSample": 5,
+        "ai.onnx::LeakyRelu": 23,
+        "ai.onnx::Mul": 81,
+        "ai.onnx::Reciprocal": 10,
+        "ai.onnx::ReduceL2": 1,
+        "ai.onnx::ReduceMean": 1,
+        "ai.onnx::ReduceSum": 13,
+        "ai.onnx::Reshape": 47,
+        "ai.onnx::Resize": 31,
+        "ai.onnx::Shape": 74,
+        "ai.onnx::Sigmoid": 3,
+        "ai.onnx::Slice": 79,
+        "ai.onnx::Sub": 33,
+        "ai.onnx::Tanh": 1,
+        "ai.onnx::Transpose": 5,
+        "ai.onnx::Unsqueeze": 205,
+        "ai.onnx::Where": 13
+      },
+      "inputs": [
+        {
+          "name": "input",
+          "shape": [
+            1,
+            21,
+            540,
+            960
+          ],
+          "dtype": "f16"
+        }
+      ],
+      "onnx_outputs": [
+        "output"
+      ],
+      "pnnx_exit": 0,
+      "ncnn": {
+        "proof": null,
+        "status": "error",
+        "error": "load_param refusé"
+      },
+      "audit_exit": 2,
+      "status": "ncnn_rejected",
+      "diagnostic": "layer Conv not exists or registered\n",
+      "converter_log": "locking=False\nignore Conv Conv_313 param dilations=(1,1)\nignore Conv Conv_313 param group=1\nignore Conv Conv_313 param kernel_shape=(5,5)\nignore Conv Conv_313 param pads=(2,2,2,2)\nignore Conv Conv_313 param strides=(1,1)\nignore Conv Conv_315 param dilations=(1,1)\nignore Conv Conv_315 param group=2\nignore Conv Conv_315 param kernel_shape=(5,5)\nignore Conv Conv_315 param pads=(2,2,2,2)\nignore Conv Conv_315 param strides=(1,1)\nignore Conv Conv_322 param dilations=(1,1)\nignore Conv Conv_322 param group=3\nignore Conv Conv_322 param kernel_shape=(5,5)\nignore Conv Conv_322 param pads=(2,2,2,2)\nignore Conv Conv_322 param strides=(1,1)\nignore Conv Conv_325 param dilations=(1,1)\nignore Conv Conv_325 param group=4\nignore Conv Conv_325 param kernel_shape=(5,5)\nignore Conv Conv_325 param pads=(2,2,2,2)\nignore Conv Conv_325 param strides=(1,1)\nignore Conv Conv_371 param dilations=(1,1)\nignore Conv Conv_371 param group=1\nignore Conv Conv_371 param kernel_shape=(3,3)\nignore Conv Conv_371 param pads=(1,1,1,1)\nignore Conv Conv_371 param strides=(1,1)\nignore Conv Conv_373 param dilations=(1,1)\nignore Conv Conv_373 param group=1\nignore Conv Conv_373 param kernel_shape=(3,3)\nignore Conv Conv_373 param pads=(1,1,1,1)\nignore Conv Conv_373 param strides=(1,1)\nignore Conv Conv_375 param dilations=(1,1)\nignore Conv Conv_375 param group=1\nignore Conv Conv_375 param kernel_shape=(3,3)\nignore Conv Conv_375 param pads=(1,1,1,1)\nignore Conv Conv_375 param strides=(1,1)\nignore Tensor.reshape sub_125_ncnnbatch2dim_0 param shape=(1,6,1,540,960)\nignore Tensor.reshape mul_127_ncnnbatch2dim_0 param shape=(1,6,1,540,960)\nignore Tensor.reshape mul_128_ncnnbatch2dim_1 param shape=(1,6,3,540,960)\nignore pnnx.Expression pnnx_expr_23 param expr=1.013279e-6\nignore Tensor.reshape Tensor.to_42_ncnnbatch2dim_0 param shape=(1,6,3,540,960)\nignore Tensor.to Tensor.to_42 param copy=False\nignore Tensor.to Tensor.to_42 param dtype=torch.float\nignore Tensor.to Tensor.to_42 param memory_format=torch.preserve_format\nignore Tensor.to Tensor.to_42 param non_blocking=False\nignore torch.unbind Tensor.select_102 param dim=1\nignore Tensor.to Tensor.to_43 param copy=False\nignore Tensor.to Tensor.to_43 param dtype=torch.half\nignore Tensor.to Tensor.to_43 param memory_format=torch.preserve_format\nignore Tensor.to Tensor.to_43 param non_blocking=False\nmodel inputshape = [1,21,540,960]f16\nFLOPS = 1.153G\nmemory OPS = 1.009G\n"
+    }
+  ],
+  "counts": {
+    "ncnn_rejected": 15,
+    "error": 1
+  }
+}

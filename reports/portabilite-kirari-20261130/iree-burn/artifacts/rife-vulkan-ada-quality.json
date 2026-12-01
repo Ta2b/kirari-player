@@ -1,0 +1,16 @@
+{
+  "case": "rife425-b4",
+  "status": "vulkan-failed",
+  "target": "ada",
+  "model_sha256": "6118b4fa1897d671cea4f740abbb8347e6b038177149660dfc90b3da0e161a6f",
+  "module_sha256": "e061cc930f6390893bd67bc071e10c1d7dcddf8ba1c65793448eb8bee175f6d5",
+  "entry_abi": "<VmFunction bloc4$async(0rrr_r), reflection = {}>",
+  "vmfb_exports": [
+    "bloc4$async",
+    "bloc4",
+    "__init"
+  ],
+  "requested_device": "vulkan://734b8f77-0247-bd1e-82eb-5a94bb031e31",
+  "input_sha256": "e0b965b5dc3c0a4f43bef0d7b1036790b3553871a8cb86bf93535854b5493cee",
+  "error": "ValueError: UUID Vulkan absent ou ambigu dans les cartes visibles"
+}

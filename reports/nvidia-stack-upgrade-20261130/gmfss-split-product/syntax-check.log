@@ -1,0 +1,25 @@
+src/prepare/builder.cpp
+src/prepare/trtexec_command.cpp
+src/prepare/gmfss_fused.cpp
+src/gpu/cuda/backend/gmfss_fused_engine.cpp
+src/gpu/cuda/backend/tensorrt_gmfss_fused.cpp
+src/gpu/cuda/backend/gmfss_split_guard.cpp
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/nvidia-stack-upgrade-20261130/gmfss-split-product/candidate/src/gpu/cuda/backend/gmfss_split_guard.cpp: In function ‘std::vector<__half> kirari::gpu::cuda::{anonymous}::make_input(int, const Input&)’:
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/nvidia-stack-upgrade-20261130/gmfss-split-product/candidate/src/gpu/cuda/backend/gmfss_split_guard.cpp:59:64: error: conversion to ‘std::size_t’ {aka ‘long unsigned int’} from ‘int’ may change the sign of the result [-Werror=sign-conversion]
+   59 |   std::vector<__half> data(static_cast<std::size_t>(in.c) * in.h * in.w);
+      |                                                             ~~~^
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/nvidia-stack-upgrade-20261130/gmfss-split-product/candidate/src/gpu/cuda/backend/gmfss_split_guard.cpp:59:71: error: conversion to ‘std::size_t’ {aka ‘long unsigned int’} from ‘int’ may change the sign of the result [-Werror=sign-conversion]
+   59 |   std::vector<__half> data(static_cast<std::size_t>(in.c) * in.h * in.w);
+      |                                                                    ~~~^
+cc1plus: all warnings being treated as errors
+Traceback (most recent call last):
+  File "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/nvidia-stack-upgrade-20261130/gmfss-split-product/syntax_check.py", line 42, in <module>
+    main()
+    ~~~~^^
+  File "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/nvidia-stack-upgrade-20261130/gmfss-split-product/syntax_check.py", line 37, in main
+    subprocess.run(args, cwd=c['directory'], check=True)
+    ~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.14/subprocess.py", line 578, in run
+    raise CalledProcessError(retcode, process.args,
+                             output=stdout, stderr=stderr)
+subprocess.CalledProcessError: Command '['/usr/bin/c++', '-DKIRARI_GMFSS_SPLIT_ORACLE_PATH="/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/nvidia-stack-upgrade-20261130/gmfss-split-product/oracle-sparse-v1/oracle.deflate"', '-DKIRARI_GMFSS_SPLIT_BOUNDS_HEADER="/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/nvidia-stack-upgrade-20261130/gmfss-split-product/syntax-bounds.h"', '-I/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/nvidia-stack-upgrade-20261130/gmfss-split-product/candidate/src', '-I/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/rc115-stack-only-candidate/src', '-Werror', '-DKIRARI_BOUNDARY_HASH=0xf0c8ed2b280f0543ULL', '-DKIRARI_TRTEXEC_NO_FALLBACK', '-DKIRARI_TRTEXEC_PATH="/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/trt-11.5-candidat/raw-deb/trtexec"', '-DKIRARI_TRTEXEC_RAW_VENDOR', '-DKIRARI_TRTEXEC_SHA256="af9ed937b357eef04f7ce050f2a89cb8689ff407dc820ccb8653c5192b8ebb85"', '-DKIRARI_WITH_NVTX', '-DSPDLOG_COMPILED_LIB', '-DSPDLOG_USE_STD_FORMAT', '-Dkirari_backend_tensorrt_EXPORTS', '-I/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/src/src', '-isystem', '/opt/cuda/targets/x86_64-linux/include', '-isystem', '/opt/cuda/targets/x86_64-linux/include/cccl', '-isystem', '/home/ta2b/ajp-deps-main/include', '-isystem', '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/trt-11.5-candidat/TensorRT-11.5.0.63/include', '-O3', '-DNDEBUG', '-std=c++23', '-fPIC', '-fvisibility=hidden', '-fvisibility-inlines-hidden', '-fno-semantic-interposition', '-ffile-prefix-map=/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/src=.', '-ffile-prefix-map=/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/build=_build', '-Wall', '-Wextra', '-Wpedantic', '-Wshadow', '-Wconversion', '-Wsign-conversion', '-Wnon-virtual-dtor', '-Wold-style-cast', '-Woverloaded-virtual', '-Wno-missing-field-initializers', '-fsyntax-only', '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/nvidia-stack-upgrade-20261130/gmfss-split-product/candidate/src/gpu/cuda/backend/gmfss_split_guard.cpp']' returned non-zero exit status 1.

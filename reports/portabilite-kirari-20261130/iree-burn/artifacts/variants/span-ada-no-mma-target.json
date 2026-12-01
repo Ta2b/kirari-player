@@ -1,0 +1,60 @@
+{
+  "graph": "span",
+  "target": "ada",
+  "source_sha256": "f6e79e4f83a81b47659924069a16ae8830349667a83b9542e8953921451236d4",
+  "torch_mlir_sha256": "b5e32dc460770fe767fcbfe5c731eddf1cfeeaa8f73473f4601802199b7c375f",
+  "inputs": [
+    {
+      "name": "/block_3/Mul_output_0",
+      "type": "FLOAT16",
+      "shape": [
+        1,
+        64,
+        540,
+        960
+      ]
+    }
+  ],
+  "outputs": [
+    {
+      "name": "/block_4/Mul_output_0",
+      "type": "FLOAT16",
+      "shape": [
+        1,
+        64,
+        540,
+        960
+      ]
+    }
+  ],
+  "method": "remove target WGP mma capability list only; keep compute/storage FP16 and all other bytes",
+  "execution": "not-run",
+  "executable_sources": {
+    "returncode": 0,
+    "sha256": "3c914d36c5b3a7160fb70783576986ca3ac6210147ef0eae6ffa4ec3bf9402c2",
+    "bytes": 494802
+  },
+  "modified_executable_sources": {
+    "sha256": "2524654d601ceb5046382cbbf10856f29789b8385ddbd299c541246704a66487",
+    "removed_lists": 6,
+    "removed_mma_types": [
+      "mma = [<NV_MMA_SYNC_F32_16x8x16_F16>, <NV_MMA_SYNC_F16_16x8x16_F16>, <NV_MMA_SYNC_F32_16x8x16_BF16>, <NV_MMA_SYNC_F32_16x8x32_F8E4M3FN>, <NV_MMA_SYNC_F32_16x8x32_F8E5M2>, <NV_WMMA_F32_16x16x16_F16>, <NV_WMMA_F16_16x16x16_F16>]"
+    ]
+  },
+  "executable_configurations": {
+    "returncode": 0,
+    "sha256": "05ea7f2aaeb3f9df579ec4bc203f01391df8a48d410a039f9d2c67ec87bcf0bc",
+    "bytes": 496716,
+    "translation_pipelines": [
+      "#iree_codegen.translation_info<pipeline = #iree_gpu.spirv_pipeline<BaseDistribute",
+      "#iree_codegen.translation_info<pipeline = #iree_gpu.spirv_pipeline<MatmulPromoteVectorize"
+    ]
+  },
+  "compile": {
+    "returncode": 0,
+    "log": "span-ada-no-mma-target-compile.log",
+    "artifact": "span-ada-no-mma-target.vmfb",
+    "bytes": 363078,
+    "sha256": "485e3dc7736316e5bc20d5000cba5c7bf2a23a26143166a6d51ae027283d43f6"
+  }
+}

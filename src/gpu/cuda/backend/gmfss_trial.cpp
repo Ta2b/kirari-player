@@ -13,6 +13,7 @@
 #include <cstddef>
 #include <iterator>
 #include <limits>
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -21,12 +22,41 @@
 #include "gpu/cuda/backend/native_mix.h"
 
 namespace kirari::gpu::cuda::gmfss_trial {
+
+void TrtTrialGuard::drain() noexcept {
+  if (finished_) return;
+  finished_ = true;
+  // Même si le premier moteur refuse, toujours retirer aussi le second avant le Scratch.
+  for (std::size_t i = 0; i < motors_.size(); ++i) results_[i] = motors_[i]->finish_trial(scratch_.stream);
+}
+
+std::expected<void, Refusal> TrtTrialGuard::finish() {
+  drain();
+  constexpr std::string_view operation = "GMFSS natif : fin des captures TensorRT d'essai";
+  std::optional<Refusal> failure;
+  for (const auto status : results_) {
+    if (status.clean()) continue;
+    auto refused = TrtEngine::trial_refusal(status, operation);
+    if (!failure) {
+      failure = std::move(refused);
+    } else if (refused.code == RefusalCode::DeviceLost && failure->code != RefusalCode::DeviceLost) {
+      refused.detail += " ; autre moteur : " + failure->detail;
+      failure = std::move(refused);
+    } else {
+      failure->detail += " ; autre moteur : " + refused.detail;
+    }
+  }
+  if (failure) return std::unexpected(std::move(*failure));
+  return {};
+}
+
 namespace {
 
 using Planes = std::vector<std::vector<__half>>;
 using native_mix::Options;
 
-// Trois passes (directe, capture du graphe de TensorRT, rejeu) ; la sortie relue est celle de la dernière.
+// Trois passes (directe initiale, chauffe du contexte de capture, capture/lancement si possible) ; la
+// sortie relue est celle de la dernière. Les séries de mesure suivantes gardent les graphes chauds.
 std::expected<void, Refusal> settled(const Unit& u, bool native) {
   for (int i = 0; i < 3; ++i) {
     if (auto ok = u.pass(native); !ok) return ok;

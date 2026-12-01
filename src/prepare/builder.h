@@ -17,6 +17,7 @@
 
 #include "core/types.h"
 #include "gpu/backend.h"
+#include "gpu/prebuilt_plan.h"
 #include "prepare/identity.h"
 #include "prepare/model_source.h"
 #include "prepare/trtexec_command.h"
@@ -46,6 +47,13 @@ struct TrtexecConfig {
   bool hwc8_io = false;
   // Seulement la sortie en HWC8, l'entrée RGB reste en plans.
   bool hwc8_output = false;
+  TrtexecTuning tuning{};   // recherche interne, hors interface utilisateur ; les caches lui sont propres
+  bool cache_only = false;  // le constructeur reste interdit, même s'il est présent ; le plan peut être relu
+  // Empreinte du constructeur prévu par le module, même s'il n'est pas présent sur le poste.
+  std::string prebuilt_builder_sha256;
+  int prebuilt_runtime_build = 0;  // getInferLibBuildVersion de la bibliothèque chargée, pas des en-têtes
+  // Seulement les entrées autorisées pour cette instance par le lecteur (manifeste signé).
+  std::shared_ptr<const std::vector<gpu::PrebuiltPlan>> prebuilt_plans;
 };
 
 // Vérifie un moteur avant sa publication, par exemple en le désérialisant.
@@ -55,7 +63,9 @@ using EngineCheck = std::function<std::expected<void, Refusal>(const std::filesy
 struct BuildPlan {
   std::string settings;              // hachés dans la clé, ceux du fork
   SanitizedSettings command;         // réglages de la ligne de commande, TensorRT 11
+  std::vector<std::string> tuning;   // arguments structurés du profil de recherche
   std::string engine_file;           // « aji-v3-<clé>.engine »
+  std::string prebuilt_file;         // clé de classe, indépendante de l'UUID local
   std::filesystem::path engine;      // cache_dir / engine_file
   std::filesystem::path log_file;    // « <moteur>.build.log », gardé pour le diagnostic
   std::filesystem::path layer_info;  // « <moteur>.layers.json », rapport des couches (trtexec_command.h)
@@ -64,9 +74,10 @@ struct BuildPlan {
 
 // Timing cache de l'appareil (étude 4, 6.2) : « aji-timing-<16 hex>.cache » dans le dossier des
 // moteurs, un par GPU et par version de TensorRT et de CUDA (les jetons de la clé des moteurs),
-// partagé par tous les modèles et toutes les tailles : une nouvelle taille de travail reprend les
-// temps déjà mesurés au lieu de tout remesurer. Son verrou « <cache>.build-lock » ne laisse tourner
-// qu'un trtexec à la fois sur ce GPU : la copie de travail se publie sans perdre les temps d'une
+// partagé par tous les modèles et toutes les tailles d'un même profil de recherche : une nouvelle taille
+// de travail reprend les temps déjà mesurés au lieu de tout remesurer. Le verrou « <cache>.build-lock » du
+// profil historique est commun aux autres profils et ne laisse tourner qu'un trtexec à la fois sur ce GPU :
+// la copie de travail se publie sans perdre les temps d'une
 // autre construction, et deux constructions simultanées fausseraient chacune les mesures de
 // l'autre (le GPU alterne entre leurs contextes pendant les chronométrages). Le fork gardait un
 // cache par moteur (aji_trt.cpp:876-889).
@@ -77,7 +88,7 @@ std::expected<BuildPlan, Refusal> plan_build(const TrtexecConfig& config, const 
 
 class TrtexecBuilder {
  public:
-  explicit TrtexecBuilder(TrtexecConfig config, EngineCheck check = {});
+  explicit TrtexecBuilder(TrtexecConfig config, EngineCheck check = {}, EngineCheck import_check = {});
 
   // Contrat de Backend::build : un backend TensorRT y délègue sa construction.
   std::expected<gpu::Artifact, Refusal> build(const gpu::ModelSpec& model, const gpu::ShapeSet& shapes,
@@ -90,6 +101,7 @@ class TrtexecBuilder {
 
   TrtexecConfig config_;
   EngineCheck check_;
+  EngineCheck import_check_;
   std::shared_ptr<spdlog::logger> log_;
 };
 

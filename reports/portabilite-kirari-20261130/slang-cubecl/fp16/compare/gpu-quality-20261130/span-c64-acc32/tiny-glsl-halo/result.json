@@ -1,0 +1,34 @@
+{
+  "mode": "span-c64-acc32",
+  "shape": [
+    13,
+    17,
+    64
+  ],
+  "variant": "glsl-halo",
+  "output_sha256": "0e58d84167f5ef2ffc3d45928b101200b564deef996db5ecdc94b5d5ee133997",
+  "fixture_sha256": "65de7575b3de4d2255b61c242aa170ed7da88fd9c07d2c569ba7e18f89ddf94f",
+  "shader_sha256": "1a3c0275ff09c6b0f23d8e005dfa3ce703ea205aca87f0ef53b26fdb71795458",
+  "exact": true,
+  "gpu_us": [],
+  "before": {
+    "uuid": "GPU-734b8f77-0247-bd1e-82eb-5a94bb031e31",
+    "name": "NVIDIA GeForce RTX 4070 Ti",
+    "driver_version": "620.70.06",
+    "temperature.gpu": "38.24",
+    "power.draw [W]": "51.20 W",
+    "utilization.gpu [%]": "5 %",
+    "clocks.current.sm [MHz]": "2730 MHz",
+    "memory.used [MiB]": "2376 MiB"
+  },
+  "after": {
+    "uuid": "GPU-734b8f77-0247-bd1e-82eb-5a94bb031e31",
+    "name": "NVIDIA GeForce RTX 4070 Ti",
+    "driver_version": "620.70.06",
+    "temperature.gpu": "38.32",
+    "power.draw [W]": "51.43 W",
+    "utilization.gpu [%]": "9 %",
+    "clocks.current.sm [MHz]": "2730 MHz",
+    "memory.used [MiB]": "2318 MiB"
+  }
+}

@@ -1,0 +1,102 @@
+{
+  "spirv_sha256": "59139e2a15b1ac3ff510a81095318ada965ca88c490f17b905264e97fca1fdd4",
+  "scalar_exact": true,
+  "cases": [
+    {
+      "case": "dyadic",
+      "vulkan_vs_scalar": {
+        "words": 29120,
+        "different_words": 0,
+        "finite": true,
+        "max_abs": 0.0,
+        "p99_abs": 0.0,
+        "rms": 0.0,
+        "max_fp16_ulp": 0
+      },
+      "cuda_vs_scalar": {
+        "words": 29120,
+        "different_words": 0,
+        "finite": true,
+        "max_abs": 0.0,
+        "p99_abs": 0.0,
+        "rms": 0.0,
+        "max_fp16_ulp": 0
+      },
+      "vulkan_vs_cuda_active": {
+        "words": 29120,
+        "different_words": 0,
+        "finite": true,
+        "max_abs": 0.0,
+        "p99_abs": 0.0,
+        "rms": 0.0,
+        "max_fp16_ulp": 0
+      },
+      "cuda_outside_active_unchanged": true,
+      "vulkan_outside_active_unchanged": true
+    },
+    {
+      "case": "real",
+      "vulkan_vs_scalar": {
+        "words": 29120,
+        "different_words": 0,
+        "finite": true,
+        "max_abs": 0.0,
+        "p99_abs": 0.0,
+        "rms": 0.0,
+        "max_fp16_ulp": 0
+      },
+      "cuda_vs_scalar": {
+        "words": 29120,
+        "different_words": 10198,
+        "finite": true,
+        "max_abs": 0.00048828125,
+        "p99_abs": 0.000244140625,
+        "rms": 6.449666477261437e-05,
+        "max_fp16_ulp": 2304
+      },
+      "vulkan_vs_cuda_active": {
+        "words": 29120,
+        "different_words": 10198,
+        "finite": true,
+        "max_abs": 0.00048828125,
+        "p99_abs": 0.000244140625,
+        "rms": 6.449666477261437e-05,
+        "max_fp16_ulp": 2304
+      },
+      "cuda_outside_active_unchanged": true,
+      "vulkan_outside_active_unchanged": true
+    },
+    {
+      "case": "real-masked-band",
+      "vulkan_vs_scalar": {
+        "words": 29120,
+        "different_words": 0,
+        "finite": true,
+        "max_abs": 0.0,
+        "p99_abs": 0.0,
+        "rms": 0.0,
+        "max_fp16_ulp": 0
+      },
+      "cuda_vs_scalar": {
+        "words": 29120,
+        "different_words": 3861,
+        "finite": true,
+        "max_abs": 0.00048828125,
+        "p99_abs": 0.000244140625,
+        "rms": 4.020992237915636e-05,
+        "max_fp16_ulp": 2304
+      },
+      "vulkan_vs_cuda_active": {
+        "words": 11008,
+        "different_words": 3861,
+        "finite": true,
+        "max_abs": 0.00048828125,
+        "p99_abs": 0.000244140625,
+        "rms": 6.539954240606439e-05,
+        "max_fp16_ulp": 2304
+      },
+      "cuda_outside_active_unchanged": true,
+      "vulkan_outside_active_unchanged": true
+    }
+  ]
+}

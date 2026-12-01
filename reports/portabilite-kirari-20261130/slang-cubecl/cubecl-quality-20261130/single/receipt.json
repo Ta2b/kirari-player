@@ -1,0 +1,45 @@
+{
+  "case": "single",
+  "start_utc": "2026-11-30T05:01:14.732375+00:00",
+  "command": [
+    "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/slang-cubecl/cubecl_probe",
+    "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/slang-cubecl/fixtures/single",
+    "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/slang-cubecl/cubecl-quality-20261130/single",
+    "check",
+    "0",
+    "NVIDIA GeForce RTX 4070 Ti"
+  ],
+  "exit_code": 0,
+  "device_report": [
+    "device\tNVIDIA GeForce RTX 4070 Ti\truntime\twgpu<spirv>\tfingerprint\tspirv_4318_10114\ttiming\tdevice"
+  ],
+  "unexpected_measure": false,
+  "oracle": {
+    "ops": {
+      "conv": {
+        "pass": true,
+        "bad": 0,
+        "max_abs": 0.0
+      },
+      "warp": {
+        "pass": true,
+        "bad": 0,
+        "max_abs": 0.0
+      },
+      "fused": {
+        "pass": true,
+        "bad": 0,
+        "max_abs": 2.9802322387695312e-08
+      }
+    },
+    "pass": true
+  },
+  "sha256_outputs": {
+    "conv": "7c5cba6a942a5521978908f33d73c9f7fb600ed1968c76eb19fa388ff3e58a59",
+    "warp": "6e24c5006a4fadf8d5c66af9bb68f08cb9d0f4da95ee341a6d35dc27dc48821e",
+    "fused": "3c41a88acde0100c5c1a548d0641f3c2de3bb940b9c9582f99a35cc64fbb9956"
+  },
+  "pass": true,
+  "finish_utc": "2026-11-30T05:01:15.020592+00:00",
+  "wall_seconds_diagnostic_not_benchmark": 0.28820868900220376
+}

@@ -1,0 +1,51 @@
+temporalfix-b2 CPU synthetic Ada default choices, nodes=11
+dispatches=11 scratch_bytes=0
+shader net_conv_coopmat_f16 11237699347023279098
+shader net_conv_f16 16500759939347602822
+dispatch 0 net_conv_f16 4x135x2 subgroup=0
+dispatch 1 net_conv_coopmat_f16 64x1x1 subgroup=0
+dispatch 2 net_conv_f16 2x68x48 subgroup=0
+dispatch 3 net_conv_coopmat_f16 64x1x1 subgroup=0
+dispatch 4 net_conv_f16 2x68x48 subgroup=0
+dispatch 5 net_conv_coopmat_f16 64x1x1 subgroup=0
+dispatch 6 net_conv_f16 2x68x48 subgroup=0
+dispatch 7 net_conv_coopmat_f16 64x1x1 subgroup=0
+dispatch 8 net_conv_f16 2x68x48 subgroup=0
+dispatch 9 net_conv_coopmat_f16 64x1x1 subgroup=0
+dispatch 10 net_conv_coopmat_f16 64x1x1 subgroup=0
+
+span-c64-b4 CPU synthetic Ada default choices, nodes=4
+dispatches=4 scratch_bytes=0
+shader net_conv_coopmat_f16 11237699347023279098
+shader net_conv_f16 16500759939347602822
+dispatch 0 net_conv_f16 15x540x4 subgroup=0
+dispatch 1 net_conv_coopmat_f16 4050x1x1 subgroup=0
+dispatch 2 net_conv_coopmat_f16 4050x1x1 subgroup=0
+dispatch 3 net_conv_coopmat_f16 4050x1x1 subgroup=0
+
+rife425-b4 CPU synthetic Ada default choices, nodes=16
+dispatches=19 scratch_bytes=0
+shader net_conv_coopmat_f16 11237699347023279098
+shader net_conv_f16 16500759939347602822
+shader net_copy_f16 4854639376920968030
+shader net_depth_space_f16 1870850098662976430
+dispatch 0 net_conv_f16 5x192x1 subgroup=0
+dispatch 1 net_conv_coopmat_f16 120x1x1 subgroup=0
+dispatch 2 net_conv_coopmat_f16 120x1x1 subgroup=0
+dispatch 3 net_conv_coopmat_f16 120x1x1 subgroup=0
+dispatch 4 net_conv_coopmat_f16 120x1x1 subgroup=0
+dispatch 5 net_conv_coopmat_f16 120x1x1 subgroup=0
+dispatch 6 net_conv_coopmat_f16 120x1x1 subgroup=0
+dispatch 7 net_conv_coopmat_f16 120x1x1 subgroup=0
+dispatch 8 net_conv_coopmat_f16 120x1x1 subgroup=0
+dispatch 9 net_conv_coopmat_f16 120x1x1 subgroup=0
+dispatch 10 net_conv_coopmat_f16 120x1x1 subgroup=0
+dispatch 11 net_conv_coopmat_f16 120x1x1 subgroup=0
+dispatch 12 net_conv_coopmat_f16 120x1x1 subgroup=0
+dispatch 13 net_conv_coopmat_f16 120x1x1 subgroup=0
+dispatch 14 net_copy_f16 3120x1x1 subgroup=0
+dispatch 14 net_copy_f16 3120x1x1 subgroup=0
+dispatch 14 net_copy_f16 3120x1x1 subgroup=0
+dispatch 14 net_copy_f16 3120x1x1 subgroup=0
+dispatch 15 net_depth_space_f16 12480x1x1 subgroup=0
+

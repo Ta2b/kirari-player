@@ -1,0 +1,10 @@
+In file included from /home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/port-chaine-nvidia/syclomatic/production/gmfss_conv_plan/translated/gpu/cuda/backend/gmfss_conv_plan.dp.cpp:7:
+In file included from /home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/portable-adaptivecpp-vulkan-source-v1/install-vulkan-ce-v1/bin/../include/AdaptiveCpp/sycl/sycl.hpp:14:
+In file included from /home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/portable-adaptivecpp-vulkan-source-v1/install-vulkan-ce-v1/bin/../include/AdaptiveCpp/sycl/../hipSYCL/sycl/sycl.hpp:71:
+In file included from /home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/portable-adaptivecpp-vulkan-source-v1/install-vulkan-ce-v1/bin/../include/AdaptiveCpp/sycl/../hipSYCL/sycl/queue.hpp:34:
+In file included from /home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/portable-adaptivecpp-vulkan-source-v1/install-vulkan-ce-v1/bin/../include/AdaptiveCpp/sycl/../hipSYCL/sycl/handler.hpp:51:
+In file included from /home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/portable-adaptivecpp-vulkan-source-v1/install-vulkan-ce-v1/bin/../include/AdaptiveCpp/hipSYCL/glue/kernel_launcher_factory.hpp:33:
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/portable-adaptivecpp-vulkan-source-v1/install-vulkan-ce-v1/bin/../include/AdaptiveCpp/hipSYCL/glue/omp/omp_kernel_launcher.hpp:18:10: fatal error: 'omp.h' file not found
+   18 | #include <omp.h>
+      |          ^~~~~~~
+1 error generated.

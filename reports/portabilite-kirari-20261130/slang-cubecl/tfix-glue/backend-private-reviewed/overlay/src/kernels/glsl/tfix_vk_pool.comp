@@ -1,0 +1,21 @@
+#version 450
+// TemporalFix : source RGB CHW FP16 pleine taille, destination image à demi-taille.
+// Deux codes FP16 par uint : aucune course d'écriture et pas d'extension Float16.
+layout(local_size_x=128) in;
+layout(std430,binding=0) readonly buffer Source { uint v[]; } src;
+layout(std430,binding=1) buffer Packed { uint v[]; } dst;
+layout(std430,binding=2) readonly buffer Shape { uint w,h,image,traits,p0,p1,p2,half_mode; } s;
+float hread(uint i) { return unpackHalf2x16(src.v[i/2u])[i%2u]; }
+float pool(uint at) {
+    uint plane=s.w*s.h, c=at/plane, p=at%plane, x=p%s.w, y=p/s.w;
+    uint base=c*4u*plane+4u*y*s.w+2u*x;
+    precise float accum=hread(base)+hread(base+1u);
+    accum=accum+hread(base+2u*s.w);
+    accum=accum+hread(base+2u*s.w+1u);
+    return accum*0.25;
+}
+void main() {
+    uint i=2u*gl_GlobalInvocationID.x;
+    if(i>=3u*s.w*s.h || s.half_mode!=1u) return;
+    dst.v[(s.image+i)/2u]=packHalf2x16(vec2(pool(i),pool(i+1u)));
+}

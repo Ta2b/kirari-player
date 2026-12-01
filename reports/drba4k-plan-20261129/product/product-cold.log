@@ -1,0 +1,29 @@
+TensorRT 110300 sur NVIDIA GeForce RTX 4070 Ti (sm 8.9), 4 voies de calcul
+[prepare] drba4k-product : « --inputIOFormats=fp16:chw » retiré de la ligne de commande (TensorRT 11)
+[prepare] drba4k-product : « --outputIOFormats=fp16:chw » retiré de la ligne de commande (TensorRT 11)
+[prepare] drba4k-product : « --tacticSources=-CUDNN,-CUBLAS,-CUBLAS_LT » retiré de la ligne de commande (TensorRT 11)
+[prepare] drba4k-product 3840x2176 : plan TensorRT absent ou invalide ; construction locale désactivée (FieldMissing)
+[prepare] drba4k-product : « --inputIOFormats=fp16:chw » retiré de la ligne de commande (TensorRT 11)
+[prepare] drba4k-product : « --outputIOFormats=fp16:chw » retiré de la ligne de commande (TensorRT 11)
+[prepare] drba4k-product : « --tacticSources=-CUDNN,-CUBLAS,-CUBLAS_LT » retiré de la ligne de commande (TensorRT 11)
+[prepare] drba4k-product 3840x2176 : plan TensorRT absent ou invalide ; construction locale désactivée (FieldMissing)
+[prepare] drba4k-product : « --inputIOFormats=fp16:chw » retiré de la ligne de commande (TensorRT 11)
+[prepare] drba4k-product : « --outputIOFormats=fp16:chw » retiré de la ligne de commande (TensorRT 11)
+[prepare] drba4k-product : « --tacticSources=-CUDNN,-CUBLAS,-CUBLAS_LT » retiré de la ligne de commande (TensorRT 11)
+[prepare] drba4k-product 3840x2176 : construction de aji-v3-2deff846cfe45da774c20f526d6fff688972afce5ec409400161b7edf5522f8b.engine
+TensorRT : Loaded engine size: 11 MiB
+TensorRT : [MS] Running engine with multi stream info
+TensorRT : [MS] Number of aux streams is 1
+TensorRT : [MS] Number of total worker streams is 2
+TensorRT : [MS] The main stream provided by execute/enqueue calls is the first worker stream
+TensorRT : [MemUsageChange] TensorRT-managed allocation in IExecutionContext creation: CPU +0, GPU +579, now: CPU 0, GPU 590 (MiB)
+[prepare] drba4k-product 3840x2176 : 144 couches dont 33 reformatages ; rapport aji-v3-2deff846cfe45da774c20f526d6fff688972afce5ec409400161b7edf5522f8b.engine.layers.json
+[prepare] plan portable : kirari-prebuilt-v1-091e774922173e7b3907b4c116c29c2fc9d719f5ff551783059dfd20f1fced54.engine = /tmp/kirari-drba4k-prewarm-20261129/product-cache/aji-v3-2deff846cfe45da774c20f526d6fff688972afce5ec409400161b7edf5522f8b.engine
+ARTIFACT=/tmp/kirari-drba4k-prewarm-20261129/product-cache/aji-v3-2deff846cfe45da774c20f526d6fff688972afce5ec409400161b7edf5522f8b.engine
+REUSED=0
+TensorRT : Loaded engine size: 11 MiB
+TensorRT : [MS] Running engine with multi stream info
+TensorRT : [MS] Number of aux streams is 1
+TensorRT : [MS] Number of total worker streams is 2
+TensorRT : [MS] The main stream provided by execute/enqueue calls is the first worker stream
+TensorRT : [MemUsageChange] TensorRT-managed allocation in IExecutionContext creation: CPU +0, GPU +2, now: CPU 0, GPU 13 (MiB)

@@ -1,0 +1,403 @@
+diff -ruN red-base/src/gpu/cuda/backend/CMakeLists.txt work/src/gpu/cuda/backend/CMakeLists.txt
+--- red-base/src/gpu/cuda/backend/CMakeLists.txt	2026-11-29 22:26:52.963601265 +0100
++++ work/src/gpu/cuda/backend/CMakeLists.txt	2026-11-29 22:29:52.443180844 +0100
+@@ -105,6 +105,17 @@
+ set(kirari_trtexec_sha256 "")
+ set(kirari_trtexec_path "")
+ set(kirari_trtexec_packaged "")
++option(KIRARI_TRTEXEC_RAW_VENDOR "Constructeur officiel Linux brut, acquis par le lecteur" OFF)
++if(KIRARI_TRTEXEC_RAW_VENDOR)
++  if(NOT CMAKE_SYSTEM_NAME STREQUAL "Linux" OR NOT KIRARI_TRTEXEC OR NOT EXISTS "${KIRARI_TRTEXEC}")
++    message(FATAL_ERROR "KIRARI_TRTEXEC_RAW_VENDOR exige le constructeur officiel Linux épinglé")
++  endif()
++  # Les mêmes octets sont acquis par l'installateur : ne jamais modifier ce binaire à la configuration.
++  set(kirari_versions "${PROJECT_SOURCE_DIR}/tools/release/versions.env")
++  set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${kirari_versions}")
++  file(STRINGS "${kirari_versions}" kirari_builder_pin REGEX "^TENSORRT_LINUX_BUILDER_SHA256=[0-9a-f]+$")
++  string(REPLACE "TENSORRT_LINUX_BUILDER_SHA256=" "" kirari_builder_pin "${kirari_builder_pin}")
++endif()
+ if(KIRARI_TRTEXEC AND EXISTS "${KIRARI_TRTEXEC}")
+   set(kirari_trtexec_path "${KIRARI_TRTEXEC}")
+   set(kirari_trtexec_packaged "${KIRARI_TRTEXEC}")
+@@ -115,7 +126,9 @@
+   # rangée est faite ici, une fois, et c'est son SHA-256 qui entre dans le module ; package-linux.sh livre cette
+   # copie telle quelle (KIRARI_TRTEXEC_PACKAGED). Patcher après coup changeait l'empreinte (0.10.0).
+   find_program(KIRARI_PATCHELF patchelf)
+-  if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND KIRARI_PATCHELF)
++  if(KIRARI_TRTEXEC_RAW_VENDOR)
++    # Le chargeur du constructeur reçoit le dossier du backend dans son seul processus enfant.
++  elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND KIRARI_PATCHELF)
+     set(kirari_trtexec_packaged "${CMAKE_BINARY_DIR}/trtexec-paquet/trtexec")
+     file(MAKE_DIRECTORY "${CMAKE_BINARY_DIR}/trtexec-paquet")
+     file(COPY_FILE "${KIRARI_TRTEXEC}" "${kirari_trtexec_packaged}")
+@@ -129,9 +142,13 @@
+   endif()
+   set(KIRARI_TRTEXEC_PACKAGED "${kirari_trtexec_packaged}" CACHE INTERNAL "trtexec livré, celui dont le module garde l'empreinte")
+   file(SHA256 "${kirari_trtexec_packaged}" kirari_trtexec_sha256)
++  if(KIRARI_TRTEXEC_RAW_VENDOR AND NOT "${kirari_trtexec_sha256}" STREQUAL "${kirari_builder_pin}")
++    message(FATAL_ERROR "Constructeur Linux brut : empreinte ${kirari_trtexec_sha256}, attendue ${kirari_builder_pin}")
++  endif()
+ endif()
+ target_compile_definitions(kirari_backend_tensorrt PRIVATE KIRARI_TRTEXEC_SHA256="${kirari_trtexec_sha256}"
+-  KIRARI_TRTEXEC_PATH="${kirari_trtexec_path}" $<$<CONFIG:Release>:KIRARI_TRTEXEC_NO_FALLBACK>)
++  KIRARI_TRTEXEC_PATH="${kirari_trtexec_path}" $<$<CONFIG:Release>:KIRARI_TRTEXEC_NO_FALLBACK>
++  $<$<BOOL:${KIRARI_TRTEXEC_RAW_VENDOR}>:KIRARI_TRTEXEC_RAW_VENDOR>)
+ 
+ # Les tests et les outils ouvrent le module dans son propre dossier. Le constructeur à l'empreinte
+ # scellée doit déjà y être, même en Release (aucun repli vers le SDK). Le lecteur reprend les mêmes
+diff -ruN red-base/src/gpu/cuda/backend/entry.cpp work/src/gpu/cuda/backend/entry.cpp
+--- red-base/src/gpu/cuda/backend/entry.cpp	2026-11-29 22:26:52.964691571 +0100
++++ work/src/gpu/cuda/backend/entry.cpp	2026-11-29 22:28:59.329380056 +0100
+@@ -52,12 +52,16 @@
+ #else
+   constexpr const char* kTrtexec = "trtexec";
+ #endif
+-#ifdef KIRARI_TRTEXEC_NO_FALLBACK
++#if defined(KIRARI_TRTEXEC_NO_FALLBACK) || defined(KIRARI_TRTEXEC_RAW_VENDOR)
+   const std::filesystem::path fallback;
+ #else
+   const std::filesystem::path fallback = KIRARI_TRTEXEC_PATH;
+ #endif
+-  const std::filesystem::path self = own_file();
++  std::filesystem::path self = own_file();
++#ifdef KIRARI_TRTEXEC_RAW_VENDOR
++  // Le chemin absolu du dossier du module sera passé au chargeur du constructeur, sans repli SDK.
++  if (!self.empty()) self = std::filesystem::absolute(self);
++#endif
+   return kirari::prepare::pick_trtexec(self.empty() ? std::filesystem::path{} : self.parent_path() / kTrtexec,
+                                        KIRARI_TRTEXEC_SHA256, fallback);
+ }
+diff -ruN red-base/src/gpu/cuda/backend/tensorrt_backend.cpp work/src/gpu/cuda/backend/tensorrt_backend.cpp
+--- red-base/src/gpu/cuda/backend/tensorrt_backend.cpp	2026-11-29 22:26:52.965774529 +0100
++++ work/src/gpu/cuda/backend/tensorrt_backend.cpp	2026-11-29 22:28:59.350380372 +0100
+@@ -449,6 +449,10 @@
+       .prebuilt_runtime_build = getInferLibBuildVersion(),
+       .prebuilt_plans = prebuilt_plans_,
+   };
++#ifdef KIRARI_TRTEXEC_RAW_VENDOR
++  config.raw_vendor = true;
++  config.raw_runtime_dir = trtexec_.parent_path();
++#endif
+   config.prewarm_cache = prepare::gmfss_fusion_needs_prewarm(model_sha, config.runtime, config.device,
+                                                              config.prebuilt_runtime_build);
+   return config;
+diff -ruN red-base/src/prepare/builder.cpp work/src/prepare/builder.cpp
+--- red-base/src/prepare/builder.cpp	2026-11-29 22:26:52.966847080 +0100
++++ work/src/prepare/builder.cpp	2026-11-29 22:29:59.633131144 +0100
+@@ -211,22 +211,34 @@
+   fs::remove(strike_file(timing_cache), error);
+ }
+ 
++// Seule la nouvelle voie Linux change les clés locales. L'empreinte attendue est disponible même sans
++// constructeur installé, contrairement à celle relevée à l'ouverture.
++std::string builder_namespace(const TrtexecConfig& config) {
++  return config.raw_vendor ? "\nraw-vendor:" + config.prebuilt_builder_sha256 : "";
++}
++
++std::filesystem::path timing_cache_for(const TrtexecConfig& config, std::string_view suffix) {
++  const std::string id =
++      sha256_hex(config.runtime.token() + "\n" + config.device.token() + std::string(suffix)).substr(0, 16);
++  return config.cache_dir / std::format("aji-timing-{}.cache", id);
++}
++
+ }  // namespace
+ 
+ std::filesystem::path device_timing_cache(const TrtexecConfig& config) {
+-  const std::string id = sha256_hex(config.runtime.token() + "\n" + config.device.token()).substr(0, 16);
+-  return config.cache_dir / std::format("aji-timing-{}.cache", id);
++  return timing_cache_for(config, builder_namespace(config));
+ }
+ 
+ std::filesystem::path recipe_timing_cache(const TrtexecConfig& config) {
+   if (!config.classic_prewarm) return device_timing_cache(config);
+-  const auto id =
+-      sha256_hex(config.runtime.token() + "\n" + config.device.token() + "\nDRBA4K classic 2").substr(0, 16);
+-  return config.cache_dir / std::format("aji-timing-{}.cache", id);
++  return timing_cache_for(config, "\nDRBA4K classic 2" + builder_namespace(config));
+ }
+ 
+ std::expected<BuildPlan, Refusal> plan_build(const TrtexecConfig& config, const gpu::ModelSpec& model,
+                                              const ModelSource& source, const gpu::ShapeSet& shapes) {
++  if (config.raw_vendor && !is_sha256_hex(config.prebuilt_builder_sha256))
++    return std::unexpected(
++        Refusal{RefusalCode::FieldMissing, "empreinte du constructeur TensorRT brut absente"});
+   auto recipe = recipe_for(model, source.summary);
+   if (!recipe) return std::unexpected(recipe.error());
+   if (config.classic_prewarm) {
+@@ -263,8 +275,9 @@
+   }
+   // Les plans compacts v1 n'avaient pas de garde de tactiques et de sortie numérique. Ne jamais les
+   // reprendre sous la nouvelle recette, même si leur reçu local est valide. Les autres clés restent.
+-  const std::string environment =
+-      command_line_version() + (config.classic_prewarm ? "+drba4k-certified-v2" : "");
++  const std::string environment = command_line_version() +
++                                  (config.classic_prewarm ? "+drba4k-certified-v2" : "") +
++                                  builder_namespace(config);
+   const EngineIdentity identity{.content = source.content_key,
+                                 .settings = plan.settings,
+                                 .runtime = config.runtime.token(),
+@@ -405,9 +418,11 @@
+ 
+ // trtexec changé depuis l'ouverture du moteur : son empreinte n'est plus celle qu'on a vérifiée.
+ std::optional<Refusal> trtexec_replaced(const TrtexecConfig& config) {
+-  if (config.trtexec_sha256.empty()) return std::nullopt;
+-  const auto now = sha256_file_known(config.trtexec);
+-  if (now && *now == config.trtexec_sha256) return std::nullopt;
++  const auto& expected = config.raw_vendor ? config.prebuilt_builder_sha256 : config.trtexec_sha256;
++  if (expected.empty() && !config.raw_vendor) return std::nullopt;
++  const auto now = config.raw_vendor ? sha256_file(config.trtexec) : sha256_file_known(config.trtexec);
++  if (now && *now == expected && (config.trtexec_sha256.empty() || *now == config.trtexec_sha256))
++    return std::nullopt;
+   return Refusal{
+       RefusalCode::FieldMissing,
+       "trtexec remplacé depuis l'ouverture du moteur : réinstallez le moteur TensorRT, puis rouvrez "
+@@ -536,6 +551,8 @@
+                                          const TrtexecConfig& config, gpu::Progress& progress,
+                                          spdlog::logger& log, AttemptState& state, std::ios::openmode mode,
+                                          bool final_pass) {
++  // Même un nouvel essai après un cache fautif ne doit jamais lancer un constructeur remplacé.
++  if (auto replaced = trtexec_replaced(config)) return std::unexpected(std::move(*replaced));
+   std::ofstream log_file(plan.log_file, mode);
+   state.reported_version.clear();  // chaque processus doit annoncer son propre runtime
+   TrtexecProgress parsed;
+@@ -612,7 +629,6 @@
+     return std::unexpected(Refusal{RefusalCode::Cancelled, "construction annulée après préchauffage"});
+   if (!is_published(staged_cache))
+     return std::unexpected(Refusal{RefusalCode::BuilderFailed, "préchauffage TensorRT sans timing cache"});
+-  if (auto replaced = trtexec_replaced(config)) return std::unexpected(std::move(*replaced));
+   report(progress, 0.85F, "Preparing");
+   if (progress.stop.stop_requested())
+     return std::unexpected(Refusal{RefusalCode::Cancelled, "construction annulée après préchauffage"});
+@@ -646,9 +662,21 @@
+                                                  const ModelSource& source, const fs::path& output,
+                                                  gpu::Progress& progress) const {
+   const fs::path timing_cache = recipe_timing_cache(config_);
+-  auto device = lock_device(device_timing_cache(config_), progress);
++  // Le verrou n'a volontairement aucun espace de noms de constructeur : anciens et nouveaux builds
++  // chronomètrent sur le même GPU, jamais en concurrence.
++  auto device = lock_device(timing_cache_for(config_, ""), progress);
+   if (!device) return std::unexpected(std::move(device.error()));
+-  if (auto replaced = trtexec_replaced(config_)) return std::unexpected(std::move(*replaced));
++  std::vector<std::string> extra_env;
++  if (config_.raw_vendor) {
++    const std::string runtime_dir = utf8_path(config_.raw_runtime_dir);
++    std::error_code error;
++    // Le chargeur Linux interprète ces séparateurs et jetons ; refuser plutôt que chercher ailleurs.
++    if (!config_.raw_runtime_dir.is_absolute() || runtime_dir.find_first_of(":;$") != std::string::npos ||
++        !fs::is_directory(config_.raw_runtime_dir, error))
++      return std::unexpected(
++          Refusal{RefusalCode::FieldOutOfRange, "dossier du runtime TensorRT brut invalide"});
++    extra_env.push_back("LD_LIBRARY_PATH=" + runtime_dir);
++  }
+   const fs::path staged_cache = output.parent_path() / "timing.cache";
+   const fs::path staged_layers = output.parent_path() / "layers.json";
+   const fs::path prewarm_layers = output.parent_path() / "prewarm.layers.json";
+@@ -670,6 +698,7 @@
+                                  .layer_info = staged_layers},
+                                 plan.command.kept, config_.cuda_device),
+       .timeout = config_.timeout,
++      .extra_env = extra_env,
+       .max_file_bytes = config_.classic_prewarm ? (std::uint64_t{64} << 20U) : 0,
+   };
+   const ProcessSpec prewarm_spec{
+@@ -678,6 +707,7 @@
+           {.onnx = model.onnx_path, .engine = {}, .timing_cache = staged_cache, .layer_info = prewarm_layers},
+           plan.command.kept, config_.cuda_device),
+       .timeout = config_.timeout,
++      .extra_env = extra_env,
+       .max_file_bytes = config_.classic_prewarm ? (std::uint64_t{64} << 20U) : 0,
+   };
+   const bool prewarm = config_.prewarm_cache;
+diff -ruN red-base/src/prepare/builder.h work/src/prepare/builder.h
+--- red-base/src/prepare/builder.h	2026-11-29 22:24:42.998515024 +0100
++++ work/src/prepare/builder.h	2026-11-29 22:28:59.372380704 +0100
+@@ -29,7 +29,7 @@
+ namespace kirari::prepare {
+ 
+ struct TrtexecConfig {
+-  std::filesystem::path trtexec;    // exécutable livré avec le backend TensorRT
++  std::filesystem::path trtexec;    // exécutable acquis avec le backend TensorRT
+   std::filesystem::path cache_dir;  // dossier des moteurs
+   TrtRuntime runtime;               // 11.3 au moins
+   CudaDevice device;
+@@ -57,7 +57,9 @@
+   // TensorRT 11.x peut sinon produire des plans disproportionnés avec de grands tenseurs pointwise.
+   bool prewarm_cache = false;
+   bool classic_prewarm = false;  // recette 3/0, cache de tactiques isolé, taille contrôlée
++  // Constructeur Linux brut : l'empreinte attendue ci-dessus distingue ses caches locaux, même cache seul.
+   bool raw_vendor = false;
++  // Dossier du backend authentifié, seul chemin de bibliothèques ajouté à chaque processus enfant.
+   std::filesystem::path raw_runtime_dir;
+   [[nodiscard]] constexpr int maximum_build_attempts() const { return prewarm_cache ? 3 : 2; }
+ };
+@@ -79,9 +81,9 @@
+ 
+ // Timing cache de l'appareil (étude 4, 6.2) : « aji-timing-<16 hex>.cache » dans le dossier des
+ // moteurs, un par GPU et par version de TensorRT et de CUDA (les jetons de la clé des moteurs),
+-// partagé par tous les modèles et toutes les tailles : une nouvelle taille de travail reprend les temps
+-// déjà mesurés au lieu de tout remesurer. Le verrou « <cache>.build-lock » ne laisse tourner qu'un trtexec
+-// à la fois sur ce GPU :
++// partagé par tous les modèles et toutes les tailles, avec un espace distinct pour le constructeur brut.
++// Une nouvelle taille reprend les temps déjà mesurés. Le verrou historique « <cache>.build-lock » reste
++// commun aux constructeurs et ne laisse tourner qu'un trtexec à la fois sur ce GPU :
+ // la copie de travail se publie sans perdre les temps d'une
+ // autre construction, et deux constructions simultanées fausseraient chacune les mesures de
+ // l'autre (le GPU alterne entre leurs contextes pendant les chronométrages). Le fork gardait un
+diff -ruN red-base/tests/unit/prepare/builder_vendor_test.cpp work/tests/unit/prepare/builder_vendor_test.cpp
+--- red-base/tests/unit/prepare/builder_vendor_test.cpp	2026-11-29 22:24:58.144418290 +0100
++++ work/tests/unit/prepare/builder_vendor_test.cpp	2026-11-29 22:39:02.173871697 +0100
+@@ -6,6 +6,7 @@
+ #include <vector>
+ 
+ #include <catch2/catch_test_macros.hpp>
++#include <catch2/generators/catch_generators.hpp>
+ 
+ #include "bench.h"
+ #include "prepare/builder.h"
+@@ -175,4 +176,55 @@
+   CHECK_FALSE(changed);
+   CHECK(bench.builder_calls() == 0);
+ }
++
++TEST_CASE("Constructeur brut : le remplacement entre deux tentatives interdit le second lancement",
++          "[prepare][builder][vendor]") {
++  const bool prewarm = GENERATE(true, false);
++  Bench bench(prewarm ? "prewarm-needed" : "bad-cache");
++  raw_config(bench);
++  bench.config.prewarm_cache = prewarm;
++  if (!prewarm) test::write_file(device_timing_cache(bench.config), "ancien\n");
++  bool replaced = false;
++  kirari::gpu::Progress progress{.report =
++                                     [&](float, const auto& stage) {
++                                       // Cette étape est aussi émise avant le premier lancement, encore sans
++                                       // appel.
++                                       if (!replaced && stage == "Preparing" && bench.builder_calls() == 1) {
++                                         std::ofstream out(bench.config.trtexec,
++                                                           std::ios::app | std::ios::binary);
++                                         out << "remplacement";
++                                         out.close();
++                                         replaced = out.good();
++                                       }
++                                     },
++                                 .stop = {}};
++  const auto result = TrtexecBuilder(bench.config).build(bench.model, kHd, progress);
++  CHECK(replaced);
++  CHECK(test::refusal(result) == RefusalCode::FieldMissing);
++  CHECK(bench.builder_calls() == 1);
++  CHECK_FALSE(test::fs::exists(bench.plan(kHd).engine));
++  if (!prewarm) CHECK(bench.timing_cache() == std::vector<std::string>{"ancien"});
++}
++
++TEST_CASE("Constructeur brut : un dossier runtime invalide ne lance aucun constructeur",
++          "[prepare][builder][vendor]") {
++  Bench bench("ok");
++  raw_config(bench);
++  const std::vector<test::fs::path> unsafe_dirs{bench.dir_ / "runtime:autre", bench.dir_ / "runtime;autre",
++                                                bench.dir_ / "$ORIGIN"};
++  for (const auto& path : unsafe_dirs) test::fs::create_directory(path);
++  auto paths = unsafe_dirs;
++  paths.emplace_back("runtime-relatif");
++  paths.push_back(bench.dir_ / "runtime-absent");
++  Steps steps;
++  auto progress = steps.progress();
++  for (const auto& path : paths) {
++    CAPTURE(path);
++    bench.config.raw_runtime_dir = path;
++    CHECK(test::refusal(TrtexecBuilder(bench.config).build(bench.model, kHd, progress)) ==
++          RefusalCode::FieldOutOfRange);
++    CHECK(bench.builder_calls() == 0);
++  }
++  CHECK_FALSE(test::fs::exists(bench.plan(kHd).engine));
++}
+ #endif
+diff -ruN red-base/tools/deps/linux-tensorrt.sh work/tools/deps/linux-tensorrt.sh
+--- red-base/tools/deps/linux-tensorrt.sh	2026-11-29 22:26:52.962451149 +0100
++++ work/tools/deps/linux-tensorrt.sh	2026-11-29 22:38:40.053481683 +0100
+@@ -9,15 +9,25 @@
+ # fusionnées en un seul dossier ; TensorRT, de la roue tensorrt-cu13-libs de pypi.nvidia.com
+ # (bibliothèques, empreinte épinglée) et des en-têtes de NVIDIA/TensorRT au commit épinglé. Avec
+ # --trtexec, trtexec en plus, sorti de l'archive Linux de TensorRT (empreinte épinglée, lue en flux
+-# sans être gardée sur le disque) : le paquet TensorRT le porte à côté du module (P1.19).
++# sans être gardée sur le disque). --raw-vendor choisit le membre brut du petit .deb officiel,
++# identique à celui acquis par le lecteur après consentement, pour construire le module de release.
+ # Sous GitHub Actions, CUDACXX, CUDAToolkit_ROOT et KIRARI_TENSORRT_ROOT passent aux étapes suivantes.
+ #
+-#   tools/deps/linux-tensorrt.sh [--trtexec] ~/kirari-nvidia
++#   tools/deps/linux-tensorrt.sh [--trtexec [--raw-vendor]] ~/kirari-nvidia
+ set -euo pipefail
+ 
+ with_trtexec=0
+-if [ "${1:-}" = "--trtexec" ]; then with_trtexec=1; shift; fi
+-dir="${1:?usage : linux-tensorrt.sh [--trtexec] <dossier>}"
++raw_vendor=0
++while [[ "${1:-}" == --* ]]; do
++  case "$1" in
++    --trtexec) with_trtexec=1 ;;
++    --raw-vendor) raw_vendor=1 ;;
++    *) echo "option inconnue : $1" >&2; exit 1 ;;
++  esac
++  shift
++done
++dir="${1:?usage : linux-tensorrt.sh [--trtexec [--raw-vendor]] <dossier>}"
++(( ! raw_vendor || with_trtexec )) || { echo "--raw-vendor exige --trtexec" >&2; exit 1; }
+ root="$(cd "$(dirname "$0")/../.." && pwd)"
+ # shellcheck source=/dev/null
+ source "$root/tools/release/versions.env"
+@@ -115,7 +125,28 @@
+ grep -q "TRT_MINOR_ENTERPRISE $(echo "$TENSORRT_LIBS_VERSION" | cut -d. -f2)\b" "$trt_root/include/NvInferVersion.h" ||
+   { echo "en-têtes et bibliothèques de TensorRT de versions différentes" >&2; exit 1; }
+ 
+-if (( with_trtexec )); then
++if (( raw_vendor )); then
++  : "${TENSORRT_LINUX_BUILDER_URL:?}" "${TENSORRT_LINUX_BUILDER_ARCHIVE_SIZE:?}" "${TENSORRT_LINUX_BUILDER_ARCHIVE_SHA256:?}" "${TENSORRT_LINUX_BUILDER_SHA256:?}"
++  mkdir -p "$trt_root/bin"
++  # L'archive est petite : l'authentifier intégralement avant d'en lire le seul membre voulu.
++  # Aucun chemin de l'archive n'est extrait, aucun script de paquet n'est exécuté.
++  builder_stage="$(mktemp -d "$trt_root/bin/.trtexec.XXXXXX")"
++  trap 'rm -f "${builder_stage:?}/trtexec.deb" "$builder_stage/trtexec"; rmdir "$builder_stage"' EXIT
++  curl -fsSL --max-filesize "$TENSORRT_LINUX_BUILDER_ARCHIVE_SIZE" "$TENSORRT_LINUX_BUILDER_URL" -o "$builder_stage/trtexec.deb"
++  got_size="$(stat -c %s "$builder_stage/trtexec.deb")"
++  [ "$got_size" = "$TENSORRT_LINUX_BUILDER_ARCHIVE_SIZE" ] ||
++    { echo "archive constructeur TensorRT : taille $got_size, attendue $TENSORRT_LINUX_BUILDER_ARCHIVE_SIZE" >&2; exit 1; }
++  got="$(sha256sum "$builder_stage/trtexec.deb" | cut -d' ' -f1)"
++  [ "$got" = "$TENSORRT_LINUX_BUILDER_ARCHIVE_SHA256" ] ||
++    { echo "archive constructeur TensorRT : empreinte $got, attendue $TENSORRT_LINUX_BUILDER_ARCHIVE_SHA256" >&2; exit 1; }
++  ar p "$builder_stage/trtexec.deb" data.tar.xz | tar -xJOf - ./usr/bin/trtexec >"$builder_stage/trtexec"
++  got="$(sha256sum "$builder_stage/trtexec" | cut -d' ' -f1)"
++  [ "$got" = "$TENSORRT_LINUX_BUILDER_SHA256" ] ||
++    { echo "constructeur TensorRT : empreinte $got, attendue $TENSORRT_LINUX_BUILDER_SHA256" >&2; exit 1; }
++  chmod 755 "$builder_stage/trtexec"
++  mv -fT "$builder_stage/trtexec" "$trt_root/bin/trtexec"
++  echo "  trtexec brut ($got)"
++elif (( with_trtexec )); then
+   : "${TENSORRT_LINUX_URL:?}" "${TENSORRT_LINUX_SHA256:?}"
+   # L'archive fait près de 4 Go : lue en flux, seul bin/trtexec en sort ; son empreinte est celle du
+   # flux entier, comparée avant de garder trtexec.
+diff -ruN red-base/tools/release/versions.env work/tools/release/versions.env
+--- red-base/tools/release/versions.env	2026-11-29 22:26:52.961266998 +0100
++++ work/tools/release/versions.env	2026-11-29 22:38:40.032481294 +0100
+@@ -15,7 +15,7 @@
+   libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxi-dev libxss-dev libxtst-dev
+   libxfixes-dev libxinerama-dev libxkbcommon-dev libxkbcommon-x11-dev libwayland-dev
+   wayland-protocols libdecor-0-dev libdrm-dev libgbm-dev libegl-dev libudev-dev libdbus-1-dev
+-  libva-dev"
++  libva-dev liblzma-dev"
+ # Tests sans GPU : Vulkan logiciel (lavapipe), la couche de validation et Xvfb.
+ APT_TESTS="mesa-vulkan-drivers vulkan-tools vulkan-validationlayers xvfb xauth"
+ # Paquet livré (tools/release/package-linux.sh).
+@@ -37,9 +37,15 @@
+ TENSORRT_HEADERS_COMMIT=98adec82349b3ae22aa3f753d733b9a1a84d497d
+ TENSORRT_WINDOWS_URL=https://developer.nvidia.com/downloads/compute/machine-learning/tensorrt/11.3.0/zip/TensorRT-Enterprise-11.3.0.99-Windows-amd64-cuda-13.4-Release-external.zip
+ TENSORRT_WINDOWS_SHA256=8ffd112d7bab97bc81eed818358b85df8c317bcdfc3cd3c731c220df7ca737eb
++TENSORRT_WINDOWS_BUILDER_SHA256=d32899c4a9fcd254e626092a34ab83631222c1d7904bb61da6a1801feef62139
+ # L'archive Linux de TensorRT, dont seul trtexec sort (tools/deps/linux-tensorrt.sh --trtexec, paquet de la CI, P1.19).
+ TENSORRT_LINUX_URL=https://developer.nvidia.com/downloads/compute/machine-learning/tensorrt/11.3.0/tars/TensorRT-Enterprise-11.3.0.99-Linux-x86_64-cuda-13.4-Release-external.tar.zst
+ TENSORRT_LINUX_SHA256=c383126a0e51e5962afac9caf97149a3c1908bf6b4e0ccc781a6eb6d984bf0c6
++# Le constructeur brut de release, sans patchelf : petit paquet Debian et seul membre exécuté.
++TENSORRT_LINUX_BUILDER_URL=https://developer.download.nvidia.com/compute/cuda/repos/ubuntu2404/x86_64/libnvinfer-bin_11.3.0.99-1+cuda13.4_amd64.deb
++TENSORRT_LINUX_BUILDER_ARCHIVE_SIZE=805470
++TENSORRT_LINUX_BUILDER_ARCHIVE_SHA256=7e8ca0e614318edeeda5ac511f0084081fbfed566b5883c2eeaf83d60a41b05f
++TENSORRT_LINUX_BUILDER_SHA256=d49f72d015be669c1ba584a3ed3bd02b245414f8b13073841c3d625daab56ac2
+ 
+ # Le dépôt public qui porte les releases (A28-05) : une seule source, lue par les workflows de release, les scripts
+ # de paquet et CMake (src/app/CMakeLists.txt, le lecteur y cherche ses mises à jour et ses moteurs).

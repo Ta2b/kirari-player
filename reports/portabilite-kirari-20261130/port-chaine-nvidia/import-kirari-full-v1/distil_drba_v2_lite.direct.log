@@ -1,0 +1,7 @@
+Modèle /home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/cert-exact-stage/stage/models/rife/distil_drba_v2_lite.onnx — opset 17, 1130 tenseurs
+  entrée  pair01 F16 [1,7,?,?]
+  entrée  pair12 F16 [1,7,?,?]
+  sortie  out (à inférer)
+Avant les passes : 659 nœuds
+  Cast 133, Mul 102, Add 47, Sub 47, Conv 39, LeakyRelu 39, Slice 38, Gather 32, Reciprocal 32, Shape 32, Resize 26, Concat 25, Range 12, Reshape 12, Unsqueeze 12, GridSample 10, Transpose 10, ConvTranspose 6, DepthToSpace 3, Clip 1, Sigmoid 1
+refus ShapeInvalid : entrée pair01 [1,7,?,?] : forme à donner

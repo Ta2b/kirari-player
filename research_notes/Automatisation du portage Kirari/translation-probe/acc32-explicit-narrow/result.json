@@ -1,0 +1,52 @@
+{
+  "scope": "CPU compile only; no GPU, no changed tuiling or weights/storage",
+  "explicit_narrow": true,
+  "source_sha256": "3ae81194195138742db0e05026b9878a4aa56e13f06833bc3bd5ea6838b9401c",
+  "candidate_sha256": "e6f1d9a40ee193b2459942cf936655ec7b00daf8714d582ba0722576c111c076",
+  "cases": {
+    "relu": {
+      "argv": [
+        "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/rd-slang/usr/bin/slangc",
+        "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/research_notes/Automatisation du portage Kirari/translation-probe/acc32-explicit-narrow/c64_winograd_acc32.slang",
+        "-entry",
+        "main",
+        "-target",
+        "spirv",
+        "-O3",
+        "-DCOLUMN_MAJOR=1",
+        "-DBODY_RELU=1",
+        "-DBODY_GATE=0",
+        "-DBODY_PROJECT=0",
+        "-o",
+        "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/research_notes/Automatisation du portage Kirari/translation-probe/acc32-explicit-narrow/relu.spv"
+      ],
+      "exit": 0,
+      "diagnostic": "",
+      "spirv_val": 0,
+      "validation_diagnostic": "",
+      "spv_sha256": "0d465c8eef6fa06bfaa5b25eca6810c859dd30f5f13215016ea38766724d712c"
+    },
+    "fused_gate": {
+      "argv": [
+        "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/rd-slang/usr/bin/slangc",
+        "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/research_notes/Automatisation du portage Kirari/translation-probe/acc32-explicit-narrow/c64_winograd_acc32.slang",
+        "-entry",
+        "main",
+        "-target",
+        "spirv",
+        "-O3",
+        "-DCOLUMN_MAJOR=1",
+        "-DBODY_RELU=0",
+        "-DBODY_GATE=1",
+        "-DBODY_PROJECT=0",
+        "-o",
+        "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/research_notes/Automatisation du portage Kirari/translation-probe/acc32-explicit-narrow/fused_gate.spv"
+      ],
+      "exit": 0,
+      "diagnostic": "",
+      "spirv_val": 0,
+      "validation_diagnostic": "",
+      "spv_sha256": "b701278f855d62f1025b5d8778ed22add5a21b313c4e9688979fc67266721415"
+    }
+  }
+}

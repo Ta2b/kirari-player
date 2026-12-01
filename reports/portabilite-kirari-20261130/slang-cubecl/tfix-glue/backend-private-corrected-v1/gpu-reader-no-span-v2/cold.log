@@ -1,0 +1,72 @@
+[2026-11-30 18:08:11.847] [app] [info] journal : kirari.log · kirari 0.13.0
+[2026-11-30 18:08:11.851] [app] [info] priorité haute : accordée
+[2026-11-30 18:08:11.860] [app] [info] interface : police CJK /usr/share/fonts/wenquanyi/wqy-zenhei/wqy-zenhei.ttc (sans-serif:lang=ja)
+[2026-11-30 18:08:12.286] [app] [info] présentation : niveau wayland (present_id2 false, present_wait2 false, present timing false, date absolue false, horodatages calibrés false, wp_presentation true)
+[2026-11-30 18:08:12.287] [app] [info] surface Vulkan : 30 configurations, HDR10 (ST2084) offert [format 58 espace 0] [format 58 espace 1000104013] [format 58 espace 1000104006] [format 58 espace 1000104008] [format 58 espace 1000104010] [format 64 espace 0] [format 64 espace 1000104013] [format 64 espace 1000104006] [format 64 espace 1000104008] [format 64 espace 1000104010] [format 50 espace 0] [format 50 espace 1000104013] [format 50 espace 1000104006] [format 44 espace 0] [format 44 espace 1000104013] [format 44 espace 1000104006] [format 43 espace 0] [format 43 espace 1000104013] [format 43 espace 1000104006] [format 37 espace 0] [format 37 espace 1000104013] [format 37 espace 1000104006] [format 97 espace 0] [format 97 espace 1000104013] [format 97 espace 1000104002] [format 97 espace 1000104003] [format 97 espace 1000104005] [format 97 espace 1000104006] [format 97 espace 1000104007] [format 97 espace 1000104011]
+[2026-11-30 18:08:12.287] [app] [info] cache des shaders : 16 objets relus (116 Ko)
+[2026-11-30 18:08:12.287] [app] [info] moteurs sur leur propre file (famille 2, file 1), à côté de l'affichage
+[2026-11-30 18:08:12.292] [app] [info] interface : police embarquée Inter
+[2026-11-30 18:08:12.292] [app] [info] interface : police de repli /usr/share/fonts/noto/NotoSans-Regular.ttf chargée
+[2026-11-30 18:08:12.292] [app] [info] interface : police de repli /usr/share/fonts/wenquanyi/wqy-zenhei/wqy-zenhei.ttc chargée
+[2026-11-30 18:08:12.297] [app] [info] /dev/shm/kirari-tfix-vk-reader.iusf_fd6/diagnostic-bin/engines.lock missing: only bundled engines are offered
+[2026-11-30 18:08:12.299] [backend] [info] [vk_compute] appareil adopté : NVIDIA GeForce RTX 4070 Ti (NVIDIA 620.70.06), Vulkan 1.4, UUID 734b8f770247bd1e82eb5a94bb031e31, PCI 0000:01:00.0, timeline, stockage 16 bits, fp16, int16, int8, contrôle des sous-groupes, sous-groupes pleins, atomiques float, sous-groupes de 32, push 256 o, groupe 1024 invocations, partagée 49152 o, tampon 4294967295 o, matrices coopératives activées, modèle mémoire Vulkan, matrices FP8
+[2026-11-30 18:08:12.301] [backend] [info] backend Vulkan : NVIDIA GeForce RTX 4070 Ti, famille NVIDIA Ada, unités matricielles utilisées ; tuiles du pilote : 16×16×16 f16→f16, 16×8×16 f16→f16, 16×8×8 f16→f16, 16×16×16 f16→f32, 16×8×16 f16→f32, 16×8×8 f16→f32, 16×16×32 u8→u32, 16×16×32 u8→s32, 16×16×32 s8→s32, 16×8×32 u8→u32, 16×8×32 u8→s32, 16×8×32 s8→s32, 16×16×16 ?→f32, 16×16×32 e5m2→f16, 16×16×32 e5m2→f32, 16×16×32 e4m3→f16, 16×16×32 e4m3→f32
+[2026-11-30 18:08:12.315] [app] [info] écran card1-DP-1 : MAG 272U E16 · HDR10, peak 1037 nits, average 265, black 0.00064 nit · QD-OLED (known model) · VRR on
+[2026-11-30 18:08:12.315] [app] [info] pic du système : aucune sortie DP-1 dans …/kwinoutputconfig.json (KDE seulement) : pic = marge de SDL × 203 nits
+[2026-11-30 18:08:12.315] [app] [info] GPU : NVIDIA GeForce RTX 4070 Ti · 12 GB · Resizable BAR active, 12 GB · Tensor cores
+[2026-11-30 18:08:12.315] [app] [info] écran sur la carte du rendu (NVIDIA GeForce RTX 4070 Ti)
+[2026-11-30 18:08:12.316] [backend] [info] [vk_compute] appareil adopté : NVIDIA GeForce RTX 4070 Ti (NVIDIA 620.70.06), Vulkan 1.4, UUID 734b8f770247bd1e82eb5a94bb031e31, PCI 0000:01:00.0, timeline, stockage 16 bits, fp16, int16, int8, contrôle des sous-groupes, sous-groupes pleins, atomiques float, sous-groupes de 32, push 256 o, groupe 1024 invocations, partagée 49152 o, tampon 4294967295 o, matrices coopératives activées, modèle mémoire Vulkan, matrices FP8
+[2026-11-30 18:08:12.317] [backend] [info] backend Vulkan : NVIDIA GeForce RTX 4070 Ti, famille NVIDIA Ada, unités matricielles utilisées ; tuiles du pilote : 16×16×16 f16→f16, 16×8×16 f16→f16, 16×8×8 f16→f16, 16×16×16 f16→f32, 16×8×16 f16→f32, 16×8×8 f16→f32, 16×16×32 u8→u32, 16×16×32 u8→s32, 16×16×32 s8→s32, 16×8×32 u8→u32, 16×8×32 u8→s32, 16×8×32 s8→s32, 16×16×16 ?→f32, 16×16×32 e5m2→f16, 16×16×32 e5m2→f32, 16×16×32 e4m3→f16, 16×16×32 e4m3→f32
+[2026-11-30 18:08:12.331] [app] [info] backend vulkan (NVIDIA GeForce RTX 4070 Ti) depuis diagnostic-bin/kirari_backend_vulkan.so
+[2026-11-30 18:08:12.356] [backend] [info] [vk_compute] appareil adopté : NVIDIA GeForce RTX 4070 Ti (NVIDIA 620.70.06), Vulkan 1.4, UUID 734b8f770247bd1e82eb5a94bb031e31, PCI 0000:01:00.0, timeline, stockage 16 bits, fp16, int16, int8, contrôle des sous-groupes, sous-groupes pleins, atomiques float, sous-groupes de 32, push 256 o, groupe 1024 invocations, partagée 49152 o, tampon 4294967295 o, matrices coopératives activées, modèle mémoire Vulkan, matrices FP8
+[2026-11-30 18:08:12.357] [backend] [info] backend Vulkan : NVIDIA GeForce RTX 4070 Ti, famille NVIDIA Ada, unités matricielles utilisées ; tuiles du pilote : 16×16×16 f16→f16, 16×8×16 f16→f16, 16×8×8 f16→f16, 16×16×16 f16→f32, 16×8×16 f16→f32, 16×8×8 f16→f32, 16×16×32 u8→u32, 16×16×32 u8→s32, 16×16×32 s8→s32, 16×8×32 u8→u32, 16×8×32 u8→s32, 16×8×32 s8→s32, 16×16×16 ?→f32, 16×16×32 e5m2→f16, 16×16×32 e5m2→f32, 16×16×32 e4m3→f16, 16×16×32 e4m3→f32
+[2026-11-30 18:08:22.113] [backend] [warning] temporalfix_s1_v1.1_op18_fp16-fusion1-encoder-half-540x960-90deed0d4b672c91-encode-tfix-vk-private3-tuned : sortie du réseau trop loin de la référence, précision pleine à la place de la précision réduite (76.3 dB puis 84.1 dB contre le calcul en float, 84.2 dB aux noyaux de référence)
+[2026-11-30 18:08:22.113] [backend] [info] temporalfix_s1_v1.1_op18_fp16-fusion1-encoder-half-540x960-90deed0d4b672c91-encode-tfix-vk-private3-tuned construit en 9.8 s : 5 nœuds, 5 dispatchs, 3 couches mesurées, 0 variantes écartées (sortie discordante), 92 dès leur sondage, 0 choix revérifiés sous ce pilote (NVIDIA Ada, 620.70.06:9b118180)
+[2026-11-30 18:08:22.115] [app] [info] moteur Temporal stabilization prêt en 9.8 s (construction prévue 19 s)
+[2026-11-30 18:08:22.115] [app] [info] moteur Temporal stabilization temporalfix_s1_v1.1_op18_fp16-fusion1-encoder-half-540x960-90deed0d4b672c91.tfixfused
+[2026-11-30 18:08:36.615] [backend] [warning] temporalfix_s1_v1.1_op18_fp16-fusion1-window-half-540x960-90deed0d4b672c91-bloc0-tfix-vk-private3-tuned : sortie du réseau trop loin de la référence, précision pleine à la place de la précision réduite (69.6 dB puis 84.4 dB contre le calcul en float, 84.5 dB aux noyaux de référence)
+[2026-11-30 18:08:36.619] [backend] [info] temporalfix_s1_v1.1_op18_fp16-fusion1-window-half-540x960-90deed0d4b672c91-bloc0-tfix-vk-private3-tuned construit en 14.3 s : 7 nœuds, 7 dispatchs, 4 couches mesurées, 0 variantes écartées (sortie discordante), 150 dès leur sondage, 0 choix revérifiés sous ce pilote (NVIDIA Ada, 620.70.06:9b118180)
+[2026-11-30 18:08:52.460] [backend] [warning] temporalfix_s1_v1.1_op18_fp16-fusion1-window-half-540x960-90deed0d4b672c91-bloc1-tfix-vk-private3-tuned : sortie du réseau trop loin de la référence, précision pleine à la place de la précision réduite (69.9 dB puis 84.1 dB contre le calcul en float, 84.0 dB aux noyaux de référence)
+[2026-11-30 18:08:52.461] [backend] [info] temporalfix_s1_v1.1_op18_fp16-fusion1-window-half-540x960-90deed0d4b672c91-bloc1-tfix-vk-private3-tuned construit en 15.8 s : 11 nœuds, 11 dispatchs, 5 couches mesurées, 0 variantes écartées (sortie discordante), 133 dès leur sondage, 0 choix revérifiés sous ce pilote (NVIDIA Ada, 620.70.06:9b118180)
+[2026-11-30 18:09:09.291] [backend] [warning] temporalfix_s1_v1.1_op18_fp16-fusion1-window-half-540x960-90deed0d4b672c91-bloc2-tfix-vk-private3-tuned : sortie du réseau trop loin de la référence, précision pleine à la place de la précision réduite (73.7 dB puis 80.3 dB contre le calcul en float, 80.3 dB aux noyaux de référence)
+[2026-11-30 18:09:09.292] [backend] [info] temporalfix_s1_v1.1_op18_fp16-fusion1-window-half-540x960-90deed0d4b672c91-bloc2-tfix-vk-private3-tuned construit en 16.8 s : 11 nœuds, 11 dispatchs, 5 couches mesurées, 0 variantes écartées (sortie discordante), 123 dès leur sondage, 0 choix revérifiés sous ce pilote (NVIDIA Ada, 620.70.06:9b118180)
+[2026-11-30 18:09:39.970] [backend] [warning] temporalfix_s1_v1.1_op18_fp16-fusion1-window-half-540x960-90deed0d4b672c91-conf-tfix-vk-private3-tuned : sortie du réseau trop loin de la référence, précision pleine à la place de la précision réduite (65.6 dB puis 66.7 dB contre le calcul en float, 66.7 dB aux noyaux de référence)
+[2026-11-30 18:09:39.970] [backend] [info] temporalfix_s1_v1.1_op18_fp16-fusion1-window-half-540x960-90deed0d4b672c91-conf-tfix-vk-private3-tuned construit en 30.7 s : 3 nœuds, 3 dispatchs, 3 couches mesurées, 0 variantes écartées (sortie discordante), 137 dès leur sondage, 0 choix revérifiés sous ce pilote (NVIDIA Ada, 620.70.06:9b118180)
+[2026-11-30 18:09:39.973] [app] [info] moteur Temporal stabilization prêt en 77.7 s (construction prévue 77 s)
+[2026-11-30 18:09:39.973] [app] [info] moteur Temporal stabilization temporalfix_s1_v1.1_op18_fp16-fusion1-window-half-540x960-90deed0d4b672c91.tfixfused
+[2026-11-30 18:09:40.696] [app] [info] stabilisation temporelle light fusionnée : temporalfix_s1_v1.1_op18_fp16.onnx en 1920x1080, réseau à demi-taille
+[2026-11-30 18:09:40.757] [app] [info] HDR de l'écran selon SDL : activé=true marge=3.77 blanc SDR=3.31
+[2026-11-30 18:09:40.757] [app] [info] sortie SDR (réglage auto, HDR du système absent, coupé ou sous 350 nits) : image SDR gradée
+[2026-11-30 18:09:40.757] [app] [info] sortie demandée : SDR
+[2026-11-30 18:09:40.757] [app] [info] [MTBB] Shingeki no Kyojin - 01v2 (BD 1080p) [0FE64CCD].mkv : no upscaling · 1920x1080
+[2026-11-30 18:09:40.781] [audio] [info] piste « opus » (48000 Hz, 2 canaux) vers 48000 Hz, 2 canaux
+[2026-11-30 18:09:40.791] [media] [info] piste 0 : hevc décodé par vulkan
+[2026-11-30 18:09:40.796] [gpu] [info] stabilisation temporelle : 8 tampons de 1920x1080 (traits à 3 canaux), 3 images d'avance
+[2026-11-30 18:09:40.802] [app] [warning] look : HDR grading base ver.9.0 33 point.cube : 12839 entrees inutilisees remplacees
+[2026-11-30 18:09:40.802] [app] [info] look : HDR grading base ver.9.0 33 point.cube (33 points)
+[2026-11-30 18:09:40.807] [app] [info] look : HDR-contrast-Enhancement-L.cube (33 points)
+[2026-11-30 18:09:40.812] [app] [info] look : Highlight-Enhancement-L.cube (33 points)
+[2026-11-30 18:09:40.816] [app] [info] look : skin fix.cube (33 points)
+[2026-11-30 18:09:40.851] [app] [info] no upscaling · 1920x1080
+[2026-11-30 18:09:40.851] [app] [info] video hevc 1920x1080 (vulkan)
+[2026-11-30 18:09:40.851] [app] [info] audio opus jpn
+[2026-11-30 18:09:40.851] [app] [info] subtitles ass eng
+[2026-11-30 18:09:40.851] [app] [info] SDR output
+[2026-11-30 18:09:40.858] [gpu] [info] analyse des images : une relecture en retard abandonnée (les suivantes ne sont plus journalisées)
+[2026-11-30 18:09:40.871] [app] [info] VRR : capable · non armé
+[2026-11-30 18:09:40.876] [app] [info] contrat d'écran : référence 203 nits (par défaut, k 1.000), pic 766 nits (marge de SDL, 766 du contenu), MaxFALL 265 (MaxFALL de l'EDID, 265 du contenu), noir 0.0006, OLED, primaires R 0.684/0.305 G 0.250/0.715 B 0.147/0.062
+[2026-11-30 18:09:40.880] [app] [info] VRR : capable
+[2026-11-30 18:09:46.168] [app] [info] fin : 120 images neuves, 121 présentations, 0 sautées, 0 manquées, 0 sans interpolation à dessein (coupes, dessins tenus), 4 jetées au seek, 0 sans sous-titres en attente ; temps par image médian 42.4 ms (σ 5.0 ms), p95 43.9 ms ; retard p95 0.5 ms ; composition médiane 0.7 ms
+[2026-11-30 18:09:46.168] [app] [info] cadence haute : présentation fifo, marge VRR 1.0 %, pertes de l'affichage 0 (hors de la contre-pression), pertes du GPU 0 ; en mouvement (hors coupes et dessins tenus) 24.0 i/s ; mode Rapide inactif
+[2026-11-30 18:09:46.174] [app] [info] énergie : 373.9 J, 3116.2 mJ par image neuve
+[2026-11-30 18:09:46.176] [app] [info] ressources à la fermeture de la chaîne : mémoire 814 Mio, 24 threads, 262 descripteurs, mémoire vidéo 4675 / 12282 Mio
+[2026-11-30 18:09:46.189] [gpu] [info] stabilisation temporelle : 130 passes, 6 reflétées à un bord, 136 ingestions brutes encodées une fois
+[2026-11-30 18:09:46.189] [gpu] [info] anneau : 120 attentes d'un slot libre, 4309.1 ms en tout, la plus longue 59.9 ms
+[2026-11-30 18:09:46.189] [gpu] [info] Interpolation : 0 instants laissés en retard sans calcul, 0 calculés après leur instant
+[2026-11-30 18:09:46.210] [app] [info] profil GPU : ingestion · 136 mesures, total 25 ms, médiane 0.18 ms, p95 0.31 ms
+[2026-11-30 18:09:46.210] [app] [info] profil GPU : analyse de l'image · 130 mesures, total 14 ms, médiane 0.13 ms, p95 0.15 ms
+[2026-11-30 18:09:46.210] [app] [info] profil GPU : écriture du ring · 128 mesures, total 13 ms, médiane 0.07 ms, p95 0.23 ms
+[2026-11-30 18:09:46.284] [app] [info] veilleur d'écriture : 123 réveils de main
+[2026-11-30 18:09:46.285] [app] [info] ressources après la fermeture de la chaîne : mémoire 450 Mio, 13 threads, 93 descripteurs
+[2026-11-30 18:09:46.286] [app] [info] présentation : niveau wayland, 1052 présentées, 1051 revenues (0 écartées), 0 perdues, 0 sans demande de date, 0 file pleine ; 165.000 Hz mesurés, latence de sortie 0 µs
+[2026-11-30 18:09:46.447] [app] [info] fermeture : 162 ms

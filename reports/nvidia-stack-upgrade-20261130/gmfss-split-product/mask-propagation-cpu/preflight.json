@@ -1,0 +1,359 @@
+{
+  "gpu": false,
+  "scope": "teacher-forced mask channels12/13 only, all other metric input/flows/features fixed to independent FP32 oracle",
+  "pair_model": {
+    "path": "/tmp/kirari-gmfss-reuse-abba.KKBK3Q/modeles/gmfss_fortuna_union_s05_pair-1920x1152-t2-7b8e76826304da62.onnx",
+    "bytes": 13564952,
+    "sha256": "3a97c5c7739732c7aff4d5813a15cb9d2c75fe49079865d9df88134330cbf479"
+  },
+  "fusion_model": {
+    "path": "/tmp/kirari-gmfss-conv-cache-final-20261129/profil/.cache/kirari/modeles/gmfss_fortuna_union_fusion-1920x1152-t2-8b50ad681f7c32ec.onnx",
+    "bytes": 26504467,
+    "sha256": "76b14e6b8fc49cc12b914f82bc8accfbc5ff0abc684b902ec056e762c1320f9e"
+  },
+  "source_sha256": "d69a40b565a3bf7041523f045ddc6b53cac724228a68b51211b4a4e2104cef6a",
+  "oracle_manifest_sha256": "19fdc9fb95e4ad4717451e7919c8e2ceee94185f1c9521261be2aab3cc14d48a",
+  "tail": {
+    "nodes": 49,
+    "initializers": 14,
+    "model": {
+      "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/nvidia-stack-upgrade-20261130/gmfss-split-product/mask-propagation-cpu/metric-tail-f32.onnx",
+      "bytes": 489176,
+      "sha256": "adf9dcb181a90bf167a3d53e2b0f3ec45a21b2278fcc78b0e82f3765157b72e4"
+    },
+    "inputs": [
+      "/metricnet/Concat_30_output_0"
+    ],
+    "outputs": [
+      "/metricnet/Slice_8_output_0",
+      "/Resize_7_output_0",
+      "/Resize_9_output_0",
+      "/metricnet/Slice_9_output_0",
+      "/Resize_11_output_0",
+      "/Resize_13_output_0"
+    ],
+    "no_other_data_inputs": true,
+    "nodes_original_order": true
+  },
+  "metric_weights": {
+    "shape": [
+      64,
+      14,
+      3,
+      3
+    ],
+    "channels": {
+      "12": {
+        "nonzero": 576,
+        "size": 576,
+        "max_abs": 0.186767578125,
+        "l1": 22.21864128112793
+      },
+      "13": {
+        "nonzero": 576,
+        "size": 576,
+        "max_abs": 0.2484130859375,
+        "l1": 23.65575408935547
+      }
+    }
+  },
+  "source_callpath": {
+    "gmfss_pair_engine.cpp": {
+      "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/rc115-stack-only-candidate/src/gpu/cuda/backend/gmfss_pair_engine.cpp",
+      "bytes": 15329,
+      "sha256": "c21fdb6a32fd3d847d6ab5b43f42b6b0747a7a0911f87b84a4d935495f8862d4"
+    },
+    "gmfss_pair_native_net.cu": {
+      "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/rc115-stack-only-candidate/src/gpu/cuda/backend/gmfss_pair_native_net.cu",
+      "bytes": 11781,
+      "sha256": "44855978fcaec9002d6f709babd91965ddbccdad861052cdbc3101c07d648956"
+    },
+    "gmfss_kernels.cu": {
+      "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/rc115-stack-only-candidate/src/gpu/cuda/backend/gmfss_kernels.cu",
+      "bytes": 33441,
+      "sha256": "11894ca5fc744f2d777ab4a8052b46bf23c321615350e4022f4016b818f19125"
+    },
+    "upscale_gmfss.cpp": {
+      "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/rc115-stack-only-candidate/src/app/play/upscale_gmfss.cpp",
+      "bytes": 19508,
+      "sha256": "7e9af777ef2db8326e5388ebdecb04005276fe3978e60000dcfeff04268b4aff"
+    },
+    "gmfss.cpp": {
+      "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/rc115-stack-only-candidate/src/kernels/ref/gmfss.cpp",
+      "bytes": 12651,
+      "sha256": "ac3950a12748f9c8193af8e5a1e5fd6310dc16ae642fea0f7657c4c214d8dfd9"
+    }
+  },
+  "splat_bridge": {
+    "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/nvidia-stack-upgrade-20261130/gmfss-split-product/mask-propagation-cpu/libsplat_memory.so",
+    "bytes": 232832,
+    "sha256": "28008078912358452b636639292ec37978551d8d85070394618ff2889694f787"
+  },
+  "capture": {
+    "mire-translation": {
+      "trt115-stock": {
+        "file": {
+          "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/lot3-gmflow-m3.AEiSBV/fast/baseline/mire-translation/_metricnet_Concat_30_output_0.output.1.14.576.960.fp16.raw",
+          "bytes": 15482880,
+          "sha256": "1cef01c207fe7d8f1de95b253a8ab28b8ec1f3c047a654a60dee94fd0ad846a2"
+        },
+        "dtype": "<f2",
+        "scope": "authentic historical TRT stock fast baseline, not full-control",
+        "flips": [
+          23698,
+          23481
+        ]
+      },
+      "ort-cuda-fp32": {
+        "file": {
+          "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/kirari-gmflow-ort-cuda.mxs5dafm/mire-translation/_metricnet_Concat_30_output_0.output.1.14.576.960.fp16.raw",
+          "bytes": 15482880,
+          "sha256": "c262f6b36a59776f500a2f37eb005522436d502d13cd7ff08977a892a3adfa55"
+        },
+        "dtype": "<f2",
+        "scope": "authentic CUDA EP full-control result",
+        "flips": [
+          56,
+          74
+        ]
+      },
+      "cpu-disable-all": {
+        "file": {
+          "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/nvidia-stack-upgrade-20261130/gmfss-split-product/ort-cuda-control/oracle-schedule-v1/alternate-00.f32",
+          "bytes": 30965760,
+          "sha256": "6ed884378894c7f808a5243161c21ba17c9701c989436d002edb05ba1d57f5dc"
+        },
+        "dtype": "<f4",
+        "scope": "same promoted graph ORT CPU DISABLE_ALL, not new weights",
+        "flips": [
+          24,
+          32
+        ]
+      }
+    },
+    "real-ab": {
+      "trt115-stock": {
+        "file": {
+          "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/lot3-gmflow-m3.AEiSBV/fast/baseline/real-ab/_metricnet_Concat_30_output_0.output.1.14.576.960.fp16.raw",
+          "bytes": 15482880,
+          "sha256": "4aacdee84d5676a6101408a40cf97ef501c5dfac02ba30acd5971bc4491ae35c"
+        },
+        "dtype": "<f2",
+        "scope": "authentic historical TRT stock fast baseline, not full-control",
+        "flips": [
+          1785,
+          1789
+        ]
+      },
+      "ort-cuda-fp32": {
+        "file": {
+          "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/kirari-gmflow-ort-cuda.mxs5dafm/real-ab/_metricnet_Concat_30_output_0.output.1.14.576.960.fp16.raw",
+          "bytes": 15482880,
+          "sha256": "4da54756198d3c53e33ae3dad81095d12a9eebde27799e600a9b7cbdc145b768"
+        },
+        "dtype": "<f2",
+        "scope": "authentic CUDA EP full-control result",
+        "flips": [
+          0,
+          0
+        ]
+      }
+    }
+  },
+  "cases": {
+    "mire-translation": {
+      "input_sha256": "f570c3297d669f03f1741b3ca780c4c5c472f2eb4dc73994bb363951be269c06",
+      "outputs": {
+        "/metricnet/Concat_30_output_0": {
+          "file": "oracle-00.f32",
+          "sha256": "57f52ed763eb528b3cbd4dc06c403cd0cbea0b8bfaa7cb9eb080c92cbf10446f",
+          "shape": [
+            1,
+            14,
+            576,
+            960
+          ]
+        },
+        "/Div_1_output_0": {
+          "file": "oracle-01.f32",
+          "sha256": "41087af700cd1bc647063dd38a95b813c2bea3bea9899486099af6eac8d67c52",
+          "shape": [
+            1,
+            2,
+            576,
+            960
+          ]
+        },
+        "/Mul_2_output_0": {
+          "file": "oracle-02.f32",
+          "sha256": "9d1aa6b267988bfae9e61c7c46f60d8c3d5cd7aa6b9461e42bbf7d4e8b8890ca",
+          "shape": [
+            1,
+            2,
+            288,
+            480
+          ]
+        },
+        "/Mul_3_output_0": {
+          "file": "oracle-03.f32",
+          "sha256": "92b8e6a994b358550a52345471a118563e726e7187187aa44dabeae43466c687",
+          "shape": [
+            1,
+            2,
+            144,
+            240
+          ]
+        },
+        "/Div_2_output_0": {
+          "file": "oracle-04.f32",
+          "sha256": "433ab569056dd2988c98a4a500b156331a42543e564003ffd269a17796ee4959",
+          "shape": [
+            1,
+            2,
+            576,
+            960
+          ]
+        },
+        "/Mul_4_output_0": {
+          "file": "oracle-05.f32",
+          "sha256": "dfa05e3351b35ef6421f2b7bdb8e756f84d0a53cfdaf94a4312f4d3d1f4bd66e",
+          "shape": [
+            1,
+            2,
+            288,
+            480
+          ]
+        },
+        "/Mul_5_output_0": {
+          "file": "oracle-06.f32",
+          "sha256": "bf4bfd9c95db4487f335168a132b2f63df6a9889af509d0076eb2f3bd466bd6c",
+          "shape": [
+            1,
+            2,
+            144,
+            240
+          ]
+        },
+        "half0": {
+          "file": "oracle-07.f32",
+          "sha256": "ab5c7990d3155613280b3dca6a1a17e0ca7c9873d275291807d5f065da9b853b",
+          "shape": [
+            1,
+            3,
+            576,
+            960
+          ]
+        },
+        "half1": {
+          "file": "oracle-08.f32",
+          "sha256": "82546981b35f0cdf8582cef09570209a1420ba8c802ef1ad2904eaece953ed8d",
+          "shape": [
+            1,
+            3,
+            576,
+            960
+          ]
+        }
+      }
+    },
+    "real-ab": {
+      "input_sha256": "3f7d7109c857918dcd188ae454d5b848a56f58669da07db4e77e537c17cb9f0d",
+      "outputs": {
+        "/metricnet/Concat_30_output_0": {
+          "file": "oracle-00.f32",
+          "sha256": "4ad2930946856acf28e568e42853e997681e4d473c6a2086e0dbe7f23c0aa902",
+          "shape": [
+            1,
+            14,
+            576,
+            960
+          ]
+        },
+        "/Div_1_output_0": {
+          "file": "oracle-01.f32",
+          "sha256": "f69c49ed4eea0adda0eae4075af19734559f3b64322f74b0ebf88f9afd1cf905",
+          "shape": [
+            1,
+            2,
+            576,
+            960
+          ]
+        },
+        "/Mul_2_output_0": {
+          "file": "oracle-02.f32",
+          "sha256": "cb4e94d64edb01767bbdafd148488964ae62ac3571475fb3b689f1b10bbfff4d",
+          "shape": [
+            1,
+            2,
+            288,
+            480
+          ]
+        },
+        "/Mul_3_output_0": {
+          "file": "oracle-03.f32",
+          "sha256": "84c040ff59665e8eb51ca67de2b25a650195ebbb696e406db849a0ca9432d2b6",
+          "shape": [
+            1,
+            2,
+            144,
+            240
+          ]
+        },
+        "/Div_2_output_0": {
+          "file": "oracle-04.f32",
+          "sha256": "bf4a98955911845267ccd4a51bae84f1c1645c77c43d5013071f6aacb0a02ba6",
+          "shape": [
+            1,
+            2,
+            576,
+            960
+          ]
+        },
+        "/Mul_4_output_0": {
+          "file": "oracle-05.f32",
+          "sha256": "74414fbffa62904383b5b35427ec0d65125efc792c465bd90e83c97add6c9655",
+          "shape": [
+            1,
+            2,
+            288,
+            480
+          ]
+        },
+        "/Mul_5_output_0": {
+          "file": "oracle-06.f32",
+          "sha256": "72cd4c7277b97ed2307e2dc10eea140748c1a4a62a026fd7584ce6e0fca2150a",
+          "shape": [
+            1,
+            2,
+            144,
+            240
+          ]
+        },
+        "half0": {
+          "file": "oracle-07.f32",
+          "sha256": "4255089c926acfee318b0e9e2b2a836b1847c3ea1d738b6e774a1eb024cbcbe0",
+          "shape": [
+            1,
+            3,
+            576,
+            960
+          ]
+        },
+        "half1": {
+          "file": "oracle-08.f32",
+          "sha256": "b2202d95b77597e383f40f2bd7e7e77737c221c00e43b413316bda9852b7e905",
+          "shape": [
+            1,
+            3,
+            576,
+            960
+          ]
+        }
+      }
+    }
+  },
+  "full_control_limitation": "TRT full-control raw removed; counts/SHA alone cannot reconstruct positions",
+  "instant": 0.5,
+  "threads": 4,
+  "guard": "M3 unchanged; final RGB metrics descriptive, no promotion or new threshold"
+}

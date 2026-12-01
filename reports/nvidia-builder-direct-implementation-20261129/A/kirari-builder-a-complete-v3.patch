@@ -1,0 +1,1295 @@
+diff --git a/tests/unit/app/CMakeLists.txt b/tests/unit/app/CMakeLists.txt
+index 4c62e24..96cef32 100644
+--- a/tests/unit/app/CMakeLists.txt
++++ b/tests/unit/app/CMakeLists.txt
+@@ -17,7 +17,7 @@ kirari_add_unit_tests(app
+     anime_shots_test.cpp wayland_stamp_test.cpp look_v2_test.cpp cut_book_test.cpp shot_plan_test.cpp subtitle_queue_test.cpp sample_demand_test.cpp ui_fonts_test.cpp session_subtitles_test.cpp latest_writer_test.cpp video_rate_test.cpp wiring_test.cpp attached_fonts_test.cpp subtitle_lead_test.cpp edition_plan_test.cpp ../media/clip_writer.cpp bridges_test.cpp engine_space_test.cpp prebuilt_bundle_test.cpp
+   DEPS kirari::dep::ffmpeg kirari::dep::sdl3)
+ target_include_directories(kirari_app_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/../media" "${CMAKE_CURRENT_SOURCE_DIR}/../gpu_ir")
+-target_sources(kirari_app_tests PRIVATE span_derive_reject_test.cpp)
++target_sources(kirari_app_tests PRIVATE span_derive_reject_test.cpp engine_vendor_deb_test.cpp)
+ if(TARGET kirari_backend_tensorrt)
+   target_compile_definitions(kirari_app_tests PRIVATE KIRARI_BACKEND_TENSORRT="$<TARGET_FILE:kirari_backend_tensorrt>")
+   add_dependencies(kirari_app_tests kirari_backend_tensorrt)
+diff --git a/tests/unit/app/engine_online_test.cpp b/tests/unit/app/engine_online_test.cpp
+index 3935c03..14ddb99 100644
+--- a/tests/unit/app/engine_online_test.cpp
++++ b/tests/unit/app/engine_online_test.cpp
+@@ -98,6 +98,84 @@ TEST_CASE("Moteurs de la release : hors de la release ou de pypi.nvidia.com, éc
+   CHECK(merge_release_index(catalog, other, kPrefix) == 0);
+ }
+ 
++TEST_CASE("Catalogue : seules les URL exactes constructeur sont admises", "[app][install][builder_direct]") {
++  const std::string package_url = std::string(kPrefix) + "m.tar.gz";
++  constexpr std::string_view linux_url =
++      "https://developer.download.nvidia.com/compute/cuda/repos/ubuntu2404/"
++      "x86_64/"
++      "libnvinfer-bin_11.3.0.99-1+cuda13.4_amd64.deb";
++  constexpr std::string_view windows_url =
++      "https://developer.nvidia.com/downloads/compute/machine-learning/"
++      "tensorrt/11.3.0/zip/"
++      "TensorRT-Enterprise-11.3.0.99-Windows-amd64-cuda-13.4-Release-external."
++      "zip";
++  const auto entry = [&](core::Os os) {
++    if (os == core::Os::Linux)
++      return std::format(
++          "\n[[vendor_file]]\nid = \"tensorrt\"\nplatform = "
++          "\"linux\"\nurl = \"{}\"\nname = \"trtexec\"\n"
++          "data_offset = 0\npacked_size = 805470\nsize = "
++          "2446792\nmethod = \"deb-trtexec\"\n"
++          "sha256 = "
++          "\"d49f72d015be669c1ba584a3ed3bd02b245414f8b13073841c3"
++          "d625daab56ac2\"\n"
++          "archive_sha256 = "
++          "\"7e8ca0e614318edeeda5ac511f0084081fbfed566b5883c2eea"
++          "f83d60a41b05f\"\n",
++          linux_url);
++    return std::format(
++        "\n[[vendor_file]]\nid = \"tensorrt\"\nplatform = "
++        "\"windows\"\nurl = \"{}\"\nname = \"trtexec.exe\"\n"
++        "data_offset = 1174183655\npacked_size = 436628\nsize = "
++        "956528\nmethod = \"deflate\"\n"
++        "sha256 = "
++        "\"d32899c4a9fcd254e626092a34ab83631222c1d7904bb61da6a18"
++        "01feef62139\"\n",
++        windows_url);
++  };
++  for (const auto os : {core::Os::Linux, core::Os::Windows}) {
++    CAPTURE(os == core::Os::Linux ? "Linux" : "Windows");
++    const std::string_view platform = os == core::Os::Linux ? "linux" : "windows";
++    const auto builder = entry(os);
++    const auto index = [&](const std::string& member) {
++      return "version = 1\n" + engine(platform, package_url, std::string(64, 'a')) + member +
++             vendor(platform, "https://pypi.nvidia.com/x.whl", "libnvinfer.so");
++    };
++    const auto check = [&](const std::string& member, bool accepted) {
++      auto catalog = empty_catalog();
++      catalog.layout.os = os;
++      CHECK(merge_release_index(catalog, index(member), kPrefix) == (accepted ? 1 : 0));
++      CHECK(catalog.vendor_files.size() == (accepted ? 2 : 0));
++      CHECK(catalog.packages.size() == (accepted ? 1 : 0));
++    };
++    const auto changed = [&](std::string_view old, std::string_view replacement) {
++      auto text = builder;
++      return text.replace(text.find(old), old.size(), replacement);
++    };
++    check(builder, true);
++    check(changed("https://developer.", "https://other."), false);
++    check(changed(os == core::Os::Linux ? linux_url : windows_url,
++                  std::string(os == core::Os::Linux ? linux_url : windows_url) + "?other=1"),
++          false);
++    check(changed("name = \"trtexec", "name = \"other"), false);
++    check(changed(os == core::Os::Linux ? "deb-trtexec" : "deflate", "stored"), false);
++    check(builder + "arch = \"sm89\"\n", false);
++    if (os == core::Os::Windows) {
++      const auto alternative = vendor(platform, "https://pypi.nvidia.com/x.whl", "TRTEXEC.ExE");
++      check(alternative, false);
++      check(builder + alternative, false);
++      check(alternative + builder, false);
++      check(changed("trtexec.exe", "TrtExec.EXE"), false);
++    }
++    // Une roue existante conserve son autorisation, même sans constructeur dans
++    // l'index historique.
++    auto historical = empty_catalog();
++    historical.layout.os = os;
++    CHECK(merge_release_index(historical, index(""), kPrefix) == 1);
++    REQUIRE(historical.vendor_files.size() == 1);
++  }
++}
++
+ // L'index des trois plateformes signé par la clé de test kTestKey (signature kTestSignature, openssl
+ // pkeyutl -sign -rawin) : l'archive vit dans la release fixe trt-abc du dépôt, comme en CI.
+ std::string signed_index() {
+diff --git a/tests/unit/app/engine_vendor_deb_test.cpp b/tests/unit/app/engine_vendor_deb_test.cpp
+new file mode 100644
+index 0000000..abfdfe0
+--- /dev/null
++++ b/tests/unit/app/engine_vendor_deb_test.cpp
+@@ -0,0 +1,317 @@
++// Paquet Debian factice : aucun réseau externe, ni outil d'installation système.
++#ifdef __linux__
++#include <chrono>
++#include <filesystem>
++#include <format>
++#include <fstream>
++#include <iterator>
++#include <stop_token>
++#include <string>
++#include <string_view>
++
++#include <catch2/catch_test_macros.hpp>
++
++#include "app/play/engine_install.h"
++#include "app/play/engine_tools.h"
++#include "app/play/engine_versions.h"
++#include "app/play/i18n.h"
++#include "core/model_index.h"
++
++using namespace kirari;
++using namespace kirari::app::play;
++namespace fs = std::filesystem;
++
++namespace {
++
++constexpr std::string_view kMember = "./usr/bin/trtexec";
++constexpr std::string_view kPayload = "abc";
++constexpr std::string_view kMemberSha = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
++constexpr std::string_view kDebUrl =
++    "https://developer.download.nvidia.com/compute/cuda/repos/ubuntu2404/x86_64/"
++    "libnvinfer-bin_11.3.0.99-1+cuda13.4_amd64.deb";
++
++void write_all(const fs::path& path, std::string_view content) {
++  fs::create_directories(path.parent_path());
++  std::ofstream out(path, std::ios::binary | std::ios::trunc);
++  out << content;
++  REQUIRE(out.good());
++}
++
++std::string read_all(const fs::path& path) {
++  std::ifstream in(path, std::ios::binary);
++  REQUIRE(in.good());
++  return {std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
++}
++
++// En-tête ustar indépendant et contrôlé entièrement par les tests, y compris les cas invalides.
++std::string tar_entry(std::string_view name, std::string_view body, char type = '0') {
++  std::string header(512, '\0');
++  header.replace(0, name.size(), name);
++  header.replace(100, 7, "0000755");
++  header.replace(108, 7, "0000000");
++  header.replace(116, 7, "0000000");
++  header.replace(124, 11, std::format("{:011o}", body.size()));
++  header.replace(136, 11, "00000000000");
++  header.replace(148, 8, "        ");
++  header[156] = type;
++  if (type == '2') header.replace(157, 5, "other");
++  header.replace(257, 5, "ustar");
++  header.replace(263, 2, "00");
++  unsigned checksum = 0;
++  for (char c : header) checksum += static_cast<unsigned char>(c);
++  header.replace(148, 6, std::format("{:06o}", checksum));
++  header[154] = '\0';
++  header[155] = ' ';
++  header += body;
++  header.append((512 - body.size() % 512) % 512, '\0');
++  return header;
++}
++
++std::string ar_member(std::string_view name, std::string_view body) {
++  std::string archive =
++      std::format("{:<16}{:<12}{:<6}{:<6}{:<8}{:<10}`\n", name, 0, 0, 0, "100644", body.size());
++  REQUIRE(archive.size() == 60);
++  archive += body;
++  if (body.size() % 2 != 0) archive += '\n';
++  return archive;
++}
++
++struct Fixture {
++  explicit Fixture(std::string_view name)
++      : root(fs::temp_directory_path() / std::format("kirari-deb-test-{}", name)) {
++    fs::remove_all(root);
++    fs::create_directories(root);
++    catalog.layout = core::install_layout(core::Os::Linux, root / "data");
++  }
++  ~Fixture() {
++    std::error_code error;
++    fs::remove_all(root, error);
++  }
++
++  // xz n'est employé que par le test pour écrire son entrée ; le lecteur ne doit pas en dépendre.
++  std::string xz(std::string_view content) const {
++    const auto tool = system_tool("xz");
++    REQUIRE(tool);
++    const fs::path source = root / "data.tar";
++    write_all(source, content);
++    const auto result = run_tool(
++        {.program = *tool, .args = {"-f", "-k", source.string()}, .timeout = std::chrono::minutes(1)}, {}, {},
++        "xz");
++    REQUIRE(result);
++    return read_all(root / "data.tar.xz");
++  }
++
++  std::string archive(std::string_view tar_bytes, bool duplicate_data = false) const {
++    const std::string compressed = xz(tar_bytes);
++    std::string deb = "!<arch>\n" + ar_member("debian-binary", "2.0\n") +
++                      ar_member("control.tar.xz", xz(std::string(1024, '\0'))) +
++                      ar_member("data.tar.xz", compressed);
++    if (duplicate_data) deb += ar_member("data.tar.xz", compressed);
++    return deb + ar_member("_gpgbuilder", "signature factice");
++  }
++
++  core::VendorFile index_file(std::string_view bytes, std::string_view member_sha = kMemberSha,
++                              std::string_view archive_sha = {}) const {
++    write_all(root / "source.deb", bytes);
++    const std::string archive_digest =
++        archive_sha.empty() ? core::sha256_hex(bytes) : std::string(archive_sha);
++    const auto parsed = core::read_engine_index(std::format(
++        "version = 1\n[[vendor_file]]\nid = \"tensorrt\"\nplatform = \"linux\"\nurl = \"{}\"\n"
++        "name = \"trtexec\"\ndata_offset = 0\npacked_size = {}\nsize = 3\nmethod = \"deb-trtexec\"\n"
++        "sha256 = \"{}\"\narchive_sha256 = \"{}\"\n",
++        kDebUrl, bytes.size(), member_sha, archive_digest));
++    REQUIRE(parsed);
++    REQUIRE(parsed->vendor_files.size() == 1);
++    auto file = parsed->vendor_files.front();
++    file.url = "file://" + (root / "source.deb").generic_string();
++    return file;
++  }
++
++  fs::path root;
++  EngineCatalog catalog;
++};
++
++bool executable(const fs::path& path) {
++  return (fs::status(path).permissions() & fs::perms::owner_exec) != fs::perms::none;
++}
++
++std::string regular_tar() {
++  return tar_entry("./usr/bin/ignored", "autre") + tar_entry(kMember, kPayload) + std::string(1024, '\0');
++}
++
++}  // namespace
++
++TEST_CASE("Fichier tiers : Debian installe uniquement le constructeur vérifié",
++          "[app][install][builder_direct]") {
++  Fixture f("install");
++  const auto deb = f.archive(regular_tar());
++  const auto file = f.index_file(deb);
++  const fs::path dest = f.root / "out" / "trtexec";
++  fs::create_directories(dest.parent_path());
++  const auto done = fetch_vendor_file(file, dest, f.root / "scratch", {.allow_local_files = true});
++  REQUIRE(done);
++  CHECK(fs::is_regular_file(fs::symlink_status(dest)));
++  CHECK(read_all(dest) == kPayload);
++  CHECK(executable(dest));
++  CHECK_FALSE(fs::exists(dest.parent_path() / "ignored"));
++  CHECK(std::distance(fs::directory_iterator(dest.parent_path()), fs::directory_iterator()) == 1);
++  CHECK_FALSE(fs::exists(f.root / "scratch" / (core::sha256_hex(deb) + ".part")));
++}
++
++TEST_CASE("Fichier tiers : archives Debian refusées sans publier de fichier",
++          "[app][install][builder_direct]") {
++  Fixture f("refus");
++  std::string tar = regular_tar();
++  bool duplicate_data = false;
++  bool truncated_ar = false;
++  std::string archive_sha;
++  std::string member_sha(kMemberSha);
++  SECTION("absence du membre exact") {
++    tar = tar_entry("./usr/bin/other", kPayload) + std::string(1024, '\0');
++  }
++  SECTION("lien symbolique") {
++    tar = tar_entry(kMember, "", '2') + std::string(1024, '\0');
++  }
++  SECTION("membre dupliqué") {
++    tar = tar_entry(kMember, kPayload) + regular_tar();
++  }
++  SECTION("data.tar.xz dupliqué") {
++    duplicate_data = true;
++  }
++  SECTION("checksum d'en-tête tar faux") {
++    tar[0] = 'x';
++  }
++  SECTION("membre tronqué") {
++    tar = tar_entry(kMember, kPayload).substr(0, 513);
++  }
++  SECTION("flux décompressé trop long") {
++    tar = tar_entry("big", std::string(8U << 20, 'x')) + regular_tar();
++  }
++  SECTION("SHA archive faux") {
++    archive_sha = std::string(64, 'd');
++  }
++  SECTION("SHA membre faux") {
++    member_sha = std::string(64, 'd');
++  }
++  SECTION("archive ar tronquée") {
++    truncated_ar = true;
++  }
++  std::string deb = f.archive(tar, duplicate_data);
++  if (truncated_ar) deb.resize(deb.size() - 5);
++  const auto file = f.index_file(deb, member_sha, archive_sha);
++  const fs::path dest = f.root / "out" / "trtexec";
++  const fs::path scratch = f.root / "scratch";
++  write_all(dest, "ancienne version");
++  const auto result = fetch_vendor_file(file, dest, scratch, {.allow_local_files = true});
++  CHECK_FALSE(result);
++  CHECK(read_all(dest) == "ancienne version");
++  CHECK_FALSE(fs::exists(fs::path(dest.string() + ".partiel")));
++}
++
++TEST_CASE("Fichier tiers Debian : reprise et purge par SHA de l'archive", "[app][install][builder_direct]") {
++  Fixture f("reprise");
++  const auto deb = f.archive(regular_tar());
++  auto file = f.index_file(deb);
++  const std::string sha = core::sha256_hex(deb);
++  const fs::path scratch = f.catalog.layout.downloads;
++  const fs::path part = scratch / (sha + ".part");
++  const fs::path member_part = scratch / (std::string(kMemberSha) + ".part");
++  const fs::path dest = f.root / "out" / "trtexec";
++  fs::create_directories(dest.parent_path());
++  write_all(part, std::string_view(deb).substr(0, 12));
++  write_all(member_part, "ancien morceau");
++  f.catalog.vendor_files.push_back(file);
++  core::EnginePackage package{.engine = core::EngineId::TensorRt,
++                              .platform = core::Os::Linux,
++                              .sha256 = std::string(64, 'a'),
++                              .size = 17};
++  CHECK(install_space(f.catalog, package, "sm89").download == 17 + deb.size() - 12);
++  CHECK(purge_stale_downloads(f.catalog) == 1);
++  CHECK(fs::exists(part));
++  CHECK_FALSE(fs::exists(member_part));
++
++  std::stop_source stopped;
++  const auto cancelled = fetch_vendor_file(file, dest, scratch,
++                                           {.report =
++                                                [&](float fraction, const std::string&) {
++                                                  if (fraction >= 0.9F) stopped.request_stop();
++                                                },
++                                            .stop = stopped.get_token(),
++                                            .allow_local_files = true});
++  REQUIRE_FALSE(cancelled);
++  CHECK(cancelled.error().code == RefusalCode::Cancelled);
++  CHECK_FALSE(fs::exists(dest));
++  REQUIRE(read_all(part) == deb);
++  fs::remove(f.root / "source.deb");  // le fichier repris suffit ; aucun autre téléchargement possible
++  REQUIRE(fetch_vendor_file(file, dest, scratch, {.allow_local_files = true}));
++  CHECK(read_all(dest) == kPayload);
++  CHECK(executable(dest));
++  CHECK_FALSE(fs::exists(part));
++}
++
++TEST_CASE("Fichier tiers Debian : un constructeur repris doit déjà être exécutable",
++          "[app][install][builder_direct]") {
++  Fixture f("droits");
++  core::VendorFile file{.name = "trtexec", .size = kPayload.size(), .sha256 = std::string(kMemberSha)};
++  const fs::path versions = f.root / "versions";
++  const fs::path original = versions / "old" / "trtexec";
++  const fs::path dest = versions / "new" / "trtexec";
++  write_all(original, kPayload);
++  fs::permissions(original, fs::perms::owner_read | fs::perms::owner_write, fs::perm_options::replace);
++  CHECK_FALSE(reuse_vendor_file(file, dest, versions, {}));
++  CHECK_FALSE(fs::exists(dest));
++  CHECK_FALSE(executable(original));
++  fs::permissions(original, fs::perms::owner_exec, fs::perm_options::add);
++  REQUIRE(reuse_vendor_file(file, dest, versions, {}));
++  CHECK(executable(dest));
++  CHECK(read_all(dest) == kPayload);
++}
++
++TEST_CASE("Installation : annulation après scellement, avant remplacement de la version",
++          "[app][install][builder_direct]") {
++  Fixture f("annulation-apres-scellement");
++  core::EnginePackage package{
++      .engine = core::EngineId::TensorRt, .platform = core::Os::Linux, .version = "1.0"};
++  const fs::path old_module = core::backend_library(f.catalog.layout, package);
++  const fs::path target = old_module.parent_path();
++  fs::path staging = target;
++  staging += ".partiel";
++  write_all(old_module, "ancienne version");
++  const fs::path source = f.root / "package";
++  write_all(source / old_module.filename(), "nouvelle version");
++  const fs::path archive = f.root / "package.tar.gz";
++  const auto tar = system_tool("tar");
++  REQUIRE(tar);
++  REQUIRE(run_tool({.program = *tar,
++                    .args = {"-czf", archive.string(), "-C", source.string(), "."},
++                    .timeout = std::chrono::minutes(1)},
++                   {}, {}, "tar"));
++  package.url = "file://" + archive.generic_string();
++  package.size = fs::file_size(archive);
++  package.sha256 = core::sha256_file(archive).value();
++  f.catalog.packages = {package};
++  std::stop_source stop;
++  bool commit_gate = false;
++  const auto result =
++      install_package(f.catalog, package,
++                      {.report =
++                           [&](float, const std::string& stage) {
++                             if (stage == i18n::tr("replacing the installed version")) {
++                               commit_gate = true;
++                               CHECK(read_all(staging / old_module.filename()) == "nouvelle version");
++                               CHECK_FALSE(read_package_note(staging));
++                               stop.request_stop();
++                             }
++                           },
++                       .stop = stop.get_token(),
++                       .allow_local_files = true});
++  CHECK(commit_gate);
++  REQUIRE_FALSE(result);
++  CHECK(result.error().code == RefusalCode::Cancelled);
++  CHECK(read_all(old_module) == "ancienne version");
++  CHECK_FALSE(fs::exists(staging));  // un staging annulé n'est pas récupérable au prochain lancement
++  CHECK_FALSE(read_package_note(staging));
++  CHECK_FALSE(recover_interrupted_install(f.catalog, package));
++  CHECK(read_all(old_module) == "ancienne version");
++}
++#endif
+diff --git a/tests/unit/core/model_index_test.cpp b/tests/unit/core/model_index_test.cpp
+index 882b57f..a42544e 100644
+--- a/tests/unit/core/model_index_test.cpp
++++ b/tests/unit/core/model_index_test.cpp
+@@ -249,6 +249,86 @@ TEST_CASE("Fichiers tiers d'un moteur : lus avec leur architecture, choisis pour
+   CHECK(read_engine_index(head)->vendor_files.empty());
+ }
+ 
++TEST_CASE("Constructeur Linux : archive officielle bornée", "[model_index][builder_direct]") {
++  const std::string entry =
++      "version = 1\n[[vendor_file]]\nid = \"tensorrt\"\nplatform = \"linux\"\n"
++      "url = "
++      "\"https://developer.download.nvidia.com/compute/cuda/repos/ubuntu2404/"
++      "x86_64/"
++      "libnvinfer-bin_11.3.0.99-1+cuda13.4_amd64.deb\"\n"
++      "name = \"trtexec\"\ndata_offset = 0\npacked_size = 805470\nsize = "
++      "2446792\n"
++      "method = \"deb-trtexec\"\n"
++      "sha256 = "
++      "\"d49f72d015be669c1ba584a3ed3bd02b245414f8b13073841c3d625daab56ac2\"\n"
++      "archive_sha256 = "
++      "\"7e8ca0e614318edeeda5ac511f0084081fbfed566b5883c2eeaf83d60a41b05f\"\n";
++  SECTION("membre Linux valable pour toutes les architectures") {
++    const auto index = read_engine_index(entry);
++    REQUIRE(index);
++    REQUIRE(index->vendor_files.size() == 1);
++    const auto ada = vendor_files_for(index->vendor_files, EngineId::TensorRt, Os::Linux, "sm89");
++    REQUIRE(ada.size() == 1);
++    CHECK(ada.front().name == "trtexec");
++    CHECK(ada.front().packed_size == 805470);
++    CHECK(ada.front().size == 2446792);
++    CHECK(ada.front().data_offset == 0);
++    CHECK(ada.front().arch.empty());
++    CHECK(ada.front().sha256 == "d49f72d015be669c1ba584a3ed3bd02b245414f8b13073841c3d625daab56ac2");
++    CHECK_FALSE(vendor_file_skipped(*index, EngineId::TensorRt, Os::Linux));
++  }
++  SECTION("champs incohérents écartés") {
++    const auto rejected = [&](std::string text, Os os = Os::Linux, EngineId engine = EngineId::TensorRt) {
++      const auto parsed = read_engine_index(text);
++      REQUIRE(parsed);
++      CHECK(parsed->vendor_files.empty());
++      CHECK(vendor_file_skipped(*parsed, engine, os));
++    };
++    const auto changed = [&](std::string_view old, std::string_view replacement) {
++      auto text = entry;
++      return text.replace(text.find(old), old.size(), replacement);
++    };
++    rejected(entry.substr(0, entry.find("archive_sha256")));
++    rejected(changed("7e8ca0e614318edeeda5ac511f0084081fbfed566b5883c2eeaf83d60a41b05f", "abc"));
++    rejected(changed("data_offset = 0", "data_offset = 1"));
++    rejected(changed("name = \"trtexec\"", "name = \"autre\""));
++    rejected(changed("platform = \"linux\"", "platform = \"windows\""), Os::Windows);
++    rejected(changed("id = \"tensorrt\"", "id = \"vulkan\""), Os::Linux, EngineId::Vulkan);
++    rejected(entry + "arch = \"sm89\"\n");
++    rejected(changed("packed_size = 805470", "packed_size = 8388609"));
++    rejected(changed("size = 2446792", "size = 8388609"));
++  }
++}
++
++TEST_CASE("Fichiers tiers Windows : noms réservés et doublons sans égard à la casse",
++          "[model_index][builder_direct]") {
++  const auto file = [](std::string_view platform, std::string_view name) {
++    return std::format(
++        "[[vendor_file]]\nid = \"tensorrt\"\nplatform = \"{}\"\n"
++        "url = \"https://pypi.nvidia.com/x.whl\"\nname = \"{}\"\n"
++        "data_offset = 10\npacked_size = 3\nsize = 3\nmethod = \"stored\"\nsha256 = \"{}\"\n",
++        platform, name, kSha);
++  };
++  constexpr std::string_view head = "version = 1\n";
++  const auto alternate = read_engine_index(std::string(head) + file("windows", "TRTEXEC.ExE"));
++  REQUIRE(alternate);
++  CHECK(alternate->vendor_files.empty());
++  CHECK(vendor_file_skipped(*alternate, EngineId::TensorRt, Os::Windows));
++
++  const auto windows =
++      read_engine_index(std::string(head) + file("windows", "NvInfer.dll") + file("windows", "nvinfer.DLL"));
++  REQUIRE(windows);
++  CHECK(windows->vendor_files.size() == 1);
++  CHECK(vendor_file_skipped(*windows, EngineId::TensorRt, Os::Windows));
++
++  // Sur Linux ces deux noms désignent bien deux fichiers différents.
++  const auto linux =
++      read_engine_index(std::string(head) + file("linux", "NvInfer.dll") + file("linux", "nvinfer.DLL"));
++  REQUIRE(linux);
++  CHECK(linux->vendor_files.size() == 2);
++  CHECK_FALSE(vendor_file_skipped(*linux, EngineId::TensorRt, Os::Linux));
++}
++
+ TEST_CASE("Index des moteurs : un fichier tiers écarté se sait, pour son moteur et sa plateforme (B06-02)",
+           "[model_index]") {
+   const auto file = [&](const std::string& id, const std::string& platform, const std::string& method) {
+diff --git a/cmake/Dependencies.cmake b/cmake/Dependencies.cmake
+index aab7a2a..c94fa73 100644
+--- a/cmake/Dependencies.cmake
++++ b/cmake/Dependencies.cmake
+@@ -59,6 +59,12 @@ if(NOT KIRARI_BUILD_PLAYER)
+   return()
+ endif()
+ 
++# Lecture bornée du petit paquet Debian du constructeur TensorRT (pas de tar/xz système).
++if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
++  find_package(LibLZMA REQUIRED)
++  kirari_alias_dep(lzma LibLZMA::LibLZMA)
++endif()
++
+ find_package(PkgConfig REQUIRED)
+ 
+ # Les bibliothèques d'image et de décodage que le dépôt ne fixe pas (dav1d, shaderc, lcms2, FreeType, HarfBuzz,
+diff --git a/src/app/CMakeLists.txt b/src/app/CMakeLists.txt
+index da051e8..d94aee7 100644
+--- a/src/app/CMakeLists.txt
++++ b/src/app/CMakeLists.txt
+@@ -60,6 +60,10 @@ endforeach()
+ if(WIN32)
+   target_link_libraries(kirari_app PRIVATE setupapi dxgi advapi32 shell32 shlwapi winmm user32 dbghelp winhttp ole32)
+ endif()
++if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
++  target_sources(kirari_app PRIVATE play/engine_vendor_deb.cpp)
++  target_link_libraries(kirari_app PRIVATE kirari::dep::lzma)
++endif()
+ # wp_presentation (placebo_wayland.cpp) et xdg_activation_v1 (wayland_activation.cpp, C34-15) : le code
+ # client des protocoles, produit par wayland-scanner depuis third_party/wayland-protocols/.
+ if(TARGET kirari::dep::wayland)
+diff --git a/src/app/play/engine_install.cpp b/src/app/play/engine_install.cpp
+index a89c8c8..8f16980 100644
+--- a/src/app/play/engine_install.cpp
++++ b/src/app/play/engine_install.cpp
+@@ -11,6 +11,7 @@
+ #include <limits>
+ #include <mutex>
+ #include <optional>
++#include <stop_token>
+ #include <string_view>
+ #include <system_error>
+ #include <utility>
+@@ -105,7 +106,8 @@ int purge_stale_downloads(const EngineCatalog& catalog, std::string_view keep) {
+   namespace fs = std::filesystem;
+   std::vector<std::string> known{std::string(keep)};
+   for (const core::EnginePackage& package : catalog.packages) known.push_back(package.sha256);
+-  for (const core::VendorFile& file : catalog.vendor_files) known.push_back(file.sha256);
++  for (const core::VendorFile& file : catalog.vendor_files)
++    known.push_back(core::vendor_download_sha256(file));
+   int removed = 0;
+   std::error_code error;
+   fs::directory_iterator it(catalog.layout.downloads, error);
+@@ -143,10 +145,11 @@ std::unexpected<Refusal> deferred_swap(const std::filesystem::path& target, cons
+ // Les étapes de l'installation ; `step` dit où elle en est, pour le journal si elle échoue. Une seule
+ // progression globale (octets tirés, archive et fichiers tiers) au lieu d'une barre par fichier.
+ // Chaque fichier d'un dossier extrait, sur le disque : FlushFileBuffers sous Windows, fsync ailleurs.
+-std::expected<void, Refusal> sync_tree(const std::filesystem::path& root) {
++std::expected<void, Refusal> sync_tree(const std::filesystem::path& root, const std::stop_token& stop) {
+   std::error_code error;
+   std::filesystem::recursive_directory_iterator it(root, error);
+   for (; !error && it != std::filesystem::recursive_directory_iterator(); it.increment(error)) {
++    if (stop.stop_requested()) return refuse(RefusalCode::Cancelled, core::to_utf8(root));
+     std::error_code kind;
+     if (!it->is_regular_file(kind) || it->is_symlink(kind)) continue;
+     if (const std::error_code synced = core::sync_file(it->path()))
+@@ -155,16 +158,28 @@ std::expected<void, Refusal> sync_tree(const std::filesystem::path& root) {
+   }
+   if (error)
+     return refuse(RefusalCode::FileUnreadable, std::format("{} : {}", core::to_utf8(root), error.message()));
++  if (stop.stop_requested()) return refuse(RefusalCode::Cancelled, core::to_utf8(root));
+   return {};
+ }
+ 
+-// Chaque fichier extrait sur le disque, puis la note du paquet en dernier, avec son dossier (A36-03).
++std::filesystem::path pending_note(const std::filesystem::path& staging) {
++  return staging / (std::string(kPackageNote) + ".partiel");
++}
++
++// Chaque fichier extrait sur le disque, puis la note provisoire en dernier, avec son dossier (A36-03).
++// Elle ne devient la note canonique (donc récupérable) qu'à l'entrée de la transaction de renommages.
+ std::expected<void, Refusal> seal_staging(const std::filesystem::path& staging,
+                                           const core::EnginePackage& package,
+-                                          const std::vector<core::VendorFile>& vendor,
+-                                          std::string_view arch) {
+-  if (auto synced = sync_tree(staging); !synced) return synced;
+-  const std::filesystem::path path = staging / std::string(kPackageNote);
++                                          const std::vector<core::VendorFile>& vendor, std::string_view arch,
++                                          const std::stop_token& stop) {
++  std::error_code error;
++  // La note vient uniquement du lecteur, jamais de l'archive, et n'est pas un lien vers un autre fichier.
++  const std::filesystem::path path = pending_note(staging);
++  std::filesystem::remove(staging / std::string(kPackageNote), error);
++  if (error) return refuse(RefusalCode::FileUnwritable, core::to_utf8(staging));
++  std::filesystem::remove(path, error);
++  if (error) return refuse(RefusalCode::FileUnwritable, core::to_utf8(path));
++  if (auto synced = sync_tree(staging, stop); !synced) return synced;
+   std::ofstream note(path, std::ios::trunc);
+   note << "sha256=" << package.sha256 << "\nlicence=" << package.license << '\n';
+   // L'architecture pour laquelle les fichiers tiers ont été choisis : changer de carte (sm86 vers sm89) rend
+@@ -176,6 +191,7 @@ std::expected<void, Refusal> seal_staging(const std::filesystem::path& staging,
+   if (!note || core::sync_file(path))
+     return refuse(RefusalCode::FileUnwritable, i18n::tr_format("{}: package note", core::to_utf8(staging)));
+   core::sync_directory(staging);
++  if (stop.stop_requested()) return refuse(RefusalCode::Cancelled, core::to_utf8(staging));
+   return {};
+ }
+ 
+@@ -184,15 +200,38 @@ std::expected<void, Refusal> seal_staging(const std::filesystem::path& staging,
+ std::expected<void, Refusal> swap_in_place(const core::EnginePackage& package,
+                                            const std::vector<core::VendorFile>& vendor, std::string_view arch,
+                                            const std::filesystem::path& staging,
+-                                           const std::filesystem::path& target) {
++                                           const std::filesystem::path& target,
++                                           const InstallProgress& progress, std::string& step) {
+   std::error_code error;
++  if (progress.stop.stop_requested()) {
++    std::filesystem::remove_all(staging, error);
++    return refuse(RefusalCode::Cancelled, std::string(core::engine_name(package.engine)));
++  }
++  step = i18n::tr("replacing the installed version");
+   // Chaque fichier sur le disque, puis la note en dernier (A36-03) : après une coupure, un dossier de version
+   // (ou un « .partiel » qui a sa note, recover_interrupted_install) est entier, jamais fait de fichiers
+   // vides.
+-  if (const auto sealed = seal_staging(staging, package, vendor, arch); !sealed) {
++  if (const auto sealed = seal_staging(staging, package, vendor, arch, progress.stop); !sealed) {
+     std::filesystem::remove_all(staging, error);
+     return std::unexpected(sealed.error());
+   }
++  // Dernière échéance d'annulation : supprimer le staging ne peut pas laisser un dossier récupérable,
++  // même si un fichier est tenu par l'antivirus, car sa note canonique n'existe pas encore.
++  if (progress.report) progress.report(0.99F, i18n::tr("replacing the installed version"));
++  if (progress.stop.stop_requested()) {
++    std::filesystem::remove_all(staging, error);
++    return refuse(RefusalCode::Cancelled, core::to_utf8(staging));
++  }
++  // Une fois commencé, cet échange (publication de la note puis des dossiers) n'est plus interruptible :
++  // en cas d'arrêt du processus, recover_interrupted_install peut désormais achever la transaction.
++  error = core::rename_retrying(pending_note(staging), staging / std::string(kPackageNote),
++                                kInstallRenamePatience);
++  if (error) {
++    const std::string detail = std::format("{} : {}", core::to_utf8(staging), error.message());
++    std::filesystem::remove_all(staging, error);
++    return refuse(RefusalCode::FileUnwritable, detail);
++  }
++  core::sync_directory(staging);
+   // L'ancien dossier est mis de côté avant d'être remplacé, puis effacé : si l'un de ses fichiers est
+   // encore ouvert (Windows), il ne reste pas à moitié supprimé, et il est remis en place sur échec.
+   std::filesystem::path aside = target;
+@@ -382,8 +421,8 @@ std::expected<std::filesystem::path, Refusal> install_steps(const EngineCatalog&
+     }
+     done_bytes += static_cast<double>(file.packed_size);
+   }
+-  step = i18n::tr("replacing the installed version");
+-  if (auto swapped = swap_in_place(package, vendor, progress.cuda_arch, staging, target); !swapped)
++  if (auto swapped = swap_in_place(package, vendor, progress.cuda_arch, staging, target, progress, step);
++      !swapped)
+     return std::unexpected(swapped.error());
+   std::filesystem::remove(part, error);
+   report(1.0F, i18n::tr_format("{} installed", name));
+diff --git a/src/app/play/engine_online.cpp b/src/app/play/engine_online.cpp
+index 5df6782..09b7661 100644
+--- a/src/app/play/engine_online.cpp
++++ b/src/app/play/engine_online.cpp
+@@ -13,6 +13,7 @@
+ #include "app/play/ed25519.h"
+ #include "core/file_sync.h"
+ #include "core/log.h"
++#include "core/text.h"
+ #include "core/toml_fields.h"
+ #include "core/utf8_path.h"
+ #include "prepare/cache_io.h"
+@@ -22,8 +23,33 @@ namespace kirari::app::play {
+ 
+ namespace {
+ 
+-// Les fichiers de NVIDIA ne viennent que de là, comme dans l'engines.lock livré.
++// Les roues de NVIDIA ne viennent que de là, comme dans l'engines.lock livré. Les deux archives du
++// constructeur ont chacune une exception exacte, qui ne permet pas d'en tirer d'autres fichiers.
+ constexpr std::string_view kVendorPrefix = "https://pypi.nvidia.com/";
++constexpr std::string_view kLinuxBuilderUrl =
++    "https://developer.download.nvidia.com/compute/cuda/repos/ubuntu2404/x86_64/"
++    "libnvinfer-bin_11.3.0.99-1+cuda13.4_amd64.deb";
++constexpr std::string_view kWindowsBuilderUrl =
++    "https://developer.nvidia.com/downloads/compute/machine-learning/tensorrt/11.3.0/zip/"
++    "TensorRT-Enterprise-11.3.0.99-Windows-amd64-cuda-13.4-Release-external.zip";
++
++bool allowed_vendor_file(const core::VendorFile& file) {
++  const bool builder_name = file.platform == core::Os::Windows
++                                ? core::iequal(file.name, "trtexec") || core::iequal(file.name, "trtexec.exe")
++                                : file.name == "trtexec" || file.name == "trtexec.exe";
++  if (!builder_name && !file.deb_trtexec) return file.url.starts_with(kVendorPrefix);
++  if (file.engine != core::EngineId::TensorRt || !file.arch.empty()) return false;
++  if (file.platform == core::Os::Linux) {
++    return core::valid_deb_trtexec(file) && file.url == kLinuxBuilderUrl && file.packed_size == 805470 &&
++           file.size == 2446792 &&
++           file.archive_sha256 == "7e8ca0e614318edeeda5ac511f0084081fbfed566b5883c2eeaf83d60a41b05f" &&
++           file.sha256 == "d49f72d015be669c1ba584a3ed3bd02b245414f8b13073841c3d625daab56ac2";
++  }
++  return file.platform == core::Os::Windows && file.name == "trtexec.exe" && file.url == kWindowsBuilderUrl &&
++         file.deflated && !file.deb_trtexec && file.data_offset == 1174183655 && file.packed_size == 436628 &&
++         file.size == 956528 &&
++         file.sha256 == "d32899c4a9fcd254e626092a34ab83631222c1d7904bb61da6a1801feef62139";
++}
+ // Relu au plus une fois par jour : une copie gardée de cette version, fraîche, ne se redemande pas.
+ constexpr auto kFreshFor = std::chrono::hours(24);
+ // Un 404 se retient moins : le paquet TensorRT est joint à la release après coup, quelques minutes ou heures
+@@ -100,14 +126,15 @@ int merge_release_index(EngineCatalog& catalog, std::string_view text, std::stri
+       continue;
+     }
+     const auto mine = [&](const core::VendorFile& file) { return file.engine == engine; };
+-    // Les fichiers NVIDIA du même moteur, tous de pypi.nvidia.com, ou aucun : un index à moitié cru
++    // Les fichiers NVIDIA du même moteur, tous d'une source autorisée, ou aucun : un index à moitié cru
+     // installerait un moteur sans ses bibliothèques.
+     const bool vendor_ok = std::ranges::all_of(parsed->vendor_files, [&](const core::VendorFile& file) {
+-      return file.platform != catalog.layout.os || !mine(file) || file.url.starts_with(kVendorPrefix);
++      return file.platform != catalog.layout.os || !mine(file) || allowed_vendor_file(file);
+     });
+     if (!vendor_ok) {
+-      catalog.problem += std::format("{}engines-nvidia.lock : fichiers NVIDIA hors de {}, écarté",
+-                                     catalog.problem.empty() ? "" : " ; ", kVendorPrefix);
++      catalog.problem +=
++          std::format("{}engines-nvidia.lock : fichiers NVIDIA hors des sources autorisées, écarté",
++                      catalog.problem.empty() ? "" : " ; ");
+       continue;
+     }
+     std::erase_if(catalog.packages, [&](const core::EnginePackage& p) { return p.engine == engine; });
+diff --git a/src/app/play/engine_space.cpp b/src/app/play/engine_space.cpp
+index dd0be9b..283464e 100644
+--- a/src/app/play/engine_space.cpp
++++ b/src/app/play/engine_space.cpp
+@@ -10,6 +10,7 @@
+ #include <system_error>
+ 
+ #include "app/play/engine_install.h"
++#include "app/play/engine_vendor.h"
+ #include "app/play/i18n.h"
+ #include "core/dir_entries.h"
+ #include "core/utf8_path.h"
+@@ -77,9 +78,7 @@ bool vendor_on_hand(const core::VendorFile& file, const std::filesystem::path& e
+   for (; !error && it != std::filesystem::directory_iterator(); it.increment(error)) {
+     std::error_code checked;
+     const std::filesystem::path candidate = it->path() / file.name;
+-    if (!std::filesystem::is_regular_file(candidate, checked) ||
+-        std::filesystem::file_size(candidate, checked) != file.size || checked)
+-      continue;
++    if (!vendor_file_usable(file, candidate, checked)) continue;
+     // Un essai de lien sur le fichier lui-même, retiré aussitôt : le volume dit s'il en accepte.
+     std::filesystem::path probe = candidate;
+     probe += ".kirari-lien";
+@@ -119,7 +118,7 @@ InstallSpace install_space(const EngineCatalog& catalog, const core::EnginePacka
+       linked += file.size;
+       continue;
+     }
+-    const std::uint64_t file_have = part_bytes(catalog, file.sha256, file.packed_size);
++    const std::uint64_t file_have = part_bytes(catalog, core::vendor_download_sha256(file), file.packed_size);
+     space.download += file.packed_size - file_have;
+     have += file_have;
+     // Chaque fichier tiers : son téléchargement et sa copie décompressée coexistent avec ce qui est déjà
+diff --git a/src/app/play/engine_vendor.cpp b/src/app/play/engine_vendor.cpp
+index 545e3f8..b064d10 100644
+--- a/src/app/play/engine_vendor.cpp
++++ b/src/app/play/engine_vendor.cpp
+@@ -1,5 +1,7 @@
+ // Les fichiers tiers de NVIDIA d'une installation de moteur (engine_install.h) : repris d'un dossier voisin
+ // quand le même SHA-256 y est déjà, sinon tirés par plages d'une roue en ligne, décompressés et vérifiés.
++#include "app/play/engine_vendor.h"
++
+ #include <algorithm>
+ #include <array>
+ #include <cstdint>
+@@ -22,10 +24,35 @@
+ #include "core/utf8_path.h"
+ #include "prepare/utf8.h"
+ 
++#ifdef __linux__
++#include <unistd.h>
++#endif
++
+ namespace kirari::app::play {
+ 
+ using prepare::ansi_safe_path;  // curl relit sa ligne de commande en ANSI sous Windows
+ 
++bool vendor_file_usable(const core::VendorFile& file, const std::filesystem::path& candidate,
++                        std::error_code& error) {
++  namespace fs = std::filesystem;
++  const bool linux_builder =
++      file.engine == core::EngineId::TensorRt && file.platform == core::Os::Linux && file.name == "trtexec";
++  const bool windows_builder = file.engine == core::EngineId::TensorRt &&
++                               file.platform == core::Os::Windows && file.name == "trtexec.exe";
++  // Le constructeur doit être un fichier régulier lui-même, exécutable dans son dossier d'origine.
++  // Ne jamais corriger les droits d'un lien dur : ils changeraient pour l'ancien moteur aussi.
++  const auto status =
++      linux_builder || windows_builder ? fs::symlink_status(candidate, error) : fs::status(candidate, error);
++  if (error || !fs::is_regular_file(status) || fs::file_size(candidate, error) != file.size || error)
++    return false;
++  if (!linux_builder) return true;
++#ifdef __linux__
++  return ::access(candidate.c_str(), X_OK) == 0;
++#else
++  return false;
++#endif
++}
++
+ bool reuse_vendor_file(const core::VendorFile& file, const std::filesystem::path& dest,
+                        const std::filesystem::path& engines_root, const std::stop_token& stop) {
+   std::error_code error;
+@@ -36,9 +63,7 @@ bool reuse_vendor_file(const core::VendorFile& file, const std::filesystem::path
+     const std::filesystem::path candidate = it->path() / file.name;
+     if (candidate.parent_path() == dest.parent_path()) continue;
+     std::error_code checked;
+-    if (!std::filesystem::is_regular_file(candidate, checked) ||
+-        std::filesystem::file_size(candidate, checked) != file.size || checked)
+-      continue;
++    if (!vendor_file_usable(file, candidate, checked)) continue;
+     if (!core::verify_file(candidate, file.size, file.sha256, stop)) continue;
+     std::error_code placed;
+     std::filesystem::create_directories(dest.parent_path(), placed);
+@@ -49,7 +74,7 @@ bool reuse_vendor_file(const core::VendorFile& file, const std::filesystem::path
+       placed.clear();
+       std::filesystem::copy_file(candidate, dest, std::filesystem::copy_options::overwrite_existing, placed);
+     }
+-    if (!placed) return true;
++    if (!placed && vendor_file_usable(file, dest, placed)) return true;
+   }
+   return false;
+ }
+@@ -151,6 +176,9 @@ std::expected<void, Refusal> unpack_vendor_file(const core::VendorFile& file,
+                                                 const std::filesystem::path& packed,
+                                                 const std::filesystem::path& partial,
+                                                 const std::stop_token& stop) {
++#ifdef __linux__
++  if (file.deb_trtexec) return unpack_deb_trtexec(file, packed, partial, stop);
++#endif
+   std::ifstream in(packed, std::ios::binary);
+   std::ofstream out(partial, std::ios::binary | std::ios::trunc);
+   const auto close = [&] {
+@@ -237,13 +265,21 @@ std::expected<void, Refusal> fetch_vendor_file(const core::VendorFile& file,
+                                                const std::filesystem::path& dest,
+                                                const std::filesystem::path& scratch,
+                                                const InstallProgress& progress) {
++  if (file.deb_trtexec) {
++#ifdef __linux__
++    if (!core::valid_deb_trtexec(file)) return refuse(RefusalCode::FieldOutOfRange, "deb-trtexec");
++#else
++    return refuse(RefusalCode::FieldOutOfRange, "deb-trtexec (Linux seulement)");
++#endif
++  }
+   const auto curl = system_tool("curl");
+   if (!curl) return refuse(RefusalCode::LibraryUnavailable, i18n::tr("curl not found on this system"));
+   std::error_code error;
+   std::filesystem::create_directories(scratch, error);
+-  // Nommés par l'empreinte du fichier (A06-04) : un .part d'une autre version au même nom ne se reprend pas.
+-  const std::filesystem::path packed = scratch / (file.sha256 + ".part");
+-  const std::filesystem::path chunk = scratch / (file.sha256 + ".morceau");
++  // Nommés par l'identité du téléchargement (A06-04) : le .deb est repris selon le SHA de l'archive.
++  const auto& sha = core::vendor_download_sha256(file);
++  const std::filesystem::path packed = scratch / (sha + ".part");
++  const std::filesystem::path chunk = scratch / (sha + ".morceau");
+   const auto cleanup = [&] {
+     std::error_code ignored;
+     std::filesystem::remove(packed, ignored);
+@@ -278,6 +314,10 @@ std::expected<void, Refusal> fetch_vendor_file(const core::VendorFile& file,
+       cleanup();
+     return unpacked;
+   }
++  if (progress.stop.stop_requested()) {
++    std::filesystem::remove(partial, ignored);
++    return refuse(RefusalCode::Cancelled, file.name);
++  }
+   error = core::rename_retrying(partial, dest, kInstallRenamePatience);
+   if (error) {
+     std::filesystem::remove(partial, ignored);
+diff --git a/src/app/play/engine_vendor.h b/src/app/play/engine_vendor.h
+new file mode 100644
+index 0000000..1eb23d6
+--- /dev/null
++++ b/src/app/play/engine_vendor.h
+@@ -0,0 +1,23 @@
++#pragma once
++
++#include <filesystem>
++#include <stop_token>
++
++#include "core/model_index.h"
++
++namespace kirari::app::play {
++
++// Vérification bon marché commune à l'estimation d'espace et à la reprise. L'empreinte du fichier
++// est vérifiée séparément par la reprise avant de le lier ou copier.
++bool vendor_file_usable(const core::VendorFile& file, const std::filesystem::path& candidate,
++                        std::error_code& error);
++
++#ifdef __linux__
++// Le .deb est authentifié avant lecture ; seule l'entrée régulière ./usr/bin/trtexec est écrite.
++std::expected<void, Refusal> unpack_deb_trtexec(const core::VendorFile& file,
++                                                const std::filesystem::path& archive,
++                                                const std::filesystem::path& partial,
++                                                const std::stop_token& stop);
++#endif
++
++}  // namespace kirari::app::play
+diff --git a/src/app/play/engine_vendor_deb.cpp b/src/app/play/engine_vendor_deb.cpp
+new file mode 100644
+index 0000000..f7f0252
+--- /dev/null
++++ b/src/app/play/engine_vendor_deb.cpp
+@@ -0,0 +1,228 @@
++#include <algorithm>
++#include <array>
++#include <charconv>
++#include <cstdint>
++#include <fstream>
++#include <lzma.h>
++#include <optional>
++#include <string>
++#include <string_view>
++
++#include "app/play/engine_vendor.h"
++#include "core/utf8_path.h"
++
++namespace kirari::app::play {
++namespace {
++
++constexpr std::string_view kMember = "./usr/bin/trtexec";
++constexpr std::size_t kLimit = static_cast<std::size_t>(core::kDebTrtexecMaxBytes);
++constexpr std::size_t kTarBlock = 512;
++constexpr std::uint64_t kDecoderMemory = 64ULL << 20;
++
++std::unexpected<Refusal> bad_archive(std::string_view detail) {
++  return refuse(RefusalCode::DecodeFailed, "trtexec (.deb) : " + std::string(detail));
++}
++
++bool zeroes(std::string_view bytes) {
++  return std::ranges::all_of(bytes, [](char c) { return c == '\0'; });
++}
++
++// Les champs ar sont décimaux ; les champs tar octaux avec bourrage blanc/NUL. Pas d'extension binaire.
++std::optional<std::size_t> number(std::string_view field, int base, bool tar = false) {
++  while (!field.empty() && field.front() == ' ') field.remove_prefix(1);
++  while (!field.empty() && (field.back() == ' ' || (tar && field.back() == '\0'))) field.remove_suffix(1);
++  if (field.empty()) return std::nullopt;
++  std::size_t value = 0;
++  const auto [end, error] = std::from_chars(field.data(), field.data() + field.size(), value, base);
++  if (error != std::errc{} || end != field.data() + field.size()) return std::nullopt;
++  return value;
++}
++
++// Le format Debian de ce paquet seulement : trois membres ordonnés, et la signature facultative.
++// L'archive ar entière est déjà authentifiée ; aucun nom ni script n'est exécuté ou extrait.
++std::expected<std::string_view, Refusal> data_xz(std::string_view archive) {
++  if (!archive.starts_with("!<arch>\n")) return bad_archive("en-tête ar invalide");
++  archive.remove_prefix(8);
++  constexpr std::array<std::string_view, 4> names{"debian-binary", "control.tar.xz", "data.tar.xz",
++                                                  "_gpgbuilder"};
++  std::size_t next = 0;
++  std::string_view data;
++  while (!archive.empty()) {
++    if (archive.size() < 60 || next == names.size()) return bad_archive("membre ar inattendu ou tronqué");
++    const auto header = archive.substr(0, 60);
++    archive.remove_prefix(60);
++    auto name = header.substr(0, 16);
++    while (!name.empty() && name.back() == ' ') name.remove_suffix(1);
++    if (name.ends_with('/')) name.remove_suffix(1);
++    if (name != names[next] || header.substr(58) != "`\n") return bad_archive("membre ar inattendu");
++    const auto size = number(header.substr(48, 10), 10);
++    if (!size || *size == 0 || *size > archive.size()) return bad_archive("taille d'un membre ar invalide");
++    const auto body = archive.substr(0, *size);
++    archive.remove_prefix(*size);
++    if (*size % 2 != 0) {
++      if (archive.empty() || archive.front() != '\n') return bad_archive("bourrage ar invalide");
++      archive.remove_prefix(1);
++    }
++    if (next == 0 && body != "2.0\n") return bad_archive("version Debian invalide");
++    if (next == 2) data = body;
++    ++next;
++  }
++  if (next < 3 || data.empty()) return bad_archive("data.tar.xz absent");
++  return data;
++}
++
++std::expected<std::string, Refusal> inflate_xz(std::string_view compressed, const std::stop_token& stop) {
++  struct Decoder {
++    lzma_stream stream = LZMA_STREAM_INIT;
++    ~Decoder() { lzma_end(&stream); }
++  } decoder;
++  auto& stream = decoder.stream;
++  const auto initialized =
++      lzma_stream_decoder(&stream, kDecoderMemory, LZMA_TELL_NO_CHECK | LZMA_TELL_UNSUPPORTED_CHECK);
++  if (initialized != LZMA_OK) return bad_archive("initialisation xz refusée");
++  stream.next_in = reinterpret_cast<const std::uint8_t*>(compressed.data());
++  stream.avail_in = compressed.size();
++  std::string tar;
++  tar.reserve(kLimit);
++  std::array<std::uint8_t, 1U << 16> chunk{};
++  for (;;) {
++    if (stop.stop_requested()) return refuse(RefusalCode::Cancelled, "trtexec");
++    stream.next_out = chunk.data();
++    stream.avail_out = chunk.size();
++    const auto before = stream.avail_in;
++    const auto status = lzma_code(&stream, LZMA_FINISH);
++    const auto produced = chunk.size() - stream.avail_out;
++    if (produced > kLimit - tar.size()) return bad_archive("data.tar.xz décompressé trop grand");
++    tar.append(reinterpret_cast<const char*>(chunk.data()), produced);
++    if (status == LZMA_STREAM_END) {
++      if (stream.avail_in != 0) return bad_archive("octets après le flux xz");
++      return tar;
++    }
++    if (status != LZMA_OK || (produced == 0 && stream.avail_in == before))
++      return bad_archive("flux xz invalide ou mémoire du décodeur excessive");
++  }
++}
++
++bool tar_checksum(std::string_view header) {
++  const auto stored = number(header.substr(148, 8), 8, true);
++  if (!stored) return false;
++  std::size_t sum = 0;
++  for (std::size_t i = 0; i < header.size(); ++i)
++    sum += i >= 148 && i < 156 ? 32U : static_cast<unsigned char>(header[i]);
++  return sum == *stored;
++}
++
++std::optional<std::string_view> tar_name(std::string_view field) {
++  const auto nul = field.find('\0');
++  if (nul == std::string_view::npos) return field;
++  if (!zeroes(field.substr(nul)) || nul == 0) return std::nullopt;
++  return field.substr(0, nul);
++}
++
++bool valid_tar_header(std::string_view header) {
++  const auto magic = header.substr(257, 8);
++  constexpr std::string_view posix_magic(
++      "ustar\0"
++      "00",
++      8);
++  const bool posix = magic == posix_magic;
++  const bool gnu = magic == std::string_view("ustar  \0", 8);
++  return (posix || gnu) && (!posix || zeroes(header.substr(345, 155))) && tar_checksum(header);
++}
++
++// Seuls les en-têtes ustar simples (POSIX ou GNU du fournisseur) sont nécessaires. Aucun chemin
++// d'archive ne devient un chemin local ; liens, préfixes et extensions de nom ne sont pas acceptés.
++std::expected<std::string_view, Refusal> tar_member(std::string_view tar, std::uint64_t expected_size,
++                                                    const std::stop_token& stop) {
++  std::optional<std::string_view> member;
++  if (tar.size() % kTarBlock != 0) return bad_archive("taille tar invalide");
++  while (tar.size() >= kTarBlock) {
++    if (stop.stop_requested()) return refuse(RefusalCode::Cancelled, "trtexec");
++    const auto header = tar.substr(0, kTarBlock);
++    if (zeroes(header)) {
++      if (tar.size() < 2 * kTarBlock || !zeroes(tar)) return bad_archive("fin tar invalide");
++      if (!member) return bad_archive("membre trtexec absent");
++      return *member;
++    }
++    tar.remove_prefix(kTarBlock);
++    if (!valid_tar_header(header)) return bad_archive("en-tête tar invalide");
++    const auto name = tar_name(header.substr(0, 100));
++    const auto size = number(header.substr(124, 12), 8, true);
++    const auto mode = number(header.substr(100, 8), 8, true);
++    const char type = header[156];
++    const bool regular = type == '0' || type == '\0';
++    if (!name || !size || !mode || *size > tar.size() || (!regular && (type != '5' || *size != 0)))
++      return bad_archive("membre tar invalide ou non régulier");
++    const auto padded = ((*size + kTarBlock - 1) / kTarBlock) * kTarBlock;
++    if (padded > tar.size() || !zeroes(tar.substr(*size, padded - *size)))
++      return bad_archive("membre tar tronqué ou bourrage invalide");
++    if (*name == kMember) {
++      if (member || !regular || *size != expected_size || (*mode & 0100) == 0)
++        return bad_archive("trtexec dupliqué, de taille ou de mode incorrect");
++      member = tar.substr(0, *size);
++    }
++    tar.remove_prefix(padded);
++  }
++  return bad_archive("fin tar absente");
++}
++
++std::expected<void, Refusal> write_member(const core::VendorFile& file, std::string_view member,
++                                          const std::filesystem::path& partial, const std::stop_token& stop) {
++  namespace fs = std::filesystem;
++  std::error_code error;
++  const auto discard = [&] {
++    std::error_code ignored;
++    fs::remove(partial, ignored);
++  };
++  if (stop.stop_requested()) return refuse(RefusalCode::Cancelled, file.name);
++  fs::remove(partial, error);
++  if (error) return refuse(RefusalCode::FileUnwritable, core::to_utf8(partial));
++  std::ofstream out(partial, std::ios::binary | std::ios::trunc);
++  out.write(member.data(), static_cast<std::streamsize>(member.size()));
++  out.close();
++  if (!out) {
++    discard();
++    return refuse(RefusalCode::FileUnwritable, core::to_utf8(partial));
++  }
++  // Droits du fichier privé avant publication, jamais sur un fichier repris par lien dur.
++  using enum fs::perms;
++  fs::permissions(partial,
++                  owner_read | owner_write | owner_exec | group_read | group_exec | others_read | others_exec,
++                  fs::perm_options::replace, error);
++  if (error || !vendor_file_usable(file, partial, error)) {
++    discard();
++    return refuse(RefusalCode::FileUnwritable, core::to_utf8(partial));
++  }
++  if (stop.stop_requested()) {
++    discard();
++    return refuse(RefusalCode::Cancelled, file.name);
++  }
++  return {};
++}
++
++}  // namespace
++
++std::expected<void, Refusal> unpack_deb_trtexec(const core::VendorFile& file,
++                                                const std::filesystem::path& archive,
++                                                const std::filesystem::path& partial,
++                                                const std::stop_token& stop) {
++  if (!core::valid_deb_trtexec(file)) return refuse(RefusalCode::FieldOutOfRange, "deb-trtexec");
++  if (stop.stop_requested()) return refuse(RefusalCode::Cancelled, file.name);
++  // L'empreinte porte sur les octets mêmes que le décodeur reçoit ; aucune seconde lecture du fichier.
++  std::string bytes(static_cast<std::size_t>(file.packed_size), '\0');
++  std::ifstream in(archive, std::ios::binary);
++  in.read(bytes.data(), static_cast<std::streamsize>(bytes.size()));
++  if (!in || in.peek() != std::char_traits<char>::eof() || core::sha256_hex(bytes) != file.archive_sha256)
++    return refuse(RefusalCode::HashMismatch, "trtexec (.deb) : taille ou SHA-256 de l'archive invalide");
++  const auto compressed = data_xz(bytes);
++  if (!compressed) return std::unexpected(compressed.error());
++  const auto tar = inflate_xz(*compressed, stop);
++  if (!tar) return std::unexpected(tar.error());
++  const auto member = tar_member(*tar, file.size, stop);
++  if (!member) return std::unexpected(member.error());
++  if (core::sha256_hex(*member) != file.sha256)
++    return refuse(RefusalCode::HashMismatch, "trtexec (.deb) : SHA-256 du membre invalide");
++  return write_member(file, *member, partial, stop);
++}
++
++}  // namespace kirari::app::play
+diff --git a/src/core/model_index.cpp b/src/core/model_index.cpp
+index 8b1a51f..3fd549d 100644
+--- a/src/core/model_index.cpp
++++ b/src/core/model_index.cpp
+@@ -8,6 +8,7 @@
+ #include <utility>
+ 
+ #include "core/sha256_blocks.h"
++#include "core/text.h"
+ #include "core/toml_fields.h"
+ #include "core/utf8_path.h"
+ 
+@@ -154,9 +155,8 @@ std::expected<EnginePackage, Refusal> parse_package(const toml::table& table, co
+                        .license = license->value_or("")};
+ }
+ 
+-std::expected<VendorFile, Refusal> parse_vendor_file(const toml::table& table, const std::string& where,
+-                                                     const std::vector<VendorFile>& previous) {
+-  VendorFile file;
++std::expected<void, Refusal> parse_vendor_identity(const toml::table& table, const std::string& where,
++                                                   VendorFile& file) {
+   auto id = fields::required<std::string>(table, "id", where);
+   if (!id) return std::unexpected(id.error());
+   const std::optional<EngineId> engine = parse_engine(*id);
+@@ -176,11 +176,24 @@ std::expected<VendorFile, Refusal> parse_vendor_file(const toml::table& table, c
+   auto name = fields::required<std::string>(table, "name", where);
+   if (!name) return std::unexpected(name.error());
+   if (!safe_name(*name)) return refuse(RefusalCode::FieldType, std::format("{}.name = « {} »", where, *name));
++  // Sous Windows ces variantes écraseraient le même fichier que le constructeur canonique (ou rendraient
++  // son nom ambigu lors du lancement). Le constructeur Linux reste sensible à la casse de son membre.
++  if (file.platform == Os::Windows && (iequal(*name, "trtexec") || iequal(*name, "trtexec.exe")) &&
++      *name != "trtexec.exe")
++    return refuse(RefusalCode::FieldType, where + ".name (constructeur Windows : trtexec.exe seulement)");
+   file.name = std::move(*name);
+   auto sha = fields::required<std::string>(table, "sha256", where);
+   if (!sha) return std::unexpected(sha.error());
+   if (!hex_digest(*sha)) return refuse(RefusalCode::FieldType, where + ".sha256");
+   file.sha256 = std::move(*sha);
++  return {};
++}
++
++std::expected<VendorFile, Refusal> parse_vendor_file(const toml::table& table, const std::string& where,
++                                                     const std::vector<VendorFile>& previous) {
++  VendorFile file;
++  if (auto identity = parse_vendor_identity(table, where, file); !identity)
++    return std::unexpected(identity.error());
+   const auto number = [&](std::string_view key, Range<std::int64_t> range,
+                           std::uint64_t& out) -> std::expected<void, Refusal> {
+     auto value = fields::required<std::int64_t>(table, key, where);
+@@ -197,18 +210,28 @@ std::expected<VendorFile, Refusal> parse_vendor_file(const toml::table& table, c
+   if (auto r = number("size", limits::kDownloadSize, file.size); !r) return std::unexpected(r.error());
+   auto method = fields::required<std::string>(table, "method", where);
+   if (!method) return std::unexpected(method.error());
+-  if (*method != "deflate" && *method != "stored")
++  if (*method != "deflate" && *method != "stored" && *method != "deb-trtexec")
+     return refuse(RefusalCode::FieldOutOfRange, std::format("{}.method = « {} »", where, *method));
+   file.deflated = *method == "deflate";
+-  if (!file.deflated && file.packed_size != file.size)
++  file.deb_trtexec = *method == "deb-trtexec";
++  if (*method == "stored" && file.packed_size != file.size)
+     return refuse(RefusalCode::FieldOutOfRange, where + " (stocké : packed_size et size diffèrent)");
+   auto arch = fields::optional<std::string>(table, "arch", where);
+   if (!arch) return std::unexpected(arch.error());
+   file.arch = arch->value_or("");
+   if (!file.arch.empty() && !safe_name(file.arch))
+     return refuse(RefusalCode::FieldType, std::format("{}.arch = « {} »", where, file.arch));
++  if (file.deb_trtexec) {
++    auto archive_sha = fields::required<std::string>(table, "archive_sha256", where);
++    if (!archive_sha) return std::unexpected(archive_sha.error());
++    if (!hex_digest(*archive_sha)) return refuse(RefusalCode::FieldType, where + ".archive_sha256");
++    file.archive_sha256 = std::move(*archive_sha);
++    if (!valid_deb_trtexec(file))
++      return refuse(RefusalCode::FieldOutOfRange, where + " (deb-trtexec : constructeur Linux seulement)");
++  }
+   const auto twin = std::ranges::find_if(previous, [&](const VendorFile& other) {
+-    return other.engine == file.engine && other.platform == file.platform && other.name == file.name;
++    return other.engine == file.engine && other.platform == file.platform &&
++           (file.platform == Os::Windows ? iequal(other.name, file.name) : other.name == file.name);
+   });
+   if (twin != previous.end()) return refuse(RefusalCode::FieldOutOfRange, where + " (nom déjà défini)");
+   return file;
+@@ -233,6 +256,13 @@ std::string_view find_name(E value, const std::array<std::pair<std::string_view,
+ 
+ }  // namespace
+ 
++bool valid_deb_trtexec(const VendorFile& file) {
++  return file.deb_trtexec && !file.deflated && file.engine == EngineId::TensorRt &&
++         file.platform == Os::Linux && file.name == "trtexec" && file.arch.empty() && file.data_offset == 0 &&
++         file.packed_size > 0 && file.packed_size <= kDebTrtexecMaxBytes && file.size > 0 &&
++         file.size <= kDebTrtexecMaxBytes && hex_digest(file.archive_sha256) && hex_digest(file.sha256);
++}
++
+ // --- SHA-256. ---
+ 
+ // P4.10 : les blocs complets se lisent en place, plus octet par octet.
+diff --git a/src/core/model_index.h b/src/core/model_index.h
+index d2845e0..4271f66 100644
+--- a/src/core/model_index.h
++++ b/src/core/model_index.h
+@@ -73,16 +73,15 @@ struct EnginePackage {
+   friend bool operator==(const EnginePackage&, const EnginePackage&) = default;
+ };
+ 
+-// Un fichier que le lecteur tire d'une archive zip (une roue) que NVIDIA publie, sans la
+-// télécharger entière : par une plage HTTP sur ses octets, puis décompressé. Rien de NVIDIA ne
+-// passe par nos releases (licence de redistribution) ; le lien est direct, et c'est le SHA-256 du
+-// fichier décompressé, écrit ici, qui fait foi (la roue change de hachage d'une version à l'autre,
+-// pas ses membres). Le paquet du même moteur et de la même plateforme (EnginePackage) apporte notre
+-// module ; ces fichiers se joignent à lui dans son dossier de version.
++// Un fichier que le lecteur tire d'une archive NVIDIA : une plage ZIP (roue ou constructeur Windows),
++// ou le petit .deb entier du constructeur Linux. Le lien est direct ; le SHA-256 du fichier posé fait
++// foi, et dans le cas Debian l'archive est aussi vérifiée avant ouverture. Le paquet du même moteur et
++// de la même plateforme (EnginePackage) apporte notre module ; ces fichiers se joignent à lui dans son
++// dossier de version.
+ struct VendorFile {
+   EngineId engine = EngineId::TensorRt;
+   Os platform = Os::Linux;
+-  std::string url;                // https : la roue
++  std::string url;                // https : l'archive
+   std::string name;               // nom du fichier installé (lettres, chiffres, « . », « _ », « - »)
+   std::uint64_t data_offset = 0;  // début des octets du membre dans la roue (après son en-tête local)
+   std::uint64_t packed_size = 0;  // octets du membre dans la roue
+@@ -90,9 +89,19 @@ struct VendorFile {
+   std::uint64_t size = 0;         // octets du fichier décompressé
+   std::string sha256;             // du fichier décompressé
+   std::string arch;               // « sm89 » : seulement pour ce GPU ; vide : toujours
++  bool deb_trtexec = false;       // seul le membre régulier ./usr/bin/trtexec du .deb entier
++  std::string archive_sha256;     // requis pour deb_trtexec, vide pour les plages ZIP
+   friend bool operator==(const VendorFile&, const VendorFile&) = default;
+ };
+ 
++// Identité des octets téléchargés et donc de la reprise .part (pas celle du membre installé pour Debian).
++inline const std::string& vendor_download_sha256(const VendorFile& file) {
++  return file.deb_trtexec ? file.archive_sha256 : file.sha256;
++}
++
++inline constexpr std::uint64_t kDebTrtexecMaxBytes = 8ULL << 20;
++bool valid_deb_trtexec(const VendorFile& file);
++
+ inline constexpr int kIndexVersion = 1;
+ 
+ namespace limits {

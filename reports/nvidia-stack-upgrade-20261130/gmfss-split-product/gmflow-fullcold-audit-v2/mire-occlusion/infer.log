@@ -1,0 +1,123 @@
+&&&& RUNNING TensorRT.trtexec [TensorRT v110500] [b63] # /home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/runtime-exact/trtexec --loadEngine=/dev/shm/kirari-gmfss-fullf32-fullcold-py_js3zj/profil/.cache/kirari/engines/aji-v3-b4e5834c7ec80f28a24868bb572db10e84f1151595f25e73a306e03e476bfa7d.engine --loadInputs=frames:/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/lot3-gmflow-m3.AEiSBV/cpu/mire-occlusion/input.f16 --warmUp=0 --duration=0 --iterations=1 --dumpRawBindingsToFile
+[11/30/2026-08:11:51] [I] === Model Options ===
+[11/30/2026-08:11:51] [I] Format: *
+[11/30/2026-08:11:51] [I] Model: 
+[11/30/2026-08:11:51] [I] Output:
+[11/30/2026-08:11:51] [I] 
+[11/30/2026-08:11:51] [I] === System Options ===
+[11/30/2026-08:11:51] [I] Device: 0
+[11/30/2026-08:11:51] [I] DLACore: 
+[11/30/2026-08:11:51] [I] Loaded static plugins:
+[11/30/2026-08:11:51] [I] DLA Workspace Allocation Strategy: default
+[11/30/2026-08:11:51] [I] setPluginsToSerialize:
+[11/30/2026-08:11:51] [I] dynamicPlugins:
+[11/30/2026-08:11:51] [I] ignoreParsedPluginLibs: 0
+[11/30/2026-08:11:51] [I] 
+[11/30/2026-08:11:51] [I] === Inference Options ===
+[11/30/2026-08:11:51] [I] Batch: Explicit
+[11/30/2026-08:11:51] [I] Input inference shapes: model
+[11/30/2026-08:11:51] [I] Iterations: 1
+[11/30/2026-08:11:51] [I] Duration: 0s (+ 0ms warm up)
+[11/30/2026-08:11:51] [I] Sleep time: 0ms
+[11/30/2026-08:11:51] [I] Idle time: 0ms
+[11/30/2026-08:11:51] [I] Inference Streams: 1
+[11/30/2026-08:11:51] [I] ExposeDMA: Disabled
+[11/30/2026-08:11:51] [I] Data transfers: Disabled
+[11/30/2026-08:11:51] [I] Spin-wait: Enabled
+[11/30/2026-08:11:51] [I] Multithreading: Disabled
+[11/30/2026-08:11:51] [I] CUDA Graph: Enabled
+[11/30/2026-08:11:51] [I] Time Deserialize: Disabled
+[11/30/2026-08:11:51] [I] Time Refit: Disabled
+[11/30/2026-08:11:51] [I] NVTX verbosity: 0
+[11/30/2026-08:11:51] [I] Persistent Cache Ratio: 0
+[11/30/2026-08:11:51] [I] Optimization Profile Index: 0
+[11/30/2026-08:11:51] [I] Weight Streaming Budget: 100.000000%
+[11/30/2026-08:11:51] [I] Accuracy Algorithm: L0
+[11/30/2026-08:11:51] [I] Absolute Tolerance (atol): 1e-05
+[11/30/2026-08:11:51] [I] Relative Tolerance (rtol): 1e-05
+[11/30/2026-08:11:51] [I] Inputs:
+[11/30/2026-08:11:51] [I] frames<-/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/lot3-gmflow-m3.AEiSBV/cpu/mire-occlusion/input.f16
+[11/30/2026-08:11:51] [I] Debug Tensor Save Destinations:
+[11/30/2026-08:11:51] [I] Dump All Debug Tensor in Formats: 
+[11/30/2026-08:11:51] [I] === Reporting Options ===
+[11/30/2026-08:11:51] [I] Verbose: Disabled
+[11/30/2026-08:11:51] [I] Averages: 10 inferences
+[11/30/2026-08:11:51] [I] Percentiles: 90,95,99
+[11/30/2026-08:11:51] [I] Dump refittable layers:Disabled
+[11/30/2026-08:11:51] [I] Dump output: Disabled
+[11/30/2026-08:11:51] [I] Profile: Disabled
+[11/30/2026-08:11:51] [I] Export timing to JSON file: 
+[11/30/2026-08:11:51] [I] Export output to JSON file: 
+[11/30/2026-08:11:51] [I] Export profile to JSON file: 
+[11/30/2026-08:11:51] [I] 
+[11/30/2026-08:11:51] [I] === Device Information ===
+[11/30/2026-08:11:51] [I] Available Devices: 
+[11/30/2026-08:11:51] [I]   Device 0: "NVIDIA GeForce RTX 4070 Ti" UUID: GPU-734b8f77-0247-bd1e-82eb-5a94bb031e31
+[11/30/2026-08:11:51] [I] Selected Device: NVIDIA GeForce RTX 4070 Ti
+[11/30/2026-08:11:51] [I] Selected Device ID: 0
+[11/30/2026-08:11:51] [I] Selected Device UUID: GPU-734b8f77-0247-bd1e-82eb-5a94bb031e31
+[11/30/2026-08:11:51] [I] Compute Capability: 8.9
+[11/30/2026-08:11:51] [I] SMs: 60
+[11/30/2026-08:11:51] [I] Device Global Memory: 11891 MiB
+[11/30/2026-08:11:51] [I] Shared Memory per SM: 100 KiB
+[11/30/2026-08:11:51] [I] Memory Bus Width: 192 bits (ECC disabled)
+[11/30/2026-08:11:51] [I] Application Compute Clock Rate: 2.73 GHz
+[11/30/2026-08:11:51] [I] Application Memory Clock Rate: 10.501 GHz
+[11/30/2026-08:11:51] [I] 
+[11/30/2026-08:11:51] [I] Note: The application clock rates do not reflect the actual clock rates that the GPU is currently running at.
+[11/30/2026-08:11:51] [I] 
+[11/30/2026-08:11:51] [I] TensorRT version: 11.5.0
+[11/30/2026-08:11:51] [I] Loading standard plugins
+[11/30/2026-08:11:51] [I] Engine deserialized in 0.0196989 sec.
+[11/30/2026-08:11:51] [I] [TRT] [MS] Running engine with multi stream info
+[11/30/2026-08:11:51] [I] [TRT] [MS] Number of aux streams is 2
+[11/30/2026-08:11:51] [I] [TRT] [MS] Number of total worker streams is 3
+[11/30/2026-08:11:51] [I] [TRT] [MS] The main stream provided by execute/enqueue calls is the first worker stream
+[11/30/2026-08:11:51] [I] [TRT] [MemUsageChange] TensorRT-managed allocation in IExecutionContext creation: CPU +0, GPU +204, now: CPU 0, GPU 213 (MiB)
+[11/30/2026-08:11:51] [I] Setting persistentCacheLimit to 0 bytes.
+[11/30/2026-08:11:51] [I] Created execution context with device memory size: 204.175 MiB
+[11/30/2026-08:11:51] [I] Using values loaded from /home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/lot3-gmflow-m3.AEiSBV/cpu/mire-occlusion/input.f16 for input frames
+[11/30/2026-08:11:51] [I] Input binding for frames with dimensions 1x6x1152x1920 and type fp16 is created.
+[11/30/2026-08:11:51] [I] Output binding for /metricnet/Concat_30_output_0 with dimensions 1x14x576x960 and type fp16 is created.
+[11/30/2026-08:11:51] [I] Output binding for /Div_1_output_0 with dimensions 1x2x576x960 and type fp16 is created.
+[11/30/2026-08:11:51] [I] Output binding for /Mul_2_output_0 with dimensions 1x2x288x480 and type fp16 is created.
+[11/30/2026-08:11:51] [I] Output binding for /Mul_3_output_0 with dimensions 1x2x144x240 and type fp16 is created.
+[11/30/2026-08:11:51] [I] Output binding for /Div_2_output_0 with dimensions 1x2x576x960 and type fp16 is created.
+[11/30/2026-08:11:51] [I] Output binding for /Mul_4_output_0 with dimensions 1x2x288x480 and type fp16 is created.
+[11/30/2026-08:11:51] [I] Output binding for /Mul_5_output_0 with dimensions 1x2x144x240 and type fp16 is created.
+[11/30/2026-08:11:51] [I] Output binding for half0 with dimensions 1x3x576x960 and type fp16 is created.
+[11/30/2026-08:11:51] [I] Output binding for half1 with dimensions 1x3x576x960 and type fp16 is created.
+[11/30/2026-08:11:51] [I] Starting inference
+[11/30/2026-08:11:51] [I] Capturing CUDA graph for the current execution context
+[11/30/2026-08:11:51] [I] Successfully captured CUDA graph for the current execution context. When profiling with Nsight Systems, add "--cuda-graph-trace=node" to the nsys command to see per-kernel execution times.
+[11/30/2026-08:11:51] [I] Warmup completed 0 queries over 0 ms
+[11/30/2026-08:11:51] [I] Timing trace has 2 queries over 0.0396185 s
+[11/30/2026-08:11:51] [I] 
+[11/30/2026-08:11:51] [I] === Trace details ===
+[11/30/2026-08:11:51] [I] Trace averages of 10 runs:
+[11/30/2026-08:11:51] [I] 
+[11/30/2026-08:11:51] [I] === Performance summary ===
+[11/30/2026-08:11:51] [I] Throughput: 50.4815 qps
+[11/30/2026-08:11:51] [I] Latency: min = 16.7209 ms, max = 18.5753 ms, mean = 17.6481 ms, median = 17.6481 ms, percentile(90%) = 18.5753 ms, percentile(95%) = 18.5753 ms, percentile(99%) = 18.5753 ms
+[11/30/2026-08:11:51] [I] Enqueue Time: min = 0.0638885 ms, max = 0.267052 ms, mean = 0.16547 ms, median = 0.16547 ms, percentile(90%) = 0.267052 ms, percentile(95%) = 0.267052 ms, percentile(99%) = 0.267052 ms
+[11/30/2026-08:11:51] [I] H2D Latency: min = 0 ms, max = 0 ms, mean = 0 ms, median = 0 ms, percentile(90%) = 0 ms, percentile(95%) = 0 ms, percentile(99%) = 0 ms
+[11/30/2026-08:11:51] [I] GPU Compute Time: min = 16.7209 ms, max = 18.5753 ms, mean = 17.6481 ms, median = 17.6481 ms, percentile(90%) = 18.5753 ms, percentile(95%) = 18.5753 ms, percentile(99%) = 18.5753 ms
+[11/30/2026-08:11:51] [I] D2H Latency: min = 0 ms, max = 0 ms, mean = 0 ms, median = 0 ms, percentile(90%) = 0 ms, percentile(95%) = 0 ms, percentile(99%) = 0 ms
+[11/30/2026-08:11:51] [I] Total Host Walltime: 0.0396185 s
+[11/30/2026-08:11:51] [I] Total GPU Compute Time: 0.0352962 s
+[11/30/2026-08:11:51] [W] * GPU compute time is unstable, with coefficient of variance = 5.25375%.
+[11/30/2026-08:11:51] [W]   If not already in use, locking GPU clock frequency may improve the stability.
+[11/30/2026-08:11:51] [I] Explanations of the performance metrics are printed in the verbose logs.
+[11/30/2026-08:11:51] [I] 
+[11/30/2026-08:11:51] [I] Dumping I/O Bindings to RAW Files:
+[11/30/2026-08:11:51] [I] Writing file for output binding half0 (with datatype fp16 and dimensions 1.3.576.960) to half0.output.1.3.576.960.fp16.raw
+[11/30/2026-08:11:51] [I] Writing file for output binding /Mul_5_output_0 (with datatype fp16 and dimensions 1.2.144.240) to _Mul_5_output_0.output.1.2.144.240.fp16.raw
+[11/30/2026-08:11:51] [I] Writing file for output binding /Mul_4_output_0 (with datatype fp16 and dimensions 1.2.288.480) to _Mul_4_output_0.output.1.2.288.480.fp16.raw
+[11/30/2026-08:11:51] [I] Writing file for output binding /Div_2_output_0 (with datatype fp16 and dimensions 1.2.576.960) to _Div_2_output_0.output.1.2.576.960.fp16.raw
+[11/30/2026-08:11:51] [I] Writing file for output binding /Mul_2_output_0 (with datatype fp16 and dimensions 1.2.288.480) to _Mul_2_output_0.output.1.2.288.480.fp16.raw
+[11/30/2026-08:11:51] [I] Writing file for output binding half1 (with datatype fp16 and dimensions 1.3.576.960) to half1.output.1.3.576.960.fp16.raw
+[11/30/2026-08:11:51] [I] Writing file for output binding /Mul_3_output_0 (with datatype fp16 and dimensions 1.2.144.240) to _Mul_3_output_0.output.1.2.144.240.fp16.raw
+[11/30/2026-08:11:51] [I] Writing file for output binding /Div_1_output_0 (with datatype fp16 and dimensions 1.2.576.960) to _Div_1_output_0.output.1.2.576.960.fp16.raw
+[11/30/2026-08:11:51] [I] Writing file for output binding /metricnet/Concat_30_output_0 (with datatype fp16 and dimensions 1.14.576.960) to _metricnet_Concat_30_output_0.output.1.14.576.960.fp16.raw
+[11/30/2026-08:11:51] [I] Writing file for input binding frames (with datatype fp16 and dimensions 1.6.1152.1920) to frames.input.1.6.1152.1920.fp16.raw
+&&&& PASSED TensorRT.trtexec [TensorRT v110500] [b63] # /home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/runtime-exact/trtexec --loadEngine=/dev/shm/kirari-gmfss-fullf32-fullcold-py_js3zj/profil/.cache/kirari/engines/aji-v3-b4e5834c7ec80f28a24868bb572db10e84f1151595f25e73a306e03e476bfa7d.engine --loadInputs=frames:/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/lot3-gmflow-m3.AEiSBV/cpu/mire-occlusion/input.f16 --warmUp=0 --duration=0 --iterations=1 --dumpRawBindingsToFile

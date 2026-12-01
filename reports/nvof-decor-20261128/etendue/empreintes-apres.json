@@ -1,0 +1,12 @@
+{
+  "src/kernels/ref/scene_secondary.cpp": "2f268f42a9510a4e291880070dc38a1735fe66352e7523ce99b6ee430c37494e",
+  "src/kernels/ref/scene_secondary.h": "867708159bf7fb55f217b002114ac4af1ddf7fa46bc62361d4e3dd3586e17416",
+  "src/kernels/ref/scene_flow.cpp": "28e79328e656d9c692acedcfe8c19419ae28d23bba229756134bcb0e73801ac7",
+  "src/kernels/spec/scene_flow.h": "e03608e4991bc37eb84de0ef43cf9f8f6324cfa55dc1e7d8f6e1e306f6cf2539",
+  "src/app/play/layer_plan.cpp": "d3942fe79c32cab94c01d5fdf9eabaff2bc068d729aa3082ec2345a1e2f1e6c5",
+  "src/app/play/layer_plan.h": "3a5c1c6efe92415fb5716758783556f74cccf885be7d81045a8c7c8a02b75067",
+  "tools/bench/qualite/scene_secondary_spike/ref_replay.cpp": "428993ad2c36fbfba8b41d1a79b0287b382a11d919985f32fcb6ef706c6d5691",
+  "tools/bench/qualite/scene_secondary_spike/guard.py": "33a5340201712797b919a4b5e323adf82123394b028b4a4c25f2af72244e31c5",
+  "binary_before": "989f1a4cf5cbb9db92ddf1328e3716e85eef6cb685392080ee9f34112eb6c918",
+  "binary_after": "6f28ce1e8c6ecc5404d000a1f639ffc8f3571d7e81c1bb812c2c78ddb63b5913"
+}

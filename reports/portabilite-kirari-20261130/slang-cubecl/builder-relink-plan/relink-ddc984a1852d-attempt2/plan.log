@@ -1,0 +1,36 @@
+/usr/bin/python /home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/slang-cubecl/builder-relink-plan/plan.py src/prepare/builder.cpp src/prepare/cache.cpp src/prepare/cache.h src/prepare/inspector_report.h tests/unit/prepare/builder_vendor_test.cpp tests/unit/prepare/helper.cpp --output /home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/slang-cubecl/builder-relink-plan/relink-ddc984a1852d-attempt2/plan.json
+{
+  "changed": [
+    "src/prepare/builder.cpp",
+    "src/prepare/cache.cpp",
+    "src/prepare/cache.h",
+    "src/prepare/inspector_report.h",
+    "tests/unit/prepare/builder_vendor_test.cpp",
+    "tests/unit/prepare/helper.cpp"
+  ],
+  "groups": {
+    "src/app/CMakeFiles/kirari_app": 1,
+    "src/gpu/cuda/backend/CMakeFiles/kirari_backend_tensorrt": 1,
+    "src/prepare/CMakeFiles/kirari_prepare": 3,
+    "tests/unit/prepare/CMakeFiles/kirari_prepare_helper": 1,
+    "tests/unit/prepare/CMakeFiles/kirari_prepare_tests": 14
+  },
+  "archives": [
+    "src/app/libkirari_app.a",
+    "src/prepare/libkirari_prepare.a"
+  ],
+  "links": [
+    "src/app/kirari",
+    "src/gpu/cuda/backend/kirari_backend_tensorrt.so",
+    "src/gpu/vulkan/backend/kirari_backend_vulkan.so",
+    "src/gpu/vulkan/backend/kirari_onnx_info",
+    "tests/unit/prepare/kirari_prepare_helper",
+    "tests/unit/prepare/kirari_prepare_tests"
+  ],
+  "totals": {
+    "objects": 5569832,
+    "archives": 62814188,
+    "links": 96319240,
+    "total_proxy_bytes": 164703260
+  }
+}

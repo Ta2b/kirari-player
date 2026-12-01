@@ -1,0 +1,190 @@
+&&&& RUNNING TensorRT.trtexec [TensorRT v110300] [b99] # /tmp/kirari-gmfss-contract-20261129/producer-bin/trtexec --onnx=/tmp/kirari-gmfss-contract-20261129/runs/gmfss-fixture-producer/profil/.cache/kirari/modeles/gmfss_fortuna_union_fusion-1920x1152-t2-8b50ad681f7c32ec-natif1-576x960-76b14e6b8fc49cc1-ifnet.onnx --saveEngine=/tmp/kirari-gmfss-contract-20261129/runs/gmfss-fixture-producer/profil/.cache/kirari/engines/.aji-build-2969978745-441129672/model.engine --device=0 --builderOptimizationLevel=5 --stronglyTyped --skipInference --profilingVerbosity=detailed --exportLayerInfo=/tmp/kirari-gmfss-contract-20261129/runs/gmfss-fixture-producer/profil/.cache/kirari/engines/.aji-build-2969978745-441129672/layers.json --tilingOptimizationLevel=3 --timingCacheFile=/tmp/kirari-gmfss-contract-20261129/runs/gmfss-fixture-producer/profil/.cache/kirari/engines/.aji-build-2969978745-441129672/timing.cache
+[11/29/2026-16:29:13] [I] === Model Options ===
+[11/29/2026-16:29:13] [I] Format: ONNX
+[11/29/2026-16:29:13] [I] Model: /tmp/kirari-gmfss-contract-20261129/runs/gmfss-fixture-producer/profil/.cache/kirari/modeles/gmfss_fortuna_union_fusion-1920x1152-t2-8b50ad681f7c32ec-natif1-576x960-76b14e6b8fc49cc1-ifnet.onnx
+[11/29/2026-16:29:13] [I] Output:
+[11/29/2026-16:29:13] [I] === Build Options ===
+[11/29/2026-16:29:13] [I] Memory Pools: workspace: default, dlaSRAM: default, dlaLocalDRAM: default, dlaGlobalDRAM: default, tacticSharedMem: default
+[11/29/2026-16:29:13] [I] avgTiming: 8
+[11/29/2026-16:29:13] [I] Precision: Strongly Typed
+[11/29/2026-16:29:13] [I] Layer Device Types: 
+[11/29/2026-16:29:13] [I] Decomposable Attentions: 
+[11/29/2026-16:29:13] [I] Refit: Disabled
+[11/29/2026-16:29:13] [I] Strip weights: Disabled
+[11/29/2026-16:29:13] [I] Version Compatible: Disabled
+[11/29/2026-16:29:13] [I] ONNX Plugin InstanceNorm: Disabled
+[11/29/2026-16:29:13] [I] ONNX kENABLE_UINT8_AND_ASYMMETRIC_QUANTIZATION_DLA flag: Disabled
+[11/29/2026-16:29:13] [I] ONNX kREPORT_CAPABILITY_DLA flag: Disabled
+[11/29/2026-16:29:13] [I] ONNX kADJUST_FOR_DLA flag: Disabled
+[11/29/2026-16:29:13] [I] ONNX kENABLE_PLUGIN_OVERRIDE flag: Disabled
+[11/29/2026-16:29:13] [I] TensorRT runtime: full
+[11/29/2026-16:29:13] [I] Lean DLL Path: 
+[11/29/2026-16:29:13] [I] Tempfile Controls: { in_memory: allow, temporary: allow }
+[11/29/2026-16:29:13] [I] Exclude Lean Runtime: Disabled
+[11/29/2026-16:29:13] [I] Sparsity: Disabled
+[11/29/2026-16:29:13] [I] Safe mode: Disabled
+[11/29/2026-16:29:13] [I] Build DLA standalone loadable: Disabled
+[11/29/2026-16:29:13] [I] Allow GPU fallback for DLA: Disabled
+[11/29/2026-16:29:13] [I] DirectIO mode: Disabled
+[11/29/2026-16:29:13] [I] Skip inference: Enabled
+[11/29/2026-16:29:13] [I] Save engine: /tmp/kirari-gmfss-contract-20261129/runs/gmfss-fixture-producer/profil/.cache/kirari/engines/.aji-build-2969978745-441129672/model.engine
+[11/29/2026-16:29:13] [I] Load engine: 
+[11/29/2026-16:29:13] [I] Profiling verbosity: 2
+[11/29/2026-16:29:13] [I] Tactic sources: Using default tactic sources
+[11/29/2026-16:29:13] [I] timingCacheMode: global
+[11/29/2026-16:29:13] [I] timingCacheFile: /tmp/kirari-gmfss-contract-20261129/runs/gmfss-fixture-producer/profil/.cache/kirari/engines/.aji-build-2969978745-441129672/timing.cache
+[11/29/2026-16:29:13] [I] Enable Compilation Cache: Enabled
+[11/29/2026-16:29:13] [I] Enable Monitor Memory: Disabled
+[11/29/2026-16:29:13] [I] CPU Only Mode: Disabled
+[11/29/2026-16:29:13] [I] errorOnTimingCacheMiss: Disabled
+[11/29/2026-16:29:13] [I] Preview Features: Use default preview flags.
+[11/29/2026-16:29:13] [I] MaxAuxStreams: -1
+[11/29/2026-16:29:13] [I] BuilderOptimizationLevel: 5
+[11/29/2026-16:29:13] [I] MaxTactics: -1
+[11/29/2026-16:29:13] [I] Weight Streaming: Disabled
+[11/29/2026-16:29:13] [I] Runtime Platform: Same As Build
+[11/29/2026-16:29:13] [I] Debug Tensors: 
+[11/29/2026-16:29:13] [I] Distributive Independence: Disabled
+[11/29/2026-16:29:13] [I] Mark Unfused Tensors As Debug Tensors: Disabled
+[11/29/2026-16:29:13] [I] Input(s)s format: CHW
+[11/29/2026-16:29:13] [I] Output(s)s format: CHW
+[11/29/2026-16:29:13] [I] Input build shapes: model
+[11/29/2026-16:29:13] [I] === System Options ===
+[11/29/2026-16:29:13] [I] Device: 0
+[11/29/2026-16:29:13] [I] DLACore: 
+[11/29/2026-16:29:13] [I] Loaded static plugins:
+[11/29/2026-16:29:13] [I] DLA Workspace Allocation Strategy: default
+[11/29/2026-16:29:13] [I] setPluginsToSerialize:
+[11/29/2026-16:29:13] [I] dynamicPlugins:
+[11/29/2026-16:29:13] [I] ignoreParsedPluginLibs: 0
+[11/29/2026-16:29:13] [I] 
+[11/29/2026-16:29:13] [I] === Inference Options ===
+[11/29/2026-16:29:13] [I] Batch: Explicit
+[11/29/2026-16:29:13] [I] Input inference shapes: model
+[11/29/2026-16:29:13] [I] Iterations: 10
+[11/29/2026-16:29:13] [I] Duration: 3s (+ 200ms warm up)
+[11/29/2026-16:29:13] [I] Sleep time: 0ms
+[11/29/2026-16:29:13] [I] Idle time: 0ms
+[11/29/2026-16:29:13] [I] Inference Streams: 1
+[11/29/2026-16:29:13] [I] ExposeDMA: Disabled
+[11/29/2026-16:29:13] [I] Data transfers: Disabled
+[11/29/2026-16:29:13] [I] Spin-wait: Enabled
+[11/29/2026-16:29:13] [I] Multithreading: Disabled
+[11/29/2026-16:29:13] [I] CUDA Graph: Enabled
+[11/29/2026-16:29:13] [I] Time Deserialize: Disabled
+[11/29/2026-16:29:13] [I] Time Refit: Disabled
+[11/29/2026-16:29:13] [I] NVTX verbosity: 2
+[11/29/2026-16:29:13] [I] Persistent Cache Ratio: 0
+[11/29/2026-16:29:13] [I] Optimization Profile Index: 0
+[11/29/2026-16:29:13] [I] Weight Streaming Budget: 100.000000%
+[11/29/2026-16:29:13] [I] Accuracy Algorithm: L0
+[11/29/2026-16:29:13] [I] Absolute Tolerance (atol): 1e-05
+[11/29/2026-16:29:13] [I] Relative Tolerance (rtol): 1e-05
+[11/29/2026-16:29:13] [I] Inputs:
+[11/29/2026-16:29:13] [I] Debug Tensor Save Destinations:
+[11/29/2026-16:29:13] [I] Dump All Debug Tensor in Formats: 
+[11/29/2026-16:29:13] [I] === Reporting Options ===
+[11/29/2026-16:29:13] [I] Verbose: Disabled
+[11/29/2026-16:29:13] [I] Averages: 10 inferences
+[11/29/2026-16:29:13] [I] Percentiles: 90,95,99
+[11/29/2026-16:29:13] [I] Dump refittable layers:Disabled
+[11/29/2026-16:29:13] [I] Dump output: Disabled
+[11/29/2026-16:29:13] [I] Profile: Disabled
+[11/29/2026-16:29:13] [I] Export timing to JSON file: 
+[11/29/2026-16:29:13] [I] Export output to JSON file: 
+[11/29/2026-16:29:13] [I] Export profile to JSON file: 
+[11/29/2026-16:29:13] [I] 
+[11/29/2026-16:29:13] [I] === Device Information ===
+[11/29/2026-16:29:13] [I] Available Devices: 
+[11/29/2026-16:29:13] [I]   Device 0: "NVIDIA GeForce RTX 4070 Ti" UUID: GPU-734b8f77-0247-bd1e-82eb-5a94bb031e31
+[11/29/2026-16:29:13] [I] Selected Device: NVIDIA GeForce RTX 4070 Ti
+[11/29/2026-16:29:13] [I] Selected Device ID: 0
+[11/29/2026-16:29:13] [I] Selected Device UUID: GPU-734b8f77-0247-bd1e-82eb-5a94bb031e31
+[11/29/2026-16:29:13] [I] Compute Capability: 8.9
+[11/29/2026-16:29:13] [I] SMs: 60
+[11/29/2026-16:29:13] [I] Device Global Memory: 11891 MiB
+[11/29/2026-16:29:13] [I] Shared Memory per SM: 100 KiB
+[11/29/2026-16:29:13] [I] Memory Bus Width: 192 bits (ECC disabled)
+[11/29/2026-16:29:13] [I] Application Compute Clock Rate: 2.73 GHz
+[11/29/2026-16:29:13] [I] Application Memory Clock Rate: 10.501 GHz
+[11/29/2026-16:29:13] [I] 
+[11/29/2026-16:29:13] [I] Note: The application clock rates do not reflect the actual clock rates that the GPU is currently running at.
+[11/29/2026-16:29:13] [I] 
+[11/29/2026-16:29:13] [I] TensorRT version: 11.3.0
+[11/29/2026-16:29:13] [I] Loading standard plugins
+[11/29/2026-16:29:13] [I] [TRT] [MemUsageChange] Init CUDA: CPU +0, GPU +0, now: CPU 37, GPU 4000 (MiB)
+[11/29/2026-16:29:13] [I] Start parsing network model.
+[11/29/2026-16:29:13] [I] [TRT] ----------------------------------------------------------------
+[11/29/2026-16:29:13] [I] [TRT] Input filename:   /tmp/kirari-gmfss-contract-20261129/runs/gmfss-fixture-producer/profil/.cache/kirari/modeles/gmfss_fortuna_union_fusion-1920x1152-t2-8b50ad681f7c32ec-natif1-576x960-76b14e6b8fc49cc1-ifnet.onnx
+[11/29/2026-16:29:13] [I] [TRT] ONNX IR version:  0.0.8
+[11/29/2026-16:29:13] [I] [TRT] Opset version:    17
+[11/29/2026-16:29:13] [I] [TRT] Producer name:    pytorch
+[11/29/2026-16:29:13] [I] [TRT] Producer version: 2.14.1
+[11/29/2026-16:29:13] [I] [TRT] Domain:           
+[11/29/2026-16:29:13] [I] [TRT] Model version:    0
+[11/29/2026-16:29:13] [I] [TRT] Doc string:       
+[11/29/2026-16:29:13] [I] [TRT] ----------------------------------------------------------------
+[11/29/2026-16:29:13] [I] Finished parsing network model. Parse time: 0.0226091
+[11/29/2026-16:29:13] [I] [TRT] Loaded 81417187 bytes of cache from file: /tmp/kirari-gmfss-contract-20261129/runs/gmfss-fixture-producer/profil/.cache/kirari/engines/.aji-build-2969978745-441129672/timing.cache
+[11/29/2026-16:29:14] [I] [TRT] [MemUsageChange] Init builder kernel library: CPU +211, GPU +4, now: CPU 611, GPU 4004 (MiB)
+[11/29/2026-16:29:14] [I] [TRT] Global timing cache in use. Profiling results in this builder pass will be stored.
+[11/29/2026-16:29:14] [I] [TRT] Compiler backend is used during engine build.
+[11/29/2026-16:29:16] [I] [TRT] [GraphReduction] The approximate region cut reduction algorithm is called.
+[11/29/2026-16:29:16] [I] [TRT] Detected 3 inputs and 1 output network tensors.
+[11/29/2026-16:29:18] [I] [TRT] Total Host Persistent Memory: 265424 bytes
+[11/29/2026-16:29:18] [I] [TRT] Total Device Persistent Memory: 742400 bytes
+[11/29/2026-16:29:18] [I] [TRT] Max Scratch Memory: 0 bytes
+[11/29/2026-16:29:18] [I] [TRT] [BlockAssignment] Started assigning block shifts. This will take 173 steps to complete.
+[11/29/2026-16:29:18] [I] [TRT] [BlockAssignment] Algorithm ShiftNTopDown took 18.1557ms to assign 21 blocks to 173 nodes requiring 81843200 bytes.
+[11/29/2026-16:29:18] [I] [TRT] Total Activation Memory: 81841664 bytes
+[11/29/2026-16:29:18] [I] [TRT] Total Weights Memory: 10635012 bytes
+[11/29/2026-16:29:18] [I] [TRT] Compiler backend is used during engine execution.
+[11/29/2026-16:29:18] [I] [TRT] Engine generation completed in 4.63961 seconds.
+[11/29/2026-16:29:18] [I] [TRT] [MS] Running engine with multi stream info
+[11/29/2026-16:29:18] [I] [TRT] [MS] Number of aux streams is 1
+[11/29/2026-16:29:18] [I] [TRT] [MS] Number of total worker streams is 2
+[11/29/2026-16:29:18] [I] [TRT] [MS] The main stream provided by execute/enqueue calls is the first worker stream
+[11/29/2026-16:29:18] [I] [TRT] [MemUsageChange] TensorRT-managed allocation in IExecutionContext creation: CPU +0, GPU +79, now: CPU 0, GPU 90 (MiB)
+[11/29/2026-16:29:18] [I] [TRT] Global timing cache in use. Profiling results in this builder pass will be stored.
+[11/29/2026-16:29:18] [I] [TRT] Compiler backend is used during engine build.
+[11/29/2026-16:29:25] [I] [TRT] Detected 3 inputs and 1 output network tensors.
+[11/29/2026-16:29:25] [I] [TRT] Total Host Persistent Memory: 20112 bytes
+[11/29/2026-16:29:25] [I] [TRT] Total Device Persistent Memory: 742400 bytes
+[11/29/2026-16:29:25] [I] [TRT] Max Scratch Memory: 25436160 bytes
+[11/29/2026-16:29:25] [I] [TRT] [BlockAssignment] Started assigning block shifts. This will take 46 steps to complete.
+[11/29/2026-16:29:25] [I] [TRT] [BlockAssignment] Algorithm ShiftNTopDown took 1.67076ms to assign 15 blocks to 46 nodes requiring 105064448 bytes.
+[11/29/2026-16:29:25] [I] [TRT] Total Activation Memory: 105064448 bytes
+[11/29/2026-16:29:25] [I] [TRT] Total Weights Memory: 26845056 bytes
+[11/29/2026-16:29:25] [I] [TRT] Compiler backend is used during engine execution.
+[11/29/2026-16:29:25] [I] [TRT] Engine generation completed in 7.02381 seconds.
+[11/29/2026-16:29:25] [I] [TRT] [MemUsageChange] TensorRT-managed allocation in IExecutionContext creation: CPU +0, GPU +101, now: CPU 0, GPU 139 (MiB)
+[11/29/2026-16:29:26] [I] [TRT] Global timing cache in use. Profiling results in this builder pass will be stored.
+[11/29/2026-16:29:26] [I] [TRT] Compiler backend is used during engine build.
+[11/29/2026-16:29:27] [I] [TRT] [GraphReduction] The approximate region cut reduction algorithm is called.
+[11/29/2026-16:29:27] [I] [TRT] Detected 3 inputs and 1 output network tensors.
+[11/29/2026-16:29:27] [I] [TRT] Total Host Persistent Memory: 260224 bytes
+[11/29/2026-16:29:27] [I] [TRT] Total Device Persistent Memory: 742400 bytes
+[11/29/2026-16:29:27] [I] [TRT] Max Scratch Memory: 24330240 bytes
+[11/29/2026-16:29:27] [I] [TRT] [BlockAssignment] Started assigning block shifts. This will take 102 steps to complete.
+[11/29/2026-16:29:27] [I] [TRT] [BlockAssignment] Algorithm ShiftNTopDown took 6.11323ms to assign 15 blocks to 102 nodes requiring 95111680 bytes.
+[11/29/2026-16:29:27] [I] [TRT] Total Activation Memory: 95111168 bytes
+[11/29/2026-16:29:27] [I] [TRT] Total Weights Memory: 23906308 bytes
+[11/29/2026-16:29:27] [I] [TRT] Compiler backend is used during engine execution.
+[11/29/2026-16:29:27] [I] [TRT] Engine generation completed in 1.54716 seconds.
+[11/29/2026-16:29:27] [I] [TRT] [MS] Running engine with multi stream info
+[11/29/2026-16:29:27] [I] [TRT] [MS] Number of aux streams is 1
+[11/29/2026-16:29:27] [I] [TRT] [MS] Number of total worker streams is 2
+[11/29/2026-16:29:27] [I] [TRT] [MS] The main stream provided by execute/enqueue calls is the first worker stream
+[11/29/2026-16:29:27] [I] [TRT] [MemUsageChange] TensorRT-managed allocation in IExecutionContext creation: CPU +0, GPU +91, now: CPU 0, GPU 127 (MiB)
+[11/29/2026-16:29:27] [I] [TRT] [MemUsageStats] Peak memory usage of TRT CPU/GPU memory allocators: CPU 14 MiB, GPU 149 MiB
+[11/29/2026-16:29:27] [I] Created engine with size: 24.0814 MiB
+[11/29/2026-16:29:27] [I] Engine built in 13.9081 sec.
+[11/29/2026-16:29:27] [I] [TRT] Loaded 81417187 bytes of cache from file: /tmp/kirari-gmfss-contract-20261129/runs/gmfss-fixture-producer/profil/.cache/kirari/engines/.aji-build-2969978745-441129672/timing.cache
+[11/29/2026-16:29:29] [I] [TRT] Serialized 215824 bytes of code generator cache.
+[11/29/2026-16:29:30] [I] [TRT] Serialized 79569435 bytes of compilation cache.
+[11/29/2026-16:29:30] [I] [TRT] Serialized 15690 timing cache entries
+[11/29/2026-16:29:30] [I] [TRT] Saved 81417187 bytes of timing cache to /tmp/kirari-gmfss-contract-20261129/runs/gmfss-fixture-producer/profil/.cache/kirari/engines/.aji-build-2969978745-441129672/timing.cache
+[11/29/2026-16:29:30] [I] Engine deserialized in 0.011505 sec.
+[11/29/2026-16:29:30] [I] Skipped inference phase since --skipInference is added.
+&&&& PASSED TensorRT.trtexec [TensorRT v110300] [b99] # /tmp/kirari-gmfss-contract-20261129/producer-bin/trtexec --onnx=/tmp/kirari-gmfss-contract-20261129/runs/gmfss-fixture-producer/profil/.cache/kirari/modeles/gmfss_fortuna_union_fusion-1920x1152-t2-8b50ad681f7c32ec-natif1-576x960-76b14e6b8fc49cc1-ifnet.onnx --saveEngine=/tmp/kirari-gmfss-contract-20261129/runs/gmfss-fixture-producer/profil/.cache/kirari/engines/.aji-build-2969978745-441129672/model.engine --device=0 --builderOptimizationLevel=5 --stronglyTyped --skipInference --profilingVerbosity=detailed --exportLayerInfo=/tmp/kirari-gmfss-contract-20261129/runs/gmfss-fixture-producer/profil/.cache/kirari/engines/.aji-build-2969978745-441129672/layers.json --tilingOptimizationLevel=3 --timingCacheFile=/tmp/kirari-gmfss-contract-20261129/runs/gmfss-fixture-producer/profil/.cache/kirari/engines/.aji-build-2969978745-441129672/timing.cache
+[kirari] trtexec : code 0 après 17.7 s

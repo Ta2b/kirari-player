@@ -1,0 +1,45 @@
+{
+  "scope": "CPU import, lowering, aucune commande Vulkan run ni GPU",
+  "case": "span-full-balanced-1080p",
+  "source_sha256": "b308e93c3dda3c4f9f968295b2b7b8d1c0583a711bca53a08d51134d9d1cbd5c",
+  "image_sha256": "8c8b55645d1aec50a10d960b8f278f20fe2bfbbdf3ffc3eeef58cca7c41d137f",
+  "oracle_sha256": "197807bc4fa64a0900bba1cbdd53e3a888368ff6ea961fac3a27957a897333c9",
+  "shape": [
+    1,
+    3,
+    1080,
+    1920
+  ],
+  "output_shape": [
+    1,
+    3,
+    2160,
+    3840
+  ],
+  "base_vkgraph_sha256": "d99dab79f24534ebf8feda32a9853080eb2cae1dd80fcfa54a6ad0e8f4d64704",
+  "derived_source_sha256": "c1b47329fc21957c31dd668b6e3f66baf0e43ed7f8cb93b96ab643e38ed7c4ce",
+  "binary_sha256": "421fff8b05b9e7b23e579c2efb50cff38790e0f7288cde3821c8682615714a26",
+  "cpu_plan_exit": 0,
+  "cpu_plan_command": [
+    "/dev/shm/kirari-portable-span-vulkan-v1/vkgraph-full",
+    "plan",
+    "span-full-balanced-1080p",
+    "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/cert-exact-stage/stage/models/onnx/2x_AnimeJaNai_HD_V3.1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx",
+    "b308e93c3dda3c4f9f968295b2b7b8d1c0583a711bca53a08d51134d9d1cbd5c"
+  ],
+  "cpu_plan_log": "CPU synthetic Ada default choices, nodes=37\ndispatches=38 scratch_bytes=0\nshader net_conv_coopmat_f16 11237699347023279098\nshader net_copy_f16 4854639376920968030\nshader net_depth_space_f16 1870850098662976430\ndispatch 0 net_depth_space_f16 24300x1x1 subgroup=0\ndispatch 1 net_conv_coopmat_f16 4050x1x1 subgroup=0\ndispatch 2 net_conv_coopmat_f16 4050x1x1 subgroup=0\ndispatch 3 net_conv_coopmat_f16 4050x1x1 subgroup=0\ndispatch 4 net_conv_coopmat_f16 4050x1x1 subgroup=0\ndispatch 5 net_conv_coopmat_f16 4050x1x1 subgroup=0\ndispatch 6 net_conv_coopmat_f16 4050x1x1 subgroup=0\ndispatch 7 net_conv_coopmat_f16 4050x1x1 subgroup=0\ndispatch 8 net_conv_coopmat_f16 4050x1x1 subgroup=0\ndispatch 9 net_conv_coopmat_f16 4050x1x1 subgroup=0\ndispatch 10 net_conv_coopmat_f16 4050x1x1 subgroup=0\ndispatch 11 net_conv_coopmat_f16 4050x1x1 subgroup=0\ndispatch 12 net_conv_coopmat_f16 4050x1x1 subgroup=0\ndispatch 13 net_conv_coopmat_f16 4050x1x1 subgroup=0\ndispatch 14 net_conv_coopmat_f16 4050x1x1 subgroup=0\ndispatch 15 net_conv_coopmat_f16 4050x1x1 subgroup=0\ndispatch 16 net_conv_coopmat_f16 4050x1x1 subgroup=0\ndispatch 17 net_conv_coopmat_f16 4050x1x1 subgroup=0\ndispatch 18 net_conv_coopmat_f16 4050x1x1 subgroup=0\ndispatch 19 net_conv_coopmat_f16 4050x1x1 subgroup=0\ndispatch 20 net_conv_coopmat_f16 4050x1x1 subgroup=0\ndispatch 21 net_conv_coopmat_f16 4050x1x1 subgroup=0\ndispatch 22 net_conv_coopmat_f16 4050x1x1 subgroup=0\ndispatch 23 net_conv_coopmat_f16 4050x1x1 subgroup=0\ndispatch 24 net_conv_coopmat_f16 4050x1x1 subgroup=0\ndispatch 25 net_conv_coopmat_f16 4050x1x1 subgroup=0\ndispatch 26 net_conv_coopmat_f16 4050x1x1 subgroup=0\ndispatch 27 net_conv_coopmat_f16 4050x1x1 subgroup=0\ndispatch 28 net_conv_coopmat_f16 4050x1x1 subgroup=0\ndispatch 29 net_conv_coopmat_f16 4050x1x1 subgroup=0\ndispatch 30 net_conv_coopmat_f16 4050x1x1 subgroup=0\ndispatch 31 net_conv_coopmat_f16 4050x1x1 subgroup=0\ndispatch 32 net_conv_coopmat_f16 4050x1x1 subgroup=0\ndispatch 33 net_conv_coopmat_f16 4050x1x1 subgroup=0\ndispatch 34 net_copy_f16 32768x4x1 subgroup=0\ndispatch 34 net_copy_f16 32768x4x1 subgroup=0\ndispatch 35 net_conv_coopmat_f16 4050x1x1 subgroup=0\ndispatch 36 net_conv_coopmat_f16 4050x1x1 subgroup=0\n",
+  "scratch": "/dev/shm/kirari-portable-span-vulkan-v1",
+  "future_quality_command": [
+    "/dev/shm/kirari-portable-span-vulkan-v1/vkgraph-full",
+    "run",
+    "span-full-balanced-1080p",
+    "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/cert-exact-stage/stage/models/onnx/2x_AnimeJaNai_HD_V3.1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx",
+    "b308e93c3dda3c4f9f968295b2b7b8d1c0583a711bca53a08d51134d9d1cbd5c",
+    "/dev/shm/kirari-portable-span-vulkan-v1/fixed-cache",
+    "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/lot0-span-release-abba/input.f16",
+    "/dev/shm/kirari-portable-span-vulkan-v1/quality.f16",
+    "fixed",
+    "0"
+  ],
+  "future_execution_requires_specific_owner_authorization": true
+}

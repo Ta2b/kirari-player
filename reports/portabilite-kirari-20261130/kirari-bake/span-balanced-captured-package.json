@@ -1,0 +1,719 @@
+{
+  "pnnx_sha256": "4db234cb90a27dc15e04e0d0edf5706c7a488ab8e6235cf8c146c6ec80fd9355",
+  "audit_sha256": "89f5fbf26246fcf76e2a869c9c3b066e5916dc2fdc16011f8a6a0466fac1d742",
+  "slangc_sha256": "484400dd633718f1b2d22d56073bf99ec7408ad7b86c63ded416da19867465d2",
+  "spirv_val_sha256": "70663f3b7a45984e6eaa3aea8f0f7dca091db2cc563de9388770909b1e99b88f",
+  "precision": "lift-fp32",
+  "device": [],
+  "rows": [
+    {
+      "graph": "2x_AnimeJaNai_HD_V3.1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx",
+      "source": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/lecteur-zml/src/app/models/onnx/2x_AnimeJaNai_HD_V3.1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx",
+      "mode": "lift-fp32",
+      "sha256": "b308e93c3dda3c4f9f968295b2b7b8d1c0583a711bca53a08d51134d9d1cbd5c",
+      "onnx_operators": {
+        "ai.onnx::Add": 8,
+        "ai.onnx::Concat": 5,
+        "ai.onnx::Conv": 35,
+        "ai.onnx::DepthToSpace": 1,
+        "ai.onnx::Div": 2,
+        "ai.onnx::Gather": 6,
+        "ai.onnx::Mod": 4,
+        "ai.onnx::Mul": 12,
+        "ai.onnx::Pad": 1,
+        "ai.onnx::Relu": 16,
+        "ai.onnx::Reshape": 4,
+        "ai.onnx::Shape": 2,
+        "ai.onnx::Slice": 3,
+        "ai.onnx::Sub": 2,
+        "ai.onnx::Tanh": 8,
+        "ai.onnx::Transpose": 2,
+        "ai.onnx::Unsqueeze": 9
+      },
+      "inputs": [
+        {
+          "name": "input",
+          "shape": [
+            1,
+            3,
+            1080,
+            1920
+          ],
+          "dtype": "f32"
+        }
+      ],
+      "onnx_outputs": [
+        "output"
+      ],
+      "pnnx_source_sha256": "8cb1adc0f4c271d8af5fde7d1e5fad3553e20d038f4c685340e402b887140578",
+      "pnnx_exit": 0,
+      "ncnn": {
+        "proof": "cpu_loaded",
+        "status": "pass",
+        "inputs": [
+          {
+            "index": 0,
+            "name": "in0",
+            "shape": []
+          }
+        ],
+        "outputs": [
+          {
+            "index": 98,
+            "name": "out0",
+            "shape": []
+          }
+        ],
+        "layers": [
+          {
+            "index": 0,
+            "type": "Input",
+            "name": "in0",
+            "compute": false,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 1,
+            "type": "Reorg",
+            "name": "pixelunshuffle_60",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 2,
+            "type": "Convolution",
+            "name": "conv_25",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 3,
+            "type": "Split",
+            "name": "splitncnn_0",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 4,
+            "type": "Convolution",
+            "name": "convrelu_0",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 5,
+            "type": "Convolution",
+            "name": "convrelu_1",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 6,
+            "type": "Convolution",
+            "name": "conv_28",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 7,
+            "type": "Split",
+            "name": "splitncnn_1",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 8,
+            "type": "Convolution",
+            "name": "conv_29",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 9,
+            "type": "TanH",
+            "name": "tanh_17",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 10,
+            "type": "BinaryOp",
+            "name": "add_0",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 11,
+            "type": "BinaryOp",
+            "name": "mul_1",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 12,
+            "type": "Split",
+            "name": "splitncnn_2",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 13,
+            "type": "Convolution",
+            "name": "convrelu_2",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 14,
+            "type": "Convolution",
+            "name": "convrelu_3",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 15,
+            "type": "Convolution",
+            "name": "conv_32",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 16,
+            "type": "Split",
+            "name": "splitncnn_3",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 17,
+            "type": "Convolution",
+            "name": "conv_33",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 18,
+            "type": "TanH",
+            "name": "tanh_18",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 19,
+            "type": "BinaryOp",
+            "name": "add_2",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 20,
+            "type": "BinaryOp",
+            "name": "mul_3",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 21,
+            "type": "Split",
+            "name": "splitncnn_4",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 22,
+            "type": "Convolution",
+            "name": "convrelu_4",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 23,
+            "type": "Convolution",
+            "name": "convrelu_5",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 24,
+            "type": "Convolution",
+            "name": "conv_36",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 25,
+            "type": "Split",
+            "name": "splitncnn_5",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 26,
+            "type": "Convolution",
+            "name": "conv_37",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 27,
+            "type": "TanH",
+            "name": "tanh_19",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 28,
+            "type": "BinaryOp",
+            "name": "add_4",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 29,
+            "type": "BinaryOp",
+            "name": "mul_5",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 30,
+            "type": "Split",
+            "name": "splitncnn_6",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 31,
+            "type": "Convolution",
+            "name": "convrelu_6",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 32,
+            "type": "Convolution",
+            "name": "convrelu_7",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 33,
+            "type": "Convolution",
+            "name": "conv_40",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 34,
+            "type": "Split",
+            "name": "splitncnn_7",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 35,
+            "type": "Convolution",
+            "name": "conv_41",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 36,
+            "type": "TanH",
+            "name": "tanh_20",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 37,
+            "type": "BinaryOp",
+            "name": "add_6",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 38,
+            "type": "BinaryOp",
+            "name": "mul_7",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 39,
+            "type": "Split",
+            "name": "splitncnn_8",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 40,
+            "type": "Convolution",
+            "name": "convrelu_8",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 41,
+            "type": "Convolution",
+            "name": "convrelu_9",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 42,
+            "type": "Convolution",
+            "name": "conv_44",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 43,
+            "type": "Split",
+            "name": "splitncnn_9",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 44,
+            "type": "Convolution",
+            "name": "conv_45",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 45,
+            "type": "TanH",
+            "name": "tanh_21",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 46,
+            "type": "BinaryOp",
+            "name": "add_8",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 47,
+            "type": "BinaryOp",
+            "name": "mul_9",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 48,
+            "type": "Split",
+            "name": "splitncnn_10",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 49,
+            "type": "Convolution",
+            "name": "convrelu_10",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 50,
+            "type": "Convolution",
+            "name": "convrelu_11",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 51,
+            "type": "Convolution",
+            "name": "conv_48",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 52,
+            "type": "Split",
+            "name": "splitncnn_11",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 53,
+            "type": "Convolution",
+            "name": "conv_49",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 54,
+            "type": "TanH",
+            "name": "tanh_22",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 55,
+            "type": "BinaryOp",
+            "name": "add_10",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 56,
+            "type": "BinaryOp",
+            "name": "mul_11",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 57,
+            "type": "Split",
+            "name": "splitncnn_12",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 58,
+            "type": "Convolution",
+            "name": "convrelu_12",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 59,
+            "type": "Convolution",
+            "name": "convrelu_13",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 60,
+            "type": "Convolution",
+            "name": "conv_52",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 61,
+            "type": "Split",
+            "name": "splitncnn_13",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 62,
+            "type": "Convolution",
+            "name": "conv_53",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 63,
+            "type": "TanH",
+            "name": "tanh_23",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 64,
+            "type": "BinaryOp",
+            "name": "add_12",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 65,
+            "type": "BinaryOp",
+            "name": "mul_13",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 66,
+            "type": "Split",
+            "name": "splitncnn_14",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 67,
+            "type": "Convolution",
+            "name": "convrelu_14",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 68,
+            "type": "Split",
+            "name": "splitncnn_15",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 69,
+            "type": "Convolution",
+            "name": "convrelu_15",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 70,
+            "type": "Convolution",
+            "name": "conv_56",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 71,
+            "type": "Split",
+            "name": "splitncnn_16",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 72,
+            "type": "Convolution",
+            "name": "conv_57",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 73,
+            "type": "TanH",
+            "name": "tanh_24",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 74,
+            "type": "BinaryOp",
+            "name": "add_14",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 75,
+            "type": "BinaryOp",
+            "name": "mul_15",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 76,
+            "type": "Concat",
+            "name": "cat_0",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 77,
+            "type": "Convolution",
+            "name": "conv_58",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 78,
+            "type": "Convolution",
+            "name": "conv_59",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          },
+          {
+            "index": 79,
+            "type": "PixelShuffle",
+            "name": "pixel_shuffle_0",
+            "compute": true,
+            "support_vulkan": true,
+            "featmask": 0
+          }
+        ]
+      },
+      "audit_exit": 0,
+      "status": "audited",
+      "param_sha256": "91882e2bd25ff2dadd9966355e9f67d74822d37fe30cf71c5a1d4d01f4112af7",
+      "weights_sha256": "770c834575db76b670ff0aaad507460c1eef0dc34a2704f45279f3447305a68b"
+    }
+  ],
+  "counts": {
+    "audited": 1
+  }
+}

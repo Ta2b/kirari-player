@@ -1,0 +1,69 @@
+{
+  "case": "temporalfix-b2",
+  "status": "vulkan-block-only",
+  "variant": "no-mma-target",
+  "target": "ada",
+  "model_sha256": "99aae9393d94449987e71546d24d66c7c0c030e4e060476d0bb80113cad3b601",
+  "module_sha256": "6794798b774b99c6cb0164c7d282598cfe1824b8def080c59a21f52516af6428",
+  "entry_abi": "<VmFunction bloc2$async(0rrr_r), reflection = {}>",
+  "vmfb_exports": [
+    "bloc2$async",
+    "bloc2",
+    "__init"
+  ],
+  "requested_device": "vulkan://734b8f77-0247-bd1e-82eb-5a94bb031e31",
+  "input_sha256": "ac829b1004be0863f92247356bdb2d9b253f253e2885fdfc33d97a1ce3e4ee94",
+  "device": {
+    "uuid": "734b8f77-0247-bd1e-82eb-5a94bb031e31",
+    "name": "NVIDIA GeForce RTX 4070 Ti (NVIDIA 620.70.06)",
+    "path": "GPU-734b8f770247bd1e82eb5a94bb031e31"
+  },
+  "input_buffer": {
+    "bytes": 6739200,
+    "memory_flags": 54,
+    "shape": [
+      1,
+      26,
+      270,
+      480
+    ],
+    "dtype": "f16"
+  },
+  "output_buffer": {
+    "bytes": 179520,
+    "memory_flags": 54,
+    "shape": [
+      1,
+      11,
+      68,
+      120
+    ],
+    "dtype": "f16"
+  },
+  "difference": {
+    "shape": [
+      1,
+      11,
+      68,
+      120
+    ],
+    "type": "float16",
+    "max_abs": 0.00869840383529663,
+    "mae": 0.00044086903493242163,
+    "p99_abs": 0.0017519730608910322,
+    "rms": 0.000591279364613775,
+    "exact_after_reference_rounding_fraction": 0.21407085561497327,
+    "sha256_output_f16": "4a4822b3f51457e52ad541485f1f42a93c111a5a63825ab6642eb01368e46e5d",
+    "sha256_oracle_f32": "4feebf10304eb91e3fbdf2ea5638769571e6d7a2a4344e512bb05250e7a08fac"
+  },
+  "activation_gate": {
+    "limits": {
+      "max_abs": null,
+      "p99_abs": null,
+      "rms": null
+    },
+    "status": "not-set",
+    "exceeded": []
+  },
+  "timing_scope": "none (quality only)"
+}

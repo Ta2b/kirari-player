@@ -1,0 +1,357 @@
+{
+  "gpu": false,
+  "archive_sha256": "8db4095b3fc0f20f390c80ab7b99eddae6f68a6e330faea80d9f44e123bb6217",
+  "public_assets": {
+    "BUILD_INFO.txt": {
+      "path": "/dev/shm/kirari-rc11-published.mxqODU/app/kirari-linux-x64/BUILD_INFO.txt",
+      "bytes": 70,
+      "sha256": "cdf9c234852c0d863171ff14048275a0440beb3b0136de5c5f855d04e339f455"
+    },
+    "LICENSE": {
+      "path": "/dev/shm/kirari-rc11-published.mxqODU/app/kirari-linux-x64/LICENSE",
+      "bytes": 16727,
+      "sha256": "66a3107d5ad6a058aab753eaac2047ccb2ed0e39465dd0fe5844da3e300d5172"
+    },
+    "LISEZMOI.txt": {
+      "path": "/dev/shm/kirari-rc11-published.mxqODU/app/kirari-linux-x64/LISEZMOI.txt",
+      "bytes": 3661,
+      "sha256": "5d7f53c2659d74d03bea286ff602d79e77892b2f431f3d8ca04466745d18365a"
+    },
+    "THIRD_PARTY_NOTICES.md": {
+      "path": "/dev/shm/kirari-rc11-published.mxqODU/app/kirari-linux-x64/THIRD_PARTY_NOTICES.md",
+      "bytes": 21642,
+      "sha256": "5ca3751077aec7ab19dd1c6940fc03e3f9258c682978b64da66946f350b74dcb"
+    },
+    "engines.lock": {
+      "path": "/dev/shm/kirari-rc11-published.mxqODU/app/kirari-linux-x64/engines.lock",
+      "bytes": 6036,
+      "sha256": "94e1237ffe022546dbe3111d4786b4c483463f3b327efbfc19dbfdd3ee6147f6"
+    },
+    "fonts/NotoSansCJKjp-Regular.otf": {
+      "path": "/dev/shm/kirari-rc11-published.mxqODU/app/kirari-linux-x64/fonts/NotoSansCJKjp-Regular.otf",
+      "bytes": 16467736,
+      "sha256": "68a3fc98800b2a27b371f2fb79991daf3633bd89309d4ffaa6946fd587f375b5"
+    },
+    "kirari": {
+      "path": "/dev/shm/kirari-rc11-published.mxqODU/app/kirari-linux-x64/kirari",
+      "bytes": 9351064,
+      "sha256": "4b8b3190b4d60134440d11df6c1a6b84ba711480ca7cd469db6a5165e694add2"
+    },
+    "kirari.png": {
+      "path": "/dev/shm/kirari-rc11-published.mxqODU/app/kirari-linux-x64/kirari.png",
+      "bytes": 16259,
+      "sha256": "4032dea30c267e3670e854c8de59957a367d24505188988e97fd36ac29ee8f2f"
+    },
+    "kirari_backend_vulkan.so": {
+      "path": "/dev/shm/kirari-rc11-published.mxqODU/app/kirari-linux-x64/kirari_backend_vulkan.so",
+      "bytes": 3353744,
+      "sha256": "bf4072fd7d61005b0076dcdb933db5c1de586bdc16f3bdeccbd386d942ddc995"
+    },
+    "lib/libSDL3.so.0": {
+      "path": "/dev/shm/kirari-rc11-published.mxqODU/app/kirari-linux-x64/lib/libSDL3.so.0",
+      "bytes": 4543785,
+      "sha256": "dbbab26e3359537f94a798d756fe94813bc17e721d7502850e16992ff7525195"
+    },
+    "lib/libSvtAv1Enc.so.1": {
+      "path": "/dev/shm/kirari-rc11-published.mxqODU/app/kirari-linux-x64/lib/libSvtAv1Enc.so.1",
+      "bytes": 7198593,
+      "sha256": "c7645451fc428d0ccaa55f4528171e317898ed7a3ee9419a4a726961f55f67ea"
+    },
+    "lib/libass.so.9": {
+      "path": "/dev/shm/kirari-rc11-published.mxqODU/app/kirari-linux-x64/lib/libass.so.9",
+      "bytes": 1095128,
+      "sha256": "2470e5a0baefe67973b43f6d07e0c18b12b6a370b0a701d107647711e6da8987"
+    },
+    "lib/libavcodec.so.63": {
+      "path": "/dev/shm/kirari-rc11-published.mxqODU/app/kirari-linux-x64/lib/libavcodec.so.63",
+      "bytes": 18667097,
+      "sha256": "7d32e53a69ccd29423ea6fc9befc60efdd5c31776c62e0f8560042acfbf92893"
+    },
+    "lib/libavfilter.so.12": {
+      "path": "/dev/shm/kirari-rc11-published.mxqODU/app/kirari-linux-x64/lib/libavfilter.so.12",
+      "bytes": 5363217,
+      "sha256": "199a8a4c7fd81853a7dbe4b9ff51e4440f09b09765c3b3b64d01b080f5d4dcdb"
+    },
+    "lib/libavformat.so.63": {
+      "path": "/dev/shm/kirari-rc11-published.mxqODU/app/kirari-linux-x64/lib/libavformat.so.63",
+      "bytes": 2975569,
+      "sha256": "e50e13109fde3908d1f706595c8cc8d65d4ce8912e5884cbfb8e0330e87f9c1a"
+    },
+    "lib/libavutil.so.61": {
+      "path": "/dev/shm/kirari-rc11-published.mxqODU/app/kirari-linux-x64/lib/libavutil.so.61",
+      "bytes": 1212289,
+      "sha256": "bd9cf47190ec1868ad30a9cc137bc2d3bf5753e5c982e350b04fe91690fafa05"
+    },
+    "lib/libdav1d.so.7": {
+      "path": "/dev/shm/kirari-rc11-published.mxqODU/app/kirari-linux-x64/lib/libdav1d.so.7",
+      "bytes": 1722225,
+      "sha256": "996b2c333fcc0cefdd7ddb4ca6d82b9481dca8fe72ac571d5667e10b7409df0a"
+    },
+    "lib/libfribidi.so.0": {
+      "path": "/dev/shm/kirari-rc11-published.mxqODU/app/kirari-linux-x64/lib/libfribidi.so.0",
+      "bytes": 125313,
+      "sha256": "b0b9ce07f1f34021c568b263a2a00d6a1ab2d72aae6fedfbed9e940c03fa3dae"
+    },
+    "lib/liblcms2.so.2": {
+      "path": "/dev/shm/kirari-rc11-published.mxqODU/app/kirari-linux-x64/lib/liblcms2.so.2",
+      "bytes": 408937,
+      "sha256": "21ecb31f2073ace207b5388a9c51e0d9a516dec92ac9cff534e1171cc226ca40"
+    },
+    "lib/libplacebo.so.387": {
+      "path": "/dev/shm/kirari-rc11-published.mxqODU/app/kirari-linux-x64/lib/libplacebo.so.387",
+      "bytes": 1364665,
+      "sha256": "bf41aa29c2daaddc3aa79a4b345b9b5affc09b9a8ac63378ca4023523e082702"
+    },
+    "lib/libshaderc.so.1": {
+      "path": "/dev/shm/kirari-rc11-published.mxqODU/app/kirari-linux-x64/lib/libshaderc.so.1",
+      "bytes": 8918385,
+      "sha256": "a70507be86f6b0ca01b7c12c61e4a280b6caa232f57ef5de3bb7f7c5e64259af"
+    },
+    "lib/libswresample.so.7": {
+      "path": "/dev/shm/kirari-rc11-published.mxqODU/app/kirari-linux-x64/lib/libswresample.so.7",
+      "bytes": 141417,
+      "sha256": "253a35383c03e12bf9e6e29e7b6e97ed634ecf907ccb91415ebdd7fb61bcf803"
+    },
+    "lib/libswscale.so.10": {
+      "path": "/dev/shm/kirari-rc11-published.mxqODU/app/kirari-linux-x64/lib/libswscale.so.10",
+      "bytes": 2211577,
+      "sha256": "44686ffc9025eb6a60e3b306596de4cfc042243169ecf1bbc798cb01ba531e0c"
+    },
+    "lib/libunibreak.so.7": {
+      "path": "/dev/shm/kirari-rc11-published.mxqODU/app/kirari-linux-x64/lib/libunibreak.so.7",
+      "bytes": 181873,
+      "sha256": "63055660498c8f1215777f00b25e1d8b5f64da1b9dbf780819b5b76bcfc1b672"
+    },
+    "luts/ATTRIBUTION.md": {
+      "path": "/dev/shm/kirari-rc11-published.mxqODU/app/kirari-linux-x64/luts/ATTRIBUTION.md",
+      "bytes": 1267,
+      "sha256": "0aca578a63528efa5f50c7167ae46265ede0f85d5d3e50a3604f1f637c773269"
+    },
+    "luts/HDR grading base ver.9.0 33 point.cube": {
+      "path": "/dev/shm/kirari-rc11-published.mxqODU/app/kirari-linux-x64/luts/HDR grading base ver.9.0 33 point.cube",
+      "bytes": 1006281,
+      "sha256": "0e6f3649bc5b903f9520a80e91371617837f68ae7f0fd45b8f18c826ad76e3d7"
+    },
+    "luts/HDR-contrast-Enhancement-L.cube": {
+      "path": "/dev/shm/kirari-rc11-published.mxqODU/app/kirari-linux-x64/luts/HDR-contrast-Enhancement-L.cube",
+      "bytes": 1006281,
+      "sha256": "3dbf6b217638156278b77d091b530312530c062015b9419ee3e4777432b4b204"
+    },
+    "luts/Highlight-Enhancement-L.cube": {
+      "path": "/dev/shm/kirari-rc11-published.mxqODU/app/kirari-linux-x64/luts/Highlight-Enhancement-L.cube",
+      "bytes": 1006281,
+      "sha256": "a30ac77bb4aaee6fe3a38d78e1ab43daa6f55f5e319628b125ac6e9ff598f1ac"
+    },
+    "luts/skin fix.cube": {
+      "path": "/dev/shm/kirari-rc11-published.mxqODU/app/kirari-linux-x64/luts/skin fix.cube",
+      "bytes": 1006281,
+      "sha256": "625a57848139880b168ef67aa44dd4fd9c014d0f6304235349868374834bec08"
+    },
+    "models/LICENCES.txt": {
+      "path": "/dev/shm/kirari-rc11-published.mxqODU/app/kirari-linux-x64/models/LICENCES.txt",
+      "bytes": 2584,
+      "sha256": "2eb450881d5652aa245af946482765c6a09a7906c660163307484d4f5793810b"
+    },
+    "models/onnx/2x_AnimeJaNai_HD_V3.1Sharp1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx": {
+      "path": "/dev/shm/kirari-rc11-published.mxqODU/app/kirari-linux-x64/models/onnx/2x_AnimeJaNai_HD_V3.1Sharp1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx",
+      "bytes": 1971970,
+      "sha256": "dde763c8202cfebac5ec030ea6644f3ee339ea35bbda8a76e257405399552f0f"
+    },
+    "models/onnx/2x_AnimeJaNai_HD_V3.1Sharp1_Performance_SPANF3_b5f48_unshuffle_fp16.onnx": {
+      "path": "/dev/shm/kirari-rc11-published.mxqODU/app/kirari-linux-x64/models/onnx/2x_AnimeJaNai_HD_V3.1Sharp1_Performance_SPANF3_b5f48_unshuffle_fp16.onnx",
+      "bytes": 740318,
+      "sha256": "72246eded3aab52f8d1a71613c0a1d900734b358d1820b62eb36f1ed376e1cf4"
+    },
+    "models/onnx/2x_AnimeJaNai_HD_V3.1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx": {
+      "path": "/dev/shm/kirari-rc11-published.mxqODU/app/kirari-linux-x64/models/onnx/2x_AnimeJaNai_HD_V3.1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx",
+      "bytes": 1971970,
+      "sha256": "b308e93c3dda3c4f9f968295b2b7b8d1c0583a711bca53a08d51134d9d1cbd5c"
+    },
+    "models/onnx/2x_AnimeJaNai_HD_V3.1_Performance_SPANF3_b5f48_unshuffle_fp16.onnx": {
+      "path": "/dev/shm/kirari-rc11-published.mxqODU/app/kirari-linux-x64/models/onnx/2x_AnimeJaNai_HD_V3.1_Performance_SPANF3_b5f48_unshuffle_fp16.onnx",
+      "bytes": 740318,
+      "sha256": "7b804d87320f37b7269d6e27796046fbd975e95e2aa1f65d5557f52a36282716"
+    },
+    "models/onnx/2x_ArtCNN_C4F16_rgb_fp16.onnx": {
+      "path": "/dev/shm/kirari-rc11-published.mxqODU/app/kirari-linux-x64/models/onnx/2x_ArtCNN_C4F16_rgb_fp16.onnx",
+      "bytes": 51984,
+      "sha256": "0c9f39abf2d0a8cc899192771761cd3ad865aa3d0db1f95417e85c1f89c8b8fe"
+    },
+    "models/onnx/2x_ArtCNN_C4F32_rgb_fp16.onnx": {
+      "path": "/dev/shm/kirari-rc11-published.mxqODU/app/kirari-linux-x64/models/onnx/2x_ArtCNN_C4F32_rgb_fp16.onnx",
+      "bytes": 193510,
+      "sha256": "0f14a4cc990c5a00544fd8b939c35e2607d19ae872c4c4f31bc6e6b2dd643c12"
+    },
+    "models/onnx/ArtCNN-LICENSE.txt": {
+      "path": "/dev/shm/kirari-rc11-published.mxqODU/app/kirari-linux-x64/models/onnx/ArtCNN-LICENSE.txt",
+      "bytes": 1075,
+      "sha256": "285055c4b8b8bcb891685ca9cc6047baf25a8c1cf56e8ab2cbcdecaea0437c0b"
+    },
+    "models/rife/GMFSS-Fortuna-MIT.txt": {
+      "path": "/dev/shm/kirari-rc11-published.mxqODU/app/kirari-linux-x64/models/rife/GMFSS-Fortuna-MIT.txt",
+      "bytes": 1062,
+      "sha256": "8fe4311e45253322850be74659f5b45feb4b09e22da363939a2969728bfa7d9d"
+    },
+    "models/rife/GMFlow-Apache-2.0.txt": {
+      "path": "/dev/shm/kirari-rc11-published.mxqODU/app/kirari-linux-x64/models/rife/GMFlow-Apache-2.0.txt",
+      "bytes": 11340,
+      "sha256": "6746d3bb707775716932ce5df0de252a03b00ff6d4206aee9a63f9f0f4042775"
+    },
+    "models/rife/IFNet-RIFE-MIT.txt": {
+      "path": "/dev/shm/kirari-rc11-published.mxqODU/app/kirari-linux-x64/models/rife/IFNet-RIFE-MIT.txt",
+      "bytes": 1066,
+      "sha256": "f629619f078e3ed699f1ea401248cb7796c36334e3b8ec0eb2c082eceaa5f084"
+    },
+    "models/rife/ORIGINES.txt": {
+      "path": "/dev/shm/kirari-rc11-published.mxqODU/app/kirari-linux-x64/models/rife/ORIGINES.txt",
+      "bytes": 973,
+      "sha256": "71e780a8d9fe2c9b06b73e764745cf837d1754388a17cf05b17a54f864ac3405"
+    },
+    "models/rife/distil_drba_v2_lite.onnx": {
+      "path": "/dev/shm/kirari-rc11-published.mxqODU/app/kirari-linux-x64/models/rife/distil_drba_v2_lite.onnx",
+      "bytes": 10716826,
+      "sha256": "40bda3486348dd1ad33f728eeb669f5178e73051bd64ea10c767e0ab8cd17a50"
+    },
+    "models/rife/distil_drba_v2_lite_s05.onnx": {
+      "path": "/dev/shm/kirari-rc11-published.mxqODU/app/kirari-linux-x64/models/rife/distil_drba_v2_lite_s05.onnx",
+      "bytes": 10716826,
+      "sha256": "2a254537b573ff5777d7fe62336818c850313db8ab8b8e896ba496e06e5ea648"
+    },
+    "models/rife/gmfss_fortuna_union_fusion.onnx": {
+      "path": "/dev/shm/kirari-rc11-published.mxqODU/app/kirari-linux-x64/models/rife/gmfss_fortuna_union_fusion.onnx",
+      "bytes": 26504499,
+      "sha256": "8b50ad681f7c32ece405bd6a950f2e509931b0acc62f0064ef8efaa0b988e4b3"
+    },
+    "models/rife/gmfss_fortuna_union_pair.onnx": {
+      "path": "/dev/shm/kirari-rc11-published.mxqODU/app/kirari-linux-x64/models/rife/gmfss_fortuna_union_pair.onnx",
+      "bytes": 13563586,
+      "sha256": "8a156ed4745a0bab614bb98eb7e9a55d0ab8b3cd745be9d996ec0f06f0bd7272"
+    },
+    "models/rife/gmfss_fortuna_union_s05_pair.onnx": {
+      "path": "/dev/shm/kirari-rc11-published.mxqODU/app/kirari-linux-x64/models/rife/gmfss_fortuna_union_s05_pair.onnx",
+      "bytes": 13565008,
+      "sha256": "7b8e76826304da62aaefd58fb6c9ae205bda0b6c1db67598ec8ff8fe72c921a6"
+    },
+    "models/rife/rife_v4.22_lite.onnx": {
+      "path": "/dev/shm/kirari-rc11-published.mxqODU/app/kirari-linux-x64/models/rife/rife_v4.22_lite.onnx",
+      "bytes": 9782161,
+      "sha256": "8b30b93ef8ab0b3cd1bb8905ad8b911eb887ff4b2900558eb1914d99568e2ca5"
+    },
+    "models/rife/rife_v4.25.onnx": {
+      "path": "/dev/shm/kirari-rc11-published.mxqODU/app/kirari-linux-x64/models/rife/rife_v4.25.onnx",
+      "bytes": 11391709,
+      "sha256": "de0fb71ae50fe082eb3903fd5cf752063dea5e9fd61e8bbf3c4577e11b877c9c"
+    },
+    "models/rife/vs-gmfss-fortuna-MIT.txt": {
+      "path": "/dev/shm/kirari-rc11-published.mxqODU/app/kirari-linux-x64/models/rife/vs-gmfss-fortuna-MIT.txt",
+      "bytes": 1063,
+      "sha256": "ebc4b7ac7fd58d4d29f78a37902a963df99e739a220183e814d540464d1e3cff"
+    },
+    "models/temporalfix/LICENSE.txt": {
+      "path": "/dev/shm/kirari-rc11-published.mxqODU/app/kirari-linux-x64/models/temporalfix/LICENSE.txt",
+      "bytes": 11337,
+      "sha256": "ac39d19ec56e24af87037923712ca84d1a1125c04a9312069c6721f3b8b52921"
+    },
+    "models/temporalfix/temporalfix_s1_v1.1_op18_fp16.onnx": {
+      "path": "/dev/shm/kirari-rc11-published.mxqODU/app/kirari-linux-x64/models/temporalfix/temporalfix_s1_v1.1_op18_fp16.onnx",
+      "bytes": 1200722,
+      "sha256": "90deed0d4b672c918e112a760107455a9a1689db22b5b45311b23953ab3dd35f"
+    },
+    "models/temporalfix/temporalfix_s2_v1_op18_fp16.onnx": {
+      "path": "/dev/shm/kirari-rc11-published.mxqODU/app/kirari-linux-x64/models/temporalfix/temporalfix_s2_v1_op18_fp16.onnx",
+      "bytes": 1200722,
+      "sha256": "9d6c7f6f3d63ebe5b4db0d715f9760c949d7dc1fe8142fce48ccfedcca62a477"
+    },
+    "models/temporalfix/temporalfix_s3_v1_op18_fp16.onnx": {
+      "path": "/dev/shm/kirari-rc11-published.mxqODU/app/kirari-linux-x64/models/temporalfix/temporalfix_s3_v1_op18_fp16.onnx",
+      "bytes": 1200722,
+      "sha256": "671aa090c89fa048dd3051551fe34f081291a902713831afedafa17fb7dda333"
+    }
+  },
+  "stages": {
+    "public-off": {
+      "bin": {
+        "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/tfix-vulkan-public-libs-v1/public-off/kirari",
+        "bytes": 9351064,
+        "sha256": "4b8b3190b4d60134440d11df6c1a6b84ba711480ca7cd469db6a5165e694add2"
+      },
+      "module": {
+        "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/tfix-vulkan-public-libs-v1/public-off/kirari_backend_vulkan.so",
+        "bytes": 6042816,
+        "sha256": "1d7b10e3aa59bc0a55c633d08a571b2801eb1bc5aadb0e77be77371950573e37"
+      },
+      "assets": "/dev/shm/kirari-rc11-published.mxqODU/app/kirari-linux-x64",
+      "ldd": {
+        "kirari": {
+          "libSDL3.so.0": "dbbab26e3359537f94a798d756fe94813bc17e721d7502850e16992ff7525195",
+          "libass.so.9": "2470e5a0baefe67973b43f6d07e0c18b12b6a370b0a701d107647711e6da8987",
+          "libavformat.so.63": "e50e13109fde3908d1f706595c8cc8d65d4ce8912e5884cbfb8e0330e87f9c1a",
+          "libavcodec.so.63": "7d32e53a69ccd29423ea6fc9befc60efdd5c31776c62e0f8560042acfbf92893",
+          "libavfilter.so.12": "199a8a4c7fd81853a7dbe4b9ff51e4440f09b09765c3b3b64d01b080f5d4dcdb",
+          "libavutil.so.61": "bd9cf47190ec1868ad30a9cc137bc2d3bf5753e5c982e350b04fe91690fafa05",
+          "libswresample.so.7": "253a35383c03e12bf9e6e29e7b6e97ed634ecf907ccb91415ebdd7fb61bcf803",
+          "libswscale.so.10": "44686ffc9025eb6a60e3b306596de4cfc042243169ecf1bbc798cb01ba531e0c",
+          "libplacebo.so.387": "bf41aa29c2daaddc3aa79a4b345b9b5affc09b9a8ac63378ca4023523e082702",
+          "libfribidi.so.0": "b0b9ce07f1f34021c568b263a2a00d6a1ab2d72aae6fedfbed9e940c03fa3dae",
+          "libunibreak.so.7": "63055660498c8f1215777f00b25e1d8b5f64da1b9dbf780819b5b76bcfc1b672",
+          "libdav1d.so.7": "996b2c333fcc0cefdd7ddb4ca6d82b9481dca8fe72ac571d5667e10b7409df0a",
+          "libSvtAv1Enc.so.1": "c7645451fc428d0ccaa55f4528171e317898ed7a3ee9419a4a726961f55f67ea",
+          "libshaderc.so.1": "a70507be86f6b0ca01b7c12c61e4a280b6caa232f57ef5de3bb7f7c5e64259af",
+          "liblcms2.so.2": "21ecb31f2073ace207b5388a9c51e0d9a516dec92ac9cff534e1171cc226ca40"
+        },
+        "kirari_backend_vulkan.so": {}
+      },
+      "abi": {
+        "abi": 66,
+        "layout": "b7be1118b57903de"
+      },
+      "version": "kirari 0.13.0-rc.11",
+      "can_enable_tfix": false
+    },
+    "levels-diagnostic": {
+      "bin": {
+        "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/tfix-vulkan-public-libs-v1/levels-diagnostic/kirari",
+        "bytes": 15631840,
+        "sha256": "4a0397431894c4bad6f2979214d19e3b719379af4315868921a9df59a048f2ec"
+      },
+      "module": {
+        "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/tfix-vulkan-public-libs-v1/levels-diagnostic/kirari_backend_vulkan.so",
+        "bytes": 6042816,
+        "sha256": "1d7b10e3aa59bc0a55c633d08a571b2801eb1bc5aadb0e77be77371950573e37"
+      },
+      "assets": "/dev/shm/kirari-rc11-published.mxqODU/app/kirari-linux-x64",
+      "ldd": {
+        "kirari": {
+          "libSDL3.so.0": "dbbab26e3359537f94a798d756fe94813bc17e721d7502850e16992ff7525195",
+          "libass.so.9": "2470e5a0baefe67973b43f6d07e0c18b12b6a370b0a701d107647711e6da8987",
+          "libavfilter.so.12": "199a8a4c7fd81853a7dbe4b9ff51e4440f09b09765c3b3b64d01b080f5d4dcdb",
+          "libavformat.so.63": "e50e13109fde3908d1f706595c8cc8d65d4ce8912e5884cbfb8e0330e87f9c1a",
+          "libavcodec.so.63": "7d32e53a69ccd29423ea6fc9befc60efdd5c31776c62e0f8560042acfbf92893",
+          "libswresample.so.7": "253a35383c03e12bf9e6e29e7b6e97ed634ecf907ccb91415ebdd7fb61bcf803",
+          "libswscale.so.10": "44686ffc9025eb6a60e3b306596de4cfc042243169ecf1bbc798cb01ba531e0c",
+          "libavutil.so.61": "bd9cf47190ec1868ad30a9cc137bc2d3bf5753e5c982e350b04fe91690fafa05",
+          "libplacebo.so.387": "bf41aa29c2daaddc3aa79a4b345b9b5affc09b9a8ac63378ca4023523e082702",
+          "libfribidi.so.0": "b0b9ce07f1f34021c568b263a2a00d6a1ab2d72aae6fedfbed9e940c03fa3dae",
+          "libunibreak.so.7": "63055660498c8f1215777f00b25e1d8b5f64da1b9dbf780819b5b76bcfc1b672",
+          "libdav1d.so.7": "996b2c333fcc0cefdd7ddb4ca6d82b9481dca8fe72ac571d5667e10b7409df0a",
+          "libSvtAv1Enc.so.1": "c7645451fc428d0ccaa55f4528171e317898ed7a3ee9419a4a726961f55f67ea",
+          "libshaderc.so.1": "a70507be86f6b0ca01b7c12c61e4a280b6caa232f57ef5de3bb7f7c5e64259af",
+          "liblcms2.so.2": "21ecb31f2073ace207b5388a9c51e0d9a516dec92ac9cff534e1171cc226ca40"
+        },
+        "kirari_backend_vulkan.so": {}
+      },
+      "abi": {
+        "abi": 66,
+        "layout": "b7be1118b57903de"
+      },
+      "version": "kirari 0.13.0",
+      "can_enable_tfix": true
+    }
+  },
+  "scope": "public app exact is OFF-only; levels diagnostic app tested with exact RC11 public libraries",
+  "public_off_only_source": {
+    "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/rc115-stack-only-candidate/src/app/play/chain_temporal.cpp",
+    "sha256": "1b3662896b1ba6a9af1449d88e237a813d080e226fd17eead252be8f6d464dac"
+  },
+  "scratch": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/tfix-vulkan-public-libs-v1"
+}

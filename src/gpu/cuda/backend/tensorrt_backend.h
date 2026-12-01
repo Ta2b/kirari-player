@@ -59,8 +59,8 @@ struct LayerWarpBounds;
 class TensorRtBackend final : public Backend, public KernelOps {
  public:
   // trtexec : le constructeur de moteurs livré avec le backend.
-  static std::expected<std::unique_ptr<TensorRtBackend>, Refusal> create(const BackendInit& init,
-                                                                         std::filesystem::path trtexec);
+  static std::expected<std::unique_ptr<TensorRtBackend>, Refusal> create(
+      const BackendInit& init, std::filesystem::path trtexec, std::span<const PrebuiltPlan> plans = {});
   ~TensorRtBackend() override;
   TensorRtBackend(const TensorRtBackend&) = delete;
   TensorRtBackend& operator=(const TensorRtBackend&) = delete;
@@ -395,10 +395,13 @@ class TensorRtBackend final : public Backend, public KernelOps {
   bool filtered_warp_ = false;
   // kTrialL2Keep (--l2-keep, essai) : l'encodage gardé de RIFE fusionné tenu en L2.
   bool l2_keep_ = false;
+  bool cuda_native_mode_ = false;
+  bool tensorrt_only_ = false;
   bool span_native_ = false;             // bords du SPAN FP8 par les noyaux du FP16 natif (kTrialSpanNative)
   bool span_fp8_native_blocks_ = false;  // convolutions avec ReLU du SPAN FP8 (kTrialSpanFp8NativeBlocks)
-  bool rife_hwc8_ = false;     // blocs du RIFE fusionné en E/S HWC8 (kTrialRifeHwc8, allumé par le lecteur)
-  bool rife_native_ = false;   // encodeur et blocs du RIFE fusionné par les noyaux natifs (kTrialRifeNative)
+  bool rife_hwc8_ = false;    // blocs du RIFE fusionné en E/S HWC8 (kTrialRifeHwc8, allumé par le lecteur)
+  bool rife_native_ = false;  // encodeur et blocs du RIFE fusionné par les noyaux natifs (kTrialRifeNative)
+  bool rife_partitioned_graphs_ = false;
   bool gmfss_native_ = false;  // GridNet de la fusion de GMFSS par les noyaux natifs (kTrialGmfssNative)
   bool gmfss_feature_reuse_ = false;
   bool gmflow_fast_ = false;
@@ -408,8 +411,11 @@ class TensorRtBackend final : public Backend, public KernelOps {
   bool tfix_native_ = false;  // convolutions de TemporalFix fusionné par les noyaux natifs (kTrialTfixNative)
   bool warp_l2_ = false;      // kTrialWarpL2 (--warp-l2, essai) : le flot du warp en L2 persistant
   std::optional<std::size_t> l2_persisting_;  // persisting_l2, une fois
+  bool cache_only_ = false;
+  bool no_fused_graphs_ = false;
   std::filesystem::path trtexec_;
-  std::string trtexec_sha256_;  // relevé à create (A05-05)
+  std::string trtexec_sha256_;                                       // relevé à create (A05-05)
+  std::shared_ptr<const std::vector<PrebuiltPlan>> prebuilt_plans_;  // autorisés pour cette instance
   BackendLog log_;
   cudaStream_t stream_ = nullptr;  // la file de la voie courante, l'une de streams_
  public:

@@ -1,0 +1,21 @@
+{
+  "scope": "CPU external SPIR-V compile only, no GPU or changed shader",
+  "source_reference": "https://github.com/iree-org/iree/blob/5332c68297a68fafd596277d7686f91009ebf1cb/samples/custom_dispatch/vulkan/shaders/example.mlir",
+  "source_blob_sha": "f0e3ffb44c235b9c5961727fd737d2070463c9ca",
+  "fixtures": {
+    "/home/ta2b/.codex/worktrees/kirari-165hz/Ultimate-Anime-VideoPlayer/build/span-zml.caeXaa/mesure-f2-gemm/activations.f16": "73e0b627fa0aae94e26940d29f4dad03663ef4a636a8afb8f366f238c1d420ce",
+    "/home/ta2b/.codex/worktrees/kirari-165hz/Ultimate-Anime-VideoPlayer/build/span-zml.caeXaa/mesure-f2-gemm/poids.bin": "05c5053b3fe281a9de9ceb6092df6bc5b42e7c38050a4426ef64a736eae7a223",
+    "/home/ta2b/.codex/worktrees/kirari-165hz/Ultimate-Anime-VideoPlayer/build/nvidia-specialise/reference-c64/sorties/cuda-direct-960x540.f16": "3a342492aec5e9ed3f34f0b7b3f2364bc4a5d9b4362c9b10871f32507238f85f",
+    "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/zml/mesures/portabilite-c64/slang-span/paquet/relu.spv": "d45a9807c3eebccab7ed9cee07e2953e3349f9c16fae5e78077ba1d9d6df7076",
+    "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/zml/mesures/portabilite-c64/slang-span/paquet/w1.bin": "cfb1f04f8ad3cdd9c530369a2ab5f8bb6a7ec56cfeb9e8a49df204166234c0be",
+    "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/zml/mesures/portabilite-c64/slang-span/paquet/b1.bin": "f7aef4a277db43a3f7bd106b04835e95b9c01e868750f04cf8460df75e68bfcd"
+  },
+  "raw_shader_sha256": "d45a9807c3eebccab7ed9cee07e2953e3349f9c16fae5e78077ba1d9d6df7076",
+  "mlir_sha256": "5a309c262fd1521140642881035bedca27ce64b2a8bf5a0415504036ab93f757",
+  "compiler_exit": 0,
+  "target_attr": "#spirv_target = #hal.executable.target<\"vulkan-spirv\", \"vulkan-spirv-fb\", {iree_codegen.target_info = #iree_gpu.target<arch = \"sm_89\", features = \"spirv:v1.6,cap:Shader\", wgp = <compute = fp64|fp32|fp16|int64|int32|int16|int8, storage = b64|b32|b16|b8, subgroup = shuffle|arithmetic, dot = dp4xi8toi32, mma = [<NV_MMA_SYNC_F32_16x8x16_F16>, <NV_MMA_SYNC_F16_16x8x16_F16>, <NV_MMA_SYNC_F32_16x8x16_BF16>, <NV_MMA_SYNC_F32_16x8x32_F8E4M3FN>, <NV_MMA_SYNC_F32_16x8x32_F8E5M2>, <NV_WMMA_F32_16x16x16_F16>, <NV_WMMA_F16_16x16x16_F16>], subgroup_size_choices = [32], max_workgroup_sizes = [1024, 1024, 1024], max_thread_count_per_workgroup = 1024, max_workgroup_memory_bytes = 101376, max_workgroup_counts = [2147483647, 65535, 65535]>>}>",
+  "gpu_executed": false,
+  "vmfb_sha256": "61d378022b7827daeff3b76ff834780e3cd85d73babe23b539bc39ee646c991d",
+  "vmfb_bytes": 17114,
+  "shader_exact_occurrences": 1
+}

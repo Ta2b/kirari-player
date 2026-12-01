@@ -1,0 +1,11 @@
+{
+  "case": "span-c64-b4",
+  "status": "flex-failed",
+  "backend": "flex",
+  "dtype": "f16",
+  "model_sha256": "f6e79e4f83a81b47659924069a16ae8830349667a83b9542e8953921451236d4",
+  "input_sha256": "ee03e4cf008e2a5773a4f311e541a1f12b8b9b74753d803a9c127e140c1cd617",
+  "imported_sha256": "f6e79e4f83a81b47659924069a16ae8830349667a83b9542e8953921451236d4",
+  "binary_sha256": "497beba793892a67f389728833afef83b956bbe17fd3614d28bba10a99f4d2ea",
+  "error": "TimeoutExpired: Command '['/dev/shm/kirari-burn-SgNWiz/target/debug/kirari-burn-probe', 'span', 'flex', '/proc/self/fd/7', '/proc/self/fd/8']' timed out after 120 seconds"
+}

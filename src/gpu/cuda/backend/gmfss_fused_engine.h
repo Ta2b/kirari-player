@@ -30,6 +30,9 @@ class IRuntime;
 namespace kirari::gpu::cuda {
 
 class SharedActivations;
+namespace gmfss_trial {
+struct Scratch;
+}
 
 class GmfssFusedEngine final : public Engine {
  public:
@@ -60,14 +63,19 @@ class GmfssFusedEngine final : public Engine {
   // passent par le moteur entier et par l'IFNet et le GridNet natif, les sommes choisies morceau par morceau
   // (gmfss_trial.h) ; le natif n'est gardé que si sa sortie tient min_db contre celle de TensorRT et s'il le
   // bat d'au moins 2 % en temps. Les lignes du journal, la dernière disant ce qui a été retenu ; refus :
-  // l'essai n'a pas pu tourner (le moteur entier reste).
+  // l'essai n'a pas pu tourner (le moteur entier reste si le drain des captures d'essai est réussi).
   std::expected<std::vector<std::string>, Refusal> try_native(
       const prepare::GmfssGrid& grid, const std::shared_ptr<SharedActivations>& shared, double min_db,
       const std::array<RifeNativePiece, 4>* ifnet = nullptr);
   bool native() const { return native_on_; }
+  bool trial_clean() const { return full_->trial_clean() && ifnet_->trial_clean(); }
 
  private:
   GmfssFusedEngine() = default;
+  std::expected<std::vector<std::string>, Refusal> try_native_on(
+      gmfss_trial::Scratch& scratch, const prepare::GmfssGrid& grid,
+      const std::shared_ptr<SharedActivations>& shared, double min_db,
+      const std::array<RifeNativePiece, 4>* ifnet);
   std::expected<void, Refusal> enqueue_native(cudaStream_t stream,
                                               const std::shared_ptr<SharedActivations>& shared,
                                               std::span<const Tensor> inputs, const Tensor& out,

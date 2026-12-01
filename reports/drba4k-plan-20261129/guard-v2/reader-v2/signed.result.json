@@ -1,0 +1,96 @@
+{
+  "fresh": 83,
+  "first_submission_ms": 3185.506,
+  "first_visible_ms": 3199.942,
+  "confirmed_fresh_ids": 81,
+  "process_ms": 6314.884,
+  "imported": [
+    "kirari-prebuilt-v1-bcca8fb1f055d6d22f925e79b977c08f45836c84e48b1e8e82719a02d5b2e2f1.engine"
+  ],
+  "cache_before": {},
+  "cache_after": {
+    "aji-v3-0c7dc1cac7af116b5987221dc28f7dc11f4512492fcfdd32b81438e99a5da7e0.engine": [
+      11904060,
+      "6b8b696aeecd9b8c053076d8bdfc94b1b1fbf121496431cc4b44e986333e8315"
+    ]
+  },
+  "bench": {
+    "driver": "2601615744",
+    "dropped": 0,
+    "engine": "tensorrt",
+    "gpu": "NVIDIA GeForce RTX 4070 Ti",
+    "interval_mean_us": 30383,
+    "interval_median_us": 21040,
+    "interval_p95_us": 42018,
+    "interval_p99_us": 42069,
+    "lag_p95_us": 0,
+    "level": 0,
+    "missing": 0,
+    "new_frames": 83,
+    "period_us": 6061,
+    "presents": 84,
+    "render_median_us": 188,
+    "rife_model": "rife_v4.22_lite.onnx",
+    "span_variant": "",
+    "uninterpolated": 38,
+    "work_height": 2160,
+    "gpu_stage": [
+      {
+        "count": 50,
+        "median_ms": 0.7855199873447418,
+        "name": "entrée de RIFE",
+        "p95_ms": 1.6015360355377197,
+        "total_ms": 41.43203207850456
+      },
+      {
+        "count": 65,
+        "median_ms": 0.6065919995307922,
+        "name": "ingestion",
+        "p95_ms": 0.8818560242652893,
+        "total_ms": 41.28031995892525
+      },
+      {
+        "count": 64,
+        "median_ms": 0.27903999388217926,
+        "name": "mesures de la paire",
+        "p95_ms": 0.5396479964256287,
+        "total_ms": 20.818463921546936
+      },
+      {
+        "count": 25,
+        "median_ms": 7.4700798988342285,
+        "name": "moteur 7×2176×3840",
+        "p95_ms": 16.367616653442383,
+        "total_ms": 227.51129627227783
+      },
+      {
+        "count": 25,
+        "median_ms": 0.2242559939622879,
+        "name": "recadrage de RIFE",
+        "p95_ms": 0.4413439929485321,
+        "total_ms": 6.909952014684677
+      },
+      {
+        "count": 88,
+        "median_ms": 0.2539519965648651,
+        "name": "écriture du ring",
+        "p95_ms": 0.5386239886283875,
+        "total_ms": 26.28748793900013
+      },
+      {
+        "count": 25,
+        "median_ms": 7.472127914428711,
+        "name": "rôle interpolation",
+        "p95_ms": 16.36966323852539,
+        "total_ms": 227.55942392349243
+      },
+      {
+        "count": 64,
+        "median_ms": 0.027648000046610832,
+        "name": "rôle mesure",
+        "p95_ms": 0.03379200026392937,
+        "total_ms": 2.0280640106648207
+      }
+    ]
+  }
+}

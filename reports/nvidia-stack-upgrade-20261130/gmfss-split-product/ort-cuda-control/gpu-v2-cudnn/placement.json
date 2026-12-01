@@ -1,0 +1,46 @@
+{
+  "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/kirari-gmflow-ort-cuda.mxs5dafm/ort-cuda-placement_2026-11-30_19-53-59_463.json",
+  "sha256": "0dcc9904247f0dc171406c65f42af04802db003fba7c50ab8a32024b068eff44",
+  "nodes": 4287,
+  "providers": {
+    "CUDAExecutionProvider": 4287
+  },
+  "ops_by_provider": {
+    "CUDAExecutionProvider": {
+      "Cast": 36,
+      "Split": 351,
+      "Resize": 33,
+      "Sub": 36,
+      "Div": 96,
+      "Concat": 417,
+      "Conv": 60,
+      "InstanceNormalization": 45,
+      "Relu": 60,
+      "Add": 168,
+      "Reshape": 861,
+      "Transpose": 387,
+      "FusedMatMul": 150,
+      "Softmax": 51,
+      "MatMul": 375,
+      "LayerNormalization": 108,
+      "Erf": 36,
+      "Mul": 321,
+      "BiasSoftmax": 36,
+      "Gemm": 12,
+      "Squeeze": 21,
+      "Unsqueeze": 27,
+      "GridSample": 15,
+      "Pad": 12,
+      "Gather": 18,
+      "Slice": 270,
+      "ReduceSum": 246,
+      "Where": 3,
+      "ReduceL2": 12,
+      "Greater": 6,
+      "Abs": 6,
+      "ReduceMean": 6,
+      "Neg": 6
+    }
+  },
+  "pass": true
+}

@@ -1,0 +1,1031 @@
+[kirari] préchauffage sans écrire de moteur
+&&&& RUNNING TensorRT.trtexec [TensorRT v110300] [b99] # /tmp/kirari-rife-verdict-v3.9Xrwaa/build/src/gpu/cuda/backend/trtexec --onnx=/tmp/kirari-drba4k-prewarm-20261129/model.onnx --device=0 --stronglyTyped --skipInference --builderOptimizationLevel=3 --tilingOptimizationLevel=0 --profilingVerbosity=detailed --exportLayerInfo=/tmp/kirari-drba4k-prewarm-20261129/product-cache/.aji-build-3500516387-418454246/prewarm.layers.json --timingCacheFile=/tmp/kirari-drba4k-prewarm-20261129/product-cache/.aji-build-3500516387-418454246/timing.cache
+[11/29/2026-19:03:36] [I] === Model Options ===
+[11/29/2026-19:03:36] [I] Format: ONNX
+[11/29/2026-19:03:36] [I] Model: /tmp/kirari-drba4k-prewarm-20261129/model.onnx
+[11/29/2026-19:03:36] [I] Output:
+[11/29/2026-19:03:36] [I] === Build Options ===
+[11/29/2026-19:03:36] [I] Memory Pools: workspace: default, dlaSRAM: default, dlaLocalDRAM: default, dlaGlobalDRAM: default, tacticSharedMem: default
+[11/29/2026-19:03:36] [I] avgTiming: 8
+[11/29/2026-19:03:36] [I] Precision: Strongly Typed
+[11/29/2026-19:03:36] [I] Layer Device Types: 
+[11/29/2026-19:03:36] [I] Decomposable Attentions: 
+[11/29/2026-19:03:36] [I] Refit: Disabled
+[11/29/2026-19:03:36] [I] Strip weights: Disabled
+[11/29/2026-19:03:36] [I] Version Compatible: Disabled
+[11/29/2026-19:03:36] [I] ONNX Plugin InstanceNorm: Disabled
+[11/29/2026-19:03:36] [I] ONNX kENABLE_UINT8_AND_ASYMMETRIC_QUANTIZATION_DLA flag: Disabled
+[11/29/2026-19:03:36] [I] ONNX kREPORT_CAPABILITY_DLA flag: Disabled
+[11/29/2026-19:03:36] [I] ONNX kADJUST_FOR_DLA flag: Disabled
+[11/29/2026-19:03:36] [I] ONNX kENABLE_PLUGIN_OVERRIDE flag: Disabled
+[11/29/2026-19:03:36] [I] TensorRT runtime: full
+[11/29/2026-19:03:36] [I] Lean DLL Path: 
+[11/29/2026-19:03:36] [I] Tempfile Controls: { in_memory: allow, temporary: allow }
+[11/29/2026-19:03:36] [I] Exclude Lean Runtime: Disabled
+[11/29/2026-19:03:36] [I] Sparsity: Disabled
+[11/29/2026-19:03:36] [I] Safe mode: Disabled
+[11/29/2026-19:03:36] [I] Build DLA standalone loadable: Disabled
+[11/29/2026-19:03:36] [I] Allow GPU fallback for DLA: Disabled
+[11/29/2026-19:03:36] [I] DirectIO mode: Disabled
+[11/29/2026-19:03:36] [I] Skip inference: Enabled
+[11/29/2026-19:03:36] [I] Save engine: 
+[11/29/2026-19:03:36] [I] Load engine: 
+[11/29/2026-19:03:36] [I] Profiling verbosity: 2
+[11/29/2026-19:03:36] [I] Tactic sources: Using default tactic sources
+[11/29/2026-19:03:36] [I] timingCacheMode: global
+[11/29/2026-19:03:36] [I] timingCacheFile: /tmp/kirari-drba4k-prewarm-20261129/product-cache/.aji-build-3500516387-418454246/timing.cache
+[11/29/2026-19:03:36] [I] Enable Compilation Cache: Enabled
+[11/29/2026-19:03:36] [I] Enable Monitor Memory: Disabled
+[11/29/2026-19:03:36] [I] CPU Only Mode: Disabled
+[11/29/2026-19:03:36] [I] errorOnTimingCacheMiss: Disabled
+[11/29/2026-19:03:36] [I] Preview Features: Use default preview flags.
+[11/29/2026-19:03:36] [I] MaxAuxStreams: -1
+[11/29/2026-19:03:36] [I] BuilderOptimizationLevel: 3
+[11/29/2026-19:03:36] [I] MaxTactics: -1
+[11/29/2026-19:03:36] [I] Weight Streaming: Disabled
+[11/29/2026-19:03:36] [I] Runtime Platform: Same As Build
+[11/29/2026-19:03:36] [I] Debug Tensors: 
+[11/29/2026-19:03:36] [I] Distributive Independence: Disabled
+[11/29/2026-19:03:36] [I] Mark Unfused Tensors As Debug Tensors: Disabled
+[11/29/2026-19:03:36] [I] Input(s)s format: CHW
+[11/29/2026-19:03:36] [I] Output(s)s format: CHW
+[11/29/2026-19:03:36] [I] Input build shapes: model
+[11/29/2026-19:03:36] [I] === System Options ===
+[11/29/2026-19:03:36] [I] Device: 0
+[11/29/2026-19:03:36] [I] DLACore: 
+[11/29/2026-19:03:36] [I] Loaded static plugins:
+[11/29/2026-19:03:36] [I] DLA Workspace Allocation Strategy: default
+[11/29/2026-19:03:36] [I] setPluginsToSerialize:
+[11/29/2026-19:03:36] [I] dynamicPlugins:
+[11/29/2026-19:03:36] [I] ignoreParsedPluginLibs: 0
+[11/29/2026-19:03:36] [I] 
+[11/29/2026-19:03:36] [I] === Inference Options ===
+[11/29/2026-19:03:36] [I] Batch: Explicit
+[11/29/2026-19:03:36] [I] Input inference shapes: model
+[11/29/2026-19:03:36] [I] Iterations: 10
+[11/29/2026-19:03:36] [I] Duration: 3s (+ 200ms warm up)
+[11/29/2026-19:03:36] [I] Sleep time: 0ms
+[11/29/2026-19:03:36] [I] Idle time: 0ms
+[11/29/2026-19:03:36] [I] Inference Streams: 1
+[11/29/2026-19:03:36] [I] ExposeDMA: Disabled
+[11/29/2026-19:03:36] [I] Data transfers: Disabled
+[11/29/2026-19:03:36] [I] Spin-wait: Enabled
+[11/29/2026-19:03:36] [I] Multithreading: Disabled
+[11/29/2026-19:03:36] [I] CUDA Graph: Enabled
+[11/29/2026-19:03:36] [I] Time Deserialize: Disabled
+[11/29/2026-19:03:36] [I] Time Refit: Disabled
+[11/29/2026-19:03:36] [I] NVTX verbosity: 2
+[11/29/2026-19:03:36] [I] Persistent Cache Ratio: 0
+[11/29/2026-19:03:36] [I] Optimization Profile Index: 0
+[11/29/2026-19:03:36] [I] Weight Streaming Budget: 100.000000%
+[11/29/2026-19:03:36] [I] Accuracy Algorithm: L0
+[11/29/2026-19:03:36] [I] Absolute Tolerance (atol): 1e-05
+[11/29/2026-19:03:36] [I] Relative Tolerance (rtol): 1e-05
+[11/29/2026-19:03:36] [I] Inputs:
+[11/29/2026-19:03:36] [I] Debug Tensor Save Destinations:
+[11/29/2026-19:03:36] [I] Dump All Debug Tensor in Formats: 
+[11/29/2026-19:03:36] [I] === Reporting Options ===
+[11/29/2026-19:03:36] [I] Verbose: Disabled
+[11/29/2026-19:03:36] [I] Averages: 10 inferences
+[11/29/2026-19:03:36] [I] Percentiles: 90,95,99
+[11/29/2026-19:03:36] [I] Dump refittable layers:Disabled
+[11/29/2026-19:03:36] [I] Dump output: Disabled
+[11/29/2026-19:03:36] [I] Profile: Disabled
+[11/29/2026-19:03:36] [I] Export timing to JSON file: 
+[11/29/2026-19:03:36] [I] Export output to JSON file: 
+[11/29/2026-19:03:36] [I] Export profile to JSON file: 
+[11/29/2026-19:03:36] [I] 
+[11/29/2026-19:03:36] [I] === Device Information ===
+[11/29/2026-19:03:36] [I] Available Devices: 
+[11/29/2026-19:03:36] [I]   Device 0: "NVIDIA GeForce RTX 4070 Ti" UUID: GPU-734b8f77-0247-bd1e-82eb-5a94bb031e31
+[11/29/2026-19:03:36] [I] Selected Device: NVIDIA GeForce RTX 4070 Ti
+[11/29/2026-19:03:36] [I] Selected Device ID: 0
+[11/29/2026-19:03:36] [I] Selected Device UUID: GPU-734b8f77-0247-bd1e-82eb-5a94bb031e31
+[11/29/2026-19:03:36] [I] Compute Capability: 8.9
+[11/29/2026-19:03:36] [I] SMs: 60
+[11/29/2026-19:03:36] [I] Device Global Memory: 11891 MiB
+[11/29/2026-19:03:36] [I] Shared Memory per SM: 100 KiB
+[11/29/2026-19:03:36] [I] Memory Bus Width: 192 bits (ECC disabled)
+[11/29/2026-19:03:36] [I] Application Compute Clock Rate: 2.73 GHz
+[11/29/2026-19:03:36] [I] Application Memory Clock Rate: 10.501 GHz
+[11/29/2026-19:03:36] [I] 
+[11/29/2026-19:03:36] [I] Note: The application clock rates do not reflect the actual clock rates that the GPU is currently running at.
+[11/29/2026-19:03:36] [I] 
+[11/29/2026-19:03:36] [I] TensorRT version: 11.3.0
+[11/29/2026-19:03:36] [I] Loading standard plugins
+[11/29/2026-19:03:36] [I] [TRT] [MemUsageChange] Init CUDA: CPU +0, GPU +0, now: CPU 29, GPU 2441 (MiB)
+[11/29/2026-19:03:36] [I] Start parsing network model.
+[11/29/2026-19:03:36] [I] [TRT] ----------------------------------------------------------------
+[11/29/2026-19:03:36] [I] [TRT] Input filename:   /tmp/kirari-drba4k-prewarm-20261129/model.onnx
+[11/29/2026-19:03:36] [I] [TRT] ONNX IR version:  0.0.8
+[11/29/2026-19:03:36] [I] [TRT] Opset version:    17
+[11/29/2026-19:03:36] [I] [TRT] Producer name:    pytorch
+[11/29/2026-19:03:36] [I] [TRT] Producer version: 2.15.0
+[11/29/2026-19:03:36] [I] [TRT] Domain:           
+[11/29/2026-19:03:36] [I] [TRT] Model version:    0
+[11/29/2026-19:03:36] [I] [TRT] Doc string:       
+[11/29/2026-19:03:36] [I] [TRT] ----------------------------------------------------------------
+[11/29/2026-19:03:36] [I] Finished parsing network model. Parse time: 0.0249495
+[11/29/2026-19:03:36] [W] [TRT] Could not read cache from: /tmp/kirari-drba4k-prewarm-20261129/product-cache/.aji-build-3500516387-418454246/timing.cache. A new cache will be generated and written.
+[11/29/2026-19:03:36] [I] [TRT] [MemUsageChange] Init builder kernel library: CPU +213, GPU +4, now: CPU 461, GPU 2445 (MiB)
+[11/29/2026-19:03:36] [I] [TRT] Global timing cache in use. Profiling results in this builder pass will be stored.
+[11/29/2026-19:03:36] [I] [TRT] Compiler backend is used during engine build.
+[11/29/2026-19:03:40] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:40] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:40] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:40] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:40] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:40] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:40] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:40] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:40] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:40] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:40] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:40] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:40] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:40] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:40] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:40] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:40] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:40] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:40] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:40] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:40] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:40] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:40] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:40] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:40] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:40] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:40] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:40] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:40] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:40] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:40] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:40] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:40] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:40] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:40] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:40] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:40] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:40] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:40] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:40] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:40] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:40] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:40] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:40] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:40] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:40] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:40] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:40] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:40] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:40] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:40] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:40] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:40] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:40] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:40] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:40] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:40] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:40] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:40] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:40] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:40] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:40] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:40] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:40] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:40] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:40] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:40] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:40] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:40] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:40] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:40] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:40] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:41] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:41] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:41] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:41] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:41] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:41] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:41] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:41] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:41] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:41] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:41] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:41] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:41] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:41] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:41] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:41] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:41] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:41] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:41] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:41] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:41] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:41] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:41] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:41] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:41] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:41] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:41] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:41] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:41] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:41] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:41] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:41] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:41] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:41] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:41] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:41] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:41] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:41] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:41] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:41] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:41] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:41] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:41] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:41] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:41] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:41] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:41] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:41] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:41] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:41] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:41] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:41] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:41] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:41] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:41] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:41] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:41] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:41] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:41] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:41] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:41] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:41] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:41] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:41] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:41] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:41] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:41] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:41] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:41] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:41] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:41] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:41] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:41] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:41] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:41] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:41] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:41] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:41] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:41] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:41] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:41] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:41] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:41] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:41] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:41] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:41] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:41] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:41] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:41] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:41] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:41] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:41] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:41] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:41] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:41] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:41] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:41] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:41] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:41] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:41] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:41] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:41] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:41] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:41] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:41] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:41] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:41] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:41] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:41] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:41] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:41] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:41] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:41] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:41] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:41] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:41] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:41] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:41] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:41] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:41] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:41] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:41] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:41] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:41] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:41] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:41] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:41] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:41] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:41] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:41] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:41] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:41] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:41] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:41] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:41] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:41] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:41] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:41] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:41] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:41] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:41] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:41] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:41] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:41] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:42] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:42] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:42] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:42] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:42] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:42] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:42] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:42] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:42] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:42] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:42] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:42] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:42] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:42] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:42] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:42] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:42] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:42] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:42] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:42] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:42] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:42] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:42] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:42] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:42] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:42] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:42] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:42] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:42] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:42] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:42] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:42] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:42] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:42] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:42] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:42] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:42] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:42] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:42] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:42] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:42] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:42] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:42] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:42] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:42] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:42] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:42] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:42] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:42] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:42] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:42] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:42] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:42] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:42] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:42] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:42] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:42] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:42] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:42] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:42] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:42] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:42] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:42] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:42] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:42] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:42] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:42] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:42] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:42] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:42] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:42] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:42] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:43] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:43] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:43] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:43] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:43] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:43] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:43] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:43] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:43] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:43] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:43] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:43] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:43] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:43] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:43] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:43] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:43] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:43] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:43] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:43] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:43] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:43] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:43] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:43] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:43] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:43] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:43] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:43] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:43] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:43] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:43] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:43] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:43] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:43] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:43] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:43] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:43] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:43] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:43] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:43] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:43] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:43] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:43] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:43] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:43] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:43] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:43] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:43] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:43] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:43] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:43] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:43] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:43] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:43] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:43] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:43] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:43] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:43] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:43] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:43] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:43] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:43] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:43] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:43] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:43] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:43] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:43] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:43] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:43] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:43] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:43] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:43] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:43] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:43] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:43] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:43] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:43] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:43] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:43] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:43] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:43] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:43] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:43] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:43] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:43] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:43] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:43] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:43] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:43] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:43] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:43] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:43] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:43] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:43] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:43] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:43] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:43] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:43] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:43] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:43] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:43] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:43] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:43] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:43] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:43] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:43] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:43] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:43] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:43] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:43] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:43] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:43] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:43] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:43] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:43] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:43] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:43] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:43] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:43] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:43] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:43] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:43] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:43] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:43] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:43] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:43] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:43] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:43] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:43] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:43] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:43] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:43] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:43] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:43] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:43] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:43] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:43] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:43] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:43] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:43] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:43] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:43] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:43] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:43] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:43] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:43] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:43] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:43] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:43] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:43] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:43] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:43] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:43] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:43] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:43] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:43] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:43] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:43] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:43] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:43] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:43] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:43] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:43] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:43] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:43] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:43] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:43] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:43] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:43] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:43] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:43] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:43] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:43] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:43] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:43] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:43] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:43] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:43] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:43] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:43] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:43] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:43] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:43] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:43] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:43] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:43] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:43] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:43] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:43] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:43] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:43] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:43] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:43] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:43] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:43] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:43] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:43] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:43] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:43] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:43] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:43] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:43] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:43] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:43] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:43] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:43] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:43] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:43] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:43] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:43] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:43] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:43] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:43] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:43] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:43] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:43] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:44] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:44] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:44] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:44] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:44] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:44] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:44] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:44] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:44] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:44] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:44] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:44] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:44] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:44] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:44] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:44] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:44] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:44] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:44] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:44] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:44] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:44] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:44] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:44] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:44] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:44] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:44] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:44] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:44] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:44] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:44] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:44] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:44] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:44] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:44] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:44] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:44] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:44] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:44] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:44] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:44] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:44] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:44] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:44] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:44] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:44] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:44] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:44] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:44] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:44] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:44] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:44] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:44] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:44] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:44] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:44] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:44] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:44] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:44] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:44] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:44] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:44] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:44] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:44] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:44] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:44] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:44] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:44] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:44] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:44] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:44] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:44] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:44] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:44] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:44] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:44] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:44] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:44] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:44] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:44] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:44] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:44] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:44] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:44] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:44] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:44] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:44] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:44] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:44] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:45] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:45] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:45] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:45] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:45] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:45] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:45] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:45] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:45] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:45] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:45] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:45] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:45] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:45] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:45] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:45] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:45] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:45] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:45] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:45] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:45] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:45] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:45] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:45] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:45] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:45] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:45] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:45] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:45] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:45] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:45] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:45] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:45] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:45] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:45] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:45] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:45] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:45] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:45] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:45] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:45] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:45] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:45] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:45] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:45] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:45] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:45] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:45] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:45] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:45] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:45] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:45] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:45] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:45] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:45] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:45] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:45] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:45] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:45] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:45] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:45] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:45] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:45] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:45] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:45] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:45] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:45] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:45] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:45] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:45] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:45] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:45] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:45] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:45] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:45] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:45] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:45] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:45] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:45] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:45] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:45] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:45] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:45] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:45] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:45] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:45] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:45] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:45] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:45] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:45] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:45] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:45] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:45] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:45] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:45] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:45] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:45] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:45] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:45] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:45] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:45] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:45] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:45] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:45] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:45] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:45] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:45] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:45] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:45] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:45] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:45] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:45] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:45] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:45] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:45] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:45] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:45] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:45] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:45] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:45] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:45] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:45] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:45] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:45] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:45] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:45] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:03:45] [E] Error[1]: Unexpected exception NV Jit Link internal error
+[11/29/2026-19:04:00] [I] [TRT] [GraphReduction] The approximate region cut reduction algorithm is called.
+[11/29/2026-19:04:00] [I] [TRT] Detected 6 inputs and 1 output network tensors.
+[11/29/2026-19:04:01] [I] [TRT] Total Host Persistent Memory: 261984 bytes
+[11/29/2026-19:04:01] [I] [TRT] Total Device Persistent Memory: 1753088 bytes
+[11/29/2026-19:04:01] [I] [TRT] Max Scratch Memory: 133693440 bytes
+[11/29/2026-19:04:01] [I] [TRT] [BlockAssignment] Started assigning block shifts. This will take 133 steps to complete.
+[11/29/2026-19:04:01] [I] [TRT] [BlockAssignment] Algorithm ShiftNTopDown took 20.8665ms to assign 27 blocks to 133 nodes requiring 604950528 bytes.
+[11/29/2026-19:04:01] [I] [TRT] Total Activation Memory: 604950528 bytes
+[11/29/2026-19:04:01] [I] [TRT] Total Weights Memory: 1084930944 bytes
+[11/29/2026-19:04:01] [I] [TRT] Compiler backend is used during engine execution.
+[11/29/2026-19:04:01] [I] [TRT] Engine generation completed in 24.9851 seconds.
+[11/29/2026-19:04:01] [I] [TRT] [MemUsageStats] Peak memory usage of TRT CPU/GPU memory allocators: CPU 0 MiB, GPU 2805 MiB
+[11/29/2026-19:04:01] [I] Created engine with size: 1035.84 MiB
+[11/29/2026-19:04:01] [I] Engine built in 25.5155 sec.
+[11/29/2026-19:04:02] [W] [TRT] Could not read cache from: /tmp/kirari-drba4k-prewarm-20261129/product-cache/.aji-build-3500516387-418454246/timing.cache. A new cache will be generated and written.
+[11/29/2026-19:04:02] [I] [TRT] Serialized 27 bytes of code generator cache.
+[11/29/2026-19:04:02] [I] [TRT] Serialized 705286 bytes of compilation cache.
+[11/29/2026-19:04:02] [I] [TRT] Serialized 1530 timing cache entries
+[11/29/2026-19:04:02] [I] [TRT] Saved 864601 bytes of timing cache to /tmp/kirari-drba4k-prewarm-20261129/product-cache/.aji-build-3500516387-418454246/timing.cache
+[11/29/2026-19:04:02] [I] [TRT] Loaded engine size: 1035 MiB
+[11/29/2026-19:04:02] [I] Engine deserialized in 0.0995015 sec.
+[11/29/2026-19:04:02] [I] Skipped inference phase since --skipInference is added.
+&&&& PASSED TensorRT.trtexec [TensorRT v110300] [b99] # /tmp/kirari-rife-verdict-v3.9Xrwaa/build/src/gpu/cuda/backend/trtexec --onnx=/tmp/kirari-drba4k-prewarm-20261129/model.onnx --device=0 --stronglyTyped --skipInference --builderOptimizationLevel=3 --tilingOptimizationLevel=0 --profilingVerbosity=detailed --exportLayerInfo=/tmp/kirari-drba4k-prewarm-20261129/product-cache/.aji-build-3500516387-418454246/prewarm.layers.json --timingCacheFile=/tmp/kirari-drba4k-prewarm-20261129/product-cache/.aji-build-3500516387-418454246/timing.cache
+[kirari] trtexec : code 0 après 26.1 s
+[kirari] sérialisation à cache chaud
+&&&& RUNNING TensorRT.trtexec [TensorRT v110300] [b99] # /tmp/kirari-rife-verdict-v3.9Xrwaa/build/src/gpu/cuda/backend/trtexec --onnx=/tmp/kirari-drba4k-prewarm-20261129/model.onnx --saveEngine=/tmp/kirari-drba4k-prewarm-20261129/product-cache/.aji-build-3500516387-418454246/model.engine --device=0 --stronglyTyped --skipInference --builderOptimizationLevel=3 --tilingOptimizationLevel=0 --profilingVerbosity=detailed --exportLayerInfo=/tmp/kirari-drba4k-prewarm-20261129/product-cache/.aji-build-3500516387-418454246/layers.json --timingCacheFile=/tmp/kirari-drba4k-prewarm-20261129/product-cache/.aji-build-3500516387-418454246/timing.cache
+[11/29/2026-19:04:02] [I] === Model Options ===
+[11/29/2026-19:04:02] [I] Format: ONNX
+[11/29/2026-19:04:02] [I] Model: /tmp/kirari-drba4k-prewarm-20261129/model.onnx
+[11/29/2026-19:04:02] [I] Output:
+[11/29/2026-19:04:02] [I] === Build Options ===
+[11/29/2026-19:04:02] [I] Memory Pools: workspace: default, dlaSRAM: default, dlaLocalDRAM: default, dlaGlobalDRAM: default, tacticSharedMem: default
+[11/29/2026-19:04:02] [I] avgTiming: 8
+[11/29/2026-19:04:02] [I] Precision: Strongly Typed
+[11/29/2026-19:04:02] [I] Layer Device Types: 
+[11/29/2026-19:04:02] [I] Decomposable Attentions: 
+[11/29/2026-19:04:02] [I] Refit: Disabled
+[11/29/2026-19:04:02] [I] Strip weights: Disabled
+[11/29/2026-19:04:02] [I] Version Compatible: Disabled
+[11/29/2026-19:04:02] [I] ONNX Plugin InstanceNorm: Disabled
+[11/29/2026-19:04:02] [I] ONNX kENABLE_UINT8_AND_ASYMMETRIC_QUANTIZATION_DLA flag: Disabled
+[11/29/2026-19:04:02] [I] ONNX kREPORT_CAPABILITY_DLA flag: Disabled
+[11/29/2026-19:04:02] [I] ONNX kADJUST_FOR_DLA flag: Disabled
+[11/29/2026-19:04:02] [I] ONNX kENABLE_PLUGIN_OVERRIDE flag: Disabled
+[11/29/2026-19:04:02] [I] TensorRT runtime: full
+[11/29/2026-19:04:02] [I] Lean DLL Path: 
+[11/29/2026-19:04:02] [I] Tempfile Controls: { in_memory: allow, temporary: allow }
+[11/29/2026-19:04:02] [I] Exclude Lean Runtime: Disabled
+[11/29/2026-19:04:02] [I] Sparsity: Disabled
+[11/29/2026-19:04:02] [I] Safe mode: Disabled
+[11/29/2026-19:04:02] [I] Build DLA standalone loadable: Disabled
+[11/29/2026-19:04:02] [I] Allow GPU fallback for DLA: Disabled
+[11/29/2026-19:04:02] [I] DirectIO mode: Disabled
+[11/29/2026-19:04:02] [I] Skip inference: Enabled
+[11/29/2026-19:04:02] [I] Save engine: /tmp/kirari-drba4k-prewarm-20261129/product-cache/.aji-build-3500516387-418454246/model.engine
+[11/29/2026-19:04:02] [I] Load engine: 
+[11/29/2026-19:04:02] [I] Profiling verbosity: 2
+[11/29/2026-19:04:02] [I] Tactic sources: Using default tactic sources
+[11/29/2026-19:04:02] [I] timingCacheMode: global
+[11/29/2026-19:04:02] [I] timingCacheFile: /tmp/kirari-drba4k-prewarm-20261129/product-cache/.aji-build-3500516387-418454246/timing.cache
+[11/29/2026-19:04:02] [I] Enable Compilation Cache: Enabled
+[11/29/2026-19:04:02] [I] Enable Monitor Memory: Disabled
+[11/29/2026-19:04:02] [I] CPU Only Mode: Disabled
+[11/29/2026-19:04:02] [I] errorOnTimingCacheMiss: Disabled
+[11/29/2026-19:04:02] [I] Preview Features: Use default preview flags.
+[11/29/2026-19:04:02] [I] MaxAuxStreams: -1
+[11/29/2026-19:04:02] [I] BuilderOptimizationLevel: 3
+[11/29/2026-19:04:02] [I] MaxTactics: -1
+[11/29/2026-19:04:02] [I] Weight Streaming: Disabled
+[11/29/2026-19:04:02] [I] Runtime Platform: Same As Build
+[11/29/2026-19:04:02] [I] Debug Tensors: 
+[11/29/2026-19:04:02] [I] Distributive Independence: Disabled
+[11/29/2026-19:04:02] [I] Mark Unfused Tensors As Debug Tensors: Disabled
+[11/29/2026-19:04:02] [I] Input(s)s format: CHW
+[11/29/2026-19:04:02] [I] Output(s)s format: CHW
+[11/29/2026-19:04:02] [I] Input build shapes: model
+[11/29/2026-19:04:02] [I] === System Options ===
+[11/29/2026-19:04:02] [I] Device: 0
+[11/29/2026-19:04:02] [I] DLACore: 
+[11/29/2026-19:04:02] [I] Loaded static plugins:
+[11/29/2026-19:04:02] [I] DLA Workspace Allocation Strategy: default
+[11/29/2026-19:04:02] [I] setPluginsToSerialize:
+[11/29/2026-19:04:02] [I] dynamicPlugins:
+[11/29/2026-19:04:02] [I] ignoreParsedPluginLibs: 0
+[11/29/2026-19:04:02] [I] 
+[11/29/2026-19:04:02] [I] === Inference Options ===
+[11/29/2026-19:04:02] [I] Batch: Explicit
+[11/29/2026-19:04:02] [I] Input inference shapes: model
+[11/29/2026-19:04:02] [I] Iterations: 10
+[11/29/2026-19:04:02] [I] Duration: 3s (+ 200ms warm up)
+[11/29/2026-19:04:02] [I] Sleep time: 0ms
+[11/29/2026-19:04:02] [I] Idle time: 0ms
+[11/29/2026-19:04:02] [I] Inference Streams: 1
+[11/29/2026-19:04:02] [I] ExposeDMA: Disabled
+[11/29/2026-19:04:02] [I] Data transfers: Disabled
+[11/29/2026-19:04:02] [I] Spin-wait: Enabled
+[11/29/2026-19:04:02] [I] Multithreading: Disabled
+[11/29/2026-19:04:02] [I] CUDA Graph: Enabled
+[11/29/2026-19:04:02] [I] Time Deserialize: Disabled
+[11/29/2026-19:04:02] [I] Time Refit: Disabled
+[11/29/2026-19:04:02] [I] NVTX verbosity: 2
+[11/29/2026-19:04:02] [I] Persistent Cache Ratio: 0
+[11/29/2026-19:04:02] [I] Optimization Profile Index: 0
+[11/29/2026-19:04:02] [I] Weight Streaming Budget: 100.000000%
+[11/29/2026-19:04:02] [I] Accuracy Algorithm: L0
+[11/29/2026-19:04:02] [I] Absolute Tolerance (atol): 1e-05
+[11/29/2026-19:04:02] [I] Relative Tolerance (rtol): 1e-05
+[11/29/2026-19:04:02] [I] Inputs:
+[11/29/2026-19:04:02] [I] Debug Tensor Save Destinations:
+[11/29/2026-19:04:02] [I] Dump All Debug Tensor in Formats: 
+[11/29/2026-19:04:02] [I] === Reporting Options ===
+[11/29/2026-19:04:02] [I] Verbose: Disabled
+[11/29/2026-19:04:02] [I] Averages: 10 inferences
+[11/29/2026-19:04:02] [I] Percentiles: 90,95,99
+[11/29/2026-19:04:02] [I] Dump refittable layers:Disabled
+[11/29/2026-19:04:02] [I] Dump output: Disabled
+[11/29/2026-19:04:02] [I] Profile: Disabled
+[11/29/2026-19:04:02] [I] Export timing to JSON file: 
+[11/29/2026-19:04:02] [I] Export output to JSON file: 
+[11/29/2026-19:04:02] [I] Export profile to JSON file: 
+[11/29/2026-19:04:02] [I] 
+[11/29/2026-19:04:02] [I] === Device Information ===
+[11/29/2026-19:04:02] [I] Available Devices: 
+[11/29/2026-19:04:02] [I]   Device 0: "NVIDIA GeForce RTX 4070 Ti" UUID: GPU-734b8f77-0247-bd1e-82eb-5a94bb031e31
+[11/29/2026-19:04:02] [I] Selected Device: NVIDIA GeForce RTX 4070 Ti
+[11/29/2026-19:04:02] [I] Selected Device ID: 0
+[11/29/2026-19:04:02] [I] Selected Device UUID: GPU-734b8f77-0247-bd1e-82eb-5a94bb031e31
+[11/29/2026-19:04:02] [I] Compute Capability: 8.9
+[11/29/2026-19:04:02] [I] SMs: 60
+[11/29/2026-19:04:02] [I] Device Global Memory: 11891 MiB
+[11/29/2026-19:04:02] [I] Shared Memory per SM: 100 KiB
+[11/29/2026-19:04:02] [I] Memory Bus Width: 192 bits (ECC disabled)
+[11/29/2026-19:04:02] [I] Application Compute Clock Rate: 2.73 GHz
+[11/29/2026-19:04:02] [I] Application Memory Clock Rate: 10.501 GHz
+[11/29/2026-19:04:02] [I] 
+[11/29/2026-19:04:02] [I] Note: The application clock rates do not reflect the actual clock rates that the GPU is currently running at.
+[11/29/2026-19:04:02] [I] 
+[11/29/2026-19:04:02] [I] TensorRT version: 11.3.0
+[11/29/2026-19:04:02] [I] Loading standard plugins
+[11/29/2026-19:04:02] [I] [TRT] [MemUsageChange] Init CUDA: CPU +0, GPU +0, now: CPU 29, GPU 2432 (MiB)
+[11/29/2026-19:04:02] [I] Start parsing network model.
+[11/29/2026-19:04:02] [I] [TRT] ----------------------------------------------------------------
+[11/29/2026-19:04:02] [I] [TRT] Input filename:   /tmp/kirari-drba4k-prewarm-20261129/model.onnx
+[11/29/2026-19:04:02] [I] [TRT] ONNX IR version:  0.0.8
+[11/29/2026-19:04:02] [I] [TRT] Opset version:    17
+[11/29/2026-19:04:02] [I] [TRT] Producer name:    pytorch
+[11/29/2026-19:04:02] [I] [TRT] Producer version: 2.15.0
+[11/29/2026-19:04:02] [I] [TRT] Domain:           
+[11/29/2026-19:04:02] [I] [TRT] Model version:    0
+[11/29/2026-19:04:02] [I] [TRT] Doc string:       
+[11/29/2026-19:04:02] [I] [TRT] ----------------------------------------------------------------
+[11/29/2026-19:04:02] [I] Finished parsing network model. Parse time: 0.0254842
+[11/29/2026-19:04:02] [I] [TRT] Loaded 864601 bytes of cache from file: /tmp/kirari-drba4k-prewarm-20261129/product-cache/.aji-build-3500516387-418454246/timing.cache
+[11/29/2026-19:04:02] [I] [TRT] [MemUsageChange] Init builder kernel library: CPU +208, GPU +4, now: CPU 526, GPU 2436 (MiB)
+[11/29/2026-19:04:02] [I] [TRT] Global timing cache in use. Profiling results in this builder pass will be stored.
+[11/29/2026-19:04:03] [I] [TRT] Compiler backend is used during engine build.
+[11/29/2026-19:04:03] [I] [TRT] [GraphReduction] The approximate region cut reduction algorithm is called.
+[11/29/2026-19:04:03] [I] [TRT] Detected 6 inputs and 1 output network tensors.
+[11/29/2026-19:04:04] [I] [TRT] Total Host Persistent Memory: 261984 bytes
+[11/29/2026-19:04:04] [I] [TRT] Total Device Persistent Memory: 1753088 bytes
+[11/29/2026-19:04:04] [I] [TRT] Max Scratch Memory: 133693440 bytes
+[11/29/2026-19:04:04] [I] [TRT] [BlockAssignment] Started assigning block shifts. This will take 133 steps to complete.
+[11/29/2026-19:04:04] [I] [TRT] [BlockAssignment] Algorithm ShiftNTopDown took 20.3457ms to assign 27 blocks to 133 nodes requiring 604950528 bytes.
+[11/29/2026-19:04:04] [I] [TRT] Total Activation Memory: 604950528 bytes
+[11/29/2026-19:04:04] [I] [TRT] Total Weights Memory: 10682756 bytes
+[11/29/2026-19:04:04] [I] [TRT] Compiler backend is used during engine execution.
+[11/29/2026-19:04:04] [I] [TRT] Engine generation completed in 1.70487 seconds.
+[11/29/2026-19:04:04] [I] [TRT] [MemUsageStats] Peak memory usage of TRT CPU/GPU memory allocators: CPU 0 MiB, GPU 15 MiB
+[11/29/2026-19:04:04] [I] Created engine with size: 11.3526 MiB
+[11/29/2026-19:04:04] [I] Engine built in 2.00339 sec.
+[11/29/2026-19:04:04] [I] [TRT] Loaded 864601 bytes of cache from file: /tmp/kirari-drba4k-prewarm-20261129/product-cache/.aji-build-3500516387-418454246/timing.cache
+[11/29/2026-19:04:04] [I] [TRT] Serialized 27 bytes of code generator cache.
+[11/29/2026-19:04:04] [I] [TRT] Serialized 705286 bytes of compilation cache.
+[11/29/2026-19:04:04] [I] [TRT] Serialized 1530 timing cache entries
+[11/29/2026-19:04:04] [I] [TRT] Saved 864601 bytes of timing cache to /tmp/kirari-drba4k-prewarm-20261129/product-cache/.aji-build-3500516387-418454246/timing.cache
+[11/29/2026-19:04:04] [I] Engine deserialized in 0.00996421 sec.
+[11/29/2026-19:04:04] [I] Skipped inference phase since --skipInference is added.
+&&&& PASSED TensorRT.trtexec [TensorRT v110300] [b99] # /tmp/kirari-rife-verdict-v3.9Xrwaa/build/src/gpu/cuda/backend/trtexec --onnx=/tmp/kirari-drba4k-prewarm-20261129/model.onnx --saveEngine=/tmp/kirari-drba4k-prewarm-20261129/product-cache/.aji-build-3500516387-418454246/model.engine --device=0 --stronglyTyped --skipInference --builderOptimizationLevel=3 --tilingOptimizationLevel=0 --profilingVerbosity=detailed --exportLayerInfo=/tmp/kirari-drba4k-prewarm-20261129/product-cache/.aji-build-3500516387-418454246/layers.json --timingCacheFile=/tmp/kirari-drba4k-prewarm-20261129/product-cache/.aji-build-3500516387-418454246/timing.cache
+[kirari] trtexec : code 0 après 2.5 s

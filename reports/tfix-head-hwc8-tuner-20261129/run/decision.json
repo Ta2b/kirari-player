@@ -1,0 +1,8 @@
+{
+  "eligible": false,
+  "schedule": "GPU unique / ABBA",
+  "gpu_before": "NVIDIA GeForce RTX 4070 Ti, 620.70.06, 40.82, 26.84, 315, 5001, 3794, 24",
+  "reason": "aucune pr\u00e9s\u00e9lection p50/p95 \u22655%",
+  "gpu_after": "NVIDIA GeForce RTX 4070 Ti, 620.70.06, 56.34, 211.85, 2820, 10501, 3708, 94",
+  "retained_with_input_bytes": 52021047
+}

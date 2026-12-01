@@ -1,0 +1,12 @@
+{
+  "phase": "quality",
+  "completed": false,
+  "prepare_sha256": "21f20b328f8bac4d1a5219471c7947fcbebf4bbcc5d8927da9b3c2917d7ea835",
+  "assertions": 140,
+  "strict_gate": {
+    "floor": 75.5711,
+    "db": 75.6936,
+    "against_float": true,
+    "fallback": false
+  }
+}

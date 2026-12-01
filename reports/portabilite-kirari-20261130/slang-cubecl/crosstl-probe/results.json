@@ -1,0 +1,36 @@
+{
+  "scalar": {
+    "threads": 64,
+    "translation": "emitted",
+    "slangc_exit": 0,
+    "slangc_diagnostic": "",
+    "spirv_val_exit": 0,
+    "spirv_val_diagnostic": ""
+  },
+  "shared": {
+    "threads": 64,
+    "translation": "emitted",
+    "slangc_exit": 0,
+    "slangc_diagnostic": "",
+    "spirv_val_exit": 0,
+    "spirv_val_diagnostic": ""
+  },
+  "shuffle_full": {
+    "threads": 32,
+    "translation": "emitted",
+    "slangc_exit": 0,
+    "slangc_diagnostic": "",
+    "spirv_val_exit": 0,
+    "spirv_val_diagnostic": ""
+  },
+  "shuffle_mask": {
+    "threads": 32,
+    "translation": "refused",
+    "diagnostic": "CudaWarpIntrinsicUnsupportedError: __shfl_xor_sync with a mask that is not a literal naming all 32 lanes of a warp, so not every invocation reaches the emulation's barrier; a CUDA warp is 32 threads of consecutive index, and on slang the wave size follows the compilation target (WaveGetLaneCount) (target slang) [project.translate.slang-cuda-warp-intrinsic-unsupported]"
+  },
+  "inline_ptx": {
+    "threads": 32,
+    "translation": "refused",
+    "diagnostic": "CudaImportRefused: CrossGL cannot represent 1 CUDA construct: CUDA inline PTX asm volatile(\"brev.b32 %0, %1;\"): CrossGL has no inline assembly (target cgl) [project.translate.cuda-import-unsupported]"
+  }
+}

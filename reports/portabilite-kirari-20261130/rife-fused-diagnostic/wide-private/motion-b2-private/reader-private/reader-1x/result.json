@@ -1,0 +1,32 @@
+{
+  "phase": "reader-1x",
+  "completed": true,
+  "prepare_sha256": "1985e2635ef64ef9913b8a6b6df8448c6e06f99b531d8585292db8e86ba98955",
+  "cache_unchanged": true,
+  "source_pairs": 185,
+  "interpolated": 172,
+  "cuts": 2,
+  "held": 11,
+  "fresh": 361,
+  "confirmed_fresh": 360,
+  "confirmed_fresh_hz": 45.271213661969554,
+  "visible_p50_ms": 18.196,
+  "visible_p95_ms": 30.323700000000002,
+  "visible_p99_ms": 44.972320000000096,
+  "dropped": 2,
+  "missing": 9,
+  "gpu_timings": {
+    "engine": {
+      "samples": 172,
+      "p50_ms": 26.74,
+      "p95_ms": 29.71
+    },
+    "warp": {
+      "samples": 172,
+      "p50_ms": 0.16,
+      "p95_ms": 0.33
+    }
+  },
+  "eof_last_pts_us": 7966000,
+  "scope": "real native1080 motion reader one functional warm run; pixel quality established separately on exact stress/Nia direct ring and independent fields; no ABBA or per-frame visual equivalence claim"
+}

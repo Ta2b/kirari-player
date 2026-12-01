@@ -1,0 +1,9 @@
+start 4x4-share
+ptxas info    : 0 bytes gmem
+ptxas info    : Compiling entry function 'fused_head' for 'sm_89'
+ptxas info    : Function properties for fused_head
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 196 registers, used 1 barriers, 448 bytes cmem[0]
+ptxas info    : Compile time = 321.013 ms
+
+4x4-share {'registers': 196, 'static_shared': 0, 'metadata_shared': 12288, 'stack': 0, 'local': 0, 'hmma_instructions': 136, 'cubin_sha': '6a11ad6348b8fd1a3763236dc3be330466b7a3cbdecd9c823b745edfee58dab1', 'no_stack_local': True, 'compiler_arch': 89, 'num_warps': 4}

@@ -34,6 +34,7 @@
 #include "app/play/present_level.h"
 #include "app/play/present_watch.h"
 #include "app/play/ring_watcher.h"
+#include "app/play/snapshot_presented.h"
 #include "app/play/source_grade.h"
 #include "app/play/video_rate.h"
 #include "app/play/vulkan_share.h"
@@ -173,6 +174,7 @@ struct PlaceboScreen::Impl {
                                              std::span<const pl_overlay> layers) const;
   pl_tex composed = nullptr;
   std::optional<ComposeKey> composed_key;
+  bool composed_video_only = false;  // propriété du contenu gardé, pas des overlays de la nouvelle demande
   std::uint64_t recompositions = 0;  // compositions gardées refaites, puis recopies sans recomposition
   std::uint64_t reuses = 0;
   // L'interface par-dessus la composition ; un refus est écrit au journal une fois, la lecture
@@ -180,11 +182,19 @@ struct PlaceboScreen::Impl {
   void draw_ui(const ImDrawData* ui, const pl_frame& target, std::uint64_t serial = 0);
   std::expected<void, Refusal> save_snapshot(const pl_frame* image, const pl_frame& target, OutputSize out,
                                              const ImDrawData* ui, const std::filesystem::path& path);
+  bool snapshot_readable(const pl_frame& target, pl_tex tex) const;
+  bool snapshot_clean_possible(const pl_frame& target) const;
+  std::expected<void, Refusal> save_presented_snapshot(const pl_frame& target, pl_tex tex,
+                                                       const std::filesystem::path& path);
+  // false : aucune composition n'a eu lieu ; le chemin normal peut encore rendre l'image.
+  std::expected<bool, Refusal> compose_snapshot_video(const pl_frame* image, const pl_frame& target,
+                                                      OutputSize out, const RingFrame* frame);
   // L'instantané demandé (--snapshot), numéroté s'il y en a plusieurs ; un refus est écrit au journal.
   void take_snapshot(const pl_frame* image, const pl_frame& target, OutputSize out,
-                     const ImDrawData* drawn_ui);
+                     const ImDrawData* drawn_ui, const RingFrame* frame, pl_tex presented = nullptr,
+                     std::string_view refusal = {});
   // Ce que le masque des effets posait sur l'image de l'instantané (carte là ou non, part retenue).
-  void note_snapshot_effects(const std::string& name) const;
+  void note_snapshot_effects(const std::string& name, const RingFrame* frame) const;
   std::string device_choice;  // la carte préférée à l'ouverture (B37-01), lue par libplacebo
   std::shared_ptr<spdlog::logger> channel;
   SDL_Window* window = nullptr;
@@ -239,6 +249,7 @@ struct PlaceboScreen::Impl {
   bool fullscreen = false;
   bool hdr_output = false;
   std::optional<std::filesystem::path> snapshot;
+  SnapshotFilter snapshot_filter;
   int snapshot_count = 1;  // présentations à écrire, numérotées s'il y en a plusieurs
   int snapshot_index = 0;
   std::optional<render::Grade> grade;  // absent si les hooks ne se lisent pas (dit au journal)
@@ -286,7 +297,9 @@ struct PlaceboScreen::Impl {
   bool frame_graded = false;    // l'image montrée a été gradée avant le warp (RingFrame::graded)
   // Le grade que l'écran applique, publié à chaque présentation pour le grade avant le warp (source_grade.h).
   std::shared_ptr<SourceGradeShare> source_grade_share = std::make_shared<SourceGradeShare>();
-  void publish_source_grade(const pl_color_space& target);
+  std::optional<std::uint32_t> source_grade_generation;
+  bool source_grade_published = false;  // première vraie présentation du ring courant
+  void publish_source_grade(const pl_color_space& target, std::uint32_t generation);
   // Avant chaque présentation, sur target_color : le grade en attente, le choix PQ ou SDR, KWin, puis la
   // publication au grade avant le warp.
   void ready_grade(const RingFrame* frame);
@@ -309,8 +322,8 @@ struct PlaceboScreen::Impl {
   }
   std::int64_t shown_pts = kNoPts;  // l'image montrée, pour le journal d'un instantané
   bool shown_source = false;        // une source, pas un instant interpolé
-  // Gradée avant le warp, l'image est déjà dans l'espace de la sortie : ni conversion ni compression.
-  pl_color_space frame_color() const { return frame_graded ? target_color : source; }
+  // Gradée avant le warp, l'image est encodée en HDR10, même si la sortie actuelle a changé de domaine.
+  pl_color_space frame_color() const { return encoded_frame_color(source, target_color, frame_graded); }
   int sharpness = 0;                       // posé par set_finish, 0 à 100 %
   std::optional<render::Sharpen> sharpen;  // absent si le hook ne se lit pas (dit au journal)
   // Anime4K de la chaîne ouverte (set_anime4k) : ses shaders passent devant la netteté et le grade.

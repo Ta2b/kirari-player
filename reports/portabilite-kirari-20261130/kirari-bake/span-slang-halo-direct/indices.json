@@ -1,0 +1,30 @@
+{
+  "shared_a_vectors": 1224,
+  "packed_b_half_words": 36864,
+  "profiles": [
+    {
+      "size_wh": [
+        17,
+        13
+      ],
+      "groups": [
+        2,
+        1,
+        1
+      ],
+      "unique_fp16_output_words": 14144
+    },
+    {
+      "size_wh": [
+        960,
+        540
+      ],
+      "groups": [
+        60,
+        17,
+        1
+      ],
+      "unique_fp16_output_words": 33177600
+    }
+  ]
+}

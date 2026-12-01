@@ -1,0 +1,9 @@
+{
+  "status": "stopped",
+  "stock_source_sha256": "d69a40b565a3bf7041523f045ddc6b53cac724228a68b51211b4a4e2104cef6a",
+  "stock_plan_sha256": "2a9fe9d6bbfe46e8d07fa8baf58236033f2c7793ba095331ad24d6f2b77fea9d",
+  "cases": {},
+  "gpu_attempted": true,
+  "plan_sha256": "3d054d89851c549967e0d6d39a3088430b7ca9a8e84f2819f828adc752382c1f",
+  "reason": "binding r\u00e9el chang\u00e9"
+}

@@ -1,0 +1,27 @@
+{
+  "commit": "fb6b1b58d4d3054904bbaff3ec60e23b322b2168",
+  "gpu": false,
+  "fingerprints": {
+    "RIFE": "3eb732be3f43e5ab",
+    "GMFSS": "fab4cd93469e935af014bfea0128a609c082afafb0b3bc4badbf59c930b9e176"
+  },
+  "sha256": {
+    "stage/kirari_backend_tensorrt.so": "a8b7ea2f2201cb57c656453ff2172c2a64aaf559c6bf7a9bacf09e19ae59bb5c",
+    "rife_native_net.cu.o": "be8c97c198ae1a7dc8562ab12cbf4ba036768a4eaa002ff76c2908194de1a44b",
+    "tensorrt_rife_fused.cpp.o": "ccfe357e4a8e728eaad662bb0b7a5e912630095735c42537db3187a219c40ff7",
+    "tensorrt_gmfss_fused.cpp.o": "1eeafaabdd62b942efaacc3f96167740381a4dae2bc473e12fbef9c42baef4ed",
+    "gmfss_trial.cpp.o": "75c9a9936255fd550f38d9b9a10ea1370c0e94492ac3e1c2dc58454acb606b36",
+    "probe.patch": "3fd5706a1d2e3ebc5d3c13c2bde60b97b12e9e3bd05e9e8e9c17162bc19c75e4",
+    "overlay/src/gpu/cuda/backend/rife_tile_shortlist_data.h": "ee341dc66d9fd026fe936e6b254130e4494d9b6ed111396b0ce759088c864281",
+    "overlay/src/gpu/cuda/backend/rife_tile_shortlist.h": "32d553680b225d01289c0bbb71c2503b61c7f11361bf630bb1908c275a7516a9"
+  },
+  "shortlist": {
+    "calibration_log_sha256": "d4f48e38ae6dfd4da099e0b0467d2efc030cd25cc38963081ec388adc616b32d",
+    "heldout_log_sha256": "035b12fa5c5ca7968a33422361348262052aadcb7981e225253babb75d5c4b85",
+    "calibration_fingerprint": "829552d84555cebc",
+    "layers": 171,
+    "base_configs": 483,
+    "heldout_winners_covered": 171,
+    "header_sha256": "ee341dc66d9fd026fe936e6b254130e4494d9b6ed111396b0ce759088c864281"
+  }
+}

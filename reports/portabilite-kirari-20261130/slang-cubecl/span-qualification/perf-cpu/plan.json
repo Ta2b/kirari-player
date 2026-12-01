@@ -1,0 +1,56 @@
+{
+  "gpu": false,
+  "arms": [
+    {
+      "family": "vertical-wino",
+      "quality_source_sha256": "5bb21dd56cd1286f3470054835884f77e6f79c2319386380cc3dc77ea0eb5163",
+      "quality_binary_sha256": "1ec93b6c262b94bf6b70e09e05c1bfab4c5fab7807885f5e5d997a664d96a055",
+      "source_sha256": "b2e19dd53e04ef6f15569b9a433802334d2ca5d005b088f8eeca5dccbaee5024",
+      "binary_sha256": "275b589fba2a9a38d0a4970e63893ee253890a71d2e94b0913228700cf9401f3",
+      "binary": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/slang-cubecl/span-qualification/perf-cpu/vertical-wino",
+      "compile": [
+        "g++",
+        "-std=c++23",
+        "-O2",
+        "-Wall",
+        "-Wextra",
+        "-Werror",
+        "-Wno-missing-field-initializers",
+        "-I/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src",
+        "-I/home/ta2b/Documents/AnimeJaNai-AutoHDR/vulkan-headers/include",
+        "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/slang-cubecl/span-qualification/perf-cpu/vertical-wino.cpp",
+        "-l:libvulkan.so.1",
+        "-o",
+        "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/slang-cubecl/span-qualification/perf-cpu/vertical-wino"
+      ]
+    },
+    {
+      "family": "gate-cat",
+      "quality_source_sha256": "dd8ff20253fdad746e47dcf8529a10bb28d92b6e14a875ad959fa7c92543d4cb",
+      "quality_binary_sha256": "2d16ed8a5d502a48d8aebec9534a1c8ed9207efb9330849a153d3a50de354443",
+      "source_sha256": "b071dd99f98e4f0fe7250aaf35701c0ed66fca182dac8bed7242140fa88ce02b",
+      "binary_sha256": "51f7b8a45268c1e38801c45cde1651c6d41da39052e4f17b49bac2251492990d",
+      "binary": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/slang-cubecl/span-qualification/perf-cpu/gate-cat",
+      "compile": [
+        "g++",
+        "-std=c++23",
+        "-O2",
+        "-Wall",
+        "-Wextra",
+        "-Werror",
+        "-Wno-missing-field-initializers",
+        "-I/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src",
+        "-I/home/ta2b/Documents/AnimeJaNai-AutoHDR/vulkan-headers/include",
+        "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/slang-cubecl/span-qualification/perf-cpu/gate-cat.cpp",
+        "-l:libvulkan.so.1",
+        "-o",
+        "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/slang-cubecl/span-qualification/perf-cpu/gate-cat"
+      ]
+    }
+  ],
+  "headers": {
+    "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/slang/network.h": "9ee99662cc83c351991c4c76cee32c9ace7ea7eb535c802014d2b3e0dc633897",
+    "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/slang/plan.h": "d701bb3b063f1939fe47a7a0821d4e3006e329427c4a91dbd0dc12b38f7c0fe7",
+    "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/slang/vulkan.h": "e401b09eef828f0d54b2457dbe3ae4704b8bb4eeea383eb56ded73f2767d0c85"
+  }
+}

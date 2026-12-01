@@ -1,0 +1,10 @@
+[
+  "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/trt-11.5-candidat/oss-build/trtexec",
+  "--loadEngine=/tmp/kirari-gmflow-prefix-xthd4e6p/prefix-build/model.plan",
+  "--loadInputs=frames:/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/lot3-gmflow-m3.AEiSBV/cpu/mire-translation/input.f16",
+  "--warmUp=0",
+  "--duration=0",
+  "--iterations=1",
+  "--dumpRawBindingsToFile",
+  "--exportLayerInfo=/tmp/kirari-gmflow-prefix-xthd4e6p/prefix-infer/layers.json"
+]

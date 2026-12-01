@@ -1,0 +1,71 @@
+{
+  "temporalfix": {
+    "status": "cpu-only-no-threshold-imposed",
+    "device": "local-sync",
+    "oracle_provider": "CPUExecutionProvider",
+    "module_sha256": "e95b1e860bd04721fca8d20572c3b5626df22f9fcf6f14d859e4a3d4ac683458",
+    "input_sha256": "ac829b1004be0863f92247356bdb2d9b253f253e2885fdfc33d97a1ce3e4ee94",
+    "difference": {
+      "shape": [
+        1,
+        11,
+        68,
+        120
+      ],
+      "type": "float16",
+      "max_abs": 0.009398818016052246,
+      "mae": 0.00047346144794684016,
+      "p99_abs": 0.0018839958356693387,
+      "rms": 0.000633736156464654,
+      "exact_after_reference_rounding_fraction": 0.20199420677361854,
+      "sha256_output_f16": "270b9d6d0ed872eb6dc766cf849a9ba58801e65269d8339abf92d6f4fb25e3bc",
+      "sha256_oracle_f32": "4feebf10304eb91e3fbdf2ea5638769571e6d7a2a4344e512bb05250e7a08fac"
+    }
+  },
+  "rife": {
+    "status": "cpu-only-no-threshold-imposed",
+    "device": "local-sync",
+    "oracle_provider": "CPUExecutionProvider",
+    "module_sha256": "34889c342c8407ad51eb0ccc744551cf5630b92c21d93d1d7c3f465eec76ea8b",
+    "input_sha256": "e0b965b5dc3c0a4f43bef0d7b1036790b3553871a8cb86bf93535854b5493cee",
+    "difference": {
+      "shape": [
+        1,
+        52,
+        192,
+        320
+      ],
+      "type": "float16",
+      "max_abs": 0.02472400665283203,
+      "mae": 0.00039971907958320394,
+      "p99_abs": 0.005311300978064537,
+      "rms": 0.0010394401532243908,
+      "exact_after_reference_rounding_fraction": 0.19730788010817307,
+      "sha256_output_f16": "ac044474a531cbaa2c5f666a30eed5ab31fbcceca9346730916a1ffe3938bb95",
+      "sha256_oracle_f32": "4df7d775de80d9e39fef13b7fd3651d20b39eda5183414e8c759a72d361c8225"
+    }
+  },
+  "span": {
+    "status": "cpu-only-no-threshold-imposed",
+    "device": "local-sync",
+    "oracle_provider": "CPUExecutionProvider",
+    "module_sha256": "a1083b61df1c4b8399cbebaeb6e6dd17e7a267ff31f08c16750f4272984087ba",
+    "input_sha256": "ee03e4cf008e2a5773a4f311e541a1f12b8b9b74753d803a9c127e140c1cd617",
+    "difference": {
+      "shape": [
+        1,
+        64,
+        540,
+        960
+      ],
+      "type": "float16",
+      "max_abs": 0.0026099681854248047,
+      "mae": 6.626214183774542e-05,
+      "p99_abs": 0.0003553330898284912,
+      "rms": 0.00010031623434523559,
+      "exact_after_reference_rounding_fraction": 0.3160496841242284,
+      "sha256_output_f16": "7bb79bf721ea587c5e289aba2f99e7e8871f5dbe140ad67711313fc189c4d957",
+      "sha256_oracle_f32": "8a4e8fbc7ba076e7196892e590d48c479fb42de132646f8c914615775aafafb5"
+    }
+  }
+}

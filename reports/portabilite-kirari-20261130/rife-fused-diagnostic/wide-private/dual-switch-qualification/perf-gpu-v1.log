@@ -1,0 +1,64 @@
+Filters: [.rife_dual_service_1x] [.rife_dual_service_1x]
+Randomness seeded to: 3356461844
+tests sans la couche de validation Vulkan (couche VK_LAYER_KHRONOS_validation absente) ; KIRARI_TEST_VULKAN_VALIDATION=require pour l'exiger
+[2026-11-30 20:45:36.373] [vk_compute] [info] appareil créé : NVIDIA GeForce RTX 4070 Ti (NVIDIA 620.70.06), Vulkan 1.3, UUID 734b8f770247bd1e82eb5a94bb031e31, PCI 0000:01:00.0, timeline, stockage 16 bits, fp16, int16, int8, contrôle des sous-groupes, sous-groupes pleins, atomiques float, sous-groupes de 32, push 256 o, groupe 1024 invocations, partagée 49152 o, tampon 4294967295 o, matrices coopératives activées, modèle mémoire Vulkan, matrices FP8
+DUAL_SERVICE 0 image 0 17.689078
+DUAL_SERVICE 0 image 1 19.570205
+DUAL_SERVICE 0 image 2 18.025079
+DUAL_SERVICE 0 image 3 19.412819
+DUAL_SERVICE 0 image 4 18.809192
+DUAL_SERVICE 0 image 5 18.328527
+DUAL_SERVICE 0 image 6 19.702456
+DUAL_SERVICE 1 motion 0 21.454372
+DUAL_SERVICE 1 motion 1 22.516028
+DUAL_SERVICE 1 motion 2 21.279705
+DUAL_SERVICE 1 motion 3 22.788808
+DUAL_SERVICE 1 motion 4 22.542158
+DUAL_SERVICE 1 motion 5 24.254049
+DUAL_SERVICE 1 motion 6 26.794409
+DUAL_SERVICE 2 motion 0 31.620233
+DUAL_SERVICE 2 motion 1 26.243776
+DUAL_SERVICE 2 motion 2 26.999770
+DUAL_SERVICE 2 motion 3 26.802036
+DUAL_SERVICE 2 motion 4 26.014179
+DUAL_SERVICE 2 motion 5 22.080132
+DUAL_SERVICE 2 motion 6 22.919171
+DUAL_SERVICE 3 image 0 19.749520
+DUAL_SERVICE 3 image 1 20.095954
+DUAL_SERVICE 3 image 2 24.647361
+DUAL_SERVICE 3 image 3 22.240615
+DUAL_SERVICE 3 image 4 21.699103
+DUAL_SERVICE 3 image 5 22.181237
+DUAL_SERVICE 3 image 6 21.011808
+DUAL_SERVICE 4 motion 0 22.634116
+DUAL_SERVICE 4 motion 1 25.751341
+DUAL_SERVICE 4 motion 2 26.616769
+DUAL_SERVICE 4 motion 3 22.789369
+DUAL_SERVICE 4 motion 4 31.282766
+DUAL_SERVICE 4 motion 5 25.604755
+DUAL_SERVICE 4 motion 6 25.395583
+DUAL_SERVICE 5 image 0 21.902696
+DUAL_SERVICE 5 image 1 19.250367
+DUAL_SERVICE 5 image 2 20.811195
+DUAL_SERVICE 5 image 3 22.878137
+DUAL_SERVICE 5 image 4 21.175366
+DUAL_SERVICE 5 image 5 23.328953
+DUAL_SERVICE 5 image 6 23.627119
+DUAL_SERVICE 6 image 0 17.720028
+DUAL_SERVICE 6 image 1 24.215154
+DUAL_SERVICE 6 image 2 22.881466
+DUAL_SERVICE 6 image 3 19.090164
+DUAL_SERVICE 6 image 4 21.156681
+DUAL_SERVICE 6 image 5 21.347696
+DUAL_SERVICE 6 image 6 21.618730
+DUAL_SERVICE 7 motion 0 25.714896
+DUAL_SERVICE 7 motion 1 26.145618
+DUAL_SERVICE 7 motion 2 24.417445
+DUAL_SERVICE 7 motion 3 25.944889
+DUAL_SERVICE 7 motion 4 25.440697
+DUAL_SERVICE 7 motion 5 21.545319
+DUAL_SERVICE 7 motion 6 28.793329
+DUAL_SERVICE_FINAL_RING_EXACT
+===============================================================================
+All tests passed (503 assertions in 1 test case)
+

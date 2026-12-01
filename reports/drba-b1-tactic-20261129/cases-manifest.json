@@ -1,0 +1,98 @@
+{
+  "source": "/home/ta2b/Downloads/[MTBB] Shingeki no Kyojin S1 (BD 1080p)/[MTBB] Shingeki no Kyojin - 01v2 (BD 1080p) [0FE64CCD].mkv",
+  "source_sha": "ddc246d71ef9b54dddce34414fd92d06797f930137bef7064bbb949bc4f2ec38",
+  "ort": "1.31.0",
+  "model": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/lecteur-zml/src/app/models/rife/distil_drba_v2_lite.onnx",
+  "piece": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/lot2-drba-reprise-20261128/profil/.cache/kirari/modeles/distil_drba_v2_lite-fusion2-1088x1920-40bda3486348dd1a-bloc1.onnx",
+  "cases": [
+    {
+      "name": "synthetic0",
+      "input": "synthetic0.input.f16",
+      "input_sha": "750c8815db847121f2d27963eead9d825f22daa8fd4883777be1342839d53e7d",
+      "oracle": "synthetic0.oracle.f32",
+      "oracle_sha": "32def16be9e4b97dfff92d19590491dedd6e9bb228324c2110d531cd73d03f51",
+      "kind": "activation synth\u00e9tique reproductible"
+    },
+    {
+      "name": "synthetic1",
+      "input": "synthetic1.input.f16",
+      "input_sha": "768fde044bb46ab69161d89c5a2a07f6c57de8d8f6dc350be4f482019bb1c340",
+      "oracle": "synthetic1.oracle.f32",
+      "oracle_sha": "688449a8237b3f135ec63a3007e3457f025538a3ac355410cf65985a377ddc59",
+      "kind": "activation synth\u00e9tique reproductible"
+    },
+    {
+      "name": "real0-tau0.5",
+      "input": "real0-tau0.5.input.f16",
+      "input_sha": "fac0ede74a385ce2d5e1f1262bb8cdb066ae6d83c31db61a081533977ae13467",
+      "oracle": "real0-tau0.5.oracle.f32",
+      "oracle_sha": "54556f581a1453d186d161b79256e7f79ecba909f5a8066a2a6e7d28a1c27051",
+      "kind": "trio r\u00e9el RGB24, noir centr\u00e9",
+      "seek": 220.0,
+      "pts": [
+        "220.011",
+        "220.053",
+        "220.095"
+      ],
+      "tau": 0.5,
+      "video_sha": "ddc246d71ef9b54dddce34414fd92d06797f930137bef7064bbb949bc4f2ec38"
+    },
+    {
+      "name": "real0-tau1.25",
+      "input": "real0-tau1.25.input.f16",
+      "input_sha": "2fc99fb417795843b7d6c083c6b1a382a82ceee96fdfe4c43897b3718ab4aef7",
+      "oracle": "real0-tau1.25.oracle.f32",
+      "oracle_sha": "fd60f391d3d83201bdfed617b4e9d1801097edbe1ac748c96d028cd6da6e58cf",
+      "kind": "trio r\u00e9el RGB24, noir centr\u00e9",
+      "seek": 220.0,
+      "pts": [
+        "220.011",
+        "220.053",
+        "220.095"
+      ],
+      "tau": 1.25,
+      "video_sha": "ddc246d71ef9b54dddce34414fd92d06797f930137bef7064bbb949bc4f2ec38"
+    },
+    {
+      "name": "real1-tau0.5",
+      "input": "real1-tau0.5.input.f16",
+      "input_sha": "3c7f6e1d22b4add78b0517d991c628d36787091e388e90dcd93ebcd1247aa86b",
+      "oracle": "real1-tau0.5.oracle.f32",
+      "oracle_sha": "8968063a09980758b42ae2286c3fb9e32cf71694caac326a5aee0b54f0bd2be7",
+      "kind": "trio r\u00e9el RGB24, noir centr\u00e9",
+      "seek": 245.0,
+      "pts": [
+        "245.036",
+        "245.078",
+        "245.12"
+      ],
+      "tau": 0.5,
+      "video_sha": "ddc246d71ef9b54dddce34414fd92d06797f930137bef7064bbb949bc4f2ec38"
+    },
+    {
+      "name": "real1-tau1.25",
+      "input": "real1-tau1.25.input.f16",
+      "input_sha": "2443f9501abdeae9894baa49d3da3930e928c2ad2e9213dd38143673001fa8ac",
+      "oracle": "real1-tau1.25.oracle.f32",
+      "oracle_sha": "80e04f11696517923684853497627804641f99e6aef29611294ed56b3f656928",
+      "kind": "trio r\u00e9el RGB24, noir centr\u00e9",
+      "seek": 245.0,
+      "pts": [
+        "245.036",
+        "245.078",
+        "245.12"
+      ],
+      "tau": 1.25,
+      "video_sha": "ddc246d71ef9b54dddce34414fd92d06797f930137bef7064bbb949bc4f2ec38"
+    },
+    {
+      "name": "held",
+      "input": "held.input.f16",
+      "input_sha": "fac0ede74a385ce2d5e1f1262bb8cdb066ae6d83c31db61a081533977ae13467",
+      "oracle": "held.oracle.f32",
+      "oracle_sha": "54556f581a1453d186d161b79256e7f79ecba909f5a8066a2a6e7d28a1c27051",
+      "kind": "dessin tenu (trois copies de la premi\u00e8re source)",
+      "tau": 0.5
+    }
+  ]
+}

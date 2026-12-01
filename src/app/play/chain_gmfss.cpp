@@ -1,7 +1,7 @@
 // GMFSS Fortuna Union dans la chaîne (upscale_gmfss.cpp) : ses deux graphes trouvés à côté de RIFE, fixés aux
 // plans remplis de la lecture, construits puis chargés. Le mélange (niveau Élevé : RIFE 4.26 et GMFSS au
-// milieu des paires fortes) à la taille où RIFE mesure ; GMFSS seul à la taille de travail. TensorRT
-// seulement (BackendCaps::gmfss : GMFlow et ses transformeurs). Un refus laisse RIFE seul, la raison au
+// milieu des paires fortes) à la taille où RIFE mesure ; GMFSS seul à la taille de travail.
+// TensorRT et ZML déclarent BackendCaps::gmfss. Un refus laisse RIFE seul, la raison au
 // journal, retenu pour la séance (C08-12).
 #include <algorithm>
 #include <cmath>
@@ -23,6 +23,8 @@
 #include "prepare/gmfss_fused.h"
 #include "prepare/gmfss_pair_split.h"
 
+#include "gpu/cuda_mode.h"
+
 namespace kirari::app::play {
 namespace {
 
@@ -31,6 +33,17 @@ namespace {
 constexpr double kGmfssPairFirstBuildS = 170.0;    // 179 s à 1280x768, ramenés à 1280x720
 constexpr double kGmfssFusionFirstBuildS = 220.0;  // à 640x384, sous kReferencePixels : telle quelle
 
+void use_native_manifests(GmfssModels& models, int h, int w) {
+  const auto log = log_channel("app");
+  if (auto manifest = prepare::derive_gmfss_pair(models.pair, models.pair, h, w))
+    models.pair = std::move(*manifest);
+  else
+    log->warn("GMFSS natif : paire non coupée ({}), TensorRT la garde entière", manifest.error().detail);
+  if (auto manifest = prepare::derive_gmfss_fused(models.fusion, h, w))
+    models.fusion = std::move(*manifest);
+  else
+    log->warn("GMFSS natif : fusion non coupée ({}), TensorRT la garde entière", manifest.error().detail);
+}
 }  // namespace
 
 GmfssCost gmfss_cost(WorkSize size, bool half) {
@@ -75,8 +88,8 @@ std::optional<bool> load_gmfss(Player& p, const gpu::BackendInit& init, ChainEng
     return true;
   }
   if (!c.backend->capabilities().gmfss) {
-    log->warn("GMFSS union : le moteur {} ne le fait pas tourner (TensorRT seulement), {}", c.backend_name,
-              without);
+    log->warn("GMFSS union : le moteur {} ne le fait pas tourner (TensorRT ou ZML requis), {}",
+              c.backend_name, without);
     return true;
   }
   // Un ancien export peut rester dans un dossier personnel devant les modèles neufs du paquet.
@@ -121,26 +134,15 @@ std::optional<bool> load_gmfss(Player& p, const gpu::BackendInit& init, ChainEng
   // --gmfss-native : les manifestes de la paire et de la fusion coupées (prepare/gmfss_pair_split.h,
   // prepare/gmfss_fused.h) ; un refus garde le graphe entier à TensorRT. La paire est FP16 : ses propres
   // poids.
-  std::filesystem::path pair_model = fixed->pair;
-  std::filesystem::path fusion_model = fixed->fusion;
-  if (p.options.gmfss_native) {
-    const int h = g.padded_height / 2;
-    const int w = g.padded_width / 2;
-    if (auto manifest = prepare::derive_gmfss_pair(fixed->pair, fixed->pair, h, w))
-      pair_model = std::move(*manifest);
-    else
-      log->warn("GMFSS natif : paire non coupée ({}), TensorRT la garde entière", manifest.error().detail);
-    if (auto manifest = prepare::derive_gmfss_fused(fixed->fusion, h, w))
-      fusion_model = std::move(*manifest);
-    else
-      log->warn("GMFSS natif : fusion non coupée ({}), TensorRT la garde entière", manifest.error().detail);
-  }
+  if (p.options.gmfss_native && gpu::is_cuda_backend(c.backend_name) &&
+      (init.trials & gpu::kTensorRtInference) == 0)
+    use_native_manifests(*fixed, g.padded_height / 2, g.padded_width / 2);
   auto pair =
-      build(pair_model, gpu::Shape{.dims = {1, kernels::kGmfssFramePlanes, g.padded_height, g.padded_width}},
+      build(fixed->pair, gpu::Shape{.dims = {1, kernels::kGmfssFramePlanes, g.padded_height, g.padded_width}},
             i18n::tr("GMFSS (pair)"), gpu::Lane::Pair, kGmfssPairFirstBuildS);
   if (!pair) return refused(pair.error());
   if (!*pair) return std::nullopt;
-  auto fusion = build(fusion_model, gpu::Shape{.dims = {1, 3, g.padded_height / 2, g.padded_width / 2}},
+  auto fusion = build(fixed->fusion, gpu::Shape{.dims = {1, 3, g.padded_height / 2, g.padded_width / 2}},
                       i18n::tr("GMFSS (fusion)"), gpu::Lane::Interpolate, kGmfssFusionFirstBuildS);
   if (!fusion) return refused(fusion.error());
   if (!*fusion) return std::nullopt;

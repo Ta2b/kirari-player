@@ -1,0 +1,149 @@
+// SPAN C1/C2 : F(2,3) sur les lignes, 3 prises horizontales. D'après span_native_wino_vertical.cuh.
+#version 460
+#extension GL_EXT_shader_16bit_storage : require
+#extension GL_EXT_shader_explicit_arithmetic_types_float16 : require
+#extension GL_KHR_cooperative_matrix : require
+#extension GL_KHR_memory_scope_semantics : require
+#extension GL_KHR_shader_subgroup_basic : require
+
+#ifndef SPAN_CHANNELS
+#define SPAN_CHANNELS 64
+#endif
+#if SPAN_CHANNELS != 64 && SPAN_CHANNELS != 48
+#error SPAN_CHANNELS doit valoir 48 ou 64
+#endif
+#if defined(SPAN_CUDA_ACC16)
+#define ACC float16_t
+#else
+#define ACC float
+#endif
+
+const uint channels = SPAN_CHANNELS;
+const uint tile_width = 32u;
+const uint tile_height = 4u;
+const uint halo_width = tile_width + 2u;
+const uint halo_height = tile_height + 2u;
+const uint pixel_words = channels / 8u;
+const uint subgroups = channels / 16u;
+const uint halo_words = halo_width * halo_height * pixel_words;
+const uint matrix_values = 16u * 16u;
+
+layout(local_size_x = 32 * (SPAN_CHANNELS / 16)) in;
+layout(push_constant) uniform Shape {
+  uint width;
+  uint height;
+#if defined(SPAN_ROW_RANGE)
+  uint first_row;
+  uint end_row;
+#endif
+} shape;
+layout(std430, binding = 0) readonly buffer Source { uvec4 data[]; } src;
+layout(std430, binding = 1) readonly buffer Weights { float16_t data[]; } weights;
+layout(std430, binding = 2) readonly buffer Bias { float data[]; } bias;
+layout(std430, binding = 3) writeonly buffer Destination { float16_t data[]; } dst;
+
+shared uvec4 halo[halo_words];
+shared float epilogue[subgroups * matrix_values];
+
+#define A coopmat<float16_t, gl_ScopeSubgroup, 16, 16, gl_MatrixUseA>
+#define B coopmat<float16_t, gl_ScopeSubgroup, 16, 16, gl_MatrixUseB>
+#define M coopmat<ACC, gl_ScopeSubgroup, 16, 16, gl_MatrixUseAccumulator>
+#define F coopmat<float, gl_ScopeSubgroup, 16, 16, gl_MatrixUseAccumulator>
+
+void stage_halo(uvec2 origin) {
+  for (uint word = gl_LocalInvocationIndex; word < halo_words; word += gl_WorkGroupSize.x) {
+    uint pixel = word / pixel_words;
+    ivec2 at = ivec2(origin) + ivec2(pixel % halo_width, pixel / halo_width) - 1;
+    uvec4 packed = uvec4(0u);
+    if (all(greaterThanEqual(at, ivec2(0))) && all(lessThan(at, ivec2(shape.width, shape.height)))) {
+      uint index = (uint(at.y) * shape.width + uint(at.x)) * pixel_words + word % pixel_words;
+      packed = src.data[index];
+    }
+    halo[word] = packed;
+  }
+}
+
+F inverse_component(M value) {
+  F result = F(value);
+#if defined(SPAN_CUDA_ACC16)
+  // Le noyau CUDA remplace les NaN par zéro et borne les infinis avant la transformée inverse.
+  for (int i = 0; i < result.length(); ++i) {
+    result[i] = isnan(result[i]) ? 0.0 : clamp(result[i], -65504.0, 65504.0);
+  }
+#endif
+  return result;
+}
+
+void store_row(F result, uvec2 origin, uint channel) {
+  uint slot = gl_SubgroupID * matrix_values;
+  coopMatStore(result, epilogue, slot, 16u, gl_CooperativeMatrixLayoutRowMajor);
+  subgroupMemoryBarrierShared();
+  subgroupBarrier();
+  for (uint i = gl_SubgroupInvocationID; i < matrix_values; i += gl_SubgroupSize) {
+    uint x = origin.x + i / 16u;
+    uint c = channel + i % 16u;
+    bool active_row = origin.y < shape.height;
+#if defined(SPAN_ROW_RANGE)
+    active_row = active_row && origin.y >= shape.first_row && origin.y < shape.end_row;
+#endif
+    if (x < shape.width && active_row) {
+      float sum = epilogue[slot + i];
+#if defined(SPAN_CUDA_ACC16)
+      sum = float(float16_t(clamp(sum, -65504.0, 65504.0)));
+#endif
+      float biased = sum + bias.data[c];
+      dst.data[(origin.y * shape.width + x) * channels + c] =
+          float16_t(isnan(biased) ? biased : clamp(biased, 0.0, 65504.0));
+    }
+  }
+  subgroupBarrier();
+}
+
+void run_pair(uvec2 origin, uint x, uint y, uint co) {
+  M sum0 = M(ACC(0.0)), sum1 = M(ACC(0.0));
+  M sum2 = M(ACC(0.0)), sum3 = M(ACC(0.0));
+  const uint halo_stride = halo_width * pixel_words;
+  for (uint dx = 0u; dx < 3u; ++dx) {
+    for (uint ci = 0u; ci < channels; ci += 16u) {
+      uint base = y * halo_stride + (x + dx) * pixel_words + ci / 8u;
+      A d0, d1, d2, d3;
+      coopMatLoad(d0, halo, base, pixel_words, gl_CooperativeMatrixLayoutRowMajor);
+      coopMatLoad(d1, halo, base + halo_stride, pixel_words, gl_CooperativeMatrixLayoutRowMajor);
+      coopMatLoad(d2, halo, base + 2u * halo_stride, pixel_words, gl_CooperativeMatrixLayoutRowMajor);
+      coopMatLoad(d3, halo, base + 3u * halo_stride, pixel_words, gl_CooperativeMatrixLayoutRowMajor);
+      uint k = (dx * 4u * channels + ci) * channels + co;
+      const uint plane = channels * channels;
+      B w;
+      coopMatLoad(w, weights.data, k, channels, gl_CooperativeMatrixLayoutRowMajor);
+      sum0 = coopMatMulAdd(d0 - d2, w, sum0);
+      coopMatLoad(w, weights.data, k + plane, channels, gl_CooperativeMatrixLayoutRowMajor);
+      sum1 = coopMatMulAdd(d1 + d2, w, sum1);
+      coopMatLoad(w, weights.data, k + 2u * plane, channels, gl_CooperativeMatrixLayoutRowMajor);
+      sum2 = coopMatMulAdd(d2 - d1, w, sum2);
+      coopMatLoad(w, weights.data, k + 3u * plane, channels, gl_CooperativeMatrixLayoutRowMajor);
+      sum3 = coopMatMulAdd(d1 - d3, w, sum3);
+    }
+  }
+  F m0 = inverse_component(sum0), m1 = inverse_component(sum1);
+  F m2 = inverse_component(sum2), m3 = inverse_component(sum3);
+  uvec2 first = origin + uvec2(x, y);
+  store_row((m0 + m1) + m2, first, co);
+  store_row((m1 - m2) - m3, first + uvec2(0u, 1u), co);
+}
+
+void main() {
+  // Contrat hôte : taille de sous-groupe requise 32 et sous-groupes pleins.
+  if (gl_SubgroupSize != 32u) return;
+  uvec2 origin = gl_WorkGroupID.xy * uvec2(tile_width, tile_height);
+#if defined(SPAN_ROW_RANGE)
+  origin.y += shape.first_row / tile_height * tile_height;
+#endif
+  stage_halo(origin);
+  barrier();
+  uint co = gl_SubgroupID * 16u;
+  for (uint y = 0u; y < tile_height && origin.y + y < shape.height; y += 2u) {
+    for (uint x = 0u; x < tile_width && origin.x + x < shape.width; x += 16u) {
+      run_pair(origin, x, y, co);
+    }
+  }
+}

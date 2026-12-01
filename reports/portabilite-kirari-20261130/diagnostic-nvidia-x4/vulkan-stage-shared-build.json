@@ -1,0 +1,67 @@
+{
+  "variant": "v3",
+  "compile": "Release avec avertissements fatals, overlay privé",
+  "rife_source_with_glue_prepare": {
+    "path": "src/gpu/vulkan/backend/shared_models/rife_ncnn_device.cpp",
+    "sha256": "17b0b75c9aa873059ec96e3f7090bbbae5b24a613fea44133d4ad0e629d209a2",
+    "mtime": "2026-12-01T06:08:57.885639+01:00"
+  },
+  "shared_device_member": {
+    "path": "build/kirari-bake/vulkan-shared-models-release/src/gpu/vulkan/backend/CMakeFiles/kirari_backend_vulkan.dir/shared_models/rife_ncnn_device.cpp.o",
+    "sha256": "2f2dabff7b97a33ea777b487f451a7bc21401b2f9615f7dcc9a44ba9a2f7c578",
+    "mtime": "2026-12-01T06:08:59.440657+01:00"
+  },
+  "private_reader": {
+    "path": "build/kirari-bake/vulkan-stage-shared-tests-v3/reader/kirari",
+    "sha256": "03686ee3b6fcc88e87f02d9db3929176ee2c28fe2aa7748a291746b53105eb9d",
+    "mtime": "2026-12-01T05:46:48.390463+01:00"
+  },
+  "private_reader_plugin": {
+    "path": "build/kirari-bake/vulkan-stage-shared-tests-v3/reader/kirari_backend_vulkan.so",
+    "sha256": "362ee2239bd24c736dd16510bb621a9a423de243cedbcb13307c44693a4361b8",
+    "mtime": "2026-12-01T06:13:40.496821+01:00"
+  },
+  "private_plugin_symbols": {
+    "BackendQueue::submit_shared(": true,
+    "SharedModelEngine::enqueue_profiled(": true
+  },
+  "test_executable": {
+    "path": "build/kirari-bake/vulkan-stage-shared-tests-v3/kirari_vk_backend_tests",
+    "sha256": "1a617ade02e376386e66f58f782070fbd4416e0949e1afabd75cb160bae24820",
+    "mtime": "2026-12-01T06:13:06.941443+01:00"
+  },
+  "test_symbols": {
+    "StageClock::submit_shared(": true
+  },
+  "inventory": "build/kirari-bake/vulkan-stage-shared-tests-v3/stage-clock.inventory.txt",
+  "stage_clock_test_count": 5,
+  "patch_overlay_matches_outside_checkout": true,
+  "v2_baseline": {
+    "reason": "Patches ignorés par la découverte Git du préfixe build",
+    "plugin": {
+      "path": "build/kirari-bake/vulkan-stage-shared-overlay-v2/kirari_backend_vulkan.so",
+      "sha256": "86707123ca9985efe2c66bac286ecba07327d816dcfab50fddbc27246147c6b7",
+      "mtime": "2026-12-01T06:10:01.143352+01:00"
+    },
+    "test_executable": {
+      "path": "build/kirari-bake/vulkan-stage-shared-overlay-v2/kirari_vk_backend_tests",
+      "sha256": "c0e3ec95af41a685d07a9311e1ac6bfc08f764be398da484b2562d81e3f020ec",
+      "mtime": "2026-12-01T06:09:54.481277+01:00"
+    },
+    "stage_clock_test_count": 3
+  },
+  "runtime_test_started_by_builder": false,
+  "test_v4": {
+    "executable": "build/kirari-bake/vulkan-stage-shared-tests-v4/kirari_vk_backend_tests",
+    "sha256": "c0658d01d8e7afc7051fa056c34f24f134208a78ad6f1a5139a422c0a69ff4fa",
+    "source": "build/kirari-bake/vulkan-stage-shared-tests-v4/overlay/tests/unit/vk_backend/stage_clock_test.cpp",
+    "inventory": "build/kirari-bake/vulkan-stage-shared-tests-v4/stage-clock.inventory.txt",
+    "stage_clock_test_count": 5,
+    "reused_archive_sha256": {
+      "libkirari_vk_backend.a": "64a8727624a3a251b8cd71f9f027bf5f41926ab3418fd3faf4a9e53b5cb590f6",
+      "libkirari_vk_compute.a": "3edec96a6e2f95d03c3c54231da6e51fcc159c0d5a111082ccbf07f1222cb760"
+    },
+    "changes": "File BackendQueue unique construite explicitement, même file pour le chrono et les retraits",
+    "runtime_test_started_by_builder": false
+  }
+}

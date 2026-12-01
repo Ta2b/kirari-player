@@ -92,6 +92,10 @@ struct PlayOptions {
   std::optional<std::filesystem::path> stats;  // --stats : une ligne par image présentée
   std::optional<std::filesystem::path> snapshot;  // --snapshot : la fenêtre en PPM, une fois
   std::int64_t snapshot_at_us = 3'000'000;
+  bool snapshot_interpolated = false;                // --debug : ignore les sources et les écrans sans vidéo
+  bool snapshot_video_only = false;                  // --debug : vidéo rendue sans interface ni incrustations
+  bool snapshot_presented = false;                   // --debug : observer les codes vidéo déjà composés
+  std::optional<std::int64_t> snapshot_media_at_us;  // --debug --snapshot-media-at=S : PTS média minimal
   // --pause-at=S (essai) : la lecture se met en pause sur la première image source (pas un instant
   // interpolé) de pts S ou après : la même image d'une lecture à l'autre, pour comparer deux instantanés.
   std::optional<std::int64_t> pause_at_us;
@@ -127,6 +131,7 @@ struct PlayOptions {
   bool software_gpu = false;
   // --sdr : sortie SDR même sur un écran HDR (la swapchain ne demande pas HDR10), pour les essais.
   bool sdr = false;
+  bool grade_at_screen = false;  // --grade-at-screen (essai) : jamais de grade source, l'écran garde le sien
   // --ring-rgb10a2 : anneau en RGB10A2 UNORM sous TensorRT (moitié moins de mémoire, étape 5.5a), repli
   // silencieux sur RGBA16 si l'appareil ne le prend pas. Éteint par défaut (RGBA16) : la porte de banding de
   // l'ADR 0008 n'a pas été mesurée, et le grade HDR étire les paliers de 10 bits (A21-03, A49-04).
@@ -188,6 +193,7 @@ struct PlayOptions {
   // RIFE mesuré dans le lecteur sur la RTX 4070 Ti (docs/interpolation.md) ; allumé par défaut,
   // --no-rife-hwc8 (essai) revient aux E/S en plans.
   bool rife_hwc8 = true;
+  bool rife_partitioned_graphs = false;  // essai TRT seul : encodeur ordinaire et fin hors des graphes
   // SPAN par nos noyaux natifs (docs/span-native16.md, canaux natifs, b5f48 en 48) au lieu de TensorRT FP16,
   // sur RTX 40 et 50 : FP16 aux crans Équilibre et en repli, sommes f32 au cran Qualité ; mêmes poids, sans
   // quantification. Allumé par défaut depuis le premier banc (plus rapide que TensorRT FP16 même
@@ -218,6 +224,8 @@ struct PlayOptions {
   // --tfix-native (essai) : les convolutions de TemporalFix fusionné par nos noyaux CUDA (docs/tfix-natif.md,
   // gpu::kTrialTfixNative), gardées à 45 dB de TensorRT ; éteint jusqu'à la séance finale.
   bool tfix_native = false;
+  bool trt_cache_only = false;   // --trt-cache-only : mesure des plans déjà présents, sans construire
+  bool no_fused_graphs = false;  // --no-fused-graphs : exécution directe des trois moteurs fusionnés
   // TemporalFix fusionné (docs/temporalfix.md) sous TensorRT, par défaut ; --no-tfix-fused (essai) garde
   // le graphe à cache de l'encodeur, pour la mesure ABAB.
   bool temporal_fix_fused = true;
@@ -249,6 +257,9 @@ struct PlayOptions {
   // (AMD, Intel, avant RTX 30), elle se refuse et rien ne change ; la ligne « carte de la scène » du journal
   // de fin dit ce qu'elle a fait.
   bool scene_map = true;
+  bool scene_parallax = false;      // --scene-parallax : essai de transport rigide local, avec --debug
+  bool trace_scene_layers = false;  // --trace-scene-layers : journal diagnostic de la carte et de la plaque
+  int scene_map_wait_us = 0;        // --scene-map-wait-us : admission exacte, diagnostic borné seulement
   bool nvof_roundtrip =
       false;  // --nvof-roundtrip : mesure du retour de chaque paire, sans l'utiliser au rendu
   // --skip-held : en lecture, un instant identique à l'image affichée n'est ni calculé ni écrit (étapes 4.3

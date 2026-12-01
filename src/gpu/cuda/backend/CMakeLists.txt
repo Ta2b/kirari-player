@@ -83,13 +83,13 @@ add_library(kirari_backend_tensorrt MODULE
   ingest_chroma.cpp nvof_session.cpp scene_camera.cpp scene_flow.cpp scene_roundtrip.cpp shared_activations.cpp span_fp8_check.cpp span_fp8_engine.cpp span_fp8_tiles.cpp tensorrt_backend.cpp tensorrt_doubt.cpp tensorrt_export.cpp tensorrt_kernels.cpp
   tensorrt_gmfss.cpp tensorrt_gmfss_fused.cpp tensorrt_gmfss_pair.cpp tensorrt_layers.cpp tensorrt_lanes.cpp tensorrt_drba_fused.cpp tensorrt_rife.cpp tensorrt_rife_fused.cpp tensorrt_scene_flow.cpp tensorrt_span_derive.cpp
   span_timing.cpp tensorrt_span_fp8.cpp tensorrt_stats.cpp tensorrt_textures.cpp tensorrt_tfix_fused.cpp tensorrt_warp.cpp tfix_fused_engine.cpp tfix_fused_native.cpp
-  trt_engine.cpp)
+  trt_engine.cpp trt_engine_graphs.cpp trt_captured_call.cpp fused_captured_graphs.cpp)
 target_include_directories(kirari_backend_tensorrt PRIVATE "${PROJECT_SOURCE_DIR}/src")
 # En-têtes BSD de NVIDIA Optical Flow (nvof_session.cpp) : types et signatures seulement, la bibliothèque vient
 # du pilote ; aucun fichier de NVIDIA n'est livré.
 target_include_directories(kirari_backend_tensorrt SYSTEM PRIVATE "${PROJECT_SOURCE_DIR}/third_party/nvidia-optical-flow")
 target_link_libraries(kirari_backend_tensorrt PRIVATE
-  kirari::gpu kirari::gpu_span_fp8 kirari::cuda_fused_keys kirari::cuda_native_mix kirari::cuda_rife_mix kirari::prepare kirari::core_log kirari::dep::spdlog kirari_backend_tensorrt_kernels ${kirari_span_fp8_net}
+  kirari::gpu kirari::core_os kirari::gpu_span_fp8 kirari::cuda_fused_keys kirari::cuda_native_mix kirari::cuda_rife_mix kirari::prepare kirari::core_log kirari::dep::spdlog kirari_backend_tensorrt_kernels ${kirari_span_fp8_net}
   kirari::dep::tensorrt CUDA::cuda_driver ${CMAKE_DL_LIBS})
 # Le trtexec du paquet est celui de la configuration : son SHA-256 entre dans le module, qui refuse
 # tout autre fichier posé à côté de lui (P1.21). Le repli sur le trtexec de la machine est réservé
@@ -126,7 +126,9 @@ target_compile_definitions(kirari_backend_tensorrt PRIVATE KIRARI_TRTEXEC_SHA256
 # L'empreinte des sources du RIFE natif (noyaux, réseau, essai) entre dans l'identité du verdict gardé de son
 # essai (rife_native_verdict.h) : des noyaux changés refont l'essai. Une source modifiée refait la configuration.
 file(GLOB kirari_rife_native_files CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/rife_*"
-  "${CMAKE_CURRENT_SOURCE_DIR}/warp_lib*")
+  "${CMAKE_CURRENT_SOURCE_DIR}/warp_lib*" "${CMAKE_CURRENT_SOURCE_DIR}/fused_captured_graphs.*"
+  "${CMAKE_CURRENT_SOURCE_DIR}/fused_capture_policy.h" "${CMAKE_CURRENT_SOURCE_DIR}/trt_capture_calls.h"
+  "${CMAKE_CURRENT_SOURCE_DIR}/trt_captured_call.*")
 list(SORT kirari_rife_native_files)
 set(kirari_rife_native_digest "")
 foreach(file ${kirari_rife_native_files})

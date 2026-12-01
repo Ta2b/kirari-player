@@ -2,10 +2,13 @@
 // le masque, les notes par paire, et le masque que suivent l'écran et le grade avant le warp.
 #include "app/play/effect_book.h"
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <memory>
 #include <optional>
+#include <utility>
+#include <vector>
 
 #include <catch2/catch_test_macros.hpp>
 
@@ -48,13 +51,15 @@ TEST_CASE("Éclats des effets : la carte de la scène devient une valeur d'effet
   s.tiles[2].changed = true;                          // aplat qui change : pas de verdict
   s.tiles[4].kind = kernels::SceneClass::Background;  // décor sûr : une bougie immobile en est un
   s.tiles[4].confidence = 1.0F;
-  const render::EffectTiles t = effect_tiles_of(s, 1920, 1080, 41'708, false);
+  std::vector<std::uint8_t> proof(s.tiles.size(), 0U);
+  proof[0] = 1U;
+  const render::EffectTiles t = effect_tiles_of(s, 1920, 1080, 41'708, false, proof);
   REQUIRE(t.cols == 60);
   REQUIRE(t.rows == 34);
   // La marge entière partout, dessin sûr compris : une bougie immobile sortait en décor, puis en dessin (son
   // contour net sur le noir), et perdait 60 % de sa montée.
   for (std::size_t i = 0; i < 5; ++i) CHECK(t.effect[i] == 1.0F);
-  // La couche des effets sûrs : la seule tuile d'effet, quelle que soit sa confiance.
+  // La couche sûre lit la preuve courante, pas la confiance historique.
   REQUIRE(t.sure.size() == t.effect.size());
   CHECK(t.sure[0] == 1.0F);
   CHECK(t.sure[1] == 0.0F);
@@ -65,10 +70,11 @@ TEST_CASE("Éclats des effets : la carte de la scène devient une valeur d'effet
   CHECK_FALSE(t.cut);
   CHECK_FALSE(t.hold);
   s.drawing_held = true;
-  CHECK(effect_tiles_of(s, 1920, 1080, 41'708, false).hold);
+  CHECK_FALSE(effect_tiles_of(s, 1920, 1080, 41'708, false).hold);
   s.drawing_held = false;
   s.fade = true;
-  CHECK(effect_tiles_of(s, 1920, 1080, 41'708, false).hold);
+  CHECK_FALSE(effect_tiles_of(s, 1920, 1080, 41'708, false, proof).hold);
+  CHECK(effect_tiles_of(s, 1920, 1080, 41'708, false, proof).sure.empty());
   // Une coupe ne donne aucune tuile : la paire enjambe deux plans (NVOF y voyait des effets dans un fond
   // sombre), le masque repart du neutre.
   s.cut_likely = true;
@@ -91,8 +97,10 @@ TEST_CASE("Éclats des effets : la note de la paire de l'image montrée", "[app]
   CHECK_FALSE(book.at(1, 100));
   book.add(note(0, 100, 1.0F));
   book.add(note(100, 200, 0.0F));
-  REQUIRE(book.at(1, 150));
-  CHECK(book.at(1, 150)->from_us == 100);
+  REQUIRE(book.at(1, 150));  // le follower doit ensuite vérifier les IDs de cette synthèse
+  CHECK(book.at(1, 150)->to_us == 200);
+  REQUIRE(book.at(1, 200));
+  CHECK(book.at(1, 200)->from_us == 100);
   CHECK(book.at(1, 100)->from_us == 0);  // b de la première paire
   CHECK_FALSE(book.at(1, 0));
   CHECK_FALSE(book.at(2, 150));  // autre époque
@@ -107,9 +115,8 @@ TEST_CASE("Éclats des effets : l'écran suit une fois par paire, puis revient a
   const std::optional<EffectNote> first = note(0, 41'708, 0.0F, true);
   CHECK(follower.show(first, 41'708));
   CHECK_FALSE(follower.mask().neutral());
-  // Les images interpolées et représentées de la même paire ne la relisent pas.
+  // Une représentation au même PTS ne relit pas la paire.
   CHECK_FALSE(follower.show(first, 41'708));
-  CHECK_FALSE(follower.show(first, 20'000));
   // Sans carte : un pas par image montrée, au temps écoulé ; une représentation ne compte pas.
   CHECK(follower.show(std::nullopt, 83'416));
   CHECK_FALSE(follower.show(std::nullopt, 83'416));
@@ -144,56 +151,53 @@ TEST_CASE("Éclats des effets : après un saut, une image sans carte ne garde pa
   CHECK(follower.mask().neutral());
   auto current = old;
   current.epoch = 2;
-  CHECK(follower.show(current, 30'000, 2));
+  CHECK(follower.show(current, current.to_us, 2));
   CHECK_FALSE(follower.mask().neutral());
 }
 
-TEST_CASE("Éclats des effets : la source gradée prend la note la plus récente de son époque", "[app]") {
+TEST_CASE("Éclats des effets : la source gradée prend la note exacte de son époque", "[app]") {
   EffectBook book;
   CHECK_FALSE(book.for_source(1, 100));
   book.add(note(0, 100, 1.0F));
   book.add(note(100, 200, 0.0F));
   REQUIRE(book.for_source(1, 200));
   CHECK(book.for_source(1, 200)->to_us == 200);
-  // Agrandie en avance, la source suivante prend encore la paire en cours.
-  CHECK(book.for_source(1, 241)->to_us == 200);
-  CHECK(book.for_source(1, kNoPts)->to_us == 200);
+  // Une source agrandie en avance n'a pas droit à la preuve de la précédente.
+  CHECK_FALSE(book.for_source(1, 241));
+  CHECK_FALSE(book.for_source(1, kNoPts));
   CHECK_FALSE(book.for_source(2, 200));  // autre époque : rien
   // Le traitement anticipé peut déjà avoir une note du plan d'après.
   book.add(note(200, 300, 1.0F, true));
   REQUIRE(book.for_source(1, 200));
-  REQUIRE(book.for_source(1, 241));
+  CHECK_FALSE(book.for_source(1, 241));
   CHECK(book.for_source(1, 200)->to_us == 200);
-  CHECK(book.for_source(1, 241)->to_us == 200);
   CHECK_FALSE(book.for_source(1, 50));
-  // Une note reçue tard ne remplace pas une note dont le PTS est plus proche.
+  // Une note reçue tard ne remplace pas la note du PTS demandé.
   book.add(note(100, 150, 1.0F));
-  REQUIRE(book.for_source(1, 241));
-  CHECK(book.for_source(1, 241)->to_us == 200);
-  // La carte s'est tue : rien, le masque revient au neutre.
-  REQUIRE(book.for_source(1, 300 + kEffectStaleUs));
-  CHECK(book.for_source(1, 300 + kEffectStaleUs)->to_us == 300);
-  CHECK_FALSE(book.for_source(1, 300 + kEffectStaleUs + 1));
+  REQUIRE(book.for_source(1, 200));
+  CHECK(book.for_source(1, 200)->to_us == 200);
+  CHECK_FALSE(book.for_source(1, 301));
 }
 
 TEST_CASE("Éclats des effets : le grade avant le warp suit une fois par paire, une époque à la fois",
           "[app]") {
   EffectFollower follower;
-  CHECK_FALSE(follower.source(1, std::nullopt));
+  CHECK_FALSE(follower.source(1, 0, std::nullopt));
   const std::optional<EffectNote> first = note(0, 41'708, 0.0F, true);
-  CHECK(follower.source(1, first));
+  CHECK(follower.source(1, 41'708, first));
   CHECK_FALSE(follower.mask().neutral());
-  CHECK_FALSE(follower.source(1, first));  // la même paire pour la source agrandie en avance
+  CHECK_FALSE(follower.source(1, 41'708, first));  // la même source
   // Sans note : un pas d'une image vers le neutre par source.
-  CHECK(follower.source(1, std::nullopt));
-  for (int i = 0; i < 400 && !follower.mask().neutral(); ++i) follower.source(1, std::nullopt);
+  CHECK(follower.source(1, 83'416, std::nullopt));
+  for (std::int64_t pts = 125'124; !follower.mask().neutral() && pts < 60'000'000; pts += 41'708)
+    follower.source(1, pts, std::nullopt);
   CHECK(follower.mask().neutral());
   // Une autre époque (saut) efface le masque d'avant, même sans note.
-  CHECK(follower.source(1, first));
-  CHECK(follower.source(2, std::nullopt));
+  CHECK(follower.source(1, 41'708, first));
+  CHECK(follower.source(2, 41'708, std::nullopt));
   CHECK(follower.mask().neutral());
   // La note d'une autre époque que la source ne vaut pas.
-  CHECK_FALSE(follower.source(2, first));
+  CHECK_FALSE(follower.source(2, 41'708, first));
   CHECK(follower.mask().neutral());
 }
 
@@ -245,4 +249,214 @@ TEST_CASE("Éclats des effets : le journal de fin compte les images et garde les
   CHECK_FALSE(effect_summary(none, true).on);
 }
 
+TEST_CASE("Éclats des effets : la perte de carte suit le temps de présentation", "[app]") {
+  EffectFollower follower;
+  const auto first = note(0, 41'708, 0.0F, true);
+  REQUIRE(follower.show(first, 41'708));
+  // Une répétition avec carte reste la dernière présentation connue.
+  CHECK_FALSE(follower.show(first, 41'708));
+  REQUIRE(follower.show(std::nullopt, 58'333));
+  render::EffectMask expected;
+  expected.update(*first.tiles);
+  expected.relax(16'625);
+  REQUIRE(follower.mask().values().size() == expected.values().size());
+  CHECK(follower.mask().values()[0] == expected.values()[0]);
+  // Deux images sans PTS ne sont pas la preuve d'une représentation de la même image.
+  REQUIRE(follower.show(std::nullopt, kNoPts));
+  const float before = follower.mask().values()[0];
+  CHECK(follower.show(std::nullopt, kNoPts));
+  CHECK(follower.mask().values()[0] > before);
+}
+
+TEST_CASE("Éclats des effets : la coupe sans aucune carte efface aussi le grade source", "[app]") {
+  EffectBook book;
+  EffectFollower follower;
+  const auto old = note(0, 41'708, 0.0F, true);
+  book.add(old);
+  REQUIRE(follower.source(1, 41'708, book.for_source(1, 41'708)));
+  REQUIRE_FALSE(follower.mask().neutral());
+  CHECK_FALSE(effect_tiles_for_pair(nullptr, 1920, 1080, 41'708, false));
+  auto cut = effect_tiles_for_pair(nullptr, 1920, 1080, 41'708, true);
+  REQUIRE(cut);
+  CHECK(cut->cut);
+  CHECK(cut->effect.empty());
+  book.add(EffectNote{.epoch = 1,
+                      .from_us = 41'708,
+                      .to_us = 83'416,
+                      .tiles = std::make_shared<const render::EffectTiles>(*cut)});
+  CHECK(follower.source(1, 83'416, book.for_source(1, 83'416)));
+  CHECK(follower.mask().neutral());
+}
+
+TEST_CASE("Éclats des effets : une note antérieure ne prouve pas une nouvelle source",
+          "[app][effects_current]") {
+  EffectBook book;
+  auto pulse = note(0, 41'708, 1.0F);
+  pulse.left = {1};
+  pulse.right = {2};
+  book.add(pulse);
+  REQUIRE(book.for_source(1, pulse.to_us));
+  REQUIRE(book.for_source(1, pulse.to_us, SourceId{2}));
+  CHECK_FALSE(book.for_source(1, pulse.to_us, SourceId{3}));  // deux sources distinctes au même PTS
+  CHECK_FALSE(book.for_source(1, pulse.to_us + 41'708));
+  CHECK_FALSE(book.for_source(1, kNoPts));
+}
+
+TEST_CASE("Éclats des effets : une classe d'effet assombrie n'autorise pas le guide du dessin actuel",
+          "[app][effects_current]") {
+  auto s = scene(4, 2, kernels::SceneClass::Effect, 1.0F);
+  for (auto& tile : s.tiles) {
+    tile.changed = true;
+    tile.shift = -30.0F;
+  }
+  const auto tiles = effect_tiles_of(s, 128, 64, 41'708, false);
+  CHECK(std::ranges::all_of(tiles.sure, [](float v) { return v == 0.0F; }));
+}
+
+TEST_CASE("Éclats des effets : une tenue identique contiguë seule transmet la preuve à la source suivante",
+          "[app][effects_current]") {
+  auto s = scene(4, 2, kernels::SceneClass::Effect, 1.0F);
+  const std::vector<std::uint8_t> proof(s.tiles.size(), 1U);
+  EffectBook book;
+  const auto add = [&](std::int64_t a, std::int64_t b, SourceId left, SourceId right,
+                       render::EffectTiles tiles) {
+    book.add({.epoch = 1,
+              .from_us = a,
+              .to_us = b,
+              .left = left,
+              .right = right,
+              .tiles = std::make_shared<const render::EffectTiles>(std::move(tiles))});
+  };
+  const auto pulse = effect_tiles_of(s, 128, 64, 41'708, false, proof);
+  add(0, 41'708, {1}, {2}, pulse);
+  const auto hold = effect_tiles_for_pair(nullptr, 128, 64, 41'708, false, {}, true);
+  REQUIRE(hold);
+  CHECK(hold->hold);
+  add(41'708, 83'416, {2}, {2}, *hold);
+  REQUIRE(book.at(1, 62'562));
+  CHECK(book.at(1, 62'562)->tiles->hold);
+  CHECK_FALSE(book.for_source(1, 62'562));
+  // La carte lissée classe toujours cette phase sombre comme effet ; elle n'est pas une tenue prouvée.
+  s.drawing_held = true;
+  add(83'416, 125'124, {2}, {3}, effect_tiles_of(s, 128, 64, 41'708, false));
+  add(125'124, 166'832, {3}, {3}, *hold);
+  EffectFollower source;
+  REQUIRE(source.source(1, 41'708, book.for_source(1, 41'708)));
+  REQUIRE_FALSE(source.mask().neutral());
+  const auto serial = source.mask().serial();
+  CHECK_FALSE(source.source(1, 83'416, book.for_source(1, 83'416)));
+  CHECK(source.mask().serial() == serial);
+  CHECK(source.source(1, 125'124, book.for_source(1, 125'124)));
+  CHECK(source.mask().neutral());
+  CHECK_FALSE(source.source(1, 166'832, book.for_source(1, 166'832)));
+  CHECK(source.mask().neutral());
+  // Si le lecteur a sauté une paire (ou seulement reçu une carte tardive), la tenue n'enjambe pas le trou.
+  source.reset();
+  REQUIRE(source.source(1, 41'708, book.for_source(1, 41'708)));
+  CHECK(source.source(1, 166'832, book.for_source(1, 166'832)));
+  CHECK(source.mask().neutral());
+  // PTS erroné, note d'une autre époque et fondu ne réactivent rien.
+  REQUIRE(source.source(1, 41'708, book.for_source(1, 41'708)));
+  CHECK(source.source(1, 41'709, book.for_source(1, 41'708)));
+  CHECK(source.mask().neutral());
+  // Le changement d'époque réinitialise aussi une grille déjà neutre ; le
+  // signal de modification n'est pas une preuve que la lueur a réapparu.
+  CHECK(source.source(2, 41'708, book.for_source(1, 41'708)));
+  CHECK(source.mask().neutral());
+  CHECK_FALSE(source.source(2, 41'708, book.for_source(1, 41'708)));
+  CHECK(source.mask().neutral());
+  s.fade = true;
+  const auto fade = effect_tiles_for_pair(&s, 128, 64, 41'708, false, proof, true);
+  REQUIRE(fade);
+  CHECK_FALSE(fade->hold);
+  CHECK(fade->sure.empty());
+  const auto cut = effect_tiles_for_pair(&s, 128, 64, 41'708, true, proof, true);
+  REQUIRE(cut);
+  CHECK(cut->cut);
+  CHECK_FALSE(cut->hold);
+}
+
+TEST_CASE("Éclats des effets : la synthèse non gradée emprunte seulement la fraction de sa vraie paire",
+          "[app][effects_current]") {
+  const auto s = scene(4, 2, kernels::SceneClass::Effect, 1.0F);
+  const std::vector<std::uint8_t> proof(s.tiles.size(), 1U);
+  const auto pair = [&](std::int64_t from, std::int64_t to, SourceId a, SourceId b,
+                        render::EffectTiles tiles) {
+    return EffectNote{.epoch = 1,
+                      .from_us = from,
+                      .to_us = to,
+                      .left = a,
+                      .right = b,
+                      .tiles = std::make_shared<const render::EffectTiles>(std::move(tiles))};
+  };
+  EffectBook book;
+  book.add(pair(0, 40'000, {1}, {2}, effect_tiles_of(s, 128, 64, 40'000, false, proof)));
+  book.add(pair(40'000, 80'000, {2}, {3}, effect_tiles_of(s, 128, 64, 40'000, false)));
+  REQUIRE_FALSE(book.at(1, 80'001));
+  EffectFollower display;
+  RingFrame middle{.pts_us = 20'000, .left = {1}, .right = {2}, .t_num = 1, .t_den = 2, .epoch = 1};
+  const auto show = [&](const RingFrame& frame) {
+    return display.show(book.at(frame.epoch, frame.pts_us), frame.pts_us, frame.epoch, &frame);
+  };
+  REQUIRE(show(middle));
+  REQUIRE_FALSE(display.mask().neutral());
+  const float partial = display.mask().sure()[0];
+  CHECK(partial > 0.0F);
+  CHECK(partial <= 0.5F);
+  CHECK_FALSE(show(middle));
+  const RingFrame bright{.pts_us = 40'000, .left = {2}, .right = {2}, .epoch = 1};
+  REQUIRE(show(bright));
+  CHECK(display.mask().sure()[0] > partial);
+  const RingFrame dark_mid{.pts_us = 60'000, .left = {2}, .right = {3}, .t_num = 1, .t_den = 2, .epoch = 1};
+  CHECK(show(dark_mid));
+  CHECK(display.mask().neutral());
+  CHECK_FALSE(book.for_source(1, middle.pts_us));
+  // Smooth : à ce même PTS, le dessin tenu peut être remplacé par un warp vers une source lointaine.
+  const auto hold = effect_tiles_for_pair(nullptr, 128, 64, 40'000, false, {}, true);
+  REQUIRE(hold);
+  book.clear();
+  book.add(pair(0, 40'000, {1}, {2}, effect_tiles_of(s, 128, 64, 40'000, false, proof)));
+  book.add(pair(40'000, 80'000, {2}, {2}, *hold));
+  display.reset();
+  REQUIRE(show(bright));
+  RingFrame held = dark_mid;
+  held.right = {2};
+  held.t_num = 0;
+  held.t_den = 1;
+  CHECK_FALSE(show(held));
+  REQUIRE_FALSE(display.mask().neutral());
+  held.right = {9};
+  CHECK(show(held));  // même PTS, mauvais B réel : aucune continuité
+  CHECK(display.mask().neutral());
+  // La même image effectivement représentée garde la preuve même si sa note a quitté l'anneau.
+  display.reset();
+  REQUIRE(show(bright));
+  book.clear();
+  CHECK_FALSE(show(bright));
+  REQUIRE_FALSE(display.mask().neutral());
+  RingFrame other = bright;
+  other.right = other.left = {9};
+  CHECK(show(other));
+  CHECK(display.mask().neutral());
+}
+
+TEST_CASE("Éclats des effets : un nouveau ring ne reprend pas la preuve d'une chaîne précédente",
+          "[app][effects_current]") {
+  const auto s = scene(4, 2, kernels::SceneClass::Effect, 1.0F);
+  const std::vector<std::uint8_t> proof(s.tiles.size(), 1U);
+  EffectNote old = note(0, 40'000, 1.0F);
+  old.left = {1};
+  old.right = {2};
+  old.tiles = std::make_shared<const render::EffectTiles>(effect_tiles_of(s, 128, 64, 40'000, false, proof));
+  EffectNote quiet = old;
+  quiet.tiles = std::make_shared<const render::EffectTiles>(effect_tiles_of(s, 128, 64, 40'000, false));
+  EffectFollower follower;
+  RingFrame frame{.generation = 1, .pts_us = old.to_us, .left = {2}, .right = {2}, .epoch = old.epoch};
+  REQUIRE(follower.show(old, frame.pts_us, frame.epoch, &frame));
+  REQUIRE_FALSE(follower.mask().neutral());
+  // Une nouvelle chaîne peut recommencer avec exactement les mêmes IDs, PTS et époque.
+  ++frame.generation;
+  CHECK(follower.show(quiet, frame.pts_us, frame.epoch, &frame));
+  CHECK(follower.mask().neutral());
+}
 }  // namespace kirari::app::play

@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <format>
 #include <fstream>
+#include <limits>
 #include <memory>
 #include <system_error>
 #include <vector>
@@ -111,22 +112,8 @@ std::expected<void, Refusal> make_aux_streams(int count, std::vector<cudaStream_
 
 }  // namespace
 
-TrtEngine::~TrtEngine() {
-  drop_graphs();
-  context_.reset();
-  for (cudaStream_t aux : aux_streams_) cudaStreamDestroy(aux);
-}
-
 std::int64_t TrtEngine::activation_bytes() const {
   return static_cast<std::int64_t>(engine_->getDeviceMemorySizeV2());
-}
-
-void TrtEngine::drop_graphs() {
-  for (cudaGraphExec_t exec : execs_) {
-    if (exec != nullptr) cudaGraphExecDestroy(exec);
-  }
-  execs_.clear();
-  book_.clear();
 }
 
 std::expected<std::unique_ptr<TrtEngine>, Refusal> TrtEngine::load(
@@ -136,6 +123,8 @@ std::expected<std::unique_ptr<TrtEngine>, Refusal> TrtEngine::load(
   if (!plan) return std::unexpected(std::move(plan.error()));
 
   std::unique_ptr<TrtEngine> engine(new TrtEngine());
+  if (auto ok = cuda_check(cudaGetDevice(&engine->device_), "appareil du moteur TensorRT"); !ok)
+    return std::unexpected(ok.error());
   engine->engine_.reset(runtime.deserializeCudaEngine(plan->bytes.get(), plan->size));
   plan->bytes.reset();  // les poids sont sur le GPU : le plan hôte (des centaines de Mo) part tout de suite
   if (!engine->engine_) return deserialize_failed(path, plan->size);
@@ -191,12 +180,49 @@ std::expected<std::unique_ptr<TrtEngine>, Refusal> TrtEngine::load(
   return engine;
 }
 
+std::expected<void, Refusal> TrtEngine::validate(std::span<const Tensor> inputs,
+                                                 std::span<const Tensor> outputs) const {
+  if (inputs.size() != inputs_.size() || outputs.size() != outputs_.size())
+    return refuse(RefusalCode::ShapeInvalid, "nombre d'entrées ou de sorties différent du moteur");
+  const auto matches = [](const Tensor& tensor, const Shape& expected) {
+    return tensor.type == TensorType::F16 && tensor.shape == expected && tensor.handle != 0 &&
+           tensor.offset <= std::numeric_limits<std::uintptr_t>::max() - tensor.handle;
+  };
+  for (std::size_t i = 0; i < inputs.size(); ++i) {
+    if (!matches(inputs[i], input_shapes_[i]))
+      return refuse(RefusalCode::ShapeInvalid,
+                    std::format("entrée {} : tenseur différent du moteur", inputs_[i]));
+  }
+  for (std::size_t i = 0; i < outputs.size(); ++i) {
+    if (!matches(outputs[i], output_shapes_[i]))
+      return refuse(RefusalCode::ShapeInvalid,
+                    std::format("sortie {} : tenseur différent du moteur", outputs_[i]));
+  }
+  return {};
+}
+
+std::expected<void, Refusal> TrtEngine::bind_context(nvinfer1::IExecutionContext& context,
+                                                     std::span<const Tensor> inputs,
+                                                     std::span<const Tensor> outputs) const {
+  const auto bind = [&context](const std::string& name, const Tensor& tensor) {
+    // NOLINTNEXTLINE(performance-no-int-to-ptr) : un tenseur porte son adresse CUDA en entier
+    return context.setTensorAddress(name.c_str(), reinterpret_cast<void*>(tensor.handle + tensor.offset));
+  };
+  for (std::size_t i = 0; i < inputs.size(); ++i) {
+    if (!bind(inputs_[i], inputs[i]))
+      return refuse(RefusalCode::ShapeInvalid, std::format("entrée {} : adresse refusée", inputs_[i]));
+  }
+  for (std::size_t i = 0; i < outputs.size(); ++i) {
+    if (!bind(outputs_[i], outputs[i]))
+      return refuse(RefusalCode::ShapeInvalid, std::format("sortie {} : adresse refusée", outputs_[i]));
+  }
+  return {};
+}
+
 std::expected<void, Refusal> TrtEngine::place(const std::shared_ptr<SharedActivations>& arena,
                                               std::span<const Tensor> inputs,
                                               std::span<const Tensor> outputs) {
-  if (inputs.size() != inputs_.size() || outputs.size() != outputs_.size()) {
-    return refuse(RefusalCode::ShapeInvalid, "nombre d'entrées ou de sorties différent du moteur");
-  }
+  if (auto ok = validate(inputs, outputs); !ok) return ok;
   // Lancé sur une autre voie que celle de son chargement : ses activations passent dans la zone
   // de cette voie (posée juste après).
   if (shared_ && arena && arena != shared_) {
@@ -209,34 +235,16 @@ std::expected<void, Refusal> TrtEngine::place(const std::shared_ptr<SharedActiva
   if (shared_ && shared_->bytes() < activation_bytes()) {
     if (auto ok = shared_->reserve(activation_bytes()); !ok) return ok;
   }
-  // La zone commune a grandi depuis le dernier lancement : posée à nouveau, les graphes capturés
-  // sur l'ancienne adresse jetés.
+  // La zone commune a grandi depuis le dernier lancement direct. Les capsules sont indépendantes :
+  // jamais de setter sur leur contexte, leur génération appartient à leur clé.
   if (shared_ && shared_generation_ != shared_->generation()) {
     context_->setDeviceMemoryV2(shared_->data(), shared_->bytes());
-    drop_graphs();
     shared_generation_ = shared_->generation();
   }
   // Ses activations écrivent le bas de la zone : un moteur fusionné qui y gardait des tampons plus bas que
   // leur fin les refait (C03-01). Un moteur à mémoire propre n'écrit pas la zone.
   if (shared_) shared_->used(this, activation_bytes());
-  const auto bind = [this](const std::string& name, const Tensor& tensor, const Shape& expected) -> bool {
-    if (tensor.type != TensorType::F16 || !(tensor.shape == expected)) return false;
-    // NOLINTNEXTLINE(performance-no-int-to-ptr) : un tenseur porte son adresse CUDA en entier
-    void* address = reinterpret_cast<void*>(tensor.handle + tensor.offset);
-    return context_->setTensorAddress(name.c_str(), address);
-  };
-  for (std::size_t i = 0; i < inputs.size(); ++i) {
-    if (!bind(inputs_[i], inputs[i], input_shapes_[i])) {
-      return refuse(RefusalCode::ShapeInvalid,
-                    std::format("entrée {} : forme ou type différents du moteur", inputs_[i]));
-    }
-  }
-  for (std::size_t i = 0; i < outputs.size(); ++i) {
-    if (!bind(outputs_[i], outputs[i], output_shapes_[i])) {
-      return refuse(RefusalCode::ShapeInvalid,
-                    std::format("sortie {} : forme ou type différents du moteur", outputs_[i]));
-    }
-  }
+  if (auto ok = bind_context(*context_, inputs, outputs); !ok) return ok;
   // Pour le prochain enqueueV3 seulement, d'après TensorRT : reposées à chaque lancement.
   if (!aux_streams_.empty())
     context_->setAuxStreams(aux_streams_.data(), static_cast<std::int32_t>(aux_streams_.size()));
@@ -252,7 +260,7 @@ std::expected<void, Refusal> TrtEngine::match_aux_priority(cudaStream_t stream) 
     return {};  // priorité inconnue : les files gardent la leur
   }
   if (priority == aux_priority_) return {};
-  // Une file détruite pendant un travail en vol attend sa fin (cudaStreamDestroy) : sans risque ici.
+  // cudaStreamDestroy ne bloque pas l'hôte ; enqueue_direct attend l'ancien travail en cas de transition.
   for (cudaStream_t& aux : aux_streams_) {
     cudaStream_t fresh = nullptr;
     if (cudaStreamCreateWithPriority(&fresh, cudaStreamNonBlocking, priority) != cudaSuccess) {
@@ -264,7 +272,6 @@ std::expected<void, Refusal> TrtEngine::match_aux_priority(cudaStream_t stream) 
     aux = fresh;
   }
   aux_priority_ = priority;
-  drop_graphs();  // les graphes capturés nommaient les anciennes files
   return {};
 }
 
@@ -272,80 +279,73 @@ std::expected<void, Refusal> TrtEngine::enqueue_plain(cudaStream_t stream,
                                                       const std::shared_ptr<SharedActivations>& arena,
                                                       std::span<const Tensor> inputs,
                                                       std::span<const Tensor> outputs) {
-  if (auto ok = match_aux_priority(stream); !ok) return ok;
-  if (auto ok = place(arena, inputs, outputs); !ok) return ok;
-  if (!context_->enqueueV3(stream))
-    return refuse(RefusalCode::VendorCallFailed, "IExecutionContext::enqueueV3 a échoué");
+  if (!trial_clean()) {
+    constexpr std::string_view operation = "moteur TensorRT : fin de l'essai refusée";
+    return std::unexpected(trial_refusal(trial_failure_, operation));
+  }
+  return enqueue_direct(stream, arena, inputs, outputs);
+}
+
+std::expected<void, Refusal> TrtEngine::wait_direct() {
+  if (!direct_pending_) return {};
+  const cudaError_t drained =
+      direct_marked_ ? cudaEventSynchronize(direct_done_) : cudaStreamSynchronize(direct_stream_);
+  if (auto ok = cuda_check(drained, "fin du contexte direct TensorRT"); !ok) return ok;
+  direct_pending_ = false;
+  direct_marked_ = false;
   return {};
 }
 
-std::expected<void, Refusal> TrtEngine::enqueue(cudaStream_t stream,
-                                                const std::shared_ptr<SharedActivations>& arena,
-                                                std::span<const Tensor> inputs,
-                                                std::span<const Tensor> outputs) {
+std::expected<void, Refusal> TrtEngine::enqueue_direct(cudaStream_t stream,
+                                                       const std::shared_ptr<SharedActivations>& arena,
+                                                       std::span<const Tensor> inputs,
+                                                       std::span<const Tensor> outputs) {
+#ifndef NDEBUG
+  cudaStreamCaptureStatus capture = cudaStreamCaptureStatusNone;
+  if (auto ok = cuda_check(cudaStreamIsCapturing(stream, &capture), "état de capture TensorRT direct"); !ok)
+    return ok;
+  if (capture != cudaStreamCaptureStatusNone)
+    return refuse(RefusalCode::GraphInvalid, "contexte TensorRT direct pendant une capture");
+#endif
+  const bool move_zone = shared_ && (arena != shared_ || shared_generation_ != shared_->generation());
+  if (direct_pending_ && (stream != direct_stream_ || move_zone)) {
+    if (auto ok = wait_direct(); !ok) return ok;
+  }
   if (auto ok = match_aux_priority(stream); !ok) return ok;
   if (auto ok = place(arena, inputs, outputs); !ok) return ok;
-  if (book_.skip()) return launch(stream, {});
-  std::vector<std::uintptr_t> addresses;
-  addresses.reserve(inputs.size() + outputs.size());
-  for (const Tensor& t : inputs) addresses.push_back(t.handle + t.offset);
-  for (const Tensor& t : outputs) addresses.push_back(t.handle + t.offset);
-  return launch(stream, book_.next(addresses));
-}
-
-std::expected<void, Refusal> TrtEngine::launch(cudaStream_t stream,
-                                               const GraphBook<std::vector<std::uintptr_t>>::Pick& pick) {
-  const auto direct = [&]() -> std::expected<void, Refusal> {
-    if (!context_->enqueueV3(stream))
-      return refuse(RefusalCode::VendorCallFailed, "IExecutionContext::enqueueV3 a échoué");
-    return {};
-  };
-  if (pick.step == GraphStep::Direct || pick.step == GraphStep::Overflow || pick.step == GraphStep::Warm)
-    return direct();  // Warm : le premier lancement fait ses allocations hors capture
-  if (execs_.size() <= pick.index) execs_.resize(pick.index + 1, nullptr);
-  cudaGraphExec_t& exec = execs_[pick.index];
-  // Un rejeu refusé sans erreur collante : graphe détruit, lancement direct, recapture au passage suivant
-  // (GraphBook::launch_failed) ; une erreur collante : contexte perdu.
-  const auto replay = [&]() -> std::expected<void, Refusal> {
-    const cudaError_t launched = cudaGraphLaunch(exec, stream);
-    if (launched == cudaSuccess) return {};
-    if (sticky(launched)) return std::unexpected(cuda_refusal(launched, "cudaGraphLaunch"));
-    cuda_warn(cudaGraphExecDestroy(exec), "cudaGraphExecDestroy");
-    exec = nullptr;
-    book_.launch_failed(pick.index);
+  if (direct_done_ == nullptr) {
+    if (const cudaError_t made = cudaEventCreateWithFlags(&direct_done_, cudaEventDisableTiming);
+        made != cudaSuccess) {
+      direct_done_ = nullptr;
+      if (sticky(made)) return std::unexpected(cuda_refusal(made, "événement TensorRT direct"));
+      if (const cudaError_t lost = clear_error(); lost != cudaSuccess)
+        return std::unexpected(lost_refusal(lost, "événement TensorRT direct"));
+    }
+  }
+  const bool queued = context_->enqueueV3(stream);
+  direct_stream_ = stream;
+  direct_pending_ = true;  // un enqueue refusé peut aussi avoir enfilé un préfixe
+  direct_marked_ = false;
+  if (direct_done_ != nullptr) {
+    const cudaError_t recorded = cudaEventRecord(direct_done_, stream);
+    direct_marked_ = recorded == cudaSuccess;
+    if (sticky(recorded)) return std::unexpected(cuda_refusal(recorded, "marque TensorRT direct"));
+    if (!direct_marked_) {
+      if (const cudaError_t lost = clear_error(); lost != cudaSuccess)
+        return std::unexpected(lost_refusal(lost, "marque TensorRT direct"));
+    }
+  }
+  // Sans marque exploitable, attendre ce travail une fois plutôt que perdre sa preuve de durée de vie.
+  if (!direct_marked_) {
+    if (auto ok = wait_direct(); !ok) return ok;
+  }
+  if (!queued) {
     if (const cudaError_t lost = clear_error(); lost != cudaSuccess)
-      return std::unexpected(lost_refusal(lost, "cudaGraphLaunch"));
-    return direct();
-  };
-  if (pick.step == GraphStep::Replay) return replay();
-  // Un emplacement repris par un autre jeu d'adresses (registre plein, GraphBook) garde l'ancien graphe.
-  if (exec != nullptr) {
-    cuda_warn(cudaGraphExecDestroy(exec), "cudaGraphExecDestroy");
-    exec = nullptr;
+      return std::unexpected(lost_refusal(lost, "IExecutionContext::enqueueV3"));
+    return refuse(RefusalCode::VendorCallFailed, "IExecutionContext::enqueueV3 a échoué");
   }
-  cudaGraph_t captured = nullptr;
-  bool queued = false;
-  cudaError_t error = cudaStreamBeginCapture(stream, cudaStreamCaptureModeThreadLocal);
-  if (error == cudaSuccess) {
-    queued = context_->enqueueV3(stream);
-    error = cudaStreamEndCapture(stream, &captured);  // termine aussi une capture invalidée
-  }
-  if (error == cudaSuccess && queued && captured != nullptr) error = cudaGraphInstantiate(&exec, captured, 0);
-  if (captured != nullptr) cudaGraphDestroy(captured);
-  if (error != cudaSuccess || !queued || captured == nullptr) {
-    // Capture refusée : rien n'a tourné (la capture enregistre sans exécuter), le lancement direct fait le
-    // travail et l'erreur est effacée. Le lancement suivant réessaie ; après kCaptureAttempts refus, le
-    // registre coupe les graphes et le backend le dit dans le journal.
-    exec = nullptr;
-    if (const cudaError_t lost = clear_error(); lost != cudaSuccess)
-      return std::unexpected(lost_refusal(lost, "capture du graphe"));
-    book_.captured(false, !queued                ? "enqueueV3 a échoué pendant la capture"
-                          : error != cudaSuccess ? cudaGetErrorString(error)
-                                                 : "graphe vide");
-    return direct();
-  }
-  book_.captured(true);
-  return replay();
+  direct_warmed_ = true;
+  return {};
 }
 
 }  // namespace kirari::gpu::cuda

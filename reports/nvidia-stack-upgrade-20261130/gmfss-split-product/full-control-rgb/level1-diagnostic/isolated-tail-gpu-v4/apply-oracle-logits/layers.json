@@ -1,0 +1,374 @@
+{"Layers": [{
+  "Name": "__myl_ReshMaxrSubExpSumDiv_myl0_0",
+  "LayerType": "kgen",
+  "Inputs": [
+  {
+    "Name": "__m3_precision__2074",
+    "Dimensions": [2,144,72,120],
+    "Strides": [1244160,8640,120,1],
+    "StrideOrder": [3,2,1,0],
+    "Datatype": "Float",
+    "Format": "(Linear) Row major linear format"
+  }],
+  "Constants": [],
+  "Outputs": [
+  {
+    "Name": "__myln_k_arg__bb1394_3_myl0",
+    "Dimensions": [2,1,9,4,4,72,120],
+    "Strides": [1244160,1244160,1,311040,77760,1080,9],
+    "StrideOrder": [6,5,0,4,3,2,1],
+    "Datatype": "Float",
+    "Format": "(Arbitrary) Format with stride order = [6,5,0,4,3,2,1]"
+  }],
+  "TacticName": "__myl_ReshMaxrSubExpSumDiv_0x5840b63978fc013a99aef56124c14c23",
+  "StreamId": 0,
+  "Metadata": "[ONNX Layer: /flownet/Reshape_43]\u001f[ONNX Layer: /flownet/Softmax_2]"
+},{
+  "Name": "__myl_MulReplReplConcReplReplConcIotaCastReshAddCastIotaCastReshAddCastGathGathTranReshMulSum_myl0_1",
+  "LayerType": "kgen",
+  "Inputs": [
+  {
+    "Name": "__myln_k_arg__bb1394_3_myl0",
+    "Dimensions": [2,1,9,4,4,72,120],
+    "Strides": [1244160,1244160,1,311040,77760,1080,9],
+    "StrideOrder": [6,5,0,4,3,2,1],
+    "Datatype": "Float",
+    "Format": "(Arbitrary) Format with stride order = [6,5,0,4,3,2,1]"
+  },
+  {
+    "Name": "__m3_precision__2062",
+    "Dimensions": [2,2,72,120],
+    "Strides": [17280,8640,120,1],
+    "StrideOrder": [3,2,1,0],
+    "Datatype": "Float",
+    "Format": "(Linear) Row major linear format"
+  }],
+  "Constants": [
+  {
+    "Name": "__mye1309_dconst_myl0",
+    "Dimensions": [1,1,1,1],
+    "Strides": [1,1,1,1],
+    "StrideOrder": [3,2,1,0],
+    "Datatype": "Float",
+    "Format": "(Linear) Row major linear format"
+  },
+  {
+    "Name": "__mye1299_dconst_myl0",
+    "Dimensions": [3,1],
+    "Strides": [1,1],
+    "StrideOrder": [1,0],
+    "Datatype": "Int64",
+    "Format": "(Linear) Row major linear format"
+  },
+  {
+    "Name": "__mye1304_dconst_myl0",
+    "Dimensions": [3,1],
+    "Strides": [1,1],
+    "StrideOrder": [1,0],
+    "Datatype": "Int64",
+    "Format": "(Linear) Row major linear format"
+  }],
+  "Outputs": [
+  {
+    "Name": "__myln_k_arg__bb1394_4_myl0",
+    "Dimensions": [2,2,1,4,4,72,120],
+    "Strides": [276480,138240,1,34560,8640,120,1],
+    "StrideOrder": [6,5,0,4,3,2,1],
+    "Datatype": "Float",
+    "Format": "(Arbitrary) Format with stride order = [6,5,0,4,3,2,1]"
+  }],
+  "TacticName": "__myl_MulReplReplConcReplReplConcIotaCastReshAddCastIotaCastReshAddCastGathGathTranReshMulSum_0xfe1efad8baef0c464fa6c058ed197726",
+  "StreamId": 0,
+  "Metadata": "[ONNX Layer: /flownet/Range_6]\u001f[ONNX Layer: /flownet/Range_7]\u001f[ONNX Layer: /flownet/Add_30]\u001f[ONNX Layer: /flownet/Add_32]\u001f[ONNX Layer: /flownet/Pad_1]\u001f[ONNX Layer: /flownet/Mul_111]\u001f[ONNX Layer: /flownet/Gather_66]\u001f[ONNX Layer: /flownet/Transpose_18]\u001e[ONNX Layer: /flownet/Reshape_44]\u001e[ONNX Layer: /flownet/Reshape_45]\u001f[ONNX Layer: /flownet/Mul_113]\u001f[ONNX Layer: /flownet/ReduceSum_81]\u001f[ONNX Layer: /flownet/Gather_65]\u001f[ONNX Layer: /flownet/Unsqueeze_222]\u001f[ONNX Layer: /flownet/Unsqueeze_221]"
+},{
+  "Name": "__myl_Resh_myl0_2",
+  "LayerType": "kgen",
+  "Inputs": [
+  {
+    "Name": "__myln_k_arg__bb1394_4_myl0",
+    "Dimensions": [2,2,1,4,4,72,120],
+    "Strides": [276480,138240,1,34560,8640,120,1],
+    "StrideOrder": [6,5,0,4,3,2,1],
+    "Datatype": "Float",
+    "Format": "(Arbitrary) Format with stride order = [6,5,0,4,3,2,1]"
+  }],
+  "Constants": [],
+  "Outputs": [
+  {
+    "Name": "__myln_k_arg__bb1394_5_myl0",
+    "Dimensions": [2,2,4,4,72,120],
+    "Strides": [276480,138240,34560,8640,120,1],
+    "StrideOrder": [5,4,3,2,1,0],
+    "Datatype": "Float",
+    "Format": "(Linear) Row major linear format"
+  }],
+  "TacticName": "__myl_Resh_0xfdbaadaeb7dd1e8de6ee30d19b66e6e5",
+  "StreamId": 0,
+  "Metadata": "[ONNX Layer: /flownet/ReduceSum_81]"
+},{
+  "Name": "__myl_TranResh_myl0_3",
+  "LayerType": "kgen",
+  "Inputs": [
+  {
+    "Name": "__myln_k_arg__bb1394_5_myl0",
+    "Dimensions": [2,2,4,4,72,120],
+    "Strides": [276480,138240,34560,8640,120,1],
+    "StrideOrder": [5,4,3,2,1,0],
+    "Datatype": "Float",
+    "Format": "(Linear) Row major linear format"
+  }],
+  "Constants": [],
+  "Outputs": [
+  {
+    "Name": "__myln_k_arg__bb1394_6_myl0",
+    "Dimensions": [2,2,288,480],
+    "Strides": [276480,138240,480,1],
+    "StrideOrder": [3,2,1,0],
+    "Datatype": "Float",
+    "Format": "(Linear) Row major linear format"
+  }],
+  "TacticName": "__myl_TranResh_0xeae2227be36d922aa7f3d8e68419c509",
+  "StreamId": 0,
+  "Metadata": "[ONNX Layer: /flownet/Transpose_19]\u001e[ONNX Layer: /flownet/Reshape_46]"
+},{
+  "Name": "__myl_Spli_myl0_4",
+  "LayerType": "kgen",
+  "Inputs": [
+  {
+    "Name": "__myln_k_arg__bb1394_6_myl0",
+    "Dimensions": [2,2,288,480],
+    "Strides": [276480,138240,480,1],
+    "StrideOrder": [3,2,1,0],
+    "Datatype": "Float",
+    "Format": "(Linear) Row major linear format"
+  }],
+  "Constants": [],
+  "Outputs": [
+  {
+    "Name": "__m3_precision__2089",
+    "Dimensions": [1,2,288,480],
+    "Strides": [276480,138240,480,1],
+    "StrideOrder": [3,2,1,0],
+    "Datatype": "Float",
+    "Format": "(Linear) Row major linear format"
+  },
+  {
+    "Name": "__m3_precision__2090",
+    "Dimensions": [1,2,288,480],
+    "Strides": [276480,138240,480,1],
+    "StrideOrder": [3,2,1,0],
+    "Datatype": "Float",
+    "Format": "(Linear) Row major linear format"
+  }],
+  "TacticName": "__myl_Spli_0x32f07c96eb84495a8d93102049e5e558",
+  "StreamId": 0,
+  "Metadata": "[ONNX Layer: /Slice_2]\u001f[ONNX Layer: /Slice_3]"
+},{
+  "Name": "/Resize_4",
+  "LayerType": "Resize",
+  "Inputs": [
+  {
+    "Name": "__m3_precision__2089",
+    "Location": "Device",
+    "Dimensions": [1,2,288,480],
+    "Datatype": "Float",
+    "Format": "(Linear) Row major linear format"
+  }],
+  "Outputs": [
+  {
+    "Name": "__m3_precision__2091",
+    "Location": "Device",
+    "Dimensions": [1,2,576,960],
+    "Datatype": "Float",
+    "Format": "(Linear) Row major linear format"
+  }],
+  "ParameterType": "Resize",
+  "InterpolationMode": "LINEAR",
+  "ResizeScales": [1, 1, 2, 2, 0, 0, 0, 0],
+  "ExcludeOutside": 0,
+  "CubicCoeff": -0.75,
+  "CoordTransform": "kHALF_PIXEL",
+  "ResizeSelector": "kFORMULA",
+  "NNRounding": "kFLOOR",
+  "TacticValue": "0x0000000000000001",
+  "StreamId": 0,
+  "Metadata": "[ONNX Layer: /Resize_4]"
+},{
+  "Name": "/Resize_5",
+  "LayerType": "Resize",
+  "Inputs": [
+  {
+    "Name": "__m3_precision__2090",
+    "Location": "Device",
+    "Dimensions": [1,2,288,480],
+    "Datatype": "Float",
+    "Format": "(Linear) Row major linear format"
+  }],
+  "Outputs": [
+  {
+    "Name": "__m3_precision__2095",
+    "Location": "Device",
+    "Dimensions": [1,2,576,960],
+    "Datatype": "Float",
+    "Format": "(Linear) Row major linear format"
+  }],
+  "ParameterType": "Resize",
+  "InterpolationMode": "LINEAR",
+  "ResizeScales": [1, 1, 2, 2, 0, 0, 0, 0],
+  "ExcludeOutside": 0,
+  "CubicCoeff": -0.75,
+  "CoordTransform": "kHALF_PIXEL",
+  "ResizeSelector": "kFORMULA",
+  "NNRounding": "kFLOOR",
+  "TacticValue": "0x0000000000000001",
+  "StreamId": 0,
+  "Metadata": "[ONNX Layer: /Resize_5]"
+},{
+  "Name": "entry^bb^signal^1_myl3_0",
+  "LayerType": "signal",
+  "Inputs": [],
+  "Constants": [],
+  "Outputs": [],
+  "TacticName": "",
+  "StreamId": 0,
+  "EventId": 1,
+  "Metadata": ""
+},{
+  "Name": "entry^bb^wait^1_myl3_1",
+  "LayerType": "wait",
+  "Inputs": [],
+  "Constants": [],
+  "Outputs": [],
+  "TacticName": "",
+  "StreamId": 1,
+  "EventId": 1,
+  "Metadata": ""
+},{
+  "Name": "__myl_Div_myl3_2",
+  "LayerType": "kgen",
+  "Inputs": [
+  {
+    "Name": "__m3_precision__2095",
+    "Dimensions": [1,2,576,960],
+    "Strides": [1105920,552960,960,1],
+    "StrideOrder": [3,2,1,0],
+    "Datatype": "Float",
+    "Format": "(Linear) Row major linear format"
+  }],
+  "Constants": [],
+  "Outputs": [
+  {
+    "Name": "__m3_precision__2097",
+    "Dimensions": [1,2,576,960],
+    "Strides": [1105920,552960,960,1],
+    "StrideOrder": [3,2,1,0],
+    "Datatype": "Float",
+    "Format": "(Linear) Row major linear format"
+  }],
+  "TacticName": "__myl_Div_0x9d3cec10a8e198d599eedfdf24383681",
+  "StreamId": 0,
+  "Metadata": "[ONNX Layer: /Div_2]"
+},{
+  "Name": "__myl_Div_myl3_3",
+  "LayerType": "kgen",
+  "Inputs": [
+  {
+    "Name": "__m3_precision__2091",
+    "Dimensions": [1,2,576,960],
+    "Strides": [1105920,552960,960,1],
+    "StrideOrder": [3,2,1,0],
+    "Datatype": "Float",
+    "Format": "(Linear) Row major linear format"
+  }],
+  "Constants": [],
+  "Outputs": [
+  {
+    "Name": "__m3_precision__2093",
+    "Dimensions": [1,2,576,960],
+    "Strides": [1105920,552960,960,1],
+    "StrideOrder": [3,2,1,0],
+    "Datatype": "Float",
+    "Format": "(Linear) Row major linear format"
+  }],
+  "TacticName": "__myl_Div_0x9d3cec10a8e198d599eedfdf24383681",
+  "StreamId": 1,
+  "Metadata": "[ONNX Layer: /Div_1]"
+},{
+  "Name": "exit^bb^signal^1_myl3_4",
+  "LayerType": "signal",
+  "Inputs": [],
+  "Constants": [],
+  "Outputs": [],
+  "TacticName": "",
+  "StreamId": 1,
+  "EventId": 2,
+  "Metadata": ""
+},{
+  "Name": "exit^bb^wait^1_myl3_5",
+  "LayerType": "wait",
+  "Inputs": [],
+  "Constants": [],
+  "Outputs": [],
+  "TacticName": "",
+  "StreamId": 0,
+  "EventId": 2,
+  "Metadata": ""
+}],
+"I/O Tensors": [
+{
+  "Name": "__m3_precision__2062",
+  "IOMode": "Input",
+  "DataType": "Float",
+  "Dimensions": [2,2,72,120],
+  "Location": "Device",
+  "IsShapeInferenceIO": false,
+  "ProfileInfo": [
+  {
+    "MinShape": [2,2,72,120],
+    "OptShape": [2,2,72,120],
+    "MaxShape": [2,2,72,120],
+    "Format": "Row major linear FP32 format (kLINEAR)"
+  }]
+},
+{
+  "Name": "__m3_precision__2074",
+  "IOMode": "Input",
+  "DataType": "Float",
+  "Dimensions": [2,144,72,120],
+  "Location": "Device",
+  "IsShapeInferenceIO": false,
+  "ProfileInfo": [
+  {
+    "MinShape": [2,144,72,120],
+    "OptShape": [2,144,72,120],
+    "MaxShape": [2,144,72,120],
+    "Format": "Row major linear FP32 format (kLINEAR)"
+  }]
+},
+{
+  "Name": "__m3_precision__2093",
+  "IOMode": "Output",
+  "DataType": "Float",
+  "Dimensions": [1,2,576,960],
+  "Location": "Device",
+  "IsShapeInferenceIO": false,
+  "ProfileInfo": [
+  {
+    "Format": "Row major linear FP32 format (kLINEAR)"
+  }]
+},
+{
+  "Name": "__m3_precision__2097",
+  "IOMode": "Output",
+  "DataType": "Float",
+  "Dimensions": [1,2,576,960],
+  "Location": "Device",
+  "IsShapeInferenceIO": false,
+  "ProfileInfo": [
+  {
+    "Format": "Row major linear FP32 format (kLINEAR)"
+  }]
+}],
+"Engine Metadata": {
+  "Multi-Device": "Disabled"
+}}

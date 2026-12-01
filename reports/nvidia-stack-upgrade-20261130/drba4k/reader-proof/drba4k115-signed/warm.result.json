@@ -1,0 +1,101 @@
+{
+  "fresh": 83,
+  "first_submission_ms": 5783.186,
+  "first_visible_ms": 5795.946,
+  "confirmed_fresh_ids": 82,
+  "process_ms": 8765.643,
+  "imported": [],
+  "cache_before": {
+    "aji-v3-7148e939e312b729e8ac7f6459d72cbeca44cd2b329c87fef57d15d2b8f4ebd2.engine": [
+      12015780,
+      "17d405f5e76b44230be004cf35e8d0a61c11d4f3ed356d849ec391fe6ef4104d"
+    ]
+  },
+  "cache_after": {
+    "aji-v3-7148e939e312b729e8ac7f6459d72cbeca44cd2b329c87fef57d15d2b8f4ebd2.engine": [
+      12015780,
+      "17d405f5e76b44230be004cf35e8d0a61c11d4f3ed356d849ec391fe6ef4104d"
+    ]
+  },
+  "grade": false,
+  "runtime_wheel": "cb9bfff609c289d349c4782dedd16d38f4bb5417c444c62acba45ba80fb99268",
+  "bench": {
+    "driver": "2601615744",
+    "dropped": 0,
+    "engine": "tensorrt",
+    "gpu": "NVIDIA GeForce RTX 4070 Ti",
+    "interval_mean_us": 30385,
+    "interval_median_us": 21034,
+    "interval_p95_us": 42413,
+    "interval_p99_us": 42444,
+    "lag_p95_us": 0,
+    "level": 0,
+    "missing": 0,
+    "new_frames": 83,
+    "period_us": 6061,
+    "presents": 83,
+    "render_median_us": 179,
+    "rife_model": "rife_v4.22_lite.onnx",
+    "span_variant": "",
+    "uninterpolated": 38,
+    "work_height": 2160,
+    "gpu_stage": [
+      {
+        "count": 48,
+        "median_ms": 1.612287998199463,
+        "name": "entrée de RIFE",
+        "p95_ms": 2.089279890060425,
+        "total_ms": 68.75020784139633
+      },
+      {
+        "count": 65,
+        "median_ms": 1.0089600086212158,
+        "name": "ingestion",
+        "p95_ms": 1.7680959701538086,
+        "total_ms": 71.96969586610794
+      },
+      {
+        "count": 64,
+        "median_ms": 0.547327995300293,
+        "name": "mesures de la paire",
+        "p95_ms": 0.7172480225563049,
+        "total_ms": 34.60575997829437
+      },
+      {
+        "count": 24,
+        "median_ms": 15.987200260162354,
+        "name": "moteur 7×2176×3840",
+        "p95_ms": 20.110336303710938,
+        "total_ms": 378.8871703147888
+      },
+      {
+        "count": 24,
+        "median_ms": 0.46643200516700745,
+        "name": "recadrage de RIFE",
+        "p95_ms": 1.516543984413147,
+        "total_ms": 13.122560068964958
+      },
+      {
+        "count": 87,
+        "median_ms": 0.4761599898338318,
+        "name": "écriture du ring",
+        "p95_ms": 0.826367974281311,
+        "total_ms": 41.728672206401825
+      },
+      {
+        "count": 24,
+        "median_ms": 15.98975944519043,
+        "name": "rôle interpolation",
+        "p95_ms": 20.112384796142578,
+        "total_ms": 378.9393925666809
+      },
+      {
+        "count": 64,
+        "median_ms": 0.04403200000524521,
+        "name": "rôle mesure",
+        "p95_ms": 0.09728000313043594,
+        "total_ms": 3.131392028182745
+      }
+    ]
+  }
+}

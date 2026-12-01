@@ -1,0 +1,16 @@
+{
+  "returncode": 0,
+  "case": "960x540-half",
+  "route": "rhi",
+  "mode": "bench",
+  "output": {
+    "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/kirari-rhi-pool.apjdg6kc/bench-3-rhi.f16",
+    "bytes": 3110400,
+    "sha256": "f2d605ed8921e42c2c874e38aa9a1eda43f0b630d3311509c84bba120522d971"
+  },
+  "spv": {
+    "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/kirari-rhi-pool.apjdg6kc/bench-3-rhi.spv",
+    "bytes": 4112,
+    "sha256": "241a9a50807f017decce62d4a25649c34eb5d35392e0f854dad696e47b1fcd22"
+  }
+}

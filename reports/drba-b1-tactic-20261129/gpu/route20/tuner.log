@@ -1,0 +1,323 @@
+&&&& RUNNING TensorRT.trtexec [TensorRT v110300] [b99] # /home/ta2b/.local/share/kirari/backends/tensorrt/11.3.0.99/trtexec --onnx=/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/lot2-drba-reprise-20261128/profil/.cache/kirari/modeles/distil_drba_v2_lite-fusion2-1088x1920-40bda3486348dd1a-bloc1.onnx --device=0 --builderOptimizationLevel=5 --tilingOptimizationLevel=3 --inputIOFormats=chw --outputIOFormats=chw --profilingVerbosity=detailed --tuneBuildRoutes=-cask_fusion:num_tactics=20 --tuningSearch=fast --tuningTimeOut=120 --tuningCacheFile=/tmp/kirari-drba-b1-tactic.6oSCsd/gpu/route20/tuning.json --saveAllEngines --saveEngine=/tmp/kirari-drba-b1-tactic.6oSCsd/gpu/route20/candidate.engine --loadInputs=/block1/Concat_output_0:/tmp/kirari-drba-b1-tactic.6oSCsd/cases/real1-tau0.5.input.f16 --warmUp=500 --duration=0 --iterations=150 --percentile=50,95,99
+[11/29/2026-21:26:38] [I] === Model Options ===
+[11/29/2026-21:26:38] [I] Format: ONNX
+[11/29/2026-21:26:38] [I] Model: /home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/lot2-drba-reprise-20261128/profil/.cache/kirari/modeles/distil_drba_v2_lite-fusion2-1088x1920-40bda3486348dd1a-bloc1.onnx
+[11/29/2026-21:26:38] [I] Output:
+[11/29/2026-21:26:38] [I] === Build Options ===
+[11/29/2026-21:26:38] [I] Memory Pools: workspace: default, dlaSRAM: default, dlaLocalDRAM: default, dlaGlobalDRAM: default, tacticSharedMem: default
+[11/29/2026-21:26:38] [I] avgTiming: 8
+[11/29/2026-21:26:38] [I] Precision: Strongly Typed
+[11/29/2026-21:26:38] [I] Layer Device Types: 
+[11/29/2026-21:26:38] [I] Decomposable Attentions: 
+[11/29/2026-21:26:38] [I] Refit: Disabled
+[11/29/2026-21:26:38] [I] Strip weights: Disabled
+[11/29/2026-21:26:38] [I] Version Compatible: Disabled
+[11/29/2026-21:26:38] [I] ONNX Plugin InstanceNorm: Disabled
+[11/29/2026-21:26:38] [I] ONNX kENABLE_UINT8_AND_ASYMMETRIC_QUANTIZATION_DLA flag: Disabled
+[11/29/2026-21:26:38] [I] ONNX kREPORT_CAPABILITY_DLA flag: Disabled
+[11/29/2026-21:26:38] [I] ONNX kADJUST_FOR_DLA flag: Disabled
+[11/29/2026-21:26:38] [I] ONNX kENABLE_PLUGIN_OVERRIDE flag: Disabled
+[11/29/2026-21:26:38] [I] TensorRT runtime: full
+[11/29/2026-21:26:38] [I] Lean DLL Path: 
+[11/29/2026-21:26:38] [I] Tempfile Controls: { in_memory: allow, temporary: allow }
+[11/29/2026-21:26:38] [I] Exclude Lean Runtime: Disabled
+[11/29/2026-21:26:38] [I] Sparsity: Disabled
+[11/29/2026-21:26:38] [I] Safe mode: Disabled
+[11/29/2026-21:26:38] [I] Build DLA standalone loadable: Disabled
+[11/29/2026-21:26:38] [I] Allow GPU fallback for DLA: Disabled
+[11/29/2026-21:26:38] [I] DirectIO mode: Disabled
+[11/29/2026-21:26:38] [I] Skip inference: Disabled
+[11/29/2026-21:26:38] [I] Save engine: /tmp/kirari-drba-b1-tactic.6oSCsd/gpu/route20/candidate.engine
+[11/29/2026-21:26:38] [I] Load engine: 
+[11/29/2026-21:26:38] [I] Profiling verbosity: 2
+[11/29/2026-21:26:38] [I] Tactic sources: Using default tactic sources
+[11/29/2026-21:26:38] [I] timingCacheMode: local
+[11/29/2026-21:26:38] [I] timingCacheFile: 
+[11/29/2026-21:26:38] [I] Enable Compilation Cache: Enabled
+[11/29/2026-21:26:38] [I] Enable Monitor Memory: Disabled
+[11/29/2026-21:26:38] [I] CPU Only Mode: Disabled
+[11/29/2026-21:26:38] [I] errorOnTimingCacheMiss: Disabled
+[11/29/2026-21:26:38] [I] Preview Features: Use default preview flags.
+[11/29/2026-21:26:38] [I] MaxAuxStreams: -1
+[11/29/2026-21:26:38] [I] BuilderOptimizationLevel: 5
+[11/29/2026-21:26:38] [I] MaxTactics: -1
+[11/29/2026-21:26:38] [I] Weight Streaming: Disabled
+[11/29/2026-21:26:38] [I] Runtime Platform: Same As Build
+[11/29/2026-21:26:38] [I] Debug Tensors: 
+[11/29/2026-21:26:38] [I] Distributive Independence: Disabled
+[11/29/2026-21:26:38] [I] Mark Unfused Tensors As Debug Tensors: Disabled
+[11/29/2026-21:26:38] [I] Input(s): chw
+[11/29/2026-21:26:38] [I] Output(s): chw
+[11/29/2026-21:26:38] [I] Input build shapes: model
+[11/29/2026-21:26:38] [I] === System Options ===
+[11/29/2026-21:26:38] [I] Device: 0
+[11/29/2026-21:26:38] [I] DLACore: 
+[11/29/2026-21:26:38] [I] Loaded static plugins:
+[11/29/2026-21:26:38] [I] DLA Workspace Allocation Strategy: default
+[11/29/2026-21:26:38] [I] setPluginsToSerialize:
+[11/29/2026-21:26:38] [I] dynamicPlugins:
+[11/29/2026-21:26:38] [I] ignoreParsedPluginLibs: 0
+[11/29/2026-21:26:38] [I] 
+[11/29/2026-21:26:38] [I] === Inference Options ===
+[11/29/2026-21:26:38] [I] Batch: Explicit
+[11/29/2026-21:26:38] [I] Input inference shapes: model
+[11/29/2026-21:26:38] [I] Iterations: 150
+[11/29/2026-21:26:38] [I] Duration: 0s (+ 500ms warm up)
+[11/29/2026-21:26:38] [I] Sleep time: 0ms
+[11/29/2026-21:26:38] [I] Idle time: 0ms
+[11/29/2026-21:26:38] [I] Inference Streams: 1
+[11/29/2026-21:26:38] [I] ExposeDMA: Disabled
+[11/29/2026-21:26:38] [I] Data transfers: Disabled
+[11/29/2026-21:26:38] [I] Spin-wait: Enabled
+[11/29/2026-21:26:38] [I] Multithreading: Disabled
+[11/29/2026-21:26:38] [I] CUDA Graph: Enabled
+[11/29/2026-21:26:38] [I] Time Deserialize: Disabled
+[11/29/2026-21:26:38] [I] Time Refit: Disabled
+[11/29/2026-21:26:38] [I] NVTX verbosity: 2
+[11/29/2026-21:26:38] [I] Persistent Cache Ratio: 0
+[11/29/2026-21:26:38] [I] Optimization Profile Index: 0
+[11/29/2026-21:26:38] [I] Weight Streaming Budget: 100.000000%
+[11/29/2026-21:26:38] [I] Accuracy Algorithm: L0
+[11/29/2026-21:26:38] [I] Absolute Tolerance (atol): 1e-05
+[11/29/2026-21:26:38] [I] Relative Tolerance (rtol): 1e-05
+[11/29/2026-21:26:38] [I] Inputs:
+[11/29/2026-21:26:38] [I] /block1/Concat_output_0<-/tmp/kirari-drba-b1-tactic.6oSCsd/cases/real1-tau0.5.input.f16
+[11/29/2026-21:26:38] [I] Debug Tensor Save Destinations:
+[11/29/2026-21:26:38] [I] Dump All Debug Tensor in Formats: 
+[11/29/2026-21:26:38] [I] === Reporting Options ===
+[11/29/2026-21:26:38] [I] Verbose: Disabled
+[11/29/2026-21:26:38] [I] Averages: 10 inferences
+[11/29/2026-21:26:38] [I] Percentiles: 50,95,99
+[11/29/2026-21:26:38] [I] Dump refittable layers:Disabled
+[11/29/2026-21:26:38] [I] Dump output: Disabled
+[11/29/2026-21:26:38] [I] Profile: Disabled
+[11/29/2026-21:26:38] [I] Export timing to JSON file: 
+[11/29/2026-21:26:38] [I] Export output to JSON file: 
+[11/29/2026-21:26:38] [I] Export profile to JSON file: 
+[11/29/2026-21:26:38] [I] 
+[11/29/2026-21:26:38] [I] [TRT] [MemUsageChange] Init CUDA: CPU +23, GPU +0, now: CPU 28, GPU 3825 (MiB)
+[11/29/2026-21:26:38] [I] Expanded to 1 build route configurations
+[11/29/2026-21:26:38] [I] Tuning phase1: 1 iterations.
+
+&&&& TASK_BEGIN [iter=0] BuildRoute = '-cask_fusion:num_tactics=20'
+[11/29/2026-21:26:38] [I] Tuning iteration [0]: -cask_fusion:num_tactics=20
+&&&& RUNNING TensorRT.trtexec [TensorRT v110300] [b99] # /home/ta2b/.local/share/kirari/backends/tensorrt/11.3.0.99/trtexec --onnx=/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/lot2-drba-reprise-20261128/profil/.cache/kirari/modeles/distil_drba_v2_lite-fusion2-1088x1920-40bda3486348dd1a-bloc1.onnx --device=0 --builderOptimizationLevel=5 --tilingOptimizationLevel=3 --inputIOFormats=chw --outputIOFormats=chw --profilingVerbosity=detailed --loadInputs=/block1/Concat_output_0:/tmp/kirari-drba-b1-tactic.6oSCsd/cases/real1-tau0.5.input.f16 --warmUp=500 --duration=0 --iterations=150 --percentile=50,95,99 --setBuildRoute=-cask_fusion:num_tactics=20 --saveEngine=/tmp/kirari-drba-b1-tactic.6oSCsd/gpu/route20/candidate.engine.iter0 --tuningResultFile=/tmp/trtexec_tuning_772917_iter0.json
+[11/29/2026-21:26:38] [I] === Model Options ===
+[11/29/2026-21:26:38] [I] Format: ONNX
+[11/29/2026-21:26:38] [I] Model: /home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/lot2-drba-reprise-20261128/profil/.cache/kirari/modeles/distil_drba_v2_lite-fusion2-1088x1920-40bda3486348dd1a-bloc1.onnx
+[11/29/2026-21:26:38] [I] Output:
+[11/29/2026-21:26:38] [I] === Build Options ===
+[11/29/2026-21:26:38] [I] Memory Pools: workspace: default, dlaSRAM: default, dlaLocalDRAM: default, dlaGlobalDRAM: default, tacticSharedMem: default
+[11/29/2026-21:26:38] [I] avgTiming: 8
+[11/29/2026-21:26:38] [I] Precision: Strongly Typed
+[11/29/2026-21:26:38] [I] Layer Device Types: 
+[11/29/2026-21:26:38] [I] Decomposable Attentions: 
+[11/29/2026-21:26:38] [I] Refit: Disabled
+[11/29/2026-21:26:38] [I] Strip weights: Disabled
+[11/29/2026-21:26:38] [I] Version Compatible: Disabled
+[11/29/2026-21:26:38] [I] ONNX Plugin InstanceNorm: Disabled
+[11/29/2026-21:26:38] [I] ONNX kENABLE_UINT8_AND_ASYMMETRIC_QUANTIZATION_DLA flag: Disabled
+[11/29/2026-21:26:38] [I] ONNX kREPORT_CAPABILITY_DLA flag: Disabled
+[11/29/2026-21:26:38] [I] ONNX kADJUST_FOR_DLA flag: Disabled
+[11/29/2026-21:26:38] [I] ONNX kENABLE_PLUGIN_OVERRIDE flag: Disabled
+[11/29/2026-21:26:38] [I] TensorRT runtime: full
+[11/29/2026-21:26:38] [I] Lean DLL Path: 
+[11/29/2026-21:26:38] [I] Tempfile Controls: { in_memory: allow, temporary: allow }
+[11/29/2026-21:26:38] [I] Exclude Lean Runtime: Disabled
+[11/29/2026-21:26:38] [I] Sparsity: Disabled
+[11/29/2026-21:26:38] [I] Safe mode: Disabled
+[11/29/2026-21:26:38] [I] Build DLA standalone loadable: Disabled
+[11/29/2026-21:26:38] [I] Allow GPU fallback for DLA: Disabled
+[11/29/2026-21:26:38] [I] DirectIO mode: Disabled
+[11/29/2026-21:26:38] [I] Skip inference: Disabled
+[11/29/2026-21:26:38] [I] Save engine: /tmp/kirari-drba-b1-tactic.6oSCsd/gpu/route20/candidate.engine.iter0
+[11/29/2026-21:26:38] [I] Load engine: 
+[11/29/2026-21:26:38] [I] Profiling verbosity: 2
+[11/29/2026-21:26:38] [I] Tactic sources: Using default tactic sources
+[11/29/2026-21:26:38] [I] timingCacheMode: local
+[11/29/2026-21:26:38] [I] timingCacheFile: 
+[11/29/2026-21:26:38] [I] Enable Compilation Cache: Enabled
+[11/29/2026-21:26:38] [I] Enable Monitor Memory: Disabled
+[11/29/2026-21:26:38] [I] CPU Only Mode: Disabled
+[11/29/2026-21:26:38] [I] errorOnTimingCacheMiss: Disabled
+[11/29/2026-21:26:38] [I] Preview Features: Use default preview flags.
+[11/29/2026-21:26:38] [I] MaxAuxStreams: -1
+[11/29/2026-21:26:38] [I] BuilderOptimizationLevel: 5
+[11/29/2026-21:26:38] [I] MaxTactics: -1
+[11/29/2026-21:26:38] [I] Weight Streaming: Disabled
+[11/29/2026-21:26:38] [I] Runtime Platform: Same As Build
+[11/29/2026-21:26:38] [I] Debug Tensors: 
+[11/29/2026-21:26:38] [I] Distributive Independence: Disabled
+[11/29/2026-21:26:38] [I] Mark Unfused Tensors As Debug Tensors: Disabled
+[11/29/2026-21:26:38] [I] Input(s): chw
+[11/29/2026-21:26:38] [I] Output(s): chw
+[11/29/2026-21:26:38] [I] Input build shapes: model
+[11/29/2026-21:26:38] [I] === System Options ===
+[11/29/2026-21:26:38] [I] Device: 0
+[11/29/2026-21:26:38] [I] DLACore: 
+[11/29/2026-21:26:38] [I] Loaded static plugins:
+[11/29/2026-21:26:38] [I] DLA Workspace Allocation Strategy: default
+[11/29/2026-21:26:38] [I] setPluginsToSerialize:
+[11/29/2026-21:26:38] [I] dynamicPlugins:
+[11/29/2026-21:26:38] [I] ignoreParsedPluginLibs: 0
+[11/29/2026-21:26:38] [I] 
+[11/29/2026-21:26:38] [I] === Inference Options ===
+[11/29/2026-21:26:38] [I] Batch: Explicit
+[11/29/2026-21:26:38] [I] Input inference shapes: model
+[11/29/2026-21:26:38] [I] Iterations: 150
+[11/29/2026-21:26:38] [I] Duration: 0s (+ 500ms warm up)
+[11/29/2026-21:26:38] [I] Sleep time: 0ms
+[11/29/2026-21:26:38] [I] Idle time: 0ms
+[11/29/2026-21:26:38] [I] Inference Streams: 1
+[11/29/2026-21:26:38] [I] ExposeDMA: Disabled
+[11/29/2026-21:26:38] [I] Data transfers: Disabled
+[11/29/2026-21:26:38] [I] Spin-wait: Enabled
+[11/29/2026-21:26:38] [I] Multithreading: Disabled
+[11/29/2026-21:26:38] [I] CUDA Graph: Enabled
+[11/29/2026-21:26:38] [I] Time Deserialize: Disabled
+[11/29/2026-21:26:38] [I] Time Refit: Disabled
+[11/29/2026-21:26:38] [I] NVTX verbosity: 2
+[11/29/2026-21:26:38] [I] Persistent Cache Ratio: 0
+[11/29/2026-21:26:38] [I] Optimization Profile Index: 0
+[11/29/2026-21:26:38] [I] Weight Streaming Budget: 100.000000%
+[11/29/2026-21:26:38] [I] Accuracy Algorithm: L0
+[11/29/2026-21:26:38] [I] Absolute Tolerance (atol): 1e-05
+[11/29/2026-21:26:38] [I] Relative Tolerance (rtol): 1e-05
+[11/29/2026-21:26:38] [I] Inputs:
+[11/29/2026-21:26:38] [I] /block1/Concat_output_0<-/tmp/kirari-drba-b1-tactic.6oSCsd/cases/real1-tau0.5.input.f16
+[11/29/2026-21:26:38] [I] Debug Tensor Save Destinations:
+[11/29/2026-21:26:38] [I] Dump All Debug Tensor in Formats: 
+[11/29/2026-21:26:38] [I] === Reporting Options ===
+[11/29/2026-21:26:38] [I] Verbose: Disabled
+[11/29/2026-21:26:38] [I] Averages: 10 inferences
+[11/29/2026-21:26:38] [I] Percentiles: 50,95,99
+[11/29/2026-21:26:38] [I] Dump refittable layers:Disabled
+[11/29/2026-21:26:38] [I] Dump output: Disabled
+[11/29/2026-21:26:38] [I] Profile: Disabled
+[11/29/2026-21:26:38] [I] Export timing to JSON file: 
+[11/29/2026-21:26:38] [I] Export output to JSON file: 
+[11/29/2026-21:26:38] [I] Export profile to JSON file: 
+[11/29/2026-21:26:38] [I] 
+[11/29/2026-21:26:38] [I] === Device Information ===
+[11/29/2026-21:26:38] [I] Available Devices: 
+[11/29/2026-21:26:38] [I]   Device 0: "NVIDIA GeForce RTX 4070 Ti" UUID: GPU-734b8f77-0247-bd1e-82eb-5a94bb031e31
+[11/29/2026-21:26:39] [I] Selected Device: NVIDIA GeForce RTX 4070 Ti
+[11/29/2026-21:26:39] [I] Selected Device ID: 0
+[11/29/2026-21:26:39] [I] Selected Device UUID: GPU-734b8f77-0247-bd1e-82eb-5a94bb031e31
+[11/29/2026-21:26:39] [I] Compute Capability: 8.9
+[11/29/2026-21:26:39] [I] SMs: 60
+[11/29/2026-21:26:39] [I] Device Global Memory: 11891 MiB
+[11/29/2026-21:26:39] [I] Shared Memory per SM: 100 KiB
+[11/29/2026-21:26:39] [I] Memory Bus Width: 192 bits (ECC disabled)
+[11/29/2026-21:26:39] [I] Application Compute Clock Rate: 2.73 GHz
+[11/29/2026-21:26:39] [I] Application Memory Clock Rate: 10.501 GHz
+[11/29/2026-21:26:39] [I] 
+[11/29/2026-21:26:39] [I] Note: The application clock rates do not reflect the actual clock rates that the GPU is currently running at.
+[11/29/2026-21:26:39] [I] 
+[11/29/2026-21:26:39] [I] TensorRT version: 11.3.0
+[11/29/2026-21:26:39] [I] Loading standard plugins
+[11/29/2026-21:26:39] [I] [TRT] [MemUsageChange] Init CUDA: CPU +0, GPU +0, now: CPU 29, GPU 4022 (MiB)
+[11/29/2026-21:26:39] [I] Using tuning build route: -cask_fusion:num_tactics=20
+[11/29/2026-21:26:39] [I] Start parsing network model.
+[11/29/2026-21:26:39] [I] [TRT] ----------------------------------------------------------------
+[11/29/2026-21:26:39] [I] [TRT] Input filename:   /home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/lot2-drba-reprise-20261128/profil/.cache/kirari/modeles/distil_drba_v2_lite-fusion2-1088x1920-40bda3486348dd1a-bloc1.onnx
+[11/29/2026-21:26:39] [I] [TRT] ONNX IR version:  0.0.8
+[11/29/2026-21:26:39] [I] [TRT] Opset version:    17
+[11/29/2026-21:26:39] [I] [TRT] Producer name:    pytorch
+[11/29/2026-21:26:39] [I] [TRT] Producer version: 2.15.0
+[11/29/2026-21:26:39] [I] [TRT] Domain:           
+[11/29/2026-21:26:39] [I] [TRT] Model version:    0
+[11/29/2026-21:26:39] [I] [TRT] Doc string:       
+[11/29/2026-21:26:39] [I] [TRT] ----------------------------------------------------------------
+[11/29/2026-21:26:39] [I] Finished parsing network model. Parse time: 0.00232037
+[11/29/2026-21:26:39] [I] [TRT] [MemUsageChange] Init builder kernel library: CPU +211, GPU +5, now: CPU 510, GPU 4027 (MiB)
+[11/29/2026-21:26:39] [I] [TRT] Local timing cache in use. Profiling results in this builder pass will not be stored.
+[11/29/2026-21:26:41] [I] [TRT] Detected 1 inputs and 1 output network tensors.
+[11/29/2026-21:26:42] [I] [TRT] Total Host Persistent Memory: 63680 bytes
+[11/29/2026-21:26:42] [I] [TRT] Total Device Persistent Memory: 33792 bytes
+[11/29/2026-21:26:42] [I] [TRT] Max Scratch Memory: 0 bytes
+[11/29/2026-21:26:42] [I] [TRT] [BlockAssignment] Started assigning block shifts. This will take 12 steps to complete.
+[11/29/2026-21:26:42] [I] [TRT] [BlockAssignment] Algorithm ShiftNTopDown took 0.023553ms to assign 2 blocks to 12 nodes requiring 8355840 bytes.
+[11/29/2026-21:26:42] [I] [TRT] Total Activation Memory: 8355840 bytes
+[11/29/2026-21:26:42] [I] [TRT] Total Weights Memory: 2872032 bytes
+[11/29/2026-21:26:42] [I] [TRT] Engine generation completed in 2.84919 seconds.
+[11/29/2026-21:26:42] [I] [TRT] [MemUsageChange] TensorRT-managed allocation in IExecutionContext creation: CPU +0, GPU +8, now: CPU 0, GPU 11 (MiB)
+[11/29/2026-21:26:42] [I] [TRT] Local timing cache in use. Profiling results in this builder pass will not be stored.
+[11/29/2026-21:26:42] [I] [TRT] Compiler backend is used during engine build.
+[11/29/2026-21:26:42] [I] [TRT] [TuningBuildRoute] Using build route: -cask_fusion:num_tactics=20
+[11/29/2026-21:26:54] [I] [TRT] [TuningBuildRoute] Using build route: -cask_fusion:num_tactics=20
+[11/29/2026-21:27:00] [I] [TRT] Detected 1 inputs and 1 output network tensors.
+[11/29/2026-21:27:00] [I] [TRT] Total Host Persistent Memory: 4848 bytes
+[11/29/2026-21:27:00] [I] [TRT] Total Device Persistent Memory: 33792 bytes
+[11/29/2026-21:27:00] [I] [TRT] Max Scratch Memory: 8355840 bytes
+[11/29/2026-21:27:00] [I] [TRT] [BlockAssignment] Started assigning block shifts. This will take 3 steps to complete.
+[11/29/2026-21:27:00] [I] [TRT] [BlockAssignment] Algorithm ShiftNTopDown took 0.005033ms to assign 2 blocks to 3 nodes requiring 8878080 bytes.
+[11/29/2026-21:27:00] [I] [TRT] Total Activation Memory: 8878080 bytes
+[11/29/2026-21:27:00] [I] [TRT] Total Weights Memory: 3066592 bytes
+[11/29/2026-21:27:00] [I] [TRT] Compiler backend is used during engine execution.
+[11/29/2026-21:27:00] [I] [TRT] Engine generation completed in 18.4812 seconds.
+[11/29/2026-21:27:00] [I] [TRT] [MemUsageChange] TensorRT-managed allocation in IExecutionContext creation: CPU +0, GPU +9, now: CPU 0, GPU 15 (MiB)
+[11/29/2026-21:27:00] [I] [TRT] Local timing cache in use. Profiling results in this builder pass will not be stored.
+[11/29/2026-21:27:02] [I] [TRT] Detected 1 inputs and 1 output network tensors.
+[11/29/2026-21:27:02] [I] [TRT] Total Host Persistent Memory: 63328 bytes
+[11/29/2026-21:27:02] [I] [TRT] Total Device Persistent Memory: 33792 bytes
+[11/29/2026-21:27:02] [I] [TRT] Max Scratch Memory: 0 bytes
+[11/29/2026-21:27:02] [I] [TRT] [BlockAssignment] Started assigning block shifts. This will take 12 steps to complete.
+[11/29/2026-21:27:02] [I] [TRT] [BlockAssignment] Algorithm ShiftNTopDown took 0.01803ms to assign 2 blocks to 12 nodes requiring 8355840 bytes.
+[11/29/2026-21:27:02] [I] [TRT] Total Activation Memory: 8355840 bytes
+[11/29/2026-21:27:02] [I] [TRT] Total Weights Memory: 2872032 bytes
+[11/29/2026-21:27:02] [I] [TRT] Engine generation completed in 1.70533 seconds.
+[11/29/2026-21:27:02] [I] [TRT] [MemUsageChange] TensorRT-managed allocation in IExecutionContext creation: CPU +0, GPU +8, now: CPU 0, GPU 14 (MiB)
+[11/29/2026-21:27:02] [I] [TRT] [MemUsageStats] Peak memory usage of TRT CPU/GPU memory allocators: CPU 0 MiB, GPU 22 MiB
+[11/29/2026-21:27:02] [I] Created engine with size: 2.92651 MiB
+[11/29/2026-21:27:02] [I] Engine built in 23.3086 sec.
+[11/29/2026-21:27:02] [I] Engine deserialized in 0.0044469 sec.
+[11/29/2026-21:27:02] [I] [TRT] [MemUsageChange] TensorRT-managed allocation in IExecutionContext creation: CPU +0, GPU +8, now: CPU 0, GPU 10 (MiB)
+[11/29/2026-21:27:02] [I] Setting persistentCacheLimit to 0 bytes.
+[11/29/2026-21:27:02] [I] Created execution context with device memory size: 7.96875 MiB
+[11/29/2026-21:27:02] [I] Using values loaded from /tmp/kirari-drba-b1-tactic.6oSCsd/cases/real1-tau0.5.input.f16 for input /block1/Concat_output_0
+[11/29/2026-21:27:02] [I] Input binding for /block1/Concat_output_0 with dimensions 1x109x136x240 and type fp16 is created.
+[11/29/2026-21:27:02] [I] Output binding for /block1/lastconv/lastconv.0/ConvTranspose_output_0 with dimensions 1x52x68x120 and type fp16 is created.
+[11/29/2026-21:27:02] [I] Starting inference
+[11/29/2026-21:27:02] [I] Capturing CUDA graph for the current execution context
+[11/29/2026-21:27:02] [I] Successfully captured CUDA graph for the current execution context. When profiling with Nsight Systems, add "--cuda-graph-trace=node" to the nsys command to see per-kernel execution times.
+[11/29/2026-21:27:03] [I] Warmup completed 3663 queries over 500 ms
+[11/29/2026-21:27:03] [I] Timing trace has 151 queries over 0.0201779 s
+[11/29/2026-21:27:03] [I] 
+[11/29/2026-21:27:03] [I] === Trace details ===
+[11/29/2026-21:27:03] [I] Trace averages of 10 runs:
+[11/29/2026-21:27:03] [I] Average on 10 runs - GPU latency: 0.12431 ms - Host latency: 0.12431 ms (enqueue 0.00115662 ms)
+[11/29/2026-21:27:03] [I] Average on 10 runs - GPU latency: 0.124216 ms - Host latency: 0.124216 ms (enqueue 0.00117493 ms)
+[11/29/2026-21:27:03] [I] Average on 10 runs - GPU latency: 0.124216 ms - Host latency: 0.124216 ms (enqueue 0.00116577 ms)
+[11/29/2026-21:27:03] [I] Average on 10 runs - GPU latency: 0.124316 ms - Host latency: 0.124316 ms (enqueue 0.00114746 ms)
+[11/29/2026-21:27:03] [I] Average on 10 runs - GPU latency: 0.128308 ms - Host latency: 0.128308 ms (enqueue 0.00114746 ms)
+[11/29/2026-21:27:03] [I] Average on 10 runs - GPU latency: 0.124313 ms - Host latency: 0.124313 ms (enqueue 0.00142212 ms)
+[11/29/2026-21:27:03] [I] Average on 10 runs - GPU latency: 0.12431 ms - Host latency: 0.12431 ms (enqueue 0.0012207 ms)
+[11/29/2026-21:27:03] [I] Average on 10 runs - GPU latency: 0.124521 ms - Host latency: 0.124521 ms (enqueue 0.00120239 ms)
+[11/29/2026-21:27:03] [I] Average on 10 runs - GPU latency: 0.178687 ms - Host latency: 0.178687 ms (enqueue 0.00141296 ms)
+[11/29/2026-21:27:03] [I] Average on 10 runs - GPU latency: 0.151556 ms - Host latency: 0.151556 ms (enqueue 0.00115356 ms)
+[11/29/2026-21:27:03] [I] Average on 10 runs - GPU latency: 0.124426 ms - Host latency: 0.124426 ms (enqueue 0.00117798 ms)
+[11/29/2026-21:27:03] [I] Average on 10 runs - GPU latency: 0.148785 ms - Host latency: 0.148785 ms (enqueue 0.00214233 ms)
+[11/29/2026-21:27:03] [I] Average on 10 runs - GPU latency: 0.124414 ms - Host latency: 0.124414 ms (enqueue 0.00119629 ms)
+[11/29/2026-21:27:03] [I] Average on 10 runs - GPU latency: 0.139978 ms - Host latency: 0.139978 ms (enqueue 0.00120239 ms)
+[11/29/2026-21:27:03] [I] Average on 10 runs - GPU latency: 0.124316 ms - Host latency: 0.124316 ms (enqueue 0.00119019 ms)
+[11/29/2026-21:27:03] [I] 
+[11/29/2026-21:27:03] [I] === Performance summary ===
+[11/29/2026-21:27:03] [I] Throughput: 7483.42 qps
+[11/29/2026-21:27:03] [I] Latency: min = 0.123901 ms, max = 0.648193 ms, mean = 0.132653 ms, median = 0.123901 ms, percentile(50%) = 0.123901 ms, percentile(95%) = 0.137207 ms, percentile(99%) = 0.382996 ms
+[11/29/2026-21:27:03] [I] Enqueue Time: min = 0.0010376 ms, max = 0.00445557 ms, mean = 0.00127305 ms, median = 0.00115967 ms, percentile(50%) = 0.00115967 ms, percentile(95%) = 0.00170898 ms, percentile(99%) = 0.0043335 ms
+[11/29/2026-21:27:03] [I] H2D Latency: min = 0 ms, max = 0 ms, mean = 0 ms, median = 0 ms, percentile(50%) = 0 ms, percentile(95%) = 0 ms, percentile(99%) = 0 ms
+[11/29/2026-21:27:03] [I] GPU Compute Time: min = 0.123901 ms, max = 0.648193 ms, mean = 0.132653 ms, median = 0.123901 ms, percentile(50%) = 0.123901 ms, percentile(95%) = 0.137207 ms, percentile(99%) = 0.382996 ms
+[11/29/2026-21:27:03] [I] D2H Latency: min = 0 ms, max = 0 ms, mean = 0 ms, median = 0 ms, percentile(50%) = 0 ms, percentile(95%) = 0 ms, percentile(99%) = 0 ms
+[11/29/2026-21:27:03] [I] Total Host Walltime: 0.0201779 s
+[11/29/2026-21:27:03] [I] Total GPU Compute Time: 0.0200306 s
+[11/29/2026-21:27:03] [W] * GPU compute time is unstable, with coefficient of variance = 39.409%.
+[11/29/2026-21:27:03] [W]   If not already in use, locking GPU clock frequency may improve the stability.
+[11/29/2026-21:27:03] [I] Explanations of the performance metrics are printed in the verbose logs.
+[11/29/2026-21:27:03] [I] 
+&&&& PASSED TensorRT.trtexec [TensorRT v110300] [b99] # /home/ta2b/.local/share/kirari/backends/tensorrt/11.3.0.99/trtexec --onnx=/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/lot2-drba-reprise-20261128/profil/.cache/kirari/modeles/distil_drba_v2_lite-fusion2-1088x1920-40bda3486348dd1a-bloc1.onnx --device=0 --builderOptimizationLevel=5 --tilingOptimizationLevel=3 --inputIOFormats=chw --outputIOFormats=chw --profilingVerbosity=detailed --loadInputs=/block1/Concat_output_0:/tmp/kirari-drba-b1-tactic.6oSCsd/cases/real1-tau0.5.input.f16 --warmUp=500 --duration=0 --iterations=150 --percentile=50,95,99 --setBuildRoute=-cask_fusion:num_tactics=20 --saveEngine=/tmp/kirari-drba-b1-tactic.6oSCsd/gpu/route20/candidate.engine.iter0 --tuningResultFile=/tmp/trtexec_tuning_772917_iter0.json
+&&&& TASK_END [iter=0] BuildRoute = '-cask_fusion:num_tactics=20'
+
+[11/29/2026-21:27:03] [I] Best iteration: -cask_fusion:num_tactics=20 (gpu_time_ms=0.134266)
+[11/29/2026-21:27:03] [I] Tuning summary: 1 / 1 iterations succeeded.
+&&&& PASSED TensorRT.trtexec [TensorRT v110300] [b99] # /home/ta2b/.local/share/kirari/backends/tensorrt/11.3.0.99/trtexec --onnx=/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/lot2-drba-reprise-20261128/profil/.cache/kirari/modeles/distil_drba_v2_lite-fusion2-1088x1920-40bda3486348dd1a-bloc1.onnx --device=0 --builderOptimizationLevel=5 --tilingOptimizationLevel=3 --inputIOFormats=chw --outputIOFormats=chw --profilingVerbosity=detailed --tuneBuildRoutes=-cask_fusion:num_tactics=20 --tuningSearch=fast --tuningTimeOut=120 --tuningCacheFile=/tmp/kirari-drba-b1-tactic.6oSCsd/gpu/route20/tuning.json --saveAllEngines --saveEngine=/tmp/kirari-drba-b1-tactic.6oSCsd/gpu/route20/candidate.engine --loadInputs=/block1/Concat_output_0:/tmp/kirari-drba-b1-tactic.6oSCsd/cases/real1-tau0.5.input.f16 --warmUp=500 --duration=0 --iterations=150 --percentile=50,95,99

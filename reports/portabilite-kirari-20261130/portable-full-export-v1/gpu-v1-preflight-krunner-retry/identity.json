@@ -1,0 +1,13 @@
+{
+  "prepare_sha256": "04d2595d5c4e6dd3f95e63e09fee9224a7c3f03728ea5b7e56ba4faf9285395c",
+  "nvidia_prepare_sha256": "b87465f128eddbe0092bc019de463ffa7bc91a886fd9b5c7d68766902fedbd4b",
+  "pool_profiles_sha256": "4e74589f2d222470f33b40af042ae8899d0443b5916bdbb90d1298f82c9f977b",
+  "schedule": [
+    "stock",
+    "dual_conf",
+    "nvidia",
+    "slang",
+    "sycl",
+    "mlir"
+  ]
+}

@@ -1,0 +1,58 @@
+pnnxparam = span.pnnx.param
+pnnxbin = span.pnnx.bin
+pnnxpy = span.pnnx.py
+pnnxonnx = span.pnnx.onnx
+ncnnparam = /home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/ncnn-mnn/artifacts/span.ncnn.param
+ncnnbin = /home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/ncnn-mnn/artifacts/span.ncnn.bin
+ncnnpy = span.ncnn.py
+fp16 = 0
+optlevel = 2
+device = cpu
+inputshape = [1,64,540,960]f32
+inputshape2 = 
+input = 
+input2 = 
+customop = 
+moduleop = 
+get inputshape from traced inputs
+inputshape = [1,64,540,960]f32
+inputshape2 = 
+############# pass_level0 onnx 
+inline_containers ...                 0.00ms
+eliminate_noop ...                    0.01ms
+fold_constants ...                    0.01ms
+canonicalize ...                      0.01ms
+shape_inference ...               [0;93m2026-11-30 05:31:58.506133152 [W:onnxruntime:pnnx, cpuid_info.cc:105 LogEarlyWarning] Unknown CPU vendor. cpuinfo_vendor value: 0[m
+  424.62ms
+fold_constants_dynamic_shape ...      0.01ms
+inline_if_graph ...                   0.00ms
+fuse_constant_as_attribute ...        0.01ms
+eliminate_noop_with_shape ...         0.01ms
+┌──────────────────┬──────────┬──────────┐
+│                  │ orig     │ opt      │
+├──────────────────┼──────────┼──────────┤
+│ node             │ 9        │ 9        │
+│ initializer      │ 8        │ 8        │
+│ functions        │ 0        │ 0        │
+├──────────────────┼──────────┼──────────┤
+│ nn module op     │ 0        │ 0        │
+│ custom module op │ 0        │ 0        │
+│ aten op          │ 0        │ 0        │
+│ prims op         │ 0        │ 0        │
+│ onnx native op   │ 9        │ 9        │
+├──────────────────┼──────────┼──────────┤
+│ Add              │ 1        │ 1        │
+│ Conv             │ 4        │ 4        │
+│ Mul              │ 1        │ 1        │
+│ Relu             │ 2        │ 2        │
+│ Tanh             │ 1        │ 1        │
+└──────────────────┴──────────┴──────────┘
+############# pass_level1 onnx
+############# pass_level2
+############# pass_level3
+############# pass_level4
+############# pass_level5
+############# pass_ncnn
+model inputshape = [1,64,540,960]f32
+FLOPS = 119.373G
+memory OPS = 597.312M

@@ -1,0 +1,392 @@
+ptxas info    : 0 bytes gmem
+ptxas info    : Compiling entry function '_ZN6kirari3gpu4cuda11rife_native41_GLOBAL__N__0c228dbd_9_bridge_cu_4031f57516glue_conv_kernelILi3ELi1ELi16ELNS2_3AccE0ELb1ELb0ELb0ELb0ELb1EEEvNS2_6ParamsENS1_15FusedGlueParamsE' for 'sm_89'
+ptxas info    : Function properties for _ZN6kirari3gpu4cuda11rife_native41_GLOBAL__N__0c228dbd_9_bridge_cu_4031f57516glue_conv_kernelILi3ELi1ELi16ELNS2_3AccE0ELb1ELb0ELb0ELb0ELb1EEEvNS2_6ParamsENS1_15FusedGlueParamsE
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 134 registers, used 1 barriers, 640 bytes cmem[0]
+ptxas info    : Compile time = 79.668 ms
+ptxas info    : Compiling entry function '_ZN6kirari3gpu4cuda11rife_native41_GLOBAL__N__0c228dbd_9_bridge_cu_4031f5756dump_xILi3ELb0ELb1EEEvNS1_15FusedGlueParamsEP6__half' for 'sm_89'
+ptxas info    : Function properties for _ZN6kirari3gpu4cuda11rife_native41_GLOBAL__N__0c228dbd_9_bridge_cu_4031f5756dump_xILi3ELb0ELb1EEEvNS1_15FusedGlueParamsEP6__half
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 56 registers, used 1 barriers, 520 bytes cmem[0]
+ptxas info    : Compile time = 75.826 ms
+ptxas info    : Compiling entry function '_ZN6kirari3gpu4cuda11rife_native41_GLOBAL__N__0c228dbd_9_bridge_cu_4031f5756dump_xILi3ELb0ELb0EEEvNS1_15FusedGlueParamsEP6__half' for 'sm_89'
+ptxas info    : Function properties for _ZN6kirari3gpu4cuda11rife_native41_GLOBAL__N__0c228dbd_9_bridge_cu_4031f5756dump_xILi3ELb0ELb0EEEvNS1_15FusedGlueParamsEP6__half
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 64 registers, used 1 barriers, 520 bytes cmem[0]
+ptxas info    : Compile time = 83.865 ms
+ptxas info    : Compiling entry function '_ZN6kirari3gpu4cuda11rife_native41_GLOBAL__N__0c228dbd_9_bridge_cu_4031f57516glue_conv_kernelILi3ELi1ELi16ELNS2_3AccE0ELb1ELb1ELb0ELb0ELb1EEEvNS2_6ParamsENS1_15FusedGlueParamsE' for 'sm_89'
+ptxas info    : Function properties for _ZN6kirari3gpu4cuda11rife_native41_GLOBAL__N__0c228dbd_9_bridge_cu_4031f57516glue_conv_kernelILi3ELi1ELi16ELNS2_3AccE0ELb1ELb1ELb0ELb0ELb1EEEvNS2_6ParamsENS1_15FusedGlueParamsE
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 124 registers, used 1 barriers, 640 bytes cmem[0]
+ptxas info    : Compile time = 72.068 ms
+ptxas info    : Compiling entry function '_ZN6kirari3gpu4cuda11rife_native41_GLOBAL__N__0c228dbd_9_bridge_cu_4031f5756dump_xILi3ELb1ELb1EEEvNS1_15FusedGlueParamsEP6__half' for 'sm_89'
+ptxas info    : Function properties for _ZN6kirari3gpu4cuda11rife_native41_GLOBAL__N__0c228dbd_9_bridge_cu_4031f5756dump_xILi3ELb1ELb1EEEvNS1_15FusedGlueParamsEP6__half
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 64 registers, used 1 barriers, 520 bytes cmem[0]
+ptxas info    : Compile time = 72.483 ms
+ptxas info    : Compiling entry function '_ZN6kirari3gpu4cuda11rife_native41_GLOBAL__N__0c228dbd_9_bridge_cu_4031f5756dump_xILi3ELb1ELb0EEEvNS1_15FusedGlueParamsEP6__half' for 'sm_89'
+ptxas info    : Function properties for _ZN6kirari3gpu4cuda11rife_native41_GLOBAL__N__0c228dbd_9_bridge_cu_4031f5756dump_xILi3ELb1ELb0EEEvNS1_15FusedGlueParamsEP6__half
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 64 registers, used 1 barriers, 520 bytes cmem[0]
+ptxas info    : Compile time = 79.656 ms
+ptxas info    : Compiling entry function '_ZN6kirari3gpu4cuda11rife_native41_GLOBAL__N__0c228dbd_9_bridge_cu_4031f57516glue_conv_kernelILi4ELi1ELi16ELNS2_3AccE0ELb1ELb0ELb0ELb0ELb1EEEvNS2_6ParamsENS1_15FusedGlueParamsE' for 'sm_89'
+ptxas info    : Function properties for _ZN6kirari3gpu4cuda11rife_native41_GLOBAL__N__0c228dbd_9_bridge_cu_4031f57516glue_conv_kernelILi4ELi1ELi16ELNS2_3AccE0ELb1ELb0ELb0ELb0ELb1EEEvNS2_6ParamsENS1_15FusedGlueParamsE
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 144 registers, used 1 barriers, 640 bytes cmem[0]
+ptxas info    : Compile time = 88.838 ms
+ptxas info    : Compiling entry function '_ZN6kirari3gpu4cuda11rife_native41_GLOBAL__N__0c228dbd_9_bridge_cu_4031f5756dump_xILi4ELb0ELb1EEEvNS1_15FusedGlueParamsEP6__half' for 'sm_89'
+ptxas info    : Function properties for _ZN6kirari3gpu4cuda11rife_native41_GLOBAL__N__0c228dbd_9_bridge_cu_4031f5756dump_xILi4ELb0ELb1EEEvNS1_15FusedGlueParamsEP6__half
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 68 registers, used 1 barriers, 520 bytes cmem[0]
+ptxas info    : Compile time = 88.940 ms
+ptxas info    : Compiling entry function '_ZN6kirari3gpu4cuda11rife_native41_GLOBAL__N__0c228dbd_9_bridge_cu_4031f5756dump_xILi4ELb0ELb0EEEvNS1_15FusedGlueParamsEP6__half' for 'sm_89'
+ptxas info    : Function properties for _ZN6kirari3gpu4cuda11rife_native41_GLOBAL__N__0c228dbd_9_bridge_cu_4031f5756dump_xILi4ELb0ELb0EEEvNS1_15FusedGlueParamsEP6__half
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 72 registers, used 1 barriers, 520 bytes cmem[0]
+ptxas info    : Compile time = 99.105 ms
+ptxas info    : Compiling entry function '_ZN6kirari3gpu4cuda11rife_native41_GLOBAL__N__0c228dbd_9_bridge_cu_4031f57516glue_conv_kernelILi4ELi1ELi16ELNS2_3AccE0ELb1ELb1ELb0ELb0ELb1EEEvNS2_6ParamsENS1_15FusedGlueParamsE' for 'sm_89'
+ptxas info    : Function properties for _ZN6kirari3gpu4cuda11rife_native41_GLOBAL__N__0c228dbd_9_bridge_cu_4031f57516glue_conv_kernelILi4ELi1ELi16ELNS2_3AccE0ELb1ELb1ELb0ELb0ELb1EEEvNS2_6ParamsENS1_15FusedGlueParamsE
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 124 registers, used 1 barriers, 640 bytes cmem[0]
+ptxas info    : Compile time = 81.355 ms
+ptxas info    : Compiling entry function '_ZN6kirari3gpu4cuda11rife_native41_GLOBAL__N__0c228dbd_9_bridge_cu_4031f5756dump_xILi4ELb1ELb1EEEvNS1_15FusedGlueParamsEP6__half' for 'sm_89'
+ptxas info    : Function properties for _ZN6kirari3gpu4cuda11rife_native41_GLOBAL__N__0c228dbd_9_bridge_cu_4031f5756dump_xILi4ELb1ELb1EEEvNS1_15FusedGlueParamsEP6__half
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 72 registers, used 1 barriers, 520 bytes cmem[0]
+ptxas info    : Compile time = 83.795 ms
+ptxas info    : Compiling entry function '_ZN6kirari3gpu4cuda11rife_native41_GLOBAL__N__0c228dbd_9_bridge_cu_4031f5756dump_xILi4ELb1ELb0EEEvNS1_15FusedGlueParamsEP6__half' for 'sm_89'
+ptxas info    : Function properties for _ZN6kirari3gpu4cuda11rife_native41_GLOBAL__N__0c228dbd_9_bridge_cu_4031f5756dump_xILi4ELb1ELb0EEEvNS1_15FusedGlueParamsEP6__half
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 72 registers, used 1 barriers, 520 bytes cmem[0]
+ptxas info    : Compile time = 92.796 ms
+ptxas info    : Compiling entry function '_ZN6kirari3gpu4cuda11rife_native41_GLOBAL__N__0c228dbd_9_bridge_cu_4031f57511glue_stagedILi4ELb1ELb0ELi1ELNS2_3AccE0EEEvNS2_6ParamsENS1_15FusedGlueParamsE' for 'sm_89'
+ptxas info    : Function properties for _ZN6kirari3gpu4cuda11rife_native41_GLOBAL__N__0c228dbd_9_bridge_cu_4031f57511glue_stagedILi4ELb1ELb0ELi1ELNS2_3AccE0EEEvNS2_6ParamsENS1_15FusedGlueParamsE
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 94 registers, used 1 barriers, 640 bytes cmem[0]
+ptxas info    : Compile time = 87.177 ms
+ptxas info    : Compiling entry function '_ZN6kirari3gpu4cuda11rife_native41_GLOBAL__N__0c228dbd_9_bridge_cu_4031f57511glue_stagedILi4ELb0ELb0ELi1ELNS2_3AccE0EEEvNS2_6ParamsENS1_15FusedGlueParamsE' for 'sm_89'
+ptxas info    : Function properties for _ZN6kirari3gpu4cuda11rife_native41_GLOBAL__N__0c228dbd_9_bridge_cu_4031f57511glue_stagedILi4ELb0ELb0ELi1ELNS2_3AccE0EEEvNS2_6ParamsENS1_15FusedGlueParamsE
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 94 registers, used 1 barriers, 640 bytes cmem[0]
+ptxas info    : Compile time = 92.052 ms
+ptxas info    : Compiling entry function '_ZN6kirari3gpu4cuda11rife_native41_GLOBAL__N__0c228dbd_9_bridge_cu_4031f57511glue_stagedILi4ELb1ELb1ELi1ELNS2_3AccE0EEEvNS2_6ParamsENS1_15FusedGlueParamsE' for 'sm_89'
+ptxas info    : Function properties for _ZN6kirari3gpu4cuda11rife_native41_GLOBAL__N__0c228dbd_9_bridge_cu_4031f57511glue_stagedILi4ELb1ELb1ELi1ELNS2_3AccE0EEEvNS2_6ParamsENS1_15FusedGlueParamsE
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 80 registers, used 1 barriers, 640 bytes cmem[0]
+ptxas info    : Compile time = 66.589 ms
+ptxas info    : Compiling entry function '_ZN6kirari3gpu4cuda11rife_native41_GLOBAL__N__0c228dbd_9_bridge_cu_4031f57511glue_stagedILi3ELb1ELb0ELi1ELNS2_3AccE0EEEvNS2_6ParamsENS1_15FusedGlueParamsE' for 'sm_89'
+ptxas info    : Function properties for _ZN6kirari3gpu4cuda11rife_native41_GLOBAL__N__0c228dbd_9_bridge_cu_4031f57511glue_stagedILi3ELb1ELb0ELi1ELNS2_3AccE0EEEvNS2_6ParamsENS1_15FusedGlueParamsE
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 72 registers, used 1 barriers, 640 bytes cmem[0]
+ptxas info    : Compile time = 77.790 ms
+ptxas info    : Compiling entry function '_ZN6kirari3gpu4cuda11rife_native41_GLOBAL__N__0c228dbd_9_bridge_cu_4031f57511glue_stagedILi3ELb0ELb0ELi1ELNS2_3AccE0EEEvNS2_6ParamsENS1_15FusedGlueParamsE' for 'sm_89'
+ptxas info    : Function properties for _ZN6kirari3gpu4cuda11rife_native41_GLOBAL__N__0c228dbd_9_bridge_cu_4031f57511glue_stagedILi3ELb0ELb0ELi1ELNS2_3AccE0EEEvNS2_6ParamsENS1_15FusedGlueParamsE
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 96 registers, used 1 barriers, 640 bytes cmem[0]
+ptxas info    : Compile time = 82.661 ms
+ptxas info    : Compiling entry function '_ZN6kirari3gpu4cuda11rife_native41_GLOBAL__N__0c228dbd_9_bridge_cu_4031f57511glue_stagedILi3ELb1ELb1ELi1ELNS2_3AccE0EEEvNS2_6ParamsENS1_15FusedGlueParamsE' for 'sm_89'
+ptxas info    : Function properties for _ZN6kirari3gpu4cuda11rife_native41_GLOBAL__N__0c228dbd_9_bridge_cu_4031f57511glue_stagedILi3ELb1ELb1ELi1ELNS2_3AccE0EEEvNS2_6ParamsENS1_15FusedGlueParamsE
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 80 registers, used 1 barriers, 640 bytes cmem[0]
+ptxas info    : Compile time = 58.673 ms
+ptxas info    : Compiling entry function '_ZN6kirari3gpu4cuda11rife_native41_GLOBAL__N__0c228dbd_9_bridge_cu_4031f57516glue_conv_kernelILi4ELi1ELi16ELNS2_3AccE2ELb1ELb1ELb0ELb1ELb1EEEvNS2_6ParamsENS1_15FusedGlueParamsE' for 'sm_89'
+ptxas info    : Function properties for _ZN6kirari3gpu4cuda11rife_native41_GLOBAL__N__0c228dbd_9_bridge_cu_4031f57516glue_conv_kernelILi4ELi1ELi16ELNS2_3AccE2ELb1ELb1ELb0ELb1ELb1EEEvNS2_6ParamsENS1_15FusedGlueParamsE
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 86 registers, used 1 barriers, 640 bytes cmem[0]
+ptxas info    : Compile time = 56.720 ms
+ptxas info    : Compiling entry function '_ZN6kirari3gpu4cuda11rife_native41_GLOBAL__N__0c228dbd_9_bridge_cu_4031f57516glue_conv_kernelILi3ELi1ELi16ELNS2_3AccE2ELb1ELb1ELb0ELb1ELb1EEEvNS2_6ParamsENS1_15FusedGlueParamsE' for 'sm_89'
+ptxas info    : Function properties for _ZN6kirari3gpu4cuda11rife_native41_GLOBAL__N__0c228dbd_9_bridge_cu_4031f57516glue_conv_kernelILi3ELi1ELi16ELNS2_3AccE2ELb1ELb1ELb0ELb1ELb1EEEvNS2_6ParamsENS1_15FusedGlueParamsE
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 86 registers, used 1 barriers, 640 bytes cmem[0]
+ptxas info    : Compile time = 51.441 ms
+ptxas info    : Compiling entry function '_ZN6kirari3gpu4cuda11rife_native41_GLOBAL__N__0c228dbd_9_bridge_cu_4031f57516glue_conv_kernelILi3ELi2ELi32ELNS2_3AccE2ELb1ELb0ELb1ELb0ELb0EEEvNS2_6ParamsENS1_15FusedGlueParamsE' for 'sm_89'
+ptxas info    : Function properties for _ZN6kirari3gpu4cuda11rife_native41_GLOBAL__N__0c228dbd_9_bridge_cu_4031f57516glue_conv_kernelILi3ELi2ELi32ELNS2_3AccE2ELb1ELb0ELb1ELb0ELb0EEEvNS2_6ParamsENS1_15FusedGlueParamsE
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 223 registers, used 1 barriers, 640 bytes cmem[0]
+ptxas info    : Compile time = 253.705 ms
+ptxas info    : Compiling entry function '_ZN6kirari3gpu4cuda11rife_native41_GLOBAL__N__0c228dbd_9_bridge_cu_4031f57511glue_stagedILi3ELb1ELb1ELi2ELNS2_3AccE2EEEvNS2_6ParamsENS1_15FusedGlueParamsE' for 'sm_89'
+ptxas info    : Function properties for _ZN6kirari3gpu4cuda11rife_native41_GLOBAL__N__0c228dbd_9_bridge_cu_4031f57511glue_stagedILi3ELb1ELb1ELi2ELNS2_3AccE2EEEvNS2_6ParamsENS1_15FusedGlueParamsE
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 146 registers, used 1 barriers, 640 bytes cmem[0]
+ptxas info    : Compile time = 122.650 ms
+ptxas info    : Compiling entry function '_ZN6kirari3gpu4cuda11rife_native41_GLOBAL__N__0c228dbd_9_bridge_cu_4031f57516glue_conv_kernelILi2ELi2ELi32ELNS2_3AccE2ELb1ELb0ELb1ELb0ELb0EEEvNS2_6ParamsENS1_15FusedGlueParamsE' for 'sm_89'
+ptxas info    : Function properties for _ZN6kirari3gpu4cuda11rife_native41_GLOBAL__N__0c228dbd_9_bridge_cu_4031f57516glue_conv_kernelILi2ELi2ELi32ELNS2_3AccE2ELb1ELb0ELb1ELb0ELb0EEEvNS2_6ParamsENS1_15FusedGlueParamsE
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 222 registers, used 1 barriers, 640 bytes cmem[0]
+ptxas info    : Compile time = 247.119 ms
+ptxas info    : Compiling entry function '_ZN6kirari3gpu4cuda11rife_native41_GLOBAL__N__0c228dbd_9_bridge_cu_4031f57511glue_stagedILi2ELb1ELb1ELi2ELNS2_3AccE2EEEvNS2_6ParamsENS1_15FusedGlueParamsE' for 'sm_89'
+ptxas info    : Function properties for _ZN6kirari3gpu4cuda11rife_native41_GLOBAL__N__0c228dbd_9_bridge_cu_4031f57511glue_stagedILi2ELb1ELb1ELi2ELNS2_3AccE2EEEvNS2_6ParamsENS1_15FusedGlueParamsE
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 146 registers, used 1 barriers, 640 bytes cmem[0]
+ptxas info    : Compile time = 108.103 ms
+ptxas info    : Compiling entry function '_ZN6kirari3gpu4cuda11rife_native41_GLOBAL__N__0c228dbd_9_bridge_cu_4031f57511glue_stagedILi3ELb1ELb0ELi2ELNS2_3AccE0EEEvNS2_6ParamsENS1_15FusedGlueParamsE' for 'sm_89'
+ptxas info    : Function properties for _ZN6kirari3gpu4cuda11rife_native41_GLOBAL__N__0c228dbd_9_bridge_cu_4031f57511glue_stagedILi3ELb1ELb0ELi2ELNS2_3AccE0EEEvNS2_6ParamsENS1_15FusedGlueParamsE
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 146 registers, used 1 barriers, 640 bytes cmem[0]
+ptxas info    : Compile time = 145.324 ms
+ptxas info    : Compiling entry function '_ZN6kirari3gpu4cuda11rife_native41_GLOBAL__N__0c228dbd_9_bridge_cu_4031f57516glue_conv_kernelILi3ELi2ELi32ELNS2_3AccE0ELb1ELb0ELb1ELb0ELb0EEEvNS2_6ParamsENS1_15FusedGlueParamsE' for 'sm_89'
+ptxas info    : Function properties for _ZN6kirari3gpu4cuda11rife_native41_GLOBAL__N__0c228dbd_9_bridge_cu_4031f57516glue_conv_kernelILi3ELi2ELi32ELNS2_3AccE0ELb1ELb0ELb1ELb0ELb0EEEvNS2_6ParamsENS1_15FusedGlueParamsE
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 224 registers, used 1 barriers, 640 bytes cmem[0]
+ptxas info    : Compile time = 253.233 ms
+ptxas info    : Compiling entry function '_ZN6kirari3gpu4cuda11rife_native41_GLOBAL__N__0c228dbd_9_bridge_cu_4031f57511glue_stagedILi3ELb1ELb1ELi2ELNS2_3AccE0EEEvNS2_6ParamsENS1_15FusedGlueParamsE' for 'sm_89'
+ptxas info    : Function properties for _ZN6kirari3gpu4cuda11rife_native41_GLOBAL__N__0c228dbd_9_bridge_cu_4031f57511glue_stagedILi3ELb1ELb1ELi2ELNS2_3AccE0EEEvNS2_6ParamsENS1_15FusedGlueParamsE
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 146 registers, used 1 barriers, 640 bytes cmem[0]
+ptxas info    : Compile time = 119.869 ms
+ptxas info    : Compiling entry function '_ZN6kirari3gpu4cuda11rife_native41_GLOBAL__N__0c228dbd_9_bridge_cu_4031f57511glue_stagedILi2ELb1ELb0ELi2ELNS2_3AccE0EEEvNS2_6ParamsENS1_15FusedGlueParamsE' for 'sm_89'
+ptxas info    : Function properties for _ZN6kirari3gpu4cuda11rife_native41_GLOBAL__N__0c228dbd_9_bridge_cu_4031f57511glue_stagedILi2ELb1ELb0ELi2ELNS2_3AccE0EEEvNS2_6ParamsENS1_15FusedGlueParamsE
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 146 registers, used 1 barriers, 640 bytes cmem[0]
+ptxas info    : Compile time = 126.594 ms
+ptxas info    : Compiling entry function '_ZN6kirari3gpu4cuda11rife_native41_GLOBAL__N__0c228dbd_9_bridge_cu_4031f57516glue_conv_kernelILi2ELi2ELi32ELNS2_3AccE0ELb1ELb0ELb1ELb0ELb0EEEvNS2_6ParamsENS1_15FusedGlueParamsE' for 'sm_89'
+ptxas info    : Function properties for _ZN6kirari3gpu4cuda11rife_native41_GLOBAL__N__0c228dbd_9_bridge_cu_4031f57516glue_conv_kernelILi2ELi2ELi32ELNS2_3AccE0ELb1ELb0ELb1ELb0ELb0EEEvNS2_6ParamsENS1_15FusedGlueParamsE
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 220 registers, used 1 barriers, 640 bytes cmem[0]
+ptxas info    : Compile time = 225.124 ms
+ptxas info    : Compiling entry function '_ZN6kirari3gpu4cuda11rife_native41_GLOBAL__N__0c228dbd_9_bridge_cu_4031f57511glue_stagedILi2ELb1ELb1ELi2ELNS2_3AccE0EEEvNS2_6ParamsENS1_15FusedGlueParamsE' for 'sm_89'
+ptxas info    : Function properties for _ZN6kirari3gpu4cuda11rife_native41_GLOBAL__N__0c228dbd_9_bridge_cu_4031f57511glue_stagedILi2ELb1ELb1ELi2ELNS2_3AccE0EEEvNS2_6ParamsENS1_15FusedGlueParamsE
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 152 registers, used 1 barriers, 640 bytes cmem[0]
+ptxas info    : Compile time = 107.306 ms
+ptxas info    : Compiling entry function '_ZN6kirari3gpu4cuda11rife_native41_GLOBAL__N__0c228dbd_9_bridge_cu_4031f57516glue_conv_kernelILi3ELi2ELi32ELNS2_3AccE2ELb1ELb0ELb0ELb0ELb0EEEvNS2_6ParamsENS1_15FusedGlueParamsE' for 'sm_89'
+ptxas info    : Function properties for _ZN6kirari3gpu4cuda11rife_native41_GLOBAL__N__0c228dbd_9_bridge_cu_4031f57516glue_conv_kernelILi3ELi2ELi32ELNS2_3AccE2ELb1ELb0ELb0ELb0ELb0EEEvNS2_6ParamsENS1_15FusedGlueParamsE
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 225 registers, used 1 barriers, 640 bytes cmem[0]
+ptxas info    : Compile time = 268.867 ms
+ptxas info    : Compiling entry function '_ZN6kirari3gpu4cuda11rife_native41_GLOBAL__N__0c228dbd_9_bridge_cu_4031f57516glue_conv_kernelILi3ELi2ELi32ELNS2_3AccE2ELb1ELb1ELb0ELb0ELb0EEEvNS2_6ParamsENS1_15FusedGlueParamsE' for 'sm_89'
+ptxas info    : Function properties for _ZN6kirari3gpu4cuda11rife_native41_GLOBAL__N__0c228dbd_9_bridge_cu_4031f57516glue_conv_kernelILi3ELi2ELi32ELNS2_3AccE2ELb1ELb1ELb0ELb0ELb0EEEvNS2_6ParamsENS1_15FusedGlueParamsE
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 188 registers, used 1 barriers, 640 bytes cmem[0]
+ptxas info    : Compile time = 217.486 ms
+ptxas info    : Compiling entry function '_ZN6kirari3gpu4cuda11rife_native41_GLOBAL__N__0c228dbd_9_bridge_cu_4031f57516glue_conv_kernelILi3ELi2ELi16ELNS2_3AccE2ELb1ELb0ELb0ELb0ELb0EEEvNS2_6ParamsENS1_15FusedGlueParamsE' for 'sm_89'
+ptxas info    : Function properties for _ZN6kirari3gpu4cuda11rife_native41_GLOBAL__N__0c228dbd_9_bridge_cu_4031f57516glue_conv_kernelILi3ELi2ELi16ELNS2_3AccE2ELb1ELb0ELb0ELb0ELb0EEEvNS2_6ParamsENS1_15FusedGlueParamsE
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 227 registers, used 1 barriers, 640 bytes cmem[0]
+ptxas info    : Compile time = 267.137 ms
+ptxas info    : Compiling entry function '_ZN6kirari3gpu4cuda11rife_native41_GLOBAL__N__0c228dbd_9_bridge_cu_4031f57516glue_conv_kernelILi3ELi2ELi16ELNS2_3AccE2ELb1ELb1ELb0ELb0ELb0EEEvNS2_6ParamsENS1_15FusedGlueParamsE' for 'sm_89'
+ptxas info    : Function properties for _ZN6kirari3gpu4cuda11rife_native41_GLOBAL__N__0c228dbd_9_bridge_cu_4031f57516glue_conv_kernelILi3ELi2ELi16ELNS2_3AccE2ELb1ELb1ELb0ELb0ELb0EEEvNS2_6ParamsENS1_15FusedGlueParamsE
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 190 registers, used 1 barriers, 640 bytes cmem[0]
+ptxas info    : Compile time = 213.961 ms
+ptxas info    : Compiling entry function '_ZN6kirari3gpu4cuda11rife_native41_GLOBAL__N__0c228dbd_9_bridge_cu_4031f57516glue_conv_kernelILi2ELi2ELi32ELNS2_3AccE2ELb1ELb0ELb0ELb0ELb0EEEvNS2_6ParamsENS1_15FusedGlueParamsE' for 'sm_89'
+ptxas info    : Function properties for _ZN6kirari3gpu4cuda11rife_native41_GLOBAL__N__0c228dbd_9_bridge_cu_4031f57516glue_conv_kernelILi2ELi2ELi32ELNS2_3AccE2ELb1ELb0ELb0ELb0ELb0EEEvNS2_6ParamsENS1_15FusedGlueParamsE
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 220 registers, used 1 barriers, 640 bytes cmem[0]
+ptxas info    : Compile time = 232.938 ms
+ptxas info    : Compiling entry function '_ZN6kirari3gpu4cuda11rife_native41_GLOBAL__N__0c228dbd_9_bridge_cu_4031f57516glue_conv_kernelILi2ELi2ELi32ELNS2_3AccE2ELb1ELb1ELb0ELb0ELb0EEEvNS2_6ParamsENS1_15FusedGlueParamsE' for 'sm_89'
+ptxas info    : Function properties for _ZN6kirari3gpu4cuda11rife_native41_GLOBAL__N__0c228dbd_9_bridge_cu_4031f57516glue_conv_kernelILi2ELi2ELi32ELNS2_3AccE2ELb1ELb1ELb0ELb0ELb0EEEvNS2_6ParamsENS1_15FusedGlueParamsE
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 167 registers, used 1 barriers, 640 bytes cmem[0]
+ptxas info    : Compile time = 170.474 ms
+ptxas info    : Compiling entry function '_ZN6kirari3gpu4cuda11rife_native41_GLOBAL__N__0c228dbd_9_bridge_cu_4031f57516glue_conv_kernelILi2ELi2ELi16ELNS2_3AccE2ELb1ELb0ELb0ELb0ELb0EEEvNS2_6ParamsENS1_15FusedGlueParamsE' for 'sm_89'
+ptxas info    : Function properties for _ZN6kirari3gpu4cuda11rife_native41_GLOBAL__N__0c228dbd_9_bridge_cu_4031f57516glue_conv_kernelILi2ELi2ELi16ELNS2_3AccE2ELb1ELb0ELb0ELb0ELb0EEEvNS2_6ParamsENS1_15FusedGlueParamsE
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 220 registers, used 1 barriers, 640 bytes cmem[0]
+ptxas info    : Compile time = 229.496 ms
+ptxas info    : Compiling entry function '_ZN6kirari3gpu4cuda11rife_native41_GLOBAL__N__0c228dbd_9_bridge_cu_4031f57516glue_conv_kernelILi2ELi2ELi16ELNS2_3AccE2ELb1ELb1ELb0ELb0ELb0EEEvNS2_6ParamsENS1_15FusedGlueParamsE' for 'sm_89'
+ptxas info    : Function properties for _ZN6kirari3gpu4cuda11rife_native41_GLOBAL__N__0c228dbd_9_bridge_cu_4031f57516glue_conv_kernelILi2ELi2ELi16ELNS2_3AccE2ELb1ELb1ELb0ELb0ELb0EEEvNS2_6ParamsENS1_15FusedGlueParamsE
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 168 registers, used 1 barriers, 640 bytes cmem[0]
+ptxas info    : Compile time = 166.560 ms
+ptxas info    : Compiling entry function '_ZN6kirari3gpu4cuda11rife_native41_GLOBAL__N__0c228dbd_9_bridge_cu_4031f57516glue_conv_kernelILi4ELi1ELi32ELNS2_3AccE2ELb1ELb0ELb0ELb0ELb0EEEvNS2_6ParamsENS1_15FusedGlueParamsE' for 'sm_89'
+ptxas info    : Function properties for _ZN6kirari3gpu4cuda11rife_native41_GLOBAL__N__0c228dbd_9_bridge_cu_4031f57516glue_conv_kernelILi4ELi1ELi32ELNS2_3AccE2ELb1ELb0ELb0ELb0ELb0EEEvNS2_6ParamsENS1_15FusedGlueParamsE
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 144 registers, used 1 barriers, 640 bytes cmem[0]
+ptxas info    : Compile time = 103.657 ms
+ptxas info    : Compiling entry function '_ZN6kirari3gpu4cuda11rife_native41_GLOBAL__N__0c228dbd_9_bridge_cu_4031f57516glue_conv_kernelILi4ELi1ELi32ELNS2_3AccE2ELb1ELb1ELb0ELb0ELb0EEEvNS2_6ParamsENS1_15FusedGlueParamsE' for 'sm_89'
+ptxas info    : Function properties for _ZN6kirari3gpu4cuda11rife_native41_GLOBAL__N__0c228dbd_9_bridge_cu_4031f57516glue_conv_kernelILi4ELi1ELi32ELNS2_3AccE2ELb1ELb1ELb0ELb0ELb0EEEvNS2_6ParamsENS1_15FusedGlueParamsE
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 128 registers, used 1 barriers, 640 bytes cmem[0]
+ptxas info    : Compile time = 95.974 ms
+ptxas info    : Compiling entry function '_ZN6kirari3gpu4cuda11rife_native41_GLOBAL__N__0c228dbd_9_bridge_cu_4031f57516glue_conv_kernelILi4ELi1ELi16ELNS2_3AccE2ELb1ELb0ELb0ELb0ELb0EEEvNS2_6ParamsENS1_15FusedGlueParamsE' for 'sm_89'
+ptxas info    : Function properties for _ZN6kirari3gpu4cuda11rife_native41_GLOBAL__N__0c228dbd_9_bridge_cu_4031f57516glue_conv_kernelILi4ELi1ELi16ELNS2_3AccE2ELb1ELb0ELb0ELb0ELb0EEEvNS2_6ParamsENS1_15FusedGlueParamsE
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 144 registers, used 1 barriers, 640 bytes cmem[0]
+ptxas info    : Compile time = 99.400 ms
+ptxas info    : Compiling entry function '_ZN6kirari3gpu4cuda11rife_native41_GLOBAL__N__0c228dbd_9_bridge_cu_4031f57516glue_conv_kernelILi4ELi1ELi16ELNS2_3AccE2ELb1ELb1ELb0ELb0ELb0EEEvNS2_6ParamsENS1_15FusedGlueParamsE' for 'sm_89'
+ptxas info    : Function properties for _ZN6kirari3gpu4cuda11rife_native41_GLOBAL__N__0c228dbd_9_bridge_cu_4031f57516glue_conv_kernelILi4ELi1ELi16ELNS2_3AccE2ELb1ELb1ELb0ELb0ELb0EEEvNS2_6ParamsENS1_15FusedGlueParamsE
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 128 registers, used 1 barriers, 640 bytes cmem[0]
+ptxas info    : Compile time = 91.435 ms
+ptxas info    : Compiling entry function '_ZN6kirari3gpu4cuda11rife_native41_GLOBAL__N__0c228dbd_9_bridge_cu_4031f57516glue_conv_kernelILi3ELi1ELi32ELNS2_3AccE2ELb1ELb0ELb0ELb0ELb0EEEvNS2_6ParamsENS1_15FusedGlueParamsE' for 'sm_89'
+ptxas info    : Function properties for _ZN6kirari3gpu4cuda11rife_native41_GLOBAL__N__0c228dbd_9_bridge_cu_4031f57516glue_conv_kernelILi3ELi1ELi32ELNS2_3AccE2ELb1ELb0ELb0ELb0ELb0EEEvNS2_6ParamsENS1_15FusedGlueParamsE
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 128 registers, used 1 barriers, 640 bytes cmem[0]
+ptxas info    : Compile time = 88.992 ms
+ptxas info    : Compiling entry function '_ZN6kirari3gpu4cuda11rife_native41_GLOBAL__N__0c228dbd_9_bridge_cu_4031f57516glue_conv_kernelILi3ELi1ELi32ELNS2_3AccE2ELb1ELb1ELb0ELb0ELb0EEEvNS2_6ParamsENS1_15FusedGlueParamsE' for 'sm_89'
+ptxas info    : Function properties for _ZN6kirari3gpu4cuda11rife_native41_GLOBAL__N__0c228dbd_9_bridge_cu_4031f57516glue_conv_kernelILi3ELi1ELi32ELNS2_3AccE2ELb1ELb1ELb0ELb0ELb0EEEvNS2_6ParamsENS1_15FusedGlueParamsE
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 120 registers, used 1 barriers, 640 bytes cmem[0]
+ptxas info    : Compile time = 83.063 ms
+ptxas info    : Compiling entry function '_ZN6kirari3gpu4cuda11rife_native41_GLOBAL__N__0c228dbd_9_bridge_cu_4031f57516glue_conv_kernelILi3ELi1ELi16ELNS2_3AccE2ELb1ELb0ELb0ELb0ELb0EEEvNS2_6ParamsENS1_15FusedGlueParamsE' for 'sm_89'
+ptxas info    : Function properties for _ZN6kirari3gpu4cuda11rife_native41_GLOBAL__N__0c228dbd_9_bridge_cu_4031f57516glue_conv_kernelILi3ELi1ELi16ELNS2_3AccE2ELb1ELb0ELb0ELb0ELb0EEEvNS2_6ParamsENS1_15FusedGlueParamsE
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 128 registers, used 1 barriers, 640 bytes cmem[0]
+ptxas info    : Compile time = 85.575 ms
+ptxas info    : Compiling entry function '_ZN6kirari3gpu4cuda11rife_native41_GLOBAL__N__0c228dbd_9_bridge_cu_4031f57516glue_conv_kernelILi3ELi1ELi16ELNS2_3AccE2ELb1ELb1ELb0ELb0ELb0EEEvNS2_6ParamsENS1_15FusedGlueParamsE' for 'sm_89'
+ptxas info    : Function properties for _ZN6kirari3gpu4cuda11rife_native41_GLOBAL__N__0c228dbd_9_bridge_cu_4031f57516glue_conv_kernelILi3ELi1ELi16ELNS2_3AccE2ELb1ELb1ELb0ELb0ELb0EEEvNS2_6ParamsENS1_15FusedGlueParamsE
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 126 registers, used 1 barriers, 640 bytes cmem[0]
+ptxas info    : Compile time = 80.123 ms
+ptxas info    : Compiling entry function '_ZN6kirari3gpu4cuda11rife_native41_GLOBAL__N__0c228dbd_9_bridge_cu_4031f57516glue_conv_kernelILi3ELi2ELi32ELNS2_3AccE1ELb1ELb0ELb0ELb0ELb0EEEvNS2_6ParamsENS1_15FusedGlueParamsE' for 'sm_89'
+ptxas info    : Function properties for _ZN6kirari3gpu4cuda11rife_native41_GLOBAL__N__0c228dbd_9_bridge_cu_4031f57516glue_conv_kernelILi3ELi2ELi32ELNS2_3AccE1ELb1ELb0ELb0ELb0ELb0EEEvNS2_6ParamsENS1_15FusedGlueParamsE
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 225 registers, used 1 barriers, 640 bytes cmem[0]
+ptxas info    : Compile time = 268.828 ms
+ptxas info    : Compiling entry function '_ZN6kirari3gpu4cuda11rife_native41_GLOBAL__N__0c228dbd_9_bridge_cu_4031f57516glue_conv_kernelILi3ELi2ELi32ELNS2_3AccE1ELb1ELb1ELb0ELb0ELb0EEEvNS2_6ParamsENS1_15FusedGlueParamsE' for 'sm_89'
+ptxas info    : Function properties for _ZN6kirari3gpu4cuda11rife_native41_GLOBAL__N__0c228dbd_9_bridge_cu_4031f57516glue_conv_kernelILi3ELi2ELi32ELNS2_3AccE1ELb1ELb1ELb0ELb0ELb0EEEvNS2_6ParamsENS1_15FusedGlueParamsE
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 188 registers, used 1 barriers, 640 bytes cmem[0]
+ptxas info    : Compile time = 217.083 ms
+ptxas info    : Compiling entry function '_ZN6kirari3gpu4cuda11rife_native41_GLOBAL__N__0c228dbd_9_bridge_cu_4031f57516glue_conv_kernelILi3ELi2ELi16ELNS2_3AccE1ELb1ELb0ELb0ELb0ELb0EEEvNS2_6ParamsENS1_15FusedGlueParamsE' for 'sm_89'
+ptxas info    : Function properties for _ZN6kirari3gpu4cuda11rife_native41_GLOBAL__N__0c228dbd_9_bridge_cu_4031f57516glue_conv_kernelILi3ELi2ELi16ELNS2_3AccE1ELb1ELb0ELb0ELb0ELb0EEEvNS2_6ParamsENS1_15FusedGlueParamsE
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 227 registers, used 1 barriers, 640 bytes cmem[0]
+ptxas info    : Compile time = 279.420 ms
+ptxas info    : Compiling entry function '_ZN6kirari3gpu4cuda11rife_native41_GLOBAL__N__0c228dbd_9_bridge_cu_4031f57516glue_conv_kernelILi3ELi2ELi16ELNS2_3AccE1ELb1ELb1ELb0ELb0ELb0EEEvNS2_6ParamsENS1_15FusedGlueParamsE' for 'sm_89'
+ptxas info    : Function properties for _ZN6kirari3gpu4cuda11rife_native41_GLOBAL__N__0c228dbd_9_bridge_cu_4031f57516glue_conv_kernelILi3ELi2ELi16ELNS2_3AccE1ELb1ELb1ELb0ELb0ELb0EEEvNS2_6ParamsENS1_15FusedGlueParamsE
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 190 registers, used 1 barriers, 640 bytes cmem[0]
+ptxas info    : Compile time = 216.897 ms
+ptxas info    : Compiling entry function '_ZN6kirari3gpu4cuda11rife_native41_GLOBAL__N__0c228dbd_9_bridge_cu_4031f57516glue_conv_kernelILi2ELi2ELi32ELNS2_3AccE1ELb1ELb0ELb0ELb0ELb0EEEvNS2_6ParamsENS1_15FusedGlueParamsE' for 'sm_89'
+ptxas info    : Function properties for _ZN6kirari3gpu4cuda11rife_native41_GLOBAL__N__0c228dbd_9_bridge_cu_4031f57516glue_conv_kernelILi2ELi2ELi32ELNS2_3AccE1ELb1ELb0ELb0ELb0ELb0EEEvNS2_6ParamsENS1_15FusedGlueParamsE
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 220 registers, used 1 barriers, 640 bytes cmem[0]
+ptxas info    : Compile time = 241.010 ms
+ptxas info    : Compiling entry function '_ZN6kirari3gpu4cuda11rife_native41_GLOBAL__N__0c228dbd_9_bridge_cu_4031f57516glue_conv_kernelILi2ELi2ELi32ELNS2_3AccE1ELb1ELb1ELb0ELb0ELb0EEEvNS2_6ParamsENS1_15FusedGlueParamsE' for 'sm_89'
+ptxas info    : Function properties for _ZN6kirari3gpu4cuda11rife_native41_GLOBAL__N__0c228dbd_9_bridge_cu_4031f57516glue_conv_kernelILi2ELi2ELi32ELNS2_3AccE1ELb1ELb1ELb0ELb0ELb0EEEvNS2_6ParamsENS1_15FusedGlueParamsE
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 167 registers, used 1 barriers, 640 bytes cmem[0]
+ptxas info    : Compile time = 173.062 ms
+ptxas info    : Compiling entry function '_ZN6kirari3gpu4cuda11rife_native41_GLOBAL__N__0c228dbd_9_bridge_cu_4031f57516glue_conv_kernelILi2ELi2ELi16ELNS2_3AccE1ELb1ELb0ELb0ELb0ELb0EEEvNS2_6ParamsENS1_15FusedGlueParamsE' for 'sm_89'
+ptxas info    : Function properties for _ZN6kirari3gpu4cuda11rife_native41_GLOBAL__N__0c228dbd_9_bridge_cu_4031f57516glue_conv_kernelILi2ELi2ELi16ELNS2_3AccE1ELb1ELb0ELb0ELb0ELb0EEEvNS2_6ParamsENS1_15FusedGlueParamsE
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 220 registers, used 1 barriers, 640 bytes cmem[0]
+ptxas info    : Compile time = 231.053 ms
+ptxas info    : Compiling entry function '_ZN6kirari3gpu4cuda11rife_native41_GLOBAL__N__0c228dbd_9_bridge_cu_4031f57516glue_conv_kernelILi2ELi2ELi16ELNS2_3AccE1ELb1ELb1ELb0ELb0ELb0EEEvNS2_6ParamsENS1_15FusedGlueParamsE' for 'sm_89'
+ptxas info    : Function properties for _ZN6kirari3gpu4cuda11rife_native41_GLOBAL__N__0c228dbd_9_bridge_cu_4031f57516glue_conv_kernelILi2ELi2ELi16ELNS2_3AccE1ELb1ELb1ELb0ELb0ELb0EEEvNS2_6ParamsENS1_15FusedGlueParamsE
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 168 registers, used 1 barriers, 640 bytes cmem[0]
+ptxas info    : Compile time = 174.298 ms
+ptxas info    : Compiling entry function '_ZN6kirari3gpu4cuda11rife_native41_GLOBAL__N__0c228dbd_9_bridge_cu_4031f57516glue_conv_kernelILi4ELi1ELi32ELNS2_3AccE1ELb1ELb0ELb0ELb0ELb0EEEvNS2_6ParamsENS1_15FusedGlueParamsE' for 'sm_89'
+ptxas info    : Function properties for _ZN6kirari3gpu4cuda11rife_native41_GLOBAL__N__0c228dbd_9_bridge_cu_4031f57516glue_conv_kernelILi4ELi1ELi32ELNS2_3AccE1ELb1ELb0ELb0ELb0ELb0EEEvNS2_6ParamsENS1_15FusedGlueParamsE
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 144 registers, used 1 barriers, 640 bytes cmem[0]
+ptxas info    : Compile time = 109.037 ms
+ptxas info    : Compiling entry function '_ZN6kirari3gpu4cuda11rife_native41_GLOBAL__N__0c228dbd_9_bridge_cu_4031f57516glue_conv_kernelILi4ELi1ELi32ELNS2_3AccE1ELb1ELb1ELb0ELb0ELb0EEEvNS2_6ParamsENS1_15FusedGlueParamsE' for 'sm_89'
+ptxas info    : Function properties for _ZN6kirari3gpu4cuda11rife_native41_GLOBAL__N__0c228dbd_9_bridge_cu_4031f57516glue_conv_kernelILi4ELi1ELi32ELNS2_3AccE1ELb1ELb1ELb0ELb0ELb0EEEvNS2_6ParamsENS1_15FusedGlueParamsE
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 128 registers, used 1 barriers, 640 bytes cmem[0]
+ptxas info    : Compile time = 102.552 ms
+ptxas info    : Compiling entry function '_ZN6kirari3gpu4cuda11rife_native41_GLOBAL__N__0c228dbd_9_bridge_cu_4031f57516glue_conv_kernelILi4ELi1ELi16ELNS2_3AccE1ELb1ELb0ELb0ELb0ELb0EEEvNS2_6ParamsENS1_15FusedGlueParamsE' for 'sm_89'
+ptxas info    : Function properties for _ZN6kirari3gpu4cuda11rife_native41_GLOBAL__N__0c228dbd_9_bridge_cu_4031f57516glue_conv_kernelILi4ELi1ELi16ELNS2_3AccE1ELb1ELb0ELb0ELb0ELb0EEEvNS2_6ParamsENS1_15FusedGlueParamsE
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 144 registers, used 1 barriers, 640 bytes cmem[0]
+ptxas info    : Compile time = 104.739 ms
+ptxas info    : Compiling entry function '_ZN6kirari3gpu4cuda11rife_native41_GLOBAL__N__0c228dbd_9_bridge_cu_4031f57516glue_conv_kernelILi4ELi1ELi16ELNS2_3AccE1ELb1ELb1ELb0ELb0ELb0EEEvNS2_6ParamsENS1_15FusedGlueParamsE' for 'sm_89'
+ptxas info    : Function properties for _ZN6kirari3gpu4cuda11rife_native41_GLOBAL__N__0c228dbd_9_bridge_cu_4031f57516glue_conv_kernelILi4ELi1ELi16ELNS2_3AccE1ELb1ELb1ELb0ELb0ELb0EEEvNS2_6ParamsENS1_15FusedGlueParamsE
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 128 registers, used 1 barriers, 640 bytes cmem[0]
+ptxas info    : Compile time = 96.413 ms
+ptxas info    : Compiling entry function '_ZN6kirari3gpu4cuda11rife_native41_GLOBAL__N__0c228dbd_9_bridge_cu_4031f57516glue_conv_kernelILi3ELi1ELi32ELNS2_3AccE1ELb1ELb0ELb0ELb0ELb0EEEvNS2_6ParamsENS1_15FusedGlueParamsE' for 'sm_89'
+ptxas info    : Function properties for _ZN6kirari3gpu4cuda11rife_native41_GLOBAL__N__0c228dbd_9_bridge_cu_4031f57516glue_conv_kernelILi3ELi1ELi32ELNS2_3AccE1ELb1ELb0ELb0ELb0ELb0EEEvNS2_6ParamsENS1_15FusedGlueParamsE
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 128 registers, used 1 barriers, 640 bytes cmem[0]
+ptxas info    : Compile time = 93.857 ms
+ptxas info    : Compiling entry function '_ZN6kirari3gpu4cuda11rife_native41_GLOBAL__N__0c228dbd_9_bridge_cu_4031f57516glue_conv_kernelILi3ELi1ELi32ELNS2_3AccE1ELb1ELb1ELb0ELb0ELb0EEEvNS2_6ParamsENS1_15FusedGlueParamsE' for 'sm_89'
+ptxas info    : Function properties for _ZN6kirari3gpu4cuda11rife_native41_GLOBAL__N__0c228dbd_9_bridge_cu_4031f57516glue_conv_kernelILi3ELi1ELi32ELNS2_3AccE1ELb1ELb1ELb0ELb0ELb0EEEvNS2_6ParamsENS1_15FusedGlueParamsE
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 120 registers, used 1 barriers, 640 bytes cmem[0]
+ptxas info    : Compile time = 88.778 ms
+ptxas info    : Compiling entry function '_ZN6kirari3gpu4cuda11rife_native41_GLOBAL__N__0c228dbd_9_bridge_cu_4031f57516glue_conv_kernelILi3ELi1ELi16ELNS2_3AccE1ELb1ELb0ELb0ELb0ELb0EEEvNS2_6ParamsENS1_15FusedGlueParamsE' for 'sm_89'
+ptxas info    : Function properties for _ZN6kirari3gpu4cuda11rife_native41_GLOBAL__N__0c228dbd_9_bridge_cu_4031f57516glue_conv_kernelILi3ELi1ELi16ELNS2_3AccE1ELb1ELb0ELb0ELb0ELb0EEEvNS2_6ParamsENS1_15FusedGlueParamsE
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 128 registers, used 1 barriers, 640 bytes cmem[0]
+ptxas info    : Compile time = 86.918 ms
+ptxas info    : Compiling entry function '_ZN6kirari3gpu4cuda11rife_native41_GLOBAL__N__0c228dbd_9_bridge_cu_4031f57516glue_conv_kernelILi3ELi1ELi16ELNS2_3AccE1ELb1ELb1ELb0ELb0ELb0EEEvNS2_6ParamsENS1_15FusedGlueParamsE' for 'sm_89'
+ptxas info    : Function properties for _ZN6kirari3gpu4cuda11rife_native41_GLOBAL__N__0c228dbd_9_bridge_cu_4031f57516glue_conv_kernelILi3ELi1ELi16ELNS2_3AccE1ELb1ELb1ELb0ELb0ELb0EEEvNS2_6ParamsENS1_15FusedGlueParamsE
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 126 registers, used 1 barriers, 640 bytes cmem[0]
+ptxas info    : Compile time = 79.923 ms
+ptxas info    : Compiling entry function '_ZN6kirari3gpu4cuda11rife_native41_GLOBAL__N__0c228dbd_9_bridge_cu_4031f57516glue_conv_kernelILi3ELi2ELi32ELNS2_3AccE0ELb1ELb0ELb0ELb0ELb0EEEvNS2_6ParamsENS1_15FusedGlueParamsE' for 'sm_89'
+ptxas info    : Function properties for _ZN6kirari3gpu4cuda11rife_native41_GLOBAL__N__0c228dbd_9_bridge_cu_4031f57516glue_conv_kernelILi3ELi2ELi32ELNS2_3AccE0ELb1ELb0ELb0ELb0ELb0EEEvNS2_6ParamsENS1_15FusedGlueParamsE
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 223 registers, used 1 barriers, 640 bytes cmem[0]
+ptxas info    : Compile time = 260.142 ms
+ptxas info    : Compiling entry function '_ZN6kirari3gpu4cuda11rife_native41_GLOBAL__N__0c228dbd_9_bridge_cu_4031f57516glue_conv_kernelILi3ELi2ELi32ELNS2_3AccE0ELb1ELb1ELb0ELb0ELb0EEEvNS2_6ParamsENS1_15FusedGlueParamsE' for 'sm_89'
+ptxas info    : Function properties for _ZN6kirari3gpu4cuda11rife_native41_GLOBAL__N__0c228dbd_9_bridge_cu_4031f57516glue_conv_kernelILi3ELi2ELi32ELNS2_3AccE0ELb1ELb1ELb0ELb0ELb0EEEvNS2_6ParamsENS1_15FusedGlueParamsE
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 188 registers, used 1 barriers, 640 bytes cmem[0]
+ptxas info    : Compile time = 209.366 ms
+ptxas info    : Compiling entry function '_ZN6kirari3gpu4cuda11rife_native41_GLOBAL__N__0c228dbd_9_bridge_cu_4031f57516glue_conv_kernelILi3ELi2ELi16ELNS2_3AccE0ELb1ELb0ELb0ELb0ELb0EEEvNS2_6ParamsENS1_15FusedGlueParamsE' for 'sm_89'
+ptxas info    : Function properties for _ZN6kirari3gpu4cuda11rife_native41_GLOBAL__N__0c228dbd_9_bridge_cu_4031f57516glue_conv_kernelILi3ELi2ELi16ELNS2_3AccE0ELb1ELb0ELb0ELb0ELb0EEEvNS2_6ParamsENS1_15FusedGlueParamsE
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 224 registers, used 1 barriers, 640 bytes cmem[0]
+ptxas info    : Compile time = 252.764 ms
+ptxas info    : Compiling entry function '_ZN6kirari3gpu4cuda11rife_native41_GLOBAL__N__0c228dbd_9_bridge_cu_4031f57516glue_conv_kernelILi3ELi2ELi16ELNS2_3AccE0ELb1ELb1ELb0ELb0ELb0EEEvNS2_6ParamsENS1_15FusedGlueParamsE' for 'sm_89'
+ptxas info    : Function properties for _ZN6kirari3gpu4cuda11rife_native41_GLOBAL__N__0c228dbd_9_bridge_cu_4031f57516glue_conv_kernelILi3ELi2ELi16ELNS2_3AccE0ELb1ELb1ELb0ELb0ELb0EEEvNS2_6ParamsENS1_15FusedGlueParamsE
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 196 registers, used 1 barriers, 640 bytes cmem[0]
+ptxas info    : Compile time = 207.684 ms
+ptxas info    : Compiling entry function '_ZN6kirari3gpu4cuda11rife_native41_GLOBAL__N__0c228dbd_9_bridge_cu_4031f57516glue_conv_kernelILi2ELi2ELi32ELNS2_3AccE0ELb1ELb0ELb0ELb0ELb0EEEvNS2_6ParamsENS1_15FusedGlueParamsE' for 'sm_89'
+ptxas info    : Function properties for _ZN6kirari3gpu4cuda11rife_native41_GLOBAL__N__0c228dbd_9_bridge_cu_4031f57516glue_conv_kernelILi2ELi2ELi32ELNS2_3AccE0ELb1ELb0ELb0ELb0ELb0EEEvNS2_6ParamsENS1_15FusedGlueParamsE
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 220 registers, used 1 barriers, 640 bytes cmem[0]
+ptxas info    : Compile time = 231.956 ms
+ptxas info    : Compiling entry function '_ZN6kirari3gpu4cuda11rife_native41_GLOBAL__N__0c228dbd_9_bridge_cu_4031f57516glue_conv_kernelILi2ELi2ELi32ELNS2_3AccE0ELb1ELb1ELb0ELb0ELb0EEEvNS2_6ParamsENS1_15FusedGlueParamsE' for 'sm_89'
+ptxas info    : Function properties for _ZN6kirari3gpu4cuda11rife_native41_GLOBAL__N__0c228dbd_9_bridge_cu_4031f57516glue_conv_kernelILi2ELi2ELi32ELNS2_3AccE0ELb1ELb1ELb0ELb0ELb0EEEvNS2_6ParamsENS1_15FusedGlueParamsE
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 167 registers, used 1 barriers, 640 bytes cmem[0]
+ptxas info    : Compile time = 167.436 ms
+ptxas info    : Compiling entry function '_ZN6kirari3gpu4cuda11rife_native41_GLOBAL__N__0c228dbd_9_bridge_cu_4031f57516glue_conv_kernelILi2ELi2ELi16ELNS2_3AccE0ELb1ELb0ELb0ELb0ELb0EEEvNS2_6ParamsENS1_15FusedGlueParamsE' for 'sm_89'
+ptxas info    : Function properties for _ZN6kirari3gpu4cuda11rife_native41_GLOBAL__N__0c228dbd_9_bridge_cu_4031f57516glue_conv_kernelILi2ELi2ELi16ELNS2_3AccE0ELb1ELb0ELb0ELb0ELb0EEEvNS2_6ParamsENS1_15FusedGlueParamsE
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 220 registers, used 1 barriers, 640 bytes cmem[0]
+ptxas info    : Compile time = 226.164 ms
+ptxas info    : Compiling entry function '_ZN6kirari3gpu4cuda11rife_native41_GLOBAL__N__0c228dbd_9_bridge_cu_4031f57516glue_conv_kernelILi2ELi2ELi16ELNS2_3AccE0ELb1ELb1ELb0ELb0ELb0EEEvNS2_6ParamsENS1_15FusedGlueParamsE' for 'sm_89'
+ptxas info    : Function properties for _ZN6kirari3gpu4cuda11rife_native41_GLOBAL__N__0c228dbd_9_bridge_cu_4031f57516glue_conv_kernelILi2ELi2ELi16ELNS2_3AccE0ELb1ELb1ELb0ELb0ELb0EEEvNS2_6ParamsENS1_15FusedGlueParamsE
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 167 registers, used 1 barriers, 640 bytes cmem[0]
+ptxas info    : Compile time = 162.206 ms
+ptxas info    : Compiling entry function '_ZN6kirari3gpu4cuda11rife_native41_GLOBAL__N__0c228dbd_9_bridge_cu_4031f57516glue_conv_kernelILi4ELi1ELi32ELNS2_3AccE0ELb1ELb0ELb0ELb0ELb0EEEvNS2_6ParamsENS1_15FusedGlueParamsE' for 'sm_89'
+ptxas info    : Function properties for _ZN6kirari3gpu4cuda11rife_native41_GLOBAL__N__0c228dbd_9_bridge_cu_4031f57516glue_conv_kernelILi4ELi1ELi32ELNS2_3AccE0ELb1ELb0ELb0ELb0ELb0EEEvNS2_6ParamsENS1_15FusedGlueParamsE
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 144 registers, used 1 barriers, 640 bytes cmem[0]
+ptxas info    : Compile time = 101.981 ms
+ptxas info    : Compiling entry function '_ZN6kirari3gpu4cuda11rife_native41_GLOBAL__N__0c228dbd_9_bridge_cu_4031f57516glue_conv_kernelILi4ELi1ELi32ELNS2_3AccE0ELb1ELb1ELb0ELb0ELb0EEEvNS2_6ParamsENS1_15FusedGlueParamsE' for 'sm_89'
+ptxas info    : Function properties for _ZN6kirari3gpu4cuda11rife_native41_GLOBAL__N__0c228dbd_9_bridge_cu_4031f57516glue_conv_kernelILi4ELi1ELi32ELNS2_3AccE0ELb1ELb1ELb0ELb0ELb0EEEvNS2_6ParamsENS1_15FusedGlueParamsE
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 128 registers, used 1 barriers, 640 bytes cmem[0]
+ptxas info    : Compile time = 96.317 ms
+ptxas info    : Compiling entry function '_ZN6kirari3gpu4cuda11rife_native41_GLOBAL__N__0c228dbd_9_bridge_cu_4031f57516glue_conv_kernelILi4ELi1ELi16ELNS2_3AccE0ELb1ELb0ELb0ELb0ELb0EEEvNS2_6ParamsENS1_15FusedGlueParamsE' for 'sm_89'
+ptxas info    : Function properties for _ZN6kirari3gpu4cuda11rife_native41_GLOBAL__N__0c228dbd_9_bridge_cu_4031f57516glue_conv_kernelILi4ELi1ELi16ELNS2_3AccE0ELb1ELb0ELb0ELb0ELb0EEEvNS2_6ParamsENS1_15FusedGlueParamsE
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 144 registers, used 1 barriers, 640 bytes cmem[0]
+ptxas info    : Compile time = 97.179 ms
+ptxas info    : Compiling entry function '_ZN6kirari3gpu4cuda11rife_native41_GLOBAL__N__0c228dbd_9_bridge_cu_4031f57516glue_conv_kernelILi4ELi1ELi16ELNS2_3AccE0ELb1ELb1ELb0ELb0ELb0EEEvNS2_6ParamsENS1_15FusedGlueParamsE' for 'sm_89'
+ptxas info    : Function properties for _ZN6kirari3gpu4cuda11rife_native41_GLOBAL__N__0c228dbd_9_bridge_cu_4031f57516glue_conv_kernelILi4ELi1ELi16ELNS2_3AccE0ELb1ELb1ELb0ELb0ELb0EEEvNS2_6ParamsENS1_15FusedGlueParamsE
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 128 registers, used 1 barriers, 640 bytes cmem[0]
+ptxas info    : Compile time = 89.431 ms
+ptxas info    : Compiling entry function '_ZN6kirari3gpu4cuda11rife_native41_GLOBAL__N__0c228dbd_9_bridge_cu_4031f57516glue_conv_kernelILi3ELi1ELi32ELNS2_3AccE0ELb1ELb0ELb0ELb0ELb0EEEvNS2_6ParamsENS1_15FusedGlueParamsE' for 'sm_89'
+ptxas info    : Function properties for _ZN6kirari3gpu4cuda11rife_native41_GLOBAL__N__0c228dbd_9_bridge_cu_4031f57516glue_conv_kernelILi3ELi1ELi32ELNS2_3AccE0ELb1ELb0ELb0ELb0ELb0EEEvNS2_6ParamsENS1_15FusedGlueParamsE
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 128 registers, used 1 barriers, 640 bytes cmem[0]
+ptxas info    : Compile time = 84.608 ms
+ptxas info    : Compiling entry function '_ZN6kirari3gpu4cuda11rife_native41_GLOBAL__N__0c228dbd_9_bridge_cu_4031f57516glue_conv_kernelILi3ELi1ELi32ELNS2_3AccE0ELb1ELb1ELb0ELb0ELb0EEEvNS2_6ParamsENS1_15FusedGlueParamsE' for 'sm_89'
+ptxas info    : Function properties for _ZN6kirari3gpu4cuda11rife_native41_GLOBAL__N__0c228dbd_9_bridge_cu_4031f57516glue_conv_kernelILi3ELi1ELi32ELNS2_3AccE0ELb1ELb1ELb0ELb0ELb0EEEvNS2_6ParamsENS1_15FusedGlueParamsE
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 126 registers, used 1 barriers, 640 bytes cmem[0]
+ptxas info    : Compile time = 83.908 ms
+ptxas info    : Compiling entry function '_ZN6kirari3gpu4cuda11rife_native41_GLOBAL__N__0c228dbd_9_bridge_cu_4031f57516glue_conv_kernelILi3ELi1ELi16ELNS2_3AccE0ELb1ELb0ELb0ELb0ELb0EEEvNS2_6ParamsENS1_15FusedGlueParamsE' for 'sm_89'
+ptxas info    : Function properties for _ZN6kirari3gpu4cuda11rife_native41_GLOBAL__N__0c228dbd_9_bridge_cu_4031f57516glue_conv_kernelILi3ELi1ELi16ELNS2_3AccE0ELb1ELb0ELb0ELb0ELb0EEEvNS2_6ParamsENS1_15FusedGlueParamsE
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 128 registers, used 1 barriers, 640 bytes cmem[0]
+ptxas info    : Compile time = 80.845 ms
+ptxas info    : Compiling entry function '_ZN6kirari3gpu4cuda11rife_native41_GLOBAL__N__0c228dbd_9_bridge_cu_4031f57516glue_conv_kernelILi3ELi1ELi16ELNS2_3AccE0ELb1ELb1ELb0ELb0ELb0EEEvNS2_6ParamsENS1_15FusedGlueParamsE' for 'sm_89'
+ptxas info    : Function properties for _ZN6kirari3gpu4cuda11rife_native41_GLOBAL__N__0c228dbd_9_bridge_cu_4031f57516glue_conv_kernelILi3ELi1ELi16ELNS2_3AccE0ELb1ELb1ELb0ELb0ELb0EEEvNS2_6ParamsENS1_15FusedGlueParamsE
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 128 registers, used 1 barriers, 640 bytes cmem[0]
+ptxas info    : Compile time = 79.382 ms
+ptxas info    : 0 bytes gmem

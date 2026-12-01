@@ -1,0 +1,4 @@
+24x18 mots_FP32_exacts=5184
+50x34 mots_FP32_exacts=20400
+64x48 mots_FP32_exacts=36864
+partitions=3 total=62448

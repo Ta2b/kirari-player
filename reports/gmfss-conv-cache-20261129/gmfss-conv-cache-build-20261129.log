@@ -1,0 +1,379 @@
+[0/2] Re-checking globbed directories...
+[1/2] Re-running CMake...
+-- Bibliothèques du système : dav1d 1.5.4, shaderc 2026.4.1, lcms2 2.20, freetype2 26.7.20, harfbuzz 15.1.0, fribidi 1.0.18
+-- SDL3 3.4.20, FFmpeg (libavformat 63.1.102, libavcodec 63.1.102)
+-- Dear ImGui : sources de /home/ta2b/ajp-deps-main/share/imgui
+-- TensorRT 11.3 (/home/ta2b/ajp-sdk/tensorrt/include)
+-- Configuring done (0.2s)
+-- Generating done (0.1s)
+-- Build files have been written to: /tmp/kirari-rife-verdict-v3.9Xrwaa/build
+[0/4] Re-checking globbed directories...
+[1/28] Building CUDA object src/gpu/cuda/backend/CMakeFiles/kirari_backend_tensorrt_kernels.dir/gmfss_native_net.cu.o
+ptxas info    : 0 bytes gmem
+ptxas info    : Compiling entry function '_ZN6kirari3gpu4cuda52_GLOBAL__N__fe726b41_19_gmfss_native_net_cu_169440e813pack_featuresILb0EEEvPK6__halfS6_liPS4_' for 'sm_89'
+ptxas info    : Function properties for _ZN6kirari3gpu4cuda52_GLOBAL__N__fe726b41_19_gmfss_native_net_cu_169440e813pack_featuresILb0EEEvPK6__halfS6_liPS4_
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 40 registers, used 1 barriers, 2112 bytes smem, 392 bytes cmem[0]
+ptxas info    : Compile time = 7.253 ms
+ptxas info    : Compiling entry function '_ZN6kirari3gpu4cuda52_GLOBAL__N__fe726b41_19_gmfss_native_net_cu_169440e813pack_featuresILb1EEEvPK6__halfS6_liPS4_' for 'sm_89'
+ptxas info    : Function properties for _ZN6kirari3gpu4cuda52_GLOBAL__N__fe726b41_19_gmfss_native_net_cu_169440e813pack_featuresILb1EEEvPK6__halfS6_liPS4_
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 40 registers, used 1 barriers, 2112 bytes smem, 392 bytes cmem[0]
+ptxas info    : Compile time = 6.959 ms
+ptxas info    : Compiling entry function '_ZN6kirari3gpu4cuda52_GLOBAL__N__fe726b41_19_gmfss_native_net_cu_169440e812unpack_imageEPK6__halflPS3_' for 'sm_89'
+ptxas info    : Function properties for _ZN6kirari3gpu4cuda52_GLOBAL__N__fe726b41_19_gmfss_native_net_cu_169440e812unpack_imageEPK6__halflPS3_
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 10 registers, used 0 barriers, 376 bytes cmem[0]
+ptxas info    : Compile time = 1.414 ms
+ptxas info    : Compiling entry function '_ZN6kirari3gpu4cuda52_GLOBAL__N__fe726b41_19_gmfss_native_net_cu_169440e89pack_headEPK6__halfS5_S5_lPS3_' for 'sm_89'
+ptxas info    : Function properties for _ZN6kirari3gpu4cuda52_GLOBAL__N__fe726b41_19_gmfss_native_net_cu_169440e89pack_headEPK6__halfS5_S5_lPS3_
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 26 registers, used 0 barriers, 392 bytes cmem[0]
+ptxas info    : Compile time = 1.594 ms
+[2/28] Building CXX object src/gpu/CMakeFiles/kirari_cuda_native_mix.dir/cuda/backend/gmfss_mix.cpp.o
+[3/28] cd /tmp/kirari-rife-verdict-v3.9Xrwaa/build/src/gpu/cuda/backend && /home/ta2b/.local/share/uv/tools/cmake/lib/python3.13/site-packages/cmake/data/bin/cmake -Dsource=/tmp/kirari-rife-verdict-v3.9Xrwaa/build/trtexec-paquet/trtexec -Ddestination=/tmp/kirari-rife-verdict-v3.9Xrwaa/build/src/gpu/cuda/backend/trtexec -Dforce_copy=ON -P /tmp/kirari-rife-verdict-v3.9Xrwaa/src/cmake/StageLocalAsset.cmake && /home/ta2b/.local/share/uv/tools/cmake/lib/python3.13/site-packages/cmake/data/bin/cmake -Dsource=/home/ta2b/ajp-sdk/tensorrt/lib/libnvinfer.so -Ddestination=/tmp/kirari-rife-verdict-v3.9Xrwaa/build/src/gpu/cuda/backend/libnvinfer.so -Dforce_copy=OFF -P /tmp/kirari-rife-verdict-v3.9Xrwaa/src/cmake/StageLocalAsset.cmake && /home/ta2b/.local/share/uv/tools/cmake/lib/python3.13/site-packages/cmake/data/bin/cmake -Dsource=/home/ta2b/ajp-sdk/tensorrt/lib/libnvinfer.so.11 -Ddestination=/tmp/kirari-rife-verdict-v3.9Xrwaa/build/src/gpu/cuda/backend/libnvinfer.so.11 -Dforce_copy=OFF -P /tmp/kirari-rife-verdict-v3.9Xrwaa/src/cmake/StageLocalAsset.cmake && /home/ta2b/.local/share/uv/tools/cmake/lib/python3.13/site-packages/cmake/data/bin/cmake -Dsource=/home/ta2b/ajp-sdk/tensorrt/lib/libnvinfer_builder_resource_ptx.so.11.3.0 -Ddestination=/tmp/kirari-rife-verdict-v3.9Xrwaa/build/src/gpu/cuda/backend/libnvinfer_builder_resource_ptx.so.11.3.0 -Dforce_copy=OFF -P /tmp/kirari-rife-verdict-v3.9Xrwaa/src/cmake/StageLocalAsset.cmake && /home/ta2b/.local/share/uv/tools/cmake/lib/python3.13/site-packages/cmake/data/bin/cmake -Dsource=/home/ta2b/ajp-sdk/tensorrt/lib/libnvinfer_builder_resource_sm89.so.11.3.0 -Ddestination=/tmp/kirari-rife-verdict-v3.9Xrwaa/build/src/gpu/cuda/backend/libnvinfer_builder_resource_sm89.so.11.3.0 -Dforce_copy=OFF -P /tmp/kirari-rife-verdict-v3.9Xrwaa/src/cmake/StageLocalAsset.cmake && /home/ta2b/.local/share/uv/tools/cmake/lib/python3.13/site-packages/cmake/data/bin/cmake -Dsource=/home/ta2b/ajp-sdk/tensorrt/lib/libnvinfer_plugin.so -Ddestination=/tmp/kirari-rife-verdict-v3.9Xrwaa/build/src/gpu/cuda/backend/libnvinfer_plugin.so -Dforce_copy=OFF -P /tmp/kirari-rife-verdict-v3.9Xrwaa/src/cmake/StageLocalAsset.cmake && /home/ta2b/.local/share/uv/tools/cmake/lib/python3.13/site-packages/cmake/data/bin/cmake -Dsource=/home/ta2b/ajp-sdk/tensorrt/lib/libnvinfer_plugin.so.11 -Ddestination=/tmp/kirari-rife-verdict-v3.9Xrwaa/build/src/gpu/cuda/backend/libnvinfer_plugin.so.11 -Dforce_copy=OFF -P /tmp/kirari-rife-verdict-v3.9Xrwaa/src/cmake/StageLocalAsset.cmake && /home/ta2b/.local/share/uv/tools/cmake/lib/python3.13/site-packages/cmake/data/bin/cmake -Dsource=/home/ta2b/ajp-sdk/tensorrt/lib/libnvonnxparser.so -Ddestination=/tmp/kirari-rife-verdict-v3.9Xrwaa/build/src/gpu/cuda/backend/libnvonnxparser.so -Dforce_copy=OFF -P /tmp/kirari-rife-verdict-v3.9Xrwaa/src/cmake/StageLocalAsset.cmake && /home/ta2b/.local/share/uv/tools/cmake/lib/python3.13/site-packages/cmake/data/bin/cmake -Dsource=/home/ta2b/ajp-sdk/tensorrt/lib/libnvonnxparser.so.11 -Ddestination=/tmp/kirari-rife-verdict-v3.9Xrwaa/build/src/gpu/cuda/backend/libnvonnxparser.so.11 -Dforce_copy=OFF -P /tmp/kirari-rife-verdict-v3.9Xrwaa/src/cmake/StageLocalAsset.cmake
+[4/28] Linking CXX static library src/gpu/libkirari_cuda_native_mix.a
+[5/28] Building CUDA object src/gpu/cuda/backend/CMakeFiles/kirari_backend_tensorrt_kernels.dir/gmfss_pair_native_net.cu.o
+ptxas info    : 0 bytes gmem
+ptxas info    : Compiling entry function '_ZN6kirari3gpu4cuda57_GLOBAL__N__4a1ffe64_24_gmfss_pair_native_net_cu_336480ae12unpack_tilesEPK6__halfiiiPS3_' for 'sm_89'
+ptxas info    : Function properties for _ZN6kirari3gpu4cuda57_GLOBAL__N__4a1ffe64_24_gmfss_pair_native_net_cu_336480ae12unpack_tilesEPK6__halfiiiPS3_
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 34 registers, used 1 barriers, 2176 bytes smem, 384 bytes cmem[0]
+ptxas info    : Compile time = 9.070 ms
+ptxas info    : Compiling entry function '_ZN6kirari3gpu4cuda57_GLOBAL__N__4a1ffe64_24_gmfss_pair_native_net_cu_336480ae13unpack_planesEPK6__halfiliPS3_' for 'sm_89'
+ptxas info    : Function properties for _ZN6kirari3gpu4cuda57_GLOBAL__N__4a1ffe64_24_gmfss_pair_native_net_cu_336480ae13unpack_planesEPK6__halfiliPS3_
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 28 registers, used 0 barriers, 392 bytes cmem[0]
+ptxas info    : Compile time = 5.455 ms
+ptxas info    : Compiling entry function '_ZN6kirari3gpu4cuda57_GLOBAL__N__4a1ffe64_24_gmfss_pair_native_net_cu_336480ae11pack_metricEPK6__halflPS3_' for 'sm_89'
+ptxas info    : Function properties for _ZN6kirari3gpu4cuda57_GLOBAL__N__4a1ffe64_24_gmfss_pair_native_net_cu_336480ae11pack_metricEPK6__halflPS3_
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 33 registers, used 0 barriers, 376 bytes cmem[0]
+ptxas info    : Compile time = 1.834 ms
+ptxas info    : Compiling entry function '_ZN6kirari3gpu4cuda12gmfss_metric13metric_motionILb0EEEvPK6__halfiiNS2_12MotionPlanesE' for 'sm_89'
+ptxas info    : Function properties for _ZN6kirari3gpu4cuda12gmfss_metric13metric_motionILb0EEEvPK6__halfiiNS2_12MotionPlanesE
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 40 registers, used 0 barriers, 416 bytes cmem[0]
+ptxas info    : Compile time = 19.139 ms
+ptxas info    : Compiling entry function '_ZN6kirari3gpu4cuda12gmfss_metric13metric_motionILb1EEEvPK6__halfiiNS2_12MotionPlanesE' for 'sm_89'
+ptxas info    : Function properties for _ZN6kirari3gpu4cuda12gmfss_metric13metric_motionILb1EEEvPK6__halfiiNS2_12MotionPlanesE
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 34 registers, used 0 barriers, 416 bytes cmem[0]
+ptxas info    : Compile time = 8.809 ms
+[6/28] Building CUDA object src/gpu/cuda/backend/CMakeFiles/kirari_backend_tensorrt_kernels.dir/gmfss_conv_tune.cu.o
+ptxas info    : 0 bytes gmem
+ptxas info    : Compiling entry function '_ZN6kirari3gpu4cuda19gmfss_up192_grouped4convENS1_11rife_native6ParamsE' for 'sm_89'
+ptxas info    : Function properties for _ZN6kirari3gpu4cuda19gmfss_up192_grouped4convENS1_11rife_native6ParamsE
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 186 registers, used 1 barriers, 480 bytes cmem[0]
+ptxas info    : Compile time = 64.256 ms
+ptxas info    : Compiling entry function '_ZN6kirari3gpu4cuda19gmfss_shuffle_reuse12conv_shuffleILi2ELi4ELNS1_11rife_native3AccE0EEEvNS4_6ParamsE' for 'sm_89'
+ptxas info    : Function properties for _ZN6kirari3gpu4cuda19gmfss_shuffle_reuse12conv_shuffleILi2ELi4ELNS1_11rife_native3AccE0EEEvNS4_6ParamsE
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 188 registers, used 1 barriers, 480 bytes cmem[0]
+ptxas info    : Compile time = 60.866 ms
+ptxas info    : Compiling entry function '_ZN6kirari3gpu4cuda19gmfss_shuffle_reuse12conv_shuffleILi2ELi2ELNS1_11rife_native3AccE0EEEvNS4_6ParamsE' for 'sm_89'
+ptxas info    : Function properties for _ZN6kirari3gpu4cuda19gmfss_shuffle_reuse12conv_shuffleILi2ELi2ELNS1_11rife_native3AccE0EEEvNS4_6ParamsE
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 188 registers, used 1 barriers, 480 bytes cmem[0]
+ptxas info    : Compile time = 60.525 ms
+ptxas info    : Compiling entry function '_ZN6kirari3gpu4cuda19gmfss_shuffle_reuse12conv_shuffleILi1ELi4ELNS1_11rife_native3AccE0EEEvNS4_6ParamsE' for 'sm_89'
+ptxas info    : Function properties for _ZN6kirari3gpu4cuda19gmfss_shuffle_reuse12conv_shuffleILi1ELi4ELNS1_11rife_native3AccE0EEEvNS4_6ParamsE
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 146 registers, used 1 barriers, 480 bytes cmem[0]
+ptxas info    : Compile time = 38.813 ms
+ptxas info    : Compiling entry function '_ZN6kirari3gpu4cuda19gmfss_shuffle_reuse12conv_shuffleILi1ELi2ELNS1_11rife_native3AccE0EEEvNS4_6ParamsE' for 'sm_89'
+ptxas info    : Function properties for _ZN6kirari3gpu4cuda19gmfss_shuffle_reuse12conv_shuffleILi1ELi2ELNS1_11rife_native3AccE0EEEvNS4_6ParamsE
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 146 registers, used 1 barriers, 480 bytes cmem[0]
+ptxas info    : Compile time = 39.357 ms
+ptxas info    : Compiling entry function '_ZN6kirari3gpu4cuda11rife_native11conv_kernelILi64ELi64ELi3ELi1ELi1ELNS2_2InE0ELNS2_3OutE1ELNS2_3AccE2ELb0ELb0EEEvNSt11conditionalIXT8_ENS2_11BatchParamsENS2_6ParamsEE4typeE' for 'sm_89'
+ptxas info    : Function properties for _ZN6kirari3gpu4cuda11rife_native11conv_kernelILi64ELi64ELi3ELi1ELi1ELNS2_2InE0ELNS2_3OutE1ELNS2_3AccE2ELb0ELb0EEEvNSt11conditionalIXT8_ENS2_11BatchParamsENS2_6ParamsEE4typeE
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 184 registers, used 1 barriers, 480 bytes cmem[0]
+ptxas info    : Compile time = 65.406 ms
+ptxas info    : Compiling entry function '_ZN6kirari3gpu4cuda11rife_native11conv_kernelILi16ELi64ELi2ELi1ELi1ELNS2_2InE0ELNS2_3OutE1ELNS2_3AccE2ELb0ELb0EEEvNSt11conditionalIXT8_ENS2_11BatchParamsENS2_6ParamsEE4typeE' for 'sm_89'
+ptxas info    : Function properties for _ZN6kirari3gpu4cuda11rife_native11conv_kernelILi16ELi64ELi2ELi1ELi1ELNS2_2InE0ELNS2_3OutE1ELNS2_3AccE2ELb0ELb0EEEvNSt11conditionalIXT8_ENS2_11BatchParamsENS2_6ParamsEE4typeE
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 146 registers, used 1 barriers, 480 bytes cmem[0]
+ptxas info    : Compile time = 55.017 ms
+ptxas info    : Compiling entry function '_ZN6kirari3gpu4cuda11rife_native11conv_kernelILi16ELi64ELi3ELi2ELi1ELNS2_2InE0ELNS2_3OutE0ELNS2_3AccE2ELb0ELb0EEEvNSt11conditionalIXT8_ENS2_11BatchParamsENS2_6ParamsEE4typeE' for 'sm_89'
+ptxas info    : Function properties for _ZN6kirari3gpu4cuda11rife_native11conv_kernelILi16ELi64ELi3ELi2ELi1ELNS2_2InE0ELNS2_3OutE0ELNS2_3AccE2ELb0ELb0EEEvNSt11conditionalIXT8_ENS2_11BatchParamsENS2_6ParamsEE4typeE
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 144 registers, used 1 barriers, 480 bytes cmem[0]
+ptxas info    : Compile time = 54.757 ms
+ptxas info    : Compiling entry function '_ZN6kirari3gpu4cuda11rife_native11conv_kernelILi16ELi64ELi3ELi1ELi1ELNS2_2InE0ELNS2_3OutE0ELNS2_3AccE2ELb0ELb0EEEvNSt11conditionalIXT8_ENS2_11BatchParamsENS2_6ParamsEE4typeE' for 'sm_89'
+ptxas info    : Function properties for _ZN6kirari3gpu4cuda11rife_native11conv_kernelILi16ELi64ELi3ELi1ELi1ELNS2_2InE0ELNS2_3OutE0ELNS2_3AccE2ELb0ELb0EEEvNSt11conditionalIXT8_ENS2_11BatchParamsENS2_6ParamsEE4typeE
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 144 registers, used 1 barriers, 480 bytes cmem[0]
+ptxas info    : Compile time = 53.315 ms
+ptxas info    : Compiling entry function '_ZN6kirari3gpu4cuda11rife_native11conv_kernelILi16ELi64ELi3ELi1ELi1ELNS2_2InE2ELNS2_3OutE0ELNS2_3AccE2ELb0ELb0EEEvNSt11conditionalIXT8_ENS2_11BatchParamsENS2_6ParamsEE4typeE' for 'sm_89'
+ptxas info    : Function properties for _ZN6kirari3gpu4cuda11rife_native11conv_kernelILi16ELi64ELi3ELi1ELi1ELNS2_2InE2ELNS2_3OutE0ELNS2_3AccE2ELb0ELb0EEEvNSt11conditionalIXT8_ENS2_11BatchParamsENS2_6ParamsEE4typeE
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 140 registers, used 1 barriers, 480 bytes cmem[0]
+ptxas info    : Compile time = 52.857 ms
+[7/28] Building CXX object src/gpu/cuda/backend/CMakeFiles/kirari_backend_tensorrt.dir/drba_fused_native.cpp.o
+[8/28] Building CXX object src/gpu/cuda/backend/CMakeFiles/kirari_backend_tensorrt.dir/gmfss_fused_engine.cpp.o
+[9/28] Building CXX object src/gpu/cuda/backend/CMakeFiles/kirari_backend_tensorrt.dir/gmfss_fused_trial.cpp.o
+[10/28] Building CXX object src/gpu/cuda/backend/CMakeFiles/kirari_backend_tensorrt.dir/gmfss_pair_engine.cpp.o
+[11/28] Building CUDA object src/gpu/cuda/backend/CMakeFiles/kirari_backend_tensorrt_kernels.dir/gmfss_conv_plan.cu.o
+ptxas info    : 0 bytes gmem
+ptxas info    : Compiling entry function '_ZN6kirari3gpu4cuda15gmfss_grid_join9conv_bandILi64ELi2ELb0ELb1ELb0EEEvNS1_11rife_native6ParamsEi' for 'sm_89'
+ptxas info    : Function properties for _ZN6kirari3gpu4cuda15gmfss_grid_join9conv_bandILi64ELi2ELb0ELb1ELb0EEEvNS1_11rife_native6ParamsEi
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 162 registers, used 1 barriers, 484 bytes cmem[0]
+ptxas info    : Compile time = 60.511 ms
+ptxas info    : Compiling entry function '_ZN6kirari3gpu4cuda15gmfss_grid_join9conv_bandILi64ELi2ELb0ELb1ELb1EEEvNS1_11rife_native6ParamsEi' for 'sm_89'
+ptxas info    : Function properties for _ZN6kirari3gpu4cuda15gmfss_grid_join9conv_bandILi64ELi2ELb0ELb1ELb1EEEvNS1_11rife_native6ParamsEi
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 222 registers, used 1 barriers, 484 bytes cmem[0]
+ptxas info    : Compile time = 67.559 ms
+ptxas info    : Compiling entry function '_ZN6kirari3gpu4cuda15gmfss_grid_join9conv_bandILi64ELi1ELb0ELb0ELb0EEEvNS1_11rife_native6ParamsEi' for 'sm_89'
+ptxas info    : Function properties for _ZN6kirari3gpu4cuda15gmfss_grid_join9conv_bandILi64ELi1ELb0ELb0ELb0EEEvNS1_11rife_native6ParamsEi
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 120 registers, used 1 barriers, 484 bytes cmem[0]
+ptxas info    : Compile time = 38.937 ms
+ptxas info    : Compiling entry function '_ZN6kirari3gpu4cuda15gmfss_grid_join9conv_bandILi32ELi1ELb0ELb0ELb0EEEvNS1_11rife_native6ParamsEi' for 'sm_89'
+ptxas info    : Function properties for _ZN6kirari3gpu4cuda15gmfss_grid_join9conv_bandILi32ELi1ELb0ELb0ELb0EEEvNS1_11rife_native6ParamsEi
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 106 registers, used 1 barriers, 484 bytes cmem[0]
+ptxas info    : Compile time = 39.797 ms
+ptxas info    : Compiling entry function '_ZN6kirari3gpu4cuda15gmfss_grid_join9conv_bandILi64ELi2ELb1ELb0ELb0EEEvNS1_11rife_native6ParamsEi' for 'sm_89'
+ptxas info    : Function properties for _ZN6kirari3gpu4cuda15gmfss_grid_join9conv_bandILi64ELi2ELb1ELb0ELb0EEEvNS1_11rife_native6ParamsEi
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 190 registers, used 1 barriers, 484 bytes cmem[0]
+ptxas info    : Compile time = 71.979 ms
+ptxas info    : Compiling entry function '_ZN6kirari3gpu4cuda15gmfss_grid_join7up_pairILi64ELi2EEEvNS1_11rife_native6ParamsEi' for 'sm_89'
+ptxas info    : Function properties for _ZN6kirari3gpu4cuda15gmfss_grid_join7up_pairILi64ELi2EEEvNS1_11rife_native6ParamsEi
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 255 registers, used 1 barriers, 484 bytes cmem[0]
+ptxas info    : Compile time = 134.102 ms
+ptxas info    : Compiling entry function '_ZN6kirari3gpu4cuda15gmfss_grid_join9conv_bandILi64ELi1ELb1ELb0ELb0EEEvNS1_11rife_native6ParamsEi' for 'sm_89'
+ptxas info    : Function properties for _ZN6kirari3gpu4cuda15gmfss_grid_join9conv_bandILi64ELi1ELb1ELb0ELb0EEEvNS1_11rife_native6ParamsEi
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 148 registers, used 1 barriers, 484 bytes cmem[0]
+ptxas info    : Compile time = 45.008 ms
+ptxas info    : Compiling entry function '_ZN6kirari3gpu4cuda15gmfss_grid_join7up_pairILi64ELi1EEEvNS1_11rife_native6ParamsEi' for 'sm_89'
+ptxas info    : Function properties for _ZN6kirari3gpu4cuda15gmfss_grid_join7up_pairILi64ELi1EEEvNS1_11rife_native6ParamsEi
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 190 registers, used 1 barriers, 484 bytes cmem[0]
+ptxas info    : Compile time = 77.273 ms
+ptxas info    : Compiling entry function '_ZN6kirari3gpu4cuda15gmfss_grid_join9conv_bandILi32ELi2ELb1ELb0ELb0EEEvNS1_11rife_native6ParamsEi' for 'sm_89'
+ptxas info    : Function properties for _ZN6kirari3gpu4cuda15gmfss_grid_join9conv_bandILi32ELi2ELb1ELb0ELb0EEEvNS1_11rife_native6ParamsEi
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 148 registers, used 1 barriers, 484 bytes cmem[0]
+ptxas info    : Compile time = 58.848 ms
+ptxas info    : Compiling entry function '_ZN6kirari3gpu4cuda15gmfss_grid_join7up_pairILi32ELi2EEEvNS1_11rife_native6ParamsEi' for 'sm_89'
+ptxas info    : Function properties for _ZN6kirari3gpu4cuda15gmfss_grid_join7up_pairILi32ELi2EEEvNS1_11rife_native6ParamsEi
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 220 registers, used 1 barriers, 484 bytes cmem[0]
+ptxas info    : Compile time = 110.749 ms
+ptxas info    : Compiling entry function '_ZN6kirari3gpu4cuda15gmfss_grid_join9conv_bandILi32ELi1ELb1ELb0ELb0EEEvNS1_11rife_native6ParamsEi' for 'sm_89'
+ptxas info    : Function properties for _ZN6kirari3gpu4cuda15gmfss_grid_join9conv_bandILi32ELi1ELb1ELb0ELb0EEEvNS1_11rife_native6ParamsEi
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 114 registers, used 1 barriers, 484 bytes cmem[0]
+ptxas info    : Compile time = 40.305 ms
+ptxas info    : Compiling entry function '_ZN6kirari3gpu4cuda15gmfss_grid_join7up_pairILi32ELi1EEEvNS1_11rife_native6ParamsEi' for 'sm_89'
+ptxas info    : Function properties for _ZN6kirari3gpu4cuda15gmfss_grid_join7up_pairILi32ELi1EEEvNS1_11rife_native6ParamsEi
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 150 registers, used 1 barriers, 484 bytes cmem[0]
+ptxas info    : Compile time = 65.978 ms
+ptxas info    : Compiling entry function '_ZN6kirari3gpu4cuda15gmfss_grid_head11conv_planesILi32ELi2ELNS1_11rife_native3AccE2ELb0EEEvNS4_6ParamsENS2_6ImagesEi' for 'sm_89'
+ptxas info    : Function properties for _ZN6kirari3gpu4cuda15gmfss_grid_head11conv_planesILi32ELi2ELNS1_11rife_native3AccE2ELb0EEEvNS4_6ParamsENS2_6ImagesEi
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 106 registers, used 1 barriers, 508 bytes cmem[0]
+ptxas info    : Compile time = 24.014 ms
+ptxas info    : Compiling entry function '_ZN6kirari3gpu4cuda15gmfss_grid_head11conv_planesILi64ELi2ELNS1_11rife_native3AccE0ELb0EEEvNS4_6ParamsENS2_6ImagesEi' for 'sm_89'
+ptxas info    : Function properties for _ZN6kirari3gpu4cuda15gmfss_grid_head11conv_planesILi64ELi2ELNS1_11rife_native3AccE0ELb0EEEvNS4_6ParamsENS2_6ImagesEi
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 120 registers, used 1 barriers, 508 bytes cmem[0]
+ptxas info    : Compile time = 38.849 ms
+ptxas info    : Compiling entry function '_ZN6kirari3gpu4cuda15gmfss_grid_head11conv_planesILi64ELi1ELNS1_11rife_native3AccE0ELb0EEEvNS4_6ParamsENS2_6ImagesEi' for 'sm_89'
+ptxas info    : Function properties for _ZN6kirari3gpu4cuda15gmfss_grid_head11conv_planesILi64ELi1ELNS1_11rife_native3AccE0ELb0EEEvNS4_6ParamsENS2_6ImagesEi
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 82 registers, used 1 barriers, 508 bytes cmem[0]
+ptxas info    : Compile time = 24.824 ms
+ptxas info    : Compiling entry function '_ZN6kirari3gpu4cuda15gmfss_grid_head11conv_planesILi32ELi1ELNS1_11rife_native3AccE0ELb0EEEvNS4_6ParamsENS2_6ImagesEi' for 'sm_89'
+ptxas info    : Function properties for _ZN6kirari3gpu4cuda15gmfss_grid_head11conv_planesILi32ELi1ELNS1_11rife_native3AccE0ELb0EEEvNS4_6ParamsENS2_6ImagesEi
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 51 registers, used 1 barriers, 508 bytes cmem[0]
+ptxas info    : Compile time = 18.054 ms
+ptxas info    : Compiling entry function '_ZN6kirari3gpu4cuda15gmfss_grid_head11conv_planesILi64ELi1ELNS1_11rife_native3AccE0ELb1EEEvNS4_6ParamsENS2_6ImagesEi' for 'sm_89'
+ptxas info    : Function properties for _ZN6kirari3gpu4cuda15gmfss_grid_head11conv_planesILi64ELi1ELNS1_11rife_native3AccE0ELb1EEEvNS4_6ParamsENS2_6ImagesEi
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 82 registers, used 1 barriers, 508 bytes cmem[0]
+ptxas info    : Compile time = 24.937 ms
+ptxas info    : Compiling entry function '_ZN6kirari3gpu4cuda15gmfss_grid_head11conv_planesILi64ELi2ELNS1_11rife_native3AccE0ELb1EEEvNS4_6ParamsENS2_6ImagesEi' for 'sm_89'
+ptxas info    : Function properties for _ZN6kirari3gpu4cuda15gmfss_grid_head11conv_planesILi64ELi2ELNS1_11rife_native3AccE0ELb1EEEvNS4_6ParamsENS2_6ImagesEi
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 120 registers, used 1 barriers, 508 bytes cmem[0]
+ptxas info    : Compile time = 38.886 ms
+ptxas info    : Compiling entry function '_ZN6kirari3gpu4cuda15gmfss_grid_ring9conv_bandILi2ELb0ELb0EEEvNS1_11rife_native6ParamsEi' for 'sm_89'
+ptxas info    : Function properties for _ZN6kirari3gpu4cuda15gmfss_grid_ring9conv_bandILi2ELb0ELb0EEEvNS1_11rife_native6ParamsEi
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 188 registers, used 1 barriers, 484 bytes cmem[0]
+ptxas info    : Compile time = 65.398 ms
+ptxas info    : Compiling entry function '_ZN6kirari3gpu4cuda15gmfss_grid_ring9conv_bandILi2ELb0ELb1EEEvNS1_11rife_native6ParamsEi' for 'sm_89'
+ptxas info    : Function properties for _ZN6kirari3gpu4cuda15gmfss_grid_ring9conv_bandILi2ELb0ELb1EEEvNS1_11rife_native6ParamsEi
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 246 registers, used 1 barriers, 484 bytes cmem[0]
+ptxas info    : Compile time = 70.499 ms
+ptxas info    : Compiling entry function '_ZN6kirari3gpu4cuda15gmfss_grid_ring9conv_bandILi1ELb0ELb0EEEvNS1_11rife_native6ParamsEi' for 'sm_89'
+ptxas info    : Function properties for _ZN6kirari3gpu4cuda15gmfss_grid_ring9conv_bandILi1ELb0ELb0EEEvNS1_11rife_native6ParamsEi
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 142 registers, used 1 barriers, 484 bytes cmem[0]
+ptxas info    : Compile time = 46.001 ms
+ptxas info    : Compiling entry function '_ZN6kirari3gpu4cuda15gmfss_grid_ring9conv_bandILi1ELb0ELb1EEEvNS1_11rife_native6ParamsEi' for 'sm_89'
+ptxas info    : Function properties for _ZN6kirari3gpu4cuda15gmfss_grid_ring9conv_bandILi1ELb0ELb1EEEvNS1_11rife_native6ParamsEi
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 207 registers, used 1 barriers, 484 bytes cmem[0]
+ptxas info    : Compile time = 47.868 ms
+ptxas info    : Compiling entry function '_ZN6kirari3gpu4cuda15gmfss_grid_ring8read_k32ILi2ELb0EEEvNS1_11rife_native6ParamsEi' for 'sm_89'
+ptxas info    : Function properties for _ZN6kirari3gpu4cuda15gmfss_grid_ring8read_k32ILi2ELb0EEEvNS1_11rife_native6ParamsEi
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 148 registers, used 1 barriers, 484 bytes cmem[0]
+ptxas info    : Compile time = 57.354 ms
+ptxas info    : Compiling entry function '_ZN6kirari3gpu4cuda15gmfss_grid_ring8read_k32ILi2ELb1EEEvNS1_11rife_native6ParamsEi' for 'sm_89'
+ptxas info    : Function properties for _ZN6kirari3gpu4cuda15gmfss_grid_ring8read_k32ILi2ELb1EEEvNS1_11rife_native6ParamsEi
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 183 registers, used 1 barriers, 484 bytes cmem[0]
+ptxas info    : Compile time = 57.672 ms
+ptxas info    : Compiling entry function '_ZN6kirari3gpu4cuda15gmfss_grid_ring8read_k32ILi1ELb0EEEvNS1_11rife_native6ParamsEi' for 'sm_89'
+ptxas info    : Function properties for _ZN6kirari3gpu4cuda15gmfss_grid_ring8read_k32ILi1ELb0EEEvNS1_11rife_native6ParamsEi
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 108 registers, used 1 barriers, 484 bytes cmem[0]
+ptxas info    : Compile time = 42.508 ms
+ptxas info    : Compiling entry function '_ZN6kirari3gpu4cuda15gmfss_grid_ring8read_k32ILi1ELb1EEEvNS1_11rife_native6ParamsEi' for 'sm_89'
+ptxas info    : Function properties for _ZN6kirari3gpu4cuda15gmfss_grid_ring8read_k32ILi1ELb1EEEvNS1_11rife_native6ParamsEi
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 148 registers, used 1 barriers, 484 bytes cmem[0]
+ptxas info    : Compile time = 40.234 ms
+ptxas info    : Compiling entry function '_ZN6kirari3gpu4cuda15gmfss_grid_ring9conv_bandILi2ELb1ELb0EEEvNS1_11rife_native6ParamsEi' for 'sm_89'
+ptxas info    : Function properties for _ZN6kirari3gpu4cuda15gmfss_grid_ring9conv_bandILi2ELb1ELb0EEEvNS1_11rife_native6ParamsEi
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 162 registers, used 1 barriers, 484 bytes cmem[0]
+ptxas info    : Compile time = 52.180 ms
+ptxas info    : Compiling entry function '_ZN6kirari3gpu4cuda15gmfss_grid_ring9conv_bandILi2ELb1ELb1EEEvNS1_11rife_native6ParamsEi' for 'sm_89'
+ptxas info    : Function properties for _ZN6kirari3gpu4cuda15gmfss_grid_ring9conv_bandILi2ELb1ELb1EEEvNS1_11rife_native6ParamsEi
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 222 registers, used 1 barriers, 484 bytes cmem[0]
+ptxas info    : Compile time = 59.161 ms
+ptxas info    : Compiling entry function '_ZN6kirari3gpu4cuda15gmfss_grid_ring9conv_bandILi1ELb1ELb0EEEvNS1_11rife_native6ParamsEi' for 'sm_89'
+ptxas info    : Function properties for _ZN6kirari3gpu4cuda15gmfss_grid_ring9conv_bandILi1ELb1ELb0EEEvNS1_11rife_native6ParamsEi
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 120 registers, used 1 barriers, 484 bytes cmem[0]
+ptxas info    : Compile time = 31.715 ms
+ptxas info    : Compiling entry function '_ZN6kirari3gpu4cuda15gmfss_grid_ring9conv_bandILi1ELb1ELb1EEEvNS1_11rife_native6ParamsEi' for 'sm_89'
+ptxas info    : Function properties for _ZN6kirari3gpu4cuda15gmfss_grid_ring9conv_bandILi1ELb1ELb1EEEvNS1_11rife_native6ParamsEi
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 182 registers, used 1 barriers, 484 bytes cmem[0]
+ptxas info    : Compile time = 37.595 ms
+ptxas info    : Compiling entry function '_ZN6kirari3gpu4cuda17gmfss_grid_folded5edgesENS2_6ParamsE' for 'sm_89'
+ptxas info    : Function properties for _ZN6kirari3gpu4cuda17gmfss_grid_folded5edgesENS2_6ParamsE
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 35 registers, used 0 barriers, 400 bytes cmem[0]
+ptxas info    : Compile time = 7.540 ms
+ptxas info    : Compiling entry function '_ZN6kirari3gpu4cuda17gmfss_grid_folded4convENS2_6ParamsE' for 'sm_89'
+ptxas info    : Function properties for _ZN6kirari3gpu4cuda17gmfss_grid_folded4convENS2_6ParamsE
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 80 registers, used 1 barriers, 400 bytes cmem[0]
+ptxas info    : Compile time = 17.581 ms
+ptxas info    : Compiling entry function '_ZN6kirari3gpu4cuda14gmfss_grid_rgb13conv_rgb_ringILi64ELNS1_11rife_native3AccE0EEEvNS4_6ParamsEii' for 'sm_89'
+ptxas info    : Function properties for _ZN6kirari3gpu4cuda14gmfss_grid_rgb13conv_rgb_ringILi64ELNS1_11rife_native3AccE0EEEvNS4_6ParamsEii
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 58 registers, used 1 barriers, 488 bytes cmem[0]
+ptxas info    : Compile time = 16.501 ms
+ptxas info    : Compiling entry function '_ZN6kirari3gpu4cuda14gmfss_grid_rgb13conv_rgb_ringILi64ELNS1_11rife_native3AccE2EEEvNS4_6ParamsEii' for 'sm_89'
+ptxas info    : Function properties for _ZN6kirari3gpu4cuda14gmfss_grid_rgb13conv_rgb_ringILi64ELNS1_11rife_native3AccE2EEEvNS4_6ParamsEii
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 66 registers, used 1 barriers, 488 bytes cmem[0]
+ptxas info    : Compile time = 16.712 ms
+ptxas info    : Compiling entry function '_ZN6kirari3gpu4cuda14gmfss_grid_rgb13conv_rgb_ringILi32ELNS1_11rife_native3AccE0EEEvNS4_6ParamsEii' for 'sm_89'
+ptxas info    : Function properties for _ZN6kirari3gpu4cuda14gmfss_grid_rgb13conv_rgb_ringILi32ELNS1_11rife_native3AccE0EEEvNS4_6ParamsEii
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 64 registers, used 1 barriers, 488 bytes cmem[0]
+ptxas info    : Compile time = 19.093 ms
+ptxas info    : Compiling entry function '_ZN6kirari3gpu4cuda14gmfss_grid_rgb13conv_rgb_ringILi32ELNS1_11rife_native3AccE2EEEvNS4_6ParamsEii' for 'sm_89'
+ptxas info    : Function properties for _ZN6kirari3gpu4cuda14gmfss_grid_rgb13conv_rgb_ringILi32ELNS1_11rife_native3AccE2EEEvNS4_6ParamsEii
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 72 registers, used 1 barriers, 488 bytes cmem[0]
+ptxas info    : Compile time = 19.375 ms
+ptxas info    : Compiling entry function '_ZN6kirari3gpu4cuda14gmfss_grid_rgb13conv_rgb_ringILi16ELNS1_11rife_native3AccE0EEEvNS4_6ParamsEii' for 'sm_89'
+ptxas info    : Function properties for _ZN6kirari3gpu4cuda14gmfss_grid_rgb13conv_rgb_ringILi16ELNS1_11rife_native3AccE0EEEvNS4_6ParamsEii
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 64 registers, used 1 barriers, 488 bytes cmem[0]
+ptxas info    : Compile time = 18.097 ms
+ptxas info    : Compiling entry function '_ZN6kirari3gpu4cuda14gmfss_grid_rgb13conv_rgb_ringILi16ELNS1_11rife_native3AccE2EEEvNS4_6ParamsEii' for 'sm_89'
+ptxas info    : Function properties for _ZN6kirari3gpu4cuda14gmfss_grid_rgb13conv_rgb_ringILi16ELNS1_11rife_native3AccE2EEEvNS4_6ParamsEii
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 74 registers, used 1 barriers, 488 bytes cmem[0]
+ptxas info    : Compile time = 18.183 ms
+ptxas info    : Compiling entry function '_ZN6kirari3gpu4cuda14gmfss_grid_rgb8conv_rgbILi64ELi2ELNS1_11rife_native3AccE2EEEvNS4_6ParamsE' for 'sm_89'
+ptxas info    : Function properties for _ZN6kirari3gpu4cuda14gmfss_grid_rgb8conv_rgbILi64ELi2ELNS1_11rife_native3AccE2EEEvNS4_6ParamsE
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 96 registers, used 1 barriers, 480 bytes cmem[0]
+ptxas info    : Compile time = 26.200 ms
+ptxas info    : Compiling entry function '_ZN6kirari3gpu4cuda14gmfss_grid_rgb8conv_rgbILi32ELi2ELNS1_11rife_native3AccE2EEEvNS4_6ParamsE' for 'sm_89'
+ptxas info    : Function properties for _ZN6kirari3gpu4cuda14gmfss_grid_rgb8conv_rgbILi32ELi2ELNS1_11rife_native3AccE2EEEvNS4_6ParamsE
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 76 registers, used 1 barriers, 480 bytes cmem[0]
+ptxas info    : Compile time = 24.819 ms
+ptxas info    : Compiling entry function '_ZN6kirari3gpu4cuda14gmfss_grid_rgb8conv_rgbILi16ELi2ELNS1_11rife_native3AccE2EEEvNS4_6ParamsE' for 'sm_89'
+ptxas info    : Function properties for _ZN6kirari3gpu4cuda14gmfss_grid_rgb8conv_rgbILi16ELi2ELNS1_11rife_native3AccE2EEEvNS4_6ParamsE
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 72 registers, used 1 barriers, 480 bytes cmem[0]
+ptxas info    : Compile time = 23.689 ms
+ptxas info    : Compiling entry function '_ZN6kirari3gpu4cuda14gmfss_grid_rgb8conv_rgbILi64ELi2ELNS1_11rife_native3AccE1EEEvNS4_6ParamsE' for 'sm_89'
+ptxas info    : Function properties for _ZN6kirari3gpu4cuda14gmfss_grid_rgb8conv_rgbILi64ELi2ELNS1_11rife_native3AccE1EEEvNS4_6ParamsE
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 94 registers, used 1 barriers, 480 bytes cmem[0]
+ptxas info    : Compile time = 26.734 ms
+ptxas info    : Compiling entry function '_ZN6kirari3gpu4cuda14gmfss_grid_rgb8conv_rgbILi32ELi2ELNS1_11rife_native3AccE1EEEvNS4_6ParamsE' for 'sm_89'
+ptxas info    : Function properties for _ZN6kirari3gpu4cuda14gmfss_grid_rgb8conv_rgbILi32ELi2ELNS1_11rife_native3AccE1EEEvNS4_6ParamsE
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 82 registers, used 1 barriers, 480 bytes cmem[0]
+ptxas info    : Compile time = 26.046 ms
+ptxas info    : Compiling entry function '_ZN6kirari3gpu4cuda14gmfss_grid_rgb8conv_rgbILi16ELi2ELNS1_11rife_native3AccE1EEEvNS4_6ParamsE' for 'sm_89'
+ptxas info    : Function properties for _ZN6kirari3gpu4cuda14gmfss_grid_rgb8conv_rgbILi16ELi2ELNS1_11rife_native3AccE1EEEvNS4_6ParamsE
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 72 registers, used 1 barriers, 480 bytes cmem[0]
+ptxas info    : Compile time = 24.805 ms
+ptxas info    : Compiling entry function '_ZN6kirari3gpu4cuda14gmfss_grid_rgb8conv_rgbILi64ELi2ELNS1_11rife_native3AccE0EEEvNS4_6ParamsE' for 'sm_89'
+ptxas info    : Function properties for _ZN6kirari3gpu4cuda14gmfss_grid_rgb8conv_rgbILi64ELi2ELNS1_11rife_native3AccE0EEEvNS4_6ParamsE
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 90 registers, used 1 barriers, 480 bytes cmem[0]
+ptxas info    : Compile time = 26.044 ms
+ptxas info    : Compiling entry function '_ZN6kirari3gpu4cuda14gmfss_grid_rgb8conv_rgbILi32ELi2ELNS1_11rife_native3AccE0EEEvNS4_6ParamsE' for 'sm_89'
+ptxas info    : Function properties for _ZN6kirari3gpu4cuda14gmfss_grid_rgb8conv_rgbILi32ELi2ELNS1_11rife_native3AccE0EEEvNS4_6ParamsE
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 68 registers, used 1 barriers, 480 bytes cmem[0]
+ptxas info    : Compile time = 24.296 ms
+ptxas info    : Compiling entry function '_ZN6kirari3gpu4cuda14gmfss_grid_rgb8conv_rgbILi16ELi2ELNS1_11rife_native3AccE0EEEvNS4_6ParamsE' for 'sm_89'
+ptxas info    : Function properties for _ZN6kirari3gpu4cuda14gmfss_grid_rgb8conv_rgbILi16ELi2ELNS1_11rife_native3AccE0EEEvNS4_6ParamsE
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 64 registers, used 1 barriers, 480 bytes cmem[0]
+ptxas info    : Compile time = 23.234 ms
+ptxas info    : Compiling entry function '_ZN6kirari3gpu4cuda19gmfss_shuffle_reuse17conv_shuffle_ringILNS1_11rife_native3AccE0EEEvNS4_6ParamsEi' for 'sm_89'
+ptxas info    : Function properties for _ZN6kirari3gpu4cuda19gmfss_shuffle_reuse17conv_shuffle_ringILNS1_11rife_native3AccE0EEEvNS4_6ParamsEi
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 128 registers, used 1 barriers, 484 bytes cmem[0]
+ptxas info    : Compile time = 43.447 ms
+ptxas info    : Compiling entry function '_ZN6kirari3gpu4cuda19gmfss_shuffle_reuse17conv_shuffle_ringILNS1_11rife_native3AccE2EEEvNS4_6ParamsEi' for 'sm_89'
+ptxas info    : Function properties for _ZN6kirari3gpu4cuda19gmfss_shuffle_reuse17conv_shuffle_ringILNS1_11rife_native3AccE2EEEvNS4_6ParamsEi
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 164 registers, used 1 barriers, 484 bytes cmem[0]
+ptxas info    : Compile time = 45.754 ms
+[12/28] Linking CUDA static library src/gpu/cuda/backend/libkirari_backend_tensorrt_kernels.a
+[13/28] Building CXX object src/gpu/cuda/backend/CMakeFiles/kirari_backend_tensorrt.dir/gmfss_pair_trial.cpp.o
+[14/28] Building CXX object src/gpu/cuda/backend/CMakeFiles/kirari_backend_tensorrt.dir/tensorrt_gmfss.cpp.o
+[15/28] Building CXX object src/gpu/cuda/backend/CMakeFiles/kirari_backend_tensorrt.dir/gmfss_trial.cpp.o
+[16/28] Building CXX object src/gpu/cuda/backend/CMakeFiles/kirari_backend_tensorrt.dir/tensorrt_backend.cpp.o
+[17/28] Building CXX object src/gpu/cuda/backend/CMakeFiles/kirari_backend_tensorrt.dir/tensorrt_gmfss_fused.cpp.o
+[18/28] Linking CXX executable tests/unit/backend_span_fp8_kernels/kirari_span_fp8_kernel_tests
+[19/28] Building CXX object tests/unit/gpu/CMakeFiles/kirari_gpu_tests.dir/native_mix_test.cpp.o
+[20/28] Linking CXX executable tests/unit/gpu/kirari_gpu_tests
+[21/28] Building CXX object src/gpu/cuda/backend/CMakeFiles/kirari_backend_tensorrt.dir/tensorrt_gmfss_pair.cpp.o
+[22/28] Building CXX object src/gpu/cuda/backend/CMakeFiles/kirari_backend_tensorrt.dir/tfix_fused_native.cpp.o
+[23/28] Linking CXX shared module src/gpu/cuda/backend/kirari_backend_tensorrt.so
+[24/28] cd /tmp/kirari-rife-verdict-v3.9Xrwaa/build/src/app && /home/ta2b/.local/share/uv/tools/cmake/lib/python3.13/site-packages/cmake/data/bin/cmake -Dsource=/tmp/kirari-rife-verdict-v3.9Xrwaa/build/src/gpu/cuda/backend/kirari_backend_tensorrt.so -Ddestination=/tmp/kirari-rife-verdict-v3.9Xrwaa/build/src/app/kirari_backend_tensorrt.so -P /tmp/kirari-rife-verdict-v3.9Xrwaa/src/cmake/StageLocalAsset.cmake && /home/ta2b/.local/share/uv/tools/cmake/lib/python3.13/site-packages/cmake/data/bin/cmake -Dsource=/tmp/kirari-rife-verdict-v3.9Xrwaa/build/src/gpu/vulkan/backend/kirari_backend_vulkan.so -Ddestination=/tmp/kirari-rife-verdict-v3.9Xrwaa/build/src/app/kirari_backend_vulkan.so -P /tmp/kirari-rife-verdict-v3.9Xrwaa/src/cmake/StageLocalAsset.cmake && /home/ta2b/.local/share/uv/tools/cmake/lib/python3.13/site-packages/cmake/data/bin/cmake -Dsource=/tmp/kirari-rife-verdict-v3.9Xrwaa/build/trtexec-paquet/trtexec -Ddestination=/tmp/kirari-rife-verdict-v3.9Xrwaa/build/src/app/trtexec -Dforce_copy=ON -P /tmp/kirari-rife-verdict-v3.9Xrwaa/src/cmake/StageLocalAsset.cmake && /home/ta2b/.local/share/uv/tools/cmake/lib/python3.13/site-packages/cmake/data/bin/cmake -Dsource=/home/ta2b/ajp-sdk/tensorrt/lib/libnvinfer.so -Ddestination=/tmp/kirari-rife-verdict-v3.9Xrwaa/build/src/app/libnvinfer.so -Dforce_copy=OFF -P /tmp/kirari-rife-verdict-v3.9Xrwaa/src/cmake/StageLocalAsset.cmake && /home/ta2b/.local/share/uv/tools/cmake/lib/python3.13/site-packages/cmake/data/bin/cmake -Dsource=/home/ta2b/ajp-sdk/tensorrt/lib/libnvinfer.so.11 -Ddestination=/tmp/kirari-rife-verdict-v3.9Xrwaa/build/src/app/libnvinfer.so.11 -Dforce_copy=OFF -P /tmp/kirari-rife-verdict-v3.9Xrwaa/src/cmake/StageLocalAsset.cmake && /home/ta2b/.local/share/uv/tools/cmake/lib/python3.13/site-packages/cmake/data/bin/cmake -Dsource=/home/ta2b/ajp-sdk/tensorrt/lib/libnvinfer_builder_resource_ptx.so.11.3.0 -Ddestination=/tmp/kirari-rife-verdict-v3.9Xrwaa/build/src/app/libnvinfer_builder_resource_ptx.so.11.3.0 -Dforce_copy=OFF -P /tmp/kirari-rife-verdict-v3.9Xrwaa/src/cmake/StageLocalAsset.cmake && /home/ta2b/.local/share/uv/tools/cmake/lib/python3.13/site-packages/cmake/data/bin/cmake -Dsource=/home/ta2b/ajp-sdk/tensorrt/lib/libnvinfer_builder_resource_sm89.so.11.3.0 -Ddestination=/tmp/kirari-rife-verdict-v3.9Xrwaa/build/src/app/libnvinfer_builder_resource_sm89.so.11.3.0 -Dforce_copy=OFF -P /tmp/kirari-rife-verdict-v3.9Xrwaa/src/cmake/StageLocalAsset.cmake && /home/ta2b/.local/share/uv/tools/cmake/lib/python3.13/site-packages/cmake/data/bin/cmake -Dsource=/home/ta2b/ajp-sdk/tensorrt/lib/libnvinfer_plugin.so -Ddestination=/tmp/kirari-rife-verdict-v3.9Xrwaa/build/src/app/libnvinfer_plugin.so -Dforce_copy=OFF -P /tmp/kirari-rife-verdict-v3.9Xrwaa/src/cmake/StageLocalAsset.cmake && /home/ta2b/.local/share/uv/tools/cmake/lib/python3.13/site-packages/cmake/data/bin/cmake -Dsource=/home/ta2b/ajp-sdk/tensorrt/lib/libnvinfer_plugin.so.11 -Ddestination=/tmp/kirari-rife-verdict-v3.9Xrwaa/build/src/app/libnvinfer_plugin.so.11 -Dforce_copy=OFF -P /tmp/kirari-rife-verdict-v3.9Xrwaa/src/cmake/StageLocalAsset.cmake && /home/ta2b/.local/share/uv/tools/cmake/lib/python3.13/site-packages/cmake/data/bin/cmake -Dsource=/home/ta2b/ajp-sdk/tensorrt/lib/libnvonnxparser.so -Ddestination=/tmp/kirari-rife-verdict-v3.9Xrwaa/build/src/app/libnvonnxparser.so -Dforce_copy=OFF -P /tmp/kirari-rife-verdict-v3.9Xrwaa/src/cmake/StageLocalAsset.cmake && /home/ta2b/.local/share/uv/tools/cmake/lib/python3.13/site-packages/cmake/data/bin/cmake -Dsource=/home/ta2b/ajp-sdk/tensorrt/lib/libnvonnxparser.so.11 -Ddestination=/tmp/kirari-rife-verdict-v3.9Xrwaa/build/src/app/libnvonnxparser.so.11 -Dforce_copy=OFF -P /tmp/kirari-rife-verdict-v3.9Xrwaa/src/cmake/StageLocalAsset.cmake
+[25/28] Linking CXX executable tests/unit/backend_tensorrt/kirari_backend_tensorrt_tests

@@ -34,7 +34,10 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <memory>
 #include <optional>
+#include <string_view>
+#include <utility>
 #include <vector>
 
 #include "core/types.h"
@@ -44,18 +47,62 @@
 
 namespace kirari::app::play {
 
+// Photographie de la decision synchrone de for_pair, jamais une attente ou une relecture supplémentaire.
+struct ScenePairRead {
+  enum class State : std::uint8_t { Inactive, Missing, Pending, Attached, InputChanged };
+  State state = State::Inactive;
+  std::uint64_t ticket = 0;
+  std::int64_t waited_us = 0;  // temps hôte ajouté par le diagnostic seulement
+  std::int64_t admission_us = 0;
+  std::uint32_t wait_polls = 0;
+  bool wait_expired = false;
+  constexpr std::string_view name() const {
+    switch (state) {
+      case State::Inactive:
+        return "inactive";
+      case State::Missing:
+        return "absente";
+      case State::Pending:
+        return "trop-tard";
+      case State::Attached:
+        return "relue";
+      case State::InputChanged:
+        return "recette-changee";
+    }
+    return "inconnue";
+  }
+};
+
 class SceneMap {
  public:
-  explicit SceneMap(bool wanted, bool roundtrip = false) : on_(wanted), roundtrip_(roundtrip) {}
+  // Injection réservée à un détecteur qualifié par son propre banc. Absent en production par défaut :
+  // aucun second affinage, aucune publication ni modification de la caméra globale.
+  class SecondaryDetector {
+   public:
+    virtual ~SecondaryDetector() = default;
+    virtual void reset() = 0;
+    virtual std::optional<kernels::SceneCameraRequest> request(const kernels::SceneFlowTiles& tiles,
+                                                               const kernels::ref::SceneCamera& primary,
+                                                               const kernels::SceneMotion& motion) = 0;
+    virtual std::optional<kernels::SceneDecorPlane> verify(const kernels::SceneFlowTiles& tiles,
+                                                           const kernels::SceneCameraRequest& request,
+                                                           const kernels::SceneCameraRefined& refined) = 0;
+  };
+  static std::unique_ptr<SecondaryDetector> parallax_detector();
+  explicit SceneMap(bool wanted, bool roundtrip = false,
+                    std::unique_ptr<SecondaryDetector> secondary = nullptr)
+      : on_(wanted), roundtrip_(roundtrip), secondary_(std::move(secondary)) {}
   bool on() const { return on_; }
 
   // Lance la paire (left, right) des images de travail a et b, d'époque epoch. Les indices temporels de
   // NVOF repartent si la paire ne suit pas la précédente (début, saut, nouvelle époque) ou après une coupe.
   void start(gpu::KernelOps& ops, const gpu::Tensor& a, const gpu::Tensor& b, SourceId left, SourceId right,
              std::uint32_t epoch);
-  // La carte de la paire (left, right) si elle est relue ; sinon rien. Relit sans attente ce qui est fini.
+  // La carte de la paire (left, right) si elle est relue ; sinon rien. Défaut : aucune attente. Le seul
+  // diagnostic wait_us, borné par l'étage, ne relit en attente que le ticket encore en vol de cette paire.
   std::optional<kernels::SceneMotion> for_pair(gpu::KernelOps& ops, SourceId left, SourceId right,
-                                               std::uint32_t epoch = 0);
+                                               std::uint32_t epoch = 0, ScenePairRead* read = nullptr,
+                                               std::int64_t wait_us = 0);
   // La paire (left, right) a-t-elle été lancée (la dernière lancée) ?
   bool started(SourceId left, SourceId right, std::uint32_t epoch) const {
     return last_epoch_ == epoch && last_left_ && *last_left_ == left && last_right_ && *last_right_ == right;
@@ -64,6 +111,9 @@ class SceneMap {
   // des tuiles incertaines (kernels::ref::mark_cut), et la paire lancée ensuite repart sans indices ni
   // classes.
   void cut(SourceId left, SourceId right, std::uint32_t epoch = 0);
+  // Une source anticipée a été réingérée avec une autre recette : ses lumas et cartes ne sont plus
+  // des preuves. La prochaine paire repart sans indices, même si ses identifiants se suivent.
+  void invalidate_input();
   // Relit ce qui est fini et lance l'affinage des caméras, sans attendre (à chaque image de sortie).
   void advance(gpu::KernelOps& ops) {
     if (on_) poll(ops);
@@ -79,7 +129,8 @@ class SceneMap {
     int flow_height = 0;
     int divisor = 1;
     kernels::SceneMotion motion;
-    std::vector<std::uint8_t> photo_edge_a;  // attente du retour pour ce ticket
+    std::vector<std::uint8_t> photo_edge_a;        // attente du retour pour ce ticket
+    std::vector<std::uint8_t> effect_brightening;  // preuve photométrique courante, sur la grille de b
   };
   const std::optional<Latest>& latest() const { return latest_; }
 
@@ -93,6 +144,10 @@ class SceneMap {
     int residual_tiles = 0;
   };
   const std::optional<Refined>& last_refined() const { return last_refined_; }
+
+  // La caméra LK de la paire immédiatement précédente, seulement dans le plan et l'époque courants.
+  // Une caméra relue après la décision de sa paire peut servir aux calques de la suivante.
+  std::optional<Refined> previous_refined(SourceId left, std::uint32_t epoch) const;
 
   // La ligne du journal de fin : paires lancées, relues, posées, sautées, trop tard, perdues, coupes et
   // fondus vus.
@@ -134,7 +189,16 @@ class SceneMap {
     kernels::ref::SceneCamera camera;
     double check = -1.0;
   };
-  void poll(gpu::KernelOps& ops);
+  struct PairKey {
+    SourceId left;
+    SourceId right;
+    std::uint32_t epoch;
+    template <class Pair>
+    bool matches(const Pair& pair) const {
+      return pair.left == left && pair.right == right && pair.epoch == epoch;
+    }
+  };
+  void poll(gpu::KernelOps& ops, const PairKey* stop_after = nullptr);
   // Les tuiles de la paire de tête : faux si elles ne sont pas encore là, ou si la paire est perdue
   // (retirée).
   bool take_tiles(gpu::KernelOps& ops);
@@ -152,16 +216,41 @@ class SceneMap {
   void poll_late(gpu::KernelOps& ops);
   static Late late_of(const Pending& pair);  // la paire, sa grille et son plan (refine 0)
   void keep_late(Pending& pair);             // son affinage en vol passe dans late_
-  void finish(Pending& pair);                // la carte de la paire de tête, avec sa caméra telle qu'elle est
+  void finish(gpu::KernelOps& ops,
+              Pending& pair);  // la carte de la paire de tête, avec sa caméra telle qu'elle est
   // L'étage décide de la paire (left, right) : elle, et celles d'avant que l'affinage retient encore, partent
   // avec la caméra de NVOF, dans l'ordre (l'historique des classes les suit une à une).
-  void settle(gpu::KernelOps& ops, SourceId left, SourceId right, std::uint32_t epoch);
+  void settle(gpu::KernelOps& ops, SourceId left, SourceId right, std::uint32_t epoch,
+              const PairKey* stop_after = nullptr);
   void stop(const Refusal& refusal, const char* where);
   void stop_refine(const Refusal& refusal, const char* where);
+
+  struct SecondaryWork {
+    std::uint64_t refine = 0;
+    std::uint64_t shot = 0;
+    SourceId left;
+    SourceId right;
+    std::uint32_t epoch = 0;
+    kernels::SceneFlowTiles tiles;
+    kernels::SceneCameraRequest request;
+  };
+  void clear_secondary();
+  void reset_input_history();
+  void request_secondary(gpu::KernelOps& ops, const Pending& pair, const kernels::SceneMotion& motion);
+  void poll_secondary(gpu::KernelOps& ops);
 
   bool on_ = false;
   bool roundtrip_ = false;
   std::uint64_t roundtrip_kept_ = 0;
+  std::unique_ptr<SecondaryDetector> secondary_;
+  bool secondary_on_ = true;
+  std::optional<SecondaryWork> secondary_pending_;
+  std::optional<SecondaryWork> secondary_last_;
+  bool latest_decided_ = false;
+  std::uint64_t secondary_started_ = 0;
+  std::uint64_t secondary_checked_ = 0;
+  std::uint64_t secondary_attached_ = 0;
+  std::uint64_t secondary_late_ = 0;
   std::vector<Pending> pending_;
   std::vector<Late> late_;
   std::optional<Latest> latest_;
@@ -172,13 +261,15 @@ class SceneMap {
   std::optional<SourceId> last_left_;
   std::optional<SourceId> last_right_;
   std::uint32_t last_epoch_ = 0;
+  std::optional<gpu::Shape> last_shape_;
   bool restart_ = true;
   std::uint64_t started_ = 0;
   std::uint64_t read_ = 0;
   std::uint64_t attached_ = 0;
-  std::uint64_t busy_ = 0;    // pas lancées : NVOF occupé
-  std::uint64_t missed_ = 0;  // lancées, pas encore relues quand l'étage a décidé de leur paire
-  std::uint64_t lost_ = 0;    // relectures remplacées ou périmées
+  std::uint64_t busy_ = 0;           // pas lancées : NVOF occupé
+  std::uint64_t missed_ = 0;         // lancées, pas encore relues quand l'étage a décidé de leur paire
+  std::uint64_t lost_ = 0;           // relectures remplacées ou périmées
+  std::uint64_t input_changes_ = 0;  // recettes anticipées invalidées avant consommation
   std::uint64_t cuts_ = 0;
   std::uint64_t fades_ = 0;
   std::uint64_t camera_fits_ = 0;

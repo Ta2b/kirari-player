@@ -1,0 +1,32 @@
+
+Fatbin elf code:
+================
+arch = sm_89
+code version = [1,8]
+host = linux
+compile_size = 64bit
+identifier = /tmp/kirari-rife-verdict-v3.9Xrwaa/src/src/gpu/cuda/backend/gmfss_conv_tune.cu
+
+Resource usage:
+ Common:
+  GLOBAL:0
+ Function _ZN6kirari3gpu4cuda19gmfss_up192_grouped4convENS1_11rife_native6ParamsE:
+  REG:186 STACK:0 SHARED:0 LOCAL:0 CONSTANT[0]:480 TEXTURE:0 SURFACE:0 SAMPLER:0
+ Function _ZN6kirari3gpu4cuda19gmfss_shuffle_reuse12conv_shuffleILi2ELi4ELNS1_11rife_native3AccE0EEEvNS4_6ParamsE:
+  REG:188 STACK:0 SHARED:0 LOCAL:0 CONSTANT[0]:480 TEXTURE:0 SURFACE:0 SAMPLER:0
+ Function _ZN6kirari3gpu4cuda19gmfss_shuffle_reuse12conv_shuffleILi2ELi2ELNS1_11rife_native3AccE0EEEvNS4_6ParamsE:
+  REG:188 STACK:0 SHARED:0 LOCAL:0 CONSTANT[0]:480 TEXTURE:0 SURFACE:0 SAMPLER:0
+ Function _ZN6kirari3gpu4cuda19gmfss_shuffle_reuse12conv_shuffleILi1ELi4ELNS1_11rife_native3AccE0EEEvNS4_6ParamsE:
+  REG:146 STACK:0 SHARED:0 LOCAL:0 CONSTANT[0]:480 TEXTURE:0 SURFACE:0 SAMPLER:0
+ Function _ZN6kirari3gpu4cuda19gmfss_shuffle_reuse12conv_shuffleILi1ELi2ELNS1_11rife_native3AccE0EEEvNS4_6ParamsE:
+  REG:146 STACK:0 SHARED:0 LOCAL:0 CONSTANT[0]:480 TEXTURE:0 SURFACE:0 SAMPLER:0
+ Function _ZN6kirari3gpu4cuda11rife_native11conv_kernelILi64ELi64ELi3ELi1ELi1ELNS2_2InE0ELNS2_3OutE1ELNS2_3AccE2ELb0ELb0EEEvNSt11conditionalIXT8_ENS2_11BatchParamsENS2_6ParamsEE4typeE:
+  REG:184 STACK:0 SHARED:0 LOCAL:0 CONSTANT[0]:480 TEXTURE:0 SURFACE:0 SAMPLER:0
+ Function _ZN6kirari3gpu4cuda11rife_native11conv_kernelILi16ELi64ELi2ELi1ELi1ELNS2_2InE0ELNS2_3OutE1ELNS2_3AccE2ELb0ELb0EEEvNSt11conditionalIXT8_ENS2_11BatchParamsENS2_6ParamsEE4typeE:
+  REG:146 STACK:0 SHARED:0 LOCAL:0 CONSTANT[0]:480 TEXTURE:0 SURFACE:0 SAMPLER:0
+ Function _ZN6kirari3gpu4cuda11rife_native11conv_kernelILi16ELi64ELi3ELi2ELi1ELNS2_2InE0ELNS2_3OutE0ELNS2_3AccE2ELb0ELb0EEEvNSt11conditionalIXT8_ENS2_11BatchParamsENS2_6ParamsEE4typeE:
+  REG:144 STACK:0 SHARED:0 LOCAL:0 CONSTANT[0]:480 TEXTURE:0 SURFACE:0 SAMPLER:0
+ Function _ZN6kirari3gpu4cuda11rife_native11conv_kernelILi16ELi64ELi3ELi1ELi1ELNS2_2InE0ELNS2_3OutE0ELNS2_3AccE2ELb0ELb0EEEvNSt11conditionalIXT8_ENS2_11BatchParamsENS2_6ParamsEE4typeE:
+  REG:144 STACK:0 SHARED:0 LOCAL:0 CONSTANT[0]:480 TEXTURE:0 SURFACE:0 SAMPLER:0
+ Function _ZN6kirari3gpu4cuda11rife_native11conv_kernelILi16ELi64ELi3ELi1ELi1ELNS2_2InE2ELNS2_3OutE0ELNS2_3AccE2ELb0ELb0EEEvNSt11conditionalIXT8_ENS2_11BatchParamsENS2_6ParamsEE4typeE:
+  REG:140 STACK:0 SHARED:0 LOCAL:0 CONSTANT[0]:480 TEXTURE:0 SURFACE:0 SAMPLER:0

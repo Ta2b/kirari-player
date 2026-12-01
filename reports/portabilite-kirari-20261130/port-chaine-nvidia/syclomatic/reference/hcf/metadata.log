@@ -1,0 +1,394 @@
+object-id = 11433722994854619187
+generator = hipSYCL SSCP
+images:
+ llvm-ir.global:
+  variant = global-module
+  format = llvm-ir
+  __binary:
+   start = 0
+   size = 23252
+  exported-symbols:
+  imported-symbols:
+kernels:
+ _Z18__acpp_sscp_kernelIN7hipsycl4glue15__sscp_dispatch20ndrange_parallel_forIZ18launch_convolutionPKfS5_S5_Pf10ParametersiiPNS0_4sycl5queueEE3$_0Li3EEEEvRKT_:
+  image-providers:
+   llvm-ir.global:
+  host-side-parameter-sizes:
+   0 = 8
+  compile-flags:
+  compile-options:
+  parameters:
+   0:
+    byte-offset = 0
+    byte-size = 8
+    original-index = 0
+    type = pointer
+    annotations:
+   1:
+    byte-offset = 8
+    byte-size = 8
+    original-index = 0
+    type = pointer
+    annotations:
+   2:
+    byte-offset = 16
+    byte-size = 8
+    original-index = 0
+    type = pointer
+    annotations:
+   3:
+    byte-offset = 24
+    byte-size = 8
+    original-index = 0
+    type = pointer
+    annotations:
+   4:
+    byte-offset = 32
+    byte-size = 4
+    original-index = 0
+    type = integer
+    annotations:
+   5:
+    byte-offset = 36
+    byte-size = 4
+    original-index = 0
+    type = integer
+    annotations:
+   6:
+    byte-offset = 40
+    byte-size = 4
+    original-index = 0
+    type = integer
+    annotations:
+   7:
+    byte-offset = 44
+    byte-size = 4
+    original-index = 0
+    type = integer
+    annotations:
+   8:
+    byte-offset = 48
+    byte-size = 4
+    original-index = 0
+    type = integer
+    annotations:
+   9:
+    byte-offset = 52
+    byte-size = 4
+    original-index = 0
+    type = integer
+    annotations:
+   10:
+    byte-offset = 56
+    byte-size = 4
+    original-index = 0
+    type = integer
+    annotations:
+   11:
+    byte-offset = 60
+    byte-size = 4
+    original-index = 0
+    type = integer
+    annotations:
+   12:
+    byte-offset = 64
+    byte-size = 4
+    original-index = 0
+    type = integer
+    annotations:
+   13:
+    byte-offset = 68
+    byte-size = 4
+    original-index = 0
+    type = integer
+    annotations:
+   14:
+    byte-offset = 72
+    byte-size = 4
+    original-index = 0
+    type = integer
+    annotations:
+   15:
+    byte-offset = 76
+    byte-size = 4
+    original-index = 0
+    type = integer
+    annotations:
+   16:
+    byte-offset = 80
+    byte-size = 4
+    original-index = 0
+    type = integer
+    annotations:
+   17:
+    byte-offset = 84
+    byte-size = 4
+    original-index = 0
+    type = integer
+    annotations:
+   18:
+    byte-offset = 88
+    byte-size = 4
+    original-index = 0
+    type = integer
+    annotations:
+   19:
+    byte-offset = 92
+    byte-size = 4
+    original-index = 0
+    type = integer
+    annotations:
+   20:
+    byte-offset = 96
+    byte-size = 4
+    original-index = 0
+    type = integer
+    annotations:
+   21:
+    byte-offset = 100
+    byte-size = 4
+    original-index = 0
+    type = integer
+    annotations:
+   22:
+    byte-offset = 104
+    byte-size = 4
+    original-index = 0
+    type = integer
+    annotations:
+   23:
+    byte-offset = 108
+    byte-size = 4
+    original-index = 0
+    type = integer
+    annotations:
+   24:
+    byte-offset = 112
+    byte-size = 4
+    original-index = 0
+    type = integer
+    annotations:
+   25:
+    byte-offset = 116
+    byte-size = 1
+    original-index = 0
+    type = integer
+    annotations:
+   26:
+    byte-offset = 117
+    byte-size = 1
+    original-index = 0
+    type = integer
+    annotations:
+   27:
+    byte-offset = 118
+    byte-size = 1
+    original-index = 0
+    type = integer
+    annotations:
+   28:
+    byte-offset = 119
+    byte-size = 1
+    original-index = 0
+    type = integer
+    annotations:
+ _Z18__acpp_sscp_kernelIN7hipsycl4glue15__sscp_dispatch27ndrange_parallel_for_offsetIZ18launch_convolutionPKfS5_S5_Pf10ParametersiiPNS0_4sycl5queueEE3$_0Li3EEEEvRKT_:
+  image-providers:
+   llvm-ir.global:
+  host-side-parameter-sizes:
+   0 = 8
+  compile-flags:
+  compile-options:
+  parameters:
+   0:
+    byte-offset = 0
+    byte-size = 8
+    original-index = 0
+    type = pointer
+    annotations:
+   1:
+    byte-offset = 8
+    byte-size = 8
+    original-index = 0
+    type = pointer
+    annotations:
+   2:
+    byte-offset = 16
+    byte-size = 8
+    original-index = 0
+    type = pointer
+    annotations:
+   3:
+    byte-offset = 24
+    byte-size = 8
+    original-index = 0
+    type = pointer
+    annotations:
+   4:
+    byte-offset = 32
+    byte-size = 4
+    original-index = 0
+    type = integer
+    annotations:
+   5:
+    byte-offset = 36
+    byte-size = 4
+    original-index = 0
+    type = integer
+    annotations:
+   6:
+    byte-offset = 40
+    byte-size = 4
+    original-index = 0
+    type = integer
+    annotations:
+   7:
+    byte-offset = 44
+    byte-size = 4
+    original-index = 0
+    type = integer
+    annotations:
+   8:
+    byte-offset = 48
+    byte-size = 4
+    original-index = 0
+    type = integer
+    annotations:
+   9:
+    byte-offset = 52
+    byte-size = 4
+    original-index = 0
+    type = integer
+    annotations:
+   10:
+    byte-offset = 56
+    byte-size = 4
+    original-index = 0
+    type = integer
+    annotations:
+   11:
+    byte-offset = 60
+    byte-size = 4
+    original-index = 0
+    type = integer
+    annotations:
+   12:
+    byte-offset = 64
+    byte-size = 4
+    original-index = 0
+    type = integer
+    annotations:
+   13:
+    byte-offset = 68
+    byte-size = 4
+    original-index = 0
+    type = integer
+    annotations:
+   14:
+    byte-offset = 72
+    byte-size = 4
+    original-index = 0
+    type = integer
+    annotations:
+   15:
+    byte-offset = 76
+    byte-size = 4
+    original-index = 0
+    type = integer
+    annotations:
+   16:
+    byte-offset = 80
+    byte-size = 4
+    original-index = 0
+    type = integer
+    annotations:
+   17:
+    byte-offset = 84
+    byte-size = 4
+    original-index = 0
+    type = integer
+    annotations:
+   18:
+    byte-offset = 88
+    byte-size = 4
+    original-index = 0
+    type = integer
+    annotations:
+   19:
+    byte-offset = 92
+    byte-size = 4
+    original-index = 0
+    type = integer
+    annotations:
+   20:
+    byte-offset = 96
+    byte-size = 4
+    original-index = 0
+    type = integer
+    annotations:
+   21:
+    byte-offset = 100
+    byte-size = 4
+    original-index = 0
+    type = integer
+    annotations:
+   22:
+    byte-offset = 104
+    byte-size = 4
+    original-index = 0
+    type = integer
+    annotations:
+   23:
+    byte-offset = 108
+    byte-size = 4
+    original-index = 0
+    type = integer
+    annotations:
+   24:
+    byte-offset = 112
+    byte-size = 4
+    original-index = 0
+    type = integer
+    annotations:
+   25:
+    byte-offset = 116
+    byte-size = 1
+    original-index = 0
+    type = integer
+    annotations:
+   26:
+    byte-offset = 117
+    byte-size = 1
+    original-index = 0
+    type = integer
+    annotations:
+   27:
+    byte-offset = 118
+    byte-size = 1
+    original-index = 0
+    type = integer
+    annotations:
+   28:
+    byte-offset = 119
+    byte-size = 1
+    original-index = 0
+    type = integer
+    annotations:
+   29:
+    byte-offset = 120
+    byte-size = 8
+    original-index = 0
+    type = integer
+    annotations:
+   30:
+    byte-offset = 128
+    byte-size = 8
+    original-index = 0
+    type = integer
+    annotations:
+   31:
+    byte-offset = 136
+    byte-size = 8
+    original-index = 0
+    type = integer
+    annotations:

@@ -1,0 +1,4 @@
+[0;93m2026-11-29 20:33:53.524181521 [W:onnxruntime:Default, telemetry_1ds.cc:600 operator()] Failed to persist telemetry device ID; using an in-memory identifier[m
+actual activation 81e023338a7be9e82e73e58437857c4d954b495b35c92ca66c48e99295c7cd95 prior equal True
+real-odd-19x47 direct/F4 minimum dB 72.46289962283052 2.2876403080603076 gate False max diff vs staged 1.667938232421875
+signed-odd-19x47 direct/F4 minimum dB 71.72367594422491 8.140294746025528 gate False max diff vs staged 1.62890625

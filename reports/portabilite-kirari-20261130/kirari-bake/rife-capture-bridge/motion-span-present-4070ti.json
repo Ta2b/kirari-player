@@ -1,0 +1,20 @@
+{
+  "width": 3840,
+  "height": 2160,
+  "reference_sha256": "0f86f2603ffe3b7157021e58b17c4f2a991d4f8b9d25e75f83adb5339f58db4b",
+  "shader_samples_rgba16": {
+    "both": "b7a90d2565160a33b8998c56d99651504403897a64d895ebe55369cf17e98e41",
+    "times": "9a3e71259722a43e53490b62327b502eeb14ee624e0d6fe883245770619d410c"
+  },
+  "rgb_delta_codes": {
+    "max_abs": 48.0,
+    "mean_abs": 0.002236649627057613,
+    "rmse": 0.15958541342969523,
+    "p99_abs": 0.0
+  },
+  "rgb_code_mismatches": 8814,
+  "rgb_psnr_db": 112.26960221427106,
+  "alpha_exact_both": true,
+  "different_times": true,
+  "pass_55db": true
+}

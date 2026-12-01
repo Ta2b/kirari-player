@@ -1,0 +1,29 @@
+[image]
+upscale = true
+restore_lines = true
+span_precision = "balanced"
+temporal_fix = "off"
+temporal_fix_full = false
+
+[interpolation]
+rife_fused = true
+cubic_warp = false
+factor = 0
+auto = false
+smooth_motion = false
+span_order = "after"
+motion_720p = false
+motion_precision = "balanced"
+
+[grade]
+enabled = true
+
+[engines]
+fast_precision = false
+install_dir = "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/portable-full-export-v1/reader-gpu-hdr-v1/slang/settings/moteurs"
+
+[updates]
+mode = "never"
+
+[hdr]
+output = "on"

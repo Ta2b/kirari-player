@@ -1,0 +1,88 @@
+#version 460
+// Port de la fenêtre HALO GLSL de Kirari : F(2,3) seulement en hauteur, aucune transfo horizontale.
+// HWC64, C1/C2 avec ReLU, A/U float16, sommes et recombinaison float32.
+#extension GL_KHR_cooperative_matrix : require
+#extension GL_KHR_memory_scope_semantics : require
+#extension GL_KHR_shader_subgroup_basic : require
+#extension GL_EXT_shader_explicit_arithmetic_types_float16 : require
+#extension GL_EXT_shader_16bit_storage : require
+#extension GL_EXT_control_flow_attributes : require
+#ifndef NOUT
+#define NOUT 2
+#endif
+#if NOUT != 2 && NOUT != 4
+#error "NOUT doit diviser les quatre tuiles CO de C64"
+#endif
+layout(local_size_x=128) in;
+layout(push_constant) uniform Extent {uint width,height;} extent;
+layout(std430,binding=0) readonly buffer Source {uvec4 v[];} src;
+layout(std430,binding=1) readonly buffer Weights {float16_t v[];} weights;
+layout(std430,binding=2) readonly buffer Bias {float v[];} bias;
+layout(std430,binding=3) writeonly buffer Output {float16_t v[];} dst;
+const uint SG=4u,NT=NOUT,CS=4u/NT,HW=18u,HH=10u,QA=2u,AS=2u,ABUF=HW*HH*AS,TC=256u;
+shared uvec4 tile[2u*ABUF];
+shared float sums[SG*TC];
+
+void stage_halo(uint buf,uint row0,uint x0,uint chunk){
+    for(uint i=gl_LocalInvocationIndex;i<HW*HH*QA;i+=128u){
+        uint p=i/QA,c=chunk*16u+(i%QA)*8u;
+        int y=int(row0+p/HW)-1,x=int(x0+p%HW)-1;
+        uvec4 v=uvec4(0u);
+        if(x>=0&&y>=0&&x<int(extent.width)&&y<int(extent.height)){
+            v=src.v[((uint(y)*extent.width+uint(x))*64u+c)/8u];
+        }
+        tile[buf*ABUF+p*AS+i%QA]=v;
+    }
+}
+
+void main(){
+    uint sg=gl_SubgroupID;
+    uint x0=(gl_WorkGroupID.x/CS)*16u,row0=gl_WorkGroupID.y*8u,j0=(gl_WorkGroupID.x%CS)*NT;
+    coopmat<float,gl_ScopeSubgroup,16,16,gl_MatrixUseAccumulator> acc[4u*NT];
+    [[unroll]] for(uint i=0u;i<4u*NT;++i)acc[i]=coopmat<float,gl_ScopeSubgroup,16,16,gl_MatrixUseAccumulator>(0.0);
+    stage_halo(0u,row0,x0,0u);barrier();
+    for(uint chunk=0u;chunk<4u;++chunk){
+        uint buf=chunk&1u;
+        if(chunk+1u<4u)stage_halo(buf^1u,row0,x0,chunk+1u);
+        // Une paire de rangées de sortie : d0..d3 sont 4 lignes de 16 pixels × 16 canaux.
+        [[unroll]] for(uint kx=0u;kx<3u;++kx){
+            coopmat<float16_t,gl_ScopeSubgroup,16,16,gl_MatrixUseA> d0,d1,d2,d3;
+            uint base=buf*ABUF+(sg*2u*HW+kx)*AS;
+            coopMatLoad(d0,tile,base,AS,gl_CooperativeMatrixLayoutRowMajor);
+            coopMatLoad(d1,tile,base+HW*AS,AS,gl_CooperativeMatrixLayoutRowMajor);
+            coopMatLoad(d2,tile,base+2u*HW*AS,AS,gl_CooperativeMatrixLayoutRowMajor);
+            coopMatLoad(d3,tile,base+3u*HW*AS,AS,gl_CooperativeMatrixLayoutRowMajor);
+            coopmat<float16_t,gl_ScopeSubgroup,16,16,gl_MatrixUseA> a[4];
+            a[0]=d0-d2;a[1]=d1+d2;a[2]=d2-d1;a[3]=d1-d3;
+            [[unroll]] for(uint p=0u;p<4u;++p){
+                [[unroll]] for(uint j=0u;j<NT;++j){
+                    coopmat<float16_t,gl_ScopeSubgroup,16,16,gl_MatrixUseB> b;
+                    uint at=((kx*4u+p)*64u+chunk*16u)*64u+(j0+j)*16u;
+                    coopMatLoad(b,weights.v,at,64u,gl_CooperativeMatrixLayoutRowMajor);
+                    acc[p*NT+j]=coopMatMulAdd(a[p],b,acc[p*NT+j]);
+                }
+            }
+        }
+        barrier(); // Même double-buffer HALO : la prochaine tranche est entièrement écrite.
+    }
+    [[unroll]] for(uint j=0u;j<NT;++j){
+        coopmat<float,gl_ScopeSubgroup,16,16,gl_MatrixUseAccumulator> y[2];
+        y[0]=(acc[j]+acc[NT+j])+acc[2u*NT+j];
+        y[1]=(acc[NT+j]-acc[2u*NT+j])-acc[3u*NT+j];
+        [[unroll]] for(uint r=0u;r<2u;++r){
+            coopMatStore(y[r],sums,sg*TC,16u,gl_CooperativeMatrixLayoutRowMajor);
+            subgroupMemoryBarrierShared();subgroupBarrier();
+            uint row=row0+sg*2u+r;
+            for(uint e=gl_SubgroupInvocationID;e<TC;e+=gl_SubgroupSize){
+                uint x=x0+e/16u,co=(j0+j)*16u+e%16u;
+                if(row<extent.height&&x<extent.width){
+                    float z=sums[sg*TC+e]+bias.v[co];
+                    // Épilogue de la Conv+ReLU C1/C2, to_half comme le témoin Vulkan.
+                    z=isnan(z)?z:clamp(max(z,0.0),0.0,65504.0);
+                    dst.v[(row*extent.width+x)*64u+co]=float16_t(z);
+                }
+            }
+            subgroupBarrier();
+        }
+    }
+}

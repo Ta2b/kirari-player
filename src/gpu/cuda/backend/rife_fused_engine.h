@@ -24,6 +24,7 @@
 #include <vector>
 
 #include "gpu/backend.h"
+#include "gpu/cuda/backend/fused_captured_graphs.h"
 #include "gpu/cuda/backend/fused_graphs.h"
 #include "gpu/cuda/backend/fused_keys.h"
 #include "gpu/cuda/backend/rife_native_net.h"
@@ -41,13 +42,13 @@ namespace kirari::gpu::cuda {
 class RifeFusedEngine final : public Engine {
  public:
   // Charge les 1 + blocs moteurs (chacun leurs activations dans shared), vérifie leurs formes, prend la place
-  // des tampons intermédiaires dans shared et fait passer trois fois une image de zéros par toute la chaîne
-  // (une exécution à froid, une capture de graphe, un rejeu) : un noyau ou un moteur qui ne tourne pas sur
+  // des tampons intermédiaires dans shared et fait passer quatre fois une image de zéros par toute la chaîne
+  // (un calcul direct, warm, capture/lancement, rejeu si admis) : un noyau ou un moteur qui ne tourne pas sur
   // cet appareil se voit ici, au chargement, pas en pleine lecture. Refus : un moteur illisible ou de forme
   // inattendue, mémoire, erreur CUDA de l'essai.
   static std::expected<std::unique_ptr<RifeFusedEngine>, Refusal> load(
       nvinfer1::IRuntime& runtime, const std::filesystem::path& cache_dir, const RifeFusedKey& key,
-      const std::shared_ptr<SharedActivations>& shared);
+      const std::shared_ptr<SharedActivations>& shared, bool partitioned = false);
   ~RifeFusedEngine() override;
   RifeFusedEngine(const RifeFusedEngine&) = delete;
   RifeFusedEngine& operator=(const RifeFusedEngine&) = delete;
@@ -57,8 +58,8 @@ class RifeFusedEngine final : public Engine {
   Shape input_shape() const { return {.dims = {1, kernels::kFusedInputPlanes, height_, width_}}; }
   bool motion() const { return motion_; }
 
-  // Enfile la chaîne sur stream (arena : la zone de la voie de stream). Les mêmes adresses une troisième fois
-  // : le lancement passe par un graphe CUDA capturé à la deuxième.
+  // Enfile la chaîne sur stream (arena : la zone de la voie de stream). Après direct utile et warm
+  // terminé, capture les contextes dédiés ; les prochains hits rejouent le graphe sans reconfiguration.
   std::expected<void, Refusal> enqueue(cudaStream_t stream, const std::shared_ptr<SharedActivations>& arena,
                                        std::span<const Tensor> inputs, std::span<const Tensor> outputs);
 
@@ -136,6 +137,11 @@ class RifeFusedEngine final : public Engine {
 
   // Le mot du moteur pour le journal du backend (graphes coupés, registre plein), une fois ; vide sinon.
   std::string take_notice() { return graphs_.take_notice(); }
+  void force_direct_graphs() { graphs_.force_direct(); }
+  bool trial_clean() const { return !trial_failure_; }
+  bool partitioned() const { return partitioned_; }
+  const GraphCounters& block_graph_counters() const { return graphs_.counters(); }
+  const GraphCounters& encoder_graph_counters() const { return encode_->graph_counters(); }
 
  private:
   RifeFusedEngine() = default;
@@ -151,12 +157,23 @@ class RifeFusedEngine final : public Engine {
     unsigned a_slot = 0;
     int first_block = 0;
   };
-  std::expected<void, Refusal> run_trt_encoder(cudaStream_t stream,
+  using Dispatch = FusedCapturedGraphs::Dispatch;
+  std::expected<void, Refusal> run_trt_encoder(Dispatch& dispatch, cudaStream_t stream,
                                                const std::shared_ptr<SharedActivations>& arena,
                                                const Tensor& image, const Tensor& encoded, bool hwc4 = false);
   // La chaîne, lancée ou capturée selon l'appelant.
-  std::expected<void, Refusal> run(cudaStream_t stream, const std::shared_ptr<SharedActivations>& arena,
-                                   const Tensor& input, std::span<const Tensor> outputs, const Pass& pass);
+  std::expected<void, Refusal> run(Dispatch& dispatch, cudaStream_t stream,
+                                   const std::shared_ptr<SharedActivations>& arena, const Tensor& input,
+                                   std::span<const Tensor> outputs, const Pass& pass);
+  // Un dispatch nul n'est permis que pour la voie partitionnée TensorRT pure, hors capture : l'encodeur
+  // garde son registre ordinaire, indépendant des graphes des blocs. Aucun changement de tampon.
+  std::expected<void, Refusal> run_encoders(Dispatch* dispatch, cudaStream_t stream,
+                                            const std::shared_ptr<SharedActivations>& arena,
+                                            const Tensor& input, const Pass& pass);
+  std::expected<void, Refusal> run_blocks(Dispatch& dispatch, cudaStream_t stream,
+                                          const std::shared_ptr<SharedActivations>& arena,
+                                          const Tensor& input, std::span<const Tensor> outputs,
+                                          const Pass& pass, bool finish_inside);
   // La colle du bloc block (1 et après), de in (l'entrée), des encodages aux décalages encode_a et encode_b
   // et des Y des blocs d'avant vers X_block. En natif, le dernier bloc n'écrit que son flot compact.
   FusedGlueParams glue_params(const void* in, int block, std::byte* base, std::size_t encode_a,
@@ -166,10 +183,10 @@ class RifeFusedEngine final : public Engine {
   // Le bloc b, de X_b vers Y_b, par net (natif) ou par TensorRT (net nul). Un réseau qui calcule l'entrée de
   // b à la volée (glues) la refait depuis la colle ; sa colle seule n'a alors pas à passer avant lui. finish
   // (le dernier bloc d'un réseau qui sait faire la fin, nul sinon) : la fin se fait dans sa dernière couche.
-  std::expected<void, Refusal> run_block(cudaStream_t stream, const std::shared_ptr<SharedActivations>& arena,
-                                         const void* in, int b, std::byte* base, std::size_t encode_a,
-                                         std::size_t encode_b, const RifeNativeNet* net,
-                                         const FusedFinishParams* finish = nullptr);
+  std::expected<void, Refusal> run_block(Dispatch& dispatch, cudaStream_t stream,
+                                         const std::shared_ptr<SharedActivations>& arena, const void* in,
+                                         int b, std::byte* base, std::size_t encode_a, std::size_t encode_b,
+                                         const RifeNativeNet* net, const FusedFinishParams* finish = nullptr);
   // Les encodages de A et de B pendant l'essai (run_piece) : trial_output encode les deux images, A au
   // premier emplacement, B au second. Vrai de la passe de référence à trial_times, dont les passes de lecture
   // laissent B aux deux emplacements : aucun morceau seul ne passe après.
@@ -230,9 +247,22 @@ class RifeFusedEngine final : public Engine {
   // réseau natif sait calculer l'entrée à la volée passe, par chaque option, colle comprise.
   std::expected<void, Refusal> run_piece(cudaStream_t stream, const std::shared_ptr<SharedActivations>& arena,
                                          const Tensor& input, int piece, const RifeNativeNet* net);
-  void forget_passes();
+  std::expected<void, Refusal> run_piece(Dispatch& dispatch, cudaStream_t stream,
+                                         const std::shared_ptr<SharedActivations>& arena, const Tensor& input,
+                                         int piece, const RifeNativeNet* net);
+  std::expected<void, Refusal> forget_passes(cudaStream_t stream);
+  void reset_passes();
+  std::expected<void, Refusal> finish_trial(cudaStream_t stream);
+  struct TrialGuard {
+    RifeFusedEngine& owner;
+    cudaStream_t stream;
+    bool finished = false;
+    ~TrialGuard();
+    std::expected<void, Refusal> finish();
+  };
+  static Refusal merge_trial_refusal(Refusal initial, Refusal cleanup);
   // Garde les réseaux de route (renumérotés) et jette les autres, pose l'aiguillage, rend la zone (au-dessus
-  // des activations de TensorRT et des réseaux gardés) et oublie les graphes.
+  // des activations de TensorRT et des réseaux gardés). Le détenteur a déjà drainé l'essai.
   void keep_route(std::vector<int> route, std::int64_t trt_activation);
   // Par morceau, l'indice du réseau de natives_ qui le fait, -1 pour TensorRT ; vide : tout à TensorRT.
   void set_route(std::vector<int> route);
@@ -294,7 +324,11 @@ class RifeFusedEngine final : public Engine {
   // morceau, que la mesure du temps de try_native alterne) : jusqu'à cinq par jeu d'adresses à froid (Both,
   // puis Second et None sur chaque emplacement), autant à chaud.
   static constexpr std::size_t kMaxGraphs = 64;
-  FusedGraphs graphs_{kMaxGraphs, "RIFE fusionné"};
+  FusedCapturedGraphs graphs_{kMaxGraphs, "RIFE fusionné"};
+  std::optional<Refusal> trial_failure_;
+  bool trial_direct_ = false;  // amorçage utile et comparaison symétrique directe, seulement aux essais
+  bool partitioned_ = false;   // essai TRT pur : encodeur ordinaire, blocs capturés, fin directe
+  cudaStream_t partition_stream_ = nullptr;  // dernière fin directe : drain à la frontière de durée de vie
   // L'encodage que le dernier appel mené jusqu'au bout a laissé dans la zone, et l'entrée qu'il a lue.
   // Repris seulement si la zone est la même et qu'aucun autre moteur n'y a écrit depuis.
   struct Kept {

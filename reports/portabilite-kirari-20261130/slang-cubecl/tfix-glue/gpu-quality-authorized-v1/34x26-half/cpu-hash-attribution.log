@@ -1,0 +1,24 @@
+level 8 distinct candidates with <=4 diff 8
+level 4 distinct candidates with <=4 diff 23
+level 2 distinct candidates with <=4 diff 1
+oracle 3805cb3ec7fa2fae28867249d4b66842444793598294102b78ec5c698c07887d GPU 979af9787d854de30399c4312c4e52be601b9a619c941e7ee02c24d7e4297924 FP64 79003025ba25d758dc98c100b5eb843a7027ae49214c47958fe2c8e198595de1 FP64 mismatches 4
+uniform divide coord_fma,row_fma,last_fma (False, 0, 0) bad 0 sha 3805cb3ec7fa2fae28867249d4b66842444793598294102b78ec5c698c07887d
+uniform divide coord_fma,row_fma,last_fma (False, 0, 1) bad 0 sha 3805cb3ec7fa2fae28867249d4b66842444793598294102b78ec5c698c07887d
+uniform divide coord_fma,row_fma,last_fma (False, 0, 2) bad 0 sha 3805cb3ec7fa2fae28867249d4b66842444793598294102b78ec5c698c07887d
+uniform divide coord_fma,row_fma,last_fma (False, 1, 0) bad 1 sha 99a587e382b2700453e839d6816e2a7abef8bded0a5031fbd6e20c8af4c9d798
+uniform divide coord_fma,row_fma,last_fma (False, 1, 1) bad 1 sha 99a587e382b2700453e839d6816e2a7abef8bded0a5031fbd6e20c8af4c9d798
+uniform divide coord_fma,row_fma,last_fma (False, 1, 2) bad 2 sha 98662269f714c853224c028cf2759c01a0dcfdb52eb1f8132bcd97958c276533
+uniform divide coord_fma,row_fma,last_fma (False, 2, 0) bad 0 sha 3805cb3ec7fa2fae28867249d4b66842444793598294102b78ec5c698c07887d
+uniform divide coord_fma,row_fma,last_fma (False, 2, 1) bad 0 sha 3805cb3ec7fa2fae28867249d4b66842444793598294102b78ec5c698c07887d
+uniform divide coord_fma,row_fma,last_fma (False, 2, 2) bad 0 sha 3805cb3ec7fa2fae28867249d4b66842444793598294102b78ec5c698c07887d
+uniform divide coord_fma,row_fma,last_fma (True, 0, 0) bad 0 sha 3805cb3ec7fa2fae28867249d4b66842444793598294102b78ec5c698c07887d
+uniform divide coord_fma,row_fma,last_fma (True, 0, 1) bad 0 sha 3805cb3ec7fa2fae28867249d4b66842444793598294102b78ec5c698c07887d
+uniform divide coord_fma,row_fma,last_fma (True, 0, 2) bad 0 sha 3805cb3ec7fa2fae28867249d4b66842444793598294102b78ec5c698c07887d
+uniform divide coord_fma,row_fma,last_fma (True, 1, 0) bad 1 sha 99a587e382b2700453e839d6816e2a7abef8bded0a5031fbd6e20c8af4c9d798
+uniform divide coord_fma,row_fma,last_fma (True, 1, 1) bad 1 sha 99a587e382b2700453e839d6816e2a7abef8bded0a5031fbd6e20c8af4c9d798
+uniform divide coord_fma,row_fma,last_fma (True, 1, 2) bad 2 sha 98662269f714c853224c028cf2759c01a0dcfdb52eb1f8132bcd97958c276533
+uniform divide coord_fma,row_fma,last_fma (True, 2, 0) bad 0 sha 3805cb3ec7fa2fae28867249d4b66842444793598294102b78ec5c698c07887d
+uniform divide coord_fma,row_fma,last_fma (True, 2, 1) bad 0 sha 3805cb3ec7fa2fae28867249d4b66842444793598294102b78ec5c698c07887d
+uniform divide coord_fma,row_fma,last_fma (True, 2, 2) bad 0 sha 3805cb3ec7fa2fae28867249d4b66842444793598294102b78ec5c698c07887d
+tested combinations 26 matches 1
+{"explanations_per_level": [[["division", "division", false, 0, 0], ["division", "division", false, 0, 1], ["division", "division", false, 0, 2], ["division", "division", false, 2, 0], ["division", "division", false, 2, 1], ["division", "division", false, 2, 2], ["division", "division", true, 0, 0], ["division", "division", true, 0, 1], ["division", "division", true, 0, 2], ["division", "division", true, 2, 0], ["division", "division", true, 2, 1], ["division", "division", true, 2, 2]], [["recip_mul", "recip_mul", false, 0, 0], ["recip_mul", "recip_mul", false, 0, 1], ["recip_mul", "recip_mul", false, 0, 2], ["recip_mul", "recip_mul", false, 1, 0], ["recip_mul", "recip_mul", false, 1, 1], ["recip_mul", "recip_mul", false, 1, 2], ["recip_mul", "recip_mul", false, 2, 0], ["recip_mul", "recip_mul", false, 2, 1], ["recip_mul", "recip_mul", false, 2, 2]], [["division", "division", false, 0, 0], ["division", "division", false, 0, 1], ["division", "division", false, 0, 2], ["division", "division", false, 1, 0], ["division", "division", false, 1, 1], ["division", "division", false, 1, 2], ["division", "division", false, 2, 0], ["division", "division", false, 2, 1], ["division", "division", false, 2, 2], ["division", "division", true, 0, 0], ["division", "division", true, 0, 1], ["division", "division", true, 0, 2], ["division", "division", true, 1, 0], ["division", "division", true, 1, 1], ["division", "division", true, 1, 2], ["division", "division", true, 2, 0], ["division", "division", true, 2, 1], ["division", "division", true, 2, 2]]], "delta": [{"level": 4, "index": 114, "channel": 1, "y": 5, "x": 6, "ref_u16": 33380, "candidate_u16": 33379}, {"level": 4, "index": 243, "channel": 3, "y": 6, "x": 0, "ref_u16": 8283, "candidate_u16": 8284}, {"level": 4, "index": 351, "channel": 5, "y": 4, "x": 0, "ref_u16": 8387, "candidate_u16": 8388}, {"level": 4, "index": 356, "channel": 5, "y": 4, "x": 5, "ref_u16": 34965, "candidate_u16": 34967}]}

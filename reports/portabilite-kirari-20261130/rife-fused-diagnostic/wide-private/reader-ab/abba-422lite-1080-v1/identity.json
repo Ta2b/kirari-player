@@ -1,0 +1,97 @@
+{
+  "prepare_sha256": "8c59f6586117accfbca5ba7d6aeaefdf0b26ffffa64e6976e654420a210a92e2",
+  "case": "422lite-1080",
+  "quality": {
+    "stress1080": {
+      "stock_sha256": "76d0115b8c4ec2ea9ee3c4991196bb0be9df5154fce0c1315b40c7ce409d4774",
+      "mixed_sha256": "d9b59b039d4c65ef6ab569ad34f66a2fd5a0c829dd5297aca6bedf2d36920ea5",
+      "stock_psnr": 78.93978377661536,
+      "mixed_psnr": 66.58737354541897
+    },
+    "nia1080": {
+      "stock_sha256": "362fabff65946221c766b06a4cb8ee2a1742666db21b2bfd330d5ba2ec6e95b6",
+      "mixed_sha256": "70bfa7849081cca15048da014c25352e8e5a4ba18548b953ac7062db30bc1b17",
+      "stock_psnr": 86.08459538562454,
+      "mixed_psnr": 86.08011638484155
+    },
+    "local_stock_adoption_sha256": "5791b12d227adbd33d80af17cfa910bdc1c3377a39ff40c1fdff5fe70bfe9268"
+  },
+  "schedule": [
+    [
+      "stock",
+      "a1"
+    ],
+    [
+      "mixed",
+      "b1"
+    ],
+    [
+      "mixed",
+      "b2"
+    ],
+    [
+      "stock",
+      "a2"
+    ]
+  ],
+  "source": {
+    "file": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/rife-wide-reader-ab-v1/scene-cut-native1920x1080.mkv",
+    "sha256": "721d8e98f5a68cf4c20d946f00655293edeac5c91d3ecaf9f8525f1da24c1f6e",
+    "frames": 192,
+    "duration": 8.008,
+    "cut_mean_luma": 0.19520016014575958,
+    "source_sha256": "ddc246d71ef9b54dddce34414fd92d06797f930137bef7064bbb949bc4f2ec38",
+    "ffmpeg_argv": [
+      "ffmpeg",
+      "-nostdin",
+      "-hide_banner",
+      "-loglevel",
+      "error",
+      "-hwaccel",
+      "none",
+      "-threads",
+      "2",
+      "-ss",
+      "220",
+      "-t",
+      "4.3",
+      "-i",
+      "/home/ta2b/Downloads/[MTBB] Shingeki no Kyojin S1 (BD 1080p)/[MTBB] Shingeki no Kyojin - 01v2 (BD 1080p) [0FE64CCD].mkv",
+      "-hwaccel",
+      "none",
+      "-threads",
+      "2",
+      "-ss",
+      "480",
+      "-t",
+      "4.3",
+      "-i",
+      "/home/ta2b/Downloads/[MTBB] Shingeki no Kyojin S1 (BD 1080p)/[MTBB] Shingeki no Kyojin - 01v2 (BD 1080p) [0FE64CCD].mkv",
+      "-filter_complex_threads",
+      "2",
+      "-filter_complex",
+      "[0:v:0]scale=1920:1080:flags=bicubic,setsar=1,fps=24000/1001,trim=end_frame=96,setpts=PTS-STARTPTS[a];[1:v:0]scale=1920:1080:flags=bicubic,setsar=1,fps=24000/1001,trim=end_frame=96,setpts=PTS-STARTPTS[b];[a][b]concat=n=2:v=1:a=0[v]",
+      "-map",
+      "[v]",
+      "-an",
+      "-sn",
+      "-c:v",
+      "libx264",
+      "-threads",
+      "2",
+      "-preset",
+      "fast",
+      "-crf",
+      "18",
+      "-g",
+      "96",
+      "-sc_threshold",
+      "0",
+      "-pix_fmt",
+      "yuv420p",
+      "-n",
+      "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/rife-wide-reader-ab-v1/scene-cut-native1920x1080.mkv"
+    ]
+  },
+  "cold_scope": "existing cold artifacts preserved; measured reader stages are warm cache only"
+}

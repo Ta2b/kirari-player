@@ -1,0 +1,4 @@
+C1: médiane 361.81 → 359.30 µs; gain 0.70 %; p95 2749.01 → 2694.49 µs; ABBA 2/5
+C2: médiane 340.05 → 337.41 µs; gain 0.78 %; p95 402.09 → 398.08 µs; ABBA 2/5
+C1+C2: médiane 766.51 → 690.65 µs; gain 9.90 %; p95 815.79 → 763.56 µs; ABBA 5/5
+Contrôle exploratoire: STOP

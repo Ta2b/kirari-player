@@ -1,0 +1,58 @@
+{
+  "status": "validated-existing-a1-cpu-only",
+  "row": {
+    "case": "425-1080",
+    "variant": "stock",
+    "phase": "a1",
+    "completed": true,
+    "cache_unchanged": true,
+    "source_pairs": 127,
+    "interpolated": 115,
+    "cuts": 1,
+    "held": 11,
+    "fresh": 283,
+    "confirmed_fresh": 281,
+    "confirmed_fresh_hz": 35.28682898944067,
+    "visible_p50_ms": 6.075,
+    "visible_p95_ms": 66.66905,
+    "visible_p99_ms": 66.68063000000001,
+    "dropped": 24,
+    "missing": 88,
+    "motor_gpu_samples": 115,
+    "motor_gpu_p50_ms": 67.54,
+    "motor_gpu_p95_ms": 69.22,
+    "eof_last_pts_us": 7966000
+  },
+  "files_sha256": {
+    "pmon-before.txt": "12be39288bd3ddc965977c8d5d752b6b9381209bc8f4a84e402d18a2f21dd739",
+    "process-identity.json": "49327c2155372727ba513ea0cd8b02c1270f3bb11335b40922f1f5de1ca57078",
+    "gpu-before.csv": "2280248d2ac81079cecb77eefbc8f39ab526ba630e7f9331a6f97391518fd3fe",
+    "command.json": "3fa8b177f396db60becf8a8aa9d53ad0d47d3dfc8ee7af8c4e43e893dce53ebb",
+    "cache-before.json": "c068d624beb47c67c26e73566d1224fe3fa44a44f8ddd7f238fbb81a1549f1be",
+    "play.toml": "4ac270eb1b7312b5c9d0053f5fec176c6c3d589074ab455acd7b1b367c92ce10",
+    "reader.log": "823b1c722b399a0498ae132a37c96a78788854dc47f11fcd730fbe626f176a92",
+    "frames.screen.tsv": "e85cf4a2737e5cedd444aaa54b71bbecdd8c0bd19d0eac473a838a34975f68a1",
+    "frames.tsv": "a75b9c86c28b57bcc130284b5deedcf35660b9b9679a1b46f6bd46ac7454754f",
+    "frames.gpu.tsv": "bf76d3b5e552c7544d0677ad1b65ac9183ca63cde4a89bbb32ab237e9c7fe615",
+    "gpu-after.csv": "d8ba7f79ae427f36250f9d6a89f33906f71aefc85dd4f742d5efcd643d583280",
+    "result.json": "c6e6c90068c08536da53fcb551e99850557ac7291296ab3ca3336412a6751bbf"
+  },
+  "original_summary_sha256": "dd3978a87a3ccc97282d6ff7c24c1ea8c9333f2e817811e963c90c6f0f5c8586",
+  "prepare_sha256": "8c59f6586117accfbca5ba7d6aeaefdf0b26ffffa64e6976e654420a210a92e2",
+  "cache_before": {
+    "autotune.tsv": {
+      "sha256": "fd981926a6d1c39056cc7a8b0543e7272e003cc0317a65901eec0b90eb99a70c",
+      "bytes": 7720,
+      "inode": 5632845,
+      "mtime_ns": 1796062951524881564
+    },
+    "rife_v4.25-2f211e4460a13e57.ajpvk": {
+      "sha256": "72905b023bb8f99f1d148b627da868044bafd7426e14e0b61afa0652e3074854",
+      "bytes": 22761492,
+      "inode": 5632850,
+      "mtime_ns": 1796062956672958402
+    }
+  },
+  "gpu_accessed": false,
+  "gap": "A1 ran before interruption; BBA future not contiguous, report descriptive result with this timing gap, no A1 reroll"
+}

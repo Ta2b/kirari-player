@@ -1,0 +1,47 @@
+{
+  "scope": "CPU structural cut and synthetic uniform-softmax math; no GPU, no whole-model rerun",
+  "source_sha256": "f7ee7aa3910a94f841935f73959f5c436bc70ad5ff3e778d2f04bf91981dbcf2",
+  "cut_sha256": "3334c05e6834c7d64a7a148160219ab7f2179190853046640e1adcbbaf218df1",
+  "nodes": 128,
+  "ort": "1.30.0",
+  "inputs": {
+    "__m3_precision__2062": [
+      2,
+      2,
+      72,
+      120
+    ],
+    "__m3_precision__2074": [
+      2,
+      144,
+      72,
+      120
+    ]
+  },
+  "outputs": {
+    "__m3_precision__2093": [
+      1,
+      2,
+      576,
+      960
+    ],
+    "__m3_precision__2097": [
+      1,
+      2,
+      576,
+      960
+    ]
+  },
+  "bytes_capture_flow_and_logits": 10091520,
+  "synthetic_teacher_control": {
+    "max_abs": 2.86102294921875e-06,
+    "rmse": 3.575893240995508e-07,
+    "shape": [
+      2,
+      2,
+      576,
+      960
+    ]
+  },
+  "future_method": "same graph cut with four combinations oracle/candidate pre_flow \u00d7 oracle/candidate logits; original oracle and masks unchanged"
+}

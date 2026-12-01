@@ -1,0 +1,12 @@
+[
+  "/dev/shm/kirari-portable-span-vulkan-v1/vkgraph-full",
+  "run",
+  "span-full-balanced-1080p",
+  "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/cert-exact-stage/stage/models/onnx/2x_AnimeJaNai_HD_V3.1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx",
+  "b308e93c3dda3c4f9f968295b2b7b8d1c0583a711bca53a08d51134d9d1cbd5c",
+  "/dev/shm/kirari-portable-span-vulkan-v1/fixed-cache",
+  "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/lot0-span-release-abba/input.f16",
+  "/dev/shm/kirari-portable-span-vulkan-v1/quality.f16",
+  "fixed",
+  "0"
+]

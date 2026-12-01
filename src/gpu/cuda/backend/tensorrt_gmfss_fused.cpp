@@ -151,9 +151,9 @@ std::expected<std::unique_ptr<Engine>, Refusal> TensorRtBackend::load_gmfss_fuse
     auto kept =
         grid ? (*engine)->try_native(*grid, arena(), kGmfssNativeMinDb, ifnet ? &*ifnet : nullptr)
              : std::expected<std::vector<std::string>, Refusal>(std::unexpected(std::move(grid.error())));
-    // Un noyau fautif pendant l'essai perd le contexte CUDA : le chargement échoue au lieu de rendre une
-    // fusion morte. Tout autre refus laisse la fusion à TensorRT, chargée et intacte.
-    if (!kept && kept.error().code == RefusalCode::DeviceLost)
+    // Un noyau fautif ou un drain d'essai refusé font échouer le chargement. Un refus ordinaire du
+    // candidat laisse la fusion TensorRT chargée et intacte, après retrait des captures d'essai.
+    if (!kept && (kept.error().code == RefusalCode::DeviceLost || !(*engine)->trial_clean()))
       return std::unexpected(std::move(kept.error()));
     if (kept) {
       // Le réglage, chaque morceau, puis le verdict.

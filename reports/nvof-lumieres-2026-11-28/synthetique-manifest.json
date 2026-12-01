@@ -1,0 +1,47 @@
+{
+  "source": "/tmp/kirari-lights-qualification/aura/141.y",
+  "camera_px": [
+    2.3125,
+    -1.09375
+  ],
+  "halo_centre": [
+    640,
+    300
+  ],
+  "halo_sigma": 45,
+  "flux": "oracle S10.5 constant, coût 10 ; pas une mesure NVOF",
+  "scenarios": {
+    "sans-effet": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    "halo-fixe": [
+      35,
+      35,
+      35,
+      35,
+      35,
+      35
+    ],
+    "halo-pulse": [
+      0,
+      20,
+      40,
+      55,
+      30,
+      0
+    ],
+    "exposition": [
+      0,
+      6,
+      12,
+      18,
+      24,
+      30
+    ]
+  }
+}

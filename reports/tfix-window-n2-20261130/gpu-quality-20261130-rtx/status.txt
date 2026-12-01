@@ -1,0 +1,1 @@
+PASS: parité de fenêtre et oracle; aucun chrono

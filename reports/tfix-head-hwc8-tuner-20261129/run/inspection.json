@@ -1,0 +1,107 @@
+{
+  "fast5-route-00": {
+    "file": "/tmp/kirari-tfix-head-tuner.YKv4sv/run/inspection/fast5-route-00/engine.layers.json",
+    "sha256": "aae021e0d21092c847e0c1fad3f5a8bd84c6a5c72cfb5c316ab59048c4c14033",
+    "layers": [
+      [
+        "/conf_head/net/net.0/net.0.0/Conv + PWN(/conf_head/net/net.0/net.0.1/LeakyRelu)",
+        "CaskConvolution",
+        "sm80_xmma_fprop_implicit_gemm_f16f16_f16f16_f16_nhwckrsc_nhwc_tilesize128x32x32_stage4_warpsize4x1x1_g1_tensor16x8x16_linkable"
+      ],
+      [
+        "/conf_head/net/net.1/net.1.0/Conv + PWN(/conf_head/net/net.1/net.1.1/LeakyRelu)",
+        "CaskConvolution",
+        "sm80_xmma_fprop_implicit_gemm_f16f16_f16f16_f16_nhwckrsc_nhwc_tilesize128x32x32_stage4_warpsize4x1x1_g1_tensor16x8x16_t1r3s3_linkable"
+      ],
+      [
+        "/conf_head/net/net.2/Conv",
+        "CaskConvolution",
+        "sm75_xmma_fprop_implicit_gemm_indexed_wo_smem_f16f16_f16f16_f16_nhwckrsc_nhwc_tilesize128x16x32_stage1_warpsize4x1x1_g1_tensor16x8x8_alignc4"
+      ]
+    ]
+  },
+  "fast5-route-01": {
+    "file": "/tmp/kirari-tfix-head-tuner.YKv4sv/run/inspection/fast5-route-01/engine.layers.json",
+    "sha256": "adf1b177305b73f37dd79eb422b7d03ad18387a556a6ad5c9756a262b529f6d8",
+    "layers": [
+      [
+        "/conf_head/net/net.0/net.0.0/Conv + PWN(/conf_head/net/net.0/net.0.1/LeakyRelu)",
+        "CaskConvolution",
+        "sm80_xmma_fprop_implicit_gemm_f16f16_f16f16_f16_nhwckrsc_nhwc_tilesize128x32x32_stage4_warpsize4x1x1_g1_tensor16x8x16_t1r3s3_linkable"
+      ],
+      [
+        "/conf_head/net/net.1/net.1.0/Conv + PWN(/conf_head/net/net.1/net.1.1/LeakyRelu)",
+        "CaskConvolution",
+        "sm80_xmma_fprop_implicit_gemm_f16f16_f16f16_f16_nhwckrsc_nhwc_tilesize128x32x32_stage4_warpsize4x1x1_g1_tensor16x8x16_t1r3s3_linkable"
+      ],
+      [
+        "/conf_head/net/net.2/Conv",
+        "CaskConvolution",
+        "sm80_xmma_fprop_implicit_gemm_indexed_wo_smem_f16f16_f16f16_f16_nhwckrsc_nhwc_tilesize128x16x64_stage1_warpsize4x1x1_g1_tensor16x8x16_alignc4"
+      ]
+    ]
+  },
+  "fast5-route-03": {
+    "file": "/tmp/kirari-tfix-head-tuner.YKv4sv/run/inspection/fast5-route-03/engine.layers.json",
+    "sha256": "2a92a63bf2544040467cd40e6e9693a8aabf2f86e6c209b522e152d2c884dfcc",
+    "layers": [
+      [
+        "/conf_head/net/net.0/net.0.0/Conv + PWN(/conf_head/net/net.0/net.0.1/LeakyRelu)",
+        "CaskConvolution",
+        "sm80_xmma_fprop_implicit_gemm_f16f16_f16f16_f16_nhwckrsc_nhwc_tilesize128x32x32_stage4_warpsize4x1x1_g1_tensor16x8x16_linkable"
+      ],
+      [
+        "/conf_head/net/net.1/net.1.0/Conv + PWN(/conf_head/net/net.1/net.1.1/LeakyRelu)",
+        "CaskConvolution",
+        "sm80_xmma_fprop_implicit_gemm_f16f16_f16f16_f16_nhwckrsc_nhwc_tilesize128x32x32_stage4_warpsize4x1x1_g1_tensor16x8x16_t1r3s3_linkable"
+      ],
+      [
+        "/conf_head/net/net.2/Conv",
+        "CaskConvolution",
+        "sm75_xmma_fprop_implicit_gemm_indexed_wo_smem_f16f16_f16f16_f16_nhwckrsc_nhwc_tilesize128x16x32_stage1_warpsize4x1x1_g1_tensor16x8x8_alignc8"
+      ]
+    ]
+  },
+  "fast5-route-04": {
+    "file": "/tmp/kirari-tfix-head-tuner.YKv4sv/run/inspection/fast5-route-04/engine.layers.json",
+    "sha256": "aa601a125cacf64221907f96e826c9aefbf3c98f2853173acea2ee636656c17e",
+    "layers": [
+      [
+        "/conf_head/net/net.0/net.0.0/Conv + PWN(/conf_head/net/net.0/net.0.1/LeakyRelu)",
+        "CaskConvolution",
+        "sm80_xmma_fprop_implicit_gemm_f16f16_f16f16_f16_nhwckrsc_nhwc_tilesize128x32x32_stage4_warpsize4x1x1_g1_tensor16x8x16_t1r3s3_linkable"
+      ],
+      [
+        "/conf_head/net/net.1/net.1.0/Conv + PWN(/conf_head/net/net.1/net.1.1/LeakyRelu)",
+        "CaskConvolution",
+        "sm80_xmma_fprop_implicit_gemm_f16f16_f16f16_f16_nhwckrsc_nhwc_tilesize128x32x32_stage4_warpsize4x1x1_g1_tensor16x8x16_t1r3s3_linkable"
+      ],
+      [
+        "/conf_head/net/net.2/Conv",
+        "CaskConvolution",
+        "sm80_xmma_fprop_implicit_gemm_indexed_wo_smem_f16f16_f16f16_f16_nhwckrsc_nhwc_tilesize128x16x64_stage1_warpsize4x1x1_g1_tensor16x8x16_alignc2"
+      ]
+    ]
+  },
+  "tactics40-route-00": {
+    "file": "/tmp/kirari-tfix-head-tuner.YKv4sv/run/inspection/tactics40-route-00/engine.layers.json",
+    "sha256": "1e131d8ea6240bfa25599c22e2c012920d7a353f61708eba6d96a922dbf2eff8",
+    "layers": [
+      [
+        "/conf_head/net/net.0/net.0.0/Conv + PWN(/conf_head/net/net.0/net.0.1/LeakyRelu)",
+        "CaskConvolution",
+        "sm80_xmma_fprop_implicit_gemm_f16f16_f16f16_f16_nhwckrsc_nhwc_tilesize128x32x32_stage4_warpsize4x1x1_g1_tensor16x8x16_t1r3s3_linkable"
+      ],
+      [
+        "/conf_head/net/net.1/net.1.0/Conv + PWN(/conf_head/net/net.1/net.1.1/LeakyRelu)",
+        "CaskConvolution",
+        "sm80_xmma_fprop_implicit_gemm_f16f16_f16f16_f16_nhwckrsc_nhwc_tilesize128x32x32_stage4_warpsize4x1x1_g1_tensor16x8x16_linkable"
+      ],
+      [
+        "/conf_head/net/net.2/Conv",
+        "CaskConvolution",
+        "sm75_xmma_fprop_implicit_gemm_indexed_wo_smem_f16f16_f16f16_f16_nhwckrsc_nhwc_tilesize128x16x32_stage1_warpsize4x1x1_g1_tensor16x8x8_alignc4"
+      ]
+    ]
+  }
+}

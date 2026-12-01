@@ -1,0 +1,10 @@
+{
+  "bit_exact": false,
+  "comparison_to_rounded_independent": {
+    "bit_exact": false,
+    "max_abs": 0.0035400390625,
+    "p99_abs": 0.000244140625,
+    "psnr_db": 83.65661087088756
+  },
+  "raw_sha": "34d8f4dfb2074f1e8565458ea0d7776a874490bd90d75aec0a969c835790fb59"
+}

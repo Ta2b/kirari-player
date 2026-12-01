@@ -1,0 +1,31 @@
+{
+  "base_source_sha256": "1879794c257dc5c1bb1d7fe6f69243145e06f657e6fd3f76c2d4a9a81aa6a994",
+  "derived_source_sha256": "e946f88ddd704c976b9e74fa123bca6bb532d29f1284a39fea6cf8bdeb870496",
+  "binary_sha256": "5cc9068a57c27e5318259a1f6faa0e83d483d0b0bad9ee570116aaa52aac94cf",
+  "binary": "/dev/shm/kirari-portable-span-ncnn-v1/ncnn-vulkan-span-full",
+  "sdk_lib_sha256": "32863c60b0778ce4c08a1d7c683a797099907375385619cd392159bf84d9b848",
+  "argv": [
+    "clang++",
+    "-std=c++23",
+    "-O2",
+    "-Wall",
+    "-Wextra",
+    "-Werror",
+    "-isystem",
+    "/tmp/kirari-ncnn-mnn.2OnqRB/ncnn-20261020-ubuntu-2404-shared/include",
+    "/dev/shm/kirari-portable-span-ncnn-v1/ncnn-vulkan-span-full.cpp",
+    "-L/tmp/kirari-ncnn-mnn.2OnqRB/ncnn-20261020-ubuntu-2404-shared/lib",
+    "-Wl,-rpath,/tmp/kirari-ncnn-mnn.2OnqRB/ncnn-20261020-ubuntu-2404-shared/lib",
+    "-lncnn",
+    "-o",
+    "/dev/shm/kirari-portable-span-ncnn-v1/ncnn-vulkan-span-full"
+  ],
+  "allowed_new_types": [
+    "Concat",
+    "PixelShuffle",
+    "Reorg"
+  ],
+  "audit_runtime": "layer.support_vulkan required before/after load_model; CPU fallback forbidden",
+  "no_gpu_flag_exit": 2,
+  "scope": "CPU only, aucun GPU initialis\u00e9"
+}

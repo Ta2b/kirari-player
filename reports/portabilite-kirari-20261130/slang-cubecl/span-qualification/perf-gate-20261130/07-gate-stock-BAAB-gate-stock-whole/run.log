@@ -1,0 +1,29 @@
+device	NVIDIA GeForce RTX 4070 Ti
+launches	1
+resident_bytes	199181056
+staging_bytes	199181056
+gpu_us_1	1276.93
+gpu_us_1	1277.95
+gpu_us_1	1278.98
+gpu_us_1	1277.95
+gpu_us_1	1278.98
+gpu_us_1	1278.98
+gpu_us_1	1276.93
+gpu_us_1	1280
+gpu_us_1	1277.95
+gpu_us_1	1276.93
+gpu_us_1	1884.16
+gpu_us_1	1548.29
+gpu_us_2	1315.84
+gpu_us_2	1278.98
+gpu_us_2	1277.95
+gpu_us_2	1276.93
+gpu_us_2	1277.95
+gpu_us_2	1276.93
+gpu_us_2	1276.93
+gpu_us_2	1277.95
+gpu_us_2	1277.95
+gpu_us_2	1281.02
+gpu_us_2	1277.95
+gpu_us_2	1276.93
+codes	33177600	different	494404

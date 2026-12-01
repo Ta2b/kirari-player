@@ -1,0 +1,14 @@
+Modèle /home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/cert-exact-stage/stage/models/rife/rife_v4.25.onnx — opset 16, 499 tenseurs
+  entrée  input F16 [1,11,?,?]
+  sortie  output (à inférer)
+Avant les passes : 287 nœuds
+  Mul 54, Conv 53, LeakyRelu 53, Add 50, Reshape 15, Cast 14, Split 11, Resize 8, Concat 6, ConvTranspose 6, DepthToSpace 5, GridSample 5, Transpose 5, Sigmoid 1, Sub 1
+Après l'inférence des formes
+  entrée  input F16 [1,11,1088,1920]
+  sortie  output F16 [1,3,1088,1920]
+Après la préparation Vulkan (sans matrices, float16 du modèle) : 149 nœuds
+  Conv 53, Resize 22, Reshape 15, Mul 14, Split 11, Add 10, Concat 6, ConvTranspose 6, DepthToSpace 5, GridSample 5, Sigmoid 1, Sub 1
+Mémoire
+  arène 263.0 Mio pour 166 tampons (sans réutilisation : 2317.0 Mio)
+  constantes 10.8 Mio
+  entrées et sorties 55.8 Mio

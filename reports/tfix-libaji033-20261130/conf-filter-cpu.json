@@ -1,0 +1,566 @@
+{
+  "random-16x16": {
+    "samples": 384,
+    "max_abs_vs_independent_fp32": [
+      0.0,
+      1.1920928955078125e-07,
+      0.0,
+      5.960464477539063e-08,
+      5.960464477539063e-08,
+      5.960464477539063e-08
+    ],
+    "max_abs_vs_exact_fp64": [
+      1.1920928955078125e-07,
+      1.1920928955078125e-07,
+      2.9802322387695312e-08,
+      2.9802322387695312e-08,
+      5.960464477539063e-08,
+      2.9802322387695312e-08
+    ],
+    "max_abs_current_vs_exact_fp64": [
+      1.1920928955078125e-07,
+      1.1920928955078125e-07,
+      5.960464477539063e-08,
+      5.122274160385132e-08,
+      5.960464477539063e-08,
+      2.9802322387695312e-08
+    ],
+    "candidate_half_words_different_from_current": 0,
+    "candidate_half_words_different_from_exact_nearest": 0,
+    "current_half_words_different_from_exact_nearest": 0,
+    "max_abs_half_change_per_channel": [
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0
+    ],
+    "p99_abs_half_change_per_channel": [
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0
+    ],
+    "flow_after_epilogue_half_words_changed": 0
+  },
+  "random-16x34": {
+    "samples": 816,
+    "max_abs_vs_independent_fp32": [
+      2.384185791015625e-07,
+      4.76837158203125e-07,
+      2.384185791015625e-07,
+      5.960464477539063e-08,
+      5.960464477539063e-08,
+      5.960464477539063e-08
+    ],
+    "max_abs_vs_exact_fp64": [
+      1.1920928955078125e-07,
+      2.3096799850463867e-07,
+      1.1920928955078125e-07,
+      5.587935447692871e-08,
+      5.960464477539063e-08,
+      4.470348358154297e-08
+    ],
+    "max_abs_current_vs_exact_fp64": [
+      1.1920928955078125e-07,
+      2.3096799850463867e-07,
+      2.980232238769531e-07,
+      5.960464477539063e-08,
+      5.960464477539063e-08,
+      4.470348358154297e-08
+    ],
+    "candidate_half_words_different_from_current": 0,
+    "candidate_half_words_different_from_exact_nearest": 0,
+    "current_half_words_different_from_exact_nearest": 0,
+    "max_abs_half_change_per_channel": [
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0
+    ],
+    "p99_abs_half_change_per_channel": [
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0
+    ],
+    "flow_after_epilogue_half_words_changed": 0
+  },
+  "random-30x32": {
+    "samples": 1440,
+    "max_abs_vs_independent_fp32": [
+      2.384185791015625e-07,
+      2.384185791015625e-07,
+      5.960464477539063e-08,
+      5.960464477539063e-08,
+      5.960464477539063e-08,
+      1.1920928955078125e-07
+    ],
+    "max_abs_vs_exact_fp64": [
+      2.384185791015625e-07,
+      1.1920928955078125e-07,
+      1.1920928955078125e-07,
+      5.587935447692871e-08,
+      5.960464477539063e-08,
+      7.450580596923828e-08
+    ],
+    "max_abs_current_vs_exact_fp64": [
+      2.384185791015625e-07,
+      1.1920928955078125e-07,
+      1.1920928955078125e-07,
+      5.960464477539063e-08,
+      8.568167686462402e-08,
+      5.21540641784668e-08
+    ],
+    "candidate_half_words_different_from_current": 0,
+    "candidate_half_words_different_from_exact_nearest": 1,
+    "current_half_words_different_from_exact_nearest": 1,
+    "max_abs_half_change_per_channel": [
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0
+    ],
+    "p99_abs_half_change_per_channel": [
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0
+    ],
+    "flow_after_epilogue_half_words_changed": 0
+  },
+  "random-32x32": {
+    "samples": 1536,
+    "max_abs_vs_independent_fp32": [
+      2.384185791015625e-07,
+      2.384185791015625e-07,
+      2.384185791015625e-07,
+      5.960464477539063e-08,
+      5.960464477539063e-08,
+      5.960464477539063e-08
+    ],
+    "max_abs_vs_exact_fp64": [
+      1.1920928955078125e-07,
+      2.384185791015625e-07,
+      1.1920928955078125e-07,
+      3.725290298461914e-08,
+      4.470348358154297e-08,
+      5.960464477539063e-08
+    ],
+    "max_abs_current_vs_exact_fp64": [
+      1.1920928955078125e-07,
+      2.384185791015625e-07,
+      1.1920928955078125e-07,
+      3.725290298461914e-08,
+      5.587935447692871e-08,
+      5.960464477539063e-08
+    ],
+    "candidate_half_words_different_from_current": 0,
+    "candidate_half_words_different_from_exact_nearest": 0,
+    "current_half_words_different_from_exact_nearest": 0,
+    "max_abs_half_change_per_channel": [
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0
+    ],
+    "p99_abs_half_change_per_channel": [
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0
+    ],
+    "flow_after_epilogue_half_words_changed": 0
+  },
+  "random-34x34": {
+    "samples": 1734,
+    "max_abs_vs_independent_fp32": [
+      3.5762786865234375e-07,
+      2.384185791015625e-07,
+      2.384185791015625e-07,
+      5.960464477539063e-08,
+      5.960464477539063e-08,
+      5.960464477539063e-08
+    ],
+    "max_abs_vs_exact_fp64": [
+      1.564621925354004e-07,
+      2.384185791015625e-07,
+      1.6577541828155518e-07,
+      4.563480615615845e-08,
+      6.332993507385254e-08,
+      5.960464477539063e-08
+    ],
+    "max_abs_current_vs_exact_fp64": [
+      2.682209014892578e-07,
+      2.384185791015625e-07,
+      1.1920928955078125e-07,
+      7.35744833946228e-08,
+      6.332993507385254e-08,
+      6.705522537231445e-08
+    ],
+    "candidate_half_words_different_from_current": 0,
+    "candidate_half_words_different_from_exact_nearest": 0,
+    "current_half_words_different_from_exact_nearest": 0,
+    "max_abs_half_change_per_channel": [
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0
+    ],
+    "p99_abs_half_change_per_channel": [
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0
+    ],
+    "flow_after_epilogue_half_words_changed": 0
+  },
+  "random-34x62": {
+    "samples": 3162,
+    "max_abs_vs_independent_fp32": [
+      4.76837158203125e-07,
+      2.384185791015625e-07,
+      2.384185791015625e-07,
+      5.960464477539063e-08,
+      5.960464477539063e-08,
+      5.960464477539063e-08
+    ],
+    "max_abs_vs_exact_fp64": [
+      2.384185791015625e-07,
+      2.384185791015625e-07,
+      1.1920928955078125e-07,
+      5.960464477539063e-08,
+      5.960464477539063e-08,
+      6.705522537231445e-08
+    ],
+    "max_abs_current_vs_exact_fp64": [
+      2.384185791015625e-07,
+      3.5762786865234375e-07,
+      1.7881393432617188e-07,
+      6.332993507385254e-08,
+      5.960464477539063e-08,
+      6.705522537231445e-08
+    ],
+    "candidate_half_words_different_from_current": 0,
+    "candidate_half_words_different_from_exact_nearest": 1,
+    "current_half_words_different_from_exact_nearest": 1,
+    "max_abs_half_change_per_channel": [
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0
+    ],
+    "p99_abs_half_change_per_channel": [
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0
+    ],
+    "flow_after_epilogue_half_words_changed": 0
+  },
+  "random-70x130": {
+    "samples": 13650,
+    "max_abs_vs_independent_fp32": [
+      2.384185791015625e-07,
+      4.76837158203125e-07,
+      4.76837158203125e-07,
+      1.1920928955078125e-07,
+      5.960464477539063e-08,
+      5.960464477539063e-08
+    ],
+    "max_abs_vs_exact_fp64": [
+      3.5762786865234375e-07,
+      3.5762786865234375e-07,
+      2.384185791015625e-07,
+      6.798654794692993e-08,
+      7.450580596923828e-08,
+      6.705522537231445e-08
+    ],
+    "max_abs_current_vs_exact_fp64": [
+      5.960464477539062e-07,
+      5.364418029785156e-07,
+      2.384185791015625e-07,
+      6.798654794692993e-08,
+      7.450580596923828e-08,
+      1.043081283569336e-07
+    ],
+    "candidate_half_words_different_from_current": 0,
+    "candidate_half_words_different_from_exact_nearest": 0,
+    "current_half_words_different_from_exact_nearest": 0,
+    "max_abs_half_change_per_channel": [
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0
+    ],
+    "p99_abs_half_change_per_channel": [
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0
+    ],
+    "flow_after_epilogue_half_words_changed": 0
+  },
+  "random-540x960": {
+    "samples": 777600,
+    "max_abs_vs_independent_fp32": [
+      4.76837158203125e-07,
+      4.76837158203125e-07,
+      4.76837158203125e-07,
+      1.1920928955078125e-07,
+      1.1920928955078125e-07,
+      1.1920928955078125e-07
+    ],
+    "max_abs_vs_exact_fp64": [
+      5.066394805908203e-07,
+      5.960464477539062e-07,
+      3.5762786865234375e-07,
+      9.685754776000977e-08,
+      9.057112038135529e-08,
+      9.685754776000977e-08
+    ],
+    "max_abs_current_vs_exact_fp64": [
+      7.152557373046875e-07,
+      7.152557373046875e-07,
+      4.3213367462158203e-07,
+      1.1920928955078125e-07,
+      1.1920928955078125e-07,
+      1.1175870895385742e-07
+    ],
+    "candidate_half_words_different_from_current": 11,
+    "candidate_half_words_different_from_exact_nearest": 32,
+    "current_half_words_different_from_exact_nearest": 37,
+    "max_abs_half_change_per_channel": [
+      1.52587890625e-05,
+      0.001953125,
+      9.5367431640625e-07,
+      0.00048828125,
+      0.0,
+      0.000244140625
+    ],
+    "p99_abs_half_change_per_channel": [
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0
+    ],
+    "flow_after_epilogue_half_words_changed": 8
+  },
+  "zero": {
+    "samples": 2550,
+    "max_abs_vs_independent_fp32": [
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0
+    ],
+    "max_abs_vs_exact_fp64": [
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0
+    ],
+    "max_abs_current_vs_exact_fp64": [
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0
+    ],
+    "candidate_half_words_different_from_current": 0,
+    "candidate_half_words_different_from_exact_nearest": 0,
+    "current_half_words_different_from_exact_nearest": 0,
+    "max_abs_half_change_per_channel": [
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0
+    ],
+    "p99_abs_half_change_per_channel": [
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0
+    ],
+    "flow_after_epilogue_half_words_changed": 0
+  },
+  "impulsions-bords-et-tuile": {
+    "samples": 2550,
+    "max_abs_vs_independent_fp32": [
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0
+    ],
+    "max_abs_vs_exact_fp64": [
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0
+    ],
+    "max_abs_current_vs_exact_fp64": [
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0
+    ],
+    "candidate_half_words_different_from_current": 0,
+    "candidate_half_words_different_from_exact_nearest": 0,
+    "current_half_words_different_from_exact_nearest": 0,
+    "max_abs_half_change_per_channel": [
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0
+    ],
+    "p99_abs_half_change_per_channel": [
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0
+    ],
+    "flow_after_epilogue_half_words_changed": 0
+  },
+  "constant": {
+    "samples": 2550,
+    "max_abs_vs_independent_fp32": [
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0
+    ],
+    "max_abs_vs_exact_fp64": [
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0
+    ],
+    "max_abs_current_vs_exact_fp64": [
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0
+    ],
+    "candidate_half_words_different_from_current": 0,
+    "candidate_half_words_different_from_exact_nearest": 0,
+    "current_half_words_different_from_exact_nearest": 0,
+    "max_abs_half_change_per_channel": [
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0
+    ],
+    "p99_abs_half_change_per_channel": [
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0
+    ],
+    "flow_after_epilogue_half_words_changed": 0
+  },
+  "annulation-et-sous-normaux": {
+    "samples": 2550,
+    "max_abs_vs_independent_fp32": [
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0
+    ],
+    "max_abs_vs_exact_fp64": [
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0
+    ],
+    "max_abs_current_vs_exact_fp64": [
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0
+    ],
+    "candidate_half_words_different_from_current": 0,
+    "candidate_half_words_different_from_exact_nearest": 0,
+    "current_half_words_different_from_exact_nearest": 0,
+    "max_abs_half_change_per_channel": [
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0
+    ],
+    "p99_abs_half_change_per_channel": [
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0
+    ],
+    "flow_after_epilogue_half_words_changed": 0
+  }
+}

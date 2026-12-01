@@ -195,6 +195,26 @@ TEST_CASE("affinage de la caméra de la carte", "[scene_flow][scene_camera]") {
     CHECK_THAT(motion.residual, WithinAbs(camera.check * kDivisor, 1e-9));
   }
 
+  SECTION("une contre-épreuve fixe le modèle sans l'affiner") {
+    const Pair pair = moved(kTruth);
+    const auto checked = ref::scene_camera_check(pair.a, pair.b, kTruth);
+    REQUIRE(checked);
+    CHECK(checked->model == kTruth);
+    CHECK(checked->steps == 0);
+    REQUIRE(checked->tiles.size() ==
+            static_cast<std::size_t>(scene_flow_tiles(kWidth) * scene_flow_tiles(kHeight)));
+    const auto& tile = checked->tiles[4 * scene_flow_tiles(kWidth) + 8];
+    CHECK(tile.pixels >= scene::kCheckCover * 256.F);
+    CHECK(tile.moving < scene::kMovingShare);
+    CHECK_FALSE(ref::scene_camera_check(pair.a, Plane<std::uint8_t>(32, 32), kTruth));
+    const auto fine = ref::scene_camera_check(pair.a, pair.b, kTruth, 8);
+    REQUIRE(fine);
+    CHECK(fine->tiles.size() == static_cast<std::size_t>((kWidth / 8) * (kHeight / 8)));
+    CHECK(fine->model == kTruth);
+    CHECK(fine->steps == 0);
+    CHECK_FALSE(ref::scene_camera_check(pair.a, pair.b, kTruth, 0));
+  }
+
   SECTION("sans affinage, l'écart est celui des vecteurs") {
     std::array<double, 6> seen = kTruth;
     for (std::size_t k = 0; k < 6; ++k) seen[k] += kNvofBias[k];
@@ -244,6 +264,18 @@ TEST_CASE("affinage de la caméra de la carte", "[scene_flow][scene_camera]") {
         CHECK(t.error < 1.0F);
         CHECK(motion.at(col, row).kind == SceneClass::Background);
         CHECK(motion.at(col, row).confidence >= 0.9F);
+      }
+    }
+  }
+
+  SECTION("le décor mesuré sous caméra reste sûr quand NVOF ne l'apparie pas") {
+    const Mapped decor = mapped(moved(kTruth), 250);
+    for (int row = kPatchY0 / kSceneTileFlowPixels; row < kPatchY0 / kSceneTileFlowPixels + 2; ++row) {
+      for (int col = kPatchX0 / kSceneTileFlowPixels; col < kPatchX0 / kSceneTileFlowPixels + 2; ++col) {
+        CAPTURE(col, row);
+        CHECK(decor.check(col, row).moving < scene::kMovingShare);
+        CHECK(decor.motion.at(col, row).kind == SceneClass::Background);
+        CHECK(decor.motion.at(col, row).confidence >= 0.5F);
       }
     }
   }

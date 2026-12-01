@@ -1,0 +1,194 @@
+{
+  "qualification_odd": {
+    "identity": {
+      "shape": "odd",
+      "shader_sha256": "11f4f09d374afa7738fee9a9fff5907e21e99e88b4c6ddb1d1ade5521fc89b41",
+      "replay_sha256": "edc2f79bff191777fe46ce195069157112b8191d611dc66508e682eeba690b4e",
+      "stock_sha256": "1a804144d9e3af10bf30eac7c68c36e3ded699f90304adda77b4fa7604183256",
+      "fixture_sha256": "a0da95a04e70e960f4b17fda9a00fbf206ed1a87a2a1c045a47c5ec1d024b631"
+    },
+    "layers": {
+      "1": {
+        "exact": true,
+        "stock_sha256": "d186d8fd619b50d3ec54551df00ea7c62fbb500e154f305c19149d6051663a0d",
+        "slang_sha256": "d186d8fd619b50d3ec54551df00ea7c62fbb500e154f305c19149d6051663a0d",
+        "stock_vs_fp64": {
+          "words": 14144,
+          "different_fp16_words": 27,
+          "max_abs": 0.0001220703125,
+          "rms": 1.2422550850476155e-06
+        },
+        "slang_vs_stock": {
+          "words": 14144,
+          "different_fp16_words": 0,
+          "max_abs": 0.0,
+          "rms": 0.0
+        }
+      },
+      "2": {
+        "exact": true,
+        "stock_sha256": "692b3b39a9bb9da1667b7f49fea0a3d23005bda04b643cc2c2909573e2c57da5",
+        "slang_sha256": "692b3b39a9bb9da1667b7f49fea0a3d23005bda04b643cc2c2909573e2c57da5",
+        "stock_vs_fp64": {
+          "words": 14144,
+          "different_fp16_words": 203,
+          "max_abs": 0.000244140625,
+          "rms": 6.756433063307693e-06
+        },
+        "slang_vs_stock": {
+          "words": 14144,
+          "different_fp16_words": 0,
+          "max_abs": 0.0,
+          "rms": 0.0
+        }
+      }
+    }
+  },
+  "qualification_real": {
+    "identity": {
+      "shape": "real",
+      "shader_sha256": "11f4f09d374afa7738fee9a9fff5907e21e99e88b4c6ddb1d1ade5521fc89b41",
+      "replay_sha256": "edc2f79bff191777fe46ce195069157112b8191d611dc66508e682eeba690b4e",
+      "stock_sha256": "f1628fdba8261d38f0bf37a571a5ddcf45bc00d555831ecc26b5b87bacdcc88e",
+      "fixture_sha256": "d5a8a4067272e028b7914558157441f180e024007cf2e7ecb1bea51503c7ef0c"
+    },
+    "layers": {
+      "1": {
+        "exact": true,
+        "stock_sha256": "839d6bbb7de1795c7486a383d58c46a7e15fc2cca4c1b17e7b37a716a39c9325",
+        "slang_sha256": "839d6bbb7de1795c7486a383d58c46a7e15fc2cca4c1b17e7b37a716a39c9325",
+        "stock_vs_fp64": {
+          "words": 33177600,
+          "different_fp16_words": 61703,
+          "max_abs": 0.00048828125,
+          "rms": 1.775158517926571e-06
+        },
+        "slang_vs_stock": {
+          "words": 33177600,
+          "different_fp16_words": 0,
+          "max_abs": 0.0,
+          "rms": 0.0
+        }
+      },
+      "2": {
+        "exact": true,
+        "stock_sha256": "b0953995535f030c00442af0586d3ee1890284aceafe1fac4c7b39b7fc05c776",
+        "slang_sha256": "b0953995535f030c00442af0586d3ee1890284aceafe1fac4c7b39b7fc05c776",
+        "stock_vs_fp64": {
+          "words": 33177600,
+          "different_fp16_words": 525932,
+          "max_abs": 0.0009765625,
+          "rms": 7.17581785053046e-06
+        },
+        "slang_vs_stock": {
+          "words": 33177600,
+          "different_fp16_words": 0,
+          "max_abs": 0.0,
+          "rms": 0.0
+        }
+      }
+    }
+  },
+  "resident_abba": {
+    "identity": {
+      "shape": "real",
+      "shader_sha256": "11f4f09d374afa7738fee9a9fff5907e21e99e88b4c6ddb1d1ade5521fc89b41",
+      "replay_sha256": "edc2f79bff191777fe46ce195069157112b8191d611dc66508e682eeba690b4e",
+      "stock_sha256": "f1628fdba8261d38f0bf37a571a5ddcf45bc00d555831ecc26b5b87bacdcc88e",
+      "fixture_sha256": "d5a8a4067272e028b7914558157441f180e024007cf2e7ecb1bea51503c7ef0c"
+    },
+    "layers": 2,
+    "abba": [
+      {
+        "arm": "stock",
+        "samples_us": [
+          1612.8,
+          1590.27,
+          1594.37,
+          1599.49,
+          1605.63,
+          1593.34,
+          1594.37,
+          1605.63,
+          1991.68,
+          2077.7
+        ],
+        "median_us": 1602.56,
+        "stage_us_median": {
+          "c1": 800.2560000000001,
+          "c2": 800.768
+        },
+        "p95_us": 2038.9909999999995
+      },
+      {
+        "arm": "slang",
+        "samples_us": [
+          1648.64,
+          1672.19,
+          1652.74,
+          1648.64,
+          1653.76,
+          2379.78,
+          2177.02,
+          1691.65,
+          1659.9,
+          1788.93
+        ],
+        "median_us": 1666.045,
+        "stage_us_median": {
+          "c1": 860.16,
+          "c2": 798.72
+        },
+        "p95_us": 2288.538
+      },
+      {
+        "arm": "slang",
+        "samples_us": [
+          1788.93,
+          2103.3,
+          1966.08,
+          1856.51,
+          1898.5,
+          1675.26,
+          1662.98,
+          1647.62,
+          1647.62,
+          1658.88
+        ],
+        "median_us": 1732.095,
+        "stage_us_median": {
+          "c1": 873.9839999999999,
+          "c2": 803.84
+        },
+        "p95_us": 2041.5510000000002
+      },
+      {
+        "arm": "stock",
+        "samples_us": [
+          1595.39,
+          1599.49,
+          1611.78,
+          1593.34,
+          1593.34,
+          1603.58,
+          2498.56,
+          1808.38,
+          1742.85,
+          1608.7
+        ],
+        "median_us": 1606.1399999999999,
+        "stage_us_median": {
+          "c1": 799.744,
+          "c2": 800.768
+        },
+        "p95_us": 2187.9790000000003
+      }
+    ]
+  },
+  "archived_raw": [
+    "build/kirari-bake/span-slang-halo-direct/rtx-odd-qual-v3",
+    "build/kirari-bake/span-slang-halo-direct/rtx-real-qual-v1",
+    "build/kirari-bake/span-slang-halo-direct/rtx-real-abba-c1c2-v1"
+  ],
+  "desktop": "graphics_preflight, pilotes/identit\u00e9s mesur\u00e9s dans les re\u00e7us de garde"
+}

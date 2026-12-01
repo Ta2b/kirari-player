@@ -1,0 +1,53 @@
+{
+  "capture": 3,
+  "node": 26,
+  "capture_rows": [
+    126,
+    254
+  ],
+  "weight_raw_match": true,
+  "model_sha256": "b308e93c3dda3c4f9f968295b2b7b8d1c0583a711bca53a08d51134d9d1cbd5c",
+  "input_sha256": "53ad5d7fbd6363c475fab62d5340f59b0ac0e28b6e1fdea2e616020406c4cf9b",
+  "crop_xywh": [
+    436,
+    308,
+    70,
+    26
+  ],
+  "source": "ORT CPU FP32 S0 converti en HWC FP16",
+  "cases": [
+    {
+      "case": "dyadic",
+      "rows": [
+        0,
+        13
+      ],
+      "compared": 29120,
+      "different": 0,
+      "updated": 29120,
+      "weight_pack_sha256": "f2642456c2c3669c44bcc4ba25b82dff615c13b400001c66def8e98ca31ece8d"
+    },
+    {
+      "case": "real",
+      "rows": [
+        0,
+        13
+      ],
+      "compared": 29120,
+      "different": 0,
+      "updated": 29120,
+      "weight_pack_sha256": "6a183ac4e7fafafac4e27c45a56a0bbc169a285a7ffcc5b55e131bf266ce29f6"
+    },
+    {
+      "case": "real-masked-band",
+      "rows": [
+        3,
+        12
+      ],
+      "compared": 29120,
+      "different": 0,
+      "updated": 11008,
+      "weight_pack_sha256": "6a183ac4e7fafafac4e27c45a56a0bbc169a285a7ffcc5b55e131bf266ce29f6"
+    }
+  ]
+}

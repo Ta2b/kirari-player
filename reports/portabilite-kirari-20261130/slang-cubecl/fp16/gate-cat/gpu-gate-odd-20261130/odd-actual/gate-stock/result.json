@@ -1,0 +1,17 @@
+{
+  "shape": "odd",
+  "kind": "actual",
+  "arm": "gate-stock",
+  "exitcode": 0,
+  "output_sha256": "19f3f34f8bf243da3741ad712bcfd499ffc624f3e923f0188096a66a5e4f1174",
+  "oracle_sha256": "790f1cacdf6a526d372d681a6b9d8875a63b6d817eed9d8d4e3838f61ae0fbb3",
+  "complete": true,
+  "cpu_diagnostic": {
+    "n": 14144,
+    "max_abs": 0.001953125,
+    "rms": 4.183987661893663e-05,
+    "different_codes": 252
+  },
+  "split_sha256": "19f3f34f8bf243da3741ad712bcfd499ffc624f3e923f0188096a66a5e4f1174",
+  "split_exact": true
+}

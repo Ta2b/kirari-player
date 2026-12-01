@@ -1,0 +1,21 @@
+{
+  "case": "rife425-b4",
+  "status": "vulkan-failed",
+  "target": "generic",
+  "model_sha256": "6118b4fa1897d671cea4f740abbb8347e6b038177149660dfc90b3da0e161a6f",
+  "module_sha256": "c314f34c90b78703da8889ac5cf6f65de1ea19c2bf3b199719e0746e87bd8eef",
+  "entry_abi": "<VmFunction bloc4$async(0rrr_r), reflection = {}>",
+  "vmfb_exports": [
+    "bloc4$async",
+    "bloc4",
+    "__init"
+  ],
+  "requested_device": "vulkan://734b8f77-0247-bd1e-82eb-5a94bb031e31",
+  "input_sha256": "e0b965b5dc3c0a4f43bef0d7b1036790b3553871a8cb86bf93535854b5493cee",
+  "device": {
+    "uuid": "734b8f77-0247-bd1e-82eb-5a94bb031e31",
+    "name": "NVIDIA GeForce RTX 4070 Ti (NVIDIA 620.70.06)",
+    "path": "GPU-734b8f770247bd1e82eb5a94bb031e31"
+  },
+  "error": "ValueError: sortie non finie"
+}

@@ -1,0 +1,14 @@
+ok : archive du moteur : module seul, constructeur dans le lock
+ok : archive du moteur : une bibliothèque de NVIDIA en plus est refusée
+ok : archive du moteur : trtexec.exe livré est refusé
+ok : archive du moteur : constructeur absent du lock
+ok : archive du moteur : module absent est refusé
+moteur tensorrt : /tmp/kirari-win-scripts-bdd5c908-f87a-4a83-ad98-848f9606ac8c/dependency-spdlog-sain/out/kirari-engine-tensorrt-windows-x64.tar.gz
+Paquet TensorRT : /tmp/kirari-win-scripts-bdd5c908-f87a-4a83-ad98-848f9606ac8c/dependency-spdlog-sain/out
+ok : import spdlog-sain, archive moteur module seul
+ok : import spdlog-sans-source refusé
+ok : import spdlog-sans-copie refusé
+ok : import spdlog-different refusé
+ok : import spdlog-mauvais-triplet refusé
+ok : import spdlog-system-only refusé
+ok : import fmt-non-autorise refusé

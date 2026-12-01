@@ -1,0 +1,360 @@
+--- a/src/gpu/vulkan/backend/tfix_fused_contract.h
++++ b/src/gpu/vulkan/backend/tfix_fused_contract.h
+@@ -19,7 +19,7 @@
+ inline constexpr auto kTfixVkPacked = kernels::tfix_packed(kTfixVkHeight, kTfixVkWidth, true);
+ inline constexpr auto kTfixVkLayout = kernels::tfix_layout(kTfixVkHeight, kTfixVkWidth, true, false);
+ inline constexpr std::uint64_t kTfixVkConfBytes = 72ULL * kTfixVkHeight * kTfixVkWidth;
+-inline constexpr std::string_view kTfixVkKeyPrefix = "tfix-fused-vk-private2:";
++inline constexpr std::string_view kTfixVkKeyPrefix = "tfix-fused-vk-private3:";
+ inline constexpr std::uint64_t kTfixVkSourceCap = 64ULL * 1024 * 1024;
+ inline constexpr std::uint64_t kTfixVkArtifactCap = 192ULL * 1024 * 1024;
+ inline constexpr std::uint64_t kTfixVkArtifactSetCap = 200ULL * 1024 * 1024;
+@@ -66,7 +66,7 @@
+ }
+ 
+ inline std::string tfix_vk_piece_id(std::string_view stem, bool autotune) {
+-  return std::string(stem) + (autotune ? "-tfix-vk-private2-tuned" : "-tfix-vk-private2-fixed");
++  return std::string(stem) + (autotune ? "-tfix-vk-private3-tuned" : "-tfix-vk-private3-fixed");
+ }
+ 
+ inline std::string tfix_vk_sha(std::span<const std::byte> bytes) {
+--- a/src/gpu/vulkan/backend/tfix_fused_engine.cpp
++++ b/src/gpu/vulkan/backend/tfix_fused_engine.cpp
+@@ -1,5 +1,6 @@
+ #include "gpu/vulkan/backend/tfix_fused_engine.h"
+ 
++#include <bit>
+ #include <limits>
+ 
+ #include "gpu/ir/graph.h"
+@@ -20,16 +21,31 @@
+   return static_cast<U>(v);
+ }
+ static_assert(layout.elements < 0xffffffffu && 36ULL * pixels < 0xffffffffu);
+-constexpr std::array<U, 8> pack_shape() {
+-  return {width,
+-          height,
+-          u(packed.image),
+-          u(packed.traits),
+-          u(packed.pyramid[0]),
+-          u(packed.pyramid[1]),
+-          u(packed.pyramid[2]),
+-          1};
+-}
++static_assert(sizeof(float) == sizeof(U) && std::numeric_limits<float>::is_iec559 &&
++              std::numeric_limits<double>::is_iec559);
++constexpr U ratio_bits(U n, U m) {
++  return std::bit_cast<U>(static_cast<float>(static_cast<double>(n) / static_cast<double>(m)));
++}
++constexpr std::array<U, 14> pack_shape() {
++  std::array<U, 14> s{width,
++                      height,
++                      u(packed.image),
++                      u(packed.traits),
++                      u(packed.pyramid[0]),
++                      u(packed.pyramid[1]),
++                      u(packed.pyramid[2]),
++                      1};
++  for (std::size_t i = 0; i < 3; ++i) {
++    const auto d = tfix_level(static_cast<int>(i), height, width);
++    s[8 + 2 * i] = ratio_bits(width, static_cast<U>(d.width));
++    s[9 + 2 * i] = ratio_bits(height, static_cast<U>(d.height));
++  }
++  return s;
++}
++static_assert(pack_shape()[8] == 1090519040u && pack_shape()[9] == 1090395678u &&
++              pack_shape()[10] == 1082130432u && pack_shape()[11] == 1082130432u &&
++              pack_shape()[12] == 1073741824u && pack_shape()[13] == 1073741824u);
++static_assert(layout.x[1] % 128u == 0 && layout.x[2] % 128u == 0 && tfix_in_ld(kTfixX, false) == 26);
+ std::array<U, 41> window_shape(U l) {
+   std::array<U, 41> s{};
+   s[0] = u(packed.elements);
+@@ -115,12 +131,12 @@
+     engine->zone_.emplace(std::move(*z));
+     engine->conf_.emplace(std::move(*c));
+   }
+-  for (std::size_t i = encoder ? 0 : 2; i < (encoder ? 2u : 8u); ++i) {
++  for (std::size_t i = encoder ? 0 : 2; i < (encoder ? 2u : kTfixVkShaders.size()); ++i) {
+     auto p = cache.get(PipelineDesc{.shader = kTfixVkShaders[i],
+                                     .constants = {},
+-                                    .buffers = i < 2   ? 3u
+-                                               : i < 4 ? 9u
+-                                                       : 12u});
++                                    .buffers = i < 2             ? 3u
++                                               : i < 4 || i == 8 ? 9u
++                                                                 : 12u});
+     if (!p) return std::unexpected(p.error());
+     engine->pipelines_[i] = *p;
+   }
+@@ -140,6 +156,32 @@
+   if (auto ok = r->dispatch(*pipelines_[shader], views, {}, {}, groups(words, linear2d)); !ok)
+     return std::unexpected(ok.error());
+   return r->finish();
++}
++std::expected<std::unique_ptr<Recording>, Refusal> TfixFusedVkEngine::record_flow_glue(
++    std::vector<BufferView> views, std::span<const U> shape, U flow_words, U glue_words) {
++  if (views.size() != 9 || shape.size() != 41 || shape[28] < 1 || shape[28] > 2 || shape[26] != 0 ||
++      flow_words == 0 || glue_words != 13u * flow_words)
++    return refuse(RefusalCode::InputMismatch, "TemporalFix Vulkan : contrat flot/colle différent");
++  auto r = Recorder::begin(owner_.context(), owner_.memory());
++  if (!r) return std::unexpected(r.error());
++  auto c = r->constants(std::as_bytes(shape));
++  if (!c) return std::unexpected(c.error());
++  views[8] = *c;
++  // Le flot est matérialisé dans c24/25 de la même zone ; le deuxième dispatch
++  // ne touche pas ces paires. AfterPrevious insère la dépendance mémoire.
++  if (auto ok =
++          r->dispatch(*pipelines_[8], views, {}, {}, groups(flow_words, true), DispatchOrder::AfterPrevious);
++      !ok)
++    return std::unexpected(ok.error());
++  if (auto ok =
++          r->dispatch(*pipelines_[3], views, {}, {}, groups(glue_words, true), DispatchOrder::AfterPrevious);
++      !ok)
++    return std::unexpected(ok.error());
++  auto done = r->finish();
++  if (!done) return std::unexpected(done.error());
++  if ((*done)->barriers() == 0)
++    return refuse(RefusalCode::GraphInvalid, "TemporalFix Vulkan : barrière flot→colle absente");
++  return done;
+ }
+ Done TfixFusedVkEngine::piece(BackendQueue& q, std::size_t i, BufferView in, BufferView out) {
+   auto r = pieces_[i]->net().recording(std::span(&in, 1), std::span(&out, 1));
+@@ -202,7 +244,8 @@
+   for (U l = 0; l < 3; ++l) {
+     const auto s = window_shape(l);
+     const U n = 6u * s[22 + l] * s[10 + l] * s[13 + l];
+-    auto a = record(l == 0 ? 2 : 3, base, s, n / 2, true);
++    auto a = l == 0 ? record(2, base, s, n / 2, true)
++                    : record_flow_glue(base, s, 6u * s[10 + l] * s[13 + l], n / 2);
+     if (!a) return std::unexpected(a.error());
+     r[l] = std::move(*a);
+   }
+--- a/src/gpu/vulkan/backend/tfix_fused_engine.h
++++ b/src/gpu/vulkan/backend/tfix_fused_engine.h
+@@ -5,9 +5,9 @@
+ 
+ namespace kirari::gpu::vk {
+ 
+-inline constexpr std::array<std::string_view, 8> kTfixVkShaders = {
+-    "tfix_vk_pool",      "tfix_vk_pyramid", "tfix_vk_first", "tfix_vk_glue",
+-    "tfix_vk_conf_full", "tfix_vk_conf",    "tfix_vk_blend", "tfix_vk_half_out"};
++inline constexpr std::array<std::string_view, 9> kTfixVkShaders = {
++    "tfix_vk_pool", "tfix_vk_pyramid", "tfix_vk_first",    "tfix_vk_glue", "tfix_vk_conf_full",
++    "tfix_vk_conf", "tfix_vk_blend",   "tfix_vk_half_out", "tfix_vk_flow"};
+ 
+ // Les mêmes ports que l'encodeur et la fenêtre CUDA : un encodeur par nouvelle image et sept
+ // vues RGB + sept vues de traits/pyramides pour la fenêtre, sans imposer leur contiguïté.
+@@ -28,13 +28,17 @@
+   std::expected<std::unique_ptr<Recording>, Refusal> record(std::size_t shader, std::vector<BufferView> views,
+                                                             std::span<const std::uint32_t> shape,
+                                                             std::uint32_t words, bool linear2d);
++  std::expected<std::unique_ptr<Recording>, Refusal> record_flow_glue(std::vector<BufferView> views,
++                                                                      std::span<const std::uint32_t> shape,
++                                                                      std::uint32_t flow_words,
++                                                                      std::uint32_t glue_words);
+   Done piece(BackendQueue& queue, std::size_t i, BufferView in, BufferView out);
+   Done submit(BackendQueue& queue, std::unique_ptr<Recording> r);
+   VulkanBackend& owner_;
+   prepare::TfixRole role_;
+   std::optional<Buffer> zone_, conf_;
+   std::vector<std::unique_ptr<VulkanEngine>> pieces_;
+-  std::array<const Pipeline*, 8> pipelines_{};
++  std::array<const Pipeline*, kTfixVkShaders.size()> pipelines_{};
+   std::vector<std::string> inputs_, outputs_;
+   RetiredRecordings retired_;  // les enregistrements non rejoués vivent jusqu'à leur timeline
+ };
+--- a/src/gpu/vulkan/compute/CMakeLists.txt
++++ b/src/gpu/vulkan/compute/CMakeLists.txt
+@@ -83,6 +83,7 @@
+     "${glsl}/tfix_vk_conf.comp"
+     "${glsl}/tfix_vk_blend.comp"
+     "${glsl}/tfix_vk_half_out.comp"
++    "${glsl}/tfix_vk_flow.comp"
+     "${glsl}/yuv_window.comp"
+     "${glsl}/yuv_window_planes.comp"
+   VARIANT f16
+--- a/src/kernels/glsl/tfix_vk_final.glsl
++++ b/src/kernels/glsl/tfix_vk_final.glsl
+@@ -9,7 +9,7 @@
+ float image(uint r,uint c,uint p){
+     uint i=c*net_plane()+p;return unpackHalf2x16(pack_word(r,i/2u))[i%2u];
+ }
+-float round_half(float v){return unpackHalf2x16(hcode(v)).x;}
++#include "tfix_vk_round_half.glsl"
+ float last_at(uint k,uint c,uint x,uint y){
+     uint lw=width(2u),lh=height(2u),yw=s.v[18],yh=s.v[21],yp=yw*yh;
+     Axis ax=axis(x,yw,lw),ay=axis(y,yh,lh);
+--- /dev/null
++++ b/src/kernels/glsl/tfix_vk_flow.comp
+@@ -0,0 +1,26 @@
++#version 450
++#extension GL_GOOGLE_include_directive : require
++#include "tfix_vk_blocks.glsl"
++#include "tfix_vk_prev.glsl"
++
++uint code(uint l,uint k,uint c,uint p){
++    uint w=width(l);
++    return hcode(2.0*prev(l,k,c,p%w,p/w));
++}
++void main(){
++    uint l=level();if(l<1u||l>2u)return;
++    uint plane=width(l)*height(l),pair=linear_id();if(pair>=6u*plane)return;
++    uint k=pair/plane,p=pair%plane;
++    // ABI native : les deux composantes constituent une paire par pixel.
++    // ABI CHW : deux plans contigus ; paire pouvant traverser leur frontière si plane impair.
++    uint at,first,second;
++    if(native()){
++        at=address(xoff(l),xld(l),plane,k,24u,p);
++        first=code(l,k,0u,p);second=code(l,k,1u,p);
++    }else{
++        uint i=2u*p;at=address(xoff(l),xld(l),plane,k,24u,0u)+i;
++        first=code(l,k,i/plane,i%plane);second=code(l,k,(i+1u)/plane,(i+1u)%plane);
++    }
++    // Stockage obligatoire FP16 dans les deux canaux de sortie déjà existants.
++    zone.v[at/2u]=first|(second<<16u);
++}
+--- a/src/kernels/glsl/tfix_vk_glue.comp
++++ b/src/kernels/glsl/tfix_vk_glue.comp
+@@ -1,24 +1,14 @@
+ #version 450
+ #extension GL_GOOGLE_include_directive : require
+ #include "tfix_vk_blocks.glsl"
++#include "tfix_vk_prev.glsl"
+ 
+-float prev_at(uint l,uint k,uint c,uint x,uint y){
+-    uint lw=width(l),lh=height(l),yw=s.v[16u+l],yh=s.v[19u+l],yp=yw*yh;
+-    Axis ax=axis(x,yw,lw),ay=axis(y,yh,lh);
+-    float a=zone_read(address(yoff(l),yld(),yp,k,c,uint(ay.a)*yw+uint(ax.a)));
+-    float b=zone_read(address(yoff(l),yld(),yp,k,c,uint(ay.a)*yw+uint(ax.b)));
+-    float d=zone_read(address(yoff(l),yld(),yp,k,c,uint(ay.b)*yw+uint(ax.a)));
+-    float e=zone_read(address(yoff(l),yld(),yp,k,c,uint(ay.b)*yw+uint(ax.b)));
+-    precise float z=lerp2(a,b,d,e,ax,ay);
+-    if(l==1u&&c<2u) z=z+zone_read(address(xoff(1u),xld(1u),lw*lh,k,24u+c,y*lw+x));
+-    return z;
++// Le premier dispatch a écrit ces plans FP16. La barrière de l'hôte protège
++// cette lecture. Aucun pack/unpack sans stockage que le pilote pourrait élider.
++float flow(uint l,uint k,uint c,uint x,uint y){
++    uint w=width(l),plane=w*height(l);
++    return zone_read(address(xoff(l),xld(l),plane,k,24u+c,y*w+x));
+ }
+-float prev(uint l,uint k,uint c,uint x,uint y){
+-    Axis ax=axis(x,width(l-1u),width(l)),ay=axis(y,height(l-1u),height(l));
+-    return lerp2(prev_at(l-1u,k,c,uint(ax.a),uint(ay.a)),prev_at(l-1u,k,c,uint(ax.b),uint(ay.a)),
+-                 prev_at(l-1u,k,c,uint(ax.a),uint(ay.b)),prev_at(l-1u,k,c,uint(ax.b),uint(ay.b)),ax,ay);
+-}
+-float flow(uint l,uint k,uint c,uint x,uint y){return unpackHalf2x16(hcode(2.0*prev(l,k,c,x,y))).x;}
+ // Warp en pixels, pas de conversion en grille normalisée : même point que zero_tap CUDA.
+ // Formules de frontière de net_grid_sample.comp ; ici ordre 4 termes de zero_sample, pas lerp entre lignes.
+ float warp(uint l,uint k,uint c,uint x,uint y){
+@@ -47,10 +37,14 @@
+     if(c<6u) return hcode(warp(l,k,c-3u,x,y));
+     if(c<14u) return hcode(warp(l,k,c-7u,x,y));
+     if(c<24u) return hcode(prev(l,k,c-13u,x,y));
+-    return hcode(2.0*prev(l,k,c-24u,x,y));
++    return 0u; // c24/25 ne passent jamais ici ; le padding native est zéro.
+ }
+ void main(){
+     uint l=level(),i=2u*linear_id();
+     if(l<1u||l>2u||i>=6u*xld(l)*width(l)*height(l)) return;
++    uint c=coords(i,width(l)*height(l),xld(l)).y;
++    // Dans les deux ABI, la paire entière appartient à c24/25 OU aux autres canaux.
++    // Ne jamais réécrire le flot, sinon race avec les lectures des canaux warp.
++    if(c>=24u&&c<26u)return;
+     zone.v[(xoff(l)+i)/2u]=one(l,i)|(one(l,i+1u)<<16u);
+ }
+--- /dev/null
++++ b/src/kernels/glsl/tfix_vk_prev.glsl
+@@ -0,0 +1,17 @@
++// Même calcul FP32 du résiduel et des deux Resize que la colle d'origine.
++float prev_at(uint l,uint k,uint c,uint x,uint y){
++    uint lw=width(l),lh=height(l),yw=s.v[16u+l],yh=s.v[19u+l],yp=yw*yh;
++    Axis ax=axis(x,yw,lw),ay=axis(y,yh,lh);
++    float a=zone_read(address(yoff(l),yld(),yp,k,c,uint(ay.a)*yw+uint(ax.a)));
++    float b=zone_read(address(yoff(l),yld(),yp,k,c,uint(ay.a)*yw+uint(ax.b)));
++    float d=zone_read(address(yoff(l),yld(),yp,k,c,uint(ay.b)*yw+uint(ax.a)));
++    float e=zone_read(address(yoff(l),yld(),yp,k,c,uint(ay.b)*yw+uint(ax.b)));
++    precise float z=lerp2(a,b,d,e,ax,ay);
++    if(l==1u&&c<2u) z=z+zone_read(address(xoff(1u),xld(1u),lw*lh,k,24u+c,y*lw+x));
++    return z;
++}
++float prev(uint l,uint k,uint c,uint x,uint y){
++    Axis ax=axis(x,width(l-1u),width(l)),ay=axis(y,height(l-1u),height(l));
++    return lerp2(prev_at(l-1u,k,c,uint(ax.a),uint(ay.a)),prev_at(l-1u,k,c,uint(ax.b),uint(ay.a)),
++                 prev_at(l-1u,k,c,uint(ax.a),uint(ay.b)),prev_at(l-1u,k,c,uint(ax.b),uint(ay.b)),ax,ay);
++}
+--- a/src/kernels/glsl/tfix_vk_pyramid.comp
++++ b/src/kernels/glsl/tfix_vk_pyramid.comp
+@@ -4,7 +4,9 @@
+ layout(local_size_x=128) in;
+ layout(std430,binding=0) readonly buffer Source { uint v[]; } src;
+ layout(std430,binding=1) buffer Packed { uint v[]; } dst;
+-layout(std430,binding=2) readonly buffer Shape { uint w,h,image,traits,p0,p1,p2,half_mode; } s;
++// Le Recorder alloue un seul petit bloc de constantes ; ajouter les bits après
++// les huit mots historiques, sans nouveau descripteur/ressource GPU.
++layout(std430,binding=2) readonly buffer Shape { uint w,h,image,traits,p0,p1,p2,half_mode; uint ratios[6]; } s;
+ const float binom[5]=float[5](0.0625,0.25,0.375,0.25,0.0625);
+ uint divup(uint x,uint d) {return (x+d-1u)/d;}
+ float load_plane(uint c,int y,int x) {
+@@ -16,8 +18,9 @@
+     uint at=(c<3u?s.image+c*plane:s.traits+(c-3u)*plane)+p;
+     return unpackHalf2x16(dst.v[at/2u])[at%2u];
+ }
+-float coord(uint p,uint input_size,uint output_size) {
+-    precise float ratio=float(input_size)/float(output_size);
++float coord(uint p,uint input_size,uint ratio_bits) {
++    // Ratio FP32 pré-calculé par l'hôte : OpFDiv portable ne garantit pas cet arrondi.
++    precise float ratio=uintBitsToFloat(ratio_bits);
+     precise float at=(float(p)+0.5)*ratio-0.5;
+     return clamp(at,0.0,float(input_size-1u));
+ }
+@@ -30,9 +33,9 @@
+     }
+     return total;
+ }
+-float sample_level(uint at,uint w,uint h) {
++float sample_level(uint at,uint w,uint h,uint level) {
+     uint c=at/(w*h), p=at%(w*h), x=p%w, y=p/w;
+-    float ax=coord(x,s.w,w), ay=coord(y,s.h,h);
++    float ax=coord(x,s.w,s.ratios[2u*level]), ay=coord(y,s.h,s.ratios[2u*level+1u]);
+     int x0=int(ax), y0=int(ay), x1=min(x0+1,int(s.w)-1), y1=min(y0+1,int(s.h)-1);
+     precise float wx=ax-float(x0), wy=ay-float(y0);
+     precise float v0=blurred(c,y0,x0)*(1.0-wx)+blurred(c,y0,x1)*wx;
+@@ -47,9 +50,9 @@
+         uint scale=8u>>l, w=divup(s.w,scale), h=divup(s.h,scale), n=7u*w*h, pairs=divup(n,2u);
+         if(id>=pairs) { id-=pairs; continue; }
+         uint off=(l==0u?s.p0:l==1u?s.p1:s.p2)/2u+id, i=2u*id;
+-        float a=sample_level(i,w,h);
++        float a=sample_level(i,w,h,l);
+         uint code=packHalf2x16(vec2(a,0.0));
+-        if(i+1u<n) code|=packHalf2x16(vec2(0.0,sample_level(i+1u,w,h)));
++        if(i+1u<n) code|=packHalf2x16(vec2(0.0,sample_level(i+1u,w,h,l)));
+         else code|=dst.v[off]&0xffff0000u; // Ne pas toucher à l'alignement hors zone valide.
+         dst.v[off]=code;
+         return;
+--- /dev/null
++++ b/src/kernels/glsl/tfix_vk_round_half.glsl
+@@ -0,0 +1,24 @@
++// IEEE binary32 -> binary16 RNE -> binary32, frontière explicite sans pack/unpack
++// que le pilote peut contracter en identité. La même source est compilée en C++
++// pour le test exhaustif CPU avec les intrinsics bit-cast équivalents.
++float round_half(float v){
++    uint b=floatBitsToUint(v),sign=b&0x80000000u,m=b&0x7fffffffu;
++    uint e=m>>23u;
++    // Classe/sign des non-finis conservées ; NaN quiet canonique (payload non contractuel).
++    if(e==255u)return uintBitsToFloat(sign|((m&0x007fffffu)!=0u?0x7fc00000u:0x7f800000u));
++    // Normaux binary16 : supprimer 13 bits avec arrondissement tie-to-even et carry.
++    if(e>=113u){
++        if(e>142u)return uintBitsToFloat(sign|0x7f800000u);
++        uint q=(m+0x00000fffu+((m>>13u)&1u))&0xffffe000u;
++        return uintBitsToFloat(sign|(q>=0x47800000u?0x7f800000u:q));
++    }
++    // Sous la demi-ULP minimale binary16 : zéro signé. exp=102 inclut le tie 2^-25.
++    if(e<102u)return uintBitsToFloat(sign);
++    uint sig=(m&0x007fffffu)|0x00800000u,shift=126u-e;
++    uint q=sig>>shift,rem=sig&((1u<<shift)-1u),mid=1u<<(shift-1u);
++    if(rem>mid||(rem==mid&&(q&1u)!=0u))++q;
++    if(q==0u)return uintBitsToFloat(sign);
++    // q * 2^-24 représenté exactement en binary32, y compris q=1024 (min normal).
++    int lead=findMSB(q);
++    return uintBitsToFloat(sign|(uint(lead+103)<<23u)|((q<<(23u-uint(lead)))&0x007fffffu));
++}

@@ -1,0 +1,31 @@
+{
+  "case": "span-c64-b4",
+  "status": "vulkan-block-only-no-activation-gate",
+  "backend": "vulkan",
+  "timeout_seconds": 60,
+  "dtype": "f16",
+  "model_sha256": "f6e79e4f83a81b47659924069a16ae8830349667a83b9542e8953921451236d4",
+  "input_sha256": "ee03e4cf008e2a5773a4f311e541a1f12b8b9b74753d803a9c127e140c1cd617",
+  "imported_sha256": "f6e79e4f83a81b47659924069a16ae8830349667a83b9542e8953921451236d4",
+  "binary_sha256": "3cf80487394e9735ae98c731db0c44a0ee03ee7aee51b52c644dcb0ba6797ba3",
+  "private_runtime_dir": "/dev/shm/kirari-burn-SgNWiz/runtime-quality-span",
+  "autotune": "normal-internal-only; no measured performance verdict; do not reuse this cache for timing",
+  "returncode": 0,
+  "log": "device=vulkan name=NVIDIA GeForce RTX 4070 Ti pci=0000:01:00.0 fingerprint=spirv_4318_10114\ncase=span backend=vulkan shape=[1, 64, 540, 960] dtype=f16\n",
+  "difference": {
+    "shape": [
+      1,
+      64,
+      540,
+      960
+    ],
+    "type": "float16",
+    "max_abs": 0.0034760236740112305,
+    "mae": 7.633866249055116e-05,
+    "p99_abs": 0.0004284679889678955,
+    "rms": 0.0001183549444222177,
+    "exact_after_reference_rounding_fraction": 0.27623809437692903,
+    "sha256_output_f16": "dfce428e799dc3f94106c60af987067add57352f276ad183822c4cd3a173f52f",
+    "sha256_oracle_f32": "8a4e8fbc7ba076e7196892e590d48c479fb42de132646f8c914615775aafafb5"
+  }
+}

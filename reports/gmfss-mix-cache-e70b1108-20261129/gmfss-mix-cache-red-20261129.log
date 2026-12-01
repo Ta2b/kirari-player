@@ -1,0 +1,6 @@
+{"fresh": 109, "first_submission_ms": 34760.251, "first_visible_ms": 34768.349, "confirmed_fresh_ids": 88, "process_ms": 38418.139, "hints": []}
+Traceback (most recent call last):
+  File "/tmp/gmfss-mix-cache-bench-20261129.py", line 50, in <module>
+    assert len(hints)==2, 'the two positive mix verdicts were not persisted'
+           ^^^^^^^^^^^^^
+AssertionError: the two positive mix verdicts were not persisted

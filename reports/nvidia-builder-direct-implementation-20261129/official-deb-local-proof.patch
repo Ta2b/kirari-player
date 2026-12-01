@@ -1,0 +1,55 @@
+--- a/tests/unit/app/engine_vendor_deb_test.cpp
++++ b/tests/unit/app/engine_vendor_deb_test.cpp
+@@ -314,4 +314,52 @@
+   CHECK_FALSE(recover_interrupted_install(f.catalog, package));
+   CHECK(read_all(old_module) == "ancienne version");
+ }
++// Qualification locale uniquement, archive officielle acquise préalablement et épinglée.
++TEST_CASE("Debian NVIDIA 11.3 : transaction avec archive officielle", "[.][vendor_real]") {
++  Fixture f("official-11-3");
++  constexpr std::string_view member_sha = "d49f72d015be669c1ba584a3ed3bd02b245414f8b13073841c3d625daab56ac2";
++  constexpr std::string_view archive_sha = "7e8ca0e614318edeeda5ac511f0084081fbfed566b5883c2eeaf83d60a41b05f";
++  const auto parsed = core::read_engine_index(std::format(
++      "version = 1\n[[vendor_file]]\nid = \"tensorrt\"\nplatform = \"linux\"\nurl = \"{}\"\n"
++      "name = \"trtexec\"\ndata_offset = 0\npacked_size = 805470\nsize = 2446792\nmethod = \"deb-trtexec\"\n"
++      "sha256 = \"{}\"\narchive_sha256 = \"{}\"\n",
++      kDebUrl, member_sha, archive_sha));
++  REQUIRE(parsed);
++  REQUIRE(parsed->vendor_files.size() == 1);
++  auto vendor = parsed->vendor_files.front();
++  const fs::path source_deb = "/tmp/kirari-trtexec-deb-audit.ZKmJLR/vendor.deb";
++  REQUIRE(core::sha256_file(source_deb).value() == archive_sha);
++  SECTION("archive locale authentifiée") {
++    vendor.url = "file://" + source_deb.generic_string();
++  }
++  SECTION("téléchargement direct NVIDIA") {
++    CHECK(vendor.url == kDebUrl);
++  }
++  core::EnginePackage package{
++      .engine = core::EngineId::TensorRt, .platform = core::Os::Linux, .version = "1.0"};
++  const fs::path module = core::backend_library(f.catalog.layout, package);
++  const fs::path source = f.root / "package";
++  write_all(source / module.filename(), "module Kirari factice");
++  const fs::path archive = f.root / "package.tar.gz";
++  const auto tar = system_tool("tar");
++  REQUIRE(tar);
++  REQUIRE(run_tool({.program = *tar,
++                    .args = {"-czf", archive.string(), "-C", source.string(), "."},
++                    .timeout = std::chrono::minutes(1)},
++                   {}, {}, "tar"));
++  package.url = "file://" + archive.generic_string();
++  package.size = fs::file_size(archive);
++  package.sha256 = core::sha256_file(archive).value();
++  f.catalog.packages = {package};
++  f.catalog.vendor_files = {vendor};
++  const auto done = install_package(f.catalog, package, {.allow_local_files = true});
++  REQUIRE(done);
++  const auto installed = module.parent_path() / "trtexec";
++  REQUIRE(fs::is_regular_file(fs::symlink_status(installed)));
++  CHECK(executable(installed));
++  CHECK(fs::file_size(installed) == 2446792);
++  CHECK(core::sha256_file(installed).value() == member_sha);
++  CHECK(read_package_note(module.parent_path()));
++  CHECK(read_all(module) == "module Kirari factice");
++}
+ #endif

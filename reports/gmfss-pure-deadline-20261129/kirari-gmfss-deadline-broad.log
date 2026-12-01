@@ -1,0 +1,1119 @@
+Filters: [gmfss],[settings],[stage],[chain],[options],[i18n]
+RNG seed: 4158460968
+[2026-11-29 20:57:42.609] [gpu] [info] SPAN par tuiles : ce moteur ne calcule que l'image entière (seul le SPAN natif les calcule)
+[2026-11-29 20:57:42.611] [gpu] [info] SPAN repris : 1 sur 6 images (16.7 %), série la plus longue 1, arrêts à la limite 0, à l'ancre 0, images abîmées 0 ; paires par pire bloc (niveaux) : jusqu'à 0.7 1, 1 0, 1.5 0, 2 0, 3 0, 5 4, au-delà 0
+[2026-11-29 20:57:42.611] [gpu] [info] SPAN par tuiles : aucune, ce moteur ne calcule que l'image entière
+[2026-11-29 20:57:42.611] [gpu] [info] anneau : 2 attentes d'un slot libre, 1.0 ms en tout, la plus longue 1.0 ms
+[2026-11-29 20:57:42.611] [gpu] [info] RIFE : encodage repris sur 0 passes, B seule sur 1, A et B sur 0 après une paire sans passe et 2 à froid
+[2026-11-29 20:57:42.611] [gpu] [info] RIFE ×2 : 5 paires, 3 interpolées, 1 coupes de scène, 1 dessins tenus
+[2026-11-29 20:57:42.611] [gpu] [info] profil hôte · attente des mesures de la paire : médiane 0.00 ms, p95 0.00 ms (5)
+[2026-11-29 20:57:42.971] [app] [info] play.toml se lit de nouveau : les changements de la séance y sont écrits
+[2026-11-29 20:57:42.972] [gpu] [info] SPAN par tuiles : ce moteur ne calcule que l'image entière (seul le SPAN natif les calcule)
+[2026-11-29 20:57:42.974] [gpu] [info] RIFE mouvement : 15 passes ; 0 paires à une passe, 5 à plusieurs (dont 0 sans passe au milieu)
+[2026-11-29 20:57:42.974] [gpu] [info] SPAN repris : 0 sur 11 images (0.0 %), série la plus longue 0, arrêts à la limite 0, à l'ancre 0, images abîmées 0 ; paires par pire bloc (niveaux) : jusqu'à 0.7 0, 1 0, 1.5 0, 2 0, 3 0, 5 10, au-delà 0
+[2026-11-29 20:57:42.974] [gpu] [info] SPAN par tuiles : aucune, ce moteur ne calcule que l'image entière
+[2026-11-29 20:57:42.974] [gpu] [info] anneau : 3 attentes d'un slot libre, 2.1 ms en tout, la plus longue 1.0 ms
+[2026-11-29 20:57:42.974] [gpu] [info] RIFE : 5 passes enfilées à l'arrivée de 5 paires, sans attendre leur slot
+[2026-11-29 20:57:42.974] [gpu] [info] RIFE : encodage repris sur 5 passes, B seule sur 9, A et B sur 0 après une paire sans passe et 1 à froid
+[2026-11-29 20:57:42.974] [gpu] [info] RIFE ×1.5 : 10 paires, 10 interpolées, 0 coupes de scène, 0 dessins tenus
+[2026-11-29 20:57:42.974] [gpu] [info] profil hôte · attente des mesures de la paire : médiane 0.00 ms, p95 0.00 ms (10)
+[2026-11-29 20:57:42.974] [gpu] [info] SPAN par tuiles : ce moteur ne calcule que l'image entière (seul le SPAN natif les calcule)
+[2026-11-29 20:57:42.980] [gpu] [info] SPAN repris : 0 sur 4 images (0.0 %), série la plus longue 0, arrêts à la limite 0, à l'ancre 0, images abîmées 0 ; paires par pire bloc (niveaux) : jusqu'à 0.7 0, 1 0, 1.5 0, 2 0, 3 0, 5 2, au-delà 0
+[2026-11-29 20:57:42.980] [gpu] [info] SPAN par tuiles : aucune, ce moteur ne calcule que l'image entière
+[2026-11-29 20:57:42.980] [gpu] [info] anneau : 1 attentes d'un slot libre, 0.0 ms en tout, la plus longue 0.0 ms
+[2026-11-29 20:57:42.980] [gpu] [info] DistilDRBA : 2 passes, dont 0 sans l'image d'un côté (début, coupe) ; 0 instants sans passe (côté tenu)
+[2026-11-29 20:57:42.980] [gpu] [info] 1 images source sautées avant calcul, déjà passées : la chaîne est plus lente que la vidéo
+[2026-11-29 20:57:42.980] [gpu] [info] DistilDRBA ×2 : 2 paires, 2 interpolées, 0 coupes de scène, 0 dessins tenus
+[2026-11-29 20:57:42.980] [gpu] [info] profil hôte · attente des mesures de la paire : médiane 0.00 ms, p95 0.00 ms (4)
+[2026-11-29 20:57:42.980] [app] [warning] play.toml : valeur écartée, défaut gardé (image.work_height : 5000 hors de 0 à 4320)
+[2026-11-29 20:57:42.980] [app] [warning] play.toml : valeur écartée, défaut gardé (languages.audio_1 : « ja_JP » n'est pas une balise de langue)
+[2026-11-29 20:57:42.980] [app] [warning] play.toml : valeur écartée, défaut gardé (languages.audio_2 : « fr_FR » n'est pas une balise de langue)
+[2026-11-29 20:57:42.980] [app] [warning] play.toml : valeur écartée, défaut gardé (hdr.peak : 300 hors de 350 à 4000)
+[2026-11-29 20:57:42.980] [gpu] [info] SPAN par tuiles : ce moteur ne calcule que l'image entière (seul le SPAN natif les calcule)
+[2026-11-29 20:57:42.980] [gpu] [info] RIFE mouvement : 13 passes ; 0 paires à une passe, 3 à plusieurs (dont 0 sans passe au milieu)
+[2026-11-29 20:57:42.980] [gpu] [info] SPAN repris : 0 sur 8 images (0.0 %), série la plus longue 0, arrêts à la limite 0, à l'ancre 0, images abîmées 0 ; paires par pire bloc (niveaux) : jusqu'à 0.7 0, 1 0, 1.5 0, 2 0, 3 0, 5 7, au-delà 0
+[2026-11-29 20:57:42.980] [gpu] [info] SPAN par tuiles : aucune, ce moteur ne calcule que l'image entière
+[2026-11-29 20:57:42.980] [gpu] [info] anneau : 5 attentes d'un slot libre, 0.0 ms en tout, la plus longue 0.0 ms
+[2026-11-29 20:57:42.980] [gpu] [info] RIFE : 6 passes enfilées à l'arrivée de 3 paires, sans attendre leur slot
+[2026-11-29 20:57:42.980] [gpu] [info] RIFE : encodage repris sur 6 passes, B seule sur 6, A et B sur 0 après une paire sans passe et 1 à froid
+[2026-11-29 20:57:42.980] [gpu] [info] RIFE ×3 : 7 paires, 7 interpolées, 0 coupes de scène, 0 dessins tenus
+[2026-11-29 20:57:42.980] [gpu] [info] profil hôte · attente des mesures de la paire : médiane 0.00 ms, p95 0.00 ms (7)
+[2026-11-29 20:57:42.980] [gpu] [info] SPAN par tuiles : ce moteur ne calcule que l'image entière (seul le SPAN natif les calcule)
+[2026-11-29 20:57:42.980] [gpu] [info] RIFE mouvement : 7 passes ; 0 paires à une passe, 3 à plusieurs (dont 0 sans passe au milieu)
+[2026-11-29 20:57:42.980] [gpu] [info] paires fortes : 6 instants déduits du milieu (moins de passes RIFE)
+[2026-11-29 20:57:42.980] [gpu] [info] SPAN repris : 0 sur 8 images (0.0 %), série la plus longue 0, arrêts à la limite 0, à l'ancre 0, images abîmées 0 ; paires par pire bloc (niveaux) : jusqu'à 0.7 0, 1 0, 1.5 0, 2 0, 3 0, 5 7, au-delà 0
+[2026-11-29 20:57:42.980] [gpu] [info] SPAN par tuiles : aucune, ce moteur ne calcule que l'image entière
+[2026-11-29 20:57:42.980] [gpu] [info] anneau : 5 attentes d'un slot libre, 0.0 ms en tout, la plus longue 0.0 ms
+[2026-11-29 20:57:42.980] [gpu] [info] RIFE : encodage repris sur 0 passes, B seule sur 6, A et B sur 0 après une paire sans passe et 1 à froid
+[2026-11-29 20:57:42.980] [gpu] [info] RIFE ×3 : 7 paires, 7 interpolées, 0 coupes de scène, 0 dessins tenus
+[2026-11-29 20:57:42.980] [gpu] [info] profil hôte · attente des mesures de la paire : médiane 0.00 ms, p95 0.00 ms (7)
+[2026-11-29 20:57:42.980] [gpu] [info] SPAN par tuiles : ce moteur ne calcule que l'image entière (seul le SPAN natif les calcule)
+[2026-11-29 20:57:42.980] [gpu] [info] RIFE mouvement : 13 passes ; 0 paires à une passe, 3 à plusieurs (dont 0 sans passe au milieu)
+[2026-11-29 20:57:42.980] [gpu] [info] SPAN repris : 0 sur 8 images (0.0 %), série la plus longue 0, arrêts à la limite 0, à l'ancre 0, images abîmées 0 ; paires par pire bloc (niveaux) : jusqu'à 0.7 0, 1 0, 1.5 0, 2 0, 3 0, 5 7, au-delà 0
+[2026-11-29 20:57:42.980] [gpu] [info] SPAN par tuiles : aucune, ce moteur ne calcule que l'image entière
+[2026-11-29 20:57:42.980] [gpu] [info] anneau : 5 attentes d'un slot libre, 0.0 ms en tout, la plus longue 0.0 ms
+[2026-11-29 20:57:42.980] [gpu] [info] RIFE : 6 passes enfilées à l'arrivée de 3 paires, sans attendre leur slot
+[2026-11-29 20:57:42.980] [gpu] [info] RIFE : encodage repris sur 6 passes, B seule sur 6, A et B sur 0 après une paire sans passe et 1 à froid
+[2026-11-29 20:57:42.980] [gpu] [info] RIFE ×3 : 7 paires, 7 interpolées, 0 coupes de scène, 0 dessins tenus
+[2026-11-29 20:57:42.980] [gpu] [info] profil hôte · attente des mesures de la paire : médiane 0.00 ms, p95 0.00 ms (7)
+[2026-11-29 20:57:42.980] [gpu] [info] SPAN par tuiles : ce moteur ne calcule que l'image entière (seul le SPAN natif les calcule)
+[2026-11-29 20:57:42.980] [gpu] [info] RIFE mouvement : 13 passes ; 0 paires à une passe, 3 à plusieurs (dont 0 sans passe au milieu)
+[2026-11-29 20:57:42.980] [gpu] [info] SPAN repris : 0 sur 8 images (0.0 %), série la plus longue 0, arrêts à la limite 0, à l'ancre 0, images abîmées 0 ; paires par pire bloc (niveaux) : jusqu'à 0.7 0, 1 0, 1.5 0, 2 0, 3 0, 5 7, au-delà 0
+[2026-11-29 20:57:42.980] [gpu] [info] SPAN par tuiles : aucune, ce moteur ne calcule que l'image entière
+[2026-11-29 20:57:42.980] [gpu] [info] anneau : 5 attentes d'un slot libre, 0.0 ms en tout, la plus longue 0.0 ms
+[2026-11-29 20:57:42.980] [gpu] [info] RIFE : 6 passes enfilées à l'arrivée de 3 paires, sans attendre leur slot
+[2026-11-29 20:57:42.980] [gpu] [info] RIFE : encodage repris sur 6 passes, B seule sur 6, A et B sur 0 après une paire sans passe et 1 à froid
+[2026-11-29 20:57:42.980] [gpu] [info] RIFE ×3 : 7 paires, 7 interpolées, 0 coupes de scène, 0 dessins tenus
+[2026-11-29 20:57:42.980] [gpu] [info] profil hôte · attente des mesures de la paire : médiane 0.00 ms, p95 0.00 ms (7)
+[2026-11-29 20:57:43.095] [gpu] [info] SPAN par tuiles : ce moteur ne calcule que l'image entière (seul le SPAN natif les calcule)
+[2026-11-29 20:57:43.095] [gpu] [info] SPAN repris : 0 sur 5 images (0.0 %), série la plus longue 0, arrêts à la limite 0, à l'ancre 0, images abîmées 0 ; paires par pire bloc (niveaux) : jusqu'à 0.7 0, 1 0, 1.5 0, 2 0, 3 0, 5 4, au-delà 0
+[2026-11-29 20:57:43.095] [gpu] [info] SPAN par tuiles : aucune, ce moteur ne calcule que l'image entière
+[2026-11-29 20:57:43.095] [gpu] [info] anneau : 3 attentes d'un slot libre, 0.0 ms en tout, la plus longue 0.0 ms
+[2026-11-29 20:57:43.095] [gpu] [info] profil hôte · attente des mesures de la paire : médiane 0.00 ms, p95 0.00 ms (4)
+[2026-11-29 20:57:43.816] [gpu] [info] SPAN par tuiles : ce moteur ne calcule que l'image entière (seul le SPAN natif les calcule)
+[2026-11-29 20:57:43.816] [gpu] [info] RIFE mouvement : 1 passes ; 0 paires à une passe, 0 à plusieurs (dont 0 sans passe au milieu)
+[2026-11-29 20:57:43.816] [gpu] [info] SPAN repris : 1 sur 4 images (25.0 %), série la plus longue 1, arrêts à la limite 0, à l'ancre 0, images abîmées 0 ; paires par pire bloc (niveaux) : jusqu'à 0.7 1, 1 0, 1.5 0, 2 0, 3 0, 5 2, au-delà 0
+[2026-11-29 20:57:43.816] [gpu] [info] SPAN par tuiles : aucune, ce moteur ne calcule que l'image entière
+[2026-11-29 20:57:43.816] [gpu] [info] RIFE : encodage repris sur 0 passes, B seule sur 0, A et B sur 0 après une paire sans passe et 1 à froid
+[2026-11-29 20:57:43.816] [gpu] [info] RIFE ×2 : 3 paires, 2 interpolées, 0 coupes de scène, 1 dessins tenus
+[2026-11-29 20:57:43.816] [gpu] [info] profil hôte · attente des mesures de la paire : médiane 0.00 ms, p95 0.00 ms (3)
+[2026-11-29 20:57:43.816] [gpu] [info] SPAN par tuiles : ce moteur ne calcule que l'image entière (seul le SPAN natif les calcule)
+[2026-11-29 20:57:43.816] [gpu] [info] RIFE mouvement : 2 passes ; 0 paires à une passe, 0 à plusieurs (dont 0 sans passe au milieu)
+[2026-11-29 20:57:43.816] [gpu] [info] SPAN repris : 1 sur 4 images (25.0 %), série la plus longue 1, arrêts à la limite 0, à l'ancre 0, images abîmées 0 ; paires par pire bloc (niveaux) : jusqu'à 0.7 1, 1 0, 1.5 0, 2 0, 3 0, 5 2, au-delà 0
+[2026-11-29 20:57:43.816] [gpu] [info] SPAN par tuiles : aucune, ce moteur ne calcule que l'image entière
+[2026-11-29 20:57:43.816] [gpu] [info] anneau : 1 attentes d'un slot libre, 0.0 ms en tout, la plus longue 0.0 ms
+[2026-11-29 20:57:43.816] [gpu] [info] RIFE : encodage repris sur 0 passes, B seule sur 1, A et B sur 0 après une paire sans passe et 1 à froid
+[2026-11-29 20:57:43.816] [gpu] [info] RIFE ×2 : 3 paires, 2 interpolées, 0 coupes de scène, 1 dessins tenus
+[2026-11-29 20:57:43.816] [gpu] [info] profil hôte · attente des mesures de la paire : médiane 0.00 ms, p95 0.00 ms (3)
+[2026-11-29 20:57:43.820] [gpu] [info] SPAN par tuiles : ce moteur ne calcule que l'image entière (seul le SPAN natif les calcule)
+[2026-11-29 20:57:43.820] [gpu] [info] RIFE mouvement : 8 passes ; 4 paires à une passe, 2 à plusieurs (dont 2 sans passe au milieu)
+[2026-11-29 20:57:43.820] [gpu] [info] RIFE des paires calmes : 3 passes sur 8
+[2026-11-29 20:57:43.820] [gpu] [info] SPAN repris : 0 sur 7 images (0.0 %), série la plus longue 0, arrêts à la limite 0, à l'ancre 0, images abîmées 0 ; paires par pire bloc (niveaux) : jusqu'à 0.7 0, 1 0, 1.5 0, 2 0, 3 0, 5 6, au-delà 0
+[2026-11-29 20:57:43.820] [gpu] [info] SPAN par tuiles : aucune, ce moteur ne calcule que l'image entière
+[2026-11-29 20:57:43.820] [gpu] [info] anneau : 4 attentes d'un slot libre, 0.0 ms en tout, la plus longue 0.0 ms
+[2026-11-29 20:57:43.820] [gpu] [info] RIFE : 4 passes enfilées à l'arrivée de 2 paires, sans attendre leur slot
+[2026-11-29 20:57:43.820] [gpu] [info] RIFE : encodage repris sur 2 passes, B seule sur 3, A et B sur 0 après une paire sans passe et 3 à froid
+[2026-11-29 20:57:43.820] [gpu] [info] RIFE ×3 : 6 paires, 6 interpolées, 0 coupes de scène, 0 dessins tenus
+[2026-11-29 20:57:43.820] [gpu] [info] profil hôte · attente des mesures de la paire : médiane 0.00 ms, p95 0.00 ms (6)
+[2026-11-29 20:57:43.820] [gpu] [info] profil hôte · attente du mouvement : médiane 0.00 ms, p95 0.00 ms (1)
+[2026-11-29 20:57:43.820] [gpu] [info] SPAN par tuiles : ce moteur ne calcule que l'image entière (seul le SPAN natif les calcule)
+[2026-11-29 20:57:43.821] [gpu] [info] GMFSS union : 2 paires, 2 fusions, 0 paires en avance dont 0 reprises et 0 sans fusion
+[2026-11-29 20:57:43.821] [gpu] [info] GMFSS seul : 0 avances reprises sans instant à temps, 1 avances évitées (échéance passée)
+[2026-11-29 20:57:43.821] [gpu] [info] SPAN repris : 0 sur 4 images (0.0 %), série la plus longue 0, arrêts à la limite 0, à l'ancre 0, images abîmées 0 ; paires par pire bloc (niveaux) : jusqu'à 0.7 0, 1 0, 1.5 0, 2 0, 3 0, 5 2, au-delà 0
+[2026-11-29 20:57:43.821] [gpu] [info] SPAN par tuiles : aucune, ce moteur ne calcule que l'image entière
+[2026-11-29 20:57:43.821] [gpu] [info] anneau : 5 attentes d'un slot libre, 1.1 ms en tout, la plus longue 1.0 ms
+[2026-11-29 20:57:43.821] [gpu] [info] GMFSS union : 1 paires en retard sur l'horloge, 1 instants sautés pour la rattraper
+[2026-11-29 20:57:43.821] [gpu] [info] GMFSS union ×2 : 2 paires, 2 interpolées, 0 coupes de scène, 0 dessins tenus
+[2026-11-29 20:57:43.821] [gpu] [info] profil hôte · attente des mesures de la paire : médiane 0.00 ms, p95 0.00 ms (3)
+[2026-11-29 20:57:43.821] [gpu] [info] SPAN par tuiles : ce moteur ne calcule que l'image entière (seul le SPAN natif les calcule)
+[2026-11-29 20:57:43.822] [gpu] [info] GMFSS union : 2 paires, 2 fusions, 0 paires en avance dont 0 reprises et 0 sans fusion
+[2026-11-29 20:57:43.822] [gpu] [info] GMFSS seul : 0 avances reprises sans instant à temps, 1 avances évitées (échéance passée)
+[2026-11-29 20:57:43.822] [gpu] [info] SPAN repris : 0 sur 4 images (0.0 %), série la plus longue 0, arrêts à la limite 0, à l'ancre 0, images abîmées 0 ; paires par pire bloc (niveaux) : jusqu'à 0.7 0, 1 0, 1.5 0, 2 0, 3 0, 5 2, au-delà 0
+[2026-11-29 20:57:43.822] [gpu] [info] SPAN par tuiles : aucune, ce moteur ne calcule que l'image entière
+[2026-11-29 20:57:43.822] [gpu] [info] anneau : 5 attentes d'un slot libre, 1.1 ms en tout, la plus longue 1.0 ms
+[2026-11-29 20:57:43.822] [gpu] [info] GMFSS union : 1 paires en retard sur l'horloge, 1 instants sautés pour la rattraper
+[2026-11-29 20:57:43.822] [gpu] [info] GMFSS union ×2 : 2 paires, 2 interpolées, 0 coupes de scène, 0 dessins tenus
+[2026-11-29 20:57:43.822] [gpu] [info] profil hôte · attente des mesures de la paire : médiane 0.00 ms, p95 0.00 ms (3)
+[2026-11-29 20:57:43.822] [gpu] [info] SPAN par tuiles : ce moteur ne calcule que l'image entière (seul le SPAN natif les calcule)
+[2026-11-29 20:57:43.823] [gpu] [info] GMFSS union : 3 paires, 3 fusions, 0 paires en avance dont 0 reprises et 0 sans fusion
+[2026-11-29 20:57:43.823] [gpu] [info] GMFSS seul : 0 avances reprises sans instant à temps, 1 avances évitées (échéance passée)
+[2026-11-29 20:57:43.823] [gpu] [info] SPAN repris : 0 sur 4 images (0.0 %), série la plus longue 0, arrêts à la limite 0, à l'ancre 0, images abîmées 0 ; paires par pire bloc (niveaux) : jusqu'à 0.7 0, 1 0, 1.5 0, 2 0, 3 0, 5 3, au-delà 0
+[2026-11-29 20:57:43.823] [gpu] [info] SPAN par tuiles : aucune, ce moteur ne calcule que l'image entière
+[2026-11-29 20:57:43.823] [gpu] [info] anneau : 6 attentes d'un slot libre, 1.0 ms en tout, la plus longue 1.0 ms
+[2026-11-29 20:57:43.823] [gpu] [info] GMFSS union ×2 : 3 paires, 3 interpolées, 0 coupes de scène, 0 dessins tenus
+[2026-11-29 20:57:43.823] [gpu] [info] profil hôte · attente des mesures de la paire : médiane 0.00 ms, p95 0.00 ms (3)
+[2026-11-29 20:57:43.823] [gpu] [info] SPAN par tuiles : ce moteur ne calcule que l'image entière (seul le SPAN natif les calcule)
+[2026-11-29 20:57:43.825] [gpu] [info] GMFSS union : 3 paires, 3 fusions, 0 paires en avance dont 0 reprises et 0 sans fusion
+[2026-11-29 20:57:43.825] [gpu] [info] GMFSS seul : 0 avances reprises sans instant à temps, 1 avances évitées (échéance passée)
+[2026-11-29 20:57:43.825] [gpu] [info] SPAN repris : 0 sur 4 images (0.0 %), série la plus longue 0, arrêts à la limite 0, à l'ancre 0, images abîmées 0 ; paires par pire bloc (niveaux) : jusqu'à 0.7 0, 1 0, 1.5 0, 2 0, 3 0, 5 3, au-delà 0
+[2026-11-29 20:57:43.825] [gpu] [info] SPAN par tuiles : aucune, ce moteur ne calcule que l'image entière
+[2026-11-29 20:57:43.825] [gpu] [info] anneau : 6 attentes d'un slot libre, 1.1 ms en tout, la plus longue 1.0 ms
+[2026-11-29 20:57:43.825] [gpu] [info] GMFSS union ×2 : 3 paires, 3 interpolées, 0 coupes de scène, 0 dessins tenus
+[2026-11-29 20:57:43.825] [gpu] [info] profil hôte · attente des mesures de la paire : médiane 0.00 ms, p95 0.00 ms (3)
+[2026-11-29 20:57:43.825] [gpu] [info] SPAN par tuiles : ce moteur ne calcule que l'image entière (seul le SPAN natif les calcule)
+[2026-11-29 20:57:43.825] [gpu] [info] SPAN repris : 0 sur 4 images (0.0 %), série la plus longue 0, arrêts à la limite 0, à l'ancre 0, images abîmées 0
+[2026-11-29 20:57:43.825] [gpu] [info] SPAN par tuiles : aucune, ce moteur ne calcule que l'image entière
+[2026-11-29 20:57:43.825] [gpu] [info] RIFE : 3 paires en retard sur l'horloge, 3 instants sautés pour la rattraper
+[2026-11-29 20:57:43.825] [gpu] [info] RIFE ×2 : 0 paires, 0 interpolées, 0 coupes de scène, 0 dessins tenus
+[2026-11-29 20:57:43.825] [gpu] [info] profil hôte · attente des mesures de la paire : médiane 0.00 ms, p95 0.00 ms (3)
+[2026-11-29 20:57:43.825] [gpu] [info] SPAN par tuiles : ce moteur ne calcule que l'image entière (seul le SPAN natif les calcule)
+[2026-11-29 20:57:43.826] [gpu] [info] RIFE mouvement : 4 passes ; 4 paires à une passe, 0 à plusieurs (dont 0 sans passe au milieu)
+[2026-11-29 20:57:43.826] [gpu] [info] RIFE à chaud (qualité et gain non mesurés) : 2 passes sur 4 sans les blocs grossiers
+[2026-11-29 20:57:43.826] [gpu] [info] SPAN repris : 1 sur 6 images (16.7 %), série la plus longue 1, arrêts à la limite 0, à l'ancre 0, images abîmées 0 ; paires par pire bloc (niveaux) : jusqu'à 0.7 1, 1 0, 1.5 0, 2 0, 3 0, 5 4, au-delà 0
+[2026-11-29 20:57:43.826] [gpu] [info] SPAN par tuiles : aucune, ce moteur ne calcule que l'image entière
+[2026-11-29 20:57:43.826] [gpu] [info] anneau : 3 attentes d'un slot libre, 1.0 ms en tout, la plus longue 1.0 ms
+[2026-11-29 20:57:43.826] [gpu] [info] RIFE : encodage repris sur 0 passes, B seule sur 2, A et B sur 1 après une paire sans passe et 1 à froid
+[2026-11-29 20:57:43.826] [gpu] [info] RIFE ×3 : 5 paires, 4 interpolées, 0 coupes de scène, 1 dessins tenus
+[2026-11-29 20:57:43.826] [gpu] [info] profil hôte · attente des mesures de la paire : médiane 0.00 ms, p95 0.00 ms (5)
+[2026-11-29 20:57:43.826] [gpu] [info] profil hôte · attente du mouvement : médiane 0.00 ms, p95 0.00 ms (1)
+[2026-11-29 20:57:43.826] [gpu] [info] SPAN par tuiles : ce moteur ne calcule que l'image entière (seul le SPAN natif les calcule)
+[2026-11-29 20:57:43.828] [gpu] [info] SPAN repris : 0 sur 2 images (0.0 %), série la plus longue 0, arrêts à la limite 0, à l'ancre 0, images abîmées 0 ; paires par pire bloc (niveaux) : jusqu'à 0.7 0, 1 0, 1.5 0, 2 0, 3 0, 5 1, au-delà 0
+[2026-11-29 20:57:43.828] [gpu] [info] SPAN par tuiles : aucune, ce moteur ne calcule que l'image entière
+[2026-11-29 20:57:43.828] [gpu] [info] profil hôte · attente des mesures de la paire : médiane 0.00 ms, p95 0.00 ms (1)
+[2026-11-29 20:57:43.828] [gpu] [info] SPAN par tuiles : ce moteur ne calcule que l'image entière (seul le SPAN natif les calcule)
+[2026-11-29 20:57:43.828] [gpu] [info] RIFE mouvement : 3 passes ; 3 paires à une passe, 0 à plusieurs (dont 0 sans passe au milieu)
+[2026-11-29 20:57:43.828] [gpu] [info] SPAN repris : 0 sur 4 images (0.0 %), série la plus longue 0, arrêts à la limite 0, à l'ancre 0, images abîmées 0 ; paires par pire bloc (niveaux) : jusqu'à 0.7 0, 1 0, 1.5 0, 2 0, 3 0, 5 3, au-delà 0
+[2026-11-29 20:57:43.828] [gpu] [info] SPAN par tuiles : aucune, ce moteur ne calcule que l'image entière
+[2026-11-29 20:57:43.828] [gpu] [info] anneau : 2 attentes d'un slot libre, 0.0 ms en tout, la plus longue 0.0 ms
+[2026-11-29 20:57:43.828] [gpu] [info] RIFE : encodage repris sur 0 passes, B seule sur 2, A et B sur 0 après une paire sans passe et 1 à froid
+[2026-11-29 20:57:43.828] [gpu] [info] RIFE ×3 : 3 paires, 3 interpolées, 0 coupes de scène, 0 dessins tenus
+[2026-11-29 20:57:43.828] [gpu] [info] profil hôte · attente des mesures de la paire : médiane 0.00 ms, p95 0.00 ms (3)
+[2026-11-29 20:57:43.828] [gpu] [info] profil hôte · attente du mouvement : médiane 0.00 ms, p95 0.00 ms (1)
+[2026-11-29 20:57:43.828] [gpu] [info] SPAN par tuiles : ce moteur ne calcule que l'image entière (seul le SPAN natif les calcule)
+[2026-11-29 20:57:44.028] [gpu] [info] SPAN repris : 0 sur 3 images (0.0 %), série la plus longue 0, arrêts à la limite 0, à l'ancre 0, images abîmées 0 ; paires par pire bloc (niveaux) : jusqu'à 0.7 0, 1 0, 1.5 0, 2 0, 3 0, 5 2, au-delà 0
+[2026-11-29 20:57:44.028] [gpu] [info] SPAN par tuiles : aucune, ce moteur ne calcule que l'image entière
+[2026-11-29 20:57:44.028] [gpu] [info] anneau : 1 attentes d'un slot libre, 0.0 ms en tout, la plus longue 0.0 ms
+[2026-11-29 20:57:44.028] [gpu] [info] DistilDRBA : 2 passes, dont 0 sans l'image d'un côté (début, coupe) ; 0 instants sans passe (côté tenu)
+[2026-11-29 20:57:44.028] [gpu] [info] DistilDRBA ×2 : 2 paires, 2 interpolées, 0 coupes de scène, 0 dessins tenus
+[2026-11-29 20:57:44.028] [gpu] [info] profil hôte · attente des mesures de la paire : médiane 0.00 ms, p95 0.00 ms (4)
+[2026-11-29 20:57:44.028] [gpu] [info] SPAN par tuiles : ce moteur ne calcule que l'image entière (seul le SPAN natif les calcule)
+[2026-11-29 20:57:44.028] [gpu] [info] RIFE mouvement : 4 passes ; 2 paires à une passe, 1 à plusieurs (dont 1 sans passe au milieu)
+[2026-11-29 20:57:44.028] [gpu] [info] SPAN repris : 1 sur 5 images (20.0 %), série la plus longue 1, arrêts à la limite 0, à l'ancre 0, images abîmées 0 ; paires par pire bloc (niveaux) : jusqu'à 0.7 2, 1 0, 1.5 0, 2 0, 3 0, 5 2, au-delà 0
+[2026-11-29 20:57:44.028] [gpu] [info] SPAN par tuiles : aucune, ce moteur ne calcule que l'image entière
+[2026-11-29 20:57:44.028] [gpu] [info] anneau : 2 attentes d'un slot libre, 0.0 ms en tout, la plus longue 0.0 ms
+[2026-11-29 20:57:44.028] [gpu] [info] RIFE : 1 passes enfilées à l'arrivée de 1 paires, sans attendre leur slot
+[2026-11-29 20:57:44.028] [gpu] [info] RIFE : encodage repris sur 0 passes, B seule sur 1, A et B sur 1 après une paire sans passe et 2 à froid
+[2026-11-29 20:57:44.028] [gpu] [info] Smooth : 1 tenues fondues en un mouvement (sur 2 sources : 0, 3 : 1, 4 : 0, 5 : 0, 6 : 0)
+[2026-11-29 20:57:44.028] [gpu] [info] RIFE ×2 : 4 paires, 4 interpolées, 0 coupes de scène, 2 dessins tenus
+[2026-11-29 20:57:44.028] [gpu] [info] profil hôte · attente des mesures de la paire : médiane 0.00 ms, p95 0.00 ms (4)
+[2026-11-29 20:57:44.028] [gpu] [info] profil hôte · attente du mouvement : médiane 0.00 ms, p95 0.00 ms (1)
+[2026-11-29 20:57:44.028] [gpu] [info] SPAN par tuiles : ce moteur ne calcule que l'image entière (seul le SPAN natif les calcule)
+[2026-11-29 20:57:44.028] [gpu] [info] RIFE mouvement : 4 passes ; 2 paires à une passe, 1 à plusieurs (dont 1 sans passe au milieu)
+[2026-11-29 20:57:44.029] [gpu] [info] SPAN repris : 2 sur 5 images (40.0 %), série la plus longue 2, arrêts à la limite 0, à l'ancre 0, images abîmées 0 ; paires par pire bloc (niveaux) : jusqu'à 0.7 0, 1 0, 1.5 0, 2 0, 3 0, 5 2, au-delà 0
+[2026-11-29 20:57:44.029] [gpu] [info] SPAN par tuiles : aucune, ce moteur ne calcule que l'image entière
+[2026-11-29 20:57:44.029] [gpu] [info] anneau : 2 attentes d'un slot libre, 0.0 ms en tout, la plus longue 0.0 ms
+[2026-11-29 20:57:44.029] [gpu] [info] RIFE : 1 passes enfilées à l'arrivée de 1 paires, sans attendre leur slot
+[2026-11-29 20:57:44.029] [gpu] [info] RIFE : encodage repris sur 0 passes, B seule sur 1, A et B sur 1 après une paire sans passe et 2 à froid
+[2026-11-29 20:57:44.029] [gpu] [info] Smooth : 1 tenues fondues en un mouvement (sur 2 sources : 0, 3 : 1, 4 : 0, 5 : 0, 6 : 0)
+[2026-11-29 20:57:44.029] [gpu] [info] RIFE ×2 : 4 paires, 4 interpolées, 0 coupes de scène, 2 dessins tenus
+[2026-11-29 20:57:44.029] [gpu] [info] profil hôte · attente des mesures de la paire : médiane 0.00 ms, p95 0.00 ms (4)
+[2026-11-29 20:57:44.029] [gpu] [info] profil hôte · attente du mouvement : médiane 0.00 ms, p95 0.00 ms (1)
+[2026-11-29 20:57:44.029] [gpu] [info] SPAN par tuiles : ce moteur ne calcule que l'image entière (seul le SPAN natif les calcule)
+[2026-11-29 20:57:44.029] [gpu] [info] RIFE mouvement : 5 passes ; 3 paires à une passe, 1 à plusieurs (dont 1 sans passe au milieu)
+[2026-11-29 20:57:44.029] [gpu] [info] SPAN repris : 1 sur 6 images (16.7 %), série la plus longue 1, arrêts à la limite 0, à l'ancre 0, images abîmées 0 ; paires par pire bloc (niveaux) : jusqu'à 0.7 3, 1 0, 1.5 0, 2 0, 3 0, 5 2, au-delà 0
+[2026-11-29 20:57:44.029] [gpu] [info] SPAN par tuiles : aucune, ce moteur ne calcule que l'image entière
+[2026-11-29 20:57:44.029] [gpu] [info] anneau : 2 attentes d'un slot libre, 0.0 ms en tout, la plus longue 0.0 ms
+[2026-11-29 20:57:44.029] [gpu] [info] RIFE : 1 passes enfilées à l'arrivée de 1 paires, sans attendre leur slot
+[2026-11-29 20:57:44.029] [gpu] [info] RIFE : encodage repris sur 0 passes, B seule sur 1, A et B sur 1 après une paire sans passe et 3 à froid
+[2026-11-29 20:57:44.029] [gpu] [info] Smooth : 1 tenues fondues en un mouvement (sur 2 sources : 0, 3 : 0, 4 : 1, 5 : 0, 6 : 0)
+[2026-11-29 20:57:44.029] [gpu] [info] RIFE ×2 : 5 paires, 5 interpolées, 0 coupes de scène, 3 dessins tenus
+[2026-11-29 20:57:44.029] [gpu] [info] profil hôte · attente des mesures de la paire : médiane 0.00 ms, p95 0.00 ms (5)
+[2026-11-29 20:57:44.029] [gpu] [info] profil hôte · attente du mouvement : médiane 0.00 ms, p95 0.00 ms (1)
+[2026-11-29 20:57:44.029] [gpu] [info] SPAN par tuiles : ce moteur ne calcule que l'image entière (seul le SPAN natif les calcule)
+[2026-11-29 20:57:44.029] [gpu] [info] RIFE mouvement : 5 passes ; 3 paires à une passe, 1 à plusieurs (dont 1 sans passe au milieu)
+[2026-11-29 20:57:44.029] [gpu] [info] SPAN repris : 3 sur 6 images (50.0 %), série la plus longue 3, arrêts à la limite 0, à l'ancre 0, images abîmées 0 ; paires par pire bloc (niveaux) : jusqu'à 0.7 0, 1 0, 1.5 0, 2 0, 3 0, 5 2, au-delà 0
+[2026-11-29 20:57:44.029] [gpu] [info] SPAN par tuiles : aucune, ce moteur ne calcule que l'image entière
+[2026-11-29 20:57:44.029] [gpu] [info] anneau : 2 attentes d'un slot libre, 0.0 ms en tout, la plus longue 0.0 ms
+[2026-11-29 20:57:44.029] [gpu] [info] RIFE : 1 passes enfilées à l'arrivée de 1 paires, sans attendre leur slot
+[2026-11-29 20:57:44.029] [gpu] [info] RIFE : encodage repris sur 0 passes, B seule sur 1, A et B sur 1 après une paire sans passe et 3 à froid
+[2026-11-29 20:57:44.029] [gpu] [info] Smooth : 1 tenues fondues en un mouvement (sur 2 sources : 0, 3 : 0, 4 : 1, 5 : 0, 6 : 0)
+[2026-11-29 20:57:44.029] [gpu] [info] RIFE ×2 : 5 paires, 5 interpolées, 0 coupes de scène, 3 dessins tenus
+[2026-11-29 20:57:44.029] [gpu] [info] profil hôte · attente des mesures de la paire : médiane 0.00 ms, p95 0.00 ms (5)
+[2026-11-29 20:57:44.029] [gpu] [info] profil hôte · attente du mouvement : médiane 0.00 ms, p95 0.00 ms (1)
+[2026-11-29 20:57:44.029] [gpu] [info] SPAN par tuiles : ce moteur ne calcule que l'image entière (seul le SPAN natif les calcule)
+[2026-11-29 20:57:44.029] [gpu] [info] RIFE mouvement : 6 passes ; 4 paires à une passe, 1 à plusieurs (dont 1 sans passe au milieu)
+[2026-11-29 20:57:44.029] [gpu] [info] SPAN repris : 1 sur 7 images (14.3 %), série la plus longue 1, arrêts à la limite 0, à l'ancre 0, images abîmées 0 ; paires par pire bloc (niveaux) : jusqu'à 0.7 4, 1 0, 1.5 0, 2 0, 3 0, 5 2, au-delà 0
+[2026-11-29 20:57:44.029] [gpu] [info] SPAN par tuiles : aucune, ce moteur ne calcule que l'image entière
+[2026-11-29 20:57:44.029] [gpu] [info] anneau : 3 attentes d'un slot libre, 0.0 ms en tout, la plus longue 0.0 ms
+[2026-11-29 20:57:44.029] [gpu] [info] RIFE : 1 passes enfilées à l'arrivée de 1 paires, sans attendre leur slot
+[2026-11-29 20:57:44.029] [gpu] [info] RIFE : encodage repris sur 0 passes, B seule sur 1, A et B sur 1 après une paire sans passe et 4 à froid
+[2026-11-29 20:57:44.029] [gpu] [info] Smooth : 1 tenues fondues en un mouvement (sur 2 sources : 0, 3 : 0, 4 : 0, 5 : 1, 6 : 0)
+[2026-11-29 20:57:44.029] [gpu] [info] RIFE ×2 : 6 paires, 6 interpolées, 0 coupes de scène, 4 dessins tenus
+[2026-11-29 20:57:44.029] [gpu] [info] profil hôte · attente des mesures de la paire : médiane 0.00 ms, p95 0.00 ms (6)
+[2026-11-29 20:57:44.029] [gpu] [info] profil hôte · attente du mouvement : médiane 0.00 ms, p95 0.00 ms (1)
+[2026-11-29 20:57:44.029] [gpu] [info] SPAN par tuiles : ce moteur ne calcule que l'image entière (seul le SPAN natif les calcule)
+[2026-11-29 20:57:44.029] [gpu] [info] RIFE mouvement : 6 passes ; 4 paires à une passe, 1 à plusieurs (dont 1 sans passe au milieu)
+[2026-11-29 20:57:44.029] [gpu] [info] SPAN repris : 4 sur 7 images (57.1 %), série la plus longue 4, arrêts à la limite 0, à l'ancre 0, images abîmées 0 ; paires par pire bloc (niveaux) : jusqu'à 0.7 0, 1 0, 1.5 0, 2 0, 3 0, 5 2, au-delà 0
+[2026-11-29 20:57:44.029] [gpu] [info] SPAN par tuiles : aucune, ce moteur ne calcule que l'image entière
+[2026-11-29 20:57:44.029] [gpu] [info] anneau : 3 attentes d'un slot libre, 0.0 ms en tout, la plus longue 0.0 ms
+[2026-11-29 20:57:44.029] [gpu] [info] RIFE : 1 passes enfilées à l'arrivée de 1 paires, sans attendre leur slot
+[2026-11-29 20:57:44.029] [gpu] [info] RIFE : encodage repris sur 0 passes, B seule sur 1, A et B sur 1 après une paire sans passe et 4 à froid
+[2026-11-29 20:57:44.029] [gpu] [info] Smooth : 1 tenues fondues en un mouvement (sur 2 sources : 0, 3 : 0, 4 : 0, 5 : 1, 6 : 0)
+[2026-11-29 20:57:44.029] [gpu] [info] RIFE ×2 : 6 paires, 6 interpolées, 0 coupes de scène, 4 dessins tenus
+[2026-11-29 20:57:44.029] [gpu] [info] profil hôte · attente des mesures de la paire : médiane 0.00 ms, p95 0.00 ms (6)
+[2026-11-29 20:57:44.029] [gpu] [info] profil hôte · attente du mouvement : médiane 0.00 ms, p95 0.00 ms (1)
+[2026-11-29 20:57:44.029] [gpu] [info] SPAN par tuiles : ce moteur ne calcule que l'image entière (seul le SPAN natif les calcule)
+[2026-11-29 20:57:44.029] [gpu] [info] RIFE mouvement : 7 passes ; 5 paires à une passe, 1 à plusieurs (dont 1 sans passe au milieu)
+[2026-11-29 20:57:44.029] [gpu] [info] SPAN repris : 1 sur 8 images (12.5 %), série la plus longue 1, arrêts à la limite 0, à l'ancre 0, images abîmées 0 ; paires par pire bloc (niveaux) : jusqu'à 0.7 5, 1 0, 1.5 0, 2 0, 3 0, 5 2, au-delà 0
+[2026-11-29 20:57:44.029] [gpu] [info] SPAN par tuiles : aucune, ce moteur ne calcule que l'image entière
+[2026-11-29 20:57:44.029] [gpu] [info] anneau : 3 attentes d'un slot libre, 0.0 ms en tout, la plus longue 0.0 ms
+[2026-11-29 20:57:44.029] [gpu] [info] RIFE : 1 passes enfilées à l'arrivée de 1 paires, sans attendre leur slot
+[2026-11-29 20:57:44.029] [gpu] [info] RIFE : encodage repris sur 0 passes, B seule sur 1, A et B sur 1 après une paire sans passe et 5 à froid
+[2026-11-29 20:57:44.029] [gpu] [info] Smooth : 1 tenues fondues en un mouvement (sur 2 sources : 0, 3 : 0, 4 : 0, 5 : 0, 6 : 1)
+[2026-11-29 20:57:44.029] [gpu] [info] RIFE ×2 : 7 paires, 7 interpolées, 0 coupes de scène, 5 dessins tenus
+[2026-11-29 20:57:44.029] [gpu] [info] profil hôte · attente des mesures de la paire : médiane 0.00 ms, p95 0.00 ms (7)
+[2026-11-29 20:57:44.029] [gpu] [info] profil hôte · attente du mouvement : médiane 0.00 ms, p95 0.00 ms (1)
+[2026-11-29 20:57:44.029] [gpu] [info] SPAN par tuiles : ce moteur ne calcule que l'image entière (seul le SPAN natif les calcule)
+[2026-11-29 20:57:44.029] [gpu] [info] RIFE mouvement : 7 passes ; 5 paires à une passe, 1 à plusieurs (dont 1 sans passe au milieu)
+[2026-11-29 20:57:44.029] [gpu] [info] SPAN repris : 5 sur 8 images (62.5 %), série la plus longue 5, arrêts à la limite 0, à l'ancre 0, images abîmées 0 ; paires par pire bloc (niveaux) : jusqu'à 0.7 0, 1 0, 1.5 0, 2 0, 3 0, 5 2, au-delà 0
+[2026-11-29 20:57:44.029] [gpu] [info] SPAN par tuiles : aucune, ce moteur ne calcule que l'image entière
+[2026-11-29 20:57:44.029] [gpu] [info] anneau : 3 attentes d'un slot libre, 0.0 ms en tout, la plus longue 0.0 ms
+[2026-11-29 20:57:44.029] [gpu] [info] RIFE : 1 passes enfilées à l'arrivée de 1 paires, sans attendre leur slot
+[2026-11-29 20:57:44.029] [gpu] [info] RIFE : encodage repris sur 0 passes, B seule sur 1, A et B sur 1 après une paire sans passe et 5 à froid
+[2026-11-29 20:57:44.029] [gpu] [info] Smooth : 1 tenues fondues en un mouvement (sur 2 sources : 0, 3 : 0, 4 : 0, 5 : 0, 6 : 1)
+[2026-11-29 20:57:44.029] [gpu] [info] RIFE ×2 : 7 paires, 7 interpolées, 0 coupes de scène, 5 dessins tenus
+[2026-11-29 20:57:44.029] [gpu] [info] profil hôte · attente des mesures de la paire : médiane 0.00 ms, p95 0.00 ms (7)
+[2026-11-29 20:57:44.029] [gpu] [info] profil hôte · attente du mouvement : médiane 0.00 ms, p95 0.00 ms (1)
+[2026-11-29 20:57:44.029] [app] [warning] play.toml invalide : copie gardée dans play.toml.invalide-20261129-195744
+[2026-11-29 20:57:44.465] [gpu] [info] SPAN par tuiles : ce moteur ne calcule que l'image entière (seul le SPAN natif les calcule)
+[2026-11-29 20:57:44.466] [gpu] [info] SPAN repris : 1 sur 4 images (25.0 %), série la plus longue 1, arrêts à la limite 0, à l'ancre 0, images abîmées 0 ; paires par pire bloc (niveaux) : jusqu'à 0.7 1, 1 0, 1.5 0, 2 0, 3 0, 5 2, au-delà 0
+[2026-11-29 20:57:44.466] [gpu] [info] SPAN par tuiles : aucune, ce moteur ne calcule que l'image entière
+[2026-11-29 20:57:44.466] [gpu] [info] anneau : 3 attentes d'un slot libre, 1.1 ms en tout, la plus longue 1.1 ms
+[2026-11-29 20:57:44.466] [gpu] [info] DistilDRBA : 1 passes, dont 0 sans l'image d'un côté (début, coupe) ; 0 instants sans passe (côté tenu)
+[2026-11-29 20:57:44.466] [gpu] [info] DistilDRBA Auto : 3 paires, 2 interpolées, 0 coupes de scène, 1 dessins tenus
+[2026-11-29 20:57:44.466] [gpu] [info] profil hôte · attente des mesures de la paire : médiane 0.00 ms, p95 0.00 ms (5)
+[2026-11-29 20:57:44.466] [gpu] [info] SPAN par tuiles : ce moteur ne calcule que l'image entière (seul le SPAN natif les calcule)
+[2026-11-29 20:57:44.466] [gpu] [info] RIFE mouvement : 1 passes ; 0 paires à une passe, 0 à plusieurs (dont 0 sans passe au milieu)
+[2026-11-29 20:57:44.466] [gpu] [info] SPAN repris : 1 sur 5 images (20.0 %), série la plus longue 1, arrêts à la limite 0, à l'ancre 1, images abîmées 0 ; paires par pire bloc (niveaux) : jusqu'à 0.7 2, 1 0, 1.5 0, 2 0, 3 0, 5 2, au-delà 0
+[2026-11-29 20:57:44.466] [gpu] [info] SPAN par tuiles : aucune, ce moteur ne calcule que l'image entière
+[2026-11-29 20:57:44.466] [gpu] [info] anneau : 1 attentes d'un slot libre, 0.0 ms en tout, la plus longue 0.0 ms
+[2026-11-29 20:57:44.466] [gpu] [info] RIFE : encodage repris sur 0 passes, B seule sur 0, A et B sur 0 après une paire sans passe et 1 à froid
+[2026-11-29 20:57:44.466] [gpu] [info] Smooth : 0 tenues fondues en un mouvement (sur 2 sources : 0, 3 : 0, 4 : 0, 5 : 0, 6 : 0)
+[2026-11-29 20:57:44.466] [gpu] [info] RIFE ×2 : 4 paires, 1 interpolées, 1 coupes de scène, 2 dessins tenus
+[2026-11-29 20:57:44.466] [gpu] [info] profil hôte · attente des mesures de la paire : médiane 0.00 ms, p95 0.00 ms (5)
+[2026-11-29 20:57:45.069] [gpu] [info] SPAN par tuiles : ce moteur ne calcule que l'image entière (seul le SPAN natif les calcule)
+[2026-11-29 20:57:45.070] [gpu] [info] RIFE mouvement : 2 passes ; 0 paires à une passe, 0 à plusieurs (dont 0 sans passe au milieu)
+[2026-11-29 20:57:45.070] [gpu] [info] SPAN repris : 1 sur 5 images (20.0 %), série la plus longue 1, arrêts à la limite 0, à l'ancre 1, images abîmées 0 ; paires par pire bloc (niveaux) : jusqu'à 0.7 2, 1 0, 1.5 0, 2 0, 3 0, 5 2, au-delà 0
+[2026-11-29 20:57:45.070] [gpu] [info] SPAN par tuiles : aucune, ce moteur ne calcule que l'image entière
+[2026-11-29 20:57:45.070] [gpu] [info] anneau : 1 attentes d'un slot libre, 1.0 ms en tout, la plus longue 1.0 ms
+[2026-11-29 20:57:45.070] [gpu] [info] RIFE : encodage repris sur 0 passes, B seule sur 1, A et B sur 0 après une paire sans passe et 1 à froid
+[2026-11-29 20:57:45.070] [gpu] [info] RIFE ×2 : 4 paires, 2 interpolées, 0 coupes de scène, 2 dessins tenus
+[2026-11-29 20:57:45.070] [gpu] [info] profil hôte · attente des mesures de la paire : médiane 0.00 ms, p95 0.00 ms (5)
+[2026-11-29 20:57:45.070] [gpu] [info] SPAN par tuiles : ce moteur ne calcule que l'image entière (seul le SPAN natif les calcule)
+[2026-11-29 20:57:45.071] [gpu] [info] RIFE mouvement : 3 passes ; 3 paires à une passe, 0 à plusieurs (dont 0 sans passe au milieu)
+[2026-11-29 20:57:45.071] [gpu] [info] SPAN repris : 2 sur 6 images (33.3 %), série la plus longue 1, arrêts à la limite 0, à l'ancre 0, images abîmées 0 ; paires par pire bloc (niveaux) : jusqu'à 0.7 2, 1 0, 1.5 0, 2 0, 3 0, 5 3, au-delà 0
+[2026-11-29 20:57:45.071] [gpu] [info] SPAN par tuiles : aucune, ce moteur ne calcule que l'image entière
+[2026-11-29 20:57:45.071] [gpu] [info] anneau : 2 attentes d'un slot libre, 1.0 ms en tout, la plus longue 1.0 ms
+[2026-11-29 20:57:45.071] [gpu] [info] RIFE : encodage repris sur 0 passes, B seule sur 0, A et B sur 2 après une paire sans passe et 1 à froid
+[2026-11-29 20:57:45.071] [gpu] [info] RIFE ×3 : 5 paires, 3 interpolées, 0 coupes de scène, 2 dessins tenus
+[2026-11-29 20:57:45.071] [gpu] [info] profil hôte · attente des mesures de la paire : médiane 0.00 ms, p95 0.00 ms (5)
+[2026-11-29 20:57:45.071] [gpu] [info] profil hôte · attente du mouvement : médiane 0.00 ms, p95 0.00 ms (1)
+[2026-11-29 20:57:45.071] [gpu] [info] SPAN par tuiles : ce moteur ne calcule que l'image entière (seul le SPAN natif les calcule)
+[2026-11-29 20:57:45.073] [gpu] [info] RIFE mouvement : 7 passes ; 0 paires à une passe, 3 à plusieurs (dont 2 sans passe au milieu)
+[2026-11-29 20:57:45.073] [gpu] [info] SPAN repris : 2 sur 6 images (33.3 %), série la plus longue 1, arrêts à la limite 0, à l'ancre 0, images abîmées 0 ; paires par pire bloc (niveaux) : jusqu'à 0.7 2, 1 0, 1.5 0, 2 0, 3 0, 5 3, au-delà 0
+[2026-11-29 20:57:45.073] [gpu] [info] SPAN par tuiles : aucune, ce moteur ne calcule que l'image entière
+[2026-11-29 20:57:45.073] [gpu] [info] anneau : 2 attentes d'un slot libre, 1.0 ms en tout, la plus longue 1.0 ms
+[2026-11-29 20:57:45.073] [gpu] [info] RIFE : 6 passes enfilées à l'arrivée de 3 paires, sans attendre leur slot
+[2026-11-29 20:57:45.073] [gpu] [info] RIFE : encodage repris sur 4 passes, B seule sur 0, A et B sur 2 après une paire sans passe et 1 à froid
+[2026-11-29 20:57:45.073] [gpu] [info] RIFE ×3 : 5 paires, 3 interpolées, 0 coupes de scène, 2 dessins tenus
+[2026-11-29 20:57:45.073] [gpu] [info] profil hôte · attente des mesures de la paire : médiane 0.00 ms, p95 0.00 ms (5)
+[2026-11-29 20:57:45.073] [gpu] [info] profil hôte · attente du mouvement : médiane 0.00 ms, p95 0.00 ms (1)
+[2026-11-29 20:57:45.073] [gpu] [info] SPAN par tuiles : ce moteur ne calcule que l'image entière (seul le SPAN natif les calcule)
+[2026-11-29 20:57:45.074] [gpu] [info] RIFE mouvement : 3 passes ; 0 paires à une passe, 0 à plusieurs (dont 0 sans passe au milieu)
+[2026-11-29 20:57:45.074] [gpu] [info] SPAN repris : 2 sur 6 images (33.3 %), série la plus longue 1, arrêts à la limite 0, à l'ancre 0, images abîmées 0 ; paires par pire bloc (niveaux) : jusqu'à 0.7 2, 1 0, 1.5 0, 2 0, 3 0, 5 3, au-delà 0
+[2026-11-29 20:57:45.074] [gpu] [info] SPAN par tuiles : aucune, ce moteur ne calcule que l'image entière
+[2026-11-29 20:57:45.074] [gpu] [info] anneau : 2 attentes d'un slot libre, 1.0 ms en tout, la plus longue 1.0 ms
+[2026-11-29 20:57:45.074] [gpu] [info] RIFE : encodage repris sur 0 passes, B seule sur 0, A et B sur 2 après une paire sans passe et 1 à froid
+[2026-11-29 20:57:45.074] [gpu] [info] RIFE ×3 : 5 paires, 3 interpolées, 0 coupes de scène, 2 dessins tenus
+[2026-11-29 20:57:45.074] [gpu] [info] profil hôte · attente des mesures de la paire : médiane 0.00 ms, p95 0.00 ms (5)
+[2026-11-29 20:57:45.074] [gpu] [info] SPAN par tuiles : ce moteur ne calcule que l'image entière (seul le SPAN natif les calcule)
+[2026-11-29 20:57:45.075] [gpu] [info] RIFE mouvement : 9 passes ; 0 paires à une passe, 3 à plusieurs (dont 0 sans passe au milieu)
+[2026-11-29 20:57:45.075] [gpu] [info] SPAN repris : 2 sur 6 images (33.3 %), série la plus longue 1, arrêts à la limite 0, à l'ancre 0, images abîmées 0 ; paires par pire bloc (niveaux) : jusqu'à 0.7 2, 1 0, 1.5 0, 2 0, 3 0, 5 3, au-delà 0
+[2026-11-29 20:57:45.075] [gpu] [info] SPAN par tuiles : aucune, ce moteur ne calcule que l'image entière
+[2026-11-29 20:57:45.075] [gpu] [info] anneau : 2 attentes d'un slot libre, 1.0 ms en tout, la plus longue 1.0 ms
+[2026-11-29 20:57:45.075] [gpu] [info] RIFE : 6 passes enfilées à l'arrivée de 3 paires, sans attendre leur slot
+[2026-11-29 20:57:45.075] [gpu] [info] RIFE : encodage repris sur 6 passes, B seule sur 0, A et B sur 2 après une paire sans passe et 1 à froid
+[2026-11-29 20:57:45.075] [gpu] [info] RIFE ×3 : 5 paires, 3 interpolées, 0 coupes de scène, 2 dessins tenus
+[2026-11-29 20:57:45.075] [gpu] [info] profil hôte · attente des mesures de la paire : médiane 0.00 ms, p95 0.00 ms (5)
+[2026-11-29 20:57:45.075] [gpu] [info] SPAN par tuiles : ce moteur ne calcule que l'image entière (seul le SPAN natif les calcule)
+[2026-11-29 20:57:45.076] [gpu] [info] SPAN repris : 1 sur 5 images (20.0 %), série la plus longue 1, arrêts à la limite 0, à l'ancre 0, images abîmées 0 ; paires par pire bloc (niveaux) : jusqu'à 0.7 1, 1 0, 1.5 0, 2 0, 3 0, 5 3, au-delà 0
+[2026-11-29 20:57:45.076] [gpu] [info] SPAN par tuiles : aucune, ce moteur ne calcule que l'image entière
+[2026-11-29 20:57:45.076] [gpu] [info] anneau : 1 attentes d'un slot libre, 1.0 ms en tout, la plus longue 1.0 ms
+[2026-11-29 20:57:45.076] [gpu] [info] DistilDRBA : 2 passes, dont 0 sans l'image d'un côté (début, coupe) ; 1 instants sans passe (côté tenu)
+[2026-11-29 20:57:45.076] [gpu] [info] DistilDRBA ×2 : 4 paires, 3 interpolées, 0 coupes de scène, 1 dessins tenus
+[2026-11-29 20:57:45.076] [gpu] [info] profil hôte · attente des mesures de la paire : médiane 0.00 ms, p95 0.00 ms (7)
+[2026-11-29 20:57:45.076] [gpu] [info] SPAN par tuiles : ce moteur ne calcule que l'image entière (seul le SPAN natif les calcule)
+[2026-11-29 20:57:45.077] [gpu] [info] coupes : désaccord 0.120 s → 0.160 s, plans : coupe, RIFE : plan (score 0.100)
+[2026-11-29 20:57:45.077] [gpu] [info] SPAN repris : 0 sur 4 images (0.0 %), série la plus longue 0, arrêts à la limite 0, à l'ancre 0, images abîmées 0 ; paires par pire bloc (niveaux) : jusqu'à 0.7 0, 1 1, 1.5 0, 2 0, 3 0, 5 2, au-delà 0
+[2026-11-29 20:57:45.077] [gpu] [info] SPAN par tuiles : aucune, ce moteur ne calcule que l'image entière
+[2026-11-29 20:57:45.077] [gpu] [info] anneau : 1 attentes d'un slot libre, 1.0 ms en tout, la plus longue 1.0 ms
+[2026-11-29 20:57:45.077] [gpu] [info] DistilDRBA : 2 passes, dont 1 sans l'image d'un côté (début, coupe) ; 0 instants sans passe (côté tenu)
+[2026-11-29 20:57:45.077] [gpu] [info] DistilDRBA ×2 : 3 paires, 2 interpolées, 1 coupes de scène, 0 dessins tenus
+[2026-11-29 20:57:45.077] [gpu] [info] coupes : 1 désaccords entre RIFE et les plans de la pré-analyse, 0 coupes de RIFE en rafale écartées
+[2026-11-29 20:57:45.077] [gpu] [info] profil hôte · attente des mesures de la paire : médiane 0.00 ms, p95 0.00 ms (5)
+[2026-11-29 20:57:45.077] [gpu] [info] SPAN par tuiles : ce moteur ne calcule que l'image entière (seul le SPAN natif les calcule)
+[2026-11-29 20:57:45.078] [gpu] [info] SPAN repris : 0 sur 4 images (0.0 %), série la plus longue 0, arrêts à la limite 0, à l'ancre 0, images abîmées 0 ; paires par pire bloc (niveaux) : jusqu'à 0.7 0, 1 1, 1.5 0, 2 0, 3 0, 5 2, au-delà 0
+[2026-11-29 20:57:45.078] [gpu] [info] SPAN par tuiles : aucune, ce moteur ne calcule que l'image entière
+[2026-11-29 20:57:45.078] [gpu] [info] anneau : 1 attentes d'un slot libre, 1.0 ms en tout, la plus longue 1.0 ms
+[2026-11-29 20:57:45.078] [gpu] [info] DistilDRBA : 3 passes, dont 0 sans l'image d'un côté (début, coupe) ; 0 instants sans passe (côté tenu)
+[2026-11-29 20:57:45.078] [gpu] [info] DistilDRBA ×2 : 3 paires, 3 interpolées, 0 coupes de scène, 0 dessins tenus
+[2026-11-29 20:57:45.078] [gpu] [info] profil hôte · attente des mesures de la paire : médiane 0.00 ms, p95 0.00 ms (6)
+[2026-11-29 20:57:45.078] [gpu] [info] SPAN par tuiles : ce moteur ne calcule que l'image entière (seul le SPAN natif les calcule)
+[2026-11-29 20:57:45.079] [gpu] [info] SPAN repris : 0 sur 6 images (0.0 %), série la plus longue 0, arrêts à la limite 0, à l'ancre 0, images abîmées 0 ; paires par pire bloc (niveaux) : jusqu'à 0.7 0, 1 0, 1.5 0, 2 0, 3 0, 5 5, au-delà 0
+[2026-11-29 20:57:45.079] [gpu] [info] SPAN par tuiles : aucune, ce moteur ne calcule que l'image entière
+[2026-11-29 20:57:45.079] [gpu] [info] RIFE Auto : 0 paires, 0 interpolées, 0 coupes de scène, 0 dessins tenus
+[2026-11-29 20:57:45.079] [gpu] [info] profil hôte · attente des mesures de la paire : médiane 0.00 ms, p95 0.00 ms (5)
+[2026-11-29 20:57:45.080] [gpu] [info] SPAN par tuiles : ce moteur ne calcule que l'image entière (seul le SPAN natif les calcule)
+[2026-11-29 20:57:45.081] [gpu] [info] SPAN repris : 5 sur 9 images (55.6 %), série la plus longue 5, arrêts à la limite 0, à l'ancre 0, images abîmées 1 ; paires par pire bloc (niveaux) : jusqu'à 0.7 6, 1 0, 1.5 0, 2 0, 3 0, 5 2, au-delà 0
+[2026-11-29 20:57:45.081] [gpu] [info] SPAN par tuiles : aucune, ce moteur ne calcule que l'image entière
+[2026-11-29 20:57:45.081] [gpu] [info] profil hôte · attente des mesures de la paire : médiane 0.00 ms, p95 0.00 ms (12)
+[2026-11-29 20:57:45.081] [gpu] [info] SPAN par tuiles : ce moteur ne calcule que l'image entière (seul le SPAN natif les calcule)
+[2026-11-29 20:57:45.082] [gpu] [info] SPAN repris : 0 sur 9 images (0.0 %), série la plus longue 0, arrêts à la limite 0, à l'ancre 0, images abîmées 1
+[2026-11-29 20:57:45.082] [gpu] [info] SPAN par tuiles : aucune, ce moteur ne calcule que l'image entière
+[2026-11-29 20:57:45.082] [gpu] [info] SPAN par tuiles : ce moteur ne calcule que l'image entière (seul le SPAN natif les calcule)
+[2026-11-29 20:57:45.082] [gpu] [info] SPAN repris : 0 sur 2 images (0.0 %), série la plus longue 0, arrêts à la limite 0, à l'ancre 0, images abîmées 0 ; paires par pire bloc (niveaux) : jusqu'à 0.7 0, 1 0, 1.5 0, 2 0, 3 0, 5 1, au-delà 0
+[2026-11-29 20:57:45.082] [gpu] [info] SPAN par tuiles : aucune, ce moteur ne calcule que l'image entière
+[2026-11-29 20:57:45.082] [gpu] [info] DistilDRBA : 1 passes, dont 1 sans l'image d'un côté (début, coupe) ; 0 instants sans passe (côté tenu)
+[2026-11-29 20:57:45.082] [gpu] [info] DistilDRBA ×2 : 1 paires, 1 interpolées, 0 coupes de scène, 0 dessins tenus
+[2026-11-29 20:57:45.082] [gpu] [info] profil hôte · attente des mesures de la paire : médiane 0.00 ms, p95 0.00 ms (1)
+[2026-11-29 20:57:45.082] [gpu] [info] SPAN par tuiles : ce moteur ne calcule que l'image entière (seul le SPAN natif les calcule)
+[2026-11-29 20:57:45.082] [gpu] [info] stabilisation temporelle : 9 tampons de 320x180 (traits à 0 canaux), 4 images d'avance
+[2026-11-29 20:57:45.082] [gpu] [info] stabilisation temporelle : 5 passes, 5 reflétées à un bord, 5 ingestions brutes encodées une fois
+[2026-11-29 20:57:45.082] [gpu] [info] SPAN repris : 0 sur 5 images (0.0 %), série la plus longue 0, arrêts à la limite 0, à l'ancre 0, images abîmées 0 ; paires par pire bloc (niveaux) : jusqu'à 0.7 0, 1 0, 1.5 0, 2 0, 3 0, 5 4, au-delà 0
+[2026-11-29 20:57:45.082] [gpu] [info] SPAN par tuiles : aucune, ce moteur ne calcule que l'image entière
+[2026-11-29 20:57:45.082] [gpu] [info] anneau : 2 attentes d'un slot libre, 0.0 ms en tout, la plus longue 0.0 ms
+[2026-11-29 20:57:45.082] [gpu] [info] RIFE : encodage repris sur 0 passes, B seule sur 3, A et B sur 0 après une paire sans passe et 1 à froid
+[2026-11-29 20:57:45.082] [gpu] [info] RIFE ×2 : 4 paires, 4 interpolées, 0 coupes de scène, 0 dessins tenus
+[2026-11-29 20:57:45.082] [gpu] [info] profil hôte · attente des mesures de la paire : médiane 0.00 ms, p95 0.00 ms (4)
+[2026-11-29 20:57:45.443] [app] [info] play.toml se lit de nouveau : les changements de la séance y sont écrits
+[2026-11-29 20:57:45.444] [gpu] [info] SPAN par tuiles : ce moteur ne calcule que l'image entière (seul le SPAN natif les calcule)
+[2026-11-29 20:57:45.445] [gpu] [info] RIFE mouvement : 2 passes ; 0 paires à une passe, 0 à plusieurs (dont 0 sans passe au milieu)
+[2026-11-29 20:57:45.445] [gpu] [info] SPAN repris : 3 sur 9 images (33.3 %), série la plus longue 1, arrêts à la limite 0, à l'ancre 3, images abîmées 0 ; paires par pire bloc (niveaux) : jusqu'à 0.7 6, 1 0, 1.5 0, 2 0, 3 0, 5 2, au-delà 0
+[2026-11-29 20:57:45.445] [gpu] [info] SPAN par tuiles : aucune, ce moteur ne calcule que l'image entière
+[2026-11-29 20:57:45.445] [gpu] [info] anneau : 1 attentes d'un slot libre, 0.0 ms en tout, la plus longue 0.0 ms
+[2026-11-29 20:57:45.445] [gpu] [info] RIFE : encodage repris sur 0 passes, B seule sur 1, A et B sur 0 après une paire sans passe et 1 à froid
+[2026-11-29 20:57:45.445] [gpu] [info] Smooth : 0 tenues fondues en un mouvement (sur 2 sources : 0, 3 : 0, 4 : 0, 5 : 0, 6 : 0)
+[2026-11-29 20:57:45.445] [gpu] [info] RIFE ×2 : 8 paires, 2 interpolées, 0 coupes de scène, 6 dessins tenus
+[2026-11-29 20:57:45.445] [gpu] [info] profil hôte · attente des mesures de la paire : médiane 0.00 ms, p95 0.00 ms (11)
+[2026-11-29 20:57:45.445] [gpu] [info] SPAN par tuiles : ce moteur ne calcule que l'image entière (seul le SPAN natif les calcule)
+[2026-11-29 20:57:45.447] [gpu] [info] RIFE mouvement : 6 passes ; 0 paires à une passe, 2 à plusieurs (dont 1 sans passe au milieu)
+[2026-11-29 20:57:45.447] [gpu] [info] SPAN repris : 0 sur 3 images (0.0 %), série la plus longue 0, arrêts à la limite 0, à l'ancre 0, images abîmées 0 ; paires par pire bloc (niveaux) : jusqu'à 0.7 0, 1 0, 1.5 0, 2 0, 3 0, 5 2, au-delà 0
+[2026-11-29 20:57:45.447] [gpu] [info] SPAN par tuiles : aucune, ce moteur ne calcule que l'image entière
+[2026-11-29 20:57:45.447] [gpu] [info] anneau : 8 attentes d'un slot libre, 1.1 ms en tout, la plus longue 1.1 ms
+[2026-11-29 20:57:45.447] [gpu] [info] RIFE : 5 passes enfilées à l'arrivée de 2 paires, sans attendre leur slot
+[2026-11-29 20:57:45.447] [gpu] [info] RIFE : encodage repris sur 4 passes, B seule sur 1, A et B sur 0 après une paire sans passe et 1 à froid
+[2026-11-29 20:57:45.447] [gpu] [info] RIFE ×4 : 2 paires, 2 interpolées, 0 coupes de scène, 0 dessins tenus
+[2026-11-29 20:57:45.447] [gpu] [info] profil hôte · attente des mesures de la paire : médiane 0.00 ms, p95 0.00 ms (2)
+[2026-11-29 20:57:45.447] [gpu] [info] profil hôte · attente du mouvement : médiane 0.00 ms, p95 0.00 ms (1)
+[2026-11-29 20:57:45.447] [gpu] [info] SPAN par tuiles : ce moteur ne calcule que l'image entière (seul le SPAN natif les calcule)
+[2026-11-29 20:57:45.447] [gpu] [info] RIFE mouvement : 6 passes ; 0 paires à une passe, 2 à plusieurs (dont 1 sans passe au milieu)
+[2026-11-29 20:57:45.447] [gpu] [info] SPAN repris : 0 sur 3 images (0.0 %), série la plus longue 0, arrêts à la limite 0, à l'ancre 0, images abîmées 0 ; paires par pire bloc (niveaux) : jusqu'à 0.7 0, 1 0, 1.5 0, 2 0, 3 0, 5 2, au-delà 0
+[2026-11-29 20:57:45.447] [gpu] [info] SPAN par tuiles : aucune, ce moteur ne calcule que l'image entière
+[2026-11-29 20:57:45.447] [gpu] [info] anneau : 8 attentes d'un slot libre, 0.0 ms en tout, la plus longue 0.0 ms
+[2026-11-29 20:57:45.447] [gpu] [info] RIFE : encodage repris sur 4 passes, B seule sur 1, A et B sur 0 après une paire sans passe et 1 à froid
+[2026-11-29 20:57:45.447] [gpu] [info] RIFE ×4 : 2 paires, 2 interpolées, 0 coupes de scène, 0 dessins tenus
+[2026-11-29 20:57:45.447] [gpu] [info] profil hôte · attente des mesures de la paire : médiane 0.00 ms, p95 0.00 ms (2)
+[2026-11-29 20:57:45.447] [gpu] [info] profil hôte · attente du mouvement : médiane 0.00 ms, p95 0.00 ms (1)
+[2026-11-29 20:57:45.451] [gpu] [info] SPAN par tuiles : ce moteur ne calcule que l'image entière (seul le SPAN natif les calcule)
+[2026-11-29 20:57:45.452] [gpu] [info] SPAN repris : 0 sur 5 images (0.0 %), série la plus longue 0, arrêts à la limite 0, à l'ancre 0, images abîmées 0 ; paires par pire bloc (niveaux) : jusqu'à 0.7 0, 1 0, 1.5 0, 2 0, 3 0, 5 4, au-delà 0
+[2026-11-29 20:57:45.452] [gpu] [info] SPAN par tuiles : aucune, ce moteur ne calcule que l'image entière
+[2026-11-29 20:57:45.452] [gpu] [info] anneau : 3 attentes d'un slot libre, 1.0 ms en tout, la plus longue 1.0 ms
+[2026-11-29 20:57:45.452] [gpu] [info] RIFE : encodage repris sur 4 passes, B seule sur 3, A et B sur 0 après une paire sans passe et 1 à froid
+[2026-11-29 20:57:45.452] [gpu] [info] RIFE ×3 : 4 paires, 4 interpolées, 0 coupes de scène, 0 dessins tenus
+[2026-11-29 20:57:45.452] [gpu] [info] profil hôte · attente des mesures de la paire : médiane 0.00 ms, p95 0.00 ms (4)
+[2026-11-29 20:57:45.452] [gpu] [info] SPAN par tuiles : ce moteur ne calcule que l'image entière (seul le SPAN natif les calcule)
+[2026-11-29 20:57:45.453] [gpu] [info] SPAN repris : 0 sur 5 images (0.0 %), série la plus longue 0, arrêts à la limite 0, à l'ancre 0, images abîmées 0 ; paires par pire bloc (niveaux) : jusqu'à 0.7 0, 1 0, 1.5 0, 2 0, 3 0, 5 4, au-delà 0
+[2026-11-29 20:57:45.453] [gpu] [info] SPAN par tuiles : aucune, ce moteur ne calcule que l'image entière
+[2026-11-29 20:57:45.453] [gpu] [info] anneau : 3 attentes d'un slot libre, 1.0 ms en tout, la plus longue 1.0 ms
+[2026-11-29 20:57:45.453] [gpu] [info] RIFE : encodage repris sur 4 passes, B seule sur 3, A et B sur 0 après une paire sans passe et 1 à froid
+[2026-11-29 20:57:45.453] [gpu] [info] RIFE ×3 : 4 paires, 4 interpolées, 0 coupes de scène, 0 dessins tenus
+[2026-11-29 20:57:45.453] [gpu] [info] profil hôte · attente des mesures de la paire : médiane 0.00 ms, p95 0.00 ms (4)
+[2026-11-29 20:57:45.453] [gpu] [info] SPAN par tuiles : ce moteur ne calcule que l'image entière (seul le SPAN natif les calcule)
+[2026-11-29 20:57:45.854] [gpu] [info] SPAN repris : 0 sur 2 images (0.0 %), série la plus longue 0, arrêts à la limite 0, à l'ancre 0, images abîmées 0 ; paires par pire bloc (niveaux) : jusqu'à 0.7 0, 1 0, 1.5 0, 2 0, 3 0, 5 1, au-delà 0
+[2026-11-29 20:57:45.854] [gpu] [info] SPAN par tuiles : aucune, ce moteur ne calcule que l'image entière
+[2026-11-29 20:57:45.854] [gpu] [info] Interpolation : 2 instants laissés en retard sans calcul, 0 calculés après leur instant
+[2026-11-29 20:57:45.854] [gpu] [info] RIFE Auto : 1 paires, 1 interpolées, 0 coupes de scène, 0 dessins tenus
+[2026-11-29 20:57:45.854] [gpu] [info] profil hôte · attente des mesures de la paire : médiane 0.00 ms, p95 0.00 ms (1)
+[2026-11-29 20:57:45.854] [gpu] [info] SPAN par tuiles : ce moteur ne calcule que l'image entière (seul le SPAN natif les calcule)
+[2026-11-29 20:57:45.855] [gpu] [info] SPAN repris : 0 sur 6 images (0.0 %), série la plus longue 0, arrêts à la limite 0, à l'ancre 0, images abîmées 0 ; paires par pire bloc (niveaux) : jusqu'à 0.7 0, 1 0, 1.5 0, 2 0, 3 0, 5 5, au-delà 0
+[2026-11-29 20:57:45.855] [gpu] [info] SPAN par tuiles : aucune, ce moteur ne calcule que l'image entière
+[2026-11-29 20:57:45.855] [gpu] [info] profil hôte · attente des mesures de la paire : médiane 0.00 ms, p95 0.00 ms (5)
+[2026-11-29 20:57:45.855] [gpu] [info] SPAN par tuiles : ce moteur ne calcule que l'image entière (seul le SPAN natif les calcule)
+[2026-11-29 20:57:45.855] [gpu] [info] SPAN repris : 0 sur 4 images (0.0 %), série la plus longue 0, arrêts à la limite 0, à l'ancre 0, images abîmées 0 ; paires par pire bloc (niveaux) : jusqu'à 0.7 0, 1 0, 1.5 0, 2 0, 3 0, 5 3, au-delà 0
+[2026-11-29 20:57:45.855] [gpu] [info] SPAN par tuiles : aucune, ce moteur ne calcule que l'image entière
+[2026-11-29 20:57:45.855] [gpu] [info] anneau : 2 attentes d'un slot libre, 0.0 ms en tout, la plus longue 0.0 ms
+[2026-11-29 20:57:45.855] [gpu] [info] RIFE : encodage repris sur 3 passes, B seule sur 2, A et B sur 0 après une paire sans passe et 1 à froid
+[2026-11-29 20:57:45.855] [gpu] [info] RIFE ×3 : 3 paires, 3 interpolées, 0 coupes de scène, 0 dessins tenus
+[2026-11-29 20:57:45.855] [gpu] [info] profil hôte · attente des mesures de la paire : médiane 0.00 ms, p95 0.00 ms (3)
+[2026-11-29 20:57:45.855] [gpu] [info] SPAN par tuiles : ce moteur ne calcule que l'image entière (seul le SPAN natif les calcule)
+[2026-11-29 20:57:45.855] [gpu] [info] SPAN repris : 0 sur 4 images (0.0 %), série la plus longue 0, arrêts à la limite 0, à l'ancre 0, images abîmées 0 ; paires par pire bloc (niveaux) : jusqu'à 0.7 0, 1 0, 1.5 0, 2 0, 3 0, 5 3, au-delà 0
+[2026-11-29 20:57:45.855] [gpu] [info] SPAN par tuiles : aucune, ce moteur ne calcule que l'image entière
+[2026-11-29 20:57:45.855] [gpu] [info] anneau : 2 attentes d'un slot libre, 0.0 ms en tout, la plus longue 0.0 ms
+[2026-11-29 20:57:45.855] [gpu] [info] RIFE : encodage repris sur 3 passes, B seule sur 2, A et B sur 0 après une paire sans passe et 1 à froid
+[2026-11-29 20:57:45.855] [gpu] [info] RIFE ×3 : 3 paires, 3 interpolées, 0 coupes de scène, 0 dessins tenus
+[2026-11-29 20:57:45.855] [gpu] [info] profil hôte · attente des mesures de la paire : médiane 0.00 ms, p95 0.00 ms (3)
+[2026-11-29 20:57:45.855] [gpu] [info] SPAN par tuiles : ce moteur ne calcule que l'image entière (seul le SPAN natif les calcule)
+[2026-11-29 20:57:45.857] [gpu] [info] SPAN repris : 0 sur 4 images (0.0 %), série la plus longue 0, arrêts à la limite 0, à l'ancre 0, images abîmées 0 ; paires par pire bloc (niveaux) : jusqu'à 0.7 0, 1 0, 1.5 0, 2 0, 3 0, 5 3, au-delà 0
+[2026-11-29 20:57:45.857] [gpu] [info] SPAN par tuiles : aucune, ce moteur ne calcule que l'image entière
+[2026-11-29 20:57:45.857] [gpu] [info] anneau : 2 attentes d'un slot libre, 1.0 ms en tout, la plus longue 1.0 ms
+[2026-11-29 20:57:45.857] [gpu] [info] DistilDRBA : 6 passes, dont 1 sans l'image d'un côté (début, coupe) ; 0 instants sans passe (côté tenu)
+[2026-11-29 20:57:45.857] [gpu] [info] DistilDRBA ×3 : 3 paires, 3 interpolées, 0 coupes de scène, 0 dessins tenus
+[2026-11-29 20:57:45.857] [gpu] [info] profil hôte · attente des mesures de la paire : médiane 0.00 ms, p95 0.00 ms (6)
+[2026-11-29 20:57:45.857] [gpu] [info] SPAN par tuiles : ce moteur ne calcule que l'image entière (seul le SPAN natif les calcule)
+[2026-11-29 20:57:45.858] [gpu] [info] SPAN repris : 0 sur 4 images (0.0 %), série la plus longue 0, arrêts à la limite 0, à l'ancre 0, images abîmées 0 ; paires par pire bloc (niveaux) : jusqu'à 0.7 0, 1 0, 1.5 0, 2 0, 3 0, 5 3, au-delà 0
+[2026-11-29 20:57:45.858] [gpu] [info] SPAN par tuiles : aucune, ce moteur ne calcule que l'image entière
+[2026-11-29 20:57:45.858] [gpu] [info] anneau : 2 attentes d'un slot libre, 1.0 ms en tout, la plus longue 1.0 ms
+[2026-11-29 20:57:45.858] [gpu] [info] DistilDRBA : 6 passes, dont 1 sans l'image d'un côté (début, coupe) ; 0 instants sans passe (côté tenu)
+[2026-11-29 20:57:45.858] [gpu] [info] DistilDRBA ×3 : 3 paires, 3 interpolées, 0 coupes de scène, 0 dessins tenus
+[2026-11-29 20:57:45.858] [gpu] [info] profil hôte · attente des mesures de la paire : médiane 0.00 ms, p95 0.00 ms (6)
+[2026-11-29 20:57:45.858] [gpu] [info] SPAN par tuiles : ce moteur ne calcule que l'image entière (seul le SPAN natif les calcule)
+[2026-11-29 20:57:45.859] [gpu] [info] SPAN repris : 0 sur 4 images (0.0 %), série la plus longue 0, arrêts à la limite 0, à l'ancre 0, images abîmées 0 ; paires par pire bloc (niveaux) : jusqu'à 0.7 0, 1 0, 1.5 0, 2 0, 3 0, 5 3, au-delà 0
+[2026-11-29 20:57:45.859] [gpu] [info] SPAN par tuiles : aucune, ce moteur ne calcule que l'image entière
+[2026-11-29 20:57:45.859] [gpu] [info] anneau : 2 attentes d'un slot libre, 1.0 ms en tout, la plus longue 1.0 ms
+[2026-11-29 20:57:45.859] [gpu] [info] DistilDRBA : 6 passes, dont 1 sans l'image d'un côté (début, coupe) ; 0 instants sans passe (côté tenu)
+[2026-11-29 20:57:45.859] [gpu] [info] DistilDRBA ×3 : 3 paires, 3 interpolées, 0 coupes de scène, 0 dessins tenus
+[2026-11-29 20:57:45.859] [gpu] [info] profil hôte · attente des mesures de la paire : médiane 0.00 ms, p95 0.00 ms (6)
+[2026-11-29 20:57:45.859] [gpu] [info] SPAN par tuiles : ce moteur ne calcule que l'image entière (seul le SPAN natif les calcule)
+[2026-11-29 20:57:45.860] [gpu] [info] SPAN repris : 0 sur 4 images (0.0 %), série la plus longue 0, arrêts à la limite 0, à l'ancre 0, images abîmées 0 ; paires par pire bloc (niveaux) : jusqu'à 0.7 0, 1 0, 1.5 0, 2 0, 3 0, 5 3, au-delà 0
+[2026-11-29 20:57:45.860] [gpu] [info] SPAN par tuiles : aucune, ce moteur ne calcule que l'image entière
+[2026-11-29 20:57:45.860] [gpu] [info] anneau : 2 attentes d'un slot libre, 1.0 ms en tout, la plus longue 1.0 ms
+[2026-11-29 20:57:45.860] [gpu] [info] DistilDRBA : 6 passes, dont 1 sans l'image d'un côté (début, coupe) ; 0 instants sans passe (côté tenu)
+[2026-11-29 20:57:45.860] [gpu] [info] DistilDRBA ×3 : 3 paires, 3 interpolées, 0 coupes de scène, 0 dessins tenus
+[2026-11-29 20:57:45.860] [gpu] [info] profil hôte · attente des mesures de la paire : médiane 0.00 ms, p95 0.00 ms (6)
+[2026-11-29 20:57:45.860] [gpu] [info] SPAN par tuiles : ce moteur ne calcule que l'image entière (seul le SPAN natif les calcule)
+[2026-11-29 20:57:45.860] [gpu] [info] SPAN repris : 0 sur 2 images (0.0 %), série la plus longue 0, arrêts à la limite 0, à l'ancre 0, images abîmées 0
+[2026-11-29 20:57:45.860] [gpu] [info] SPAN par tuiles : aucune, ce moteur ne calcule que l'image entière
+[2026-11-29 20:57:45.860] [gpu] [info] RIFE : 1 paires en retard sur l'horloge, 2 instants sautés pour la rattraper
+[2026-11-29 20:57:45.860] [gpu] [info] RIFE ×3 : 0 paires, 0 interpolées, 0 coupes de scène, 0 dessins tenus
+[2026-11-29 20:57:45.860] [gpu] [info] profil hôte · attente des mesures de la paire : médiane 0.00 ms, p95 0.00 ms (1)
+[2026-11-29 20:57:45.861] [gpu] [info] SPAN par tuiles : ce moteur ne calcule que l'image entière (seul le SPAN natif les calcule)
+[2026-11-29 20:57:46.263] [gpu] [info] SPAN repris : 0 sur 2 images (0.0 %), série la plus longue 0, arrêts à la limite 0, à l'ancre 0, images abîmées 0 ; paires par pire bloc (niveaux) : jusqu'à 0.7 0, 1 0, 1.5 0, 2 0, 3 0, 5 1, au-delà 0
+[2026-11-29 20:57:46.263] [gpu] [info] SPAN par tuiles : aucune, ce moteur ne calcule que l'image entière
+[2026-11-29 20:57:46.263] [gpu] [info] anneau : 2 attentes d'un slot libre, 1.1 ms en tout, la plus longue 1.1 ms
+[2026-11-29 20:57:46.263] [gpu] [info] RIFE : encodage repris sur 1 passes, B seule sur 0, A et B sur 0 après une paire sans passe et 1 à froid
+[2026-11-29 20:57:46.263] [gpu] [info] RIFE Auto : 1 paires, 1 interpolées, 0 coupes de scène, 0 dessins tenus
+[2026-11-29 20:57:46.263] [gpu] [info] profil hôte · attente des mesures de la paire : médiane 0.00 ms, p95 0.00 ms (1)
+[2026-11-29 20:57:46.263] [gpu] [info] SPAN par tuiles : ce moteur ne calcule que l'image entière (seul le SPAN natif les calcule)
+[2026-11-29 20:57:46.264] [gpu] [info] paire coupée 0.120 s → 0.160 s, pire bloc 3.91 (tenue ≤ 0.70), score 0.500 (coupe > 0.120), plans : hors plans
+[2026-11-29 20:57:46.264] [gpu] [info] paire tenue 0.200 s → 0.240 s, pire bloc 0.04 (tenue ≤ 0.70), score 0.000 (coupe > 0.120), plans : hors plans
+[2026-11-29 20:57:46.264] [gpu] [info] SPAN repris : 1 sur 6 images (16.7 %), série la plus longue 1, arrêts à la limite 0, à l'ancre 0, images abîmées 0 ; paires par pire bloc (niveaux) : jusqu'à 0.7 1, 1 0, 1.5 0, 2 0, 3 0, 5 4, au-delà 0
+[2026-11-29 20:57:46.264] [gpu] [info] SPAN par tuiles : aucune, ce moteur ne calcule que l'image entière
+[2026-11-29 20:57:46.264] [gpu] [info] anneau : 2 attentes d'un slot libre, 1.0 ms en tout, la plus longue 1.0 ms
+[2026-11-29 20:57:46.264] [gpu] [info] RIFE : encodage repris sur 0 passes, B seule sur 1, A et B sur 0 après une paire sans passe et 2 à froid
+[2026-11-29 20:57:46.264] [gpu] [info] RIFE ×2 : 5 paires, 3 interpolées, 1 coupes de scène, 1 dessins tenus
+[2026-11-29 20:57:46.264] [gpu] [info] profil hôte · attente des mesures de la paire : médiane 0.00 ms, p95 0.00 ms (5)
+[2026-11-29 20:57:46.264] [gpu] [info] SPAN par tuiles : ce moteur ne calcule que l'image entière (seul le SPAN natif les calcule)
+[2026-11-29 20:57:46.265] [gpu] [info] SPAN repris : 1 sur 6 images (16.7 %), série la plus longue 1, arrêts à la limite 0, à l'ancre 0, images abîmées 0 ; paires par pire bloc (niveaux) : jusqu'à 0.7 1, 1 0, 1.5 0, 2 0, 3 0, 5 4, au-delà 0
+[2026-11-29 20:57:46.265] [gpu] [info] SPAN par tuiles : aucune, ce moteur ne calcule que l'image entière
+[2026-11-29 20:57:46.265] [gpu] [info] anneau : 2 attentes d'un slot libre, 1.0 ms en tout, la plus longue 1.0 ms
+[2026-11-29 20:57:46.265] [gpu] [info] RIFE : encodage repris sur 0 passes, B seule sur 1, A et B sur 0 après une paire sans passe et 2 à froid
+[2026-11-29 20:57:46.265] [gpu] [info] RIFE ×2 : 5 paires, 3 interpolées, 1 coupes de scène, 1 dessins tenus
+[2026-11-29 20:57:46.265] [gpu] [info] profil hôte · attente des mesures de la paire : médiane 0.00 ms, p95 0.00 ms (5)
+[2026-11-29 20:57:46.265] [gpu] [info] SPAN par tuiles : grille de 5 × 12 tuiles de 64 × 16 pixels de travail
+[2026-11-29 20:57:46.266] [gpu] [info] SPAN repris : 0 sur 6 images (0.0 %), série la plus longue 0, arrêts à la limite 0, à l'ancre 0, images abîmées 0 ; paires par pire bloc (niveaux) : jusqu'à 0.7 0, 1 0, 1.5 0, 2 0, 3 0, 5 5, au-delà 0
+[2026-11-29 20:57:46.266] [gpu] [info] SPAN par tuiles : 5 images sur 6 calculées (83.3 %), 6.7 % des tuiles recalculées (15.0 % avec le halo) ; images entières : 1 début, saut ou image abîmée
+[2026-11-29 20:57:46.266] [gpu] [info] profil hôte · attente des mesures de la paire : médiane 0.00 ms, p95 0.00 ms (5)
+[2026-11-29 20:57:46.266] [gpu] [info] SPAN par tuiles : ce moteur ne calcule que l'image entière (seul le SPAN natif les calcule)
+[2026-11-29 20:57:46.267] [gpu] [info] SPAN repris : 0 sur 6 images (0.0 %), série la plus longue 0, arrêts à la limite 0, à l'ancre 0, images abîmées 0 ; paires par pire bloc (niveaux) : jusqu'à 0.7 0, 1 0, 1.5 0, 2 0, 3 0, 5 5, au-delà 0
+[2026-11-29 20:57:46.267] [gpu] [info] SPAN par tuiles : aucune, ce moteur ne calcule que l'image entière
+[2026-11-29 20:57:46.267] [gpu] [info] anneau : 2 attentes d'un slot libre, 1.0 ms en tout, la plus longue 1.0 ms
+[2026-11-29 20:57:46.267] [gpu] [info] RIFE : encodage repris sur 0 passes, B seule sur 2, A et B sur 0 après une paire sans passe et 2 à froid
+[2026-11-29 20:57:46.267] [gpu] [info] RIFE ×2 : 5 paires, 4 interpolées, 1 coupes de scène, 0 dessins tenus
+[2026-11-29 20:57:46.267] [gpu] [info] profil hôte · attente des mesures de la paire : médiane 0.00 ms, p95 0.00 ms (5)
+[2026-11-29 20:57:46.267] [gpu] [info] SPAN par tuiles : ce moteur ne calcule que l'image entière (seul le SPAN natif les calcule)
+[2026-11-29 20:57:46.269] [gpu] [info] SPAN repris : 0 sur 5 images (0.0 %), série la plus longue 0, arrêts à la limite 0, à l'ancre 0, images abîmées 0 ; paires par pire bloc (niveaux) : jusqu'à 0.7 0, 1 0, 1.5 0, 2 0, 3 0, 5 4, au-delà 0
+[2026-11-29 20:57:46.269] [gpu] [info] SPAN par tuiles : aucune, ce moteur ne calcule que l'image entière
+[2026-11-29 20:57:46.269] [gpu] [info] anneau : 7 attentes d'un slot libre, 1.0 ms en tout, la plus longue 1.0 ms
+[2026-11-29 20:57:46.269] [gpu] [info] RIFE : encodage repris sur 20 passes, B seule sur 3, A et B sur 0 après une paire sans passe et 1 à froid
+[2026-11-29 20:57:46.269] [gpu] [info] RIFE Auto : 4 paires, 4 interpolées, 0 coupes de scène, 0 dessins tenus
+[2026-11-29 20:57:46.269] [gpu] [info] profil hôte · attente des mesures de la paire : médiane 0.00 ms, p95 0.00 ms (4)
+[2026-11-29 20:57:46.269] [gpu] [info] SPAN par tuiles : ce moteur ne calcule que l'image entière (seul le SPAN natif les calcule)
+[2026-11-29 20:57:46.269] [gpu] [info] SPAN repris : 0 sur 3 images (0.0 %), série la plus longue 0, arrêts à la limite 0, à l'ancre 0, images abîmées 0 ; paires par pire bloc (niveaux) : jusqu'à 0.7 0, 1 0, 1.5 0, 2 0, 3 0, 5 2, au-delà 0
+[2026-11-29 20:57:46.269] [gpu] [info] SPAN par tuiles : aucune, ce moteur ne calcule que l'image entière
+[2026-11-29 20:57:46.269] [gpu] [info] anneau : 1 attentes d'un slot libre, 0.0 ms en tout, la plus longue 0.0 ms
+[2026-11-29 20:57:46.269] [gpu] [info] RIFE : encodage repris sur 1 passes, B seule sur 1, A et B sur 0 après une paire sans passe et 1 à froid
+[2026-11-29 20:57:46.269] [gpu] [info] RIFE : 1 paires en retard sur l'horloge, 1 instants sautés pour la rattraper
+[2026-11-29 20:57:46.269] [gpu] [info] RIFE ×3 : 2 paires, 2 interpolées, 0 coupes de scène, 0 dessins tenus
+[2026-11-29 20:57:46.269] [gpu] [info] profil hôte · attente des mesures de la paire : médiane 0.00 ms, p95 0.00 ms (2)
+[2026-11-29 20:57:46.269] [gpu] [info] SPAN par tuiles : ce moteur ne calcule que l'image entière (seul le SPAN natif les calcule)
+[2026-11-29 20:57:46.270] [gpu] [info] RIFE mouvement : 0 passes ; 0 paires à une passe, 0 à plusieurs (dont 0 sans passe au milieu)
+[2026-11-29 20:57:46.270] [gpu] [info] SPAN repris : 0 sur 2 images (0.0 %), série la plus longue 0, arrêts à la limite 0, à l'ancre 0, images abîmées 0 ; paires par pire bloc (niveaux) : jusqu'à 0.7 0, 1 0, 1.5 0, 2 0, 3 0, 5 1, au-delà 0
+[2026-11-29 20:57:46.270] [gpu] [info] SPAN par tuiles : aucune, ce moteur ne calcule que l'image entière
+[2026-11-29 20:57:46.270] [gpu] [info] SPAN B : 0 lancés avant le premier slot, 0 parvenus à une soumission d'écriture, 0.0 ms d'avance hôte cumulée jusqu'à cette soumission
+[2026-11-29 20:57:46.270] [gpu] [info] RIFE ×2 : 1 paires, 1 interpolées, 0 coupes de scène, 0 dessins tenus
+[2026-11-29 20:57:46.270] [gpu] [info] profil hôte · attente des mesures de la paire : médiane 0.00 ms, p95 0.00 ms (1)
+[2026-11-29 20:57:46.270] [gpu] [info] SPAN par tuiles : ce moteur ne calcule que l'image entière (seul le SPAN natif les calcule)
+[2026-11-29 20:57:46.270] [gpu] [info] SPAN par tuiles : aucune, ce moteur ne calcule que l'image entière
+[2026-11-29 20:57:46.270] [gpu] [info] SPAN par tuiles : ce moteur ne calcule que l'image entière (seul le SPAN natif les calcule)
+[2026-11-29 20:57:46.272] [gpu] [info] SPAN repris : 0 sur 2 images (0.0 %), série la plus longue 0, arrêts à la limite 0, à l'ancre 0, images abîmées 0 ; paires par pire bloc (niveaux) : jusqu'à 0.7 0, 1 0, 1.5 0, 2 0, 3 0, 5 1, au-delà 0
+[2026-11-29 20:57:46.272] [gpu] [info] SPAN par tuiles : aucune, ce moteur ne calcule que l'image entière
+[2026-11-29 20:57:46.272] [gpu] [info] RIFE : encodage repris sur 0 passes, B seule sur 0, A et B sur 0 après une paire sans passe et 1 à froid
+[2026-11-29 20:57:46.272] [gpu] [info] RIFE ×2 : 1 paires, 1 interpolées, 0 coupes de scène, 0 dessins tenus
+[2026-11-29 20:57:46.272] [gpu] [info] profil hôte · attente des mesures de la paire : médiane 0.00 ms, p95 0.00 ms (1)
+[2026-11-29 20:57:46.272] [gpu] [info] SPAN par tuiles : ce moteur ne calcule que l'image entière (seul le SPAN natif les calcule)
+[2026-11-29 20:57:46.272] [gpu] [info] SPAN repris : 0 sur 3 images (0.0 %), série la plus longue 0, arrêts à la limite 0, à l'ancre 0, images abîmées 0 ; paires par pire bloc (niveaux) : jusqu'à 0.7 0, 1 0, 1.5 0, 2 0, 3 0, 5 2, au-delà 0
+[2026-11-29 20:57:46.272] [gpu] [info] SPAN par tuiles : aucune, ce moteur ne calcule que l'image entière
+[2026-11-29 20:57:46.272] [gpu] [info] anneau : 1 attentes d'un slot libre, 0.0 ms en tout, la plus longue 0.0 ms
+[2026-11-29 20:57:46.272] [gpu] [info] RIFE : encodage repris sur 2 passes, B seule sur 1, A et B sur 0 après une paire sans passe et 1 à froid
+[2026-11-29 20:57:46.272] [gpu] [info] RIFE ×3 : 2 paires, 2 interpolées, 0 coupes de scène, 0 dessins tenus
+[2026-11-29 20:57:46.272] [gpu] [info] profil hôte · attente des mesures de la paire : médiane 0.00 ms, p95 0.00 ms (2)
+[2026-11-29 20:57:46.272] [gpu] [info] SPAN par tuiles : ce moteur ne calcule que l'image entière (seul le SPAN natif les calcule)
+[2026-11-29 20:57:46.272] [gpu] [info] RIFE mouvement : 3 passes ; 3 paires à une passe, 0 à plusieurs (dont 0 sans passe au milieu)
+[2026-11-29 20:57:46.272] [gpu] [info] SPAN repris : 0 sur 4 images (0.0 %), série la plus longue 0, arrêts à la limite 0, à l'ancre 0, images abîmées 0 ; paires par pire bloc (niveaux) : jusqu'à 0.7 0, 1 0, 1.5 0, 2 0, 3 0, 5 3, au-delà 0
+[2026-11-29 20:57:46.272] [gpu] [info] SPAN par tuiles : aucune, ce moteur ne calcule que l'image entière
+[2026-11-29 20:57:46.272] [gpu] [info] anneau : 2 attentes d'un slot libre, 0.0 ms en tout, la plus longue 0.0 ms
+[2026-11-29 20:57:46.272] [gpu] [info] RIFE : encodage repris sur 0 passes, B seule sur 2, A et B sur 0 après une paire sans passe et 1 à froid
+[2026-11-29 20:57:46.272] [gpu] [info] RIFE ×3 : 3 paires, 3 interpolées, 0 coupes de scène, 0 dessins tenus
+[2026-11-29 20:57:46.272] [gpu] [info] profil hôte · attente des mesures de la paire : médiane 0.00 ms, p95 0.00 ms (3)
+[2026-11-29 20:57:46.272] [gpu] [info] profil hôte · attente du mouvement : médiane 0.00 ms, p95 0.00 ms (1)
+[2026-11-29 20:57:46.272] [gpu] [info] SPAN par tuiles : ce moteur ne calcule que l'image entière (seul le SPAN natif les calcule)
+[2026-11-29 20:57:46.272] [gpu] [info] SPAN repris : 0 sur 3 images (0.0 %), série la plus longue 0, arrêts à la limite 0, à l'ancre 0, images abîmées 0 ; paires par pire bloc (niveaux) : jusqu'à 0.7 0, 1 0, 1.5 0, 2 0, 3 0, 5 2, au-delà 0
+[2026-11-29 20:57:46.272] [gpu] [info] SPAN par tuiles : aucune, ce moteur ne calcule que l'image entière
+[2026-11-29 20:57:46.272] [gpu] [info] anneau : 1 attentes d'un slot libre, 0.0 ms en tout, la plus longue 0.0 ms
+[2026-11-29 20:57:46.272] [gpu] [info] RIFE : encodage repris sur 2 passes, B seule sur 1, A et B sur 0 après une paire sans passe et 1 à froid
+[2026-11-29 20:57:46.272] [gpu] [info] RIFE ×3 : 2 paires, 2 interpolées, 0 coupes de scène, 0 dessins tenus
+[2026-11-29 20:57:46.272] [gpu] [info] profil hôte · attente des mesures de la paire : médiane 0.00 ms, p95 0.00 ms (2)
+[2026-11-29 20:57:46.272] [gpu] [info] SPAN par tuiles : ce moteur ne calcule que l'image entière (seul le SPAN natif les calcule)
+[2026-11-29 20:57:46.272] [gpu] [info] SPAN repris : 0 sur 6 images (0.0 %), série la plus longue 0, arrêts à la limite 0, à l'ancre 0, images abîmées 0 ; paires par pire bloc (niveaux) : jusqu'à 0.7 0, 1 0, 1.5 0, 2 0, 3 0, 5 2, au-delà 0
+[2026-11-29 20:57:46.272] [gpu] [info] SPAN par tuiles : aucune, ce moteur ne calcule que l'image entière
+[2026-11-29 20:57:46.272] [gpu] [info] RIFE : encodage repris sur 1 passes, B seule sur 0, A et B sur 1 après une paire sans passe et 1 à froid
+[2026-11-29 20:57:46.272] [gpu] [info] RIFE ×3 : 2 paires, 2 interpolées, 0 coupes de scène, 0 dessins tenus
+[2026-11-29 20:57:46.272] [gpu] [info] profil hôte · attente des mesures de la paire : médiane 0.00 ms, p95 0.00 ms (5)
+[2026-11-29 20:57:46.272] [gpu] [info] SPAN par tuiles : ce moteur ne calcule que l'image entière (seul le SPAN natif les calcule)
+[2026-11-29 20:57:46.272] [gpu] [info] SPAN repris : 0 sur 5 images (0.0 %), série la plus longue 0, arrêts à la limite 0, à l'ancre 0, images abîmées 0 ; paires par pire bloc (niveaux) : jusqu'à 0.7 0, 1 0, 1.5 0, 2 0, 3 0, 5 3, au-delà 0
+[2026-11-29 20:57:46.272] [gpu] [info] SPAN par tuiles : aucune, ce moteur ne calcule que l'image entière
+[2026-11-29 20:57:46.272] [gpu] [info] anneau : 1 attentes d'un slot libre, 0.0 ms en tout, la plus longue 0.0 ms
+[2026-11-29 20:57:46.272] [gpu] [info] RIFE : encodage repris sur 0 passes, B seule sur 1, A et B sur 0 après une paire sans passe et 2 à froid
+[2026-11-29 20:57:46.272] [gpu] [info] RIFE ×2 : 3 paires, 3 interpolées, 0 coupes de scène, 0 dessins tenus
+[2026-11-29 20:57:46.272] [gpu] [info] profil hôte · attente des mesures de la paire : médiane 0.00 ms, p95 0.00 ms (3)
+[2026-11-29 20:57:46.272] [gpu] [info] grade avant le warp : pas sur cette chaîne (GMFSS, Smooth, TemporalFix ou warp avant SPAN), l'écran grade chaque image
+[2026-11-29 20:57:46.272] [gpu] [info] SPAN par tuiles : ce moteur ne calcule que l'image entière (seul le SPAN natif les calcule)
+[2026-11-29 20:57:46.273] [gpu] [info] RIFE mouvement : 4 passes ; 0 paires à une passe, 0 à plusieurs (dont 0 sans passe au milieu)
+[2026-11-29 20:57:46.273] [gpu] [info] SPAN repris : 1 sur 6 images (16.7 %), série la plus longue 1, arrêts à la limite 0, à l'ancre 0, images abîmées 0 ; paires par pire bloc (niveaux) : jusqu'à 0.7 1, 1 0, 1.5 0, 2 0, 3 0, 5 4, au-delà 0
+[2026-11-29 20:57:46.273] [gpu] [info] SPAN par tuiles : aucune, ce moteur ne calcule que l'image entière
+[2026-11-29 20:57:46.273] [gpu] [info] anneau : 2 attentes d'un slot libre, 1.0 ms en tout, la plus longue 1.0 ms
+[2026-11-29 20:57:46.273] [gpu] [info] RIFE : encodage repris sur 0 passes, B seule sur 2, A et B sur 1 après une paire sans passe et 1 à froid
+[2026-11-29 20:57:46.273] [gpu] [info] RIFE ×2 : 5 paires, 4 interpolées, 0 coupes de scène, 1 dessins tenus
+[2026-11-29 20:57:46.273] [gpu] [info] profil hôte · attente des mesures de la paire : médiane 0.00 ms, p95 0.00 ms (5)
+[2026-11-29 20:57:46.273] [gpu] [info] SPAN par tuiles : ce moteur ne calcule que l'image entière (seul le SPAN natif les calcule)
+[2026-11-29 20:57:46.273] [gpu] [info] SPAN repris : 0 sur 3 images (0.0 %), série la plus longue 0, arrêts à la limite 0, à l'ancre 0, images abîmées 0 ; paires par pire bloc (niveaux) : jusqu'à 0.7 0, 1 0, 1.5 0, 2 0, 3 0, 5 2, au-delà 0
+[2026-11-29 20:57:46.273] [gpu] [info] SPAN par tuiles : aucune, ce moteur ne calcule que l'image entière
+[2026-11-29 20:57:46.273] [gpu] [info] anneau : 1 attentes d'un slot libre, 0.0 ms en tout, la plus longue 0.0 ms
+[2026-11-29 20:57:46.273] [gpu] [info] RIFE : encodage repris sur 2 passes, B seule sur 1, A et B sur 0 après une paire sans passe et 1 à froid
+[2026-11-29 20:57:46.273] [gpu] [info] RIFE ×3 : 2 paires, 2 interpolées, 0 coupes de scène, 0 dessins tenus
+[2026-11-29 20:57:46.273] [gpu] [info] profil hôte · attente des mesures de la paire : médiane 0.00 ms, p95 0.00 ms (2)
+[2026-11-29 20:57:46.273] [gpu] [info] SPAN par tuiles : ce moteur ne calcule que l'image entière (seul le SPAN natif les calcule)
+[2026-11-29 20:57:46.274] [gpu] [info] SPAN repris : 0 sur 4 images (0.0 %), série la plus longue 0, arrêts à la limite 0, à l'ancre 0, images abîmées 0 ; paires par pire bloc (niveaux) : jusqu'à 0.7 0, 1 0, 1.5 0, 2 0, 3 0, 5 3, au-delà 0
+[2026-11-29 20:57:46.274] [gpu] [info] SPAN par tuiles : aucune, ce moteur ne calcule que l'image entière
+[2026-11-29 20:57:46.274] [gpu] [info] anneau : 3 attentes d'un slot libre, 0.0 ms en tout, la plus longue 0.0 ms
+[2026-11-29 20:57:46.274] [gpu] [info] RIFE : encodage repris sur 0 passes, B seule sur 2, A et B sur 0 après une paire sans passe et 1 à froid
+[2026-11-29 20:57:46.274] [gpu] [info] RIFE ×2 : 3 paires, 3 interpolées, 0 coupes de scène, 0 dessins tenus
+[2026-11-29 20:57:46.274] [gpu] [info] profil hôte · attente des mesures de la paire : médiane 0.00 ms, p95 0.00 ms (3)
+[2026-11-29 20:57:46.274] [gpu] [info] SPAN par tuiles : ce moteur ne calcule que l'image entière (seul le SPAN natif les calcule)
+[2026-11-29 20:57:46.274] [gpu] [info] SPAN repris : 0 sur 4 images (0.0 %), série la plus longue 0, arrêts à la limite 0, à l'ancre 0, images abîmées 0 ; paires par pire bloc (niveaux) : jusqu'à 0.7 0, 1 0, 1.5 0, 2 0, 3 0, 5 3, au-delà 0
+[2026-11-29 20:57:46.274] [gpu] [info] SPAN par tuiles : aucune, ce moteur ne calcule que l'image entière
+[2026-11-29 20:57:46.274] [gpu] [info] anneau : 1 attentes d'un slot libre, 0.0 ms en tout, la plus longue 0.0 ms
+[2026-11-29 20:57:46.274] [gpu] [info] RIFE : encodage repris sur 0 passes, B seule sur 2, A et B sur 0 après une paire sans passe et 1 à froid
+[2026-11-29 20:57:46.274] [gpu] [info] RIFE ×2 : 3 paires, 3 interpolées, 0 coupes de scène, 0 dessins tenus
+[2026-11-29 20:57:46.274] [gpu] [info] profil hôte · attente des mesures de la paire : médiane 0.00 ms, p95 0.00 ms (3)
+[2026-11-29 20:57:46.274] [gpu] [info] SPAN par tuiles : ce moteur ne calcule que l'image entière (seul le SPAN natif les calcule)
+[2026-11-29 20:57:46.275] [gpu] [info] RIFE mouvement : 4 passes ; 0 paires à une passe, 0 à plusieurs (dont 0 sans passe au milieu)
+[2026-11-29 20:57:46.275] [gpu] [info] SPAN repris : 1 sur 6 images (16.7 %), série la plus longue 1, arrêts à la limite 0, à l'ancre 0, images abîmées 0 ; paires par pire bloc (niveaux) : jusqu'à 0.7 1, 1 0, 1.5 0, 2 0, 3 0, 5 4, au-delà 0
+[2026-11-29 20:57:46.275] [gpu] [info] SPAN par tuiles : aucune, ce moteur ne calcule que l'image entière
+[2026-11-29 20:57:46.275] [gpu] [info] anneau : 2 attentes d'un slot libre, 1.0 ms en tout, la plus longue 1.0 ms
+[2026-11-29 20:57:46.275] [gpu] [info] RIFE : encodage repris sur 0 passes, B seule sur 2, A et B sur 1 après une paire sans passe et 1 à froid
+[2026-11-29 20:57:46.275] [gpu] [info] RIFE ×2 : 5 paires, 4 interpolées, 0 coupes de scène, 1 dessins tenus
+[2026-11-29 20:57:46.275] [gpu] [info] profil hôte · attente des mesures de la paire : médiane 0.00 ms, p95 0.00 ms (5)
+[2026-11-29 20:57:46.387] [gpu] [info] SPAN par tuiles : ce moteur ne calcule que l'image entière (seul le SPAN natif les calcule)
+[2026-11-29 20:57:46.388] [gpu] [info] RIFE mouvement : 4 passes ; 0 paires à une passe, 0 à plusieurs (dont 0 sans passe au milieu)
+[2026-11-29 20:57:46.388] [gpu] [info] SPAN repris : 1 sur 6 images (16.7 %), série la plus longue 1, arrêts à la limite 0, à l'ancre 0, images abîmées 0 ; paires par pire bloc (niveaux) : jusqu'à 0.7 1, 1 0, 1.5 0, 2 0, 3 0, 5 4, au-delà 0
+[2026-11-29 20:57:46.388] [gpu] [info] SPAN par tuiles : aucune, ce moteur ne calcule que l'image entière
+[2026-11-29 20:57:46.388] [gpu] [info] anneau : 2 attentes d'un slot libre, 1.0 ms en tout, la plus longue 1.0 ms
+[2026-11-29 20:57:46.388] [gpu] [info] RIFE : encodage repris sur 0 passes, B seule sur 2, A et B sur 1 après une paire sans passe et 1 à froid
+[2026-11-29 20:57:46.388] [gpu] [info] RIFE ×2 : 5 paires, 4 interpolées, 0 coupes de scène, 1 dessins tenus
+[2026-11-29 20:57:46.388] [gpu] [info] profil hôte · attente des mesures de la paire : médiane 0.00 ms, p95 0.00 ms (5)
+[2026-11-29 20:57:46.388] [gpu] [info] SPAN par tuiles : ce moteur ne calcule que l'image entière (seul le SPAN natif les calcule)
+[2026-11-29 20:57:46.388] [gpu] [info] RIFE mouvement : 0 passes ; 0 paires à une passe, 0 à plusieurs (dont 0 sans passe au milieu)
+[2026-11-29 20:57:46.388] [gpu] [info] SPAN repris : 2 sur 4 images (50.0 %), série la plus longue 1, arrêts à la limite 0, à l'ancre 1, images abîmées 0 ; paires par pire bloc (niveaux) : jusqu'à 0.7 3, 1 0, 1.5 0, 2 0, 3 0, 5 0, au-delà 0
+[2026-11-29 20:57:46.388] [gpu] [info] SPAN par tuiles : aucune, ce moteur ne calcule que l'image entière
+[2026-11-29 20:57:46.388] [gpu] [info] Smooth : 0 tenues fondues en un mouvement (sur 2 sources : 0, 3 : 0, 4 : 0, 5 : 0, 6 : 0)
+[2026-11-29 20:57:46.388] [gpu] [info] RIFE ×2 : 3 paires, 0 interpolées, 0 coupes de scène, 3 dessins tenus
+[2026-11-29 20:57:46.388] [gpu] [info] profil hôte · attente des mesures de la paire : médiane 0.00 ms, p95 0.00 ms (4)
+[2026-11-29 20:57:46.389] [gpu] [info] SPAN par tuiles : ce moteur ne calcule que l'image entière (seul le SPAN natif les calcule)
+[2026-11-29 20:57:46.390] [gpu] [info] GMFSS union : 3 paires, 6 fusions, 2 paires en avance dont 2 reprises et 0 sans fusion
+[2026-11-29 20:57:46.390] [gpu] [info] GMFSS seul : 0 avances reprises sans instant à temps, 0 avances évitées (échéance passée)
+[2026-11-29 20:57:46.390] [gpu] [info] SPAN repris : 0 sur 4 images (0.0 %), série la plus longue 0, arrêts à la limite 0, à l'ancre 0, images abîmées 0 ; paires par pire bloc (niveaux) : jusqu'à 0.7 0, 1 0, 1.5 0, 2 0, 3 0, 5 3, au-delà 0
+[2026-11-29 20:57:46.390] [gpu] [info] SPAN par tuiles : aucune, ce moteur ne calcule que l'image entière
+[2026-11-29 20:57:46.390] [gpu] [info] anneau : 2 attentes d'un slot libre, 0.0 ms en tout, la plus longue 0.0 ms
+[2026-11-29 20:57:46.390] [gpu] [info] GMFSS union ×3 : 3 paires, 3 interpolées, 0 coupes de scène, 0 dessins tenus
+[2026-11-29 20:57:46.390] [gpu] [info] profil hôte · attente des mesures de la paire : médiane 0.00 ms, p95 0.00 ms (3)
+[2026-11-29 20:57:46.390] [gpu] [info] SPAN par tuiles : ce moteur ne calcule que l'image entière (seul le SPAN natif les calcule)
+[2026-11-29 20:57:46.390] [gpu] [info] RIFE mouvement : 3 passes ; 0 paires à une passe, 1 à plusieurs (dont 0 sans passe au milieu)
+[2026-11-29 20:57:46.390] [gpu] [info] SPAN repris : 0 sur 2 images (0.0 %), série la plus longue 0, arrêts à la limite 0, à l'ancre 0, images abîmées 0 ; paires par pire bloc (niveaux) : jusqu'à 0.7 0, 1 0, 1.5 0, 2 0, 3 0, 5 1, au-delà 0
+[2026-11-29 20:57:46.390] [gpu] [info] SPAN par tuiles : aucune, ce moteur ne calcule que l'image entière
+[2026-11-29 20:57:46.390] [gpu] [info] anneau : 4 attentes d'un slot libre, 0.0 ms en tout, la plus longue 0.0 ms
+[2026-11-29 20:57:46.390] [gpu] [info] RIFE : encodage repris sur 2 passes, B seule sur 0, A et B sur 0 après une paire sans passe et 1 à froid
+[2026-11-29 20:57:46.390] [gpu] [info] RIFE ×4 : 1 paires, 1 interpolées, 0 coupes de scène, 0 dessins tenus
+[2026-11-29 20:57:46.390] [gpu] [info] profil hôte · attente des mesures de la paire : médiane 0.00 ms, p95 0.00 ms (1)
+[2026-11-29 20:57:46.390] [gpu] [info] profil hôte · attente du mouvement : médiane 0.00 ms, p95 0.00 ms (1)
+[2026-11-29 20:57:46.390] [gpu] [info] SPAN par tuiles : ce moteur ne calcule que l'image entière (seul le SPAN natif les calcule)
+[2026-11-29 20:57:46.390] [gpu] [info] RIFE mouvement : 3 passes ; 0 paires à une passe, 1 à plusieurs (dont 0 sans passe au milieu)
+[2026-11-29 20:57:46.390] [gpu] [info] SPAN repris : 0 sur 2 images (0.0 %), série la plus longue 0, arrêts à la limite 0, à l'ancre 0, images abîmées 0 ; paires par pire bloc (niveaux) : jusqu'à 0.7 0, 1 0, 1.5 0, 2 0, 3 0, 5 1, au-delà 0
+[2026-11-29 20:57:46.390] [gpu] [info] SPAN par tuiles : aucune, ce moteur ne calcule que l'image entière
+[2026-11-29 20:57:46.390] [gpu] [info] anneau : 4 attentes d'un slot libre, 0.0 ms en tout, la plus longue 0.0 ms
+[2026-11-29 20:57:46.390] [gpu] [info] SPAN B : 1 lancés avant le premier slot, 1 parvenus à une soumission d'écriture, 0.0 ms d'avance hôte cumulée jusqu'à cette soumission
+[2026-11-29 20:57:46.390] [gpu] [info] RIFE : encodage repris sur 2 passes, B seule sur 0, A et B sur 0 après une paire sans passe et 1 à froid
+[2026-11-29 20:57:46.390] [gpu] [info] RIFE ×4 : 1 paires, 1 interpolées, 0 coupes de scène, 0 dessins tenus
+[2026-11-29 20:57:46.390] [gpu] [info] profil hôte · attente des mesures de la paire : médiane 0.00 ms, p95 0.00 ms (1)
+[2026-11-29 20:57:46.390] [gpu] [info] profil hôte · attente du mouvement : médiane 0.00 ms, p95 0.00 ms (1)
+[2026-11-29 20:57:46.390] [gpu] [info] SPAN par tuiles : ce moteur ne calcule que l'image entière (seul le SPAN natif les calcule)
+[2026-11-29 20:57:46.390] [gpu] [info] RIFE mouvement : 3 passes ; 3 paires à une passe, 0 à plusieurs (dont 0 sans passe au milieu)
+[2026-11-29 20:57:46.390] [gpu] [info] SPAN repris : 0 sur 4 images (0.0 %), série la plus longue 0, arrêts à la limite 0, à l'ancre 0, images abîmées 0 ; paires par pire bloc (niveaux) : jusqu'à 0.7 0, 1 0, 1.5 0, 2 0, 3 0, 5 3, au-delà 0
+[2026-11-29 20:57:46.390] [gpu] [info] SPAN par tuiles : aucune, ce moteur ne calcule que l'image entière
+[2026-11-29 20:57:46.390] [gpu] [info] anneau : 2 attentes d'un slot libre, 0.0 ms en tout, la plus longue 0.0 ms
+[2026-11-29 20:57:46.390] [gpu] [info] RIFE : encodage repris sur 0 passes, B seule sur 2, A et B sur 0 après une paire sans passe et 1 à froid
+[2026-11-29 20:57:46.390] [gpu] [info] RIFE ×3 : 3 paires, 3 interpolées, 0 coupes de scène, 0 dessins tenus
+[2026-11-29 20:57:46.390] [gpu] [info] profil hôte · attente des mesures de la paire : médiane 0.00 ms, p95 0.00 ms (3)
+[2026-11-29 20:57:46.390] [gpu] [info] profil hôte · attente du mouvement : médiane 0.00 ms, p95 0.00 ms (1)
+[2026-11-29 20:57:46.390] [gpu] [info] SPAN par tuiles : ce moteur ne calcule que l'image entière (seul le SPAN natif les calcule)
+[2026-11-29 20:57:46.390] [gpu] [info] images intermédiaires écrites directement dans le slot du ring
+[2026-11-29 20:57:46.390] [gpu] [info] RIFE mouvement : 3 passes ; 3 paires à une passe, 0 à plusieurs (dont 0 sans passe au milieu)
+[2026-11-29 20:57:46.390] [gpu] [info] SPAN repris : 0 sur 4 images (0.0 %), série la plus longue 0, arrêts à la limite 0, à l'ancre 0, images abîmées 0 ; paires par pire bloc (niveaux) : jusqu'à 0.7 0, 1 0, 1.5 0, 2 0, 3 0, 5 3, au-delà 0
+[2026-11-29 20:57:46.390] [gpu] [info] SPAN par tuiles : aucune, ce moteur ne calcule que l'image entière
+[2026-11-29 20:57:46.390] [gpu] [info] anneau : 2 attentes d'un slot libre, 0.0 ms en tout, la plus longue 0.0 ms
+[2026-11-29 20:57:46.390] [gpu] [info] RIFE : encodage repris sur 0 passes, B seule sur 2, A et B sur 0 après une paire sans passe et 1 à froid
+[2026-11-29 20:57:46.390] [gpu] [info] RIFE ×3 : 3 paires, 3 interpolées, 0 coupes de scène, 0 dessins tenus
+[2026-11-29 20:57:46.390] [gpu] [info] profil hôte · attente des mesures de la paire : médiane 0.00 ms, p95 0.00 ms (3)
+[2026-11-29 20:57:46.390] [gpu] [info] profil hôte · attente du mouvement : médiane 0.00 ms, p95 0.00 ms (1)
+[2026-11-29 20:57:46.390] [gpu] [info] RIFE mouvement : 3 passes ; 3 paires à une passe, 0 à plusieurs (dont 0 sans passe au milieu)
+[2026-11-29 20:57:46.390] [gpu] [info] anneau : 2 attentes d'un slot libre, 0.0 ms en tout, la plus longue 0.0 ms
+[2026-11-29 20:57:46.390] [gpu] [info] RIFE : encodage repris sur 0 passes, B seule sur 2, A et B sur 0 après une paire sans passe et 1 à froid
+[2026-11-29 20:57:46.390] [gpu] [info] RIFE ×3 : 3 paires, 3 interpolées, 0 coupes de scène, 0 dessins tenus
+[2026-11-29 20:57:46.390] [gpu] [info] profil hôte · attente des mesures de la paire : médiane 0.00 ms, p95 0.00 ms (3)
+[2026-11-29 20:57:46.390] [gpu] [info] profil hôte · attente du mouvement : médiane 0.00 ms, p95 0.00 ms (1)
+[2026-11-29 20:57:46.390] [gpu] [info] images intermédiaires écrites directement dans le slot du ring
+[2026-11-29 20:57:46.390] [gpu] [info] RIFE mouvement : 3 passes ; 3 paires à une passe, 0 à plusieurs (dont 0 sans passe au milieu)
+[2026-11-29 20:57:46.390] [gpu] [info] anneau : 2 attentes d'un slot libre, 0.0 ms en tout, la plus longue 0.0 ms
+[2026-11-29 20:57:46.390] [gpu] [info] RIFE : encodage repris sur 0 passes, B seule sur 2, A et B sur 0 après une paire sans passe et 1 à froid
+[2026-11-29 20:57:46.390] [gpu] [info] RIFE ×3 : 3 paires, 3 interpolées, 0 coupes de scène, 0 dessins tenus
+[2026-11-29 20:57:46.390] [gpu] [info] profil hôte · attente des mesures de la paire : médiane 0.00 ms, p95 0.00 ms (3)
+[2026-11-29 20:57:46.390] [gpu] [info] profil hôte · attente du mouvement : médiane 0.00 ms, p95 0.00 ms (1)
+[2026-11-29 20:57:46.391] [gpu] [info] SPAN par tuiles : ce moteur ne calcule que l'image entière (seul le SPAN natif les calcule)
+[2026-11-29 20:57:46.391] [gpu] [info] GMFSS union : 0 paires, 0 fusions, 0 paires en avance dont 0 reprises et 0 sans fusion
+[2026-11-29 20:57:46.391] [gpu] [info] GMFSS seul : 0 avances reprises sans instant à temps, 0 avances évitées (échéance passée)
+[2026-11-29 20:57:46.391] [gpu] [info] SPAN par tuiles : aucune, ce moteur ne calcule que l'image entière
+[2026-11-29 20:57:46.391] [gpu] [info] GMFSS union ×2 : 0 paires, 0 interpolées, 0 coupes de scène, 0 dessins tenus
+[2026-11-29 20:57:46.391] [gpu] [info] SPAN par tuiles : ce moteur ne calcule que l'image entière (seul le SPAN natif les calcule)
+[2026-11-29 20:57:46.391] [gpu] [info] GMFSS union : 0 paires, 0 fusions, 0 paires en avance dont 0 reprises et 0 sans fusion
+[2026-11-29 20:57:46.391] [gpu] [info] GMFSS seul : 0 avances reprises sans instant à temps, 0 avances évitées (échéance passée)
+[2026-11-29 20:57:46.391] [gpu] [info] SPAN par tuiles : aucune, ce moteur ne calcule que l'image entière
+[2026-11-29 20:57:46.391] [gpu] [info] GMFSS union ×2 : 0 paires, 0 interpolées, 0 coupes de scène, 0 dessins tenus
+[2026-11-29 20:57:46.393] [gpu] [info] SPAN par tuiles : ce moteur ne calcule que l'image entière (seul le SPAN natif les calcule)
+[2026-11-29 20:57:46.693] [gpu] [info] SPAN repris : 0 sur 2 images (0.0 %), série la plus longue 0, arrêts à la limite 0, à l'ancre 0, images abîmées 0
+[2026-11-29 20:57:46.693] [gpu] [info] SPAN par tuiles : aucune, ce moteur ne calcule que l'image entière
+[2026-11-29 20:57:46.693] [gpu] [info] 3 images source sautées avant calcul, déjà passées : la chaîne est plus lente que la vidéo
+[2026-11-29 20:57:47.560] [gpu] [info] SPAN par tuiles : ce moteur ne calcule que l'image entière (seul le SPAN natif les calcule)
+[2026-11-29 20:57:47.560] [gpu] [info] stabilisation temporelle : 9 tampons de 320x180 (traits à 0 canaux), 4 images d'avance
+[2026-11-29 20:57:47.560] [gpu] [info] stabilisation temporelle : 6 passes, 6 reflétées à un bord, 6 ingestions brutes encodées une fois
+[2026-11-29 20:57:47.560] [gpu] [info] SPAN repris : 0 sur 6 images (0.0 %), série la plus longue 0, arrêts à la limite 0, à l'ancre 0, images abîmées 0 ; paires par pire bloc (niveaux) : jusqu'à 0.7 0, 1 0, 1.5 0, 2 0, 3 0, 5 5, au-delà 0
+[2026-11-29 20:57:47.560] [gpu] [info] SPAN par tuiles : aucune, ce moteur ne calcule que l'image entière
+[2026-11-29 20:57:47.560] [gpu] [info] anneau : 1 attentes d'un slot libre, 0.0 ms en tout, la plus longue 0.0 ms
+[2026-11-29 20:57:47.560] [gpu] [info] profil hôte · attente des mesures de la paire : médiane 0.00 ms, p95 0.00 ms (5)
+[2026-11-29 20:57:47.560] [app] [warning] kirari-play-newer.toml : version 2 plus récente que 1, clés inconnues gardées
+[2026-11-29 20:57:47.560] [app] [warning] kirari-play-newer.toml : valeur écartée, défaut gardé (interpolation.engine : « rife425_fused »)
+[2026-11-29 20:57:47.562] [app] [warning] kirari-play-newer.toml : version 2 plus récente que 1, clés inconnues gardées
+[2026-11-29 20:57:47.562] [app] [warning] kirari-play-newer.toml : valeur écartée, défaut gardé (interpolation.engine : « rife425_fused »)
+[2026-11-29 20:57:47.563] [app] [warning] kirari-play-newer.toml : version 2 plus récente que 1, clés inconnues gardées
+[2026-11-29 20:57:48.285] [gpu] [info] SPAN par tuiles : ce moteur ne calcule que l'image entière (seul le SPAN natif les calcule)
+[2026-11-29 20:57:48.285] [gpu] [info] SPAN repris : 0 sur 3 images (0.0 %), série la plus longue 0, arrêts à la limite 0, à l'ancre 0, images abîmées 0 ; paires par pire bloc (niveaux) : jusqu'à 0.7 0, 1 0, 1.5 0, 2 0, 3 0, 5 2, au-delà 0
+[2026-11-29 20:57:48.285] [gpu] [info] SPAN par tuiles : aucune, ce moteur ne calcule que l'image entière
+[2026-11-29 20:57:48.285] [gpu] [info] anneau : 1 attentes d'un slot libre, 0.0 ms en tout, la plus longue 0.0 ms
+[2026-11-29 20:57:48.285] [gpu] [info] DistilDRBA : 2 passes, dont 0 sans l'image d'un côté (début, coupe) ; 0 instants sans passe (côté tenu)
+[2026-11-29 20:57:48.285] [gpu] [info] DistilDRBA ×2 : 2 paires, 2 interpolées, 0 coupes de scène, 0 dessins tenus
+[2026-11-29 20:57:48.285] [gpu] [info] profil hôte · attente des mesures de la paire : médiane 0.00 ms, p95 0.00 ms (4)
+[2026-11-29 20:57:48.285] [gpu] [info] SPAN par tuiles : ce moteur ne calcule que l'image entière (seul le SPAN natif les calcule)
+[2026-11-29 20:57:48.285] [gpu] [info] SPAN repris : 0 sur 3 images (0.0 %), série la plus longue 0, arrêts à la limite 0, à l'ancre 0, images abîmées 0 ; paires par pire bloc (niveaux) : jusqu'à 0.7 0, 1 0, 1.5 0, 2 0, 3 0, 5 2, au-delà 0
+[2026-11-29 20:57:48.285] [gpu] [info] SPAN par tuiles : aucune, ce moteur ne calcule que l'image entière
+[2026-11-29 20:57:48.285] [gpu] [info] anneau : 1 attentes d'un slot libre, 0.0 ms en tout, la plus longue 0.0 ms
+[2026-11-29 20:57:48.285] [gpu] [info] DistilDRBA : 2 passes, dont 0 sans l'image d'un côté (début, coupe) ; 0 instants sans passe (côté tenu)
+[2026-11-29 20:57:48.285] [gpu] [info] DistilDRBA ×2 : 2 paires, 2 interpolées, 0 coupes de scène, 0 dessins tenus
+[2026-11-29 20:57:48.285] [gpu] [info] profil hôte · attente des mesures de la paire : médiane 0.00 ms, p95 0.00 ms (4)
+[2026-11-29 20:57:48.285] [gpu] [info] SPAN par tuiles : ce moteur ne calcule que l'image entière (seul le SPAN natif les calcule)
+[2026-11-29 20:57:48.286] [gpu] [info] GMFSS union : 4 paires, 4 fusions, 3 paires en avance dont 3 reprises et 0 sans fusion
+[2026-11-29 20:57:48.286] [gpu] [info] GMFSS seul : 0 avances reprises sans instant à temps, 0 avances évitées (échéance passée)
+[2026-11-29 20:57:48.286] [gpu] [info] SPAN repris : 0 sur 5 images (0.0 %), série la plus longue 0, arrêts à la limite 0, à l'ancre 0, images abîmées 0 ; paires par pire bloc (niveaux) : jusqu'à 0.7 0, 1 0, 1.5 0, 2 0, 3 0, 5 4, au-delà 0
+[2026-11-29 20:57:48.286] [gpu] [info] SPAN par tuiles : aucune, ce moteur ne calcule que l'image entière
+[2026-11-29 20:57:48.286] [gpu] [info] anneau : 2 attentes d'un slot libre, 1.0 ms en tout, la plus longue 1.0 ms
+[2026-11-29 20:57:48.286] [gpu] [info] GMFSS union ×2 : 4 paires, 4 interpolées, 0 coupes de scène, 0 dessins tenus
+[2026-11-29 20:57:48.286] [gpu] [info] profil hôte · attente des mesures de la paire : médiane 0.00 ms, p95 0.00 ms (4)
+[2026-11-29 20:57:48.286] [gpu] [info] SPAN par tuiles : ce moteur ne calcule que l'image entière (seul le SPAN natif les calcule)
+[2026-11-29 20:57:48.287] [gpu] [info] GMFSS union : 6 paires, 6 fusions, 4 paires en avance dont 4 reprises et 0 sans fusion
+[2026-11-29 20:57:48.287] [gpu] [info] GMFSS seul : 0 avances reprises sans instant à temps, 0 avances évitées (échéance passée)
+[2026-11-29 20:57:48.287] [gpu] [info] SPAN repris : 0 sur 8 images (0.0 %), série la plus longue 0, arrêts à la limite 0, à l'ancre 0, images abîmées 0 ; paires par pire bloc (niveaux) : jusqu'à 0.7 0, 1 0, 1.5 0, 2 0, 3 0, 5 6, au-delà 0
+[2026-11-29 20:57:48.287] [gpu] [info] SPAN par tuiles : aucune, ce moteur ne calcule que l'image entière
+[2026-11-29 20:57:48.287] [gpu] [info] anneau : 3 attentes d'un slot libre, 1.0 ms en tout, la plus longue 1.0 ms
+[2026-11-29 20:57:48.287] [gpu] [info] GMFSS union ×2 : 6 paires, 6 interpolées, 0 coupes de scène, 0 dessins tenus
+[2026-11-29 20:57:48.287] [gpu] [info] profil hôte · attente des mesures de la paire : médiane 0.00 ms, p95 0.00 ms (6)
+[2026-11-29 20:57:48.287] [gpu] [info] SPAN par tuiles : ce moteur ne calcule que l'image entière (seul le SPAN natif les calcule)
+[2026-11-29 20:57:48.287] [gpu] [info] RIFE mouvement : 12 passes ; 0 paires à une passe, 5 à plusieurs (dont 3 sans passe au milieu)
+[2026-11-29 20:57:48.287] [gpu] [info] SPAN repris : 0 sur 7 images (0.0 %), série la plus longue 0, arrêts à la limite 0, à l'ancre 0, images abîmées 0 ; paires par pire bloc (niveaux) : jusqu'à 0.7 0, 1 0, 1.5 0, 2 0, 3 0, 5 6, au-delà 0
+[2026-11-29 20:57:48.287] [gpu] [info] SPAN par tuiles : aucune, ce moteur ne calcule que l'image entière
+[2026-11-29 20:57:48.287] [gpu] [info] anneau : 3 attentes d'un slot libre, 0.0 ms en tout, la plus longue 0.0 ms
+[2026-11-29 20:57:48.287] [gpu] [info] RIFE : 10 passes enfilées à l'arrivée de 5 paires, sans attendre leur slot
+[2026-11-29 20:57:48.287] [gpu] [info] RIFE : encodage repris sur 7 passes, B seule sur 3, A et B sur 0 après une paire sans passe et 2 à froid
+[2026-11-29 20:57:48.287] [gpu] [info] RIFE ×3 : 6 paires, 5 interpolées, 1 coupes de scène, 0 dessins tenus
+[2026-11-29 20:57:48.287] [gpu] [info] profil hôte · attente des mesures de la paire : médiane 0.00 ms, p95 0.00 ms (6)
+[2026-11-29 20:57:48.287] [gpu] [info] profil hôte · attente du mouvement : médiane 0.00 ms, p95 0.00 ms (2)
+[2026-11-29 20:57:48.290] [app] [warning] play.toml invalide : copie gardée dans play.toml.invalide-20261129-195748
+[2026-11-29 20:57:48.290] [app] [warning] play.toml invalide : copie gardée dans play.toml.invalide-20261129-195748
+[2026-11-29 20:57:49.341] [app] [warning] play.toml invalide : copie gardée dans play.toml.invalide-20261129-195749
+[2026-11-29 20:57:50.391] [app] [warning] play.toml invalide : copie gardée dans play.toml.invalide-20261129-195750
+[2026-11-29 20:57:51.441] [app] [warning] play.toml invalide : copie gardée dans play.toml.invalide-20261129-195751
+[2026-11-29 20:57:52.492] [app] [warning] play.toml invalide : copie gardée dans play.toml.invalide-20261129-195752
+[2026-11-29 20:57:53.542] [app] [warning] play.toml invalide : copie gardée dans play.toml.invalide-20261129-195753
+[2026-11-29 20:57:54.594] [gpu] [info] SPAN par tuiles : ce moteur ne calcule que l'image entière (seul le SPAN natif les calcule)
+[2026-11-29 20:57:54.594] [gpu] [info] RIFE mouvement : 2 passes ; 0 paires à une passe, 0 à plusieurs (dont 0 sans passe au milieu)
+[2026-11-29 20:57:54.594] [gpu] [info] SPAN repris : 1 sur 4 images (25.0 %), série la plus longue 1, arrêts à la limite 0, à l'ancre 0, images abîmées 0 ; paires par pire bloc (niveaux) : jusqu'à 0.7 1, 1 0, 1.5 0, 2 0, 3 0, 5 2, au-delà 0
+[2026-11-29 20:57:54.594] [gpu] [info] SPAN par tuiles : aucune, ce moteur ne calcule que l'image entière
+[2026-11-29 20:57:54.594] [gpu] [info] anneau : 1 attentes d'un slot libre, 0.0 ms en tout, la plus longue 0.0 ms
+[2026-11-29 20:57:54.594] [gpu] [info] RIFE : encodage repris sur 0 passes, B seule sur 1, A et B sur 0 après une paire sans passe et 1 à froid
+[2026-11-29 20:57:54.594] [gpu] [info] RIFE ×2 : 3 paires, 2 interpolées, 0 coupes de scène, 1 dessins tenus
+[2026-11-29 20:57:54.594] [gpu] [info] profil hôte · attente des mesures de la paire : médiane 0.00 ms, p95 0.00 ms (3)
+[2026-11-29 20:57:54.594] [gpu] [info] SPAN par tuiles : ce moteur ne calcule que l'image entière (seul le SPAN natif les calcule)
+[2026-11-29 20:57:54.595] [gpu] [info] RIFE mouvement : 2 passes ; 0 paires à une passe, 0 à plusieurs (dont 0 sans passe au milieu)
+[2026-11-29 20:57:54.595] [gpu] [info] SPAN repris : 1 sur 4 images (25.0 %), série la plus longue 1, arrêts à la limite 0, à l'ancre 0, images abîmées 0 ; paires par pire bloc (niveaux) : jusqu'à 0.7 1, 1 0, 1.5 0, 2 0, 3 0, 5 2, au-delà 0
+[2026-11-29 20:57:54.595] [gpu] [info] SPAN par tuiles : aucune, ce moteur ne calcule que l'image entière
+[2026-11-29 20:57:54.595] [gpu] [info] anneau : 1 attentes d'un slot libre, 0.0 ms en tout, la plus longue 0.0 ms
+[2026-11-29 20:57:54.595] [gpu] [info] RIFE : encodage repris sur 0 passes, B seule sur 1, A et B sur 0 après une paire sans passe et 1 à froid
+[2026-11-29 20:57:54.595] [gpu] [info] RIFE ×2 : 3 paires, 2 interpolées, 0 coupes de scène, 1 dessins tenus
+[2026-11-29 20:57:54.595] [gpu] [info] profil hôte · attente des mesures de la paire : médiane 0.00 ms, p95 0.00 ms (3)
+[2026-11-29 20:57:54.595] [gpu] [info] SPAN par tuiles : ce moteur ne calcule que l'image entière (seul le SPAN natif les calcule)
+[2026-11-29 20:57:54.595] [gpu] [info] RIFE mouvement : 3 passes ; 1 paires à une passe, 1 à plusieurs (dont 1 sans passe au milieu)
+[2026-11-29 20:57:54.595] [gpu] [info] SPAN repris : 1 sur 4 images (25.0 %), série la plus longue 1, arrêts à la limite 0, à l'ancre 0, images abîmées 0 ; paires par pire bloc (niveaux) : jusqu'à 0.7 1, 1 0, 1.5 0, 2 0, 3 0, 5 2, au-delà 0
+[2026-11-29 20:57:54.595] [gpu] [info] SPAN par tuiles : aucune, ce moteur ne calcule que l'image entière
+[2026-11-29 20:57:54.595] [gpu] [info] anneau : 1 attentes d'un slot libre, 0.0 ms en tout, la plus longue 0.0 ms
+[2026-11-29 20:57:54.595] [gpu] [info] RIFE : 1 passes enfilées à l'arrivée de 1 paires, sans attendre leur slot
+[2026-11-29 20:57:54.595] [gpu] [info] RIFE : encodage repris sur 0 passes, B seule sur 1, A et B sur 1 après une paire sans passe et 1 à froid
+[2026-11-29 20:57:54.595] [gpu] [info] Smooth : 1 tenues fondues en un mouvement (sur 2 sources : 1, 3 : 0, 4 : 0, 5 : 0, 6 : 0)
+[2026-11-29 20:57:54.595] [gpu] [info] RIFE ×2 : 3 paires, 3 interpolées, 0 coupes de scène, 1 dessins tenus
+[2026-11-29 20:57:54.595] [gpu] [info] profil hôte · attente des mesures de la paire : médiane 0.00 ms, p95 0.00 ms (3)
+[2026-11-29 20:57:54.595] [gpu] [info] profil hôte · attente du mouvement : médiane 0.00 ms, p95 0.00 ms (1)
+[2026-11-29 20:57:54.595] [gpu] [info] SPAN par tuiles : ce moteur ne calcule que l'image entière (seul le SPAN natif les calcule)
+[2026-11-29 20:57:54.595] [gpu] [info] RIFE mouvement : 3 passes ; 1 paires à une passe, 1 à plusieurs (dont 1 sans passe au milieu)
+[2026-11-29 20:57:54.595] [gpu] [info] SPAN repris : 1 sur 4 images (25.0 %), série la plus longue 1, arrêts à la limite 0, à l'ancre 0, images abîmées 0 ; paires par pire bloc (niveaux) : jusqu'à 0.7 0, 1 0, 1.5 0, 2 0, 3 0, 5 2, au-delà 0
+[2026-11-29 20:57:54.595] [gpu] [info] SPAN par tuiles : aucune, ce moteur ne calcule que l'image entière
+[2026-11-29 20:57:54.595] [gpu] [info] anneau : 1 attentes d'un slot libre, 0.0 ms en tout, la plus longue 0.0 ms
+[2026-11-29 20:57:54.595] [gpu] [info] RIFE : 1 passes enfilées à l'arrivée de 1 paires, sans attendre leur slot
+[2026-11-29 20:57:54.595] [gpu] [info] RIFE : encodage repris sur 0 passes, B seule sur 1, A et B sur 1 après une paire sans passe et 1 à froid
+[2026-11-29 20:57:54.595] [gpu] [info] Smooth : 1 tenues fondues en un mouvement (sur 2 sources : 1, 3 : 0, 4 : 0, 5 : 0, 6 : 0)
+[2026-11-29 20:57:54.595] [gpu] [info] RIFE ×2 : 3 paires, 3 interpolées, 0 coupes de scène, 1 dessins tenus
+[2026-11-29 20:57:54.595] [gpu] [info] profil hôte · attente des mesures de la paire : médiane 0.00 ms, p95 0.00 ms (3)
+[2026-11-29 20:57:54.595] [gpu] [info] profil hôte · attente du mouvement : médiane 0.00 ms, p95 0.00 ms (1)
+[2026-11-29 20:57:54.595] [gpu] [info] SPAN par tuiles : ce moteur ne calcule que l'image entière (seul le SPAN natif les calcule)
+[2026-11-29 20:57:54.595] [gpu] [info] RIFE mouvement : 6 passes ; 0 paires à une passe, 2 à plusieurs (dont 0 sans passe au milieu)
+[2026-11-29 20:57:54.595] [gpu] [info] SPAN repris : 0 sur 3 images (0.0 %), série la plus longue 0, arrêts à la limite 0, à l'ancre 0, images abîmées 0 ; paires par pire bloc (niveaux) : jusqu'à 0.7 0, 1 0, 1.5 0, 2 0, 3 0, 5 2, au-delà 0
+[2026-11-29 20:57:54.595] [gpu] [info] SPAN par tuiles : aucune, ce moteur ne calcule que l'image entière
+[2026-11-29 20:57:54.595] [gpu] [info] anneau : 1 attentes d'un slot libre, 0.0 ms en tout, la plus longue 0.0 ms
+[2026-11-29 20:57:54.595] [gpu] [info] RIFE : 4 passes enfilées à l'arrivée de 2 paires, sans attendre leur slot
+[2026-11-29 20:57:54.595] [gpu] [info] RIFE : encodage repris sur 4 passes, B seule sur 1, A et B sur 0 après une paire sans passe et 1 à froid
+[2026-11-29 20:57:54.595] [gpu] [info] RIFE ×3 : 2 paires, 2 interpolées, 0 coupes de scène, 0 dessins tenus
+[2026-11-29 20:57:54.595] [gpu] [info] profil hôte · attente des mesures de la paire : médiane 0.00 ms, p95 0.00 ms (2)
+[2026-11-29 20:57:54.595] [gpu] [info] SPAN par tuiles : ce moteur ne calcule que l'image entière (seul le SPAN natif les calcule)
+[2026-11-29 20:57:54.605] [gpu] [info] SPAN repris : 0 sur 2 images (0.0 %), série la plus longue 0, arrêts à la limite 0, à l'ancre 0, images abîmées 0 ; paires par pire bloc (niveaux) : jusqu'à 0.7 0, 1 0, 1.5 0, 2 0, 3 0, 5 1, au-delà 0
+[2026-11-29 20:57:54.605] [gpu] [info] SPAN par tuiles : aucune, ce moteur ne calcule que l'image entière
+[2026-11-29 20:57:54.605] [gpu] [info] DistilDRBA : 1 passes, dont 1 sans l'image d'un côté (début, coupe) ; 0 instants sans passe (côté tenu)
+[2026-11-29 20:57:54.605] [gpu] [info] DistilDRBA ×2 : 1 paires, 1 interpolées, 0 coupes de scène, 0 dessins tenus
+[2026-11-29 20:57:54.605] [gpu] [info] profil hôte · attente des mesures de la paire : médiane 0.00 ms, p95 0.00 ms (1)
+[2026-11-29 20:57:54.606] [gpu] [info] SPAN par tuiles : ce moteur ne calcule que l'image entière (seul le SPAN natif les calcule)
+[2026-11-29 20:57:55.007] [gpu] [info] SPAN repris : 0 sur 2 images (0.0 %), série la plus longue 0, arrêts à la limite 0, à l'ancre 0, images abîmées 0 ; paires par pire bloc (niveaux) : jusqu'à 0.7 0, 1 0, 1.5 0, 2 0, 3 0, 5 1, au-delà 0
+[2026-11-29 20:57:55.007] [gpu] [info] SPAN par tuiles : aucune, ce moteur ne calcule que l'image entière
+[2026-11-29 20:57:55.007] [gpu] [info] DistilDRBA : 0 passes, dont 0 sans l'image d'un côté (début, coupe) ; 0 instants sans passe (côté tenu)
+[2026-11-29 20:57:55.007] [gpu] [info] Interpolation : 2 instants laissés en retard sans calcul, 0 calculés après leur instant
+[2026-11-29 20:57:55.007] [gpu] [info] DistilDRBA Auto : 1 paires, 1 interpolées, 0 coupes de scène, 0 dessins tenus
+[2026-11-29 20:57:55.007] [gpu] [info] profil hôte · attente des mesures de la paire : médiane 0.00 ms, p95 0.00 ms (1)
+[2026-11-29 20:57:55.007] [gpu] [info] SPAN par tuiles : ce moteur ne calcule que l'image entière (seul le SPAN natif les calcule)
+[2026-11-29 20:57:55.408] [gpu] [info] SPAN repris : 0 sur 2 images (0.0 %), série la plus longue 0, arrêts à la limite 0, à l'ancre 0, images abîmées 0 ; paires par pire bloc (niveaux) : jusqu'à 0.7 0, 1 0, 1.5 0, 2 0, 3 0, 5 1, au-delà 0
+[2026-11-29 20:57:55.408] [gpu] [info] SPAN par tuiles : aucune, ce moteur ne calcule que l'image entière
+[2026-11-29 20:57:55.408] [gpu] [info] anneau : 2 attentes d'un slot libre, 1.0 ms en tout, la plus longue 1.0 ms
+[2026-11-29 20:57:55.408] [gpu] [info] DistilDRBA : 2 passes, dont 1 sans l'image d'un côté (début, coupe) ; 0 instants sans passe (côté tenu)
+[2026-11-29 20:57:55.408] [gpu] [info] DistilDRBA Auto : 1 paires, 1 interpolées, 0 coupes de scène, 0 dessins tenus
+[2026-11-29 20:57:55.408] [gpu] [info] profil hôte · attente des mesures de la paire : médiane 0.00 ms, p95 0.00 ms (2)
+[2026-11-29 20:57:55.408] [gpu] [info] SPAN par tuiles : ce moteur ne calcule que l'image entière (seul le SPAN natif les calcule)
+[2026-11-29 20:57:55.408] [gpu] [info] images écrites en YUV dans celles de l'encodeur
+[2026-11-29 20:57:55.409] [gpu] [info] RIFE mouvement : 2 passes ; 0 paires à une passe, 0 à plusieurs (dont 0 sans passe au milieu)
+[2026-11-29 20:57:55.409] [gpu] [info] SPAN repris : 0 sur 3 images (0.0 %), série la plus longue 0, arrêts à la limite 0, à l'ancre 0, images abîmées 0 ; paires par pire bloc (niveaux) : jusqu'à 0.7 0, 1 0, 1.5 0, 2 0, 3 0, 5 2, au-delà 0
+[2026-11-29 20:57:55.409] [gpu] [info] SPAN par tuiles : aucune, ce moteur ne calcule que l'image entière
+[2026-11-29 20:57:55.409] [gpu] [info] anneau : 1 attentes d'un slot libre, 0.0 ms en tout, la plus longue 0.0 ms
+[2026-11-29 20:57:55.409] [gpu] [info] RIFE : encodage repris sur 0 passes, B seule sur 1, A et B sur 0 après une paire sans passe et 1 à froid
+[2026-11-29 20:57:55.409] [gpu] [info] RIFE ×2 : 2 paires, 2 interpolées, 0 coupes de scène, 0 dessins tenus
+[2026-11-29 20:57:55.409] [gpu] [info] profil hôte · attente des mesures de la paire : médiane 0.00 ms, p95 0.00 ms (2)
+[2026-11-29 20:57:55.409] [gpu] [info] SPAN par tuiles : ce moteur ne calcule que l'image entière (seul le SPAN natif les calcule)
+[2026-11-29 20:57:55.409] [gpu] [info] RIFE mouvement : 5 passes ; 3 paires à une passe, 1 à plusieurs (dont 1 sans passe au milieu)
+[2026-11-29 20:57:55.409] [gpu] [info] SPAN repris : 0 sur 5 images (0.0 %), série la plus longue 0, arrêts à la limite 0, à l'ancre 0, images abîmées 0 ; paires par pire bloc (niveaux) : jusqu'à 0.7 0, 1 0, 1.5 0, 2 0, 3 0, 5 4, au-delà 0
+[2026-11-29 20:57:55.409] [gpu] [info] SPAN par tuiles : aucune, ce moteur ne calcule que l'image entière
+[2026-11-29 20:57:55.409] [gpu] [info] anneau : 2 attentes d'un slot libre, 0.0 ms en tout, la plus longue 0.0 ms
+[2026-11-29 20:57:55.409] [gpu] [info] RIFE : 2 passes enfilées à l'arrivée de 1 paires, sans attendre leur slot
+[2026-11-29 20:57:55.409] [gpu] [info] RIFE : encodage repris sur 1 passes, B seule sur 3, A et B sur 0 après une paire sans passe et 1 à froid
+[2026-11-29 20:57:55.409] [gpu] [info] RIFE ×3 : 4 paires, 4 interpolées, 0 coupes de scène, 0 dessins tenus
+[2026-11-29 20:57:55.409] [gpu] [info] profil hôte · attente des mesures de la paire : médiane 0.00 ms, p95 0.00 ms (4)
+[2026-11-29 20:57:55.409] [gpu] [info] profil hôte · attente du mouvement : médiane 0.00 ms, p95 0.00 ms (1)
+[2026-11-29 20:57:55.409] [gpu] [info] SPAN par tuiles : ce moteur ne calcule que l'image entière (seul le SPAN natif les calcule)
+[2026-11-29 20:57:55.410] [gpu] [info] SPAN repris : 1 sur 5 images (20.0 %), série la plus longue 1, arrêts à la limite 0, à l'ancre 0, images abîmées 0 ; paires par pire bloc (niveaux) : jusqu'à 0.7 1, 1 0, 1.5 0, 2 0, 3 0, 5 3, au-delà 0
+[2026-11-29 20:57:55.410] [gpu] [info] SPAN par tuiles : aucune, ce moteur ne calcule que l'image entière
+[2026-11-29 20:57:55.410] [gpu] [info] anneau : 1 attentes d'un slot libre, 1.0 ms en tout, la plus longue 1.0 ms
+[2026-11-29 20:57:55.410] [gpu] [info] DistilDRBA : 2 passes, dont 0 sans l'image d'un côté (début, coupe) ; 1 instants sans passe (côté tenu)
+[2026-11-29 20:57:55.410] [gpu] [info] DistilDRBA ×2 : 4 paires, 3 interpolées, 0 coupes de scène, 1 dessins tenus
+[2026-11-29 20:57:55.410] [gpu] [info] profil hôte · attente des mesures de la paire : médiane 0.00 ms, p95 0.00 ms (7)
+[2026-11-29 20:57:55.410] [gpu] [info] SPAN par tuiles : ce moteur ne calcule que l'image entière (seul le SPAN natif les calcule)
+[2026-11-29 20:57:55.411] [gpu] [info] SPAN repris : 1 sur 7 images (14.3 %), série la plus longue 1, arrêts à la limite 0, à l'ancre 0, images abîmées 0 ; paires par pire bloc (niveaux) : jusqu'à 0.7 1, 1 0, 1.5 0, 2 0, 3 0, 5 5, au-delà 0
+[2026-11-29 20:57:55.411] [gpu] [info] SPAN par tuiles : aucune, ce moteur ne calcule que l'image entière
+[2026-11-29 20:57:55.411] [gpu] [info] anneau : 2 attentes d'un slot libre, 1.0 ms en tout, la plus longue 1.0 ms
+[2026-11-29 20:57:55.411] [gpu] [info] RIFE : encodage repris sur 0 passes, B seule sur 3, A et B sur 1 après une paire sans passe et 1 à froid
+[2026-11-29 20:57:55.411] [gpu] [info] RIFE ×2 : 6 paires, 5 interpolées, 0 coupes de scène, 1 dessins tenus
+[2026-11-29 20:57:55.411] [gpu] [info] profil hôte · attente des mesures de la paire : médiane 0.00 ms, p95 0.00 ms (6)
+[2026-11-29 20:57:55.411] [gpu] [info] SPAN par tuiles : ce moteur ne calcule que l'image entière (seul le SPAN natif les calcule)
+[2026-11-29 20:57:55.411] [gpu] [warning] grade avant le warp : FeatureUnavailable essai ; l'écran reprend le grade
+[2026-11-29 20:57:55.412] [gpu] [info] RIFE mouvement : 4 passes ; 0 paires à une passe, 0 à plusieurs (dont 0 sans passe au milieu)
+[2026-11-29 20:57:55.412] [gpu] [info] SPAN repris : 1 sur 6 images (16.7 %), série la plus longue 1, arrêts à la limite 0, à l'ancre 0, images abîmées 0 ; paires par pire bloc (niveaux) : jusqu'à 0.7 1, 1 0, 1.5 0, 2 0, 3 0, 5 4, au-delà 0
+[2026-11-29 20:57:55.412] [gpu] [info] SPAN par tuiles : aucune, ce moteur ne calcule que l'image entière
+[2026-11-29 20:57:55.412] [gpu] [info] anneau : 2 attentes d'un slot libre, 1.0 ms en tout, la plus longue 1.0 ms
+[2026-11-29 20:57:55.412] [gpu] [info] RIFE : encodage repris sur 0 passes, B seule sur 2, A et B sur 1 après une paire sans passe et 1 à froid
+[2026-11-29 20:57:55.412] [gpu] [info] RIFE ×2 : 5 paires, 4 interpolées, 0 coupes de scène, 1 dessins tenus
+[2026-11-29 20:57:55.412] [gpu] [info] profil hôte · attente des mesures de la paire : médiane 0.00 ms, p95 0.00 ms (5)
+[2026-11-29 20:57:55.412] [gpu] [info] SPAN par tuiles : ce moteur ne calcule que l'image entière (seul le SPAN natif les calcule)
+[2026-11-29 20:57:55.413] [gpu] [info] RIFE mouvement : 1 passes ; 1 paires à une passe, 0 à plusieurs (dont 0 sans passe au milieu)
+[2026-11-29 20:57:55.413] [gpu] [info] SPAN repris : 0 sur 3 images (0.0 %), série la plus longue 0, arrêts à la limite 0, à l'ancre 0, images abîmées 0 ; paires par pire bloc (niveaux) : jusqu'à 0.7 0, 1 0, 1.5 0, 2 0, 3 0, 5 2, au-delà 0
+[2026-11-29 20:57:55.413] [gpu] [info] SPAN par tuiles : aucune, ce moteur ne calcule que l'image entière
+[2026-11-29 20:57:55.413] [gpu] [info] anneau : 1 attentes d'un slot libre, 0.0 ms en tout, la plus longue 0.0 ms
+[2026-11-29 20:57:55.413] [gpu] [info] RIFE : encodage repris sur 0 passes, B seule sur 0, A et B sur 0 après une paire sans passe et 1 à froid
+[2026-11-29 20:57:55.413] [gpu] [info] Interpolation : 2 instants laissés en retard sans calcul, 0 calculés après leur instant
+[2026-11-29 20:57:55.413] [gpu] [info] RIFE Auto : 2 paires, 2 interpolées, 0 coupes de scène, 0 dessins tenus
+[2026-11-29 20:57:55.413] [gpu] [info] profil hôte · attente des mesures de la paire : médiane 0.00 ms, p95 0.00 ms (2)
+[2026-11-29 20:57:55.413] [gpu] [info] profil hôte · attente du mouvement : médiane 0.00 ms, p95 0.00 ms (1)
+[2026-11-29 20:57:55.413] [gpu] [info] SPAN par tuiles : ce moteur ne calcule que l'image entière (seul le SPAN natif les calcule)
+[2026-11-29 20:57:55.413] [gpu] [info] SPAN repris : 0 sur 4 images (0.0 %), série la plus longue 0, arrêts à la limite 0, à l'ancre 0, images abîmées 0 ; paires par pire bloc (niveaux) : jusqu'à 0.7 0, 1 0, 1.5 0, 2 0, 3 0, 5 3, au-delà 0
+[2026-11-29 20:57:55.413] [gpu] [info] SPAN par tuiles : aucune, ce moteur ne calcule que l'image entière
+[2026-11-29 20:57:55.413] [gpu] [info] anneau : 2 attentes d'un slot libre, 0.0 ms en tout, la plus longue 0.0 ms
+[2026-11-29 20:57:55.413] [gpu] [info] RIFE : encodage repris sur 3 passes, B seule sur 2, A et B sur 0 après une paire sans passe et 1 à froid
+[2026-11-29 20:57:55.413] [gpu] [info] RIFE ×3 : 3 paires, 3 interpolées, 0 coupes de scène, 0 dessins tenus
+[2026-11-29 20:57:55.413] [gpu] [info] profil hôte · attente des mesures de la paire : médiane 0.00 ms, p95 0.00 ms (3)
+[2026-11-29 20:57:55.413] [gpu] [info] SPAN par tuiles : ce moteur ne calcule que l'image entière (seul le SPAN natif les calcule)
+[2026-11-29 20:57:55.413] [gpu] [info] SPAN repris : 0 sur 4 images (0.0 %), série la plus longue 0, arrêts à la limite 0, à l'ancre 0, images abîmées 0 ; paires par pire bloc (niveaux) : jusqu'à 0.7 0, 1 0, 1.5 0, 2 0, 3 0, 5 3, au-delà 0
+[2026-11-29 20:57:55.413] [gpu] [info] SPAN par tuiles : aucune, ce moteur ne calcule que l'image entière
+[2026-11-29 20:57:55.413] [gpu] [info] anneau : 2 attentes d'un slot libre, 0.0 ms en tout, la plus longue 0.0 ms
+[2026-11-29 20:57:55.413] [gpu] [info] RIFE : encodage repris sur 3 passes, B seule sur 2, A et B sur 0 après une paire sans passe et 1 à froid
+[2026-11-29 20:57:55.413] [gpu] [info] RIFE ×3 : 3 paires, 3 interpolées, 0 coupes de scène, 0 dessins tenus
+[2026-11-29 20:57:55.413] [gpu] [info] profil hôte · attente des mesures de la paire : médiane 0.00 ms, p95 0.00 ms (3)
+[2026-11-29 20:57:55.414] [gpu] [info] SPAN par tuiles : ce moteur ne calcule que l'image entière (seul le SPAN natif les calcule)
+[2026-11-29 20:57:55.414] [gpu] [info] SPAN repris : 0 sur 3 images (0.0 %), série la plus longue 0, arrêts à la limite 0, à l'ancre 0, images abîmées 0 ; paires par pire bloc (niveaux) : jusqu'à 0.7 0, 1 0, 1.5 0, 2 0, 3 0, 5 2, au-delà 0
+[2026-11-29 20:57:55.414] [gpu] [info] SPAN par tuiles : aucune, ce moteur ne calcule que l'image entière
+[2026-11-29 20:57:55.414] [gpu] [info] anneau : 1 attentes d'un slot libre, 0.0 ms en tout, la plus longue 0.0 ms
+[2026-11-29 20:57:55.414] [gpu] [info] DistilDRBA : 2 passes, dont 0 sans l'image d'un côté (début, coupe) ; 0 instants sans passe (côté tenu)
+[2026-11-29 20:57:55.414] [gpu] [info] DistilDRBA ×2 : 2 paires, 2 interpolées, 0 coupes de scène, 0 dessins tenus
+[2026-11-29 20:57:55.414] [gpu] [info] profil hôte · attente des mesures de la paire : médiane 0.00 ms, p95 0.00 ms (4)
+[2026-11-29 20:57:55.416] [gpu] [info] SPAN par tuiles : ce moteur ne calcule que l'image entière (seul le SPAN natif les calcule)
+[2026-11-29 20:57:55.417] [gpu] [info] RIFE mouvement : 4 passes ; 0 paires à une passe, 4 à plusieurs (dont 4 sans passe au milieu)
+[2026-11-29 20:57:55.417] [gpu] [info] SPAN repris : 0 sur 5 images (0.0 %), série la plus longue 0, arrêts à la limite 0, à l'ancre 0, images abîmées 0 ; paires par pire bloc (niveaux) : jusqu'à 0.7 0, 1 0, 1.5 0, 2 0, 3 0, 5 4, au-delà 0
+[2026-11-29 20:57:55.417] [gpu] [info] SPAN par tuiles : aucune, ce moteur ne calcule que l'image entière
+[2026-11-29 20:57:55.417] [gpu] [info] anneau : 1 attentes d'un slot libre, 1.0 ms en tout, la plus longue 1.0 ms
+[2026-11-29 20:57:55.417] [gpu] [info] RIFE : 4 passes enfilées à l'arrivée de 4 paires, sans attendre leur slot
+[2026-11-29 20:57:55.417] [gpu] [info] RIFE : encodage repris sur 0 passes, B seule sur 3, A et B sur 0 après une paire sans passe et 1 à froid
+[2026-11-29 20:57:55.417] [gpu] [info] RIFE ×1.5 : 4 paires, 4 interpolées, 0 coupes de scène, 0 dessins tenus
+[2026-11-29 20:57:55.417] [gpu] [info] profil hôte · attente des mesures de la paire : médiane 0.00 ms, p95 0.00 ms (4)
+[2026-11-29 20:57:55.417] [gpu] [info] SPAN par tuiles : grille de 5 × 12 tuiles de 64 × 16 pixels de travail
+[2026-11-29 20:57:55.418] [gpu] [info] RIFE mouvement : 5 passes ; 0 paires à une passe, 0 à plusieurs (dont 0 sans passe au milieu)
+[2026-11-29 20:57:55.418] [gpu] [info] SPAN repris : 0 sur 6 images (0.0 %), série la plus longue 0, arrêts à la limite 0, à l'ancre 0, images abîmées 0 ; paires par pire bloc (niveaux) : jusqu'à 0.7 0, 1 0, 1.5 0, 2 0, 3 0, 5 5, au-delà 0
+[2026-11-29 20:57:55.418] [gpu] [info] SPAN par tuiles : 4 images sur 6 calculées (66.7 %), 6.7 % des tuiles recalculées (15.0 % avec le halo) ; images entières : 1 sortie d'avant gradée ou plaquée sur place, 1 début, saut ou image abîmée
+[2026-11-29 20:57:55.418] [gpu] [info] anneau : 2 attentes d'un slot libre, 1.0 ms en tout, la plus longue 1.0 ms
+[2026-11-29 20:57:55.418] [gpu] [info] RIFE : encodage repris sur 0 passes, B seule sur 4, A et B sur 0 après une paire sans passe et 1 à froid
+[2026-11-29 20:57:55.418] [gpu] [info] RIFE ×2 : 5 paires, 5 interpolées, 0 coupes de scène, 0 dessins tenus
+[2026-11-29 20:57:55.418] [gpu] [info] profil hôte · attente des mesures de la paire : médiane 0.00 ms, p95 0.00 ms (5)
+[2026-11-29 20:57:55.418] [gpu] [info] SPAN par tuiles : ce moteur ne calcule que l'image entière (seul le SPAN natif les calcule)
+[2026-11-29 20:57:55.419] [gpu] [info] SPAN repris : 0 sur 1 images (0.0 %), série la plus longue 0, arrêts à la limite 0, à l'ancre 0, images abîmées 0
+[2026-11-29 20:57:55.419] [gpu] [info] SPAN par tuiles : aucune, ce moteur ne calcule que l'image entière
+[2026-11-29 20:57:55.420] [gpu] [info] SPAN par tuiles : ce moteur ne calcule que l'image entière (seul le SPAN natif les calcule)
+[2026-11-29 20:57:55.420] [gpu] [info] RIFE mouvement : 8 passes ; 4 paires à une passe, 2 à plusieurs (dont 2 sans passe au milieu)
+[2026-11-29 20:57:55.420] [gpu] [info] SPAN repris : 0 sur 7 images (0.0 %), série la plus longue 0, arrêts à la limite 0, à l'ancre 0, images abîmées 0 ; paires par pire bloc (niveaux) : jusqu'à 0.7 0, 1 0, 1.5 0, 2 0, 3 0, 5 6, au-delà 0
+[2026-11-29 20:57:55.420] [gpu] [info] SPAN par tuiles : aucune, ce moteur ne calcule que l'image entière
+[2026-11-29 20:57:55.420] [gpu] [info] anneau : 4 attentes d'un slot libre, 0.0 ms en tout, la plus longue 0.0 ms
+[2026-11-29 20:57:55.420] [gpu] [info] RIFE : 4 passes enfilées à l'arrivée de 2 paires, sans attendre leur slot
+[2026-11-29 20:57:55.420] [gpu] [info] RIFE : encodage repris sur 2 passes, B seule sur 5, A et B sur 0 après une paire sans passe et 1 à froid
+[2026-11-29 20:57:55.420] [gpu] [info] RIFE ×3 : 6 paires, 6 interpolées, 0 coupes de scène, 0 dessins tenus
+[2026-11-29 20:57:55.420] [gpu] [info] profil hôte · attente des mesures de la paire : médiane 0.00 ms, p95 0.00 ms (6)
+[2026-11-29 20:57:55.420] [gpu] [info] profil hôte · attente du mouvement : médiane 0.00 ms, p95 0.00 ms (1)
+[2026-11-29 20:57:55.420] [gpu] [info] SPAN par tuiles : ce moteur ne calcule que l'image entière (seul le SPAN natif les calcule)
+[2026-11-29 20:57:55.420] [gpu] [info] RIFE mouvement : 8 passes ; 4 paires à une passe, 2 à plusieurs (dont 2 sans passe au milieu)
+[2026-11-29 20:57:55.420] [gpu] [info] échelle par paire : 4 passes à demi-taille sur 8
+[2026-11-29 20:57:55.420] [gpu] [info] SPAN repris : 0 sur 7 images (0.0 %), série la plus longue 0, arrêts à la limite 0, à l'ancre 0, images abîmées 0 ; paires par pire bloc (niveaux) : jusqu'à 0.7 0, 1 0, 1.5 0, 2 0, 3 0, 5 6, au-delà 0
+[2026-11-29 20:57:55.420] [gpu] [info] SPAN par tuiles : aucune, ce moteur ne calcule que l'image entière
+[2026-11-29 20:57:55.420] [gpu] [info] anneau : 4 attentes d'un slot libre, 0.0 ms en tout, la plus longue 0.0 ms
+[2026-11-29 20:57:55.420] [gpu] [info] RIFE : 4 passes enfilées à l'arrivée de 2 paires, sans attendre leur slot
+[2026-11-29 20:57:55.420] [gpu] [info] RIFE : encodage repris sur 2 passes, B seule sur 4, A et B sur 0 après une paire sans passe et 2 à froid
+[2026-11-29 20:57:55.420] [gpu] [info] RIFE ×3 : 6 paires, 6 interpolées, 0 coupes de scène, 0 dessins tenus
+[2026-11-29 20:57:55.420] [gpu] [info] profil hôte · attente des mesures de la paire : médiane 0.00 ms, p95 0.00 ms (6)
+[2026-11-29 20:57:55.420] [gpu] [info] profil hôte · attente du mouvement : médiane 0.00 ms, p95 0.00 ms (1)
+[2026-11-29 20:57:55.420] [gpu] [info] SPAN par tuiles : ce moteur ne calcule que l'image entière (seul le SPAN natif les calcule)
+[2026-11-29 20:57:55.420] [gpu] [info] RIFE mouvement : 10 passes ; 0 paires à une passe, 2 à plusieurs (dont 0 sans passe au milieu)
+[2026-11-29 20:57:55.420] [gpu] [info] SPAN repris : 0 sur 7 images (0.0 %), série la plus longue 0, arrêts à la limite 0, à l'ancre 0, images abîmées 0 ; paires par pire bloc (niveaux) : jusqu'à 0.7 0, 1 0, 1.5 0, 2 0, 3 0, 5 6, au-delà 0
+[2026-11-29 20:57:55.420] [gpu] [info] SPAN par tuiles : aucune, ce moteur ne calcule que l'image entière
+[2026-11-29 20:57:55.420] [gpu] [info] anneau : 4 attentes d'un slot libre, 0.0 ms en tout, la plus longue 0.0 ms
+[2026-11-29 20:57:55.420] [gpu] [info] RIFE : 4 passes enfilées à l'arrivée de 2 paires, sans attendre leur slot
+[2026-11-29 20:57:55.420] [gpu] [info] RIFE : encodage repris sur 4 passes, B seule sur 5, A et B sur 0 après une paire sans passe et 1 à froid
+[2026-11-29 20:57:55.420] [gpu] [info] RIFE ×3 : 6 paires, 6 interpolées, 0 coupes de scène, 0 dessins tenus
+[2026-11-29 20:57:55.420] [gpu] [info] profil hôte · attente des mesures de la paire : médiane 0.00 ms, p95 0.00 ms (6)
+[2026-11-29 20:57:55.421] [gpu] [info] SPAN par tuiles : ce moteur ne calcule que l'image entière (seul le SPAN natif les calcule)
+[2026-11-29 20:57:55.421] [gpu] [info] RIFE mouvement : 10 passes ; 0 paires à une passe, 2 à plusieurs (dont 0 sans passe au milieu)
+[2026-11-29 20:57:55.421] [gpu] [info] échelle par paire : 4 passes à demi-taille sur 10
+[2026-11-29 20:57:55.421] [gpu] [info] SPAN repris : 0 sur 7 images (0.0 %), série la plus longue 0, arrêts à la limite 0, à l'ancre 0, images abîmées 0 ; paires par pire bloc (niveaux) : jusqu'à 0.7 0, 1 0, 1.5 0, 2 0, 3 0, 5 6, au-delà 0
+[2026-11-29 20:57:55.421] [gpu] [info] SPAN par tuiles : aucune, ce moteur ne calcule que l'image entière
+[2026-11-29 20:57:55.421] [gpu] [info] anneau : 4 attentes d'un slot libre, 0.0 ms en tout, la plus longue 0.0 ms
+[2026-11-29 20:57:55.421] [gpu] [info] RIFE : 4 passes enfilées à l'arrivée de 2 paires, sans attendre leur slot
+[2026-11-29 20:57:55.421] [gpu] [info] RIFE : encodage repris sur 2 passes, B seule sur 6, A et B sur 0 après une paire sans passe et 2 à froid
+[2026-11-29 20:57:55.421] [gpu] [info] RIFE ×3 : 6 paires, 6 interpolées, 0 coupes de scène, 0 dessins tenus
+[2026-11-29 20:57:55.421] [gpu] [info] profil hôte · attente des mesures de la paire : médiane 0.00 ms, p95 0.00 ms (6)
+[2026-11-29 20:57:55.421] [gpu] [info] SPAN par tuiles : ce moteur ne calcule que l'image entière (seul le SPAN natif les calcule)
+[2026-11-29 20:57:55.421] [gpu] [info] RIFE mouvement : 6 passes ; 0 paires à une passe, 2 à plusieurs (dont 0 sans passe au milieu)
+[2026-11-29 20:57:55.421] [gpu] [info] SPAN repris : 1 sur 4 images (25.0 %), série la plus longue 1, arrêts à la limite 0, à l'ancre 0, images abîmées 0 ; paires par pire bloc (niveaux) : jusqu'à 0.7 1, 1 0, 1.5 0, 2 0, 3 0, 5 2, au-delà 0
+[2026-11-29 20:57:55.421] [gpu] [info] SPAN par tuiles : aucune, ce moteur ne calcule que l'image entière
+[2026-11-29 20:57:55.421] [gpu] [info] anneau : 2 attentes d'un slot libre, 0.0 ms en tout, la plus longue 0.0 ms
+[2026-11-29 20:57:55.421] [gpu] [info] RIFE : 4 passes enfilées à l'arrivée de 2 paires, sans attendre leur slot
+[2026-11-29 20:57:55.421] [gpu] [info] RIFE : encodage repris sur 4 passes, B seule sur 0, A et B sur 1 après une paire sans passe et 1 à froid
+[2026-11-29 20:57:55.421] [gpu] [info] RIFE ×4 : 3 paires, 2 interpolées, 0 coupes de scène, 1 dessins tenus
+[2026-11-29 20:57:55.421] [gpu] [info] profil hôte · attente des mesures de la paire : médiane 0.00 ms, p95 0.00 ms (3)
+[2026-11-29 20:57:55.422] [gpu] [info] RIFE mouvement : 4 passes ; 0 paires à une passe, 0 à plusieurs (dont 0 sans passe au milieu)
+[2026-11-29 20:57:55.422] [gpu] [info] anneau : 2 attentes d'un slot libre, 1.0 ms en tout, la plus longue 1.0 ms
+[2026-11-29 20:57:55.422] [gpu] [info] RIFE : encodage repris sur 0 passes, B seule sur 2, A et B sur 1 après une paire sans passe et 1 à froid
+[2026-11-29 20:57:55.422] [gpu] [info] RIFE ×2 : 5 paires, 4 interpolées, 0 coupes de scène, 1 dessins tenus
+[2026-11-29 20:57:55.422] [gpu] [info] profil hôte · attente des mesures de la paire : médiane 0.00 ms, p95 0.00 ms (5)
+[2026-11-29 20:57:55.422] [app] [warning] kirari-play-future.toml : version 2 plus récente que 1, clés inconnues gardées
+[2026-11-29 20:57:55.423] [app] [warning] kirari-play-future.toml : version 2 plus récente que 1, clés inconnues gardées
+[2026-11-29 20:57:55.423] [gpu] [info] SPAN par tuiles : ce moteur ne calcule que l'image entière (seul le SPAN natif les calcule)
+[2026-11-29 20:57:55.423] [gpu] [info] RIFE mouvement : 3 passes ; 1 paires à une passe, 1 à plusieurs (dont 1 sans passe au milieu)
+[2026-11-29 20:57:55.423] [gpu] [info] SPAN repris : 1 sur 4 images (25.0 %), série la plus longue 1, arrêts à la limite 0, à l'ancre 0, images abîmées 0 ; paires par pire bloc (niveaux) : jusqu'à 0.7 0, 1 0, 1.5 0, 2 0, 3 0, 5 2, au-delà 0
+[2026-11-29 20:57:55.423] [gpu] [info] SPAN par tuiles : aucune, ce moteur ne calcule que l'image entière
+[2026-11-29 20:57:55.423] [gpu] [info] anneau : 1 attentes d'un slot libre, 0.0 ms en tout, la plus longue 0.0 ms
+[2026-11-29 20:57:55.423] [gpu] [info] RIFE : 1 passes enfilées à l'arrivée de 1 paires, sans attendre leur slot
+[2026-11-29 20:57:55.423] [gpu] [info] RIFE : encodage repris sur 0 passes, B seule sur 1, A et B sur 1 après une paire sans passe et 1 à froid
+[2026-11-29 20:57:55.423] [gpu] [info] Smooth : 1 tenues fondues en un mouvement (sur 2 sources : 1, 3 : 0, 4 : 0, 5 : 0, 6 : 0)
+[2026-11-29 20:57:55.423] [gpu] [info] RIFE ×2 : 3 paires, 3 interpolées, 0 coupes de scène, 1 dessins tenus
+[2026-11-29 20:57:55.423] [gpu] [info] profil hôte · attente des mesures de la paire : médiane 0.00 ms, p95 0.00 ms (3)
+[2026-11-29 20:57:55.423] [gpu] [info] profil hôte · attente du mouvement : médiane 0.00 ms, p95 0.00 ms (1)
+[2026-11-29 20:57:55.423] [gpu] [info] SPAN par tuiles : ce moteur ne calcule que l'image entière (seul le SPAN natif les calcule)
+[2026-11-29 20:57:55.423] [gpu] [info] RIFE mouvement : 5 passes ; 3 paires à une passe, 1 à plusieurs (dont 1 sans passe au milieu)
+[2026-11-29 20:57:55.423] [gpu] [info] SPAN repris : 3 sur 6 images (50.0 %), série la plus longue 3, arrêts à la limite 0, à l'ancre 0, images abîmées 0 ; paires par pire bloc (niveaux) : jusqu'à 0.7 0, 1 0, 1.5 0, 2 0, 3 0, 5 2, au-delà 0
+[2026-11-29 20:57:55.423] [gpu] [info] SPAN par tuiles : aucune, ce moteur ne calcule que l'image entière
+[2026-11-29 20:57:55.423] [gpu] [info] anneau : 2 attentes d'un slot libre, 0.0 ms en tout, la plus longue 0.0 ms
+[2026-11-29 20:57:55.423] [gpu] [info] RIFE : 1 passes enfilées à l'arrivée de 1 paires, sans attendre leur slot
+[2026-11-29 20:57:55.423] [gpu] [info] RIFE : encodage repris sur 0 passes, B seule sur 1, A et B sur 1 après une paire sans passe et 3 à froid
+[2026-11-29 20:57:55.423] [gpu] [info] Smooth : 1 tenues fondues en un mouvement (sur 2 sources : 0, 3 : 0, 4 : 1, 5 : 0, 6 : 0)
+[2026-11-29 20:57:55.423] [gpu] [info] RIFE ×2 : 5 paires, 5 interpolées, 0 coupes de scène, 3 dessins tenus
+[2026-11-29 20:57:55.423] [gpu] [info] profil hôte · attente des mesures de la paire : médiane 0.00 ms, p95 0.00 ms (5)
+[2026-11-29 20:57:55.423] [gpu] [info] profil hôte · attente du mouvement : médiane 0.00 ms, p95 0.00 ms (1)
+[2026-11-29 20:57:55.423] [gpu] [info] SPAN par tuiles : ce moteur ne calcule que l'image entière (seul le SPAN natif les calcule)
+[2026-11-29 20:57:55.424] [gpu] [info] RIFE mouvement : 0 passes ; 0 paires à une passe, 0 à plusieurs (dont 0 sans passe au milieu)
+[2026-11-29 20:57:55.424] [gpu] [info] SPAN repris : 1 sur 3 images (33.3 %), série la plus longue 1, arrêts à la limite 0, à l'ancre 0, images abîmées 0 ; paires par pire bloc (niveaux) : jusqu'à 0.7 1, 1 0, 1.5 0, 2 0, 3 0, 5 1, au-delà 0
+[2026-11-29 20:57:55.424] [gpu] [info] SPAN par tuiles : aucune, ce moteur ne calcule que l'image entière
+[2026-11-29 20:57:55.424] [gpu] [info] anneau : 1 attentes d'un slot libre, 1.0 ms en tout, la plus longue 1.0 ms
+[2026-11-29 20:57:55.424] [gpu] [info] SPAN B : 0 lancés avant le premier slot, 0 parvenus à une soumission d'écriture, 0.0 ms d'avance hôte cumulée jusqu'à cette soumission
+[2026-11-29 20:57:55.424] [gpu] [info] Interpolation : 0 instants laissés en retard sans calcul, 0 calculés après leur instant
+[2026-11-29 20:57:55.424] [gpu] [info] RIFE Auto : 2 paires, 1 interpolées, 0 coupes de scène, 1 dessins tenus
+[2026-11-29 20:57:55.424] [gpu] [info] profil hôte · attente des mesures de la paire : médiane 0.00 ms, p95 0.00 ms (2)
+[2026-11-29 20:57:55.425] [gpu] [info] SPAN par tuiles : ce moteur ne calcule que l'image entière (seul le SPAN natif les calcule)
+[2026-11-29 20:57:55.426] [gpu] [info] GMFSS union : 1 paires, 1 fusions, 0 paires en avance dont 0 reprises et 0 sans fusion
+[2026-11-29 20:57:55.426] [gpu] [info] GMFSS seul : 0 avances reprises sans instant à temps, 0 avances évitées (échéance passée)
+[2026-11-29 20:57:55.426] [gpu] [info] SPAN repris : 0 sur 2 images (0.0 %), série la plus longue 0, arrêts à la limite 0, à l'ancre 0, images abîmées 0 ; paires par pire bloc (niveaux) : jusqu'à 0.7 0, 1 0, 1.5 0, 2 0, 3 0, 5 1, au-delà 0
+[2026-11-29 20:57:55.426] [gpu] [info] SPAN par tuiles : aucune, ce moteur ne calcule que l'image entière
+[2026-11-29 20:57:55.426] [gpu] [info] anneau : 2 attentes d'un slot libre, 1.1 ms en tout, la plus longue 1.1 ms
+[2026-11-29 20:57:55.426] [gpu] [info] Interpolation : 0 instants laissés en retard sans calcul, 0 calculés après leur instant
+[2026-11-29 20:57:55.426] [gpu] [info] GMFSS union Auto : 1 paires, 1 interpolées, 0 coupes de scène, 0 dessins tenus
+[2026-11-29 20:57:55.426] [gpu] [info] profil hôte · attente des mesures de la paire : médiane 0.00 ms, p95 0.00 ms (1)
+[2026-11-29 20:57:55.426] [gpu] [info] SPAN par tuiles : ce moteur ne calcule que l'image entière (seul le SPAN natif les calcule)
+[2026-11-29 20:57:55.428] [gpu] [info] GMFSS union : 0 paires, 0 fusions, 0 paires en avance dont 0 reprises et 0 sans fusion
+[2026-11-29 20:57:55.428] [gpu] [info] GMFSS seul : 0 avances reprises sans instant à temps, 0 avances évitées (échéance passée)
+[2026-11-29 20:57:55.428] [gpu] [info] SPAN repris : 0 sur 2 images (0.0 %), série la plus longue 0, arrêts à la limite 0, à l'ancre 0, images abîmées 0 ; paires par pire bloc (niveaux) : jusqu'à 0.7 0, 1 0, 1.5 0, 2 0, 3 0, 5 1, au-delà 0
+[2026-11-29 20:57:55.428] [gpu] [info] SPAN par tuiles : aucune, ce moteur ne calcule que l'image entière
+[2026-11-29 20:57:55.428] [gpu] [info] Interpolation : 2 instants laissés en retard sans calcul, 0 calculés après leur instant
+[2026-11-29 20:57:55.428] [gpu] [info] GMFSS union Auto : 1 paires, 1 interpolées, 0 coupes de scène, 0 dessins tenus
+[2026-11-29 20:57:55.428] [gpu] [info] profil hôte · attente des mesures de la paire : médiane 0.00 ms, p95 0.00 ms (1)
+[2026-11-29 20:57:55.428] [gpu] [info] SPAN par tuiles : ce moteur ne calcule que l'image entière (seul le SPAN natif les calcule)
+[2026-11-29 20:57:55.428] [gpu] [info] GMFSS union : 1 paires, 1 fusions, 0 paires en avance dont 0 reprises et 0 sans fusion
+[2026-11-29 20:57:55.428] [gpu] [info] GMFSS seul : 0 avances reprises sans instant à temps, 0 avances évitées (échéance passée)
+[2026-11-29 20:57:55.428] [gpu] [info] SPAN repris : 0 sur 3 images (0.0 %), série la plus longue 0, arrêts à la limite 0, à l'ancre 0, images abîmées 0 ; paires par pire bloc (niveaux) : jusqu'à 0.7 0, 1 0, 1.5 0, 2 0, 3 0, 5 1, au-delà 0
+[2026-11-29 20:57:55.428] [gpu] [info] SPAN par tuiles : aucune, ce moteur ne calcule que l'image entière
+[2026-11-29 20:57:55.428] [gpu] [info] anneau : 1 attentes d'un slot libre, 0.0 ms en tout, la plus longue 0.0 ms
+[2026-11-29 20:57:55.428] [gpu] [info] Interpolation : 0 instants laissés en retard sans calcul, 0 calculés après leur instant
+[2026-11-29 20:57:55.428] [gpu] [info] GMFSS union Auto : 1 paires, 1 interpolées, 0 coupes de scène, 0 dessins tenus
+[2026-11-29 20:57:55.428] [gpu] [info] profil hôte · attente des mesures de la paire : médiane 0.00 ms, p95 0.00 ms (2)
+[2026-11-29 20:57:55.428] [gpu] [info] SPAN par tuiles : ce moteur ne calcule que l'image entière (seul le SPAN natif les calcule)
+[2026-11-29 20:57:55.429] [gpu] [info] SPAN repris : 0 sur 6 images (0.0 %), série la plus longue 0, arrêts à la limite 0, à l'ancre 0, images abîmées 0 ; paires par pire bloc (niveaux) : jusqu'à 0.7 0, 1 0, 1.5 0, 2 0, 3 0, 5 5, au-delà 0
+[2026-11-29 20:57:55.429] [gpu] [info] SPAN par tuiles : aucune, ce moteur ne calcule que l'image entière
+[2026-11-29 20:57:55.429] [gpu] [info] profil hôte · attente des mesures de la paire : médiane 0.00 ms, p95 0.00 ms (5)
+[2026-11-29 20:57:55.430] [gpu] [info] SPAN par tuiles : ce moteur ne calcule que l'image entière (seul le SPAN natif les calcule)
+[2026-11-29 20:57:55.430] [gpu] [info] RIFE mouvement : 1 passes ; 1 paires à une passe, 0 à plusieurs (dont 0 sans passe au milieu)
+[2026-11-29 20:57:55.430] [gpu] [info] SPAN repris : 0 sur 2 images (0.0 %), série la plus longue 0, arrêts à la limite 0, à l'ancre 0, images abîmées 0 ; paires par pire bloc (niveaux) : jusqu'à 0.7 0, 1 0, 1.5 0, 2 0, 3 0, 5 1, au-delà 0
+[2026-11-29 20:57:55.430] [gpu] [info] SPAN par tuiles : aucune, ce moteur ne calcule que l'image entière
+[2026-11-29 20:57:55.430] [gpu] [info] anneau : 2 attentes d'un slot libre, 0.0 ms en tout, la plus longue 0.0 ms
+[2026-11-29 20:57:55.430] [gpu] [info] RIFE : encodage repris sur 0 passes, B seule sur 0, A et B sur 0 après une paire sans passe et 1 à froid
+[2026-11-29 20:57:55.430] [gpu] [info] Interpolation : 0 instants laissés en retard sans calcul, 0 calculés après leur instant
+[2026-11-29 20:57:55.430] [gpu] [info] RIFE Auto : 1 paires, 1 interpolées, 0 coupes de scène, 0 dessins tenus
+[2026-11-29 20:57:55.430] [gpu] [info] profil hôte · attente des mesures de la paire : médiane 0.00 ms, p95 0.00 ms (1)
+[2026-11-29 20:57:55.430] [gpu] [info] profil hôte · attente du mouvement : médiane 0.00 ms, p95 0.00 ms (1)
+[2026-11-29 20:57:55.430] [gpu] [info] SPAN par tuiles : ce moteur ne calcule que l'image entière (seul le SPAN natif les calcule)
+[2026-11-29 20:57:55.430] [gpu] [info] RIFE mouvement : 1 passes ; 0 paires à une passe, 0 à plusieurs (dont 0 sans passe au milieu)
+[2026-11-29 20:57:55.430] [gpu] [info] SPAN repris : 0 sur 2 images (0.0 %), série la plus longue 0, arrêts à la limite 0, à l'ancre 0, images abîmées 0 ; paires par pire bloc (niveaux) : jusqu'à 0.7 0, 1 0, 1.5 0, 2 0, 3 0, 5 1, au-delà 0
+[2026-11-29 20:57:55.430] [gpu] [info] SPAN par tuiles : aucune, ce moteur ne calcule que l'image entière
+[2026-11-29 20:57:55.430] [gpu] [info] anneau : 2 attentes d'un slot libre, 0.0 ms en tout, la plus longue 0.0 ms
+[2026-11-29 20:57:55.430] [gpu] [info] RIFE : encodage repris sur 0 passes, B seule sur 0, A et B sur 0 après une paire sans passe et 1 à froid
+[2026-11-29 20:57:55.430] [gpu] [info] Interpolation : 0 instants laissés en retard sans calcul, 0 calculés après leur instant
+[2026-11-29 20:57:55.430] [gpu] [info] RIFE Auto : 1 paires, 1 interpolées, 0 coupes de scène, 0 dessins tenus
+[2026-11-29 20:57:55.430] [gpu] [info] profil hôte · attente des mesures de la paire : médiane 0.00 ms, p95 0.00 ms (1)
+[2026-11-29 20:57:55.430] [gpu] [info] SPAN par tuiles : ce moteur ne calcule que l'image entière (seul le SPAN natif les calcule)
+[2026-11-29 20:57:55.432] [gpu] [info] RIFE mouvement : 0 passes ; 0 paires à une passe, 0 à plusieurs (dont 0 sans passe au milieu)
+[2026-11-29 20:57:55.432] [gpu] [info] SPAN repris : 0 sur 2 images (0.0 %), série la plus longue 0, arrêts à la limite 0, à l'ancre 0, images abîmées 0 ; paires par pire bloc (niveaux) : jusqu'à 0.7 0, 1 0, 1.5 0, 2 0, 3 0, 5 1, au-delà 0
+[2026-11-29 20:57:55.432] [gpu] [info] SPAN par tuiles : aucune, ce moteur ne calcule que l'image entière
+[2026-11-29 20:57:55.432] [gpu] [info] Interpolation : 2 instants laissés en retard sans calcul, 0 calculés après leur instant
+[2026-11-29 20:57:55.432] [gpu] [info] RIFE Auto : 1 paires, 1 interpolées, 0 coupes de scène, 0 dessins tenus
+[2026-11-29 20:57:55.432] [gpu] [info] profil hôte · attente des mesures de la paire : médiane 0.00 ms, p95 0.00 ms (1)
+[2026-11-29 20:57:55.432] [gpu] [info] SPAN par tuiles : ce moteur ne calcule que l'image entière (seul le SPAN natif les calcule)
+[2026-11-29 20:57:55.434] [gpu] [info] RIFE mouvement : 0 passes ; 0 paires à une passe, 0 à plusieurs (dont 0 sans passe au milieu)
+[2026-11-29 20:57:55.434] [gpu] [info] SPAN repris : 0 sur 2 images (0.0 %), série la plus longue 0, arrêts à la limite 0, à l'ancre 0, images abîmées 0 ; paires par pire bloc (niveaux) : jusqu'à 0.7 0, 1 0, 1.5 0, 2 0, 3 0, 5 1, au-delà 0
+[2026-11-29 20:57:55.434] [gpu] [info] SPAN par tuiles : aucune, ce moteur ne calcule que l'image entière
+[2026-11-29 20:57:55.434] [gpu] [info] Interpolation : 2 instants laissés en retard sans calcul, 0 calculés après leur instant
+[2026-11-29 20:57:55.434] [gpu] [info] RIFE Auto : 1 paires, 1 interpolées, 0 coupes de scène, 0 dessins tenus
+[2026-11-29 20:57:55.434] [gpu] [info] profil hôte · attente des mesures de la paire : médiane 0.00 ms, p95 0.00 ms (1)
+[2026-11-29 20:57:55.434] [gpu] [info] SPAN par tuiles : ce moteur ne calcule que l'image entière (seul le SPAN natif les calcule)
+[2026-11-29 20:57:55.434] [gpu] [info] RIFE mouvement : 1 passes ; 1 paires à une passe, 0 à plusieurs (dont 0 sans passe au milieu)
+[2026-11-29 20:57:55.434] [gpu] [info] SPAN repris : 0 sur 2 images (0.0 %), série la plus longue 0, arrêts à la limite 0, à l'ancre 0, images abîmées 0 ; paires par pire bloc (niveaux) : jusqu'à 0.7 0, 1 0, 1.5 0, 2 0, 3 0, 5 1, au-delà 0
+[2026-11-29 20:57:55.434] [gpu] [info] SPAN par tuiles : aucune, ce moteur ne calcule que l'image entière
+[2026-11-29 20:57:55.434] [gpu] [info] anneau : 2 attentes d'un slot libre, 0.0 ms en tout, la plus longue 0.0 ms
+[2026-11-29 20:57:55.434] [gpu] [info] SPAN B : 0 lancés avant le premier slot, 0 parvenus à une soumission d'écriture, 0.0 ms d'avance hôte cumulée jusqu'à cette soumission
+[2026-11-29 20:57:55.434] [gpu] [info] RIFE : encodage repris sur 0 passes, B seule sur 0, A et B sur 0 après une paire sans passe et 1 à froid
+[2026-11-29 20:57:55.434] [gpu] [info] Interpolation : 0 instants laissés en retard sans calcul, 0 calculés après leur instant
+[2026-11-29 20:57:55.434] [gpu] [info] RIFE Auto : 1 paires, 1 interpolées, 0 coupes de scène, 0 dessins tenus
+[2026-11-29 20:57:55.434] [gpu] [info] profil hôte · attente des mesures de la paire : médiane 0.00 ms, p95 0.00 ms (1)
+[2026-11-29 20:57:55.434] [gpu] [info] profil hôte · attente du mouvement : médiane 0.00 ms, p95 0.00 ms (1)
+[2026-11-29 20:57:55.434] [gpu] [info] SPAN par tuiles : ce moteur ne calcule que l'image entière (seul le SPAN natif les calcule)
+[2026-11-29 20:57:55.435] [gpu] [info] RIFE mouvement : 1 passes ; 0 paires à une passe, 0 à plusieurs (dont 0 sans passe au milieu)
+[2026-11-29 20:57:55.435] [gpu] [info] SPAN repris : 0 sur 2 images (0.0 %), série la plus longue 0, arrêts à la limite 0, à l'ancre 0, images abîmées 0 ; paires par pire bloc (niveaux) : jusqu'à 0.7 0, 1 0, 1.5 0, 2 0, 3 0, 5 1, au-delà 0
+[2026-11-29 20:57:55.435] [gpu] [info] SPAN par tuiles : aucune, ce moteur ne calcule que l'image entière
+[2026-11-29 20:57:55.435] [gpu] [info] anneau : 2 attentes d'un slot libre, 1.1 ms en tout, la plus longue 1.1 ms
+[2026-11-29 20:57:55.435] [gpu] [info] SPAN B : 1 lancés avant le premier slot, 1 parvenus à une soumission d'écriture, 1.1 ms d'avance hôte cumulée jusqu'à cette soumission
+[2026-11-29 20:57:55.435] [gpu] [info] RIFE : encodage repris sur 0 passes, B seule sur 0, A et B sur 0 après une paire sans passe et 1 à froid
+[2026-11-29 20:57:55.435] [gpu] [info] Interpolation : 0 instants laissés en retard sans calcul, 0 calculés après leur instant
+[2026-11-29 20:57:55.435] [gpu] [info] RIFE Auto : 1 paires, 1 interpolées, 0 coupes de scène, 0 dessins tenus
+[2026-11-29 20:57:55.435] [gpu] [info] profil hôte · attente des mesures de la paire : médiane 0.00 ms, p95 0.00 ms (1)
+[2026-11-29 20:57:55.435] [gpu] [info] SPAN par tuiles : ce moteur ne calcule que l'image entière (seul le SPAN natif les calcule)
+[2026-11-29 20:57:55.436] [gpu] [info] RIFE mouvement : 0 passes ; 0 paires à une passe, 0 à plusieurs (dont 0 sans passe au milieu)
+[2026-11-29 20:57:55.437] [gpu] [info] SPAN repris : 0 sur 2 images (0.0 %), série la plus longue 0, arrêts à la limite 0, à l'ancre 0, images abîmées 0 ; paires par pire bloc (niveaux) : jusqu'à 0.7 0, 1 0, 1.5 0, 2 0, 3 0, 5 1, au-delà 0
+[2026-11-29 20:57:55.437] [gpu] [info] SPAN par tuiles : aucune, ce moteur ne calcule que l'image entière
+[2026-11-29 20:57:55.437] [gpu] [info] SPAN B : 0 lancés avant le premier slot, 0 parvenus à une soumission d'écriture, 0.0 ms d'avance hôte cumulée jusqu'à cette soumission
+[2026-11-29 20:57:55.437] [gpu] [info] Interpolation : 2 instants laissés en retard sans calcul, 0 calculés après leur instant
+[2026-11-29 20:57:55.437] [gpu] [info] RIFE Auto : 1 paires, 1 interpolées, 0 coupes de scène, 0 dessins tenus
+[2026-11-29 20:57:55.437] [gpu] [info] profil hôte · attente des mesures de la paire : médiane 0.00 ms, p95 0.00 ms (1)
+[2026-11-29 20:57:55.437] [gpu] [info] SPAN par tuiles : ce moteur ne calcule que l'image entière (seul le SPAN natif les calcule)
+[2026-11-29 20:57:55.439] [gpu] [info] RIFE mouvement : 0 passes ; 0 paires à une passe, 0 à plusieurs (dont 0 sans passe au milieu)
+[2026-11-29 20:57:55.439] [gpu] [info] SPAN repris : 0 sur 2 images (0.0 %), série la plus longue 0, arrêts à la limite 0, à l'ancre 0, images abîmées 0 ; paires par pire bloc (niveaux) : jusqu'à 0.7 0, 1 0, 1.5 0, 2 0, 3 0, 5 1, au-delà 0
+[2026-11-29 20:57:55.439] [gpu] [info] SPAN par tuiles : aucune, ce moteur ne calcule que l'image entière
+[2026-11-29 20:57:55.439] [gpu] [info] SPAN B : 1 lancés avant le premier slot, 0 parvenus à une soumission d'écriture, 0.0 ms d'avance hôte cumulée jusqu'à cette soumission
+[2026-11-29 20:57:55.439] [gpu] [info] Interpolation : 2 instants laissés en retard sans calcul, 0 calculés après leur instant
+[2026-11-29 20:57:55.439] [gpu] [info] RIFE Auto : 1 paires, 1 interpolées, 0 coupes de scène, 0 dessins tenus
+[2026-11-29 20:57:55.439] [gpu] [info] profil hôte · attente des mesures de la paire : médiane 0.00 ms, p95 0.00 ms (1)
+[2026-11-29 20:57:55.439] [gpu] [info] SPAN par tuiles : ce moteur ne calcule que l'image entière (seul le SPAN natif les calcule)
+[2026-11-29 20:57:55.439] [gpu] [info] RIFE mouvement : 6 passes ; 0 paires à une passe, 1 à plusieurs (dont 0 sans passe au milieu)
+[2026-11-29 20:57:55.439] [gpu] [info] SPAN repris : 0 sur 5 images (0.0 %), série la plus longue 0, arrêts à la limite 0, à l'ancre 0, images abîmées 0 ; paires par pire bloc (niveaux) : jusqu'à 0.7 0, 1 0, 1.5 0, 2 0, 3 0, 5 4, au-delà 0
+[2026-11-29 20:57:55.439] [gpu] [info] SPAN par tuiles : aucune, ce moteur ne calcule que l'image entière
+[2026-11-29 20:57:55.439] [gpu] [info] anneau : 2 attentes d'un slot libre, 0.0 ms en tout, la plus longue 0.0 ms
+[2026-11-29 20:57:55.439] [gpu] [info] RIFE : 2 passes enfilées à l'arrivée de 1 paires, sans attendre leur slot
+[2026-11-29 20:57:55.439] [gpu] [info] RIFE : encodage repris sur 2 passes, B seule sur 3, A et B sur 0 après une paire sans passe et 1 à froid
+[2026-11-29 20:57:55.439] [gpu] [info] RIFE ×3 : 4 paires, 4 interpolées, 0 coupes de scène, 0 dessins tenus
+[2026-11-29 20:57:55.439] [gpu] [info] profil hôte · attente des mesures de la paire : médiane 0.00 ms, p95 0.00 ms (4)
+[2026-11-29 20:57:55.442] [gpu] [info] SPAN par tuiles : ce moteur ne calcule que l'image entière (seul le SPAN natif les calcule)
+[2026-11-29 20:57:55.442] [gpu] [info] SPAN repris : 0 sur 3 images (0.0 %), série la plus longue 0, arrêts à la limite 0, à l'ancre 0, images abîmées 0 ; paires par pire bloc (niveaux) : jusqu'à 0.7 0, 1 0, 1.5 0, 2 0, 3 0, 5 2, au-delà 0
+[2026-11-29 20:57:55.442] [gpu] [info] SPAN par tuiles : aucune, ce moteur ne calcule que l'image entière
+[2026-11-29 20:57:55.442] [gpu] [info] anneau : 1 attentes d'un slot libre, 0.0 ms en tout, la plus longue 0.0 ms
+[2026-11-29 20:57:55.442] [gpu] [info] DistilDRBA : 2 passes, dont 0 sans l'image d'un côté (début, coupe) ; 0 instants sans passe (côté tenu)
+[2026-11-29 20:57:55.442] [gpu] [info] DistilDRBA ×2 : 2 paires, 2 interpolées, 0 coupes de scène, 0 dessins tenus
+[2026-11-29 20:57:55.442] [gpu] [info] profil hôte · attente des mesures de la paire : médiane 0.00 ms, p95 0.00 ms (4)
+All tests passed (8788 assertions in 241 test cases)
+
+

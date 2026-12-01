@@ -1,0 +1,12 @@
+[
+  "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/trt-11.5-candidat/oss-build/trtexec",
+  "--loadEngine=/tmp/kirari-tfix-head-tuner.YKv4sv/run/campaigns/tactics40/tuned.plan.iter0",
+  "--device=0",
+  "--loadInputs=/conf_head/Concat_output_0:/tmp/kirari-tfix-head-tuner.YKv4sv/run/input-p01j8cs_/first013.hwc8.f16",
+  "--useCudaGraph",
+  "--warmUp=500",
+  "--duration=0",
+  "--iterations=300",
+  "--percentile=50,95,99",
+  "--exportTimes=/tmp/kirari-tfix-head-tuner.YKv4sv/run/screen/tactics40-route-00.times.json"
+]

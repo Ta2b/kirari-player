@@ -1,0 +1,31 @@
+Filters: [drba4k-receipt]
+Randomness seeded to: 989799501
+[2026-11-29 19:45:00.273] [prepare] [info] modele : « --inputIOFormats=fp16:chw » retiré de la ligne de commande (TensorRT 11)
+[2026-11-29 19:45:00.273] [prepare] [info] modele : « --outputIOFormats=fp16:chw » retiré de la ligne de commande (TensorRT 11)
+[2026-11-29 19:45:00.273] [prepare] [info] modele : « --tacticSources=-CUDNN,-CUBLAS,-CUBLAS_LT » retiré de la ligne de commande (TensorRT 11)
+[2026-11-29 19:45:00.273] [prepare] [info] modele 3840x2176 : moteur en cache aji-v3-d46d247c3f959cd170ed2fa92ea893276547d830f1e9b517a14ded71151b6c74.engine
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+kirari_prepare_tests is a Catch2 v3.16.0 host application.
+Run with -? for options
+
+-------------------------------------------------------------------------------
+Recette classique : un plan compact sans reçu n'est pas une qualification
+-------------------------------------------------------------------------------
+./tests/unit/prepare/drba4k_prewarm_test.cpp:96
+...............................................................................
+
+./tests/unit/prepare/drba4k_prewarm_test.cpp:108: FAILED:
+  CHECK_FALSE( result )
+with expansion:
+  !{?}
+
+./tests/unit/prepare/drba4k_prewarm_test.cpp:111: FAILED:
+  CHECK_FALSE( test::fs::exists(CacheEntry{.destination = plan.engine}.digest_file()) )
+with expansion:
+  !true
+
+===============================================================================
+test cases: 1 | 1 failed
+assertions: 3 | 1 passed | 2 failed
+

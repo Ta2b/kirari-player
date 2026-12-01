@@ -1,0 +1,16 @@
+ptxas info    : 0 bytes gmem, 48 bytes cmem[3]
+ptxas info    : Compiling entry function '_ZN6kirari3gpu4cuda54_GLOBAL__N__27e2c982_21_tfix_blend_kernels_cu_ebd74a7f15half_out_kernelENS1_9TfixShapeE' for 'sm_89'
+ptxas info    : Function properties for _ZN6kirari3gpu4cuda54_GLOBAL__N__27e2c982_21_tfix_blend_kernels_cu_ebd74a7f15half_out_kernelENS1_9TfixShapeE
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 38 registers, used 0 barriers, 584 bytes cmem[0]
+ptxas info    : Compile time = 6.428 ms
+ptxas info    : Compiling entry function '_ZN6kirari3gpu4cuda54_GLOBAL__N__27e2c982_21_tfix_blend_kernels_cu_ebd74a7f12blend_kernelENS1_9TfixShapeEP6__half' for 'sm_89'
+ptxas info    : Function properties for _ZN6kirari3gpu4cuda54_GLOBAL__N__27e2c982_21_tfix_blend_kernels_cu_ebd74a7f12blend_kernelENS1_9TfixShapeEP6__half
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 64 registers, used 1 barriers, 9576 bytes smem, 592 bytes cmem[0]
+ptxas info    : Compile time = 32.879 ms
+ptxas info    : Compiling entry function '_ZN6kirari3gpu4cuda54_GLOBAL__N__27e2c982_21_tfix_blend_kernels_cu_ebd74a7f21conf_kernel_separableENS1_9TfixShapeE' for 'sm_89'
+ptxas info    : Function properties for _ZN6kirari3gpu4cuda54_GLOBAL__N__27e2c982_21_tfix_blend_kernels_cu_ebd74a7f21conf_kernel_separableENS1_9TfixShapeE
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 60 registers, used 1 barriers, 34176 bytes smem, 584 bytes cmem[0]
+ptxas info    : Compile time = 46.302 ms

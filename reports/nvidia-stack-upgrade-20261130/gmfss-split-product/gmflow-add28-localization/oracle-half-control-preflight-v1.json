@@ -1,0 +1,55 @@
+{
+  "scope": "CPU control only oracle C/R half, prior exact stock P/logits, no causal isolated swaps, no GPU",
+  "oracle_receipt_sha256": "8ec7293ada945c4f8c05b4add89932e527ffbe3874c98160f31131ee966bc929",
+  "prior_stock_receipt_sha256": "27f55279085c381d9fd175aed54f4d7c27a5d19bb499a1414725b529f5204a15",
+  "fine_max_abs_vs_oracle_half": 3.814697265625e-06,
+  "flow_metrics": {
+    "/Div_1_output_0": {
+      "nonfinite": 0,
+      "psnr_db": 91.33689285506111,
+      "max_abs": 0.00038853101432323456,
+      "p99_abs": 0.00010213182773441084,
+      "peak": 1.0,
+      "channels": [
+        {
+          "psnr_db": 92.83642619522527,
+          "max_abs": 0.0003174138255417347,
+          "p99_abs": 7.836998091079318e-05,
+          "peak": 1.0
+        },
+        {
+          "psnr_db": 90.22434119601591,
+          "max_abs": 0.00038853101432323456,
+          "p99_abs": 0.00012297708541154874,
+          "peak": 1.0
+        }
+      ]
+    },
+    "/Div_2_output_0": {
+      "nonfinite": 0,
+      "psnr_db": 90.51709267936515,
+      "max_abs": 0.0003857724368572235,
+      "p99_abs": 0.00011156443972140553,
+      "peak": 1.0,
+      "channels": [
+        {
+          "psnr_db": 90.9346642453849,
+          "max_abs": 0.0003857724368572235,
+          "p99_abs": 0.00010038916952908054,
+          "peak": 1.0
+        },
+        {
+          "psnr_db": 90.13617214323656,
+          "max_abs": 0.00036137551069259644,
+          "p99_abs": 0.00011878380551934254,
+          "peak": 1.0
+        }
+      ]
+    }
+  },
+  "mask_flips": [
+    0,
+    0
+  ],
+  "admitted": true
+}

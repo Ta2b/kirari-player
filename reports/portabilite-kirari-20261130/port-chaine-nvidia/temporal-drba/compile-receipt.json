@@ -1,0 +1,77 @@
+{
+  "gpu_executed": false,
+  "cpp_syntax": {
+    "0001-rc11-drba-pair12-rgb": {
+      "src/app/play/upscale_drba.cpp": {
+        "sha256": "dee870ed001f603095637724e7b2f133b29ca3352de45149020942a1a0962e5b",
+        "log": "rc11-upscale_drba.compile.log",
+        "status": "PASS"
+      },
+      "src/gpu/vulkan/backend/drba_fused_engine.cpp": {
+        "sha256": "8815894d1c3c90a8ed73ee3407782d4154aa000f594340933bde6701dd88735b",
+        "log": "rc11-drba_fused_engine.compile.log",
+        "status": "PASS"
+      },
+      "src/gpu/vulkan/backend/kernel_slice.cpp": {
+        "sha256": "1194e585f39b444ee350ff73a90ccc6f1b0178e35932fd1e331690f76cc0e2c9",
+        "log": "rc11-kernel_slice.compile.log",
+        "status": "PASS"
+      },
+      "src/gpu/vulkan/backend/vulkan_drba_fused.cpp": {
+        "sha256": "4623447f8413f7ab1c54e41b18967e8e8e6d6afb323c575e83ecb4d246bf2a33",
+        "log": "rc11-vulkan_drba_fused.compile.log",
+        "status": "PASS"
+      },
+      "src/gpu/vulkan/compute/kernels_window.cpp": {
+        "sha256": "596f4f4d5bc6c8336028e4afd0f626f14b41282f2126d2646b53686529028aae",
+        "log": "rc11-kernels_window.compile.log",
+        "status": "PASS"
+      },
+      "tests/unit/vk_backend/drba_fused_chain_test.cpp": {
+        "sha256": "2455ed15996b9d1ff590225dce9b103416685cc2dd7c2c0d4375d5a378a933aa",
+        "log": "rc11-drba_fused_chain_test.compile.log",
+        "status": "PASS"
+      },
+      "src/gpu/vulkan/backend/vulkan_backend.cpp": {
+        "sha256": "e38261d3afbe580eb87c36f08eb50a641e5dbf3605a1ec1a1ebb63d5b80a5baa",
+        "log": "rc11-vulkan_backend.compile.log",
+        "status": "PASS"
+      }
+    },
+    "0001-working-tree-drba-pair12-rgb": {
+      "src/gpu/vulkan/backend/drba_fused_engine.cpp": {
+        "sha256": "8815894d1c3c90a8ed73ee3407782d4154aa000f594340933bde6701dd88735b",
+        "log": "local-drba_fused_engine.compile.log",
+        "status": "PASS"
+      },
+      "src/gpu/vulkan/backend/vulkan_drba_fused.cpp": {
+        "sha256": "4623447f8413f7ab1c54e41b18967e8e8e6d6afb323c575e83ecb4d246bf2a33",
+        "log": "local-vulkan_drba_fused.compile.log",
+        "status": "PASS"
+      },
+      "tests/unit/vk_backend/drba_fused_chain_test.cpp": {
+        "sha256": "2455ed15996b9d1ff590225dce9b103416685cc2dd7c2c0d4375d5a378a933aa",
+        "log": "local-drba_fused_chain_test.compile.log",
+        "status": "PASS"
+      }
+    }
+  },
+  "shaders_vulkan_1_2": {
+    "rgb_window": {
+      "sha256": "af069ba46724356411c182da55009d1eece115d24adb1c666c7f7fecb27be127",
+      "original_exact": true
+    },
+    "rife_frames": {
+      "sha256": "0f33834c552b0b097aa823d9a8563b5407966bb0dff45f3188cdd4832270656e",
+      "original_exact": true
+    },
+    "drba_fused_pre": {
+      "sha256": "cbfa07e5e76a02b8eb21cdea0df94e1b219e9d1de57b956adb8cee7daa39ddd9",
+      "original_exact": true
+    },
+    "drba_fused_finish": {
+      "sha256": "81c51526eaeb6d051b7b298895bc352327dccffe3cbed6d1d7aaca79a88a298a",
+      "original_exact": true
+    }
+  }
+}

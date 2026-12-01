@@ -1,0 +1,182 @@
+; SPIR-V
+; Version: 1.3
+; Generator: LLVM MLIR SPIR-V Serializer; 23
+; Bound: 120
+; Schema: 0
+               OpCapability Shader
+               OpCapability Float16
+               OpCapability StorageBuffer16BitAccess
+               OpExtension "SPV_KHR_16bit_storage"
+               OpMemoryModel Logical GLSL450
+               OpEntryPoint GLCompute %conv "conv" %__builtin__WorkgroupId__ %__builtin__LocalInvocationId__
+               OpExecutionMode %conv LocalSize 16 8 1
+               OpName %__builtin__LocalInvocationId__ "__builtin__LocalInvocationId__"
+               OpName %__builtin__WorkgroupId__ "__builtin__WorkgroupId__"
+               OpName %conv_arg_0 "conv_arg_0"
+               OpName %conv_arg_1 "conv_arg_1"
+               OpName %conv_arg_2 "conv_arg_2"
+               OpName %conv_arg_3 "conv_arg_3"
+               OpName %conv "conv"
+               OpDecorate %__builtin__LocalInvocationId__ BuiltIn LocalInvocationId
+               OpDecorate %__builtin__WorkgroupId__ BuiltIn WorkgroupId
+               OpDecorate %_arr_half_uint_33177600 ArrayStride 2
+               OpMemberDecorate %_struct_7 0 Offset 0
+               OpDecorate %_struct_7 Block
+               OpDecorate %conv_arg_0 Binding 0
+               OpDecorate %conv_arg_0 DescriptorSet 0
+               OpDecorate %conv_arg_0 NonWritable
+               OpDecorate %_arr_half_uint_36864 ArrayStride 2
+               OpMemberDecorate %_struct_13 0 Offset 0
+               OpDecorate %_struct_13 Block
+               OpDecorate %conv_arg_1 Binding 1
+               OpDecorate %conv_arg_1 DescriptorSet 0
+               OpDecorate %conv_arg_1 NonWritable
+               OpDecorate %_arr_half_uint_64 ArrayStride 2
+               OpMemberDecorate %_struct_18 0 Offset 0
+               OpDecorate %_struct_18 Block
+               OpDecorate %conv_arg_2 Binding 2
+               OpDecorate %conv_arg_2 DescriptorSet 0
+               OpDecorate %conv_arg_2 NonWritable
+               OpDecorate %conv_arg_3 Binding 3
+               OpDecorate %conv_arg_3 DescriptorSet 0
+               OpDecorate %105 NoContraction
+               OpDecorate %106 NoContraction
+               OpDecorate %113 NoContraction
+       %uint = OpTypeInt 32 0
+     %v3uint = OpTypeVector %uint 3
+%_ptr_Input_v3uint = OpTypePointer Input %v3uint
+%__builtin__LocalInvocationId__ = OpVariable %_ptr_Input_v3uint Input
+%__builtin__WorkgroupId__ = OpVariable %_ptr_Input_v3uint Input
+       %half = OpTypeFloat 16
+%uint_33177600 = OpConstant %uint 33177600
+%_arr_half_uint_33177600 = OpTypeArray %half %uint_33177600
+  %_struct_7 = OpTypeStruct %_arr_half_uint_33177600
+%_ptr_StorageBuffer__struct_7 = OpTypePointer StorageBuffer %_struct_7
+ %conv_arg_0 = OpVariable %_ptr_StorageBuffer__struct_7 StorageBuffer
+ %uint_36864 = OpConstant %uint 36864
+%_arr_half_uint_36864 = OpTypeArray %half %uint_36864
+ %_struct_13 = OpTypeStruct %_arr_half_uint_36864
+%_ptr_StorageBuffer__struct_13 = OpTypePointer StorageBuffer %_struct_13
+ %conv_arg_1 = OpVariable %_ptr_StorageBuffer__struct_13 StorageBuffer
+    %uint_64 = OpConstant %uint 64
+%_arr_half_uint_64 = OpTypeArray %half %uint_64
+ %_struct_18 = OpTypeStruct %_arr_half_uint_64
+%_ptr_StorageBuffer__struct_18 = OpTypePointer StorageBuffer %_struct_18
+ %conv_arg_2 = OpVariable %_ptr_StorageBuffer__struct_18 StorageBuffer
+ %conv_arg_3 = OpVariable %_ptr_StorageBuffer__struct_7 StorageBuffer
+       %void = OpTypeVoid
+         %23 = OpTypeFunction %void
+     %uint_0 = OpConstant %uint 0
+     %uint_1 = OpConstant %uint 1
+    %uint_16 = OpConstant %uint 16
+     %uint_8 = OpConstant %uint 8
+   %uint_960 = OpConstant %uint 960
+   %uint_540 = OpConstant %uint 540
+     %uint_3 = OpConstant %uint 3
+     %uint_9 = OpConstant %uint 9
+   %uint_576 = OpConstant %uint 576
+      %float = OpTypeFloat 32
+    %float_0 = OpConstant %float 0
+       %bool = OpTypeBool
+%_ptr_Function_float = OpTypePointer Function %float
+%_ptr_StorageBuffer_half = OpTypePointer StorageBuffer %half
+       %conv = OpFunction %void None %23
+         %26 = OpLabel
+         %64 = OpVariable %_ptr_Function_float Function
+         %84 = OpVariable %_ptr_Function_float Function
+         %38 = OpLoad %v3uint %__builtin__WorkgroupId__
+         %39 = OpCompositeExtract %uint %38 0
+         %40 = OpLoad %v3uint %__builtin__WorkgroupId__
+         %41 = OpCompositeExtract %uint %40 1
+         %42 = OpLoad %v3uint %__builtin__WorkgroupId__
+         %43 = OpCompositeExtract %uint %42 2
+         %44 = OpLoad %v3uint %__builtin__LocalInvocationId__
+         %45 = OpCompositeExtract %uint %44 0
+         %46 = OpLoad %v3uint %__builtin__LocalInvocationId__
+         %47 = OpCompositeExtract %uint %46 1
+         %48 = OpIMul %uint %39 %uint_16
+         %49 = OpIMul %uint %41 %uint_8
+         %50 = OpIAdd %uint %48 %45
+         %51 = OpIAdd %uint %49 %47
+         %52 = OpUMod %uint %43 %uint_64
+         %53 = OpUDiv %uint %43 %uint_64
+         %54 = OpUDiv %uint %52 %uint_64
+         %55 = OpIMul %uint %54 %uint_64
+         %57 = OpULessThan %bool %50 %uint_960
+         %58 = OpULessThan %bool %51 %uint_540
+         %59 = OpLogicalAnd %bool %57 %58
+               OpBranch %60
+         %60 = OpLabel
+               OpSelectionMerge %62 None
+               OpBranchConditional %59 %61 %62
+         %61 = OpLabel
+               OpBranch %65
+         %65 = OpLabel
+         %68 = OpPhi %uint %108 %69 %uint_0 %61
+         %70 = OpPhi %float %107 %69 %float_0 %61
+         %71 = OpSLessThan %bool %68 %uint_576
+               OpLoopMerge %67 %66 None
+               OpBranchConditional %71 %66 %67
+         %66 = OpLabel
+         %72 = OpUDiv %uint %68 %uint_9
+         %73 = OpIAdd %uint %55 %72
+         %74 = OpUMod %uint %68 %uint_9
+         %75 = OpUDiv %uint %74 %uint_3
+         %76 = OpUMod %uint %74 %uint_3
+         %77 = OpIAdd %uint %51 %75
+         %78 = OpISub %uint %77 %uint_1
+         %79 = OpULessThan %bool %78 %uint_540
+         %80 = OpIAdd %uint %50 %76
+         %81 = OpISub %uint %80 %uint_1
+         %82 = OpULessThan %bool %81 %uint_960
+         %83 = OpLogicalAnd %bool %79 %82
+               OpBranch %85
+         %85 = OpLabel
+               OpSelectionMerge %69 None
+               OpBranchConditional %83 %86 %87
+         %86 = OpLabel
+         %88 = OpIMul %uint %53 %uint_64
+         %89 = OpIAdd %uint %88 %73
+         %90 = OpIMul %uint %89 %uint_540
+         %91 = OpIAdd %uint %90 %78
+         %92 = OpIMul %uint %91 %uint_960
+         %93 = OpIAdd %uint %92 %81
+         %94 = OpIMul %uint %52 %uint_64
+         %95 = OpIAdd %uint %94 %72
+         %96 = OpIMul %uint %95 %uint_9
+         %97 = OpIAdd %uint %96 %74
+         %99 = OpAccessChain %_ptr_StorageBuffer_half %conv_arg_0 %uint_0 %93
+        %100 = OpLoad %half %99
+        %101 = OpAccessChain %_ptr_StorageBuffer_half %conv_arg_1 %uint_0 %97
+        %102 = OpLoad %half %101
+        %103 = OpFConvert %float %100
+        %104 = OpFConvert %float %102
+        %105 = OpFMul %float %103 %104
+        %106 = OpFAdd %float %70 %105
+               OpStore %84 %106
+               OpBranch %69
+         %87 = OpLabel
+               OpStore %84 %70
+               OpBranch %69
+         %69 = OpLabel
+        %107 = OpLoad %float %84
+               OpStore %64 %107
+        %108 = OpIAdd %uint %68 %uint_1
+               OpBranch %65
+         %67 = OpLabel
+        %109 = OpLoad %float %64
+        %110 = OpAccessChain %_ptr_StorageBuffer_half %conv_arg_2 %uint_0 %52
+        %111 = OpLoad %half %110
+        %112 = OpFConvert %float %111
+        %113 = OpFAdd %float %109 %112
+        %114 = OpFConvert %half %113
+        %115 = OpIMul %uint %43 %uint_540
+        %116 = OpIAdd %uint %115 %51
+        %117 = OpIMul %uint %116 %uint_960
+        %118 = OpIAdd %uint %117 %50
+        %119 = OpAccessChain %_ptr_StorageBuffer_half %conv_arg_3 %uint_0 %118
+               OpStore %119 %114
+               OpBranch %62
+         %62 = OpLabel
+               OpReturn
+               OpFunctionEnd

@@ -1,0 +1,636 @@
+diff --git a/docs/gmfss-natif.md b/docs/gmfss-natif.md
+index 3253b73d..98e79997 100644
+--- a/docs/gmfss-natif.md
++++ b/docs/gmfss-natif.md
+@@ -211,10 +211,15 @@ fusion et la paire sont chacune un seul moteur. Il reste la référence, et le r
+ 
+ Le choix positif de chaque unité est gardé dans `gmfss-mix-<empreinte>.verdict` (cache des moteurs). Cet indice
+ local lie la carte et son UUID, le pilote, CUDA/TensorRT, les sources de calcul, le manifeste, les octets des
+-plans et le trajet. Il ne remplace pas l'essai : au chargement suivant les convolutions sont de nouveau réglées,
+-les sorties du mélange reprises sont comparées à celles du moteur TensorRT (45 dB au minimum, et à moins
++plans, la configuration de compilation et le trajet. Le fichier associé `.formes` garde les formes ordinaires
++validées des convolutions (pas les pointeurs ni les chronos). Au chargement suivant, une forme encore admissible
++est comparée à la même référence du banc et chronométrée ; seule une forme confirmée évite la recherche complète.
++Les variantes groupées, les anneaux, les queues et l'IFNet conservent leurs essais. Les sorties du mélange
++reprises sont comparées à celles du moteur TensorRT (45 dB au minimum, et à moins
+ d'un dB sous le précédent verdict), puis le gain est remesuré par le même banc. Un indice absent, illisible,
+-incompatible ou non confirmé entraîne la recherche complète ; un refus de calcul conserve le repli ordinaire.
++incompatible ou non confirmé entraîne la recherche complète correspondante ; un refus de calcul conserve le
++repli ordinaire. Si un indice de formes était présent avant un refus récupérable et drainé, il est invalidé
++pour refaire le réglage au prochain chargement ; une perte de contexte ne modifie pas le cache.
+ Les essais A/B forcés ne lisent ni n'écrivent ces indices.
+ 
+ **Le réglage** (`gmfss_conv_tune.cu`, à la place du choix fixe de la tuile) : chaque convolution passe au banc
+diff --git a/src/gpu/cuda/backend/CMakeLists.txt b/src/gpu/cuda/backend/CMakeLists.txt
+index 5a7ceac0..813ef417 100644
+--- a/src/gpu/cuda/backend/CMakeLists.txt
++++ b/src/gpu/cuda/backend/CMakeLists.txt
+@@ -186,7 +186,11 @@ file(GLOB kirari_gmfss_native_files CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DI
+   "${CMAKE_CURRENT_SOURCE_DIR}/conv_stream*" "${CMAKE_CURRENT_SOURCE_DIR}/tensorrt_gmfss_*"
+   "${PROJECT_SOURCE_DIR}/src/prepare/gmfss_*")
+ list(SORT kirari_gmfss_native_files)
+-set(kirari_gmfss_native_digest "${CMAKE_CXX_COMPILER_VERSION}|${CMAKE_CUDA_COMPILER_VERSION}|${CMAKE_CUDA_ARCHITECTURES}")
++file(SHA256 "${CMAKE_CURRENT_LIST_FILE}" kirari_gmfss_build_digest)
++set(kirari_gmfss_native_digest "${CMAKE_CXX_COMPILER_VERSION}|${CMAKE_CUDA_COMPILER_VERSION}|${CMAKE_CUDA_ARCHITECTURES}|${kirari_gmfss_build_digest}|${CMAKE_CXX_FLAGS}|${CMAKE_CUDA_FLAGS}")
++foreach(config DEBUG RELEASE RELWITHDEBINFO MINSIZEREL)
++  string(APPEND kirari_gmfss_native_digest "|${CMAKE_CXX_FLAGS_${config}}|${CMAKE_CUDA_FLAGS_${config}}")
++endforeach()
+ foreach(file ${kirari_gmfss_native_files})
+   file(SHA256 "${file}" kirari_file_digest)
+   string(APPEND kirari_gmfss_native_digest "${kirari_file_digest}")
+@@ -194,7 +198,8 @@ foreach(file ${kirari_gmfss_native_files})
+ endforeach()
+ string(SHA256 kirari_gmfss_native_digest "${kirari_gmfss_native_digest}")
+ set_property(SOURCE gmfss_trial.cpp APPEND PROPERTY
+-  COMPILE_DEFINITIONS KIRARI_GMFSS_NATIVE_SOURCES="${kirari_gmfss_native_digest}")
++  COMPILE_DEFINITIONS KIRARI_GMFSS_NATIVE_SOURCES="${kirari_gmfss_native_digest}"
++    KIRARI_GMFSS_NATIVE_CONFIG="$<CONFIG>")
+ set_target_properties(kirari_backend_tensorrt PROPERTIES
+   PREFIX "" CXX_VISIBILITY_PRESET hidden VISIBILITY_INLINES_HIDDEN ON)
+ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+diff --git a/src/gpu/cuda/backend/fused_trial_refusal.h b/src/gpu/cuda/backend/fused_trial_refusal.h
+index af1e30d1..db7fb778 100644
+--- a/src/gpu/cuda/backend/fused_trial_refusal.h
++++ b/src/gpu/cuda/backend/fused_trial_refusal.h
+@@ -30,6 +30,11 @@ constexpr bool may_fallback(RefusalCode code, bool drain_clean) {
+   return drain_clean && !fatal(code);
+ }
+ 
++// Un indice de réglage peut être fautif ; ne l'invalider que si l'essai a rendu ses ressources.
++constexpr bool may_discard_hint(RefusalCode code, bool drain_clean, bool had_hint) {
++  return had_hint && may_fallback(code, drain_clean);
++}
++
+ template <class T>
+ std::expected<T, Refusal> finish_outcome(std::expected<T, Refusal>&& outcome, Result&& drained) {
+   // Déplacer les seuls membres actifs (GCC16 -Wmaybe-uninitialized sur le move de certaines unions).
+diff --git a/src/gpu/cuda/backend/gmfss_conv_plan.cuh b/src/gpu/cuda/backend/gmfss_conv_plan.cuh
+index f2c70b48..20d54cb9 100644
+--- a/src/gpu/cuda/backend/gmfss_conv_plan.cuh
++++ b/src/gpu/cuda/backend/gmfss_conv_plan.cuh
+@@ -105,6 +105,7 @@ struct Tuner {
+   cudaStream_t stream = nullptr;
+   GmfssTuning& tuning;
+   std::uint64_t fixed_large_mask = 0;
++  std::span<const GmfssConvTuned> known{};
+ };
+ 
+ // Les lignes lancées : toutes celles de la couche, ou au banc une bande de ses premières lignes de sortie, et
+diff --git a/src/gpu/cuda/backend/gmfss_conv_tune.cu b/src/gpu/cuda/backend/gmfss_conv_tune.cu
+index 6c2ad062..441e9227 100644
+--- a/src/gpu/cuda/backend/gmfss_conv_tune.cu
++++ b/src/gpu/cuda/backend/gmfss_conv_tune.cu
+@@ -382,33 +382,52 @@ bool ConvNet::tune_fixed(std::uint64_t wide_mask, std::size_t s, Layer& layer, s
+   return false;
+ }
+ 
+-// La forme de la convolution pour les sommes kSums[s] : la seule possible, sinon la plus rapide au banc (sur
+-// la bande de band_of) parmi celles qui rendent la sortie de la forme de référence.
+-bool ConvNet::tune(const Tuner& tuner, std::size_t s, Layer& layer, std::string& error) {
++namespace {
++
++GmfssConvTuned record_shape(int layer, std::size_t s, const rn::Config& c) {
++  return {.layer = layer,
++          .sums = static_cast<int>(s),
++          .kc = c.kc,
++          .ct = c.ct,
++          .rows = c.rows,
++          .ksplit = c.ksplit,
++          .bands = c.bands,
++          .ahead = c.ahead,
++          .compact_encoder = c.compact_encoder,
++          .resident_residual = c.resident_residual};
++}
++
++// Une forme gardée doit encore appartenir à l'espace de recherche de cette couche et rendre la sortie
++// de la référence du banc. Rien : indice inutilisable, refaire la recherche ; faux : erreur CUDA.
++std::optional<bool> restore_shape(const Tuner& tuner, const Layer& layer, int index, std::size_t s,
++                                  const std::vector<rn::Config>& configs, Rows band, Shape& best,
++                                  std::string& error) {
++  const auto known = std::ranges::find_if(tuner.known, [&](const GmfssConvTuned& k) {
++    return k.layer == index && k.sums == static_cast<int>(s);
++  });
++  if (known == tuner.known.end()) return std::nullopt;
++  const auto cfg =
++      std::ranges::find_if(configs, [&](const rn::Config& c) { return record_shape(index, s, c) == *known; });
++  if (cfg == configs.end()) return std::nullopt;
+   const RifeNativeSums sums = kSums[s];
+-  if (tuner.bench == nullptr) return tune_fixed(tuner.fixed_large_mask, s, layer, error);
+-  const rn::Extent extent{
+-      .cin = layer.cin, .cout = layer.cout, .oh = layer.oh, .ow = layer.ow, .phases = layer.phases};
+-  std::vector<rn::Config> configs = rn::configs(sums, layer.kind, extent, sms_);
+-  const std::vector<rn::Config> stream = rn::stream_configs(sums, layer.kind, extent, sms_);
+-  configs.insert(configs.end(), stream.begin(), stream.end());
+-  const rn::Config* reference = reference_of(configs, layer.kind);
+-  if (reference == nullptr) {
+-    error = std::string("aucune forme en sommes ") + rn::sums_name(sums);
+-    return false;
+-  }
+-  Shape& best = layer.shapes[s];
+-  best = shape_for(layer, sums, *reference, layer.oh);
+-  if (configs.size() == 1) {
+-    ++tuner.tuning.single;
+-    return true;
+-  }
++  const Shape shape = shape_for(layer, sums, *cfg, band.oh);
++  const auto timed = tuner.bench->time(
++      shot_of(layer, band, shape, sums, layer.packs[pack_index(cfg->ct)].as<const void>()), error);
++  if (!timed) return false;
++  ++tuner.tuning.measured;
++  if (timed->differs || !std::isfinite(timed->ms)) return std::nullopt;
++  best = shape_for(layer, sums, *cfg, layer.oh);
++  best.ms = timed->ms;
++  ++tuner.tuning.restored;
++  return true;
++}
++
++bool measure_shapes(const Tuner& tuner, const Layer& layer, RifeNativeSums sums,
++                    const std::vector<rn::Config>& configs, const rn::Config* reference, Rows band,
++                    Shape& best, std::string& error) {
+   const auto weights = [&](const rn::Config& cfg) {
+     return layer.packs[pack_index(cfg.ct)].as<const void>();
+   };
+-  const Rows band = band_of(layer, configs);
+-  const Shape first = shape_for(layer, sums, *reference, band.oh);
+-  if (!tuner.bench->reference(shot_of(layer, band, first, sums, weights(*reference)), error)) return false;
+   best.ms = std::numeric_limits<float>::infinity();
+   int rejected = 0;
+   float tiled = best.ms, streamed = best.ms;
+@@ -440,6 +459,43 @@ bool ConvNet::tune(const Tuner& tuner, std::size_t s, Layer& layer, std::string&
+     error = std::string("aucune forme ne se lance en sommes ") + rn::sums_name(sums);
+     return false;
+   }
++  return true;
++}
++
++}  // namespace
++
++// La forme de la convolution : la seule possible, la forme retestée, ou la plus rapide au banc (sur la
++// même bande) parmi celles qui rendent la sortie de la référence. Les variantes groupées restent essayées.
++bool ConvNet::tune(const Tuner& tuner, std::size_t s, Layer& layer, std::string& error) {
++  const RifeNativeSums sums = kSums[s];
++  if (tuner.bench == nullptr) return tune_fixed(tuner.fixed_large_mask, s, layer, error);
++  const rn::Extent extent{
++      .cin = layer.cin, .cout = layer.cout, .oh = layer.oh, .ow = layer.ow, .phases = layer.phases};
++  std::vector<rn::Config> configs = rn::configs(sums, layer.kind, extent, sms_);
++  const std::vector<rn::Config> stream = rn::stream_configs(sums, layer.kind, extent, sms_);
++  configs.insert(configs.end(), stream.begin(), stream.end());
++  const rn::Config* reference = reference_of(configs, layer.kind);
++  if (reference == nullptr) {
++    error = std::string("aucune forme en sommes ") + rn::sums_name(sums);
++    return false;
++  }
++  Shape& best = layer.shapes[s];
++  best = shape_for(layer, sums, *reference, layer.oh);
++  if (configs.size() == 1) {
++    ++tuner.tuning.single;
++    return true;
++  }
++  const Rows band = band_of(layer, configs);
++  const Shape first = shape_for(layer, sums, *reference, band.oh);
++  if (!tuner.bench->reference(
++          shot_of(layer, band, first, sums, layer.packs[pack_index(reference->ct)].as<const void>()), error))
++    return false;
++  const int index = tuner.tuning.layers + static_cast<int>(&layer - layers_.data());
++  const auto restored = restore_shape(tuner, layer, index, s, configs, band, best, error);
++  if (restored ? !*restored : !measure_shapes(tuner, layer, sums, configs, reference, band, best, error))
++    return false;
++  // Ne garder que la forme ordinaire : les noyaux groupés, anneaux et queues ont leur propre essai.
++  tuner.tuning.chosen.push_back(record_shape(index, s, best.cfg));
+   return sums != RifeNativeSums::kF16 ||
+          (tune_shuffle(tuner, layer, band, best, error) && tune_up192(tuner, layer, band, best, error));
+ }
+diff --git a/src/gpu/cuda/backend/gmfss_fused_trial.cpp b/src/gpu/cuda/backend/gmfss_fused_trial.cpp
+index a03b0ffa..cd083bd0 100644
+--- a/src/gpu/cuda/backend/gmfss_fused_trial.cpp
++++ b/src/gpu/cuda/backend/gmfss_fused_trial.cpp
+@@ -321,14 +321,16 @@ std::expected<std::vector<std::string>, Refusal> GmfssFusedEngine::try_native(
+   const std::string_view layout = packed != nullptr ? packed : "";
+   features_c8_ = direct_splats || layout == "2";
+   direct_splats_ = features_c8_ || layout == "1";
++  const auto shapes = gmfss_trial::read_conv_hints(hint_path);
+   std::unique_ptr<GmfssNativeNet> net =
+-      GmfssNativeNet::create(grid, height_, width_, scratch.stream, error, features_c8_);
++      GmfssNativeNet::create(grid, height_, width_, scratch.stream, error, features_c8_, true, shapes);
+   if (!net) {
+     Refusal reason{RefusalCode::FormatUnsupported, "GMFSS natif : " + error};
+     if (const cudaError_t lost = clear_error(); lost != cudaSuccess)
+       reason = lost_refusal(lost, "GMFSS natif : réglage de la fusion");
+     auto drained = drain_trial(scratch.stream, "GMFSS natif : fin du réglage de la fusion");
+     if (!drained) reason = fused_trial::merge(std::move(reason), std::move(drained.error()));
++    gmfss_trial::discard_failed_conv_hints(hint_path, !shapes.empty(), drained.has_value(), reason);
+     return std::unexpected(std::move(reason));
+   }
+   const double tuning = std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count();
+@@ -357,7 +359,12 @@ std::expected<std::vector<std::string>, Refusal> GmfssFusedEngine::try_native(
+     full_->forget_trial_graphs();
+     ifnet_->forget_trial_graphs();
+   }
++  const bool drain_clean = drained.has_value();
+   outcome = fused_trial::finish_outcome(std::move(outcome), std::move(drained));
++  if (outcome)
++    gmfss_trial::finish_conv_hints(hint_path, native_->tuning(), *outcome);
++  else
++    gmfss_trial::discard_failed_conv_hints(hint_path, !shapes.empty(), drain_clean, outcome.error());
+   if (!outcome && fused_trial::fatal(outcome.error().code))
+     return std::unexpected(std::move(outcome.error()));
+   if (!outcome || !outcome->keep) native_.reset();
+diff --git a/src/gpu/cuda/backend/gmfss_mix.cpp b/src/gpu/cuda/backend/gmfss_mix.cpp
+index 9e1c9140..b3a318a9 100644
+--- a/src/gpu/cuda/backend/gmfss_mix.cpp
++++ b/src/gpu/cuda/backend/gmfss_mix.cpp
+@@ -11,13 +11,73 @@ namespace kirari::gpu::cuda::gmfss_mix {
+ 
+ namespace {
+ constexpr std::string_view kHintHeader = "kirari-gmfss-mix 1\ndb ";
++constexpr std::string_view kConvHeader = "kirari-gmfss-conv 1\n";
++constexpr int kMaxConvLayers = 512;
+ template <typename T>
+ bool number(std::string_view text, T& value) {
+   const auto [end, ec] = std::from_chars(text.data(), text.data() + text.size(), value);
+   return ec == std::errc{} && end == text.data() + text.size();
+ }
++
++std::optional<std::array<int, 10>> conv_row(std::string_view line) {
++  std::array<int, 10> row{};
++  for (std::size_t i = 0; i < row.size(); ++i) {
++    const auto split = line.find(' ');
++    if (!number(line.substr(0, split), row[i]) || (split == line.npos) != (i + 1 == row.size()))
++      return std::nullopt;
++    if (split != line.npos) line.remove_prefix(split + 1);
++  }
++  return row;
++}
++
++bool valid_conv_row(const std::array<int, 10>& r) {
++  const auto tile = [](int v) { return v == 16 || v == 32 || v == 64; };
++  const auto flag = [](int v) { return v == 0 || v == 1; };
++  return r[0] >= 0 && r[0] < kMaxConvLayers && r[1] >= 0 && r[1] < 3 && tile(r[2]) && tile(r[3]) &&
++         (r[4] == 1 || r[4] == 2) && r[5] >= 1 && r[5] <= 4096 && r[6] >= 0 && r[6] <= 4096 && flag(r[7]) &&
++         flag(r[8]) && flag(r[9]);
++}
+ }  // namespace
+ 
++std::string conv_hints_text(std::span<const GmfssConvTuned> shapes) {
++  std::string text(kConvHeader);
++  for (const auto& s : shapes)
++    text += std::format("{} {} {} {} {} {} {} {} {} {}\n", s.layer, s.sums, s.kc, s.ct, s.rows, s.ksplit,
++                        s.bands, static_cast<int>(s.ahead), static_cast<int>(s.compact_encoder),
++                        static_cast<int>(s.resident_residual));
++  return text;
++}
++
++std::optional<std::vector<GmfssConvTuned>> parse_conv_hints(std::string_view text) {
++  if (!text.starts_with(kConvHeader)) return std::nullopt;
++  text.remove_prefix(kConvHeader.size());
++  std::vector<GmfssConvTuned> out;
++  int previous = -1;
++  while (!text.empty()) {
++    const auto newline = text.find('\n');
++    if (newline == text.npos) return std::nullopt;
++    const auto row = conv_row(text.substr(0, newline));
++    if (!row || !valid_conv_row(*row)) return std::nullopt;
++    const auto& r = *row;
++    const int key = 3 * r[0] + r[1];
++    if (key <= previous) return std::nullopt;
++    previous = key;
++    out.push_back({.layer = r[0],
++                   .sums = r[1],
++                   .kc = r[2],
++                   .ct = r[3],
++                   .rows = r[4],
++                   .ksplit = r[5],
++                   .bands = r[6],
++                   .ahead = r[7] == 1,
++                   .compact_encoder = r[8] == 1,
++                   .resident_residual = r[9] == 1});
++    text.remove_prefix(newline + 1);
++  }
++  if (out.empty()) return std::nullopt;
++  return out;
++}
++
+ std::string hint_text(const Hint& hint) {
+   std::string text = std::format("{}{:.17g}\noptions", kHintHeader, hint.db);
+   for (const int option : hint.options) text += std::format(" {}", option);
+diff --git a/src/gpu/cuda/backend/gmfss_mix.h b/src/gpu/cuda/backend/gmfss_mix.h
+index 1df79352..bbcc6f52 100644
+--- a/src/gpu/cuda/backend/gmfss_mix.h
++++ b/src/gpu/cuda/backend/gmfss_mix.h
+@@ -8,10 +8,12 @@
+ 
+ #include <array>
+ #include <optional>
++#include <span>
+ #include <string>
+ #include <string_view>
+ #include <vector>
+ 
++#include "gpu/cuda/backend/gmfss_native_parts.h"
+ #include "gpu/cuda/backend/native_mix.h"
+ #include "gpu/cuda/backend/native_sums.h"
+ 
+@@ -49,6 +51,10 @@ std::optional<Hint> parse_hint(std::string_view text, const std::vector<bool>& h
+ bool hint_quality_holds(const Hint& hint, double min_db, double measured_db);
+ bool hint_holds(const Hint& hint, double min_db, double measured_db, double trt_ms, double native_ms);
+ 
++// Les formes ordinaires sont des indices locaux, pas des décisions exécutables de confiance.
++std::string conv_hints_text(std::span<const GmfssConvTuned> shapes);
++std::optional<std::vector<GmfssConvTuned>> parse_conv_hints(std::string_view text);
++
+ // Les options de chaque morceau (heads : a-t-il une tête ?) : chaque cran, « f16 et tête f32 » seulement
+ // avec une tête.
+ std::vector<std::vector<int>> candidates(const std::vector<bool>& heads);
+diff --git a/src/gpu/cuda/backend/gmfss_native_net.cu b/src/gpu/cuda/backend/gmfss_native_net.cu
+index cf0f8ce7..c4707476 100644
+--- a/src/gpu/cuda/backend/gmfss_native_net.cu
++++ b/src/gpu/cuda/backend/gmfss_native_net.cu
+@@ -242,7 +242,8 @@ class Net final : public GmfssNativeNet {
+ 
+ std::unique_ptr<GmfssNativeNet> GmfssNativeNet::create(const prepare::GmfssGrid& grid, int height, int width,
+                                                        cudaStream_t stream, std::string& error,
+-                                                       bool features_c8, bool autotune) {
++                                                       bool features_c8, bool autotune,
++                                                       std::span<const GmfssConvTuned> known) {
+   if (height < 32 || width < 32 || height % 32 != 0 || width % 32 != 0) {
+     error = "taille de la fusion : des multiples de 32 attendus";
+     return nullptr;
+@@ -258,7 +259,8 @@ std::unique_ptr<GmfssNativeNet> GmfssNativeNet::create(const prepare::GmfssGrid&
+   auto net = std::make_unique<Net>(height, width, features_c8);
+   if (!net->plan(
+           grid,
+-          gmfss_plan::Tuner{.bench = bench ? &*bench : nullptr, .stream = stream, .tuning = net->tuning()},
++          gmfss_plan::Tuner{
++              .bench = bench ? &*bench : nullptr, .stream = stream, .tuning = net->tuning(), .known = known},
+           error))
+     return nullptr;
+   // Les envois sur stream finis avant qu'une autre voie (la lecture) lance le réseau.
+diff --git a/src/gpu/cuda/backend/gmfss_native_net.h b/src/gpu/cuda/backend/gmfss_native_net.h
+index 8b44e629..af12a9e3 100644
+--- a/src/gpu/cuda/backend/gmfss_native_net.h
++++ b/src/gpu/cuda/backend/gmfss_native_net.h
+@@ -35,7 +35,8 @@ class GmfssNativeNet : public GmfssNativeParts {
+   // une convolution sort de ce que les noyaux font, ou sur une erreur CUDA (mémoire, banc).
+   static std::unique_ptr<GmfssNativeNet> create(const prepare::GmfssGrid& grid, int height, int width,
+                                                 cudaStream_t stream, std::string& error,
+-                                                bool features_c8 = false, bool autotune = true);
++                                                bool features_c8 = false, bool autotune = true,
++                                                std::span<const GmfssConvTuned> known = {});
+   // Le réseau sur stream : out reçoit 3 plans FP16 de 2·height × 2·width.
+   virtual cudaError_t run(cudaStream_t stream, const GmfssNativeInputs& in, void* out) const = 0;
+   // x1 à x3, avec les canaux de A puis B dans chaque pixel.
+diff --git a/src/gpu/cuda/backend/gmfss_native_parts.h b/src/gpu/cuda/backend/gmfss_native_parts.h
+index 3fb8d94e..063cdabf 100644
+--- a/src/gpu/cuda/backend/gmfss_native_parts.h
++++ b/src/gpu/cuda/backend/gmfss_native_parts.h
+@@ -13,6 +13,15 @@
+ 
+ namespace kirari::gpu::cuda {
+ 
++// Identité d'une forme ordinaire validée par le banc : pas d'adresse, de temps ni de fonction CUDA.
++// Les couches sont numérotées dans l'ordre des réseaux de l'unité, puis les trois sommes.
++struct GmfssConvTuned {
++  int layer = 0, sums = 0;
++  int kc = 16, ct = 16, rows = 2, ksplit = 1, bands = 0;
++  bool ahead = false, compact_encoder = false, resident_residual = false;
++  bool operator==(const GmfssConvTuned&) const = default;
++};
++
+ // Le réglage des convolutions : chacune pour les trois sommes ; une forme seule possible n'est pas mesurée,
+ // une couche de même noyau et de même géométrie qu'une autre déjà réglée en reprend les formes. notes : les
+ // couches dont des formes ont été écartées (sortie différente de celle de la forme de référence).
+@@ -20,8 +29,10 @@ struct GmfssTuning {
+   int layers = 0;
+   int measured = 0;  // formes mesurées au banc, toutes sommes
+   int rejected = 0;
+-  int single = 0;  // (couche, sommes) à une seule forme
+-  int reused = 0;  // couches reprises
++  int single = 0;    // (couche, sommes) à une seule forme
++  int reused = 0;    // couches reprises
++  int restored = 0;  // formes de cache retestées contre la référence
++  std::vector<GmfssConvTuned> chosen;
+   std::vector<std::string> notes;
+ };
+ 
+diff --git a/src/gpu/cuda/backend/gmfss_pair_native_net.cu b/src/gpu/cuda/backend/gmfss_pair_native_net.cu
+index bf8e72f4..357267bc 100644
+--- a/src/gpu/cuda/backend/gmfss_pair_native_net.cu
++++ b/src/gpu/cuda/backend/gmfss_pair_native_net.cu
+@@ -234,7 +234,8 @@ class Net final : public GmfssPairNativeNet {
+ 
+ std::unique_ptr<GmfssPairNativeNet> GmfssPairNativeNet::create(const prepare::GmfssPairNets& nets, int height,
+                                                                int width, cudaStream_t stream,
+-                                                               std::string& error, bool autotune) {
++                                                               std::string& error, bool autotune,
++                                                               std::span<const GmfssConvTuned> known) {
+   if (height < 32 || width < 32 || height % 32 != 0 || width % 32 != 0) {
+     error = "taille de la fusion : des multiples de 32 attendus";
+     return nullptr;
+@@ -250,7 +251,8 @@ std::unique_ptr<GmfssPairNativeNet> GmfssPairNativeNet::create(const prepare::Gm
+   auto net = std::make_unique<Net>(height, width);
+   if (!net->plan(
+           nets,
+-          gmfss_plan::Tuner{.bench = bench ? &*bench : nullptr, .stream = stream, .tuning = net->tuning()},
++          gmfss_plan::Tuner{
++              .bench = bench ? &*bench : nullptr, .stream = stream, .tuning = net->tuning(), .known = known},
+           error))
+     return nullptr;
+   // Les envois sur stream finis avant qu'une autre voie (la lecture) lance les réseaux.
+diff --git a/src/gpu/cuda/backend/gmfss_pair_native_net.h b/src/gpu/cuda/backend/gmfss_pair_native_net.h
+index 888e91de..984f244a 100644
+--- a/src/gpu/cuda/backend/gmfss_pair_native_net.h
++++ b/src/gpu/cuda/backend/gmfss_pair_native_net.h
+@@ -41,7 +41,8 @@ class GmfssPairNativeNet : public GmfssNativeParts {
+   // convolution sort de ce que les noyaux font, ou sur une erreur CUDA (mémoire, banc).
+   static std::unique_ptr<GmfssPairNativeNet> create(const prepare::GmfssPairNets& nets, int height, int width,
+                                                     cudaStream_t stream, std::string& error,
+-                                                    bool autotune = true);
++                                                    bool autotune = true,
++                                                    std::span<const GmfssConvTuned> known = {});
+   // Le FeatureNet d'une image : trois plans FP16 de 2·height × 2·width (frames, ou frames + 3 plans pour la
+   // seconde image).
+   virtual cudaError_t features(cudaStream_t stream, const void* image,
+diff --git a/src/gpu/cuda/backend/gmfss_pair_trial.cpp b/src/gpu/cuda/backend/gmfss_pair_trial.cpp
+index c677e354..850d6968 100644
+--- a/src/gpu/cuda/backend/gmfss_pair_trial.cpp
++++ b/src/gpu/cuda/backend/gmfss_pair_trial.cpp
+@@ -121,14 +121,16 @@ std::expected<std::vector<std::string>, Refusal> GmfssPairEngine::try_native(
+   native_on_ = false;
+   const auto started = std::chrono::steady_clock::now();
+   std::string error;
++  const auto shapes = gmfss_trial::read_conv_hints(hint_path);
+   std::unique_ptr<GmfssPairNativeNet> net =
+-      GmfssPairNativeNet::create(nets_in, height_, width_, scratch.stream, error);
++      GmfssPairNativeNet::create(nets_in, height_, width_, scratch.stream, error, true, shapes);
+   if (!net) {
+     Refusal reason{RefusalCode::FormatUnsupported, "GMFSS natif : paire : " + error};
+     if (const cudaError_t lost = clear_error(); lost != cudaSuccess)
+       reason = lost_refusal(lost, "GMFSS natif : réglage de la paire");
+     auto drained = drain_trial(scratch.stream, "GMFSS natif : fin du réglage de la paire");
+     if (!drained) reason = fused_trial::merge(std::move(reason), std::move(drained.error()));
++    gmfss_trial::discard_failed_conv_hints(hint_path, !shapes.empty(), drained.has_value(), reason);
+     return std::unexpected(std::move(reason));
+   }
+   const double tuning = std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count();
+@@ -154,7 +156,12 @@ std::expected<std::vector<std::string>, Refusal> GmfssPairEngine::try_native(
+     full_->forget_trial_graphs();
+     flow_->forget_trial_graphs();
+   }
++  const bool drain_clean = drained.has_value();
+   outcome = fused_trial::finish_outcome(std::move(outcome), std::move(drained));
++  if (outcome)
++    gmfss_trial::finish_conv_hints(hint_path, native_->tuning(), *outcome);
++  else
++    gmfss_trial::discard_failed_conv_hints(hint_path, !shapes.empty(), drain_clean, outcome.error());
+   if (!outcome && fused_trial::fatal(outcome.error().code))
+     return std::unexpected(std::move(outcome.error()));
+   if (!outcome || !outcome->keep) native_.reset();
+diff --git a/src/gpu/cuda/backend/gmfss_trial.cpp b/src/gpu/cuda/backend/gmfss_trial.cpp
+index 26b676ae..5d41e0db 100644
+--- a/src/gpu/cuda/backend/gmfss_trial.cpp
++++ b/src/gpu/cuda/backend/gmfss_trial.cpp
+@@ -117,8 +117,9 @@ std::string tuning_line(const Unit& u, double seconds) {
+   const GmfssTuning& t = u.parts->tuning();
+   return std::format(
+       "GMFSS natif, {} : {} convolutions réglées au banc pour les sommes f16, mixtes et f32 en {:.2f} s ({} "
+-      "formes mesurées, {} écartées ; {} sans choix ; {} convolutions reprises d'une jumelle)",
+-      u.name, t.layers, seconds, t.measured, t.rejected, t.single, t.reused);
++      "formes mesurées, {} écartées ; {} sans choix ; {} convolutions reprises d'une jumelle ; {} formes "
++      "reprises du cache)",
++      u.name, t.layers, seconds, t.measured, t.rejected, t.single, t.reused, t.restored);
+ }
+ 
+ // Une ligne par morceau : le temps seul de chaque option et son effet sur l'unité contre la base.
+@@ -155,8 +156,46 @@ std::optional<gmfss_mix::Hint> read_hint(const std::filesystem::path& path, cons
+   return gmfss_mix::parse_hint(std::string_view(text.data(), static_cast<std::size_t>(file.gcount())), heads);
+ }
+ 
++std::filesystem::path conv_hint_path(std::filesystem::path mix_path) {
++  if (!mix_path.empty()) mix_path.replace_extension(".formes");
++  return mix_path;
++}
++
+ }  // namespace
+ 
++std::vector<GmfssConvTuned> read_conv_hints(const std::filesystem::path& hint_path) {
++  if (hint_path.empty()) return {};
++  std::ifstream file(conv_hint_path(hint_path), std::ios::binary);
++  std::string text(64 * 1024, '\0');
++  file.read(text.data(), static_cast<std::streamsize>(text.size()));
++  if (!file.eof() || file.bad()) return {};
++  text.resize(static_cast<std::size_t>(file.gcount()));
++  auto shapes = gmfss_mix::parse_conv_hints(text);
++  return shapes ? std::move(*shapes) : std::vector<GmfssConvTuned>{};
++}
++
++void discard_failed_conv_hints(const std::filesystem::path& hint_path, bool had_hint, bool drain_clean,
++                               Refusal& reason) {
++  if (hint_path.empty() || !fused_trial::may_discard_hint(reason.code, drain_clean, had_hint)) return;
++  const auto saved = core::write_text_atomically(conv_hint_path(hint_path), "");
++  reason.detail += saved ? "; formes ignorées au prochain chargement"
++                         : "; formes non invalidées : " + saved.error().detail;
++}
++
++void finish_conv_hints(const std::filesystem::path& path, const GmfssTuning& tuning, Outcome& out) {
++  if (path.empty()) return;
++  if (out.keep && !tuning.chosen.empty()) {
++    const auto saved =
++        core::write_text_atomically(conv_hint_path(path), gmfss_mix::conv_hints_text(tuning.chosen));
++    if (!saved)
++      out.lines.push_back("GMFSS natif : formes non gardées, le réglage se refera : " + saved.error().detail);
++  } else if (!out.keep && tuning.restored != 0) {
++    // Un mélange qui ne tient plus le seuil ou ne bat plus TensorRT ne doit pas figer ses anciennes formes.
++    const auto saved = core::write_text_atomically(conv_hint_path(path), "");
++    if (!saved) out.lines.push_back("GMFSS natif : formes non invalidées : " + saved.error().detail);
++  }
++}
++
+ double output_db(const std::vector<__half>& reference, const std::vector<__half>& candidate) {
+   if (reference.empty() || reference.size() != candidate.size())
+     return -std::numeric_limits<double>::infinity();
+@@ -188,10 +227,10 @@ std::filesystem::path mix_hint_path(const std::filesystem::path& cache, const cu
+   if (!manifest_sha || plans.empty()) return {};
+   std::string uuid;
+   for (const char byte : device.uuid.bytes) uuid += std::format("{:02x}", static_cast<std::uint8_t>(byte));
+-  std::string identity =
+-      std::format("GMFSS mix 1|{}|sm{}.{}|{}|{}|{}|{}|{}|{}|{}|{}|{:.17g}|{}", device.name, device.major,
+-                  device.minor, uuid, driver, runtime, getInferLibVersion(), getInferLibBuildVersion(),
+-                  artifact, *manifest_sha, route, min_db, KIRARI_GMFSS_NATIVE_SOURCES);
++  std::string identity = std::format("GMFSS mix 1|{}|sm{}.{}|{}|{}|{}|{}|{}|{}|{}|{}|{:.17g}|{}|{}",
++                                     device.name, device.major, device.minor, uuid, driver, runtime,
++                                     getInferLibVersion(), getInferLibBuildVersion(), artifact, *manifest_sha,
++                                     route, min_db, KIRARI_GMFSS_NATIVE_SOURCES, KIRARI_GMFSS_NATIVE_CONFIG);
+   for (const auto& plan : plans) {
+     const auto sha = prepare::sha256_file_known(cache / core::path_from_utf8(plan));
+     if (!sha) return {};
+diff --git a/src/gpu/cuda/backend/gmfss_trial.h b/src/gpu/cuda/backend/gmfss_trial.h
+index f591071f..ae823aa8 100644
+--- a/src/gpu/cuda/backend/gmfss_trial.h
++++ b/src/gpu/cuda/backend/gmfss_trial.h
+@@ -138,6 +138,12 @@ std::filesystem::path mix_hint_path(const std::filesystem::path& cache, const cu
+                                     int driver, int runtime, std::string_view artifact,
+                                     const std::filesystem::path& manifest, std::span<const std::string> plans,
+                                     std::string_view route, double min_db);
++// Même identité que le verdict de mélange ; cache séparé et non indispensable au réglage.
++std::vector<GmfssConvTuned> read_conv_hints(const std::filesystem::path& hint_path);
++void discard_failed_conv_hints(const std::filesystem::path& hint_path, bool had_hint, bool drain_clean,
++                               Refusal& reason);
++// Un résultat de l'essai n'est gardé qu'après son drainage réussi.
++void finish_conv_hints(const std::filesystem::path& hint_path, const GmfssTuning& tuning, Outcome& out);
+ 
+ // Une référence TensorRT, puis le natif f32 (la base) ; le temps seul de chaque option de chaque morceau ; le
+ // mélange le plus rapide dont chaque sortie tient min_db contre TensorRT (native_mix.h), gardé s'il bat
+diff --git a/tests/unit/gpu/fused_trial_refusal_test.cpp b/tests/unit/gpu/fused_trial_refusal_test.cpp
+index b4dfbccc..55c8725b 100644
+--- a/tests/unit/gpu/fused_trial_refusal_test.cpp
++++ b/tests/unit/gpu/fused_trial_refusal_test.cpp
+@@ -6,6 +6,15 @@
+ 
+ namespace kirari::gpu::cuda {
+ 
++TEST_CASE("Essai composé : un indice fautif n'est oublié que sur un refus récupérable et drainé",
++          "[gpu][fused-trial-refusal]") {
++  CHECK(fused_trial::may_discard_hint(RefusalCode::FormatUnsupported, true, true));
++  CHECK_FALSE(fused_trial::may_discard_hint(RefusalCode::FormatUnsupported, false, true));
++  CHECK_FALSE(fused_trial::may_discard_hint(RefusalCode::FormatUnsupported, true, false));
++  CHECK_FALSE(fused_trial::may_discard_hint(RefusalCode::DeviceLost, true, true));
++  CHECK_FALSE(fused_trial::may_discard_hint(RefusalCode::Cancelled, true, true));
++}
++
+ TEST_CASE("Essai composé : le drainage ne déclassifie jamais un DeviceLost", "[gpu][fused-trial-refusal]") {
+   using Outcome = std::expected<std::string, Refusal>;
+   using Result = std::expected<void, Refusal>;
+diff --git a/tests/unit/gpu/native_mix_test.cpp b/tests/unit/gpu/native_mix_test.cpp
+index 68e5741b..af8d96d5 100644
+--- a/tests/unit/gpu/native_mix_test.cpp
++++ b/tests/unit/gpu/native_mix_test.cpp
+@@ -23,6 +23,29 @@ namespace {
+ using native_mix::Eval;
+ using native_mix::Options;
+ 
++TEST_CASE("GMFSS : formes gardées, format borné et ordonné", "[gpu][gmfss_mix]") {
++  const std::string text = "kirari-gmfss-conv 1\n0 0 64 32 1 1 8 0 0 0\n7 2 16 16 2 2 0 1 0 0\n";
++  const auto parsed = gmfss_mix::parse_conv_hints(text);
++  REQUIRE(parsed);
++  const std::vector<GmfssConvTuned> expected{
++      {.layer = 0, .sums = 0, .kc = 64, .ct = 32, .rows = 1, .ksplit = 1, .bands = 8},
++      {.layer = 7, .sums = 2, .kc = 16, .ct = 16, .rows = 2, .ksplit = 2, .ahead = true}};
++  CHECK(*parsed == expected);
++  CHECK(gmfss_mix::conv_hints_text(expected) == text);
++}
++
++TEST_CASE("GMFSS : une forme gardée tronquée, dupliquée ou hors contrat est refusée", "[gpu][gmfss_mix]") {
++  const std::string header = "kirari-gmfss-conv 1\n";
++  const std::string row = "0 0 64 32 1 1 8 0 0 0\n";
++  for (const auto& invalid :
++       {header, header + row + row, header + row + "\n", header + "0 0 64 32 1 1 8 0 0 0",
++        header + "0 3 64 32 1 1 8 0 0 0\n", header + "0 0 65 32 1 1 8 0 0 0\n",
++        header + "0 0 64 32 1 0 8 0 0 0\n", header + "0 0 64 32 1 1 8 2 0 0\n",
++        header + "512 0 64 32 1 1 8 0 0 0\n", header + "1 2 64 32 1 1 8 0 0 0\n" + row,
++        header + row + "0 1 64 32 1 1 8 0 0 0 1\n"})
++    CHECK_FALSE(gmfss_mix::parse_conv_hints(invalid));
++}
++
+ TEST_CASE("GMFSS : verdict de mélange strict, adapté aux têtes du réseau", "[gpu][gmfss_mix]") {
+   const gmfss_mix::Hint hint{.options = {gmfss_mix::kF16, gmfss_mix::kHeadF32}, .db = 64.8125};
+   const auto text = gmfss_mix::hint_text(hint);

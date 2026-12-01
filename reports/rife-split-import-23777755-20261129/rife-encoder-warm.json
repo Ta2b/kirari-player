@@ -1,0 +1,31 @@
+{
+  "fresh": 27,
+  "first_submission_ms": 4472.419,
+  "first_visible_ms": 4485.35,
+  "confirmed_fresh_ids": 26,
+  "process_ms": 6032.311,
+  "tag": "warm-producer",
+  "plans": {
+    "aji-v3-b0d55a3d54c6571387cd11b659e25f53ad75890437ad9ccf1897ec7d46467d1f.engine": [
+      104444,
+      "440d21315094bcee43fde0173377fe5b5dc8bf838765177a62873ec8e0d81837"
+    ],
+    "aji-v3-d02360d55c761833e57d6843c39417bbb89646a4c58030ada6355f7f7069727e.engine": [
+      6232604,
+      "19bce175b20a778010406ba7a296ea74b08a5a40300eddc940d0718840f352a7"
+    ],
+    "aji-v3-3563203a9532743303b58892b27800d47e865dffa02fe3cfbd2856f7735c0950.engine": [
+      3008332,
+      "d802052b988c65ed1e60a80470d942c174062c960f4956451f88aca8eeecd791"
+    ],
+    "aji-v3-58f8ec3fb98c16233938f3acc8ad98274f3340cdfc580c30e0edb60ee0867e4a.engine": [
+      1092092,
+      "08c2b9ff5e8eaf368839804d273c4dc71fedb1cbd0ecb6616c08071d169af3ad"
+    ],
+    "aji-v3-e2f4a7de9b15e3db2a4837ab4ac94d4df309d4e32346580817600751cca003e4.engine": [
+      413812,
+      "21066b1d7f6f23ba60d39ffdf5adc397b198a238c5c8689966dfb3d089972f36"
+    ]
+  },
+  "imported": []
+}

@@ -1,0 +1,13 @@
+{
+  "source_sha256": "db8354f407cf702e05261aea7c44d35def138d9553f2455fadc9a05f75c0ea48",
+  "output_sha256": "ac6aa85f8e859595b0848081776af2f11b1064f9b599549407c1a07ff274219e",
+  "entry_id": 22,
+  "old_entry": "_Z18__acpp_sscp_kernelIN7hipsycl4glue15__sscp_dispatch20ndrange_parallel_forIZ18launch_convolutionPKfS5_S5_Pf10ParametersiiPNS0_4sycl5queueEE3$_0Li3EEEEvRKT_",
+  "new_entry": "main",
+  "changed_instruction_count": 2,
+  "old_word_count": 51,
+  "new_word_count": 13,
+  "reverse_exact": true,
+  "reflection_ids_preserved": true,
+  "reflection_name_id": 428
+}

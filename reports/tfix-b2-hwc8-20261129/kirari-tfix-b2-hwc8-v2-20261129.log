@@ -1,0 +1,14 @@
+Traceback (most recent call last):
+  File "/tmp/kirari-tfix-b2-hwc8.cqlP76/bench.py", line 394, in <module>
+    if __name__=='__main__': main()
+                             ~~~~^^
+  File "/tmp/kirari-tfix-b2-hwc8.cqlP76/bench.py", line 391, in main
+    else: run(a.out.resolve(),a.prepared.resolve())
+          ~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/tmp/kirari-tfix-b2-hwc8.cqlP76/bench.py", line 364, in run
+    require(ok,'garde par support/rôle rouge, aucun chrono')
+    ~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/tmp/kirari-tfix-b2-hwc8.cqlP76/bench.py", line 56, in require
+    if not test: raise RuntimeError(reason)
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^^
+RuntimeError: garde par support/rôle rouge, aucun chrono

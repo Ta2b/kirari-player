@@ -1,0 +1,25 @@
+{
+  "scope": "A stock RC11 relink ; B m\u00eames objets + candidat N2 ; CPU seulement",
+  "app_stage": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/cert-exact-stage/stage",
+  "sources": {
+    "builder.cpp": "f9b9158af398e91b1951f1a14ef8a9e0d9c2534e0941fe8d62208be9b6397fd9",
+    "tfix_fused_engine.cpp": "3b1e91de935718366cc207f8f4743ec12cacd637e0af66bb183beca0e5a44795",
+    "tfix_fused_native.cpp": "dea14069435276474c49f8b65abe802e1608d9ec7f02032c60728c3465065f99",
+    "fused_keys.cpp": "a0b0c9923fbc639c55514c83daac1a3cc1caee42e12a60e72da95ccb03636c6c",
+    "tensorrt_tfix_fused.cpp": "605dd4def3804c7f383936bfdb6cea783d7b30b87ad2a4a923b51fdf7a482bcb"
+  },
+  "arms": {
+    "A": {
+      "stage": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/tfix-window-n2-20261130/candidate/relink/A/stage",
+      "kirari_sha256": "d4945a8f8da6c82cfa146fd9d7fac7a56208e58910d48d2c41f86dc308659443",
+      "backend_sha256": "cd33fbd74ec3d23cf4b89b0ed68fb39e0700244ab55fa709a1c1fa01e4742603",
+      "backend_bytes": 65301648
+    },
+    "B": {
+      "stage": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/tfix-window-n2-20261130/candidate/relink/B/stage",
+      "kirari_sha256": "d4945a8f8da6c82cfa146fd9d7fac7a56208e58910d48d2c41f86dc308659443",
+      "backend_sha256": "35c04c89cd747d7ec565408d4dc4938b985359bb07186cb158839afb15bc3ce7",
+      "backend_bytes": 65334792
+    }
+  }
+}

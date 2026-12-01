@@ -1,0 +1,72 @@
+&&&& RUNNING TensorRT.trtexec [TensorRT v110500] [b63] # /home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/trt-11.5-candidat/oss-build/trtexec --loadEngine=/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/tfix-conf-layout-20261129/hwc8-115/model.plan --device=0 --skipInference --exportLayerInfo=/tmp/kirari-tfix-head-tuner.YKv4sv/run/baseline/engine.layers.json
+[11/29/2026-21:10:04] [I] === Model Options ===
+[11/29/2026-21:10:04] [I] Format: *
+[11/29/2026-21:10:04] [I] Model: 
+[11/29/2026-21:10:04] [I] Output:
+[11/29/2026-21:10:04] [I] 
+[11/29/2026-21:10:04] [I] === System Options ===
+[11/29/2026-21:10:04] [I] Device: 0
+[11/29/2026-21:10:04] [I] DLACore: 
+[11/29/2026-21:10:04] [I] Loaded static plugins:
+[11/29/2026-21:10:04] [I] DLA Workspace Allocation Strategy: default
+[11/29/2026-21:10:04] [I] setPluginsToSerialize:
+[11/29/2026-21:10:04] [I] dynamicPlugins:
+[11/29/2026-21:10:04] [I] ignoreParsedPluginLibs: 0
+[11/29/2026-21:10:04] [I] 
+[11/29/2026-21:10:04] [I] === Inference Options ===
+[11/29/2026-21:10:04] [I] Batch: Explicit
+[11/29/2026-21:10:04] [I] Input inference shapes: model
+[11/29/2026-21:10:04] [I] Iterations: 10
+[11/29/2026-21:10:04] [I] Duration: 3s (+ 200ms warm up)
+[11/29/2026-21:10:04] [I] Sleep time: 0ms
+[11/29/2026-21:10:04] [I] Idle time: 0ms
+[11/29/2026-21:10:04] [I] Inference Streams: 1
+[11/29/2026-21:10:04] [I] ExposeDMA: Disabled
+[11/29/2026-21:10:04] [I] Data transfers: Disabled
+[11/29/2026-21:10:04] [I] Spin-wait: Enabled
+[11/29/2026-21:10:04] [I] Multithreading: Disabled
+[11/29/2026-21:10:04] [I] CUDA Graph: Enabled
+[11/29/2026-21:10:04] [I] Time Deserialize: Disabled
+[11/29/2026-21:10:04] [I] Time Refit: Disabled
+[11/29/2026-21:10:04] [I] NVTX verbosity: 0
+[11/29/2026-21:10:04] [I] Persistent Cache Ratio: 0
+[11/29/2026-21:10:04] [I] Optimization Profile Index: 0
+[11/29/2026-21:10:04] [I] Weight Streaming Budget: 100.000000%
+[11/29/2026-21:10:04] [I] Accuracy Algorithm: L0
+[11/29/2026-21:10:04] [I] Absolute Tolerance (atol): 1e-05
+[11/29/2026-21:10:04] [I] Relative Tolerance (rtol): 1e-05
+[11/29/2026-21:10:04] [I] Inputs:
+[11/29/2026-21:10:04] [I] Debug Tensor Save Destinations:
+[11/29/2026-21:10:04] [I] Dump All Debug Tensor in Formats: 
+[11/29/2026-21:10:04] [I] === Reporting Options ===
+[11/29/2026-21:10:04] [I] Verbose: Disabled
+[11/29/2026-21:10:04] [I] Averages: 10 inferences
+[11/29/2026-21:10:04] [I] Percentiles: 90,95,99
+[11/29/2026-21:10:04] [I] Dump refittable layers:Disabled
+[11/29/2026-21:10:04] [I] Dump output: Disabled
+[11/29/2026-21:10:04] [I] Profile: Disabled
+[11/29/2026-21:10:04] [I] Export timing to JSON file: 
+[11/29/2026-21:10:04] [I] Export output to JSON file: 
+[11/29/2026-21:10:04] [I] Export profile to JSON file: 
+[11/29/2026-21:10:04] [I] 
+[11/29/2026-21:10:04] [I] === Device Information ===
+[11/29/2026-21:10:04] [I] Available Devices: 
+[11/29/2026-21:10:04] [I]   Device 0: "NVIDIA GeForce RTX 4070 Ti" UUID: GPU-734b8f77-0247-bd1e-82eb-5a94bb031e31
+[11/29/2026-21:10:05] [I] Selected Device: NVIDIA GeForce RTX 4070 Ti
+[11/29/2026-21:10:05] [I] Selected Device ID: 0
+[11/29/2026-21:10:05] [I] Selected Device UUID: GPU-734b8f77-0247-bd1e-82eb-5a94bb031e31
+[11/29/2026-21:10:05] [I] Compute Capability: 8.9
+[11/29/2026-21:10:05] [I] SMs: 60
+[11/29/2026-21:10:05] [I] Device Global Memory: 11891 MiB
+[11/29/2026-21:10:05] [I] Shared Memory per SM: 100 KiB
+[11/29/2026-21:10:05] [I] Memory Bus Width: 192 bits (ECC disabled)
+[11/29/2026-21:10:05] [I] Application Compute Clock Rate: 2.73 GHz
+[11/29/2026-21:10:05] [I] Application Memory Clock Rate: 10.501 GHz
+[11/29/2026-21:10:05] [I] 
+[11/29/2026-21:10:05] [I] Note: The application clock rates do not reflect the actual clock rates that the GPU is currently running at.
+[11/29/2026-21:10:05] [I] 
+[11/29/2026-21:10:05] [I] TensorRT version: 11.5.0
+[11/29/2026-21:10:05] [I] Loading standard plugins
+[11/29/2026-21:10:05] [I] Engine deserialized in 0.0146141 sec.
+[11/29/2026-21:10:05] [I] Skipped inference phase since --skipInference is added.
+&&&& PASSED TensorRT.trtexec [TensorRT v110500] [b63] # /home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/trt-11.5-candidat/oss-build/trtexec --loadEngine=/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/tfix-conf-layout-20261129/hwc8-115/model.plan --device=0 --skipInference --exportLayerInfo=/tmp/kirari-tfix-head-tuner.YKv4sv/run/baseline/engine.layers.json

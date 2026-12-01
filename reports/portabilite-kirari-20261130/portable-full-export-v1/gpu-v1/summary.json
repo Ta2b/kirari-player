@@ -1,0 +1,1242 @@
+{
+  "completed": false,
+  "rows": {
+    "stock": {
+      "variant": "stock",
+      "completed": true,
+      "completed_export": true,
+      "export_seconds": 1.7,
+      "written_frames": 47,
+      "written_bytes": 99570017,
+      "route": "export : source-cut.mkv → rendered.mkv ; 3840x2160 à 47.952 i/s · FFV1 4:2:0 10 bits, sans perte du codec · FFV1 (ffv1) ; RIFE ×2 · rife_v4.25 · SPAN ×2 · 2x_AnimeJaNai_HD_V3.1_Balanced_SPANF3_b8f64_unshuffle_fp16 FP16 · vulkan · 1920x1080 → 3840x2160",
+      "tfix_counts": [
+        24,
+        6,
+        24
+      ],
+      "rife_counts": [
+        23,
+        11,
+        1,
+        11
+      ],
+      "model_gpu_stages": {
+        "tfix_encode": {
+          "samples": 24,
+          "total_ms": 27.248832,
+          "p50_ms": 0.793024,
+          "p95_ms": 2.52464
+        },
+        "tfix_window": {
+          "samples": 24,
+          "total_ms": 241.400189,
+          "p50_ms": 9.79264,
+          "p95_ms": 14.556096
+        },
+        "span": {
+          "samples": 24,
+          "total_ms": 691.240091,
+          "p50_ms": 28.970287,
+          "p95_ms": 30.440928
+        },
+        "rife": {
+          "samples": 11,
+          "total_ms": 616.853024,
+          "p50_ms": 56.028385,
+          "p95_ms": 57.6992
+        }
+      },
+      "gpu_model_service_sum_ms": 1576.742136,
+      "all_stage_times": {
+        "ingestion": {
+          "samples": 24,
+          "total_ms": 14.253056,
+          "p50_ms": 0.111952,
+          "p95_ms": 1.62592
+        },
+        "TFix export encode": {
+          "samples": 24,
+          "total_ms": 27.248832,
+          "p50_ms": 0.793024,
+          "p95_ms": 2.52464
+        },
+        "TFix export fenêtre": {
+          "samples": 24,
+          "total_ms": 241.400189,
+          "p50_ms": 9.79264,
+          "p95_ms": 14.556096
+        },
+        "analyse de l'image": {
+          "samples": 24,
+          "total_ms": 3.14448,
+          "p50_ms": 0.07592,
+          "p95_ms": 0.209248
+        },
+        "mesures de la paire": {
+          "samples": 33,
+          "total_ms": 8.84,
+          "p50_ms": 0.198848,
+          "p95_ms": 0.878144
+        },
+        "rôle agrandissement": {
+          "samples": 24,
+          "total_ms": 691.444834,
+          "p50_ms": 28.978065,
+          "p95_ms": 30.450369
+        },
+        "moteur 3×1080×1920": {
+          "samples": 24,
+          "total_ms": 691.240091,
+          "p50_ms": 28.970287,
+          "p95_ms": 30.440928
+        },
+        "écriture du ring": {
+          "samples": 35,
+          "total_ms": 9.241664,
+          "p50_ms": 0.279264,
+          "p95_ms": 0.314336
+        },
+        "réduction Area": {
+          "samples": 1,
+          "total_ms": 0.249632,
+          "p50_ms": 0.249632,
+          "p95_ms": 0.249632
+        },
+        "entrée de RIFE": {
+          "samples": 11,
+          "total_ms": 3.91936,
+          "p50_ms": 0.334976,
+          "p95_ms": 0.470432
+        },
+        "rôle interpolation": {
+          "samples": 11,
+          "total_ms": 616.947227,
+          "p50_ms": 56.036991,
+          "p95_ms": 57.707455
+        },
+        "moteur 11×1088×1920": {
+          "samples": 11,
+          "total_ms": 616.853024,
+          "p50_ms": 56.028385,
+          "p95_ms": 57.6992
+        },
+        "recadrage de RIFE": {
+          "samples": 11,
+          "total_ms": 0.374848,
+          "p50_ms": 0.033088,
+          "p95_ms": 0.03792
+        }
+      },
+      "model_counts": {
+        "tfix_encode": 24,
+        "tfix_window": 24,
+        "span": 24,
+        "rife": 11
+      },
+      "gpu_total_scope": "sum of four non-duplicate model-role GPU timestamp intervals; not whole-device union, lanes/codec/render may overlap; wall export separate",
+      "video": {
+        "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/portable-full-export-v1/stock/rendered.mkv",
+        "sha256": "6e23bb305cd20e7392b499a5da8dbdd87bbdf4b70430de7445d7a74570127ad2",
+        "bytes": 99570017,
+        "frames": 47,
+        "format": {
+          "codec_name": "ffv1",
+          "width": 3840,
+          "height": 2160,
+          "pix_fmt": "yuv420p10le",
+          "time_base": "1/1000"
+        },
+        "pts": [
+          0,
+          21,
+          42,
+          63,
+          83,
+          104,
+          125,
+          146,
+          167,
+          188,
+          209,
+          230,
+          250,
+          271,
+          292,
+          313,
+          334,
+          355,
+          375,
+          396,
+          417,
+          438,
+          459,
+          480,
+          501,
+          522,
+          542,
+          563,
+          584,
+          605,
+          626,
+          647,
+          667,
+          688,
+          709,
+          730,
+          751,
+          772,
+          792,
+          813,
+          834,
+          855,
+          876,
+          897,
+          918,
+          939,
+          959
+        ],
+        "framemd5_sha256": "cb9f0b78be0a32bd7ddbfce242e58237e5ec4a85430189699d937c878a8b4951",
+        "ffprobe_sha256": "d9d9a4ff6c3007969581b70000e03c48072c63bc60b68c144c394befcce08f70",
+        "mechanical_video_guard": true
+      },
+      "cache_unchanged": true,
+      "exclusive_bytes": 133783552
+    },
+    "dual_conf": {
+      "variant": "dual_conf",
+      "completed": true,
+      "completed_export": true,
+      "export_seconds": 1.5,
+      "written_frames": 47,
+      "written_bytes": 99570495,
+      "route": "export : source-cut.mkv → rendered.mkv ; 3840x2160 à 47.952 i/s · FFV1 4:2:0 10 bits, sans perte du codec · FFV1 (ffv1) ; RIFE ×2 · rife_v4.25 fused · SPAN ×2 · 2x_AnimeJaNai_HD_V3.1_Balanced_SPANF3_b8f64_unshuffle_fp16 FP16 · vulkan · 1920x1080 → 3840x2160",
+      "tfix_counts": [
+        24,
+        6,
+        24
+      ],
+      "rife_counts": [
+        23,
+        11,
+        1,
+        11
+      ],
+      "model_gpu_stages": {
+        "tfix_encode": {
+          "samples": 24,
+          "total_ms": 23.33584,
+          "p50_ms": 0.762128,
+          "p95_ms": 1.76784
+        },
+        "tfix_window": {
+          "samples": 24,
+          "total_ms": 224.896162,
+          "p50_ms": 8.707312,
+          "p95_ms": 15.725472
+        },
+        "span": {
+          "samples": 24,
+          "total_ms": 687.019295,
+          "p50_ms": 28.284544,
+          "p95_ms": 31.032673
+        },
+        "rife": {
+          "samples": 11,
+          "total_ms": 206.818176,
+          "p50_ms": 18.747007,
+          "p95_ms": 21.6896
+        }
+      },
+      "gpu_model_service_sum_ms": 1142.069473,
+      "all_stage_times": {
+        "ingestion": {
+          "samples": 24,
+          "total_ms": 13.8512,
+          "p50_ms": 0.111792,
+          "p95_ms": 1.730624
+        },
+        "TFix export encode": {
+          "samples": 24,
+          "total_ms": 23.33584,
+          "p50_ms": 0.762128,
+          "p95_ms": 1.76784
+        },
+        "TFix export fenêtre": {
+          "samples": 24,
+          "total_ms": 224.896162,
+          "p50_ms": 8.707312,
+          "p95_ms": 15.725472
+        },
+        "analyse de l'image": {
+          "samples": 24,
+          "total_ms": 3.144928,
+          "p50_ms": 0.07472,
+          "p95_ms": 0.226944
+        },
+        "mesures de la paire": {
+          "samples": 33,
+          "total_ms": 7.891072,
+          "p50_ms": 0.193376,
+          "p95_ms": 0.821984
+        },
+        "rôle agrandissement": {
+          "samples": 24,
+          "total_ms": 687.223356,
+          "p50_ms": 28.293088,
+          "p95_ms": 31.041023
+        },
+        "moteur 3×1080×1920": {
+          "samples": 24,
+          "total_ms": 687.019295,
+          "p50_ms": 28.284544,
+          "p95_ms": 31.032673
+        },
+        "écriture du ring": {
+          "samples": 35,
+          "total_ms": 9.956544,
+          "p50_ms": 0.28704,
+          "p95_ms": 0.486752
+        },
+        "réduction Area": {
+          "samples": 1,
+          "total_ms": 0.250368,
+          "p50_ms": 0.250368,
+          "p95_ms": 0.250368
+        },
+        "entrée de RIFE": {
+          "samples": 11,
+          "total_ms": 4.029568,
+          "p50_ms": 0.355552,
+          "p95_ms": 0.514592
+        },
+        "rôle interpolation": {
+          "samples": 11,
+          "total_ms": 206.912546,
+          "p50_ms": 18.755615,
+          "p95_ms": 21.697697
+        },
+        "moteur RIFE fusionné 1920×1088": {
+          "samples": 11,
+          "total_ms": 206.818176,
+          "p50_ms": 18.747007,
+          "p95_ms": 21.6896
+        },
+        "recadrage de RIFE": {
+          "samples": 11,
+          "total_ms": 0.458528,
+          "p50_ms": 0.0416,
+          "p95_ms": 0.042624
+        }
+      },
+      "model_counts": {
+        "tfix_encode": 24,
+        "tfix_window": 24,
+        "span": 24,
+        "rife": 11
+      },
+      "gpu_total_scope": "sum of four non-duplicate model-role GPU timestamp intervals; not whole-device union, lanes/codec/render may overlap; wall export separate",
+      "video": {
+        "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/portable-full-export-v1/dual_conf/rendered.mkv",
+        "sha256": "b0cac2b0bff541cc37150c34397d4f6b566469a2df48a36d4485983bdff8d9e1",
+        "bytes": 99570495,
+        "frames": 47,
+        "format": {
+          "codec_name": "ffv1",
+          "width": 3840,
+          "height": 2160,
+          "pix_fmt": "yuv420p10le",
+          "time_base": "1/1000"
+        },
+        "pts": [
+          0,
+          21,
+          42,
+          63,
+          83,
+          104,
+          125,
+          146,
+          167,
+          188,
+          209,
+          230,
+          250,
+          271,
+          292,
+          313,
+          334,
+          355,
+          375,
+          396,
+          417,
+          438,
+          459,
+          480,
+          501,
+          522,
+          542,
+          563,
+          584,
+          605,
+          626,
+          647,
+          667,
+          688,
+          709,
+          730,
+          751,
+          772,
+          792,
+          813,
+          834,
+          855,
+          876,
+          897,
+          918,
+          939,
+          959
+        ],
+        "framemd5_sha256": "788f20057d69bb51da711240d2c53eee047306ebef1485a8e654af220332bb81",
+        "ffprobe_sha256": "f7f5459191365bd14b77fe6436b51c63fa28f35d3e6698697182291d2bfc1727",
+        "mechanical_video_guard": true
+      },
+      "cache_unchanged": true,
+      "exclusive_bytes": 237228032
+    },
+    "nvidia": {
+      "variant": "nvidia",
+      "completed": false,
+      "completed_export": true,
+      "export_seconds": 1.0,
+      "written_frames": 47,
+      "written_bytes": 101463055,
+      "route": "export : source-cut.mkv → rendered.mkv ; 3840x2160 à 47.952 i/s · FFV1 4:2:0 10 bits, sans perte du codec · FFV1 (ffv1) ; RIFE ×2 · rife_v4.25 fused · SPAN ×2 · 2x_AnimeJaNai_HD_V3.1_Balanced_SPANF3_b8f64_unshuffle_fp16 FP16 native · tensorrt · 1920x1080 → 3840x2160",
+      "tfix_counts": [
+        24,
+        6,
+        24
+      ],
+      "rife_counts": [
+        23,
+        11,
+        1,
+        11
+      ],
+      "model_gpu_stages": {
+        "tfix_encode": {
+          "samples": 24,
+          "total_ms": 3.385376,
+          "p50_ms": 0.137744,
+          "p95_ms": 0.160768
+        },
+        "tfix_window": {
+          "samples": 24,
+          "total_ms": 65.189888,
+          "p50_ms": 2.384384,
+          "p95_ms": 4.739072
+        },
+        "span": {
+          "samples": 13,
+          "total_ms": 124.888512,
+          "p50_ms": 9.759392,
+          "p95_ms": 11.224704
+        },
+        "rife": {
+          "samples": 11,
+          "total_ms": 24.030144,
+          "p50_ms": 2.073568,
+          "p95_ms": 2.612032
+        }
+      },
+      "gpu_model_service_sum_ms": 217.49392,
+      "all_stage_times": {
+        "TemporalFix fusionné encodeur 1920×1080": {
+          "samples": 24,
+          "total_ms": 3.385376,
+          "p50_ms": 0.137744,
+          "p95_ms": 0.160768
+        },
+        "TemporalFix fusionné fenêtre 1920×1080": {
+          "samples": 24,
+          "total_ms": 65.189888,
+          "p50_ms": 2.384384,
+          "p95_ms": 4.739072
+        },
+        "entrée de RIFE": {
+          "samples": 11,
+          "total_ms": 1.578784,
+          "p50_ms": 0.12816,
+          "p95_ms": 0.309984
+        },
+        "envoi de l'image décodée": {
+          "samples": 24,
+          "total_ms": 13.00752,
+          "p50_ms": 0.518384,
+          "p95_ms": 0.635584
+        },
+        "ingestion": {
+          "samples": 24,
+          "total_ms": 2.058848,
+          "p50_ms": 0.082624,
+          "p95_ms": 0.105376
+        },
+        "mesures de la paire": {
+          "samples": 33,
+          "total_ms": 1.525696,
+          "p50_ms": 0.037888,
+          "p95_ms": 0.070656
+        },
+        "moteur RIFE fusionné 1920×1088": {
+          "samples": 11,
+          "total_ms": 24.030144,
+          "p50_ms": 2.073568,
+          "p95_ms": 2.612032
+        },
+        "moteur SPAN FP16 natif 3×1080×1920": {
+          "samples": 13,
+          "total_ms": 124.888512,
+          "p50_ms": 9.759392,
+          "p95_ms": 11.224704
+        },
+        "warp et mélange": {
+          "samples": 11,
+          "total_ms": 10.002816,
+          "p50_ms": 0.884736,
+          "p95_ms": 1.412096
+        },
+        "écriture du ring": {
+          "samples": 24,
+          "total_ms": 24.01728,
+          "p50_ms": 1.419872,
+          "p95_ms": 1.717248
+        },
+        "rôle agrandissement": {
+          "samples": 61,
+          "total_ms": 193.755489,
+          "p50_ms": 2.32448,
+          "p95_ms": 10.566176
+        },
+        "rôle interpolation": {
+          "samples": 11,
+          "total_ms": 24.052352,
+          "p50_ms": 2.075616,
+          "p95_ms": 2.614144
+        },
+        "rôle mesure": {
+          "samples": 24,
+          "total_ms": 0.64624,
+          "p50_ms": 0.026624,
+          "p95_ms": 0.043008
+        }
+      },
+      "model_counts": {
+        "tfix_encode": 24,
+        "tfix_window": 24,
+        "span": 13,
+        "rife": 11
+      },
+      "gpu_total_scope": "sum of four non-duplicate model-role GPU timestamp intervals; not whole-device union, lanes/codec/render may overlap; wall export separate",
+      "video": {
+        "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/portable-full-export-v1/nvidia/rendered.mkv",
+        "sha256": "1f4e7327e55db95b49707147518a59fa8e7e126ebc2eed0636f85ed9093986ae",
+        "bytes": 101463055,
+        "frames": 47,
+        "format": {
+          "codec_name": "ffv1",
+          "width": 3840,
+          "height": 2160,
+          "pix_fmt": "yuv420p10le",
+          "time_base": "1/1000"
+        },
+        "pts": [
+          0,
+          21,
+          42,
+          63,
+          83,
+          104,
+          125,
+          146,
+          167,
+          188,
+          209,
+          230,
+          250,
+          271,
+          292,
+          313,
+          334,
+          355,
+          375,
+          396,
+          417,
+          438,
+          459,
+          480,
+          501,
+          522,
+          542,
+          563,
+          584,
+          605,
+          626,
+          647,
+          667,
+          688,
+          709,
+          730,
+          751,
+          772,
+          792,
+          813,
+          834,
+          855,
+          876,
+          897,
+          918,
+          939,
+          959
+        ],
+        "framemd5_sha256": "9a4d07c68b542b3f49158cffd0750d4758857979b59c3dfe4f11cd005ca90b48",
+        "ffprobe_sha256": "7a8dad43dedf653ef5ffc00f5e12a3345b996c0f6855a5ebf4193e54810c81ee",
+        "mechanical_video_guard": true
+      },
+      "reason": "warm plan/cache mutated"
+    },
+    "slang": {
+      "variant": "slang",
+      "completed": true,
+      "completed_export": true,
+      "export_seconds": 1.5,
+      "written_frames": 47,
+      "written_bytes": 99570495,
+      "route": "export : source-cut.mkv → rendered.mkv ; 3840x2160 à 47.952 i/s · FFV1 4:2:0 10 bits, sans perte du codec · FFV1 (ffv1) ; RIFE ×2 · rife_v4.25 fused · SPAN ×2 · 2x_AnimeJaNai_HD_V3.1_Balanced_SPANF3_b8f64_unshuffle_fp16 FP16 · vulkan · 1920x1080 → 3840x2160",
+      "tfix_counts": [
+        24,
+        6,
+        24
+      ],
+      "rife_counts": [
+        23,
+        11,
+        1,
+        11
+      ],
+      "model_gpu_stages": {
+        "tfix_encode": {
+          "samples": 24,
+          "total_ms": 22.547584,
+          "p50_ms": 0.589952,
+          "p95_ms": 1.608096
+        },
+        "tfix_window": {
+          "samples": 24,
+          "total_ms": 228.269887,
+          "p50_ms": 9.513632,
+          "p95_ms": 13.778048
+        },
+        "span": {
+          "samples": 24,
+          "total_ms": 687.167332,
+          "p50_ms": 28.778736,
+          "p95_ms": 29.859232
+        },
+        "rife": {
+          "samples": 11,
+          "total_ms": 204.44035,
+          "p50_ms": 18.875551,
+          "p95_ms": 20.447264
+        }
+      },
+      "gpu_model_service_sum_ms": 1142.425153,
+      "all_stage_times": {
+        "ingestion": {
+          "samples": 24,
+          "total_ms": 12.739648,
+          "p50_ms": 0.111984,
+          "p95_ms": 1.720032
+        },
+        "TFix export encode": {
+          "samples": 24,
+          "total_ms": 22.547584,
+          "p50_ms": 0.589952,
+          "p95_ms": 1.608096
+        },
+        "TFix export fenêtre": {
+          "samples": 24,
+          "total_ms": 228.269887,
+          "p50_ms": 9.513632,
+          "p95_ms": 13.778048
+        },
+        "analyse de l'image": {
+          "samples": 24,
+          "total_ms": 2.930176,
+          "p50_ms": 0.0744,
+          "p95_ms": 0.210464
+        },
+        "mesures de la paire": {
+          "samples": 33,
+          "total_ms": 6.525248,
+          "p50_ms": 0.193632,
+          "p95_ms": 0.286848
+        },
+        "rôle agrandissement": {
+          "samples": 24,
+          "total_ms": 687.367582,
+          "p50_ms": 28.786032,
+          "p95_ms": 29.868
+        },
+        "moteur 3×1080×1920": {
+          "samples": 24,
+          "total_ms": 687.167332,
+          "p50_ms": 28.778736,
+          "p95_ms": 29.859232
+        },
+        "écriture du ring": {
+          "samples": 35,
+          "total_ms": 9.717248,
+          "p50_ms": 0.268928,
+          "p95_ms": 0.531328
+        },
+        "réduction Area": {
+          "samples": 1,
+          "total_ms": 0.260704,
+          "p50_ms": 0.260704,
+          "p95_ms": 0.260704
+        },
+        "entrée de RIFE": {
+          "samples": 11,
+          "total_ms": 3.521184,
+          "p50_ms": 0.326496,
+          "p95_ms": 0.392896
+        },
+        "rôle interpolation": {
+          "samples": 11,
+          "total_ms": 204.60784,
+          "p50_ms": 18.884224,
+          "p95_ms": 20.455551
+        },
+        "moteur RIFE fusionné 1920×1088": {
+          "samples": 11,
+          "total_ms": 204.44035,
+          "p50_ms": 18.875551,
+          "p95_ms": 20.447264
+        },
+        "recadrage de RIFE": {
+          "samples": 11,
+          "total_ms": 0.48768,
+          "p50_ms": 0.04192,
+          "p95_ms": 0.068736
+        }
+      },
+      "model_counts": {
+        "tfix_encode": 24,
+        "tfix_window": 24,
+        "span": 24,
+        "rife": 11
+      },
+      "gpu_total_scope": "sum of four non-duplicate model-role GPU timestamp intervals; not whole-device union, lanes/codec/render may overlap; wall export separate",
+      "video": {
+        "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/portable-full-export-v1/slang/rendered.mkv",
+        "sha256": "5d8e39994d67de502c64311e220985decd49a93ec3d74e8308d483610e21136f",
+        "bytes": 99570495,
+        "frames": 47,
+        "format": {
+          "codec_name": "ffv1",
+          "width": 3840,
+          "height": 2160,
+          "pix_fmt": "yuv420p10le",
+          "time_base": "1/1000"
+        },
+        "pts": [
+          0,
+          21,
+          42,
+          63,
+          83,
+          104,
+          125,
+          146,
+          167,
+          188,
+          209,
+          230,
+          250,
+          271,
+          292,
+          313,
+          334,
+          355,
+          375,
+          396,
+          417,
+          438,
+          459,
+          480,
+          501,
+          522,
+          542,
+          563,
+          584,
+          605,
+          626,
+          647,
+          667,
+          688,
+          709,
+          730,
+          751,
+          772,
+          792,
+          813,
+          834,
+          855,
+          876,
+          897,
+          918,
+          939,
+          959
+        ],
+        "framemd5_sha256": "788f20057d69bb51da711240d2c53eee047306ebef1485a8e654af220332bb81",
+        "ffprobe_sha256": "f7f5459191365bd14b77fe6436b51c63fa28f35d3e6698697182291d2bfc1727",
+        "mechanical_video_guard": true
+      },
+      "cache_unchanged": true,
+      "exclusive_bytes": 446521344
+    },
+    "sycl": {
+      "variant": "sycl",
+      "completed": true,
+      "completed_export": true,
+      "export_seconds": 1.6,
+      "written_frames": 47,
+      "written_bytes": 99570495,
+      "route": "export : source-cut.mkv → rendered.mkv ; 3840x2160 à 47.952 i/s · FFV1 4:2:0 10 bits, sans perte du codec · FFV1 (ffv1) ; RIFE ×2 · rife_v4.25 fused · SPAN ×2 · 2x_AnimeJaNai_HD_V3.1_Balanced_SPANF3_b8f64_unshuffle_fp16 FP16 · vulkan · 1920x1080 → 3840x2160",
+      "tfix_counts": [
+        24,
+        6,
+        24
+      ],
+      "rife_counts": [
+        23,
+        11,
+        1,
+        11
+      ],
+      "model_gpu_stages": {
+        "tfix_encode": {
+          "samples": 24,
+          "total_ms": 28.32896,
+          "p50_ms": 0.812832,
+          "p95_ms": 2.365312
+        },
+        "tfix_window": {
+          "samples": 24,
+          "total_ms": 218.109087,
+          "p50_ms": 8.664832,
+          "p95_ms": 13.562624
+        },
+        "span": {
+          "samples": 24,
+          "total_ms": 696.798113,
+          "p50_ms": 29.325792,
+          "p95_ms": 30.939713
+        },
+        "rife": {
+          "samples": 11,
+          "total_ms": 207.708735,
+          "p50_ms": 18.738304,
+          "p95_ms": 20.384031
+        }
+      },
+      "gpu_model_service_sum_ms": 1150.9448949999999,
+      "all_stage_times": {
+        "ingestion": {
+          "samples": 24,
+          "total_ms": 13.861088,
+          "p50_ms": 0.113808,
+          "p95_ms": 1.689696
+        },
+        "TFix export encode": {
+          "samples": 24,
+          "total_ms": 28.32896,
+          "p50_ms": 0.812832,
+          "p95_ms": 2.365312
+        },
+        "TFix export fenêtre": {
+          "samples": 24,
+          "total_ms": 218.109087,
+          "p50_ms": 8.664832,
+          "p95_ms": 13.562624
+        },
+        "analyse de l'image": {
+          "samples": 24,
+          "total_ms": 3.114624,
+          "p50_ms": 0.074592,
+          "p95_ms": 0.213408
+        },
+        "mesures de la paire": {
+          "samples": 33,
+          "total_ms": 9.838784,
+          "p50_ms": 0.180064,
+          "p95_ms": 0.883552
+        },
+        "rôle agrandissement": {
+          "samples": 24,
+          "total_ms": 697.135235,
+          "p50_ms": 29.334528,
+          "p95_ms": 30.949633
+        },
+        "moteur 3×1080×1920": {
+          "samples": 24,
+          "total_ms": 696.798113,
+          "p50_ms": 29.325792,
+          "p95_ms": 30.939713
+        },
+        "écriture du ring": {
+          "samples": 35,
+          "total_ms": 10.217472,
+          "p50_ms": 0.281248,
+          "p95_ms": 0.540576
+        },
+        "réduction Area": {
+          "samples": 1,
+          "total_ms": 0.252384,
+          "p50_ms": 0.252384,
+          "p95_ms": 0.252384
+        },
+        "entrée de RIFE": {
+          "samples": 11,
+          "total_ms": 4.261376,
+          "p50_ms": 0.329792,
+          "p95_ms": 0.901696
+        },
+        "rôle interpolation": {
+          "samples": 11,
+          "total_ms": 207.802496,
+          "p50_ms": 18.746944,
+          "p95_ms": 20.392448
+        },
+        "moteur RIFE fusionné 1920×1088": {
+          "samples": 11,
+          "total_ms": 207.708735,
+          "p50_ms": 18.738304,
+          "p95_ms": 20.384031
+        },
+        "recadrage de RIFE": {
+          "samples": 11,
+          "total_ms": 0.45904,
+          "p50_ms": 0.041792,
+          "p95_ms": 0.042688
+        }
+      },
+      "model_counts": {
+        "tfix_encode": 24,
+        "tfix_window": 24,
+        "span": 24,
+        "rife": 11
+      },
+      "gpu_total_scope": "sum of four non-duplicate model-role GPU timestamp intervals; not whole-device union, lanes/codec/render may overlap; wall export separate",
+      "video": {
+        "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/portable-full-export-v1/sycl/rendered.mkv",
+        "sha256": "88829168bbaa6720fadddfbf39c5ac29d8ce2ec45165945da7cd83c81210067d",
+        "bytes": 99570495,
+        "frames": 47,
+        "format": {
+          "codec_name": "ffv1",
+          "width": 3840,
+          "height": 2160,
+          "pix_fmt": "yuv420p10le",
+          "time_base": "1/1000"
+        },
+        "pts": [
+          0,
+          21,
+          42,
+          63,
+          83,
+          104,
+          125,
+          146,
+          167,
+          188,
+          209,
+          230,
+          250,
+          271,
+          292,
+          313,
+          334,
+          355,
+          375,
+          396,
+          417,
+          438,
+          459,
+          480,
+          501,
+          522,
+          542,
+          563,
+          584,
+          605,
+          626,
+          647,
+          667,
+          688,
+          709,
+          730,
+          751,
+          772,
+          792,
+          813,
+          834,
+          855,
+          876,
+          897,
+          918,
+          939,
+          959
+        ],
+        "framemd5_sha256": "788f20057d69bb51da711240d2c53eee047306ebef1485a8e654af220332bb81",
+        "ffprobe_sha256": "f7f5459191365bd14b77fe6436b51c63fa28f35d3e6698697182291d2bfc1727",
+        "mechanical_video_guard": true
+      },
+      "cache_unchanged": true,
+      "exclusive_bytes": 553910272
+    },
+    "mlir": {
+      "variant": "mlir",
+      "completed": true,
+      "completed_export": true,
+      "export_seconds": 1.6,
+      "written_frames": 47,
+      "written_bytes": 99570495,
+      "route": "export : source-cut.mkv → rendered.mkv ; 3840x2160 à 47.952 i/s · FFV1 4:2:0 10 bits, sans perte du codec · FFV1 (ffv1) ; RIFE ×2 · rife_v4.25 fused · SPAN ×2 · 2x_AnimeJaNai_HD_V3.1_Balanced_SPANF3_b8f64_unshuffle_fp16 FP16 · vulkan · 1920x1080 → 3840x2160",
+      "tfix_counts": [
+        24,
+        6,
+        24
+      ],
+      "rife_counts": [
+        23,
+        11,
+        1,
+        11
+      ],
+      "model_gpu_stages": {
+        "tfix_encode": {
+          "samples": 24,
+          "total_ms": 23.620704,
+          "p50_ms": 0.897968,
+          "p95_ms": 2.039712
+        },
+        "tfix_window": {
+          "samples": 24,
+          "total_ms": 215.083585,
+          "p50_ms": 8.809472,
+          "p95_ms": 12.653216
+        },
+        "span": {
+          "samples": 24,
+          "total_ms": 722.11318,
+          "p50_ms": 29.993055,
+          "p95_ms": 32.271423
+        },
+        "rife": {
+          "samples": 11,
+          "total_ms": 213.864895,
+          "p50_ms": 19.480928,
+          "p95_ms": 20.574207
+        }
+      },
+      "gpu_model_service_sum_ms": 1174.682364,
+      "all_stage_times": {
+        "ingestion": {
+          "samples": 24,
+          "total_ms": 18.606976,
+          "p50_ms": 0.411504,
+          "p95_ms": 2.016064
+        },
+        "TFix export encode": {
+          "samples": 24,
+          "total_ms": 23.620704,
+          "p50_ms": 0.897968,
+          "p95_ms": 2.039712
+        },
+        "TFix export fenêtre": {
+          "samples": 24,
+          "total_ms": 215.083585,
+          "p50_ms": 8.809472,
+          "p95_ms": 12.653216
+        },
+        "analyse de l'image": {
+          "samples": 24,
+          "total_ms": 3.115776,
+          "p50_ms": 0.074816,
+          "p95_ms": 0.211232
+        },
+        "mesures de la paire": {
+          "samples": 33,
+          "total_ms": 7.263232,
+          "p50_ms": 0.189472,
+          "p95_ms": 0.290784
+        },
+        "rôle agrandissement": {
+          "samples": 24,
+          "total_ms": 722.320642,
+          "p50_ms": 30.001568,
+          "p95_ms": 32.279938
+        },
+        "moteur 3×1080×1920": {
+          "samples": 24,
+          "total_ms": 722.11318,
+          "p50_ms": 29.993055,
+          "p95_ms": 32.271423
+        },
+        "écriture du ring": {
+          "samples": 35,
+          "total_ms": 10.77632,
+          "p50_ms": 0.280032,
+          "p95_ms": 0.653568
+        },
+        "réduction Area": {
+          "samples": 1,
+          "total_ms": 0.248128,
+          "p50_ms": 0.248128,
+          "p95_ms": 0.248128
+        },
+        "entrée de RIFE": {
+          "samples": 11,
+          "total_ms": 3.615776,
+          "p50_ms": 0.322496,
+          "p95_ms": 0.374016
+        },
+        "rôle interpolation": {
+          "samples": 11,
+          "total_ms": 214.048128,
+          "p50_ms": 19.489344,
+          "p95_ms": 20.582912
+        },
+        "moteur RIFE fusionné 1920×1088": {
+          "samples": 11,
+          "total_ms": 213.864895,
+          "p50_ms": 19.480928,
+          "p95_ms": 20.574207
+        },
+        "recadrage de RIFE": {
+          "samples": 11,
+          "total_ms": 0.470944,
+          "p50_ms": 0.04304,
+          "p95_ms": 0.043488
+        }
+      },
+      "model_counts": {
+        "tfix_encode": 24,
+        "tfix_window": 24,
+        "span": 24,
+        "rife": 11
+      },
+      "gpu_total_scope": "sum of four non-duplicate model-role GPU timestamp intervals; not whole-device union, lanes/codec/render may overlap; wall export separate",
+      "video": {
+        "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/portable-full-export-v1/mlir/rendered.mkv",
+        "sha256": "d19515fc3e7ff327e5086f492854880d9567a77f7d494bec2de53cff02cb85a4",
+        "bytes": 99570495,
+        "frames": 47,
+        "format": {
+          "codec_name": "ffv1",
+          "width": 3840,
+          "height": 2160,
+          "pix_fmt": "yuv420p10le",
+          "time_base": "1/1000"
+        },
+        "pts": [
+          0,
+          21,
+          42,
+          63,
+          83,
+          104,
+          125,
+          146,
+          167,
+          188,
+          209,
+          230,
+          250,
+          271,
+          292,
+          313,
+          334,
+          355,
+          375,
+          396,
+          417,
+          438,
+          459,
+          480,
+          501,
+          522,
+          542,
+          563,
+          584,
+          605,
+          626,
+          647,
+          667,
+          688,
+          709,
+          730,
+          751,
+          772,
+          792,
+          813,
+          834,
+          855,
+          876,
+          897,
+          918,
+          939,
+          959
+        ],
+        "framemd5_sha256": "788f20057d69bb51da711240d2c53eee047306ebef1485a8e654af220332bb81",
+        "ffprobe_sha256": "f7f5459191365bd14b77fe6436b51c63fa28f35d3e6698697182291d2bfc1727",
+        "mechanical_video_guard": true
+      },
+      "cache_unchanged": true,
+      "exclusive_bytes": 561725440
+    }
+  },
+  "comparisons_to_dual": {
+    "stock": {
+      "same_decoded_frames": false,
+      "same_model_counts": true,
+      "relative_psnr": {
+        "scope": "descriptive relative output PSNR only, not independent full-chain oracle",
+        "min_db": 78.86,
+        "finite_frames": 11,
+        "stats_sha256": "8d88c7e5a826f1cb9bb716e67694e139dffd0a117093265634fdd751fba7b25a",
+        "log_sha256": "4e879716472d39ad0fc9632f58a561ba61a09cf825b6f71fc14d5d2a499741ea"
+      },
+      "model_gpu_sum_delta_ms": 434.67266300000006
+    },
+    "slang": {
+      "same_decoded_frames": true,
+      "same_model_counts": true,
+      "model_gpu_sum_delta_ms": 0.35567999999989297
+    },
+    "sycl": {
+      "same_decoded_frames": true,
+      "same_model_counts": true,
+      "model_gpu_sum_delta_ms": 8.875421999999844
+    },
+    "mlir": {
+      "same_decoded_frames": true,
+      "same_model_counts": true,
+      "model_gpu_sum_delta_ms": 32.61289099999999
+    }
+  },
+  "scope": "real 1-s 4K FFV1 offline source-cut, public-stock whole RIFE+TFix private4 vs dual image+two-phase TFix conf, common SPAN C64, explicit bilinear and image mode, grade OFF; StageClock export only; no GPU yet",
+  "exclusive_bytes": 764928000,
+  "experimental_change": "same dual and conf chain, only TFix pool shader changes; SYCL also requests Int64"
+}

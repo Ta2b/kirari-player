@@ -1,0 +1,44 @@
+{
+  "scope": "CPU audit of completed original stock-ON reader files; no repeat or relaxation",
+  "status": "red-original-gate",
+  "original_summary_sha256": "c0a16a05ecaf6d492674e2c21c72d01ff1dc8e10022bb7c863530c5389c6b70a",
+  "files_sha256": {
+    "stock-on.log": "1b54799565b119b03b2d72b35537a792f47bb8ba47fbb3654ccef17d80ee1e6c",
+    "stock-on.tsv": "6e0fd2cf5446add56b4e529eb3bda8dcbb71282e29fdccd83babe1adf96184c4",
+    "stock-on.screen.tsv": "3e6b7651dddd8909ef0128c544cc5dded53cfa22f1b9e60eb3877a3147a07c10",
+    "stock-on.cache.json": "0ab6a0b840538b4182a33fc70a3c9f90efea19ac6d3dec0696c396c87ad5c59b"
+  },
+  "guards": {
+    "validation_empty": true,
+    "min_feedback": 0.9,
+    "first_pts_us": 219970000,
+    "min_media_span_us": 5900000,
+    "max_last_pts_us": 226100000,
+    "max_display_lost": 0
+  },
+  "actual": {
+    "validation": [],
+    "coverage": 0.9921875,
+    "first_pts_us": 219970000,
+    "last_pts_us": 225767000,
+    "media_span_us": 5797000,
+    "fresh": 128,
+    "feedback": 127,
+    "visible_fps": 21.34423990112535,
+    "visible_p50_ms": 42.43,
+    "visible_p95_ms": 95.4545,
+    "visible_p99_ms": 103.04,
+    "missing": 143,
+    "display_lost": 0,
+    "gpu_lost": 139,
+    "tfix_passes": 135,
+    "tfix_border_passes": 5,
+    "tfix_raw_encodes": 155,
+    "rife_pairs": 19,
+    "rife_interpolations": 11
+  },
+  "failed_criterion": "media_span_us 5,797,000 < 5,900,000",
+  "remaining_cells_not_executed": ["mixed-on", "mixed-off"],
+  "gpu_repeated": false,
+  "quality_gate_changed": false
+}

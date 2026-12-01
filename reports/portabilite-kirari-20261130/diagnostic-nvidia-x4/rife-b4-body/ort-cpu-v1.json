@@ -1,0 +1,23 @@
+{
+  "provider": "CPUExecutionProvider",
+  "onnxruntime": "1.30.0",
+  "ncnn_input_sha256": "52f32f28b23f549bbae9bfe0d945c5338060663133e2535d97d9055537ed1fc2",
+  "ncnn_output_sha256": "fd249691b95b444493d3ee0ce2ddf6f70f1a9f9bcf9782345243266ebc8642da",
+  "model_sha256": "50b6112231c6142e985d45a6813efa3600c8018bad7ede0fb7186fa67ecc6810",
+  "onnx_cut_blob": "/block4/convblock/convblock.7/relu/LeakyRelu_output_0",
+  "shape": [
+    1,
+    32,
+    272,
+    480
+  ],
+  "dtype": "float32",
+  "count": 4177920,
+  "max_abs": 1.919269561767578e-05,
+  "mean_abs": 1.733675629138744e-07,
+  "p99_abs": 2.86102294921875e-06,
+  "atol": 0.0001,
+  "rtol": 0.0001,
+  "outside_tolerance": 0,
+  "passed": true
+}

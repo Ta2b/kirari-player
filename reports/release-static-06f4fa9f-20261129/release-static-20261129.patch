@@ -1,0 +1,229 @@
+--- a/src/app/play/player.cpp
++++ b/src/app/play/player.cpp
+@@ -245,29 +245,6 @@
+   return options.hidden || options.bench_out || options.snapshot || !options.keys.empty();
+ }
+ 
+-// C18-01 : la sonde du fichier donné, attendue la fenêtre ouverte. Faux : la fenêtre a été fermée pendant
+-// l'attente. Lu, le titre de la fenêtre nomme le fichier ; illisible, la raison va à l'accueil.
+-bool settle_given_probe(std::optional<GivenProbe>& probe, PlaceboScreen& screen, PlayerUi& ui,
+-                        const std::filesystem::path& file, std::optional<media::TrackInfo>& given,
+-                        std::optional<Refusal>& unreadable_why) {
+-  if (!probe) return true;
+-  show_loading(screen, ui, i18n::ui_tr("Loading"));
+-  auto video = finish_given_probe(*probe);
+-  probe.reset();
+-  if (!video && video.error().code == RefusalCode::Cancelled) return false;
+-  if (video) {
+-    given = std::move(*video);
+-    SDL_SetWindowTitle(screen.window(), std::format("kirari — {}", core::to_utf8(file.filename())).c_str());
+-    ui.set_title(core::to_utf8(file.filename()));
+-    return true;
+-  }
+-  // Lancé depuis le gestionnaire de fichiers (« Ouvrir avec »), sans terminal : un refus silencieux ne dirait
+-  // rien. L'accueil s'ouvre avec la raison.
+-  log_channel("app")->warn("{}", video.error().detail);
+-  unreadable_why = std::move(video.error());
+-  return true;
+-}
+-
+ // Le marqueur est la seule garde contre une boucle de relances : sans lui (disque plein, dossier en
+ // lecture seule), pas de relance, le lancement continue (Vulkan prend la suite si le module reste périmé).
+ bool write_relaunch_marker(const std::filesystem::path& marker_path) {
+--- a/src/app/play/player_probe.h
++++ b/src/app/play/player_probe.h
+@@ -13,6 +13,9 @@
+ 
+ namespace kirari::app::play {
+ 
++class PlaceboScreen;
++class PlayerUi;
++
+ // Un partage réseau qui ne répond plus rend la main au bout de ce délai, avec une raison (P2.15).
+ inline constexpr auto kProbeLimit = std::chrono::seconds(20);
+ 
+@@ -31,4 +34,10 @@
+ std::optional<GivenProbe> start_given_probe(const std::filesystem::path& file);
+ std::expected<media::TrackInfo, Refusal> finish_given_probe(GivenProbe& probe);
+ 
++// C18-01 : attendre la sonde fenêtre ouverte, puis transmettre sa piste ou son refus à l'accueil.
++// Faux si la fenêtre a été fermée pendant l'attente.
++bool settle_given_probe(std::optional<GivenProbe>& probe, PlaceboScreen& screen, PlayerUi& ui,
++                        const std::filesystem::path& file, std::optional<media::TrackInfo>& given,
++                        std::optional<Refusal>& unreadable_why);
++
+ }  // namespace kirari::app::play
+--- a/src/app/play/player_probe.cpp
++++ b/src/app/play/player_probe.cpp
+@@ -4,6 +4,12 @@
+ #include <string>
+ #include <utility>
+ 
++#include <SDL3/SDL_video.h>
++
++#include "app/play/i18n.h"
++#include "app/play/placebo_screen.h"
++#include "app/play/player_engines.h"
++#include "app/play/ui.h"
+ #include "app/play/visible_error.h"
+ #include "core/log.h"
+ #include "core/utf8_path.h"
+@@ -62,4 +68,27 @@
+   return probe.wait(kProbeLimit, true, true);
+ }
+ 
++// C18-01 : la sonde du fichier donné, attendue la fenêtre ouverte. Faux : la fenêtre a été fermée pendant
++// l'attente. Lu, le titre de la fenêtre nomme le fichier ; illisible, la raison va à l'accueil.
++bool settle_given_probe(std::optional<GivenProbe>& probe, PlaceboScreen& screen, PlayerUi& ui,
++                        const std::filesystem::path& file, std::optional<media::TrackInfo>& given,
++                        std::optional<Refusal>& unreadable_why) {
++  if (!probe) return true;
++  show_loading(screen, ui, i18n::ui_tr("Loading"));
++  auto video = finish_given_probe(*probe);
++  probe.reset();
++  if (!video && video.error().code == RefusalCode::Cancelled) return false;
++  if (video) {
++    given = std::move(*video);
++    SDL_SetWindowTitle(screen.window(), std::format("kirari — {}", core::to_utf8(file.filename())).c_str());
++    ui.set_title(core::to_utf8(file.filename()));
++    return true;
++  }
++  // Lancé depuis le gestionnaire de fichiers (« Ouvrir avec »), sans terminal : un refus silencieux ne dirait
++  // rien. L'accueil s'ouvre avec la raison.
++  log_channel("app")->warn("{}", video.error().detail);
++  unreadable_why = std::move(video.error());
++  return true;
++}
++
+ }  // namespace kirari::app::play
+--- a/src/app/play/settings_toml.cpp
++++ b/src/app/play/settings_toml.cpp
+@@ -644,10 +644,10 @@
+     if (const auto version = parsed.table()["version"].value<std::int64_t>();
+         version && *version > kSettingsVersion)
+       log_channel("app")->warn("{} : version {} plus récente que {}, clés inconnues gardées",
+-                               core::to_utf8(path), *version, kSettingsVersion);
++                               core::to_utf8(path.filename()), *version, kSettingsVersion);
+   }
+   for (const std::string& why : dropped)
+-    log_channel("app")->warn("{} : valeur écartée, défaut gardé ({})", core::to_utf8(path), why);
++    log_channel("app")->warn("{} : valeur écartée, défaut gardé ({})", core::to_utf8(path.filename()), why);
+   if (ignored != nullptr) *ignored = std::move(dropped);
+   if (!settings)
+     return std::unexpected(
+--- a/src/prepare/builder.cpp
++++ b/src/prepare/builder.cpp
+@@ -153,7 +153,8 @@
+   if (!fs::exists(persistent, error)) return false;
+   fs::copy_file(persistent, staged, error);
+   if (!error) return true;
+-  log.warn("timing cache {} illisible ({}), construction sans lui", utf8_path(persistent), error.message());
++  log.warn("timing cache {} illisible ({}), construction sans lui", utf8_path(persistent.filename()),
++           error.message());
+   fs::remove(staged, error);
+   return false;
+ }
+@@ -183,7 +184,7 @@
+     return;
+   }
+   log.info("{} {} : {} couches dont {} reformatages ; rapport {}", model, plan.label, counts.layers,
+-           counts.reformats, utf8_path(plan.layer_info));
++           counts.reformats, utf8_path(plan.layer_info.filename()));
+ }
+ 
+ // Le marqueur du premier plantage « sans plainte » : le cache n'est écarté que s'il revient (C05-07).
+@@ -532,7 +533,7 @@
+   log_file.flush();
+   if (!log_file)
+     log.warn("journal {} illisible ou incomplet (droits ou disque plein, voir la place libre)",
+-             utf8_path(plan.log_file));
++             utf8_path(plan.log_file.filename()));
+   if (auto wrong = wrong_device(selected, config.device.name)) {
+     log_file << "[kirari] " << wrong->detail << '\n';
+     return std::unexpected(std::move(*wrong));
+--- a/tests/unit/app/settings_test.cpp
++++ b/tests/unit/app/settings_test.cpp
+@@ -647,41 +647,6 @@
+   CHECK(free_instants_limit(MotionEngine::Apple) == 0);  // pas de tau arbitraire : Auto
+ }
+ 
+-TEST_CASE("une valeur fautive n'invalide que sa clé", "[settings][lenient]") {
+-  using namespace kirari::app::play;
+-  const std::string text =
+-      "version = 1\n[image]\nupscale = false\nwork_height = 99999\n[audio]\nvolume = "
+-      "0.5\n[sync]\nvideo_latency_ms = "
+-      "\"oups\"\n";
+-  CHECK_FALSE(parse_settings(text).has_value());  // le mode strict refuse tout le fichier
+-  std::vector<std::string> dropped;
+-  const auto lenient = parse_settings_lenient(text, &dropped);
+-  if (!lenient) UNSCOPED_INFO(lenient.error().detail);
+-  REQUIRE(lenient.has_value());
+-  CHECK_FALSE(lenient->upscale);  // les autres clés restent en vigueur
+-  CHECK(lenient->volume == 0.5F);
+-  CHECK(lenient->work_height == PlaySettings{}.work_height);  // la clé fautive retombe au défaut
+-  CHECK(lenient->video_latency_ms == PlaySettings{}.video_latency_ms);
+-  CHECK(dropped.size() == 2);
+-  CHECK_FALSE(parse_settings_lenient("[image\nbroken").has_value());  // un TOML illisible reste refusé
+-}
+-
+-TEST_CASE("un refus qui ne nomme pas sa clé n'efface pas le reste, grade compris", "[settings][lenient]") {
+-  using namespace kirari::app::play;
+-  // « languages.audio » ne nomme pas audio_1 : avant, tout le fichier était mis de côté.
+-  const std::string text =
+-      "version = 1\n[grade]\nenabled = true\nshadows = 0.42\narea_rtx = 0.31\n[languages]\naudio_1 = \"pas "
+-      "une "
+-      "langue !\"\n";
+-  std::vector<std::string> dropped;
+-  const auto lenient = parse_settings_lenient(text, &dropped);
+-  if (!lenient) UNSCOPED_INFO(lenient.error().detail);
+-  REQUIRE(lenient.has_value());
+-  CHECK(lenient->grade_values.area_rtx == 0.31);
+-  CHECK(lenient->grade_values.shadows == 0.42);
+-  CHECK(dropped.size() == 1);
+-}
+-
+ TEST_CASE("play.toml : les clés de l'ancienne pile de LUT se lisent et ne sont plus écrites",
+           "[app][settings]") {
+   const auto old = kirari::app::play::parse_settings(
+--- a/tests/unit/app/settings_persist_test.cpp
++++ b/tests/unit/app/settings_persist_test.cpp
+@@ -397,6 +397,39 @@
+   std::filesystem::remove_all(dir);
+ }
+ 
++TEST_CASE("une valeur fautive n'invalide que sa clé", "[settings][lenient]") {
++  const std::string text =
++      "version = 1\n[image]\nupscale = false\nwork_height = 99999\n[audio]\nvolume = "
++      "0.5\n[sync]\nvideo_latency_ms = "
++      "\"oups\"\n";
++  CHECK_FALSE(parse_settings(text).has_value());  // le mode strict refuse tout le fichier
++  std::vector<std::string> dropped;
++  const auto lenient = parse_settings_lenient(text, &dropped);
++  if (!lenient) UNSCOPED_INFO(lenient.error().detail);
++  REQUIRE(lenient.has_value());
++  CHECK_FALSE(lenient->upscale);  // les autres clés restent en vigueur
++  CHECK(lenient->volume == 0.5F);
++  CHECK(lenient->work_height == PlaySettings{}.work_height);  // la clé fautive retombe au défaut
++  CHECK(lenient->video_latency_ms == PlaySettings{}.video_latency_ms);
++  CHECK(dropped.size() == 2);
++  CHECK_FALSE(parse_settings_lenient("[image\nbroken").has_value());  // un TOML illisible reste refusé
++}
++
++TEST_CASE("un refus qui ne nomme pas sa clé n'efface pas le reste, grade compris", "[settings][lenient]") {
++  // « languages.audio » ne nomme pas audio_1 : avant, tout le fichier était mis de côté.
++  const std::string text =
++      "version = 1\n[grade]\nenabled = true\nshadows = 0.42\narea_rtx = 0.31\n[languages]\naudio_1 = \"pas "
++      "une "
++      "langue !\"\n";
++  std::vector<std::string> dropped;
++  const auto lenient = parse_settings_lenient(text, &dropped);
++  if (!lenient) UNSCOPED_INFO(lenient.error().detail);
++  REQUIRE(lenient.has_value());
++  CHECK(lenient->grade_values.area_rtx == 0.31);
++  CHECK(lenient->grade_values.shadows == 0.42);
++  CHECK(dropped.size() == 1);
++}
++
+ // B22-05 et B22-06 : une valeur fautive est écartée seule, et dite ; une langue fautive ne prend pas les
+ // autres.
+ TEST_CASE("play.toml : valeurs écartées dites, langues écartées une à une (B22-05, B22-06)",

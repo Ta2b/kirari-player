@@ -1,0 +1,18 @@
+{
+  "gates": {
+    "prod": {
+      "synthetic": false,
+      "historical": true,
+      "second": true
+    },
+    "mixed": {
+      "synthetic": true,
+      "historical": true,
+      "second": true
+    }
+  },
+  "selected": "mixed",
+  "independent_choice": "mixed",
+  "source_plan": "f7243a3ab34b17c7dc3789df97e61a7d0c70cb8f019266b56d9e28017f8e5b8e",
+  "shape_mode": "hints"
+}

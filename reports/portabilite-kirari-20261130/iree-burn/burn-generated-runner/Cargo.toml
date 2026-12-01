@@ -1,0 +1,24 @@
+[package]
+name = "kirari-burn-vulkan-generated"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[workspace]
+
+[features]
+default = []
+flex = ["burn/flex"]
+vulkan = ["burn/vulkan", "burn/fusion", "burn/autotune"]
+
+[dependencies]
+burn = { version = "=0.22.0", default-features = false, features = ["std"] }
+burn-store = { version = "=0.22.0", default-features = false, features = ["std"] }
+
+[profile.dev]
+debug = 0
+incremental = false
+
+[profile.release]
+debug = 0
+incremental = false

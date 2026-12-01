@@ -1,0 +1,16 @@
+{
+  "status": "stopped-before-player",
+  "exit": 1,
+  "gpu_inference": false,
+  "reason": "OSError [Errno 122] Disk quota exceeded during shutil.copyfile of NVIDIA GLCache bin, despite free tmpfs reported by df",
+  "scratch": "/dev/shm/kirari-tfix-combined.hv6_29rr",
+  "observed_partial_scratch_bytes": 95086615,
+  "failed_relative_path": "profil/.cache/nvidia/GLCache/e2fac26bce7e17befdff66145536420d/7229644d431261a1/addc2bc6d4382503.bin",
+  "observed_partial_file_bytes": 34836480,
+  "expected_file_bytes": 35764335,
+  "contract_sha256": "5c97f89cfb4b2df718862a4dffc547aa62d057c179623ca13850d3b77647c99d",
+  "pmon_before_sha256": "b86bb11e7b06876270a0d16e1060ed0ae0e4036595f54aeff8b89680c2bf70e4",
+  "off_log_exists": false,
+  "quality_verdict": "none",
+  "scope": "cache staging only; existing source artifacts untouched; no reroll of quality"
+}

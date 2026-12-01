@@ -1,0 +1,43 @@
+{
+  "arm": "A",
+  "tf_gpu_ms": {
+    "count": 160,
+    "median_ms": 2.315775990486145,
+    "name": "TemporalFix fusionn\u00e9 fen\u00eatre 1920\u00d71080",
+    "p95_ms": 2.9071359634399414,
+    "total_ms": 392.6024634838104
+  },
+  "visible": {
+    "fresh": 884,
+    "feedback": 883,
+    "coverage": 0.998868778280543,
+    "first_pts_us": 219970000,
+    "last_pts_us": 225976000,
+    "media_span_us": 6006000,
+    "host_span_us": 5993911,
+    "screen_hz": 165.00000165000003,
+    "visible_fps": 148.01021908197416,
+    "visible_p50_ms": 6.06,
+    "visible_p95_ms": 6.073,
+    "visible_p99_ms": 42.423,
+    "dropped": 17,
+    "missing": 17,
+    "discarded_fresh": 0,
+    "unanswered_fresh": 1,
+    "validation": []
+  },
+  "new_frames": 884,
+  "dropped": 17,
+  "missing": 17,
+  "span_variant": "FP16 native",
+  "span_algorithm": [
+    "Winograd vertical"
+  ],
+  "rife_native_restored": true,
+  "vram_mib_peak_sampled": 3230,
+  "vram_mib_median_sampled": 3230,
+  "vram_mib_playback_tail_median_approx": 3230.0,
+  "vram_sample_count": 37,
+  "gpu_pre_util_pct": 9.0,
+  "gpu_post_util_pct": 4.0
+}

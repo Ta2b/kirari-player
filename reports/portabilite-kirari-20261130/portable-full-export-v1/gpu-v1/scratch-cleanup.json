@@ -1,0 +1,35 @@
+{
+  "scope": "suppression des six fichiers temporaires d\u2019export cr\u00e9\u00e9s par ce banc, demande centr\u00e9e sur la lecture",
+  "files": [
+    {
+      "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/portable-full-export-v1/stock/rendered.mkv",
+      "bytes": 99570017,
+      "sha256": "6e23bb305cd20e7392b499a5da8dbdd87bbdf4b70430de7445d7a74570127ad2"
+    },
+    {
+      "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/portable-full-export-v1/dual_conf/rendered.mkv",
+      "bytes": 99570495,
+      "sha256": "b0cac2b0bff541cc37150c34397d4f6b566469a2df48a36d4485983bdff8d9e1"
+    },
+    {
+      "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/portable-full-export-v1/nvidia/rendered.mkv",
+      "bytes": 101463055,
+      "sha256": "1f4e7327e55db95b49707147518a59fa8e7e126ebc2eed0636f85ed9093986ae"
+    },
+    {
+      "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/portable-full-export-v1/slang/rendered.mkv",
+      "bytes": 99570495,
+      "sha256": "5d8e39994d67de502c64311e220985decd49a93ec3d74e8308d483610e21136f"
+    },
+    {
+      "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/portable-full-export-v1/sycl/rendered.mkv",
+      "bytes": 99570495,
+      "sha256": "88829168bbaa6720fadddfbf39c5ac29d8ce2ec45165945da7cd83c81210067d"
+    },
+    {
+      "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/portable-full-export-v1/mlir/rendered.mkv",
+      "bytes": 99570495,
+      "sha256": "d19515fc3e7ff327e5086f492854880d9567a77f7d494bec2de53cff02cb85a4"
+    }
+  ]
+}

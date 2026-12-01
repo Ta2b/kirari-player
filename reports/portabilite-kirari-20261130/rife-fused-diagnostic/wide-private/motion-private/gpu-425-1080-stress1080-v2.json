@@ -1,0 +1,222 @@
+{
+  "scope": "actual motion private strict, same image strict cache, half fields and real Vulkan warp consumers 1\u00d7/2\u00d7; CPU analysis only",
+  "case": "425-1080",
+  "fixture": "stress1080",
+  "build_sha256": "e6347d60e9037c88a5e2225b6b9bba3cdfd8b93ee259a37ca7cec8569d42776e",
+  "preflight_sha256": "9220832149faa4253903f2e463c398a8ec398a7fb35ab491d47a8342bde9cbf4",
+  "capture_log_sha256": "097f96278514e5c14334a2d7b9f3ff6af2db1551f4b90985edc1e47142e9ba62",
+  "cpu_only": true,
+  "workspace_recovery_sha256": "5c24c659a871af23159b93d4086de1ef541de4b4f3223c452f99e965ca8f286a",
+  "mechanical_v2": true,
+  "cache_sha_inode_mtime_unchanged": true,
+  "assertions": 122,
+  "raw_sha256": {
+    "input.f16": "c084500234562322487ead3d84810971606fc297d958b007d527bc0ae251e008",
+    "tail-x.f16": "e7e56dc0f1cd8b20da510c758116efaf104a6b15b84e8df231bce26456de9a40",
+    "tail-y.f16": "964636079d4e94c1ecaedb88310dc42f3fe3be95bc41894d1463b6643bcc3f05",
+    "flow.f16": "587a7cf8f06bfb3ae8af0d7db6904159dbe777e98f7e294ca1d5f988a4f3a61a",
+    "mask.f16": "03b840c165227b89f405d66ed801ff7db9b2e77ffb7273293de17d3fd0f42f5b",
+    "warp1.f16": "e7b4d1c9997363ef3babec8944b5249fe6359f99890802f7ad190eb86552de86",
+    "warp2.f16": "c5cef38601cf4b3136b2aa2dc57bde9ba3ec8bb46ac96c70349109933dec07b6",
+    "ring1.rgba16": "07dff20a73ea64bd34b409c133c324a2082c1dc9a9ffce2df06a709c682320a2"
+  },
+  "finish_teacher": {
+    "flow": {
+      "shape": [
+        4,
+        1088,
+        1920
+      ],
+      "finite": true,
+      "max_abs": 0.0,
+      "rmse": 0.0,
+      "peak": 7.80078125,
+      "db_peak": null,
+      "db_unit": null
+    },
+    "mask": {
+      "shape": [
+        1,
+        1088,
+        1920
+      ],
+      "finite": true,
+      "max_abs": 0.00048828125,
+      "rmse": 3.378352682266599e-07,
+      "peak": 1.0,
+      "db_peak": 129.42590028673297,
+      "db_unit": 129.42590028673297
+    }
+  },
+  "finish_teacher_gate55": true,
+  "ring1_exact": true,
+  "whole_tensors": {
+    "flow_tensor": "/Add_7_output_0",
+    "mask_tensor": "/Sigmoid_output_0"
+  },
+  "fields_vs_independent_whole": {
+    "flow": {
+      "shape": [
+        4,
+        1088,
+        1920
+      ],
+      "finite": true,
+      "max_abs": 0.44528818130493164,
+      "rmse": 0.0026519621814901965,
+      "peak": 7.800961971282959,
+      "db_peak": 69.37161668575794,
+      "db_unit": 51.528653470256536
+    },
+    "mask": {
+      "shape": [
+        1,
+        1088,
+        1920
+      ],
+      "finite": true,
+      "max_abs": 0.2993548512458801,
+      "rmse": 0.003205050456961686,
+      "peak": 1.0,
+      "db_peak": 49.883302580266495,
+      "db_unit": 49.883302580266495
+    },
+    "flow_endpoint_error_px": [
+      {
+        "mean_px": 0.00098786863964051,
+        "rms_px": 0.0038295439444482327,
+        "p99_px": 0.0100995022803545,
+        "max_px": 0.4452984929084778
+      },
+      {
+        "mean_px": 0.0010216340888291597,
+        "rms_px": 0.003669633064419031,
+        "p99_px": 0.010728179477155209,
+        "max_px": 0.37562400102615356
+      }
+    ],
+    "flow_range": [
+      -7.80078125,
+      7.51171875
+    ],
+    "mask_range": [
+      0.0,
+      1.0
+    ],
+    "finite_and_mask_in_unit": true
+  },
+  "normalized_rgb_vs_whole": {
+    "whole": {
+      "shape": [
+        3,
+        1088,
+        1920
+      ],
+      "finite": true,
+      "max_abs": 0.2527735233306885,
+      "rmse": 0.001311567241732264,
+      "peak": 0.9799677729606628,
+      "db_peak": 57.46842465584386,
+      "db_unit": 57.64418877986101
+    },
+    "crop": {
+      "shape": [
+        3,
+        1080,
+        1920
+      ],
+      "finite": true,
+      "max_abs": 0.2527735233306885,
+      "rmse": 0.0013153538200569618,
+      "peak": 0.9799677729606628,
+      "db_peak": 57.44338406768769,
+      "db_unit": 57.61914819170484
+    }
+  },
+  "normalized_rgb_vs_actual_image_route": {
+    "shape": [
+      3,
+      1088,
+      1920
+    ],
+    "finite": true,
+    "max_abs": 0.001953125,
+    "rmse": 0.0001725134534674783,
+    "peak": 0.97998046875,
+    "db_peak": 75.08788901967834,
+    "db_unit": 75.26354061600449
+  },
+  "physical_consumers": {
+    "1": {
+      "teacher_same_actual_fields": {
+        "shape": [
+          3,
+          1080,
+          1920
+        ],
+        "finite": true,
+        "max_abs": 0.0,
+        "rmse": 0.0,
+        "peak": 0.97998046875,
+        "db_peak": null,
+        "db_unit": null
+      },
+      "vs_independent_whole_fields": {
+        "shape": [
+          3,
+          1080,
+          1920
+        ],
+        "finite": true,
+        "max_abs": 0.2651975750923157,
+        "rmse": 0.0013412516325599438,
+        "peak": 0.9799536466598511,
+        "db_peak": 57.273905395525226,
+        "db_unit": 57.44979472812331
+      },
+      "diagnostic_vs_normalized_onnx_whole": {
+        "shape": [
+          3,
+          1080,
+          1920
+        ],
+        "finite": true,
+        "max_abs": 0.5274712443351746,
+        "rmse": 0.020222293094195733,
+        "peak": 0.9799677729606628,
+        "db_peak": 33.70762786404833,
+        "db_unit": 33.88339198806547
+      }
+    },
+    "2": {
+      "teacher_same_actual_fields": {
+        "shape": [
+          3,
+          2160,
+          3840
+        ],
+        "finite": true,
+        "max_abs": 0.0,
+        "rmse": 0.0,
+        "peak": 0.97998046875,
+        "db_peak": null,
+        "db_unit": null
+      },
+      "vs_independent_whole_fields": {
+        "shape": [
+          3,
+          2160,
+          3840
+        ],
+        "finite": true,
+        "max_abs": 0.476114958524704,
+        "rmse": 0.0018645395860257216,
+        "peak": 0.9799805283546448,
+        "db_peak": 54.41291676600866,
+        "db_unit": 54.58856783403923
+      }
+    }
+  },
+  "admitted_55db": false,
+  "status": "red-unchanged-gate"
+}

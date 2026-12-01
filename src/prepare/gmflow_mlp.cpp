@@ -111,7 +111,8 @@ const char* gelu_problem(const OnnxView& g, const Nodes& n) {
   if (n.add->inputs.size() != 2 || n.add->inputs[0] != n.erf->outputs[0] ||
       !scalar_is(g, n.add->inputs[1], 1.0F, 0.0F))
     return "Add de 1 après Erf";
-  if (n.mul->inputs != std::vector{h, n.add->outputs[0]}) return "Mul de la GELU";
+  if (n.mul->inputs.size() != 2 || n.mul->inputs[0] != h || n.mul->inputs[1] != n.add->outputs[0])
+    return "Mul de la GELU";
   if (n.mul1->inputs.size() != 2 || n.mul1->inputs[0] != n.mul->outputs[0] ||
       !scalar_is(g, n.mul1->inputs[1], 0.5F, 0.0F))
     return "Mul par 0,5 de la GELU";

@@ -369,4 +369,22 @@ TEST_CASE("tri des paires : un jeu de tampons par forme du mouvement, sans réal
   CHECK(triage.counts().refused == 0);
 }
 
+TEST_CASE("Tri NVOF : une carte absente ou désactivée ne ressuscite pas un ancien doute",
+          "[app][rife][triage]") {
+  RifeTriage triage;
+  REQUIRE(triage.sort(moving(smoke_scene(), true), true) == PairSort::Masked);
+  PairFacts gap = moving(calm_scene(), true);
+  SECTION("cartes tardives ou manquantes") {
+    gap.scene.reset();
+  }
+  SECTION("tri désactivé puis réactivé") {
+    gap.flow_triage = false;
+  }
+  for (int pair = 0; pair <= triage::kKeepAcross; ++pair) CHECK(triage.sort(gap, true) == PairSort::Today);
+  CHECK(triage.sort(moving(calm_scene(), true), true) == PairSort::Today);
+  // La reconnexion n'éteint pas le mécanisme : un nouvel effet agit et passe à la paire suivante.
+  CHECK(triage.sort(moving(smoke_scene(), true), true) == PairSort::Masked);
+  CHECK(triage.sort(moving(calm_scene(), true), true) == PairSort::Masked);
+  CHECK(triage.sort(moving(calm_scene(), true), true) == PairSort::Today);
+}
 }  // namespace kirari::app::play

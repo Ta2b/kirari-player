@@ -153,6 +153,19 @@ void print_image(const SceneFlowTiles& tiles, const ref::SceneCamera& camera) {
             << centile(agrees, 50) << ' ' << centile(agrees, 90) << "\n";
 }
 
+// Mesures brutes pour les régions annotées : aucun verdict de lumière supplémentaire.
+// Format : tuile COL LIGNE CLASSE CONFIANCE PIXELS BOUGENT ÉCLAIRCIS BORDS ERREUR RECALÉ.
+void print_tiles(const SceneMotion& motion, const ref::SceneCamera& camera) {
+  for (std::size_t i = 0; i < motion.tiles.size(); ++i) {
+    const SceneTile& tile = motion.tiles[i];
+    const SceneTileCheck check = i < camera.checks.size() ? camera.checks[i] : SceneTileCheck{};
+    std::cout << "tuile " << i % static_cast<std::size_t>(motion.cols) << ' '
+              << i / static_cast<std::size_t>(motion.cols) << ' ' << static_cast<int>(tile.kind) << ' '
+              << tile.confidence << ' ' << check.pixels << ' ' << check.moving << ' ' << check.brighter << ' '
+              << check.sharp << ' ' << check.error << ' ' << check.settled << "\n";
+  }
+}
+
 bool write_map(const std::string& path, const SceneMotion& m) {
   std::vector<std::uint8_t> kinds;
   std::vector<std::uint8_t> changed;
@@ -199,7 +212,8 @@ bool print_early(const Plane<std::uint8_t>& a, const Plane<std::uint8_t>& b, con
 // de la paire d'avant, puis celle-ci. late : l'affinage toujours en retard (--sans-affinage), comme au pire
 // dans le lecteur.
 bool run(const std::string& line, int divisor, ref::SceneHistory& history,
-         std::optional<ref::SceneCamera>& previous, carte_rejeu::LayerReplay* layers, bool late) {
+         std::optional<ref::SceneCamera>& previous, carte_rejeu::LayerReplay* layers, bool late,
+         bool tile_checks) {
   std::istringstream fields(line);
   int width = 0;
   int height = 0;
@@ -262,6 +276,7 @@ bool run(const std::string& line, int divisor, ref::SceneHistory& history,
   std::cout << "camera " << int{camera.fit} << ' ' << int{camera.refined} << ' ' << steps << ' '
             << camera.check << ' ' << camera.check_tiles << ' ' << camera.residual << ' ' << kept << "\n";
   print_image(*tiles, camera);
+  if (tile_checks) print_tiles(m, camera);
   if (!print_early(a, b, *tiles, nvof, camera, previous)) return false;
   previous = camera.fit ? std::optional(camera) : std::nullopt;
   if (layers != nullptr && !layers->pair(a, b, m, refined_late)) {
@@ -284,6 +299,7 @@ int main(int argc, char** argv) {
   bool layers = false;
   bool dump_grid = false;
   bool late = false;
+  bool tile_checks = false;
   std::string views;
   int every = 20;
   for (int i = 1; i < argc; ++i) {
@@ -295,6 +311,8 @@ int main(int argc, char** argv) {
     } else if (arg == "--grille-calques") {
       layers = true;
       dump_grid = true;
+    } else if (arg == "--mesures-tuiles") {
+      tile_checks = true;
     } else if (arg == "--sans-affinage") {
       late = true;
     } else if (arg == "--diviseur") {
@@ -311,7 +329,7 @@ int main(int argc, char** argv) {
     }
     if (!ok) {
       std::cerr << "usage : carte_rejeu [--diviseur D] [--calques|--grille-calques] [--sans-affinage] "
-                   "[--vues DOSSIER] [--pas N] < tâches\n";
+                   "[--vues DOSSIER] [--pas N] [--mesures-tuiles] < tâches\n";
       return 2;
     }
   }
@@ -322,7 +340,7 @@ int main(int argc, char** argv) {
   std::string line;
   while (std::getline(std::cin, line)) {
     if (line.empty()) continue;
-    if (!run(line, divisor, history, previous, replay ? &*replay : nullptr, late)) return 1;
+    if (!run(line, divisor, history, previous, replay ? &*replay : nullptr, late, tile_checks)) return 1;
   }
   return 0;
 }

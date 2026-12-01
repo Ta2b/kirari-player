@@ -1,0 +1,537 @@
+diff --git a/src/gpu/cuda/backend/tensorrt_backend.cpp b/src/gpu/cuda/backend/tensorrt_backend.cpp
+index df49f2f4..80e1790e 100644
+--- a/src/gpu/cuda/backend/tensorrt_backend.cpp
++++ b/src/gpu/cuda/backend/tensorrt_backend.cpp
+@@ -29,6 +29,7 @@
+ #include "gpu/gmfss_trials.h"
+ #include "gpu/rife_trials.h"
+ #include "prepare/builder.h"
++#include "prepare/drba4k_prewarm.h"
+ #include "prepare/drba_split.h"
+ #include "prepare/gmfss_fused.h"
+ #include "prepare/gmfss_pair_split.h"
+@@ -509,6 +510,8 @@ std::expected<Artifact, Refusal> TensorRtBackend::build(const ModelSpec& model,
+     if (!loaded) return std::unexpected(std::move(loaded.error()));
+     return check_plan_source(**loaded, model, config.input_name, shapes);
+   };
++  if (prepare::drba4k_prefers_classic(model, config, shapes))
++    return prepare::build_preferred_classic(config, model, shapes, progress, check);
+   return prepare::TrtexecBuilder(config, {}, check).build(model, shapes, progress);
+ }
+ 
+diff --git a/src/prepare/builder.cpp b/src/prepare/builder.cpp
+index 7b00f0db..6725b4c0 100644
+--- a/src/prepare/builder.cpp
++++ b/src/prepare/builder.cpp
+@@ -218,17 +218,35 @@ std::filesystem::path device_timing_cache(const TrtexecConfig& config) {
+   return config.cache_dir / std::format("aji-timing-{}.cache", id);
+ }
+ 
++std::filesystem::path recipe_timing_cache(const TrtexecConfig& config) {
++  if (!config.classic_prewarm) return device_timing_cache(config);
++  const auto id =
++      sha256_hex(config.runtime.token() + "\n" + config.device.token() + "\nDRBA4K classic 1").substr(0, 16);
++  return config.cache_dir / std::format("aji-timing-{}.cache", id);
++}
++
+ std::expected<BuildPlan, Refusal> plan_build(const TrtexecConfig& config, const gpu::ModelSpec& model,
+                                              const ModelSource& source, const gpu::ShapeSet& shapes) {
+   auto recipe = recipe_for(model, source.summary);
+   if (!recipe) return std::unexpected(recipe.error());
++  if (config.classic_prewarm) {
++    if (!config.prewarm_cache || source.summary.grid_samples == 0 ||
++        !source.summary.external_locations.empty() || model.precision != gpu::TensorType::F16)
++      return std::unexpected(Refusal{RefusalCode::FieldOutOfRange, "recette classique incompatible"});
++    recipe = Recipe::Fp32Islands;
++  }
+   auto profile = profile_shapes(source.input, shapes);
+   if (!profile) return std::unexpected(profile.error());
+   BuildPlan plan;
+   plan.settings = engine_settings(*recipe, source.input.name, *profile, source.twins);
+   plan.label = shapes_label(shapes);
+   plan.command = sanitize_trt11(plan.settings);
+-  if (!model.tuned) {
++  if (config.classic_prewarm) {
++    constexpr std::string_view kLevel = " --builderOptimizationLevel=3";
++    plan.settings += kLevel;
++    plan.command.kept += kLevel;
++  }
++  if (!model.tuned || config.classic_prewarm) {
+     // Haché dans la clé : un moteur pavé ne sert pas à sa place. trtexec_arguments n'ajoute alors pas
+     // kTilingOption.
+     constexpr std::string_view kNoTiling = " --tilingOptimizationLevel=0";
+@@ -560,8 +578,15 @@ std::expected<void, Refusal> run_attempt(const ProcessSpec& spec, const BuildPla
+ std::expected<void, Refusal> check_warm_plan(const fs::path& output, const fs::path& prewarm_layers,
+                                              const fs::path& staged_layers, const gpu::ModelSpec& model,
+                                              const ModelSource& source, const BuildPlan& plan,
+-                                             spdlog::logger& log) {
++                                             spdlog::logger& log, bool classic) {
+   const auto first = layer_report(prewarm_layers), second = layer_report(staged_layers);
++  if (classic) {
++    std::error_code error;
++    const auto size = fs::file_size(output, error);
++    if (!first || !second || error || size > 24'000'000 || layer_counts(*first).layers == 0)
++      return std::unexpected(
++          Refusal{RefusalCode::BuilderFailed, "TensorRT : plan classique non qualifiable"});
++  }
+   if (first && second && *first != *second)
+     return std::unexpected(
+         Refusal{RefusalCode::BuilderFailed, "TensorRT : tactiques ou formats modifiés après préchauffage"});
+@@ -592,7 +617,8 @@ std::expected<void, Refusal> serialize_warm(const ProcessSpec& spec, const Build
+     return std::unexpected(std::move(*other));
+   if (auto changed = built_mismatch(output, model, source, config.input_name, plan.log_file))
+     return std::unexpected(std::move(*changed));
+-  return check_warm_plan(output, prewarm_layers, staged_layers, model, source, plan, log);
++  return check_warm_plan(output, prewarm_layers, staged_layers, model, source, plan, log,
++                         config.classic_prewarm);
+ }
+ 
+ // Après validation du moteur seulement : garder la nouvelle copie, ou préserver le cache historique.
+@@ -614,8 +640,8 @@ void finish_timing_cache(const fs::path& timing_cache, const fs::path& staged_ca
+ std::expected<void, Refusal> TrtexecBuilder::run(const BuildPlan& plan, const gpu::ModelSpec& model,
+                                                  const ModelSource& source, const fs::path& output,
+                                                  gpu::Progress& progress) const {
+-  const fs::path timing_cache = device_timing_cache(config_);
+-  auto device = lock_device(timing_cache, progress);
++  const fs::path timing_cache = recipe_timing_cache(config_);
++  auto device = lock_device(device_timing_cache(config_), progress);
+   if (!device) return std::unexpected(std::move(device.error()));
+   if (auto replaced = trtexec_replaced(config_)) return std::unexpected(std::move(*replaced));
+   const fs::path staged_cache = output.parent_path() / "timing.cache";
+@@ -639,6 +665,7 @@ std::expected<void, Refusal> TrtexecBuilder::run(const BuildPlan& plan, const gp
+                                  .layer_info = staged_layers},
+                                 plan.command.kept, config_.cuda_device),
+       .timeout = config_.timeout,
++      .max_file_bytes = config_.classic_prewarm ? (std::uint64_t{64} << 20U) : 0,
+   };
+   const ProcessSpec prewarm_spec{
+       .program = config_.trtexec,
+@@ -646,6 +673,7 @@ std::expected<void, Refusal> TrtexecBuilder::run(const BuildPlan& plan, const gp
+           {.onnx = model.onnx_path, .engine = {}, .timing_cache = staged_cache, .layer_info = prewarm_layers},
+           plan.command.kept, config_.cuda_device),
+       .timeout = config_.timeout,
++      .max_file_bytes = config_.classic_prewarm ? (std::uint64_t{64} << 20U) : 0,
+   };
+   const bool prewarm = config_.prewarm_cache;
+   const ProcessSpec& first_spec = prewarm ? prewarm_spec : spec;
+diff --git a/src/prepare/builder.h b/src/prepare/builder.h
+index 91291191..7b42a6f6 100644
+--- a/src/prepare/builder.h
++++ b/src/prepare/builder.h
+@@ -56,6 +56,7 @@ struct TrtexecConfig {
+   // Le premier passage chronomètre les tactiques sans sérialiser sur disque le plan froid.
+   // TensorRT 11.x peut sinon produire des plans disproportionnés avec de grands tenseurs pointwise.
+   bool prewarm_cache = false;
++  bool classic_prewarm = false;  // recette 3/0, cache de tactiques isolé, taille contrôlée
+   [[nodiscard]] constexpr int maximum_build_attempts() const { return prewarm_cache ? 3 : 2; }
+ };
+ 
+@@ -84,6 +85,7 @@ struct BuildPlan {
+ // l'autre (le GPU alterne entre leurs contextes pendant les chronométrages). Le fork gardait un
+ // cache par moteur (aji_trt.cpp:876-889).
+ std::filesystem::path device_timing_cache(const TrtexecConfig& config);
++std::filesystem::path recipe_timing_cache(const TrtexecConfig& config);
+ 
+ std::expected<BuildPlan, Refusal> plan_build(const TrtexecConfig& config, const gpu::ModelSpec& model,
+                                              const ModelSource& source, const gpu::ShapeSet& shapes);
+diff --git a/src/prepare/drba4k_prewarm.h b/src/prepare/drba4k_prewarm.h
+new file mode 100644
+index 00000000..9e91df83
+--- /dev/null
++++ b/src/prepare/drba4k_prewarm.h
+@@ -0,0 +1,44 @@
++// Recette compacte DistilDRBA entière, limitée au graphe et à la cible qualifiés.
++#pragma once
++
++#include "prepare/builder.h"
++
++namespace kirari::prepare {
++
++inline bool drba4k_prefers_classic(const gpu::ModelSpec& model, const TrtexecConfig& config,
++                                   const gpu::ShapeSet& shapes) {
++#if defined(__linux__)
++  constexpr bool qualified_os = true;
++#else
++  constexpr bool qualified_os = false;
++#endif
++  const auto& runtime = config.runtime;
++  const auto& device = config.device;
++  const gpu::Shape exact{{1, 7, 2176, 3840}};
++  return qualified_os && runtime.major == 11 && runtime.minor == 3 && runtime.patch == 0 &&
++         runtime.headers_build == 99 && config.prebuilt_runtime_build == 99 &&
++         device.name == "NVIDIA GeForce RTX 4070 Ti" && device.sm_major == 8 && device.sm_minor == 9 &&
++         model.precision == gpu::TensorType::F16 && model.tuned && !config.hwc8_io && !config.hwc8_output &&
++         model.sha256 == "33943bec3fbaf2624673a7311e2ec52a300f2d5dd6e24c2a8ca0e0cee9764648" &&
++         shapes.min == exact && shapes.opt == exact && shapes.max == exact;
++}
++
++inline std::expected<gpu::Artifact, Refusal> build_preferred_classic(const TrtexecConfig& config,
++                                                                     const gpu::ModelSpec& model,
++                                                                     const gpu::ShapeSet& shapes,
++                                                                     gpu::Progress& progress,
++                                                                     const EngineCheck& check) {
++  auto classic = config;
++  classic.classic_prewarm = classic.prewarm_cache = classic.cache_only = true;
++  auto compact = TrtexecBuilder(classic, {}, check).build(model, shapes, progress);
++  if (compact || compact.error().code != RefusalCode::FieldMissing) return compact;
++  // Conserver la compatibilité locale et signée, sans reconstruire un plan historique volumineux.
++  auto legacy = config;
++  legacy.cache_only = true;
++  auto existing = TrtexecBuilder(legacy, {}, check).build(model, shapes, progress);
++  if (existing || existing.error().code != RefusalCode::FieldMissing || config.cache_only) return existing;
++  classic.cache_only = false;
++  return TrtexecBuilder(classic, check, check).build(model, shapes, progress);
++}
++
++}  // namespace kirari::prepare
+diff --git a/src/prepare/process.h b/src/prepare/process.h
+index f33ad761..b804ce97 100644
+--- a/src/prepare/process.h
++++ b/src/prepare/process.h
+@@ -31,6 +31,7 @@ struct ProcessSpec {
+   // « NOM=valeur » ajoutés à l'environnement hérité (une clé passée à un script sans paraître
+   // dans sa ligne de commande) ; un nom déjà présent est remplacé.
+   std::vector<std::string> extra_env;
++  std::uint64_t max_file_bytes = 0;  // Linux : limite par fichier de l'enfant, 0 = héritée
+ };
+ 
+ enum class ExitKind : std::uint8_t {
+diff --git a/src/prepare/process_posix.cpp b/src/prepare/process_posix.cpp
+index 441d7b10..dcef66af 100644
+--- a/src/prepare/process_posix.cpp
++++ b/src/prepare/process_posix.cpp
+@@ -42,7 +42,7 @@ using std::chrono::milliseconds;
+ constexpr milliseconds kPollSlice{20};
+ 
+ // Les signaux que l'enfant reprend à leur action par défaut, quoi qu'en fasse le lecteur.
+-constexpr std::array kDefaultSignals{SIGPIPE, SIGINT, SIGTERM, SIGQUIT, SIGHUP, SIGCHLD};
++constexpr std::array kDefaultSignals{SIGPIPE, SIGINT, SIGTERM, SIGQUIT, SIGHUP, SIGCHLD, SIGXFSZ};
+ 
+ std::unexpected<Refusal> spawn_failure(const std::filesystem::path& program, int error) {
+   return std::unexpected(Refusal{
+@@ -191,7 +191,8 @@ bool drain(int fd, LineSplitter& lines) {
+ }
+ 
+ [[noreturn]] void exec_child(const char* program, char* const* argv, char* const* envp,
+-                             const char* working_dir, int output, int report, pid_t parent) {
++                             const char* working_dir, int output, int report, pid_t parent,
++                             rlim_t file_limit) {
+   const auto fail = [report] { child_failed(report); };
+   // Le lecteur meurt (plantage, kill -9, session fermée) : l'enfant reçoit SIGKILL (A05-01). Le
+   // signal suit le thread qui a forké ; run_process l'y garde jusqu'à la fin de l'enfant. Un
+@@ -203,6 +204,14 @@ bool drain(int fd, LineSplitter& lines) {
+   // à trtexec ni à curl, qui travaillent pour le fond. Comme sous Windows, où un enfant part en priorité
+   // normale : jamais au-dessus du nice 0. getpriority ne peut échouer sur soi-même ; -1 est un nice valable.
+   if (::getpriority(PRIO_PROCESS, 0) < 0) ::setpriority(PRIO_PROCESS, 0, 0);
++  if (file_limit != 0) {
++    struct rlimit limit{};
++    if (::getrlimit(RLIMIT_FSIZE, &limit) != 0) fail();
++    if (limit.rlim_cur > file_limit) {
++      limit.rlim_cur = file_limit;
++      if (::setrlimit(RLIMIT_FSIZE, &limit) != 0) fail();
++    }
++  }
+   struct sigaction fallback{};
+   fallback.sa_handler = SIG_DFL;
+   sigemptyset(&fallback.sa_mask);
+@@ -221,8 +230,8 @@ bool drain(int fd, LineSplitter& lines) {
+ 
+ // Lance l'enfant ; rend son pid, ou l'errno de fork ou d'exec (comme posix_spawn).
+ std::expected<pid_t, int> spawn_child(const std::filesystem::path& program, char* const* argv,
+-                                      char* const* envp, const std::filesystem::path& working_dir,
+-                                      int output) {
++                                      char* const* envp, const std::filesystem::path& working_dir, int output,
++                                      rlim_t file_limit) {
+   std::array<int, 2> report{};
+   if (::pipe2(report.data(), O_CLOEXEC) != 0) return std::unexpected(errno);
+   const Fd report_read(above_stdio(report[0]));
+@@ -236,7 +245,7 @@ std::expected<pid_t, int> spawn_child(const std::filesystem::path& program, char
+   if (pid < 0) return std::unexpected(errno);
+   if (pid == 0)
+     exec_child(program.c_str(), argv, envp, working_dir.empty() ? nullptr : working_dir.c_str(), output,
+-               report_write.get(), parent);
++               report_write.get(), parent, file_limit);
+   report_write.reset();
+   // exec réussi : le tube se ferme (O_CLOEXEC) et read rend 0.
+   int error = 0;
+@@ -260,8 +269,9 @@ std::expected<pid_t, int> spawn(const ProcessSpec& spec, char* const* argv, int
+   if (!spec.extra_env.empty()) env = environment_with(spec.extra_env);
+   char** const envp = spec.extra_env.empty() ? inherited_environment() : env.pointers.data();
+ #ifdef __linux__
+-  return spawn_child(spec.program, argv, envp, spec.working_dir, output);
++  return spawn_child(spec.program, argv, envp, spec.working_dir, output, spec.max_file_bytes);
+ #else
++  if (spec.max_file_bytes != 0) return std::unexpected(ENOTSUP);
+   const SpawnSetup setup(output, spec.working_dir);
+   pid_t pid = 0;
+   const int error =
+diff --git a/src/prepare/process_win.cpp b/src/prepare/process_win.cpp
+index 3e76bb8c..cba7761a 100644
+--- a/src/prepare/process_win.cpp
++++ b/src/prepare/process_win.cpp
+@@ -111,6 +111,8 @@ PipeState drain(HANDLE pipe, LineSplitter& lines) {
+ 
+ std::expected<ProcessExit, Refusal> run_process(const ProcessSpec& spec, const LineSink& on_line,
+                                                 const std::stop_token& stop) {
++  if (spec.max_file_bytes != 0)
++    return std::unexpected(Refusal{RefusalCode::FieldOutOfRange, "limite de fichier enfant non disponible"});
+   if (spec.timeout <= milliseconds::zero()) {
+     return std::unexpected(Refusal{RefusalCode::FieldOutOfRange, "délai du constructeur nul ou négatif"});
+   }
+diff --git a/tests/unit/prepare/CMakeLists.txt b/tests/unit/prepare/CMakeLists.txt
+index 6290f4b0..fe78e05e 100644
+--- a/tests/unit/prepare/CMakeLists.txt
++++ b/tests/unit/prepare/CMakeLists.txt
+@@ -7,7 +7,7 @@ kirari_add_unit_tests(prepare
+   SOURCES
+     builder_test.cpp prebuilt_test.cpp cache_purge_test.cpp cache_test.cpp engine_cache_test.cpp drba_split_test.cpp identity_test.cpp onnx_dims_test.cpp onnx_frames_test.cpp onnx_outputs_test.cpp onnx_scan_test.cpp
+     gmflow_mlp_test.cpp gmflow_native_test.cpp gmfss_native_test.cpp gmfss_pair_test.cpp onnx_permute_test.cpp rife_native_test.cpp rife_split_test.cpp rife_split_guards_test.cpp tfix_split_test.cpp
+-    gmflow_attention_test.cpp
++    gmflow_attention_test.cpp drba4k_prewarm_test.cpp
+     process_test.cpp trtexec_command_test.cpp utf8_test.cpp)
+ target_compile_definitions(kirari_prepare_tests PRIVATE KIRARI_PREPARE_HELPER="$<TARGET_FILE:kirari_prepare_helper>")
+ add_dependencies(kirari_prepare_tests kirari_prepare_helper)
+diff --git a/tests/unit/prepare/drba4k_prewarm_test.cpp b/tests/unit/prepare/drba4k_prewarm_test.cpp
+new file mode 100644
+index 00000000..08711ac9
+--- /dev/null
++++ b/tests/unit/prepare/drba4k_prewarm_test.cpp
+@@ -0,0 +1,128 @@
++#include "prepare/drba4k_prewarm.h"
++
++#include <catch2/catch_test_macros.hpp>
++#include <catch2/generators/catch_generators.hpp>
++
++#include "bench.h"
++#include "support.h"
++
++using namespace kirari::prepare;
++using kirari::RefusalCode;
++using kirari::gpu::TensorType;
++using namespace kirari::prepare::test_bench;
++
++TEST_CASE("DistilDRBA 4K : recette classique réservée au graphe et à l'appareil qualifiés",
++          "[prepare][builder][prewarm]") {
++  TrtexecConfig cfg;
++  cfg.runtime = {.major = 11, .minor = 3, .patch = 0, .headers_build = 99};
++  cfg.prebuilt_runtime_build = 99;
++  cfg.device = {.name = "NVIDIA GeForce RTX 4070 Ti", .sm_major = 8, .sm_minor = 9};
++  kirari::gpu::ModelSpec model{.sha256 = "33943bec3fbaf2624673a7311e2ec52a300f2d5dd6e24c2a8ca0e0cee9764648"};
++  const auto shape = fixed(7, 2176, 3840);
++#if defined(__linux__)
++  CHECK(drba4k_prefers_classic(model, cfg, shape));
++#else
++  CHECK_FALSE(drba4k_prefers_classic(model, cfg, shape));
++#endif
++  CHECK_FALSE(drba4k_prefers_classic(model, cfg, fixed(7, 1088, 1920)));
++  auto dynamic = shape;
++  dynamic.min.dims[2] = 1088;
++  CHECK_FALSE(drba4k_prefers_classic(model, cfg, dynamic));
++  auto other = model;
++  other.sha256[0] = '0';
++  CHECK_FALSE(drba4k_prefers_classic(other, cfg, shape));
++  other = model;
++  other.tuned = false;
++  CHECK_FALSE(drba4k_prefers_classic(other, cfg, shape));
++  other = model;
++  other.precision = TensorType::F32;
++  CHECK_FALSE(drba4k_prefers_classic(other, cfg, shape));
++  auto bad = cfg;
++  bad.hwc8_io = true;
++  CHECK_FALSE(drba4k_prefers_classic(model, bad, shape));
++  bad = cfg;
++  bad.hwc8_output = true;
++  CHECK_FALSE(drba4k_prefers_classic(model, bad, shape));
++  bad = cfg;
++  bad.runtime.minor = 5;
++  CHECK_FALSE(drba4k_prefers_classic(model, bad, shape));
++  bad = cfg;
++  bad.prebuilt_runtime_build = 63;
++  CHECK_FALSE(drba4k_prefers_classic(model, bad, shape));
++  bad = cfg;
++  bad.device.sm_minor = 6;
++  CHECK_FALSE(drba4k_prefers_classic(model, bad, shape));
++}
++
++#if defined(__linux__)
++TEST_CASE("Recette classique : clé distincte, cache de tactiques isolé, deux passes sans plan froid",
++          "[prepare][builder][prewarm]") {
++  Bench bench("prewarm-needed", {.inputs = {{.dims = {1, 7, 2176, 3840}}}, .ops = {"Conv", "GridSample"}});
++  bench.config.prebuilt_builder_sha256 = std::string(64, 'a');
++  bench.config.prebuilt_runtime_build = 99;
++  const auto shape = fixed(7, 2176, 3840);
++  const auto old = bench.plan(shape);
++  test::write_file(device_timing_cache(bench.config), "historique\n");
++  Steps steps;
++  auto progress = steps.progress();
++  const auto made = build_preferred_classic(bench.config, bench.model, shape, progress, {});
++  REQUIRE(made);
++  CHECK(bench.builder_calls() == 2);
++  CHECK(made->path != old.engine);
++  CHECK_FALSE(test::fs::exists(old.engine));
++  CHECK(bench.timing_cache() == std::vector<std::string>{"historique"});
++  auto classic = bench.config;
++  classic.classic_prewarm = classic.prewarm_cache = true;
++  const auto plan = plan_build(classic, bench.model, read_model(bench.model, "input").value(), shape).value();
++  CHECK(made->path == plan.engine);
++  CHECK(plan.settings.find("--builderOptimizationLevel=3") != std::string::npos);
++  CHECK(plan.settings.find("--tilingOptimizationLevel=0") != std::string::npos);
++  CHECK(plan.settings.find("--builderOptimizationLevel=5") == std::string::npos);
++  REQUIRE_FALSE(plan.prebuilt_file.empty());
++  CHECK(plan.prebuilt_file != old.prebuilt_file);
++  CHECK(recipe_timing_cache(classic) != device_timing_cache(classic));
++  CHECK(test::fs::exists(recipe_timing_cache(classic)));
++}
++
++TEST_CASE("Recette classique : le plan historique valide reste réutilisable sans construction",
++          "[prepare][builder][prewarm]") {
++  Bench bench("ok", {.inputs = {{.dims = {1, 7, 2176, 3840}}}, .ops = {"Conv", "GridSample"}});
++  const auto shape = fixed(7, 2176, 3840);
++  Steps steps;
++  auto progress = steps.progress();
++  const auto old = TrtexecBuilder(bench.config).build(bench.model, shape, progress);
++  REQUIRE(old);
++  bench.config.cache_only = true;
++  auto again = steps.progress();
++  const auto reused = build_preferred_classic(bench.config, bench.model, shape, again, {});
++  REQUIRE(reused);
++  CHECK(reused->path == old->path);
++  CHECK(reused->reused);
++  CHECK(bench.builder_calls() == 1);
++}
++
++TEST_CASE("Recette classique : cache seul sans plan, et rapport de préchauffage absent, refusent",
++          "[prepare][builder][prewarm]") {
++  const auto mode = GENERATE("no-layers", "prewarm-changed-inspector", "classic-too-large");
++  Bench bench(mode, {.inputs = {{.dims = {1, 7, 2176, 3840}}}, .ops = {"Conv", "GridSample"}});
++  const auto shape = fixed(7, 2176, 3840);
++  bench.config.cache_only = true;
++  Steps steps;
++  auto progress = steps.progress();
++  CHECK(test::refusal(build_preferred_classic(bench.config, bench.model, shape, progress, {})) ==
++        RefusalCode::FieldMissing);
++  CHECK(bench.builder_calls() == 0);
++  bench.config.cache_only = false;
++  auto again = steps.progress();
++  CHECK(test::refusal(build_preferred_classic(bench.config, bench.model, shape, again, {})) ==
++        RefusalCode::BuilderFailed);
++  CHECK(bench.builder_calls() == 2);
++  CHECK_FALSE(test::fs::exists(bench.plan(shape).engine));
++  auto classic = bench.config;
++  classic.classic_prewarm = classic.prewarm_cache = true;
++  const auto plan = plan_build(classic, bench.model, read_model(bench.model, "input").value(), shape).value();
++  CHECK_FALSE(test::fs::exists(plan.engine));
++  CHECK_FALSE(test::fs::exists(recipe_timing_cache(classic)));
++  CHECK(test::stage_count(bench.cache()) == 0);
++}
++#endif
+diff --git a/tests/unit/prepare/helper.cpp b/tests/unit/prepare/helper.cpp
+index a467740d..d9142777 100644
+--- a/tests/unit/prepare/helper.cpp
++++ b/tests/unit/prepare/helper.cpp
+@@ -113,6 +113,7 @@ int fake_trtexec(std::string_view mode, const std::vector<std::string>& args) {
+     if (mode != "empty") out << "moteur factice pour " << value_of(args, "--onnx=");
+   }
+   if (mode == "prewarm-bloated" && !engine.empty()) fs::resize_file(engine, std::uintmax_t{600} << 20U);
++  if (mode == "classic-too-large" && !engine.empty()) fs::resize_file(engine, 25'000'000);
+   if (mode != "prewarm-missing-cache")
+     append_line(timing_cache, "passe");  // le cache reçu, plus les temps de cette construction
+   if (const fs::path layers = value_of(args, "--exportLayerInfo=");
+@@ -201,6 +202,12 @@ int direct(std::string_view mode, const std::vector<std::string>& args) {
+     for (const std::string& arg : args) say("[" + arg + "]");
+     return 0;
+   }
++  if (mode == "file-size") {
++    std::ofstream file(args.at(0), std::ios::binary);
++    file << std::string(8192, 'x');
++    file.flush();
++    return file ? 0 : 1;
++  }
+   if (mode == "cache-writer") return cache_writer(args);
+   if (mode == "cache-orphan") return cache_orphan(args);
+   if (mode == "hold-lock") return hold_lock(args);
+diff --git a/tests/unit/prepare/prebuilt_test.cpp b/tests/unit/prepare/prebuilt_test.cpp
+index ea3027a7..643fd630 100644
+--- a/tests/unit/prepare/prebuilt_test.cpp
++++ b/tests/unit/prepare/prebuilt_test.cpp
+@@ -6,6 +6,7 @@
+ #include "bench.h"
+ #include "gpu/prebuilt_plan.h"
+ #include "prepare/builder.h"
++#include "prepare/drba4k_prewarm.h"
+ #include "prepare/prebuilt_plan.h"
+ #include "prepare/sha256.h"
+ #include "support.h"
+@@ -37,6 +38,42 @@ void allow(TrtexecConfig& config, gpu::PrebuiltPlan entry) {
+ 
+ }  // namespace
+ 
++#if defined(__linux__)
++TEST_CASE("Recette classique : le plan historique signé reste admissible, sauf refus fatal",
++          "[prepare][prebuilt][prewarm]") {
++  Bench bench("ok", {.inputs = {{.dims = {1, 7, 2176, 3840}}}, .ops = {"Conv", "GridSample"}});
++  eligible(bench.config);
++  const auto shape = fixed(7, 2176, 3840);
++  const auto legacy = bench.plan(shape);
++  allow(bench.config, plan_in_package(bench, legacy));
++  bench.config.cache_only = true;
++  bool fatal = false;
++  SECTION("plan signé valide") {}
++  SECTION("appareil perdu") {
++    fatal = true;
++  }
++  int checked = 0;
++  gpu::Progress progress;
++  const auto result = build_preferred_classic(bench.config, bench.model, shape, progress,
++                                              [&](const auto&) -> std::expected<void, Refusal> {
++                                                ++checked;
++                                                if (fatal)
++                                                  return refuse(RefusalCode::DeviceLost, "appareil perdu");
++                                                return {};
++                                              });
++  CHECK(checked == 1);
++  CHECK(bench.builder_calls() == 0);
++  if (fatal) {
++    CHECK(test::refusal(result) == RefusalCode::DeviceLost);
++    CHECK_FALSE(test::fs::exists(legacy.engine));
++  } else {
++    REQUIRE(result);
++    CHECK(result->path == legacy.engine);
++    CHECK(test::fs::exists(legacy.engine));
++  }
++}
++#endif
++
+ TEST_CASE("Plan préconstruit : la classe remplace l'UUID, sans modifier la clé locale",
+           "[prepare][prebuilt]") {
+   Bench bench("ok");
+diff --git a/tests/unit/prepare/process_test.cpp b/tests/unit/prepare/process_test.cpp
+index f986ba79..f098e188 100644
+--- a/tests/unit/prepare/process_test.cpp
++++ b/tests/unit/prepare/process_test.cpp
+@@ -22,6 +22,25 @@ using namespace kirari::prepare;
+ using kirari::RefusalCode;
+ using namespace std::chrono_literals;
+ 
++#ifdef __linux__
++TEST_CASE("run_process : une limite de fichier protège l'espace sans limiter le parent",
++          "[prepare][process]") {
++  test::TempDir dir;
++  const auto child = dir / "grand.bin";
++  const auto ret = run_process({.program = test::helper_path(),
++                                .args = {"file-size", utf8_path(child)},
++                                .timeout = 10s,
++                                .max_file_bytes = 4096},
++                               {}, {});
++  REQUIRE(ret);
++  CHECK((ret->kind != ExitKind::Exited || ret->code != 0));
++  CHECK(test::fs::file_size(child) <= 4096);
++  const auto parent = dir / "parent.bin";
++  test::write_file(parent, std::string(8192, 'p'));
++  CHECK(test::fs::file_size(parent) == 8192);
++}
++#endif
++
+ namespace {
+ 
+ struct Run {

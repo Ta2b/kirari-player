@@ -1,0 +1,16 @@
+{
+  "source_commit": "fb6b1b58d4d3054904bbaff3ec60e23b322b2168",
+  "scope": "two actual warp_blend calls, explicit resource roles; no captured pointer interpretation",
+  "resources": {
+    "a": {"external": true, "dtype": "fp16", "shape": [1, 3, 17, 31], "layout": "NCHW"},
+    "b": {"external": true, "dtype": "fp16", "shape": [1, 3, 17, 31], "layout": "NCHW"},
+    "flow": {"external": true, "dtype": "fp16", "shape": [1, 4, 17, 31], "layout": "NCHW", "units": "pixels"},
+    "mask": {"external": true, "dtype": "fp16", "shape": [1, 1, 17, 31], "layout": "NCHW"},
+    "tmp": {"external": false, "dtype": "fp16", "shape": [1, 3, 17, 31], "layout": "NCHW"},
+    "out": {"external": false, "dtype": "fp16", "shape": [1, 3, 17, 31], "layout": "NCHW"}
+  },
+  "operations": [
+    {"id": "first", "op": "warp_blend_bilinear", "reads": ["a", "b", "flow", "mask"], "writes": ["tmp"], "time": 0.5, "launch": {"grid": [2, 2, 1], "block": [16, 16, 1], "shared_bytes": 0}},
+    {"id": "second", "op": "warp_blend_bilinear", "reads": ["tmp", "b", "flow", "mask"], "writes": ["out"], "time": 0.5, "launch": {"grid": [2, 2, 1], "block": [16, 16, 1], "shared_bytes": 0}}
+  ]
+}

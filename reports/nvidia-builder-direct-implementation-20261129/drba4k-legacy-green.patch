@@ -1,0 +1,59 @@
+diff -ruN red-base/src/prepare/drba4k_prewarm.h work/src/prepare/drba4k_prewarm.h
+--- red-base/src/prepare/drba4k_prewarm.h	2026-11-29 23:40:35.955640232 +0100
++++ work/src/prepare/drba4k_prewarm.h	2026-11-29 23:47:18.968593707 +0100
+@@ -1,6 +1,8 @@
+ // Recette compacte DistilDRBA entière, limitée au graphe et à la cible qualifiés.
+ #pragma once
+ 
++#include <utility>
++
+ #include "prepare/builder.h"
+ 
+ namespace kirari::prepare {
+@@ -23,6 +25,30 @@
+          shapes.min == exact && shapes.opt == exact && shapes.max == exact;
+ }
+ 
++// Le compact certifié déjà présent avant le changement de constructeur peut rester utile, sous sa vraie
++// clé locale et à condition de réussir de nouveau toute sa garde. Aucun import ni constructeur ici.
++inline std::expected<gpu::Artifact, Refusal> read_historical_compact(TrtexecConfig config,
++                                                                     const gpu::ModelSpec& model,
++                                                                     const gpu::ShapeSet& shapes,
++                                                                     gpu::Progress& progress,
++                                                                     const EngineCheck& compact_check) {
++  config.raw_vendor = false;
++  config.raw_runtime_dir.clear();
++  config.trtexec.clear();
++  config.trtexec_sha256.clear();
++  config.prebuilt_builder_sha256.clear();
++  config.prebuilt_plans.reset();
++  config.classic_prewarm = config.prewarm_cache = config.cache_only = true;
++  auto existing = TrtexecBuilder(std::move(config)).build(model, shapes, progress);
++  if (!existing) return existing;
++  if (!existing->reused || !compact_check)
++    return refuse(RefusalCode::FieldMissing, "recette classique historique non qualifiée");
++  // produce_once vérifie le reçu et les octets du compact, mais n'appelle pas de garde sur une reprise.
++  if (auto checked = compact_check(existing->path); !checked)
++    return std::unexpected(std::move(checked.error()));
++  return existing;
++}
++
+ inline std::expected<gpu::Artifact, Refusal> build_preferred_classic(
+     const TrtexecConfig& config, const gpu::ModelSpec& model, const gpu::ShapeSet& shapes,
+     gpu::Progress& progress, const EngineCheck& legacy_check, const EngineCheck& compact_check) {
+@@ -35,6 +61,15 @@
+   if (compact || (compact.error().code != RefusalCode::FieldMissing &&
+                   compact.error().code != RefusalCode::ModelMismatch))
+     return compact;
++  // Seulement si le compact brut manque : un plan brut signé refusé ne peut pas être contourné ainsi.
++  if (config.raw_vendor && compact.error().code == RefusalCode::FieldMissing && compact_check) {
++    auto historical = read_historical_compact(classic, model, shapes, progress, compact_check);
++    if (!historical && historical.error().code != RefusalCode::DeviceLost && progress.stop.stop_requested())
++      return refuse(RefusalCode::Cancelled, "recette classique annulée");
++    if (historical || (historical.error().code != RefusalCode::FieldMissing &&
++                       historical.error().code != RefusalCode::ModelMismatch))
++      return historical;
++  }
+   // Conserver la compatibilité locale et signée, sans reconstruire un plan historique volumineux.
+   auto legacy = config;
+   legacy.cache_only = true;

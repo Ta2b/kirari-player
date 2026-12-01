@@ -1,0 +1,606 @@
+{
+  "scope": "CPU contract only, original untouched; single suspect conf; GPU not authorized by preflight",
+  "profile": "/dev/shm/kirari-rc11-published.mxqODU/profile-rc11-public-tfix-levels1080-v1-tfix-levels",
+  "source": "/home/ta2b/Downloads/[MTBB] Shingeki no Kyojin S1 (BD 1080p)/[MTBB] Shingeki no Kyojin - 01v2 (BD 1080p) [0FE64CCD].mkv",
+  "source_sha256": "ddc246d71ef9b54dddce34414fd92d06797f930137bef7064bbb949bc4f2ec38",
+  "full_contract_sha256": "301b0613a4c249f69defbc4929fe168a464315353a031f3e347fb5107dad2ebc",
+  "original_command_sha256": "c9460ed04b1d341046b8df24442d5fa6604d8a3fd055dfb0e09782b457b3aa7e",
+  "plans": {
+    "aji-v3-02640decda7ad6bf6494c3c86980624f8a7ea7dbb26d30de59101d021706ddc3.engine": {
+      "sha256": "29887c08a0837f62505383d8ef3021f0785f48fa8e5faa379e56fedbc201f8f7",
+      "bytes": 954028,
+      "sidecars": {
+        ".sha256": {
+          "bytes": 93,
+          "sha256": "ea55bf3720a3dfcfe1fa0447a3d4ce36d7a1ba6ecce00f52a3b91a1e7d0b70b5"
+        },
+        ".build.log": {
+          "bytes": 14441,
+          "sha256": "b9e86a170c8159ed3052b44de66e7c576467fc5c6c9396cf9750cb1c7cf9fbf3"
+        },
+        ".layers.json": {
+          "bytes": 18878,
+          "sha256": "b748c3ad41ce80dede80cd49366542864868fb6543b9f2bc4a7ed920f3a4f0ca"
+        }
+      }
+    },
+    "aji-v3-0b6ea70b157afe7afe8321e6805ac48312f4a147a8a9d3a201aa83bd78d3ebd6.engine": {
+      "sha256": "70f5b6da2ac66b6b7a543e992b73f220472050c3007408106d9047a4ab934dcc",
+      "bytes": 547892,
+      "sidecars": {
+        ".sha256": {
+          "bytes": 93,
+          "sha256": "75cd778bdc517ca1f6b93a212ffdaad24393752a2604530a1a367dc90ce5006a"
+        },
+        ".build.log": null,
+        ".layers.json": null
+      }
+    },
+    "aji-v3-101ccfb1795fca56ad5024cff44504d497cbd3d7d4e9f5c5510ae9ea8915cb6a.engine": {
+      "sha256": "d9a7ae17f47fa115b69b19f219d44125a38f070f4148e79a6c5829cb17f10379",
+      "bytes": 233044,
+      "sidecars": {
+        ".sha256": {
+          "bytes": 93,
+          "sha256": "1594369a99388721f86370d92de08307e1ea045645cc4c1c0fec744aa85a4d42"
+        },
+        ".build.log": {
+          "bytes": 14461,
+          "sha256": "72ee89d9cb7fe3a797675b25a403ad2a2ac06432a0d9aed76eb51017c42c1dea"
+        },
+        ".layers.json": {
+          "bytes": 7831,
+          "sha256": "dd48a225dc177da4393f2f1ad6fc137a700612f8e76ade8fe94078dc4061f82b"
+        }
+      }
+    },
+    "aji-v3-1e35c68045666a472bea2235266c180be7080690ee7f262ffc7cd559f6a13ace.engine": {
+      "sha256": "d872ce071306f36fb6c10e1ed8567f9f6712e84f0f9bae1a8397be79e403972d",
+      "bytes": 502380,
+      "sidecars": {
+        ".sha256": {
+          "bytes": 93,
+          "sha256": "0ba29602b62b78e79903a73c3f08ab0578c1eca0ac19499ebee77b3e83f2c37b"
+        },
+        ".build.log": null,
+        ".layers.json": null
+      }
+    },
+    "aji-v3-1f3774a36ecc99094a2c24d43733a4d0ea739b9432d529ba6c5cf4cbefe4796e.engine": {
+      "sha256": "0db65a16324e858846a50413a49f93108449afcf76816c7f802a974a0f6e2d30",
+      "bytes": 233044,
+      "sidecars": {
+        ".sha256": {
+          "bytes": 93,
+          "sha256": "ddaabf5d1a3aaafe10a0d5b0490aa0b3aa7354981f1cc76fa5115fc7e9b832c1"
+        },
+        ".build.log": {
+          "bytes": 14462,
+          "sha256": "7d65fdeb880261e06a8d515abed747d3045f88749e5668ae076801aca9efc55c"
+        },
+        ".layers.json": {
+          "bytes": 7831,
+          "sha256": "dd48a225dc177da4393f2f1ad6fc137a700612f8e76ade8fe94078dc4061f82b"
+        }
+      }
+    },
+    "aji-v3-2e0353e7b98574ba7d1e05ac3b77b3be2d5fe4112b46c4cf8496a75462f20fb6.engine": {
+      "sha256": "d202b103a29716ae099a29e61ef77f0c9e99ddc7f51626a6829eaca23495e8d3",
+      "bytes": 146132,
+      "sidecars": {
+        ".sha256": null,
+        ".build.log": {
+          "bytes": 24576,
+          "sha256": "f6ce20888d730cce7e118206a04a0b936bbb612f36ba40f2005f2caebf32c873"
+        },
+        ".layers.json": {
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        }
+      }
+    },
+    "aji-v3-2e5733de3538e26a27e49b6ac5ac3076611b6d3dcc3f8636ccde17d0c3569ebe.engine": {
+      "sha256": "2ac80797c9b7e38da83e5134a909ba6b96353e93a665bad34ce2859bc21eab7c",
+      "bytes": 262596,
+      "sidecars": {
+        ".sha256": {
+          "bytes": 93,
+          "sha256": "781e8d3e8c48267310306b51933c20f44be5b9e9130978b7b513fe6e30288b52"
+        },
+        ".build.log": {
+          "bytes": 14460,
+          "sha256": "6537aa46f665a40786e95dba2429665411ce2aecbf4952cd00b54cc395df5f56"
+        },
+        ".layers.json": {
+          "bytes": 25102,
+          "sha256": "6f0cff0ba9f6645aa777572c220445b1584f72d72407c188ee6b9b83e0318901"
+        }
+      }
+    },
+    "aji-v3-3addc0d5aef0848e868ba83144c57a061e2c2ff75849eeef5fbbbe0043b9a202.engine": {
+      "sha256": "69ad33967dff4743c430b297efd2d5728507ea26b68a41aaedb70d4fa5fff9a7",
+      "bytes": 103852,
+      "sidecars": {
+        ".sha256": {
+          "bytes": 93,
+          "sha256": "1b4a195a74b66a4a5e7a7010cee4e330a52ba3cc3ec87d44e0b7188337df07ba"
+        },
+        ".build.log": {
+          "bytes": 14787,
+          "sha256": "7c4099c7c48dadb907d034de72ed561f40d17b7373b6cbd597a9f107f1a3609b"
+        },
+        ".layers.json": {
+          "bytes": 11828,
+          "sha256": "64766fadcb82727fb5e1bf8321886e69ec2f9a65fec84114661473d61f4e156e"
+        }
+      }
+    },
+    "aji-v3-499e1faaba44befc48071766678341383870ebe500e1fca0988bb88227a55717.engine": {
+      "sha256": "fef11d0fcfffab81ab49f39268c479d2387be6b1965c597941238220a6287ff0",
+      "bytes": 113020,
+      "sidecars": {
+        ".sha256": {
+          "bytes": 93,
+          "sha256": "8cd92ca1b041d0bfe9363eefa17d142c2e7d79af61ef190da76a89918140327d"
+        },
+        ".build.log": {
+          "bytes": 16164,
+          "sha256": "43fc261a6d8ef9a7fe6f7507cf27dec6f38746ff831161f5c1e2448ca8824a8a"
+        },
+        ".layers.json": {
+          "bytes": 11856,
+          "sha256": "ff3f3abdc00afab6ac6a08353dbad40637321c269b98f821c15e7d3f88899653"
+        }
+      }
+    },
+    "aji-v3-4da0296cda56f2c8e8f30af1f98b4942839384410f458a50d003907f045a4c5d.engine": {
+      "sha256": "744d4e00489dccb60fcbc1114f95b3f3f4c43ff9af3af451d8ca87da7a7b619c",
+      "bytes": 771268,
+      "sidecars": {
+        ".sha256": {
+          "bytes": 93,
+          "sha256": "6c976b9f906c280cd99e7a511b7a64a4668d1acd155c821a9e75a31570a0004f"
+        },
+        ".build.log": {
+          "bytes": 14451,
+          "sha256": "b8515c23fba37ae0080d1a2517f824522a198b8379e6162a327c289d40c6f5cc"
+        },
+        ".layers.json": {
+          "bytes": 22230,
+          "sha256": "6d873542861fe05d8485341cde811a06be510f4884e9918127787fb1c01541b7"
+        }
+      }
+    },
+    "aji-v3-4f80c5720b287b92f4fc55e7bbc1c6cb9005e0664d3eb7a5937704a864959b6f.engine": {
+      "sha256": "ba2aec79de3fb6d41c05b60a7562bcb83927388f472e9bb25003852c0dbb2799",
+      "bytes": 100852,
+      "sidecars": {
+        ".sha256": {
+          "bytes": 93,
+          "sha256": "d7414e94d1a10016cfe2f7463364686c3c70355288c91be8557323d8bf67222e"
+        },
+        ".build.log": null,
+        ".layers.json": null
+      }
+    },
+    "aji-v3-64ab7aef894b42ef4cfdb188f02397742ba8969ade93fe68ac2310bb29f24b35.engine": {
+      "sha256": "6f023b57b6c1dc0660817c2bdc8e5b9dafb340d6408a97af56ddf28ef495590e",
+      "bytes": 6944708,
+      "sidecars": {
+        ".sha256": {
+          "bytes": 94,
+          "sha256": "e73e6f878571a1aff2e5bba7aed788e98e84b8fbff583e07a35a4e780e46e509"
+        },
+        ".build.log": {
+          "bytes": 14467,
+          "sha256": "9b7d63a9d02a7231c751db861ed6fcee53233e98edf722270b9107ba614efa11"
+        },
+        ".layers.json": {
+          "bytes": 40228,
+          "sha256": "fdeb643c5fdc67ce33d7930c7b7fe1a8a9bb30c9cfeaab9a20d8f6488232aa63"
+        }
+      }
+    },
+    "aji-v3-67c3fbce25a4b68f702a316ed94befbfdb7f7483315c2783e4a1a86d7689793a.engine": {
+      "sha256": "2939407bc766fdaa42a436a14d8372b57b4f145e4cd8a7a8516b20bd9ff1b859",
+      "bytes": 446772,
+      "sidecars": {
+        ".sha256": {
+          "bytes": 93,
+          "sha256": "bbe685d08151a4f5f31027660d80d5b8befeb784242be6eaa0beb8da6b1da0db"
+        },
+        ".build.log": {
+          "bytes": 14452,
+          "sha256": "2b130610af9842f4425046b8fb5739c36575563f4e80c79f25b0eb5e4df86505"
+        },
+        ".layers.json": {
+          "bytes": 24198,
+          "sha256": "8bd934903e2a784667ed647e035eed348d728a7eaf53edf6c8b9a5bbb1a18111"
+        }
+      }
+    },
+    "aji-v3-6e6c8b58323eff565610edb777bdc3ba65df6103c08616cf3000030a62d97d86.engine": {
+      "sha256": "db27040ccd51221312c445206d0afa372515cf1630fa080e3a5cdaa89c46ad4d",
+      "bytes": 29134388,
+      "sidecars": {
+        ".sha256": {
+          "bytes": 95,
+          "sha256": "1e294478b1a177e287955e932f3775e9c474c9a976839d01a917a8af35b973f4"
+        },
+        ".build.log": {
+          "bytes": 16224,
+          "sha256": "95259932e2a0b45ea7a28c3ca69c19be7165614ce3d8b2eb645781166c7b653c"
+        },
+        ".layers.json": {
+          "bytes": 11828,
+          "sha256": "64766fadcb82727fb5e1bf8321886e69ec2f9a65fec84114661473d61f4e156e"
+        }
+      }
+    },
+    "aji-v3-745e95ab9abe4289ae597816b05cd5e19d7fc6a209aeffeca3508122ce026b4f.engine": {
+      "sha256": "c134d527f317eca2a664b97f872a825dc9922ee370008fcb6a4bacd088cba0ed",
+      "bytes": 262596,
+      "sidecars": {
+        ".sha256": {
+          "bytes": 93,
+          "sha256": "42d244e2176d8a955da215a54a0908e5767f8130a0bfe86c51ad3be3a67b5c77"
+        },
+        ".build.log": {
+          "bytes": 14435,
+          "sha256": "ec24e2ad50f7260afb89ab9bbddd1089d03deadbdb0de28b964dec937e871b57"
+        },
+        ".layers.json": {
+          "bytes": 25102,
+          "sha256": "6f0cff0ba9f6645aa777572c220445b1584f72d72407c188ee6b9b83e0318901"
+        }
+      }
+    },
+    "aji-v3-87a1f84e4d84800e2f5521e1207172f0593b1f12f9576e52004c22bd6e000ed2.engine": {
+      "sha256": "7bba9887c722616eab1942e42cc22b95901065038c3effdf53d4f195c8248c81",
+      "bytes": 29134388,
+      "sidecars": {
+        ".sha256": {
+          "bytes": 95,
+          "sha256": "d23ac8f6638daba3651c5b0ab3bb43d07f4849111775c4b401647767d1fd856d"
+        },
+        ".build.log": null,
+        ".layers.json": null
+      }
+    },
+    "aji-v3-8814ee9a83d2dae1378d8ff16c7e25815181660163c3e23ddddc24ba0d0793a9.engine": {
+      "sha256": "581feabecbed7d6dc40bbc2a64583134d64ee9298ed13e85fee0793dc4669661",
+      "bytes": 6264292,
+      "sidecars": {
+        ".sha256": {
+          "bytes": 94,
+          "sha256": "1fb8232188d26651f2b2662137878509341a200b6b0543be4944d0db3b4823b8"
+        },
+        ".build.log": null,
+        ".layers.json": null
+      }
+    },
+    "aji-v3-99933d8cbf1c94c1aa109be09a5ff1dd431bf9f09695966996091ee66a9248e1.engine": {
+      "sha256": "f6bf0ce4d2a8bed6f04382758f9cea433416355255b4ab690d1d2b0edc1ffba8",
+      "bytes": 446772,
+      "sidecars": {
+        ".sha256": {
+          "bytes": 93,
+          "sha256": "3d7ba737e0f64065d24fc0834fe3d3d8b43f772fe97f47ccb983adfa3d83806f"
+        },
+        ".build.log": {
+          "bytes": 14462,
+          "sha256": "edccd4c7f388fb49f2069c0e588df4527186a2276b36888d59842e520ec87950"
+        },
+        ".layers.json": {
+          "bytes": 24198,
+          "sha256": "8bd934903e2a784667ed647e035eed348d728a7eaf53edf6c8b9a5bbb1a18111"
+        }
+      }
+    },
+    "aji-v3-bcaf7814e639987eba482d9d9f24ba649d1db2d859a950118ef3741182e65688.engine": {
+      "sha256": "c7e0a946af407d6da28dd5eaeb3a846ba0e9eeb8554af5855c4f4a889997d06b",
+      "bytes": 152332,
+      "sidecars": {
+        ".sha256": {
+          "bytes": 93,
+          "sha256": "f52358eab5c42e3873552dc4e15b1f1d00cf14c89cc5d9d1170644907d4c764a"
+        },
+        ".build.log": null,
+        ".layers.json": null
+      }
+    },
+    "aji-v3-c73f9a43b5f9cb3da6d1e3e5dfd0c1c930446d452a24afbf630023f30ebd0353.engine": {
+      "sha256": "6598ae5df100747fb10fe70694b152513915069f0eb36d841ef38e29d83d82f7",
+      "bytes": 1054292,
+      "sidecars": {
+        ".sha256": {
+          "bytes": 94,
+          "sha256": "39211500b76a5b0f06a919c1a691cb2c1421900258f7575de3e0772e4dd6503a"
+        },
+        ".build.log": null,
+        ".layers.json": null
+      }
+    },
+    "aji-v3-cdf243870665f56bfc76eb8aab744d9258bc1b99b516bf286dcd1333ec52c428.engine": {
+      "sha256": "f59d507eb17f9d463a4e8f53e1c4810c4be6e2541430148c09e16d58d7625853",
+      "bytes": 980828,
+      "sidecars": {
+        ".sha256": {
+          "bytes": 93,
+          "sha256": "97201bc628eb6290ba12070a8b2325270b0740d300ae3a6c662bc163cd5b07c2"
+        },
+        ".build.log": {
+          "bytes": 14449,
+          "sha256": "87469885b39ed2a97e0d4c7bc66d39ee676b0755edd9a55b2c596fa1aff53a4f"
+        },
+        ".layers.json": {
+          "bytes": 18891,
+          "sha256": "98b87563503beef979ad11f4b35b975874c3810788dc400f4a3a5b9adb1d5635"
+        }
+      }
+    },
+    "aji-v3-d9b83bc11fc21e9ea2c64e71c12c08c40b18babc99d2784c2a6875b1e1524032.engine": {
+      "sha256": "123d8500c6f7b6027b79002510b00afdebbe0bde9821c65a7b08796ef94ea966",
+      "bytes": 261540,
+      "sidecars": {
+        ".sha256": {
+          "bytes": 93,
+          "sha256": "66c4d8755b874025e07eac00e290f81bee165795dd6ae20cd064b55b30427c6b"
+        },
+        ".build.log": null,
+        ".layers.json": null
+      }
+    },
+    "aji-v3-da58b65a5cfa4dcaa56c776a8c0417c1adf6f506aadec7ceffe6b9599839ea70.engine": {
+      "sha256": "0e4f09a706033a5243f12d54e2a6653f321b7c60bfd6f317f31f6bc6bc8d2ca0",
+      "bytes": 954028,
+      "sidecars": {
+        ".sha256": {
+          "bytes": 93,
+          "sha256": "667ff4be3ea8b0ef1f270c4b4cb331839c5ef58f78f0a03554eb42a723dc7c9f"
+        },
+        ".build.log": {
+          "bytes": 14433,
+          "sha256": "273f54d1baddea90f2093c05968ad73ec3fa0af85143848711b8dbec68a24dd7"
+        },
+        ".layers.json": {
+          "bytes": 18878,
+          "sha256": "b748c3ad41ce80dede80cd49366542864868fb6543b9f2bc4a7ed920f3a4f0ca"
+        }
+      }
+    },
+    "aji-v3-da960b606640104a3455b72430f023e408bbf638de5c6ae928ccd0438b6b44f7.engine": {
+      "sha256": "3e5e7e80ce75f33e95b8727d1676dd805222dba5d62d6e46b759dfe5b3929209",
+      "bytes": 1865956,
+      "sidecars": {
+        ".sha256": {
+          "bytes": 94,
+          "sha256": "06605c196796e518f57a5e2519a4637af12ad67a84f15231691e0e28a3719597"
+        },
+        ".build.log": null,
+        ".layers.json": null
+      }
+    },
+    "aji-v3-f1d761da9b82101eeccd402770fc5cecab6b13714f2654915ab25fe6cfe2629e.engine": {
+      "sha256": "0c79b19c7d7b3b8ece3986be9a5db8db8f798a658c16001ae7de3b70dfe5a528",
+      "bytes": 1072836,
+      "sidecars": {
+        ".sha256": {
+          "bytes": 94,
+          "sha256": "6f0d6d1debe73dccefe451a930cd7b66c85f51d7bcfb140e17a8514dcce5e3a5"
+        },
+        ".build.log": null,
+        ".layers.json": null
+      }
+    },
+    "aji-v3-f39e0d4da93c0fb13c4c9a1bab3bd71e20f1075841c9364589e8ea3b2d53c332.engine": {
+      "sha256": "a6da6b748e382f9c5a8d8ffd5b364ecf374bb7c6a220375c436138edb5d92d51",
+      "bytes": 3064420,
+      "sidecars": {
+        ".sha256": {
+          "bytes": 94,
+          "sha256": "6c7d51c9ec9a074f1bdb7df46dacfacfee4de3140bb0f803622088de884bdfd6"
+        },
+        ".build.log": null,
+        ".layers.json": null
+      }
+    }
+  },
+  "good25": {
+    "aji-v3-0b6ea70b157afe7afe8321e6805ac48312f4a147a8a9d3a201aa83bd78d3ebd6.engine": "70f5b6da2ac66b6b7a543e992b73f220472050c3007408106d9047a4ab934dcc",
+    "aji-v3-1e35c68045666a472bea2235266c180be7080690ee7f262ffc7cd559f6a13ace.engine": "d872ce071306f36fb6c10e1ed8567f9f6712e84f0f9bae1a8397be79e403972d",
+    "aji-v3-4f80c5720b287b92f4fc55e7bbc1c6cb9005e0664d3eb7a5937704a864959b6f.engine": "ba2aec79de3fb6d41c05b60a7562bcb83927388f472e9bb25003852c0dbb2799",
+    "aji-v3-87a1f84e4d84800e2f5521e1207172f0593b1f12f9576e52004c22bd6e000ed2.engine": "7bba9887c722616eab1942e42cc22b95901065038c3effdf53d4f195c8248c81",
+    "aji-v3-8814ee9a83d2dae1378d8ff16c7e25815181660163c3e23ddddc24ba0d0793a9.engine": "581feabecbed7d6dc40bbc2a64583134d64ee9298ed13e85fee0793dc4669661",
+    "aji-v3-bcaf7814e639987eba482d9d9f24ba649d1db2d859a950118ef3741182e65688.engine": "c7e0a946af407d6da28dd5eaeb3a846ba0e9eeb8554af5855c4f4a889997d06b",
+    "aji-v3-c73f9a43b5f9cb3da6d1e3e5dfd0c1c930446d452a24afbf630023f30ebd0353.engine": "6598ae5df100747fb10fe70694b152513915069f0eb36d841ef38e29d83d82f7",
+    "aji-v3-d9b83bc11fc21e9ea2c64e71c12c08c40b18babc99d2784c2a6875b1e1524032.engine": "123d8500c6f7b6027b79002510b00afdebbe0bde9821c65a7b08796ef94ea966",
+    "aji-v3-da960b606640104a3455b72430f023e408bbf638de5c6ae928ccd0438b6b44f7.engine": "3e5e7e80ce75f33e95b8727d1676dd805222dba5d62d6e46b759dfe5b3929209",
+    "aji-v3-f1d761da9b82101eeccd402770fc5cecab6b13714f2654915ab25fe6cfe2629e.engine": "0c79b19c7d7b3b8ece3986be9a5db8db8f798a658c16001ae7de3b70dfe5a528",
+    "aji-v3-f39e0d4da93c0fb13c4c9a1bab3bd71e20f1075841c9364589e8ea3b2d53c332.engine": "a6da6b748e382f9c5a8d8ffd5b364ecf374bb7c6a220375c436138edb5d92d51",
+    "aji-v3-6e6c8b58323eff565610edb777bdc3ba65df6103c08616cf3000030a62d97d86.engine": "db27040ccd51221312c445206d0afa372515cf1630fa080e3a5cdaa89c46ad4d",
+    "aji-v3-02640decda7ad6bf6494c3c86980624f8a7ea7dbb26d30de59101d021706ddc3.engine": "29887c08a0837f62505383d8ef3021f0785f48fa8e5faa379e56fedbc201f8f7",
+    "aji-v3-67c3fbce25a4b68f702a316ed94befbfdb7f7483315c2783e4a1a86d7689793a.engine": "2939407bc766fdaa42a436a14d8372b57b4f145e4cd8a7a8516b20bd9ff1b859",
+    "aji-v3-745e95ab9abe4289ae597816b05cd5e19d7fc6a209aeffeca3508122ce026b4f.engine": "c134d527f317eca2a664b97f872a825dc9922ee370008fcb6a4bacd088cba0ed",
+    "aji-v3-101ccfb1795fca56ad5024cff44504d497cbd3d7d4e9f5c5510ae9ea8915cb6a.engine": "d9a7ae17f47fa115b69b19f219d44125a38f070f4148e79a6c5829cb17f10379",
+    "aji-v3-3addc0d5aef0848e868ba83144c57a061e2c2ff75849eeef5fbbbe0043b9a202.engine": "69ad33967dff4743c430b297efd2d5728507ea26b68a41aaedb70d4fa5fff9a7",
+    "aji-v3-da58b65a5cfa4dcaa56c776a8c0417c1adf6f506aadec7ceffe6b9599839ea70.engine": "0e4f09a706033a5243f12d54e2a6653f321b7c60bfd6f317f31f6bc6bc8d2ca0",
+    "aji-v3-99933d8cbf1c94c1aa109be09a5ff1dd431bf9f09695966996091ee66a9248e1.engine": "f6bf0ce4d2a8bed6f04382758f9cea433416355255b4ab690d1d2b0edc1ffba8",
+    "aji-v3-2e5733de3538e26a27e49b6ac5ac3076611b6d3dcc3f8636ccde17d0c3569ebe.engine": "2ac80797c9b7e38da83e5134a909ba6b96353e93a665bad34ce2859bc21eab7c",
+    "aji-v3-1f3774a36ecc99094a2c24d43733a4d0ea739b9432d529ba6c5cf4cbefe4796e.engine": "0db65a16324e858846a50413a49f93108449afcf76816c7f802a974a0f6e2d30",
+    "aji-v3-499e1faaba44befc48071766678341383870ebe500e1fca0988bb88227a55717.engine": "fef11d0fcfffab81ab49f39268c479d2387be6b1965c597941238220a6287ff0",
+    "aji-v3-cdf243870665f56bfc76eb8aab744d9258bc1b99b516bf286dcd1333ec52c428.engine": "f59d507eb17f9d463a4e8f53e1c4810c4be6e2541430148c09e16d58d7625853",
+    "aji-v3-4da0296cda56f2c8e8f30af1f98b4942839384410f458a50d003907f045a4c5d.engine": "744d4e00489dccb60fcbc1114f95b3f3f4c43ff9af3af451d8ca87da7a7b619c",
+    "aji-v3-64ab7aef894b42ef4cfdb188f02397742ba8969ade93fe68ac2310bb29f24b35.engine": "6f023b57b6c1dc0660817c2bdc8e5b9dafb340d6408a97af56ddf28ef495590e"
+  },
+  "four_full_roles": {
+    "encode": "aji-v3-499e1faaba44befc48071766678341383870ebe500e1fca0988bb88227a55717.engine",
+    "bloc0": "aji-v3-cdf243870665f56bfc76eb8aab744d9258bc1b99b516bf286dcd1333ec52c428.engine",
+    "bloc1": "aji-v3-4da0296cda56f2c8e8f30af1f98b4942839384410f458a50d003907f045a4c5d.engine",
+    "bloc2": "aji-v3-64ab7aef894b42ef4cfdb188f02397742ba8969ade93fe68ac2310bb29f24b35.engine"
+  },
+  "conf": "aji-v3-2e0353e7b98574ba7d1e05ac3b77b3be2d5fe4112b46c4cf8496a75462f20fb6.engine",
+  "conf_source": {
+    "name": "temporalfix_s3_v1_op18_fp16-fusion1-window-1080x1920-671aa090c89fa048-conf.onnx",
+    "bytes": 35093,
+    "sha256": "0c0b10aa2e713180e922857d8407fc620b10adb757433bf1843d424765442aa8",
+    "shape": "960x540",
+    "input_nchw": [
+      6,
+      25,
+      540,
+      960
+    ]
+  },
+  "full": {
+    "model": "/dev/shm/kirari-rc11-published.mxqODU/app/kirari-linux-x64/models/temporalfix/temporalfix_s3_v1_op18_fp16.onnx",
+    "source_sha256": "671aa090c89fa048dd3051551fe34f081291a902713831afedafa17fb7dda333",
+    "pieces": {
+      "encode": {
+        "name": "temporalfix_s3_v1_op18_fp16-fusion1-encoder-1080x1920-671aa090c89fa048-encode.onnx",
+        "bytes": 15000,
+        "sha256": "b6cd9bfc1e708831f002ce1c3542cc5abe52ed3d455e9ab093ca0a3a12c8f6e8",
+        "shape": "1920x1080",
+        "input_nchw": [
+          1,
+          3,
+          1080,
+          1920
+        ]
+      },
+      "bloc0": {
+        "name": "temporalfix_s3_v1_op18_fp16-fusion1-window-1080x1920-671aa090c89fa048-bloc0.onnx",
+        "bytes": 786924,
+        "sha256": "85d280ead08bf0ae6ccfec325ebf4f526bf1e2cdd5a646a6bf2aab43f55bc8d9",
+        "shape": "240x135",
+        "input_nchw": [
+          6,
+          15,
+          135,
+          240
+        ]
+      },
+      "bloc1": {
+        "name": "temporalfix_s3_v1_op18_fp16-fusion1-window-1080x1920-671aa090c89fa048-bloc1.onnx",
+        "bytes": 112093,
+        "sha256": "8be349627a0563f5a75d1f007d9bca44a286d5232dd47f5cd5895f1f35f3967f",
+        "shape": "480x270",
+        "input_nchw": [
+          6,
+          26,
+          270,
+          480
+        ]
+      },
+      "bloc2": {
+        "name": "temporalfix_s3_v1_op18_fp16-fusion1-window-1080x1920-671aa090c89fa048-bloc2.onnx",
+        "bytes": 73120,
+        "sha256": "09d646e773753bd6284413a0831b8cd6fa2d240013b775b4f96a2f5f3439c7d9",
+        "shape": "960x540",
+        "input_nchw": [
+          6,
+          26,
+          540,
+          960
+        ]
+      },
+      "conf": {
+        "name": "temporalfix_s3_v1_op18_fp16-fusion1-window-1080x1920-671aa090c89fa048-conf.onnx",
+        "bytes": 35093,
+        "sha256": "0c0b10aa2e713180e922857d8407fc620b10adb757433bf1843d424765442aa8",
+        "shape": "960x540",
+        "input_nchw": [
+          6,
+          25,
+          540,
+          960
+        ]
+      }
+    },
+    "manifests": {
+      "temporalfix_s3_v1_op18_fp16-fusion1-encoder-1080x1920-671aa090c89fa048.tfixfused": "c6ff4012bfba5e82213784d084ed42ea4085e8bbf831d0f248793a55a68c1a47",
+      "temporalfix_s3_v1_op18_fp16-fusion1-window-1080x1920-671aa090c89fa048.tfixfused": "df31f270a28edb722ab1b0bf35c63119ef9743891a5d01d77ed562f89ed97ec3"
+    }
+  },
+  "app": "/dev/shm/kirari-rc11-published.mxqODU/app/kirari-linux-x64",
+  "assets": {
+    "trtexec": {
+      "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/trt-11.5-candidat/raw-deb/trtexec",
+      "sha256": "af9ed937b357eef04f7ce050f2a89cb8689ff407dc820ccb8653c5192b8ebb85"
+    },
+    "libnvinfer.so.11": {
+      "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/runtime-exact/libnvinfer.so.11",
+      "sha256": "cb9bfff609c289d349c4782dedd16d38f4bb5417c444c62acba45ba80fb99268"
+    },
+    "libnvinfer_builder_resource_ptx.so.11.5.0": {
+      "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/runtime-exact/libnvinfer_builder_resource_ptx.so.11.5.0",
+      "sha256": "3b34e62ac3d2b19f5fa1ee2c392d30d255e543ea4ab53d93ad5ce201c0efd273"
+    },
+    "libnvinfer_builder_resource_sm89.so.11.5.0": {
+      "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/runtime-exact/libnvinfer_builder_resource_sm89.so.11.5.0",
+      "sha256": "d63722411e0af2a08b56798e32a755dc147a800064588ab374094d5c74dcc2e6"
+    },
+    "libnvonnxparser.so.11": {
+      "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/runtime-exact/libnvonnxparser.so.11",
+      "sha256": "3679441efa20ff6bc5b0ddfaea03e917a52a54fd20404f9bebc72e65e27ca2b4"
+    },
+    "libnvrtc-builtins.so.13.5": {
+      "path": "/opt/cuda/targets/x86_64-linux/lib/libnvrtc-builtins.so.13.5.37",
+      "sha256": "6cecb2fd3e562bab1cb1c6e192f8f828157683c8febb22a00e178f9faf4e7f6a"
+    },
+    "libnvrtc.so.13": {
+      "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/runtime-exact/libnvrtc.so.13",
+      "sha256": "98a317ff5d2176dee5a04235c6663f8d553d5ed95b3104cbf7fb198cbf76a10d"
+    },
+    "libnvinfer_plugin.so.11": {
+      "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/runtime-exact/libnvinfer_plugin.so.11",
+      "sha256": "0a4c2b91a501ec3254a9f1d5904719e800ce1b0c3fa0435a2d5a17567cd9d9a9"
+    }
+  },
+  "derived": {
+    "temporalfix_s3_v1_op18_fp16-fusion1-window-1080x1920-671aa090c89fa048.tfixfused": "df31f270a28edb722ab1b0bf35c63119ef9743891a5d01d77ed562f89ed97ec3",
+    "temporalfix_s3_v1_op18_fp16-fusion1-window-1080x1920-671aa090c89fa048-conf.onnx": "0c0b10aa2e713180e922857d8407fc620b10adb757433bf1843d424765442aa8",
+    "temporalfix_s3_v1_op18_fp16-fusion1-window-1080x1920-671aa090c89fa048-bloc2.onnx": "09d646e773753bd6284413a0831b8cd6fa2d240013b775b4f96a2f5f3439c7d9",
+    "temporalfix_s3_v1_op18_fp16-fusion1-window-1080x1920-671aa090c89fa048-bloc1.onnx": "8be349627a0563f5a75d1f007d9bca44a286d5232dd47f5cd5895f1f35f3967f",
+    "temporalfix_s3_v1_op18_fp16-fusion1-window-1080x1920-671aa090c89fa048-bloc0.onnx": "85d280ead08bf0ae6ccfec325ebf4f526bf1e2cdd5a646a6bf2aab43f55bc8d9",
+    "temporalfix_s3_v1_op18_fp16-fusion1-encoder-1080x1920-671aa090c89fa048.tfixfused": "c6ff4012bfba5e82213784d084ed42ea4085e8bbf831d0f248793a55a68c1a47",
+    "temporalfix_s3_v1_op18_fp16-fusion1-encoder-1080x1920-671aa090c89fa048-encode.onnx": "b6cd9bfc1e708831f002ce1c3542cc5abe52ed3d455e9ab093ca0a3a12c8f6e8",
+    "temporalfix_s3_v1_op18_fp16-fusion1-window-half-540x960-671aa090c89fa048.tfixfused": "007991e6dba0e7fbae8eb7f1800f362e17bce3b77006c72848f7399e166c6bf7",
+    "temporalfix_s3_v1_op18_fp16-fusion1-window-half-540x960-671aa090c89fa048-conf.onnx": "d418e1d5085d0987af874b2447120966566f9582b140dff46fa956e3dfce2adf",
+    "temporalfix_s3_v1_op18_fp16-fusion1-window-half-540x960-671aa090c89fa048-bloc2.onnx": "1b98a3fc5020ec72fcf03e2db64eaae43589ad1cef42644236708ae83024ab73",
+    "temporalfix_s3_v1_op18_fp16-fusion1-window-half-540x960-671aa090c89fa048-bloc1.onnx": "0c87165035b462cd71d7d29010cb9066f100a84290d51c0993c489826c3edd57",
+    "temporalfix_s3_v1_op18_fp16-fusion1-window-half-540x960-671aa090c89fa048-bloc0.onnx": "03d6acdde5aaef49c3fe82564263ff3f4f736348a018e6b85a400517a50b8727",
+    "temporalfix_s3_v1_op18_fp16-fusion1-encoder-half-540x960-671aa090c89fa048.tfixfused": "c2689ac356a209c6993ab595dfaf5c343af0ec88fd7bf231012ddaa0d0a58c33",
+    "temporalfix_s3_v1_op18_fp16-fusion1-encoder-half-540x960-671aa090c89fa048-encode.onnx": "fdb7d3666564f8a83f8a051436751d40bc34090f439eeb20fae2dc3f1f6c5a19",
+    "temporalfix_s2_v1_op18_fp16-fusion1-window-half-540x960-9d6c7f6f3d63ebe5.tfixfused": "4a41e5bd33612b19e63b32d3904781a52470244a97259f19af3af15ca068db58",
+    "temporalfix_s2_v1_op18_fp16-fusion1-window-half-540x960-9d6c7f6f3d63ebe5-conf.onnx": "00bac8e6db0c4411d60c0ade645a403a090c4580d77d1e6c6241ac9b1c9f60c9",
+    "temporalfix_s2_v1_op18_fp16-fusion1-window-half-540x960-9d6c7f6f3d63ebe5-bloc2.onnx": "2ab3746e50167e6735be03302a8505c673d85803405d5a514bffc64658288a69",
+    "temporalfix_s2_v1_op18_fp16-fusion1-window-half-540x960-9d6c7f6f3d63ebe5-bloc1.onnx": "3be3c0a1d9e6bf6a5665a01da454bbddd5ff33fa16ce202e5441d1d985d23ccb",
+    "temporalfix_s2_v1_op18_fp16-fusion1-window-half-540x960-9d6c7f6f3d63ebe5-bloc0.onnx": "c3aabeb584a4d3999142852ddb8b8cb26468ffe303f5e5c701aa0ca7397ad421",
+    "temporalfix_s2_v1_op18_fp16-fusion1-encoder-half-540x960-9d6c7f6f3d63ebe5.tfixfused": "b8524ca34d7e4dcafa39d704560efb5f82573c2c90997d01456b5fd23b37c025",
+    "temporalfix_s2_v1_op18_fp16-fusion1-encoder-half-540x960-9d6c7f6f3d63ebe5-encode.onnx": "81b9da91d219dc1727e68fc1cf4133bbadfd53ba5c5ec51b1ff676d0373503ed",
+    "rife_v4.25-fusion3-1088x1920-de0fb71ae50fe082-motion.rifefused": "386a1ef70ce9519b6c0403faaf17fd342ec56483ec220a054ea9c184209bcdb1",
+    "rife_v4.25-fusion3-1088x1920-de0fb71ae50fe082-bloc4.onnx": "50b6112231c6142e985d45a6813efa3600c8018bad7ede0fb7186fa67ecc6810",
+    "rife_v4.25-fusion3-1088x1920-de0fb71ae50fe082-bloc3.onnx": "8390629579ce769b09c43a20cb6b35f73a42999599fccf18237e92c71b046724",
+    "rife_v4.25-fusion3-1088x1920-de0fb71ae50fe082-bloc2.onnx": "8781803968bd7c047b8506ca37ec13cf9ea7438ef4f968852203858ed0e18600",
+    "rife_v4.25-fusion3-1088x1920-de0fb71ae50fe082-bloc1.onnx": "50b7e71ea81b12f8e38de156da3565042645a02c4dfec765c824185f2f8d2107",
+    "rife_v4.25-fusion3-1088x1920-de0fb71ae50fe082-bloc0.onnx": "3f64f3911f229e3bc56e456e7840700057f9c107da2e2e420bc6371dd4050443",
+    "rife_v4.25-fusion3-1088x1920-de0fb71ae50fe082-encode.onnx": "7014097d86534349ea7204e9da3c5972469058a27a4b4044f8a38d2ee906adaa",
+    "rife_v4.25-mouvement-t2-de0fb71ae50fe082.onnx": "f4efaa57eec98a2b58d638dc351c6aa030b1a813adbf0904a50e28d4eea7c8db",
+    "temporalfix_s1_v1.1_op18_fp16-fusion1-window-half-540x960-90deed0d4b672c91.tfixfused": "1452ed6450f6e44e9b543c7c32b1b485d251d4686ea1a73a6369de3fe662e521",
+    "temporalfix_s1_v1.1_op18_fp16-fusion1-window-half-540x960-90deed0d4b672c91-conf.onnx": "192380f2f94c515aa94b4f2e1c4b9e52ae464a3eb3cf7e39196a5c175bc70fc8",
+    "temporalfix_s1_v1.1_op18_fp16-fusion1-window-half-540x960-90deed0d4b672c91-bloc2.onnx": "b84a9575bd03c02e1b7eefd8d778023be9afafe8622e396c9466bd0964730b82",
+    "temporalfix_s1_v1.1_op18_fp16-fusion1-window-half-540x960-90deed0d4b672c91-bloc1.onnx": "63a4247e9edcbe959c5bc357e3a89223f23443d295d4fc84695784af46a37ca3",
+    "temporalfix_s1_v1.1_op18_fp16-fusion1-window-half-540x960-90deed0d4b672c91-bloc0.onnx": "ed0cad860121f0968b4237ef2f50ce8e9763f14e3f1d6311de0bdfbaa44a5996",
+    "temporalfix_s1_v1.1_op18_fp16-fusion1-encoder-half-540x960-90deed0d4b672c91.tfixfused": "0dc850da36c6d5cca7d8a43f7cd93210b79a53db54090f63ab9dc82664af9d56",
+    "temporalfix_s1_v1.1_op18_fp16-fusion1-encoder-half-540x960-90deed0d4b672c91-encode.onnx": "81c54a34244c80a045e15bd2c6facfa4d65393187fca27886f057510fd3bbae8",
+    "2x_AnimeJaNai_HD_V3.1_Balanced_SPANF3_b8f64_unshuffle_fp16-fp16c-b308e93c3dda3c4f.span8": "fa58b219d45abd96f9c8ef66bbb4950b7f67b8ff402d2daec06075a68575280f"
+  },
+  "settings": {
+    "play.toml": "b7564beeec3eadd25bb5788bd75345073481c2307b42aead7e8d839b170ee00c",
+    "settings.toml": "4122de364fe2f4bb2d850a80dd79fa584ae3767df3d599dd121aa25a5deed645"
+  },
+  "timing": {
+    "aji-timing-2119d14b417fa9b5.cache": "ff64ddf6840f359186ccb26d5bb55dc9beb11229c1b49491d47a0ae851e18de9"
+  }
+}

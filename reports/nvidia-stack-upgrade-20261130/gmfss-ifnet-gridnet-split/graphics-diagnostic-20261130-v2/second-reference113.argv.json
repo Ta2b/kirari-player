@@ -1,0 +1,13 @@
+[
+  "/home/ta2b/.local/share/kirari-nvidia-tools/venv/bin/python",
+  "-B",
+  "/tmp/kirari-gmfss-reuse-abba.KKBK3Q/fusion_compare.py",
+  "--oracle",
+  "/dev/shm/kirari-ifnet-second-p6hfidxy/oracle/out.f32",
+  "--baseline",
+  "/dev/shm/kirari-ifnet-second-p6hfidxy/reference113.f16",
+  "--candidate",
+  "/dev/shm/kirari-ifnet-second-p6hfidxy/reference113.f16",
+  "--out",
+  "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/nvidia-stack-upgrade-20261130/gmfss-ifnet-gridnet-split/graphics-diagnostic-20261130-v2/second-reference113.json"
+]

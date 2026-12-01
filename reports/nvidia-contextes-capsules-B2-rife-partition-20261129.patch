@@ -1,0 +1,550 @@
+diff --git a/src/app/play/options.cpp b/src/app/play/options.cpp
+--- a/src/app/play/options.cpp
++++ b/src/app/play/options.cpp
+@@ -172,7 +172,7 @@
+     "--no-ring-watcher", "--precise-wait", "--no-precise-wait", "--audio-pll", "--no-audio-pll",
+     "--vsync-index", "--no-vsync-index", "--present", "--no-present", "--no-vrr", "--rife-calm-model",
+     "--rife-warm", "--profile-dispatches", "--rife-encode-all", "--rife-at-slot", "--span-b-ahead", "--filtered-warp",
+-    "--warp-l2", "--rife-hwc8", "--no-rife-hwc8", "--no-tfix-cache", "--scene-map", "--no-tfix-fused",
++    "--warp-l2", "--rife-hwc8", "--no-rife-hwc8", "--rife-partitioned-graphs", "--no-tfix-cache", "--scene-map", "--no-tfix-fused",
+     "--no-effect-highlights", "--shot-plan", "--no-span-reuse", "--no-span-tiles", "--rife-native",
+     "--pair-triage", "--span-tiles-check", "--no-gmfss-native", "--no-span-native", "--span-native-edges",
+     "--effect-mask-view", "--pause-at", "--span-tiles", "--tfix-native", "--no-scene-map",
+@@ -233,6 +233,7 @@
+     {"--warp-l2", &PlayOptions::warp_l2, true},
+     {"--rife-hwc8", &PlayOptions::rife_hwc8, true},
+     {"--no-rife-hwc8", &PlayOptions::rife_hwc8, false},
++    {"--rife-partitioned-graphs", &PlayOptions::rife_partitioned_graphs, true},
+     {"--span-native", &PlayOptions::span_native, true},  // le défaut, gardé pour les anciennes commandes
+     {"--no-span-native", &PlayOptions::span_native, false},
+     {"--span-native-edges", &PlayOptions::span_native_edges, true},
+@@ -484,6 +485,9 @@
+       return refuse(RefusalCode::OptionUnknown, "--snapshot-presented requires --snapshot=FILE");
+     options.snapshot_video_only = true;
+   }
++  if (options.rife_partitioned_graphs && (options.rife_native || options.no_fused_graphs))
++    return refuse(RefusalCode::OptionUnknown,
++                  "--rife-partitioned-graphs requires --no-rife-native, without --no-fused-graphs");
+   return options;  // sans fichier : l'écran d'accueil (home_screen.h)
+ }
+ 
+diff --git a/src/app/play/options.h b/src/app/play/options.h
+--- a/src/app/play/options.h
++++ b/src/app/play/options.h
+@@ -193,6 +193,7 @@
+   // RIFE mesuré dans le lecteur sur la RTX 4070 Ti (docs/interpolation.md) ; allumé par défaut,
+   // --no-rife-hwc8 (essai) revient aux E/S en plans.
+   bool rife_hwc8 = true;
++  bool rife_partitioned_graphs = false;  // essai TRT seul : encodeur ordinaire et fin hors des graphes
+   // SPAN par nos noyaux natifs (docs/span-native16.md, canaux natifs, b5f48 en 48) au lieu de TensorRT FP16,
+   // sur RTX 40 et 50 : FP16 aux crans Équilibre et en repli, sommes f32 au cran Qualité ; mêmes poids, sans
+   // quantification. Allumé par défaut depuis le premier banc (plus rapide que TensorRT FP16 même
+diff --git a/src/app/play/options_usage.cpp b/src/app/play/options_usage.cpp
+--- a/src/app/play/options_usage.cpp
++++ b/src/app/play/options_usage.cpp
+@@ -144,6 +144,7 @@
+          "  --trt-cache-only       trial: use cached TensorRT plans without running the builder\n"
+          "  --no-fused-graphs     trial: direct RIFE, TemporalFix and DistilDRBA fused execution after "
+          "loading\n"
++         "  --rife-partitioned-graphs  trial: separate encoder/block graphs and direct finish (TRT only)\n"
+          "  --no-span-tiles        measurement: whole-frame SPAN only (--span-tiles-check: 1 in 24 tiled\n"
+          "                         frames also computed whole and compared)\n"
+          "  --rife-at-slot         measurement: each RIFE pass of a strong pair waits for the ring slot\n"
+diff --git a/src/app/play/player_engines.cpp b/src/app/play/player_engines.cpp
+--- a/src/app/play/player_engines.cpp
++++ b/src/app/play/player_engines.cpp
+@@ -554,6 +554,7 @@
+                     (p.options.tfix_native ? gpu::kTrialTfixNative : 0U) |
+                     (p.options.trt_cache_only ? gpu::kTrialTrtCacheOnly : 0U) |
+                     (p.options.no_fused_graphs ? gpu::kTrialNoFusedGraphs : 0U) |
++                    (p.options.rife_partitioned_graphs ? gpu::kTrialRifePartitionedGraphs : 0U) |
+                     (nvof_roundtrip ? gpu::kTrialNvofRoundtrip : 0U) |
+                     (trials.sharp1_winograd ? 0U : gpu::kDisableSharp1Winograd) |
+                     (trials.drba_native_tail ? 0U : gpu::kDisableDrbaNativeTail) |
+diff --git a/src/gpu/cuda/backend/fused_captured_graphs.h b/src/gpu/cuda/backend/fused_captured_graphs.h
+--- a/src/gpu/cuda/backend/fused_captured_graphs.h
++++ b/src/gpu/cuda/backend/fused_captured_graphs.h
+@@ -56,6 +56,7 @@
+   void force_direct();  // ablation historique ; un refus de drain est retenu pour le prochain appel
+   std::string take_notice() { return book_.take_notice(); }
+   const GraphCounters& counters() const { return book_.counters(); }
++  std::size_t logical_keys() const { return book_.size(); }
+ 
+  private:
+   struct FullKey {
+diff --git a/src/gpu/cuda/backend/rife_fused_engine.cpp b/src/gpu/cuda/backend/rife_fused_engine.cpp
+--- a/src/gpu/cuda/backend/rife_fused_engine.cpp
++++ b/src/gpu/cuda/backend/rife_fused_engine.cpp
+@@ -5,6 +5,7 @@
+ #include <optional>
+ #include <utility>
+ 
++#include "core/log.h"
+ #include "core/utf8_path.h"
+ #include "gpu/cuda/backend/cuda_status.h"
+ #include "gpu/cuda/backend/rife_fused_kernels.h"
+@@ -28,19 +29,35 @@
+ }  // namespace
+ 
+ RifeFusedEngine::~RifeFusedEngine() {
+-  static_cast<void>(graphs_.clear_and_drain());  // avant région, poids des réseaux et contextes directs
++  try {
++    if (encode_) {
++      const auto& c = encode_->graph_counters();
++      log_channel("tensorrt")
++          ->info(
++              "RIFE fusionné {}×{} : {} clés de chaîne en dernière génération, {} encodages doubles, {} "
++              "suivants, "
++              "{} gardés ; encodeur ordinaire {} rejeux, {} captures, {} préparations refusées, {} hors "
++              "registre, "
++              "{} contextes résidents (partition : {})",
++              width_, height_, graphs_.logical_keys(), encodes_[0], encodes_[1], encodes_[2], c.replays,
++              c.captures, c.preparation_failures, c.overflow, encode_->captured_resident(), partitioned_);
++    }
++  } catch (...) { /* la mesure n'est pas une condition de fermeture */
++  }
++  static_cast<void>(graphs_.clear_and_drain(partition_stream_));  // aussi la fin directe hors graphe
+   if (zone_) zone_->drop_region(this);  // sa région ne repousse plus celles des autres moteurs fusionnés
+ }
+ 
+ std::expected<std::unique_ptr<RifeFusedEngine>, Refusal> RifeFusedEngine::load(
+     nvinfer1::IRuntime& runtime, const std::filesystem::path& cache_dir, const RifeFusedKey& key,
+-    const std::shared_ptr<SharedActivations>& shared) {
++    const std::shared_ptr<SharedActivations>& shared, bool partitioned) {
+   if (!shared) return refuse(RefusalCode::GraphInvalid, "RIFE fusionné : zone d'activation absente");
+   if (!kernels::rife_fused_size_valid(key.plan, key.height, key.width) ||
+       key.engines.size() != static_cast<std::size_t>(key.plan.blocks) + 1)
+     return refuse(RefusalCode::GraphInvalid,
+                   "RIFE fusionné : découpage ou taille que les noyaux ne prennent pas");
+   std::unique_ptr<RifeFusedEngine> engine(new RifeFusedEngine());
++  engine->partitioned_ = partitioned;
+   engine->plan_ = key.plan;
+   engine->height_ = key.height;
+   engine->width_ = key.width;
+@@ -284,6 +301,13 @@
+                                                   const std::shared_ptr<SharedActivations>& arena,
+                                                   const Tensor& input, std::span<const Tensor> outputs,
+                                                   const Pass& pass) {
++  if (auto ok = run_encoders(&dispatch, stream, arena, input, pass); !ok) return ok;
++  return run_blocks(dispatch, stream, arena, input, outputs, pass, true);
++}
++
++std::expected<void, Refusal> RifeFusedEngine::run_encoders(Dispatch* dispatch, cudaStream_t stream,
++                                                           const std::shared_ptr<SharedActivations>& arena,
++                                                           const Tensor& input, const Pass& pass) {
+   const Encode encode = pass.encode;
+   const unsigned a_slot = pass.a_slot;
+   const int h = height_;
+@@ -308,7 +332,8 @@
+                         "RIFE natif : encodeur");
+     const Tensor image = fused_tensor(input.handle, input.offset + image_offset, 3, h, w);
+     const Tensor encoded = fused_tensor(at(encode_offset), 0, 4, h, w);
+-    return run_trt_encoder(dispatch, stream, arena, image, encoded, encode_hybrid_);
++    if (!dispatch) return encode_->enqueue(stream, arena, std::span(&image, 1), std::span(&encoded, 1));
++    return run_trt_encoder(*dispatch, stream, arena, image, encoded, encode_hybrid_);
+   };
+   const std::size_t encode_a = layout_.encode + a_slot * encode_bytes;
+   const std::size_t encode_b = layout_.encode + (a_slot ^ 1U) * encode_bytes;
+@@ -318,6 +343,22 @@
+   if (encode != Encode::None) {
+     if (auto ok = encode_image(image_bytes, encode_b); !ok) return ok;
+   }
++  return {};
++}
++
++std::expected<void, Refusal> RifeFusedEngine::run_blocks(Dispatch& dispatch, cudaStream_t stream,
++                                                         const std::shared_ptr<SharedActivations>& arena,
++                                                         const Tensor& input, std::span<const Tensor> outputs,
++                                                         const Pass& pass, bool finish_inside) {
++  const int h = height_;
++  const int w = width_;
++  auto* base = static_cast<std::byte*>(arena->data()) + scratch_offset_;
++  const auto at_ptr = [base](std::size_t offset) { return static_cast<void*>(base + offset); };
++  const void* const in = fused_address(input);
++  const std::size_t encode_bytes =
++      std::size_t{4} * static_cast<std::size_t>(h) * static_cast<std::size_t>(w) * 2U;
++  const std::size_t encode_a = layout_.encode + pass.a_slot * encode_bytes;
++  const std::size_t encode_b = layout_.encode + (pass.a_slot ^ 1U) * encode_bytes;
+ 
+   // À chaud (P6.15), les Y des blocs grossiers restent ceux de l'appel précédent : la chaîne reprend à
+   // l'entrée du premier bloc fin, que la colle bâtit sur eux.
+@@ -344,10 +385,10 @@
+         !ok)
+       return ok;
+   }
+-  const FusedFinishParams finish = finish_params(in, base, outputs);
++  const FusedFinishParams finish = finish_inside ? finish_params(in, base, outputs) : FusedFinishParams{};
+   // La colle d'un bloc dont le réseau natif calcule l'entrée à la volée ne passe pas : lui la refait.
+   // Le dernier bloc d'un réseau natif qui sait faire la fin la fait dans sa dernière couche, au bit près.
+-  const bool fused = fused_end(finish);
++  const bool fused = finish_inside && fused_end(finish);
+   for (int b = first; b < plan_.blocks; ++b) {
+     const FusedFinishParams* const end = fused && b + 1 == plan_.blocks ? &finish : nullptr;
+     if (auto ok = run_block(dispatch, stream, arena, in, b, base, encode_a, encode_b, piece_net(b + 1), end);
+@@ -357,7 +398,7 @@
+       if (auto ok = launch_glue(stream, in, b + 1, base, encode_a, encode_b); !ok) return ok;
+     }
+   }
+-  if (fused) return {};
++  if (fused || !finish_inside) return {};
+   return cuda_check(launch_fused_finish(finish, stream), "fused_finish<<<>>>");
+ }
+ 
+@@ -482,14 +523,19 @@
+   // La fenêtre de l'image, paramètre du warp final : seize bits par champ (tailles bornées par
+   // rife_fused_size_valid).
+   const auto field = [](int v) { return static_cast<std::uintptr_t>(static_cast<std::uint16_t>(v)); };
++  // Les adresses de la fin, la fenêtre et le travail de l'encodeur sortent de la clé des blocs en
++  // partition TRT pure. L'entrée et les deux emplacements encodés restent réellement capturés.
++  const bool whole = !partitioned_;
+   const FusedCapturedGraphs::Key key{
+-      .values = {inputs[0].handle + inputs[0].offset, outputs[0].handle + outputs[0].offset,
+-                 outputs.size() > 1 ? outputs[1].handle + outputs[1].offset : 0,
+-                 field(window_.x) | field(window_.y) << 16U | field(window_.width) << 32U |
+-                     field(window_.height) << 48U,
++      .values = {inputs[0].handle + inputs[0].offset, whole ? outputs[0].handle + outputs[0].offset : 0,
++                 whole && outputs.size() > 1 ? outputs[1].handle + outputs[1].offset : 0,
++                 whole ? field(window_.x) | field(window_.y) << 16U | field(window_.width) << 32U |
++                             field(window_.height) << 48U
++                       : 0,
+                  reinterpret_cast<std::uintptr_t>(arena->data()),
+                  static_cast<std::uintptr_t>(arena->generation()),
+-                 static_cast<std::uintptr_t>(pass.encode) | static_cast<std::uintptr_t>(pass.a_slot) << 8U |
++                 (whole ? static_cast<std::uintptr_t>(pass.encode) : 0) |
++                     static_cast<std::uintptr_t>(pass.a_slot) << 8U |
+                      static_cast<std::uintptr_t>(pass.first_block) << 16U |
+                      static_cast<std::uintptr_t>(l2_persisting_ != 0 && l2_max_window_ != 0) << 24U |
+                      route_code_ << 25U},
+@@ -500,7 +546,32 @@
+   const auto chain = [&](Dispatch& dispatch) {
+     return run(dispatch, stream, arena, inputs[0], outputs, pass);
+   };
+-  const auto launch = [&] {
++  const auto launch = [&]() -> std::expected<void, Refusal> {
++    if (partitioned_) {
++      if (native()) return refuse(RefusalCode::GraphInvalid, "RIFE partitionné : voie TensorRT seule");
++      partition_stream_ = stream;
++      if (trial_direct_) {
++        // Le témoin direct ne doit pas réchauffer de capsules ordinaires.
++        return graphs_.direct(chain);
++      }
++      // Le registre ordinaire de l'encodeur ne porte pas la fenêtre L2 d'une capture composée.
++      // En présence de cette option, son calcul reste direct et hérite de l'attribut courant du flux.
++      if (l2_persisting_ != 0 && l2_max_window_ != 0) {
++        if (auto ok = graphs_.direct(
++                [&](Dispatch& dispatch) { return run_encoders(&dispatch, stream, arena, inputs[0], pass); });
++            !ok)
++          return ok;
++      } else if (auto ok = run_encoders(nullptr, stream, arena, inputs[0], pass); !ok) {
++        return ok;
++      }
++      const auto blocks = [&](Dispatch& dispatch) {
++        return run_blocks(dispatch, stream, arena, inputs[0], {}, pass, false);
++      };
++      if (auto ok = graphs_.launch(stream, arena, key, blocks); !ok) return ok;
++      auto* base = static_cast<std::byte*>(arena->data()) + scratch_offset_;
++      return cuda_check(launch_fused_finish(finish_params(fused_address(inputs[0]), base, outputs), stream),
++                        "fused_finish<<<>>> (hors graphe)");
++    }
+     return trial_direct_ ? graphs_.direct(chain) : graphs_.launch(stream, arena, key, chain);
+   };
+   if (l2_persisting_ == 0 || l2_max_window_ == 0) return launch();
+diff --git a/src/gpu/cuda/backend/rife_fused_engine.h b/src/gpu/cuda/backend/rife_fused_engine.h
+--- a/src/gpu/cuda/backend/rife_fused_engine.h
++++ b/src/gpu/cuda/backend/rife_fused_engine.h
+@@ -48,7 +48,7 @@
+   // inattendue, mémoire, erreur CUDA de l'essai.
+   static std::expected<std::unique_ptr<RifeFusedEngine>, Refusal> load(
+       nvinfer1::IRuntime& runtime, const std::filesystem::path& cache_dir, const RifeFusedKey& key,
+-      const std::shared_ptr<SharedActivations>& shared);
++      const std::shared_ptr<SharedActivations>& shared, bool partitioned = false);
+   ~RifeFusedEngine() override;
+   RifeFusedEngine(const RifeFusedEngine&) = delete;
+   RifeFusedEngine& operator=(const RifeFusedEngine&) = delete;
+@@ -139,6 +139,9 @@
+   std::string take_notice() { return graphs_.take_notice(); }
+   void force_direct_graphs() { graphs_.force_direct(); }
+   bool trial_clean() const { return !trial_failure_; }
++  bool partitioned() const { return partitioned_; }
++  const GraphCounters& block_graph_counters() const { return graphs_.counters(); }
++  const GraphCounters& encoder_graph_counters() const { return encode_->graph_counters(); }
+ 
+  private:
+   RifeFusedEngine() = default;
+@@ -162,6 +165,15 @@
+   std::expected<void, Refusal> run(Dispatch& dispatch, cudaStream_t stream,
+                                    const std::shared_ptr<SharedActivations>& arena, const Tensor& input,
+                                    std::span<const Tensor> outputs, const Pass& pass);
++  // Un dispatch nul n'est permis que pour la voie partitionnée TensorRT pure, hors capture : l'encodeur
++  // garde son registre ordinaire, indépendant des graphes des blocs. Aucun changement de tampon.
++  std::expected<void, Refusal> run_encoders(Dispatch* dispatch, cudaStream_t stream,
++                                            const std::shared_ptr<SharedActivations>& arena,
++                                            const Tensor& input, const Pass& pass);
++  std::expected<void, Refusal> run_blocks(Dispatch& dispatch, cudaStream_t stream,
++                                          const std::shared_ptr<SharedActivations>& arena,
++                                          const Tensor& input, std::span<const Tensor> outputs,
++                                          const Pass& pass, bool finish_inside);
+   // La colle du bloc block (1 et après), de in (l'entrée), des encodages aux décalages encode_a et encode_b
+   // et des Y des blocs d'avant vers X_block. En natif, le dernier bloc n'écrit que son flot compact.
+   FusedGlueParams glue_params(const void* in, int block, std::byte* base, std::size_t encode_a,
+@@ -315,6 +327,8 @@
+   FusedCapturedGraphs graphs_{kMaxGraphs, "RIFE fusionné"};
+   std::optional<Refusal> trial_failure_;
+   bool trial_direct_ = false;  // amorçage utile et comparaison symétrique directe, seulement aux essais
++  bool partitioned_ = false;   // essai TRT pur : encodeur ordinaire, blocs capturés, fin directe
++  cudaStream_t partition_stream_ = nullptr;  // dernière fin directe : drain à la frontière de durée de vie
+   // L'encodage que le dernier appel mené jusqu'au bout a laissé dans la zone, et l'entrée qu'il a lue.
+   // Repris seulement si la zone est la même et qu'aucun autre moteur n'y a écrit depuis.
+   struct Kept {
+diff --git a/src/gpu/cuda/backend/rife_fused_native.cpp b/src/gpu/cuda/backend/rife_fused_native.cpp
+--- a/src/gpu/cuda/backend/rife_fused_native.cpp
++++ b/src/gpu/cuda/backend/rife_fused_native.cpp
+@@ -59,6 +59,7 @@
+ 
+ std::expected<void, Refusal> RifeFusedEngine::forget_passes(cudaStream_t stream) {
+   auto drained = graphs_.clear_and_drain(stream);
++  if (partition_stream_ == stream) partition_stream_ = nullptr;  // Scratch va bientôt rendre ce flux
+   static_cast<void>(graphs_.take_notice());
+   reset_passes();
+   if (!drained)
+diff --git a/src/gpu/cuda/backend/tensorrt_backend.cpp b/src/gpu/cuda/backend/tensorrt_backend.cpp
+--- a/src/gpu/cuda/backend/tensorrt_backend.cpp
++++ b/src/gpu/cuda/backend/tensorrt_backend.cpp
+@@ -175,6 +175,7 @@
+   backend->nvof_roundtrip_ = (init.trials & kTrialNvofRoundtrip) != 0;
+   backend->cache_only_ = (init.trials & kTrialTrtCacheOnly) != 0;
+   backend->no_fused_graphs_ = (init.trials & kTrialNoFusedGraphs) != 0;
++  backend->rife_partitioned_graphs_ = (init.trials & kTrialRifePartitionedGraphs) != 0;
+   if (backend->no_fused_graphs_)
+     backend->log(BackendLogLevel::Info,
+                  "TensorRT : --no-fused-graphs, RIFE/TemporalFix/DistilDRBA fusionnés en direct après "
+diff --git a/src/gpu/cuda/backend/tensorrt_backend.h b/src/gpu/cuda/backend/tensorrt_backend.h
+--- a/src/gpu/cuda/backend/tensorrt_backend.h
++++ b/src/gpu/cuda/backend/tensorrt_backend.h
+@@ -401,6 +401,7 @@
+   bool span_fp8_native_blocks_ = false;  // convolutions avec ReLU du SPAN FP8 (kTrialSpanFp8NativeBlocks)
+   bool rife_hwc8_ = false;     // blocs du RIFE fusionné en E/S HWC8 (kTrialRifeHwc8, allumé par le lecteur)
+   bool rife_native_ = false;   // encodeur et blocs du RIFE fusionné par les noyaux natifs (kTrialRifeNative)
++  bool rife_partitioned_graphs_ = false;
+   bool gmfss_native_ = false;  // GridNet de la fusion de GMFSS par les noyaux natifs (kTrialGmfssNative)
+   bool gmfss_feature_reuse_ = false;
+   bool gmflow_fast_ = false;
+diff --git a/src/gpu/cuda/backend/tensorrt_rife_fused.cpp b/src/gpu/cuda/backend/tensorrt_rife_fused.cpp
+--- a/src/gpu/cuda/backend/tensorrt_rife_fused.cpp
++++ b/src/gpu/cuda/backend/tensorrt_rife_fused.cpp
+@@ -222,7 +222,10 @@
+ std::expected<std::unique_ptr<Engine>, Refusal> TensorRtBackend::load_rife_fused(const Artifact& artifact) {
+   const std::optional<RifeFusedKey> key = rife_fused_artifact_key_parse(artifact.cache_key);
+   if (!key) return refuse(RefusalCode::GraphInvalid, "RIFE fusionné : clé d'artefact illisible");
+-  auto engine = RifeFusedEngine::load(*runtime_, cache_dir_, *key, arena());
++  if (rife_partitioned_graphs_ && (rife_native_ || no_fused_graphs_))
++    return refuse(RefusalCode::GraphInvalid,
++                  "RIFE graphes partitionnés : requiert --no-rife-native, sans --no-fused-graphs");
++  auto engine = RifeFusedEngine::load(*runtime_, cache_dir_, *key, arena(), rife_partitioned_graphs_);
+   if (!engine) return std::unexpected(std::move(engine.error()));
+   if (l2_keep_)
+     (*engine)->keep_in_l2(persisting_l2(), static_cast<std::size_t>(properties_.accessPolicyMaxWindowSize));
+@@ -237,6 +240,8 @@
+       log(BackendLogLevel::Warn, "RIFE natif refusé, TensorRT garde la chaîne : " + kept.error().detail);
+   }
+   if (no_fused_graphs_) (*engine)->force_direct_graphs();
++  if (rife_partitioned_graphs_)
++    log(BackendLogLevel::Info, "RIFE fusionné : graphes partitionnés, encodeur ordinaire et fin directe");
+   log(BackendLogLevel::Info,
+       std::format(
+           "RIFE fusionné chargé : {}×{}, {} blocs, sortie {}", key->width, key->height, key->plan.blocks,
+diff --git a/src/gpu/cuda_trials.h b/src/gpu/cuda_trials.h
+--- a/src/gpu/cuda_trials.h
++++ b/src/gpu/cuda_trials.h
+@@ -13,8 +13,10 @@
+ // --no-fused-graphs : exécution directe après qualification des graphes persistants de RIFE, TemporalFix
+ // et DistilDRBA, sans changer le choix des moteurs. Bit 17 libre dans BackendInit::trials.
+ inline constexpr std::uint32_t kTrialNoFusedGraphs = 1U << 17U;
++// --rife-partitioned-graphs : encodeur ordinaire et blocs composés distincts, fin directe (TRT seul).
++inline constexpr std::uint32_t kTrialRifePartitionedGraphs = 1U << 18U;
+ inline constexpr std::uint32_t kCudaBackendCapabilities =
+-    kCudaInferenceModes | kTrialTrtCacheOnly | kTrialNoFusedGraphs;
++    kCudaInferenceModes | kTrialTrtCacheOnly | kTrialNoFusedGraphs | kTrialRifePartitionedGraphs;
+ 
+ constexpr bool cuda_backend_supports_trials(std::uint32_t requested, std::uint32_t supported) {
+   const std::uint32_t required = requested & kCudaBackendCapabilities;
+diff --git a/tests/unit/app/options_test.cpp b/tests/unit/app/options_test.cpp
+--- a/tests/unit/app/options_test.cpp
++++ b/tests/unit/app/options_test.cpp
+@@ -415,6 +415,12 @@
+   const auto planar = parse({"épisode.mkv", "--no-rife-hwc8"});
+   REQUIRE(planar);
+   CHECK_FALSE(planar->rife_hwc8);
++  CHECK_FALSE(options->rife_partitioned_graphs);
++  const auto partitioned = parse({"épisode.mkv", "--rife-partitioned-graphs", "--no-rife-native"});
++  REQUIRE(partitioned);
++  CHECK(partitioned->rife_partitioned_graphs);
++  CHECK_FALSE(parse({"épisode.mkv", "--rife-partitioned-graphs"}));
++  CHECK_FALSE(parse({"épisode.mkv", "--rife-partitioned-graphs", "--no-rife-native", "--no-fused-graphs"}));
+   // Le RIFE natif : allumé par défaut, --no-rife-native rend la chaîne à TensorRT, --rife-native reste lu.
+   CHECK(options->rife_native);
+   const auto trt = parse({"épisode.mkv", "--no-rife-native"});
+diff --git a/tests/unit/backend_tensorrt/rife_fused_encode_test.cpp b/tests/unit/backend_tensorrt/rife_fused_encode_test.cpp
+--- a/tests/unit/backend_tensorrt/rife_fused_encode_test.cpp
++++ b/tests/unit/backend_tensorrt/rife_fused_encode_test.cpp
+@@ -20,6 +20,7 @@
+ 
+ #include "backend_fixture.h"
+ #include "gpu/cuda/backend/rife_fused_engine.h"
++#include "gpu/cuda_trials.h"
+ #include "prepare/rife_split.h"
+ #include "prepare/sha256.h"
+ 
+@@ -74,11 +75,12 @@
+   return std::move(*engine);
+ }
+ 
+-void kept_encoding_is_exact(const std::string& file, bool motion) {
++std::vector<std::vector<std::uint16_t>> kept_encoding_is_exact(const std::string& file, bool motion,
++                                                               bool partitioned = false) {
+   const fs::path onnx = fs::path(KIRARI_RIFE_MODEL_DIR) / file;
+   if (!fs::is_regular_file(onnx)) SKIP("modèle absent : " << onnx.string());
+   if (!has_cuda()) SKIP("pas de GPU NVIDIA");
+-  Loaded loaded;
++  Loaded loaded(false, partitioned ? gpu::kTrialRifePartitionedGraphs : 0U);
+   REQUIRE(loaded.backend != nullptr);
+   REQUIRE(loaded.backend->capabilities().rife_fused);
+   gpu::Backend& backend = *loaded.backend;
+@@ -87,6 +89,8 @@
+   const fs::path scratch = fs::temp_directory_path() / "kirari-rife-fused-encode-test";
+   fs::create_directories(scratch);
+   const std::unique_ptr<gpu::Engine> fused = fused_engine(backend, onnx, scratch, h, w, motion);
++  auto* engine = static_cast<gpu::cuda::RifeFusedEngine*>(fused.get());
++  REQUIRE(engine->partitioned() == partitioned);
+   // L'autre variante, qui partage la zone d'activation de la voie.
+   const std::unique_ptr<gpu::Engine> other = fused_engine(backend, onnx, scratch, h, w, !motion);
+ 
+@@ -116,12 +120,12 @@
+     }
+     return buffers;
+   };
+-  const auto outs = outputs_for(motion);
++  const std::array outs{outputs_for(motion), outputs_for(motion), outputs_for(motion), outputs_for(motion)};
+   const auto other_outs = outputs_for(!motion);
+   std::vector<gpu::Tensor> out_tensors;
+-  for (const auto& b : outs) out_tensors.push_back(b->tensor());
+   std::vector<gpu::Tensor> other_tensors;
+   for (const auto& b : other_outs) other_tensors.push_back(b->tensor());
++  std::size_t calls = 0;
+   const auto read = [&] {
+     std::vector<std::uint16_t> all;
+     for (const gpu::Tensor& t : out_tensors) {
+@@ -135,6 +139,23 @@
+   // La paire (first, first + 1) dans le tampon buffer à l'instant t ; whole réécrit tout, sinon rife_time
+   // n'écrit que l'instant.
+   const auto call = [&](std::size_t first, std::size_t buffer, float t, bool whole, Say say) {
++    // Les sorties tournent indépendamment de l'entrée : aucune adresse externe ne doit se figer au hit.
++    const std::size_t target = (calls++ / 3U) % outs.size();
++    out_tensors.clear();
++    for (const auto& b : outs[target]) out_tensors.push_back(b->tensor());
++    const std::size_t guard_target = (target + outs.size() - 1U) % outs.size();
++    if (partitioned) {
++      // Un ancien paramètre dans le graphe ne peut pas se cacher derrière une sortie identique du tour
++      // précédent, ni écraser celle du voisin par mégarde.
++      for (const auto i : {target, guard_target}) {
++        for (const auto& b : outs[i]) {
++          std::size_t count = 1;
++          for (const auto d : b->tensor().shape.dims) count *= static_cast<std::size_t>(d);
++          REQUIRE(cudaMemset(reinterpret_cast<void*>(b->tensor().handle), 0xFF, count * 2U) == cudaSuccess);
++        }
++      }
++      REQUIRE(cudaDeviceSynchronize() == cudaSuccess);
++    }
+     const gpu::Tensor& input = inputs[buffer]->tensor();
+     if (whole) {
+       REQUIRE(backend.kernels()->rife_input(images[first]->tensor(), images[first + 1]->tensor(), t, input));
+@@ -145,7 +166,15 @@
+     if (say == Say::Follows) fused->next_pair_follows();
+     const std::array ins{input};
+     REQUIRE(backend.enqueue(*fused, ins, out_tensors));
+-    return read();
++    auto result = read();
++    if (partitioned) {
++      CHECK(std::ranges::none_of(result, [](auto v) { return v == 0xFFFFU; }));
++      for (const auto& b : outs[guard_target]) {
++        const auto untouched = bytes_of(b->tensor());
++        CHECK(std::ranges::all_of(untouched, [](auto v) { return v == 0xFFFFU; }));
++      }
++    }
++    return result;
+   };
+   struct Step {
+     std::size_t first;
+@@ -169,7 +198,11 @@
+   }
+   // --l2-keep : la fenêtre persistante ne change que ce que le L2 garde, pas les octets (direct, capture,
+   // rejeu, les graphes d'avant jetés).
+-  auto* engine = static_cast<gpu::cuda::RifeFusedEngine*>(fused.get());
++  if (partitioned) {
++    CHECK(engine->block_graph_counters().replays > 0);
++    CHECK(engine->block_graph_counters().preparation_failures == 0);
++    CHECK(engine->encoder_graph_counters().preparation_failures == 0);
++  }
+   engine->keep_in_l2(std::size_t{4} << 20U, std::size_t{4} << 20U);
+   for (int round = 0; round < 3; ++round) {
+     for (std::size_t i = 0; i < steps.size(); ++i) {
+@@ -194,7 +227,7 @@
+   // calculés sur les mêmes plans : les octets ne changent pas. Une annonce sans appel mené au bout (refus,
+   // autre moteur) n'est pas tenue.
+   INFO("à chaud");
+-  if (!fused->next_warm()) return;  // aucun bloc à la réduction du premier avant le dernier
++  if (!fused->next_warm()) return want;  // aucun bloc à la réduction du premier avant le dernier
+   CHECK(call(1, 1, 0.25F, false, Say::TimesOnly) == want[3]);
+   REQUIRE(fused->next_warm());
+   CHECK(call(1, 1, 0.25F, false, Say::TimesOnly) == want[3]);
+@@ -205,18 +238,19 @@
+   REQUIRE_FALSE(refused);
+   CHECK(refused.error().code == RefusalCode::ShapeInvalid);
+   CHECK(call(1, 1, 0.5F, false, Say::TimesOnly) == want[2]);
++  return want;
+ }
+ 
+ // C03-01 : sur une seule voie, SPAN et RIFE partagent la zone d'activation. Un SPAN passé entre deux appels
+ // n'écrit que sous les tampons de RIFE : l'encodage gardé sert encore (compté par le moteur), et les octets
+ // restent ceux de la chaîne qui encode tout.
+-void kept_encoding_survives_span(const std::string& file) {
++void kept_encoding_survives_span(const std::string& file, bool partitioned = false) {
+   const fs::path onnx = fs::path(KIRARI_RIFE_MODEL_DIR) / file;
+   const fs::path span_model(KIRARI_SPAN_MODEL);
+   if (!fs::is_regular_file(onnx)) SKIP("modèle absent : " << onnx.string());
+   if (!fs::is_regular_file(span_model)) SKIP("SPAN absent : " << span_model.string());
+   if (!has_cuda()) SKIP("pas de GPU NVIDIA");
+-  Loaded loaded;
++  Loaded loaded(false, partitioned ? gpu::kTrialRifePartitionedGraphs : 0U);
+   REQUIRE(loaded.backend != nullptr);
+   REQUIRE(loaded.backend->capabilities().rife_fused);
+   gpu::Backend& backend = *loaded.backend;
+@@ -289,6 +323,16 @@
+   kept_encoding_survives_span("rife_v4.22_lite.onnx");
+ }
+ 
++TEST_CASE("RIFE partitionné : les mêmes plans et sorties rotatives rendent les mêmes octets",
++          "[.rife_partitioned][backend_tensorrt][cuda]") {
++  for (const bool motion : {false, true}) {
++    INFO("sortie mouvement : " << motion);
++    const auto monolithic = kept_encoding_is_exact("rife_v4.22_lite.onnx", motion);
++    CHECK(kept_encoding_is_exact("rife_v4.22_lite.onnx", motion, true) == monolithic);
++  }
++  kept_encoding_survives_span("rife_v4.22_lite.onnx", true);
++}
++
+ TEST_CASE("RIFE fusionné : l'encodage repris d'un appel à l'autre rend les mêmes octets sur TensorRT",
+           "[.rife_fused][backend_tensorrt][cuda]") {
+   SECTION("4.22 lite, image") {
+diff --git a/tests/unit/gpu/graph_book_test.cpp b/tests/unit/gpu/graph_book_test.cpp
+--- a/tests/unit/gpu/graph_book_test.cpp
++++ b/tests/unit/gpu/graph_book_test.cpp
+@@ -88,6 +88,8 @@
+   CHECK_FALSE(cuda_backend_supports_trials(kTrialNoFusedGraphs, old));
+   CHECK_FALSE(cuda_backend_supports_trials(kTrialNoFusedGraphs, 0));
+   CHECK(cuda_backend_supports_trials(kTrialNoFusedGraphs | kTrialTrtCacheOnly, kCudaBackendCapabilities));
++  CHECK_FALSE(cuda_backend_supports_trials(kTrialRifePartitionedGraphs, old));
++  CHECK(cuda_backend_supports_trials(kTrialRifePartitionedGraphs, kCudaBackendCapabilities));
+   CHECK(cuda_backend_supports_trials(kTrialTrtCacheOnly, old));
+   CHECK(cuda_backend_supports_trials(kTrialRifeNative, 0));  // essai historique sans garde de capacité
+ }

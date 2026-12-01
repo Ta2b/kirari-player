@@ -1,0 +1,136 @@
+{
+  "scope": "stock whole RIFE strict Vulkan, same source and independent oracle, CPU analysis only",
+  "case": "422lite-1080",
+  "fixture": "stress1080",
+  "prepare_sha256": "8c59f6586117accfbca5ba7d6aeaefdf0b26ffffa64e6976e654420a210a92e2",
+  "preflight_sha256": "1c80376896cadeb1ddb2b7498de1c5545ac0eff39d6d9c9e4821516d277dbbd6",
+  "capture_log_sha256": "18c1704b178b1111a53c3266a475d9b8f08863462833b84849a96e211f0b46eb",
+  "cache_sha_inode_mtime_unchanged": false,
+  "shader_drift": {
+    "predeclared_local_catalog_cold": true,
+    "public_catalog_audit": [
+      "net_binary\te0317eba7a29bcac\t90a4aa346de625ad\t1575",
+      "net_conv\t8c5d1fc79fd9f935\te1ba5fc07fbd5e67\t4319",
+      "net_conv_reduce\t44cc92eb0aabee8\t9931f1f2e2c1d20d\t2681",
+      "net_copy\t67e8f474a2755048\tb45b3ee30a61ee60\t1200",
+      "net_depth_space\te4fd5d8e23315476\t366cccc07b5f075d\t1343",
+      "net_grid_sample\t325d847fb40d9ff5\t13ef20e34dc5021\t3512",
+      "net_resize\tc4fe2694df16c417\tb05a0b8ee61d29f\t2504",
+      "net_unary\t14e9cac9c1f5dd83\tce6fdde1faa4edf7\t1649",
+      "net_unary_f16\t39191d36a9cad435\tafb1611a4f46bce0\t1884",
+      "catalogue_exact\tfalse\t0\t9"
+    ],
+    "local_catalog_audit": [
+      "net_binary\t90a4aa346de625ad\t90a4aa346de625ad\t1575",
+      "net_conv\te1ba5fc07fbd5e67\te1ba5fc07fbd5e67\t4319",
+      "net_conv_reduce\t9931f1f2e2c1d20d\t9931f1f2e2c1d20d\t2681",
+      "net_copy\tb45b3ee30a61ee60\tb45b3ee30a61ee60\t1200",
+      "net_depth_space\t366cccc07b5f075d\t366cccc07b5f075d\t1343",
+      "net_grid_sample\t13ef20e34dc5021\t13ef20e34dc5021\t3512",
+      "net_resize\tb05a0b8ee61d29f\tb05a0b8ee61d29f\t2504",
+      "net_unary\tce6fdde1faa4edf7\tce6fdde1faa4edf7\t1649",
+      "net_unary_f16\tafb1611a4f46bce0\tafb1611a4f46bce0\t1884",
+      "catalogue_exact\ttrue\t9\t9"
+    ],
+    "old_artifact_sha256": "b231e6178f6fc6b120c8cc63bfb72e4992110ed7f9b8cc171c6d5487465b35e5",
+    "new_artifact_sha256": "e666ba5c33ce7eda62abe259c17057814f0738170fb6200d9c7be8b65ff3aed7",
+    "parser_sha256": "c2630288eef04cc32a67e856673e11bd7c19c7b64c40f2a454998f4e37d8c1d5",
+    "artifact_comparison": [
+      "identity\trife_v4.22_lite\t8b30b93ef8ab0b3cd1bb8905ad8b911eb887ff4b2900558eb1914d99568e2ca5\t10de:2782:NVIDIA:620.70.06:9b118180\ttrue\t12\t10\t[1,11,1088,1920]",
+      "graph_same\ttrue",
+      "choices_same\ttrue\t141\t141",
+      "dispatches_same\ttrue\t146\t146",
+      "shaders_same\tfalse"
+    ]
+  },
+  "cache_before": {
+    "autotune.tsv": {
+      "sha256": "6d491e20b3b8b838da61aeb4068325728d319bd60f367462ee302af42d70c95e",
+      "bytes": 13100,
+      "inode": 5631560,
+      "mtime_ns": 1796026820595118849
+    },
+    "rife_v4.22_lite-58d9e0b2a0afd62d.ajpvk": {
+      "sha256": "b231e6178f6fc6b120c8cc63bfb72e4992110ed7f9b8cc171c6d5487465b35e5",
+      "bytes": 19545974,
+      "inode": 5631559,
+      "mtime_ns": 1796026822406145688
+    }
+  },
+  "cache_after": {
+    "autotune.tsv": {
+      "sha256": "6d491e20b3b8b838da61aeb4068325728d319bd60f367462ee302af42d70c95e",
+      "bytes": 13100,
+      "inode": 5635005,
+      "mtime_ns": 1796063606273604881
+    },
+    "rife_v4.22_lite-58d9e0b2a0afd62d.ajpvk": {
+      "sha256": "e666ba5c33ce7eda62abe259c17057814f0738170fb6200d9c7be8b65ff3aed7",
+      "bytes": 19545974,
+      "inode": 5635013,
+      "mtime_ns": 1796063609018645509
+    }
+  },
+  "assertions": 67,
+  "raw_sha256": {
+    "input.f16": "c084500234562322487ead3d84810971606fc297d958b007d527bc0ae251e008",
+    "output.f16": "3fb1461b2ce3d1cd902b0e3fee8d95d9d77be614a35307ba868196febf6f5e60",
+    "crop.f16": "5f89d2ddfe23012581e9e20aa74a2517f7928418ca5929be38e6280db73a1467",
+    "ring.rgba16": "30329fa95570848f959ebd0714842a6fa7542ee282fd69bcf2fddb8a056d595d"
+  },
+  "crop_ring_byte_exact": true,
+  "output_to_whole": {
+    "shape": [
+      3,
+      1088,
+      1920
+    ],
+    "finite": true,
+    "max_abs": 0.017506003379821777,
+    "rmse": 0.00011298240397523751,
+    "peak": 0.9797776937484741,
+    "db_peak": 78.76233473270143,
+    "db_unit": 78.93978377661536
+  },
+  "crop_to_whole": {
+    "shape": [
+      3,
+      1080,
+      1920
+    ],
+    "finite": true,
+    "max_abs": 0.017506003379821777,
+    "rmse": 0.00011340006207058929,
+    "peak": 0.9797776937484741,
+    "db_peak": 78.73028511064373,
+    "db_unit": 78.90773415455766
+  },
+  "admitted_55db": true,
+  "mixed_output_to_whole": {
+    "shape": [
+      3,
+      1088,
+      1920
+    ],
+    "finite": true,
+    "max_abs": 0.09570354223251343,
+    "rmse": 0.00046841557028478415,
+    "peak": 0.9797776937484741,
+    "db_peak": 66.40992450150505,
+    "db_unit": 66.58737354541897
+  },
+  "stock_vs_mixed": {
+    "shape": [
+      3,
+      1088,
+      1920
+    ],
+    "finite": true,
+    "max_abs": 0.10205078125,
+    "rmse": 0.0004733263417172166,
+    "peak": 0.97998046875,
+    "db_peak": 66.32113491080278,
+    "db_unit": 66.49678650712895
+  },
+  "status": "diagnostic-captured-shader-drift-quality-green"
+}

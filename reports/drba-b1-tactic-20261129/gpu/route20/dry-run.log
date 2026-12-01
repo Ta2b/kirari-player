@@ -1,0 +1,101 @@
+&&&& RUNNING TensorRT.trtexec [TensorRT v110300] [b99] # /home/ta2b/.local/share/kirari/backends/tensorrt/11.3.0.99/trtexec --onnx=/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/lot2-drba-reprise-20261128/profil/.cache/kirari/modeles/distil_drba_v2_lite-fusion2-1088x1920-40bda3486348dd1a-bloc1.onnx --device=0 --builderOptimizationLevel=5 --tilingOptimizationLevel=3 --inputIOFormats=chw --outputIOFormats=chw --profilingVerbosity=detailed --tuneBuildRoutes=-cask_fusion:num_tactics=20 --tuningSearch=fast --dryRun
+[11/29/2026-21:26:38] [I] === Model Options ===
+[11/29/2026-21:26:38] [I] Format: ONNX
+[11/29/2026-21:26:38] [I] Model: /home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/lot2-drba-reprise-20261128/profil/.cache/kirari/modeles/distil_drba_v2_lite-fusion2-1088x1920-40bda3486348dd1a-bloc1.onnx
+[11/29/2026-21:26:38] [I] Output:
+[11/29/2026-21:26:38] [I] === Build Options ===
+[11/29/2026-21:26:38] [I] Memory Pools: workspace: default, dlaSRAM: default, dlaLocalDRAM: default, dlaGlobalDRAM: default, tacticSharedMem: default
+[11/29/2026-21:26:38] [I] avgTiming: 8
+[11/29/2026-21:26:38] [I] Precision: Strongly Typed
+[11/29/2026-21:26:38] [I] Layer Device Types: 
+[11/29/2026-21:26:38] [I] Decomposable Attentions: 
+[11/29/2026-21:26:38] [I] Refit: Disabled
+[11/29/2026-21:26:38] [I] Strip weights: Disabled
+[11/29/2026-21:26:38] [I] Version Compatible: Disabled
+[11/29/2026-21:26:38] [I] ONNX Plugin InstanceNorm: Disabled
+[11/29/2026-21:26:38] [I] ONNX kENABLE_UINT8_AND_ASYMMETRIC_QUANTIZATION_DLA flag: Disabled
+[11/29/2026-21:26:38] [I] ONNX kREPORT_CAPABILITY_DLA flag: Disabled
+[11/29/2026-21:26:38] [I] ONNX kADJUST_FOR_DLA flag: Disabled
+[11/29/2026-21:26:38] [I] ONNX kENABLE_PLUGIN_OVERRIDE flag: Disabled
+[11/29/2026-21:26:38] [I] TensorRT runtime: full
+[11/29/2026-21:26:38] [I] Lean DLL Path: 
+[11/29/2026-21:26:38] [I] Tempfile Controls: { in_memory: allow, temporary: allow }
+[11/29/2026-21:26:38] [I] Exclude Lean Runtime: Disabled
+[11/29/2026-21:26:38] [I] Sparsity: Disabled
+[11/29/2026-21:26:38] [I] Safe mode: Disabled
+[11/29/2026-21:26:38] [I] Build DLA standalone loadable: Disabled
+[11/29/2026-21:26:38] [I] Allow GPU fallback for DLA: Disabled
+[11/29/2026-21:26:38] [I] DirectIO mode: Disabled
+[11/29/2026-21:26:38] [I] Skip inference: Disabled
+[11/29/2026-21:26:38] [I] Save engine: 
+[11/29/2026-21:26:38] [I] Load engine: 
+[11/29/2026-21:26:38] [I] Profiling verbosity: 2
+[11/29/2026-21:26:38] [I] Tactic sources: Using default tactic sources
+[11/29/2026-21:26:38] [I] timingCacheMode: local
+[11/29/2026-21:26:38] [I] timingCacheFile: 
+[11/29/2026-21:26:38] [I] Enable Compilation Cache: Enabled
+[11/29/2026-21:26:38] [I] Enable Monitor Memory: Disabled
+[11/29/2026-21:26:38] [I] CPU Only Mode: Disabled
+[11/29/2026-21:26:38] [I] errorOnTimingCacheMiss: Disabled
+[11/29/2026-21:26:38] [I] Preview Features: Use default preview flags.
+[11/29/2026-21:26:38] [I] MaxAuxStreams: -1
+[11/29/2026-21:26:38] [I] BuilderOptimizationLevel: 5
+[11/29/2026-21:26:38] [I] MaxTactics: -1
+[11/29/2026-21:26:38] [I] Weight Streaming: Disabled
+[11/29/2026-21:26:38] [I] Runtime Platform: Same As Build
+[11/29/2026-21:26:38] [I] Debug Tensors: 
+[11/29/2026-21:26:38] [I] Distributive Independence: Disabled
+[11/29/2026-21:26:38] [I] Mark Unfused Tensors As Debug Tensors: Disabled
+[11/29/2026-21:26:38] [I] Input(s): chw
+[11/29/2026-21:26:38] [I] Output(s): chw
+[11/29/2026-21:26:38] [I] Input build shapes: model
+[11/29/2026-21:26:38] [I] === System Options ===
+[11/29/2026-21:26:38] [I] Device: 0
+[11/29/2026-21:26:38] [I] DLACore: 
+[11/29/2026-21:26:38] [I] Loaded static plugins:
+[11/29/2026-21:26:38] [I] DLA Workspace Allocation Strategy: default
+[11/29/2026-21:26:38] [I] setPluginsToSerialize:
+[11/29/2026-21:26:38] [I] dynamicPlugins:
+[11/29/2026-21:26:38] [I] ignoreParsedPluginLibs: 0
+[11/29/2026-21:26:38] [I] 
+[11/29/2026-21:26:38] [I] === Inference Options ===
+[11/29/2026-21:26:38] [I] Batch: Explicit
+[11/29/2026-21:26:38] [I] Input inference shapes: model
+[11/29/2026-21:26:38] [I] Iterations: 10
+[11/29/2026-21:26:38] [I] Duration: 3s (+ 200ms warm up)
+[11/29/2026-21:26:38] [I] Sleep time: 0ms
+[11/29/2026-21:26:38] [I] Idle time: 0ms
+[11/29/2026-21:26:38] [I] Inference Streams: 1
+[11/29/2026-21:26:38] [I] ExposeDMA: Disabled
+[11/29/2026-21:26:38] [I] Data transfers: Disabled
+[11/29/2026-21:26:38] [I] Spin-wait: Enabled
+[11/29/2026-21:26:38] [I] Multithreading: Disabled
+[11/29/2026-21:26:38] [I] CUDA Graph: Enabled
+[11/29/2026-21:26:38] [I] Time Deserialize: Disabled
+[11/29/2026-21:26:38] [I] Time Refit: Disabled
+[11/29/2026-21:26:38] [I] NVTX verbosity: 2
+[11/29/2026-21:26:38] [I] Persistent Cache Ratio: 0
+[11/29/2026-21:26:38] [I] Optimization Profile Index: 0
+[11/29/2026-21:26:38] [I] Weight Streaming Budget: 100.000000%
+[11/29/2026-21:26:38] [I] Accuracy Algorithm: L0
+[11/29/2026-21:26:38] [I] Absolute Tolerance (atol): 1e-05
+[11/29/2026-21:26:38] [I] Relative Tolerance (rtol): 1e-05
+[11/29/2026-21:26:38] [I] Inputs:
+[11/29/2026-21:26:38] [I] Debug Tensor Save Destinations:
+[11/29/2026-21:26:38] [I] Dump All Debug Tensor in Formats: 
+[11/29/2026-21:26:38] [I] === Reporting Options ===
+[11/29/2026-21:26:38] [I] Verbose: Disabled
+[11/29/2026-21:26:38] [I] Averages: 10 inferences
+[11/29/2026-21:26:38] [I] Percentiles: 90,95,99
+[11/29/2026-21:26:38] [I] Dump refittable layers:Disabled
+[11/29/2026-21:26:38] [I] Dump output: Disabled
+[11/29/2026-21:26:38] [I] Profile: Disabled
+[11/29/2026-21:26:38] [I] Export timing to JSON file: 
+[11/29/2026-21:26:38] [I] Export output to JSON file: 
+[11/29/2026-21:26:38] [I] Export profile to JSON file: 
+[11/29/2026-21:26:38] [I] 
+[11/29/2026-21:26:38] [I] [TRT] [MemUsageChange] Init CUDA: CPU +23, GPU +0, now: CPU 28, GPU 3818 (MiB)
+[11/29/2026-21:26:38] [I] Expanded to 1 build route configurations
+[11/29/2026-21:26:38] [I] --dryRun: 1 build routes would be tried:
+[11/29/2026-21:26:38] [I] [0]:-cask_fusion:num_tactics=20
+&&&& PASSED TensorRT.trtexec [TensorRT v110300] [b99] # /home/ta2b/.local/share/kirari/backends/tensorrt/11.3.0.99/trtexec --onnx=/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/lot2-drba-reprise-20261128/profil/.cache/kirari/modeles/distil_drba_v2_lite-fusion2-1088x1920-40bda3486348dd1a-bloc1.onnx --device=0 --builderOptimizationLevel=5 --tilingOptimizationLevel=3 --inputIOFormats=chw --outputIOFormats=chw --profilingVerbosity=detailed --tuneBuildRoutes=-cask_fusion:num_tactics=20 --tuningSearch=fast --dryRun

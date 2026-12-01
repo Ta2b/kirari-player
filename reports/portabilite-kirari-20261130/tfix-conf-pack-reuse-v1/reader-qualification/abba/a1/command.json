@@ -1,0 +1,32 @@
+{
+  "argv": [
+    "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/tfix-vulkan-public-catalog-reader-v1/kirari",
+    "play",
+    "/home/ta2b/Downloads/[MTBB] Shingeki no Kyojin S1 (BD 1080p)/[MTBB] Shingeki no Kyojin - 01v2 (BD 1080p) [0FE64CCD].mkv",
+    "--debug",
+    "--mute",
+    "--no-resume",
+    "--present=wayland",
+    "--window=1280x720",
+    "--seconds=6",
+    "--start=220",
+    "--work-height=1080",
+    "--sdr",
+    "--motion=rife",
+    "--no-span-native",
+    "--no-scene-map",
+    "--no-shot-cuts",
+    "--rife=2",
+    "--model=/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/tfix-vulkan-public-catalog-reader-v1/models/onnx/2x_AnimeJaNai_HD_V3.1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx",
+    "--rife-model=/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/tfix-vulkan-public-catalog-reader-v1/models/rife/rife_v4.25.onnx",
+    "--data-dir=/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/tfix-conf-reader-v1/base/settings-a1",
+    "--stats=/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/tfix-conf-pack-reuse-v1/reader-qualification/abba/a1/frames.tsv"
+  ],
+  "timeout_s": 180,
+  "env": {
+    "KIRARI_AB_TFIX_VK_PRIVATE": "1",
+    "XDG_CACHE_HOME": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/tfix-conf-reader-v1/base/profil/.cache",
+    "LD_LIBRARY_PATH": "/dev/shm/kirari-rc11-published.mxqODU/app/kirari-linux-x64/lib",
+    "VK_ICD_FILENAMES": "/usr/share/vulkan/icd.d/nvidia_icd.json"
+  }
+}

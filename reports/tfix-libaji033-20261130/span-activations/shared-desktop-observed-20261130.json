@@ -1,0 +1,19 @@
+{
+  "source": "Constats lecture seule transmis par l’orchestrateur ; aucune carte ni aucun processus touchés par le sous-chantier.",
+  "compute_query_ok": true,
+  "sm": "8.9",
+  "operator_no_video": null,
+  "samples": [],
+  "contexts": [
+    {"pid": 1404, "process": "kwin_wayland", "pmon_type": "C+G", "sm_percent": [16, 14, 17],
+     "expected_exe": null, "observed_exe": null, "maps_matches": null},
+    {"pid": 3144, "process": "Code", "pmon_type": "C+G", "sm_percent": [null, null, null],
+     "expected_exe": "/usr/lib/electron42/electron", "observed_exe": "/usr/lib/electron42/electron",
+     "maps_matches": 12},
+    {"pid": 638976, "process": "Vesktop", "pmon_type": "C+G", "sm_percent": [null, null, null],
+     "expected_exe": "/usr/lib/electron44/electron", "observed_exe": "/usr/lib/electron44/electron",
+     "maps_matches": 0},
+    {"pid": 1138605, "process": "Brave", "pmon_type": "C+G", "sm_percent": [2, 5, 6],
+     "expected_exe": "/opt/brave-bin/brave", "observed_exe": "/opt/brave-bin/brave", "maps_matches": 12}
+  ]
+}

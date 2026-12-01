@@ -1,0 +1,238 @@
+--- a/src/gpu/cuda/backend/CMakeLists.txt
++++ b/src/gpu/cuda/backend/CMakeLists.txt
+@@ -186,7 +186,11 @@
+   "${CMAKE_CURRENT_SOURCE_DIR}/conv_stream*" "${CMAKE_CURRENT_SOURCE_DIR}/tensorrt_gmfss_*"
+   "${PROJECT_SOURCE_DIR}/src/prepare/gmfss_*")
+ list(SORT kirari_gmfss_native_files)
+-set(kirari_gmfss_native_digest "${CMAKE_CXX_COMPILER_VERSION}|${CMAKE_CUDA_COMPILER_VERSION}|${CMAKE_CUDA_ARCHITECTURES}")
++file(SHA256 "${CMAKE_CURRENT_LIST_FILE}" kirari_gmfss_build_digest)
++set(kirari_gmfss_native_digest "${CMAKE_CXX_COMPILER_VERSION}|${CMAKE_CUDA_COMPILER_VERSION}|${CMAKE_CUDA_ARCHITECTURES}|${kirari_gmfss_build_digest}|${CMAKE_CXX_FLAGS}|${CMAKE_CUDA_FLAGS}")
++foreach(config DEBUG RELEASE RELWITHDEBINFO MINSIZEREL)
++  string(APPEND kirari_gmfss_native_digest "|${CMAKE_CXX_FLAGS_${config}}|${CMAKE_CUDA_FLAGS_${config}}")
++endforeach()
+ foreach(file ${kirari_gmfss_native_files})
+   file(SHA256 "${file}" kirari_file_digest)
+   string(APPEND kirari_gmfss_native_digest "${kirari_file_digest}")
+@@ -194,7 +198,8 @@
+ endforeach()
+ string(SHA256 kirari_gmfss_native_digest "${kirari_gmfss_native_digest}")
+ set_property(SOURCE gmfss_trial.cpp APPEND PROPERTY
+-  COMPILE_DEFINITIONS KIRARI_GMFSS_NATIVE_SOURCES="${kirari_gmfss_native_digest}")
++  COMPILE_DEFINITIONS KIRARI_GMFSS_NATIVE_SOURCES="${kirari_gmfss_native_digest}"
++    KIRARI_GMFSS_NATIVE_CONFIG="$<CONFIG>")
+ set_target_properties(kirari_backend_tensorrt PROPERTIES
+   PREFIX "" CXX_VISIBILITY_PRESET hidden VISIBILITY_INLINES_HIDDEN ON)
+ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+--- a/src/gpu/cuda/backend/fused_trial_refusal.h
++++ b/src/gpu/cuda/backend/fused_trial_refusal.h
+@@ -30,6 +30,11 @@
+   return drain_clean && !fatal(code);
+ }
+ 
++// Un indice de réglage peut être fautif ; ne l'invalider que si l'essai a rendu ses ressources.
++constexpr bool may_discard_hint(RefusalCode code, bool drain_clean, bool had_hint) {
++  return had_hint && may_fallback(code, drain_clean);
++}
++
+ template <class T>
+ std::expected<T, Refusal> finish_outcome(std::expected<T, Refusal>&& outcome, Result&& drained) {
+   // Déplacer les seuls membres actifs (GCC16 -Wmaybe-uninitialized sur le move de certaines unions).
+--- a/src/gpu/cuda/backend/gmfss_trial.h
++++ b/src/gpu/cuda/backend/gmfss_trial.h
+@@ -140,6 +140,10 @@
+                                     std::string_view route, double min_db);
+ // Même identité que le verdict de mélange ; cache séparé et non indispensable au réglage.
+ std::vector<GmfssConvTuned> read_conv_hints(const std::filesystem::path& hint_path);
++void discard_failed_conv_hints(const std::filesystem::path& hint_path, bool had_hint, bool drain_clean,
++                               Refusal& reason);
++// Un résultat de l'essai n'est gardé qu'après son drainage réussi.
++void finish_conv_hints(const std::filesystem::path& hint_path, const GmfssTuning& tuning, Outcome& out);
+ 
+ // Une référence TensorRT, puis le natif f32 (la base) ; le temps seul de chaque option de chaque morceau ; le
+ // mélange le plus rapide dont chaque sortie tient min_db contre TensorRT (native_mix.h), gardé s'il bat
+--- a/src/gpu/cuda/backend/gmfss_trial.cpp
++++ b/src/gpu/cuda/backend/gmfss_trial.cpp
+@@ -161,21 +161,6 @@
+   return mix_path;
+ }
+ 
+-void keep_conv_hints(const Unit& u, const std::filesystem::path& path, Outcome& out) {
+-  if (path.empty() || u.parts->tuning().chosen.empty()) return;
+-  const auto saved =
+-      core::write_text_atomically(conv_hint_path(path), gmfss_mix::conv_hints_text(u.parts->tuning().chosen));
+-  if (!saved)
+-    out.lines.push_back("GMFSS natif : formes non gardées, le réglage se refera : " + saved.error().detail);
+-}
+-
+-void discard_conv_hints(const Unit& u, const std::filesystem::path& path, Outcome& out) {
+-  if (path.empty() || u.parts->tuning().restored == 0) return;
+-  // Un mélange qui ne tient plus le seuil ou ne bat plus TensorRT ne doit pas figer ses anciennes formes.
+-  const auto saved = core::write_text_atomically(conv_hint_path(path), "");
+-  if (!saved) out.lines.push_back("GMFSS natif : formes non invalidées : " + saved.error().detail);
+-}
+-
+ }  // namespace
+ 
+ std::vector<GmfssConvTuned> read_conv_hints(const std::filesystem::path& hint_path) {
+@@ -189,6 +174,28 @@
+   return shapes ? std::move(*shapes) : std::vector<GmfssConvTuned>{};
+ }
+ 
++void discard_failed_conv_hints(const std::filesystem::path& hint_path, bool had_hint, bool drain_clean,
++                               Refusal& reason) {
++  if (hint_path.empty() || !fused_trial::may_discard_hint(reason.code, drain_clean, had_hint)) return;
++  const auto saved = core::write_text_atomically(conv_hint_path(hint_path), "");
++  reason.detail += saved ? "; formes ignorées au prochain chargement"
++                         : "; formes non invalidées : " + saved.error().detail;
++}
++
++void finish_conv_hints(const std::filesystem::path& path, const GmfssTuning& tuning, Outcome& out) {
++  if (path.empty()) return;
++  if (out.keep && !tuning.chosen.empty()) {
++    const auto saved =
++        core::write_text_atomically(conv_hint_path(path), gmfss_mix::conv_hints_text(tuning.chosen));
++    if (!saved)
++      out.lines.push_back("GMFSS natif : formes non gardées, le réglage se refera : " + saved.error().detail);
++  } else if (!out.keep && tuning.restored != 0) {
++    // Un mélange qui ne tient plus le seuil ou ne bat plus TensorRT ne doit pas figer ses anciennes formes.
++    const auto saved = core::write_text_atomically(conv_hint_path(path), "");
++    if (!saved) out.lines.push_back("GMFSS natif : formes non invalidées : " + saved.error().detail);
++  }
++}
++
+ double output_db(const std::vector<__half>& reference, const std::vector<__half>& candidate) {
+   if (reference.empty() || reference.size() != candidate.size())
+     return -std::numeric_limits<double>::infinity();
+@@ -220,10 +227,10 @@
+   if (!manifest_sha || plans.empty()) return {};
+   std::string uuid;
+   for (const char byte : device.uuid.bytes) uuid += std::format("{:02x}", static_cast<std::uint8_t>(byte));
+-  std::string identity =
+-      std::format("GMFSS mix 1|{}|sm{}.{}|{}|{}|{}|{}|{}|{}|{}|{}|{:.17g}|{}", device.name, device.major,
+-                  device.minor, uuid, driver, runtime, getInferLibVersion(), getInferLibBuildVersion(),
+-                  artifact, *manifest_sha, route, min_db, KIRARI_GMFSS_NATIVE_SOURCES);
++  std::string identity = std::format("GMFSS mix 1|{}|sm{}.{}|{}|{}|{}|{}|{}|{}|{}|{}|{:.17g}|{}|{}",
++                                     device.name, device.major, device.minor, uuid, driver, runtime,
++                                     getInferLibVersion(), getInferLibBuildVersion(), artifact, *manifest_sha,
++                                     route, min_db, KIRARI_GMFSS_NATIVE_SOURCES, KIRARI_GMFSS_NATIVE_CONFIG);
+   for (const auto& plan : plans) {
+     const auto sha = prepare::sha256_file_known(cache / core::path_from_utf8(plan));
+     if (!sha) return {};
+@@ -244,7 +251,6 @@
+   const auto give_up = [&](std::string why) {
+     out.lines.push_back(
+         std::format("GMFSS natif écarté, TensorRT garde la {} ({}×{} : {})", u.name, u.width, u.height, why));
+-    discard_conv_hints(u, hint_path, out);
+     return out;
+   };
+   if (auto ok = settled(u, false); !ok) return std::unexpected(std::move(ok.error()));
+@@ -274,7 +280,6 @@
+                         u.name, gmfss_mix::mix_name(piece_names(parts), hint->options), db, hint->db,
+                         (*pass_ms)[0], (*pass_ms)[1],
+                         std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count()));
+-        keep_conv_hints(u, hint_path, out);
+         return out;
+       }
+     }
+@@ -323,15 +328,13 @@
+       std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count()));
+   if (out.keep) {
+     parts.trim();
+-    keep_conv_hints(u, hint_path, out);
+     if (!hint_path.empty()) {
+       const auto saved =
+           core::write_text_atomically(hint_path, gmfss_mix::hint_text({mix->options, mix->db}));
+       if (!saved)
+         out.lines.push_back("GMFSS natif : verdict non gardé, l'essai se refera : " + saved.error().detail);
+     }
+-  } else
+-    discard_conv_hints(u, hint_path, out);
++  }
+   return out;
+ }
+ 
+--- a/src/gpu/cuda/backend/gmfss_pair_trial.cpp
++++ b/src/gpu/cuda/backend/gmfss_pair_trial.cpp
+@@ -130,6 +130,7 @@
+       reason = lost_refusal(lost, "GMFSS natif : réglage de la paire");
+     auto drained = drain_trial(scratch.stream, "GMFSS natif : fin du réglage de la paire");
+     if (!drained) reason = fused_trial::merge(std::move(reason), std::move(drained.error()));
++    gmfss_trial::discard_failed_conv_hints(hint_path, !shapes.empty(), drained.has_value(), reason);
+     return std::unexpected(std::move(reason));
+   }
+   const double tuning = std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count();
+@@ -155,7 +156,12 @@
+     full_->forget_trial_graphs();
+     flow_->forget_trial_graphs();
+   }
++  const bool drain_clean = drained.has_value();
+   outcome = fused_trial::finish_outcome(std::move(outcome), std::move(drained));
++  if (outcome)
++    gmfss_trial::finish_conv_hints(hint_path, native_->tuning(), *outcome);
++  else
++    gmfss_trial::discard_failed_conv_hints(hint_path, !shapes.empty(), drain_clean, outcome.error());
+   if (!outcome && fused_trial::fatal(outcome.error().code))
+     return std::unexpected(std::move(outcome.error()));
+   if (!outcome || !outcome->keep) native_.reset();
+--- a/src/gpu/cuda/backend/gmfss_fused_trial.cpp
++++ b/src/gpu/cuda/backend/gmfss_fused_trial.cpp
+@@ -330,6 +330,7 @@
+       reason = lost_refusal(lost, "GMFSS natif : réglage de la fusion");
+     auto drained = drain_trial(scratch.stream, "GMFSS natif : fin du réglage de la fusion");
+     if (!drained) reason = fused_trial::merge(std::move(reason), std::move(drained.error()));
++    gmfss_trial::discard_failed_conv_hints(hint_path, !shapes.empty(), drained.has_value(), reason);
+     return std::unexpected(std::move(reason));
+   }
+   const double tuning = std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count();
+@@ -358,7 +359,12 @@
+     full_->forget_trial_graphs();
+     ifnet_->forget_trial_graphs();
+   }
++  const bool drain_clean = drained.has_value();
+   outcome = fused_trial::finish_outcome(std::move(outcome), std::move(drained));
++  if (outcome)
++    gmfss_trial::finish_conv_hints(hint_path, native_->tuning(), *outcome);
++  else
++    gmfss_trial::discard_failed_conv_hints(hint_path, !shapes.empty(), drain_clean, outcome.error());
+   if (!outcome && fused_trial::fatal(outcome.error().code))
+     return std::unexpected(std::move(outcome.error()));
+   if (!outcome || !outcome->keep) native_.reset();
+--- a/tests/unit/gpu/fused_trial_refusal_test.cpp
++++ b/tests/unit/gpu/fused_trial_refusal_test.cpp
+@@ -6,6 +6,15 @@
+ 
+ namespace kirari::gpu::cuda {
+ 
++TEST_CASE("Essai composé : un indice fautif n'est oublié que sur un refus récupérable et drainé",
++          "[gpu][fused-trial-refusal]") {
++  CHECK(fused_trial::may_discard_hint(RefusalCode::FormatUnsupported, true, true));
++  CHECK_FALSE(fused_trial::may_discard_hint(RefusalCode::FormatUnsupported, false, true));
++  CHECK_FALSE(fused_trial::may_discard_hint(RefusalCode::FormatUnsupported, true, false));
++  CHECK_FALSE(fused_trial::may_discard_hint(RefusalCode::DeviceLost, true, true));
++  CHECK_FALSE(fused_trial::may_discard_hint(RefusalCode::Cancelled, true, true));
++}
++
+ TEST_CASE("Essai composé : le drainage ne déclassifie jamais un DeviceLost", "[gpu][fused-trial-refusal]") {
+   using Outcome = std::expected<std::string, Refusal>;
+   using Result = std::expected<void, Refusal>;
+--- a/docs/gmfss-natif.md
++++ b/docs/gmfss-natif.md
+@@ -211,10 +211,15 @@
+ 
+ Le choix positif de chaque unité est gardé dans `gmfss-mix-<empreinte>.verdict` (cache des moteurs). Cet indice
+ local lie la carte et son UUID, le pilote, CUDA/TensorRT, les sources de calcul, le manifeste, les octets des
+-plans et le trajet. Il ne remplace pas l'essai : au chargement suivant les convolutions sont de nouveau réglées,
+-les sorties du mélange reprises sont comparées à celles du moteur TensorRT (45 dB au minimum, et à moins
++plans, la configuration de compilation et le trajet. Le fichier associé `.formes` garde les formes ordinaires
++validées des convolutions (pas les pointeurs ni les chronos). Au chargement suivant, une forme encore admissible
++est comparée à la même référence du banc et chronométrée ; seule une forme confirmée évite la recherche complète.
++Les variantes groupées, les anneaux, les queues et l'IFNet conservent leurs essais. Les sorties du mélange
++reprises sont comparées à celles du moteur TensorRT (45 dB au minimum, et à moins
+ d'un dB sous le précédent verdict), puis le gain est remesuré par le même banc. Un indice absent, illisible,
+-incompatible ou non confirmé entraîne la recherche complète ; un refus de calcul conserve le repli ordinaire.
++incompatible ou non confirmé entraîne la recherche complète correspondante ; un refus de calcul conserve le
++repli ordinaire. Si un indice de formes était présent avant un refus récupérable et drainé, il est invalidé
++pour refaire le réglage au prochain chargement ; une perte de contexte ne modifie pas le cache.
+ Les essais A/B forcés ne lisent ni n'écrivent ces indices.
+ 
+ **Le réglage** (`gmfss_conv_tune.cu`, à la place du choix fixe de la tuile) : chaque convolution passe au banc

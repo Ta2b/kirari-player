@@ -124,6 +124,25 @@ Done BackendQueue::submit(Recording& recording, std::span<const TimelinePoint> e
   return extra_signals.empty() || !flush_signals ? Done{} : context_->flush();
 }
 
+Done BackendQueue::submit_shared(const SharedSubmission& submit) {
+  if (files_ != 1 || !submit)
+    return std::unexpected(Refusal{.code = RefusalCode::InputMismatch,
+                                   .detail = "soumission partagée sans file unique ou sans moteur"});
+  LaneState& state = lanes_[kMain];
+  if (state.value == 0 || !state.pending.empty()) {
+    waits_.assign(state.pending.begin(), state.pending.end());
+    if (state.value > 0) waits_.push_back(last());
+    const std::array ready{state.timeline.at(state.value + 1)};
+    if (auto joined = context_->enqueue_join(waits_, ready, state.file); !joined) return joined;
+    ++state.value;
+    state.pending.clear();
+  }
+  if (auto flushed = context_->flush(); !flushed) return flushed;
+  auto done = submit(last(), state.timeline.at(state.value + 1));
+  if (done) ++state.value;
+  return done;
+}
+
 std::expected<TimelinePoint, Refusal> BackendQueue::joined() {
   LaneState& state = lanes_[current_];
   if (files_ == 1) return last();

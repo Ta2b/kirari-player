@@ -30,6 +30,8 @@ struct GraphCounters {
   std::uint64_t replays = 0;
   std::uint64_t overflow = 0;
   std::uint64_t launch_failures = 0;
+  std::uint64_t forced_direct = 0;         // lancements demandés après l'ablation explicite
+  std::uint64_t preparation_failures = 0;  // contexte de capture ou admission refusés, avant capture
   friend bool operator==(const GraphCounters&, const GraphCounters&) = default;
 };
 
@@ -80,6 +82,7 @@ class GraphBook {
     }
     found->used = tick_;
     const std::size_t index = static_cast<std::size_t>(found - entries_.begin());
+    if (tick_ < found->retry_warm) return {.step = GraphStep::Direct};
     if (found->ready) {
       ++counters_.replays;
       // Assez de rejeux de suite sans refus : les échecs passés (un retour de veille, des heures plus tôt)
@@ -136,7 +139,32 @@ class GraphBook {
     }
   }
 
-  bool off() const { return off_; }
+  // Le contexte de capture attaché à cette clé a disparu ou n'a pas pu être chauffé : une nouvelle
+  // capture exige d'abord un warm. Les consommateurs sans contexte persistant gardent captured/launch_failed.
+  void rewarm(std::size_t index) {
+    if (index >= entries_.size()) return;
+    Entry& entry = entries_[index];
+    entry.warmed = false;
+    entry.ready = false;
+    entry.retry_warm = 0;
+  }
+
+  // Refus de préparation (mémoire, nombre de contextes) : temporiser cette seule clé. Un graphe déjà
+  // prêt pour une autre clé reste utilisable, et le refus n'est pas une erreur de capture CUDA.
+  void defer_warm(std::size_t index, std::string_view reason, std::uint64_t delay = kRetryAfterDirect) {
+    if (index >= entries_.size()) return;
+    rewarm(index);
+    entries_[index].retry_warm = tick_ + delay;
+    ++counters_.preparation_failures;
+    if (!preparation_said_) {
+      preparation_said_ = true;
+      notice_ =
+          std::format("graphes CUDA : préparation refusée, lancements directs pour cette clé ({})", reason);
+    }
+  }
+
+  bool off() const { return forced_ || off_; }
+  bool forced() const { return forced_; }
   const GraphCounters& counters() const { return counters_; }
   std::size_t size() const { return entries_.size(); }
   // Le mot pour le journal du backend, une fois ; vide sinon.
@@ -146,15 +174,29 @@ class GraphBook {
   void clear() {
     entries_.clear();
     overflow_said_ = false;
+    preparation_said_ = false;
     capture_streak_ = 0;
     launch_streak_ = 0;
     healthy_ = 0;
     off_ = false;
     direct_ = 0;
   }
+  // Le chargement et la qualification gardent leur chemin normal. Une fois la recette choisie, l'ablation
+  // commence une période de mesure distincte : pas de recapture, même après clear ou la durée de réessai.
+  void force_direct() {
+    if (forced_) return;
+    clear();
+    counters_ = {};
+    notice_.clear();
+    forced_ = true;
+  }
 
  private:
   bool still_off() {
+    if (forced_) {
+      ++counters_.forced_direct;
+      return true;
+    }
     if (!off_) return false;
     if (++direct_ < kRetryAfterDirect) return true;
     off_ = false;
@@ -171,6 +213,7 @@ class GraphBook {
     bool warmed = false;
     bool ready = false;
     std::uint64_t used = 0;  // tick_ du dernier tirage
+    std::uint64_t retry_warm = 0;
   };
   std::size_t capacity_;
   int attempts_;
@@ -178,7 +221,9 @@ class GraphBook {
   std::size_t last_ = 0;
   GraphCounters counters_;
   bool off_ = false;
+  bool forced_ = false;
   bool overflow_said_ = false;
+  bool preparation_said_ = false;
   std::uint64_t tick_ = 0;
   std::uint64_t healthy_ = 0;  // rejeux de suite sans refus
   int capture_streak_ = 0;     // refus de capture de suite

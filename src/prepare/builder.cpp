@@ -25,6 +25,7 @@
 #include "prepare/cache_io.h"
 #include "prepare/key_lock.h"
 #include "prepare/log.h"
+#include "prepare/prebuilt_plan.h"
 #include "prepare/process.h"
 #include "prepare/sha256.h"
 #include "prepare/trtexec_progress.h"
@@ -103,7 +104,7 @@ std::string unreachable_by_trtexec(const std::vector<fs::path>& paths) {
   return {};
 }
 
-// Le verrou du GPU (device_timing_cache), sans attendre s'il est libre ; sinon l'OSD dit
+// Le verrou du GPU, commun à tous les profils de recherche, sans attendre s'il est libre ; sinon l'OSD dit
 // pourquoi la construction ne démarre pas, et l'attente reste annulable.
 std::expected<KeyLock, Refusal> lock_device(const fs::path& timing_cache, gpu::Progress& progress) {
   fs::path lock_file = timing_cache;
@@ -206,11 +207,17 @@ void clear_strike(const fs::path& timing_cache) {
   fs::remove(strike_file(timing_cache), error);
 }
 
+fs::path timing_cache_path(const TrtexecConfig& config, std::string_view profile = {}) {
+  const std::string id =
+      sha256_hex(config.runtime.token() + "\n" + config.device.token() + std::string(profile)).substr(0, 16);
+  return config.cache_dir / std::format("aji-timing-{}.cache", id);
+}
+
 }  // namespace
 
 std::filesystem::path device_timing_cache(const TrtexecConfig& config) {
-  const std::string id = sha256_hex(config.runtime.token() + "\n" + config.device.token()).substr(0, 16);
-  return config.cache_dir / std::format("aji-timing-{}.cache", id);
+  const auto tuning = tuning_arguments(config.tuning);
+  return timing_cache_path(config, tuning ? tuning_identity(*tuning) : std::string{});
 }
 
 std::expected<BuildPlan, Refusal> plan_build(const TrtexecConfig& config, const gpu::ModelSpec& model,
@@ -219,6 +226,8 @@ std::expected<BuildPlan, Refusal> plan_build(const TrtexecConfig& config, const 
   if (!recipe) return std::unexpected(recipe.error());
   auto profile = profile_shapes(source.input, shapes);
   if (!profile) return std::unexpected(profile.error());
+  auto tuning = tuning_arguments(config.tuning);
+  if (!tuning) return std::unexpected(tuning.error());
   BuildPlan plan;
   plan.settings = engine_settings(*recipe, source.input.name, *profile, source.twins);
   plan.label = shapes_label(shapes);
@@ -238,13 +247,22 @@ std::expected<BuildPlan, Refusal> plan_build(const TrtexecConfig& config, const 
     plan.settings += format;
     plan.command.kept += format;
   }
-  auto name = engine_name({.content = source.content_key,
-                           .settings = plan.settings,
-                           .runtime = config.runtime.token(),
-                           .device = config.device.token(),
-                           .build_environment = command_line_version()});
+  plan.tuning = std::move(*tuning);
+  plan.settings += tuning_identity(plan.tuning);
+  const EngineIdentity identity{.content = source.content_key,
+                                .settings = plan.settings,
+                                .runtime = config.runtime.token(),
+                                .device = config.device.token(),
+                                .build_environment = command_line_version()};
+  auto name = engine_name(identity);
   if (!name) return std::unexpected(name.error());
   plan.engine_file = std::move(*name);
+  // Une identité portable incomplète ne gêne jamais le cache historique ou la construction locale.
+  if (config.runtime.cuda_runtime > 0 && config.runtime.headers_build > 0) {
+    if (auto portable = prebuilt_engine_name(identity, config.device, prebuilt_platform(),
+                                             config.prebuilt_builder_sha256, config.prebuilt_runtime_build))
+      plan.prebuilt_file = std::move(*portable);
+  }
   plan.engine = config.cache_dir / plan.engine_file;
   plan.log_file = plan.engine;
   plan.log_file += ".build.log";
@@ -252,8 +270,11 @@ std::expected<BuildPlan, Refusal> plan_build(const TrtexecConfig& config, const 
   return plan;
 }
 
-TrtexecBuilder::TrtexecBuilder(TrtexecConfig config, EngineCheck check)
-    : config_(std::move(config)), check_(std::move(check)), log_(make_logger()) {}
+TrtexecBuilder::TrtexecBuilder(TrtexecConfig config, EngineCheck check, EngineCheck import_check)
+    : config_(std::move(config)),
+      check_(std::move(check)),
+      import_check_(std::move(import_check)),
+      log_(make_logger()) {}
 
 std::expected<gpu::Artifact, Refusal> TrtexecBuilder::build(const gpu::ModelSpec& model,
                                                             const gpu::ShapeSet& shapes,
@@ -261,11 +282,6 @@ std::expected<gpu::Artifact, Refusal> TrtexecBuilder::build(const gpu::ModelSpec
   if (config_.runtime.major < 11) {
     return std::unexpected(Refusal{RefusalCode::FieldOutOfRange,
                                    "TensorRT " + config_.runtime.token() + " : trtexec 11 ou plus attendu"});
-  }
-  if (config_.trtexec.empty()) {
-    return std::unexpected(Refusal{RefusalCode::FieldMissing,
-                                   "trtexec absent du dossier du moteur, ou d'empreinte inattendue : "
-                                   "réinstallez le moteur TensorRT"});
   }
   auto source = read_model(model, config_.input_name);
   if (!source) return std::unexpected(source.error());
@@ -284,8 +300,54 @@ std::expected<gpu::Artifact, Refusal> TrtexecBuilder::build(const gpu::ModelSpec
       .max_wait = std::chrono::duration_cast<std::chrono::milliseconds>(kMaxLockWait + 2 * config_.timeout +
                                                                         std::chrono::minutes(1)),
       .on_wait = [&progress] { report(progress, 0.0F, "Waiting for another build of this engine"); }};
+  bool built_locally = false;
   auto produced = produce_once(
-      entry, [&](const fs::path& output) { return run(*plan, model, *source, output, progress); },
+      entry,
+      [&](const fs::path& output) -> std::expected<void, Refusal> {
+        // Le cache local prime : ce producteur n'est appelé que si sa clé locale n'est pas réutilisable.
+        if (config_.prebuilt_plans && !plan->prebuilt_file.empty()) {
+          for (const auto& prebuilt : *config_.prebuilt_plans) {
+            if (prebuilt.name != plan->prebuilt_file) continue;
+            const auto& verify = import_check_ ? import_check_ : check_;
+            auto imported = [&]() -> std::expected<void, Refusal> {
+              if (!verify) return refuse(RefusalCode::FieldMissing, "vérification du plan indisponible");
+              if (auto copied = copy_prebuilt_plan(prebuilt, output, progress.stop); !copied) return copied;
+              if (auto loaded = verify(output); !loaded) return loaded;
+              auto after = read_model(model, config_.input_name);
+              if (!after) return std::unexpected(after.error());
+              if (after->content_key != source->content_key)
+                return refuse(RefusalCode::ModelMismatch, "modèle modifié pendant l'import du plan");
+              return {};
+            }();
+            if (imported) {
+              log_->info("{} {} : plan préconstruit {} validé", model.id, plan->label, prebuilt.name);
+              report(progress, 1.0F, "Done");
+              return {};
+            }
+            log_->warn("{} {} : plan préconstruit refusé : {}", model.id, plan->label,
+                       imported.error().detail);
+            if (config_.cache_only || imported.error().code == RefusalCode::Cancelled) return imported;
+            std::error_code error;
+            fs::remove(output, error);
+            if (error)
+              return std::unexpected(io_refusal("retrait du plan préconstruit refusé", output, error));
+            break;  // le manifeste refuse les doublons ; le constructeur est le seul autre candidat
+          }
+        }
+        // La désérialisation d'un plan déjà présent n'a pas besoin du constructeur. En revanche une
+        // absence ou une empreinte de plan invalide ne doit jamais lancer un constructeur interdit.
+        if (config_.cache_only)
+          return std::unexpected(
+              Refusal{RefusalCode::FieldMissing,
+                      "plan TensorRT absent ou invalide ; construction locale désactivée"});
+        if (config_.trtexec.empty())
+          return std::unexpected(Refusal{RefusalCode::FieldMissing,
+                                         "plan TensorRT indisponible ; trtexec absent du dossier du moteur, "
+                                         "ou d'empreinte inattendue"});
+        auto built = run(*plan, model, *source, output, progress);
+        built_locally = built.has_value();
+        return built;
+      },
       progress.stop);
   if (!produced) {
     log_->warn("{} {} : {} ({})", model.id, plan->label, produced.error().detail,
@@ -296,6 +358,12 @@ std::expected<gpu::Artifact, Refusal> TrtexecBuilder::build(const gpu::ModelSpec
     log_->info("{} {} : moteur en cache {}", model.id, plan->label, plan->engine_file);
     report(progress, 1.0F, "Engine in cache");
   }
+  // Sous le nom réellement publié et seulement après une construction neuve avec le trtexec prévu par le
+  // module. Le fabricant peut reprendre cette association après qualification (jamais signer un simple
+  // cache).
+  if (built_locally && !plan->prebuilt_file.empty() &&
+      config_.trtexec_sha256 == config_.prebuilt_builder_sha256)
+    log_->info("plan portable : {} = {}", plan->prebuilt_file, utf8_path(plan->engine));
   return gpu::Artifact{
       .cache_key = plan->engine_file, .path = plan->engine, .reused = *produced == Production::Reused};
 }
@@ -395,7 +463,7 @@ std::expected<void, Refusal> TrtexecBuilder::run(const BuildPlan& plan, const gp
                                                  const ModelSource& source, const fs::path& output,
                                                  gpu::Progress& progress) const {
   const fs::path timing_cache = device_timing_cache(config_);
-  auto device = lock_device(timing_cache, progress);
+  auto device = lock_device(timing_cache_path(config_), progress);
   if (!device) return std::unexpected(std::move(device.error()));
   if (auto replaced = trtexec_replaced(config_)) return std::unexpected(std::move(*replaced));
   const fs::path staged_cache = output.parent_path() / "timing.cache";
@@ -415,7 +483,7 @@ std::expected<void, Refusal> TrtexecBuilder::run(const BuildPlan& plan, const gp
                                  .engine = output,
                                  .timing_cache = staged_cache,
                                  .layer_info = staged_layers},
-                                plan.command.kept, config_.cuda_device),
+                                plan.command.kept, config_.cuda_device, plan.tuning),
       .timeout = config_.timeout,
   };
   log_->info("{} {} : construction de {}", model.id, plan.label, plan.engine_file);

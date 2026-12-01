@@ -1,0 +1,12 @@
+
+Fatbin elf code:
+================
+arch = sm_89
+code version = [1,8]
+host = linux
+compile_size = 64bit
+identifier = /tmp/kirari-rife-verdict-v3.9Xrwaa/src/src/gpu/cuda/backend/rife_native_net.cu
+
+Resource usage:
+ Common:
+  GLOBAL:0

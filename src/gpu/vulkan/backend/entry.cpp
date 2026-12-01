@@ -2,10 +2,18 @@
 // bibliothèque (entry_points.h).
 #include "gpu/vulkan/backend/entry_points.h"
 
+#if defined(KIRARI_VULKAN_SHARED_MODELS)
+#include "gpu/vulkan/backend/shared_models/shared_models.h"
+#endif
+
 namespace {
 
 kirari::gpu::vk::BackendOptions vulkan_options() {
+#if defined(KIRARI_VULKAN_SHARED_MODELS)
+  return {.shared_models = kirari::gpu::vk::make_shared_model_provider};
+#else
   return {};
+#endif
 }
 
 }  // namespace

@@ -1,0 +1,2 @@
+src/app/play/settings_toml.cpp : kirari::app::play::settings_from_table grossit : CCN 39 → 40, 152 → 152 lignes
+::error::complexité : découper la fonction (tools/ci/check-complexity.py)

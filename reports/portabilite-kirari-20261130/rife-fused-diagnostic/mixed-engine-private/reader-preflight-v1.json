@@ -1,0 +1,116 @@
+{
+  "scope": "CPU only; 640x360 true reader cut/EOF fixture separate from archived stage pairs, no GPU",
+  "module_sha256": "b1bda63d8f1e8e4c58c2ff73a9edd3db0388d88afc268a3a351ef01fc29bb80f",
+  "reader_sha256": "d4945a8f8da6c82cfa146fd9d7fac7a56208e58910d48d2c41f86dc308659443",
+  "source": {
+    "file": "/home/ta2b/Downloads/[MTBB] Shingeki no Kyojin S1 (BD 1080p)/[MTBB] Shingeki no Kyojin - 01v2 (BD 1080p) [0FE64CCD].mkv",
+    "bytes": 3938751231,
+    "sha256": "ddc246d71ef9b54dddce34414fd92d06797f930137bef7064bbb949bc4f2ec38",
+    "segments_seconds": [
+      220,
+      480
+    ]
+  },
+  "clip": {
+    "file": "/dev/shm/kirari-rife-engine-private-v1/qualification/scene-cut-640x360.mkv",
+    "sha256": "a76f16b44fa60435436850f1362b38b39d59b76f63376e237c9a1e868a45bf56",
+    "bytes": 1680931,
+    "frames": 192,
+    "size": [
+      640,
+      360
+    ],
+    "duration": 8.008,
+    "cut_frame": 96,
+    "cut_mean_abs_luma_preview": 0.19529888033866882,
+    "cut_rms_luma_preview": 0.243353933095932,
+    "within_segment_median_abs_luma_delta": 0.013050619512796402,
+    "ffmpeg_argv": [
+      "ffmpeg",
+      "-nostdin",
+      "-hide_banner",
+      "-loglevel",
+      "error",
+      "-hwaccel",
+      "none",
+      "-threads",
+      "2",
+      "-ss",
+      "220",
+      "-t",
+      "4.3",
+      "-i",
+      "/home/ta2b/Downloads/[MTBB] Shingeki no Kyojin S1 (BD 1080p)/[MTBB] Shingeki no Kyojin - 01v2 (BD 1080p) [0FE64CCD].mkv",
+      "-hwaccel",
+      "none",
+      "-threads",
+      "2",
+      "-ss",
+      "480",
+      "-t",
+      "4.3",
+      "-i",
+      "/home/ta2b/Downloads/[MTBB] Shingeki no Kyojin S1 (BD 1080p)/[MTBB] Shingeki no Kyojin - 01v2 (BD 1080p) [0FE64CCD].mkv",
+      "-filter_complex_threads",
+      "2",
+      "-filter_complex",
+      "[0:v:0]scale=640:360:flags=bicubic,setsar=1,fps=24000/1001,trim=end_frame=96,setpts=PTS-STARTPTS[a];[1:v:0]scale=640:360:flags=bicubic,setsar=1,fps=24000/1001,trim=end_frame=96,setpts=PTS-STARTPTS[b];[a][b]concat=n=2:v=1:a=0[v]",
+      "-map",
+      "[v]",
+      "-an",
+      "-sn",
+      "-c:v",
+      "libx264",
+      "-threads",
+      "2",
+      "-preset",
+      "fast",
+      "-crf",
+      "18",
+      "-g",
+      "96",
+      "-sc_threshold",
+      "0",
+      "-pix_fmt",
+      "yuv420p",
+      "-n",
+      "/dev/shm/kirari-rife-engine-private-v1/qualification/scene-cut-640x360.mkv"
+    ]
+  },
+  "profile": "/dev/shm/kirari-rife-engine-private-v1/qualification/profil",
+  "cache_root": "/dev/shm/kirari-rife-engine-private-v1/qualification/profil/.cache/kirari",
+  "cache_sha256": {
+    "rife_v4.25-fusion3-384x640-de0fb71ae50fe082-bloc1.fp32-ec146ae6e7f3c7e4.ajpvk": "c11d9c64319bfc624333c203f81c6c4aeefa6e289fabc008e922309f313ba550",
+    "rife_v4.25-fusion3-384x640-de0fb71ae50fe082-bloc0.fp32-106061c0715a9442.ajpvk": "90ebb4d46f4f4270987b57455d30dabaeee141fd1317797c37aa056fb67bf802",
+    "rife_v4.25-fusion3-384x640-de0fb71ae50fe082-encode.fp32-847cf0be635ba914.ajpvk": "63722acd7495a6ba7d52dcae2e401cf8b3cb41400db7897eada9f32aad477071",
+    "rife_v4.25-fusion3-384x640-de0fb71ae50fe082-bloc4-76e46e7c06b184bf.ajpvk": "83c9c48e5fd27c9cd705a530ab7c2c3e19310689a301c2ac5e0eb38239a0097b",
+    "rife_v4.25-fusion3-384x640-de0fb71ae50fe082-bloc3-fcb439a067e9503d.ajpvk": "0fa2e6a39df5a3cadb01e3813f0b0c741799d80b3dccabc922f75c048220bce0",
+    "rife_v4.25-fusion3-384x640-de0fb71ae50fe082-bloc2-5f980a30c9e80476.ajpvk": "9117c38c70e4d5365e8920687acc52999b7da42d40c6e1c58291c34aaff5afc8"
+  },
+  "autotune_sha256": "897762df37418f169647c57fe8f5c5e9d7561b0e712eee0b0bf6b5b9024568cb",
+  "derived_model_sha256": {
+    "rife_v4.25-fusion3-384x640-de0fb71ae50fe082-encode.onnx": "8c6bf2e48ddbe7f083c6a7ee7843294cc8740f1b6b364703bdb8a58c09e6f6d0",
+    "rife_v4.25-fusion3-384x640-de0fb71ae50fe082-encode.fp32.onnx": "acea278171d115c6f147f3a1155b0a23472eb7d9e0aa4024bc2e8278687110e6",
+    "rife_v4.25-fusion3-384x640-de0fb71ae50fe082-bloc0.onnx": "d659a45e22ba02235d382c01fbc95f07987ed674c6950c9f214cf97d566ffb70",
+    "rife_v4.25-fusion3-384x640-de0fb71ae50fe082-bloc0.fp32.onnx": "319a3bb21c58d0a8ad3b8bbe5cb41949bb8dd472cd6242dc299a188606c0a5c8",
+    "rife_v4.25-fusion3-384x640-de0fb71ae50fe082-bloc1.onnx": "c6ee0be4411524b5cb520883f599b1feb3561d608196f40aa0bb17c6d89b8df5",
+    "rife_v4.25-fusion3-384x640-de0fb71ae50fe082-bloc1.fp32.onnx": "a571c2aa91d32a5ea124f9cb10b33d9ba2b5bb44074184b7f55516cec94aa3fb",
+    "rife_v4.25-fusion3-384x640-de0fb71ae50fe082-bloc2.onnx": "9eda34d0c196bad7619ca940a924d74bbaf5d257864053d0e5e811b272116f2e",
+    "rife_v4.25-fusion3-384x640-de0fb71ae50fe082-bloc3.onnx": "6327baa93333ee5be353c87e32a91d7e43e7718e33f78de8fb3f3c98713a8d6d",
+    "rife_v4.25-fusion3-384x640-de0fb71ae50fe082-bloc4.onnx": "6118b4fa1897d671cea4f740abbb8347e6b038177149660dfc90b3da0e161a6f"
+  },
+  "settings_sha256": {
+    "initial": "ae4a3d5f1e24a50c3ca5e2767c9bc3d0a320be94f202bca01499dd5ba4195855",
+    "warm": "2c5d5f25cc71ff6d71f997693a9542b7d53d9061c54bda4bee1e95f124f9f906",
+    "span": "8bb5f670b4368d3753f13f6164bf6dcd208fb70cd86527e8e7ffc57b5cdc065a"
+  },
+  "rife_model": {
+    "path": "/dev/shm/kirari-rife-engine-private-v1/models/rife/rife_v4.25.onnx",
+    "sha256": "de0fb71ae50fe082eb3903fd5cf752063dea5e9fd61e8bbf3c4577e11b877c9c"
+  },
+  "span_model_optional": {
+    "path": "/dev/shm/kirari-rife-engine-private-v1/models/onnx/2x_AnimeJaNai_HD_V3.1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx",
+    "sha256": "b308e93c3dda3c4f9f968295b2b7b8d1c0583a711bca53a08d51134d9d1cbd5c"
+  },
+  "gpu_accessed": false
+}

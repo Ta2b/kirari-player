@@ -1,0 +1,4 @@
+{
+  "LD_LIBRARY_PATH": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/trt-11.5-candidat/TensorRT-11.5.0.63/lib:/opt/cuda/lib64",
+  "version": 110500
+}

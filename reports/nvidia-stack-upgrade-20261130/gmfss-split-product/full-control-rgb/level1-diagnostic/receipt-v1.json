@@ -1,0 +1,242 @@
+{
+  "case": "mire-translation",
+  "plan_sha256": "1307f8e585b989ca0e0226853335083703c14eee45090e09678100a7bbb19c32",
+  "mixed_model_sha256": "2dfc473a9240dd49fe8e405c7f6f67f4564a5c9d3fe017156deef291320487a3",
+  "stock_model_sha256": "d69a40b565a3bf7041523f045ddc6b53cac724228a68b51211b4a4e2104cef6a",
+  "cut_sha256": "3334c05e6834c7d64a7a148160219ab7f2179190853046640e1adcbbaf218df1",
+  "ort": "1.31.0",
+  "input_sha256": "f570c3297d669f03f1741b3ca780c4c5c472f2eb4dc73994bb363951be269c06",
+  "oracle_nine_bindings_exact": true,
+  "cut_two_flows_exact": true,
+  "independent_sparse_middle_vs_cut": {
+    "rmse": 1.2809118015354822e-06,
+    "max_abs": 1.6532437228988783e-05,
+    "p99_abs": 6.3030577084077855e-06
+  },
+  "actual_level1_sha256": {
+    "/Div_1_output_0": "cf23bf5904596449c1b79701a7804578b94e2dbf87e305e93347967d659eed54",
+    "/Div_2_output_0": "2234a881a349f270efa02abc90041190e9803dffcae5d5999610589374b7ae6e"
+  },
+  "actual_binding_mask_flips": [
+    174,
+    176
+  ],
+  "held_out": "pixels interm\u00e9diaires (y+x) pairs, fit sur les autres",
+  "results": {
+    "real_mixed": {
+      "output_delta": {
+        "rmse": 0.003058140075039322,
+        "max_abs": 0.131805419921875,
+        "p99_abs": 0.011432647705078125
+      },
+      "resize_residual": {
+        "rmse": 2.5458513872544944e-06,
+        "max_abs": 3.26193754892204e-05,
+        "p99_abs": 1.254784387614814e-05
+      },
+      "resize_residual_energy_fraction": 6.930289052226891e-07,
+      "learned_middle_fit_residual": {
+        "rmse": 0.0005610114532649274,
+        "max_abs": 0.03971816600518378,
+        "p99_abs": 0.0016170139875224584
+      },
+      "learned_middle_residual_energy_fraction": 0.1198466935593256,
+      "held_out_learned": [
+        {
+          "reference": {
+            "rmse": 0.0015485036588000608,
+            "max_abs": 0.0714948712639209,
+            "p99_abs": 0.005179091856951763
+          },
+          "residual": {
+            "rmse": 0.0005939219231821792,
+            "max_abs": 0.042119911685179985,
+            "p99_abs": 0.0016205026589577924
+          },
+          "residual_energy_fraction": 0.1471073056802724
+        },
+        {
+          "reference": {
+            "rmse": 0.0016825910093626656,
+            "max_abs": 0.05908834321644654,
+            "p99_abs": 0.006264953608341317
+          },
+          "residual": {
+            "rmse": 0.0005941294139682041,
+            "max_abs": 0.03402896259262431,
+            "p99_abs": 0.0016094617626013282
+          },
+          "residual_energy_fraction": 0.12468235011685808
+        }
+      ],
+      "inferred_preflow_delta": {
+        "rmse": 0.0009909134369677382,
+        "max_abs": 0.05414329396179734,
+        "p99_abs": 0.0024469712692237085
+      },
+      "reprojected_residual": {
+        "rmse": 0.0008450418312684084,
+        "max_abs": 0.054233551025390625,
+        "p99_abs": 0.0026464462280273438
+      },
+      "reprojected_residual_energy_fraction": 0.07635573604204908,
+      "replayed_mask_flips": [
+        174,
+        175
+      ],
+      "fitted_upstream_only_mask_flips": [
+        174,
+        182
+      ],
+      "remaining_error_mask_flips": [
+        32,
+        37
+      ]
+    },
+    "upstream_positive": {
+      "output_delta": {
+        "rmse": 0.0030581456921863824,
+        "max_abs": 0.017120361328125,
+        "p99_abs": 0.008351674973964648
+      },
+      "resize_residual": {
+        "rmse": 2.505602323987805e-06,
+        "max_abs": 3.104619788181647e-05,
+        "p99_abs": 1.2307311696665534e-05
+      },
+      "resize_residual_energy_fraction": 6.712865459581157e-07,
+      "learned_middle_fit_residual": {
+        "rmse": 2.464975070167317e-06,
+        "max_abs": 3.426561686032401e-05,
+        "p99_abs": 1.2099795496396312e-05
+      },
+      "learned_middle_residual_energy_fraction": 2.178572465014001e-06,
+      "held_out_learned": [
+        {
+          "reference": {
+            "rmse": 0.0016792430537286203,
+            "max_abs": 0.008551359796165111,
+            "p99_abs": 0.0045463713659306525
+          },
+          "residual": {
+            "rmse": 2.874427535331623e-06,
+            "max_abs": 4.087967477938489e-05,
+            "p99_abs": 1.4071744933030185e-05
+          },
+          "residual_energy_fraction": 2.9300538898665033e-06
+        },
+        {
+          "reference": {
+            "rmse": 0.001659403570288063,
+            "max_abs": 0.008235199982193984,
+            "p99_abs": 0.004523339953600542
+          },
+          "residual": {
+            "rmse": 2.8443694392619043e-06,
+            "max_abs": 3.10542859086522e-05,
+            "p99_abs": 1.4017364538611318e-05
+          },
+          "residual_energy_fraction": 2.9381094314731686e-06
+        }
+      ],
+      "inferred_preflow_delta": {
+        "rmse": 0.0007154613598365484,
+        "max_abs": 0.0028878279675569438,
+        "p99_abs": 0.0018430962724630883
+      },
+      "reprojected_residual": {
+        "rmse": 2.3704617348400677e-06,
+        "max_abs": 4.57763671875e-05,
+        "p99_abs": 1.52587890625e-05
+      },
+      "reprojected_residual_energy_fraction": 6.008271578882706e-07,
+      "replayed_mask_flips": [
+        814,
+        778
+      ],
+      "fitted_upstream_only_mask_flips": [
+        814,
+        778
+      ],
+      "remaining_error_mask_flips": [
+        1,
+        0
+      ],
+      "known_preflow_delta_recovery": {
+        "rmse": 6.793698701113327e-07,
+        "max_abs": 6.914326765595602e-05,
+        "p99_abs": 2.1142803726130102e-06
+      }
+    },
+    "logits_positive": {
+      "output_delta": {
+        "rmse": 0.003150068144370177,
+        "max_abs": 0.31218719482421875,
+        "p99_abs": 0.006596693396568182
+      },
+      "resize_residual": {
+        "rmse": 2.4699845125208467e-06,
+        "max_abs": 3.133077707493129e-05,
+        "p99_abs": 1.2157599808792668e-05
+      },
+      "resize_residual_energy_fraction": 6.148208153994695e-07,
+      "learned_middle_fit_residual": {
+        "rmse": 0.0023388868314227463,
+        "max_abs": 0.25814889556110854,
+        "p99_abs": 0.005178467619392712
+      },
+      "learned_middle_residual_energy_fraction": 0.8601540820530091,
+      "held_out_learned": [
+        {
+          "reference": {
+            "rmse": 0.0023365024230657923,
+            "max_abs": 0.15674353735266902,
+            "p99_abs": 0.0049887409625530964
+          },
+          "residual": {
+            "rmse": 0.002739627846768467,
+            "max_abs": 0.20184835773447354,
+            "p99_abs": 0.0059819560212394105
+          },
+          "residual_energy_fraction": 1.374835293285015
+        },
+        {
+          "reference": {
+            "rmse": 0.0025384886148959777,
+            "max_abs": 0.1529155388889152,
+            "p99_abs": 0.004881584407396278
+          },
+          "residual": {
+            "rmse": 0.002986319762194059,
+            "max_abs": 0.16561469009647586,
+            "p99_abs": 0.005969757350259578
+          },
+          "residual_energy_fraction": 1.3839556615066921
+        }
+      ],
+      "inferred_preflow_delta": {
+        "rmse": 0.0014539800129139044,
+        "max_abs": 0.08669002971289669,
+        "p99_abs": 0.002393098754916531
+      },
+      "reprojected_residual": {
+        "rmse": 0.002757995015664096,
+        "max_abs": 0.28548431396484375,
+        "p99_abs": 0.006842627227306261
+      },
+      "reprojected_residual_energy_fraction": 0.7665615934159075,
+      "replayed_mask_flips": [
+        101,
+        96
+      ],
+      "fitted_upstream_only_mask_flips": [
+        47,
+        42
+      ],
+      "remaining_error_mask_flips": [
+        96,
+        98
+      ]
+    }
+  }
+}

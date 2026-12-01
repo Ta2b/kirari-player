@@ -1,0 +1,5 @@
+package	version	wheel_sha256	url
+pnnx	20261020	d50d921e5897293d616444191c1a2dc5366423c81bdb4bd22a985fe8071cf17c	https://files.pythonhosted.org/packages/5c/b7/9665ea73f6503fea4f30abbd3eebcea1c8500095496167761a15482354bc/pnnx-20261020-py3-none-manylinux2014_x86_64.manylinux_2_17_x86_64.whl
+ncnn	1.0.20261020	fe5e25b45554d9cafbcd6ed03160bf91e7b24dfab9160215004142a85572d000	https://files.pythonhosted.org/packages/6e/2c/0cd6760551ac7659cbb3e7290489fa125371e3d100ea15eb55ded3d9e3c7/ncnn-1.0.20261020-cp312-cp312-manylinux_2_24_x86_64.manylinux_2_28_x86_64.whl
+mnn	3.6.2	0da1d17633bd031fb96354dafc548d5f8ab329754dc406761a2b362b8dc439d2	https://files.pythonhosted.org/packages/ef/66/efe5e73fabbf0df6cff0b6c71e4c840c768958aaf6afcf94d63a19bd844e/mnn-3.6.2-cp312-cp312-manylinux2014_x86_64.manylinux_2_17_x86_64.whl
+ncnn-cpp-ubuntu2404-shared	20261020	996e07a787550b782dd5891a2a60d7fa5d8f84452bb2f244ce0f3f9c01417842	https://github.com/Tencent/ncnn/releases/download/20261020/ncnn-20261020-ubuntu-2404-shared.zip

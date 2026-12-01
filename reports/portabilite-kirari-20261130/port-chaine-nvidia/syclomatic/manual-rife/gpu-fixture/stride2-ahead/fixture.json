@@ -1,0 +1,45 @@
+{
+  "case": "native-rife-stride2-ahead-fp32-accumulator",
+  "workgroup": [
+    128,
+    1,
+    1
+  ],
+  "dispatch": [
+    1,
+    1,
+    1
+  ],
+  "output_shape": [
+    4,
+    32,
+    16
+  ],
+  "output_values": 2048,
+  "shared_bytes": 32768,
+  "push_offsets_and_lengths": [
+    0,
+    14040,
+    28080,
+    768
+  ],
+  "shader_sha256": "6cceaab0a87ef941702d48bf77ef5cc9d6d9ce3485b9c8568763f0518365bd68",
+  "files": {
+    "input.f16": {
+      "bytes": 30720,
+      "sha256": "e93f23ec437c398661df4fe0d7e49dc4724c43c77d44d8798fe40193f2134bf1"
+    },
+    "weights.u32": {
+      "bytes": 9216,
+      "sha256": "34957488622721decbfe7cf3669934283bfa9917d773928a4b7fe6694062faed"
+    },
+    "output.ref.f32": {
+      "bytes": 8192,
+      "sha256": "4ebe002cc9ab32c73f5034c9b65aade396514605f9271e5590dc29bae82aef5c"
+    },
+    "push.u64": {
+      "bytes": 32,
+      "sha256": "16702e41fb85335ff8a317b1a716adb64c1813be1b50e784e9a23c47ec246df7"
+    }
+  }
+}

@@ -1,0 +1,11 @@
+[
+  "/home/ta2b/.local/share/kirari/backends/tensorrt/11.3.0.99/trtexec",
+  "--loadEngine=/tmp/kirari-tfix-b2-hwc8.cqlP76/run-v2/candidate/model.plan",
+  "--device=0",
+  "--loadInputs=/aligner/blocks.2/Concat_output_0:/tmp/kirari-tfix-b2-hwc8.cqlP76/run-v2/parity/synth-0/raw-_hvalh3p/packed.f16",
+  "--warmUp=0",
+  "--duration=0",
+  "--iterations=1",
+  "--dumpRawBindingsToFile",
+  "--exportLayerInfo=/tmp/kirari-tfix-b2-hwc8.cqlP76/run-v2/parity/synth-0/B/layers.json"
+]

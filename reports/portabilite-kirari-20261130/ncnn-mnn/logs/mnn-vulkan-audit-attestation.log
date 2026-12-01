@@ -1,0 +1,11 @@
+ .../vulkan/buffer/backend/VulkanBackend.cpp        |  7 +++
+ source/core/Pipeline.cpp                           | 62 ++++++++++++++++++++++
+ 2 files changed, 69 insertions(+)
+49c4a7d56ecdabf69c61c9a5156d8a5e752580dab15e917e23a3d4eba07f659a  /dev/shm/kirari-mnn-source.1KvvnM/build/libMNN.so
+0095cdf8d48d3d42090270b664f8e5955574665d62b31bb1801a830f5c43fd7d  /dev/shm/kirari-mnn-source.1KvvnM/mnn_vulkan_audit
+aef8a47e383bd9cf5881ea1fb10c0049bc64c5ac2d2f0d89dc21ac11a47fea46  /home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/ncnn-mnn/mnn-vulkan-dispatch-audit.patch
+File: /dev/shm/kirari-mnn-source.1KvvnM/build/libMNN.so
+  GNU_STACK      0x000000 0x0000000000000000 0x0000000000000000 0x000000 0x000000 RW  0x10
+File: /dev/shm/kirari-mnn-source.1KvvnM/mnn_vulkan_audit
+  GNU_STACK      0x000000 0x0000000000000000 0x0000000000000000 0x000000 0x000000 RW  0x10
+143M	/dev/shm/kirari-mnn-source.1KvvnM

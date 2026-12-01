@@ -1,0 +1,6 @@
+Modèle /home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/cert-exact-stage/stage/models/rife/rife_v4.22_lite.onnx — opset 16, 404 tenseurs
+  entrée  input F16 [1,11,?,?]
+  sortie  output (à inférer)
+Avant les passes : 232 nœuds
+  Conv 43, LeakyRelu 43, Mul 43, Add 40, Cast 12, Reshape 12, Split 9, Resize 6, Concat 5, ConvTranspose 5, DepthToSpace 4, GridSample 4, Transpose 4, Sigmoid 1, Sub 1
+refus ShapeInvalid : entrée input [1,11,?,?] : forme à donner

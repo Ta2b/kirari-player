@@ -88,18 +88,19 @@ bool refine_step(const Lumas& l, const SceneCameraRequest& request, std::array<d
 }
 
 // La vérification d'une tuile (spec/scene_camera.h), sur les lumas du dernier flou.
-SceneTileCheck check_tile(const Lumas& l, const std::array<double, 6>& p, int col, int row) {
+SceneTileCheck check_tile(const Lumas& l, const std::array<double, 6>& p, int col, int row,
+                          int tile_side = kSceneTileFlowPixels) {
   const SceneCameraFrame frame = scene_camera_frame(l.width, l.height);
   const float slack = scene_moving_slack(l.height);
   std::array<float, 6> pf{};
   for (std::size_t k = 0; k < 6; ++k) pf[k] = static_cast<float>(p[k]);
   SceneTileCheck out;
-  const int x1 = std::min((col + 1) * kSceneTileFlowPixels, l.width);
-  const int y1 = std::min((row + 1) * kSceneTileFlowPixels, l.height);
+  const int x1 = std::min((col + 1) * tile_side, l.width);
+  const int y1 = std::min((row + 1) * tile_side, l.height);
   for (int step = 0; step < scene::kCheckSteps; ++step) {
     SceneCheckSums s;
-    for (int j = row * kSceneTileFlowPixels; j < y1; ++j) {
-      for (int i = col * kSceneTileFlowPixels; i < x1; ++i) {
+    for (int j = row * tile_side; j < y1; ++j) {
+      for (int i = col * tile_side; i < x1; ++i) {
         const SceneModelAt m = scene_model_at(pf.data(), frame, i, j);
         const SceneWarpTerm t =
             scene_warp_term(l.a.data(), l.b.data(), l.width, l.height, i, j, m.dx + out.sx, m.dy + out.sy);
@@ -155,6 +156,26 @@ Result<SceneCameraRefined> scene_camera_refine(const Plane<std::uint8_t>& a, con
       out.tiles[index(col, row, cols)] = check_tile(l, out.model, col, row);
     }
   }
+  return out;
+}
+
+Result<SceneCameraRefined> scene_camera_check(const Plane<std::uint8_t>& a, const Plane<std::uint8_t>& b,
+                                              const std::array<double, 6>& model, int tile_side) {
+  if (auto ok = check_plane(a, "scene_camera_check : a"); !ok) return std::unexpected(ok.error());
+  if (auto ok = check_same_size(a, b, "scene_camera_check : a et b"); !ok) return std::unexpected(ok.error());
+  if (tile_side <= 0 || tile_side > std::max(a.width, a.height))
+    return fail(ErrorCode::ParameterOutOfRange, "scene_camera_check : côté de tuile invalide");
+  const int cols = (a.width + tile_side - 1) / tile_side, rows = (a.height + tile_side - 1) / tile_side;
+  Lumas l{.a = box_blur(a, scene::kCheckRadius),
+          .b = box_blur(b, scene::kCheckRadius),
+          .width = a.width,
+          .height = a.height,
+          .cols = cols};
+  SceneCameraRefined out{.model = model, .steps = 0, .tiles = {}};
+  out.tiles.resize(static_cast<std::size_t>(cols) * static_cast<std::size_t>(rows));
+  for (int row = 0; row < rows; ++row)
+    for (int col = 0; col < cols; ++col)
+      out.tiles[index(col, row, cols)] = check_tile(l, model, col, row, tile_side);
   return out;
 }
 

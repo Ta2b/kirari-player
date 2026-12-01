@@ -1,0 +1,35 @@
+   Compiling kirari-burn-probe v0.1.0 (/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/iree-burn/burn-probe)
+   Compiling burn v0.22.0
+   Compiling burn-store v0.22.0
+warning: associated function `from_bytes` is never used
+  --> /dev/shm/kirari-burn-SgNWiz/target/debug/build/kirari-burn-probe-1c2a6e137683cd39/out/model/temporalfix.rs:61:12
+   |
+45 | impl Model {
+   | ---------- associated function in this implementation
+...
+61 |     pub fn from_bytes(bytes: Bytes, device: &Device) -> Self {
+   |            ^^^^^^^^^^
+   |
+   = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: associated function `from_bytes` is never used
+  --> /dev/shm/kirari-burn-SgNWiz/target/debug/build/kirari-burn-probe-1c2a6e137683cd39/out/model/span.rs:50:12
+   |
+34 | impl Model {
+   | ---------- associated function in this implementation
+...
+50 |     pub fn from_bytes(bytes: Bytes, device: &Device) -> Self {
+   |            ^^^^^^^^^^
+
+warning: associated function `from_bytes` is never used
+  --> /dev/shm/kirari-burn-SgNWiz/target/debug/build/kirari-burn-probe-1c2a6e137683cd39/out/model/rife.rs:67:12
+   |
+51 | impl Model {
+   | ---------- associated function in this implementation
+...
+67 |     pub fn from_bytes(bytes: Bytes, device: &Device) -> Self {
+   |            ^^^^^^^^^^
+
+warning: `kirari-burn-probe` (bin "kirari-burn-probe") generated 3 warnings
+    Finished `dev` profile [unoptimized] target(s) in 1.66s
+1.6G	/dev/shm/kirari-burn-SgNWiz

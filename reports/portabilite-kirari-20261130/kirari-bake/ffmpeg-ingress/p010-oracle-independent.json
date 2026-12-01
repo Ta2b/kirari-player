@@ -1,0 +1,24 @@
+{
+  "width": 1920,
+  "height": 1080,
+  "frames": [
+    {
+      "frame": 0,
+      "unpacked_yuv_words": 3110400,
+      "unpacked_yuv_difference": 0,
+      "expected_rgba16_words": 8294400,
+      "expected_rgba16_sha256": "f192f81fd38634fef9b0a1a1e4ffab7f82a02f7d3f11b754e82359fe6eb85af5",
+      "gpu_rgba16_difference": 0,
+      "gpu_rgba16_max_code_error": 0
+    },
+    {
+      "frame": 1,
+      "unpacked_yuv_words": 3110400,
+      "unpacked_yuv_difference": 0,
+      "expected_rgba16_words": 8294400,
+      "expected_rgba16_sha256": "6f20982b3eb4b8310523a7f52cbd081731c06ed17099a397af191078f7dd72f3",
+      "gpu_rgba16_difference": 0,
+      "gpu_rgba16_max_code_error": 0
+    }
+  ]
+}

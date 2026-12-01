@@ -1,0 +1,468 @@
+--- a/src/gpu/cuda/backend/gmfss_fused_engine.h
++++ b/src/gpu/cuda/backend/gmfss_fused_engine.h
+@@ -94,6 +94,11 @@
+                                                  const std::shared_ptr<SharedActivations>& shared,
+                                                  std::span<const Tensor> inputs, const Tensor& out,
+                                                  double min_db, std::vector<std::string>& lines);
++  std::expected<void, Refusal> try_native_variants(const std::array<RifeNativePiece, 4>* ifnet,
++                                                   cudaStream_t stream,
++                                                   const std::shared_ptr<SharedActivations>& shared,
++                                                   std::span<const Tensor> inputs, const Tensor& out,
++                                                   double min_db, std::vector<std::string>& lines);
+ 
+   // Les entrées de la fusion, par nom.
+   enum Input : std::size_t { kHalf0, kHalf1, kTime, kW01, kW02, kW03, kW11, kW12, kW13, kInputs };
+--- a/src/gpu/cuda/backend/gmfss_fused_trial.cpp
++++ b/src/gpu/cuda/backend/gmfss_fused_trial.cpp
+@@ -363,25 +363,35 @@
+   if (!outcome || !outcome->keep) native_.reset();
+   native_on_ = native_ != nullptr;
+   if (!outcome) return std::unexpected(std::move(outcome.error()));
++  if (auto checked = try_native_variants(ifnet, scratch.stream, shared, inputs, *out, min_db, outcome->lines);
++      !checked)
++    return std::unexpected(std::move(checked.error()));
++  return std::move(outcome->lines);
++}
++
++std::expected<void, Refusal> GmfssFusedEngine::try_native_variants(
++    const std::array<RifeNativePiece, 4>* ifnet, cudaStream_t stream,
++    const std::shared_ptr<SharedActivations>& shared, std::span<const Tensor> inputs, const Tensor& out,
++    double min_db, std::vector<std::string>& lines) {
+   if (native_on_ && ifnet != nullptr) {
+-    auto tested = try_ifnet(*ifnet, scratch.stream, shared, inputs, *out, min_db);
+-    auto ifnet_drained = drain_trial(scratch.stream, "GMFSS natif : fin de l'essai IFNet");
++    auto tested = try_ifnet(*ifnet, stream, shared, inputs, out, min_db);
++    auto ifnet_drained = drain_trial(stream, "GMFSS natif : fin de l'essai IFNet");
+     if (ifnet_drained) {
+       full_->forget_trial_graphs();
+       ifnet_->forget_trial_graphs();
+     }
+     tested = fused_trial::finish_outcome(std::move(tested), std::move(ifnet_drained));
+     if (tested) {
+-      outcome->lines.push_back(std::move(*tested));
++      lines.push_back(std::move(*tested));
+     } else {
+       if (fused_trial::fatal(tested.error().code)) return std::unexpected(std::move(tested.error()));
+       native_ifnet_.reset();
+-      outcome->lines.push_back("GMFSS natif, IFNet : " + tested.error().detail);
++      lines.push_back("GMFSS natif, IFNet : " + tested.error().detail);
+     }
+   }
+   if (native_on_) {
+-    auto checked = try_grid_variants(scratch.stream, shared, inputs, *out, min_db, outcome->lines);
+-    auto grid_drained = drain_trial(scratch.stream, "GMFSS natif : fin de l'essai du GridNet");
++    auto checked = try_grid_variants(stream, shared, inputs, out, min_db, lines);
++    auto grid_drained = drain_trial(stream, "GMFSS natif : fin de l'essai du GridNet");
+     if (grid_drained) {
+       full_->forget_trial_graphs();
+       ifnet_->forget_trial_graphs();
+@@ -396,7 +406,7 @@
+       return std::unexpected(std::move(checked.error()));
+     }
+   }
+-  return std::move(outcome->lines);
++  return {};
+ }
+ 
+ std::expected<void, Refusal> GmfssFusedEngine::try_grid_variants(
+--- a/src/gpu/cuda/backend/rife_native_mix.cpp
++++ b/src/gpu/cuda/backend/rife_native_mix.cpp
+@@ -96,6 +96,26 @@
+   return out;
+ }
+ 
++// Les options du verdict indexent encore le banc complet, avant que la route de lecture le compacte.
++rife_verdict::Verdict record_native_verdict(const Options& options, std::size_t pieces, bool faster,
++                                            bool separate, double trt_db, int last_block,
++                                            const std::vector<std::unique_ptr<RifeNativeNet>>& nets,
++                                            std::vector<RifeNativeTuned>& tuned) {
++  if (!faster) return {.options = Options(pieces, 0)};
++  rife_verdict::Verdict recorded{options, !separate, trt_db, apart_blocks(options, nets)};
++  if (const int last = options.back(); last > 0)
++    recorded.staged = nets[static_cast<std::size_t>(last - 1)]->staged_glue(last_block);
++  recorded.tuned = std::move(tuned);
++  return recorded;
++}
++
++void append_end_timing(std::vector<std::string>& lines, const std::vector<double>& chain, bool separate) {
++  if (chain.size() == 3)
++    lines.push_back(
++        std::format("RIFE natif, fin du dernier bloc : fondue {:.3f} ms, à part {:.3f} ms, {} gardée",
++                    chain[1], chain[2], separate ? "à part" : "fondue"));
++}
++
+ std::string option_name(int o) {
+   return o == 0 ? std::string("TensorRT") : std::string(kLadderNames[static_cast<std::size_t>(o - 1)]);
+ }
+@@ -352,20 +372,10 @@
+       rife_mix::worst_psnr(*reference, mix->out, plane, motion_),
+       rife_mix::worst_psnr(*exact, mix->out, plane, motion_),
+       rife_mix::worst_psnr(*exact, *reference, plane, motion_), (*chain)[0], native_ms, seconds()));
+-  if (can_fuse)
+-    lines.push_back(
+-        std::format("RIFE natif, fin du dernier bloc : fondue {:.3f} ms, à part {:.3f} ms, {} gardée",
+-                    (*chain)[1], (*chain)[2], separate ? "à part" : "fondue"));
++  append_end_timing(lines, *chain, separate);
+   const double trt_db = rife_mix::worst_psnr(*reference, mix->out, plane, motion_);
+-  // Les options du verdict indexent le banc complet. settle compacte les réseaux retenus pour la lecture.
+-  auto recorded =
+-      faster ? rife_verdict::Verdict{mix->options, !separate, trt_db, apart_blocks(mix->options, natives_)}
+-             : rife_verdict::Verdict{.options = Options(times->size(), 0)};
+-  if (faster) {
+-    if (const int last = mix->options.back(); last > 0)
+-      recorded.staged = natives_[static_cast<std::size_t>(last - 1)]->staged_glue(plan_.blocks - 1);
+-    recorded.tuned = std::move(tuned);
+-  }
++  auto recorded = record_native_verdict(mix->options, times->size(), faster, separate, trt_db,
++                                        plan_.blocks - 1, natives_, tuned);
+   settle(faster ? route_of(mix->options) : std::vector<int>{}, !separate);
+   return NativeTrial{.lines = std::move(lines), .verdict = std::move(recorded)};
+ }
+--- a/src/gpu/cuda/backend/rife_native_verdict.cpp
++++ b/src/gpu/cuda/backend/rife_native_verdict.cpp
+@@ -76,8 +76,23 @@
+   return out;
+ }
+ 
+-std::optional<Verdict> parse(std::string_view text, std::size_t pieces, int options_max) {
+-  std::size_t at = 0;
++namespace {
++
++struct ParsedHeader {
++  Verdict verdict;
++  std::size_t tuned_count = 0;
++};
++
++// Les blocs à part sont croissants, sans doublon, et natifs.
++bool valid_apart(const std::vector<int>& blocks, const std::vector<int>& chosen) {
++  for (std::size_t i = 0; i < blocks.size(); ++i)
++    if ((i > 0 && blocks[i] <= blocks[i - 1]) || chosen[static_cast<std::size_t>(blocks[i]) + 1] == 0)
++      return false;
++  return true;
++}
++
++std::optional<ParsedHeader> parse_header(std::string_view text, std::size_t& at, std::size_t pieces,
++                                         int options_max) {
+   if (next_line(text, at) != kHeader || pieces == 0) return std::nullopt;
+   const auto options = value_of(next_line(text, at), "options");
+   const auto fused = value_of(next_line(text, at), "fused_end");
+@@ -96,14 +111,19 @@
+       !trt_db || !std::isfinite(*trt_db) || !staged_glue || *staged_glue < 0 || *staged_glue > 1 || !n ||
+       *n > 4096)
+     return std::nullopt;
+-  // Un bloc à part : croissants, sans doublon, et natif (la colle à part d'un bloc de TensorRT ne veut rien
+-  // dire).
+-  for (std::size_t i = 0; i < blocks->size(); ++i)
+-    if ((i > 0 && (*blocks)[i] <= (*blocks)[i - 1]) ||
+-        (*chosen)[static_cast<std::size_t>((*blocks)[i]) + 1] == 0)
+-      return std::nullopt;
++  if (!valid_apart(*blocks, *chosen)) return std::nullopt;
++  return ParsedHeader{.verdict = {.options = std::move(*chosen),
++                                  .fused_end = *fused_end == 1,
++                                  .trt_db = *trt_db,
++                                  .apart = std::move(*blocks),
++                                  .staged = *staged_glue == 1},
++                      .tuned_count = *n};
++}
++
++std::optional<std::vector<RifeNativeTuned>> parse_tuned(std::string_view text, std::size_t& at,
++                                                        std::size_t pieces, std::size_t count) {
+   std::vector<RifeNativeTuned> tuned;
+-  for (std::size_t i = 0; i < *n; ++i) {
++  for (std::size_t i = 0; i < count; ++i) {
+     const auto v = integers(next_line(text, at), 0, 4096, false);
+     if (!v || v->size() != 11) return std::nullopt;
+     const auto& a = *v;
+@@ -128,16 +148,25 @@
+                      .compact_encoder = a[9] == 1,
+                      .resident_residual = a[10] == 1});
+   }
++  return tuned;
++}
++
++}  // namespace
++
++std::optional<Verdict> parse(std::string_view text, std::size_t pieces, int options_max) {
++  std::size_t at = 0;
++  auto header = parse_header(text, at, pieces, options_max);
++  if (!header) return std::nullopt;
++  auto tuned = parse_tuned(text, at, pieces, header->tuned_count);
++  if (!tuned) return std::nullopt;
++  auto& verdict = header->verdict;
+   if (at != text.size() ||
+-      (*staged_glue &&
+-       (chosen->back() == 0 || std::ranges::find(*blocks, static_cast<int>(pieces) - 2) != blocks->end())))
++      (verdict.staged &&
++       (verdict.options.back() == 0 ||
++        std::ranges::find(verdict.apart, static_cast<int>(pieces) - 2) != verdict.apart.end())))
+     return std::nullopt;
+-  return Verdict{.options = std::move(*chosen),
+-                 .fused_end = *fused_end == 1,
+-                 .trt_db = *trt_db,
+-                 .apart = std::move(*blocks),
+-                 .staged = *staged_glue == 1,
+-                 .tuned = std::move(tuned)};
++  verdict.tuned = std::move(*tuned);
++  return std::move(verdict);
+ }
+ 
+ std::string file_name(std::string_view identity) {
+--- a/src/gpu/cuda/backend/rife_native_net.cu
++++ b/src/gpu/cuda/backend/rife_native_net.cu
+@@ -350,14 +350,13 @@
+   // La forme de la couche : celle que tuned garde déjà pour ces sommes, sinon la plus rapide au banc parmi
+   // celles qui rendent la sortie de la forme de référence (tranche et tuile de 16, sans découpe de K : la
+   // plus simple), chacune avec ses poids rangés pour sa tuile.
+-  bool tune(const Tuning& at, const RifeNativeConv& conv, const rn::Dense& dense, Layer& layer,
+-            std::string& error) const {
+-    const Config reference{.kc = 16, .ct = 16, .rows = rn::stride_of(layer.kind) == 2 ? 1 : 2, .ksplit = 1};
++  // Rien : la forme gardée ne convient pas, le réglage ordinaire prend la suite. Faux : forme acceptée,
++  // mais envoi des poids refusé (ne pas essayer de masquer cette erreur par un autre noyau).
++  std::optional<bool> restore_tuned(const Tuning& at, const rn::Dense& dense, Layer& layer,
++                                    const rn::Extent& extent, std::string& error) const {
+     const auto known = std::ranges::find_if(at.tuned, [&](const RifeNativeTuned& t) {
+       return t.piece == at.piece && t.layer == at.layer && t.sums == layer.sums;
+     });
+-    const rn::Extent extent{
+-        .cin = layer.cin, .cout = layer.cout, .oh = layer.oh, .ow = layer.ow, .phases = layer.phases};
+     if (known != at.tuned.end()) {
+       const Config cfg{.kc = known->kc,
+                        .ct = known->ct,
+@@ -381,6 +380,15 @@
+           shape(layer, cfg))
+         return upload_weights(layer.w, dense, layer.cfg.ct, error);
+     }
++    return std::nullopt;
++  }
++
++  bool tune(const Tuning& at, const RifeNativeConv& conv, const rn::Dense& dense, Layer& layer,
++            std::string& error) const {
++    const Config reference{.kc = 16, .ct = 16, .rows = rn::stride_of(layer.kind) == 2 ? 1 : 2, .ksplit = 1};
++    const rn::Extent extent{
++        .cin = layer.cin, .cout = layer.cout, .oh = layer.oh, .ow = layer.ow, .phases = layer.phases};
++    if (const auto restored = restore_tuned(at, dense, layer, extent, error)) return *restored;
+     if (!autotune_) {
+       if (!shape(layer, reference)) {
+         error = "pas de forme de référence";
+--- a/src/gpu/cuda/backend/tensorrt_backend.h
++++ b/src/gpu/cuda/backend/tensorrt_backend.h
+@@ -14,6 +14,7 @@
+ #include <expected>
+ #include <filesystem>
+ #include <format>
++#include <functional>
+ #include <initializer_list>
+ #include <map>
+ #include <memory>
+@@ -198,6 +199,7 @@
+   std::expected<void, Refusal> apply(const LaneHazards::Op& op);
+   std::expected<void, Refusal> record(std::size_t lane);  // l'événement en attente de lane
+   std::expected<void, Refusal> create_lanes();
++  std::expected<void, Refusal> create_events();
+   void destroy_lanes();         // et rend au pilote ce que la réserve CUDA ne prête plus (A33-01)
+   bool any_lane() const;        // une file au moins créée, même par une création interrompue (B01-04)
+   void log_profile() noexcept;  // le profil GPU de la séance au journal
+@@ -276,6 +278,9 @@
+   // Liaison au graphe source : noms, type, dimensions déclarées et profil attendu.
+   std::expected<void, Refusal> check_plan_source(const TrtEngine& engine, const ModelSpec& model,
+                                                  std::string_view input_name, const ShapeSet& shapes) const;
++  // Contrat des pièces fusionnées à une entrée et une sortie, y compris les rangements spécialisés.
++  prepare::EngineCheck make_single_piece_check(ModelSpec piece, std::string input_name, std::string label,
++                                               std::function<bool(const TrtEngine&)> matches);
+   // Le seuil de l'essai des réseaux natifs de GMFSS contre TensorRT FP16 (docs/gmfss-natif.md) ; la séance
+   // finale vise 50 dB.
+   static constexpr double kGmfssNativeMinDb = 45.0;
+--- a/src/gpu/cuda/backend/tensorrt_backend.cpp
++++ b/src/gpu/cuda/backend/tensorrt_backend.cpp
+@@ -191,6 +191,24 @@
+ 
+ }  // namespace
+ 
++std::expected<void, Refusal> TensorRtBackend::create_events() {
++  for (Held& held : held_) {
++    if (auto ok = cuda_check(cudaEventCreateWithFlags(&held.done, cudaEventDisableTiming), "cudaEventCreate");
++        !ok)
++      return std::unexpected(ok.error());
++  }
++  if (auto ok =
++          cuda_check(cudaEventCreateWithFlags(&retired_done_, cudaEventDisableTiming), "cudaEventCreate");
++      !ok)
++    return std::unexpected(ok.error());
++  for (cudaEvent_t& fence : fences_) {
++    if (auto ok = cuda_check(cudaEventCreateWithFlags(&fence, cudaEventDisableTiming), "cudaEventCreate");
++        !ok)
++      return std::unexpected(ok.error());
++  }
++  return {};
++}
++
+ std::expected<std::unique_ptr<TensorRtBackend>, Refusal> TensorRtBackend::create(
+     const BackendInit& init, std::filesystem::path trtexec, std::span<const PrebuiltPlan> plans) {
+   std::unique_ptr<TensorRtBackend> backend(new TensorRtBackend());
+@@ -261,23 +279,7 @@
+   cuda_warn(cudaRuntimeGetVersion(&backend->runtime_version_), "cudaRuntimeGetVersion");
+   cuda_warn(cudaDriverGetVersion(&backend->driver_version_), "cudaDriverGetVersion");
+   if (auto ok = backend->create_lanes(); !ok) return std::unexpected(ok.error());
+-  for (Held& held : backend->held_) {
+-    if (auto ok = cuda_check(cudaEventCreateWithFlags(&held.done, cudaEventDisableTiming), "cudaEventCreate");
+-        !ok) {
+-      return std::unexpected(ok.error());
+-    }
+-  }
+-  if (auto ok = cuda_check(cudaEventCreateWithFlags(&backend->retired_done_, cudaEventDisableTiming),
+-                           "cudaEventCreate");
+-      !ok) {
+-    return std::unexpected(ok.error());
+-  }
+-  for (cudaEvent_t& fence : backend->fences_) {
+-    if (auto ok = cuda_check(cudaEventCreateWithFlags(&fence, cudaEventDisableTiming), "cudaEventCreate");
+-        !ok) {
+-      return std::unexpected(ok.error());
+-    }
+-  }
++  if (auto ok = backend->create_events(); !ok) return std::unexpected(ok.error());
+   const GpuTiming::Report report = [log = init.log](std::string_view text) {
+     if (log) log(BackendLogLevel::Info, text);
+   };
+@@ -450,6 +452,28 @@
+   return config;
+ }
+ 
++prepare::EngineCheck TensorRtBackend::make_single_piece_check(ModelSpec piece, std::string input_name,
++                                                              std::string label,
++                                                              std::function<bool(const TrtEngine&)> matches) {
++  return [this, piece = std::move(piece), input_name = std::move(input_name), label = std::move(label),
++          matches = std::move(matches)](const std::filesystem::path& path) -> std::expected<void, Refusal> {
++    auto source = prepare::read_model(piece, input_name);
++    if (!source) return std::unexpected(std::move(source.error()));
++    auto outputs = prepare::onnx_declared_outputs(source->graph);
++    if (!outputs) return std::unexpected(std::move(outputs.error()));
++    if (source->summary.inputs.size() != 1 || outputs->size() != 1 ||
++        (*outputs)[0].elem_type != static_cast<int>(prepare::OnnxType::Float16))
++      return refuse(RefusalCode::ModelMismatch, label + " : contrat ONNX du plan préconstruit différent");
++    if (auto ok = bind(); !ok) return ok;
++    auto loaded = TrtEngine::load(*runtime_, path);
++    if (!loaded) return std::unexpected(std::move(loaded.error()));
++    if (!matches(**loaded) || (*loaded)->input_names()[0] != source->input.name ||
++        (*loaded)->output_names()[0] != (*outputs)[0].name)
++      return refuse(RefusalCode::ModelMismatch, label + " : contrat du plan préconstruit différent");
++    return {};
++  };
++}
++
+ std::expected<void, Refusal> TensorRtBackend::check_plan_source(const TrtEngine& engine,
+                                                                 const ModelSpec& model,
+                                                                 std::string_view input_name,
+--- a/src/gpu/cuda/backend/tensorrt_drba_fused.cpp
++++ b/src/gpu/cuda/backend/tensorrt_drba_fused.cpp
+@@ -135,24 +135,9 @@
+   if (rife_cuda_direct_) return direct_artifact(model, *manifest, progress);
+   // Un plan importé ou construit doit respecter le contrat exact de sa pièce, y compris le rangement.
+   const auto make_check = [this](ModelSpec piece, std::string input_name, DrbaPieceContract contract) {
+-    return prepare::EngineCheck{[this, piece = std::move(piece), input_name = std::move(input_name),
+-                                 contract](
+-                                    const std::filesystem::path& path) -> std::expected<void, Refusal> {
+-      auto source = prepare::read_model(piece, input_name);
+-      if (!source) return std::unexpected(std::move(source.error()));
+-      auto outputs = prepare::onnx_declared_outputs(source->graph);
+-      if (!outputs) return std::unexpected(std::move(outputs.error()));
+-      if (source->summary.inputs.size() != 1 || outputs->size() != 1 ||
+-          (*outputs)[0].elem_type != static_cast<int>(prepare::OnnxType::Float16))
+-        return refuse(RefusalCode::ModelMismatch, "DistilDRBA : contrat ONNX du plan préconstruit différent");
+-      if (auto ok = bind(); !ok) return ok;
+-      auto loaded = TrtEngine::load(*runtime_, path);
+-      if (!loaded) return std::unexpected(std::move(loaded.error()));
+-      if (!drba_piece_matches(**loaded, contract) || (*loaded)->input_names()[0] != source->input.name ||
+-          (*loaded)->output_names()[0] != (*outputs)[0].name)
+-        return refuse(RefusalCode::ModelMismatch, "DistilDRBA : contrat du plan préconstruit différent");
+-      return {};
+-    }};
++    return make_single_piece_check(
++        std::move(piece), std::move(input_name), "DistilDRBA",
++        [contract](const TrtEngine& engine) { return drba_piece_matches(engine, contract); });
+   };
+   const auto config = trtexec_config();
+   const bool measured_hwc8 =
+--- a/src/gpu/cuda/backend/tensorrt_rife_fused.cpp
++++ b/src/gpu/cuda/backend/tensorrt_rife_fused.cpp
+@@ -173,24 +173,9 @@
+   // Un plan importé ou construit doit présenter exactement le contrat du consommateur, pas seulement se
+   // charger.
+   const auto make_check = [this](ModelSpec piece, std::string input_name, RifePieceContract contract) {
+-    return prepare::EngineCheck{
+-        [this, piece = std::move(piece), input_name = std::move(input_name),
+-         contract](const std::filesystem::path& path) -> std::expected<void, Refusal> {
+-          auto source = prepare::read_model(piece, input_name);
+-          if (!source) return std::unexpected(std::move(source.error()));
+-          auto outputs = prepare::onnx_declared_outputs(source->graph);
+-          if (!outputs) return std::unexpected(std::move(outputs.error()));
+-          if (source->summary.inputs.size() != 1 || outputs->size() != 1 ||
+-              (*outputs)[0].elem_type != static_cast<int>(prepare::OnnxType::Float16))
+-            return refuse(RefusalCode::ModelMismatch, "RIFE : contrat ONNX du plan préconstruit différent");
+-          if (auto ok = bind(); !ok) return ok;
+-          auto loaded = TrtEngine::load(*runtime_, path);
+-          if (!loaded) return std::unexpected(std::move(loaded.error()));
+-          if (!rife_piece_matches(**loaded, contract) || (*loaded)->input_names()[0] != source->input.name ||
+-              (*loaded)->output_names()[0] != (*outputs)[0].name)
+-            return refuse(RefusalCode::ModelMismatch, "RIFE : contrat du plan préconstruit différent");
+-          return {};
+-        }};
++    return make_single_piece_check(
++        std::move(piece), std::move(input_name), "RIFE",
++        [contract](const TrtEngine& engine) { return rife_piece_matches(engine, contract); });
+   };
+   const auto config = trtexec_config();
+   // Les blocs, sous --rife-hwc8, en E/S HWC8 (kTrialRifeHwc8) ; l'encodeur reste en plans : sa sortie est
+--- a/src/gpu/cuda/backend/tfix_fused_native.cpp
++++ b/src/gpu/cuda/backend/tfix_fused_native.cpp
+@@ -67,6 +67,26 @@
+   return Speed{.trt = (*ms)[0], .native = (*ms)[1]};
+ }
+ 
++// Une bascule de voie vide les graphes : la passe de chauffe (hors mesure) bascule et joue deux fois
++// (directe, capturée) avant la passe chronométrée.
++template <typename Switch, typename Pass>
++std::expected<Speed, Refusal> window_speed(cudaStream_t stream,
++                                           const std::shared_ptr<SharedActivations>& shared,
++                                           const std::shared_ptr<SharedActivations>& own, Switch&& use,
++                                           Pass&& pass) {
++  std::size_t current = 1;
++  return speed(stream, [&](std::size_t v) -> std::expected<void, Refusal> {
++    const std::shared_ptr<SharedActivations>& zone = v == 1 ? own : shared;
++    if (v != current) {
++      current = v;
++      if (auto ok = use(v == 1, zone); !ok) return ok;
++      for (int warm = 0; warm < 2; ++warm)
++        if (auto ok = pass(zone); !ok) return ok;
++    }
++    return pass(zone);
++  });
++}
++
+ // Le canal c de l'image r de la fenêtre au point (x, y), de 0 à 1.
+ float drawing(int x, int y, int c, int r) {
+   const auto fx = static_cast<float>(x - 2 * (r - kernels::kTfixCenter));
+@@ -404,20 +424,10 @@
+   const std::size_t ends[] = {image, image + 2 * y2, image + size(kernels::kTfixY) * y2, reference->size()};
+   // Les passes natives sur une zone à elles : la zone de la voie ne grandit que pour un natif retenu.
+   const auto own = std::make_shared<SharedActivations>();
+-  // Le temps contre TensorRT. Passer d'un côté à l'autre vide les graphes : la première passe d'un tour (de
+-  // chauffe, hors mesure) bascule, puis passe deux fois (directe, capturée) avant celle du tour.
+   const auto time_native = [&]() {
+-    std::size_t current = 1;
+-    return speed(scratch.stream, [&](std::size_t v) -> std::expected<void, Refusal> {
+-      const std::shared_ptr<SharedActivations>& zone = v == 1 ? own : shared;
+-      if (v != current) {
+-        current = v;
+-        if (auto ok = use_native(v == 1, zone); !ok) return ok;
+-        for (int pass = 0; pass < 2; ++pass)
+-          if (auto ok = enqueue(scratch.stream, zone, inputs, std::span(&out, 1)); !ok) return ok;
+-      }
+-      return enqueue(scratch.stream, zone, inputs, std::span(&out, 1));
+-    });
++    return window_speed(
++        scratch.stream, shared, own, [&](bool native, const auto& zone) { return use_native(native, zone); },
++        [&](const auto& zone) { return enqueue(scratch.stream, zone, inputs, std::span(&out, 1)); });
+   };
+   std::string tried;
+   for (const RifeNativeSums sums : kSums) {

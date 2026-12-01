@@ -1,0 +1,13 @@
+[1/785] Building CXX object CMakeFiles/MNNCore.dir/source/core/AutoTime.cpp.o
+FAILED: [code=1] CMakeFiles/MNNCore.dir/source/core/AutoTime.cpp.o 
+/usr/bin/c++ -DMNN_SUPPORT_DEPRECATED_OPV2 -DMNN_SUPPORT_QUANT_EXTEND -DMNN_USE_THREAD_POOL -I/dev/shm/kirari-mnn-source.1KvvnM/src/include -I/dev/shm/kirari-mnn-source.1KvvnM/src/source -I/dev/shm/kirari-mnn-source.1KvvnM/src/express -I/dev/shm/kirari-mnn-source.1KvvnM/src/tools -I/dev/shm/kirari-mnn-source.1KvvnM/src/codegen -I/dev/shm/kirari-mnn-source.1KvvnM/src/schema/current -I/dev/shm/kirari-mnn-source.1KvvnM/src/3rd_party -I/dev/shm/kirari-mnn-source.1KvvnM/src/3rd_party/flatbuffers/include -I/dev/shm/kirari-mnn-source.1KvvnM/src/3rd_party/half -I/dev/shm/kirari-mnn-source.1KvvnM/src/3rd_party/imageHelper -I/dev/shm/kirari-mnn-source.1KvvnM/src/3rd_party/OpenCLHeaders -std=c++11 -D__STRICT_ANSI__ -O3 -fvisibility-inlines-hidden -fvisibility=hidden -fomit-frame-pointer -funwind-tables -fstrict-aliasing -ffunction-sections -fdata-sections -fno-rtti -fno-exceptions  -Os -DNDEBUG -std=gnu++11   -fPIC -MD -MT CMakeFiles/MNNCore.dir/source/core/AutoTime.cpp.o -MF CMakeFiles/MNNCore.dir/source/core/AutoTime.cpp.o.d -o CMakeFiles/MNNCore.dir/source/core/AutoTime.cpp.o -c /dev/shm/kirari-mnn-source.1KvvnM/src/source/core/AutoTime.cpp
+In file included from /usr/include/c++/16/cstdlib:87,
+                 from /usr/include/c++/16/stdlib.h:36,
+                 from /dev/shm/kirari-mnn-source.1KvvnM/src/source/core/AutoTime.cpp:9:
+/usr/include/c++/16/bits/std_abs.h:110:3: error: redefinition of ‘constexpr __int128 std::abs(__int128)’
+  110 |   abs(__int128 __x) { return __x >= 0 ? __x : -__x; }
+      |   ^~~
+/usr/include/c++/16/bits/std_abs.h:91:3: note: ‘constexpr __int128 std::abs(__int128)’ previously defined here
+   91 |   abs(__GLIBCXX_TYPE_INT_N_0 __x) { return __x >= 0 ? __x : -__x; }
+      |   ^~~
+ninja: build stopped: subcommand failed.

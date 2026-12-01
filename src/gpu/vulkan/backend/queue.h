@@ -19,6 +19,7 @@
 #include <cstdint>
 #include <deque>
 #include <expected>
+#include <functional>
 #include <optional>
 #include <span>
 #include <vector>
@@ -52,6 +53,12 @@ class BackendQueue {
   // qu'il glisse encore derrière (l'estampille de fin d'une étape, stage_clock.h).
   Done submit(Recording& recording, std::span<const TimelinePoint> extra_waits = {},
               std::span<const TimelinePoint> extra_signals = {}, bool flush_signals = true);
+
+  // Sur une seule file, publie les dépendances avant de remettre les deux points
+  // au moteur emprunté. Le callback soumet sur cette file et signale done côté GPU.
+  // Sur refus, le callback garantit qu'il n'a engagé aucun travail non retraité.
+  using SharedSubmission = std::function<Done(TimelinePoint ready, TimelinePoint done)>;
+  Done submit_shared(const SharedSubmission& submit);
 
   // Le point atteint quand la dernière soumission de la voie courante s'achève (valeur 0 avant la
   // première).

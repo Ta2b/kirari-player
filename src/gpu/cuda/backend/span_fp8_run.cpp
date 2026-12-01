@@ -3,12 +3,14 @@
 // (PSNR et SSIM de la sortie contre le modèle d'origine) et mesurer le temps ; il ne sert à rien d'autre.
 //
 //   kirari_span_fp8_run PAQUET|MODELE.onnx HAUTEUR LARGEUR ENTREE.f32 SORTIE.f32 [--bench N] [--reference]
+//                    [--bench-times FICHIER]
 //                    [--padded | --per-tap] [--fp16] [--acc16] [--acc32] [--band N] [--native-blocks]
 //                    [--shared-weights | --no-shared-weights] [--winograd | --winograd-vertical |
 //                    --no-winograd] [--compare]
 //
 // ENTREE : 3×H×W float32 (NCHW, valeurs de 0 à 1) ; SORTIE : 3×2H×2W float32. --bench N : N lancements
-// chronométrés dans un graphe CUDA, la médiane sur la sortie standard. --reference : le SPAN en FP16 de la
+// chronométrés dans un graphe CUDA, la médiane et les centiles sur la sortie standard. --bench-times garde
+// chaque mesure en millisecondes, dans l'ordre des lancements. --reference : le SPAN en FP16 de la
 // dérivation native (span_fp8_ref.h) à la place des noyaux FP8, et les 25 maxima relevés sur l'image, un par
 // ligne, sur la sortie standard (pour les comparer à ONNX Runtime). --padded, --per-tap : pour un modèle à 48
 // canaux, l'ancien calcul en 64 canaux ou le K par position du filtre (SpanFp8Width), pour les mesurer contre
@@ -37,6 +39,8 @@
 #include <cuda_runtime_api.h>
 #include <expected>
 #include <fstream>
+#include <iomanip>
+#include <limits>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -86,6 +90,7 @@ bool number(const char* text, int& value) {
 
 struct Options {
   int bench = 0;
+  std::string bench_times;
   bool reference = false;
   kirari::gpu::cuda::SpanFp8Width width48 = kirari::gpu::cuda::SpanFp8Width::Native;
   bool fp16 = false;
@@ -128,6 +133,8 @@ std::string read_options(int argc, char* const* argv, Options& options) {
       options.compare = true;
     } else if (option == "--per-tap") {
       options.width48 = kirari::gpu::cuda::SpanFp8Width::PerTap;
+    } else if (option == "--bench-times" && i + 1 < argc) {
+      options.bench_times = argv[++i];
     } else if ((option == "--bench" && i + 1 < argc && number(argv[i + 1], options.bench)) ||
                (option == "--band" && i + 1 < argc && number(argv[i + 1], options.band) &&
                 options.band >= 0)) {
@@ -217,9 +224,9 @@ int compare_to_reference(const kirari::gpu::cuda::SpanFp8Weights& weights, int h
   return 0;
 }
 
-// --bench N : N lancements du réseau dans un graphe CUDA, la médiane sur la sortie standard.
+// --bench N : N lancements du réseau dans un graphe CUDA, la médiane et les centiles.
 int bench_graph(SpanFp8Net& net, const kirari::gpu::cuda::SpanFp8Weights& weights, int bench, int height,
-                int width, void* input, void* output, cudaStream_t stream) {
+                int width, void* input, void* output, cudaStream_t stream, const std::string& bench_times) {
   std::string why;
   cudaGraph_t graph = nullptr;
   cudaGraphExec_t exec = nullptr;
@@ -241,6 +248,13 @@ int bench_graph(SpanFp8Net& net, const kirari::gpu::cuda::SpanFp8Weights& weight
   std::vector<float> ms(static_cast<std::size_t>(bench));
   for (std::size_t i = 0; i < ms.size(); ++i)
     CU(cudaEventElapsedTime(&ms[i], events[2 * i], events[2 * i + 1]));
+  if (!bench_times.empty()) {
+    std::ofstream samples(bench_times);
+    samples << std::setprecision(std::numeric_limits<float>::max_digits10);
+    for (float sample : ms) samples << sample << '\n';
+    samples.close();
+    if (!samples) return fail("mesures non écrites");
+  }
   std::ranges::sort(ms);
   const bool f32 = weights.sums == kirari::gpu::cuda::SpanNativeSums::F32;
   const char* mode = weights.fp16          ? (f32 ? "FP16 natif (sommes f32)" : "FP16 natif")
@@ -248,6 +262,11 @@ int bench_graph(SpanFp8Net& net, const kirari::gpu::cuda::SpanFp8Weights& weight
                                            : "FP8";
   std::printf("SPAN %s %dx%d : médiane %.3f ms, min %.3f ms sur %d lancements (graphe CUDA)\n", mode, width,
               height, static_cast<double>(ms[ms.size() / 2]), static_cast<double>(ms.front()), bench);
+  const auto percentile = [&](double fraction) {
+    const auto rank = static_cast<std::size_t>(std::ceil(fraction * static_cast<double>(ms.size())));
+    return static_cast<double>(ms[rank - 1]);
+  };
+  std::printf("SPAN centiles : p95 %.3f ms, p99 %.3f ms\n", percentile(0.95), percentile(0.99));
   return 0;
 }
 
@@ -264,6 +283,8 @@ int main(int argc, char* const* argv) {
     return fail("option inconnue ou illisible : " + bad);
   const int bench = options.bench;
   const bool reference_mode = options.reference;
+  if (!options.bench_times.empty() && (bench <= 0 || reference_mode))
+    return fail("--bench-times exige --bench N positif sans --reference");
   if (reference_mode && options.native_relu) return fail("--native-blocks ne s'applique pas à --reference");
   if (const std::string why = size_refusal(height, width); !why.empty()) return fail(why);
 
@@ -325,6 +346,7 @@ int main(int argc, char* const* argv) {
     if (const int failed = compare_to_reference(weights, height, width, input, stream, pixels, out);
         failed != 0)
       return failed;
-  if (bench > 0 && net) return bench_graph(*net, weights, bench, height, width, input, output, stream);
+  if (bench > 0 && net)
+    return bench_graph(*net, weights, bench, height, width, input, output, stream, options.bench_times);
   return 0;
 }

@@ -1,0 +1,30 @@
+{
+  "whole_pair_14_bit_exact": true,
+  "mask_flips": [
+    0,
+    0
+  ],
+  "timepoints": {
+    "0.5": {
+      "complete_gmflow_rgb": {
+        "psnr_rgb_db": [
+          97.49425655168102,
+          98.69640262814124,
+          99.23413332921685
+        ],
+        "psnr_global_db": 98.4127919065979,
+        "max_abs": 0.0001876354217529297,
+        "p99_abs": 4.7206878662109375e-05,
+        "mean_abs": 7.603541635484204e-06,
+        "pixels_any_diff": 2073596,
+        "pixels_gt_1_255": 0,
+        "pixels_gt_01": 0,
+        "pixels_total": 2073600
+      },
+      "oracle_sha": "3a06516cf05e4a154911991c2e7b7252d81390c2ea4e5e44179f23bbe6e17215",
+      "candidate_sha": "ad78aca2c132461e8042571d3d6ecee27c4513340910e5f7f391d8b4f62b45e1"
+    }
+  },
+  "temporal_error_delta": {},
+  "seconds_descriptive": 22.74255196499871
+}

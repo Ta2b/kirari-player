@@ -125,7 +125,8 @@ std::expected<void, Refusal> resize_nets(SpanFp8Weights& weights, bool acc16, bo
 std::expected<std::unique_ptr<TrtEngine>, Refusal> load_fp16(nvinfer1::IRuntime& runtime,
                                                              const std::filesystem::path& path, int width,
                                                              int height, Scratch& scratch) {
-  auto loaded = TrtEngine::load(runtime, path);
+  // Une seule activation privée pour le témoin, y compris ses contextes de capture immuables.
+  auto loaded = TrtEngine::load(runtime, path, std::make_shared<SharedActivations>());
   if (!loaded) return std::unexpected(std::move(loaded.error()));
   std::unique_ptr<TrtEngine> trt = std::move(*loaded);
   const Shape expected{.dims = {1, 3, height, width}};
@@ -365,7 +366,7 @@ std::expected<SpanFp8Derivation, Refusal> TensorRtBackend::derive_span_fp8(const
         !ok)
       return std::unexpected(std::move(ok.error()));
   }
-  // Le SPAN FP16 de TensorRT, avec sa mémoire propre (aucune zone de voie) : la sortie de la même taille.
+  // Le SPAN FP16 de TensorRT, avec son arène privée (aucune zone de voie) : la sortie de même taille.
   std::unique_ptr<TrtEngine> trt;
   if (request.fp16) {
     auto loaded = load_fp16(*runtime_, request.fp16->path, timing_width, timing_height, scratch);

@@ -1,0 +1,9 @@
+Can't open file:/sys/devices/system/cpu/cpufreq/schedutil/affected_cpus
+CPU Group: [ 11  8  6  4  2  14  0  12  9  10  7  5  3  15  1  13 ], 800000 - 4900000
+The device supports: i8sdot:0, fp16:0, i8mm: 0, sve2: 0, sme2: 0, perfCores: 0
+Use user's vulkan context
+KIRARI_MNN_RESIDENCE_ALIAS {"same_backing_vkbuffer":true,"endpoint_ranges_overlap":true}
+KIRARI_MNN_RESIDENCE_INPUT {"completed_runs":0,"fnv1a64_raw_le":"c01cb99450fa8ebe","changed_elements_vs_upload":0,"non_finite":0,"max_abs_finite":0,"same_range_as_initial":true}
+KIRARI_MNN_RESIDENCE_INPUT {"completed_runs":1,"fnv1a64_raw_le":"74b4c0e6dc774ae6","changed_elements_vs_upload":1952624,"non_finite":0,"max_abs_finite":5.55594,"same_range_as_initial":true}
+KIRARI_MNN_RESIDENCE_INPUT {"completed_runs":2,"fnv1a64_raw_le":"773446a55c352bf1","changed_elements_vs_upload":1952624,"non_finite":0,"max_abs_finite":17.2497,"same_range_as_initial":true}
+KIRARI_MNN_VULKAN_RESULT {"device":"NVIDIA GeForce RTX 4070 Ti","vendor":4318,"device_id":10114,"driver_version":2601615744,"device_index":0,"queue_family":0,"backend":"Vulkan","main_forward_type":7,"version":"3.6.2","precision":"fp32","tuning":"none","record_batch":true,"device_input_bits":32,"device_output_bits":32,"input_buffer_size":13478400,"input_buffer_offset":0,"output_buffer_size":359040,"output_buffer_offset":391680,"input_dimension_type":1,"output_dimension_type":1,"explicit_h2d_count":1,"explicit_d2h_count":4,"logical_h2d_bytes":13478400,"logical_d2h_bytes":40794240,"diagnostic_input_snapshots":3,"timing_uninstrumented":false,"warmups":0,"host_service_ms_resident":[]}

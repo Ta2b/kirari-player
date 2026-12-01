@@ -1,0 +1,9 @@
+{
+  "case": "960x540-half",
+  "exitcode": 0,
+  "output_sha256": "b1d43e2ba347f582754a476a6b1ea3b7faf7d30f162bdc587d6c0cabfc15002b",
+  "expected_sha256": "b1d43e2ba347f582754a476a6b1ea3b7faf7d30f162bdc587d6c0cabfc15002b",
+  "host_ratio_sha256": "c392e843892048b204eeab8cbf1356d54b9fb750bd6694ec352d9eee898edc6c",
+  "host_ratio_exact": true,
+  "exact": true
+}

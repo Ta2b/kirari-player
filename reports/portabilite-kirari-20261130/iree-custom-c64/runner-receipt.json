@@ -1,0 +1,42 @@
+{
+  "scope": "CPU runner compiler/link success and VmModule ABI reflection, no device",
+  "files": {
+    "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/iree-custom-c64/direct.cpp": "37820db60bdc7f9706473c20f95692ced9db077b63e9b7ad479f157245c2cba8",
+    "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/iree-custom-c64/direct-runner": "87b67a9e2ab5740495219dc8bf6e5e57e4e37cc88032d2392c93d96639c8ca29",
+    "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/iree-custom-c64/iree_arm.py": "f089c32ee347cf6bdcdc9be2d4d0993d8df32765cb2281ada4a58a9fd8e1fd7d",
+    "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/iree-custom-c64/dispatch.inc.mlir": "9c51c24617e04d7c0dc1fbfe042571e9e9622154a26044fc7c73092e686ef228",
+    "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/iree-custom-c64/prepare.py": "83ca40d72dd00aa778bfe2a6e3ece0afb0300671d42e92757528cea80e94e80a",
+    "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/tools/bench/kernel_portable/c64.cpp": "d1b6aad69c7bacdb1f3a96a558cb786f05232cba077a30defcb057ea50155039",
+    "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/tools/bench/kernel_portable/pipeline_stats.cpp": "c870cff51d72c55ca3f41ad1c7cfffbb15eb0e77ca94593d51f28df9294738b8",
+    "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/slang/vulkan.h": "e401b09eef828f0d54b2457dbe3ae4704b8bb4eeea383eb56ded73f2767d0c85",
+    "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/slang/network.h": "9ee99662cc83c351991c4c76cee32c9ace7ea7eb535c802014d2b3e0dc633897",
+    "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/iree-custom-c64/packed-c1.bin": "7d859e51184237a61c27e721a9d19d55a575a8a8d4b004ada60c29434a5aa471",
+    "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/iree-custom-c64/cpu-v2/c64.vmfb": "61d378022b7827daeff3b76ff834780e3cd85d73babe23b539bc39ee646c991d"
+  },
+  "direct_compile": [
+    "c++",
+    "-std=c++23",
+    "-O2",
+    "-Wall",
+    "-Wextra",
+    "-Werror",
+    "-Wno-missing-field-initializers",
+    "-I.",
+    "-I/home/ta2b/ajp-deps-main/include",
+    "reports/portabilite-kirari-20261130/iree-custom-c64/direct.cpp",
+    "tools/bench/kernel_portable/pipeline_stats.cpp",
+    "-lvulkan",
+    "-o",
+    "reports/portabilite-kirari-20261130/iree-custom-c64/direct-runner"
+  ],
+  "direct_compile_exit": 0,
+  "vm_exports": [
+    "c64",
+    "__init"
+  ],
+  "c64_abi": "<VmFunction c64(0rrr_r), reflection = {'iree.abi.declaration': 'sync func @c64(%input0: tensor<540x960x64xf16>, %input1: tensor<36864xf16>, %input2: tensor<64xf32>) -> (%output0: tensor<540x960x64xf16>)'}>",
+  "shader_exact_occurrences": 1,
+  "owner_gpu_authorization_required": true,
+  "quality": "all 33177600 f16 codes exact twice; historical CUDA direct independent of these two Vulkan arms",
+  "service": "one second sustained warmup; 32 uninstrumented host-submit/sync calls per arm; ABBA; no transfer timed"
+}

@@ -82,6 +82,34 @@ RifeNativeTrial::RifeNativeTrial(RifeFusedEngine& engine, cudaStream_t stream,
                                  std::shared_ptr<SharedActivations> shared, const Tensor& input)
     : engine_(engine), stream_(stream), shared_(std::move(shared)), input_(input) {}
 
+RifeNativeTrial::Exec::Exec(RifeFusedEngine& engine, cudaStream_t scratch)
+    : graph(std::make_unique<FusedCapturedGraphs>(1, "")), owner(&engine), stream(scratch) {}
+RifeNativeTrial::Exec::Exec(Exec&& other) noexcept
+    : graph(std::move(other.graph)), owner(other.owner), stream(other.stream) {}
+RifeNativeTrial::Exec& RifeNativeTrial::Exec::operator=(Exec&& other) noexcept {
+  if (this != &other) {
+    reset();
+    graph = std::move(other.graph);
+    owner = other.owner;
+    stream = other.stream;
+  }
+  return *this;
+}
+RifeNativeTrial::Exec::~Exec() {
+  reset();
+}
+void RifeNativeTrial::Exec::reset() noexcept {
+  if (!graph) return;
+  try {
+    if (auto drained = graph->clear_and_drain(stream); !drained)
+      owner->trial_failure_ = owner->trial_failure_ ? RifeFusedEngine::merge_trial_refusal(
+                                                          *owner->trial_failure_, drained.error())
+                                                    : drained.error();
+  } catch (...) { /* le destructeur ne lève pas */
+  }
+  graph.reset();
+}
+
 std::expected<std::string, Refusal> RifeNativeTrial::hybrid_encoder() {
   const auto plane = static_cast<std::size_t>(engine_.height_) * static_cast<std::size_t>(engine_.width_);
   const Tensor pair = input_;
@@ -105,6 +133,11 @@ std::expected<std::string, Refusal> RifeNativeTrial::hybrid_encoder() {
     auto graph = capture(0, nullptr, route == 1 ? "hybride" : "TensorRT");
     if (!graph) return std::unexpected(std::move(graph.error()));
     execs[route] = std::move(*graph);
+  }
+  if (!execs[0].get() || !execs[1].get()) {
+    for (auto& graph : execs) graph.reset();
+    if (!engine_.trial_clean()) return std::unexpected(*engine_.trial_failure_);
+    notes_.push_back("RIFE Lite : encodeurs comparés en direct (capture d'une variante refusée)");
   }
   std::array<std::vector<double>, 2> samples;
   for (int round = 0; round < kRounds; ++round)
@@ -183,42 +216,61 @@ std::expected<std::vector<std::vector<double>>, Refusal> RifeNativeTrial::qualit
 
 std::expected<RifeNativeTrial::Exec, Refusal> RifeNativeTrial::capture(int piece, const RifeNativeNet* net,
                                                                        std::string_view who) {
-  cudaGraph_t graph = nullptr;
-  std::expected<void, Refusal> queued;
-  cudaError_t e = cudaStreamBeginCapture(stream_, cudaStreamCaptureModeThreadLocal);
-  if (e == cudaSuccess) {
-    for (int r = 0; r < kReps && queued; ++r)
-      queued = engine_.run_piece(stream_, shared_, input_, piece, net);
-    e = cudaStreamEndCapture(stream_, &graph);  // termine aussi une capture invalidée
+  Exec exec(engine_, stream_);
+  const FusedCapturedGraphs::Key key{.scratch_offset = engine_.scratch_offset_};
+  const auto body = [&](FusedCapturedGraphs::Dispatch& dispatch) -> std::expected<void, Refusal> {
+    for (int r = 0; r < kReps; ++r)
+      if (auto ok = engine_.run_piece(dispatch, stream_, shared_, input_, piece, net); !ok) return ok;
+    return {};
+  };
+  // Le premier calcul peut amorcer les directs ; ensuite Warm, Capture, Replay avec une preuve de
+  // fin entre passes. Le chrono ne reçoit qu'un graphe dont le rejeu a réellement réussi.
+  for (int pass = 0; pass < 4; ++pass) {
+    shared_->used(&engine_,
+                  std::max(engine_.own_activation_, net ? net->workspace_bytes() : std::int64_t{0}));
+    if (auto ok = exec.get()->launch(stream_, shared_, key, body); !ok)
+      return std::unexpected(std::move(ok.error()));
+    if (auto ok = cuda_check(cudaStreamSynchronize(stream_), "RIFE natif : chauffe par morceau"); !ok)
+      return std::unexpected(std::move(ok.error()));
   }
-  cudaGraphExec_t exec = nullptr;
-  if (queued && e == cudaSuccess) e = cudaGraphInstantiate(&exec, graph, 0);
-  if (graph != nullptr) static_cast<void>(cudaGraphDestroy(graph));
-  if (queued && e == cudaSuccess) return Exec(exec);
-  // Une capture refusée sans perte du contexte : le morceau se chronomètre en passes directes.
-  if (!queued && queued.error().code == RefusalCode::DeviceLost)
-    return std::unexpected(std::move(queued.error()));
-  if (sticky(e)) return failed(e, "capture");
-  static_cast<void>(cudaGetLastError());
-  notes_.push_back(std::format("RIFE natif : {} chronométré sans graphe par {} (capture refusée : {})",
-                               piece_name(piece), who, queued ? cudaGetErrorName(e) : queued.error().detail));
-  return Exec(nullptr);
+  const auto& counters = exec.get()->counters();
+  if (counters.captures == 1 && counters.replays >= 1 && counters.capture_failures == 0 &&
+      counters.launch_failures == 0)
+    return exec;
+  notes_.push_back(
+      std::format("RIFE natif : {} sans graphe prêt par {} ; comparaison directe de toutes ses variantes",
+                  piece_name(piece), who));
+  exec.reset();
+  if (!engine_.trial_clean()) return std::unexpected(*engine_.trial_failure_);
+  return Exec{};
 }
 
 std::expected<double, Refusal> RifeNativeTrial::time(int piece, const RifeNativeNet* net,
-                                                     cudaGraphExec_t exec) {
+                                                     FusedCapturedGraphs* exec) {
   Event start;
   Event stop;
   for (Event* event : {&start, &stop})
     if (const cudaError_t e = cudaEventCreate(&event->event); e != cudaSuccess) return failed(e, "événement");
   // Une passe de mesure : le graphe de kReps passes du morceau, ou ces passes lancées une à une.
   const auto batch = [&]() -> std::expected<void, Refusal> {
-    if (exec != nullptr) return cuda_check(cudaGraphLaunch(exec, stream_), "RIFE natif : essai par morceau");
+    if (exec != nullptr) {
+      shared_->used(&engine_,
+                    std::max(engine_.own_activation_, net ? net->workspace_bytes() : std::int64_t{0}));
+      return exec->launch(
+          stream_, shared_, FusedCapturedGraphs::Key{.scratch_offset = engine_.scratch_offset_},
+          [&](FusedCapturedGraphs::Dispatch& dispatch) -> std::expected<void, Refusal> {
+            for (int r = 0; r < kReps; ++r)
+              if (auto ok = engine_.run_piece(dispatch, stream_, shared_, input_, piece, net); !ok) return ok;
+            return {};
+          });
+    }
     std::expected<void, Refusal> ok;
     for (int r = 0; r < kReps && ok; ++r) ok = engine_.run_piece(stream_, shared_, input_, piece, net);
     return ok;
   };
+  const auto before = exec ? exec->counters() : GraphCounters{};
   std::expected<void, Refusal> ok = batch();
+  if (ok) ok = cuda_check(cudaStreamSynchronize(stream_), "RIFE natif : chauffe du chrono");
   cudaError_t e = ok ? cudaEventRecord(start.event, stream_) : cudaSuccess;
   for (int i = 0; i < 2 && ok && e == cudaSuccess; ++i) ok = batch();
   if (ok && e == cudaSuccess) e = cudaEventRecord(stop.event, stream_);
@@ -227,6 +279,13 @@ std::expected<double, Refusal> RifeNativeTrial::time(int piece, const RifeNative
   if (ok && e == cudaSuccess) e = cudaEventElapsedTime(&ms, start.event, stop.event);
   if (!ok) return std::unexpected(std::move(ok.error()));
   if (e != cudaSuccess) return failed(e, "chrono");
+  if (exec) {
+    const auto after = exec->counters();
+    if (after.replays != before.replays + 3 || after.captures != before.captures ||
+        after.launch_failures != before.launch_failures || after.capture_failures != before.capture_failures)
+      return refuse(RefusalCode::VendorCallFailed,
+                    "RIFE natif : chrono de morceau mêlant direct et graphe refusé");
+  }
   if (!(ms > 0.F) || !std::isfinite(ms))
     return refuse(RefusalCode::VendorCallFailed, "RIFE natif : morceau mesuré à 0 ms");
   return static_cast<double>(ms) / (2 * kReps);
@@ -243,6 +302,10 @@ std::expected<void, Refusal> RifeNativeTrial::tune_staged_glue(RifeNativeNet& ne
       auto graph = capture(piece, &net, v == 0 ? "colle 32 × 4" : "colle 16 × 4");
       if (!graph) return std::unexpected(std::move(graph.error()));
       graphs[v] = std::move(*graph);
+    }
+    if (!graphs[0].get() || !graphs[1].get()) {
+      for (auto& graph : graphs) graph.reset();
+      if (!engine_.trial_clean()) return std::unexpected(*engine_.trial_failure_);
     }
     std::array<std::vector<double>, 2> samples;
     for (int round = 0; round < 3; ++round) {
@@ -301,6 +364,11 @@ std::expected<std::vector<std::vector<double>>, Refusal> RifeNativeTrial::times(
       if (!exec) return std::unexpected(std::move(exec.error()));
       execs[p].push_back(std::move(*exec));
     }
+  for (auto& piece_execs : execs) {
+    if (std::ranges::any_of(piece_execs, [](const Exec& graph) { return !graph.get(); }))
+      for (auto& graph : piece_execs) graph.reset();
+  }
+  if (!engine_.trial_clean()) return std::unexpected(*engine_.trial_failure_);
   std::vector<std::vector<std::vector<double>>> rounds(count);
   for (std::size_t p = 0; p < count; ++p) rounds[p].resize(variants[p].size());
   for (int round = 0; round < kRounds; ++round)
@@ -384,7 +452,7 @@ std::expected<std::vector<std::string>, Refusal> RifeNativeTrial::profile_piece(
   if (e == cudaSuccess) e = cudaGraphInstantiate(&raw, graph, 0);
   if (graph != nullptr) static_cast<void>(cudaGraphDestroy(graph));
   if (e != cudaSuccess) return failed(e, "capture du profil");
-  const Exec exec(raw);
+  const NativeExec exec(raw);
   std::vector<float> best(layers, std::numeric_limits<float>::infinity());
   for (int run = 0; run < kProfileRuns; ++run) {
     e = cudaGraphLaunch(exec.get(), stream_);

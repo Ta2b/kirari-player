@@ -1,0 +1,13 @@
+{
+  "completed": false,
+  "rows": [
+    {
+      "case": "425-1080",
+      "variant": "stock",
+      "phase": "a1",
+      "completed": false,
+      "reason": "route whole stock inattendue"
+    }
+  ],
+  "reason": "first functional/identity failure, no reroll"
+}

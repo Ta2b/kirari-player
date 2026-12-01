@@ -1,0 +1,766 @@
+diff --git a/src/gpu/cuda/backend/CMakeLists.txt b/src/gpu/cuda/backend/CMakeLists.txt
+index 813ef417..a383babb 100644
+--- a/src/gpu/cuda/backend/CMakeLists.txt
++++ b/src/gpu/cuda/backend/CMakeLists.txt
+@@ -89,7 +89,7 @@ if(kirari_span_fp16)
+ endif()
+ 
+ add_library(kirari_backend_tensorrt MODULE
+-  drba_fused_engine.cpp drba_fused_native.cpp entry.cpp fused_graphs.cpp gmflow_pair_flow_net.cpp gmflow_transformer_net.cpp gmfss_fused_engine.cpp gmfss_fused_trial.cpp gmfss_pair_engine.cpp gmfss_pair_trial.cpp gmfss_trial.cpp gpu_timing.cpp host_upload.cpp ring_slot.cpp rife_fused_engine.cpp rife_fused_native.cpp
++  drba4k_guard.cpp drba_fused_engine.cpp drba_fused_native.cpp entry.cpp fused_graphs.cpp gmflow_pair_flow_net.cpp gmflow_transformer_net.cpp gmfss_fused_engine.cpp gmfss_fused_trial.cpp gmfss_pair_engine.cpp gmfss_pair_trial.cpp gmfss_trial.cpp gpu_timing.cpp host_upload.cpp ring_slot.cpp rife_fused_engine.cpp rife_fused_native.cpp
+   rife_native_mix.cpp rife_native_trial.cpp
+   ingest_chroma.cpp shared_activations.cpp span_fp8_check.cpp span_fp8_engine.cpp span_fp8_tiles.cpp tensorrt_backend.cpp tensorrt_export.cpp tensorrt_kernels.cpp
+   tensorrt_gmfss.cpp tensorrt_gmfss_fused.cpp tensorrt_gmfss_pair.cpp tensorrt_lanes.cpp tensorrt_drba_fused.cpp tensorrt_rife.cpp tensorrt_rife_fused.cpp tensorrt_span_derive.cpp
+diff --git a/src/gpu/cuda/backend/drba4k_guard.cpp b/src/gpu/cuda/backend/drba4k_guard.cpp
+new file mode 100644
+index 00000000..e165f752
+--- /dev/null
++++ b/src/gpu/cuda/backend/drba4k_guard.cpp
+@@ -0,0 +1,158 @@
++#include "gpu/cuda/backend/drba4k_guard.h"
++
++#include <array>
++#include <cstddef>
++#include <cstdint>
++#include <new>
++#include <span>
++#include <string_view>
++#include <utility>
++#include <vector>
++
++#include "gpu/cuda/backend/cuda_status.h"
++#include "gpu/cuda/backend/trt_engine.h"
++#include "kernels/ref/half.h"
++#include "prepare/sha256.h"
++
++namespace kirari::gpu::cuda {
++namespace {
++
++constexpr Shape kInput{{1, 7, 2176, 3840}};
++constexpr Shape kOutput{{1, 3, 2176, 3840}};
++constexpr std::size_t kInputElements = std::size_t{7} * 2176 * 3840;
++constexpr std::size_t kOutputElements = std::size_t{3} * 2176 * 3840;
++// Empreintes des plans RTX 4070 Ti / TRT 11.3 b99 qualifiés par l'oracle FP32 indépendant.
++// Le rapport provient d'IEngineInspector sur le plan chargé, les mires sont identiques au témoin 5/3.
++constexpr std::string_view kInspector = "6165c3487abcd1ad9bf360ed7e391e6f6b095b41c537ad4cae692a76a075e9a9";
++constexpr std::array<std::string_view, 2> kOutputs{
++    "f9c12f42e3e25ee6cbdf774cdbf5b43b784ba2fd25b724181beee0207b5e64bb",
++    "9352ff3072e5de18107a17d8e17d6b4bf3f5ee41d7a16c51cc1b7119febf90f3"};
++
++std::expected<void, Refusal> trial_check(cudaError_t error, std::string_view name) {
++  if (error == cudaSuccess) return {};
++  return std::unexpected(trial_cuda_refusal(error, name));
++}
++
++struct ProbeBuffers {
++  std::array<void*, 2> inputs{};
++  void* output = nullptr;
++  cudaStream_t stream = nullptr;
++  ~ProbeBuffers() {
++    if (stream != nullptr) cudaStreamDestroy(stream);
++    for (void* input : inputs)
++      if (input != nullptr) cudaFree(input);
++    if (output != nullptr) cudaFree(output);
++  }
++
++  std::expected<void, Refusal> allocate() {
++    for (void*& input : inputs)
++      if (auto ok = trial_check(cudaMalloc(&input, kInputElements * 2), "DistilDRBA 4K : cudaMalloc"); !ok)
++        return ok;
++    if (auto ok = trial_check(cudaMalloc(&output, kOutputElements * 2), "DistilDRBA 4K : cudaMalloc"); !ok)
++      return ok;
++    return trial_check(cudaStreamCreateWithFlags(&stream, cudaStreamNonBlocking), "DistilDRBA 4K : stream");
++  }
++};
++
++void fill_pattern(std::span<std::uint16_t> values, std::string_view name, std::size_t pattern) {
++  std::uint32_t state = 2166136261U;
++  for (char c : name) state = (state ^ static_cast<unsigned char>(c)) * 16777619U;
++  for (std::size_t j = 0; j < values.size(); ++j) {
++    state = state * 1664525U + 1013904223U;
++    const float value = pattern == 0 ? static_cast<float>(state >> 16U) / 65535.F
++                                     : static_cast<float>((j + (j / 4096U) * 17U) % 4096U) / 4095.F;
++    values[j] = kernels::ref::float_to_half(value);
++  }
++}
++
++// Tous les transferts partagent un tampon hôte réutilisé : sa durée de vie ne doit jamais dépendre
++// d'une synchronisation dont la fin n'est pas prouvée. Un tel refus rend l'appareil inutilisable.
++std::expected<void, Refusal> transfer(void* dst, const void* src, std::size_t bytes, cudaMemcpyKind kind,
++                                      cudaStream_t stream) {
++  if (const auto error = cudaMemcpyAsync(dst, src, bytes, kind, stream); error != cudaSuccess) {
++    auto refusal = trial_cuda_refusal(error, "DistilDRBA 4K : transfert");
++    if (refusal.code != RefusalCode::DeviceLost) {
++      if (auto drained = drain_trial(stream, "DistilDRBA 4K : fin du transfert refusé"); !drained)
++        return drained;
++    }
++    return std::unexpected(std::move(refusal));
++  }
++  return drain_trial(stream, "DistilDRBA 4K : fin du transfert");
++}
++
++std::expected<void, Refusal> upload_pattern(const TrtEngine& engine, const ProbeBuffers& buffers,
++                                            std::vector<std::uint16_t>& values, std::size_t pattern,
++                                            const std::stop_token& stop) {
++  values.resize(kInputElements);
++  for (std::size_t i = 0; i < buffers.inputs.size(); ++i) {
++    if (stop.stop_requested()) return refuse(RefusalCode::Cancelled, "DistilDRBA 4K : contrôle annulé");
++    fill_pattern(values, engine.input_names()[i], pattern);
++    if (stop.stop_requested()) return refuse(RefusalCode::Cancelled, "DistilDRBA 4K : contrôle annulé");
++    if (auto ok = transfer(buffers.inputs[i], values.data(), values.size() * 2, cudaMemcpyHostToDevice,
++                           buffers.stream);
++        !ok)
++      return ok;
++  }
++  return {};
++}
++
++std::expected<void, Refusal> run_pattern(TrtEngine& engine, const ProbeBuffers& buffers,
++                                         std::vector<std::uint16_t>& values, std::size_t pattern,
++                                         const std::stop_token& stop) {
++  if (auto ok = upload_pattern(engine, buffers, values, pattern, stop); !ok) return ok;
++  if (stop.stop_requested()) return refuse(RefusalCode::Cancelled, "DistilDRBA 4K : contrôle annulé");
++  const std::array<Tensor, 2> inputs{
++      {{.shape = kInput, .handle = reinterpret_cast<std::uintptr_t>(buffers.inputs[0])},
++       {.shape = kInput, .handle = reinterpret_cast<std::uintptr_t>(buffers.inputs[1])}}};
++  const std::array<Tensor, 1> outputs{
++      {{.shape = kOutput, .handle = reinterpret_cast<std::uintptr_t>(buffers.output)}}};
++  if (auto ok = engine.enqueue_plain(buffers.stream, nullptr, inputs, outputs); !ok) {
++    if (ok.error().code != RefusalCode::DeviceLost) {
++      if (auto drained = drain_trial(buffers.stream, "DistilDRBA 4K : fin de l'essai refusé"); !drained)
++        return drained;
++    }
++    return ok;
++  }
++  values.resize(kOutputElements);
++  if (auto ok =
++          transfer(values.data(), buffers.output, values.size() * 2, cudaMemcpyDeviceToHost, buffers.stream);
++      !ok)
++    return ok;
++  if (stop.stop_requested()) return refuse(RefusalCode::Cancelled, "DistilDRBA 4K : contrôle annulé");
++  prepare::Sha256 hash;
++  hash.update(std::as_bytes(std::span<const std::uint16_t>(values)));
++  if (stop.stop_requested()) return refuse(RefusalCode::Cancelled, "DistilDRBA 4K : contrôle annulé");
++  if (hash.hex() != kOutputs[pattern])
++    return refuse(RefusalCode::ModelMismatch, "DistilDRBA 4K : mire numérique différente du plan qualifié");
++  return {};
++}
++
++}  // namespace
++
++std::expected<void, Refusal> check_drba4k_compact(TrtEngine& engine, const std::stop_token& stop) {
++  if (stop.stop_requested()) return refuse(RefusalCode::Cancelled, "DistilDRBA 4K : contrôle annulé");
++  if (engine.input_names().size() != 2 || engine.output_names().size() != 1 ||
++      engine.input_shape(0) != kInput || engine.input_shape(1) != kInput ||
++      engine.output_shape(0) != kOutput || engine.input_pitch(0) != 0 || engine.input_pitch(1) != 0 ||
++      engine.output_pitch(0) != 0)
++    return refuse(RefusalCode::ModelMismatch, "DistilDRBA 4K : liaisons différentes du plan qualifié");
++  const auto report = engine.inspector_sha256();
++  if (!report) return std::unexpected(report.error());
++  if (stop.stop_requested()) return refuse(RefusalCode::Cancelled, "DistilDRBA 4K : contrôle annulé");
++  if (*report != kInspector)
++    return refuse(RefusalCode::ModelMismatch, "DistilDRBA 4K : tactiques différentes du plan qualifié");
++  try {
++    ProbeBuffers buffers;
++    if (auto ok = buffers.allocate(); !ok) return ok;
++    std::vector<std::uint16_t> values;
++    for (std::size_t pattern = 0; pattern < kOutputs.size(); ++pattern)
++      if (auto ok = run_pattern(engine, buffers, values, pattern, stop); !ok) return ok;
++  } catch (const std::bad_alloc&) {
++    return refuse(RefusalCode::BuilderFailed,
++                  "DistilDRBA 4K : mémoire hôte insuffisante pour la vérification");
++  }
++  if (stop.stop_requested()) return refuse(RefusalCode::Cancelled, "DistilDRBA 4K : contrôle annulé");
++  return {};
++}
++
++}  // namespace kirari::gpu::cuda
+diff --git a/src/gpu/cuda/backend/drba4k_guard.h b/src/gpu/cuda/backend/drba4k_guard.h
+new file mode 100644
+index 00000000..7ea9a098
+--- /dev/null
++++ b/src/gpu/cuda/backend/drba4k_guard.h
+@@ -0,0 +1,16 @@
++#pragma once
++
++#include <expected>
++#include <stop_token>
++
++#include "core/types.h"
++
++namespace kirari::gpu::cuda {
++
++class TrtEngine;
++
++// Une recette 4K compacte est publiée uniquement si les tactiques et les deux mires qualifiées sont
++// celles du témoin indépendant. Les anciens moteurs entiers n'utilisent pas cette garde.
++std::expected<void, Refusal> check_drba4k_compact(TrtEngine& engine, const std::stop_token& stop);
++
++}  // namespace kirari::gpu::cuda
+diff --git a/src/gpu/cuda/backend/tensorrt_backend.cpp b/src/gpu/cuda/backend/tensorrt_backend.cpp
+index 80e1790e..21dab49c 100644
+--- a/src/gpu/cuda/backend/tensorrt_backend.cpp
++++ b/src/gpu/cuda/backend/tensorrt_backend.cpp
+@@ -18,6 +18,7 @@
+ #include "core/utf8_path.h"
+ #include "gpu/cuda/backend/cuda_status.h"
+ #include "gpu/cuda/backend/cuda_warn.h"
++#include "gpu/cuda/backend/drba4k_guard.h"
+ #include "gpu/cuda/backend/drba_fused_engine.h"
+ #include "gpu/cuda/backend/gmfss_fused_engine.h"
+ #include "gpu/cuda/backend/gmfss_pair_engine.h"
+@@ -504,14 +505,31 @@ std::expected<Artifact, Refusal> TensorRtBackend::build(const ModelSpec& model,
+   // En revanche, un plan venant du paquet doit être validé avant sa publication. Ne pas ajouter ce
+   // second chargement au chemin historique construit localement.
+   const auto config = trtexec_config(model.sha256);
+-  const prepare::EngineCheck check = [&](const std::filesystem::path& path) -> std::expected<void, Refusal> {
+-    if (auto ok = bind(); !ok) return ok;
++  const auto load_checked =
++      [&](const std::filesystem::path& path) -> std::expected<std::unique_ptr<TrtEngine>, Refusal> {
++    if (auto ok = bind(); !ok) return std::unexpected(std::move(ok.error()));
+     auto loaded = TrtEngine::load(*runtime_, path);
+     if (!loaded) return std::unexpected(std::move(loaded.error()));
+-    return check_plan_source(**loaded, model, config.input_name, shapes);
++    if (auto ok = check_plan_source(**loaded, model, config.input_name, shapes); !ok)
++      return std::unexpected(std::move(ok.error()));
++    return loaded;
+   };
+-  if (prepare::drba4k_prefers_classic(model, config, shapes))
+-    return prepare::build_preferred_classic(config, model, shapes, progress, check);
++  const prepare::EngineCheck check = [&](const std::filesystem::path& path) -> std::expected<void, Refusal> {
++    auto loaded = load_checked(path);
++    if (!loaded) return std::unexpected(std::move(loaded.error()));
++    return {};
++  };
++  if (prepare::drba4k_prefers_classic(model, config, shapes)) {
++    const prepare::EngineCheck compact_check =
++        [&](const std::filesystem::path& path) -> std::expected<void, Refusal> {
++      auto loaded = load_checked(path);
++      if (!loaded) return std::unexpected(std::move(loaded.error()));
++      auto result = check_drba4k_compact(**loaded, progress.stop);
++      if (result) log(BackendLogLevel::Info, "DistilDRBA 4K : tactiques et deux mires certifiées");
++      return result;
++    };
++    return prepare::build_preferred_classic(config, model, shapes, progress, check, compact_check);
++  }
+   return prepare::TrtexecBuilder(config, {}, check).build(model, shapes, progress);
+ }
+ 
+diff --git a/src/gpu/cuda/backend/trt_engine.cpp b/src/gpu/cuda/backend/trt_engine.cpp
+index e38f7fbb..ce69de3a 100644
+--- a/src/gpu/cuda/backend/trt_engine.cpp
++++ b/src/gpu/cuda/backend/trt_engine.cpp
+@@ -12,6 +12,7 @@
+ #include "core/utf8_path.h"
+ #include "gpu/cuda/backend/cuda_status.h"
+ #include "gpu/cuda/backend/cuda_warn.h"
++#include "prepare/sha256.h"
+ 
+ namespace kirari::gpu::cuda {
+ namespace {
+@@ -123,6 +124,22 @@ std::int64_t TrtEngine::activation_bytes() const {
+   return static_cast<std::int64_t>(engine_->getDeviceMemorySizeV2());
+ }
+ 
++std::expected<std::string, Refusal> TrtEngine::inspector_sha256() const {
++  std::unique_ptr<nvinfer1::IEngineInspector> inspector(engine_->createEngineInspector());
++  if (!inspector || !inspector->setExecutionContext(context_.get())) {
++    if (const auto lost = clear_error(); lost != cudaSuccess)
++      return std::unexpected(lost_refusal(lost, "IEngineInspector"));
++    return refuse(RefusalCode::VendorCallFailed, "TensorRT : inspection du moteur impossible");
++  }
++  const char* report = inspector->getEngineInformation(nvinfer1::LayerInformationFormat::kJSON);
++  if (report == nullptr || *report == '\0') {
++    if (const auto lost = clear_error(); lost != cudaSuccess)
++      return std::unexpected(lost_refusal(lost, "IEngineInspector"));
++    return refuse(RefusalCode::VendorCallFailed, "TensorRT : rapport du moteur vide");
++  }
++  return prepare::sha256_hex(report);
++}
++
+ bool TrtEngine::static_inputs() const {
+   return std::ranges::all_of(inputs_, [this](const std::string& name) {
+     return fixed_shape(engine_->getTensorShape(name.c_str())).has_value();
+diff --git a/src/gpu/cuda/backend/trt_engine.h b/src/gpu/cuda/backend/trt_engine.h
+index ab6eb33f..de44f646 100644
+--- a/src/gpu/cuda/backend/trt_engine.h
++++ b/src/gpu/cuda/backend/trt_engine.h
+@@ -75,6 +75,9 @@ class TrtEngine final : public Engine {
+   // La mémoire d'activation que ce moteur demande à sa zone.
+   std::int64_t activation_bytes() const;
+ 
++  // Empreinte des tactiques et formats extraite du moteur réel, jamais d'un rapport à côté du cache.
++  std::expected<std::string, Refusal> inspector_sha256() const;
++
+   // Le mot du moteur pour le journal du backend (graphes CUDA coupés après kCaptureAttempts
+   // captures refusées), une fois ; vide sinon.
+   std::string take_notice() { return book_.take_notice(); }
+diff --git a/src/prepare/builder.cpp b/src/prepare/builder.cpp
+index 6725b4c0..d3a49ca0 100644
+--- a/src/prepare/builder.cpp
++++ b/src/prepare/builder.cpp
+@@ -221,7 +221,7 @@ std::filesystem::path device_timing_cache(const TrtexecConfig& config) {
+ std::filesystem::path recipe_timing_cache(const TrtexecConfig& config) {
+   if (!config.classic_prewarm) return device_timing_cache(config);
+   const auto id =
+-      sha256_hex(config.runtime.token() + "\n" + config.device.token() + "\nDRBA4K classic 1").substr(0, 16);
++      sha256_hex(config.runtime.token() + "\n" + config.device.token() + "\nDRBA4K classic 2").substr(0, 16);
+   return config.cache_dir / std::format("aji-timing-{}.cache", id);
+ }
+ 
+@@ -261,11 +261,15 @@ std::expected<BuildPlan, Refusal> plan_build(const TrtexecConfig& config, const
+     plan.settings += format;
+     plan.command.kept += format;
+   }
++  // Les plans compacts v1 n'avaient pas de garde de tactiques et de sortie numérique. Ne jamais les
++  // reprendre sous la nouvelle recette, même si leur reçu local est valide. Les autres clés restent.
++  const std::string environment =
++      command_line_version() + (config.classic_prewarm ? "+drba4k-certified-v2" : "");
+   const EngineIdentity identity{.content = source.content_key,
+                                 .settings = plan.settings,
+                                 .runtime = config.runtime.token(),
+                                 .device = config.device.token(),
+-                                .build_environment = command_line_version()};
++                                .build_environment = environment};
+   auto name = engine_name(identity);
+   if (!name) return std::unexpected(name.error());
+   plan.engine_file = std::move(*name);
+@@ -352,7 +356,8 @@ std::expected<gpu::Artifact, Refusal> TrtexecBuilder::build(const gpu::ModelSpec
+       .destination = plan->engine,
+       .max_wait = std::chrono::duration_cast<std::chrono::milliseconds>(
+           kMaxLockWait + config_.maximum_build_attempts() * config_.timeout + std::chrono::minutes(1)),
+-      .on_wait = [&progress] { report(progress, 0.0F, "Waiting for another build of this engine"); }};
++      .on_wait = [&progress] { report(progress, 0.0F, "Waiting for another build of this engine"); },
++      .require_digest = config_.classic_prewarm};
+   bool built_locally = false;
+   auto produced = produce_once(
+       entry,
+diff --git a/src/prepare/cache.cpp b/src/prepare/cache.cpp
+index 846db8de..3600ac8d 100644
+--- a/src/prepare/cache.cpp
++++ b/src/prepare/cache.cpp
+@@ -60,13 +60,12 @@ StoredDigest stored_digest(const CacheEntry& entry) {
+ }
+ 
+ // Écrit l'empreinte par un temporaire renommé ; un échec la laisse absente, la reprise suivante la refait.
+-void store_digest(const CacheEntry& entry, const std::string& digest) {
++std::expected<void, Refusal> store_digest(const CacheEntry& entry, const std::string& digest) {
+   std::uintmax_t size = 0;
+   std::int64_t modified = 0;
+   std::string text = digest;
+   if (stamp_of(entry.destination, size, modified)) text += std::format(" {} {}", size, modified);
+-  std::ignore =
+-      core::write_text_atomically(entry.digest_file(), text + '\n');  // « \n » seul, sous Windows aussi
++  return core::write_text_atomically(entry.digest_file(), text + '\n');  // « \n » seul, sous Windows aussi
+ }
+ 
+ // Réécrit l'empreinte avec l'estampille actuelle du moteur dont le hachage vient de concorder. Hors du verrou
+@@ -74,12 +73,12 @@ void store_digest(const CacheEntry& entry, const std::string& digest) {
+ // publié entre-temps et rien n'est écrit (A05-06).
+ void refresh_stamp(const CacheEntry& entry, const std::string& digest, bool locked) {
+   if (locked) {
+-    store_digest(entry, digest);
++    std::ignore = store_digest(entry, digest);
+     return;
+   }
+   auto lock = KeyLock::acquire(entry.lock_file(), {}, LockWait::TryOnly);
+   if (!lock) return;
+-  if (stored_digest(entry).digest == digest) store_digest(entry, digest);
++  if (stored_digest(entry).digest == digest) std::ignore = store_digest(entry, digest);
+ }
+ 
+ // L'entrée publiée a-t-elle encore les octets de sa publication (P2.31) ? Une entrée d'avant l'empreinte
+@@ -89,17 +88,18 @@ void refresh_stamp(const CacheEntry& entry, const std::string& digest, bool lock
+ // Une empreinte qui porte la taille et la date du fichier et les retrouve intactes se croit sans relecture.
+ std::expected<bool, Refusal> intact(const CacheEntry& entry, bool locked) {
+   const StoredDigest stored = stored_digest(entry);
+-  if (stored.digest.empty() && !locked) return false;
+-  if (stored.stamped) {
++  if (stored.digest.empty() && (!locked || entry.require_digest)) return false;
++  if (stored.stamped && !entry.require_digest) {
+     std::uintmax_t size = 0;
+     std::int64_t modified = 0;
+     if (stamp_of(entry.destination, size, modified) && size == stored.size && modified == stored.modified)
+       return true;
+   }
+-  auto digest = sha256_file_known(entry.destination);
++  // Un plan certifié compact est petit : son reçu doit prouver les octets, pas seulement l'estampille.
++  auto digest = entry.require_digest ? sha256_file(entry.destination) : sha256_file_known(entry.destination);
+   if (!digest) return std::unexpected(digest.error());
+   if (stored.digest.empty()) {
+-    store_digest(entry, *digest);
++    std::ignore = store_digest(entry, *digest);
+     return true;
+   }
+   if (stored.digest != *digest) return false;
+@@ -208,7 +208,8 @@ std::expected<Production, Refusal> produce_once(const CacheEntry& entry, const P
+   if (auto published = publish_file(output, entry.destination); !published) {
+     return std::unexpected(published.error());
+   }
+-  store_digest(entry, *digest);
++  if (auto stored = store_digest(entry, *digest); !stored && entry.require_digest)
++    return std::unexpected(std::move(stored.error()));
+   return Production::Produced;
+ }
+ 
+diff --git a/src/prepare/cache.h b/src/prepare/cache.h
+index 5a00fbae..c2964f2f 100644
+--- a/src/prepare/cache.h
++++ b/src/prepare/cache.h
+@@ -35,6 +35,9 @@ struct CacheEntry {
+   // Appelé une fois quand le verrou de la clé est tenu par un autre : l'attente qui suit peut durer toute la
+   // construction de l'autre (C05-05). Vide : on attend sans rien dire.
+   std::function<void()> on_wait;
++  // Une nouvelle recette certifiée n'a jamais de plan antérieur au reçu. Ne pas lui fabriquer un reçu
++  // lors d'une reprise : il faut repasser par le producteur et sa garde si l'empreinte manque.
++  bool require_digest = false;
+ 
+   std::filesystem::path lock_file() const;  // « <destination>.key-lock », jamais supprimé
+   // « <destination>.sha256 » : l'empreinte écrite à la publication, revérifiée à chaque reprise (P2.31).
+diff --git a/src/prepare/drba4k_prewarm.h b/src/prepare/drba4k_prewarm.h
+index 9e91df83..eab9a88a 100644
+--- a/src/prepare/drba4k_prewarm.h
++++ b/src/prepare/drba4k_prewarm.h
+@@ -23,22 +23,29 @@ inline bool drba4k_prefers_classic(const gpu::ModelSpec& model, const TrtexecCon
+          shapes.min == exact && shapes.opt == exact && shapes.max == exact;
+ }
+ 
+-inline std::expected<gpu::Artifact, Refusal> build_preferred_classic(const TrtexecConfig& config,
+-                                                                     const gpu::ModelSpec& model,
+-                                                                     const gpu::ShapeSet& shapes,
+-                                                                     gpu::Progress& progress,
+-                                                                     const EngineCheck& check) {
++inline std::expected<gpu::Artifact, Refusal> build_preferred_classic(
++    const TrtexecConfig& config, const gpu::ModelSpec& model, const gpu::ShapeSet& shapes,
++    gpu::Progress& progress, const EngineCheck& legacy_check, const EngineCheck& compact_check) {
++  if (progress.stop.stop_requested()) return refuse(RefusalCode::Cancelled, "recette classique annulée");
+   auto classic = config;
+   classic.classic_prewarm = classic.prewarm_cache = classic.cache_only = true;
+-  auto compact = TrtexecBuilder(classic, {}, check).build(model, shapes, progress);
+-  if (compact || compact.error().code != RefusalCode::FieldMissing) return compact;
++  auto compact = TrtexecBuilder(classic, {}, compact_check).build(model, shapes, progress);
++  if (!compact && compact.error().code != RefusalCode::DeviceLost && progress.stop.stop_requested())
++    return refuse(RefusalCode::Cancelled, "recette classique annulée");
++  if (compact || (compact.error().code != RefusalCode::FieldMissing &&
++                  compact.error().code != RefusalCode::ModelMismatch))
++    return compact;
+   // Conserver la compatibilité locale et signée, sans reconstruire un plan historique volumineux.
+   auto legacy = config;
+   legacy.cache_only = true;
+-  auto existing = TrtexecBuilder(legacy, {}, check).build(model, shapes, progress);
+-  if (existing || existing.error().code != RefusalCode::FieldMissing || config.cache_only) return existing;
++  auto existing = TrtexecBuilder(legacy, {}, legacy_check).build(model, shapes, progress);
++  if (existing || existing.error().code != RefusalCode::FieldMissing) return existing;
++  // Une garde a refusé un plan compact signé : pas de nouvelle construction en guise de contournement.
++  if (compact.error().code != RefusalCode::FieldMissing) return compact;
++  if (config.cache_only) return existing;
++  if (progress.stop.stop_requested()) return refuse(RefusalCode::Cancelled, "recette classique annulée");
+   classic.cache_only = false;
+-  return TrtexecBuilder(classic, check, check).build(model, shapes, progress);
++  return TrtexecBuilder(classic, compact_check, compact_check).build(model, shapes, progress);
+ }
+ 
+ }  // namespace kirari::prepare
+diff --git a/tests/unit/prepare/cache_test.cpp b/tests/unit/prepare/cache_test.cpp
+index 1970f425..3b3d5f87 100644
+--- a/tests/unit/prepare/cache_test.cpp
++++ b/tests/unit/prepare/cache_test.cpp
+@@ -309,3 +309,30 @@ TEST_CASE("produce_once : une entrée abîmée depuis sa publication est refaite
+   CHECK(produce_once(entry, produce) == Production::Reused);
+   CHECK(test::fs::exists(entry.digest_file()));
+ }
++
++TEST_CASE("Cache certifié : une corruption à taille et date inchangées est refusée",
++          "[prepare][cache][certified-cache]") {
++  test::TempDir dir;
++  const CacheEntry entry{.destination = dir / "certifie.engine", .require_digest = true};
++  REQUIRE(produce_once(entry, [](const auto& output) { return write_output(output, "moteur"); }) ==
++          Production::Produced);
++  const auto stamp = test::fs::last_write_time(entry.destination);
++  test::write_file(entry.destination, "moteuR");
++  test::fs::last_write_time(entry.destination, stamp);
++  const auto refused = produce_once(entry, [](const auto&) -> std::expected<void, kirari::Refusal> {
++    return kirari::refuse(RefusalCode::FieldMissing, "aucun producteur autorisé");
++  });
++  CHECK_FALSE(refused);
++  if (!refused) CHECK(refused.error().code == RefusalCode::FieldMissing);
++}
++
++TEST_CASE("Cache certifié : une publication sans reçu écrit ne rend pas un succès",
++          "[prepare][cache][certified-cache]") {
++  test::TempDir dir;
++  const CacheEntry entry{.destination = dir / "certifie.engine", .require_digest = true};
++  test::fs::create_directory(entry.digest_file());  // interdit le renommage atomique du reçu
++  const auto produced =
++      produce_once(entry, [](const auto& output) { return write_output(output, "moteur"); });
++  CHECK_FALSE(produced);
++  CHECK(test::fs::is_directory(entry.digest_file()));
++}
+diff --git a/tests/unit/prepare/drba4k_prewarm_test.cpp b/tests/unit/prepare/drba4k_prewarm_test.cpp
+index 08711ac9..11048ff0 100644
+--- a/tests/unit/prepare/drba4k_prewarm_test.cpp
++++ b/tests/unit/prepare/drba4k_prewarm_test.cpp
+@@ -4,6 +4,8 @@
+ #include <catch2/generators/catch_generators.hpp>
+ 
+ #include "bench.h"
++#include "prepare/cache.h"
++#include "prepare/prebuilt_plan.h"
+ #include "support.h"
+ 
+ using namespace kirari::prepare;
+@@ -55,6 +57,60 @@ TEST_CASE("DistilDRBA 4K : recette classique réservée au graphe et à l'appare
+ }
+ 
+ #if defined(__linux__)
++TEST_CASE("Recette classique : un plan compact v1 non qualifié ne peut pas être repris",
++          "[prepare][builder][prewarm][drba4k-guard]") {
++  Bench bench("ok", {.inputs = {{.dims = {1, 7, 2176, 3840}}}, .ops = {"Conv", "GridSample"}});
++  bench.config.prebuilt_builder_sha256 = std::string(64, 'a');
++  bench.config.prebuilt_runtime_build = 99;
++  bench.config.cache_only = true;
++  const auto shape = fixed(7, 2176, 3840);
++  auto classic = bench.config;
++  classic.classic_prewarm = classic.prewarm_cache = true;
++  const auto source = read_model(bench.model, "input").value();
++  const auto plan = plan_build(classic, bench.model, source, shape).value();
++  const EngineIdentity previous{.content = source.content_key,
++                                .settings = plan.settings,
++                                .runtime = classic.runtime.token(),
++                                .device = classic.device.token(),
++                                .build_environment = command_line_version()};
++  const auto old = classic.cache_dir / engine_name(previous).value();
++  REQUIRE(produce_once({.destination = old}, [](const auto& path) -> std::expected<void, kirari::Refusal> {
++    test::write_file(path, "plan compact v1 non qualifié");
++    return {};
++  }));
++  Steps steps;
++  auto progress = steps.progress();
++  const auto result = build_preferred_classic(bench.config, bench.model, shape, progress, {}, {});
++  CHECK_FALSE(result);
++  if (!result) CHECK(result.error().code == RefusalCode::FieldMissing);
++  CHECK(bench.builder_calls() == 0);
++  CHECK(test::fs::exists(old));
++  CHECK(plan.engine != old);
++  const auto old_portable =
++      prebuilt_engine_name(previous, classic.device, prebuilt_platform(), classic.prebuilt_builder_sha256,
++                           classic.prebuilt_runtime_build)
++          .value();
++  CHECK(plan.prebuilt_file != old_portable);
++}
++
++TEST_CASE("Recette classique : un plan compact sans reçu n'est pas une qualification",
++          "[prepare][builder][prewarm][drba4k-receipt]") {
++  Bench bench("ok", {.inputs = {{.dims = {1, 7, 2176, 3840}}}, .ops = {"Conv", "GridSample"}});
++  const auto shape = fixed(7, 2176, 3840);
++  auto classic = bench.config;
++  classic.classic_prewarm = classic.prewarm_cache = true;
++  const auto plan = plan_build(classic, bench.model, read_model(bench.model, "input").value(), shape).value();
++  test::write_file(plan.engine, "plan copié sans reçu");
++  bench.config.cache_only = true;
++  Steps steps;
++  auto progress = steps.progress();
++  const auto result = build_preferred_classic(bench.config, bench.model, shape, progress, {}, {});
++  CHECK_FALSE(result);
++  if (!result) CHECK(result.error().code == RefusalCode::FieldMissing);
++  CHECK(bench.builder_calls() == 0);
++  CHECK_FALSE(test::fs::exists(CacheEntry{.destination = plan.engine}.digest_file()));
++}
++
+ TEST_CASE("Recette classique : clé distincte, cache de tactiques isolé, deux passes sans plan froid",
+           "[prepare][builder][prewarm]") {
+   Bench bench("prewarm-needed", {.inputs = {{.dims = {1, 7, 2176, 3840}}}, .ops = {"Conv", "GridSample"}});
+@@ -65,7 +121,7 @@ TEST_CASE("Recette classique : clé distincte, cache de tactiques isolé, deux p
+   test::write_file(device_timing_cache(bench.config), "historique\n");
+   Steps steps;
+   auto progress = steps.progress();
+-  const auto made = build_preferred_classic(bench.config, bench.model, shape, progress, {});
++  const auto made = build_preferred_classic(bench.config, bench.model, shape, progress, {}, {});
+   REQUIRE(made);
+   CHECK(bench.builder_calls() == 2);
+   CHECK(made->path != old.engine);
+@@ -94,7 +150,7 @@ TEST_CASE("Recette classique : le plan historique valide reste réutilisable san
+   REQUIRE(old);
+   bench.config.cache_only = true;
+   auto again = steps.progress();
+-  const auto reused = build_preferred_classic(bench.config, bench.model, shape, again, {});
++  const auto reused = build_preferred_classic(bench.config, bench.model, shape, again, {}, {});
+   REQUIRE(reused);
+   CHECK(reused->path == old->path);
+   CHECK(reused->reused);
+@@ -109,12 +165,12 @@ TEST_CASE("Recette classique : cache seul sans plan, et rapport de préchauffage
+   bench.config.cache_only = true;
+   Steps steps;
+   auto progress = steps.progress();
+-  CHECK(test::refusal(build_preferred_classic(bench.config, bench.model, shape, progress, {})) ==
++  CHECK(test::refusal(build_preferred_classic(bench.config, bench.model, shape, progress, {}, {})) ==
+         RefusalCode::FieldMissing);
+   CHECK(bench.builder_calls() == 0);
+   bench.config.cache_only = false;
+   auto again = steps.progress();
+-  CHECK(test::refusal(build_preferred_classic(bench.config, bench.model, shape, again, {})) ==
++  CHECK(test::refusal(build_preferred_classic(bench.config, bench.model, shape, again, {}, {})) ==
+         RefusalCode::BuilderFailed);
+   CHECK(bench.builder_calls() == 2);
+   CHECK_FALSE(test::fs::exists(bench.plan(shape).engine));
+@@ -125,4 +181,33 @@ TEST_CASE("Recette classique : cache seul sans plan, et rapport de préchauffage
+   CHECK_FALSE(test::fs::exists(recipe_timing_cache(classic)));
+   CHECK(test::stage_count(bench.cache()) == 0);
+ }
++
++TEST_CASE("Recette classique : un contrôle numérique refusé ne publie ni plan ni tactiques",
++          "[prepare][builder][prewarm][drba4k-guard]") {
++  Bench bench("prewarm-needed", {.inputs = {{.dims = {1, 7, 2176, 3840}}}, .ops = {"Conv", "GridSample"}});
++  const auto shape = fixed(7, 2176, 3840);
++  auto classic = bench.config;
++  classic.classic_prewarm = classic.prewarm_cache = true;
++  const auto plan = plan_build(classic, bench.model, read_model(bench.model, "input").value(), shape).value();
++  int compact_checks = 0, legacy_checks = 0;
++  Steps steps;
++  auto progress = steps.progress();
++  const auto result = build_preferred_classic(
++      bench.config, bench.model, shape, progress,
++      [&](const auto&) -> std::expected<void, kirari::Refusal> {
++        ++legacy_checks;
++        return {};
++      },
++      [&](const auto&) -> std::expected<void, kirari::Refusal> {
++        ++compact_checks;
++        return kirari::refuse(RefusalCode::ModelMismatch, "mire différente");
++      });
++  CHECK(test::refusal(result) == RefusalCode::ModelMismatch);
++  CHECK(compact_checks == 1);
++  CHECK(legacy_checks == 0);
++  CHECK(bench.builder_calls() == 2);
++  CHECK_FALSE(test::fs::exists(plan.engine));
++  CHECK_FALSE(test::fs::exists(recipe_timing_cache(classic)));
++  CHECK(test::stage_count(bench.cache()) == 0);
++}
+ #endif
+diff --git a/tests/unit/prepare/prebuilt_test.cpp b/tests/unit/prepare/prebuilt_test.cpp
+index 643fd630..fed5f123 100644
+--- a/tests/unit/prepare/prebuilt_test.cpp
++++ b/tests/unit/prepare/prebuilt_test.cpp
+@@ -54,13 +54,16 @@ TEST_CASE("Recette classique : le plan historique signé reste admissible, sauf
+   }
+   int checked = 0;
+   gpu::Progress progress;
+-  const auto result = build_preferred_classic(bench.config, bench.model, shape, progress,
+-                                              [&](const auto&) -> std::expected<void, Refusal> {
+-                                                ++checked;
+-                                                if (fatal)
+-                                                  return refuse(RefusalCode::DeviceLost, "appareil perdu");
+-                                                return {};
+-                                              });
++  const auto result = build_preferred_classic(
++      bench.config, bench.model, shape, progress,
++      [&](const auto&) -> std::expected<void, Refusal> {
++        ++checked;
++        if (fatal) return refuse(RefusalCode::DeviceLost, "appareil perdu");
++        return {};
++      },
++      [](const auto&) -> std::expected<void, Refusal> {
++        return refuse(RefusalCode::ModelMismatch, "contrôle compact interdit");
++      });
+   CHECK(checked == 1);
+   CHECK(bench.builder_calls() == 0);
+   if (fatal) {
+@@ -72,6 +75,98 @@ TEST_CASE("Recette classique : le plan historique signé reste admissible, sauf
+     CHECK(test::fs::exists(legacy.engine));
+   }
+ }
++
++TEST_CASE("Recette classique : un plan compact signé doit réussir sa garde spécifique",
++          "[prepare][prebuilt][prewarm][drba4k-guard]") {
++  Bench bench("ok", {.inputs = {{.dims = {1, 7, 2176, 3840}}}, .ops = {"Conv", "GridSample"}});
++  eligible(bench.config);
++  const auto shape = fixed(7, 2176, 3840);
++  auto classic = bench.config;
++  classic.classic_prewarm = classic.prewarm_cache = true;
++  const auto plan = plan_build(classic, bench.model, read_model(bench.model, "input").value(), shape).value();
++  allow(bench.config, plan_in_package(bench, plan));
++  bench.config.cache_only = true;
++  bool qualified = true;
++  SECTION("tactiques qualifiées") {}
++  SECTION("tactiques refusées") {
++    qualified = false;
++  }
++  int checked = 0;
++  gpu::Progress progress;
++  const auto result = build_preferred_classic(
++      bench.config, bench.model, shape, progress,
++      [](const auto&) -> std::expected<void, Refusal> {
++        return refuse(RefusalCode::DeviceLost, "garde historique interdite");
++      },
++      [&](const auto&) -> std::expected<void, Refusal> {
++        ++checked;
++        if (!qualified) return refuse(RefusalCode::ModelMismatch, "tactiques différentes");
++        return {};
++      });
++  CHECK(checked == 1);
++  CHECK(bench.builder_calls() == 0);
++  if (qualified) {
++    REQUIRE(result);
++    CHECK(result->path == plan.engine);
++  } else {
++    CHECK(test::refusal(result) == RefusalCode::ModelMismatch);
++    CHECK_FALSE(test::fs::exists(plan.engine));
++  }
++}
++
++TEST_CASE("Recette classique : le plan historique signé reste disponible si le compact est refusé",
++          "[prepare][prebuilt][prewarm][certified-cache]") {
++  Bench bench("ok", {.inputs = {{.dims = {1, 7, 2176, 3840}}}, .ops = {"Conv", "GridSample"}});
++  eligible(bench.config);
++  const auto shape = fixed(7, 2176, 3840);
++  const auto legacy = bench.plan(shape);
++  auto classic = bench.config;
++  classic.classic_prewarm = classic.prewarm_cache = true;
++  const auto compact =
++      plan_build(classic, bench.model, read_model(bench.model, "input").value(), shape).value();
++  bench.config.prebuilt_plans = std::make_shared<const std::vector<gpu::PrebuiltPlan>>(
++      std::vector<gpu::PrebuiltPlan>{plan_in_package(bench, compact), plan_in_package(bench, legacy)});
++  bench.config.cache_only = true;
++  gpu::Progress progress;
++  const auto result = build_preferred_classic(
++      bench.config, bench.model, shape, progress,
++      [](const auto&) -> std::expected<void, Refusal> { return {}; },
++      [](const auto&) -> std::expected<void, Refusal> {
++        return refuse(RefusalCode::ModelMismatch, "tactiques différentes");
++      });
++  REQUIRE(result);
++  CHECK(result->path == legacy.engine);
++  CHECK_FALSE(test::fs::exists(compact.engine));
++  CHECK(bench.builder_calls() == 0);
++}
++
++TEST_CASE("Recette classique : une annulation pendant la garde interdit le repli historique",
++          "[prepare][prebuilt][prewarm][certified-cancel]") {
++  Bench bench("ok", {.inputs = {{.dims = {1, 7, 2176, 3840}}}, .ops = {"Conv", "GridSample"}});
++  eligible(bench.config);
++  const auto shape = fixed(7, 2176, 3840);
++  const auto legacy = bench.plan(shape);
++  gpu::Progress first;
++  REQUIRE(TrtexecBuilder(bench.config).build(bench.model, shape, first));
++  auto classic = bench.config;
++  classic.classic_prewarm = classic.prewarm_cache = true;
++  const auto compact =
++      plan_build(classic, bench.model, read_model(bench.model, "input").value(), shape).value();
++  allow(bench.config, plan_in_package(bench, compact));
++  bench.config.cache_only = true;
++  std::stop_source stop;
++  gpu::Progress progress{.stop = stop.get_token()};
++  const auto result = build_preferred_classic(
++      bench.config, bench.model, shape, progress,
++      [](const auto&) -> std::expected<void, Refusal> { return {}; },
++      [&](const auto&) -> std::expected<void, Refusal> {
++        stop.request_stop();
++        return refuse(RefusalCode::ModelMismatch, "tactiques différentes");
++      });
++  CHECK(test::refusal(result) == RefusalCode::Cancelled);
++  CHECK(test::fs::exists(legacy.engine));
++  CHECK(bench.builder_calls() == 1);
++}
+ #endif
+ 
+ TEST_CASE("Plan préconstruit : la classe remplace l'UUID, sans modifier la clé locale",

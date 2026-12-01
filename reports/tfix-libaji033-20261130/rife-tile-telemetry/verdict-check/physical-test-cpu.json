@@ -1,0 +1,16 @@
+{
+  "scope": "autocontrôle CPU, champs ORT FP32 arrondis en FP16 à la place des captures; aucun verdict GPU rejoué",
+  "cases": {
+    "stress1080": {
+      "rounded_whole_rgb_db": 79.41381427170772,
+      "fixture_sha256": "c084500234562322487ead3d84810971606fc297d958b007d527bc0ae251e008",
+      "reference_sha256": "aa00762ca7950fe9470a283d8503325d0c780f2671539d780ee886bf6595d6d1"
+    },
+    "nia1080": {
+      "rounded_whole_rgb_db": 86.42103613292257,
+      "fixture_sha256": "31d9093da3c9696c53942f65540cea85e937ea83070bba6bb087874a48607cc7",
+      "reference_sha256": "7602b6683f3db3e4ba71650af4e9eb230390f5caac8fa4b21fb3e3c2ebed25aa",
+      "whole_vs_nia_B_db": 56.30808580206636
+    }
+  }
+}

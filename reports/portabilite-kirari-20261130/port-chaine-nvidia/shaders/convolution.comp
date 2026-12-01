@@ -1,0 +1,18 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+layout(local_size_x = 64) in;
+layout(set = 0, binding = 0, std430) readonly buffer Input { float pixels[]; };
+layout(set = 0, binding = 1, std430) readonly buffer Weights { float weights[]; };
+layout(set = 0, binding = 2, std430) readonly buffer Bias { float biases[]; };
+layout(set = 0, binding = 3, std430) writeonly buffer Output { float output_values[]; };
+layout(push_constant, std430) uniform Parameters {
+#include "convolution_parameters.inc"
+} p;
+float pixel_at(int index) { return pixels[index]; }
+float weight_at(int index) { return weights[index]; }
+float bias_at(int index) { return biases[index]; }
+void store_value(int index, float value) {
+  output_values[index] = p.round_half != 0 ? unpackHalf2x16(packHalf2x16(vec2(value, 0.0))).x : value;
+}
+#include "convolution.inc"
+void main() { convolution(int(gl_GlobalInvocationID.x)); }

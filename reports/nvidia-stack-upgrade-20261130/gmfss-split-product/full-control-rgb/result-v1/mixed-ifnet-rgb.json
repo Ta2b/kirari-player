@@ -1,0 +1,130 @@
+{
+  "complete": true,
+  "gpu": false,
+  "scope": "teacher-forced exact mixed IFNet raw into independent GridNet, actual GMFlow warps held fixed, not product qualification; local bitwise red unchanged",
+  "mixed_plan_sha": "f4700bbd69d1e1cc9493b970dfd5814c2fb94ae04d51be1f86e0208e16470507",
+  "mixed_raw_sha": "34d8f4dfb2074f1e8565458ea0d7776a874490bd90d75aec0a969c835790fb59",
+  "oracle_rgb_sha": "5db6973d847c0a9f2d78d497a190935195bf9496e1218bc583095140bc2f7c79",
+  "results": {
+    "original_full_control": {
+      "rgb": {
+        "psnr_rgb_db": [
+          53.46974615236654,
+          54.20007652981664,
+          54.683953320086815
+        ],
+        "psnr_global_db": 54.0890298750124,
+        "max_abs": 0.2367534339427948,
+        "p99_abs": 0.006306425780057884,
+        "mean_abs": 0.00045411889075327696,
+        "pixels_any_diff": 2048256,
+        "pixels_gt_1_255": 67615,
+        "pixels_gt_01": 17228,
+        "pixels_total": 2073600
+      },
+      "sha": "7afacd06ea4e25b902928f8a1ef732e4694a10a42977f0ba6c1d7bbf045d0e9a"
+    },
+    "all_half_restored_ideal": {
+      "rgb": {
+        "psnr_rgb_db": [
+          58.65420055487321,
+          60.99212146112521,
+          61.92142901469139
+        ],
+        "psnr_global_db": 60.29728962100678,
+        "max_abs": 0.10994881391525269,
+        "p99_abs": 0.0036173462867736816,
+        "mean_abs": 0.0002933261870759766,
+        "pixels_any_diff": 2048255,
+        "pixels_gt_1_255": 32956,
+        "pixels_gt_01": 5311,
+        "pixels_total": 2073600
+      },
+      "sha": "d9e826ade54feb49cd6e540ac1150c8e6cee615e1e1e3eb17ba61c0391edae5b"
+    },
+    "only_direct_half_restored_ideal": {
+      "rgb": {
+        "psnr_rgb_db": [
+          58.653394270323425,
+          60.99156206604229,
+          61.920778346364486
+        ],
+        "psnr_global_db": 60.29658915198215,
+        "max_abs": 0.10994881391525269,
+        "p99_abs": 0.003617405891418457,
+        "mean_abs": 0.00029349495774042055,
+        "pixels_any_diff": 2048258,
+        "pixels_gt_1_255": 32966,
+        "pixels_gt_01": 5311,
+        "pixels_total": 2073600
+      },
+      "sha": "6e33d2590d8b437dffcf59ef470dbb239bc4456ec61cf7d2890b3286aebd8b55"
+    },
+    "only_direct_half_restored_ideal_output_half": {
+      "rgb": {
+        "psnr_rgb_db": [
+          58.65129089743305,
+          60.98905381250372,
+          61.918561037202494
+        ],
+        "psnr_global_db": 60.29434464392352,
+        "max_abs": 0.1099550724029541,
+        "p99_abs": 0.003617466390132884,
+        "mean_abs": 0.0002957974365718831,
+        "pixels_any_diff": 2048262,
+        "pixels_gt_1_255": 32969,
+        "pixels_gt_01": 5313,
+        "pixels_total": 2073600
+      },
+      "sha": "3cb22178aba3a789bcff4984dd9b08198006b8e0e652caa2243fce5cd3acc7d3"
+    },
+    "actual_mixed_ifnet": {
+      "rgb": {
+        "psnr_rgb_db": [
+          58.65105684148206,
+          60.98694143911434,
+          61.917336244391336
+        ],
+        "psnr_global_db": 60.293349757509695,
+        "max_abs": 0.10995149612426758,
+        "p99_abs": 0.0036191940307617188,
+        "mean_abs": 0.00029587283600857116,
+        "pixels_any_diff": 2048261,
+        "pixels_gt_1_255": 32957,
+        "pixels_gt_01": 5314,
+        "pixels_total": 2073600
+      },
+      "sha": "f7880c54777d4c708b2dec255228b927cba44b9093b327e5adbce4131abec660"
+    }
+  },
+  "mixed_vs_ideal_same_warps": {
+    "psnr_rgb_db": [
+      92.27918004797803,
+      94.79721478160427,
+      96.06908882864585
+    ],
+    "psnr_global_db": 94.08845885297444,
+    "max_abs": 0.001435995101928711,
+    "p99_abs": 7.770955562591553e-05,
+    "mean_abs": 5.8695378939912424e-06,
+    "pixels_any_diff": 2046780,
+    "pixels_gt_1_255": 0,
+    "pixels_gt_01": 0,
+    "pixels_total": 2073600
+  },
+  "output_fp16_boundary_vs_ideal_same_warps": {
+    "psnr_rgb_db": [
+      91.9797443028959,
+      92.87307574838582,
+      93.38248671017367
+    ],
+    "psnr_global_db": 92.70594105044407,
+    "max_abs": 0.0004017353057861328,
+    "p99_abs": 8.851289749145508e-05,
+    "mean_abs": 1.3508519901891158e-05,
+    "pixels_any_diff": 2048160,
+    "pixels_gt_1_255": 0,
+    "pixels_gt_01": 0,
+    "pixels_total": 2073600
+  }
+}

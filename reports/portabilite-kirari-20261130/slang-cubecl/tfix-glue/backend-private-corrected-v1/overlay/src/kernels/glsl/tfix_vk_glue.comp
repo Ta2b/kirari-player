@@ -1,0 +1,50 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+#include "tfix_vk_blocks.glsl"
+#include "tfix_vk_prev.glsl"
+
+// Le premier dispatch a écrit ces plans FP16. La barrière de l'hôte protège
+// cette lecture. Aucun pack/unpack sans stockage que le pilote pourrait élider.
+float flow(uint l,uint k,uint c,uint x,uint y){
+    uint w=width(l),plane=w*height(l);
+    return zone_read(address(xoff(l),xld(l),plane,k,24u+c,y*w+x));
+}
+// Warp en pixels, pas de conversion en grille normalisée : même point que zero_tap CUDA.
+// Formules de frontière de net_grid_sample.comp ; ici ordre 4 termes de zero_sample, pas lerp entre lignes.
+float warp(uint l,uint k,uint c,uint x,uint y){
+    int w=int(width(l)),h=int(height(l));
+    precise float raw_x=float(x)+flow(l,k,0u,x,y),raw_y=float(y)+flow(l,k,1u,x,y);
+    // fmaxf CUDA choisit la borne numérique lorsque l'autre argument est NaN.
+    precise float px=isnan(raw_x)?-2.0:clamp(raw_x,-2.0,float(w)+1.0);
+    precise float py=isnan(raw_y)?-2.0:clamp(raw_y,-2.0,float(h)+1.0);
+    int bx=int(floor(px)),by=int(floor(py));
+    precise float wx=px-float(bx),wy=py-float(by);
+    precise float z=0.0;
+    for(uint i=0u;i<4u;++i){
+        int xx=bx+int(i&1u),yy=by+int(i>>1u);
+        if(xx>=0&&yy>=0&&xx<w&&yy<h){
+            precise float weight=((i&1u)!=0u?wx:1.0-wx)*((i>>1u)!=0u?wy:1.0-wy);
+            z=z+weight*pack_read(frames[k],l,c,uint(yy*w+xx));
+        }
+    }
+    return z;
+}
+uint one(uint l,uint i){
+    uint w=width(l),h=height(l);uvec3 a=coords(i,w*h,xld(l));
+    uint k=a.x,c=a.y,p=a.z,x=p%w,y=p/w;
+    if(c>=26u) return 0u;
+    if(c<3u||(c>=6u&&c<10u)||c==14u) return concat_code(l,k,c,p);
+    if(c<6u) return hcode(warp(l,k,c-3u,x,y));
+    if(c<14u) return hcode(warp(l,k,c-7u,x,y));
+    if(c<24u) return hcode(prev(l,k,c-13u,x,y));
+    return 0u; // c24/25 ne passent jamais ici ; le padding native est zéro.
+}
+void main(){
+    uint l=level(),i=2u*linear_id();
+    if(l<1u||l>2u||i>=6u*xld(l)*width(l)*height(l)) return;
+    uint c=coords(i,width(l)*height(l),xld(l)).y;
+    // Dans les deux ABI, la paire entière appartient à c24/25 OU aux autres canaux.
+    // Ne jamais réécrire le flot, sinon race avec les lectures des canaux warp.
+    if(c>=24u&&c<26u)return;
+    zone.v[(xoff(l)+i)/2u]=one(l,i)|(one(l,i+1u)<<16u);
+}

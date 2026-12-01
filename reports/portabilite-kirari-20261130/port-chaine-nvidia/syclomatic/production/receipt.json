@@ -1,0 +1,737 @@
+{
+  "head": "198ac94cc23f990f4ae01fbea207ec763e7d5450",
+  "units": {
+    "span_native16": {
+      "source_sha256": "1471fc04e44c4b8008d86dde9a4cbfecd2a8b1afb4e31ab070ab063a44efcd12",
+      "migration": {
+        "argv": [
+          "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/portable-syclomatic-pool-20261130/tool/bin/dpct",
+          "--in-root=/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src",
+          "--out-root=/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/port-chaine-nvidia/syclomatic/production/span_native16/translated",
+          "--cuda-include-path=/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/portable-syclomatic-pool-20261130/cuda12/include",
+          "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/span_native16.cu",
+          "--",
+          "-std=c++20",
+          "-nocudalib",
+          "-I",
+          "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src",
+          "-I",
+          "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/span-vertical-port/syclomatic/curand-headers"
+        ],
+        "exit": 0,
+        "log": "span_native16/dpct.log",
+        "sha256": "a397d5463dd9fe47b0230c79f0b459f32a385cd9445482df650d97d5c06ea003"
+      },
+      "translation_sha256": "c75dadb40e42a46be10be7f4c67bb47d08b3ab1eb2578d03f31a53448154a34c",
+      "acpp-syntax": {
+        "argv": [
+          "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/portable-adaptivecpp-vulkan-source-v1/install-vulkan-ce-v1/bin/acpp",
+          "--acpp-targets=omp",
+          "-O2",
+          "-std=c++20",
+          "-I",
+          "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/portable-syclomatic-pool-20261130/tool/include",
+          "-I",
+          "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/port-chaine-nvidia/syclomatic/production/span_native16/translated",
+          "-I",
+          "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src",
+          "-fsyntax-only",
+          "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/port-chaine-nvidia/syclomatic/production/span_native16/translated/gpu/cuda/backend/span_native16.dp.cpp"
+        ],
+        "exit": 1,
+        "log": "span_native16/acpp-syntax.log",
+        "sha256": "fca1a15715ef1adefdf4331df126c07e4b6b42e360608137a5b7331f9920e806"
+      },
+      "dpcpp-syntax": {
+        "argv": [
+          "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/portable-toolchains-v1/dpcpp/bin/icpx",
+          "-fsycl",
+          "-O2",
+          "-std=c++20",
+          "-I",
+          "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/portable-syclomatic-pool-20261130/tool/include",
+          "-I",
+          "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/port-chaine-nvidia/syclomatic/production/span_native16/translated",
+          "-I",
+          "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src",
+          "-fsyntax-only",
+          "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/port-chaine-nvidia/syclomatic/production/span_native16/translated/gpu/cuda/backend/span_native16.dp.cpp"
+        ],
+        "exit": 1,
+        "log": "span_native16/dpcpp-syntax.log",
+        "sha256": "f5be99c481de59e1f76f056207caf31aec11ed826780c9df7929cfae1c486a38"
+      }
+    },
+    "span_fp8_net48": {
+      "source_sha256": "e4a7f495af3576a853133c3c50715c5ec92340a20ecde495aa8054be5dd1ea94",
+      "migration": {
+        "argv": [
+          "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/portable-syclomatic-pool-20261130/tool/bin/dpct",
+          "--in-root=/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src",
+          "--out-root=/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/port-chaine-nvidia/syclomatic/production/span_fp8_net48/translated",
+          "--cuda-include-path=/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/portable-syclomatic-pool-20261130/cuda12/include",
+          "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/span_fp8_net48.cu",
+          "--",
+          "-std=c++20",
+          "-nocudalib",
+          "-I",
+          "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src",
+          "-I",
+          "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/span-vertical-port/syclomatic/curand-headers"
+        ],
+        "exit": 0,
+        "log": "span_fp8_net48/dpct.log",
+        "sha256": "53d5c27418e968c365467c8b754e2fc347d874009bf6dbe1464e5aa469edaaca"
+      },
+      "translation_sha256": "d1090abdb5a6f2b3844e69033dcd89c1a3047cf57edfdb7c8523bda2abed2549",
+      "acpp-syntax": {
+        "argv": [
+          "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/portable-adaptivecpp-vulkan-source-v1/install-vulkan-ce-v1/bin/acpp",
+          "--acpp-targets=omp",
+          "-O2",
+          "-std=c++20",
+          "-I",
+          "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/portable-syclomatic-pool-20261130/tool/include",
+          "-I",
+          "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/port-chaine-nvidia/syclomatic/production/span_fp8_net48/translated",
+          "-I",
+          "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src",
+          "-fsyntax-only",
+          "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/port-chaine-nvidia/syclomatic/production/span_fp8_net48/translated/gpu/cuda/backend/span_fp8_net48.dp.cpp"
+        ],
+        "exit": 1,
+        "log": "span_fp8_net48/acpp-syntax.log",
+        "sha256": "0016010f862778725b4e37f738bf11c10a28617514a90be230867a4bbd1cc9f1"
+      },
+      "dpcpp-syntax": {
+        "argv": [
+          "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/portable-toolchains-v1/dpcpp/bin/icpx",
+          "-fsycl",
+          "-O2",
+          "-std=c++20",
+          "-I",
+          "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/portable-syclomatic-pool-20261130/tool/include",
+          "-I",
+          "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/port-chaine-nvidia/syclomatic/production/span_fp8_net48/translated",
+          "-I",
+          "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src",
+          "-fsyntax-only",
+          "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/port-chaine-nvidia/syclomatic/production/span_fp8_net48/translated/gpu/cuda/backend/span_fp8_net48.dp.cpp"
+        ],
+        "exit": 1,
+        "log": "span_fp8_net48/dpcpp-syntax.log",
+        "sha256": "4e03a7805357ecf224970bc0227f8928896f8909a0169241b5a3e390e7a83c9b"
+      }
+    },
+    "rife_native_net": {
+      "source_sha256": "01ae2193844140c232f20b7bbdeeb16c130cf4f33a3f078a59b95c0e77357f44",
+      "migration": {
+        "argv": [
+          "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/portable-syclomatic-pool-20261130/tool/bin/dpct",
+          "--in-root=/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src",
+          "--out-root=/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/port-chaine-nvidia/syclomatic/production/rife_native_net/translated",
+          "--cuda-include-path=/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/portable-syclomatic-pool-20261130/cuda12/include",
+          "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_net.cu",
+          "--",
+          "-std=c++20",
+          "-nocudalib",
+          "-I",
+          "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src",
+          "-I",
+          "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/span-vertical-port/syclomatic/curand-headers"
+        ],
+        "exit": 0,
+        "log": "rife_native_net/dpct.log",
+        "sha256": "17faa82775846ac9b65612c45c76f3bfe9b13429b953a52b8ebfc3707c72c687"
+      },
+      "translation_sha256": "bb6600b5824a63339e08c764ef889ee842b6246579aa1c1e3327b100c00288bb",
+      "acpp-syntax": {
+        "argv": [
+          "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/portable-adaptivecpp-vulkan-source-v1/install-vulkan-ce-v1/bin/acpp",
+          "--acpp-targets=omp",
+          "-O2",
+          "-std=c++20",
+          "-I",
+          "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/portable-syclomatic-pool-20261130/tool/include",
+          "-I",
+          "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/port-chaine-nvidia/syclomatic/production/rife_native_net/translated",
+          "-I",
+          "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src",
+          "-fsyntax-only",
+          "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/port-chaine-nvidia/syclomatic/production/rife_native_net/translated/gpu/cuda/backend/rife_native_net.dp.cpp"
+        ],
+        "exit": 1,
+        "log": "rife_native_net/acpp-syntax.log",
+        "sha256": "9180efc63e7c38e302c0cb4c5deecd15111bba444fbecb8fdd22fbf46ea5f4c0"
+      },
+      "dpcpp-syntax": {
+        "argv": [
+          "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/portable-toolchains-v1/dpcpp/bin/icpx",
+          "-fsycl",
+          "-O2",
+          "-std=c++20",
+          "-I",
+          "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/portable-syclomatic-pool-20261130/tool/include",
+          "-I",
+          "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/port-chaine-nvidia/syclomatic/production/rife_native_net/translated",
+          "-I",
+          "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src",
+          "-fsyntax-only",
+          "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/port-chaine-nvidia/syclomatic/production/rife_native_net/translated/gpu/cuda/backend/rife_native_net.dp.cpp"
+        ],
+        "exit": 1,
+        "log": "rife_native_net/dpcpp-syntax.log",
+        "sha256": "d4be46fdf91974b8193a6273ed24e1dcf394f202199eeeccda2317c082943f99"
+      }
+    },
+    "rife_native_pick": {
+      "source_sha256": "6623b681de8b2600dc469537987cb8fbd16888f66703cc5d9c9424d4b5f211cf",
+      "migration": {
+        "argv": [
+          "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/portable-syclomatic-pool-20261130/tool/bin/dpct",
+          "--in-root=/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src",
+          "--out-root=/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/port-chaine-nvidia/syclomatic/production/rife_native_pick/translated",
+          "--cuda-include-path=/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/portable-syclomatic-pool-20261130/cuda12/include",
+          "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/rife_native_pick.cu",
+          "--",
+          "-std=c++20",
+          "-nocudalib",
+          "-I",
+          "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src",
+          "-I",
+          "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/span-vertical-port/syclomatic/curand-headers"
+        ],
+        "exit": 0,
+        "log": "rife_native_pick/dpct.log",
+        "sha256": "5750cba1b8f3a36391e67acf0fc28e2d69d865611f3e1bce66e2b7d83a538eab"
+      },
+      "translation_sha256": "5209ec626ffd42d4d4c337b5fa2235ea2c2b9f83c2e60cb9eb601d763484b774",
+      "acpp-syntax": {
+        "argv": [
+          "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/portable-adaptivecpp-vulkan-source-v1/install-vulkan-ce-v1/bin/acpp",
+          "--acpp-targets=omp",
+          "-O2",
+          "-std=c++20",
+          "-I",
+          "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/portable-syclomatic-pool-20261130/tool/include",
+          "-I",
+          "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/port-chaine-nvidia/syclomatic/production/rife_native_pick/translated",
+          "-I",
+          "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src",
+          "-fsyntax-only",
+          "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/port-chaine-nvidia/syclomatic/production/rife_native_pick/translated/gpu/cuda/backend/rife_native_pick.dp.cpp"
+        ],
+        "exit": 1,
+        "log": "rife_native_pick/acpp-syntax.log",
+        "sha256": "e005e75d8ae2c8a5b3075fba4c70e6268c3990765e8011ae8d1af7454fecd5a8"
+      },
+      "dpcpp-syntax": {
+        "argv": [
+          "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/portable-toolchains-v1/dpcpp/bin/icpx",
+          "-fsycl",
+          "-O2",
+          "-std=c++20",
+          "-I",
+          "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/portable-syclomatic-pool-20261130/tool/include",
+          "-I",
+          "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/port-chaine-nvidia/syclomatic/production/rife_native_pick/translated",
+          "-I",
+          "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src",
+          "-fsyntax-only",
+          "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/port-chaine-nvidia/syclomatic/production/rife_native_pick/translated/gpu/cuda/backend/rife_native_pick.dp.cpp"
+        ],
+        "exit": 1,
+        "log": "rife_native_pick/dpcpp-syntax.log",
+        "sha256": "5ff79a1af9050e73c003ca08861e00e829c3b9254196af692bfe0ccdeab802c2"
+      }
+    },
+    "tfix_native_net": {
+      "source_sha256": "013bcc891611008930ad86aaa7265ddbf7bcbce15dfefa9ce88e140bc1b41cb9",
+      "migration": {
+        "argv": [
+          "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/portable-syclomatic-pool-20261130/tool/bin/dpct",
+          "--in-root=/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src",
+          "--out-root=/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/port-chaine-nvidia/syclomatic/production/tfix_native_net/translated",
+          "--cuda-include-path=/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/portable-syclomatic-pool-20261130/cuda12/include",
+          "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/tfix_native_net.cu",
+          "--",
+          "-std=c++20",
+          "-nocudalib",
+          "-I",
+          "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src",
+          "-I",
+          "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/span-vertical-port/syclomatic/curand-headers"
+        ],
+        "exit": 0,
+        "log": "tfix_native_net/dpct.log",
+        "sha256": "2af8e8ccfe3474acead496e1ee9c8bc5eeb070d48de08190a27e664ddb658da9"
+      },
+      "translation_sha256": "cb83124fdf29ee9e10f4280f318f04eacd26701214c83db3f334bef9d7cf3725",
+      "acpp-syntax": {
+        "argv": [
+          "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/portable-adaptivecpp-vulkan-source-v1/install-vulkan-ce-v1/bin/acpp",
+          "--acpp-targets=omp",
+          "-O2",
+          "-std=c++20",
+          "-I",
+          "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/portable-syclomatic-pool-20261130/tool/include",
+          "-I",
+          "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/port-chaine-nvidia/syclomatic/production/tfix_native_net/translated",
+          "-I",
+          "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src",
+          "-fsyntax-only",
+          "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/port-chaine-nvidia/syclomatic/production/tfix_native_net/translated/gpu/cuda/backend/tfix_native_net.dp.cpp"
+        ],
+        "exit": 1,
+        "log": "tfix_native_net/acpp-syntax.log",
+        "sha256": "79e968b9faa59cbe4ec0a3e2bac2574a15e1ea5676b3850b00a61000cb6fb97a"
+      },
+      "dpcpp-syntax": {
+        "argv": [
+          "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/portable-toolchains-v1/dpcpp/bin/icpx",
+          "-fsycl",
+          "-O2",
+          "-std=c++20",
+          "-I",
+          "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/portable-syclomatic-pool-20261130/tool/include",
+          "-I",
+          "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/port-chaine-nvidia/syclomatic/production/tfix_native_net/translated",
+          "-I",
+          "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src",
+          "-fsyntax-only",
+          "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/port-chaine-nvidia/syclomatic/production/tfix_native_net/translated/gpu/cuda/backend/tfix_native_net.dp.cpp"
+        ],
+        "exit": 1,
+        "log": "tfix_native_net/dpcpp-syntax.log",
+        "sha256": "aeff753bae65670ea087fc2ff34fceff4675a9568324f435d279f34bd4c6d3d4"
+      }
+    },
+    "drba_tail_native": {
+      "source_sha256": "33635bebdac88cef6687812e7f3678b11212590d1bdb9e1f1ceba518988d36b6",
+      "migration": {
+        "argv": [
+          "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/portable-syclomatic-pool-20261130/tool/bin/dpct",
+          "--in-root=/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src",
+          "--out-root=/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/port-chaine-nvidia/syclomatic/production/drba_tail_native/translated",
+          "--cuda-include-path=/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/portable-syclomatic-pool-20261130/cuda12/include",
+          "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/drba_tail_native.cu",
+          "--",
+          "-std=c++20",
+          "-nocudalib",
+          "-I",
+          "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src",
+          "-I",
+          "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/span-vertical-port/syclomatic/curand-headers"
+        ],
+        "exit": 0,
+        "log": "drba_tail_native/dpct.log",
+        "sha256": "8b7fe520431e7eecacd69c0d4a5187d4080ef5d3e977d502f6e69b1959460d5c"
+      },
+      "translation_sha256": "4be5687b0c537e15305e342d9048fa60704fc178f9cdf82f4c103d12b1a14d30",
+      "acpp-syntax": {
+        "argv": [
+          "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/portable-adaptivecpp-vulkan-source-v1/install-vulkan-ce-v1/bin/acpp",
+          "--acpp-targets=omp",
+          "-O2",
+          "-std=c++20",
+          "-I",
+          "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/portable-syclomatic-pool-20261130/tool/include",
+          "-I",
+          "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/port-chaine-nvidia/syclomatic/production/drba_tail_native/translated",
+          "-I",
+          "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src",
+          "-fsyntax-only",
+          "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/port-chaine-nvidia/syclomatic/production/drba_tail_native/translated/gpu/cuda/backend/drba_tail_native.dp.cpp"
+        ],
+        "exit": 1,
+        "log": "drba_tail_native/acpp-syntax.log",
+        "sha256": "aced2d89b79250e407d0ca8aa2036d94a84aa22adbac4c49a0ae3034f84aa6a4"
+      },
+      "dpcpp-syntax": {
+        "argv": [
+          "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/portable-toolchains-v1/dpcpp/bin/icpx",
+          "-fsycl",
+          "-O2",
+          "-std=c++20",
+          "-I",
+          "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/portable-syclomatic-pool-20261130/tool/include",
+          "-I",
+          "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/port-chaine-nvidia/syclomatic/production/drba_tail_native/translated",
+          "-I",
+          "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src",
+          "-fsyntax-only",
+          "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/port-chaine-nvidia/syclomatic/production/drba_tail_native/translated/gpu/cuda/backend/drba_tail_native.dp.cpp"
+        ],
+        "exit": 1,
+        "log": "drba_tail_native/dpcpp-syntax.log",
+        "sha256": "9755b752da4cd9c1db83c5e4185a226841278cb907088d2a872ba8e23230bb5a"
+      }
+    },
+    "gmfss_conv_plan": {
+      "source_sha256": "7f69b79f0a32b8c4f7647d0698168f4d976528db4656e869e5ddba08074f7495",
+      "migration": {
+        "argv": [
+          "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/portable-syclomatic-pool-20261130/tool/bin/dpct",
+          "--in-root=/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src",
+          "--out-root=/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/port-chaine-nvidia/syclomatic/production/gmfss_conv_plan/translated",
+          "--cuda-include-path=/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/portable-syclomatic-pool-20261130/cuda12/include",
+          "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/gmfss_conv_plan.cu",
+          "--",
+          "-std=c++20",
+          "-nocudalib",
+          "-I",
+          "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src",
+          "-I",
+          "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/span-vertical-port/syclomatic/curand-headers"
+        ],
+        "exit": 0,
+        "log": "gmfss_conv_plan/dpct.log",
+        "sha256": "e855b14589e3166a164496ec6535efa2bf877be9993b2bb91f6188f2793472f5"
+      },
+      "translation_sha256": "220f3ad4f4bb9624cebc1be45732f0d2db0d2ad223161ca1cf9fc6be32876a27",
+      "acpp-syntax": {
+        "argv": [
+          "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/portable-adaptivecpp-vulkan-source-v1/install-vulkan-ce-v1/bin/acpp",
+          "--acpp-targets=omp",
+          "-O2",
+          "-std=c++20",
+          "-I",
+          "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/portable-syclomatic-pool-20261130/tool/include",
+          "-I",
+          "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/port-chaine-nvidia/syclomatic/production/gmfss_conv_plan/translated",
+          "-I",
+          "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src",
+          "-fsyntax-only",
+          "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/port-chaine-nvidia/syclomatic/production/gmfss_conv_plan/translated/gpu/cuda/backend/gmfss_conv_plan.dp.cpp"
+        ],
+        "exit": 1,
+        "log": "gmfss_conv_plan/acpp-syntax.log",
+        "sha256": "b1433cf5aac6fdef21d9823cacc41df3d9ae1824d91fffc5309981a12e5c96f8"
+      },
+      "dpcpp-syntax": {
+        "argv": [
+          "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/portable-toolchains-v1/dpcpp/bin/icpx",
+          "-fsycl",
+          "-O2",
+          "-std=c++20",
+          "-I",
+          "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/portable-syclomatic-pool-20261130/tool/include",
+          "-I",
+          "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/port-chaine-nvidia/syclomatic/production/gmfss_conv_plan/translated",
+          "-I",
+          "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src",
+          "-fsyntax-only",
+          "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/port-chaine-nvidia/syclomatic/production/gmfss_conv_plan/translated/gpu/cuda/backend/gmfss_conv_plan.dp.cpp"
+        ],
+        "exit": 1,
+        "log": "gmfss_conv_plan/dpcpp-syntax.log",
+        "sha256": "bde542041568935a70829db999c592c01ff326ec0dd3981ebd39abdd49810e47"
+      }
+    },
+    "gmfss_ifnet_native": {
+      "source_sha256": "d738b9a9bf12d5734ae4c9995c832a91b9b431eb9c9b42b9c1d1cb461898a23c",
+      "migration": {
+        "argv": [
+          "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/portable-syclomatic-pool-20261130/tool/bin/dpct",
+          "--in-root=/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src",
+          "--out-root=/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/port-chaine-nvidia/syclomatic/production/gmfss_ifnet_native/translated",
+          "--cuda-include-path=/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/portable-syclomatic-pool-20261130/cuda12/include",
+          "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/gmfss_ifnet_native.cu",
+          "--",
+          "-std=c++20",
+          "-nocudalib",
+          "-I",
+          "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src",
+          "-I",
+          "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/span-vertical-port/syclomatic/curand-headers"
+        ],
+        "exit": 0,
+        "log": "gmfss_ifnet_native/dpct.log",
+        "sha256": "b5adab7770dcb49f3d10e56ce82d8e5433abb9a7cb4e6f7f4250560b53989ad6"
+      },
+      "translation_sha256": "af8fc18da24cb16099676d2aaaf38d67212e25d1b066aed0204855fcb1e774c0",
+      "acpp-syntax": {
+        "argv": [
+          "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/portable-adaptivecpp-vulkan-source-v1/install-vulkan-ce-v1/bin/acpp",
+          "--acpp-targets=omp",
+          "-O2",
+          "-std=c++20",
+          "-I",
+          "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/portable-syclomatic-pool-20261130/tool/include",
+          "-I",
+          "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/port-chaine-nvidia/syclomatic/production/gmfss_ifnet_native/translated",
+          "-I",
+          "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src",
+          "-fsyntax-only",
+          "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/port-chaine-nvidia/syclomatic/production/gmfss_ifnet_native/translated/gpu/cuda/backend/gmfss_ifnet_native.dp.cpp"
+        ],
+        "exit": 1,
+        "log": "gmfss_ifnet_native/acpp-syntax.log",
+        "sha256": "48daa09be343e712de8e48f207d430265662303d6d0d8b72e6606571e2a12c7a"
+      },
+      "dpcpp-syntax": {
+        "argv": [
+          "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/portable-toolchains-v1/dpcpp/bin/icpx",
+          "-fsycl",
+          "-O2",
+          "-std=c++20",
+          "-I",
+          "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/portable-syclomatic-pool-20261130/tool/include",
+          "-I",
+          "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/port-chaine-nvidia/syclomatic/production/gmfss_ifnet_native/translated",
+          "-I",
+          "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src",
+          "-fsyntax-only",
+          "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/port-chaine-nvidia/syclomatic/production/gmfss_ifnet_native/translated/gpu/cuda/backend/gmfss_ifnet_native.dp.cpp"
+        ],
+        "exit": 1,
+        "log": "gmfss_ifnet_native/dpcpp-syntax.log",
+        "sha256": "ddcac33e44a4dfc4715c46a7b19202407078d23910a08db64ed1fcdb39dc3a9f"
+      }
+    },
+    "gmfss_pair_native_net": {
+      "source_sha256": "94a82d57144b825b6c558d88d34e4fe9f13d13bb1ddb35e1e7d0937fa0ee3489",
+      "migration": {
+        "argv": [
+          "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/portable-syclomatic-pool-20261130/tool/bin/dpct",
+          "--in-root=/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src",
+          "--out-root=/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/port-chaine-nvidia/syclomatic/production/gmfss_pair_native_net/translated",
+          "--cuda-include-path=/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/portable-syclomatic-pool-20261130/cuda12/include",
+          "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/gmfss_pair_native_net.cu",
+          "--",
+          "-std=c++20",
+          "-nocudalib",
+          "-I",
+          "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src",
+          "-I",
+          "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/span-vertical-port/syclomatic/curand-headers"
+        ],
+        "exit": 0,
+        "log": "gmfss_pair_native_net/dpct.log",
+        "sha256": "a8a107139bde5931911280aff8cf7fa788301ae90f2f0af181672120c2a3bbc2"
+      },
+      "translation_sha256": "814ded228eb896a2c703cd9b31614ca979a94d3e227716da3220904f0debfd14",
+      "acpp-syntax": {
+        "argv": [
+          "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/portable-adaptivecpp-vulkan-source-v1/install-vulkan-ce-v1/bin/acpp",
+          "--acpp-targets=omp",
+          "-O2",
+          "-std=c++20",
+          "-I",
+          "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/portable-syclomatic-pool-20261130/tool/include",
+          "-I",
+          "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/port-chaine-nvidia/syclomatic/production/gmfss_pair_native_net/translated",
+          "-I",
+          "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src",
+          "-fsyntax-only",
+          "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/port-chaine-nvidia/syclomatic/production/gmfss_pair_native_net/translated/gpu/cuda/backend/gmfss_pair_native_net.dp.cpp"
+        ],
+        "exit": 1,
+        "log": "gmfss_pair_native_net/acpp-syntax.log",
+        "sha256": "d570659b0aea684674bfd9e5c3864f5472b7f736ce953d761c29ff7d5c704c1a"
+      },
+      "dpcpp-syntax": {
+        "argv": [
+          "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/portable-toolchains-v1/dpcpp/bin/icpx",
+          "-fsycl",
+          "-O2",
+          "-std=c++20",
+          "-I",
+          "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/portable-syclomatic-pool-20261130/tool/include",
+          "-I",
+          "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/port-chaine-nvidia/syclomatic/production/gmfss_pair_native_net/translated",
+          "-I",
+          "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src",
+          "-fsyntax-only",
+          "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/port-chaine-nvidia/syclomatic/production/gmfss_pair_native_net/translated/gpu/cuda/backend/gmfss_pair_native_net.dp.cpp"
+        ],
+        "exit": 1,
+        "log": "gmfss_pair_native_net/dpcpp-syntax.log",
+        "sha256": "a697e39f85bf5bfcff79f1d2f7708455f2e975ba8ac1b9a2da523da987ee2d4d"
+      }
+    },
+    "gmflow_backbone_net": {
+      "source_sha256": "7530274b3fc4dae148d8c3e53ceb8f04ab73917dc1b16758d2cffd831392259c",
+      "migration": {
+        "argv": [
+          "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/portable-syclomatic-pool-20261130/tool/bin/dpct",
+          "--in-root=/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src",
+          "--out-root=/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/port-chaine-nvidia/syclomatic/production/gmflow_backbone_net/translated",
+          "--cuda-include-path=/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/portable-syclomatic-pool-20261130/cuda12/include",
+          "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/gmflow_backbone_net.cu",
+          "--",
+          "-std=c++20",
+          "-nocudalib",
+          "-I",
+          "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src",
+          "-I",
+          "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/span-vertical-port/syclomatic/curand-headers"
+        ],
+        "exit": 0,
+        "log": "gmflow_backbone_net/dpct.log",
+        "sha256": "15b07c967450eba4779fe0afc16252514626dfd8d19fd2a0c9167136a7f5227f"
+      },
+      "translation_sha256": "6684963ac3a6a166e5362cf1713c788648d58307ba17f4947c3ccbd1ca14c55b",
+      "acpp-syntax": {
+        "argv": [
+          "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/portable-adaptivecpp-vulkan-source-v1/install-vulkan-ce-v1/bin/acpp",
+          "--acpp-targets=omp",
+          "-O2",
+          "-std=c++20",
+          "-I",
+          "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/portable-syclomatic-pool-20261130/tool/include",
+          "-I",
+          "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/port-chaine-nvidia/syclomatic/production/gmflow_backbone_net/translated",
+          "-I",
+          "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src",
+          "-fsyntax-only",
+          "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/port-chaine-nvidia/syclomatic/production/gmflow_backbone_net/translated/gpu/cuda/backend/gmflow_backbone_net.dp.cpp"
+        ],
+        "exit": 1,
+        "log": "gmflow_backbone_net/acpp-syntax.log",
+        "sha256": "885d234ef8f95c880db4c294d14f766ccab6a39ca4fc1cd99f14d94d059331c0"
+      },
+      "dpcpp-syntax": {
+        "argv": [
+          "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/portable-toolchains-v1/dpcpp/bin/icpx",
+          "-fsycl",
+          "-O2",
+          "-std=c++20",
+          "-I",
+          "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/portable-syclomatic-pool-20261130/tool/include",
+          "-I",
+          "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/port-chaine-nvidia/syclomatic/production/gmflow_backbone_net/translated",
+          "-I",
+          "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src",
+          "-fsyntax-only",
+          "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/port-chaine-nvidia/syclomatic/production/gmflow_backbone_net/translated/gpu/cuda/backend/gmflow_backbone_net.dp.cpp"
+        ],
+        "exit": 1,
+        "log": "gmflow_backbone_net/dpcpp-syntax.log",
+        "sha256": "b9b54292757c286400a442a8cd0e25e8cdbb8b25c6744c86cf80cfa96237a258"
+      }
+    },
+    "gmflow_convex_net": {
+      "source_sha256": "80da635683e9083f97906124f3d1d59f8b4ec3e6775cad160c5b809b1ec6a1c1",
+      "migration": {
+        "argv": [
+          "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/portable-syclomatic-pool-20261130/tool/bin/dpct",
+          "--in-root=/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src",
+          "--out-root=/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/port-chaine-nvidia/syclomatic/production/gmflow_convex_net/translated",
+          "--cuda-include-path=/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/portable-syclomatic-pool-20261130/cuda12/include",
+          "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/gmflow_convex_net.cu",
+          "--",
+          "-std=c++20",
+          "-nocudalib",
+          "-I",
+          "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src",
+          "-I",
+          "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/span-vertical-port/syclomatic/curand-headers"
+        ],
+        "exit": 0,
+        "log": "gmflow_convex_net/dpct.log",
+        "sha256": "ce59d0d3ad2db7eb3c6866c8c73401ebd4ed81fc296feeb9c970b2b33579cf54"
+      },
+      "translation_sha256": "c1af8f8738dfacc4f104537d5359c0dcf5685c7e13b2d9414c8c2170d44173d6",
+      "acpp-syntax": {
+        "argv": [
+          "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/portable-adaptivecpp-vulkan-source-v1/install-vulkan-ce-v1/bin/acpp",
+          "--acpp-targets=omp",
+          "-O2",
+          "-std=c++20",
+          "-I",
+          "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/portable-syclomatic-pool-20261130/tool/include",
+          "-I",
+          "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/port-chaine-nvidia/syclomatic/production/gmflow_convex_net/translated",
+          "-I",
+          "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src",
+          "-fsyntax-only",
+          "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/port-chaine-nvidia/syclomatic/production/gmflow_convex_net/translated/gpu/cuda/backend/gmflow_convex_net.dp.cpp"
+        ],
+        "exit": 1,
+        "log": "gmflow_convex_net/acpp-syntax.log",
+        "sha256": "e8c12f4b2f9b81814d3cfbe93d7196e60cc37198b68680d9d4a82f5e1849bd44"
+      },
+      "dpcpp-syntax": {
+        "argv": [
+          "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/portable-toolchains-v1/dpcpp/bin/icpx",
+          "-fsycl",
+          "-O2",
+          "-std=c++20",
+          "-I",
+          "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/portable-syclomatic-pool-20261130/tool/include",
+          "-I",
+          "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/port-chaine-nvidia/syclomatic/production/gmflow_convex_net/translated",
+          "-I",
+          "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src",
+          "-fsyntax-only",
+          "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/port-chaine-nvidia/syclomatic/production/gmflow_convex_net/translated/gpu/cuda/backend/gmflow_convex_net.dp.cpp"
+        ],
+        "exit": 1,
+        "log": "gmflow_convex_net/dpcpp-syntax.log",
+        "sha256": "f399cbb7df8fd1cfb007ea630f4ef5cbab7b2dc4a25e87ad09a54668365eb8a7"
+      }
+    },
+    "gmflow_mlp_net": {
+      "source_sha256": "50b99e6ecc9aaddbdbfe9e0bed46c7a464085418d026c23bbbf106efa64b1c57",
+      "migration": {
+        "argv": [
+          "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/portable-syclomatic-pool-20261130/tool/bin/dpct",
+          "--in-root=/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src",
+          "--out-root=/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/port-chaine-nvidia/syclomatic/production/gmflow_mlp_net/translated",
+          "--cuda-include-path=/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/portable-syclomatic-pool-20261130/cuda12/include",
+          "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/gpu/cuda/backend/gmflow_mlp_net.cu",
+          "--",
+          "-std=c++20",
+          "-nocudalib",
+          "-I",
+          "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src",
+          "-I",
+          "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/span-vertical-port/syclomatic/curand-headers"
+        ],
+        "exit": 0,
+        "log": "gmflow_mlp_net/dpct.log",
+        "sha256": "09d53b288e385ada6b074726f25dd79d36c02f32eb403d630ece8eac1ab4d217"
+      },
+      "translation_sha256": "ceaa82f7fe329d5a24225447ced257e694222ff2b160f612e398a09663dd84e6",
+      "acpp-syntax": {
+        "argv": [
+          "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/portable-adaptivecpp-vulkan-source-v1/install-vulkan-ce-v1/bin/acpp",
+          "--acpp-targets=omp",
+          "-O2",
+          "-std=c++20",
+          "-I",
+          "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/portable-syclomatic-pool-20261130/tool/include",
+          "-I",
+          "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/port-chaine-nvidia/syclomatic/production/gmflow_mlp_net/translated",
+          "-I",
+          "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src",
+          "-fsyntax-only",
+          "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/port-chaine-nvidia/syclomatic/production/gmflow_mlp_net/translated/gpu/cuda/backend/gmflow_mlp_net.dp.cpp"
+        ],
+        "exit": 1,
+        "log": "gmflow_mlp_net/acpp-syntax.log",
+        "sha256": "84b5eee8e664edcf9d1382f06b88440a4bdc8f4134cab60e6e7547b848102e52"
+      },
+      "dpcpp-syntax": {
+        "argv": [
+          "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/portable-toolchains-v1/dpcpp/bin/icpx",
+          "-fsycl",
+          "-O2",
+          "-std=c++20",
+          "-I",
+          "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/portable-syclomatic-pool-20261130/tool/include",
+          "-I",
+          "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/port-chaine-nvidia/syclomatic/production/gmflow_mlp_net/translated",
+          "-I",
+          "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src",
+          "-fsyntax-only",
+          "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/port-chaine-nvidia/syclomatic/production/gmflow_mlp_net/translated/gpu/cuda/backend/gmflow_mlp_net.dp.cpp"
+        ],
+        "exit": 1,
+        "log": "gmflow_mlp_net/dpcpp-syntax.log",
+        "sha256": "1d81fde0502fe8da4704cab59f5ec0392c6572bb7ad9097dbb87391acb31da0a"
+      }
+    }
+  }
+}

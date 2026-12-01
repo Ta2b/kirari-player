@@ -73,7 +73,10 @@ SceneCamera scene_camera_of(const SceneFlowTiles& tiles);
 
 // La carte d'une paire, avec sa caméra (scene_camera_of, affinée ou non). history est mis à jour ; il est
 // vidé sur une coupe probable, dont les tuiles sont toutes incertaines (spec/scene_flow.h, cut_likely).
-SceneMotion scene_motion_of(const SceneFlowTiles& tiles, SceneHistory& history, const SceneCamera& camera);
+// Le guide HDR facultatif, distinct des classes lissées, ne retient que les éclaircies mesurées sur la
+// paire courante, ramenées sur la grille de b. Vide sans grille ou sur une coupe.
+SceneMotion scene_motion_of(const SceneFlowTiles& tiles, SceneHistory& history, const SceneCamera& camera,
+                            std::vector<std::uint8_t>* effect_brightening = nullptr);
 // Sans affinage : scene_motion_of(tiles, history, scene_camera_of(tiles)).
 SceneMotion scene_motion_of(const SceneFlowTiles& tiles, SceneHistory& history);
 // Une paire qui enjambe une coupe ne relie rien : ses classes ne diraient rien de l'un ou l'autre plan (243

@@ -1,0 +1,2702 @@
+{
+  "scratch": "/dev/shm/kirari-burn-SgNWiz",
+  "active_tree_sha256": "0f17262bcd55e13d270cc246f67fd28cdac15fb097ff9e6877999cdb39551c82",
+  "reclaimable_bytes": 699200108,
+  "files": [
+    {
+      "path": "target/debug/deps/libanstream-25d31b076545a9be.rlib",
+      "bytes": 410282,
+      "package": "anstream",
+      "kind": "library"
+    },
+    {
+      "path": "target/debug/deps/libanstream-25d31b076545a9be.rmeta",
+      "bytes": 230622,
+      "package": "anstream",
+      "kind": "library"
+    },
+    {
+      "path": "target/debug/deps/libanstyle-4021afcded2c4ad0.rlib",
+      "bytes": 269586,
+      "package": "anstyle",
+      "kind": "library"
+    },
+    {
+      "path": "target/debug/deps/libanstyle-4021afcded2c4ad0.rmeta",
+      "bytes": 209665,
+      "package": "anstyle",
+      "kind": "library"
+    },
+    {
+      "path": "target/debug/deps/libanstyle_parse-dd88d15c63413f6a.rlib",
+      "bytes": 201210,
+      "package": "anstyle-parse",
+      "kind": "library"
+    },
+    {
+      "path": "target/debug/deps/libanstyle_parse-dd88d15c63413f6a.rmeta",
+      "bytes": 168309,
+      "package": "anstyle-parse",
+      "kind": "library"
+    },
+    {
+      "path": "target/debug/deps/libanstyle_query-f8b7de3cb137d6b5.rlib",
+      "bytes": 16374,
+      "package": "anstyle-query",
+      "kind": "library"
+    },
+    {
+      "path": "target/debug/deps/libanstyle_query-f8b7de3cb137d6b5.rmeta",
+      "bytes": 11691,
+      "package": "anstyle-query",
+      "kind": "library"
+    },
+    {
+      "path": "target/debug/deps/libanyhow-38b936923d7f55e3.rlib",
+      "bytes": 826776,
+      "package": "anyhow",
+      "kind": "library"
+    },
+    {
+      "path": "target/debug/deps/libanyhow-38b936923d7f55e3.rmeta",
+      "bytes": 447195,
+      "package": "anyhow",
+      "kind": "library"
+    },
+    {
+      "path": "target/debug/deps/libburn_flex-3d2c748da85e49e1.rlib",
+      "bytes": 95272400,
+      "package": "burn-flex",
+      "kind": "library"
+    },
+    {
+      "path": "target/debug/deps/libburn_flex-3d2c748da85e49e1.rmeta",
+      "bytes": 1667649,
+      "package": "burn-flex",
+      "kind": "library"
+    },
+    {
+      "path": "target/debug/deps/libburn_flex-c93c33d4e648e5d5.rlib",
+      "bytes": 95272278,
+      "package": "burn-flex",
+      "kind": "library"
+    },
+    {
+      "path": "target/debug/deps/libburn_flex-c93c33d4e648e5d5.rmeta",
+      "bytes": 1667649,
+      "package": "burn-flex",
+      "kind": "library"
+    },
+    {
+      "path": "target/debug/deps/libburn_onnx-7f24c96cef6d6d5a.rlib",
+      "bytes": 12088654,
+      "package": "burn-onnx",
+      "kind": "library"
+    },
+    {
+      "path": "target/debug/deps/libburn_onnx-7f24c96cef6d6d5a.rmeta",
+      "bytes": 2124106,
+      "package": "burn-onnx",
+      "kind": "library"
+    },
+    {
+      "path": "target/debug/deps/libclap-9db824629d065fff.rlib",
+      "bytes": 14950,
+      "package": "clap",
+      "kind": "library"
+    },
+    {
+      "path": "target/debug/deps/libclap-9db824629d065fff.rmeta",
+      "bytes": 12740,
+      "package": "clap",
+      "kind": "library"
+    },
+    {
+      "path": "target/debug/deps/libclap_builder-2219f8999026439d.rlib",
+      "bytes": 8343050,
+      "package": "clap_builder",
+      "kind": "library"
+    },
+    {
+      "path": "target/debug/deps/libclap_builder-2219f8999026439d.rmeta",
+      "bytes": 2184316,
+      "package": "clap_builder",
+      "kind": "library"
+    },
+    {
+      "path": "target/debug/deps/libclap_derive-ac1e0f38fa239ddc.so",
+      "bytes": 4218696,
+      "package": "clap_derive",
+      "kind": "library"
+    },
+    {
+      "path": "target/debug/deps/libclap_lex-97791879d7d493d2.rlib",
+      "bytes": 206014,
+      "package": "clap_lex",
+      "kind": "library"
+    },
+    {
+      "path": "target/debug/deps/libclap_lex-97791879d7d493d2.rmeta",
+      "bytes": 67415,
+      "package": "clap_lex",
+      "kind": "library"
+    },
+    {
+      "path": "target/debug/deps/libcolorchoice-b69659e648e0231a.rlib",
+      "bytes": 26390,
+      "package": "colorchoice",
+      "kind": "library"
+    },
+    {
+      "path": "target/debug/deps/libcolorchoice-b69659e648e0231a.rmeta",
+      "bytes": 13255,
+      "package": "colorchoice",
+      "kind": "library"
+    },
+    {
+      "path": "target/debug/deps/libdyn_stack-70279cc39f3764c5.rlib",
+      "bytes": 308722,
+      "package": "dyn-stack",
+      "kind": "library"
+    },
+    {
+      "path": "target/debug/deps/libdyn_stack-70279cc39f3764c5.rmeta",
+      "bytes": 230810,
+      "package": "dyn-stack",
+      "kind": "library"
+    },
+    {
+      "path": "target/debug/deps/libdyn_stack-9c6384ef4c5303c4.rlib",
+      "bytes": 308722,
+      "package": "dyn-stack",
+      "kind": "library"
+    },
+    {
+      "path": "target/debug/deps/libdyn_stack-9c6384ef4c5303c4.rmeta",
+      "bytes": 230810,
+      "package": "dyn-stack",
+      "kind": "library"
+    },
+    {
+      "path": "target/debug/deps/libdyn_stack_macros-eb89f5438af48159.so",
+      "bytes": 558216,
+      "package": "dyn-stack-macros",
+      "kind": "library"
+    },
+    {
+      "path": "target/debug/deps/libgemm-9d990f7fe729040a.rlib",
+      "bytes": 25222,
+      "package": "gemm",
+      "kind": "library"
+    },
+    {
+      "path": "target/debug/deps/libgemm-9d990f7fe729040a.rmeta",
+      "bytes": 23015,
+      "package": "gemm",
+      "kind": "library"
+    },
+    {
+      "path": "target/debug/deps/libgemm-afbad5f8835e43b3.rlib",
+      "bytes": 25222,
+      "package": "gemm",
+      "kind": "library"
+    },
+    {
+      "path": "target/debug/deps/libgemm-afbad5f8835e43b3.rmeta",
+      "bytes": 23015,
+      "package": "gemm",
+      "kind": "library"
+    },
+    {
+      "path": "target/debug/deps/libgemm_c32-0080ceee34274fa5.rlib",
+      "bytes": 5684186,
+      "package": "gemm-c32",
+      "kind": "library"
+    },
+    {
+      "path": "target/debug/deps/libgemm_c32-0080ceee34274fa5.rmeta",
+      "bytes": 445819,
+      "package": "gemm-c32",
+      "kind": "library"
+    },
+    {
+      "path": "target/debug/deps/libgemm_c32-30c1db8104a573de.rlib",
+      "bytes": 5684588,
+      "package": "gemm-c32",
+      "kind": "library"
+    },
+    {
+      "path": "target/debug/deps/libgemm_c32-30c1db8104a573de.rmeta",
+      "bytes": 445819,
+      "package": "gemm-c32",
+      "kind": "library"
+    },
+    {
+      "path": "target/debug/deps/libgemm_c64-a80ccfa92cae4af2.rlib",
+      "bytes": 5541954,
+      "package": "gemm-c64",
+      "kind": "library"
+    },
+    {
+      "path": "target/debug/deps/libgemm_c64-a80ccfa92cae4af2.rmeta",
+      "bytes": 444901,
+      "package": "gemm-c64",
+      "kind": "library"
+    },
+    {
+      "path": "target/debug/deps/libgemm_c64-b01d89542462e925.rlib",
+      "bytes": 5541700,
+      "package": "gemm-c64",
+      "kind": "library"
+    },
+    {
+      "path": "target/debug/deps/libgemm_c64-b01d89542462e925.rmeta",
+      "bytes": 444901,
+      "package": "gemm-c64",
+      "kind": "library"
+    },
+    {
+      "path": "target/debug/deps/libgemm_common-0cce456d7a17cf7b.rlib",
+      "bytes": 1315004,
+      "package": "gemm-common",
+      "kind": "library"
+    },
+    {
+      "path": "target/debug/deps/libgemm_common-0cce456d7a17cf7b.rmeta",
+      "bytes": 1050620,
+      "package": "gemm-common",
+      "kind": "library"
+    },
+    {
+      "path": "target/debug/deps/libgemm_common-41854dd06b675b4b.rlib",
+      "bytes": 1314980,
+      "package": "gemm-common",
+      "kind": "library"
+    },
+    {
+      "path": "target/debug/deps/libgemm_common-41854dd06b675b4b.rmeta",
+      "bytes": 1050620,
+      "package": "gemm-common",
+      "kind": "library"
+    },
+    {
+      "path": "target/debug/deps/libgemm_common-c8f069004f3e464b.rlib",
+      "bytes": 1314500,
+      "package": "gemm-common",
+      "kind": "library"
+    },
+    {
+      "path": "target/debug/deps/libgemm_common-c8f069004f3e464b.rmeta",
+      "bytes": 1050620,
+      "package": "gemm-common",
+      "kind": "library"
+    },
+    {
+      "path": "target/debug/deps/libgemm_f16-46ece90d823a5700.rlib",
+      "bytes": 971026,
+      "package": "gemm-f16",
+      "kind": "library"
+    },
+    {
+      "path": "target/debug/deps/libgemm_f16-46ece90d823a5700.rmeta",
+      "bytes": 83539,
+      "package": "gemm-f16",
+      "kind": "library"
+    },
+    {
+      "path": "target/debug/deps/libgemm_f16-b764beee7a1ef4ad.rlib",
+      "bytes": 971096,
+      "package": "gemm-f16",
+      "kind": "library"
+    },
+    {
+      "path": "target/debug/deps/libgemm_f16-b764beee7a1ef4ad.rmeta",
+      "bytes": 83539,
+      "package": "gemm-f16",
+      "kind": "library"
+    },
+    {
+      "path": "target/debug/deps/libgemm_f16-ec0af78902ee8bbe.rlib",
+      "bytes": 971080,
+      "package": "gemm-f16",
+      "kind": "library"
+    },
+    {
+      "path": "target/debug/deps/libgemm_f16-ec0af78902ee8bbe.rmeta",
+      "bytes": 83539,
+      "package": "gemm-f16",
+      "kind": "library"
+    },
+    {
+      "path": "target/debug/deps/libgemm_f32-00315ea5ca92d114.rlib",
+      "bytes": 2765454,
+      "package": "gemm-f32",
+      "kind": "library"
+    },
+    {
+      "path": "target/debug/deps/libgemm_f32-00315ea5ca92d114.rmeta",
+      "bytes": 429444,
+      "package": "gemm-f32",
+      "kind": "library"
+    },
+    {
+      "path": "target/debug/deps/libgemm_f32-60b708bd95252667.rlib",
+      "bytes": 2765206,
+      "package": "gemm-f32",
+      "kind": "library"
+    },
+    {
+      "path": "target/debug/deps/libgemm_f32-60b708bd95252667.rmeta",
+      "bytes": 429444,
+      "package": "gemm-f32",
+      "kind": "library"
+    },
+    {
+      "path": "target/debug/deps/libgemm_f32-d80ccf964944e793.rlib",
+      "bytes": 2765296,
+      "package": "gemm-f32",
+      "kind": "library"
+    },
+    {
+      "path": "target/debug/deps/libgemm_f32-d80ccf964944e793.rmeta",
+      "bytes": 429444,
+      "package": "gemm-f32",
+      "kind": "library"
+    },
+    {
+      "path": "target/debug/deps/libgemm_f64-4813d99ea60e0920.rlib",
+      "bytes": 2776998,
+      "package": "gemm-f64",
+      "kind": "library"
+    },
+    {
+      "path": "target/debug/deps/libgemm_f64-4813d99ea60e0920.rmeta",
+      "bytes": 428958,
+      "package": "gemm-f64",
+      "kind": "library"
+    },
+    {
+      "path": "target/debug/deps/libgemm_f64-d6b00a804b64138b.rlib",
+      "bytes": 2776782,
+      "package": "gemm-f64",
+      "kind": "library"
+    },
+    {
+      "path": "target/debug/deps/libgemm_f64-d6b00a804b64138b.rmeta",
+      "bytes": 428958,
+      "package": "gemm-f64",
+      "kind": "library"
+    },
+    {
+      "path": "target/debug/deps/libheck-df8f288a2407b1b4.rlib",
+      "bytes": 309948,
+      "package": "heck",
+      "kind": "library"
+    },
+    {
+      "path": "target/debug/deps/libheck-df8f288a2407b1b4.rmeta",
+      "bytes": 80052,
+      "package": "heck",
+      "kind": "library"
+    },
+    {
+      "path": "target/debug/deps/libhome-d3e7b59345409d40.rlib",
+      "bytes": 52666,
+      "package": "home",
+      "kind": "library"
+    },
+    {
+      "path": "target/debug/deps/libhome-d3e7b59345409d40.rmeta",
+      "bytes": 18369,
+      "package": "home",
+      "kind": "library"
+    },
+    {
+      "path": "target/debug/deps/libis_terminal_polyfill-b053fcb7fa352629.rlib",
+      "bytes": 12022,
+      "package": "is_terminal_polyfill",
+      "kind": "library"
+    },
+    {
+      "path": "target/debug/deps/libis_terminal_polyfill-b053fcb7fa352629.rmeta",
+      "bytes": 9733,
+      "package": "is_terminal_polyfill",
+      "kind": "library"
+    },
+    {
+      "path": "target/debug/deps/liblazy_static-2d79b1793be9ff97.rlib",
+      "bytes": 24204,
+      "package": "lazy_static",
+      "kind": "library"
+    },
+    {
+      "path": "target/debug/deps/liblazy_static-2d79b1793be9ff97.rmeta",
+      "bytes": 21962,
+      "package": "lazy_static",
+      "kind": "library"
+    },
+    {
+      "path": "target/debug/deps/libmatchers-c23e9afebd17522f.rlib",
+      "bytes": 41004,
+      "package": "matchers",
+      "kind": "library"
+    },
+    {
+      "path": "target/debug/deps/libmatchers-c23e9afebd17522f.rmeta",
+      "bytes": 34485,
+      "package": "matchers",
+      "kind": "library"
+    },
+    {
+      "path": "target/debug/deps/libnu_ansi_term-5a34afdd948dc4b0.rlib",
+      "bytes": 426926,
+      "package": "nu-ansi-term",
+      "kind": "library"
+    },
+    {
+      "path": "target/debug/deps/libnu_ansi_term-5a34afdd948dc4b0.rmeta",
+      "bytes": 228676,
+      "package": "nu-ansi-term",
+      "kind": "library"
+    },
+    {
+      "path": "target/debug/deps/libonnx_ir-e16ba06f1ceb809c.rlib",
+      "bytes": 27845014,
+      "package": "onnx-ir",
+      "kind": "library"
+    },
+    {
+      "path": "target/debug/deps/libonnx_ir-e16ba06f1ceb809c.rmeta",
+      "bytes": 7443797,
+      "package": "onnx-ir",
+      "kind": "library"
+    },
+    {
+      "path": "target/debug/deps/libonnx_ir_derive-6970609cab98f272.so",
+      "bytes": 2945744,
+      "package": "onnx-ir-derive",
+      "kind": "library"
+    },
+    {
+      "path": "target/debug/deps/libprotobuf-2b0e43af0ca04417.rlib",
+      "bytes": 20441538,
+      "package": "protobuf",
+      "kind": "library"
+    },
+    {
+      "path": "target/debug/deps/libprotobuf-2b0e43af0ca04417.rmeta",
+      "bytes": 3708618,
+      "package": "protobuf",
+      "kind": "library"
+    },
+    {
+      "path": "target/debug/deps/libprotobuf_codegen-add1eb26b6e0f578.rlib",
+      "bytes": 5325220,
+      "package": "protobuf-codegen",
+      "kind": "library"
+    },
+    {
+      "path": "target/debug/deps/libprotobuf_codegen-add1eb26b6e0f578.rmeta",
+      "bytes": 711702,
+      "package": "protobuf-codegen",
+      "kind": "library"
+    },
+    {
+      "path": "target/debug/deps/libprotobuf_parse-f50ce5ada8ca7f4b.rlib",
+      "bytes": 6172092,
+      "package": "protobuf-parse",
+      "kind": "library"
+    },
+    {
+      "path": "target/debug/deps/libprotobuf_parse-f50ce5ada8ca7f4b.rmeta",
+      "bytes": 904570,
+      "package": "protobuf-parse",
+      "kind": "library"
+    },
+    {
+      "path": "target/debug/deps/libprotobuf_support-d634ee2bda2ea628.rlib",
+      "bytes": 745258,
+      "package": "protobuf-support",
+      "kind": "library"
+    },
+    {
+      "path": "target/debug/deps/libprotobuf_support-d634ee2bda2ea628.rmeta",
+      "bytes": 163831,
+      "package": "protobuf-support",
+      "kind": "library"
+    },
+    {
+      "path": "target/debug/deps/libpulp-31c33e319455cf4b.rlib",
+      "bytes": 9563810,
+      "package": "pulp",
+      "kind": "library"
+    },
+    {
+      "path": "target/debug/deps/libpulp-31c33e319455cf4b.rmeta",
+      "bytes": 9430574,
+      "package": "pulp",
+      "kind": "library"
+    },
+    {
+      "path": "target/debug/deps/libpulp-99eb05090e5b56ac.rlib",
+      "bytes": 9563794,
+      "package": "pulp",
+      "kind": "library"
+    },
+    {
+      "path": "target/debug/deps/libpulp-99eb05090e5b56ac.rmeta",
+      "bytes": 9430574,
+      "package": "pulp",
+      "kind": "library"
+    },
+    {
+      "path": "target/debug/deps/libpulp_wasm_simd_flag-1361897d17eec8c9.rlib",
+      "bytes": 3780,
+      "package": "pulp-wasm-simd-flag",
+      "kind": "library"
+    },
+    {
+      "path": "target/debug/deps/libpulp_wasm_simd_flag-1361897d17eec8c9.rmeta",
+      "bytes": 1499,
+      "package": "pulp-wasm-simd-flag",
+      "kind": "library"
+    },
+    {
+      "path": "target/debug/deps/libraw_cpuid-3553fd8e96ddc093.rlib",
+      "bytes": 5734028,
+      "package": "raw-cpuid",
+      "kind": "library"
+    },
+    {
+      "path": "target/debug/deps/libraw_cpuid-3553fd8e96ddc093.rmeta",
+      "bytes": 3988825,
+      "package": "raw-cpuid",
+      "kind": "library"
+    },
+    {
+      "path": "target/debug/deps/libreborrow-c17d04d2a1968e63.rlib",
+      "bytes": 23486,
+      "package": "reborrow",
+      "kind": "library"
+    },
+    {
+      "path": "target/debug/deps/libreborrow-c17d04d2a1968e63.rmeta",
+      "bytes": 21262,
+      "package": "reborrow",
+      "kind": "library"
+    },
+    {
+      "path": "target/debug/deps/librust_format-25d3519d7675cdac.rlib",
+      "bytes": 232334,
+      "package": "rust-format",
+      "kind": "library"
+    },
+    {
+      "path": "target/debug/deps/librust_format-25d3519d7675cdac.rmeta",
+      "bytes": 113864,
+      "package": "rust-format",
+      "kind": "library"
+    },
+    {
+      "path": "target/debug/deps/libseq_macro-441d842040470250.so",
+      "bytes": 711064,
+      "package": "seq-macro",
+      "kind": "library"
+    },
+    {
+      "path": "target/debug/deps/libsharded_slab-886e80df766e9140.rlib",
+      "bytes": 775204,
+      "package": "sharded-slab",
+      "kind": "library"
+    },
+    {
+      "path": "target/debug/deps/libsharded_slab-886e80df766e9140.rmeta",
+      "bytes": 719331,
+      "package": "sharded-slab",
+      "kind": "library"
+    },
+    {
+      "path": "target/debug/deps/libstrum-f41c91068c3efd9f.rlib",
+      "bytes": 38536,
+      "package": "strum",
+      "kind": "library"
+    },
+    {
+      "path": "target/debug/deps/libstrum-f41c91068c3efd9f.rmeta",
+      "bytes": 29138,
+      "package": "strum",
+      "kind": "library"
+    },
+    {
+      "path": "target/debug/deps/libstrum_macros-65cd432391e306d0.so",
+      "bytes": 4643552,
+      "package": "strum_macros",
+      "kind": "library"
+    },
+    {
+      "path": "target/debug/deps/libthread_local-a365b742ae9376f2.rlib",
+      "bytes": 207524,
+      "package": "thread_local",
+      "kind": "library"
+    },
+    {
+      "path": "target/debug/deps/libthread_local-a365b742ae9376f2.rmeta",
+      "bytes": 101069,
+      "package": "thread_local",
+      "kind": "library"
+    },
+    {
+      "path": "target/debug/deps/libtracing-ab6b238ac2fd5c0b.rlib",
+      "bytes": 647678,
+      "package": "tracing",
+      "kind": "library"
+    },
+    {
+      "path": "target/debug/deps/libtracing-ab6b238ac2fd5c0b.rmeta",
+      "bytes": 574616,
+      "package": "tracing",
+      "kind": "library"
+    },
+    {
+      "path": "target/debug/deps/libtracing_core-4210d3c809dde5e3.rlib",
+      "bytes": 1192892,
+      "package": "tracing-core",
+      "kind": "library"
+    },
+    {
+      "path": "target/debug/deps/libtracing_core-4210d3c809dde5e3.rmeta",
+      "bytes": 594865,
+      "package": "tracing-core",
+      "kind": "library"
+    },
+    {
+      "path": "target/debug/deps/libtracing_log-5ed0f397c3d17db3.rlib",
+      "bytes": 228908,
+      "package": "tracing-log",
+      "kind": "library"
+    },
+    {
+      "path": "target/debug/deps/libtracing_log-5ed0f397c3d17db3.rmeta",
+      "bytes": 66969,
+      "package": "tracing-log",
+      "kind": "library"
+    },
+    {
+      "path": "target/debug/deps/libtracing_subscriber-f1633d4820ebe0bf.rlib",
+      "bytes": 5505772,
+      "package": "tracing-subscriber",
+      "kind": "library"
+    },
+    {
+      "path": "target/debug/deps/libtracing_subscriber-f1633d4820ebe0bf.rmeta",
+      "bytes": 2093868,
+      "package": "tracing-subscriber",
+      "kind": "library"
+    },
+    {
+      "path": "target/debug/deps/libutf8parse-b28220d5bd3db53a.rlib",
+      "bytes": 33438,
+      "package": "utf8parse",
+      "kind": "library"
+    },
+    {
+      "path": "target/debug/deps/libutf8parse-b28220d5bd3db53a.rmeta",
+      "bytes": 30775,
+      "package": "utf8parse",
+      "kind": "library"
+    },
+    {
+      "path": "target/debug/deps/libwhich-abae745ee41c6175.rlib",
+      "bytes": 315610,
+      "package": "which",
+      "kind": "library"
+    },
+    {
+      "path": "target/debug/deps/libwhich-abae745ee41c6175.rmeta",
+      "bytes": 92680,
+      "package": "which",
+      "kind": "library"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/aead-0.5.2",
+      "bytes": 60849,
+      "package": "aead",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/aegis-0.9.22",
+      "bytes": 1891465,
+      "package": "aegis",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/aes-0.8.4",
+      "bytes": 341875,
+      "package": "aes",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/aes-gcm-0.10.3",
+      "bytes": 383341,
+      "package": "aes-gcm",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/aligned-0.4.3",
+      "bytes": 43731,
+      "package": "aligned",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/aligned-vec-0.6.4",
+      "bytes": 60793,
+      "package": "aligned-vec",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/anstream-1.0.0",
+      "bytes": 122999,
+      "package": "anstream",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/anstyle-1.0.14",
+      "bytes": 75182,
+      "package": "anstyle",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/anstyle-parse-1.0.0",
+      "bytes": 104626,
+      "package": "anstyle-parse",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/anstyle-query-1.1.5",
+      "bytes": 29450,
+      "package": "anstyle-query",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/anyhow-1.0.105",
+      "bytes": 235327,
+      "package": "anyhow",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/arc-swap-1.9.5",
+      "bytes": 320802,
+      "package": "arc-swap",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/arg_enum_proc_macro-0.3.4",
+      "bytes": 16305,
+      "package": "arg_enum_proc_macro",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/aristo-0.4.1",
+      "bytes": 26310,
+      "package": "aristo",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/aristo-macros-0.4.1",
+      "bytes": 121198,
+      "package": "aristo-macros",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/as-slice-0.2.1",
+      "bytes": 17893,
+      "package": "as-slice",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/atomic_float-1.1.0",
+      "bytes": 82722,
+      "package": "atomic_float",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/av-scenechange-0.14.1",
+      "bytes": 3373614,
+      "package": "av-scenechange",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/av1-grain-0.2.5",
+      "bytes": 156843,
+      "package": "av1-grain",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/avif-serialize-0.8.9",
+      "bytes": 64627,
+      "package": "avif-serialize",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/awint_dag-0.19.0",
+      "bytes": 220664,
+      "package": "awint_dag",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/base64-0.22.1",
+      "bytes": 341989,
+      "package": "base64",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/base64-0.23.1",
+      "bytes": 404870,
+      "package": "base64",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/base64ct-1.8.3",
+      "bytes": 128891,
+      "package": "base64ct",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/bigdecimal-0.4.11",
+      "bytes": 578642,
+      "package": "bigdecimal",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/bindgen-0.69.5",
+      "bytes": 1029319,
+      "package": "bindgen",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/bit_field-0.10.4",
+      "bytes": 50516,
+      "package": "bit_field",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/bitstream-io-4.10.0",
+      "bytes": 462642,
+      "package": "bitstream-io",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/block-buffer-0.10.4",
+      "bytes": 35045,
+      "package": "block-buffer",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/bon-3.10.3",
+      "bytes": 398562,
+      "package": "bon",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/bon-macros-3.10.3",
+      "bytes": 410076,
+      "package": "bon-macros",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/branches-0.4.6",
+      "bytes": 211389,
+      "package": "branches",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/built-0.8.1",
+      "bytes": 192104,
+      "package": "built",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/burn-autodiff-0.22.1",
+      "bytes": 507474,
+      "package": "burn-autodiff",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/burn-cpu-0.22.1",
+      "bytes": 145081,
+      "package": "burn-cpu",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/burn-cuda-0.22.1",
+      "bytes": 143692,
+      "package": "burn-cuda",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/burn-flex-0.22.1",
+      "bytes": 1596482,
+      "package": "burn-flex",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/burn-ndarray-0.22.1",
+      "bytes": 609683,
+      "package": "burn-ndarray",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/burn-onnx-0.22.0",
+      "bytes": 2424299,
+      "package": "burn-onnx",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/burn-optim-0.22.1",
+      "bytes": 527186,
+      "package": "burn-optim",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/burn-remote-0.22.1",
+      "bytes": 596152,
+      "package": "burn-remote",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/burn-rocm-0.22.1",
+      "bytes": 142715,
+      "package": "burn-rocm",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/burn-router-0.22.1",
+      "bytes": 479220,
+      "package": "burn-router",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/burn-signal-0.22.1",
+      "bytes": 338099,
+      "package": "burn-signal",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/burn-tch-0.22.1",
+      "bytes": 313114,
+      "package": "burn-tch",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/burn-vision-0.22.1",
+      "bytes": 570822,
+      "package": "burn-vision",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/byteorder-lite-0.1.0",
+      "bytes": 145175,
+      "package": "byteorder-lite",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/bzip2-0.4.4",
+      "bytes": 84672,
+      "package": "bzip2",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/bzip2-sys-0.1.13+1.0.8",
+      "bytes": 2931252,
+      "package": "bzip2-sys",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/cc-1.12.0",
+      "bytes": 592051,
+      "package": "cc",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/cexpr-0.6.0",
+      "bytes": 64686,
+      "package": "cexpr",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/cfg_block-0.1.1",
+      "bytes": 13141,
+      "package": "cfg_block",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/chrono-0.4.45",
+      "bytes": 1366174,
+      "package": "chrono",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/cipher-0.4.4",
+      "bytes": 91420,
+      "package": "cipher",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/clang-sys-1.9.1",
+      "bytes": 226009,
+      "package": "clang-sys",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/clap-4.6.10",
+      "bytes": 269787,
+      "package": "clap",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/clap_builder-4.6.10",
+      "bytes": 976750,
+      "package": "clap_builder",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/clap_derive-4.6.9",
+      "bytes": 182812,
+      "package": "clap_derive",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/clap_lex-1.1.2",
+      "bytes": 45946,
+      "package": "clap_lex",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/color_quant-1.1.0",
+      "bytes": 21289,
+      "package": "color_quant",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/colorchoice-1.0.5",
+      "bytes": 22047,
+      "package": "colorchoice",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/const-random-0.1.20",
+      "bytes": 19962,
+      "package": "const-random",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/const-random-macro-0.1.18",
+      "bytes": 21823,
+      "package": "const-random-macro",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/constant_time_eq-0.1.5",
+      "bytes": 12418,
+      "package": "constant_time_eq",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/constcat-0.6.1",
+      "bytes": 26265,
+      "package": "constcat",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/crc32c-0.6.9",
+      "bytes": 62666,
+      "package": "crc32c",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/crc32fast-1.5.6",
+      "bytes": 160931,
+      "package": "crc32fast",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/critical-section-1.2.0",
+      "bytes": 59395,
+      "package": "critical-section",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/crossbeam-channel-0.5.17",
+      "bytes": 607020,
+      "package": "crossbeam-channel",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/crossbeam-deque-0.8.8",
+      "bytes": 136340,
+      "package": "crossbeam-deque",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/crossbeam-epoch-0.9.21",
+      "bytes": 205921,
+      "package": "crossbeam-epoch",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/crunchy-0.2.4",
+      "bytes": 11952,
+      "package": "crunchy",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/crypto-common-0.1.7",
+      "bytes": 28572,
+      "package": "crypto-common",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/ctr-0.9.2",
+      "bytes": 54163,
+      "package": "ctr",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/cubecl-cpp-0.11.4",
+      "bytes": 476836,
+      "package": "cubecl-cpp",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/cubecl-cpu-0.11.4",
+      "bytes": 251071,
+      "package": "cubecl-cpu",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/cubecl-cuda-0.11.4",
+      "bytes": 311947,
+      "package": "cubecl-cuda",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/cubecl-hip-0.11.4",
+      "bytes": 263850,
+      "package": "cubecl-hip",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/cubecl-hip-sys-7.14.6085002",
+      "bytes": 6104487,
+      "package": "cubecl-hip-sys",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/cubecl-llvm-0.11.4",
+      "bytes": 570701,
+      "package": "cubecl-llvm",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/cubecl-metal-0.11.4",
+      "bytes": 210722,
+      "package": "cubecl-metal",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/cubek-fft-0.3.1",
+      "bytes": 247170,
+      "package": "cubek-fft",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/cudarc-0.19.10",
+      "bytes": 7890577,
+      "package": "cudarc",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/deranged-0.5.9",
+      "bytes": 155558,
+      "package": "deranged",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/digest-0.10.7",
+      "bytes": 87402,
+      "package": "digest",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/dirs-6.0.0",
+      "bytes": 56336,
+      "package": "dirs",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/dirs-sys-0.5.0",
+      "bytes": 31047,
+      "package": "dirs-sys",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/displaydoc-0.2.7",
+      "bytes": 75032,
+      "package": "displaydoc",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/dyn-stack-0.13.2",
+      "bytes": 107768,
+      "package": "dyn-stack",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/dyn-stack-macros-0.1.3",
+      "bytes": 6801,
+      "package": "dyn-stack-macros",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/env_filter-2.1.0",
+      "bytes": 65998,
+      "package": "env_filter",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/env_logger-0.11.12",
+      "bytes": 134094,
+      "package": "env_logger",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/equator-0.4.2",
+      "bytes": 62930,
+      "package": "equator",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/equator-macro-0.4.2",
+      "bytes": 33868,
+      "package": "equator-macro",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/errno-0.3.15",
+      "bytes": 40706,
+      "package": "errno",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/exr-1.74.3",
+      "bytes": 2055817,
+      "package": "exr",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/fallible-iterator-0.3.0",
+      "bytes": 102425,
+      "package": "fallible-iterator",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/fastbloom-0.14.1",
+      "bytes": 94489,
+      "package": "fastbloom",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/fax-0.2.7",
+      "bytes": 129276,
+      "package": "fax",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/fdeflate-0.3.7",
+      "bytes": 108277,
+      "package": "fdeflate",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/filetime-0.2.30",
+      "bytes": 71339,
+      "package": "filetime",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/find-msvc-tools-0.1.16",
+      "bytes": 121988,
+      "package": "find-msvc-tools",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/flate2-1.1.11",
+      "bytes": 386960,
+      "package": "flate2",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/form_urlencoded-1.2.3",
+      "bytes": 27775,
+      "package": "form_urlencoded",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/futures-macro-0.3.34",
+      "bytes": 40706,
+      "package": "futures-macro",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gemm-0.19.0",
+      "bytes": 94457,
+      "package": "gemm",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gemm-c32-0.19.0",
+      "bytes": 35910,
+      "package": "gemm-c32",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gemm-c64-0.19.0",
+      "bytes": 34753,
+      "package": "gemm-c64",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gemm-common-0.19.0",
+      "bytes": 272362,
+      "package": "gemm-common",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gemm-f16-0.19.0",
+      "bytes": 55437,
+      "package": "gemm-f16",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gemm-f32-0.19.0",
+      "bytes": 30769,
+      "package": "gemm-f32",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gemm-f64-0.19.0",
+      "bytes": 29247,
+      "package": "gemm-f64",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/genawaiter-0.99.1",
+      "bytes": 96048,
+      "package": "genawaiter",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/genawaiter-macro-0.99.1",
+      "bytes": 3356,
+      "package": "genawaiter-macro",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/generic-array-0.14.7",
+      "bytes": 67829,
+      "package": "generic-array",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/ghash-0.5.1",
+      "bytes": 25402,
+      "package": "ghash",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gif-0.14.2",
+      "bytes": 148613,
+      "package": "gif",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/glob-0.3.4",
+      "bytes": 93583,
+      "package": "glob",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/heck-0.5.0",
+      "bytes": 43339,
+      "package": "heck",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/hex-0.4.3",
+      "bytes": 42665,
+      "package": "hex",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/hmac-0.12.1",
+      "bytes": 68664,
+      "package": "hmac",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/home-0.5.12",
+      "bytes": 27969,
+      "package": "home",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/http-1.5.0",
+      "bytes": 520202,
+      "package": "http",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/httparse-1.10.1",
+      "bytes": 303731,
+      "package": "httparse",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/iana-time-zone-0.1.65",
+      "bytes": 180519,
+      "package": "iana-time-zone",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/icu_collator-2.4.0",
+      "bytes": 5752221,
+      "package": "icu_collator",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/icu_collator_data-2.4.0",
+      "bytes": 3260321,
+      "package": "icu_collator_data",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/icu_collections-2.4.0",
+      "bytes": 761477,
+      "package": "icu_collections",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/icu_locale-2.4.0",
+      "bytes": 300385,
+      "package": "icu_locale",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/icu_locale_core-2.4.0",
+      "bytes": 417589,
+      "package": "icu_locale_core",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/icu_locale_data-2.4.0",
+      "bytes": 9563554,
+      "package": "icu_locale_data",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/icu_locale_fallback-2.4.0",
+      "bytes": 67869,
+      "package": "icu_locale_fallback",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/icu_locale_fallback_data-2.4.0",
+      "bytes": 25497,
+      "package": "icu_locale_fallback_data",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/icu_normalizer-2.4.0",
+      "bytes": 3271735,
+      "package": "icu_normalizer",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/icu_normalizer_data-2.4.0",
+      "bytes": 423562,
+      "package": "icu_normalizer_data",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/icu_properties-2.4.0",
+      "bytes": 836422,
+      "package": "icu_properties",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/icu_properties_data-2.4.0",
+      "bytes": 1624113,
+      "package": "icu_properties_data",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/icu_provider-2.4.0",
+      "bytes": 232506,
+      "package": "icu_provider",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/idna-1.1.0",
+      "bytes": 965647,
+      "package": "idna",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/idna_adapter-1.2.2",
+      "bytes": 34730,
+      "package": "idna_adapter",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/image-0.25.10",
+      "bytes": 1412095,
+      "package": "image",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/image-webp-0.2.4",
+      "bytes": 321720,
+      "package": "image-webp",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/imgref-1.12.3",
+      "bytes": 82635,
+      "package": "imgref",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/inout-0.1.4",
+      "bytes": 41969,
+      "package": "inout",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/intrusive-collections-0.9.7",
+      "bytes": 370190,
+      "package": "intrusive-collections",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/io-uring-0.7.16",
+      "bytes": 872137,
+      "package": "io-uring",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/is_terminal_polyfill-1.70.2",
+      "bytes": 22225,
+      "package": "is_terminal_polyfill",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/jobserver-0.1.35",
+      "bytes": 104334,
+      "package": "jobserver",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/lazy_static-1.5.1",
+      "bytes": 43162,
+      "package": "lazy_static",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/lazycell-1.3.0",
+      "bytes": 46754,
+      "package": "lazycell",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/lebe-0.5.3",
+      "bytes": 40829,
+      "package": "lebe",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/liblzma-0.4.9",
+      "bytes": 162016,
+      "package": "liblzma",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/liblzma-sys-0.4.9",
+      "bytes": 6768624,
+      "package": "liblzma-sys",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/litemap-0.8.3",
+      "bytes": 160425,
+      "package": "litemap",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/llvm-sys-231.0.3",
+      "bytes": 326917,
+      "package": "llvm-sys",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/loop9-0.1.5",
+      "bytes": 8414,
+      "package": "loop9",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/macerator-0.5.2",
+      "bytes": 397045,
+      "package": "macerator",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/macerator-macros-0.3.2",
+      "bytes": 21356,
+      "package": "macerator-macros",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/matchers-0.2.0",
+      "bytes": 27413,
+      "package": "matchers",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/matrixmultiply-0.3.11",
+      "bytes": 219565,
+      "package": "matrixmultiply",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/maybe-rayon-0.1.1",
+      "bytes": 6565,
+      "package": "maybe-rayon",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/memoffset-0.9.1",
+      "bytes": 39359,
+      "package": "memoffset",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/miette-7.6.0",
+      "bytes": 447200,
+      "package": "miette",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/miette-derive-7.6.0",
+      "bytes": 87016,
+      "package": "miette-derive",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/minimal-lexical-0.2.1",
+      "bytes": 330602,
+      "package": "minimal-lexical",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/mio-1.2.5",
+      "bytes": 511800,
+      "package": "mio",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/moddef-0.3.0",
+      "bytes": 33668,
+      "package": "moddef",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/moxcms-0.8.1",
+      "bytes": 1553186,
+      "package": "moxcms",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/multiversion-0.8.1",
+      "bytes": 56015,
+      "package": "multiversion",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/multiversion-macros-0.8.1",
+      "bytes": 59140,
+      "package": "multiversion-macros",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/ndarray-0.16.1",
+      "bytes": 1395346,
+      "package": "ndarray",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/ndarray-0.17.2",
+      "bytes": 1102615,
+      "package": "ndarray",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/new_debug_unreachable-1.0.6",
+      "bytes": 5181,
+      "package": "new_debug_unreachable",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/no_std_io2-0.9.4",
+      "bytes": 162697,
+      "package": "no_std_io2",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/noop_proc_macro-0.3.0",
+      "bytes": 3962,
+      "package": "noop_proc_macro",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/nu-ansi-term-0.50.3",
+      "bytes": 125967,
+      "package": "nu-ansi-term",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/num-bigint-0.4.8",
+      "bytes": 521806,
+      "package": "num-bigint",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/num-conv-0.2.2",
+      "bytes": 24726,
+      "package": "num-conv",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/num-derive-0.4.2",
+      "bytes": 62887,
+      "package": "num-derive",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/num-rational-0.4.2",
+      "bytes": 131767,
+      "package": "num-rational",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/onnx-ir-0.22.0",
+      "bytes": 4613142,
+      "package": "onnx-ir",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/onnx-ir-derive-0.22.0",
+      "bytes": 25671,
+      "package": "onnx-ir-derive",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/opaque-debug-0.3.1",
+      "bytes": 18637,
+      "package": "opaque-debug",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/option-ext-0.2.0",
+      "bytes": 22618,
+      "package": "option-ext",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/pack1-1.1.0",
+      "bytes": 31153,
+      "package": "pack1",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/password-hash-0.4.2",
+      "bytes": 102125,
+      "package": "password-hash",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/pastey-0.1.1",
+      "bytes": 56635,
+      "package": "pastey",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/pastey-0.2.3",
+      "bytes": 86491,
+      "package": "pastey",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/pbkdf2-0.11.0",
+      "bytes": 37061,
+      "package": "pbkdf2",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/percent-encoding-2.3.2",
+      "bytes": 35549,
+      "package": "percent-encoding",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/pliron-llvm-0.19.0",
+      "bytes": 1003697,
+      "package": "pliron-llvm",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/png-0.18.1",
+      "bytes": 565549,
+      "package": "png",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/polling-3.11.0",
+      "bytes": 264870,
+      "package": "polling",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/polyval-0.6.2",
+      "bytes": 66567,
+      "package": "polyval",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/portable-atomic-util-0.2.8",
+      "bytes": 213611,
+      "package": "portable-atomic-util",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/potential_utf-0.1.6",
+      "bytes": 36992,
+      "package": "potential_utf",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/powerfmt-0.2.1",
+      "bytes": 60574,
+      "package": "powerfmt",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/ppv-lite86-0.2.21",
+      "bytes": 132648,
+      "package": "ppv-lite86",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/profiling-procmacros-1.0.18",
+      "bytes": 17611,
+      "package": "profiling-procmacros",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/prost-0.14.6",
+      "bytes": 144536,
+      "package": "prost",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/prost-derive-0.14.6",
+      "bytes": 108161,
+      "package": "prost-derive",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/protobuf-3.7.2",
+      "bytes": 1328669,
+      "package": "protobuf",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/protobuf-codegen-3.7.2",
+      "bytes": 301323,
+      "package": "protobuf-codegen",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/protobuf-parse-3.7.2",
+      "bytes": 319992,
+      "package": "protobuf-parse",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/protobuf-support-3.7.2",
+      "bytes": 47817,
+      "package": "protobuf-support",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/pulp-0.22.3",
+      "bytes": 1403341,
+      "package": "pulp",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/pulp-wasm-simd-flag-0.1.1",
+      "bytes": 5573,
+      "package": "pulp-wasm-simd-flag",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/pxfm-0.1.30",
+      "bytes": 3819679,
+      "package": "pxfm",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/qoi-0.4.1",
+      "bytes": 164037,
+      "package": "qoi",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/quick-error-2.0.1",
+      "bytes": 63362,
+      "package": "quick-error",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/rand_chacha-0.3.1",
+      "bytes": 52354,
+      "package": "rand_chacha",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/rand_chacha-0.9.0",
+      "bytes": 61864,
+      "package": "rand_chacha",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/rapidhash-4.5.1",
+      "bytes": 281155,
+      "package": "rapidhash",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/rav1e-0.8.1",
+      "bytes": 9949274,
+      "package": "rav1e",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/ravif-0.13.0",
+      "bytes": 67011,
+      "package": "ravif",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/raw-cpuid-11.6.0",
+      "bytes": 615675,
+      "package": "raw-cpuid",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/rawpointer-0.2.1",
+      "bytes": 20987,
+      "package": "rawpointer",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/rayon-1.12.0",
+      "bytes": 915877,
+      "package": "rayon",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/rayon-core-1.13.0",
+      "bytes": 286229,
+      "package": "rayon-core",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/reborrow-0.5.5",
+      "bytes": 13259,
+      "package": "reborrow",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/regex-lite-0.1.9",
+      "bytes": 383758,
+      "package": "regex-lite",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/rgb-0.8.53",
+      "bytes": 91694,
+      "package": "rgb",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/ring-0.17.14",
+      "bytes": 7757123,
+      "package": "ring",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/rmp-0.8.15",
+      "bytes": 168846,
+      "package": "rmp",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/rmp-serde-1.3.1",
+      "bytes": 181770,
+      "package": "rmp-serde",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/roaring-0.11.5",
+      "bytes": 818382,
+      "package": "roaring",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/rust-format-0.3.4",
+      "bytes": 58025,
+      "package": "rust-format",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/rustls-0.23.46",
+      "bytes": 1805674,
+      "package": "rustls",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/rustls-pki-types-1.16.0",
+      "bytes": 169757,
+      "package": "rustls-pki-types",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/rustls-webpki-0.103.17",
+      "bytes": 433986,
+      "package": "rustls-webpki",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/rustversion-1.0.23",
+      "bytes": 78162,
+      "package": "rustversion",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/ryu-1.0.23",
+      "bytes": 183100,
+      "package": "ryu",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/same-file-1.0.6",
+      "bytes": 34906,
+      "package": "same-file",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/seq-macro-0.3.6",
+      "bytes": 54082,
+      "package": "seq-macro",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/sha1-0.10.7",
+      "bytes": 48974,
+      "package": "sha1",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/sha1_smol-1.0.1",
+      "bytes": 34358,
+      "package": "sha1_smol",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/sha2-0.10.9",
+      "bytes": 114057,
+      "package": "sha2",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/sharded-slab-0.1.7",
+      "bytes": 269966,
+      "package": "sharded-slab",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/shlex-1.3.0",
+      "bytes": 58589,
+      "package": "shlex",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/shlex-2.0.1",
+      "bytes": 57770,
+      "package": "shlex",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/signal-hook-registry-1.4.8",
+      "bytes": 68458,
+      "package": "signal-hook-registry",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/simd-adler32-0.3.10",
+      "bytes": 82414,
+      "package": "simd-adler32",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/simd_helpers-0.1.1",
+      "bytes": 14254,
+      "package": "simd_helpers",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/simdutf8-0.1.5",
+      "bytes": 129863,
+      "package": "simdutf8",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/simsimd-6.5.16",
+      "bytes": 890921,
+      "package": "simsimd",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/siphasher-1.0.4",
+      "bytes": 72829,
+      "package": "siphasher",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/softaes-0.1.8",
+      "bytes": 64762,
+      "package": "softaes",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/stable_deref_trait-1.2.1",
+      "bytes": 24355,
+      "package": "stable_deref_trait",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/strum-0.26.3",
+      "bytes": 20102,
+      "package": "strum",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/strum-0.28.0",
+      "bytes": 24050,
+      "package": "strum",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/strum_macros-0.26.4",
+      "bytes": 132990,
+      "package": "strum_macros",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/strum_macros-0.28.0",
+      "bytes": 149930,
+      "package": "strum_macros",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/subtle-2.6.1",
+      "bytes": 57069,
+      "package": "subtle",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/symlink-0.1.0",
+      "bytes": 36848,
+      "package": "symlink",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/synstructure-0.14.0",
+      "bytes": 101380,
+      "package": "synstructure",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/sysinfo-0.39.6",
+      "bytes": 1116744,
+      "package": "sysinfo",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/tar-0.4.46",
+      "bytes": 323602,
+      "package": "tar",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/target-features-0.1.6",
+      "bytes": 103108,
+      "package": "target-features",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/tch-0.22.0",
+      "bytes": 83147810,
+      "package": "tch",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/termcolor-1.4.1",
+      "bytes": 91714,
+      "package": "termcolor",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/thread_local-1.1.10",
+      "bytes": 59464,
+      "package": "thread_local",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/tiff-0.11.3",
+      "bytes": 482889,
+      "package": "tiff",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/time-0.3.55",
+      "bytes": 1864806,
+      "package": "time",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/time-core-0.1.9",
+      "bytes": 33935,
+      "package": "time-core",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/time-macros-0.2.32",
+      "bytes": 159922,
+      "package": "time-macros",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/tiny-keccak-2.0.2",
+      "bytes": 92373,
+      "package": "tiny-keccak",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/tinystr-0.8.5",
+      "bytes": 115919,
+      "package": "tinystr",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/tokio-1.54.1",
+      "bytes": 5026731,
+      "package": "tokio",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/tokio-macros-2.7.2",
+      "bytes": 65592,
+      "package": "tokio-macros",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/torch-sys-0.22.0",
+      "bytes": 2101633,
+      "package": "torch-sys",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/tracel-llvm-bundler-23.1.0-4",
+      "bytes": 55805,
+      "package": "tracel-llvm-bundler",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/tracing-0.1.44",
+      "bytes": 9818210,
+      "package": "tracing",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/tracing-appender-0.2.5",
+      "bytes": 131530,
+      "package": "tracing-appender",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/tracing-attributes-0.1.31",
+      "bytes": 181874,
+      "package": "tracing-attributes",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/tracing-core-0.1.36",
+      "bytes": 255345,
+      "package": "tracing-core",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/tracing-log-0.2.0",
+      "bytes": 66567,
+      "package": "tracing-log",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/tracing-subscriber-0.3.23",
+      "bytes": 1082727,
+      "package": "tracing-subscriber",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/turso-0.8.4",
+      "bytes": 428777,
+      "package": "turso",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/turso_core-0.8.4",
+      "bytes": 14991903,
+      "package": "turso_core",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/turso_ext-0.8.4",
+      "bytes": 86205,
+      "package": "turso_ext",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/turso_macros-0.8.4",
+      "bytes": 156769,
+      "package": "turso_macros",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/turso_parser-0.8.4",
+      "bytes": 871966,
+      "package": "turso_parser",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/turso_sdk_kit-0.8.4",
+      "bytes": 324499,
+      "package": "turso_sdk_kit",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/turso_sdk_kit_macros-0.8.4",
+      "bytes": 3328,
+      "package": "turso_sdk_kit_macros",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/turso_sync_engine-0.8.4",
+      "bytes": 863635,
+      "package": "turso_sync_engine",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/turso_sync_sdk_kit-0.8.4",
+      "bytes": 202974,
+      "package": "turso_sync_sdk_kit",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/twox-hash-2.1.5",
+      "bytes": 167099,
+      "package": "twox-hash",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/typenum-1.20.1",
+      "bytes": 1231434,
+      "package": "typenum",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/uncased-0.9.10",
+      "bytes": 39767,
+      "package": "uncased",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/universal-hash-0.5.1",
+      "bytes": 24471,
+      "package": "universal-hash",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/untrusted-0.9.0",
+      "bytes": 43638,
+      "package": "untrusted",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/ureq-2.12.1",
+      "bytes": 451293,
+      "package": "ureq",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/ureq-3.5.2",
+      "bytes": 774566,
+      "package": "ureq",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/ureq-proto-0.7.1",
+      "bytes": 383830,
+      "package": "ureq-proto",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/url-2.5.9",
+      "bytes": 622201,
+      "package": "url",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/utf16_iter-1.1.0",
+      "bytes": 45177,
+      "package": "utf16_iter",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/utf8-zero-0.8.1",
+      "bytes": 45998,
+      "package": "utf8-zero",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/utf8_iter-1.1.0",
+      "bytes": 68316,
+      "package": "utf8_iter",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/utf8parse-0.2.2",
+      "bytes": 34585,
+      "package": "utf8parse",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/utf_types-1.0.0",
+      "bytes": 97241,
+      "package": "utf_types",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/v_frame-0.3.9",
+      "bytes": 89211,
+      "package": "v_frame",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/walkdir-2.5.1",
+      "bytes": 117499,
+      "package": "walkdir",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/wasm-bindgen-0.2.130",
+      "bytes": 345588,
+      "package": "wasm-bindgen",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/wasm-bindgen-macro-0.2.130",
+      "bytes": 26711,
+      "package": "wasm-bindgen-macro",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/wasm-bindgen-macro-support-0.2.130",
+      "bytes": 578863,
+      "package": "wasm-bindgen-macro-support",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/wasm-bindgen-shared-0.2.130",
+      "bytes": 39647,
+      "package": "wasm-bindgen-shared",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/webpki-roots-0.26.11",
+      "bytes": 43389,
+      "package": "webpki-roots",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/webpki-roots-1.0.12",
+      "bytes": 414328,
+      "package": "webpki-roots",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/weezl-0.1.12",
+      "bytes": 174908,
+      "package": "weezl",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/which-4.4.2",
+      "bytes": 62883,
+      "package": "which",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/write16-1.0.0",
+      "bytes": 22322,
+      "package": "write16",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/writeable-0.6.4",
+      "bytes": 132898,
+      "package": "writeable",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/xattr-1.7.0",
+      "bytes": 49780,
+      "package": "xattr",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/y4m-0.8.0",
+      "bytes": 31078,
+      "package": "y4m",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/yoke-0.8.4",
+      "bytes": 147359,
+      "package": "yoke",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/yoke-derive-0.8.4",
+      "bytes": 61445,
+      "package": "yoke-derive",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/zerofrom-0.1.8",
+      "bytes": 17075,
+      "package": "zerofrom",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/zerofrom-derive-0.1.8",
+      "bytes": 26784,
+      "package": "zerofrom-derive",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/zeroize-1.9.2",
+      "bytes": 101069,
+      "package": "zeroize",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/zerotrie-0.2.5",
+      "bytes": 415479,
+      "package": "zerotrie",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/zerovec-0.11.9",
+      "bytes": 639211,
+      "package": "zerovec",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/zerovec-derive-0.11.7",
+      "bytes": 101033,
+      "package": "zerovec-derive",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/zip-0.6.6",
+      "bytes": 263064,
+      "package": "zip",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/zlib-rs-0.6.9",
+      "bytes": 798501,
+      "package": "zlib-rs",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/zstd-0.11.2+zstd.1.5.2",
+      "bytes": 117273,
+      "package": "zstd",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/zstd-safe-5.0.2+zstd.1.5.2",
+      "bytes": 84056,
+      "package": "zstd-safe",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/zstd-sys-2.2.0+zstd.1.6.0",
+      "bytes": 3747931,
+      "package": "zstd-sys",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/zune-core-0.5.4",
+      "bytes": 124937,
+      "package": "zune-core",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/zune-inflate-0.2.54",
+      "bytes": 129132,
+      "package": "zune-inflate",
+      "kind": "inactive-source"
+    },
+    {
+      "path": "cargo/registry/src/index.crates.io-1949cf8c6b5b557f/zune-jpeg-0.5.15",
+      "bytes": 373226,
+      "package": "zune-jpeg",
+      "kind": "inactive-source"
+    }
+  ],
+  "applied": true
+}

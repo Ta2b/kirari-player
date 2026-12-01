@@ -1,0 +1,112 @@
+{
+  "providers": [
+    "CPUExecutionProvider"
+  ],
+  "ort_version": "1.32.0",
+  "threads": 2,
+  "ref": "graphe S1 entier promu FP32 sur RGB48\u2192FP16\u2192pool FP16 ; RGB centre + resize half-pixel(net FP32 - pool centre)",
+  "windows": [
+    {
+      "first": 2,
+      "pts": [
+        {
+          "best_effort_timestamp": 83,
+          "best_effort_timestamp_time": "0.083000"
+        },
+        {
+          "best_effort_timestamp": 125,
+          "best_effort_timestamp_time": "0.125000"
+        },
+        {
+          "best_effort_timestamp": 167,
+          "best_effort_timestamp_time": "0.167000"
+        },
+        {
+          "best_effort_timestamp": 209,
+          "best_effort_timestamp_time": "0.209000"
+        },
+        {
+          "best_effort_timestamp": 250,
+          "best_effort_timestamp_time": "0.250000"
+        },
+        {
+          "best_effort_timestamp": 292,
+          "best_effort_timestamp_time": "0.292000"
+        },
+        {
+          "best_effort_timestamp": 334,
+          "best_effort_timestamp_time": "0.334000"
+        }
+      ],
+      "historical_capture_sha256": "b38d47630561ab2b2ecbdd0e761f9b4a46d2cd99e5b812aaf8f494baf1e41696",
+      "pool_sha256": "13f4e7a92ec18c1798e2c3e335f3c89b86c7209d4dcba0a8e241bc7bc22f0e8a",
+      "model_sha256": "90deed0d4b672c918e112a760107455a9a1689db22b5b45311b23953ab3dd35f",
+      "video_sha256": "00fc7e6ebbc4c45394b5d57b6937295fa51e68b44b087a75aae2e0be71bd050a",
+      "files": {
+        "first002.output.ref.f32": {
+          "sha256": "5319c5a4fa603cd501927bb6001fa64460eab83705c923c14afec98cf7bfc1bc",
+          "bytes": 24883200
+        },
+        "first002.net.ref.f32": {
+          "sha256": "1f56bd4f609fab80a2b9cce7487d5c08de2768476849e1353881ca748d8d3b6a",
+          "bytes": 6220800
+        },
+        "first002.rgb.f16": {
+          "sha256": "26ee4f26db13bbe967c803bc0ae826499f462bdd41027d3ee7601aaed2508f80",
+          "bytes": 87091200
+        }
+      }
+    },
+    {
+      "first": 13,
+      "pts": [
+        {
+          "best_effort_timestamp": 542,
+          "best_effort_timestamp_time": "0.542000"
+        },
+        {
+          "best_effort_timestamp": 584,
+          "best_effort_timestamp_time": "0.584000"
+        },
+        {
+          "best_effort_timestamp": 626,
+          "best_effort_timestamp_time": "0.626000"
+        },
+        {
+          "best_effort_timestamp": 667,
+          "best_effort_timestamp_time": "0.667000"
+        },
+        {
+          "best_effort_timestamp": 709,
+          "best_effort_timestamp_time": "0.709000"
+        },
+        {
+          "best_effort_timestamp": 751,
+          "best_effort_timestamp_time": "0.751000"
+        },
+        {
+          "best_effort_timestamp": 792,
+          "best_effort_timestamp_time": "0.792000"
+        }
+      ],
+      "historical_capture_sha256": "b73f11d3c5b6d783fa44a91f1d52c342d0566a17be75319315cbd09696670850",
+      "pool_sha256": "113566cf3adb5157afb4be620761366b1386cb4e5b073e121d0afd6f4b268358",
+      "model_sha256": "90deed0d4b672c918e112a760107455a9a1689db22b5b45311b23953ab3dd35f",
+      "video_sha256": "00fc7e6ebbc4c45394b5d57b6937295fa51e68b44b087a75aae2e0be71bd050a",
+      "files": {
+        "first013.output.ref.f32": {
+          "sha256": "2fb81d05b44e356caa96aa376ca6a7eda5391cfc8456c99080bff76d8f66f01c",
+          "bytes": 24883200
+        },
+        "first013.net.ref.f32": {
+          "sha256": "40198539367cae466ec4cc753767785f3204ae219184398261d5411f58565c98",
+          "bytes": 6220800
+        },
+        "first013.rgb.f16": {
+          "sha256": "590e8f980e0d233baca00414925f99eedcff0cbd872a2875fbc57e0df75e139d",
+          "bytes": 87091200
+        }
+      }
+    }
+  ]
+}

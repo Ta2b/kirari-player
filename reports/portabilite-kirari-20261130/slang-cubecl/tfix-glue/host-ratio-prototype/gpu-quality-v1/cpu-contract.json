@@ -1,0 +1,143 @@
+{
+  "hashes": {
+    "probe": "93946e4b215b6f8b0d0a8fccdc2b1d280cb66264a2640f1d3adfbdafaad4fa21",
+    "tfix_pyramid.spv": "9f50ff0685eb9dafe09a0419c2c71783f4d4f0bac35e94e1fa8ba3d6d0cc252e",
+    "tfix_pool.spv": "feb07341d3569b2a6d3e6d5c3465f4ed7d79433440a58dd050b5f17864eefe89",
+    "tfix_seed.spv": "8a4ceaa0f2f016d68a777a3b0c6c0ee837e613feb713ba1fe77bbe2717efe284"
+  },
+  "oracle_sha256": "3ef5a26346957714a9141cff48fd927ffd0f9f38648d1650edc8edc0ee34efe3",
+  "ratio_sweep": 2859,
+  "fp_ops_no_contraction": 21,
+  "gpu": false,
+  "cases": [
+    {
+      "name": "16x16-half",
+      "ratio_u32": [
+        1090519040,
+        1090519040,
+        1082130432,
+        1082130432,
+        1073741824,
+        1073741824
+      ],
+      "fixture_sha256": {
+        "shape.u32": "4fb3839cfbefde28f12500a20fc7265b03883ae7371ca171e6ff88d384f89db7",
+        "input.f16": "a45a52305fff8a6d3a4f8ffec75b9835a720ea1e2669af6f53c81be86f6de066",
+        "packed.ref.f16": "5c2d44702c4715fe9cd12b63b1afbafc5d801f1b360633dab8b417252d3dde2e"
+      }
+    },
+    {
+      "name": "16x16-full",
+      "ratio_u32": [
+        1090519040,
+        1090519040,
+        1082130432,
+        1082130432,
+        1073741824,
+        1073741824
+      ],
+      "fixture_sha256": {
+        "shape.u32": "c043290d8ca2440c715d6074e33cbb7323434d7cf247a4a1a8d7aba3c94c4abe",
+        "input.f16": "150a2e36bca55288f8d2b1027e023ce97a909c8f26b2c05580f6c30c682a77d0",
+        "packed.ref.f16": "9f1b2049a9bf58c12bd190f2974328d1b620312235be6b444c46ed8c729bd554"
+      }
+    },
+    {
+      "name": "22x18-half",
+      "ratio_u32": [
+        1089120939,
+        1086324736,
+        1080732331,
+        1080452710,
+        1073741824,
+        1073741824
+      ],
+      "fixture_sha256": {
+        "shape.u32": "748fb2cb6eddaf9a8ce8dca9e5a0a7ae6e460f54cf19d79500fdebb341c86961",
+        "input.f16": "4cc6dc1dfafcba4ad9338ada3e881891f9d79249839368bba9612548be841e36",
+        "packed.ref.f16": "906de6250bd61eb43443818e736bfe65d16c745d6eed0211d84323d170ee06c1"
+      }
+    },
+    {
+      "name": "22x18-full",
+      "ratio_u32": [
+        1089120939,
+        1086324736,
+        1080732331,
+        1080452710,
+        1073741824,
+        1073741824
+      ],
+      "fixture_sha256": {
+        "shape.u32": "1a3d361d4a5b4090a873588a23a0192323a01fcbfca593ba9cd1dc1af182e14f",
+        "input.f16": "9c83138414e1cfcf02b9e0283eac461d8779e0a7980919a31eec8f76760a452c",
+        "packed.ref.f16": "4bba01a05f012d49486c00fd360570797cb35aa12687f8e75f4b2770ca84e445"
+      }
+    },
+    {
+      "name": "34x26-half",
+      "ratio_u32": [
+        1088002458,
+        1087373312,
+        1081198364,
+        1080932059,
+        1073741824,
+        1073741824
+      ],
+      "fixture_sha256": {
+        "shape.u32": "a98d03cf74df2c6ed67fbd77c8be2b30de2b43f379f382361812703da6eb2392",
+        "input.f16": "ad8592f4cc7e93a232a3acddf57378c723e19ce961558988b8ba134f67f838fb",
+        "packed.ref.f16": "3805cb3ec7fa2fae28867249d4b66842444793598294102b78ec5c698c07887d"
+      }
+    },
+    {
+      "name": "34x26-full",
+      "ratio_u32": [
+        1088002458,
+        1087373312,
+        1081198364,
+        1080932059,
+        1073741824,
+        1073741824
+      ],
+      "fixture_sha256": {
+        "shape.u32": "90dddad7d00c93f585f6ac6a3f51a0354e9ecbfa90b82ec78b5bc564b3145e1f",
+        "input.f16": "1d6e52b568490b179f5dddeaa517ef2abc9c57191e5ca22eac332cad8947cba0",
+        "packed.ref.f16": "c34e83e9e80bdaba4c0c70b22db48e00a9343560b1e3809fe9523415f66dadee"
+      }
+    },
+    {
+      "name": "960x540-half",
+      "ratio_u32": [
+        1090519040,
+        1090395678,
+        1082130432,
+        1082130432,
+        1073741824,
+        1073741824
+      ],
+      "fixture_sha256": {
+        "shape.u32": "479cfd2cb98e85376eb0de0ef1e251bf6695c6aef1717bb8ec44da1cb10df54f",
+        "input.f16": "68160a5b30df85b4a33eadc2ce1747b00894cdf97e3909a08f78b96714cb9697",
+        "packed.ref.f16": "b1d43e2ba347f582754a476a6b1ea3b7faf7d30f162bdc587d6c0cabfc15002b"
+      }
+    },
+    {
+      "name": "960x540-full",
+      "ratio_u32": [
+        1090519040,
+        1090395678,
+        1082130432,
+        1082130432,
+        1073741824,
+        1073741824
+      ],
+      "fixture_sha256": {
+        "shape.u32": "17895e259a79a2758d7485796aa0e9549cd75604724fb89405be765f1bc362ab",
+        "input.f16": "d2c73bd1297ddc0cc580c6f90cb29216ac16fee2d1de375461f20cab657db0a1",
+        "packed.ref.f16": "1672e832f897b63eea3613c07cf38e934378eddc1ef50e2b338eb27f9264cb85"
+      }
+    }
+  ],
+  "contract": "m\u00eame oracle bit-exact, uniquement ratios host"
+}

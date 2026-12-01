@@ -1,0 +1,129 @@
+{
+  "scope": "diagnostic StageClock extra timestamp submissions, not comparable performance",
+  "cmd": [
+    "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/tfix-private-stage-diagnostic-v1/profile_window",
+    "run",
+    "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/tfix-private-stage-diagnostic-v1/run/cache",
+    "/tmp/kirari-tfix-window-n2.lA0mNq/fixtures/first013.rgb.f16",
+    "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/tfix-private-stage-diagnostic-v1/run/output.f16",
+    "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/combined-11.5/profil/.cache/kirari/modeles/temporalfix_s1_v1.1_op18_fp16-fusion1-encoder-half-540x960-90deed0d4b672c91.tfixfused",
+    "0dc850da36c6d5cca7d8a43f7cd93210b79a53db54090f63ab9dc82664af9d56",
+    "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/combined-11.5/profil/.cache/kirari/modeles/temporalfix_s1_v1.1_op18_fp16-fusion1-window-half-540x960-90deed0d4b672c91.tfixfused",
+    "1452ed6450f6e44e9b543c7c32b1b485d251d4686ea1a73a6369de3fe662e521",
+    "tuned",
+    "bench"
+  ],
+  "inputs": {
+    "/tmp/kirari-tfix-window-n2.lA0mNq/fixtures/first013.rgb.f16": "590e8f980e0d233baca00414925f99eedcff0cbd872a2875fbc57e0df75e139d",
+    "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/combined-11.5/profil/.cache/kirari/modeles/temporalfix_s1_v1.1_op18_fp16-fusion1-encoder-half-540x960-90deed0d4b672c91.tfixfused": "0dc850da36c6d5cca7d8a43f7cd93210b79a53db54090f63ab9dc82664af9d56",
+    "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/combined-11.5/profil/.cache/kirari/modeles/temporalfix_s1_v1.1_op18_fp16-fusion1-window-half-540x960-90deed0d4b672c91.tfixfused": "1452ed6450f6e44e9b543c7c32b1b485d251d4686ea1a73a6369de3fe662e521"
+  },
+  "artifacts_before": {
+    "vulkan/temporalfix_s1_v1.1_op18_fp16-fusion1-encoder-half-540x960-90deed0d4b672c91-encode-tfix-vk-private4-public-stock-tuned-63c19cd87943c0bf.ajpvk": "6044dc7ab8fd7546b1cb37460c2c0ddbc12ec754108f11e443b793046c0351a0",
+    "vulkan/temporalfix_s1_v1.1_op18_fp16-fusion1-window-half-540x960-90deed0d4b672c91-bloc0-tfix-vk-private4-public-stock-tuned-51f1f6ac85aac0c3.ajpvk": "362002b541cae86b9441ca0b07cd1ddfc232597da0faca82438e0a937c02fa30",
+    "vulkan/temporalfix_s1_v1.1_op18_fp16-fusion1-window-half-540x960-90deed0d4b672c91-bloc1-tfix-vk-private4-public-stock-tuned-21ad9c62b5e60d5d.ajpvk": "2c4aa73a55fe51e69013789aee99950ad4ed7a0b05505fee5369d185fedb5832",
+    "vulkan/temporalfix_s1_v1.1_op18_fp16-fusion1-window-half-540x960-90deed0d4b672c91-bloc2-tfix-vk-private4-public-stock-tuned-9b8a103f2c00c17b.ajpvk": "b808895b1f5a82d074866c53469024c53bb8850672c695d647b40fd2ede33088",
+    "vulkan/temporalfix_s1_v1.1_op18_fp16-fusion1-window-half-540x960-90deed0d4b672c91-conf-tfix-vk-private4-public-stock-tuned-d74f55670e54b7e7.ajpvk": "1e300f6f3cc73a7956f453a24d31289f479f4156edc072a7965cb1b100a78356"
+  },
+  "reference_sha256": "0376eac7e745554d9eccb8625012ae3fee26c856a2e355eb8d34ac02046bcdc6",
+  "complete": true,
+  "times": {
+    "encode": {
+      "count": 32,
+      "p50_ms": 1.23456,
+      "p95_ms": 1.65648,
+      "total_ms": 41.9811
+    },
+    "enc_pool": {
+      "count": 32,
+      "p50_ms": 0.01936,
+      "p95_ms": 0.048992,
+      "total_ms": 0.724512
+    },
+    "enc_model": {
+      "count": 32,
+      "p50_ms": 0.121568,
+      "p95_ms": 0.129728,
+      "total_ms": 3.9345
+    },
+    "enc_pyramid": {
+      "count": 32,
+      "p50_ms": 0.267472,
+      "p95_ms": 0.268384,
+      "total_ms": 8.5617
+    },
+    "window_reuse": {
+      "count": 32,
+      "p50_ms": 10.893,
+      "p95_ms": 11.7379,
+      "total_ms": 353.561
+    },
+    "glue0_first": {
+      "count": 32,
+      "p50_ms": 0.025408,
+      "p95_ms": 0.027424,
+      "total_ms": 0.81552
+    },
+    "bloc0": {
+      "count": 32,
+      "p50_ms": 0.294528,
+      "p95_ms": 0.307776,
+      "total_ms": 9.50365
+    },
+    "glue1_flow": {
+      "count": 32,
+      "p50_ms": 0.101824,
+      "p95_ms": 0.102784,
+      "total_ms": 3.26067
+    },
+    "bloc1": {
+      "count": 32,
+      "p50_ms": 0.46552,
+      "p95_ms": 0.495744,
+      "total_ms": 14.9588
+    },
+    "glue2_flow": {
+      "count": 32,
+      "p50_ms": 0.39416,
+      "p95_ms": 0.756896,
+      "total_ms": 13.3716
+    },
+    "bloc2": {
+      "count": 32,
+      "p50_ms": 1.17662,
+      "p95_ms": 1.2119,
+      "total_ms": 38.2094
+    },
+    "conf_full": {
+      "count": 32,
+      "p50_ms": 0.7264,
+      "p95_ms": 0.898144,
+      "total_ms": 23.8135
+    },
+    "conf_pack": {
+      "count": 32,
+      "p50_ms": 1.66782,
+      "p95_ms": 2.24656,
+      "total_ms": 55.3433
+    },
+    "conf_model": {
+      "count": 32,
+      "p50_ms": 2.1691,
+      "p95_ms": 2.95757,
+      "total_ms": 72.8148
+    },
+    "blend": {
+      "count": 32,
+      "p50_ms": 0.459024,
+      "p95_ms": 1.02493,
+      "total_ms": 16.691
+    },
+    "half_out": {
+      "count": 32,
+      "p50_ms": 0.068448,
+      "p95_ms": 0.074336,
+      "total_ms": 2.20963
+    }
+  },
+  "output_exact": true
+}

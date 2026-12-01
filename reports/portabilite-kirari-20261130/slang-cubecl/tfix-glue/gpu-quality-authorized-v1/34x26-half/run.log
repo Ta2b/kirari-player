@@ -1,0 +1,6 @@
+device	NVIDIA GeForce RTX 4070 Ti
+launches	3
+resident_bytes	45728
+staging_bytes	45728
+exact	8704	bad_codes	4
+sortie hors oracle ou padding altéré

@@ -1,0 +1,14 @@
+{
+  "case": "22x18-half-planar-blend-motion",
+  "exitcode": 0,
+  "output_sha256": "93af34e0ad66aae7ecf5d61cbacfb7f722f0261ec90c8418fef1b60983f4bd49",
+  "expected_sha256": "93af34e0ad66aae7ecf5d61cbacfb7f722f0261ec90c8418fef1b60983f4bd49",
+  "pass": true,
+  "exact": true,
+  "metrics": [
+    44688,
+    0,
+    0,
+    0
+  ]
+}

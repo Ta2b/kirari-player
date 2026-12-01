@@ -1,0 +1,14 @@
+{
+  "gpu": false,
+  "scope": "extra StageClock pairs within existing enqueue, diagnostic only",
+  "parent_archive_sha256": "d22ca8de7eeb4de42380d6de88c86a7bc75e49b2c7f24204e4d2a7862d624257",
+  "archive_sha256": "dc59ae27c71404441a6c303bfae17e7325d0b7fc618599bb3988975bcb9c3f16",
+  "exe": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/tfix-private-stage-diagnostic-v1/profile_window",
+  "exe_sha256": "d5810d234b57ff2c80cb2b1d70ab946bc21494a5a6dd6b8f9fc0c9e09fd6bd64",
+  "original_source_sha256": "f70d56b60c8b3b94b08a92e183c4204e54035baadd5bd8143c1ca13e1d8ccc8b",
+  "source_sha256": "df12df8d9f74a254eb258a4bf10c66bb26e82eab9946cbc02468cc4e0b48e552",
+  "original_harness_sha256": "59d3a49b586469aebbac05ed7366bc61d5b79ec993fbfd7f0ed7323c5317155e",
+  "harness_sha256": "2787ae4006a984df414779615e232756a1a0630e6a84ebdb48a245b27a2a8724",
+  "original_harness_receipt_sha256": "5aac99e2f01b8ad2a264e2ff8d86ab836aaa7a5dc87db60864a0bbd4d1387d47",
+  "unchanged_objects_byte_exact": true
+}

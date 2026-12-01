@@ -1,0 +1,174 @@
+{
+  "scope": "one grid variant, 55dB guard unmodified; not a product qualification",
+  "comparison": {
+    "input": {
+      "old_sha256": "f611a80156d8bb242b0dae7d6395bb68373ddebc2e9ea7888f66c095c0c57b75",
+      "new_sha256": "f611a80156d8bb242b0dae7d6395bb68373ddebc2e9ea7888f66c095c0c57b75"
+    },
+    "encode": {
+      "old_sha256": "c12fba98e97279fe43f0a9b72d7caedf8a87787511903b463af180ecd9bf59ff",
+      "new_sha256": "c12fba98e97279fe43f0a9b72d7caedf8a87787511903b463af180ecd9bf59ff"
+    },
+    "X0": {
+      "old_sha256": "316e930933703a1549761e0790c6854f2bd794b1e5cbab8f1b0fb505cd75eda3",
+      "new_sha256": "316e930933703a1549761e0790c6854f2bd794b1e5cbab8f1b0fb505cd75eda3"
+    },
+    "Y0": {
+      "old_sha256": "0fcd451f307dd810d0cfbdb473dc8c93588871640e4e04677e1349b1eb0bb046",
+      "new_sha256": "0fcd451f307dd810d0cfbdb473dc8c93588871640e4e04677e1349b1eb0bb046"
+    }
+  },
+  "old_capture_receipt_sha256": "82065ea053b29528ffed2b02436600473411b588e831ee1408ba04f87dbd3a41",
+  "build_receipt_sha256": "03c3c33db1d66e775959a1d9411940f2b07af6ba1313719f393dfbd44a0ccfff",
+  "capture_log_sha256": "9f509bec192d5f994e507000f86d750ebcf98d63b78266c004876cccf942bf0d",
+  "cache_pieces_unchanged": true,
+  "readbacks_byte_identical": true,
+  "new_gpu_vs_whole": {
+    "shape": [
+      3,
+      384,
+      640
+    ],
+    "finite": true,
+    "max_abs": 0.000528872013092041,
+    "rmse": 7.520109900909216e-05,
+    "peak": 1.0,
+    "db_peak": 82.47551624931168,
+    "db_unit": 82.47551624931168
+  },
+  "old_gpu_vs_whole": {
+    "shape": [
+      3,
+      384,
+      640
+    ],
+    "finite": true,
+    "max_abs": 0.039930105209350586,
+    "rmse": 0.002034725277782997,
+    "peak": 1.0,
+    "db_peak": 53.82988439115352,
+    "db_unit": 53.82988439115352
+  },
+  "finish_teacher": {
+    "shape": [
+      3,
+      384,
+      640
+    ],
+    "finite": true,
+    "max_abs": 0.0009765625,
+    "rmse": 0.00018657832759991398,
+    "peak": 1.0,
+    "db_peak": 74.58277608107151,
+    "db_unit": 74.58277608107151,
+    "exact": 548972,
+    "max_ulp": 125,
+    "gt2ulp": 494,
+    "elements": 737280
+  },
+  "glue_teacher": [
+    {
+      "k": 0,
+      "comparison": {
+        "shape": [
+          15,
+          48,
+          80
+        ],
+        "finite": true,
+        "max_abs": 0.0,
+        "rmse": 0.0,
+        "peak": 1.0,
+        "db_peak": null,
+        "db_unit": null,
+        "exact": 57600,
+        "max_ulp": 0,
+        "gt2ulp": 0,
+        "elements": 57600
+      }
+    },
+    {
+      "k": 1,
+      "comparison": {
+        "shape": [
+          28,
+          48,
+          80
+        ],
+        "finite": true,
+        "max_abs": 0.00048828125,
+        "rmse": 5.759933220015303e-05,
+        "peak": 1.0,
+        "db_peak": 84.79165103412944,
+        "db_unit": 84.79165103412944,
+        "exact": 88765,
+        "max_ulp": 473,
+        "gt2ulp": 984,
+        "elements": 107520
+      }
+    },
+    {
+      "k": 2,
+      "comparison": {
+        "shape": [
+          28,
+          96,
+          160
+        ],
+        "finite": true,
+        "max_abs": 0.00048828125,
+        "rmse": 5.8358319549173105e-05,
+        "peak": 1.0,
+        "db_peak": 84.67794444558841,
+        "db_unit": 84.67794444558841,
+        "exact": 348547,
+        "max_ulp": 1055,
+        "gt2ulp": 4785,
+        "elements": 430080
+      }
+    },
+    {
+      "k": 3,
+      "comparison": {
+        "shape": [
+          28,
+          192,
+          320
+        ],
+        "finite": true,
+        "max_abs": 0.0009765625,
+        "rmse": 5.780136967273452e-05,
+        "peak": 1.0869140625,
+        "db_peak": 85.48514156048292,
+        "db_unit": 84.76123740658497,
+        "exact": 1352085,
+        "max_ulp": 1624,
+        "gt2ulp": 29473,
+        "elements": 1720320
+      }
+    },
+    {
+      "k": 4,
+      "comparison": {
+        "shape": [
+          28,
+          384,
+          640
+        ],
+        "finite": true,
+        "max_abs": 0.0009765625,
+        "rmse": 6.652389903049425e-06,
+        "peak": 1.7158203125,
+        "db_peak": 108.22988218279151,
+        "db_unit": 103.54044608568186,
+        "exact": 6405695,
+        "max_ulp": 237,
+        "gt2ulp": 67443,
+        "elements": 6881280
+      }
+    }
+  ],
+  "admitted_55db_on_one_fixture": true,
+  "status": "completed",
+  "analysis_sha256": "824f703a3504abc7409b7e378f09b150a4310d5df0cc56b43e5b659e8d0f8e4d"
+}

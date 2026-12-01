@@ -1,0 +1,236 @@
+{
+  "graphs": [
+    {
+      "id": "onnx/2x_AnimeJaNai_HD_V3.1Sharp1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx",
+      "sha256": "dde763c8202cfebac5ec030ea6644f3ee339ea35bbda8a76e257405399552f0f",
+      "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/cert-exact-stage/stage/models/onnx/2x_AnimeJaNai_HD_V3.1Sharp1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx",
+      "shape_evidence": "onnx_strict",
+      "convolutions": {
+        "Conv": 35
+      },
+      "opsets": {
+        "ai.onnx": 20,
+        "com.microsoft.nchwc": 1,
+        "ai.onnx.ml": 5,
+        "ai.onnx.training": 1,
+        "ai.onnx.preview.training": 1,
+        "com.microsoft": 1,
+        "com.microsoft.experimental": 1,
+        "org.pytorch.aten": 1
+      }
+    },
+    {
+      "id": "onnx/2x_AnimeJaNai_HD_V3.1Sharp1_Performance_SPANF3_b5f48_unshuffle_fp16.onnx",
+      "sha256": "72246eded3aab52f8d1a71613c0a1d900734b358d1820b62eb36f1ed376e1cf4",
+      "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/cert-exact-stage/stage/models/onnx/2x_AnimeJaNai_HD_V3.1Sharp1_Performance_SPANF3_b5f48_unshuffle_fp16.onnx",
+      "shape_evidence": "onnx_strict",
+      "convolutions": {
+        "Conv": 23
+      },
+      "opsets": {
+        "ai.onnx": 20,
+        "com.microsoft.nchwc": 1,
+        "ai.onnx.ml": 5,
+        "ai.onnx.training": 1,
+        "ai.onnx.preview.training": 1,
+        "com.microsoft": 1,
+        "com.microsoft.experimental": 1,
+        "org.pytorch.aten": 1
+      }
+    },
+    {
+      "id": "onnx/2x_AnimeJaNai_HD_V3.1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx",
+      "sha256": "b308e93c3dda3c4f9f968295b2b7b8d1c0583a711bca53a08d51134d9d1cbd5c",
+      "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/cert-exact-stage/stage/models/onnx/2x_AnimeJaNai_HD_V3.1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx",
+      "shape_evidence": "onnx_strict",
+      "convolutions": {
+        "Conv": 35
+      },
+      "opsets": {
+        "ai.onnx": 20,
+        "com.microsoft.nchwc": 1,
+        "ai.onnx.ml": 5,
+        "ai.onnx.training": 1,
+        "ai.onnx.preview.training": 1,
+        "com.microsoft": 1,
+        "com.microsoft.experimental": 1,
+        "org.pytorch.aten": 1
+      }
+    },
+    {
+      "id": "onnx/2x_AnimeJaNai_HD_V3.1_Performance_SPANF3_b5f48_unshuffle_fp16.onnx",
+      "sha256": "7b804d87320f37b7269d6e27796046fbd975e95e2aa1f65d5557f52a36282716",
+      "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/cert-exact-stage/stage/models/onnx/2x_AnimeJaNai_HD_V3.1_Performance_SPANF3_b5f48_unshuffle_fp16.onnx",
+      "shape_evidence": "onnx_strict",
+      "convolutions": {
+        "Conv": 23
+      },
+      "opsets": {
+        "ai.onnx": 20,
+        "com.microsoft.nchwc": 1,
+        "ai.onnx.ml": 5,
+        "ai.onnx.training": 1,
+        "ai.onnx.preview.training": 1,
+        "com.microsoft": 1,
+        "com.microsoft.experimental": 1,
+        "org.pytorch.aten": 1
+      }
+    },
+    {
+      "id": "onnx/2x_ArtCNN_C4F16_rgb_fp16.onnx",
+      "sha256": "0c9f39abf2d0a8cc899192771761cd3ad865aa3d0db1f95417e85c1f89c8b8fe",
+      "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/cert-exact-stage/stage/models/onnx/2x_ArtCNN_C4F16_rgb_fp16.onnx",
+      "shape_evidence": "onnx_strict",
+      "convolutions": {
+        "Conv": 8
+      },
+      "opsets": {
+        "ai.onnx": 19
+      }
+    },
+    {
+      "id": "onnx/2x_ArtCNN_C4F32_rgb_fp16.onnx",
+      "sha256": "0f14a4cc990c5a00544fd8b939c35e2607d19ae872c4c4f31bc6e6b2dd643c12",
+      "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/cert-exact-stage/stage/models/onnx/2x_ArtCNN_C4F32_rgb_fp16.onnx",
+      "shape_evidence": "onnx_strict",
+      "convolutions": {
+        "Conv": 8
+      },
+      "opsets": {
+        "ai.onnx": 19
+      }
+    },
+    {
+      "id": "rife/distil_drba_v2_lite.onnx",
+      "sha256": "40bda3486348dd1ad33f728eeb669f5178e73051bd64ea10c767e0ab8cd17a50",
+      "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/cert-exact-stage/stage/models/rife/distil_drba_v2_lite.onnx",
+      "shape_evidence": "onnx_strict",
+      "convolutions": {
+        "Conv": 39,
+        "ConvTranspose": 6
+      },
+      "opsets": {
+        "ai.onnx": 17
+      }
+    },
+    {
+      "id": "rife/distil_drba_v2_lite_s05.onnx",
+      "sha256": "2a254537b573ff5777d7fe62336818c850313db8ab8b8e896ba496e06e5ea648",
+      "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/cert-exact-stage/stage/models/rife/distil_drba_v2_lite_s05.onnx",
+      "shape_evidence": "onnx_strict",
+      "convolutions": {
+        "Conv": 39,
+        "ConvTranspose": 6
+      },
+      "opsets": {
+        "ai.onnx": 17
+      }
+    },
+    {
+      "id": "rife/gmfss_fortuna_union_fusion.onnx",
+      "sha256": "8b50ad681f7c32ece405bd6a950f2e509931b0acc62f0064ef8efaa0b988e4b3",
+      "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/cert-exact-stage/stage/models/rife/gmfss_fortuna_union_fusion.onnx",
+      "shape_evidence": "onnx_strict",
+      "convolutions": {
+        "Conv": 81,
+        "ConvTranspose": 8
+      },
+      "opsets": {
+        "ai.onnx": 17
+      }
+    },
+    {
+      "id": "rife/gmfss_fortuna_union_pair.onnx",
+      "sha256": "8a156ed4745a0bab614bb98eb7e9a55d0ab8b3cd745be9d996ec0f06f0bd7272",
+      "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/cert-exact-stage/stage/models/rife/gmfss_fortuna_union_pair.onnx",
+      "shape_evidence": "onnx_strict",
+      "convolutions": {
+        "Conv": 37
+      },
+      "opsets": {
+        "ai.onnx": 17
+      }
+    },
+    {
+      "id": "rife/gmfss_fortuna_union_s05_pair.onnx",
+      "sha256": "7b8e76826304da62aaefd58fb6c9ae205bda0b6c1db67598ec8ff8fe72c921a6",
+      "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/cert-exact-stage/stage/models/rife/gmfss_fortuna_union_s05_pair.onnx",
+      "shape_evidence": "onnx_strict",
+      "convolutions": {
+        "Conv": 37
+      },
+      "opsets": {
+        "ai.onnx": 17
+      }
+    },
+    {
+      "id": "rife/rife_v4.22_lite.onnx",
+      "sha256": "8b30b93ef8ab0b3cd1bb8905ad8b911eb887ff4b2900558eb1914d99568e2ca5",
+      "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/cert-exact-stage/stage/models/rife/rife_v4.22_lite.onnx",
+      "shape_evidence": "onnx_declared: [ShapeInferenceError] Inference error(s): (op_type:Concat, node name: /Concat): [ShapeInferenceError] Can't merge shape info. Both inferred and declared dimension have values but they differ. Inferred=0 Declared=-1 Dimension=2\n(op_type:Concat, node name: /Concat_1): [ShapeInferenceError] Can't merge shape info. Both inferred and declared dimension have values but they differ. Inferred=0 Declared=-1 Dimension=2\n(op_type:Resize, node name: /block0/Resize): [TypeInferenceError] Input 0 expected to have type but instead is null\n(op_type:Conv, node name: /block0/conv0/conv0.0/conv0.0.0/Conv): [TypeInferenceError] Input 0 expected to have type but instead is null\n(op_type:LeakyRelu, node name: /block0/conv0/conv0.0/conv0.0.1/LeakyRelu): [TypeInferenceError] Input 0 expected to have type but instead is null\n(op_type:Conv, node name: /block0/conv0/conv0.1/conv0.1.0/Conv): [TypeInferenceError] Input 0 expected to have type but instead is null\n(op_type:LeakyRelu, node name: /block0/conv0/conv0.1/conv0.1.1/LeakyRelu): [TypeInferenceError] Input 0 expected to have type but instead is null\n(op_type:Conv, node name: /block0/convblock/convblock.0/conv/Conv): [TypeInferenceError] Input 0 expected to have type but instead is null\n(op_type:Mul, node name: /block0/convblock/convblock.0/Mul): [TypeInferenceError] Input 0 expected to have type but instead is null\n(op_type:Add, node name: /block0/convblock/convblock.0/Add): [TypeInferenceError] Input 0 expected to have type but instead is null\n(op_type:LeakyRelu, node name: /block0/convblock/convblock.0/relu/LeakyRelu): [TypeInferenceError] Input 0 expected to have type but instead is null\n(op_type:Conv, node name: /block0/convblock/convblock.1/conv/Conv): [TypeInferenceError] Input 0 expected to have type but instead is null\n(op_type:Mul, node name: /block0/convblock/convblock.1/Mul): [TypeInferenceError] Input 0 expected to have type but instead is null\n(op_type:Add, node name: /block0/convblock/convblock.1/Add): [TypeInferenceError] Input 0 expected to have type but instead is null\n(op_type:LeakyRelu, node name: /block0/convblock/convblock.1/relu/LeakyRelu): [TypeInferenceError] Input 0 expected to have type but instead is null\n(op_type:Conv, node name: /block0/convblock/convblock.2/conv/Conv): [TypeInferenceError] Input 0 expected to have type but instead is null\n(op_type:Mul, node name: /block0/convblock/convblock.2/Mul): [TypeInferenceError] Input 0 expected to have type but instead is null\n(op_type:Add, node name: /block0/convblock/convblock.2/Add): [TypeInferenceError] Input 0 expected to have type but instead is null\n(op_type:LeakyRelu, node name: /block0/convblock/convblock.2/relu/LeakyRelu): [TypeInferenceError] Input 0 expected to have type but instead is null\n(op_type:Conv, node name: /block0/convblock/convblock.3/conv/Conv): [TypeInferenceError] Input 0 expected to have type but instead is null\n(op_type:Mul, node name: /block0/convblock/convblock.3/Mul): [TypeInferenceError] Input 0 expected to have type but instead is null\n(op_type:Add, node name: /block0/convblock/convblock.3/Add): [TypeInferenceError] Input 0 expected to have type but instead is null\n(op_type:LeakyRelu, node name: /block0/convblock/convblock.3/relu/LeakyRelu): [TypeInferenceError] Input 0 expected to have type but instead is null\n(op_type:Conv, node name: /block0/convblock/convblock.4/conv/Conv): [TypeInferenceError] Input 0 expected to have type but instead is null\n(op_type:Mul, node name: /block0/convblock/convblock.4/Mul): [TypeInferenceError] Input 0 expected to have type but instead is null\n(op_type:Add, node name: /block0/convblock/convblock.4/Add): [TypeInferenceError] Input 0 expected to have type but instead is null\n(op_type:LeakyRelu, node name: /block0/convblock/convblock.4/relu/LeakyRelu): [TypeInferenceError] Input 0 expected to have type but instead is null\n(op_type:Conv, node name: /block0/convblock/convblock.5/conv/Conv): [TypeInferenceError] Input 0 expected to have type but instead is null\n(op_type:Mul, node name: /block0/convblock/convblock.5/Mul): [TypeInferenceError] Input 0 expected to have type but instead is null\n(op_type:Add, node name: /block0/convblock/convblock.5/Add): [TypeInferenceError] Input 0 expected to have type but instead is null\n(op_type:LeakyRelu, node name: /block0/convblock/convblock.5/relu/LeakyRelu): [TypeInferenceError] Input 0 expected to have type but instead is null\n(op_type:Conv, node name: /block0/convblock/convblock.6/conv/Conv): [TypeInferenceError] Input 0 expected to have type but instead is null\n(op_type:Mul, node name: /block0/convblock/convblock.6/Mul): [TypeInferenceError] Input 0 expected to have type but instead is null\n(op_type:Add, node name: /block0/convblock/convblock.6/Add): [TypeInferenceError] Input 0 expected to have type but instead is null\n(op_type:LeakyRelu, node name: /block0/convblock/convblock.6/relu/LeakyRelu): [TypeInferenceError] Input 0 expected to have type but instead is null\n(op_type:Conv, node name: /block0/convblock/convblock.7/conv/Conv): [TypeInferenceError] Input 0 expected to have type but instead is null\n(op_type:Mul, node name: /block0/convblock/convblock.7/Mul): [TypeInferenceError] Input 0 expected to have type but instead is null\n(op_type:Add, node name: /block0/convblock/convblock.7/Add): [TypeInferenceError] Input 0 expected to have type but instead is null\n(op_type:LeakyRelu, node name: /block0/convblock/convblock.7/relu/LeakyRelu): [TypeInferenceError] Input 0 expected to have type but instead is null\n(op_type:ConvTranspose, node name: /block0/lastconv/lastconv.0/ConvTranspose): [TypeInferenceError] Input 0 expected to have type but instead is null\n(op_type:DepthToSpace, node name: /block0/lastconv/lastconv.1/DepthToSpace): [TypeInferenceError] Input 0 expected to have type but instead is null\n(op_type:Resize, node name: /block0/Resize_1): [TypeInferenceError] Input 0 expected to have type but instead is null\n(op_type:Split, node name: /block0/Split): [TypeInferenceError] Input 0 expected to have type but instead is null\n(op_type:Mul, node name: /block0/Mul): [TypeInferenceError] Input 0 expected to have type but instead is null\n(op_type:Reshape, node name: /Reshape_2): [TypeInferenceError] Input 0 expected to have type but instead is null\n(op_type:Mul, node name: /Mul_1): [TypeInferenceError] Input 0 expected to have type but instead is null\n(op_type:Add, node name: /Add_1): [TypeInferenceError] Input 0 expected to have type but instead is null\n(op_type:Reshape, node name: /Reshape_5): [TypeInferenceError] Input 0 expected to have type but instead is null\n(op_type:Mul, node name: /Mul_3): [TypeInferenceError] Input 0 expected to have type but instead is null\n(op_type:Add, node name: /Add_3): [TypeInferenceError] Input 0 expected to have type but instead is null\n(op_type:Reshape, node name: /Reshape_8): [TypeInferenceError] Input 0 expected to have type but instead is null\n(op_type:Add, node name: /Add_5): [TypeInferenceError] Input 0 expected to have type but instead is null\n(op_type:Reshape, node name: /Reshape_11): [TypeInferenceError] Input 0 expected to have type but instead is null\n",
+      "convolutions": {
+        "Conv": 43,
+        "ConvTranspose": 5
+      },
+      "opsets": {
+        "ai.onnx": 16
+      }
+    },
+    {
+      "id": "rife/rife_v4.25.onnx",
+      "sha256": "de0fb71ae50fe082eb3903fd5cf752063dea5e9fd61e8bbf3c4577e11b877c9c",
+      "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/cert-exact-stage/stage/models/rife/rife_v4.25.onnx",
+      "shape_evidence": "onnx_declared: [ShapeInferenceError] Inference error(s): (op_type:Concat, node name: /Concat): [ShapeInferenceError] Can't merge shape info. Both inferred and declared dimension have values but they differ. Inferred=0 Declared=-1 Dimension=2\n(op_type:Concat, node name: /Concat_1): [ShapeInferenceError] Can't merge shape info. Both inferred and declared dimension have values but they differ. Inferred=0 Declared=-1 Dimension=2\n(op_type:Resize, node name: /block0/Resize): [TypeInferenceError] Input 0 expected to have type but instead is null\n(op_type:Conv, node name: /block0/conv0/conv0.0/conv0.0.0/Conv): [TypeInferenceError] Input 0 expected to have type but instead is null\n(op_type:LeakyRelu, node name: /block0/conv0/conv0.0/conv0.0.1/LeakyRelu): [TypeInferenceError] Input 0 expected to have type but instead is null\n(op_type:Conv, node name: /block0/conv0/conv0.1/conv0.1.0/Conv): [TypeInferenceError] Input 0 expected to have type but instead is null\n(op_type:LeakyRelu, node name: /block0/conv0/conv0.1/conv0.1.1/LeakyRelu): [TypeInferenceError] Input 0 expected to have type but instead is null\n(op_type:Conv, node name: /block0/convblock/convblock.0/conv/Conv): [TypeInferenceError] Input 0 expected to have type but instead is null\n(op_type:Mul, node name: /block0/convblock/convblock.0/Mul): [TypeInferenceError] Input 0 expected to have type but instead is null\n(op_type:Add, node name: /block0/convblock/convblock.0/Add): [TypeInferenceError] Input 0 expected to have type but instead is null\n(op_type:LeakyRelu, node name: /block0/convblock/convblock.0/relu/LeakyRelu): [TypeInferenceError] Input 0 expected to have type but instead is null\n(op_type:Conv, node name: /block0/convblock/convblock.1/conv/Conv): [TypeInferenceError] Input 0 expected to have type but instead is null\n(op_type:Mul, node name: /block0/convblock/convblock.1/Mul): [TypeInferenceError] Input 0 expected to have type but instead is null\n(op_type:Add, node name: /block0/convblock/convblock.1/Add): [TypeInferenceError] Input 0 expected to have type but instead is null\n(op_type:LeakyRelu, node name: /block0/convblock/convblock.1/relu/LeakyRelu): [TypeInferenceError] Input 0 expected to have type but instead is null\n(op_type:Conv, node name: /block0/convblock/convblock.2/conv/Conv): [TypeInferenceError] Input 0 expected to have type but instead is null\n(op_type:Mul, node name: /block0/convblock/convblock.2/Mul): [TypeInferenceError] Input 0 expected to have type but instead is null\n(op_type:Add, node name: /block0/convblock/convblock.2/Add): [TypeInferenceError] Input 0 expected to have type but instead is null\n(op_type:LeakyRelu, node name: /block0/convblock/convblock.2/relu/LeakyRelu): [TypeInferenceError] Input 0 expected to have type but instead is null\n(op_type:Conv, node name: /block0/convblock/convblock.3/conv/Conv): [TypeInferenceError] Input 0 expected to have type but instead is null\n(op_type:Mul, node name: /block0/convblock/convblock.3/Mul): [TypeInferenceError] Input 0 expected to have type but instead is null\n(op_type:Add, node name: /block0/convblock/convblock.3/Add): [TypeInferenceError] Input 0 expected to have type but instead is null\n(op_type:LeakyRelu, node name: /block0/convblock/convblock.3/relu/LeakyRelu): [TypeInferenceError] Input 0 expected to have type but instead is null\n(op_type:Conv, node name: /block0/convblock/convblock.4/conv/Conv): [TypeInferenceError] Input 0 expected to have type but instead is null\n(op_type:Mul, node name: /block0/convblock/convblock.4/Mul): [TypeInferenceError] Input 0 expected to have type but instead is null\n(op_type:Add, node name: /block0/convblock/convblock.4/Add): [TypeInferenceError] Input 0 expected to have type but instead is null\n(op_type:LeakyRelu, node name: /block0/convblock/convblock.4/relu/LeakyRelu): [TypeInferenceError] Input 0 expected to have type but instead is null\n(op_type:Conv, node name: /block0/convblock/convblock.5/conv/Conv): [TypeInferenceError] Input 0 expected to have type but instead is null\n(op_type:Mul, node name: /block0/convblock/convblock.5/Mul): [TypeInferenceError] Input 0 expected to have type but instead is null\n(op_type:Add, node name: /block0/convblock/convblock.5/Add): [TypeInferenceError] Input 0 expected to have type but instead is null\n(op_type:LeakyRelu, node name: /block0/convblock/convblock.5/relu/LeakyRelu): [TypeInferenceError] Input 0 expected to have type but instead is null\n(op_type:Conv, node name: /block0/convblock/convblock.6/conv/Conv): [TypeInferenceError] Input 0 expected to have type but instead is null\n(op_type:Mul, node name: /block0/convblock/convblock.6/Mul): [TypeInferenceError] Input 0 expected to have type but instead is null\n(op_type:Add, node name: /block0/convblock/convblock.6/Add): [TypeInferenceError] Input 0 expected to have type but instead is null\n(op_type:LeakyRelu, node name: /block0/convblock/convblock.6/relu/LeakyRelu): [TypeInferenceError] Input 0 expected to have type but instead is null\n(op_type:Conv, node name: /block0/convblock/convblock.7/conv/Conv): [TypeInferenceError] Input 0 expected to have type but instead is null\n(op_type:Mul, node name: /block0/convblock/convblock.7/Mul): [TypeInferenceError] Input 0 expected to have type but instead is null\n(op_type:Add, node name: /block0/convblock/convblock.7/Add): [TypeInferenceError] Input 0 expected to have type but instead is null\n(op_type:LeakyRelu, node name: /block0/convblock/convblock.7/relu/LeakyRelu): [TypeInferenceError] Input 0 expected to have type but instead is null\n(op_type:ConvTranspose, node name: /block0/lastconv/lastconv.0/ConvTranspose): [TypeInferenceError] Input 0 expected to have type but instead is null\n(op_type:DepthToSpace, node name: /block0/lastconv/lastconv.1/DepthToSpace): [TypeInferenceError] Input 0 expected to have type but instead is null\n(op_type:Resize, node name: /block0/Resize_1): [TypeInferenceError] Input 0 expected to have type but instead is null\n(op_type:Split, node name: /block0/Split): [TypeInferenceError] Input 0 expected to have type but instead is null\n(op_type:Mul, node name: /block0/Mul): [TypeInferenceError] Input 0 expected to have type but instead is null\n(op_type:Reshape, node name: /Reshape_2): [TypeInferenceError] Input 0 expected to have type but instead is null\n(op_type:Mul, node name: /Mul_1): [TypeInferenceError] Input 0 expected to have type but instead is null\n(op_type:Add, node name: /Add_1): [TypeInferenceError] Input 0 expected to have type but instead is null\n(op_type:Reshape, node name: /Reshape_5): [TypeInferenceError] Input 0 expected to have type but instead is null\n(op_type:Mul, node name: /Mul_3): [TypeInferenceError] Input 0 expected to have type but instead is null\n(op_type:Add, node name: /Add_3): [TypeInferenceError] Input 0 expected to have type but instead is null\n(op_type:Reshape, node name: /Reshape_8): [TypeInferenceError] Input 0 expected to have type but instead is null\n(op_type:Mul, node name: /Mul_5): [TypeInferenceError] Input 0 expected to have type but instead is null\n(op_type:Add, node name: /Add_5): [TypeInferenceError] Input 0 expected to have type but instead is null\n(op_type:Reshape, node name: /Reshape_11): [TypeInferenceError] Input 0 expected to have type but instead is null\n(op_type:Add, node name: /Add_7): [TypeInferenceError] Input 0 expected to have type but instead is null\n(op_type:Reshape, node name: /Reshape_14): [TypeInferenceError] Input 0 expected to have type but instead is null\n",
+      "convolutions": {
+        "Conv": 53,
+        "ConvTranspose": 6
+      },
+      "opsets": {
+        "ai.onnx": 16
+      }
+    },
+    {
+      "id": "temporalfix/temporalfix_s1_v1.1_op18_fp16.onnx",
+      "sha256": "90deed0d4b672c918e112a760107455a9a1689db22b5b45311b23953ab3dd35f",
+      "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/cert-exact-stage/stage/models/temporalfix/temporalfix_s1_v1.1_op18_fp16.onnx",
+      "shape_evidence": "onnx_strict",
+      "convolutions": {
+        "Conv": 44
+      },
+      "opsets": {
+        "ai.onnx": 18
+      }
+    },
+    {
+      "id": "temporalfix/temporalfix_s2_v1_op18_fp16.onnx",
+      "sha256": "9d6c7f6f3d63ebe5b4db0d715f9760c949d7dc1fe8142fce48ccfedcca62a477",
+      "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/cert-exact-stage/stage/models/temporalfix/temporalfix_s2_v1_op18_fp16.onnx",
+      "shape_evidence": "onnx_strict",
+      "convolutions": {
+        "Conv": 44
+      },
+      "opsets": {
+        "ai.onnx": 18
+      }
+    },
+    {
+      "id": "temporalfix/temporalfix_s3_v1_op18_fp16.onnx",
+      "sha256": "671aa090c89fa048dd3051551fe34f081291a902713831afedafa17fb7dda333",
+      "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/cert-exact-stage/stage/models/temporalfix/temporalfix_s3_v1_op18_fp16.onnx",
+      "shape_evidence": "onnx_strict",
+      "convolutions": {
+        "Conv": 44
+      },
+      "opsets": {
+        "ai.onnx": 18
+      }
+    }
+  ],
+  "convolution_count": 624,
+  "operator_counts": {
+    "Conv": 593,
+    "ConvTranspose": 31
+  },
+  "technology_count": 18,
+  "scope": "Nœuds ONNX distribués avant fusion et sélection du backend."
+}

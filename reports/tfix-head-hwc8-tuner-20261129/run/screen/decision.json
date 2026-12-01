@@ -1,0 +1,117 @@
+{
+  "fast5-route-00": {
+    "baseline": {
+      "p50": 0.677856,
+      "p95": 1.07831,
+      "p99": 1.30457,
+      "samples": 301,
+      "plan_sha": "d1e175a622a6f4483dfe43b7922216f519c9efa72cff15d63bf2012b900d85c2",
+      "gpu_before": "NVIDIA GeForce RTX 4070 Ti, 620.70.06, 36.26, 29.25, 375, 5001, 3764, 29",
+      "gpu_after": "NVIDIA GeForce RTX 4070 Ti, 620.70.06, 52.74, 178.74, 2835, 10501, 3756, 9"
+    },
+    "candidate": {
+      "p50": 0.677856,
+      "p95": 1.18579,
+      "p99": 1.48071,
+      "samples": 301,
+      "plan_sha": "0560def90557400139d27d029098fd3efa25cc3a52d24d11ec61b731ba60e9d7",
+      "gpu_before": "NVIDIA GeForce RTX 4070 Ti, 620.70.06, 46.62, 178.74, 2835, 10501, 3756, 9",
+      "gpu_after": "NVIDIA GeForce RTX 4070 Ti, 620.70.06, 50.19, 207.45, 2820, 10501, 3708, 44"
+    },
+    "p50_gain_percent": 0.0,
+    "p95_gain_percent": -9.967449063812793,
+    "eligible": false
+  },
+  "fast5-route-01": {
+    "baseline": {
+      "p50": 0.677856,
+      "p95": 1.07831,
+      "p99": 1.30457,
+      "samples": 301,
+      "plan_sha": "d1e175a622a6f4483dfe43b7922216f519c9efa72cff15d63bf2012b900d85c2",
+      "gpu_before": "NVIDIA GeForce RTX 4070 Ti, 620.70.06, 36.26, 29.25, 375, 5001, 3764, 29",
+      "gpu_after": "NVIDIA GeForce RTX 4070 Ti, 620.70.06, 52.74, 178.74, 2835, 10501, 3756, 9"
+    },
+    "candidate": {
+      "p50": 0.674866,
+      "p95": 1.26874,
+      "p99": 1.56363,
+      "samples": 301,
+      "plan_sha": "fd3a1efe6a48b5a5dd273c34f7d583095a70bf59a9f0c706ea6d97a50e642d59",
+      "gpu_before": "NVIDIA GeForce RTX 4070 Ti, 620.70.06, 50.19, 207.45, 2820, 10501, 3708, 44",
+      "gpu_after": "NVIDIA GeForce RTX 4070 Ti, 620.70.06, 53.81, 217.66, 2805, 10251, 3708, 80"
+    },
+    "p50_gain_percent": 0.4410966340933853,
+    "p95_gain_percent": -17.660042102920293,
+    "eligible": false
+  },
+  "fast5-route-03": {
+    "baseline": {
+      "p50": 0.677856,
+      "p95": 1.07831,
+      "p99": 1.30457,
+      "samples": 301,
+      "plan_sha": "d1e175a622a6f4483dfe43b7922216f519c9efa72cff15d63bf2012b900d85c2",
+      "gpu_before": "NVIDIA GeForce RTX 4070 Ti, 620.70.06, 36.26, 29.25, 375, 5001, 3764, 29",
+      "gpu_after": "NVIDIA GeForce RTX 4070 Ti, 620.70.06, 52.74, 178.74, 2835, 10501, 3756, 9"
+    },
+    "candidate": {
+      "p50": 0.684998,
+      "p95": 1.22058,
+      "p99": 1.59027,
+      "samples": 301,
+      "plan_sha": "cb5c4b079057092fef675cc4dff71a0e691992b24e778362ed18c25e8c9f7035",
+      "gpu_before": "NVIDIA GeForce RTX 4070 Ti, 620.70.06, 53.81, 209.51, 2805, 10501, 3708, 80",
+      "gpu_after": "NVIDIA GeForce RTX 4070 Ti, 620.70.06, 53.48, 211.16, 2820, 10501, 3708, 75"
+    },
+    "p50_gain_percent": -1.053616107255806,
+    "p95_gain_percent": -13.19379399245113,
+    "eligible": false
+  },
+  "fast5-route-04": {
+    "baseline": {
+      "p50": 0.677856,
+      "p95": 1.07831,
+      "p99": 1.30457,
+      "samples": 301,
+      "plan_sha": "d1e175a622a6f4483dfe43b7922216f519c9efa72cff15d63bf2012b900d85c2",
+      "gpu_before": "NVIDIA GeForce RTX 4070 Ti, 620.70.06, 36.26, 29.25, 375, 5001, 3764, 29",
+      "gpu_after": "NVIDIA GeForce RTX 4070 Ti, 620.70.06, 52.74, 178.74, 2835, 10501, 3756, 9"
+    },
+    "candidate": {
+      "p50": 0.677856,
+      "p95": 1.09363,
+      "p99": 1.26263,
+      "samples": 301,
+      "plan_sha": "fe7b583f96bff3b59543f427a0a530d05e4c4590d619dc81301fa9f0b3c73018",
+      "gpu_before": "NVIDIA GeForce RTX 4070 Ti, 620.70.06, 48.32, 211.16, 2820, 10501, 3708, 75",
+      "gpu_after": "NVIDIA GeForce RTX 4070 Ti, 620.70.06, 59.77, 221.22, 2805, 10251, 3708, 100"
+    },
+    "p50_gain_percent": 0.0,
+    "p95_gain_percent": -1.4207417162040548,
+    "eligible": false
+  },
+  "tactics40-route-00": {
+    "baseline": {
+      "p50": 0.677856,
+      "p95": 1.07831,
+      "p99": 1.30457,
+      "samples": 301,
+      "plan_sha": "d1e175a622a6f4483dfe43b7922216f519c9efa72cff15d63bf2012b900d85c2",
+      "gpu_before": "NVIDIA GeForce RTX 4070 Ti, 620.70.06, 36.26, 29.25, 375, 5001, 3764, 29",
+      "gpu_after": "NVIDIA GeForce RTX 4070 Ti, 620.70.06, 52.74, 178.74, 2835, 10501, 3756, 9"
+    },
+    "candidate": {
+      "p50": 0.685059,
+      "p95": 1.13153,
+      "p99": 1.29742,
+      "samples": 301,
+      "plan_sha": "aee636145ea83f0542d9d55a79507432a94315f064d1696d9d47e69b171358da",
+      "gpu_before": "NVIDIA GeForce RTX 4070 Ti, 620.70.06, 59.77, 221.77, 2805, 10501, 3708, 100",
+      "gpu_after": "NVIDIA GeForce RTX 4070 Ti, 620.70.06, 56.34, 211.85, 2805, 10501, 3708, 94"
+    },
+    "p50_gain_percent": -1.062615068687145,
+    "p95_gain_percent": -4.935500922740199,
+    "eligible": false
+  }
+}

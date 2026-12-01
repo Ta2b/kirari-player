@@ -1,0 +1,26 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+#include "final_common.glsl"
+float confidence_at(uint k,uint x,uint y){
+    uint p=y*width(2u)+x;
+    precise float z=zone_read(address(s.v[34],s.v[40],lp(),k,0u,p))+zone_read(s.v[33]+k*lp()+p);return z;
+}
+float confidence(uint k,uint x,uint y){
+    Axis ax=axis(x,width(2u),nw()),ay=axis(y,height(2u),nh());
+    return lerp2(confidence_at(k,uint(ax.a),uint(ay.a)),confidence_at(k,uint(ax.b),uint(ay.a)),
+      confidence_at(k,uint(ax.a),uint(ay.b)),confidence_at(k,uint(ax.b),uint(ay.b)),ax,ay);
+}
+uint one(uint i){
+    uint c=i/net_plane(),p=i%net_plane(),x=p%nw(),y=p/nw();
+    precise float num=0.0,sa=0.0,ss=0.0;
+    for(uint k=0u;k<6u;++k){
+        float fx=round_half(2.0*last_full(k,0u,x,y)),fy=round_half(2.0*last_full(k,1u,x,y));
+        Tap t=zero_tap(float(x)+fx,float(y)+fy,nw(),nh());
+        precise float w=sigmoid(confidence(k,x,y))*t.valid;
+        precise float sk=sigmoid((w-0.60009765625)*12.0),a=w*sk;
+        num=num+a*warp_rgb(frames[k],c,t);sa=sa+a;ss=ss+sk;
+    }
+    precise float den=max(sa+1.0,1.0132789611816406e-06),g=sigmoid((ss-0.5)*4.0);
+    float center=image(3u,c,p);precise float z=center+g*((center+num)/den-center);return hcode(z);
+}
+void main(){uint i=2u*linear_id();if(i>=3u*net_plane())return;uint off=half_mode()?s.v[35]:s.v[36];zone.v[(off+i)/2u]=one(i)|(one(i+1u)<<16u);}

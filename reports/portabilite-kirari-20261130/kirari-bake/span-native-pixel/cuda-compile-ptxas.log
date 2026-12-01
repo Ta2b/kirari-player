@@ -1,0 +1,6 @@
+ptxas info    : 0 bytes gmem
+ptxas info    : Compiling entry function '_ZN6kirari3gpu4cuda11span_native11conv_kernelILi64ELi48ELi9ELi1ELNS2_3SrcE0ELNS2_4ModeE2ELb0ELNS2_3AccE0ELb0ELb0ELb0ELb0ELb0EEEvNS2_6ParamsE' for 'sm_89'
+ptxas info    : Function properties for _ZN6kirari3gpu4cuda11span_native11conv_kernelILi64ELi48ELi9ELi1ELNS2_3SrcE0ELNS2_4ModeE2ELb0ELNS2_3AccE0ELb0ELb0ELb0ELb0ELb0EEEvNS2_6ParamsE
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 106 registers, used 1 barriers, 536 bytes cmem[0]
+ptxas info    : Compile time = 71.474 ms

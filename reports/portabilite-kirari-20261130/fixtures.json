@@ -1,0 +1,28 @@
+{
+  "precision": "float16",
+  "layout": "NCHW",
+  "seed_recipe": "PCG64 integers[-512,512] / 1024, rounded exactly to IEEE binary16",
+  "cases": [
+    {
+      "id": "temporalfix-b2",
+      "path": "reports/tfix-libaji033-20261130/partitions-half-derive/bloc2-batch1.onnx",
+      "sha256": "99aae9393d94449987e71546d24d66c7c0c030e4e060476d0bb80113cad3b601",
+      "shape": [1, 26, 270, 480],
+      "seed": 1729
+    },
+    {
+      "id": "span-c64-b4",
+      "path": "build/chantier-nvidia/lot3-span-c64-block4-20261129/cpu/whole.onnx",
+      "sha256": "f6e79e4f83a81b47659924069a16ae8830349667a83b9542e8953921451236d4",
+      "shape": [1, 64, 540, 960],
+      "seed": 1733
+    },
+    {
+      "id": "rife425-b4",
+      "path": "build/chantier-nvidia/upgrade-11.5-20261130/hardware-certified-isolated/tmp/kirari-rife-fused-test/rife_v4.25-fusion3-384x640-de0fb71ae50fe082-bloc4.onnx",
+      "sha256": "6118b4fa1897d671cea4f740abbb8347e6b038177149660dfc90b3da0e161a6f",
+      "shape": [1, 28, 384, 640],
+      "seed": 1739
+    }
+  ]
+}

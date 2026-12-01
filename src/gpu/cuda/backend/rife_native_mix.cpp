@@ -196,28 +196,34 @@ std::expected<std::string, Refusal> RifeFusedEngine::try_hybrid_encoder(
     const RifeNativeConv& tail, const std::shared_ptr<SharedActivations>& shared) {
   Pair pair;
   if (auto ok = make_pair(pair, height_, width_, motion_); !ok) return std::unexpected(std::move(ok.error()));
+  TrialGuard guard{*this, pair.scratch.stream};
   std::string error;
   encode_tail_ = RifeNativeNet::create_encode_tail(tail, height_, width_, pair.scratch.stream, error);
   if (!encode_tail_) {
+    auto refusal = Refusal{RefusalCode::FormatUnsupported, std::move(error)};
     if (const cudaError_t lost = clear_error(); lost != cudaSuccess)
-      return std::unexpected(lost_refusal(lost, "RIFE Lite : transposée de l'encodeur hybride"));
-    return refuse(RefusalCode::FormatUnsupported, std::move(error));
+      refusal = lost_refusal(lost, "RIFE Lite : transposée de l'encodeur hybride");
+    if (auto drained = guard.finish(); !drained)
+      refusal = merge_trial_refusal(std::move(refusal), std::move(drained.error()));
+    return std::unexpected(std::move(refusal));
   }
   RifeNativeTrial trial(*this, pair.scratch.stream, shared, pair.input);
   auto accepted = trial.hybrid_encoder();
+  auto drained = guard.finish();
+  if (!drained) {
+    encode_hybrid_ = false;
+    if (!accepted)
+      return std::unexpected(merge_trial_refusal(std::move(accepted.error()), std::move(drained.error())));
+    return std::unexpected(std::move(drained.error()));
+  }
   encode_hybrid_ = accepted.has_value();
-  forget_passes();
   if (!accepted) {
-    // Un refus d'enfilage peut laisser le préfixe ou la transposée en vol.
-    const cudaError_t drained = cudaStreamSynchronize(pair.scratch.stream);
+    // Plus aucun contexte capturé ni travail sur ces poids/ce plan : le drain a réussi.
     encode_tail_.reset();
     encode_body_.reset();
-    constexpr std::string_view operation = "RIFE Lite : essai de l'encodeur hybride";
-    if (const cudaError_t lost = clear_error(); lost != cudaSuccess)
-      return std::unexpected(lost_refusal(lost, operation));
-    if (drained != cudaSuccess) return std::unexpected(cuda_refusal(drained, operation));
   }
-  return accepted;
+  if (accepted) return std::move(*accepted);
+  return std::unexpected(std::move(accepted.error()));
 }
 
 void RifeFusedEngine::keep_route(std::vector<int> route, std::int64_t trt_activation) {
@@ -235,7 +241,7 @@ void RifeFusedEngine::keep_route(std::vector<int> route, std::int64_t trt_activa
   natives_ = std::move(kept);
   set_route(std::move(route));
   own_activation_ = std::max(trt_activation, native_workspace_);
-  forget_passes();
+  reset_passes();
 }
 
 std::expected<RifeFusedEngine::NativeTrial, Refusal> RifeFusedEngine::try_native(
@@ -250,21 +256,28 @@ std::expected<RifeFusedEngine::NativeTrial, Refusal> RifeFusedEngine::try_native
   Pair pair;
   if (auto ok = make_pair(pair, h, w, motion_); !ok) return std::unexpected(std::move(ok.error()));
   cudaStream_t stream = pair.scratch.stream;
+  TrialGuard guard{*this, stream};
   // Quoi qu'il arrive, l'essai rend la chaîne à TensorRT ou à l'aiguillage retenu (sans les réseaux qu'il
   // n'emploie pas), sans graphe de l'essai (ils visent les tampons de l'essai, libérés au retour), et laisse
   // les comptes d'encodage de la lecture.
   const std::int64_t trt_activation = own_activation_;
   const auto saved_encodes = encodes_;
-  const auto settle = [&](std::vector<int> route, bool fused_end = true) {
+  const auto settle = [&](std::vector<int> route, bool fused_end = true) -> std::expected<void, Refusal> {
+    if (auto drained = guard.finish(); !drained) return drained;
     keep_route(std::move(route), trt_activation);
     set_fused_end(fused_end);
     encodes_ = saved_encodes;
+    return {};
   };
   const auto abandon = [&](Refusal refusal) {
-    settle({});
+    if (auto drained = settle({}); !drained)
+      refusal = merge_trial_refusal(std::move(refusal), std::move(drained.error()));
     return std::unexpected(std::move(refusal));
   };
-  settle({});
+  if (auto drained = finish_trial(stream); !drained) return std::unexpected(std::move(drained.error()));
+  keep_route({}, trt_activation);
+  set_fused_end(true);
+  encodes_ = saved_encodes;
   const auto started = std::chrono::steady_clock::now();
   const auto seconds = [&] {
     return std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count();
@@ -323,14 +336,14 @@ std::expected<RifeFusedEngine::NativeTrial, Refusal> RifeFusedEngine::try_native
   if (!mix->effects.empty()) lines.push_back(effects_line(mix->effects, ref.native));
   const double bar = std::ranges::min(ref.bar_db);
   if (rife_mix::all_trt(mix->options)) {
-    settle({});
+    if (auto drained = settle({}); !drained) return std::unexpected(std::move(drained.error()));
     lines.push_back(std::format("RIFE natif écarté, TensorRT garde la chaîne ({}×{} : {})", w, h,
                                 rife_mix::all_trt(fastest)
                                     ? "TensorRT plus rapide sur chaque morceau"
                                     : std::format("aucun mélange ne tient {:.1f} dB", bar)));
     return NativeTrial{.lines = std::move(lines), .verdict = {.options = Options(times->size(), 0)}};
   }
-  forget_passes();
+  if (auto drained = forget_passes(stream); !drained) return abandon(std::move(drained.error()));
   auto chain = trial_mix_times(stream, shared, pair.input, pair.outputs, route_of(mix->options));
   if (!chain) return abandon(std::move(chain.error()));
   const bool can_fuse = chain->size() == 3;
@@ -355,7 +368,8 @@ std::expected<RifeFusedEngine::NativeTrial, Refusal> RifeFusedEngine::try_native
   auto recorded =
       faster ? rife_verdict::Verdict{mix->options, !separate, trt_db, apart_blocks(mix->options, natives_)}
              : rife_verdict::Verdict{.options = Options(times->size(), 0)};
-  settle(faster ? route_of(mix->options) : std::vector<int>{}, !separate);
+  if (auto drained = settle(faster ? route_of(mix->options) : std::vector<int>{}, !separate); !drained)
+    return std::unexpected(std::move(drained.error()));
   return NativeTrial{.lines = std::move(lines), .verdict = std::move(recorded)};
 }
 
@@ -371,12 +385,10 @@ std::expected<RifeFusedEngine::CachedTrial, Refusal> RifeFusedEngine::try_cached
   const int w = width_;
   const std::int64_t trt_activation = own_activation_;
   const auto saved_encodes = encodes_;
-  const auto settle = [&](std::vector<int> route, bool fused_end) {
-    keep_route(std::move(route), trt_activation);
-    set_fused_end(fused_end);
-    encodes_ = saved_encodes;
-  };
-  settle({}, true);
+  if (auto drained = forget_passes(nullptr); !drained) return std::unexpected(std::move(drained.error()));
+  keep_route({}, trt_activation);
+  set_fused_end(true);
+  encodes_ = saved_encodes;
   if (rife_verdict::all_trt(verdict))
     return CachedTrial{.held = true,
                        .lines = {std::format("RIFE natif écarté d'après le verdict gardé ({}×{}), TensorRT "
@@ -396,8 +408,17 @@ std::expected<RifeFusedEngine::CachedTrial, Refusal> RifeFusedEngine::try_cached
   Pair pair;
   if (auto ok = make_pair(pair, h, w, motion_); !ok) return std::unexpected(std::move(ok.error()));
   cudaStream_t stream = pair.scratch.stream;
+  TrialGuard guard{*this, stream};
+  const auto settle = [&](std::vector<int> chosen_route, bool fused_end) -> std::expected<void, Refusal> {
+    if (auto drained = guard.finish(); !drained) return drained;
+    keep_route(std::move(chosen_route), trt_activation);
+    set_fused_end(fused_end);
+    encodes_ = saved_encodes;
+    return {};
+  };
   const auto abandon = [&](Refusal refusal) {
-    settle({}, true);
+    if (auto drained = settle({}, true); !drained)
+      refusal = merge_trial_refusal(std::move(refusal), std::move(drained.error()));
     return std::unexpected(std::move(refusal));
   };
   auto nets = ladder_nets(pieces, std::vector<int>(plan_.reduce.begin(), plan_.reduce.begin() + plan_.blocks),
@@ -425,7 +446,8 @@ std::expected<RifeFusedEngine::CachedTrial, Refusal> RifeFusedEngine::try_cached
   const double db = rife_mix::worst_psnr(*reference, *chain, plane, motion_);
   const double seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count();
   const bool held = rife_verdict::still_holds(verdict, db);
-  settle(held ? route : std::vector<int>{}, verdict.fused_end);
+  if (auto drained = settle(held ? route : std::vector<int>{}, verdict.fused_end); !drained)
+    return std::unexpected(std::move(drained.error()));
   std::vector<std::string> lines = trial.notes();
   lines.push_back(
       std::format("RIFE natif {} ({}×{}, {}, fin {} ; chaîne contre TensorRT {:.1f} dB, {:.1f} au "

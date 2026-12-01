@@ -1,0 +1,5 @@
+Périphérique : AdaptiveCpp OpenMP host device
+[;35m[AdaptiveCpp Warning] [0mkernel_cache: This application run has resulted in new binaries being JIT-compiled. This indicates that the runtime optimization process has not yet reached peak performance. You may want to run the application again until this warning no longer appears to achieve optimal performance.
+S=1 Blocked8=0 Ahead=0 valeurs=2048 écarts=0 erreur_abs_max=0
+S=2 Blocked8=0 Ahead=1 valeurs=2048 écarts=0 erreur_abs_max=0
+S=2 Blocked8=1 Ahead=0 valeurs=2048 écarts=0 erreur_abs_max=0

@@ -1,0 +1,113 @@
+TranslationUnitDecl 0x562218e3fd38 <<invalid sloc>> <invalid sloc>
+|-TypedefDecl 0x562218e409f8 <<invalid sloc>> <invalid sloc> implicit __int128_t '__int128'
+| `-BuiltinType 0x562218e40300 '__int128'
+|-TypedefDecl 0x562218e40a68 <<invalid sloc>> <invalid sloc> implicit __uint128_t 'unsigned __int128'
+| `-BuiltinType 0x562218e40320 'unsigned __int128'
+|-TypedefDecl 0x562218ea1c48 <<invalid sloc>> <invalid sloc> implicit __NSConstantString '__NSConstantString_tag'
+| `-RecordType 0x562218ea1c10 '__NSConstantString_tag' canonical
+|   `-CXXRecord 0x562218e40ac0 '__NSConstantString_tag'
+|-TypedefDecl 0x562218e405f8 <<invalid sloc>> <invalid sloc> implicit __builtin_ms_va_list 'char *'
+| `-PointerType 0x562218e405b0 'char *'
+|   `-BuiltinType 0x562218e3fde0 'char'
+|-TypedefDecl 0x562218e40988 <<invalid sloc>> <invalid sloc> implicit __builtin_va_list '__va_list_tag[1]'
+| `-ConstantArrayType 0x562218e40930 '__va_list_tag[1]' 1 
+|   `-RecordType 0x562218e408f0 '__va_list_tag' canonical
+|     `-CXXRecord 0x562218e40650 '__va_list_tag'
+|-CXXRecordDecl 0x562218ea1ca0 <reports/portabilite-kirari-20261130/ncnn-mnn/migration_ast_probe.cu:2:1, line:4:1> line:2:8 referenced struct Dim definition external-linkage
+| |-DefinitionData pass_in_registers aggregate standard_layout trivially_copyable pod trivial literal
+| | |-DefaultConstructor exists trivial needs_implicit
+| | |-CopyConstructor simple trivial has_const_param needs_implicit implicit_has_const_param
+| | |-MoveConstructor exists simple trivial needs_implicit
+| | |-CopyAssignment simple trivial has_const_param needs_implicit implicit_has_const_param
+| | |-MoveAssignment exists simple trivial needs_implicit
+| | `-Destructor simple irrelevant trivial needs_implicit
+| |-CXXRecordDecl 0x562218ea1d98 <col:1, col:8> col:8 implicit struct Dim
+| |-FieldDecl 0x562218ea1e40 <line:3:3, col:12> col:12 referenced x 'unsigned int'
+| |-FieldDecl 0x562218ea1ea8 <col:3, col:15> col:15 y 'unsigned int'
+| `-FieldDecl 0x562218ea1f10 <col:3, col:18> col:18 z 'unsigned int'
+|-VarDecl 0x562218ea1ff8 <line:5:1, col:42> col:42 used threadIdx 'const Dim' extern external-linkage
+| `-CUDADeviceAttr 0x562218ea2138 <col:29>
+|-VarDecl 0x562218ea21f0 <col:1, col:53> col:53 used blockIdx 'const Dim' extern external-linkage
+| `-CUDADeviceAttr 0x562218ea2258 <col:29>
+|-VarDecl 0x562218ea22c8 <col:1, col:63> col:63 used blockDim 'const Dim' extern external-linkage
+| `-CUDADeviceAttr 0x562218ea2330 <col:29>
+|-LinkageSpecDecl 0x562218ea2400 <line:6:37> col:37 implicit C
+| `-FunctionDecl 0x562218ea2450 <col:37> col:37 implicit used __syncthreads 'void ()' extern external-linkage
+|   |-BuiltinAttr 0x562218ea24f8 <<invalid sloc>> Implicit 4652
+|   `-CUDADeviceAttr 0x562218ea2558 <col:37> Implicit
+|-FunctionDecl 0x562218ea2580 prev 0x562218ea2450 <col:1, col:51> col:37 used __syncthreads 'void ()' extern external-linkage
+| |-BuiltinAttr 0x562218ea2680 <<invalid sloc>> Inherited Implicit 4652
+| `-CUDADeviceAttr 0x562218ea2628 <col:23>
+|-FunctionDecl 0x562218ea28b8 <line:7:1, col:82> col:38 used __shfl_sync 'float (unsigned int, float, int)' extern external-linkage
+| |-ParmVarDecl 0x562218ea26c8 <col:50, col:59> col:59 mask 'unsigned int'
+| |-ParmVarDecl 0x562218ea2748 <col:65, col:71> col:71 x 'float'
+| |-ParmVarDecl 0x562218ea27c8 <col:74, col:78> col:78 lane 'int'
+| `-CUDADeviceAttr 0x562218ea2978 <col:23>
+`-FunctionDecl 0x562218ecf420 <line:9:1, line:15:1> line:9:30 blend 'void (const float *, float *, unsigned int)' external-linkage
+  |-ParmVarDecl 0x562218ea2a18 <col:36, col:49> col:49 used src 'const float *'
+  |-ParmVarDecl 0x562218ea2ac8 <col:54, col:61> col:61 used dst 'float *'
+  |-ParmVarDecl 0x562218ecf330 <col:66, col:75> col:75 used count 'unsigned int'
+  |-CompoundStmt 0x562218ed0090 <col:82, line:15:1>
+  | |-DeclStmt 0x562218ecf880 <line:10:3, col:49>
+  | | `-VarDecl 0x562218ecf588 <col:3, col:48> col:8 used i 'unsigned int' cinit
+  | |   `-BinaryOperator 0x562218ecf748 <col:12, col:48> 'unsigned int' '+'
+  | |     |-BinaryOperator 0x562218ecf6c0 <col:12, col:34> 'unsigned int' '*'
+  | |     | |-ImplicitCastExpr 0x562218ecf690 <col:12, col:21> 'unsigned int' <LValueToRValue>
+  | |     | | `-MemberExpr 0x562218ecf610 <col:12, col:21> 'const unsigned int' lvalue .x 0x562218ea1e40
+  | |     | |   `-DeclRefExpr 0x562218ecf5f0 <col:12> 'const Dim' lvalue Var 0x562218ea21f0 'blockIdx' 'const Dim'
+  | |     | `-ImplicitCastExpr 0x562218ecf6a8 <col:25, col:34> 'unsigned int' <LValueToRValue>
+  | |     |   `-MemberExpr 0x562218ecf660 <col:25, col:34> 'const unsigned int' lvalue .x 0x562218ea1e40
+  | |     |     `-DeclRefExpr 0x562218ecf640 <col:25> 'const Dim' lvalue Var 0x562218ea22c8 'blockDim' 'const Dim'
+  | |     `-ImplicitCastExpr 0x562218ecf730 <col:38, col:48> 'unsigned int' <LValueToRValue>
+  | |       `-MemberExpr 0x562218ecf700 <col:38, col:48> 'const unsigned int' lvalue .x 0x562218ea1e40
+  | |         `-DeclRefExpr 0x562218ecf6e0 <col:38> 'const Dim' lvalue Var 0x562218ea1ff8 'threadIdx' 'const Dim'
+  | |-DeclStmt 0x562218ecf9f8 <line:11:3, col:41>
+  | | `-VarDecl 0x562218ecf938 <col:3, col:40> col:33 used tile 'float[32]' static
+  | |   `-CUDASharedAttr 0x562218ecf9a0 <col:18>
+  | |-IfStmt 0x562218ecfc28 <line:12:3, col:43>
+  | | |-BinaryOperator 0x562218ecfa80 <col:7, col:11> 'bool' '<'
+  | | | |-ImplicitCastExpr 0x562218ecfa50 <col:7> 'unsigned int' <LValueToRValue>
+  | | | | `-DeclRefExpr 0x562218ecfa10 <col:7> 'unsigned int' lvalue Var 0x562218ecf588 'i' 'unsigned int'
+  | | | `-ImplicitCastExpr 0x562218ecfa68 <col:11> 'unsigned int' <LValueToRValue>
+  | | |   `-DeclRefExpr 0x562218ecfa30 <col:11> 'unsigned int' lvalue ParmVar 0x562218ecf330 'count' 'unsigned int'
+  | | `-BinaryOperator 0x562218ecfc08 <col:18, col:43> 'float' lvalue '='
+  | |   |-ArraySubscriptExpr 0x562218ecfb40 <col:18, col:34> 'float' lvalue
+  | |   | |-ImplicitCastExpr 0x562218ecfb10 <col:18> 'float *' <ArrayToPointerDecay>
+  | |   | | `-DeclRefExpr 0x562218ecfaa0 <col:18> 'float[32]' lvalue Var 0x562218ecf938 'tile' 'float[32]'
+  | |   | `-ImplicitCastExpr 0x562218ecfb28 <col:23, col:33> 'unsigned int' <LValueToRValue>
+  | |   |   `-MemberExpr 0x562218ecfae0 <col:23, col:33> 'const unsigned int' lvalue .x 0x562218ea1e40
+  | |   |     `-DeclRefExpr 0x562218ecfac0 <col:23> 'const Dim' lvalue Var 0x562218ea1ff8 'threadIdx' 'const Dim'
+  | |   `-ImplicitCastExpr 0x562218ecfbf0 <col:38, col:43> 'float' <LValueToRValue>
+  | |     `-ArraySubscriptExpr 0x562218ecfbd0 <col:38, col:43> 'const float' lvalue
+  | |       |-ImplicitCastExpr 0x562218ecfba0 <col:38> 'const float *' <LValueToRValue>
+  | |       | `-DeclRefExpr 0x562218ecfb60 <col:38> 'const float *' lvalue ParmVar 0x562218ea2a18 'src' 'const float *'
+  | |       `-ImplicitCastExpr 0x562218ecfbb8 <col:42> 'unsigned int' <LValueToRValue>
+  | |         `-DeclRefExpr 0x562218ecfb80 <col:42> 'unsigned int' lvalue Var 0x562218ecf588 'i' 'unsigned int'
+  | |-CallExpr 0x562218ecfcf8 <line:13:3, col:17> 'void'
+  | | `-ImplicitCastExpr 0x562218ecfce0 <col:3> 'void (*)()' <BuiltinFnToFnPtr>
+  | |   `-DeclRefExpr 0x562218ecfc90 <col:3> '<builtin fn type>' Function 0x562218ea2580 '__syncthreads' 'void ()'
+  | `-IfStmt 0x562218ed0070 <line:14:3, col:72>
+  |   |-BinaryOperator 0x562218ecfd90 <col:7, col:11> 'bool' '<'
+  |   | |-ImplicitCastExpr 0x562218ecfd60 <col:7> 'unsigned int' <LValueToRValue>
+  |   | | `-DeclRefExpr 0x562218ecfd20 <col:7> 'unsigned int' lvalue Var 0x562218ecf588 'i' 'unsigned int'
+  |   | `-ImplicitCastExpr 0x562218ecfd78 <col:11> 'unsigned int' <LValueToRValue>
+  |   |   `-DeclRefExpr 0x562218ecfd40 <col:11> 'unsigned int' lvalue ParmVar 0x562218ecf330 'count' 'unsigned int'
+  |   `-BinaryOperator 0x562218ed0050 <col:18, col:72> 'float' lvalue '='
+  |     |-ArraySubscriptExpr 0x562218ecfe20 <col:18, col:23> 'float' lvalue
+  |     | |-ImplicitCastExpr 0x562218ecfdf0 <col:18> 'float *' <LValueToRValue>
+  |     | | `-DeclRefExpr 0x562218ecfdb0 <col:18> 'float *' lvalue ParmVar 0x562218ea2ac8 'dst' 'float *'
+  |     | `-ImplicitCastExpr 0x562218ecfe08 <col:22> 'unsigned int' <LValueToRValue>
+  |     |   `-DeclRefExpr 0x562218ecfdd0 <col:22> 'unsigned int' lvalue Var 0x562218ecf588 'i' 'unsigned int'
+  |     `-CallExpr 0x562218ecfff8 <col:27, col:72> 'float'
+  |       |-ImplicitCastExpr 0x562218ecffe0 <col:27> 'float (*)(unsigned int, float, int)' <FunctionToPointerDecay>
+  |       | `-DeclRefExpr 0x562218ecff88 <col:27> 'float (unsigned int, float, int)' lvalue Function 0x562218ea28b8 '__shfl_sync' 'float (unsigned int, float, int)'
+  |       |-IntegerLiteral 0x562218ecfe88 <col:39> 'unsigned int' 4294967295
+  |       |-ImplicitCastExpr 0x562218ed0038 <col:52, col:68> 'float' <LValueToRValue>
+  |       | `-ArraySubscriptExpr 0x562218ecff48 <col:52, col:68> 'float' lvalue
+  |       |   |-ImplicitCastExpr 0x562218ecff18 <col:52> 'float *' <ArrayToPointerDecay>
+  |       |   | `-DeclRefExpr 0x562218ecfea8 <col:52> 'float[32]' lvalue Var 0x562218ecf938 'tile' 'float[32]'
+  |       |   `-ImplicitCastExpr 0x562218ecff30 <col:57, col:67> 'unsigned int' <LValueToRValue>
+  |       |     `-MemberExpr 0x562218ecfee8 <col:57, col:67> 'const unsigned int' lvalue .x 0x562218ea1e40
+  |       |       `-DeclRefExpr 0x562218ecfec8 <col:57> 'const Dim' lvalue Var 0x562218ea1ff8 'threadIdx' 'const Dim'
+  |       `-IntegerLiteral 0x562218ecff68 <col:71> 'int' 0
+  `-CUDAGlobalAttr 0x562218ecf4e0 <line:9:16>

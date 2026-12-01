@@ -1,0 +1,66 @@
+{
+  "case": "rife425-b4",
+  "status": "cpu-abi-test-not-gpu",
+  "target": "llvm-cpu",
+  "model_sha256": "6118b4fa1897d671cea4f740abbb8347e6b038177149660dfc90b3da0e161a6f",
+  "module_sha256": "34889c342c8407ad51eb0ccc744551cf5630b92c21d93d1d7c3f465eec76ea8b",
+  "entry_abi": "<VmFunction bloc4$async(0rrr_r), reflection = {}>",
+  "vmfb_exports": [
+    "bloc4$async",
+    "bloc4",
+    "__init"
+  ],
+  "requested_device": null,
+  "input_sha256": "e0b965b5dc3c0a4f43bef0d7b1036790b3553871a8cb86bf93535854b5493cee",
+  "upload_ms": 2.060026,
+  "input_buffer": {
+    "bytes": 13762560,
+    "memory_flags": 50,
+    "shape": [
+      1,
+      28,
+      384,
+      640
+    ],
+    "dtype": "f16"
+  },
+  "output_buffer": {
+    "bytes": 6389760,
+    "memory_flags": 50,
+    "shape": [
+      1,
+      52,
+      192,
+      320
+    ],
+    "dtype": "f16"
+  },
+  "first_vm_call_and_wait_us": 1508354.019,
+  "difference": {
+    "shape": [
+      1,
+      52,
+      192,
+      320
+    ],
+    "type": "float16",
+    "max_abs": 0.02472400665283203,
+    "mae": 0.00039971907958320394,
+    "p99_abs": 0.005311300978064537,
+    "rms": 0.0010394401532243908,
+    "exact_after_reference_rounding_fraction": 0.19730788010817307,
+    "sha256_output_f16": "ac044474a531cbaa2c5f666a30eed5ab31fbcceca9346730916a1ffe3938bb95",
+    "sha256_oracle_f32": "4df7d775de80d9e39fef13b7fd3651d20b39eda5183414e8c759a72d361c8225"
+  },
+  "activation_gate": {
+    "limits": {
+      "max_abs": null,
+      "p99_abs": null,
+      "rms": null
+    },
+    "status": "not-set",
+    "exceeded": []
+  },
+  "timing_scope": "VM invoke + HAL completion fence; excludes H2D input, D2H output; not GPU-only timestamps",
+  "device": "local-sync"
+}

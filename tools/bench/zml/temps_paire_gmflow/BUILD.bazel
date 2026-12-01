@@ -1,0 +1,7 @@
+load("@rules_zig//zig:defs.bzl", "zig_binary")
+
+zig_binary(
+    name = "temps_paire",
+    main = "main.zig",
+    deps = ["//pjrt", "@xla//xla/pjrt/c:pjrt_c_api_hdrs"],
+)

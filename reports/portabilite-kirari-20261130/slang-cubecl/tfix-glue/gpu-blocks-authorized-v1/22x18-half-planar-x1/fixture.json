@@ -1,0 +1,16 @@
+{
+  "w": 22,
+  "h": 18,
+  "half": true,
+  "native": false,
+  "stage": 1,
+  "zone_codes": 39936,
+  "warp_completely_outside": 147,
+  "warp_partially_outside": 15,
+  "sha256": {
+    "zone.ref.f16": "d1a4e91000281ec86d99c5b2898cfcdcee3d83f24c3e87baed3290de8168c218",
+    "zone.f16": "20c2c301e4379b45cf176754427941c7ab6b7f7c8d793937295347093b6989fe",
+    "packs.f16": "45371d84bc9f06b41205472c8ee6d57b602af94d5e7bc175755e89e9a532fbff",
+    "shape.u32": "0a841758f0669c42b1f5bba5c5f7a665ce1557eb9b203f4e330841a7893dcd57"
+  }
+}

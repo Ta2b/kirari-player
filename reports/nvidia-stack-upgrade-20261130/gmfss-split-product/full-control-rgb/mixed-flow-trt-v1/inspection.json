@@ -1,0 +1,131 @@
+{
+  "bindings": {
+    "frames": {
+      "mode": "Input",
+      "shape": [
+        1,
+        6,
+        1152,
+        1920
+      ],
+      "dtype": "Half",
+      "format": "kLINEAR"
+    },
+    "/metricnet/Concat_30_output_0": {
+      "mode": "Output",
+      "shape": [
+        1,
+        14,
+        576,
+        960
+      ],
+      "dtype": "Half",
+      "format": "kLINEAR"
+    },
+    "/Div_1_output_0": {
+      "mode": "Output",
+      "shape": [
+        1,
+        2,
+        576,
+        960
+      ],
+      "dtype": "Float",
+      "format": "kLINEAR"
+    },
+    "/Mul_2_output_0": {
+      "mode": "Output",
+      "shape": [
+        1,
+        2,
+        288,
+        480
+      ],
+      "dtype": "Float",
+      "format": "kLINEAR"
+    },
+    "/Mul_3_output_0": {
+      "mode": "Output",
+      "shape": [
+        1,
+        2,
+        144,
+        240
+      ],
+      "dtype": "Float",
+      "format": "kLINEAR"
+    },
+    "/Div_2_output_0": {
+      "mode": "Output",
+      "shape": [
+        1,
+        2,
+        576,
+        960
+      ],
+      "dtype": "Float",
+      "format": "kLINEAR"
+    },
+    "/Mul_4_output_0": {
+      "mode": "Output",
+      "shape": [
+        1,
+        2,
+        288,
+        480
+      ],
+      "dtype": "Float",
+      "format": "kLINEAR"
+    },
+    "/Mul_5_output_0": {
+      "mode": "Output",
+      "shape": [
+        1,
+        2,
+        144,
+        240
+      ],
+      "dtype": "Float",
+      "format": "kLINEAR"
+    },
+    "half0": {
+      "mode": "Output",
+      "shape": [
+        1,
+        3,
+        576,
+        960
+      ],
+      "dtype": "Half",
+      "format": "kLINEAR"
+    },
+    "half1": {
+      "mode": "Output",
+      "shape": [
+        1,
+        3,
+        576,
+        960
+      ],
+      "dtype": "Half",
+      "format": "kLINEAR"
+    }
+  },
+  "engine": {
+    "layers": 521,
+    "counts": {
+      "kgen": 336,
+      "Resize": 11,
+      "correlation": 20,
+      "gemm": 143,
+      "signal": 5,
+      "wait": 6
+    },
+    "mha_count": 0,
+    "mha_signature": [],
+    "mha_structure": [],
+    "metadata": {
+      "Multi-Device": "Disabled"
+    }
+  }
+}

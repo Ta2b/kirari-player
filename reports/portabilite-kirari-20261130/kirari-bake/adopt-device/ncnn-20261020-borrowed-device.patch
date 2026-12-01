@@ -1,0 +1,427 @@
+--- a/src/gpu.h
++++ b/src/gpu.h
+@@ -20,13 +20,43 @@
+ // Iterates over all supported physical devices, etc.
+ NCNN_EXPORT int create_gpu_instance(const char* driver_path = 0);
+ 
++// Vulkan 1.2+ PC buffer-only profile. The owner certifies these are the
++// handles of one live context and that this queue was created with flags=0.
++// The reported feature bits must be from device creation, not physical support.
++struct BorrowedVulkanContext
++{
++    PFN_vkGetInstanceProcAddr get_instance_proc_addr;
++    VkInstance instance;
++    VkPhysicalDevice physical_device;
++    VkDevice device;
++    VkQueue queue;
++    uint32_t api_version;
++    uint32_t queue_family;
++    uint32_t queue_index;
++    VkBool32 storage_buffer_16_bit_access;
++    VkBool32 uniform_and_storage_buffer_16_bit_access;
++    VkBool32 shader_float16;
++    void* queue_context;
++    void (*lock_queue)(void*, uint32_t, uint32_t);
++    void (*unlock_queue)(void*, uint32_t, uint32_t);
++};
++
++// Call before the first NCNN Vulkan operation. Only one NCNN context is active.
++// The caller owns all handles and keeps the loader and callbacks alive until
++// destroy_gpu_instance(). Get the borrowed wrapper with get_gpu_device(0) and
++// check is_valid(). Stop NCNN work and delete nets, commands and allocations
++// before destroy_gpu_instance(). Callbacks must cover every host user of the
++// queue. Both may be null if the caller otherwise serializes all queue access.
++NCNN_EXPORT int adopt_gpu_instance(const BorrowedVulkanContext& context);
++
+ // Get global VkInstance variable
+ // Must be called after create_gpu_instance() and before destroy_gpu_instance()
+ NCNN_EXPORT VkInstance get_gpu_instance();
+ 
+ // Destroy VkInstance object and free the memory of the associated object
+ // Usually called in the destructor of the main program exit
+-// The function will internally ensure that all vulkan devices are idle before proceeding with destruction.
++// Devices owned by NCNN are made idle. For a borrowed context the caller must
++// have finished all NCNN work before this call.
+ NCNN_EXPORT void destroy_gpu_instance();
+ 
+ // vulkan core
+@@ -431,6 +461,7 @@
+ 
+ private:
+     friend int create_gpu_instance(const char* driver_path);
++    friend int adopt_gpu_instance(const BorrowedVulkanContext& context);
+     GpuInfoPrivate* const d;
+ };
+ 
+@@ -477,6 +508,7 @@
+ 
+     VkQueue acquire_queue(uint32_t queue_family_index) const;
+     void reclaim_queue(uint32_t queue_family_index, VkQueue queue) const;
++    VkResult submit_queue(VkQueue queue, const VkSubmitInfo& submit_info, VkFence fence) const;
+ 
+     // allocator on this device
+     VkAllocator* acquire_blob_allocator() const;
+@@ -567,6 +599,7 @@
+     int init_device_extension();
+ 
+ private:
++    void init_device();
+     VulkanDevice(const VulkanDevice&);
+     VulkanDevice& operator=(const VulkanDevice&);
+ 
+--- a/src/gpu.cpp
++++ b/src/gpu.cpp
+@@ -5,6 +5,7 @@
+ 
+ #if NCNN_VULKAN
+ 
++#include <algorithm>
+ #include <ctype.h>
+ #include <float.h>
+ #include <limits.h>
+@@ -53,6 +54,7 @@
+ {
+ public:
+     __ncnn_vulkan_instance_holder()
++        : borrowed()
+     {
+         instance = 0;
+         instance_api_version = 0;
+@@ -85,6 +87,7 @@
+     uint32_t instance_api_version;
+     int created;
+     bool glslang_initialized;
++    BorrowedVulkanContext borrowed;
+ 
+ #if ENABLE_VALIDATION_LAYER
+     VkDebugUtilsMessengerEXT callback;
+@@ -307,7 +310,7 @@
+     void query_memory_properties();
+     int query_extensions();
+     void query_extension_features();
+-    void query_extension_properties();
++    void query_extension_properties(PFN_vkGetPhysicalDeviceProperties2KHR core_properties2 = 0);
+     void evaluate_rough_score();
+     void resolve_prefer_shader_local_memory();
+ 
+@@ -1407,7 +1410,7 @@
+     return default_size;
+ }
+ 
+-void GpuInfoPrivate::query_extension_properties()
++void GpuInfoPrivate::query_extension_properties(PFN_vkGetPhysicalDeviceProperties2KHR core_properties2)
+ {
+     queryExtensionProperties = 0;
+ 
+@@ -1505,13 +1508,14 @@
+         queryExtensionProperties = &queryCooperativeVectorPropertiesNV;
+     }
+ 
+-    if (support_VK_KHR_get_physical_device_properties2)
++    if (core_properties2 || support_VK_KHR_get_physical_device_properties2)
+     {
+         VkPhysicalDeviceProperties2KHR queryProperties;
+         queryProperties.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2_KHR;
+         queryProperties.pNext = queryExtensionProperties;
+ 
+-        vkGetPhysicalDeviceProperties2KHR(physicalDevice, &queryProperties);
++        PFN_vkGetPhysicalDeviceProperties2KHR properties2 = core_properties2 ? core_properties2 : vkGetPhysicalDeviceProperties2KHR;
++        properties2(physicalDevice, &queryProperties);
+ 
+         // append subgroup rotate
+         if (support_VK_KHR_shader_subgroup_rotate)
+@@ -1805,7 +1809,7 @@
+ }
+ 
+ GpuInfo::GpuInfo()
+-    : d(new GpuInfoPrivate)
++    : d(new GpuInfoPrivate())
+ {
+ }
+ 
+@@ -3595,6 +3599,116 @@
+     return 0;
+ }
+ 
++int adopt_gpu_instance(const BorrowedVulkanContext& context)
++{
++#if !NCNN_SIMPLEVK || NCNN_COVERAGE
++    (void)context;
++    return -1;
++#else
++    MutexLockGuard lock(g_instance_lock);
++
++    if (g_instance.created || !context.get_instance_proc_addr || !context.instance
++            || !context.physical_device || !context.device || !context.queue
++            || context.api_version < VK_MAKE_VERSION(1, 2, 0)
++            || (bool)context.lock_queue != (bool)context.unlock_queue)
++        return -1;
++
++    PFN_vkGetInstanceProcAddr get_proc = context.get_instance_proc_addr;
++    PFN_vkEnumeratePhysicalDevices enumerate_devices = (PFN_vkEnumeratePhysicalDevices)get_proc(context.instance, "vkEnumeratePhysicalDevices");
++    PFN_vkGetPhysicalDeviceQueueFamilyProperties get_queues = (PFN_vkGetPhysicalDeviceQueueFamilyProperties)get_proc(context.instance, "vkGetPhysicalDeviceQueueFamilyProperties");
++    PFN_vkGetPhysicalDeviceProperties2KHR get_properties = (PFN_vkGetPhysicalDeviceProperties2KHR)get_proc(context.instance, "vkGetPhysicalDeviceProperties2");
++    PFN_vkGetPhysicalDeviceFeatures2KHR get_features = (PFN_vkGetPhysicalDeviceFeatures2KHR)get_proc(context.instance, "vkGetPhysicalDeviceFeatures2");
++    PFN_vkGetDeviceProcAddr get_device_proc = (PFN_vkGetDeviceProcAddr)get_proc(context.instance, "vkGetDeviceProcAddr");
++    if (!enumerate_devices || !get_queues || !get_properties || !get_features || !get_device_proc)
++        return -1;
++
++    uint32_t count = 0;
++    if (enumerate_devices(context.instance, &count, 0) != VK_SUCCESS || count == 0)
++        return -1;
++    std::vector<VkPhysicalDevice> devices(count);
++    if (enumerate_devices(context.instance, &count, devices.data()) != VK_SUCCESS
++            || std::find(devices.begin(), devices.begin() + count, context.physical_device) == devices.begin() + count)
++        return -1;
++
++    VkPhysicalDeviceProperties2KHR properties = {};
++    properties.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2_KHR;
++    get_properties(context.physical_device, &properties);
++    if (properties.properties.apiVersion < VK_MAKE_VERSION(1, 2, 0))
++        return -1;
++
++    get_queues(context.physical_device, &count, 0);
++    if (context.queue_family >= count)
++        return -1;
++    std::vector<VkQueueFamilyProperties> families(count);
++    get_queues(context.physical_device, &count, families.data());
++    if (context.queue_family >= count || context.queue_index >= families[context.queue_family].queueCount
++            || !(families[context.queue_family].queueFlags & VK_QUEUE_COMPUTE_BIT))
++        return -1;
++
++    PFN_vkGetDeviceQueue get_queue = (PFN_vkGetDeviceQueue)get_device_proc(context.device, "vkGetDeviceQueue");
++    if (!get_queue)
++        return -1;
++    VkQueue queue = 0;
++    get_queue(context.device, context.queue_family, context.queue_index, &queue);
++    if (queue != context.queue)
++        return -1;
++
++    VkPhysicalDeviceFloat16Int8FeaturesKHR float16 = {};
++    float16.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FLOAT16_INT8_FEATURES_KHR;
++    VkPhysicalDevice16BitStorageFeaturesKHR storage16 = {};
++    storage16.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_16BIT_STORAGE_FEATURES_KHR;
++    storage16.pNext = &float16;
++    VkPhysicalDeviceFeatures2KHR features = {};
++    features.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2_KHR;
++    features.pNext = &storage16;
++    get_features(context.physical_device, &features);
++    if ((context.storage_buffer_16_bit_access && !storage16.storageBuffer16BitAccess)
++            || (context.uniform_and_storage_buffer_16_bit_access && !storage16.uniformAndStorageBuffer16BitAccess)
++            || (context.shader_float16 && !float16.shaderFloat16))
++        return -1;
++
++    if (!get_proc(context.instance, "vkGetPhysicalDeviceProperties")
++            || !get_proc(context.instance, "vkGetPhysicalDeviceMemoryProperties")
++            || !get_proc(context.instance, "vkGetPhysicalDeviceImageFormatProperties")
++            || !get_proc(context.instance, "vkQueueSubmit") || !glslang::InitializeProcess())
++        return -1;
++
++    g_instance.instance = context.instance;
++    g_instance.instance_api_version = std::min(context.api_version, properties.properties.apiVersion);
++    g_instance.borrowed = context;
++    g_instance.glslang_initialized = true;
++    vkGetInstanceProcAddr = get_proc;
++    init_instance_core();
++
++    GpuInfo* gpu_info = new GpuInfo;
++    gpu_info->d->physicalDevice = context.physical_device;
++    gpu_info->d->query_properties();
++    gpu_info->d->query_memory_properties();
++
++    // Leave optional features and extensions zero unless explicitly allowed.
++    // These FP16 features are promoted to core by Vulkan 1.2.
++    gpu_info->d->support_image_storage = false;
++    gpu_info->d->compute_queue_family_index = context.queue_family;
++    gpu_info->d->transfer_queue_family_index = context.queue_family;
++    gpu_info->d->compute_queue_count = 1;
++    gpu_info->d->transfer_queue_count = 1;
++    gpu_info->d->unified_compute_transfer_queue = true;
++    gpu_info->d->query16BitStorageFeatures.storageBuffer16BitAccess = context.storage_buffer_16_bit_access;
++    gpu_info->d->query16BitStorageFeatures.uniformAndStorageBuffer16BitAccess = context.uniform_and_storage_buffer_16_bit_access;
++    gpu_info->d->queryFloat16Int8Features.shaderFloat16 = context.shader_float16;
++    gpu_info->d->support_VK_KHR_16bit_storage = context.storage_buffer_16_bit_access || context.uniform_and_storage_buffer_16_bit_access;
++    gpu_info->d->support_VK_KHR_shader_float16_int8 = context.shader_float16 != 0;
++    gpu_info->d->query_extension_properties(get_properties);
++    gpu_info->d->querySubgroupProperties.supportedOperations = 0;
++
++    g_gpu_infos[0] = gpu_info;
++    g_gpu_count = 1;
++    g_default_gpu_index = 0;
++    g_instance.created = 1;
++    return 0;
++#endif
++}
++
+ VkInstance get_gpu_instance()
+ {
+     return (VkInstance)g_instance;
+@@ -3607,7 +3721,7 @@
+     if (g_instance.created == 0)
+         return;
+ 
+-    for (int i = 0; i < NCNN_MAX_GPU_COUNT; i++)
++    for (int i = 0; !g_instance.borrowed.device && i < NCNN_MAX_GPU_COUNT; i++)
+     {
+         VulkanDevice* vulkan_device = g_default_vkdev[i];
+         if (vulkan_device)
+@@ -3645,13 +3759,14 @@
+     }
+ #endif // ENABLE_VALIDATION_LAYER
+ 
+-    if (vkDestroyInstance)
+-    {
++    if (!g_instance.borrowed.device && vkDestroyInstance)
+         vkDestroyInstance(g_instance, 0);
+-        vkDestroyInstance = 0;
+-    }
++    vkDestroyInstance = 0;
+ 
++    g_instance.borrowed = BorrowedVulkanContext();
+     g_instance.instance = 0;
++    g_gpu_count = 0;
++    g_default_gpu_index = -1;
+ 
+ #if NCNN_SIMPLEVK
+     unload_vulkan_driver();
+@@ -3742,6 +3857,7 @@
+     void destroy_utility_operator();
+ 
+     VkDevice device;
++    const BorrowedVulkanContext* borrowed;
+ 
+     // hardware queue
+     mutable std::vector<VkQueue> compute_queues;
+@@ -3799,6 +3915,7 @@
+     : vkdev(_vkdev)
+ {
+     device = 0;
++    borrowed = 0;
+     texelfetch_sampler = 0;
+     dummy_allocator = 0;
+     pipeline_cache = 0;
+@@ -4068,6 +4185,14 @@
+ VulkanDevice::VulkanDevice(int device_index)
+     : info(get_gpu_info(device_index)), d(new VulkanDevicePrivate(this))
+ {
++    if (g_instance.borrowed.device)
++    {
++        d->borrowed = &g_instance.borrowed;
++        d->device = d->borrowed->device;
++        init_device();
++        return;
++    }
++
+     try_create_gpu_instance();
+ 
+     std::vector<const char*> enabledExtensions;
+@@ -4228,7 +4353,11 @@
+     }
+ 
+     init_device_extension();
++    init_device();
++}
+ 
++void VulkanDevice::init_device()
++{
+ #if NCNN_COVERAGE
+     d->shader_coverage = create_shader_coverage(this);
+     if (!d->shader_coverage)
+@@ -4247,7 +4376,10 @@
+     d->staging_allocators.resize(info.compute_queue_count());
+     for (uint32_t i = 0; i < info.compute_queue_count(); i++)
+     {
+-        vkGetDeviceQueue(d->device, info.compute_queue_family_index(), i, &d->compute_queues[i]);
++        if (d->borrowed)
++            d->compute_queues[i] = d->borrowed->queue;
++        else
++            vkGetDeviceQueue(d->device, info.compute_queue_family_index(), i, &d->compute_queues[i]);
+         d->blob_allocators[i] = new VkBlobAllocator(this);
+         d->staging_allocators[i] = new VkStagingAllocator(this);
+     }
+@@ -4284,7 +4416,7 @@
+         samplerCreateInfo.borderColor = VK_BORDER_COLOR_FLOAT_TRANSPARENT_BLACK;
+         samplerCreateInfo.unnormalizedCoordinates = VK_TRUE;
+ 
+-        ret = vkCreateSampler(d->device, &samplerCreateInfo, 0, &d->texelfetch_sampler);
++        VkResult ret = vkCreateSampler(d->device, &samplerCreateInfo, 0, &d->texelfetch_sampler);
+         if (ret != VK_SUCCESS)
+         {
+             NCNN_LOGE("vkCreateSampler failed %d", ret);
+@@ -4306,7 +4438,7 @@
+ VulkanDevice::~VulkanDevice()
+ {
+ #if NCNN_COVERAGE
+-    if (d->device)
++    if (d->device && !d->borrowed)
+         vkDeviceWaitIdle(d->device);
+ #endif
+     d->destroy_utility_operator();
+@@ -4339,7 +4471,8 @@
+ #if NCNN_COVERAGE
+         destroy_shader_coverage(d->shader_coverage);
+ #endif
+-        vkDestroyDevice(d->device, 0);
++        if (!d->borrowed)
++            vkDestroyDevice(d->device, 0);
+     }
+ 
+     delete d;
+@@ -4951,6 +5084,19 @@
+     return memoryType.propertyFlags & VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT;
+ }
+ 
++VkResult VulkanDevice::submit_queue(VkQueue queue, const VkSubmitInfo& submit_info, VkFence fence) const
++{
++    const BorrowedVulkanContext* context = d->borrowed;
++    if (context && queue != context->queue)
++        return VK_ERROR_INITIALIZATION_FAILED;
++    if (context && context->lock_queue)
++        context->lock_queue(context->queue_context, context->queue_family, context->queue_index);
++    VkResult result = vkQueueSubmit(queue, 1, &submit_info, fence);
++    if (context && context->unlock_queue)
++        context->unlock_queue(context->queue_context, context->queue_family, context->queue_index);
++    return result;
++}
++
+ VkQueue VulkanDevice::acquire_queue(uint32_t queue_family_index) const
+ {
+     if (queue_family_index != info.compute_queue_family_index() && queue_family_index != info.transfer_queue_family_index())
+--- a/src/command.cpp
++++ b/src/command.cpp
+@@ -2002,7 +2002,7 @@
+         submitInfo.signalSemaphoreCount = 0;
+         submitInfo.pSignalSemaphores = 0;
+ 
+-        VkResult ret = vkQueueSubmit(compute_queue, 1, &submitInfo, d->compute_command_fence);
++        VkResult ret = vkdev->submit_queue(compute_queue, submitInfo, d->compute_command_fence);
+         if (ret != VK_SUCCESS)
+         {
+             NCNN_LOGE("vkQueueSubmit failed %d", ret);
+@@ -2840,7 +2840,7 @@
+             submitInfo.signalSemaphoreCount = 0;
+             submitInfo.pSignalSemaphores = 0;
+ 
+-            VkResult ret = vkQueueSubmit(compute_queue, 1, &submitInfo, d->compute_command_fence);
++            VkResult ret = vkdev->submit_queue(compute_queue, submitInfo, d->compute_command_fence);
+             if (ret != VK_SUCCESS)
+             {
+                 NCNN_LOGE("vkQueueSubmit failed %d", ret);
+@@ -2872,7 +2872,7 @@
+             submitInfo.signalSemaphoreCount = 1;
+             submitInfo.pSignalSemaphores = &d->upload_compute_semaphore;
+ 
+-            VkResult ret = vkQueueSubmit(transfer_queue, 1, &submitInfo, d->upload_command_fence);
++            VkResult ret = vkdev->submit_queue(transfer_queue, submitInfo, d->upload_command_fence);
+             if (ret != VK_SUCCESS)
+             {
+                 NCNN_LOGE("vkQueueSubmit failed %d", ret);
+@@ -2895,7 +2895,7 @@
+             submitInfo.signalSemaphoreCount = 0;
+             submitInfo.pSignalSemaphores = 0;
+ 
+-            VkResult ret = vkQueueSubmit(compute_queue, 1, &submitInfo, d->compute_command_fence);
++            VkResult ret = vkdev->submit_queue(compute_queue, submitInfo, d->compute_command_fence);
+             if (ret != VK_SUCCESS)
+             {
+                 NCNN_LOGE("vkQueueSubmit failed %d", ret);

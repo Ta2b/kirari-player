@@ -1,0 +1,37 @@
+{
+  "shape": [
+    2160,
+    3840,
+    4
+  ],
+  "cases": {
+    "both": {
+      "actual_sha256": "bb414a2a98959c17675de1a9539488505add524fb44e0c01fe003cdc42f327d3",
+      "reference_sha256": "be266706a07305b6a53dc0755874997ae487f80318c1350ca16d2c2d79963ae4",
+      "rgb_delta_codes": {
+        "max_abs": 56.0,
+        "mean_abs": 0.19365519708076132,
+        "rmse": 0.890622382856598,
+        "p99_abs": 4.0
+      },
+      "rgb_code_mismatches": 1534693,
+      "rgb_psnr_db": 97.33559396546516,
+      "alpha_exact": true,
+      "pass_55db": true
+    },
+    "times": {
+      "actual_sha256": "44bb4f6a224fa1ef1aa7c67a4f86c84babe435346f937f2c8037f10aebc33059",
+      "reference_sha256": "d1bd1afd01b7009eecd1553415e447c5920411bcbe738b06d70449f9b7924db2",
+      "rgb_delta_codes": {
+        "max_abs": 48.0,
+        "mean_abs": 0.18624087737911524,
+        "rmse": 1.1369380275029073,
+        "p99_abs": 8.0
+      },
+      "rgb_code_mismatches": 884780,
+      "rgb_psnr_db": 95.21473022125178,
+      "alpha_exact": true,
+      "pass_55db": true
+    }
+  }
+}

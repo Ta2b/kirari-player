@@ -1,0 +1,9 @@
+[
+  "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/nvidia-stack-upgrade-20261130/gmfss-split-product/benchmark-split-v3",
+  "whole",
+  "/tmp/kirari-gmfss-conv-cache-final-20261129/profil/.cache/kirari/modeles/gmfss_fortuna_union_fusion-1920x1152-t2-8b50ad681f7c32ec.onnx",
+  "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/gmfss-signed-reader/profil/.cache/kirari/engines/aji-v3-a3f258d9b22face054bb4eb412404414d967c6d1a160e101b08c97517cab5c72.engine",
+  "/tmp/kirari-gmfss-reuse-abba.KKBK3Q/fusion-inputs",
+  "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/nvidia-stack-upgrade-20261130/gmfss-split-product/nonconv-product-fusion-abba-v1/4-whole.json",
+  "/dev/shm/kirari-gmfss-fusion-ABBA-x2gdnnyg/4-whole.f16"
+]

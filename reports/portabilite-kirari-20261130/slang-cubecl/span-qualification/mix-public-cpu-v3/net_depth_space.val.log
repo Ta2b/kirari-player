@@ -1,0 +1,1 @@
+/usr/bin/spirv-val --target-env vulkan1.2 /home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/slang-cubecl/span-qualification/mix-public-cpu-v3/spv/net_depth_space.spv

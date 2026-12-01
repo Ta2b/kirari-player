@@ -1,0 +1,34 @@
+#version 460
+
+#ifdef KIRARI_EXPAND_HALF
+#extension GL_EXT_shader_16bit_storage : require
+#extension GL_EXT_shader_explicit_arithmetic_types_int16 : require
+#define DTYPE uint16_t
+#else
+#define DTYPE uint
+#endif
+
+layout(local_size_x = 128) in;
+layout(std430, binding = 0) readonly buffer Source { DTYPE data[]; } source_data;
+layout(std430, binding = 1) writeonly buffer Destination { DTYPE data[]; } destination;
+layout(push_constant, std430) uniform Shape {
+  uint count;
+  uint dimensions[5];
+  uint source_strides[5];
+} shape;
+
+void main() {
+  uint group = gl_WorkGroupID.y * gl_NumWorkGroups.x + gl_WorkGroupID.x;
+  uint index = group * gl_WorkGroupSize.x + gl_LocalInvocationID.x;
+  if (index >= shape.count) return;
+
+  // Les axes ajoutés ou issus d'une dimension singleton ont un pas source nul.
+  uint remaining = index;
+  uint input_index = 0u;
+  for (int axis = 4; axis >= 0; --axis) {
+    uint coordinate = remaining % shape.dimensions[axis];
+    remaining /= shape.dimensions[axis];
+    input_index += coordinate * shape.source_strides[axis];
+  }
+  destination.data[index] = source_data.data[input_index];
+}

@@ -1,0 +1,9 @@
+warning: CUDA version 12.9 is only partially supported [-Wunknown-cuda-version]
+
+Parsing: /home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/port-chaine-nvidia/syclomatic/reference/input/convolution.cu
+Analyzing: /home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/port-chaine-nvidia/syclomatic/reference/input/convolution.cu
+Migrating: /home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/port-chaine-nvidia/syclomatic/reference/input/convolution.cu
+Processed 1 file(s) in -in-root folder "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/port-chaine-nvidia/syclomatic/reference/input"
+
+See Diagnostics Reference to resolve warnings and complete the migration:
+https://oneapi-src.github.io/SYCLomatic/dev_guide/reference/diagnostics-reference.html

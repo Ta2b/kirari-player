@@ -1,0 +1,145 @@
+{
+  "scope": "compilateur et preuve d'indexation CPU, aucun GPU",
+  "route": "onnx/2x_AnimeJaNai_HD_V3.1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx:graph/42",
+  "weight_sha256": "52b0158fa38b3bd8808448a37432aafb6cf5130ddf31a77b3262e36c03920f61",
+  "bias_sha256": "34d0879f6909f970d55b874528786239a27967b0bab40cfa0edf05d5b65494d8",
+  "route_receipt_sha256": "5a30fae1fb93f2f41ba3220e728be9199a6fdf904e253b87fbf04a6291685c94",
+  "bindings": {
+    "x": {
+      "binding": 0,
+      "elements": 33177600,
+      "type": "f16"
+    },
+    "w": {
+      "binding": 1,
+      "elements": 36864,
+      "type": "f16"
+    },
+    "b": {
+      "binding": 2,
+      "elements": 64,
+      "type": "f16"
+    },
+    "out": {
+      "binding": 3,
+      "elements": 33177600,
+      "type": "f16"
+    }
+  },
+  "local_size": [
+    16,
+    8,
+    1
+  ],
+  "scalar_grid": [
+    60,
+    68,
+    64
+  ],
+  "tiled_grid": [
+    15,
+    68,
+    32
+  ],
+  "thread_tile_x_out_channels": [
+    4,
+    2
+  ],
+  "reduction_order": [
+    "ci",
+    "ky",
+    "kx"
+  ],
+  "scalar_no_contraction": {
+    "gpu_mlir_sha256": "22f019f10090b04d93cad572a637b65656d1598560a173be63652158b98c66e3",
+    "spirv_mlir_sha256": "8750d4f8ea870a7dd766aac4fea6e43cf7e2ba33cd92e94a249970bd0ffbe7ad",
+    "spirv_sha256": "d98a6cec140a45bddcbc384feb7b97d790232914d95b4c39da2c6119f4bb5e54",
+    "bindings": [
+      0,
+      1,
+      2,
+      3
+    ],
+    "read_only": [
+      0,
+      1,
+      2
+    ],
+    "vector_fmul": 0,
+    "vector_fadd": 0,
+    "floating_ops_no_contraction": 3,
+    "commands": [
+      [
+        "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/portable-toolchains-v1/llvm23/bin/mlir-opt",
+        "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/graph-recipe-probe/span-mlir-tile/compiled/ordered-scalar/conv-gpu.mlir",
+        "--verify-each",
+        "--canonicalize",
+        "--cse",
+        "--convert-gpu-to-spirv",
+        "--spirv-lower-abi-attrs",
+        "-o",
+        "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/graph-recipe-probe/span-mlir-tile/compiled/ordered-scalar/conv-container.mlir"
+      ],
+      [
+        "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/portable-toolchains-v1/llvm23/bin/mlir-translate",
+        "--no-implicit-module",
+        "--serialize-spirv",
+        "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/graph-recipe-probe/span-mlir-tile/compiled/ordered-scalar/conv-spirv.mlir",
+        "-o",
+        "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/graph-recipe-probe/span-mlir-tile/compiled/ordered-scalar/conv.spv"
+      ],
+      [
+        "spirv-val",
+        "--target-env",
+        "vulkan1.3",
+        "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/graph-recipe-probe/span-mlir-tile/compiled/ordered-scalar/conv.spv"
+      ]
+    ]
+  },
+  "tiled": {
+    "gpu_mlir_sha256": "bf03675f677508965b07b86da05844aac3523b0b51e273ac88ce620eadd5970b",
+    "spirv_mlir_sha256": "a44d1eb42d3f5c7d24614feb246c3ccdb00457762f425c5813b4728647bcba05",
+    "spirv_sha256": "f04c274d17cd57382797a733aa10bb0e30e8c975df7e24cc299937f851efd916",
+    "bindings": [
+      0,
+      1,
+      2,
+      3
+    ],
+    "read_only": [
+      0,
+      1,
+      2
+    ],
+    "vector_fmul": 36,
+    "vector_fadd": 38,
+    "floating_ops_no_contraction": 74,
+    "commands": [
+      [
+        "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/portable-toolchains-v1/llvm23/bin/mlir-opt",
+        "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/graph-recipe-probe/span-mlir-tile/compiled/tiled/conv-gpu.mlir",
+        "--verify-each",
+        "--canonicalize",
+        "--cse",
+        "--convert-gpu-to-spirv",
+        "--spirv-lower-abi-attrs",
+        "-o",
+        "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/graph-recipe-probe/span-mlir-tile/compiled/tiled/conv-container.mlir"
+      ],
+      [
+        "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/portable-toolchains-v1/llvm23/bin/mlir-translate",
+        "--no-implicit-module",
+        "--serialize-spirv",
+        "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/graph-recipe-probe/span-mlir-tile/compiled/tiled/conv-spirv.mlir",
+        "-o",
+        "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/graph-recipe-probe/span-mlir-tile/compiled/tiled/conv.spv"
+      ],
+      [
+        "spirv-val",
+        "--target-env",
+        "vulkan1.3",
+        "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/graph-recipe-probe/span-mlir-tile/compiled/tiled/conv.spv"
+      ]
+    ]
+  }
+}

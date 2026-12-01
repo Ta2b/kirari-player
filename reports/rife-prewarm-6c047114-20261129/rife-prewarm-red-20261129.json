@@ -1,0 +1,16 @@
+[
+  {
+    "recipe": "encode640",
+    "bytes": 13867140,
+    "warm_reference_bytes": 104444,
+    "accepted": false,
+    "inspector_sha256": "0c402eeecb6187da783a563fad4ee9ec38ce55bf0fa1c1e6bf870ba2ab2c0a11"
+  },
+  {
+    "recipe": "body1080",
+    "bytes": 117060948,
+    "warm_reference_bytes": 79052,
+    "accepted": false,
+    "inspector_sha256": "1b79f69acbb4b56ea84f9cc8d903affaab6374f85198e6b756c7e64278b9ae5f"
+  }
+]

@@ -1,0 +1,233 @@
+{
+  "case": "422lite-1080",
+  "status": "adopted-local-stock-after-actual-quality",
+  "prepare_sha256": "8c59f6586117accfbca5ba7d6aeaefdf0b26ffffa64e6976e654420a210a92e2",
+  "diagnostic_sha256": "76d0115b8c4ec2ea9ee3c4991196bb0be9df5154fce0c1315b40c7ce409d4774",
+  "catalogue_exact": true,
+  "auditor_sha256": "aebcbda4c4fffc81672717a2cd037d20e0214c3c3a865af3be49921b97910088",
+  "auditor_source_sha256": "51f7236c221ad58c8a953b3b43188025f7596ab473842523e68e8857c880cd4a",
+  "module_sha256": {
+    "stock": "47829cb4b2f991ae95f63b2d4daa238ca777bf4cbe7c855d2e9896c5da71336a",
+    "mixed": "80dd207ac2d2451c8b30eaacf4ebdd3531fa6de9dc3cd00800ce80924e1664c4"
+  },
+  "artifact_audit": {
+    "stock/rife_v4.22_lite-58d9e0b2a0afd62d.ajpvk": {
+      "sha256": "e666ba5c33ce7eda62abe259c17057814f0738170fb6200d9c7be8b65ff3aed7",
+      "dispatch_shader_hashes": {
+        "net_binary": {
+          "fnv64": "90a4aa346de625ad",
+          "spirv_sha256": "dbfd45356dfbe91cf542f9d1ebf44c2efb0634715d464b7d544f9d4ef22fd6a0",
+          "bytes": 6300,
+          "present_byte_exact_in_both_module_files": true
+        },
+        "net_conv": {
+          "fnv64": "e1ba5fc07fbd5e67",
+          "spirv_sha256": "94926358f2e48039a4a8c6e0d67dd440135a51c101e3e147293ebaffa107dd0b",
+          "bytes": 17276,
+          "present_byte_exact_in_both_module_files": true
+        },
+        "net_conv_reduce": {
+          "fnv64": "9931f1f2e2c1d20d",
+          "spirv_sha256": "79dc58b7cedbf8238d3e6f2ab6c431748b91e4cd52138d33a0b2bfe5f8a2aecc",
+          "bytes": 10724,
+          "present_byte_exact_in_both_module_files": true
+        },
+        "net_copy": {
+          "fnv64": "b45b3ee30a61ee60",
+          "spirv_sha256": "848b147de2eb7565fe20f8f2c6bd24bfa375fa3aa90ad9202eebb739641ce735",
+          "bytes": 4800,
+          "present_byte_exact_in_both_module_files": true
+        },
+        "net_depth_space": {
+          "fnv64": "366cccc07b5f075d",
+          "spirv_sha256": "00e9782dbe0a3f0625f2e31fcb8b360eb894a011564db3366799bcefd5d9e4af",
+          "bytes": 5372,
+          "present_byte_exact_in_both_module_files": true
+        },
+        "net_grid_sample": {
+          "fnv64": "13ef20e34dc5021",
+          "spirv_sha256": "b2978c4d807f61511be0681762334d0fb23d9eb9c66a4c383f6ce113cb0c378e",
+          "bytes": 14048,
+          "present_byte_exact_in_both_module_files": true
+        },
+        "net_resize": {
+          "fnv64": "b05a0b8ee61d29f",
+          "spirv_sha256": "565e7e2a792a0fe0900fa6a10c9288e2b91000da5d023a3e60e870c85359c85c",
+          "bytes": 10016,
+          "present_byte_exact_in_both_module_files": true
+        },
+        "net_unary": {
+          "fnv64": "ce6fdde1faa4edf7",
+          "spirv_sha256": "3df97d52a06d71dbdbcc400e10d5868d5676b27504e2b5e2ccab6ae5e1e6e166",
+          "bytes": 6596,
+          "present_byte_exact_in_both_module_files": true
+        },
+        "net_unary_f16": {
+          "fnv64": "afb1611a4f46bce0",
+          "spirv_sha256": "d3f6a8d657d5e1651b07b6081ac82463a1a40b78b4431ada80bba3dc1d6d7158",
+          "bytes": 7536,
+          "present_byte_exact_in_both_module_files": true
+        }
+      }
+    },
+    "mixed/rife_v4.22_lite-fusion3-1088x1920-8b30b93ef8ab0b3c-bloc0.fp32-bdff326cb01fdf6d.ajpvk": {
+      "sha256": "bc7fc2cff7eba2edab65c30e7fa088b8830bc3ed25723b693f31d9771fae6ba9",
+      "dispatch_shader_hashes": {
+        "net_conv": {
+          "fnv64": "e1ba5fc07fbd5e67",
+          "spirv_sha256": "94926358f2e48039a4a8c6e0d67dd440135a51c101e3e147293ebaffa107dd0b",
+          "bytes": 17276,
+          "present_byte_exact_in_both_module_files": true
+        },
+        "net_conv_reduce": {
+          "fnv64": "9931f1f2e2c1d20d",
+          "spirv_sha256": "79dc58b7cedbf8238d3e6f2ab6c431748b91e4cd52138d33a0b2bfe5f8a2aecc",
+          "bytes": 10724,
+          "present_byte_exact_in_both_module_files": true
+        },
+        "net_copy": {
+          "fnv64": "b45b3ee30a61ee60",
+          "spirv_sha256": "848b147de2eb7565fe20f8f2c6bd24bfa375fa3aa90ad9202eebb739641ce735",
+          "bytes": 4800,
+          "present_byte_exact_in_both_module_files": true
+        },
+        "net_depth_space": {
+          "fnv64": "366cccc07b5f075d",
+          "spirv_sha256": "00e9782dbe0a3f0625f2e31fcb8b360eb894a011564db3366799bcefd5d9e4af",
+          "bytes": 5372,
+          "present_byte_exact_in_both_module_files": true
+        }
+      }
+    },
+    "mixed/rife_v4.22_lite-fusion3-1088x1920-8b30b93ef8ab0b3c-bloc1.fp32-afcc3f99a4576147.ajpvk": {
+      "sha256": "c52bfb1256ec7acf53bf6ae7285c8af037511c76138037f077175500e617ce69",
+      "dispatch_shader_hashes": {
+        "net_conv": {
+          "fnv64": "e1ba5fc07fbd5e67",
+          "spirv_sha256": "94926358f2e48039a4a8c6e0d67dd440135a51c101e3e147293ebaffa107dd0b",
+          "bytes": 17276,
+          "present_byte_exact_in_both_module_files": true
+        },
+        "net_conv_reduce": {
+          "fnv64": "9931f1f2e2c1d20d",
+          "spirv_sha256": "79dc58b7cedbf8238d3e6f2ab6c431748b91e4cd52138d33a0b2bfe5f8a2aecc",
+          "bytes": 10724,
+          "present_byte_exact_in_both_module_files": true
+        },
+        "net_copy": {
+          "fnv64": "b45b3ee30a61ee60",
+          "spirv_sha256": "848b147de2eb7565fe20f8f2c6bd24bfa375fa3aa90ad9202eebb739641ce735",
+          "bytes": 4800,
+          "present_byte_exact_in_both_module_files": true
+        },
+        "net_depth_space": {
+          "fnv64": "366cccc07b5f075d",
+          "spirv_sha256": "00e9782dbe0a3f0625f2e31fcb8b360eb894a011564db3366799bcefd5d9e4af",
+          "bytes": 5372,
+          "present_byte_exact_in_both_module_files": true
+        }
+      }
+    },
+    "mixed/rife_v4.22_lite-fusion3-1088x1920-8b30b93ef8ab0b3c-bloc2-087bf23459f56810.ajpvk": {
+      "sha256": "58122f332ad354d34dbdfd733e7efaac37aa2c1c2fa015a68ef2ba4eb961822b",
+      "dispatch_shader_hashes": {
+        "net_conv_coopmat_f16": {
+          "fnv64": "9bf4540427f633fa",
+          "spirv_sha256": "f70be00387aabba7dd4912add1ab15101b05f6609f30c6c7831ab5595c0efe3c",
+          "bytes": 33756,
+          "present_byte_exact_in_both_module_files": true
+        },
+        "net_conv_f16": {
+          "fnv64": "e4fe79bd74cf5d86",
+          "spirv_sha256": "14f14f4adb9ced0cb3a3f69d3365748405f412bc5f481501e29bc33035e5befc",
+          "bytes": 30916,
+          "present_byte_exact_in_both_module_files": true
+        },
+        "net_copy_f16": {
+          "fnv64": "435f24cad5ff7b5e",
+          "spirv_sha256": "0180094f24514a67b944ce8bb4f2a5075e3fba01dc1a75f910da6f81a010dad9",
+          "bytes": 7140,
+          "present_byte_exact_in_both_module_files": true
+        },
+        "net_depth_space_f16": {
+          "fnv64": "19f69840a6cfabae",
+          "spirv_sha256": "8fa35c37284a6c3218bf903e3e227bd6ebf60cc8272a7a1d9349b58b84e53b79",
+          "bytes": 6976,
+          "present_byte_exact_in_both_module_files": true
+        }
+      }
+    },
+    "mixed/rife_v4.22_lite-fusion3-1088x1920-8b30b93ef8ab0b3c-bloc3-6379d12f7e5bb2a3.ajpvk": {
+      "sha256": "40cba64be581b2c4da49a1b879cbfde5474843aae2f8703361fc6fd60bff0d64",
+      "dispatch_shader_hashes": {
+        "net_conv_coopmat_f16": {
+          "fnv64": "9bf4540427f633fa",
+          "spirv_sha256": "f70be00387aabba7dd4912add1ab15101b05f6609f30c6c7831ab5595c0efe3c",
+          "bytes": 33756,
+          "present_byte_exact_in_both_module_files": true
+        },
+        "net_conv_f16": {
+          "fnv64": "e4fe79bd74cf5d86",
+          "spirv_sha256": "14f14f4adb9ced0cb3a3f69d3365748405f412bc5f481501e29bc33035e5befc",
+          "bytes": 30916,
+          "present_byte_exact_in_both_module_files": true
+        },
+        "net_copy_f16": {
+          "fnv64": "435f24cad5ff7b5e",
+          "spirv_sha256": "0180094f24514a67b944ce8bb4f2a5075e3fba01dc1a75f910da6f81a010dad9",
+          "bytes": 7140,
+          "present_byte_exact_in_both_module_files": true
+        },
+        "net_depth_space_f16": {
+          "fnv64": "19f69840a6cfabae",
+          "spirv_sha256": "8fa35c37284a6c3218bf903e3e227bd6ebf60cc8272a7a1d9349b58b84e53b79",
+          "bytes": 6976,
+          "present_byte_exact_in_both_module_files": true
+        }
+      }
+    },
+    "mixed/rife_v4.22_lite-fusion3-1088x1920-8b30b93ef8ab0b3c-encode.fp32-96d8af459170b622.ajpvk": {
+      "sha256": "d4391acef02fe97396eeb8fc7eecdee4343daa4eab3cd9194a97fe63c6f14865",
+      "dispatch_shader_hashes": {
+        "net_conv": {
+          "fnv64": "e1ba5fc07fbd5e67",
+          "spirv_sha256": "94926358f2e48039a4a8c6e0d67dd440135a51c101e3e147293ebaffa107dd0b",
+          "bytes": 17276,
+          "present_byte_exact_in_both_module_files": true
+        }
+      }
+    }
+  },
+  "core_shader_count": 13,
+  "private_glue_shaders": {
+    "cast": "0663454d485e322a464765a5f042512de78785a777958180afe13cc7716fd48d",
+    "entry": "324cecc0bdddc7b59725c1bbdde6365c67651c3f89509c4df6e165a0b8d52977",
+    "early": "41c053331fd5b3f2ceb9534f50970d99b2e158c2f0172e2eb4da8ddda7cb6049",
+    "late": "7b24e14f1a4c89d8295f0039e9a91144d17cdb3128f46849ae3f11a94db7fa79",
+    "finish": "c4c217de70ff14b9d8aa61decf067b2cc3cc149dc9a8dd1f58c36b48e8edfc4d"
+  },
+  "old_public_cache_sha256": {
+    "rife_v4.22_lite-58d9e0b2a0afd62d.ajpvk": "b231e6178f6fc6b120c8cc63bfb72e4992110ed7f9b8cc171c6d5487465b35e5",
+    "autotune.tsv": "6d491e20b3b8b838da61aeb4068325728d319bd60f367462ee302af42d70c95e"
+  },
+  "adopted_cache_sha256": {
+    "autotune.tsv": "6d491e20b3b8b838da61aeb4068325728d319bd60f367462ee302af42d70c95e",
+    "rife_v4.22_lite-58d9e0b2a0afd62d.ajpvk": "e666ba5c33ce7eda62abe259c17057814f0738170fb6200d9c7be8b65ff3aed7"
+  },
+  "adopted_inventory": {
+    "autotune.tsv": {
+      "sha256": "6d491e20b3b8b838da61aeb4068325728d319bd60f367462ee302af42d70c95e",
+      "bytes": 13100,
+      "inode": 5635005,
+      "mtime_ns": 1796063606273604881
+    },
+    "rife_v4.22_lite-58d9e0b2a0afd62d.ajpvk": {
+      "sha256": "e666ba5c33ce7eda62abe259c17057814f0738170fb6200d9c7be8b65ff3aed7",
+      "bytes": 19545974,
+      "inode": 5635013,
+      "mtime_ns": 1796063609018645509
+    }
+  },
+  "scope": "old public cache not preserved in private clone; cold local rewrite; actual stress independent quality green; warm Nia and ABBA must not rebuild",
+  "gpu_accessed": false
+}

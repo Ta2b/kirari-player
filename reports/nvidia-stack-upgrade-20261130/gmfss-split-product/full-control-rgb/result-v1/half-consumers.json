@@ -1,0 +1,124 @@
+{
+  "complete": true,
+  "gpu": false,
+  "scope": "teacher-forced half-rounding branch interventions, complete FP32 independent fusion, no M3 gate change",
+  "oracle_rgb_sha": "5db6973d847c0a9f2d78d497a190935195bf9496e1218bc583095140bc2f7c79",
+  "direct_half_only": {
+    "psnr_rgb_db": [
+      55.07267310859872,
+      55.22795554431734,
+      55.55723583481623
+    ],
+    "psnr_global_db": 55.281286675270785,
+    "max_abs": 0.23637625575065613,
+    "p99_abs": 0.004573315605521197,
+    "mean_abs": 0.0002333606421741956,
+    "pixels_any_diff": 2047877,
+    "pixels_gt_1_255": 39281,
+    "pixels_gt_01": 11977,
+    "pixels_total": 2073600
+  },
+  "splatted_half_only": {
+    "psnr_rgb_db": [
+      108.46744268952304,
+      106.59230147039392,
+      106.06583852515507
+    ],
+    "psnr_global_db": 106.92582164395151,
+    "max_abs": 8.618831634521484e-05,
+    "p99_abs": 1.7583370208740234e-05,
+    "mean_abs": 2.486329669611425e-06,
+    "pixels_any_diff": 1721579,
+    "pixels_gt_1_255": 0,
+    "pixels_gt_01": 0,
+    "pixels_total": 2073600
+  },
+  "full_actual_9_ports_except_half_restored": {
+    "psnr_rgb_db": [
+      58.65420055487321,
+      60.99212146112521,
+      61.92142901469139
+    ],
+    "psnr_global_db": 60.29728962100678,
+    "max_abs": 0.10994881391525269,
+    "p99_abs": 0.0036173462867736816,
+    "mean_abs": 0.0002933261870759766,
+    "pixels_any_diff": 2048255,
+    "pixels_gt_1_255": 32956,
+    "pixels_gt_01": 5311,
+    "pixels_total": 2073600
+  },
+  "splat_lvl1_rgb_diff": {
+    "warped0_1": {
+      "bit_exact": false,
+      "max_abs": 0.00024431943893432617,
+      "p99_abs": 0.00022405385971069336,
+      "psnr_db": 86.40058821781757
+    },
+    "warped1_1": {
+      "bit_exact": false,
+      "max_abs": 0.00024431943893432617,
+      "p99_abs": 0.00022524595260620117,
+      "psnr_db": 86.28446693007085
+    }
+  },
+  "ifnet_output_fp32_diff": {
+    "bit_exact": false,
+    "max_abs": 0.5291975289583206,
+    "p99_abs": 0.015755275338888167,
+    "psnr_db": 43.06626021596168
+  },
+  "cut_controls": {
+    "baseline_vs_whole": {
+      "bit_exact": true,
+      "max_abs": 0.0,
+      "p99_abs": 0.0,
+      "psnr_db": 300.0
+    },
+    "direct_half_vs_whole": {
+      "bit_exact": true,
+      "max_abs": 0.0,
+      "p99_abs": 0.0,
+      "psnr_db": 300.0
+    },
+    "splat_half_vs_whole": {
+      "bit_exact": true,
+      "max_abs": 0.0,
+      "p99_abs": 0.0,
+      "psnr_db": 300.0
+    }
+  },
+  "cut_bit_exact": true,
+  "cut_grid_effects": {
+    "ifnet_only": {
+      "psnr_rgb_db": [
+        55.07267310859872,
+        55.22795554431734,
+        55.55723583481623
+      ],
+      "psnr_global_db": 55.281286675270785,
+      "max_abs": 0.23637625575065613,
+      "p99_abs": 0.004573315605521197,
+      "mean_abs": 0.0002333606421741956,
+      "pixels_any_diff": 2047877,
+      "pixels_gt_1_255": 39281,
+      "pixels_gt_01": 11977,
+      "pixels_total": 2073600
+    },
+    "warped_rgb_only": {
+      "psnr_rgb_db": [
+        108.46744268952304,
+        106.59230147039392,
+        106.06583852515507
+      ],
+      "psnr_global_db": 106.92582164395151,
+      "max_abs": 8.618831634521484e-05,
+      "p99_abs": 1.7583370208740234e-05,
+      "mean_abs": 2.486329669611425e-06,
+      "pixels_any_diff": 1721579,
+      "pixels_gt_1_255": 0,
+      "pixels_gt_01": 0,
+      "pixels_total": 2073600
+    }
+  }
+}

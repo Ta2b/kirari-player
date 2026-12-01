@@ -1,0 +1,103 @@
+Test project /tmp/kirari-rife-verdict-v3.9Xrwaa/build
+      Start 1136: backend_tensorrt: Backend TensorRT : le vrai SPAN d'AnimeJaNai face à l'interpréteur FP32 (B40-03)
+      Start 1161: backend_tensorrt: RIFE fusionné : les noyaux CUDA suivent la référence CPU en double
+      Start 1155: backend_tensorrt: DistilDRBA fusionné : les noyaux de réduction sont exacts
+ 1/49 Test #1155: backend_tensorrt: DistilDRBA fusionné : les noyaux de réduction sont exacts ................................................   Passed    0.40 sec
+      Start 1134: backend_tensorrt: Backend TensorRT : le SPAN FP8 rejoué par graphe rend la même image que le lancement direct
+ 2/49 Test #1134: backend_tensorrt: Backend TensorRT : le SPAN FP8 rejoué par graphe rend la même image que le lancement direct ..............   Passed    0.17 sec
+      Start 1143: backend_tensorrt: Backend TensorRT : sortie YUV de l'export contre la référence
+ 3/49 Test #1161: backend_tensorrt: RIFE fusionné : les noyaux CUDA suivent la référence CPU en double ......................................   Passed    0.66 sec
+      Start 1128: backend_tensorrt: Backend TensorRT : ingestion des images du décodage logiciel, comme celles de NVDEC
+ 4/49 Test #1136: backend_tensorrt: Backend TensorRT : le vrai SPAN d'AnimeJaNai face à l'interpréteur FP32 (B40-03) .........................   Passed    0.69 sec
+      Start 1144: backend_tensorrt: Backend TensorRT : un grand splat conserve ses plans et sa couverture
+ 5/49 Test #1143: backend_tensorrt: Backend TensorRT : sortie YUV de l'export contre la référence ............................................   Passed    0.29 sec
+      Start 1137: backend_tensorrt: Backend TensorRT : les splats d'un instant en un passage, l'instant rempli
+ 6/49 Test #1128: backend_tensorrt: Backend TensorRT : ingestion des images du décodage logiciel, comme celles de NVDEC .......................   Passed    0.28 sec
+      Start 1146: backend_tensorrt: Backend TensorRT : warp avec le flot en L2 persistant (--warp-l2), la même image
+ 7/49 Test #1144: backend_tensorrt: Backend TensorRT : un grand splat conserve ses plans et sa couverture ......................................   Passed    0.32 sec
+      Start 1151: backend_tensorrt: Backend TensorRT : write_yuv refuse une cible hors contrat
+ 8/49 Test #1137: backend_tensorrt: Backend TensorRT : les splats d'un instant en un passage, l'instant rempli .................................   Passed    0.26 sec
+      Start 1149: backend_tensorrt: Backend TensorRT : warp exact par défaut, même aux largeurs des objets texture (C01-01)
+ 9/49 Test #1146: backend_tensorrt: Backend TensorRT : warp avec le flot en L2 persistant (--warp-l2), la même image ..........................   Passed    0.27 sec
+      Start 1126: backend_tensorrt: Backend TensorRT : ingestion NV12 BT.709 contre la référence
+10/49 Test #1151: backend_tensorrt: Backend TensorRT : write_yuv refuse une cible hors contrat .................................................   Passed    0.26 sec
+      Start 1150: backend_tensorrt: Backend TensorRT : warp par objets texture (--filtered-warp), deux pixels par fil
+11/49 Test #1149: backend_tensorrt: Backend TensorRT : warp exact par défaut, même aux largeurs des objets texture (C01-01) ..................   Passed    0.27 sec
+      Start 1133: backend_tensorrt: Backend TensorRT : le 4:4:4 du décodage logiciel garde sa chroma entière (B01-03)
+12/49 Test #1126: backend_tensorrt: Backend TensorRT : ingestion NV12 BT.709 contre la référence .............................................   Passed    0.25 sec
+      Start 1135: backend_tensorrt: Backend TensorRT : le SPAN reprend un même masque avec un nouveau fond
+13/49 Test #1150: backend_tensorrt: Backend TensorRT : warp par objets texture (--filtered-warp), deux pixels par fil ..........................   Passed    0.28 sec
+      Start 1129: backend_tensorrt: Backend TensorRT : l'entrée de la paire de GMFSS, a puis b dans leur fenêtre, bords recopiés
+14/49 Test #1133: backend_tensorrt: Backend TensorRT : le 4:4:4 du décodage logiciel garde sa chroma entière (B01-03) ........................   Passed    0.22 sec
+      Start 1132: backend_tensorrt: Backend TensorRT : le 4:2:2 du décodage logiciel n'est suréchantillonné qu'en largeur (B01-03)
+15/49 Test #1135: backend_tensorrt: Backend TensorRT : le SPAN reprend un même masque avec un nouveau fond ....................................   Passed    0.29 sec
+      Start 1123: backend_tensorrt: Backend TensorRT : analyse d'une image pour le grade, contre la référence
+16/49 Test #1129: backend_tensorrt: Backend TensorRT : l'entrée de la paire de GMFSS, a puis b dans leur fenêtre, bords recopiés ............   Passed    0.24 sec
+      Start 1120: backend_tensorrt: Backend TensorRT : GMFSS, le décor fixe de la clé repris des sources, comme la référence
+17/49 Test #1132: backend_tensorrt: Backend TensorRT : le 4:2:2 du décodage logiciel n'est suréchantillonné qu'en largeur (B01-03) ..........   Passed    0.22 sec
+      Start 1148: backend_tensorrt: Backend TensorRT : warp et mélange par le mouvement, contre la référence
+18/49 Test #1123: backend_tensorrt: Backend TensorRT : analyse d'une image pour le grade, contre la référence ................................   Passed    0.27 sec
+      Start 1130: backend_tensorrt: Backend TensorRT : l'ingestion suit le filtre de chroma et le siting (B03-02)
+19/49 Test #1120: backend_tensorrt: Backend TensorRT : GMFSS, le décor fixe de la clé repris des sources, comme la référence ...............   Passed    0.28 sec
+      Start 1121: backend_tensorrt: Backend TensorRT : GMFSS, splat sur la grille du mouvement et composition à la taille de travail
+20/49 Test #1148: backend_tensorrt: Backend TensorRT : warp et mélange par le mouvement, contre la référence ................................   Passed    0.26 sec
+      Start 1125: backend_tensorrt: Backend TensorRT : entrée de RIFE, 11 plans remplis, puis recadrage de la fenêtre
+21/49 Test #1130: backend_tensorrt: Backend TensorRT : l'ingestion suit le filtre de chroma et le siting (B03-02) ..............................   Passed    0.29 sec
+      Start 1147: backend_tensorrt: Backend TensorRT : warp avec le mouvement d'ensemble, contre la référence
+22/49 Test #1125: backend_tensorrt: Backend TensorRT : entrée de RIFE, 11 plans remplis, puis recadrage de la fenêtre ........................   Passed    0.25 sec
+      Start 1139: backend_tensorrt: Backend TensorRT : réduction Area de moitié, celle de l'échelle par paire
+23/49 Test #1121: backend_tensorrt: Backend TensorRT : GMFSS, splat sur la grille du mouvement et composition à la taille de travail ..........   Passed    0.30 sec
+      Start 1140: backend_tensorrt: Backend TensorRT : réduction Area fusionnée à l'ingestion, rapport 1,5 (1080p vers 720p)
+24/49 Test #1147: backend_tensorrt: Backend TensorRT : warp avec le mouvement d'ensemble, contre la référence ................................   Passed    0.29 sec
+      Start 1159: backend_tensorrt: GMFSS : un splat indexé dense réutilise les poids sans mélanger les sources
+25/49 Test #1139: backend_tensorrt: Backend TensorRT : réduction Area de moitié, celle de l'échelle par paire ...............................   Passed    0.28 sec
+      Start 1145: backend_tensorrt: Backend TensorRT : un paquet SPAN FP8 inutilisable est refusé par son nom, sans noyau lancé
+26/49 Test #1140: backend_tensorrt: Backend TensorRT : réduction Area fusionnée à l'ingestion, rapport 1,5 (1080p vers 720p) ................   Passed    0.28 sec
+      Start 1142: backend_tensorrt: Backend TensorRT : signaux de l'export écrits par le GPU dans une page enregistrée
+27/49 Test #1159: backend_tensorrt: GMFSS : un splat indexé dense réutilise les poids sans mélanger les sources .............................   Passed    0.26 sec
+      Start 1124: backend_tensorrt: Backend TensorRT : détruire un tenseur pendant 50 ms de travail en vol rend la main en moins de 2 ms
+28/49 Test #1142: backend_tensorrt: Backend TensorRT : signaux de l'export écrits par le GPU dans une page enregistrée .......................   Passed    0.26 sec
+      Start 1157: backend_tensorrt: Envois depuis l'hôte : la même source ingérée deux fois n'est envoyée qu'une fois (C32-03)
+29/49 Test #1145: backend_tensorrt: Backend TensorRT : un paquet SPAN FP8 inutilisable est refusé par son nom, sans noyau lancé ..............   Passed    0.30 sec
+      Start 1152: backend_tensorrt: Bibliothèque de warp : flot grossier avec confiance, puis caméra en Catmull-Rom
+30/49 Test #1152: backend_tensorrt: Bibliothèque de warp : flot grossier avec confiance, puis caméra en Catmull-Rom ..........................   Passed    0.19 sec
+      Start 1138: backend_tensorrt: Backend TensorRT : mesures d'une paire, coupe de scène et pire bloc
+31/49 Test #1157: backend_tensorrt: Envois depuis l'hôte : la même source ingérée deux fois n'est envoyée qu'une fois (C32-03) ............   Passed    0.23 sec
+      Start 1122: backend_tensorrt: Backend TensorRT : agrandissement Spline36, celui de l'image du milieu de GMFSS
+32/49 Test #1124: backend_tensorrt: Backend TensorRT : détruire un tenseur pendant 50 ms de travail en vol rend la main en moins de 2 ms ......   Passed    0.34 sec
+      Start 1119: backend_tensorrt: Backend TensorRT : ABI et refus nommés
+33/49 Test #1138: backend_tensorrt: Backend TensorRT : mesures d'une paire, coupe de scène et pire bloc .......................................   Passed    0.26 sec
+      Start 1141: backend_tensorrt: Backend TensorRT : réductions triangle et cubiques fusionnées, contre la référence
+34/49 Test #1122: backend_tensorrt: Backend TensorRT : agrandissement Spline36, celui de l'image du milieu de GMFSS ............................   Passed    0.28 sec
+      Start 1127: backend_tensorrt: Backend TensorRT : ingestion avec débandage fusionné, tampons agrandis en cours de route
+35/49 Test #1119: backend_tensorrt: Backend TensorRT : ABI et refus nommés ....................................................................   Passed    0.24 sec
+      Start 1158: backend_tensorrt: GMFSS : normalisation des splats directement dans les canaux par pixel
+36/49 Test #1141: backend_tensorrt: Backend TensorRT : réductions triangle et cubiques fusionnées, contre la référence .....................   Passed    0.29 sec
+      Start 1131: backend_tensorrt: Backend TensorRT : l'écriture de l'anneau en RGB10A2 suit kernels/spec/ring_pack.h au bit près
+37/49 Test #1158: backend_tensorrt: GMFSS : normalisation des splats directement dans les canaux par pixel .....................................   Passed    0.26 sec
+      Start 1160: backend_tensorrt: Minutage GPU : une paire restée ouverte ou finie sur une autre file ne compte pas (B01-06)
+38/49 Test #1127: backend_tensorrt: Backend TensorRT : ingestion avec débandage fusionné, tampons agrandis en cours de route .................   Passed    0.31 sec
+      Start 1154: backend_tensorrt: CUDA : une erreur collante est un appareil perdu, les autres un appel refusé
+39/49 Test #1154: backend_tensorrt: CUDA : une erreur collante est un appareil perdu, les autres un appel refusé ..............................   Passed    0.03 sec
+      Start 1153: backend_tensorrt: CUDA : l'erreur collante de l'essai est conservée sans état runtime ni flux
+40/49 Test #1153: backend_tensorrt: CUDA : l'erreur collante de l'essai est conservée sans état runtime ni flux ..............................   Passed    0.04 sec
+      Start 1118: backend_tensorrt: Activations partagées : un refus d'agrandir garde la zone des moteurs déjà posés (B01-01)
+41/49 Test #1118: backend_tensorrt: Activations partagées : un refus d'agrandir garde la zone des moteurs déjà posés (B01-01) ..............   Passed    0.00 sec
+      Start 1116: backend_tensorrt: Activations partagées : la zone grandit, l'ancienne est rendue et la génération change (B01-09)
+42/49 Test #1116: backend_tensorrt: Activations partagées : la zone grandit, l'ancienne est rendue et la génération change (B01-09) .........   Passed    0.00 sec
+      Start 1114: backend_tensorrt: Activations partagées : deux moteurs fusionnés, deux régions, deux encodages gardés
+43/49 Test #1114: backend_tensorrt: Activations partagées : deux moteurs fusionnés, deux régions, deux encodages gardés ....................   Passed    0.00 sec
+      Start 1162: backend_tensorrt: Voies de calcul : deux voies à partir de 7,5 Gio de mémoire et 5 Gio libres (C01-09)
+44/49 Test #1162: backend_tensorrt: Voies de calcul : deux voies à partir de 7,5 Gio de mémoire et 5 Gio libres (C01-09) .....................   Passed    0.00 sec
+      Start 1117: backend_tensorrt: Activations partagées : sans mémoire du tout, refus et zone vide
+45/49 Test #1117: backend_tensorrt: Activations partagées : sans mémoire du tout, refus et zone vide .........................................   Passed    0.00 sec
+      Start 1156: backend_tensorrt: Envois depuis l'hôte : disposition des plans, tailles impaires comprises (B01-09)
+46/49 Test #1156: backend_tensorrt: Envois depuis l'hôte : disposition des plans, tailles impaires comprises (B01-09) .........................   Passed    0.00 sec
+      Start 1115: backend_tensorrt: Activations partagées : l'encodage gardé tient tant qu'aucun moteur n'écrit au-dessus de lui (C03-01)
+47/49 Test #1115: backend_tensorrt: Activations partagées : l'encodage gardé tient tant qu'aucun moteur n'écrit au-dessus de lui (C03-01) ...   Passed    0.00 sec
+48/49 Test #1131: backend_tensorrt: Backend TensorRT : l'écriture de l'anneau en RGB10A2 suit kernels/spec/ring_pack.h au bit près ...........   Passed    0.19 sec
+49/49 Test #1160: backend_tensorrt: Minutage GPU : une paire restée ouverte ou finie sur une autre file ne compte pas (B01-06) ................   Passed    0.19 sec
+
+100% tests passed out of 49
+
+Total Test time (real) =   3.95 sec

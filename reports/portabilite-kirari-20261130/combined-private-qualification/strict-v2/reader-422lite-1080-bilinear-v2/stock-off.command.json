@@ -1,0 +1,58 @@
+{
+  "argv": [
+    "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/portable-combined-wide-tfix-v1/stage/kirari",
+    "play",
+    "/home/ta2b/Downloads/[MTBB] Shingeki no Kyojin S1 (BD 1080p)/[MTBB] Shingeki no Kyojin - 01v2 (BD 1080p) [0FE64CCD].mkv",
+    "--debug",
+    "--mute",
+    "--no-resume",
+    "--present=wayland",
+    "--window=1280x720",
+    "--seconds=6",
+    "--start=220",
+    "--work-height=1080",
+    "--sdr",
+    "--motion=rife",
+    "--no-span-native",
+    "--no-scene-map",
+    "--no-shot-cuts",
+    "--rife=2",
+    "--rife-image",
+    "--model=/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/portable-combined-wide-tfix-v1/stage/models/onnx/2x_AnimeJaNai_HD_V3.1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx",
+    "--rife-model=/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/portable-combined-wide-tfix-v1/stage/models/rife/rife_v4.22_lite.onnx",
+    "--data-dir=/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/portable-combined-qualification-v2/readers-bilinear-v2/422lite-1080/stock-off/settings",
+    "--stats=/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/combined-private-qualification/strict-v2/reader-422lite-1080-bilinear-v2/stock-off.tsv"
+  ],
+  "mixed": false,
+  "tfix": false,
+  "plans_before": {
+    "vulkan/2x_AnimeJaNai_HD_V3.1_Balanced_SPANF3_b8f64_unshuffle_fp16-b29b2451673ccf33.ajpvk": {
+      "sha256": "9964f00d2d35acd6284e26fde171280d9b036911597754f3628ad3dbd6718574",
+      "bytes": 3912345
+    },
+    "vulkan/rife_v4.22_lite-58d9e0b2a0afd62d.ajpvk": {
+      "sha256": "b231e6178f6fc6b120c8cc63bfb72e4992110ed7f9b8cc171c6d5487465b35e5",
+      "bytes": 19545974
+    }
+  },
+  "inventory_before": {
+    "2x_AnimeJaNai_HD_V3.1_Balanced_SPANF3_b8f64_unshuffle_fp16-b29b2451673ccf33.ajpvk": {
+      "sha256": "9964f00d2d35acd6284e26fde171280d9b036911597754f3628ad3dbd6718574",
+      "bytes": 3912345,
+      "mtime_ns": 1796066370337603224,
+      "inode": 5682430
+    },
+    "autotune.tsv": {
+      "sha256": "6d491e20b3b8b838da61aeb4068325728d319bd60f367462ee302af42d70c95e",
+      "bytes": 13100,
+      "mtime_ns": 1796066370416331088,
+      "inode": 5682432
+    },
+    "rife_v4.22_lite-58d9e0b2a0afd62d.ajpvk": {
+      "sha256": "b231e6178f6fc6b120c8cc63bfb72e4992110ed7f9b8cc171c6d5487465b35e5",
+      "bytes": 19545974,
+      "mtime_ns": 1796066370381011212,
+      "inode": 5682431
+    }
+  }
+}

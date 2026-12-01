@@ -1,0 +1,21 @@
+{
+  "case": "422lite-1080",
+  "fixture": "nia1080",
+  "cache_before": {
+    "autotune.tsv": {
+      "sha256": "6d491e20b3b8b838da61aeb4068325728d319bd60f367462ee302af42d70c95e",
+      "bytes": 13100,
+      "inode": 5635005,
+      "mtime_ns": 1796063606273604881
+    },
+    "rife_v4.22_lite-58d9e0b2a0afd62d.ajpvk": {
+      "sha256": "e666ba5c33ce7eda62abe259c17057814f0738170fb6200d9c7be8b65ff3aed7",
+      "bytes": 19545974,
+      "inode": 5635013,
+      "mtime_ns": 1796063609018645509
+    }
+  },
+  "prepare_sha256": "8c59f6586117accfbca5ba7d6aeaefdf0b26ffffa64e6976e654420a210a92e2",
+  "gpu_accessed": false,
+  "planned_local_catalog_cold": false
+}

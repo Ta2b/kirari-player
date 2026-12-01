@@ -1,0 +1,22 @@
+device	NVIDIA GeForce RTX 4070 Ti	runtime	wgpu<spirv>	fingerprint	spirv_4318_10114	timing	device
+physical_device	Some(PhysicalDevice { pci_address: Some(PciAddress { domain: 0, bus: 1, device: 0, function: 0 }), luid: None, registry_entry_id: None, vendor: Some(Nvidia) })	index	0
+resident_payload_bytes	72585308
+parity	warp	count	8294400	bad	0	max_abs	0.000000000e0
+measure	warp	batch	4
+gpu_us_1	619.264000
+gpu_us_1	593.920000
+gpu_us_1	595.200000
+gpu_us_1	595.712000
+gpu_us_1	613.376000
+gpu_us_1	732.416000
+gpu_us_1	649.984000
+gpu_us_1	648.192000
+gpu_us_2	592.384000
+gpu_us_2	658.944000
+gpu_us_2	723.200000
+gpu_us_2	1142.528000
+gpu_us_2	838.400000
+gpu_us_2	602.368000
+gpu_us_2	793.088000
+gpu_us_2	593.920000
+parity	warp	count	8294400	bad	0	max_abs	0.000000000e0

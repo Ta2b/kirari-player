@@ -1,0 +1,14 @@
+{
+  "case": "22x18-full-native-conf-held",
+  "exitcode": 0,
+  "output_sha256": "39010518e8b5d04f162b5f7429f34edc2ddcbcb1106a71a21aad705d55fe8579",
+  "expected_sha256": "39010518e8b5d04f162b5f7429f34edc2ddcbcb1106a71a21aad705d55fe8579",
+  "pass": true,
+  "exact": true,
+  "metrics": [
+    53028,
+    0,
+    0,
+    0
+  ]
+}

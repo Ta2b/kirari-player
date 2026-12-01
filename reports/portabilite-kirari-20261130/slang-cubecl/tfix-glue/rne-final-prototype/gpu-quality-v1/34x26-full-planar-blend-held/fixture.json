@@ -1,0 +1,19 @@
+{
+  "w": 34,
+  "h": 26,
+  "half": false,
+  "native": false,
+  "stage": "blend",
+  "kind": "held",
+  "zone_and_output_codes": 87260,
+  "invalid_support_positions": 0,
+  "partial_support_positions": 0,
+  "gate": "exact except motion RGB blend output <=1 FP16 ULP",
+  "sha256": {
+    "final.ref.f16": "82f766570a7f982910480b72fa8ed219736ce12109e845be0c41b6b7911d8f6f",
+    "zone.f16": "608b2f6690b16cde4c9f436f34d10f1bc9208f7ca8b0df157e2d084d78dc2ea0",
+    "rgb.f16": "07e8c717531e681663fe1428cb313ab8af334e845be89bb4aad98eeca8fbe80a",
+    "packs.f16": "49a30084a81e070b847bce52cbaea83b58a359b4c62db80664aefeffeb8e3dcd",
+    "shape.u32": "ce79d9888a5b02ece674aaf73240b9f1395eb40e6e751c130304f7aece8a88af"
+  }
+}

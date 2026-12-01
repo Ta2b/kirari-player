@@ -1,0 +1,61 @@
+{
+  "graph": "temporalfix",
+  "target": "ada",
+  "source_sha256": "99aae9393d94449987e71546d24d66c7c0c030e4e060476d0bb80113cad3b601",
+  "torch_mlir_sha256": "9af12de1f1e21daf035ebe3d0df297f6d691b5f124742fea95c05caa89e0ac83",
+  "inputs": [
+    {
+      "name": "/aligner/blocks.2/Concat_output_0",
+      "type": "FLOAT16",
+      "shape": [
+        1,
+        26,
+        270,
+        480
+      ]
+    }
+  ],
+  "outputs": [
+    {
+      "name": "/aligner/blocks.2/out_conv/Conv_output_0",
+      "type": "FLOAT16",
+      "shape": [
+        1,
+        11,
+        68,
+        120
+      ]
+    }
+  ],
+  "method": "remove target WGP mma capability list only; keep compute/storage FP16 and all other bytes",
+  "execution": "not-run",
+  "executable_sources": {
+    "returncode": 0,
+    "sha256": "231f947b583588ade763593788a93f099d08baaeaf624711c74c38f552591a42",
+    "bytes": 215574
+  },
+  "modified_executable_sources": {
+    "sha256": "689fcc2db7cce5b8d8b3e1dd8f2ab217f207e7dca165dea38cc6d86d75b03e52",
+    "removed_lists": 14,
+    "removed_mma_types": [
+      "mma = [<NV_MMA_SYNC_F32_16x8x16_F16>, <NV_MMA_SYNC_F16_16x8x16_F16>, <NV_MMA_SYNC_F32_16x8x16_BF16>, <NV_MMA_SYNC_F32_16x8x32_F8E4M3FN>, <NV_MMA_SYNC_F32_16x8x32_F8E5M2>, <NV_WMMA_F32_16x16x16_F16>, <NV_WMMA_F16_16x16x16_F16>]"
+    ]
+  },
+  "executable_configurations": {
+    "returncode": 0,
+    "sha256": "9b04136a8b39b302e75ecaf1066c3c56edbd892014a7d5c3474a5c1b4f7fc164",
+    "bytes": 220523,
+    "translation_pipelines": [
+      "#iree_codegen.translation_info<pipeline = #iree_gpu.spirv_pipeline<BaseDistribute",
+      "#iree_codegen.translation_info<pipeline = #iree_gpu.spirv_pipeline<BaseVectorize",
+      "#iree_codegen.translation_info<pipeline = #iree_gpu.spirv_pipeline<MatmulPromoteVectorize"
+    ]
+  },
+  "compile": {
+    "returncode": 0,
+    "log": "temporalfix-ada-no-mma-target-compile.log",
+    "artifact": "temporalfix-ada-no-mma-target.vmfb",
+    "bytes": 201125,
+    "sha256": "6794798b774b99c6cb0164c7d282598cfe1824b8def080c59a21f52516af6428"
+  }
+}

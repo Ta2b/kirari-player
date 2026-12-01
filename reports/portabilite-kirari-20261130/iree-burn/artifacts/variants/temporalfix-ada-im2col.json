@@ -1,0 +1,42 @@
+{
+  "graph": "temporalfix",
+  "source_sha256": "99aae9393d94449987e71546d24d66c7c0c030e4e060476d0bb80113cad3b601",
+  "mlir_sha256": "9af12de1f1e21daf035ebe3d0df297f6d691b5f124742fea95c05caa89e0ac83",
+  "input": [
+    {
+      "name": "/aligner/blocks.2/Concat_output_0",
+      "type": "FLOAT16",
+      "shape": [
+        1,
+        26,
+        270,
+        480
+      ]
+    }
+  ],
+  "output": [
+    {
+      "name": "/aligner/blocks.2/out_conv/Conv_output_0",
+      "type": "FLOAT16",
+      "shape": [
+        1,
+        11,
+        68,
+        120
+      ]
+    }
+  ],
+  "target": "ada",
+  "flags": [
+    "--iree-hal-target-device=vulkan",
+    "--iree-vulkan-target=ada",
+    "--iree-vulkan-dispatch-abi=descriptors",
+    "--iree-opt-numeric-precision-reduction=false",
+    "--iree-global-opt-use-im2col-for-convs=true"
+  ],
+  "compile": {
+    "returncode": 1,
+    "log": "temporalfix-ada-im2col.log"
+  },
+  "execution": "not-run"
+}

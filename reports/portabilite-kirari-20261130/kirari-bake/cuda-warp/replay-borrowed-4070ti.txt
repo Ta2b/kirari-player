@@ -1,0 +1,2 @@
+gpu="NVIDIA GeForce RTX 4070 Ti" cuda_edge=0->1 dispatches_par_rejeu=2 soumissions=2 sorties_par_rejeu=2 valeurs_par_sortie=1581 cstep=528,528 oracle_bit_exact=1 gardes_intactes=1
+device=borrowed_kirari_vkdevice file_kirari_valide_apres_arret_ncnn=1

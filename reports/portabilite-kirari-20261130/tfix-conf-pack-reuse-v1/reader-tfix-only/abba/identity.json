@@ -1,0 +1,21 @@
+{
+  "prepare_sha256": "98106eb3365b209f960d3c8479e217671037b03d1476b7614fb73dee59903938",
+  "schedule": [
+    [
+      "base",
+      "a1"
+    ],
+    [
+      "candidate",
+      "b1"
+    ],
+    [
+      "candidate",
+      "b2"
+    ],
+    [
+      "base",
+      "a2"
+    ]
+  ]
+}

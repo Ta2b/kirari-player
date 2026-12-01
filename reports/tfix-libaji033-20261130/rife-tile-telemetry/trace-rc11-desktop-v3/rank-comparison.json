@@ -1,0 +1,119 @@
+{
+  "layers": 171,
+  "same_winner": 156,
+  "changes": [
+    {
+      "piece": 4,
+      "layer": 6,
+      "b_in_a": 2,
+      "a_in_b": 2
+    },
+    {
+      "piece": 4,
+      "layer": 9,
+      "b_in_a": 2,
+      "a_in_b": 2
+    },
+    {
+      "piece": 5,
+      "layer": 10,
+      "b_in_a": 2,
+      "a_in_b": 2
+    },
+    {
+      "piece": 2,
+      "layer": 0,
+      "b_in_a": 2,
+      "a_in_b": 2
+    },
+    {
+      "piece": 2,
+      "layer": 3,
+      "b_in_a": 2,
+      "a_in_b": 3
+    },
+    {
+      "piece": 2,
+      "layer": 4,
+      "b_in_a": 3,
+      "a_in_b": 2
+    },
+    {
+      "piece": 2,
+      "layer": 5,
+      "b_in_a": 2,
+      "a_in_b": 2
+    },
+    {
+      "piece": 2,
+      "layer": 6,
+      "b_in_a": 2,
+      "a_in_b": 2
+    },
+    {
+      "piece": 2,
+      "layer": 7,
+      "b_in_a": 2,
+      "a_in_b": 2
+    },
+    {
+      "piece": 2,
+      "layer": 8,
+      "b_in_a": 2,
+      "a_in_b": 2
+    },
+    {
+      "piece": 3,
+      "layer": 3,
+      "b_in_a": 2,
+      "a_in_b": 2
+    },
+    {
+      "piece": 3,
+      "layer": 8,
+      "b_in_a": 2,
+      "a_in_b": 2
+    },
+    {
+      "piece": 5,
+      "layer": 0,
+      "b_in_a": 2,
+      "a_in_b": 2
+    },
+    {
+      "piece": 1,
+      "layer": 8,
+      "b_in_a": 2,
+      "a_in_b": 2
+    },
+    {
+      "piece": 5,
+      "layer": 0,
+      "b_in_a": 2,
+      "a_in_b": 2
+    }
+  ],
+  "top_k": {
+    "1": [
+      156,
+      156
+    ],
+    "2": [
+      170,
+      170
+    ],
+    "3": [
+      171,
+      171
+    ],
+    "4": [
+      171,
+      171
+    ],
+    "8": [
+      171,
+      171
+    ]
+  },
+  "scope": "deux démarrages de diagnostic avec KWin, même forme et mêmes poids, aucune qualification débit"
+}

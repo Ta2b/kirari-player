@@ -1,0 +1,162 @@
+{
+  "scope": "diagnostic GPU, bureau actif, graph replay fen\u00eatre first013, cache source/encodeur r\u00e9sident; table CPU hors chrono; pas de lecteur",
+  "complete": true,
+  "quality_pass": true,
+  "passes": [
+    {
+      "pass": 0,
+      "order": [
+        "N6",
+        "N2",
+        "N2",
+        "N6"
+      ],
+      "N6": {
+        "n": 120,
+        "p50_ms": 2.422045,
+        "p95_ms": 2.922624,
+        "p99_ms": 9.104640000000007
+      },
+      "N2": {
+        "n": 120,
+        "p50_ms": 2.0198400000000003,
+        "p95_ms": 2.078752,
+        "p99_ms": 2.0985663
+      },
+      "gain": {
+        "p50_gain_pct": 16.60600855888307,
+        "p95_gain_pct": 28.873779179258086,
+        "p99_gain_pct": 76.95058453711516
+      },
+      "diagnostic_gate": true,
+      "runs": [
+        {
+          "run": 0,
+          "arm": "N6",
+          "n": 60,
+          "p50_ms": 2.436065,
+          "p95_ms": 3.197640999999989,
+          "p99_ms": 9.763985
+        },
+        {
+          "run": 1,
+          "arm": "N2",
+          "n": 60,
+          "p50_ms": 2.024625,
+          "p95_ms": 2.069993,
+          "p99_ms": 2.2974916999999984
+        },
+        {
+          "run": 2,
+          "arm": "N2",
+          "n": 60,
+          "p50_ms": 2.016255,
+          "p95_ms": 2.078771,
+          "p99_ms": 2.0853333
+        },
+        {
+          "run": 3,
+          "arm": "N6",
+          "n": 60,
+          "p50_ms": 2.422045,
+          "p95_ms": 2.848051,
+          "p99_ms": 3.1047020999999986
+        }
+      ]
+    },
+    {
+      "pass": 1,
+      "order": [
+        "N2",
+        "N6",
+        "N6",
+        "N2"
+      ],
+      "N6": {
+        "n": 120,
+        "p50_ms": 2.43344,
+        "p95_ms": 3.3542875,
+        "p99_ms": 3.4205967
+      },
+      "N2": {
+        "n": 120,
+        "p50_ms": 2.0183,
+        "p95_ms": 2.078212,
+        "p99_ms": 2.2595785000000004
+      },
+      "gain": {
+        "p50_gain_pct": 17.059800118350978,
+        "p95_gain_pct": 38.04311645915861,
+        "p99_gain_pct": 33.9419786027391
+      },
+      "diagnostic_gate": true,
+      "runs": [
+        {
+          "run": 0,
+          "arm": "N2",
+          "n": 60,
+          "p50_ms": 2.0183,
+          "p95_ms": 2.078212,
+          "p99_ms": 2.241073199999999
+        },
+        {
+          "run": 1,
+          "arm": "N6",
+          "n": 60,
+          "p50_ms": 2.37288,
+          "p95_ms": 2.931859499999999,
+          "p99_ms": 3.3618696999999997
+        },
+        {
+          "run": 2,
+          "arm": "N6",
+          "n": 60,
+          "p50_ms": 2.553855,
+          "p95_ms": 3.3577945,
+          "p99_ms": 3.4745004999999995
+        },
+        {
+          "run": 3,
+          "arm": "N2",
+          "n": 60,
+          "p50_ms": 2.019215,
+          "p95_ms": 2.0705240000000003,
+          "p99_ms": 2.1756289999999994
+        }
+      ]
+    }
+  ],
+  "desk_telemetry": {
+    "before": [
+      {
+        "uuid": "GPU-734b8f77-0247-bd1e-82eb-5a94bb031e31",
+        "name": "NVIDIA GeForce RTX 4070 Ti",
+        "driver_version": "620.70.06",
+        "temperature.gpu": "40.02",
+        "power.draw [W]": "29.91 W",
+        "utilization.gpu [%]": "16 %",
+        "memory.used [MiB]": "2206 MiB",
+        "memory.total [MiB]": "12282 MiB"
+      }
+    ],
+    "after": [
+      {
+        "uuid": "GPU-734b8f77-0247-bd1e-82eb-5a94bb031e31",
+        "name": "NVIDIA GeForce RTX 4070 Ti",
+        "driver_version": "620.70.06",
+        "temperature.gpu": "45.00",
+        "power.draw [W]": "76.76 W",
+        "utilization.gpu [%]": "4 %",
+        "memory.used [MiB]": "2205 MiB",
+        "memory.total [MiB]": "12282 MiB"
+      }
+    ],
+    "sample_count": 14,
+    "during_global_gpu_util_min_pct": 4.0,
+    "during_global_gpu_util_max_pct": 100.0,
+    "same_compute_processes_pre_post": true
+  },
+  "desktop_timing_candidate": true,
+  "qualified_for_production": false,
+  "warning": "T\u00e9l\u00e9m\u00e9trie globale pendant mesure inclut notre calcul ; pas de soustraction du bureau. 120 \u00e9chantillons par bras/passage, corr\u00e9l\u00e9s dans les runs."
+}

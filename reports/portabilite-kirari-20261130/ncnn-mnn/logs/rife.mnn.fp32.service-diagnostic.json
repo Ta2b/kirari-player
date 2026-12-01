@@ -1,0 +1,57 @@
+{
+  "status": "REJECTED_NONIDENTICAL_RESIDENT_OUTPUT",
+  "fixture": "rife425-b4",
+  "precision": "fp32",
+  "untimed_metrics": {
+    "shape": [
+      1,
+      52,
+      192,
+      320
+    ],
+    "reference_shape": [
+      1,
+      52,
+      192,
+      320
+    ],
+    "dtype": "float32",
+    "atol": 0.0001,
+    "rtol": 0.0001,
+    "pass": true,
+    "finite": true,
+    "max_abs": 2.193450927734375e-05,
+    "rmse": 9.361718968722785e-07,
+    "outside_tolerance": 0,
+    "elements": 3194880
+  },
+  "timed_metrics": {
+    "shape": [
+      1,
+      52,
+      192,
+      320
+    ],
+    "reference_shape": [
+      1,
+      52,
+      192,
+      320
+    ],
+    "dtype": "float32",
+    "atol": 0.0001,
+    "rtol": 0.0001,
+    "pass": false,
+    "finite": true,
+    "max_abs": 749580.0365864038,
+    "rmse": 63661.62432844744,
+    "outside_tolerance": 3194879,
+    "elements": 3194880
+  },
+  "untimed_output_sha256_raw_le": "5f6c2dda4e87c4ef9820c870b64248224843237e7ee1fbe88a1f3ccfa37a5a11",
+  "timed_output_sha256_raw_le": "81e2181e64e5dfd5c592420d74c022a6ce97eaa10427cb8cb322a6fdd943cf22",
+  "prior_receipt_sha256": "9b318e00ae849b4eaa9c0de159277708e61906600738e6aeb61bbc1c7a42acbe",
+  "model_sha256": "71cb3f3cca682532e5d87c75db05c711f8d5b8f62c7e69ac11711015d100f4e1",
+  "input_sha256_raw_le": "e0b965b5dc3c0a4f43bef0d7b1036790b3553871a8cb86bf93535854b5493cee",
+  "oracle_output_sha256_raw_le": "4df7d775de80d9e39fef13b7fd3651d20b39eda5183414e8c759a72d361c8225"
+}

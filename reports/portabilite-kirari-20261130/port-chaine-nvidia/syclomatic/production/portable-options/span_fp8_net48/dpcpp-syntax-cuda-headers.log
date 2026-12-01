@@ -1,0 +1,121 @@
+In file included from reports/portabilite-kirari-20261130/port-chaine-nvidia/syclomatic/production/portable-options/span_fp8_net48/translated/gpu/cuda/backend/span_fp8_net48.dp.cpp:5:
+In file included from build/chantier-nvidia/portable-syclomatic-pool-20261130/tool/include/dpct/dpct.hpp:53:
+In file included from build/chantier-nvidia/portable-syclomatic-pool-20261130/tool/include/dpct/image.hpp:15:
+build/chantier-nvidia/portable-syclomatic-pool-20261130/tool/include/dpct/util.hpp:987:42: warning: 'ext_intel_gpu_eu_count_per_subslice' is deprecated: use ext::intel::info::device::gpu_eu_count_per_subslice instead [-Wdeprecated-declarations]
+  987 |         dev.get_info<sycl::info::device::ext_intel_gpu_eu_count_per_subslice>();
+      |                                          ^
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/portable-toolchains-v1/dpcpp/bin/compiler/../../include/sycl/info/device.hpp:499:8: note: 'ext_intel_gpu_eu_count_per_subslice' has been explicitly marked deprecated here
+  499 | struct __SYCL_DEPRECATED(
+      |        ^
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/portable-toolchains-v1/dpcpp/bin/compiler/../../include/sycl/detail/defines_elementary.hpp:66:38: note: expanded from macro '__SYCL_DEPRECATED'
+   66 | #define __SYCL_DEPRECATED(message) [[deprecated(message)]]
+      |                                      ^
+In file included from reports/portabilite-kirari-20261130/port-chaine-nvidia/syclomatic/production/portable-options/span_fp8_net48/translated/gpu/cuda/backend/span_fp8_net48.dp.cpp:5:
+In file included from build/chantier-nvidia/portable-syclomatic-pool-20261130/tool/include/dpct/dpct.hpp:53:
+build/chantier-nvidia/portable-syclomatic-pool-20261130/tool/include/dpct/image.hpp:801:26: warning: 'image<>' is deprecated: The SYCL 1.2.1 image class has been removed in SYCL 2020 [-Wdeprecated-declarations]
+  801 |       _image = new sycl::image<1>(
+      |                          ^
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/portable-toolchains-v1/dpcpp/bin/compiler/../../include/sycl/image.hpp:430:7: note: 'image<>' has been explicitly marked deprecated here
+  430 | class __SYCL2020_DEPRECATED(
+      |       ^
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/portable-toolchains-v1/dpcpp/bin/compiler/../../include/sycl/detail/defines_elementary.hpp:75:40: note: expanded from macro '__SYCL2020_DEPRECATED'
+   75 | #define __SYCL2020_DEPRECATED(message) __SYCL_DEPRECATED(message)
+      |                                        ^
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/portable-toolchains-v1/dpcpp/bin/compiler/../../include/sycl/detail/defines_elementary.hpp:66:38: note: expanded from macro '__SYCL_DEPRECATED'
+   66 | #define __SYCL_DEPRECATED(message) [[deprecated(message)]]
+      |                                      ^
+In file included from reports/portabilite-kirari-20261130/port-chaine-nvidia/syclomatic/production/portable-options/span_fp8_net48/translated/gpu/cuda/backend/span_fp8_net48.dp.cpp:5:
+In file included from build/chantier-nvidia/portable-syclomatic-pool-20261130/tool/include/dpct/dpct.hpp:53:
+build/chantier-nvidia/portable-syclomatic-pool-20261130/tool/include/dpct/image.hpp:806:26: warning: 'image<2>' is deprecated: The SYCL 1.2.1 image class has been removed in SYCL 2020 [-Wdeprecated-declarations]
+  806 |       _image = new sycl::image<2>(ptr, channel.get_channel_order(),
+      |                          ^
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/portable-toolchains-v1/dpcpp/bin/compiler/../../include/sycl/image.hpp:430:7: note: 'image<2>' has been explicitly marked deprecated here
+  430 | class __SYCL2020_DEPRECATED(
+      |       ^
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/portable-toolchains-v1/dpcpp/bin/compiler/../../include/sycl/detail/defines_elementary.hpp:75:40: note: expanded from macro '__SYCL2020_DEPRECATED'
+   75 | #define __SYCL2020_DEPRECATED(message) __SYCL_DEPRECATED(message)
+      |                                        ^
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/portable-toolchains-v1/dpcpp/bin/compiler/../../include/sycl/detail/defines_elementary.hpp:66:38: note: expanded from macro '__SYCL_DEPRECATED'
+   66 | #define __SYCL_DEPRECATED(message) [[deprecated(message)]]
+      |                                      ^
+In file included from reports/portabilite-kirari-20261130/port-chaine-nvidia/syclomatic/production/portable-options/span_fp8_net48/translated/gpu/cuda/backend/span_fp8_net48.dp.cpp:6:
+In file included from reports/portabilite-kirari-20261130/port-chaine-nvidia/syclomatic/production/portable-options/span_fp8_net48/translated/gpu/cuda/backend/span_fp8_body.dp.hpp:15:
+In file included from reports/portabilite-kirari-20261130/port-chaine-nvidia/syclomatic/production/portable-options/span_fp8_net48/translated/gpu/cuda/backend/span_fp8_kernels.dp.hpp:18:
+In file included from third_party/cutlass/include/cutlass/conv/kernel/default_conv2d_fprop.h:41:
+In file included from third_party/cutlass/include/cutlass/conv/kernel/default_conv2d.h:40:
+In file included from third_party/cutlass/include/cutlass/gemm/threadblock/default_mma.h:43:
+third_party/cutlass/include/cutlass/layout/permute.h:319:27: error: use of undeclared identifier 'blockIdx'
+  319 |     Index BMM_batch_idx = blockIdx.z;
+      |                           ^~~~~~~~
+third_party/cutlass/include/cutlass/layout/permute.h:382:27: error: use of undeclared identifier 'blockIdx'
+  382 |     Index BMM_batch_idx = blockIdx.z;
+      |                           ^~~~~~~~
+third_party/cutlass/include/cutlass/layout/permute.h:454:27: error: use of undeclared identifier 'blockIdx'
+  454 |     Index BMM_batch_idx = blockIdx.z;
+      |                           ^~~~~~~~
+third_party/cutlass/include/cutlass/layout/permute.h:515:27: error: use of undeclared identifier 'blockIdx'
+  515 |     Index BMM_batch_idx = blockIdx.z;
+      |                           ^~~~~~~~
+In file included from reports/portabilite-kirari-20261130/port-chaine-nvidia/syclomatic/production/portable-options/span_fp8_net48/translated/gpu/cuda/backend/span_fp8_net48.dp.cpp:6:
+In file included from reports/portabilite-kirari-20261130/port-chaine-nvidia/syclomatic/production/portable-options/span_fp8_net48/translated/gpu/cuda/backend/span_fp8_body.dp.hpp:15:
+In file included from reports/portabilite-kirari-20261130/port-chaine-nvidia/syclomatic/production/portable-options/span_fp8_net48/translated/gpu/cuda/backend/span_fp8_kernels.dp.hpp:18:
+In file included from third_party/cutlass/include/cutlass/conv/kernel/default_conv2d_fprop.h:41:
+In file included from third_party/cutlass/include/cutlass/conv/kernel/default_conv2d.h:40:
+In file included from third_party/cutlass/include/cutlass/gemm/threadblock/default_mma.h:45:
+In file included from third_party/cutlass/include/cutlass/transform/threadblock/predicated_tile_iterator_2dthreadtile.h:44:
+third_party/cutlass/include/cutlass/transform/thread/transpose.h:81:12: error: use of undeclared identifier '__byte_perm'
+   81 |       b0 = __byte_perm(a0, a1, 0x0040);
+      |            ^~~~~~~~~~~
+third_party/cutlass/include/cutlass/transform/thread/transpose.h:82:12: error: use of undeclared identifier '__byte_perm'
+   82 |       c0 = __byte_perm(a2, a3, 0x0040);
+      |            ^~~~~~~~~~~
+third_party/cutlass/include/cutlass/transform/thread/transpose.h:83:12: error: use of undeclared identifier '__byte_perm'
+   83 |       b0 = __byte_perm(b0, c0, 0x5410);
+      |            ^~~~~~~~~~~
+third_party/cutlass/include/cutlass/transform/thread/transpose.h:85:12: error: use of undeclared identifier '__byte_perm'
+   85 |       b1 = __byte_perm(a0, a1, 0x0051);
+      |            ^~~~~~~~~~~
+third_party/cutlass/include/cutlass/transform/thread/transpose.h:86:12: error: use of undeclared identifier '__byte_perm'
+   86 |       c0 = __byte_perm(a2, a3, 0x0051);
+      |            ^~~~~~~~~~~
+third_party/cutlass/include/cutlass/transform/thread/transpose.h:87:12: error: use of undeclared identifier '__byte_perm'
+   87 |       b1 = __byte_perm(b1, c0, 0x5410);
+      |            ^~~~~~~~~~~
+third_party/cutlass/include/cutlass/transform/thread/transpose.h:89:12: error: use of undeclared identifier '__byte_perm'
+   89 |       b2 = __byte_perm(a0, a1, 0x0062);
+      |            ^~~~~~~~~~~
+third_party/cutlass/include/cutlass/transform/thread/transpose.h:90:12: error: use of undeclared identifier '__byte_perm'
+   90 |       c0 = __byte_perm(a2, a3, 0x0062);
+      |            ^~~~~~~~~~~
+third_party/cutlass/include/cutlass/transform/thread/transpose.h:91:12: error: use of undeclared identifier '__byte_perm'
+   91 |       b2 = __byte_perm(b2, c0, 0x5410);
+      |            ^~~~~~~~~~~
+third_party/cutlass/include/cutlass/transform/thread/transpose.h:93:12: error: use of undeclared identifier '__byte_perm'
+   93 |       b3 = __byte_perm(a0, a1, 0x0073);
+      |            ^~~~~~~~~~~
+third_party/cutlass/include/cutlass/transform/thread/transpose.h:94:12: error: use of undeclared identifier '__byte_perm'
+   94 |       c0 = __byte_perm(a2, a3, 0x0073);
+      |            ^~~~~~~~~~~
+third_party/cutlass/include/cutlass/transform/thread/transpose.h:95:12: error: use of undeclared identifier '__byte_perm'
+   95 |       b3 = __byte_perm(b3, c0, 0x5410);
+      |            ^~~~~~~~~~~
+In file included from reports/portabilite-kirari-20261130/port-chaine-nvidia/syclomatic/production/portable-options/span_fp8_net48/translated/gpu/cuda/backend/span_fp8_net48.dp.cpp:6:
+In file included from reports/portabilite-kirari-20261130/port-chaine-nvidia/syclomatic/production/portable-options/span_fp8_net48/translated/gpu/cuda/backend/span_fp8_body.dp.hpp:15:
+In file included from reports/portabilite-kirari-20261130/port-chaine-nvidia/syclomatic/production/portable-options/span_fp8_net48/translated/gpu/cuda/backend/span_fp8_kernels.dp.hpp:18:
+In file included from third_party/cutlass/include/cutlass/conv/kernel/default_conv2d_fprop.h:41:
+In file included from third_party/cutlass/include/cutlass/conv/kernel/default_conv2d.h:40:
+In file included from third_party/cutlass/include/cutlass/gemm/threadblock/default_mma.h:48:
+In file included from third_party/cutlass/include/cutlass/gemm/threadblock/default_mma_core_simt.h:54:
+In file included from third_party/cutlass/include/cutlass/gemm/threadblock/default_mma_core.h:47:
+In file included from third_party/cutlass/include/cutlass/gemm/threadblock/mma_pipelined.h:40:
+third_party/cutlass/include/cutlass/numeric_conversion.h:6770:15: error: use of undeclared identifier '__dp4a'
+ 6770 |       t[ii] = __dp4a(x, mask[ii], 0);
+      |               ^~~~~~
+third_party/cutlass/include/cutlass/numeric_conversion.h:6844:27: error: use of undeclared identifier '__byte_perm'
+ 6844 |       result_as_int[ii] = __byte_perm(src_reg, 0x4B000000, prmt_indices[ii]);
+      |                           ^~~~~~~~~~~
+third_party/cutlass/include/cutlass/numeric_conversion.h:6983:20: error: use of undeclared identifier '__hfma2'
+ 6983 |       fp16x2_val = __hfma2(fp16x2_val,
+      |                    ^~~~~~~
+fatal error: too many errors emitted, stopping now [-ferror-limit=]
+3 warnings and 20 errors generated.

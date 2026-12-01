@@ -42,8 +42,10 @@ std::expected<Projection, Refusal> read(const OnnxView& g, const std::string& na
       !std::ranges::all_of(b->floats, fp16))
     return bad("biais à 128 valeurs finies attendu");
 
-  Projection p{
-      .data = {.weights = {}, .bias = b->floats}, .input = mul->inputs[0], .output = add->outputs[0]};
+  Projection p;
+  p.input = mul->inputs[0];
+  p.output = add->outputs[0];
+  p.data.bias = b->floats;
   p.data.weights.reserve(static_cast<std::size_t>(kD) * kD);
   for (std::size_t o = 0; o < kD; ++o)
     for (std::size_t i = 0; i < kD; ++i) p.data.weights.push_back(w->floats[i * kD + o]);

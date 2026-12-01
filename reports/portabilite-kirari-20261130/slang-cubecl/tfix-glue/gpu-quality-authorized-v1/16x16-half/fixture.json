@@ -1,0 +1,13 @@
+{
+  "w": 16,
+  "h": 16,
+  "half": true,
+  "packed_codes": 2560,
+  "poison_padding_codes": 180,
+  "math_fp64_vs_contract_fp32_differing_codes": 0,
+  "sha256": {
+    "packed.ref.f16": "5c2d44702c4715fe9cd12b63b1afbafc5d801f1b360633dab8b417252d3dde2e",
+    "input.f16": "a45a52305fff8a6d3a4f8ffec75b9835a720ea1e2669af6f53c81be86f6de066",
+    "shape.u32": "4fb3839cfbefde28f12500a20fc7265b03883ae7371ca171e6ff88d384f89db7"
+  }
+}

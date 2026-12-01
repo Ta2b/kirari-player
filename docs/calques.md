@@ -15,15 +15,18 @@ arrive quand elle peut (`layer_setup`, `chain_layers.cpp`).
   qui bavent sur un panoramique, un zoom ou un travelling. Les dessins, les effets et tout ce dont la carte doute
   gardent RIFE. Avec « Garder les poses », le décor suit la caméra pendant que les dessins gardent leur rythme
   (le rythme par calque).
-- **Plaque de décor** (`[interpolation] background_plate = true`). Une image clé par plan ; chaque source
-  suivante du plan reprend son décor de cette clé, recadrée au mouvement de caméra cumulé : il ne scintille plus
-  d'une image à l'autre (mêmes pixels, déplacés). La clé est la sortie de SPAN de l'image, à la précision de la
+- **Plaque de décor** (`[interpolation] background_plate = true`). Une image clé par plan ; la présentation d'une
+  source suivante éligible reprend son décor de cette clé, recadrée au mouvement de caméra cumulé. L'objectif
+  est de stabiliser le motif ; ce n'est pas une garantie d'un raccord continu avec les intermédiaires RIFE.
+  La clé est la sortie de SPAN de l'image, à la précision de la
   lecture : un second SPAN en FP16 sous le FP8 ou l'INT8 retardait une image à chaque clé (essai du
   19 novembre) et a été retiré. Une nouvelle clé
   quand la plaque couvre moins des trois quarts de l'image, que le zoom a bougé de plus de 3 % ou après
   240 paires ; plus de plaque dès qu'une paire perd la caméra, jusqu'à la paire sûre suivante. Elle s'applique
   avec tous les moteurs d'interpolation (DistilDRBA et GMFSS compris) et même sans interpolation : seuls les
-  calques demandent RIFE mouvement (`chain_layers.cpp`).
+  calques demandent RIFE mouvement (`chain_layers.cpp`). Sous le grade source HDR actif avant le warp, la
+  reprise de plaque est suspendue : son grade ne peut pas être rejoué sans avancer l'historique. Elle reste
+  possible sur une source non gradée ou avec `--debug --grade-at-screen`.
 - **Défaut connu de la plaque (v0.13.0-rc.2, 20 novembre 2026)** : des traits fantômes d'une image précédente
   restent dans le décor. Re:Zero saison 4 épisode 18 à 1:59 : des contours violets et une forme rose dans le
   ciel bleu, à gauche d'Emilia, avec RIFE 4.25, 4.22 lite et DistilDRBA. Au PC de Tatoub, `background_plate =
@@ -66,17 +69,19 @@ journal.
   inversé), lecture bilinéaire ou Catmull-Rom (celle du warp de RIFE), et une garde par pixel : là où a et b
   déplacées diffèrent de plus de 4 à 12 codes (plaque : 6 à 18 contre SPAN de b), l'image de RIFE (ou SPAN) reste.
 - Dans l'étage (`layer_stage.h`) : la paire arrive (`outputs`), les images intermédiaires sont composées après le
-  warp (`blend`, `blend_poses`), la plaque après SPAN de b et avant le grade (`span_current`). Avec les calques,
+  warp (`blend`, `blend_poses`), la clé de plaque est copiée après SPAN de b et avant le grade (`span_current`).
+  Avec les calques,
   les images intermédiaires passent par un tenseur au lieu d'être écrites directement dans le slot
   (`layers_ring_direct`) : une copie de plus par image.
 - Hors du champ : DistilDRBA, GMFSS, RIFE image et le Smooth (les instants n'y sont plus ceux de la caméra)
   gardent leur chemin ; seuls les warps de RIFE mouvement sur la paire de la carte composent (`blend`,
   `layered`). Une clé dont la copie n'a pas tourné (SPAN de b repris d'un dessin tenu, ou fait en
-  avance par le Smooth) est refaite à la paire suivante. La plaque réécrit le décor de la sortie de SPAN sur
-  place, comme le grade avant le warp : la sortie telle que SPAN l'a rendue est copiée juste avant
-  (`SpanReuse::plated`, `keep_ungraded`), et les tuiles de SPAN de l'image suivante partent de cette copie
-  (`docs/tuiles-span.md`). Une clé copiée de la sortie de SPAN ne la réécrit pas. RIFE tourne toujours sur
-  toute l'image : le gain est la qualité, pas le temps.
+  avance par le Smooth) est refaite à la paire suivante. La plaque ne réécrit jamais le SPAN canonique :
+  `produce_source` compose une copie distincte de la source non gradée avant de l'écrire dans le slot
+  d'affichage. Aucun warp ni aucune reprise SPAN ne lit cette copie (`docs/tuiles-span.md`). Si la source
+  est omise, la copie n'est pas composée. Une paire qui perd sa carte rend le SPAN canonique, sans reprendre
+  la présentation précédente. RIFE tourne toujours sur toute l'image. La qualification de la nouvelle
+  séparation et des raccords sources/intermédiaires sur le GPU reste à faire.
 
 Journal de fin : `calques : N paires avec calques (dont V avec la caméra lk d'une voisine, X % de décor en
 moyenne), M images composées ; sans : … ; plaque : K clés, P sources

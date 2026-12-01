@@ -1,0 +1,66 @@
+{
+  "shape": [
+    540,
+    960,
+    64
+  ],
+  "kind": "dyadic",
+  "identity": {
+    "kind": "synthetic integer dyadic",
+    "source_sha256": null
+  },
+  "class_counts": [
+    9,
+    19
+  ],
+  "identity_fp64": {
+    "n": 33177600,
+    "max_abs": 0.0,
+    "rms": 0.0,
+    "p99_abs": 0.0,
+    "nonzero": 0
+  },
+  "direct_fp32_vs_fp64": {
+    "n": 33177600,
+    "max_abs": 0.0,
+    "rms": 0.0,
+    "p99_abs": 0.0,
+    "nonzero": 0
+  },
+  "rounded_transform_fp64_vs_direct_fp64": {
+    "n": 33177600,
+    "max_abs": 0.0,
+    "rms": 0.0,
+    "p99_abs": 0.0,
+    "nonzero": 0
+  },
+  "vertical_fp32_vs_rounded_transform_fp64": {
+    "n": 33177600,
+    "max_abs": 0.0,
+    "rms": 0.0,
+    "p99_abs": 0.0,
+    "nonzero": 0
+  },
+  "vertical_fp16_vs_direct_fp16": {
+    "n": 33177600,
+    "max_abs": 0.0,
+    "rms": 0.0,
+    "p99_abs": 0.0,
+    "nonzero": 0
+  },
+  "transformed_weights_sha256": "7c8ad0ffd061319d41f79e32e2b6bfed66a812e59cc422a792e3f6ca532f39c1",
+  "gate": "bit exact both",
+  "exact_cpu_contract": true,
+  "bounds_max": {
+    "direct": 0.0006574376694768057,
+    "vertical": 0.0005573862088317732
+  },
+  "sha256": {
+    "vertical.ref.f16": "c44cb25febcc8a8ad3ee67a7c9dae255cecb76d4c1d44ede67c03109bf492a2d",
+    "direct.ref.f16": "c44cb25febcc8a8ad3ee67a7c9dae255cecb76d4c1d44ede67c03109bf492a2d",
+    "bias.f32": "dbe8439642c4ec786bee424946be36b867b3b733ac98e3936fa4ce0e42200323",
+    "packed-vertical.f16": "7c8ad0ffd061319d41f79e32e2b6bfed66a812e59cc422a792e3f6ca532f39c1",
+    "packed-direct.f16": "67687279d1e6db4ea038cddd2aae4ed81e3af04b7cacc664f252a5cdd775519c",
+    "x.f16": "d7e1c584e0f0738eb9f353f372c9fc2ec8defe297108c1ba8bc873407c00a8b1"
+  }
+}

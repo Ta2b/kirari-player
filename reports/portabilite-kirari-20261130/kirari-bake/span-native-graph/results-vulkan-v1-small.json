@@ -1,0 +1,15 @@
+{
+  "gpu_sha256": "cf403a9af5f473e9db9b393e8e38561fd9f268bab1f303d268eebe52207e4e32",
+  "reference_sha256": "45dc8ff01c4b5d7cb52fc7c7035d7200ac380ef5a91277d9b68ae055a71a478d",
+  "versus_reference": {
+    "words": 111024,
+    "different_values": 19636,
+    "max_abs": 0.00048828125,
+    "p99_abs": 0.000244140625,
+    "mae": 2.301792398208946e-05,
+    "psnr_db_peak_1": 84.30399539223717,
+    "different_fp16_words": 19636
+  },
+  "banded_unbanded_different_words": 0,
+  "unbanded_sha256": "cf403a9af5f473e9db9b393e8e38561fd9f268bab1f303d268eebe52207e4e32"
+}

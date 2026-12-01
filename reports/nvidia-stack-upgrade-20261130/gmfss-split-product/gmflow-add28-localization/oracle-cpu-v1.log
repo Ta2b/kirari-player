@@ -1,0 +1,2 @@
+['timeout', '--signal=TERM', '--kill-after=10s', '180s', 'nice', '-n', '10', '/home/ta2b/ajp-nvof-venv/bin/python', '-B', '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/nvidia-stack-upgrade-20261130/gmfss-split-product/gmflow-add28-localization/capture_add_reference.py', '--execute']
+CPU preflight Add28 oracle PASS, aucune whole inference encore

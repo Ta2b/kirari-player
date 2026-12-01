@@ -1,0 +1,87 @@
+{
+  "complete": true,
+  "scope": "pure FP32->RNE FP16 output rounding vs captured TRT; no new inference",
+  "results": {
+    "/metricnet/Concat_30_output_0": {
+      "bits_equal": 6635781,
+      "count": 7741440,
+      "numerically_equal": 6635781,
+      "max_abs_excess": 1.0,
+      "p99_excess": 0.00048828125,
+      "observed_raw_sha": "6839a545b06567a4185cf8089a8a59c6891e44c6a2e7ccfff7066b7dbfe86ec8",
+      "oracle_rounded_sha": "f19307aa91d5b5f28624d2ebdc57cf753c6e478cc77b1c613d4dc1be5539f432"
+    },
+    "/Div_1_output_0": {
+      "bits_equal": 797047,
+      "count": 1105920,
+      "numerically_equal": 797047,
+      "max_abs_excess": 0.125,
+      "p99_excess": 0.015625,
+      "observed_raw_sha": "84e2c3feadbde78e43c70ceeabccfe9ca573ca0741d198602eee806e64bd9bf0",
+      "oracle_rounded_sha": "784d7e5c2284989688f3278414746dfa9caf25786fb9b42f391573fd62eea7d2"
+    },
+    "/Mul_2_output_0": {
+      "bits_equal": 199368,
+      "count": 276480,
+      "numerically_equal": 199368,
+      "max_abs_excess": 0.0625,
+      "p99_excess": 0.0078125,
+      "observed_raw_sha": "62929eaab11d9130ba04fcb34ac06cf8775a08c9bc113e74d99a81c80c750520",
+      "oracle_rounded_sha": "fd99e128d368239a3361e6b62ec4f84f5d9958796da9f14f1d13ee3d1075615e"
+    },
+    "/Mul_3_output_0": {
+      "bits_equal": 49732,
+      "count": 69120,
+      "numerically_equal": 49732,
+      "max_abs_excess": 0.03125,
+      "p99_excess": 0.00390625,
+      "observed_raw_sha": "1015c4470478d5b9888f009db434809570ba0b65f5f4fb2a0bb55478ea546e7a",
+      "oracle_rounded_sha": "fd9863acd12c3b7a34db746eefa348a86dd8a53d9fa46cd055d22ff263938876"
+    },
+    "/Div_2_output_0": {
+      "bits_equal": 791095,
+      "count": 1105920,
+      "numerically_equal": 791095,
+      "max_abs_excess": 0.125,
+      "p99_excess": 0.015625,
+      "observed_raw_sha": "0ccd6536069f3ecf9fc818ada0a8e6bbe3f53a7c17edfe97c64a58010565d226",
+      "oracle_rounded_sha": "34fae75a90272fa254221a3b89c5ed81bb0b7be806c7a2d9e5531e9a6d11e554"
+    },
+    "/Mul_4_output_0": {
+      "bits_equal": 197754,
+      "count": 276480,
+      "numerically_equal": 197754,
+      "max_abs_excess": 0.0625,
+      "p99_excess": 0.0078125,
+      "observed_raw_sha": "12446820e70f9607f464a64f6ca002a76a7361b8e10aeda78a67a0b3338030d8",
+      "oracle_rounded_sha": "0ee1dd4d7b237874d73fb040b42f73c07bff9a3c1cdc98111046fa0cf83ad443"
+    },
+    "/Mul_5_output_0": {
+      "bits_equal": 49342,
+      "count": 69120,
+      "numerically_equal": 49342,
+      "max_abs_excess": 0.03125,
+      "p99_excess": 0.00390625,
+      "observed_raw_sha": "5411feb93aa9ee4327be0b5382d362a7d3897053a39f81bdefd99b876ca993c6",
+      "oracle_rounded_sha": "d4eeec7ad514c2d17f72762940833e58adc605fe083c0b5a2c8e7c48a1f88aa5"
+    },
+    "half0": {
+      "bits_equal": 1658880,
+      "count": 1658880,
+      "numerically_equal": 1658880,
+      "max_abs_excess": 0.0,
+      "p99_excess": 0.0,
+      "observed_raw_sha": "642a1069a71055aa6b80501055ba3f3b7eb69beaa1e3c88d092d64bfb2e12b86",
+      "oracle_rounded_sha": "642a1069a71055aa6b80501055ba3f3b7eb69beaa1e3c88d092d64bfb2e12b86"
+    },
+    "half1": {
+      "bits_equal": 1658880,
+      "count": 1658880,
+      "numerically_equal": 1658880,
+      "max_abs_excess": 0.0,
+      "p99_excess": 0.0,
+      "observed_raw_sha": "8f054d9663f3ac5c74a5ef6df1d885dcc00946eaa10e870be3b456e4421b5309",
+      "oracle_rounded_sha": "8f054d9663f3ac5c74a5ef6df1d885dcc00946eaa10e870be3b456e4421b5309"
+    }
+  }
+}

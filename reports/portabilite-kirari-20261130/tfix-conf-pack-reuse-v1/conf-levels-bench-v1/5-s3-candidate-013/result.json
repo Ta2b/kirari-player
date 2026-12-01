@@ -1,0 +1,25 @@
+{
+  "level": "s3",
+  "variant": "candidate",
+  "fixture": "013",
+  "exit": 0,
+  "completed": true,
+  "output_sha256": "4346673c849d89b8ced3d38496dd0fb65599718cc845ffe8b616ad825612b988",
+  "output_bytes": 12441600,
+  "cache_unchanged": true,
+  "times": {
+    "encode": {
+      "n": 32,
+      "p50_ms": 1.15824,
+      "p95_ms": 1.39642,
+      "total_ms": 38.0247
+    },
+    "window_reuse": {
+      "n": 32,
+      "p50_ms": 10.8733,
+      "p95_ms": 11.9786,
+      "total_ms": 348.346
+    }
+  },
+  "exact_duplicate_removed": true
+}

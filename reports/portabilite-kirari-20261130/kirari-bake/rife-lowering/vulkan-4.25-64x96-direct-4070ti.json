@@ -1,0 +1,43 @@
+{
+  "case": {
+    "name": "independent_uniform",
+    "seed": 20261201,
+    "t": 0.25,
+    "input_sha256": "f132b920a241477bf5ac52d0cb29a057a96c9aa0ae36eaacb276d86960316152"
+  },
+  "oracle": {
+    "runtime": "1.30.0",
+    "provider": "CPUExecutionProvider"
+  },
+  "sha256": {
+    "lifted": "d89ec56138dc6906dc2bddec3dd4781263b3a0eedfecca1cb48af73953c0e694",
+    "param": "418a0573c4e1dbbb93dd4d6c3bec8a9e4a915f035bdd36bed8d74ed8220b2262",
+    "weights": "5f09c96cac72012d8973fae1a52812f0ebf48a8bb05a58f38e58b53a06f726e3",
+    "runner": "fbd74457a26d618f47c232f87d0ced4eb908aec3413e98d4defd7217bc1366b2",
+    "shader": "d82f6ef50f0f3f80177f6b359acdf1424b6f32ae03261e2bd0798de648d38b83"
+  },
+  "vulkan": {
+    "vulkan_layers": 375,
+    "slang_grid_dispatches": 10,
+    "slang_pipelines": 2,
+    "recorded_groups": 75979,
+    "chain_submissions": 1,
+    "output_readbacks": 1,
+    "direct_convolution": true,
+    "output_sha256": "562fc593826eb5482b232e31e10857fe9aef15f455372c0a183184ecd7b47023"
+  },
+  "parity": {
+    "shape": [
+      1,
+      3,
+      64,
+      96
+    ],
+    "valid": true,
+    "bit_identical": false,
+    "max_abs": 0.00018280744552612305,
+    "rmse": 8.771313051877469e-06,
+    "p99_abs": 4.2183697223663135e-05,
+    "beyond_atol_rtol_1e-4": 8
+  }
+}

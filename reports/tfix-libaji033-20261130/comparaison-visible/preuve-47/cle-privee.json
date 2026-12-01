@@ -1,0 +1,13 @@
+{
+  "roles": {
+    "A": {
+      "role": "témoin",
+      "fichier": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/export-dither-control-113-reference/run-rife-trt/combined.mkv"
+    },
+    "B": {
+      "role": "candidat",
+      "fichier": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/export-dither-control/run-rife-trt/combined.mkv"
+    }
+  },
+  "source": null
+}

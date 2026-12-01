@@ -22,6 +22,7 @@
 #include "app/play/derived_model.h"
 #include "app/play/drba_fused_choice.h"
 #include "app/play/engine_build.h"
+#include "app/play/engine_switch.h"
 #include "app/play/home_screen.h"
 #include "app/play/i18n.h"
 #include "app/play/input.h"
@@ -34,6 +35,7 @@
 #include "app/play/user_keys.h"
 #include "core/log.h"
 #include "core/utf8_path.h"
+#include "gpu/cuda_trials.h"
 #include "gpu/gmfss_trials.h"
 #include "kernels/spec/distil_drba.h"
 #include "kernels/spec/rife.h"
@@ -253,15 +255,18 @@ std::expected<std::optional<std::unique_ptr<gpu::Engine>>, Refusal> prepare_engi
   // Un moteur repris du cache que le runtime refuse au chargement (pilote mis à jour ou changé, plan abîmé
   // sans changer de taille) est mis de côté et reconstruit une fois : sans cela, « Réessayer » rendait le
   // même fichier à chaque ouverture, jusqu'à un effacement du cache à la main (C05-01).
+  auto build_init = init;
   for (int attempt = 0;; ++attempt) {
     LoopWake ready{.event = loop_wake_event()};  // B08-03 : le résultat réveille l'attente ; vit après build
+    // Le constructeur réutilisé conserve les options de sa création. Le repli a besoin de sa propre instance.
+    const bool reference_only = (build_init.trials & gpu::kUseVulkanReferenceModels) != 0;
     auto build = EngineBuild::start(EngineRequest{
         .library = p.library,
-        .init = init,
+        .init = build_init,
         .model =
             {.id = core::to_utf8(onnx.stem()), .onnx_path = onnx, .sha256 = *sha256, .tuned = label.tuned},
         .shapes = {.min = loosened(shape, label.loose_width), .opt = shape, .max = shape},
-        .builder = p.builder,
+        .builder = reference_only ? nullptr : p.builder,
         .wake = &LoopWake::push,
         .wake_context = &ready});
     if (!build) return std::unexpected(std::move(build.error()));
@@ -286,6 +291,14 @@ std::expected<std::optional<std::unique_ptr<gpu::Engine>>, Refusal> prepare_engi
         "engine-load", [&backend, &artifact] { return backend.load(**artifact); });
     backend.use_lane(gpu::Lane::Upscale);
     if (!loaded) {
+      const auto code = loaded.error().code;
+      if ((*artifact)->cache_key.starts_with(gpu::kSharedVulkanArtifactPrefix) && !reference_only &&
+          code != RefusalCode::Cancelled && code != RefusalCode::DeviceLost) {
+        build_init.trials |= gpu::kUseVulkanReferenceModels;
+        log_channel("app")->warn("moteur {} partagé refusé au chargement ({}) : recette Vulkan de référence",
+                                 label.name, loaded.error().detail);
+        continue;
+      }
       // Seul un plan refusé par le runtime (VendorCallFailed) accuse le fichier : pas un manque de mémoire
       // vidéo, pas un appareil perdu.
       const bool plan_refused = loaded.error().code == RefusalCode::VendorCallFailed &&
@@ -540,7 +553,7 @@ gpu::BackendInit chain_backend_init(Player& p, const PlaySettings& settings) {
           .log = backend_log(),
           .profile_dispatches = p.options.profile_dispatches,
           .filtered_warp = p.options.filtered_warp,
-          .trials = (p.options.l2_keep ? gpu::kTrialL2Keep : 0U) |
+          .trials = cuda_inference_mode(p.engines) | (p.options.l2_keep ? gpu::kTrialL2Keep : 0U) |
                     (p.options.warp_l2 ? gpu::kTrialWarpL2 : 0U) |
                     (p.options.rife_hwc8 ? gpu::kTrialRifeHwc8 : 0U) |
                     (p.options.span_native_edges ? gpu::kTrialSpanNative : 0U) |
@@ -550,6 +563,9 @@ gpu::BackendInit chain_backend_init(Player& p, const PlaySettings& settings) {
                     (p.options.gmfss_feature_reuse ? gpu::kTrialGmfssFeatureReuse : 0U) |
                     (trials.gmflow_fast ? gpu::kTrialGmflowFast : 0U) |
                     (p.options.tfix_native ? gpu::kTrialTfixNative : 0U) |
+                    (p.options.trt_cache_only ? gpu::kTrialTrtCacheOnly : 0U) |
+                    (p.options.no_fused_graphs ? gpu::kTrialNoFusedGraphs : 0U) |
+                    (p.options.rife_partitioned_graphs ? gpu::kTrialRifePartitionedGraphs : 0U) |
                     (nvof_roundtrip ? gpu::kTrialNvofRoundtrip : 0U) |
                     (trials.sharp1_winograd ? 0U : gpu::kDisableSharp1Winograd) |
                     (trials.drba_native_tail ? 0U : gpu::kDisableDrbaNativeTail) |

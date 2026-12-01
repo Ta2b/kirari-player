@@ -1,0 +1,31 @@
+{
+  "scope": "independent CPU physical warp, same RGB source and sampling, GPU fields differ",
+  "rows": {
+    "1": {
+      "shape": [
+        3,
+        1080,
+        1920
+      ],
+      "finite": true,
+      "max_abs": 0.00048828125,
+      "rmse": 1.973549661073983e-05,
+      "peak": 1.0,
+      "db_peak": 94.09503881674466,
+      "db_unit": 94.09503881674466
+    },
+    "2": {
+      "shape": [
+        3,
+        2160,
+        3840
+      ],
+      "finite": true,
+      "max_abs": 0.00048828125,
+      "rmse": 2.0641259891681622e-05,
+      "peak": 1.0,
+      "db_peak": 93.70527595939845,
+      "db_unit": 93.70527595939845
+    }
+  }
+}

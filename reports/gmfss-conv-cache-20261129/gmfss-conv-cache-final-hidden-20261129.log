@@ -1,0 +1,409 @@
+UpdateCTestConfiguration  from :/tmp/kirari-rife-verdict-v3.9Xrwaa/build/DartConfiguration.tcl
+Test project /tmp/kirari-rife-verdict-v3.9Xrwaa/build
+Constructing a list of tests
+Done constructing a list of tests
+Updating test list for fixtures
+Added 0 tests to meet fixture requirements
+Checking test dependency graph...
+Checking test dependency graph end
+test 1163
+    Start 1163: nvidia: kirari_backend_tensorrt_tests rife_fused
+
+1163: Test command: /tmp/kirari-rife-verdict-v3.9Xrwaa/build/tests/unit/backend_tensorrt/kirari_backend_tensorrt_tests "[.rife_fused]"
+1163: Working Directory: /tmp/kirari-rife-verdict-v3.9Xrwaa/build/tests/unit/backend_tensorrt
+1163: Test timeout computed to be: 3600
+1163: Filters: [.rife_fused] [.rife_fused]
+1163: Randomness seeded to: 1348029552
+1163: [2026-11-29 18:27:22.251] [prepare] [info] rife_v4.22_lite-fusion3-384x640-8b30b93ef8ab0b3c-encode 640x384 : moteur en cache aji-v3-b0d55a3d54c6571387cd11b659e25f53ad75890437ad9ccf1897ec7d46467d1f.engine
+1163: [2026-11-29 18:27:22.294] [prepare] [info] rife_v4.22_lite-fusion3-384x640-8b30b93ef8ab0b3c-bloc0 80x48 : moteur en cache aji-v3-a28ce76bd2b1d9b6793c94716b14e1bfdcd743b8731efb86efc95f3ad8a563c2.engine
+1163: [2026-11-29 18:27:22.314] [prepare] [info] rife_v4.22_lite-fusion3-384x640-8b30b93ef8ab0b3c-bloc1 160x96 : moteur en cache aji-v3-069d37cffef57934f895c15b5922d6bd113d497ea51819643a840847a6820c3d.engine
+1163: [2026-11-29 18:27:22.320] [prepare] [info] rife_v4.22_lite-fusion3-384x640-8b30b93ef8ab0b3c-bloc2 320x192 : moteur en cache aji-v3-804c8832f5b839ee366960de1782da51d07a4907ec2aed812cf3a7ab09a03f28.engine
+1163: [2026-11-29 18:27:22.321] [prepare] [info] rife_v4.22_lite-fusion3-384x640-8b30b93ef8ab0b3c-bloc3 640x384 : moteur en cache aji-v3-cdc340293b8e08b6a89233c3dad25f1a4ff8e2d8e400de63d3ac9ab8ed14c329.engine
+1163: [2026-11-29 18:27:22.366] [prepare] [info] 2x_AnimeJaNai_HD_V3.1Sharp1_Performance_SPANF3_b5f48_unshuffle_fp16 320x192 : moteur en cache aji-v3-06d1effbbf84eb91dbd8108d07d0f60ee9acd6d1a289b348e509b68d19b40d26.engine
+1163: [2026-11-29 18:27:22.396] [tensorrt] [info] RIFE fusionné : graphes CUDA, 4 rejeux, 3 captures, 0 refusées, 0 rejeux refusés, 0 lancements directs faute de place
+1163: [2026-11-29 18:27:22.520] [prepare] [info] rife_v4.25 : « --inputIOFormats=fp16:chw » retiré de la ligne de commande (TensorRT 11)
+1163: [2026-11-29 18:27:22.520] [prepare] [info] rife_v4.25 : « --outputIOFormats=fp16:chw » retiré de la ligne de commande (TensorRT 11)
+1163: [2026-11-29 18:27:22.520] [prepare] [info] rife_v4.25 : « --tacticSources=-CUDNN,-CUBLAS,-CUBLAS_LT » retiré de la ligne de commande (TensorRT 11)
+1163: [2026-11-29 18:27:22.520] [prepare] [info] rife_v4.25 640x384 : moteur en cache aji-v3-8db2ff0c757b1fdc64ae73b24c81eed25b892da576dd5e9f9243ccc4d07e77ce.engine
+1163: [2026-11-29 18:27:22.618] [prepare] [info] rife_v4.25-fusion3-384x640-de0fb71ae50fe082-encode 640x384 : moteur en cache aji-v3-6e16041f1105fedd8fc9b11946b2970c07a97f7745003c881c482ba51d0b684a.engine
+1163: [2026-11-29 18:27:22.661] [prepare] [info] rife_v4.25-fusion3-384x640-de0fb71ae50fe082-bloc0 80x48 : moteur en cache aji-v3-a28623084c8fcac41386a8fec8621e0b5b9d441f2bd901128a932280ee418d9f.engine
+1163: [2026-11-29 18:27:22.680] [prepare] [info] rife_v4.25-fusion3-384x640-de0fb71ae50fe082-bloc1 80x48 : moteur en cache aji-v3-6c0665dc004f980ada892218231b79dbe24d22b341d4144d2a27a125cb845ae6.engine
+1163: [2026-11-29 18:27:22.691] [prepare] [info] rife_v4.25-fusion3-384x640-de0fb71ae50fe082-bloc2 160x96 : moteur en cache aji-v3-bd6997f8c75a4e014a8fe3d4f76cefb31a08863992d1a5252122831cde2750b8.engine
+1163: [2026-11-29 18:27:22.697] [prepare] [info] rife_v4.25-fusion3-384x640-de0fb71ae50fe082-bloc3 320x192 : moteur en cache aji-v3-f91ebc2921c7ac6adc852412d144cb35ce04d4d33c0b064f37b51011b262d272.engine
+1163: [2026-11-29 18:27:22.698] [prepare] [info] rife_v4.25-fusion3-384x640-de0fb71ae50fe082-bloc4 640x384 : moteur en cache aji-v3-f54d4985095115fb7a8fc73b5c3a04e38ef5c52f5ec4507919ac2bd2de79d119.engine
+1163: 
+1163: ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+1163: kirari_backend_tensorrt_tests is a Catch2 v3.16.0 host application.
+1163: Run with -? for options
+1163: 
+1163: -------------------------------------------------------------------------------
+1163: RIFE fusionné : la chaîne contre le moteur RIFE entier de TensorRT
+1163:   4.25, image
+1163: -------------------------------------------------------------------------------
+1163: ./tests/unit/backend_tensorrt/rife_fused_test.cpp:599
+1163: ...............................................................................
+1163: 
+1163: ./tests/unit/backend_tensorrt/rife_fused_test.cpp:552: warning:
+1163:   rife_v4.25.onnx image sortie 0 : PSNR 57.6364 dB contre TensorRT entier,
+1163:   écart maximal 0.0732422
+1163: 
+1163: ./tests/unit/backend_tensorrt/rife_fused_test.cpp:585: warning:
+1163:   rife_v4.25.onnx instant 0,3 par rife_time, sortie 0 : PSNR 52.9907 dB
+1163: 
+1163: [2026-11-29 18:27:22.758] [tensorrt] [info] RIFE fusionné : graphes CUDA, 5 rejeux, 2 captures, 0 refusées, 0 rejeux refusés, 0 lancements directs faute de place
+1163: [2026-11-29 18:27:22.869] [prepare] [info] rife_v4.22_lite : « --inputIOFormats=fp16:chw » retiré de la ligne de commande (TensorRT 11)
+1163: [2026-11-29 18:27:22.869] [prepare] [info] rife_v4.22_lite : « --outputIOFormats=fp16:chw » retiré de la ligne de commande (TensorRT 11)
+1163: [2026-11-29 18:27:22.869] [prepare] [info] rife_v4.22_lite : « --tacticSources=-CUDNN,-CUBLAS,-CUBLAS_LT » retiré de la ligne de commande (TensorRT 11)
+1163: [2026-11-29 18:27:22.869] [prepare] [info] rife_v4.22_lite 640x384 : moteur en cache aji-v3-28736a649de0776bab43908f217061f6b8073e99498b8275aa9510f35856d363.engine
+1163: [2026-11-29 18:27:22.937] [prepare] [info] rife_v4.22_lite-fusion3-384x640-8b30b93ef8ab0b3c-encode 640x384 : moteur en cache aji-v3-b0d55a3d54c6571387cd11b659e25f53ad75890437ad9ccf1897ec7d46467d1f.engine
+1163: [2026-11-29 18:27:22.959] [prepare] [info] rife_v4.22_lite-fusion3-384x640-8b30b93ef8ab0b3c-bloc0 80x48 : moteur en cache aji-v3-a28ce76bd2b1d9b6793c94716b14e1bfdcd743b8731efb86efc95f3ad8a563c2.engine
+1163: [2026-11-29 18:27:22.969] [prepare] [info] rife_v4.22_lite-fusion3-384x640-8b30b93ef8ab0b3c-bloc1 160x96 : moteur en cache aji-v3-069d37cffef57934f895c15b5922d6bd113d497ea51819643a840847a6820c3d.engine
+1163: [2026-11-29 18:27:22.972] [prepare] [info] rife_v4.22_lite-fusion3-384x640-8b30b93ef8ab0b3c-bloc2 320x192 : moteur en cache aji-v3-804c8832f5b839ee366960de1782da51d07a4907ec2aed812cf3a7ab09a03f28.engine
+1163: [2026-11-29 18:27:22.973] [prepare] [info] rife_v4.22_lite-fusion3-384x640-8b30b93ef8ab0b3c-bloc3 640x384 : moteur en cache aji-v3-cdc340293b8e08b6a89233c3dad25f1a4ff8e2d8e400de63d3ac9ab8ed14c329.engine
+1163: -------------------------------------------------------------------------------
+1163: RIFE fusionné : la chaîne contre le moteur RIFE entier de TensorRT
+1163:   4.22 lite, image
+1163: -------------------------------------------------------------------------------
+1163: ./tests/unit/backend_tensorrt/rife_fused_test.cpp:602
+1163: ...............................................................................
+1163: 
+1163: ./tests/unit/backend_tensorrt/rife_fused_test.cpp:552: warning:
+1163:   rife_v4.22_lite.onnx image sortie 0 : PSNR 57.5151 dB contre TensorRT entier,
+1163:   écart maximal 0.0839844
+1163: 
+1163: ./tests/unit/backend_tensorrt/rife_fused_test.cpp:585: warning:
+1163:   rife_v4.22_lite.onnx instant 0,3 par rife_time, sortie 0 : PSNR 57.1897 dB
+1163: 
+1163: [2026-11-29 18:27:23.039] [tensorrt] [info] RIFE fusionné : graphes CUDA, 5 rejeux, 2 captures, 0 refusées, 0 rejeux refusés, 0 lancements directs faute de place
+1163: [2026-11-29 18:27:23.182] [prepare] [info] rife_v4.25-mouvement : « --inputIOFormats=fp16:chw » retiré de la ligne de commande (TensorRT 11)
+1163: [2026-11-29 18:27:23.182] [prepare] [info] rife_v4.25-mouvement : « --outputIOFormats=fp16:chw » retiré de la ligne de commande (TensorRT 11)
+1163: [2026-11-29 18:27:23.182] [prepare] [info] rife_v4.25-mouvement : « --tacticSources=-CUDNN,-CUBLAS,-CUBLAS_LT » retiré de la ligne de commande (TensorRT 11)
+1163: [2026-11-29 18:27:23.182] [prepare] [info] rife_v4.25-mouvement 640x384 : moteur en cache aji-v3-043877703c50a4ae869f3f3e9d67fa6d7b84f1b64e5d1547e19a8b52c97909e8.engine
+1163: [2026-11-29 18:27:23.200] [prepare] [info] rife_v4.25-fusion3-384x640-de0fb71ae50fe082-encode 640x384 : moteur en cache aji-v3-6e16041f1105fedd8fc9b11946b2970c07a97f7745003c881c482ba51d0b684a.engine
+1163: [2026-11-29 18:27:23.200] [prepare] [info] rife_v4.25-fusion3-384x640-de0fb71ae50fe082-bloc0 80x48 : moteur en cache aji-v3-a28623084c8fcac41386a8fec8621e0b5b9d441f2bd901128a932280ee418d9f.engine
+1163: [2026-11-29 18:27:23.201] [prepare] [info] rife_v4.25-fusion3-384x640-de0fb71ae50fe082-bloc1 80x48 : moteur en cache aji-v3-6c0665dc004f980ada892218231b79dbe24d22b341d4144d2a27a125cb845ae6.engine
+1163: [2026-11-29 18:27:23.201] [prepare] [info] rife_v4.25-fusion3-384x640-de0fb71ae50fe082-bloc2 160x96 : moteur en cache aji-v3-bd6997f8c75a4e014a8fe3d4f76cefb31a08863992d1a5252122831cde2750b8.engine
+1163: [2026-11-29 18:27:23.201] [prepare] [info] rife_v4.25-fusion3-384x640-de0fb71ae50fe082-bloc3 320x192 : moteur en cache aji-v3-f91ebc2921c7ac6adc852412d144cb35ce04d4d33c0b064f37b51011b262d272.engine
+1163: [2026-11-29 18:27:23.201] [prepare] [info] rife_v4.25-fusion3-384x640-de0fb71ae50fe082-bloc4 640x384 : moteur en cache aji-v3-f54d4985095115fb7a8fc73b5c3a04e38ef5c52f5ec4507919ac2bd2de79d119.engine
+1163: -------------------------------------------------------------------------------
+1163: RIFE fusionné : la chaîne contre le moteur RIFE entier de TensorRT
+1163:   4.25, flot et masque
+1163: -------------------------------------------------------------------------------
+1163: ./tests/unit/backend_tensorrt/rife_fused_test.cpp:605
+1163: ...............................................................................
+1163: 
+1163: ./tests/unit/backend_tensorrt/rife_fused_test.cpp:552: warning:
+1163:   rife_v4.25.onnx mouvement sortie 0 : PSNR 52.2208 dB contre TensorRT entier,
+1163:   écart maximal 0.320312
+1163: 
+1163: ./tests/unit/backend_tensorrt/rife_fused_test.cpp:552: warning:
+1163:   rife_v4.25.onnx mouvement sortie 1 : PSNR 26.2896 dB contre TensorRT entier,
+1163:   écart maximal 0.783417
+1163: 
+1163: ./tests/unit/backend_tensorrt/rife_fused_test.cpp:409: warning:
+1163:   masque, bords : 16128 pixels, écart moyen 0.0156265, maximal 0.480225, 2.
+1163:   99377 % de l'erreur
+1163: 
+1163: ./tests/unit/backend_tensorrt/rife_fused_test.cpp:409: warning:
+1163:   masque, grand mouvement : 0 pixels, écart moyen 0, maximal 0, 0 % de l'erreur
+1163: 
+1163: ./tests/unit/backend_tensorrt/rife_fused_test.cpp:409: warning:
+1163:   masque, sigmoïde saturé : 59902 pixels, écart moyen 0.00316437, maximal 0.
+1163:   460083, 0.923857 % de l'erreur
+1163: 
+1163: ./tests/unit/backend_tensorrt/rife_fused_test.cpp:409: warning:
+1163:   masque, reste : 169730 pixels, écart moyen 0.0321912, maximal 0.783417, 96.
+1163:   0824 % de l'erreur
+1163: 
+1163: ./tests/unit/backend_tensorrt/rife_fused_test.cpp:412: warning:
+1163:   cartes du masque : /tmp/kirari-rife-fused-test/rife_v4.25-masque-ecart.pgm, -
+1163:   fusionne.pgm, -entier.pgm
+1163: 
+1163: ./tests/unit/backend_tensorrt/rife_fused_test.cpp:567: warning:
+1163:   rife_v4.25.onnx mouvement, image mélangée par le warp de référence : PSNR 68.
+1163:   1546 dB contre le mouvement du moteur entier
+1163: 
+1163: ./tests/unit/backend_tensorrt/rife_fused_test.cpp:585: warning:
+1163:   rife_v4.25.onnx instant 0,3 par rife_time, sortie 0 : PSNR 48.4185 dB
+1163: 
+1163: ./tests/unit/backend_tensorrt/rife_fused_test.cpp:585: warning:
+1163:   rife_v4.25.onnx instant 0,3 par rife_time, sortie 1 : PSNR 38.6887 dB
+1163: 
+1163: ./tests/unit/backend_tensorrt/rife_fused_test.cpp:590: warning:
+1163:   rife_v4.25.onnx instant 0,3, image mélangée par le warp de référence : PSNR
+1163:   60.8351 dB
+1163: 
+1163: [2026-11-29 18:27:23.415] [tensorrt] [info] RIFE fusionné : graphes CUDA, 5 rejeux, 2 captures, 0 refusées, 0 rejeux refusés, 0 lancements directs faute de place
+1163: [2026-11-29 18:27:23.533] [prepare] [info] rife_v4.22_lite-mouvement : « --inputIOFormats=fp16:chw » retiré de la ligne de commande (TensorRT 11)
+1163: [2026-11-29 18:27:23.533] [prepare] [info] rife_v4.22_lite-mouvement : « --outputIOFormats=fp16:chw » retiré de la ligne de commande (TensorRT 11)
+1163: [2026-11-29 18:27:23.533] [prepare] [info] rife_v4.22_lite-mouvement : « --tacticSources=-CUDNN,-CUBLAS,-CUBLAS_LT » retiré de la ligne de commande (TensorRT 11)
+1163: [2026-11-29 18:27:23.533] [prepare] [info] rife_v4.22_lite-mouvement 640x384 : moteur en cache aji-v3-8cf9cca3ba88fed5214c1803fe924221b441c4fb6494f96a0911243eb33d8cf3.engine
+1163: [2026-11-29 18:27:23.550] [prepare] [info] rife_v4.22_lite-fusion3-384x640-8b30b93ef8ab0b3c-encode 640x384 : moteur en cache aji-v3-b0d55a3d54c6571387cd11b659e25f53ad75890437ad9ccf1897ec7d46467d1f.engine
+1163: [2026-11-29 18:27:23.550] [prepare] [info] rife_v4.22_lite-fusion3-384x640-8b30b93ef8ab0b3c-bloc0 80x48 : moteur en cache aji-v3-a28ce76bd2b1d9b6793c94716b14e1bfdcd743b8731efb86efc95f3ad8a563c2.engine
+1163: [2026-11-29 18:27:23.551] [prepare] [info] rife_v4.22_lite-fusion3-384x640-8b30b93ef8ab0b3c-bloc1 160x96 : moteur en cache aji-v3-069d37cffef57934f895c15b5922d6bd113d497ea51819643a840847a6820c3d.engine
+1163: [2026-11-29 18:27:23.551] [prepare] [info] rife_v4.22_lite-fusion3-384x640-8b30b93ef8ab0b3c-bloc2 320x192 : moteur en cache aji-v3-804c8832f5b839ee366960de1782da51d07a4907ec2aed812cf3a7ab09a03f28.engine
+1163: [2026-11-29 18:27:23.551] [prepare] [info] rife_v4.22_lite-fusion3-384x640-8b30b93ef8ab0b3c-bloc3 640x384 : moteur en cache aji-v3-cdc340293b8e08b6a89233c3dad25f1a4ff8e2d8e400de63d3ac9ab8ed14c329.engine
+1163: -------------------------------------------------------------------------------
+1163: RIFE fusionné : la chaîne contre le moteur RIFE entier de TensorRT
+1163:   4.22 lite, flot et masque
+1163: -------------------------------------------------------------------------------
+1163: ./tests/unit/backend_tensorrt/rife_fused_test.cpp:608
+1163: ...............................................................................
+1163: 
+1163: ./tests/unit/backend_tensorrt/rife_fused_test.cpp:552: warning:
+1163:   rife_v4.22_lite.onnx mouvement sortie 0 : PSNR 58.5425 dB contre TensorRT
+1163:   entier, écart maximal 0.183594
+1163: 
+1163: ./tests/unit/backend_tensorrt/rife_fused_test.cpp:552: warning:
+1163:   rife_v4.22_lite.onnx mouvement sortie 1 : PSNR 29.5572 dB contre TensorRT
+1163:   entier, écart maximal 0.52832
+1163: 
+1163: ./tests/unit/backend_tensorrt/rife_fused_test.cpp:409: warning:
+1163:   masque, bords : 16128 pixels, écart moyen 0.0157085, maximal 0.48291, 6.66935
+1163:   % de l'erreur
+1163: 
+1163: ./tests/unit/backend_tensorrt/rife_fused_test.cpp:409: warning:
+1163:   masque, grand mouvement : 0 pixels, écart moyen 0, maximal 0, 0 % de l'erreur
+1163: 
+1163: ./tests/unit/backend_tensorrt/rife_fused_test.cpp:409: warning:
+1163:   masque, sigmoïde saturé : 18820 pixels, écart moyen 0.00197857, maximal 0.
+1163:   137619, 0.150237 % de l'erreur
+1163: 
+1163: ./tests/unit/backend_tensorrt/rife_fused_test.cpp:409: warning:
+1163:   masque, reste : 210812 pixels, écart moyen 0.020233, maximal 0.52832, 93.1804
+1163:   % de l'erreur
+1163: 
+1163: ./tests/unit/backend_tensorrt/rife_fused_test.cpp:412: warning:
+1163:   cartes du masque : /tmp/kirari-rife-fused-test/rife_v4.22_lite-masque-ecart.
+1163:   pgm, -fusionne.pgm, -entier.pgm
+1163: 
+1163: ./tests/unit/backend_tensorrt/rife_fused_test.cpp:567: warning:
+1163:   rife_v4.22_lite.onnx mouvement, image mélangée par le warp de référence :
+1163:   PSNR 69.5435 dB contre le mouvement du moteur entier
+1163: 
+1163: ./tests/unit/backend_tensorrt/rife_fused_test.cpp:585: warning:
+1163:   rife_v4.22_lite.onnx instant 0,3 par rife_time, sortie 0 : PSNR 57.8521 dB
+1163: 
+1163: ./tests/unit/backend_tensorrt/rife_fused_test.cpp:585: warning:
+1163:   rife_v4.22_lite.onnx instant 0,3 par rife_time, sortie 1 : PSNR 25.2866 dB
+1163: 
+1163: ./tests/unit/backend_tensorrt/rife_fused_test.cpp:590: warning:
+1163:   rife_v4.22_lite.onnx instant 0,3, image mélangée par le warp de référence :
+1163:   PSNR 66.4915 dB
+1163: 
+1163: [2026-11-29 18:27:23.769] [tensorrt] [info] RIFE fusionné : graphes CUDA, 5 rejeux, 2 captures, 0 refusées, 0 rejeux refusés, 0 lancements directs faute de place
+1163: [2026-11-29 18:27:23.779] [prepare] [info] rife_v4.22_lite-fusion3-384x640-8b30b93ef8ab0b3c-encode 640x384 : moteur en cache aji-v3-b0d55a3d54c6571387cd11b659e25f53ad75890437ad9ccf1897ec7d46467d1f.engine
+1163: [2026-11-29 18:27:23.780] [prepare] [info] rife_v4.22_lite-fusion3-384x640-8b30b93ef8ab0b3c-bloc0 80x48 : moteur en cache aji-v3-a28ce76bd2b1d9b6793c94716b14e1bfdcd743b8731efb86efc95f3ad8a563c2.engine
+1163: [2026-11-29 18:27:23.780] [prepare] [info] rife_v4.22_lite-fusion3-384x640-8b30b93ef8ab0b3c-bloc1 160x96 : moteur en cache aji-v3-069d37cffef57934f895c15b5922d6bd113d497ea51819643a840847a6820c3d.engine
+1163: [2026-11-29 18:27:23.780] [prepare] [info] rife_v4.22_lite-fusion3-384x640-8b30b93ef8ab0b3c-bloc2 320x192 : moteur en cache aji-v3-804c8832f5b839ee366960de1782da51d07a4907ec2aed812cf3a7ab09a03f28.engine
+1163: [2026-11-29 18:27:23.781] [prepare] [info] rife_v4.22_lite-fusion3-384x640-8b30b93ef8ab0b3c-bloc3 640x384 : moteur en cache aji-v3-cdc340293b8e08b6a89233c3dad25f1a4ff8e2d8e400de63d3ac9ab8ed14c329.engine
+1163: [2026-11-29 18:27:23.799] [prepare] [info] rife_v4.22_lite-fusion3-384x640-8b30b93ef8ab0b3c-encode 640x384 : moteur en cache aji-v3-b0d55a3d54c6571387cd11b659e25f53ad75890437ad9ccf1897ec7d46467d1f.engine
+1163: [2026-11-29 18:27:23.800] [prepare] [info] rife_v4.22_lite-fusion3-384x640-8b30b93ef8ab0b3c-bloc0 80x48 : moteur en cache aji-v3-a28ce76bd2b1d9b6793c94716b14e1bfdcd743b8731efb86efc95f3ad8a563c2.engine
+1163: [2026-11-29 18:27:23.800] [prepare] [info] rife_v4.22_lite-fusion3-384x640-8b30b93ef8ab0b3c-bloc1 160x96 : moteur en cache aji-v3-069d37cffef57934f895c15b5922d6bd113d497ea51819643a840847a6820c3d.engine
+1163: [2026-11-29 18:27:23.801] [prepare] [info] rife_v4.22_lite-fusion3-384x640-8b30b93ef8ab0b3c-bloc2 320x192 : moteur en cache aji-v3-804c8832f5b839ee366960de1782da51d07a4907ec2aed812cf3a7ab09a03f28.engine
+1163: [2026-11-29 18:27:23.801] [prepare] [info] rife_v4.22_lite-fusion3-384x640-8b30b93ef8ab0b3c-bloc3 640x384 : moteur en cache aji-v3-cdc340293b8e08b6a89233c3dad25f1a4ff8e2d8e400de63d3ac9ab8ed14c329.engine
+1163: [2026-11-29 18:27:23.885] [tensorrt] [info] RIFE fusionné : graphes CUDA, 1 rejeux, 2 captures, 0 refusées, 0 rejeux refusés, 0 lancements directs faute de place
+1163: [2026-11-29 18:27:23.887] [tensorrt] [info] RIFE fusionné : graphes CUDA, 14 rejeux, 11 captures, 0 refusées, 0 rejeux refusés, 0 lancements directs faute de place
+1163: [2026-11-29 18:27:23.894] [prepare] [info] rife_v4.22_lite-fusion3-384x640-8b30b93ef8ab0b3c-encode 640x384 : moteur en cache aji-v3-b0d55a3d54c6571387cd11b659e25f53ad75890437ad9ccf1897ec7d46467d1f.engine
+1163: [2026-11-29 18:27:23.895] [prepare] [info] rife_v4.22_lite-fusion3-384x640-8b30b93ef8ab0b3c-bloc0 80x48 : moteur en cache aji-v3-a28ce76bd2b1d9b6793c94716b14e1bfdcd743b8731efb86efc95f3ad8a563c2.engine
+1163: [2026-11-29 18:27:23.895] [prepare] [info] rife_v4.22_lite-fusion3-384x640-8b30b93ef8ab0b3c-bloc1 160x96 : moteur en cache aji-v3-069d37cffef57934f895c15b5922d6bd113d497ea51819643a840847a6820c3d.engine
+1163: [2026-11-29 18:27:23.895] [prepare] [info] rife_v4.22_lite-fusion3-384x640-8b30b93ef8ab0b3c-bloc2 320x192 : moteur en cache aji-v3-804c8832f5b839ee366960de1782da51d07a4907ec2aed812cf3a7ab09a03f28.engine
+1163: [2026-11-29 18:27:23.895] [prepare] [info] rife_v4.22_lite-fusion3-384x640-8b30b93ef8ab0b3c-bloc3 640x384 : moteur en cache aji-v3-cdc340293b8e08b6a89233c3dad25f1a4ff8e2d8e400de63d3ac9ab8ed14c329.engine
+1163: [2026-11-29 18:27:23.914] [prepare] [info] rife_v4.22_lite-fusion3-384x640-8b30b93ef8ab0b3c-encode 640x384 : moteur en cache aji-v3-b0d55a3d54c6571387cd11b659e25f53ad75890437ad9ccf1897ec7d46467d1f.engine
+1163: [2026-11-29 18:27:23.915] [prepare] [info] rife_v4.22_lite-fusion3-384x640-8b30b93ef8ab0b3c-bloc0 80x48 : moteur en cache aji-v3-a28ce76bd2b1d9b6793c94716b14e1bfdcd743b8731efb86efc95f3ad8a563c2.engine
+1163: [2026-11-29 18:27:23.915] [prepare] [info] rife_v4.22_lite-fusion3-384x640-8b30b93ef8ab0b3c-bloc1 160x96 : moteur en cache aji-v3-069d37cffef57934f895c15b5922d6bd113d497ea51819643a840847a6820c3d.engine
+1163: [2026-11-29 18:27:23.915] [prepare] [info] rife_v4.22_lite-fusion3-384x640-8b30b93ef8ab0b3c-bloc2 320x192 : moteur en cache aji-v3-804c8832f5b839ee366960de1782da51d07a4907ec2aed812cf3a7ab09a03f28.engine
+1163: [2026-11-29 18:27:23.915] [prepare] [info] rife_v4.22_lite-fusion3-384x640-8b30b93ef8ab0b3c-bloc3 640x384 : moteur en cache aji-v3-cdc340293b8e08b6a89233c3dad25f1a4ff8e2d8e400de63d3ac9ab8ed14c329.engine
+1163: [2026-11-29 18:27:24.014] [tensorrt] [info] RIFE fusionné : graphes CUDA, 1 rejeux, 2 captures, 0 refusées, 0 rejeux refusés, 0 lancements directs faute de place
+1163: [2026-11-29 18:27:24.016] [tensorrt] [info] RIFE fusionné : graphes CUDA, 14 rejeux, 11 captures, 0 refusées, 0 rejeux refusés, 0 lancements directs faute de place
+1163: [2026-11-29 18:27:24.063] [prepare] [info] rife_v4.25-fusion3-384x640-de0fb71ae50fe082-encode 640x384 : moteur en cache aji-v3-6e16041f1105fedd8fc9b11946b2970c07a97f7745003c881c482ba51d0b684a.engine
+1163: [2026-11-29 18:27:24.085] [prepare] [info] rife_v4.25-fusion3-384x640-de0fb71ae50fe082-bloc0 80x48 : moteur en cache aji-v3-a28623084c8fcac41386a8fec8621e0b5b9d441f2bd901128a932280ee418d9f.engine
+1163: [2026-11-29 18:27:24.095] [prepare] [info] rife_v4.25-fusion3-384x640-de0fb71ae50fe082-bloc1 80x48 : moteur en cache aji-v3-6c0665dc004f980ada892218231b79dbe24d22b341d4144d2a27a125cb845ae6.engine
+1163: [2026-11-29 18:27:24.101] [prepare] [info] rife_v4.25-fusion3-384x640-de0fb71ae50fe082-bloc2 160x96 : moteur en cache aji-v3-bd6997f8c75a4e014a8fe3d4f76cefb31a08863992d1a5252122831cde2750b8.engine
+1163: [2026-11-29 18:27:24.103] [prepare] [info] rife_v4.25-fusion3-384x640-de0fb71ae50fe082-bloc3 320x192 : moteur en cache aji-v3-f91ebc2921c7ac6adc852412d144cb35ce04d4d33c0b064f37b51011b262d272.engine
+1163: [2026-11-29 18:27:24.104] [prepare] [info] rife_v4.25-fusion3-384x640-de0fb71ae50fe082-bloc4 640x384 : moteur en cache aji-v3-f54d4985095115fb7a8fc73b5c3a04e38ef5c52f5ec4507919ac2bd2de79d119.engine
+1163: [2026-11-29 18:27:24.120] [prepare] [info] rife_v4.25-fusion3-384x640-de0fb71ae50fe082-encode 640x384 : moteur en cache aji-v3-6e16041f1105fedd8fc9b11946b2970c07a97f7745003c881c482ba51d0b684a.engine
+1163: [2026-11-29 18:27:24.121] [prepare] [info] rife_v4.25-fusion3-384x640-de0fb71ae50fe082-bloc0 80x48 : moteur en cache aji-v3-a28623084c8fcac41386a8fec8621e0b5b9d441f2bd901128a932280ee418d9f.engine
+1163: [2026-11-29 18:27:24.121] [prepare] [info] rife_v4.25-fusion3-384x640-de0fb71ae50fe082-bloc1 80x48 : moteur en cache aji-v3-6c0665dc004f980ada892218231b79dbe24d22b341d4144d2a27a125cb845ae6.engine
+1163: [2026-11-29 18:27:24.121] [prepare] [info] rife_v4.25-fusion3-384x640-de0fb71ae50fe082-bloc2 160x96 : moteur en cache aji-v3-bd6997f8c75a4e014a8fe3d4f76cefb31a08863992d1a5252122831cde2750b8.engine
+1163: [2026-11-29 18:27:24.121] [prepare] [info] rife_v4.25-fusion3-384x640-de0fb71ae50fe082-bloc3 320x192 : moteur en cache aji-v3-f91ebc2921c7ac6adc852412d144cb35ce04d4d33c0b064f37b51011b262d272.engine
+1163: [2026-11-29 18:27:24.121] [prepare] [info] rife_v4.25-fusion3-384x640-de0fb71ae50fe082-bloc4 640x384 : moteur en cache aji-v3-f54d4985095115fb7a8fc73b5c3a04e38ef5c52f5ec4507919ac2bd2de79d119.engine
+1163: [2026-11-29 18:27:24.193] [tensorrt] [info] RIFE fusionné : graphes CUDA, 1 rejeux, 2 captures, 0 refusées, 0 rejeux refusés, 0 lancements directs faute de place
+1163: [2026-11-29 18:27:24.194] [tensorrt] [info] RIFE fusionné : graphes CUDA, 14 rejeux, 11 captures, 0 refusées, 0 rejeux refusés, 0 lancements directs faute de place
+1163: [2026-11-29 18:27:24.278] [prepare] [info] rife_v4.25_lite-fusion3-384x640-124c2e158f626f81-encode 640x384 : moteur en cache aji-v3-c08c3a2524b6826d1e1be13721e5a907b164e38c24863af9802da62fef7da5b0.engine
+1163: [2026-11-29 18:27:24.321] [prepare] [info] rife_v4.25_lite-fusion3-384x640-124c2e158f626f81-bloc0 20x12 : moteur en cache aji-v3-2915b5870d5b9063674b1ed0b71977feea94965464e60bf49914e39fc8c173c8.engine
+1163: [2026-11-29 18:27:24.340] [prepare] [info] rife_v4.25_lite-fusion3-384x640-124c2e158f626f81-bloc1 40x24 : moteur en cache aji-v3-1acdb0c49666246483055c4e3ba3f0f7b8a8def1cb076eab86ee2f9e6cb40af3.engine
+1163: [2026-11-29 18:27:24.351] [prepare] [info] rife_v4.25_lite-fusion3-384x640-124c2e158f626f81-bloc2 80x48 : moteur en cache aji-v3-077372cb5e59891ed59ac99a730880cb78fd43a26192fd244f33fe4bf30357a7.engine
+1163: [2026-11-29 18:27:24.357] [prepare] [info] rife_v4.25_lite-fusion3-384x640-124c2e158f626f81-bloc3 160x96 : moteur en cache aji-v3-aeec6330040f868c3d010d1ef87e34f14a3583904b281132102d58aaf1c348ed.engine
+1163: [2026-11-29 18:27:24.358] [prepare] [info] rife_v4.25_lite-fusion3-384x640-124c2e158f626f81-bloc4 640x384 : moteur en cache aji-v3-dd1494cb6ae8b20fcc7526f74415c8599ef6d87b8bc399399d50f03b94ac3429.engine
+1163: [2026-11-29 18:27:24.373] [prepare] [info] rife_v4.25_lite-fusion3-384x640-124c2e158f626f81-encode 640x384 : moteur en cache aji-v3-c08c3a2524b6826d1e1be13721e5a907b164e38c24863af9802da62fef7da5b0.engine
+1163: [2026-11-29 18:27:24.374] [prepare] [info] rife_v4.25_lite-fusion3-384x640-124c2e158f626f81-bloc0 20x12 : moteur en cache aji-v3-2915b5870d5b9063674b1ed0b71977feea94965464e60bf49914e39fc8c173c8.engine
+1163: [2026-11-29 18:27:24.374] [prepare] [info] rife_v4.25_lite-fusion3-384x640-124c2e158f626f81-bloc1 40x24 : moteur en cache aji-v3-1acdb0c49666246483055c4e3ba3f0f7b8a8def1cb076eab86ee2f9e6cb40af3.engine
+1163: [2026-11-29 18:27:24.374] [prepare] [info] rife_v4.25_lite-fusion3-384x640-124c2e158f626f81-bloc2 80x48 : moteur en cache aji-v3-077372cb5e59891ed59ac99a730880cb78fd43a26192fd244f33fe4bf30357a7.engine
+1163: [2026-11-29 18:27:24.374] [prepare] [info] rife_v4.25_lite-fusion3-384x640-124c2e158f626f81-bloc3 160x96 : moteur en cache aji-v3-aeec6330040f868c3d010d1ef87e34f14a3583904b281132102d58aaf1c348ed.engine
+1163: [2026-11-29 18:27:24.374] [prepare] [info] rife_v4.25_lite-fusion3-384x640-124c2e158f626f81-bloc4 640x384 : moteur en cache aji-v3-dd1494cb6ae8b20fcc7526f74415c8599ef6d87b8bc399399d50f03b94ac3429.engine
+1163: [2026-11-29 18:27:24.440] [tensorrt] [info] RIFE fusionné : graphes CUDA, 1 rejeux, 2 captures, 0 refusées, 0 rejeux refusés, 0 lancements directs faute de place
+1163: [2026-11-29 18:27:24.442] [tensorrt] [info] RIFE fusionné : graphes CUDA, 14 rejeux, 11 captures, 0 refusées, 0 rejeux refusés, 0 lancements directs faute de place
+1163: [2026-11-29 18:27:24.526] [prepare] [info] rife_v4.26-fusion3-384x640-fd6b06538898c9a9-encode 640x384 : moteur en cache aji-v3-924bc74b8a2840b41713c1f3ce165e783559b0d6d98aabbf22015cf50f56e750.engine
+1163: [2026-11-29 18:27:24.568] [prepare] [info] rife_v4.26-fusion3-384x640-fd6b06538898c9a9-bloc0 40x24 : moteur en cache aji-v3-5bc322d68e2ab5e5289674591b6d57c3f05159cb4772c0566feae7803c88345e.engine
+1163: [2026-11-29 18:27:24.588] [prepare] [info] rife_v4.26-fusion3-384x640-fd6b06538898c9a9-bloc1 80x48 : moteur en cache aji-v3-9c8bbedd8e227682e3a9314c12deb5d6efbe02578028a7d503a2a065cb80aab1.engine
+1163: [2026-11-29 18:27:24.599] [prepare] [info] rife_v4.26-fusion3-384x640-fd6b06538898c9a9-bloc2 160x96 : moteur en cache aji-v3-e6a5181c9f22f652856b8cec2e1b537b74ce07ffb8db440bb2485a836c32e4e7.engine
+1163: [2026-11-29 18:27:24.605] [prepare] [info] rife_v4.26-fusion3-384x640-fd6b06538898c9a9-bloc3 320x192 : moteur en cache aji-v3-ee771dd0f22900ca47db1909018d841da00f80b71cf23c7504e7a64ef11f8871.engine
+1163: [2026-11-29 18:27:24.606] [prepare] [info] rife_v4.26-fusion3-384x640-fd6b06538898c9a9-bloc4 640x384 : moteur en cache aji-v3-7f7f2de6aac4d475b0911c1c47da75aaa587c946c231cff4afad183a91149038.engine
+1163: [2026-11-29 18:27:24.623] [prepare] [info] rife_v4.26-fusion3-384x640-fd6b06538898c9a9-encode 640x384 : moteur en cache aji-v3-924bc74b8a2840b41713c1f3ce165e783559b0d6d98aabbf22015cf50f56e750.engine
+1163: [2026-11-29 18:27:24.624] [prepare] [info] rife_v4.26-fusion3-384x640-fd6b06538898c9a9-bloc0 40x24 : moteur en cache aji-v3-5bc322d68e2ab5e5289674591b6d57c3f05159cb4772c0566feae7803c88345e.engine
+1163: [2026-11-29 18:27:24.624] [prepare] [info] rife_v4.26-fusion3-384x640-fd6b06538898c9a9-bloc1 80x48 : moteur en cache aji-v3-9c8bbedd8e227682e3a9314c12deb5d6efbe02578028a7d503a2a065cb80aab1.engine
+1163: [2026-11-29 18:27:24.624] [prepare] [info] rife_v4.26-fusion3-384x640-fd6b06538898c9a9-bloc2 160x96 : moteur en cache aji-v3-e6a5181c9f22f652856b8cec2e1b537b74ce07ffb8db440bb2485a836c32e4e7.engine
+1163: [2026-11-29 18:27:24.624] [prepare] [info] rife_v4.26-fusion3-384x640-fd6b06538898c9a9-bloc3 320x192 : moteur en cache aji-v3-ee771dd0f22900ca47db1909018d841da00f80b71cf23c7504e7a64ef11f8871.engine
+1163: [2026-11-29 18:27:24.625] [prepare] [info] rife_v4.26-fusion3-384x640-fd6b06538898c9a9-bloc4 640x384 : moteur en cache aji-v3-7f7f2de6aac4d475b0911c1c47da75aaa587c946c231cff4afad183a91149038.engine
+1163: [2026-11-29 18:27:24.700] [tensorrt] [info] RIFE fusionné : graphes CUDA, 1 rejeux, 2 captures, 0 refusées, 0 rejeux refusés, 0 lancements directs faute de place
+1163: [2026-11-29 18:27:24.702] [tensorrt] [info] RIFE fusionné : graphes CUDA, 14 rejeux, 11 captures, 0 refusées, 0 rejeux refusés, 0 lancements directs faute de place
+1163: ===============================================================================
+1163: All tests passed (1365 assertions in 3 test cases)
+1163: 
+1/3 Test #1163: nvidia: kirari_backend_tensorrt_tests rife_fused ...   Passed    2.68 sec
+test 1164
+    Start 1164: nvidia: kirari_backend_tensorrt_tests drba_fused
+
+1164: Test command: /tmp/kirari-rife-verdict-v3.9Xrwaa/build/tests/unit/backend_tensorrt/kirari_backend_tensorrt_tests "[.drba_fused]"
+1164: Working Directory: /tmp/kirari-rife-verdict-v3.9Xrwaa/build/tests/unit/backend_tensorrt
+1164: Test timeout computed to be: 3600
+1164: Filters: [.drba_fused] [.drba_fused]
+1164: Randomness seeded to: 2001443388
+1164: [2026-11-29 18:27:24.995] [prepare] [info] distil_drba_v2_lite-640x384 : « --inputIOFormats=fp16:chw » retiré de la ligne de commande (TensorRT 11)
+1164: [2026-11-29 18:27:24.995] [prepare] [info] distil_drba_v2_lite-640x384 : « --outputIOFormats=fp16:chw » retiré de la ligne de commande (TensorRT 11)
+1164: [2026-11-29 18:27:24.995] [prepare] [info] distil_drba_v2_lite-640x384 : « --tacticSources=-CUDNN,-CUBLAS,-CUBLAS_LT » retiré de la ligne de commande (TensorRT 11)
+1164: [2026-11-29 18:27:25.023] [prepare] [info] distil_drba_v2_lite-640x384 640x384 : construction de aji-v3-48eccaf9625ec106300c8804d86b28393dc2ff41deede6c692144018d36b7d00.engine
+1164: [2026-11-29 18:28:56.449] [prepare] [info] distil_drba_v2_lite-640x384 640x384 : 141 couches dont 22 reformatages ; rapport aji-v3-48eccaf9625ec106300c8804d86b28393dc2ff41deede6c692144018d36b7d00.engine.layers.json
+1164: [2026-11-29 18:28:56.561] [prepare] [info] plan portable : kirari-prebuilt-v1-4cb262911b93fd420ac389fb090a8e007996c5a419fd8a0fb390b5a311dfdbc2.engine = /tmp/kirari-rife-verdict-v3.9Xrwaa/build/tests/unit/backend_tensorrt/engines/aji-v3-48eccaf9625ec106300c8804d86b28393dc2ff41deede6c692144018d36b7d00.engine
+1164: [2026-11-29 18:28:56.684] [prepare] [info] distil_drba_v2_lite-fusion2-384x640-40bda3486348dd1a-encode 160x96 : construction de aji-v3-a0a78d24f52443b3989455150836579eb744df4a0c6ace771eabe37f16d5828b.engine
+1164: [2026-11-29 18:29:03.715] [prepare] [info] distil_drba_v2_lite-fusion2-384x640-40bda3486348dd1a-encode 160x96 : 9 couches dont 2 reformatages ; rapport aji-v3-a0a78d24f52443b3989455150836579eb744df4a0c6ace771eabe37f16d5828b.engine.layers.json
+1164: [2026-11-29 18:29:03.717] [prepare] [info] plan portable : kirari-prebuilt-v1-53acb5e6be6fa503b1310a338b6e7fa80a93df811db3fd65f6827b112c27b37d.engine = /tmp/kirari-rife-verdict-v3.9Xrwaa/build/tests/unit/backend_tensorrt/engines/aji-v3-a0a78d24f52443b3989455150836579eb744df4a0c6ace771eabe37f16d5828b.engine
+1164: [2026-11-29 18:29:03.765] [prepare] [info] distil_drba_v2_lite-fusion2-384x640-40bda3486348dd1a-bloc0 40x24 : construction de aji-v3-e6e8f928d8478bfa1a26ab7f57d583f843c5a996abb136f82c652d8716dbbd8f.engine
+1164: [2026-11-29 18:29:09.495] [prepare] [info] distil_drba_v2_lite-fusion2-384x640-40bda3486348dd1a-bloc0 40x24 : 13 couches dont 2 reformatages ; rapport aji-v3-e6e8f928d8478bfa1a26ab7f57d583f843c5a996abb136f82c652d8716dbbd8f.engine.layers.json
+1164: [2026-11-29 18:29:09.517] [prepare] [info] plan portable : kirari-prebuilt-v1-4a4090bd54c0725203da15f9fa6e921558b1eb8f2ee7538266cb908a02da66e9.engine = /tmp/kirari-rife-verdict-v3.9Xrwaa/build/tests/unit/backend_tensorrt/engines/aji-v3-e6e8f928d8478bfa1a26ab7f57d583f843c5a996abb136f82c652d8716dbbd8f.engine
+1164: [2026-11-29 18:29:09.542] [prepare] [info] distil_drba_v2_lite-fusion2-384x640-40bda3486348dd1a-bloc1 80x48 : construction de aji-v3-95816f0421d96a16eb5521a91973b46c4de32451ff93fc67b4c178028ef1b326.engine
+1164: [2026-11-29 18:29:15.345] [prepare] [info] distil_drba_v2_lite-fusion2-384x640-40bda3486348dd1a-bloc1 80x48 : 13 couches dont 2 reformatages ; rapport aji-v3-95816f0421d96a16eb5521a91973b46c4de32451ff93fc67b4c178028ef1b326.engine.layers.json
+1164: [2026-11-29 18:29:15.356] [prepare] [info] plan portable : kirari-prebuilt-v1-ef12494c677db98c770a925fd24ef0975b7498ffeb7b7bed0f3f84d028d3f241.engine = /tmp/kirari-rife-verdict-v3.9Xrwaa/build/tests/unit/backend_tensorrt/engines/aji-v3-95816f0421d96a16eb5521a91973b46c4de32451ff93fc67b4c178028ef1b326.engine
+1164: [2026-11-29 18:29:15.373] [prepare] [info] distil_drba_v2_lite-fusion2-384x640-40bda3486348dd1a-bloc2 160x96 : construction de aji-v3-54c7bcc4e56d3ee151fd9e4d2eb068d7b8c41e3107a0cb0d0d9f025aca53026f.engine
+1164: [2026-11-29 18:29:21.500] [prepare] [info] distil_drba_v2_lite-fusion2-384x640-40bda3486348dd1a-bloc2 160x96 : 13 couches dont 2 reformatages ; rapport aji-v3-54c7bcc4e56d3ee151fd9e4d2eb068d7b8c41e3107a0cb0d0d9f025aca53026f.engine.layers.json
+1164: [2026-11-29 18:29:21.507] [prepare] [info] plan portable : kirari-prebuilt-v1-aec034e339e1ab843254c6ee7b45512620cc1d0a5ee5e615d0a8ceea9745f89f.engine = /tmp/kirari-rife-verdict-v3.9Xrwaa/build/tests/unit/backend_tensorrt/engines/aji-v3-54c7bcc4e56d3ee151fd9e4d2eb068d7b8c41e3107a0cb0d0d9f025aca53026f.engine
+1164: 
+1164: ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+1164: kirari_backend_tensorrt_tests is a Catch2 v3.16.0 host application.
+1164: Run with -? for options
+1164: 
+1164: -------------------------------------------------------------------------------
+1164: DistilDRBA fusionné : la chaîne contre le moteur DistilDRBA entier de TensorRT
+1164:   v2 lite, flot à l'échelle 1
+1164: -------------------------------------------------------------------------------
+1164: ./tests/unit/backend_tensorrt/drba_fused_test.cpp:469
+1164: ...............................................................................
+1164: 
+1164: ./tests/unit/backend_tensorrt/drba_fused_test.cpp:426: warning:
+1164:   distil_drba_v2_lite.onnx tau 0.5 : PSNR 80.4085 dB contre TensorRT entier,
+1164:   écart maximal 0.00268555
+1164: 
+1164: ./tests/unit/backend_tensorrt/drba_fused_test.cpp:426: warning:
+1164:   distil_drba_v2_lite.onnx tau 1.25 : PSNR 82.9035 dB contre TensorRT entier,
+1164:   écart maximal 0.00170898
+1164: 
+1164: ./tests/unit/backend_tensorrt/drba_fused_test.cpp:460: warning:
+1164:   distil_drba_v2_lite.onnx tau 0.75 (temps seul) : PSNR 78.8036 dB contre
+1164:   TensorRT entier
+1164: 
+1164: ./tests/unit/backend_tensorrt/drba_fused_test.cpp:460: warning:
+1164:   distil_drba_v2_lite.onnx tau 0.25 (temps seul) : PSNR 84.0005 dB contre
+1164:   TensorRT entier
+1164: 
+1164: [2026-11-29 18:29:21.811] [tensorrt] [info] DistilDRBA fusionné : graphes CUDA, 18 rejeux, 4 captures, 0 refusées, 0 rejeux refusés, 0 lancements directs faute de place
+1164: [2026-11-29 18:29:21.967] [prepare] [info] distil_drba_v2_lite_s05-3840x2176 : « --inputIOFormats=fp16:chw » retiré de la ligne de commande (TensorRT 11)
+1164: [2026-11-29 18:29:21.967] [prepare] [info] distil_drba_v2_lite_s05-3840x2176 : « --outputIOFormats=fp16:chw » retiré de la ligne de commande (TensorRT 11)
+1164: [2026-11-29 18:29:21.967] [prepare] [info] distil_drba_v2_lite_s05-3840x2176 : « --tacticSources=-CUDNN,-CUBLAS,-CUBLAS_LT » retiré de la ligne de commande (TensorRT 11)
+1164: [2026-11-29 18:29:21.972] [prepare] [info] distil_drba_v2_lite_s05-3840x2176 3840x2176 : construction de aji-v3-e62b396ceecee988c1378a0dfc6a2a26391f38a08ca1a08eb7427f42fa109071.engine
+1164: [2026-11-29 18:32:49.966] [prepare] [info] distil_drba_v2_lite_s05-3840x2176 3840x2176 : 137 couches dont 21 reformatages ; rapport aji-v3-e62b396ceecee988c1378a0dfc6a2a26391f38a08ca1a08eb7427f42fa109071.engine.layers.json
+1164: [2026-11-29 18:32:52.345] [prepare] [info] plan portable : kirari-prebuilt-v1-8fcfca974ac3b9c8d946a26aeff6965b843348b90c48b3bec6adca20144f7857.engine = /tmp/kirari-rife-verdict-v3.9Xrwaa/build/tests/unit/backend_tensorrt/engines/aji-v3-e62b396ceecee988c1378a0dfc6a2a26391f38a08ca1a08eb7427f42fa109071.engine
+1164: [2026-11-29 18:32:52.606] [prepare] [info] distil_drba_v2_lite_s05-fusion2-2176x3840-2a254537b573ff57-encode 480x272 : construction de aji-v3-2eba464c37d96235b96860d4e6bbdebfa7309dabe06ec0172a28ad85a42aebfe.engine
+1164: [2026-11-29 18:33:00.101] [prepare] [info] distil_drba_v2_lite_s05-fusion2-2176x3840-2a254537b573ff57-encode 480x272 : 9 couches dont 2 reformatages ; rapport aji-v3-2eba464c37d96235b96860d4e6bbdebfa7309dabe06ec0172a28ad85a42aebfe.engine.layers.json
+1164: [2026-11-29 18:33:00.120] [prepare] [info] plan portable : kirari-prebuilt-v1-c7375b35865b0242342e4c7d68a458914610c517f6618210ad2621cca5caac3b.engine = /tmp/kirari-rife-verdict-v3.9Xrwaa/build/tests/unit/backend_tensorrt/engines/aji-v3-2eba464c37d96235b96860d4e6bbdebfa7309dabe06ec0172a28ad85a42aebfe.engine
+1164: [2026-11-29 18:33:00.169] [prepare] [info] distil_drba_v2_lite_s05-fusion2-2176x3840-2a254537b573ff57-bloc0 120x68 : construction de aji-v3-9b4099a8b6d1b3c1b4f5f9a506c395051347a65a0a0ed4a21b26ce38800edd29.engine
+1164: [2026-11-29 18:33:06.455] [prepare] [info] distil_drba_v2_lite_s05-fusion2-2176x3840-2a254537b573ff57-bloc0 120x68 : 21 couches dont 1 reformatages ; rapport aji-v3-9b4099a8b6d1b3c1b4f5f9a506c395051347a65a0a0ed4a21b26ce38800edd29.engine.layers.json
+1164: [2026-11-29 18:33:06.478] [prepare] [info] plan portable : kirari-prebuilt-v1-d94e021e55f91057bb1cdbe6d95040dab81fc736f7db951d8118a14169540a10.engine = /tmp/kirari-rife-verdict-v3.9Xrwaa/build/tests/unit/backend_tensorrt/engines/aji-v3-9b4099a8b6d1b3c1b4f5f9a506c395051347a65a0a0ed4a21b26ce38800edd29.engine
+1164: [2026-11-29 18:33:06.506] [prepare] [info] distil_drba_v2_lite_s05-fusion2-2176x3840-2a254537b573ff57-bloc1 240x136 : construction de aji-v3-075dbfc663df22ecc33cf1d7df6006bc2ddfe9a35a4d5560ce2b0171d0f29732.engine
+1164: [2026-11-29 18:33:13.334] [prepare] [info] distil_drba_v2_lite_s05-fusion2-2176x3840-2a254537b573ff57-bloc1 240x136 : 13 couches dont 2 reformatages ; rapport aji-v3-075dbfc663df22ecc33cf1d7df6006bc2ddfe9a35a4d5560ce2b0171d0f29732.engine.layers.json
+1164: [2026-11-29 18:33:13.346] [prepare] [info] plan portable : kirari-prebuilt-v1-46e9807c4645e057d444fc4a3609c0476d15c2ed07d44f7813958139c6a38c58.engine = /tmp/kirari-rife-verdict-v3.9Xrwaa/build/tests/unit/backend_tensorrt/engines/aji-v3-075dbfc663df22ecc33cf1d7df6006bc2ddfe9a35a4d5560ce2b0171d0f29732.engine
+1164: [2026-11-29 18:33:13.365] [prepare] [info] distil_drba_v2_lite_s05-fusion2-2176x3840-2a254537b573ff57-bloc2 480x272 : construction de aji-v3-80bcc4db56e65837db2b9118eb39d69efaf718bedcb9bf2f78a8cef306aeb056.engine
+1164: [2026-11-29 18:33:22.990] [prepare] [info] distil_drba_v2_lite_s05-fusion2-2176x3840-2a254537b573ff57-bloc2 480x272 : 13 couches dont 2 reformatages ; rapport aji-v3-80bcc4db56e65837db2b9118eb39d69efaf718bedcb9bf2f78a8cef306aeb056.engine.layers.json
+1164: [2026-11-29 18:33:22.997] [prepare] [info] plan portable : kirari-prebuilt-v1-d9726ba9ce1dbd7970a276df18fa4239b1cd472eba333b213310e21996f6a59b.engine = /tmp/kirari-rife-verdict-v3.9Xrwaa/build/tests/unit/backend_tensorrt/engines/aji-v3-80bcc4db56e65837db2b9118eb39d69efaf718bedcb9bf2f78a8cef306aeb056.engine
+1164: -------------------------------------------------------------------------------
+1164: DistilDRBA fusionné : la chaîne contre le moteur DistilDRBA entier de TensorRT
+1164:   v2 lite, flot à l'échelle 0,5
+1164: -------------------------------------------------------------------------------
+1164: ./tests/unit/backend_tensorrt/drba_fused_test.cpp:472
+1164: ...............................................................................
+1164: 
+1164: ./tests/unit/backend_tensorrt/drba_fused_test.cpp:426: warning:
+1164:   distil_drba_v2_lite_s05.onnx tau 0.5 : PSNR 80.3487 dB contre TensorRT
+1164:   entier, écart maximal 0.00476074
+1164: 
+1164: ./tests/unit/backend_tensorrt/drba_fused_test.cpp:426: warning:
+1164:   distil_drba_v2_lite_s05.onnx tau 1.25 : PSNR 83.0083 dB contre TensorRT
+1164:   entier, écart maximal 0.0020752
+1164: 
+1164: ./tests/unit/backend_tensorrt/drba_fused_test.cpp:460: warning:
+1164:   distil_drba_v2_lite_s05.onnx tau 0.75 (temps seul) : PSNR 81.7785 dB contre
+1164:   TensorRT entier
+1164: 
+1164: ./tests/unit/backend_tensorrt/drba_fused_test.cpp:460: warning:
+1164:   distil_drba_v2_lite_s05.onnx tau 0.25 (temps seul) : PSNR 81.51 dB contre
+1164:   TensorRT entier
+1164: 
+1164: [2026-11-29 18:33:26.510] [tensorrt] [info] DistilDRBA fusionné : graphes CUDA, 18 rejeux, 4 captures, 0 refusées, 0 rejeux refusés, 0 lancements directs faute de place
+1164: ===============================================================================
+1164: All tests passed (268 assertions in 1 test case)
+1164: 
+2/3 Test #1164: nvidia: kirari_backend_tensorrt_tests drba_fused ...   Passed  361.86 sec
+test 1165
+    Start 1165: nvidia: kirari_backend_tensorrt_tests tfix_fused
+
+1165: Test command: /tmp/kirari-rife-verdict-v3.9Xrwaa/build/tests/unit/backend_tensorrt/kirari_backend_tensorrt_tests "[.tfix_fused]"
+1165: Working Directory: /tmp/kirari-rife-verdict-v3.9Xrwaa/build/tests/unit/backend_tensorrt
+1165: Test timeout computed to be: 3600
+1165: Filters: [.tfix_fused] [.tfix_fused]
+1165: Randomness seeded to: 4118661223
+1165: [2026-11-29 18:33:26.752] [prepare] [info] tfix-whole-half-671aa090c89fa048dd3051551fe34f081291a902713831afedafa17fb7dda333 : « --inputIOFormats=fp16:chw » retiré de la ligne de commande (TensorRT 11)
+1165: [2026-11-29 18:33:26.752] [prepare] [info] tfix-whole-half-671aa090c89fa048dd3051551fe34f081291a902713831afedafa17fb7dda333 : « --outputIOFormats=fp16:chw » retiré de la ligne de commande (TensorRT 11)
+1165: [2026-11-29 18:33:26.752] [prepare] [info] tfix-whole-half-671aa090c89fa048dd3051551fe34f081291a902713831afedafa17fb7dda333 : « --tacticSources=-CUDNN,-CUBLAS,-CUBLAS_LT » retiré de la ligne de commande (TensorRT 11)
+1165: [2026-11-29 18:33:26.752] [prepare] [info] tfix-whole-half-671aa090c89fa048dd3051551fe34f081291a902713831afedafa17fb7dda333 120x96-128x96 : moteur en cache aji-v3-1e28431cc2121ce1431bc2b7467a4f17e674f41519704ae078bf194540ed09e5.engine
+1165: [2026-11-29 18:33:26.880] [prepare] [info] temporalfix_s3_v1_op18_fp16-fusion1-encoder-half-48x64-671aa090c89fa048-encode 64x48 : moteur en cache aji-v3-fee0a5110c01ea786651709cfd5ccfba7f4579892593c715b433e1810f049473.engine
+1165: [2026-11-29 18:33:26.888] [prepare] [info] temporalfix_s3_v1_op18_fp16-fusion1-window-half-48x64-671aa090c89fa048-bloc0 8x6 : moteur en cache aji-v3-e35e12a0d50ce97ce68dbe624d3468d1d1be5609cedc4c044816cd42adaa42f2.engine
+1165: [2026-11-29 18:33:26.889] [prepare] [info] temporalfix_s3_v1_op18_fp16-fusion1-window-half-48x64-671aa090c89fa048-bloc1 16x12 : moteur en cache aji-v3-5cadf406b4700e082129533ce49e51d6b26bfc60f9d8cd14c247b4b2b3f91eec.engine
+1165: [2026-11-29 18:33:26.889] [prepare] [info] temporalfix_s3_v1_op18_fp16-fusion1-window-half-48x64-671aa090c89fa048-bloc2 32x24 : moteur en cache aji-v3-aca093341a2c5e7f5314e05acf336723eeb04f9fbfc63d8cede34f93867c95c3.engine
+1165: [2026-11-29 18:33:26.890] [prepare] [info] temporalfix_s3_v1_op18_fp16-fusion1-window-half-48x64-671aa090c89fa048-conf 32x24 : moteur en cache aji-v3-65454d6fedcd261c2a1634baeb9c60a9bcee91e7f43478d03dd85c2e77026e4e.engine
+1165: [2026-11-29 18:33:26.925] [tensorrt] [info] TemporalFix fusionné : graphes CUDA, 13 rejeux, 4 captures, 0 refusées, 0 rejeux refusés, 0 lancements directs faute de place
+1165: [2026-11-29 18:33:26.949] [prepare] [info] tfix-whole-full-671aa090c89fa048dd3051551fe34f081291a902713831afedafa17fb7dda333 : « --inputIOFormats=fp16:chw » retiré de la ligne de commande (TensorRT 11)
+1165: [2026-11-29 18:33:26.949] [prepare] [info] tfix-whole-full-671aa090c89fa048dd3051551fe34f081291a902713831afedafa17fb7dda333 : « --outputIOFormats=fp16:chw » retiré de la ligne de commande (TensorRT 11)
+1165: [2026-11-29 18:33:26.949] [prepare] [info] tfix-whole-full-671aa090c89fa048dd3051551fe34f081291a902713831afedafa17fb7dda333 : « --tacticSources=-CUDNN,-CUBLAS,-CUBLAS_LT » retiré de la ligne de commande (TensorRT 11)
+1165: [2026-11-29 18:33:26.949] [prepare] [info] tfix-whole-full-671aa090c89fa048dd3051551fe34f081291a902713831afedafa17fb7dda333 56x48-64x48 : moteur en cache aji-v3-9923cf2bec9df9a6952fc61fa525cd247f5d5b21886a91372b38796e98ea26d2.engine
+1165: [2026-11-29 18:33:27.014] [prepare] [info] temporalfix_s3_v1_op18_fp16-fusion1-encoder-48x64-671aa090c89fa048-encode 64x48 : moteur en cache aji-v3-fee0a5110c01ea786651709cfd5ccfba7f4579892593c715b433e1810f049473.engine
+1165: [2026-11-29 18:33:27.019] [prepare] [info] temporalfix_s3_v1_op18_fp16-fusion1-window-48x64-671aa090c89fa048-bloc0 8x6 : moteur en cache aji-v3-e35e12a0d50ce97ce68dbe624d3468d1d1be5609cedc4c044816cd42adaa42f2.engine
+1165: [2026-11-29 18:33:27.020] [prepare] [info] temporalfix_s3_v1_op18_fp16-fusion1-window-48x64-671aa090c89fa048-bloc1 16x12 : moteur en cache aji-v3-5cadf406b4700e082129533ce49e51d6b26bfc60f9d8cd14c247b4b2b3f91eec.engine
+1165: [2026-11-29 18:33:27.020] [prepare] [info] temporalfix_s3_v1_op18_fp16-fusion1-window-48x64-671aa090c89fa048-bloc2 32x24 : moteur en cache aji-v3-aca093341a2c5e7f5314e05acf336723eeb04f9fbfc63d8cede34f93867c95c3.engine
+1165: [2026-11-29 18:33:27.020] [prepare] [info] temporalfix_s3_v1_op18_fp16-fusion1-window-48x64-671aa090c89fa048-conf 32x24 : moteur en cache aji-v3-65454d6fedcd261c2a1634baeb9c60a9bcee91e7f43478d03dd85c2e77026e4e.engine
+1165: [2026-11-29 18:33:27.048] [tensorrt] [info] TemporalFix fusionné : graphes CUDA, 13 rejeux, 4 captures, 0 refusées, 0 rejeux refusés, 0 lancements directs faute de place
+1165: ===============================================================================
+1165: All tests passed (4183 assertions in 1 test case)
+1165: 
+3/3 Test #1165: nvidia: kirari_backend_tensorrt_tests tfix_fused ...   Passed    0.49 sec
+
+The following tests passed:
+	nvidia: kirari_backend_tensorrt_tests rife_fused
+	nvidia: kirari_backend_tensorrt_tests drba_fused
+	nvidia: kirari_backend_tensorrt_tests tfix_fused
+
+100% tests passed out of 3
+
+Label Time Summary:
+nvidia    = 365.03 sec*proc (3 tests)
+
+Total Test time (real) = 365.06 sec

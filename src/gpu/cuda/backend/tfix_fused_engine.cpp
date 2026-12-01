@@ -6,6 +6,7 @@
 
 #include "core/utf8_path.h"
 #include "gpu/cuda/backend/cuda_status.h"
+#include "gpu/cuda/backend/fused_trial_guard.h"
 #include "gpu/cuda/backend/tfix_fused_kernels.h"
 #include "prepare/onnx_cache.h"
 #include "prepare/onnx_frames.h"
@@ -79,6 +80,8 @@ std::expected<void, Refusal> TfixEncoderEngine::enqueue(cudaStream_t stream,
                                                         const std::shared_ptr<SharedActivations>& arena,
                                                         std::span<const Tensor> inputs,
                                                         std::span<const Tensor> outputs) {
+  if (trial_failure_) return std::unexpected(*trial_failure_);
+  if (!arena) return refuse(RefusalCode::GraphInvalid, "TemporalFix encodeur : zone absente");
   if (inputs.size() != 1 || outputs.size() != 1 || !matches(inputs[0], input_shape()) ||
       !matches(outputs[0], output_shape()))
     return refuse(RefusalCode::ShapeInvalid,
@@ -120,6 +123,7 @@ std::expected<void, Refusal> TfixEncoderEngine::enqueue(cudaStream_t stream,
 // --- La fenêtre ---
 
 TfixWindowEngine::~TfixWindowEngine() {
+  static_cast<void>(graphs_.clear_and_drain());  // contextes des occurrences avant la région et les plans
   if (zone_) zone_->drop_region(this);
 }
 
@@ -170,8 +174,8 @@ std::expected<std::unique_ptr<TfixWindowEngine>, Refusal> TfixWindowEngine::load
   engine->scratch_offset_ = engine->scratch_offset_for(*shared);
   if (auto ok = engine->use_zone(shared); !ok) return std::unexpected(std::move(ok.error()));
 
-  // Une fenêtre de zéros trois fois par toute la chaîne, sur un flux à part : les quatorze entrées lisent les
-  // deux mêmes tampons.
+  // Une fenêtre de zéros quatre fois par toute la chaîne, sur un flux à part : les quatorze entrées lisent
+  // les deux mêmes tampons.
   const auto plane =
       static_cast<std::size_t>(work(h, key.half)) * static_cast<std::size_t>(work(w, key.half)) * 2U;
   const std::size_t image_bytes = kernels::kTfixImage * plane;
@@ -180,9 +184,7 @@ std::expected<std::unique_ptr<TfixWindowEngine>, Refusal> TfixWindowEngine::load
   FusedScratch scratch;
   const auto failed = [](cudaError_t error, const char* step) {
     static_cast<void>(cudaGetLastError());
-    return refuse(
-        RefusalCode::VendorCallFailed,
-        std::format("TemporalFix fusionné : essai au chargement ({}) : {}", step, cudaGetErrorString(error)));
+    return std::unexpected(cuda_refusal(error, std::format("TemporalFix fusionné : essai ({})", step)));
   };
   const std::array<std::size_t, 3> sizes{image_bytes, packed_bytes, image_bytes};
   for (std::size_t i = 0; i < sizes.size(); ++i) {
@@ -193,33 +195,42 @@ std::expected<std::unique_ptr<TfixWindowEngine>, Refusal> TfixWindowEngine::load
   }
   if (cudaError_t e = cudaStreamCreateWithFlags(&scratch.stream, cudaStreamNonBlocking); e != cudaSuccess)
     return failed(e, "cudaStreamCreate");
-  if (cudaError_t e = cudaDeviceSynchronize(); e != cudaSuccess) return failed(e, "cudaDeviceSynchronize");
-  const Shape image = engine->image_shape();
-  const Shape packed = engine->packed_shape();
-  std::vector<Tensor> inputs;
-  inputs.reserve(2 * static_cast<std::size_t>(kernels::kTfixFrames));
-  for (int r = 0; r < kernels::kTfixFrames; ++r)
-    inputs.push_back({.type = TensorType::F16,
-                      .shape = image,
-                      .handle = reinterpret_cast<std::uintptr_t>(scratch.buffers[0]),
-                      .offset = 0});
-  for (int r = 0; r < kernels::kTfixFrames; ++r)
-    inputs.push_back({.type = TensorType::F16,
-                      .shape = packed,
-                      .handle = reinterpret_cast<std::uintptr_t>(scratch.buffers[1]),
-                      .offset = 0});
-  const Tensor out{.type = TensorType::F16,
-                   .shape = image,
-                   .handle = reinterpret_cast<std::uintptr_t>(scratch.buffers[2]),
-                   .offset = 0};
-  for (int pass = 0; pass < 3; ++pass) {
-    if (auto ok = engine->enqueue(scratch.stream, shared, inputs, std::span(&out, 1)); !ok)
-      return std::unexpected(std::move(ok.error()));
-    if (cudaError_t e = cudaStreamSynchronize(scratch.stream); e != cudaSuccess)
-      return failed(e, "exécution");
-  }
-  engine->graphs_.clear();
+  const std::array motors{engine->blocks_[0].get(), engine->blocks_[1].get(), engine->blocks_[2].get(),
+                          engine->conf_.get()};
+  fused_trial::Guard guard(engine->graphs_, motors, scratch.stream, engine->trial_failure_,
+                           "TemporalFix fusionné : fin du chargement");
+  auto checked = [&]() -> std::expected<void, Refusal> {
+    if (cudaError_t e = cudaDeviceSynchronize(); e != cudaSuccess) return failed(e, "cudaDeviceSynchronize");
+    const Shape image = engine->image_shape();
+    const Shape packed = engine->packed_shape();
+    std::vector<Tensor> inputs;
+    inputs.reserve(2 * static_cast<std::size_t>(kernels::kTfixFrames));
+    for (int r = 0; r < kernels::kTfixFrames; ++r)
+      inputs.push_back({.type = TensorType::F16,
+                        .shape = image,
+                        .handle = reinterpret_cast<std::uintptr_t>(scratch.buffers[0]),
+                        .offset = 0});
+    for (int r = 0; r < kernels::kTfixFrames; ++r)
+      inputs.push_back({.type = TensorType::F16,
+                        .shape = packed,
+                        .handle = reinterpret_cast<std::uintptr_t>(scratch.buffers[1]),
+                        .offset = 0});
+    const Tensor out{.type = TensorType::F16,
+                     .shape = image,
+                     .handle = reinterpret_cast<std::uintptr_t>(scratch.buffers[2]),
+                     .offset = 0};
+    for (int pass = 0; pass < 4; ++pass) {
+      if (auto ok = engine->enqueue(scratch.stream, shared, inputs, std::span(&out, 1)); !ok)
+        return std::unexpected(std::move(ok.error()));
+      if (cudaError_t e = cudaStreamSynchronize(scratch.stream); e != cudaSuccess)
+        return failed(e, "exécution");
+    }
+    return {};
+  }();
+  auto drained = guard.finish();
   static_cast<void>(engine->graphs_.take_notice());
+  auto result = fused_trial::finish_outcome(std::move(checked), std::move(drained));
+  if (!result) return std::unexpected(std::move(result.error()));
   return engine;
 }
 
@@ -240,15 +251,15 @@ std::expected<void, Refusal> TfixWindowEngine::follow_zone(const std::shared_ptr
 
 std::expected<void, Refusal> TfixWindowEngine::use_zone(const std::shared_ptr<SharedActivations>& zone) {
   const auto needed = static_cast<std::int64_t>(scratch_offset_ + layout_.bytes());
+  if (auto ok = graphs_.clear(); !ok) return ok;  // invalider avant le déplacement de la zone
   if (auto ok = zone->reserve(needed); !ok) return ok;
   if (zone_ && zone_ != zone) zone_->drop_region(this);
   zone_ = zone;
   zone_generation_ = zone->generation();
-  graphs_.clear();  // capturés sur une autre adresse
   return {};
 }
 
-std::expected<void, Refusal> TfixWindowEngine::run(cudaStream_t stream,
+std::expected<void, Refusal> TfixWindowEngine::run(Dispatch& dispatch, cudaStream_t stream,
                                                    const std::shared_ptr<SharedActivations>& arena) {
   const int h = height_;
   const int w = width_;
@@ -269,7 +280,7 @@ std::expected<void, Refusal> TfixWindowEngine::run(cudaStream_t stream,
         fused_tensor(at(layout_.x[i]), 0, x.channels, x.height, x.width, kernels::kTfixSupports);
     const Tensor out =
         fused_tensor(at(layout_.y[i]), 0, y.channels, y.height, y.width, kernels::kTfixSupports);
-    return blocks_[i]->enqueue_plain(stream, arena, std::span(&in, 1), std::span(&out, 1));
+    return blocks_[i]->dispatch_call(dispatch, stream, arena, std::span(&in, 1), std::span(&out, 1));
   };
   if (auto ok = cuda_check(launch_tfix_first(shape, stream), "tfix_first<<<>>>"); !ok) return ok;
   if (auto ok = block(0); !ok) return ok;
@@ -291,7 +302,9 @@ std::expected<void, Refusal> TfixWindowEngine::run(cudaStream_t stream,
                                       half_level.width, kernels::kTfixSupports);
   const Tensor conf_out =
       fused_tensor(at(layout_.conf_out), 0, 1, half_level.height, half_level.width, kernels::kTfixSupports);
-  if (auto ok = conf_->enqueue_plain(stream, arena, std::span(&conf_in, 1), std::span(&conf_out, 1)); !ok)
+  if (auto ok =
+          conf_->dispatch_call(dispatch, stream, arena, std::span(&conf_in, 1), std::span(&conf_out, 1));
+      !ok)
     return ok;
   return cuda_check(launch_tfix_blend(shape, stream), "tfix_blend<<<>>>");
 }
@@ -300,6 +313,8 @@ std::expected<void, Refusal> TfixWindowEngine::enqueue(cudaStream_t stream,
                                                        const std::shared_ptr<SharedActivations>& arena,
                                                        std::span<const Tensor> inputs,
                                                        std::span<const Tensor> outputs) {
+  if (trial_failure_) return std::unexpected(*trial_failure_);
+  if (!arena) return refuse(RefusalCode::GraphInvalid, "TemporalFix fenêtre : zone absente");
   const auto frames = static_cast<std::size_t>(kernels::kTfixFrames);
   if (inputs.size() != 2 * frames || outputs.size() != 1)
     return refuse(RefusalCode::ShapeInvalid,
@@ -327,16 +342,13 @@ std::expected<void, Refusal> TfixWindowEngine::enqueue(cudaStream_t stream,
                      "cudaMemcpyAsync (table TemporalFix)");
       !ok)
     return ok;
-  // Les activations des noyaux natifs, sous les tampons de la fenêtre : comme celles d'un moteur entier.
-  if (native_on_) arena->used(this, native_->workspace_bytes());
-  const FusedGraphs::Key key{reinterpret_cast<std::uintptr_t>(arena->data()),
-                             static_cast<std::uintptr_t>(arena->generation()),
-                             scratch_offset_,
-                             native_on_ ? 1U : 0U,  // la disposition des tampons en dépend
-                             0,
-                             0,
-                             0};
-  auto queued = graphs_.launch(stream, key, [&] { return run(stream, arena); });
+  // Les activations du plus grand sous-moteur : le corps n'est plus rappelé sur un hit.
+  arena->used(this, own_activation_);
+  const FusedCapturedGraphs::Key key{.values = {reinterpret_cast<std::uintptr_t>(device_table)},
+                                     .scratch_offset = scratch_offset_,
+                                     .route_extra = native_on_ ? 1U : 0U};
+  const auto chain = [&](Dispatch& dispatch) { return run(dispatch, stream, arena); };
+  auto queued = trial_direct_ ? graphs_.direct(chain) : graphs_.launch(stream, arena, key, chain);
   arena->wrote(this, static_cast<std::int64_t>(scratch_offset_),
                static_cast<std::int64_t>(scratch_offset_ + layout_.bytes()));
   return queued;

@@ -1,0 +1,15 @@
+7e3c6fb5225d3ccf22807ee641332669df34650d
+MNN_CUDA:BOOL=OFF
+MNN_USE_SSE:BOOL=OFF
+MNN_VULKAN:BOOL=ON
+MNN_VULKAN_IMAGE:BOOL=OFF
+48a02a7460350f6fa7c434c64f5094e9a523cf051c0985973ab56b7a84b456e8  /dev/shm/kirari-mnn-source.1KvvnM/build/MNNConvert
+d4d10820664264354162b54745382e204cfaf2356e7804c9afade47bc394a223  /dev/shm/kirari-mnn-source.1KvvnM/build/libMNN.so
+b2e099165fbbc24107c335464b6e137b6a18344c67fc0887fc90440df5cc6531  /dev/shm/kirari-mnn-source.1KvvnM/build/tools/converter/libMNNConvertDeps.so
+File: /dev/shm/kirari-mnn-source.1KvvnM/build/MNNConvert
+  GNU_STACK      0x000000 0x0000000000000000 0x0000000000000000 0x000000 0x000000 RW  0x10
+File: /dev/shm/kirari-mnn-source.1KvvnM/build/libMNN.so
+  GNU_STACK      0x000000 0x0000000000000000 0x0000000000000000 0x000000 0x000000 RW  0x10
+File: /dev/shm/kirari-mnn-source.1KvvnM/build/tools/converter/libMNNConvertDeps.so
+  GNU_STACK      0x000000 0x0000000000000000 0x0000000000000000 0x000000 0x000000 RW  0x10
+131M	/dev/shm/kirari-mnn-source.1KvvnM

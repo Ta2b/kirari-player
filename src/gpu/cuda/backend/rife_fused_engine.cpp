@@ -5,6 +5,7 @@
 #include <optional>
 #include <utility>
 
+#include "core/log.h"
 #include "core/utf8_path.h"
 #include "gpu/cuda/backend/cuda_status.h"
 #include "gpu/cuda/backend/rife_fused_kernels.h"
@@ -28,18 +29,35 @@ cudaError_t set_l2_window(cudaStream_t stream, void* base, std::size_t bytes, st
 }  // namespace
 
 RifeFusedEngine::~RifeFusedEngine() {
+  try {
+    if (encode_) {
+      const auto& c = encode_->graph_counters();
+      log_channel("tensorrt")
+          ->info(
+              "RIFE fusionné {}×{} : {} clés de chaîne en dernière génération, {} encodages doubles, {} "
+              "suivants, "
+              "{} gardés ; encodeur ordinaire {} rejeux, {} captures, {} préparations refusées, {} hors "
+              "registre, "
+              "{} contextes résidents (partition : {})",
+              width_, height_, graphs_.logical_keys(), encodes_[0], encodes_[1], encodes_[2], c.replays,
+              c.captures, c.preparation_failures, c.overflow, encode_->captured_resident(), partitioned_);
+    }
+  } catch (...) { /* la mesure n'est pas une condition de fermeture */
+  }
+  static_cast<void>(graphs_.clear_and_drain(partition_stream_));  // aussi la fin directe hors graphe
   if (zone_) zone_->drop_region(this);  // sa région ne repousse plus celles des autres moteurs fusionnés
 }
 
 std::expected<std::unique_ptr<RifeFusedEngine>, Refusal> RifeFusedEngine::load(
     nvinfer1::IRuntime& runtime, const std::filesystem::path& cache_dir, const RifeFusedKey& key,
-    const std::shared_ptr<SharedActivations>& shared) {
+    const std::shared_ptr<SharedActivations>& shared, bool partitioned) {
   if (!shared) return refuse(RefusalCode::GraphInvalid, "RIFE fusionné : zone d'activation absente");
   if (!kernels::rife_fused_size_valid(key.plan, key.height, key.width) ||
       key.engines.size() != static_cast<std::size_t>(key.plan.blocks) + 1)
     return refuse(RefusalCode::GraphInvalid,
                   "RIFE fusionné : découpage ou taille que les noyaux ne prennent pas");
   std::unique_ptr<RifeFusedEngine> engine(new RifeFusedEngine());
+  engine->partitioned_ = partitioned;
   engine->plan_ = key.plan;
   engine->height_ = key.height;
   engine->width_ = key.width;
@@ -86,8 +104,8 @@ std::expected<std::unique_ptr<RifeFusedEngine>, Refusal> RifeFusedEngine::load(
 }
 
 std::expected<void, Refusal> RifeFusedEngine::check_loaded(const std::shared_ptr<SharedActivations>& shared) {
-  // Une image de zéros trois fois par toute la chaîne, sur un flux à part : exécution à froid, capture,
-  // rejeu.
+  // Une image de zéros quatre fois par toute la chaîne, sur un flux à part : direct, warm, capture,
+  // rejeu si admis.
   const int h = height_;
   const int w = width_;
   const std::size_t in_bytes = std::size_t{kernels::kFusedInputPlanes} * static_cast<std::size_t>(h) *
@@ -99,8 +117,8 @@ std::expected<void, Refusal> RifeFusedEngine::check_loaded(const std::shared_ptr
   void*& scratch_output = scratch.buffers[1];
   const auto failed = [](cudaError_t error, const char* step) {
     static_cast<void>(cudaGetLastError());
-    return refuse(RefusalCode::VendorCallFailed, std::format("RIFE fusionné : essai au chargement ({}) : {}",
-                                                             step, cudaGetErrorString(error)));
+    return std::unexpected(
+        cuda_refusal(error, std::format("RIFE fusionné : essai au chargement ({})", step)));
   };
   if (cudaError_t e = cudaMalloc(&scratch_input, in_bytes); e != cudaSuccess) return failed(e, "cudaMalloc");
   if (cudaError_t e = cudaMalloc(&scratch_output, out_bytes); e != cudaSuccess)
@@ -111,34 +129,36 @@ std::expected<void, Refusal> RifeFusedEngine::check_loaded(const std::shared_ptr
     return failed(e, "cudaMemset");
   if (cudaError_t e = cudaStreamCreateWithFlags(&scratch.stream, cudaStreamNonBlocking); e != cudaSuccess)
     return failed(e, "cudaStreamCreate");
-  // L'essai écrit dans la zone d'activation partagée de la voie, sur un flux à lui : le travail encore
-  // en vol sur les voies (SPAN, un autre moteur) finit avant (A03-05). enqueue déclare ce qu'il y écrit :
-  // un autre moteur qui y gardait ses tampons les refait.
-  if (cudaError_t e = cudaDeviceSynchronize(); e != cudaSuccess) return failed(e, "cudaDeviceSynchronize");
-  const auto in = reinterpret_cast<std::uintptr_t>(scratch_input);
-  const auto out = reinterpret_cast<std::uintptr_t>(scratch_output);
-  const Tensor input = fused_tensor(in, 0, kernels::kFusedInputPlanes, h, w);
-  std::vector<Tensor> outputs;
-  if (motion_) {
-    outputs = {
-        fused_tensor(out, 0, 4, h, w),
-        fused_tensor(out + 4U * static_cast<std::size_t>(h) * static_cast<std::size_t>(w) * 2U, 0, 1, h, w)};
-  } else {
-    outputs = {fused_tensor(out, 0, 3, h, w)};
-  }
-  for (int pass = 0; pass < 3; ++pass) {
-    const Tensor inputs[]{input};
-    if (auto ok = enqueue(scratch.stream, shared, inputs, outputs); !ok)
-      return std::unexpected(std::move(ok.error()));
-    if (cudaError_t e = cudaStreamSynchronize(scratch.stream); e != cudaSuccess)
-      return failed(e, "exécution");
-  }
-  // Une capture refusée pendant l'essai laisse la chaîne tourner sans graphe : ce n'est pas un refus. Les
-  // graphes de l'essai, sur des adresses qui disparaissent, ne servent plus ; les séries d'échecs repartent
-  // de zéro, et sa notice part avec eux. L'encodage que l'essai a gardé venait de ses tampons, libérés au
-  // retour : une entrée de la chaîne allouée à la même adresse ne doit pas le reprendre.
-  forget_passes();
-  return {};
+  TrialGuard guard{*this, scratch.stream};
+  auto checked = [&]() -> std::expected<void, Refusal> {
+    // L'essai écrit dans la zone d'activation partagée de la voie, sur un flux à lui : le travail encore
+    // en vol sur les voies (SPAN, un autre moteur) finit avant (A03-05). enqueue déclare ce qu'il y écrit :
+    // un autre moteur qui y gardait ses tampons les refait.
+    if (cudaError_t e = cudaDeviceSynchronize(); e != cudaSuccess) return failed(e, "cudaDeviceSynchronize");
+    const auto in = reinterpret_cast<std::uintptr_t>(scratch_input);
+    const auto out = reinterpret_cast<std::uintptr_t>(scratch_output);
+    const Tensor input = fused_tensor(in, 0, kernels::kFusedInputPlanes, h, w);
+    std::vector<Tensor> outputs;
+    if (motion_) {
+      outputs = {fused_tensor(out, 0, 4, h, w),
+                 fused_tensor(out + 4U * static_cast<std::size_t>(h) * static_cast<std::size_t>(w) * 2U, 0, 1,
+                              h, w)};
+    } else {
+      outputs = {fused_tensor(out, 0, 3, h, w)};
+    }
+    for (int pass = 0; pass < 4; ++pass) {
+      const Tensor inputs[]{input};
+      if (auto ok = enqueue(scratch.stream, shared, inputs, outputs); !ok)
+        return std::unexpected(std::move(ok.error()));
+      if (cudaError_t e = cudaStreamSynchronize(scratch.stream); e != cudaSuccess)
+        return failed(e, "exécution");
+    }
+    return {};
+  }();
+  auto drained = guard.finish();
+  if (!drained && !checked)
+    return std::unexpected(merge_trial_refusal(std::move(checked.error()), std::move(drained.error())));
+  return checked ? drained : checked;
 }
 
 // Les moteurs des blocs, de formes vérifiées, tous en plans ou tous en HWC8 (hwc8_) ; rend leurs plus
@@ -179,17 +199,19 @@ void RifeFusedEngine::set_window(const kernels::Window& window) {
   window_ = inside ? window : kernels::Window{.x = 0, .y = 0, .width = width_, .height = height_};
 }
 
-std::expected<void, Refusal> RifeFusedEngine::run_trt_encoder(cudaStream_t stream,
+std::expected<void, Refusal> RifeFusedEngine::run_trt_encoder(Dispatch& dispatch, cudaStream_t stream,
                                                               const std::shared_ptr<SharedActivations>& arena,
                                                               const Tensor& image, const Tensor& encoded,
                                                               bool hwc4) {
   if (!encode_hybrid_)
-    return encode_->enqueue_plain(stream, arena, std::span(&image, 1), std::span(&encoded, 1));
+    return encode_->dispatch_call(dispatch, stream, arena, std::span(&image, 1), std::span(&encoded, 1));
   // X du dernier bloc, encore libre : le corps de l'encodeur y range 16 canaux à demi-taille.
   const auto last = static_cast<std::size_t>(plan_.blocks - 1);
   const auto base = reinterpret_cast<std::uintptr_t>(arena->data());
   const Tensor hidden = fused_tensor(base, scratch_offset_ + layout_.x[last], 16, height_ / 2, width_ / 2);
-  if (auto ok = encode_body_->enqueue_plain(stream, arena, std::span(&image, 1), std::span(&hidden, 1)); !ok)
+  if (auto ok =
+          encode_body_->dispatch_call(dispatch, stream, arena, std::span(&image, 1), std::span(&hidden, 1));
+      !ok)
     return ok;
   return cuda_check(
       encode_tail_->encode(stream, fused_address(hidden), fused_address(encoded), arena->data(), hwc4),
@@ -205,11 +227,11 @@ std::size_t RifeFusedEngine::scratch_offset_for(SharedActivations& zone) {
 
 std::expected<void, Refusal> RifeFusedEngine::use_zone(const std::shared_ptr<SharedActivations>& zone) {
   const auto needed = static_cast<std::int64_t>(scratch_offset_ + layout_.bytes);
+  if (auto ok = graphs_.clear(); !ok) return ok;
   if (auto ok = zone->reserve(needed); !ok) return ok;
   if (zone_ && zone_ != zone) zone_->drop_region(this);  // la région suit le moteur dans sa nouvelle zone
   zone_ = zone;
   zone_generation_ = zone->generation();
-  graphs_.clear();  // les graphes capturés l'étaient sur une autre adresse
   return {};
 }
 
@@ -252,7 +274,7 @@ std::expected<void, Refusal> RifeFusedEngine::launch_glue(cudaStream_t stream, c
                     "fused_glue<<<>>>");
 }
 
-std::expected<void, Refusal> RifeFusedEngine::run_block(cudaStream_t stream,
+std::expected<void, Refusal> RifeFusedEngine::run_block(Dispatch& dispatch, cudaStream_t stream,
                                                         const std::shared_ptr<SharedActivations>& arena,
                                                         const void* in, int b, std::byte* base,
                                                         std::size_t encode_a, std::size_t encode_b,
@@ -271,13 +293,21 @@ std::expected<void, Refusal> RifeFusedEngine::run_block(cudaStream_t stream,
   const auto at = [base](std::size_t offset) { return reinterpret_cast<std::uintptr_t>(base + offset); };
   const Tensor block_in = fused_tensor(at(layout_.x[i]), 0, x.channels, x.height, x.width);
   const Tensor block_out = fused_tensor(at(layout_.y[i]), 0, y.channels, y.height, y.width);
-  return blocks_[i]->enqueue_plain(stream, arena, std::span(&block_in, 1), std::span(&block_out, 1));
+  return blocks_[i]->dispatch_call(dispatch, stream, arena, std::span(&block_in, 1),
+                                   std::span(&block_out, 1));
 }
 
-std::expected<void, Refusal> RifeFusedEngine::run(cudaStream_t stream,
+std::expected<void, Refusal> RifeFusedEngine::run(Dispatch& dispatch, cudaStream_t stream,
                                                   const std::shared_ptr<SharedActivations>& arena,
                                                   const Tensor& input, std::span<const Tensor> outputs,
                                                   const Pass& pass) {
+  if (auto ok = run_encoders(&dispatch, stream, arena, input, pass); !ok) return ok;
+  return run_blocks(dispatch, stream, arena, input, outputs, pass, true);
+}
+
+std::expected<void, Refusal> RifeFusedEngine::run_encoders(Dispatch* dispatch, cudaStream_t stream,
+                                                           const std::shared_ptr<SharedActivations>& arena,
+                                                           const Tensor& input, const Pass& pass) {
   const Encode encode = pass.encode;
   const unsigned a_slot = pass.a_slot;
   const int h = height_;
@@ -302,7 +332,8 @@ std::expected<void, Refusal> RifeFusedEngine::run(cudaStream_t stream,
                         "RIFE natif : encodeur");
     const Tensor image = fused_tensor(input.handle, input.offset + image_offset, 3, h, w);
     const Tensor encoded = fused_tensor(at(encode_offset), 0, 4, h, w);
-    return run_trt_encoder(stream, arena, image, encoded, encode_hybrid_);
+    if (!dispatch) return encode_->enqueue(stream, arena, std::span(&image, 1), std::span(&encoded, 1));
+    return run_trt_encoder(*dispatch, stream, arena, image, encoded, encode_hybrid_);
   };
   const std::size_t encode_a = layout_.encode + a_slot * encode_bytes;
   const std::size_t encode_b = layout_.encode + (a_slot ^ 1U) * encode_bytes;
@@ -312,6 +343,22 @@ std::expected<void, Refusal> RifeFusedEngine::run(cudaStream_t stream,
   if (encode != Encode::None) {
     if (auto ok = encode_image(image_bytes, encode_b); !ok) return ok;
   }
+  return {};
+}
+
+std::expected<void, Refusal> RifeFusedEngine::run_blocks(Dispatch& dispatch, cudaStream_t stream,
+                                                         const std::shared_ptr<SharedActivations>& arena,
+                                                         const Tensor& input, std::span<const Tensor> outputs,
+                                                         const Pass& pass, bool finish_inside) {
+  const int h = height_;
+  const int w = width_;
+  auto* base = static_cast<std::byte*>(arena->data()) + scratch_offset_;
+  const auto at_ptr = [base](std::size_t offset) { return static_cast<void*>(base + offset); };
+  const void* const in = fused_address(input);
+  const std::size_t encode_bytes =
+      std::size_t{4} * static_cast<std::size_t>(h) * static_cast<std::size_t>(w) * 2U;
+  const std::size_t encode_a = layout_.encode + pass.a_slot * encode_bytes;
+  const std::size_t encode_b = layout_.encode + (pass.a_slot ^ 1U) * encode_bytes;
 
   // À chaud (P6.15), les Y des blocs grossiers restent ceux de l'appel précédent : la chaîne reprend à
   // l'entrée du premier bloc fin, que la colle bâtit sur eux.
@@ -338,19 +385,20 @@ std::expected<void, Refusal> RifeFusedEngine::run(cudaStream_t stream,
         !ok)
       return ok;
   }
-  const FusedFinishParams finish = finish_params(in, base, outputs);
+  const FusedFinishParams finish = finish_inside ? finish_params(in, base, outputs) : FusedFinishParams{};
   // La colle d'un bloc dont le réseau natif calcule l'entrée à la volée ne passe pas : lui la refait.
   // Le dernier bloc d'un réseau natif qui sait faire la fin la fait dans sa dernière couche, au bit près.
-  const bool fused = fused_end(finish);
+  const bool fused = finish_inside && fused_end(finish);
   for (int b = first; b < plan_.blocks; ++b) {
     const FusedFinishParams* const end = fused && b + 1 == plan_.blocks ? &finish : nullptr;
-    if (auto ok = run_block(stream, arena, in, b, base, encode_a, encode_b, piece_net(b + 1), end); !ok)
+    if (auto ok = run_block(dispatch, stream, arena, in, b, base, encode_a, encode_b, piece_net(b + 1), end);
+        !ok)
       return ok;
     if (b + 1 < plan_.blocks && !glued(b + 1)) {
       if (auto ok = launch_glue(stream, in, b + 1, base, encode_a, encode_b); !ok) return ok;
     }
   }
-  if (fused) return {};
+  if (fused || !finish_inside) return {};
   return cuda_check(launch_fused_finish(finish, stream), "fused_finish<<<>>>");
 }
 
@@ -393,6 +441,7 @@ std::expected<void, Refusal> RifeFusedEngine::enqueue(cudaStream_t stream,
                                                       std::span<const Tensor> outputs) {
   const Hint hint = std::exchange(hint_, Hint::None);
   const bool warm = std::exchange(warm_next_, false);
+  if (trial_failure_) return std::unexpected(*trial_failure_);
   if (!arena) return refuse(RefusalCode::GraphInvalid, "RIFE fusionné : zone d'activation absente");
   if (inputs.size() != 1 || outputs.size() != outputs_.size())
     return refuse(RefusalCode::ShapeInvalid,
@@ -431,8 +480,8 @@ std::expected<void, Refusal> RifeFusedEngine::enqueue(cudaStream_t stream,
   warm_ready_ = false;  // repris si la chaîne est enfilée jusqu'au bout
   kept_.reset();
   ++encodes_[static_cast<std::size_t>(pass.encode)];
-  // Les activations des noyaux natifs, sous les tampons de la chaîne : comme celles d'un moteur entier.
-  if (native_on_) arena->used(this, native_workspace_);
+  // Activations de tous les morceaux, aussi lors d'un hit sans rappel du corps.
+  arena->used(this, own_activation_);
   auto queued = enqueue_chain(stream, arena, inputs, outputs, pass);
   // Ses tampons, au-dessus des activations de ses morceaux (qui se sont déclarés) : le gardien d'avant, s'il
   // était un autre moteur fusionné, les refera.
@@ -474,19 +523,58 @@ std::expected<void, Refusal> RifeFusedEngine::enqueue_chain(cudaStream_t stream,
   // La fenêtre de l'image, paramètre du warp final : seize bits par champ (tailles bornées par
   // rife_fused_size_valid).
   const auto field = [](int v) { return static_cast<std::uintptr_t>(static_cast<std::uint16_t>(v)); };
-  const FusedGraphs::Key key{
-      inputs[0].handle + inputs[0].offset,
-      outputs[0].handle + outputs[0].offset,
-      outputs.size() > 1 ? outputs[1].handle + outputs[1].offset : 0,
-      field(window_.x) | field(window_.y) << 16U | field(window_.width) << 32U | field(window_.height) << 48U,
-      reinterpret_cast<std::uintptr_t>(arena->data()),
-      static_cast<std::uintptr_t>(arena->generation()),
-      static_cast<std::uintptr_t>(pass.encode) | static_cast<std::uintptr_t>(pass.a_slot) << 8U |
-          static_cast<std::uintptr_t>(pass.first_block) << 16U |
-          static_cast<std::uintptr_t>(l2_persisting_ != 0 && l2_max_window_ != 0) << 24U |
-          route_code_ << 25U};
-  const auto chain = [&] { return run(stream, arena, inputs[0], outputs, pass); };
-  if (l2_persisting_ == 0 || l2_max_window_ == 0) return graphs_.launch(stream, key, chain);
+  // Les adresses de la fin, la fenêtre et le travail de l'encodeur sortent de la clé des blocs en
+  // partition TRT pure. L'entrée et les deux emplacements encodés restent réellement capturés.
+  const bool whole = !partitioned_;
+  const FusedCapturedGraphs::Key key{
+      .values = {inputs[0].handle + inputs[0].offset, whole ? outputs[0].handle + outputs[0].offset : 0,
+                 whole && outputs.size() > 1 ? outputs[1].handle + outputs[1].offset : 0,
+                 whole ? field(window_.x) | field(window_.y) << 16U | field(window_.width) << 32U |
+                             field(window_.height) << 48U
+                       : 0,
+                 reinterpret_cast<std::uintptr_t>(arena->data()),
+                 static_cast<std::uintptr_t>(arena->generation()),
+                 (whole ? static_cast<std::uintptr_t>(pass.encode) : 0) |
+                     static_cast<std::uintptr_t>(pass.a_slot) << 8U |
+                     static_cast<std::uintptr_t>(pass.first_block) << 16U |
+                     static_cast<std::uintptr_t>(l2_persisting_ != 0 && l2_max_window_ != 0) << 24U |
+                     route_code_ << 25U},
+      .scratch_offset = scratch_offset_,
+      .route_extra = encode_hybrid_,
+      .l2_persisting = l2_persisting_,
+      .l2_window = l2_max_window_};
+  const auto chain = [&](Dispatch& dispatch) {
+    return run(dispatch, stream, arena, inputs[0], outputs, pass);
+  };
+  const auto launch = [&]() -> std::expected<void, Refusal> {
+    if (partitioned_) {
+      if (native()) return refuse(RefusalCode::GraphInvalid, "RIFE partitionné : voie TensorRT seule");
+      partition_stream_ = stream;
+      if (trial_direct_) {
+        // Le témoin direct ne doit pas réchauffer de capsules ordinaires.
+        return graphs_.direct(chain);
+      }
+      // Le registre ordinaire de l'encodeur ne porte pas la fenêtre L2 d'une capture composée.
+      // En présence de cette option, son calcul reste direct et hérite de l'attribut courant du flux.
+      if (l2_persisting_ != 0 && l2_max_window_ != 0) {
+        if (auto ok = graphs_.direct(
+                [&](Dispatch& dispatch) { return run_encoders(&dispatch, stream, arena, inputs[0], pass); });
+            !ok)
+          return ok;
+      } else if (auto ok = run_encoders(nullptr, stream, arena, inputs[0], pass); !ok) {
+        return ok;
+      }
+      const auto blocks = [&](Dispatch& dispatch) {
+        return run_blocks(dispatch, stream, arena, inputs[0], {}, pass, false);
+      };
+      if (auto ok = graphs_.launch(stream, arena, key, blocks); !ok) return ok;
+      auto* base = static_cast<std::byte*>(arena->data()) + scratch_offset_;
+      return cuda_check(launch_fused_finish(finish_params(fused_address(inputs[0]), base, outputs), stream),
+                        "fused_finish<<<>>> (hors graphe)");
+    }
+    return trial_direct_ ? graphs_.direct(chain) : graphs_.launch(stream, arena, key, chain);
+  };
+  if (l2_persisting_ == 0 || l2_max_window_ == 0) return launch();
   // Les deux emplacements de l'encodage (4 canaux FP16 chacun), relus par la colle de chaque bloc.
   auto* encode = static_cast<std::byte*>(arena->data()) + scratch_offset_ + layout_.encode;
   const std::size_t bytes = std::min(
@@ -494,7 +582,7 @@ std::expected<void, Refusal> RifeFusedEngine::enqueue_chain(cudaStream_t stream,
   if (auto ok = cuda_check(set_l2_window(stream, encode, bytes, l2_persisting_), "cudaStreamSetAttribute");
       !ok)
     return ok;
-  auto launched = graphs_.launch(stream, key, chain);
+  auto launched = launch();
   // Retirée aussitôt : les autres moteurs de la voie (SPAN, moteurs entiers) n'en héritent pas.
   const cudaError_t reset = set_l2_window(stream, nullptr, 0, 0);
   if (!launched) return launched;

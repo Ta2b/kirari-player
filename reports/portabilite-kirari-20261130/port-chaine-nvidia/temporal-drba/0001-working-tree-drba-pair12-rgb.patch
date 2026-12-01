@@ -1,0 +1,202 @@
+--- a/src/gpu/vulkan/backend/drba_fused_engine.cpp
++++ b/src/gpu/vulkan/backend/drba_fused_engine.cpp
+@@ -98,8 +98,8 @@
+ }
+ 
+ std::expected<std::unique_ptr<DrbaFusedEngine>, Refusal> DrbaFusedEngine::create(
+-    VkContext& context, MemoryAllocator& memory, PipelineCache& pipelines, const DrbaFusedKey& key,
+-    std::vector<std::unique_ptr<VulkanEngine>> pieces) {
++    VkContext& context, MemoryAllocator& memory, PipelineCache& pipelines, VulkanKernelOps& kernels,
++    const DrbaFusedKey& key, std::vector<std::unique_ptr<VulkanEngine>> pieces) {
+   if (!kernels::drba_fused_size_valid(key.plan, key.height, key.width))
+     return refuse(RefusalCode::ShapeInvalid,
+                   std::format("DistilDRBA fusionné : {}×{} hors du découpage", key.width, key.height));
+@@ -137,7 +137,7 @@
+       return std::unexpected(ok.error());
+     }
+   }
+-  std::unique_ptr<DrbaFusedEngine> engine(new DrbaFusedEngine(context, memory, pipelines));
++  std::unique_ptr<DrbaFusedEngine> engine(new DrbaFusedEngine(context, memory, pipelines, kernels));
+   engine->pieces_ = std::move(pieces);
+   engine->plan_ = key.plan;
+   engine->height_ = h;
+@@ -150,6 +150,10 @@
+ }
+ 
+ DrbaFusedEngine::~DrbaFusedEngine() = default;
++
++std::expected<void, Refusal> DrbaFusedEngine::write_third_image(const Tensor& image, const Tensor& pair12) {
++  return kernels_.write_drba_third_image(image, pair12);
++}
+ 
+ BufferView DrbaFusedEngine::scratch(std::size_t offset, std::int64_t elements) const {
+   if (!scratch_) return {};  // posé par create(), toujours là
+@@ -264,6 +268,8 @@
+ 
+ std::expected<void, Refusal> DrbaFusedEngine::enqueue(BackendQueue& queue, std::span<const Tensor> inputs,
+                                                       std::span<const Tensor> outputs) {
++  const bool time_hint = std::exchange(times_only_next_, false);
++  const auto kept = std::exchange(last_inputs_, std::nullopt);
+   if (inputs.size() != 2 || (outputs.size() != 1 && outputs.size() != 2))
+     return refuse(RefusalCode::InputMismatch, "DistilDRBA fusionné : 2 entrées et 1 ou 2 sorties attendues");
+   const bool motion = outputs.size() == 2;
+@@ -293,9 +299,7 @@
+     return a.buffer == b.buffer && a.offset == b.offset && a.size == b.size;
+   };
+   // D6 : mêmes entrées que l'appel précédent, mené jusqu'au bout, et l'appelant dit que seul le temps change.
+-  const bool times_only = std::exchange(times_only_next_, false) && last_inputs_ &&
+-                          same((*last_inputs_)[0], io[0]) && same((*last_inputs_)[1], io[1]);
+-  last_inputs_.reset();
++  const bool times_only = time_hint && kept && same((*kept)[0], io[0]) && same((*kept)[1], io[1]);
+   auto glue = glue_for(io, motion);
+   if (!glue) return std::unexpected(glue.error());
+   const auto& steps = (*glue)->steps;
+--- a/src/gpu/vulkan/backend/drba_fused_engine.h
++++ b/src/gpu/vulkan/backend/drba_fused_engine.h
+@@ -18,6 +18,7 @@
+ 
+ #include "core/types.h"
+ #include "gpu/backend.h"
++#include "gpu/drba_pair12.h"
+ #include "gpu/tensor.h"
+ #include "gpu/vulkan/backend/queue.h"
+ #include "gpu/vulkan/backend/vulkan_backend.h"
+@@ -43,13 +44,15 @@
+ // Rien si la clé est celle d'un autre moteur ou illisible.
+ std::optional<DrbaFusedKey> drba_fused_artifact_key_parse(std::string_view text);
+ 
+-class DrbaFusedEngine final : public Engine {
++class VulkanKernelOps;
++
++class DrbaFusedEngine final : public Engine, public DrbaPair12Writer {
+  public:
+   // Les morceaux chargés (encodeur, puis un par bloc) : vérifie leurs entrées et sorties contre le
+   // découpage et alloue les tampons intermédiaires. Refus : InputMismatch, ceux de l'allocation.
+   static std::expected<std::unique_ptr<DrbaFusedEngine>, Refusal> create(
+-      VkContext& context, MemoryAllocator& memory, PipelineCache& pipelines, const DrbaFusedKey& key,
+-      std::vector<std::unique_ptr<VulkanEngine>> pieces);
++      VkContext& context, MemoryAllocator& memory, PipelineCache& pipelines, VulkanKernelOps& kernels,
++      const DrbaFusedKey& key, std::vector<std::unique_ptr<VulkanEngine>> pieces);
+   ~DrbaFusedEngine() override;
+   DrbaFusedEngine(const DrbaFusedEngine&) = delete;
+   DrbaFusedEngine& operator=(const DrbaFusedEngine&) = delete;
+@@ -57,6 +60,7 @@
+   std::span<const std::string> input_names() const override { return inputs_; }
+   std::span<const std::string> output_names() const override { return outputs_; }
+   void next_times_only() override { times_only_next_ = true; }
++  std::expected<void, Refusal> write_third_image(const Tensor& image, const Tensor& pair12) override;
+   int height() const { return height_; }
+   int width() const { return width_; }
+ 
+@@ -70,8 +74,9 @@
+                                        std::span<const Tensor> outputs);
+ 
+  private:
+-  DrbaFusedEngine(VkContext& context, MemoryAllocator& memory, PipelineCache& pipelines)
+-      : context_(context), memory_(memory), pipelines_(pipelines) {}
++  DrbaFusedEngine(VkContext& context, MemoryAllocator& memory, PipelineCache& pipelines,
++                  VulkanKernelOps& kernels)
++      : context_(context), memory_(memory), pipelines_(pipelines), kernels_(kernels) {}
+   // Les enregistrements de colle pour ces vues : pre, post, colles des blocs 1 et 2, fin.
+   struct Glue {
+     std::array<BufferView, 4> io{};  // pair01, pair12, sortie (ou flot), masque
+@@ -84,6 +89,7 @@
+   VkContext& context_;
+   MemoryAllocator& memory_;
+   PipelineCache& pipelines_;
++  VulkanKernelOps& kernels_;
+   std::vector<std::unique_ptr<VulkanEngine>> pieces_;
+   kernels::DrbaFusedPlan plan_;
+   int height_ = 0;
+--- a/src/gpu/vulkan/backend/vulkan_drba_fused.cpp
++++ b/src/gpu/vulkan/backend/vulkan_drba_fused.cpp
+@@ -74,7 +74,7 @@
+     pieces.emplace_back(piece);
+     [[maybe_unused]] auto* released = loaded->release();  // le morceau appartient désormais à pieces
+   }
+-  auto engine = DrbaFusedEngine::create(*context_, *memory_, *pipelines_, *key, std::move(pieces));
++  auto engine = DrbaFusedEngine::create(*context_, *memory_, *pipelines_, *kernels_, *key, std::move(pieces));
+   if (!engine) return std::unexpected(std::move(engine.error()));
+   log(BackendLogLevel::Info, std::format("DistilDRBA fusionné chargé : {}×{}, réduction {}", key->width,
+                                          key->height, key->plan.tail));
+--- a/tests/unit/vk_backend/drba_fused_chain_test.cpp
++++ b/tests/unit/vk_backend/drba_fused_chain_test.cpp
+@@ -19,6 +19,7 @@
+ 
+ #include "backend_rig.h"
+ #include "fused_reference.h"
++#include "gpu/drba_pair12.h"
+ #include "prepare/drba_split.h"
+ #include "prepare/model_source.h"
+ #include "prepare/onnx_dims.h"
+@@ -110,7 +111,7 @@
+   auto in01 = rgb_tensor(*backend, w, h, TensorType::F16, 7);
+   auto in12 = rgb_tensor(*backend, w, h, TensorType::F16, 7);
+   const std::array inputs{in01->tensor(), in12->tensor()};
+-  const auto run = [&](Engine& engine, int planes) {
++  const auto run = [&](Engine& engine, int planes, int passes = 2) {
+     auto out = rgb_tensor(*backend, w, h, TensorType::F16, planes);
+     std::unique_ptr<TensorBuffer> mask;
+     std::vector<Tensor> all{out->tensor()};
+@@ -118,7 +119,7 @@
+       mask = rgb_tensor(*backend, w, h, TensorType::F16, 1);
+       all.push_back(mask->tensor());
+     }
+-    for (int i = 0; i < 2; ++i) REQUIRE(backend->enqueue(engine, inputs, all));  // le second rejoue
++    for (int i = 0; i < passes; ++i) REQUIRE(backend->enqueue(engine, inputs, all));  // le second rejoue
+     return planes_from(read_tensor(*backend, out->tensor(), static_cast<std::size_t>(planes * h * w * 2)), w,
+                        h, planes, TensorType::F16);
+   };
+@@ -164,6 +165,52 @@
+       CHECK(fidelity >= 55.0);
+     }
+   }
++  // La troisième image seule produit le même pair12 utile, y compris au remplissage impair.
++  constexpr int crop_h = h - 3;
++  constexpr int crop_w = w - 3;
++  auto a = rgb_tensor(*backend, crop_w, crop_h, TensorType::F16, 3);
++  auto b = rgb_tensor(*backend, crop_w, crop_h, TensorType::F16, 3);
++  auto c = rgb_tensor(*backend, crop_w, crop_h, TensorType::F16, 3);
++  write_tensor(*backend, a->tensor(), planes_bytes(drawing(crop_h, crop_w, 0), TensorType::F16));
++  write_tensor(*backend, b->tensor(), planes_bytes(drawing(crop_h, crop_w, 4), TensorType::F16));
++  const auto third = planes_bytes(drawing(crop_h, crop_w, 8), TensorType::F16);
++  write_tensor(*backend, c->tensor(), third);
++  REQUIRE(backend->kernels()->rife_input(a->tensor(), b->tensor(), 0.75F, in01->tensor()));
++  REQUIRE(backend->kernels()->rife_input(b->tensor(), c->tensor(), 0.75F, in12->tensor()));
++  constexpr std::size_t plane_bytes = static_cast<std::size_t>(h * w * 2);
++  const auto dense = read_tensor(*backend, in12->tensor(), 7 * plane_bytes);
++  const auto expected = run(**fused, 3, 1);
++  auto* writer = dynamic_cast<DrbaPair12Writer*>(fused->get());
++  REQUIRE(writer != nullptr);
++  CHECK(dynamic_cast<DrbaPair12Writer*>(whole->get()) == nullptr);
++  auto poison = dense;
++  std::ranges::fill(poison.begin(), poison.end(), std::byte{0x7e});
++  write_tensor(*backend, in12->tensor(), poison);
++  REQUIRE(writer->write_third_image(c->tensor(), in12->tensor()));
++  const auto partial = read_tensor(*backend, in12->tensor(), 7 * plane_bytes);
++  for (std::size_t i = 0; i < 7; ++i) {
++    const auto& want = i >= 3 && i < 6 ? dense : poison;
++    CHECK(std::ranges::equal(std::span(partial).subspan(i * plane_bytes, plane_bytes),
++                             std::span(want).subspan(i * plane_bytes, plane_bytes)));
++  }
++  const auto same = [](const auto& got, const auto& want) {
++    for (std::size_t i = 0; i < want.size(); ++i) CHECK(got[i].data == want[i].data);
++  };
++  same(run(**fused, 3, 1), expected);
++
++  // Un refus doit consommer l'annonce et rendre l'encodage périmé.
++  (*fused)->next_times_only();
++  auto invalid = inputs;
++  invalid[0].shape.dims[1] = 6;
++  auto declined = rgb_tensor(*backend, w, h, TensorType::F16, 3);
++  std::array declined_output{declined->tensor()};
++  REQUIRE_FALSE(backend->enqueue(**fused, invalid, declined_output));
++  REQUIRE(writer->write_third_image(a->tensor(), in12->tensor()));
++  const auto after_refusal = run(**fused, 3, 1);
++  const auto restarted = run(**fused, 3, 1);
++  CHECK_FALSE(std::ranges::equal(restarted, expected, {}, &kernels::PlaneF::data, &kernels::PlaneF::data));
++  same(after_refusal, restarted);
++
+   // La variante mouvement : le flot du warp final, dans les bornes d'un mouvement de quelques pixels.
+   const auto flow = run(**fused, 4);
+   float largest = 0.0F;

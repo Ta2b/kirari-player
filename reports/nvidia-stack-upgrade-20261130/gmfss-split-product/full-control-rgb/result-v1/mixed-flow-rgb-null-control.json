@@ -1,0 +1,11 @@
+{
+  "complete": true,
+  "new_gpu_work": false,
+  "candidate": "les neuf captures FP16 du t\u00e9moin converties sans changer leurs valeurs",
+  "identical_rgb_arms": [
+    "same_ifnet_candidate_flows_rounded_f16",
+    "same_ifnet_candidate_flows_f32",
+    "all_candidate_gmflow_ports"
+  ],
+  "rgb_sha": "f7880c54777d4c708b2dec255228b927cba44b9093b327e5adbce4131abec660"
+}

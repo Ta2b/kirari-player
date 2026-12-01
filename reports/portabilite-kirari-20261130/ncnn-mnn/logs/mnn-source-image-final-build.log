@@ -1,0 +1,5 @@
+[1/5] Building CXX object tools/converter/CMakeFiles/MNNConvertDeps.dir/source/common/writeFb.cpp.o
+[2/5] Building CXX object tools/converter/CMakeFiles/MNNConvertDeps.dir/__/__/3rd_party/flatbuffers/src/util.cpp.o
+[3/5] Building CXX object tools/converter/CMakeFiles/MNNConvert.dir/source/MNNConverter.cpp.o
+[4/5] Linking CXX shared library tools/converter/libMNNConvertDeps.so
+[5/5] Linking CXX executable MNNConvert

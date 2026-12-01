@@ -1,0 +1,66 @@
+{
+  "mask_flips": [
+    56,
+    74
+  ],
+  "capture_sha256": "c262f6b36a59776f500a2f37eb005522436d502d13cd7ff08977a892a3adfa55",
+  "capture_scope": "authentic CUDA EP full-control result",
+  "metric_outputs": {
+    "/metricnet/Slice_8_output_0": {
+      "bit_exact": false,
+      "max_abs": 1.4486610889434814,
+      "p99_abs": 0.031540729999542244,
+      "psnr_db": 35.93575573164848
+    },
+    "/Resize_7_output_0": {
+      "bit_exact": false,
+      "max_abs": 0.6466662883758545,
+      "p99_abs": 0.023696202039718436,
+      "psnr_db": 39.64473960274666
+    },
+    "/Resize_9_output_0": {
+      "bit_exact": false,
+      "max_abs": 0.44031715393066406,
+      "p99_abs": 0.02287920475006097,
+      "psnr_db": 40.35426975198038
+    },
+    "/metricnet/Slice_9_output_0": {
+      "bit_exact": false,
+      "max_abs": 1.587105929851532,
+      "p99_abs": 0.028731038570404294,
+      "psnr_db": 36.238678281529026
+    },
+    "/Resize_11_output_0": {
+      "bit_exact": false,
+      "max_abs": 0.7773246765136719,
+      "p99_abs": 0.021006736755371014,
+      "psnr_db": 40.22604004624297
+    },
+    "/Resize_13_output_0": {
+      "bit_exact": false,
+      "max_abs": 0.5450363159179688,
+      "p99_abs": 0.022517917156219175,
+      "psnr_db": 40.21174664203238
+    }
+  },
+  "rgb": {
+    "psnr_rgb_db": [
+      76.06022760076408,
+      78.30844151243963,
+      77.91611936071165
+    ],
+    "psnr_global_db": 77.31318292509303,
+    "max_abs": 0.021335825324058533,
+    "p99_abs": 0.00038564205169677734,
+    "mean_abs": 1.8042124279773766e-05,
+    "pixels_any_diff": 1450922,
+    "pixels_gt_1_255": 817,
+    "pixels_gt_01": 65,
+    "pixels_total": 2073600
+  },
+  "rgb_output": {
+    "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/nvidia-stack-upgrade-20261130/gmfss-split-product/mask-propagation-cpu/result-v1/mire-translation/ort-cuda-fp32-rgb.f32",
+    "bytes": 26542080,
+    "sha256": "f602370585f99b8ffcb852c1232405c980ea3855c58072fcae43b68dfd2a7331"
+  }
+}

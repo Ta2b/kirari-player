@@ -1,0 +1,21 @@
+{
+  "file": "/tmp/kirari-tfix-head-tuner.YKv4sv/run/baseline/engine.layers.json",
+  "sha256": "f7b79cb1f2accb9f9800e70df40d8a2b02b52bec636d73034eca3fed66d400f2",
+  "layers": [
+    [
+      "/conf_head/net/net.0/net.0.0/Conv + PWN(/conf_head/net/net.0/net.0.1/LeakyRelu)",
+      "CaskConvolution",
+      "sm80_xmma_fprop_implicit_gemm_f16f16_f16f16_f16_nhwckrsc_nhwc_tilesize128x32x32_stage4_warpsize4x1x1_g1_tensor16x8x16_linkable"
+    ],
+    [
+      "/conf_head/net/net.1/net.1.0/Conv + PWN(/conf_head/net/net.1/net.1.1/LeakyRelu)",
+      "CaskConvolution",
+      "sm80_xmma_fprop_implicit_gemm_f16f16_f16f16_f16_nhwckrsc_nhwc_tilesize128x32x32_stage4_warpsize4x1x1_g1_tensor16x8x16_linkable"
+    ],
+    [
+      "/conf_head/net/net.2/Conv",
+      "CaskConvolution",
+      "sm80_xmma_fprop_implicit_gemm_indexed_wo_smem_f16f16_f16f16_f16_nhwckrsc_nhwc_tilesize128x16x32_stage1_warpsize4x1x1_g1_tensor16x8x16_alignc4"
+    ]
+  ]
+}

@@ -1,0 +1,8 @@
+version = 1
+first_run_done = true
+[engines]
+chosen = ["vulkan", "tensorrt"]
+installed = ["vulkan", "tensorrt"]
+[engines.preferred]
+upscale = "tensorrt"
+interpolate = "tensorrt"

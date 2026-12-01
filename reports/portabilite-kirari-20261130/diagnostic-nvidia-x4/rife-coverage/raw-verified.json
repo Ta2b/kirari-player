@@ -1,0 +1,1186 @@
+{
+  "capture_sha256": "561005ab1699ecc4495e75cab03b37ed5b33b959cd57b4323867188d4aec7c91",
+  "module_sha256": "1408bf9c1aa17f4b8ff09ceb99ef4fa3ceb672a76a6dba2bc03192b55ee5792a",
+  "current_cuda_sha256": {
+    "rife_native_pick.cu": "6623b681de8b2600dc469537987cb8fbd16888f66703cc5d9c9424d4b5f211cf",
+    "rife_native_net.cu": "01ae2193844140c232f20b7bbdeeb16c130cf4f33a3f078a59b95c0e77357f44",
+    "rife_native_glue.cu": "d521cfa5386340cf8e120c969fa0df610d17a67d9f087ae4dcc0af7fb45de81b",
+    "rife_native_finish.cu": "e28f67ef6fd3cee179a71b25e689520c1a3fdf229449d192147b0927df28f280",
+    "rife_fused_engine.cpp": "f745d5674e87fe6c4b6837a1d04c45b7f340856944c69aed7071134af8118d3e",
+    "rife_fused_native.cpp": "d8e100cd4f26fafd99dd850e29a2420f88e8969e9a52f3bf3b76f7aab90b61bb",
+    "tensorrt_rife_fused.cpp": "2f5d997853a50d99ad59eea93e957762e28797456bae90e22475ba2c7e9c34af",
+    "tensorrt_warp.cpp": "bba25051accb36ff1fd99c6de7ed545d64cf3b1df316aa2380167ee829cd41b6"
+  },
+  "frozen_resident_cuda_sha256": "14a3320709f42bd88ded37eebf02f83f7b45c86322f3c25f9094b38315663561",
+  "launches_total": 502,
+  "graphs": {
+    "0": {
+      "route": "trt",
+      "encode": "Both",
+      "first_block": 0,
+      "nodes": 107,
+      "ranges": {
+        "E(A)": {
+          "begin": 0,
+          "end": 9,
+          "nodes": 9,
+          "families": [
+            "cuTENSOR : permutation/conversion",
+            "TensorRT : sm80_xmma_fprop_image_first_layer_f16f16_f32_f16_nhwckrsc_nhwc_hmma_k16c4r3s3_stride2x2_tile16x64x16_tensor1688_execute_kernel_kernel_trt",
+            "TensorRT : __myl_CastMulLtSeleCast_0x4314b249ce19adb7db1ece9ac87eba34",
+            "TensorRT : convolution GEMM implicite",
+            "TensorRT : generatedNativePointwise",
+            "TensorRT : void cuInt8::nhwcTonchw"
+          ]
+        },
+        "E(B)": {
+          "begin": 9,
+          "end": 18,
+          "nodes": 9,
+          "families": [
+            "cuTENSOR : permutation/conversion",
+            "TensorRT : sm80_xmma_fprop_image_first_layer_f16f16_f32_f16_nhwckrsc_nhwc_hmma_k16c4r3s3_stride2x2_tile16x64x16_tensor1688_execute_kernel_kernel_trt",
+            "TensorRT : __myl_CastMulLtSeleCast_0x4314b249ce19adb7db1ece9ac87eba34",
+            "TensorRT : convolution GEMM implicite",
+            "TensorRT : generatedNativePointwise",
+            "TensorRT : void cuInt8::nhwcTonchw"
+          ]
+        },
+        "entry": {
+          "begin": 18,
+          "end": 19,
+          "nodes": 1,
+          "families": [
+            "fused_entry"
+          ]
+        },
+        "B0": {
+          "begin": 19,
+          "end": 30,
+          "nodes": 11,
+          "families": [
+            "TensorRT : convolution GEMM implicite"
+          ]
+        },
+        "glue1": {
+          "begin": 30,
+          "end": 31,
+          "nodes": 1,
+          "families": [
+            "fused_glue"
+          ]
+        },
+        "B1": {
+          "begin": 31,
+          "end": 42,
+          "nodes": 11,
+          "families": [
+            "TensorRT : convolution GEMM implicite"
+          ]
+        },
+        "glue2": {
+          "begin": 42,
+          "end": 43,
+          "nodes": 1,
+          "families": [
+            "fused_glue"
+          ]
+        },
+        "B2": {
+          "begin": 43,
+          "end": 64,
+          "nodes": 21,
+          "families": [
+            "TensorRT : convolution GEMM implicite",
+            "TensorRT : generatedNativePointwise"
+          ]
+        },
+        "glue3": {
+          "begin": 64,
+          "end": 65,
+          "nodes": 1,
+          "families": [
+            "fused_glue"
+          ]
+        },
+        "B3": {
+          "begin": 65,
+          "end": 85,
+          "nodes": 20,
+          "families": [
+            "TensorRT : convolution GEMM implicite",
+            "TensorRT : generatedNativePointwise"
+          ]
+        },
+        "glue4": {
+          "begin": 85,
+          "end": 86,
+          "nodes": 1,
+          "families": [
+            "fused_glue"
+          ]
+        },
+        "B4": {
+          "begin": 86,
+          "end": 106,
+          "nodes": 20,
+          "families": [
+            "TensorRT : convolution GEMM implicite",
+            "TensorRT : generatedNativePointwise"
+          ]
+        },
+        "finish": {
+          "begin": 106,
+          "end": 107,
+          "nodes": 1,
+          "families": [
+            "TensorRT : kirari::gpu::cuda::"
+          ]
+        }
+      }
+    },
+    "1": {
+      "route": "trt",
+      "encode": "Both",
+      "first_block": 0,
+      "nodes": 107,
+      "ranges": {
+        "E(A)": {
+          "begin": 0,
+          "end": 9,
+          "nodes": 9,
+          "families": [
+            "cuTENSOR : permutation/conversion",
+            "TensorRT : sm80_xmma_fprop_image_first_layer_f16f16_f32_f16_nhwckrsc_nhwc_hmma_k16c4r3s3_stride2x2_tile16x64x16_tensor1688_execute_kernel_kernel_trt",
+            "TensorRT : __myl_CastMulLtSeleCast_0x4314b249ce19adb7db1ece9ac87eba34",
+            "TensorRT : convolution GEMM implicite",
+            "TensorRT : generatedNativePointwise",
+            "TensorRT : void cuInt8::nhwcTonchw"
+          ]
+        },
+        "E(B)": {
+          "begin": 9,
+          "end": 18,
+          "nodes": 9,
+          "families": [
+            "cuTENSOR : permutation/conversion",
+            "TensorRT : sm80_xmma_fprop_image_first_layer_f16f16_f32_f16_nhwckrsc_nhwc_hmma_k16c4r3s3_stride2x2_tile16x64x16_tensor1688_execute_kernel_kernel_trt",
+            "TensorRT : __myl_CastMulLtSeleCast_0x4314b249ce19adb7db1ece9ac87eba34",
+            "TensorRT : convolution GEMM implicite",
+            "TensorRT : generatedNativePointwise",
+            "TensorRT : void cuInt8::nhwcTonchw"
+          ]
+        },
+        "entry": {
+          "begin": 18,
+          "end": 19,
+          "nodes": 1,
+          "families": [
+            "fused_entry"
+          ]
+        },
+        "B0": {
+          "begin": 19,
+          "end": 30,
+          "nodes": 11,
+          "families": [
+            "TensorRT : convolution GEMM implicite"
+          ]
+        },
+        "glue1": {
+          "begin": 30,
+          "end": 31,
+          "nodes": 1,
+          "families": [
+            "fused_glue"
+          ]
+        },
+        "B1": {
+          "begin": 31,
+          "end": 42,
+          "nodes": 11,
+          "families": [
+            "TensorRT : convolution GEMM implicite"
+          ]
+        },
+        "glue2": {
+          "begin": 42,
+          "end": 43,
+          "nodes": 1,
+          "families": [
+            "fused_glue"
+          ]
+        },
+        "B2": {
+          "begin": 43,
+          "end": 64,
+          "nodes": 21,
+          "families": [
+            "TensorRT : convolution GEMM implicite",
+            "TensorRT : generatedNativePointwise"
+          ]
+        },
+        "glue3": {
+          "begin": 64,
+          "end": 65,
+          "nodes": 1,
+          "families": [
+            "fused_glue"
+          ]
+        },
+        "B3": {
+          "begin": 65,
+          "end": 85,
+          "nodes": 20,
+          "families": [
+            "TensorRT : convolution GEMM implicite",
+            "TensorRT : generatedNativePointwise"
+          ]
+        },
+        "glue4": {
+          "begin": 85,
+          "end": 86,
+          "nodes": 1,
+          "families": [
+            "fused_glue"
+          ]
+        },
+        "B4": {
+          "begin": 86,
+          "end": 106,
+          "nodes": 20,
+          "families": [
+            "TensorRT : convolution GEMM implicite",
+            "TensorRT : generatedNativePointwise"
+          ]
+        },
+        "finish": {
+          "begin": 106,
+          "end": 107,
+          "nodes": 1,
+          "families": [
+            "TensorRT : kirari::gpu::cuda::"
+          ]
+        }
+      }
+    },
+    "2": {
+      "route": "hybrid",
+      "encode": "Both",
+      "first_block": 0,
+      "nodes": 76,
+      "ranges": {
+        "E(A)": {
+          "begin": 0,
+          "end": 4,
+          "nodes": 4,
+          "families": [
+            "rife_native::compact_encoder_kernel",
+            "rife_native::conv_kernel"
+          ]
+        },
+        "E(B)": {
+          "begin": 4,
+          "end": 8,
+          "nodes": 4,
+          "families": [
+            "rife_native::compact_encoder_kernel",
+            "rife_native::conv_kernel"
+          ]
+        },
+        "entry": {
+          "begin": 8,
+          "end": 9,
+          "nodes": 1,
+          "families": [
+            "fused_entry"
+          ]
+        },
+        "B0": {
+          "begin": 9,
+          "end": 20,
+          "nodes": 11,
+          "families": [
+            "TensorRT : convolution GEMM implicite"
+          ]
+        },
+        "glue1": {
+          "begin": 20,
+          "end": 21,
+          "nodes": 1,
+          "families": [
+            "fused_glue"
+          ]
+        },
+        "B1": {
+          "begin": 21,
+          "end": 32,
+          "nodes": 11,
+          "families": [
+            "TensorRT : convolution GEMM implicite"
+          ]
+        },
+        "glue2": {
+          "begin": 32,
+          "end": 33,
+          "nodes": 1,
+          "families": [
+            "fused_glue"
+          ]
+        },
+        "B2": {
+          "begin": 33,
+          "end": 54,
+          "nodes": 21,
+          "families": [
+            "TensorRT : convolution GEMM implicite",
+            "TensorRT : generatedNativePointwise"
+          ]
+        },
+        "glue3+B3": {
+          "begin": 54,
+          "end": 65,
+          "nodes": 11,
+          "families": [
+            "rife_native::glue_conv_kernel",
+            "rife_native::conv_kernel"
+          ]
+        },
+        "glue4+B4+finish": {
+          "begin": 65,
+          "end": 76,
+          "nodes": 11,
+          "families": [
+            "rife_native::glue_staged",
+            "rife_native::conv_kernel",
+            "rife_native::resident::resident_residual_kernel",
+            "rife_native::finish_conv_kernel"
+          ]
+        }
+      }
+    },
+    "4": {
+      "route": "hybrid",
+      "encode": "None",
+      "first_block": 0,
+      "nodes": 68,
+      "ranges": {
+        "entry": {
+          "begin": 0,
+          "end": 1,
+          "nodes": 1,
+          "families": [
+            "fused_entry"
+          ]
+        },
+        "B0": {
+          "begin": 1,
+          "end": 12,
+          "nodes": 11,
+          "families": [
+            "TensorRT : convolution GEMM implicite"
+          ]
+        },
+        "glue1": {
+          "begin": 12,
+          "end": 13,
+          "nodes": 1,
+          "families": [
+            "fused_glue"
+          ]
+        },
+        "B1": {
+          "begin": 13,
+          "end": 24,
+          "nodes": 11,
+          "families": [
+            "TensorRT : convolution GEMM implicite"
+          ]
+        },
+        "glue2": {
+          "begin": 24,
+          "end": 25,
+          "nodes": 1,
+          "families": [
+            "fused_glue"
+          ]
+        },
+        "B2": {
+          "begin": 25,
+          "end": 46,
+          "nodes": 21,
+          "families": [
+            "TensorRT : convolution GEMM implicite",
+            "TensorRT : generatedNativePointwise"
+          ]
+        },
+        "glue3+B3": {
+          "begin": 46,
+          "end": 57,
+          "nodes": 11,
+          "families": [
+            "rife_native::glue_conv_kernel",
+            "rife_native::conv_kernel"
+          ]
+        },
+        "glue4+B4+finish": {
+          "begin": 57,
+          "end": 68,
+          "nodes": 11,
+          "families": [
+            "rife_native::glue_staged",
+            "rife_native::conv_kernel",
+            "rife_native::resident::resident_residual_kernel",
+            "rife_native::finish_conv_kernel"
+          ]
+        }
+      }
+    },
+    "5": {
+      "route": "hybrid",
+      "encode": "Second",
+      "first_block": 0,
+      "nodes": 72,
+      "ranges": {
+        "E(B)": {
+          "begin": 0,
+          "end": 4,
+          "nodes": 4,
+          "families": [
+            "rife_native::compact_encoder_kernel",
+            "rife_native::conv_kernel"
+          ]
+        },
+        "entry": {
+          "begin": 4,
+          "end": 5,
+          "nodes": 1,
+          "families": [
+            "fused_entry"
+          ]
+        },
+        "B0": {
+          "begin": 5,
+          "end": 16,
+          "nodes": 11,
+          "families": [
+            "TensorRT : convolution GEMM implicite"
+          ]
+        },
+        "glue1": {
+          "begin": 16,
+          "end": 17,
+          "nodes": 1,
+          "families": [
+            "fused_glue"
+          ]
+        },
+        "B1": {
+          "begin": 17,
+          "end": 28,
+          "nodes": 11,
+          "families": [
+            "TensorRT : convolution GEMM implicite"
+          ]
+        },
+        "glue2": {
+          "begin": 28,
+          "end": 29,
+          "nodes": 1,
+          "families": [
+            "fused_glue"
+          ]
+        },
+        "B2": {
+          "begin": 29,
+          "end": 50,
+          "nodes": 21,
+          "families": [
+            "TensorRT : convolution GEMM implicite",
+            "TensorRT : generatedNativePointwise"
+          ]
+        },
+        "glue3+B3": {
+          "begin": 50,
+          "end": 61,
+          "nodes": 11,
+          "families": [
+            "rife_native::glue_conv_kernel",
+            "rife_native::conv_kernel"
+          ]
+        },
+        "glue4+B4+finish": {
+          "begin": 61,
+          "end": 72,
+          "nodes": 11,
+          "families": [
+            "rife_native::glue_staged",
+            "rife_native::conv_kernel",
+            "rife_native::resident::resident_residual_kernel",
+            "rife_native::finish_conv_kernel"
+          ]
+        }
+      }
+    },
+    "6": {
+      "route": "hybrid",
+      "encode": "Second",
+      "first_block": 0,
+      "nodes": 72,
+      "ranges": {
+        "E(B)": {
+          "begin": 0,
+          "end": 4,
+          "nodes": 4,
+          "families": [
+            "rife_native::compact_encoder_kernel",
+            "rife_native::conv_kernel"
+          ]
+        },
+        "entry": {
+          "begin": 4,
+          "end": 5,
+          "nodes": 1,
+          "families": [
+            "fused_entry"
+          ]
+        },
+        "B0": {
+          "begin": 5,
+          "end": 16,
+          "nodes": 11,
+          "families": [
+            "TensorRT : convolution GEMM implicite"
+          ]
+        },
+        "glue1": {
+          "begin": 16,
+          "end": 17,
+          "nodes": 1,
+          "families": [
+            "fused_glue"
+          ]
+        },
+        "B1": {
+          "begin": 17,
+          "end": 28,
+          "nodes": 11,
+          "families": [
+            "TensorRT : convolution GEMM implicite"
+          ]
+        },
+        "glue2": {
+          "begin": 28,
+          "end": 29,
+          "nodes": 1,
+          "families": [
+            "fused_glue"
+          ]
+        },
+        "B2": {
+          "begin": 29,
+          "end": 50,
+          "nodes": 21,
+          "families": [
+            "TensorRT : convolution GEMM implicite",
+            "TensorRT : generatedNativePointwise"
+          ]
+        },
+        "glue3+B3": {
+          "begin": 50,
+          "end": 61,
+          "nodes": 11,
+          "families": [
+            "rife_native::glue_conv_kernel",
+            "rife_native::conv_kernel"
+          ]
+        },
+        "glue4+B4+finish": {
+          "begin": 61,
+          "end": 72,
+          "nodes": 11,
+          "families": [
+            "rife_native::glue_staged",
+            "rife_native::conv_kernel",
+            "rife_native::resident::resident_residual_kernel",
+            "rife_native::finish_conv_kernel"
+          ]
+        }
+      }
+    }
+  },
+  "onnx_partitions": {
+    "E": {
+      "nchw": [
+        [
+          1,
+          3,
+          1088,
+          1920
+        ],
+        [
+          1,
+          4,
+          1088,
+          1920
+        ]
+      ],
+      "cuda_precision_archived": "native f32",
+      "ncnn_precision": "FP32 aux frontières des partitions",
+      "weights_shapes": [
+        [
+          16,
+          3,
+          3,
+          3
+        ],
+        [
+          16,
+          16,
+          3,
+          3
+        ],
+        [
+          16,
+          16,
+          3,
+          3
+        ],
+        [
+          16,
+          4,
+          4,
+          4
+        ]
+      ],
+      "onnx_source_sha256": "7014097d86534349ea7204e9da3c5972469058a27a4b4044f8a38d2ee906adaa"
+    },
+    "B0": {
+      "nchw": [
+        [
+          1,
+          15,
+          136,
+          240
+        ],
+        [
+          1,
+          52,
+          68,
+          120
+        ]
+      ],
+      "cuda_precision_archived": "TensorRT FP16",
+      "ncnn_precision": "FP32 aux frontières des partitions",
+      "weights_shapes": [
+        [
+          96,
+          15,
+          3,
+          3
+        ],
+        [
+          192,
+          96,
+          3,
+          3
+        ],
+        [
+          192,
+          192,
+          3,
+          3
+        ],
+        [
+          192,
+          192,
+          3,
+          3
+        ],
+        [
+          192,
+          192,
+          3,
+          3
+        ],
+        [
+          192,
+          192,
+          3,
+          3
+        ],
+        [
+          192,
+          192,
+          3,
+          3
+        ],
+        [
+          192,
+          192,
+          3,
+          3
+        ],
+        [
+          192,
+          192,
+          3,
+          3
+        ],
+        [
+          192,
+          192,
+          3,
+          3
+        ],
+        [
+          192,
+          52,
+          4,
+          4
+        ]
+      ],
+      "onnx_source_sha256": "3f64f3911f229e3bc56e456e7840700057f9c107da2e2e420bc6371dd4050443"
+    },
+    "B1": {
+      "nchw": [
+        [
+          1,
+          28,
+          136,
+          240
+        ],
+        [
+          1,
+          52,
+          68,
+          120
+        ]
+      ],
+      "cuda_precision_archived": "TensorRT FP16",
+      "ncnn_precision": "FP32 aux frontières des partitions",
+      "weights_shapes": [
+        [
+          64,
+          28,
+          3,
+          3
+        ],
+        [
+          128,
+          64,
+          3,
+          3
+        ],
+        [
+          128,
+          128,
+          3,
+          3
+        ],
+        [
+          128,
+          128,
+          3,
+          3
+        ],
+        [
+          128,
+          128,
+          3,
+          3
+        ],
+        [
+          128,
+          128,
+          3,
+          3
+        ],
+        [
+          128,
+          128,
+          3,
+          3
+        ],
+        [
+          128,
+          128,
+          3,
+          3
+        ],
+        [
+          128,
+          128,
+          3,
+          3
+        ],
+        [
+          128,
+          128,
+          3,
+          3
+        ],
+        [
+          128,
+          52,
+          4,
+          4
+        ]
+      ],
+      "onnx_source_sha256": "50b7e71ea81b12f8e38de156da3565042645a02c4dfec765c824185f2f8d2107"
+    },
+    "B2": {
+      "nchw": [
+        [
+          1,
+          28,
+          272,
+          480
+        ],
+        [
+          1,
+          52,
+          136,
+          240
+        ]
+      ],
+      "cuda_precision_archived": "TensorRT FP16",
+      "ncnn_precision": "FP32 aux frontières des partitions",
+      "weights_shapes": [
+        [
+          48,
+          28,
+          3,
+          3
+        ],
+        [
+          96,
+          48,
+          3,
+          3
+        ],
+        [
+          96,
+          96,
+          3,
+          3
+        ],
+        [
+          96,
+          96,
+          3,
+          3
+        ],
+        [
+          96,
+          96,
+          3,
+          3
+        ],
+        [
+          96,
+          96,
+          3,
+          3
+        ],
+        [
+          96,
+          96,
+          3,
+          3
+        ],
+        [
+          96,
+          96,
+          3,
+          3
+        ],
+        [
+          96,
+          96,
+          3,
+          3
+        ],
+        [
+          96,
+          96,
+          3,
+          3
+        ],
+        [
+          96,
+          52,
+          4,
+          4
+        ]
+      ],
+      "onnx_source_sha256": "8781803968bd7c047b8506ca37ec13cf9ea7438ef4f968852203858ed0e18600"
+    },
+    "B3": {
+      "nchw": [
+        [
+          1,
+          28,
+          544,
+          960
+        ],
+        [
+          1,
+          52,
+          272,
+          480
+        ]
+      ],
+      "cuda_precision_archived": "native mixte, tête f32",
+      "ncnn_precision": "FP32 aux frontières des partitions",
+      "weights_shapes": [
+        [
+          32,
+          28,
+          3,
+          3
+        ],
+        [
+          64,
+          32,
+          3,
+          3
+        ],
+        [
+          64,
+          64,
+          3,
+          3
+        ],
+        [
+          64,
+          64,
+          3,
+          3
+        ],
+        [
+          64,
+          64,
+          3,
+          3
+        ],
+        [
+          64,
+          64,
+          3,
+          3
+        ],
+        [
+          64,
+          64,
+          3,
+          3
+        ],
+        [
+          64,
+          64,
+          3,
+          3
+        ],
+        [
+          64,
+          64,
+          3,
+          3
+        ],
+        [
+          64,
+          64,
+          3,
+          3
+        ],
+        [
+          64,
+          52,
+          4,
+          4
+        ]
+      ],
+      "onnx_source_sha256": "8390629579ce769b09c43a20cb6b35f73a42999599fccf18237e92c71b046724"
+    },
+    "B4": {
+      "nchw": [
+        [
+          1,
+          28,
+          1088,
+          1920
+        ],
+        [
+          1,
+          52,
+          544,
+          960
+        ]
+      ],
+      "cuda_precision_archived": "native f16",
+      "ncnn_precision": "FP32 aux frontières des partitions",
+      "weights_shapes": [
+        [
+          16,
+          28,
+          3,
+          3
+        ],
+        [
+          32,
+          16,
+          3,
+          3
+        ],
+        [
+          32,
+          32,
+          3,
+          3
+        ],
+        [
+          32,
+          32,
+          3,
+          3
+        ],
+        [
+          32,
+          32,
+          3,
+          3
+        ],
+        [
+          32,
+          32,
+          3,
+          3
+        ],
+        [
+          32,
+          32,
+          3,
+          3
+        ],
+        [
+          32,
+          32,
+          3,
+          3
+        ],
+        [
+          32,
+          32,
+          3,
+          3
+        ],
+        [
+          32,
+          32,
+          3,
+          3
+        ],
+        [
+          32,
+          52,
+          4,
+          4
+        ]
+      ],
+      "onnx_source_sha256": "50b6112231c6142e985d45a6813efa3600c8018bad7ede0fb7186fa67ecc6810"
+    }
+  },
+  "selected_hybrid_symbols": [
+    {
+      "id": 0,
+      "symbol": "void kirari::gpu::cuda::rife_native::(anonymous namespace)::compact_encoder_kernel<1, true>(kirari::gpu::cuda::rife_native::Params)",
+      "grid": [
+        30,
+        136,
+        1
+      ],
+      "block": [
+        128,
+        1,
+        1
+      ],
+      "shared_bytes": 6144
+    },
+    {
+      "id": 3,
+      "symbol": "void kirari::gpu::cuda::rife_native::(anonymous namespace)::compact_encoder_kernel<1, false>(kirari::gpu::cuda::rife_native::Params)",
+      "grid": [
+        30,
+        136,
+        1
+      ],
+      "block": [
+        128,
+        1,
+        1
+      ],
+      "shared_bytes": 9792
+    },
+    {
+      "id": 54,
+      "symbol": "void kirari::gpu::cuda::rife_native::(anonymous namespace)::glue_conv_kernel<3, 2, 32, (kirari::gpu::cuda::rife_native::Acc)1, true, true, false, false, false>(kirari::gpu::cuda::rife_native::Params, kirari::gpu::cuda::FusedGlueParams)",
+      "grid": [
+        15,
+        68,
+        1
+      ],
+      "block": [
+        128,
+        1,
+        1
+      ],
+      "shared_bytes": 38064
+    },
+    {
+      "id": 65,
+      "symbol": "void kirari::gpu::cuda::rife_native::(anonymous namespace)::glue_staged<4, true, true, 1, (kirari::gpu::cuda::rife_native::Acc)0>(kirari::gpu::cuda::rife_native::Params, kirari::gpu::cuda::FusedGlueParams)",
+      "grid": [
+        60,
+        136,
+        1
+      ],
+      "block": [
+        128,
+        1,
+        1
+      ],
+      "shared_bytes": 19824
+    },
+    {
+      "id": 67,
+      "symbol": "void kirari::gpu::cuda::rife_native::resident::resident_residual_kernel<1, (kirari::gpu::cuda::rife_native::Acc)0>(kirari::gpu::cuda::rife_native::Params)",
+      "grid": [
+        15,
+        68,
+        1
+      ],
+      "block": [
+        128,
+        1,
+        1
+      ],
+      "shared_bytes": 16320
+    },
+    {
+      "id": 75,
+      "symbol": "void kirari::gpu::cuda::rife_native::(anonymous namespace)::finish_conv_kernel<32, 2, (kirari::gpu::cuda::rife_native::Acc)0>(kirari::gpu::cuda::rife_native::Params, kirari::gpu::cuda::FusedFinishParams)",
+      "grid": [
+        15,
+        34,
+        4
+      ],
+      "block": [
+        128,
+        1,
+        1
+      ],
+      "shared_bytes": 23760
+    }
+  ]
+}

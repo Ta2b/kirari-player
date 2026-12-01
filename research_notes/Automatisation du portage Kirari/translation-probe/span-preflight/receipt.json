@@ -1,0 +1,33 @@
+{
+  "scope": "CPU compile only (no Vulkan API or GPU run)",
+  "artifact": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/kirari-tfix-publiclibs.18g77nc7/profil/.cache/kirari/engines/vulkan/2x_AnimeJaNai_HD_V3.1_Balanced_SPANF3_b8f64_unshuffle_fp16-b29b2451673ccf33.ajpvk",
+  "artifact_sha256": "9964f00d2d35acd6284e26fde171280d9b036911597754f3628ad3dbd6718574",
+  "gate_source_sha256": "b5944d63d8da2d50c315afbd79c91e2a50cdcda4aa6b8e952b7b14cd967cc685",
+  "gate_binary_sha256": "8e2c2aa637a67960feda2360f34a17cf3f6afa8cd19a11f26df6339da7273ee8",
+  "slang_binary_sha256": "688c596c2065af7e25c21ae4013bb8acbc30572d1c0301c4e11984928ad6df99",
+  "package_sha256": "bdb50f8a525f65107686c6db3075714a5f8b0f8b93d67faf4b68c82bdd3d25cf",
+  "shader_sha256": {
+    "fused_gate.spv": "292e21b141712cb7c123f67c11daf9369cf50303834bd6bf63c6c3c511490787",
+    "pixel.spv": "455e7625755f12f50d2d25f33ec5d724cc83a5b859840ed188d7bb0f98b9a885",
+    "project.spv": "68a784a5ae8c016daaf332fa9e5e6836b186ce2125fb330410efa079926d1903",
+    "relu.spv": "e5c3c4ce06b27cff944cc6cdd93f72b7851ff9ff7b225de9d73614c543d85d18",
+    "stem.spv": "1c5b261987ac6ef034dbb6a8c263d8fb45a9ebdda367c5be99d0896454d65d7a",
+    "unshuffle.spv": "418e9d761d4702e2a83cfb52f4a6736c888a46195876edcc577c1e9336cfc6d3"
+  },
+  "slang_command": [
+    "c++",
+    "-std=c++23",
+    "-O2",
+    "-Wall",
+    "-Wextra",
+    "-Werror",
+    "-Wno-missing-field-initializers",
+    "-I/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src",
+    "-I/home/ta2b/ajp-deps-main/include",
+    "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/research_notes/Automatisation du portage Kirari/translation-probe/span_slang_quality.cpp",
+    "-lvulkan",
+    "-o",
+    "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/research_notes/Automatisation du portage Kirari/translation-probe/span-preflight/slang-quality"
+  ],
+  "owner_gpu_authorization_required": true
+}

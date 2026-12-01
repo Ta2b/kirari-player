@@ -1,0 +1,5 @@
+Traceback (most recent call last):
+  File "/tmp/gmfss-ifnet-oracle-20261129.py", line 37, in <module>
+    assert all(v.max()>v.min() for v in real.values()) and np.any(real['half0']!=real['half1'])
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError

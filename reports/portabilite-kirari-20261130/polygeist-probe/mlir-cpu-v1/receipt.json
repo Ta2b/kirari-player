@@ -1,0 +1,18 @@
+{
+  "scope": "manual GPU dialect from real pool contract, static H17 W31, no CUDA-to-MLIR or GPU",
+  "source_cuda_sha256": "a53e769a276fc5268843bf14404a59e0b99ef5af8c1dee9fe5545c73c283f855",
+  "source_mlir_sha256": "23bb0fa957f877d056dfaff4f1ff43837fcf3f78000195b84ebc842142782830",
+  "cmd": [
+    "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/iree-custom-c64/cpu-v1/tool/iree/compiler/_mlir_libs/iree-opt",
+    "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/polygeist-probe/pool_gpu_dialect.mlir",
+    "--convert-gpu-to-spirv",
+    "--spirv-lower-abi-attrs",
+    "-o",
+    "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/polygeist-probe/mlir-cpu-v1/pool.spirv-dialect.mlir"
+  ],
+  "exit": 0,
+  "spirv_dialect_sha256": "f5f9a1da269aa2aa7927cef9bad56128f2e83c5b91613619924d02e28744cb24",
+  "logical_shader_module": true,
+  "entry_point": true,
+  "has_storage_buffer": true
+}

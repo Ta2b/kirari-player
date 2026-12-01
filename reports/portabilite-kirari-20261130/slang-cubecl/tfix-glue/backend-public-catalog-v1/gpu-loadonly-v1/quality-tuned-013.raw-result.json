@@ -1,0 +1,7 @@
+{
+  "returncode": 1,
+  "variant": "tuned",
+  "first": 13,
+  "bench": false,
+  "cache_before_after_exact": true
+}

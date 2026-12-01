@@ -1,0 +1,847 @@
+{
+  "model": "rife_v4.25",
+  "scene": "calibration",
+  "reductions": [
+    8,
+    8,
+    4,
+    2,
+    1
+  ],
+  "ort": "1.30.0",
+  "onnx": "1.21.0",
+  "threads": 2,
+  "source_sha256": {
+    "/tmp/kirari-vk-real-diagnosis/rife_v4.25-calibration-input.f32": "7795dd0f8767df3e0db7a0b3082727bc4651be1560a46a35f2a1e998523ab537",
+    "/tmp/kirari-vk-real-diagnosis/rife_v4.25-promoted.onnx": "d89ec56138dc6906dc2bddec3dd4781263b3a0eedfecca1cb48af73953c0e694",
+    "/tmp/kirari-vk-real-diagnosis/rife_v4.25-calibration-fused.f32": "a43f8ccf265417b45f2a1791bd4f64435208dae02d13d4b889130ad8bc743fe3",
+    "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/hardware-certified-isolated/tmp/kirari-rife-fused-test/rife_v4.25-fusion3-384x640-de0fb71ae50fe082-encode.onnx": "8c6bf2e48ddbe7f083c6a7ee7843294cc8740f1b6b364703bdb8a58c09e6f6d0",
+    "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/hardware-certified-isolated/tmp/kirari-rife-fused-test/rife_v4.25-fusion3-384x640-de0fb71ae50fe082-bloc0.onnx": "d659a45e22ba02235d382c01fbc95f07987ed674c6950c9f214cf97d566ffb70",
+    "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/hardware-certified-isolated/tmp/kirari-rife-fused-test/rife_v4.25-fusion3-384x640-de0fb71ae50fe082-bloc1.onnx": "c6ee0be4411524b5cb520883f599b1feb3561d608196f40aa0bb17c6d89b8df5",
+    "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/hardware-certified-isolated/tmp/kirari-rife-fused-test/rife_v4.25-fusion3-384x640-de0fb71ae50fe082-bloc2.onnx": "9eda34d0c196bad7619ca940a924d74bbaf5d257864053d0e5e811b272116f2e",
+    "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/hardware-certified-isolated/tmp/kirari-rife-fused-test/rife_v4.25-fusion3-384x640-de0fb71ae50fe082-bloc3.onnx": "6327baa93333ee5be353c87e32a91d7e43e7718e33f78de8fb3f3c98713a8d6d",
+    "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/hardware-certified-isolated/tmp/kirari-rife-fused-test/rife_v4.25-fusion3-384x640-de0fb71ae50fe082-bloc4.onnx": "6118b4fa1897d671cea4f740abbb8347e6b038177149660dfc90b3da0e161a6f"
+  },
+  "gpu_historical_final": {
+    "shape": [
+      3,
+      384,
+      640
+    ],
+    "finite": true,
+    "max_abs": 0.9947776794433594,
+    "rmse": 0.31920451126432736,
+    "peak": 1.0,
+    "db_peak": 9.918619589323466,
+    "db_unit": 9.918619589323466
+  },
+  "gpu_historical_signature": {
+    "vertical_grid_step": 0.005222320556640625,
+    "red_prefix_matching": 92160,
+    "red_prefix_matching_bytes_f16": 184320,
+    "red_prefix_matching_rows": 144.0,
+    "red_total_matching": 92160,
+    "channels": [
+      {
+        "shape": [
+          1,
+          384,
+          640
+        ],
+        "finite": true,
+        "max_abs": 0.9947776794433594,
+        "rmse": 0.552769635221062,
+        "peak": 1.0,
+        "db_peak": 5.149116433448938,
+        "db_unit": 5.149116433448938
+      },
+      {
+        "shape": [
+          1,
+          384,
+          640
+        ],
+        "finite": true,
+        "max_abs": 0.4844200611114502,
+        "rmse": 0.007646351031249279,
+        "peak": 0.9999932050704956,
+        "db_peak": 42.330856342241646,
+        "db_unit": 42.33091536244994
+      },
+      {
+        "shape": [
+          1,
+          384,
+          640
+        ],
+        "finite": true,
+        "max_abs": 0.4537479877471924,
+        "rmse": 0.007862806622014232,
+        "peak": 0.9998296499252319,
+        "db_peak": 42.08696833695774,
+        "db_unit": 42.08844810494988
+      }
+    ]
+  },
+  "input_exact_half": true,
+  "modes": {
+    "float32": {
+      "blocks": [
+        {
+          "k": 0,
+          "d": 8,
+          "independent_glue": {
+            "shape": [
+              15,
+              48,
+              80
+            ],
+            "finite": true,
+            "max_abs": 0.0,
+            "rmse": 0.0,
+            "peak": 1.0,
+            "db_peak": null,
+            "db_unit": null
+          },
+          "independent_piece": {
+            "shape": [
+              52,
+              24,
+              40
+            ],
+            "finite": true,
+            "max_abs": 0.0,
+            "rmse": 0.0,
+            "peak": 0.38472771644592285,
+            "db_peak": null,
+            "db_unit": null
+          },
+          "cascaded_x": {
+            "shape": [
+              15,
+              48,
+              80
+            ],
+            "finite": true,
+            "max_abs": 0.0,
+            "rmse": 0.0,
+            "peak": 1.0,
+            "db_peak": null,
+            "db_unit": null
+          },
+          "cascaded_y": {
+            "shape": [
+              52,
+              24,
+              40
+            ],
+            "finite": true,
+            "max_abs": 0.0,
+            "rmse": 0.0,
+            "peak": 0.38472771644592285,
+            "db_peak": null,
+            "db_unit": null
+          }
+        },
+        {
+          "k": 1,
+          "d": 8,
+          "independent_glue": {
+            "shape": [
+              28,
+              48,
+              80
+            ],
+            "finite": true,
+            "max_abs": 0.029426436871290207,
+            "rmse": 0.002064564524635232,
+            "peak": 1.0,
+            "db_peak": 53.70343078806825,
+            "db_unit": 53.70343078806825
+          },
+          "independent_piece": {
+            "shape": [
+              52,
+              24,
+              40
+            ],
+            "finite": true,
+            "max_abs": 0.0,
+            "rmse": 0.0,
+            "peak": 0.9086074829101562,
+            "db_peak": null,
+            "db_unit": null
+          },
+          "cascaded_x": {
+            "shape": [
+              28,
+              48,
+              80
+            ],
+            "finite": true,
+            "max_abs": 0.029426436871290207,
+            "rmse": 0.002064564524635232,
+            "peak": 1.0,
+            "db_peak": 53.70343078806825,
+            "db_unit": 53.70343078806825
+          },
+          "cascaded_y": {
+            "shape": [
+              52,
+              24,
+              40
+            ],
+            "finite": true,
+            "max_abs": 0.026996612548828125,
+            "rmse": 0.0017796890366344532,
+            "peak": 0.9086074829101562,
+            "db_peak": 54.160643681657646,
+            "db_unit": 54.99311749844678
+          }
+        },
+        {
+          "k": 2,
+          "d": 4,
+          "independent_glue": {
+            "shape": [
+              28,
+              96,
+              160
+            ],
+            "finite": true,
+            "max_abs": 0.0357154980301857,
+            "rmse": 0.0020440527546700424,
+            "peak": 1.0,
+            "db_peak": 53.79015799494965,
+            "db_unit": 53.79015799494965
+          },
+          "independent_piece": {
+            "shape": [
+              52,
+              48,
+              80
+            ],
+            "finite": true,
+            "max_abs": 0.0,
+            "rmse": 0.0,
+            "peak": 0.7371348142623901,
+            "db_peak": null,
+            "db_unit": null
+          },
+          "cascaded_x": {
+            "shape": [
+              28,
+              96,
+              160
+            ],
+            "finite": true,
+            "max_abs": 0.035717226564884186,
+            "rmse": 0.002365968607389334,
+            "peak": 1.0,
+            "db_peak": 52.51982044122882,
+            "db_unit": 52.51982044122882
+          },
+          "cascaded_y": {
+            "shape": [
+              52,
+              48,
+              80
+            ],
+            "finite": true,
+            "max_abs": 0.014786779880523682,
+            "rmse": 0.00035473015576984276,
+            "peak": 0.7371348142623901,
+            "db_peak": 66.35297626879984,
+            "db_unit": 69.00203780779512
+          }
+        },
+        {
+          "k": 3,
+          "d": 2,
+          "independent_glue": {
+            "shape": [
+              28,
+              192,
+              320
+            ],
+            "finite": true,
+            "max_abs": 0.03668445348739624,
+            "rmse": 0.0022146120320609185,
+            "peak": 1.0857845544815063,
+            "db_peak": 53.808920086184514,
+            "db_unit": 53.094046897558144
+          },
+          "independent_piece": {
+            "shape": [
+              52,
+              96,
+              160
+            ],
+            "finite": true,
+            "max_abs": 0.0,
+            "rmse": 0.0,
+            "peak": 0.8250138163566589,
+            "db_peak": null,
+            "db_unit": null
+          },
+          "cascaded_x": {
+            "shape": [
+              28,
+              192,
+              320
+            ],
+            "finite": true,
+            "max_abs": 0.03666841983795166,
+            "rmse": 0.002226702606326522,
+            "peak": 1.0857845544815063,
+            "db_peak": 53.761628839466844,
+            "db_unit": 53.046755650840474
+          },
+          "cascaded_y": {
+            "shape": [
+              52,
+              96,
+              160
+            ],
+            "finite": true,
+            "max_abs": 0.014293566346168518,
+            "rmse": 0.0006009947339381473,
+            "peak": 0.8250138163566589,
+            "db_peak": 62.75181110072073,
+            "db_unit": 64.42258666748677
+          }
+        },
+        {
+          "k": 4,
+          "d": 1,
+          "independent_glue": {
+            "shape": [
+              28,
+              384,
+              640
+            ],
+            "finite": true,
+            "max_abs": 0.1071326732635498,
+            "rmse": 0.004687775313457306,
+            "peak": 1.7168262004852295,
+            "db_peak": 51.27519089605387,
+            "db_unit": 46.580664247240165
+          },
+          "independent_piece": {
+            "shape": [
+              52,
+              192,
+              320
+            ],
+            "finite": true,
+            "max_abs": 0.0,
+            "rmse": 0.0,
+            "peak": 6.965768814086914,
+            "db_peak": null,
+            "db_unit": null
+          },
+          "cascaded_x": {
+            "shape": [
+              28,
+              384,
+              640
+            ],
+            "finite": true,
+            "max_abs": 0.10687577724456787,
+            "rmse": 0.0047024936441865325,
+            "peak": 1.7168262004852295,
+            "db_peak": 51.24796230406376,
+            "db_unit": 46.55343565525005
+          },
+          "cascaded_y": {
+            "shape": [
+              52,
+              192,
+              320
+            ],
+            "finite": true,
+            "max_abs": 1.0135304927825928,
+            "rmse": 0.03133007481763597,
+            "peak": 6.965768814086914,
+            "db_peak": 46.940152492512624,
+            "db_unit": 30.08077136004374
+          }
+        }
+      ],
+      "encode": {
+        "shape": [
+          8,
+          384,
+          640
+        ],
+        "finite": true,
+        "max_abs": 0.0,
+        "rmse": 0.0,
+        "peak": 1.7793798446655273,
+        "db_peak": null,
+        "db_unit": null
+      },
+      "independent_finish": {
+        "image": {
+          "shape": [
+            3,
+            384,
+            640
+          ],
+          "finite": true,
+          "max_abs": 0.04043889045715332,
+          "rmse": 0.002013290331932725,
+          "peak": 1.0,
+          "db_peak": 53.921871839888865,
+          "db_unit": 53.921871839888865
+        },
+        "flow": {
+          "shape": [
+            4,
+            384,
+            640
+          ],
+          "finite": true,
+          "max_abs": 0.0,
+          "rmse": 0.0,
+          "peak": 0.11142032593488693,
+          "db_peak": null,
+          "db_unit": null
+        },
+        "mask": {
+          "shape": [
+            1,
+            384,
+            640
+          ],
+          "finite": true,
+          "max_abs": 1.1920928955078125e-07,
+          "rmse": 2.476034958043488e-08,
+          "peak": 0.8308299779891968,
+          "db_peak": 150.51510772693143,
+          "db_unit": 152.1248645599349
+        }
+      },
+      "cascaded_finish": {
+        "image": {
+          "shape": [
+            3,
+            384,
+            640
+          ],
+          "finite": true,
+          "max_abs": 0.03981417417526245,
+          "rmse": 0.002032700820656322,
+          "peak": 1.0,
+          "db_peak": 53.83853074991003,
+          "db_unit": 53.83853074991003
+        },
+        "flow": {
+          "shape": [
+            4,
+            384,
+            640
+          ],
+          "finite": true,
+          "max_abs": 0.052337927743792534,
+          "rmse": 0.0039029397397666865,
+          "peak": 0.11142032593488693,
+          "db_peak": 29.11145157200783,
+          "db_unit": 48.172163080902514
+        },
+        "mask": {
+          "shape": [
+            1,
+            384,
+            640
+          ],
+          "finite": true,
+          "max_abs": 0.22782853245735168,
+          "rmse": 0.019279030441149116,
+          "peak": 0.8308299779891968,
+          "db_peak": 32.68853938545978,
+          "db_unit": 34.29829621846327
+        }
+      }
+    },
+    "half-boundary": {
+      "blocks": [
+        {
+          "k": 0,
+          "d": 8,
+          "independent_glue": {
+            "shape": [
+              15,
+              48,
+              80
+            ],
+            "finite": true,
+            "max_abs": 0.00043004751205444336,
+            "rmse": 5.500579469959803e-05,
+            "peak": 1.0,
+            "db_peak": 85.19183112884366,
+            "db_unit": 85.19183112884366
+          },
+          "independent_piece": {
+            "shape": [
+              52,
+              24,
+              40
+            ],
+            "finite": true,
+            "max_abs": 0.00014799833297729492,
+            "rmse": 1.829106599923355e-05,
+            "peak": 0.38472771644592285,
+            "db_peak": 86.45828915911088,
+            "db_unit": 94.75521966401561
+          },
+          "cascaded_x": {
+            "shape": [
+              15,
+              48,
+              80
+            ],
+            "finite": true,
+            "max_abs": 0.00043004751205444336,
+            "rmse": 5.500579469959803e-05,
+            "peak": 1.0,
+            "db_peak": 85.19183112884366,
+            "db_unit": 85.19183112884366
+          },
+          "cascaded_y": {
+            "shape": [
+              52,
+              24,
+              40
+            ],
+            "finite": true,
+            "max_abs": 0.00015243887901306152,
+            "rmse": 1.860788844544127e-05,
+            "peak": 0.38472771644592285,
+            "db_peak": 86.30912761928494,
+            "db_unit": 94.60605812418969
+          }
+        },
+        {
+          "k": 1,
+          "d": 8,
+          "independent_glue": {
+            "shape": [
+              28,
+              48,
+              80
+            ],
+            "finite": true,
+            "max_abs": 0.029402874410152435,
+            "rmse": 0.002065243956411407,
+            "peak": 1.0,
+            "db_peak": 53.70057280106727,
+            "db_unit": 53.70057280106727
+          },
+          "independent_piece": {
+            "shape": [
+              52,
+              24,
+              40
+            ],
+            "finite": true,
+            "max_abs": 0.0005067586898803711,
+            "rmse": 4.645581108893117e-05,
+            "peak": 0.9086074829101562,
+            "db_peak": 85.8267252435259,
+            "db_unit": 86.65919906031503
+          },
+          "cascaded_x": {
+            "shape": [
+              28,
+              48,
+              80
+            ],
+            "finite": true,
+            "max_abs": 0.029402874410152435,
+            "rmse": 0.002065248688860685,
+            "peak": 1.0,
+            "db_peak": 53.700552897614735,
+            "db_unit": 53.700552897614735
+          },
+          "cascaded_y": {
+            "shape": [
+              52,
+              24,
+              40
+            ],
+            "finite": true,
+            "max_abs": 0.026930689811706543,
+            "rmse": 0.0017661363295342855,
+            "peak": 0.9086074829101562,
+            "db_peak": 54.22704170144583,
+            "db_unit": 55.05951551823496
+          }
+        },
+        {
+          "k": 2,
+          "d": 4,
+          "independent_glue": {
+            "shape": [
+              28,
+              96,
+              160
+            ],
+            "finite": true,
+            "max_abs": 0.03575632721185684,
+            "rmse": 0.002045121619013058,
+            "peak": 1.0,
+            "db_peak": 53.785617206475244,
+            "db_unit": 53.785617206475244
+          },
+          "independent_piece": {
+            "shape": [
+              52,
+              48,
+              80
+            ],
+            "finite": true,
+            "max_abs": 0.0003896355628967285,
+            "rmse": 3.2861951630258735e-05,
+            "peak": 0.7371348142623901,
+            "db_peak": 87.01707141956972,
+            "db_unit": 89.66613295856499
+          },
+          "cascaded_x": {
+            "shape": [
+              28,
+              96,
+              160
+            ],
+            "finite": true,
+            "max_abs": 0.03575632721185684,
+            "rmse": 0.002361920212708604,
+            "peak": 1.0,
+            "db_peak": 52.53469554482809,
+            "db_unit": 52.53469554482809
+          },
+          "cascaded_y": {
+            "shape": [
+              52,
+              48,
+              80
+            ],
+            "finite": true,
+            "max_abs": 0.01505202054977417,
+            "rmse": 0.0003606099197663243,
+            "peak": 0.7371348142623901,
+            "db_peak": 66.21018507592143,
+            "db_unit": 68.85924661491673
+          }
+        },
+        {
+          "k": 3,
+          "d": 2,
+          "independent_glue": {
+            "shape": [
+              28,
+              192,
+              320
+            ],
+            "finite": true,
+            "max_abs": 0.036628782749176025,
+            "rmse": 0.002215206713940812,
+            "peak": 1.0857845544815063,
+            "db_peak": 53.806588008279874,
+            "db_unit": 53.091714819653504
+          },
+          "independent_piece": {
+            "shape": [
+              52,
+              96,
+              160
+            ],
+            "finite": true,
+            "max_abs": 0.0005286931991577148,
+            "rmse": 4.0103371128462704e-05,
+            "peak": 0.8250138163566589,
+            "db_peak": 86.26560680579183,
+            "db_unit": 87.93638237255789
+          },
+          "cascaded_x": {
+            "shape": [
+              28,
+              192,
+              320
+            ],
+            "finite": true,
+            "max_abs": 0.036628782749176025,
+            "rmse": 0.0022275437136587794,
+            "peak": 1.0857845544815063,
+            "db_peak": 53.758348479547905,
+            "db_unit": 53.043475290921535
+          },
+          "cascaded_y": {
+            "shape": [
+              52,
+              96,
+              160
+            ],
+            "finite": true,
+            "max_abs": 0.014489427208900452,
+            "rmse": 0.0006026727308953043,
+            "peak": 0.8250138163566589,
+            "db_peak": 62.72759360502449,
+            "db_unit": 64.39836917179052
+          }
+        },
+        {
+          "k": 4,
+          "d": 1,
+          "independent_glue": {
+            "shape": [
+              28,
+              384,
+              640
+            ],
+            "finite": true,
+            "max_abs": 0.1072239875793457,
+            "rmse": 0.004687992473340655,
+            "peak": 1.7168262004852295,
+            "db_peak": 51.27478853395964,
+            "db_unit": 46.580261885145916
+          },
+          "independent_piece": {
+            "shape": [
+              52,
+              192,
+              320
+            ],
+            "finite": true,
+            "max_abs": 0.01883360743522644,
+            "rmse": 0.0003578101890090633,
+            "peak": 6.965768814086914,
+            "db_peak": 85.78632706477819,
+            "db_unit": 68.92694593230931
+          },
+          "cascaded_x": {
+            "shape": [
+              28,
+              384,
+              640
+            ],
+            "finite": true,
+            "max_abs": 0.1072239875793457,
+            "rmse": 0.004702797822208268,
+            "peak": 1.7168262004852295,
+            "db_peak": 51.247400480597165,
+            "db_unit": 46.552873831783444
+          },
+          "cascaded_y": {
+            "shape": [
+              52,
+              192,
+              320
+            ],
+            "finite": true,
+            "max_abs": 1.0109870433807373,
+            "rmse": 0.031314294828109865,
+            "peak": 6.965768814086914,
+            "db_peak": 46.944528408534694,
+            "db_unit": 30.08514727606581
+          }
+        }
+      ],
+      "encode": {
+        "shape": [
+          8,
+          384,
+          640
+        ],
+        "finite": true,
+        "max_abs": 0.00048792362213134766,
+        "rmse": 4.9808183836261225e-05,
+        "peak": 1.7793798446655273,
+        "db_peak": 91.0593592132261,
+        "db_unit": 86.05398587455528
+      },
+      "independent_finish": {
+        "image": {
+          "shape": [
+            3,
+            384,
+            640
+          ],
+          "finite": true,
+          "max_abs": 0.040418386459350586,
+          "rmse": 0.0020210353336463063,
+          "peak": 1.0,
+          "db_peak": 53.888521873449726,
+          "db_unit": 53.888521873449726
+        },
+        "flow": {
+          "shape": [
+            4,
+            384,
+            640
+          ],
+          "finite": true,
+          "max_abs": 6.671249866485596e-05,
+          "rmse": 3.5979391761801746e-06,
+          "peak": 0.11142032593488693,
+          "db_peak": 89.81821214622649,
+          "db_unit": 108.87892365512117
+        },
+        "mask": {
+          "shape": [
+            1,
+            384,
+            640
+          ],
+          "finite": true,
+          "max_abs": 0.0002720952033996582,
+          "rmse": 7.289306025426643e-05,
+          "peak": 0.8308299779891968,
+          "db_peak": 81.13651949686236,
+          "db_unit": 82.74627632986586
+        }
+      },
+      "cascaded_finish": {
+        "image": {
+          "shape": [
+            3,
+            384,
+            640
+          ],
+          "finite": true,
+          "max_abs": 0.039930105209350586,
+          "rmse": 0.0020405723152857338,
+          "peak": 1.0,
+          "db_peak": 53.804960195485876,
+          "db_unit": 53.804960195485876
+        },
+        "flow": {
+          "shape": [
+            4,
+            384,
+            640
+          ],
+          "finite": true,
+          "max_abs": 0.0522881094366312,
+          "rmse": 0.003901961656305366,
+          "peak": 0.11142032593488693,
+          "db_peak": 29.11362854378882,
+          "db_unit": 48.1743400526835
+        },
+        "mask": {
+          "shape": [
+            1,
+            384,
+            640
+          ],
+          "finite": true,
+          "max_abs": 0.22496873140335083,
+          "rmse": 0.019271590730721263,
+          "peak": 0.8308299779891968,
+          "db_peak": 32.69189188679715,
+          "db_unit": 34.30164871980065
+        }
+      }
+    }
+  }
+}

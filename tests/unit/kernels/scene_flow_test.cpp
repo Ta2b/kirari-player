@@ -126,6 +126,37 @@ TEST_CASE("carte de la scène sur des flux synthétiques", "[scene_flow]") {
     CHECK(m.at(5, 5).changed);
   }
 
+  SECTION("un décor vérifié sous caméra reste décor malgré un appariement ambigu") {
+    Pair pair;
+    pair.b = textured(3, -1);
+    pair.move(3.0F, -1.0F);
+    // Un motif répétitif peut coûter à NVOF sans changer après la vraie caméra.
+    for (int y = 8; y < 20; ++y)
+      for (int x = 16; x < 32; ++x) pair.cost.at(x, y) = 250;
+    const auto tiles = ref::scene_tile_sums(pair.a, pair.b, pair.flow, pair.cost, kDivisor);
+    REQUIRE(tiles);
+    ref::SceneCamera camera = ref::scene_camera_of(*tiles);
+    REQUIRE(camera.fit);
+    camera.refined = true;
+    camera.checks.resize(tiles->tiles.size());
+    for (auto& check : camera.checks) check.pixels = 256.0F;
+    const SceneMotion decor = ref::scene_motion_of(*tiles, history, camera);
+    CHECK(decor.at(5, 3).kind == SceneClass::Background);
+    CHECK(decor.at(5, 3).confidence >= 0.5F);
+    // Une mesure absente ou trop peu couverte ne certifie pas le décor.
+    for (const float cover : {0.0F, 1.0F}) {
+      history.clear();
+      camera.checks[3 * tiles->cols + 5].pixels = cover;
+      CHECK(ref::scene_motion_of(*tiles, history, camera).at(5, 3).kind != SceneClass::Background);
+    }
+    // Des pixels qui bougent gardent le traitement prudent des non-appariés.
+    history.clear();
+    auto& check = camera.checks[3 * tiles->cols + 5];
+    check.pixels = 256.0F;
+    check.moving = 0.5F;
+    CHECK(ref::scene_motion_of(*tiles, history, camera).at(5, 3).kind != SceneClass::Background);
+  }
+
   SECTION("un dessin qui bouge sur le décor qui défile") {
     Pair pair;
     pair.b = textured(2, 0);
@@ -150,6 +181,90 @@ TEST_CASE("carte de la scène sur des flux synthétiques", "[scene_flow]") {
     CHECK(m.at(5, 3).kind == SceneClass::Effect);
     CHECK_FALSE(m.cut_likely);
     CHECK_FALSE(m.drawing_held);
+  }
+
+  SECTION("la preuve HDR suit l'éclaircie actuelle, pas l'historique de classe ni le delta brut") {
+    const Pair pair;
+    const auto tiles = ref::scene_tile_sums(pair.a, pair.b, pair.flow, pair.cost, kDivisor);
+    REQUIRE(tiles);
+    ref::SceneCamera camera = ref::scene_camera_of(*tiles);
+    REQUIRE(camera.fit);
+    camera.refined = true;
+    camera.check = 0.0;
+    camera.check_tiles = 10;
+    camera.checks.resize(tiles->tiles.size());
+    for (auto& check : camera.checks) check.pixels = 256.0F;
+    const std::size_t target = 3U * static_cast<std::size_t>(tiles->cols) + 5U;
+    auto& check = camera.checks[target];
+    check.moving = 0.5F;
+    check.brighter = 0.5F;
+    check.error = 20.0F;
+    check.settled = 20.0F;
+    std::vector<std::uint8_t> proof;
+    const auto pulse = ref::scene_motion_of(*tiles, history, camera, &proof);
+    REQUIRE_FALSE(pulse.cut_likely);
+    REQUIRE(pulse.at(5, 3).kind == SceneClass::Effect);
+    CHECK(pulse.at(5, 3).shift == 0.0F);  // la preuve vient de la mesure recalée, pas du delta brut
+    REQUIRE(proof.size() == tiles->tiles.size());
+    CHECK(proof[target] == 1U);
+    // Extinction : une lumière qui s'assombrit est toujours un effet, mais pas une preuve de guide en b.
+    check.brighter = 0.0F;
+    const auto dark = ref::scene_motion_of(*tiles, history, camera, &proof);
+    CHECK(dark.at(5, 3).kind == SceneClass::Effect);
+    CHECK(proof[target] == 0U);
+    check.moving = 0.0F;
+    const auto idle = ref::scene_motion_of(*tiles, history, camera, &proof);
+    CHECK(idle.at(5, 3).kind == SceneClass::Effect);  // l'historique retient encore cette classe
+    CHECK(proof[target] == 0U);
+    // Dans le doute sur la géométrie ou la mesure, pas de supplément.
+    check.brighter = 0.5F;
+    check.moving = 0.5F;
+    camera.refined = false;
+    ref::scene_motion_of(*tiles, history, camera, &proof);
+    CHECK(proof[target] == 0U);
+    camera.refined = true;
+    check.pixels = 1.0F;
+    ref::scene_motion_of(*tiles, history, camera, &proof);
+    CHECK(proof[target] == 0U);
+    check.pixels = 256.0F;
+    camera.check = 1.0;
+    ref::scene_motion_of(*tiles, history, camera, &proof);
+    CHECK(proof[target] == 0U);
+    camera.check = 0.0;
+    camera.check_tiles = 0;
+    ref::scene_motion_of(*tiles, history, camera, &proof);
+    CHECK(proof[target] == 0U);
+  }
+
+  SECTION("une éclaircie après caméra mobile admissible est ramenée sur b, sinon rien") {
+    for (const int dx : {3, 12}) {
+      Pair pair;
+      pair.b = textured(dx, 0);
+      pair.move(static_cast<float>(dx), 0.0F);
+      const auto tiles = ref::scene_tile_sums(pair.a, pair.b, pair.flow, pair.cost, kDivisor);
+      REQUIRE(tiles);
+      ref::SceneCamera camera = ref::scene_camera_of(*tiles);
+      REQUIRE(camera.fit);
+      camera.refined = true;
+      camera.check = 0.0;
+      camera.check_tiles = 10;
+      camera.checks.resize(tiles->tiles.size());
+      for (auto& check : camera.checks) check.pixels = 256.0F;
+      const std::size_t target = 3U * static_cast<std::size_t>(tiles->cols) + 5U;
+      auto& check = camera.checks[target];
+      check.moving = check.brighter = 0.5F;
+      check.error = check.settled = 20.0F;
+      std::vector<std::uint8_t> proof;
+      history.clear();
+      const auto light = ref::scene_motion_of(*tiles, history, camera, &proof);
+      REQUIRE_FALSE(light.cut_likely);
+      REQUIRE(light.camera_refined);
+      CHECK_FALSE(light.background_held);
+      CHECK(light.at(5, 3).kind == SceneClass::Effect);
+      REQUIRE(proof.size() == tiles->tiles.size());
+      CHECK(proof[target] == (dx == 3 ? 1U : 0U));
+      CHECK(std::ranges::count(proof, 1U) == (dx == 3 ? 1 : 0));
+    }
   }
 
   SECTION("sans caméra ajustée (aplat), ce qui bouge n'est pas tenu") {
@@ -194,7 +309,9 @@ TEST_CASE("carte de la scène sur des flux synthétiques", "[scene_flow]") {
     CHECK(count(m, SceneClass::Uncertain) == static_cast<int>(m.tiles.size()));
     SceneMotion marked = Pair{}.map(history);  // une coupe dite par le lecteur
     REQUIRE(marked.camera_fit);
+    marked.secondary_decor = SceneDecorPlane{};
     ref::mark_cut(marked);
+    CHECK_FALSE(marked.secondary_decor);
     CHECK(marked.cut_likely);
     CHECK_FALSE(marked.camera_fit);
     CHECK_FALSE(marked.drawing_held);

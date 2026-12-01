@@ -1,0 +1,1159 @@
+diff --git a/src/gpu/cuda/backend/fused_trial_guard.h b/src/gpu/cuda/backend/fused_trial_guard.h
+old mode 100644
+new mode 100755
+index 805eb62b..6af6fa3c
+--- a/src/gpu/cuda/backend/fused_trial_guard.h
++++ b/src/gpu/cuda/backend/fused_trial_guard.h
+@@ -18,7 +18,12 @@ class Guard {
+   // dans failure chez le moteur parent même si l'essai local disparaît.
+   Guard(FusedCapturedGraphs& graphs, std::span<TrtEngine* const> motors, cudaStream_t stream,
+         std::optional<Refusal>& failure, std::string_view operation)
+-      : graphs_(graphs), motors_(motors), stream_(stream), failure_(failure), operation_(operation) {}
++      : graphs_(&graphs), motors_(motors), stream_(stream), failure_(failure), operation_(operation) {}
++  // Encodeur sans graphe composé : finish_trial du moteur direct prouve aussi la fin du flux entier,
++  // même si la dernière passe était native. Garder au moins un moteur dans motors.
++  Guard(std::span<TrtEngine* const> motors, cudaStream_t stream, std::optional<Refusal>& failure,
++        std::string_view operation)
++      : graphs_(nullptr), motors_(motors), stream_(stream), failure_(failure), operation_(operation) {}
+   Guard(const Guard&) = delete;
+   Guard& operator=(const Guard&) = delete;
+   ~Guard() {
+@@ -34,7 +39,8 @@ class Guard {
+     if (!finished_) {
+       // Avant les contextes directs : le registre possède les contextes des occurrences, qui
+       // doivent disparaître avant tout moteur. Le drain du flux entier couvre même le natif pur.
+-      if (auto done = graphs_.clear_and_drain(stream_); !done) record(std::move(done.error()));
++      if (graphs_)
++        if (auto done = graphs_->clear_and_drain(stream_); !done) record(std::move(done.error()));
+       for (TrtEngine* motor : motors_) {
+         if (!motor) continue;
+         const auto status = motor->finish_trial(stream_);
+@@ -50,7 +56,7 @@ class Guard {
+   void record(Refusal refusal) {
+     failure_ = failure_ ? merge(std::move(*failure_), std::move(refusal)) : std::move(refusal);
+   }
+-  FusedCapturedGraphs& graphs_;
++  FusedCapturedGraphs* graphs_;
+   std::span<TrtEngine* const> motors_;
+   cudaStream_t stream_;
+   std::optional<Refusal>& failure_;
+diff --git a/src/gpu/cuda/backend/tensorrt_tfix_fused.cpp b/src/gpu/cuda/backend/tensorrt_tfix_fused.cpp
+old mode 100644
+new mode 100755
+index 5c69aa53..8452ab67
+--- a/src/gpu/cuda/backend/tensorrt_tfix_fused.cpp
++++ b/src/gpu/cuda/backend/tensorrt_tfix_fused.cpp
+@@ -146,24 +146,29 @@ std::expected<std::unique_ptr<Engine>, Refusal> TensorRtBackend::load_tfix_fused
+     return native_pieces(artifact.path, *manifest);
+   };
+   // L'essai et sa ligne du journal : retenu (Info), écarté ou refusé (Warn) ; TensorRT reste chargé.
+-  const auto try_native = [&](auto& engine) {
++  const auto try_native = [&](auto& engine) -> std::expected<void, Refusal> {
+     auto parts = pieces();
+     auto kept = parts ? engine.try_native(*parts, arena(), kNativeMinDb)
+                       : std::expected<std::string, Refusal>(std::unexpected(std::move(parts.error())));
+     if (kept)
+       log(engine.native() ? BackendLogLevel::Info : BackendLogLevel::Warn, *kept);
++    else if (kept.error().code == RefusalCode::DeviceLost || !engine.trial_clean())
++      return std::unexpected(std::move(kept.error()));
+     else
+       log(BackendLogLevel::Warn, "TemporalFix natif refusé, TensorRT garde l'étage : " + kept.error().detail);
++    return {};
+   };
+   if (!key->window) {
+     auto engine = TfixEncoderEngine::load(*runtime_, cache_dir_, *key, arena());
+     if (!engine) return std::unexpected(std::move(engine.error()));
+-    if (tfix_native_) try_native(**engine);
++    if (tfix_native_)
++      if (auto ok = try_native(**engine); !ok) return std::unexpected(std::move(ok.error()));
+     return std::unique_ptr<Engine>(std::move(*engine));
+   }
+   auto engine = TfixWindowEngine::load(*runtime_, cache_dir_, *key, arena());
+   if (!engine) return std::unexpected(std::move(engine.error()));
+-  if (tfix_native_) try_native(**engine);
++  if (tfix_native_)
++    if (auto ok = try_native(**engine); !ok) return std::unexpected(std::move(ok.error()));
+   if (no_fused_graphs_) (*engine)->force_direct_graphs();
+   log(BackendLogLevel::Info, std::format("TemporalFix fusionné chargé : réseau {}×{}{}", key->width,
+                                          key->height, key->half ? ", demi-taille" : ""));
+diff --git a/src/gpu/cuda/backend/tfix_fused_engine.cpp b/src/gpu/cuda/backend/tfix_fused_engine.cpp
+index 437938d5..eb0d4953 100644
+--- a/src/gpu/cuda/backend/tfix_fused_engine.cpp
++++ b/src/gpu/cuda/backend/tfix_fused_engine.cpp
+@@ -6,6 +6,7 @@
+ 
+ #include "core/utf8_path.h"
+ #include "gpu/cuda/backend/cuda_status.h"
++#include "gpu/cuda/backend/fused_trial_guard.h"
+ #include "gpu/cuda/backend/tfix_fused_kernels.h"
+ #include "prepare/onnx_cache.h"
+ #include "prepare/onnx_frames.h"
+@@ -79,6 +80,8 @@ std::expected<void, Refusal> TfixEncoderEngine::enqueue(cudaStream_t stream,
+                                                         const std::shared_ptr<SharedActivations>& arena,
+                                                         std::span<const Tensor> inputs,
+                                                         std::span<const Tensor> outputs) {
++  if (trial_failure_) return std::unexpected(*trial_failure_);
++  if (!arena) return refuse(RefusalCode::GraphInvalid, "TemporalFix encodeur : zone absente");
+   if (inputs.size() != 1 || outputs.size() != 1 || !matches(inputs[0], input_shape()) ||
+       !matches(outputs[0], output_shape()))
+     return refuse(RefusalCode::ShapeInvalid,
+@@ -120,6 +123,7 @@ std::expected<void, Refusal> TfixEncoderEngine::enqueue(cudaStream_t stream,
+ // --- La fenêtre ---
+ 
+ TfixWindowEngine::~TfixWindowEngine() {
++  static_cast<void>(graphs_.clear_and_drain());  // contextes des occurrences avant la région et les plans
+   if (zone_) zone_->drop_region(this);
+ }
+ 
+@@ -170,8 +174,8 @@ std::expected<std::unique_ptr<TfixWindowEngine>, Refusal> TfixWindowEngine::load
+   engine->scratch_offset_ = engine->scratch_offset_for(*shared);
+   if (auto ok = engine->use_zone(shared); !ok) return std::unexpected(std::move(ok.error()));
+ 
+-  // Une fenêtre de zéros trois fois par toute la chaîne, sur un flux à part : les quatorze entrées lisent les
+-  // deux mêmes tampons.
++  // Une fenêtre de zéros quatre fois par toute la chaîne, sur un flux à part : les quatorze entrées lisent
++  // les deux mêmes tampons.
+   const auto plane =
+       static_cast<std::size_t>(work(h, key.half)) * static_cast<std::size_t>(work(w, key.half)) * 2U;
+   const std::size_t image_bytes = kernels::kTfixImage * plane;
+@@ -180,9 +184,7 @@ std::expected<std::unique_ptr<TfixWindowEngine>, Refusal> TfixWindowEngine::load
+   FusedScratch scratch;
+   const auto failed = [](cudaError_t error, const char* step) {
+     static_cast<void>(cudaGetLastError());
+-    return refuse(
+-        RefusalCode::VendorCallFailed,
+-        std::format("TemporalFix fusionné : essai au chargement ({}) : {}", step, cudaGetErrorString(error)));
++    return std::unexpected(cuda_refusal(error, std::format("TemporalFix fusionné : essai ({})", step)));
+   };
+   const std::array<std::size_t, 3> sizes{image_bytes, packed_bytes, image_bytes};
+   for (std::size_t i = 0; i < sizes.size(); ++i) {
+@@ -193,33 +195,42 @@ std::expected<std::unique_ptr<TfixWindowEngine>, Refusal> TfixWindowEngine::load
+   }
+   if (cudaError_t e = cudaStreamCreateWithFlags(&scratch.stream, cudaStreamNonBlocking); e != cudaSuccess)
+     return failed(e, "cudaStreamCreate");
+-  if (cudaError_t e = cudaDeviceSynchronize(); e != cudaSuccess) return failed(e, "cudaDeviceSynchronize");
+-  const Shape image = engine->image_shape();
+-  const Shape packed = engine->packed_shape();
+-  std::vector<Tensor> inputs;
+-  inputs.reserve(2 * static_cast<std::size_t>(kernels::kTfixFrames));
+-  for (int r = 0; r < kernels::kTfixFrames; ++r)
+-    inputs.push_back({.type = TensorType::F16,
+-                      .shape = image,
+-                      .handle = reinterpret_cast<std::uintptr_t>(scratch.buffers[0]),
+-                      .offset = 0});
+-  for (int r = 0; r < kernels::kTfixFrames; ++r)
+-    inputs.push_back({.type = TensorType::F16,
+-                      .shape = packed,
+-                      .handle = reinterpret_cast<std::uintptr_t>(scratch.buffers[1]),
+-                      .offset = 0});
+-  const Tensor out{.type = TensorType::F16,
+-                   .shape = image,
+-                   .handle = reinterpret_cast<std::uintptr_t>(scratch.buffers[2]),
+-                   .offset = 0};
+-  for (int pass = 0; pass < 3; ++pass) {
+-    if (auto ok = engine->enqueue(scratch.stream, shared, inputs, std::span(&out, 1)); !ok)
+-      return std::unexpected(std::move(ok.error()));
+-    if (cudaError_t e = cudaStreamSynchronize(scratch.stream); e != cudaSuccess)
+-      return failed(e, "exécution");
+-  }
+-  engine->graphs_.clear();
++  const std::array motors{engine->blocks_[0].get(), engine->blocks_[1].get(), engine->blocks_[2].get(),
++                          engine->conf_.get()};
++  fused_trial::Guard guard(engine->graphs_, motors, scratch.stream, engine->trial_failure_,
++                           "TemporalFix fusionné : fin du chargement");
++  auto checked = [&]() -> std::expected<void, Refusal> {
++    if (cudaError_t e = cudaDeviceSynchronize(); e != cudaSuccess) return failed(e, "cudaDeviceSynchronize");
++    const Shape image = engine->image_shape();
++    const Shape packed = engine->packed_shape();
++    std::vector<Tensor> inputs;
++    inputs.reserve(2 * static_cast<std::size_t>(kernels::kTfixFrames));
++    for (int r = 0; r < kernels::kTfixFrames; ++r)
++      inputs.push_back({.type = TensorType::F16,
++                        .shape = image,
++                        .handle = reinterpret_cast<std::uintptr_t>(scratch.buffers[0]),
++                        .offset = 0});
++    for (int r = 0; r < kernels::kTfixFrames; ++r)
++      inputs.push_back({.type = TensorType::F16,
++                        .shape = packed,
++                        .handle = reinterpret_cast<std::uintptr_t>(scratch.buffers[1]),
++                        .offset = 0});
++    const Tensor out{.type = TensorType::F16,
++                     .shape = image,
++                     .handle = reinterpret_cast<std::uintptr_t>(scratch.buffers[2]),
++                     .offset = 0};
++    for (int pass = 0; pass < 4; ++pass) {
++      if (auto ok = engine->enqueue(scratch.stream, shared, inputs, std::span(&out, 1)); !ok)
++        return std::unexpected(std::move(ok.error()));
++      if (cudaError_t e = cudaStreamSynchronize(scratch.stream); e != cudaSuccess)
++        return failed(e, "exécution");
++    }
++    return {};
++  }();
++  auto drained = guard.finish();
+   static_cast<void>(engine->graphs_.take_notice());
++  auto result = fused_trial::finish_outcome(std::move(checked), std::move(drained));
++  if (!result) return std::unexpected(std::move(result.error()));
+   return engine;
+ }
+ 
+@@ -240,15 +251,15 @@ std::expected<void, Refusal> TfixWindowEngine::follow_zone(const std::shared_ptr
+ 
+ std::expected<void, Refusal> TfixWindowEngine::use_zone(const std::shared_ptr<SharedActivations>& zone) {
+   const auto needed = static_cast<std::int64_t>(scratch_offset_ + layout_.bytes());
++  if (auto ok = graphs_.clear(); !ok) return ok;  // invalider avant le déplacement de la zone
+   if (auto ok = zone->reserve(needed); !ok) return ok;
+   if (zone_ && zone_ != zone) zone_->drop_region(this);
+   zone_ = zone;
+   zone_generation_ = zone->generation();
+-  graphs_.clear();  // capturés sur une autre adresse
+   return {};
+ }
+ 
+-std::expected<void, Refusal> TfixWindowEngine::run(cudaStream_t stream,
++std::expected<void, Refusal> TfixWindowEngine::run(Dispatch& dispatch, cudaStream_t stream,
+                                                    const std::shared_ptr<SharedActivations>& arena) {
+   const int h = height_;
+   const int w = width_;
+@@ -269,7 +280,7 @@ std::expected<void, Refusal> TfixWindowEngine::run(cudaStream_t stream,
+         fused_tensor(at(layout_.x[i]), 0, x.channels, x.height, x.width, kernels::kTfixSupports);
+     const Tensor out =
+         fused_tensor(at(layout_.y[i]), 0, y.channels, y.height, y.width, kernels::kTfixSupports);
+-    return blocks_[i]->enqueue_plain(stream, arena, std::span(&in, 1), std::span(&out, 1));
++    return blocks_[i]->dispatch_call(dispatch, stream, arena, std::span(&in, 1), std::span(&out, 1));
+   };
+   if (auto ok = cuda_check(launch_tfix_first(shape, stream), "tfix_first<<<>>>"); !ok) return ok;
+   if (auto ok = block(0); !ok) return ok;
+@@ -291,7 +302,9 @@ std::expected<void, Refusal> TfixWindowEngine::run(cudaStream_t stream,
+                                       half_level.width, kernels::kTfixSupports);
+   const Tensor conf_out =
+       fused_tensor(at(layout_.conf_out), 0, 1, half_level.height, half_level.width, kernels::kTfixSupports);
+-  if (auto ok = conf_->enqueue_plain(stream, arena, std::span(&conf_in, 1), std::span(&conf_out, 1)); !ok)
++  if (auto ok =
++          conf_->dispatch_call(dispatch, stream, arena, std::span(&conf_in, 1), std::span(&conf_out, 1));
++      !ok)
+     return ok;
+   return cuda_check(launch_tfix_blend(shape, stream), "tfix_blend<<<>>>");
+ }
+@@ -300,6 +313,8 @@ std::expected<void, Refusal> TfixWindowEngine::enqueue(cudaStream_t stream,
+                                                        const std::shared_ptr<SharedActivations>& arena,
+                                                        std::span<const Tensor> inputs,
+                                                        std::span<const Tensor> outputs) {
++  if (trial_failure_) return std::unexpected(*trial_failure_);
++  if (!arena) return refuse(RefusalCode::GraphInvalid, "TemporalFix fenêtre : zone absente");
+   const auto frames = static_cast<std::size_t>(kernels::kTfixFrames);
+   if (inputs.size() != 2 * frames || outputs.size() != 1)
+     return refuse(RefusalCode::ShapeInvalid,
+@@ -327,16 +342,13 @@ std::expected<void, Refusal> TfixWindowEngine::enqueue(cudaStream_t stream,
+                      "cudaMemcpyAsync (table TemporalFix)");
+       !ok)
+     return ok;
+-  // Les activations des noyaux natifs, sous les tampons de la fenêtre : comme celles d'un moteur entier.
+-  if (native_on_) arena->used(this, native_->workspace_bytes());
+-  const FusedGraphs::Key key{reinterpret_cast<std::uintptr_t>(arena->data()),
+-                             static_cast<std::uintptr_t>(arena->generation()),
+-                             scratch_offset_,
+-                             native_on_ ? 1U : 0U,  // la disposition des tampons en dépend
+-                             0,
+-                             0,
+-                             0};
+-  auto queued = graphs_.launch(stream, key, [&] { return run(stream, arena); });
++  // Les activations du plus grand sous-moteur : le corps n'est plus rappelé sur un hit.
++  arena->used(this, own_activation_);
++  const FusedCapturedGraphs::Key key{.values = {reinterpret_cast<std::uintptr_t>(device_table)},
++                                     .scratch_offset = scratch_offset_,
++                                     .route_extra = native_on_ ? 1U : 0U};
++  const auto chain = [&](Dispatch& dispatch) { return run(dispatch, stream, arena); };
++  auto queued = trial_direct_ ? graphs_.direct(chain) : graphs_.launch(stream, arena, key, chain);
+   arena->wrote(this, static_cast<std::int64_t>(scratch_offset_),
+                static_cast<std::int64_t>(scratch_offset_ + layout_.bytes()));
+   return queued;
+diff --git a/src/gpu/cuda/backend/tfix_fused_engine.h b/src/gpu/cuda/backend/tfix_fused_engine.h
+index acf5ed77..11d09ef9 100644
+--- a/src/gpu/cuda/backend/tfix_fused_engine.h
++++ b/src/gpu/cuda/backend/tfix_fused_engine.h
+@@ -19,11 +19,13 @@
+ #include <expected>
+ #include <filesystem>
+ #include <memory>
++#include <optional>
+ #include <span>
+ #include <string>
+ #include <vector>
+ 
+ #include "gpu/backend.h"
++#include "gpu/cuda/backend/fused_captured_graphs.h"
+ #include "gpu/cuda/backend/fused_graphs.h"
+ #include "gpu/cuda/backend/fused_keys.h"
+ #include "gpu/cuda/backend/tfix_native_net.h"
+@@ -60,6 +62,7 @@ class TfixEncoderEngine final : public Engine {
+                                                  const std::shared_ptr<SharedActivations>& shared,
+                                                  double min_db);
+   bool native() const { return native_on_; }
++  bool trial_clean() const { return !trial_failure_; }
+ 
+  private:
+   TfixEncoderEngine() = default;
+@@ -68,6 +71,7 @@ class TfixEncoderEngine final : public Engine {
+                                                           const Tensor& input, const Tensor& output);
+   std::unique_ptr<TrtEngine> encode_;
+   std::unique_ptr<TfixNativeNet> native_;  // actif à la place de encode_ (qui reste chargé) si native_on_
++  std::optional<Refusal> trial_failure_;
+   bool native_on_ = false;
+   int height_ = 0;  // le réseau
+   int width_ = 0;
+@@ -79,8 +83,8 @@ class TfixEncoderEngine final : public Engine {
+ class TfixWindowEngine final : public Engine {
+  public:
+   // Charge les quatre moteurs (activations dans shared), vérifie leurs formes, prend la place des tampons
+-  // dans shared et fait passer trois fois une fenêtre de zéros par toute la chaîne (exécution à froid,
+-  // capture, rejeu) : un noyau ou un moteur qui ne tourne pas sur cet appareil se voit au chargement.
++  // dans shared et fait passer quatre fois une fenêtre de zéros (direct, warm, capture et rejeu si admis) :
++  // un noyau ou un moteur qui ne tourne pas sur cet appareil se voit au chargement.
+   static std::expected<std::unique_ptr<TfixWindowEngine>, Refusal> load(
+       nvinfer1::IRuntime& runtime, const std::filesystem::path& cache_dir, const TfixFusedKey& key,
+       const std::shared_ptr<SharedActivations>& shared);
+@@ -99,6 +103,24 @@ class TfixWindowEngine final : public Engine {
+ 
+   std::string take_notice() { return graphs_.take_notice(); }
+   void force_direct_graphs() { graphs_.force_direct(); }
++  const GraphCounters& graph_counters() const { return graphs_.counters(); }
++  // Vues de diagnostic, à relire après la fin GPU et avant la passe suivante. Le test de parité
++  // compare les octets du même layout, pas un pointeur capturé vers les images du lecteur.
++  std::array<Tensor, 2> diagnostic_intermediates() const {
++    const auto y2 = kernels::tfix_block_y(2, height_, width_);
++    const auto l2 = kernels::tfix_level(2, height_, width_, 1);
++    const auto base = reinterpret_cast<std::uintptr_t>(zone_->data());
++    return {Tensor{.type = TensorType::F16,
++                   .shape = {.dims = {kernels::kTfixSupports, kernels::tfix_out_ld(y2.channels, native_on_),
++                                      y2.height, y2.width}},
++                   .handle = base,
++                   .offset = scratch_offset_ + layout_.y[2] * 2U},
++            Tensor{.type = TensorType::F16,
++                   .shape = {.dims = {kernels::kTfixSupports, kernels::tfix_out_ld(1, native_on_), l2.height,
++                                      l2.width}},
++                   .handle = base,
++                   .offset = scratch_offset_ + layout_.conf_out * 2U}};
++  }
+ 
+   // --tfix-native : les blocs et la tête passent aux noyaux natifs si une fenêtre de test (sept images qui
+   // bougent et scintillent) tient min_db contre TensorRT, sur la sortie, Y2 et la sortie de la tête (sommes
+@@ -108,16 +130,20 @@ class TfixWindowEngine final : public Engine {
+                                                  const std::shared_ptr<SharedActivations>& shared,
+                                                  double min_db);
+   bool native() const { return native_on_; }
++  bool trial_clean() const { return !trial_failure_; }
+ 
+  private:
+   TfixWindowEngine() = default;
+   // Les noyaux natifs (native_ chargé) ou TensorRT : la disposition des tampons et les activations changent.
+-  std::expected<void, Refusal> use_native(bool on, const std::shared_ptr<SharedActivations>& shared);
+-  // L'essai : trois passes (directe, capture, rejeu), puis la sortie, Y2 et la tête copiés vers l'hôte.
++  std::expected<void, Refusal> use_native(bool on, const std::shared_ptr<SharedActivations>& shared,
++                                          cudaStream_t trial);
++  // L'essai : direct utile, warm, capture/rejeu, puis la sortie, Y2 et la tête copiés vers l'hôte.
+   std::expected<std::vector<float>, Refusal> trial_output(cudaStream_t stream,
+                                                           const std::shared_ptr<SharedActivations>& shared,
+                                                           std::span<const Tensor> inputs, const Tensor& out);
+-  std::expected<void, Refusal> run(cudaStream_t stream, const std::shared_ptr<SharedActivations>& arena);
++  using Dispatch = FusedCapturedGraphs::Dispatch;
++  std::expected<void, Refusal> run(Dispatch& dispatch, cudaStream_t stream,
++                                   const std::shared_ptr<SharedActivations>& arena);
+   std::expected<void, Refusal> use_zone(const std::shared_ptr<SharedActivations>& zone);
+   std::expected<void, Refusal> follow_zone(const std::shared_ptr<SharedActivations>& arena);
+   std::size_t scratch_offset_for(SharedActivations& zone);
+@@ -139,7 +165,9 @@ class TfixWindowEngine final : public Engine {
+   std::uint64_t zone_generation_ = 0;
+   // Un graphe par zone : les adresses de la fenêtre passent par la table.
+   static constexpr std::size_t kMaxGraphs = 4;
+-  FusedGraphs graphs_{kMaxGraphs, "TemporalFix fusionné"};
++  FusedCapturedGraphs graphs_{kMaxGraphs, "TemporalFix fusionné"};
++  std::optional<Refusal> trial_failure_;
++  bool trial_direct_ = false;  // comparaison symétrique directe si une variante ne capture pas
+ };
+ 
+ }  // namespace kirari::gpu::cuda
+diff --git a/src/gpu/cuda/backend/tfix_fused_native.cpp b/src/gpu/cuda/backend/tfix_fused_native.cpp
+index dbd227a7..27237e92 100644
+--- a/src/gpu/cuda/backend/tfix_fused_native.cpp
++++ b/src/gpu/cuda/backend/tfix_fused_native.cpp
+@@ -15,6 +15,7 @@
+ #include <utility>
+ 
+ #include "gpu/cuda/backend/cuda_status.h"
++#include "gpu/cuda/backend/fused_trial_guard.h"
+ #include "gpu/cuda/backend/gmfss_mix.h"
+ #include "gpu/cuda/backend/gmfss_trial.h"
+ #include "gpu/cuda/backend/tfix_fused_engine.h"
+@@ -115,8 +116,7 @@ double psnr(const std::vector<float>& want, const std::vector<float>& got, std::
+ 
+ std::unexpected<Refusal> failed(cudaError_t error, const char* step) {
+   std::ignore = cudaGetLastError();
+-  return refuse(RefusalCode::VendorCallFailed,
+-                std::format("TemporalFix natif : essai ({}) : {}", step, cudaGetErrorString(error)));
++  return std::unexpected(cuda_refusal(error, std::format("TemporalFix natif : essai ({})", step)));
+ }
+ 
+ // Copie de count demi-flottants de l'appareil en flottants.
+@@ -141,7 +141,8 @@ struct TrialWindow {
+ };
+ 
+ std::expected<TrialWindow, Refusal> trial_window(FusedScratch& scratch, int h, int w, bool half,
+-                                                 const Shape& packed) {
++                                                 const Shape& packed, std::vector<__half>& host,
++                                                 std::vector<__half>& traits) {
+   const int wh = work(h, half);
+   const int ww = work(w, half);
+   const std::size_t image_bytes = size(kernels::kTfixImage) * size(wh) * size(ww) * 2;
+@@ -154,8 +155,6 @@ std::expected<TrialWindow, Refusal> trial_window(FusedScratch& scratch, int h, i
+     return failed(e, "cudaMalloc");
+   if (cudaError_t e = cudaMalloc(&scratch.buffers[2], image_bytes); e != cudaSuccess)
+     return failed(e, "cudaMalloc");
+-  if (cudaError_t e = cudaStreamCreateWithFlags(&scratch.stream, cudaStreamNonBlocking); e != cudaSuccess)
+-    return failed(e, "cudaStreamCreate");
+   auto* const rgb = static_cast<std::byte*>(scratch.buffers[0]);
+   auto* const kept = static_cast<std::byte*>(scratch.buffers[1]);
+   // Les sept images, leurs traits de test et leurs pyramides (celles de l'encodeur fusionné). Les copies
+@@ -164,8 +163,8 @@ std::expected<TrialWindow, Refusal> trial_window(FusedScratch& scratch, int h, i
+   for (int r = 0; r < kernels::kTfixFrames; ++r) {
+     std::byte* const image = rgb + size(r) * image_bytes;
+     std::byte* const own = kept + size(r) * packed_bytes;
+-    const std::vector<__half> host = planes(wh, ww, kernels::kTfixImage, drawing, r);
+-    const std::vector<__half> traits = planes(h, w, kernels::kTfixTraits, trait, r);
++    host = planes(wh, ww, kernels::kTfixImage, drawing, r);
++    traits = planes(h, w, kernels::kTfixTraits, trait, r);
+     if (cudaError_t e =
+             cudaMemcpyAsync(image, host.data(), image_bytes, cudaMemcpyHostToDevice, scratch.stream);
+         e != cudaSuccess)
+@@ -180,6 +179,10 @@ std::expected<TrialWindow, Refusal> trial_window(FusedScratch& scratch, int h, i
+     }
+     if (cudaError_t e = launch_tfix_pyramid(image, own, h, w, half, scratch.stream); e != cudaSuccess)
+       return failed(e, "tfix_pyramid");
++    // Réutiliser les deux tampons hôte seulement après la fin de leur copie. Sur refus, ils survivent
++    // au drainage de l'atelier dans try_native.
++    if (cudaError_t e = cudaStreamSynchronize(scratch.stream); e != cudaSuccess)
++      return failed(e, "copie des entrées d'essai");
+   }
+   // Le travail en vol sur les voies finit avant : l'essai écrit dans la zone partagée.
+   if (cudaError_t e = cudaDeviceSynchronize(); e != cudaSuccess) return failed(e, "cudaDeviceSynchronize");
+@@ -216,94 +219,119 @@ std::expected<std::vector<float>, Refusal> TfixEncoderEngine::trial_traits(
+ std::expected<std::string, Refusal> TfixEncoderEngine::try_native(
+     const std::vector<RifeNativePiece>& pieces, const std::shared_ptr<SharedActivations>& shared,
+     double min_db) {
++  if (trial_failure_) return std::unexpected(*trial_failure_);
+   const int wh = work(height_, half_);
+   const int ww = work(width_, half_);
+   const std::vector<__half> image = planes(wh, ww, kernels::kTfixImage, drawing, kernels::kTfixCenter);
+   const Shape out_shape = output_shape();
+   const auto out_bytes = static_cast<std::size_t>(out_shape.dims[1]) * size(wh) * size(ww) * 2;
+   FusedScratch scratch;
++  const auto own = std::make_shared<SharedActivations>();
+   if (cudaError_t e = cudaMalloc(&scratch.buffers[0], image.size() * 2); e != cudaSuccess)
+     return failed(e, "cudaMalloc");
+   if (cudaError_t e = cudaMalloc(&scratch.buffers[1], out_bytes); e != cudaSuccess)
+     return failed(e, "cudaMalloc");
+   if (cudaError_t e = cudaStreamCreateWithFlags(&scratch.stream, cudaStreamNonBlocking); e != cudaSuccess)
+     return failed(e, "cudaStreamCreate");
+-  if (cudaError_t e = cudaMemcpyAsync(scratch.buffers[0], image.data(), image.size() * 2,
+-                                      cudaMemcpyHostToDevice, scratch.stream);
+-      e != cudaSuccess)
+-    return failed(e, "cudaMemcpyAsync");
+-  // Le travail en vol sur les voies finit avant : l'essai écrit dans la zone partagée.
+-  if (cudaError_t e = cudaDeviceSynchronize(); e != cudaSuccess) return failed(e, "cudaDeviceSynchronize");
+-  const Tensor input =
+-      fused_tensor(reinterpret_cast<std::uintptr_t>(scratch.buffers[0]), 0, kernels::kTfixImage, wh, ww);
+-  const Tensor output{.type = TensorType::F16,
+-                      .shape = out_shape,
+-                      .handle = reinterpret_cast<std::uintptr_t>(scratch.buffers[1]),
+-                      .offset = 0};
+-  native_on_ = false;
+-  auto reference = trial_traits(scratch.stream, shared, input, output);
+-  if (!reference) return std::unexpected(std::move(reference.error()));
+-  // Les passes natives sur une zone à elles : la zone de la voie ne grandit que pour un natif retenu.
+-  const auto own = std::make_shared<SharedActivations>();
+-  const auto back_to_trt = [this] {
++  const std::array motors{encode_.get()};
++  fused_trial::Guard guard(motors, scratch.stream, trial_failure_, "TemporalFix : fin de l'essai encodeur");
++  const auto drain_encoder = [&]() -> std::expected<void, Refusal> {
++    const auto result = encode_->finish_trial(scratch.stream);
++    if (!result.clean()) {
++      auto refusal = TrtEngine::trial_refusal(result, "TemporalFix encodeur : changement de route d'essai");
++      trial_failure_ =
++          trial_failure_ ? fused_trial::merge(*trial_failure_, std::move(refusal)) : std::move(refusal);
++      return std::unexpected(*trial_failure_);
++    }
++    return {};
++  };
++  const auto back_to_trt = [&]() -> std::expected<void, Refusal> {
++    if (auto done = drain_encoder(); !done) return done;
+     native_on_ = false;
+     native_.reset();
++    return {};
++  };
++  const auto abandon = [&](Refusal refusal) -> std::expected<std::string, Refusal> {
++    auto back = back_to_trt();
++    return std::unexpected(back ? std::move(refusal) : fused_trial::merge(std::move(refusal), back.error()));
+   };
+-  std::string tried;
+-  for (const RifeNativeSums sums : kSums) {
+-    std::string error;
++  auto outcome = [&]() -> std::expected<std::string, Refusal> {
++    if (cudaError_t e = cudaMemcpyAsync(scratch.buffers[0], image.data(), image.size() * 2,
++                                        cudaMemcpyHostToDevice, scratch.stream);
++        e != cudaSuccess)
++      return failed(e, "cudaMemcpyAsync");
++    // Le travail en vol sur les voies finit avant : l'essai écrit dans la zone partagée.
++    if (cudaError_t e = cudaDeviceSynchronize(); e != cudaSuccess) return failed(e, "cudaDeviceSynchronize");
++    const Tensor input =
++        fused_tensor(reinterpret_cast<std::uintptr_t>(scratch.buffers[0]), 0, kernels::kTfixImage, wh, ww);
++    const Tensor output{.type = TensorType::F16,
++                        .shape = out_shape,
++                        .handle = reinterpret_cast<std::uintptr_t>(scratch.buffers[1]),
++                        .offset = 0};
+     native_on_ = false;
+-    native_ = TfixNativeNet::create(pieces, height_, width_, sums, error);
+-    if (!native_) return refuse(RefusalCode::FormatUnsupported, "TemporalFix natif : encodeur : " + error);
+-    native_on_ = true;
+-    auto got = trial_traits(scratch.stream, own, input, output);
+-    if (!got) {
+-      back_to_trt();
+-      return std::unexpected(std::move(got.error()));
+-    }
+-    const double db = psnr(*reference, *got, 0, got->size());
+-    tried += std::format("{}sommes {} : {:.1f} dB", tried.empty() ? "" : ", ", sums_name(sums), db);
+-    if (db < min_db) continue;
+-    auto timed = speed(scratch.stream, [&](std::size_t v) {
+-      native_on_ = v == 1;
+-      return enqueue(scratch.stream, v == 1 ? own : shared, std::span(&input, 1), std::span(&output, 1));
+-    });
+-    native_on_ = true;
+-    if (!timed) {
+-      back_to_trt();
+-      return std::unexpected(std::move(timed.error()));
+-    }
+-    if (!timed->native_wins()) {
+-      back_to_trt();
++    auto reference = trial_traits(scratch.stream, shared, input, output);
++    if (!reference) return std::unexpected(std::move(reference.error()));
++    // Les passes natives sur une zone à elles : la zone de la voie ne grandit que pour un natif retenu.
++    std::string tried;
++    for (const RifeNativeSums sums : kSums) {
++      std::string error;
++      native_on_ = false;
++      native_ = TfixNativeNet::create(pieces, height_, width_, sums, error);
++      if (!native_) return refuse(RefusalCode::FormatUnsupported, "TemporalFix natif : encodeur : " + error);
++      native_on_ = true;
++      auto got = trial_traits(scratch.stream, own, input, output);
++      if (!got) return abandon(std::move(got.error()));
++      const double db = psnr(*reference, *got, 0, got->size());
++      tried += std::format("{}sommes {} : {:.1f} dB", tried.empty() ? "" : ", ", sums_name(sums), db);
++      if (db < min_db) {
++        if (auto ok = back_to_trt(); !ok) return std::unexpected(std::move(ok.error()));
++        continue;
++      }
++      auto timed = speed(scratch.stream, [&](std::size_t v) {
++        native_on_ = v == 1;
++        return enqueue(scratch.stream, v == 1 ? own : shared, std::span(&input, 1), std::span(&output, 1));
++      });
++      native_on_ = true;
++      if (!timed) return abandon(std::move(timed.error()));
++      if (!timed->native_wins()) {
++        if (auto ok = back_to_trt(); !ok) return std::unexpected(std::move(ok.error()));
++        return std::format(
++            "TemporalFix natif écarté pour l'encodeur, pas {:.0f} % plus rapide que TensorRT ({}×{}, {} "
++            "contre "
++            "TensorRT ; {})",
++            kGainPercent, width_, height_, tried, timed->text());
++      }
++      if (auto done = drain_encoder(); !done) return std::unexpected(std::move(done.error()));
++      if (auto ok = shared->reserve(native_->encoder_workspace_bytes()); !ok)
++        return abandon(std::move(ok.error()));
+       return std::format(
+-          "TemporalFix natif écarté pour l'encodeur, pas {:.0f} % plus rapide que TensorRT ({}×{}, {} contre "
+-          "TensorRT ; {})",
+-          kGainPercent, width_, height_, tried, timed->text());
+-    }
+-    if (auto ok = shared->reserve(native_->encoder_workspace_bytes()); !ok) {
+-      back_to_trt();
+-      return std::unexpected(std::move(ok.error()));
++          "TemporalFix natif retenu pour l'encodeur ({}×{}, {} contre TensorRT, seuil {:.0f} dB ; {})",
++          width_, height_, tried, min_db, timed->text());
+     }
++    if (auto ok = back_to_trt(); !ok) return std::unexpected(std::move(ok.error()));
+     return std::format(
+-        "TemporalFix natif retenu pour l'encodeur ({}×{}, {} contre TensorRT, seuil {:.0f} dB ; {})", width_,
+-        height_, tried, min_db, timed->text());
+-  }
+-  back_to_trt();
+-  return std::format(
+-      "TemporalFix natif écarté pour l'encodeur, TensorRT le garde ({}×{}, {} contre TensorRT, seuil {:.0f} "
+-      "dB)",
+-      width_, height_, tried, min_db);
++        "TemporalFix natif écarté pour l'encodeur, TensorRT le garde ({}×{}, {} contre TensorRT, seuil "
++        "{:.0f} "
++        "dB)",
++        width_, height_, tried, min_db);
++  }();
++  auto drained = guard.finish();
++  return fused_trial::finish_outcome(std::move(outcome), std::move(drained));
+ }
+ 
+ // --- La fenêtre ---
+ 
+ std::expected<void, Refusal> TfixWindowEngine::use_native(bool on,
+-                                                          const std::shared_ptr<SharedActivations>& shared) {
++                                                          const std::shared_ptr<SharedActivations>& shared,
++                                                          cudaStream_t trial) {
++  if (auto done = graphs_.clear_and_drain(trial); !done) {
++    trial_failure_ = trial_failure_ ? fused_trial::merge(*trial_failure_, done.error()) : done.error();
++    return std::unexpected(*trial_failure_);
++  }
+   native_on_ = on && native_ != nullptr;
+   layout_ = kernels::tfix_layout(height_, width_, half_, native_on_);
+   // La zone de travail des noyaux s'ajoute aux activations : les tampons de la fenêtre montent au-dessus.
+   own_activation_ = native_on_ ? std::max(trt_activation_, native_->workspace_bytes()) : trt_activation_;
+-  graphs_.clear();  // capturés sur l'autre disposition
+   std::ignore = graphs_.take_notice();
+   scratch_offset_ = scratch_offset_for(*shared);
+   return use_zone(shared);
+@@ -312,8 +340,8 @@ std::expected<void, Refusal> TfixWindowEngine::use_native(bool on,
+ std::expected<std::vector<float>, Refusal> TfixWindowEngine::trial_output(
+     cudaStream_t stream, const std::shared_ptr<SharedActivations>& shared, std::span<const Tensor> inputs,
+     const Tensor& out) {
+-  // Trois passes : directe, capture du graphe, rejeu ; la dernière est comparée.
+-  for (int pass = 0; pass < 3; ++pass) {
++  // Direct utile, warm, capture et rejeu si admis ; chaque passe synchronisée hors chrono.
++  for (int pass = 0; pass < 4; ++pass) {
+     if (auto ok = enqueue(stream, shared, inputs, std::span(&out, 1)); !ok)
+       return std::unexpected(std::move(ok.error()));
+     if (cudaError_t e = cudaStreamSynchronize(stream); e != cudaSuccess) return failed(e, "exécution");
+@@ -351,92 +379,154 @@ std::expected<std::vector<float>, Refusal> TfixWindowEngine::trial_output(
+ std::expected<std::string, Refusal> TfixWindowEngine::try_native(
+     const std::vector<RifeNativePiece>& pieces, const std::shared_ptr<SharedActivations>& shared,
+     double min_db) {
++  if (trial_failure_) return std::unexpected(*trial_failure_);
+   const int h = height_;
+   const int w = width_;
+   FusedScratch scratch;
+-  auto window = trial_window(scratch, h, w, half_, packed_shape());
+-  if (!window) return std::unexpected(std::move(window.error()));
+-  const std::vector<Tensor>& inputs = window->inputs;
+-  const Tensor& out = window->out;
+-  const auto back_to_trt = [&] {
+-    native_.reset();
+-    return use_native(false, shared);
+-  };
+-  if (auto ok = use_native(false, shared); !ok) return std::unexpected(std::move(ok.error()));
+-  auto reference = trial_output(scratch.stream, shared, inputs, out);
+-  if (!reference) return std::unexpected(std::move(reference.error()));
+-  // Les groupes comparés, chacun à son pic : la sortie, le flot de Y2 (canaux 0 et 1, en pixels), le reste
+-  // de Y2 (masque et attributs, autour de 1), la tête.
+-  const std::size_t image = size(kernels::kTfixImage) * size(work(h, half_)) * size(work(w, half_));
+-  const std::size_t y2 =
+-      size(kernels::kTfixSupports) * static_cast<std::size_t>(kernels::tfix_block_y(2, h, w).plane());
+-  const std::size_t ends[] = {image, image + 2 * y2, image + size(kernels::kTfixY) * y2, reference->size()};
+-  // Les passes natives sur une zone à elles : la zone de la voie ne grandit que pour un natif retenu.
+   const auto own = std::make_shared<SharedActivations>();
+-  // Le temps contre TensorRT. Passer d'un côté à l'autre vide les graphes : la première passe d'un tour (de
+-  // chauffe, hors mesure) bascule, puis passe deux fois (directe, capturée) avant celle du tour.
+-  const auto time_native = [&]() {
+-    std::size_t current = 1;
+-    return speed(scratch.stream, [&](std::size_t v) -> std::expected<void, Refusal> {
+-      const std::shared_ptr<SharedActivations>& zone = v == 1 ? own : shared;
+-      if (v != current) {
+-        current = v;
+-        if (auto ok = use_native(v == 1, zone); !ok) return ok;
+-        for (int pass = 0; pass < 2; ++pass)
+-          if (auto ok = enqueue(scratch.stream, zone, inputs, std::span(&out, 1)); !ok) return ok;
+-      }
+-      return enqueue(scratch.stream, zone, inputs, std::span(&out, 1));
+-    });
+-  };
+-  std::string tried;
+-  for (const RifeNativeSums sums : kSums) {
+-    std::string error;
+-    native_ = TfixNativeNet::create(pieces, h, w, sums, error);
+-    if (!native_) {
+-      std::ignore = back_to_trt();
+-      return refuse(RefusalCode::FormatUnsupported, "TemporalFix natif : fenêtre : " + error);
+-    }
+-    if (auto ok = use_native(true, own); !ok) {
+-      std::ignore = back_to_trt();
+-      return std::unexpected(std::move(ok.error()));
+-    }
+-    auto got = trial_output(scratch.stream, own, inputs, out);
+-    if (!got || got->size() != reference->size()) {
+-      std::ignore = back_to_trt();
+-      if (!got) return std::unexpected(std::move(got.error()));
+-      return refuse(RefusalCode::GraphInvalid, "TemporalFix natif : essai de taille différente");
+-    }
+-    double db = std::numeric_limits<double>::infinity();
+-    std::size_t begin = 0;
+-    for (const std::size_t end : ends) {
+-      db = std::min(db, psnr(*reference, *got, begin, end));
+-      begin = end;
++  std::vector<__half> host, traits;
++  if (cudaError_t e = cudaStreamCreateWithFlags(&scratch.stream, cudaStreamNonBlocking); e != cudaSuccess)
++    return failed(e, "cudaStreamCreate");
++  const std::array motors{blocks_[0].get(), blocks_[1].get(), blocks_[2].get(), conf_.get()};
++  fused_trial::Guard guard(graphs_, motors, scratch.stream, trial_failure_,
++                           "TemporalFix : fin de l'essai fenêtre");
++  const auto back_to_trt = [&]() -> std::expected<void, Refusal> {
++    auto restored = use_native(false, shared, scratch.stream);
++    if (!restored) {
++      if (!trial_failure_) trial_failure_ = restored.error();
++      return std::unexpected(*trial_failure_);
+     }
+-    tried += std::format("{}sommes {} : {:.1f} dB", tried.empty() ? "" : ", ", sums_name(sums), db);
+-    if (db < min_db) continue;
+-    auto timed = time_native();
+-    if (!timed || !timed->native_wins()) {
+-      if (auto ok = back_to_trt(); !ok) return std::unexpected(std::move(ok.error()));
+-      if (!timed) return std::unexpected(std::move(timed.error()));
++    native_.reset();  // après le drain des captures et du flux
++    return {};
++  };
++  const auto abandon = [&](Refusal refusal) -> std::expected<std::string, Refusal> {
++    auto back = back_to_trt();
++    return std::unexpected(back ? std::move(refusal) : fused_trial::merge(std::move(refusal), back.error()));
++  };
++  auto outcome = [&]() -> std::expected<std::string, Refusal> {
++    auto window = trial_window(scratch, h, w, half_, packed_shape(), host, traits);
++    if (!window) return std::unexpected(std::move(window.error()));
++    const std::vector<Tensor>& inputs = window->inputs;
++    const Tensor& out = window->out;
++    if (auto ok = use_native(false, shared, scratch.stream); !ok) return abandon(std::move(ok.error()));
++    auto reference = trial_output(scratch.stream, shared, inputs, out);
++    if (!reference) return std::unexpected(std::move(reference.error()));
++    // Les groupes comparés, chacun à son pic : la sortie, le flot de Y2 (canaux 0 et 1, en pixels), le reste
++    // de Y2 (masque et attributs, autour de 1), la tête.
++    const std::size_t image = size(kernels::kTfixImage) * size(work(h, half_)) * size(work(w, half_));
++    const std::size_t y2 =
++        size(kernels::kTfixSupports) * static_cast<std::size_t>(kernels::tfix_block_y(2, h, w).plane());
++    const std::size_t ends[] = {image, image + 2 * y2, image + size(kernels::kTfixY) * y2, reference->size()};
++    // Les passes natives sur une zone à elles : la zone de la voie ne grandit que pour un natif retenu.
++    // Mesurer les deux voies dans le même mode. Chaque nouveau contexte est chauffé et synchronisé hors
++    // des événements, puis un hit prouve que la capture est prête, sinon les deux voies restent directes.
++    const auto time_native = [&]() -> std::expected<Speed, Refusal> {
++      const auto pass = [&](const std::shared_ptr<SharedActivations>& zone, bool direct) {
++        trial_direct_ = direct;
++        auto queued = enqueue(scratch.stream, zone, inputs, std::span(&out, 1));
++        trial_direct_ = false;
++        return queued;
++      };
++      const auto syncpass = [&](const std::shared_ptr<SharedActivations>& zone,
++                                bool direct) -> std::expected<void, Refusal> {
++        if (auto queued = pass(zone, direct); !queued) return queued;
++        if (const auto error = cudaStreamSynchronize(scratch.stream); error != cudaSuccess)
++          return failed(error, "chauffe de la fenêtre");
++        return {};
++      };
++      const auto replayed = [&](const GraphCounters& before) {
++        const auto& after = graphs_.counters();
++        return after.replays == before.replays + 1 && after.captures == before.captures &&
++               after.capture_failures == before.capture_failures &&
++               after.launch_failures == before.launch_failures;
++      };
++      const auto prime = [&](const std::shared_ptr<SharedActivations>& zone) -> std::expected<bool, Refusal> {
++        for (int warm = 0; warm < 4; ++warm)
++          if (auto ok = syncpass(zone, false); !ok) return std::unexpected(std::move(ok.error()));
++        const auto before = graphs_.counters();
++        if (auto ok = syncpass(zone, false); !ok) return std::unexpected(std::move(ok.error()));
++        return replayed(before);
++      };
++      bool use_graphs = true;
++      for (const bool is_native : {false, true}) {
++        const auto& zone = is_native ? own : shared;
++        if (auto ok = use_native(is_native, zone, scratch.stream); !ok)
++          return std::unexpected(std::move(ok.error()));
++        auto primed = prime(zone);
++        if (!primed) return std::unexpected(std::move(primed.error()));
++        use_graphs = use_graphs && *primed;
++      }
++      std::size_t current = std::numeric_limits<std::size_t>::max();
++      auto timed = speed(scratch.stream, [&](std::size_t v) -> std::expected<void, Refusal> {
++        const auto& zone = v == 1 ? own : shared;
++        if (v != current) {
++          current = v;
++          if (auto ok = use_native(v == 1, zone, scratch.stream); !ok) return ok;
++          if (use_graphs) {
++            auto primed = prime(zone);
++            if (!primed) return std::unexpected(std::move(primed.error()));
++            if (!*primed) return refuse(RefusalCode::GraphInvalid, "TemporalFix : graphe non prêt en mesure");
++          } else if (auto ok = syncpass(zone, true); !ok) {
++            return ok;
++          }
++        }
++        const auto before = graphs_.counters();
++        if (auto ok = pass(zone, !use_graphs); !ok) return ok;
++        if (use_graphs && !replayed(before))
++          return refuse(RefusalCode::GraphInvalid, "TemporalFix : graphe non rejoué en mesure");
++        return {};
++      });
++      return timed;
++    };
++    std::string tried;
++    for (const RifeNativeSums sums : kSums) {
++      std::string error;
++      native_ = TfixNativeNet::create(pieces, h, w, sums, error);
++      if (!native_) {
++        return abandon({RefusalCode::FormatUnsupported, "TemporalFix natif : fenêtre : " + error});
++      }
++      if (auto ok = use_native(true, own, scratch.stream); !ok) return abandon(std::move(ok.error()));
++      auto got = trial_output(scratch.stream, own, inputs, out);
++      if (!got || got->size() != reference->size()) {
++        if (!got) return abandon(std::move(got.error()));
++        return abandon({RefusalCode::GraphInvalid, "TemporalFix natif : essai de taille différente"});
++      }
++      double db = std::numeric_limits<double>::infinity();
++      std::size_t begin = 0;
++      for (const std::size_t end : ends) {
++        db = std::min(db, psnr(*reference, *got, begin, end));
++        begin = end;
++      }
++      tried += std::format("{}sommes {} : {:.1f} dB", tried.empty() ? "" : ", ", sums_name(sums), db);
++      if (db < min_db) {
++        if (auto ok = back_to_trt(); !ok) return std::unexpected(std::move(ok.error()));
++        continue;
++      }
++      auto timed = time_native();
++      if (!timed) return abandon(std::move(timed.error()));
++      if (!timed->native_wins()) {
++        if (auto ok = back_to_trt(); !ok) return std::unexpected(std::move(ok.error()));
++        return std::format(
++            "TemporalFix natif écarté pour la fenêtre, pas {:.0f} % plus rapide que TensorRT ({}×{}, {} "
++            "contre "
++            "TensorRT ; {})",
++            kGainPercent, w, h, tried, timed->text());
++      }
++      // Retenu : sur la zone de la voie (use_native y prend la place des tampons, et vide les graphes).
++      if (auto ok = use_native(true, shared, scratch.stream); !ok) return abandon(std::move(ok.error()));
+       return std::format(
+-          "TemporalFix natif écarté pour la fenêtre, pas {:.0f} % plus rapide que TensorRT ({}×{}, {} contre "
+-          "TensorRT ; {})",
+-          kGainPercent, w, h, tried, timed->text());
+-    }
+-    // Retenu : sur la zone de la voie (use_native y prend la place des tampons, et vide les graphes).
+-    if (auto ok = use_native(true, shared); !ok) {
+-      std::ignore = back_to_trt();
+-      return std::unexpected(std::move(ok.error()));
++          "TemporalFix natif retenu pour la fenêtre ({}×{}, {} contre TensorRT, seuil {:.0f} dB ; {})", w, h,
++          tried, min_db, timed->text());
+     }
++    if (auto ok = back_to_trt(); !ok) return std::unexpected(std::move(ok.error()));
+     return std::format(
+-        "TemporalFix natif retenu pour la fenêtre ({}×{}, {} contre TensorRT, seuil {:.0f} dB ; {})", w, h,
+-        tried, min_db, timed->text());
+-  }
+-  if (auto ok = back_to_trt(); !ok) return std::unexpected(std::move(ok.error()));
+-  return std::format(
+-      "TemporalFix natif écarté pour la fenêtre, TensorRT la garde ({}×{}, {} contre TensorRT, seuil {:.0f} "
+-      "dB)",
+-      w, h, tried, min_db);
++        "TemporalFix natif écarté pour la fenêtre, TensorRT la garde ({}×{}, {} contre TensorRT, seuil "
++        "{:.0f} "
++        "dB)",
++        w, h, tried, min_db);
++  }();
++  auto drained = guard.finish();
++  return fused_trial::finish_outcome(std::move(outcome), std::move(drained));
+ }
+ 
+ }  // namespace kirari::gpu::cuda
+diff --git a/src/gpu/cuda/backend/trt_engine.cpp b/src/gpu/cuda/backend/trt_engine.cpp
+old mode 100644
+new mode 100755
+index fa20f554..1d014fb2
+--- a/src/gpu/cuda/backend/trt_engine.cpp
++++ b/src/gpu/cuda/backend/trt_engine.cpp
+@@ -261,7 +261,6 @@ std::expected<void, Refusal> TrtEngine::match_aux_priority(cudaStream_t stream)
+   }
+   if (priority == aux_priority_) return {};
+   // cudaStreamDestroy ne bloque pas l'hôte ; enqueue_direct attend l'ancien travail en cas de transition.
+-  // Les chaînes fusionnées conservent provisoirement leur contexte historique (lot B).
+   for (cudaStream_t& aux : aux_streams_) {
+     cudaStream_t fresh = nullptr;
+     if (cudaStreamCreateWithPriority(&fresh, cudaStreamNonBlocking, priority) != cudaSuccess) {
+@@ -284,11 +283,7 @@ std::expected<void, Refusal> TrtEngine::enqueue_plain(cudaStream_t stream,
+     constexpr std::string_view operation = "moteur TensorRT : fin de l'essai refusée";
+     return std::unexpected(trial_refusal(trial_failure_, operation));
+   }
+-  if (auto ok = match_aux_priority(stream); !ok) return ok;
+-  if (auto ok = place(arena, inputs, outputs); !ok) return ok;
+-  if (!context_->enqueueV3(stream))
+-    return refuse(RefusalCode::VendorCallFailed, "IExecutionContext::enqueueV3 a échoué");
+-  return {};
++  return enqueue_direct(stream, arena, inputs, outputs);
+ }
+ 
+ std::expected<void, Refusal> TrtEngine::wait_direct() {
+@@ -305,6 +300,13 @@ std::expected<void, Refusal> TrtEngine::enqueue_direct(cudaStream_t stream,
+                                                        const std::shared_ptr<SharedActivations>& arena,
+                                                        std::span<const Tensor> inputs,
+                                                        std::span<const Tensor> outputs) {
++#ifndef NDEBUG
++  cudaStreamCaptureStatus capture = cudaStreamCaptureStatusNone;
++  if (auto ok = cuda_check(cudaStreamIsCapturing(stream, &capture), "état de capture TensorRT direct"); !ok)
++    return ok;
++  if (capture != cudaStreamCaptureStatusNone)
++    return refuse(RefusalCode::GraphInvalid, "contexte TensorRT direct pendant une capture");
++#endif
+   const bool move_zone = shared_ && (arena != shared_ || shared_generation_ != shared_->generation());
+   if (direct_pending_ && (stream != direct_stream_ || move_zone)) {
+     if (auto ok = wait_direct(); !ok) return ok;
+diff --git a/src/gpu/cuda/backend/trt_engine.h b/src/gpu/cuda/backend/trt_engine.h
+old mode 100644
+new mode 100755
+index 8147542d..4b688664
+--- a/src/gpu/cuda/backend/trt_engine.h
++++ b/src/gpu/cuda/backend/trt_engine.h
+@@ -67,8 +67,8 @@ class TrtEngine final : public Engine {
+   std::expected<void, Refusal> enqueue(cudaStream_t stream, const std::shared_ptr<SharedActivations>& arena,
+                                        std::span<const Tensor> inputs, std::span<const Tensor> outputs);
+ 
+-  // Chemin historique des sous-moteurs des chaînes fusionnées (lot B restant) : adresses posées, puis
+-  // enqueueV3 sur stream. Les instances employées par ces chaînes ne passent pas par enqueue.
++  // Chemin réellement direct de l'encodeur TemporalFix : mêmes garanties de durée de vie que
++  // enqueue_direct. Toute capture composée doit passer par dispatch_call.
+   std::expected<void, Refusal> enqueue_plain(cudaStream_t stream,
+                                              const std::shared_ptr<SharedActivations>& arena,
+                                              std::span<const Tensor> inputs, std::span<const Tensor> outputs);
+@@ -113,8 +113,7 @@ class TrtEngine final : public Engine {
+ 
+   int device_ = -1;  // device courant au chargement, à rétablir sur le thread qui détruit le moteur
+   std::unique_ptr<nvinfer1::ICudaEngine> engine_;
+-  // Contexte direct, jamais capturé par enqueue. Les instances de sous-moteurs utilisées exclusivement
+-  // par enqueue_plain gardent provisoirement leur contrat historique (capture extérieure, lot B).
++  // Contexte direct, jamais capturé ; chaque occurrence composée ou ordinaire possède le sien.
+   std::unique_ptr<nvinfer1::IExecutionContext> context_;
+   std::vector<std::string> inputs_;
+   std::vector<std::string> outputs_;
+diff --git a/tests/unit/backend_tensorrt/CMakeLists.txt b/tests/unit/backend_tensorrt/CMakeLists.txt
+old mode 100644
+new mode 100755
+index a955fc7a..938fa75d
+--- a/tests/unit/backend_tensorrt/CMakeLists.txt
++++ b/tests/unit/backend_tensorrt/CMakeLists.txt
+@@ -14,6 +14,7 @@ set(KIRARI_SPAN_FP8_IMAGE "" CACHE FILEPATH "Image PPM d'anime pour le test cach
+ # KIRARI_RIFE_MODEL_DIR : le dossier des RIFE du lecteur (rife_v4.25.onnx, rife_v4.22_lite.onnx), lus en place par le test
+ # caché [.rife_fused] ; KIRARI_RIFE_IMAGE : une image d'anime en PPM pour sa paire (sinon un dessin synthétique).
+ set(KIRARI_RIFE_MODEL_DIR "${KIRARI_MODELS_DIR}" CACHE PATH "Dossier des RIFE ONNX du lecteur (test caché [.rife_fused])")
++set(KIRARI_TFIX_MODEL_DIR "${KIRARI_MODELS_DIR}/temporalfix" CACHE PATH "Dossier des TemporalFix ONNX du lecteur (test caché [.tfix_fused])")
+ set(KIRARI_RIFE_IMAGE "" CACHE FILEPATH "Image PPM d'anime pour le test caché [.rife_fused]")
+ # KIRARI_DRBA_MODEL_DIR : le dossier des DistilDRBA du lecteur (distil_drba_v2_lite.onnx, distil_drba_v2_lite_s05.onnx), lus en
+ # place par le test caché [.drba_fused] ; KIRARI_DRBA_IMAGE : une image d'anime en PPM pour ses trois images (sinon un dessin).
+@@ -22,7 +23,7 @@ set(KIRARI_DRBA_IMAGE "" CACHE FILEPATH "Image PPM d'anime pour le test caché [
+ # Les pièces du module testées seules (backend_parts_test.cpp, B01-09) : compilées ici, le module n'étant pas lié.
+ set(kirari_trt_dir "${PROJECT_SOURCE_DIR}/src/gpu/cuda/backend")
+ add_executable(kirari_backend_tensorrt_tests backend_fixture.cpp backend_motion_test.cpp backend_pan_test.cpp backend_parts_test.cpp backend_test.cpp cuda_status_test.cpp drba_fused_test.cpp export_test.cpp frame_stats_test.cpp gmfss_test.cpp trt_capsule_test.cpp
+-  trt_fused_capsules_test.cpp fused_capture_registry_test.cpp ingest_chroma_test.cpp rife_fused_encode_test.cpp rife_fused_test.cpp span_derive_test.cpp span_fp8_test.cpp warp_lib_test.cpp layers_test.cpp
++  trt_fused_capsules_test.cpp fused_capture_registry_test.cpp ingest_chroma_test.cpp rife_fused_encode_test.cpp rife_fused_test.cpp tfix_fused_test.cpp span_derive_test.cpp span_fp8_test.cpp warp_lib_test.cpp layers_test.cpp
+   ${kirari_trt_dir}/gpu_timing.cpp ${kirari_trt_dir}/host_upload.cpp ${kirari_trt_dir}/shared_activations.cpp
+   ${kirari_trt_dir}/trt_engine.cpp ${kirari_trt_dir}/trt_engine_graphs.cpp ${kirari_trt_dir}/trt_captured_call.cpp
+   ${kirari_trt_dir}/fused_captured_graphs.cpp)
+@@ -36,6 +37,7 @@ target_compile_definitions(kirari_backend_tensorrt_tests PRIVATE
+   KIRARI_SPAN_FP8_MODEL="${KIRARI_SPAN_FP8_MODEL}"
+   KIRARI_SPAN_FP8_IMAGE="${KIRARI_SPAN_FP8_IMAGE}"
+   KIRARI_RIFE_MODEL_DIR="${KIRARI_RIFE_MODEL_DIR}"
++  KIRARI_TFIX_MODEL_DIR="${KIRARI_TFIX_MODEL_DIR}"
+   KIRARI_RIFE_IMAGE="${KIRARI_RIFE_IMAGE}"
+   KIRARI_DRBA_MODEL_DIR="${KIRARI_DRBA_MODEL_DIR}"
+   KIRARI_DRBA_IMAGE="${KIRARI_DRBA_IMAGE}"
+@@ -47,4 +49,4 @@ catch_discover_tests(kirari_backend_tensorrt_tests TEST_PREFIX "backend_tensorrt
+ # Les tests cachés qui jugent la qualité sur la vraie carte (B40-02) : RIFE et DistilDRBA fusionnés contre le moteur entier,
+ # SPAN FP8 dérivé et ses noyaux. `ctest -L nvidia` les lance tous avant un tag (voir tests/CMakeLists.txt). Sans modèle ni
+ # image (variables CMake ci-dessus), un groupe se saute avec sa raison.
+-kirari_add_hardware_tests(kirari_backend_tensorrt_tests nvidia 3600 rife_fused drba_fused span_derive span_fp8 trt_capsules trt_fused_capsules fused_capture_registry)
++kirari_add_hardware_tests(kirari_backend_tensorrt_tests nvidia 3600 rife_fused drba_fused tfix_fused tfix_native_trials span_derive span_fp8 trt_capsules trt_fused_capsules fused_capture_registry)
+diff --git a/tests/unit/backend_tensorrt/tfix_fused_test.cpp b/tests/unit/backend_tensorrt/tfix_fused_test.cpp
+new file mode 100644
+index 00000000..93998d7d
+--- /dev/null
++++ b/tests/unit/backend_tensorrt/tfix_fused_test.cpp
+@@ -0,0 +1,187 @@
++// Parité du même TemporalFix TensorRT : la table des adresses est réécrite avant chaque appel, y
++// compris le rejeu. Deux fenêtres distinctes, des sorties rotatives, un changement de voie et le
++// contenu de l'image changé à la même adresse. Les traits, Y2 et la confiance sont contrôlés aussi.
++#include <algorithm>
++#include <array>
++#include <cstdint>
++#include <cuda_runtime_api.h>
++#include <filesystem>
++#include <memory>
++#include <vector>
++
++#include <catch2/catch_test_macros.hpp>
++
++#include "backend_fixture.h"
++#include "core/utf8_path.h"
++#include "gpu/cuda/backend/tfix_fused_engine.h"
++#include "gpu/cuda_trials.h"
++#include "prepare/sha256.h"
++#include "prepare/tfix_split.h"
++
++namespace kirari::test {
++namespace {
++namespace fs = std::filesystem;
++
++std::size_t elements(const gpu::Shape& shape) {
++  std::size_t n = 1;
++  for (const auto dim : shape.dims) n *= static_cast<std::size_t>(dim);
++  return n;
++}
++
++std::vector<std::uint16_t> read(const gpu::Tensor& t) {
++  std::vector<std::uint16_t> values(elements(t.shape));
++  REQUIRE(cudaDeviceSynchronize() == cudaSuccess);
++  REQUIRE(cudaMemcpy(values.data(), reinterpret_cast<const void*>(t.handle + t.offset), values.size() * 2U,
++                     cudaMemcpyDeviceToHost) == cudaSuccess);
++  return values;
++}
++
++void poison(const gpu::Tensor& t) {
++  REQUIRE(cudaMemset(reinterpret_cast<void*>(t.handle + t.offset), 0xFF, elements(t.shape) * 2U) ==
++          cudaSuccess);
++  REQUIRE(cudaDeviceSynchronize() == cudaSuccess);
++}
++
++std::unique_ptr<gpu::Engine> fused(gpu::Backend& backend, const fs::path& model, prepare::TfixRole role,
++                                   int h, int w, bool half, const gpu::Shape& input) {
++  const auto dir = fs::temp_directory_path() / "kirari-tfix-fused-test";
++  fs::create_directories(dir);
++  const auto manifest = prepare::derive_tfix_fused(model, dir, role, h, w, half);
++  REQUIRE(manifest);
++  const auto sha = prepare::sha256_file(*manifest);
++  REQUIRE(sha);
++  gpu::Progress progress;
++  auto artifact = backend.build(
++      gpu::ModelSpec{.id = core::to_utf8(manifest->stem()), .onnx_path = *manifest, .sha256 = *sha},
++      gpu::ShapeSet{.min = input, .opt = input, .max = input}, progress);
++  REQUIRE(artifact);
++  auto engine = backend.load(*artifact);
++  REQUIRE(engine);
++  return std::move(*engine);
++}
++
++std::vector<float> drawing(int h, int w, int frame) {
++  std::vector<float> values(static_cast<std::size_t>(3 * h * w));
++  for (int c = 0; c < 3; ++c)
++    for (int y = 0; y < h; ++y)
++      for (int x = 0; x < w; ++x) {
++        const int u = x - frame * 2;
++        const bool box = u > w / 4 && u < w / 2 && y > h / 3 && y < 3 * h / 4;
++        const int n = (x * 17 + y * 11 + frame * 7 + c * 5) % 29;
++        values[static_cast<std::size_t>((c * h + y) * w + x)] =
++            (box ? 0.75F : 0.2F) + 0.035F * static_cast<float>(c) + 0.002F * static_cast<float>(n);
++      }
++  return values;
++}
++
++using Snapshots = std::vector<std::vector<std::uint16_t>>;
++
++Snapshots run_windows(const fs::path& model, bool half, std::uint32_t trials) {
++  Loaded loaded(false, trials);
++  REQUIRE(loaded.backend != nullptr);
++  auto& backend = *loaded.backend;
++  backend.use_lane(gpu::Lane::Upscale);
++  constexpr int h = 48, w = 64;
++  const int wh = half ? 2 * h : h;
++  const int ww = half ? 2 * w : w;
++  const gpu::Shape image_shape{.dims = {1, kernels::kTfixImage, wh, ww}};
++  const gpu::Shape packed_shape{.dims = {1, kernels::tfix_packed_planes(h, w, half), wh, ww}};
++  const auto encode = fused(backend, model, prepare::TfixRole::Encoder, h, w, half, image_shape);
++  const auto window = fused(backend, model, prepare::TfixRole::Window, h, w, half, image_shape);
++  auto* e = static_cast<gpu::cuda::TfixEncoderEngine*>(encode.get());
++  auto* f = static_cast<gpu::cuda::TfixWindowEngine*>(window.get());
++  REQUIRE(e->trial_clean());
++  REQUIRE(f->trial_clean());
++  if ((trials & gpu::kTrialTfixNative) == 0) {
++    REQUIRE_FALSE(e->native());
++    REQUIRE_FALSE(f->native());
++  }
++  const auto alloc = [&](const gpu::Shape& shape) {
++    auto buffer = backend.alloc_tensor(gpu::TensorType::F16, shape);
++    REQUIRE(buffer);
++    return std::move(*buffer);
++  };
++  constexpr int frames = kernels::kTfixFrames + 2;
++  std::array<std::unique_ptr<gpu::TensorBuffer>, frames> images;
++  std::array<std::unique_ptr<gpu::TensorBuffer>, frames> packed;
++  std::array outputs{alloc(image_shape), alloc(image_shape), alloc(image_shape)};
++  Snapshots results;
++  const auto encode_frame = [&](std::size_t i, int content) {
++    upload(images[i]->tensor(), drawing(wh, ww, content));
++    poison(packed[i]->tensor());
++    const std::array ins{images[i]->tensor()};
++    std::array outs{packed[i]->tensor()};
++    REQUIRE(backend.enqueue(*encode, ins, outs));
++    auto snapshot = read(outs[0]);
++    // Le tampon packed est potentiellement rembourré. Sa portion utile contient les traits
++    // et la pyramide ; la comparaison bit à bit inclut les octets de padding initialisés.
++    results.push_back(std::move(snapshot));
++  };
++  for (std::size_t i = 0; i < images.size(); ++i) {
++    images[i] = alloc(image_shape);
++    packed[i] = alloc(packed_shape);
++    encode_frame(i, static_cast<int>(i));
++  }
++  const auto before = f->graph_counters();
++  for (std::size_t pass = 0; pass < 15; ++pass) {
++    INFO("fenêtre " << pass);
++    if (pass == 5U) backend.use_lane(gpu::Lane::Interpolate);
++    if (pass == 10U) {
++      backend.use_lane(gpu::Lane::Upscale);
++      encode_frame(0, 19);  // contenu neuf à la même adresse
++    }
++    const auto first = pass % 2U == 0U ? 0U : 2U;
++    std::array<gpu::Tensor, 2 * kernels::kTfixFrames> ins;
++    for (std::size_t k = 0; k < static_cast<std::size_t>(kernels::kTfixFrames); ++k) {
++      ins[k] = images[first + k]->tensor();
++      ins[k + static_cast<std::size_t>(kernels::kTfixFrames)] = packed[first + k]->tensor();
++    }
++    const auto target = pass % outputs.size();
++    const auto guard = (target + 1U) % outputs.size();
++    poison(outputs[target]->tensor());
++    poison(outputs[guard]->tensor());
++    std::array outs{outputs[target]->tensor()};
++    REQUIRE(backend.enqueue(*window, ins, outs));
++    auto image = read(outs[0]);
++    CHECK(std::ranges::none_of(image, [](auto v) { return v == 0xFFFFU; }));
++    const auto untouched = read(outputs[guard]->tensor());
++    CHECK(std::ranges::all_of(untouched, [](auto v) { return v == 0xFFFFU; }));
++    results.push_back(std::move(image));
++    for (const auto& intermediate : f->diagnostic_intermediates()) results.push_back(read(intermediate));
++  }
++  const auto after = f->graph_counters();
++  if ((trials & gpu::kTrialNoFusedGraphs) != 0) {
++    CHECK(after.forced_direct > before.forced_direct);
++    CHECK(after.replays == before.replays);
++  } else {
++    CHECK(after.replays > before.replays);
++    CHECK(after.captures > before.captures);
++    CHECK(after.preparation_failures == before.preparation_failures);
++  }
++  return results;
++}
++
++}  // namespace
++
++TEST_CASE("TemporalFix : table mobile, traits, Y2 et tête exacts en direct et rejeu",
++          "[.tfix_fused][backend_tensorrt][cuda]") {
++  const auto model = fs::path(KIRARI_TFIX_MODEL_DIR) / "temporalfix_s3_v1_op18_fp16.onnx";
++  if (!fs::is_regular_file(model)) SKIP("modèle TemporalFix Strong absent");
++  if (!has_cuda()) SKIP("pas de GPU NVIDIA");
++  for (const bool half : {true, false}) {
++    INFO("demi-taille : " << half);
++    const auto direct = run_windows(model, half, gpu::kTrialNoFusedGraphs);
++    CHECK(run_windows(model, half, 0U) == direct);
++  }
++}
++
++TEST_CASE("TemporalFix : chargement des essais natifs et retour à la voie de lecture",
++          "[.tfix_native_trials][backend_tensorrt][cuda]") {
++  const auto model = fs::path(KIRARI_TFIX_MODEL_DIR) / "temporalfix_s3_v1_op18_fp16.onnx";
++  if (!fs::is_regular_file(model)) SKIP("modèle TemporalFix Strong absent");
++  if (!has_cuda()) SKIP("pas de GPU NVIDIA");
++  // La qualité et la marge de gain sont testées au chargement. Une route native peut être refusée.
++  CHECK_FALSE(run_windows(model, true, gpu::kTrialTfixNative).empty());
++}
++
++}  // namespace kirari::test

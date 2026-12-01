@@ -1,0 +1,22 @@
+{
+  "prepare_sha256": "5439952134642ef7b8b5f453f5bc70f50f52e9a8bacaa0b0c8234f4411594da4",
+  "phase": "service-abba",
+  "schedule": [
+    [
+      "base",
+      "a1"
+    ],
+    [
+      "candidate",
+      "b1"
+    ],
+    [
+      "candidate",
+      "b2"
+    ],
+    [
+      "base",
+      "a2"
+    ]
+  ]
+}

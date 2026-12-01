@@ -1,0 +1,1 @@
+X.raw NCHW : 6 220 800 codes préservés exactement lors du retour FP16, sans transposition.

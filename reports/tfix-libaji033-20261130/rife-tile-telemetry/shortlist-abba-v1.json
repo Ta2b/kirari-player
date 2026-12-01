@@ -1,0 +1,67 @@
+{
+  "scope": "ABBA instrumenté sous KWin sur un seul passage RIFE 4.25 ; portes du joueur, sans oracle visuel externe",
+  "rows": [
+    {
+      "arm": "a1",
+      "trial_s": 5.511650626,
+      "process_s": 10.764171229006024,
+      "mode": "full",
+      "confidence_db": 48.5,
+      "threshold_db": 45.0,
+      "route": "encodeur f32, bloc 0 TensorRT, bloc 1 TensorRT, bloc 2 TensorRT, bloc 3 f16 et tête f32, bloc 4 f16",
+      "timed_choices": 2822,
+      "log_sha256": "8e2799db3a66b8e9c89d2671fc9708db316421c0bf3d3b5d68164522d56a669c"
+    },
+    {
+      "arm": "b1",
+      "trial_s": 4.438912624,
+      "process_s": 9.547080516989809,
+      "mode": "short",
+      "confidence_db": 48.5,
+      "threshold_db": 45.0,
+      "route": "encodeur f32, bloc 0 TensorRT, bloc 1 TensorRT, bloc 2 TensorRT, bloc 3 f16, bloc 4 f16",
+      "timed_choices": 618,
+      "log_sha256": "8fb8c7205c1d2dc59ed432e196c78cff4e98a736d6304feabcf4e563600b8e9c"
+    },
+    {
+      "arm": "b2",
+      "trial_s": 4.414603764,
+      "process_s": 9.536631360999309,
+      "mode": "short",
+      "confidence_db": 48.5,
+      "threshold_db": 45.0,
+      "route": "encodeur f32, bloc 0 TensorRT, bloc 1 TensorRT, bloc 2 TensorRT, bloc 3 f16, bloc 4 f16",
+      "timed_choices": 618,
+      "log_sha256": "6b643b2fb55de9cba2d3be80f43ba27fbbd03763eeca6d7c04e8cb28de3f908f"
+    },
+    {
+      "arm": "a2",
+      "trial_s": 5.382240578,
+      "process_s": 10.65291542801424,
+      "mode": "full",
+      "confidence_db": 48.5,
+      "threshold_db": 45.0,
+      "route": "encodeur f32, bloc 0 TensorRT, bloc 1 TensorRT, bloc 2 TensorRT, bloc 3 f16 et tête f32, bloc 4 f16",
+      "timed_choices": 2822,
+      "log_sha256": "8f8a20c83f765d64690bd26296d6da094a0e369df93234a36b07c5f5d551e9c9"
+    }
+  ],
+  "medians": {
+    "full": {
+      "trial_s": 5.4469456019999996,
+      "process_s": 10.708543328510132,
+      "timed_choices": 2822.0
+    },
+    "short": {
+      "trial_s": 4.426758194,
+      "process_s": 9.541855938994559,
+      "timed_choices": 618.0
+    }
+  },
+  "gains_pct": {
+    "trial_s": 18.729531787969567,
+    "process_s": 10.894921500755538,
+    "timed_choices": 78.10063784549965
+  },
+  "route_constant": false
+}

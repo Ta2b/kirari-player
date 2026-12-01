@@ -1,0 +1,200 @@
+[2026-11-30 22:14:51.780] [app] [info] journal : kirari.log · kirari 0.13.0
+[2026-11-30 22:14:51.786] [app] [info] priorité haute : accordée
+[2026-11-30 22:14:51.798] [app] [info] interface : police CJK /usr/share/fonts/wenquanyi/wqy-zenhei/wqy-zenhei.ttc (sans-serif:lang=ja)
+[2026-11-30 22:14:52.321] [app] [warning] libplacebo : Vulkan 1.4 is not supported by the current version of shaderc. Falling back to 1.3!
+[2026-11-30 22:14:52.322] [app] [info] surface Vulkan : 30 configurations, HDR10 (ST2084) offert [format 58 espace 0] [format 58 espace 1000104013] [format 58 espace 1000104006] [format 58 espace 1000104008] [format 58 espace 1000104010] [format 64 espace 0] [format 64 espace 1000104013] [format 64 espace 1000104006] [format 64 espace 1000104008] [format 64 espace 1000104010] [format 50 espace 0] [format 50 espace 1000104013] [format 50 espace 1000104006] [format 44 espace 0] [format 44 espace 1000104013] [format 44 espace 1000104006] [format 43 espace 0] [format 43 espace 1000104013] [format 43 espace 1000104006] [format 37 espace 0] [format 37 espace 1000104013] [format 37 espace 1000104006] [format 97 espace 0] [format 97 espace 1000104013] [format 97 espace 1000104002] [format 97 espace 1000104003] [format 97 espace 1000104005] [format 97 espace 1000104006] [format 97 espace 1000104007] [format 97 espace 1000104011]
+[2026-11-30 22:14:52.322] [app] [info] moteurs sur leur propre file (famille 2, file 1), à côté de l'affichage
+[2026-11-30 22:14:52.327] [app] [info] interface : police embarquée Inter
+[2026-11-30 22:14:52.327] [app] [info] interface : police de repli /usr/share/fonts/noto/NotoSans-Regular.ttf chargée
+[2026-11-30 22:14:52.328] [app] [info] interface : police de repli /usr/share/fonts/wenquanyi/wqy-zenhei/wqy-zenhei.ttc chargée
+[2026-11-30 22:14:52.413] [backend] [info] [vk_compute] appareil adopté : NVIDIA GeForce RTX 4070 Ti (NVIDIA 620.70.06), Vulkan 1.4, UUID 734b8f770247bd1e82eb5a94bb031e31, PCI 0000:01:00.0, timeline, stockage 16 bits, fp16, int16, int8, contrôle des sous-groupes, sous-groupes pleins, atomiques float, sous-groupes de 32, push 256 o, groupe 1024 invocations, partagée 49152 o, tampon 4294967295 o, matrices coopératives activées, modèle mémoire Vulkan, matrices FP8
+[2026-11-30 22:14:52.421] [backend] [info] backend Vulkan : NVIDIA GeForce RTX 4070 Ti, famille NVIDIA Ada, unités matricielles utilisées ; tuiles du pilote : 16×16×16 f16→f16, 16×8×16 f16→f16, 16×8×8 f16→f16, 16×16×16 f16→f32, 16×8×16 f16→f32, 16×8×8 f16→f32, 16×16×32 u8→u32, 16×16×32 u8→s32, 16×16×32 s8→s32, 16×8×32 u8→u32, 16×8×32 u8→s32, 16×8×32 s8→s32, 16×16×16 ?→f32, 16×16×32 e5m2→f16, 16×16×32 e5m2→f32, 16×16×32 e4m3→f16, 16×16×32 e4m3→f32
+[2026-11-30 22:14:52.445] [app] [info] écran card1-DP-1 : MAG 272U E16 · HDR10, peak 1037 nits, average 265, black 0.00064 nit · QD-OLED (known model) · VRR on
+[2026-11-30 22:14:52.445] [app] [info] pic du système : aucune sortie DP-1 dans …/kwinoutputconfig.json (KDE seulement) : pic = marge de SDL × 203 nits
+[2026-11-30 22:14:52.445] [app] [info] GPU : NVIDIA GeForce RTX 4070 Ti · 12 GB · Resizable BAR active, 12 GB · Tensor cores
+[2026-11-30 22:14:52.445] [app] [info] écran sur la carte du rendu (NVIDIA GeForce RTX 4070 Ti)
+[2026-11-30 22:14:52.446] [backend] [info] [vk_compute] appareil adopté : NVIDIA GeForce RTX 4070 Ti (NVIDIA 620.70.06), Vulkan 1.4, UUID 734b8f770247bd1e82eb5a94bb031e31, PCI 0000:01:00.0, timeline, stockage 16 bits, fp16, int16, int8, contrôle des sous-groupes, sous-groupes pleins, atomiques float, sous-groupes de 32, push 256 o, groupe 1024 invocations, partagée 49152 o, tampon 4294967295 o, matrices coopératives activées, modèle mémoire Vulkan, matrices FP8
+[2026-11-30 22:14:52.446] [media] [info] ffv1_cuvid absent de FFmpeg : décodage logiciel en pleine taille
+[2026-11-30 22:14:52.446] [media] [info] piste 0 : ffv1 décodé par logiciel
+[2026-11-30 22:14:52.446] [media] [info] pré-analyse des plans : 4 thread(s) de décodage, depuis 0.0 s
+[2026-11-30 22:14:52.452] [backend] [info] backend Vulkan : NVIDIA GeForce RTX 4070 Ti, famille NVIDIA Ada, unités matricielles utilisées ; tuiles du pilote : 16×16×16 f16→f16, 16×8×16 f16→f16, 16×8×8 f16→f16, 16×16×16 f16→f32, 16×8×16 f16→f32, 16×8×8 f16→f32, 16×16×32 u8→u32, 16×16×32 u8→s32, 16×16×32 s8→s32, 16×8×32 u8→u32, 16×8×32 u8→s32, 16×8×32 s8→s32, 16×16×16 ?→f32, 16×16×32 e5m2→f16, 16×16×32 e5m2→f32, 16×16×32 e4m3→f16, 16×16×32 e4m3→f32
+[2026-11-30 22:14:52.461] [app] [info] backend vulkan (NVIDIA GeForce RTX 4070 Ti) depuis bin/kirari_backend_vulkan.so
+[2026-11-30 22:14:52.478] [backend] [info] [vk_compute] appareil adopté : NVIDIA GeForce RTX 4070 Ti (NVIDIA 620.70.06), Vulkan 1.4, UUID 734b8f770247bd1e82eb5a94bb031e31, PCI 0000:01:00.0, timeline, stockage 16 bits, fp16, int16, int8, contrôle des sous-groupes, sous-groupes pleins, atomiques float, sous-groupes de 32, push 256 o, groupe 1024 invocations, partagée 49152 o, tampon 4294967295 o, matrices coopératives activées, modèle mémoire Vulkan, matrices FP8
+[2026-11-30 22:14:52.484] [backend] [info] backend Vulkan : NVIDIA GeForce RTX 4070 Ti, famille NVIDIA Ada, unités matricielles utilisées ; tuiles du pilote : 16×16×16 f16→f16, 16×8×16 f16→f16, 16×8×8 f16→f16, 16×16×16 f16→f32, 16×8×16 f16→f32, 16×8×8 f16→f32, 16×16×32 u8→u32, 16×16×32 u8→s32, 16×16×32 s8→s32, 16×8×32 u8→u32, 16×8×32 u8→s32, 16×8×32 s8→s32, 16×16×16 ?→f32, 16×16×32 e5m2→f16, 16×16×32 e5m2→f32, 16×16×32 e4m3→f16, 16×16×32 e4m3→f32
+[2026-11-30 22:14:52.491] [app] [info] moteur SPAN prêt en 0.0 s (construction prévue 115 s)
+[2026-11-30 22:14:52.491] [app] [info] moteur SPAN 2x_AnimeJaNai_HD_V3.1_Balanced_SPANF3_b8f64_unshuffle_fp16-b29b2451673ccf33.ajpvk
+[2026-11-30 22:14:52.562] [app] [info] moteur Temporal stabilization prêt en 0.0 s (construction prévue 19 s)
+[2026-11-30 22:14:52.562] [app] [info] moteur Temporal stabilization temporalfix_s1_v1.1_op18_fp16-fusion1-encoder-half-540x960-90deed0d4b672c91.tfixfused
+[2026-11-30 22:14:52.722] [media] [info] pré-analyse des plans finie : 24 images en 0.3 s, 2 plans
+[2026-11-30 22:14:52.846] [app] [info] moteur Temporal stabilization prêt en 0.0 s (construction prévue 77 s)
+[2026-11-30 22:14:52.846] [app] [info] moteur Temporal stabilization temporalfix_s1_v1.1_op18_fp16-fusion1-window-half-540x960-90deed0d4b672c91.tfixfused
+[2026-11-30 22:14:54.260] [app] [info] stabilisation temporelle light fusionnée : temporalfix_s1_v1.1_op18_fp16.onnx en 1920x1080, réseau à demi-taille
+[2026-11-30 22:14:54.303] [app] [info] RIFE fusionné non utilisé : ce moteur ne le fait pas
+[2026-11-30 22:14:54.353] [app] [info] moteur RIFE prêt en 0.0 s (construction prévue 115 s)
+[2026-11-30 22:14:54.353] [app] [info] moteur RIFE rife_v4.25-2f211e4460a13e57.ajpvk
+[2026-11-30 22:14:56.197] [app] [info] HDR de l'écran selon SDL : activé=true marge=3.77 blanc SDR=3.31
+[2026-11-30 22:14:56.198] [app] [info] sortie SDR (réglage auto, HDR du système absent, coupé ou sous 350 nits) : image SDR gradée
+[2026-11-30 22:14:56.198] [app] [info] sortie demandée : SDR
+[2026-11-30 22:14:56.198] [app] [info] source-cut.mkv : RIFE ×2 · rife_v4.25 · SPAN ×2 · 2x_AnimeJaNai_HD_V3.1_Balanced_SPANF3_b8f64_unshuffle_fp16 FP16 · vulkan · 1920x1080 → 3840x2160
+[2026-11-30 22:14:56.217] [media] [info] piste 0 : vulkan écarté : vulkan : ffv1 hors Vulkan Video ; son décodeur par compute shaders demande DecoderOptions::vulkan_compute
+[2026-11-30 22:14:56.218] [media] [info] piste 0 : ffv1 décodé par logiciel
+[2026-11-30 22:14:56.221] [gpu] [info] grade avant le warp : pas sur cette chaîne (GMFSS, Smooth, TemporalFix ou warp avant SPAN), l'écran grade chaque image
+[2026-11-30 22:14:56.221] [gpu] [info] SPAN par tuiles : ce moteur ne calcule que l'image entière (seul le SPAN natif les calcule)
+[2026-11-30 22:14:56.224] [gpu] [info] stabilisation temporelle : 9 tampons de 1920x1080 (traits à 3 canaux), 4 images d'avance
+[2026-11-30 22:14:56.233] [app] [warning] look : HDR grading base ver.9.0 33 point.cube : 12839 entrees inutilisees remplacees
+[2026-11-30 22:14:56.233] [app] [info] look : HDR grading base ver.9.0 33 point.cube (33 points)
+[2026-11-30 22:14:56.237] [app] [info] look : HDR-contrast-Enhancement-L.cube (33 points)
+[2026-11-30 22:14:56.242] [app] [info] look : Highlight-Enhancement-L.cube (33 points)
+[2026-11-30 22:14:56.247] [app] [info] look : skin fix.cube (33 points)
+[2026-11-30 22:14:56.282] [app] [info] RIFE ×2 · rife_v4.25 · SPAN ×2 · 2x_AnimeJaNai_HD_V3.1_Balanced_SPANF3_b8f64_unshuffle_fp16 FP16 · vulkan · 1920x1080 → 3840x2160
+[2026-11-30 22:14:56.282] [app] [info] video ffv1 1920x1080 (logiciel)
+[2026-11-30 22:14:56.282] [app] [info] audio: none, host clock
+[2026-11-30 22:14:56.282] [app] [info] subtitles: none
+[2026-11-30 22:14:56.282] [app] [info] SDR output
+[2026-11-30 22:14:56.298] [app] [info] VRR : capable · non armé
+[2026-11-30 22:14:56.318] [app] [info] plans de source-cut.mkv gardés : 2 plans
+[2026-11-30 22:14:56.783] [app] [info] --keys : export vers rendered.mkv
+[2026-11-30 22:14:56.783] [app] [info] contrat d'écran : référence 203 nits (par défaut, k 1.000), pic 766 nits (marge de SDL, 766 du contenu), MaxFALL 265 (MaxFALL de l'EDID, 265 du contenu), noir 0.0006, OLED, primaires R 0.684/0.305 G 0.250/0.715 B 0.147/0.062
+[2026-11-30 22:14:56.783] [app] [info] export demandé : la lecture se ferme pendant l'export
+[2026-11-30 22:14:56.784] [app] [info] fin : 5 images neuves, 6 présentations, 0 sautées, 0 manquées, 4 sans interpolation à dessein (coupes, dessins tenus), 0 jetées au seek, 0 sans sous-titres en attente ; temps par image médian 41.2 ms (σ 3.0 ms), p95 42.0 ms ; retard p95 0.0 ms ; composition médiane 0.2 ms
+[2026-11-30 22:14:56.784] [app] [info] cadence haute : présentation fifo, marge VRR 1.0 %, pertes de l'affichage 0 (hors de la contre-pression), pertes du GPU 0 ; mode Rapide inactif
+[2026-11-30 22:14:56.788] [app] [info] énergie : 28.1 J, 5622.0 mJ par image neuve
+[2026-11-30 22:14:56.789] [app] [info] ressources à la fermeture de la chaîne : mémoire 767 Mio, 23 threads, 191 descripteurs, mémoire vidéo 4101 / 12282 Mio
+[2026-11-30 22:14:56.809] [gpu] [info] stabilisation temporelle : 12 passes, 3 reflétées à un bord, 15 ingestions brutes encodées une fois
+[2026-11-30 22:14:56.809] [gpu] [info] SPAN repris : 10 sur 11 images (90.9 %), série la plus longue 10, arrêts à la limite 0, à l'ancre 0, images abîmées 0 ; paires par pire bloc (niveaux) : jusqu'à 0.7 10, 1 0, 1.5 0, 2 0, 3 0, 5 0, au-delà 0
+[2026-11-30 22:14:56.809] [gpu] [info] SPAN par tuiles : aucune, ce moteur ne calcule que l'image entière
+[2026-11-30 22:14:56.809] [gpu] [info] anneau : 5 attentes d'un slot libre, 109.2 ms en tout, la plus longue 36.3 ms
+[2026-11-30 22:14:56.809] [gpu] [info] Interpolation : 0 instants laissés en retard sans calcul, 0 calculés après leur instant
+[2026-11-30 22:14:56.809] [gpu] [info] RIFE ×2 : 10 paires, 0 interpolées, 0 coupes de scène, 10 dessins tenus
+[2026-11-30 22:14:56.809] [gpu] [info] coupes : 0 désaccords entre RIFE et les plans de la pré-analyse, 0 coupes de RIFE en rafale écartées
+[2026-11-30 22:14:56.809] [gpu] [info] profil hôte · attente des mesures de la paire : médiane 0.66 ms, p95 75.57 ms (19)
+[2026-11-30 22:14:56.821] [app] [info] profil GPU : ingestion · 15 mesures, total 3 ms, médiane 0.24 ms, p95 0.57 ms
+[2026-11-30 22:14:56.821] [app] [info] profil GPU : TFix export encode · 15 mesures, total 23 ms, médiane 1.31 ms, p95 2.82 ms
+[2026-11-30 22:14:56.821] [app] [info] profil GPU : TFix export fenêtre · 12 mesures, total 215 ms, médiane 14.16 ms, p95 29.28 ms
+[2026-11-30 22:14:56.821] [app] [info] profil GPU : analyse de l'image · 11 mesures, total 1 ms, médiane 0.06 ms, p95 0.16 ms
+[2026-11-30 22:14:56.821] [app] [info] profil GPU : mesures de la paire · 20 mesures, total 4 ms, médiane 0.19 ms, p95 0.20 ms
+[2026-11-30 22:14:56.821] [app] [info] profil GPU : rôle agrandissement · 1 mesures, total 82 ms, médiane 81.98 ms, p95 81.98 ms
+[2026-11-30 22:14:56.821] [app] [info] profil GPU : moteur 3×1080×1920 · 1 mesures, total 82 ms, médiane 81.97 ms, p95 81.97 ms
+[2026-11-30 22:14:56.821] [app] [info] profil GPU : écriture du ring · 10 mesures, total 3 ms, médiane 0.39 ms, p95 0.40 ms
+[2026-11-30 22:14:56.821] [app] [info] profil GPU : réduction Area · 1 mesures, total 0 ms, médiane 0.24 ms, p95 0.24 ms
+[2026-11-30 22:14:56.912] [app] [info] veilleur d'écriture : 8 réveils de main
+[2026-11-30 22:14:56.913] [app] [info] ressources après la fermeture de la chaîne : mémoire 586 Mio, 14 threads, 90 descripteurs
+[2026-11-30 22:14:56.914] [app] [info] GPU : NVIDIA GeForce RTX 4070 Ti · 12 GB · Resizable BAR active, 12 GB · Tensor cores
+[2026-11-30 22:14:56.914] [app] [info] écran sur la carte du rendu (NVIDIA GeForce RTX 4070 Ti)
+[2026-11-30 22:14:56.915] [backend] [info] [vk_compute] appareil adopté : NVIDIA GeForce RTX 4070 Ti (NVIDIA 620.70.06), Vulkan 1.4, UUID 734b8f770247bd1e82eb5a94bb031e31, PCI 0000:01:00.0, timeline, stockage 16 bits, fp16, int16, int8, contrôle des sous-groupes, sous-groupes pleins, atomiques float, sous-groupes de 32, push 256 o, groupe 1024 invocations, partagée 49152 o, tampon 4294967295 o, matrices coopératives activées, modèle mémoire Vulkan, matrices FP8
+[2026-11-30 22:14:56.919] [backend] [info] backend Vulkan : NVIDIA GeForce RTX 4070 Ti, famille NVIDIA Ada, unités matricielles utilisées ; tuiles du pilote : 16×16×16 f16→f16, 16×8×16 f16→f16, 16×8×8 f16→f16, 16×16×16 f16→f32, 16×8×16 f16→f32, 16×8×8 f16→f32, 16×16×32 u8→u32, 16×16×32 u8→s32, 16×16×32 s8→s32, 16×8×32 u8→u32, 16×8×32 u8→s32, 16×8×32 s8→s32, 16×16×16 ?→f32, 16×16×32 e5m2→f16, 16×16×32 e5m2→f32, 16×16×32 e4m3→f16, 16×16×32 e4m3→f32
+[2026-11-30 22:14:56.930] [app] [info] backend vulkan (NVIDIA GeForce RTX 4070 Ti) depuis bin/kirari_backend_vulkan.so
+[2026-11-30 22:14:56.947] [backend] [info] [vk_compute] appareil adopté : NVIDIA GeForce RTX 4070 Ti (NVIDIA 620.70.06), Vulkan 1.4, UUID 734b8f770247bd1e82eb5a94bb031e31, PCI 0000:01:00.0, timeline, stockage 16 bits, fp16, int16, int8, contrôle des sous-groupes, sous-groupes pleins, atomiques float, sous-groupes de 32, push 256 o, groupe 1024 invocations, partagée 49152 o, tampon 4294967295 o, matrices coopératives activées, modèle mémoire Vulkan, matrices FP8
+[2026-11-30 22:14:56.952] [backend] [info] backend Vulkan : NVIDIA GeForce RTX 4070 Ti, famille NVIDIA Ada, unités matricielles utilisées ; tuiles du pilote : 16×16×16 f16→f16, 16×8×16 f16→f16, 16×8×8 f16→f16, 16×16×16 f16→f32, 16×8×16 f16→f32, 16×8×8 f16→f32, 16×16×32 u8→u32, 16×16×32 u8→s32, 16×16×32 s8→s32, 16×8×32 u8→u32, 16×8×32 u8→s32, 16×8×32 s8→s32, 16×16×16 ?→f32, 16×16×32 e5m2→f16, 16×16×32 e5m2→f32, 16×16×32 e4m3→f16, 16×16×32 e4m3→f32
+[2026-11-30 22:14:56.959] [app] [info] moteur SPAN prêt en 0.0 s (construction prévue 115 s)
+[2026-11-30 22:14:56.959] [app] [info] moteur SPAN 2x_AnimeJaNai_HD_V3.1_Balanced_SPANF3_b8f64_unshuffle_fp16-b29b2451673ccf33.ajpvk
+[2026-11-30 22:14:57.010] [app] [info] moteur Temporal stabilization prêt en 0.0 s (construction prévue 19 s)
+[2026-11-30 22:14:57.010] [app] [info] moteur Temporal stabilization temporalfix_s1_v1.1_op18_fp16-fusion1-encoder-half-540x960-90deed0d4b672c91.tfixfused
+[2026-11-30 22:14:57.064] [app] [info] moteur Temporal stabilization prêt en 0.0 s (construction prévue 77 s)
+[2026-11-30 22:14:57.064] [app] [info] moteur Temporal stabilization temporalfix_s1_v1.1_op18_fp16-fusion1-window-half-540x960-90deed0d4b672c91.tfixfused
+[2026-11-30 22:14:57.128] [app] [info] stabilisation temporelle light fusionnée : temporalfix_s1_v1.1_op18_fp16.onnx en 1920x1080, réseau à demi-taille
+[2026-11-30 22:14:57.128] [app] [info] RIFE fusionné non utilisé : ce moteur ne le fait pas
+[2026-11-30 22:14:57.180] [app] [info] moteur RIFE prêt en 0.0 s (construction prévue 115 s)
+[2026-11-30 22:14:57.180] [app] [info] moteur RIFE rife_v4.25-2f211e4460a13e57.ajpvk
+[2026-11-30 22:14:57.335] [export] [info] encodeur FFV1 (ffv1) : 3840x2160 yuv420p10le
+[2026-11-30 22:14:57.337] [media] [info] piste 0 : vulkan écarté : vulkan : ffv1 hors Vulkan Video ; son décodeur par compute shaders demande DecoderOptions::vulkan_compute
+[2026-11-30 22:14:57.338] [media] [info] piste 0 : ffv1 décodé par logiciel
+[2026-11-30 22:14:57.340] [gpu] [info] SPAN par tuiles : ce moteur ne calcule que l'image entière (seul le SPAN natif les calcule)
+[2026-11-30 22:14:57.343] [gpu] [info] stabilisation temporelle : 9 tampons de 1920x1080 (traits à 3 canaux), 4 images d'avance
+[2026-11-30 22:14:57.345] [app] [info] export : source-cut.mkv → rendered.mkv ; 3840x2160 à 47.952 i/s · FFV1 4:2:0 10 bits, sans perte du codec · FFV1 (ffv1) ; RIFE ×2 · rife_v4.25 · SPAN ×2 · 2x_AnimeJaNai_HD_V3.1_Balanced_SPANF3_b8f64_unshuffle_fp16 FP16 · vulkan · 1920x1080 → 3840x2160
+[2026-11-30 22:14:57.345] [app] [info] export : profil mémoire : 4 slots, 7 tampons de conversion, file d'écriture de 4
+[2026-11-30 22:14:59.080] [export] [info] export écrit : 47 images dont 12 répétées, 99 Mo, …/rendered.mkv
+[2026-11-30 22:14:59.081] [gpu] [info] stabilisation temporelle : 24 passes, 6 reflétées à un bord, 24 ingestions brutes encodées une fois
+[2026-11-30 22:14:59.081] [gpu] [info] Zone qui bouge sur 11 paires : blocs changés 1 %, boîte 20 %, boîte sous la moitié 10 fois
+[2026-11-30 22:14:59.081] [gpu] [info] SPAN repris : 11 sur 24 images (45.8 %), série la plus longue 11, arrêts à la limite 0, à l'ancre 0, images abîmées 0 ; paires par pire bloc (niveaux) : jusqu'à 0.7 11, 1 2, 1.5 5, 2 1, 3 0, 5 0, au-delà 4
+[2026-11-30 22:14:59.081] [gpu] [info] SPAN par tuiles : aucune, ce moteur ne calcule que l'image entière
+[2026-11-30 22:14:59.081] [gpu] [info] anneau : 7 attentes d'un slot libre, 0.0 ms en tout, la plus longue 0.0 ms
+[2026-11-30 22:14:59.081] [gpu] [info] RIFE : encodage repris sur 0 passes, B seule sur 10, A et B sur 0 après une paire sans passe et 1 à froid
+[2026-11-30 22:14:59.081] [gpu] [info] RIFE ×2 : 23 paires, 11 interpolées, 1 coupes de scène, 11 dessins tenus
+[2026-11-30 22:14:59.081] [gpu] [info] profil hôte · attente des mesures de la paire : médiane 7.93 ms, p95 118.51 ms (33)
+[2026-11-30 22:14:59.086] [app] [info] EXPORT_GPU_STAGE ingestion | 24 | 14.253056 | 0.111952 | 1.625920
+[2026-11-30 22:14:59.086] [app] [info] EXPORT_GPU_STAGE TFix export encode | 24 | 27.248832 | 0.793024 | 2.524640
+[2026-11-30 22:14:59.086] [app] [info] EXPORT_GPU_STAGE TFix export fenêtre | 24 | 241.400189 | 9.792640 | 14.556096
+[2026-11-30 22:14:59.086] [app] [info] EXPORT_GPU_STAGE analyse de l'image | 24 | 3.144480 | 0.075920 | 0.209248
+[2026-11-30 22:14:59.086] [app] [info] EXPORT_GPU_STAGE mesures de la paire | 33 | 8.840000 | 0.198848 | 0.878144
+[2026-11-30 22:14:59.086] [app] [info] EXPORT_GPU_STAGE rôle agrandissement | 24 | 691.444834 | 28.978065 | 30.450369
+[2026-11-30 22:14:59.086] [app] [info] EXPORT_GPU_STAGE moteur 3×1080×1920 | 24 | 691.240091 | 28.970287 | 30.440928
+[2026-11-30 22:14:59.086] [app] [info] EXPORT_GPU_STAGE écriture du ring | 35 | 9.241664 | 0.279264 | 0.314336
+[2026-11-30 22:14:59.086] [app] [info] EXPORT_GPU_STAGE réduction Area | 1 | 0.249632 | 0.249632 | 0.249632
+[2026-11-30 22:14:59.086] [app] [info] EXPORT_GPU_STAGE entrée de RIFE | 11 | 3.919360 | 0.334976 | 0.470432
+[2026-11-30 22:14:59.086] [app] [info] EXPORT_GPU_STAGE rôle interpolation | 11 | 616.947227 | 56.036991 | 57.707455
+[2026-11-30 22:14:59.086] [app] [info] EXPORT_GPU_STAGE moteur 11×1088×1920 | 11 | 616.853024 | 56.028385 | 57.699200
+[2026-11-30 22:14:59.086] [app] [info] EXPORT_GPU_STAGE recadrage de RIFE | 11 | 0.374848 | 0.033088 | 0.037920
+[2026-11-30 22:14:59.151] [app] [info] export terminé : 47 images, 99570017 octets, 1.7 s
+[2026-11-30 22:14:59.152] [app] [info] réouverture à 00:00:00.167
+[2026-11-30 22:14:59.152] [app] [info] GPU : NVIDIA GeForce RTX 4070 Ti · 12 GB · Resizable BAR active, 12 GB · Tensor cores
+[2026-11-30 22:14:59.152] [app] [info] écran sur la carte du rendu (NVIDIA GeForce RTX 4070 Ti)
+[2026-11-30 22:14:59.153] [backend] [info] [vk_compute] appareil adopté : NVIDIA GeForce RTX 4070 Ti (NVIDIA 620.70.06), Vulkan 1.4, UUID 734b8f770247bd1e82eb5a94bb031e31, PCI 0000:01:00.0, timeline, stockage 16 bits, fp16, int16, int8, contrôle des sous-groupes, sous-groupes pleins, atomiques float, sous-groupes de 32, push 256 o, groupe 1024 invocations, partagée 49152 o, tampon 4294967295 o, matrices coopératives activées, modèle mémoire Vulkan, matrices FP8
+[2026-11-30 22:14:59.158] [backend] [info] backend Vulkan : NVIDIA GeForce RTX 4070 Ti, famille NVIDIA Ada, unités matricielles utilisées ; tuiles du pilote : 16×16×16 f16→f16, 16×8×16 f16→f16, 16×8×8 f16→f16, 16×16×16 f16→f32, 16×8×16 f16→f32, 16×8×8 f16→f32, 16×16×32 u8→u32, 16×16×32 u8→s32, 16×16×32 s8→s32, 16×8×32 u8→u32, 16×8×32 u8→s32, 16×8×32 s8→s32, 16×16×16 ?→f32, 16×16×32 e5m2→f16, 16×16×32 e5m2→f32, 16×16×32 e4m3→f16, 16×16×32 e4m3→f32
+[2026-11-30 22:14:59.169] [app] [info] backend vulkan (NVIDIA GeForce RTX 4070 Ti) depuis bin/kirari_backend_vulkan.so
+[2026-11-30 22:14:59.185] [backend] [info] [vk_compute] appareil adopté : NVIDIA GeForce RTX 4070 Ti (NVIDIA 620.70.06), Vulkan 1.4, UUID 734b8f770247bd1e82eb5a94bb031e31, PCI 0000:01:00.0, timeline, stockage 16 bits, fp16, int16, int8, contrôle des sous-groupes, sous-groupes pleins, atomiques float, sous-groupes de 32, push 256 o, groupe 1024 invocations, partagée 49152 o, tampon 4294967295 o, matrices coopératives activées, modèle mémoire Vulkan, matrices FP8
+[2026-11-30 22:14:59.190] [backend] [info] backend Vulkan : NVIDIA GeForce RTX 4070 Ti, famille NVIDIA Ada, unités matricielles utilisées ; tuiles du pilote : 16×16×16 f16→f16, 16×8×16 f16→f16, 16×8×8 f16→f16, 16×16×16 f16→f32, 16×8×16 f16→f32, 16×8×8 f16→f32, 16×16×32 u8→u32, 16×16×32 u8→s32, 16×16×32 s8→s32, 16×8×32 u8→u32, 16×8×32 u8→s32, 16×8×32 s8→s32, 16×16×16 ?→f32, 16×16×32 e5m2→f16, 16×16×32 e5m2→f32, 16×16×32 e4m3→f16, 16×16×32 e4m3→f32
+[2026-11-30 22:14:59.195] [app] [info] moteur SPAN prêt en 0.0 s (construction prévue 115 s)
+[2026-11-30 22:14:59.195] [app] [info] moteur SPAN 2x_AnimeJaNai_HD_V3.1_Balanced_SPANF3_b8f64_unshuffle_fp16-b29b2451673ccf33.ajpvk
+[2026-11-30 22:14:59.246] [app] [info] moteur Temporal stabilization prêt en 0.0 s (construction prévue 19 s)
+[2026-11-30 22:14:59.246] [app] [info] moteur Temporal stabilization temporalfix_s1_v1.1_op18_fp16-fusion1-encoder-half-540x960-90deed0d4b672c91.tfixfused
+[2026-11-30 22:14:59.300] [app] [info] moteur Temporal stabilization prêt en 0.0 s (construction prévue 77 s)
+[2026-11-30 22:14:59.300] [app] [info] moteur Temporal stabilization temporalfix_s1_v1.1_op18_fp16-fusion1-window-half-540x960-90deed0d4b672c91.tfixfused
+[2026-11-30 22:14:59.365] [app] [info] stabilisation temporelle light fusionnée : temporalfix_s1_v1.1_op18_fp16.onnx en 1920x1080, réseau à demi-taille
+[2026-11-30 22:14:59.365] [app] [info] RIFE fusionné non utilisé : ce moteur ne le fait pas
+[2026-11-30 22:14:59.417] [app] [info] moteur RIFE prêt en 0.0 s (construction prévue 115 s)
+[2026-11-30 22:14:59.417] [app] [info] moteur RIFE rife_v4.25-2f211e4460a13e57.ajpvk
+[2026-11-30 22:14:59.530] [app] [info] HDR de l'écran selon SDL : activé=true marge=3.77 blanc SDR=3.31
+[2026-11-30 22:14:59.530] [app] [info] sortie SDR (réglage auto, HDR du système absent, coupé ou sous 350 nits) : image SDR gradée
+[2026-11-30 22:14:59.530] [app] [info] source-cut.mkv : RIFE ×2 · rife_v4.25 · SPAN ×2 · 2x_AnimeJaNai_HD_V3.1_Balanced_SPANF3_b8f64_unshuffle_fp16 FP16 · vulkan · 1920x1080 → 3840x2160
+[2026-11-30 22:14:59.551] [media] [info] piste 0 : vulkan écarté : vulkan : ffv1 hors Vulkan Video ; son décodeur par compute shaders demande DecoderOptions::vulkan_compute
+[2026-11-30 22:14:59.551] [media] [info] piste 0 : ffv1 décodé par logiciel
+[2026-11-30 22:14:59.554] [gpu] [info] grade avant le warp : pas sur cette chaîne (GMFSS, Smooth, TemporalFix ou warp avant SPAN), l'écran grade chaque image
+[2026-11-30 22:14:59.554] [gpu] [info] SPAN par tuiles : ce moteur ne calcule que l'image entière (seul le SPAN natif les calcule)
+[2026-11-30 22:14:59.558] [gpu] [info] stabilisation temporelle : 9 tampons de 1920x1080 (traits à 3 canaux), 4 images d'avance
+[2026-11-30 22:14:59.565] [app] [warning] look : HDR grading base ver.9.0 33 point.cube : 12839 entrees inutilisees remplacees
+[2026-11-30 22:14:59.565] [app] [info] look : HDR grading base ver.9.0 33 point.cube (33 points)
+[2026-11-30 22:14:59.570] [app] [info] look : HDR-contrast-Enhancement-L.cube (33 points)
+[2026-11-30 22:14:59.574] [app] [info] look : Highlight-Enhancement-L.cube (33 points)
+[2026-11-30 22:14:59.579] [app] [info] look : skin fix.cube (33 points)
+[2026-11-30 22:14:59.610] [app] [info] RIFE ×2 · rife_v4.25 · SPAN ×2 · 2x_AnimeJaNai_HD_V3.1_Balanced_SPANF3_b8f64_unshuffle_fp16 FP16 · vulkan · 1920x1080 → 3840x2160
+[2026-11-30 22:14:59.610] [app] [info] video ffv1 1920x1080 (logiciel)
+[2026-11-30 22:14:59.610] [app] [info] audio: none, host clock
+[2026-11-30 22:14:59.610] [app] [info] subtitles: none
+[2026-11-30 22:14:59.610] [app] [info] SDR output
+[2026-11-30 22:14:59.632] [app] [info] VRR : capable · non armé
+[2026-11-30 22:15:00.117] [app] [info] contrat d'écran : référence 203 nits (par défaut, k 1.000), pic 766 nits (marge de SDL, 766 du contenu), MaxFALL 265 (MaxFALL de l'EDID, 265 du contenu), noir 0.0006, OLED, primaires R 0.684/0.305 G 0.250/0.715 B 0.147/0.062
+[2026-11-30 22:15:00.118] [app] [info] VRR : capable
+[2026-11-30 22:15:00.775] [app] [info] fin : 20 images neuves, 43 présentations, 0 sautées, 11 manquées, 8 sans interpolation à dessein (coupes, dessins tenus), 1 jetées au seek, 0 sans sous-titres en attente ; temps par image médian 41.7 ms (σ 21.8 ms), p95 89.8 ms ; retard p95 225.1 ms ; composition médiane 0.3 ms
+[2026-11-30 22:15:00.775] [app] [info] cadence haute : présentation fifo, marge VRR 1.0 %, pertes de l'affichage 0 (hors de la contre-pression), pertes du GPU 6 ; en mouvement (hors coupes et dessins tenus) 30.0 i/s ; mode Rapide inactif
+[2026-11-30 22:15:00.778] [app] [info] énergie : 204.3 J, 10214.4 mJ par image neuve
+[2026-11-30 22:15:00.779] [app] [info] ressources à la fermeture de la chaîne : mémoire 981 Mio, 22 threads, 253 descripteurs, mémoire vidéo 4146 / 12282 Mio
+[2026-11-30 22:15:00.779] [gpu] [info] stabilisation temporelle : 20 passes, 7 reflétées à un bord, 25 ingestions brutes encodées une fois
+[2026-11-30 22:15:00.779] [gpu] [info] Zone qui bouge sur 4 paires : blocs changés 1 %, boîte 34 %, boîte sous la moitié 3 fois
+[2026-11-30 22:15:00.779] [gpu] [info] SPAN repris : 7 sur 17 images (41.2 %), série la plus longue 7, arrêts à la limite 0, à l'ancre 0, images abîmées 0 ; paires par pire bloc (niveaux) : jusqu'à 0.7 7, 1 1, 1.5 2, 2 0, 3 0, 5 0, au-delà 2
+[2026-11-30 22:15:00.779] [gpu] [info] SPAN par tuiles : aucune, ce moteur ne calcule que l'image entière
+[2026-11-30 22:15:00.779] [gpu] [info] anneau : 15 attentes d'un slot libre, 399.2 ms en tout, la plus longue 76.4 ms
+[2026-11-30 22:15:00.779] [gpu] [info] RIFE : encodage repris sur 0 passes, B seule sur 3, A et B sur 0 après une paire sans passe et 1 à froid
+[2026-11-30 22:15:00.779] [gpu] [info] Interpolation : 0 instants laissés en retard sans calcul, 0 calculés après leur instant
+[2026-11-30 22:15:00.779] [gpu] [info] RIFE : 1 paires en retard sur l'horloge, 1 instants sautés pour la rattraper
+[2026-11-30 22:15:00.779] [gpu] [info] 4 images source sautées avant calcul, déjà passées : la chaîne est plus lente que la vidéo
+[2026-11-30 22:15:00.779] [gpu] [info] RIFE ×2 : 12 paires, 4 interpolées, 1 coupes de scène, 7 dessins tenus
+[2026-11-30 22:15:00.779] [gpu] [info] coupes : 0 désaccords entre RIFE et les plans de la pré-analyse, 0 coupes de RIFE en rafale écartées
+[2026-11-30 22:15:00.779] [gpu] [info] profil hôte · attente des mesures de la paire : médiane 0.65 ms, p95 162.47 ms (19)
+[2026-11-30 22:15:00.782] [app] [info] profil GPU : ingestion · 25 mesures, total 3 ms, médiane 0.10 ms, p95 0.35 ms
+[2026-11-30 22:15:00.782] [app] [info] profil GPU : TFix export encode · 25 mesures, total 22 ms, médiane 0.42 ms, p95 1.56 ms
+[2026-11-30 22:15:00.782] [app] [info] profil GPU : TFix export fenêtre · 20 mesures, total 188 ms, médiane 8.51 ms, p95 11.95 ms
+[2026-11-30 22:15:00.782] [app] [info] profil GPU : analyse de l'image · 17 mesures, total 1 ms, médiane 0.06 ms, p95 0.08 ms
+[2026-11-30 22:15:00.782] [app] [info] profil GPU : mesures de la paire · 23 mesures, total 4 ms, médiane 0.16 ms, p95 0.25 ms
+[2026-11-30 22:15:00.782] [app] [info] profil GPU : rôle agrandissement · 14 mesures, total 387 ms, médiane 27.73 ms, p95 28.32 ms
+[2026-11-30 22:15:00.782] [app] [info] profil GPU : moteur 3×1080×1920 · 14 mesures, total 387 ms, médiane 27.72 ms, p95 28.32 ms
+[2026-11-30 22:15:00.782] [app] [info] profil GPU : écriture du ring · 21 mesures, total 6 ms, médiane 0.27 ms, p95 0.42 ms
+[2026-11-30 22:15:00.782] [app] [info] profil GPU : réduction Area · 1 mesures, total 0 ms, médiane 0.11 ms, p95 0.11 ms
+[2026-11-30 22:15:00.782] [app] [info] profil GPU : entrée de RIFE · 4 mesures, total 1 ms, médiane 0.21 ms, p95 0.29 ms
+[2026-11-30 22:15:00.782] [app] [info] profil GPU : rôle interpolation · 4 mesures, total 224 ms, médiane 56.13 ms, p95 56.51 ms
+[2026-11-30 22:15:00.782] [app] [info] profil GPU : moteur 11×1088×1920 · 4 mesures, total 224 ms, médiane 56.12 ms, p95 56.50 ms
+[2026-11-30 22:15:00.782] [app] [info] profil GPU : recadrage de RIFE · 4 mesures, total 0 ms, médiane 0.04 ms, p95 0.04 ms
+[2026-11-30 22:15:01.045] [app] [info] veilleur d'écriture : 20 réveils de main
+[2026-11-30 22:15:01.048] [app] [info] ressources après la fermeture de la chaîne : mémoire 832 Mio, 14 threads, 101 descripteurs
+[2026-11-30 22:15:01.049] [app] [info] composition gardée : 21 recompositions, 22 recopies sans recomposition
+[2026-11-30 22:15:01.215] [app] [info] fermeture : 166 ms

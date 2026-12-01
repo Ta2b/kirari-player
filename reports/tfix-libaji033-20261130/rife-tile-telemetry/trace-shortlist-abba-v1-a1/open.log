@@ -1,0 +1,3549 @@
+[2026-12-01 01:16:21.305] [app] [info] journal : kirari.log · kirari 0.13.0
+[2026-12-01 01:16:21.310] [app] [info] priorité haute : accordée
+[2026-12-01 01:16:21.327] [app] [info] interface : police CJK /usr/share/fonts/wenquanyi/wqy-zenhei/wqy-zenhei.ttc (sans-serif:lang=ja)
+[2026-12-01 01:16:21.900] [app] [info] présentation : niveau wayland (present_id2 false, present_wait2 false, present timing false, date absolue false, horodatages calibrés false, wp_presentation true)
+[2026-12-01 01:16:21.901] [app] [info] surface Vulkan : 30 configurations, HDR10 (ST2084) offert [format 58 espace 0] [format 58 espace 1000104013] [format 58 espace 1000104006] [format 58 espace 1000104008] [format 58 espace 1000104010] [format 64 espace 0] [format 64 espace 1000104013] [format 64 espace 1000104006] [format 64 espace 1000104008] [format 64 espace 1000104010] [format 50 espace 0] [format 50 espace 1000104013] [format 50 espace 1000104006] [format 44 espace 0] [format 44 espace 1000104013] [format 44 espace 1000104006] [format 43 espace 0] [format 43 espace 1000104013] [format 43 espace 1000104006] [format 37 espace 0] [format 37 espace 1000104013] [format 37 espace 1000104006] [format 97 espace 0] [format 97 espace 1000104013] [format 97 espace 1000104002] [format 97 espace 1000104003] [format 97 espace 1000104005] [format 97 espace 1000104006] [format 97 espace 1000104007] [format 97 espace 1000104011]
+[2026-12-01 01:16:21.903] [app] [info] cache des shaders : 93 objets relus (864 Ko)
+[2026-12-01 01:16:21.904] [app] [info] moteurs sur leur propre file (famille 2, file 1), à côté de l'affichage
+[2026-12-01 01:16:21.911] [app] [info] interface : police embarquée Inter
+[2026-12-01 01:16:21.911] [app] [info] interface : police de repli /usr/share/fonts/noto/NotoSans-Regular.ttf chargée
+[2026-12-01 01:16:21.911] [app] [info] interface : police de repli /usr/share/fonts/wenquanyi/wqy-zenhei/wqy-zenhei.ttc chargée
+[2026-12-01 01:16:21.911] [app] [info] …/engines.lock missing: only bundled engines are offered
+[2026-12-01 01:16:21.954] [backend] [info] TensorRT : plans en cache uniquement, constructeur désactivé
+[2026-12-01 01:16:22.212] [backend] [info] TensorRT 110500 sur NVIDIA GeForce RTX 4070 Ti (sm 8.9), 4 voies de calcul
+[2026-12-01 01:16:22.213] [app] [info] écran card1-DP-1 : MAG 272U E16 · HDR10, peak 1037 nits, average 265, black 0.00064 nit · QD-OLED (known model) · VRR on
+[2026-12-01 01:16:22.213] [app] [info] GPU : NVIDIA GeForce RTX 4070 Ti · 12 GB · Resizable BAR active, 12 GB · Tensor cores
+[2026-12-01 01:16:22.214] [app] [info] écran sur la carte du rendu (NVIDIA GeForce RTX 4070 Ti)
+[2026-12-01 01:16:22.214] [backend] [info] TensorRT : plans en cache uniquement, constructeur désactivé
+[2026-12-01 01:16:22.214] [backend] [info] TensorRT 110500 sur NVIDIA GeForce RTX 4070 Ti (sm 8.9), 4 voies de calcul
+[2026-12-01 01:16:22.230] [app] [info] backend tensorrt (NVIDIA GeForce RTX 4070 Ti) depuis stage/kirari_backend_tensorrt.so
+[2026-12-01 01:16:22.261] [backend] [info] TensorRT : plans en cache uniquement, constructeur désactivé
+[2026-12-01 01:16:22.261] [backend] [warning] TensorRT : WARNING The logger passed into createInferRuntime differs from one already registered for an existing builder, runtime, or refitter. So the current new logger is ignored, and TensorRT will use the existing one which is returned by nvinfer1::getLogger() instead.
+[2026-12-01 01:16:22.261] [backend] [info] TensorRT 110500 sur NVIDIA GeForce RTX 4070 Ti (sm 8.9), 4 voies de calcul
+[2026-12-01 01:16:22.270] [app] [info] moteur SPAN FP16 native prêt en 0.0 s (construction prévue 115 s)
+[2026-12-01 01:16:22.270] [app] [info] moteur SPAN FP16 native 2x_AnimeJaNai_HD_V3.1_Balanced_SPANF3_b8f64_unshuffle_fp16-fp16c-b308e93c3dda3c4f.span8
+[2026-12-01 01:16:23.324] [backend] [info] SPAN FP16 natif chargé : 1920×1080, sommes f16
+[2026-12-01 01:16:23.324] [backend] [info] SPAN FP16 : Winograd vertical retenu, 9.12 ms contre 11.46 ms, parité 54.8 dB
+[2026-12-01 01:16:23.324] [backend] [info] SPAN FP16 natif (NVIDIA GeForce RTX 4070 Ti) : sortie de la carte à 66.6 dB du calcul du processeur, au chargement
+[2026-12-01 01:16:23.351] [backend] [info] [prepare] temporalfix_s1_v1.1_op18_fp16-fusion1-encoder-half-540x960-90deed0d4b672c91-encode 960x540 : moteur en cache aji-v3-87a1f84e4d84800e2f5521e1207172f0593b1f12f9576e52004c22bd6e000ed2.engine
+[2026-12-01 01:16:23.351] [app] [info] moteur Temporal stabilization prêt en 0.0 s (construction prévue 19 s)
+[2026-12-01 01:16:23.351] [app] [info] moteur Temporal stabilization temporalfix_s1_v1.1_op18_fp16-fusion1-encoder-half-540x960-90deed0d4b672c91.tfixfused
+kirari-bench {"event":"build"}
+[2026-12-01 01:16:23.393] [backend] [info] [prepare] temporalfix_s1_v1.1_op18_fp16-fusion1-window-half-540x960-90deed0d4b672c91-bloc0 120x68 : moteur en cache aji-v3-c73f9a43b5f9cb3da6d1e3e5dfd0c1c930446d452a24afbf630023f30ebd0353.engine
+[2026-12-01 01:16:23.394] [backend] [info] [prepare] temporalfix_s1_v1.1_op18_fp16-fusion1-window-half-540x960-90deed0d4b672c91-bloc1 240x135 : moteur en cache aji-v3-1e35c68045666a472bea2235266c180be7080690ee7f262ffc7cd559f6a13ace.engine
+[2026-12-01 01:16:23.395] [backend] [info] [prepare] temporalfix_s1_v1.1_op18_fp16-fusion1-window-half-540x960-90deed0d4b672c91-bloc2 480x270 : moteur en cache aji-v3-d9b83bc11fc21e9ea2c64e71c12c08c40b18babc99d2784c2a6875b1e1524032.engine
+[2026-12-01 01:16:23.395] [backend] [info] [prepare] temporalfix_s1_v1.1_op18_fp16-fusion1-window-half-540x960-90deed0d4b672c91-conf 480x270 : moteur en cache aji-v3-bcaf7814e639987eba482d9d9f24ba649d1db2d859a950118ef3741182e65688.engine
+[2026-12-01 01:16:23.395] [app] [info] moteur Temporal stabilization prêt en 0.0 s (construction prévue 77 s)
+[2026-12-01 01:16:23.395] [app] [info] moteur Temporal stabilization temporalfix_s1_v1.1_op18_fp16-fusion1-window-half-540x960-90deed0d4b672c91.tfixfused
+[2026-12-01 01:16:23.414] [backend] [info] TemporalFix fusionné chargé : réseau 960×540, demi-taille
+[2026-12-01 01:16:23.427] [app] [info] stabilisation temporelle light fusionnée : temporalfix_s1_v1.1_op18_fp16.onnx en 1920x1080, réseau à demi-taille
+kirari-bench {"event":"build"}
+[2026-12-01 01:16:23.528] [backend] [info] [prepare] rife_v4.25-fusion3-1088x1920-de0fb71ae50fe082-encode 1920x1088 : moteur en cache aji-v3-4f80c5720b287b92f4fc55e7bbc1c6cb9005e0664d3eb7a5937704a864959b6f.engine
+[2026-12-01 01:16:23.571] [backend] [info] [prepare] rife_v4.25-fusion3-1088x1920-de0fb71ae50fe082-bloc0 240x136 : moteur en cache aji-v3-8814ee9a83d2dae1378d8ff16c7e25815181660163c3e23ddddc24ba0d0793a9.engine
+[2026-12-01 01:16:23.592] [backend] [info] [prepare] rife_v4.25-fusion3-1088x1920-de0fb71ae50fe082-bloc1 240x136 : moteur en cache aji-v3-f39e0d4da93c0fb13c4c9a1bab3bd71e20f1075841c9364589e8ea3b2d53c332.engine
+[2026-12-01 01:16:23.603] [backend] [info] [prepare] rife_v4.25-fusion3-1088x1920-de0fb71ae50fe082-bloc2 480x272 : moteur en cache aji-v3-da960b606640104a3455b72430f023e408bbf638de5c6ae928ccd0438b6b44f7.engine
+[2026-12-01 01:16:23.609] [backend] [info] [prepare] rife_v4.25-fusion3-1088x1920-de0fb71ae50fe082-bloc3 960x544 : moteur en cache aji-v3-f1d761da9b82101eeccd402770fc5cecab6b13714f2654915ab25fe6cfe2629e.engine
+[2026-12-01 01:16:23.611] [backend] [info] [prepare] rife_v4.25-fusion3-1088x1920-de0fb71ae50fe082-bloc4 1920x1088 : moteur en cache aji-v3-0b6ea70b157afe7afe8321e6805ac48312f4a147a8a9d3a201aa83bd78d3ebd6.engine
+[2026-12-01 01:16:23.611] [app] [info] moteur Fused RIFE prêt en 0.1 s (construction prévue 115 s)
+[2026-12-01 01:16:23.611] [app] [info] moteur Fused RIFE rife_v4.25-fusion3-1088x1920-de0fb71ae50fe082-motion.rifefused
+KR425	begin	4e5649444941204765466f7263652052545820343037302054697c736d382e397c37333462386637373032343762643165383265623561393462623033316533317c435544412031333035307c726966652d66757365643a3130383878313932303a6d6f74696f6e3a382c382c342c322c313a616a692d76332d346638306335373230623238376239326634666335356537626263316336636239303035653036363464336562376135393337373034613836343935396236662e656e67696e652c616a692d76332d383831346565396138336432646165313337386438666631366337653235383135313831363630313633633365323364646464633234626130643037393361392e656e67696e652c616a692d76332d663339653064346461393363306662313363346339613162616233626437316532306631303735383431633933363435383965386561336232643533633333322e656e67696e652c616a692d76332d646139363062363036363430313034613334353562373234333066303233653430386262663633386465356336616539323863636430343338623662343466372e656e67696e652c616a692d76332d663164373631646139623832313031656563636434303237373066633563656361623662313337313466323635343931356162323566653663666532363239652e656e67696e652c616a692d76332d306236656137306231353761666537616665383332316536383035616334383331326634613134376138613964336132303161613833626437386433656264362e656e67696e657c336562373332626533663433653561627c34352e30	60	13050	110500	63	1920	1088	7014097d86534349ea7204e9da3c5972469058a27a4b4044f8a38d2ee906adaa,3f64f3911f229e3bc56e456e7840700057f9c107da2e2e420bc6371dd4050443,50b7e71ea81b12f8e38de156da3565042645a02c4dfec765c824185f2f8d2107,8781803968bd7c047b8506ca37ec13cf9ea7438ef4f968852203858ed0e18600,8390629579ce769b09c43a20cb6b35f73a42999599fccf18237e92c71b046724,50b6112231c6142e985d45a6813efa3600c8018bad7ede0fb7186fa67ecc6810
+KR425	layer	0,0,2,0,3,16,16,16,1088,1920,544,960,0,16,1,0,1
+KR425	cand	16,16,1,1,0,0,0,0	eligible	3d7a4298	0
+KR425	pick	16,16,1,1,0,0,0,0
+KR425	end-layer	selected
+KR425	layer	0,1,0,0,16,16,16,16,544,960,544,960,16,16,1,0,1
+KR425	cand	16,16,2,1,0,0,0,0	eligible	3d11457f	0
+KR425	cand	16,16,1,1,0,0,0,0	eligible	3d1f6231	0
+KR425	pick	16,16,2,1,0,0,0,0
+KR425	end-layer	selected
+KR425	layer	0,2,0,0,16,16,16,16,544,960,544,960,16,16,1,0,1
+KR425	cand	16,16,2,1,0,0,0,0	eligible	3d13aca9	0
+KR425	cand	16,16,1,1,0,0,0,0	eligible	3d1f2a44	0
+KR425	pick	16,16,2,1,0,0,0,0
+KR425	end-layer	selected
+KR425	layer	0,3,4,0,16,4,16,16,544,960,544,960,16,0,1,0,0
+KR425	cand	16,16,2,1,0,0,0,0	eligible	3d0019dd	0
+KR425	pick	16,16,2,1,0,0,0,0
+KR425	end-layer	selected
+KR425	layer	1,0,1,0,15,96,16,96,136,240,68,120,16,96,1,0,1
+KR425	cand	16,32,1,1,0,0,0,0	eligible	3c1c965d	0
+KR425	cand	16,16,1,1,0,0,0,0	eligible	3c5482eb	0
+KR425	pick	16,32,1,1,0,0,0,0
+KR425	end-layer	selected
+KR425	layer	1,1,1,0,96,192,96,192,68,120,34,60,96,192,1,0,1
+KR425	cand	32,64,1,1,0,0,0,0	eligible	3c53767c	0
+KR425	cand	32,64,1,3,0,0,0,0	eligible	3c836be9	0
+KR425	cand	32,32,1,1,0,0,0,0	eligible	3c6549e3	0
+KR425	cand	32,32,1,2,0,0,0,0	eligible	3c9e2904	0
+KR425	cand	32,16,1,1,0,0,0,0	eligible	3cbe244c	0
+KR425	cand	16,64,1,1,0,0,0,0	eligible	3c87f721	0
+KR425	cand	16,64,1,3,0,0,0,0	eligible	3c91670d	0
+KR425	cand	16,32,1,1,0,0,0,0	eligible	3c96621e	0
+KR425	cand	16,32,1,2,0,0,0,0	eligible	3cc8a0a7	0
+KR425	cand	16,16,1,1,0,0,0,0	eligible	3d110263	0
+KR425	pick	32,64,1,1,0,0,0,0
+KR425	end-layer	selected
+KR425	layer	1,2,0,0,192,192,192,192,34,60,34,60,192,192,1,1,1
+KR425	cand	64,64,2,1,0,0,0,0	eligible	3cf610db	0
+KR425	cand	64,64,2,4,0,0,0,0	eligible	3cb53a98	0
+KR425	cand	64,64,2,1,1,0,0,0	eligible	3cf7b9e0	0
+KR425	cand	64,64,2,4,1,0,0,0	eligible	3cb85fe7	0
+KR425	cand	64,64,1,1,0,0,0,0	eligible	3c9eaf3b	0
+KR425	cand	64,64,1,3,0,0,0,0	eligible	3ca22e05	0
+KR425	cand	64,64,1,1,1,0,0,0	eligible	3cb2f4fc	0
+KR425	cand	64,64,1,3,1,0,0,0	eligible	3cb02928	0
+KR425	cand	64,32,2,1,0,0,0,0	eligible	3ca4f9d9	0
+KR425	cand	64,32,2,2,0,0,0,0	eligible	3ca98511	0
+KR425	cand	64,32,2,1,1,0,0,0	eligible	3ca7c5ac	0
+KR425	cand	64,32,2,2,1,0,0,0	eligible	3ca9f4ea	0
+KR425	cand	64,32,1,1,0,0,0,0	eligible	3c8e9b39	0
+KR425	cand	64,32,1,2,0,0,0,0	eligible	3cad03d9	0
+KR425	cand	64,32,1,1,1,0,0,0	eligible	3c91670d	0
+KR425	cand	64,32,1,2,1,0,0,0	eligible	3cb02928	0
+KR425	cand	64,16,2,1,0,0,0,0	eligible	3cabf76b	0
+KR425	cand	64,16,2,1,1,0,0,0	eligible	3caa9180	0
+KR425	cand	64,16,1,1,0,0,0,0	eligible	3cc8e3c3	0
+KR425	cand	64,16,1,1,1,0,0,0	eligible	3cd1b718	0
+KR425	cand	32,64,2,1,0,0,0,0	eligible	3d0019dd	0
+KR425	cand	32,64,2,4,0,0,0,0	eligible	3caa64c3	0
+KR425	cand	32,64,2,1,1,0,0,0	eligible	3d04d1d3	0
+KR425	cand	32,64,2,4,1,0,0,0	eligible	3cac7da1	0
+KR425	cand	32,64,1,1,0,0,0,0	eligible	3ca0c81b	0
+KR425	cand	32,64,1,3,0,0,0,0	eligible	3c9f6231	0
+KR425	cand	32,64,1,1,1,0,0,0	eligible	3ca7c5ac	0
+KR425	cand	32,64,1,3,1,0,0,0	eligible	3caa9180	0
+KR425	cand	32,32,2,1,0,0,0,0	eligible	3ca9b1ce	0
+KR425	cand	32,32,2,2,0,0,0,0	eligible	3ca6e5fa	0
+KR425	cand	32,32,2,1,1,0,0,0	eligible	3cb53a98	0
+KR425	cand	32,32,2,2,1,0,0,0	eligible	3cb2c83f	0
+KR425	cand	32,32,1,1,0,0,0,0	eligible	3c9c965d	0
+KR425	cand	32,32,1,2,0,0,0,0	eligible	3ca7c5ac	0
+KR425	cand	32,32,1,1,1,0,0,0	eligible	3ca1eae9	0
+KR425	cand	32,32,1,2,1,0,0,0	eligible	3ca7c5ac	0
+KR425	cand	32,16,2,1,0,0,0,0	eligible	3caa0b49	0
+KR425	cand	32,16,2,1,1,0,0,0	eligible	3cad5d54	0
+KR425	cand	32,16,1,1,0,0,0,0	eligible	3cb88ca4	0
+KR425	cand	32,16,1,1,1,0,0,0	eligible	3cc62e4d	0
+KR425	cand	16,64,2,1,0,0,0,0	eligible	3d18649f	0
+KR425	cand	16,64,2,4,0,0,0,0	eligible	3cbd017d	0
+KR425	cand	16,64,1,1,0,0,0,0	eligible	3cd43fd0	0
+KR425	cand	16,64,1,3,0,0,0,0	eligible	3cbb5878	0
+KR425	cand	16,32,2,1,0,0,0,0	eligible	3cceeb44	0
+KR425	cand	16,32,2,2,0,0,0,0	eligible	3caeeffc	0
+KR425	cand	16,32,1,1,0,0,0,0	eligible	3cc3bbf4	0
+KR425	cand	16,32,1,2,0,0,0,0	eligible	3cc9539c	0
+KR425	cand	16,16,2,1,0,0,0,0	eligible	3cd1b718	0
+KR425	cand	16,16,1,1,0,0,0,0	eligible	3cdce667	0
+KR425	pick	64,32,1,1,0,0,0,0
+KR425	end-layer	selected
+KR425	layer	1,3,0,0,192,192,192,192,34,60,34,60,192,192,1,1,1
+KR425	cand	64,64,2,1,0,0,0,0	eligible	3cf8dcaf	0
+KR425	cand	64,64,2,4,0,0,0,0	eligible	3cb88ca4	0
+KR425	cand	64,64,2,1,1,0,0,0	eligible	3cf8dcaf	0
+KR425	cand	64,64,2,4,1,0,0,0	eligible	3cb7acf1	0
+KR425	cand	64,64,1,1,0,0,0,0	eligible	3c9e98dd	0
+KR425	cand	64,64,1,3,0,0,0,0	eligible	3ca4f9d9	0
+KR425	cand	64,64,1,1,1,0,0,0	eligible	3cb45ae5	0
+KR425	cand	64,64,1,3,1,0,0,0	eligible	3cb02928	0
+KR425	cand	64,32,2,1,0,0,0,0	eligible	3ca6fc59	0
+KR425	cand	64,32,2,2,0,0,0,0	eligible	3caa9180	0
+KR425	cand	64,32,2,1,1,0,0,0	eligible	3ca72916	0
+KR425	cand	64,32,2,2,1,0,0,0	eligible	3caa0b49	0
+KR425	cand	64,32,1,1,0,0,0,0	eligible	3c8b32cf	0
+KR425	cand	64,32,1,2,0,0,0,0	eligible	3cacd71c	0
+KR425	cand	64,32,1,1,1,0,0,0	eligible	3c8e9b39	0
+KR425	cand	64,32,1,2,1,0,0,0	eligible	3cafcfad	0
+KR425	cand	64,16,2,1,0,0,0,0	eligible	3caa9180	0
+KR425	cand	64,16,2,1,1,0,0,0	eligible	3caa9180	0
+KR425	cand	64,16,1,1,0,0,0,0	eligible	3ccc1f70	0
+KR425	cand	64,16,1,1,1,0,0,0	eligible	3cd64250	0
+KR425	cand	32,64,2,1,0,0,0,0	eligible	3d00a015	0
+KR425	cand	32,64,2,4,0,0,0,0	eligible	3cad3097	0
+KR425	cand	32,64,2,1,1,0,0,0	eligible	3d04d1d3	0
+KR425	cand	32,64,2,4,1,0,0,0	eligible	3cacc0bd	0
+KR425	cand	32,64,1,1,0,0,0,0	eligible	3c9f6231	0
+KR425	cand	32,64,1,3,0,0,0,0	eligible	3ca1916e	0
+KR425	cand	32,64,1,1,1,0,0,0	eligible	3ca4f9d9	0
+KR425	cand	32,64,1,3,1,0,0,0	eligible	3ca4f9d9	0
+KR425	cand	32,32,2,1,0,0,0,0	eligible	3ca99b6f	0
+KR425	cand	32,32,2,2,0,0,0,0	eligible	3ca4f9d9	0
+KR425	cand	32,32,2,1,1,0,0,0	eligible	3cb2f4fc	0
+KR425	cand	32,32,2,2,1,0,0,0	eligible	3cb2b1e0	0
+KR425	cand	32,32,1,1,0,0,0,0	eligible	3c9c965d	0
+KR425	cand	32,32,1,2,0,0,0,0	eligible	3ca7c5ac	0
+KR425	cand	32,32,1,1,1,0,0,0	eligible	3ca0c81b	0
+KR425	cand	32,32,1,2,1,0,0,0	eligible	3ca7c5ac	0
+KR425	cand	32,16,2,1,0,0,0,0	eligible	3caa21a7	0
+KR425	cand	32,16,2,1,1,0,0,0	eligible	3cad5d54	0
+KR425	cand	32,16,1,1,0,0,0,0	eligible	3cba6267	0
+KR425	cand	32,16,1,1,1,0,0,0	eligible	3cc0f020	0
+KR425	cand	16,64,2,1,0,0,0,0	eligible	3d180b24	0
+KR425	cand	16,64,2,4,0,0,0,0	eligible	3cbe244c	0
+KR425	cand	16,64,1,1,0,0,0,0	eligible	3cd3fcb4	0
+KR425	cand	16,64,1,3,0,0,0,0	eligible	3cbb5878	0
+KR425	cand	16,32,2,1,0,0,0,0	eligible	3cd09449	0
+KR425	cand	16,32,2,2,0,0,0,0	eligible	3caf5fd4	0
+KR425	cand	16,32,1,1,0,0,0,0	eligible	3cc3bbf4	0
+KR425	cand	16,32,1,2,0,0,0,0	eligible	3ccdf533	0
+KR425	cand	16,16,2,1,0,0,0,0	eligible	3cd1473f	0
+KR425	cand	16,16,1,1,0,0,0,0	eligible	3cd95140	0
+KR425	pick	64,32,1,1,0,0,0,0
+KR425	end-layer	selected
+KR425	layer	1,4,0,0,192,192,192,192,34,60,34,60,192,192,1,1,1
+KR425	cand	64,64,2,1,0,0,0,0	eligible	3cf8dcaf	0
+KR425	cand	64,64,2,4,0,0,0,0	eligible	3cb5c0d0	0
+KR425	cand	64,64,2,1,1,0,0,0	eligible	3cf85677	0
+KR425	cand	64,64,2,4,1,0,0,0	eligible	3cb88ca4	0
+KR425	cand	64,64,1,1,0,0,0,0	eligible	3c9e98dd	0
+KR425	cand	64,64,1,3,0,0,0,0	eligible	3ca41a26	0
+KR425	cand	64,64,1,1,1,0,0,0	eligible	3cb49e01	0
+KR425	cand	64,64,1,3,1,0,0,0	eligible	3cb02928	0
+KR425	cand	64,32,2,1,0,0,0,0	eligible	3ca4f9d9	0
+KR425	cand	64,32,2,2,0,0,0,0	eligible	3caa9180	0
+KR425	cand	64,32,2,1,1,0,0,0	eligible	3ca7c5ac	0
+KR425	cand	64,32,2,2,1,0,0,0	eligible	3cac2428	0
+KR425	cand	64,32,1,1,0,0,0,0	eligible	3c8b75eb	0
+KR425	cand	64,32,1,2,0,0,0,0	eligible	3caced7b	0
+KR425	cand	64,32,1,1,1,0,0,0	eligible	3c9150ae	0
+KR425	cand	64,32,1,2,1,0,0,0	eligible	3caf0659	0
+KR425	cand	64,16,2,1,0,0,0,0	eligible	3caa9180	0
+KR425	cand	64,16,2,1,1,0,0,0	eligible	3caa9180	0
+KR425	cand	64,16,1,1,0,0,0,0	eligible	3ccaa327	0
+KR425	cand	64,16,1,1,1,0,0,0	eligible	3cd1b718	0
+KR425	cand	32,64,2,1,0,0,0,0	eligible	3d01c2e3	0
+KR425	cand	32,64,2,4,0,0,0,0	eligible	3cad5d54	0
+KR425	cand	32,64,2,1,1,0,0,0	eligible	3d0637bd	0
+KR425	cand	32,64,2,4,1,0,0,0	eligible	3cad5d54	0
+KR425	cand	32,64,1,1,0,0,0,0	eligible	3ca12195	0
+KR425	cand	32,64,1,3,0,0,0,0	eligible	3ca22e05	0
+KR425	cand	32,64,1,1,1,0,0,0	eligible	3ca4f9d9	0
+KR425	cand	32,64,1,3,1,0,0,0	eligible	3ca7c5ac	0
+KR425	cand	32,32,2,1,0,0,0,0	eligible	3ca7c5ac	0
+KR425	cand	32,32,2,2,0,0,0,0	eligible	3ca4f9d9	0
+KR425	cand	32,32,2,1,1,0,0,0	eligible	3cb50ddb	0
+KR425	cand	32,32,2,2,1,0,0,0	eligible	3cb2f4fc	0
+KR425	cand	32,32,1,1,0,0,0,0	eligible	3c9c965d	0
+KR425	cand	32,32,1,2,0,0,0,0	eligible	3ca7c5ac	0
+KR425	cand	32,32,1,1,1,0,0,0	eligible	3c9f6231	0
+KR425	cand	32,32,1,2,1,0,0,0	eligible	3ca7c5ac	0
+KR425	cand	32,16,2,1,0,0,0,0	eligible	3ca941f5	0
+KR425	cand	32,16,2,1,1,0,0,0	eligible	3caf0659	0
+KR425	cand	32,16,1,1,0,0,0,0	eligible	3cbb5878	0
+KR425	cand	32,16,1,1,1,0,0,0	eligible	3cc282c7	0
+KR425	cand	16,64,2,1,0,0,0,0	eligible	3d164091	0
+KR425	cand	16,64,2,4,0,0,0,0	eligible	3cbb5878	0
+KR425	cand	16,64,1,1,0,0,0,0	eligible	3cd482eb	0
+KR425	cand	16,64,1,3,0,0,0,0	eligible	3cbe244c	0
+KR425	cand	16,32,2,1,0,0,0,0	eligible	3cd0512d	0
+KR425	cand	16,32,2,2,0,0,0,0	eligible	3caf7633	0
+KR425	cand	16,32,1,1,0,0,0,0	eligible	3cc617ef	0
+KR425	cand	16,32,1,2,0,0,0,0	eligible	3ccc1f70	0
+KR425	cand	16,16,2,1,0,0,0,0	eligible	3cd1b718	0
+KR425	cand	16,16,1,1,0,0,0,0	eligible	3cdce667	0
+KR425	pick	64,32,1,1,0,0,0,0
+KR425	end-layer	selected
+KR425	layer	1,5,0,0,192,192,192,192,34,60,34,60,192,192,1,1,1
+KR425	cand	64,64,2,1,0,0,0,0	eligible	3cf610db	0
+KR425	cand	64,64,2,4,0,0,0,0	eligible	3cb56755	0
+KR425	cand	64,64,2,1,1,0,0,0	eligible	3cfac8d0	0
+KR425	cand	64,64,2,4,1,0,0,0	eligible	3cbb5878	0
+KR425	cand	64,64,1,1,0,0,0,0	eligible	3c9f6231	0
+KR425	cand	64,64,1,3,0,0,0,0	eligible	3ca4cd1b	0
+KR425	cand	64,64,1,1,1,0,0,0	eligible	3cb487a3	0
+KR425	cand	64,64,1,3,1,0,0,0	eligible	3cb1feeb	0
+KR425	cand	64,32,2,1,0,0,0,0	eligible	3ca4f9d9	0
+KR425	cand	64,32,2,2,0,0,0,0	eligible	3ca9c82d	0
+KR425	cand	64,32,2,1,1,0,0,0	eligible	3ca798ef	0
+KR425	cand	64,32,2,2,1,0,0,0	eligible	3caa4e65	0
+KR425	cand	64,32,1,1,0,0,0,0	eligible	3c8e2b60	0
+KR425	cand	64,32,1,2,0,0,0,0	eligible	3caa9180	0
+KR425	cand	64,32,1,1,1,0,0,0	eligible	3c91670d	0
+KR425	cand	64,32,1,2,1,0,0,0	eligible	3cb02928	0
+KR425	cand	64,16,2,1,0,0,0,0	eligible	3cad5d54	0
+KR425	cand	64,16,2,1,1,0,0,0	eligible	3caa9180	0
+KR425	cand	64,16,1,1,0,0,0,0	eligible	3ccacfe4	0
+KR425	cand	64,16,1,1,1,0,0,0	eligible	3cd482eb	0
+KR425	cand	32,64,2,1,0,0,0,0	eligible	3d006829	0
+KR425	cand	32,64,2,4,0,0,0,0	eligible	3cabe10c	0
+KR425	cand	32,64,2,1,1,0,0,0	eligible	3d04d1d3	0
+KR425	cand	32,64,2,4,1,0,0,0	eligible	3caced7b	0
+KR425	cand	32,64,1,1,0,0,0,0	eligible	3c9f4bd2	0
+KR425	cand	32,64,1,3,0,0,0,0	eligible	3ca164b1	0
+KR425	cand	32,64,1,1,1,0,0,0	eligible	3ca4f9d9	0
+KR425	cand	32,64,1,3,1,0,0,0	eligible	3ca755d3	0
+KR425	cand	32,32,2,1,0,0,0,0	eligible	3ca7c5ac	0
+KR425	cand	32,32,2,2,0,0,0,0	eligible	3ca4f9d9	0
+KR425	cand	32,32,2,1,1,0,0,0	eligible	3cb78034	0
+KR425	cand	32,32,2,2,1,0,0,0	eligible	3cb5c0d0	0
+KR425	cand	32,32,1,1,0,0,0,0	eligible	3c9e2904	0
+KR425	cand	32,32,1,2,0,0,0,0	eligible	3ca7c5ac	0
+KR425	cand	32,32,1,1,1,0,0,0	eligible	3ca0c81b	0
+KR425	cand	32,32,1,2,1,0,0,0	eligible	3ca7c5ac	0
+KR425	cand	32,16,2,1,0,0,0,0	eligible	3ca95853	0
+KR425	cand	32,16,2,1,1,0,0,0	eligible	3cafb94f	0
+KR425	cand	32,16,1,1,0,0,0,0	eligible	3cb75377	0
+KR425	cand	32,16,1,1,1,0,0,0	eligible	3cc0f020	0
+KR425	cand	16,64,2,1,0,0,0,0	eligible	3d16787d	0
+KR425	cand	16,64,2,4,0,0,0,0	eligible	3cbabbe1	0
+KR425	cand	16,64,1,1,0,0,0,0	eligible	3cd42971	0
+KR425	cand	16,64,1,3,0,0,0,0	eligible	3cbd9e14	0
+KR425	cand	16,32,2,1,0,0,0,0	eligible	3cceeb44	0
+KR425	cand	16,32,2,2,0,0,0,0	eligible	3caed99d	0
+KR425	cand	16,32,1,1,0,0,0,0	eligible	3cc3a595	0
+KR425	cand	16,32,1,2,0,0,0,0	eligible	3ccb9938	0
+KR425	cand	16,16,2,1,0,0,0,0	eligible	3cd15d9d	0
+KR425	cand	16,16,1,1,0,0,0,0	eligible	3cdc8cec	0
+KR425	pick	64,32,1,1,0,0,0,0
+KR425	end-layer	selected
+KR425	layer	1,6,0,0,192,192,192,192,34,60,34,60,192,192,1,1,1
+KR425	cand	64,64,2,1,0,0,0,0	eligible	3cf8dcaf	0
+KR425	cand	64,64,2,4,0,0,0,0	eligible	3cb5c0d0	0
+KR425	cand	64,64,2,1,1,0,0,0	eligible	3cf76065	0
+KR425	cand	64,64,2,4,1,0,0,0	eligible	3cb726b9	0
+KR425	cand	64,64,1,1,0,0,0,0	eligible	3c9e12a5	0
+KR425	cand	64,64,1,3,0,0,0,0	eligible	3ca22e05	0
+KR425	cand	64,64,1,1,1,0,0,0	eligible	3cb2f4fc	0
+KR425	cand	64,64,1,3,1,0,0,0	eligible	3cb2f4fc	0
+KR425	cand	64,32,2,1,0,0,0,0	eligible	3ca6e5fa	0
+KR425	cand	64,32,2,2,0,0,0,0	eligible	3ca941f5	0
+KR425	cand	64,32,2,1,1,0,0,0	eligible	3ca798ef	0
+KR425	cand	64,32,2,2,1,0,0,0	eligible	3caa64c3	0
+KR425	cand	64,32,1,1,0,0,0,0	eligible	3c8ba2a7	0
+KR425	cand	64,32,1,2,0,0,0,0	eligible	3caf7633	0
+KR425	cand	64,32,1,1,1,0,0,0	eligible	3c93d966	0
+KR425	cand	64,32,1,2,1,0,0,0	eligible	3cb02928	0
+KR425	cand	64,16,2,1,0,0,0,0	eligible	3cad5d54	0
+KR425	cand	64,16,2,1,1,0,0,0	eligible	3cad5d54	0
+KR425	cand	64,16,1,1,0,0,0,0	eligible	3ccc1f70	0
+KR425	cand	64,16,1,1,1,0,0,0	eligible	3cd74ebf	0
+KR425	cand	32,64,2,1,0,0,0,0	eligible	3d0019dd	0
+KR425	cand	32,64,2,4,0,0,0,0	eligible	3caa9180	0
+KR425	cand	32,64,2,1,1,0,0,0	eligible	3d059b27	0
+KR425	cand	32,64,2,4,1,0,0,0	eligible	3cacaa5f	0
+KR425	cand	32,64,1,1,0,0,0,0	eligible	3c9f6231	0
+KR425	cand	32,64,1,3,0,0,0,0	eligible	3ca1a7cd	0
+KR425	cand	32,64,1,1,1,0,0,0	eligible	3ca7c5ac	0
+KR425	cand	32,64,1,3,1,0,0,0	eligible	3cad5d54	0
+KR425	cand	32,32,2,1,0,0,0,0	eligible	3ca98511	0
+KR425	cand	32,32,2,2,0,0,0,0	eligible	3ca798ef	0
+KR425	cand	32,32,2,1,1,0,0,0	eligible	3cb50ddb	0
+KR425	cand	32,32,2,2,1,0,0,0	eligible	3cb2f4fc	0
+KR425	cand	32,32,1,1,0,0,0,0	eligible	3c9c965d	0
+KR425	cand	32,32,1,2,0,0,0,0	eligible	3caa4e65	0
+KR425	cand	32,32,1,1,1,0,0,0	eligible	3ca1be2b	0
+KR425	cand	32,32,1,2,1,0,0,0	eligible	3caa9180	0
+KR425	cand	32,16,2,1,0,0,0,0	eligible	3ca9b1ce	0
+KR425	cand	32,16,2,1,1,0,0,0	eligible	3cb73d18	0
+KR425	cand	32,16,1,1,0,0,0,0	eligible	3cbb4219	0
+KR425	cand	32,16,1,1,1,0,0,0	eligible	3cc0f020	0
+KR425	cand	16,64,2,1,0,0,0,0	eligible	3d16feb5	0
+KR425	cand	16,64,2,4,0,0,0,0	eligible	3cc08047	0
+KR425	cand	16,64,1,1,0,0,0,0	eligible	3cd1b718	0
+KR425	cand	16,64,1,3,0,0,0,0	eligible	3cbe244c	0
+KR425	cand	16,32,2,1,0,0,0,0	eligible	3cd10423	0
+KR425	cand	16,32,2,2,0,0,0,0	eligible	3cb02928	0
+KR425	cand	16,32,1,1,0,0,0,0	eligible	3cc687c8	0
+KR425	cand	16,32,1,2,0,0,0,0	eligible	3ccc1f70	0
+KR425	cand	16,16,2,1,0,0,0,0	eligible	3cd482eb	0
+KR425	cand	16,16,1,1,0,0,0,0	eligible	3cdce667	0
+KR425	pick	64,32,1,1,0,0,0,0
+KR425	end-layer	selected
+KR425	layer	1,7,0,0,192,192,192,192,34,60,34,60,192,192,1,1,1
+KR425	cand	64,64,2,1,0,0,0,0	eligible	3cf776c4	0
+KR425	cand	64,64,2,4,0,0,0,0	eligible	3cb45ae5	0
+KR425	cand	64,64,2,1,1,0,0,0	eligible	3cf88334	0
+KR425	cand	64,64,2,4,1,0,0,0	eligible	3cbabbe1	0
+KR425	cand	64,64,1,1,0,0,0,0	eligible	3c9ec59a	0
+KR425	cand	64,64,1,3,0,0,0,0	eligible	3ca4f9d9	0
+KR425	cand	64,64,1,1,1,0,0,0	eligible	3cb2f4fc	0
+KR425	cand	64,64,1,3,1,0,0,0	eligible	3cb02928	0
+KR425	cand	64,32,2,1,0,0,0,0	eligible	3ca6cf9b	0
+KR425	cand	64,32,2,2,0,0,0,0	eligible	3cac50e5	0
+KR425	cand	64,32,2,1,1,0,0,0	eligible	3ca78291	0
+KR425	cand	64,32,2,2,1,0,0,0	eligible	3caa4e65	0
+KR425	cand	64,32,1,1,0,0,0,0	eligible	3c8dfea3	0
+KR425	cand	64,32,1,2,0,0,0,0	eligible	3caa9180	0
+KR425	cand	64,32,1,1,1,0,0,0	eligible	3c90f733	0
+KR425	cand	64,32,1,2,1,0,0,0	eligible	3caf1cb8	0
+KR425	cand	64,16,2,1,0,0,0,0	eligible	3caa9180	0
+KR425	cand	64,16,2,1,1,0,0,0	eligible	3cac6743	0
+KR425	cand	64,16,1,1,0,0,0,0	eligible	3cc9539c	0
+KR425	cand	64,16,1,1,1,0,0,0	eligible	3cd0d765	0
+KR425	cand	32,64,2,1,0,0,0,0	eligible	3cffda40	0
+KR425	cand	32,64,2,4,0,0,0,0	eligible	3caa9180	0
+KR425	cand	32,64,2,1,1,0,0,0	eligible	3d05f4a1	0
+KR425	cand	32,64,2,4,1,0,0,0	eligible	3cad1a38	0
+KR425	cand	32,64,1,1,0,0,0,0	eligible	3ca0c81b	0
+KR425	cand	32,64,1,3,0,0,0,0	eligible	3ca22e05	0
+KR425	cand	32,64,1,1,1,0,0,0	eligible	3ca65fc2	0
+KR425	cand	32,64,1,3,1,0,0,0	eligible	3ca4f9d9	0
+KR425	cand	32,32,2,1,0,0,0,0	eligible	3ca7c5ac	0
+KR425	cand	32,32,2,2,0,0,0,0	eligible	3ca6fc59	0
+KR425	cand	32,32,2,1,1,0,0,0	eligible	3cb2f4fc	0
+KR425	cand	32,32,2,2,1,0,0,0	eligible	3cb2c83f	0
+KR425	cand	32,32,1,1,0,0,0,0	eligible	3c9c965d	0
+KR425	cand	32,32,1,2,0,0,0,0	eligible	3ca98511	0
+KR425	cand	32,32,1,1,1,0,0,0	eligible	3ca14e52	0
+KR425	cand	32,32,1,2,1,0,0,0	eligible	3ca7c5ac	0
+KR425	cand	32,16,2,1,0,0,0,0	eligible	3caa9180	0
+KR425	cand	32,16,2,1,1,0,0,0	eligible	3cafcfad	0
+KR425	cand	32,16,1,1,0,0,0,0	eligible	3cbabbe1	0
+KR425	cand	32,16,1,1,1,0,0,0	eligible	3cc08047	0
+KR425	cand	16,64,2,1,0,0,0,0	eligible	3d16b069	0
+KR425	cand	16,64,2,4,0,0,0,0	eligible	3cbb5878	0
+KR425	cand	16,64,1,1,0,0,0,0	eligible	3cd33360	0
+KR425	cand	16,64,1,3,0,0,0,0	eligible	3cbdb473	0
+KR425	cand	16,32,2,1,0,0,0,0	eligible	3cdce667	0
+KR425	cand	16,32,2,2,0,0,0,0	eligible	3cb02928	0
+KR425	cand	16,32,1,1,0,0,0,0	eligible	3cc5a815	0
+KR425	cand	16,32,1,2,0,0,0,0	eligible	3ccc1f70	0
+KR425	cand	16,16,2,1,0,0,0,0	eligible	3cd1b718	0
+KR425	cand	16,16,1,1,0,0,0,0	eligible	3cda1a93	0
+KR425	pick	64,32,1,1,0,0,0,0
+KR425	end-layer	selected
+KR425	layer	1,8,0,0,192,192,192,192,34,60,34,60,192,192,1,1,1
+KR425	cand	64,64,2,1,0,0,0,0	eligible	3cf8dcaf	0
+KR425	cand	64,64,2,4,0,0,0,0	eligible	3cb57db4	0
+KR425	cand	64,64,2,1,1,0,0,0	eligible	3cf776c4	0
+KR425	cand	64,64,2,4,1,0,0,0	eligible	3cb7d9af	0
+KR425	cand	64,64,1,1,0,0,0,0	eligible	3c9f6231	0
+KR425	cand	64,64,1,3,0,0,0,0	eligible	3ca22e05	0
+KR425	cand	64,64,1,1,1,0,0,0	eligible	3cb2f4fc	0
+KR425	cand	64,64,1,3,1,0,0,0	eligible	3caffc6b	0
+KR425	cand	64,32,2,1,0,0,0,0	eligible	3ca4f9d9	0
+KR425	cand	64,32,2,2,0,0,0,0	eligible	3caa9180	0
+KR425	cand	64,32,2,1,1,0,0,0	eligible	3ca7c5ac	0
+KR425	cand	64,32,2,2,1,0,0,0	eligible	3caa9180	0
+KR425	cand	64,32,1,1,0,0,0,0	eligible	3c8bcf65	0
+KR425	cand	64,32,1,2,0,0,0,0	eligible	3cad5d54	0
+KR425	cand	64,32,1,1,1,0,0,0	eligible	3c91670d	0
+KR425	cand	64,32,1,2,1,0,0,0	eligible	3cac9400	0
+KR425	cand	64,16,2,1,0,0,0,0	eligible	3cad5d54	0
+KR425	cand	64,16,2,1,1,0,0,0	eligible	3cac2428	0
+KR425	cand	64,16,1,1,0,0,0,0	eligible	3ccc1f70	0
+KR425	cand	64,16,1,1,1,0,0,0	eligible	3cd43fd0	0
+KR425	cand	32,64,2,1,0,0,0,0	eligible	3d00a015	0
+KR425	cand	32,64,2,4,0,0,0,0	eligible	3caa9180	0
+KR425	cand	32,64,2,1,1,0,0,0	eligible	3d04bb75	0
+KR425	cand	32,64,2,4,1,0,0,0	eligible	3cac7da1	0
+KR425	cand	32,64,1,1,0,0,0,0	eligible	3c9f4bd2	0
+KR425	cand	32,64,1,3,0,0,0,0	eligible	3ca1be2b	0
+KR425	cand	32,64,1,1,1,0,0,0	eligible	3ca7c5ac	0
+KR425	cand	32,64,1,3,1,0,0,0	eligible	3ca6a2de	0
+KR425	cand	32,32,2,1,0,0,0,0	eligible	3ca941f5	0
+KR425	cand	32,32,2,2,0,0,0,0	eligible	3ca68c7f	0
+KR425	cand	32,32,2,1,1,0,0,0	eligible	3cb56755	0
+KR425	cand	32,32,2,2,1,0,0,0	eligible	3cb49e01	0
+KR425	cand	32,32,1,1,0,0,0,0	eligible	3c9c965d	0
+KR425	cand	32,32,1,2,0,0,0,0	eligible	3ca7c5ac	0
+KR425	cand	32,32,1,1,1,0,0,0	eligible	3ca1a7cd	0
+KR425	cand	32,32,1,2,1,0,0,0	eligible	3ca7c5ac	0
+KR425	cand	32,16,2,1,0,0,0,0	eligible	3caa9180	0
+KR425	cand	32,16,2,1,1,0,0,0	eligible	3cb1e88c	0
+KR425	cand	32,16,1,1,0,0,0,0	eligible	3cbb5878	0
+KR425	cand	32,16,1,1,1,0,0,0	eligible	3cc3bbf4	0
+KR425	cand	16,64,2,1,0,0,0,0	eligible	3d16bb99	0
+KR425	cand	16,64,2,4,0,0,0,0	eligible	3cbb5878	0
+KR425	cand	16,64,1,1,0,0,0,0	eligible	3cd3601d	0
+KR425	cand	16,64,1,3,0,0,0,0	eligible	3cbb5878	0
+KR425	cand	16,32,2,1,0,0,0,0	eligible	3cceeb44	0
+KR425	cand	16,32,2,2,0,0,0,0	eligible	3cad5d54	0
+KR425	cand	16,32,1,1,0,0,0,0	eligible	3cc5a815	0
+KR425	cand	16,32,1,2,0,0,0,0	eligible	3cc9539c	0
+KR425	cand	16,16,2,1,0,0,0,0	eligible	3cd482eb	0
+KR425	cand	16,16,1,1,0,0,0,0	eligible	3cdce667	0
+KR425	pick	64,32,1,1,0,0,0,0
+KR425	end-layer	selected
+KR425	layer	1,9,0,0,192,192,192,192,34,60,34,60,192,192,1,1,1
+KR425	cand	64,64,2,1,0,0,0,0	eligible	3cf89993	0
+KR425	cand	64,64,2,4,0,0,0,0	eligible	3cb2f4fc	0
+KR425	cand	64,64,2,1,1,0,0,0	eligible	3cf78d23	0
+KR425	cand	64,64,2,4,1,0,0,0	eligible	3cb88ca4	0
+KR425	cand	64,64,1,1,0,0,0,0	eligible	3c9f1f15	0
+KR425	cand	64,64,1,3,0,0,0,0	eligible	3ca3ed69	0
+KR425	cand	64,64,1,1,1,0,0,0	eligible	3cb2f4fc	0
+KR425	cand	64,64,1,3,1,0,0,0	eligible	3cb2c83f	0
+KR425	cand	64,32,2,1,0,0,0,0	eligible	3ca67621	0
+KR425	cand	64,32,2,2,0,0,0,0	eligible	3caa9180	0
+KR425	cand	64,32,2,1,1,0,0,0	eligible	3ca7c5ac	0
+KR425	cand	64,32,2,2,1,0,0,0	eligible	3caa9180	0
+KR425	cand	64,32,1,1,0,0,0,0	eligible	3c8bcf65	0
+KR425	cand	64,32,1,2,0,0,0,0	eligible	3caa9180	0
+KR425	cand	64,32,1,1,1,0,0,0	eligible	3c90e0d5	0
+KR425	cand	64,32,1,2,1,0,0,0	eligible	3cad1a38	0
+KR425	cand	64,16,2,1,0,0,0,0	eligible	3cacaa5f	0
+KR425	cand	64,16,2,1,1,0,0,0	eligible	3cacc0bd	0
+KR425	cand	64,16,1,1,0,0,0,0	eligible	3ccbaf97	0
+KR425	cand	64,16,1,1,1,0,0,0	eligible	3cd482eb	0
+KR425	cand	32,64,2,1,0,0,0,0	eligible	3cfe7457	0
+KR425	cand	32,64,2,4,0,0,0,0	eligible	3caa7b21	0
+KR425	cand	32,64,2,1,1,0,0,0	eligible	3d04d1d3	0
+KR425	cand	32,64,2,4,1,0,0,0	eligible	3cad5d54	0
+KR425	cand	32,64,1,1,0,0,0,0	eligible	3c9f6231	0
+KR425	cand	32,64,1,3,0,0,0,0	eligible	3ca22e05	0
+KR425	cand	32,64,1,1,1,0,0,0	eligible	3ca4f9d9	0
+KR425	cand	32,64,1,3,1,0,0,0	eligible	3ca64964	0
+KR425	cand	32,32,2,1,0,0,0,0	eligible	3ca95853	0
+KR425	cand	32,32,2,2,0,0,0,0	eligible	3ca4f9d9	0
+KR425	cand	32,32,2,1,1,0,0,0	eligible	3cb2f4fc	0
+KR425	cand	32,32,2,2,1,0,0,0	eligible	3cb4cabf	0
+KR425	cand	32,32,1,1,0,0,0,0	eligible	3c9bf9c6	0
+KR425	cand	32,32,1,2,0,0,0,0	eligible	3ca9b1ce	0
+KR425	cand	32,32,1,1,1,0,0,0	eligible	3c9f6231	0
+KR425	cand	32,32,1,2,1,0,0,0	eligible	3ca7c5ac	0
+KR425	cand	32,16,2,1,0,0,0,0	eligible	3ca92b96	0
+KR425	cand	32,16,2,1,1,0,0,0	eligible	3cafe60c	0
+KR425	cand	32,16,1,1,0,0,0,0	eligible	3cb88ca4	0
+KR425	cand	32,16,1,1,1,0,0,0	eligible	3cc0f020	0
+KR425	cand	16,64,2,1,0,0,0,0	eligible	3d1598cb	0
+KR425	cand	16,64,2,4,0,0,0,0	eligible	3cbd2e3b	0
+KR425	cand	16,64,1,1,0,0,0,0	eligible	3cd482eb	0
+KR425	cand	16,64,1,3,0,0,0,0	eligible	3cbafefd	0
+KR425	cand	16,32,2,1,0,0,0,0	eligible	3ccebe87	0
+KR425	cand	16,32,2,2,0,0,0,0	eligible	3cafe60c	0
+KR425	cand	16,32,1,1,0,0,0,0	eligible	3cc3bbf4	0
+KR425	cand	16,32,1,2,0,0,0,0	eligible	3cc93d3d	0
+KR425	cand	16,16,2,1,0,0,0,0	eligible	3cd1b718	0
+KR425	cand	16,16,1,1,0,0,0,0	eligible	3cdb96dc	0
+KR425	pick	64,32,1,1,0,0,0,0
+KR425	end-layer	selected
+KR425	layer	1,10,3,0,192,52,192,64,34,60,34,60,192,56,4,0,0
+KR425	cand	64,64,2,1,0,0,0,0	eligible	3c7ba883	0
+KR425	cand	64,64,2,3,0,0,0,0	eligible	3c879da7	0
+KR425	cand	64,64,1,1,0,0,0,0	eligible	3c62d789	0
+KR425	cand	64,64,1,2,0,0,0,0	eligible	3c80a015	0
+KR425	cand	64,32,2,1,0,0,0,0	eligible	3c7ba883	0
+KR425	cand	64,32,2,2,0,0,0,0	eligible	3ca22e05	0
+KR425	cand	64,32,1,1,0,0,0,0	eligible	3c5482eb	0
+KR425	cand	64,16,2,1,0,0,0,0	eligible	3cb26ec4	0
+KR425	cand	64,16,1,1,0,0,0,0	eligible	3c93c307	0
+KR425	cand	32,64,2,1,0,0,0,0	eligible	3c890391	0
+KR425	cand	32,64,2,3,0,0,0,0	eligible	3c82a295	0
+KR425	cand	32,64,1,1,0,0,0,0	eligible	3c7610db	0
+KR425	cand	32,64,1,2,0,0,0,0	eligible	3c8232bd	0
+KR425	cand	32,32,2,1,0,0,0,0	eligible	3c8637bd	0
+KR425	cand	32,32,2,2,0,0,0,0	eligible	3c8637bd	0
+KR425	cand	32,32,1,1,0,0,0,0	eligible	3c5fb23b	0
+KR425	cand	32,16,2,1,0,0,0,0	eligible	3c836be9	0
+KR425	cand	32,16,1,1,0,0,0,0	eligible	3c8637bd	0
+KR425	cand	16,64,2,1,0,0,0,0	eligible	3cac7da1	0
+KR425	cand	16,64,2,3,0,0,0,0	eligible	3c91670d	0
+KR425	cand	16,64,1,1,0,0,0,0	eligible	3c88d6d4	0
+KR425	cand	16,64,1,2,0,0,0,0	eligible	3c93c307	0
+KR425	cand	16,32,2,1,0,0,0,0	eligible	3c994451	0
+KR425	cand	16,32,2,2,0,0,0,0	eligible	3c9bf9c6	0
+KR425	cand	16,32,1,1,0,0,0,0	eligible	3c7ac8d0	0
+KR425	cand	16,16,2,1,0,0,0,0	eligible	3c9f6231	0
+KR425	cand	16,16,1,1,0,0,0,0	eligible	3ca6cf9b	0
+KR425	pick	64,32,1,1,0,0,0,0
+KR425	end-layer	selected
+KR425	layer	2,0,1,0,28,64,32,64,136,240,68,120,32,64,1,0,1
+KR425	cand	32,64,1,1,0,0,0,0	eligible	3c0f7aeb	0
+KR425	cand	32,64,1,2,0,0,0,0	eligible	3c47c0f4	0
+KR425	cand	32,32,1,1,0,0,0,0	eligible	3c1bb6aa	0
+KR425	cand	32,16,1,1,0,0,0,0	eligible	3c5a1a93	0
+KR425	cand	16,64,1,1,0,0,0,0	eligible	3c1a2403	0
+KR425	cand	16,64,1,2,0,0,0,0	eligible	3c43bbf4	0
+KR425	cand	16,32,1,1,0,0,0,0	eligible	3c217b0f	0
+KR425	cand	16,16,1,1,0,0,0,0	eligible	3c7ba883	0
+KR425	pick	32,64,1,1,0,0,0,0
+KR425	end-layer	selected
+KR425	layer	2,1,1,0,64,128,64,128,68,120,34,60,64,128,1,0,1
+KR425	cand	32,64,1,1,0,0,0,0	eligible	3c11670d	0
+KR425	cand	32,64,1,4,0,0,0,0	eligible	3c4e0b91	0
+KR425	cand	32,32,1,1,0,0,0,0	eligible	3c21a7cd	0
+KR425	cand	32,32,1,2,0,0,0,0	eligible	3c385fe7	0
+KR425	cand	32,16,1,1,0,0,0,0	eligible	3c707933	0
+KR425	cand	16,64,1,1,0,0,0,0	eligible	3c3bb1f3	0
+KR425	cand	16,64,1,4,0,0,0,0	eligible	3c4308ff	0
+KR425	cand	16,32,1,1,0,0,0,0	eligible	3c42af84	0
+KR425	cand	16,32,1,2,0,0,0,0	eligible	3c3e244c	0
+KR425	cand	16,16,1,1,0,0,0,0	eligible	3c6fc63d	0
+KR425	pick	32,64,1,1,0,0,0,0
+KR425	end-layer	selected
+KR425	layer	2,2,0,0,128,128,128,128,34,60,34,60,128,128,1,1,1
+KR425	cand	64,64,2,1,0,0,0,0	eligible	3cb24207	0
+KR425	cand	64,64,2,6,0,0,0,0	eligible	3c7ba883	0
+KR425	cand	64,64,2,1,1,0,0,0	eligible	3cb02928	0
+KR425	cand	64,64,2,6,1,0,0,0	eligible	3c80a015	0
+KR425	cand	64,64,1,1,0,0,0,0	eligible	3c5fb23b	0
+KR425	cand	64,64,1,4,0,0,0,0	eligible	3c5eff47	0
+KR425	cand	64,64,1,1,1,0,0,0	eligible	3c7ba883	0
+KR425	cand	64,64,1,4,1,0,0,0	eligible	3c701fb8	0
+KR425	cand	64,32,2,1,0,0,0,0	eligible	3c5fb23b	0
+KR425	cand	64,32,2,3,0,0,0,0	eligible	3c635dc1	0
+KR425	cand	64,32,2,1,1,0,0,0	eligible	3c5e1f94	0
+KR425	cand	64,32,2,3,1,0,0,0	eligible	3c633104	0
+KR425	cand	64,32,1,1,0,0,0,0	eligible	3c49539c	0
+KR425	cand	64,32,1,2,0,0,0,0	eligible	3c43bbf4	0
+KR425	cand	64,32,1,1,1,0,0,0	eligible	3c49539c	0
+KR425	cand	64,32,1,2,1,0,0,0	eligible	3c43bbf4	0
+KR425	cand	64,16,2,1,0,0,0,0	eligible	3c5a1a93	0
+KR425	cand	64,16,2,2,0,0,0,0	eligible	3c707933	0
+KR425	cand	64,16,2,1,1,0,0,0	eligible	3c5a1a93	0
+KR425	cand	64,16,2,2,1,0,0,0	eligible	3c6549e3	0
+KR425	cand	64,16,1,1,0,0,0,0	eligible	3c49539c	0
+KR425	cand	64,16,1,1,1,0,0,0	eligible	3c4308ff	0
+KR425	cand	32,64,2,1,0,0,0,0	eligible	3cb88ca4	0
+KR425	cand	32,64,2,6,0,0,0,0	eligible	3c6ae18b	0
+KR425	cand	32,64,2,1,1,0,0,0	eligible	3cbe244c	0
+KR425	cand	32,64,2,6,1,0,0,0	eligible	3c6ae18b	0
+KR425	cand	32,64,1,1,0,0,0,0	eligible	3c6496ed	0
+KR425	cand	32,64,1,4,0,0,0,0	eligible	3c4e384f	0
+KR425	cand	32,64,1,1,1,0,0,0	eligible	3c6ae18b	0
+KR425	cand	32,64,1,4,1,0,0,0	eligible	3c4db217	0
+KR425	cand	32,32,2,1,0,0,0,0	eligible	3c686f31	0
+KR425	cand	32,32,2,3,0,0,0,0	eligible	3c53a339	0
+KR425	cand	32,32,2,1,1,0,0,0	eligible	3c7610db	0
+KR425	cand	32,32,2,3,1,0,0,0	eligible	3c5ce667	0
+KR425	cand	32,32,1,1,0,0,0,0	eligible	3c5a1a93	0
+KR425	cand	32,32,1,2,0,0,0,0	eligible	3c49539c	0
+KR425	cand	32,32,1,1,1,0,0,0	eligible	3c5fb23b	0
+KR425	cand	32,32,1,2,1,0,0,0	eligible	3c49539c	0
+KR425	cand	32,16,2,1,0,0,0,0	eligible	3c627e0f	0
+KR425	cand	32,16,2,2,0,0,0,0	eligible	3c4eeb44	0
+KR425	cand	32,16,2,1,1,0,0,0	eligible	3c635dc1	0
+KR425	cand	32,16,2,2,1,0,0,0	eligible	3c6815b7	0
+KR425	cand	32,16,1,1,0,0,0,0	eligible	3c4eeb44	0
+KR425	cand	32,16,1,1,1,0,0,0	eligible	3c48cd64	0
+KR425	cand	16,64,2,1,0,0,0,0	eligible	3cd74ebf	0
+KR425	cand	16,64,2,6,0,0,0,0	eligible	3c80a015	0
+KR425	cand	16,64,1,1,0,0,0,0	eligible	3c9432e1	0
+KR425	cand	16,64,1,4,0,0,0,0	eligible	3c704c75	0
+KR425	cand	16,32,2,1,0,0,0,0	eligible	3c8e9b39	0
+KR425	cand	16,32,2,3,0,0,0,0	eligible	3c59edd5	0
+KR425	cand	16,32,1,1,0,0,0,0	eligible	3c8637bd	0
+KR425	cand	16,32,1,2,0,0,0,0	eligible	3c58b4a9	0
+KR425	cand	16,16,2,1,0,0,0,0	eligible	3c8bcf65	0
+KR425	cand	16,16,2,2,0,0,0,0	eligible	3c7ba883	0
+KR425	cand	16,16,1,1,0,0,0,0	eligible	3c880d80	0
+KR425	pick	64,16,1,1,1,0,0,0
+KR425	end-layer	selected
+KR425	layer	2,3,0,0,128,128,128,128,34,60,34,60,128,128,1,1,1
+KR425	cand	64,64,2,1,0,0,0,0	eligible	3cb24207	0
+KR425	cand	64,64,2,6,0,0,0,0	eligible	3c7fad83	0
+KR425	cand	64,64,2,1,1,0,0,0	eligible	3cb24207	0
+KR425	cand	64,64,2,6,1,0,0,0	eligible	3c80a015	0
+KR425	cand	64,64,1,1,0,0,0,0	eligible	3c5fb23b	0
+KR425	cand	64,64,1,4,0,0,0,0	eligible	3c5e1f94	0
+KR425	cand	64,64,1,1,1,0,0,0	eligible	3c7ba883	0
+KR425	cand	64,64,1,4,1,0,0,0	eligible	3c74aaf0	0
+KR425	cand	64,32,2,1,0,0,0,0	eligible	3c633104	0
+KR425	cand	64,32,2,3,0,0,0,0	eligible	3c5fb23b	0
+KR425	cand	64,32,2,1,1,0,0,0	eligible	3c5fb23b	0
+KR425	cand	64,32,2,3,1,0,0,0	eligible	3c5f857d	0
+KR425	cand	64,32,1,1,0,0,0,0	eligible	3c49539c	0
+KR425	cand	64,32,1,2,0,0,0,0	eligible	3c470e00	0
+KR425	cand	64,32,1,1,1,0,0,0	eligible	3c481a6f	0
+KR425	cand	64,32,1,2,1,0,0,0	eligible	3c43bbf4	0
+KR425	cand	64,16,2,1,0,0,0,0	eligible	3c5a1a93	0
+KR425	cand	64,16,2,2,0,0,0,0	eligible	3c7610db	0
+KR425	cand	64,16,2,1,1,0,0,0	eligible	3c5a1a93	0
+KR425	cand	64,16,2,2,1,0,0,0	eligible	3c5fb23b	0
+KR425	cand	64,16,1,1,0,0,0,0	eligible	3c49539c	0
+KR425	cand	64,16,1,1,1,0,0,0	eligible	3c43bbf4	0
+KR425	cand	32,64,2,1,0,0,0,0	eligible	3cb84988	0
+KR425	cand	32,64,2,6,0,0,0,0	eligible	3c6ae18b	0
+KR425	cand	32,64,2,1,1,0,0,0	eligible	3cbf73d7	0
+KR425	cand	32,64,2,6,1,0,0,0	eligible	3c6dda1c	0
+KR425	cand	32,64,1,1,0,0,0,0	eligible	3c6410b7	0
+KR425	cand	32,64,1,4,0,0,0,0	eligible	3c4eeb44	0
+KR425	cand	32,64,1,1,1,0,0,0	eligible	3c6ae18b	0
+KR425	cand	32,64,1,4,1,0,0,0	eligible	3c49539c	0
+KR425	cand	32,32,2,1,0,0,0,0	eligible	3c6ab4cd	0
+KR425	cand	32,32,2,3,0,0,0,0	eligible	3c4eeb44	0
+KR425	cand	32,32,2,1,1,0,0,0	eligible	3c798fa4	0
+KR425	cand	32,32,2,3,1,0,0,0	eligible	3c5a1a93	0
+KR425	cand	32,32,1,1,0,0,0,0	eligible	3c5f857d	0
+KR425	cand	32,32,1,2,0,0,0,0	eligible	3c49539c	0
+KR425	cand	32,32,1,1,1,0,0,0	eligible	3c6410b7	0
+KR425	cand	32,32,1,2,1,0,0,0	eligible	3c49539c	0
+KR425	cand	32,16,2,1,0,0,0,0	eligible	3c6549e3	0
+KR425	cand	32,16,2,2,0,0,0,0	eligible	3c52c387	0
+KR425	cand	32,16,2,1,1,0,0,0	eligible	3c5f857d	0
+KR425	cand	32,16,2,2,1,0,0,0	eligible	3c6549e3	0
+KR425	cand	32,16,1,1,0,0,0,0	eligible	3c523d4f	0
+KR425	cand	32,16,1,1,1,0,0,0	eligible	3c479437	0
+KR425	cand	16,64,2,1,0,0,0,0	eligible	3cd66f0d	0
+KR425	cand	16,64,2,6,0,0,0,0	eligible	3c82cf53	0
+KR425	cand	16,64,1,1,0,0,0,0	eligible	3c9598cb	0
+KR425	cand	16,64,1,4,0,0,0,0	eligible	3c6f6cc3	0
+KR425	cand	16,32,2,1,0,0,0,0	eligible	3c909db9	0
+KR425	cand	16,32,2,3,0,0,0,0	eligible	3c5a1a93	0
+KR425	cand	16,32,1,1,0,0,0,0	eligible	3c8637bd	0
+KR425	cand	16,32,1,2,0,0,0,0	eligible	3c5482eb	0
+KR425	cand	16,16,2,1,0,0,0,0	eligible	3c8bcf65	0
+KR425	cand	16,16,2,2,0,0,0,0	eligible	3c7a9c13	0
+KR425	cand	16,16,1,1,0,0,0,0	eligible	3c878749	0
+KR425	pick	64,32,1,2,1,0,0,0
+KR425	end-layer	selected
+KR425	layer	2,4,0,0,128,128,128,128,34,60,34,60,128,128,1,1,1
+KR425	cand	64,64,2,1,0,0,0,0	eligible	3cb22ba8	0
+KR425	cand	64,64,2,6,0,0,0,0	eligible	3c7e7457	0
+KR425	cand	64,64,2,1,1,0,0,0	eligible	3cb29b81	0
+KR425	cand	64,64,2,6,1,0,0,0	eligible	3c83126f	0
+KR425	cand	64,64,1,1,0,0,0,0	eligible	3c5fb23b	0
+KR425	cand	64,64,1,4,0,0,0,0	eligible	3c5dc619	0
+KR425	cand	64,64,1,1,1,0,0,0	eligible	3c7ba883	0
+KR425	cand	64,64,1,4,1,0,0,0	eligible	3c734507	0
+KR425	cand	64,32,2,1,0,0,0,0	eligible	3c5fb23b	0
+KR425	cand	64,32,2,3,0,0,0,0	eligible	3c5fb23b	0
+KR425	cand	64,32,2,1,1,0,0,0	eligible	3c5fb23b	0
+KR425	cand	64,32,2,3,1,0,0,0	eligible	3c630447	0
+KR425	cand	64,32,1,1,0,0,0,0	eligible	3c46b485	0
+KR425	cand	64,32,1,2,0,0,0,0	eligible	3c43bbf4	0
+KR425	cand	64,32,1,1,1,0,0,0	eligible	3c481a6f	0
+KR425	cand	64,32,1,2,1,0,0,0	eligible	3c4687c8	0
+KR425	cand	64,16,2,1,0,0,0,0	eligible	3c5a1a93	0
+KR425	cand	64,16,2,2,0,0,0,0	eligible	3c78dcaf	0
+KR425	cand	64,16,2,1,1,0,0,0	eligible	3c5a1a93	0
+KR425	cand	64,16,2,2,1,0,0,0	eligible	3c635dc1	0
+KR425	cand	64,16,1,1,0,0,0,0	eligible	3c4926df	0
+KR425	cand	64,16,1,1,1,0,0,0	eligible	3c3e244c	0
+KR425	cand	32,64,2,1,0,0,0,0	eligible	3cb88ca4	0
+KR425	cand	32,64,2,6,0,0,0,0	eligible	3c69a85f	0
+KR425	cand	32,64,2,1,1,0,0,0	eligible	3cbfa094	0
+KR425	cand	32,64,2,6,1,0,0,0	eligible	3c6ff2fb	0
+KR425	cand	32,64,1,1,0,0,0,0	eligible	3c6549e3	0
+KR425	cand	32,64,1,4,0,0,0,0	eligible	3c4d589c	0
+KR425	cand	32,64,1,1,1,0,0,0	eligible	3c6e8d11	0
+KR425	cand	32,64,1,4,1,0,0,0	eligible	3c4d2bdf	0
+KR425	cand	32,32,2,1,0,0,0,0	eligible	3c6549e3	0
+KR425	cand	32,32,2,3,0,0,0,0	eligible	3c53767c	0
+KR425	cand	32,32,2,1,1,0,0,0	eligible	3c7610db	0
+KR425	cand	32,32,2,3,1,0,0,0	eligible	3c5dc619	0
+KR425	cand	32,32,1,1,0,0,0,0	eligible	3c5d1324	0
+KR425	cand	32,32,1,2,0,0,0,0	eligible	3c49539c	0
+KR425	cand	32,32,1,1,1,0,0,0	eligible	3c6549e3	0
+KR425	cand	32,32,1,2,1,0,0,0	eligible	3c4d2bdf	0
+KR425	cand	32,16,2,1,0,0,0,0	eligible	3c63e3f9	0
+KR425	cand	32,16,2,2,0,0,0,0	eligible	3c5482eb	0
+KR425	cand	32,16,2,1,1,0,0,0	eligible	3c635dc1	0
+KR425	cand	32,16,2,2,1,0,0,0	eligible	3c6549e3	0
+KR425	cand	32,16,1,1,0,0,0,0	eligible	3c51e3d4	0
+KR425	cand	32,16,1,1,1,0,0,0	eligible	3c4687c8	0
+KR425	cand	16,64,2,1,0,0,0,0	eligible	3cd6dee7	0
+KR425	cand	16,64,2,6,0,0,0,0	eligible	3c836be9	0
+KR425	cand	16,64,1,1,0,0,0,0	eligible	3c9598cb	0
+KR425	cand	16,64,1,4,0,0,0,0	eligible	3c707933	0
+KR425	cand	16,32,2,1,0,0,0,0	eligible	3c905a9d	0
+KR425	cand	16,32,2,3,0,0,0,0	eligible	3c5a1a93	0
+KR425	cand	16,32,1,1,0,0,0,0	eligible	3c87ca64	0
+KR425	cand	16,32,1,2,0,0,0,0	eligible	3c585b2f	0
+KR425	cand	16,16,2,1,0,0,0,0	eligible	3c8bcf65	0
+KR425	cand	16,16,2,2,0,0,0,0	eligible	3c7a4298	0
+KR425	cand	16,16,1,1,0,0,0,0	eligible	3c8637bd	0
+KR425	pick	64,16,1,1,1,0,0,0
+KR425	end-layer	selected
+KR425	layer	2,5,0,0,128,128,128,128,34,60,34,60,128,128,1,1,1
+KR425	cand	64,64,2,1,0,0,0,0	eligible	3cb24207	0
+KR425	cand	64,64,2,6,0,0,0,0	eligible	3c7f274c	0
+KR425	cand	64,64,2,1,1,0,0,0	eligible	3cb26ec4	0
+KR425	cand	64,64,2,6,1,0,0,0	eligible	3c7fda40	0
+KR425	cand	64,64,1,1,0,0,0,0	eligible	3c5fb23b	0
+KR425	cand	64,64,1,4,0,0,0,0	eligible	3c5fb23b	0
+KR425	cand	64,64,1,1,1,0,0,0	eligible	3c7ba883	0
+KR425	cand	64,64,1,4,1,0,0,0	eligible	3c739e81	0
+KR425	cand	64,32,2,1,0,0,0,0	eligible	3c64c3ab	0
+KR425	cand	64,32,2,3,0,0,0,0	eligible	3c643d74	0
+KR425	cand	64,32,2,1,1,0,0,0	eligible	3c6410b7	0
+KR425	cand	64,32,2,3,1,0,0,0	eligible	3c638a7f	0
+KR425	cand	64,32,1,1,0,0,0,0	eligible	3c481a6f	0
+KR425	cand	64,32,1,2,0,0,0,0	eligible	3c43bbf4	0
+KR425	cand	64,32,1,1,1,0,0,0	eligible	3c4873e9	0
+KR425	cand	64,32,1,2,1,0,0,0	eligible	3c43bbf4	0
+KR425	cand	64,16,2,1,0,0,0,0	eligible	3c5a1a93	0
+KR425	cand	64,16,2,2,0,0,0,0	eligible	3c7610db	0
+KR425	cand	64,16,2,1,1,0,0,0	eligible	3c5a1a93	0
+KR425	cand	64,16,2,2,1,0,0,0	eligible	3c63e3f9	0
+KR425	cand	64,16,1,1,0,0,0,0	eligible	3c470e00	0
+KR425	cand	64,16,1,1,1,0,0,0	eligible	3c411cdd	0
+KR425	cand	32,64,2,1,0,0,0,0	eligible	3cb81ccb	0
+KR425	cand	32,64,2,6,0,0,0,0	eligible	3c6ae18b	0
+KR425	cand	32,64,2,1,1,0,0,0	eligible	3cc08047	0
+KR425	cand	32,64,2,6,1,0,0,0	eligible	3c707933	0
+KR425	cand	32,64,1,1,0,0,0,0	eligible	3c6410b7	0
+KR425	cand	32,64,1,4,0,0,0,0	eligible	3c4e650c	0
+KR425	cand	32,64,1,1,1,0,0,0	eligible	3c6ae18b	0
+KR425	cand	32,64,1,4,1,0,0,0	eligible	3c4cd264	0
+KR425	cand	32,32,2,1,0,0,0,0	eligible	3c6815b7	0
+KR425	cand	32,32,2,3,0,0,0,0	eligible	3c4eeb44	0
+KR425	cand	32,32,2,1,1,0,0,0	eligible	3c7a9c13	0
+KR425	cand	32,32,2,3,1,0,0,0	eligible	3c5a1a93	0
+KR425	cand	32,32,1,1,0,0,0,0	eligible	3c5a1a93	0
+KR425	cand	32,32,1,2,0,0,0,0	eligible	3c49539c	0
+KR425	cand	32,32,1,1,1,0,0,0	eligible	3c651d25	0
+KR425	cand	32,32,1,2,1,0,0,0	eligible	3c4db217	0
+KR425	cand	32,16,2,1,0,0,0,0	eligible	3c63e3f9	0
+KR425	cand	32,16,2,2,0,0,0,0	eligible	3c531d01	0
+KR425	cand	32,16,2,1,1,0,0,0	eligible	3c62aacc	0
+KR425	cand	32,16,2,2,1,0,0,0	eligible	3c6549e3	0
+KR425	cand	32,16,1,1,0,0,0,0	eligible	3c4eeb44	0
+KR425	cand	32,16,1,1,1,0,0,0	eligible	3c43bbf4	0
+KR425	cand	16,64,2,1,0,0,0,0	eligible	3cd658af	0
+KR425	cand	16,64,2,6,0,0,0,0	eligible	3c83558b	0
+KR425	cand	16,64,1,1,0,0,0,0	eligible	3c9432e1	0
+KR425	cand	16,64,1,4,0,0,0,0	eligible	3c707933	0
+KR425	cand	16,32,2,1,0,0,0,0	eligible	3c8e9b39	0
+KR425	cand	16,32,2,3,0,0,0,0	eligible	3c5a1a93	0
+KR425	cand	16,32,1,1,0,0,0,0	eligible	3c883a3d	0
+KR425	cand	16,32,1,2,0,0,0,0	eligible	3c57d4f7	0
+KR425	cand	16,16,2,1,0,0,0,0	eligible	3c8dbb87	0
+KR425	cand	16,16,2,2,0,0,0,0	eligible	3c7efa8f	0
+KR425	cand	16,16,1,1,0,0,0,0	eligible	3c8637bd	0
+KR425	pick	64,16,1,1,1,0,0,0
+KR425	end-layer	selected
+KR425	layer	2,6,0,0,128,128,128,128,34,60,34,60,128,128,1,1,1
+KR425	cand	64,64,2,1,0,0,0,0	eligible	3cb2c83f	0
+KR425	cand	64,64,2,6,0,0,0,0	eligible	3c7ba883	0
+KR425	cand	64,64,2,1,1,0,0,0	eligible	3cb2b1e0	0
+KR425	cand	64,64,2,6,1,0,0,0	eligible	3c80a015	0
+KR425	cand	64,64,1,1,0,0,0,0	eligible	3c5fb23b	0
+KR425	cand	64,64,1,4,0,0,0,0	eligible	3c5fb23b	0
+KR425	cand	64,64,1,1,1,0,0,0	eligible	3c7ba883	0
+KR425	cand	64,64,1,4,1,0,0,0	eligible	3c707933	0
+KR425	cand	64,32,2,1,0,0,0,0	eligible	3c5fb23b	0
+KR425	cand	64,32,2,3,0,0,0,0	eligible	3c5fb23b	0
+KR425	cand	64,32,2,1,1,0,0,0	eligible	3c5eff47	0
+KR425	cand	64,32,2,3,1,0,0,0	eligible	3c5fb23b	0
+KR425	cand	64,32,1,1,0,0,0,0	eligible	3c48fa21	0
+KR425	cand	64,32,1,2,0,0,0,0	eligible	3c4308ff	0
+KR425	cand	64,32,1,1,1,0,0,0	eligible	3c49539c	0
+KR425	cand	64,32,1,2,1,0,0,0	eligible	3c43bbf4	0
+KR425	cand	64,16,2,1,0,0,0,0	eligible	3c5d3fe1	0
+KR425	cand	64,16,2,2,0,0,0,0	eligible	3c7b224b	0
+KR425	cand	64,16,2,1,1,0,0,0	eligible	3c5a1a93	0
+KR425	cand	64,16,2,2,1,0,0,0	eligible	3c63b73c	0
+KR425	cand	64,16,1,1,0,0,0,0	eligible	3c473abc	0
+KR425	cand	64,16,1,1,1,0,0,0	eligible	3c3e244c	0
+KR425	cand	32,64,2,1,0,0,0,0	eligible	3cba78c5	0
+KR425	cand	32,64,2,6,0,0,0,0	eligible	3c6dda1c	0
+KR425	cand	32,64,2,1,1,0,0,0	eligible	3cc026cc	0
+KR425	cand	32,64,2,6,1,0,0,0	eligible	3c707933	0
+KR425	cand	32,64,1,1,0,0,0,0	eligible	3c6549e3	0
+KR425	cand	32,64,1,4,0,0,0,0	eligible	3c4cff21	0
+KR425	cand	32,64,1,1,1,0,0,0	eligible	3c6ee68c	0
+KR425	cand	32,64,1,4,1,0,0,0	eligible	3c4e650c	0
+KR425	cand	32,32,2,1,0,0,0,0	eligible	3c6549e3	0
+KR425	cand	32,32,2,3,0,0,0,0	eligible	3c51e3d4	0
+KR425	cand	32,32,2,1,1,0,0,0	eligible	3c78dcaf	0
+KR425	cand	32,32,2,3,1,0,0,0	eligible	3c5d3fe1	0
+KR425	cand	32,32,1,1,0,0,0,0	eligible	3c5a1a93	0
+KR425	cand	32,32,1,2,0,0,0,0	eligible	3c4c4c2d	0
+KR425	cand	32,32,1,1,1,0,0,0	eligible	3c5fb23b	0
+KR425	cand	32,32,1,2,1,0,0,0	eligible	3c49539c	0
+KR425	cand	32,16,2,1,0,0,0,0	eligible	3c627e0f	0
+KR425	cand	32,16,2,2,0,0,0,0	eligible	3c5482eb	0
+KR425	cand	32,16,2,1,1,0,0,0	eligible	3c5fb23b	0
+KR425	cand	32,16,2,2,1,0,0,0	eligible	3c6549e3	0
+KR425	cand	32,16,1,1,0,0,0,0	eligible	3c4ebe87	0
+KR425	cand	32,16,1,1,1,0,0,0	eligible	3c476779	0
+KR425	cand	16,64,2,1,0,0,0,0	eligible	3cd6c888	0
+KR425	cand	16,64,2,6,0,0,0,0	eligible	3c82491b	0
+KR425	cand	16,64,1,1,0,0,0,0	eligible	3c964bbf	0
+KR425	cand	16,64,1,4,0,0,0,0	eligible	3c707933	0
+KR425	cand	16,32,2,1,0,0,0,0	eligible	3c909db9	0
+KR425	cand	16,32,2,3,0,0,0,0	eligible	3c5a1a93	0
+KR425	cand	16,32,1,1,0,0,0,0	eligible	3c87e0c3	0
+KR425	cand	16,32,1,2,0,0,0,0	eligible	3c5a1a93	0
+KR425	cand	16,16,2,1,0,0,0,0	eligible	3c8bcf65	0
+KR425	cand	16,16,2,2,0,0,0,0	eligible	3c7ba883	0
+KR425	cand	16,16,1,1,0,0,0,0	eligible	3c87f721	0
+KR425	pick	64,16,1,1,1,0,0,0
+KR425	end-layer	selected
+KR425	layer	2,7,0,0,128,128,128,128,34,60,34,60,128,128,1,1,1
+KR425	cand	64,64,2,1,0,0,0,0	eligible	3cb26ec4	0
+KR425	cand	64,64,2,6,0,0,0,0	eligible	3c7efa8f	0
+KR425	cand	64,64,2,1,1,0,0,0	eligible	3cb28523	0
+KR425	cand	64,64,2,6,1,0,0,0	eligible	3c80a015	0
+KR425	cand	64,64,1,1,0,0,0,0	eligible	3c5ed289	0
+KR425	cand	64,64,1,4,0,0,0,0	eligible	3c5e4c51	0
+KR425	cand	64,64,1,1,1,0,0,0	eligible	3c7ba883	0
+KR425	cand	64,64,1,4,1,0,0,0	eligible	3c707933	0
+KR425	cand	64,32,2,1,0,0,0,0	eligible	3c633104	0
+KR425	cand	64,32,2,3,0,0,0,0	eligible	3c5fb23b	0
+KR425	cand	64,32,2,1,1,0,0,0	eligible	3c5f58c0	0
+KR425	cand	64,32,2,3,1,0,0,0	eligible	3c62d789	0
+KR425	cand	64,32,1,1,0,0,0,0	eligible	3c48a0a7	0
+KR425	cand	64,32,1,2,0,0,0,0	eligible	3c43bbf4	0
+KR425	cand	64,32,1,1,1,0,0,0	eligible	3c470e00	0
+KR425	cand	64,32,1,2,1,0,0,0	eligible	3c49539c	0
+KR425	cand	64,16,2,1,0,0,0,0	eligible	3c5ce667	0
+KR425	cand	64,16,2,2,0,0,0,0	eligible	3c79e91d	0
+KR425	cand	64,16,2,1,1,0,0,0	eligible	3c5dc619	0
+KR425	cand	64,16,2,2,1,0,0,0	eligible	3c62aacc	0
+KR425	cand	64,16,1,1,0,0,0,0	eligible	3c46b485	0
+KR425	cand	64,16,1,1,1,0,0,0	eligible	3c3d9e14	0
+KR425	cand	32,64,2,1,0,0,0,0	eligible	3cb88ca4	0
+KR425	cand	32,64,2,6,0,0,0,0	eligible	3c6dad5f	0
+KR425	cand	32,64,2,1,1,0,0,0	eligible	3cbe244c	0
+KR425	cand	32,64,2,6,1,0,0,0	eligible	3c701fb8	0
+KR425	cand	32,64,1,1,0,0,0,0	eligible	3c6410b7	0
+KR425	cand	32,64,1,4,0,0,0,0	eligible	3c4db217	0
+KR425	cand	32,64,1,1,1,0,0,0	eligible	3c6e06d9	0
+KR425	cand	32,64,1,4,1,0,0,0	eligible	3c4e650c	0
+KR425	cand	32,32,2,1,0,0,0,0	eligible	3c6549e3	0
+KR425	cand	32,32,2,3,0,0,0,0	eligible	3c51b718	0
+KR425	cand	32,32,2,1,1,0,0,0	eligible	3c7610db	0
+KR425	cand	32,32,2,3,1,0,0,0	eligible	3c5ed289	0
+KR425	cand	32,32,1,1,0,0,0,0	eligible	3c5a1a93	0
+KR425	cand	32,32,1,2,0,0,0,0	eligible	3c49539c	0
+KR425	cand	32,32,1,1,1,0,0,0	eligible	3c635dc1	0
+KR425	cand	32,32,1,2,1,0,0,0	eligible	3c49539c	0
+KR425	cand	32,16,2,1,0,0,0,0	eligible	3c6496ed	0
+KR425	cand	32,16,2,2,0,0,0,0	eligible	3c542971	0
+KR425	cand	32,16,2,1,1,0,0,0	eligible	3c627e0f	0
+KR425	cand	32,16,2,2,1,0,0,0	eligible	3c6549e3	0
+KR425	cand	32,16,1,1,0,0,0,0	eligible	3c4eeb44	0
+KR425	cand	32,16,1,1,1,0,0,0	eligible	3c438f37	0
+KR425	cand	16,64,2,1,0,0,0,0	eligible	3cd69bcb	0
+KR425	cand	16,64,2,6,0,0,0,0	eligible	3c80a015	0
+KR425	cand	16,64,1,1,0,0,0,0	eligible	3c9432e1	0
+KR425	cand	16,64,1,4,0,0,0,0	eligible	3c707933	0
+KR425	cand	16,32,2,1,0,0,0,0	eligible	3c91670d	0
+KR425	cand	16,32,2,3,0,0,0,0	eligible	3c59945c	0
+KR425	cand	16,32,1,1,0,0,0,0	eligible	3c8823df	0
+KR425	cand	16,32,1,2,0,0,0,0	eligible	3c57d4f7	0
+KR425	cand	16,16,2,1,0,0,0,0	eligible	3c8e2b60	0
+KR425	cand	16,16,2,2,0,0,0,0	eligible	3c7a15db	0
+KR425	cand	16,16,1,1,0,0,0,0	eligible	3c8637bd	0
+KR425	pick	64,16,1,1,1,0,0,0
+KR425	end-layer	selected
+KR425	layer	2,8,0,0,128,128,128,128,34,60,34,60,128,128,1,1,1
+KR425	cand	64,64,2,1,0,0,0,0	eligible	3cb2f4fc	0
+KR425	cand	64,64,2,6,0,0,0,0	eligible	3c7fda40	0
+KR425	cand	64,64,2,1,1,0,0,0	eligible	3cb2f4fc	0
+KR425	cand	64,64,2,6,1,0,0,0	eligible	3c80a015	0
+KR425	cand	64,64,1,1,0,0,0,0	eligible	3c5fb23b	0
+KR425	cand	64,64,1,4,0,0,0,0	eligible	3c5e4c51	0
+KR425	cand	64,64,1,1,1,0,0,0	eligible	3c7ba883	0
+KR425	cand	64,64,1,4,1,0,0,0	eligible	3c707933	0
+KR425	cand	64,32,2,1,0,0,0,0	eligible	3c5fb23b	0
+KR425	cand	64,32,2,3,0,0,0,0	eligible	3c62d789	0
+KR425	cand	64,32,2,1,1,0,0,0	eligible	3c5fb23b	0
+KR425	cand	64,32,2,3,1,0,0,0	eligible	3c5fb23b	0
+KR425	cand	64,32,1,1,0,0,0,0	eligible	3c47edb1	0
+KR425	cand	64,32,1,2,0,0,0,0	eligible	3c476779	0
+KR425	cand	64,32,1,1,1,0,0,0	eligible	3c476779	0
+KR425	cand	64,32,1,2,1,0,0,0	eligible	3c48cd64	0
+KR425	cand	64,16,2,1,0,0,0,0	eligible	3c5a1a93	0
+KR425	cand	64,16,2,2,0,0,0,0	eligible	3c7a9c13	0
+KR425	cand	64,16,2,1,1,0,0,0	eligible	3c5d995c	0
+KR425	cand	64,16,2,2,1,0,0,0	eligible	3c633104	0
+KR425	cand	64,16,1,1,0,0,0,0	eligible	3c47c0f4	0
+KR425	cand	64,16,1,1,1,0,0,0	eligible	3c42294c	0
+KR425	cand	32,64,2,1,0,0,0,0	eligible	3cb7f00d	0
+KR425	cand	32,64,2,6,0,0,0,0	eligible	3c6ae18b	0
+KR425	cand	32,64,2,1,1,0,0,0	eligible	3cc026cc	0
+KR425	cand	32,64,2,6,1,0,0,0	eligible	3c707933	0
+KR425	cand	32,64,1,1,0,0,0,0	eligible	3c646a31	0
+KR425	cand	32,64,1,4,0,0,0,0	eligible	3c4e650c	0
+KR425	cand	32,64,1,1,1,0,0,0	eligible	3c6eb9cf	0
+KR425	cand	32,64,1,4,1,0,0,0	eligible	3c4c4c2d	0
+KR425	cand	32,32,2,1,0,0,0,0	eligible	3c6549e3	0
+KR425	cand	32,32,2,3,0,0,0,0	eligible	3c523d4f	0
+KR425	cand	32,32,2,1,1,0,0,0	eligible	3c7610db	0
+KR425	cand	32,32,2,3,1,0,0,0	eligible	3c5fb23b	0
+KR425	cand	32,32,1,1,0,0,0,0	eligible	3c5d1324	0
+KR425	cand	32,32,1,2,0,0,0,0	eligible	3c48472c	0
+KR425	cand	32,32,1,1,1,0,0,0	eligible	3c6549e3	0
+KR425	cand	32,32,1,2,1,0,0,0	eligible	3c49539c	0
+KR425	cand	32,16,2,1,0,0,0,0	eligible	3c6410b7	0
+KR425	cand	32,16,2,2,0,0,0,0	eligible	3c5482eb	0
+KR425	cand	32,16,2,1,1,0,0,0	eligible	3c63b73c	0
+KR425	cand	32,16,2,2,1,0,0,0	eligible	3c6549e3	0
+KR425	cand	32,16,1,1,0,0,0,0	eligible	3c4eeb44	0
+KR425	cand	32,16,1,1,1,0,0,0	eligible	3c47c0f4	0
+KR425	cand	16,64,2,1,0,0,0,0	eligible	3cd6856c	0
+KR425	cand	16,64,2,6,0,0,0,0	eligible	3c80a015	0
+KR425	cand	16,64,1,1,0,0,0,0	eligible	3c9432e1	0
+KR425	cand	16,64,1,4,0,0,0,0	eligible	3c707933	0
+KR425	cand	16,32,2,1,0,0,0,0	eligible	3c8e9b39	0
+KR425	cand	16,32,2,3,0,0,0,0	eligible	3c59c119	0
+KR425	cand	16,32,1,1,0,0,0,0	eligible	3c87f721	0
+KR425	cand	16,32,1,2,0,0,0,0	eligible	3c5a1a93	0
+KR425	cand	16,16,2,1,0,0,0,0	eligible	3c8bcf65	0
+KR425	cand	16,16,2,2,0,0,0,0	eligible	3c7ba883	0
+KR425	cand	16,16,1,1,0,0,0,0	eligible	3c87f721	0
+KR425	pick	64,16,1,1,1,0,0,0
+KR425	end-layer	selected
+KR425	layer	2,9,0,0,128,128,128,128,34,60,34,60,128,128,1,1,1
+KR425	cand	64,64,2,1,0,0,0,0	eligible	3cb2de9d	0
+KR425	cand	64,64,2,6,0,0,0,0	eligible	3c80303c	0
+KR425	cand	64,64,2,1,1,0,0,0	eligible	3cb2f4fc	0
+KR425	cand	64,64,2,6,1,0,0,0	eligible	3c80a015	0
+KR425	cand	64,64,1,1,0,0,0,0	eligible	3c5fb23b	0
+KR425	cand	64,64,1,4,0,0,0,0	eligible	3c5dc619	0
+KR425	cand	64,64,1,1,1,0,0,0	eligible	3c7ba883	0
+KR425	cand	64,64,1,4,1,0,0,0	eligible	3c707933	0
+KR425	cand	64,32,2,1,0,0,0,0	eligible	3c5f58c0	0
+KR425	cand	64,32,2,3,0,0,0,0	eligible	3c5fb23b	0
+KR425	cand	64,32,2,1,1,0,0,0	eligible	3c5fb23b	0
+KR425	cand	64,32,2,3,1,0,0,0	eligible	3c5fb23b	0
+KR425	cand	64,32,1,1,0,0,0,0	eligible	3c49539c	0
+KR425	cand	64,32,1,2,0,0,0,0	eligible	3c43bbf4	0
+KR425	cand	64,32,1,1,1,0,0,0	eligible	3c4873e9	0
+KR425	cand	64,32,1,2,1,0,0,0	eligible	3c43bbf4	0
+KR425	cand	64,16,2,1,0,0,0,0	eligible	3c5dc619	0
+KR425	cand	64,16,2,2,0,0,0,0	eligible	3c7610db	0
+KR425	cand	64,16,2,1,1,0,0,0	eligible	3c5e1f94	0
+KR425	cand	64,16,2,2,1,0,0,0	eligible	3c633104	0
+KR425	cand	64,16,1,1,0,0,0,0	eligible	3c43bbf4	0
+KR425	cand	64,16,1,1,1,0,0,0	eligible	3c3e244c	0
+KR425	cand	32,64,2,1,0,0,0,0	eligible	3cb87645	0
+KR425	cand	32,64,2,6,0,0,0,0	eligible	3c6e06d9	0
+KR425	cand	32,64,2,1,1,0,0,0	eligible	3cbe244c	0
+KR425	cand	32,64,2,6,1,0,0,0	eligible	3c6f4005	0
+KR425	cand	32,64,1,1,0,0,0,0	eligible	3c651d25	0
+KR425	cand	32,64,1,4,0,0,0,0	eligible	3c4dded4	0
+KR425	cand	32,64,1,1,1,0,0,0	eligible	3c6e3397	0
+KR425	cand	32,64,1,4,1,0,0,0	eligible	3c4eeb44	0
+KR425	cand	32,32,2,1,0,0,0,0	eligible	3c684274	0
+KR425	cand	32,32,2,3,0,0,0,0	eligible	3c4eeb44	0
+KR425	cand	32,32,2,1,1,0,0,0	eligible	3c78dcaf	0
+KR425	cand	32,32,2,3,1,0,0,0	eligible	3c5d6c9f	0
+KR425	cand	32,32,1,1,0,0,0,0	eligible	3c5a1a93	0
+KR425	cand	32,32,1,2,0,0,0,0	eligible	3c49539c	0
+KR425	cand	32,32,1,1,1,0,0,0	eligible	3c63e3f9	0
+KR425	cand	32,32,1,2,1,0,0,0	eligible	3c49539c	0
+KR425	cand	32,16,2,1,0,0,0,0	eligible	3c627e0f	0
+KR425	cand	32,16,2,2,0,0,0,0	eligible	3c53a339	0
+KR425	cand	32,16,2,1,1,0,0,0	eligible	3c625151	0
+KR425	cand	32,16,2,2,1,0,0,0	eligible	3c6549e3	0
+KR425	cand	32,16,1,1,0,0,0,0	eligible	3c4eeb44	0
+KR425	cand	32,16,1,1,1,0,0,0	eligible	3c43bbf4	0
+KR425	cand	16,64,2,1,0,0,0,0	eligible	3cd6856c	0
+KR425	cand	16,64,2,6,0,0,0,0	eligible	3c83126f	0
+KR425	cand	16,64,1,1,0,0,0,0	eligible	3c9432e1	0
+KR425	cand	16,64,1,4,0,0,0,0	eligible	3c707933	0
+KR425	cand	16,32,2,1,0,0,0,0	eligible	3c9432e1	0
+KR425	cand	16,32,2,3,0,0,0,0	eligible	3c5fb23b	0
+KR425	cand	16,32,1,1,0,0,0,0	eligible	3c8866fb	0
+KR425	cand	16,32,1,2,0,0,0,0	eligible	3c5d1324	0
+KR425	cand	16,16,2,1,0,0,0,0	eligible	3c8bcf65	0
+KR425	cand	16,16,2,2,0,0,0,0	eligible	3c7b4f08	0
+KR425	cand	16,16,1,1,0,0,0,0	eligible	3c88509c	0
+KR425	pick	64,16,1,1,1,0,0,0
+KR425	end-layer	selected
+KR425	layer	2,10,3,0,128,52,128,64,34,60,34,60,128,56,4,0,0
+KR425	cand	64,64,2,1,0,0,0,0	eligible	3c3b8535	0
+KR425	cand	64,64,2,3,0,0,0,0	eligible	3c7a6f55	0
+KR425	cand	64,64,1,1,0,0,0,0	eligible	3c27c5ac	0
+KR425	cand	64,64,1,2,0,0,0,0	eligible	3c4eeb44	0
+KR425	cand	64,32,2,1,0,0,0,0	eligible	3c388ca4	0
+KR425	cand	64,32,2,2,0,0,0,0	eligible	3c7610db	0
+KR425	cand	64,32,1,1,0,0,0,0	eligible	3c2041e3	0
+KR425	cand	64,16,2,1,0,0,0,0	eligible	3c7ba883	0
+KR425	cand	64,16,1,1,0,0,0,0	eligible	3c52f044	0
+KR425	cand	32,64,2,1,0,0,0,0	eligible	3c43bbf4	0
+KR425	cand	32,64,2,3,0,0,0,0	eligible	3c6ae18b	0
+KR425	cand	32,64,1,1,0,0,0,0	eligible	3c364708	0
+KR425	cand	32,64,1,2,0,0,0,0	eligible	3c5482eb	0
+KR425	cand	32,32,2,1,0,0,0,0	eligible	3c42294c	0
+KR425	cand	32,32,2,2,0,0,0,0	eligible	3c5a1a93	0
+KR425	cand	32,32,1,1,0,0,0,0	eligible	3c27c5ac	0
+KR425	cand	32,16,2,1,0,0,0,0	eligible	3c43bbf4	0
+KR425	cand	32,16,1,1,0,0,0,0	eligible	3c49539c	0
+KR425	cand	16,64,2,1,0,0,0,0	eligible	3c74d7ad	0
+KR425	cand	16,64,2,3,0,0,0,0	eligible	3c80a015	0
+KR425	cand	16,64,1,1,0,0,0,0	eligible	3c48472c	0
+KR425	cand	16,64,1,2,0,0,0,0	eligible	3c6e6054	0
+KR425	cand	16,32,2,1,0,0,0,0	eligible	3c5f2c03	0
+KR425	cand	16,32,2,2,0,0,0,0	eligible	3c7ba883	0
+KR425	cand	16,32,1,1,0,0,0,0	eligible	3c321549	0
+KR425	cand	16,16,2,1,0,0,0,0	eligible	3c6549e3	0
+KR425	cand	16,16,1,1,0,0,0,0	eligible	3c707933	0
+KR425	pick	64,32,1,1,0,0,0,0
+KR425	end-layer	selected
+KR425	layer	3,0,1,0,28,48,32,48,272,480,136,240,32,48,1,0,1
+KR425	cand	32,16,1,1,0,0,0,0	eligible	3d0205ff	0
+KR425	cand	16,16,1,1,0,0,0,0	eligible	3d18649f	0
+KR425	pick	32,16,1,1,0,0,0,0
+KR425	end-layer	selected
+KR425	layer	3,1,1,0,48,96,48,96,136,240,68,120,48,96,1,0,1
+KR425	cand	16,32,1,1,0,0,0,0	eligible	3cac9400	0
+KR425	cand	16,16,1,1,0,0,0,0	eligible	3d00a015	0
+KR425	pick	16,32,1,1,0,0,0,0
+KR425	end-layer	selected
+KR425	layer	3,2,0,0,96,96,96,96,68,120,68,120,96,96,1,1,1
+KR425	cand	32,32,2,1,0,0,0,0	eligible	3c90443f	0
+KR425	cand	32,32,2,2,0,0,0,0	eligible	3cb5c0d0	0
+KR425	cand	32,32,2,1,1,0,0,0	eligible	3c9c965d	0
+KR425	cand	32,32,2,2,1,0,0,0	eligible	3cf610db	0
+KR425	cand	32,32,1,1,0,0,0,0	eligible	3c93532f	0
+KR425	cand	32,32,1,1,1,0,0,0	eligible	3c93532f	0
+KR425	cand	32,16,2,1,0,0,0,0	eligible	3ca4f9d9	0
+KR425	cand	32,16,2,1,1,0,0,0	eligible	3cc0f020	0
+KR425	cand	32,16,1,1,0,0,0,0	eligible	3ca91537	0
+KR425	cand	32,16,1,1,1,0,0,0	eligible	3cad3097	0
+KR425	cand	16,32,2,1,0,0,0,0	eligible	3c9c965d	0
+KR425	cand	16,32,2,2,0,0,0,0	eligible	3cc0f020	0
+KR425	cand	16,32,1,1,0,0,0,0	eligible	3cb5c0d0	0
+KR425	cand	16,16,2,1,0,0,0,0	eligible	3cbe244c	0
+KR425	cand	16,16,1,1,0,0,0,0	eligible	3cd1b718	0
+KR425	pick	32,32,2,1,0,0,0,0
+KR425	end-layer	selected
+KR425	layer	3,3,0,0,96,96,96,96,68,120,68,120,96,96,1,1,1
+KR425	cand	32,32,2,1,0,0,0,0	eligible	3c92e355	0
+KR425	cand	32,32,2,2,0,0,0,0	eligible	3cb52439	0
+KR425	cand	32,32,2,1,1,0,0,0	eligible	3c9c965d	0
+KR425	cand	32,32,2,2,1,0,0,0	eligible	3cf610db	0
+KR425	cand	32,32,1,1,0,0,0,0	eligible	3c941c82	0
+KR425	cand	32,32,1,1,1,0,0,0	eligible	3c9432e1	0
+KR425	cand	32,16,2,1,0,0,0,0	eligible	3ca95853	0
+KR425	cand	32,16,2,1,1,0,0,0	eligible	3cc08047	0
+KR425	cand	32,16,1,1,0,0,0,0	eligible	3ca96eb2	0
+KR425	cand	32,16,1,1,1,0,0,0	eligible	3cad5d54	0
+KR425	cand	16,32,2,1,0,0,0,0	eligible	3c9c965d	0
+KR425	cand	16,32,2,2,0,0,0,0	eligible	3cbe244c	0
+KR425	cand	16,32,1,1,0,0,0,0	eligible	3cb5c0d0	0
+KR425	cand	16,16,2,1,0,0,0,0	eligible	3cbe244c	0
+KR425	cand	16,16,1,1,0,0,0,0	eligible	3cd1473f	0
+KR425	pick	32,32,2,1,0,0,0,0
+KR425	end-layer	selected
+KR425	layer	3,4,0,0,96,96,96,96,68,120,68,120,96,96,1,1,1
+KR425	cand	32,32,2,1,0,0,0,0	eligible	3c913a4f	0
+KR425	cand	32,32,2,2,0,0,0,0	eligible	3cb5c0d0	0
+KR425	cand	32,32,2,1,1,0,0,0	eligible	3c9e98dd	0
+KR425	cand	32,32,2,2,1,0,0,0	eligible	3cf07933	0
+KR425	cand	32,32,1,1,0,0,0,0	eligible	3c931013	0
+KR425	cand	32,32,1,1,1,0,0,0	eligible	3c93698d	0
+KR425	cand	32,16,2,1,0,0,0,0	eligible	3ca91537	0
+KR425	cand	32,16,2,1,1,0,0,0	eligible	3cbe244c	0
+KR425	cand	32,16,1,1,0,0,0,0	eligible	3ca4f9d9	0
+KR425	cand	32,16,1,1,1,0,0,0	eligible	3cad5d54	0
+KR425	cand	16,32,2,1,0,0,0,0	eligible	3c9c965d	0
+KR425	cand	16,32,2,2,0,0,0,0	eligible	3cbf8a35	0
+KR425	cand	16,32,1,1,0,0,0,0	eligible	3cb4e11d	0
+KR425	cand	16,16,2,1,0,0,0,0	eligible	3cc0f020	0
+KR425	cand	16,16,1,1,0,0,0,0	eligible	3cd1b718	0
+KR425	pick	32,32,2,1,0,0,0,0
+KR425	end-layer	selected
+KR425	layer	3,5,0,0,96,96,96,96,68,120,68,120,96,96,1,1,1
+KR425	cand	32,32,2,1,0,0,0,0	eligible	3c9123f1	0
+KR425	cand	32,32,2,2,0,0,0,0	eligible	3cb5c0d0	0
+KR425	cand	32,32,2,1,1,0,0,0	eligible	3c9c965d	0
+KR425	cand	32,32,2,2,1,0,0,0	eligible	3cf34507	0
+KR425	cand	32,32,1,1,0,0,0,0	eligible	3c93d966	0
+KR425	cand	32,32,1,1,1,0,0,0	eligible	3c93698d	0
+KR425	cand	32,16,2,1,0,0,0,0	eligible	3ca92b96	0
+KR425	cand	32,16,2,1,1,0,0,0	eligible	3cc0f020	0
+KR425	cand	32,16,1,1,0,0,0,0	eligible	3ca72916	0
+KR425	cand	32,16,1,1,1,0,0,0	eligible	3cad5d54	0
+KR425	cand	16,32,2,1,0,0,0,0	eligible	3c9c7ffe	0
+KR425	cand	16,32,2,2,0,0,0,0	eligible	3cbe244c	0
+KR425	cand	16,32,1,1,0,0,0,0	eligible	3cb2f4fc	0
+KR425	cand	16,16,2,1,0,0,0,0	eligible	3cbe244c	0
+KR425	cand	16,16,1,1,0,0,0,0	eligible	3cd173fc	0
+KR425	pick	32,32,2,1,0,0,0,0
+KR425	end-layer	selected
+KR425	layer	3,6,0,0,96,96,96,96,68,120,68,120,96,96,1,1,1
+KR425	cand	32,32,2,1,0,0,0,0	eligible	3c91670d	0
+KR425	cand	32,32,2,2,0,0,0,0	eligible	3cb7c350	0
+KR425	cand	32,32,2,1,1,0,0,0	eligible	3c9e827e	0
+KR425	cand	32,32,2,2,1,0,0,0	eligible	3cf58aa3	0
+KR425	cand	32,32,1,1,0,0,0,0	eligible	3c92ccf7	0
+KR425	cand	32,32,1,1,1,0,0,0	eligible	3c92e355	0
+KR425	cand	32,16,2,1,0,0,0,0	eligible	3ca4f9d9	0
+KR425	cand	32,16,2,1,1,0,0,0	eligible	3cc0d9c1	0
+KR425	cand	32,16,1,1,0,0,0,0	eligible	3ca7c5ac	0
+KR425	cand	32,16,1,1,1,0,0,0	eligible	3cad5d54	0
+KR425	cand	16,32,2,1,0,0,0,0	eligible	3c9c965d	0
+KR425	cand	16,32,2,2,0,0,0,0	eligible	3cbe244c	0
+KR425	cand	16,32,1,1,0,0,0,0	eligible	3cb4b460	0
+KR425	cand	16,16,2,1,0,0,0,0	eligible	3cc026cc	0
+KR425	cand	16,16,1,1,0,0,0,0	eligible	3cd1a0b9	0
+KR425	pick	32,32,2,1,0,0,0,0
+KR425	end-layer	selected
+KR425	layer	3,7,0,0,96,96,96,96,68,120,68,120,96,96,1,1,1
+KR425	cand	32,32,2,1,0,0,0,0	eligible	3c91670d	0
+KR425	cand	32,32,2,2,0,0,0,0	eligible	3cb78034	0
+KR425	cand	32,32,2,1,1,0,0,0	eligible	3c9c965d	0
+KR425	cand	32,32,2,2,1,0,0,0	eligible	3cf29211	0
+KR425	cand	32,32,1,1,0,0,0,0	eligible	3c937fec	0
+KR425	cand	32,32,1,1,1,0,0,0	eligible	3c91670d	0
+KR425	cand	32,16,2,1,0,0,0,0	eligible	3ca7c5ac	0
+KR425	cand	32,16,2,1,1,0,0,0	eligible	3cc282c7	0
+KR425	cand	32,16,1,1,0,0,0,0	eligible	3ca73f75	0
+KR425	cand	32,16,1,1,1,0,0,0	eligible	3cad5d54	0
+KR425	cand	16,32,2,1,0,0,0,0	eligible	3c9de5e8	0
+KR425	cand	16,32,2,2,0,0,0,0	eligible	3cbfb6f3	0
+KR425	cand	16,32,1,1,0,0,0,0	eligible	3cb44488	0
+KR425	cand	16,16,2,1,0,0,0,0	eligible	3cc05389	0
+KR425	cand	16,16,1,1,0,0,0,0	eligible	3cd0edc4	0
+KR425	pick	32,32,2,1,0,0,0,0
+KR425	end-layer	selected
+KR425	layer	3,8,0,0,96,96,96,96,68,120,68,120,96,96,1,1,1
+KR425	cand	32,32,2,1,0,0,0,0	eligible	3c92f9b4	0
+KR425	cand	32,32,2,2,0,0,0,0	eligible	3cb5aa71	0
+KR425	cand	32,32,2,1,1,0,0,0	eligible	3c9ec59a	0
+KR425	cand	32,32,2,2,1,0,0,0	eligible	3cf07933	0
+KR425	cand	32,32,1,1,0,0,0,0	eligible	3c937fec	0
+KR425	cand	32,32,1,1,1,0,0,0	eligible	3c932671	0
+KR425	cand	32,16,2,1,0,0,0,0	eligible	3ca7c5ac	0
+KR425	cand	32,16,2,1,1,0,0,0	eligible	3cc096a5	0
+KR425	cand	32,16,1,1,0,0,0,0	eligible	3ca712b7	0
+KR425	cand	32,16,1,1,1,0,0,0	eligible	3cac9400	0
+KR425	cand	16,32,2,1,0,0,0,0	eligible	3c9de5e8	0
+KR425	cand	16,32,2,2,0,0,0,0	eligible	3cbe244c	0
+KR425	cand	16,32,1,1,0,0,0,0	eligible	3cb2f4fc	0
+KR425	cand	16,16,2,1,0,0,0,0	eligible	3cc08047	0
+KR425	cand	16,16,1,1,0,0,0,0	eligible	3cd3fcb4	0
+KR425	pick	32,32,2,1,0,0,0,0
+KR425	end-layer	selected
+KR425	layer	3,9,0,0,96,96,96,96,68,120,68,120,96,96,1,1,1
+KR425	cand	32,32,2,1,0,0,0,0	eligible	3c93698d	0
+KR425	cand	32,32,2,2,0,0,0,0	eligible	3cb5c0d0	0
+KR425	cand	32,32,2,1,1,0,0,0	eligible	3c9e6c1f	0
+KR425	cand	32,32,2,2,1,0,0,0	eligible	3cf610db	0
+KR425	cand	32,32,1,1,0,0,0,0	eligible	3c93698d	0
+KR425	cand	32,32,1,1,1,0,0,0	eligible	3c931013	0
+KR425	cand	32,16,2,1,0,0,0,0	eligible	3ca6fc59	0
+KR425	cand	32,16,2,1,1,0,0,0	eligible	3cc0f020	0
+KR425	cand	32,16,1,1,0,0,0,0	eligible	3ca7af4d	0
+KR425	cand	32,16,1,1,1,0,0,0	eligible	3cad5d54	0
+KR425	cand	16,32,2,1,0,0,0,0	eligible	3c9e98dd	0
+KR425	cand	16,32,2,2,0,0,0,0	eligible	3cbe244c	0
+KR425	cand	16,32,1,1,0,0,0,0	eligible	3cb2f4fc	0
+KR425	cand	16,16,2,1,0,0,0,0	eligible	3cc0c363	0
+KR425	cand	16,16,1,1,0,0,0,0	eligible	3cd1473f	0
+KR425	pick	32,32,1,1,1,0,0,0
+KR425	end-layer	selected
+KR425	layer	3,10,3,0,96,52,96,64,68,120,68,120,96,56,4,0,0
+KR425	cand	32,64,2,1,0,0,0,0	eligible	3cb02928	0
+KR425	cand	32,64,1,1,0,0,0,0	eligible	3c9598cb	0
+KR425	cand	32,32,2,1,0,0,0,0	eligible	3caa21a7	0
+KR425	cand	32,32,1,1,0,0,0,0	eligible	3ca22e05	0
+KR425	cand	32,16,2,1,0,0,0,0	eligible	3cdc06b5	0
+KR425	cand	32,16,1,1,0,0,0,0	eligible	3ce762c1	0
+KR425	cand	16,64,2,1,0,0,0,0	eligible	3ce549e3	0
+KR425	cand	16,64,1,1,0,0,0,0	eligible	3cb2f4fc	0
+KR425	cand	16,32,2,1,0,0,0,0	eligible	3cc85d8b	0
+KR425	cand	16,32,1,1,0,0,0,0	eligible	3cba35a9	0
+KR425	cand	16,16,2,1,0,0,0,0	eligible	3d036be9	0
+KR425	cand	16,16,1,1,0,0,0,0	eligible	3d169a0b	0
+KR425	pick	32,64,1,1,0,0,0,0
+KR425	end-layer	selected
+KR425	layer	4,0,1,0,28,32,32,32,544,960,272,480,32,32,1,0,1
+KR425	cand	32,32,1,1,0,0,0,0	eligible	3d43bbf4	0
+KR425	cand	32,16,1,1,0,0,0,0	eligible	3da393ef	0
+KR425	cand	16,32,1,1,0,0,0,0	eligible	3d55576f	0
+KR425	cand	16,16,1,1,0,0,0,0	eligible	3da58b3f	0
+KR425	pick	32,32,1,1,0,0,0,0
+KR425	end-layer	selected
+KR425	layer	4,1,1,0,32,64,32,64,272,480,136,240,32,64,1,0,1
+KR425	cand	32,64,1,1,0,0,0,0	eligible	3ca1916e	0
+KR425	cand	32,32,1,1,0,0,0,0	eligible	3cd6dee7	0
+KR425	cand	32,16,1,1,0,0,0,0	eligible	3d30dc1d	0
+KR425	cand	16,64,1,1,0,0,0,0	eligible	3ca7c5ac	0
+KR425	cand	16,32,1,1,0,0,0,0	eligible	3cfa9c13	0
+KR425	cand	16,16,1,1,0,0,0,0	eligible	3d432a8c	0
+KR425	pick	32,64,1,1,0,0,0,0
+KR425	end-layer	selected
+KR425	layer	4,2,0,0,64,64,64,64,136,240,136,240,64,64,1,1,1
+KR425	cand	64,64,2,1,0,0,0,0	eligible	3cfd24cb	0
+KR425	cand	64,64,2,1,1,0,0,0	eligible	3cf5b760	0
+KR425	cand	64,64,1,1,0,0,0,0	eligible	3cd18a5b	0
+KR425	cand	64,64,1,1,1,0,0,0	eligible	3cf07933	0
+KR425	cand	64,32,2,1,0,0,0,0	eligible	3cf07933	0
+KR425	cand	64,32,2,1,1,0,0,0	eligible	3ceae18b	0
+KR425	cand	64,32,1,1,0,0,0,0	eligible	3cdbc399	0
+KR425	cand	64,32,1,1,1,0,0,0	eligible	3cdfb23b	0
+KR425	cand	64,16,2,1,0,0,0,0	eligible	3d16e856	0
+KR425	cand	64,16,2,1,1,0,0,0	eligible	3d1251ee	0
+KR425	cand	64,16,1,1,0,0,0,0	eligible	3d1427b1	0
+KR425	cand	64,16,1,1,1,0,0,0	eligible	3d1ae227	0
+KR425	cand	32,64,2,1,0,0,0,0	eligible	3cfd5188	0
+KR425	cand	32,64,2,1,1,0,0,0	eligible	3d00a015	0
+KR425	cand	32,64,1,1,0,0,0,0	eligible	3cceeb44	0
+KR425	cand	32,64,1,1,1,0,0,0	eligible	3d01b7b4	0
+KR425	cand	32,32,2,1,0,0,0,0	eligible	3cda1a93	0
+KR425	cand	32,32,2,1,1,0,0,0	eligible	3d0bcf65	0
+KR425	cand	32,32,1,1,0,0,0,0	eligible	3cd74ebf	0
+KR425	cand	32,32,1,1,1,0,0,0	eligible	3cdce667	0
+KR425	cand	32,16,2,1,0,0,0,0	eligible	3cf8dcaf	0
+KR425	cand	32,16,2,1,1,0,0,0	eligible	3d02f0e1	0
+KR425	cand	32,16,1,1,0,0,0,0	eligible	3d036be9	0
+KR425	cand	32,16,1,1,1,0,0,0	eligible	3d036be9	0
+KR425	cand	16,64,2,1,0,0,0,0	eligible	3d265fc2	0
+KR425	cand	16,64,1,1,0,0,0,0	eligible	3cfa6f55	0
+KR425	cand	16,32,2,1,0,0,0,0	eligible	3cfe7457	0
+KR425	cand	16,32,1,1,0,0,0,0	eligible	3cefdc9c	0
+KR425	cand	16,16,2,1,0,0,0,0	eligible	3d11670d	0
+KR425	cand	16,16,1,1,0,0,0,0	eligible	3d1f08b6	0
+KR425	cand	64,64,1,1,0,3,0,0	eligible	3cfe7457	0
+KR425	cand	64,64,1,1,0,2,0,0	eligible	3d05bcb5	0
+KR425	cand	64,32,1,1,0,5,0,0	eligible	3cfb6567	0
+KR425	cand	64,32,1,1,0,3,0,0	eligible	3d0205ff	0
+KR425	cand	64,32,1,1,0,2,0,0	eligible	3d0089b7	0
+KR425	pick	32,64,1,1,0,0,0,0
+KR425	end-layer	selected
+KR425	layer	4,3,0,0,64,64,64,64,136,240,136,240,64,64,1,1,1
+KR425	cand	64,64,2,1,0,0,0,0	eligible	3cfdc161	0
+KR425	cand	64,64,2,1,1,0,0,0	eligible	3cf51ac9	0
+KR425	cand	64,64,1,1,0,0,0,0	eligible	3cd130e0	0
+KR425	cand	64,64,1,1,1,0,0,0	eligible	3cf07933	0
+KR425	cand	64,32,2,1,0,0,0,0	eligible	3cf07933	0
+KR425	cand	64,32,2,1,1,0,0,0	eligible	3ceae18b	0
+KR425	cand	64,32,1,1,0,0,0,0	eligible	3cdce667	0
+KR425	cand	64,32,1,1,1,0,0,0	eligible	3ce171a0	0
+KR425	cand	64,16,2,1,0,0,0,0	eligible	3d169a0b	0
+KR425	cand	64,16,2,1,1,0,0,0	eligible	3d120ed3	0
+KR425	cand	64,16,1,1,0,0,0,0	eligible	3d11670d	0
+KR425	cand	64,16,1,1,1,0,0,0	eligible	3d1b3073	0
+KR425	cand	32,64,2,1,0,0,0,0	eligible	3cfd67e7	0
+KR425	cand	32,64,2,1,1,0,0,0	eligible	3d00a015	0
+KR425	cand	32,64,1,1,0,0,0,0	eligible	3cceeb44	0
+KR425	cand	32,64,1,1,1,0,0,0	eligible	3d01d942	0
+KR425	cand	32,32,2,1,0,0,0,0	eligible	3cd97dfd	0
+KR425	cand	32,32,2,1,1,0,0,0	eligible	3d0ce704	0
+KR425	cand	32,32,1,1,0,0,0,0	eligible	3cd70ba4	0
+KR425	cand	32,32,1,1,1,0,0,0	eligible	3cdca34b	0
+KR425	cand	32,16,2,1,0,0,0,0	eligible	3cfab271	0
+KR425	cand	32,16,2,1,1,0,0,0	eligible	3d036be9	0
+KR425	cand	32,16,1,1,0,0,0,0	eligible	3d041ede	0
+KR425	cand	32,16,1,1,1,0,0,0	eligible	3d04d1d3	0
+KR425	cand	16,64,2,1,0,0,0,0	eligible	3d291537	0
+KR425	cand	16,64,1,1,0,0,0,0	eligible	3cfd0e6c	0
+KR425	cand	16,32,2,1,0,0,0,0	eligible	3d00a015	0
+KR425	cand	16,32,1,1,0,0,0,0	eligible	3cef6cc3	0
+KR425	cand	16,16,2,1,0,0,0,0	eligible	3d10ca77	0
+KR425	cand	16,16,1,1,0,0,0,0	eligible	3d205841	0
+KR425	cand	64,64,1,1,0,3,0,0	eligible	3cffda40	0
+KR425	cand	64,64,1,1,0,2,0,0	eligible	3d058ff7	0
+KR425	cand	64,32,1,1,0,5,0,0	eligible	3cf8dcaf	0
+KR425	cand	64,32,1,1,0,3,0,0	eligible	3d02e5b1	0
+KR425	cand	64,32,1,1,0,2,0,0	eligible	3d00a015	0
+KR425	pick	32,64,1,1,0,0,0,0
+KR425	end-layer	selected
+KR425	layer	4,4,0,0,64,64,64,64,136,240,136,240,64,64,1,1,1
+KR425	cand	64,64,2,1,0,0,0,0	eligible	3cfdee1f	0
+KR425	cand	64,64,2,1,1,0,0,0	eligible	3cf5cdbf	0
+KR425	cand	64,64,1,1,0,0,0,0	eligible	3cd15d9d	0
+KR425	cand	64,64,1,1,1,0,0,0	eligible	3cf07933	0
+KR425	cand	64,32,2,1,0,0,0,0	eligible	3cf07933	0
+KR425	cand	64,32,2,1,1,0,0,0	eligible	3ceae18b	0
+KR425	cand	64,32,1,1,0,0,0,0	eligible	3cd9edd5	0
+KR425	cand	64,32,1,1,1,0,0,0	eligible	3cdfb23b	0
+KR425	cand	64,16,2,1,0,0,0,0	eligible	3d16dd27	0
+KR425	cand	64,16,2,1,1,0,0,0	eligible	3d11457f	0
+KR425	cand	64,16,1,1,0,0,0,0	eligible	3d12ccf7	0
+KR425	cand	64,16,1,1,1,0,0,0	eligible	3d1aaa3b	0
+KR425	cand	32,64,2,1,0,0,0,0	eligible	3cfd0e6c	0
+KR425	cand	32,64,2,1,1,0,0,0	eligible	3d00a015	0
+KR425	cand	32,64,1,1,0,0,0,0	eligible	3cceeb44	0
+KR425	cand	32,64,1,1,1,0,0,0	eligible	3d0205ff	0
+KR425	cand	32,32,2,1,0,0,0,0	eligible	3cd9aabb	0
+KR425	cand	32,32,2,1,1,0,0,0	eligible	3d0bcf65	0
+KR425	cand	32,32,1,1,0,0,0,0	eligible	3cd74ebf	0
+KR425	cand	32,32,1,1,1,0,0,0	eligible	3cdc768d	0
+KR425	cand	32,16,2,1,0,0,0,0	eligible	3cfba883	0
+KR425	cand	32,16,2,1,1,0,0,0	eligible	3d02b8f4	0
+KR425	cand	32,16,1,1,0,0,0,0	eligible	3d04a516	0
+KR425	cand	32,16,1,1,1,0,0,0	eligible	3d04d1d3	0
+KR425	cand	16,64,2,1,0,0,0,0	eligible	3d292b96	0
+KR425	cand	16,64,1,1,0,0,0,0	eligible	3cfba883	0
+KR425	cand	16,32,2,1,0,0,0,0	eligible	3d00303c	0
+KR425	cand	16,32,1,1,0,0,0,0	eligible	3cf00959	0
+KR425	cand	16,16,2,1,0,0,0,0	eligible	3d11670d	0
+KR425	cand	16,16,1,1,0,0,0,0	eligible	3d1f6231	0
+KR425	cand	64,64,1,1,0,3,0,0	eligible	3d00a015	0
+KR425	cand	64,64,1,1,0,2,0,0	eligible	3d0637bd	0
+KR425	cand	64,32,1,1,0,5,0,0	eligible	3cfba883	0
+KR425	cand	64,32,1,1,0,3,0,0	eligible	3d03073f	0
+KR425	cand	64,32,1,1,0,2,0,0	eligible	3d01fad0	0
+KR425	pick	32,64,1,1,0,0,0,0
+KR425	end-layer	selected
+KR425	layer	4,5,0,0,64,64,64,64,136,240,136,240,64,64,1,1,1
+KR425	cand	64,64,2,1,0,0,0,0	eligible	3cfe7457	0
+KR425	cand	64,64,2,1,1,0,0,0	eligible	3cf8dcaf	0
+KR425	cand	64,64,1,1,0,0,0,0	eligible	3cd1b718	0
+KR425	cand	64,64,1,1,1,0,0,0	eligible	3cf27bb3	0
+KR425	cand	64,32,2,1,0,0,0,0	eligible	3cf23897	0
+KR425	cand	64,32,2,1,1,0,0,0	eligible	3cedad5f	0
+KR425	cand	64,32,1,1,0,0,0,0	eligible	3cdce667	0
+KR425	cand	64,32,1,1,1,0,0,0	eligible	3ce27e0f	0
+KR425	cand	64,16,2,1,0,0,0,0	eligible	3d16d1f7	0
+KR425	cand	64,16,2,1,1,0,0,0	eligible	3d13aca9	0
+KR425	cand	64,16,1,1,0,0,0,0	eligible	3d13e495	0
+KR425	cand	64,16,1,1,1,0,0,0	eligible	3d1c31b3	0
+KR425	cand	32,64,2,1,0,0,0,0	eligible	3cfe7457	0
+KR425	cand	32,64,2,1,1,0,0,0	eligible	3d02f0e1	0
+KR425	cand	32,64,1,1,0,0,0,0	eligible	3cd15d9d	0
+KR425	cand	32,64,1,1,1,0,0,0	eligible	3d0205ff	0
+KR425	cand	32,32,2,1,0,0,0,0	eligible	3cda1a93	0
+KR425	cand	32,32,2,1,1,0,0,0	eligible	3d0bcf65	0
+KR425	cand	32,32,1,1,0,0,0,0	eligible	3cd74ebf	0
+KR425	cand	32,32,1,1,1,0,0,0	eligible	3cde35f3	0
+KR425	cand	32,16,2,1,0,0,0,0	eligible	3cfba883	0
+KR425	cand	32,16,2,1,1,0,0,0	eligible	3d036be9	0
+KR425	cand	32,16,1,1,0,0,0,0	eligible	3d04d1d3	0
+KR425	cand	32,16,1,1,1,0,0,0	eligible	3d06f5e1	0
+KR425	cand	16,64,2,1,0,0,0,0	eligible	3d2d1a38	0
+KR425	cand	16,64,1,1,0,0,0,0	eligible	3cfba883	0
+KR425	cand	16,32,2,1,0,0,0,0	eligible	3d00a015	0
+KR425	cand	16,32,1,1,0,0,0,0	eligible	3cf07933	0
+KR425	cand	16,16,2,1,0,0,0,0	eligible	3d110d92	0
+KR425	cand	16,16,1,1,0,0,0,0	eligible	3d1f6231	0
+KR425	cand	64,64,1,1,0,3,0,0	eligible	3d00a015	0
+KR425	cand	64,64,1,1,0,2,0,0	eligible	3d0637bd	0
+KR425	cand	64,32,1,1,0,5,0,0	eligible	3cf8dcaf	0
+KR425	cand	64,32,1,1,0,3,0,0	eligible	3d036be9	0
+KR425	cand	64,32,1,1,0,2,0,0	eligible	3d0147db	0
+KR425	pick	32,64,1,1,0,0,0,0
+KR425	end-layer	selected
+KR425	layer	4,6,0,0,64,64,64,64,136,240,136,240,64,64,1,1,1
+KR425	cand	64,64,2,1,0,0,0,0	eligible	3d000eae	0
+KR425	cand	64,64,2,1,1,0,0,0	eligible	3cf5fa7c	0
+KR425	cand	64,64,1,1,0,0,0,0	eligible	3cd1b718	0
+KR425	cand	64,64,1,1,1,0,0,0	eligible	3cf2becf	0
+KR425	cand	64,32,2,1,0,0,0,0	eligible	3cf8dcaf	0
+KR425	cand	64,32,2,1,1,0,0,0	eligible	3cedad5f	0
+KR425	cand	64,32,1,1,0,0,0,0	eligible	3cdc49d1	0
+KR425	cand	64,32,1,1,1,0,0,0	eligible	3ce27e0f	0
+KR425	cand	64,16,2,1,0,0,0,0	eligible	3d17e996	0
+KR425	cand	64,16,2,1,1,0,0,0	eligible	3d13d966	0
+KR425	cand	64,16,1,1,0,0,0,0	eligible	3d1432e1	0
+KR425	cand	64,16,1,1,1,0,0,0	eligible	3d1dfc47	0
+KR425	cand	32,64,2,1,0,0,0,0	eligible	3d00a015	0
+KR425	cand	32,64,2,1,1,0,0,0	eligible	3d0205ff	0
+KR425	cand	32,64,1,1,0,0,0,0	eligible	3cd0edc4	0
+KR425	cand	32,64,1,1,1,0,0,0	eligible	3d00a015	0
+KR425	cand	32,32,2,1,0,0,0,0	eligible	3cdbad3b	0
+KR425	cand	32,32,2,1,1,0,0,0	eligible	3d0d354f	0
+KR425	cand	32,32,1,1,0,0,0,0	eligible	3cd658af	0
+KR425	cand	32,32,1,1,1,0,0,0	eligible	3cdce667	0
+KR425	cand	32,16,2,1,0,0,0,0	eligible	3cfb6567	0
+KR425	cand	32,16,2,1,1,0,0,0	eligible	3d046d29	0
+KR425	cand	32,16,1,1,0,0,0,0	eligible	3d0637bd	0
+KR425	cand	32,16,1,1,1,0,0,0	eligible	3d04d1d3	0
+KR425	cand	16,64,2,1,0,0,0,0	eligible	3d2a9180	0
+KR425	cand	16,64,1,1,0,0,0,0	eligible	3cfba883	0
+KR425	cand	16,32,2,1,0,0,0,0	eligible	3d00a015	0
+KR425	cand	16,32,1,1,0,0,0,0	eligible	3cf07933	0
+KR425	cand	16,16,2,1,0,0,0,0	eligible	3d1123f1	0
+KR425	cand	16,16,1,1,0,0,0,0	eligible	3d20bceb	0
+KR425	cand	64,64,1,1,0,3,0,0	eligible	3d00a015	0
+KR425	cand	64,64,1,1,0,2,0,0	eligible	3d070c40	0
+KR425	cand	64,32,1,1,0,5,0,0	eligible	3cf8dcaf	0
+KR425	cand	64,32,1,1,0,3,0,0	eligible	3d036be9	0
+KR425	cand	64,32,1,1,0,2,0,0	eligible	3d00a015	0
+KR425	pick	32,64,1,1,0,0,0,0
+KR425	end-layer	selected
+KR425	layer	4,7,0,0,64,64,64,64,136,240,136,240,64,64,1,1,1
+KR425	cand	64,64,2,1,0,0,0,0	eligible	3d0019dd	0
+KR425	cand	64,64,2,1,1,0,0,0	eligible	3cf610db	0
+KR425	cand	64,64,1,1,0,0,0,0	eligible	3cd10423	0
+KR425	cand	64,64,1,1,1,0,0,0	eligible	3cf32ea8	0
+KR425	cand	64,32,2,1,0,0,0,0	eligible	3cf34507	0
+KR425	cand	64,32,2,1,1,0,0,0	eligible	3ced80a1	0
+KR425	cand	64,32,1,1,0,0,0,0	eligible	3cdee8e8	0
+KR425	cand	64,32,1,1,1,0,0,0	eligible	3ce22494	0
+KR425	cand	64,16,2,1,0,0,0,0	eligible	3d17f4c5	0
+KR425	cand	64,16,2,1,1,0,0,0	eligible	3d12ccf7	0
+KR425	cand	64,16,1,1,0,0,0,0	eligible	3d151293	0
+KR425	cand	64,16,1,1,1,0,0,0	eligible	3d1b3073	0
+KR425	cand	32,64,2,1,0,0,0,0	eligible	3d003b6b	0
+KR425	cand	32,64,2,1,1,0,0,0	eligible	3d01c2e3	0
+KR425	cand	32,64,1,1,0,0,0,0	eligible	3cd0512d	0
+KR425	cand	32,64,1,1,1,0,0,0	eligible	3d01ac85	0
+KR425	cand	32,32,2,1,0,0,0,0	eligible	3cdbf057	0
+KR425	cand	32,32,2,1,1,0,0,0	eligible	3d0e9b39	0
+KR425	cand	32,32,1,1,0,0,0,0	eligible	3cd74ebf	0
+KR425	cand	32,32,1,1,1,0,0,0	eligible	3cdce667	0
+KR425	cand	32,16,2,1,0,0,0,0	eligible	3cfba883	0
+KR425	cand	32,16,2,1,1,0,0,0	eligible	3d036be9	0
+KR425	cand	32,16,1,1,0,0,0,0	eligible	3d0637bd	0
+KR425	cand	32,16,1,1,1,0,0,0	eligible	3d05f4a1	0
+KR425	cand	16,64,2,1,0,0,0,0	eligible	3d292b96	0
+KR425	cand	16,64,1,1,0,0,0,0	eligible	3cfdab03	0
+KR425	cand	16,32,2,1,0,0,0,0	eligible	3d0089b7	0
+KR425	cand	16,32,1,1,0,0,0,0	eligible	3cf34507	0
+KR425	cand	16,16,2,1,0,0,0,0	eligible	3d11670d	0
+KR425	cand	16,16,1,1,0,0,0,0	eligible	3d1f6231	0
+KR425	cand	64,64,1,1,0,3,0,0	eligible	3cfe7457	0
+KR425	cand	64,64,1,1,0,2,0,0	eligible	3d060b00	0
+KR425	cand	64,32,1,1,0,5,0,0	eligible	3cf8dcaf	0
+KR425	cand	64,32,1,1,0,3,0,0	eligible	3d031d9e	0
+KR425	cand	64,32,1,1,0,2,0,0	eligible	3d01ac85	0
+KR425	pick	32,64,1,1,0,0,0,0
+KR425	end-layer	selected
+KR425	layer	4,8,0,0,64,64,64,64,136,240,136,240,64,64,1,1,1
+KR425	cand	64,64,2,1,0,0,0,0	eligible	3d00303c	0
+KR425	cand	64,64,2,1,1,0,0,0	eligible	3cf610db	0
+KR425	cand	64,64,1,1,0,0,0,0	eligible	3cd1b718	0
+KR425	cand	64,64,1,1,1,0,0,0	eligible	3cf34507	0
+KR425	cand	64,32,2,1,0,0,0,0	eligible	3cf07933	0
+KR425	cand	64,32,2,1,1,0,0,0	eligible	3cedad5f	0
+KR425	cand	64,32,1,1,0,0,0,0	eligible	3cdce667	0
+KR425	cand	64,32,1,1,1,0,0,0	eligible	3ce27e0f	0
+KR425	cand	64,16,2,1,0,0,0,0	eligible	3d16feb5	0
+KR425	cand	64,16,2,1,1,0,0,0	eligible	3d12ccf7	0
+KR425	cand	64,16,1,1,0,0,0,0	eligible	3d13ce37	0
+KR425	cand	64,16,1,1,1,0,0,0	eligible	3d1acbc9	0
+KR425	cand	32,64,2,1,0,0,0,0	eligible	3cfe7457	0
+KR425	cand	32,64,2,1,1,0,0,0	eligible	3d0205ff	0
+KR425	cand	32,64,1,1,0,0,0,0	eligible	3cceeb44	0
+KR425	cand	32,64,1,1,1,0,0,0	eligible	3d0205ff	0
+KR425	cand	32,32,2,1,0,0,0,0	eligible	3cdbf057	0
+KR425	cand	32,32,2,1,1,0,0,0	eligible	3d0d354f	0
+KR425	cand	32,32,1,1,0,0,0,0	eligible	3cd74ebf	0
+KR425	cand	32,32,1,1,1,0,0,0	eligible	3cde4c51	0
+KR425	cand	32,16,2,1,0,0,0,0	eligible	3cfba883	0
+KR425	cand	32,16,2,1,1,0,0,0	eligible	3d036be9	0
+KR425	cand	32,16,1,1,0,0,0,0	eligible	3d0637bd	0
+KR425	cand	32,16,1,1,1,0,0,0	eligible	3d04d1d3	0
+KR425	cand	16,64,2,1,0,0,0,0	eligible	3d2a8651	0
+KR425	cand	16,64,1,1,0,0,0,0	eligible	3cfba883	0
+KR425	cand	16,32,2,1,0,0,0,0	eligible	3d00a015	0
+KR425	cand	16,32,1,1,0,0,0,0	eligible	3cf1f57b	0
+KR425	cand	16,16,2,1,0,0,0,0	eligible	3d11457f	0
+KR425	cand	16,16,1,1,0,0,0,0	eligible	3d1ee728	0
+KR425	cand	64,64,1,1,0,3,0,0	eligible	3cfe7457	0
+KR425	cand	64,64,1,1,0,2,0,0	eligible	3d0637bd	0
+KR425	cand	64,32,1,1,0,5,0,0	eligible	3cfb38a9	0
+KR425	cand	64,32,1,1,0,3,0,0	eligible	3d03558b	0
+KR425	cand	64,32,1,1,0,2,0,0	eligible	3d0333fd	0
+KR425	pick	32,64,1,1,0,0,0,0
+KR425	end-layer	selected
+KR425	layer	4,9,0,0,64,64,64,64,136,240,136,240,64,64,1,1,1
+KR425	cand	64,64,2,1,0,0,0,0	eligible	3d00a015	0
+KR425	cand	64,64,2,1,1,0,0,0	eligible	3cf610db	0
+KR425	cand	64,64,1,1,0,0,0,0	eligible	3cd1a0b9	0
+KR425	cand	64,64,1,1,1,0,0,0	eligible	3cf24ef5	0
+KR425	cand	64,32,2,1,0,0,0,0	eligible	3cf24ef5	0
+KR425	cand	64,32,2,1,1,0,0,0	eligible	3cedad5f	0
+KR425	cand	64,32,1,1,0,0,0,0	eligible	3cdf58c0	0
+KR425	cand	64,32,1,1,1,0,0,0	eligible	3ce25151	0
+KR425	cand	64,16,2,1,0,0,0,0	eligible	3d1683ac	0
+KR425	cand	64,16,2,1,1,0,0,0	eligible	3d141c82	0
+KR425	cand	64,16,1,1,0,0,0,0	eligible	3d1598cb	0
+KR425	cand	64,16,1,1,1,0,0,0	eligible	3d1b3073	0
+KR425	cand	32,64,2,1,0,0,0,0	eligible	3cfff09f	0
+KR425	cand	32,64,2,1,1,0,0,0	eligible	3d031d9e	0
+KR425	cand	32,64,1,1,0,0,0,0	eligible	3cceeb44	0
+KR425	cand	32,64,1,1,1,0,0,0	eligible	3d01ce13	0
+KR425	cand	32,32,2,1,0,0,0,0	eligible	3cdce667	0
+KR425	cand	32,32,2,1,1,0,0,0	eligible	3d0d354f	0
+KR425	cand	32,32,1,1,0,0,0,0	eligible	3cd93ae1	0
+KR425	cand	32,32,1,1,1,0,0,0	eligible	3cdeff47	0
+KR425	cand	32,16,2,1,0,0,0,0	eligible	3cfd94a4	0
+KR425	cand	32,16,2,1,1,0,0,0	eligible	3d0205ff	0
+KR425	cand	32,16,1,1,0,0,0,0	eligible	3d059b27	0
+KR425	cand	32,16,1,1,1,0,0,0	eligible	3d058ff7	0
+KR425	cand	16,64,2,1,0,0,0,0	eligible	3d292b96	0
+KR425	cand	16,64,1,1,0,0,0,0	eligible	3cfba883	0
+KR425	cand	16,32,2,1,0,0,0,0	eligible	3d00a015	0
+KR425	cand	16,32,1,1,0,0,0,0	eligible	3cf07933	0
+KR425	cand	16,16,2,1,0,0,0,0	eligible	3d138b1b	0
+KR425	cand	16,16,1,1,0,0,0,0	eligible	3d2217a6	0
+KR425	cand	64,64,1,1,0,3,0,0	eligible	3d0089b7	0
+KR425	cand	64,64,1,1,0,2,0,0	eligible	3d0637bd	0
+KR425	cand	64,32,1,1,0,5,0,0	eligible	3cfb7bc5	0
+KR425	cand	64,32,1,1,0,3,0,0	eligible	3d036be9	0
+KR425	cand	64,32,1,1,0,2,0,0	eligible	3d00a015	0
+KR425	pick	32,64,1,1,0,0,0,0
+KR425	end-layer	selected
+KR425	layer	4,10,3,0,64,52,64,64,136,240,136,240,64,56,4,0,0
+KR425	cand	64,64,2,1,0,0,0,0	eligible	3d318f13	0
+KR425	cand	64,64,1,1,0,0,0,0	eligible	3d222e05	0
+KR425	cand	64,32,2,1,0,0,0,0	eligible	3d49539c	0
+KR425	cand	64,32,1,1,0,0,0,0	eligible	3d318f13	0
+KR425	cand	64,16,2,1,0,0,0,0	eligible	3dc0f020	0
+KR425	cand	64,16,1,1,0,0,0,0	eligible	3da446e3	0
+KR425	cand	32,64,2,1,0,0,0,0	eligible	3d3c169c	0
+KR425	cand	32,64,1,1,0,0,0,0	eligible	3d2393ef	0
+KR425	cand	32,32,2,1,0,0,0,0	eligible	3d318f13	0
+KR425	cand	32,32,1,1,0,0,0,0	eligible	3d3b5878	0
+KR425	cand	32,16,2,1,0,0,0,0	eligible	3d87fcb9	0
+KR425	cand	32,16,1,1,0,0,0,0	eligible	3d8e9b39	0
+KR425	cand	16,64,2,1,0,0,0,0	eligible	3d620e35	0
+KR425	cand	16,64,1,1,0,0,0,0	eligible	3d345ae5	0
+KR425	cand	16,32,2,1,0,0,0,0	eligible	3d4fcaf5	0
+KR425	cand	16,32,1,1,0,0,0,0	eligible	3d5e4c51	0
+KR425	cand	16,16,2,1,0,0,0,0	eligible	3da7c5ac	0
+KR425	cand	16,16,1,1,0,0,0,0	eligible	3db5c0d0	0
+KR425	pick	64,64,1,1,0,0,0,0
+KR425	end-layer	selected
+KR425	layer	5,0,1,0,28,16,32,16,1088,1920,544,960,32,16,1,0,1
+KR425	cand	32,16,1,1,0,0,0,0	eligible	3ea7ded7	0
+KR425	cand	16,16,1,1,0,0,0,0	eligible	3ea80e60	0
+KR425	pick	32,16,1,1,0,0,0,0
+KR425	end-layer	selected
+KR425	layer	5,1,1,0,16,32,16,32,544,960,272,480,16,32,1,0,1
+KR425	cand	16,32,1,1,0,0,0,0	eligible	3d02da82	0
+KR425	cand	16,16,1,1,0,0,0,0	eligible	3d436da8	0
+KR425	pick	16,32,1,1,0,0,0,0
+KR425	end-layer	selected
+KR425	layer	5,2,0,0,32,32,32,32,272,480,272,480,32,32,1,1,1
+KR425	cand	32,32,2,1,0,0,0,0	eligible	3cda1a93	0
+KR425	cand	32,32,2,1,1,0,0,0	eligible	3d041ede	0
+KR425	cand	32,32,1,1,0,0,0,0	eligible	3ccc1f70	0
+KR425	cand	32,32,1,1,1,0,0,0	eligible	3cd9679f	0
+KR425	cand	32,16,2,1,0,0,0,0	eligible	3d0328cd	0
+KR425	cand	32,16,2,1,1,0,0,0	eligible	3d0205ff	0
+KR425	cand	32,16,1,1,0,0,0,0	eligible	3d0866fb	0
+KR425	cand	32,16,1,1,1,0,0,0	eligible	3d046d29	0
+KR425	cand	16,32,2,1,0,0,0,0	eligible	3cf51ac9	0
+KR425	cand	16,32,1,1,0,0,0,0	eligible	3ce71fa5	0
+KR425	cand	16,16,2,1,0,0,0,0	eligible	3d0df373	0
+KR425	cand	16,16,1,1,0,0,0,0	eligible	3d20902e	0
+KR425	cand	32,32,1,1,0,0,0,1	eligible	3cb02928	0
+KR425	pick	32,32,1,1,0,0,0,1
+KR425	end-layer	selected
+KR425	layer	5,3,0,0,32,32,32,32,272,480,272,480,32,32,1,1,1
+KR425	cand	32,32,2,1,0,0,0,0	eligible	3cda1a93	0
+KR425	cand	32,32,2,1,1,0,0,0	eligible	3d0360ba	0
+KR425	cand	32,32,1,1,0,0,0,0	eligible	3ccc1f70	0
+KR425	cand	32,32,1,1,1,0,0,0	eligible	3cd95140	0
+KR425	cand	32,16,2,1,0,0,0,0	eligible	3d0205ff	0
+KR425	cand	32,16,2,1,1,0,0,0	eligible	3d0205ff	0
+KR425	cand	32,16,1,1,0,0,0,0	eligible	3d07229f	0
+KR425	cand	32,16,1,1,1,0,0,0	eligible	3d04d1d3	0
+KR425	cand	16,32,2,1,0,0,0,0	eligible	3cf2eb8c	0
+KR425	cand	16,32,1,1,0,0,0,0	eligible	3ce549e3	0
+KR425	cand	16,16,2,1,0,0,0,0	eligible	3d0e9b39	0
+KR425	cand	16,16,1,1,0,0,0,0	eligible	3d2084ff	0
+KR425	cand	32,32,1,1,0,0,0,1	eligible	3caf7633	0
+KR425	pick	32,32,1,1,0,0,0,1
+KR425	end-layer	selected
+KR425	layer	5,4,0,0,32,32,32,32,272,480,272,480,32,32,1,1,1
+KR425	cand	32,32,2,1,0,0,0,0	eligible	3cdc6030	0
+KR425	cand	32,32,2,1,1,0,0,0	eligible	3d02f0e1	0
+KR425	cand	32,32,1,1,0,0,0,0	eligible	3ccd8559	0
+KR425	cand	32,32,1,1,1,0,0,0	eligible	3cd93ae1	0
+KR425	cand	32,16,2,1,0,0,0,0	eligible	3d036be9	0
+KR425	cand	32,16,2,1,1,0,0,0	eligible	3d02c423	0
+KR425	cand	32,16,1,1,0,0,0,0	eligible	3d04d1d3	0
+KR425	cand	32,16,1,1,1,0,0,0	eligible	3d0333fd	0
+KR425	cand	16,32,2,1,0,0,0,0	eligible	3cf34507	0
+KR425	cand	16,32,1,1,0,0,0,0	eligible	3ce53384	0
+KR425	cand	16,16,2,1,0,0,0,0	eligible	3d0e1501	0
+KR425	cand	16,16,1,1,0,0,0,0	eligible	3d1f6231	0
+KR425	cand	32,32,1,1,0,0,0,1	eligible	3cb02928	0
+KR425	pick	32,32,1,1,0,0,0,1
+KR425	end-layer	selected
+KR425	layer	5,5,0,0,32,32,32,32,272,480,272,480,32,32,1,1,1
+KR425	cand	32,32,2,1,0,0,0,0	eligible	3cda1a93	0
+KR425	cand	32,32,2,1,1,0,0,0	eligible	3d031d9e	0
+KR425	cand	32,32,1,1,0,0,0,0	eligible	3ccc1f70	0
+KR425	cand	32,32,1,1,1,0,0,0	eligible	3cd74ebf	0
+KR425	cand	32,16,2,1,0,0,0,0	eligible	3d0205ff	0
+KR425	cand	32,16,2,1,1,0,0,0	eligible	3d0205ff	0
+KR425	cand	32,16,1,1,0,0,0,0	eligible	3d0637bd	0
+KR425	cand	32,16,1,1,1,0,0,0	eligible	3d04d1d3	0
+KR425	cand	16,32,2,1,0,0,0,0	eligible	3cf07933	0
+KR425	cand	16,32,1,1,0,0,0,0	eligible	3ce815b7	0
+KR425	cand	16,16,2,1,0,0,0,0	eligible	3d0d354f	0
+KR425	cand	16,16,1,1,0,0,0,0	eligible	3d1f6231	0
+KR425	cand	32,32,1,1,0,0,0,1	eligible	3caeeffc	0
+KR425	pick	32,32,1,1,0,0,0,1
+KR425	end-layer	selected
+KR425	layer	5,6,0,0,32,32,32,32,272,480,272,480,32,32,1,1,1
+KR425	cand	32,32,2,1,0,0,0,0	eligible	3cda1a93	0
+KR425	cand	32,32,2,1,1,0,0,0	eligible	3d03126f	0
+KR425	cand	32,32,1,1,0,0,0,0	eligible	3ccdc875	0
+KR425	cand	32,32,1,1,1,0,0,0	eligible	3cda1a93	0
+KR425	cand	32,16,2,1,0,0,0,0	eligible	3d04d1d3	0
+KR425	cand	32,16,2,1,1,0,0,0	eligible	3d036be9	0
+KR425	cand	32,16,1,1,0,0,0,0	eligible	3d08cba5	0
+KR425	cand	32,16,1,1,1,0,0,0	eligible	3d07229f	0
+KR425	cand	16,32,2,1,0,0,0,0	eligible	3cf7fcfc	0
+KR425	cand	16,32,1,1,0,0,0,0	eligible	3cea1837	0
+KR425	cand	16,16,2,1,0,0,0,0	eligible	3d100123	0
+KR425	cand	16,16,1,1,0,0,0,0	eligible	3d20bceb	0
+KR425	cand	32,32,1,1,0,0,0,1	eligible	3cb1feeb	0
+KR425	pick	32,32,1,1,0,0,0,1
+KR425	end-layer	selected
+KR425	layer	5,7,0,0,32,32,32,32,272,480,272,480,32,32,1,1,1
+KR425	cand	32,32,2,1,0,0,0,0	eligible	3cdbc399	0
+KR425	cand	32,32,2,1,1,0,0,0	eligible	3d036be9	0
+KR425	cand	32,32,1,1,0,0,0,0	eligible	3ccc1f70	0
+KR425	cand	32,32,1,1,1,0,0,0	eligible	3cd90e24	0
+KR425	cand	32,16,2,1,0,0,0,0	eligible	3d041ede	0
+KR425	cand	32,16,2,1,1,0,0,0	eligible	3d041ede	0
+KR425	cand	32,16,1,1,0,0,0,0	eligible	3d079da7	0
+KR425	cand	32,16,1,1,1,0,0,0	eligible	3d05de43	0
+KR425	cand	16,32,2,1,0,0,0,0	eligible	3cf4ee0c	0
+KR425	cand	16,32,1,1,0,0,0,0	eligible	3ce815b7	0
+KR425	cand	16,16,2,1,0,0,0,0	eligible	3d0e9b39	0
+KR425	cand	16,16,1,1,0,0,0,0	eligible	3d1f6231	0
+KR425	cand	32,32,1,1,0,0,0,1	eligible	3cb02928	0
+KR425	pick	32,32,1,1,0,0,0,1
+KR425	end-layer	selected
+KR425	layer	5,8,0,0,32,32,32,32,272,480,272,480,32,32,1,1,1
+KR425	cand	32,32,2,1,0,0,0,0	eligible	3cdca34b	0
+KR425	cand	32,32,2,1,1,0,0,0	eligible	3d04353d	0
+KR425	cand	32,32,1,1,0,0,0,0	eligible	3cceeb44	0
+KR425	cand	32,32,1,1,1,0,0,0	eligible	3cdbad3b	0
+KR425	cand	32,16,2,1,0,0,0,0	eligible	3d036be9	0
+KR425	cand	32,16,2,1,1,0,0,0	eligible	3d033f2c	0
+KR425	cand	32,16,1,1,0,0,0,0	eligible	3d08722a	0
+KR425	cand	32,16,1,1,1,0,0,0	eligible	3d0637bd	0
+KR425	cand	16,32,2,1,0,0,0,0	eligible	3cf610db	0
+KR425	cand	16,32,1,1,0,0,0,0	eligible	3cea9e6f	0
+KR425	cand	16,16,2,1,0,0,0,0	eligible	3d0f9c79	0
+KR425	cand	16,16,1,1,0,0,0,0	eligible	3d1f6231	0
+KR425	cand	32,32,1,1,0,0,0,1	eligible	3cb1a571	0
+KR425	pick	32,32,1,1,0,0,0,1
+KR425	end-layer	selected
+KR425	layer	5,9,0,0,32,32,32,32,272,480,272,480,32,32,1,1,1
+KR425	cand	32,32,2,1,0,0,0,0	eligible	3cdce667	0
+KR425	cand	32,32,2,1,1,0,0,0	eligible	3d04d1d3	0
+KR425	cand	32,32,1,1,0,0,0,0	eligible	3cceeb44	0
+KR425	cand	32,32,1,1,1,0,0,0	eligible	3cd8f7c5	0
+KR425	cand	32,16,2,1,0,0,0,0	eligible	3d036be9	0
+KR425	cand	32,16,2,1,1,0,0,0	eligible	3d047859	0
+KR425	cand	32,16,1,1,0,0,0,0	eligible	3d070111	0
+KR425	cand	32,16,1,1,1,0,0,0	eligible	3d062c8e	0
+KR425	cand	16,32,2,1,0,0,0,0	eligible	3cf34507	0
+KR425	cand	16,32,1,1,0,0,0,0	eligible	3ce9d51b	0
+KR425	cand	16,16,2,1,0,0,0,0	eligible	3d0e9b39	0
+KR425	cand	16,16,1,1,0,0,0,0	eligible	3d1f6231	0
+KR425	cand	32,32,1,1,0,0,0,1	eligible	3cb02928	0
+KR425	pick	32,32,1,1,0,0,0,1
+KR425	end-layer	selected
+KR425	layer	5,10,3,0,32,52,32,64,272,480,272,480,32,56,4,0,0
+KR425	cand	32,64,2,1,0,0,0,0	eligible	3e13d966	0
+KR425	cand	32,64,1,1,0,0,0,0	eligible	3e12ccf7	0
+KR425	cand	32,32,2,1,0,0,0,0	eligible	3e54d6cf	0
+KR425	cand	32,32,1,1,0,0,0,0	eligible	3e6bedfb	0
+KR425	cand	32,16,2,1,0,0,0,0	eligible	3e7b38a9	0
+KR425	cand	32,16,1,1,0,0,0,0	eligible	3e793629	0
+KR425	cand	16,64,2,1,0,0,0,0	eligible	3e632b6c	0
+KR425	cand	16,64,1,1,0,0,0,0	eligible	3e1598cb	0
+KR425	cand	16,32,2,1,0,0,0,0	eligible	3e83f221	0
+KR425	cand	16,32,1,1,0,0,0,0	eligible	3e5f2938	0
+KR425	cand	16,16,2,1,0,0,0,0	eligible	3e86aff9	0
+KR425	cand	16,16,1,1,0,0,0,0	eligible	3e953f50	0
+KR425	pick	32,64,1,1,0,0,0,0
+KR425	end-layer	selected
+KR425	layer	0,3,4,2,16,4,16,16,544,960,544,960,16,0,1,0,0
+KR425	cand	16,16,2,1,0,0,0,0	eligible	3d1c5341	0
+KR425	cand	16,16,2,1,0,0,1,0	eligible	3cedad5f	0
+KR425	cand	16,16,1,1,0,0,1,0	eligible	3ce12e84	0
+KR425	pick	16,16,1,1,0,0,1,0
+KR425	end-layer	selected
+KR425	layer	1,10,3,2,192,52,192,64,34,60,34,60,192,56,4,0,0
+KR425	cand	64,32,2,1,0,0,0,0	eligible	3cc9539c	0
+KR425	cand	64,32,2,2,0,0,0,0	eligible	3cc687c8	0
+KR425	cand	64,16,2,1,0,0,0,0	eligible	3cd89e4b	0
+KR425	cand	32,32,2,1,0,0,0,0	eligible	3cc80410	0
+KR425	cand	32,32,2,2,0,0,0,0	eligible	3cbaa583	0
+KR425	cand	32,16,2,1,0,0,0,0	eligible	3cb81ccb	0
+KR425	cand	16,32,2,1,0,0,0,0	eligible	3cd9679f	0
+KR425	cand	16,32,2,2,0,0,0,0	eligible	3cc687c8	0
+KR425	cand	16,16,2,1,0,0,0,0	eligible	3cd482eb	0
+KR425	pick	32,16,2,1,0,0,0,0
+KR425	end-layer	selected
+KR425	layer	2,10,3,2,128,52,128,64,34,60,34,60,128,56,4,0,0
+KR425	cand	64,32,2,1,0,0,0,0	eligible	3c890391	0
+KR425	cand	64,32,2,2,0,0,0,0	eligible	3c8e41bf	0
+KR425	cand	64,16,2,1,0,0,0,0	eligible	3c9b738f	0
+KR425	cand	32,32,2,1,0,0,0,0	eligible	3c8d354f	0
+KR425	cand	32,32,2,2,0,0,0,0	eligible	3c8e9b39	0
+KR425	cand	32,16,2,1,0,0,0,0	eligible	3c8637bd	0
+KR425	cand	16,32,2,1,0,0,0,0	eligible	3c96feb5	0
+KR425	cand	16,32,2,2,0,0,0,0	eligible	3c99ca89	0
+KR425	cand	16,16,2,1,0,0,0,0	eligible	3c96feb5	0
+KR425	pick	32,16,2,1,0,0,0,0
+KR425	end-layer	selected
+KR425	layer	3,10,3,2,96,52,96,64,68,120,68,120,96,56,4,0,0
+KR425	cand	32,32,2,1,0,0,0,0	eligible	3cf8dcaf	0
+KR425	cand	32,16,2,1,0,0,0,0	eligible	3d0637bd	0
+KR425	cand	16,32,2,1,0,0,0,0	eligible	3d04406c	0
+KR425	cand	16,16,2,1,0,0,0,0	eligible	3d100123	0
+KR425	pick	32,32,2,1,0,0,0,0
+KR425	end-layer	selected
+KR425	layer	4,10,3,2,64,52,64,64,136,240,136,240,64,56,4,0,0
+KR425	cand	64,32,2,1,0,0,0,0	eligible	3d8f4e2e	0
+KR425	cand	64,16,2,1,0,0,0,0	eligible	3dae90e9	0
+KR425	cand	32,32,2,1,0,0,0,0	eligible	3d8bcf65	0
+KR425	cand	32,16,2,1,0,0,0,0	eligible	3d91670d	0
+KR425	cand	16,32,2,1,0,0,0,0	eligible	3d937fec	0
+KR425	cand	16,16,2,1,0,0,0,0	eligible	3daa9180	0
+KR425	pick	32,32,2,1,0,0,0,0
+KR425	end-layer	selected
+KR425	layer	5,10,3,2,32,52,32,64,272,480,272,480,32,56,4,0,0
+KR425	cand	32,32,2,1,0,0,0,0	eligible	3e50a510	0
+KR425	cand	32,16,2,1,0,0,0,0	eligible	3e738aef	0
+KR425	cand	16,32,2,1,0,0,0,0	eligible	3e609a51	0
+KR425	cand	16,16,2,1,0,0,0,0	eligible	3e852b4d	0
+KR425	pick	32,32,2,1,0,0,0,0
+KR425	end-layer	selected
+KR425	layer	0,0,2,1,3,16,16,16,1088,1920,544,960,0,16,1,0,1
+KR425	cand	16,16,1,1,0,0,0,0	eligible	3d841ede	0
+KR425	pick	16,16,1,1,0,0,0,0
+KR425	end-layer	selected
+KR425	layer	0,1,0,1,16,16,16,16,544,960,544,960,16,16,1,0,1
+KR425	cand	16,16,2,1,0,0,0,0	eligible	3d2a9180	0
+KR425	cand	16,16,1,1,0,0,0,0	eligible	3d425609	0
+KR425	pick	16,16,2,1,0,0,0,0
+KR425	end-layer	selected
+KR425	layer	0,2,0,1,16,16,16,16,544,960,544,960,16,16,1,0,1
+KR425	cand	16,16,2,1,0,0,0,0	eligible	3d2a7b21	0
+KR425	cand	16,16,1,1,0,0,0,0	eligible	3d425609	0
+KR425	pick	16,16,2,1,0,0,0,0
+KR425	end-layer	selected
+KR425	layer	1,0,1,1,15,96,16,96,136,240,68,120,16,96,1,0,1
+KR425	cand	16,32,1,1,0,0,0,0	eligible	3c27c5ac	0
+KR425	cand	16,16,1,1,0,0,0,0	eligible	3c62d789	0
+KR425	pick	16,32,1,1,0,0,0,0
+KR425	end-layer	selected
+KR425	layer	1,1,1,1,96,192,96,192,68,120,34,60,96,192,1,0,1
+KR425	cand	32,32,1,1,0,0,0,0	eligible	3c78aff1	0
+KR425	cand	32,32,1,2,0,0,0,0	eligible	3ca7c5ac	0
+KR425	cand	32,16,1,1,0,0,0,0	eligible	3cc3bbf4	0
+KR425	cand	16,32,1,1,0,0,0,0	eligible	3c9f6231	0
+KR425	cand	16,32,1,2,0,0,0,0	eligible	3cd74ebf	0
+KR425	cand	16,16,1,1,0,0,0,0	eligible	3d1432e1	0
+KR425	pick	32,32,1,1,0,0,0,0
+KR425	end-layer	selected
+KR425	layer	1,2,0,1,192,192,192,192,34,60,34,60,192,192,1,1,1
+KR425	cand	64,32,2,1,0,0,0,0	eligible	3cb2c83f	0
+KR425	cand	64,32,2,2,0,0,0,0	eligible	3cb2f4fc	0
+KR425	cand	64,32,2,1,1,0,0,0	eligible	3cb18f13	0
+KR425	cand	64,32,2,2,1,0,0,0	eligible	3cb1e88c	0
+KR425	cand	64,32,1,1,0,0,0,0	eligible	3c9432e1	0
+KR425	cand	64,32,1,2,0,0,0,0	eligible	3cbe244c	0
+KR425	cand	64,32,1,1,1,0,0,0	eligible	3c96feb5	0
+KR425	cand	64,32,1,2,1,0,0,0	eligible	3cb7d9af	0
+KR425	cand	64,16,2,1,0,0,0,0	eligible	3cb5c0d0	0
+KR425	cand	64,16,2,1,1,0,0,0	eligible	3cb487a3	0
+KR425	cand	64,16,1,1,0,0,0,0	eligible	3ccdc875	0
+KR425	cand	64,16,1,1,1,0,0,0	eligible	3ce27e0f	0
+KR425	cand	32,32,2,1,0,0,0,0	eligible	3cc830cd	0
+KR425	cand	32,32,2,2,0,0,0,0	eligible	3cb02928	0
+KR425	cand	32,32,2,1,1,0,0,0	eligible	3cc3bbf4	0
+KR425	cand	32,32,2,2,1,0,0,0	eligible	3cb5aa71	0
+KR425	cand	32,32,1,1,0,0,0,0	eligible	3cad5d54	0
+KR425	cand	32,32,1,2,0,0,0,0	eligible	3cb4b460	0
+KR425	cand	32,32,1,1,1,0,0,0	eligible	3cb26ec4	0
+KR425	cand	32,32,1,2,1,0,0,0	eligible	3cbe244c	0
+KR425	cand	32,16,2,1,0,0,0,0	eligible	3cb88ca4	0
+KR425	cand	32,16,2,1,1,0,0,0	eligible	3cbb2bbb	0
+KR425	cand	32,16,1,1,0,0,0,0	eligible	3cc0f020	0
+KR425	cand	32,16,1,1,1,0,0,0	eligible	3cc3bbf4	0
+KR425	cand	16,32,2,1,0,0,0,0	eligible	3ceab4cd	0
+KR425	cand	16,32,2,2,0,0,0,0	eligible	3cc34c1b	0
+KR425	cand	16,32,1,1,0,0,0,0	eligible	3cd3cff7	0
+KR425	cand	16,32,1,2,0,0,0,0	eligible	3cd0edc4	0
+KR425	cand	16,16,2,1,0,0,0,0	eligible	3ce27e0f	0
+KR425	cand	16,16,1,1,0,0,0,0	eligible	3cf34507	0
+KR425	pick	64,32,1,1,0,0,0,0
+KR425	end-layer	selected
+KR425	layer	1,3,0,1,192,192,192,192,34,60,34,60,192,192,1,1,1
+KR425	cand	64,32,2,1,0,0,0,0	eligible	3cb1d22d	0
+KR425	cand	64,32,2,2,0,0,0,0	eligible	3cb28523	0
+KR425	cand	64,32,2,1,1,0,0,0	eligible	3cb02928	0
+KR425	cand	64,32,2,2,1,0,0,0	eligible	3cb45ae5	0
+KR425	cand	64,32,1,1,0,0,0,0	eligible	3c95c588	0
+KR425	cand	64,32,1,2,0,0,0,0	eligible	3cba78c5	0
+KR425	cand	64,32,1,1,1,0,0,0	eligible	3c99ca89	0
+KR425	cand	64,32,1,2,1,0,0,0	eligible	3cb5c0d0	0
+KR425	cand	64,16,2,1,0,0,0,0	eligible	3cb4b460	0
+KR425	cand	64,16,2,1,1,0,0,0	eligible	3cb2f4fc	0
+KR425	cand	64,16,1,1,0,0,0,0	eligible	3ccc1f70	0
+KR425	cand	64,16,1,1,1,0,0,0	eligible	3ce171a0	0
+KR425	cand	32,32,2,1,0,0,0,0	eligible	3cc687c8	0
+KR425	cand	32,32,2,2,0,0,0,0	eligible	3cb22ba8	0
+KR425	cand	32,32,2,1,1,0,0,0	eligible	3cc3bbf4	0
+KR425	cand	32,32,2,2,1,0,0,0	eligible	3cb5c0d0	0
+KR425	cand	32,32,1,1,0,0,0,0	eligible	3cad5d54	0
+KR425	cand	32,32,1,2,0,0,0,0	eligible	3cb28523	0
+KR425	cand	32,32,1,1,1,0,0,0	eligible	3cb2b1e0	0
+KR425	cand	32,32,1,2,1,0,0,0	eligible	3cc0f020	0
+KR425	cand	32,16,2,1,0,0,0,0	eligible	3cb7d9af	0
+KR425	cand	32,16,2,1,1,0,0,0	eligible	3cbd017d	0
+KR425	cand	32,16,1,1,0,0,0,0	eligible	3cc521dd	0
+KR425	cand	32,16,1,1,1,0,0,0	eligible	3cc3bbf4	0
+KR425	cand	16,32,2,1,0,0,0,0	eligible	3ceae18b	0
+KR425	cand	16,32,2,2,0,0,0,0	eligible	3cc0f020	0
+KR425	cand	16,32,1,1,0,0,0,0	eligible	3cd1b718	0
+KR425	cand	16,32,1,2,0,0,0,0	eligible	3cd11a81	0
+KR425	cand	16,16,2,1,0,0,0,0	eligible	3ce19e5d	0
+KR425	cand	16,16,1,1,0,0,0,0	eligible	3cf610db	0
+KR425	pick	64,32,1,1,0,0,0,0
+KR425	end-layer	selected
+KR425	layer	1,4,0,1,192,192,192,192,34,60,34,60,192,192,1,1,1
+KR425	cand	64,32,2,1,0,0,0,0	eligible	3cb25865	0
+KR425	cand	64,32,2,2,0,0,0,0	eligible	3cb26ec4	0
+KR425	cand	64,32,2,1,1,0,0,0	eligible	3cb1e88c	0
+KR425	cand	64,32,2,2,1,0,0,0	eligible	3cb5c0d0	0
+KR425	cand	64,32,1,1,0,0,0,0	eligible	3c96bb99	0
+KR425	cand	64,32,1,2,0,0,0,0	eligible	3cc0f020	0
+KR425	cand	64,32,1,1,1,0,0,0	eligible	3c991793	0
+KR425	cand	64,32,1,2,1,0,0,0	eligible	3cb7c350	0
+KR425	cand	64,16,2,1,0,0,0,0	eligible	3cb4b460	0
+KR425	cand	64,16,2,1,1,0,0,0	eligible	3cb2f4fc	0
+KR425	cand	64,16,1,1,0,0,0,0	eligible	3ccc1f70	0
+KR425	cand	64,16,1,1,1,0,0,0	eligible	3ce815b7	0
+KR425	cand	32,32,2,1,0,0,0,0	eligible	3cc687c8	0
+KR425	cand	32,32,2,2,0,0,0,0	eligible	3cb4b460	0
+KR425	cand	32,32,2,1,1,0,0,0	eligible	3cc3bbf4	0
+KR425	cand	32,32,2,2,1,0,0,0	eligible	3cb85fe7	0
+KR425	cand	32,32,1,1,0,0,0,0	eligible	3cad5d54	0
+KR425	cand	32,32,1,2,0,0,0,0	eligible	3cb2b1e0	0
+KR425	cand	32,32,1,1,1,0,0,0	eligible	3cb2f4fc	0
+KR425	cand	32,32,1,2,1,0,0,0	eligible	3cbf8a35	0
+KR425	cand	32,16,2,1,0,0,0,0	eligible	3cba08ec	0
+KR425	cand	32,16,2,1,1,0,0,0	eligible	3cbad240	0
+KR425	cand	32,16,1,1,0,0,0,0	eligible	3cc0d9c1	0
+KR425	cand	32,16,1,1,1,0,0,0	eligible	3cc36279	0
+KR425	cand	16,32,2,1,0,0,0,0	eligible	3cea9e6f	0
+KR425	cand	16,32,2,2,0,0,0,0	eligible	3cc308ff	0
+KR425	cand	16,32,1,1,0,0,0,0	eligible	3cd0d765	0
+KR425	cand	16,32,1,2,0,0,0,0	eligible	3cceeb44	0
+KR425	cand	16,16,2,1,0,0,0,0	eligible	3ce27e0f	0
+KR425	cand	16,16,1,1,0,0,0,0	eligible	3cf86cd5	0
+KR425	pick	64,32,1,1,0,0,0,0
+KR425	end-layer	selected
+KR425	layer	1,5,0,1,192,192,192,192,34,60,34,60,192,192,1,1,1
+KR425	cand	64,32,2,1,0,0,0,0	eligible	3cb2f4fc	0
+KR425	cand	64,32,2,2,0,0,0,0	eligible	3cb1a571	0
+KR425	cand	64,32,2,1,1,0,0,0	eligible	3cb02928	0
+KR425	cand	64,32,2,2,1,0,0,0	eligible	3cb2f4fc	0
+KR425	cand	64,32,1,1,0,0,0,0	eligible	3c961f03	0
+KR425	cand	64,32,1,2,0,0,0,0	eligible	3cbd7157	0
+KR425	cand	64,32,1,1,1,0,0,0	eligible	3c96feb5	0
+KR425	cand	64,32,1,2,1,0,0,0	eligible	3cb5c0d0	0
+KR425	cand	64,16,2,1,0,0,0,0	eligible	3cb4cabf	0
+KR425	cand	64,16,2,1,1,0,0,0	eligible	3cb2f4fc	0
+KR425	cand	64,16,1,1,0,0,0,0	eligible	3ccbc5f5	0
+KR425	cand	64,16,1,1,1,0,0,0	eligible	3ce549e3	0
+KR425	cand	32,32,2,1,0,0,0,0	eligible	3cc8e3c3	0
+KR425	cand	32,32,2,2,0,0,0,0	eligible	3cb1feeb	0
+KR425	cand	32,32,2,1,1,0,0,0	eligible	3cc3bbf4	0
+KR425	cand	32,32,2,2,1,0,0,0	eligible	3cb5c0d0	0
+KR425	cand	32,32,1,1,0,0,0,0	eligible	3cad5d54	0
+KR425	cand	32,32,1,2,0,0,0,0	eligible	3cb26ec4	0
+KR425	cand	32,32,1,1,1,0,0,0	eligible	3cb2f4fc	0
+KR425	cand	32,32,1,2,1,0,0,0	eligible	3cbe244c	0
+KR425	cand	32,16,2,1,0,0,0,0	eligible	3cb87645	0
+KR425	cand	32,16,2,1,1,0,0,0	eligible	3cba78c5	0
+KR425	cand	32,16,1,1,0,0,0,0	eligible	3cc282c7	0
+KR425	cand	32,16,1,1,1,0,0,0	eligible	3cc2c5e3	0
+KR425	cand	16,32,2,1,0,0,0,0	eligible	3cea71b1	0
+KR425	cand	16,32,2,2,0,0,0,0	eligible	3cc38f37	0
+KR425	cand	16,32,1,1,0,0,0,0	eligible	3ce27e0f	0
+KR425	cand	16,32,1,2,0,0,0,0	eligible	3cceeb44	0
+KR425	cand	16,16,2,1,0,0,0,0	eligible	3ce27e0f	0
+KR425	cand	16,16,1,1,0,0,0,0	eligible	3cf776c4	0
+KR425	pick	64,32,1,1,0,0,0,0
+KR425	end-layer	selected
+KR425	layer	1,6,0,1,192,192,192,192,34,60,34,60,192,192,1,1,1
+KR425	cand	64,32,2,1,0,0,0,0	eligible	3cb26ec4	0
+KR425	cand	64,32,2,2,0,0,0,0	eligible	3cb26ec4	0
+KR425	cand	64,32,2,1,1,0,0,0	eligible	3cb02928	0
+KR425	cand	64,32,2,2,1,0,0,0	eligible	3cb2f4fc	0
+KR425	cand	64,32,1,1,0,0,0,0	eligible	3c9432e1	0
+KR425	cand	64,32,1,2,0,0,0,0	eligible	3cc2dc41	0
+KR425	cand	64,32,1,1,1,0,0,0	eligible	3c96feb5	0
+KR425	cand	64,32,1,2,1,0,0,0	eligible	3cb5c0d0	0
+KR425	cand	64,16,2,1,0,0,0,0	eligible	3cb5c0d0	0
+KR425	cand	64,16,2,1,1,0,0,0	eligible	3cb2f4fc	0
+KR425	cand	64,16,1,1,0,0,0,0	eligible	3ccc0911	0
+KR425	cand	64,16,1,1,1,0,0,0	eligible	3ce171a0	0
+KR425	cand	32,32,2,1,0,0,0,0	eligible	3cc687c8	0
+KR425	cand	32,32,2,2,0,0,0,0	eligible	3cb1feeb	0
+KR425	cand	32,32,2,1,1,0,0,0	eligible	3cc3bbf4	0
+KR425	cand	32,32,2,2,1,0,0,0	eligible	3cb5c0d0	0
+KR425	cand	32,32,1,1,0,0,0,0	eligible	3cad5d54	0
+KR425	cand	32,32,1,2,0,0,0,0	eligible	3cb24207	0
+KR425	cand	32,32,1,1,1,0,0,0	eligible	3cb2de9d	0
+KR425	cand	32,32,1,2,1,0,0,0	eligible	3cbe244c	0
+KR425	cand	32,16,2,1,0,0,0,0	eligible	3cb7acf1	0
+KR425	cand	32,16,2,1,1,0,0,0	eligible	3cbb5878	0
+KR425	cand	32,16,1,1,0,0,0,0	eligible	3cc25609	0
+KR425	cand	32,16,1,1,1,0,0,0	eligible	3cc0f020	0
+KR425	cand	16,32,2,1,0,0,0,0	eligible	3ceae18b	0
+KR425	cand	16,32,2,2,0,0,0,0	eligible	3cc29925	0
+KR425	cand	16,32,1,1,0,0,0,0	eligible	3cd43fd0	0
+KR425	cand	16,32,1,2,0,0,0,0	eligible	3cd0edc4	0
+KR425	cand	16,16,2,1,0,0,0,0	eligible	3ce27e0f	0
+KR425	cand	16,16,1,1,0,0,0,0	eligible	3cf4ee0c	0
+KR425	pick	64,32,1,1,0,0,0,0
+KR425	end-layer	selected
+KR425	layer	1,7,0,1,192,192,192,192,34,60,34,60,192,192,1,1,1
+KR425	cand	64,32,2,1,0,0,0,0	eligible	3cb1e88c	0
+KR425	cand	64,32,2,2,0,0,0,0	eligible	3cb2de9d	0
+KR425	cand	64,32,2,1,1,0,0,0	eligible	3cb25865	0
+KR425	cand	64,32,2,2,1,0,0,0	eligible	3cb2f4fc	0
+KR425	cand	64,32,1,1,0,0,0,0	eligible	3c9432e1	0
+KR425	cand	64,32,1,2,0,0,0,0	eligible	3cc3bbf4	0
+KR425	cand	64,32,1,1,1,0,0,0	eligible	3c96d1f7	0
+KR425	cand	64,32,1,2,1,0,0,0	eligible	3cb5c0d0	0
+KR425	cand	64,16,2,1,0,0,0,0	eligible	3cb2f4fc	0
+KR425	cand	64,16,2,1,1,0,0,0	eligible	3cb2f4fc	0
+KR425	cand	64,16,1,1,0,0,0,0	eligible	3cceeb44	0
+KR425	cand	64,16,1,1,1,0,0,0	eligible	3ce549e3	0
+KR425	cand	32,32,2,1,0,0,0,0	eligible	3cc687c8	0
+KR425	cand	32,32,2,2,0,0,0,0	eligible	3cb4cabf	0
+KR425	cand	32,32,2,1,1,0,0,0	eligible	3cc67169	0
+KR425	cand	32,32,2,2,1,0,0,0	eligible	3cb7c350	0
+KR425	cand	32,32,1,1,0,0,0,0	eligible	3cacd71c	0
+KR425	cand	32,32,1,2,0,0,0,0	eligible	3cb2de9d	0
+KR425	cand	32,32,1,1,1,0,0,0	eligible	3cb487a3	0
+KR425	cand	32,32,1,2,1,0,0,0	eligible	3cc05389	0
+KR425	cand	32,16,2,1,0,0,0,0	eligible	3cb87645	0
+KR425	cand	32,16,2,1,1,0,0,0	eligible	3cbb4219	0
+KR425	cand	32,16,1,1,0,0,0,0	eligible	3cc3bbf4	0
+KR425	cand	32,16,1,1,1,0,0,0	eligible	3cc3bbf4	0
+KR425	cand	16,32,2,1,0,0,0,0	eligible	3ceacb2c	0
+KR425	cand	16,32,2,2,0,0,0,0	eligible	3cc36279	0
+KR425	cand	16,32,1,1,0,0,0,0	eligible	3cd43fd0	0
+KR425	cand	16,32,1,2,0,0,0,0	eligible	3cceeb44	0
+KR425	cand	16,16,2,1,0,0,0,0	eligible	3ce20e35	0
+KR425	cand	16,16,1,1,0,0,0,0	eligible	3cf610db	0
+KR425	pick	64,32,1,1,0,0,0,0
+KR425	end-layer	selected
+KR425	layer	1,8,0,1,192,192,192,192,34,60,34,60,192,192,1,1,1
+KR425	cand	64,32,2,1,0,0,0,0	eligible	3cb26ec4	0
+KR425	cand	64,32,2,2,0,0,0,0	eligible	3cb25865	0
+KR425	cand	64,32,2,1,1,0,0,0	eligible	3cb02928	0
+KR425	cand	64,32,2,2,1,0,0,0	eligible	3cb2c83f	0
+KR425	cand	64,32,1,1,0,0,0,0	eligible	3c9432e1	0
+KR425	cand	64,32,1,2,0,0,0,0	eligible	3cbd17dc	0
+KR425	cand	64,32,1,1,1,0,0,0	eligible	3c98be19	0
+KR425	cand	64,32,1,2,1,0,0,0	eligible	3cb88ca4	0
+KR425	cand	64,16,2,1,0,0,0,0	eligible	3cb47144	0
+KR425	cand	64,16,2,1,1,0,0,0	eligible	3cb2f4fc	0
+KR425	cand	64,16,1,1,0,0,0,0	eligible	3ccc1f70	0
+KR425	cand	64,16,1,1,1,0,0,0	eligible	3ce11825	0
+KR425	cand	32,32,2,1,0,0,0,0	eligible	3cc62e4d	0
+KR425	cand	32,32,2,2,0,0,0,0	eligible	3cb2f4fc	0
+KR425	cand	32,32,2,1,1,0,0,0	eligible	3cc3bbf4	0
+KR425	cand	32,32,2,2,1,0,0,0	eligible	3cb8066c	0
+KR425	cand	32,32,1,1,0,0,0,0	eligible	3cad5d54	0
+KR425	cand	32,32,1,2,0,0,0,0	eligible	3cb2f4fc	0
+KR425	cand	32,32,1,1,1,0,0,0	eligible	3cb24207	0
+KR425	cand	32,32,1,2,1,0,0,0	eligible	3cbe244c	0
+KR425	cand	32,16,2,1,0,0,0,0	eligible	3cb88ca4	0
+KR425	cand	32,16,2,1,1,0,0,0	eligible	3cba1f4b	0
+KR425	cand	32,16,1,1,0,0,0,0	eligible	3cc0f020	0
+KR425	cand	32,16,1,1,1,0,0,0	eligible	3cc3bbf4	0
+KR425	cand	16,32,2,1,0,0,0,0	eligible	3cec5dd4	0
+KR425	cand	16,32,2,2,0,0,0,0	eligible	3cc31f5d	0
+KR425	cand	16,32,1,1,0,0,0,0	eligible	3cd41313	0
+KR425	cand	16,32,1,2,0,0,0,0	eligible	3cd1473f	0
+KR425	cand	16,16,2,1,0,0,0,0	eligible	3ce27e0f	0
+KR425	cand	16,16,1,1,0,0,0,0	eligible	3cf610db	0
+KR425	pick	64,32,1,1,0,0,0,0
+KR425	end-layer	selected
+KR425	layer	1,9,0,1,192,192,192,192,34,60,34,60,192,192,1,1,1
+KR425	cand	64,32,2,1,0,0,0,0	eligible	3cb2de9d	0
+KR425	cand	64,32,2,2,0,0,0,0	eligible	3cb2f4fc	0
+KR425	cand	64,32,2,1,1,0,0,0	eligible	3cb1bbcf	0
+KR425	cand	64,32,2,2,1,0,0,0	eligible	3cb2f4fc	0
+KR425	cand	64,32,1,1,0,0,0,0	eligible	3c9432e1	0
+KR425	cand	64,32,1,2,0,0,0,0	eligible	3cc3bbf4	0
+KR425	cand	64,32,1,1,1,0,0,0	eligible	3c98649f	0
+KR425	cand	64,32,1,2,1,0,0,0	eligible	3cb87645	0
+KR425	cand	64,16,2,1,0,0,0,0	eligible	3cb5c0d0	0
+KR425	cand	64,16,2,1,1,0,0,0	eligible	3cb45ae5	0
+KR425	cand	64,16,1,1,0,0,0,0	eligible	3cce91c9	0
+KR425	cand	64,16,1,1,1,0,0,0	eligible	3ce27e0f	0
+KR425	cand	32,32,2,1,0,0,0,0	eligible	3cc60190	0
+KR425	cand	32,32,2,2,0,0,0,0	eligible	3cb2de9d	0
+KR425	cand	32,32,2,1,1,0,0,0	eligible	3cc5a815	0
+KR425	cand	32,32,2,2,1,0,0,0	eligible	3cb5c0d0	0
+KR425	cand	32,32,1,1,0,0,0,0	eligible	3cad5d54	0
+KR425	cand	32,32,1,2,0,0,0,0	eligible	3cb4b460	0
+KR425	cand	32,32,1,1,1,0,0,0	eligible	3cb2f4fc	0
+KR425	cand	32,32,1,2,1,0,0,0	eligible	3cc0f020	0
+KR425	cand	32,16,2,1,0,0,0,0	eligible	3cb5c0d0	0
+KR425	cand	32,16,2,1,1,0,0,0	eligible	3cbb5878	0
+KR425	cand	32,16,1,1,0,0,0,0	eligible	3cc2c5e3	0
+KR425	cand	32,16,1,1,1,0,0,0	eligible	3cc5be74	0
+KR425	cand	16,32,2,1,0,0,0,0	eligible	3ceab4cd	0
+KR425	cand	16,32,2,2,0,0,0,0	eligible	3cc308ff	0
+KR425	cand	16,32,1,1,0,0,0,0	eligible	3cd306a3	0
+KR425	cand	16,32,1,2,0,0,0,0	eligible	3cceeb44	0
+KR425	cand	16,16,2,1,0,0,0,0	eligible	3ce27e0f	0
+KR425	cand	16,16,1,1,0,0,0,0	eligible	3cf34507	0
+KR425	pick	64,32,1,1,0,0,0,0
+KR425	end-layer	selected
+KR425	layer	2,0,1,1,28,64,32,64,136,240,68,120,32,64,1,0,1
+KR425	cand	32,32,1,1,0,0,0,0	eligible	3c2aeafb	0
+KR425	cand	32,16,1,1,0,0,0,0	eligible	3c6410b7	0
+KR425	cand	16,32,1,1,0,0,0,0	eligible	3c2bcaad	0
+KR425	cand	16,16,1,1,0,0,0,0	eligible	3c85b185	0
+KR425	pick	32,32,1,1,0,0,0,0
+KR425	end-layer	selected
+KR425	layer	2,1,1,1,64,128,64,128,68,120,34,60,64,128,1,0,1
+KR425	cand	32,32,1,1,0,0,0,0	eligible	3c2d5d54	0
+KR425	cand	32,32,1,2,0,0,0,0	eligible	3c53767c	0
+KR425	cand	32,16,1,1,0,0,0,0	eligible	3c7b224b	0
+KR425	cand	16,32,1,1,0,0,0,0	eligible	3c4bf2b3	0
+KR425	cand	16,32,1,2,0,0,0,0	eligible	3c470e00	0
+KR425	cand	16,16,1,1,0,0,0,0	eligible	3c707933	0
+KR425	pick	32,32,1,1,0,0,0,0
+KR425	end-layer	selected
+KR425	layer	2,2,0,1,128,128,128,128,34,60,34,60,128,128,1,1,1
+KR425	cand	64,32,2,1,0,0,0,0	eligible	3c707933	0
+KR425	cand	64,32,2,3,0,0,0,0	eligible	3c686f31	0
+KR425	cand	64,32,2,1,1,0,0,0	eligible	3c6ae18b	0
+KR425	cand	64,32,2,3,1,0,0,0	eligible	3c6ae18b	0
+KR425	cand	64,32,1,1,0,0,0,0	eligible	3c4eeb44	0
+KR425	cand	64,32,1,2,0,0,0,0	eligible	3c4e650c	0
+KR425	cand	64,32,1,1,1,0,0,0	eligible	3c521091	0
+KR425	cand	64,32,1,2,1,0,0,0	eligible	3c47edb1	0
+KR425	cand	64,16,2,1,0,0,0,0	eligible	3c6496ed	0
+KR425	cand	64,16,2,2,0,0,0,0	eligible	3c8541ac	0
+KR425	cand	64,16,2,1,1,0,0,0	eligible	3c692227	0
+KR425	cand	64,16,2,2,1,0,0,0	eligible	3c74aaf0	0
+KR425	cand	64,16,1,1,0,0,0,0	eligible	3c49539c	0
+KR425	cand	64,16,1,1,1,0,0,0	eligible	3c43bbf4	0
+KR425	cand	32,32,2,1,0,0,0,0	eligible	3c8823df	0
+KR425	cand	32,32,2,3,0,0,0,0	eligible	3c5d995c	0
+KR425	cand	32,32,2,1,1,0,0,0	eligible	3c8637bd	0
+KR425	cand	32,32,2,3,1,0,0,0	eligible	3c62d789	0
+KR425	cand	32,32,1,1,0,0,0,0	eligible	3c6e3397	0
+KR425	cand	32,32,1,2,0,0,0,0	eligible	3c4e650c	0
+KR425	cand	32,32,1,1,1,0,0,0	eligible	3c7ba883	0
+KR425	cand	32,32,1,2,1,0,0,0	eligible	3c57a839	0
+KR425	cand	32,16,2,1,0,0,0,0	eligible	3c707933	0
+KR425	cand	32,16,2,2,0,0,0,0	eligible	3c6dda1c	0
+KR425	cand	32,16,2,1,1,0,0,0	eligible	3c7610db	0
+KR425	cand	32,16,2,2,1,0,0,0	eligible	3c704c75	0
+KR425	cand	32,16,1,1,0,0,0,0	eligible	3c57d4f7	0
+KR425	cand	32,16,1,1,1,0,0,0	eligible	3c4d8559	0
+KR425	cand	16,32,2,1,0,0,0,0	eligible	3ca1a7cd	0
+KR425	cand	16,32,2,3,0,0,0,0	eligible	3c6a8810	0
+KR425	cand	16,32,1,1,0,0,0,0	eligible	3c9070fc	0
+KR425	cand	16,32,1,2,0,0,0,0	eligible	3c79bc61	0
+KR425	cand	16,16,2,1,0,0,0,0	eligible	3c93964b	0
+KR425	cand	16,16,2,2,0,0,0,0	eligible	3c8e9b39	0
+KR425	cand	16,16,1,1,0,0,0,0	eligible	3c8e84da	0
+KR425	pick	64,16,1,1,1,0,0,0
+KR425	end-layer	selected
+KR425	layer	2,3,0,1,128,128,128,128,34,60,34,60,128,128,1,1,1
+KR425	cand	64,32,2,1,0,0,0,0	eligible	3c707933	0
+KR425	cand	64,32,2,3,0,0,0,0	eligible	3c6549e3	0
+KR425	cand	64,32,2,1,1,0,0,0	eligible	3c6ae18b	0
+KR425	cand	64,32,2,3,1,0,0,0	eligible	3c6f1349	0
+KR425	cand	64,32,1,1,0,0,0,0	eligible	3c4eeb44	0
+KR425	cand	64,32,1,2,0,0,0,0	eligible	3c4ca5a7	0
+KR425	cand	64,32,1,1,1,0,0,0	eligible	3c53767c	0
+KR425	cand	64,32,1,2,1,0,0,0	eligible	3c47edb1	0
+KR425	cand	64,16,2,1,0,0,0,0	eligible	3c6549e3	0
+KR425	cand	64,16,2,2,0,0,0,0	eligible	3c856e69	0
+KR425	cand	64,16,2,1,1,0,0,0	eligible	3c69a85f	0
+KR425	cand	64,16,2,2,1,0,0,0	eligible	3c707933	0
+KR425	cand	64,16,1,1,0,0,0,0	eligible	3c49539c	0
+KR425	cand	64,16,1,1,1,0,0,0	eligible	3c43bbf4	0
+KR425	cand	32,32,2,1,0,0,0,0	eligible	3c88509c	0
+KR425	cand	32,32,2,3,0,0,0,0	eligible	3c5a1a93	0
+KR425	cand	32,32,2,1,1,0,0,0	eligible	3c878749	0
+KR425	cand	32,32,2,3,1,0,0,0	eligible	3c633104	0
+KR425	cand	32,32,1,1,0,0,0,0	eligible	3c6f1349	0
+KR425	cand	32,32,1,2,0,0,0,0	eligible	3c4eeb44	0
+KR425	cand	32,32,1,1,1,0,0,0	eligible	3c798fa4	0
+KR425	cand	32,32,1,2,1,0,0,0	eligible	3c5482eb	0
+KR425	cand	32,16,2,1,0,0,0,0	eligible	3c758aa3	0
+KR425	cand	32,16,2,2,0,0,0,0	eligible	3c6ae18b	0
+KR425	cand	32,16,2,1,1,0,0,0	eligible	3c7610db	0
+KR425	cand	32,16,2,2,1,0,0,0	eligible	3c6f6cc3	0
+KR425	cand	32,16,1,1,0,0,0,0	eligible	3c5801b4	0
+KR425	cand	32,16,1,1,1,0,0,0	eligible	3c53fcb4	0
+KR425	cand	16,32,2,1,0,0,0,0	eligible	3ca22e05	0
+KR425	cand	16,32,2,3,0,0,0,0	eligible	3c6a5b53	0
+KR425	cand	16,32,1,1,0,0,0,0	eligible	3c909db9	0
+KR425	cand	16,32,1,2,0,0,0,0	eligible	3c7ba883	0
+KR425	cand	16,16,2,1,0,0,0,0	eligible	3c9432e1	0
+KR425	cand	16,16,2,2,0,0,0,0	eligible	3c901781	0
+KR425	cand	16,16,1,1,0,0,0,0	eligible	3c8de844	0
+KR425	pick	64,16,1,1,1,0,0,0
+KR425	end-layer	selected
+KR425	layer	2,4,0,1,128,128,128,128,34,60,34,60,128,128,1,1,1
+KR425	cand	64,32,2,1,0,0,0,0	eligible	3c707933	0
+KR425	cand	64,32,2,3,0,0,0,0	eligible	3c69d51b	0
+KR425	cand	64,32,2,1,1,0,0,0	eligible	3c6e8d11	0
+KR425	cand	64,32,2,3,1,0,0,0	eligible	3c6ee68c	0
+KR425	cand	64,32,1,1,0,0,0,0	eligible	3c4eeb44	0
+KR425	cand	64,32,1,2,0,0,0,0	eligible	3c4db217	0
+KR425	cand	64,32,1,1,1,0,0,0	eligible	3c53a339	0
+KR425	cand	64,32,1,2,1,0,0,0	eligible	3c48fa21	0
+KR425	cand	64,16,2,1,0,0,0,0	eligible	3c630447	0
+KR425	cand	64,16,2,2,0,0,0,0	eligible	3c856e69	0
+KR425	cand	64,16,2,1,1,0,0,0	eligible	3c6ab4cd	0
+KR425	cand	64,16,2,2,1,0,0,0	eligible	3c745177	0
+KR425	cand	64,16,1,1,0,0,0,0	eligible	3c48a0a7	0
+KR425	cand	64,16,1,1,1,0,0,0	eligible	3c473abc	0
+KR425	cand	32,32,2,1,0,0,0,0	eligible	3c88509c	0
+KR425	cand	32,32,2,3,0,0,0,0	eligible	3c5a1a93	0
+KR425	cand	32,32,2,1,1,0,0,0	eligible	3c8637bd	0
+KR425	cand	32,32,2,3,1,0,0,0	eligible	3c633104	0
+KR425	cand	32,32,1,1,0,0,0,0	eligible	3c707933	0
+KR425	cand	32,32,1,2,0,0,0,0	eligible	3c4eeb44	0
+KR425	cand	32,32,1,1,1,0,0,0	eligible	3c7ba883	0
+KR425	cand	32,32,1,2,1,0,0,0	eligible	3c590e24	0
+KR425	cand	32,16,2,1,0,0,0,0	eligible	3c7610db	0
+KR425	cand	32,16,2,2,0,0,0,0	eligible	3c6ae18b	0
+KR425	cand	32,16,2,1,1,0,0,0	eligible	3c7610db	0
+KR425	cand	32,16,2,2,1,0,0,0	eligible	3c6f6cc3	0
+KR425	cand	32,16,1,1,0,0,0,0	eligible	3c5482eb	0
+KR425	cand	32,16,1,1,1,0,0,0	eligible	3c4eeb44	0
+KR425	cand	16,32,2,1,0,0,0,0	eligible	3ca14e52	0
+KR425	cand	16,32,2,3,0,0,0,0	eligible	3c6a5b53	0
+KR425	cand	16,32,1,1,0,0,0,0	eligible	3c90e0d5	0
+KR425	cand	16,32,1,2,0,0,0,0	eligible	3c7a15db	0
+KR425	cand	16,16,2,1,0,0,0,0	eligible	3c95dbe7	0
+KR425	cand	16,16,2,2,0,0,0,0	eligible	3c8d8ec9	0
+KR425	cand	16,16,1,1,0,0,0,0	eligible	3c8de844	0
+KR425	pick	64,16,1,1,1,0,0,0
+KR425	end-layer	selected
+KR425	layer	2,5,0,1,128,128,128,128,34,60,34,60,128,128,1,1,1
+KR425	cand	64,32,2,1,0,0,0,0	eligible	3c739e81	0
+KR425	cand	64,32,2,3,0,0,0,0	eligible	3c692227	0
+KR425	cand	64,32,2,1,1,0,0,0	eligible	3c6f9980	0
+KR425	cand	64,32,2,3,1,0,0,0	eligible	3c6f1349	0
+KR425	cand	64,32,1,1,0,0,0,0	eligible	3c4ebe87	0
+KR425	cand	64,32,1,2,0,0,0,0	eligible	3c4d589c	0
+KR425	cand	64,32,1,1,1,0,0,0	eligible	3c53fcb4	0
+KR425	cand	64,32,1,2,1,0,0,0	eligible	3c49539c	0
+KR425	cand	64,16,2,1,0,0,0,0	eligible	3c635dc1	0
+KR425	cand	64,16,2,2,0,0,0,0	eligible	3c859b27	0
+KR425	cand	64,16,2,1,1,0,0,0	eligible	3c6ae18b	0
+KR425	cand	64,16,2,2,1,0,0,0	eligible	3c7610db	0
+KR425	cand	64,16,1,1,0,0,0,0	eligible	3c4c78e9	0
+KR425	cand	64,16,1,1,1,0,0,0	eligible	3c43bbf4	0
+KR425	cand	32,32,2,1,0,0,0,0	eligible	3c88c075	0
+KR425	cand	32,32,2,3,0,0,0,0	eligible	3c5a1a93	0
+KR425	cand	32,32,2,1,1,0,0,0	eligible	3c87e0c3	0
+KR425	cand	32,32,2,3,1,0,0,0	eligible	3c630447	0
+KR425	cand	32,32,1,1,0,0,0,0	eligible	3c6ee68c	0
+KR425	cand	32,32,1,2,0,0,0,0	eligible	3c4eeb44	0
+KR425	cand	32,32,1,1,1,0,0,0	eligible	3c79bc61	0
+KR425	cand	32,32,1,2,1,0,0,0	eligible	3c5a1a93	0
+KR425	cand	32,16,2,1,0,0,0,0	eligible	3c753128	0
+KR425	cand	32,16,2,2,0,0,0,0	eligible	3c6d80a1	0
+KR425	cand	32,16,2,1,1,0,0,0	eligible	3c7610db	0
+KR425	cand	32,16,2,2,1,0,0,0	eligible	3c707933	0
+KR425	cand	32,16,1,1,0,0,0,0	eligible	3c57d4f7	0
+KR425	cand	32,16,1,1,1,0,0,0	eligible	3c4eeb44	0
+KR425	cand	16,32,2,1,0,0,0,0	eligible	3ca1eae9	0
+KR425	cand	16,32,2,3,0,0,0,0	eligible	3c6a8810	0
+KR425	cand	16,32,1,1,0,0,0,0	eligible	3c8e9b39	0
+KR425	cand	16,32,1,2,0,0,0,0	eligible	3c7ac8d0	0
+KR425	cand	16,16,2,1,0,0,0,0	eligible	3c9432e1	0
+KR425	cand	16,16,2,2,0,0,0,0	eligible	3c8dd1e5	0
+KR425	cand	16,16,1,1,0,0,0,0	eligible	3c8e9b39	0
+KR425	pick	64,16,1,1,1,0,0,0
+KR425	end-layer	selected
+KR425	layer	2,6,0,1,128,128,128,128,34,60,34,60,128,128,1,1,1
+KR425	cand	64,32,2,1,0,0,0,0	eligible	3c707933	0
+KR425	cand	64,32,2,3,0,0,0,0	eligible	3c6549e3	0
+KR425	cand	64,32,2,1,1,0,0,0	eligible	3c6ae18b	0
+KR425	cand	64,32,2,3,1,0,0,0	eligible	3c6eb9cf	0
+KR425	cand	64,32,1,1,0,0,0,0	eligible	3c4eeb44	0
+KR425	cand	64,32,1,2,0,0,0,0	eligible	3c4db217	0
+KR425	cand	64,32,1,1,1,0,0,0	eligible	3c5349bf	0
+KR425	cand	64,32,1,2,1,0,0,0	eligible	3c48472c	0
+KR425	cand	64,16,2,1,0,0,0,0	eligible	3c6549e3	0
+KR425	cand	64,16,2,2,0,0,0,0	eligible	3c836be9	0
+KR425	cand	64,16,2,1,1,0,0,0	eligible	3c69a85f	0
+KR425	cand	64,16,2,2,1,0,0,0	eligible	3c707933	0
+KR425	cand	64,16,1,1,0,0,0,0	eligible	3c4c4c2d	0
+KR425	cand	64,16,1,1,1,0,0,0	eligible	3c476779	0
+KR425	cand	32,32,2,1,0,0,0,0	eligible	3c887d59	0
+KR425	cand	32,32,2,3,0,0,0,0	eligible	3c5a1a93	0
+KR425	cand	32,32,2,1,1,0,0,0	eligible	3c8637bd	0
+KR425	cand	32,32,2,3,1,0,0,0	eligible	3c5fb23b	0
+KR425	cand	32,32,1,1,0,0,0,0	eligible	3c6ee68c	0
+KR425	cand	32,32,1,2,0,0,0,0	eligible	3c531d01	0
+KR425	cand	32,32,1,1,1,0,0,0	eligible	3c7ba883	0
+KR425	cand	32,32,1,2,1,0,0,0	eligible	3c57d4f7	0
+KR425	cand	32,16,2,1,0,0,0,0	eligible	3c75046b	0
+KR425	cand	32,16,2,2,0,0,0,0	eligible	3c6e06d9	0
+KR425	cand	32,16,2,1,1,0,0,0	eligible	3c7610db	0
+KR425	cand	32,16,2,2,1,0,0,0	eligible	3c707933	0
+KR425	cand	32,16,1,1,0,0,0,0	eligible	3c58b4a9	0
+KR425	cand	32,16,1,1,1,0,0,0	eligible	3c5296c9	0
+KR425	cand	16,32,2,1,0,0,0,0	eligible	3ca22e05	0
+KR425	cand	16,32,2,3,0,0,0,0	eligible	3c6ae18b	0
+KR425	cand	16,32,1,1,0,0,0,0	eligible	3c8e9b39	0
+KR425	cand	16,32,1,2,0,0,0,0	eligible	3c79e91d	0
+KR425	cand	16,16,2,1,0,0,0,0	eligible	3c9432e1	0
+KR425	cand	16,16,2,2,0,0,0,0	eligible	3c8da528	0
+KR425	cand	16,16,1,1,0,0,0,0	eligible	3c8e84da	0
+KR425	pick	64,16,1,1,1,0,0,0
+KR425	end-layer	selected
+KR425	layer	2,7,0,1,128,128,128,128,34,60,34,60,128,128,1,1,1
+KR425	cand	64,32,2,1,0,0,0,0	eligible	3c731849	0
+KR425	cand	64,32,2,3,0,0,0,0	eligible	3c68c8ac	0
+KR425	cand	64,32,2,1,1,0,0,0	eligible	3c6dad5f	0
+KR425	cand	64,32,2,3,1,0,0,0	eligible	3c6ff2fb	0
+KR425	cand	64,32,1,1,0,0,0,0	eligible	3c4eeb44	0
+KR425	cand	64,32,1,2,0,0,0,0	eligible	3c4e650c	0
+KR425	cand	64,32,1,1,1,0,0,0	eligible	3c5349bf	0
+KR425	cand	64,32,1,2,1,0,0,0	eligible	3c4873e9	0
+KR425	cand	64,16,2,1,0,0,0,0	eligible	3c6549e3	0
+KR425	cand	64,16,2,2,0,0,0,0	eligible	3c8823df	0
+KR425	cand	64,16,2,1,1,0,0,0	eligible	3c6ae18b	0
+KR425	cand	64,16,2,2,1,0,0,0	eligible	3c745177	0
+KR425	cand	64,16,1,1,0,0,0,0	eligible	3c49539c	0
+KR425	cand	64,16,1,1,1,0,0,0	eligible	3c49539c	0
+KR425	cand	32,32,2,1,0,0,0,0	eligible	3c88aa17	0
+KR425	cand	32,32,2,3,0,0,0,0	eligible	3c5a1a93	0
+KR425	cand	32,32,2,1,1,0,0,0	eligible	3c8637bd	0
+KR425	cand	32,32,2,3,1,0,0,0	eligible	3c64f068	0
+KR425	cand	32,32,1,1,0,0,0,0	eligible	3c6f1349	0
+KR425	cand	32,32,1,2,0,0,0,0	eligible	3c4eeb44	0
+KR425	cand	32,32,1,1,1,0,0,0	eligible	3c793629	0
+KR425	cand	32,32,1,2,1,0,0,0	eligible	3c582e71	0
+KR425	cand	32,16,2,1,0,0,0,0	eligible	3c7424b9	0
+KR425	cand	32,16,2,2,0,0,0,0	eligible	3c6a5b53	0
+KR425	cand	32,16,2,1,1,0,0,0	eligible	3c7610db	0
+KR425	cand	32,16,2,2,1,0,0,0	eligible	3c6f6cc3	0
+KR425	cand	32,16,1,1,0,0,0,0	eligible	3c582e71	0
+KR425	cand	32,16,1,1,1,0,0,0	eligible	3c4eeb44	0
+KR425	cand	16,32,2,1,0,0,0,0	eligible	3ca1916e	0
+KR425	cand	16,32,2,3,0,0,0,0	eligible	3c686f31	0
+KR425	cand	16,32,1,1,0,0,0,0	eligible	3c90e0d5	0
+KR425	cand	16,32,1,2,0,0,0,0	eligible	3c7962e7	0
+KR425	cand	16,16,2,1,0,0,0,0	eligible	3c93964b	0
+KR425	cand	16,16,2,2,0,0,0,0	eligible	3c8e2b60	0
+KR425	cand	16,16,1,1,0,0,0,0	eligible	3c8e9b39	0
+KR425	pick	64,32,1,2,1,0,0,0
+KR425	end-layer	selected
+KR425	layer	2,8,0,1,128,128,128,128,34,60,34,60,128,128,1,1,1
+KR425	cand	64,32,2,1,0,0,0,0	eligible	3c707933	0
+KR425	cand	64,32,2,3,0,0,0,0	eligible	3c69d51b	0
+KR425	cand	64,32,2,1,1,0,0,0	eligible	3c6ff2fb	0
+KR425	cand	64,32,2,3,1,0,0,0	eligible	3c6f1349	0
+KR425	cand	64,32,1,1,0,0,0,0	eligible	3c4e91c9	0
+KR425	cand	64,32,1,2,0,0,0,0	eligible	3c4e384f	0
+KR425	cand	64,32,1,1,1,0,0,0	eligible	3c531d01	0
+KR425	cand	64,32,1,2,1,0,0,0	eligible	3c481a6f	0
+KR425	cand	64,16,2,1,0,0,0,0	eligible	3c6549e3	0
+KR425	cand	64,16,2,2,0,0,0,0	eligible	3c85c7e4	0
+KR425	cand	64,16,2,1,1,0,0,0	eligible	3c69d51b	0
+KR425	cand	64,16,2,2,1,0,0,0	eligible	3c739e81	0
+KR425	cand	64,16,1,1,0,0,0,0	eligible	3c4873e9	0
+KR425	cand	64,16,1,1,1,0,0,0	eligible	3c47edb1	0
+KR425	cand	32,32,2,1,0,0,0,0	eligible	3c890391	0
+KR425	cand	32,32,2,3,0,0,0,0	eligible	3c59edd5	0
+KR425	cand	32,32,2,1,1,0,0,0	eligible	3c8637bd	0
+KR425	cand	32,32,2,3,1,0,0,0	eligible	3c6496ed	0
+KR425	cand	32,32,1,1,0,0,0,0	eligible	3c6ee68c	0
+KR425	cand	32,32,1,2,0,0,0,0	eligible	3c4dded4	0
+KR425	cand	32,32,1,1,1,0,0,0	eligible	3c793629	0
+KR425	cand	32,32,1,2,1,0,0,0	eligible	3c5482eb	0
+KR425	cand	32,16,2,1,0,0,0,0	eligible	3c7424b9	0
+KR425	cand	32,16,2,2,0,0,0,0	eligible	3c6ae18b	0
+KR425	cand	32,16,2,1,1,0,0,0	eligible	3c7610db	0
+KR425	cand	32,16,2,2,1,0,0,0	eligible	3c707933	0
+KR425	cand	32,16,1,1,0,0,0,0	eligible	3c58e167	0
+KR425	cand	32,16,1,1,1,0,0,0	eligible	3c51e3d4	0
+KR425	cand	16,32,2,1,0,0,0,0	eligible	3ca1d48a	0
+KR425	cand	16,32,2,3,0,0,0,0	eligible	3c692227	0
+KR425	cand	16,32,1,1,0,0,0,0	eligible	3c8e9b39	0
+KR425	cand	16,32,1,2,0,0,0,0	eligible	3c79e91d	0
+KR425	cand	16,16,2,1,0,0,0,0	eligible	3c9432e1	0
+KR425	cand	16,16,2,2,0,0,0,0	eligible	3c8e6e7b	0
+KR425	cand	16,16,1,1,0,0,0,0	eligible	3c902de0	0
+KR425	pick	64,16,1,1,1,0,0,0
+KR425	end-layer	selected
+KR425	layer	2,9,0,1,128,128,128,128,34,60,34,60,128,128,1,1,1
+KR425	cand	64,32,2,1,0,0,0,0	eligible	3c707933	0
+KR425	cand	64,32,2,3,0,0,0,0	eligible	3c6549e3	0
+KR425	cand	64,32,2,1,1,0,0,0	eligible	3c6e8d11	0
+KR425	cand	64,32,2,3,1,0,0,0	eligible	3c6ae18b	0
+KR425	cand	64,32,1,1,0,0,0,0	eligible	3c523d4f	0
+KR425	cand	64,32,1,2,0,0,0,0	eligible	3c4e91c9	0
+KR425	cand	64,32,1,1,1,0,0,0	eligible	3c5482eb	0
+KR425	cand	64,32,1,2,1,0,0,0	eligible	3c49539c	0
+KR425	cand	64,16,2,1,0,0,0,0	eligible	3c6410b7	0
+KR425	cand	64,16,2,2,0,0,0,0	eligible	3c8637bd	0
+KR425	cand	64,16,2,1,1,0,0,0	eligible	3c6ae18b	0
+KR425	cand	64,16,2,2,1,0,0,0	eligible	3c74d7ad	0
+KR425	cand	64,16,1,1,0,0,0,0	eligible	3c4e0b91	0
+KR425	cand	64,16,1,1,1,0,0,0	eligible	3c473abc	0
+KR425	cand	32,32,2,1,0,0,0,0	eligible	3c890391	0
+KR425	cand	32,32,2,3,0,0,0,0	eligible	3c5a1a93	0
+KR425	cand	32,32,2,1,1,0,0,0	eligible	3c87e0c3	0
+KR425	cand	32,32,2,3,1,0,0,0	eligible	3c5fb23b	0
+KR425	cand	32,32,1,1,0,0,0,0	eligible	3c6f9980	0
+KR425	cand	32,32,1,2,0,0,0,0	eligible	3c4eeb44	0
+KR425	cand	32,32,1,1,1,0,0,0	eligible	3c7610db	0
+KR425	cand	32,32,1,2,1,0,0,0	eligible	3c57d4f7	0
+KR425	cand	32,16,2,1,0,0,0,0	eligible	3c7424b9	0
+KR425	cand	32,16,2,2,0,0,0,0	eligible	3c6ae18b	0
+KR425	cand	32,16,2,1,1,0,0,0	eligible	3c75b760	0
+KR425	cand	32,16,2,2,1,0,0,0	eligible	3c701fb8	0
+KR425	cand	32,16,1,1,0,0,0,0	eligible	3c5a1a93	0
+KR425	cand	32,16,1,1,1,0,0,0	eligible	3c4eeb44	0
+KR425	cand	16,32,2,1,0,0,0,0	eligible	3ca1d48a	0
+KR425	cand	16,32,2,3,0,0,0,0	eligible	3c68c8ac	0
+KR425	cand	16,32,1,1,0,0,0,0	eligible	3c905a9d	0
+KR425	cand	16,32,1,2,0,0,0,0	eligible	3c7ba883	0
+KR425	cand	16,16,2,1,0,0,0,0	eligible	3c9432e1	0
+KR425	cand	16,16,2,2,0,0,0,0	eligible	3c8e9b39	0
+KR425	cand	16,16,1,1,0,0,0,0	eligible	3c91670d	0
+KR425	pick	64,16,1,1,1,0,0,0
+KR425	end-layer	selected
+KR425	layer	3,0,1,1,28,48,32,48,272,480,136,240,32,48,1,0,1
+KR425	cand	32,16,1,1,0,0,0,0	eligible	3d036be9	0
+KR425	cand	16,16,1,1,0,0,0,0	eligible	3d1c31b3	0
+KR425	pick	32,16,1,1,0,0,0,0
+KR425	end-layer	selected
+KR425	layer	3,1,1,1,48,96,48,96,136,240,68,120,48,96,1,0,1
+KR425	cand	16,32,1,1,0,0,0,0	eligible	3cc0f020	0
+KR425	cand	16,16,1,1,0,0,0,0	eligible	3d05b185	0
+KR425	pick	16,32,1,1,0,0,0,0
+KR425	end-layer	selected
+KR425	layer	3,2,0,1,96,96,96,96,68,120,68,120,96,96,1,1,1
+KR425	cand	32,32,2,1,0,0,0,0	eligible	3c9c965d	0
+KR425	cand	32,32,2,2,0,0,0,0	eligible	3cd0d765	0
+KR425	cand	32,32,2,1,1,0,0,0	eligible	3ca22e05	0
+KR425	cand	32,32,2,2,1,0,0,0	eligible	3ccacfe4	0
+KR425	cand	32,32,1,1,0,0,0,0	eligible	3c9e12a5	0
+KR425	cand	32,32,1,1,1,0,0,0	eligible	3caa9180	0
+KR425	cand	32,16,2,1,0,0,0,0	eligible	3cc25609	0
+KR425	cand	32,16,2,1,1,0,0,0	eligible	3ccc1f70	0
+KR425	cand	32,16,1,1,0,0,0,0	eligible	3cad5d54	0
+KR425	cand	32,16,1,1,1,0,0,0	eligible	3cb24207	0
+KR425	cand	16,32,2,1,0,0,0,0	eligible	3cb2b1e0	0
+KR425	cand	16,32,2,2,0,0,0,0	eligible	3ce4808f	0
+KR425	cand	16,32,1,1,0,0,0,0	eligible	3cbdf78f	0
+KR425	cand	16,16,2,1,0,0,0,0	eligible	3cceeb44	0
+KR425	cand	16,16,1,1,0,0,0,0	eligible	3cf34507	0
+KR425	pick	32,32,2,1,0,0,0,0
+KR425	end-layer	selected
+KR425	layer	3,3,0,1,96,96,96,96,68,120,68,120,96,96,1,1,1
+KR425	cand	32,32,2,1,0,0,0,0	eligible	3c9c965d	0
+KR425	cand	32,32,2,2,0,0,0,0	eligible	3cd130e0	0
+KR425	cand	32,32,2,1,1,0,0,0	eligible	3ca22e05	0
+KR425	cand	32,32,2,2,1,0,0,0	eligible	3cc8e3c3	0
+KR425	cand	32,32,1,1,0,0,0,0	eligible	3c9c965d	0
+KR425	cand	32,32,1,1,1,0,0,0	eligible	3cac6743	0
+KR425	cand	32,16,2,1,0,0,0,0	eligible	3cb88ca4	0
+KR425	cand	32,16,2,1,1,0,0,0	eligible	3cceeb44	0
+KR425	cand	32,16,1,1,0,0,0,0	eligible	3cad5d54	0
+KR425	cand	32,16,1,1,1,0,0,0	eligible	3cb2de9d	0
+KR425	cand	16,32,2,1,0,0,0,0	eligible	3cb2f4fc	0
+KR425	cand	16,32,2,2,0,0,0,0	eligible	3ce410b7	0
+KR425	cand	16,32,1,1,0,0,0,0	eligible	3cbb5878	0
+KR425	cand	16,16,2,1,0,0,0,0	eligible	3cceeb44	0
+KR425	cand	16,16,1,1,0,0,0,0	eligible	3cf2a870	0
+KR425	pick	32,32,2,1,0,0,0,0
+KR425	end-layer	selected
+KR425	layer	3,4,0,1,96,96,96,96,68,120,68,120,96,96,1,1,1
+KR425	cand	32,32,2,1,0,0,0,0	eligible	3c9e2904	0
+KR425	cand	32,32,2,2,0,0,0,0	eligible	3cd09449	0
+KR425	cand	32,32,2,1,1,0,0,0	eligible	3ca43085	0
+KR425	cand	32,32,2,2,1,0,0,0	eligible	3cc9539c	0
+KR425	cand	32,32,1,1,0,0,0,0	eligible	3c9c965d	0
+KR425	cand	32,32,1,1,1,0,0,0	eligible	3caa9180	0
+KR425	cand	32,16,2,1,0,0,0,0	eligible	3cc0f020	0
+KR425	cand	32,16,2,1,1,0,0,0	eligible	3ccd6efb	0
+KR425	cand	32,16,1,1,0,0,0,0	eligible	3caa9180	0
+KR425	cand	32,16,1,1,1,0,0,0	eligible	3cb2f4fc	0
+KR425	cand	16,32,2,1,0,0,0,0	eligible	3cb2f4fc	0
+KR425	cand	16,32,2,2,0,0,0,0	eligible	3ce453d3	0
+KR425	cand	16,32,1,1,0,0,0,0	eligible	3cbdf78f	0
+KR425	cand	16,16,2,1,0,0,0,0	eligible	3ccc1f70	0
+KR425	cand	16,16,1,1,0,0,0,0	eligible	3cf1df1c	0
+KR425	pick	32,32,1,1,0,0,0,0
+KR425	end-layer	selected
+KR425	layer	3,5,0,1,96,96,96,96,68,120,68,120,96,96,1,1,1
+KR425	cand	32,32,2,1,0,0,0,0	eligible	3c9f6231	0
+KR425	cand	32,32,2,2,0,0,0,0	eligible	3cd173fc	0
+KR425	cand	32,32,2,1,1,0,0,0	eligible	3ca22e05	0
+KR425	cand	32,32,2,2,1,0,0,0	eligible	3ccafca1	0
+KR425	cand	32,32,1,1,0,0,0,0	eligible	3c9e55c1	0
+KR425	cand	32,32,1,1,1,0,0,0	eligible	3cad5d54	0
+KR425	cand	32,16,2,1,0,0,0,0	eligible	3cbe244c	0
+KR425	cand	32,16,2,1,1,0,0,0	eligible	3ccc1f70	0
+KR425	cand	32,16,1,1,0,0,0,0	eligible	3cad46f5	0
+KR425	cand	32,16,1,1,1,0,0,0	eligible	3cb02928	0
+KR425	cand	16,32,2,1,0,0,0,0	eligible	3cb21549	0
+KR425	cand	16,32,2,2,0,0,0,0	eligible	3ce27e0f	0
+KR425	cand	16,32,1,1,0,0,0,0	eligible	3cbdf78f	0
+KR425	cand	16,16,2,1,0,0,0,0	eligible	3cced4e5	0
+KR425	cand	16,16,1,1,0,0,0,0	eligible	3cf26554	0
+KR425	pick	32,32,1,1,0,0,0,0
+KR425	end-layer	selected
+KR425	layer	3,6,0,1,96,96,96,96,68,120,68,120,96,96,1,1,1
+KR425	cand	32,32,2,1,0,0,0,0	eligible	3c9c965d	0
+KR425	cand	32,32,2,2,0,0,0,0	eligible	3cd1b718	0
+KR425	cand	32,32,2,1,1,0,0,0	eligible	3ca22e05	0
+KR425	cand	32,32,2,2,1,0,0,0	eligible	3cc926df	0
+KR425	cand	32,32,1,1,0,0,0,0	eligible	3c9c965d	0
+KR425	cand	32,32,1,1,1,0,0,0	eligible	3caa9180	0
+KR425	cand	32,16,2,1,0,0,0,0	eligible	3cbb5878	0
+KR425	cand	32,16,2,1,1,0,0,0	eligible	3ccc1f70	0
+KR425	cand	32,16,1,1,0,0,0,0	eligible	3cb02928	0
+KR425	cand	32,16,1,1,1,0,0,0	eligible	3cb44488	0
+KR425	cand	16,32,2,1,0,0,0,0	eligible	3cb2de9d	0
+KR425	cand	16,32,2,2,0,0,0,0	eligible	3ce4c3ab	0
+KR425	cand	16,32,1,1,0,0,0,0	eligible	3cbe244c	0
+KR425	cand	16,16,2,1,0,0,0,0	eligible	3cd0d765	0
+KR425	cand	16,16,1,1,0,0,0,0	eligible	3cf07933	0
+KR425	pick	32,32,2,1,0,0,0,0
+KR425	end-layer	selected
+KR425	layer	3,7,0,1,96,96,96,96,68,120,68,120,96,96,1,1,1
+KR425	cand	32,32,2,1,0,0,0,0	eligible	3c9f1f15	0
+KR425	cand	32,32,2,2,0,0,0,0	eligible	3cd18a5b	0
+KR425	cand	32,32,2,1,1,0,0,0	eligible	3ca22e05	0
+KR425	cand	32,32,2,2,1,0,0,0	eligible	3cc9539c	0
+KR425	cand	32,32,1,1,0,0,0,0	eligible	3c9c965d	0
+KR425	cand	32,32,1,1,1,0,0,0	eligible	3caa9180	0
+KR425	cand	32,16,2,1,0,0,0,0	eligible	3cbb5878	0
+KR425	cand	32,16,2,1,1,0,0,0	eligible	3ccc1f70	0
+KR425	cand	32,16,1,1,0,0,0,0	eligible	3cad5d54	0
+KR425	cand	32,16,1,1,1,0,0,0	eligible	3cb2f4fc	0
+KR425	cand	16,32,2,1,0,0,0,0	eligible	3cb22ba8	0
+KR425	cand	16,32,2,2,0,0,0,0	eligible	3ce27e0f	0
+KR425	cand	16,32,1,1,0,0,0,0	eligible	3cc0106d	0
+KR425	cand	16,16,2,1,0,0,0,0	eligible	3cd03acf	0
+KR425	cand	16,16,1,1,0,0,0,0	eligible	3cf1f57b	0
+KR425	pick	32,32,1,1,0,0,0,0
+KR425	end-layer	selected
+KR425	layer	3,8,0,1,96,96,96,96,68,120,68,120,96,96,1,1,1
+KR425	cand	32,32,2,1,0,0,0,0	eligible	3c9c965d	0
+KR425	cand	32,32,2,2,0,0,0,0	eligible	3cd306a3	0
+KR425	cand	32,32,2,1,1,0,0,0	eligible	3ca22e05	0
+KR425	cand	32,32,2,2,1,0,0,0	eligible	3cc8a0a7	0
+KR425	cand	32,32,1,1,0,0,0,0	eligible	3c9c965d	0
+KR425	cand	32,32,1,1,1,0,0,0	eligible	3caa9180	0
+KR425	cand	32,16,2,1,0,0,0,0	eligible	3cc026cc	0
+KR425	cand	32,16,2,1,1,0,0,0	eligible	3ccd6efb	0
+KR425	cand	32,16,1,1,0,0,0,0	eligible	3cad5d54	0
+KR425	cand	32,16,1,1,1,0,0,0	eligible	3cb44488	0
+KR425	cand	16,32,2,1,0,0,0,0	eligible	3cb1e88c	0
+KR425	cand	16,32,2,2,0,0,0,0	eligible	3ce4808f	0
+KR425	cand	16,32,1,1,0,0,0,0	eligible	3cbe244c	0
+KR425	cand	16,16,2,1,0,0,0,0	eligible	3ccc1f70	0
+KR425	cand	16,16,1,1,0,0,0,0	eligible	3cf29211	0
+KR425	pick	32,32,2,1,0,0,0,0
+KR425	end-layer	selected
+KR425	layer	3,9,0,1,96,96,96,96,68,120,68,120,96,96,1,1,1
+KR425	cand	32,32,2,1,0,0,0,0	eligible	3c9f3573	0
+KR425	cand	32,32,2,2,0,0,0,0	eligible	3cd5ff34	0
+KR425	cand	32,32,2,1,1,0,0,0	eligible	3ca22e05	0
+KR425	cand	32,32,2,2,1,0,0,0	eligible	3cc91080	0
+KR425	cand	32,32,1,1,0,0,0,0	eligible	3c9e2904	0
+KR425	cand	32,32,1,1,1,0,0,0	eligible	3cac3a87	0
+KR425	cand	32,16,2,1,0,0,0,0	eligible	3cbad240	0
+KR425	cand	32,16,2,1,1,0,0,0	eligible	3ccc1f70	0
+KR425	cand	32,16,1,1,0,0,0,0	eligible	3cad5d54	0
+KR425	cand	32,16,1,1,1,0,0,0	eligible	3caf1cb8	0
+KR425	cand	16,32,2,1,0,0,0,0	eligible	3cb2f4fc	0
+KR425	cand	16,32,2,2,0,0,0,0	eligible	3ce27e0f	0
+KR425	cand	16,32,1,1,0,0,0,0	eligible	3cbe244c	0
+KR425	cand	16,16,2,1,0,0,0,0	eligible	3cce4ead	0
+KR425	cand	16,16,1,1,0,0,0,0	eligible	3cf07933	0
+KR425	pick	32,32,1,1,0,0,0,0
+KR425	end-layer	selected
+KR425	layer	4,0,1,1,28,32,32,32,544,960,272,480,32,32,1,0,1
+KR425	cand	32,32,1,1,0,0,0,0	eligible	3d51b718	0
+KR425	cand	32,16,1,1,0,0,0,0	eligible	3dce384f	0
+KR425	cand	16,32,1,1,0,0,0,0	eligible	3d5e4c51	0
+KR425	cand	16,16,1,1,0,0,0,0	eligible	3dad4c8d	0
+KR425	pick	32,32,1,1,0,0,0,0
+KR425	end-layer	selected
+KR425	layer	4,1,1,1,32,64,32,64,272,480,136,240,32,64,1,0,1
+KR425	cand	32,32,1,1,0,0,0,0	eligible	3cea5b53	0
+KR425	cand	32,16,1,1,0,0,0,0	eligible	3d35c0d0	0
+KR425	cand	16,32,1,1,0,0,0,0	eligible	3d00a015	0
+KR425	cand	16,16,1,1,0,0,0,0	eligible	3d43bbf4	0
+KR425	pick	32,32,1,1,0,0,0,0
+KR425	end-layer	selected
+KR425	layer	4,2,0,1,64,64,64,64,136,240,136,240,64,64,1,1,1
+KR425	cand	64,32,2,1,0,0,0,0	eligible	3d0205ff	0
+KR425	cand	64,32,2,1,1,0,0,0	eligible	3d0a04d1	0
+KR425	cand	64,32,1,1,0,0,0,0	eligible	3cedad5f	0
+KR425	cand	64,32,1,1,1,0,0,0	eligible	3cf07933	0
+KR425	cand	64,16,2,1,0,0,0,0	eligible	3d20902e	0
+KR425	cand	64,16,2,1,1,0,0,0	eligible	3d1922c3	0
+KR425	cand	64,16,1,1,0,0,0,0	eligible	3d1965df	0
+KR425	cand	64,16,1,1,1,0,0,0	eligible	3d22ec29	0
+KR425	cand	32,32,2,1,0,0,0,0	eligible	3d1c965d	0
+KR425	cand	32,32,2,1,1,0,0,0	eligible	3d0637bd	0
+KR425	cand	32,32,1,1,0,0,0,0	eligible	3cf07933	0
+KR425	cand	32,32,1,1,1,0,0,0	eligible	3d0205ff	0
+KR425	cand	32,16,2,1,0,0,0,0	eligible	3d0a318f	0
+KR425	cand	32,16,2,1,1,0,0,0	eligible	3d0b492d	0
+KR425	cand	32,16,1,1,0,0,0,0	eligible	3d08d6d4	0
+KR425	cand	32,16,1,1,1,0,0,0	eligible	3d0a697b	0
+KR425	cand	16,32,2,1,0,0,0,0	eligible	3d2ec33f	0
+KR425	cand	16,32,1,1,0,0,0,0	eligible	3d1289db	0
+KR425	cand	16,16,2,1,0,0,0,0	eligible	3d20c81b	0
+KR425	cand	16,16,1,1,0,0,0,0	eligible	3d2d5d54	0
+KR425	cand	64,32,1,1,0,5,0,0	eligible	3d074f5c	0
+KR425	cand	64,32,1,1,0,3,0,0	eligible	3d110d92	0
+KR425	cand	64,32,1,1,0,2,0,0	eligible	3d0cd0a5	0
+KR425	pick	64,32,1,1,0,0,0,0
+KR425	end-layer	selected
+KR425	layer	4,3,0,1,64,64,64,64,136,240,136,240,64,64,1,1,1
+KR425	cand	64,32,2,1,0,0,0,0	eligible	3d0205ff	0
+KR425	cand	64,32,2,1,1,0,0,0	eligible	3d0bcf65	0
+KR425	cand	64,32,1,1,0,0,0,0	eligible	3ceab4cd	0
+KR425	cand	64,32,1,1,1,0,0,0	eligible	3cf1c8bf	0
+KR425	cand	64,16,2,1,0,0,0,0	eligible	3d2041e3	0
+KR425	cand	64,16,2,1,1,0,0,0	eligible	3d19b42a	0
+KR425	cand	64,16,1,1,0,0,0,0	eligible	3d19ca89	0
+KR425	cand	64,16,1,1,1,0,0,0	eligible	3d220c77	0
+KR425	cand	32,32,2,1,0,0,0,0	eligible	3d1c3ce2	0
+KR425	cand	32,32,2,1,1,0,0,0	eligible	3d0770ea	0
+KR425	cand	32,32,1,1,0,0,0,0	eligible	3cef4005	0
+KR425	cand	32,32,1,1,1,0,0,0	eligible	3d031d9e	0
+KR425	cand	32,16,2,1,0,0,0,0	eligible	3d090391	0
+KR425	cand	32,16,2,1,1,0,0,0	eligible	3d0a47ed	0
+KR425	cand	32,16,1,1,0,0,0,0	eligible	3d08c075	0
+KR425	cand	32,16,1,1,1,0,0,0	eligible	3d0a697b	0
+KR425	cand	16,32,2,1,0,0,0,0	eligible	3d2ec33f	0
+KR425	cand	16,32,1,1,0,0,0,0	eligible	3d127eab	0
+KR425	cand	16,16,2,1,0,0,0,0	eligible	3d20c81b	0
+KR425	cand	16,16,1,1,0,0,0,0	eligible	3d2d5d54	0
+KR425	cand	64,32,1,1,0,5,0,0	eligible	3d0637bd	0
+KR425	cand	64,32,1,1,0,3,0,0	eligible	3d0e1501	0
+KR425	cand	64,32,1,1,0,2,0,0	eligible	3d0cd0a5	0
+KR425	pick	64,32,1,1,0,0,0,0
+KR425	end-layer	selected
+KR425	layer	4,4,0,1,64,64,64,64,136,240,136,240,64,64,1,1,1
+KR425	cand	64,32,2,1,0,0,0,0	eligible	3d01efa1	0
+KR425	cand	64,32,2,1,1,0,0,0	eligible	3d0b545d	0
+KR425	cand	64,32,1,1,0,0,0,0	eligible	3ceae18b	0
+KR425	cand	64,32,1,1,1,0,0,0	eligible	3cf07933	0
+KR425	cand	64,16,2,1,0,0,0,0	eligible	3d1f6231	0
+KR425	cand	64,16,2,1,1,0,0,0	eligible	3d194f80	0
+KR425	cand	64,16,1,1,0,0,0,0	eligible	3d1b1a14	0
+KR425	cand	64,16,1,1,1,0,0,0	eligible	3d222e05	0
+KR425	cand	32,32,2,1,0,0,0,0	eligible	3d1b3073	0
+KR425	cand	32,32,2,1,1,0,0,0	eligible	3d074f5c	0
+KR425	cand	32,32,1,1,0,0,0,0	eligible	3cef4005	0
+KR425	cand	32,32,1,1,1,0,0,0	eligible	3d0205ff	0
+KR425	cand	32,16,2,1,0,0,0,0	eligible	3d09f9a2	0
+KR425	cand	32,16,2,1,1,0,0,0	eligible	3d0b32cf	0
+KR425	cand	32,16,1,1,0,0,0,0	eligible	3d090391	0
+KR425	cand	32,16,1,1,1,0,0,0	eligible	3d0a531c	0
+KR425	cand	16,32,2,1,0,0,0,0	eligible	3d2d5d54	0
+KR425	cand	16,32,1,1,0,0,0,0	eligible	3d11670d	0
+KR425	cand	16,16,2,1,0,0,0,0	eligible	3d230287	0
+KR425	cand	16,16,1,1,0,0,0,0	eligible	3d2ec33f	0
+KR425	cand	64,32,1,1,0,5,0,0	eligible	3d0637bd	0
+KR425	cand	64,32,1,1,0,3,0,0	eligible	3d0e09d2	0
+KR425	cand	64,32,1,1,0,2,0,0	eligible	3d0bcf65	0
+KR425	pick	64,32,1,1,0,0,0,0
+KR425	end-layer	selected
+KR425	layer	4,5,0,1,64,64,64,64,136,240,136,240,64,64,1,1,1
+KR425	cand	64,32,2,1,0,0,0,0	eligible	3d02e5b1	0
+KR425	cand	64,32,2,1,1,0,0,0	eligible	3d0b3dfe	0
+KR425	cand	64,32,1,1,0,0,0,0	eligible	3ceae18b	0
+KR425	cand	64,32,1,1,1,0,0,0	eligible	3cf31849	0
+KR425	cand	64,16,2,1,0,0,0,0	eligible	3d2079cf	0
+KR425	cand	64,16,2,1,1,0,0,0	eligible	3d19ca89	0
+KR425	cand	64,16,1,1,0,0,0,0	eligible	3d197c3d	0
+KR425	cand	64,16,1,1,1,0,0,0	eligible	3d2393ef	0
+KR425	cand	32,32,2,1,0,0,0,0	eligible	3d1b03b5	0
+KR425	cand	32,32,2,1,1,0,0,0	eligible	3d075a8b	0
+KR425	cand	32,32,1,1,0,0,0,0	eligible	3cf03617	0
+KR425	cand	32,32,1,1,1,0,0,0	eligible	3d031d9e	0
+KR425	cand	32,16,2,1,0,0,0,0	eligible	3d090391	0
+KR425	cand	32,16,2,1,1,0,0,0	eligible	3d0b8c49	0
+KR425	cand	32,16,1,1,0,0,0,0	eligible	3d090391	0
+KR425	cand	32,16,1,1,1,0,0,0	eligible	3d0badd7	0
+KR425	cand	16,32,2,1,0,0,0,0	eligible	3d2ec33f	0
+KR425	cand	16,32,1,1,0,0,0,0	eligible	3d11670d	0
+KR425	cand	16,16,2,1,0,0,0,0	eligible	3d216fe0	0
+KR425	cand	16,16,1,1,0,0,0,0	eligible	3d2d5225	0
+KR425	cand	64,32,1,1,0,5,0,0	eligible	3d0637bd	0
+KR425	cand	64,32,1,1,0,3,0,0	eligible	3d0e09d2	0
+KR425	cand	64,32,1,1,0,2,0,0	eligible	3d0bcf65	0
+KR425	pick	64,32,1,1,0,0,0,0
+KR425	end-layer	selected
+KR425	layer	4,6,0,1,64,64,64,64,136,240,136,240,64,64,1,1,1
+KR425	cand	64,32,2,1,0,0,0,0	eligible	3d0205ff	0
+KR425	cand	64,32,2,1,1,0,0,0	eligible	3d0b3dfe	0
+KR425	cand	64,32,1,1,0,0,0,0	eligible	3cedad5f	0
+KR425	cand	64,32,1,1,1,0,0,0	eligible	3cf07933	0
+KR425	cand	64,16,2,1,0,0,0,0	eligible	3d206ea0	0
+KR425	cand	64,16,2,1,1,0,0,0	eligible	3d1965df	0
+KR425	cand	64,16,1,1,0,0,0,0	eligible	3d19bf59	0
+KR425	cand	64,16,1,1,1,0,0,0	eligible	3d2393ef	0
+KR425	cand	32,32,2,1,0,0,0,0	eligible	3d1c31b3	0
+KR425	cand	32,32,2,1,1,0,0,0	eligible	3d0d354f	0
+KR425	cand	32,32,1,1,0,0,0,0	eligible	3cf07933	0
+KR425	cand	32,32,1,1,1,0,0,0	eligible	3d0328cd	0
+KR425	cand	32,16,2,1,0,0,0,0	eligible	3d0a697b	0
+KR425	cand	32,16,2,1,1,0,0,0	eligible	3d0cba47	0
+KR425	cand	32,16,1,1,0,0,0,0	eligible	3d090391	0
+KR425	cand	32,16,1,1,1,0,0,0	eligible	3d0a318f	0
+KR425	cand	16,32,2,1,0,0,0,0	eligible	3d2ec33f	0
+KR425	cand	16,32,1,1,0,0,0,0	eligible	3d12ccf7	0
+KR425	cand	16,16,2,1,0,0,0,0	eligible	3d2350d3	0
+KR425	cand	16,16,1,1,0,0,0,0	eligible	3d2f7633	0
+KR425	cand	64,32,1,1,0,5,0,0	eligible	3d0637bd	0
+KR425	cand	64,32,1,1,0,3,0,0	eligible	3d0e9b39	0
+KR425	cand	64,32,1,1,0,2,0,0	eligible	3d0cc576	0
+KR425	pick	64,32,1,1,0,0,0,0
+KR425	end-layer	selected
+KR425	layer	4,7,0,1,64,64,64,64,136,240,136,240,64,64,1,1,1
+KR425	cand	64,32,2,1,0,0,0,0	eligible	3d0205ff	0
+KR425	cand	64,32,2,1,1,0,0,0	eligible	3d0fc936	0
+KR425	cand	64,32,1,1,0,0,0,0	eligible	3cec7433	0
+KR425	cand	64,32,1,1,1,0,0,0	eligible	3cf24ef5	0
+KR425	cand	64,16,2,1,0,0,0,0	eligible	3d205841	0
+KR425	cand	64,16,2,1,1,0,0,0	eligible	3d18649f	0
+KR425	cand	64,16,1,1,0,0,0,0	eligible	3d1a9f0b	0
+KR425	cand	64,16,1,1,1,0,0,0	eligible	3d2393ef	0
+KR425	cand	32,32,2,1,0,0,0,0	eligible	3d1c965d	0
+KR425	cand	32,32,2,1,1,0,0,0	eligible	3d088889	0
+KR425	cand	32,32,1,1,0,0,0,0	eligible	3cf07933	0
+KR425	cand	32,32,1,1,1,0,0,0	eligible	3d0205ff	0
+KR425	cand	32,16,2,1,0,0,0,0	eligible	3d09e343	0
+KR425	cand	32,16,2,1,1,0,0,0	eligible	3d0b1c70	0
+KR425	cand	32,16,1,1,0,0,0,0	eligible	3d090391	0
+KR425	cand	32,16,1,1,1,0,0,0	eligible	3d0b32cf	0
+KR425	cand	16,32,2,1,0,0,0,0	eligible	3d2ec33f	0
+KR425	cand	16,32,1,1,0,0,0,0	eligible	3d123061	0
+KR425	cand	16,16,2,1,0,0,0,0	eligible	3d20c81b	0
+KR425	cand	16,16,1,1,0,0,0,0	eligible	3d2d5d54	0
+KR425	cand	64,32,1,1,0,5,0,0	eligible	3d070111	0
+KR425	cand	64,32,1,1,0,3,0,0	eligible	3d0e9009	0
+KR425	cand	64,32,1,1,0,2,0,0	eligible	3d0cd0a5	0
+KR425	pick	64,32,1,1,0,0,0,0
+KR425	end-layer	selected
+KR425	layer	4,8,0,1,64,64,64,64,136,240,136,240,64,64,1,1,1
+KR425	cand	64,32,2,1,0,0,0,0	eligible	3d0205ff	0
+KR425	cand	64,32,2,1,1,0,0,0	eligible	3d0bcf65	0
+KR425	cand	64,32,1,1,0,0,0,0	eligible	3cec7433	0
+KR425	cand	64,32,1,1,1,0,0,0	eligible	3cf07933	0
+KR425	cand	64,16,2,1,0,0,0,0	eligible	3d222e05	0
+KR425	cand	64,16,2,1,1,0,0,0	eligible	3d1b3073	0
+KR425	cand	64,16,1,1,0,0,0,0	eligible	3d19ca89	0
+KR425	cand	64,16,1,1,1,0,0,0	eligible	3d2350d3	0
+KR425	cand	32,32,2,1,0,0,0,0	eligible	3d1b3073	0
+KR425	cand	32,32,2,1,1,0,0,0	eligible	3d079da7	0
+KR425	cand	32,32,1,1,0,0,0,0	eligible	3cf2a870	0
+KR425	cand	32,32,1,1,1,0,0,0	eligible	3d034a5b	0
+KR425	cand	32,16,2,1,0,0,0,0	eligible	3d0a265f	0
+KR425	cand	32,16,2,1,1,0,0,0	eligible	3d0bcf65	0
+KR425	cand	32,16,1,1,0,0,0,0	eligible	3d0a265f	0
+KR425	cand	32,16,1,1,1,0,0,0	eligible	3d0a697b	0
+KR425	cand	16,32,2,1,0,0,0,0	eligible	3d2d5d54	0
+KR425	cand	16,32,1,1,0,0,0,0	eligible	3d1246bf	0
+KR425	cand	16,16,2,1,0,0,0,0	eligible	3d222e05	0
+KR425	cand	16,16,1,1,0,0,0,0	eligible	3d301df9	0
+KR425	cand	64,32,1,1,0,5,0,0	eligible	3d060b00	0
+KR425	cand	64,32,1,1,0,3,0,0	eligible	3d0e9b39	0
+KR425	cand	64,32,1,1,0,2,0,0	eligible	3d0d1ef0	0
+KR425	pick	64,32,1,1,0,0,0,0
+KR425	end-layer	selected
+KR425	layer	4,9,0,1,64,64,64,64,136,240,136,240,64,64,1,1,1
+KR425	cand	64,32,2,1,0,0,0,0	eligible	3d0205ff	0
+KR425	cand	64,32,2,1,1,0,0,0	eligible	3d100123	0
+KR425	cand	64,32,1,1,0,0,0,0	eligible	3ceae18b	0
+KR425	cand	64,32,1,1,1,0,0,0	eligible	3cf54787	0
+KR425	cand	64,16,2,1,0,0,0,0	eligible	3d206ea0	0
+KR425	cand	64,16,2,1,1,0,0,0	eligible	3d1be367	0
+KR425	cand	64,16,1,1,0,0,0,0	eligible	3d18649f	0
+KR425	cand	64,16,1,1,1,0,0,0	eligible	3d237261	0
+KR425	cand	32,32,2,1,0,0,0,0	eligible	3d1bee97	0
+KR425	cand	32,32,2,1,1,0,0,0	eligible	3d08e203	0
+KR425	cand	32,32,1,1,0,0,0,0	eligible	3cf20bd9	0
+KR425	cand	32,32,1,1,1,0,0,0	eligible	3d0205ff	0
+KR425	cand	32,16,2,1,0,0,0,0	eligible	3d0a697b	0
+KR425	cand	32,16,2,1,1,0,0,0	eligible	3d0ba2a7	0
+KR425	cand	32,16,1,1,0,0,0,0	eligible	3d0a1b30	0
+KR425	cand	32,16,1,1,1,0,0,0	eligible	3d0a697b	0
+KR425	cand	16,32,2,1,0,0,0,0	eligible	3d2e5365	0
+KR425	cand	16,32,1,1,0,0,0,0	eligible	3d12ccf7	0
+KR425	cand	16,16,2,1,0,0,0,0	eligible	3d222e05	0
+KR425	cand	16,16,1,1,0,0,0,0	eligible	3d2e69c4	0
+KR425	cand	64,32,1,1,0,5,0,0	eligible	3d07229f	0
+KR425	cand	64,32,1,1,0,3,0,0	eligible	3d0e9b39	0
+KR425	cand	64,32,1,1,0,2,0,0	eligible	3d0d354f	0
+KR425	pick	64,32,1,1,0,0,0,0
+KR425	end-layer	selected
+KR425	layer	5,0,1,1,28,16,32,16,1088,1920,544,960,32,16,1,0,1
+KR425	cand	32,16,1,1,0,0,0,0	eligible	3ea7f269	0
+KR425	cand	16,16,1,1,0,0,0,0	eligible	3ea8d21c	0
+KR425	pick	32,16,1,1,0,0,0,0
+KR425	end-layer	selected
+KR425	layer	5,1,1,1,16,32,16,32,544,960,272,480,16,32,1,0,1
+KR425	cand	16,32,1,1,0,0,0,0	eligible	3d0bcf65	0
+KR425	cand	16,16,1,1,0,0,0,0	eligible	3d47aa95	0
+KR425	pick	16,32,1,1,0,0,0,0
+KR425	end-layer	selected
+KR425	layer	5,2,0,1,32,32,32,32,272,480,272,480,32,32,1,1,1
+KR425	cand	32,32,2,1,0,0,0,0	eligible	3d15826c	0
+KR425	cand	32,32,2,1,1,0,0,0	eligible	3d0bcf65	0
+KR425	cand	32,32,1,1,0,0,0,0	eligible	3cea1837	0
+KR425	cand	32,32,1,1,1,0,0,0	eligible	3d006829	0
+KR425	cand	32,16,2,1,0,0,0,0	eligible	3d090391	0
+KR425	cand	32,16,2,1,1,0,0,0	eligible	3d0a697b	0
+KR425	cand	32,16,1,1,0,0,0,0	eligible	3d0bcf65	0
+KR425	cand	32,16,1,1,1,0,0,0	eligible	3d0ba2a7	0
+KR425	cand	16,32,2,1,0,0,0,0	eligible	3d2446e3	0
+KR425	cand	16,32,1,1,0,0,0,0	eligible	3d0d354f	0
+KR425	cand	16,16,2,1,0,0,0,0	eligible	3d2ec33f	0
+KR425	cand	16,16,1,1,0,0,0,0	eligible	3d2a5993	0
+KR425	pick	32,32,1,1,0,0,0,0
+KR425	end-layer	selected
+KR425	layer	5,3,0,1,32,32,32,32,272,480,272,480,32,32,1,1,1
+KR425	cand	32,32,2,1,0,0,0,0	eligible	3d138b1b	0
+KR425	cand	32,32,2,1,1,0,0,0	eligible	3d0b9779	0
+KR425	cand	32,32,1,1,0,0,0,0	eligible	3ce815b7	0
+KR425	cand	32,32,1,1,1,0,0,0	eligible	3d00a015	0
+KR425	cand	32,16,2,1,0,0,0,0	eligible	3d08509c	0
+KR425	cand	32,16,2,1,1,0,0,0	eligible	3d0bcf65	0
+KR425	cand	32,16,1,1,0,0,0,0	eligible	3d0bcf65	0
+KR425	cand	32,16,1,1,1,0,0,0	eligible	3d0cf233	0
+KR425	cand	16,32,2,1,0,0,0,0	eligible	3d222e05	0
+KR425	cand	16,32,1,1,0,0,0,0	eligible	3d0d354f	0
+KR425	cand	16,16,2,1,0,0,0,0	eligible	3d222e05	0
+KR425	cand	16,16,1,1,0,0,0,0	eligible	3d29f4ea	0
+KR425	pick	32,32,1,1,0,0,0,0
+KR425	end-layer	selected
+KR425	layer	5,4,0,1,32,32,32,32,272,480,272,480,32,32,1,1,1
+KR425	cand	32,32,2,1,0,0,0,0	eligible	3d12b698	0
+KR425	cand	32,32,2,1,1,0,0,0	eligible	3d0b32cf	0
+KR425	cand	32,32,1,1,0,0,0,0	eligible	3ceae18b	0
+KR425	cand	32,32,1,1,1,0,0,0	eligible	3d00037f	0
+KR425	cand	32,16,2,1,0,0,0,0	eligible	3d090391	0
+KR425	cand	32,16,2,1,1,0,0,0	eligible	3d0a697b	0
+KR425	cand	32,16,1,1,0,0,0,0	eligible	3d0d354f	0
+KR425	cand	32,16,1,1,1,0,0,0	eligible	3d0badd7	0
+KR425	cand	16,32,2,1,0,0,0,0	eligible	3d22f758	0
+KR425	cand	16,32,1,1,0,0,0,0	eligible	3d0c772b	0
+KR425	cand	16,16,2,1,0,0,0,0	eligible	3d20c81b	0
+KR425	cand	16,16,1,1,0,0,0,0	eligible	3d2a9180	0
+KR425	pick	32,32,1,1,0,0,0,0
+KR425	end-layer	selected
+KR425	layer	5,5,0,1,32,32,32,32,272,480,272,480,32,32,1,1,1
+KR425	cand	32,32,2,1,0,0,0,0	eligible	3d12ccf7	0
+KR425	cand	32,32,2,1,1,0,0,0	eligible	3d0b3dfe	0
+KR425	cand	32,32,1,1,0,0,0,0	eligible	3ceae18b	0
+KR425	cand	32,32,1,1,1,0,0,0	eligible	3cfe7457	0
+KR425	cand	32,16,2,1,0,0,0,0	eligible	3d079da7	0
+KR425	cand	32,16,2,1,1,0,0,0	eligible	3d0a697b	0
+KR425	cand	32,16,1,1,0,0,0,0	eligible	3d0bcf65	0
+KR425	cand	32,16,1,1,1,0,0,0	eligible	3d0b9779	0
+KR425	cand	16,32,2,1,0,0,0,0	eligible	3d2393ef	0
+KR425	cand	16,32,1,1,0,0,0,0	eligible	3d0df373	0
+KR425	cand	16,16,2,1,0,0,0,0	eligible	3d2222d5	0
+KR425	cand	16,16,1,1,0,0,0,0	eligible	3d2a9180	0
+KR425	pick	32,32,1,1,0,0,0,0
+KR425	end-layer	selected
+KR425	layer	5,6,0,1,32,32,32,32,272,480,272,480,32,32,1,1,1
+KR425	cand	32,32,2,1,0,0,0,0	eligible	3d12ccf7	0
+KR425	cand	32,32,2,1,1,0,0,0	eligible	3d0b75eb	0
+KR425	cand	32,32,1,1,0,0,0,0	eligible	3ceae18b	0
+KR425	cand	32,32,1,1,1,0,0,0	eligible	3d00303c	0
+KR425	cand	32,16,2,1,0,0,0,0	eligible	3d079da7	0
+KR425	cand	32,16,2,1,1,0,0,0	eligible	3d0a47ed	0
+KR425	cand	32,16,1,1,0,0,0,0	eligible	3d0c98b9	0
+KR425	cand	32,16,1,1,1,0,0,0	eligible	3d0d0891	0
+KR425	cand	16,32,2,1,0,0,0,0	eligible	3d2393ef	0
+KR425	cand	16,32,1,1,0,0,0,0	eligible	3d0d354f	0
+KR425	cand	16,16,2,1,0,0,0,0	eligible	3d20a68d	0
+KR425	cand	16,16,1,1,0,0,0,0	eligible	3d2a9180	0
+KR425	pick	32,32,1,1,0,0,0,0
+KR425	end-layer	selected
+KR425	layer	5,7,0,1,32,32,32,32,272,480,272,480,32,32,1,1,1
+KR425	cand	32,32,2,1,0,0,0,0	eligible	3d13aca9	0
+KR425	cand	32,32,2,1,1,0,0,0	eligible	3d0b3dfe	0
+KR425	cand	32,32,1,1,0,0,0,0	eligible	3ceae18b	0
+KR425	cand	32,32,1,1,1,0,0,0	eligible	3d007358	0
+KR425	cand	32,16,2,1,0,0,0,0	eligible	3d090391	0
+KR425	cand	32,16,2,1,1,0,0,0	eligible	3d0a697b	0
+KR425	cand	32,16,1,1,0,0,0,0	eligible	3d0c825a	0
+KR425	cand	32,16,1,1,1,0,0,0	eligible	3d0bcf65	0
+KR425	cand	16,32,2,1,0,0,0,0	eligible	3d2345a3	0
+KR425	cand	16,32,1,1,0,0,0,0	eligible	3d0cf233	0
+KR425	cand	16,16,2,1,0,0,0,0	eligible	3d35c0d0	0
+KR425	cand	16,16,1,1,0,0,0,0	eligible	3d2e69c4	0
+KR425	pick	32,32,1,1,0,0,0,0
+KR425	end-layer	selected
+KR425	layer	5,8,0,1,32,32,32,32,272,480,272,480,32,32,1,1,1
+KR425	cand	32,32,2,1,0,0,0,0	eligible	3d1598cb	0
+KR425	cand	32,32,2,1,1,0,0,0	eligible	3d0d354f	0
+KR425	cand	32,32,1,1,0,0,0,0	eligible	3cedad5f	0
+KR425	cand	32,32,1,1,1,0,0,0	eligible	3d02fc10	0
+KR425	cand	32,16,2,1,0,0,0,0	eligible	3d0a697b	0
+KR425	cand	32,16,2,1,1,0,0,0	eligible	3d0bcf65	0
+KR425	cand	32,16,1,1,0,0,0,0	eligible	3d0f595d	0
+KR425	cand	32,16,1,1,1,0,0,0	eligible	3d0e634c	0
+KR425	cand	16,32,2,1,0,0,0,0	eligible	3d260648	0
+KR425	cand	16,32,1,1,0,0,0,0	eligible	3d10d5a6	0
+KR425	cand	16,16,2,1,0,0,0,0	eligible	3d24952f	0
+KR425	cand	16,16,1,1,0,0,0,0	eligible	3d2e3d07	0
+KR425	pick	32,32,1,1,0,0,0,0
+KR425	end-layer	selected
+KR425	layer	5,9,0,1,32,32,32,32,272,480,272,480,32,32,1,1,1
+KR425	cand	32,32,2,1,0,0,0,0	eligible	3d1560de	0
+KR425	cand	32,32,2,1,1,0,0,0	eligible	3d0e41bf	0
+KR425	cand	32,32,1,1,0,0,0,0	eligible	3ceae18b	0
+KR425	cand	32,32,1,1,1,0,0,0	eligible	3d0205ff	0
+KR425	cand	32,16,2,1,0,0,0,0	eligible	3d0b75eb	0
+KR425	cand	32,16,2,1,1,0,0,0	eligible	3d0cdbd5	0
+KR425	cand	32,16,1,1,0,0,0,0	eligible	3d0e79ab	0
+KR425	cand	32,16,1,1,1,0,0,0	eligible	3d0d354f	0
+KR425	cand	16,32,2,1,0,0,0,0	eligible	3d263e35	0
+KR425	cand	16,32,1,1,0,0,0,0	eligible	3d100123	0
+KR425	cand	16,16,2,1,0,0,0,0	eligible	3d24eea9	0
+KR425	cand	16,16,1,1,0,0,0,0	eligible	3d2cc0bd	0
+KR425	pick	32,32,1,1,0,0,0,0
+KR425	end-layer	selected
+KR425	layer	0,0,2,2,3,16,16,16,1088,1920,544,960,0,16,1,0,1
+KR425	cand	16,16,1,1,0,0,0,0	eligible	3d836be9	0
+KR425	cand	16,16,1,1,0,0,1,0	eligible	3ce27e0f	0
+KR425	pick	16,16,1,1,0,0,1,0
+KR425	end-layer	selected
+KR425	layer	0,1,0,2,16,16,16,16,544,960,544,960,16,16,1,0,1
+KR425	cand	16,16,2,1,0,0,0,0	eligible	3d25efe9	0
+KR425	pick	16,16,2,1,0,0,0,0
+KR425	end-layer	selected
+KR425	layer	0,2,0,2,16,16,16,16,544,960,544,960,16,16,1,0,1
+KR425	cand	16,16,2,1,0,0,0,0	eligible	3d2489ff	0
+KR425	pick	16,16,2,1,0,0,0,0
+KR425	end-layer	selected
+KR425	layer	1,0,1,2,15,96,16,96,136,240,68,120,16,96,1,0,1
+KR425	cand	16,32,1,1,0,0,0,0	eligible	3c2d5d54	0
+KR425	cand	16,16,1,1,0,0,0,0	eligible	3c5f857d	0
+KR425	pick	16,32,1,1,0,0,0,0
+KR425	end-layer	selected
+KR425	layer	1,1,1,2,96,192,96,192,68,120,34,60,96,192,1,0,1
+KR425	cand	32,32,1,1,0,0,0,0	eligible	3c9c965d	0
+KR425	cand	32,32,1,2,0,0,0,0	eligible	3cbb5878	0
+KR425	cand	32,16,1,1,0,0,0,0	eligible	3cd38cdb	0
+KR425	cand	16,32,1,1,0,0,0,0	eligible	3cad5d54	0
+KR425	cand	16,32,1,2,0,0,0,0	eligible	3cd482eb	0
+KR425	cand	16,16,1,1,0,0,0,0	eligible	3d1432e1	0
+KR425	pick	32,32,1,1,0,0,0,0
+KR425	end-layer	selected
+KR425	layer	1,2,0,2,192,192,192,192,34,60,34,60,192,192,1,1,1
+KR425	cand	64,32,2,1,0,0,0,0	eligible	3cf610db	0
+KR425	cand	64,32,2,2,0,0,0,0	eligible	3cfd3b29	0
+KR425	cand	64,16,2,1,0,0,0,0	eligible	3cf34507	0
+KR425	cand	32,32,2,1,0,0,0,0	eligible	3cfb9224	0
+KR425	cand	32,32,2,2,0,0,0,0	eligible	3cf301eb	0
+KR425	cand	32,16,2,1,0,0,0,0	eligible	3cf7b9e0	0
+KR425	cand	16,32,2,1,0,0,0,0	eligible	3d100123	0
+KR425	cand	16,32,2,2,0,0,0,0	eligible	3cfe7457	0
+KR425	cand	16,16,2,1,0,0,0,0	eligible	3d05c7e4	0
+KR425	pick	32,32,2,2,0,0,0,0
+KR425	end-layer	selected
+KR425	layer	1,3,0,2,192,192,192,192,34,60,34,60,192,192,1,1,1
+KR425	cand	64,32,2,1,0,0,0,0	eligible	3cf610db	0
+KR425	cand	64,32,2,2,0,0,0,0	eligible	3cfe7457	0
+KR425	cand	64,16,2,1,0,0,0,0	eligible	3cf53128	0
+KR425	cand	32,32,2,1,0,0,0,0	eligible	3cfba883	0
+KR425	cand	32,32,2,2,0,0,0,0	eligible	3cf34507	0
+KR425	cand	32,16,2,1,0,0,0,0	eligible	3cf7a381	0
+KR425	cand	16,32,2,1,0,0,0,0	eligible	3d100123	0
+KR425	cand	16,32,2,2,0,0,0,0	eligible	3d000eae	0
+KR425	cand	16,16,2,1,0,0,0,0	eligible	3d058ff7	0
+KR425	pick	32,32,2,2,0,0,0,0
+KR425	end-layer	selected
+KR425	layer	1,4,0,2,192,192,192,192,34,60,34,60,192,192,1,1,1
+KR425	cand	64,32,2,1,0,0,0,0	eligible	3cf89993	0
+KR425	cand	64,32,2,2,0,0,0,0	eligible	3cfd3b29	0
+KR425	cand	64,16,2,1,0,0,0,0	eligible	3cf31849	0
+KR425	cand	32,32,2,1,0,0,0,0	eligible	3cfba883	0
+KR425	cand	32,32,2,2,0,0,0,0	eligible	3cf2a870	0
+KR425	cand	32,16,2,1,0,0,0,0	eligible	3cf8c650	0
+KR425	cand	16,32,2,1,0,0,0,0	eligible	3d0e9b39	0
+KR425	cand	16,32,2,2,0,0,0,0	eligible	3cfba883	0
+KR425	cand	16,16,2,1,0,0,0,0	eligible	3d0205ff	0
+KR425	pick	32,32,2,2,0,0,0,0
+KR425	end-layer	selected
+KR425	layer	1,5,0,2,192,192,192,192,34,60,34,60,192,192,1,1,1
+KR425	cand	64,32,2,1,0,0,0,0	eligible	3cf20bd9	0
+KR425	cand	64,32,2,2,0,0,0,0	eligible	3cf7b9e0	0
+KR425	cand	64,16,2,1,0,0,0,0	eligible	3cedad5f	0
+KR425	cand	32,32,2,1,0,0,0,0	eligible	3cf8dcaf	0
+KR425	cand	32,32,2,2,0,0,0,0	eligible	3cedad5f	0
+KR425	cand	32,16,2,1,0,0,0,0	eligible	3cf34507	0
+KR425	cand	16,32,2,1,0,0,0,0	eligible	3d0de844	0
+KR425	cand	16,32,2,2,0,0,0,0	eligible	3cfb9224	0
+KR425	cand	16,16,2,1,0,0,0,0	eligible	3d02cf53	0
+KR425	pick	64,16,2,1,0,0,0,0
+KR425	end-layer	selected
+KR425	layer	1,6,0,2,192,192,192,192,34,60,34,60,192,192,1,1,1
+KR425	cand	64,32,2,1,0,0,0,0	eligible	3cf23897	0
+KR425	cand	64,32,2,2,0,0,0,0	eligible	3cf8dcaf	0
+KR425	cand	64,16,2,1,0,0,0,0	eligible	3cedad5f	0
+KR425	cand	32,32,2,1,0,0,0,0	eligible	3cf8135b	0
+KR425	cand	32,32,2,2,0,0,0,0	eligible	3cf07933	0
+KR425	cand	32,16,2,1,0,0,0,0	eligible	3cf49491	0
+KR425	cand	16,32,2,1,0,0,0,0	eligible	3d0e9b39	0
+KR425	cand	16,32,2,2,0,0,0,0	eligible	3cfba883	0
+KR425	cand	16,16,2,1,0,0,0,0	eligible	3d036be9	0
+KR425	pick	64,16,2,1,0,0,0,0
+KR425	end-layer	selected
+KR425	layer	1,7,0,2,192,192,192,192,34,60,34,60,192,192,1,1,1
+KR425	cand	64,32,2,1,0,0,0,0	eligible	3cf2becf	0
+KR425	cand	64,32,2,2,0,0,0,0	eligible	3cf84018	0
+KR425	cand	64,16,2,1,0,0,0,0	eligible	3cedad5f	0
+KR425	cand	32,32,2,1,0,0,0,0	eligible	3cf8dcaf	0
+KR425	cand	32,32,2,2,0,0,0,0	eligible	3cedad5f	0
+KR425	cand	32,16,2,1,0,0,0,0	eligible	3cf54787	0
+KR425	cand	16,32,2,1,0,0,0,0	eligible	3d0e41bf	0
+KR425	cand	16,32,2,2,0,0,0,0	eligible	3cfba883	0
+KR425	cand	16,16,2,1,0,0,0,0	eligible	3d0205ff	0
+KR425	pick	64,16,2,1,0,0,0,0
+KR425	end-layer	selected
+KR425	layer	1,8,0,2,192,192,192,192,34,60,34,60,192,192,1,1,1
+KR425	cand	64,32,2,1,0,0,0,0	eligible	3cf32ea8	0
+KR425	cand	64,32,2,2,0,0,0,0	eligible	3cf8dcaf	0
+KR425	cand	64,16,2,1,0,0,0,0	eligible	3cf23897	0
+KR425	cand	32,32,2,1,0,0,0,0	eligible	3cf7fcfc	0
+KR425	cand	32,32,2,2,0,0,0,0	eligible	3cefc63d	0
+KR425	cand	32,16,2,1,0,0,0,0	eligible	3cf4d7ad	0
+KR425	cand	16,32,2,1,0,0,0,0	eligible	3d0e6e7b	0
+KR425	cand	16,32,2,2,0,0,0,0	eligible	3cfba883	0
+KR425	cand	16,16,2,1,0,0,0,0	eligible	3d036be9	0
+KR425	pick	32,32,2,2,0,0,0,0
+KR425	end-layer	selected
+KR425	layer	1,9,0,2,192,192,192,192,34,60,34,60,192,192,1,1,1
+KR425	cand	64,32,2,1,0,0,0,0	eligible	3cf2a870	0
+KR425	cand	64,32,2,2,0,0,0,0	eligible	3cfa2c39	0
+KR425	cand	64,16,2,1,0,0,0,0	eligible	3cf26554	0
+KR425	cand	32,32,2,1,0,0,0,0	eligible	3cf86cd5	0
+KR425	cand	32,32,2,2,0,0,0,0	eligible	3cf03617	0
+KR425	cand	32,16,2,1,0,0,0,0	eligible	3cf5a101	0
+KR425	cand	16,32,2,1,0,0,0,0	eligible	3d0e2b60	0
+KR425	cand	16,32,2,2,0,0,0,0	eligible	3cfd3b29	0
+KR425	cand	16,16,2,1,0,0,0,0	eligible	3d034a5b	0
+KR425	pick	32,32,2,2,0,0,0,0
+KR425	end-layer	selected
+KR425	layer	2,0,1,2,28,64,32,64,136,240,68,120,32,64,1,0,1
+KR425	cand	32,32,1,1,0,0,0,0	eligible	3c36cd40	0
+KR425	cand	32,16,1,1,0,0,0,0	eligible	3c7610db	0
+KR425	cand	16,32,1,1,0,0,0,0	eligible	3c4eeb44	0
+KR425	cand	16,16,1,1,0,0,0,0	eligible	3c836be9	0
+KR425	pick	32,32,1,1,0,0,0,0
+KR425	end-layer	selected
+KR425	layer	2,1,1,2,64,128,64,128,68,120,34,60,64,128,1,0,1
+KR425	cand	32,32,1,1,0,0,0,0	eligible	3c5482eb	0
+KR425	cand	32,32,1,2,0,0,0,0	eligible	3c52f044	0
+KR425	cand	32,16,1,1,0,0,0,0	eligible	3c87b405	0
+KR425	cand	16,32,1,1,0,0,0,0	eligible	3c577b7c	0
+KR425	cand	16,32,1,2,0,0,0,0	eligible	3c6ee68c	0
+KR425	cand	16,16,1,1,0,0,0,0	eligible	3c7ba883	0
+KR425	pick	32,32,1,2,0,0,0,0
+KR425	end-layer	selected
+KR425	layer	2,2,0,2,128,128,128,128,34,60,34,60,128,128,1,1,1
+KR425	cand	64,32,2,1,0,0,0,0	eligible	3ca22e05	0
+KR425	cand	64,32,2,3,0,0,0,0	eligible	3c9432e1	0
+KR425	cand	64,16,2,1,0,0,0,0	eligible	3c9e12a5	0
+KR425	cand	64,16,2,2,0,0,0,0	eligible	3cb02928	0
+KR425	cand	32,32,2,1,0,0,0,0	eligible	3ca9de8b	0
+KR425	cand	32,32,2,3,0,0,0,0	eligible	3c88aa17	0
+KR425	cand	32,16,2,1,0,0,0,0	eligible	3ca22e05	0
+KR425	cand	32,16,2,2,0,0,0,0	eligible	3c95f245	0
+KR425	cand	16,32,2,1,0,0,0,0	eligible	3cc378d8	0
+KR425	cand	16,32,2,3,0,0,0,0	eligible	3c8e41bf	0
+KR425	cand	16,16,2,1,0,0,0,0	eligible	3cad5d54	0
+KR425	cand	16,16,2,2,0,0,0,0	eligible	3ca4f9d9	0
+KR425	pick	32,32,2,3,0,0,0,0
+KR425	end-layer	selected
+KR425	layer	2,3,0,2,128,128,128,128,34,60,34,60,128,128,1,1,1
+KR425	cand	64,32,2,1,0,0,0,0	eligible	3ca393ef	0
+KR425	cand	64,32,2,3,0,0,0,0	eligible	3c9432e1	0
+KR425	cand	64,16,2,1,0,0,0,0	eligible	3c9c965d	0
+KR425	cand	64,16,2,2,0,0,0,0	eligible	3cac0dc9	0
+KR425	cand	32,32,2,1,0,0,0,0	eligible	3caa64c3	0
+KR425	cand	32,32,2,3,0,0,0,0	eligible	3c87f721	0
+KR425	cand	32,16,2,1,0,0,0,0	eligible	3ca22e05	0
+KR425	cand	32,16,2,2,0,0,0,0	eligible	3c961f03	0
+KR425	cand	16,32,2,1,0,0,0,0	eligible	3cc0f020	0
+KR425	cand	16,32,2,3,0,0,0,0	eligible	3c8d4bad	0
+KR425	cand	16,16,2,1,0,0,0,0	eligible	3caf3317	0
+KR425	cand	16,16,2,2,0,0,0,0	eligible	3ca22e05	0
+KR425	pick	32,32,2,3,0,0,0,0
+KR425	end-layer	selected
+KR425	layer	2,4,0,2,128,128,128,128,34,60,34,60,128,128,1,1,1
+KR425	cand	64,32,2,1,0,0,0,0	eligible	3ca37d90	0
+KR425	cand	64,32,2,3,0,0,0,0	eligible	3c92e355	0
+KR425	cand	64,16,2,1,0,0,0,0	eligible	3c9f4bd2	0
+KR425	cand	64,16,2,2,0,0,0,0	eligible	3cad5d54	0
+KR425	cand	32,32,2,1,0,0,0,0	eligible	3ca91537	0
+KR425	cand	32,32,2,3,0,0,0,0	eligible	3c87b405	0
+KR425	cand	32,16,2,1,0,0,0,0	eligible	3ca22e05	0
+KR425	cand	32,16,2,2,0,0,0,0	eligible	3c9432e1	0
+KR425	cand	16,32,2,1,0,0,0,0	eligible	3cc2af84	0
+KR425	cand	16,32,2,3,0,0,0,0	eligible	3c8d1ef0	0
+KR425	cand	16,16,2,1,0,0,0,0	eligible	3caeeffc	0
+KR425	cand	16,16,2,2,0,0,0,0	eligible	3ca403c7	0
+KR425	pick	32,32,2,3,0,0,0,0
+KR425	end-layer	selected
+KR425	layer	2,5,0,2,128,128,128,128,34,60,34,60,128,128,1,1,1
+KR425	cand	64,32,2,1,0,0,0,0	eligible	3ca217a6	0
+KR425	cand	64,32,2,3,0,0,0,0	eligible	3c93efc5	0
+KR425	cand	64,16,2,1,0,0,0,0	eligible	3c9e12a5	0
+KR425	cand	64,16,2,2,0,0,0,0	eligible	3cad5d54	0
+KR425	cand	32,32,2,1,0,0,0,0	eligible	3ca95853	0
+KR425	cand	32,32,2,3,0,0,0,0	eligible	3c87b405	0
+KR425	cand	32,16,2,1,0,0,0,0	eligible	3ca22e05	0
+KR425	cand	32,16,2,2,0,0,0,0	eligible	3c963561	0
+KR425	cand	16,32,2,1,0,0,0,0	eligible	3cc2c5e3	0
+KR425	cand	16,32,2,3,0,0,0,0	eligible	3c8e84da	0
+KR425	cand	16,16,2,1,0,0,0,0	eligible	3cad5d54	0
+KR425	cand	16,16,2,2,0,0,0,0	eligible	3ca3c0ab	0
+KR425	pick	32,32,2,3,0,0,0,0
+KR425	end-layer	selected
+KR425	layer	2,6,0,2,128,128,128,128,34,60,34,60,128,128,1,1,1
+KR425	cand	64,32,2,1,0,0,0,0	eligible	3ca22e05	0
+KR425	cand	64,32,2,3,0,0,0,0	eligible	3c91670d	0
+KR425	cand	64,16,2,1,0,0,0,0	eligible	3c9c965d	0
+KR425	cand	64,16,2,2,0,0,0,0	eligible	3cad5d54	0
+KR425	cand	32,32,2,1,0,0,0,0	eligible	3ca9de8b	0
+KR425	cand	32,32,2,3,0,0,0,0	eligible	3c880d80	0
+KR425	cand	32,16,2,1,0,0,0,0	eligible	3ca1916e	0
+KR425	cand	32,16,2,2,0,0,0,0	eligible	3c95f245	0
+KR425	cand	16,32,2,1,0,0,0,0	eligible	3cc36279	0
+KR425	cand	16,32,2,3,0,0,0,0	eligible	3c8e41bf	0
+KR425	cand	16,16,2,1,0,0,0,0	eligible	3caf0659	0
+KR425	cand	16,16,2,2,0,0,0,0	eligible	3ca3d70a	0
+KR425	pick	32,32,2,3,0,0,0,0
+KR425	end-layer	selected
+KR425	layer	2,7,0,2,128,128,128,128,34,60,34,60,128,128,1,1,1
+KR425	cand	64,32,2,1,0,0,0,0	eligible	3ca22e05	0
+KR425	cand	64,32,2,3,0,0,0,0	eligible	3c91670d	0
+KR425	cand	64,16,2,1,0,0,0,0	eligible	3c9c965d	0
+KR425	cand	64,16,2,2,0,0,0,0	eligible	3cad5d54	0
+KR425	cand	32,32,2,1,0,0,0,0	eligible	3ca7c5ac	0
+KR425	cand	32,32,2,3,0,0,0,0	eligible	3c87ca64	0
+KR425	cand	32,16,2,1,0,0,0,0	eligible	3ca14e52	0
+KR425	cand	32,16,2,2,0,0,0,0	eligible	3c968edb	0
+KR425	cand	16,32,2,1,0,0,0,0	eligible	3cc378d8	0
+KR425	cand	16,32,2,3,0,0,0,0	eligible	3c8e84da	0
+KR425	cand	16,16,2,1,0,0,0,0	eligible	3caf8c91	0
+KR425	cand	16,16,2,2,0,0,0,0	eligible	3ca489ff	0
+KR425	pick	32,32,2,3,0,0,0,0
+KR425	end-layer	selected
+KR425	layer	2,8,0,2,128,128,128,128,34,60,34,60,128,128,1,1,1
+KR425	cand	64,32,2,1,0,0,0,0	eligible	3ca22e05	0
+KR425	cand	64,32,2,3,0,0,0,0	eligible	3c92b698	0
+KR425	cand	64,16,2,1,0,0,0,0	eligible	3c9e3f63	0
+KR425	cand	64,16,2,2,0,0,0,0	eligible	3caf1cb8	0
+KR425	cand	32,32,2,1,0,0,0,0	eligible	3ca9c82d	0
+KR425	cand	32,32,2,3,0,0,0,0	eligible	3c88ed33	0
+KR425	cand	32,16,2,1,0,0,0,0	eligible	3ca22e05	0
+KR425	cand	32,16,2,2,0,0,0,0	eligible	3c95826c	0
+KR425	cand	16,32,2,1,0,0,0,0	eligible	3cc3a595	0
+KR425	cand	16,32,2,3,0,0,0,0	eligible	3c8da528	0
+KR425	cand	16,16,2,1,0,0,0,0	eligible	3cafa2f0	0
+KR425	cand	16,16,2,2,0,0,0,0	eligible	3ca22e05	0
+KR425	pick	32,32,2,3,0,0,0,0
+KR425	end-layer	selected
+KR425	layer	2,9,0,2,128,128,128,128,34,60,34,60,128,128,1,1,1
+KR425	cand	64,32,2,1,0,0,0,0	eligible	3ca4cd1b	0
+KR425	cand	64,32,2,3,0,0,0,0	eligible	3c9432e1	0
+KR425	cand	64,16,2,1,0,0,0,0	eligible	3c9f6231	0
+KR425	cand	64,16,2,2,0,0,0,0	eligible	3caffc6b	0
+KR425	cand	32,32,2,1,0,0,0,0	eligible	3ca9de8b	0
+KR425	cand	32,32,2,3,0,0,0,0	eligible	3c88509c	0
+KR425	cand	32,16,2,1,0,0,0,0	eligible	3ca1eae9	0
+KR425	cand	32,16,2,2,0,0,0,0	eligible	3c968edb	0
+KR425	cand	16,32,2,1,0,0,0,0	eligible	3cc3bbf4	0
+KR425	cand	16,32,2,3,0,0,0,0	eligible	3c8e9b39	0
+KR425	cand	16,16,2,1,0,0,0,0	eligible	3cafe60c	0
+KR425	cand	16,16,2,2,0,0,0,0	eligible	3ca4f9d9	0
+KR425	pick	32,32,2,3,0,0,0,0
+KR425	end-layer	selected
+KR425	layer	3,0,1,2,28,48,32,48,272,480,136,240,32,48,1,0,1
+KR425	cand	32,16,1,1,0,0,0,0	eligible	3d0e9b39	0
+KR425	cand	16,16,1,1,0,0,0,0	eligible	3d16feb5	0
+KR425	pick	32,16,1,1,0,0,0,0
+KR425	end-layer	selected
+KR425	layer	3,1,1,2,48,96,48,96,136,240,68,120,48,96,1,0,1
+KR425	cand	16,32,1,1,0,0,0,0	eligible	3cc3bbf4	0
+KR425	cand	16,16,1,1,0,0,0,0	eligible	3d01ce13	0
+KR425	pick	16,32,1,1,0,0,0,0
+KR425	end-layer	selected
+KR425	layer	3,2,0,2,96,96,96,96,68,120,68,120,96,96,1,1,1
+KR425	cand	32,32,2,1,0,0,0,0	eligible	3cdce667	0
+KR425	cand	32,32,2,2,0,0,0,0	eligible	3cfe7457	0
+KR425	cand	32,16,2,1,0,0,0,0	eligible	3d09ee73	0
+KR425	cand	16,32,2,1,0,0,0,0	eligible	3cea71b1	0
+KR425	cand	16,32,2,2,0,0,0,0	eligible	3d19ca89	0
+KR425	cand	16,16,2,1,0,0,0,0	eligible	3cf610db	0
+KR425	pick	32,32,2,1,0,0,0,0
+KR425	end-layer	selected
+KR425	layer	3,3,0,2,96,96,96,96,68,120,68,120,96,96,1,1,1
+KR425	cand	32,32,2,1,0,0,0,0	eligible	3cdce667	0
+KR425	cand	32,32,2,2,0,0,0,0	eligible	3cfff09f	0
+KR425	cand	32,16,2,1,0,0,0,0	eligible	3d079da7	0
+KR425	cand	16,32,2,1,0,0,0,0	eligible	3ce815b7	0
+KR425	cand	16,32,2,2,0,0,0,0	eligible	3d1965df	0
+KR425	cand	16,16,2,1,0,0,0,0	eligible	3cf5046b	0
+KR425	pick	32,32,2,1,0,0,0,0
+KR425	end-layer	selected
+KR425	layer	3,4,0,2,96,96,96,96,68,120,68,120,96,96,1,1,1
+KR425	cand	32,32,2,1,0,0,0,0	eligible	3cdea5cc	0
+KR425	cand	32,32,2,2,0,0,0,0	eligible	3cfe7457	0
+KR425	cand	32,16,2,1,0,0,0,0	eligible	3d0a697b	0
+KR425	cand	16,32,2,1,0,0,0,0	eligible	3ce815b7	0
+KR425	cand	16,32,2,2,0,0,0,0	eligible	3d1af886	0
+KR425	cand	16,16,2,1,0,0,0,0	eligible	3cf34507	0
+KR425	pick	32,32,2,1,0,0,0,0
+KR425	end-layer	selected
+KR425	layer	3,5,0,2,96,96,96,96,68,120,68,120,96,96,1,1,1
+KR425	cand	32,32,2,1,0,0,0,0	eligible	3cdc49d1	0
+KR425	cand	32,32,2,2,0,0,0,0	eligible	3cfd94a4	0
+KR425	cand	32,16,2,1,0,0,0,0	eligible	3d090391	0
+KR425	cand	16,32,2,1,0,0,0,0	eligible	3ce99200	0
+KR425	cand	16,32,2,2,0,0,0,0	eligible	3d19ca89	0
+KR425	cand	16,16,2,1,0,0,0,0	eligible	3cf610db	0
+KR425	pick	32,32,2,1,0,0,0,0
+KR425	end-layer	selected
+KR425	layer	3,6,0,2,96,96,96,96,68,120,68,120,96,96,1,1,1
+KR425	cand	32,32,2,1,0,0,0,0	eligible	3cdce667	0
+KR425	cand	32,32,2,2,0,0,0,0	eligible	3cfba883	0
+KR425	cand	32,16,2,1,0,0,0,0	eligible	3d090391	0
+KR425	cand	16,32,2,1,0,0,0,0	eligible	3ce815b7	0
+KR425	cand	16,32,2,2,0,0,0,0	eligible	3d191793	0
+KR425	cand	16,16,2,1,0,0,0,0	eligible	3cf610db	0
+KR425	pick	32,32,2,1,0,0,0,0
+KR425	end-layer	selected
+KR425	layer	3,7,0,2,96,96,96,96,68,120,68,120,96,96,1,1,1
+KR425	cand	32,32,2,1,0,0,0,0	eligible	3cdce667	0
+KR425	cand	32,32,2,2,0,0,0,0	eligible	3cfe7457	0
+KR425	cand	32,16,2,1,0,0,0,0	eligible	3d0b492d	0
+KR425	cand	16,32,2,1,0,0,0,0	eligible	3ce99200	0
+KR425	cand	16,32,2,2,0,0,0,0	eligible	3d1a93dc	0
+KR425	cand	16,16,2,1,0,0,0,0	eligible	3cf34507	0
+KR425	pick	32,32,2,1,0,0,0,0
+KR425	end-layer	selected
+KR425	layer	3,8,0,2,96,96,96,96,68,120,68,120,96,96,1,1,1
+KR425	cand	32,32,2,1,0,0,0,0	eligible	3cdca34b	0
+KR425	cand	32,32,2,2,0,0,0,0	eligible	3cfe047d	0
+KR425	cand	32,16,2,1,0,0,0,0	eligible	3d090391	0
+KR425	cand	16,32,2,1,0,0,0,0	eligible	3ceae18b	0
+KR425	cand	16,32,2,2,0,0,0,0	eligible	3d1a724e	0
+KR425	cand	16,16,2,1,0,0,0,0	eligible	3cf610db	0
+KR425	pick	32,32,2,1,0,0,0,0
+KR425	end-layer	selected
+KR425	layer	3,9,0,2,96,96,96,96,68,120,68,120,96,96,1,1,1
+KR425	cand	32,32,2,1,0,0,0,0	eligible	3cdce667	0
+KR425	cand	32,32,2,2,0,0,0,0	eligible	3cfd7e45	0
+KR425	cand	32,16,2,1,0,0,0,0	eligible	3d090391	0
+KR425	cand	16,32,2,1,0,0,0,0	eligible	3ceab4cd	0
+KR425	cand	16,32,2,2,0,0,0,0	eligible	3d19876d	0
+KR425	cand	16,16,2,1,0,0,0,0	eligible	3cf58aa3	0
+KR425	pick	32,32,2,1,0,0,0,0
+KR425	end-layer	selected
+KR425	layer	4,0,1,2,28,32,32,32,544,960,272,480,32,32,1,0,1
+KR425	cand	32,32,1,1,0,0,0,0	eligible	3d47cc24	0
+KR425	cand	32,16,1,1,0,0,0,0	eligible	3db6d2d7	0
+KR425	cand	16,32,1,1,0,0,0,0	eligible	3d4d2bdf	0
+KR425	cand	16,16,1,1,0,0,0,0	eligible	3da7c5ac	0
+KR425	pick	32,32,1,1,0,0,0,0
+KR425	end-layer	selected
+KR425	layer	4,1,1,2,32,64,32,64,272,480,136,240,32,64,1,0,1
+KR425	cand	32,32,1,1,0,0,0,0	eligible	3cec7433	0
+KR425	cand	32,16,1,1,0,0,0,0	eligible	3d43bbf4	0
+KR425	cand	16,32,1,1,0,0,0,0	eligible	3cfd5188	0
+KR425	cand	16,16,1,1,0,0,0,0	eligible	3d41e630	0
+KR425	pick	32,32,1,1,0,0,0,0
+KR425	end-layer	selected
+KR425	layer	4,2,0,2,64,64,64,64,136,240,136,240,64,64,1,1,1
+KR425	cand	64,32,2,1,0,0,0,0	eligible	3d302928	0
+KR425	cand	64,16,2,1,0,0,0,0	eligible	3d425609	0
+KR425	cand	32,32,2,1,0,0,0,0	eligible	3d2b4475	0
+KR425	cand	32,16,2,1,0,0,0,0	eligible	3d312a68	0
+KR425	cand	16,32,2,1,0,0,0,0	eligible	3d345ae5	0
+KR425	cand	16,16,2,1,0,0,0,0	eligible	3d345ae5	0
+KR425	pick	32,32,2,1,0,0,0,0
+KR425	end-layer	selected
+KR425	layer	4,3,0,2,64,64,64,64,136,240,136,240,64,64,1,1,1
+KR425	cand	64,32,2,1,0,0,0,0	eligible	3d2f8163	0
+KR425	cand	64,16,2,1,0,0,0,0	eligible	3d41e630	0
+KR425	cand	32,32,2,1,0,0,0,0	eligible	3d2bd5dc	0
+KR425	cand	32,16,2,1,0,0,0,0	eligible	3d318f13	0
+KR425	cand	16,32,2,1,0,0,0,0	eligible	3d32e9cd	0
+KR425	cand	16,16,2,1,0,0,0,0	eligible	3d33d4af	0
+KR425	pick	32,32,2,1,0,0,0,0
+KR425	end-layer	selected
+KR425	layer	4,4,0,2,64,64,64,64,136,240,136,240,64,64,1,1,1
+KR425	cand	64,32,2,1,0,0,0,0	eligible	3d2fc47f	0
+KR425	cand	64,16,2,1,0,0,0,0	eligible	3d40f020	0
+KR425	cand	32,32,2,1,0,0,0,0	eligible	3d2b6603	0
+KR425	cand	32,16,2,1,0,0,0,0	eligible	3d314bf7	0
+KR425	cand	16,32,2,1,0,0,0,0	eligible	3d32b1e0	0
+KR425	cand	16,16,2,1,0,0,0,0	eligible	3d345ae5	0
+KR425	pick	32,32,2,1,0,0,0,0
+KR425	end-layer	selected
+KR425	layer	4,5,0,2,64,64,64,64,136,240,136,240,64,64,1,1,1
+KR425	cand	64,32,2,1,0,0,0,0	eligible	3d2ec33f	0
+KR425	cand	64,16,2,1,0,0,0,0	eligible	3d41ae44	0
+KR425	cand	32,32,2,1,0,0,0,0	eligible	3d2b3945	0
+KR425	cand	32,16,2,1,0,0,0,0	eligible	3d302928	0
+KR425	cand	16,32,2,1,0,0,0,0	eligible	3d344488	0
+KR425	cand	16,16,2,1,0,0,0,0	eligible	3d345ae5	0
+KR425	pick	32,32,2,1,0,0,0,0
+KR425	end-layer	selected
+KR425	layer	4,6,0,2,64,64,64,64,136,240,136,240,64,64,1,1,1
+KR425	cand	64,32,2,1,0,0,0,0	eligible	3d302928	0
+KR425	cand	64,16,2,1,0,0,0,0	eligible	3d3f8a35	0
+KR425	cand	32,32,2,1,0,0,0,0	eligible	3d2b4475	0
+KR425	cand	32,16,2,1,0,0,0,0	eligible	3d318f13	0
+KR425	cand	16,32,2,1,0,0,0,0	eligible	3d32f4fc	0
+KR425	cand	16,16,2,1,0,0,0,0	eligible	3d3545c8	0
+KR425	pick	32,32,2,1,0,0,0,0
+KR425	end-layer	selected
+KR425	layer	4,7,0,2,64,64,64,64,136,240,136,240,64,64,1,1,1
+KR425	cand	64,32,2,1,0,0,0,0	eligible	3d2fae20	0
+KR425	cand	64,16,2,1,0,0,0,0	eligible	3d40f020	0
+KR425	cand	32,32,2,1,0,0,0,0	eligible	3d2b8791	0
+KR425	cand	32,16,2,1,0,0,0,0	eligible	3d30f27c	0
+KR425	cand	16,32,2,1,0,0,0,0	eligible	3d32f4fc	0
+KR425	cand	16,16,2,1,0,0,0,0	eligible	3d32bd10	0
+KR425	pick	32,32,2,1,0,0,0,0
+KR425	end-layer	selected
+KR425	layer	4,8,0,2,64,64,64,64,136,240,136,240,64,64,1,1,1
+KR425	cand	64,32,2,1,0,0,0,0	eligible	3d2fae20	0
+KR425	cand	64,16,2,1,0,0,0,0	eligible	3d40485b	0
+KR425	cand	32,32,2,1,0,0,0,0	eligible	3d2b6603	0
+KR425	cand	32,16,2,1,0,0,0,0	eligible	3d311409	0
+KR425	cand	16,32,2,1,0,0,0,0	eligible	3d32f4fc	0
+KR425	cand	16,16,2,1,0,0,0,0	eligible	3d345ae5	0
+KR425	pick	32,32,2,1,0,0,0,0
+KR425	end-layer	selected
+KR425	layer	4,9,0,2,64,64,64,64,136,240,136,240,64,64,1,1,1
+KR425	cand	64,32,2,1,0,0,0,0	eligible	3d2ec33f	0
+KR425	cand	64,16,2,1,0,0,0,0	eligible	3d40f020	0
+KR425	cand	32,32,2,1,0,0,0,0	eligible	3d2b9df0	0
+KR425	cand	32,16,2,1,0,0,0,0	eligible	3d32a6b1	0
+KR425	cand	16,32,2,1,0,0,0,0	eligible	3d345ae5	0
+KR425	cand	16,16,2,1,0,0,0,0	eligible	3d32f4fc	0
+KR425	pick	32,32,2,1,0,0,0,0
+KR425	end-layer	selected
+KR425	layer	5,0,1,2,28,16,32,16,1088,1920,544,960,32,16,1,0,1
+KR425	cand	32,16,1,1,0,0,0,0	eligible	3ea878a1	0
+KR425	cand	16,16,1,1,0,0,0,0	eligible	3ea89e61	0
+KR425	pick	32,16,1,1,0,0,0,0
+KR425	end-layer	selected
+KR425	layer	5,1,1,2,16,32,16,32,544,960,272,480,16,32,1,0,1
+KR425	cand	16,32,1,1,0,0,0,0	eligible	3cf8dcaf	0
+KR425	cand	16,16,1,1,0,0,0,0	eligible	3d40f020	0
+KR425	pick	16,32,1,1,0,0,0,0
+KR425	end-layer	selected
+KR425	layer	5,2,0,2,32,32,32,32,272,480,272,480,32,32,1,1,1
+KR425	cand	32,32,2,1,0,0,0,0	eligible	3d1c5e70	0
+KR425	cand	32,16,2,1,0,0,0,0	eligible	3d20c81b	0
+KR425	cand	16,32,2,1,0,0,0,0	eligible	3d27c5ac	0
+KR425	cand	16,16,2,1,0,0,0,0	eligible	3d236731	0
+KR425	pick	32,32,2,1,0,0,0,0
+KR425	end-layer	selected
+KR425	layer	5,3,0,2,32,32,32,32,272,480,272,480,32,32,1,1,1
+KR425	cand	32,32,2,1,0,0,0,0	eligible	3d1c2683	0
+KR425	cand	32,16,2,1,0,0,0,0	eligible	3d206371	0
+KR425	cand	16,32,2,1,0,0,0,0	eligible	3d27c5ac	0
+KR425	cand	16,16,2,1,0,0,0,0	eligible	3d22ec29	0
+KR425	pick	32,32,2,1,0,0,0,0
+KR425	end-layer	selected
+KR425	layer	5,4,0,2,32,32,32,32,272,480,272,480,32,32,1,1,1
+KR425	cand	32,32,2,1,0,0,0,0	eligible	3d1c965d	0
+KR425	cand	32,16,2,1,0,0,0,0	eligible	3d20c81b	0
+KR425	cand	16,32,2,1,0,0,0,0	eligible	3d273f75	0
+KR425	cand	16,16,2,1,0,0,0,0	eligible	3d2345a3	0
+KR425	pick	32,32,2,1,0,0,0,0
+KR425	end-layer	selected
+KR425	layer	5,5,0,2,32,32,32,32,272,480,272,480,32,32,1,1,1
+KR425	cand	32,32,2,1,0,0,0,0	eligible	3d1c965d	0
+KR425	cand	32,16,2,1,0,0,0,0	eligible	3d20c81b	0
+KR425	cand	16,32,2,1,0,0,0,0	eligible	3d265fc2	0
+KR425	cand	16,16,2,1,0,0,0,0	eligible	3d237d90	0
+KR425	pick	32,32,2,1,0,0,0,0
+KR425	end-layer	selected
+KR425	layer	5,6,0,2,32,32,32,32,272,480,272,480,32,32,1,1,1
+KR425	cand	32,32,2,1,0,0,0,0	eligible	3d1c5e70	0
+KR425	cand	32,16,2,1,0,0,0,0	eligible	3d209b5d	0
+KR425	cand	16,32,2,1,0,0,0,0	eligible	3d261177	0
+KR425	cand	16,16,2,1,0,0,0,0	eligible	3d22ec29	0
+KR425	pick	32,32,2,1,0,0,0,0
+KR425	end-layer	selected
+KR425	layer	5,7,0,2,32,32,32,32,272,480,272,480,32,32,1,1,1
+KR425	cand	32,32,2,1,0,0,0,0	eligible	3d1c04f5	0
+KR425	cand	32,16,2,1,0,0,0,0	eligible	3d20c81b	0
+KR425	cand	16,32,2,1,0,0,0,0	eligible	3d278291	0
+KR425	cand	16,16,2,1,0,0,0,0	eligible	3d230287	0
+KR425	pick	32,32,2,1,0,0,0,0
+KR425	end-layer	selected
+KR425	layer	5,8,0,2,32,32,32,32,272,480,272,480,32,32,1,1,1
+KR425	cand	32,32,2,1,0,0,0,0	eligible	3d1c965d	0
+KR425	cand	32,16,2,1,0,0,0,0	eligible	3d20c81b	0
+KR425	cand	16,32,2,1,0,0,0,0	eligible	3d265fc2	0
+KR425	cand	16,16,2,1,0,0,0,0	eligible	3d22e0f9	0
+KR425	pick	32,32,2,1,0,0,0,0
+KR425	end-layer	selected
+KR425	layer	5,9,0,2,32,32,32,32,272,480,272,480,32,32,1,1,1
+KR425	cand	32,32,2,1,0,0,0,0	eligible	3d1c965d	0
+KR425	cand	32,16,2,1,0,0,0,0	eligible	3d20c81b	0
+KR425	cand	16,32,2,1,0,0,0,0	eligible	3d2ec33f	0
+KR425	cand	16,16,2,1,0,0,0,0	eligible	3d237261	0
+KR425	pick	32,32,2,1,0,0,0,0
+KR425	end-layer	selected
+KR425	end	trial_ok
+KR425TIME	full	5.511650626
+[2026-12-01 01:16:29.197] [backend] [info] RIFE natif : 4 réseaux réglés couche par couche en 1.72 s
+[2026-12-01 01:16:29.197] [backend] [info] RIFE natif, encodeur seul : TensorRT 0.598 ms ; f16 0.207 ms (71.0 dB) ; f16 et tête f32 0.207 ms (71.1 dB) ; mixtes et tête f32 0.213 ms (73.4 dB) ; f32 0.157 ms (79.2 dB)
+[2026-12-01 01:16:29.197] [backend] [info] RIFE natif, bloc 0 seul : TensorRT 0.143 ms ; f16 0.170 ms (56.4 dB) ; f16 et tête f32 0.179 ms (56.2 dB) ; mixtes et tête f32 0.190 ms (55.6 dB) ; f32 0.282 ms (55.6 dB)
+[2026-12-01 01:16:29.197] [backend] [info] RIFE natif, bloc 1 seul : TensorRT 0.104 ms ; f16 0.118 ms (56.3 dB) ; f16 et tête f32 0.125 ms (56.2 dB) ; mixtes et tête f32 0.131 ms (50.7 dB) ; f32 0.169 ms (50.9 dB)
+[2026-12-01 01:16:29.197] [backend] [info] RIFE natif, bloc 2 seul : TensorRT 0.201 ms ; f16 0.210 ms (56.0 dB) ; f16 et tête f32 0.222 ms (56.0 dB) ; mixtes et tête f32 0.236 ms (54.6 dB) ; f32 0.301 ms (55.0 dB)
+[2026-12-01 01:16:29.197] [backend] [info] RIFE natif, bloc 3 seul : TensorRT 0.688 ms ; f16 0.589 ms (61.1 dB) ; f16 et tête f32 0.586 ms (61.2 dB) ; mixtes et tête f32 0.624 ms (62.2 dB) ; f32 0.774 ms (62.4 dB)
+[2026-12-01 01:16:29.197] [backend] [info] RIFE natif, bloc 4 seul : TensorRT 1.541 ms ; f16 0.926 ms (57.8 dB) ; f16 et tête f32 0.945 ms (57.8 dB) ; mixtes et tête f32 0.986 ms (58.5 dB) ; f32 1.083 ms (58.8 dB)
+[2026-12-01 01:16:29.197] [backend] [info] RIFE natif f16, encodeur couche 0 : 0.092 ms (image 3×3 pas 2 16→16 sur 960×544, tranche 16, tuile 16, 1 ligne par warp, K en 1, sommes f16)
+[2026-12-01 01:16:29.197] [backend] [info] RIFE natif f16, encodeur couche 1 : 0.039 ms (3×3 16→16 sur 960×544, tranche 16, tuile 16, 2 lignes par warp, K en 1, sommes f16)
+[2026-12-01 01:16:29.197] [backend] [info] RIFE natif f16, encodeur couche 2 : 0.039 ms (3×3 16→16 sur 960×544, tranche 16, tuile 16, 2 lignes par warp, K en 1, sommes f16)
+[2026-12-01 01:16:29.197] [backend] [info] RIFE natif f16, encodeur couche 3 : 0.035 ms (transposée en plans 16→16 sur 960×544, tranche 16, tuile 16, 2 lignes par warp, K en 1, sommes f16)
+[2026-12-01 01:16:29.197] [backend] [info] RIFE natif f16, bloc 0 couche 0 : 0.010 ms (3×3 pas 2 16→96 sur 120×68, tranche 16, tuile 32, 1 ligne par warp, K en 1, sommes f16)
+[2026-12-01 01:16:29.197] [backend] [info] RIFE natif f16, bloc 0 couche 1 : 0.013 ms (3×3 pas 2 96→192 sur 60×34, tranche 32, tuile 64, 1 ligne par warp, K en 1, sommes f16)
+[2026-12-01 01:16:29.197] [backend] [info] RIFE natif f16, bloc 0 couche 2 : 0.018 ms (3×3 192→192 sur 60×34, tranche 64, tuile 32, 1 ligne par warp, K en 1, sommes f16)
+[2026-12-01 01:16:29.197] [backend] [info] RIFE natif f16, bloc 0 couche 3 : 0.018 ms (3×3 192→192 sur 60×34, tranche 64, tuile 32, 1 ligne par warp, K en 1, sommes f16)
+[2026-12-01 01:16:29.197] [backend] [info] RIFE natif f16, bloc 0 couche 4 : 0.017 ms (3×3 192→192 sur 60×34, tranche 64, tuile 32, 1 ligne par warp, K en 1, sommes f16)
+[2026-12-01 01:16:29.197] [backend] [info] RIFE natif f16, bloc 0 couche 5 : 0.018 ms (3×3 192→192 sur 60×34, tranche 64, tuile 32, 1 ligne par warp, K en 1, sommes f16)
+[2026-12-01 01:16:29.197] [backend] [info] RIFE natif f16, bloc 0 couche 6 : 0.017 ms (3×3 192→192 sur 60×34, tranche 64, tuile 32, 1 ligne par warp, K en 1, sommes f16)
+[2026-12-01 01:16:29.197] [backend] [info] RIFE natif f16, bloc 0 couche 7 : 0.018 ms (3×3 192→192 sur 60×34, tranche 64, tuile 32, 1 ligne par warp, K en 1, sommes f16)
+[2026-12-01 01:16:29.197] [backend] [info] RIFE natif f16, bloc 0 couche 8 : 0.018 ms (3×3 192→192 sur 60×34, tranche 64, tuile 32, 1 ligne par warp, K en 1, sommes f16)
+[2026-12-01 01:16:29.197] [backend] [info] RIFE natif f16, bloc 0 couche 9 : 0.018 ms (3×3 192→192 sur 60×34, tranche 64, tuile 32, 1 ligne par warp, K en 1, sommes f16)
+[2026-12-01 01:16:29.197] [backend] [info] RIFE natif f16, bloc 0 couche 10 : 0.014 ms (transposée 192→64 sur 60×34, tranche 64, tuile 32, 1 ligne par warp, K en 1, sommes f16)
+[2026-12-01 01:16:29.197] [backend] [info] RIFE natif f16, bloc 1 couche 0 : 0.009 ms (3×3 pas 2 32→64 sur 120×68, tranche 32, tuile 64, 1 ligne par warp, K en 1, sommes f16)
+[2026-12-01 01:16:29.197] [backend] [info] RIFE natif f16, bloc 1 couche 1 : 0.009 ms (3×3 pas 2 64→128 sur 60×34, tranche 32, tuile 64, 1 ligne par warp, K en 1, sommes f16)
+[2026-12-01 01:16:29.197] [backend] [info] RIFE natif f16, bloc 1 couche 2 : 0.013 ms (3×3 128→128 sur 60×34, tranche 64, tuile 16, 1 ligne par warp, K en 1, poids à l'avance, sommes f16)
+[2026-12-01 01:16:29.197] [backend] [info] RIFE natif f16, bloc 1 couche 3 : 0.013 ms (3×3 128→128 sur 60×34, tranche 64, tuile 32, 1 ligne par warp, K en 2, poids à l'avance, sommes f16)
+[2026-12-01 01:16:29.197] [backend] [info] RIFE natif f16, bloc 1 couche 4 : 0.012 ms (3×3 128→128 sur 60×34, tranche 64, tuile 16, 1 ligne par warp, K en 1, poids à l'avance, sommes f16)
+[2026-12-01 01:16:29.197] [backend] [info] RIFE natif f16, bloc 1 couche 5 : 0.012 ms (3×3 128→128 sur 60×34, tranche 64, tuile 16, 1 ligne par warp, K en 1, poids à l'avance, sommes f16)
+[2026-12-01 01:16:29.197] [backend] [info] RIFE natif f16, bloc 1 couche 6 : 0.012 ms (3×3 128→128 sur 60×34, tranche 64, tuile 16, 1 ligne par warp, K en 1, poids à l'avance, sommes f16)
+[2026-12-01 01:16:29.197] [backend] [info] RIFE natif f16, bloc 1 couche 7 : 0.012 ms (3×3 128→128 sur 60×34, tranche 64, tuile 16, 1 ligne par warp, K en 1, poids à l'avance, sommes f16)
+[2026-12-01 01:16:29.197] [backend] [info] RIFE natif f16, bloc 1 couche 8 : 0.012 ms (3×3 128→128 sur 60×34, tranche 64, tuile 16, 1 ligne par warp, K en 1, poids à l'avance, sommes f16)
+[2026-12-01 01:16:29.197] [backend] [info] RIFE natif f16, bloc 1 couche 9 : 0.013 ms (3×3 128→128 sur 60×34, tranche 64, tuile 16, 1 ligne par warp, K en 1, poids à l'avance, sommes f16)
+[2026-12-01 01:16:29.197] [backend] [info] RIFE natif f16, bloc 1 couche 10 : 0.010 ms (transposée 128→64 sur 60×34, tranche 64, tuile 32, 1 ligne par warp, K en 1, sommes f16)
+[2026-12-01 01:16:29.197] [backend] [info] RIFE natif f16, bloc 2 couche 0 : 0.032 ms (3×3 pas 2 32→48 sur 240×136, tranche 32, tuile 16, 1 ligne par warp, K en 1, sommes f16)
+[2026-12-01 01:16:29.197] [backend] [info] RIFE natif f16, bloc 2 couche 1 : 0.022 ms (3×3 pas 2 48→96 sur 120×68, tranche 16, tuile 32, 1 ligne par warp, K en 1, sommes f16)
+[2026-12-01 01:16:29.197] [backend] [info] RIFE natif f16, bloc 2 couche 2 : 0.019 ms (3×3 96→96 sur 120×68, tranche 32, tuile 32, 2 lignes par warp, K en 1, sommes f16)
+[2026-12-01 01:16:29.197] [backend] [info] RIFE natif f16, bloc 2 couche 3 : 0.018 ms (3×3 96→96 sur 120×68, tranche 32, tuile 32, 2 lignes par warp, K en 1, sommes f16)
+[2026-12-01 01:16:29.197] [backend] [info] RIFE natif f16, bloc 2 couche 4 : 0.018 ms (3×3 96→96 sur 120×68, tranche 32, tuile 32, 2 lignes par warp, K en 1, sommes f16)
+[2026-12-01 01:16:29.197] [backend] [info] RIFE natif f16, bloc 2 couche 5 : 0.018 ms (3×3 96→96 sur 120×68, tranche 32, tuile 32, 2 lignes par warp, K en 1, sommes f16)
+[2026-12-01 01:16:29.197] [backend] [info] RIFE natif f16, bloc 2 couche 6 : 0.018 ms (3×3 96→96 sur 120×68, tranche 32, tuile 32, 2 lignes par warp, K en 1, sommes f16)
+[2026-12-01 01:16:29.197] [backend] [info] RIFE natif f16, bloc 2 couche 7 : 0.018 ms (3×3 96→96 sur 120×68, tranche 32, tuile 32, 2 lignes par warp, K en 1, sommes f16)
+[2026-12-01 01:16:29.197] [backend] [info] RIFE natif f16, bloc 2 couche 8 : 0.018 ms (3×3 96→96 sur 120×68, tranche 32, tuile 32, 2 lignes par warp, K en 1, sommes f16)
+[2026-12-01 01:16:29.197] [backend] [info] RIFE natif f16, bloc 2 couche 9 : 0.018 ms (3×3 96→96 sur 120×68, tranche 32, tuile 32, 1 ligne par warp, K en 1, poids à l'avance, sommes f16)
+[2026-12-01 01:16:29.197] [backend] [info] RIFE natif f16, bloc 2 couche 10 : 0.019 ms (transposée 96→64 sur 120×68, tranche 32, tuile 64, 1 ligne par warp, K en 1, sommes f16)
+[2026-12-01 01:16:29.197] [backend] [info] RIFE natif f16, bloc 3 couche 0 : 0.269 ms (3×3 pas 2 32→32 sur 480×272, entrée calculée à la volée (colle), tranche 16, tuile 32, 1 ligne par warp, sommes f16)
+[2026-12-01 01:16:29.197] [backend] [info] RIFE natif f16, bloc 3 couche 1 : 0.026 ms (3×3 pas 2 32→64 sur 240×136, tranche 32, tuile 64, 1 ligne par warp, K en 1, sommes f16)
+[2026-12-01 01:16:29.197] [backend] [info] RIFE natif f16, bloc 3 couche 2 : 0.027 ms (3×3 64→64 sur 240×136, tranche 32, tuile 64, 1 ligne par warp, K en 1, sommes f16)
+[2026-12-01 01:16:29.197] [backend] [info] RIFE natif f16, bloc 3 couche 3 : 0.027 ms (3×3 64→64 sur 240×136, tranche 32, tuile 64, 1 ligne par warp, K en 1, sommes f16)
+[2026-12-01 01:16:29.197] [backend] [info] RIFE natif f16, bloc 3 couche 4 : 0.027 ms (3×3 64→64 sur 240×136, tranche 32, tuile 64, 1 ligne par warp, K en 1, sommes f16)
+[2026-12-01 01:16:29.197] [backend] [info] RIFE natif f16, bloc 3 couche 5 : 0.027 ms (3×3 64→64 sur 240×136, tranche 32, tuile 64, 1 ligne par warp, K en 1, sommes f16)
+[2026-12-01 01:16:29.197] [backend] [info] RIFE natif f16, bloc 3 couche 6 : 0.027 ms (3×3 64→64 sur 240×136, tranche 32, tuile 64, 1 ligne par warp, K en 1, sommes f16)
+[2026-12-01 01:16:29.197] [backend] [info] RIFE natif f16, bloc 3 couche 7 : 0.027 ms (3×3 64→64 sur 240×136, tranche 32, tuile 64, 1 ligne par warp, K en 1, sommes f16)
+[2026-12-01 01:16:29.197] [backend] [info] RIFE natif f16, bloc 3 couche 8 : 0.027 ms (3×3 64→64 sur 240×136, tranche 32, tuile 64, 1 ligne par warp, K en 1, sommes f16)
+[2026-12-01 01:16:29.197] [backend] [info] RIFE natif f16, bloc 3 couche 9 : 0.027 ms (3×3 64→64 sur 240×136, tranche 32, tuile 64, 1 ligne par warp, K en 1, sommes f16)
+[2026-12-01 01:16:29.197] [backend] [info] RIFE natif f16, bloc 3 couche 10 : 0.041 ms (transposée 64→64 sur 240×136, tranche 64, tuile 64, 1 ligne par warp, K en 1, sommes f16)
+[2026-12-01 01:16:29.197] [backend] [info] RIFE natif f16, bloc 4 couche 0 : 0.426 ms (3×3 pas 2 32→16 sur 960×544, entrée calculée à la volée (colle), tranche 16, tuile 16, 1 ligne par warp, sommes f16)
+[2026-12-01 01:16:29.197] [backend] [info] RIFE natif f16, bloc 4 couche 1 : 0.050 ms (3×3 pas 2 16→32 sur 480×272, tranche 16, tuile 32, 1 ligne par warp, K en 1, sommes f16)
+[2026-12-01 01:16:29.197] [backend] [info] RIFE natif f16, bloc 4 couche 2 : 0.024 ms (3×3 32→32 sur 480×272, tranche 32, tuile 32, 1 ligne par warp, K en 1, résiduel en mémoire partagée, sommes f16)
+[2026-12-01 01:16:29.197] [backend] [info] RIFE natif f16, bloc 4 couche 3 : 0.025 ms (3×3 32→32 sur 480×272, tranche 32, tuile 32, 1 ligne par warp, K en 1, résiduel en mémoire partagée, sommes f16)
+[2026-12-01 01:16:29.197] [backend] [info] RIFE natif f16, bloc 4 couche 4 : 0.024 ms (3×3 32→32 sur 480×272, tranche 32, tuile 32, 1 ligne par warp, K en 1, résiduel en mémoire partagée, sommes f16)
+[2026-12-01 01:16:29.197] [backend] [info] RIFE natif f16, bloc 4 couche 5 : 0.024 ms (3×3 32→32 sur 480×272, tranche 32, tuile 32, 1 ligne par warp, K en 1, résiduel en mémoire partagée, sommes f16)
+[2026-12-01 01:16:29.197] [backend] [info] RIFE natif f16, bloc 4 couche 6 : 0.023 ms (3×3 32→32 sur 480×272, tranche 32, tuile 32, 1 ligne par warp, K en 1, résiduel en mémoire partagée, sommes f16)
+[2026-12-01 01:16:29.197] [backend] [info] RIFE natif f16, bloc 4 couche 7 : 0.024 ms (3×3 32→32 sur 480×272, tranche 32, tuile 32, 1 ligne par warp, K en 1, résiduel en mémoire partagée, sommes f16)
+[2026-12-01 01:16:29.197] [backend] [info] RIFE natif f16, bloc 4 couche 8 : 0.024 ms (3×3 32→32 sur 480×272, tranche 32, tuile 32, 1 ligne par warp, K en 1, résiduel en mémoire partagée, sommes f16)
+[2026-12-01 01:16:29.197] [backend] [info] RIFE natif f16, bloc 4 couche 9 : 0.023 ms (3×3 32→32 sur 480×272, tranche 32, tuile 32, 1 ligne par warp, K en 1, résiduel en mémoire partagée, sommes f16)
+[2026-12-01 01:16:29.197] [backend] [info] RIFE natif f16, bloc 4 couche 10 : 0.156 ms (transposée 32→64 sur 480×272, tranche 32, tuile 64, 1 ligne par warp, K en 1, sommes f16, fin fondue possible (première tuile de 32 seulement))
+[2026-12-01 01:16:29.197] [backend] [info] RIFE natif, bloc 4 : colle 32 × 4 0.877 ms, colle 16 × 4 0.890 ms (32 × 4 gardée)
+[2026-12-01 01:16:29.197] [backend] [info] RIFE natif, bloc 4 : colle 32 × 4 0.986 ms, colle 16 × 4 0.946 ms (16 × 4 gardée)
+[2026-12-01 01:16:29.197] [backend] [info] RIFE natif f16, bloc 3 : colle à la volée 0.589 ms, colle à part 0.667 ms (à la volée gardée)
+[2026-12-01 01:16:29.197] [backend] [info] RIFE natif f16 et tête f32, bloc 3 : colle à la volée 0.586 ms, colle à part 0.684 ms (à la volée gardée)
+[2026-12-01 01:16:29.197] [backend] [info] RIFE natif mixtes et tête f32, bloc 3 : colle à la volée 0.624 ms, colle à part 0.765 ms (à la volée gardée)
+[2026-12-01 01:16:29.197] [backend] [info] RIFE natif f32, bloc 3 : colle à la volée 0.774 ms, colle à part 0.918 ms (à la volée gardée)
+[2026-12-01 01:16:29.197] [backend] [info] RIFE natif f16, bloc 4 : colle à la volée 0.926 ms, colle à part 1.343 ms (à la volée gardée)
+[2026-12-01 01:16:29.197] [backend] [info] RIFE natif f16 et tête f32, bloc 4 : colle à la volée 0.945 ms, colle à part 1.393 ms (à la volée gardée)
+[2026-12-01 01:16:29.197] [backend] [info] RIFE natif mixtes et tête f32, bloc 4 : colle à la volée 0.986 ms, colle à part 1.551 ms (à la volée gardée)
+[2026-12-01 01:16:29.197] [backend] [info] RIFE natif f32, bloc 4 : colle à la volée 1.083 ms, colle à part 1.553 ms (à la volée gardée)
+[2026-12-01 01:16:29.197] [backend] [info] RIFE natif, référence du mélange : TensorRT (bloc 0 du natif f32 à 55.6 dB de TensorRT, moins de 60)
+[2026-12-01 01:16:29.197] [backend] [info] RIFE natif, effet de chaque option sur la chaîne (le reste à TensorRT) ; encodeur f16 41.9 dB ; encodeur f16 et tête f32 41.9 dB ; encodeur mixtes et tête f32 43.8 dB ; encodeur f32 49.1 dB ; bloc 3 f16 53.2 dB ; bloc 3 f16 et tête f32 53.2 dB ; bloc 3 mixtes et tête f32 53.5 dB ; bloc 4 f16 52.3 dB ; bloc 4 f16 et tête f32 52.3 dB ; bloc 4 mixtes et tête f32 53.1 dB ; bloc 4 f32 53.5 dB
+[2026-12-01 01:16:29.197] [backend] [info] RIFE natif retenu (1920×1088, encodeur f32, bloc 0 TensorRT, bloc 1 TensorRT, bloc 2 TensorRT, bloc 3 f16 et tête f32, bloc 4 f16 ; chaîne contre la référence 48.5 dB (prévus 46.4), seuil 45.0 dB ; contre TensorRT 48.5 dB ; contre le natif f32 : chaîne 49.6 dB, TensorRT 49.2 dB ; passe de lecture ×2 : TensorRT 3.82 ms, mélange 2.30 ms ; essai 5.1 s)
+[2026-12-01 01:16:29.197] [backend] [info] RIFE natif, fin du dernier bloc : fondue 2.303 ms, à part 2.540 ms, fondue gardée
+[2026-12-01 01:16:29.204] [backend] [info] RIFE fusionné chargé : 1920×1088, 5 blocs, sortie flot et masque
+[2026-12-01 01:16:29.220] [app] [info] RIFE fusionné : six moteurs et noyaux de colle, flot et masque
+[2026-12-01 01:16:29.220] [app] [info] RIFE mouvement : estimé en 1920x1080, warp en 1920x1080
+[2026-12-01 01:16:29.220] [app] [info] HDR de l'écran selon SDL : activé=true marge=3.77 blanc SDR=3.31
+[2026-12-01 01:16:29.220] [app] [info] pic du système : aucune sortie DP-1 dans …/kwinoutputconfig.json (KDE seulement) : pic = marge de SDL × 203 nits
+[2026-12-01 01:16:29.220] [app] [info] sortie SDR (réglage auto, HDR du système absent, coupé ou sous 350 nits) : image SDR gradée
+[2026-12-01 01:16:29.220] [app] [info] sortie demandée : SDR
+[2026-12-01 01:16:29.220] [app] [info] [MTBB] Shingeki no Kyojin - 01v2 (BD 1080p) [0FE64CCD].mkv : RIFE ×7 · rife_v4.25 fused · SPAN ×2 · 2x_AnimeJaNai_HD_V3.1_Balanced_SPANF3_b8f64_unshuffle_fp16 FP16 native · tensorrt · 1920x1080 → 3840x2160
+[2026-12-01 01:16:29.248] [audio] [info] piste « opus » (48000 Hz, 2 canaux) vers 48000 Hz, 2 canaux
+[2026-12-01 01:16:29.252] [media] [info] piste 0 : hevc décodé par cuda
+[2026-12-01 01:16:29.252] [media] [info] NVDEC : surfaces rendues sans copie, 22 images tenues au plus
+[2026-12-01 01:16:29.256] [gpu] [info] SPAN par tuiles : grille de 30 × 68 tuiles de 64 × 16 pixels de travail
+[2026-12-01 01:16:29.256] [gpu] [info] images intermédiaires écrites directement dans le slot du ring
+[2026-12-01 01:16:29.257] [gpu] [info] stabilisation temporelle : 9 tampons de 1920x1080 (traits à 3 canaux), 4 images d'avance
+[2026-12-01 01:16:29.264] [app] [warning] look : HDR grading base ver.9.0 33 point.cube : 12839 entrees inutilisees remplacees
+[2026-12-01 01:16:29.264] [app] [info] look : HDR grading base ver.9.0 33 point.cube (33 points)
+[2026-12-01 01:16:29.269] [app] [info] look : HDR-contrast-Enhancement-L.cube (33 points)
+[2026-12-01 01:16:29.274] [app] [info] look : Highlight-Enhancement-L.cube (33 points)
+[2026-12-01 01:16:29.279] [app] [info] look : skin fix.cube (33 points)
+[2026-12-01 01:16:29.305] [backend] [info] anneau : slot 0 3840x2160 importé dans CUDA, mémoire dédiée (décalage 0, 66846720 octets)
+[2026-12-01 01:16:29.307] [backend] [info] anneau : slot 1 3840x2160 importé dans CUDA, mémoire dédiée (décalage 0, 66846720 octets)
+[2026-12-01 01:16:29.307] [app] [info] RIFE ×7 · rife_v4.25 fused · SPAN ×2 · 2x_AnimeJaNai_HD_V3.1_Balanced_SPANF3_b8f64_unshuffle_fp16 FP16 native · tensorrt · 1920x1080 → 3840x2160
+[2026-12-01 01:16:29.307] [app] [info] video hevc 1920x1080 (cuda)
+[2026-12-01 01:16:29.307] [app] [info] audio opus jpn
+[2026-12-01 01:16:29.307] [app] [info] subtitles ass eng
+[2026-12-01 01:16:29.307] [app] [info] SDR output
+[2026-12-01 01:16:29.315] [backend] [info] anneau : slot 2 3840x2160 importé dans CUDA, mémoire dédiée (décalage 0, 66846720 octets)
+[2026-12-01 01:16:29.318] [backend] [info] anneau : slot 3 3840x2160 importé dans CUDA, mémoire dédiée (décalage 0, 66846720 octets)
+[2026-12-01 01:16:29.332] [app] [info] VRR : capable · non armé
+[2026-12-01 01:16:29.338] [app] [info] contrat d'écran : référence 203 nits (par défaut, k 1.000), pic 766 nits (marge de SDL, 766 du contenu), MaxFALL 265 (MaxFALL de l'EDID, 265 du contenu), noir 0.0006, OLED, primaires R 0.684/0.305 G 0.250/0.715 B 0.147/0.062
+[2026-12-01 01:16:29.338] [app] [info] VRR : capable
+[2026-12-01 01:16:29.555] [backend] [info] anneau : slot 4 3840x2160 importé dans CUDA, mémoire dédiée (décalage 0, 66846720 octets)
+[2026-12-01 01:16:29.576] [backend] [info] anneau : slot 5 3840x2160 importé dans CUDA, mémoire dédiée (décalage 0, 66846720 octets)
+[2026-12-01 01:16:29.576] [backend] [info] anneau : slot 6 3840x2160 importé dans CUDA, mémoire dédiée (décalage 0, 66846720 octets)
+[2026-12-01 01:16:29.577] [backend] [info] anneau : slot 7 3840x2160 importé dans CUDA, mémoire dédiée (décalage 0, 66846720 octets)
+[2026-12-01 01:16:31.583] [app] [info] fin : 268 images neuves, 282 présentations, 6 sautées, 6 manquées, 66 sans interpolation à dessein (coupes, dessins tenus), 4 jetées au seek, 0 sans sous-titres en attente ; temps par image médian 6.0 ms (σ 0.1 ms), p95 6.2 ms ; retard p95 0.7 ms ; composition médiane 0.1 ms
+[2026-12-01 01:16:31.583] [app] [info] cadence haute : présentation fifo, marge VRR 1.0 %, pertes de l'affichage 3 (hors de la contre-pression), pertes du GPU 3 ; en mouvement (hors coupes et dessins tenus) 163.4 i/s ; mode Rapide inactif
+[2026-12-01 01:16:31.588] [app] [info] énergie : 385.7 J, 1439.2 mJ par image neuve
+[2026-12-01 01:16:31.594] [app] [info] ressources à la fermeture de la chaîne : mémoire 1733 Mio, 25 threads, 182 descripteurs, mémoire vidéo 4821 / 11891 Mio
+[2026-12-01 01:16:31.594] [gpu] [info] stabilisation temporelle : 57 passes, 6 reflétées à un bord, 63 ingestions brutes encodées une fois
+[2026-12-01 01:16:31.594] [gpu] [info] RIFE mouvement : 45 passes ; 0 paires à une passe, 1 à plusieurs (dont 0 sans passe au milieu)
+[2026-12-01 01:16:31.594] [gpu] [info] SPAN repris : 14 sur 55 images (25.5 %), série la plus longue 11, arrêts à la limite 0, à l'ancre 0, images abîmées 0 ; paires par pire bloc (niveaux) : jusqu'à 0.7 14, 1 0, 1.5 0, 2 0, 3 0, 5 3, au-delà 36
+[2026-12-01 01:16:31.594] [gpu] [info] SPAN par tuiles : 0 images sur 41 calculées (0.0 %) ; images entières : 41 chaîne sans tuiles (export, YUV, TemporalFix, Smooth)
+[2026-12-01 01:16:31.594] [gpu] [info] anneau : 266 attentes d'un slot libre, 1940.3 ms en tout, la plus longue 41.6 ms
+[2026-12-01 01:16:31.594] [gpu] [info] RIFE : 6 passes enfilées à l'arrivée de 1 paires, sans attendre leur slot
+[2026-12-01 01:16:31.594] [gpu] [info] RIFE : encodage repris sur 6 passes, B seule sur 37, A et B sur 1 après une paire sans passe et 1 à froid
+[2026-12-01 01:16:31.594] [gpu] [info] Interpolation : 0 instants laissés en retard sans calcul, 0 calculés après leur instant
+[2026-12-01 01:16:31.594] [gpu] [info] RIFE ×7 : 53 paires, 39 interpolées, 0 coupes de scène, 14 dessins tenus
+[2026-12-01 01:16:31.594] [gpu] [info] profil hôte · attente des mesures de la paire : médiane 0.01 ms, p95 2.56 ms (65)
+[2026-12-01 01:16:31.594] [app] [info] grade avant le warp : 0 images sources gradées, moyenne GPU 0.000 ms ; 41 laissées à l'écran (pas de grade sur cette sortie)
+[2026-12-01 01:16:31.597] [app] [info] profil GPU : TemporalFix fusionné encodeur 1920×1080 · 63 mesures, total 8 ms, médiane 0.13 ms, p95 0.17 ms
+[2026-12-01 01:16:31.597] [app] [info] profil GPU : TemporalFix fusionné fenêtre 1920×1080 · 57 mesures, total 145 ms, médiane 2.41 ms, p95 3.13 ms
+[2026-12-01 01:16:31.597] [app] [info] profil GPU : entrée de RIFE · 45 mesures, total 8 ms, médiane 0.13 ms, p95 0.38 ms
+[2026-12-01 01:16:31.597] [app] [info] profil GPU : ingestion · 63 mesures, total 6 ms, médiane 0.08 ms, p95 0.17 ms
+[2026-12-01 01:16:31.597] [app] [info] profil GPU : mesures de la paire · 67 mesures, total 3 ms, médiane 0.04 ms, p95 0.07 ms
+[2026-12-01 01:16:31.597] [app] [info] profil GPU : moteur RIFE fusionné 1920×1088 · 45 mesures, total 96 ms, médiane 2.07 ms, p95 2.50 ms
+[2026-12-01 01:16:31.597] [app] [info] profil GPU : moteur SPAN FP16 natif 3×1080×1920 · 41 mesures, total 383 ms, médiane 9.09 ms, p95 10.61 ms
+[2026-12-01 01:16:31.597] [app] [info] profil GPU : warp et mélange · 233 mesures, total 351 ms, médiane 1.36 ms, p95 2.14 ms
+[2026-12-01 01:16:31.597] [app] [info] profil GPU : écriture du ring · 54 mesures, total 15 ms, médiane 0.27 ms, p95 0.35 ms
+[2026-12-01 01:16:31.597] [app] [info] profil GPU : rôle agrandissement · 161 mesures, total 537 ms, médiane 2.40 ms, p95 9.83 ms
+[2026-12-01 01:16:31.597] [app] [info] profil GPU : rôle interpolation · 45 mesures, total 96 ms, médiane 2.07 ms, p95 2.50 ms
+[2026-12-01 01:16:31.597] [app] [info] profil GPU : rôle mesure · 55 mesures, total 1 ms, médiane 0.02 ms, p95 0.03 ms
+[2026-12-01 01:16:31.616] [backend] [info] [tensorrt] RIFE fusionné : graphes CUDA, 140 rejeux, 25 captures, 0 refusées, 0 rejeux refusés, 0 lancements directs faute de place
+[2026-12-01 01:16:31.623] [backend] [info] [tensorrt] TemporalFix fusionné : graphes CUDA, 52 rejeux, 4 captures, 0 refusées, 0 rejeux refusés, 0 lancements directs faute de place
+[2026-12-01 01:16:31.625] [backend] [info] profil GPU · TemporalFix fusionné encodeur 1920×1080 : médiane 0.13 ms, p95 0.17 ms, min 0.12 ms, total 8 ms (63 mesures)
+[2026-12-01 01:16:31.625] [backend] [info] profil GPU · TemporalFix fusionné fenêtre 1920×1080 : médiane 2.41 ms, p95 3.13 ms, min 2.19 ms, total 145 ms (57 mesures)
+[2026-12-01 01:16:31.625] [backend] [info] profil GPU · entrée de RIFE : médiane 0.13 ms, p95 0.38 ms, min 0.00 ms, total 8 ms (45 mesures)
+[2026-12-01 01:16:31.625] [backend] [info] profil GPU · ingestion : médiane 0.08 ms, p95 0.17 ms, min 0.07 ms, total 6 ms (63 mesures)
+[2026-12-01 01:16:31.625] [backend] [info] profil GPU · mesures de la paire : médiane 0.04 ms, p95 0.07 ms, min 0.03 ms, total 3 ms (67 mesures)
+[2026-12-01 01:16:31.625] [backend] [info] profil GPU · moteur RIFE fusionné 1920×1088 : médiane 2.07 ms, p95 2.50 ms, min 1.88 ms, total 96 ms (45 mesures)
+[2026-12-01 01:16:31.625] [backend] [info] profil GPU · moteur SPAN FP16 natif 3×1080×1920 : médiane 9.09 ms, p95 10.61 ms, min 7.46 ms, total 383 ms (41 mesures)
+[2026-12-01 01:16:31.625] [backend] [info] profil GPU · warp et mélange : médiane 1.36 ms, p95 2.14 ms, min 0.79 ms, total 351 ms (233 mesures)
+[2026-12-01 01:16:31.625] [backend] [info] profil GPU · écriture du ring : médiane 0.27 ms, p95 0.35 ms, min 0.17 ms, total 15 ms (54 mesures)
+[2026-12-01 01:16:31.625] [backend] [info] profil GPU · rôle agrandissement : médiane 2.40 ms, p95 9.83 ms, min 0.12 ms, total 537 ms (161 mesures)
+[2026-12-01 01:16:31.625] [backend] [info] profil GPU · rôle interpolation : médiane 2.07 ms, p95 2.50 ms, min 1.88 ms, total 96 ms (45 mesures)
+[2026-12-01 01:16:31.625] [backend] [info] profil GPU · rôle mesure : médiane 0.02 ms, p95 0.03 ms, min 0.02 ms, total 1 ms (55 mesures)
+[2026-12-01 01:16:31.625] [backend] [info] profil GPU · SPAN, corps : médiane 8.78 ms, p95 10.33 ms, min 7.18 ms, total 370 ms (41 mesures)
+[2026-12-01 01:16:31.625] [backend] [info] profil GPU · SPAN, queue (to_pixel, anneau) : médiane 0.34 ms, p95 0.34 ms, min 0.28 ms, total 13 ms (41 mesures)
+[2026-12-01 01:16:31.741] [app] [info] veilleur d'écriture : 264 réveils de main
+[2026-12-01 01:16:31.745] [app] [info] ressources après la fermeture de la chaîne : mémoire 1573 Mio, 15 threads, 124 descripteurs
+[2026-12-01 01:16:31.745] [app] [info] composition gardée : 1 recompositions, 12 recopies sans recomposition
+[2026-12-01 01:16:31.746] [app] [info] présentation : niveau wayland, 288 présentées, 283 revenues (0 écartées), 0 perdues, 0 sans demande de date, 0 file pleine ; 164.999 Hz mesurés, latence de sortie 0 µs
+[2026-12-01 01:16:31.895] [app] [info] fermeture : 149 ms

@@ -1,0 +1,24 @@
+{
+  "status": "cpu_preflight_pass",
+  "words": 1617,
+  "command": [
+    "c++",
+    "-std=c++23",
+    "-O2",
+    "-Wall",
+    "-Wextra",
+    "-Wpedantic",
+    "-Werror",
+    "-Wno-missing-field-initializers",
+    "-I/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src",
+    "-I/home/ta2b/ajp-deps/include",
+    "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/port-chaine-nvidia/gmfss/instance-normalization-private/probe/probe.cpp",
+    "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/src/kernels/ref/half.cpp",
+    "-Wl,-l:libvulkan.so.1",
+    "-o",
+    "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/port-chaine-nvidia/gmfss/instance-normalization-private/probe/probe"
+  ],
+  "gpu_accessed": false,
+  "shader_sha256": "3e99c1477638ed20b670e620208781f9000c7428e78c6c343294523fa2c9a435",
+  "probe_sha256": "6ef4d37a6420f1ca35faaa18a7d16d9740840374f8f73e6373fd73e51975d5ca"
+}

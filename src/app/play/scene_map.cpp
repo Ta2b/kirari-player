@@ -3,8 +3,10 @@
 
 #include <algorithm>
 #include <chrono>
+#include <thread>
 #include <utility>
 
+#include "app/play/scene_map_wait.h"
 #include "core/log.h"
 #include "kernels/ref/scene_camera.h"
 
@@ -45,6 +47,7 @@ bool early_kept(const kernels::ref::SceneCamera& tried, const kernels::ref::Scen
 
 void SceneMap::stop(const Refusal& refusal, const char* where) {
   on_ = false;
+  clear_secondary();
   pending_.clear();
   late_.clear();
   guess_.reset();
@@ -53,24 +56,41 @@ void SceneMap::stop(const Refusal& refusal, const char* where) {
   log_channel("gpu")->info("carte de la scène éteinte pour la lecture ({} : {})", where, refusal.detail);
 }
 
+void SceneMap::reset_input_history() {
+  clear_secondary();
+  pending_.clear();
+  late_.clear();
+  latest_.reset();
+  latest_decided_ = false;
+  last_refined_.reset();
+  guess_.reset();
+  history_.clear();
+  last_left_.reset();
+  last_right_.reset();
+  last_shape_.reset();
+  restart_ = true;
+}
+
+void SceneMap::invalidate_input() {
+  if (!on_) return;
+  reset_input_history();
+  ++input_changes_;
+}
+
 void SceneMap::start(gpu::KernelOps& ops, const gpu::Tensor& a, const gpu::Tensor& b, SourceId left,
                      SourceId right, std::uint32_t epoch) {
   if (!on_) return;
   if (last_epoch_ != epoch) {
-    pending_.clear();
-    late_.clear();
-    latest_.reset();
-    last_refined_.reset();
-    guess_.reset();
-    history_.clear();
-    last_left_.reset();
-    last_right_.reset();
+    reset_input_history();
     last_epoch_ = epoch;
   }
   poll(ops);
   if (!on_) return;
   const bool follows = last_right_ && *last_right_ == left && last_epoch_ == epoch;
-  const bool restart = restart_ || !follows;
+  const bool shaped = std::ranges::all_of(a.shape.dims, [](std::int64_t d) { return d > 0; });
+  const bool resized = shaped && last_shape_ && *last_shape_ != a.shape;
+  const bool restart = restart_ || !follows || resized;
+  if (restart) clear_secondary();
   const auto asked = std::chrono::steady_clock::now();
   auto ticket = ops.scene_flow_start(a, b, restart);
   start_us_ += since_us(asked);
@@ -80,20 +100,26 @@ void SceneMap::start(gpu::KernelOps& ops, const gpu::Tensor& a, const gpu::Tenso
   }
   if (*ticket == 0) {  // NVOF occupé : paire sautée, la suivante ne la suit pas (last_right_ inchangé)
     ++busy_;
+    clear_secondary();
     return;
   }
   // Le backend garde kSceneFlowReadbacks paires : la nouvelle a pris la place de la plus ancienne.
   if (pending_.size() >= gpu::kSceneFlowReadbacks) {
     pending_.erase(pending_.begin());
+    clear_secondary();
     ++lost_;
   }
-  if (restart) ++shot_;
+  if (restart) {
+    ++shot_;
+    last_refined_.reset();
+  }
   pending_.push_back(
       {.ticket = *ticket, .left = left, .right = right, .epoch = epoch, .restart = restart, .shot = shot_});
   request_early(ops, pending_.back());
   last_left_ = left;
   last_right_ = right;
   last_epoch_ = epoch;
+  if (shaped) last_shape_ = a.shape;
   restart_ = false;
   ++started_;
 }
@@ -114,6 +140,7 @@ bool SceneMap::take_tiles(gpu::KernelOps& ops) {
       stop(taken.error(), "scene_flow_take");
       return false;
     }
+    clear_secondary();
     pending_.erase(pending_.begin());  // périmée : perdue
     ++lost_;
     return false;
@@ -141,6 +168,13 @@ void SceneMap::request_early(gpu::KernelOps& ops, Pending& pair) {
   if (!request) return;
   auto ticket = ops.scene_camera_start(pair.ticket, *request);
   if (!ticket) {
+    // Seul le départ anticipé peut encore porter la grille d'avant. Les tuiles relues feront une
+    // nouvelle demande exacte ; tout autre refus, et ShapeInvalid sur cette demande exacte, reste fatal.
+    if (ticket.error().code == RefusalCode::ShapeInvalid) {
+      guess_.reset();
+      clear_secondary();
+      return;
+    }
     stop_refine(ticket.error(), "scene_camera_start");
     return;
   }
@@ -209,11 +243,15 @@ bool SceneMap::apply_refined(kernels::ref::SceneCamera& camera, const kernels::S
   ++refined_;
   const kernels::ref::SceneCameraWork work =
       kernels::ref::scene_camera_work(camera, where.flow_width, where.flow_height, where.divisor);
-  last_refined_ = Refined{.left = where.left,
-                          .right = where.right,
-                          .camera = work.camera,
-                          .residual = work.residual,
-                          .residual_tiles = work.residual_tiles};
+  // L'affinage d'un plan coupé peut finir après sa décision ou même après le démarrage du plan suivant.
+  // Le compter ne doit jamais ressusciter sa caméra pour les calques du nouveau plan.
+  if (!restart_ && where.shot == shot_) {
+    last_refined_ = Refined{.left = where.left,
+                            .right = where.right,
+                            .camera = work.camera,
+                            .residual = work.residual,
+                            .residual_tiles = work.residual_tiles};
+  }
   return true;
 }
 
@@ -251,19 +289,24 @@ void SceneMap::keep_late(Pending& pair) {
   late_.back().refine = std::exchange(pair.refine, 0);
 }
 
-void SceneMap::finish(Pending& pair) {
+void SceneMap::finish(gpu::KernelOps& ops, Pending& pair) {
   if (!pair.tiles) {  // jamais : poll et settle ne finissent qu'une paire relue
     pending_.erase(pending_.begin());
     return;
   }
   if (pair.restart) history_.clear();  // les classes d'un autre plan ne disent rien ici
   const auto asked = std::chrono::steady_clock::now();
-  kernels::SceneMotion motion = kernels::ref::scene_motion_of(*pair.tiles, history_, pair.camera);
+  std::vector<std::uint8_t> effect_brightening;
+  kernels::SceneMotion motion =
+      kernels::ref::scene_motion_of(*pair.tiles, history_, pair.camera, &effect_brightening);
   map_us_ += since_us(asked);
   if (pair.across_cut && !motion.cut_likely) kernels::ref::mark_cut(motion);
   if (motion.cut_likely) {
+    effect_brightening.clear();
     ++cuts_;
     restart_ = true;  // NVOF ne trouve rien à suivre : la paire suivante repart sans indices
+    last_refined_.reset();
+    guess_.reset();
   }
   if (motion.fade) ++fades_;
   if (motion.camera_fit) ++camera_fits_;
@@ -280,6 +323,8 @@ void SceneMap::finish(Pending& pair) {
                              check.sharp >= kSharpShare);
     }
   }
+  request_secondary(ops, pair, motion);
+  latest_decided_ = false;
   latest_ = Latest{.left = pair.left,
                    .right = pair.right,
                    .ticket = pair.ticket,
@@ -288,12 +333,16 @@ void SceneMap::finish(Pending& pair) {
                    .flow_height = pair.tiles->flow_height,
                    .divisor = pair.tiles->divisor,
                    .motion = std::move(motion),
-                   .photo_edge_a = std::move(photo_edge_a)};
+                   .photo_edge_a = std::move(photo_edge_a),
+                   .effect_brightening = std::move(effect_brightening)};
   pending_.erase(pending_.begin());
+  poll_secondary(ops);
 }
 
-void SceneMap::poll(gpu::KernelOps& ops) {
+void SceneMap::poll(gpu::KernelOps& ops, const PairKey* stop_after) {
+  poll_secondary(ops);
   poll_late(ops);  // d'abord les plus anciens : last_refined() garde le plus récent
+  if (stop_after && latest_ && stop_after->matches(*latest_)) return;
   while (on_ && !pending_.empty()) {
     Pending& pair = pending_.front();
     if (!pair.tiles) {
@@ -305,11 +354,14 @@ void SceneMap::poll(gpu::KernelOps& ops) {
       if (pair.refine == 0) request_refine(ops, pair);
     }
     if (pair.refine != 0 && !collect_refine(ops, pair)) return;  // caméra encore en affinage
-    finish(pair);
+    const bool reached = stop_after && stop_after->matches(pair);
+    finish(ops, pair);
+    if (reached) return;
   }
 }
 
-void SceneMap::settle(gpu::KernelOps& ops, SourceId left, SourceId right, std::uint32_t epoch) {
+void SceneMap::settle(gpu::KernelOps& ops, SourceId left, SourceId right, std::uint32_t epoch,
+                      const PairKey* stop_after) {
   const auto wanted = [&](const Pending& p) {
     return p.left == left && p.right == right && p.epoch == epoch;
   };
@@ -317,26 +369,67 @@ void SceneMap::settle(gpu::KernelOps& ops, SourceId left, SourceId right, std::u
   while (on_ && !pending_.empty() && pending_.front().tiles) {
     const bool reached = wanted(pending_.front());
     if (pending_.front().refine != 0) keep_late(pending_.front());
-    finish(pending_.front());
+    finish(ops, pending_.front());
     if (reached) return;
-    poll(ops);  // les suivantes, peut-être déjà relues
+    poll(ops, stop_after);  // les suivantes, peut-être déjà relues
+    if (stop_after && latest_ && stop_after->matches(*latest_)) return;
   }
 }
 
 std::optional<kernels::SceneMotion> SceneMap::for_pair(gpu::KernelOps& ops, SourceId left, SourceId right,
-                                                       std::uint32_t epoch) {
+                                                       std::uint32_t epoch, ScenePairRead* read,
+                                                       std::int64_t wait_us) {
+  if (read != nullptr) *read = {};
   if (!on_) return std::nullopt;
-  poll(ops);
-  settle(ops, left, right, epoch);
-  if (!latest_ || !(latest_->left == left) || !(latest_->right == right) || latest_->epoch != epoch) {
-    if (std::ranges::any_of(pending_, [&](const Pending& p) {
-          return p.left == left && p.right == right && p.epoch == epoch;
-        }))
-      ++missed_;
+  const PairKey key{left, right, epoch};
+  const auto pending_exact = [&] {
+    return std::ranges::find_if(pending_, [&](const Pending& p) { return key.matches(p); });
+  };
+  const auto attached_exact = [&] { return latest_ && key.matches(*latest_); };
+  if (wait_us > 0) {
+    using Clock = std::chrono::steady_clock;
+    using Microseconds = std::chrono::microseconds;
+    const auto started = Clock::now();
+    const auto deadline = started + Microseconds(std::min<std::int64_t>(wait_us, kSceneWaitMaxUs));
+    poll(ops, &key);
+    if (on_ && !attached_exact() && pending_exact() != pending_.end()) {
+      const auto waiting = Clock::now();
+      while (on_ && !attached_exact() && pending_exact() != pending_.end() && Clock::now() < deadline) {
+        if (read != nullptr) ++read->wait_polls;
+        poll(ops, &key);
+        if (!on_ || attached_exact() || pending_exact() == pending_.end()) break;
+        const auto at = Clock::now();
+        if (at < deadline) std::this_thread::sleep_until(std::min(at + Microseconds(100), deadline));
+      }
+      if (read != nullptr) {
+        read->waited_us = std::chrono::duration_cast<Microseconds>(Clock::now() - waiting).count();
+        read->wait_expired =
+            on_ && !attached_exact() && pending_exact() != pending_.end() && Clock::now() >= deadline;
+      }
+    }
+    // Si le flot est prêt mais l'affinage encore en vol, le repli historique fixe la caméra NVOF.
+    settle(ops, left, right, epoch, &key);
+    if (read != nullptr)
+      read->admission_us = std::chrono::duration_cast<Microseconds>(Clock::now() - started).count();
+  } else {
+    poll(ops);
+    settle(ops, left, right, epoch);
+  }
+  if (!attached_exact()) {
+    const auto pending = pending_exact();
+    if (pending != pending_.end()) ++missed_;
+    if (read != nullptr) {
+      read->state = pending != pending_.end() ? ScenePairRead::State::Pending : ScenePairRead::State::Missing;
+      read->ticket = pending != pending_.end() ? pending->ticket : 0;
+    }
     return std::nullopt;
   }
   ++attached_;
   Latest& latest = *latest_;
+  if (read != nullptr) {
+    read->state = ScenePairRead::State::Attached;
+    read->ticket = latest.ticket;
+  }
   if (roundtrip_ && !latest.motion.cut_likely && !latest.motion.fade && !latest.motion.roundtrip) {
     auto measured = ops.scene_roundtrip_take(latest.ticket);
     if (measured && *measured &&
@@ -346,14 +439,25 @@ std::optional<kernels::SceneMotion> SceneMap::for_pair(gpu::KernelOps& ops, Sour
       ++roundtrip_kept_;
     }
   }
+  latest_decided_ = true;
   return latest_->motion;
 }
 
+std::optional<SceneMap::Refined> SceneMap::previous_refined(SourceId left, std::uint32_t epoch) const {
+  if (!on_ || restart_ || last_epoch_ != epoch || !last_refined_ || last_refined_->right != left)
+    return std::nullopt;
+  return last_refined_;
+}
+
 void SceneMap::cut(SourceId left, SourceId right, std::uint32_t epoch) {
+  clear_secondary();
   restart_ = true;
+  last_refined_.reset();
+  guess_.reset();
   if (latest_ && latest_->left == left && latest_->right == right && latest_->epoch == epoch &&
       !latest_->motion.cut_likely) {
     kernels::ref::mark_cut(latest_->motion);
+    latest_->effect_brightening.clear();
     ++cuts_;
   }
   for (Pending& pair : pending_) {
@@ -362,6 +466,8 @@ void SceneMap::cut(SourceId left, SourceId right, std::uint32_t epoch) {
 }
 
 void SceneMap::log_summary() const {
+  if (input_changes_ != 0)
+    log_channel("gpu")->info("carte de la scène : {} recettes anticipées invalidées", input_changes_);
   if (started_ == 0) return;
   log_channel("gpu")->info(
       "carte de la scène : {} paires lancées, {} relues, {} posées sur leur paire ; {} sautées (NVOF "
@@ -375,6 +481,11 @@ void SceneMap::log_summary() const {
       refine_missed_, refine_early_, refine_off_, cuts_, fades_,
       start_us_ / static_cast<double>(started_ + busy_),
       read_ > 0 ? map_us_ / static_cast<double>(read_) : 0.0);
+  if (secondary_)
+    log_channel("gpu")->info(
+        "plans rigides locaux (essai) : {} affinages lancés, {} relus et vérifiés ; {} cartes enrichies, "
+        "{} preuves relues après la décision de leur paire",
+        secondary_started_, secondary_checked_, secondary_attached_, secondary_late_);
   if (roundtrip_)
     log_channel("gpu")->info("carte de la scène : {} retours NVOF posés sur leur paire", roundtrip_kept_);
 }

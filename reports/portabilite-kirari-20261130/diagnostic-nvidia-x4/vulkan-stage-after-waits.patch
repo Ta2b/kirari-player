@@ -1,0 +1,437 @@
+diff --git a/src/gpu/vulkan/compute/context.h b/src/gpu/vulkan/compute/context.h
+--- a/src/gpu/vulkan/compute/context.h
++++ b/src/gpu/vulkan/compute/context.h
+@@ -4,6 +4,7 @@
+ // Un contexte appartient au thread qui l'utilise ; il ne se copie ni ne se déplace.
+ #pragma once
+ 
++#include <array>
+ #include <atomic>
+ #include <chrono>
+ #include <cstddef>
+@@ -35,6 +36,12 @@
+ 
+ class Recording;
+ 
++// Les deux estampilles dans le même VkSubmitInfo que le travail mesuré.
++struct SubmitStamps {
++  Recording* before = nullptr;
++  Recording* after = nullptr;
++};
++
+ // Interrogation avant l'attente bloquante d'une mesure lue par l'hôte (VkContext::wait_on_host), la durée
+ // de la voie CUDA (tensorrt_lanes.cpp).
+ inline constexpr auto kQueryBeforeWait = std::chrono::microseconds(200);
+@@ -161,6 +168,9 @@
+   // s'ordonnent que par leurs sémaphores ; dans une voie, comme sur une file unique.
+   Done enqueue(Recording& recording, std::span<const TimelinePoint> waits,
+                std::span<const TimelinePoint> signals, std::size_t lane);
++  // Les attentes précèdent les trois commandes et les signaux les suivent.
++  Done enqueue(Recording& recording, std::span<const TimelinePoint> waits,
++               std::span<const TimelinePoint> signals, std::size_t lane, SubmitStamps stamps);
+   // Une soumission sans commande sur la voie lane : elle attend waits et signale signals (la
+   // jointure des voies, Backend::signal).
+   Done enqueue_join(std::span<const TimelinePoint> waits, std::span<const TimelinePoint> signals,
+@@ -235,7 +245,8 @@
+ 
+   // Une soumission du lot, ses tableaux réutilisés d'un lot à l'autre.
+   struct Batched {
+-    Recording* recording = nullptr;  // nul : une jointure, sans commande (enqueue_join)
++    std::array<Recording*, 3> recordings{};
++    std::size_t command_count = 0;  // 0 pour une jointure, 1 pour un travail, 3 avec ses estampilles
+     std::size_t lane = 0;
+     std::vector<VkSemaphore> wait_semaphores;
+     std::vector<std::uint64_t> wait_values;
+diff --git a/src/gpu/vulkan/compute/queue.cpp b/src/gpu/vulkan/compute/queue.cpp
+--- a/src/gpu/vulkan/compute/queue.cpp
++++ b/src/gpu/vulkan/compute/queue.cpp
+@@ -154,7 +154,7 @@
+   }
+   if (batched_ == batch_.size()) batch_.emplace_back();
+   Batched& entry = batch_[batched_];
+-  entry.recording = nullptr;
++  entry.command_count = 0;
+   entry.lane = lane;
+   entry.own_waits = 0;
+   entry.wait_semaphores.clear();
+@@ -175,11 +175,25 @@
+ 
+ Done VkContext::enqueue(Recording& recording, std::span<const TimelinePoint> waits,
+                         std::span<const TimelinePoint> signals, std::size_t lane) {
++  return enqueue(recording, waits, signals, lane, {});
++}
++
++Done VkContext::enqueue(Recording& recording, std::span<const TimelinePoint> waits,
++                        std::span<const TimelinePoint> signals, std::size_t lane, SubmitStamps stamps) {
+   if (lane >= queue_lanes()) return refuse(RefusalCode::InputMismatch, "voie sans file");
+-  if (&recording.context_ != this) {
+-    return refuse(RefusalCode::InputMismatch, "enregistrement d'un autre contexte Vulkan");
++  const bool timed = stamps.before != nullptr;
++  if (timed != (stamps.after != nullptr) ||
++      (timed && (stamps.before == stamps.after || stamps.before == &recording || stamps.after == &recording)))
++    return refuse(RefusalCode::InputMismatch, "estampilles de soumission invalides");
++  const std::array<Recording*, 3> recordings =
++      timed ? std::array{stamps.before, &recording, stamps.after}
++            : std::array<Recording*, 3>{&recording, nullptr, nullptr};
++  const auto commands = std::span(recordings).first(timed ? 3 : 1);
++  for (const Recording* command : commands) {
++    if (&command->context_ != this)
++      return refuse(RefusalCode::InputMismatch, "enregistrement d'un autre contexte Vulkan");
++    if (!command->finished_) return refuse(RefusalCode::InputMismatch, "enregistrement non terminé");
+   }
+-  if (!recording.finished_) return refuse(RefusalCode::InputMismatch, "enregistrement non terminé");
+   for (const TimelinePoint& point : waits) {
+     if (point.semaphore == VK_NULL_HANDLE)
+       return refuse(RefusalCode::InputMismatch, "attente sur un sémaphore nul");
+@@ -193,30 +207,35 @@
+   }
+   if (batched_ == batch_.size()) batch_.emplace_back();
+   Batched& entry = batch_[batched_];
+-  entry.recording = &recording;
++  entry.recordings = recordings;
++  entry.command_count = commands.size();
+   entry.lane = lane;
+   entry.wait_semaphores.clear();
+   entry.wait_values.clear();
+   // L'exécution précédente du même enregistrement, attendue côté GPU (dans le même lot au
+   // besoin : un sémaphore timeline peut attendre une valeur signalée plus tôt dans l'appel).
+   entry.own_waits = 0;
+-  if (recording.submitted_ > 0) {
+-    entry.wait_semaphores.push_back(recording.runs_.handle());
+-    entry.wait_values.push_back(recording.submitted_);
+-    entry.own_waits = 1;
++  for (const Recording* command : commands) {
++    if (command->submitted_ == 0) continue;
++    entry.wait_semaphores.push_back(command->runs_.handle());
++    entry.wait_values.push_back(command->submitted_);
++    ++entry.own_waits;
+   }
+   for (const TimelinePoint& point : waits) {
+     entry.wait_semaphores.push_back(point.semaphore);
+     entry.wait_values.push_back(point.value);
+   }
+-  entry.signal_semaphores.assign(1, recording.runs_.handle());
+-  entry.signal_values.assign(1, recording.submitted_ + 1);
++  entry.signal_semaphores.clear();
++  entry.signal_values.clear();
++  for (Recording* command : commands) {
++    entry.signal_semaphores.push_back(command->runs_.handle());
++    entry.signal_values.push_back(++command->submitted_);
++  }
+   for (const TimelinePoint& point : signals) {
+     entry.signal_semaphores.push_back(point.semaphore);
+     entry.signal_values.push_back(point.value);
+   }
+   ++batched_;
+-  ++recording.submitted_;
+   return {};
+ }
+ 
+@@ -249,7 +268,7 @@
+ 
+ bool VkContext::joins(const Group& group, const Batched& entry) {
+   // Une autre voie, une jointure (sans commande), ou un groupe de jointure : un groupe à part.
+-  if (group.lane != entry.lane || entry.recording == nullptr || group.count == 0) return false;
++  if (group.lane != entry.lane || entry.command_count == 0 || group.count == 0) return false;
+   // Une attente que le groupe ne satisfait pas lui-même (sémaphore d'ailleurs, ou valeur au-delà
+   // de ce qu'il signale) ouvrirait un groupe où les enregistrements d'avant l'attendraient aussi.
+   // L'exécution précédente du même enregistrement, signalée par une soumission passée, se fond.
+@@ -261,8 +280,6 @@
+ }
+ 
+ void VkContext::merge(Group& group, const Batched& entry) {
+-  // Le compte des command buffers : une jointure n'en a pas.
+-  const std::size_t buffers = entry.recording != nullptr ? 1 : 0;
+   for (std::size_t i = 0; i < entry.wait_semaphores.size(); ++i) {
+     // Signalée par le groupe : l'ordre de soumission et la barrière finale de chaque
+     // enregistrement ordonnent déjà celui-ci après ; attendre bloquerait, le signal venant à la fin.
+@@ -273,7 +290,7 @@
+   for (std::size_t i = 0; i < entry.signal_semaphores.size(); ++i)
+     add_point(group.signal_semaphores, group.signal_values, entry.signal_semaphores[i],
+               entry.signal_values[i]);
+-  group.count += buffers;
++  group.count += entry.command_count;
+ }
+ 
+ Done VkContext::flush() {
+@@ -281,12 +298,11 @@
+   if (before_flush_) {
+     if (auto ok = before_flush_(); !ok) return ok;
+   }
+-  batch_buffers_.resize(batched_);
++  batch_buffers_.resize(batched_ * 3);
+   std::size_t groups = 0;
+   std::size_t buffers = 0;
+   for (std::size_t k = 0; k < batched_; ++k) {
+     const Batched& entry = batch_[k];
+-    if (entry.recording != nullptr) batch_buffers_[buffers] = entry.recording->command_buffer_;
+     if (groups == 0 || !joins(batch_groups_[groups - 1], entry)) {
+       if (groups == batch_groups_.size()) batch_groups_.emplace_back();
+       Group& group = batch_groups_[groups++];
+@@ -300,7 +316,8 @@
+       group.signal_values.clear();
+     }
+     merge(batch_groups_[groups - 1], entry);
+-    if (entry.recording != nullptr) ++buffers;
++    for (const Recording* command : std::span(entry.recordings).first(entry.command_count))
++      batch_buffers_[buffers++] = command->command_buffer_;
+   }
+   batch_timelines_.resize(groups);
+   batch_infos_.resize(groups);
+@@ -369,7 +386,8 @@
+   // Rien n'est parti depuis ce groupe : ses enregistrements et les suivants n'attendront pas des
+   // exécutions jamais soumises.
+   for (std::size_t k = batch_groups_[first].entry; k < count; ++k) {
+-    if (batch_[k].recording != nullptr) --batch_[k].recording->submitted_;
++    const Batched& entry = batch_[k];
++    for (Recording* command : std::span(entry.recordings).first(entry.command_count)) --command->submitted_;
+   }
+ }
+ 
+diff --git a/src/gpu/vulkan/backend/queue.cpp b/src/gpu/vulkan/backend/queue.cpp
+--- a/src/gpu/vulkan/backend/queue.cpp
++++ b/src/gpu/vulkan/backend/queue.cpp
+@@ -89,6 +89,12 @@
+ 
+ Done BackendQueue::submit(Recording& recording, std::span<const TimelinePoint> extra_waits,
+                           std::span<const TimelinePoint> extra_signals, bool flush_signals) {
++  return submit(recording, extra_waits, extra_signals, flush_signals, {});
++}
++
++Done BackendQueue::submit(Recording& recording, std::span<const TimelinePoint> extra_waits,
++                          std::span<const TimelinePoint> extra_signals, bool flush_signals,
++                          SubmitStamps stamps) {
+   LaneState& state = lanes_[current_];
+   waits_.assign(state.pending.begin(), state.pending.end());
+   if (state.value > 0) waits_.push_back(state.timeline.at(state.value));
+@@ -115,7 +121,7 @@
+   waits_.insert(waits_.end(), extra_waits.begin(), extra_waits.end());
+   signals_.assign(1, state.timeline.at(state.value + 1));
+   signals_.insert(signals_.end(), extra_signals.begin(), extra_signals.end());
+-  if (auto ok = context_->enqueue(recording, waits_, signals_, state.file); !ok) return ok;
++  if (auto ok = context_->enqueue(recording, waits_, signals_, state.file, stamps); !ok) return ok;
+   ++state.value;
+   issued(current_);
+   for (std::size_t i = 0; i < mark_count; ++i) keep_mark(current_, marks[i]);
+diff --git a/src/gpu/vulkan/backend/queue.h b/src/gpu/vulkan/backend/queue.h
+--- a/src/gpu/vulkan/backend/queue.h
++++ b/src/gpu/vulkan/backend/queue.h
+@@ -52,6 +52,8 @@
+   // qu'il glisse encore derrière (l'estampille de fin d'une étape, stage_clock.h).
+   Done submit(Recording& recording, std::span<const TimelinePoint> extra_waits = {},
+               std::span<const TimelinePoint> extra_signals = {}, bool flush_signals = true);
++  Done submit(Recording& recording, std::span<const TimelinePoint> extra_waits,
++              std::span<const TimelinePoint> extra_signals, bool flush_signals, SubmitStamps stamps);
+ 
+   // Sur une seule file, publie les dépendances avant de remettre les deux points
+   // au moteur emprunté. Le callback soumet sur cette file et signale done côté GPU.
+diff --git a/src/gpu/vulkan/backend/stage_clock.h b/src/gpu/vulkan/backend/stage_clock.h
+--- a/src/gpu/vulkan/backend/stage_clock.h
++++ b/src/gpu/vulkan/backend/stage_clock.h
+@@ -57,6 +57,10 @@
+   // Ferme la paire ouverte par open ; kNone : rien.
+   void close(std::size_t pair);
+ 
++  // Mesure d'une soumission unique : les attentes de la voie et de l'appelant précèdent le chrono.
++  Done submit(std::string_view name, Recording& recording, std::span<const TimelinePoint> waits,
++              std::span<const TimelinePoint> signals);
++
+   // Les étapes mesurées jusqu'ici, par nom ; seules les paires finies comptent. Appelable depuis un autre
+   // fil que celui de la file.
+   std::vector<GpuStageSummary> profile();
+@@ -100,6 +104,7 @@
+   std::expected<std::unique_ptr<Recording>, Refusal> stamp(std::uint32_t query);
+   // Relit les paires finies et libère les abandonnées finies, sans attendre (verrou tenu).
+   void collect();
++  std::size_t available_pair();
+   std::size_t stage_index(std::string_view name);
+ 
+   VkContext& context_;
+diff --git a/src/gpu/vulkan/backend/stage_clock.cpp b/src/gpu/vulkan/backend/stage_clock.cpp
+--- a/src/gpu/vulkan/backend/stage_clock.cpp
++++ b/src/gpu/vulkan/backend/stage_clock.cpp
+@@ -44,6 +44,13 @@
+           [&](VkCommandBuffer cb) {
+             pool.fn().reset(cb, pool.handle(), query, 1);
+             pool.fn().write(cb, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, pool.handle(), query);
++            // En début de paire, le travail mesuré ne peut pas dépasser son estampille.
++            if (query % 2 == 0) {
++              context_.fn().vkCmdPipelineBarrier(
++                  cb, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT,
++                  VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT | VK_PIPELINE_STAGE_TRANSFER_BIT,
++                  0, 0, nullptr, 0, nullptr, 0, nullptr);
++            }
+           },
+           {}, false);
+       !ok) {
+@@ -74,7 +81,7 @@
+ void StageClock::collect() {
+   for (std::size_t i = 0; i < pairs_.size(); ++i) {
+     Pair& pair = pairs_[i];
+-    if (pair.state == State::Abandoned && pair.begin->idle()) pair.state = State::Free;
++    if (pair.state == State::Abandoned && pair.begin->idle() && pair.end->idle()) pair.state = State::Free;
+     if (pair.state != State::Closed || !pair.begin->idle() || !pair.end->idle()) continue;
+     std::array<std::uint64_t, 2> ticks{};
+     const net::QueryPool& pool = *pool_;
+@@ -89,12 +96,17 @@
+   }
+ }
+ 
+-std::size_t StageClock::open(std::string_view name) {
+-  std::scoped_lock lock(mutex_);
++std::size_t StageClock::available_pair() {
+   collect();
+   std::size_t i = 0;
+   while (i < pairs_.size() && pairs_[i].state != State::Free) ++i;
+-  if (i == pairs_.size() || !ready(i)) return kNone;
++  return i == pairs_.size() || !ready(i) ? kNone : i;
++}
++
++std::size_t StageClock::open(std::string_view name) {
++  std::scoped_lock lock(mutex_);
++  const std::size_t i = available_pair();
++  if (i == kNone) return kNone;
+   Pair& pair = pairs_[i];
+   pair.file = queue_.current_file();
+   if (!context_.enqueue(*pair.begin, {}, {}, pair.file)) return kNone;
+@@ -113,6 +125,19 @@
+   pair.state = same && context_.enqueue(*pair.end, {}, {}, pair.file) ? State::Closed : State::Abandoned;
+ }
+ 
++Done StageClock::submit(std::string_view name, Recording& recording, std::span<const TimelinePoint> waits,
++                        std::span<const TimelinePoint> signals) {
++  std::scoped_lock lock(mutex_);
++  const std::size_t i = available_pair();
++  if (i == kNone) return queue_.submit(recording, waits, signals);
++  Pair& pair = pairs_[i];
++  pair.stage = stage_index(name);
++  const SubmitStamps stamps{.before = pair.begin.get(), .after = pair.end.get()};
++  auto submitted = queue_.submit(recording, waits, signals, true, stamps);
++  pair.state = submitted ? State::Closed : State::Abandoned;
++  return submitted;
++}
++
+ std::vector<GpuStageSummary> StageClock::profile() {
+   std::scoped_lock lock(mutex_);
+   collect();
+diff --git a/src/gpu/vulkan/backend/kernel_ops.cpp b/src/gpu/vulkan/backend/kernel_ops.cpp
+--- a/src/gpu/vulkan/backend/kernel_ops.cpp
++++ b/src/gpu/vulkan/backend/kernel_ops.cpp
+@@ -150,15 +150,8 @@
+ std::expected<void, Refusal> VulkanKernelOps::submit(std::string_view stage, Recording& recording,
+                                                      std::span<const TimelinePoint> waits,
+                                                      std::span<const TimelinePoint> signals) {
+-  // Mesurée, l'étape part avec son estampille de fin : le lot que ses signaux font partir attend qu'elle
+-  // y soit (sinon elle attendrait la soumission suivante, et l'étape compterait l'intervalle).
+-  {
+-    const StageClock::Scope timed(clock_.get(), stage);
+-    if (auto ok = queue_.submit(recording, waits, signals, clock_ == nullptr); !ok) return ok;
+-  }
+-  if (clock_ != nullptr && !signals.empty()) {
+-    if (auto ok = queue_.flush(); !ok) return ok;
+-  }
++  auto ok = clock_ ? clock_->submit(stage, recording, waits, signals) : queue_.submit(recording, waits, signals);
++  if (!ok) return ok;
+   reclaim();
+   return {};
+ }
+diff --git a/src/gpu/vulkan/backend/kernel_frames.cpp b/src/gpu/vulkan/backend/kernel_frames.cpp
+--- a/src/gpu/vulkan/backend/kernel_frames.cpp
++++ b/src/gpu/vulkan/backend/kernel_frames.cpp
+@@ -373,12 +373,8 @@
+     signals_.push_back({.semaphore = to_semaphore(a.semaphore), .value = a.signal_value});
+     if (a.state.queue_family != VK_QUEUE_FAMILY_IGNORED) after.queue_family = context_.queue_family();
+   }
+-  std::expected<void, Refusal> ok;
+-  {  // l'estampille de fin part dans le même lot que l'ingestion (VulkanKernelOps::submit)
+-    const StageClock::Scope timed(clock_.get(), "ingestion");
+-    ok = queue_.submit(recording, waits_, signals_, clock_ == nullptr);
+-  }
+-  if (ok && clock_ != nullptr && !signals_.empty()) ok = queue_.flush();
++  auto ok = clock_ ? clock_->submit("ingestion", recording, waits_, signals_)
++                   : queue_.submit(recording, waits_, signals_);
+   guard.release_all(after, ok.has_value());
+   if (!ok) return ok;
+   const std::uint64_t value = queue_.ticket();
+diff --git a/tests/unit/vk_backend/stage_clock_test.cpp b/tests/unit/vk_backend/stage_clock_test.cpp
+--- a/tests/unit/vk_backend/stage_clock_test.cpp
++++ b/tests/unit/vk_backend/stage_clock_test.cpp
+@@ -4,8 +4,10 @@
+ 
+ #include <algorithm>
+ #include <array>
++#include <chrono>
+ #include <cmath>
+ #include <string_view>
++#include <thread>
+ #include <vector>
+ 
+ #include <catch2/catch_test_macros.hpp>
+@@ -122,6 +124,67 @@
+   CHECK(codes == *want);
+ }
+ 
++TEST_CASE("Profil GPU : le chrono du ring démarre après son attente externe", "[vk_backend][stage_clock]") {
++  using namespace std::chrono_literals;
++  TempDir dir("profil-ring-attente");
++  auto backend = make_backend(dir.path());
++  auto& ops = static_cast<vk::VulkanKernelOps&>(*backend->kernels());
++  if (ops.clock() == nullptr) SKIP("pas d'horodatage sur la file de calcul : profil vide");
++  auto& context = backend->context();
++  auto image = vk::StorageImage::create(context, backend->memory(), 20, 12);
++  if (!image && image.error().code == RefusalCode::FeatureUnavailable) SKIP(describe(image.error()));
++  REQUIRE(image);
++  auto semaphore = require_value(vk::TimelineSemaphore::create(context, 0));
++  const RingSlotDesc slot{.index = 0,
++                          .generation = 1,
++                          .width = 20,
++                          .height = 12,
++                          .image = vk::detail::to_bits(image->image()),
++                          .semaphore = vk::detail::to_bits(semaphore.handle())};
++  const k::RgbImage rgb = synthetic_rgb(20, 12, 21, 0.0F, 1.0F);
++  auto t = rgb_tensor(*backend, 20, 12, TensorType::F32);
++  write_tensor(*backend, t->tensor(), rgb_bytes(rgb, TensorType::F32));
++  require_ok(ops.write_ring(t->tensor(), slot, {.wait_value = 0, .signal_value = 1}));
++  require_ok(context.wait_on_host(semaphore.at(1)));
++  settle_stamps(*backend);
++
++  auto readback = rgb_tensor(*backend, 20, 12, TensorType::F32);
++  const auto infos = context.submit_infos();
++  const auto host_waits = context.host_waits();
++  std::expected<void, Refusal> producer;
++  std::jthread signal([&] {
++    std::this_thread::sleep_for(80ms);
++    producer = semaphore.signal(3);
++  });
++  auto submitted = ops.read_ring(slot, {.wait_value = 3, .signal_value = 4}, readback->tensor());
++  signal.join();
++  require_ok(producer);
++  require_ok(submitted);
++  // Les attentes et les signaux du slot restent uniques dans le lot du travail et des estampilles.
++  CHECK(context.submit_infos() == infos + 1);
++  CHECK(context.host_waits() == host_waits);
++  require_ok(context.wait_on_host(semaphore.at(4)));
++  settle_stamps(*backend);
++  const auto stages = ops.gpu_profile();
++  const auto* ring = find_stage(stages, "relecture du ring");
++  REQUIRE(ring != nullptr);
++  check_measured(*ring, 1);
++  // La structure du lot ci-dessus vérifie la frontière sans dépendre de la durée du pilote.
++  const auto decoded = rgb_from(read_tensor(*backend, readback->tensor(), 4U * 3 * 20 * 12), 20, 12,
++                                TensorType::F32);
++  CHECK(max_abs_diff(decoded, rgb) <= 1.0F / 65535.0F);
++
++  require_ok(semaphore.signal(5));
++  context.fail_next_submits(1);
++  CHECK_FALSE(ops.read_ring(slot, {.wait_value = 5, .signal_value = 6}, readback->tensor()));
++  require_ok(context.wait_on_host(semaphore.at(6)));
++  settle_stamps(*backend);
++  const auto after_failure = ops.gpu_profile();
++  const auto* ring_after_failure = find_stage(after_failure, "relecture du ring");
++  REQUIRE(ring_after_failure != nullptr);
++  check_measured(*ring_after_failure, 1);
++}
++
+ TEST_CASE("Profil GPU : un moteur agrandit, son rôle et sa forme", "[vk_backend][stage_clock]") {
+   TempDir dir("profil-moteur");
+   auto backend = make_backend(dir.path() / "cache", {.autotune = false});

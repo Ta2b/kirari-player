@@ -1,0 +1,805 @@
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/port-chaine-nvidia-temporal-drba/iree/tool/iree/compiler/_mlir_libs/iree-compile --iree-hal-target-device=vulkan --iree-vulkan-target=ada --iree-vulkan-dispatch-abi=all /home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/port-chaine-nvidia-temporal-drba/iree/current.mlir -o /home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/port-chaine-nvidia-temporal-drba/iree/current.vmfb
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/port-chaine-nvidia-temporal-drba/iree/current.mlir:35:11: error: failed conversion to GPU subgroup MMA ops
+    %31 = torch.operator "onnx.Conv"(%30, %7, %8) {torch.onnx.dilations = [1 : si64, 1 : si64], torch.onnx.group = 1 : si64, torch.onnx.kernel_shape = [1 : si64, 1 : si64], torch.onnx.pads = [0 : si64, 0 : si64, 0 : si64, 0 : si64], torch.onnx.strides = [1 : si64, 1 : si64]} : (!torch.vtensor<[6,48,68,120],f16>, !torch.vtensor<[48,48,1,1],f16>, !torch.vtensor<[48],f16>) -> !torch.vtensor<[6,48,68,120],f16> 
+          ^
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/port-chaine-nvidia-temporal-drba/iree/current.mlir:35:11: note: see current operation: 
+"func.func"() <{function_type = () -> (), sym_name = "bloc2$async_dispatch_5_matmul_like_6x48x8160x48_f16xf16xf32"}> ({
+  %0 = "arith.constant"() <{value = dense<0.000000e+00> : vector<8xf16>}> : () -> vector<8xf16>
+  %1 = "arith.constant"() <{value = dense<0.000000e+00> : vector<16x16xf32>}> : () -> vector<16x16xf32>
+  %2 = "ub.poison"() <{value = #ub.poison}> : () -> f16
+  %3 = "ub.poison"() <{value = #ub.poison}> : () -> f32
+  %4 = "arith.constant"() <{value = 2 : index}> : () -> index
+  %5 = "arith.constant"() <{value = 32 : index}> : () -> index
+  %6 = "arith.constant"() <{value = 16 : index}> : () -> index
+  %7 = "arith.constant"() <{value = 48 : index}> : () -> index
+  %8 = "arith.constant"() <{value = 4700160 : index}> : () -> index
+  %9 = "arith.constant"() <{value = 13824 : index}> : () -> index
+  %10 = "arith.constant"() <{value = 0 : index}> : () -> index
+  %11 = "arith.constant"() <{value = 9619200 : index}> : () -> index
+  %12 = "arith.constant"() <{value = dense_resource<__elided__> : tensor<48xf16>}> : () -> tensor<48xf16>
+  %13 = "arith.constant"() <{value = 2.000000e-01 : f32}> : () -> f32
+  %14 = "arith.constant"() <{value = dense_resource<__elided__> : tensor<48xf16>}> : () -> tensor<48xf16>
+  %15 = "memref.alloc"() <{operandSegmentSizes = array<i32: 0, 0>}> : () -> memref<1x16x36xf32, #gpu.address_space<workgroup>>
+  %16 = "memref.alloc"() <{operandSegmentSizes = array<i32: 0, 0>}> : () -> memref<1x16x40xf16, #gpu.address_space<workgroup>>
+  %17 = "memref.alloc"() <{operandSegmentSizes = array<i32: 0, 0>}> : () -> memref<16x24xf16, #gpu.address_space<workgroup>>
+  %18 = "bufferization.to_buffer"(%14) <{read_only}> : (tensor<48xf16>) -> memref<48xf16, #gpu.address_space<constant>>
+  %19 = "bufferization.to_buffer"(%12) <{read_only}> : (tensor<48xf16>) -> memref<48xf16, #gpu.address_space<constant>>
+  %20 = "hal.interface.binding.subspan"(%11) <{alignment = 64 : index, binding = 0 : index, descriptor_flags = 3 : i32, layout = #hal.pipeline.layout<bindings = [#hal.pipeline.binding<storage_buffer, "ReadOnly|Indirect">, #hal.pipeline.binding<storage_buffer, ReadOnly>, #hal.pipeline.binding<storage_buffer, Indirect>], flags = Indirect>, operandSegmentSizes = array<i32: 1, 0>}> : (index) -> memref<6x48x8160xf16, strided<[391680, 8160, 1], offset: ?>, #hal.descriptor_type<storage_buffer>>
+  %21 = "memref.assume_alignment"(%20) <{alignment = 64 : i32}> : (memref<6x48x8160xf16, strided<[391680, 8160, 1], offset: ?>, #hal.descriptor_type<storage_buffer>>) -> memref<6x48x8160xf16, strided<[391680, 8160, 1], offset: ?>, #hal.descriptor_type<storage_buffer>>
+  %22 = "hal.interface.binding.subspan"(%9) <{alignment = 64 : index, binding = 1 : index, descriptor_flags = 1 : i32, layout = #hal.pipeline.layout<bindings = [#hal.pipeline.binding<storage_buffer, "ReadOnly|Indirect">, #hal.pipeline.binding<storage_buffer, ReadOnly>, #hal.pipeline.binding<storage_buffer, Indirect>], flags = Indirect>, operandSegmentSizes = array<i32: 1, 0>}> : (index) -> memref<48x48xf16, strided<[48, 1], offset: ?>, #hal.descriptor_type<storage_buffer>>
+  %23 = "memref.assume_alignment"(%22) <{alignment = 64 : i32}> : (memref<48x48xf16, strided<[48, 1], offset: ?>, #hal.descriptor_type<storage_buffer>>) -> memref<48x48xf16, strided<[48, 1], offset: ?>, #hal.descriptor_type<storage_buffer>>
+  %24 = "hal.interface.binding.subspan"(%10) <{alignment = 64 : index, binding = 0 : index, descriptor_flags = 3 : i32, layout = #hal.pipeline.layout<bindings = [#hal.pipeline.binding<storage_buffer, "ReadOnly|Indirect">, #hal.pipeline.binding<storage_buffer, ReadOnly>, #hal.pipeline.binding<storage_buffer, Indirect>], flags = Indirect>, operandSegmentSizes = array<i32: 1, 0>}> : (index) -> memref<6x48x8160xf16, #hal.descriptor_type<storage_buffer>>
+  %25 = "memref.assume_alignment"(%24) <{alignment = 64 : i32}> : (memref<6x48x8160xf16, #hal.descriptor_type<storage_buffer>>) -> memref<6x48x8160xf16, #hal.descriptor_type<storage_buffer>>
+  %26 = "hal.interface.binding.subspan"(%8) <{alignment = 64 : index, binding = 2 : index, descriptor_flags = 2 : i32, layout = #hal.pipeline.layout<bindings = [#hal.pipeline.binding<storage_buffer, "ReadOnly|Indirect">, #hal.pipeline.binding<storage_buffer, ReadOnly>, #hal.pipeline.binding<storage_buffer, Indirect>], flags = Indirect>, operandSegmentSizes = array<i32: 1, 0>}> : (index) -> memref<6x48x8160xf16, strided<[391680, 8160, 1], offset: ?>, #hal.descriptor_type<storage_buffer>>
+  %27 = "memref.assume_alignment"(%26) <{alignment = 64 : i32}> : (memref<6x48x8160xf16, strided<[391680, 8160, 1], offset: ?>, #hal.descriptor_type<storage_buffer>>) -> memref<6x48x8160xf16, strided<[391680, 8160, 1], offset: ?>, #hal.descriptor_type<storage_buffer>>
+  %28 = "gpu.thread_id"() <{dimension = #gpu.dim<x>, upper_bound = 32 : index}> : () -> index
+  %29:2 = "affine.delinearize_index"(%28) <{static_basis = array<i64: 2, 32>}> : (index) -> (index, index)
+  %30 = "gpu.thread_id"() <{dimension = #gpu.dim<y>, upper_bound = 2 : index}> : () -> index
+  %31 = "gpu.thread_id"() <{dimension = #gpu.dim<z>, upper_bound = 1 : index}> : () -> index
+  %32 = "affine.apply"(%30) <{map = affine_map<()[s0] -> (s0 * 16)>}> : (index) -> index
+  %33 = "arith.cmpi"(%32, %6) <{predicate = 2 : i64}> : (index, index) -> i1
+  %34 = "affine.apply"(%28) <{map = affine_map<()[s0] -> (s0 * 8)>}> : (index) -> index
+  %35 = "arith.cmpi"(%34, %5) <{predicate = 2 : i64}> : (index, index) -> i1
+  %36 = "arith.cmpi"(%34, %6) <{predicate = 2 : i64}> : (index, index) -> i1
+  "scf.forall"() <{mapping = [#iree_codegen.workgroup_mapping<z>, #iree_codegen.workgroup_mapping<y>, #iree_codegen.workgroup_mapping<x>], operandSegmentSizes = array<i32: 0, 0, 0, 0>, staticLowerBound = array<i64: 0, 0, 0>, staticStep = array<i64: 1, 16, 32>, staticUpperBound = array<i64: 6, 48, 8160>}> ({
+  ^bb0(%arg0: index, %arg1: index, %arg2: index):
+    "scf.if"(%33) ({
+      %72 = "affine.apply"(%29#0) <{map = affine_map<()[s0] -> (s0 * 16)>}> : (index) -> index
+      "vector.transfer_write"(%1, %15, %31, %32, %72) <{in_bounds = [true, true], operandSegmentSizes = array<i32: 1, 1, 3, 0>, permutation_map = affine_map<(d0, d1, d2) -> (d1, d2)>}> : (vector<16x16xf32>, memref<1x16x36xf32, #gpu.address_space<workgroup>>, index, index, index) -> ()
+      "scf.yield"() : () -> ()
+    }, {
+    }) : (i1) -> ()
+    "scf.for"(%10, %7, %6) ({
+    ^bb0(%arg4: index):
+      "gpu.barrier"() <{address_spaces = [#gpu.address_space<workgroup>], scope = #gpu.barrier_scope<workgroup>}> : () -> ()
+      "scf.for"(%30, %6, %4) ({
+      ^bb0(%arg6: index):
+        "scf.if"(%35) ({
+          %68 = "affine.apply"(%arg0, %31) <{map = affine_map<()[s0, s1] -> (s0 + s1)>}> : (index, index) -> index
+          %69 = "affine.apply"(%arg4, %arg6) <{map = affine_map<()[s0, s1] -> (s0 + s1)>}> : (index, index) -> index
+          %70 = "affine.apply"(%arg2, %28) <{map = affine_map<()[s0, s1] -> (s0 + s1 * 8)>}> : (index, index) -> index
+          %71 = "vector.transfer_read"(%21, %68, %69, %70, %2) <{in_bounds = [true], operandSegmentSizes = array<i32: 1, 3, 1, 0>, permutation_map = affine_map<(d0, d1, d2) -> (d2)>}> : (memref<6x48x8160xf16, strided<[391680, 8160, 1], offset: ?>, #hal.descriptor_type<storage_buffer>>, index, index, index, f16) -> vector<8xf16>
+          "vector.transfer_write"(%71, %16, %31, %arg6, %34) <{in_bounds = [true], operandSegmentSizes = array<i32: 1, 1, 3, 0>, permutation_map = affine_map<(d0, d1, d2) -> (d2)>}> : (vector<8xf16>, memref<1x16x40xf16, #gpu.address_space<workgroup>>, index, index, index) -> ()
+          "scf.yield"() : () -> ()
+        }, {
+        }) : (i1) -> ()
+        "scf.yield"() : () -> ()
+      }) : (index, index, index) -> ()
+      "scf.for"(%30, %6, %4) ({
+      ^bb0(%arg5: index):
+        "scf.if"(%36) ({
+          %65 = "affine.apply"(%arg1, %arg5) <{map = affine_map<()[s0, s1] -> (s0 + s1)>}> : (index, index) -> index
+          %66 = "affine.apply"(%arg4, %28) <{map = affine_map<()[s0, s1] -> (s0 + s1 * 8)>}> : (index, index) -> index
+          %67 = "vector.transfer_read"(%23, %65, %66, %2) <{in_bounds = [true], operandSegmentSizes = array<i32: 1, 2, 1, 0>, permutation_map = affine_map<(d0, d1) -> (d1)>}> : (memref<48x48xf16, strided<[48, 1], offset: ?>, #hal.descriptor_type<storage_buffer>>, index, index, f16) -> vector<8xf16>
+          "vector.transfer_write"(%67, %17, %arg5, %34) <{in_bounds = [true], operandSegmentSizes = array<i32: 1, 1, 2, 0>, permutation_map = affine_map<(d0, d1) -> (d1)>}> : (vector<8xf16>, memref<16x24xf16, #gpu.address_space<workgroup>>, index, index) -> ()
+          "scf.yield"() : () -> ()
+        }, {
+        }) : (i1) -> ()
+        "scf.yield"() : () -> ()
+      }) : (index, index, index) -> ()
+      "gpu.barrier"() <{address_spaces = [#gpu.address_space<workgroup>], scope = #gpu.barrier_scope<workgroup>}> : () -> ()
+      "scf.if"(%33) ({
+        %58 = "affine.apply"(%29#0) <{map = affine_map<()[s0] -> (s0 * 16)>}> : (index) -> index
+        %59 = "vector.transfer_read"(%16, %31, %10, %58, %2) <{in_bounds = [true, true], operandSegmentSizes = array<i32: 1, 3, 1, 0>, permutation_map = affine_map<(d0, d1, d2) -> (d1, d2)>}> : (memref<1x16x40xf16, #gpu.address_space<workgroup>>, index, index, index, f16) -> vector<16x16xf16>
+        %60 = "vector.transfer_read"(%17, %32, %10, %2) <{in_bounds = [true, true], operandSegmentSizes = array<i32: 1, 2, 1, 0>, permutation_map = affine_map<(d0, d1) -> (d0, d1)>}> : (memref<16x24xf16, #gpu.address_space<workgroup>>, index, index, f16) -> vector<16x16xf16>
+        %61 = "vector.transfer_read"(%15, %31, %32, %58, %3) <{in_bounds = [true, true], operandSegmentSizes = array<i32: 1, 3, 1, 0>, permutation_map = affine_map<(d0, d1, d2) -> (d1, d2)>}> : (memref<1x16x36xf32, #gpu.address_space<workgroup>>, index, index, index, f32) -> vector<16x16xf32>
+        %62 = "arith.extf"(%59) : (vector<16x16xf16>) -> vector<16x16xf32>
+        %63 = "arith.extf"(%60) : (vector<16x16xf16>) -> vector<16x16xf32>
+        %64 = "vector.contract"(%62, %63, %61) <{fastmath = #arith.fastmath<none>, indexing_maps = [affine_map<(d0, d1, d2) -> (d2, d1)>, affine_map<(d0, d1, d2) -> (d0, d2)>, affine_map<(d0, d1, d2) -> (d0, d1)>], iterator_types = [#vector.iterator_type<parallel>, #vector.iterator_type<parallel>, #vector.iterator_type<reduction>], kind = #vector.kind<add>}> : (vector<16x16xf32>, vector<16x16xf32>, vector<16x16xf32>) -> vector<16x16xf32>
+        "vector.transfer_write"(%64, %15, %31, %32, %58) <{in_bounds = [true, true], operandSegmentSizes = array<i32: 1, 1, 3, 0>, permutation_map = affine_map<(d0, d1, d2) -> (d1, d2)>}> : (vector<16x16xf32>, memref<1x16x36xf32, #gpu.address_space<workgroup>>, index, index, index) -> ()
+        "scf.yield"() : () -> ()
+      }, {
+      }) : (i1) -> ()
+      "scf.yield"() : () -> ()
+    }) : (index, index, index) -> ()
+    "gpu.barrier"() <{address_spaces = [#gpu.address_space<workgroup>], scope = #gpu.barrier_scope<workgroup>}> : () -> ()
+    "scf.for"(%30, %6, %4) ({
+    ^bb0(%arg3: index):
+      "scf.if"(%35) ({
+        %37 = "vector.transfer_read"(%15, %31, %arg3, %34, %3) <{in_bounds = [true], operandSegmentSizes = array<i32: 1, 3, 1, 0>, permutation_map = affine_map<(d0, d1, d2) -> (d2)>}> : (memref<1x16x36xf32, #gpu.address_space<workgroup>>, index, index, index, f32) -> vector<8xf32>
+        %38 = "affine.apply"(%arg1, %arg3) <{map = affine_map<()[s0, s1] -> (s0 + s1)>}> : (index, index) -> index
+        %39 = "vector.transfer_read"(%18, %38, %2) <{in_bounds = [true], operandSegmentSizes = array<i32: 1, 1, 1, 0>, permutation_map = affine_map<(d0) -> (d0)>}> : (memref<48xf16, #gpu.address_space<constant>>, index, f16) -> vector<1xf16>
+        %40 = "vector.transfer_read"(%19, %38, %2) <{in_bounds = [true], operandSegmentSizes = array<i32: 1, 1, 1, 0>, permutation_map = affine_map<(d0) -> (0)>}> : (memref<48xf16, #gpu.address_space<constant>>, index, f16) -> vector<8xf16>
+        %41 = "affine.apply"(%arg0, %31) <{map = affine_map<()[s0, s1] -> (s0 + s1)>}> : (index, index) -> index
+        %42 = "affine.apply"(%arg2, %28) <{map = affine_map<()[s0, s1] -> (s0 + s1 * 8)>}> : (index, index) -> index
+        %43 = "vector.transfer_read"(%25, %41, %38, %42, %2) <{in_bounds = [true], operandSegmentSizes = array<i32: 1, 3, 1, 0>, permutation_map = affine_map<(d0, d1, d2) -> (d2)>}> : (memref<6x48x8160xf16, #hal.descriptor_type<storage_buffer>>, index, index, index, f16) -> vector<8xf16>
+        %44 = "arith.extf"(%39) : (vector<1xf16>) -> vector<1xf32>
+        %45 = "vector.broadcast"(%44) : (vector<1xf32>) -> vector<8xf32>
+        %46 = "arith.addf"(%37, %45) <{fastmath = #arith.fastmath<none>}> : (vector<8xf32>, vector<8xf32>) -> vector<8xf32>
+        %47 = "arith.truncf"(%46) : (vector<8xf32>) -> vector<8xf16>
+        %48 = "arith.mulf"(%47, %40) <{fastmath = #arith.fastmath<none>}> : (vector<8xf16>, vector<8xf16>) -> vector<8xf16>
+        %49 = "arith.addf"(%48, %43) <{fastmath = #arith.fastmath<none>}> : (vector<8xf16>, vector<8xf16>) -> vector<8xf16>
+        %50 = "arith.cmpf"(%0, %49) <{fastmath = #arith.fastmath<none>, predicate = 4 : i64}> : (vector<8xf16>, vector<8xf16>) -> vector<8xi1>
+        %51 = "arith.select"(%50, %0, %49) : (vector<8xi1>, vector<8xf16>, vector<8xf16>) -> vector<8xf16>
+        %52 = "arith.truncf"(%13) : (f32) -> f16
+        %53 = "vector.broadcast"(%52) : (f16) -> vector<8xf16>
+        %54 = "arith.mulf"(%51, %53) <{fastmath = #arith.fastmath<none>}> : (vector<8xf16>, vector<8xf16>) -> vector<8xf16>
+        %55 = "arith.cmpf"(%0, %49) <{fastmath = #arith.fastmath<none>, predicate = 2 : i64}> : (vector<8xf16>, vector<8xf16>) -> vector<8xi1>
+        %56 = "arith.select"(%55, %0, %49) : (vector<8xi1>, vector<8xf16>, vector<8xf16>) -> vector<8xf16>
+        %57 = "arith.addf"(%56, %54) <{fastmath = #arith.fastmath<none>}> : (vector<8xf16>, vector<8xf16>) -> vector<8xf16>
+        "vector.transfer_write"(%57, %27, %41, %38, %42) <{in_bounds = [true], operandSegmentSizes = array<i32: 1, 1, 3, 0>, permutation_map = affine_map<(d0, d1, d2) -> (d2)>}> : (vector<8xf16>, memref<6x48x8160xf16, strided<[391680, 8160, 1], offset: ?>, #hal.descriptor_type<storage_buffer>>, index, index, index) -> ()
+        "scf.yield"() : () -> ()
+      }, {
+      }) : (i1) -> ()
+      "scf.yield"() : () -> ()
+    }) : (index, index, index) -> ()
+    "gpu.barrier"() <{address_spaces = [#gpu.address_space<workgroup>], scope = #gpu.barrier_scope<workgroup>}> : () -> ()
+    "scf.forall.in_parallel"() ({
+    ^bb0:
+    }) : () -> ()
+  }) : () -> ()
+  "func.return"() : () -> ()
+}) {gpu.known_block_size = array<i32: 32, 2, 1>, hal.executable.target = #hal.executable.target<"vulkan-spirv", "vulkan-spirv-bda-v1", {iree_codegen.target_info = #iree_gpu.target<arch = "sm_89", features = "spirv:v1.6,cap:Shader,cap:Int64,cap:PhysicalStorageBufferAddresses,ext:SPV_KHR_physical_storage_buffer", wgp = <compute = fp64|fp32|fp16|int64|int32|int16|int8, storage = b64|b32|b16|b8, subgroup = shuffle|arithmetic, dot = dp4xi8toi32, mma = [<NV_MMA_SYNC_F32_16x8x16_F16>, <NV_MMA_SYNC_F16_16x8x16_F16>, <NV_MMA_SYNC_F32_16x8x16_BF16>, <NV_MMA_SYNC_F32_16x8x32_F8E4M3FN>, <NV_MMA_SYNC_F32_16x8x32_F8E5M2>, <NV_WMMA_F32_16x16x16_F16>, <NV_WMMA_F16_16x16x16_F16>], subgroup_size_choices = [32], max_workgroup_sizes = [1024, 1024, 1024], max_thread_count_per_workgroup = 1024, max_workgroup_memory_bytes = 101376, max_workgroup_counts = [2147483647, 65535, 65535]>>}>, iree.spirv.coopmatrix.shape = array<i64: 1, 16, 16, 16>, iree.spirv.coopmatrix.type = [f16, f32], translation_info = #iree_codegen.translation_info<pipeline = #iree_gpu.spirv_pipeline<CooperativeMatrixVectorize> workgroup_size = [32, 2, 1] subgroup_size = 32, {pipeline_depth = 0 : i64, store_stage = 0 : i64}>} : () -> ()
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/port-chaine-nvidia-temporal-drba/iree/current.mlir:35:11: error: failed to run translation of source executable to target executable for backend #hal.executable.target<"vulkan-spirv", "vulkan-spirv-bda-v1", {iree_codegen.target_info = #iree_gpu.target<arch = "sm_89", features = "spirv:v1.6,cap:Shader,cap:Int64,cap:PhysicalStorageBufferAddresses,ext:SPV_KHR_physical_storage_buffer", wgp = <compute = fp64|fp32|fp16|int64|int32|int16|int8, storage = b64|b32|b16|b8, subgroup = shuffle|arithmetic, dot = dp4xi8toi32, mma = [<NV_MMA_SYNC_F32_16x8x16_F16>, <NV_MMA_SYNC_F16_16x8x16_F16>, <NV_MMA_SYNC_F32_16x8x16_BF16>, <NV_MMA_SYNC_F32_16x8x32_F8E4M3FN>, <NV_MMA_SYNC_F32_16x8x32_F8E5M2>, <NV_WMMA_F32_16x16x16_F16>, <NV_WMMA_F16_16x16x16_F16>], subgroup_size_choices = [32], max_workgroup_sizes = [1024, 1024, 1024], max_thread_count_per_workgroup = 1024, max_workgroup_memory_bytes = 101376, max_workgroup_counts = [2147483647, 65535, 65535]>>}>
+    %31 = torch.operator "onnx.Conv"(%30, %7, %8) {torch.onnx.dilations = [1 : si64, 1 : si64], torch.onnx.group = 1 : si64, torch.onnx.kernel_shape = [1 : si64, 1 : si64], torch.onnx.pads = [0 : si64, 0 : si64, 0 : si64, 0 : si64], torch.onnx.strides = [1 : si64, 1 : si64]} : (!torch.vtensor<[6,48,68,120],f16>, !torch.vtensor<[48,48,1,1],f16>, !torch.vtensor<[48],f16>) -> !torch.vtensor<[6,48,68,120],f16> 
+          ^
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/port-chaine-nvidia-temporal-drba/iree/current.mlir:35:11: error: failed conversion to GPU subgroup MMA ops
+    %31 = torch.operator "onnx.Conv"(%30, %7, %8) {torch.onnx.dilations = [1 : si64, 1 : si64], torch.onnx.group = 1 : si64, torch.onnx.kernel_shape = [1 : si64, 1 : si64], torch.onnx.pads = [0 : si64, 0 : si64, 0 : si64, 0 : si64], torch.onnx.strides = [1 : si64, 1 : si64]} : (!torch.vtensor<[6,48,68,120],f16>, !torch.vtensor<[48,48,1,1],f16>, !torch.vtensor<[48],f16>) -> !torch.vtensor<[6,48,68,120],f16> 
+          ^
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/port-chaine-nvidia-temporal-drba/iree/current.mlir:35:11: note: see current operation: 
+"func.func"() <{function_type = () -> (), sym_name = "bloc2$async_dispatch_5_matmul_like_6x48x8160x48_f16xf16xf32"}> ({
+  %0 = "arith.constant"() <{value = dense<0.000000e+00> : vector<8xf16>}> : () -> vector<8xf16>
+  %1 = "arith.constant"() <{value = dense<0.000000e+00> : vector<16x16xf32>}> : () -> vector<16x16xf32>
+  %2 = "ub.poison"() <{value = #ub.poison}> : () -> f16
+  %3 = "ub.poison"() <{value = #ub.poison}> : () -> f32
+  %4 = "arith.constant"() <{value = 2 : index}> : () -> index
+  %5 = "arith.constant"() <{value = 32 : index}> : () -> index
+  %6 = "arith.constant"() <{value = 16 : index}> : () -> index
+  %7 = "arith.constant"() <{value = 48 : index}> : () -> index
+  %8 = "arith.constant"() <{value = 4700160 : index}> : () -> index
+  %9 = "arith.constant"() <{value = 13824 : index}> : () -> index
+  %10 = "arith.constant"() <{value = 0 : index}> : () -> index
+  %11 = "arith.constant"() <{value = 9619200 : index}> : () -> index
+  %12 = "arith.constant"() <{value = dense_resource<__elided__> : tensor<48xf16>}> : () -> tensor<48xf16>
+  %13 = "arith.constant"() <{value = 2.000000e-01 : f32}> : () -> f32
+  %14 = "arith.constant"() <{value = dense_resource<__elided__> : tensor<48xf16>}> : () -> tensor<48xf16>
+  %15 = "memref.alloc"() <{operandSegmentSizes = array<i32: 0, 0>}> : () -> memref<1x16x36xf32, #gpu.address_space<workgroup>>
+  %16 = "memref.alloc"() <{operandSegmentSizes = array<i32: 0, 0>}> : () -> memref<1x16x40xf16, #gpu.address_space<workgroup>>
+  %17 = "memref.alloc"() <{operandSegmentSizes = array<i32: 0, 0>}> : () -> memref<16x24xf16, #gpu.address_space<workgroup>>
+  %18 = "bufferization.to_buffer"(%14) <{read_only}> : (tensor<48xf16>) -> memref<48xf16, #gpu.address_space<constant>>
+  %19 = "bufferization.to_buffer"(%12) <{read_only}> : (tensor<48xf16>) -> memref<48xf16, #gpu.address_space<constant>>
+  %20 = "hal.interface.binding.subspan"(%11) <{alignment = 64 : index, binding = 0 : index, descriptor_flags = 3 : i32, layout = #hal.pipeline.layout<bindings = [#hal.pipeline.binding<storage_buffer, "ReadOnly|Indirect">, #hal.pipeline.binding<storage_buffer, ReadOnly>, #hal.pipeline.binding<storage_buffer, Indirect>], flags = Indirect>, operandSegmentSizes = array<i32: 1, 0>}> : (index) -> memref<6x48x8160xf16, strided<[391680, 8160, 1], offset: ?>, #hal.descriptor_type<storage_buffer>>
+  %21 = "memref.assume_alignment"(%20) <{alignment = 64 : i32}> : (memref<6x48x8160xf16, strided<[391680, 8160, 1], offset: ?>, #hal.descriptor_type<storage_buffer>>) -> memref<6x48x8160xf16, strided<[391680, 8160, 1], offset: ?>, #hal.descriptor_type<storage_buffer>>
+  %22 = "hal.interface.binding.subspan"(%9) <{alignment = 64 : index, binding = 1 : index, descriptor_flags = 1 : i32, layout = #hal.pipeline.layout<bindings = [#hal.pipeline.binding<storage_buffer, "ReadOnly|Indirect">, #hal.pipeline.binding<storage_buffer, ReadOnly>, #hal.pipeline.binding<storage_buffer, Indirect>], flags = Indirect>, operandSegmentSizes = array<i32: 1, 0>}> : (index) -> memref<48x48xf16, strided<[48, 1], offset: ?>, #hal.descriptor_type<storage_buffer>>
+  %23 = "memref.assume_alignment"(%22) <{alignment = 64 : i32}> : (memref<48x48xf16, strided<[48, 1], offset: ?>, #hal.descriptor_type<storage_buffer>>) -> memref<48x48xf16, strided<[48, 1], offset: ?>, #hal.descriptor_type<storage_buffer>>
+  %24 = "hal.interface.binding.subspan"(%10) <{alignment = 64 : index, binding = 0 : index, descriptor_flags = 3 : i32, layout = #hal.pipeline.layout<bindings = [#hal.pipeline.binding<storage_buffer, "ReadOnly|Indirect">, #hal.pipeline.binding<storage_buffer, ReadOnly>, #hal.pipeline.binding<storage_buffer, Indirect>], flags = Indirect>, operandSegmentSizes = array<i32: 1, 0>}> : (index) -> memref<6x48x8160xf16, #hal.descriptor_type<storage_buffer>>
+  %25 = "memref.assume_alignment"(%24) <{alignment = 64 : i32}> : (memref<6x48x8160xf16, #hal.descriptor_type<storage_buffer>>) -> memref<6x48x8160xf16, #hal.descriptor_type<storage_buffer>>
+  %26 = "hal.interface.binding.subspan"(%8) <{alignment = 64 : index, binding = 2 : index, descriptor_flags = 2 : i32, layout = #hal.pipeline.layout<bindings = [#hal.pipeline.binding<storage_buffer, "ReadOnly|Indirect">, #hal.pipeline.binding<storage_buffer, ReadOnly>, #hal.pipeline.binding<storage_buffer, Indirect>], flags = Indirect>, operandSegmentSizes = array<i32: 1, 0>}> : (index) -> memref<6x48x8160xf16, strided<[391680, 8160, 1], offset: ?>, #hal.descriptor_type<storage_buffer>>
+  %27 = "memref.assume_alignment"(%26) <{alignment = 64 : i32}> : (memref<6x48x8160xf16, strided<[391680, 8160, 1], offset: ?>, #hal.descriptor_type<storage_buffer>>) -> memref<6x48x8160xf16, strided<[391680, 8160, 1], offset: ?>, #hal.descriptor_type<storage_buffer>>
+  %28 = "gpu.thread_id"() <{dimension = #gpu.dim<x>, upper_bound = 32 : index}> : () -> index
+  %29:2 = "affine.delinearize_index"(%28) <{static_basis = array<i64: 2, 32>}> : (index) -> (index, index)
+  %30 = "gpu.thread_id"() <{dimension = #gpu.dim<y>, upper_bound = 2 : index}> : () -> index
+  %31 = "gpu.thread_id"() <{dimension = #gpu.dim<z>, upper_bound = 1 : index}> : () -> index
+  %32 = "affine.apply"(%30) <{map = affine_map<()[s0] -> (s0 * 16)>}> : (index) -> index
+  %33 = "arith.cmpi"(%32, %6) <{predicate = 2 : i64}> : (index, index) -> i1
+  %34 = "affine.apply"(%28) <{map = affine_map<()[s0] -> (s0 * 8)>}> : (index) -> index
+  %35 = "arith.cmpi"(%34, %5) <{predicate = 2 : i64}> : (index, index) -> i1
+  %36 = "arith.cmpi"(%34, %6) <{predicate = 2 : i64}> : (index, index) -> i1
+  "scf.forall"() <{mapping = [#iree_codegen.workgroup_mapping<z>, #iree_codegen.workgroup_mapping<y>, #iree_codegen.workgroup_mapping<x>], operandSegmentSizes = array<i32: 0, 0, 0, 0>, staticLowerBound = array<i64: 0, 0, 0>, staticStep = array<i64: 1, 16, 32>, staticUpperBound = array<i64: 6, 48, 8160>}> ({
+  ^bb0(%arg0: index, %arg1: index, %arg2: index):
+    "scf.if"(%33) ({
+      %72 = "affine.apply"(%29#0) <{map = affine_map<()[s0] -> (s0 * 16)>}> : (index) -> index
+      "vector.transfer_write"(%1, %15, %31, %32, %72) <{in_bounds = [true, true], operandSegmentSizes = array<i32: 1, 1, 3, 0>, permutation_map = affine_map<(d0, d1, d2) -> (d1, d2)>}> : (vector<16x16xf32>, memref<1x16x36xf32, #gpu.address_space<workgroup>>, index, index, index) -> ()
+      "scf.yield"() : () -> ()
+    }, {
+    }) : (i1) -> ()
+    "scf.for"(%10, %7, %6) ({
+    ^bb0(%arg4: index):
+      "gpu.barrier"() <{address_spaces = [#gpu.address_space<workgroup>], scope = #gpu.barrier_scope<workgroup>}> : () -> ()
+      "scf.for"(%30, %6, %4) ({
+      ^bb0(%arg6: index):
+        "scf.if"(%35) ({
+          %68 = "affine.apply"(%arg0, %31) <{map = affine_map<()[s0, s1] -> (s0 + s1)>}> : (index, index) -> index
+          %69 = "affine.apply"(%arg4, %arg6) <{map = affine_map<()[s0, s1] -> (s0 + s1)>}> : (index, index) -> index
+          %70 = "affine.apply"(%arg2, %28) <{map = affine_map<()[s0, s1] -> (s0 + s1 * 8)>}> : (index, index) -> index
+          %71 = "vector.transfer_read"(%21, %68, %69, %70, %2) <{in_bounds = [true], operandSegmentSizes = array<i32: 1, 3, 1, 0>, permutation_map = affine_map<(d0, d1, d2) -> (d2)>}> : (memref<6x48x8160xf16, strided<[391680, 8160, 1], offset: ?>, #hal.descriptor_type<storage_buffer>>, index, index, index, f16) -> vector<8xf16>
+          "vector.transfer_write"(%71, %16, %31, %arg6, %34) <{in_bounds = [true], operandSegmentSizes = array<i32: 1, 1, 3, 0>, permutation_map = affine_map<(d0, d1, d2) -> (d2)>}> : (vector<8xf16>, memref<1x16x40xf16, #gpu.address_space<workgroup>>, index, index, index) -> ()
+          "scf.yield"() : () -> ()
+        }, {
+        }) : (i1) -> ()
+        "scf.yield"() : () -> ()
+      }) : (index, index, index) -> ()
+      "scf.for"(%30, %6, %4) ({
+      ^bb0(%arg5: index):
+        "scf.if"(%36) ({
+          %65 = "affine.apply"(%arg1, %arg5) <{map = affine_map<()[s0, s1] -> (s0 + s1)>}> : (index, index) -> index
+          %66 = "affine.apply"(%arg4, %28) <{map = affine_map<()[s0, s1] -> (s0 + s1 * 8)>}> : (index, index) -> index
+          %67 = "vector.transfer_read"(%23, %65, %66, %2) <{in_bounds = [true], operandSegmentSizes = array<i32: 1, 2, 1, 0>, permutation_map = affine_map<(d0, d1) -> (d1)>}> : (memref<48x48xf16, strided<[48, 1], offset: ?>, #hal.descriptor_type<storage_buffer>>, index, index, f16) -> vector<8xf16>
+          "vector.transfer_write"(%67, %17, %arg5, %34) <{in_bounds = [true], operandSegmentSizes = array<i32: 1, 1, 2, 0>, permutation_map = affine_map<(d0, d1) -> (d1)>}> : (vector<8xf16>, memref<16x24xf16, #gpu.address_space<workgroup>>, index, index) -> ()
+          "scf.yield"() : () -> ()
+        }, {
+        }) : (i1) -> ()
+        "scf.yield"() : () -> ()
+      }) : (index, index, index) -> ()
+      "gpu.barrier"() <{address_spaces = [#gpu.address_space<workgroup>], scope = #gpu.barrier_scope<workgroup>}> : () -> ()
+      "scf.if"(%33) ({
+        %58 = "affine.apply"(%29#0) <{map = affine_map<()[s0] -> (s0 * 16)>}> : (index) -> index
+        %59 = "vector.transfer_read"(%16, %31, %10, %58, %2) <{in_bounds = [true, true], operandSegmentSizes = array<i32: 1, 3, 1, 0>, permutation_map = affine_map<(d0, d1, d2) -> (d1, d2)>}> : (memref<1x16x40xf16, #gpu.address_space<workgroup>>, index, index, index, f16) -> vector<16x16xf16>
+        %60 = "vector.transfer_read"(%17, %32, %10, %2) <{in_bounds = [true, true], operandSegmentSizes = array<i32: 1, 2, 1, 0>, permutation_map = affine_map<(d0, d1) -> (d0, d1)>}> : (memref<16x24xf16, #gpu.address_space<workgroup>>, index, index, f16) -> vector<16x16xf16>
+        %61 = "vector.transfer_read"(%15, %31, %32, %58, %3) <{in_bounds = [true, true], operandSegmentSizes = array<i32: 1, 3, 1, 0>, permutation_map = affine_map<(d0, d1, d2) -> (d1, d2)>}> : (memref<1x16x36xf32, #gpu.address_space<workgroup>>, index, index, index, f32) -> vector<16x16xf32>
+        %62 = "arith.extf"(%59) : (vector<16x16xf16>) -> vector<16x16xf32>
+        %63 = "arith.extf"(%60) : (vector<16x16xf16>) -> vector<16x16xf32>
+        %64 = "vector.contract"(%62, %63, %61) <{fastmath = #arith.fastmath<none>, indexing_maps = [affine_map<(d0, d1, d2) -> (d2, d1)>, affine_map<(d0, d1, d2) -> (d0, d2)>, affine_map<(d0, d1, d2) -> (d0, d1)>], iterator_types = [#vector.iterator_type<parallel>, #vector.iterator_type<parallel>, #vector.iterator_type<reduction>], kind = #vector.kind<add>}> : (vector<16x16xf32>, vector<16x16xf32>, vector<16x16xf32>) -> vector<16x16xf32>
+        "vector.transfer_write"(%64, %15, %31, %32, %58) <{in_bounds = [true, true], operandSegmentSizes = array<i32: 1, 1, 3, 0>, permutation_map = affine_map<(d0, d1, d2) -> (d1, d2)>}> : (vector<16x16xf32>, memref<1x16x36xf32, #gpu.address_space<workgroup>>, index, index, index) -> ()
+        "scf.yield"() : () -> ()
+      }, {
+      }) : (i1) -> ()
+      "scf.yield"() : () -> ()
+    }) : (index, index, index) -> ()
+    "gpu.barrier"() <{address_spaces = [#gpu.address_space<workgroup>], scope = #gpu.barrier_scope<workgroup>}> : () -> ()
+    "scf.for"(%30, %6, %4) ({
+    ^bb0(%arg3: index):
+      "scf.if"(%35) ({
+        %37 = "vector.transfer_read"(%15, %31, %arg3, %34, %3) <{in_bounds = [true], operandSegmentSizes = array<i32: 1, 3, 1, 0>, permutation_map = affine_map<(d0, d1, d2) -> (d2)>}> : (memref<1x16x36xf32, #gpu.address_space<workgroup>>, index, index, index, f32) -> vector<8xf32>
+        %38 = "affine.apply"(%arg1, %arg3) <{map = affine_map<()[s0, s1] -> (s0 + s1)>}> : (index, index) -> index
+        %39 = "vector.transfer_read"(%18, %38, %2) <{in_bounds = [true], operandSegmentSizes = array<i32: 1, 1, 1, 0>, permutation_map = affine_map<(d0) -> (d0)>}> : (memref<48xf16, #gpu.address_space<constant>>, index, f16) -> vector<1xf16>
+        %40 = "vector.transfer_read"(%19, %38, %2) <{in_bounds = [true], operandSegmentSizes = array<i32: 1, 1, 1, 0>, permutation_map = affine_map<(d0) -> (0)>}> : (memref<48xf16, #gpu.address_space<constant>>, index, f16) -> vector<8xf16>
+        %41 = "affine.apply"(%arg0, %31) <{map = affine_map<()[s0, s1] -> (s0 + s1)>}> : (index, index) -> index
+        %42 = "affine.apply"(%arg2, %28) <{map = affine_map<()[s0, s1] -> (s0 + s1 * 8)>}> : (index, index) -> index
+        %43 = "vector.transfer_read"(%25, %41, %38, %42, %2) <{in_bounds = [true], operandSegmentSizes = array<i32: 1, 3, 1, 0>, permutation_map = affine_map<(d0, d1, d2) -> (d2)>}> : (memref<6x48x8160xf16, #hal.descriptor_type<storage_buffer>>, index, index, index, f16) -> vector<8xf16>
+        %44 = "arith.extf"(%39) : (vector<1xf16>) -> vector<1xf32>
+        %45 = "vector.broadcast"(%44) : (vector<1xf32>) -> vector<8xf32>
+        %46 = "arith.addf"(%37, %45) <{fastmath = #arith.fastmath<none>}> : (vector<8xf32>, vector<8xf32>) -> vector<8xf32>
+        %47 = "arith.truncf"(%46) : (vector<8xf32>) -> vector<8xf16>
+        %48 = "arith.mulf"(%47, %40) <{fastmath = #arith.fastmath<none>}> : (vector<8xf16>, vector<8xf16>) -> vector<8xf16>
+        %49 = "arith.addf"(%48, %43) <{fastmath = #arith.fastmath<none>}> : (vector<8xf16>, vector<8xf16>) -> vector<8xf16>
+        %50 = "arith.cmpf"(%0, %49) <{fastmath = #arith.fastmath<none>, predicate = 4 : i64}> : (vector<8xf16>, vector<8xf16>) -> vector<8xi1>
+        %51 = "arith.select"(%50, %0, %49) : (vector<8xi1>, vector<8xf16>, vector<8xf16>) -> vector<8xf16>
+        %52 = "arith.truncf"(%13) : (f32) -> f16
+        %53 = "vector.broadcast"(%52) : (f16) -> vector<8xf16>
+        %54 = "arith.mulf"(%51, %53) <{fastmath = #arith.fastmath<none>}> : (vector<8xf16>, vector<8xf16>) -> vector<8xf16>
+        %55 = "arith.cmpf"(%0, %49) <{fastmath = #arith.fastmath<none>, predicate = 2 : i64}> : (vector<8xf16>, vector<8xf16>) -> vector<8xi1>
+        %56 = "arith.select"(%55, %0, %49) : (vector<8xi1>, vector<8xf16>, vector<8xf16>) -> vector<8xf16>
+        %57 = "arith.addf"(%56, %54) <{fastmath = #arith.fastmath<none>}> : (vector<8xf16>, vector<8xf16>) -> vector<8xf16>
+        "vector.transfer_write"(%57, %27, %41, %38, %42) <{in_bounds = [true], operandSegmentSizes = array<i32: 1, 1, 3, 0>, permutation_map = affine_map<(d0, d1, d2) -> (d2)>}> : (vector<8xf16>, memref<6x48x8160xf16, strided<[391680, 8160, 1], offset: ?>, #hal.descriptor_type<storage_buffer>>, index, index, index) -> ()
+        "scf.yield"() : () -> ()
+      }, {
+      }) : (i1) -> ()
+      "scf.yield"() : () -> ()
+    }) : (index, index, index) -> ()
+    "gpu.barrier"() <{address_spaces = [#gpu.address_space<workgroup>], scope = #gpu.barrier_scope<workgroup>}> : () -> ()
+    "scf.forall.in_parallel"() ({
+    ^bb0:
+    }) : () -> ()
+  }) : () -> ()
+  "func.return"() : () -> ()
+}) {gpu.known_block_size = array<i32: 32, 2, 1>, hal.executable.target = #hal.executable.target<"vulkan-spirv", "vulkan-spirv-fb", {iree_codegen.target_info = #iree_gpu.target<arch = "sm_89", features = "spirv:v1.6,cap:Shader", wgp = <compute = fp64|fp32|fp16|int64|int32|int16|int8, storage = b64|b32|b16|b8, subgroup = shuffle|arithmetic, dot = dp4xi8toi32, mma = [<NV_MMA_SYNC_F32_16x8x16_F16>, <NV_MMA_SYNC_F16_16x8x16_F16>, <NV_MMA_SYNC_F32_16x8x16_BF16>, <NV_MMA_SYNC_F32_16x8x32_F8E4M3FN>, <NV_MMA_SYNC_F32_16x8x32_F8E5M2>, <NV_WMMA_F32_16x16x16_F16>, <NV_WMMA_F16_16x16x16_F16>], subgroup_size_choices = [32], max_workgroup_sizes = [1024, 1024, 1024], max_thread_count_per_workgroup = 1024, max_workgroup_memory_bytes = 101376, max_workgroup_counts = [2147483647, 65535, 65535]>>}>, iree.spirv.coopmatrix.shape = array<i64: 1, 16, 16, 16>, iree.spirv.coopmatrix.type = [f16, f32], translation_info = #iree_codegen.translation_info<pipeline = #iree_gpu.spirv_pipeline<CooperativeMatrixVectorize> workgroup_size = [32, 2, 1] subgroup_size = 32, {pipeline_depth = 0 : i64, store_stage = 0 : i64}>} : () -> ()
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/port-chaine-nvidia-temporal-drba/iree/current.mlir:35:11: error: failed to run translation of source executable to target executable for backend #hal.executable.target<"vulkan-spirv", "vulkan-spirv-fb", {iree_codegen.target_info = #iree_gpu.target<arch = "sm_89", features = "spirv:v1.6,cap:Shader", wgp = <compute = fp64|fp32|fp16|int64|int32|int16|int8, storage = b64|b32|b16|b8, subgroup = shuffle|arithmetic, dot = dp4xi8toi32, mma = [<NV_MMA_SYNC_F32_16x8x16_F16>, <NV_MMA_SYNC_F16_16x8x16_F16>, <NV_MMA_SYNC_F32_16x8x16_BF16>, <NV_MMA_SYNC_F32_16x8x32_F8E4M3FN>, <NV_MMA_SYNC_F32_16x8x32_F8E5M2>, <NV_WMMA_F32_16x16x16_F16>, <NV_WMMA_F16_16x16x16_F16>], subgroup_size_choices = [32], max_workgroup_sizes = [1024, 1024, 1024], max_thread_count_per_workgroup = 1024, max_workgroup_memory_bytes = 101376, max_workgroup_counts = [2147483647, 65535, 65535]>>}>
+    %31 = torch.operator "onnx.Conv"(%30, %7, %8) {torch.onnx.dilations = [1 : si64, 1 : si64], torch.onnx.group = 1 : si64, torch.onnx.kernel_shape = [1 : si64, 1 : si64], torch.onnx.pads = [0 : si64, 0 : si64, 0 : si64, 0 : si64], torch.onnx.strides = [1 : si64, 1 : si64]} : (!torch.vtensor<[6,48,68,120],f16>, !torch.vtensor<[48,48,1,1],f16>, !torch.vtensor<[48],f16>) -> !torch.vtensor<[6,48,68,120],f16> 
+          ^
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/port-chaine-nvidia-temporal-drba/iree/current.mlir:40:11: error: failed conversion to GPU subgroup MMA ops
+    %36 = torch.operator "onnx.Conv"(%35, %12, %13) {torch.onnx.dilations = [1 : si64, 1 : si64], torch.onnx.group = 1 : si64, torch.onnx.kernel_shape = [1 : si64, 1 : si64], torch.onnx.pads = [0 : si64, 0 : si64, 0 : si64, 0 : si64], torch.onnx.strides = [1 : si64, 1 : si64]} : (!torch.vtensor<[6,48,68,120],f16>, !torch.vtensor<[48,48,1,1],f16>, !torch.vtensor<[48],f16>) -> !torch.vtensor<[6,48,68,120],f16> 
+          ^
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/port-chaine-nvidia-temporal-drba/iree/current.mlir:40:11: note: see current operation: 
+"func.func"() <{function_type = () -> (), sym_name = "bloc2$async_dispatch_8_matmul_like_6x48x8160x48_f16xf16xf32"}> ({
+  %0 = "arith.constant"() <{value = dense<0.000000e+00> : vector<8xf16>}> : () -> vector<8xf16>
+  %1 = "arith.constant"() <{value = dense<0.000000e+00> : vector<16x16xf32>}> : () -> vector<16x16xf32>
+  %2 = "ub.poison"() <{value = #ub.poison}> : () -> f16
+  %3 = "ub.poison"() <{value = #ub.poison}> : () -> f32
+  %4 = "arith.constant"() <{value = 2 : index}> : () -> index
+  %5 = "arith.constant"() <{value = 32 : index}> : () -> index
+  %6 = "arith.constant"() <{value = 16 : index}> : () -> index
+  %7 = "arith.constant"() <{value = 48 : index}> : () -> index
+  %8 = "arith.constant"() <{value = 9400320 : index}> : () -> index
+  %9 = "arith.constant"() <{value = 9216 : index}> : () -> index
+  %10 = "arith.constant"() <{value = 4700160 : index}> : () -> index
+  %11 = "arith.constant"() <{value = 0 : index}> : () -> index
+  %12 = "arith.constant"() <{value = dense_resource<__elided__> : tensor<48xf16>}> : () -> tensor<48xf16>
+  %13 = "arith.constant"() <{value = 2.000000e-01 : f32}> : () -> f32
+  %14 = "arith.constant"() <{value = dense_resource<__elided__> : tensor<48xf16>}> : () -> tensor<48xf16>
+  %15 = "memref.alloc"() <{operandSegmentSizes = array<i32: 0, 0>}> : () -> memref<1x16x36xf32, #gpu.address_space<workgroup>>
+  %16 = "memref.alloc"() <{operandSegmentSizes = array<i32: 0, 0>}> : () -> memref<1x16x40xf16, #gpu.address_space<workgroup>>
+  %17 = "memref.alloc"() <{operandSegmentSizes = array<i32: 0, 0>}> : () -> memref<16x24xf16, #gpu.address_space<workgroup>>
+  %18 = "bufferization.to_buffer"(%14) <{read_only}> : (tensor<48xf16>) -> memref<48xf16, #gpu.address_space<constant>>
+  %19 = "bufferization.to_buffer"(%12) <{read_only}> : (tensor<48xf16>) -> memref<48xf16, #gpu.address_space<constant>>
+  %20 = "hal.interface.binding.subspan"(%11) <{alignment = 64 : index, binding = 0 : index, descriptor_flags = 3 : i32, layout = #hal.pipeline.layout<bindings = [#hal.pipeline.binding<storage_buffer, "ReadOnly|Indirect">, #hal.pipeline.binding<storage_buffer, ReadOnly>, #hal.pipeline.binding<storage_buffer, Indirect>], flags = Indirect>, operandSegmentSizes = array<i32: 1, 0>}> : (index) -> memref<6x48x8160xf16, #hal.descriptor_type<storage_buffer>>
+  %21 = "memref.assume_alignment"(%20) <{alignment = 64 : i32}> : (memref<6x48x8160xf16, #hal.descriptor_type<storage_buffer>>) -> memref<6x48x8160xf16, #hal.descriptor_type<storage_buffer>>
+  %22 = "hal.interface.binding.subspan"(%9) <{alignment = 64 : index, binding = 1 : index, descriptor_flags = 1 : i32, layout = #hal.pipeline.layout<bindings = [#hal.pipeline.binding<storage_buffer, "ReadOnly|Indirect">, #hal.pipeline.binding<storage_buffer, ReadOnly>, #hal.pipeline.binding<storage_buffer, Indirect>], flags = Indirect>, operandSegmentSizes = array<i32: 1, 0>}> : (index) -> memref<48x48xf16, strided<[48, 1], offset: ?>, #hal.descriptor_type<storage_buffer>>
+  %23 = "memref.assume_alignment"(%22) <{alignment = 64 : i32}> : (memref<48x48xf16, strided<[48, 1], offset: ?>, #hal.descriptor_type<storage_buffer>>) -> memref<48x48xf16, strided<[48, 1], offset: ?>, #hal.descriptor_type<storage_buffer>>
+  %24 = "hal.interface.binding.subspan"(%10) <{alignment = 64 : index, binding = 0 : index, descriptor_flags = 3 : i32, layout = #hal.pipeline.layout<bindings = [#hal.pipeline.binding<storage_buffer, "ReadOnly|Indirect">, #hal.pipeline.binding<storage_buffer, ReadOnly>, #hal.pipeline.binding<storage_buffer, Indirect>], flags = Indirect>, operandSegmentSizes = array<i32: 1, 0>}> : (index) -> memref<6x48x8160xf16, strided<[391680, 8160, 1], offset: ?>, #hal.descriptor_type<storage_buffer>>
+  %25 = "memref.assume_alignment"(%24) <{alignment = 64 : i32}> : (memref<6x48x8160xf16, strided<[391680, 8160, 1], offset: ?>, #hal.descriptor_type<storage_buffer>>) -> memref<6x48x8160xf16, strided<[391680, 8160, 1], offset: ?>, #hal.descriptor_type<storage_buffer>>
+  %26 = "hal.interface.binding.subspan"(%8) <{alignment = 64 : index, binding = 2 : index, descriptor_flags = 2 : i32, layout = #hal.pipeline.layout<bindings = [#hal.pipeline.binding<storage_buffer, "ReadOnly|Indirect">, #hal.pipeline.binding<storage_buffer, ReadOnly>, #hal.pipeline.binding<storage_buffer, Indirect>], flags = Indirect>, operandSegmentSizes = array<i32: 1, 0>}> : (index) -> memref<6x48x8160xf16, strided<[391680, 8160, 1], offset: ?>, #hal.descriptor_type<storage_buffer>>
+  %27 = "memref.assume_alignment"(%26) <{alignment = 64 : i32}> : (memref<6x48x8160xf16, strided<[391680, 8160, 1], offset: ?>, #hal.descriptor_type<storage_buffer>>) -> memref<6x48x8160xf16, strided<[391680, 8160, 1], offset: ?>, #hal.descriptor_type<storage_buffer>>
+  %28 = "gpu.thread_id"() <{dimension = #gpu.dim<x>, upper_bound = 32 : index}> : () -> index
+  %29:2 = "affine.delinearize_index"(%28) <{static_basis = array<i64: 2, 32>}> : (index) -> (index, index)
+  %30 = "gpu.thread_id"() <{dimension = #gpu.dim<y>, upper_bound = 2 : index}> : () -> index
+  %31 = "gpu.thread_id"() <{dimension = #gpu.dim<z>, upper_bound = 1 : index}> : () -> index
+  %32 = "affine.apply"(%30) <{map = affine_map<()[s0] -> (s0 * 16)>}> : (index) -> index
+  %33 = "arith.cmpi"(%32, %6) <{predicate = 2 : i64}> : (index, index) -> i1
+  %34 = "affine.apply"(%28) <{map = affine_map<()[s0] -> (s0 * 8)>}> : (index) -> index
+  %35 = "arith.cmpi"(%34, %5) <{predicate = 2 : i64}> : (index, index) -> i1
+  %36 = "arith.cmpi"(%34, %6) <{predicate = 2 : i64}> : (index, index) -> i1
+  "scf.forall"() <{mapping = [#iree_codegen.workgroup_mapping<z>, #iree_codegen.workgroup_mapping<y>, #iree_codegen.workgroup_mapping<x>], operandSegmentSizes = array<i32: 0, 0, 0, 0>, staticLowerBound = array<i64: 0, 0, 0>, staticStep = array<i64: 1, 16, 32>, staticUpperBound = array<i64: 6, 48, 8160>}> ({
+  ^bb0(%arg0: index, %arg1: index, %arg2: index):
+    "scf.if"(%33) ({
+      %72 = "affine.apply"(%29#0) <{map = affine_map<()[s0] -> (s0 * 16)>}> : (index) -> index
+      "vector.transfer_write"(%1, %15, %31, %32, %72) <{in_bounds = [true, true], operandSegmentSizes = array<i32: 1, 1, 3, 0>, permutation_map = affine_map<(d0, d1, d2) -> (d1, d2)>}> : (vector<16x16xf32>, memref<1x16x36xf32, #gpu.address_space<workgroup>>, index, index, index) -> ()
+      "scf.yield"() : () -> ()
+    }, {
+    }) : (i1) -> ()
+    "scf.for"(%11, %7, %6) ({
+    ^bb0(%arg4: index):
+      "gpu.barrier"() <{address_spaces = [#gpu.address_space<workgroup>], scope = #gpu.barrier_scope<workgroup>}> : () -> ()
+      "scf.for"(%30, %6, %4) ({
+      ^bb0(%arg6: index):
+        "scf.if"(%35) ({
+          %68 = "affine.apply"(%arg0, %31) <{map = affine_map<()[s0, s1] -> (s0 + s1)>}> : (index, index) -> index
+          %69 = "affine.apply"(%arg4, %arg6) <{map = affine_map<()[s0, s1] -> (s0 + s1)>}> : (index, index) -> index
+          %70 = "affine.apply"(%arg2, %28) <{map = affine_map<()[s0, s1] -> (s0 + s1 * 8)>}> : (index, index) -> index
+          %71 = "vector.transfer_read"(%21, %68, %69, %70, %2) <{in_bounds = [true], operandSegmentSizes = array<i32: 1, 3, 1, 0>, permutation_map = affine_map<(d0, d1, d2) -> (d2)>}> : (memref<6x48x8160xf16, #hal.descriptor_type<storage_buffer>>, index, index, index, f16) -> vector<8xf16>
+          "vector.transfer_write"(%71, %16, %31, %arg6, %34) <{in_bounds = [true], operandSegmentSizes = array<i32: 1, 1, 3, 0>, permutation_map = affine_map<(d0, d1, d2) -> (d2)>}> : (vector<8xf16>, memref<1x16x40xf16, #gpu.address_space<workgroup>>, index, index, index) -> ()
+          "scf.yield"() : () -> ()
+        }, {
+        }) : (i1) -> ()
+        "scf.yield"() : () -> ()
+      }) : (index, index, index) -> ()
+      "scf.for"(%30, %6, %4) ({
+      ^bb0(%arg5: index):
+        "scf.if"(%36) ({
+          %65 = "affine.apply"(%arg1, %arg5) <{map = affine_map<()[s0, s1] -> (s0 + s1)>}> : (index, index) -> index
+          %66 = "affine.apply"(%arg4, %28) <{map = affine_map<()[s0, s1] -> (s0 + s1 * 8)>}> : (index, index) -> index
+          %67 = "vector.transfer_read"(%23, %65, %66, %2) <{in_bounds = [true], operandSegmentSizes = array<i32: 1, 2, 1, 0>, permutation_map = affine_map<(d0, d1) -> (d1)>}> : (memref<48x48xf16, strided<[48, 1], offset: ?>, #hal.descriptor_type<storage_buffer>>, index, index, f16) -> vector<8xf16>
+          "vector.transfer_write"(%67, %17, %arg5, %34) <{in_bounds = [true], operandSegmentSizes = array<i32: 1, 1, 2, 0>, permutation_map = affine_map<(d0, d1) -> (d1)>}> : (vector<8xf16>, memref<16x24xf16, #gpu.address_space<workgroup>>, index, index) -> ()
+          "scf.yield"() : () -> ()
+        }, {
+        }) : (i1) -> ()
+        "scf.yield"() : () -> ()
+      }) : (index, index, index) -> ()
+      "gpu.barrier"() <{address_spaces = [#gpu.address_space<workgroup>], scope = #gpu.barrier_scope<workgroup>}> : () -> ()
+      "scf.if"(%33) ({
+        %58 = "affine.apply"(%29#0) <{map = affine_map<()[s0] -> (s0 * 16)>}> : (index) -> index
+        %59 = "vector.transfer_read"(%16, %31, %11, %58, %2) <{in_bounds = [true, true], operandSegmentSizes = array<i32: 1, 3, 1, 0>, permutation_map = affine_map<(d0, d1, d2) -> (d1, d2)>}> : (memref<1x16x40xf16, #gpu.address_space<workgroup>>, index, index, index, f16) -> vector<16x16xf16>
+        %60 = "vector.transfer_read"(%17, %32, %11, %2) <{in_bounds = [true, true], operandSegmentSizes = array<i32: 1, 2, 1, 0>, permutation_map = affine_map<(d0, d1) -> (d0, d1)>}> : (memref<16x24xf16, #gpu.address_space<workgroup>>, index, index, f16) -> vector<16x16xf16>
+        %61 = "vector.transfer_read"(%15, %31, %32, %58, %3) <{in_bounds = [true, true], operandSegmentSizes = array<i32: 1, 3, 1, 0>, permutation_map = affine_map<(d0, d1, d2) -> (d1, d2)>}> : (memref<1x16x36xf32, #gpu.address_space<workgroup>>, index, index, index, f32) -> vector<16x16xf32>
+        %62 = "arith.extf"(%59) : (vector<16x16xf16>) -> vector<16x16xf32>
+        %63 = "arith.extf"(%60) : (vector<16x16xf16>) -> vector<16x16xf32>
+        %64 = "vector.contract"(%62, %63, %61) <{fastmath = #arith.fastmath<none>, indexing_maps = [affine_map<(d0, d1, d2) -> (d2, d1)>, affine_map<(d0, d1, d2) -> (d0, d2)>, affine_map<(d0, d1, d2) -> (d0, d1)>], iterator_types = [#vector.iterator_type<parallel>, #vector.iterator_type<parallel>, #vector.iterator_type<reduction>], kind = #vector.kind<add>}> : (vector<16x16xf32>, vector<16x16xf32>, vector<16x16xf32>) -> vector<16x16xf32>
+        "vector.transfer_write"(%64, %15, %31, %32, %58) <{in_bounds = [true, true], operandSegmentSizes = array<i32: 1, 1, 3, 0>, permutation_map = affine_map<(d0, d1, d2) -> (d1, d2)>}> : (vector<16x16xf32>, memref<1x16x36xf32, #gpu.address_space<workgroup>>, index, index, index) -> ()
+        "scf.yield"() : () -> ()
+      }, {
+      }) : (i1) -> ()
+      "scf.yield"() : () -> ()
+    }) : (index, index, index) -> ()
+    "gpu.barrier"() <{address_spaces = [#gpu.address_space<workgroup>], scope = #gpu.barrier_scope<workgroup>}> : () -> ()
+    "scf.for"(%30, %6, %4) ({
+    ^bb0(%arg3: index):
+      "scf.if"(%35) ({
+        %37 = "vector.transfer_read"(%15, %31, %arg3, %34, %3) <{in_bounds = [true], operandSegmentSizes = array<i32: 1, 3, 1, 0>, permutation_map = affine_map<(d0, d1, d2) -> (d2)>}> : (memref<1x16x36xf32, #gpu.address_space<workgroup>>, index, index, index, f32) -> vector<8xf32>
+        %38 = "affine.apply"(%arg1, %arg3) <{map = affine_map<()[s0, s1] -> (s0 + s1)>}> : (index, index) -> index
+        %39 = "vector.transfer_read"(%18, %38, %2) <{in_bounds = [true], operandSegmentSizes = array<i32: 1, 1, 1, 0>, permutation_map = affine_map<(d0) -> (d0)>}> : (memref<48xf16, #gpu.address_space<constant>>, index, f16) -> vector<1xf16>
+        %40 = "vector.transfer_read"(%19, %38, %2) <{in_bounds = [true], operandSegmentSizes = array<i32: 1, 1, 1, 0>, permutation_map = affine_map<(d0) -> (0)>}> : (memref<48xf16, #gpu.address_space<constant>>, index, f16) -> vector<8xf16>
+        %41 = "affine.apply"(%arg0, %31) <{map = affine_map<()[s0, s1] -> (s0 + s1)>}> : (index, index) -> index
+        %42 = "affine.apply"(%arg2, %28) <{map = affine_map<()[s0, s1] -> (s0 + s1 * 8)>}> : (index, index) -> index
+        %43 = "vector.transfer_read"(%25, %41, %38, %42, %2) <{in_bounds = [true], operandSegmentSizes = array<i32: 1, 3, 1, 0>, permutation_map = affine_map<(d0, d1, d2) -> (d2)>}> : (memref<6x48x8160xf16, strided<[391680, 8160, 1], offset: ?>, #hal.descriptor_type<storage_buffer>>, index, index, index, f16) -> vector<8xf16>
+        %44 = "arith.extf"(%39) : (vector<1xf16>) -> vector<1xf32>
+        %45 = "vector.broadcast"(%44) : (vector<1xf32>) -> vector<8xf32>
+        %46 = "arith.addf"(%37, %45) <{fastmath = #arith.fastmath<none>}> : (vector<8xf32>, vector<8xf32>) -> vector<8xf32>
+        %47 = "arith.truncf"(%46) : (vector<8xf32>) -> vector<8xf16>
+        %48 = "arith.mulf"(%47, %40) <{fastmath = #arith.fastmath<none>}> : (vector<8xf16>, vector<8xf16>) -> vector<8xf16>
+        %49 = "arith.addf"(%48, %43) <{fastmath = #arith.fastmath<none>}> : (vector<8xf16>, vector<8xf16>) -> vector<8xf16>
+        %50 = "arith.cmpf"(%0, %49) <{fastmath = #arith.fastmath<none>, predicate = 4 : i64}> : (vector<8xf16>, vector<8xf16>) -> vector<8xi1>
+        %51 = "arith.select"(%50, %0, %49) : (vector<8xi1>, vector<8xf16>, vector<8xf16>) -> vector<8xf16>
+        %52 = "arith.truncf"(%13) : (f32) -> f16
+        %53 = "vector.broadcast"(%52) : (f16) -> vector<8xf16>
+        %54 = "arith.mulf"(%51, %53) <{fastmath = #arith.fastmath<none>}> : (vector<8xf16>, vector<8xf16>) -> vector<8xf16>
+        %55 = "arith.cmpf"(%0, %49) <{fastmath = #arith.fastmath<none>, predicate = 2 : i64}> : (vector<8xf16>, vector<8xf16>) -> vector<8xi1>
+        %56 = "arith.select"(%55, %0, %49) : (vector<8xi1>, vector<8xf16>, vector<8xf16>) -> vector<8xf16>
+        %57 = "arith.addf"(%56, %54) <{fastmath = #arith.fastmath<none>}> : (vector<8xf16>, vector<8xf16>) -> vector<8xf16>
+        "vector.transfer_write"(%57, %27, %41, %38, %42) <{in_bounds = [true], operandSegmentSizes = array<i32: 1, 1, 3, 0>, permutation_map = affine_map<(d0, d1, d2) -> (d2)>}> : (vector<8xf16>, memref<6x48x8160xf16, strided<[391680, 8160, 1], offset: ?>, #hal.descriptor_type<storage_buffer>>, index, index, index) -> ()
+        "scf.yield"() : () -> ()
+      }, {
+      }) : (i1) -> ()
+      "scf.yield"() : () -> ()
+    }) : (index, index, index) -> ()
+    "gpu.barrier"() <{address_spaces = [#gpu.address_space<workgroup>], scope = #gpu.barrier_scope<workgroup>}> : () -> ()
+    "scf.forall.in_parallel"() ({
+    ^bb0:
+    }) : () -> ()
+  }) : () -> ()
+  "func.return"() : () -> ()
+}) {gpu.known_block_size = array<i32: 32, 2, 1>, hal.executable.target = #hal.executable.target<"vulkan-spirv", "vulkan-spirv-bda-v1", {iree_codegen.target_info = #iree_gpu.target<arch = "sm_89", features = "spirv:v1.6,cap:Shader,cap:Int64,cap:PhysicalStorageBufferAddresses,ext:SPV_KHR_physical_storage_buffer", wgp = <compute = fp64|fp32|fp16|int64|int32|int16|int8, storage = b64|b32|b16|b8, subgroup = shuffle|arithmetic, dot = dp4xi8toi32, mma = [<NV_MMA_SYNC_F32_16x8x16_F16>, <NV_MMA_SYNC_F16_16x8x16_F16>, <NV_MMA_SYNC_F32_16x8x16_BF16>, <NV_MMA_SYNC_F32_16x8x32_F8E4M3FN>, <NV_MMA_SYNC_F32_16x8x32_F8E5M2>, <NV_WMMA_F32_16x16x16_F16>, <NV_WMMA_F16_16x16x16_F16>], subgroup_size_choices = [32], max_workgroup_sizes = [1024, 1024, 1024], max_thread_count_per_workgroup = 1024, max_workgroup_memory_bytes = 101376, max_workgroup_counts = [2147483647, 65535, 65535]>>}>, iree.spirv.coopmatrix.shape = array<i64: 1, 16, 16, 16>, iree.spirv.coopmatrix.type = [f16, f32], translation_info = #iree_codegen.translation_info<pipeline = #iree_gpu.spirv_pipeline<CooperativeMatrixVectorize> workgroup_size = [32, 2, 1] subgroup_size = 32, {pipeline_depth = 0 : i64, store_stage = 0 : i64}>} : () -> ()
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/port-chaine-nvidia-temporal-drba/iree/current.mlir:40:11: error: failed to run translation of source executable to target executable for backend #hal.executable.target<"vulkan-spirv", "vulkan-spirv-bda-v1", {iree_codegen.target_info = #iree_gpu.target<arch = "sm_89", features = "spirv:v1.6,cap:Shader,cap:Int64,cap:PhysicalStorageBufferAddresses,ext:SPV_KHR_physical_storage_buffer", wgp = <compute = fp64|fp32|fp16|int64|int32|int16|int8, storage = b64|b32|b16|b8, subgroup = shuffle|arithmetic, dot = dp4xi8toi32, mma = [<NV_MMA_SYNC_F32_16x8x16_F16>, <NV_MMA_SYNC_F16_16x8x16_F16>, <NV_MMA_SYNC_F32_16x8x16_BF16>, <NV_MMA_SYNC_F32_16x8x32_F8E4M3FN>, <NV_MMA_SYNC_F32_16x8x32_F8E5M2>, <NV_WMMA_F32_16x16x16_F16>, <NV_WMMA_F16_16x16x16_F16>], subgroup_size_choices = [32], max_workgroup_sizes = [1024, 1024, 1024], max_thread_count_per_workgroup = 1024, max_workgroup_memory_bytes = 101376, max_workgroup_counts = [2147483647, 65535, 65535]>>}>
+    %36 = torch.operator "onnx.Conv"(%35, %12, %13) {torch.onnx.dilations = [1 : si64, 1 : si64], torch.onnx.group = 1 : si64, torch.onnx.kernel_shape = [1 : si64, 1 : si64], torch.onnx.pads = [0 : si64, 0 : si64, 0 : si64, 0 : si64], torch.onnx.strides = [1 : si64, 1 : si64]} : (!torch.vtensor<[6,48,68,120],f16>, !torch.vtensor<[48,48,1,1],f16>, !torch.vtensor<[48],f16>) -> !torch.vtensor<[6,48,68,120],f16> 
+          ^
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/port-chaine-nvidia-temporal-drba/iree/current.mlir:40:11: error: failed conversion to GPU subgroup MMA ops
+    %36 = torch.operator "onnx.Conv"(%35, %12, %13) {torch.onnx.dilations = [1 : si64, 1 : si64], torch.onnx.group = 1 : si64, torch.onnx.kernel_shape = [1 : si64, 1 : si64], torch.onnx.pads = [0 : si64, 0 : si64, 0 : si64, 0 : si64], torch.onnx.strides = [1 : si64, 1 : si64]} : (!torch.vtensor<[6,48,68,120],f16>, !torch.vtensor<[48,48,1,1],f16>, !torch.vtensor<[48],f16>) -> !torch.vtensor<[6,48,68,120],f16> 
+          ^
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/port-chaine-nvidia-temporal-drba/iree/current.mlir:40:11: note: see current operation: 
+"func.func"() <{function_type = () -> (), sym_name = "bloc2$async_dispatch_8_matmul_like_6x48x8160x48_f16xf16xf32"}> ({
+  %0 = "arith.constant"() <{value = dense<0.000000e+00> : vector<8xf16>}> : () -> vector<8xf16>
+  %1 = "arith.constant"() <{value = dense<0.000000e+00> : vector<16x16xf32>}> : () -> vector<16x16xf32>
+  %2 = "ub.poison"() <{value = #ub.poison}> : () -> f16
+  %3 = "ub.poison"() <{value = #ub.poison}> : () -> f32
+  %4 = "arith.constant"() <{value = 2 : index}> : () -> index
+  %5 = "arith.constant"() <{value = 32 : index}> : () -> index
+  %6 = "arith.constant"() <{value = 16 : index}> : () -> index
+  %7 = "arith.constant"() <{value = 48 : index}> : () -> index
+  %8 = "arith.constant"() <{value = 9400320 : index}> : () -> index
+  %9 = "arith.constant"() <{value = 9216 : index}> : () -> index
+  %10 = "arith.constant"() <{value = 4700160 : index}> : () -> index
+  %11 = "arith.constant"() <{value = 0 : index}> : () -> index
+  %12 = "arith.constant"() <{value = dense_resource<__elided__> : tensor<48xf16>}> : () -> tensor<48xf16>
+  %13 = "arith.constant"() <{value = 2.000000e-01 : f32}> : () -> f32
+  %14 = "arith.constant"() <{value = dense_resource<__elided__> : tensor<48xf16>}> : () -> tensor<48xf16>
+  %15 = "memref.alloc"() <{operandSegmentSizes = array<i32: 0, 0>}> : () -> memref<1x16x36xf32, #gpu.address_space<workgroup>>
+  %16 = "memref.alloc"() <{operandSegmentSizes = array<i32: 0, 0>}> : () -> memref<1x16x40xf16, #gpu.address_space<workgroup>>
+  %17 = "memref.alloc"() <{operandSegmentSizes = array<i32: 0, 0>}> : () -> memref<16x24xf16, #gpu.address_space<workgroup>>
+  %18 = "bufferization.to_buffer"(%14) <{read_only}> : (tensor<48xf16>) -> memref<48xf16, #gpu.address_space<constant>>
+  %19 = "bufferization.to_buffer"(%12) <{read_only}> : (tensor<48xf16>) -> memref<48xf16, #gpu.address_space<constant>>
+  %20 = "hal.interface.binding.subspan"(%11) <{alignment = 64 : index, binding = 0 : index, descriptor_flags = 3 : i32, layout = #hal.pipeline.layout<bindings = [#hal.pipeline.binding<storage_buffer, "ReadOnly|Indirect">, #hal.pipeline.binding<storage_buffer, ReadOnly>, #hal.pipeline.binding<storage_buffer, Indirect>], flags = Indirect>, operandSegmentSizes = array<i32: 1, 0>}> : (index) -> memref<6x48x8160xf16, #hal.descriptor_type<storage_buffer>>
+  %21 = "memref.assume_alignment"(%20) <{alignment = 64 : i32}> : (memref<6x48x8160xf16, #hal.descriptor_type<storage_buffer>>) -> memref<6x48x8160xf16, #hal.descriptor_type<storage_buffer>>
+  %22 = "hal.interface.binding.subspan"(%9) <{alignment = 64 : index, binding = 1 : index, descriptor_flags = 1 : i32, layout = #hal.pipeline.layout<bindings = [#hal.pipeline.binding<storage_buffer, "ReadOnly|Indirect">, #hal.pipeline.binding<storage_buffer, ReadOnly>, #hal.pipeline.binding<storage_buffer, Indirect>], flags = Indirect>, operandSegmentSizes = array<i32: 1, 0>}> : (index) -> memref<48x48xf16, strided<[48, 1], offset: ?>, #hal.descriptor_type<storage_buffer>>
+  %23 = "memref.assume_alignment"(%22) <{alignment = 64 : i32}> : (memref<48x48xf16, strided<[48, 1], offset: ?>, #hal.descriptor_type<storage_buffer>>) -> memref<48x48xf16, strided<[48, 1], offset: ?>, #hal.descriptor_type<storage_buffer>>
+  %24 = "hal.interface.binding.subspan"(%10) <{alignment = 64 : index, binding = 0 : index, descriptor_flags = 3 : i32, layout = #hal.pipeline.layout<bindings = [#hal.pipeline.binding<storage_buffer, "ReadOnly|Indirect">, #hal.pipeline.binding<storage_buffer, ReadOnly>, #hal.pipeline.binding<storage_buffer, Indirect>], flags = Indirect>, operandSegmentSizes = array<i32: 1, 0>}> : (index) -> memref<6x48x8160xf16, strided<[391680, 8160, 1], offset: ?>, #hal.descriptor_type<storage_buffer>>
+  %25 = "memref.assume_alignment"(%24) <{alignment = 64 : i32}> : (memref<6x48x8160xf16, strided<[391680, 8160, 1], offset: ?>, #hal.descriptor_type<storage_buffer>>) -> memref<6x48x8160xf16, strided<[391680, 8160, 1], offset: ?>, #hal.descriptor_type<storage_buffer>>
+  %26 = "hal.interface.binding.subspan"(%8) <{alignment = 64 : index, binding = 2 : index, descriptor_flags = 2 : i32, layout = #hal.pipeline.layout<bindings = [#hal.pipeline.binding<storage_buffer, "ReadOnly|Indirect">, #hal.pipeline.binding<storage_buffer, ReadOnly>, #hal.pipeline.binding<storage_buffer, Indirect>], flags = Indirect>, operandSegmentSizes = array<i32: 1, 0>}> : (index) -> memref<6x48x8160xf16, strided<[391680, 8160, 1], offset: ?>, #hal.descriptor_type<storage_buffer>>
+  %27 = "memref.assume_alignment"(%26) <{alignment = 64 : i32}> : (memref<6x48x8160xf16, strided<[391680, 8160, 1], offset: ?>, #hal.descriptor_type<storage_buffer>>) -> memref<6x48x8160xf16, strided<[391680, 8160, 1], offset: ?>, #hal.descriptor_type<storage_buffer>>
+  %28 = "gpu.thread_id"() <{dimension = #gpu.dim<x>, upper_bound = 32 : index}> : () -> index
+  %29:2 = "affine.delinearize_index"(%28) <{static_basis = array<i64: 2, 32>}> : (index) -> (index, index)
+  %30 = "gpu.thread_id"() <{dimension = #gpu.dim<y>, upper_bound = 2 : index}> : () -> index
+  %31 = "gpu.thread_id"() <{dimension = #gpu.dim<z>, upper_bound = 1 : index}> : () -> index
+  %32 = "affine.apply"(%30) <{map = affine_map<()[s0] -> (s0 * 16)>}> : (index) -> index
+  %33 = "arith.cmpi"(%32, %6) <{predicate = 2 : i64}> : (index, index) -> i1
+  %34 = "affine.apply"(%28) <{map = affine_map<()[s0] -> (s0 * 8)>}> : (index) -> index
+  %35 = "arith.cmpi"(%34, %5) <{predicate = 2 : i64}> : (index, index) -> i1
+  %36 = "arith.cmpi"(%34, %6) <{predicate = 2 : i64}> : (index, index) -> i1
+  "scf.forall"() <{mapping = [#iree_codegen.workgroup_mapping<z>, #iree_codegen.workgroup_mapping<y>, #iree_codegen.workgroup_mapping<x>], operandSegmentSizes = array<i32: 0, 0, 0, 0>, staticLowerBound = array<i64: 0, 0, 0>, staticStep = array<i64: 1, 16, 32>, staticUpperBound = array<i64: 6, 48, 8160>}> ({
+  ^bb0(%arg0: index, %arg1: index, %arg2: index):
+    "scf.if"(%33) ({
+      %72 = "affine.apply"(%29#0) <{map = affine_map<()[s0] -> (s0 * 16)>}> : (index) -> index
+      "vector.transfer_write"(%1, %15, %31, %32, %72) <{in_bounds = [true, true], operandSegmentSizes = array<i32: 1, 1, 3, 0>, permutation_map = affine_map<(d0, d1, d2) -> (d1, d2)>}> : (vector<16x16xf32>, memref<1x16x36xf32, #gpu.address_space<workgroup>>, index, index, index) -> ()
+      "scf.yield"() : () -> ()
+    }, {
+    }) : (i1) -> ()
+    "scf.for"(%11, %7, %6) ({
+    ^bb0(%arg4: index):
+      "gpu.barrier"() <{address_spaces = [#gpu.address_space<workgroup>], scope = #gpu.barrier_scope<workgroup>}> : () -> ()
+      "scf.for"(%30, %6, %4) ({
+      ^bb0(%arg6: index):
+        "scf.if"(%35) ({
+          %68 = "affine.apply"(%arg0, %31) <{map = affine_map<()[s0, s1] -> (s0 + s1)>}> : (index, index) -> index
+          %69 = "affine.apply"(%arg4, %arg6) <{map = affine_map<()[s0, s1] -> (s0 + s1)>}> : (index, index) -> index
+          %70 = "affine.apply"(%arg2, %28) <{map = affine_map<()[s0, s1] -> (s0 + s1 * 8)>}> : (index, index) -> index
+          %71 = "vector.transfer_read"(%21, %68, %69, %70, %2) <{in_bounds = [true], operandSegmentSizes = array<i32: 1, 3, 1, 0>, permutation_map = affine_map<(d0, d1, d2) -> (d2)>}> : (memref<6x48x8160xf16, #hal.descriptor_type<storage_buffer>>, index, index, index, f16) -> vector<8xf16>
+          "vector.transfer_write"(%71, %16, %31, %arg6, %34) <{in_bounds = [true], operandSegmentSizes = array<i32: 1, 1, 3, 0>, permutation_map = affine_map<(d0, d1, d2) -> (d2)>}> : (vector<8xf16>, memref<1x16x40xf16, #gpu.address_space<workgroup>>, index, index, index) -> ()
+          "scf.yield"() : () -> ()
+        }, {
+        }) : (i1) -> ()
+        "scf.yield"() : () -> ()
+      }) : (index, index, index) -> ()
+      "scf.for"(%30, %6, %4) ({
+      ^bb0(%arg5: index):
+        "scf.if"(%36) ({
+          %65 = "affine.apply"(%arg1, %arg5) <{map = affine_map<()[s0, s1] -> (s0 + s1)>}> : (index, index) -> index
+          %66 = "affine.apply"(%arg4, %28) <{map = affine_map<()[s0, s1] -> (s0 + s1 * 8)>}> : (index, index) -> index
+          %67 = "vector.transfer_read"(%23, %65, %66, %2) <{in_bounds = [true], operandSegmentSizes = array<i32: 1, 2, 1, 0>, permutation_map = affine_map<(d0, d1) -> (d1)>}> : (memref<48x48xf16, strided<[48, 1], offset: ?>, #hal.descriptor_type<storage_buffer>>, index, index, f16) -> vector<8xf16>
+          "vector.transfer_write"(%67, %17, %arg5, %34) <{in_bounds = [true], operandSegmentSizes = array<i32: 1, 1, 2, 0>, permutation_map = affine_map<(d0, d1) -> (d1)>}> : (vector<8xf16>, memref<16x24xf16, #gpu.address_space<workgroup>>, index, index) -> ()
+          "scf.yield"() : () -> ()
+        }, {
+        }) : (i1) -> ()
+        "scf.yield"() : () -> ()
+      }) : (index, index, index) -> ()
+      "gpu.barrier"() <{address_spaces = [#gpu.address_space<workgroup>], scope = #gpu.barrier_scope<workgroup>}> : () -> ()
+      "scf.if"(%33) ({
+        %58 = "affine.apply"(%29#0) <{map = affine_map<()[s0] -> (s0 * 16)>}> : (index) -> index
+        %59 = "vector.transfer_read"(%16, %31, %11, %58, %2) <{in_bounds = [true, true], operandSegmentSizes = array<i32: 1, 3, 1, 0>, permutation_map = affine_map<(d0, d1, d2) -> (d1, d2)>}> : (memref<1x16x40xf16, #gpu.address_space<workgroup>>, index, index, index, f16) -> vector<16x16xf16>
+        %60 = "vector.transfer_read"(%17, %32, %11, %2) <{in_bounds = [true, true], operandSegmentSizes = array<i32: 1, 2, 1, 0>, permutation_map = affine_map<(d0, d1) -> (d0, d1)>}> : (memref<16x24xf16, #gpu.address_space<workgroup>>, index, index, f16) -> vector<16x16xf16>
+        %61 = "vector.transfer_read"(%15, %31, %32, %58, %3) <{in_bounds = [true, true], operandSegmentSizes = array<i32: 1, 3, 1, 0>, permutation_map = affine_map<(d0, d1, d2) -> (d1, d2)>}> : (memref<1x16x36xf32, #gpu.address_space<workgroup>>, index, index, index, f32) -> vector<16x16xf32>
+        %62 = "arith.extf"(%59) : (vector<16x16xf16>) -> vector<16x16xf32>
+        %63 = "arith.extf"(%60) : (vector<16x16xf16>) -> vector<16x16xf32>
+        %64 = "vector.contract"(%62, %63, %61) <{fastmath = #arith.fastmath<none>, indexing_maps = [affine_map<(d0, d1, d2) -> (d2, d1)>, affine_map<(d0, d1, d2) -> (d0, d2)>, affine_map<(d0, d1, d2) -> (d0, d1)>], iterator_types = [#vector.iterator_type<parallel>, #vector.iterator_type<parallel>, #vector.iterator_type<reduction>], kind = #vector.kind<add>}> : (vector<16x16xf32>, vector<16x16xf32>, vector<16x16xf32>) -> vector<16x16xf32>
+        "vector.transfer_write"(%64, %15, %31, %32, %58) <{in_bounds = [true, true], operandSegmentSizes = array<i32: 1, 1, 3, 0>, permutation_map = affine_map<(d0, d1, d2) -> (d1, d2)>}> : (vector<16x16xf32>, memref<1x16x36xf32, #gpu.address_space<workgroup>>, index, index, index) -> ()
+        "scf.yield"() : () -> ()
+      }, {
+      }) : (i1) -> ()
+      "scf.yield"() : () -> ()
+    }) : (index, index, index) -> ()
+    "gpu.barrier"() <{address_spaces = [#gpu.address_space<workgroup>], scope = #gpu.barrier_scope<workgroup>}> : () -> ()
+    "scf.for"(%30, %6, %4) ({
+    ^bb0(%arg3: index):
+      "scf.if"(%35) ({
+        %37 = "vector.transfer_read"(%15, %31, %arg3, %34, %3) <{in_bounds = [true], operandSegmentSizes = array<i32: 1, 3, 1, 0>, permutation_map = affine_map<(d0, d1, d2) -> (d2)>}> : (memref<1x16x36xf32, #gpu.address_space<workgroup>>, index, index, index, f32) -> vector<8xf32>
+        %38 = "affine.apply"(%arg1, %arg3) <{map = affine_map<()[s0, s1] -> (s0 + s1)>}> : (index, index) -> index
+        %39 = "vector.transfer_read"(%18, %38, %2) <{in_bounds = [true], operandSegmentSizes = array<i32: 1, 1, 1, 0>, permutation_map = affine_map<(d0) -> (d0)>}> : (memref<48xf16, #gpu.address_space<constant>>, index, f16) -> vector<1xf16>
+        %40 = "vector.transfer_read"(%19, %38, %2) <{in_bounds = [true], operandSegmentSizes = array<i32: 1, 1, 1, 0>, permutation_map = affine_map<(d0) -> (0)>}> : (memref<48xf16, #gpu.address_space<constant>>, index, f16) -> vector<8xf16>
+        %41 = "affine.apply"(%arg0, %31) <{map = affine_map<()[s0, s1] -> (s0 + s1)>}> : (index, index) -> index
+        %42 = "affine.apply"(%arg2, %28) <{map = affine_map<()[s0, s1] -> (s0 + s1 * 8)>}> : (index, index) -> index
+        %43 = "vector.transfer_read"(%25, %41, %38, %42, %2) <{in_bounds = [true], operandSegmentSizes = array<i32: 1, 3, 1, 0>, permutation_map = affine_map<(d0, d1, d2) -> (d2)>}> : (memref<6x48x8160xf16, strided<[391680, 8160, 1], offset: ?>, #hal.descriptor_type<storage_buffer>>, index, index, index, f16) -> vector<8xf16>
+        %44 = "arith.extf"(%39) : (vector<1xf16>) -> vector<1xf32>
+        %45 = "vector.broadcast"(%44) : (vector<1xf32>) -> vector<8xf32>
+        %46 = "arith.addf"(%37, %45) <{fastmath = #arith.fastmath<none>}> : (vector<8xf32>, vector<8xf32>) -> vector<8xf32>
+        %47 = "arith.truncf"(%46) : (vector<8xf32>) -> vector<8xf16>
+        %48 = "arith.mulf"(%47, %40) <{fastmath = #arith.fastmath<none>}> : (vector<8xf16>, vector<8xf16>) -> vector<8xf16>
+        %49 = "arith.addf"(%48, %43) <{fastmath = #arith.fastmath<none>}> : (vector<8xf16>, vector<8xf16>) -> vector<8xf16>
+        %50 = "arith.cmpf"(%0, %49) <{fastmath = #arith.fastmath<none>, predicate = 4 : i64}> : (vector<8xf16>, vector<8xf16>) -> vector<8xi1>
+        %51 = "arith.select"(%50, %0, %49) : (vector<8xi1>, vector<8xf16>, vector<8xf16>) -> vector<8xf16>
+        %52 = "arith.truncf"(%13) : (f32) -> f16
+        %53 = "vector.broadcast"(%52) : (f16) -> vector<8xf16>
+        %54 = "arith.mulf"(%51, %53) <{fastmath = #arith.fastmath<none>}> : (vector<8xf16>, vector<8xf16>) -> vector<8xf16>
+        %55 = "arith.cmpf"(%0, %49) <{fastmath = #arith.fastmath<none>, predicate = 2 : i64}> : (vector<8xf16>, vector<8xf16>) -> vector<8xi1>
+        %56 = "arith.select"(%55, %0, %49) : (vector<8xi1>, vector<8xf16>, vector<8xf16>) -> vector<8xf16>
+        %57 = "arith.addf"(%56, %54) <{fastmath = #arith.fastmath<none>}> : (vector<8xf16>, vector<8xf16>) -> vector<8xf16>
+        "vector.transfer_write"(%57, %27, %41, %38, %42) <{in_bounds = [true], operandSegmentSizes = array<i32: 1, 1, 3, 0>, permutation_map = affine_map<(d0, d1, d2) -> (d2)>}> : (vector<8xf16>, memref<6x48x8160xf16, strided<[391680, 8160, 1], offset: ?>, #hal.descriptor_type<storage_buffer>>, index, index, index) -> ()
+        "scf.yield"() : () -> ()
+      }, {
+      }) : (i1) -> ()
+      "scf.yield"() : () -> ()
+    }) : (index, index, index) -> ()
+    "gpu.barrier"() <{address_spaces = [#gpu.address_space<workgroup>], scope = #gpu.barrier_scope<workgroup>}> : () -> ()
+    "scf.forall.in_parallel"() ({
+    ^bb0:
+    }) : () -> ()
+  }) : () -> ()
+  "func.return"() : () -> ()
+}) {gpu.known_block_size = array<i32: 32, 2, 1>, hal.executable.target = #hal.executable.target<"vulkan-spirv", "vulkan-spirv-fb", {iree_codegen.target_info = #iree_gpu.target<arch = "sm_89", features = "spirv:v1.6,cap:Shader", wgp = <compute = fp64|fp32|fp16|int64|int32|int16|int8, storage = b64|b32|b16|b8, subgroup = shuffle|arithmetic, dot = dp4xi8toi32, mma = [<NV_MMA_SYNC_F32_16x8x16_F16>, <NV_MMA_SYNC_F16_16x8x16_F16>, <NV_MMA_SYNC_F32_16x8x16_BF16>, <NV_MMA_SYNC_F32_16x8x32_F8E4M3FN>, <NV_MMA_SYNC_F32_16x8x32_F8E5M2>, <NV_WMMA_F32_16x16x16_F16>, <NV_WMMA_F16_16x16x16_F16>], subgroup_size_choices = [32], max_workgroup_sizes = [1024, 1024, 1024], max_thread_count_per_workgroup = 1024, max_workgroup_memory_bytes = 101376, max_workgroup_counts = [2147483647, 65535, 65535]>>}>, iree.spirv.coopmatrix.shape = array<i64: 1, 16, 16, 16>, iree.spirv.coopmatrix.type = [f16, f32], translation_info = #iree_codegen.translation_info<pipeline = #iree_gpu.spirv_pipeline<CooperativeMatrixVectorize> workgroup_size = [32, 2, 1] subgroup_size = 32, {pipeline_depth = 0 : i64, store_stage = 0 : i64}>} : () -> ()
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/port-chaine-nvidia-temporal-drba/iree/current.mlir:40:11: error: failed to run translation of source executable to target executable for backend #hal.executable.target<"vulkan-spirv", "vulkan-spirv-fb", {iree_codegen.target_info = #iree_gpu.target<arch = "sm_89", features = "spirv:v1.6,cap:Shader", wgp = <compute = fp64|fp32|fp16|int64|int32|int16|int8, storage = b64|b32|b16|b8, subgroup = shuffle|arithmetic, dot = dp4xi8toi32, mma = [<NV_MMA_SYNC_F32_16x8x16_F16>, <NV_MMA_SYNC_F16_16x8x16_F16>, <NV_MMA_SYNC_F32_16x8x16_BF16>, <NV_MMA_SYNC_F32_16x8x32_F8E4M3FN>, <NV_MMA_SYNC_F32_16x8x32_F8E5M2>, <NV_WMMA_F32_16x16x16_F16>, <NV_WMMA_F16_16x16x16_F16>], subgroup_size_choices = [32], max_workgroup_sizes = [1024, 1024, 1024], max_thread_count_per_workgroup = 1024, max_workgroup_memory_bytes = 101376, max_workgroup_counts = [2147483647, 65535, 65535]>>}>
+    %36 = torch.operator "onnx.Conv"(%35, %12, %13) {torch.onnx.dilations = [1 : si64, 1 : si64], torch.onnx.group = 1 : si64, torch.onnx.kernel_shape = [1 : si64, 1 : si64], torch.onnx.pads = [0 : si64, 0 : si64, 0 : si64, 0 : si64], torch.onnx.strides = [1 : si64, 1 : si64]} : (!torch.vtensor<[6,48,68,120],f16>, !torch.vtensor<[48,48,1,1],f16>, !torch.vtensor<[48],f16>) -> !torch.vtensor<[6,48,68,120],f16> 
+          ^
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/port-chaine-nvidia-temporal-drba/iree/current.mlir:45:11: error: failed conversion to GPU subgroup MMA ops
+    %41 = torch.operator "onnx.Conv"(%40, %17, %18) {torch.onnx.dilations = [1 : si64, 1 : si64], torch.onnx.group = 1 : si64, torch.onnx.kernel_shape = [1 : si64, 1 : si64], torch.onnx.pads = [0 : si64, 0 : si64, 0 : si64, 0 : si64], torch.onnx.strides = [1 : si64, 1 : si64]} : (!torch.vtensor<[6,48,68,120],f16>, !torch.vtensor<[48,48,1,1],f16>, !torch.vtensor<[48],f16>) -> !torch.vtensor<[6,48,68,120],f16> 
+          ^
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/port-chaine-nvidia-temporal-drba/iree/current.mlir:45:11: note: see current operation: 
+"func.func"() <{function_type = () -> (), sym_name = "bloc2$async_dispatch_11_matmul_like_6x48x8160x48_f16xf16xf32"}> ({
+  %0 = "arith.constant"() <{value = dense<0.000000e+00> : vector<8xf16>}> : () -> vector<8xf16>
+  %1 = "arith.constant"() <{value = dense<0.000000e+00> : vector<16x16xf32>}> : () -> vector<16x16xf32>
+  %2 = "ub.poison"() <{value = #ub.poison}> : () -> f16
+  %3 = "ub.poison"() <{value = #ub.poison}> : () -> f32
+  %4 = "arith.constant"() <{value = 2 : index}> : () -> index
+  %5 = "arith.constant"() <{value = 32 : index}> : () -> index
+  %6 = "arith.constant"() <{value = 16 : index}> : () -> index
+  %7 = "arith.constant"() <{value = 48 : index}> : () -> index
+  %8 = "arith.constant"() <{value = 4700160 : index}> : () -> index
+  %9 = "arith.constant"() <{value = 4608 : index}> : () -> index
+  %10 = "arith.constant"() <{value = 9400320 : index}> : () -> index
+  %11 = "arith.constant"() <{value = 0 : index}> : () -> index
+  %12 = "arith.constant"() <{value = dense_resource<__elided__> : tensor<48xf16>}> : () -> tensor<48xf16>
+  %13 = "arith.constant"() <{value = 2.000000e-01 : f32}> : () -> f32
+  %14 = "arith.constant"() <{value = dense_resource<__elided__> : tensor<48xf16>}> : () -> tensor<48xf16>
+  %15 = "memref.alloc"() <{operandSegmentSizes = array<i32: 0, 0>}> : () -> memref<1x16x36xf32, #gpu.address_space<workgroup>>
+  %16 = "memref.alloc"() <{operandSegmentSizes = array<i32: 0, 0>}> : () -> memref<1x16x40xf16, #gpu.address_space<workgroup>>
+  %17 = "memref.alloc"() <{operandSegmentSizes = array<i32: 0, 0>}> : () -> memref<16x24xf16, #gpu.address_space<workgroup>>
+  %18 = "bufferization.to_buffer"(%14) <{read_only}> : (tensor<48xf16>) -> memref<48xf16, #gpu.address_space<constant>>
+  %19 = "bufferization.to_buffer"(%12) <{read_only}> : (tensor<48xf16>) -> memref<48xf16, #gpu.address_space<constant>>
+  %20 = "hal.interface.binding.subspan"(%11) <{alignment = 64 : index, binding = 0 : index, descriptor_flags = 3 : i32, layout = #hal.pipeline.layout<bindings = [#hal.pipeline.binding<storage_buffer, "ReadOnly|Indirect">, #hal.pipeline.binding<storage_buffer, ReadOnly>, #hal.pipeline.binding<storage_buffer, Indirect>], flags = Indirect>, operandSegmentSizes = array<i32: 1, 0>}> : (index) -> memref<6x48x8160xf16, #hal.descriptor_type<storage_buffer>>
+  %21 = "memref.assume_alignment"(%20) <{alignment = 64 : i32}> : (memref<6x48x8160xf16, #hal.descriptor_type<storage_buffer>>) -> memref<6x48x8160xf16, #hal.descriptor_type<storage_buffer>>
+  %22 = "hal.interface.binding.subspan"(%9) <{alignment = 64 : index, binding = 1 : index, descriptor_flags = 1 : i32, layout = #hal.pipeline.layout<bindings = [#hal.pipeline.binding<storage_buffer, "ReadOnly|Indirect">, #hal.pipeline.binding<storage_buffer, ReadOnly>, #hal.pipeline.binding<storage_buffer, Indirect>], flags = Indirect>, operandSegmentSizes = array<i32: 1, 0>}> : (index) -> memref<48x48xf16, strided<[48, 1], offset: ?>, #hal.descriptor_type<storage_buffer>>
+  %23 = "memref.assume_alignment"(%22) <{alignment = 64 : i32}> : (memref<48x48xf16, strided<[48, 1], offset: ?>, #hal.descriptor_type<storage_buffer>>) -> memref<48x48xf16, strided<[48, 1], offset: ?>, #hal.descriptor_type<storage_buffer>>
+  %24 = "hal.interface.binding.subspan"(%10) <{alignment = 64 : index, binding = 0 : index, descriptor_flags = 3 : i32, layout = #hal.pipeline.layout<bindings = [#hal.pipeline.binding<storage_buffer, "ReadOnly|Indirect">, #hal.pipeline.binding<storage_buffer, ReadOnly>, #hal.pipeline.binding<storage_buffer, Indirect>], flags = Indirect>, operandSegmentSizes = array<i32: 1, 0>}> : (index) -> memref<6x48x8160xf16, strided<[391680, 8160, 1], offset: ?>, #hal.descriptor_type<storage_buffer>>
+  %25 = "memref.assume_alignment"(%24) <{alignment = 64 : i32}> : (memref<6x48x8160xf16, strided<[391680, 8160, 1], offset: ?>, #hal.descriptor_type<storage_buffer>>) -> memref<6x48x8160xf16, strided<[391680, 8160, 1], offset: ?>, #hal.descriptor_type<storage_buffer>>
+  %26 = "hal.interface.binding.subspan"(%8) <{alignment = 64 : index, binding = 2 : index, descriptor_flags = 2 : i32, layout = #hal.pipeline.layout<bindings = [#hal.pipeline.binding<storage_buffer, "ReadOnly|Indirect">, #hal.pipeline.binding<storage_buffer, ReadOnly>, #hal.pipeline.binding<storage_buffer, Indirect>], flags = Indirect>, operandSegmentSizes = array<i32: 1, 0>}> : (index) -> memref<6x48x8160xf16, strided<[391680, 8160, 1], offset: ?>, #hal.descriptor_type<storage_buffer>>
+  %27 = "memref.assume_alignment"(%26) <{alignment = 64 : i32}> : (memref<6x48x8160xf16, strided<[391680, 8160, 1], offset: ?>, #hal.descriptor_type<storage_buffer>>) -> memref<6x48x8160xf16, strided<[391680, 8160, 1], offset: ?>, #hal.descriptor_type<storage_buffer>>
+  %28 = "gpu.thread_id"() <{dimension = #gpu.dim<x>, upper_bound = 32 : index}> : () -> index
+  %29:2 = "affine.delinearize_index"(%28) <{static_basis = array<i64: 2, 32>}> : (index) -> (index, index)
+  %30 = "gpu.thread_id"() <{dimension = #gpu.dim<y>, upper_bound = 2 : index}> : () -> index
+  %31 = "gpu.thread_id"() <{dimension = #gpu.dim<z>, upper_bound = 1 : index}> : () -> index
+  %32 = "affine.apply"(%30) <{map = affine_map<()[s0] -> (s0 * 16)>}> : (index) -> index
+  %33 = "arith.cmpi"(%32, %6) <{predicate = 2 : i64}> : (index, index) -> i1
+  %34 = "affine.apply"(%28) <{map = affine_map<()[s0] -> (s0 * 8)>}> : (index) -> index
+  %35 = "arith.cmpi"(%34, %5) <{predicate = 2 : i64}> : (index, index) -> i1
+  %36 = "arith.cmpi"(%34, %6) <{predicate = 2 : i64}> : (index, index) -> i1
+  "scf.forall"() <{mapping = [#iree_codegen.workgroup_mapping<z>, #iree_codegen.workgroup_mapping<y>, #iree_codegen.workgroup_mapping<x>], operandSegmentSizes = array<i32: 0, 0, 0, 0>, staticLowerBound = array<i64: 0, 0, 0>, staticStep = array<i64: 1, 16, 32>, staticUpperBound = array<i64: 6, 48, 8160>}> ({
+  ^bb0(%arg0: index, %arg1: index, %arg2: index):
+    "scf.if"(%33) ({
+      %72 = "affine.apply"(%29#0) <{map = affine_map<()[s0] -> (s0 * 16)>}> : (index) -> index
+      "vector.transfer_write"(%1, %15, %31, %32, %72) <{in_bounds = [true, true], operandSegmentSizes = array<i32: 1, 1, 3, 0>, permutation_map = affine_map<(d0, d1, d2) -> (d1, d2)>}> : (vector<16x16xf32>, memref<1x16x36xf32, #gpu.address_space<workgroup>>, index, index, index) -> ()
+      "scf.yield"() : () -> ()
+    }, {
+    }) : (i1) -> ()
+    "scf.for"(%11, %7, %6) ({
+    ^bb0(%arg4: index):
+      "gpu.barrier"() <{address_spaces = [#gpu.address_space<workgroup>], scope = #gpu.barrier_scope<workgroup>}> : () -> ()
+      "scf.for"(%30, %6, %4) ({
+      ^bb0(%arg6: index):
+        "scf.if"(%35) ({
+          %68 = "affine.apply"(%arg0, %31) <{map = affine_map<()[s0, s1] -> (s0 + s1)>}> : (index, index) -> index
+          %69 = "affine.apply"(%arg4, %arg6) <{map = affine_map<()[s0, s1] -> (s0 + s1)>}> : (index, index) -> index
+          %70 = "affine.apply"(%arg2, %28) <{map = affine_map<()[s0, s1] -> (s0 + s1 * 8)>}> : (index, index) -> index
+          %71 = "vector.transfer_read"(%21, %68, %69, %70, %2) <{in_bounds = [true], operandSegmentSizes = array<i32: 1, 3, 1, 0>, permutation_map = affine_map<(d0, d1, d2) -> (d2)>}> : (memref<6x48x8160xf16, #hal.descriptor_type<storage_buffer>>, index, index, index, f16) -> vector<8xf16>
+          "vector.transfer_write"(%71, %16, %31, %arg6, %34) <{in_bounds = [true], operandSegmentSizes = array<i32: 1, 1, 3, 0>, permutation_map = affine_map<(d0, d1, d2) -> (d2)>}> : (vector<8xf16>, memref<1x16x40xf16, #gpu.address_space<workgroup>>, index, index, index) -> ()
+          "scf.yield"() : () -> ()
+        }, {
+        }) : (i1) -> ()
+        "scf.yield"() : () -> ()
+      }) : (index, index, index) -> ()
+      "scf.for"(%30, %6, %4) ({
+      ^bb0(%arg5: index):
+        "scf.if"(%36) ({
+          %65 = "affine.apply"(%arg1, %arg5) <{map = affine_map<()[s0, s1] -> (s0 + s1)>}> : (index, index) -> index
+          %66 = "affine.apply"(%arg4, %28) <{map = affine_map<()[s0, s1] -> (s0 + s1 * 8)>}> : (index, index) -> index
+          %67 = "vector.transfer_read"(%23, %65, %66, %2) <{in_bounds = [true], operandSegmentSizes = array<i32: 1, 2, 1, 0>, permutation_map = affine_map<(d0, d1) -> (d1)>}> : (memref<48x48xf16, strided<[48, 1], offset: ?>, #hal.descriptor_type<storage_buffer>>, index, index, f16) -> vector<8xf16>
+          "vector.transfer_write"(%67, %17, %arg5, %34) <{in_bounds = [true], operandSegmentSizes = array<i32: 1, 1, 2, 0>, permutation_map = affine_map<(d0, d1) -> (d1)>}> : (vector<8xf16>, memref<16x24xf16, #gpu.address_space<workgroup>>, index, index) -> ()
+          "scf.yield"() : () -> ()
+        }, {
+        }) : (i1) -> ()
+        "scf.yield"() : () -> ()
+      }) : (index, index, index) -> ()
+      "gpu.barrier"() <{address_spaces = [#gpu.address_space<workgroup>], scope = #gpu.barrier_scope<workgroup>}> : () -> ()
+      "scf.if"(%33) ({
+        %58 = "affine.apply"(%29#0) <{map = affine_map<()[s0] -> (s0 * 16)>}> : (index) -> index
+        %59 = "vector.transfer_read"(%16, %31, %11, %58, %2) <{in_bounds = [true, true], operandSegmentSizes = array<i32: 1, 3, 1, 0>, permutation_map = affine_map<(d0, d1, d2) -> (d1, d2)>}> : (memref<1x16x40xf16, #gpu.address_space<workgroup>>, index, index, index, f16) -> vector<16x16xf16>
+        %60 = "vector.transfer_read"(%17, %32, %11, %2) <{in_bounds = [true, true], operandSegmentSizes = array<i32: 1, 2, 1, 0>, permutation_map = affine_map<(d0, d1) -> (d0, d1)>}> : (memref<16x24xf16, #gpu.address_space<workgroup>>, index, index, f16) -> vector<16x16xf16>
+        %61 = "vector.transfer_read"(%15, %31, %32, %58, %3) <{in_bounds = [true, true], operandSegmentSizes = array<i32: 1, 3, 1, 0>, permutation_map = affine_map<(d0, d1, d2) -> (d1, d2)>}> : (memref<1x16x36xf32, #gpu.address_space<workgroup>>, index, index, index, f32) -> vector<16x16xf32>
+        %62 = "arith.extf"(%59) : (vector<16x16xf16>) -> vector<16x16xf32>
+        %63 = "arith.extf"(%60) : (vector<16x16xf16>) -> vector<16x16xf32>
+        %64 = "vector.contract"(%62, %63, %61) <{fastmath = #arith.fastmath<none>, indexing_maps = [affine_map<(d0, d1, d2) -> (d2, d1)>, affine_map<(d0, d1, d2) -> (d0, d2)>, affine_map<(d0, d1, d2) -> (d0, d1)>], iterator_types = [#vector.iterator_type<parallel>, #vector.iterator_type<parallel>, #vector.iterator_type<reduction>], kind = #vector.kind<add>}> : (vector<16x16xf32>, vector<16x16xf32>, vector<16x16xf32>) -> vector<16x16xf32>
+        "vector.transfer_write"(%64, %15, %31, %32, %58) <{in_bounds = [true, true], operandSegmentSizes = array<i32: 1, 1, 3, 0>, permutation_map = affine_map<(d0, d1, d2) -> (d1, d2)>}> : (vector<16x16xf32>, memref<1x16x36xf32, #gpu.address_space<workgroup>>, index, index, index) -> ()
+        "scf.yield"() : () -> ()
+      }, {
+      }) : (i1) -> ()
+      "scf.yield"() : () -> ()
+    }) : (index, index, index) -> ()
+    "gpu.barrier"() <{address_spaces = [#gpu.address_space<workgroup>], scope = #gpu.barrier_scope<workgroup>}> : () -> ()
+    "scf.for"(%30, %6, %4) ({
+    ^bb0(%arg3: index):
+      "scf.if"(%35) ({
+        %37 = "vector.transfer_read"(%15, %31, %arg3, %34, %3) <{in_bounds = [true], operandSegmentSizes = array<i32: 1, 3, 1, 0>, permutation_map = affine_map<(d0, d1, d2) -> (d2)>}> : (memref<1x16x36xf32, #gpu.address_space<workgroup>>, index, index, index, f32) -> vector<8xf32>
+        %38 = "affine.apply"(%arg1, %arg3) <{map = affine_map<()[s0, s1] -> (s0 + s1)>}> : (index, index) -> index
+        %39 = "vector.transfer_read"(%18, %38, %2) <{in_bounds = [true], operandSegmentSizes = array<i32: 1, 1, 1, 0>, permutation_map = affine_map<(d0) -> (d0)>}> : (memref<48xf16, #gpu.address_space<constant>>, index, f16) -> vector<1xf16>
+        %40 = "vector.transfer_read"(%19, %38, %2) <{in_bounds = [true], operandSegmentSizes = array<i32: 1, 1, 1, 0>, permutation_map = affine_map<(d0) -> (0)>}> : (memref<48xf16, #gpu.address_space<constant>>, index, f16) -> vector<8xf16>
+        %41 = "affine.apply"(%arg0, %31) <{map = affine_map<()[s0, s1] -> (s0 + s1)>}> : (index, index) -> index
+        %42 = "affine.apply"(%arg2, %28) <{map = affine_map<()[s0, s1] -> (s0 + s1 * 8)>}> : (index, index) -> index
+        %43 = "vector.transfer_read"(%25, %41, %38, %42, %2) <{in_bounds = [true], operandSegmentSizes = array<i32: 1, 3, 1, 0>, permutation_map = affine_map<(d0, d1, d2) -> (d2)>}> : (memref<6x48x8160xf16, strided<[391680, 8160, 1], offset: ?>, #hal.descriptor_type<storage_buffer>>, index, index, index, f16) -> vector<8xf16>
+        %44 = "arith.extf"(%39) : (vector<1xf16>) -> vector<1xf32>
+        %45 = "vector.broadcast"(%44) : (vector<1xf32>) -> vector<8xf32>
+        %46 = "arith.addf"(%37, %45) <{fastmath = #arith.fastmath<none>}> : (vector<8xf32>, vector<8xf32>) -> vector<8xf32>
+        %47 = "arith.truncf"(%46) : (vector<8xf32>) -> vector<8xf16>
+        %48 = "arith.mulf"(%47, %40) <{fastmath = #arith.fastmath<none>}> : (vector<8xf16>, vector<8xf16>) -> vector<8xf16>
+        %49 = "arith.addf"(%48, %43) <{fastmath = #arith.fastmath<none>}> : (vector<8xf16>, vector<8xf16>) -> vector<8xf16>
+        %50 = "arith.cmpf"(%0, %49) <{fastmath = #arith.fastmath<none>, predicate = 4 : i64}> : (vector<8xf16>, vector<8xf16>) -> vector<8xi1>
+        %51 = "arith.select"(%50, %0, %49) : (vector<8xi1>, vector<8xf16>, vector<8xf16>) -> vector<8xf16>
+        %52 = "arith.truncf"(%13) : (f32) -> f16
+        %53 = "vector.broadcast"(%52) : (f16) -> vector<8xf16>
+        %54 = "arith.mulf"(%51, %53) <{fastmath = #arith.fastmath<none>}> : (vector<8xf16>, vector<8xf16>) -> vector<8xf16>
+        %55 = "arith.cmpf"(%0, %49) <{fastmath = #arith.fastmath<none>, predicate = 2 : i64}> : (vector<8xf16>, vector<8xf16>) -> vector<8xi1>
+        %56 = "arith.select"(%55, %0, %49) : (vector<8xi1>, vector<8xf16>, vector<8xf16>) -> vector<8xf16>
+        %57 = "arith.addf"(%56, %54) <{fastmath = #arith.fastmath<none>}> : (vector<8xf16>, vector<8xf16>) -> vector<8xf16>
+        "vector.transfer_write"(%57, %27, %41, %38, %42) <{in_bounds = [true], operandSegmentSizes = array<i32: 1, 1, 3, 0>, permutation_map = affine_map<(d0, d1, d2) -> (d2)>}> : (vector<8xf16>, memref<6x48x8160xf16, strided<[391680, 8160, 1], offset: ?>, #hal.descriptor_type<storage_buffer>>, index, index, index) -> ()
+        "scf.yield"() : () -> ()
+      }, {
+      }) : (i1) -> ()
+      "scf.yield"() : () -> ()
+    }) : (index, index, index) -> ()
+    "gpu.barrier"() <{address_spaces = [#gpu.address_space<workgroup>], scope = #gpu.barrier_scope<workgroup>}> : () -> ()
+    "scf.forall.in_parallel"() ({
+    ^bb0:
+    }) : () -> ()
+  }) : () -> ()
+  "func.return"() : () -> ()
+}) {gpu.known_block_size = array<i32: 32, 2, 1>, hal.executable.target = #hal.executable.target<"vulkan-spirv", "vulkan-spirv-bda-v1", {iree_codegen.target_info = #iree_gpu.target<arch = "sm_89", features = "spirv:v1.6,cap:Shader,cap:Int64,cap:PhysicalStorageBufferAddresses,ext:SPV_KHR_physical_storage_buffer", wgp = <compute = fp64|fp32|fp16|int64|int32|int16|int8, storage = b64|b32|b16|b8, subgroup = shuffle|arithmetic, dot = dp4xi8toi32, mma = [<NV_MMA_SYNC_F32_16x8x16_F16>, <NV_MMA_SYNC_F16_16x8x16_F16>, <NV_MMA_SYNC_F32_16x8x16_BF16>, <NV_MMA_SYNC_F32_16x8x32_F8E4M3FN>, <NV_MMA_SYNC_F32_16x8x32_F8E5M2>, <NV_WMMA_F32_16x16x16_F16>, <NV_WMMA_F16_16x16x16_F16>], subgroup_size_choices = [32], max_workgroup_sizes = [1024, 1024, 1024], max_thread_count_per_workgroup = 1024, max_workgroup_memory_bytes = 101376, max_workgroup_counts = [2147483647, 65535, 65535]>>}>, iree.spirv.coopmatrix.shape = array<i64: 1, 16, 16, 16>, iree.spirv.coopmatrix.type = [f16, f32], translation_info = #iree_codegen.translation_info<pipeline = #iree_gpu.spirv_pipeline<CooperativeMatrixVectorize> workgroup_size = [32, 2, 1] subgroup_size = 32, {pipeline_depth = 0 : i64, store_stage = 0 : i64}>} : () -> ()
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/port-chaine-nvidia-temporal-drba/iree/current.mlir:45:11: error: failed to run translation of source executable to target executable for backend #hal.executable.target<"vulkan-spirv", "vulkan-spirv-bda-v1", {iree_codegen.target_info = #iree_gpu.target<arch = "sm_89", features = "spirv:v1.6,cap:Shader,cap:Int64,cap:PhysicalStorageBufferAddresses,ext:SPV_KHR_physical_storage_buffer", wgp = <compute = fp64|fp32|fp16|int64|int32|int16|int8, storage = b64|b32|b16|b8, subgroup = shuffle|arithmetic, dot = dp4xi8toi32, mma = [<NV_MMA_SYNC_F32_16x8x16_F16>, <NV_MMA_SYNC_F16_16x8x16_F16>, <NV_MMA_SYNC_F32_16x8x16_BF16>, <NV_MMA_SYNC_F32_16x8x32_F8E4M3FN>, <NV_MMA_SYNC_F32_16x8x32_F8E5M2>, <NV_WMMA_F32_16x16x16_F16>, <NV_WMMA_F16_16x16x16_F16>], subgroup_size_choices = [32], max_workgroup_sizes = [1024, 1024, 1024], max_thread_count_per_workgroup = 1024, max_workgroup_memory_bytes = 101376, max_workgroup_counts = [2147483647, 65535, 65535]>>}>
+    %41 = torch.operator "onnx.Conv"(%40, %17, %18) {torch.onnx.dilations = [1 : si64, 1 : si64], torch.onnx.group = 1 : si64, torch.onnx.kernel_shape = [1 : si64, 1 : si64], torch.onnx.pads = [0 : si64, 0 : si64, 0 : si64, 0 : si64], torch.onnx.strides = [1 : si64, 1 : si64]} : (!torch.vtensor<[6,48,68,120],f16>, !torch.vtensor<[48,48,1,1],f16>, !torch.vtensor<[48],f16>) -> !torch.vtensor<[6,48,68,120],f16> 
+          ^
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/port-chaine-nvidia-temporal-drba/iree/current.mlir:45:11: error: failed conversion to GPU subgroup MMA ops
+    %41 = torch.operator "onnx.Conv"(%40, %17, %18) {torch.onnx.dilations = [1 : si64, 1 : si64], torch.onnx.group = 1 : si64, torch.onnx.kernel_shape = [1 : si64, 1 : si64], torch.onnx.pads = [0 : si64, 0 : si64, 0 : si64, 0 : si64], torch.onnx.strides = [1 : si64, 1 : si64]} : (!torch.vtensor<[6,48,68,120],f16>, !torch.vtensor<[48,48,1,1],f16>, !torch.vtensor<[48],f16>) -> !torch.vtensor<[6,48,68,120],f16> 
+          ^
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/port-chaine-nvidia-temporal-drba/iree/current.mlir:45:11: note: see current operation: 
+"func.func"() <{function_type = () -> (), sym_name = "bloc2$async_dispatch_11_matmul_like_6x48x8160x48_f16xf16xf32"}> ({
+  %0 = "arith.constant"() <{value = dense<0.000000e+00> : vector<8xf16>}> : () -> vector<8xf16>
+  %1 = "arith.constant"() <{value = dense<0.000000e+00> : vector<16x16xf32>}> : () -> vector<16x16xf32>
+  %2 = "ub.poison"() <{value = #ub.poison}> : () -> f16
+  %3 = "ub.poison"() <{value = #ub.poison}> : () -> f32
+  %4 = "arith.constant"() <{value = 2 : index}> : () -> index
+  %5 = "arith.constant"() <{value = 32 : index}> : () -> index
+  %6 = "arith.constant"() <{value = 16 : index}> : () -> index
+  %7 = "arith.constant"() <{value = 48 : index}> : () -> index
+  %8 = "arith.constant"() <{value = 4700160 : index}> : () -> index
+  %9 = "arith.constant"() <{value = 4608 : index}> : () -> index
+  %10 = "arith.constant"() <{value = 9400320 : index}> : () -> index
+  %11 = "arith.constant"() <{value = 0 : index}> : () -> index
+  %12 = "arith.constant"() <{value = dense_resource<__elided__> : tensor<48xf16>}> : () -> tensor<48xf16>
+  %13 = "arith.constant"() <{value = 2.000000e-01 : f32}> : () -> f32
+  %14 = "arith.constant"() <{value = dense_resource<__elided__> : tensor<48xf16>}> : () -> tensor<48xf16>
+  %15 = "memref.alloc"() <{operandSegmentSizes = array<i32: 0, 0>}> : () -> memref<1x16x36xf32, #gpu.address_space<workgroup>>
+  %16 = "memref.alloc"() <{operandSegmentSizes = array<i32: 0, 0>}> : () -> memref<1x16x40xf16, #gpu.address_space<workgroup>>
+  %17 = "memref.alloc"() <{operandSegmentSizes = array<i32: 0, 0>}> : () -> memref<16x24xf16, #gpu.address_space<workgroup>>
+  %18 = "bufferization.to_buffer"(%14) <{read_only}> : (tensor<48xf16>) -> memref<48xf16, #gpu.address_space<constant>>
+  %19 = "bufferization.to_buffer"(%12) <{read_only}> : (tensor<48xf16>) -> memref<48xf16, #gpu.address_space<constant>>
+  %20 = "hal.interface.binding.subspan"(%11) <{alignment = 64 : index, binding = 0 : index, descriptor_flags = 3 : i32, layout = #hal.pipeline.layout<bindings = [#hal.pipeline.binding<storage_buffer, "ReadOnly|Indirect">, #hal.pipeline.binding<storage_buffer, ReadOnly>, #hal.pipeline.binding<storage_buffer, Indirect>], flags = Indirect>, operandSegmentSizes = array<i32: 1, 0>}> : (index) -> memref<6x48x8160xf16, #hal.descriptor_type<storage_buffer>>
+  %21 = "memref.assume_alignment"(%20) <{alignment = 64 : i32}> : (memref<6x48x8160xf16, #hal.descriptor_type<storage_buffer>>) -> memref<6x48x8160xf16, #hal.descriptor_type<storage_buffer>>
+  %22 = "hal.interface.binding.subspan"(%9) <{alignment = 64 : index, binding = 1 : index, descriptor_flags = 1 : i32, layout = #hal.pipeline.layout<bindings = [#hal.pipeline.binding<storage_buffer, "ReadOnly|Indirect">, #hal.pipeline.binding<storage_buffer, ReadOnly>, #hal.pipeline.binding<storage_buffer, Indirect>], flags = Indirect>, operandSegmentSizes = array<i32: 1, 0>}> : (index) -> memref<48x48xf16, strided<[48, 1], offset: ?>, #hal.descriptor_type<storage_buffer>>
+  %23 = "memref.assume_alignment"(%22) <{alignment = 64 : i32}> : (memref<48x48xf16, strided<[48, 1], offset: ?>, #hal.descriptor_type<storage_buffer>>) -> memref<48x48xf16, strided<[48, 1], offset: ?>, #hal.descriptor_type<storage_buffer>>
+  %24 = "hal.interface.binding.subspan"(%10) <{alignment = 64 : index, binding = 0 : index, descriptor_flags = 3 : i32, layout = #hal.pipeline.layout<bindings = [#hal.pipeline.binding<storage_buffer, "ReadOnly|Indirect">, #hal.pipeline.binding<storage_buffer, ReadOnly>, #hal.pipeline.binding<storage_buffer, Indirect>], flags = Indirect>, operandSegmentSizes = array<i32: 1, 0>}> : (index) -> memref<6x48x8160xf16, strided<[391680, 8160, 1], offset: ?>, #hal.descriptor_type<storage_buffer>>
+  %25 = "memref.assume_alignment"(%24) <{alignment = 64 : i32}> : (memref<6x48x8160xf16, strided<[391680, 8160, 1], offset: ?>, #hal.descriptor_type<storage_buffer>>) -> memref<6x48x8160xf16, strided<[391680, 8160, 1], offset: ?>, #hal.descriptor_type<storage_buffer>>
+  %26 = "hal.interface.binding.subspan"(%8) <{alignment = 64 : index, binding = 2 : index, descriptor_flags = 2 : i32, layout = #hal.pipeline.layout<bindings = [#hal.pipeline.binding<storage_buffer, "ReadOnly|Indirect">, #hal.pipeline.binding<storage_buffer, ReadOnly>, #hal.pipeline.binding<storage_buffer, Indirect>], flags = Indirect>, operandSegmentSizes = array<i32: 1, 0>}> : (index) -> memref<6x48x8160xf16, strided<[391680, 8160, 1], offset: ?>, #hal.descriptor_type<storage_buffer>>
+  %27 = "memref.assume_alignment"(%26) <{alignment = 64 : i32}> : (memref<6x48x8160xf16, strided<[391680, 8160, 1], offset: ?>, #hal.descriptor_type<storage_buffer>>) -> memref<6x48x8160xf16, strided<[391680, 8160, 1], offset: ?>, #hal.descriptor_type<storage_buffer>>
+  %28 = "gpu.thread_id"() <{dimension = #gpu.dim<x>, upper_bound = 32 : index}> : () -> index
+  %29:2 = "affine.delinearize_index"(%28) <{static_basis = array<i64: 2, 32>}> : (index) -> (index, index)
+  %30 = "gpu.thread_id"() <{dimension = #gpu.dim<y>, upper_bound = 2 : index}> : () -> index
+  %31 = "gpu.thread_id"() <{dimension = #gpu.dim<z>, upper_bound = 1 : index}> : () -> index
+  %32 = "affine.apply"(%30) <{map = affine_map<()[s0] -> (s0 * 16)>}> : (index) -> index
+  %33 = "arith.cmpi"(%32, %6) <{predicate = 2 : i64}> : (index, index) -> i1
+  %34 = "affine.apply"(%28) <{map = affine_map<()[s0] -> (s0 * 8)>}> : (index) -> index
+  %35 = "arith.cmpi"(%34, %5) <{predicate = 2 : i64}> : (index, index) -> i1
+  %36 = "arith.cmpi"(%34, %6) <{predicate = 2 : i64}> : (index, index) -> i1
+  "scf.forall"() <{mapping = [#iree_codegen.workgroup_mapping<z>, #iree_codegen.workgroup_mapping<y>, #iree_codegen.workgroup_mapping<x>], operandSegmentSizes = array<i32: 0, 0, 0, 0>, staticLowerBound = array<i64: 0, 0, 0>, staticStep = array<i64: 1, 16, 32>, staticUpperBound = array<i64: 6, 48, 8160>}> ({
+  ^bb0(%arg0: index, %arg1: index, %arg2: index):
+    "scf.if"(%33) ({
+      %72 = "affine.apply"(%29#0) <{map = affine_map<()[s0] -> (s0 * 16)>}> : (index) -> index
+      "vector.transfer_write"(%1, %15, %31, %32, %72) <{in_bounds = [true, true], operandSegmentSizes = array<i32: 1, 1, 3, 0>, permutation_map = affine_map<(d0, d1, d2) -> (d1, d2)>}> : (vector<16x16xf32>, memref<1x16x36xf32, #gpu.address_space<workgroup>>, index, index, index) -> ()
+      "scf.yield"() : () -> ()
+    }, {
+    }) : (i1) -> ()
+    "scf.for"(%11, %7, %6) ({
+    ^bb0(%arg4: index):
+      "gpu.barrier"() <{address_spaces = [#gpu.address_space<workgroup>], scope = #gpu.barrier_scope<workgroup>}> : () -> ()
+      "scf.for"(%30, %6, %4) ({
+      ^bb0(%arg6: index):
+        "scf.if"(%35) ({
+          %68 = "affine.apply"(%arg0, %31) <{map = affine_map<()[s0, s1] -> (s0 + s1)>}> : (index, index) -> index
+          %69 = "affine.apply"(%arg4, %arg6) <{map = affine_map<()[s0, s1] -> (s0 + s1)>}> : (index, index) -> index
+          %70 = "affine.apply"(%arg2, %28) <{map = affine_map<()[s0, s1] -> (s0 + s1 * 8)>}> : (index, index) -> index
+          %71 = "vector.transfer_read"(%21, %68, %69, %70, %2) <{in_bounds = [true], operandSegmentSizes = array<i32: 1, 3, 1, 0>, permutation_map = affine_map<(d0, d1, d2) -> (d2)>}> : (memref<6x48x8160xf16, #hal.descriptor_type<storage_buffer>>, index, index, index, f16) -> vector<8xf16>
+          "vector.transfer_write"(%71, %16, %31, %arg6, %34) <{in_bounds = [true], operandSegmentSizes = array<i32: 1, 1, 3, 0>, permutation_map = affine_map<(d0, d1, d2) -> (d2)>}> : (vector<8xf16>, memref<1x16x40xf16, #gpu.address_space<workgroup>>, index, index, index) -> ()
+          "scf.yield"() : () -> ()
+        }, {
+        }) : (i1) -> ()
+        "scf.yield"() : () -> ()
+      }) : (index, index, index) -> ()
+      "scf.for"(%30, %6, %4) ({
+      ^bb0(%arg5: index):
+        "scf.if"(%36) ({
+          %65 = "affine.apply"(%arg1, %arg5) <{map = affine_map<()[s0, s1] -> (s0 + s1)>}> : (index, index) -> index
+          %66 = "affine.apply"(%arg4, %28) <{map = affine_map<()[s0, s1] -> (s0 + s1 * 8)>}> : (index, index) -> index
+          %67 = "vector.transfer_read"(%23, %65, %66, %2) <{in_bounds = [true], operandSegmentSizes = array<i32: 1, 2, 1, 0>, permutation_map = affine_map<(d0, d1) -> (d1)>}> : (memref<48x48xf16, strided<[48, 1], offset: ?>, #hal.descriptor_type<storage_buffer>>, index, index, f16) -> vector<8xf16>
+          "vector.transfer_write"(%67, %17, %arg5, %34) <{in_bounds = [true], operandSegmentSizes = array<i32: 1, 1, 2, 0>, permutation_map = affine_map<(d0, d1) -> (d1)>}> : (vector<8xf16>, memref<16x24xf16, #gpu.address_space<workgroup>>, index, index) -> ()
+          "scf.yield"() : () -> ()
+        }, {
+        }) : (i1) -> ()
+        "scf.yield"() : () -> ()
+      }) : (index, index, index) -> ()
+      "gpu.barrier"() <{address_spaces = [#gpu.address_space<workgroup>], scope = #gpu.barrier_scope<workgroup>}> : () -> ()
+      "scf.if"(%33) ({
+        %58 = "affine.apply"(%29#0) <{map = affine_map<()[s0] -> (s0 * 16)>}> : (index) -> index
+        %59 = "vector.transfer_read"(%16, %31, %11, %58, %2) <{in_bounds = [true, true], operandSegmentSizes = array<i32: 1, 3, 1, 0>, permutation_map = affine_map<(d0, d1, d2) -> (d1, d2)>}> : (memref<1x16x40xf16, #gpu.address_space<workgroup>>, index, index, index, f16) -> vector<16x16xf16>
+        %60 = "vector.transfer_read"(%17, %32, %11, %2) <{in_bounds = [true, true], operandSegmentSizes = array<i32: 1, 2, 1, 0>, permutation_map = affine_map<(d0, d1) -> (d0, d1)>}> : (memref<16x24xf16, #gpu.address_space<workgroup>>, index, index, f16) -> vector<16x16xf16>
+        %61 = "vector.transfer_read"(%15, %31, %32, %58, %3) <{in_bounds = [true, true], operandSegmentSizes = array<i32: 1, 3, 1, 0>, permutation_map = affine_map<(d0, d1, d2) -> (d1, d2)>}> : (memref<1x16x36xf32, #gpu.address_space<workgroup>>, index, index, index, f32) -> vector<16x16xf32>
+        %62 = "arith.extf"(%59) : (vector<16x16xf16>) -> vector<16x16xf32>
+        %63 = "arith.extf"(%60) : (vector<16x16xf16>) -> vector<16x16xf32>
+        %64 = "vector.contract"(%62, %63, %61) <{fastmath = #arith.fastmath<none>, indexing_maps = [affine_map<(d0, d1, d2) -> (d2, d1)>, affine_map<(d0, d1, d2) -> (d0, d2)>, affine_map<(d0, d1, d2) -> (d0, d1)>], iterator_types = [#vector.iterator_type<parallel>, #vector.iterator_type<parallel>, #vector.iterator_type<reduction>], kind = #vector.kind<add>}> : (vector<16x16xf32>, vector<16x16xf32>, vector<16x16xf32>) -> vector<16x16xf32>
+        "vector.transfer_write"(%64, %15, %31, %32, %58) <{in_bounds = [true, true], operandSegmentSizes = array<i32: 1, 1, 3, 0>, permutation_map = affine_map<(d0, d1, d2) -> (d1, d2)>}> : (vector<16x16xf32>, memref<1x16x36xf32, #gpu.address_space<workgroup>>, index, index, index) -> ()
+        "scf.yield"() : () -> ()
+      }, {
+      }) : (i1) -> ()
+      "scf.yield"() : () -> ()
+    }) : (index, index, index) -> ()
+    "gpu.barrier"() <{address_spaces = [#gpu.address_space<workgroup>], scope = #gpu.barrier_scope<workgroup>}> : () -> ()
+    "scf.for"(%30, %6, %4) ({
+    ^bb0(%arg3: index):
+      "scf.if"(%35) ({
+        %37 = "vector.transfer_read"(%15, %31, %arg3, %34, %3) <{in_bounds = [true], operandSegmentSizes = array<i32: 1, 3, 1, 0>, permutation_map = affine_map<(d0, d1, d2) -> (d2)>}> : (memref<1x16x36xf32, #gpu.address_space<workgroup>>, index, index, index, f32) -> vector<8xf32>
+        %38 = "affine.apply"(%arg1, %arg3) <{map = affine_map<()[s0, s1] -> (s0 + s1)>}> : (index, index) -> index
+        %39 = "vector.transfer_read"(%18, %38, %2) <{in_bounds = [true], operandSegmentSizes = array<i32: 1, 1, 1, 0>, permutation_map = affine_map<(d0) -> (d0)>}> : (memref<48xf16, #gpu.address_space<constant>>, index, f16) -> vector<1xf16>
+        %40 = "vector.transfer_read"(%19, %38, %2) <{in_bounds = [true], operandSegmentSizes = array<i32: 1, 1, 1, 0>, permutation_map = affine_map<(d0) -> (0)>}> : (memref<48xf16, #gpu.address_space<constant>>, index, f16) -> vector<8xf16>
+        %41 = "affine.apply"(%arg0, %31) <{map = affine_map<()[s0, s1] -> (s0 + s1)>}> : (index, index) -> index
+        %42 = "affine.apply"(%arg2, %28) <{map = affine_map<()[s0, s1] -> (s0 + s1 * 8)>}> : (index, index) -> index
+        %43 = "vector.transfer_read"(%25, %41, %38, %42, %2) <{in_bounds = [true], operandSegmentSizes = array<i32: 1, 3, 1, 0>, permutation_map = affine_map<(d0, d1, d2) -> (d2)>}> : (memref<6x48x8160xf16, strided<[391680, 8160, 1], offset: ?>, #hal.descriptor_type<storage_buffer>>, index, index, index, f16) -> vector<8xf16>
+        %44 = "arith.extf"(%39) : (vector<1xf16>) -> vector<1xf32>
+        %45 = "vector.broadcast"(%44) : (vector<1xf32>) -> vector<8xf32>
+        %46 = "arith.addf"(%37, %45) <{fastmath = #arith.fastmath<none>}> : (vector<8xf32>, vector<8xf32>) -> vector<8xf32>
+        %47 = "arith.truncf"(%46) : (vector<8xf32>) -> vector<8xf16>
+        %48 = "arith.mulf"(%47, %40) <{fastmath = #arith.fastmath<none>}> : (vector<8xf16>, vector<8xf16>) -> vector<8xf16>
+        %49 = "arith.addf"(%48, %43) <{fastmath = #arith.fastmath<none>}> : (vector<8xf16>, vector<8xf16>) -> vector<8xf16>
+        %50 = "arith.cmpf"(%0, %49) <{fastmath = #arith.fastmath<none>, predicate = 4 : i64}> : (vector<8xf16>, vector<8xf16>) -> vector<8xi1>
+        %51 = "arith.select"(%50, %0, %49) : (vector<8xi1>, vector<8xf16>, vector<8xf16>) -> vector<8xf16>
+        %52 = "arith.truncf"(%13) : (f32) -> f16
+        %53 = "vector.broadcast"(%52) : (f16) -> vector<8xf16>
+        %54 = "arith.mulf"(%51, %53) <{fastmath = #arith.fastmath<none>}> : (vector<8xf16>, vector<8xf16>) -> vector<8xf16>
+        %55 = "arith.cmpf"(%0, %49) <{fastmath = #arith.fastmath<none>, predicate = 2 : i64}> : (vector<8xf16>, vector<8xf16>) -> vector<8xi1>
+        %56 = "arith.select"(%55, %0, %49) : (vector<8xi1>, vector<8xf16>, vector<8xf16>) -> vector<8xf16>
+        %57 = "arith.addf"(%56, %54) <{fastmath = #arith.fastmath<none>}> : (vector<8xf16>, vector<8xf16>) -> vector<8xf16>
+        "vector.transfer_write"(%57, %27, %41, %38, %42) <{in_bounds = [true], operandSegmentSizes = array<i32: 1, 1, 3, 0>, permutation_map = affine_map<(d0, d1, d2) -> (d2)>}> : (vector<8xf16>, memref<6x48x8160xf16, strided<[391680, 8160, 1], offset: ?>, #hal.descriptor_type<storage_buffer>>, index, index, index) -> ()
+        "scf.yield"() : () -> ()
+      }, {
+      }) : (i1) -> ()
+      "scf.yield"() : () -> ()
+    }) : (index, index, index) -> ()
+    "gpu.barrier"() <{address_spaces = [#gpu.address_space<workgroup>], scope = #gpu.barrier_scope<workgroup>}> : () -> ()
+    "scf.forall.in_parallel"() ({
+    ^bb0:
+    }) : () -> ()
+  }) : () -> ()
+  "func.return"() : () -> ()
+}) {gpu.known_block_size = array<i32: 32, 2, 1>, hal.executable.target = #hal.executable.target<"vulkan-spirv", "vulkan-spirv-fb", {iree_codegen.target_info = #iree_gpu.target<arch = "sm_89", features = "spirv:v1.6,cap:Shader", wgp = <compute = fp64|fp32|fp16|int64|int32|int16|int8, storage = b64|b32|b16|b8, subgroup = shuffle|arithmetic, dot = dp4xi8toi32, mma = [<NV_MMA_SYNC_F32_16x8x16_F16>, <NV_MMA_SYNC_F16_16x8x16_F16>, <NV_MMA_SYNC_F32_16x8x16_BF16>, <NV_MMA_SYNC_F32_16x8x32_F8E4M3FN>, <NV_MMA_SYNC_F32_16x8x32_F8E5M2>, <NV_WMMA_F32_16x16x16_F16>, <NV_WMMA_F16_16x16x16_F16>], subgroup_size_choices = [32], max_workgroup_sizes = [1024, 1024, 1024], max_thread_count_per_workgroup = 1024, max_workgroup_memory_bytes = 101376, max_workgroup_counts = [2147483647, 65535, 65535]>>}>, iree.spirv.coopmatrix.shape = array<i64: 1, 16, 16, 16>, iree.spirv.coopmatrix.type = [f16, f32], translation_info = #iree_codegen.translation_info<pipeline = #iree_gpu.spirv_pipeline<CooperativeMatrixVectorize> workgroup_size = [32, 2, 1] subgroup_size = 32, {pipeline_depth = 0 : i64, store_stage = 0 : i64}>} : () -> ()
+/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/port-chaine-nvidia-temporal-drba/iree/current.mlir:45:11: error: failed to run translation of source executable to target executable for backend #hal.executable.target<"vulkan-spirv", "vulkan-spirv-fb", {iree_codegen.target_info = #iree_gpu.target<arch = "sm_89", features = "spirv:v1.6,cap:Shader", wgp = <compute = fp64|fp32|fp16|int64|int32|int16|int8, storage = b64|b32|b16|b8, subgroup = shuffle|arithmetic, dot = dp4xi8toi32, mma = [<NV_MMA_SYNC_F32_16x8x16_F16>, <NV_MMA_SYNC_F16_16x8x16_F16>, <NV_MMA_SYNC_F32_16x8x16_BF16>, <NV_MMA_SYNC_F32_16x8x32_F8E4M3FN>, <NV_MMA_SYNC_F32_16x8x32_F8E5M2>, <NV_WMMA_F32_16x16x16_F16>, <NV_WMMA_F16_16x16x16_F16>], subgroup_size_choices = [32], max_workgroup_sizes = [1024, 1024, 1024], max_thread_count_per_workgroup = 1024, max_workgroup_memory_bytes = 101376, max_workgroup_counts = [2147483647, 65535, 65535]>>}>
+    %41 = torch.operator "onnx.Conv"(%40, %17, %18) {torch.onnx.dilations = [1 : si64, 1 : si64], torch.onnx.group = 1 : si64, torch.onnx.kernel_shape = [1 : si64, 1 : si64], torch.onnx.pads = [0 : si64, 0 : si64, 0 : si64, 0 : si64], torch.onnx.strides = [1 : si64, 1 : si64]} : (!torch.vtensor<[6,48,68,120],f16>, !torch.vtensor<[48,48,1,1],f16>, !torch.vtensor<[48],f16>) -> !torch.vtensor<[6,48,68,120],f16> 
+          ^

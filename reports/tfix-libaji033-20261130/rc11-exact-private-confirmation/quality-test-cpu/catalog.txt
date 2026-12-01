@@ -1,0 +1,5 @@
+Matching test cases:
+  TemporalFix Strong fusionné : graphe entier, fenêtres et adresses rotatives
+      [.][backend_tensorrt][cuda][tfix_fused]
+1 matching test case
+

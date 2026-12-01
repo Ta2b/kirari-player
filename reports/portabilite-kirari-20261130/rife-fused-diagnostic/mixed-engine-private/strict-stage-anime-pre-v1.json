@@ -1,0 +1,49 @@
+{
+  "scene": "anime",
+  "cache": {
+    "autotune.tsv": {
+      "sha256": "897762df37418f169647c57fe8f5c5e9d7561b0e712eee0b0bf6b5b9024568cb",
+      "bytes": 11522,
+      "inode": 970605,
+      "mtime_ns": 1796058858614477238
+    },
+    "rife_v4.25-fusion3-384x640-de0fb71ae50fe082-bloc0.fp32-beef9df129a31f6b.ajpvk": {
+      "sha256": "90ebb4d46f4f4270987b57455d30dabaeee141fd1317797c37aa056fb67bf802",
+      "bytes": 11996788,
+      "inode": 970600,
+      "mtime_ns": 1796058855195428840
+    },
+    "rife_v4.25-fusion3-384x640-de0fb71ae50fe082-bloc1.fp32-e06247d2629eee6d.ajpvk": {
+      "sha256": "c11d9c64319bfc624333c203f81c6c4aeefa6e289fabc008e922309f313ba550",
+      "bytes": 5527156,
+      "inode": 970599,
+      "mtime_ns": 1796058855902438848
+    },
+    "rife_v4.25-fusion3-384x640-de0fb71ae50fe082-bloc2-4597ddfa11b14a9f.ajpvk": {
+      "sha256": "ff4285747c8deda98de2b81eb330c20b2d883e6996e0bc6c69d6bee7a6fbf984",
+      "bytes": 3206891,
+      "inode": 970604,
+      "mtime_ns": 1796058857255458001
+    },
+    "rife_v4.25-fusion3-384x640-de0fb71ae50fe082-bloc3-87c3f33b8857030e.ajpvk": {
+      "sha256": "88ac0f2e4f26e828b52466289d8786887e9090be3fe85661db9f2b9a4c718fb6",
+      "bytes": 1516323,
+      "inode": 970603,
+      "mtime_ns": 1796058858610477181
+    },
+    "rife_v4.25-fusion3-384x640-de0fb71ae50fe082-bloc4-c7b21c6b0c833498.ajpvk": {
+      "sha256": "002602a4d5a971e820aee0721071e742326c76364b53b739609ed7ed34ab36fc",
+      "bytes": 452446,
+      "inode": 970602,
+      "mtime_ns": 1796058860796508125
+    },
+    "rife_v4.25-fusion3-384x640-de0fb71ae50fe082-encode.fp32-a90cf8bd1b06699d.ajpvk": {
+      "sha256": "63722acd7495a6ba7d52dcae2e401cf8b3cb41400db7897eada9f32aad477071",
+      "bytes": 33168,
+      "inode": 970601,
+      "mtime_ns": 1796058854383417345
+    }
+  },
+  "build_sha256": "9b02d3495962aadc0b99aa7bcae5e65139b52bf3feb5d6a21080465c2083b64a",
+  "gpu_accessed": false
+}

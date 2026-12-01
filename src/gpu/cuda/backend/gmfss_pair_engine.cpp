@@ -142,6 +142,7 @@ std::expected<void, Refusal> GmfssPairEngine::enqueue(cudaStream_t stream,
                                                       std::span<const Tensor> inputs,
                                                       std::span<const Tensor> outputs,
                                                       std::span<const Tensor> reuse) {
+  if (!trial_clean()) return refuse(RefusalCode::VendorCallFailed, "GMFSS : essai de la paire non terminé");
   if (inputs.size() != 1 || outputs.size() != kOutputs)
     return refuse(RefusalCode::ShapeInvalid, "GMFSS natif : une entrée et quatorze sorties attendues");
   if (!native_on_) {

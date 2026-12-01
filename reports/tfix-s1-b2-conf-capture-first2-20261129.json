@@ -1,0 +1,186 @@
+{
+  "model": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/lecteur-zml/src/app/models/temporalfix/temporalfix_s1_v1.1_op18_fp16.onnx",
+  "model_sha256": "90deed0d4b672c918e112a760107455a9a1689db22b5b45311b23953ab3dd35f",
+  "video": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/lot2-combine-export-20261128/source-cut.mkv",
+  "video_sha256": "00fc7e6ebbc4c45394b5d57b6937295fa51e68b44b087a75aae2e0be71bd050a",
+  "stream": {
+    "width": 1920,
+    "height": 1080,
+    "pix_fmt": "yuv420p10le",
+    "color_range": "tv",
+    "color_space": "bt709",
+    "chroma_location": "left",
+    "time_base": "1/1000",
+    "disposition": {
+      "default": 0,
+      "dub": 0,
+      "original": 0,
+      "comment": 0,
+      "lyrics": 0,
+      "karaoke": 0,
+      "forced": 0,
+      "hearing_impaired": 0,
+      "visual_impaired": 0,
+      "clean_effects": 0,
+      "attached_pic": 0,
+      "timed_thumbnails": 0,
+      "non_diegetic": 0,
+      "captions": 0,
+      "descriptions": 0,
+      "metadata": 0,
+      "dependent": 0,
+      "still_image": 0,
+      "multilayer": 0
+    },
+    "tags": {
+      "ENCODER": "Lavc63.1.102 ffv1",
+      "DURATION": "00:00:01.001000000"
+    }
+  },
+  "network_size": [
+    960,
+    540
+  ],
+  "capture": "graphe source promu FP32 ; sortie de chaque tap arrondie une fois FP16",
+  "conversion": "FFmpeg RGB48 natif (pas bit-identique ingestion GPU/chroma/deband Kirari), RGB / 65535 → F16 → pool 2x2 FP32 somme séquentielle → F16",
+  "window_order": "[1,21,H,W] = 7 sources chronologiques, RGB par source, centre rang 3",
+  "output_bytes": 79315200,
+  "pieces": {
+    "/aligner/blocks.2/Concat_output_0": {
+      "role": "bloc2",
+      "piece": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/lot2-drba-reprise-20261128/profil/.cache/kirari/modeles/temporalfix_s1_v1.1_op18_fp16-fusion1-window-half-540x960-90deed0d4b672c91-bloc2.onnx",
+      "shape": [
+        6,
+        26,
+        270,
+        480
+      ],
+      "bytes": 40435200,
+      "piece_sha256": "b84a9575bd03c02e1b7eefd8d778023be9afafe8622e396c9466bd0964730b82"
+    },
+    "/conf_head/Concat_output_0": {
+      "role": "conf",
+      "piece": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/lot2-drba-reprise-20261128/profil/.cache/kirari/modeles/temporalfix_s1_v1.1_op18_fp16-fusion1-window-half-540x960-90deed0d4b672c91-conf.onnx",
+      "shape": [
+        6,
+        25,
+        270,
+        480
+      ],
+      "bytes": 38880000,
+      "piece_sha256": "192380f2f94c515aa94b4f2e1c4b9e52ae464a3eb3cf7e39196a5c175bc70fc8"
+    }
+  },
+  "windows": [
+    {
+      "first": 2,
+      "center": 5,
+      "indices": [
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8
+      ],
+      "pts": [
+        {
+          "best_effort_timestamp": 83,
+          "best_effort_timestamp_time": "0.083000"
+        },
+        {
+          "best_effort_timestamp": 125,
+          "best_effort_timestamp_time": "0.125000"
+        },
+        {
+          "best_effort_timestamp": 167,
+          "best_effort_timestamp_time": "0.167000"
+        },
+        {
+          "best_effort_timestamp": 209,
+          "best_effort_timestamp_time": "0.209000"
+        },
+        {
+          "best_effort_timestamp": 250,
+          "best_effort_timestamp_time": "0.250000"
+        },
+        {
+          "best_effort_timestamp": 292,
+          "best_effort_timestamp_time": "0.292000"
+        },
+        {
+          "best_effort_timestamp": 334,
+          "best_effort_timestamp_time": "0.334000"
+        }
+      ],
+      "decode": [
+        "ffmpeg",
+        "-v",
+        "error",
+        "-threads",
+        "2",
+        "-filter_threads",
+        "2",
+        "-i",
+        "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/lot2-combine-export-20261128/source-cut.mkv",
+        "-map",
+        "0:v:0",
+        "-vf",
+        "select=between(n\\,2\\,8),scale=iw:ih:in_color_matrix=bt709:in_range=tv:out_range=pc,format=rgb48le",
+        "-fps_mode",
+        "passthrough",
+        "-frames:v",
+        "7",
+        "-f",
+        "rawvideo",
+        "-pix_fmt",
+        "rgb48le",
+        "-"
+      ],
+      "source_half_sha256": [
+        "0f41e6389208cd2597532340d4d5732c5e25ad76897908e16c7b31ee191abe9f",
+        "0f41e6389208cd2597532340d4d5732c5e25ad76897908e16c7b31ee191abe9f",
+        "0f41e6389208cd2597532340d4d5732c5e25ad76897908e16c7b31ee191abe9f",
+        "0f41e6389208cd2597532340d4d5732c5e25ad76897908e16c7b31ee191abe9f",
+        "0f41e6389208cd2597532340d4d5732c5e25ad76897908e16c7b31ee191abe9f",
+        "0f41e6389208cd2597532340d4d5732c5e25ad76897908e16c7b31ee191abe9f",
+        "0f41e6389208cd2597532340d4d5732c5e25ad76897908e16c7b31ee191abe9f"
+      ],
+      "window_half_sha256": "13f4e7a92ec18c1798e2c3e335f3c89b86c7209d4dcba0a8e241bc7bc22f0e8a",
+      "inputs": [
+        {
+          "name": "/aligner/blocks.2/Concat_output_0",
+          "role": "bloc2",
+          "shape": [
+            6,
+            26,
+            270,
+            480
+          ],
+          "input": "bloc2-first002.input.f16",
+          "input_sha256": "3d4e98a81e990b41032887da299102130b081caee8a99e300734847e6d48fa3c",
+          "bytes": 40435200
+        },
+        {
+          "name": "/conf_head/Concat_output_0",
+          "role": "conf",
+          "shape": [
+            6,
+            25,
+            270,
+            480
+          ],
+          "input": "conf-first002.input.f16",
+          "input_sha256": "7dab6c42e969f34ef188464e24626ede5589886833eb88113a635f101a9828d9",
+          "bytes": 38880000
+        }
+      ]
+    }
+  ],
+  "providers": [
+    "CPUExecutionProvider"
+  ],
+  "ort_version": "1.31.0",
+  "threads": 2
+}

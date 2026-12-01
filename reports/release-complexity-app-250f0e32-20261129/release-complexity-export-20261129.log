@@ -1,0 +1,5 @@
+Traceback (most recent call last):
+  File "/tmp/release-complexity-export-20261129.py", line 29, in <module>
+    assert 'export : images écrites en YUV' in text, 'pas de puits YUV CUDA réel'
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: pas de puits YUV CUDA réel

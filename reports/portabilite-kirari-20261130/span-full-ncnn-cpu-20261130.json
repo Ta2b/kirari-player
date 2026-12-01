@@ -1,0 +1,95 @@
+{
+  "source": {
+    "source_sha256": "b308e93c3dda3c4f9f968295b2b7b8d1c0583a711bca53a08d51134d9d1cbd5c",
+    "image_sha256": "8c8b55645d1aec50a10d960b8f278f20fe2bfbbdf3ffc3eeef58cca7c41d137f",
+    "lifted_sha256": "ea2c3ec595ad2c4ab39f83eeb290f83fdf3dc7e18da0e36b4a2bbb6ef4b1b098",
+    "initializer_fp16_to_fp32": 70,
+    "nodes": 120,
+    "shape": [
+      1,
+      3,
+      1080,
+      1920
+    ],
+    "output_shape": [
+      1,
+      3,
+      2160,
+      3840
+    ],
+    "oracle_sha256": "197807bc4fa64a0900bba1cbdd53e3a888368ff6ea961fac3a27957a897333c9",
+    "onnxruntime": "1.30.0",
+    "oracle_scope": "CPU FP32, poids relev\u00e9s exactement FP16, image r\u00e9elle archiv\u00e9e"
+  },
+  "scope": "NCNN CPU FP32 accumulation, deux fichiers de poids, aucune mesure GPU",
+  "cells": [
+    {
+      "route": "fp32",
+      "param_sha256": "193e6918440ae0dbc151aaef17ee483bca0b9751a6ef1b6aaa7627df0a4b2642",
+      "weights_sha256": "770c834575db76b670ff0aaad507460c1eef0dc34a2704f45279f3447305a68b",
+      "runtime": {
+        "version": "1.0.20261020",
+        "input": "in0",
+        "output": "out0",
+        "backend": "CPU demand\u00e9; use_vulkan_compute=false"
+      },
+      "metrics": {
+        "max_abs": 1.6838312149047852e-06,
+        "p99_abs": 2.2351741790771484e-07,
+        "rms": [
+          6.798927645626614e-08,
+          5.5682294277439484e-08,
+          7.823643503865092e-08
+        ],
+        "psnr_db": [
+          143.3511916115003,
+          145.0856575758865,
+          142.13181894107464
+        ],
+        "finite": true,
+        "shape": [
+          1,
+          3,
+          2160,
+          3840
+        ]
+      },
+      "output_sha256": "ed8b9610889e42f456226efde0eb81f6b0129add03f68dc4b0627be3f110aea4",
+      "cpu_seconds_diagnostic_only": 4.530687571997987
+    },
+    {
+      "route": "storage",
+      "param_sha256": "193e6918440ae0dbc151aaef17ee483bca0b9751a6ef1b6aaa7627df0a4b2642",
+      "weights_sha256": "35f6f39f5a2dbce205d00540b815eb3ac0fb4106f82e30bda7949a549aeaf3e6",
+      "runtime": {
+        "version": "1.0.20261020",
+        "input": "in0",
+        "output": "out0",
+        "backend": "CPU demand\u00e9; use_vulkan_compute=false"
+      },
+      "metrics": {
+        "max_abs": 1.6838312149047852e-06,
+        "p99_abs": 2.2351741790771484e-07,
+        "rms": [
+          6.798927645626614e-08,
+          5.5682294277439484e-08,
+          7.823643503865092e-08
+        ],
+        "psnr_db": [
+          143.3511916115003,
+          145.0856575758865,
+          142.13181894107464
+        ],
+        "finite": true,
+        "shape": [
+          1,
+          3,
+          2160,
+          3840
+        ]
+      },
+      "output_sha256": "ed8b9610889e42f456226efde0eb81f6b0129add03f68dc4b0627be3f110aea4",
+      "cpu_seconds_diagnostic_only": 4.498466662000283
+    }
+  ]
+}

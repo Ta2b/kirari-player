@@ -1,0 +1,79 @@
+{
+  "shape": [
+    1,
+    64,
+    540,
+    960
+  ],
+  "reference_shape": [
+    1,
+    64,
+    540,
+    960
+  ],
+  "dtype": "float32",
+  "atol": 0.0001,
+  "rtol": 0.0001,
+  "pass": true,
+  "finite": true,
+  "max_abs": 2.7418136596679688e-06,
+  "rmse": 1.241389988249789e-07,
+  "outside_tolerance": 0,
+  "elements": 33177600,
+  "oracle": {
+    "version": "1.30.0",
+    "backend": "CPUExecutionProvider",
+    "onnx_sha256": "968bdf8a8bd4ec9f93915d11be296ab4a3443f43ecaa0ce3b7396f99b1e6926d",
+    "output": "/block_4/Mul_output_0",
+    "output_sha256_raw_le": "8a4e8fbc7ba076e7196892e590d48c479fb42de132646f8c914615775aafafb5"
+  },
+  "import_basis_sha256": "58a98b2d96e0fe45288507d9242107fabc4d76111cf666ce6aba6605b8a71c0b",
+  "original_f16_onnx_sha256": "f6e79e4f83a81b47659924069a16ae8830349667a83b9542e8953921451236d4",
+  "runtime": {
+    "device": "NVIDIA GeForce RTX 4070 Ti",
+    "vendor": 4318,
+    "device_id": 10114,
+    "driver_version": 2601615744,
+    "device_index": 0,
+    "queue_family": 0,
+    "backend": "Vulkan",
+    "main_forward_type": 7,
+    "version": "3.6.2",
+    "precision": "fp32",
+    "tuning": "none",
+    "record_batch": true,
+    "device_input_bits": 32,
+    "device_output_bits": 32,
+    "input_buffer_size": 132710400,
+    "input_buffer_offset": 0,
+    "output_buffer_size": 132710400,
+    "output_buffer_offset": 0,
+    "input_dimension_type": 1,
+    "output_dimension_type": 1,
+    "explicit_h2d_count": 1,
+    "explicit_d2h_count": 1,
+    "logical_h2d_bytes": 132710400,
+    "logical_d2h_bytes": 132710400,
+    "cpu_fallback": false,
+    "audited_pipelines": 1,
+    "gpu_dispatch_commands": 10,
+    "host_constant_inputs_at_dispatch": 0,
+    "active_bridge_copy_commands": 0,
+    "dispatch_proof": "instrumentation Pipeline::execute avant onExecute",
+    "runner_sha256": "0095cdf8d48d3d42090270b664f8e5955574665d62b31bb1801a830f5c43fd7d",
+    "audit_library_sha256": "49c4a7d56ecdabf69c61c9a5156d8a5e752580dab15e917e23a3d4eba07f659a",
+    "model_sha256": "3cf946351046873ac0df79e8cd98d81b85f0f684037059deb4fe9e87b9290424"
+  },
+  "input": {
+    "shape": [
+      1,
+      64,
+      540,
+      960
+    ],
+    "dtype": "float16",
+    "sha256_raw_le": "ee03e4cf008e2a5773a4f311e541a1f12b8b9b74753d803a9c127e140c1cd617",
+    "fixture": "span-c64-b4",
+    "seed": 1733
+  }
+}

@@ -1,0 +1,101 @@
+{
+  "fixture": "rife425-b4",
+  "source_path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/hardware-certified-isolated/tmp/kirari-rife-fused-test/rife_v4.25-fusion3-384x640-de0fb71ae50fe082-bloc4.onnx",
+  "source_sha256": "6118b4fa1897d671cea4f740abbb8347e6b038177149660dfc90b3da0e161a6f",
+  "source_precision": "float16",
+  "input_name": "/Concat_5_output_0",
+  "input_shape": [
+    1,
+    28,
+    384,
+    640
+  ],
+  "output_name": "/block4/lastconv/lastconv.0/ConvTranspose_output_0",
+  "output_shape": [
+    1,
+    52,
+    192,
+    320
+  ],
+  "input_sha256_raw_le": "e0b965b5dc3c0a4f43bef0d7b1036790b3553871a8cb86bf93535854b5493cee",
+  "oracle_output_sha256_raw_le": "4df7d775de80d9e39fef13b7fd3651d20b39eda5183414e8c759a72d361c8225",
+  "output_shape_metadata_on_source": false,
+  "format": "NCHW linear CHW",
+  "dtype": "float16",
+  "status": "FP16_FUNCTIONAL_ONLY_NO_UNIVERSAL_QUALITY_GUARD",
+  "functional_output_finite_and_shaped": true,
+  "metrics": {
+    "nan_count": 0,
+    "inf_count": 0,
+    "elements": 3194880,
+    "finite": true,
+    "max_abs": 0.06742191314697266,
+    "rmse": 0.002770926332770916,
+    "p99_abs": 0.01437520980834961,
+    "p99_definition": "nearest-rank ceil(0.99*N)-1"
+  },
+  "fp16_output_rounding_only_oracle_metrics": {
+    "nan_count": 0,
+    "inf_count": 0,
+    "elements": 3194880,
+    "finite": true,
+    "max_abs": 0.0076274871826171875,
+    "rmse": 0.0002949333181227784,
+    "p99_abs": 0.0015382766723632812,
+    "p99_definition": "nearest-rank ceil(0.99*N)-1"
+  },
+  "plan_sha256": "3357fa54af8f3d8c28bf8d78a26f84df33dd48da091c2d1d7522f02a5737d2ac",
+  "output_sha256_raw_le": "f6ec3005e6c17809cb262961572c5f390915ca4af11ed027d94940ee66b06777",
+  "runtime": {
+    "trt_version": "11.5.0.63",
+    "runtime_version": 110500,
+    "device": "NVIDIA GeForce RTX 4070 Ti",
+    "device_index": 0,
+    "sm": 89,
+    "input_name": "/Concat_5_output_0",
+    "output_name": "/block4/lastconv/lastconv.0/ConvTranspose_output_0",
+    "precision": "fp16",
+    "input_format": "LINEAR_CHW",
+    "output_format": "LINEAR_CHW",
+    "input_format_desc": "Row major linear FP16 format (kLINEAR)",
+    "output_format_desc": "Row major linear FP16 format (kLINEAR)",
+    "nonvectorized_component_getters": -1,
+    "input_shape": [
+      1,
+      28,
+      384,
+      640
+    ],
+    "output_shape": [
+      1,
+      52,
+      192,
+      320
+    ],
+    "input_strides": [
+      6881280,
+      245760,
+      640,
+      1
+    ],
+    "output_strides": [
+      3194880,
+      61440,
+      320,
+      1
+    ],
+    "explicit_h2d_count": 1,
+    "explicit_d2h_count": 1,
+    "logical_h2d_bytes": 13762560,
+    "logical_d2h_bytes": 6389760,
+    "aux_streams": 0,
+    "context_memory_bytes": 18677760,
+    "profile_count": 1,
+    "inspector_contextual": true,
+    "cuda_event_ms_resident": []
+  },
+  "runner_sha256": "e8309c0374195b3ca1f4acdabefe0b9c494d368bfdb6b96eaf7f80571af608f1",
+  "context_inspector_sha256": "235397b84e2a8d06e95b9d5931da2ece10cff6d61c6268dffdec535969497268",
+  "context_inspector_path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/trt-witness/logs/kirari-portable-trt.Bhl6YL.rife425-b4.qualification.context.layers.json",
+  "ort_version": "1.30.0"
+}

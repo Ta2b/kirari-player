@@ -1,0 +1,7 @@
+/opt/cuda/bin/nvcc -std=c++17 -O3 -arch=sm_89 -Xptxas=-v /home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/polygeist-probe/pool_cuda.cu -o /home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/polygeist-probe/runner-cpu-v1/pool-cuda
+ptxas info    : 0 bytes gmem
+ptxas info    : Compiling entry function '_Z11pool_kernelPK6__halfPS_ii' for 'sm_89'
+ptxas info    : Function properties for _Z11pool_kernelPK6__halfPS_ii
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 20 registers, used 0 barriers, 376 bytes cmem[0]
+ptxas info    : Compile time = 2.653 ms

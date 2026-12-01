@@ -1,0 +1,39 @@
+{
+  "gpu": false,
+  "original_preflight_sha256": "e78878cba189a63c170e623eabf457913de776c6698aa71e7a8f7a9b025af056",
+  "bda_quality_sha256": "3eed1aeb39d8e0d07f33070ca1d798db5ac772f9c2565ed85b77df309d5539f3",
+  "bda_bench_sha256": "8d5595bff63b88c653fefbbb72af8093378e43c0064d30e0644a83861a37ae2d",
+  "shader": {
+    "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/portable-slang-rhi-20261130/pool-cpu-v3.spv",
+    "sha256": "ccafc1fc16e0d4bc1c4cd8a17fe83135beaa3b40fc35ca10a13dda38aaab3119",
+    "bytes": 4072
+  },
+  "generated": {
+    "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/adaptivecpp-spirv-export/pool_slang_direct.generated.cpp",
+    "sha256": "1b8dbd5afa3fcca991fb6cfe54cca063519ed5ae0cd8c4fa0cdeb795989f315b",
+    "bytes": 14551
+  },
+  "binary": {
+    "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/adaptivecpp-spirv-export/pool-slang-direct-vk",
+    "sha256": "656699912ce49655f0d2ee96e0c668f0f90c10828148b56e79d1c6db313423bf",
+    "bytes": 61360
+  },
+  "compile": [
+    "c++",
+    "-std=c++23",
+    "-O2",
+    "-Wall",
+    "-Wextra",
+    "-Werror",
+    "-Wno-missing-field-initializers",
+    "-I.",
+    "-I/home/ta2b/ajp-deps-main/include",
+    "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/adaptivecpp-spirv-export/pool_slang_direct.generated.cpp",
+    "-lvulkan",
+    "-o",
+    "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/adaptivecpp-spirv-export/pool-slang-direct-vk"
+  ],
+  "same_timing_loop_exact": true,
+  "same_native_device_features": true,
+  "scope": "exact existing Slang descriptor SPIR-V vs exact native AdaptiveCpp physical JIT, same service/GPU timestamp loop, same fixture and guards"
+}

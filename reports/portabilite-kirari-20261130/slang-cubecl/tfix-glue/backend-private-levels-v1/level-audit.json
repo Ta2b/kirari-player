@@ -1,0 +1,323 @@
+{
+  "scope": "CPU only, no numerical inference; exact source/pieces and unchanged topology/glue",
+  "onnx_version": "1.23.2",
+  "archive_sha256": "419ed988f0129c8948848a41f630d1ee4545c2a6d00f3507b56b87671ecc7548",
+  "whole_and_split_topology_bit_identical": true,
+  "levels": {
+    "s1": {
+      "source": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/cert-exact-stage/stage/models/temporalfix/temporalfix_s1_v1.1_op18_fp16.onnx",
+      "sha256": "90deed0d4b672c918e112a760107455a9a1689db22b5b45311b23953ab3dd35f",
+      "nodes": 1761,
+      "weight_count": 84,
+      "pieces": {
+        "encode": {
+          "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/combined-11.5/profil/.cache/kirari/modeles/temporalfix_s1_v1.1_op18_fp16-fusion1-encoder-half-540x960-90deed0d4b672c91-encode.onnx",
+          "sha256": "81c54a34244c80a045e15bd2c6facfa4d65393187fca27886f057510fd3bbae8",
+          "bytes": 15000,
+          "input": [
+            1,
+            3,
+            540,
+            960
+          ],
+          "output": [
+            1,
+            4,
+            540,
+            960
+          ],
+          "weight_count": 8,
+          "importers_passed_both": true
+        },
+        "bloc0": {
+          "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/combined-11.5/profil/.cache/kirari/modeles/temporalfix_s1_v1.1_op18_fp16-fusion1-window-half-540x960-90deed0d4b672c91-bloc0.onnx",
+          "sha256": "ed0cad860121f0968b4237ef2f50ce8e9763f14e3f1d6311de0bdfbaa44a5996",
+          "bytes": 786922,
+          "input": [
+            6,
+            15,
+            68,
+            120
+          ],
+          "output": [
+            6,
+            11,
+            17,
+            30
+          ],
+          "weight_count": 18,
+          "importers_passed_both": true
+        },
+        "bloc1": {
+          "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/combined-11.5/profil/.cache/kirari/modeles/temporalfix_s1_v1.1_op18_fp16-fusion1-window-half-540x960-90deed0d4b672c91-bloc1.onnx",
+          "sha256": "63a4247e9edcbe959c5bc357e3a89223f23443d295d4fc84695784af46a37ca3",
+          "bytes": 112093,
+          "input": [
+            6,
+            26,
+            135,
+            240
+          ],
+          "output": [
+            6,
+            11,
+            34,
+            60
+          ],
+          "weight_count": 26,
+          "importers_passed_both": true
+        },
+        "bloc2": {
+          "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/combined-11.5/profil/.cache/kirari/modeles/temporalfix_s1_v1.1_op18_fp16-fusion1-window-half-540x960-90deed0d4b672c91-bloc2.onnx",
+          "sha256": "b84a9575bd03c02e1b7eefd8d778023be9afafe8622e396c9466bd0964730b82",
+          "bytes": 73120,
+          "input": [
+            6,
+            26,
+            270,
+            480
+          ],
+          "output": [
+            6,
+            11,
+            68,
+            120
+          ],
+          "weight_count": 26,
+          "importers_passed_both": true
+        },
+        "conf": {
+          "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/combined-11.5/profil/.cache/kirari/modeles/temporalfix_s1_v1.1_op18_fp16-fusion1-window-half-540x960-90deed0d4b672c91-conf.onnx",
+          "sha256": "192380f2f94c515aa94b4f2e1c4b9e52ae464a3eb3cf7e39196a5c175bc70fc8",
+          "bytes": 35093,
+          "input": [
+            6,
+            25,
+            270,
+            480
+          ],
+          "output": [
+            6,
+            1,
+            270,
+            480
+          ],
+          "weight_count": 6,
+          "importers_passed_both": true
+        }
+      },
+      "all_84_exact_weights_partitioned": true
+    },
+    "s2": {
+      "source": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/cert-exact-stage/stage/models/temporalfix/temporalfix_s2_v1_op18_fp16.onnx",
+      "sha256": "9d6c7f6f3d63ebe5b4db0d715f9760c949d7dc1fe8142fce48ccfedcca62a477",
+      "nodes": 1761,
+      "weight_count": 84,
+      "pieces": {
+        "encode": {
+          "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/nvof-nia7-1265-20261128/profil/.cache/kirari/modeles/temporalfix_s2_v1_op18_fp16-fusion1-encoder-half-540x960-9d6c7f6f3d63ebe5-encode.onnx",
+          "sha256": "81b9da91d219dc1727e68fc1cf4133bbadfd53ba5c5ec51b1ff676d0373503ed",
+          "bytes": 15000,
+          "input": [
+            1,
+            3,
+            540,
+            960
+          ],
+          "output": [
+            1,
+            4,
+            540,
+            960
+          ],
+          "weight_count": 8,
+          "importers_passed_both": true
+        },
+        "bloc0": {
+          "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/nvof-nia7-1265-20261128/profil/.cache/kirari/modeles/temporalfix_s2_v1_op18_fp16-fusion1-window-half-540x960-9d6c7f6f3d63ebe5-bloc0.onnx",
+          "sha256": "c3aabeb584a4d3999142852ddb8b8cb26468ffe303f5e5c701aa0ca7397ad421",
+          "bytes": 786922,
+          "input": [
+            6,
+            15,
+            68,
+            120
+          ],
+          "output": [
+            6,
+            11,
+            17,
+            30
+          ],
+          "weight_count": 18,
+          "importers_passed_both": true
+        },
+        "bloc1": {
+          "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/nvof-nia7-1265-20261128/profil/.cache/kirari/modeles/temporalfix_s2_v1_op18_fp16-fusion1-window-half-540x960-9d6c7f6f3d63ebe5-bloc1.onnx",
+          "sha256": "3be3c0a1d9e6bf6a5665a01da454bbddd5ff33fa16ce202e5441d1d985d23ccb",
+          "bytes": 112093,
+          "input": [
+            6,
+            26,
+            135,
+            240
+          ],
+          "output": [
+            6,
+            11,
+            34,
+            60
+          ],
+          "weight_count": 26,
+          "importers_passed_both": true
+        },
+        "bloc2": {
+          "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/nvof-nia7-1265-20261128/profil/.cache/kirari/modeles/temporalfix_s2_v1_op18_fp16-fusion1-window-half-540x960-9d6c7f6f3d63ebe5-bloc2.onnx",
+          "sha256": "2ab3746e50167e6735be03302a8505c673d85803405d5a514bffc64658288a69",
+          "bytes": 73120,
+          "input": [
+            6,
+            26,
+            270,
+            480
+          ],
+          "output": [
+            6,
+            11,
+            68,
+            120
+          ],
+          "weight_count": 26,
+          "importers_passed_both": true
+        },
+        "conf": {
+          "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/nvof-nia7-1265-20261128/profil/.cache/kirari/modeles/temporalfix_s2_v1_op18_fp16-fusion1-window-half-540x960-9d6c7f6f3d63ebe5-conf.onnx",
+          "sha256": "00bac8e6db0c4411d60c0ade645a403a090c4580d77d1e6c6241ac9b1c9f60c9",
+          "bytes": 35093,
+          "input": [
+            6,
+            25,
+            270,
+            480
+          ],
+          "output": [
+            6,
+            1,
+            270,
+            480
+          ],
+          "weight_count": 6,
+          "importers_passed_both": true
+        }
+      },
+      "all_84_exact_weights_partitioned": true,
+      "learned_weights_changed_vs_s1": 84
+    },
+    "s3": {
+      "source": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/cert-exact-stage/stage/models/temporalfix/temporalfix_s3_v1_op18_fp16.onnx",
+      "sha256": "671aa090c89fa048dd3051551fe34f081291a902713831afedafa17fb7dda333",
+      "nodes": 1761,
+      "weight_count": 84,
+      "pieces": {
+        "encode": {
+          "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/nvof-nia7-1265-20261128/profil/.cache/kirari/modeles/temporalfix_s3_v1_op18_fp16-fusion1-encoder-half-540x960-671aa090c89fa048-encode.onnx",
+          "sha256": "fdb7d3666564f8a83f8a051436751d40bc34090f439eeb20fae2dc3f1f6c5a19",
+          "bytes": 15000,
+          "input": [
+            1,
+            3,
+            540,
+            960
+          ],
+          "output": [
+            1,
+            4,
+            540,
+            960
+          ],
+          "weight_count": 8,
+          "importers_passed_both": true
+        },
+        "bloc0": {
+          "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/nvof-nia7-1265-20261128/profil/.cache/kirari/modeles/temporalfix_s3_v1_op18_fp16-fusion1-window-half-540x960-671aa090c89fa048-bloc0.onnx",
+          "sha256": "03d6acdde5aaef49c3fe82564263ff3f4f736348a018e6b85a400517a50b8727",
+          "bytes": 786922,
+          "input": [
+            6,
+            15,
+            68,
+            120
+          ],
+          "output": [
+            6,
+            11,
+            17,
+            30
+          ],
+          "weight_count": 18,
+          "importers_passed_both": true
+        },
+        "bloc1": {
+          "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/nvof-nia7-1265-20261128/profil/.cache/kirari/modeles/temporalfix_s3_v1_op18_fp16-fusion1-window-half-540x960-671aa090c89fa048-bloc1.onnx",
+          "sha256": "0c87165035b462cd71d7d29010cb9066f100a84290d51c0993c489826c3edd57",
+          "bytes": 112093,
+          "input": [
+            6,
+            26,
+            135,
+            240
+          ],
+          "output": [
+            6,
+            11,
+            34,
+            60
+          ],
+          "weight_count": 26,
+          "importers_passed_both": true
+        },
+        "bloc2": {
+          "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/nvof-nia7-1265-20261128/profil/.cache/kirari/modeles/temporalfix_s3_v1_op18_fp16-fusion1-window-half-540x960-671aa090c89fa048-bloc2.onnx",
+          "sha256": "1b98a3fc5020ec72fcf03e2db64eaae43589ad1cef42644236708ae83024ab73",
+          "bytes": 73120,
+          "input": [
+            6,
+            26,
+            270,
+            480
+          ],
+          "output": [
+            6,
+            11,
+            68,
+            120
+          ],
+          "weight_count": 26,
+          "importers_passed_both": true
+        },
+        "conf": {
+          "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/nvof-nia7-1265-20261128/profil/.cache/kirari/modeles/temporalfix_s3_v1_op18_fp16-fusion1-window-half-540x960-671aa090c89fa048-conf.onnx",
+          "sha256": "d418e1d5085d0987af874b2447120966566f9582b140dff46fa956e3dfce2adf",
+          "bytes": 35093,
+          "input": [
+            6,
+            25,
+            270,
+            480
+          ],
+          "output": [
+            6,
+            1,
+            270,
+            480
+          ],
+          "weight_count": 6,
+          "importers_passed_both": true
+        }
+      },
+      "all_84_exact_weights_partitioned": true,
+      "learned_weights_changed_vs_s1": 84
+    }
+  },
+  "gpu": false
+}

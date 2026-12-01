@@ -1,0 +1,1 @@
+/home/ta2b/.local/share/kirari-modelopt/venv/bin/python -m iree.compiler.tools.import_onnx /home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/tfix-libaji033-20261130/partitions-half-derive/bloc2-batch1.onnx -o /home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/iree-burn/artifacts/temporalfix.mlir

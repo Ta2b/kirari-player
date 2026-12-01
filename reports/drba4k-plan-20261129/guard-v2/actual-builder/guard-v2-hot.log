@@ -1,0 +1,14 @@
+TensorRT : plans en cache uniquement, constructeur désactivé
+TensorRT 110300 sur NVIDIA GeForce RTX 4070 Ti (sm 8.9), 4 voies de calcul
+[prepare] drba4k-product : « --inputIOFormats=fp16:chw » retiré de la ligne de commande (TensorRT 11)
+[prepare] drba4k-product : « --outputIOFormats=fp16:chw » retiré de la ligne de commande (TensorRT 11)
+[prepare] drba4k-product : « --tacticSources=-CUDNN,-CUBLAS,-CUBLAS_LT » retiré de la ligne de commande (TensorRT 11)
+[prepare] drba4k-product 3840x2176 : moteur en cache aji-v3-0c7dc1cac7af116b5987221dc28f7dc11f4512492fcfdd32b81438e99a5da7e0.engine
+ARTIFACT=/tmp/kirari-drba4k-prewarm-20261129/guard-v2-good/aji-v3-0c7dc1cac7af116b5987221dc28f7dc11f4512492fcfdd32b81438e99a5da7e0.engine
+REUSED=1
+TensorRT : Loaded engine size: 11 MiB
+TensorRT : [MS] Running engine with multi stream info
+TensorRT : [MS] Number of aux streams is 1
+TensorRT : [MS] Number of total worker streams is 2
+TensorRT : [MS] The main stream provided by execute/enqueue calls is the first worker stream
+TensorRT : [MemUsageChange] TensorRT-managed allocation in IExecutionContext creation: CPU +0, GPU +2, now: CPU 0, GPU 13 (MiB)

@@ -1,0 +1,13 @@
+[
+  "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/slang-cubecl/graph-vulkan/vkgraph",
+  "run",
+  "span-c64-b4",
+  "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/lot3-span-c64-block4-20261129/cpu/whole.onnx",
+  "f6e79e4f83a81b47659924069a16ae8830349667a83b9542e8953921451236d4",
+  "/dev/shm/kirari-vkgraph.c2iwhcqw/kirari-cache",
+  "/dev/shm/kirari-vkgraph.c2iwhcqw/span-c64-b4.input.f16",
+  "/dev/shm/kirari-vkgraph.c2iwhcqw/service.f16",
+  "fixed",
+  "10",
+  "/dev/shm/kirari-vkgraph.c2iwhcqw/quality.f16"
+]

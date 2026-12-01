@@ -1,0 +1,73 @@
+{
+  "gpu_run": false,
+  "candidate_sha256": "34bbcabbb8036720cdb5e7ecee09825f2e19e3ee2a93c62eaa407cac6d4e3d4b",
+  "stock_sha256": "d721004ae1539da7fb2316f797a661cf3835f6706b89c142380ccf8a32edbb17",
+  "stock_dense_specialized": {
+    "OpLoad": 26,
+    "OpIMul": 69,
+    "OpControlBarrier": 5,
+    "OpMemoryBarrier": 1,
+    "OpCooperativeMatrixMulAddKHR": 2,
+    "OpCooperativeMatrixLoadKHR": 4,
+    "OpCooperativeMatrixStoreKHR": 1,
+    "load_push_constant_sites": 0
+  },
+  "previous_slang": {
+    "OpLoad": 110,
+    "OpIMul": 55,
+    "OpControlBarrier": 34,
+    "OpMemoryBarrier": 0,
+    "OpCooperativeMatrixMulAddKHR": 16,
+    "OpCooperativeMatrixLoadKHR": 8,
+    "OpCooperativeMatrixStoreKHR": 16,
+    "load_push_constant_sites": 72
+  },
+  "slang_with_spec_constants": {
+    "OpLoad": 38,
+    "OpIMul": 55,
+    "OpControlBarrier": 34,
+    "OpMemoryBarrier": 0,
+    "OpCooperativeMatrixMulAddKHR": 16,
+    "OpCooperativeMatrixLoadKHR": 8,
+    "OpCooperativeMatrixStoreKHR": 16,
+    "load_push_constant_sites": 0
+  },
+  "slang_specialized": {
+    "pitch-64-64": {
+      "dispatches": 12,
+      "size_bytes": 23508,
+      "OpLoad": 38,
+      "OpIMul": 55,
+      "OpControlBarrier": 34,
+      "OpMemoryBarrier": 0,
+      "OpCooperativeMatrixMulAddKHR": 16,
+      "OpCooperativeMatrixLoadKHR": 8,
+      "OpCooperativeMatrixStoreKHR": 16,
+      "load_push_constant_sites": 0
+    },
+    "pitch-256-64": {
+      "dispatches": 3,
+      "size_bytes": 23508,
+      "OpLoad": 38,
+      "OpIMul": 55,
+      "OpControlBarrier": 34,
+      "OpMemoryBarrier": 0,
+      "OpCooperativeMatrixMulAddKHR": 16,
+      "OpCooperativeMatrixLoadKHR": 8,
+      "OpCooperativeMatrixStoreKHR": 16,
+      "load_push_constant_sites": 0
+    },
+    "pitch-64-256": {
+      "dispatches": 1,
+      "size_bytes": 23508,
+      "OpLoad": 38,
+      "OpIMul": 55,
+      "OpControlBarrier": 34,
+      "OpMemoryBarrier": 0,
+      "OpCooperativeMatrixMulAddKHR": 16,
+      "OpCooperativeMatrixLoadKHR": 8,
+      "OpCooperativeMatrixStoreKHR": 16,
+      "load_push_constant_sites": 0
+    }
+  }
+}

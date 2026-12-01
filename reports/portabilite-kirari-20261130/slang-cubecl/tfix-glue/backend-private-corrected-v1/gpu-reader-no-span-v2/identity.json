@@ -1,0 +1,11 @@
+{
+  "ram": "/dev/shm/kirari-tfix-vk-reader.iusf_fd6",
+  "patch": "1683e0c0b5bc9474004f207f0b911992b391be843e353bb88d8c081c1215d68b",
+  "module": "4332acde34fa369cb3a88fb1333e991a8e5f63d8a32dc783876050691bf3d4c1",
+  "diagnostic": "17951d7702b24709991024e2ad73280a0a00714b1a4d16967446b50e65b6df1c",
+  "disabled": "2744edb713816f91e971a7782f3cb6a72fdbe089b81c8d3c4c33a0bb09c3e811",
+  "model_sha256": "90deed0d4b672c918e112a760107455a9a1689db22b5b45311b23953ab3dd35f",
+  "source": "/home/ta2b/Downloads/[MTBB] Shingeki no Kyojin S1 (BD 1080p)/[MTBB] Shingeki no Kyojin - 01v2 (BD 1080p) [0FE64CCD].mkv",
+  "source_bytes": 3938751231,
+  "scope": "fonctionnel, aucune mesure de performance, aucune injection dans le binaire combiné"
+}

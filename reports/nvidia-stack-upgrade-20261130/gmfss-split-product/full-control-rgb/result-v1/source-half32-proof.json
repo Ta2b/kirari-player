@@ -1,0 +1,42 @@
+{
+  "complete": true,
+  "scope": "pure FP32 arithmetic from original padded F16 input, 6/6 exact half outputs; CUDA implementation itself not run",
+  "results": {
+    "mire-translation": {
+      "half0": {
+        "bits_equal": 1658880,
+        "oracle_sha": "ab5c7990d3155613280b3dca6a1a17e0ca7c9873d275291807d5f065da9b853b",
+        "source_reconstructed_sha": "ab5c7990d3155613280b3dca6a1a17e0ca7c9873d275291807d5f065da9b853b"
+      },
+      "half1": {
+        "bits_equal": 1658880,
+        "oracle_sha": "82546981b35f0cdf8582cef09570209a1420ba8c802ef1ad2904eaece953ed8d",
+        "source_reconstructed_sha": "82546981b35f0cdf8582cef09570209a1420ba8c802ef1ad2904eaece953ed8d"
+      }
+    },
+    "real-ab": {
+      "half0": {
+        "bits_equal": 1658880,
+        "oracle_sha": "4255089c926acfee318b0e9e2b2a836b1847c3ea1d738b6e774a1eb024cbcbe0",
+        "source_reconstructed_sha": "4255089c926acfee318b0e9e2b2a836b1847c3ea1d738b6e774a1eb024cbcbe0"
+      },
+      "half1": {
+        "bits_equal": 1658880,
+        "oracle_sha": "b2202d95b77597e383f40f2bd7e7e77737c221c00e43b413316bda9852b7e905",
+        "source_reconstructed_sha": "b2202d95b77597e383f40f2bd7e7e77737c221c00e43b413316bda9852b7e905"
+      }
+    },
+    "real-bc": {
+      "half0": {
+        "bits_equal": 1658880,
+        "oracle_sha": "b2202d95b77597e383f40f2bd7e7e77737c221c00e43b413316bda9852b7e905",
+        "source_reconstructed_sha": "b2202d95b77597e383f40f2bd7e7e77737c221c00e43b413316bda9852b7e905"
+      },
+      "half1": {
+        "bits_equal": 1658880,
+        "oracle_sha": "f92c02b394f692dd5913fdeb8421a248da0299b7b71ee7810a7f9e479ce10bc1",
+        "source_reconstructed_sha": "f92c02b394f692dd5913fdeb8421a248da0299b7b71ee7810a7f9e479ce10bc1"
+      }
+    }
+  }
+}

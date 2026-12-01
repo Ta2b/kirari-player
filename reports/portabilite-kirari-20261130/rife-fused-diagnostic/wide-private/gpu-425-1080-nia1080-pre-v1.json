@@ -1,0 +1,59 @@
+{
+  "case": "425-1080",
+  "fixture": "nia1080",
+  "phase": "warm",
+  "cache_before": {
+    "autotune.tsv": {
+      "sha256": "e1dbd79e656330842607c9d4f761bea42ae2a2a03d7e45aa9213f70227113f01",
+      "bytes": 19532,
+      "inode": 985253,
+      "mtime_ns": 1796060963118010703
+    },
+    "rife_v4.25-fusion3-1088x1920-de0fb71ae50fe082-bloc0.fp32-e45c1e91845ccb6b.ajpvk": {
+      "sha256": "3724e0037ede91de0454af5295c39d7d3a43c180fc2237108aedb40ae43e6acb",
+      "bytes": 11996537,
+      "inode": 984514,
+      "mtime_ns": 1796060831724036682
+    },
+    "rife_v4.25-fusion3-1088x1920-de0fb71ae50fe082-bloc1.fp32-ba63c81efdf9b068.ajpvk": {
+      "sha256": "3b08aae0326c9f9ecd3654c71a64d3cf1eb302810fdebfac682adcdfc6518987",
+      "bytes": 5524841,
+      "inode": 984552,
+      "mtime_ns": 1796060837303120801
+    },
+    "rife_v4.25-fusion3-1088x1920-de0fb71ae50fe082-bloc2-49f52f405d381e32.ajpvk": {
+      "sha256": "6c85b9b7892de2920708cd1f5ef3ceed24a58a986d3dbd0bd892acea9f8b618e",
+      "bytes": 3206869,
+      "inode": 984819,
+      "mtime_ns": 1796060871612637483
+    },
+    "rife_v4.25-fusion3-1088x1920-de0fb71ae50fe082-bloc3-73467dfc97c82f63.ajpvk": {
+      "sha256": "571ce10246e760b51fc464035fca7e9c00026c3dd67ad27855fe74b6996f6907",
+      "bytes": 1516201,
+      "inode": 985067,
+      "mtime_ns": 1796060914722285255
+    },
+    "rife_v4.25-fusion3-1088x1920-de0fb71ae50fe082-bloc4-8e7c5ad244bde5d5.ajpvk": {
+      "sha256": "bd5a48480bd68cc7f7f661a98f052c28475bf83ac8b0dfd57a1089ac5ee661f8",
+      "bytes": 452420,
+      "inode": 985272,
+      "mtime_ns": 1796060968217087036
+    },
+    "rife_v4.25-fusion3-1088x1920-de0fb71ae50fe082-encode.fp32-8c12bfa64e139bdb.ajpvk": {
+      "sha256": "4d3c497c4984b7ba7ea82c5648f51505daff5589c4d3c8f64daaf16a3137f364",
+      "bytes": 33170,
+      "inode": 984498,
+      "mtime_ns": 1796060825774946952
+    }
+  },
+  "strict_keys": [
+    "rife_v4.25-fusion3-1088x1920-de0fb71ae50fe082-bloc0.fp32-e45c1e91845ccb6b.ajpvk",
+    "rife_v4.25-fusion3-1088x1920-de0fb71ae50fe082-bloc1.fp32-ba63c81efdf9b068.ajpvk",
+    "rife_v4.25-fusion3-1088x1920-de0fb71ae50fe082-bloc2-49f52f405d381e32.ajpvk",
+    "rife_v4.25-fusion3-1088x1920-de0fb71ae50fe082-bloc3-73467dfc97c82f63.ajpvk",
+    "rife_v4.25-fusion3-1088x1920-de0fb71ae50fe082-bloc4-8e7c5ad244bde5d5.ajpvk",
+    "rife_v4.25-fusion3-1088x1920-de0fb71ae50fe082-encode.fp32-8c12bfa64e139bdb.ajpvk"
+  ],
+  "build_sha256": "cab6874f1a706d0e921a42848fd818c8b374377740efbf5d5f83d7ab1f37089e",
+  "gpu_accessed": false
+}

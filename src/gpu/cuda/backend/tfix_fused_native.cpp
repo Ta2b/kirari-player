@@ -15,6 +15,7 @@
 #include <utility>
 
 #include "gpu/cuda/backend/cuda_status.h"
+#include "gpu/cuda/backend/fused_trial_guard.h"
 #include "gpu/cuda/backend/gmfss_mix.h"
 #include "gpu/cuda/backend/gmfss_trial.h"
 #include "gpu/cuda/backend/tfix_fused_engine.h"
@@ -115,8 +116,7 @@ double psnr(const std::vector<float>& want, const std::vector<float>& got, std::
 
 std::unexpected<Refusal> failed(cudaError_t error, const char* step) {
   std::ignore = cudaGetLastError();
-  return refuse(RefusalCode::VendorCallFailed,
-                std::format("TemporalFix natif : essai ({}) : {}", step, cudaGetErrorString(error)));
+  return std::unexpected(cuda_refusal(error, std::format("TemporalFix natif : essai ({})", step)));
 }
 
 // Copie de count demi-flottants de l'appareil en flottants.
@@ -141,7 +141,8 @@ struct TrialWindow {
 };
 
 std::expected<TrialWindow, Refusal> trial_window(FusedScratch& scratch, int h, int w, bool half,
-                                                 const Shape& packed) {
+                                                 const Shape& packed, std::vector<__half>& host,
+                                                 std::vector<__half>& traits) {
   const int wh = work(h, half);
   const int ww = work(w, half);
   const std::size_t image_bytes = size(kernels::kTfixImage) * size(wh) * size(ww) * 2;
@@ -154,8 +155,6 @@ std::expected<TrialWindow, Refusal> trial_window(FusedScratch& scratch, int h, i
     return failed(e, "cudaMalloc");
   if (cudaError_t e = cudaMalloc(&scratch.buffers[2], image_bytes); e != cudaSuccess)
     return failed(e, "cudaMalloc");
-  if (cudaError_t e = cudaStreamCreateWithFlags(&scratch.stream, cudaStreamNonBlocking); e != cudaSuccess)
-    return failed(e, "cudaStreamCreate");
   auto* const rgb = static_cast<std::byte*>(scratch.buffers[0]);
   auto* const kept = static_cast<std::byte*>(scratch.buffers[1]);
   // Les sept images, leurs traits de test et leurs pyramides (celles de l'encodeur fusionné). Les copies
@@ -164,8 +163,8 @@ std::expected<TrialWindow, Refusal> trial_window(FusedScratch& scratch, int h, i
   for (int r = 0; r < kernels::kTfixFrames; ++r) {
     std::byte* const image = rgb + size(r) * image_bytes;
     std::byte* const own = kept + size(r) * packed_bytes;
-    const std::vector<__half> host = planes(wh, ww, kernels::kTfixImage, drawing, r);
-    const std::vector<__half> traits = planes(h, w, kernels::kTfixTraits, trait, r);
+    host = planes(wh, ww, kernels::kTfixImage, drawing, r);
+    traits = planes(h, w, kernels::kTfixTraits, trait, r);
     if (cudaError_t e =
             cudaMemcpyAsync(image, host.data(), image_bytes, cudaMemcpyHostToDevice, scratch.stream);
         e != cudaSuccess)
@@ -180,6 +179,10 @@ std::expected<TrialWindow, Refusal> trial_window(FusedScratch& scratch, int h, i
     }
     if (cudaError_t e = launch_tfix_pyramid(image, own, h, w, half, scratch.stream); e != cudaSuccess)
       return failed(e, "tfix_pyramid");
+    // Réutiliser les deux tampons hôte seulement après la fin de leur copie. Sur refus, ils survivent
+    // au drainage de l'atelier dans try_native.
+    if (cudaError_t e = cudaStreamSynchronize(scratch.stream); e != cudaSuccess)
+      return failed(e, "copie des entrées d'essai");
   }
   // Le travail en vol sur les voies finit avant : l'essai écrit dans la zone partagée.
   if (cudaError_t e = cudaDeviceSynchronize(); e != cudaSuccess) return failed(e, "cudaDeviceSynchronize");
@@ -216,94 +219,119 @@ std::expected<std::vector<float>, Refusal> TfixEncoderEngine::trial_traits(
 std::expected<std::string, Refusal> TfixEncoderEngine::try_native(
     const std::vector<RifeNativePiece>& pieces, const std::shared_ptr<SharedActivations>& shared,
     double min_db) {
+  if (trial_failure_) return std::unexpected(*trial_failure_);
   const int wh = work(height_, half_);
   const int ww = work(width_, half_);
   const std::vector<__half> image = planes(wh, ww, kernels::kTfixImage, drawing, kernels::kTfixCenter);
   const Shape out_shape = output_shape();
   const auto out_bytes = static_cast<std::size_t>(out_shape.dims[1]) * size(wh) * size(ww) * 2;
   FusedScratch scratch;
+  const auto own = std::make_shared<SharedActivations>();
   if (cudaError_t e = cudaMalloc(&scratch.buffers[0], image.size() * 2); e != cudaSuccess)
     return failed(e, "cudaMalloc");
   if (cudaError_t e = cudaMalloc(&scratch.buffers[1], out_bytes); e != cudaSuccess)
     return failed(e, "cudaMalloc");
   if (cudaError_t e = cudaStreamCreateWithFlags(&scratch.stream, cudaStreamNonBlocking); e != cudaSuccess)
     return failed(e, "cudaStreamCreate");
-  if (cudaError_t e = cudaMemcpyAsync(scratch.buffers[0], image.data(), image.size() * 2,
-                                      cudaMemcpyHostToDevice, scratch.stream);
-      e != cudaSuccess)
-    return failed(e, "cudaMemcpyAsync");
-  // Le travail en vol sur les voies finit avant : l'essai écrit dans la zone partagée.
-  if (cudaError_t e = cudaDeviceSynchronize(); e != cudaSuccess) return failed(e, "cudaDeviceSynchronize");
-  const Tensor input =
-      fused_tensor(reinterpret_cast<std::uintptr_t>(scratch.buffers[0]), 0, kernels::kTfixImage, wh, ww);
-  const Tensor output{.type = TensorType::F16,
-                      .shape = out_shape,
-                      .handle = reinterpret_cast<std::uintptr_t>(scratch.buffers[1]),
-                      .offset = 0};
-  native_on_ = false;
-  auto reference = trial_traits(scratch.stream, shared, input, output);
-  if (!reference) return std::unexpected(std::move(reference.error()));
-  // Les passes natives sur une zone à elles : la zone de la voie ne grandit que pour un natif retenu.
-  const auto own = std::make_shared<SharedActivations>();
-  const auto back_to_trt = [this] {
+  const std::array motors{encode_.get()};
+  fused_trial::Guard guard(motors, scratch.stream, trial_failure_, "TemporalFix : fin de l'essai encodeur");
+  const auto drain_encoder = [&]() -> std::expected<void, Refusal> {
+    const auto result = encode_->finish_trial(scratch.stream);
+    if (!result.clean()) {
+      auto refusal = TrtEngine::trial_refusal(result, "TemporalFix encodeur : changement de route d'essai");
+      trial_failure_ =
+          trial_failure_ ? fused_trial::merge(*trial_failure_, std::move(refusal)) : std::move(refusal);
+      return std::unexpected(*trial_failure_);
+    }
+    return {};
+  };
+  const auto back_to_trt = [&]() -> std::expected<void, Refusal> {
+    if (auto done = drain_encoder(); !done) return done;
     native_on_ = false;
     native_.reset();
+    return {};
   };
-  std::string tried;
-  for (const RifeNativeSums sums : kSums) {
-    std::string error;
+  const auto abandon = [&](Refusal refusal) -> std::expected<std::string, Refusal> {
+    auto back = back_to_trt();
+    return std::unexpected(back ? std::move(refusal) : fused_trial::merge(std::move(refusal), back.error()));
+  };
+  auto outcome = [&]() -> std::expected<std::string, Refusal> {
+    if (cudaError_t e = cudaMemcpyAsync(scratch.buffers[0], image.data(), image.size() * 2,
+                                        cudaMemcpyHostToDevice, scratch.stream);
+        e != cudaSuccess)
+      return failed(e, "cudaMemcpyAsync");
+    // Le travail en vol sur les voies finit avant : l'essai écrit dans la zone partagée.
+    if (cudaError_t e = cudaDeviceSynchronize(); e != cudaSuccess) return failed(e, "cudaDeviceSynchronize");
+    const Tensor input =
+        fused_tensor(reinterpret_cast<std::uintptr_t>(scratch.buffers[0]), 0, kernels::kTfixImage, wh, ww);
+    const Tensor output{.type = TensorType::F16,
+                        .shape = out_shape,
+                        .handle = reinterpret_cast<std::uintptr_t>(scratch.buffers[1]),
+                        .offset = 0};
     native_on_ = false;
-    native_ = TfixNativeNet::create(pieces, height_, width_, sums, error);
-    if (!native_) return refuse(RefusalCode::FormatUnsupported, "TemporalFix natif : encodeur : " + error);
-    native_on_ = true;
-    auto got = trial_traits(scratch.stream, own, input, output);
-    if (!got) {
-      back_to_trt();
-      return std::unexpected(std::move(got.error()));
-    }
-    const double db = psnr(*reference, *got, 0, got->size());
-    tried += std::format("{}sommes {} : {:.1f} dB", tried.empty() ? "" : ", ", sums_name(sums), db);
-    if (db < min_db) continue;
-    auto timed = speed(scratch.stream, [&](std::size_t v) {
-      native_on_ = v == 1;
-      return enqueue(scratch.stream, v == 1 ? own : shared, std::span(&input, 1), std::span(&output, 1));
-    });
-    native_on_ = true;
-    if (!timed) {
-      back_to_trt();
-      return std::unexpected(std::move(timed.error()));
-    }
-    if (!timed->native_wins()) {
-      back_to_trt();
+    auto reference = trial_traits(scratch.stream, shared, input, output);
+    if (!reference) return std::unexpected(std::move(reference.error()));
+    // Les passes natives sur une zone à elles : la zone de la voie ne grandit que pour un natif retenu.
+    std::string tried;
+    for (const RifeNativeSums sums : kSums) {
+      std::string error;
+      native_on_ = false;
+      native_ = TfixNativeNet::create(pieces, height_, width_, sums, error);
+      if (!native_) return refuse(RefusalCode::FormatUnsupported, "TemporalFix natif : encodeur : " + error);
+      native_on_ = true;
+      auto got = trial_traits(scratch.stream, own, input, output);
+      if (!got) return abandon(std::move(got.error()));
+      const double db = psnr(*reference, *got, 0, got->size());
+      tried += std::format("{}sommes {} : {:.1f} dB", tried.empty() ? "" : ", ", sums_name(sums), db);
+      if (db < min_db) {
+        if (auto ok = back_to_trt(); !ok) return std::unexpected(std::move(ok.error()));
+        continue;
+      }
+      auto timed = speed(scratch.stream, [&](std::size_t v) {
+        native_on_ = v == 1;
+        return enqueue(scratch.stream, v == 1 ? own : shared, std::span(&input, 1), std::span(&output, 1));
+      });
+      native_on_ = true;
+      if (!timed) return abandon(std::move(timed.error()));
+      if (!timed->native_wins()) {
+        if (auto ok = back_to_trt(); !ok) return std::unexpected(std::move(ok.error()));
+        return std::format(
+            "TemporalFix natif écarté pour l'encodeur, pas {:.0f} % plus rapide que TensorRT ({}×{}, {} "
+            "contre "
+            "TensorRT ; {})",
+            kGainPercent, width_, height_, tried, timed->text());
+      }
+      if (auto done = drain_encoder(); !done) return std::unexpected(std::move(done.error()));
+      if (auto ok = shared->reserve(native_->encoder_workspace_bytes()); !ok)
+        return abandon(std::move(ok.error()));
       return std::format(
-          "TemporalFix natif écarté pour l'encodeur, pas {:.0f} % plus rapide que TensorRT ({}×{}, {} contre "
-          "TensorRT ; {})",
-          kGainPercent, width_, height_, tried, timed->text());
+          "TemporalFix natif retenu pour l'encodeur ({}×{}, {} contre TensorRT, seuil {:.0f} dB ; {})",
+          width_, height_, tried, min_db, timed->text());
     }
-    if (auto ok = shared->reserve(native_->encoder_workspace_bytes()); !ok) {
-      back_to_trt();
-      return std::unexpected(std::move(ok.error()));
-    }
+    if (auto ok = back_to_trt(); !ok) return std::unexpected(std::move(ok.error()));
     return std::format(
-        "TemporalFix natif retenu pour l'encodeur ({}×{}, {} contre TensorRT, seuil {:.0f} dB ; {})", width_,
-        height_, tried, min_db, timed->text());
-  }
-  back_to_trt();
-  return std::format(
-      "TemporalFix natif écarté pour l'encodeur, TensorRT le garde ({}×{}, {} contre TensorRT, seuil {:.0f} "
-      "dB)",
-      width_, height_, tried, min_db);
+        "TemporalFix natif écarté pour l'encodeur, TensorRT le garde ({}×{}, {} contre TensorRT, seuil "
+        "{:.0f} "
+        "dB)",
+        width_, height_, tried, min_db);
+  }();
+  auto drained = guard.finish();
+  return fused_trial::finish_outcome(std::move(outcome), std::move(drained));
 }
 
 // --- La fenêtre ---
 
 std::expected<void, Refusal> TfixWindowEngine::use_native(bool on,
-                                                          const std::shared_ptr<SharedActivations>& shared) {
+                                                          const std::shared_ptr<SharedActivations>& shared,
+                                                          cudaStream_t trial) {
+  if (auto done = graphs_.clear_and_drain(trial); !done) {
+    trial_failure_ = trial_failure_ ? fused_trial::merge(*trial_failure_, done.error()) : done.error();
+    return std::unexpected(*trial_failure_);
+  }
   native_on_ = on && native_ != nullptr;
   layout_ = kernels::tfix_layout(height_, width_, half_, native_on_);
   // La zone de travail des noyaux s'ajoute aux activations : les tampons de la fenêtre montent au-dessus.
   own_activation_ = native_on_ ? std::max(trt_activation_, native_->workspace_bytes()) : trt_activation_;
-  graphs_.clear();  // capturés sur l'autre disposition
   std::ignore = graphs_.take_notice();
   scratch_offset_ = scratch_offset_for(*shared);
   return use_zone(shared);
@@ -312,8 +340,8 @@ std::expected<void, Refusal> TfixWindowEngine::use_native(bool on,
 std::expected<std::vector<float>, Refusal> TfixWindowEngine::trial_output(
     cudaStream_t stream, const std::shared_ptr<SharedActivations>& shared, std::span<const Tensor> inputs,
     const Tensor& out) {
-  // Trois passes : directe, capture du graphe, rejeu ; la dernière est comparée.
-  for (int pass = 0; pass < 3; ++pass) {
+  // Direct utile, warm, capture et rejeu si admis ; chaque passe synchronisée hors chrono.
+  for (int pass = 0; pass < 4; ++pass) {
     if (auto ok = enqueue(stream, shared, inputs, std::span(&out, 1)); !ok)
       return std::unexpected(std::move(ok.error()));
     if (cudaError_t e = cudaStreamSynchronize(stream); e != cudaSuccess) return failed(e, "exécution");
@@ -351,92 +379,154 @@ std::expected<std::vector<float>, Refusal> TfixWindowEngine::trial_output(
 std::expected<std::string, Refusal> TfixWindowEngine::try_native(
     const std::vector<RifeNativePiece>& pieces, const std::shared_ptr<SharedActivations>& shared,
     double min_db) {
+  if (trial_failure_) return std::unexpected(*trial_failure_);
   const int h = height_;
   const int w = width_;
   FusedScratch scratch;
-  auto window = trial_window(scratch, h, w, half_, packed_shape());
-  if (!window) return std::unexpected(std::move(window.error()));
-  const std::vector<Tensor>& inputs = window->inputs;
-  const Tensor& out = window->out;
-  const auto back_to_trt = [&] {
-    native_.reset();
-    return use_native(false, shared);
-  };
-  if (auto ok = use_native(false, shared); !ok) return std::unexpected(std::move(ok.error()));
-  auto reference = trial_output(scratch.stream, shared, inputs, out);
-  if (!reference) return std::unexpected(std::move(reference.error()));
-  // Les groupes comparés, chacun à son pic : la sortie, le flot de Y2 (canaux 0 et 1, en pixels), le reste
-  // de Y2 (masque et attributs, autour de 1), la tête.
-  const std::size_t image = size(kernels::kTfixImage) * size(work(h, half_)) * size(work(w, half_));
-  const std::size_t y2 =
-      size(kernels::kTfixSupports) * static_cast<std::size_t>(kernels::tfix_block_y(2, h, w).plane());
-  const std::size_t ends[] = {image, image + 2 * y2, image + size(kernels::kTfixY) * y2, reference->size()};
-  // Les passes natives sur une zone à elles : la zone de la voie ne grandit que pour un natif retenu.
   const auto own = std::make_shared<SharedActivations>();
-  // Le temps contre TensorRT. Passer d'un côté à l'autre vide les graphes : la première passe d'un tour (de
-  // chauffe, hors mesure) bascule, puis passe deux fois (directe, capturée) avant celle du tour.
-  const auto time_native = [&]() {
-    std::size_t current = 1;
-    return speed(scratch.stream, [&](std::size_t v) -> std::expected<void, Refusal> {
-      const std::shared_ptr<SharedActivations>& zone = v == 1 ? own : shared;
-      if (v != current) {
-        current = v;
-        if (auto ok = use_native(v == 1, zone); !ok) return ok;
-        for (int pass = 0; pass < 2; ++pass)
-          if (auto ok = enqueue(scratch.stream, zone, inputs, std::span(&out, 1)); !ok) return ok;
-      }
-      return enqueue(scratch.stream, zone, inputs, std::span(&out, 1));
-    });
+  std::vector<__half> host, traits;
+  if (cudaError_t e = cudaStreamCreateWithFlags(&scratch.stream, cudaStreamNonBlocking); e != cudaSuccess)
+    return failed(e, "cudaStreamCreate");
+  const std::array motors{blocks_[0].get(), blocks_[1].get(), blocks_[2].get(), conf_.get()};
+  fused_trial::Guard guard(graphs_, motors, scratch.stream, trial_failure_,
+                           "TemporalFix : fin de l'essai fenêtre");
+  const auto back_to_trt = [&]() -> std::expected<void, Refusal> {
+    auto restored = use_native(false, shared, scratch.stream);
+    if (!restored) {
+      if (!trial_failure_) trial_failure_ = restored.error();
+      return std::unexpected(*trial_failure_);
+    }
+    native_.reset();  // après le drain des captures et du flux
+    return {};
   };
-  std::string tried;
-  for (const RifeNativeSums sums : kSums) {
-    std::string error;
-    native_ = TfixNativeNet::create(pieces, h, w, sums, error);
-    if (!native_) {
-      std::ignore = back_to_trt();
-      return refuse(RefusalCode::FormatUnsupported, "TemporalFix natif : fenêtre : " + error);
-    }
-    if (auto ok = use_native(true, own); !ok) {
-      std::ignore = back_to_trt();
-      return std::unexpected(std::move(ok.error()));
-    }
-    auto got = trial_output(scratch.stream, own, inputs, out);
-    if (!got || got->size() != reference->size()) {
-      std::ignore = back_to_trt();
-      if (!got) return std::unexpected(std::move(got.error()));
-      return refuse(RefusalCode::GraphInvalid, "TemporalFix natif : essai de taille différente");
-    }
-    double db = std::numeric_limits<double>::infinity();
-    std::size_t begin = 0;
-    for (const std::size_t end : ends) {
-      db = std::min(db, psnr(*reference, *got, begin, end));
-      begin = end;
-    }
-    tried += std::format("{}sommes {} : {:.1f} dB", tried.empty() ? "" : ", ", sums_name(sums), db);
-    if (db < min_db) continue;
-    auto timed = time_native();
-    if (!timed || !timed->native_wins()) {
-      if (auto ok = back_to_trt(); !ok) return std::unexpected(std::move(ok.error()));
-      if (!timed) return std::unexpected(std::move(timed.error()));
+  const auto abandon = [&](Refusal refusal) -> std::expected<std::string, Refusal> {
+    auto back = back_to_trt();
+    return std::unexpected(back ? std::move(refusal) : fused_trial::merge(std::move(refusal), back.error()));
+  };
+  auto outcome = [&]() -> std::expected<std::string, Refusal> {
+    auto window = trial_window(scratch, h, w, half_, packed_shape(), host, traits);
+    if (!window) return std::unexpected(std::move(window.error()));
+    const std::vector<Tensor>& inputs = window->inputs;
+    const Tensor& out = window->out;
+    if (auto ok = use_native(false, shared, scratch.stream); !ok) return abandon(std::move(ok.error()));
+    auto reference = trial_output(scratch.stream, shared, inputs, out);
+    if (!reference) return std::unexpected(std::move(reference.error()));
+    // Les groupes comparés, chacun à son pic : la sortie, le flot de Y2 (canaux 0 et 1, en pixels), le reste
+    // de Y2 (masque et attributs, autour de 1), la tête.
+    const std::size_t image = size(kernels::kTfixImage) * size(work(h, half_)) * size(work(w, half_));
+    const std::size_t y2 =
+        size(kernels::kTfixSupports) * static_cast<std::size_t>(kernels::tfix_block_y(2, h, w).plane());
+    const std::size_t ends[] = {image, image + 2 * y2, image + size(kernels::kTfixY) * y2, reference->size()};
+    // Les passes natives sur une zone à elles : la zone de la voie ne grandit que pour un natif retenu.
+    // Mesurer les deux voies dans le même mode. Chaque nouveau contexte est chauffé et synchronisé hors
+    // des événements, puis un hit prouve que la capture est prête, sinon les deux voies restent directes.
+    const auto time_native = [&]() -> std::expected<Speed, Refusal> {
+      const auto pass = [&](const std::shared_ptr<SharedActivations>& zone, bool direct) {
+        trial_direct_ = direct;
+        auto queued = enqueue(scratch.stream, zone, inputs, std::span(&out, 1));
+        trial_direct_ = false;
+        return queued;
+      };
+      const auto syncpass = [&](const std::shared_ptr<SharedActivations>& zone,
+                                bool direct) -> std::expected<void, Refusal> {
+        if (auto queued = pass(zone, direct); !queued) return queued;
+        if (const auto error = cudaStreamSynchronize(scratch.stream); error != cudaSuccess)
+          return failed(error, "chauffe de la fenêtre");
+        return {};
+      };
+      const auto replayed = [&](const GraphCounters& before) {
+        const auto& after = graphs_.counters();
+        return after.replays == before.replays + 1 && after.captures == before.captures &&
+               after.capture_failures == before.capture_failures &&
+               after.launch_failures == before.launch_failures;
+      };
+      const auto prime = [&](const std::shared_ptr<SharedActivations>& zone) -> std::expected<bool, Refusal> {
+        for (int warm = 0; warm < 4; ++warm)
+          if (auto ok = syncpass(zone, false); !ok) return std::unexpected(std::move(ok.error()));
+        const auto before = graphs_.counters();
+        if (auto ok = syncpass(zone, false); !ok) return std::unexpected(std::move(ok.error()));
+        return replayed(before);
+      };
+      bool use_graphs = true;
+      for (const bool is_native : {false, true}) {
+        const auto& zone = is_native ? own : shared;
+        if (auto ok = use_native(is_native, zone, scratch.stream); !ok)
+          return std::unexpected(std::move(ok.error()));
+        auto primed = prime(zone);
+        if (!primed) return std::unexpected(std::move(primed.error()));
+        use_graphs = use_graphs && *primed;
+      }
+      std::size_t current = std::numeric_limits<std::size_t>::max();
+      auto timed = speed(scratch.stream, [&](std::size_t v) -> std::expected<void, Refusal> {
+        const auto& zone = v == 1 ? own : shared;
+        if (v != current) {
+          current = v;
+          if (auto ok = use_native(v == 1, zone, scratch.stream); !ok) return ok;
+          if (use_graphs) {
+            auto primed = prime(zone);
+            if (!primed) return std::unexpected(std::move(primed.error()));
+            if (!*primed) return refuse(RefusalCode::GraphInvalid, "TemporalFix : graphe non prêt en mesure");
+          } else if (auto ok = syncpass(zone, true); !ok) {
+            return ok;
+          }
+        }
+        const auto before = graphs_.counters();
+        if (auto ok = pass(zone, !use_graphs); !ok) return ok;
+        if (use_graphs && !replayed(before))
+          return refuse(RefusalCode::GraphInvalid, "TemporalFix : graphe non rejoué en mesure");
+        return {};
+      });
+      return timed;
+    };
+    std::string tried;
+    for (const RifeNativeSums sums : kSums) {
+      std::string error;
+      native_ = TfixNativeNet::create(pieces, h, w, sums, error);
+      if (!native_) {
+        return abandon({RefusalCode::FormatUnsupported, "TemporalFix natif : fenêtre : " + error});
+      }
+      if (auto ok = use_native(true, own, scratch.stream); !ok) return abandon(std::move(ok.error()));
+      auto got = trial_output(scratch.stream, own, inputs, out);
+      if (!got || got->size() != reference->size()) {
+        if (!got) return abandon(std::move(got.error()));
+        return abandon({RefusalCode::GraphInvalid, "TemporalFix natif : essai de taille différente"});
+      }
+      double db = std::numeric_limits<double>::infinity();
+      std::size_t begin = 0;
+      for (const std::size_t end : ends) {
+        db = std::min(db, psnr(*reference, *got, begin, end));
+        begin = end;
+      }
+      tried += std::format("{}sommes {} : {:.1f} dB", tried.empty() ? "" : ", ", sums_name(sums), db);
+      if (db < min_db) {
+        if (auto ok = back_to_trt(); !ok) return std::unexpected(std::move(ok.error()));
+        continue;
+      }
+      auto timed = time_native();
+      if (!timed) return abandon(std::move(timed.error()));
+      if (!timed->native_wins()) {
+        if (auto ok = back_to_trt(); !ok) return std::unexpected(std::move(ok.error()));
+        return std::format(
+            "TemporalFix natif écarté pour la fenêtre, pas {:.0f} % plus rapide que TensorRT ({}×{}, {} "
+            "contre "
+            "TensorRT ; {})",
+            kGainPercent, w, h, tried, timed->text());
+      }
+      // Retenu : sur la zone de la voie (use_native y prend la place des tampons, et vide les graphes).
+      if (auto ok = use_native(true, shared, scratch.stream); !ok) return abandon(std::move(ok.error()));
       return std::format(
-          "TemporalFix natif écarté pour la fenêtre, pas {:.0f} % plus rapide que TensorRT ({}×{}, {} contre "
-          "TensorRT ; {})",
-          kGainPercent, w, h, tried, timed->text());
+          "TemporalFix natif retenu pour la fenêtre ({}×{}, {} contre TensorRT, seuil {:.0f} dB ; {})", w, h,
+          tried, min_db, timed->text());
     }
-    // Retenu : sur la zone de la voie (use_native y prend la place des tampons, et vide les graphes).
-    if (auto ok = use_native(true, shared); !ok) {
-      std::ignore = back_to_trt();
-      return std::unexpected(std::move(ok.error()));
-    }
+    if (auto ok = back_to_trt(); !ok) return std::unexpected(std::move(ok.error()));
     return std::format(
-        "TemporalFix natif retenu pour la fenêtre ({}×{}, {} contre TensorRT, seuil {:.0f} dB ; {})", w, h,
-        tried, min_db, timed->text());
-  }
-  if (auto ok = back_to_trt(); !ok) return std::unexpected(std::move(ok.error()));
-  return std::format(
-      "TemporalFix natif écarté pour la fenêtre, TensorRT la garde ({}×{}, {} contre TensorRT, seuil {:.0f} "
-      "dB)",
-      w, h, tried, min_db);
+        "TemporalFix natif écarté pour la fenêtre, TensorRT la garde ({}×{}, {} contre TensorRT, seuil "
+        "{:.0f} "
+        "dB)",
+        w, h, tried, min_db);
+  }();
+  auto drained = guard.finish();
+  return fused_trial::finish_outcome(std::move(outcome), std::move(drained));
 }
 
 }  // namespace kirari::gpu::cuda

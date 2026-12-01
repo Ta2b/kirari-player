@@ -1,0 +1,21 @@
+{
+  "case": "422lite-1080",
+  "fixture": "stress1080",
+  "cache_before": {
+    "autotune.tsv": {
+      "sha256": "6d491e20b3b8b838da61aeb4068325728d319bd60f367462ee302af42d70c95e",
+      "bytes": 13100,
+      "inode": 5631560,
+      "mtime_ns": 1796026820595118849
+    },
+    "rife_v4.22_lite-58d9e0b2a0afd62d.ajpvk": {
+      "sha256": "b231e6178f6fc6b120c8cc63bfb72e4992110ed7f9b8cc171c6d5487465b35e5",
+      "bytes": 19545974,
+      "inode": 5631559,
+      "mtime_ns": 1796026822406145688
+    }
+  },
+  "prepare_sha256": "8c59f6586117accfbca5ba7d6aeaefdf0b26ffffa64e6976e654420a210a92e2",
+  "gpu_accessed": false,
+  "planned_local_catalog_cold": true
+}

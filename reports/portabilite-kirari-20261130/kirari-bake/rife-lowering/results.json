@@ -1,0 +1,460 @@
+{
+  "ncnn_sdk_release": "20261020",
+  "tool_sha256": {
+    "pnnx": "4db234cb90a27dc15e04e0d0edf5706c7a488ab8e6235cf8c146c6ec80fd9355",
+    "ncnn_audit": "89f5fbf26246fcf76e2a869c9c3b066e5916dc2fdc16011f8a6a0466fac1d742",
+    "libncnn.so": "32863c60b0778ce4c08a1d7c683a797099907375385619cd392159bf84d9b848"
+  },
+  "rows": [
+    {
+      "graph": "rife/rife_v4.22_lite.onnx",
+      "original_sha256": "8b30b93ef8ab0b3cd1bb8905ad8b911eb887ff4b2900558eb1914d99568e2ca5",
+      "original_load_param_rejection": "layer load_param 276 split_8 failed",
+      "lowering": {
+        "Add": 4,
+        "Cast": 10,
+        "Concat": 1,
+        "Conv": 3,
+        "ConvTranspose": 1,
+        "GridSample": 4,
+        "LeakyRelu": 3,
+        "Mul": 4,
+        "Reshape": 12,
+        "Split": 4,
+        "SplitWithUnusedOutput": 1,
+        "Transpose": 4
+      },
+      "ncnn_ports": {
+        "inputs": [
+          "in0"
+        ],
+        "outputs": [
+          "out0"
+        ]
+      },
+      "ncnn_vulkan_unsupported_layers_cpu_registry": {
+        "GridSample": 8
+      },
+      "case": {
+        "name": "independent_uniform",
+        "seed": 20261201,
+        "t": 0.25,
+        "input_sha256": "f132b920a241477bf5ac52d0cb29a057a96c9aa0ae36eaacb276d86960316152"
+      },
+      "onnx_version": "1.21.0",
+      "onnxruntime": "1.30.0",
+      "onnxruntime_provider": "CPUExecutionProvider",
+      "sha256": {
+        "lifted": "13b96bcbb887f77210130f82a6d224f9034d9a40e594e4542a0331f9f5bec040",
+        "lowered": "16a0d77f54528e09c9e9b4f4e25816ac2836faa404ad3cf586a3aa73a4e54c79",
+        "ncnn_program": "cd3ce3ff165d913d50d0f47c7366c9bc79891c9fe9d8acaf672dcd0a8f5acdb8",
+        "ncnn_param": "87e77dcf1df0bcdb882f39c921354b5609a4b9162c844cc332fc9db24d5b341e",
+        "ncnn_weights": "c758519c770e1e27c0435de0282b029a09a3a8a751fd05633d62d6b3e47b4877"
+      },
+      "ort_original_vs_lowered": {
+        "shape": [
+          1,
+          3,
+          64,
+          96
+        ],
+        "valid": true,
+        "bit_identical": true,
+        "max_abs": 0.0,
+        "rmse": 0.0,
+        "p99_abs": 0.0,
+        "beyond_atol_rtol_1e-4": 0
+      },
+      "ort_original_vs_ncnn": {
+        "shape": [
+          1,
+          3,
+          64,
+          96
+        ],
+        "valid": true,
+        "bit_identical": false,
+        "max_abs": 6.988644599914551e-06,
+        "rmse": 4.518281380336616e-07,
+        "p99_abs": 2.2202730178833008e-06,
+        "beyond_atol_rtol_1e-4": 0
+      }
+    },
+    {
+      "graph": "rife/rife_v4.22_lite.onnx",
+      "original_sha256": "8b30b93ef8ab0b3cd1bb8905ad8b911eb887ff4b2900558eb1914d99568e2ca5",
+      "original_load_param_rejection": "layer load_param 276 split_8 failed",
+      "lowering": {
+        "Add": 4,
+        "Cast": 10,
+        "Concat": 1,
+        "Conv": 3,
+        "ConvTranspose": 1,
+        "GridSample": 4,
+        "LeakyRelu": 3,
+        "Mul": 4,
+        "Reshape": 12,
+        "Split": 4,
+        "SplitWithUnusedOutput": 1,
+        "Transpose": 4
+      },
+      "ncnn_ports": {
+        "inputs": [
+          "in0"
+        ],
+        "outputs": [
+          "out0"
+        ]
+      },
+      "ncnn_vulkan_unsupported_layers_cpu_registry": {
+        "GridSample": 8
+      },
+      "case": {
+        "name": "independent_uniform",
+        "seed": 20261201,
+        "t": 0.75,
+        "input_sha256": "b8a511c13f93d8633a139c77d26394f4c00bcdb888d65ef3fb474b74499e105c"
+      },
+      "onnx_version": "1.21.0",
+      "onnxruntime": "1.30.0",
+      "onnxruntime_provider": "CPUExecutionProvider",
+      "sha256": {
+        "lifted": "13b96bcbb887f77210130f82a6d224f9034d9a40e594e4542a0331f9f5bec040",
+        "lowered": "16a0d77f54528e09c9e9b4f4e25816ac2836faa404ad3cf586a3aa73a4e54c79",
+        "ncnn_program": "cd3ce3ff165d913d50d0f47c7366c9bc79891c9fe9d8acaf672dcd0a8f5acdb8",
+        "ncnn_param": "87e77dcf1df0bcdb882f39c921354b5609a4b9162c844cc332fc9db24d5b341e",
+        "ncnn_weights": "c758519c770e1e27c0435de0282b029a09a3a8a751fd05633d62d6b3e47b4877"
+      },
+      "ort_original_vs_lowered": {
+        "shape": [
+          1,
+          3,
+          96,
+          128
+        ],
+        "valid": true,
+        "bit_identical": true,
+        "max_abs": 0.0,
+        "rmse": 0.0,
+        "p99_abs": 0.0,
+        "beyond_atol_rtol_1e-4": 0
+      },
+      "ort_original_vs_ncnn": {
+        "shape": [
+          1,
+          3,
+          96,
+          128
+        ],
+        "valid": true,
+        "bit_identical": false,
+        "max_abs": 9.346753358840942e-06,
+        "rmse": 8.768077741927821e-07,
+        "p99_abs": 4.410743713378906e-06,
+        "beyond_atol_rtol_1e-4": 0
+      }
+    },
+    {
+      "graph": "rife/rife_v4.22_lite.onnx",
+      "original_sha256": "8b30b93ef8ab0b3cd1bb8905ad8b911eb887ff4b2900558eb1914d99568e2ca5",
+      "original_load_param_rejection": "layer load_param 276 split_8 failed",
+      "lowering": {
+        "Add": 4,
+        "Cast": 10,
+        "Concat": 1,
+        "Conv": 3,
+        "ConvTranspose": 1,
+        "GridSample": 4,
+        "LeakyRelu": 3,
+        "Mul": 4,
+        "Reshape": 12,
+        "Split": 4,
+        "SplitWithUnusedOutput": 1,
+        "Transpose": 4
+      },
+      "ncnn_ports": {
+        "inputs": [
+          "in0"
+        ],
+        "outputs": [
+          "out0"
+        ]
+      },
+      "ncnn_vulkan_unsupported_layers_cpu_registry": {
+        "GridSample": 8
+      },
+      "case": {
+        "name": "nia_ac",
+        "sha256": {
+          "A.f16": "420ab0e755d5dc16486b3a14630cee7121b7ee7c40f7551de3ec5470b3b13814",
+          "C.f16": "6db171756606290f0c66d47562431ed3ffb798a57bd46896c6d9b2e39754feaf"
+        },
+        "t": 0.5,
+        "input_sha256": "dd323b36ee644e22f4711098e0ed2aff1d18bd1df9b89d0fb4c7e5bbc550f177"
+      },
+      "onnx_version": "1.21.0",
+      "onnxruntime": "1.30.0",
+      "onnxruntime_provider": "CPUExecutionProvider",
+      "sha256": {
+        "lifted": "13b96bcbb887f77210130f82a6d224f9034d9a40e594e4542a0331f9f5bec040",
+        "lowered": "16a0d77f54528e09c9e9b4f4e25816ac2836faa404ad3cf586a3aa73a4e54c79",
+        "ncnn_program": "cd3ce3ff165d913d50d0f47c7366c9bc79891c9fe9d8acaf672dcd0a8f5acdb8",
+        "ncnn_param": "87e77dcf1df0bcdb882f39c921354b5609a4b9162c844cc332fc9db24d5b341e",
+        "ncnn_weights": "c758519c770e1e27c0435de0282b029a09a3a8a751fd05633d62d6b3e47b4877"
+      },
+      "ort_original_vs_lowered": {
+        "shape": [
+          1,
+          3,
+          1088,
+          1920
+        ],
+        "valid": true,
+        "bit_identical": true,
+        "max_abs": 0.0,
+        "rmse": 0.0,
+        "p99_abs": 0.0,
+        "beyond_atol_rtol_1e-4": 0
+      },
+      "ort_original_vs_ncnn": {
+        "shape": [
+          1,
+          3,
+          1088,
+          1920
+        ],
+        "valid": true,
+        "bit_identical": false,
+        "max_abs": 1.33514404296875e-05,
+        "rmse": 3.1611898138994116e-08,
+        "p99_abs": 5.960464477539063e-08,
+        "beyond_atol_rtol_1e-4": 0
+      }
+    },
+    {
+      "graph": "rife/rife_v4.25.onnx",
+      "original_sha256": "de0fb71ae50fe082eb3903fd5cf752063dea5e9fd61e8bbf3c4577e11b877c9c",
+      "original_load_param_rejection": "layer load_param 343 split_10 failed",
+      "lowering": {
+        "Add": 5,
+        "Cast": 12,
+        "Concat": 1,
+        "Conv": 3,
+        "ConvTranspose": 1,
+        "GridSample": 5,
+        "LeakyRelu": 3,
+        "Mul": 5,
+        "Reshape": 15,
+        "Split": 5,
+        "SplitWithUnusedOutput": 1,
+        "Transpose": 5
+      },
+      "ncnn_ports": {
+        "inputs": [
+          "in0"
+        ],
+        "outputs": [
+          "out0"
+        ]
+      },
+      "ncnn_vulkan_unsupported_layers_cpu_registry": {
+        "GridSample": 10
+      },
+      "case": {
+        "name": "independent_uniform",
+        "seed": 20261201,
+        "t": 0.25,
+        "input_sha256": "f132b920a241477bf5ac52d0cb29a057a96c9aa0ae36eaacb276d86960316152"
+      },
+      "onnx_version": "1.21.0",
+      "onnxruntime": "1.30.0",
+      "onnxruntime_provider": "CPUExecutionProvider",
+      "sha256": {
+        "lifted": "d89ec56138dc6906dc2bddec3dd4781263b3a0eedfecca1cb48af73953c0e694",
+        "lowered": "ae21f62b22cb3adcfe7de2d20f01b2b1653c8327ae3599b0d77d9a728b2e5114",
+        "ncnn_program": "cd3ce3ff165d913d50d0f47c7366c9bc79891c9fe9d8acaf672dcd0a8f5acdb8",
+        "ncnn_param": "418a0573c4e1dbbb93dd4d6c3bec8a9e4a915f035bdd36bed8d74ed8220b2262",
+        "ncnn_weights": "5f09c96cac72012d8973fae1a52812f0ebf48a8bb05a58f38e58b53a06f726e3"
+      },
+      "ort_original_vs_lowered": {
+        "shape": [
+          1,
+          3,
+          64,
+          96
+        ],
+        "valid": true,
+        "bit_identical": true,
+        "max_abs": 0.0,
+        "rmse": 0.0,
+        "p99_abs": 0.0,
+        "beyond_atol_rtol_1e-4": 0
+      },
+      "ort_original_vs_ncnn": {
+        "shape": [
+          1,
+          3,
+          64,
+          96
+        ],
+        "valid": true,
+        "bit_identical": false,
+        "max_abs": 0.002021491527557373,
+        "rmse": 0.00011626365543744636,
+        "p99_abs": 0.0006005477905273431,
+        "beyond_atol_rtol_1e-4": 747
+      }
+    },
+    {
+      "graph": "rife/rife_v4.25.onnx",
+      "original_sha256": "de0fb71ae50fe082eb3903fd5cf752063dea5e9fd61e8bbf3c4577e11b877c9c",
+      "original_load_param_rejection": "layer load_param 343 split_10 failed",
+      "lowering": {
+        "Add": 5,
+        "Cast": 12,
+        "Concat": 1,
+        "Conv": 3,
+        "ConvTranspose": 1,
+        "GridSample": 5,
+        "LeakyRelu": 3,
+        "Mul": 5,
+        "Reshape": 15,
+        "Split": 5,
+        "SplitWithUnusedOutput": 1,
+        "Transpose": 5
+      },
+      "ncnn_ports": {
+        "inputs": [
+          "in0"
+        ],
+        "outputs": [
+          "out0"
+        ]
+      },
+      "ncnn_vulkan_unsupported_layers_cpu_registry": {
+        "GridSample": 10
+      },
+      "case": {
+        "name": "independent_uniform",
+        "seed": 20261201,
+        "t": 0.75,
+        "input_sha256": "b8a511c13f93d8633a139c77d26394f4c00bcdb888d65ef3fb474b74499e105c"
+      },
+      "onnx_version": "1.21.0",
+      "onnxruntime": "1.30.0",
+      "onnxruntime_provider": "CPUExecutionProvider",
+      "sha256": {
+        "lifted": "d89ec56138dc6906dc2bddec3dd4781263b3a0eedfecca1cb48af73953c0e694",
+        "lowered": "ae21f62b22cb3adcfe7de2d20f01b2b1653c8327ae3599b0d77d9a728b2e5114",
+        "ncnn_program": "cd3ce3ff165d913d50d0f47c7366c9bc79891c9fe9d8acaf672dcd0a8f5acdb8",
+        "ncnn_param": "418a0573c4e1dbbb93dd4d6c3bec8a9e4a915f035bdd36bed8d74ed8220b2262",
+        "ncnn_weights": "5f09c96cac72012d8973fae1a52812f0ebf48a8bb05a58f38e58b53a06f726e3"
+      },
+      "ort_original_vs_lowered": {
+        "shape": [
+          1,
+          3,
+          96,
+          128
+        ],
+        "valid": true,
+        "bit_identical": true,
+        "max_abs": 0.0,
+        "rmse": 0.0,
+        "p99_abs": 0.0,
+        "beyond_atol_rtol_1e-4": 0
+      },
+      "ort_original_vs_ncnn": {
+        "shape": [
+          1,
+          3,
+          96,
+          128
+        ],
+        "valid": true,
+        "bit_identical": false,
+        "max_abs": 9.357929229736328e-06,
+        "rmse": 1.195998500050841e-06,
+        "p99_abs": 5.036592483520508e-06,
+        "beyond_atol_rtol_1e-4": 0
+      }
+    },
+    {
+      "graph": "rife/rife_v4.25.onnx",
+      "original_sha256": "de0fb71ae50fe082eb3903fd5cf752063dea5e9fd61e8bbf3c4577e11b877c9c",
+      "original_load_param_rejection": "layer load_param 343 split_10 failed",
+      "lowering": {
+        "Add": 5,
+        "Cast": 12,
+        "Concat": 1,
+        "Conv": 3,
+        "ConvTranspose": 1,
+        "GridSample": 5,
+        "LeakyRelu": 3,
+        "Mul": 5,
+        "Reshape": 15,
+        "Split": 5,
+        "SplitWithUnusedOutput": 1,
+        "Transpose": 5
+      },
+      "ncnn_ports": {
+        "inputs": [
+          "in0"
+        ],
+        "outputs": [
+          "out0"
+        ]
+      },
+      "ncnn_vulkan_unsupported_layers_cpu_registry": {
+        "GridSample": 10
+      },
+      "case": {
+        "name": "nia_ac",
+        "sha256": {
+          "A.f16": "420ab0e755d5dc16486b3a14630cee7121b7ee7c40f7551de3ec5470b3b13814",
+          "C.f16": "6db171756606290f0c66d47562431ed3ffb798a57bd46896c6d9b2e39754feaf"
+        },
+        "t": 0.5,
+        "input_sha256": "dd323b36ee644e22f4711098e0ed2aff1d18bd1df9b89d0fb4c7e5bbc550f177"
+      },
+      "onnx_version": "1.21.0",
+      "onnxruntime": "1.30.0",
+      "onnxruntime_provider": "CPUExecutionProvider",
+      "sha256": {
+        "lifted": "d89ec56138dc6906dc2bddec3dd4781263b3a0eedfecca1cb48af73953c0e694",
+        "lowered": "ae21f62b22cb3adcfe7de2d20f01b2b1653c8327ae3599b0d77d9a728b2e5114",
+        "ncnn_program": "cd3ce3ff165d913d50d0f47c7366c9bc79891c9fe9d8acaf672dcd0a8f5acdb8",
+        "ncnn_param": "418a0573c4e1dbbb93dd4d6c3bec8a9e4a915f035bdd36bed8d74ed8220b2262",
+        "ncnn_weights": "5f09c96cac72012d8973fae1a52812f0ebf48a8bb05a58f38e58b53a06f726e3"
+      },
+      "ort_original_vs_lowered": {
+        "shape": [
+          1,
+          3,
+          1088,
+          1920
+        ],
+        "valid": true,
+        "bit_identical": true,
+        "max_abs": 0.0,
+        "rmse": 0.0,
+        "p99_abs": 0.0,
+        "beyond_atol_rtol_1e-4": 0
+      },
+      "ort_original_vs_ncnn": {
+        "shape": [
+          1,
+          3,
+          1088,
+          1920
+        ],
+        "valid": true,
+        "bit_identical": false,
+        "max_abs": 1.7642974853515625e-05,
+        "rmse": 4.589432580764361e-08,
+        "p99_abs": 5.960464477539063e-08,
+        "beyond_atol_rtol_1e-4": 0
+      }
+    }
+  ]
+}

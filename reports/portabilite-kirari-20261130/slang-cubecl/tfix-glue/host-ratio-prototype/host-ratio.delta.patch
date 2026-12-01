@@ -1,0 +1,176 @@
+--- a/probe.cpp
++++ b/probe.cpp
+@@ -1,6 +1,9 @@
+ // Banc hors production : réutilise le petit exécuteur Vulkan résident de Kirari.
+-#include "../../../../src/gpu/slang/network.h"
+-#include "../../../../src/kernels/spec/tfix_fused.h"
++#include <bit>
++#include <limits>
++
++#include "gpu/slang/network.h"
++#include "kernels/spec/tfix_fused.h"
+ 
+ namespace {
+ using namespace c64;
+@@ -8,11 +11,18 @@
+ using namespace kirari::kernels;
+ constexpr U groups(U words) { return (words + 127u)/128u; }
+ 
++// Dimensions entières bornées : la division binary64 suivie du cast IEEE binary32
++// fournit le ratio FP32 fixé par le contrat. Ne plus demander OpFDiv au GPU.
++static_assert(sizeof(float)==sizeof(U)&&std::numeric_limits<float>::is_iec559);
++static_assert(std::numeric_limits<double>::is_iec559&&std::numeric_limits<double>::digits>=53);
++U ratio_bits(U n,U m) { return std::bit_cast<U>(static_cast<float>(static_cast<double>(n)/static_cast<double>(m))); }
++
+ struct Contract {
+   U w,h;
+   bool half;
+   TfixPacked packed;
+   std::array<U,8> shape;
++  std::array<U,6> ratios{};
+   Contract(U width,U height,bool half_mode) : w(width),h(height),half(half_mode),
+       packed(tfix_packed(static_cast<int>(h),static_cast<int>(w),half)),
+       shape{w,h,static_cast<U>(packed.image),static_cast<U>(packed.traits),
+@@ -20,6 +30,11 @@
+             static_cast<U>(packed.pyramid[2]),half?1u:0u} {
+     require(tfix_size_valid(h,w)&&w<=1920&&h<=1080,"dimensions net TFix invalides");
+     require(packed.elements<=0xffffffffu&&packed.elements%128u==0,"zone packed hors borne");
++    for(int l=0;l<kTfixLevels;++l) {
++      const auto dims=tfix_level(l,h,w);
++      ratios[static_cast<std::size_t>(2*l)]=ratio_bits(w,static_cast<U>(dims.width));
++      ratios[static_cast<std::size_t>(2*l+1)]=ratio_bits(h,static_cast<U>(dims.height));
++    }
+   }
+   U pairs() const {
+     U n=0;
+@@ -34,19 +49,30 @@
+     for (auto x:shape) std::cout<<x<<' ';
+     std::cout<<packed.elements<<' '<<pairs()<<'\n';
+   }
++  void describe_ratios() const {
++    for(auto r:ratios) std::cout<<r<<' ';
++    std::cout<<'\n';
++  }
++  void write_ratios(const fs::path& file) const {
++    require(!fs::exists(file),"ratios déjà présents");
++    std::ofstream out(file,std::ios::binary);
++    out.write(reinterpret_cast<const char*>(ratios.data()),sizeof(ratios));out.close();
++    require(out.good(),"écriture ratios FP32 incomplète");
++  }
+   Plan plan(const fs::path& shaders,const fs::path& fixture) const {
+     Plan p;
+     p.views.emplace("X",View{in_bytes()});
+     p.views.emplace("Y",View{packed.elements*2});
+     p.views.emplace("S",View{sizeof(shape),0,0,fixture/"shape.u32"});
+-    const auto add=[&](const char* name,U count){
++    p.views.emplace("R",View{sizeof(ratios),0,0,fixture/"ratios.u32"});
++    const auto add=[&](const char* name,U count,bool ratios_used=false){
+       p.kernels.emplace(name,Kernel{shaders/(std::string(name)+".spv"),groups(count),1});
+-      p.launches.push_back({name,{"X","Y","S"}});
++      p.launches.push_back({name,ratios_used?std::vector<std::string>{"X","Y","S","R"}:std::vector<std::string>{"X","Y","S"}});
+     };
+     // La copie seed est exclusivement l'étape d'initialisation de la fixture.
+     if(half) add("tfix_pool",3*w*h/2);
+     add("tfix_seed",2*w*h);
+-    add("tfix_pyramid",pairs());
++    add("tfix_pyramid",pairs(),true);
+     return p;
+   }
+ };
+@@ -54,14 +80,22 @@
+ 
+ int main(int argc,char** argv) try {
+   if(argc==2&&std::string_view(argv[1])=="--help") {
+-    std::cout<<"probe --layout W H half|full (CPU) ; probe SHADERS FIXTURE OUTPUT W H half|full\n";return 0;
++    std::cout<<"probe --layout|--ratios W H half|full (CPU), --ratio-sweep (CPU) ; probe SHADERS FIXTURE OUTPUT W H half|full\n";return 0;
++  }
++  if(argc==2&&std::string_view(argv[1])=="--ratio-sweep") {
++    for(U n=16;n<=1920;n+=2) for(U s:{8u,4u,2u})
++      std::cout<<n<<' '<<s<<' '<<ratio_bits(n,(n+s-1u)/s)<<'\n';
++    return 0;
+   }
+   const bool layout=argc==5&&std::string_view(argv[1])=="--layout";
+-  require(layout||argc==7,"arguments invalides");
+-  const auto mode=std::string_view(argv[layout?4:6]);
++  const bool ratios=argc==5&&std::string_view(argv[1])=="--ratios";
++  const bool cpu=layout||ratios;
++  require(cpu||argc==7,"arguments invalides");
++  const auto mode=std::string_view(argv[cpu?4:6]);
+   require(mode=="half"||mode=="full","mode réseau inconnu");
+-  Contract c(dimension(argv[layout?2:4],1920),dimension(argv[layout?3:5],1080),mode=="half");
++  Contract c(dimension(argv[cpu?2:4],1920),dimension(argv[cpu?3:5],1080),mode=="half");
+   if(layout) {c.describe();return 0;}
++  if(ratios) {c.describe_ratios();return 0;}
+   const fs::path shaders=argv[1], fixture=argv[2], output=argv[3];
+   require(!fs::exists(output),"sortie existe déjà");
+   auto shape=read(fixture/"shape.u32");
+@@ -69,6 +103,7 @@
+           "décalages différents de kernels/spec/tfix_fused.h");
+   const auto input=read(fixture/"input.f16"), ref=read(fixture/"packed.ref.f16");
+   require(input.size()==c.in_bytes()&&ref.size()==c.packed.elements*2,"taille fixture invalide");
++  c.write_ratios(fixture/"ratios.u32");
+   constexpr std::array<std::uint8_t,16> uuid{0x73,0x4b,0x8f,0x77,0x02,0x47,0xbd,0x1e,
+                                            0x82,0xeb,0x5a,0x94,0xbb,0x03,0x1e,0x31};
+   Device gpu;
+@@ -79,7 +114,14 @@
+   net.initialize(Endpoints::Host,fixture/"input.f16");
+   Bytes actual(ref.size());net.execute_host(input,actual);
+   std::size_t bad=0;
+-  for(std::size_t i=0;i<actual.size();i+=2) bad+=(actual[i]!=ref[i]||actual[i+1]!=ref[i+1]);
++  for(std::size_t i=0;i<actual.size();i+=2) if(actual[i]!=ref[i]||actual[i+1]!=ref[i+1]) {
++    if(bad<16) {
++      std::uint16_t got=0,want=0;
++      std::memcpy(&got,actual.data()+i,2);std::memcpy(&want,ref.data()+i,2);
++      std::cout<<"bad_code\t"<<i/2<<"\t"<<want<<"\t"<<got<<'\n';
++    }
++    ++bad;
++  }
+   std::ofstream f(output,std::ios::binary);f.write(reinterpret_cast<const char*>(actual.data()),actual.size());
+   f.close();require(f.good(),"sortie incomplète");
+   std::cout<<"exact\t"<<actual.size()/2<<"\tbad_codes\t"<<bad<<'\n';
+--- a/tfix_pyramid.comp
++++ b/tfix_pyramid.comp
+@@ -5,6 +5,7 @@
+ layout(std430,binding=0) readonly buffer Source { uint v[]; } src;
+ layout(std430,binding=1) buffer Packed { uint v[]; } dst;
+ layout(std430,binding=2) readonly buffer Shape { uint w,h,image,traits,p0,p1,p2,half_mode; } s;
++layout(std430,binding=3) readonly buffer Ratios { uint bits[6]; } r;
+ const float binom[5]=float[5](0.0625,0.25,0.375,0.25,0.0625);
+ uint divup(uint x,uint d) {return (x+d-1u)/d;}
+ float load_plane(uint c,int y,int x) {
+@@ -16,8 +17,9 @@
+     uint at=(c<3u?s.image+c*plane:s.traits+(c-3u)*plane)+p;
+     return unpackHalf2x16(dst.v[at/2u])[at%2u];
+ }
+-float coord(uint p,uint input_size,uint output_size) {
+-    precise float ratio=float(input_size)/float(output_size);
++float coord(uint p,uint input_size,uint ratio_bits) {
++    // Ratio FP32 pré-calculé par l'hôte : OpFDiv portable ne garantit pas cet arrondi.
++    precise float ratio=uintBitsToFloat(ratio_bits);
+     precise float at=(float(p)+0.5)*ratio-0.5;
+     return clamp(at,0.0,float(input_size-1u));
+ }
+@@ -30,9 +32,9 @@
+     }
+     return total;
+ }
+-float sample_level(uint at,uint w,uint h) {
++float sample_level(uint at,uint w,uint h,uint level) {
+     uint c=at/(w*h), p=at%(w*h), x=p%w, y=p/w;
+-    float ax=coord(x,s.w,w), ay=coord(y,s.h,h);
++    float ax=coord(x,s.w,r.bits[2u*level]), ay=coord(y,s.h,r.bits[2u*level+1u]);
+     int x0=int(ax), y0=int(ay), x1=min(x0+1,int(s.w)-1), y1=min(y0+1,int(s.h)-1);
+     precise float wx=ax-float(x0), wy=ay-float(y0);
+     precise float v0=blurred(c,y0,x0)*(1.0-wx)+blurred(c,y0,x1)*wx;
+@@ -47,9 +49,9 @@
+         uint scale=8u>>l, w=divup(s.w,scale), h=divup(s.h,scale), n=7u*w*h, pairs=divup(n,2u);
+         if(id>=pairs) { id-=pairs; continue; }
+         uint off=(l==0u?s.p0:l==1u?s.p1:s.p2)/2u+id, i=2u*id;
+-        float a=sample_level(i,w,h);
++        float a=sample_level(i,w,h,l);
+         uint code=packHalf2x16(vec2(a,0.0));
+-        if(i+1u<n) code|=packHalf2x16(vec2(0.0,sample_level(i+1u,w,h)));
++        if(i+1u<n) code|=packHalf2x16(vec2(0.0,sample_level(i+1u,w,h,l)));
+         else code|=dst.v[off]&0xffff0000u; // Ne pas toucher à l'alignement hors zone valide.
+         dst.v[off]=code;
+         return;

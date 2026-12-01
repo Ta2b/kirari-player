@@ -1,0 +1,54 @@
+[
+  {
+    "url": "https://pypi.nvidia.com/tensorrt-cu13-libs/tensorrt_cu13_libs-11.5.0.63-py3-none-manylinux_2_28_x86_64.whl",
+    "declared_wheel_sha256": "56f4b6764cf86ed22202234b7a89d22a6b817493ab76f0c9d1a8d55d8497efdc",
+    "archive_size": 3836415489,
+    "record_sha256": "872e41fca57bd62a0bcb05c69cd35467df580cedd7439c4125dfc53360a63be0",
+    "metadata_bytes": 2105843041,
+    "range_calls": 286,
+    "directly_verified": [
+      "libnvinfer.so.11",
+      "libnvinfer_builder_resource_ptx.so.11.5.0",
+      "libnvinfer_builder_resource_sm100.so.11.5.0",
+      "libnvinfer_builder_resource_sm120.so.11.5.0",
+      "libnvinfer_builder_resource_sm75.so.11.5.0",
+      "libnvinfer_builder_resource_sm80.so.11.5.0",
+      "libnvinfer_builder_resource_sm86.so.11.5.0",
+      "libnvinfer_builder_resource_sm89.so.11.5.0",
+      "libnvinfer_builder_resource_sm90.so.11.5.0",
+      "libnvinfer_plugin.so.11",
+      "libnvonnxparser.so.11"
+    ],
+    "record_differences": [],
+    "member_names": [
+      "libnvinfer.so.11",
+      "libnvinfer_builder_resource_ptx.so.11.5.0",
+      "libnvinfer_builder_resource_sm100.so.11.5.0",
+      "libnvinfer_builder_resource_sm120.so.11.5.0",
+      "libnvinfer_builder_resource_sm75.so.11.5.0",
+      "libnvinfer_builder_resource_sm80.so.11.5.0",
+      "libnvinfer_builder_resource_sm86.so.11.5.0",
+      "libnvinfer_builder_resource_sm89.so.11.5.0",
+      "libnvinfer_builder_resource_sm90.so.11.5.0",
+      "libnvinfer_plugin.so.11",
+      "libnvonnxparser.so.11"
+    ]
+  },
+  {
+    "url": "https://pypi.nvidia.com/nvidia-cuda-nvrtc/nvidia_cuda_nvrtc-13.5.37-py3-none-manylinux2010_x86_64.manylinux_2_12_x86_64.whl",
+    "declared_wheel_sha256": "86b4d68058807988b7d9af5b44917a0601e9c337f35ccd657bfb3c759ff8d8bc",
+    "archive_size": 58185930,
+    "record_sha256": "205cdf5c56c550eb1917b4c7535cf04b9c7431e7f52b9260b8356b473ae0082d",
+    "metadata_bytes": 58157250,
+    "range_calls": 18,
+    "directly_verified": [
+      "libnvrtc-builtins.so.13.5",
+      "libnvrtc.so.13"
+    ],
+    "record_differences": [],
+    "member_names": [
+      "libnvrtc-builtins.so.13.5",
+      "libnvrtc.so.13"
+    ]
+  }
+]

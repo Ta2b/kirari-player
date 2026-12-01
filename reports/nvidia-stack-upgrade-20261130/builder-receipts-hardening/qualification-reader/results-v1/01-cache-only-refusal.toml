@@ -1,0 +1,96 @@
+driver = '2601615744'
+dropped = 0
+engine = 'tensorrt'
+gpu = 'NVIDIA GeForce RTX 4070 Ti'
+interval_mean_us = 21467
+interval_median_us = 20946
+interval_p95_us = 24275
+interval_p99_us = 42423
+lag_p95_us = 330
+level = 0
+missing = 0
+new_frames = 271
+period_us = 6061
+presents = 272
+render_median_us = 150
+rife_model = 'rife_v4.25.onnx'
+span_variant = 'FP16 native'
+uninterpolated = 18
+work_height = 1080
+
+[[gpu_stage]]
+count = 126
+median_ms = 0.36633600294589996
+name = 'entrée de RIFE'
+p95_ms = 0.55331200361251831
+total_ms = 48.103679925203323
+
+[[gpu_stage]]
+count = 157
+median_ms = 0.080895997583866119
+name = 'ingestion'
+p95_ms = 0.18527999520301819
+total_ms = 14.755231834948063
+
+[[gpu_stage]]
+count = 168
+median_ms = 0.033792000263929367
+name = 'mesures de la paire'
+p95_ms = 0.067616000771522522
+total_ms = 6.6305280402302742
+
+[[gpu_stage]]
+count = 126
+median_ms = 2.0987999439239502
+name = 'moteur RIFE fusionné 1920×1088'
+p95_ms = 2.4159679412841797
+total_ms = 270.85900807380676
+
+[[gpu_stage]]
+count = 139
+median_ms = 9.1836156845092773
+name = 'moteur SPAN FP16 natif 3×1080×1920'
+p95_ms = 10.228063583374023
+total_ms = 1294.5176577568054
+
+[[gpu_stage]]
+count = 126
+median_ms = 1.4289920330047607
+name = 'warp et mélange'
+p95_ms = 1.9569599628448486
+total_ms = 190.36636871099472
+
+[[gpu_stage]]
+count = 153
+median_ms = 0.28672000765800476
+name = 'écriture du ring'
+p95_ms = 0.32665601372718811
+total_ms = 44.115327998995781
+
+[[gpu_stage]]
+count = 139
+median_ms = 9.1872959136962891
+name = 'rôle agrandissement'
+p95_ms = 10.231807708740234
+total_ms = 1294.9577298164368
+
+[[gpu_stage]]
+count = 126
+median_ms = 2.1008639335632324
+name = 'rôle interpolation'
+p95_ms = 2.4180479049682617
+total_ms = 271.12419176101685
+
+[[gpu_stage]]
+count = 155
+median_ms = 0.020479999482631683
+name = 'rôle mesure'
+p95_ms = 0.031743999570608139
+total_ms = 3.6968639474362135
+
+[[gpu_stage]]
+count = 139
+median_ms = 70.178817749023438
+name = "source jusqu'à son SPAN"
+p95_ms = 84.30438232421875
+total_ms = 9748.7878942489624

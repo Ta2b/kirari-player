@@ -1,0 +1,28 @@
+{
+  "scope": "CPU inspection after authorized GPU timeout, no enqueue or quality dump",
+  "gpu_log": "stage-gpu-v1.log",
+  "exit_code": 124,
+  "timeout_seconds": 180,
+  "first_device_log": "2026-11-30 17:19:39.356",
+  "device_key": "10de:2782:NVIDIA:620.70.06:9b118180",
+  "artifact_version": 10,
+  "lowering_version": 12,
+  "precision": "FP16",
+  "scratch": "/dev/shm/kirari-rife-stage",
+  "scratch_mib_approx": 33,
+  "dumps_f16_count": 0,
+  "onnx_pieces_archived_sha_equal": 6,
+  "manifest_archived_sha_equal": true,
+  "manifest_sha256": "6d040ed3bf1be9d72fc9d15684f70d3a66426ae9768234793858e9b902231ddc",
+  "autotune_sha256": "81f49c0a415d2da65c6c083ea68774180b5367e9ced69374f20f7b38be0a7252",
+  "tuning_rows": {"encode": 3, "bloc0": 7, "bloc1": 7, "bloc2": 7, "bloc3": 7, "bloc4": 0},
+  "artifacts": {
+    "rife_v4.25-fusion3-384x640-de0fb71ae50fe082-encode-cba7de3e1a697d53.ajpvk": {"bytes": 33317, "sha256": "9d1b26e23694697f7a30163f3e6d61ebc58724897ff405e9ae391f1a9f2670ab", "fnv_terminal_valid": true, "source_sha_equal": true, "cumulative_seconds_after_device_log": 10.61},
+    "rife_v4.25-fusion3-384x640-de0fb71ae50fe082-bloc0-3dda71959fea9c08.ajpvk": {"bytes": 11994185, "sha256": "987fe9498407d27ebcfb3053c35152b934f4291c68ab3c70a1952b5d8b489266", "fnv_terminal_valid": true, "source_sha_equal": true, "cumulative_seconds_after_device_log": 43.14},
+    "rife_v4.25-fusion3-384x640-de0fb71ae50fe082-bloc1-cd797ca4459bf18f.ajpvk": {"bytes": 5526677, "sha256": "6db256a7d0752a297d6b7a76d1445d974821aa945c1d98318537828f42c228d4", "fnv_terminal_valid": true, "source_sha_equal": true, "cumulative_seconds_after_device_log": 80.92},
+    "rife_v4.25-fusion3-384x640-de0fb71ae50fe082-bloc2-5f980a30c9e80476.ajpvk": {"bytes": 3206976, "sha256": "9117c38c70e4d5365e8920687acc52999b7da42d40c6e1c58291c34aaff5afc8", "fnv_terminal_valid": true, "source_sha_equal": true, "cumulative_seconds_after_device_log": 112.52},
+    "rife_v4.25-fusion3-384x640-de0fb71ae50fe082-bloc3-fcb439a067e9503d.ajpvk": {"bytes": 1516448, "sha256": "0fa2e6a39df5a3cadb01e3813f0b0c741799d80b3dccabc922f75c048220bce0", "fnv_terminal_valid": true, "source_sha_equal": true, "cumulative_seconds_after_device_log": 149.36}
+  },
+  "missing_artifact": "bloc4",
+  "interpretation": "Only B4 remains to complete construction, five published artifact checksums intact; no quality attempt was performed. One mechanical continuation proposed on this exact scratch/profile with a 240s total deadline for B4, load and capture under explicit reservation. Stop if any failure, no reroll. No GPU run by CPU inspector."
+}

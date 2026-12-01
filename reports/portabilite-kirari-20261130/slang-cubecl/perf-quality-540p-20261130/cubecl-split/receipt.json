@@ -1,0 +1,35 @@
+{
+  "arm": "cubecl-split",
+  "backend": "cubecl",
+  "op": "split",
+  "command": [
+    "/dev/shm/kirari-cubecl.m5uCuD/cubecl_perf_probe",
+    "/dev/shm/kirari-cubecl.m5uCuD/perf-rife16-540p",
+    "/dev/shm/kirari-cubecl.m5uCuD/perf-quality-outputs/cubecl-split-lr2h9wvy",
+    "check",
+    "0",
+    "NVIDIA GeForce RTX 4070 Ti",
+    "1",
+    "split"
+  ],
+  "start_utc": "2026-11-30T05:15:11.141260+00:00",
+  "binary_sha256": "5d35319caece1132bb2287334499fd3cfed203ba64e321daab1449028d54a1de",
+  "exit_code": 0,
+  "device": [
+    "device\tNVIDIA GeForce RTX 4070 Ti\truntime\twgpu<spirv>\tfingerprint\tspirv_4318_10114\ttiming\tdevice"
+  ],
+  "unexpected_measure": false,
+  "oracle": {
+    "ops": {
+      "split": {
+        "pass": true,
+        "bad": 0,
+        "max_abs": 0.0
+      }
+    },
+    "pass": true
+  },
+  "output_sha256": "981e9940b6c017be9b3082146a47bbc10363c384d909b59799a4b47d676a1a59",
+  "pass": true,
+  "finish_utc": "2026-11-30T05:15:11.902552+00:00"
+}

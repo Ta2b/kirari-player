@@ -1,0 +1,189 @@
+diff --git a/src/app/play/engine_vendor_deb.cpp b/src/app/play/engine_vendor_deb.cpp
+index f7f0252..4fdef0a 100644
+--- a/src/app/play/engine_vendor_deb.cpp
++++ b/src/app/play/engine_vendor_deb.cpp
+@@ -9,6 +9,7 @@
+ #include <string_view>
+ 
+ #include "app/play/engine_vendor.h"
++#include "app/play/i18n.h"
+ #include "core/utf8_path.h"
+ 
+ namespace kirari::app::play {
+@@ -20,7 +21,7 @@ constexpr std::size_t kTarBlock = 512;
+ constexpr std::uint64_t kDecoderMemory = 64ULL << 20;
+ 
+ std::unexpected<Refusal> bad_archive(std::string_view detail) {
+-  return refuse(RefusalCode::DecodeFailed, "trtexec (.deb) : " + std::string(detail));
++  return refuse(RefusalCode::DecodeFailed, i18n::tr_format("trtexec (.deb): {}", detail));
+ }
+ 
+ bool zeroes(std::string_view bytes) {
+@@ -41,33 +42,35 @@ std::optional<std::size_t> number(std::string_view field, int base, bool tar = f
+ // Le format Debian de ce paquet seulement : trois membres ordonnés, et la signature facultative.
+ // L'archive ar entière est déjà authentifiée ; aucun nom ni script n'est exécuté ou extrait.
+ std::expected<std::string_view, Refusal> data_xz(std::string_view archive) {
+-  if (!archive.starts_with("!<arch>\n")) return bad_archive("en-tête ar invalide");
++  if (!archive.starts_with("!<arch>\n")) return bad_archive(i18n::tr("invalid ar header"));
+   archive.remove_prefix(8);
+   constexpr std::array<std::string_view, 4> names{"debian-binary", "control.tar.xz", "data.tar.xz",
+                                                   "_gpgbuilder"};
+   std::size_t next = 0;
+   std::string_view data;
+   while (!archive.empty()) {
+-    if (archive.size() < 60 || next == names.size()) return bad_archive("membre ar inattendu ou tronqué");
++    if (archive.size() < 60 || next == names.size())
++      return bad_archive(i18n::tr("unexpected or truncated ar member"));
+     const auto header = archive.substr(0, 60);
+     archive.remove_prefix(60);
+     auto name = header.substr(0, 16);
+     while (!name.empty() && name.back() == ' ') name.remove_suffix(1);
+     if (name.ends_with('/')) name.remove_suffix(1);
+-    if (name != names[next] || header.substr(58) != "`\n") return bad_archive("membre ar inattendu");
++    if (name != names[next] || header.substr(58) != "`\n")
++      return bad_archive(i18n::tr("unexpected ar member"));
+     const auto size = number(header.substr(48, 10), 10);
+-    if (!size || *size == 0 || *size > archive.size()) return bad_archive("taille d'un membre ar invalide");
++    if (!size || *size == 0 || *size > archive.size()) return bad_archive(i18n::tr("invalid ar member size"));
+     const auto body = archive.substr(0, *size);
+     archive.remove_prefix(*size);
+     if (*size % 2 != 0) {
+-      if (archive.empty() || archive.front() != '\n') return bad_archive("bourrage ar invalide");
++      if (archive.empty() || archive.front() != '\n') return bad_archive(i18n::tr("invalid ar padding"));
+       archive.remove_prefix(1);
+     }
+-    if (next == 0 && body != "2.0\n") return bad_archive("version Debian invalide");
++    if (next == 0 && body != "2.0\n") return bad_archive(i18n::tr("invalid Debian format version"));
+     if (next == 2) data = body;
+     ++next;
+   }
+-  if (next < 3 || data.empty()) return bad_archive("data.tar.xz absent");
++  if (next < 3 || data.empty()) return bad_archive(i18n::tr("missing data.tar.xz"));
+   return data;
+ }
+ 
+@@ -79,7 +82,7 @@ std::expected<std::string, Refusal> inflate_xz(std::string_view compressed, cons
+   auto& stream = decoder.stream;
+   const auto initialized =
+       lzma_stream_decoder(&stream, kDecoderMemory, LZMA_TELL_NO_CHECK | LZMA_TELL_UNSUPPORTED_CHECK);
+-  if (initialized != LZMA_OK) return bad_archive("initialisation xz refusée");
++  if (initialized != LZMA_OK) return bad_archive(i18n::tr("xz decoder initialization failed"));
+   stream.next_in = reinterpret_cast<const std::uint8_t*>(compressed.data());
+   stream.avail_in = compressed.size();
+   std::string tar;
+@@ -92,14 +95,14 @@ std::expected<std::string, Refusal> inflate_xz(std::string_view compressed, cons
+     const auto before = stream.avail_in;
+     const auto status = lzma_code(&stream, LZMA_FINISH);
+     const auto produced = chunk.size() - stream.avail_out;
+-    if (produced > kLimit - tar.size()) return bad_archive("data.tar.xz décompressé trop grand");
++    if (produced > kLimit - tar.size()) return bad_archive(i18n::tr("decompressed data.tar.xz is too large"));
+     tar.append(reinterpret_cast<const char*>(chunk.data()), produced);
+     if (status == LZMA_STREAM_END) {
+-      if (stream.avail_in != 0) return bad_archive("octets après le flux xz");
++      if (stream.avail_in != 0) return bad_archive(i18n::tr("bytes after the xz stream"));
+       return tar;
+     }
+     if (status != LZMA_OK || (produced == 0 && stream.avail_in == before))
+-      return bad_archive("flux xz invalide ou mémoire du décodeur excessive");
++      return bad_archive(i18n::tr("invalid xz stream or excessive decoder memory"));
+   }
+ }
+ 
+@@ -135,35 +138,35 @@ bool valid_tar_header(std::string_view header) {
+ std::expected<std::string_view, Refusal> tar_member(std::string_view tar, std::uint64_t expected_size,
+                                                     const std::stop_token& stop) {
+   std::optional<std::string_view> member;
+-  if (tar.size() % kTarBlock != 0) return bad_archive("taille tar invalide");
++  if (tar.size() % kTarBlock != 0) return bad_archive(i18n::tr("invalid tar size"));
+   while (tar.size() >= kTarBlock) {
+     if (stop.stop_requested()) return refuse(RefusalCode::Cancelled, "trtexec");
+     const auto header = tar.substr(0, kTarBlock);
+     if (zeroes(header)) {
+-      if (tar.size() < 2 * kTarBlock || !zeroes(tar)) return bad_archive("fin tar invalide");
+-      if (!member) return bad_archive("membre trtexec absent");
++      if (tar.size() < 2 * kTarBlock || !zeroes(tar)) return bad_archive(i18n::tr("invalid tar terminator"));
++      if (!member) return bad_archive(i18n::tr("trtexec member missing"));
+       return *member;
+     }
+     tar.remove_prefix(kTarBlock);
+-    if (!valid_tar_header(header)) return bad_archive("en-tête tar invalide");
++    if (!valid_tar_header(header)) return bad_archive(i18n::tr("invalid tar header"));
+     const auto name = tar_name(header.substr(0, 100));
+     const auto size = number(header.substr(124, 12), 8, true);
+     const auto mode = number(header.substr(100, 8), 8, true);
+     const char type = header[156];
+     const bool regular = type == '0' || type == '\0';
+     if (!name || !size || !mode || *size > tar.size() || (!regular && (type != '5' || *size != 0)))
+-      return bad_archive("membre tar invalide ou non régulier");
++      return bad_archive(i18n::tr("invalid or non-regular tar member"));
+     const auto padded = ((*size + kTarBlock - 1) / kTarBlock) * kTarBlock;
+     if (padded > tar.size() || !zeroes(tar.substr(*size, padded - *size)))
+-      return bad_archive("membre tar tronqué ou bourrage invalide");
++      return bad_archive(i18n::tr("truncated tar member or invalid padding"));
+     if (*name == kMember) {
+       if (member || !regular || *size != expected_size || (*mode & 0100) == 0)
+-        return bad_archive("trtexec dupliqué, de taille ou de mode incorrect");
++        return bad_archive(i18n::tr("duplicate trtexec member, or invalid size or mode"));
+       member = tar.substr(0, *size);
+     }
+     tar.remove_prefix(padded);
+   }
+-  return bad_archive("fin tar absente");
++  return bad_archive(i18n::tr("missing tar terminator"));
+ }
+ 
+ std::expected<void, Refusal> write_member(const core::VendorFile& file, std::string_view member,
+@@ -213,7 +216,7 @@ std::expected<void, Refusal> unpack_deb_trtexec(const core::VendorFile& file,
+   std::ifstream in(archive, std::ios::binary);
+   in.read(bytes.data(), static_cast<std::streamsize>(bytes.size()));
+   if (!in || in.peek() != std::char_traits<char>::eof() || core::sha256_hex(bytes) != file.archive_sha256)
+-    return refuse(RefusalCode::HashMismatch, "trtexec (.deb) : taille ou SHA-256 de l'archive invalide");
++    return refuse(RefusalCode::HashMismatch, i18n::tr("trtexec (.deb): invalid archive size or SHA-256"));
+   const auto compressed = data_xz(bytes);
+   if (!compressed) return std::unexpected(compressed.error());
+   const auto tar = inflate_xz(*compressed, stop);
+@@ -221,7 +224,7 @@ std::expected<void, Refusal> unpack_deb_trtexec(const core::VendorFile& file,
+   const auto member = tar_member(*tar, file.size, stop);
+   if (!member) return std::unexpected(member.error());
+   if (core::sha256_hex(*member) != file.sha256)
+-    return refuse(RefusalCode::HashMismatch, "trtexec (.deb) : SHA-256 du membre invalide");
++    return refuse(RefusalCode::HashMismatch, i18n::tr("trtexec (.deb): invalid member SHA-256"));
+   return write_member(file, *member, partial, stop);
+ }
+ 
+diff --git a/src/app/play/i18n_fr_messages.cpp b/src/app/play/i18n_fr_messages.cpp
+index 606fc79..387867b 100644
+--- a/src/app/play/i18n_fr_messages.cpp
++++ b/src/app/play/i18n_fr_messages.cpp
+@@ -137,6 +137,31 @@ constexpr std::array kMessages{
+           "curl introuvable : impossible de vérifier les mises à jour"},
+     Entry{"curl or tar not found on this system", "curl ou tar introuvables sur ce système"},
+     Entry{"decompressing {}", "décompression de {}"},
++    Entry{"trtexec (.deb): {}", "trtexec (.deb) : {}"},
++    Entry{"invalid ar header", "en-tête ar invalide"},
++    Entry{"unexpected or truncated ar member", "membre ar inattendu ou tronqué"},
++    Entry{"unexpected ar member", "membre ar inattendu"},
++    Entry{"invalid ar member size", "taille d'un membre ar invalide"},
++    Entry{"invalid ar padding", "bourrage ar invalide"},
++    Entry{"invalid Debian format version", "version Debian invalide"},
++    Entry{"missing data.tar.xz", "data.tar.xz absent"},
++    Entry{"xz decoder initialization failed", "initialisation xz refusée"},
++    Entry{"decompressed data.tar.xz is too large", "data.tar.xz décompressé trop grand"},
++    Entry{"bytes after the xz stream", "octets après le flux xz"},
++    Entry{"invalid xz stream or excessive decoder memory",
++          "flux xz invalide ou mémoire du décodeur excessive"},
++    Entry{"invalid tar size", "taille tar invalide"},
++    Entry{"invalid tar terminator", "fin tar invalide"},
++    Entry{"trtexec member missing", "membre trtexec absent"},
++    Entry{"invalid tar header", "en-tête tar invalide"},
++    Entry{"invalid or non-regular tar member", "membre tar invalide ou non régulier"},
++    Entry{"truncated tar member or invalid padding", "membre tar tronqué ou bourrage invalide"},
++    Entry{"duplicate trtexec member, or invalid size or mode",
++          "trtexec dupliqué, de taille ou de mode incorrect"},
++    Entry{"missing tar terminator", "fin tar absente"},
++    Entry{"trtexec (.deb): invalid archive size or SHA-256",
++          "trtexec (.deb) : taille ou SHA-256 de l'archive invalide"},
++    Entry{"trtexec (.deb): invalid member SHA-256", "trtexec (.deb) : SHA-256 du membre invalide"},
+     Entry{"default player: home folder unknown", "lecteur par défaut : dossier personnel inconnu"},
+     Entry{"discarded, {}", "écarté, {}"},
+     Entry{"does not hold", "ne tient pas"},

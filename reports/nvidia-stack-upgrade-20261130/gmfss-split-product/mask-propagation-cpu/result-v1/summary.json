@@ -1,0 +1,318 @@
+{
+  "gpu": false,
+  "complete": true,
+  "results": {
+    "mire-translation": {
+      "oracle": {
+        "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/nvidia-stack-upgrade-20261130/gmfss-split-product/mask-propagation-cpu/result-v1/mire-translation/oracle-rgb.f32",
+        "bytes": 26542080,
+        "sha256": "5db6973d847c0a9f2d78d497a190935195bf9496e1218bc583095140bc2f7c79"
+      },
+      "whole_pair_control_bit_exact": true,
+      "variants": {
+        "cpu-disable-all": {
+          "mask_flips": [
+            24,
+            32
+          ],
+          "capture_sha256": "6ed884378894c7f808a5243161c21ba17c9701c989436d002edb05ba1d57f5dc",
+          "capture_scope": "same promoted graph ORT CPU DISABLE_ALL, not new weights",
+          "metric_outputs": {
+            "/metricnet/Slice_8_output_0": {
+              "bit_exact": false,
+              "max_abs": 1.275351107120514,
+              "p99_abs": 0.002719950305763827,
+              "psnr_db": 39.50636988910689
+            },
+            "/Resize_7_output_0": {
+              "bit_exact": false,
+              "max_abs": 0.4940223693847656,
+              "p99_abs": 0.0037731587886806056,
+              "psnr_db": 43.49180972139518
+            },
+            "/Resize_9_output_0": {
+              "bit_exact": false,
+              "max_abs": 0.3721909523010254,
+              "p99_abs": 0.0035816812515257652,
+              "psnr_db": 43.29546275347356
+            },
+            "/metricnet/Slice_9_output_0": {
+              "bit_exact": false,
+              "max_abs": 1.587105929851532,
+              "p99_abs": 0.0022936844825744707,
+              "psnr_db": 39.91904504853703
+            },
+            "/Resize_11_output_0": {
+              "bit_exact": false,
+              "max_abs": 0.5644431114196777,
+              "p99_abs": 0.00277764678001384,
+              "psnr_db": 43.71149031751604
+            },
+            "/Resize_13_output_0": {
+              "bit_exact": false,
+              "max_abs": 0.5429196357727051,
+              "p99_abs": 0.0024309873580932347,
+              "psnr_db": 42.912200741799616
+            }
+          },
+          "rgb": {
+            "psnr_rgb_db": [
+              79.11130581937465,
+              81.44474529078991,
+              82.98518237004666
+            ],
+            "psnr_global_db": 80.88490693208256,
+            "max_abs": 0.021335825324058533,
+            "p99_abs": 0.0001863241195678711,
+            "mean_abs": 8.492689072084997e-06,
+            "pixels_any_diff": 851604,
+            "pixels_gt_1_255": 296,
+            "pixels_gt_01": 22,
+            "pixels_total": 2073600
+          },
+          "rgb_output": {
+            "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/nvidia-stack-upgrade-20261130/gmfss-split-product/mask-propagation-cpu/result-v1/mire-translation/cpu-disable-all-rgb.f32",
+            "bytes": 26542080,
+            "sha256": "eae2296abd0e9113ba007f440effa00d2fa0f050424f21353a104cb27adc4162"
+          }
+        },
+        "ort-cuda-fp32": {
+          "mask_flips": [
+            56,
+            74
+          ],
+          "capture_sha256": "c262f6b36a59776f500a2f37eb005522436d502d13cd7ff08977a892a3adfa55",
+          "capture_scope": "authentic CUDA EP full-control result",
+          "metric_outputs": {
+            "/metricnet/Slice_8_output_0": {
+              "bit_exact": false,
+              "max_abs": 1.4486610889434814,
+              "p99_abs": 0.031540729999542244,
+              "psnr_db": 35.93575573164848
+            },
+            "/Resize_7_output_0": {
+              "bit_exact": false,
+              "max_abs": 0.6466662883758545,
+              "p99_abs": 0.023696202039718436,
+              "psnr_db": 39.64473960274666
+            },
+            "/Resize_9_output_0": {
+              "bit_exact": false,
+              "max_abs": 0.44031715393066406,
+              "p99_abs": 0.02287920475006097,
+              "psnr_db": 40.35426975198038
+            },
+            "/metricnet/Slice_9_output_0": {
+              "bit_exact": false,
+              "max_abs": 1.587105929851532,
+              "p99_abs": 0.028731038570404294,
+              "psnr_db": 36.238678281529026
+            },
+            "/Resize_11_output_0": {
+              "bit_exact": false,
+              "max_abs": 0.7773246765136719,
+              "p99_abs": 0.021006736755371014,
+              "psnr_db": 40.22604004624297
+            },
+            "/Resize_13_output_0": {
+              "bit_exact": false,
+              "max_abs": 0.5450363159179688,
+              "p99_abs": 0.022517917156219175,
+              "psnr_db": 40.21174664203238
+            }
+          },
+          "rgb": {
+            "psnr_rgb_db": [
+              76.06022760076408,
+              78.30844151243963,
+              77.91611936071165
+            ],
+            "psnr_global_db": 77.31318292509303,
+            "max_abs": 0.021335825324058533,
+            "p99_abs": 0.00038564205169677734,
+            "mean_abs": 1.8042124279773766e-05,
+            "pixels_any_diff": 1450922,
+            "pixels_gt_1_255": 817,
+            "pixels_gt_01": 65,
+            "pixels_total": 2073600
+          },
+          "rgb_output": {
+            "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/nvidia-stack-upgrade-20261130/gmfss-split-product/mask-propagation-cpu/result-v1/mire-translation/ort-cuda-fp32-rgb.f32",
+            "bytes": 26542080,
+            "sha256": "f602370585f99b8ffcb852c1232405c980ea3855c58072fcae43b68dfd2a7331"
+          }
+        },
+        "trt115-stock": {
+          "mask_flips": [
+            23698,
+            23481
+          ],
+          "capture_sha256": "1cef01c207fe7d8f1de95b253a8ab28b8ec1f3c047a654a60dee94fd0ad846a2",
+          "capture_scope": "authentic historical TRT stock fast baseline, not full-control",
+          "metric_outputs": {
+            "/metricnet/Slice_8_output_0": {
+              "bit_exact": false,
+              "max_abs": 9.414409399032593,
+              "p99_abs": 2.0303047108650207,
+              "psnr_db": 7.227995528466289
+            },
+            "/Resize_7_output_0": {
+              "bit_exact": false,
+              "max_abs": 7.697409510612488,
+              "p99_abs": 1.8221745586395235,
+              "psnr_db": 8.203587104778185
+            },
+            "/Resize_9_output_0": {
+              "bit_exact": false,
+              "max_abs": 6.539259135723114,
+              "p99_abs": 1.8617878305911928,
+              "psnr_db": 8.135197521888188
+            },
+            "/metricnet/Slice_9_output_0": {
+              "bit_exact": false,
+              "max_abs": 10.002422332763672,
+              "p99_abs": 1.930260491371162,
+              "psnr_db": 7.812986599171433
+            },
+            "/Resize_11_output_0": {
+              "bit_exact": false,
+              "max_abs": 6.998255982995033,
+              "p99_abs": 1.7685244569182368,
+              "psnr_db": 8.773687416866455
+            },
+            "/Resize_13_output_0": {
+              "bit_exact": false,
+              "max_abs": 5.192977160215378,
+              "p99_abs": 1.8220063889026632,
+              "psnr_db": 8.626898524504226
+            }
+          },
+          "rgb": {
+            "psnr_rgb_db": [
+              47.717398267243055,
+              50.54404164693578,
+              50.651094652296386
+            ],
+            "psnr_global_db": 49.412591046659145,
+            "max_abs": 0.23512691259384155,
+            "p99_abs": 0.014506250917911523,
+            "mean_abs": 0.001032677158169171,
+            "pixels_any_diff": 1909650,
+            "pixels_gt_1_255": 268933,
+            "pixels_gt_01": 88630,
+            "pixels_total": 2073600
+          },
+          "rgb_output": {
+            "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/nvidia-stack-upgrade-20261130/gmfss-split-product/mask-propagation-cpu/result-v1/mire-translation/trt115-stock-rgb.f32",
+            "bytes": 26542080,
+            "sha256": "7fbb4f7e64c1fe11cf9e3585ebfa379ef23d65505e5c31b3d886c97756e510fa"
+          }
+        }
+      },
+      "seconds_descriptive": 40.984978502005106
+    },
+    "real-ab": {
+      "oracle": {
+        "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/nvidia-stack-upgrade-20261130/gmfss-split-product/mask-propagation-cpu/result-v1/real-ab/oracle-rgb.f32",
+        "bytes": 26542080,
+        "sha256": "3a06516cf05e4a154911991c2e7b7252d81390c2ea4e5e44179f23bbe6e17215"
+      },
+      "whole_pair_control_bit_exact": true,
+      "variants": {
+        "ort-cuda-fp32": {
+          "mask_flips": [
+            0,
+            0
+          ],
+          "capture_sha256": "4da54756198d3c53e33ae3dad81095d12a9eebde27799e600a9b7cbdc145b768",
+          "capture_scope": "authentic CUDA EP full-control result",
+          "rgb_identical_by_input_identity": true,
+          "rgb": {
+            "psnr_rgb_db": [
+              300.0,
+              300.0,
+              300.0
+            ],
+            "psnr_global_db": 300.0,
+            "max_abs": 0.0,
+            "p99_abs": 0.0,
+            "mean_abs": 0.0,
+            "pixels_any_diff": 0,
+            "pixels_gt_1_255": 0,
+            "pixels_gt_01": 0,
+            "pixels_total": 2073600
+          },
+          "metric_outputs_identical": true
+        },
+        "trt115-stock": {
+          "mask_flips": [
+            1785,
+            1789
+          ],
+          "capture_sha256": "4aacdee84d5676a6101408a40cf97ef501c5dfac02ba30acd5971bc4491ae35c",
+          "capture_scope": "authentic historical TRT stock fast baseline, not full-control",
+          "metric_outputs": {
+            "/metricnet/Slice_8_output_0": {
+              "bit_exact": false,
+              "max_abs": 2.6349440217018127,
+              "p99_abs": 0.02777424573898349,
+              "psnr_db": 26.020902899448245
+            },
+            "/Resize_7_output_0": {
+              "bit_exact": false,
+              "max_abs": 1.7495317459106445,
+              "p99_abs": 0.026903628110882358,
+              "psnr_db": 27.410252506800255
+            },
+            "/Resize_9_output_0": {
+              "bit_exact": false,
+              "max_abs": 1.4814767837524414,
+              "p99_abs": 0.032158732414244204,
+              "psnr_db": 27.40648481804889
+            },
+            "/metricnet/Slice_9_output_0": {
+              "bit_exact": false,
+              "max_abs": 3.16494220495224,
+              "p99_abs": 0.029693536758424344,
+              "psnr_db": 25.70626030409052
+            },
+            "/Resize_11_output_0": {
+              "bit_exact": false,
+              "max_abs": 2.485658675432205,
+              "p99_abs": 0.029384503364559944,
+              "psnr_db": 26.612007534028926
+            },
+            "/Resize_13_output_0": {
+              "bit_exact": false,
+              "max_abs": 1.6713237762451172,
+              "p99_abs": 0.028336002826688113,
+              "psnr_db": 26.552451607386047
+            }
+          },
+          "rgb": {
+            "psnr_rgb_db": [
+              115.11446107645887,
+              116.44261815800752,
+              115.87983535685669
+            ],
+            "psnr_global_db": 115.77800014011717,
+            "max_abs": 0.0004309415817260742,
+            "p99_abs": 7.301568984985352e-07,
+            "mean_abs": 6.23828389417426e-08,
+            "pixels_any_diff": 245537,
+            "pixels_gt_1_255": 0,
+            "pixels_gt_01": 0,
+            "pixels_total": 2073600
+          },
+          "rgb_output": {
+            "path": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/nvidia-stack-upgrade-20261130/gmfss-split-product/mask-propagation-cpu/result-v1/real-ab/trt115-stock-rgb.f32",
+            "bytes": 26542080,
+            "sha256": "a0a6bf2dd1b25bb94a2863f102e2d2158127eafba5e1da3c1e888946329470ef"
+          }
+        }
+      },
+      "seconds_descriptive": 22.79772626099293
+    }
+  },
+  "scope": "conditional mask-only RGB propagation, no M3 threshold changed, not product qualification"
+}

@@ -1,0 +1,9 @@
+{
+  "scope": "diagnostic unique, aucune s\u00e9lection de tactique/qualit\u00e9",
+  "cases": {},
+  "gpu_attempted": true,
+  "device": "GPU-734b8f77-0247-bd1e-82eb-5a94bb031e31, 620.70.06",
+  "marked_plan_sha256": "d2f2da7dfc2f632dae0b5439b272ef30c9399e104fc7c5de70aebed88ddabdc4",
+  "status": "stopped",
+  "reason": "real-ab: debug summary incomplet ou callbacks multiples"
+}

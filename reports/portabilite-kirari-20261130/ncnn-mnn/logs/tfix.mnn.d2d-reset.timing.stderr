@@ -1,0 +1,10 @@
+Can't open file:/sys/devices/system/cpu/cpufreq/schedutil/affected_cpus
+CPU Group: [ 11  8  6  4  2  14  0  12  9  10  7  5  3  15  1  13 ], 800000 - 4900000
+The device supports: i8sdot:0, fp16:0, i8mm: 0, sve2: 0, sme2: 0, perfCores: 0
+Use user's vulkan context
+KIRARI_MNN_VULKAN_RESULT {"device":"NVIDIA GeForce RTX 4070 Ti","vendor":4318,"device_id":10114,"driver_version":2601615744,"device_index":0,"queue_family":0,"backend":"Vulkan","main_forward_type":7,"version":"3.6.2","precision":"fp32","tuning":"none","record_batch":true,"device_input_bits":32,"device_output_bits":32,"input_buffer_size":13478400,"input_buffer_offset":0,"output_buffer_size":359040,"output_buffer_offset":391680,"input_dimension_type":1,"output_dimension_type":1,"explicit_h2d_count":1,"explicit_d2h_count":1,"logical_h2d_bytes":13478400,"logical_d2h_bytes":359040,"diagnostic_input_snapshots":0,"d2d_reset":true,"d2d_snapshot_count":1,"d2d_reset_count":1,"logical_d2d_bytes":26956800,"timing_uninstrumented":true,"warmups":1,"host_service_ms_resident":[]}
+Can't open file:/sys/devices/system/cpu/cpufreq/schedutil/affected_cpus
+CPU Group: [ 11  8  6  4  2  14  0  12  9  10  7  5  3  15  1  13 ], 800000 - 4900000
+The device supports: i8sdot:0, fp16:0, i8mm: 0, sve2: 0, sme2: 0, perfCores: 0
+Use user's vulkan context
+KIRARI_MNN_VULKAN_RESULT {"device":"NVIDIA GeForce RTX 4070 Ti","vendor":4318,"device_id":10114,"driver_version":2601615744,"device_index":0,"queue_family":0,"backend":"Vulkan","main_forward_type":7,"version":"3.6.2","precision":"fp32","tuning":"none","record_batch":true,"device_input_bits":32,"device_output_bits":32,"input_buffer_size":13478400,"input_buffer_offset":0,"output_buffer_size":359040,"output_buffer_offset":391680,"input_dimension_type":1,"output_dimension_type":1,"explicit_h2d_count":1,"explicit_d2h_count":1,"logical_h2d_bytes":13478400,"logical_d2h_bytes":359040,"diagnostic_input_snapshots":0,"d2d_reset":true,"d2d_snapshot_count":1,"d2d_reset_count":13,"logical_d2d_bytes":188697600,"timing_uninstrumented":true,"warmups":3,"host_service_ms_resident":[15.4759,7.44919,12.542,8.48789,7.41902,8.78263,9.85251,7.42962,7.39005,7.41947]}

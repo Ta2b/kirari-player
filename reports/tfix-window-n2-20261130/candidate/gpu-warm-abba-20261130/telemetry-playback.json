@@ -1,0 +1,453 @@
+{
+  "scope": "relev\u00e9s globaux entre RIFE charg\u00e9 et fin lecture, incluent calcul du lecteur ; aucune attribution causale",
+  "entries": [
+    {
+      "arm": "00-A",
+      "interval": [
+        "2026-11-30T07:17:59.339000",
+        "2026-11-30T07:18:05.710000"
+      ],
+      "samples": 26,
+      "util_pct": {
+        "median": 75.5,
+        "min": 23.0,
+        "max": 98.0
+      },
+      "sm_mhz": {
+        "median": 2805.0,
+        "min": 2700.0,
+        "max": 2835.0
+      },
+      "power_w": {
+        "median": 224.38,
+        "min": 64.13,
+        "max": 236.1
+      },
+      "temp_c": {
+        "median": 63.7,
+        "min": 43.93,
+        "max": 66.04
+      },
+      "stage_med_ms": {
+        "TemporalFix fusionn\u00e9 encodeur 1920\u00d71080": 0.12800000607967377,
+        "TemporalFix fusionn\u00e9 fen\u00eatre 1920\u00d71080": 2.53439998626709,
+        "entr\u00e9e de RIFE": 0.13702400028705597,
+        "ingestion": 0.08191999793052673,
+        "mesures de la paire": 0.035840000957250595,
+        "moteur RIFE fusionn\u00e9 1920\u00d71088": 2.507967948913574,
+        "moteur SPAN FP16 natif 3\u00d71080\u00d71920": 9.895487785339355,
+        "warp et m\u00e9lange": 1.3834400177001953,
+        "\u00e9criture du ring": 0.2764799892902374,
+        "r\u00f4le agrandissement": 2.3746559619903564,
+        "r\u00f4le interpolation": 2.5100319385528564,
+        "r\u00f4le mesure": 0.02304000034928322
+      },
+      "stage_counts": {
+        "TemporalFix fusionn\u00e9 encodeur 1920\u00d71080": 166,
+        "TemporalFix fusionn\u00e9 fen\u00eatre 1920\u00d71080": 160,
+        "entr\u00e9e de RIFE": 132,
+        "ingestion": 166,
+        "mesures de la paire": 170,
+        "moteur RIFE fusionn\u00e9 1920\u00d71088": 132,
+        "moteur SPAN FP16 natif 3\u00d71080\u00d71920": 143,
+        "warp et m\u00e9lange": 756,
+        "\u00e9criture du ring": 157,
+        "r\u00f4le agrandissement": 469,
+        "r\u00f4le interpolation": 132,
+        "r\u00f4le mesure": 158
+      }
+    },
+    {
+      "arm": "01-B",
+      "interval": [
+        "2026-11-30T07:18:11.174000",
+        "2026-11-30T07:18:17.579000"
+      ],
+      "samples": 26,
+      "util_pct": {
+        "median": 74.0,
+        "min": 6.0,
+        "max": 84.0
+      },
+      "sm_mhz": {
+        "median": 2805.0,
+        "min": 1440.0,
+        "max": 2835.0
+      },
+      "power_w": {
+        "median": 226.775,
+        "min": 39.97,
+        "max": 230.64
+      },
+      "temp_c": {
+        "median": 63.41,
+        "min": 40.52,
+        "max": 67.41
+      },
+      "stage_med_ms": {
+        "TemporalFix fusionn\u00e9 encodeur 1920\u00d71080": 0.12800000607967377,
+        "TemporalFix fusionn\u00e9 fen\u00eatre 1920\u00d71080": 2.0505599975585938,
+        "entr\u00e9e de RIFE": 0.1459840014576912,
+        "ingestion": 0.08089599758386612,
+        "mesures de la paire": 0.03686400130391121,
+        "moteur RIFE fusionn\u00e9 1920\u00d71088": 2.146048069000244,
+        "moteur SPAN FP16 natif 3\u00d71080\u00d71920": 9.688096046447754,
+        "warp et m\u00e9lange": 1.3793280124664307,
+        "\u00e9criture du ring": 0.31334400177001953,
+        "r\u00f4le agrandissement": 2.0423680543899536,
+        "r\u00f4le interpolation": 2.1480960845947266,
+        "r\u00f4le mesure": 0.020479999482631683
+      },
+      "stage_counts": {
+        "TemporalFix fusionn\u00e9 encodeur 1920\u00d71080": 162,
+        "TemporalFix fusionn\u00e9 fen\u00eatre 1920\u00d71080": 156,
+        "entr\u00e9e de RIFE": 132,
+        "ingestion": 162,
+        "mesures de la paire": 164,
+        "moteur RIFE fusionn\u00e9 1920\u00d71088": 132,
+        "moteur SPAN FP16 natif 3\u00d71080\u00d71920": 142,
+        "warp et m\u00e9lange": 756,
+        "\u00e9criture du ring": 153,
+        "r\u00f4le agrandissement": 460,
+        "r\u00f4le interpolation": 132,
+        "r\u00f4le mesure": 154
+      }
+    },
+    {
+      "arm": "02-B",
+      "interval": [
+        "2026-11-30T07:18:22.653000",
+        "2026-11-30T07:18:29.055000"
+      ],
+      "samples": 26,
+      "util_pct": {
+        "median": 70.0,
+        "min": 7.0,
+        "max": 83.0
+      },
+      "sm_mhz": {
+        "median": 2805.0,
+        "min": 1650.0,
+        "max": 2835.0
+      },
+      "power_w": {
+        "median": 222.39999999999998,
+        "min": 49.67,
+        "max": 229.07
+      },
+      "temp_c": {
+        "median": 64.305,
+        "min": 40.93,
+        "max": 67.71
+      },
+      "stage_med_ms": {
+        "TemporalFix fusionn\u00e9 encodeur 1920\u00d71080": 0.12800000607967377,
+        "TemporalFix fusionn\u00e9 fen\u00eatre 1920\u00d71080": 2.9987839460372925,
+        "entr\u00e9e de RIFE": 0.135903999209404,
+        "ingestion": 0.08294399827718735,
+        "mesures de la paire": 0.03686400130391121,
+        "moteur RIFE fusionn\u00e9 1920\u00d71088": 2.555008053779602,
+        "moteur SPAN FP16 natif 3\u00d71080\u00d71920": 10.16988754272461,
+        "warp et m\u00e9lange": 1.3752319812774658,
+        "\u00e9criture du ring": 0.27238398790359497,
+        "r\u00f4le agrandissement": 2.929663896560669,
+        "r\u00f4le interpolation": 2.557088017463684,
+        "r\u00f4le mesure": 0.025599999353289604
+      },
+      "stage_counts": {
+        "TemporalFix fusionn\u00e9 encodeur 1920\u00d71080": 166,
+        "TemporalFix fusionn\u00e9 fen\u00eatre 1920\u00d71080": 160,
+        "entr\u00e9e de RIFE": 132,
+        "ingestion": 166,
+        "mesures de la paire": 170,
+        "moteur RIFE fusionn\u00e9 1920\u00d71088": 132,
+        "moteur SPAN FP16 natif 3\u00d71080\u00d71920": 143,
+        "warp et m\u00e9lange": 756,
+        "\u00e9criture du ring": 157,
+        "r\u00f4le agrandissement": 469,
+        "r\u00f4le interpolation": 132,
+        "r\u00f4le mesure": 158
+      }
+    },
+    {
+      "arm": "03-A",
+      "interval": [
+        "2026-11-30T07:18:33.125000",
+        "2026-11-30T07:18:39.492000"
+      ],
+      "samples": 26,
+      "util_pct": {
+        "median": 70.0,
+        "min": 6.0,
+        "max": 94.0
+      },
+      "sm_mhz": {
+        "median": 2805.0,
+        "min": 2670.0,
+        "max": 2835.0
+      },
+      "power_w": {
+        "median": 222.29000000000002,
+        "min": 63.93,
+        "max": 227.04
+      },
+      "temp_c": {
+        "median": 63.975,
+        "min": 42.88,
+        "max": 68.2
+      },
+      "stage_med_ms": {
+        "TemporalFix fusionn\u00e9 encodeur 1920\u00d71080": 0.12723200023174286,
+        "TemporalFix fusionn\u00e9 fen\u00eatre 1920\u00d71080": 2.3152639865875244,
+        "entr\u00e9e de RIFE": 0.36692799627780914,
+        "ingestion": 0.08089599758386612,
+        "mesures de la paire": 0.035840000957250595,
+        "moteur RIFE fusionn\u00e9 1920\u00d71088": 2.661647915840149,
+        "moteur SPAN FP16 natif 3\u00d71080\u00d71920": 9.778223991394043,
+        "warp et m\u00e9lange": 1.3772799968719482,
+        "\u00e9criture du ring": 0.2754560112953186,
+        "r\u00f4le agrandissement": 2.312191963195801,
+        "r\u00f4le interpolation": 2.6636959314346313,
+        "r\u00f4le mesure": 0.026623999699950218
+      },
+      "stage_counts": {
+        "TemporalFix fusionn\u00e9 encodeur 1920\u00d71080": 165,
+        "TemporalFix fusionn\u00e9 fen\u00eatre 1920\u00d71080": 159,
+        "entr\u00e9e de RIFE": 132,
+        "ingestion": 165,
+        "mesures de la paire": 169,
+        "moteur RIFE fusionn\u00e9 1920\u00d71088": 132,
+        "moteur SPAN FP16 natif 3\u00d71080\u00d71920": 142,
+        "warp et m\u00e9lange": 756,
+        "\u00e9criture du ring": 156,
+        "r\u00f4le agrandissement": 466,
+        "r\u00f4le interpolation": 132,
+        "r\u00f4le mesure": 157
+      }
+    },
+    {
+      "arm": "04-B",
+      "interval": [
+        "2026-11-30T07:18:44.856000",
+        "2026-11-30T07:18:51.238000"
+      ],
+      "samples": 25,
+      "util_pct": {
+        "median": 73.0,
+        "min": 18.0,
+        "max": 79.0
+      },
+      "sm_mhz": {
+        "median": 2805.0,
+        "min": 1665.0,
+        "max": 2835.0
+      },
+      "power_w": {
+        "median": 224.58,
+        "min": 50.59,
+        "max": 227.55
+      },
+      "temp_c": {
+        "median": 63.26,
+        "min": 41.29,
+        "max": 67.38
+      },
+      "stage_med_ms": {
+        "TemporalFix fusionn\u00e9 encodeur 1920\u00d71080": 0.12902399897575378,
+        "TemporalFix fusionn\u00e9 fen\u00eatre 1920\u00d71080": 2.0357120037078857,
+        "entr\u00e9e de RIFE": 0.14764799922704697,
+        "ingestion": 0.0798719972372055,
+        "mesures de la paire": 0.03686400130391121,
+        "moteur RIFE fusionn\u00e9 1920\u00d71088": 2.1354079246520996,
+        "moteur SPAN FP16 natif 3\u00d71080\u00d71920": 9.495856285095215,
+        "warp et m\u00e9lange": 1.3783040046691895,
+        "\u00e9criture du ring": 0.3051519989967346,
+        "r\u00f4le agrandissement": 2.029055953025818,
+        "r\u00f4le interpolation": 2.13702392578125,
+        "r\u00f4le mesure": 0.020479999482631683
+      },
+      "stage_counts": {
+        "TemporalFix fusionn\u00e9 encodeur 1920\u00d71080": 165,
+        "TemporalFix fusionn\u00e9 fen\u00eatre 1920\u00d71080": 159,
+        "entr\u00e9e de RIFE": 132,
+        "ingestion": 165,
+        "mesures de la paire": 169,
+        "moteur RIFE fusionn\u00e9 1920\u00d71088": 132,
+        "moteur SPAN FP16 natif 3\u00d71080\u00d71920": 142,
+        "warp et m\u00e9lange": 756,
+        "\u00e9criture du ring": 156,
+        "r\u00f4le agrandissement": 466,
+        "r\u00f4le interpolation": 132,
+        "r\u00f4le mesure": 157
+      }
+    },
+    {
+      "arm": "05-A",
+      "interval": [
+        "2026-11-30T07:18:55.046000",
+        "2026-11-30T07:19:01.406000"
+      ],
+      "samples": 26,
+      "util_pct": {
+        "median": 70.0,
+        "min": 14.0,
+        "max": 84.0
+      },
+      "sm_mhz": {
+        "median": 2805.0,
+        "min": 2775.0,
+        "max": 2835.0
+      },
+      "power_w": {
+        "median": 226.25,
+        "min": 62.58,
+        "max": 230.84
+      },
+      "temp_c": {
+        "median": 62.955,
+        "min": 43.81,
+        "max": 67.77
+      },
+      "stage_med_ms": {
+        "TemporalFix fusionn\u00e9 encodeur 1920\u00d71080": 0.12902399897575378,
+        "TemporalFix fusionn\u00e9 fen\u00eatre 1920\u00d71080": 2.2906880378723145,
+        "entr\u00e9e de RIFE": 0.14744000136852264,
+        "ingestion": 0.08089599758386612,
+        "mesures de la paire": 0.03686400130391121,
+        "moteur RIFE fusionn\u00e9 1920\u00d71088": 2.295040011405945,
+        "moteur SPAN FP16 natif 3\u00d71080\u00d71920": 9.519472122192383,
+        "warp et m\u00e9lange": 1.3793280124664307,
+        "\u00e9criture du ring": 0.30532799661159515,
+        "r\u00f4le agrandissement": 2.284543991088867,
+        "r\u00f4le interpolation": 2.2968640327453613,
+        "r\u00f4le mesure": 0.020479999482631683
+      },
+      "stage_counts": {
+        "TemporalFix fusionn\u00e9 encodeur 1920\u00d71080": 165,
+        "TemporalFix fusionn\u00e9 fen\u00eatre 1920\u00d71080": 159,
+        "entr\u00e9e de RIFE": 132,
+        "ingestion": 165,
+        "mesures de la paire": 169,
+        "moteur RIFE fusionn\u00e9 1920\u00d71088": 132,
+        "moteur SPAN FP16 natif 3\u00d71080\u00d71920": 142,
+        "warp et m\u00e9lange": 756,
+        "\u00e9criture du ring": 156,
+        "r\u00f4le agrandissement": 466,
+        "r\u00f4le interpolation": 132,
+        "r\u00f4le mesure": 157
+      }
+    },
+    {
+      "arm": "06-A",
+      "interval": [
+        "2026-11-30T07:19:05.460000",
+        "2026-11-30T07:19:11.822000"
+      ],
+      "samples": 26,
+      "util_pct": {
+        "median": 72.0,
+        "min": 4.0,
+        "max": 78.0
+      },
+      "sm_mhz": {
+        "median": 2805.0,
+        "min": 2730.0,
+        "max": 2850.0
+      },
+      "power_w": {
+        "median": 226.49,
+        "min": 61.38,
+        "max": 230.38
+      },
+      "temp_c": {
+        "median": 62.56,
+        "min": 42.91,
+        "max": 66.97
+      },
+      "stage_med_ms": {
+        "TemporalFix fusionn\u00e9 encodeur 1920\u00d71080": 0.12800000607967377,
+        "TemporalFix fusionn\u00e9 fen\u00eatre 1920\u00d71080": 2.315775990486145,
+        "entr\u00e9e de RIFE": 0.152879998087883,
+        "ingestion": 0.08063999935984612,
+        "mesures de la paire": 0.03686400130391121,
+        "moteur RIFE fusionn\u00e9 1920\u00d71088": 2.515712022781372,
+        "moteur SPAN FP16 natif 3\u00d71080\u00d71920": 9.581119537353516,
+        "warp et m\u00e9lange": 1.3772799968719482,
+        "\u00e9criture du ring": 0.29286399483680725,
+        "r\u00f4le agrandissement": 2.3050239086151123,
+        "r\u00f4le interpolation": 2.5177600383758545,
+        "r\u00f4le mesure": 0.020479999482631683
+      },
+      "stage_counts": {
+        "TemporalFix fusionn\u00e9 encodeur 1920\u00d71080": 166,
+        "TemporalFix fusionn\u00e9 fen\u00eatre 1920\u00d71080": 160,
+        "entr\u00e9e de RIFE": 132,
+        "ingestion": 166,
+        "mesures de la paire": 170,
+        "moteur RIFE fusionn\u00e9 1920\u00d71088": 132,
+        "moteur SPAN FP16 natif 3\u00d71080\u00d71920": 143,
+        "warp et m\u00e9lange": 756,
+        "\u00e9criture du ring": 157,
+        "r\u00f4le agrandissement": 469,
+        "r\u00f4le interpolation": 132,
+        "r\u00f4le mesure": 158
+      }
+    },
+    {
+      "arm": "07-B",
+      "interval": [
+        "2026-11-30T07:19:17.364000",
+        "2026-11-30T07:19:23.757000"
+      ],
+      "samples": 26,
+      "util_pct": {
+        "median": 69.0,
+        "min": 7.0,
+        "max": 77.0
+      },
+      "sm_mhz": {
+        "median": 2805.0,
+        "min": 2700.0,
+        "max": 2835.0
+      },
+      "power_w": {
+        "median": 223.51,
+        "min": 53.92,
+        "max": 230.77
+      },
+      "temp_c": {
+        "median": 64.425,
+        "min": 45.82,
+        "max": 67.93
+      },
+      "stage_med_ms": {
+        "TemporalFix fusionn\u00e9 encodeur 1920\u00d71080": 0.1271039992570877,
+        "TemporalFix fusionn\u00e9 fen\u00eatre 1920\u00d71080": 2.057215929031372,
+        "entr\u00e9e de RIFE": 0.13700799643993378,
+        "ingestion": 0.08099199831485748,
+        "mesures de la paire": 0.035840000957250595,
+        "moteur RIFE fusionn\u00e9 1920\u00d71088": 2.1011838912963867,
+        "moteur SPAN FP16 natif 3\u00d71080\u00d71920": 9.653215885162354,
+        "warp et m\u00e9lange": 1.385472059249878,
+        "\u00e9criture du ring": 0.29286399483680725,
+        "r\u00f4le agrandissement": 2.0541439056396484,
+        "r\u00f4le interpolation": 2.103231906890869,
+        "r\u00f4le mesure": 0.020479999482631683
+      },
+      "stage_counts": {
+        "TemporalFix fusionn\u00e9 encodeur 1920\u00d71080": 165,
+        "TemporalFix fusionn\u00e9 fen\u00eatre 1920\u00d71080": 159,
+        "entr\u00e9e de RIFE": 132,
+        "ingestion": 165,
+        "mesures de la paire": 169,
+        "moteur RIFE fusionn\u00e9 1920\u00d71088": 132,
+        "moteur SPAN FP16 natif 3\u00d71080\u00d71920": 142,
+        "warp et m\u00e9lange": 756,
+        "\u00e9criture du ring": 156,
+        "r\u00f4le agrandissement": 466,
+        "r\u00f4le interpolation": 132,
+        "r\u00f4le mesure": 157
+      }
+    }
+  ]
+}

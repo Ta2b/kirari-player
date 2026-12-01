@@ -1,0 +1,129 @@
+diff --git a/src/app/play/placebo_snapshot.cpp b/src/app/play/placebo_snapshot.cpp
+--- a/src/app/play/placebo_snapshot.cpp
++++ b/src/app/play/placebo_snapshot.cpp
+@@ -3,7 +3,6 @@
+ // de vérification (--snapshot), hors du chemin de lecture. Un fichier en « .pq.ppm » garde la sortie HDR
+ // telle que l'écran la reçoit (PQ BT.2020, grade compris), en PPM 16 bits.
+ #include <algorithm>
+-#include <array>
+ #include <cstdint>
+ #include <format>
+ #include <fstream>
+@@ -11,6 +10,7 @@
+ #include <vector>
+ 
+ #include "app/play/placebo_impl.h"
++#include "app/play/snapshot_ppm.h"
+ #include "core/utf8_path.h"
+ 
+ namespace kirari::app::play {
+@@ -75,17 +75,9 @@
+   if (!read) return std::unexpected(Refusal{RefusalCode::VendorCallFailed, "pl_tex_download (instantané)"});
+   std::ofstream file(path, std::ios::binary);
+   file << std::format("P6\n{} {}\n{}\n", out.width, out.height, pq ? 65535 : 255);
+-  for (std::size_t i = 0; i < pixels.size(); i += 4 * bytes) {
+-    if (!pq) {
+-      file.write(reinterpret_cast<const char*>(&pixels[i]), 3);
+-      continue;
+-    }
+-    for (std::size_t c = 0; c < 3; ++c) {  // PPM 16 bits : poids fort d'abord
+-      const std::array<char, 2> sample{static_cast<char>(pixels[i + 2 * c + 1]),
+-                                       static_cast<char>(pixels[i + 2 * c])};
+-      file.write(sample.data(), 2);
+-    }
+-  }
++  // Une écriture de raster, plutôt qu'une par pixel (ou par canal en PQ). Même octets et même PPM.
++  const auto raster = pack_snapshot_rgb(pixels, pq);
++  file.write(reinterpret_cast<const char*>(raster.data()), static_cast<std::streamsize>(raster.size()));
+   if (!file) return std::unexpected(Refusal{RefusalCode::IoFailed, "écriture de l'instantané"});
+   channel->info("instantané écrit : {}", core::to_utf8(path.filename()));
+   return {};
+diff --git a/tests/unit/app/present_level_test.cpp b/tests/unit/app/present_level_test.cpp
+--- a/tests/unit/app/present_level_test.cpp
++++ b/tests/unit/app/present_level_test.cpp
+@@ -7,11 +7,13 @@
+ #include <fstream>
+ #include <string>
+ #include <thread>
++#include <vector>
+ 
+ #include <catch2/catch_test_macros.hpp>
+ 
+ #include "app/play/present_watch.h"
+ #include "app/play/queue_lanes.h"
++#include "app/play/snapshot_ppm.h"
+ 
+ namespace kirari::app::play {
+ 
+@@ -226,6 +228,28 @@
+   CHECK(snapshot_keeps_target(true, true));         // fenêtre HDR, fichier .pq.ppm : PQ tel quel
+ }
+ 
++TEST_CASE("Instantané : le raster PPM compacté préserve exactement RGB8 et PQ16 BE", "[app][present]") {
++  using kirari::app::play::pack_snapshot_rgb;
++  for (const bool pq : {false, true}) {
++    const std::size_t bytes = pq ? 2 : 1;
++    for (const std::size_t count : {1U, 2U, 3U, 127U, 257U}) {
++      // Valeurs et alpha distincts, y compris zéro, octets hauts/bas et chevauchement d'écriture.
++      std::vector<std::uint8_t> rgba(count * 4 * bytes);
++      for (std::size_t i = 0; i < rgba.size(); ++i)
++        rgba[i] = static_cast<std::uint8_t>((i * 73 + i / 11) & 255U);
++      std::vector<std::uint8_t> oracle;
++      for (std::size_t i = 0; i < rgba.size(); i += 4 * bytes)
++        for (std::size_t c = 0; c < 3; ++c) {
++          if (pq) oracle.push_back(rgba[i + 2 * c + 1]);
++          oracle.push_back(rgba[i + bytes * c]);
++        }
++      const auto packed = pack_snapshot_rgb(rgba, pq);
++      REQUIRE(packed.size() == count * 3 * bytes);
++      CHECK(std::vector<std::uint8_t>(packed.begin(), packed.end()) == oracle);
++    }
++  }
++}
++
+ TEST_CASE("Garde de présentation : la carte et le pilote du fichier present-stall.txt", "[app][present]") {
+   using namespace kirari::app::play;
+   // Pilote NVIDIA 621.01 du portable figé (10.8.8.6 : 621 << 22 | 1 << 14).
+diff --git a/src/app/play/snapshot_ppm.h b/src/app/play/snapshot_ppm.h
+new file mode 100644
+--- /dev/null
++++ b/src/app/play/snapshot_ppm.h
+@@ -0,0 +1,38 @@
++#pragma once
++
++#include <cassert>
++#include <cstddef>
++#include <cstdint>
++#include <span>
++
++namespace kirari::app::play {
++
++// Le téléchargement libplacebo est RGBA8 ou RGBA16 little-endian ; PPM ne garde
++// que RGB, poids fort d'abord en 16 bits. Le raster est compacté sur place,
++// sans second tampon.
++inline std::span<const std::uint8_t> pack_snapshot_rgb(std::span<std::uint8_t> rgba, bool pq) {
++  std::size_t write = 0;
++  if (pq) {
++    assert(rgba.size() % 8 == 0);
++    for (std::size_t i = 0; i + 8 <= rgba.size(); i += 8) {
++      for (std::size_t c = 0; c < 3; ++c) {
++        // Lire les deux octets avant d'en écraser un, y compris le premier
++        // échantillon.
++        const std::uint8_t low = rgba[i + 2 * c];
++        const std::uint8_t high = rgba[i + 2 * c + 1];
++        rgba[write++] = high;
++        rgba[write++] = low;
++      }
++    }
++  } else {
++    assert(rgba.size() % 4 == 0);
++    for (std::size_t i = 0; i + 4 <= rgba.size(); i += 4) {
++      rgba[write++] = rgba[i];
++      rgba[write++] = rgba[i + 1];
++      rgba[write++] = rgba[i + 2];
++    }
++  }
++  return rgba.first(write);
++}
++
++}  // namespace kirari::app::play

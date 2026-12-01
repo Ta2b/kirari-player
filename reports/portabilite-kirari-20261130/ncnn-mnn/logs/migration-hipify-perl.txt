@@ -1,0 +1,17 @@
+
+[HIPIFY] info: file 'src/gpu/cuda/backend/warp_lib.cu' statistics:
+  CONVERTED refs count: 29
+  TOTAL lines of code: 151
+  WARNINGS: 0
+[HIPIFY] info: CONVERTED refs by names:
+  __float2half_rn => __float2half_rn: 2
+  __half => __half: 10
+  __half2float => __half2float: 2
+  cudaErrorInvalidValue => hipErrorInvalidValue: 1
+  cudaError_t => hipError_t: 1
+  cudaGetLastError => hipGetLastError: 1
+  cudaStream_t => hipStream_t: 1
+  cuda_fp16.h => hip/hip_fp16.h: 1
+  fmaxf => fmaxf: 1
+  fminf => fminf: 1
+  norm => norm: 3

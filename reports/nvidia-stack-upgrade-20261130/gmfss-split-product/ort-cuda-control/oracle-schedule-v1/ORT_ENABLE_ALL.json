@@ -1,0 +1,666 @@
+{
+  "seconds_descriptive": 2.338934924991918,
+  "rows": {
+    "/metricnet/Concat_30_output_0": {
+      "fp32_equal": true,
+      "fp32_sha256": "57f52ed763eb528b3cbd4dc06c403cd0cbea0b8bfaa7cb9eb080c92cbf10446f",
+      "fp32_metrics": {
+        "nonfinite": 0,
+        "psnr_db": 300.0,
+        "max_abs": 0.0,
+        "p99_abs": 0.0,
+        "peak": 1.0,
+        "channels": [
+          {
+            "psnr_db": 300.0,
+            "max_abs": 0.0,
+            "p99_abs": 0.0,
+            "peak": 1.0
+          },
+          {
+            "psnr_db": 300.0,
+            "max_abs": 0.0,
+            "p99_abs": 0.0,
+            "peak": 1.0
+          },
+          {
+            "psnr_db": 300.0,
+            "max_abs": 0.0,
+            "p99_abs": 0.0,
+            "peak": 1.0
+          },
+          {
+            "psnr_db": 300.0,
+            "max_abs": 0.0,
+            "p99_abs": 0.0,
+            "peak": 1.0
+          },
+          {
+            "psnr_db": 300.0,
+            "max_abs": 0.0,
+            "p99_abs": 0.0,
+            "peak": 1.0
+          },
+          {
+            "psnr_db": 300.0,
+            "max_abs": 0.0,
+            "p99_abs": 0.0,
+            "peak": 1.0
+          },
+          {
+            "psnr_db": 300.0,
+            "max_abs": 0.0,
+            "p99_abs": 0.0,
+            "peak": 1.0
+          },
+          {
+            "psnr_db": 300.0,
+            "max_abs": 0.0,
+            "p99_abs": 0.0,
+            "peak": 1.0
+          },
+          {
+            "psnr_db": 300.0,
+            "max_abs": 0.0,
+            "p99_abs": 0.0,
+            "peak": 1.0
+          },
+          {
+            "psnr_db": 300.0,
+            "max_abs": 0.0,
+            "p99_abs": 0.0,
+            "peak": 1.0
+          },
+          {
+            "psnr_db": 300.0,
+            "max_abs": 0.0,
+            "p99_abs": 0.0,
+            "peak": 1.0
+          },
+          {
+            "psnr_db": 300.0,
+            "max_abs": 0.0,
+            "p99_abs": 0.0,
+            "peak": 1.0
+          },
+          {
+            "psnr_db": 300.0,
+            "max_abs": 0.0,
+            "p99_abs": 0.0,
+            "peak": 1.0
+          },
+          {
+            "psnr_db": 300.0,
+            "max_abs": 0.0,
+            "p99_abs": 0.0,
+            "peak": 1.0
+          }
+        ]
+      },
+      "fp16_metrics": {
+        "nonfinite": 0,
+        "psnr_db": 86.46719545490765,
+        "max_abs": 0.000244140625,
+        "p99_abs": 0.000244140625,
+        "peak": 1.0,
+        "channels": [
+          {
+            "psnr_db": 101.07375222591136,
+            "max_abs": 6.103515625e-05,
+            "p99_abs": 6.103515625e-05,
+            "peak": 1.0
+          },
+          {
+            "psnr_db": 79.45923906974294,
+            "max_abs": 0.000244140625,
+            "p99_abs": 0.000244140625,
+            "peak": 1.0
+          },
+          {
+            "psnr_db": 89.03255239935211,
+            "max_abs": 0.000244140625,
+            "p99_abs": 0.000244140625,
+            "peak": 1.0
+          },
+          {
+            "psnr_db": 100.54867749804089,
+            "max_abs": 0.00018310546875,
+            "p99_abs": 6.103515625e-05,
+            "peak": 1.0
+          },
+          {
+            "psnr_db": 79.4517437611996,
+            "max_abs": 0.000244140625,
+            "p99_abs": 0.000244140625,
+            "peak": 1.0
+          },
+          {
+            "psnr_db": 89.01432650094057,
+            "max_abs": 0.000244140625,
+            "p99_abs": 0.000244140625,
+            "peak": 1.0
+          },
+          {
+            "psnr_db": 87.54266478600732,
+            "max_abs": 0.000244140625,
+            "p99_abs": 0.0001220703125,
+            "peak": 1.0
+          },
+          {
+            "psnr_db": 87.14946470701099,
+            "max_abs": 0.000244140625,
+            "p99_abs": 0.0001220703125,
+            "peak": 1.0
+          },
+          {
+            "psnr_db": 89.01185117428382,
+            "max_abs": 0.0001220703125,
+            "p99_abs": 0.00011709332466125488,
+            "peak": 1.0
+          },
+          {
+            "psnr_db": 116.95009463121824,
+            "max_abs": 1.5255063772201538e-05,
+            "p99_abs": 3.7821009755134583e-06,
+            "peak": 1.0
+          },
+          {
+            "psnr_db": 88.89530660724384,
+            "max_abs": 0.0001220703125,
+            "p99_abs": 0.00011709332466125488,
+            "peak": 1.0
+          },
+          {
+            "psnr_db": 117.32386611748217,
+            "max_abs": 7.627531886100769e-06,
+            "p99_abs": 3.7746503949165344e-06,
+            "peak": 1.0
+          },
+          {
+            "psnr_db": 300.0,
+            "max_abs": 0.0,
+            "p99_abs": 0.0,
+            "peak": 1.0
+          },
+          {
+            "psnr_db": 300.0,
+            "max_abs": 0.0,
+            "p99_abs": 0.0,
+            "peak": 1.0
+          }
+        ]
+      },
+      "fp32_eligible_against": {
+        "trt113": true,
+        "trt115": true
+      },
+      "fp16_eligible_against": {
+        "trt113": true,
+        "trt115": true
+      },
+      "mask_flips": [
+        0,
+        0
+      ]
+    },
+    "/Div_1_output_0": {
+      "fp32_equal": true,
+      "fp32_sha256": "41087af700cd1bc647063dd38a95b813c2bea3bea9899486099af6eac8d67c52",
+      "fp32_metrics": {
+        "nonfinite": 0,
+        "psnr_db": 343.913977202998,
+        "max_abs": 0.0,
+        "p99_abs": 0.0,
+        "peak": 156.92742919921875,
+        "channels": [
+          {
+            "psnr_db": 343.913977202998,
+            "max_abs": 0.0,
+            "p99_abs": 0.0,
+            "peak": 156.92742919921875
+          },
+          {
+            "psnr_db": 320.29703998750074,
+            "max_abs": 0.0,
+            "p99_abs": 0.0,
+            "peak": 10.347894668579102
+          }
+        ]
+      },
+      "fp16_metrics": {
+        "nonfinite": 0,
+        "psnr_db": 81.84396068651043,
+        "max_abs": 0.0625,
+        "p99_abs": 0.057342529296875,
+        "peak": 156.92742919921875,
+        "channels": [
+          {
+            "psnr_db": 78.83601211515176,
+            "max_abs": 0.0625,
+            "p99_abs": 0.0598907470703125,
+            "peak": 156.92742919921875
+          },
+          {
+            "psnr_db": 87.88250431362309,
+            "max_abs": 0.0039005279541015625,
+            "p99_abs": 0.0011879968643188632,
+            "peak": 10.347894668579102
+          }
+        ]
+      },
+      "fp32_eligible_against": {
+        "trt113": true,
+        "trt115": true
+      },
+      "fp16_eligible_against": {
+        "trt113": true,
+        "trt115": true
+      }
+    },
+    "/Mul_2_output_0": {
+      "fp32_equal": true,
+      "fp32_sha256": "9d1aa6b267988bfae9e61c7c46f60d8c3d5cd7aa6b9461e42bbf7d4e8b8890ca",
+      "fp32_metrics": {
+        "nonfinite": 0,
+        "psnr_db": 337.8916237859553,
+        "max_abs": 0.0,
+        "p99_abs": 0.0,
+        "peak": 78.4478759765625,
+        "channels": [
+          {
+            "psnr_db": 337.8916237859553,
+            "max_abs": 0.0,
+            "p99_abs": 0.0,
+            "peak": 78.4478759765625
+          },
+          {
+            "psnr_db": 314.24117370819323,
+            "max_abs": 0.0,
+            "p99_abs": 0.0,
+            "peak": 5.152982711791992
+          }
+        ]
+      },
+      "fp16_metrics": {
+        "nonfinite": 0,
+        "psnr_db": 81.85481974710316,
+        "max_abs": 0.03125,
+        "p99_abs": 0.0286712646484375,
+        "peak": 78.4478759765625,
+        "channels": [
+          {
+            "psnr_db": 78.84687776155884,
+            "max_abs": 0.03125,
+            "p99_abs": 0.0299530029296875,
+            "peak": 78.4478759765625
+          },
+          {
+            "psnr_db": 87.84770698673742,
+            "max_abs": 0.0019526481628417969,
+            "p99_abs": 0.0005902314186096158,
+            "peak": 5.152982711791992
+          }
+        ]
+      },
+      "fp32_eligible_against": {
+        "trt113": true,
+        "trt115": true
+      },
+      "fp16_eligible_against": {
+        "trt113": true,
+        "trt115": true
+      }
+    },
+    "/Mul_3_output_0": {
+      "fp32_equal": true,
+      "fp32_sha256": "92b8e6a994b358550a52345471a118563e726e7187187aa44dabeae43466c687",
+      "fp32_metrics": {
+        "nonfinite": 0,
+        "psnr_db": 331.86617117406166,
+        "max_abs": 0.0,
+        "p99_abs": 0.0,
+        "peak": 39.202030181884766,
+        "channels": [
+          {
+            "psnr_db": 331.86617117406166,
+            "max_abs": 0.0,
+            "p99_abs": 0.0,
+            "peak": 39.202030181884766
+          },
+          {
+            "psnr_db": 308.13885339803795,
+            "max_abs": 0.0,
+            "p99_abs": 0.0,
+            "peak": 2.5523643493652344
+          }
+        ]
+      },
+      "fp16_metrics": {
+        "nonfinite": 0,
+        "psnr_db": 81.7837548923876,
+        "max_abs": 0.015625,
+        "p99_abs": 0.014373054504394522,
+        "peak": 39.202030181884766,
+        "channels": [
+          {
+            "psnr_db": 78.77574370765038,
+            "max_abs": 0.015625,
+            "p99_abs": 0.014970436096191392,
+            "peak": 39.202030181884766
+          },
+          {
+            "psnr_db": 87.82909947496466,
+            "max_abs": 0.0009427070617675781,
+            "p99_abs": 0.0002988147735595685,
+            "peak": 2.5523643493652344
+          }
+        ]
+      },
+      "fp32_eligible_against": {
+        "trt113": true,
+        "trt115": true
+      },
+      "fp16_eligible_against": {
+        "trt113": true,
+        "trt115": true
+      }
+    },
+    "/Div_2_output_0": {
+      "fp32_equal": true,
+      "fp32_sha256": "433ab569056dd2988c98a4a500b156331a42543e564003ffd269a17796ee4959",
+      "fp32_metrics": {
+        "nonfinite": 0,
+        "psnr_db": 344.04044190094123,
+        "max_abs": 0.0,
+        "p99_abs": 0.0,
+        "peak": 159.22897338867188,
+        "channels": [
+          {
+            "psnr_db": 344.04044190094123,
+            "max_abs": 0.0,
+            "p99_abs": 0.0,
+            "peak": 159.22897338867188
+          },
+          {
+            "psnr_db": 317.89936712950885,
+            "max_abs": 0.0,
+            "p99_abs": 0.0,
+            "peak": 7.8517842292785645
+          }
+        ]
+      },
+      "fp16_metrics": {
+        "nonfinite": 0,
+        "psnr_db": 81.95927042211406,
+        "max_abs": 0.0625,
+        "p99_abs": 0.0573577880859375,
+        "peak": 159.22897338867188,
+        "channels": [
+          {
+            "psnr_db": 78.95096719522166,
+            "max_abs": 0.0625,
+            "p99_abs": 0.0599365234375,
+            "peak": 159.22897338867188
+          },
+          {
+            "psnr_db": 86.18354425234168,
+            "max_abs": 0.001953125,
+            "p99_abs": 0.0011944770812988281,
+            "peak": 7.8517842292785645
+          }
+        ]
+      },
+      "fp32_eligible_against": {
+        "trt113": true,
+        "trt115": true
+      },
+      "fp16_eligible_against": {
+        "trt113": true,
+        "trt115": true
+      }
+    },
+    "/Mul_4_output_0": {
+      "fp32_equal": true,
+      "fp32_sha256": "dfa05e3351b35ef6421f2b7bdb8e756f84d0a53cfdaf94a4312f4d3d1f4bd66e",
+      "fp32_metrics": {
+        "nonfinite": 0,
+        "psnr_db": 338.00461473408546,
+        "max_abs": 0.0,
+        "p99_abs": 0.0,
+        "peak": 79.47503662109375,
+        "channels": [
+          {
+            "psnr_db": 338.00461473408546,
+            "max_abs": 0.0,
+            "p99_abs": 0.0,
+            "peak": 79.47503662109375
+          },
+          {
+            "psnr_db": 311.8405635713607,
+            "max_abs": 0.0,
+            "p99_abs": 0.0,
+            "peak": 3.9086625576019287
+          }
+        ]
+      },
+      "fp16_metrics": {
+        "nonfinite": 0,
+        "psnr_db": 81.92885290872223,
+        "max_abs": 0.03125,
+        "p99_abs": 0.02872467041015625,
+        "peak": 79.47503662109375,
+        "channels": [
+          {
+            "psnr_db": 78.9205485205439,
+            "max_abs": 0.03125,
+            "p99_abs": 0.0299835205078125,
+            "peak": 79.47503662109375
+          },
+          {
+            "psnr_db": 86.13267633225293,
+            "max_abs": 0.0009765625,
+            "p99_abs": 0.0005976223945617642,
+            "peak": 3.9086625576019287
+          }
+        ]
+      },
+      "fp32_eligible_against": {
+        "trt113": true,
+        "trt115": true
+      },
+      "fp16_eligible_against": {
+        "trt113": true,
+        "trt115": true
+      }
+    },
+    "/Mul_5_output_0": {
+      "fp32_equal": true,
+      "fp32_sha256": "bf4bfd9c95db4487f335168a132b2f63df6a9889af509d0076eb2f3bd466bd6c",
+      "fp32_metrics": {
+        "nonfinite": 0,
+        "psnr_db": 331.98534216490464,
+        "max_abs": 0.0,
+        "p99_abs": 0.0,
+        "peak": 39.74359130859375,
+        "channels": [
+          {
+            "psnr_db": 331.98534216490464,
+            "max_abs": 0.0,
+            "p99_abs": 0.0,
+            "peak": 39.74359130859375
+          },
+          {
+            "psnr_db": 305.8345981249243,
+            "max_abs": 0.0,
+            "p99_abs": 0.0,
+            "peak": 1.9576268196105957
+          }
+        ]
+      },
+      "fp16_metrics": {
+        "nonfinite": 0,
+        "psnr_db": 81.96356999873476,
+        "max_abs": 0.015625,
+        "p99_abs": 0.014300575256347647,
+        "peak": 39.74359130859375,
+        "channels": [
+          {
+            "psnr_db": 78.95527903509522,
+            "max_abs": 0.015625,
+            "p99_abs": 0.01495361328125,
+            "peak": 39.74359130859375
+          },
+          {
+            "psnr_db": 86.15158933706832,
+            "max_abs": 0.00048792362213134766,
+            "p99_abs": 0.0002967607975006099,
+            "peak": 1.9576268196105957
+          }
+        ]
+      },
+      "fp32_eligible_against": {
+        "trt113": true,
+        "trt115": true
+      },
+      "fp16_eligible_against": {
+        "trt113": true,
+        "trt115": true
+      }
+    },
+    "half0": {
+      "fp32_equal": true,
+      "fp32_sha256": "ab5c7990d3155613280b3dca6a1a17e0ca7c9873d275291807d5f065da9b853b",
+      "fp32_metrics": {
+        "nonfinite": 0,
+        "psnr_db": 300.0,
+        "max_abs": 0.0,
+        "p99_abs": 0.0,
+        "peak": 1.0,
+        "channels": [
+          {
+            "psnr_db": 300.0,
+            "max_abs": 0.0,
+            "p99_abs": 0.0,
+            "peak": 1.0
+          },
+          {
+            "psnr_db": 300.0,
+            "max_abs": 0.0,
+            "p99_abs": 0.0,
+            "peak": 1.0
+          },
+          {
+            "psnr_db": 300.0,
+            "max_abs": 0.0,
+            "p99_abs": 0.0,
+            "peak": 1.0
+          }
+        ]
+      },
+      "fp16_metrics": {
+        "nonfinite": 0,
+        "psnr_db": 83.74906891398042,
+        "max_abs": 0.000244140625,
+        "p99_abs": 0.000244140625,
+        "peak": 1.0,
+        "channels": [
+          {
+            "psnr_db": 101.07375222591136,
+            "max_abs": 6.103515625e-05,
+            "p99_abs": 6.103515625e-05,
+            "peak": 1.0
+          },
+          {
+            "psnr_db": 79.45923906974294,
+            "max_abs": 0.000244140625,
+            "p99_abs": 0.000244140625,
+            "peak": 1.0
+          },
+          {
+            "psnr_db": 89.03255239935211,
+            "max_abs": 0.000244140625,
+            "p99_abs": 0.000244140625,
+            "peak": 1.0
+          }
+        ]
+      },
+      "fp32_eligible_against": {
+        "trt113": true,
+        "trt115": true
+      },
+      "fp16_eligible_against": {
+        "trt113": true,
+        "trt115": true
+      }
+    },
+    "half1": {
+      "fp32_equal": true,
+      "fp32_sha256": "82546981b35f0cdf8582cef09570209a1420ba8c802ef1ad2904eaece953ed8d",
+      "fp32_metrics": {
+        "nonfinite": 0,
+        "psnr_db": 300.0,
+        "max_abs": 0.0,
+        "p99_abs": 0.0,
+        "peak": 1.0,
+        "channels": [
+          {
+            "psnr_db": 300.0,
+            "max_abs": 0.0,
+            "p99_abs": 0.0,
+            "peak": 1.0
+          },
+          {
+            "psnr_db": 300.0,
+            "max_abs": 0.0,
+            "p99_abs": 0.0,
+            "peak": 1.0
+          },
+          {
+            "psnr_db": 300.0,
+            "max_abs": 0.0,
+            "p99_abs": 0.0,
+            "peak": 1.0
+          }
+        ]
+      },
+      "fp16_metrics": {
+        "nonfinite": 0,
+        "psnr_db": 83.73712242030784,
+        "max_abs": 0.000244140625,
+        "p99_abs": 0.000244140625,
+        "peak": 1.0,
+        "channels": [
+          {
+            "psnr_db": 100.54867749804089,
+            "max_abs": 0.00018310546875,
+            "p99_abs": 6.103515625e-05,
+            "peak": 1.0
+          },
+          {
+            "psnr_db": 79.4517437611996,
+            "max_abs": 0.000244140625,
+            "p99_abs": 0.000244140625,
+            "peak": 1.0
+          },
+          {
+            "psnr_db": 89.01432650094057,
+            "max_abs": 0.000244140625,
+            "p99_abs": 0.000244140625,
+            "peak": 1.0
+          }
+        ]
+      },
+      "fp32_eligible_against": {
+        "trt113": true,
+        "trt115": true
+      },
+      "fp16_eligible_against": {
+        "trt113": true,
+        "trt115": true
+      }
+    }
+  },
+  "fp32_pass": 9,
+  "fp16_pass": 9,
+  "all_fp32_exact": true
+}

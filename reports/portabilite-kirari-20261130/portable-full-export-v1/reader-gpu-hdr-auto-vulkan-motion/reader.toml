@@ -1,0 +1,110 @@
+driver = '2601615744'
+dropped = 13
+engine = 'vulkan'
+gpu = 'NVIDIA GeForce RTX 4070 Ti'
+interval_mean_us = 64154
+interval_median_us = 57528
+interval_p95_us = 127427
+interval_p99_us = 158699
+lag_p95_us = 55148
+level = 0
+missing = 149
+new_frames = 95
+period_us = 6061
+presents = 97
+render_median_us = 31885
+rife_model = 'rife_v4.25.onnx'
+span_variant = 'FP16'
+uninterpolated = 0
+work_height = 1080
+
+[[gpu_stage]]
+count = 151
+median_ms = 0.11190400272607803
+name = 'ingestion'
+p95_ms = 0.41811200976371765
+total_ms = 24.00796802341938
+
+[[gpu_stage]]
+count = 150
+median_ms = 0.096463996917009354
+name = "analyse de l'image"
+p95_ms = 0.21135999262332916
+total_ms = 14.873471967875957
+
+[[gpu_stage]]
+count = 147
+median_ms = 28.444032669067383
+name = 'rôle agrandissement'
+p95_ms = 30.44371223449707
+total_ms = 4296.1814270019531
+
+[[gpu_stage]]
+count = 147
+median_ms = 28.436256408691406
+name = 'moteur 3×1080×1920'
+p95_ms = 30.43507194519043
+total_ms = 4294.9282417297363
+
+[[gpu_stage]]
+count = 193
+median_ms = 0.28649601340293884
+name = 'écriture du ring'
+p95_ms = 0.54531198740005493
+total_ms = 62.496639922261238
+
+[[gpu_stage]]
+count = 163
+median_ms = 0.18556800484657288
+name = 'mesures de la paire'
+p95_ms = 0.30444800853729248
+total_ms = 33.863583996891975
+
+[[gpu_stage]]
+count = 104
+median_ms = 0.13172800093889236
+name = 'entrée de RIFE'
+p95_ms = 0.45974400639533997
+total_ms = 16.714559990912676
+
+[[gpu_stage]]
+count = 45
+median_ms = 26.878303527832031
+name = 'rôle interpolation'
+p95_ms = 28.205343246459961
+total_ms = 1195.4844188690186
+
+[[gpu_stage]]
+count = 45
+median_ms = 26.870176315307617
+name = 'moteur RIFE fusionné 1920×1088'
+p95_ms = 28.196895599365234
+total_ms = 1195.0970497131348
+
+[[gpu_stage]]
+count = 45
+median_ms = 0.17449599504470825
+name = 'mouvement maximal de la paire'
+p95_ms = 0.28153601288795471
+total_ms = 8.2047039568424225
+
+[[gpu_stage]]
+count = 145
+median_ms = 1.9711359739303589
+name = 'relecture du ring'
+p95_ms = 2.4797439575195312
+total_ms = 294.51420676708221
+
+[[gpu_stage]]
+count = 69
+median_ms = 0.55843198299407959
+name = 'warp et mélange'
+p95_ms = 1.5056960582733154
+total_ms = 49.208351969718933
+
+[[gpu_stage]]
+count = 2
+median_ms = 0.12416000291705132
+name = 'réduction Area'
+p95_ms = 0.12800000607967377
+total_ms = 0.24832000583410263

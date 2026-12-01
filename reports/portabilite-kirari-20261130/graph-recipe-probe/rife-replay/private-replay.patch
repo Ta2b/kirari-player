@@ -1,0 +1,437 @@
+--- a/gpu/vulkan/backend/rife_fused_engine.cpp
++++ b/gpu/vulkan/backend/rife_fused_engine.cpp
+@@ -1,3 +1,4 @@
++#include <spdlog/logger.h>
+ #include "gpu/vulkan/backend/rife_fused_engine.h"
+ #include "mixed_spirv.h"
+ 
+@@ -209,7 +210,10 @@
+   return engine;
+ }
+ 
+-RifeFusedEngine::~RifeFusedEngine() = default;
++RifeFusedEngine::~RifeFusedEngine() {
++  context_.log().info("RIFE rejeu Vulkan privé : {} Both, {} Second, {} None, {} à chaud, {} refus de capture",
++                      replay_modes_[0], replay_modes_[1], replay_modes_[2], replay_warm_, replay_refusals_);
++}
+ 
+ std::array<Tensor,2> RifeFusedEngine::diagnostic_motion_tail() const {
+   const int last=plan_.blocks-1;const auto i=static_cast<std::size_t>(last);
+@@ -294,23 +298,25 @@
+                      {detail::groups_for(u32(width)), detail::groups_for(u32(height)), 1});
+ }
+ 
++Done RifeFusedEngine::append_shift(Recorder& recorder) {
++  const std::int64_t planes = std::int64_t{kFusedEncodePlanes / 2} * height_ * width_;
++  const BufferView first = scratch(layout_.encode, planes, 4);
++  const BufferView second = scratch(layout_.encode + static_cast<std::size_t>(first.size), planes, 4);
++  const auto copy = [&](VkCommandBuffer cb) {
++    const VkBufferCopy region{.srcOffset = second.offset, .dstOffset = first.offset, .size = first.size};
++    context_.fn().vkCmdCopyBuffer(cb, first.buffer, first.buffer, 1, &region);
++  };
++  // Les deux plages résident dans le même VkBuffer, suivi en écriture par la file.
++  return recorder.commands(copy, std::span(&first, 1), false);
++}
++
+ std::expected<Recording*, Refusal> RifeFusedEngine::shift_encoding() {
+   if (shift_) return shift_.get();
+   auto recorder = Recorder::begin(context_, memory_);
+-  if (!recorder) return std::unexpected(std::move(recorder.error()));
+-  const std::int64_t half_planes = std::int64_t{kFusedEncodePlanes / 2} * height_ * width_;
+-  const BufferView first = scratch(layout_.encode, half_planes,4);
+-  const BufferView second = scratch(layout_.encode + static_cast<std::size_t>(first.size), half_planes,4);
+-  const VkBuffer buffer = first.buffer;
+-  const DeviceFunctions& fn = context_.fn();
+-  const auto copy = [&fn, buffer, &first, &second](VkCommandBuffer cb) {
+-    const VkBufferCopy region{.srcOffset = second.offset, .dstOffset = first.offset, .size = first.size};
+-    fn.vkCmdCopyBuffer(cb, buffer, buffer, 1, &region);
+-  };
+-  if (auto ok = recorder->commands(copy, std::span(&first, 1), false); !ok)
+-    return std::unexpected(ok.error());
++  if (!recorder) return std::unexpected(recorder.error());
++  if (auto ok = append_shift(*recorder); !ok) return std::unexpected(ok.error());
+   auto recording = recorder->finish();
+-  if (!recording) return std::unexpected(std::move(recording.error()));
++  if (!recording) return std::unexpected(recording.error());
+   shift_ = std::move(*recording);
+   return shift_.get();
+ }
+@@ -356,32 +362,47 @@
+ }
+ 
+ std::expected<std::unique_ptr<Recording>, Refusal> RifeFusedEngine::record_cast(const BufferView& input) {
+-  auto recorder=Recorder::begin(context_,memory_);if(!recorder)return std::unexpected(recorder.error());
++  auto recorder = Recorder::begin(context_, memory_);
++  if (!recorder) return std::unexpected(recorder.error());
++  if (auto ok = append_cast(*recorder, input); !ok) return std::unexpected(ok.error());
++  return recorder->finish();
++}
++
++Done RifeFusedEngine::append_cast(Recorder& recorder, const BufferView& input) {
+   const auto n=u32(6*height_*width_);
+   const std::array buffers{input,scratch(rgb32_offset_,n,4)};
+-  if(auto ok=grid_private_run(pipelines_,*recorder,"rife_motion_b2_cast",mixed_spirv::cast,{},buffers,
++  if(auto ok=grid_private_run(pipelines_,recorder,"rife_motion_b2_cast",mixed_spirv::cast,{},buffers,
+                               detail::bytes_of(n),{(n+255U)/256U,1,1}); !ok)return std::unexpected(ok.error());
+-  return recorder->finish();
++  return {};
+ }
+ 
+ std::expected<std::unique_ptr<Recording>, Refusal> RifeFusedEngine::record_entry(const BufferView& input) {
+   auto recorder = Recorder::begin(context_, memory_);
+-  if (!recorder) return std::unexpected(std::move(recorder.error()));
++  if (!recorder) return std::unexpected(recorder.error());
++  if (auto ok = append_entry(*recorder, input); !ok) return std::unexpected(ok.error());
++  return recorder->finish();
++}
++
++Done RifeFusedEngine::append_entry(Recorder& recorder, const BufferView& input) {
+   const std::int64_t plane = std::int64_t{height_} * width_;
+   if (auto ok = record_rife_fused_entry(
+-          pipelines_, *recorder, plan_, height_, width_, input,
++          pipelines_, recorder, plan_, height_, width_, input,
+           scratch(layout_.encode, kFusedEncodePlanes * plane,4),
+           scratch(layout_.x[0], kernels::rife_fused_x(plan_, 0, height_, width_).elements(),4));
+       !ok) {
+     return std::unexpected(ok.error());
+   }
++  return {};
++}
++
++std::expected<std::unique_ptr<Recording>, Refusal> RifeFusedEngine::record_glue(const BufferView& input, int k) {
++  auto recorder = Recorder::begin(context_, memory_);
++  if (!recorder) return std::unexpected(recorder.error());
++  if (auto ok = append_glue(*recorder, input, k); !ok) return std::unexpected(ok.error());
+   return recorder->finish();
+ }
+ 
+-std::expected<std::unique_ptr<Recording>, Refusal> RifeFusedEngine::record_glue(const BufferView& input,
+-                                                                                int k) {
+-  auto recorder = Recorder::begin(context_, memory_);
+-  if (!recorder) return std::unexpected(std::move(recorder.error()));
++Done RifeFusedEngine::append_glue(Recorder& recorder, const BufferView& input, int k) {
+   const std::int64_t plane = std::int64_t{height_} * width_;
+   std::vector<BufferView> y;
+   y.reserve(4U);
+@@ -390,30 +411,34 @@
+                         kernels::rife_fused_y(plan_,s,height_,width_).elements(),block_bytes(s)));
+   const auto i = static_cast<std::size_t>(k);
+   if (auto ok = record_rife_fused_glue(
+-          pipelines_, *recorder, plan_, height_, width_, k, input,
++          pipelines_, recorder, plan_, height_, width_, k, input,
+           scratch(layout_.encode, kFusedEncodePlanes * plane,4),
+           scratch(layout_.x[i], kernels::rife_fused_x(plan_, k, height_, width_).elements(),block_bytes(k)), y);
+       !ok) {
+     return std::unexpected(ok.error());
+   }
++  return {};
++}
++
++std::expected<std::unique_ptr<Recording>, Refusal> RifeFusedEngine::record_finish(const BufferView& input, std::span<const BufferView> outputs) {
++  auto recorder = Recorder::begin(context_, memory_);
++  if (!recorder) return std::unexpected(recorder.error());
++  if (auto ok = append_finish(*recorder, input, outputs); !ok) return std::unexpected(ok.error());
+   return recorder->finish();
+ }
+ 
+-std::expected<std::unique_ptr<Recording>, Refusal> RifeFusedEngine::record_finish(
+-    const BufferView& input, std::span<const BufferView> outputs) {
+-  auto recorder = Recorder::begin(context_, memory_);
+-  if (!recorder) return std::unexpected(std::move(recorder.error()));
++Done RifeFusedEngine::append_finish(Recorder& recorder, const BufferView& input, std::span<const BufferView> outputs) {
+   const int last = plan_.blocks - 1;
+   const auto i = static_cast<std::size_t>(last);
+   if (auto ok = record_rife_fused_finish(
+-          pipelines_, *recorder, plan_, height_, width_, motion_, input,
++          pipelines_, recorder, plan_, height_, width_, motion_, input,
+           scratch(layout_.x[i], kernels::rife_fused_x(plan_, last, height_, width_).elements()),
+           scratch(layout_.y[i], kernels::rife_fused_y(plan_, last, height_, width_).elements()), outputs[0],
+           motion_ ? outputs[1] : outputs[0], warp_);
+       !ok) {
+     return std::unexpected(ok.error());
+   }
+-  return recorder->finish();
++  return {};
+ }
+ 
+ std::expected<RifeFusedEngine::Glue*, Refusal> RifeFusedEngine::glue_for(
+@@ -453,6 +478,100 @@
+   }
+   glues_.push_back(std::move(glue));
+   return glues_.back().get();
++}
++
++void RifeFusedEngine::forget_destroyed() {
++  retired_.collect();
++  const DestroyedLog& log = context_.destroyed();
++  if (log.mark() == destroyed_mark_) return;
++  destroyed_buffers_.clear();
++  const auto changes = log.since(destroyed_mark_, destroyed_buffers_);
++  destroyed_mark_ = changes.mark;
++  const auto gone = [&](const BufferView& view) {
++    return !changes.complete || std::ranges::contains(destroyed_buffers_, handle_word(view.buffer));
++  };
++  if (encoded_from_ && gone(*encoded_from_)) {
++    encoded_from_.reset();
++    warm_ready_ = false;
++  }
++  std::erase_if(replays_, [&](Replay& replay) {
++    if (!std::ranges::any_of(replay.io, gone)) return false;
++    retired_.retire(std::move(replay.commands));
++    return true;
++  });
++  std::erase_if(glues_, [&](const auto& glue) {
++    if (!std::ranges::any_of(glue->io, gone)) return false;
++    for (auto& step : glue->steps) retired_.retire(std::move(step));
++    return true;
++  });
++}
++
++std::expected<Recording*, Refusal> RifeFusedEngine::replay_for(const BufferView& input,
++                                                              std::span<const BufferView> outputs,
++                                                              ReplayEncode encode, int first_block) {
++  const std::array<BufferView, 3> io{input, outputs[0], outputs.size() > 1 ? outputs[1] : BufferView{}};
++  const auto same = [](const BufferView& a, const BufferView& b) {
++    return a.buffer == b.buffer && a.offset == b.offset && a.size == b.size;
++  };
++  const auto cached = std::ranges::find_if(replays_, [&](const Replay& replay) {
++    return replay.encode == encode && replay.first_block == first_block &&
++           std::ranges::equal(replay.io, io, same);
++  });
++  if (cached != replays_.end()) {
++    std::rotate(cached, cached + 1, replays_.end());
++    return replays_.back().commands.get();
++  }
++
++  DescriptorLimits limits{.sets = 7, .buffers = 34, .images = 1};
++  const auto add_piece = [&](std::size_t index) {
++    const auto& dispatches = pieces_[index]->net().program().dispatches;
++    limits.sets += static_cast<std::uint32_t>(dispatches.size());
++    for (const auto& dispatch : dispatches) limits.buffers += static_cast<std::uint32_t>(dispatch.bindings.size());
++  };
++  if (encode == ReplayEncode::Both) add_piece(0);
++  if (encode != ReplayEncode::None) add_piece(0);
++  for (int block = first_block; block < plan_.blocks; ++block) add_piece(static_cast<std::size_t>(block) + 1);
++
++  auto recorder = Recorder::begin(context_, memory_, limits);
++  if (!recorder) return std::unexpected(recorder.error());
++  const auto append_piece = [&](std::size_t index, BufferView in, BufferView out) {
++    return pieces_[index]->net().append_to(*recorder, std::span(&in, 1), std::span(&out, 1));
++  };
++  if (encode != ReplayEncode::None) {
++    const std::int64_t plane = std::int64_t{height_} * width_;
++    const auto enc_planes = kFusedEncodePlanes / 2 * plane;
++    const auto a = scratch(layout_.encode, enc_planes, 4);
++    const auto b = scratch(layout_.encode + a.size, enc_planes, 4);
++    if (auto ok = append_cast(*recorder, input); !ok) return std::unexpected(ok.error());
++    if (encode == ReplayEncode::Both) {
++      auto ok = append_piece(0, scratch(rgb32_offset_, 3 * plane, 4), a);
++      if (!ok) return std::unexpected(ok.error());
++    } else {
++      if (auto ok = append_shift(*recorder); !ok) return std::unexpected(ok.error());
++    }
++    const auto image_b = scratch(rgb32_offset_ + static_cast<std::size_t>(3 * plane) * 4U, 3 * plane, 4);
++    if (auto ok = append_piece(0, image_b, b); !ok) return std::unexpected(ok.error());
++  }
++
++  for (int block = first_block; block < plan_.blocks; ++block) {
++    auto glue = block == 0 ? append_entry(*recorder, input) : append_glue(*recorder, input, block);
++    if (!glue) return std::unexpected(glue.error());
++    const auto i = static_cast<std::size_t>(block);
++    const auto x = kernels::rife_fused_x(plan_, block, height_, width_);
++    const auto y = kernels::rife_fused_y(plan_, block, height_, width_);
++    auto ok = append_piece(i + 1, scratch(layout_.x[i], x.elements(), block_bytes(block)),
++                          scratch(layout_.y[i], y.elements(), block_bytes(block)));
++    if (!ok) return std::unexpected(ok.error());
++  }
++  if (auto ok = append_finish(*recorder, input, outputs); !ok) return std::unexpected(ok.error());
++  auto ready = recorder->finish();
++  if (!ready) return std::unexpected(ready.error());
++  if (replays_.size() >= kMaxGlues) {
++    retired_.retire(std::move(replays_.front().commands));
++    replays_.erase(replays_.begin());
++  }
++  replays_.push_back({.io = io, .encode = encode, .first_block = first_block, .commands = std::move(*ready)});
++  return replays_.back().commands.get();
+ }
+ 
+ std::expected<void, Refusal> RifeFusedEngine::enqueue(BackendQueue& queue, std::span<const Tensor> inputs,
+@@ -484,16 +603,39 @@
+     if (!mask) return std::unexpected(mask.error());
+     outs[1] = *mask;
+   }
++  forget_destroyed();
++  const int first_block = warm && warm_ready_ ? warm_blocks_ : 0;
++  warm_ready_ = false;
+   const std::optional<BufferView> encoded_from =
+       std::exchange(encoded_from_, std::nullopt);  // repris au bout
++  const auto out_views = std::span<const BufferView>(outs).first(outputs_.size());
++  const bool same_pair = encoded_from && encoded_from->buffer == input->buffer &&
++                         encoded_from->offset == input->offset && encoded_from->size == input->size;
++  const ReplayEncode encode = hint == Hint::TimesOnly && same_pair ? ReplayEncode::None :
++                              hint == Hint::Follows && encoded_from ? ReplayEncode::Second : ReplayEncode::Both;
++  if (std::ranges::none_of(pieces_, [](const auto& piece) { return piece->net().profiling(); })) {
++    // Une erreur d'enregistrement laisse le chemin décomposé disponible : aucun travail n'a
++    // encore été soumis. Une erreur de soumission ne rejoue pas une écriture potentiellement engagée.
++    auto replay = replay_for(*input, out_views, encode, first_block);
++    if (replay) {
++      auto done = queue.submit(**replay);
++      if (done) {
++        encoded_from_ = *input;
++        warm_ready_ = true;
++        ++replay_modes_[static_cast<std::size_t>(encode)];
++        replay_warm_ += first_block > 0;
++        encodes_ += encode == ReplayEncode::Both ? 2U : encode == ReplayEncode::Second ? 1U : 0U;
++      }
++      return done;
++    }
++    ++replay_refusals_;
++  }
+   auto glue = glue_for(*input, std::span<const BufferView>(outs).first(outputs_.size()));
+   if (!glue) return std::unexpected(glue.error());
+   if (auto ok = encode_pair(queue, *input, hint, encoded_from,*(*glue)->steps[0]); !ok) return ok;
+   const auto run_net = [&](VulkanEngine& piece, const BufferView& in, const BufferView& out) -> Done {
+     return submit_net(queue, piece, in, out);
+   };
+-  const int first_block = warm ? warm_blocks_ : 0;
+-  warm_ready_ = false;  // repris si la chaîne va au bout
+   for (int k = first_block; k < plan_.blocks; ++k) {
+     const auto i = static_cast<std::size_t>(k);
+     if (auto ok = queue.submit(*(*glue)->steps[i+1]); !ok) return ok;  // entrée du bloc k
+--- a/gpu/vulkan/backend/rife_fused_engine.h
++++ b/gpu/vulkan/backend/rife_fused_engine.h
+@@ -104,6 +104,9 @@
+   // la paire suit, aucune pour un autre instant).
+   std::uint64_t encodes() const { return encodes_; }
+   std::array<Tensor,2> diagnostic_motion_tail() const;
++  const Recording* diagnostic_replay() const {
++    return replays_.empty() ? nullptr : replays_.back().commands.get();
++  }
+ 
+   // Soumet la chaîne sur queue, dans l'ordre : encodeur, entrée du bloc 0, bloc 0, colle, bloc 1… puis la
+   // fin. Les enregistrements de la colle sont faits au premier passage de ces tenseurs, puis rejoués.
+@@ -125,6 +128,21 @@
+   std::expected<std::unique_ptr<Recording>, Refusal> record_glue(const BufferView& input, int k);
+   std::expected<std::unique_ptr<Recording>, Refusal> record_finish(const BufferView& input,
+                                                                    std::span<const BufferView> outputs);
++  enum class ReplayEncode : std::uint8_t { Both, Second, None };
++  struct Replay {
++    std::array<BufferView, 3> io;
++    ReplayEncode encode;
++    int first_block;
++    std::unique_ptr<Recording> commands;
++  };
++  Done append_cast(Recorder& recorder, const BufferView& input);
++  Done append_entry(Recorder& recorder, const BufferView& input);
++  Done append_glue(Recorder& recorder, const BufferView& input, int block);
++  Done append_finish(Recorder& recorder, const BufferView& input, std::span<const BufferView> outputs);
++  Done append_shift(Recorder& recorder);
++  std::expected<Recording*, Refusal> replay_for(const BufferView& input, std::span<const BufferView> outputs,
++                                                 ReplayEncode encode, int first_block);
++  void forget_destroyed();
+   BufferView scratch(std::size_t offset, std::int64_t elements, std::size_t bytes = 2) const;
+   // L'encodage de B copié à la place de celui de A, enregistré une fois.
+   std::expected<Recording*, Refusal> shift_encoding();
+@@ -160,6 +178,12 @@
+   static constexpr std::size_t kMaxGlues = 16;
+   std::vector<std::unique_ptr<Glue>> glues_;
+   RetiredRecordings retired_;
++  std::uint64_t destroyed_mark_ = context_.destroyed().mark();
++  std::vector<std::uint64_t> destroyed_buffers_;
++  std::vector<Replay> replays_;
++  std::array<std::uint64_t, 3> replay_modes_{};
++  std::uint64_t replay_warm_ = 0;
++  std::uint64_t replay_refusals_ = 0;
+   std::unique_ptr<Recording> shift_;  // détruit le premier : il attend sa fin avant que le tampon parte
+ };
+ 
+--- a/gpu/vulkan/backend/net_engine.cpp
++++ b/gpu/vulkan/backend/net_engine.cpp
+@@ -217,9 +217,22 @@
+     if (auto ok = pool->create(); !ok) return std::unexpected(ok.error());
+     stamps = stamp_pools_.emplace_back(std::move(pool)).get();
+   }
++  if (auto ok = append_dispatches(*recorder, inputs, outputs, stamps); !ok)
++    return std::unexpected(ok.error());
++  return recorder->finish();
++}
++
++Done NetEngine::append_to(Recorder& recorder, std::span<const BufferView> inputs,
++                         std::span<const BufferView> outputs) const {
++  if (auto ok = check_views(inputs, outputs); !ok) return ok;
++  return append_dispatches(recorder, inputs, outputs, nullptr);
++}
++
++Done NetEngine::append_dispatches(Recorder& recorder, std::span<const BufferView> inputs,
++                                  std::span<const BufferView> outputs, QueryPool* stamps) const {
+   // Une estampille de fin de pipeline à l'index donné ; la réinitialisation du pool, avant la première.
+   const auto stamp = [&](std::uint32_t index) -> Done {
+-    return recorder->commands([&](VkCommandBuffer cb) {
++    return recorder.commands([&](VkCommandBuffer cb) {
+       if (index == 0) stamps->fn().reset(cb, stamps->handle(), 0, stamps->count());
+       stamps->fn().write(cb, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, stamps->handle(), index);
+     });
+@@ -237,14 +250,14 @@
+     if (stamps != nullptr) {
+       if (auto ok = stamp(static_cast<std::uint32_t>(2 * k)); !ok) return std::unexpected(ok.error());
+     }
+-    if (auto ok = recorder->dispatch(*pipelines_[k], views, {}, push, d.groups); !ok) {
++    if (auto ok = recorder.dispatch(*pipelines_[k], views, {}, push, d.groups); !ok) {
+       return std::unexpected(ok.error());
+     }
+     if (stamps != nullptr) {
+       if (auto ok = stamp(static_cast<std::uint32_t>((2 * k) + 1)); !ok) return std::unexpected(ok.error());
+     }
+   }
+-  return recorder->finish();
++  return {};
+ }
+ 
+ std::expected<void, Refusal> NetEngine::read_stamps(Cached& cached) {
+@@ -309,8 +322,8 @@
+   });
+ }
+ 
+-std::expected<Recording*, Refusal> NetEngine::recording(std::span<const BufferView> inputs,
+-                                                        std::span<const BufferView> outputs) {
++Done NetEngine::check_views(std::span<const BufferView> inputs,
++                            std::span<const BufferView> outputs) const {
+   if (inputs.size() != graph_.inputs.size() || outputs.size() != graph_.outputs.size()) {
+     return mismatch(std::format("{} entrées et {} sorties, {} et {} attendues", inputs.size(), outputs.size(),
+                                 graph_.inputs.size(), graph_.outputs.size()));
+@@ -327,6 +340,12 @@
+           std::format("sortie {} : {} o, {} attendus", output_names_[k], outputs[k].size, output_bytes(k)));
+     }
+   }
++  return {};
++}
++
++std::expected<Recording*, Refusal> NetEngine::recording(std::span<const BufferView> inputs,
++                                                        std::span<const BufferView> outputs) {
++  if (auto ok = check_views(inputs, outputs); !ok) return std::unexpected(ok.error());
+   ++uses_;
+   if (profiling_) collect_idle_profiles();
+   forget_destroyed();
+--- a/gpu/vulkan/backend/net_engine.h
++++ b/gpu/vulkan/backend/net_engine.h
+@@ -76,6 +76,10 @@
+   // la première demande. Refus InputMismatch : nombre de vues ou vue trop petite.
+   std::expected<Recording*, Refusal> recording(std::span<const BufferView> inputs,
+                                                std::span<const BufferView> outputs);
++  // Ajoute le vrai programme à un enregistrement de composition. Ce moteur, son
++  // arène et ses pipelines doivent vivre jusqu'au dernier rejeu de l'enregistrement.
++  Done append_to(Recorder& recorder, std::span<const BufferView> inputs,
++                 std::span<const BufferView> outputs) const;
+   std::size_t recordings() const { return recordings_.size(); }  // jeux de tenseurs enregistrés
+ 
+   // Profil des dispatchs actif (demandé, et l'appareil horodate).
+@@ -118,6 +122,9 @@
+   std::expected<std::unique_ptr<Recording>, Refusal> record(std::span<const BufferView> inputs,
+                                                             std::span<const BufferView> outputs,
+                                                             QueryPool*& stamps);
++  Done check_views(std::span<const BufferView> inputs, std::span<const BufferView> outputs) const;
++  Done append_dispatches(Recorder& recorder, std::span<const BufferView> inputs,
++                         std::span<const BufferView> outputs, QueryPool* stamps) const;
+   // Lit les enregistrements du profil qui ont fini une exécution pas encore lue, sans attendre.
+   void collect_idle_profiles();
+   std::expected<void, Refusal> read_stamps(Cached& cached);

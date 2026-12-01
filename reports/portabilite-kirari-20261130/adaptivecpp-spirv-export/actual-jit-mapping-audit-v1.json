@@ -1,0 +1,36 @@
+{
+  "scope": "CPU disassembly audit of both exact original AdaptiveCpp JIT modules; no shader rewrite, no GPU",
+  "emulated": {
+    "jit_sha256": "0272ba3eb322463429bcd1aa05121af980be9eb8c9b2b87e0590846e6b3df3df",
+    "disassembly_sha256": "6fe8c69068e0fb4a66ff388fabea125b0bff31fbcaa41fb19d85d1d7f5e274c5"
+  },
+  "native": {
+    "jit_sha256": "b849afa9fbb0ae29dfa000dd47cec2b7bc444b5cb9c8873dc4f8c028e9516fdd",
+    "disassembly_sha256": "70576a99269391d4a282e0a1d4171e9efeb46b884a8d94eb2affc75304b9bdbc"
+  },
+  "shared_actual_ir": [
+    "%22 = OpCompositeExtract %uint %21 2",
+    "%23 = OpCompositeExtract %uint %21 3",
+    "%46 = OpSLessThanEqual %bool %23 %34",
+    "%47 = OpSLessThanEqual %bool %22 %44",
+    "%53 = OpCompositeExtract %ulong %21 1",
+    "%57 = OpConvertUToPtr %_ptr_PhysicalStorageBuffer__struct_55 %53",
+    "%58 = OpCompositeExtract %ulong %21 0",
+    "%59 = OpConvertUToPtr %_ptr_PhysicalStorageBuffer__struct_55 %58",
+    "%71 = OpPtrAccessChain %_ptr_PhysicalStorageBuffer__struct_55 %59 %70",
+    "%73 = OpPtrAccessChain %_ptr_PhysicalStorageBuffer__struct_55 %71 %72",
+    "%77 = OpPtrAccessChain %_ptr_PhysicalStorageBuffer__struct_55 %57 %76",
+    "%78 = OpPtrAccessChain %_ptr_PhysicalStorageBuffer__struct_55 %77 %33"
+  ],
+  "mapping": {
+    "0": "source; physical address pointer %59 read chain %71/%73",
+    "1": "destination; physical address pointer %57 store chain %77/%78",
+    "2": "height; field %22 compared with Y %44",
+    "3": "width; field %23 compared with X %34"
+  },
+  "spec_ids": [],
+  "local_size": [16, 16, 1],
+  "push_bytes": 24,
+  "descriptors": 0,
+  "gpu": false
+}

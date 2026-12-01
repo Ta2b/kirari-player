@@ -1,0 +1,67 @@
+ffmpeg version n9.0.2 Copyright (c) 2000-2026 the FFmpeg developers
+  built with gcc 16 (GCC)
+  configuration: --prefix=/usr --disable-debug --disable-static --disable-stripping --enable-amf --enable-avisynth --enable-cuda-llvm --enable-lto --enable-fontconfig --enable-frei0r --enable-gmp --enable-gnutls --enable-gpl --enable-ladspa --enable-lcms2 --enable-libaom --enable-libass --enable-libbluray --enable-libbs2b --enable-libdav1d --enable-libdrm --enable-libdvdnav --enable-libdvdread --enable-libfreetype --enable-libfribidi --enable-libgsm --enable-libharfbuzz --enable-libiec61883 --enable-libjack --enable-libjxl --enable-libmodplug --enable-libmp3lame --enable-libopencore_amrnb --enable-libopencore_amrwb --enable-libopenjpeg --enable-libopenmpt --enable-libopus --enable-libplacebo --enable-libpulse --enable-librav1e --enable-librsvg --enable-librubberband --enable-libsnappy --enable-libsoxr --enable-libspeex --enable-libsrt --enable-libssh --enable-libsvtav1 --enable-libtheora --enable-libv4l2 --enable-libvidstab --enable-libvmaf --enable-libvorbis --enable-libvpl --enable-libvpx --enable-libwebp --enable-libx264 --enable-libx265 --enable-libxcb --enable-libxml2 --enable-libxvid --enable-libzimg --enable-libzmq --enable-nvdec --enable-nvenc --enable-opencl --enable-opengl --enable-shared --enable-vapoursynth --enable-version3 --enable-vulkan --disable-decoder=magicyuv
+  libavutil      61.  1.102 / 61.  1.102
+  libavcodec     63.  1.102 / 63.  1.102
+  libavformat    63.  1.102 / 63.  1.102
+  libavdevice    63.  1.102 / 63.  1.102
+  libavfilter    12.  1.102 / 12.  1.102
+  libswscale     10.  1.102 / 10.  1.102
+  libswresample   7.  1.102 /  7.  1.102
+Input #0, matroska,webm, from '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/portable-full-export-v1/dual_conf/rendered.mkv':
+  Metadata:
+    ENCODER         : Lavf63.1.102
+  Duration: 00:00:00.98, start: 0.000000, bitrate: 812820 kb/s
+  Chapters:
+    Chapter #0:0: start 0.000000, end 1214.960000
+      Metadata:
+        title           : Episode
+    Chapter #0:1: start 1214.960000, end 1304.920000
+      Metadata:
+        title           : ED
+    Chapter #0:2: start 1304.920000, end 1320.967000
+      Metadata:
+        title           : Preview
+  Stream #0:0: Video: ffv1, yuv420p10le(tv, bt709), 3840x2160, SAR 1:1 DAR 16:9, 47.95 fps, 47.95 tbr, 1k tbn (default)
+    Metadata:
+      DURATION        : 00:00:00.980000000
+Input #1, matroska,webm, from '/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/portable-full-export-v1/stock/rendered.mkv':
+  Metadata:
+    ENCODER         : Lavf63.1.102
+  Duration: 00:00:00.98, start: 0.000000, bitrate: 812816 kb/s
+  Chapters:
+    Chapter #1:0: start 0.000000, end 1214.960000
+      Metadata:
+        title           : Episode
+    Chapter #1:1: start 1214.960000, end 1304.920000
+      Metadata:
+        title           : ED
+    Chapter #1:2: start 1304.920000, end 1320.967000
+      Metadata:
+        title           : Preview
+  Stream #1:0: Video: ffv1, yuv420p10le(tv, bt709), 3840x2160, SAR 1:1 DAR 16:9, 47.95 fps, 47.95 tbr, 1k tbn (default)
+    Metadata:
+      DURATION        : 00:00:00.980000000
+Stream mapping:
+  Stream #0:0 (ffv1) -> psnr
+  Stream #1:0 (ffv1) -> psnr
+  psnr:default -> Stream #0:0 (wrapped_avframe)
+Output #0, null, to 'pipe:':
+  Metadata:
+    encoder         : Lavf63.1.102
+  Chapters:
+    Chapter #0:0: start 0.000000, end 1214.960000
+      Metadata:
+        title           : Episode
+    Chapter #0:1: start 1214.960000, end 1304.920000
+      Metadata:
+        title           : ED
+    Chapter #0:2: start 1304.920000, end 1320.967000
+      Metadata:
+        title           : Preview
+  Stream #0:0: Video: wrapped_avframe, yuv420p10le(tv, bt709, progressive), 3840x2160 [SAR 1:1 DAR 16:9], q=2-31, 200 kb/s, 47.95 fps, 47.95 tbn
+    Metadata:
+      encoder         : Lavc63.1.102 wrapped_avframe
+frame=   12 fps=0.0 q=-0.0 size=N/A time=00:00:00.25 bitrate=N/A speed= 0.5x elapsed=0:00:00.50    frame=   25 fps= 25 q=-0.0 size=N/A time=00:00:00.52 bitrate=N/A speed=0.521x elapsed=0:00:01.00    frame=   41 fps= 27 q=-0.0 size=N/A time=00:00:00.85 bitrate=N/A speed=0.57x elapsed=0:00:01.50    [Parsed_psnr_0 @ 0x7f1e60003f80] PSNR y:84.993057 u:86.076064 v:85.924981 average:85.303430 min:78.863196 max:inf
+[out#0/null @ 0x55cfcc3f8500] video:19KiB audio:0KiB subtitle:0KiB other streams:0KiB global headers:0KiB muxing overhead: unknown
+frame=   47 fps= 29 q=-0.0 Lsize=N/A time=00:00:00.98 bitrate=N/A speed=0.603x elapsed=0:00:01.62    

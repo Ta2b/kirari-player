@@ -1,0 +1,1 @@
+ECHEC NCNN VULKAN: usage: ncnn_vulkan --require-gpu INDEX VENDOR_HEX NOM PARAM BIN C H W OUT_C OUT_H OUT_W REPS

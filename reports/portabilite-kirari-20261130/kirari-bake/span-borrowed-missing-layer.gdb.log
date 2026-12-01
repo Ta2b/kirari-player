@@ -1,0 +1,17 @@
+[Thread debugging using libthread_db enabled]
+Using host libthread_db library "/usr/lib/libthread_db.so.1".
+[New Thread 0x7fffe98ff6c0 (LWP 35605) (id 2)]
+[New Thread 0x7fffe90fe6c0 (LWP 35606) (id 3)]
+[New Thread 0x7fffe3fff6c0 (LWP 35608) (id 4)]
+[New Thread 0x7fffe37fe6c0 (LWP 35609) (id 5)]
+[New Thread 0x7fffe2f1d6c0 (LWP 35613) (id 6)]
+[2026-12-01 02:24:09.335] [vk_compute] [info] appareil créé : NVIDIA GeForce RTX 4070 Ti (NVIDIA 620.73.04), Vulkan 1.3, UUID 734b8f770247bd1e82eb5a94bb031e31, PCI 0000:01:00.0, timeline, stockage 16 bits, fp16, int16, int8, contrôle des sous-groupes, sous-groupes pleins, atomiques float, sous-groupes de 32, push 256 o, groupe 1024 invocations, partagée 49152 o, tampon 4294967295 o, matrices coopératives présentes mais NON activées sur ce VkDevice
+[New Thread 0x7fffe1e9c6c0 (LWP 35614) (id 7)]
+
+Thread 1 "ncnn_vulkan" received signal SIGSEGV, Segmentation fault.
+0x00007ffff7bc44e3 in ncnn::Convolution_vulkan::create_pipeline(ncnn::Option const&) () from /tmp/kirari-ncnn-adopt-src/portable-install/lib/libncnn.so.1
+#0  0x00007ffff7bc44e3 in ncnn::Convolution_vulkan::create_pipeline(ncnn::Option const&) () from /tmp/kirari-ncnn-adopt-src/portable-install/lib/libncnn.so.1
+#1  0x00007ffff7ade421 in ncnn::Net::load_model(ncnn::DataReader const&) () from /tmp/kirari-ncnn-adopt-src/portable-install/lib/libncnn.so.1
+#2  0x00007ffff7adef66 in ncnn::Net::load_model(char const*) () from /tmp/kirari-ncnn-adopt-src/portable-install/lib/libncnn.so.1
+#3  0x0000555555568f50 in (anonymous namespace)::run(int, char**, std::optional<kirari::ncnn_portable::KirariContextProbe>&) [clone .isra.0] ()
+#4  0x0000555555567465 in main ()

@@ -1,0 +1,70 @@
+{
+  "0001-rc11-drba-pair12-rgb": {
+    "base": "build/chantier-nvidia/upgrade-11.5-20261130/rc115-stack-only-candidate",
+    "sha256": "ad07f60b668e0986a6e568b73e686f738126961d803bc4a21265ffe7908a8541",
+    "files": {
+      "src/app/play/upscale_drba.cpp": {
+        "base": "16059cbd8fd0763e1f4aa155a48e57d34aedd2be41ec68287332136f65955b7a",
+        "candidate": "dee870ed001f603095637724e7b2f133b29ca3352de45149020942a1a0962e5b"
+      },
+      "src/gpu/drba_pair12.h": {
+        "base": null,
+        "candidate": "809ddcd717d0fd3541ccd92cfd808ea3496e377849765b2909dcef0870ddcd2f"
+      },
+      "src/gpu/vulkan/backend/drba_fused_engine.cpp": {
+        "base": "6e8288a0a50483276cd2152342c7cf5671cca4e7dde6bf349afb2a7c687bdf92",
+        "candidate": "8815894d1c3c90a8ed73ee3407782d4154aa000f594340933bde6701dd88735b"
+      },
+      "src/gpu/vulkan/backend/drba_fused_engine.h": {
+        "base": "829e9399569acdd08d930e05064e74979daa882c16bb848880cad9c7790beb5a",
+        "candidate": "43d0327912a05b74f5a1a8b12f542e1f1626924b557adc4d9b658f4682985cb2"
+      },
+      "src/gpu/vulkan/backend/kernel_ops.h": {
+        "base": "bafc6f233432144d589dbe1866790cd8ce8f6aff4b6ec656a675138ec9d4b9f3",
+        "candidate": "d86e322d9b2c897caa9284265e661eaf82b54c11bf9ec933260da2cc7066f985"
+      },
+      "src/gpu/vulkan/backend/kernel_slice.cpp": {
+        "base": "1dcf3ae891a59b497fe5b26b7867d7911482efee2f945d38ec13c090e0d904f0",
+        "candidate": "1194e585f39b444ee350ff73a90ccc6f1b0178e35932fd1e331690f76cc0e2c9"
+      },
+      "src/gpu/vulkan/backend/vulkan_drba_fused.cpp": {
+        "base": "eebb37259904405594d23214adf11aeeb121858e4561a8e11b8f254b4a5ccd1a",
+        "candidate": "4623447f8413f7ab1c54e41b18967e8e8e6d6afb323c575e83ecb4d246bf2a33"
+      },
+      "src/gpu/vulkan/compute/kernel_runner.h": {
+        "base": "1bd634debee8d97b220ee242a68edf4167ec5cf1af2aa7665e355d7f89b3ff97",
+        "candidate": "203fefb04592ca728f69f0fe97477c55b190d0e5f4ed4b6881e10efc857fe7a7"
+      },
+      "src/gpu/vulkan/compute/kernels_window.cpp": {
+        "base": "7d4a80c64a13710cadaef3bde3c7b99505201ac28c32ca8e8075872ac277ff9d",
+        "candidate": "596f4f4d5bc6c8336028e4afd0f626f14b41282f2126d2646b53686529028aae"
+      },
+      "tests/unit/vk_backend/drba_fused_chain_test.cpp": {
+        "base": "368444ec6d3b3463004c02635c00f14635e132ec5210b27046cc2b8ec8224356",
+        "candidate": "2455ed15996b9d1ff590225dce9b103416685cc2dd7c2c0d4375d5a378a933aa"
+      }
+    }
+  },
+  "0001-working-tree-drba-pair12-rgb": {
+    "base": ".",
+    "sha256": "56aabf8132221ae81ddfd51acb072a2159a31399d8df0a4404efa0f0a42a1496",
+    "files": {
+      "src/gpu/vulkan/backend/drba_fused_engine.cpp": {
+        "base": "6e8288a0a50483276cd2152342c7cf5671cca4e7dde6bf349afb2a7c687bdf92",
+        "candidate": "8815894d1c3c90a8ed73ee3407782d4154aa000f594340933bde6701dd88735b"
+      },
+      "src/gpu/vulkan/backend/drba_fused_engine.h": {
+        "base": "829e9399569acdd08d930e05064e74979daa882c16bb848880cad9c7790beb5a",
+        "candidate": "43d0327912a05b74f5a1a8b12f542e1f1626924b557adc4d9b658f4682985cb2"
+      },
+      "src/gpu/vulkan/backend/vulkan_drba_fused.cpp": {
+        "base": "eebb37259904405594d23214adf11aeeb121858e4561a8e11b8f254b4a5ccd1a",
+        "candidate": "4623447f8413f7ab1c54e41b18967e8e8e6d6afb323c575e83ecb4d246bf2a33"
+      },
+      "tests/unit/vk_backend/drba_fused_chain_test.cpp": {
+        "base": "368444ec6d3b3463004c02635c00f14635e132ec5210b27046cc2b8ec8224356",
+        "candidate": "2455ed15996b9d1ff590225dce9b103416685cc2dd7c2c0d4375d5a378a933aa"
+      }
+    }
+  }
+}

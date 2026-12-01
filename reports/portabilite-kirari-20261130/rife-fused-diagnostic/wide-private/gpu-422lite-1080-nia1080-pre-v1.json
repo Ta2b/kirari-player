@@ -1,0 +1,52 @@
+{
+  "case": "422lite-1080",
+  "fixture": "nia1080",
+  "phase": "warm",
+  "cache_before": {
+    "autotune.tsv": {
+      "sha256": "6a487af159c37edc0327a190426acaa2aaa7ad1dae246de98f8567e31b9caed7",
+      "bytes": 18322,
+      "inode": 985846,
+      "mtime_ns": 1796061103688108768
+    },
+    "rife_v4.22_lite-fusion3-1088x1920-8b30b93ef8ab0b3c-bloc0.fp32-bdff326cb01fdf6d.ajpvk": {
+      "sha256": "bc7fc2cff7eba2edab65c30e7fa088b8830bc3ed25723b693f31d9771fae6ba9",
+      "bytes": 11994486,
+      "inode": 985592,
+      "mtime_ns": 1796061053564362063
+    },
+    "rife_v4.22_lite-fusion3-1088x1920-8b30b93ef8ab0b3c-bloc1.fp32-afcc3f99a4576147.ajpvk": {
+      "sha256": "c52bfb1256ec7acf53bf6ae7285c8af037511c76138037f077175500e617ce69",
+      "bytes": 5526139,
+      "inode": 985637,
+      "mtime_ns": 1796061063781514389
+    },
+    "rife_v4.22_lite-fusion3-1088x1920-8b30b93ef8ab0b3c-bloc2-087bf23459f56810.ajpvk": {
+      "sha256": "58122f332ad354d34dbdfd733e7efaac37aa2c1c2fa015a68ef2ba4eb961822b",
+      "bytes": 1516358,
+      "inode": 985663,
+      "mtime_ns": 1796061075780693204
+    },
+    "rife_v4.22_lite-fusion3-1088x1920-8b30b93ef8ab0b3c-bloc3-6379d12f7e5bb2a3.ajpvk": {
+      "sha256": "40cba64be581b2c4da49a1b879cbfde5474843aae2f8703361fc6fd60bff0d64",
+      "bytes": 452481,
+      "inode": 985870,
+      "mtime_ns": 1796061108431179353
+    },
+    "rife_v4.22_lite-fusion3-1088x1920-8b30b93ef8ab0b3c-encode.fp32-96d8af459170b622.ajpvk": {
+      "sha256": "d4391acef02fe97396eeb8fc7eecdee4343daa4eab3cd9194a97fe63c6f14865",
+      "bytes": 33175,
+      "inode": 985558,
+      "mtime_ns": 1796061050572317443
+    }
+  },
+  "strict_keys": [
+    "rife_v4.22_lite-fusion3-1088x1920-8b30b93ef8ab0b3c-bloc0.fp32-bdff326cb01fdf6d.ajpvk",
+    "rife_v4.22_lite-fusion3-1088x1920-8b30b93ef8ab0b3c-bloc1.fp32-afcc3f99a4576147.ajpvk",
+    "rife_v4.22_lite-fusion3-1088x1920-8b30b93ef8ab0b3c-bloc2-087bf23459f56810.ajpvk",
+    "rife_v4.22_lite-fusion3-1088x1920-8b30b93ef8ab0b3c-bloc3-6379d12f7e5bb2a3.ajpvk",
+    "rife_v4.22_lite-fusion3-1088x1920-8b30b93ef8ab0b3c-encode.fp32-96d8af459170b622.ajpvk"
+  ],
+  "build_sha256": "cab6874f1a706d0e921a42848fd818c8b374377740efbf5d5f83d7ab1f37089e",
+  "gpu_accessed": false
+}

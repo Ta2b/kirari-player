@@ -1,0 +1,276 @@
+{
+  "scope": "three distinct fixed shape/model CPU contracts; existing exact source split, promoted prefix only, no GPU",
+  "scratch": "/dev/shm/kirari-rife-wide-cpu-v1",
+  "contracts": {
+    "425-1080": {
+      "model": "rife_v4.25",
+      "whole": {
+        "file": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/cert-exact-stage/stage/models/rife/rife_v4.25.onnx",
+        "sha256": "de0fb71ae50fe082eb3903fd5cf752063dea5e9fd61e8bbf3c4577e11b877c9c"
+      },
+      "height": 1088,
+      "width": 1920,
+      "reduce": [
+        8,
+        8,
+        4,
+        2,
+        1
+      ],
+      "manifest_source": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/combined-11.5/profil/.cache/kirari/modeles/rife_v4.25-fusion3-1088x1920-de0fb71ae50fe082-motion.rifefused",
+      "manifest_sha256": "386a1ef70ce9519b6c0403faaf17fd342ec56483ec220a054ea9c184209bcdb1",
+      "pieces": [
+        {
+          "source_name": "rife_v4.25-fusion3-1088x1920-de0fb71ae50fe082-encode.onnx",
+          "source_sha256": "7014097d86534349ea7204e9da3c5972469058a27a4b4044f8a38d2ee906adaa",
+          "source_size": 13859,
+          "precision": "fp32",
+          "exact_promoted_initializers": 6116,
+          "run_name": "rife_v4.25-fusion3-1088x1920-de0fb71ae50fe082-encode.fp32.onnx",
+          "run_sha256": "69fce8de17dd0f370ad10185a3427388c1173d62870350251c04f8bfc7019b50"
+        },
+        {
+          "source_name": "rife_v4.25-fusion3-1088x1920-de0fb71ae50fe082-bloc0.onnx",
+          "source_sha256": "3f64f3911f229e3bc56e456e7840700057f9c107da2e2e420bc6371dd4050443",
+          "source_size": 6001764,
+          "precision": "fp32",
+          "exact_promoted_initializers": 2996212,
+          "run_name": "rife_v4.25-fusion3-1088x1920-de0fb71ae50fe082-bloc0.fp32.onnx",
+          "run_sha256": "50ed226c15aff6c7c66a95a5a8e8e67233042525e98465c7264d2fbff86fb034"
+        },
+        {
+          "source_name": "rife_v4.25-fusion3-1088x1920-de0fb71ae50fe082-bloc1.onnx",
+          "source_sha256": "50b7e71ea81b12f8e38de156da3565042645a02c4dfec765c824185f2f8d2107",
+          "source_size": 2765924,
+          "precision": "fp32",
+          "exact_promoted_initializers": 1378292,
+          "run_name": "rife_v4.25-fusion3-1088x1920-de0fb71ae50fe082-bloc1.fp32.onnx",
+          "run_sha256": "6718d899883a3ba7ba0ec5330b1de66799e38670d84d479ee9cd465e6d8e2bff"
+        },
+        {
+          "source_name": "rife_v4.25-fusion3-1088x1920-de0fb71ae50fe082-bloc2.onnx",
+          "source_sha256": "8781803968bd7c047b8506ca37ec13cf9ea7438ef4f968852203858ed0e18600",
+          "source_size": 1606750,
+          "precision": "fp16",
+          "run_name": "rife_v4.25-fusion3-1088x1920-de0fb71ae50fe082-bloc2.onnx",
+          "run_sha256": "8781803968bd7c047b8506ca37ec13cf9ea7438ef4f968852203858ed0e18600"
+        },
+        {
+          "source_name": "rife_v4.25-fusion3-1088x1920-de0fb71ae50fe082-bloc3.onnx",
+          "source_sha256": "8390629579ce769b09c43a20cb6b35f73a42999599fccf18237e92c71b046724",
+          "source_size": 760956,
+          "precision": "fp16",
+          "run_name": "rife_v4.25-fusion3-1088x1920-de0fb71ae50fe082-bloc3.onnx",
+          "run_sha256": "8390629579ce769b09c43a20cb6b35f73a42999599fccf18237e92c71b046724"
+        },
+        {
+          "source_name": "rife_v4.25-fusion3-1088x1920-de0fb71ae50fe082-bloc4.onnx",
+          "source_sha256": "50b6112231c6142e985d45a6813efa3600c8018bad7ede0fb7186fa67ecc6810",
+          "source_size": 228462,
+          "precision": "fp16",
+          "run_name": "rife_v4.25-fusion3-1088x1920-de0fb71ae50fe082-bloc4.onnx",
+          "run_sha256": "50b6112231c6142e985d45a6813efa3600c8018bad7ede0fb7186fa67ecc6810"
+        }
+      ]
+    },
+    "422lite-1080": {
+      "model": "rife_v4.22_lite",
+      "whole": {
+        "file": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/cert-exact-stage/stage/models/rife/rife_v4.22_lite.onnx",
+        "sha256": "8b30b93ef8ab0b3cd1bb8905ad8b911eb887ff4b2900558eb1914d99568e2ca5"
+      },
+      "height": 1088,
+      "width": 1920,
+      "reduce": [
+        8,
+        4,
+        2,
+        1
+      ],
+      "manifest_source": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/lot2-rife422-b2-abba-trt-20261129/profile-A/profil/.cache/kirari/modeles/rife_v4.22_lite-fusion3-1088x1920-8b30b93ef8ab0b3c-motion.rifefused",
+      "manifest_sha256": "0128da799f71f4fe19ec3b776ac79f46c127beadfc0ec915dec55d8b9554cac9",
+      "pieces": [
+        {
+          "source_name": "rife_v4.22_lite-fusion3-1088x1920-8b30b93ef8ab0b3c-encode.onnx",
+          "source_sha256": "864ea7ddb5359c3f58ef61f538b3aaae33a9721e586227be41490cfb40cdce13",
+          "source_size": 13859,
+          "precision": "fp32",
+          "exact_promoted_initializers": 6116,
+          "run_name": "rife_v4.22_lite-fusion3-1088x1920-8b30b93ef8ab0b3c-encode.fp32.onnx",
+          "run_sha256": "5a169302fc844acf417336fb3535ee982f2cfd5d5e900e6ca568e20984a7e29e"
+        },
+        {
+          "source_name": "rife_v4.22_lite-fusion3-1088x1920-8b30b93ef8ab0b3c-bloc0.onnx",
+          "source_sha256": "a47dac137ae19b568685ef2412a63f4ffd6799fbb923222293c0beccdca487cb",
+          "source_size": 6001764,
+          "precision": "fp32",
+          "exact_promoted_initializers": 2996212,
+          "run_name": "rife_v4.22_lite-fusion3-1088x1920-8b30b93ef8ab0b3c-bloc0.fp32.onnx",
+          "run_sha256": "e38b46d72bdd62cbdb4a50f678480f2e911aaa87f5c7bd719d7c56b77f66a75e"
+        },
+        {
+          "source_name": "rife_v4.22_lite-fusion3-1088x1920-8b30b93ef8ab0b3c-bloc1.onnx",
+          "source_sha256": "337fe3ee2cb2b54b5712986324663258ca101b3178fe45decfa5b5b02280f570",
+          "source_size": 2765924,
+          "precision": "fp32",
+          "exact_promoted_initializers": 1378292,
+          "run_name": "rife_v4.22_lite-fusion3-1088x1920-8b30b93ef8ab0b3c-bloc1.fp32.onnx",
+          "run_sha256": "3aefce539088433fc7a0605a08bf3bdc21388a5fe8cf5ee028a05470a1de5f2c"
+        },
+        {
+          "source_name": "rife_v4.22_lite-fusion3-1088x1920-8b30b93ef8ab0b3c-bloc2.onnx",
+          "source_sha256": "3075600478aac53ea29f08838fb4801326a9da5df70c1c2686598a3129633c6e",
+          "source_size": 760956,
+          "precision": "fp16",
+          "run_name": "rife_v4.22_lite-fusion3-1088x1920-8b30b93ef8ab0b3c-bloc2.onnx",
+          "run_sha256": "3075600478aac53ea29f08838fb4801326a9da5df70c1c2686598a3129633c6e"
+        },
+        {
+          "source_name": "rife_v4.22_lite-fusion3-1088x1920-8b30b93ef8ab0b3c-bloc3.onnx",
+          "source_sha256": "9378bf9df6b16c9d4360162aea2983376b04c0cb442e75c453d8420c3177f2f9",
+          "source_size": 228462,
+          "precision": "fp16",
+          "run_name": "rife_v4.22_lite-fusion3-1088x1920-8b30b93ef8ab0b3c-bloc3.onnx",
+          "run_sha256": "9378bf9df6b16c9d4360162aea2983376b04c0cb442e75c453d8420c3177f2f9"
+        }
+      ]
+    },
+    "422lite-360": {
+      "model": "rife_v4.22_lite",
+      "whole": {
+        "file": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/cert-exact-stage/stage/models/rife/rife_v4.22_lite.onnx",
+        "sha256": "8b30b93ef8ab0b3cd1bb8905ad8b911eb887ff4b2900558eb1914d99568e2ca5"
+      },
+      "height": 384,
+      "width": 640,
+      "reduce": [
+        8,
+        4,
+        2,
+        1
+      ],
+      "manifest_source": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/upgrade-11.5-20261130/hardware-certified-isolated/tmp/kirari-rife-fused-test/rife_v4.22_lite-fusion3-384x640-8b30b93ef8ab0b3c-image.rifefused",
+      "manifest_sha256": "aeab98a0761acbfb81c47ed2de71d2eb85a646a1260d2a5a280a03823155fd90",
+      "pieces": [
+        {
+          "source_name": "rife_v4.22_lite-fusion3-384x640-8b30b93ef8ab0b3c-encode.onnx",
+          "source_sha256": "259e83faeffe18555ddbb522e3efe68a4d95410bce5da3e699332a5b421ac774",
+          "source_size": 13859,
+          "precision": "fp32",
+          "exact_promoted_initializers": 6116,
+          "run_name": "rife_v4.22_lite-fusion3-384x640-8b30b93ef8ab0b3c-encode.fp32.onnx",
+          "run_sha256": "4a277fc425e89a90f60cd81081a97940c67275df10acb22ec95e8b83b1de86e5"
+        },
+        {
+          "source_name": "rife_v4.22_lite-fusion3-384x640-8b30b93ef8ab0b3c-bloc0.onnx",
+          "source_sha256": "babbe5e80a9e7449b95aec92e02920e61a92cf76c0f10f52019d75465d7b3366",
+          "source_size": 6001762,
+          "precision": "fp32",
+          "exact_promoted_initializers": 2996212,
+          "run_name": "rife_v4.22_lite-fusion3-384x640-8b30b93ef8ab0b3c-bloc0.fp32.onnx",
+          "run_sha256": "e5b9269b8d122f57424f6460c649b1611f0a961d114bf29b9a11a005ac0affc6"
+        },
+        {
+          "source_name": "rife_v4.22_lite-fusion3-384x640-8b30b93ef8ab0b3c-bloc1.onnx",
+          "source_sha256": "e030f248e6ddfd35c9c2acc686284b5e18bb77372b59da0cbc3b3fc1c3b5842f",
+          "source_size": 2765923,
+          "precision": "fp32",
+          "exact_promoted_initializers": 1378292,
+          "run_name": "rife_v4.22_lite-fusion3-384x640-8b30b93ef8ab0b3c-bloc1.fp32.onnx",
+          "run_sha256": "3e4b74a4e26d87dae1d0a806be8efd344b889321426b7f0ec7c022da03633d73"
+        },
+        {
+          "source_name": "rife_v4.22_lite-fusion3-384x640-8b30b93ef8ab0b3c-bloc2.onnx",
+          "source_sha256": "684f718eb6eb7a80aa898b949d4b644363896f314491371904d2b1db75220d07",
+          "source_size": 760956,
+          "precision": "fp16",
+          "run_name": "rife_v4.22_lite-fusion3-384x640-8b30b93ef8ab0b3c-bloc2.onnx",
+          "run_sha256": "684f718eb6eb7a80aa898b949d4b644363896f314491371904d2b1db75220d07"
+        },
+        {
+          "source_name": "rife_v4.22_lite-fusion3-384x640-8b30b93ef8ab0b3c-bloc3.onnx",
+          "source_sha256": "62a9170fc1eb59011b997ce791835f004a0323a99f770eb9f584e9883bc8a2c8",
+          "source_size": 228462,
+          "precision": "fp16",
+          "run_name": "rife_v4.22_lite-fusion3-384x640-8b30b93ef8ab0b3c-bloc3.onnx",
+          "run_sha256": "62a9170fc1eb59011b997ce791835f004a0323a99f770eb9f584e9883bc8a2c8"
+        }
+      ]
+    }
+  },
+  "fixtures": {
+    "stress1080": {
+      "file": "/dev/shm/kirari-rife-wide-cpu-v1/fixtures/stress1080.f16",
+      "sha256": "c084500234562322487ead3d84810971606fc297d958b007d527bc0ae251e008",
+      "shape": [
+        11,
+        1088,
+        1920
+      ],
+      "source": "/tmp/kirari-vk-real-diagnosis/rife_v4.25-stress-public-input.f32",
+      "source_sha256": "7ed9a5b9904b4b77d24dc9156811b8ac5455cc6483fe89afd3036c7a05ac5776",
+      "construction": "tile RGB 3x3, crop to native 1080x1920; repeat hard edges; black centered top4/bottom4, recalculated v1 FP16 grid",
+      "crop": [
+        4,
+        1080,
+        1920
+      ]
+    },
+    "stress360": {
+      "file": "/dev/shm/kirari-rife-wide-cpu-v1/fixtures/stress360.f16",
+      "sha256": "90516e9724934e679e61a168760b3887f0815626d383330c4cb9d64086162164",
+      "shape": [
+        11,
+        384,
+        640
+      ],
+      "source": "/tmp/kirari-vk-real-diagnosis/rife_v4.22_lite-stress-public-input.f32",
+      "source_sha256": "7ed9a5b9904b4b77d24dc9156811b8ac5455cc6483fe89afd3036c7a05ac5776",
+      "crop": [
+        0,
+        384,
+        640
+      ]
+    },
+    "anime360": {
+      "file": "/dev/shm/kirari-rife-wide-cpu-v1/fixtures/anime360.f16",
+      "sha256": "2f124caac757efc272cfb7685848889071c1c95752ba34eb185f3870b5e7b0d2",
+      "shape": [
+        11,
+        384,
+        640
+      ],
+      "source": "/tmp/kirari-vk-real-diagnosis/rife_v4.22_lite-anime-input.f32",
+      "source_sha256": "ca402c9c430b23e8d1b432ed6598a3a712c28b59c0901736f57d06766feff156",
+      "crop": [
+        12,
+        360,
+        640
+      ]
+    },
+    "calibration360": {
+      "file": "/dev/shm/kirari-rife-wide-cpu-v1/fixtures/calibration360.f16",
+      "sha256": "f611a80156d8bb242b0dae7d6395bb68373ddebc2e9ea7888f66c095c0c57b75",
+      "shape": [
+        11,
+        384,
+        640
+      ],
+      "source": "/tmp/kirari-vk-real-diagnosis/rife_v4.22_lite-calibration-input.f32",
+      "source_sha256": "7795dd0f8767df3e0db7a0b3082727bc4651be1560a46a35f2a1e998523ab537",
+      "crop": [
+        12,
+        360,
+        640
+      ]
+    }
+  },
+  "gpu_accessed": false,
+  "real1080_unprepared": {
+    "source": "/home/ta2b/Downloads/[MTBB] Shingeki no Kyojin S1 (BD 1080p)/[MTBB] Shingeki no Kyojin - 01v2 (BD 1080p) [0FE64CCD].mkv",
+    "source_seconds": 220,
+    "first_two_held": true,
+    "reason": "first two decoded frames identical; fixed 12-frame window had no adjacent RGB average delta in [0.0015,0.10); stopped without any model evaluation or third temporal selection"
+  },
+  "scratch_bytes": 145725459
+}

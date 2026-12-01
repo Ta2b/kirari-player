@@ -1,0 +1,448 @@
+--- a/src/prepare/builder.h
++++ b/src/prepare/builder.h
+@@ -28,6 +28,9 @@
+ 
+ namespace kirari::prepare {
+ 
++// Classe de recette certifiée : identité distincte et garde d'import obligatoire, même sur le cache local.
++enum class CertifiedRecipe { None, GmfssFusion115, Drba4k115 };
++
+ struct TrtexecConfig {
+   std::filesystem::path trtexec;    // exécutable acquis avec le backend TensorRT
+   std::filesystem::path cache_dir;  // dossier des moteurs
+@@ -61,6 +64,7 @@
+   bool raw_vendor = false;
+   // Dossier du backend authentifié, seul chemin de bibliothèques ajouté à chaque processus enfant.
+   std::filesystem::path raw_runtime_dir;
++  CertifiedRecipe certified_recipe = CertifiedRecipe::None;
+   [[nodiscard]] constexpr int maximum_build_attempts() const { return prewarm_cache ? 3 : 2; }
+ };
+ 
+--- a/src/prepare/builder.cpp
++++ b/src/prepare/builder.cpp
+@@ -214,7 +214,10 @@
+ // Seule la nouvelle voie Linux change les clés locales. L'empreinte attendue est disponible même sans
+ // constructeur installé, contrairement à celle relevée à l'ouverture.
+ std::string builder_namespace(const TrtexecConfig& config) {
+-  return config.raw_vendor ? "\nraw-vendor:" + config.prebuilt_builder_sha256 : "";
++  std::string result = config.raw_vendor ? "\nraw-vendor:" + config.prebuilt_builder_sha256 : "";
++  if (config.certified_recipe == CertifiedRecipe::GmfssFusion115) result += "\ngmfss-fusion115-certified-v1";
++  if (config.certified_recipe == CertifiedRecipe::Drba4k115) result += "\ndrba4k115-certified-v1";
++  return result;
+ }
+ 
+ std::filesystem::path timing_cache_for(const TrtexecConfig& config, std::string_view suffix) {
+@@ -349,6 +352,9 @@
+ std::expected<gpu::Artifact, Refusal> TrtexecBuilder::build(const gpu::ModelSpec& model,
+                                                             const gpu::ShapeSet& shapes,
+                                                             gpu::Progress& progress) const {
++  const bool certified = config_.certified_recipe != CertifiedRecipe::None;
++  if (certified && !import_check_)
++    return refuse(RefusalCode::FieldMissing, "recette certifiée : garde d'import absente");
+   if (config_.runtime.major < 11) {
+     return std::unexpected(Refusal{RefusalCode::FieldOutOfRange,
+                                    "TensorRT " + config_.runtime.token() + " : trtexec 11 ou plus attendu"});
+@@ -370,7 +376,7 @@
+       .max_wait = std::chrono::duration_cast<std::chrono::milliseconds>(
+           kMaxLockWait + config_.maximum_build_attempts() * config_.timeout + std::chrono::minutes(1)),
+       .on_wait = [&progress] { report(progress, 0.0F, "Waiting for another build of this engine"); },
+-      .require_digest = config_.classic_prewarm};
++      .require_digest = config_.classic_prewarm || certified};
+   bool built_locally = false;
+   auto produced = produce_once(
+       entry,
+@@ -401,6 +407,10 @@
+     return std::unexpected(produced.error());
+   }
+   if (*produced == Production::Reused) {
++    if (certified) {
++      if (auto checked = import_check_(plan->engine); !checked)
++        return std::unexpected(std::move(checked.error()));
++    }
+     log_->info("{} {} : moteur en cache {}", model.id, plan->label, plan->engine_file);
+     report(progress, 1.0F, "Engine in cache");
+   }
+@@ -765,8 +775,9 @@
+         !warm)
+       return warm;
+   }
+-  if (check_) {
+-    if (auto usable = check_(output); !usable) return usable;
++  const auto& guard = config_.certified_recipe == CertifiedRecipe::None ? check_ : import_check_;
++  if (guard) {
++    if (auto usable = guard(output); !usable) return usable;
+   }
+   finish_timing_cache(timing_cache, staged_cache, cached, cache_suspect, replace_cache, model.id, plan,
+                       *log_);
+--- a/src/gpu/cuda/backend/tensorrt_backend.h
++++ b/src/gpu/cuda/backend/tensorrt_backend.h
+@@ -286,6 +286,9 @@
+   static constexpr double kGmfssNativeMinDb = 45.0;
+   // Les réglages de trtexec de cet appareil (build, build_rife_fused, build_drba_fused).
+   prepare::TrtexecConfig trtexec_config(std::string_view model_sha = {}) const;
++  bool certified_runtime_wheel() const;
++  std::expected<void, Refusal> certify_gmfss_fusion(const TrtEngine& engine,
++                                                    const std::stop_token& stop) const;
+   // La voie lane le temps d'une portée.
+   class LaneScope {
+    public:
+--- a/src/gpu/cuda/backend/tensorrt_backend.cpp
++++ b/src/gpu/cuda/backend/tensorrt_backend.cpp
+@@ -33,6 +33,7 @@
+ #include "prepare/drba4k_prewarm.h"
+ #include "prepare/drba_split.h"
+ #include "prepare/gmfss_fused.h"
++#include "prepare/gmfss_fusion_certified.h"
+ #include "prepare/gmfss_pair_split.h"
+ #include "prepare/identity.h"
+ #include "prepare/rife_split.h"
+@@ -508,7 +509,13 @@
+   // chargement est mis de côté et reconstruit par le lecteur (player_engines.cpp, Artifact::reused, C05-01).
+   // En revanche, un plan venant du paquet doit être validé avant sa publication. Ne pas ajouter ce
+   // second chargement au chemin historique construit localement.
+-  const auto config = trtexec_config(model.sha256);
++  auto config = trtexec_config(model.sha256);
++  const bool certified_gmfss = prepare::gmfss_fusion_requires_certified(model, config, shapes);
++  if (certified_gmfss) {
++    if (!certified_runtime_wheel())
++      return refuse(RefusalCode::ModelMismatch, "GMFSS 11.5 : runtime certifié absent");
++    config = prepare::gmfss_certified_config(std::move(config));
++  }
+   const auto load_checked =
+       [&](const std::filesystem::path& path) -> std::expected<std::unique_ptr<TrtEngine>, Refusal> {
+     if (auto ok = bind(); !ok) return std::unexpected(std::move(ok.error()));
+@@ -519,9 +526,12 @@
+     return loaded;
+   };
+   const prepare::EngineCheck check = [&](const std::filesystem::path& path) -> std::expected<void, Refusal> {
++    if (certified_gmfss) {
++      if (auto size = prepare::gmfss_certified_plan_size(path); !size) return size;
++    }
+     auto loaded = load_checked(path);
+     if (!loaded) return std::unexpected(std::move(loaded.error()));
+-    return {};
++    return certified_gmfss ? certify_gmfss_fusion(**loaded, progress.stop) : std::expected<void, Refusal>{};
+   };
+   if (prepare::drba4k_prefers_classic(model, config, shapes)) {
+     const prepare::EngineCheck compact_check =
+--- a/src/gpu/cuda/backend/tensorrt_gmfss_fused.cpp
++++ b/src/gpu/cuda/backend/tensorrt_gmfss_fused.cpp
+@@ -2,12 +2,16 @@
+ // « construire » un manifeste « .gmfssfused » lance trtexec sur la fusion entière (le même moteur que sans
+ // le natif, repris du cache) et sur son IFNet ; « charger » les charge ensemble et, sous --gmfss-native,
+ // essaie le GridNet natif contre la fusion entière. Tout refus du natif laisse la fusion à TensorRT.
++#include <NvInferRuntime.h>
+ #include <chrono>
+ #include <format>
+ #include <fstream>
+ #include <iterator>
+ #include <string_view>
+ #include <utility>
++#if defined(__linux__)
++#include <dlfcn.h>
++#endif
+ 
+ #include "core/utf8_path.h"
+ #include "gpu/cuda/backend/cuda_status.h"
+@@ -17,10 +21,40 @@
+ #include "gpu/cuda/backend/gmfss_trial.h"
+ #include "gpu/cuda/backend/tensorrt_backend.h"
+ #include "prepare/gmfss_fused.h"
++#include "prepare/gmfss_fusion_certified.h"
+ #include "prepare/gmfss_native.h"
+ #include "prepare/sha256.h"
+ 
+ namespace kirari::gpu::cuda {
++
++bool TensorRtBackend::certified_runtime_wheel() const {
++#if defined(__linux__)
++  // Le tar et la roue 11.5 b63 n'ont pas les mêmes octets. Le symbole lié désigne la bibliothèque réellement
++  // chargée ; un seul hachage complet à la première demande de cette recette, jamais dans la boucle vidéo.
++  static const bool authentic = [] {
++    Dl_info info{};
++    if (dladdr(reinterpret_cast<void*>(&getInferLibVersion), &info) == 0 || info.dli_fname == nullptr)
++      return false;
++    const auto sha = prepare::sha256_file(std::filesystem::path(info.dli_fname));
++    return sha && *sha == prepare::kCertifiedWheel115Sha;
++  }();
++  return authentic;
++#else
++  return false;
++#endif
++}
++
++std::expected<void, Refusal> TensorRtBackend::certify_gmfss_fusion(const TrtEngine& engine,
++                                                                   const std::stop_token& stop) const {
++  if (stop.stop_requested()) return refuse(RefusalCode::Cancelled, "GMFSS 11.5 : garde annulée");
++  const auto inspector = engine.inspector_sha256();
++  if (!inspector) return std::unexpected(inspector.error());
++  if (stop.stop_requested()) return refuse(RefusalCode::Cancelled, "GMFSS 11.5 : garde annulée");
++  if (*inspector != "8220f07aeca185dd1d2d36c348d9b7c911c38e7e36d4f9e281937ae9461993b9")
++    return refuse(RefusalCode::ModelMismatch, "GMFSS 11.5 : tactiques du plan certifié différentes");
++  return {};
++}
++
+ namespace {
+ 
+ constexpr char kGmfssCudaTag[] = "cuda-fixe-v1";
+@@ -124,9 +158,18 @@
+                           .sha256 = *sha,
+                           .precision = TensorType::F16,
+                           .tuned = !pair && i != 0};
+-    const auto config = trtexec_config(piece.sha256);
++    auto config = trtexec_config(piece.sha256);
++    const bool certified = prepare::gmfss_fusion_requires_certified(piece, config, shapes);
++    if (certified) {
++      if (!certified_runtime_wheel())
++        return refuse(RefusalCode::ModelMismatch, "GMFSS 11.5 : runtime certifié absent");
++      config = prepare::gmfss_certified_config(std::move(config));
++    }
+     const prepare::EngineCheck check =
+         [&](const std::filesystem::path& engine) -> std::expected<void, Refusal> {
++      if (certified) {
++        if (auto size = prepare::gmfss_certified_plan_size(engine); !size) return size;
++      }
+       if (auto ok = bind(); !ok) return ok;
+       auto loaded = TrtEngine::load(*runtime_, engine);
+       if (!loaded) return std::unexpected(std::move(loaded.error()));
+@@ -135,7 +178,8 @@
+       if (!contract)
+         return refuse(RefusalCode::ModelMismatch,
+                       "GMFSS : contrat du plan préconstruit différent : " + contract.error().detail);
+-      return check_plan_source(**loaded, piece, config.input_name, shapes);
++      if (auto source = check_plan_source(**loaded, piece, config.input_name, shapes); !source) return source;
++      return certified ? certify_gmfss_fusion(**loaded, progress.stop) : std::expected<void, Refusal>{};
+     };
+     Progress part{.report =
+                       [&progress, i, count](float fraction, const std::string& stage) {
+--- a/tests/unit/prepare/CMakeLists.txt
++++ b/tests/unit/prepare/CMakeLists.txt
+@@ -5,7 +5,7 @@
+ 
+ kirari_add_unit_tests(prepare
+   SOURCES
+-    builder_test.cpp builder_vendor_test.cpp prebuilt_test.cpp cache_purge_test.cpp cache_test.cpp engine_cache_test.cpp drba_split_test.cpp identity_test.cpp onnx_dims_test.cpp onnx_frames_test.cpp onnx_outputs_test.cpp onnx_scan_test.cpp
++    builder_test.cpp builder_vendor_test.cpp builder_certified_test.cpp prebuilt_test.cpp cache_purge_test.cpp cache_test.cpp engine_cache_test.cpp drba_split_test.cpp identity_test.cpp onnx_dims_test.cpp onnx_frames_test.cpp onnx_outputs_test.cpp onnx_scan_test.cpp
+     gmflow_mlp_test.cpp gmflow_native_test.cpp gmfss_native_test.cpp gmfss_pair_test.cpp onnx_permute_test.cpp rife_native_test.cpp rife_split_test.cpp rife_split_guards_test.cpp tfix_split_test.cpp
+     gmflow_attention_test.cpp drba4k_prewarm_test.cpp
+     process_test.cpp trtexec_command_test.cpp utf8_test.cpp)
+--- /dev/null
++++ b/src/prepare/gmfss_fusion_certified.h
+@@ -0,0 +1,48 @@
++#pragma once
++
++#include <system_error>
++
++#include "prepare/builder.h"
++#include "prepare/gmfss_fused.h"
++
++namespace kirari::prepare {
++
++inline constexpr std::string_view kCertifiedWheel115Sha =
++    "cb9bfff609c289d349c4782dedd16d38f4bb5417c444c62acba45ba80fb99268";
++
++inline bool gmfss_fusion_requires_certified(const gpu::ModelSpec& model, const TrtexecConfig& config,
++                                            const gpu::ShapeSet& shapes) {
++#if defined(__linux__) && defined(__x86_64__)
++  constexpr bool qualified_os = true;
++#else
++  constexpr bool qualified_os = false;
++#endif
++  const gpu::Shape exact{{1, 3, 576, 960}};
++  const auto& runtime = config.runtime;
++  return qualified_os && config.raw_vendor && runtime.major == 11 && runtime.minor == 5 &&
++         runtime.patch == 0 && runtime.headers_build == 63 && config.prebuilt_runtime_build == 63 &&
++         runtime.cuda_runtime == 13050 &&
++         config.prebuilt_builder_sha256 ==
++             "af9ed937b357eef04f7ce050f2a89cb8689ff407dc820ccb8653c5192b8ebb85" &&
++         config.device.name == "NVIDIA GeForce RTX 4070 Ti" && config.device.sm_major == 8 &&
++         config.device.sm_minor == 9 && model.sha256 == kGmfssFusion1080T2Sha &&
++         model.precision == gpu::TensorType::F16 && !model.tuned && !config.hwc8_io && !config.hwc8_output &&
++         shapes.min == exact && shapes.opt == exact && shapes.max == exact;
++}
++
++inline TrtexecConfig gmfss_certified_config(TrtexecConfig config) {
++  // Le cache froid stock n'est pas certifié : seul un plan signé ou déjà validé sous cette clé est admis.
++  config.cache_only = config.prewarm_cache = true;
++  config.certified_recipe = CertifiedRecipe::GmfssFusion115;
++  return config;
++}
++
++inline std::expected<void, Refusal> gmfss_certified_plan_size(const std::filesystem::path& path) {
++  std::error_code error;
++  const auto size = std::filesystem::file_size(path, error);
++  if (error || size == 0 || size > (std::uintmax_t{64} << 20U))
++    return refuse(RefusalCode::ModelMismatch, "GMFSS 11.5 : taille du plan certifié inattendue");
++  return {};
++}
++
++}  // namespace kirari::prepare
+--- /dev/null
++++ b/tests/unit/prepare/builder_certified_test.cpp
+@@ -0,0 +1,166 @@
++#include <memory>
++#include <string>
++#include <vector>
++
++#include <catch2/catch_test_macros.hpp>
++
++#include "bench.h"
++#include "prepare/cache.h"
++#include "prepare/gmfss_fusion_certified.h"
++
++using namespace kirari::prepare;
++using kirari::RefusalCode;
++using namespace kirari::prepare::test_bench;
++
++namespace {
++void raw(TrtexecConfig& config) {
++  config.raw_vendor = true;
++  // Le faux constructeur commun annonce 11.3 b99 ; l'éligibilité réelle 11.5 est testée séparément.
++  config.prebuilt_runtime_build = 99;
++  config.raw_runtime_dir = config.trtexec.parent_path();
++  config.trtexec_sha256 = sha256_file(config.trtexec).value();
++  config.prebuilt_builder_sha256 = config.trtexec_sha256;
++}
++}  // namespace
++
++TEST_CASE("Certificat GMFSS 11.5 : classe et politique exactes", "[prepare][builder][certified115]") {
++  TrtexecConfig config;
++  config.raw_vendor = true;
++  config.runtime = {.major = 11, .minor = 5, .headers_build = 63, .cuda_runtime = 13050};
++  config.prebuilt_runtime_build = 63;
++  config.prebuilt_builder_sha256 = "af9ed937b357eef04f7ce050f2a89cb8689ff407dc820ccb8653c5192b8ebb85";
++  config.device = {.name = "NVIDIA GeForce RTX 4070 Ti", .sm_major = 8, .sm_minor = 9};
++  const kirari::gpu::ModelSpec model{.sha256 = std::string(kGmfssFusion1080T2Sha),
++                                     .precision = kirari::gpu::TensorType::F16,
++                                     .tuned = false};
++  const auto shape = fixed(3, 576, 960);
++#if defined(__linux__) && defined(__x86_64__)
++  CHECK(gmfss_fusion_requires_certified(model, config, shape));
++#else
++  CHECK_FALSE(gmfss_fusion_requires_certified(model, config, shape));
++#endif
++  CHECK_FALSE(gmfss_fusion_requires_certified(model, config, kHd));
++  auto other = model;
++  other.tuned = true;
++  CHECK_FALSE(gmfss_fusion_requires_certified(other, config, shape));
++  other = model;
++  other.sha256[0] = '0';
++  CHECK_FALSE(gmfss_fusion_requires_certified(other, config, shape));
++  auto bad = config;
++  bad.device.name = "NVIDIA GeForce RTX 4080";
++  CHECK_FALSE(gmfss_fusion_requires_certified(model, bad, shape));
++  bad = config;
++  bad.runtime.cuda_runtime = 13040;
++  CHECK_FALSE(gmfss_fusion_requires_certified(model, bad, shape));
++  bad = config;
++  bad.prebuilt_runtime_build = 99;
++  CHECK_FALSE(gmfss_fusion_requires_certified(model, bad, shape));
++  bad = config;
++  bad.prebuilt_builder_sha256[0] = '0';
++  CHECK_FALSE(gmfss_fusion_requires_certified(model, bad, shape));
++  bad = config;
++  bad.hwc8_output = true;
++  CHECK_FALSE(gmfss_fusion_requires_certified(model, bad, shape));
++  const auto certified = gmfss_certified_config(config);
++  CHECK(certified.cache_only);
++  CHECK(certified.certified_recipe == CertifiedRecipe::GmfssFusion115);
++}
++
++TEST_CASE("Certificat : identité distincte et pas de reprise d'un plan froid homonyme",
++          "[prepare][builder][certified115]") {
++  Bench bench("ok");
++  raw(bench.config);
++  Steps steps;
++  auto progress = steps.progress();
++  REQUIRE(TrtexecBuilder(bench.config).build(bench.model, kHd, progress));
++  const auto historical = bench.plan(kHd);
++  const auto timing = recipe_timing_cache(bench.config);
++  bench.config.certified_recipe = CertifiedRecipe::GmfssFusion115;
++  bench.config.cache_only = true;
++  const auto certified = bench.plan(kHd);
++  CHECK(certified.engine != historical.engine);
++  CHECK(certified.prebuilt_file != historical.prebuilt_file);
++  CHECK(recipe_timing_cache(bench.config) != timing);
++  auto drba = bench.config;
++  drba.certified_recipe = CertifiedRecipe::Drba4k115;
++  CHECK(plan_build(drba, bench.model, read_model(bench.model, "input").value(), kHd).value().engine !=
++        certified.engine);
++  CHECK(recipe_timing_cache(drba) != recipe_timing_cache(bench.config));
++  const EngineCheck guard = [](const auto&) -> std::expected<void, kirari::Refusal> { return {}; };
++  CHECK(test::refusal(TrtexecBuilder(bench.config, {}, guard).build(bench.model, kHd, progress)) ==
++        RefusalCode::FieldMissing);
++  CHECK(bench.builder_calls() == 1);
++}
++
++TEST_CASE("Certificat : import signé simulé, reçu et garde sur chaque reprise",
++          "[prepare][builder][certified115]") {
++  Bench bench("ok");
++  raw(bench.config);
++  bench.config = gmfss_certified_config(bench.config);
++  // Le fournisseur du plan est l'instance autorisée par le lecteur, pas un fichier choisi par le cache.
++  bench.config.certified_recipe = CertifiedRecipe::GmfssFusion115;
++  bench.config.cache_only = true;
++  const auto plan = bench.plan(kHd);
++  const auto package = bench.dir_ / "paquet/prebuilt" / plan.prebuilt_file;
++  constexpr std::string_view bytes = "plan certifié";
++  test::write_file(package, bytes);
++  bench.config.prebuilt_plans =
++      std::make_shared<const std::vector<kirari::gpu::PrebuiltPlan>>(std::vector<kirari::gpu::PrebuiltPlan>{
++          {.name = plan.prebuilt_file, .path = package, .size = bytes.size(), .sha256 = sha256_hex(bytes)}});
++  int checked = 0;
++  bool accepted = true;
++  const EngineCheck guard = [&](const auto&) -> std::expected<void, kirari::Refusal> {
++    ++checked;
++    if (!accepted) return kirari::refuse(RefusalCode::ModelMismatch, "tactique refusée");
++    return {};
++  };
++  Steps steps;
++  auto progress = steps.progress();
++  REQUIRE(TrtexecBuilder(bench.config, {}, guard).build(bench.model, kHd, progress));
++  CHECK(checked == 1);
++  bench.config.prebuilt_plans.reset();
++  auto reused = TrtexecBuilder(bench.config, {}, guard).build(bench.model, kHd, progress);
++  REQUIRE(reused);
++  CHECK(reused->reused);
++  CHECK(checked == 2);
++  accepted = false;
++  CHECK(test::refusal(TrtexecBuilder(bench.config, {}, guard).build(bench.model, kHd, progress)) ==
++        RefusalCode::ModelMismatch);
++  CHECK(test::refusal(TrtexecBuilder(bench.config).build(bench.model, kHd, progress)) ==
++        RefusalCode::FieldMissing);
++  CHECK(bench.builder_calls() == 0);
++}
++
++TEST_CASE("Certificat : production privée refusée ne publie ni plan ni timing",
++          "[prepare][builder][certified115]") {
++  Bench bench("prewarm-needed");
++  raw(bench.config);
++  bench.config.certified_recipe = CertifiedRecipe::GmfssFusion115;
++  bench.config.prewarm_cache = true;
++  const auto plan = bench.plan(kHd);
++  int checked = 0;
++  const EngineCheck guard = [&](const auto&) -> std::expected<void, kirari::Refusal> {
++    ++checked;
++    return kirari::refuse(RefusalCode::ModelMismatch, "tactique refusée");
++  };
++  Steps steps;
++  auto progress = steps.progress();
++  CHECK(test::refusal(TrtexecBuilder(bench.config, {}, guard).build(bench.model, kHd, progress)) ==
++        RefusalCode::ModelMismatch);
++  CHECK(checked == 1);
++  CHECK(bench.builder_calls() == 2);
++  CHECK_FALSE(test::fs::exists(plan.engine));
++  CHECK_FALSE(test::fs::exists(recipe_timing_cache(bench.config)));
++}
++
++TEST_CASE("Certificat GMFSS : aucun plan vide ou au-delà de 64 Mio", "[prepare][builder][certified115]") {
++  test::TempDir dir;
++  const auto plan = dir / "fusion.engine";
++  CHECK(test::refusal(gmfss_certified_plan_size(plan)) == RefusalCode::ModelMismatch);
++  test::write_file(plan, "");
++  CHECK(test::refusal(gmfss_certified_plan_size(plan)) == RefusalCode::ModelMismatch);
++  test::write_file(plan, "x");
++  CHECK(gmfss_certified_plan_size(plan));
++  test::fs::resize_file(plan, (std::uintmax_t{64} << 20U) + 1);
++  CHECK(test::refusal(gmfss_certified_plan_size(plan)) == RefusalCode::ModelMismatch);
++}

@@ -1,0 +1,136 @@
+--- a/blocks_probe.cpp
++++ b/blocks_probe.cpp
+@@ -1,6 +1,6 @@
+ // Lanceur isolé des trois entrées de bloc TemporalFix, sans modifier le lecteur.
+-#include "../../../../src/gpu/slang/network.h"
+-#include "../../../../src/kernels/spec/tfix_fused.h"
++#include "gpu/slang/network.h"
++#include "kernels/spec/tfix_fused.h"
+ 
+ namespace {
+ using namespace c64;
+@@ -38,7 +38,13 @@
+       p.kernels.emplace(name,Kernel{folder/(std::string(name)+".spv"),gx,gy});
+       p.launches.push_back({name,{source,"Y","S"}});
+     };
+-    add("tfix_zone_seed",s[29]/2,"Z");add(stage==0?"tfix_first":"tfix_glue",output_elements()/2,"X");return p;
++    add("tfix_zone_seed",s[29]/2,"Z");
++    if(stage!=0) {
++      require(s[4+stage]%2u==0u&&s[22+stage]%2u==0u,"paires FP16 du flot désalignées");
++      // Network::dispatch insère COMPUTE/SHADER_WRITE → COMPUTE/SHADER_READ|WRITE entre dispatchs.
++      add("tfix_flow",6u*s[10+stage]*s[13+stage],"X");
++    }
++    add(stage==0?"tfix_first":"tfix_glue",output_elements()/2,"X");return p;
+   }
+ };
+ }
+@@ -63,7 +69,10 @@
+   require(std::string_view(gpu.props.deviceName)=="NVIDIA GeForce RTX 4070 Ti","GPU exact");
+   auto p=c.plan(shaders,fixture);Network net(gpu,p,1);net.initialize(Endpoints::Host,fixture/"packs.f16");
+   Bytes actual(ref.size());net.execute_host(input,actual);
+-  std::size_t bad=0;for(std::size_t i=0;i<actual.size();i+=2)bad+=(actual[i]!=ref[i]||actual[i+1]!=ref[i+1]);
++  std::size_t bad=0;for(std::size_t i=0;i<actual.size();i+=2)if(actual[i]!=ref[i]||actual[i+1]!=ref[i+1]) {
++    if(bad<16){std::uint16_t got=0,want=0;std::memcpy(&got,actual.data()+i,2);std::memcpy(&want,ref.data()+i,2);std::cout<<"bad_code\t"<<i/2<<"\t"<<want<<"\t"<<got<<'\n';}
++    ++bad;
++  }
+   std::ofstream f(output,std::ios::binary);f.write(reinterpret_cast<const char*>(actual.data()),actual.size());f.close();require(f.good(),"sortie incomplète");
+   std::cout<<"exact\t"<<actual.size()/2<<"\tbad_codes\t"<<bad<<'\n';require(!bad,"zone hors oracle exact");return 0;
+ } catch(const std::exception& e){std::cerr<<e.what()<<'\n';return 1;}
+--- a/tfix_glue.comp
++++ b/tfix_glue.comp
+@@ -1,24 +1,14 @@
+ #version 450
+ #extension GL_GOOGLE_include_directive : require
+ #include "blocks_common.glsl"
++#include "blocks_prev.glsl"
+ 
+-float prev_at(uint l,uint k,uint c,uint x,uint y){
+-    uint lw=width(l),lh=height(l),yw=s.v[16u+l],yh=s.v[19u+l],yp=yw*yh;
+-    Axis ax=axis(x,yw,lw),ay=axis(y,yh,lh);
+-    float a=zone_read(address(yoff(l),yld(),yp,k,c,uint(ay.a)*yw+uint(ax.a)));
+-    float b=zone_read(address(yoff(l),yld(),yp,k,c,uint(ay.a)*yw+uint(ax.b)));
+-    float d=zone_read(address(yoff(l),yld(),yp,k,c,uint(ay.b)*yw+uint(ax.a)));
+-    float e=zone_read(address(yoff(l),yld(),yp,k,c,uint(ay.b)*yw+uint(ax.b)));
+-    precise float z=lerp2(a,b,d,e,ax,ay);
+-    if(l==1u&&c<2u) z=z+zone_read(address(xoff(1u),xld(1u),lw*lh,k,24u+c,y*lw+x));
+-    return z;
+-}
+-float prev(uint l,uint k,uint c,uint x,uint y){
+-    Axis ax=axis(x,width(l-1u),width(l)),ay=axis(y,height(l-1u),height(l));
+-    return lerp2(prev_at(l-1u,k,c,uint(ax.a),uint(ay.a)),prev_at(l-1u,k,c,uint(ax.b),uint(ay.a)),
+-                 prev_at(l-1u,k,c,uint(ax.a),uint(ay.b)),prev_at(l-1u,k,c,uint(ax.b),uint(ay.b)),ax,ay);
++// Le premier dispatch a écrit ces plans FP16. La barrière de l'hôte protège
++// cette lecture. Aucun pack/unpack sans stockage que le pilote pourrait élider.
++float flow(uint l,uint k,uint c,uint x,uint y){
++    uint w=width(l),plane=w*height(l);
++    return zone_read(address(xoff(l),xld(l),plane,k,24u+c,y*w+x));
+ }
+-float flow(uint l,uint k,uint c,uint x,uint y){return unpackHalf2x16(hcode(2.0*prev(l,k,c,x,y))).x;}
+ // Warp en pixels, pas de conversion en grille normalisée : même point que zero_tap CUDA.
+ // Formules de frontière de net_grid_sample.comp ; ici ordre 4 termes de zero_sample, pas lerp entre lignes.
+ float warp(uint l,uint k,uint c,uint x,uint y){
+@@ -47,10 +37,14 @@
+     if(c<6u) return hcode(warp(l,k,c-3u,x,y));
+     if(c<14u) return hcode(warp(l,k,c-7u,x,y));
+     if(c<24u) return hcode(prev(l,k,c-13u,x,y));
+-    return hcode(2.0*prev(l,k,c-24u,x,y));
++    return 0u; // c24/25 ne passent jamais ici ; le padding native est zéro.
+ }
+ void main(){
+     uint l=level(),i=2u*linear_id();
+     if(l<1u||l>2u||i>=6u*xld(l)*width(l)*height(l)) return;
++    uint c=coords(i,width(l)*height(l),xld(l)).y;
++    // Dans les deux ABI, la paire entière appartient à c24/25 OU aux autres canaux.
++    // Ne jamais réécrire le flot, sinon race avec les lectures des canaux warp.
++    if(c>=24u&&c<26u)return;
+     zone.v[(xoff(l)+i)/2u]=one(l,i)|(one(l,i+1u)<<16u);
+ }
+--- /dev/null
++++ b/blocks_prev.glsl
+@@ -0,0 +1,17 @@
++// Même calcul FP32 du résiduel et des deux Resize que la colle d'origine.
++float prev_at(uint l,uint k,uint c,uint x,uint y){
++    uint lw=width(l),lh=height(l),yw=s.v[16u+l],yh=s.v[19u+l],yp=yw*yh;
++    Axis ax=axis(x,yw,lw),ay=axis(y,yh,lh);
++    float a=zone_read(address(yoff(l),yld(),yp,k,c,uint(ay.a)*yw+uint(ax.a)));
++    float b=zone_read(address(yoff(l),yld(),yp,k,c,uint(ay.a)*yw+uint(ax.b)));
++    float d=zone_read(address(yoff(l),yld(),yp,k,c,uint(ay.b)*yw+uint(ax.a)));
++    float e=zone_read(address(yoff(l),yld(),yp,k,c,uint(ay.b)*yw+uint(ax.b)));
++    precise float z=lerp2(a,b,d,e,ax,ay);
++    if(l==1u&&c<2u) z=z+zone_read(address(xoff(1u),xld(1u),lw*lh,k,24u+c,y*lw+x));
++    return z;
++}
++float prev(uint l,uint k,uint c,uint x,uint y){
++    Axis ax=axis(x,width(l-1u),width(l)),ay=axis(y,height(l-1u),height(l));
++    return lerp2(prev_at(l-1u,k,c,uint(ax.a),uint(ay.a)),prev_at(l-1u,k,c,uint(ax.b),uint(ay.a)),
++                 prev_at(l-1u,k,c,uint(ax.a),uint(ay.b)),prev_at(l-1u,k,c,uint(ax.b),uint(ay.b)),ax,ay);
++}
+--- /dev/null
++++ b/tfix_flow.comp
+@@ -0,0 +1,26 @@
++#version 450
++#extension GL_GOOGLE_include_directive : require
++#include "blocks_common.glsl"
++#include "blocks_prev.glsl"
++
++uint code(uint l,uint k,uint c,uint p){
++    uint w=width(l);
++    return hcode(2.0*prev(l,k,c,p%w,p/w));
++}
++void main(){
++    uint l=level();if(l<1u||l>2u)return;
++    uint plane=width(l)*height(l),pair=linear_id();if(pair>=6u*plane)return;
++    uint k=pair/plane,p=pair%plane;
++    // ABI native : les deux composantes constituent une paire par pixel.
++    // ABI CHW : deux plans contigus ; paire pouvant traverser leur frontière si plane impair.
++    uint at,first,second;
++    if(native()){
++        at=address(xoff(l),xld(l),plane,k,24u,p);
++        first=code(l,k,0u,p);second=code(l,k,1u,p);
++    }else{
++        uint i=2u*p;at=address(xoff(l),xld(l),plane,k,24u,0u)+i;
++        first=code(l,k,i/plane,i%plane);second=code(l,k,(i+1u)/plane,(i+1u)%plane);
++    }
++    // Stockage obligatoire FP16 dans les deux canaux de sortie déjà existants.
++    zone.v[at/2u]=first|(second<<16u);
++}

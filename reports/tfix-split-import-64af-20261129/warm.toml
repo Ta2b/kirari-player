@@ -1,0 +1,68 @@
+driver = '2601615744'
+dropped = 0
+engine = 'tensorrt'
+gpu = 'NVIDIA GeForce RTX 4070 Ti'
+interval_mean_us = 41191
+interval_median_us = 41979
+interval_p95_us = 42032
+interval_p99_us = 42061
+lag_p95_us = 0
+level = 0
+missing = 0
+new_frames = 24
+period_us = 6061
+presents = 25
+render_median_us = 182
+rife_model = ''
+span_variant = ''
+uninterpolated = 0
+work_height = 1080
+
+[[gpu_stage]]
+count = 24
+median_ms = 0.12515199929475784
+name = 'TemporalFix fusionné encodeur 1920×1080'
+p95_ms = 0.14847999811172485
+total_ms = 3.1259520053863525
+
+[[gpu_stage]]
+count = 24
+median_ms = 2.4442880153656006
+name = 'TemporalFix fusionné fenêtre 1920×1080'
+p95_ms = 2.8149759769439697
+total_ms = 59.501887559890747
+
+[[gpu_stage]]
+count = 24
+median_ms = 0.49625599384307861
+name = "envoi de l'image décodée"
+p95_ms = 0.5204160213470459
+total_ms = 11.97091206908226
+
+[[gpu_stage]]
+count = 24
+median_ms = 0.077824000269174576
+name = 'ingestion'
+p95_ms = 0.097280003130435944
+total_ms = 2.012192003428936
+
+[[gpu_stage]]
+count = 24
+median_ms = 0.058880001306533813
+name = 'écriture du ring'
+p95_ms = 0.084448002278804779
+total_ms = 1.5425600074231625
+
+[[gpu_stage]]
+count = 48
+median_ms = 1.1791359484195709
+name = 'rôle agrandissement'
+p95_ms = 2.80678391456604
+total_ms = 62.718975737690926
+
+[[gpu_stage]]
+count = 24
+median_ms = 0.021503999829292297
+name = 'rôle mesure'
+p95_ms = 0.024576000869274139
+total_ms = 0.63459200598299503

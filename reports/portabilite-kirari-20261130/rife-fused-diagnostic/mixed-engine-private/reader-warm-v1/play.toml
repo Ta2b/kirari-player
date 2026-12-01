@@ -1,0 +1,27 @@
+[image]
+upscale = false
+restore_lines = false
+span_precision = "balanced"
+temporal_fix = "off"
+temporal_fix_full = false
+
+[interpolation]
+factor = 2
+engine = "rife"
+model = "rife_v4.25"
+rife_fused = true
+cubic_warp = false
+motion_precision = "balanced"
+span_order = "after"
+auto = false
+smooth_motion = false
+
+[grade]
+enabled = false
+
+[engines]
+fast_precision = false
+install_dir = "/dev/shm/kirari-rife-engine-private-v1/qualification/settings-warm/moteurs"
+
+[updates]
+mode = "never"

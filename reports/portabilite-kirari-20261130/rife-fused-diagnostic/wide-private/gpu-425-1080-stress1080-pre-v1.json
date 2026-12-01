@@ -1,0 +1,23 @@
+{
+  "case": "425-1080",
+  "fixture": "stress1080",
+  "phase": "cold",
+  "cache_before": {
+    "autotune.tsv": {
+      "sha256": "897762df37418f169647c57fe8f5c5e9d7561b0e712eee0b0bf6b5b9024568cb",
+      "bytes": 11522,
+      "inode": 983609,
+      "mtime_ns": 1796058858614477238
+    }
+  },
+  "strict_keys": [
+    "rife_v4.25-fusion3-1088x1920-de0fb71ae50fe082-bloc0.fp32-e45c1e91845ccb6b.ajpvk",
+    "rife_v4.25-fusion3-1088x1920-de0fb71ae50fe082-bloc1.fp32-ba63c81efdf9b068.ajpvk",
+    "rife_v4.25-fusion3-1088x1920-de0fb71ae50fe082-bloc2-49f52f405d381e32.ajpvk",
+    "rife_v4.25-fusion3-1088x1920-de0fb71ae50fe082-bloc3-73467dfc97c82f63.ajpvk",
+    "rife_v4.25-fusion3-1088x1920-de0fb71ae50fe082-bloc4-8e7c5ad244bde5d5.ajpvk",
+    "rife_v4.25-fusion3-1088x1920-de0fb71ae50fe082-encode.fp32-8c12bfa64e139bdb.ajpvk"
+  ],
+  "build_sha256": "cab6874f1a706d0e921a42848fd818c8b374377740efbf5d5f83d7ab1f37089e",
+  "gpu_accessed": false
+}

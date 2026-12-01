@@ -1,0 +1,189 @@
+{
+  "scope": "Coupe ONNX statique, aucune utilisation GPU ni identit\u00e9 postul\u00e9e avec le TensorRT entier.",
+  "case": "mire-translation",
+  "source_model": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/nvidia-stack-upgrade-20261130/gmfss-split-product/full-control-rgb/mixed-flow-cpu/gmflow.xy-f32.onnx",
+  "source_sha256": "2dfc473a9240dd49fe8e405c7f6f67f4564a5c9d3fe017156deef291320487a3",
+  "prefix_sha256": "f0dc12445b2c117f4f68c14e5228b07e853b437d1d3d31080359355639f178f2",
+  "prefix_onnx_bytes": 10794596,
+  "prefix": {
+    "source_nodes": 12345,
+    "source_initializers": 124,
+    "prefix_nodes": 11730,
+    "prefix_initializers": 120,
+    "prefix_ops": {
+      "Add": 305,
+      "And": 3,
+      "Cast": 675,
+      "Concat": 628,
+      "Constant": 4504,
+      "ConstantOfShape": 21,
+      "Conv": 18,
+      "Cos": 4,
+      "CumSum": 4,
+      "Div": 288,
+      "Equal": 4,
+      "Erf": 12,
+      "Expand": 24,
+      "Gather": 630,
+      "GreaterOrEqual": 10,
+      "GridSample": 1,
+      "Identity": 62,
+      "InstanceNormalization": 15,
+      "LayerNormalization": 36,
+      "Less": 2,
+      "MatMul": 179,
+      "Mul": 412,
+      "Not": 3,
+      "Pad": 3,
+      "Pow": 27,
+      "Range": 14,
+      "ReduceSum": 81,
+      "Relu": 19,
+      "Reshape": 460,
+      "Resize": 5,
+      "Shape": 653,
+      "Sin": 4,
+      "Slice": 334,
+      "Softmax": 28,
+      "Squeeze": 2,
+      "Sub": 118,
+      "Tile": 18,
+      "Transpose": 159,
+      "Unsqueeze": 1960,
+      "Where": 5
+    },
+    "taps": {
+      "__m3_precision__2062": {
+        "producer_index": 11731,
+        "node": "/flownet/feature_flow_attn_1/Transpose_6",
+        "op": "Transpose",
+        "dtype": "Float",
+        "shape": [
+          2,
+          2,
+          72,
+          120
+        ]
+      },
+      "__m3_precision__1764": {
+        "producer_index": 10660,
+        "node": "/flownet/transformer_1/Transpose_3",
+        "op": "Transpose",
+        "dtype": "Float",
+        "shape": [
+          2,
+          128,
+          72,
+          120
+        ]
+      }
+    },
+    "has_tail_nodes": false,
+    "input_exact": true
+  },
+  "translation_input": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/build/chantier-nvidia/lot3-gmflow-m3.AEiSBV/cpu/mire-translation/input.f16",
+  "translation_sha256": "f570c3297d669f03f1741b3ca780c4c5c472f2eb4dc73994bb363951be269c06",
+  "flow_and_feature_output_bytes": 8985600,
+  "fixture_sha256": "0a5088924dc4451c9fd027cf628b96a24b5982b703a1077400a9f7cf61872c5d",
+  "v4_tail_plans": {
+    "cnn": {
+      "plan": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/nvidia-stack-upgrade-20261130/gmfss-split-product/full-control-rgb/level1-diagnostic/isolated-tail-gpu-v4/cnn/model.plan",
+      "sha256": "929aabe78f4f01c3e254cb4cf54781aff18a568ee1e96f273c5d89afee34e627",
+      "bytes": 864948,
+      "inspector_sha256": "cf58b81ee4d989170582d741a9bdfb60b36dd0617f690b8a56e00c5d8c536626",
+      "io": {
+        "__m3_precision__2062": {
+          "mode": "Input",
+          "shape": [
+            2,
+            2,
+            72,
+            120
+          ],
+          "dtype": "Float",
+          "format": "kLINEAR"
+        },
+        "__m3_precision__1764": {
+          "mode": "Input",
+          "shape": [
+            2,
+            128,
+            72,
+            120
+          ],
+          "dtype": "Float",
+          "format": "kLINEAR"
+        },
+        "__m3_precision__2074": {
+          "mode": "Output",
+          "shape": [
+            2,
+            144,
+            72,
+            120
+          ],
+          "dtype": "Float",
+          "format": "kLINEAR"
+        }
+      }
+    },
+    "apply": {
+      "plan": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/nvidia-stack-upgrade-20261130/gmfss-split-product/full-control-rgb/level1-diagnostic/isolated-tail-gpu-v4/apply/model.plan",
+      "sha256": "8f064b92d7139ce5af4a023ddd33a76fee6443bb8e586930eae5aa21e46e797a",
+      "bytes": 82436,
+      "inspector_sha256": "f600cec2a136834c09ace749614da6ff2d977fda903df73dbc8f113ff4db9e3c",
+      "io": {
+        "__m3_precision__2062": {
+          "mode": "Input",
+          "shape": [
+            2,
+            2,
+            72,
+            120
+          ],
+          "dtype": "Float",
+          "format": "kLINEAR"
+        },
+        "__m3_precision__2074": {
+          "mode": "Input",
+          "shape": [
+            2,
+            144,
+            72,
+            120
+          ],
+          "dtype": "Float",
+          "format": "kLINEAR"
+        },
+        "__m3_precision__2093": {
+          "mode": "Output",
+          "shape": [
+            1,
+            2,
+            576,
+            960
+          ],
+          "dtype": "Float",
+          "format": "kLINEAR"
+        },
+        "__m3_precision__2097": {
+          "mode": "Output",
+          "shape": [
+            1,
+            2,
+            576,
+            960
+          ],
+          "dtype": "Float",
+          "format": "kLINEAR"
+        }
+      }
+    }
+  },
+  "trtexec_sha256": "c5549924c975b1e99d345684a2cbc4c0d0461d99a293c374e469e9fc441effe5",
+  "trt_runtime_sha256": "fb1235eeb11ba075da7289ddfd8b2e939071ab3e73d9bafc6828c7da4b03482b",
+  "gpu_accessed": false,
+  "gate_mask_flips": 17,
+  "scratch_budget_bytes": 335544320,
+  "persistent_logs_budget_bytes": 25165824
+}

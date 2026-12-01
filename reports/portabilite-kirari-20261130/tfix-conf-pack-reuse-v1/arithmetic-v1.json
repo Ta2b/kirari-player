@@ -1,0 +1,27 @@
+{
+  "scope": "CPU finite arithmetic/layout sample, exact same explicit RNE vs hcode semantics; actual GPU shader still requires bit-exact quality",
+  "pixels": 4096,
+  "modes_simulated": {
+    "rne": {
+      "comparisons": 106496,
+      "bit_exact": true
+    },
+    "rtz": {
+      "comparisons": 106496,
+      "bit_exact": true
+    }
+  },
+  "finite_half_roundtrip_codes": 63488,
+  "naive_rtz_reuse_disagreements": 1158,
+  "source_level_down_calls_per_pixel": {
+    "old_upper": 29,
+    "old_if_dead_branch_removed": 27,
+    "candidate": 6
+  },
+  "warp_trait_calls_per_pixel": {
+    "old": 8,
+    "candidate": 4
+  },
+  "invocation_count_ratio": 0.5,
+  "gpu_accessed": false
+}

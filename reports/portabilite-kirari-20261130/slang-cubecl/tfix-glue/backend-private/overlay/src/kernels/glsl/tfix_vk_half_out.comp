@@ -1,0 +1,11 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+#include "tfix_vk_final.glsl"
+float delta(uint c,uint x,uint y){uint p=y*nw()+x;precise float z=zone_read(s.v[35]+c*net_plane()+p)-image(3u,c,p);return z;}
+uint one(uint i){
+    uint w=2u*nw(),h=2u*nh(),c=i/(w*h),p=i%(w*h),x=p%w,y=p/w;
+    Axis ax=axis(x,nw(),w),ay=axis(y,nh(),h);
+    float d=lerp2(delta(c,uint(ax.a),uint(ay.a)),delta(c,uint(ax.b),uint(ay.a)),delta(c,uint(ax.a),uint(ay.b)),delta(c,uint(ax.b),uint(ay.b)),ax,ay);
+    uint at=i;precise float z=unpackHalf2x16(rgb.v[at/2u])[at%2u]+d;return hcode(z);
+}
+void main(){uint i=2u*linear_id();if(!half_mode()||i>=12u*net_plane())return;ext_out.v[i/2u]=one(i)|(one(i+1u)<<16u);}

@@ -1,0 +1,11 @@
+{
+  "fresh": 24,
+  "first_submission_ms": 996.838,
+  "first_visible_ms": 1011.978,
+  "confirmed_fresh_ids": 22,
+  "process_ms": 2514.652,
+  "tag": "wrong-binding-signed",
+  "height": 1080,
+  "cache": "/tmp/kirari-tfix-contract-20261129/runs/wrong-binding-signed/profil/.cache/kirari/engines",
+  "plans": {}
+}

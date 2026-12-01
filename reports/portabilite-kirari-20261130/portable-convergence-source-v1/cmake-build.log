@@ -1,0 +1,8 @@
+[1/8] SPIR-V rife_private_cast
+[2/8] SPIR-V rife_private_entry
+[3/8] SPIR-V rife_private_early
+[4/8] SPIR-V rife_private_late
+[5/8] SPIR-V rife_private_finish
+[6/8] SPIR-V rife_private_late_b2
+[7/8] Building CXX object CMakeFiles/kirari_vk_backend.dir/proof.cpp.o
+[8/8] Linking CXX static library libkirari_vk_backend.a

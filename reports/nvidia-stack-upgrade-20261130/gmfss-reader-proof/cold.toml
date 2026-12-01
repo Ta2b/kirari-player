@@ -1,0 +1,96 @@
+driver = '2601615744'
+dropped = 19
+engine = 'tensorrt'
+gpu = 'NVIDIA GeForce RTX 4070 Ti'
+interval_mean_us = 27153
+interval_median_us = 20960
+interval_p95_us = 46495
+interval_p99_us = 59494
+lag_p95_us = 20581
+level = 0
+missing = 21
+new_frames = 111
+period_us = 6061
+presents = 112
+render_median_us = 193
+rife_model = 'rife_v4.22_lite.onnx'
+span_variant = ''
+uninterpolated = 11
+work_height = 1080
+
+[[gpu_stage]]
+count = 61
+median_ms = 20.528127670288086
+name = 'GMFSS fusion native 1920×1152'
+p95_ms = 22.887424468994141
+total_ms = 1249.8035774230957
+
+[[gpu_stage]]
+count = 4
+median_ms = 27.413744926452637
+name = 'GMFSS paire native 1920×1152'
+p95_ms = 28.843008041381836
+total_ms = 109.26576232910156
+
+[[gpu_stage]]
+count = 57
+median_ms = 24.273920059204102
+name = 'GMFSS paire native, A reprise sans copie 1920×1152'
+p95_ms = 26.969087600708008
+total_ms = 1391.9719581604004
+
+[[gpu_stage]]
+count = 62
+median_ms = 0.09113600105047226
+name = 'entrée de GMFSS'
+p95_ms = 0.35212799906730652
+total_ms = 6.9363840743899345
+
+[[gpu_stage]]
+count = 88
+median_ms = 0.089792001992464066
+name = 'ingestion'
+p95_ms = 0.51359999179840088
+total_ms = 17.771808072924614
+
+[[gpu_stage]]
+count = 86
+median_ms = 0.033792000263929367
+name = 'mesures de la paire'
+p95_ms = 0.063487999141216278
+total_ms = 3.3044480103999376
+
+[[gpu_stage]]
+count = 61
+median_ms = 0.034816000610589981
+name = 'recadrage de RIFE'
+p95_ms = 0.036864001303911209
+total_ms = 2.1025280300527811
+
+[[gpu_stage]]
+count = 61
+median_ms = 1.5183039903640747
+name = 'splatting de GMFSS'
+p95_ms = 1.8513920307159424
+total_ms = 95.99888002872467
+
+[[gpu_stage]]
+count = 147
+median_ms = 0.046080000698566437
+name = 'écriture du ring'
+p95_ms = 0.083967998623847961
+total_ms = 7.1692480221390724
+
+[[gpu_stage]]
+count = 122
+median_ms = 22.630399703979492
+name = 'rôle interpolation'
+p95_ms = 26.567680358886719
+total_ms = 2751.2750091552734
+
+[[gpu_stage]]
+count = 88
+median_ms = 0.019455999135971069
+name = 'rôle mesure'
+p95_ms = 0.02969600073993206
+total_ms = 2.1855679731816053

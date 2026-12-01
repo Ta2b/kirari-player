@@ -1,0 +1,628 @@
+{
+  "scope": "Attribution des trois plans s\u00e9par\u00e9s, sans identit\u00e9 avec les taps du plan entier.",
+  "case": "mire-translation",
+  "input_sha256": "f570c3297d669f03f1741b3ca780c4c5c472f2eb4dc73994bb363951be269c06",
+  "prefix_plan": {
+    "sha256": "6b43808a263073a386134262501c9a931a41c0230047063a1467c0c82409d3ed",
+    "bytes": 24495956,
+    "inspector": {
+      "io": {
+        "frames": [
+          "Input",
+          [
+            1,
+            6,
+            1152,
+            1920
+          ],
+          "Half"
+        ],
+        "__m3_precision__2062": [
+          "Output",
+          [
+            2,
+            2,
+            72,
+            120
+          ],
+          "Float"
+        ],
+        "__m3_precision__1764": [
+          "Output",
+          [
+            2,
+            128,
+            72,
+            120
+          ],
+          "Float"
+        ]
+      },
+      "engine": {
+        "layers": 630,
+        "counts": {
+          "kgen": 396,
+          "Resize": 5,
+          "correlation": 18,
+          "gemm": 211
+        },
+        "mha_count": 0,
+        "mha_signature": [],
+        "mha_structure": [],
+        "metadata": {
+          "Multi-Device": "Disabled"
+        }
+      }
+    }
+  },
+  "v4_tail_plans": {
+    "cnn": {
+      "plan": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/nvidia-stack-upgrade-20261130/gmfss-split-product/full-control-rgb/level1-diagnostic/isolated-tail-gpu-v4/cnn/model.plan",
+      "sha256": "929aabe78f4f01c3e254cb4cf54781aff18a568ee1e96f273c5d89afee34e627",
+      "bytes": 864948,
+      "inspector_sha256": "cf58b81ee4d989170582d741a9bdfb60b36dd0617f690b8a56e00c5d8c536626",
+      "io": {
+        "__m3_precision__2062": {
+          "mode": "Input",
+          "shape": [
+            2,
+            2,
+            72,
+            120
+          ],
+          "dtype": "Float",
+          "format": "kLINEAR"
+        },
+        "__m3_precision__1764": {
+          "mode": "Input",
+          "shape": [
+            2,
+            128,
+            72,
+            120
+          ],
+          "dtype": "Float",
+          "format": "kLINEAR"
+        },
+        "__m3_precision__2074": {
+          "mode": "Output",
+          "shape": [
+            2,
+            144,
+            72,
+            120
+          ],
+          "dtype": "Float",
+          "format": "kLINEAR"
+        }
+      }
+    },
+    "apply": {
+      "plan": "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/nvidia-stack-upgrade-20261130/gmfss-split-product/full-control-rgb/level1-diagnostic/isolated-tail-gpu-v4/apply/model.plan",
+      "sha256": "8f064b92d7139ce5af4a023ddd33a76fee6443bb8e586930eae5aa21e46e797a",
+      "bytes": 82436,
+      "inspector_sha256": "f600cec2a136834c09ace749614da6ff2d977fda903df73dbc8f113ff4db9e3c",
+      "io": {
+        "__m3_precision__2062": {
+          "mode": "Input",
+          "shape": [
+            2,
+            2,
+            72,
+            120
+          ],
+          "dtype": "Float",
+          "format": "kLINEAR"
+        },
+        "__m3_precision__2074": {
+          "mode": "Input",
+          "shape": [
+            2,
+            144,
+            72,
+            120
+          ],
+          "dtype": "Float",
+          "format": "kLINEAR"
+        },
+        "__m3_precision__2093": {
+          "mode": "Output",
+          "shape": [
+            1,
+            2,
+            576,
+            960
+          ],
+          "dtype": "Float",
+          "format": "kLINEAR"
+        },
+        "__m3_precision__2097": {
+          "mode": "Output",
+          "shape": [
+            1,
+            2,
+            576,
+            960
+          ],
+          "dtype": "Float",
+          "format": "kLINEAR"
+        }
+      }
+    }
+  },
+  "byte_exact_effective_inputs": true,
+  "tap_sha256": {
+    "__m3_precision__2062": "71bee72c295b21e8b89e68117a5f19dcbce532017a4686f364c99e50b0645131",
+    "__m3_precision__1764": "cb71a129905db781b79af3b8e21b3edd5ca80428db1743f7b679abf1d5d6ab1b",
+    "__m3_precision__2074": "e95137193e2aa619d5c257186b5a002e321ee69e2ac066439a58238912696e5e"
+  },
+  "output_sha256": {
+    "__m3_precision__2093": "35bc090f7d8c56a341ae071d45f3700431aeb020ecdae0b9abad435200c2c0b2",
+    "__m3_precision__2097": "079261654832d67e78d2da93e16df2daaa249faea4ad9e94132af6b2326e42fb"
+  },
+  "taps_vs_independent_oracle": {
+    "flow": {
+      "rmse": 0.00045554101498534083,
+      "max_abs": 0.016263961791992188,
+      "p99_abs": 0.0015972757339477485
+    },
+    "feature": {
+      "rmse": 0.0005846578288032417,
+      "max_abs": 0.014166474342346191,
+      "p99_abs": 0.002142502069473251
+    },
+    "logits": {
+      "rmse": 0.0026178801203733493,
+      "max_abs": 0.04746556282043457,
+      "p99_abs": 0.010286331176757812
+    }
+  },
+  "cnn_trt_vs_cpu_same_prefix": {
+    "rmse": 3.260910474799781e-06,
+    "max_abs": 5.91278076171875e-05,
+    "p99_abs": 1.52587890625e-05
+  },
+  "apply_trt_vs_cpu_same_taps": {
+    "__m3_precision__2093": {
+      "rmse": 4.216738842153372e-06,
+      "max_abs": 6.103515625e-05,
+      "p99_abs": 1.52587890625e-05
+    },
+    "__m3_precision__2097": {
+      "rmse": 4.261606897914764e-06,
+      "max_abs": 4.57763671875e-05,
+      "p99_abs": 1.52587890625e-05
+    }
+  },
+  "three_plans_vs_archived_full_mixed": {
+    "__m3_precision__2093": {
+      "rmse": 0.0001297799866800098,
+      "max_abs": 0.005859375,
+      "p99_abs": 0.0004119873046875
+    },
+    "__m3_precision__2097": {
+      "rmse": 0.00021544143194781446,
+      "max_abs": 0.0229034423828125,
+      "p99_abs": 0.000732421875
+    }
+  },
+  "archived_whole_plan_sha256": "1307f8e585b989ca0e0226853335083703c14eee45090e09678100a7bbb19c32",
+  "arms": {
+    "prefix_cnn_apply_trt": {
+      "level1_metrics": {
+        "/Div_1_output_0": {
+          "nonfinite": 0,
+          "psnr_db": 94.69864139487552,
+          "max_abs": 0.12805938720703125,
+          "p99_abs": 0.0101470947265625,
+          "peak": 156.92742919921875,
+          "channels": [
+            {
+              "psnr_db": 91.79789199734353,
+              "max_abs": 0.12805938720703125,
+              "p99_abs": 0.016266651153564515,
+              "peak": 156.92742919921875
+            },
+            {
+              "psnr_db": 84.1077614900428,
+              "max_abs": 0.009237289428710938,
+              "p99_abs": 0.0022699832916259766,
+              "peak": 10.347894668579102
+            }
+          ]
+        },
+        "/Div_2_output_0": {
+          "nonfinite": 0,
+          "psnr_db": 93.96110077977922,
+          "max_abs": 0.1070404052734375,
+          "p99_abs": 0.012269997596740856,
+          "peak": 159.22897338867188,
+          "channels": [
+            {
+              "psnr_db": 91.07552029896452,
+              "max_abs": 0.1070404052734375,
+              "p99_abs": 0.01693669319152835,
+              "peak": 159.22897338867188
+            },
+            {
+              "psnr_db": 80.29043689867368,
+              "max_abs": 0.01358485221862793,
+              "p99_abs": 0.0034740948677063066,
+              "peak": 7.8517842292785645
+            }
+          ]
+        }
+      },
+      "mask_flips": [
+        177,
+        174
+      ],
+      "isolated_subset_eligible": false,
+      "exact_flows": false
+    },
+    "prefix_cnn_trt_apply_cpu": {
+      "level1_metrics": {
+        "/Div_1_output_0": {
+          "nonfinite": 0,
+          "psnr_db": 94.69866637938132,
+          "max_abs": 0.12805938720703125,
+          "p99_abs": 0.010145187377929688,
+          "peak": 156.92742919921875,
+          "channels": [
+            {
+              "psnr_db": 91.79791744369682,
+              "max_abs": 0.12805938720703125,
+              "p99_abs": 0.016266260147094758,
+              "peak": 156.92742919921875
+            },
+            {
+              "psnr_db": 84.1077683953853,
+              "max_abs": 0.009237527847290039,
+              "p99_abs": 0.0022698304057121345,
+              "peak": 10.347894668579102
+            }
+          ]
+        },
+        "/Div_2_output_0": {
+          "nonfinite": 0,
+          "psnr_db": 93.96110722723643,
+          "max_abs": 0.1070404052734375,
+          "p99_abs": 0.012270371913910005,
+          "peak": 159.22897338867188,
+          "channels": [
+            {
+              "psnr_db": 91.07552694666838,
+              "max_abs": 0.1070404052734375,
+              "p99_abs": 0.016934809684753527,
+              "peak": 159.22897338867188
+            },
+            {
+              "psnr_db": 80.29043647285084,
+              "max_abs": 0.013585329055786133,
+              "p99_abs": 0.0034741437435150263,
+              "peak": 7.8517842292785645
+            }
+          ]
+        }
+      },
+      "mask_flips": [
+        177,
+        175
+      ],
+      "isolated_subset_eligible": false,
+      "exact_flows": false
+    },
+    "prefix_trt_cnn_apply_cpu": {
+      "level1_metrics": {
+        "/Div_1_output_0": {
+          "nonfinite": 0,
+          "psnr_db": 94.69869621421466,
+          "max_abs": 0.12799072265625,
+          "p99_abs": 0.0101470947265625,
+          "peak": 156.92742919921875,
+          "channels": [
+            {
+              "psnr_db": 91.79794754641037,
+              "max_abs": 0.12799072265625,
+              "p99_abs": 0.016265869140625,
+              "peak": 156.92742919921875
+            },
+            {
+              "psnr_db": 84.107787744,
+              "max_abs": 0.009237527847290039,
+              "p99_abs": 0.0022699779272079487,
+              "peak": 10.347894668579102
+            }
+          ]
+        },
+        "/Div_2_output_0": {
+          "nonfinite": 0,
+          "psnr_db": 93.96128310625298,
+          "max_abs": 0.1070556640625,
+          "p99_abs": 0.012269611358642685,
+          "peak": 159.22897338867188,
+          "channels": [
+            {
+              "psnr_db": 91.07570641433013,
+              "max_abs": 0.1070556640625,
+              "p99_abs": 0.016939224004745526,
+              "peak": 159.22897338867188
+            },
+            {
+              "psnr_db": 80.29048917685515,
+              "max_abs": 0.013586759567260742,
+              "p99_abs": 0.0034745717048645097,
+              "peak": 7.8517842292785645
+            }
+          ]
+        }
+      },
+      "mask_flips": [
+        177,
+        175
+      ],
+      "isolated_subset_eligible": false,
+      "exact_flows": false
+    },
+    "prefix_flow_only_cpu_tail": {
+      "level1_metrics": {
+        "/Div_1_output_0": {
+          "nonfinite": 0,
+          "psnr_db": 96.72820985312377,
+          "max_abs": 0.089630126953125,
+          "p99_abs": 0.008297739028930717,
+          "peak": 156.92742919921875,
+          "channels": [
+            {
+              "psnr_db": 93.88863515398592,
+              "max_abs": 0.089630126953125,
+              "p99_abs": 0.013229980468750124,
+              "peak": 156.92742919921875
+            },
+            {
+              "psnr_db": 84.24092102159149,
+              "max_abs": 0.008543014526367188,
+              "p99_abs": 0.0022578728199005166,
+              "peak": 10.347894668579102
+            }
+          ]
+        },
+        "/Div_2_output_0": {
+          "nonfinite": 0,
+          "psnr_db": 95.53778142057753,
+          "max_abs": 0.0715179443359375,
+          "p99_abs": 0.010268120765686062,
+          "peak": 159.22897338867188,
+          "channels": [
+            {
+              "psnr_db": 92.69375997559618,
+              "max_abs": 0.0715179443359375,
+              "p99_abs": 0.013751640319824343,
+              "peak": 159.22897338867188
+            },
+            {
+              "psnr_db": 80.6387625162924,
+              "max_abs": 0.011109709739685059,
+              "p99_abs": 0.003368897140026115,
+              "peak": 7.8517842292785645
+            }
+          ]
+        }
+      },
+      "mask_flips": [
+        158,
+        156
+      ],
+      "isolated_subset_eligible": false,
+      "exact_flows": false
+    },
+    "prefix_feature_only_cpu_tail": {
+      "level1_metrics": {
+        "/Div_1_output_0": {
+          "nonfinite": 0,
+          "psnr_db": 99.81772779647285,
+          "max_abs": 0.09540939331054688,
+          "p99_abs": 0.0037631988525390625,
+          "peak": 156.92742919921875,
+          "channels": [
+            {
+              "psnr_db": 96.82427482816095,
+              "max_abs": 0.09540939331054688,
+              "p99_abs": 0.007559690475463898,
+              "peak": 156.92742919921875
+            },
+            {
+              "psnr_db": 97.31153175877657,
+              "max_abs": 0.004778832197189331,
+              "p99_abs": 0.0005843639373779297,
+              "peak": 10.347894668579102
+            }
+          ]
+        },
+        "/Div_2_output_0": {
+          "nonfinite": 0,
+          "psnr_db": 100.70193429617353,
+          "max_abs": 0.08084869384765625,
+          "p99_abs": 0.00415802001953125,
+          "peak": 159.22897338867188,
+          "channels": [
+            {
+              "psnr_db": 97.72664592310446,
+              "max_abs": 0.08084869384765625,
+              "p99_abs": 0.00704193115234375,
+              "peak": 159.22897338867188
+            },
+            {
+              "psnr_db": 92.50377916925027,
+              "max_abs": 0.006903171539306641,
+              "p99_abs": 0.0007872581481933594,
+              "peak": 7.8517842292785645
+            }
+          ]
+        }
+      },
+      "mask_flips": [
+        39,
+        54
+      ],
+      "isolated_subset_eligible": false,
+      "exact_flows": false
+    },
+    "prefix_flow_oracle_logits_cpu_apply": {
+      "level1_metrics": {
+        "/Div_1_output_0": {
+          "nonfinite": 0,
+          "psnr_db": 96.94821091920318,
+          "max_abs": 0.08856964111328125,
+          "p99_abs": 0.00824737548828125,
+          "peak": 156.92742919921875,
+          "channels": [
+            {
+              "psnr_db": 94.1174764638769,
+              "max_abs": 0.08856964111328125,
+              "p99_abs": 0.013019952774047883,
+              "peak": 156.92742919921875
+            },
+            {
+              "psnr_db": 84.2460612417471,
+              "max_abs": 0.00854802131652832,
+              "p99_abs": 0.0022559165954589844,
+              "peak": 10.347894668579102
+            }
+          ]
+        },
+        "/Div_2_output_0": {
+          "nonfinite": 0,
+          "psnr_db": 95.64644851209866,
+          "max_abs": 0.07144927978515625,
+          "p99_abs": 0.01021575927734375,
+          "peak": 159.22897338867188,
+          "channels": [
+            {
+              "psnr_db": 92.80571388452337,
+              "max_abs": 0.07144927978515625,
+              "p99_abs": 0.013660821914672883,
+              "peak": 159.22897338867188
+            },
+            {
+              "psnr_db": 80.66405314123952,
+              "max_abs": 0.011127829551696777,
+              "p99_abs": 0.003357605934143082,
+              "peak": 7.8517842292785645
+            }
+          ]
+        }
+      },
+      "mask_flips": [
+        158,
+        156
+      ],
+      "isolated_subset_eligible": false,
+      "exact_flows": false
+    },
+    "oracle_flow_prefix_logits_cpu_apply": {
+      "level1_metrics": {
+        "/Div_1_output_0": {
+          "nonfinite": 0,
+          "psnr_db": 99.67357567411179,
+          "max_abs": 0.10210418701171875,
+          "p99_abs": 0.00383758544921875,
+          "peak": 156.92742919921875,
+          "channels": [
+            {
+              "psnr_db": 96.67940367535775,
+              "max_abs": 0.10210418701171875,
+              "p99_abs": 0.00766221046447757,
+              "peak": 156.92742919921875
+            },
+            {
+              "psnr_db": 97.35644929126533,
+              "max_abs": 0.00461617112159729,
+              "p99_abs": 0.0005876070261001606,
+              "peak": 10.347894668579102
+            }
+          ]
+        },
+        "/Div_2_output_0": {
+          "nonfinite": 0,
+          "psnr_db": 100.57410690810846,
+          "max_abs": 0.080657958984375,
+          "p99_abs": 0.0042400360107421875,
+          "peak": 159.22897338867188,
+          "channels": [
+            {
+              "psnr_db": 97.59837418498527,
+              "max_abs": 0.080657958984375,
+              "p99_abs": 0.007232666015625,
+              "peak": 159.22897338867188
+            },
+            {
+              "psnr_db": 92.43120121091582,
+              "max_abs": 0.0071506500244140625,
+              "p99_abs": 0.0007905960083007812,
+              "peak": 7.8517842292785645
+            }
+          ]
+        }
+      },
+      "mask_flips": [
+        39,
+        53
+      ],
+      "isolated_subset_eligible": false,
+      "exact_flows": false
+    },
+    "published_full_mixed": {
+      "level1_metrics": {
+        "/Div_1_output_0": {
+          "nonfinite": 0,
+          "psnr_db": 94.58794347684264,
+          "max_abs": 0.131805419921875,
+          "p99_abs": 0.0102081298828125,
+          "peak": 156.92742919921875,
+          "channels": [
+            {
+              "psnr_db": 91.68415003529302,
+              "max_abs": 0.131805419921875,
+              "p99_abs": 0.016487805843353326,
+              "peak": 156.92742919921875
+            },
+            {
+              "psnr_db": 84.11793209641372,
+              "max_abs": 0.009189128875732422,
+              "p99_abs": 0.0022735244035720845,
+              "peak": 10.347894668579102
+            }
+          ]
+        },
+        "/Div_2_output_0": {
+          "nonfinite": 0,
+          "psnr_db": 93.97925445558671,
+          "max_abs": 0.10625457763671875,
+          "p99_abs": 0.012318043708801296,
+          "peak": 159.22897338867188,
+          "channels": [
+            {
+              "psnr_db": 91.09440382834202,
+              "max_abs": 0.10625457763671875,
+              "p99_abs": 0.01702747225761421,
+              "peak": 159.22897338867188
+            },
+            {
+              "psnr_db": 80.28361307789771,
+              "max_abs": 0.013633489608764648,
+              "p99_abs": 0.0034623146057128906,
+              "peak": 7.8517842292785645
+            }
+          ]
+        }
+      },
+      "mask_flips": [
+        174,
+        175
+      ],
+      "isolated_subset_eligible": false,
+      "exact_flows": false
+    }
+  }
+}

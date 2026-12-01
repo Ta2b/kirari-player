@@ -1,0 +1,97 @@
+{
+  "scope": "strict private RifeFusedEngine from reader archive, 3/3 gate prior to warm reader; no benchmark",
+  "scene": "anime",
+  "build_sha256": "9b02d3495962aadc0b99aa7bcae5e65139b52bf3feb5d6a21080465c2083b64a",
+  "capture_log_sha256": "232b31695048abc3af56e51eaffaa88a9ae26387a010f273b3fc7369b7136604",
+  "stage_preflight_sha256": "15a9d34cc0088bac15029e23e8498ed2cf1947d3f0b63d8d40ee9b8da75e4eb5",
+  "cpu_only": true,
+  "cache_and_inode_mtime_unchanged": true,
+  "assertions": 80,
+  "raw_sha256": {
+    "input-after.f16": "2f124caac757efc272cfb7685848889071c1c95752ba34eb185f3870b5e7b0d2",
+    "crop.f16": "5a2f38bf2fe79e865fbb98ef34c2a0fcd675b989ade80be6f8eb06fd8c94bcfa",
+    "output.f16": "090445c08441d110653bfd0561eeb9af6d4482057d1e5dd63dfc7b09b552aa17",
+    "output-legacy.f16": "090445c08441d110653bfd0561eeb9af6d4482057d1e5dd63dfc7b09b552aa17",
+    "input.f16": "2f124caac757efc272cfb7685848889071c1c95752ba34eb185f3870b5e7b0d2",
+    "input-legacy.f16": "2f124caac757efc272cfb7685848889071c1c95752ba34eb185f3870b5e7b0d2",
+    "ring.rgba16": "9d1e2a6d51125fcdc1754dcb748ef0af5df291a70d19c5f07f72b777980ae7d8"
+  },
+  "input_readbacks_byte_exact": true,
+  "crop_ring_exact": true,
+  "output_to_whole": {
+    "shape": [
+      3,
+      384,
+      640
+    ],
+    "finite": true,
+    "max_abs": 0.000428617000579834,
+    "rmse": 4.0313444783826854e-05,
+    "peak": 0.9999704360961914,
+    "db_peak": 87.89074500336149,
+    "db_unit": 87.89100179596316
+  },
+  "crop_to_whole": {
+    "shape": [
+      3,
+      360,
+      640
+    ],
+    "finite": true,
+    "max_abs": 0.000428617000579834,
+    "rmse": 4.1626461384029856e-05,
+    "peak": 0.9999704360961914,
+    "db_peak": 87.61235333542709,
+    "db_unit": 87.61261012802875
+  },
+  "historical_signature": {
+    "vertical_grid_step": 0.005222320556640625,
+    "red_prefix_matching": 0,
+    "red_prefix_matching_bytes_f16": 0,
+    "red_prefix_matching_rows": 0.0,
+    "red_total_matching": 0,
+    "channels": [
+      {
+        "shape": [
+          1,
+          384,
+          640
+        ],
+        "finite": true,
+        "max_abs": 0.00034171342849731445,
+        "rmse": 3.6660398260511177e-05,
+        "peak": 0.9999704360961914,
+        "db_peak": 88.71579963513467,
+        "db_unit": 88.71605642773633
+      },
+      {
+        "shape": [
+          1,
+          384,
+          640
+        ],
+        "finite": true,
+        "max_abs": 0.00037044286727905273,
+        "rmse": 3.4331319931365567e-05,
+        "peak": 0.9921875596046448,
+        "db_peak": 89.21806552786164,
+        "db_unit": 89.286189979904
+      },
+      {
+        "shape": [
+          1,
+          384,
+          640
+        ],
+        "finite": true,
+        "max_abs": 0.000428617000579834,
+        "rmse": 4.850667131608703e-05,
+        "peak": 0.9999704360961914,
+        "db_peak": 86.28371374813045,
+        "db_unit": 86.28397054073213
+      }
+    ]
+  },
+  "admitted_55db": true,
+  "status": "completed"
+}

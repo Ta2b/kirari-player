@@ -1,0 +1,7192 @@
+{
+  "inventory_sha256": "853cf3b522391046c4471a9cb05b1e20c6d9f885411c1db98775de3edfefda93",
+  "models": {
+    "onnx/2x_AnimeJaNai_HD_V3.1Sharp1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx": {
+      "pins": {
+        "input": [
+          1,
+          3,
+          1080,
+          1920
+        ]
+      },
+      "method": "span_1080p_node_receipt",
+      "error": null,
+      "fixed": {
+        "onnx/2x_AnimeJaNai_HD_V3.1Sharp1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx:graph/41": {
+          "input": [
+            1,
+            12,
+            540,
+            960
+          ],
+          "output": [
+            1,
+            64,
+            540,
+            960
+          ]
+        },
+        "onnx/2x_AnimeJaNai_HD_V3.1Sharp1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx:graph/42": {
+          "input": [
+            1,
+            64,
+            540,
+            960
+          ],
+          "output": [
+            1,
+            64,
+            540,
+            960
+          ]
+        },
+        "onnx/2x_AnimeJaNai_HD_V3.1Sharp1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx:graph/44": {
+          "input": [
+            1,
+            64,
+            540,
+            960
+          ],
+          "output": [
+            1,
+            64,
+            540,
+            960
+          ]
+        },
+        "onnx/2x_AnimeJaNai_HD_V3.1Sharp1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx:graph/46": {
+          "input": [
+            1,
+            64,
+            540,
+            960
+          ],
+          "output": [
+            1,
+            64,
+            540,
+            960
+          ]
+        },
+        "onnx/2x_AnimeJaNai_HD_V3.1Sharp1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx:graph/48": {
+          "input": [
+            1,
+            64,
+            540,
+            960
+          ],
+          "output": [
+            1,
+            64,
+            540,
+            960
+          ]
+        },
+        "onnx/2x_AnimeJaNai_HD_V3.1Sharp1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx:graph/51": {
+          "input": [
+            1,
+            64,
+            540,
+            960
+          ],
+          "output": [
+            1,
+            64,
+            540,
+            960
+          ]
+        },
+        "onnx/2x_AnimeJaNai_HD_V3.1Sharp1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx:graph/53": {
+          "input": [
+            1,
+            64,
+            540,
+            960
+          ],
+          "output": [
+            1,
+            64,
+            540,
+            960
+          ]
+        },
+        "onnx/2x_AnimeJaNai_HD_V3.1Sharp1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx:graph/55": {
+          "input": [
+            1,
+            64,
+            540,
+            960
+          ],
+          "output": [
+            1,
+            64,
+            540,
+            960
+          ]
+        },
+        "onnx/2x_AnimeJaNai_HD_V3.1Sharp1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx:graph/57": {
+          "input": [
+            1,
+            64,
+            540,
+            960
+          ],
+          "output": [
+            1,
+            64,
+            540,
+            960
+          ]
+        },
+        "onnx/2x_AnimeJaNai_HD_V3.1Sharp1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx:graph/60": {
+          "input": [
+            1,
+            64,
+            540,
+            960
+          ],
+          "output": [
+            1,
+            64,
+            540,
+            960
+          ]
+        },
+        "onnx/2x_AnimeJaNai_HD_V3.1Sharp1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx:graph/62": {
+          "input": [
+            1,
+            64,
+            540,
+            960
+          ],
+          "output": [
+            1,
+            64,
+            540,
+            960
+          ]
+        },
+        "onnx/2x_AnimeJaNai_HD_V3.1Sharp1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx:graph/64": {
+          "input": [
+            1,
+            64,
+            540,
+            960
+          ],
+          "output": [
+            1,
+            64,
+            540,
+            960
+          ]
+        },
+        "onnx/2x_AnimeJaNai_HD_V3.1Sharp1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx:graph/66": {
+          "input": [
+            1,
+            64,
+            540,
+            960
+          ],
+          "output": [
+            1,
+            64,
+            540,
+            960
+          ]
+        },
+        "onnx/2x_AnimeJaNai_HD_V3.1Sharp1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx:graph/69": {
+          "input": [
+            1,
+            64,
+            540,
+            960
+          ],
+          "output": [
+            1,
+            64,
+            540,
+            960
+          ]
+        },
+        "onnx/2x_AnimeJaNai_HD_V3.1Sharp1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx:graph/71": {
+          "input": [
+            1,
+            64,
+            540,
+            960
+          ],
+          "output": [
+            1,
+            64,
+            540,
+            960
+          ]
+        },
+        "onnx/2x_AnimeJaNai_HD_V3.1Sharp1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx:graph/73": {
+          "input": [
+            1,
+            64,
+            540,
+            960
+          ],
+          "output": [
+            1,
+            64,
+            540,
+            960
+          ]
+        },
+        "onnx/2x_AnimeJaNai_HD_V3.1Sharp1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx:graph/75": {
+          "input": [
+            1,
+            64,
+            540,
+            960
+          ],
+          "output": [
+            1,
+            64,
+            540,
+            960
+          ]
+        },
+        "onnx/2x_AnimeJaNai_HD_V3.1Sharp1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx:graph/78": {
+          "input": [
+            1,
+            64,
+            540,
+            960
+          ],
+          "output": [
+            1,
+            64,
+            540,
+            960
+          ]
+        },
+        "onnx/2x_AnimeJaNai_HD_V3.1Sharp1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx:graph/80": {
+          "input": [
+            1,
+            64,
+            540,
+            960
+          ],
+          "output": [
+            1,
+            64,
+            540,
+            960
+          ]
+        },
+        "onnx/2x_AnimeJaNai_HD_V3.1Sharp1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx:graph/82": {
+          "input": [
+            1,
+            64,
+            540,
+            960
+          ],
+          "output": [
+            1,
+            64,
+            540,
+            960
+          ]
+        },
+        "onnx/2x_AnimeJaNai_HD_V3.1Sharp1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx:graph/84": {
+          "input": [
+            1,
+            64,
+            540,
+            960
+          ],
+          "output": [
+            1,
+            64,
+            540,
+            960
+          ]
+        },
+        "onnx/2x_AnimeJaNai_HD_V3.1Sharp1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx:graph/87": {
+          "input": [
+            1,
+            64,
+            540,
+            960
+          ],
+          "output": [
+            1,
+            64,
+            540,
+            960
+          ]
+        },
+        "onnx/2x_AnimeJaNai_HD_V3.1Sharp1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx:graph/89": {
+          "input": [
+            1,
+            64,
+            540,
+            960
+          ],
+          "output": [
+            1,
+            64,
+            540,
+            960
+          ]
+        },
+        "onnx/2x_AnimeJaNai_HD_V3.1Sharp1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx:graph/91": {
+          "input": [
+            1,
+            64,
+            540,
+            960
+          ],
+          "output": [
+            1,
+            64,
+            540,
+            960
+          ]
+        },
+        "onnx/2x_AnimeJaNai_HD_V3.1Sharp1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx:graph/93": {
+          "input": [
+            1,
+            64,
+            540,
+            960
+          ],
+          "output": [
+            1,
+            64,
+            540,
+            960
+          ]
+        },
+        "onnx/2x_AnimeJaNai_HD_V3.1Sharp1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx:graph/96": {
+          "input": [
+            1,
+            64,
+            540,
+            960
+          ],
+          "output": [
+            1,
+            64,
+            540,
+            960
+          ]
+        },
+        "onnx/2x_AnimeJaNai_HD_V3.1Sharp1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx:graph/98": {
+          "input": [
+            1,
+            64,
+            540,
+            960
+          ],
+          "output": [
+            1,
+            64,
+            540,
+            960
+          ]
+        },
+        "onnx/2x_AnimeJaNai_HD_V3.1Sharp1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx:graph/100": {
+          "input": [
+            1,
+            64,
+            540,
+            960
+          ],
+          "output": [
+            1,
+            64,
+            540,
+            960
+          ]
+        },
+        "onnx/2x_AnimeJaNai_HD_V3.1Sharp1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx:graph/102": {
+          "input": [
+            1,
+            64,
+            540,
+            960
+          ],
+          "output": [
+            1,
+            64,
+            540,
+            960
+          ]
+        },
+        "onnx/2x_AnimeJaNai_HD_V3.1Sharp1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx:graph/105": {
+          "input": [
+            1,
+            64,
+            540,
+            960
+          ],
+          "output": [
+            1,
+            64,
+            540,
+            960
+          ]
+        },
+        "onnx/2x_AnimeJaNai_HD_V3.1Sharp1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx:graph/107": {
+          "input": [
+            1,
+            64,
+            540,
+            960
+          ],
+          "output": [
+            1,
+            64,
+            540,
+            960
+          ]
+        },
+        "onnx/2x_AnimeJaNai_HD_V3.1Sharp1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx:graph/109": {
+          "input": [
+            1,
+            64,
+            540,
+            960
+          ],
+          "output": [
+            1,
+            64,
+            540,
+            960
+          ]
+        },
+        "onnx/2x_AnimeJaNai_HD_V3.1Sharp1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx:graph/111": {
+          "input": [
+            1,
+            64,
+            540,
+            960
+          ],
+          "output": [
+            1,
+            64,
+            540,
+            960
+          ]
+        },
+        "onnx/2x_AnimeJaNai_HD_V3.1Sharp1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx:graph/115": {
+          "input": [
+            1,
+            256,
+            540,
+            960
+          ],
+          "output": [
+            1,
+            64,
+            540,
+            960
+          ]
+        },
+        "onnx/2x_AnimeJaNai_HD_V3.1Sharp1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx:graph/116": {
+          "input": [
+            1,
+            64,
+            540,
+            960
+          ],
+          "output": [
+            1,
+            48,
+            540,
+            960
+          ]
+        }
+      },
+      "count": 35
+    },
+    "onnx/2x_AnimeJaNai_HD_V3.1Sharp1_Performance_SPANF3_b5f48_unshuffle_fp16.onnx": {
+      "pins": {
+        "input": [
+          1,
+          3,
+          1080,
+          1920
+        ]
+      },
+      "method": "span_1080p_node_receipt",
+      "error": null,
+      "fixed": {
+        "onnx/2x_AnimeJaNai_HD_V3.1Sharp1_Performance_SPANF3_b5f48_unshuffle_fp16.onnx:graph/41": {
+          "input": [
+            1,
+            12,
+            540,
+            960
+          ],
+          "output": [
+            1,
+            48,
+            540,
+            960
+          ]
+        },
+        "onnx/2x_AnimeJaNai_HD_V3.1Sharp1_Performance_SPANF3_b5f48_unshuffle_fp16.onnx:graph/42": {
+          "input": [
+            1,
+            48,
+            540,
+            960
+          ],
+          "output": [
+            1,
+            48,
+            540,
+            960
+          ]
+        },
+        "onnx/2x_AnimeJaNai_HD_V3.1Sharp1_Performance_SPANF3_b5f48_unshuffle_fp16.onnx:graph/44": {
+          "input": [
+            1,
+            48,
+            540,
+            960
+          ],
+          "output": [
+            1,
+            48,
+            540,
+            960
+          ]
+        },
+        "onnx/2x_AnimeJaNai_HD_V3.1Sharp1_Performance_SPANF3_b5f48_unshuffle_fp16.onnx:graph/46": {
+          "input": [
+            1,
+            48,
+            540,
+            960
+          ],
+          "output": [
+            1,
+            48,
+            540,
+            960
+          ]
+        },
+        "onnx/2x_AnimeJaNai_HD_V3.1Sharp1_Performance_SPANF3_b5f48_unshuffle_fp16.onnx:graph/48": {
+          "input": [
+            1,
+            48,
+            540,
+            960
+          ],
+          "output": [
+            1,
+            48,
+            540,
+            960
+          ]
+        },
+        "onnx/2x_AnimeJaNai_HD_V3.1Sharp1_Performance_SPANF3_b5f48_unshuffle_fp16.onnx:graph/51": {
+          "input": [
+            1,
+            48,
+            540,
+            960
+          ],
+          "output": [
+            1,
+            48,
+            540,
+            960
+          ]
+        },
+        "onnx/2x_AnimeJaNai_HD_V3.1Sharp1_Performance_SPANF3_b5f48_unshuffle_fp16.onnx:graph/53": {
+          "input": [
+            1,
+            48,
+            540,
+            960
+          ],
+          "output": [
+            1,
+            48,
+            540,
+            960
+          ]
+        },
+        "onnx/2x_AnimeJaNai_HD_V3.1Sharp1_Performance_SPANF3_b5f48_unshuffle_fp16.onnx:graph/55": {
+          "input": [
+            1,
+            48,
+            540,
+            960
+          ],
+          "output": [
+            1,
+            48,
+            540,
+            960
+          ]
+        },
+        "onnx/2x_AnimeJaNai_HD_V3.1Sharp1_Performance_SPANF3_b5f48_unshuffle_fp16.onnx:graph/57": {
+          "input": [
+            1,
+            48,
+            540,
+            960
+          ],
+          "output": [
+            1,
+            48,
+            540,
+            960
+          ]
+        },
+        "onnx/2x_AnimeJaNai_HD_V3.1Sharp1_Performance_SPANF3_b5f48_unshuffle_fp16.onnx:graph/60": {
+          "input": [
+            1,
+            48,
+            540,
+            960
+          ],
+          "output": [
+            1,
+            48,
+            540,
+            960
+          ]
+        },
+        "onnx/2x_AnimeJaNai_HD_V3.1Sharp1_Performance_SPANF3_b5f48_unshuffle_fp16.onnx:graph/62": {
+          "input": [
+            1,
+            48,
+            540,
+            960
+          ],
+          "output": [
+            1,
+            48,
+            540,
+            960
+          ]
+        },
+        "onnx/2x_AnimeJaNai_HD_V3.1Sharp1_Performance_SPANF3_b5f48_unshuffle_fp16.onnx:graph/64": {
+          "input": [
+            1,
+            48,
+            540,
+            960
+          ],
+          "output": [
+            1,
+            48,
+            540,
+            960
+          ]
+        },
+        "onnx/2x_AnimeJaNai_HD_V3.1Sharp1_Performance_SPANF3_b5f48_unshuffle_fp16.onnx:graph/66": {
+          "input": [
+            1,
+            48,
+            540,
+            960
+          ],
+          "output": [
+            1,
+            48,
+            540,
+            960
+          ]
+        },
+        "onnx/2x_AnimeJaNai_HD_V3.1Sharp1_Performance_SPANF3_b5f48_unshuffle_fp16.onnx:graph/69": {
+          "input": [
+            1,
+            48,
+            540,
+            960
+          ],
+          "output": [
+            1,
+            48,
+            540,
+            960
+          ]
+        },
+        "onnx/2x_AnimeJaNai_HD_V3.1Sharp1_Performance_SPANF3_b5f48_unshuffle_fp16.onnx:graph/71": {
+          "input": [
+            1,
+            48,
+            540,
+            960
+          ],
+          "output": [
+            1,
+            48,
+            540,
+            960
+          ]
+        },
+        "onnx/2x_AnimeJaNai_HD_V3.1Sharp1_Performance_SPANF3_b5f48_unshuffle_fp16.onnx:graph/73": {
+          "input": [
+            1,
+            48,
+            540,
+            960
+          ],
+          "output": [
+            1,
+            48,
+            540,
+            960
+          ]
+        },
+        "onnx/2x_AnimeJaNai_HD_V3.1Sharp1_Performance_SPANF3_b5f48_unshuffle_fp16.onnx:graph/75": {
+          "input": [
+            1,
+            48,
+            540,
+            960
+          ],
+          "output": [
+            1,
+            48,
+            540,
+            960
+          ]
+        },
+        "onnx/2x_AnimeJaNai_HD_V3.1Sharp1_Performance_SPANF3_b5f48_unshuffle_fp16.onnx:graph/78": {
+          "input": [
+            1,
+            48,
+            540,
+            960
+          ],
+          "output": [
+            1,
+            48,
+            540,
+            960
+          ]
+        },
+        "onnx/2x_AnimeJaNai_HD_V3.1Sharp1_Performance_SPANF3_b5f48_unshuffle_fp16.onnx:graph/80": {
+          "input": [
+            1,
+            48,
+            540,
+            960
+          ],
+          "output": [
+            1,
+            48,
+            540,
+            960
+          ]
+        },
+        "onnx/2x_AnimeJaNai_HD_V3.1Sharp1_Performance_SPANF3_b5f48_unshuffle_fp16.onnx:graph/82": {
+          "input": [
+            1,
+            48,
+            540,
+            960
+          ],
+          "output": [
+            1,
+            48,
+            540,
+            960
+          ]
+        },
+        "onnx/2x_AnimeJaNai_HD_V3.1Sharp1_Performance_SPANF3_b5f48_unshuffle_fp16.onnx:graph/84": {
+          "input": [
+            1,
+            48,
+            540,
+            960
+          ],
+          "output": [
+            1,
+            48,
+            540,
+            960
+          ]
+        },
+        "onnx/2x_AnimeJaNai_HD_V3.1Sharp1_Performance_SPANF3_b5f48_unshuffle_fp16.onnx:graph/88": {
+          "input": [
+            1,
+            192,
+            540,
+            960
+          ],
+          "output": [
+            1,
+            48,
+            540,
+            960
+          ]
+        },
+        "onnx/2x_AnimeJaNai_HD_V3.1Sharp1_Performance_SPANF3_b5f48_unshuffle_fp16.onnx:graph/89": {
+          "input": [
+            1,
+            48,
+            540,
+            960
+          ],
+          "output": [
+            1,
+            48,
+            540,
+            960
+          ]
+        }
+      },
+      "count": 23
+    },
+    "onnx/2x_AnimeJaNai_HD_V3.1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx": {
+      "pins": {
+        "input": [
+          1,
+          3,
+          1080,
+          1920
+        ]
+      },
+      "method": "span_1080p_node_receipt",
+      "error": null,
+      "fixed": {
+        "onnx/2x_AnimeJaNai_HD_V3.1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx:graph/41": {
+          "input": [
+            1,
+            12,
+            540,
+            960
+          ],
+          "output": [
+            1,
+            64,
+            540,
+            960
+          ]
+        },
+        "onnx/2x_AnimeJaNai_HD_V3.1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx:graph/42": {
+          "input": [
+            1,
+            64,
+            540,
+            960
+          ],
+          "output": [
+            1,
+            64,
+            540,
+            960
+          ]
+        },
+        "onnx/2x_AnimeJaNai_HD_V3.1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx:graph/44": {
+          "input": [
+            1,
+            64,
+            540,
+            960
+          ],
+          "output": [
+            1,
+            64,
+            540,
+            960
+          ]
+        },
+        "onnx/2x_AnimeJaNai_HD_V3.1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx:graph/46": {
+          "input": [
+            1,
+            64,
+            540,
+            960
+          ],
+          "output": [
+            1,
+            64,
+            540,
+            960
+          ]
+        },
+        "onnx/2x_AnimeJaNai_HD_V3.1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx:graph/48": {
+          "input": [
+            1,
+            64,
+            540,
+            960
+          ],
+          "output": [
+            1,
+            64,
+            540,
+            960
+          ]
+        },
+        "onnx/2x_AnimeJaNai_HD_V3.1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx:graph/51": {
+          "input": [
+            1,
+            64,
+            540,
+            960
+          ],
+          "output": [
+            1,
+            64,
+            540,
+            960
+          ]
+        },
+        "onnx/2x_AnimeJaNai_HD_V3.1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx:graph/53": {
+          "input": [
+            1,
+            64,
+            540,
+            960
+          ],
+          "output": [
+            1,
+            64,
+            540,
+            960
+          ]
+        },
+        "onnx/2x_AnimeJaNai_HD_V3.1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx:graph/55": {
+          "input": [
+            1,
+            64,
+            540,
+            960
+          ],
+          "output": [
+            1,
+            64,
+            540,
+            960
+          ]
+        },
+        "onnx/2x_AnimeJaNai_HD_V3.1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx:graph/57": {
+          "input": [
+            1,
+            64,
+            540,
+            960
+          ],
+          "output": [
+            1,
+            64,
+            540,
+            960
+          ]
+        },
+        "onnx/2x_AnimeJaNai_HD_V3.1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx:graph/60": {
+          "input": [
+            1,
+            64,
+            540,
+            960
+          ],
+          "output": [
+            1,
+            64,
+            540,
+            960
+          ]
+        },
+        "onnx/2x_AnimeJaNai_HD_V3.1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx:graph/62": {
+          "input": [
+            1,
+            64,
+            540,
+            960
+          ],
+          "output": [
+            1,
+            64,
+            540,
+            960
+          ]
+        },
+        "onnx/2x_AnimeJaNai_HD_V3.1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx:graph/64": {
+          "input": [
+            1,
+            64,
+            540,
+            960
+          ],
+          "output": [
+            1,
+            64,
+            540,
+            960
+          ]
+        },
+        "onnx/2x_AnimeJaNai_HD_V3.1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx:graph/66": {
+          "input": [
+            1,
+            64,
+            540,
+            960
+          ],
+          "output": [
+            1,
+            64,
+            540,
+            960
+          ]
+        },
+        "onnx/2x_AnimeJaNai_HD_V3.1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx:graph/69": {
+          "input": [
+            1,
+            64,
+            540,
+            960
+          ],
+          "output": [
+            1,
+            64,
+            540,
+            960
+          ]
+        },
+        "onnx/2x_AnimeJaNai_HD_V3.1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx:graph/71": {
+          "input": [
+            1,
+            64,
+            540,
+            960
+          ],
+          "output": [
+            1,
+            64,
+            540,
+            960
+          ]
+        },
+        "onnx/2x_AnimeJaNai_HD_V3.1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx:graph/73": {
+          "input": [
+            1,
+            64,
+            540,
+            960
+          ],
+          "output": [
+            1,
+            64,
+            540,
+            960
+          ]
+        },
+        "onnx/2x_AnimeJaNai_HD_V3.1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx:graph/75": {
+          "input": [
+            1,
+            64,
+            540,
+            960
+          ],
+          "output": [
+            1,
+            64,
+            540,
+            960
+          ]
+        },
+        "onnx/2x_AnimeJaNai_HD_V3.1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx:graph/78": {
+          "input": [
+            1,
+            64,
+            540,
+            960
+          ],
+          "output": [
+            1,
+            64,
+            540,
+            960
+          ]
+        },
+        "onnx/2x_AnimeJaNai_HD_V3.1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx:graph/80": {
+          "input": [
+            1,
+            64,
+            540,
+            960
+          ],
+          "output": [
+            1,
+            64,
+            540,
+            960
+          ]
+        },
+        "onnx/2x_AnimeJaNai_HD_V3.1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx:graph/82": {
+          "input": [
+            1,
+            64,
+            540,
+            960
+          ],
+          "output": [
+            1,
+            64,
+            540,
+            960
+          ]
+        },
+        "onnx/2x_AnimeJaNai_HD_V3.1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx:graph/84": {
+          "input": [
+            1,
+            64,
+            540,
+            960
+          ],
+          "output": [
+            1,
+            64,
+            540,
+            960
+          ]
+        },
+        "onnx/2x_AnimeJaNai_HD_V3.1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx:graph/87": {
+          "input": [
+            1,
+            64,
+            540,
+            960
+          ],
+          "output": [
+            1,
+            64,
+            540,
+            960
+          ]
+        },
+        "onnx/2x_AnimeJaNai_HD_V3.1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx:graph/89": {
+          "input": [
+            1,
+            64,
+            540,
+            960
+          ],
+          "output": [
+            1,
+            64,
+            540,
+            960
+          ]
+        },
+        "onnx/2x_AnimeJaNai_HD_V3.1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx:graph/91": {
+          "input": [
+            1,
+            64,
+            540,
+            960
+          ],
+          "output": [
+            1,
+            64,
+            540,
+            960
+          ]
+        },
+        "onnx/2x_AnimeJaNai_HD_V3.1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx:graph/93": {
+          "input": [
+            1,
+            64,
+            540,
+            960
+          ],
+          "output": [
+            1,
+            64,
+            540,
+            960
+          ]
+        },
+        "onnx/2x_AnimeJaNai_HD_V3.1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx:graph/96": {
+          "input": [
+            1,
+            64,
+            540,
+            960
+          ],
+          "output": [
+            1,
+            64,
+            540,
+            960
+          ]
+        },
+        "onnx/2x_AnimeJaNai_HD_V3.1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx:graph/98": {
+          "input": [
+            1,
+            64,
+            540,
+            960
+          ],
+          "output": [
+            1,
+            64,
+            540,
+            960
+          ]
+        },
+        "onnx/2x_AnimeJaNai_HD_V3.1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx:graph/100": {
+          "input": [
+            1,
+            64,
+            540,
+            960
+          ],
+          "output": [
+            1,
+            64,
+            540,
+            960
+          ]
+        },
+        "onnx/2x_AnimeJaNai_HD_V3.1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx:graph/102": {
+          "input": [
+            1,
+            64,
+            540,
+            960
+          ],
+          "output": [
+            1,
+            64,
+            540,
+            960
+          ]
+        },
+        "onnx/2x_AnimeJaNai_HD_V3.1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx:graph/105": {
+          "input": [
+            1,
+            64,
+            540,
+            960
+          ],
+          "output": [
+            1,
+            64,
+            540,
+            960
+          ]
+        },
+        "onnx/2x_AnimeJaNai_HD_V3.1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx:graph/107": {
+          "input": [
+            1,
+            64,
+            540,
+            960
+          ],
+          "output": [
+            1,
+            64,
+            540,
+            960
+          ]
+        },
+        "onnx/2x_AnimeJaNai_HD_V3.1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx:graph/109": {
+          "input": [
+            1,
+            64,
+            540,
+            960
+          ],
+          "output": [
+            1,
+            64,
+            540,
+            960
+          ]
+        },
+        "onnx/2x_AnimeJaNai_HD_V3.1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx:graph/111": {
+          "input": [
+            1,
+            64,
+            540,
+            960
+          ],
+          "output": [
+            1,
+            64,
+            540,
+            960
+          ]
+        },
+        "onnx/2x_AnimeJaNai_HD_V3.1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx:graph/115": {
+          "input": [
+            1,
+            256,
+            540,
+            960
+          ],
+          "output": [
+            1,
+            64,
+            540,
+            960
+          ]
+        },
+        "onnx/2x_AnimeJaNai_HD_V3.1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx:graph/116": {
+          "input": [
+            1,
+            64,
+            540,
+            960
+          ],
+          "output": [
+            1,
+            48,
+            540,
+            960
+          ]
+        }
+      },
+      "count": 35
+    },
+    "onnx/2x_AnimeJaNai_HD_V3.1_Performance_SPANF3_b5f48_unshuffle_fp16.onnx": {
+      "pins": {
+        "input": [
+          1,
+          3,
+          1080,
+          1920
+        ]
+      },
+      "method": "span_1080p_node_receipt",
+      "error": null,
+      "fixed": {
+        "onnx/2x_AnimeJaNai_HD_V3.1_Performance_SPANF3_b5f48_unshuffle_fp16.onnx:graph/41": {
+          "input": [
+            1,
+            12,
+            540,
+            960
+          ],
+          "output": [
+            1,
+            48,
+            540,
+            960
+          ]
+        },
+        "onnx/2x_AnimeJaNai_HD_V3.1_Performance_SPANF3_b5f48_unshuffle_fp16.onnx:graph/42": {
+          "input": [
+            1,
+            48,
+            540,
+            960
+          ],
+          "output": [
+            1,
+            48,
+            540,
+            960
+          ]
+        },
+        "onnx/2x_AnimeJaNai_HD_V3.1_Performance_SPANF3_b5f48_unshuffle_fp16.onnx:graph/44": {
+          "input": [
+            1,
+            48,
+            540,
+            960
+          ],
+          "output": [
+            1,
+            48,
+            540,
+            960
+          ]
+        },
+        "onnx/2x_AnimeJaNai_HD_V3.1_Performance_SPANF3_b5f48_unshuffle_fp16.onnx:graph/46": {
+          "input": [
+            1,
+            48,
+            540,
+            960
+          ],
+          "output": [
+            1,
+            48,
+            540,
+            960
+          ]
+        },
+        "onnx/2x_AnimeJaNai_HD_V3.1_Performance_SPANF3_b5f48_unshuffle_fp16.onnx:graph/48": {
+          "input": [
+            1,
+            48,
+            540,
+            960
+          ],
+          "output": [
+            1,
+            48,
+            540,
+            960
+          ]
+        },
+        "onnx/2x_AnimeJaNai_HD_V3.1_Performance_SPANF3_b5f48_unshuffle_fp16.onnx:graph/51": {
+          "input": [
+            1,
+            48,
+            540,
+            960
+          ],
+          "output": [
+            1,
+            48,
+            540,
+            960
+          ]
+        },
+        "onnx/2x_AnimeJaNai_HD_V3.1_Performance_SPANF3_b5f48_unshuffle_fp16.onnx:graph/53": {
+          "input": [
+            1,
+            48,
+            540,
+            960
+          ],
+          "output": [
+            1,
+            48,
+            540,
+            960
+          ]
+        },
+        "onnx/2x_AnimeJaNai_HD_V3.1_Performance_SPANF3_b5f48_unshuffle_fp16.onnx:graph/55": {
+          "input": [
+            1,
+            48,
+            540,
+            960
+          ],
+          "output": [
+            1,
+            48,
+            540,
+            960
+          ]
+        },
+        "onnx/2x_AnimeJaNai_HD_V3.1_Performance_SPANF3_b5f48_unshuffle_fp16.onnx:graph/57": {
+          "input": [
+            1,
+            48,
+            540,
+            960
+          ],
+          "output": [
+            1,
+            48,
+            540,
+            960
+          ]
+        },
+        "onnx/2x_AnimeJaNai_HD_V3.1_Performance_SPANF3_b5f48_unshuffle_fp16.onnx:graph/60": {
+          "input": [
+            1,
+            48,
+            540,
+            960
+          ],
+          "output": [
+            1,
+            48,
+            540,
+            960
+          ]
+        },
+        "onnx/2x_AnimeJaNai_HD_V3.1_Performance_SPANF3_b5f48_unshuffle_fp16.onnx:graph/62": {
+          "input": [
+            1,
+            48,
+            540,
+            960
+          ],
+          "output": [
+            1,
+            48,
+            540,
+            960
+          ]
+        },
+        "onnx/2x_AnimeJaNai_HD_V3.1_Performance_SPANF3_b5f48_unshuffle_fp16.onnx:graph/64": {
+          "input": [
+            1,
+            48,
+            540,
+            960
+          ],
+          "output": [
+            1,
+            48,
+            540,
+            960
+          ]
+        },
+        "onnx/2x_AnimeJaNai_HD_V3.1_Performance_SPANF3_b5f48_unshuffle_fp16.onnx:graph/66": {
+          "input": [
+            1,
+            48,
+            540,
+            960
+          ],
+          "output": [
+            1,
+            48,
+            540,
+            960
+          ]
+        },
+        "onnx/2x_AnimeJaNai_HD_V3.1_Performance_SPANF3_b5f48_unshuffle_fp16.onnx:graph/69": {
+          "input": [
+            1,
+            48,
+            540,
+            960
+          ],
+          "output": [
+            1,
+            48,
+            540,
+            960
+          ]
+        },
+        "onnx/2x_AnimeJaNai_HD_V3.1_Performance_SPANF3_b5f48_unshuffle_fp16.onnx:graph/71": {
+          "input": [
+            1,
+            48,
+            540,
+            960
+          ],
+          "output": [
+            1,
+            48,
+            540,
+            960
+          ]
+        },
+        "onnx/2x_AnimeJaNai_HD_V3.1_Performance_SPANF3_b5f48_unshuffle_fp16.onnx:graph/73": {
+          "input": [
+            1,
+            48,
+            540,
+            960
+          ],
+          "output": [
+            1,
+            48,
+            540,
+            960
+          ]
+        },
+        "onnx/2x_AnimeJaNai_HD_V3.1_Performance_SPANF3_b5f48_unshuffle_fp16.onnx:graph/75": {
+          "input": [
+            1,
+            48,
+            540,
+            960
+          ],
+          "output": [
+            1,
+            48,
+            540,
+            960
+          ]
+        },
+        "onnx/2x_AnimeJaNai_HD_V3.1_Performance_SPANF3_b5f48_unshuffle_fp16.onnx:graph/78": {
+          "input": [
+            1,
+            48,
+            540,
+            960
+          ],
+          "output": [
+            1,
+            48,
+            540,
+            960
+          ]
+        },
+        "onnx/2x_AnimeJaNai_HD_V3.1_Performance_SPANF3_b5f48_unshuffle_fp16.onnx:graph/80": {
+          "input": [
+            1,
+            48,
+            540,
+            960
+          ],
+          "output": [
+            1,
+            48,
+            540,
+            960
+          ]
+        },
+        "onnx/2x_AnimeJaNai_HD_V3.1_Performance_SPANF3_b5f48_unshuffle_fp16.onnx:graph/82": {
+          "input": [
+            1,
+            48,
+            540,
+            960
+          ],
+          "output": [
+            1,
+            48,
+            540,
+            960
+          ]
+        },
+        "onnx/2x_AnimeJaNai_HD_V3.1_Performance_SPANF3_b5f48_unshuffle_fp16.onnx:graph/84": {
+          "input": [
+            1,
+            48,
+            540,
+            960
+          ],
+          "output": [
+            1,
+            48,
+            540,
+            960
+          ]
+        },
+        "onnx/2x_AnimeJaNai_HD_V3.1_Performance_SPANF3_b5f48_unshuffle_fp16.onnx:graph/88": {
+          "input": [
+            1,
+            192,
+            540,
+            960
+          ],
+          "output": [
+            1,
+            48,
+            540,
+            960
+          ]
+        },
+        "onnx/2x_AnimeJaNai_HD_V3.1_Performance_SPANF3_b5f48_unshuffle_fp16.onnx:graph/89": {
+          "input": [
+            1,
+            48,
+            540,
+            960
+          ],
+          "output": [
+            1,
+            48,
+            540,
+            960
+          ]
+        }
+      },
+      "count": 23
+    },
+    "onnx/2x_ArtCNN_C4F16_rgb_fp16.onnx": {
+      "pins": {
+        "input": [
+          1,
+          3,
+          1080,
+          1920
+        ]
+      },
+      "method": "onnx_strict",
+      "error": null,
+      "fixed": {
+        "onnx/2x_ArtCNN_C4F16_rgb_fp16.onnx:graph/1": {
+          "input": [
+            1,
+            3,
+            1080,
+            1920
+          ],
+          "output": [
+            1,
+            1,
+            1080,
+            1920
+          ]
+        },
+        "onnx/2x_ArtCNN_C4F16_rgb_fp16.onnx:graph/5": {
+          "input": [
+            1,
+            1,
+            1080,
+            1920
+          ],
+          "output": [
+            1,
+            16,
+            1080,
+            1920
+          ]
+        },
+        "onnx/2x_ArtCNN_C4F16_rgb_fp16.onnx:graph/6": {
+          "input": [
+            1,
+            16,
+            1080,
+            1920
+          ],
+          "output": [
+            1,
+            16,
+            1080,
+            1920
+          ]
+        },
+        "onnx/2x_ArtCNN_C4F16_rgb_fp16.onnx:graph/8": {
+          "input": [
+            1,
+            16,
+            1080,
+            1920
+          ],
+          "output": [
+            1,
+            16,
+            1080,
+            1920
+          ]
+        },
+        "onnx/2x_ArtCNN_C4F16_rgb_fp16.onnx:graph/10": {
+          "input": [
+            1,
+            16,
+            1080,
+            1920
+          ],
+          "output": [
+            1,
+            16,
+            1080,
+            1920
+          ]
+        },
+        "onnx/2x_ArtCNN_C4F16_rgb_fp16.onnx:graph/12": {
+          "input": [
+            1,
+            16,
+            1080,
+            1920
+          ],
+          "output": [
+            1,
+            16,
+            1080,
+            1920
+          ]
+        },
+        "onnx/2x_ArtCNN_C4F16_rgb_fp16.onnx:graph/14": {
+          "input": [
+            1,
+            16,
+            1080,
+            1920
+          ],
+          "output": [
+            1,
+            16,
+            1080,
+            1920
+          ]
+        },
+        "onnx/2x_ArtCNN_C4F16_rgb_fp16.onnx:graph/16": {
+          "input": [
+            1,
+            16,
+            1080,
+            1920
+          ],
+          "output": [
+            1,
+            4,
+            1080,
+            1920
+          ]
+        }
+      },
+      "count": 8
+    },
+    "onnx/2x_ArtCNN_C4F32_rgb_fp16.onnx": {
+      "pins": {
+        "input": [
+          1,
+          3,
+          1080,
+          1920
+        ]
+      },
+      "method": "onnx_strict",
+      "error": null,
+      "fixed": {
+        "onnx/2x_ArtCNN_C4F32_rgb_fp16.onnx:graph/1": {
+          "input": [
+            1,
+            3,
+            1080,
+            1920
+          ],
+          "output": [
+            1,
+            1,
+            1080,
+            1920
+          ]
+        },
+        "onnx/2x_ArtCNN_C4F32_rgb_fp16.onnx:graph/5": {
+          "input": [
+            1,
+            1,
+            1080,
+            1920
+          ],
+          "output": [
+            1,
+            32,
+            1080,
+            1920
+          ]
+        },
+        "onnx/2x_ArtCNN_C4F32_rgb_fp16.onnx:graph/6": {
+          "input": [
+            1,
+            32,
+            1080,
+            1920
+          ],
+          "output": [
+            1,
+            32,
+            1080,
+            1920
+          ]
+        },
+        "onnx/2x_ArtCNN_C4F32_rgb_fp16.onnx:graph/8": {
+          "input": [
+            1,
+            32,
+            1080,
+            1920
+          ],
+          "output": [
+            1,
+            32,
+            1080,
+            1920
+          ]
+        },
+        "onnx/2x_ArtCNN_C4F32_rgb_fp16.onnx:graph/10": {
+          "input": [
+            1,
+            32,
+            1080,
+            1920
+          ],
+          "output": [
+            1,
+            32,
+            1080,
+            1920
+          ]
+        },
+        "onnx/2x_ArtCNN_C4F32_rgb_fp16.onnx:graph/12": {
+          "input": [
+            1,
+            32,
+            1080,
+            1920
+          ],
+          "output": [
+            1,
+            32,
+            1080,
+            1920
+          ]
+        },
+        "onnx/2x_ArtCNN_C4F32_rgb_fp16.onnx:graph/14": {
+          "input": [
+            1,
+            32,
+            1080,
+            1920
+          ],
+          "output": [
+            1,
+            32,
+            1080,
+            1920
+          ]
+        },
+        "onnx/2x_ArtCNN_C4F32_rgb_fp16.onnx:graph/16": {
+          "input": [
+            1,
+            32,
+            1080,
+            1920
+          ],
+          "output": [
+            1,
+            4,
+            1080,
+            1920
+          ]
+        }
+      },
+      "count": 8
+    },
+    "rife/distil_drba_v2_lite.onnx": {
+      "pins": {
+        "pair01": [
+          1,
+          7,
+          1088,
+          1920
+        ],
+        "pair12": [
+          1,
+          7,
+          1088,
+          1920
+        ]
+      },
+      "method": "onnx_strict",
+      "error": null,
+      "fixed": {
+        "rife/distil_drba_v2_lite.onnx:graph/36": {
+          "input": [
+            1,
+            3,
+            272,
+            480
+          ],
+          "output": [
+            1,
+            16,
+            136,
+            240
+          ]
+        },
+        "rife/distil_drba_v2_lite.onnx:graph/38": {
+          "input": [
+            1,
+            16,
+            136,
+            240
+          ],
+          "output": [
+            1,
+            16,
+            136,
+            240
+          ]
+        },
+        "rife/distil_drba_v2_lite.onnx:graph/40": {
+          "input": [
+            1,
+            16,
+            136,
+            240
+          ],
+          "output": [
+            1,
+            16,
+            136,
+            240
+          ]
+        },
+        "rife/distil_drba_v2_lite.onnx:graph/42": {
+          "input": [
+            1,
+            16,
+            136,
+            240
+          ],
+          "output": [
+            1,
+            16,
+            272,
+            480
+          ]
+        },
+        "rife/distil_drba_v2_lite.onnx:graph/47": {
+          "input": [
+            1,
+            3,
+            272,
+            480
+          ],
+          "output": [
+            1,
+            16,
+            136,
+            240
+          ]
+        },
+        "rife/distil_drba_v2_lite.onnx:graph/49": {
+          "input": [
+            1,
+            16,
+            136,
+            240
+          ],
+          "output": [
+            1,
+            16,
+            136,
+            240
+          ]
+        },
+        "rife/distil_drba_v2_lite.onnx:graph/51": {
+          "input": [
+            1,
+            16,
+            136,
+            240
+          ],
+          "output": [
+            1,
+            16,
+            136,
+            240
+          ]
+        },
+        "rife/distil_drba_v2_lite.onnx:graph/53": {
+          "input": [
+            1,
+            16,
+            136,
+            240
+          ],
+          "output": [
+            1,
+            16,
+            272,
+            480
+          ]
+        },
+        "rife/distil_drba_v2_lite.onnx:graph/58": {
+          "input": [
+            1,
+            3,
+            272,
+            480
+          ],
+          "output": [
+            1,
+            16,
+            136,
+            240
+          ]
+        },
+        "rife/distil_drba_v2_lite.onnx:graph/60": {
+          "input": [
+            1,
+            16,
+            136,
+            240
+          ],
+          "output": [
+            1,
+            16,
+            136,
+            240
+          ]
+        },
+        "rife/distil_drba_v2_lite.onnx:graph/62": {
+          "input": [
+            1,
+            16,
+            136,
+            240
+          ],
+          "output": [
+            1,
+            16,
+            136,
+            240
+          ]
+        },
+        "rife/distil_drba_v2_lite.onnx:graph/64": {
+          "input": [
+            1,
+            16,
+            136,
+            240
+          ],
+          "output": [
+            1,
+            16,
+            272,
+            480
+          ]
+        },
+        "rife/distil_drba_v2_lite.onnx:graph/114": {
+          "input": [
+            1,
+            58,
+            68,
+            120
+          ],
+          "output": [
+            1,
+            96,
+            34,
+            60
+          ]
+        },
+        "rife/distil_drba_v2_lite.onnx:graph/116": {
+          "input": [
+            1,
+            96,
+            34,
+            60
+          ],
+          "output": [
+            1,
+            192,
+            17,
+            30
+          ]
+        },
+        "rife/distil_drba_v2_lite.onnx:graph/118": {
+          "input": [
+            1,
+            192,
+            17,
+            30
+          ],
+          "output": [
+            1,
+            192,
+            17,
+            30
+          ]
+        },
+        "rife/distil_drba_v2_lite.onnx:graph/122": {
+          "input": [
+            1,
+            192,
+            17,
+            30
+          ],
+          "output": [
+            1,
+            192,
+            17,
+            30
+          ]
+        },
+        "rife/distil_drba_v2_lite.onnx:graph/126": {
+          "input": [
+            1,
+            192,
+            17,
+            30
+          ],
+          "output": [
+            1,
+            192,
+            17,
+            30
+          ]
+        },
+        "rife/distil_drba_v2_lite.onnx:graph/130": {
+          "input": [
+            1,
+            192,
+            17,
+            30
+          ],
+          "output": [
+            1,
+            192,
+            17,
+            30
+          ]
+        },
+        "rife/distil_drba_v2_lite.onnx:graph/134": {
+          "input": [
+            1,
+            192,
+            17,
+            30
+          ],
+          "output": [
+            1,
+            192,
+            17,
+            30
+          ]
+        },
+        "rife/distil_drba_v2_lite.onnx:graph/138": {
+          "input": [
+            1,
+            192,
+            17,
+            30
+          ],
+          "output": [
+            1,
+            192,
+            17,
+            30
+          ]
+        },
+        "rife/distil_drba_v2_lite.onnx:graph/142": {
+          "input": [
+            1,
+            192,
+            17,
+            30
+          ],
+          "output": [
+            1,
+            192,
+            17,
+            30
+          ]
+        },
+        "rife/distil_drba_v2_lite.onnx:graph/146": {
+          "input": [
+            1,
+            192,
+            17,
+            30
+          ],
+          "output": [
+            1,
+            192,
+            17,
+            30
+          ]
+        },
+        "rife/distil_drba_v2_lite.onnx:graph/150": {
+          "input": [
+            1,
+            192,
+            17,
+            30
+          ],
+          "output": [
+            1,
+            52,
+            34,
+            60
+          ]
+        },
+        "rife/distil_drba_v2_lite.onnx:graph/458": {
+          "input": [
+            1,
+            109,
+            136,
+            240
+          ],
+          "output": [
+            1,
+            64,
+            68,
+            120
+          ]
+        },
+        "rife/distil_drba_v2_lite.onnx:graph/460": {
+          "input": [
+            1,
+            64,
+            68,
+            120
+          ],
+          "output": [
+            1,
+            128,
+            34,
+            60
+          ]
+        },
+        "rife/distil_drba_v2_lite.onnx:graph/462": {
+          "input": [
+            1,
+            128,
+            34,
+            60
+          ],
+          "output": [
+            1,
+            128,
+            34,
+            60
+          ]
+        },
+        "rife/distil_drba_v2_lite.onnx:graph/466": {
+          "input": [
+            1,
+            128,
+            34,
+            60
+          ],
+          "output": [
+            1,
+            128,
+            34,
+            60
+          ]
+        },
+        "rife/distil_drba_v2_lite.onnx:graph/470": {
+          "input": [
+            1,
+            128,
+            34,
+            60
+          ],
+          "output": [
+            1,
+            128,
+            34,
+            60
+          ]
+        },
+        "rife/distil_drba_v2_lite.onnx:graph/474": {
+          "input": [
+            1,
+            128,
+            34,
+            60
+          ],
+          "output": [
+            1,
+            128,
+            34,
+            60
+          ]
+        },
+        "rife/distil_drba_v2_lite.onnx:graph/478": {
+          "input": [
+            1,
+            128,
+            34,
+            60
+          ],
+          "output": [
+            1,
+            128,
+            34,
+            60
+          ]
+        },
+        "rife/distil_drba_v2_lite.onnx:graph/482": {
+          "input": [
+            1,
+            128,
+            34,
+            60
+          ],
+          "output": [
+            1,
+            128,
+            34,
+            60
+          ]
+        },
+        "rife/distil_drba_v2_lite.onnx:graph/486": {
+          "input": [
+            1,
+            128,
+            34,
+            60
+          ],
+          "output": [
+            1,
+            128,
+            34,
+            60
+          ]
+        },
+        "rife/distil_drba_v2_lite.onnx:graph/490": {
+          "input": [
+            1,
+            128,
+            34,
+            60
+          ],
+          "output": [
+            1,
+            128,
+            34,
+            60
+          ]
+        },
+        "rife/distil_drba_v2_lite.onnx:graph/494": {
+          "input": [
+            1,
+            128,
+            34,
+            60
+          ],
+          "output": [
+            1,
+            52,
+            68,
+            120
+          ]
+        },
+        "rife/distil_drba_v2_lite.onnx:graph/780": {
+          "input": [
+            1,
+            109,
+            272,
+            480
+          ],
+          "output": [
+            1,
+            48,
+            136,
+            240
+          ]
+        },
+        "rife/distil_drba_v2_lite.onnx:graph/782": {
+          "input": [
+            1,
+            48,
+            136,
+            240
+          ],
+          "output": [
+            1,
+            96,
+            68,
+            120
+          ]
+        },
+        "rife/distil_drba_v2_lite.onnx:graph/784": {
+          "input": [
+            1,
+            96,
+            68,
+            120
+          ],
+          "output": [
+            1,
+            96,
+            68,
+            120
+          ]
+        },
+        "rife/distil_drba_v2_lite.onnx:graph/788": {
+          "input": [
+            1,
+            96,
+            68,
+            120
+          ],
+          "output": [
+            1,
+            96,
+            68,
+            120
+          ]
+        },
+        "rife/distil_drba_v2_lite.onnx:graph/792": {
+          "input": [
+            1,
+            96,
+            68,
+            120
+          ],
+          "output": [
+            1,
+            96,
+            68,
+            120
+          ]
+        },
+        "rife/distil_drba_v2_lite.onnx:graph/796": {
+          "input": [
+            1,
+            96,
+            68,
+            120
+          ],
+          "output": [
+            1,
+            96,
+            68,
+            120
+          ]
+        },
+        "rife/distil_drba_v2_lite.onnx:graph/800": {
+          "input": [
+            1,
+            96,
+            68,
+            120
+          ],
+          "output": [
+            1,
+            96,
+            68,
+            120
+          ]
+        },
+        "rife/distil_drba_v2_lite.onnx:graph/804": {
+          "input": [
+            1,
+            96,
+            68,
+            120
+          ],
+          "output": [
+            1,
+            96,
+            68,
+            120
+          ]
+        },
+        "rife/distil_drba_v2_lite.onnx:graph/808": {
+          "input": [
+            1,
+            96,
+            68,
+            120
+          ],
+          "output": [
+            1,
+            96,
+            68,
+            120
+          ]
+        },
+        "rife/distil_drba_v2_lite.onnx:graph/812": {
+          "input": [
+            1,
+            96,
+            68,
+            120
+          ],
+          "output": [
+            1,
+            96,
+            68,
+            120
+          ]
+        },
+        "rife/distil_drba_v2_lite.onnx:graph/816": {
+          "input": [
+            1,
+            96,
+            68,
+            120
+          ],
+          "output": [
+            1,
+            52,
+            136,
+            240
+          ]
+        }
+      },
+      "count": 45
+    },
+    "rife/distil_drba_v2_lite_s05.onnx": {
+      "pins": {
+        "pair01": [
+          1,
+          7,
+          2176,
+          3840
+        ],
+        "pair12": [
+          1,
+          7,
+          2176,
+          3840
+        ]
+      },
+      "method": "onnx_strict",
+      "error": null,
+      "fixed": {
+        "rife/distil_drba_v2_lite_s05.onnx:graph/36": {
+          "input": [
+            1,
+            3,
+            272,
+            480
+          ],
+          "output": [
+            1,
+            16,
+            136,
+            240
+          ]
+        },
+        "rife/distil_drba_v2_lite_s05.onnx:graph/38": {
+          "input": [
+            1,
+            16,
+            136,
+            240
+          ],
+          "output": [
+            1,
+            16,
+            136,
+            240
+          ]
+        },
+        "rife/distil_drba_v2_lite_s05.onnx:graph/40": {
+          "input": [
+            1,
+            16,
+            136,
+            240
+          ],
+          "output": [
+            1,
+            16,
+            136,
+            240
+          ]
+        },
+        "rife/distil_drba_v2_lite_s05.onnx:graph/42": {
+          "input": [
+            1,
+            16,
+            136,
+            240
+          ],
+          "output": [
+            1,
+            16,
+            272,
+            480
+          ]
+        },
+        "rife/distil_drba_v2_lite_s05.onnx:graph/47": {
+          "input": [
+            1,
+            3,
+            272,
+            480
+          ],
+          "output": [
+            1,
+            16,
+            136,
+            240
+          ]
+        },
+        "rife/distil_drba_v2_lite_s05.onnx:graph/49": {
+          "input": [
+            1,
+            16,
+            136,
+            240
+          ],
+          "output": [
+            1,
+            16,
+            136,
+            240
+          ]
+        },
+        "rife/distil_drba_v2_lite_s05.onnx:graph/51": {
+          "input": [
+            1,
+            16,
+            136,
+            240
+          ],
+          "output": [
+            1,
+            16,
+            136,
+            240
+          ]
+        },
+        "rife/distil_drba_v2_lite_s05.onnx:graph/53": {
+          "input": [
+            1,
+            16,
+            136,
+            240
+          ],
+          "output": [
+            1,
+            16,
+            272,
+            480
+          ]
+        },
+        "rife/distil_drba_v2_lite_s05.onnx:graph/58": {
+          "input": [
+            1,
+            3,
+            272,
+            480
+          ],
+          "output": [
+            1,
+            16,
+            136,
+            240
+          ]
+        },
+        "rife/distil_drba_v2_lite_s05.onnx:graph/60": {
+          "input": [
+            1,
+            16,
+            136,
+            240
+          ],
+          "output": [
+            1,
+            16,
+            136,
+            240
+          ]
+        },
+        "rife/distil_drba_v2_lite_s05.onnx:graph/62": {
+          "input": [
+            1,
+            16,
+            136,
+            240
+          ],
+          "output": [
+            1,
+            16,
+            136,
+            240
+          ]
+        },
+        "rife/distil_drba_v2_lite_s05.onnx:graph/64": {
+          "input": [
+            1,
+            16,
+            136,
+            240
+          ],
+          "output": [
+            1,
+            16,
+            272,
+            480
+          ]
+        },
+        "rife/distil_drba_v2_lite_s05.onnx:graph/114": {
+          "input": [
+            1,
+            58,
+            68,
+            120
+          ],
+          "output": [
+            1,
+            96,
+            34,
+            60
+          ]
+        },
+        "rife/distil_drba_v2_lite_s05.onnx:graph/116": {
+          "input": [
+            1,
+            96,
+            34,
+            60
+          ],
+          "output": [
+            1,
+            192,
+            17,
+            30
+          ]
+        },
+        "rife/distil_drba_v2_lite_s05.onnx:graph/118": {
+          "input": [
+            1,
+            192,
+            17,
+            30
+          ],
+          "output": [
+            1,
+            192,
+            17,
+            30
+          ]
+        },
+        "rife/distil_drba_v2_lite_s05.onnx:graph/122": {
+          "input": [
+            1,
+            192,
+            17,
+            30
+          ],
+          "output": [
+            1,
+            192,
+            17,
+            30
+          ]
+        },
+        "rife/distil_drba_v2_lite_s05.onnx:graph/126": {
+          "input": [
+            1,
+            192,
+            17,
+            30
+          ],
+          "output": [
+            1,
+            192,
+            17,
+            30
+          ]
+        },
+        "rife/distil_drba_v2_lite_s05.onnx:graph/130": {
+          "input": [
+            1,
+            192,
+            17,
+            30
+          ],
+          "output": [
+            1,
+            192,
+            17,
+            30
+          ]
+        },
+        "rife/distil_drba_v2_lite_s05.onnx:graph/134": {
+          "input": [
+            1,
+            192,
+            17,
+            30
+          ],
+          "output": [
+            1,
+            192,
+            17,
+            30
+          ]
+        },
+        "rife/distil_drba_v2_lite_s05.onnx:graph/138": {
+          "input": [
+            1,
+            192,
+            17,
+            30
+          ],
+          "output": [
+            1,
+            192,
+            17,
+            30
+          ]
+        },
+        "rife/distil_drba_v2_lite_s05.onnx:graph/142": {
+          "input": [
+            1,
+            192,
+            17,
+            30
+          ],
+          "output": [
+            1,
+            192,
+            17,
+            30
+          ]
+        },
+        "rife/distil_drba_v2_lite_s05.onnx:graph/146": {
+          "input": [
+            1,
+            192,
+            17,
+            30
+          ],
+          "output": [
+            1,
+            192,
+            17,
+            30
+          ]
+        },
+        "rife/distil_drba_v2_lite_s05.onnx:graph/150": {
+          "input": [
+            1,
+            192,
+            17,
+            30
+          ],
+          "output": [
+            1,
+            52,
+            34,
+            60
+          ]
+        },
+        "rife/distil_drba_v2_lite_s05.onnx:graph/458": {
+          "input": [
+            1,
+            109,
+            136,
+            240
+          ],
+          "output": [
+            1,
+            64,
+            68,
+            120
+          ]
+        },
+        "rife/distil_drba_v2_lite_s05.onnx:graph/460": {
+          "input": [
+            1,
+            64,
+            68,
+            120
+          ],
+          "output": [
+            1,
+            128,
+            34,
+            60
+          ]
+        },
+        "rife/distil_drba_v2_lite_s05.onnx:graph/462": {
+          "input": [
+            1,
+            128,
+            34,
+            60
+          ],
+          "output": [
+            1,
+            128,
+            34,
+            60
+          ]
+        },
+        "rife/distil_drba_v2_lite_s05.onnx:graph/466": {
+          "input": [
+            1,
+            128,
+            34,
+            60
+          ],
+          "output": [
+            1,
+            128,
+            34,
+            60
+          ]
+        },
+        "rife/distil_drba_v2_lite_s05.onnx:graph/470": {
+          "input": [
+            1,
+            128,
+            34,
+            60
+          ],
+          "output": [
+            1,
+            128,
+            34,
+            60
+          ]
+        },
+        "rife/distil_drba_v2_lite_s05.onnx:graph/474": {
+          "input": [
+            1,
+            128,
+            34,
+            60
+          ],
+          "output": [
+            1,
+            128,
+            34,
+            60
+          ]
+        },
+        "rife/distil_drba_v2_lite_s05.onnx:graph/478": {
+          "input": [
+            1,
+            128,
+            34,
+            60
+          ],
+          "output": [
+            1,
+            128,
+            34,
+            60
+          ]
+        },
+        "rife/distil_drba_v2_lite_s05.onnx:graph/482": {
+          "input": [
+            1,
+            128,
+            34,
+            60
+          ],
+          "output": [
+            1,
+            128,
+            34,
+            60
+          ]
+        },
+        "rife/distil_drba_v2_lite_s05.onnx:graph/486": {
+          "input": [
+            1,
+            128,
+            34,
+            60
+          ],
+          "output": [
+            1,
+            128,
+            34,
+            60
+          ]
+        },
+        "rife/distil_drba_v2_lite_s05.onnx:graph/490": {
+          "input": [
+            1,
+            128,
+            34,
+            60
+          ],
+          "output": [
+            1,
+            128,
+            34,
+            60
+          ]
+        },
+        "rife/distil_drba_v2_lite_s05.onnx:graph/494": {
+          "input": [
+            1,
+            128,
+            34,
+            60
+          ],
+          "output": [
+            1,
+            52,
+            68,
+            120
+          ]
+        },
+        "rife/distil_drba_v2_lite_s05.onnx:graph/780": {
+          "input": [
+            1,
+            109,
+            272,
+            480
+          ],
+          "output": [
+            1,
+            48,
+            136,
+            240
+          ]
+        },
+        "rife/distil_drba_v2_lite_s05.onnx:graph/782": {
+          "input": [
+            1,
+            48,
+            136,
+            240
+          ],
+          "output": [
+            1,
+            96,
+            68,
+            120
+          ]
+        },
+        "rife/distil_drba_v2_lite_s05.onnx:graph/784": {
+          "input": [
+            1,
+            96,
+            68,
+            120
+          ],
+          "output": [
+            1,
+            96,
+            68,
+            120
+          ]
+        },
+        "rife/distil_drba_v2_lite_s05.onnx:graph/788": {
+          "input": [
+            1,
+            96,
+            68,
+            120
+          ],
+          "output": [
+            1,
+            96,
+            68,
+            120
+          ]
+        },
+        "rife/distil_drba_v2_lite_s05.onnx:graph/792": {
+          "input": [
+            1,
+            96,
+            68,
+            120
+          ],
+          "output": [
+            1,
+            96,
+            68,
+            120
+          ]
+        },
+        "rife/distil_drba_v2_lite_s05.onnx:graph/796": {
+          "input": [
+            1,
+            96,
+            68,
+            120
+          ],
+          "output": [
+            1,
+            96,
+            68,
+            120
+          ]
+        },
+        "rife/distil_drba_v2_lite_s05.onnx:graph/800": {
+          "input": [
+            1,
+            96,
+            68,
+            120
+          ],
+          "output": [
+            1,
+            96,
+            68,
+            120
+          ]
+        },
+        "rife/distil_drba_v2_lite_s05.onnx:graph/804": {
+          "input": [
+            1,
+            96,
+            68,
+            120
+          ],
+          "output": [
+            1,
+            96,
+            68,
+            120
+          ]
+        },
+        "rife/distil_drba_v2_lite_s05.onnx:graph/808": {
+          "input": [
+            1,
+            96,
+            68,
+            120
+          ],
+          "output": [
+            1,
+            96,
+            68,
+            120
+          ]
+        },
+        "rife/distil_drba_v2_lite_s05.onnx:graph/812": {
+          "input": [
+            1,
+            96,
+            68,
+            120
+          ],
+          "output": [
+            1,
+            96,
+            68,
+            120
+          ]
+        },
+        "rife/distil_drba_v2_lite_s05.onnx:graph/816": {
+          "input": [
+            1,
+            96,
+            68,
+            120
+          ],
+          "output": [
+            1,
+            52,
+            136,
+            240
+          ]
+        }
+      },
+      "count": 45
+    },
+    "rife/gmfss_fortuna_union_fusion.onnx": {
+      "pins": {
+        "half0": [
+          1,
+          3,
+          576,
+          960
+        ],
+        "half1": [
+          1,
+          3,
+          576,
+          960
+        ],
+        "time": [
+          1,
+          1,
+          1,
+          1
+        ],
+        "warped0_1": [
+          1,
+          67,
+          576,
+          960
+        ],
+        "warped0_2": [
+          1,
+          128,
+          288,
+          480
+        ],
+        "warped0_3": [
+          1,
+          192,
+          144,
+          240
+        ],
+        "warped1_1": [
+          1,
+          67,
+          576,
+          960
+        ],
+        "warped1_2": [
+          1,
+          128,
+          288,
+          480
+        ],
+        "warped1_3": [
+          1,
+          192,
+          144,
+          240
+        ]
+      },
+      "method": "onnxruntime_symbolic",
+      "error": null,
+      "fixed": {
+        "rife/gmfss_fortuna_union_fusion.onnx:graph/39": {
+          "input": [
+            1,
+            7,
+            72,
+            120
+          ],
+          "output": [
+            1,
+            96,
+            36,
+            60
+          ]
+        },
+        "rife/gmfss_fortuna_union_fusion.onnx:graph/41": {
+          "input": [
+            1,
+            96,
+            36,
+            60
+          ],
+          "output": [
+            1,
+            192,
+            18,
+            30
+          ]
+        },
+        "rife/gmfss_fortuna_union_fusion.onnx:graph/43": {
+          "input": [
+            1,
+            192,
+            18,
+            30
+          ],
+          "output": [
+            1,
+            192,
+            18,
+            30
+          ]
+        },
+        "rife/gmfss_fortuna_union_fusion.onnx:graph/47": {
+          "input": [
+            1,
+            192,
+            18,
+            30
+          ],
+          "output": [
+            1,
+            192,
+            18,
+            30
+          ]
+        },
+        "rife/gmfss_fortuna_union_fusion.onnx:graph/51": {
+          "input": [
+            1,
+            192,
+            18,
+            30
+          ],
+          "output": [
+            1,
+            192,
+            18,
+            30
+          ]
+        },
+        "rife/gmfss_fortuna_union_fusion.onnx:graph/55": {
+          "input": [
+            1,
+            192,
+            18,
+            30
+          ],
+          "output": [
+            1,
+            192,
+            18,
+            30
+          ]
+        },
+        "rife/gmfss_fortuna_union_fusion.onnx:graph/59": {
+          "input": [
+            1,
+            192,
+            18,
+            30
+          ],
+          "output": [
+            1,
+            192,
+            18,
+            30
+          ]
+        },
+        "rife/gmfss_fortuna_union_fusion.onnx:graph/63": {
+          "input": [
+            1,
+            192,
+            18,
+            30
+          ],
+          "output": [
+            1,
+            192,
+            18,
+            30
+          ]
+        },
+        "rife/gmfss_fortuna_union_fusion.onnx:graph/67": {
+          "input": [
+            1,
+            192,
+            18,
+            30
+          ],
+          "output": [
+            1,
+            192,
+            18,
+            30
+          ]
+        },
+        "rife/gmfss_fortuna_union_fusion.onnx:graph/71": {
+          "input": [
+            1,
+            192,
+            18,
+            30
+          ],
+          "output": [
+            1,
+            192,
+            18,
+            30
+          ]
+        },
+        "rife/gmfss_fortuna_union_fusion.onnx:graph/75": {
+          "input": [
+            1,
+            192,
+            18,
+            30
+          ],
+          "output": [
+            1,
+            24,
+            36,
+            60
+          ]
+        },
+        "rife/gmfss_fortuna_union_fusion.onnx:graph/315": {
+          "input": [
+            1,
+            12,
+            144,
+            240
+          ],
+          "output": [
+            1,
+            64,
+            72,
+            120
+          ]
+        },
+        "rife/gmfss_fortuna_union_fusion.onnx:graph/317": {
+          "input": [
+            1,
+            64,
+            72,
+            120
+          ],
+          "output": [
+            1,
+            128,
+            36,
+            60
+          ]
+        },
+        "rife/gmfss_fortuna_union_fusion.onnx:graph/319": {
+          "input": [
+            1,
+            128,
+            36,
+            60
+          ],
+          "output": [
+            1,
+            128,
+            36,
+            60
+          ]
+        },
+        "rife/gmfss_fortuna_union_fusion.onnx:graph/323": {
+          "input": [
+            1,
+            128,
+            36,
+            60
+          ],
+          "output": [
+            1,
+            128,
+            36,
+            60
+          ]
+        },
+        "rife/gmfss_fortuna_union_fusion.onnx:graph/327": {
+          "input": [
+            1,
+            128,
+            36,
+            60
+          ],
+          "output": [
+            1,
+            128,
+            36,
+            60
+          ]
+        },
+        "rife/gmfss_fortuna_union_fusion.onnx:graph/331": {
+          "input": [
+            1,
+            128,
+            36,
+            60
+          ],
+          "output": [
+            1,
+            128,
+            36,
+            60
+          ]
+        },
+        "rife/gmfss_fortuna_union_fusion.onnx:graph/335": {
+          "input": [
+            1,
+            128,
+            36,
+            60
+          ],
+          "output": [
+            1,
+            128,
+            36,
+            60
+          ]
+        },
+        "rife/gmfss_fortuna_union_fusion.onnx:graph/339": {
+          "input": [
+            1,
+            128,
+            36,
+            60
+          ],
+          "output": [
+            1,
+            128,
+            36,
+            60
+          ]
+        },
+        "rife/gmfss_fortuna_union_fusion.onnx:graph/343": {
+          "input": [
+            1,
+            128,
+            36,
+            60
+          ],
+          "output": [
+            1,
+            128,
+            36,
+            60
+          ]
+        },
+        "rife/gmfss_fortuna_union_fusion.onnx:graph/347": {
+          "input": [
+            1,
+            128,
+            36,
+            60
+          ],
+          "output": [
+            1,
+            128,
+            36,
+            60
+          ]
+        },
+        "rife/gmfss_fortuna_union_fusion.onnx:graph/351": {
+          "input": [
+            1,
+            128,
+            36,
+            60
+          ],
+          "output": [
+            1,
+            24,
+            72,
+            120
+          ]
+        },
+        "rife/gmfss_fortuna_union_fusion.onnx:graph/477": {
+          "input": [
+            1,
+            12,
+            288,
+            480
+          ],
+          "output": [
+            1,
+            48,
+            144,
+            240
+          ]
+        },
+        "rife/gmfss_fortuna_union_fusion.onnx:graph/479": {
+          "input": [
+            1,
+            48,
+            144,
+            240
+          ],
+          "output": [
+            1,
+            96,
+            72,
+            120
+          ]
+        },
+        "rife/gmfss_fortuna_union_fusion.onnx:graph/481": {
+          "input": [
+            1,
+            96,
+            72,
+            120
+          ],
+          "output": [
+            1,
+            96,
+            72,
+            120
+          ]
+        },
+        "rife/gmfss_fortuna_union_fusion.onnx:graph/485": {
+          "input": [
+            1,
+            96,
+            72,
+            120
+          ],
+          "output": [
+            1,
+            96,
+            72,
+            120
+          ]
+        },
+        "rife/gmfss_fortuna_union_fusion.onnx:graph/489": {
+          "input": [
+            1,
+            96,
+            72,
+            120
+          ],
+          "output": [
+            1,
+            96,
+            72,
+            120
+          ]
+        },
+        "rife/gmfss_fortuna_union_fusion.onnx:graph/493": {
+          "input": [
+            1,
+            96,
+            72,
+            120
+          ],
+          "output": [
+            1,
+            96,
+            72,
+            120
+          ]
+        },
+        "rife/gmfss_fortuna_union_fusion.onnx:graph/497": {
+          "input": [
+            1,
+            96,
+            72,
+            120
+          ],
+          "output": [
+            1,
+            96,
+            72,
+            120
+          ]
+        },
+        "rife/gmfss_fortuna_union_fusion.onnx:graph/501": {
+          "input": [
+            1,
+            96,
+            72,
+            120
+          ],
+          "output": [
+            1,
+            96,
+            72,
+            120
+          ]
+        },
+        "rife/gmfss_fortuna_union_fusion.onnx:graph/505": {
+          "input": [
+            1,
+            96,
+            72,
+            120
+          ],
+          "output": [
+            1,
+            96,
+            72,
+            120
+          ]
+        },
+        "rife/gmfss_fortuna_union_fusion.onnx:graph/509": {
+          "input": [
+            1,
+            96,
+            72,
+            120
+          ],
+          "output": [
+            1,
+            96,
+            72,
+            120
+          ]
+        },
+        "rife/gmfss_fortuna_union_fusion.onnx:graph/513": {
+          "input": [
+            1,
+            96,
+            72,
+            120
+          ],
+          "output": [
+            1,
+            24,
+            144,
+            240
+          ]
+        },
+        "rife/gmfss_fortuna_union_fusion.onnx:graph/639": {
+          "input": [
+            1,
+            12,
+            576,
+            960
+          ],
+          "output": [
+            1,
+            32,
+            288,
+            480
+          ]
+        },
+        "rife/gmfss_fortuna_union_fusion.onnx:graph/641": {
+          "input": [
+            1,
+            32,
+            288,
+            480
+          ],
+          "output": [
+            1,
+            64,
+            144,
+            240
+          ]
+        },
+        "rife/gmfss_fortuna_union_fusion.onnx:graph/643": {
+          "input": [
+            1,
+            64,
+            144,
+            240
+          ],
+          "output": [
+            1,
+            64,
+            144,
+            240
+          ]
+        },
+        "rife/gmfss_fortuna_union_fusion.onnx:graph/647": {
+          "input": [
+            1,
+            64,
+            144,
+            240
+          ],
+          "output": [
+            1,
+            64,
+            144,
+            240
+          ]
+        },
+        "rife/gmfss_fortuna_union_fusion.onnx:graph/651": {
+          "input": [
+            1,
+            64,
+            144,
+            240
+          ],
+          "output": [
+            1,
+            64,
+            144,
+            240
+          ]
+        },
+        "rife/gmfss_fortuna_union_fusion.onnx:graph/655": {
+          "input": [
+            1,
+            64,
+            144,
+            240
+          ],
+          "output": [
+            1,
+            64,
+            144,
+            240
+          ]
+        },
+        "rife/gmfss_fortuna_union_fusion.onnx:graph/659": {
+          "input": [
+            1,
+            64,
+            144,
+            240
+          ],
+          "output": [
+            1,
+            64,
+            144,
+            240
+          ]
+        },
+        "rife/gmfss_fortuna_union_fusion.onnx:graph/663": {
+          "input": [
+            1,
+            64,
+            144,
+            240
+          ],
+          "output": [
+            1,
+            64,
+            144,
+            240
+          ]
+        },
+        "rife/gmfss_fortuna_union_fusion.onnx:graph/667": {
+          "input": [
+            1,
+            64,
+            144,
+            240
+          ],
+          "output": [
+            1,
+            64,
+            144,
+            240
+          ]
+        },
+        "rife/gmfss_fortuna_union_fusion.onnx:graph/671": {
+          "input": [
+            1,
+            64,
+            144,
+            240
+          ],
+          "output": [
+            1,
+            64,
+            144,
+            240
+          ]
+        },
+        "rife/gmfss_fortuna_union_fusion.onnx:graph/675": {
+          "input": [
+            1,
+            64,
+            144,
+            240
+          ],
+          "output": [
+            1,
+            24,
+            288,
+            480
+          ]
+        },
+        "rife/gmfss_fortuna_union_fusion.onnx:graph/814": {
+          "input": [
+            1,
+            9,
+            576,
+            960
+          ],
+          "output": [
+            1,
+            64,
+            576,
+            960
+          ]
+        },
+        "rife/gmfss_fortuna_union_fusion.onnx:graph/820": {
+          "input": [
+            1,
+            64,
+            576,
+            960
+          ],
+          "output": [
+            1,
+            64,
+            576,
+            960
+          ]
+        },
+        "rife/gmfss_fortuna_union_fusion.onnx:graph/826": {
+          "input": [
+            1,
+            128,
+            576,
+            960
+          ],
+          "output": [
+            1,
+            64,
+            576,
+            960
+          ]
+        },
+        "rife/gmfss_fortuna_union_fusion.onnx:graph/832": {
+          "input": [
+            1,
+            64,
+            576,
+            960
+          ],
+          "output": [
+            1,
+            64,
+            576,
+            960
+          ]
+        },
+        "rife/gmfss_fortuna_union_fusion.onnx:graph/839": {
+          "input": [
+            1,
+            64,
+            576,
+            960
+          ],
+          "output": [
+            1,
+            64,
+            576,
+            960
+          ]
+        },
+        "rife/gmfss_fortuna_union_fusion.onnx:graph/845": {
+          "input": [
+            1,
+            64,
+            576,
+            960
+          ],
+          "output": [
+            1,
+            64,
+            576,
+            960
+          ]
+        },
+        "rife/gmfss_fortuna_union_fusion.onnx:graph/849": {
+          "input": [
+            1,
+            64,
+            576,
+            960
+          ],
+          "output": [
+            1,
+            128,
+            288,
+            480
+          ]
+        },
+        "rife/gmfss_fortuna_union_fusion.onnx:graph/855": {
+          "input": [
+            1,
+            128,
+            288,
+            480
+          ],
+          "output": [
+            1,
+            128,
+            288,
+            480
+          ]
+        },
+        "rife/gmfss_fortuna_union_fusion.onnx:graph/861": {
+          "input": [
+            1,
+            256,
+            288,
+            480
+          ],
+          "output": [
+            1,
+            128,
+            288,
+            480
+          ]
+        },
+        "rife/gmfss_fortuna_union_fusion.onnx:graph/867": {
+          "input": [
+            1,
+            128,
+            288,
+            480
+          ],
+          "output": [
+            1,
+            128,
+            288,
+            480
+          ]
+        },
+        "rife/gmfss_fortuna_union_fusion.onnx:graph/874": {
+          "input": [
+            1,
+            128,
+            288,
+            480
+          ],
+          "output": [
+            1,
+            192,
+            144,
+            240
+          ]
+        },
+        "rife/gmfss_fortuna_union_fusion.onnx:graph/880": {
+          "input": [
+            1,
+            192,
+            144,
+            240
+          ],
+          "output": [
+            1,
+            192,
+            144,
+            240
+          ]
+        },
+        "rife/gmfss_fortuna_union_fusion.onnx:graph/886": {
+          "input": [
+            1,
+            384,
+            144,
+            240
+          ],
+          "output": [
+            1,
+            192,
+            144,
+            240
+          ]
+        },
+        "rife/gmfss_fortuna_union_fusion.onnx:graph/892": {
+          "input": [
+            1,
+            192,
+            144,
+            240
+          ],
+          "output": [
+            1,
+            192,
+            144,
+            240
+          ]
+        },
+        "rife/gmfss_fortuna_union_fusion.onnx:graph/896": {
+          "input": [
+            1,
+            128,
+            288,
+            480
+          ],
+          "output": [
+            1,
+            128,
+            288,
+            480
+          ]
+        },
+        "rife/gmfss_fortuna_union_fusion.onnx:graph/902": {
+          "input": [
+            1,
+            128,
+            288,
+            480
+          ],
+          "output": [
+            1,
+            128,
+            288,
+            480
+          ]
+        },
+        "rife/gmfss_fortuna_union_fusion.onnx:graph/909": {
+          "input": [
+            1,
+            64,
+            576,
+            960
+          ],
+          "output": [
+            1,
+            128,
+            288,
+            480
+          ]
+        },
+        "rife/gmfss_fortuna_union_fusion.onnx:graph/915": {
+          "input": [
+            1,
+            128,
+            288,
+            480
+          ],
+          "output": [
+            1,
+            128,
+            288,
+            480
+          ]
+        },
+        "rife/gmfss_fortuna_union_fusion.onnx:graph/922": {
+          "input": [
+            1,
+            192,
+            144,
+            240
+          ],
+          "output": [
+            1,
+            192,
+            144,
+            240
+          ]
+        },
+        "rife/gmfss_fortuna_union_fusion.onnx:graph/928": {
+          "input": [
+            1,
+            192,
+            144,
+            240
+          ],
+          "output": [
+            1,
+            192,
+            144,
+            240
+          ]
+        },
+        "rife/gmfss_fortuna_union_fusion.onnx:graph/935": {
+          "input": [
+            1,
+            128,
+            288,
+            480
+          ],
+          "output": [
+            1,
+            192,
+            144,
+            240
+          ]
+        },
+        "rife/gmfss_fortuna_union_fusion.onnx:graph/941": {
+          "input": [
+            1,
+            192,
+            144,
+            240
+          ],
+          "output": [
+            1,
+            192,
+            144,
+            240
+          ]
+        },
+        "rife/gmfss_fortuna_union_fusion.onnx:graph/948": {
+          "input": [
+            1,
+            192,
+            144,
+            240
+          ],
+          "output": [
+            1,
+            192,
+            144,
+            240
+          ]
+        },
+        "rife/gmfss_fortuna_union_fusion.onnx:graph/954": {
+          "input": [
+            1,
+            192,
+            144,
+            240
+          ],
+          "output": [
+            1,
+            192,
+            144,
+            240
+          ]
+        },
+        "rife/gmfss_fortuna_union_fusion.onnx:graph/961": {
+          "input": [
+            1,
+            192,
+            144,
+            240
+          ],
+          "output": [
+            1,
+            192,
+            144,
+            240
+          ]
+        },
+        "rife/gmfss_fortuna_union_fusion.onnx:graph/967": {
+          "input": [
+            1,
+            192,
+            144,
+            240
+          ],
+          "output": [
+            1,
+            192,
+            144,
+            240
+          ]
+        },
+        "rife/gmfss_fortuna_union_fusion.onnx:graph/971": {
+          "input": [
+            1,
+            192,
+            144,
+            240
+          ],
+          "output": [
+            1,
+            128,
+            288,
+            480
+          ]
+        },
+        "rife/gmfss_fortuna_union_fusion.onnx:graph/977": {
+          "input": [
+            1,
+            128,
+            288,
+            480
+          ],
+          "output": [
+            1,
+            128,
+            288,
+            480
+          ]
+        },
+        "rife/gmfss_fortuna_union_fusion.onnx:graph/980": {
+          "input": [
+            1,
+            128,
+            288,
+            480
+          ],
+          "output": [
+            1,
+            128,
+            288,
+            480
+          ]
+        },
+        "rife/gmfss_fortuna_union_fusion.onnx:graph/986": {
+          "input": [
+            1,
+            128,
+            288,
+            480
+          ],
+          "output": [
+            1,
+            128,
+            288,
+            480
+          ]
+        },
+        "rife/gmfss_fortuna_union_fusion.onnx:graph/994": {
+          "input": [
+            1,
+            128,
+            288,
+            480
+          ],
+          "output": [
+            1,
+            64,
+            576,
+            960
+          ]
+        },
+        "rife/gmfss_fortuna_union_fusion.onnx:graph/1000": {
+          "input": [
+            1,
+            64,
+            576,
+            960
+          ],
+          "output": [
+            1,
+            64,
+            576,
+            960
+          ]
+        },
+        "rife/gmfss_fortuna_union_fusion.onnx:graph/1003": {
+          "input": [
+            1,
+            64,
+            576,
+            960
+          ],
+          "output": [
+            1,
+            64,
+            576,
+            960
+          ]
+        },
+        "rife/gmfss_fortuna_union_fusion.onnx:graph/1009": {
+          "input": [
+            1,
+            64,
+            576,
+            960
+          ],
+          "output": [
+            1,
+            64,
+            576,
+            960
+          ]
+        },
+        "rife/gmfss_fortuna_union_fusion.onnx:graph/1017": {
+          "input": [
+            1,
+            192,
+            144,
+            240
+          ],
+          "output": [
+            1,
+            128,
+            288,
+            480
+          ]
+        },
+        "rife/gmfss_fortuna_union_fusion.onnx:graph/1023": {
+          "input": [
+            1,
+            128,
+            288,
+            480
+          ],
+          "output": [
+            1,
+            128,
+            288,
+            480
+          ]
+        },
+        "rife/gmfss_fortuna_union_fusion.onnx:graph/1026": {
+          "input": [
+            1,
+            128,
+            288,
+            480
+          ],
+          "output": [
+            1,
+            128,
+            288,
+            480
+          ]
+        },
+        "rife/gmfss_fortuna_union_fusion.onnx:graph/1032": {
+          "input": [
+            1,
+            128,
+            288,
+            480
+          ],
+          "output": [
+            1,
+            128,
+            288,
+            480
+          ]
+        },
+        "rife/gmfss_fortuna_union_fusion.onnx:graph/1040": {
+          "input": [
+            1,
+            128,
+            288,
+            480
+          ],
+          "output": [
+            1,
+            64,
+            576,
+            960
+          ]
+        },
+        "rife/gmfss_fortuna_union_fusion.onnx:graph/1046": {
+          "input": [
+            1,
+            64,
+            576,
+            960
+          ],
+          "output": [
+            1,
+            64,
+            576,
+            960
+          ]
+        },
+        "rife/gmfss_fortuna_union_fusion.onnx:graph/1052": {
+          "input": [
+            1,
+            64,
+            576,
+            960
+          ],
+          "output": [
+            1,
+            64,
+            576,
+            960
+          ]
+        },
+        "rife/gmfss_fortuna_union_fusion.onnx:graph/1058": {
+          "input": [
+            1,
+            64,
+            576,
+            960
+          ],
+          "output": [
+            1,
+            64,
+            576,
+            960
+          ]
+        },
+        "rife/gmfss_fortuna_union_fusion.onnx:graph/1061": {
+          "input": [
+            1,
+            64,
+            576,
+            960
+          ],
+          "output": [
+            1,
+            64,
+            576,
+            960
+          ]
+        },
+        "rife/gmfss_fortuna_union_fusion.onnx:graph/1067": {
+          "input": [
+            1,
+            64,
+            576,
+            960
+          ],
+          "output": [
+            1,
+            256,
+            576,
+            960
+          ]
+        },
+        "rife/gmfss_fortuna_union_fusion.onnx:graph/1111": {
+          "input": [
+            1,
+            64,
+            1152,
+            1920
+          ],
+          "output": [
+            1,
+            3,
+            1152,
+            1920
+          ]
+        }
+      },
+      "count": 89
+    },
+    "rife/gmfss_fortuna_union_pair.onnx": {
+      "pins": {
+        "frames": [
+          1,
+          6,
+          1152,
+          1920
+        ]
+      },
+      "method": "onnxruntime_symbolic",
+      "error": null,
+      "fixed": {
+        "rife/gmfss_fortuna_union_pair.onnx:graph/79": {
+          "input": [
+            1,
+            3,
+            1152,
+            1920
+          ],
+          "output": [
+            1,
+            64,
+            576,
+            960
+          ]
+        },
+        "rife/gmfss_fortuna_union_pair.onnx:graph/85": {
+          "input": [
+            1,
+            64,
+            576,
+            960
+          ],
+          "output": [
+            1,
+            64,
+            576,
+            960
+          ]
+        },
+        "rife/gmfss_fortuna_union_pair.onnx:graph/91": {
+          "input": [
+            1,
+            64,
+            576,
+            960
+          ],
+          "output": [
+            1,
+            128,
+            288,
+            480
+          ]
+        },
+        "rife/gmfss_fortuna_union_pair.onnx:graph/97": {
+          "input": [
+            1,
+            128,
+            288,
+            480
+          ],
+          "output": [
+            1,
+            128,
+            288,
+            480
+          ]
+        },
+        "rife/gmfss_fortuna_union_pair.onnx:graph/103": {
+          "input": [
+            1,
+            128,
+            288,
+            480
+          ],
+          "output": [
+            1,
+            192,
+            144,
+            240
+          ]
+        },
+        "rife/gmfss_fortuna_union_pair.onnx:graph/109": {
+          "input": [
+            1,
+            192,
+            144,
+            240
+          ],
+          "output": [
+            1,
+            192,
+            144,
+            240
+          ]
+        },
+        "rife/gmfss_fortuna_union_pair.onnx:graph/115": {
+          "input": [
+            1,
+            3,
+            1152,
+            1920
+          ],
+          "output": [
+            1,
+            64,
+            576,
+            960
+          ]
+        },
+        "rife/gmfss_fortuna_union_pair.onnx:graph/121": {
+          "input": [
+            1,
+            64,
+            576,
+            960
+          ],
+          "output": [
+            1,
+            64,
+            576,
+            960
+          ]
+        },
+        "rife/gmfss_fortuna_union_pair.onnx:graph/127": {
+          "input": [
+            1,
+            64,
+            576,
+            960
+          ],
+          "output": [
+            1,
+            128,
+            288,
+            480
+          ]
+        },
+        "rife/gmfss_fortuna_union_pair.onnx:graph/133": {
+          "input": [
+            1,
+            128,
+            288,
+            480
+          ],
+          "output": [
+            1,
+            128,
+            288,
+            480
+          ]
+        },
+        "rife/gmfss_fortuna_union_pair.onnx:graph/139": {
+          "input": [
+            1,
+            128,
+            288,
+            480
+          ],
+          "output": [
+            1,
+            192,
+            144,
+            240
+          ]
+        },
+        "rife/gmfss_fortuna_union_pair.onnx:graph/145": {
+          "input": [
+            1,
+            192,
+            144,
+            240
+          ],
+          "output": [
+            1,
+            192,
+            144,
+            240
+          ]
+        },
+        "rife/gmfss_fortuna_union_pair.onnx:graph/159": {
+          "input": [
+            2,
+            3,
+            576,
+            960
+          ],
+          "output": [
+            2,
+            64,
+            288,
+            480
+          ]
+        },
+        "rife/gmfss_fortuna_union_pair.onnx:graph/164": {
+          "input": [
+            2,
+            64,
+            288,
+            480
+          ],
+          "output": [
+            2,
+            64,
+            288,
+            480
+          ]
+        },
+        "rife/gmfss_fortuna_union_pair.onnx:graph/169": {
+          "input": [
+            2,
+            64,
+            288,
+            480
+          ],
+          "output": [
+            2,
+            64,
+            288,
+            480
+          ]
+        },
+        "rife/gmfss_fortuna_union_pair.onnx:graph/176": {
+          "input": [
+            2,
+            64,
+            288,
+            480
+          ],
+          "output": [
+            2,
+            64,
+            288,
+            480
+          ]
+        },
+        "rife/gmfss_fortuna_union_pair.onnx:graph/181": {
+          "input": [
+            2,
+            64,
+            288,
+            480
+          ],
+          "output": [
+            2,
+            64,
+            288,
+            480
+          ]
+        },
+        "rife/gmfss_fortuna_union_pair.onnx:graph/188": {
+          "input": [
+            2,
+            64,
+            288,
+            480
+          ],
+          "output": [
+            2,
+            96,
+            144,
+            240
+          ]
+        },
+        "rife/gmfss_fortuna_union_pair.onnx:graph/193": {
+          "input": [
+            2,
+            96,
+            144,
+            240
+          ],
+          "output": [
+            2,
+            96,
+            144,
+            240
+          ]
+        },
+        "rife/gmfss_fortuna_union_pair.onnx:graph/198": {
+          "input": [
+            2,
+            64,
+            288,
+            480
+          ],
+          "output": [
+            2,
+            96,
+            144,
+            240
+          ]
+        },
+        "rife/gmfss_fortuna_union_pair.onnx:graph/204": {
+          "input": [
+            2,
+            96,
+            144,
+            240
+          ],
+          "output": [
+            2,
+            96,
+            144,
+            240
+          ]
+        },
+        "rife/gmfss_fortuna_union_pair.onnx:graph/209": {
+          "input": [
+            2,
+            96,
+            144,
+            240
+          ],
+          "output": [
+            2,
+            96,
+            144,
+            240
+          ]
+        },
+        "rife/gmfss_fortuna_union_pair.onnx:graph/216": {
+          "input": [
+            2,
+            96,
+            144,
+            240
+          ],
+          "output": [
+            2,
+            128,
+            144,
+            240
+          ]
+        },
+        "rife/gmfss_fortuna_union_pair.onnx:graph/221": {
+          "input": [
+            2,
+            128,
+            144,
+            240
+          ],
+          "output": [
+            2,
+            128,
+            144,
+            240
+          ]
+        },
+        "rife/gmfss_fortuna_union_pair.onnx:graph/226": {
+          "input": [
+            2,
+            96,
+            144,
+            240
+          ],
+          "output": [
+            2,
+            128,
+            144,
+            240
+          ]
+        },
+        "rife/gmfss_fortuna_union_pair.onnx:graph/232": {
+          "input": [
+            2,
+            128,
+            144,
+            240
+          ],
+          "output": [
+            2,
+            128,
+            144,
+            240
+          ]
+        },
+        "rife/gmfss_fortuna_union_pair.onnx:graph/237": {
+          "input": [
+            2,
+            128,
+            144,
+            240
+          ],
+          "output": [
+            2,
+            128,
+            144,
+            240
+          ]
+        },
+        "rife/gmfss_fortuna_union_pair.onnx:graph/244": {
+          "input": [
+            2,
+            128,
+            144,
+            240
+          ],
+          "output": [
+            2,
+            128,
+            144,
+            240
+          ]
+        },
+        "rife/gmfss_fortuna_union_pair.onnx:graph/245": {
+          "input": [
+            2,
+            128,
+            144,
+            240
+          ],
+          "output": [
+            2,
+            128,
+            144,
+            240
+          ]
+        },
+        "rife/gmfss_fortuna_union_pair.onnx:graph/246": {
+          "input": [
+            2,
+            128,
+            144,
+            240
+          ],
+          "output": [
+            2,
+            128,
+            72,
+            120
+          ]
+        },
+        "rife/gmfss_fortuna_union_pair.onnx:graph/11678": {
+          "input": [
+            2,
+            130,
+            144,
+            240
+          ],
+          "output": [
+            2,
+            256,
+            144,
+            240
+          ]
+        },
+        "rife/gmfss_fortuna_union_pair.onnx:graph/11680": {
+          "input": [
+            2,
+            256,
+            144,
+            240
+          ],
+          "output": [
+            2,
+            144,
+            144,
+            240
+          ]
+        },
+        "rife/gmfss_fortuna_union_pair.onnx:graph/12255": {
+          "input": [
+            1,
+            14,
+            576,
+            960
+          ],
+          "output": [
+            1,
+            64,
+            576,
+            960
+          ]
+        },
+        "rife/gmfss_fortuna_union_pair.onnx:graph/12261": {
+          "input": [
+            1,
+            64,
+            576,
+            960
+          ],
+          "output": [
+            1,
+            64,
+            576,
+            960
+          ]
+        },
+        "rife/gmfss_fortuna_union_pair.onnx:graph/12268": {
+          "input": [
+            1,
+            64,
+            576,
+            960
+          ],
+          "output": [
+            1,
+            64,
+            576,
+            960
+          ]
+        },
+        "rife/gmfss_fortuna_union_pair.onnx:graph/12275": {
+          "input": [
+            1,
+            64,
+            576,
+            960
+          ],
+          "output": [
+            1,
+            64,
+            576,
+            960
+          ]
+        },
+        "rife/gmfss_fortuna_union_pair.onnx:graph/12282": {
+          "input": [
+            1,
+            64,
+            576,
+            960
+          ],
+          "output": [
+            1,
+            2,
+            576,
+            960
+          ]
+        }
+      },
+      "count": 37
+    },
+    "rife/gmfss_fortuna_union_s05_pair.onnx": {
+      "pins": {
+        "frames": [
+          1,
+          6,
+          1152,
+          1920
+        ]
+      },
+      "method": "onnxruntime_symbolic",
+      "error": null,
+      "fixed": {
+        "rife/gmfss_fortuna_union_s05_pair.onnx:graph/79": {
+          "input": [
+            1,
+            3,
+            1152,
+            1920
+          ],
+          "output": [
+            1,
+            64,
+            576,
+            960
+          ]
+        },
+        "rife/gmfss_fortuna_union_s05_pair.onnx:graph/85": {
+          "input": [
+            1,
+            64,
+            576,
+            960
+          ],
+          "output": [
+            1,
+            64,
+            576,
+            960
+          ]
+        },
+        "rife/gmfss_fortuna_union_s05_pair.onnx:graph/91": {
+          "input": [
+            1,
+            64,
+            576,
+            960
+          ],
+          "output": [
+            1,
+            128,
+            288,
+            480
+          ]
+        },
+        "rife/gmfss_fortuna_union_s05_pair.onnx:graph/97": {
+          "input": [
+            1,
+            128,
+            288,
+            480
+          ],
+          "output": [
+            1,
+            128,
+            288,
+            480
+          ]
+        },
+        "rife/gmfss_fortuna_union_s05_pair.onnx:graph/103": {
+          "input": [
+            1,
+            128,
+            288,
+            480
+          ],
+          "output": [
+            1,
+            192,
+            144,
+            240
+          ]
+        },
+        "rife/gmfss_fortuna_union_s05_pair.onnx:graph/109": {
+          "input": [
+            1,
+            192,
+            144,
+            240
+          ],
+          "output": [
+            1,
+            192,
+            144,
+            240
+          ]
+        },
+        "rife/gmfss_fortuna_union_s05_pair.onnx:graph/115": {
+          "input": [
+            1,
+            3,
+            1152,
+            1920
+          ],
+          "output": [
+            1,
+            64,
+            576,
+            960
+          ]
+        },
+        "rife/gmfss_fortuna_union_s05_pair.onnx:graph/121": {
+          "input": [
+            1,
+            64,
+            576,
+            960
+          ],
+          "output": [
+            1,
+            64,
+            576,
+            960
+          ]
+        },
+        "rife/gmfss_fortuna_union_s05_pair.onnx:graph/127": {
+          "input": [
+            1,
+            64,
+            576,
+            960
+          ],
+          "output": [
+            1,
+            128,
+            288,
+            480
+          ]
+        },
+        "rife/gmfss_fortuna_union_s05_pair.onnx:graph/133": {
+          "input": [
+            1,
+            128,
+            288,
+            480
+          ],
+          "output": [
+            1,
+            128,
+            288,
+            480
+          ]
+        },
+        "rife/gmfss_fortuna_union_s05_pair.onnx:graph/139": {
+          "input": [
+            1,
+            128,
+            288,
+            480
+          ],
+          "output": [
+            1,
+            192,
+            144,
+            240
+          ]
+        },
+        "rife/gmfss_fortuna_union_s05_pair.onnx:graph/145": {
+          "input": [
+            1,
+            192,
+            144,
+            240
+          ],
+          "output": [
+            1,
+            192,
+            144,
+            240
+          ]
+        },
+        "rife/gmfss_fortuna_union_s05_pair.onnx:graph/163": {
+          "input": [
+            2,
+            3,
+            288,
+            480
+          ],
+          "output": [
+            2,
+            64,
+            144,
+            240
+          ]
+        },
+        "rife/gmfss_fortuna_union_s05_pair.onnx:graph/168": {
+          "input": [
+            2,
+            64,
+            144,
+            240
+          ],
+          "output": [
+            2,
+            64,
+            144,
+            240
+          ]
+        },
+        "rife/gmfss_fortuna_union_s05_pair.onnx:graph/173": {
+          "input": [
+            2,
+            64,
+            144,
+            240
+          ],
+          "output": [
+            2,
+            64,
+            144,
+            240
+          ]
+        },
+        "rife/gmfss_fortuna_union_s05_pair.onnx:graph/180": {
+          "input": [
+            2,
+            64,
+            144,
+            240
+          ],
+          "output": [
+            2,
+            64,
+            144,
+            240
+          ]
+        },
+        "rife/gmfss_fortuna_union_s05_pair.onnx:graph/185": {
+          "input": [
+            2,
+            64,
+            144,
+            240
+          ],
+          "output": [
+            2,
+            64,
+            144,
+            240
+          ]
+        },
+        "rife/gmfss_fortuna_union_s05_pair.onnx:graph/192": {
+          "input": [
+            2,
+            64,
+            144,
+            240
+          ],
+          "output": [
+            2,
+            96,
+            72,
+            120
+          ]
+        },
+        "rife/gmfss_fortuna_union_s05_pair.onnx:graph/197": {
+          "input": [
+            2,
+            96,
+            72,
+            120
+          ],
+          "output": [
+            2,
+            96,
+            72,
+            120
+          ]
+        },
+        "rife/gmfss_fortuna_union_s05_pair.onnx:graph/202": {
+          "input": [
+            2,
+            64,
+            144,
+            240
+          ],
+          "output": [
+            2,
+            96,
+            72,
+            120
+          ]
+        },
+        "rife/gmfss_fortuna_union_s05_pair.onnx:graph/208": {
+          "input": [
+            2,
+            96,
+            72,
+            120
+          ],
+          "output": [
+            2,
+            96,
+            72,
+            120
+          ]
+        },
+        "rife/gmfss_fortuna_union_s05_pair.onnx:graph/213": {
+          "input": [
+            2,
+            96,
+            72,
+            120
+          ],
+          "output": [
+            2,
+            96,
+            72,
+            120
+          ]
+        },
+        "rife/gmfss_fortuna_union_s05_pair.onnx:graph/220": {
+          "input": [
+            2,
+            96,
+            72,
+            120
+          ],
+          "output": [
+            2,
+            128,
+            72,
+            120
+          ]
+        },
+        "rife/gmfss_fortuna_union_s05_pair.onnx:graph/225": {
+          "input": [
+            2,
+            128,
+            72,
+            120
+          ],
+          "output": [
+            2,
+            128,
+            72,
+            120
+          ]
+        },
+        "rife/gmfss_fortuna_union_s05_pair.onnx:graph/230": {
+          "input": [
+            2,
+            96,
+            72,
+            120
+          ],
+          "output": [
+            2,
+            128,
+            72,
+            120
+          ]
+        },
+        "rife/gmfss_fortuna_union_s05_pair.onnx:graph/236": {
+          "input": [
+            2,
+            128,
+            72,
+            120
+          ],
+          "output": [
+            2,
+            128,
+            72,
+            120
+          ]
+        },
+        "rife/gmfss_fortuna_union_s05_pair.onnx:graph/241": {
+          "input": [
+            2,
+            128,
+            72,
+            120
+          ],
+          "output": [
+            2,
+            128,
+            72,
+            120
+          ]
+        },
+        "rife/gmfss_fortuna_union_s05_pair.onnx:graph/248": {
+          "input": [
+            2,
+            128,
+            72,
+            120
+          ],
+          "output": [
+            2,
+            128,
+            72,
+            120
+          ]
+        },
+        "rife/gmfss_fortuna_union_s05_pair.onnx:graph/249": {
+          "input": [
+            2,
+            128,
+            72,
+            120
+          ],
+          "output": [
+            2,
+            128,
+            72,
+            120
+          ]
+        },
+        "rife/gmfss_fortuna_union_s05_pair.onnx:graph/250": {
+          "input": [
+            2,
+            128,
+            72,
+            120
+          ],
+          "output": [
+            2,
+            128,
+            36,
+            60
+          ]
+        },
+        "rife/gmfss_fortuna_union_s05_pair.onnx:graph/11682": {
+          "input": [
+            2,
+            130,
+            72,
+            120
+          ],
+          "output": [
+            2,
+            256,
+            72,
+            120
+          ]
+        },
+        "rife/gmfss_fortuna_union_s05_pair.onnx:graph/11684": {
+          "input": [
+            2,
+            256,
+            72,
+            120
+          ],
+          "output": [
+            2,
+            144,
+            72,
+            120
+          ]
+        },
+        "rife/gmfss_fortuna_union_s05_pair.onnx:graph/12267": {
+          "input": [
+            1,
+            14,
+            576,
+            960
+          ],
+          "output": [
+            1,
+            64,
+            576,
+            960
+          ]
+        },
+        "rife/gmfss_fortuna_union_s05_pair.onnx:graph/12273": {
+          "input": [
+            1,
+            64,
+            576,
+            960
+          ],
+          "output": [
+            1,
+            64,
+            576,
+            960
+          ]
+        },
+        "rife/gmfss_fortuna_union_s05_pair.onnx:graph/12280": {
+          "input": [
+            1,
+            64,
+            576,
+            960
+          ],
+          "output": [
+            1,
+            64,
+            576,
+            960
+          ]
+        },
+        "rife/gmfss_fortuna_union_s05_pair.onnx:graph/12287": {
+          "input": [
+            1,
+            64,
+            576,
+            960
+          ],
+          "output": [
+            1,
+            64,
+            576,
+            960
+          ]
+        },
+        "rife/gmfss_fortuna_union_s05_pair.onnx:graph/12294": {
+          "input": [
+            1,
+            64,
+            576,
+            960
+          ],
+          "output": [
+            1,
+            2,
+            576,
+            960
+          ]
+        }
+      },
+      "count": 37
+    },
+    "rife/rife_v4.22_lite.onnx": {
+      "pins": {
+        "input": [
+          1,
+          11,
+          1088,
+          1920
+        ]
+      },
+      "method": "onnxruntime_symbolic",
+      "error": null,
+      "fixed": {
+        "rife/rife_v4.22_lite.onnx:graph/5": {
+          "input": [
+            2,
+            3,
+            1088,
+            1920
+          ],
+          "output": [
+            2,
+            16,
+            544,
+            960
+          ]
+        },
+        "rife/rife_v4.22_lite.onnx:graph/7": {
+          "input": [
+            2,
+            16,
+            544,
+            960
+          ],
+          "output": [
+            2,
+            16,
+            544,
+            960
+          ]
+        },
+        "rife/rife_v4.22_lite.onnx:graph/9": {
+          "input": [
+            2,
+            16,
+            544,
+            960
+          ],
+          "output": [
+            2,
+            16,
+            544,
+            960
+          ]
+        },
+        "rife/rife_v4.22_lite.onnx:graph/11": {
+          "input": [
+            2,
+            16,
+            544,
+            960
+          ],
+          "output": [
+            2,
+            4,
+            1088,
+            1920
+          ]
+        },
+        "rife/rife_v4.22_lite.onnx:graph/18": {
+          "input": [
+            1,
+            15,
+            136,
+            240
+          ],
+          "output": [
+            1,
+            96,
+            68,
+            120
+          ]
+        },
+        "rife/rife_v4.22_lite.onnx:graph/20": {
+          "input": [
+            1,
+            96,
+            68,
+            120
+          ],
+          "output": [
+            1,
+            192,
+            34,
+            60
+          ]
+        },
+        "rife/rife_v4.22_lite.onnx:graph/22": {
+          "input": [
+            1,
+            192,
+            34,
+            60
+          ],
+          "output": [
+            1,
+            192,
+            34,
+            60
+          ]
+        },
+        "rife/rife_v4.22_lite.onnx:graph/26": {
+          "input": [
+            1,
+            192,
+            34,
+            60
+          ],
+          "output": [
+            1,
+            192,
+            34,
+            60
+          ]
+        },
+        "rife/rife_v4.22_lite.onnx:graph/30": {
+          "input": [
+            1,
+            192,
+            34,
+            60
+          ],
+          "output": [
+            1,
+            192,
+            34,
+            60
+          ]
+        },
+        "rife/rife_v4.22_lite.onnx:graph/34": {
+          "input": [
+            1,
+            192,
+            34,
+            60
+          ],
+          "output": [
+            1,
+            192,
+            34,
+            60
+          ]
+        },
+        "rife/rife_v4.22_lite.onnx:graph/38": {
+          "input": [
+            1,
+            192,
+            34,
+            60
+          ],
+          "output": [
+            1,
+            192,
+            34,
+            60
+          ]
+        },
+        "rife/rife_v4.22_lite.onnx:graph/42": {
+          "input": [
+            1,
+            192,
+            34,
+            60
+          ],
+          "output": [
+            1,
+            192,
+            34,
+            60
+          ]
+        },
+        "rife/rife_v4.22_lite.onnx:graph/46": {
+          "input": [
+            1,
+            192,
+            34,
+            60
+          ],
+          "output": [
+            1,
+            192,
+            34,
+            60
+          ]
+        },
+        "rife/rife_v4.22_lite.onnx:graph/50": {
+          "input": [
+            1,
+            192,
+            34,
+            60
+          ],
+          "output": [
+            1,
+            192,
+            34,
+            60
+          ]
+        },
+        "rife/rife_v4.22_lite.onnx:graph/54": {
+          "input": [
+            1,
+            192,
+            34,
+            60
+          ],
+          "output": [
+            1,
+            52,
+            68,
+            120
+          ]
+        },
+        "rife/rife_v4.22_lite.onnx:graph/84": {
+          "input": [
+            1,
+            28,
+            272,
+            480
+          ],
+          "output": [
+            1,
+            64,
+            136,
+            240
+          ]
+        },
+        "rife/rife_v4.22_lite.onnx:graph/86": {
+          "input": [
+            1,
+            64,
+            136,
+            240
+          ],
+          "output": [
+            1,
+            128,
+            68,
+            120
+          ]
+        },
+        "rife/rife_v4.22_lite.onnx:graph/88": {
+          "input": [
+            1,
+            128,
+            68,
+            120
+          ],
+          "output": [
+            1,
+            128,
+            68,
+            120
+          ]
+        },
+        "rife/rife_v4.22_lite.onnx:graph/92": {
+          "input": [
+            1,
+            128,
+            68,
+            120
+          ],
+          "output": [
+            1,
+            128,
+            68,
+            120
+          ]
+        },
+        "rife/rife_v4.22_lite.onnx:graph/96": {
+          "input": [
+            1,
+            128,
+            68,
+            120
+          ],
+          "output": [
+            1,
+            128,
+            68,
+            120
+          ]
+        },
+        "rife/rife_v4.22_lite.onnx:graph/100": {
+          "input": [
+            1,
+            128,
+            68,
+            120
+          ],
+          "output": [
+            1,
+            128,
+            68,
+            120
+          ]
+        },
+        "rife/rife_v4.22_lite.onnx:graph/104": {
+          "input": [
+            1,
+            128,
+            68,
+            120
+          ],
+          "output": [
+            1,
+            128,
+            68,
+            120
+          ]
+        },
+        "rife/rife_v4.22_lite.onnx:graph/108": {
+          "input": [
+            1,
+            128,
+            68,
+            120
+          ],
+          "output": [
+            1,
+            128,
+            68,
+            120
+          ]
+        },
+        "rife/rife_v4.22_lite.onnx:graph/112": {
+          "input": [
+            1,
+            128,
+            68,
+            120
+          ],
+          "output": [
+            1,
+            128,
+            68,
+            120
+          ]
+        },
+        "rife/rife_v4.22_lite.onnx:graph/116": {
+          "input": [
+            1,
+            128,
+            68,
+            120
+          ],
+          "output": [
+            1,
+            128,
+            68,
+            120
+          ]
+        },
+        "rife/rife_v4.22_lite.onnx:graph/120": {
+          "input": [
+            1,
+            128,
+            68,
+            120
+          ],
+          "output": [
+            1,
+            52,
+            136,
+            240
+          ]
+        },
+        "rife/rife_v4.22_lite.onnx:graph/146": {
+          "input": [
+            1,
+            28,
+            544,
+            960
+          ],
+          "output": [
+            1,
+            32,
+            272,
+            480
+          ]
+        },
+        "rife/rife_v4.22_lite.onnx:graph/148": {
+          "input": [
+            1,
+            32,
+            272,
+            480
+          ],
+          "output": [
+            1,
+            64,
+            136,
+            240
+          ]
+        },
+        "rife/rife_v4.22_lite.onnx:graph/150": {
+          "input": [
+            1,
+            64,
+            136,
+            240
+          ],
+          "output": [
+            1,
+            64,
+            136,
+            240
+          ]
+        },
+        "rife/rife_v4.22_lite.onnx:graph/154": {
+          "input": [
+            1,
+            64,
+            136,
+            240
+          ],
+          "output": [
+            1,
+            64,
+            136,
+            240
+          ]
+        },
+        "rife/rife_v4.22_lite.onnx:graph/158": {
+          "input": [
+            1,
+            64,
+            136,
+            240
+          ],
+          "output": [
+            1,
+            64,
+            136,
+            240
+          ]
+        },
+        "rife/rife_v4.22_lite.onnx:graph/162": {
+          "input": [
+            1,
+            64,
+            136,
+            240
+          ],
+          "output": [
+            1,
+            64,
+            136,
+            240
+          ]
+        },
+        "rife/rife_v4.22_lite.onnx:graph/166": {
+          "input": [
+            1,
+            64,
+            136,
+            240
+          ],
+          "output": [
+            1,
+            64,
+            136,
+            240
+          ]
+        },
+        "rife/rife_v4.22_lite.onnx:graph/170": {
+          "input": [
+            1,
+            64,
+            136,
+            240
+          ],
+          "output": [
+            1,
+            64,
+            136,
+            240
+          ]
+        },
+        "rife/rife_v4.22_lite.onnx:graph/174": {
+          "input": [
+            1,
+            64,
+            136,
+            240
+          ],
+          "output": [
+            1,
+            64,
+            136,
+            240
+          ]
+        },
+        "rife/rife_v4.22_lite.onnx:graph/178": {
+          "input": [
+            1,
+            64,
+            136,
+            240
+          ],
+          "output": [
+            1,
+            64,
+            136,
+            240
+          ]
+        },
+        "rife/rife_v4.22_lite.onnx:graph/182": {
+          "input": [
+            1,
+            64,
+            136,
+            240
+          ],
+          "output": [
+            1,
+            52,
+            272,
+            480
+          ]
+        },
+        "rife/rife_v4.22_lite.onnx:graph/204": {
+          "input": [
+            1,
+            28,
+            1088,
+            1920
+          ],
+          "output": [
+            1,
+            16,
+            544,
+            960
+          ]
+        },
+        "rife/rife_v4.22_lite.onnx:graph/206": {
+          "input": [
+            1,
+            16,
+            544,
+            960
+          ],
+          "output": [
+            1,
+            32,
+            272,
+            480
+          ]
+        },
+        "rife/rife_v4.22_lite.onnx:graph/208": {
+          "input": [
+            1,
+            32,
+            272,
+            480
+          ],
+          "output": [
+            1,
+            32,
+            272,
+            480
+          ]
+        },
+        "rife/rife_v4.22_lite.onnx:graph/212": {
+          "input": [
+            1,
+            32,
+            272,
+            480
+          ],
+          "output": [
+            1,
+            32,
+            272,
+            480
+          ]
+        },
+        "rife/rife_v4.22_lite.onnx:graph/216": {
+          "input": [
+            1,
+            32,
+            272,
+            480
+          ],
+          "output": [
+            1,
+            32,
+            272,
+            480
+          ]
+        },
+        "rife/rife_v4.22_lite.onnx:graph/220": {
+          "input": [
+            1,
+            32,
+            272,
+            480
+          ],
+          "output": [
+            1,
+            32,
+            272,
+            480
+          ]
+        },
+        "rife/rife_v4.22_lite.onnx:graph/224": {
+          "input": [
+            1,
+            32,
+            272,
+            480
+          ],
+          "output": [
+            1,
+            32,
+            272,
+            480
+          ]
+        },
+        "rife/rife_v4.22_lite.onnx:graph/228": {
+          "input": [
+            1,
+            32,
+            272,
+            480
+          ],
+          "output": [
+            1,
+            32,
+            272,
+            480
+          ]
+        },
+        "rife/rife_v4.22_lite.onnx:graph/232": {
+          "input": [
+            1,
+            32,
+            272,
+            480
+          ],
+          "output": [
+            1,
+            32,
+            272,
+            480
+          ]
+        },
+        "rife/rife_v4.22_lite.onnx:graph/236": {
+          "input": [
+            1,
+            32,
+            272,
+            480
+          ],
+          "output": [
+            1,
+            32,
+            272,
+            480
+          ]
+        },
+        "rife/rife_v4.22_lite.onnx:graph/240": {
+          "input": [
+            1,
+            32,
+            272,
+            480
+          ],
+          "output": [
+            1,
+            52,
+            544,
+            960
+          ]
+        }
+      },
+      "count": 48
+    },
+    "rife/rife_v4.25.onnx": {
+      "pins": {
+        "input": [
+          1,
+          11,
+          1088,
+          1920
+        ]
+      },
+      "method": "onnxruntime_symbolic",
+      "error": null,
+      "fixed": {
+        "rife/rife_v4.25.onnx:graph/5": {
+          "input": [
+            2,
+            3,
+            1088,
+            1920
+          ],
+          "output": [
+            2,
+            16,
+            544,
+            960
+          ]
+        },
+        "rife/rife_v4.25.onnx:graph/7": {
+          "input": [
+            2,
+            16,
+            544,
+            960
+          ],
+          "output": [
+            2,
+            16,
+            544,
+            960
+          ]
+        },
+        "rife/rife_v4.25.onnx:graph/9": {
+          "input": [
+            2,
+            16,
+            544,
+            960
+          ],
+          "output": [
+            2,
+            16,
+            544,
+            960
+          ]
+        },
+        "rife/rife_v4.25.onnx:graph/11": {
+          "input": [
+            2,
+            16,
+            544,
+            960
+          ],
+          "output": [
+            2,
+            4,
+            1088,
+            1920
+          ]
+        },
+        "rife/rife_v4.25.onnx:graph/18": {
+          "input": [
+            1,
+            15,
+            136,
+            240
+          ],
+          "output": [
+            1,
+            96,
+            68,
+            120
+          ]
+        },
+        "rife/rife_v4.25.onnx:graph/20": {
+          "input": [
+            1,
+            96,
+            68,
+            120
+          ],
+          "output": [
+            1,
+            192,
+            34,
+            60
+          ]
+        },
+        "rife/rife_v4.25.onnx:graph/22": {
+          "input": [
+            1,
+            192,
+            34,
+            60
+          ],
+          "output": [
+            1,
+            192,
+            34,
+            60
+          ]
+        },
+        "rife/rife_v4.25.onnx:graph/26": {
+          "input": [
+            1,
+            192,
+            34,
+            60
+          ],
+          "output": [
+            1,
+            192,
+            34,
+            60
+          ]
+        },
+        "rife/rife_v4.25.onnx:graph/30": {
+          "input": [
+            1,
+            192,
+            34,
+            60
+          ],
+          "output": [
+            1,
+            192,
+            34,
+            60
+          ]
+        },
+        "rife/rife_v4.25.onnx:graph/34": {
+          "input": [
+            1,
+            192,
+            34,
+            60
+          ],
+          "output": [
+            1,
+            192,
+            34,
+            60
+          ]
+        },
+        "rife/rife_v4.25.onnx:graph/38": {
+          "input": [
+            1,
+            192,
+            34,
+            60
+          ],
+          "output": [
+            1,
+            192,
+            34,
+            60
+          ]
+        },
+        "rife/rife_v4.25.onnx:graph/42": {
+          "input": [
+            1,
+            192,
+            34,
+            60
+          ],
+          "output": [
+            1,
+            192,
+            34,
+            60
+          ]
+        },
+        "rife/rife_v4.25.onnx:graph/46": {
+          "input": [
+            1,
+            192,
+            34,
+            60
+          ],
+          "output": [
+            1,
+            192,
+            34,
+            60
+          ]
+        },
+        "rife/rife_v4.25.onnx:graph/50": {
+          "input": [
+            1,
+            192,
+            34,
+            60
+          ],
+          "output": [
+            1,
+            192,
+            34,
+            60
+          ]
+        },
+        "rife/rife_v4.25.onnx:graph/54": {
+          "input": [
+            1,
+            192,
+            34,
+            60
+          ],
+          "output": [
+            1,
+            52,
+            68,
+            120
+          ]
+        },
+        "rife/rife_v4.25.onnx:graph/84": {
+          "input": [
+            1,
+            28,
+            136,
+            240
+          ],
+          "output": [
+            1,
+            64,
+            68,
+            120
+          ]
+        },
+        "rife/rife_v4.25.onnx:graph/86": {
+          "input": [
+            1,
+            64,
+            68,
+            120
+          ],
+          "output": [
+            1,
+            128,
+            34,
+            60
+          ]
+        },
+        "rife/rife_v4.25.onnx:graph/88": {
+          "input": [
+            1,
+            128,
+            34,
+            60
+          ],
+          "output": [
+            1,
+            128,
+            34,
+            60
+          ]
+        },
+        "rife/rife_v4.25.onnx:graph/92": {
+          "input": [
+            1,
+            128,
+            34,
+            60
+          ],
+          "output": [
+            1,
+            128,
+            34,
+            60
+          ]
+        },
+        "rife/rife_v4.25.onnx:graph/96": {
+          "input": [
+            1,
+            128,
+            34,
+            60
+          ],
+          "output": [
+            1,
+            128,
+            34,
+            60
+          ]
+        },
+        "rife/rife_v4.25.onnx:graph/100": {
+          "input": [
+            1,
+            128,
+            34,
+            60
+          ],
+          "output": [
+            1,
+            128,
+            34,
+            60
+          ]
+        },
+        "rife/rife_v4.25.onnx:graph/104": {
+          "input": [
+            1,
+            128,
+            34,
+            60
+          ],
+          "output": [
+            1,
+            128,
+            34,
+            60
+          ]
+        },
+        "rife/rife_v4.25.onnx:graph/108": {
+          "input": [
+            1,
+            128,
+            34,
+            60
+          ],
+          "output": [
+            1,
+            128,
+            34,
+            60
+          ]
+        },
+        "rife/rife_v4.25.onnx:graph/112": {
+          "input": [
+            1,
+            128,
+            34,
+            60
+          ],
+          "output": [
+            1,
+            128,
+            34,
+            60
+          ]
+        },
+        "rife/rife_v4.25.onnx:graph/116": {
+          "input": [
+            1,
+            128,
+            34,
+            60
+          ],
+          "output": [
+            1,
+            128,
+            34,
+            60
+          ]
+        },
+        "rife/rife_v4.25.onnx:graph/120": {
+          "input": [
+            1,
+            128,
+            34,
+            60
+          ],
+          "output": [
+            1,
+            52,
+            68,
+            120
+          ]
+        },
+        "rife/rife_v4.25.onnx:graph/146": {
+          "input": [
+            1,
+            28,
+            272,
+            480
+          ],
+          "output": [
+            1,
+            48,
+            136,
+            240
+          ]
+        },
+        "rife/rife_v4.25.onnx:graph/148": {
+          "input": [
+            1,
+            48,
+            136,
+            240
+          ],
+          "output": [
+            1,
+            96,
+            68,
+            120
+          ]
+        },
+        "rife/rife_v4.25.onnx:graph/150": {
+          "input": [
+            1,
+            96,
+            68,
+            120
+          ],
+          "output": [
+            1,
+            96,
+            68,
+            120
+          ]
+        },
+        "rife/rife_v4.25.onnx:graph/154": {
+          "input": [
+            1,
+            96,
+            68,
+            120
+          ],
+          "output": [
+            1,
+            96,
+            68,
+            120
+          ]
+        },
+        "rife/rife_v4.25.onnx:graph/158": {
+          "input": [
+            1,
+            96,
+            68,
+            120
+          ],
+          "output": [
+            1,
+            96,
+            68,
+            120
+          ]
+        },
+        "rife/rife_v4.25.onnx:graph/162": {
+          "input": [
+            1,
+            96,
+            68,
+            120
+          ],
+          "output": [
+            1,
+            96,
+            68,
+            120
+          ]
+        },
+        "rife/rife_v4.25.onnx:graph/166": {
+          "input": [
+            1,
+            96,
+            68,
+            120
+          ],
+          "output": [
+            1,
+            96,
+            68,
+            120
+          ]
+        },
+        "rife/rife_v4.25.onnx:graph/170": {
+          "input": [
+            1,
+            96,
+            68,
+            120
+          ],
+          "output": [
+            1,
+            96,
+            68,
+            120
+          ]
+        },
+        "rife/rife_v4.25.onnx:graph/174": {
+          "input": [
+            1,
+            96,
+            68,
+            120
+          ],
+          "output": [
+            1,
+            96,
+            68,
+            120
+          ]
+        },
+        "rife/rife_v4.25.onnx:graph/178": {
+          "input": [
+            1,
+            96,
+            68,
+            120
+          ],
+          "output": [
+            1,
+            96,
+            68,
+            120
+          ]
+        },
+        "rife/rife_v4.25.onnx:graph/182": {
+          "input": [
+            1,
+            96,
+            68,
+            120
+          ],
+          "output": [
+            1,
+            52,
+            136,
+            240
+          ]
+        },
+        "rife/rife_v4.25.onnx:graph/208": {
+          "input": [
+            1,
+            28,
+            544,
+            960
+          ],
+          "output": [
+            1,
+            32,
+            272,
+            480
+          ]
+        },
+        "rife/rife_v4.25.onnx:graph/210": {
+          "input": [
+            1,
+            32,
+            272,
+            480
+          ],
+          "output": [
+            1,
+            64,
+            136,
+            240
+          ]
+        },
+        "rife/rife_v4.25.onnx:graph/212": {
+          "input": [
+            1,
+            64,
+            136,
+            240
+          ],
+          "output": [
+            1,
+            64,
+            136,
+            240
+          ]
+        },
+        "rife/rife_v4.25.onnx:graph/216": {
+          "input": [
+            1,
+            64,
+            136,
+            240
+          ],
+          "output": [
+            1,
+            64,
+            136,
+            240
+          ]
+        },
+        "rife/rife_v4.25.onnx:graph/220": {
+          "input": [
+            1,
+            64,
+            136,
+            240
+          ],
+          "output": [
+            1,
+            64,
+            136,
+            240
+          ]
+        },
+        "rife/rife_v4.25.onnx:graph/224": {
+          "input": [
+            1,
+            64,
+            136,
+            240
+          ],
+          "output": [
+            1,
+            64,
+            136,
+            240
+          ]
+        },
+        "rife/rife_v4.25.onnx:graph/228": {
+          "input": [
+            1,
+            64,
+            136,
+            240
+          ],
+          "output": [
+            1,
+            64,
+            136,
+            240
+          ]
+        },
+        "rife/rife_v4.25.onnx:graph/232": {
+          "input": [
+            1,
+            64,
+            136,
+            240
+          ],
+          "output": [
+            1,
+            64,
+            136,
+            240
+          ]
+        },
+        "rife/rife_v4.25.onnx:graph/236": {
+          "input": [
+            1,
+            64,
+            136,
+            240
+          ],
+          "output": [
+            1,
+            64,
+            136,
+            240
+          ]
+        },
+        "rife/rife_v4.25.onnx:graph/240": {
+          "input": [
+            1,
+            64,
+            136,
+            240
+          ],
+          "output": [
+            1,
+            64,
+            136,
+            240
+          ]
+        },
+        "rife/rife_v4.25.onnx:graph/244": {
+          "input": [
+            1,
+            64,
+            136,
+            240
+          ],
+          "output": [
+            1,
+            52,
+            272,
+            480
+          ]
+        },
+        "rife/rife_v4.25.onnx:graph/266": {
+          "input": [
+            1,
+            28,
+            1088,
+            1920
+          ],
+          "output": [
+            1,
+            16,
+            544,
+            960
+          ]
+        },
+        "rife/rife_v4.25.onnx:graph/268": {
+          "input": [
+            1,
+            16,
+            544,
+            960
+          ],
+          "output": [
+            1,
+            32,
+            272,
+            480
+          ]
+        },
+        "rife/rife_v4.25.onnx:graph/270": {
+          "input": [
+            1,
+            32,
+            272,
+            480
+          ],
+          "output": [
+            1,
+            32,
+            272,
+            480
+          ]
+        },
+        "rife/rife_v4.25.onnx:graph/274": {
+          "input": [
+            1,
+            32,
+            272,
+            480
+          ],
+          "output": [
+            1,
+            32,
+            272,
+            480
+          ]
+        },
+        "rife/rife_v4.25.onnx:graph/278": {
+          "input": [
+            1,
+            32,
+            272,
+            480
+          ],
+          "output": [
+            1,
+            32,
+            272,
+            480
+          ]
+        },
+        "rife/rife_v4.25.onnx:graph/282": {
+          "input": [
+            1,
+            32,
+            272,
+            480
+          ],
+          "output": [
+            1,
+            32,
+            272,
+            480
+          ]
+        },
+        "rife/rife_v4.25.onnx:graph/286": {
+          "input": [
+            1,
+            32,
+            272,
+            480
+          ],
+          "output": [
+            1,
+            32,
+            272,
+            480
+          ]
+        },
+        "rife/rife_v4.25.onnx:graph/290": {
+          "input": [
+            1,
+            32,
+            272,
+            480
+          ],
+          "output": [
+            1,
+            32,
+            272,
+            480
+          ]
+        },
+        "rife/rife_v4.25.onnx:graph/294": {
+          "input": [
+            1,
+            32,
+            272,
+            480
+          ],
+          "output": [
+            1,
+            32,
+            272,
+            480
+          ]
+        },
+        "rife/rife_v4.25.onnx:graph/298": {
+          "input": [
+            1,
+            32,
+            272,
+            480
+          ],
+          "output": [
+            1,
+            32,
+            272,
+            480
+          ]
+        },
+        "rife/rife_v4.25.onnx:graph/302": {
+          "input": [
+            1,
+            32,
+            272,
+            480
+          ],
+          "output": [
+            1,
+            52,
+            544,
+            960
+          ]
+        }
+      },
+      "count": 59
+    },
+    "temporalfix/temporalfix_s1_v1.1_op18_fp16.onnx": {
+      "pins": {
+        "input": [
+          1,
+          21,
+          540,
+          960
+        ]
+      },
+      "method": "onnx_strict",
+      "error": "'NoneType' object is not iterable",
+      "fixed": {},
+      "count": 44
+    },
+    "temporalfix/temporalfix_s2_v1_op18_fp16.onnx": {
+      "pins": {
+        "input": [
+          1,
+          21,
+          540,
+          960
+        ]
+      },
+      "method": "onnx_strict",
+      "error": "'NoneType' object is not iterable",
+      "fixed": {},
+      "count": 44
+    },
+    "temporalfix/temporalfix_s3_v1_op18_fp16.onnx": {
+      "pins": {
+        "input": [
+          1,
+          21,
+          540,
+          960
+        ]
+      },
+      "method": "onnx_strict",
+      "error": "'NoneType' object is not iterable",
+      "fixed": {},
+      "count": 44
+    }
+  },
+  "fixed_launches": 492,
+  "scope": "Profils vidéo explicites, géométrie des opérateurs et poids préservés."
+}

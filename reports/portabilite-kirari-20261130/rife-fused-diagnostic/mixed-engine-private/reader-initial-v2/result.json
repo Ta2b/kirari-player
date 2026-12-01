@@ -1,0 +1,6 @@
+{
+  "phase": "initial",
+  "completed": false,
+  "scope": "functional reader only, no timing conclusion, private module opt-in",
+  "reason": "cache warm a modifié des artefacts"
+}

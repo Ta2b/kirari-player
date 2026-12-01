@@ -9,6 +9,7 @@
 #include "app/play/display_gpu.h"
 #include "app/play/drba_fused_choice.h"
 #include "app/play/drba_model.h"
+#include "app/play/engine_switch.h"
 #include "app/play/first_run.h"
 #include "app/play/host_facts.h"
 #include "app/play/i18n.h"
@@ -22,6 +23,7 @@
 #include "core/clock.h"
 #include "core/log.h"
 #include "core/utf8_path.h"
+#include "gpu/cuda_mode.h"
 #include "prepare/utf8.h"
 
 namespace kirari::app::play {
@@ -78,7 +80,7 @@ void announce_playback(const Player& p, const ColorInfo& source, bool hdr_output
 
 std::vector<media::HwApi> decoder_attempts(std::string_view backend, bool shared_vulkan,
                                            [[maybe_unused]] bool nvidia_gpu) {
-  if (backend == "tensorrt") return {media::HwApi::Cuda, media::HwApi::Software};
+  if (gpu::is_cuda_backend(backend)) return {media::HwApi::Cuda, media::HwApi::Software};
   std::vector<media::HwApi> attempts;
 #if defined(__APPLE__)
   // Le bloc média de la puce : MoltenVK n'offre pas Vulkan Video.
@@ -99,7 +101,7 @@ std::vector<media::HwApi> decoder_attempts(std::string_view backend, bool shared
 
 media::DecoderOptions decoder_options(std::string_view backend, const GpuDevice& render,
                                       const media::HwDeviceSource* shared, HeldExtras extras) {
-  const bool tensorrt = backend == "tensorrt";
+  const bool tensorrt = gpu::is_cuda_backend(backend);
   return {.attempts = decoder_attempts(backend, shared != nullptr, render.vendor() == GpuVendor::Nvidia),
           .render_device = render.uuid,
           .render_luid = render.luid,
@@ -226,7 +228,9 @@ UpscaleSetup ChainEngines::upscale(const PlaySettings& settings, std::shared_ptr
       .pair_triage = pair_triage && (rife_motion || gmfss_use != GmfssUse::Off),
       .slots = std::move(slots),
       .scene_map = scene_map,
-      .nvof_roundtrip = nvof_roundtrip};
+      .nvof_roundtrip = nvof_roundtrip,
+      .scene_parallax = scene_parallax,
+      .scene_map_wait_us = scene_map_wait_us};
 }
 
 namespace {
@@ -260,7 +264,13 @@ void note_opened(ChainEngines& c, const Player& p, const PlaySettings& settings)
 }  // namespace
 
 std::string library_name(const Player& p) {
-  return p.library ? core::to_utf8(p.library->path().filename()) : std::string();
+  if (!p.library) return {};
+  std::string name = core::to_utf8(p.library->path().filename());
+  if (engine_of_library(p.library->path()) != core::EngineId::TensorRt) return name;
+  const auto mode = cuda_inference_mode(p.engines);
+  if (mode == gpu::kCudaNativeInference) name += ":cuda";
+  if (mode == gpu::kTensorRtInference) name += ":tensorrt";
+  return name;
 }
 
 std::expected<std::optional<ChainEngines>, Refusal> prepare_chain(Player& p, const PlaySettings& settings,
@@ -375,6 +385,9 @@ void take_trials(ChainEngines& c, const PlayOptions& o, const PlaySettings& sett
   c.nvof_layer_guard = settings.layers && settings.experimental.nvof_layer_guard;
   c.nvof_roundtrip = o.nvof_roundtrip || c.nvof_layer_guard;
   c.scene_map = o.scene_map;
+  c.scene_parallax = o.scene_parallax;
+  c.trace_scene_layers = o.trace_scene_layers;
+  c.scene_map_wait_us = o.scene_map_wait_us;
   c.skip_held = o.skip_held;
   c.span_reuse = o.span_reuse;
   c.span_tiles = o.span_tiles || o.span_tiles_check;  // le contrôle n'a rien à voir sans tuiles
@@ -384,10 +397,10 @@ void take_trials(ChainEngines& c, const PlayOptions& o, const PlaySettings& sett
 }
 
 bool scene_map_needed(const ChainEngines& c, const PlayOptions& options, const PlaySettings& settings) {
-  return c.scene_map &&
-         (c.plate || (c.layers && c.rife_motion) ||
-          (c.pair_triage && (c.rife_motion || c.gmfss_use != GmfssUse::Off)) ||
-          settings.experimental.map_highlights() || c.nvof_roundtrip || options.was_given("--scene-map"));
+  return c.scene_map && (c.plate || (c.layers && c.rife_motion) ||
+                         (c.pair_triage && (c.rife_motion || c.gmfss_use != GmfssUse::Off)) ||
+                         settings.experimental.map_highlights() || c.nvof_roundtrip || c.scene_parallax ||
+                         c.scene_map_wait_us > 0 || options.was_given("--scene-map"));
 }
 
 // Un refus de l'étage qui le rend : la chaîne peut se préparer sans lui (stage_fallback.h).
@@ -443,7 +456,8 @@ std::expected<bool, StageFailure> prepare_manual_fp8(Player& p, const gpu::Backe
 // Le SPAN natif (docs/span-native16.md), par défaut sur un moteur qui a ses noyaux, aux SPAN d'AnimeJaNai. Il
 // ne quantifie rien : une source HDR ne l'exclut pas.
 bool native_span(const Player& p, const gpu::BackendCaps& caps, const ModelChoice& model) {
-  const bool native = p.options.span_native && caps.span_fp16_cutlass && span_fp8_cutlass_model(model.path);
+  const bool native = cuda_inference_mode(p.engines) != gpu::kTensorRtInference && p.options.span_native &&
+                      caps.span_fp16_cutlass && span_fp8_cutlass_model(model.path);
   if (p.options.span_native && !native)
     log_channel("app")->info("SPAN natif : pas sur ce moteur, cette carte ou ce modèle, TensorRT FP16");
   return native;
@@ -618,7 +632,8 @@ void announce_backend(spdlog::logger& log, const gpu::Backend& backend, const Gp
            core::to_utf8(library.parent_path().filename()), core::to_utf8(library.filename()));
   note_report_fact("Backend",
                    std::format("{} sur {} · {}", caps.name, caps.device_name, caps.driver_version));
-  if (const std::string rebar = rebar_text(facts); caps.name != "tensorrt" && rebar.rfind("inactif", 0) == 0)
+  if (const std::string rebar = rebar_text(facts);
+      !gpu::is_cuda_backend(caps.name) && rebar.rfind("inactif", 0) == 0)
     log.warn("Resizable BAR inactif : activer Above 4G Decoding et Resizable BAR dans le BIOS");
 }
 

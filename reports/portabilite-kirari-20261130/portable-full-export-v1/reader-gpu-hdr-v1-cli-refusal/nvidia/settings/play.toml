@@ -1,0 +1,128 @@
+# Réglages de « kirari play », écrits par le menu des paramètres.
+version = 1
+
+[audio]
+delay_ms = 0
+device = ''
+volume = 1.0
+
+[auto]
+preset = 'custom'
+priority = 'balance'
+
+[engines]
+fast_precision = false
+install_dir = "/home/ta2b/Documents/Ultimate-Anime-VideoPlayer/reports/portabilite-kirari-20261130/portable-full-export-v1/reader-gpu-hdr-v1/nvidia/settings/moteurs"
+
+[experimental]
+drba_native_tail = true
+effect_glow = true
+gmflow_fast = false
+gmfss_direct_splats = false
+gmfss_folded_tail = true
+packed_warp = false
+rife_cuda_direct = false
+sharp1_winograd = true
+span_fp8_native_blocks = false
+
+[grade]
+anime_contrast = 100
+anime_highlights = 100
+anime_saturation = 100
+area_rtx = 0.10000000000000001
+enabled = true
+face_skin = false
+flash_guard = true
+highlights_rtx = 1.0
+look_contrast = 0
+look_highlight = 0
+oled_black = 'auto'
+oled_black_steps = 8.0
+shadows = 0.5
+surface_level = 100
+
+[hdr]
+output = "on"
+peak = 0
+
+[image]
+downscale = 'hermite'
+model = ''
+restore_lines = true
+span_precision = 'balanced'
+temporal_fix = "off"
+temporal_fix_full = false
+upscale = true
+work_height = 720
+
+[interface]
+language = 'system'
+
+[interpolation]
+auto = false
+auto_cap = 0
+auto_mode = 'libre'
+auto_off = true
+cubic_warp = false
+drba_fused = true
+engine = 'rife'
+factor = 0
+gmfss_half_flow = true
+keep_poses = true
+model = ''
+motion_720p = false
+motion_precision = 'balanced'
+pair_scale = false
+pan_lock = false
+rife = 3
+rife_fused = true
+smooth_drawings = false
+smooth_motion = false
+span_order = 'after'
+strong_middle = false
+
+[languages]
+audio_1 = 'original'
+audio_2 = 'jpn'
+audio_3 = 'chi'
+audio_4 = 'eng'
+own = 'eng'
+subtitles_1 = 'eng'
+subtitles_2 = 'eng'
+subtitles_3 = 'eng'
+subtitles_4 = ''
+version = 'original'
+
+[oled]
+care = true
+steady_cadence = false
+
+[picture]
+deband = false
+scaler = 'default'
+sharpness = 0
+
+[playlist]
+autoplay_next = true
+
+[stats]
+all = false
+chain = false
+fps = false
+frames = false
+memory = false
+output = false
+position = false
+rife = false
+tracks = false
+
+[subtitles]
+scale = 1.0
+
+[sync]
+display = true
+video_latency_ms = 0
+
+[updates]
+frequency = 'daily'
+mode = 'never'

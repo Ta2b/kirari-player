@@ -1,0 +1,19 @@
+{
+  "phase": "ring-stress",
+  "completed": true,
+  "prepare_sha256": "1985e2635ef64ef9913b8a6b6df8448c6e06f99b531d8585292db8e86ba98955",
+  "exit_code": 0,
+  "assertions": 57,
+  "rings": {
+    "1": {
+      "bit_exact": true,
+      "rgba16_sha256": "1ff1f6a699d0f63751a9fa7b0cc58713c3a14e927a94896773a7a77ebb883ff6",
+      "bytes": 16588800
+    },
+    "2": {
+      "bit_exact": true,
+      "rgba16_sha256": "2376eb05aa1ca83e4f7bc9e28fb8c074b81d1ac5f73e5d532b02fd24ad3222a0",
+      "bytes": 66355200
+    }
+  }
+}

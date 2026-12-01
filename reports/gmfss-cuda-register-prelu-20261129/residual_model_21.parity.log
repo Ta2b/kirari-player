@@ -1,0 +1,9 @@
+finite_half_words=63488 slope=0.0219727 gpu_bitselect_errors=0 gpu_halfmax_errors=0
+"residual_model_21" odd K32R1 mode=1 different=0/47424 rel_RMSE_CPU=0.00210479 max_CPU=0.00134277
+"residual_model_21" odd K32R1 mode=4 different=0/47424 rel_RMSE_CPU=0.00210479 max_CPU=0.00134277
+"residual_model_21" odd K32R1 mode=5 different=0/47424 rel_RMSE_CPU=0.00210479 max_CPU=0.00134277
+"residual_model_21" odd K32R1 mode=6 different=0/47424 rel_RMSE_CPU=0.00210479 max_CPU=0.00134277
+"residual_model_21" full K32R1 mode=1 different=0/6635520 rel_RMSE_CPU=0.00232459 max_CPU=0.00390625
+"residual_model_21" full K32R1 mode=4 different=0/6635520 rel_RMSE_CPU=0.00232459 max_CPU=0.00390625
+"residual_model_21" full K32R1 mode=5 different=0/6635520 rel_RMSE_CPU=0.00232459 max_CPU=0.00390625
+"residual_model_21" full K32R1 mode=6 different=0/6635520 rel_RMSE_CPU=0.00232459 max_CPU=0.00390625

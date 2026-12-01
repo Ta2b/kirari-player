@@ -1,0 +1,116 @@
+--- a/source/core/Pipeline.cpp
++++ b/source/core/Pipeline.cpp
+@@ -7,6 +7,7 @@
+ //
+ 
+ #include <string.h>
++#include <cstdio>
+ #include "core/Pipeline.hpp"
+ #include "core/Backend.hpp"
+ #include "core/Macro.h"
+@@ -1170,7 +1171,51 @@
+         std::get<3>(tensorCache) = false;
+     }
+ }
++
++// Kirari : instrumentation locale, seulement pour la sonde Vulkan. Les chemins
++// CPU et les calculs de constantes durant la préparation restent inchangés.
++static bool _kirariAuditVulkanCommand(const Command& cmd) {
++    const auto* executionBackend = cmd.execution ? cmd.execution->backend() : nullptr;
++    const int backend = executionBackend ? static_cast<int>(executionBackend->type()) : -1;
++    const int op = cmd.op ? static_cast<int>(cmd.op->type()) : -1;
++    const bool copy = !cmd.op || cmd.op->type() == OpType_Copy;
++    size_t nonVulkanInputs = 0, hostConstants = 0, nonVulkanOutputs = 0;
++    for (auto tensor : cmd.workInputs) {
++        const auto* bn = tensor ? TensorUtils::getDescribeOrigin(tensor)->getBackend() : nullptr;
++        if (!bn || bn->type() != MNN_FORWARD_VULKAN) {
++            if (tensor && TensorUtils::getDescribe(tensor)->usage == Tensor::InsideDescribe::CONSTANT) {
++                ++hostConstants;
++            } else {
++                ++nonVulkanInputs;
++            }
++        }
++    }
++    for (auto tensor : cmd.workOutputs) {
++        const auto* bn = tensor ? TensorUtils::getDescribeOrigin(tensor)->getBackend() : nullptr;
++        if (!bn || bn->type() != MNN_FORWARD_VULKAN) {
++            ++nonVulkanOutputs;
++        }
++    }
++    std::fprintf(stderr,
++                 "KIRARI_MNN_COMMAND op=%d backend=%d copy=%d non_vk_inputs=%zu host_constants=%zu non_vk_outputs=%zu\n",
++                 op, backend, copy ? 1 : 0, nonVulkanInputs, hostConstants, nonVulkanOutputs);
++    return backend == MNN_FORWARD_VULKAN && !copy && nonVulkanInputs == 0 && nonVulkanOutputs == 0;
++}
++
+ ErrorCode Pipeline::execute() {
++    const bool kirariAudit = mInfo.first.cache.first &&
++                            mInfo.first.cache.first->type() == MNN_FORWARD_VULKAN;
++    size_t kirariCommands = 0;
++    if (kirariAudit) {
++        std::fprintf(stderr, "KIRARI_MNN_DISPATCH_BEGIN\n");
++        // _copyInputs peut sinon faire un transfert hôte caché avant les commandes.
++        for (const auto& entry : mInfo.first.inputTensorCopyCache) {
++            if (std::get<0>(entry.second) != nullptr && std::get<3>(entry.second)) {
++                std::fprintf(stderr, "KIRARI_MNN_REJECT implicit_input_copy\n");
++                return NOT_SUPPORT;
++            }
++        }
++    }
+     _copyInputs();
+     auto enterCode = _enterExecute();
+     if (NO_ERROR != enterCode) {
+@@ -1185,6 +1230,14 @@
+         auto& buffer = info.executeBuffer;
+         for (int cmdIndex=0; cmdIndex<buffer.command.size(); ++cmdIndex) {
+             auto& cmd = *buffer.command[cmdIndex];
++            if (kirariAudit) {
++                if (!_kirariAuditVulkanCommand(cmd)) {
++                    std::fprintf(stderr, "KIRARI_MNN_REJECT command_route\n");
++                    _exitExecute();
++                    return NOT_SUPPORT;
++                }
++                ++kirariCommands;
++            }
+ #ifdef MNN_PIPELINE_DEBUG
+             if (info.op->name() != nullptr) {
+                 std::string groupOfInput = "input group: [";
+@@ -1213,6 +1266,9 @@
+         }
+     }
+     _exitExecute();
++    if (kirariAudit) {
++        std::fprintf(stderr, "KIRARI_MNN_DISPATCH_END count=%zu\n", kirariCommands);
++    }
+     return NO_ERROR;
+ }
+ ErrorCode Pipeline::_enterExecute() {
+@@ -1236,6 +1292,12 @@
+ }
+ 
+ ErrorCode Pipeline::executeCallBack(const TensorCallBackWithInfo& before, const TensorCallBackWithInfo& after) {
++    // La sonde utilise exclusivement runSession -> execute. Un callback ne doit
++    // pas produire de preuve incomplète ou passer sous le contrôle d'audit.
++    if (mInfo.first.cache.first && mInfo.first.cache.first->type() == MNN_FORWARD_VULKAN) {
++        std::fprintf(stderr, "KIRARI_MNN_REJECT callback_route_not_audited\n");
++        return NOT_SUPPORT;
++    }
+     _copyInputs();
+     auto enterCode = _enterExecute();
+     if (NO_ERROR != enterCode) {
+--- a/source/backend/vulkan/buffer/backend/VulkanBackend.cpp
++++ b/source/backend/vulkan/buffer/backend/VulkanBackend.cpp
+@@ -576,6 +576,13 @@
+     dst->buffer = std::get<0>(vkBuffer);
+     dst->offset = std::get<2>(vkBuffer);
+     dst->size = std::get<1>(vkBuffer);
++    // Attestation locale Kirari : le champ realType public n'est pas renseigné
++    // dans upstream 3.6.2 ; exposer le type de stockage réellement choisi.
++    dst->realType = tensor->getType();
++    if (dst->realType.code == halide_type_float && mUseFP16) {
++        dst->realType.bits = 16;
++    }
++    dst->mask = 0;
+     return true;
+ }
+ 
