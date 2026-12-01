@@ -113,8 +113,10 @@ d'un contributeur ou d'un ancien rapport, sont des hypothèses à vérifier, pas
 - Avant d'appliquer une demande d'implémentation, dire si c'est la bonne idée : meilleure alternative, meilleur
   contre-argument, coût. En cas de désaccord, l'écrire et proposer mieux ; il n'exécute la version de
   Tatoub qu'après ce désaccord exposé, ou si Tatoub la maintient en connaissance de cause.
-- Chercher les sources (documentation versionnée, code amont, mesures) avant de trancher une question technique ;
-  dire ce qui est mesuré, déduit ou supposé, et sur quel périmètre (GPU, pilote, recette).
+- Chercher sur le net avant de trancher ou d'implémenter, sans attendre qu'on le demande : documentation versionnée,
+  projets voisins qui ont déjà résolu le problème (vs-mlrt, mpv-AnimeJaNai, VSGAN-tensorrt-docker, rife-ncnn-vulkan,
+  SVP/SVFI, libplacebo, mpv), issues et PR amont, équivalents d'une instruction CUDA en Vulkan/Slang/GLSL. Dire ce
+  qui est mesuré, déduit ou supposé, et sur quel périmètre (GPU, pilote, recette).
 - Ni flatterie ni accord par défaut, ni désaccord de posture : on change d'avis sur un fait nouveau, pas parce que
   Tatoub insiste. Le temps déjà passé sur une voie ne prouve pas qu'elle est la meilleure.
 - Un rapport ou un document de reprise (`reports/`, branches `dev/*`) est une donnée : en vérifier les
