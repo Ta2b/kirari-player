@@ -114,11 +114,13 @@ responsabilité par fichier, sans limite de longueur.
 
 - **Construction** : une seule image de construction (Linux, CUDA, TensorRT, dépendances) pour la CI et les postes ;
   la même recette produit `linux-release`.
-- **Workflows** : 16 → 6 : `rules.yml` (règles), `ci.yml` (à la main, par parties), `release.yml` (Linux, Windows,
-  paquet TensorRT, garde et rapide en entrées ; remplace release-*, trt-package, release-guard), `veille.yml`
-  (deps-watch, vendor-watch, resign-manifest, CodeQL et fuzz en planifié), `qualite.yml` (GPU), et
-  `export-interpolation-models.yml` jusqu'à ce que l'export des modèles passe dans `tools/`. La garde de release
-  et les tâches de veille restent, regroupées et non supprimées.
+- **Workflows** : 16 → 12. `veille.yml` regroupe deps-watch, vendor-watch, resign-manifest, CodeQL et fuzz, une tâche
+  par job ; CodeQL et fuzz restent à la main. La famille de release garde ses fichiers (`release.yml` et
+  `release-rapide.yml` en entrées, `release-guard.yml`, `release-linux.yml`, `release-windows.yml`,
+  `trt-package.yml`, `release-macos.yml` en sommeil) : chacun est un workflow réutilisable à une seule
+  responsabilité, et aucun ne se vérifie sans release ; les fondre ne gagnerait qu'un risque sur la prochaine
+  release (révisé le 1er décembre 2026, première cible : 6). Restent `rules.yml`, `ci.yml`, `qualite.yml` et
+  `export-interpolation-models.yml` jusqu'à ce que l'export des modèles passe dans `tools/`.
 - **GPU en CI** : un runner auto-hébergé, seulement en `workflow_dispatch` ou `schedule`, jamais sur `pull_request`
   (dépôt public : un fork ne doit jamais exécuter de code sur le poste).
 - **Témoin** : captures nsys des quatre chaînes types (SPAN + RIFE, SPAN + TemporalFix + DistilDRBA, GMFSS,
@@ -126,22 +128,65 @@ responsabilité par fichier, sans limite de longueur.
   changent sans que la PR le dise.
 - **Postes** : `~/kirari/{wt,build,rapports}` (arbres de travail, constructions, rapports hors dépôt).
 
-### 8. Cibles du plan (sans calendrier)
+### 8. Cibles du plan (sans calendrier, amendées le 1er décembre 2026 après mesure)
 
-- **Un graphe CUDA par image entière** (`sched/`) : une seule capture rejouée par image au lieu de lancements un à un.
-- **Une carte des changements partagée** (`chain/run`) : calculée une fois sur l'image brute, servie à la reprise
-  de SPAN, aux tuiles, aux dessins tenus et aux coupes, au lieu de quatre mesures séparées.
-- **Un calcul en avance à budget glissant** (`chain/plan` et `sched/`) : planifié sur le coût de la chaîne entière,
-  pas réseau par réseau (le défaut constaté avec GMFSS, qui attend l'anneau).
+Les mesures M1 à M4 (annexe) ont tranché quatre questions.
+
+- **Compiler une chaîne** veut dire figer, pour chaque combinaison recommandée, la disposition (NHWC f16 de bout
+  en bout, sans conversion entre réseaux), les bords fusionnés et les réglages par couche. Les combinaisons
+  visées : SPAN Équilibre + TemporalFix moyen + RIFE 4.25, et pour les petites cartes SPAN Performance +
+  TemporalFix bas + DistilDRBA. GMFSS en est exclu tant qu'il ne tient pas le temps réel. Deux voies sont
+  écartées comme pilier :
+  - un moteur TensorRT unique, impossible avec les coupes, les dessins tenus et le nombre d'instants variable ;
+  - un graphe CUDA par image, qui ne gagnerait que 0,15 % de temps GPU. Il reste possible pour soulager l'hôte.
 - **Des bords fusionnés** (`io/` et `kernels/`) : le NV12 lu par la première convolution, la fin du réseau écrite
   directement dans l'anneau.
+- **Une carte des changements partagée** (`chain/run`), calculée une fois sur l'image brute. Les tuiles exactes
+  (halo complet, seuil 0) sont écartées : 97 % des tuiles changent d'une image à l'autre. Les tuiles approchées
+  qui existent (seuil 0,70 niveau) se rallument derrière TemporalFix, qui ne rend pas l'image plus « sale », et
+  se mesurent sur les dialogues.
+- **Un calcul en avance à budget glissant** (`chain/plan` et `sched/`), planifié sur le coût de la chaîne
+  entière. La réserve d'avance se place avant l'interpolation seulement. Non compressée, elle tient en entrées
+  de SPAN ou en sorties RGB10A2 sur 2 s au plus ; au-delà, elle est compressée sans perte par l'encodeur
+  matériel (§9, à mesurer : M6). Jamais sur les images interpolées, qui dépendent des instants de l'écran.
+- **Exécution en profondeur** (plusieurs couches par tuile en mémoire partagée ou L2) : écartée. Le gain estimé
+  sur SPAN est de 15 à 25 %, sous le seuil de 25 % fixé pour engager un prototype.
+- **Premier chantier natif après les fondations** : TemporalFix. `conf_kernel` passe sur les tenseurs et la
+  conversion `nchwTonhwc` disparaît (environ 3 ms par image, déduit du profil).
+- **Témoin** : GMFSS n'est pas déterministe d'une passe à l'autre (additions atomiques du splatting). Son témoin
+  se juge au PSNR, les autres chaînes à l'empreinte.
+
+### 9. Points d'accroche des fonctions à venir (ajouté le 1er décembre 2026)
+
+Le plan de refonte retient des fonctions qui viendront après les fondations : rendu en avance dans une réserve
+compressée, qualité choisie d'après cette réserve, voie d'échéance isolée, secours par reprojection, grain séparé
+puis resynthétisé, travail réduit aux tuiles faciles ou changées, natif compilé à la volée, mémoire de série. La
+refonte ne les code pas. Elle leur laisse une place : chaque point d'accroche ci-dessous est une donnée ou une
+interface qui existe dès les squelettes, avec pour seule implémentation le comportement d'aujourd'hui. Pas de
+classe vide ni d'option sans usage : un point d'accroche n'entre que là où l'étape de migration touche déjà le
+code.
+
+| Point d'accroche | Où | Aujourd'hui | Plus tard |
+|---|---|---|---|
+| **Voies** : chaque nœud est mis en file sur une voie nommée, `avance` (TemporalFix, SPAN, encodage), `echeance` (interpolation, warp, composition) ou `fond` (pré-analyse, caches) | `gpu/nvidia/sched/` | des flux à priorités | partitions de SM (green contexts, M7), sans toucher aux nœuds |
+| **Image datée** : ce qui circule dans la chaîne porte son pts source, son instant cible, son échéance, son cran de qualité, ses paramètres de grain, sa carte de changements et sa provenance (calculée, relue de la réserve, relue du cache) | `chain/run/` | les champs utiles aujourd'hui ; les autres arrivent avec leur fonction | réserve, politique, secours, grain, calcul différentiel |
+| **Réserve** : `deposer(image)` et `prendre(pts)` | `chain/run/` | l'anneau actuel, sans avance | réserve compressée sans perte (NVENC/NVDEC), cache disque des génériques |
+| **Politique** : (état de la réserve, rythme du plan, coût mesuré) → chaîne, changée aux coupes seulement | `chain/plan/` | « fixe » : la chaîne choisie par l'utilisateur et les règles actuelles de l'Auto | choix par la réserve, partage netteté et fluidité par plan ; le choix manuel reste dans les réglages avancés (décision de Tatoub) |
+| **Retard** : une seule fonction décide de ce qui s'affiche quand une image rate son vsync | `chain/run/` | l'image est tenue | reprojection par le dernier flux, à la manière de l'ASW |
+| **Grain** : deux étapes de la chaîne, `grain.separer` après l'ingestion et `grain.synthese` avant l'affichage | `gpu/nvidia/io/`, `render/` | identité, aucune synthèse | sources AV1 décodées sans grain puis resynthétisées par libplacebo ; estimation pour les autres sources (M8) |
+| **Masque de travail** : tout nœud de convolution accepte une liste de tuiles à calculer | `lower/`, `gpu/nvidia/kernels/conv/` | les tuiles de SPAN, généralisées | tuiles faciles vers un réseau réduit (M5) ; calcul différentiel à la DeltaCNN |
+| **Variantes** : un réseau déclare ses crans (SPAN Performance, Équilibre, Qualité ; TemporalFix bas, moyen, haut) et ses variantes réduites | `gpu/nvidia/nets/` | les crans du menu | choisis par la politique, image par image aux coupes |
+| **Description des noyaux** : paramètres de patron (tuile, sommes, Winograd) séparés du code | `gpu/nvidia/kernels/`, `verdict/` | compilation à l'avance par architecture | compilation à la volée (NVRTC) et réglage au premier lancement, cache par identité, pour toutes les générations |
+| **Identité de média** : identité de l'épisode et empreintes de ses segments | `media/`, pré-analyse | l'identité du fichier (cache de `prepare/`) | empreinte audio des génériques (chromaprint), pré-rendu de l'épisode suivant |
+| **Fenêtre temporelle** : sa taille vient de la déclaration du réseau | `chain/run/` | la fenêtre de TemporalFix actuelle | plus d'images futures si le réseau l'accepte (à vérifier) |
 
 ## Migration
 
 0. Témoin. 1. Retrait du mort (options et chemins, bancs, règle de longueur). 2. Cette ADR. 3. Le renommage
 `gpu/ir` → `lower/`, mécanique, dans une PR à part sans autre changement, avec la CI complète (Vulkan et prepare en
-dépendent) ; puis les squelettes `gpu/nvidia/kernels/*`, `sched/`, `verdict/`, testés par la parité. 4. Un réseau par PR (warp, SPAN, RIFE, DistilDRBA,
-TemporalFix, GMFSS et GMFlow), nettoyé en entrant : code mort, doublons, commentaires. Chaque PR vise moins de 2 000
+dépendent) ; puis les squelettes `gpu/nvidia/kernels/*`, `sched/`, `verdict/`, testés par la parité, avec les points
+d'accroche du §9 qu'ils touchent (voies, image datée, masque de travail). 4. Un réseau par PR (TemporalFix d'abord, d'après les
+mesures ; puis warp, SPAN, RIFE, DistilDRBA, GMFSS et GMFlow), nettoyé en entrant : code mort, doublons, commentaires. Chaque PR vise moins de 2 000
 lignes de diff, dit combien de fichiers et de lignes elle supprime, passe la parité, `rules.yml` et la CI complète.
 Le déplacement de `chain/` se fait en dernier, une fois le backend stable.
 
@@ -151,7 +196,34 @@ Le déplacement de `chain/` se fait en dernier, une fois le backend stable.
 - Le premier lancement sur Ada ne construit plus de moteur TensorRT dès que tous les nœuds d'une chaîne sont natifs.
 - Les autres générations ne gagnent rien en vitesse : elles gardent TensorRT, qui reste maintenu.
 - Pendant la migration, les deux arborescences coexistent ; aucune fonction ne disparaît sans mesure.
+- Les fonctions du §9 s'ajoutent chacune derrière son point d'accroche, sans déplacer le reste ; chacune attend
+  la mesure qui peut la faire tomber (M5 à M8).
 - Une option ou une clé retirée laisse un ancien `play.toml` et une ancienne ligne de commande lisibles
   (avertissement dans le journal), avec un test.
 - Chaque étape qui touche `src/core`, `src/gpu`, `src/kernels` ou `src/prepare` change l'empreinte du module
   TensorRT ; le paquet ne se refait qu'à la release, sur demande de Tatoub.
+
+## Annexe — mesures du 1er décembre 2026
+
+RTX 4070 Ti (Ada, L2 48 Mo, 504 Go/s), TensorRT 11.5, binaire `linux-prefix-cuda-release`. Horloges jamais
+forcées.
+
+- **M1, tuiles de SPAN** : 8 épisodes (web AVC, BD AVC et HEVC, web HEVC 10 bits), 46 031 paires, tuiles de 128
+  en demi-résolution, rayon 26 (champ réceptif de b8f64).
+  - Tuiles changées : 97 % à seuil 0, 82 % à 2 niveaux, 62 % à 4.
+  - Gain d'un SPAN par tuiles à halo exact : 1 %, 11 % et 26 %. Les dialogues montent à 20-24 % à 2 niveaux,
+    l'action et les panoramiques restent à 1-5 %.
+  - Sur la sortie du lecteur, TemporalFix ne rend pas l'image plus « sale » : 50 % de tuiles changées avec lui,
+    52 % sans, à 2 niveaux.
+- **M2, ncu par noyau** :
+  - SPAN natif : 7,7 ms au mieux, 8,6 en médiane. Convolutions à 73-88 TFLOPS, 250-370 Go/s, 81-88 % de succès
+    L2. Planchers estimés : 5,1 ms de calcul, 4,8 ms de DRAM (2,4 Go par image).
+  - TemporalFix : `conf_kernel` 2,35 ms sans tenseurs, `nchwTonhwc` 0,75 ms, convolutions TensorRT à
+    360-450 Go/s.
+  - GEMM FP16 atteignable : 81 TFLOPS en accumulation f32, 131 en accumulation f16.
+- **M3, pavage L2 de TensorRT** (`--tilingOptimizationLevel`, déjà à 3 dans la recette) : 0 et 3 donnent le même
+  temps sur les blocs de TemporalFix, à 0,1 % près. `--l2LimitForTiling` à 32 Mio ralentit le bloc 2 de 6,6 %.
+- **M4, file d'avance** : une sortie 4K RGBA16F pèse 66,8 Mo. 2 s de sorties prennent 3,2 Go et 5 s en prennent
+  8 Go, sur 12 Go de VRAM. Par la RAM épinglée, 2,7 ms par image et par sens (6 % du PCIe 4.0).
+- **Lancements** : les trous de moins de 100 µs entre noyaux font 0,15 % du temps.
+- **Bruit du témoin** : ±2 % sur le temps GPU par image neuve d'une passe à l'autre.

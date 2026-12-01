@@ -1,4 +1,4 @@
-// Abaissement d'un graphe gpu_ir optimisé vers les noyaux GLSL du moteur Vulkan : un choix de
+// Abaissement d'un graphe lower optimisé vers les noyaux GLSL du moteur Vulkan : un choix de
 // noyau par nœud, puis les dispatchs et les blobs du programme (net_program.h). Un opérateur
 // sans noyau, une forme hors des noyaux ou une précision que l'appareil ne tient pas sont
 // refusés ici, à la construction, jamais à l'exécution.
@@ -15,9 +15,9 @@
 #include <vector>
 
 #include "core/types.h"
-#include "gpu/ir/ir.h"
 #include "gpu/vulkan/backend/net_params.h"
 #include "gpu/vulkan/backend/net_program.h"
+#include "lower/ir.h"
 
 namespace kirari::gpu::vk::net {
 

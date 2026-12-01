@@ -1,7 +1,7 @@
 // Le graphe ONNX d'un paquet « .span8 » (package.h) : le SPAN « unshuffle » d'AnimeJaNai tel que forward.h le
 // calcule, rebâti de ses poids, pour un moteur qui exécute des graphes (le moteur Vulkan, qui l'importe par
-// gpu/ir/import.h comme un fichier ONNX). Avec quantize, chacun des 1 + 3·blocs tenseurs que le paquet
-// quantifie passe par un FakeQuantE4M3 (l'arrondi à la grille E4M3 de son échelle, gpu/ir/onnx_fp8.h) devant
+// lower/import.h comme un fichier ONNX). Avec quantize, chacun des 1 + 3·blocs tenseurs que le paquet
+// quantifie passe par un FakeQuantE4M3 (l'arrondi à la grille E4M3 de son échelle, lower/onnx_fp8.h) devant
 // la convolution qui le lit, et les poids des convolutions de bloc sont ramenés sur la grille E4M3 de leur
 // canal de sortie (quantize.h, reconstruct) : le moteur y reconnaît les convolutions FP8
 // (ConvAttrs::in_quant, ir::recover_fp8_weights) et les passe à ses matrices coopératives FP8 quand la carte
@@ -23,8 +23,8 @@
 #include <vector>
 
 #include "core/types.h"
-#include "gpu/ir/onnx_model.h"
 #include "gpu/span_fp8/package.h"
+#include "lower/onnx_model.h"
 
 namespace kirari::gpu::span_fp8 {
 

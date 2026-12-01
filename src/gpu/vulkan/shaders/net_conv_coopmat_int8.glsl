@@ -4,11 +4,11 @@
 // rangés par l'hôte en entiers INT8 (net_weights.cpp, matrix_weights_fp8, octets en complément à
 // deux), valent q × échelle de leur canal de sortie. Même découpage que la variante FP8.
 // A : les canaux float16 de l'image divisés par IN_Q puis arrondis à l'entier saturé, à la copie
-// (round_int8, le même arrondi que gpu/ir/int8.h) ; produits et sommes en entiers 32 bits, exacts.
+// (round_int8, le même arrondi que lower/int8.h) ; produits et sommes en entiers 32 bits, exacts.
 // L'épilogue convertit la somme en float, la multiplie par IN_Q × échelle du canal (rangée à la
 // suite des biais : bias.v[NP + canal]), puis suit l'ordre de l'IR : biais, arrondi de sortie à la
 // grille INT8 (OUT_Q), résiduel, activation, porte de SPAN. Entrée float16 en Nhwc16 exigée.
-// Référence : gpu/ir/op_window.cpp (eval_conv).
+// Référence : lower/op_window.cpp (eval_conv).
 #extension GL_KHR_cooperative_matrix : require
 #extension GL_KHR_memory_scope_semantics : require
 #extension GL_KHR_shader_subgroup_basic : require

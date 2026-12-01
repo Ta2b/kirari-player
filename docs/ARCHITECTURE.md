@@ -10,7 +10,7 @@ profil TOML v5 y reste pour ses types (règles, modèles) ; `resolve()`, le `Pla
 Un dossier de `src/` = un module = une cible CMake `kirari::<nom>`, déclarée par
 `kirari_add_module` avec ses dépendances. Le graphe est acyclique : `app` dépend de
 tout, rien ne dépend de `app`. `kernels` est une feuille ; `media`, `subs`,
-`audio`, `gpu_ir` et `gpu_span_fp8` ne dépendent publiquement que de
+`audio`, `lower` et `gpu_span_fp8` ne dépendent publiquement que de
 `core_types` (et `media` de `kernels`, dont il lit la règle SD et l'analyse d'image).
 
 | Module | Responsabilité | Thread |
@@ -21,7 +21,7 @@ tout, rien ne dépend de `app`. `kernels` est une feuille ; `media`, `subs`,
 | `av` | Le texte d'un code AVERROR de FFmpeg (`av_error.h`), en-tête seul : `core` ne lie pas FFmpeg | celui de l'appelant |
 | `media` | Démultiplexage, décodage matériel, horodatage | source |
 | `gpu` | Ring de sortie, backends chargés à l'exécution (`backend.h`, `kernel_ops.h`) | thread du lecteur qui les appelle |
-| `gpu_ir` | Représentation interne des réseaux ONNX, du moteur Vulkan (import ONNX, passes, interpréteur CPU de référence) | celui de l'appelant |
+| `lower` | Représentation interne des réseaux ONNX, du moteur Vulkan (import ONNX, passes, interpréteur CPU de référence) | celui de l'appelant |
 | `gpu_span_fp8` | Paquet de poids du SPAN entier en FP8 (noyaux CUTLASS du backend TensorRT, `docs/span-fp8-cutlass.md`) | celui de l'appelant |
 | `prepare` | Construction des moteurs TensorRT (`trtexec`), cache des moteurs, découpe des ONNX | thread « install » ou celui de l'appelant |
 | `audio` | Décodage audio, sortie SDL3, horloge | audio |
@@ -46,7 +46,7 @@ kernels ─── (feuille)
 subs ────── core_types · privé : libass, core_log
 audio ───── core_types · privé : av, FFmpeg, SDL3, core_log
 media ───── core_types, kernels · privé : av, FFmpeg, Vulkan, core (écriture atomique), core_log
-gpu_ir ──── core_types · privé : kernels, core_log
+lower ──── core_types · privé : kernels, core_log
 gpu_span_fp8 core_types
 gpu ─────── core, kernels
 prepare ─── core, gpu · privé : toml++, core_log
@@ -55,7 +55,7 @@ export ──── core_types, kernels · privé : av, FFmpeg, Vulkan, core_log
 app ─────── tout, dont core_log
 ```
 
-`gpu_ir` lit les demi-flottants de
+`lower` lit les demi-flottants de
 `kernels/ref/half.h`, la seule implémentation du dépôt.
 
 ## Contrats entre modules

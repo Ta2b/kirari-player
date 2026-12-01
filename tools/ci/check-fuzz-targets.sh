@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# La campagne libFuzzer (fuzz.yml) lance toutes les cibles de tests/fuzz (C28-01) : les fonctions de
+# La campagne libFuzzer (veille.yml, tâche fuzz) lance toutes les cibles de tests/fuzz (C28-01) : les fonctions de
 # fuzz_targets.h sont exactement celles que fuzz-targets.py extrait de CMakeLists.txt, et chacune a son corpus.
 # Une cible oubliée de la campagne n'était fuzzée que par le rejeu court de ctest.
 set -euo pipefail

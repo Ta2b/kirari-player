@@ -11,12 +11,12 @@
 
 #include <catch2/catch_test_macros.hpp>
 
-#include "../gpu_ir/test_util.h"
-#include "gpu/ir/graph.h"
-#include "gpu/ir/onnx_model.h"
-#include "gpu/ir/passes.h"
+#include "../lower/test_util.h"
 #include "gpu/vulkan/backend/net_build.h"
 #include "kernels/ref/half.h"
+#include "lower/graph.h"
+#include "lower/onnx_model.h"
+#include "lower/passes.h"
 #include "net_rig.h"
 #include "test_models.h"
 

@@ -25,7 +25,7 @@ foreach(name IN LISTS kirari_fuzz_targets)
 endforeach()
 
 add_executable(kirari_fuzz_replay replay_main.cpp ${kirari_fuzz_sources} fuzz_parsers.cpp fuzz_formats.cpp)
-target_link_libraries(kirari_fuzz_replay PRIVATE kirari::app kirari::core kirari::gpu_ir kirari::gpu_span_fp8 kirari::media kirari::prepare kirari::render
+target_link_libraries(kirari_fuzz_replay PRIVATE kirari::app kirari::core kirari::lower kirari::gpu_span_fp8 kirari::media kirari::prepare kirari::render
                                               kirari::subs)
 kirari_set_warnings(kirari_fuzz_replay)
 # La reprise écrit et relit un fichier par entrée : moins de mutations, pour quelques secondes.
@@ -46,7 +46,7 @@ if(KIRARI_FUZZ_LIBFUZZER)
     else()
       add_executable(kirari_fuzz_${name} libfuzzer_entry.cpp fuzz_${name}.cpp)
     endif()
-    target_link_libraries(kirari_fuzz_${name} PRIVATE kirari::app kirari::core kirari::gpu_ir kirari::gpu_span_fp8 kirari::media kirari::prepare
+    target_link_libraries(kirari_fuzz_${name} PRIVATE kirari::app kirari::core kirari::lower kirari::gpu_span_fp8 kirari::media kirari::prepare
                                                    kirari::render kirari::subs)
     target_compile_definitions(kirari_fuzz_${name} PRIVATE KIRARI_FUZZ_TARGET=${name})
     target_compile_options(kirari_fuzz_${name} PRIVATE -fsanitize=fuzzer,address,undefined -fno-sanitize-recover=all)

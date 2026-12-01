@@ -3,7 +3,7 @@
 // oy = iy × SH − PT + ky × DH (de même en x). Mêmes constantes, mêmes liaisons et même rangement
 // des poids que net_conv.comp ([groupe × bloc][kh][kw][cin][4 × QUADS], rangés par l'hôte depuis
 // les poids ONNX [cin][cout / groupes][kh][kw]) ; biais seul, sans résiduel ni activation (le
-// résiduel et la pente restent liés à des tampons factices). Référence : gpu/ir/op_window.cpp
+// résiduel et la pente restent liés à des tampons factices). Référence : lower/op_window.cpp
 // (eval_conv_transpose).
 #extension GL_GOOGLE_include_directive : require
 #include "net_tensor.glsl"

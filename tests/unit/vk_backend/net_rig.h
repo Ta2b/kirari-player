@@ -1,5 +1,5 @@
 // Banc des tests du moteur de réseaux : un appareil Vulkan créé (la RTX ici, lavapipe en CI),
-// l'exécution d'un graphe gpu_ir abaissé, et sa comparaison avec l'interpréteur CPU FP32.
+// l'exécution d'un graphe lower abaissé, et sa comparaison avec l'interpréteur CPU FP32.
 // Sans Vulkan, le test est sauté avec la raison ; tout autre refus le fait échouer.
 #pragma once
 
@@ -16,12 +16,12 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include "core/types.h"
-#include "gpu/ir/interpreter.h"
-#include "gpu/ir/ir.h"
 #include "gpu/vulkan/backend/net_program.h"
 #include "gpu/vulkan/compute/context.h"
 #include "gpu/vulkan/compute/memory.h"
 #include "gpu/vulkan/compute/pipeline.h"
+#include "lower/interpreter.h"
+#include "lower/ir.h"
 
 namespace kirari::gpu::vk::test {
 

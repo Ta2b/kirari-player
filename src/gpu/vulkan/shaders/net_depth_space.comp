@@ -1,6 +1,6 @@
 #version 450
 // DepthToSpace et SpaceToDepth, modes DCR (ONNX) et CRD (pixel_shuffle de PyTorch).
-// Référence : gpu/ir/op_pixel.cpp (eval_depth_to_space, eval_space_to_depth).
+// Référence : lower/op_pixel.cpp (eval_depth_to_space, eval_space_to_depth).
 #extension GL_GOOGLE_include_directive : require
 #include "net_tensor.glsl"
 

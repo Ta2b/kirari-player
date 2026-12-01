@@ -60,7 +60,7 @@ TEST_CASE("fp16 : une image arrondie plan par plan", "[half]") {
   CHECK(std::isinf(rounded.planes[1].at(1, 1)));
 }
 
-// Repris des tests de l'ancienne copie de gpu_ir, qui se sert maintenant de celle-ci.
+// Repris des tests de l'ancienne copie de lower, qui se sert maintenant de celle-ci.
 TEST_CASE("fp16 : décodage des sous-normaux, du zéro signé et des NaN", "[half]") {
   CHECK(ref::half_to_float(0x0400) == 0x1p-14F);  // plus petit normal
   CHECK(ref::half_to_float(0x0001) == 0x1p-24F);  // plus petit sous-normal

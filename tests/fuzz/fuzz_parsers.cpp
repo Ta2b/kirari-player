@@ -19,7 +19,7 @@
 #include "core/update_manifest.h"
 #include "fuzz_check.h"
 #include "fuzz_targets.h"
-#include "gpu/ir/import.h"
+#include "lower/import.h"
 #include "prepare/drba_split.h"
 #include "prepare/onnx_blend.h"
 #include "prepare/onnx_dims.h"

@@ -10,9 +10,9 @@
 #include <vector>
 
 #include "core/dir_entries.h"
-#include "gpu/ir/onnx_model.h"
 #include "gpu/vulkan/backend/net_build.h"
 #include "kernels/ref/half.h"
+#include "lower/onnx_model.h"
 
 namespace kirari::gpu::vk::net {
 namespace {

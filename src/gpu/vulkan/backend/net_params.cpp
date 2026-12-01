@@ -8,8 +8,8 @@
 #include <string_view>
 #include <variant>
 
-#include "gpu/ir/graph.h"
-#include "gpu/ir/ops.h"
+#include "lower/graph.h"
+#include "lower/ops.h"
 
 namespace kirari::gpu::vk::net {
 namespace {

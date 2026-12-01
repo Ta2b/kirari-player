@@ -3,8 +3,8 @@
 #include <algorithm>
 #include <variant>
 
-#include "gpu/ir/graph.h"
 #include "gpu/vulkan/backend/net_params.h"
+#include "lower/graph.h"
 
 namespace kirari::gpu::vk::net {
 namespace {

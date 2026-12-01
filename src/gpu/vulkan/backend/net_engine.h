@@ -1,5 +1,5 @@
 // Réseau chargé sur l'appareil : pipelines créés, poids envoyés une fois, arène des activations
-// allouée selon le plan mémoire de gpu_ir ; un tenseur rangé dans un autre (net_alias.h) est lié
+// allouée selon le plan mémoire de lower ; un tenseur rangé dans un autre (net_alias.h) est lié
 // par une vue dans sa racine. Un enregistrement par jeu de tenseurs d'entrée et
 // de sortie, fait au premier passage puis rejoué tel quel : rien n'est alloué ni recalculé par
 // image. Au-delà de kMaxRecordings jeux, le plus ancien sort du cache et se libère à la fin de sa
@@ -18,8 +18,6 @@
 #include <vector>
 
 #include "core/types.h"
-#include "gpu/ir/ir.h"
-#include "gpu/ir/memory_plan.h"
 #include "gpu/vulkan/backend/net_profile.h"
 #include "gpu/vulkan/backend/net_program.h"
 #include "gpu/vulkan/backend/net_query.h"
@@ -28,6 +26,8 @@
 #include "gpu/vulkan/compute/memory.h"
 #include "gpu/vulkan/compute/pipeline.h"
 #include "gpu/vulkan/compute/recording.h"
+#include "lower/ir.h"
+#include "lower/memory_plan.h"
 
 namespace kirari::gpu::vk::net {
 

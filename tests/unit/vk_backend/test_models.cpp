@@ -1,6 +1,6 @@
 #include "test_models.h"
 
-#include "gpu/ir/onnx_model.h"
+#include "lower/onnx_model.h"
 #include "net_rig.h"
 
 namespace kirari::gpu::vk::test {

@@ -15,8 +15,6 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include "backend_rig.h"
-#include "gpu/ir/import.h"
-#include "gpu/ir/interpreter.h"
 #include "gpu/span_fp8/derive.h"
 #include "gpu/span_fp8/metrics.h"
 #include "gpu/span_fp8/package.h"
@@ -24,6 +22,8 @@
 #include "gpu/vulkan/backend/kernel_ops.h"
 #include "gpu/vulkan/compute/buffer.h"
 #include "kernels/ref/half.h"
+#include "lower/import.h"
+#include "lower/interpreter.h"
 #include "net_rig.h"
 
 using namespace kirari;
