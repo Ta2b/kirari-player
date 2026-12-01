@@ -1,5 +1,5 @@
-// Instanciation du corps CUTLASS à 64 canaux. Celui à 48 canaux est dans span_fp8_net48.cu.
-#include "gpu/nvidia/span_fp8_body.cuh"
+// Instanciation du corps CUTLASS à 64 canaux. Celui à 48 canaux est dans nets/span/fp8_48.cu.
+#include "gpu/nvidia/nets/span/fp8_body.cuh"
 
 namespace kirari::gpu::cuda {
 

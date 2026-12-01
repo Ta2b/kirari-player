@@ -1,7 +1,7 @@
 // Le corps du SPAN FP8 à 48 canaux sans rembourrage (kKernelsVersion 4, chantier SPAN 1) : un b5f48 rangé en
-// 64 dans son paquet faisait 44 % de son travail sur des zéros. À part de span_fp8_net.cu pour que chaque
+// 64 dans son paquet faisait 44 % de son travail sur des zéros. À part de nets/span/fp8_64.cu pour que chaque
 // unité de compilation garde ses instanciations CUTLASS et se compile en parallèle.
-#include "gpu/nvidia/span_fp8_body.cuh"
+#include "gpu/nvidia/nets/span/fp8_body.cuh"
 
 namespace kirari::gpu::cuda {
 

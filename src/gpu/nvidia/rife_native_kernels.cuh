@@ -1,6 +1,6 @@
 #pragma once
 // Noyaux du RIFE natif (--rife-native, docs/rife-natif.md) : une famille de convolutions mma.sync FP16, de la
-// même facture que celle du SPAN natif (span_native16_kernels.cuh) mais aux formes de RIFE : canaux d'entrée
+// même facture que celle du SPAN natif (nets/span/native.cuh) mais aux formes de RIFE : canaux d'entrée
 // pris par tranches de Kc (la tuile d'entrée et son halo tiennent sous 48 Ko), canaux de sortie par tuiles de
 // CT (blockIdx.z), pas 1 ou 2, et la transposée 4 × 4 de pas 2 vue comme quatre convolutions 2 × 2, une par
 // phase de sortie (blockIdx.z). Sommes (Acc) en f16 (le débit plein des tensor cores des GeForce), en f32
