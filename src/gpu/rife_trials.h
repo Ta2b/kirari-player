@@ -9,6 +9,8 @@ inline constexpr std::uint32_t kTrialPackedWarp = 1U << 18U;
 inline constexpr std::uint32_t kRifeCudaDirect = 1U << 19U;
 // L'instant des poses gardées calculé à la résolution du flot, puis interpolé par le warp (warp_kernels.h,
 // WarpBlendParams::pose_field) : plus rapide, l'image change un peu.
-inline constexpr std::uint32_t kTrialPoseField = 1U << 20U;
+// Bit 21 : le bit 20 est celui de kTrialTrtCacheOnly (backend.h) ; les deux s'y confondaient, et le warp par
+// défaut coupait le constructeur TensorRT (trial_bits_test.cpp le garde).
+inline constexpr std::uint32_t kTrialPoseField = 1U << 21U;
 
 }  // namespace kirari::gpu
