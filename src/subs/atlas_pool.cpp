@@ -1,3 +1,4 @@
+// Réserve bornée des atlas de sous-titres et leur partage en lecture seule (contrat : atlas_pool.h).
 #include "subs/atlas_pool.h"
 
 namespace kirari::subs {

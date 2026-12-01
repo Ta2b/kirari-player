@@ -1,3 +1,5 @@
+// Anime4K (anime4k.h, docs/anime4k.md) : le mode qui convient à l'image de travail, et les shaders du
+// choix lus par libplacebo.
 #include "render/anime4k.h"
 
 #include <format>

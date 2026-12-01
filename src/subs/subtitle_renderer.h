@@ -27,6 +27,8 @@ struct ass_library;
 
 namespace kirari::subs {
 
+// --- Options du moteur ---
+
 inline constexpr int kMaxTargetSide = 16384;
 inline constexpr int kMaxRenderThreads = 64;
 
@@ -62,6 +64,8 @@ struct RendererOptions {
   std::vector<FontSubstitute> substitutes;  // appliquées à chaque piste ASS choisie (SubsWorker)
 };
 
+// --- Cible et demande ---
+
 // Résolution de sortie, taille de stockage de la vidéo source pour l'aspect et
 // l'échelle du flou (ass_set_storage_size), et matrice de la vidéo pour les
 // couleurs VSFilter (vsfilter_color.h).
@@ -96,6 +100,8 @@ struct RenderRequest {
 // Contenu neuf, et tous les atlas sont en vol : rappeler render() après un retour.
 struct WaitForAtlas {};
 using RenderOutcome = std::variant<SubtitleFrame, WaitForAtlas>;
+
+// --- Le moteur ---
 
 class SubtitleRenderer {
  public:

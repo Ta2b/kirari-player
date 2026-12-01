@@ -1,3 +1,5 @@
+// LUT 3D .cube (cube_lut.h, docs/luts.md) : lecture, réparation des entrées hors gamut, texture du hook
+// du look, lecture trilinéaire de la pile et écriture.
 #include "render/cube_lut.h"
 
 #include <algorithm>
@@ -14,6 +16,8 @@
 
 namespace kirari::render {
 namespace {
+
+// --- Lecture du .cube ---
 
 Refusal refused(std::string detail) {
   return Refusal{RefusalCode::FileUnreadable, std::move(detail)};
@@ -158,6 +162,8 @@ std::expected<CubeLut, Refusal> parse_cube(std::string_view text) {
   return lut;
 }
 
+// --- Réparation et identité ---
+
 // NOLINTNEXTLINE(readability-function-cognitive-complexity)
 std::size_t fill_unreachable(CubeLut& lut) {
   const auto n = static_cast<std::size_t>(lut.size);
@@ -231,9 +237,12 @@ CubeLut identity_lut(int size) {
   return lut;
 }
 
-// C41-02 : en flottants 32 bits. En demi-flottants, chaque nœud d'une LUT de PQ s'arrondissait d'au plus
-// 0,25 code 10 bits, et les 19 emplacements de la pile livrée en cumulaient jusqu'à 2. Le texte double (8
-// chiffres par composante), la texture aussi (4 × 33³ × 16 octets par LUT distincte, 2,3 Mo pour la pile).
+// --- Texture du hook ---
+
+// C41-02 : en flottants 32 bits. En demi-flottants, chaque nœud d'une LUT de PQ s'arrondirait d'au plus
+// 0,25 code 10 bits, et les 19 emplacements de la pile livrée en cumuleraient jusqu'à 2. Le prix : un texte
+// deux fois plus long (8 chiffres par composante) et une texture deux fois plus lourde (33³ × 16 octets
+// par LUT distincte : 2,3 Mo pour les quatre de la pile).
 std::string lut_texture_block(const CubeLut& lut, std::string_view name) {
   std::string out =
       std::format("//!TEXTURE {}\n//!SIZE {} {} {}\n//!FORMAT rgba32f\n//!FILTER LINEAR\n//!BORDER CLAMP\n",
@@ -259,6 +268,8 @@ std::string lut_texture_block(const CubeLut& lut, std::string_view name) {
   out.push_back('\n');
   return out;
 }
+
+// --- Lecture trilinéaire et pile ---
 
 std::array<float, 3> sample_lut(const CubeLut& lut, const std::array<float, 3>& c) {
   const int n = lut.size;
@@ -327,6 +338,8 @@ CubeLut compose_luts(std::span<const CubeLut* const> luts, std::span<const doubl
   }
   return out;
 }
+
+// --- Écriture et nom ---
 
 std::string write_cube(const CubeLut& lut) {
   std::string out;

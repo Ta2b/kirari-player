@@ -31,7 +31,7 @@ std::string_view text_track_header();
 // écartée. Une cue dont l'horodatage est mal formé, hors plage ou dont la fin précède le début est
 // écartée avec son texte, et dite dans `skipped` (une phrase par cue, avec son numéro de ligne) ;
 // le reste du fichier se lit. Les millisecondes sont un entier de 1 à 3 chiffres, comme dans
-// FFmpeg. Refus SubtitleFormat : texte avant le premier horodatage, ou aucune cue lisible; le
+// FFmpeg. Refus SubtitleFormat : texte avant le premier horodatage, ou aucune cue lisible ; le
 // détail donne le numéro de ligne.
 std::expected<std::vector<SrtCue>, Refusal> parse_srt(std::string_view file,
                                                       std::vector<std::string>* skipped = nullptr);

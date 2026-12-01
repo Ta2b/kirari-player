@@ -1,3 +1,5 @@
+// Couleurs des scripts ASS telles que VSFilter les montrait (vsfilter_color.h) : RGB vers YCbCr
+// BT.601 limité, relu par BT.709 limité.
 #include "subs/vsfilter_color.h"
 
 #include <algorithm>
@@ -22,7 +24,6 @@ struct Ycbcr8 {
   std::uint8_t cr = 0;
 };
 
-// Valeur sur l'échelle 0-255, arrondie au plus proche puis bornée.
 std::uint8_t to_8bit(double value) {
   return static_cast<std::uint8_t>(std::clamp(std::lrint(value), 0L, 255L));
 }

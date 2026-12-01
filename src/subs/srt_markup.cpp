@@ -12,6 +12,8 @@
 namespace kirari::subs {
 namespace {
 
+// --- Couleurs ---
+
 bool is_hex(char c) {
   c = core::ascii_lower(c);
   return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f');
@@ -49,6 +51,8 @@ std::optional<std::string> ass_color(std::string_view value) {
   out += '&';
   return out;
 }
+
+// --- Balise <font> ---
 
 // Attributs posés par une balise <font>, déjà au format ASS.
 struct FontTag {
@@ -147,6 +151,8 @@ void close_font(std::vector<FontTag>& stack, std::string& out) {
   if (closed.size) restore.size = enclosing(stack, &FontTag::size);
   emit_font(restore, out);
 }
+
+// --- Traduction du texte ---
 
 // Traduit une balise (sans < ni >) ; false si elle est inconnue.
 bool convert_tag(std::string_view tag, std::vector<FontTag>& fonts, std::string& out) {
