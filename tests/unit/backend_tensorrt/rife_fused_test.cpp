@@ -32,6 +32,7 @@
 #include "kernels/ref/warp.h"
 #include "kernels/spec/rife.h"
 #include "kernels/spec/rife_fused.h"
+#include "node_parity.h"
 #include "prepare/model_source.h"
 #include "prepare/onnx_outputs.h"
 #include "prepare/rife_split.h"
@@ -89,6 +90,9 @@ std::vector<double> download_half(const void* device, std::size_t count) {
 }
 
 // PSNR (dB) de got contre want, le pic étant le plus grand |want| ; écart maximal en sortie.
+// Seuil de parité des entrées de bloc X_k que forment les noyaux de colle (node_parity.h).
+constexpr double kRifeGlueNmse = 2e-5;  // mesuré au plus 2,1e-6 (RTX 4070 Ti)
+
 double psnr_of(const std::vector<double>& got, const std::vector<double>& want, double& worst) {
   REQUIRE(got.size() == want.size());
   double square = 0.0;
@@ -221,6 +225,7 @@ void compare_kernels(const kernels::RifeFusedPlan& plan, int h, int w, std::uint
     const double score = psnr_of(got, want, worst);
     INFO("X" << k << " : PSNR " << score << " dB, écart maximal " << worst);
     CHECK(score >= 55.0);
+    check_node("rife.colle.X" + std::to_string(k), got, want, kRifeGlueNmse);
   };
   check_block(0);
   for (int b = 0; b + 1 < plan.blocks; ++b) {
@@ -611,7 +616,7 @@ TEST_CASE("RIFE fusionné : la chaîne contre le moteur RIFE entier de TensorRT"
 }
 
 TEST_CASE("RIFE fusionné : les noyaux CUDA suivent la référence CPU en double",
-          "[backend_tensorrt][cuda][rife_fused]") {
+          "[backend_tensorrt][cuda][rife_fused][parite]") {
   if (!has_cuda()) SKIP("pas de GPU NVIDIA");
   // RIFE 4.25 : cinq blocs réduits 8, 8, 4, 2, 1 ; 4.22 lite : quatre blocs réduits 8, 4, 2, 1.
   const kernels::RifeFusedPlan v425{.blocks = 5, .reduce = {8, 8, 4, 2, 1}};

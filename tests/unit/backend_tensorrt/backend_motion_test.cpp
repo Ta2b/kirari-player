@@ -28,6 +28,7 @@
 #include "kernels/spec/resample.h"
 #include "kernels/spec/rife.h"
 #include "kernels/spec/tolerance.h"
+#include "node_parity.h"
 #include "prepare/sha256.h"
 
 namespace {
@@ -45,6 +46,7 @@ struct WarpCase {
   int h = 0;
   kernels::Window area;
   double tolerance = 0.0;
+  double max_nmse = 1e-5;    // parité du nœud (node_parity.h)
   bool filtered = false;     // l'essai --filtered-warp (BackendInit::filtered_warp)
   std::uint32_t trials = 0;  // BackendInit::trials (--warp-l2)
 };
@@ -123,16 +125,20 @@ void check_warp(const WarpCase& wc) {
       const auto want = kernels::ref::warp_blend_at(a, b, reference, t);
       REQUIRE(want);
       double worst = 0.0;
+      std::vector<float> wanted(got.size());
       for (int c = 0; c < 3; ++c) {
         for (int y = 0; y < h; ++y) {
           for (int x = 0; x < w; ++x) {
-            worst = std::max(
-                worst, static_cast<double>(std::fabs(want->planes[static_cast<std::size_t>(c)].at(x, y) -
-                                                     got[static_cast<std::size_t>((c * h + y) * w + x)])));
+            const auto i = static_cast<std::size_t>((c * h + y) * w + x);
+            wanted[i] = want->planes[static_cast<std::size_t>(c)].at(x, y);
+            worst = std::max(worst, static_cast<double>(std::fabs(wanted[i] - got[i])));
           }
         }
       }
       CHECK(worst < wc.tolerance);
+      check_node(
+          std::string("warp.") + (warp == kernels::RifeWarp::CatmullRom ? "catmull-rom" : "bilineaire"), got,
+          wanted, wc.max_nmse);
     }
   }
   // Garder les poses : la paire précédente bougeait à 30 % (valeurs FP16 exactes), puis était tenue.
@@ -158,16 +164,18 @@ void check_warp(const WarpCase& wc) {
       const auto want = kernels::ref::warp_blend_poses(a, b, motion, held ? nullptr : &before, t);
       REQUIRE(want);
       double worst = 0.0;
+      std::vector<float> wanted(got.size());
       for (int c = 0; c < 3; ++c) {
         for (int y = 0; y < h; ++y) {
           for (int x = 0; x < w; ++x) {
-            worst = std::max(
-                worst, static_cast<double>(std::fabs(want->planes[static_cast<std::size_t>(c)].at(x, y) -
-                                                     got[static_cast<std::size_t>((c * h + y) * w + x)])));
+            const auto i = static_cast<std::size_t>((c * h + y) * w + x);
+            wanted[i] = want->planes[static_cast<std::size_t>(c)].at(x, y);
+            worst = std::max(worst, static_cast<double>(std::fabs(wanted[i] - got[i])));
           }
         }
       }
       CHECK(worst < wc.tolerance);
+      check_node(std::string("warp.") + (held ? "poses.tenue" : "poses"), got, wanted, wc.max_nmse);
     }
   }
   const auto max = loaded.backend->kernels()->flow_max_now(gm);
@@ -191,7 +199,7 @@ void check_warp(const WarpCase& wc) {
 }
 
 TEST_CASE("Backend TensorRT : warp et mélange par le mouvement, contre la référence",
-          "[backend_tensorrt][cuda]") {
+          "[backend_tensorrt][cuda][parite]") {
   if (!has_cuda()) SKIP("pas de GPU NVIDIA");
   // Largeurs de 80 et 120 octets, hors du pas de 32 des objets texture : la lecture exacte, à
   // l'arrondi FP16 de la sortie près.

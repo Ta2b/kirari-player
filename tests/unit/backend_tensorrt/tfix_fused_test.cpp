@@ -20,6 +20,7 @@
 
 #include "backend_fixture.h"
 #include "core/utf8_path.h"
+#include "node_parity.h"
 #include "prepare/model_source.h"
 #include "prepare/onnx_cache.h"
 #include "prepare/onnx_frames.h"
@@ -136,6 +137,9 @@ void enqueue(gpu::Backend& backend, gpu::Engine& engine, std::span<const gpu::Te
 // PSNR par image, y compris le pixel de coin que la voie fusionnée ne reproduit
 // pas exactement. La porte publiée (docs/temporalfix.md) est de 52 dB face au
 // graphe entier.
+// Seuil de parité de la voie fusionnée contre le graphe entier de TensorRT (node_parity.h).
+constexpr double kTfixNmse = 3e-5;  // mesuré au plus 2,9e-6 (RTX 4070 Ti)
+
 void compare(const Halves& got, const Halves& want) {
   REQUIRE(got.size() == want.size());
   double square = 0.0, worst = 0.0;
@@ -148,6 +152,12 @@ void compare(const Halves& got, const Halves& want) {
   const double score = 10.0 * std::log10(static_cast<double>(got.size()) / square);
   INFO("PSNR contre le graphe entier : " << score << " dB, écart maximal " << worst);
   CHECK(score >= 52.0);
+  std::vector<float> g(got.size()), w(want.size());
+  for (std::size_t i = 0; i < got.size(); ++i) {
+    g[i] = kernels::ref::half_to_float(got[i]);
+    w[i] = kernels::ref::half_to_float(want[i]);
+  }
+  check_node("tfix.fusionne", g, w, kTfixNmse);
 }
 
 void run_windows(const fs::path& model, bool half) {
@@ -280,7 +290,7 @@ void run_windows(const fs::path& model, bool half) {
 TEST_CASE(
     "TemporalFix Strong fusionné : graphe entier, fenêtres et adresses "
     "rotatives",
-    "[.tfix_fused][backend_tensorrt][cuda]") {
+    "[.tfix_fused][backend_tensorrt][cuda][parite]") {
   const auto model = fs::path(KIRARI_TFIX_MODEL_DIR) / "temporalfix_s3_v1_op18_fp16.onnx";
   if (!fs::is_regular_file(model)) SKIP("modèle TemporalFix Strong absent : " << core::to_utf8(model));
   if (!has_cuda()) SKIP("pas de GPU NVIDIA");
