@@ -102,7 +102,7 @@ jobs:
       CXX: ${{ matrix.cxx }}
     # Les paquets Ubuntu, les compilateurs et meson viennent de l'image (tools/ci/image/Dockerfile, ci-image.yml).
     container:
-      image: ghcr.io/ta2b/kirari-ci:41ab8b03490b
+      image: ghcr.io/ta2b/kirari-ci:15f7b57b3abf
       credentials:
         username: ${{ github.actor }}
         password: ${{ secrets.GITHUB_TOKEN }}
@@ -232,7 +232,7 @@ jobs:
       KIRARI_TEST_VULKAN_VALIDATION: ${{ matrix.validation }}
     # Les paquets Ubuntu, les compilateurs et meson viennent de l'image (tools/ci/image/Dockerfile, ci-image.yml).
     container:
-      image: ghcr.io/ta2b/kirari-ci:41ab8b03490b
+      image: ghcr.io/ta2b/kirari-ci:15f7b57b3abf
       credentials:
         username: ${{ github.actor }}
         password: ${{ secrets.GITHUB_TOKEN }}
@@ -629,7 +629,7 @@ jobs:
     timeout-minutes: 90
     # Les paquets Ubuntu, les compilateurs et meson viennent de l'image (tools/ci/image/Dockerfile, ci-image.yml).
     container:
-      image: ghcr.io/ta2b/kirari-ci:41ab8b03490b
+      image: ghcr.io/ta2b/kirari-ci:15f7b57b3abf
       credentials:
         username: ${{ github.actor }}
         password: ${{ secrets.GITHUB_TOKEN }}

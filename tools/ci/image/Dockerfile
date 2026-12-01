@@ -13,7 +13,7 @@ ARG DEBIAN_FRONTEND=noninteractive
 COPY tools/release/versions.env tools/ci/requirements/meson.txt /kirari/
 # Ce que l'image du runner fournit (gcc-13, git, curl, sudo, pip, CMake 3.31) puis les listes du workflow.
 RUN . /kirari/versions.env && apt-get update -qq && apt-get install -y -qq --no-install-recommends \
-      ca-certificates curl gpg git file xz-utils zstd unzip sudo make jq \
+      ca-certificates curl gpg git file xz-utils zstd unzip sudo make jq python-is-python3 \
       gcc g++ gcc-13 g++-13 python3 python3-pip python3-venv ccache \
       $APT_BUILD $APT_PLAYER $APT_TESTS clang-20 clang-tidy-20 clang-format-20 libclang-rt-20-dev \
  && rm -rf /var/lib/apt/lists/*
