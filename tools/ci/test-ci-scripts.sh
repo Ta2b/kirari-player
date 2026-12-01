@@ -73,4 +73,6 @@ expect 1 "check-pr-mesure : src/gpu sans mesure refusé" "sans mesure citée" \
   bash -c "cd '$dir' && KIRARI_BASE_REF=main tools/ci/check-pr-mesure.sh"
 dir="$(pr_repo mo "Accélère le noyau : 1,42 → 1,15 ms au banc")"
 expect 0 "check-pr-mesure : une mesure citée passe" "" bash -c "cd '$dir' && KIRARI_BASE_REF=main tools/ci/check-pr-mesure.sh"
+dir="$(pr_repo mt "Déplace le noyau : témoin identique au bit sur deux clips")"
+expect 0 "check-pr-mesure : un témoin cité passe" "" bash -c "cd '$dir' && KIRARI_BASE_REF=main tools/ci/check-pr-mesure.sh"
 exit "$fail"
