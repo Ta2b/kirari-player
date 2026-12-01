@@ -196,7 +196,7 @@ modèle et chaque refus se jugent côté lecteur (`chain_setup.cpp`), qui garde 
 
 Même chose pour DistilDRBA (`BackendCaps::drba_fused`, `docs/drba-fusionne.md`) : un manifeste `.drbafused`
 (`prepare/drba_split.h`) nomme quatre ONNX (l'encodeur en lot de trois images et les trois blocs), `build()` en fait quatre
-moteurs, `load()` un `DrbaFusedEngine` qui enchaîne les quatre contextes et les noyaux `drba_fused_kernels.cu` dans un seul
+moteurs, `load()` un `DrbaFusedEngine` qui enchaîne les quatre contextes et les noyaux `nets/drba/kernels.cu` dans un seul
 graphe CUDA, avec les deux entrées `pair01` et `pair12` du moteur entier ; le repli sur celui-ci se juge dans
 `prepare_distil_drba` (`player_engines.cpp`).
 

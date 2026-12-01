@@ -1,7 +1,7 @@
 # kirari_backend_tensorrt.so : le backend TensorRT (gpu/backend.h), chargé à l'exécution.
 # Il emporte prepare (constructeur trtexec) et sa propre copie de spdlog ; ses symboles
 # restent cachés, sauf les trois points d'entrée.
-add_library(kirari_backend_tensorrt_kernels STATIC io/deband_kernels.cu drba_fused_kernels.cu drba_tail_native.cu drba_coarse_native.cu drba_encoder_batch.cu io/export_kernels.cu
+add_library(kirari_backend_tensorrt_kernels STATIC io/deband_kernels.cu nets/drba/kernels.cu nets/drba/tail.cu nets/drba/coarse.cu nets/drba/encoder.cu io/export_kernels.cu
   gmflow_attention_net.cu gmflow_backbone_net.cu gmflow_convex_kernels.cu gmflow_convex_net.cu gmflow_global_kernels.cu gmflow_local_kernels.cu
   gmflow_mlp_net.cu gmflow_scale_kernels.cu gmfss_conv_plan.cu gmfss_conv_tune.cu gmfss_kernels.cu gmfss_splat_indexed.cu
   gmfss_ifnet_native.cu gmfss_native_net.cu gmfss_pair_flow_glue.cu gmfss_pair_native_net.cu nets/rife/fused_kernels.cu nets/rife/v1_kernels.cu
@@ -89,10 +89,10 @@ if(kirari_span_fp16)
 endif()
 
 add_library(kirari_backend_tensorrt MODULE
-  drba4k_guard.cpp drba_fused_engine.cpp drba_fused_native.cpp entry.cpp fused_graphs.cpp gmflow_pair_flow_net.cpp gmflow_transformer_net.cpp gmfss_fused_engine.cpp verdict/gmfss_fused_trial.cpp gmfss_pair_engine.cpp verdict/gmfss_pair_trial.cpp verdict/gmfss_trial.cpp sched/gpu_timing.cpp io/host_upload.cpp io/ring_slot.cpp nets/rife/engine.cpp nets/rife/native.cpp
+  nets/drba/guard.cpp nets/drba/engine.cpp nets/drba/native.cpp entry.cpp fused_graphs.cpp gmflow_pair_flow_net.cpp gmflow_transformer_net.cpp gmfss_fused_engine.cpp verdict/gmfss_fused_trial.cpp gmfss_pair_engine.cpp verdict/gmfss_pair_trial.cpp verdict/gmfss_trial.cpp sched/gpu_timing.cpp io/host_upload.cpp io/ring_slot.cpp nets/rife/engine.cpp nets/rife/native.cpp
   verdict/rife_native_trial.cpp
   io/ingest_chroma.cpp shared_activations.cpp verdict/span_fp8_check.cpp span_fp8_engine.cpp span_fp8_tiles.cpp tensorrt_backend.cpp tensorrt_export.cpp tensorrt_kernels.cpp
-  tensorrt_gmfss.cpp tensorrt_gmfss_fused.cpp tensorrt_gmfss_pair.cpp sched/tensorrt_lanes.cpp tensorrt_drba_fused.cpp nets/rife/backend.cpp tensorrt_span_derive.cpp
+  tensorrt_gmfss.cpp tensorrt_gmfss_fused.cpp tensorrt_gmfss_pair.cpp sched/tensorrt_lanes.cpp nets/drba/backend.cpp nets/rife/backend.cpp tensorrt_span_derive.cpp
   sched/span_timing.cpp tensorrt_span_fp8.cpp tensorrt_stats.cpp nets/tfix/tensorrt_tfix_fused.cpp kernels/warp/tensorrt_warp.cpp nets/tfix/tfix_fused_engine.cpp nets/tfix/tfix_fused_native.cpp
   trt_engine.cpp)
 target_include_directories(kirari_backend_tensorrt PRIVATE "${PROJECT_SOURCE_DIR}/src")

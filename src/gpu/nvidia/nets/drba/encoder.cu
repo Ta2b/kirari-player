@@ -2,8 +2,8 @@
 #include <cstddef>
 #include <cstdint>
 
-#include "gpu/nvidia/drba_encoder_batch.h"
-#include "gpu/nvidia/drba_encoder_projection.cuh"
+#include "gpu/nvidia/nets/drba/net.h"
+#include "gpu/nvidia/nets/drba/projection.cuh"
 #include "gpu/nvidia/nets/rife/plan.h"
 
 namespace kirari::gpu::cuda {

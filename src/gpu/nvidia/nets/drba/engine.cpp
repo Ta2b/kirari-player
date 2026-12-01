@@ -1,4 +1,4 @@
-#include "gpu/nvidia/drba_fused_engine.h"
+#include "gpu/nvidia/nets/drba/engine.h"
 
 #include <algorithm>
 #include <format>
@@ -6,7 +6,7 @@
 
 #include "core/utf8_path.h"
 #include "gpu/nvidia/cuda_status.h"
-#include "gpu/nvidia/drba_fused_kernels.h"
+#include "gpu/nvidia/nets/drba/kernels.h"
 #include "gpu/nvidia/verdict/fused_trial_refusal.h"
 
 namespace kirari::gpu::cuda {
