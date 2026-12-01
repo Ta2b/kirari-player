@@ -137,8 +137,8 @@ std::string_view text_track_header() {
          "Shadow, Alignment, MarginL, MarginR, MarginV, Encoding\n"
          // Le style des sous-titres français de Crunchyroll (script cr_fr : Trebuchet MS 22 sur 360 lignes,
          // gras, contour et ombre noirs de 1, marge basse de 25), avec Gandhi Sans élargie de 5 % à la place
-         // de Trebuchet MS, propriétaire. Le lecteur joint la police (app/play/subtitle_fonts.h) ; sans elle,
-         // libass prend sa police par défaut.
+         // de Trebuchet MS, propriétaire. Le lecteur joint la police (app/play/session/subtitle_fonts.h) ;
+         // sans elle, libass prend sa police par défaut.
          "Style: Default,Gandhi Sans,22,&H00FFFFFF,&H000000FF,&H00000000,&H00000000,"
          "-1,0,0,0,105,100,0,0,1,1,1,2,2,2,25,1\n"
          "\n"

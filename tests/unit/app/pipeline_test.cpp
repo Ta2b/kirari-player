@@ -1,7 +1,7 @@
 // La boucle complète avec les vrais threads source, audio (pilote SDL « dummy ») et subs,
 // un thread gpu de substitution et un écran sans fenêtre qui présente toutes les 5 ms.
 // Le clip est généré dans le test (FFV1, PCM, ASS) : aucun binaire dans le dépôt.
-#include "app/play/pipeline.h"
+#include "app/play/player/pipeline.h"
 
 #include <algorithm>
 #include <chrono>
@@ -13,7 +13,7 @@
 #include <SDL3/SDL_init.h>
 #include <catch2/catch_test_macros.hpp>
 
-#include "app/play/session.h"
+#include "app/play/session/session.h"
 #include "clip_writer.h"
 #include "doubles.h"
 

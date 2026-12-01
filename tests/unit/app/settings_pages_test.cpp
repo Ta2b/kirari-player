@@ -9,12 +9,12 @@
 
 #include <catch2/catch_test_macros.hpp>
 
-#include "app/play/french_text.h"
-#include "app/play/i18n.h"
-#include "app/play/loading_settings.h"
-#include "app/play/panel_tip.h"
-#include "app/play/settings_panel.h"
-#include "app/play/wizard.h"
+#include "app/play/i18n/french_text.h"
+#include "app/play/i18n/i18n.h"
+#include "app/play/ui/loading_settings.h"
+#include "app/play/ui/menu/panel_tip.h"
+#include "app/play/ui/menu/settings_panel.h"
+#include "app/play/ui/wizard.h"
 
 using namespace kirari::app::play;
 

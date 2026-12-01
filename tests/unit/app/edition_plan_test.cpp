@@ -1,5 +1,5 @@
 // A14-03 : une édition ordonnée de Matroska jouée dans son ordre, par sauts d'une partie à la suivante.
-#include "app/play/edition_plan.h"
+#include "app/play/session/edition_plan.h"
 
 #include <string>
 #include <variant>
@@ -7,7 +7,7 @@
 
 #include <catch2/catch_test_macros.hpp>
 
-#include "app/play/session.h"
+#include "app/play/session/session.h"
 #include "doubles.h"
 
 namespace kirari::app::play {

@@ -4,7 +4,7 @@
 
 #include <catch2/catch_test_macros.hpp>
 
-#include "app/play/placebo_wayland.h"
+#include "app/play/screen/placebo_wayland.h"
 
 using namespace kirari::app::play;
 

@@ -15,10 +15,10 @@
 #include <thread>
 #include <vector>
 
-#include "app/play/links.h"
-#include "app/play/pipeline.h"
-#include "app/play/ring_stage.h"
-#include "app/play/video_stage.h"
+#include "app/play/chain/run/ring_stage.h"
+#include "app/play/chain/run/video_stage.h"
+#include "app/play/player/links.h"
+#include "app/play/player/pipeline.h"
 #include "core/clock.h"
 #include "core/frame.h"
 #include "core/inbox.h"

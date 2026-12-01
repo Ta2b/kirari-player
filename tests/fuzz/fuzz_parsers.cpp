@@ -12,8 +12,8 @@
 #include <string_view>
 #include <vector>
 
-#include "app/play/options.h"
-#include "app/play/updater.h"
+#include "app/play/player/options.h"
+#include "app/play/system/updater.h"
 #include "core/inflate.h"
 #include "core/model_index.h"
 #include "core/update_manifest.h"

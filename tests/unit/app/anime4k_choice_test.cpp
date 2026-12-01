@@ -1,15 +1,15 @@
 // Anime4K dans la liste des modèles (anime4k_choice.h) : son nom dans play.toml, son libellé, quand il
 // remplace SPAN, ce qu'il demande au changement et sans moteur de réseau.
-#include "app/play/anime4k_choice.h"
+#include "app/play/chain/plan/anime4k_choice.h"
 
 #include <string>
 #include <vector>
 
 #include <catch2/catch_test_macros.hpp>
 
-#include "app/play/auto_config.h"
-#include "app/play/first_run.h"
-#include "app/play/settings.h"
+#include "app/play/chain/plan/auto_config.h"
+#include "app/play/settings/settings.h"
+#include "app/play/ui/first_run.h"
 #include "core/settings.h"
 #include "french_ui.h"
 

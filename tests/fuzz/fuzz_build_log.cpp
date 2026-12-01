@@ -5,7 +5,7 @@
 #include <cstdint>
 #include <string_view>
 
-#include "app/play/build_progress.h"
+#include "app/play/ui/build_progress.h"
 #include "fuzz_check.h"
 #include "fuzz_targets.h"
 

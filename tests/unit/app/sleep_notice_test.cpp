@@ -1,5 +1,5 @@
 // B31-01, B08-10 : la veille annoncée passe au thread main, qui met en pause avant qu'elle n'arrive.
-#include "app/play/sleep_notice.h"
+#include "app/play/player/sleep_notice.h"
 
 #include <atomic>
 #include <chrono>

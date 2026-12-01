@@ -1,5 +1,5 @@
 // Le relevé qui ne tourne que tant qu'on le lit (sample_demand.h).
-#include "app/play/sample_demand.h"
+#include "app/play/player/sample_demand.h"
 
 #include <atomic>
 #include <chrono>

@@ -1,11 +1,11 @@
 // La cadence haute (cadence_watch.h), en un seul cas : les pertes de l'affichage restent hors de la
 // contre-pression (sauf --display-loss-pressure), l'image vue prête à un tour d'avant, les modes de
 // présentation, la ligne de fin qui dit ce qui a borné la cadence et la cadence du seul mouvement.
-#include "app/play/cadence_watch.h"
+#include "app/play/session/cadence_watch.h"
 
 #include <catch2/catch_test_macros.hpp>
 
-#include "app/play/frame_stats.h"
+#include "app/play/session/frame_stats.h"
 
 namespace kirari::app::play {
 namespace {

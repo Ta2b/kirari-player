@@ -21,8 +21,8 @@
 #include <libplacebo/shaders/sampling.h>
 #include <libplacebo/vulkan.h>
 
-#include "app/play/backend_library.h"
-#include "app/play/placebo_impl.h"
+#include "app/play/engines/backend_library.h"
+#include "app/play/screen/placebo_impl.h"
 #include "core/frame.h"
 #include "core/ring.h"
 #include "gpu/backend.h"

@@ -1,6 +1,6 @@
 // Mémoire de lecture : position retenue et rendue, oubliée près du début et de la fin, vidéo
 // remplacée, plusieurs vidéos, fichier abîmé.
-#include "app/play/resume.h"
+#include "app/play/session/resume.h"
 
 #include <atomic>
 #include <filesystem>

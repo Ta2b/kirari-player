@@ -1,4 +1,4 @@
-#include "app/play/auto_bench.h"
+#include "app/play/bench/auto_bench.h"
 
 #include <algorithm>
 #include <filesystem>
@@ -7,8 +7,8 @@
 
 #include <catch2/catch_test_macros.hpp>
 
-#include "app/play/auto_bench_run.h"
-#include "app/play/options.h"
+#include "app/play/bench/auto_bench_run.h"
+#include "app/play/player/options.h"
 #include "french_ui.h"
 
 using namespace kirari;

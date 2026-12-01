@@ -1,0 +1,131 @@
+#include "app/play/i18n/i18n_fr.h"
+
+#include <array>
+#include <vector>
+
+namespace kirari::app::play::i18n {
+namespace {
+
+// Textes de l'interface : (clé anglaise, français). Les messages de la barre de lecture, des pistes et des
+// notifications.
+constexpr std::array kPlayer{
+    Entry{" · forced", " · forcés"},
+    Entry{" — warning: audio and subtitles stop early, the source could not be read again ({})",
+          " — attention : l'audio et les sous-titres s'arrêtent avant la fin, la source n'a pas pu être "
+          "relue ({})"},
+    Entry{"Arabic", "Arabe"},
+    Entry{"Audio", "Audio"},
+    Entry{"Audio track (a)", "Piste audio (a)"},
+    Entry{"Audio track refused", "Piste audio refusée"},
+    Entry{"Audio: {}", "Audio : {}"},
+    Entry{"Chapter {}/{}", "Chapitre {}/{}"},
+    Entry{"Chinese", "Chinois"},
+    Entry{"Credits skipped", "Générique passé"},
+    Entry{"DistilDRBA unavailable", "DistilDRBA indisponible"},
+    Entry{"DistilDRBA unavailable: using RIFE", "DistilDRBA indisponible : RIFE"},
+    Entry{"Downscale: {}", "Réduction : {}"},
+    Entry{"Dutch", "Néerlandais"},
+    Entry{"Engine unchanged: no other one opens (see log)",
+          "Moteur inchangé : aucun autre ne s'ouvre (journal)"},
+    Entry{"Engine: {}", "Moteur : {}"},
+    Entry{"English", "Anglais"},
+    Entry{"Exit fullscreen (f, Esc)", "Quitter le plein écran (f, Échap)"},
+    Entry{"Export cancelled", "Export annulé"},
+    Entry{"Export done: {} ({} frames, {:.0f} MB, {})", "Export terminé : {} ({} images, {:.0f} Mo, {})"},
+    Entry{"Export stopped: {}", "Export arrêté : {}"},
+    Entry{"Chapters stored in other files are not played (linked opening or ending)",
+          "Les chapitres rangés dans d'autres fichiers ne sont pas joués (générique lié)"},
+    Entry{"French", "Français"},
+    Entry{"Fullscreen (f)", "Plein écran (f)"},
+    Entry{"German", "Allemand"},
+    Entry{"Grade off", "Étalonnage désactivé"},
+    Entry{"Grade on", "Étalonnage activé"},
+    Entry{"Hindi", "Hindi"},
+    Entry{"Indonesian", "Indonésien"},
+    Entry{"Interface language", "Langue de l'interface"},
+    Entry{"Interpolation off", "Interpolation désactivée"},
+    Entry{"Interpolation {}", "Interpolation {}"},
+    Entry{"Interpolation: Auto", "Interpolation : Auto"},
+    Entry{"Italian", "Italien"},
+    Entry{"Japanese", "Japonais"},
+    Entry{"Keep poses: off", "Poses : warp simple"},
+    Entry{"Fewer RIFE passes on fast motion: on", "Moins de passes RIFE sur les mouvements rapides : oui"},
+    Entry{"Fewer RIFE passes on fast motion: off", "Moins de passes RIFE sur les mouvements rapides : non"},
+    Entry{"Keep poses: on", "Poses gardées (DRBA)"},
+    Entry{"Frame pacing: steady", "Cadence : stable"},
+    Entry{"Frame pacing: highest rate", "Cadence : maximale"},
+    Entry{"Korean", "Coréen"},
+    Entry{"Language", "Langue"},
+    Entry{"Malay", "Malais"},
+    Entry{"Mute (m)", "Couper le son (m)"},
+    Entry{"Muted", "Muet"},
+    Entry{"Next chapter (Page Up)", "Chapitre suivant (Page précédente)"},
+    Entry{"No credits chapter here", "Pas de chapitre de générique ici"},
+    Entry{"Not a video or subtitles: {}", "Ni une vidéo ni des sous-titres : {}"},
+    Entry{"No next episode in this folder", "Pas d'épisode suivant dans ce dossier"},
+    Entry{"No previous episode in this folder", "Pas d'épisode précédent dans ce dossier"},
+    Entry{"Off", "Désactivé"},
+    Entry{"Pause", "Pause"},
+    Entry{"Pause ({})", "Pause ({})"},
+    Entry{"Play", "Lecture"},
+    Entry{"Play ({})", "Lecture ({})"},
+    Entry{"Space", "espace"},
+    Entry{"Polish", "Polonais"},
+    Entry{"Portuguese", "Portugais"},
+    Entry{"Previous chapter (Page Down)", "Chapitre précédent (Page suivante)"},
+    Entry{"Resumed at {}", "Reprise à {}"},
+    Entry{"Russian", "Russe"},
+    Entry{"Scaler: {}, deband {}", "Filtre : {}, débandage {}"},
+    Entry{"Settings (p)", "Paramètres (p)"},
+    Entry{"Spanish", "Espagnol"},
+    Entry{"Statistics hidden", "Statistiques masquées"},
+    Entry{"Statistics shown", "Statistiques affichées"},
+    Entry{"Subtitle delay: {} ms", "Décalage des sous-titres : {} ms"},
+    Entry{"Subtitle size: {} %", "Taille des sous-titres : {} %"},
+    Entry{"Subtitle track refused", "Piste de sous-titres refusée"},
+    Entry{"Subtitles", "Sous-titres"},
+    Entry{"Subtitles (j)", "Sous-titres (j)"},
+    Entry{"Subtitles off", "Sous-titres désactivés"},
+    Entry{"Subtitles refused ({}): {}", "Sous-titres refusés ({}) : {}"},
+    Entry{"Subtitles: {}", "Sous-titres : {}"},
+    Entry{"TensorRT: one compute lane, not enough free video memory",
+          "TensorRT : une seule voie de calcul, mémoire vidéo libre insuffisante"},
+    Entry{"Thai", "Thaï"},
+    Entry{"The display is on another graphics card than the one rendering: switch the laptop to dGPU only "
+          "mode for G-SYNC and lower latency",
+          "L'écran est branché sur une autre carte graphique que celle du rendu : passez le portable en mode "
+          "« dGPU seul » pour le G-SYNC et moins de latence"},
+    Entry{"Track {}", "Piste {}"},
+    Entry{"Turkish", "Turc"},
+    Entry{"Ukrainian", "Ukrainien"},
+    Entry{"Unmute (m)", "Rétablir le son (m)"},
+    Entry{"Update {} available (Settings > General > Application)",
+          "Mise à jour {} disponible (Paramètres > Général > Application)"},
+    Entry{"Vietnamese", "Vietnamien"},
+    Entry{"Volume {} %", "Volume {} %"},
+    Entry{"off", "non"},
+    Entry{"on", "oui"},
+    Entry{"track {}", "piste {}"},
+    Entry{"{} does not open on this GPU: {} stays active",
+          "{} ne s'ouvre pas sur ce GPU : {} reste en service"},
+};
+
+}  // namespace
+
+std::span<const Entry> french_player() {
+  return kPlayer;
+}
+
+std::span<const Entry> french_entries() {
+  static const std::vector<Entry> all = [] {
+    std::vector<Entry> merged;
+    for (const auto part :
+         {french_player(), french_settings(), french_image(), french_sound(), french_system(),
+          french_wizard(), french_messages(), french_stats(), french_visible(), french_menu()})
+      merged.insert(merged.end(), part.begin(), part.end());
+    return merged;
+  }();
+  return all;
+}
+
+}  // namespace kirari::app::play::i18n

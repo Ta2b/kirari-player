@@ -26,7 +26,7 @@ Avant tout le reste, à la taille de travail (au plus 1080p, `chain_work_size`) 
 passe par TemporalFix, puis SPAN, RIFE, DistilDRBA, les mesures et le grade lisent l'image stabilisée sans le
 savoir. Stabiliser avant l'interpolation aide aussi RIFE : moins de bruit, des flots plus propres.
 
-- `src/app/play/temporal_fix.h` : les forces et leurs modèles.
+- `src/app/play/chain/run/temporal_fix.h` : les forces et leurs modèles.
 - `src/app/play/temporal_fix_model.*` : le modèle livré (`models/temporalfix/`) dérivé une fois pour toutes les
   tailles (`derived_model.h`) : son entrée 1 × 21 × H × W coupée en sept entrées 1 × 3 × H × W
   (`src/prepare/onnx_frames.h`), un Concat en tête du graphe refaisant l'entrée d'origine ; l'étage gpu passe
@@ -53,10 +53,10 @@ savoir. Stabiliser avant l'interpolation aide aussi RIFE : moins de bruit, des f
   bords et les époques s'appliquent aux deux à la fois. Idée reprise de libaji (`src/native/tfix.cpp`,
   commit `1fea490`), écrite sur nos propres découpes ; aucune ligne reprise. Retour en arrière : `--debug --no-tfix-cache`
   reconstruit le graphe en un seul moteur, chaque image encodée à chaque passe (même sortie).
-- `src/app/play/chain_temporal.cpp` : la construction et le chargement des deux moteurs (TensorRT, voie
+- `src/app/play/chain/run/chain_temporal.cpp` : la construction et le chargement des deux moteurs (TensorRT, voie
   Upscale). Un refus laisse la lecture sans elle, retenu pour la séance.
 - `src/app/play/temporal_window.*` : les tampons bruts gardés par pts et le choix des sept images.
-- `src/app/play/upscale_temporal.cpp` : `ingest_source` passe par TemporalFix quand il est chargé ; ses
+- `src/app/play/chain/run/upscale_temporal.cpp` : `ingest_source` passe par TemporalFix quand il est chargé ; ses
   ingestions brutes restent dans `ingest_plain`, et chaque image ingérée pour une passe est encodée juste
   avant elle, sur la même voie.
 
@@ -106,7 +106,7 @@ la RTX.
 
 ## Fusionné (lot B, étapes 2 et 3)
 
-Sous TensorRT, le lecteur essaie d'abord TemporalFix fusionné (`src/app/play/chain_temporal.cpp`), et ne
+Sous TensorRT, le lecteur essaie d'abord TemporalFix fusionné (`src/app/play/chain/run/chain_temporal.cpp`), et ne
 retombe sur le graphe à cache de l'encodeur que s'il est refusé (la raison au journal, le refus retenu pour la
 séance) ; « Annuler et regarder » ou une vidéo glissée pendant sa construction ne lancent pas ce graphe. `--debug --no-tfix-fused`
 garde ce graphe, pour la mesure ABAB ; `--debug --no-tfix-cache` prend le graphe en un morceau.

@@ -7,7 +7,7 @@
 
 #include <catch2/catch_test_macros.hpp>
 
-#include "app/play/machine_calibration.h"
+#include "app/play/bench/machine_calibration.h"
 
 using namespace kirari::app::play;
 

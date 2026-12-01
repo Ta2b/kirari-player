@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# La police CJK que le paquet Linux joint en dernier recours (src/app/play/subtitle_fonts.h) : Noto Sans CJK JP
+# La police CJK que le paquet Linux joint en dernier recours (src/app/play/session/subtitle_fonts.h) : Noto Sans CJK JP
 # Regular, de notofonts/noto-cjk à l'étiquette Sans2.004, vérifiée par son SHA-256 ; licence SIL OFL 1.1 (texte
 # dans THIRD_PARTY_NOTICES.md). Elle sert aux sous-titres et à l'interface quand le système n'a aucune police
 # japonaise (installation minimale). Windows et macOS en ont toujours : leurs paquets ne la joignent pas.

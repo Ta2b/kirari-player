@@ -1,6 +1,6 @@
 # Menu des paramètres : arbre actuel et plan de tri (0.4)
 
-État du code à `0b60fda` (v0.3.0). Source de l'inventaire : `src/app/play/settings_panel.cpp`,
+État du code à `0b60fda` (v0.3.0). Source de l'inventaire : `src/app/play/ui/menu/settings_panel.cpp`,
 `settings_chain_tabs.cpp`, `settings_engines.cpp`, `settings_export.cpp`, `settings_system.cpp`
 (extraction automatique des widgets ImGui, puis relecture). Ce document est le plan unifié (arbre, encadrés en ligne,
 configuration automatique, lecteur par défaut, mise à jour). L'implémentation avance par petites PR :
@@ -307,7 +307,7 @@ dans Général > Application :
   version plus récente existe.
 - Pas de canal Préversions : seul le manifeste de la dernière release est lu.
 
-Mécanique (`src/app/play/updater.h`) :
+Mécanique (`src/app/play/system/updater.h`) :
 1. **Vérification** : un fil d'arrière-plan lit `manifest.toml` de la dernière release du dépôt des releases
    (`KIRARI_RELEASE_REPO`), jamais pendant une lecture. Seule donnée envoyée : la requête HTTPS. Sans réponse du
    serveur, un nouvel essai vient au bout d'une heure.
@@ -425,7 +425,7 @@ catalogue RIFE (4.22 lite, 4.25 lite…), les 9 profils actuels, les statistique
 
 #### Tranches (à confirmer par mesure, pas figées)
 
-Interpolation à jour en novembre 2026 (`level_rife_model`, `src/app/play/auto_config.h`) : RIFE 4.22 lite jusqu'à
+Interpolation à jour en novembre 2026 (`level_rife_model`, `src/app/play/chain/plan/auto_config.h`) : RIFE 4.22 lite jusqu'à
 Normal, RIFE 4.25 au-dessus ; le banc de l'Auto essaie 4.25 quand 4.22 lite tient. DistilDRBA v2 lite reste un
 choix manuel (`kDistilDrbaInAuto`) ; GMFSS, 4.26 et 4.25 lite ont quitté le menu.
 

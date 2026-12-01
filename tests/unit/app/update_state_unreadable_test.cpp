@@ -5,7 +5,7 @@
 
 #include <catch2/catch_test_macros.hpp>
 
-#include "app/play/updater.h"
+#include "app/play/system/updater.h"
 
 using namespace kirari::app::play;
 namespace fs = std::filesystem;

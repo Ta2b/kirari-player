@@ -11,10 +11,10 @@
 
 #include <catch2/catch_test_macros.hpp>
 
-#include "app/play/engine_install.h"
-#include "app/play/engine_tools.h"
-#include "app/play/engine_versions.h"
-#include "app/play/i18n.h"
+#include "app/play/engines/engine_install.h"
+#include "app/play/engines/engine_tools.h"
+#include "app/play/engines/engine_versions.h"
+#include "app/play/i18n/i18n.h"
 #include "core/model_index.h"
 
 using namespace kirari;

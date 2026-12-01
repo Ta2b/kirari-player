@@ -1,6 +1,6 @@
 // Le débogage des paires (pair_marks.h) : les paires notées et retrouvées par l'image montrée, la ligne du
 // journal, et la teinte que la session demande à l'écran seulement quand le menu Statistiques l'allume.
-#include "app/play/pair_marks.h"
+#include "app/play/chain/run/pair_marks.h"
 
 #include <cstdint>
 #include <optional>
@@ -8,7 +8,7 @@
 
 #include <catch2/catch_test_macros.hpp>
 
-#include "app/play/session.h"
+#include "app/play/session/session.h"
 #include "doubles.h"
 #include "gpu/kernel_ops.h"
 

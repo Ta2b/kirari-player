@@ -1,6 +1,6 @@
 // Retard des images de sortie : médiane des dernières mesures, et l'instant média où une image
 // soumise maintenant sera prête.
-#include "app/play/frame_latency.h"
+#include "app/play/session/frame_latency.h"
 
 #include <catch2/catch_test_macros.hpp>
 

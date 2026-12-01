@@ -1,5 +1,5 @@
-// Le rythme de l'accueil au repos (app/play/home_idle.h, A24-17).
-#include "app/play/home_idle.h"
+// Le rythme de l'accueil au repos (app/play/ui/home_idle.h, A24-17).
+#include "app/play/ui/home_idle.h"
 
 #include <chrono>
 #include <cstdint>
@@ -12,7 +12,7 @@
 #include <SDL3/SDL_init.h>
 #include <catch2/catch_test_macros.hpp>
 
-#include "app/play/home_screen.h"
+#include "app/play/ui/home_screen.h"
 
 namespace kirari::app::play {
 namespace {

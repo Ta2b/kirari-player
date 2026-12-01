@@ -102,7 +102,7 @@ s'arrêtait pour la séance (A12-12, `tests/unit/core/free_starved_test.cpp`). P
    d'origine à l'écran, et l'image interpolée revient dès que le GPU suit. Quand RIFE ne produit plus au moins une
    image interpolée par paire de la source pendant une dizaine de secondes (seeks, pauses, coupes et dessins tenus
    hors du compte), la lecture le coupe pour la vidéo en cours et rend la carte à SPAN, avec un message bref
-   (`MotionWatch`, `app/play/motion_cut.h`). L'option « Couper l'interpolation si la carte ne suit pas »
+   (`MotionWatch`, `app/play/chain/run/motion_cut.h`). L'option « Couper l'interpolation si la carte ne suit pas »
    (`interpolation.auto_off`, cochée par défaut) le décide ; décochée, RIFE continue quoi qu'il arrive.
    L'interpolation revient à la vidéo suivante, avec « Réessayer » (Vidéo > Général) ou dès qu'un
    réglage de l'interpolation change.
@@ -116,7 +116,7 @@ pas livrée : une plus récente est devenue due avant que main la montre (tour d
 attend l'écran, gigue de l'horloge à la fréquence même de l'écran). Elle élargissait pourtant le pas comme les
 autres, et à 165 Hz quelques pertes de ce genre par seconde tenaient la contre-pression près de ×2. Elle
 s'ôte désormais des sautées comme des manquées avant la contre-pression (`pressure_losses`,
-`app/play/cadence_watch.h`) ; les autres pertes comptent comme avant.
+`app/play/session/cadence_watch.h`) ; les autres pertes comptent comme avant.
 
 Interrupteurs, pour comparer en lecture :
 
@@ -157,7 +157,7 @@ Sur 2 s, 164,2–164,5 i/s sont confirmées sans saut. La médiane de soumission
 
 La paire source `(g, d)` : `d` est décodée en avance et `g` est la précédente ; le décodeur et le ring ne
 changent pas. Seul Apple (flux optique du système, instants imposés) reste en repli sur Auto, avec message
-(`free_instants_limit`, `app/play/free_engines.h`).
+(`free_instants_limit`, `app/play/chain/plan/free_engines.h`).
 
 ### Moteurs
 

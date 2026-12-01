@@ -1,6 +1,6 @@
 // A17-05, A17-06 : la piste de sous-titres relue en avance par un second démultiplexeur. Le clip est écrit
 // par le test (MPEG-4, un point clé toutes les 4 s, ASS) : aucun binaire dans le dépôt.
-#include "app/play/subtitle_lead.h"
+#include "app/play/session/subtitle_lead.h"
 
 #include <algorithm>
 #include <chrono>

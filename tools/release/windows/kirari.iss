@@ -46,7 +46,7 @@ Source: "{#Source}\*"; DestDir: "{app}"; Flags: recursesubdirs createallsubdirs 
 
 [InstallDelete]
 ; ajp, le lecteur d'avant Kirari (même AppId) : son dossier et ses raccourcis. Ses réglages et moteurs ne sont pas
-; là : le lecteur les reprend lui-même au premier lancement (src/app/play/legacy_dirs.h).
+; là : le lecteur les reprend lui-même au premier lancement (src/app/play/settings/legacy_dirs.h).
 Type: filesandordirs; Name: "{localappdata}\Programs\AJP"
 Type: files; Name: "{autoprograms}\Ultimate Anime VideoPlayer.lnk"
 Type: files; Name: "{autodesktop}\Ultimate Anime VideoPlayer.lnk"

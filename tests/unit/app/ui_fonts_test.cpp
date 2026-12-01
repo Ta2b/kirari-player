@@ -1,5 +1,5 @@
 // La table des polices de l'interface sous Windows (ui_fonts.h) et la taille de l'interface (ui_scale.h).
-#include "app/play/ui_fonts.h"
+#include "app/play/ui/ui_fonts.h"
 
 #include <algorithm>
 #include <cstddef>
@@ -7,7 +7,7 @@
 
 #include <catch2/catch_test_macros.hpp>
 
-#include "app/play/ui_scale.h"
+#include "app/play/ui/ui_scale.h"
 
 namespace kirari::app::play {
 namespace {

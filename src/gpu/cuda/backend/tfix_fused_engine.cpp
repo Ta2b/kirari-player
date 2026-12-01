@@ -14,7 +14,8 @@
 namespace kirari::gpu::cuda {
 namespace {
 
-// Les noms des entrées de la fenêtre, ceux du graphe du cache de l'encodeur (app/play/temporal_fix_model.h).
+// Les noms des entrées de la fenêtre, ceux du graphe du cache de l'encodeur
+// (app/play/engines/temporal_fix_model.h).
 constexpr std::string_view kInput = "input";
 constexpr std::string_view kFeatures = "features";
 

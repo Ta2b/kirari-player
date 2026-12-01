@@ -703,7 +703,7 @@ quart à 48x80 et 72x120, au huitième à 36x60, fenêtres impaires comprises), 
 de `tools/gmfss/gmflow_banc_trt.sh` :
 
 - **lecteur** : la paire GMFSS telle que le lecteur la construit (`gpu::ModelSpec::tuned` faux,
-  `app/play/chain_gmfss.cpp`) : `--stronglyTyped`, niveau d'optimisation par défaut, sans pavage L2
+  `app/play/chain/run/chain_gmfss.cpp`) : `--stronglyTyped`, niveau d'optimisation par défaut, sans pavage L2
   (`--tilingOptimizationLevel=0`) ;
 - **réglée** : la recette des modèles réglés (`Recipe::Fp32IslandsTuned`) : niveau 5, pavage L2 3.
 

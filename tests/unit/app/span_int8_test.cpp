@@ -1,6 +1,6 @@
 // La variante INT8 d'un SPAN n'est prise que si son reçu (tools/span/quantize_span.py) est celui de
 // ce modèle et de ce fichier, et passe les garde-fous du lecteur, pas seulement ceux du script.
-#include "app/play/span_int8.h"
+#include "app/play/engines/span_int8.h"
 
 #include <filesystem>
 #include <format>

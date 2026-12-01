@@ -1,4 +1,4 @@
-#include "app/play/video_rate.h"
+#include "app/play/session/video_rate.h"
 
 #include <cstdint>
 

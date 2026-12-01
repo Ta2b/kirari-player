@@ -1,14 +1,14 @@
-// « Couper l'interpolation si la carte ne suit pas » (app/play/motion_cut.h) : le seuil d'une image
+// « Couper l'interpolation si la carte ne suit pas » (app/play/chain/run/motion_cut.h) : le seuil d'une image
 // interpolée par paire, la dizaine de secondes de suite, ce qui ne compte pas (seek, pause, plan presque
 // fixe), et l'option dans play.toml, lisible dans un ancien fichier.
-#include "app/play/motion_cut.h"
+#include "app/play/chain/run/motion_cut.h"
 
 #include <cstdint>
 #include <string>
 
 #include <catch2/catch_test_macros.hpp>
 
-#include "app/play/settings.h"
+#include "app/play/settings/settings.h"
 
 namespace kirari::app::play {
 namespace {

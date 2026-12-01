@@ -1,6 +1,6 @@
-// L'interface ne présente pas seule juste avant une image neuve (A24-02, app/play/overlay_hold.h) : la règle
-// pure, puis Session avec un faux écran dont chaque présentation prend un vblank.
-#include "app/play/overlay_hold.h"
+// L'interface ne présente pas seule juste avant une image neuve (A24-02, app/play/session/overlay_hold.h) :
+// la règle pure, puis Session avec un faux écran dont chaque présentation prend un vblank.
+#include "app/play/session/overlay_hold.h"
 
 #include <algorithm>
 #include <cstddef>
@@ -9,7 +9,7 @@
 
 #include <catch2/catch_test_macros.hpp>
 
-#include "app/play/session.h"
+#include "app/play/session/session.h"
 #include "doubles.h"
 #include "french_ui.h"
 

@@ -24,7 +24,8 @@
 
 namespace {
 
-// Quatre fils : ce que le lecteur demande (src/app/play/pipeline.h), donc le code multi-fils du correctif.
+// Quatre fils : ce que le lecteur demande (src/app/play/player/pipeline.h), donc le code multi-fils du
+// correctif.
 constexpr int kRenderThreads = 4;
 
 struct Engine {

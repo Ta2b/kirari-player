@@ -242,7 +242,7 @@ la variante en sommes float reste proposée à côté de chacune.
   (`trt-package.yml` pour Linux, job `tensorrt` de `release-windows.yml`), le publie, puis le reprend dans
   l'`engines.lock` du lecteur. Les tests sur GPU restent au poste NVIDIA.
 - Un paquet joint **après** la release sert aussi : le lecteur relit `engines-nvidia.lock` de la release de sa
-  version au lancement (`src/app/play/engine_online.h`). Une copie signée de la bonne version sert immédiatement
+  version au lancement (`src/app/play/engines/engine_online.h`). Une copie signée de la bonne version sert immédiatement
   et le rafraîchissement périodique se poursuit en arrière-plan. En mode « Jamais », une copie signée suffit
   pour cette version. Un actif absent est réessayable après deux heures. Le texte et sa signature sont
   vérifiés ensemble avant publication de la copie locale. Le lecteur ne le croit que signé

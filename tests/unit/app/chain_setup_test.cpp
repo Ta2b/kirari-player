@@ -1,13 +1,13 @@
-#include "app/play/chain_setup.h"
+#include "app/play/chain/run/chain_setup.h"
 
 #include <filesystem>
 #include <string>
 
 #include <catch2/catch_test_macros.hpp>
 
-#include "app/play/chain.h"
-#include "app/play/source_fit.h"
-#include "app/play/visible_error.h"
+#include "app/play/chain/plan/source_fit.h"
+#include "app/play/chain/run/chain.h"
+#include "app/play/ui/visible_error.h"
 #include "stage_rig.h"
 
 namespace kirari::app::play {

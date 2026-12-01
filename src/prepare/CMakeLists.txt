@@ -1,5 +1,5 @@
 # prepare : construction des moteurs (trtexec, cache, découpes ONNX). Le lecteur la lance par EngineBuild
-# (app/play/engine_build.h).
+# (app/play/engines/engine_build.h).
 # Le lanceur de processus a une implémentation par système ; le reste est portable.
 if(WIN32)
   set(kirari_prepare_process process_win.cpp)
