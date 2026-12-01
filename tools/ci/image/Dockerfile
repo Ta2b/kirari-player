@@ -20,3 +20,6 @@ RUN . /kirari/versions.env && apt-get update -qq && apt-get install -y -qq --no-
 ENV PIP_BREAK_SYSTEM_PACKAGES=1
 RUN pip install -q --require-hashes -r /kirari/meson.txt && pip install -q "cmake~=3.31.0" \
  && cmake --version && meson --version && clang-20 --version && g++-13 --version
+# Le dépôt est extrait par actions/checkout sous un autre propriétaire que root, qui lance les étapes : sans cela git
+# refuse le dépôt (« dubious ownership ») et les règles qui lisent git ls-files échouent.
+RUN git config --system --add safe.directory '*'
