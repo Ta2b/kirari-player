@@ -182,7 +182,7 @@ tient dans six noyaux.
 
 - Sans GPU : `tests/unit/prepare/drba_split_test.cpp` (reconnaissance sur un graphe fabriqué depuis le câblage attendu,
   pour les deux réductions, refus, manifeste, dérivation et cache, vrais modèles si `KIRARI_DRBA_MODEL_DIR`),
-  `tests/unit/kernels/drba_fused_test.cpp`, `tests/unit/app/drba_fused_choice_test.cpp` (raisons de renoncement, réglage
+  `tests/unit/kernels/drba_fused_test.cpp`, `tests/unit/app/fused_choice_test.cpp` (raisons de renoncement, réglage
   de `play.toml`, coût du changement).
 - GPU : `kirari_backend_tensorrt_tests "[drba_fused]"` (noyaux de réduction contre l'hôte, bit à bit) ; test caché
   `"[.drba_fused]"` (chaîne contre le moteur entier de TensorRT, 384×640, PSNR ≥ 50 dB des deux côtés de l'image du milieu :
