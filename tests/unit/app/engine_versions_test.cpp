@@ -1,7 +1,7 @@
 // Les versions installées d'un moteur : paquet remplacé à version égale (A26-01), nouvelle version de
 // TensorRT (A06-01), anciennes versions retirées, installation coupée entre ses deux renommages (A06-08),
 // remplacement remis au lancement suivant (A06-09).
-#include "app/play/engine_versions.h"
+#include "app/play/engines/engine_versions.h"
 
 #include <filesystem>
 #include <format>

@@ -363,7 +363,7 @@ Ce que ces chiffres disent :
 - **L'image créée après SPAN ressemble moins à une source** : 2,2 dB (RIFE 4.22 lite) et 2,8 dB (RIFE 4.26) de
   moins face à SPAN de la vraie image, et 0,5 à 1,3 % de netteté en moins. Le mélange de deux images agrandies
   adoucit un peu les traits que SPAN renforce ; sur un plan rapide l'écart tombe sous 0,5 dB.
-- Le seuil de l'Auto en tient compte (`warp_after_span`, `src/app/play/settings.h`) : le warp ne passe après
+- Le seuil de l'Auto en tient compte (`warp_after_span`, `src/app/play/settings/settings.h`) : le warp ne passe après
   SPAN qu'au-dessus de 1080 lignes de sortie ou dès ×3, là où une passe de SPAN par image créée coûte plus que
   ce léger adoucissement.
 

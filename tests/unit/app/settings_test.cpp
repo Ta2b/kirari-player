@@ -1,6 +1,6 @@
 // Réglages du menu des paramètres : plages, play.toml aller-retour, ligne de commande, et ce
 // qu'un changement demande (direct ou réouverture de la chaîne).
-#include "app/play/settings.h"
+#include "app/play/settings/settings.h"
 
 #include <algorithm>
 #include <array>
@@ -17,12 +17,12 @@
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
-#include "app/play/chain.h"
-#include "app/play/export_job.h"
-#include "app/play/free_engines.h"
-#include "app/play/host_facts.h"
-#include "app/play/live_settings.h"
-#include "app/play/settings_sound.h"
+#include "app/play/chain/plan/free_engines.h"
+#include "app/play/chain/plan/host_facts.h"
+#include "app/play/chain/run/chain.h"
+#include "app/play/chain/run/live_settings.h"
+#include "app/play/export/export_job.h"
+#include "app/play/ui/menu/settings_sound.h"
 
 namespace kirari::app::play {
 namespace {

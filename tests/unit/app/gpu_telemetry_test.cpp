@@ -1,6 +1,6 @@
 // La télémétrie NVML : l'UUID tel que NVML le nomme, les raisons d'écrêtage, la ligne de l'OSD et
 // l'avertissement de sous-cadencement. NVML lui-même n'est pas appelé ici.
-#include "app/play/gpu_telemetry.h"
+#include "app/play/player/gpu_telemetry.h"
 
 #include <catch2/catch_test_macros.hpp>
 

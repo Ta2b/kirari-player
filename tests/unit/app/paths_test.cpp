@@ -1,6 +1,6 @@
 // Les emplacements du lecteur (paths.h) : deux racines, des noms fixes, un dossier aux caractères non ASCII
 // gardé tel quel. Les séparateurs sont ceux du système : le test tourne sur les trois.
-#include "app/play/paths.h"
+#include "app/play/settings/paths.h"
 
 #include <filesystem>
 

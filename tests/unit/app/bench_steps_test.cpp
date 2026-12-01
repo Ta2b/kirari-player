@@ -1,4 +1,4 @@
-#include "app/play/bench_steps.h"
+#include "app/play/bench/bench_steps.h"
 
 #include <atomic>
 #include <chrono>
@@ -12,8 +12,8 @@
 
 #include <catch2/catch_test_macros.hpp>
 
-#include "app/play/auto_bench_run.h"
-#include "app/play/bench_events.h"
+#include "app/play/bench/auto_bench_run.h"
+#include "app/play/bench/bench_events.h"
 #include "french_ui.h"
 
 using namespace kirari;

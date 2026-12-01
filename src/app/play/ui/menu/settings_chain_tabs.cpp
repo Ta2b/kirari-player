@@ -1,0 +1,225 @@
+#include "app/play/ui/menu/settings_chain_tabs.h"
+
+#include <algorithm>
+#include <array>
+#include <format>
+#include <string>
+
+#include <imgui.h>
+
+#include "app/play/chain/plan/anime4k_choice.h"
+#include "app/play/chain/plan/card_advice.h"
+#include "app/play/chain/plan/model_choice.h"
+#include "app/play/ui/menu/panel_style.h"
+#include "app/play/ui/menu/settings_upscale_level.h"
+
+namespace kirari::app::play {
+
+using panel::note;
+using panel::section;
+
+namespace {
+
+struct HeightChoice {
+  int lines;
+  const char* label;
+};
+constexpr std::array<HeightChoice, 6> kHeights{{
+    {0, "Source (no downscale)"},  // clé i18n
+    {1080, "1080p"},               // les niveaux Qualité et Ultra, et la calibration, la posent (B23-03)
+    {900, "900p"},
+    {720, "720p"},
+    {540, "540p"},
+    {480, "480p"},
+}};
+
+// La sortie de la chaîne sous le choix de la résolution de travail : doublée par SPAN, ou telle quelle, et la
+// réduction faite pour rester en 4K (chain_work_size).
+void output_notes(const PlaySettings& d, const SettingsChoices& choices, int work) {
+  const bool doubles = span_runs(d, choices.source_height);
+  note(doubles ? i18n::tr_format("Output: {} (SPAN ×2).", resolution_text(work * 2))
+               : i18n::tr_format("Output: {} (no upscaling).", resolution_text(work)));
+  const int asked =
+      d.work_height > 0 ? std::min(d.work_height, choices.source_height) : choices.source_height;
+  if (doubles && work < asked)
+    note(i18n::tr_format("Reduced to {} first, so the output stays within 4K.", resolution_text(work)));
+}
+
+// La stabilisation temporelle (temporal_fix.h) : avant SPAN et l'interpolation, elle vaut même sans eux.
+void stability_section(PlaySettings& d, const SettingsChoices& choices) {
+  section(i18n::tr("Stability"));
+  if (ImGui::BeginCombo(panel::left(i18n::tr("Temporal stabilization")).c_str(),
+                        i18n::tr(std::string(label(d.temporal_fix)).c_str()))) {
+    for (int i = 0; i < kTemporalFixCount; ++i) {
+      const auto level = static_cast<TemporalFix>(i);
+      if (ImGui::Selectable(i18n::tr(std::string(label(level)).c_str()), level == d.temporal_fix))
+        d.temporal_fix = level;
+    }
+    ImGui::EndCombo();
+  }
+  panel::tip(
+      i18n::tr("Temporal stabilization"),
+      i18n::tr("Removes the shimmer from one frame to the next (fizzling lines, crawling textures, "
+               "flickering grain) by comparing each frame with the three before and the three after. "
+               "Upscaling and interpolation then work on a steady picture. Stronger also smooths very "
+               "small movements. Speed: about half the cost of upscaling, as it works at half size and "
+               "keeps the full detail. TensorRT only for now. Recommended: Off, or Normal on an RTX "
+               "card."),
+      panel::Apply::Reload);
+  if (d.temporal_fix != TemporalFix::Off && choices.engine_in_use &&
+      *choices.engine_in_use != core::EngineId::TensorRt)
+    note(i18n::tr("Temporal stabilization runs on TensorRT only for now: this engine plays without it."));
+}
+
+}  // namespace
+
+// Le sélecteur de cran de précision : « Performance · FP8 », « Équilibre · FP16 », « Qualité · FP32 ». Il ne
+// montre que les crans que ce poste rend pour ce réseau (Équilibre l'est toujours) et rien du tout quand
+// Équilibre est le seul : un cran qui n'est pas une option n'apparaît pas, grisé ni « absent ». Un cran
+// choisi dans play.toml puis devenu indisponible se lit « Équilibre » : la chaîne le prend.
+bool precision_combo(const char* title, PrecisionTier& tier, const TierSupport& support) {
+  if (!support.performance && !support.quality) return false;
+  const auto text = [](PrecisionTier t) {
+    return std::format("{} · {}", i18n::tr_view(label(t)), precision_text(t));
+  };
+  const std::string shown = text(support.effective(tier));
+  bool changed = false;
+  if (ImGui::BeginCombo(panel::left(title).c_str(), shown.c_str())) {
+    for (int i = 0; i < kPrecisionTierCount; ++i) {
+      const auto candidate = static_cast<PrecisionTier>(i);
+      if (!support.has(candidate)) continue;
+      if (ImGui::Selectable(text(candidate).c_str(), candidate == support.effective(tier)) &&
+          candidate != tier) {
+        tier = candidate;
+        changed = true;
+      }
+    }
+    ImGui::EndCombo();
+  }
+  panel::tip(title,
+             i18n::tr("Quality sums in full precision (FP32) instead of FP16, with the same weights, so the "
+                      "picture stays closest to the model. Speed: on an RTX 40 or 50 (our own kernels), "
+                      "about 3 ms more per frame with AnimeJaNai Balanced and 0.3 ms with Performance "
+                      "(1080p to 4K, RTX 4070 Ti), still faster than TensorRT FP16; elsewhere it needs an "
+                      "FP32 version of the model, 2 to 3× slower. Quality impact: very slight. "
+                      "Recommended: Quality if the card keeps up, otherwise Balanced."),
+             panel::Apply::Reload);
+  return changed;
+}
+
+void image_tab(PlaySettings& d, const SettingsChoices& choices) {
+  section(i18n::tr("Upscaling"));
+  // Le niveau et la restauration des traits côte à côte, comme chez Dolphin ; Désactivé grise ce qui ne
+  // vaut que pour l'agrandissement. La hauteur de travail et la netteté valent toujours.
+  if (panel::begin_grid("##agrandissement")) {
+    panel::cell();
+    upscale_combo(d, choices);
+    panel::cell();
+    ImGui::BeginDisabled(!upscale_on(d, choices));
+    ImGui::Checkbox(i18n::tr("Restore line art"), &d.restore_lines);
+    ImGui::EndDisabled();
+    panel::tip(
+        i18n::tr("Restore line art"),
+        i18n::tr("Videos sharper than the working resolution (a 1080p video with 720p work) get cleaner, "
+                 "firmer lines, redrawn by the upscaler. Off: such a video is shown as is, with its grain "
+                 "and textures, and the card rests. Speed: about 2× less work than upscaling such a video at "
+                 "full size. Quality impact: modest (cleaner lines, less grain). Recommended: on."),
+        panel::Apply::Reload);
+    panel::cell();
+    sharp_checkbox(d, choices);
+    panel::end_grid();
+  }
+  if (d.upscale && anime4k_size(d.model))
+    note(i18n::tr("Anime4K: SDR sources only; an HDR source is upscaled by the display."));
+
+  stability_section(d, choices);
+
+  section(i18n::tr("Resolution"));
+  // La source sans réduction, avec sa hauteur quand on la connaît : « 1080p », pas « 4K », que la sortie
+  // n'atteint qu'agrandie par SPAN.
+  const auto label_of = [&](const HeightChoice& choice) {
+    if (choice.lines == 0 && choices.source_height > 0)
+      return i18n::tr_format("Source, no downscale ({})", resolution_text(choices.source_height));
+    return std::string(i18n::tr(choice.label));
+  };
+  const auto height = std::ranges::find(kHeights, d.work_height, &HeightChoice::lines);
+  const std::string height_label =
+      height != kHeights.end() ? label_of(*height) : resolution_text(d.work_height);
+  if (!panel::begin_grid("##resolution")) return;
+  panel::cell();
+  if (ImGui::BeginCombo(panel::left(i18n::tr("Working resolution")).c_str(), height_label.c_str())) {
+    for (const HeightChoice& choice : kHeights) {
+      if (ImGui::Selectable(label_of(choice).c_str(), choice.lines == d.work_height))
+        d.work_height = choice.lines;
+    }
+    // Une hauteur de play.toml hors de la liste reste visible et choisie, au lieu de disparaître (B23-03).
+    if (height == kHeights.end()) ImGui::Selectable(height_label.c_str(), true);
+    ImGui::EndCombo();
+  }
+  panel::tip(
+      i18n::tr("Working resolution"),
+      std::string(i18n::tr("The size the upscaler works at, then doubles (720p gives 1440p). Higher keeps "
+                           "more detail but asks much more of the card: lower it first if the video "
+                           "stutters. Speed: 1080p costs about 2× 720p. Quality impact: modest.")) +
+          " " + advice_line(choices, work_height_advice),
+      panel::Apply::Reload);
+  panel::cell();
+  const std::string id = panel::left(i18n::tr("Sharpness"));
+  panel::slider_int(id.c_str(), &d.sharpness, limits::kSharpness.lo, limits::kSharpness.hi,
+                    std::format("{} %", d.sharpness));
+  panel::live_preview();
+  panel::tip(i18n::tr("Sharpness"),
+             i18n::tr("Makes lines crisper after upscaling, without halos. Too high makes the picture look "
+                      "harsh. Speed: imperceptible cost. Recommended: 0 %, to taste."));
+  panel::end_grid();
+  // La taille que la chaîne joue vraiment (chain_work_size) : la hauteur choisie, ou moins pour rester en 4K.
+  const int work = chain_work_size(d, choices.source_width, choices.source_height).height;
+  if (choices.source_height > 0) output_notes(d, choices, work);
+}
+
+void upscale_advanced(PlaySettings& d, const SettingsChoices& choices) {
+  section(i18n::tr("Filter and precision"));
+  const bool reduces =
+      choices.source_height <= 0 ||
+      chain_work_size(d, choices.source_width, choices.source_height).height < choices.source_height;
+  ImGui::BeginDisabled(!reduces);
+  if (ImGui::BeginCombo(panel::left(i18n::tr("Downscaler")).c_str(),
+                        std::string(label(d.downscale)).c_str())) {
+    for (int i = 0; i < kDownscaleCount; ++i) {
+      const auto filter = static_cast<Downscale>(i);
+      std::string text(label(filter));
+      if (const auto mark = badge_of(filter)) text += " · " + std::string(badge_text(*mark));
+      if (ImGui::Selectable(text.c_str(), filter == d.downscale)) d.downscale = filter;
+    }
+    ImGui::EndCombo();
+  }
+  ImGui::EndDisabled();
+  panel::tip(i18n::tr("Downscaler"),
+             i18n::tr("How the video is shrunk before upscaling. Hermite keeps lines clean, with no halos; "
+                      "Spline36 keeps a little more detail. Quality impact: minor. Recommended: Hermite."));
+  ImGui::BeginDisabled(d.temporal_fix == TemporalFix::Off);
+  ImGui::Checkbox(i18n::tr("Full-size stabilization"), &d.temporal_fix_full);
+  ImGui::EndDisabled();
+  panel::tip(i18n::tr("Full-size stabilization"),
+             i18n::tr("Runs the temporal stabilization on the full working picture instead of half size: it "
+                      "also steadies the finest grain and lines, for about four times the cost (about twice "
+                      "upscaling). Recommended: off, except on a high-end RTX card with interpolation low."),
+             panel::Apply::Reload);
+  if (choices.tensor_cores) {
+    ImGui::Checkbox(i18n::tr("Sharp1 Performance Winograd (test)"), &d.experimental.sharp1_winograd);
+    panel::tip(i18n::tr("Sharp1 Performance Winograd (test)"),
+               i18n::tr("Tries selective Winograd for the verified Sharp1 Performance FP16 model at 1080p. "
+                        "Turning it off restores direct convolution."),
+               panel::Apply::Reload);
+  }
+  if (choices.span_tiers.quality && !anime4k_size(d.model)) {
+    TierSupport tiers = choices.span_tiers;
+    // Les recettes quantifiées ne sont pas des options du lecteur stable.
+    tiers.performance = false;
+    ImGui::BeginDisabled(!upscale_on(d, choices));
+    precision_combo(i18n::tr("SPAN precision"), d.span_precision, tiers);
+    ImGui::EndDisabled();
+  }
+}
+
+}  // namespace kirari::app::play

@@ -19,7 +19,7 @@ LEVELS = (1, 2, 3)
 SIDES = (0, 1)
 
 # Version du format des graphes, écrite dans la métadonnée « ajp.gmfss.export » de chacun et lue par le
-# lecteur (app/play/gmfss_model.h : kGmfssExportVersion) ; à monter avec lui quand un changement de
+# lecteur (app/play/engines/gmfss_model.h : kGmfssExportVersion) ; à monter avec lui quand un changement de
 # l'export change le contrat, le résultat ou le coût.
 #   1 (métadonnée absente) : les exports d'avant, source{k}_1 en un tenseur de 67 canaux (un Concat
 #       3 + 64 canaux par côté dans la paire, 1,2 ms profilé à 1280x768) ; certains lisaient encore la

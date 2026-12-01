@@ -10,10 +10,10 @@
 
 #include <catch2/catch_test_macros.hpp>
 
-#include "app/play/options.h"
-#include "app/play/player.h"
-#include "app/play/relaunch_args.h"
-#include "app/play/relaunch_target.h"
+#include "app/play/player/options.h"
+#include "app/play/player/player.h"
+#include "app/play/player/relaunch_args.h"
+#include "app/play/player/relaunch_target.h"
 
 namespace kirari::app::play {
 namespace {

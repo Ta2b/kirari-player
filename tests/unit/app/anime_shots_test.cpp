@@ -1,6 +1,6 @@
 // Méga plan A2 (--anime-shots) : la méthode « HDR anime » décidée par plan, glissée aux coupes
 // (anime_shots.h), et l'exposition reçue par le grade (GradeParams::an_lift).
-#include "app/play/anime_shots.h"
+#include "app/play/chain/plan/anime_shots.h"
 
 #include <cmath>
 #include <vector>
@@ -8,8 +8,8 @@
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
-#include "app/play/chain.h"
-#include "app/play/settings.h"
+#include "app/play/chain/run/chain.h"
+#include "app/play/settings/settings.h"
 #include "render/grade_params.h"
 
 namespace kirari::app::play {

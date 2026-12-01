@@ -1,6 +1,6 @@
 // Les moteurs joints à la release après elle (engines-nvidia.lock) : pris pour cet OS et sous la release de
 // cette version seulement, un moteur déjà livré remplacé avec ses fichiers NVIDIA, le reste écarté.
-#include "app/play/engine_online.h"
+#include "app/play/engines/engine_online.h"
 
 #include <atomic>
 #include <chrono>
@@ -18,8 +18,8 @@
 
 #include <catch2/catch_test_macros.hpp>
 
-#include "app/play/player.h"
-#include "app/play/release_refresh.h"
+#include "app/play/engines/release_refresh.h"
+#include "app/play/player/player.h"
 #include "core/model_index.h"
 #include "core/update_manifest.h"
 

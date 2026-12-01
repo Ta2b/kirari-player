@@ -8,8 +8,8 @@
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
-#include "app/play/controls.h"
-#include "app/play/session.h"
+#include "app/play/session/session.h"
+#include "app/play/ui/controls.h"
 #include "doubles.h"
 #include "french_ui.h"
 

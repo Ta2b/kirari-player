@@ -1,7 +1,7 @@
 # 0013 — La vérification Ed25519 maison est gardée, sous vecteurs RFC 8032 et Wycheproof
 
 ## Contexte
-L'audit 0.9.1 (Tab 1, S4 et A4) relève que `src/app/play/ed25519.cpp` réécrit l'arithmétique de TweetNaCl, que
+L'audit 0.9.1 (Tab 1, S4 et A4) relève que `src/app/play/system/ed25519.cpp` réécrit l'arithmétique de TweetNaCl, que
 `sha512()` rendait un condensat nul si `av_sha512_alloc()` échouait (la vérification se réduisait alors à
 R == S·B, qu'un attaquant fabrique), et qu'un seul vecteur de la RFC 8032 la testait. Il demande libsodium,
 OpenSSL ou Monocypher, ou, si le code maison reste, un échec fermé et les vecteurs RFC 8032 et Wycheproof.

@@ -7,8 +7,8 @@
 
 #include <catch2/catch_test_macros.hpp>
 
-#include "app/play/look_catalog.h"
-#include "app/play/settings.h"
+#include "app/play/screen/look_catalog.h"
+#include "app/play/settings/settings.h"
 #include "render/cube_lut.h"
 
 using namespace kirari::app::play;

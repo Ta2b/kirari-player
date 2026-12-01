@@ -65,7 +65,7 @@
 #include <vector>
 
 #include "ancre_tuiles.h"
-#include "app/play/upscale_reuse.h"
+#include "app/play/chain/run/upscale_reuse.h"
 #include "kernels/ref/deband.h"
 #include "kernels/ref/scene_camera.h"
 #include "kernels/ref/scene_flow.h"

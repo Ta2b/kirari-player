@@ -1,4 +1,4 @@
-#include "app/play/model_choice.h"
+#include "app/play/chain/plan/model_choice.h"
 
 #include <algorithm>
 #include <array>
@@ -15,9 +15,9 @@
 
 #include <catch2/catch_test_macros.hpp>
 
-#include "app/play/derived_model.h"
-#include "app/play/drba_model.h"
-#include "app/play/player.h"
+#include "app/play/engines/derived_model.h"
+#include "app/play/engines/drba_model.h"
+#include "app/play/player/player.h"
 
 namespace kirari::app::play {
 namespace {

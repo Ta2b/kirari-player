@@ -11,7 +11,7 @@ dépôt des sources est public. Ses données étaient rangées sur deux niveaux 
   les cibles CMake et les variables `KIRARI_*` suivent. Le renommage est mécanique (un script, gardé hors du dépôt).
 - **Un seul dossier** : `<données>/kirari/` (`SDL_GetPrefPath("", "kirari")`), `%LOCALAPPDATA%\kirari` sous
   Windows, `~/.cache/kirari` sous Linux. Au premier lancement, l'ancien dossier d'ajp est renommé en celui de
-  Kirari, réglages et moteurs TensorRT compris (`src/app/play/legacy_dirs.h`) ; un dossier Kirari déjà servi
+  Kirari, réglages et moteurs TensorRT compris (`src/app/play/settings/legacy_dirs.h`) ; un dossier Kirari déjà servi
   n'est jamais écrasé.
 - **Un seul dépôt** : les releases, les paquets TensorRT et le manifeste des mises à jour vivent dans le dépôt des
   sources (`KIRARI_RELEASE_REPO`, `tools/release/versions.env`). Le jeton `AJP_RELEASE_TOKEN` reste le seul à

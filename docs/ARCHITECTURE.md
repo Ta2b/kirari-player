@@ -1,6 +1,6 @@
 # Architecture
 
-Le lecteur part des réglages de `play.toml` (`PlaySettings`, `src/app/play/settings.h`) : `app` en tire la
+Le lecteur part des réglages de `play.toml` (`PlaySettings`, `src/app/play/settings/settings.h`) : `app` en tire la
 chaîne (`chain_setup.cpp`), ouvre les moteurs et lance les threads ; les autres modules exécutent ce que la
 chaîne leur demande. `core` garde les briques partagées (cadence, choix des moteurs, raccourcis, fichiers). Le
 profil TOML v5 y reste pour ses types (règles, modèles) ; `resolve()`, le `Plan` et `Capabilities` sont retirés.
@@ -117,7 +117,7 @@ profils 1 et 3) : un repli avant la première image rouvre le décodeur en logic
 sur tous ses threads et rejoue les paquets déjà envoyés, et le backend envoie ces
 images par un tampon épinglé sur une file de transfert (`host_upload.h`).
 
-### Départ de la lecture (`app/play/session.cpp`)
+### Départ de la lecture (`app/play/session/session.cpp`)
 
 Au démarrage et après chaque seek, la session choisit la première image de l'époque puis la rend ; l'horloge
 (`Stages::play`) ne part de son pts qu'une fois ce rendu fait (`Session::shown_at`). Le premier rendu compile
@@ -144,7 +144,7 @@ fait de façon synchrone : aucune soumission n'y attend un signal que l'hôte do
 plus tard, qui retiendrait l'affichage. `DeviceUuid` n'a qu'une définition, partagée
 par `media` et `gpu`.
 
-`app` prête ce même appareil à FFmpeg (`app/play/vulkan_share.h`, un
+`app` prête ce même appareil à FFmpeg (`app/play/screen/vulkan_share.h`, un
 `media::HwDeviceSource`) : l'écran le crée avec les extensions et les files Vulkan
 Video, et FFmpeg y décode et y encode. Le décodeur Vulkan Video rend alors des
 images que le backend Vulkan lit en place (`VulkanImageAccess`), sans copie hôte ;
@@ -152,7 +152,7 @@ VA-API et les autres API sans partage restent copiées. À l'export, quatre chem
 évitent la relecture hôte quand ils le peuvent. Sous TensorRT, quand NVENC encode
 à la taille de la chaîne, l'étage gpu écrit chaque image en P010 ou NV12 tramé
 directement dans une image du pool de l'encodeur (`KernelOps::write_yuv`,
-`app/play/export_sink.h`) : ni ring, ni libplacebo, ni copie. Sinon NVENC lit des
+`app/play/export/export_sink.h`) : ni ring, ni libplacebo, ni copie. Sinon NVENC lit des
 tampons Vulkan exportés vers CUDA (`media::CudaDriver::import_memory`), l'encodeur
 Vulkan Video reçoit ses propres images rendues dans leurs plans
 (`placebo_export_vulkan.cpp`), et tout autre encodeur lit ou charge des tampons hôte.
@@ -229,7 +229,7 @@ attentes côté GPU.
 
 `RingFrame::submitted_us` est l'instant hôte où `gpu` a soumis l'image. Main mesure
 le retard de chaque image, de cette soumission au tour où il la voit écrite, et en
-garde la médiane des neuf dernières (`app/play/frame_latency.h`, mesures hors de
+garde la médiane des neuf dernières (`app/play/session/frame_latency.h`, mesures hors de
 0 à 1 s ignorées). `gpu` la lit avant chaque paire : un instant dont le pts précède
 `ready_media_us` (au plus tôt une période de sortie, au plus tard ce retard) serait
 jeté par main une fois prêt, et n'est pas calculé. Sous surcharge, le GPU cesse
@@ -237,7 +237,7 @@ ainsi de prendre du retard sur des images que personne ne verra.
 
 ### Écran et cadence (`core/pacing.h`)
 
-L'écran se lit dans `app/play/host_facts.h` (sortie HDR ou SDR, `system_hdr`) et `display_edid.h` (OLED, pic).
+L'écran se lit dans `app/play/chain/plan/host_facts.h` (sortie HDR ou SDR, `system_hdr`) et `display_edid.h` (OLED, pic).
 Sur un écran fixe, `lock_factor()` donne le facteur qui cale k vsyncs par image et
 `vsync_lock()` la vitesse de lecture qui rattrape l'écart, à facteur fixe ; l'Auto vise les instants de
 présentation (`core/free_grid.h`).
@@ -326,7 +326,7 @@ se trouvent sans `LD_LIBRARY_PATH`.
   `jthread` et initialiseurs désignés. Modules C++, `generator`, `stacktrace`,
   `flat_map`, `mdspan`, `move_only_function` interdits. `.cu` en C++20.
 - Un fichier, une responsabilité ; aucune limite de longueur ([ADR 0017](adr/0017-runtime-et-arborescence.md)).
-- Aucun `getenv` : toute option vient de `play.toml` ou de la ligne de commande (`src/app/play/options.cpp`).
+- Aucun `getenv` : toute option vient de `play.toml` ou de la ligne de commande (`src/app/play/player/options.cpp`).
 - Erreurs : `std::expected<T, Refusal>` ; une exception ne traverse jamais un
   module ni la boucle d'un thread. Une valeur hors plage est refusée, jamais
   corrigée en silence.

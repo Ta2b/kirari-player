@@ -11,7 +11,7 @@
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators.hpp>
 
-#include "app/play/live_settings.h"
+#include "app/play/chain/run/live_settings.h"
 #include "upscale_rig.h"
 
 namespace kirari::app::play {

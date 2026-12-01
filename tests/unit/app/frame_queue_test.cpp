@@ -1,7 +1,7 @@
 // La file d'images de la session (frame_queue.h) : choix par l'horloge ou par numéro de vblank, images pas
 // encore écrites, époques. Sortis d'options_test.cpp (C13-10), par le chemin du produit : pick avec ready, et
 // pick_by.
-#include "app/play/frame_queue.h"
+#include "app/play/session/frame_queue.h"
 
 #include <cstdint>
 #include <vector>

@@ -13,8 +13,8 @@
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators.hpp>
 
-#include "app/play/links.h"
-#include "app/play/source_grade.h"
+#include "app/play/chain/run/source_grade.h"
+#include "app/play/player/links.h"
 #include "core/clock.h"
 #include "kernels/spec/span_tiles.h"
 #include "upscale_rig.h"

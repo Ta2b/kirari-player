@@ -6,7 +6,7 @@
 #include <cstdlib>
 #include <format>
 
-#include "app/play/upscale_reuse.h"
+#include "app/play/chain/run/upscale_reuse.h"
 #include "kernels/spec/detect.h"
 
 namespace kirari::bench {

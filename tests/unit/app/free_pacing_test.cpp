@@ -5,7 +5,7 @@
 
 #include <catch2/catch_test_macros.hpp>
 
-#include "app/play/frame_stats.h"
+#include "app/play/session/frame_stats.h"
 
 namespace kirari::app::play {
 namespace {

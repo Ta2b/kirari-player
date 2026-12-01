@@ -1,4 +1,4 @@
-#include "app/play/legacy_dirs.h"
+#include "app/play/settings/legacy_dirs.h"
 
 #include <filesystem>
 #include <fstream>
@@ -7,7 +7,7 @@
 
 #include <catch2/catch_test_macros.hpp>
 
-#include "app/play/launch_data.h"
+#include "app/play/player/launch_data.h"
 
 namespace fs = std::filesystem;
 using kirari::app::play::adopt_legacy_dir;

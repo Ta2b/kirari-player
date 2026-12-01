@@ -1,6 +1,6 @@
-// Le livre des coupes (app/play/cut_book.h, chantier 8.7) : les plans de la pré-analyse disent si une paire
-// enjambe une coupe, ou rien hors de leur chronologie.
-#include "app/play/cut_book.h"
+// Le livre des coupes (app/play/chain/plan/cut_book.h, chantier 8.7) : les plans de la pré-analyse disent si
+// une paire enjambe une coupe, ou rien hors de leur chronologie.
+#include "app/play/chain/plan/cut_book.h"
 
 #include <vector>
 

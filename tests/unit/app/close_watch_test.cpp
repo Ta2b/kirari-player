@@ -1,5 +1,5 @@
-// Le garde de la fermeture (app/play/close_watch.h, A10-04).
-#include "app/play/close_watch.h"
+// Le garde de la fermeture (app/play/player/close_watch.h, A10-04).
+#include "app/play/player/close_watch.h"
 
 #include <atomic>
 #include <chrono>

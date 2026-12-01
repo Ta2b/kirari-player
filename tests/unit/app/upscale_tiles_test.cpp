@@ -4,7 +4,7 @@
 // exactes de la région écrites aussi, recette de l'entrée, sans mesure, mesure sur la copie réduite, première
 // image, limite d'âge, refus, bilan), puis dans la reprise du lot A (sorte Tiles, reprise entière qui suit la
 // seule règle du lot A, écart à l'ancre qui n'additionne pas le grain, reprise imposée, tuiles coupées).
-#include "app/play/upscale_tiles.h"
+#include "app/play/chain/run/upscale_tiles.h"
 
 #include <cstdint>
 #include <string>
@@ -13,7 +13,7 @@
 
 #include <catch2/catch_test_macros.hpp>
 
-#include "app/play/upscale_reuse.h"
+#include "app/play/chain/run/upscale_reuse.h"
 #include "kernels/spec/span_tiles.h"
 
 namespace kirari::app::play {

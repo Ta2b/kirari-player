@@ -1,4 +1,4 @@
-#include "app/play/ed25519.h"
+#include "app/play/system/ed25519.h"
 
 #include <string>
 

@@ -10,7 +10,7 @@ extern "C" {
 #include <libavutil/mem.h>
 }
 
-#include "app/play/bridges.h"
+#include "app/play/player/bridges.h"
 #include "media/track.h"
 
 using kirari::app::play::attached_fonts;

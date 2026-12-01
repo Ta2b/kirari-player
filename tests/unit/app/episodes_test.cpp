@@ -1,5 +1,5 @@
 // L'épisode voisin : ordre naturel des noms, extensions vidéo seules, bouts de liste.
-#include "app/play/episodes.h"
+#include "app/play/session/episodes.h"
 
 #include <filesystem>
 #include <fstream>

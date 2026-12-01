@@ -1,4 +1,4 @@
-#include "app/play/default_player.h"
+#include "app/play/system/default_player.h"
 
 #include <algorithm>
 #include <chrono>
@@ -11,9 +11,9 @@
 
 #include <catch2/catch_test_macros.hpp>
 
-#include "app/play/data_dirs.h"
-#include "app/play/episodes.h"
-#include "app/play/player.h"
+#include "app/play/player/player.h"
+#include "app/play/session/episodes.h"
+#include "app/play/settings/data_dirs.h"
 #include "french_ui.h"
 
 namespace kirari::app::play {

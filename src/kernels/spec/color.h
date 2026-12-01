@@ -260,7 +260,7 @@ constexpr std::uint16_t unorm16(float v) {
 // Étiquettes de la source (vf_animejanai.c:337-366). std::nullopt : absente ou inconnue.
 // Matrice non étiquetée : BT.601 pour une image SD, BT.709 sinon. SD : moins de 1280 colonnes et au plus
 // 576 lignes, la règle de mpv et de libplacebo. Seule règle du lecteur (P5.10) : media/color.cpp, l'export
-// (export/av_handles.cpp) et les couleurs des sous-titres (app/play/pipeline.cpp) la lisent ici.
+// (export/av_handles.cpp) et les couleurs des sous-titres (app/play/player/pipeline.cpp) la lisent ici.
 inline constexpr int kSdWidthLimit = 1280;  // exclue
 inline constexpr int kSdMaxHeight = 576;    // incluse
 

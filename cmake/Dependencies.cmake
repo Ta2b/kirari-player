@@ -113,7 +113,7 @@ pkg_check_modules(KIRARI_ASS REQUIRED IMPORTED_TARGET libass)
 kirari_require_patched(libass "${KIRARI_ASS_INCLUDE_DIRS}" ass/ass.h ass_set_render_thread_count)
 kirari_alias_dep(ass PkgConfig::KIRARI_ASS)
 
-# fontconfig, facultatif : la police du bureau pour l'interface (app/play/ui.cpp).
+# fontconfig, facultatif : la police du bureau pour l'interface (app/play/ui/ui.cpp).
 pkg_check_modules(KIRARI_FONTCONFIG QUIET IMPORTED_TARGET fontconfig)
 if(KIRARI_FONTCONFIG_FOUND)
   kirari_alias_dep(fontconfig PkgConfig::KIRARI_FONTCONFIG)
@@ -188,7 +188,7 @@ else()
   add_library(kirari_imgui STATIC
     "${KIRARI_IMGUI_DIR}/imgui.cpp" "${KIRARI_IMGUI_DIR}/imgui_draw.cpp"
     "${KIRARI_IMGUI_DIR}/imgui_tables.cpp" "${KIRARI_IMGUI_DIR}/imgui_widgets.cpp")
-  # Aucun backend d'ImGui : le lecteur remplit ImGuiIO lui-même (app/play/ui.cpp) et dessine par libplacebo
+  # Aucun backend d'ImGui : le lecteur remplit ImGuiIO lui-même (app/play/ui/ui.cpp) et dessine par libplacebo
   # (placebo_imgui.cpp).
   target_include_directories(kirari_imgui SYSTEM PUBLIC "${KIRARI_IMGUI_DIR}")
   # FreeType pour les polices : stb_truetype ne lit ni le CFF2 (Noto Sans CJK variable, installé par défaut sous Fedora) ni

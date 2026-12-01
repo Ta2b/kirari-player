@@ -1,4 +1,4 @@
-#include "app/play/panel_size.h"
+#include "app/play/ui/menu/panel_size.h"
 
 #include <catch2/catch_test_macros.hpp>
 
