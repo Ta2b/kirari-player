@@ -72,6 +72,39 @@ struct TemporalBuffers {
   std::uint64_t runs = 0;
   std::uint64_t mirrored = 0;  // passes dont la fenêtre s'est reflétée à un bord
   std::uint64_t raws = 0;      // ingestions brutes, chacune encodée une fois
+
+  // L'image brute derrière une sortie de la stabilisation : les mesures de la paire (dessin tenu, SPAN
+  // repris) se font sur elle et non sur la sortie, que la stabilisation retouche à chaque image : un dessin
+  // tenu n'y paraissait presque plus tenu. Notée à chaque passe, pour le tenseur qui reçoit la sortie.
+  void note_origin(const gpu::Tensor& out, std::size_t raw, const DecodedFrame& frame) {
+    for (Origin& o : origins)
+      if (o.handle == out.handle && o.offset == out.offset) o = Origin{};
+    origins[next_origin++ % origins.size()] =
+        Origin{.handle = out.handle, .offset = out.offset, .raw = raw, .id = frame.id, .epoch = frame.epoch};
+  }
+  // Le tampon brut de la dernière image écrite dans t, s'il la garde encore ; nullopt si t n'est pas une
+  // sortie de la stabilisation ou si le tampon a reçu une autre image depuis.
+  std::optional<std::size_t> origin_of(const gpu::Tensor& t) const {
+    for (const Origin& o : origins) {
+      if (o.handle == 0 || o.handle != t.handle || o.offset != t.offset) continue;
+      if (o.raw >= window.capacity()) return std::nullopt;  // fenêtre refaite depuis
+      const TemporalWindow::Raw& r = window.raw(o.raw);
+      if (r.filled && r.id == o.id && r.epoch == o.epoch) return o.raw;
+      return std::nullopt;
+    }
+    return std::nullopt;
+  }
+
+ private:
+  struct Origin {
+    std::uintptr_t handle = 0;
+    std::uint64_t offset = 0;
+    std::size_t raw = 0;
+    SourceId id;
+    std::uint32_t epoch = 0;
+  };
+  std::array<Origin, 8> origins{};
+  std::size_t next_origin = 0;
 };
 
 }  // namespace kirari::app::play

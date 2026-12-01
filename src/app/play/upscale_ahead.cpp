@@ -80,7 +80,7 @@ std::expected<gpu::PairScores, Refusal> UpscaleStage::pair_scores() {
   if (ticket != 0 && previous_ && ahead_.left == previous_->id) {
     if (auto taken = ops.scores_take(ticket)) return taken;
   }
-  return ops.scores_now(rife_source(current_ ^ 1U), rife_source(current_));
+  return ops.scores_now(decision_source(rife_source(current_ ^ 1U)), decision_source(rife_source(current_)));
 }
 
 bool UpscaleStage::next_pair_measured() const {
@@ -116,7 +116,7 @@ std::expected<void, Refusal> UpscaleStage::look_ahead(const DecodedFrame& frame,
   ahead_.ticket = 0;
   if (!ahead_scores_ || !(always_scores || reuse_.measures_pairs() || next_pair_measured())) return {};
   const gpu::Tensor& next_source = ahead_.small ? ahead_.small->tensor() : ahead_.rgb->tensor();
-  auto ticket = ops.scores_start(rife_source(current_), next_source);
+  auto ticket = ops.scores_start(decision_source(rife_source(current_)), decision_source(next_source));
   if (!ticket) {
     if (ticket.error().code != RefusalCode::FormatUnsupported)
       return std::unexpected(std::move(ticket.error()));
