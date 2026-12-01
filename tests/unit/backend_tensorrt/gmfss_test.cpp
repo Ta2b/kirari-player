@@ -21,6 +21,7 @@
 #include "kernels/spec/gmfss.h"
 #include "kernels/spec/rife.h"
 #include "kernels/spec/tolerance.h"
+#include "node_parity.h"
 
 namespace {
 
@@ -53,6 +54,9 @@ std::vector<float> flat(const std::vector<k::PlaneF>& planes) {
   for (const k::PlaneF& plane : planes) out.insert(out.end(), plane.data.begin(), plane.data.end());
   return out;
 }
+
+// Seuil de parité des noyaux GMFSS contre la référence CPU (node_parity.h).
+constexpr double kGmfssNmse = 5e-7;  // mesuré au plus 3,4e-8 (RTX 4070 Ti)
 
 float worst_of(const std::vector<float>& got, const std::vector<float>& expected) {
   REQUIRE(got.size() == expected.size());
@@ -252,7 +256,7 @@ TEST_CASE("GMFSS : un splat indexé dense réutilise les poids sans mélanger le
 }
 
 TEST_CASE("Backend TensorRT : les splats d'un instant en un passage, l'instant rempli",
-          "[backend_tensorrt][cuda][gmfss]") {
+          "[backend_tensorrt][cuda][gmfss][parite]") {
   if (!has_cuda()) SKIP("pas de GPU NVIDIA");
   Loaded loaded;
   REQUIRE(loaded.backend != nullptr);
@@ -314,6 +318,7 @@ TEST_CASE("Backend TensorRT : les splats d'un instant en un passage, l'instant r
       // Seul l'ordre des additions change les arrondis (atomiques, fenêtre partagée puis globale), puis le
       // FP16 de la sortie.
       CHECK(worst_of(got, flat(*want)) <= k::tolerance::kRgbF16);
+      check_node("gmfss.splat", got, flat(*want), kGmfssNmse);
     }
     if (lo < 0.0F && hi > 10.0F) {
       // L'instant dans la mémoire d'un splat, trop de splats, une sortie qui est une entrée, un instant hors
@@ -378,7 +383,7 @@ TEST_CASE("Backend TensorRT : l'entrée de la paire de GMFSS, a puis b dans leur
 }
 
 TEST_CASE("Backend TensorRT : GMFSS, splat sur la grille du mouvement et composition à la taille de travail",
-          "[backend_tensorrt][cuda][gmfss]") {
+          "[backend_tensorrt][cuda][gmfss][parite]") {
   if (!has_cuda()) SKIP("pas de GPU NVIDIA");
   const bool pull = GENERATE(false, true);  // le splat poussé, puis tiré (spec MotionGrid)
   CAPTURE(pull);
@@ -475,6 +480,7 @@ TEST_CASE("Backend TensorRT : GMFSS, splat sur la grille du mouvement et composi
                              .t = 0.5F,
                              .out = out->tensor()}));
   CHECK(worst_of(download(out->tensor()), flat(*composed)) <= k::tolerance::kRgbF16);
+  check_node("gmfss.composition", download(out->tensor()), flat(*composed), kGmfssNmse);
   // Une fenêtre qui sort de la fusion : refus.
   const auto outside = ops.gmfss_compose({.high_a = jobs[0].out,
                                           .high_b = jobs[2].out,
@@ -489,7 +495,7 @@ TEST_CASE("Backend TensorRT : GMFSS, splat sur la grille du mouvement et composi
 }
 
 TEST_CASE("Backend TensorRT : GMFSS, le décor fixe de la clé repris des sources, comme la référence",
-          "[backend_tensorrt][cuda][gmfss]") {
+          "[backend_tensorrt][cuda][gmfss][parite]") {
   if (!has_cuda()) SKIP("pas de GPU NVIDIA");
   Loaded loaded;
   REQUIRE(loaded.backend != nullptr);
@@ -526,6 +532,7 @@ TEST_CASE("Backend TensorRT : GMFSS, le décor fixe de la clé repris des source
   REQUIRE(want);
   REQUIRE(ops.gmfss_still({.key = (*key)->tensor(), .a = (*a)->tensor(), .b = (*b)->tensor(), .t = 0.3F}));
   CHECK(worst_of(download((*key)->tensor()), flat(*want)) <= k::tolerance::kRgbF16);
+  check_node("gmfss.decor", download((*key)->tensor()), flat(*want), kGmfssNmse);
   const auto odd =
       ops.gmfss_still({.key = (*key)->tensor(), .a = (*a)->tensor(), .b = (*b)->tensor(), .t = 2.0F});
   REQUIRE_FALSE(odd);
