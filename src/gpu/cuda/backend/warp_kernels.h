@@ -49,16 +49,6 @@ struct WarpBlendParams {
   // Non nul : la sortie va dans ce slot RGBA16 UNORM du ring (width × height), au code que
   // write_rgba16 écrirait de out, et out n'est pas écrit (étude 1, P4).
   RingSurface surface{};  // emplacement de l'anneau (ring_surface.h) ; object 0 : aucun
-  // Objets texture des mêmes tenseurs (vus en largeur × plans · hauteur), ou 0. Tous ceux des
-  // tenseurs lus présents, largeur paire et sortie alignée sur 4 octets : le noyau lit par le
-  // filtre bilinéaire matériel et écrit deux pixels par fil (half2) ; sinon, la lecture exacte.
-  struct Textures {
-    cudaTextureObject_t a = 0;
-    cudaTextureObject_t b = 0;
-    cudaTextureObject_t flow = 0;
-    cudaTextureObject_t mask = 0;
-    cudaTextureObject_t previous_flow = 0;
-  } textures;
 };
 
 cudaError_t launch_warp_blend(const WarpBlendParams& params, cudaStream_t stream);

@@ -48,12 +48,11 @@ struct Loaded {
   Refusal refusal{};
   std::filesystem::path cache = std::filesystem::path(KIRARI_TEST_CACHE_DIR);
 
-  // filtered_warp : l'essai --filtered-warp (warp par objets texture) ; trials : BackendInit::trials.
-  explicit Loaded(bool filtered_warp = false, std::uint32_t trials = 0) {
+  // trials : BackendInit::trials.
+  explicit Loaded(std::uint32_t trials = 0) {
     REQUIRE(library.handle != nullptr);
     std::filesystem::create_directories(cache);
-    const gpu::BackendInit init{
-        .cache_dir = cache, .filtered_warp = filtered_warp, .trials = trials, .refusal = &refusal};
+    const gpu::BackendInit init{.cache_dir = cache, .trials = trials, .refusal = &refusal};
     backend = library.symbol<std::remove_pointer_t<gpu::BackendCreateFn>>("kirari_backend_create")(
         gpu::kBackendAbi, &init);
   }

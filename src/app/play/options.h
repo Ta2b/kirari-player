@@ -169,14 +169,6 @@ struct PlayOptions {
   // --profile-dispatches : temps GPU et nombre de dispatchs par shader des réseaux Vulkan, au journal
   // quand un réseau se décharge (BackendInit::profile_dispatches).
   bool profile_dispatches = false;
-  // --filtered-warp (essai) : le warp TensorRT lit par texture (BackendInit::filtered_warp), pour mesurer son
-  // gain ; éteint, la lecture exacte.
-  bool filtered_warp = false;
-  // --l2-keep (essai) : l'encodage gardé de RIFE fusionné tenu en L2 (gpu::kTrialL2Keep), pour mesurer
-  // son gain ; éteint par défaut.
-  bool l2_keep = false;
-  // --warp-l2 (essai) : le warp TensorRT tient le flot en L2 persistant (gpu::kTrialWarpL2) ; même image.
-  bool warp_l2 = false;
   bool pose_field = true;    // --no-pose-field : l'instant des poses recalculé à chaque pixel de sortie
   bool packed_warp = false;  // --packed-warp : sources RVB groupées pour le warp cubique RIFE 4K
   // Les blocs du RIFE fusionné en E/S HWC8 sous TensorRT (gpu::kTrialRifeHwc8) : même image, −19 % par passe

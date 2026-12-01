@@ -66,9 +66,8 @@ dim3 grid_for(int width, int height) {
               static_cast<unsigned>((height + kBlock - 1) / kBlock));
 }
 
-__device__ Planes motion_planes(const WarpBlendParams& p, const void* data, cudaTextureObject_t texture) {
+__device__ Planes motion_planes(const WarpBlendParams& p, const void* data) {
   return Planes{.data = static_cast<const __half*>(data),
-                .texture = texture,
                 .plane_w = p.plane_width,
                 .plane_h = p.plane_height,
                 .ox = p.window_x,
@@ -77,9 +76,8 @@ __device__ Planes motion_planes(const WarpBlendParams& p, const void* data, cuda
                 .fh = p.window_height};
 }
 
-__device__ Planes image_planes(const WarpBlendParams& p, const void* data, cudaTextureObject_t texture) {
+__device__ Planes image_planes(const WarpBlendParams& p, const void* data) {
   return Planes{.data = static_cast<const __half*>(data),
-                .texture = texture,
                 .plane_w = p.width,
                 .plane_h = p.height,
                 .fw = p.width,
@@ -91,8 +89,8 @@ __device__ Planes image_planes(const WarpBlendParams& p, const void* data, cudaT
 // même résultat que canal par canal.
 template <typename S>
 __device__ float pose_time_at(const WarpBlendParams& p, float u, float v, const float (&at_uv)[4]) {
-  const Planes flow = motion_planes(p, p.flow, p.textures.flow);
-  const Planes previous = motion_planes(p, p.previous_flow, p.textures.previous_flow);
+  const Planes flow = motion_planes(p, p.flow);
+  const Planes previous = motion_planes(p, p.previous_flow);
   const float t = p.time;
   float tp = t;
   for (int k = 0; k < kernels::kPoseIterations; ++k) {
@@ -142,8 +140,8 @@ template <typename S, bool kCubic, bool Packed = false>
 __device__ void blend_images(const WarpBlendParams& p, int x, int y, const Shift& m, float* rgb) {
   const float sx = static_cast<float>(p.width) / static_cast<float>(p.window_width);
   const float sy = static_cast<float>(p.height) / static_cast<float>(p.window_height);
-  const Planes a = image_planes(p, p.a, p.textures.a);
-  const Planes b = image_planes(p, p.b, p.textures.b);
+  const Planes a = image_planes(p, p.a);
+  const Planes b = image_planes(p, p.b);
   const float fx = static_cast<float>(x);
   const float fy = static_cast<float>(y);
   using Cubic = std::conditional_t<Packed, CatmullPacked, CatmullRom>;
@@ -215,8 +213,8 @@ __device__ float slow_fade(float d) {
 // défaut), dans des noyaux à eux.
 template <typename S, bool kCubic, bool Packed = false>
 __device__ void warp_pixel(const WarpBlendParams& p, int x, int y, float* rgb) {
-  const Planes flow = motion_planes(p, p.flow, p.textures.flow);
-  const Planes mask = motion_planes(p, p.mask, p.textures.mask);
+  const Planes flow = motion_planes(p, p.flow);
+  const Planes mask = motion_planes(p, p.mask);
   const float sx = static_cast<float>(p.width) / static_cast<float>(p.window_width);
   const float sy = static_cast<float>(p.height) / static_cast<float>(p.window_height);
   const float u = (static_cast<float>(x) + 0.5F) / sx - 0.5F;
@@ -243,19 +241,11 @@ __device__ void warp_pixel(const WarpBlendParams& p, int x, int y, float* rgb) {
       weight = 1.0F / (1.0F + expf(-(w * logf(mm / (1.0F - mm)) + (1.0F - w) * logf((1.0F - t) / t))));
     }
   } else {
-    // L'instant réglé se lit toujours exactement : le rapport des deux mouvements amplifie la
-    // fraction sur 8 bits de la texture (émulée sur les images du test : écart porté de 2 à 10/1024).
     float t = p.time;
     if (p.keep_poses && p.pose_field != nullptr) {
       t = pose_field_at(p, u, v);
     } else if (p.keep_poses) {
-      if constexpr (std::is_same_v<S, Exact>) {
-        t = pose_time_at<Exact>(p, u, v, at_uv);
-      } else {
-        float exact_uv[4];
-        Exact::sample_n(flow, 0, u, v, exact_uv);
-        t = pose_time_at<Exact>(p, u, v, exact_uv);
-      }
+      t = pose_time_at<Exact>(p, u, v, at_uv);
     }
     const float u2 = u - ((1.0F - t) * at_uv[0] + t * at_uv[2]);
     const float v2 = v - ((1.0F - t) * at_uv[1] + t * at_uv[3]);
@@ -282,12 +272,6 @@ __device__ void warp_pixel(const WarpBlendParams& p, int x, int y, float* rgb) {
                                   rgb);
 }
 
-// Le chemin à textures garde deux blocs par SM en Catmull-Rom. Le chemin exact lit les plans RVB
-// l'un après l'autre avec des poids partagés et tient trois blocs, comme le bilinéaire.
-inline constexpr int kCubicBlocksPerSm = 2;
-template <bool kCubic>
-inline constexpr int kWarpBlocksPerSm = kCubic ? kCubicBlocksPerSm : kHeavyBlocksPerSm;
-
 template <bool kCubic, bool Packed = false>
 __global__ void __launch_bounds__(kPixelThreads, kHeavyBlocksPerSm) warp_blend(WarpBlendParams p) {
   const int x = static_cast<int>(blockIdx.x * blockDim.x + threadIdx.x);
@@ -304,37 +288,6 @@ __global__ void __launch_bounds__(kPixelThreads, kHeavyBlocksPerSm) warp_blend(W
   const std::size_t i =
       static_cast<std::size_t>(y) * static_cast<std::size_t>(p.width) + static_cast<std::size_t>(x);
   for (int c = 0; c < 3; ++c) out[static_cast<std::size_t>(c) * plane + i] = __float2half_rn(rgb[c]);
-}
-
-// Deux pixels voisins par fil, lus par les objets texture : un bloc 16 × 16 couvre 32 × 16 pixels.
-template <bool kCubic>
-__global__ void __launch_bounds__(kPixelThreads, kWarpBlocksPerSm<kCubic>)
-    warp_blend_filtered(WarpBlendParams p) {
-  const int x = 2 * static_cast<int>(blockIdx.x * blockDim.x + threadIdx.x);
-  const int y = static_cast<int>(blockIdx.y * blockDim.y + threadIdx.y);
-  if (x >= p.width || y >= p.height) return;  // largeur paire : x + 1 est dans l'image
-  // Un pixel après l'autre : déroulés, les deux calculs entrelacés débordent de la borne lourde
-  // sur sm_86 et sm_89 (les poses lues exactement).
-  __half2 pair[3];
-#pragma unroll 1
-  for (int k = 0; k < 2; ++k) {
-    float rgb[3];
-    warp_pixel<Filtered, kCubic>(p, x + k, y, rgb);
-    for (int c = 0; c < 3; ++c) {
-      const __half v = __float2half_rn(rgb[c]);
-      pair[c] = k == 0 ? __halves2half2(v, v) : __halves2half2(__low2half(pair[c]), v);
-    }
-  }
-  if (p.surface.object != 0) {
-    store_ring(p.surface, x, y, __low2half(pair[0]), __low2half(pair[1]), __low2half(pair[2]));
-    store_ring(p.surface, x + 1, y, __high2half(pair[0]), __high2half(pair[1]), __high2half(pair[2]));
-    return;
-  }
-  auto* out = static_cast<__half2*>(p.out);
-  const std::size_t plane = static_cast<std::size_t>(p.width) / 2 * static_cast<std::size_t>(p.height);
-  const std::size_t i =
-      (static_cast<std::size_t>(y) * static_cast<std::size_t>(p.width) + static_cast<std::size_t>(x)) / 2;
-  for (int c = 0; c < 3; ++c) out[static_cast<std::size_t>(c) * plane + i] = pair[c];
 }
 
 __global__ void __launch_bounds__(kPixelThreads, kPixelBlocksPerSm) flow_max(FlowMaxParams p) {
@@ -487,16 +440,15 @@ __global__ void __launch_bounds__(kPixelThreads, kHeavyBlocksPerSm)
   const float u = static_cast<float>(x);
   const float v = static_cast<float>(y);
   float at_uv[4];
-  Exact::sample_n(motion_planes(p, p.flow, 0), 0, u, v, at_uv);
+  Exact::sample_n(motion_planes(p, p.flow), 0, u, v, at_uv);
   out[y * p.window_width + x] = pose_time_at<Exact>(p, u, v, at_uv);
 }
 
 }  // namespace
 
 cudaError_t launch_pose_field(const WarpBlendParams& params, float* out, cudaStream_t stream) {
-  WarpBlendParams p = params;
-  p.textures = {};  // lecture exacte, comme pose_time_at dans le warp
-  pose_field<<<grid_for(p.window_width, p.window_height), dim3(kBlock, kBlock), 0, stream>>>(p, out);
+  pose_field<<<grid_for(params.window_width, params.window_height), dim3(kBlock, kBlock), 0, stream>>>(params,
+                                                                                                       out);
   return cudaGetLastError();
 }
 
@@ -513,22 +465,11 @@ cudaError_t launch_pack_warp_rgb(const void* src, void* dst, std::size_t pixels,
 }
 
 cudaError_t launch_warp_blend(const WarpBlendParams& params, cudaStream_t stream) {
-  const WarpBlendParams::Textures& t = params.textures;
-  const bool previous = params.keep_poses && params.previous_flow != nullptr;
-  if (t.a != 0 && t.b != 0 && t.flow != 0 && t.mask != 0 && (!previous || t.previous_flow != 0) &&
-      params.width % 2 == 0 && reinterpret_cast<std::uintptr_t>(params.out) % 4 == 0) {
-    const dim3 grid = grid_for(params.width / 2, params.height);
-    if (params.cubic)
-      warp_blend_filtered<true><<<grid, dim3(kBlock, kBlock), 0, stream>>>(params);
-    else
-      warp_blend_filtered<false><<<grid, dim3(kBlock, kBlock), 0, stream>>>(params);
-  } else {
-    const dim3 grid = grid_for(params.width, params.height);
-    if (params.cubic)
-      warp_blend<true><<<grid, dim3(kBlock, kBlock), 0, stream>>>(params);
-    else
-      warp_blend<false><<<grid, dim3(kBlock, kBlock), 0, stream>>>(params);
-  }
+  const dim3 grid = grid_for(params.width, params.height);
+  if (params.cubic)
+    warp_blend<true><<<grid, dim3(kBlock, kBlock), 0, stream>>>(params);
+  else
+    warp_blend<false><<<grid, dim3(kBlock, kBlock), 0, stream>>>(params);
   return cudaGetLastError();
 }
 

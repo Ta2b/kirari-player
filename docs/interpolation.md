@@ -408,19 +408,15 @@ cette mesure ; `--no-rife-hwc8` (avec `--debug`) revient aux E/S en plans. Le pr
 blocs une fois (autre clé de moteur). `tools/trt/nhwc_pieces.py` refait les blocs
 en E/S NHWC dans l'ONNX même, pour un trtexec qui refuserait `--inputIOFormats`.
 
-## Warp du backend TensorRT : lecture exacte, lecture filtrée à l'essai
+## Warp du backend TensorRT : lecture exacte
 
 Sous TensorRT, le warp et le mélange des images intermédiaires lisent les images, le flot et le masque
 exactement (`warp_blend`, `src/gpu/cuda/backend/warp_kernels.cu` : quatre chargements et poids en float).
-La lecture par le filtre bilinéaire de la texture (`warp_blend_filtered`) a une fraction sur 8 bits : l'écart
-au warp exact va jusqu'au gradient local divisé par 512, soit environ un demi-niveau 8 bits sur un trait noir
-net. Son gain n'a jamais été mesuré : c'était une perte de qualité consentie pour une vitesse inconnue, donc
-elle n'est plus le défaut. Elle reste derrière l'option d'essai `--filtered-warp` (éteinte), pour la mesure.
-
-Mesure à faire sur la RTX : `ncu --kernel-name regex:warp_blend` sur 30 s de lecture ×3 en 1080p et en 4K,
-une fois sans option, une fois avec `--filtered-warp`, plus le temps par image de `--stats=`. Si le gain dépasse
-0,1 ms par image, il s'écrit ici avec son chiffre et la question de rallumer le chemin filtré se pose ; sinon
-le chemin filtré se retire.
+La lecture par le filtre bilinéaire de la texture (`--filtered-warp`, fraction sur 8 bits, jusqu'à un
+demi-niveau 8 bits d'écart sur un trait net) et les fenêtres de L2 persistant (`--warp-l2`, `--l2-keep`) sont
+retirées le 1er décembre 2026 (ADR 0017) : trois essais jamais devenus le défaut. Le seul mesuré, `--warp-l2`
+(ABBA RIFE 4.25 ×8 + SPAN, `docs/rife-natif.md`), laissait la médiane du warp à 1,36 ms et montait son p95 de
+2,27 à 2,30 ms ; les deux autres ne l'ont jamais été. Les options restent lues, sans effet.
 
 ### Lectures du flot groupées par point
 

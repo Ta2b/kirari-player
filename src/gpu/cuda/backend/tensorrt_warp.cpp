@@ -23,19 +23,6 @@ constexpr int kPackedWidth = 3840;
 constexpr int kPackedHeight = 2160;
 constexpr std::size_t kPackedPixels = std::size_t{kPackedWidth} * kPackedHeight;
 
-// --warp-l2 : la fenêtre d'accès persistante du flux sur le flot (bytes 0 : la retire), comme celle de
-// --l2-keep pour RIFE fusionné.
-cudaError_t set_l2_window(cudaStream_t stream, const void* base, std::size_t bytes, std::size_t persisting) {
-  cudaStreamAttrValue value{};
-  value.accessPolicyWindow.base_ptr = const_cast<void*>(base);  // NOLINT : seulement un repère d'adresses
-  value.accessPolicyWindow.num_bytes = bytes;
-  value.accessPolicyWindow.hitRatio =
-      bytes == 0 ? 0.0F : std::min(1.0F, static_cast<float>(persisting) / static_cast<float>(bytes));
-  value.accessPolicyWindow.hitProp = cudaAccessPropertyPersisting;
-  value.accessPolicyWindow.missProp = cudaAccessPropertyStreaming;
-  return cudaStreamSetAttribute(stream, cudaStreamAttributeAccessPolicyWindow, &value);
-}
-
 bool fp16_planes(const Tensor& tensor, std::int64_t channels) {
   return tensor.type == TensorType::F16 && tensor.handle != 0 && tensor.shape.dims[0] == 1 &&
          tensor.shape.dims[1] == channels && tensor.shape.dims[2] > 0 && tensor.shape.dims[3] > 0;
@@ -107,22 +94,6 @@ std::expected<void, Refusal> check_previous(const Motion& motion, const Motion* 
   return {};
 }
 
-// launch dans la fenêtre persistante [base, base + bytes) du flux quand on, retirée aussitôt après pour que
-// les moteurs suivants de la voie n'en héritent pas ; sans réserve (reserve() rend 0) ni fenêtre, launch
-// seul.
-template <typename Reserve, typename Launch>
-std::expected<void, Refusal> within_l2(bool on, cudaStream_t stream, const void* base, std::size_t bytes,
-                                       Reserve&& reserve, Launch&& launch) {
-  const std::size_t persisting = on ? reserve() : 0;
-  if (persisting == 0 || bytes == 0) return launch();
-  if (auto ok = cuda_check(set_l2_window(stream, base, bytes, persisting), "cudaStreamSetAttribute"); !ok)
-    return ok;
-  auto launched = launch();
-  const cudaError_t reset = set_l2_window(stream, nullptr, 0, 0);
-  if (!launched) return launched;
-  return cuda_check(reset, "cudaStreamSetAttribute");
-}
-
 }  // namespace
 
 std::expected<void, Refusal> TensorRtBackend::warp_blend(const Tensor& a, const Tensor& b,
@@ -173,7 +144,7 @@ std::expected<bool, Refusal> TensorRtBackend::alloc_warp_pack() {
 }
 
 bool TensorRtBackend::can_pack_warp(const WarpBlendParams& p) const {
-  return packed_warp_ && p.cubic && !filtered_warp_ && properties_.major == 8 && properties_.minor == 9 &&
+  return packed_warp_ && p.cubic && properties_.major == 8 && properties_.minor == 9 &&
          p.width == kPackedWidth && p.height == kPackedHeight;
 }
 
@@ -223,12 +194,6 @@ std::expected<void, Refusal> TensorRtBackend::warp(const Tensor& a, const Tensor
   if (auto ok = check_warp_target(a, b, out, target.ring, t); !ok) return ok;
   if (auto ok = check_motion(motion); !ok) return ok;
   if (auto ok = bind_joined(target.ring); !ok) return ok;
-  // La lecture par texture (fraction sur 8 bits) seulement à l'essai, pour la mesurer : par défaut, sans
-  // objet texture, le noyau lit exactement (docs/interpolation.md).
-  const auto texture_of = [this](const Tensor& tensor) -> cudaTextureObject_t {
-    return filtered_warp_ ? texture(tensor) : 0;
-  };
-  if (filtered_warp_) trim_textures();
   WarpBlendParams params{
       .a = address(a),
       .b = address(b),
@@ -248,31 +213,17 @@ std::expected<void, Refusal> TensorRtBackend::warp(const Tensor& a, const Tensor
       .pan_time = motion.at_instant && !poses.keep ? t : 0.5F,
       .keep_poses = poses.keep,
       .previous_flow = poses.previous != nullptr ? address(poses.previous->flow) : nullptr,
-      .out = out != nullptr ? const_cast<void*>(address(*out)) : nullptr,  // NOLINT : écrit
-      .textures = {.a = texture_of(a),
-                   .b = texture_of(b),
-                   .flow = texture_of(motion.flow),
-                   .mask = texture_of(motion.mask),
-                   .previous_flow = poses.previous != nullptr ? texture_of(poses.previous->flow) : 0}};
+      .out = out != nullptr ? const_cast<void*>(address(*out)) : nullptr};  // NOLINT : écrit
   const std::array reads{a.handle, b.handle, motion.flow.handle, motion.mask.handle,
                          poses.previous != nullptr ? poses.previous->flow.handle : std::uintptr_t{0}};
   const std::array writes{out != nullptr ? out->handle : 0};
   if (auto ok = order(reads, std::span(writes).first(out != nullptr ? 1 : 0)); !ok) return ok;
   const auto packed = pack_warp_sources(a, b, out, params);
   if (!packed) return std::unexpected(packed.error());
-  // --warp-l2 : le flot (le plus gros des tenseurs du mouvement) en L2 persistant le temps du warp. Le
-  // mouvement du milieu sert à tous les instants d'une paire calme.
-  const std::size_t window =
-      std::min(static_cast<std::size_t>(width_of(motion.flow)) *
-                   static_cast<std::size_t>(height_of(motion.flow)) * 4 * sizeof(std::uint16_t),
-               static_cast<std::size_t>(properties_.accessPolicyMaxWindowSize));
-  const auto reserve = [this] { return persisting_l2(); };
-  return within_l2(warp_l2_, stream_, address(motion.flow), window, reserve, [&] {
-    return launch_into(target, "warp et mélange", [&](RingSurface surface) {
-      WarpBlendParams into = params;
-      into.surface = surface;
-      return launch_warp(into, motion.pan_lock && !poses.keep, *packed);
-    });
+  return launch_into(target, "warp et mélange", [&](RingSurface surface) {
+    WarpBlendParams into = params;
+    into.surface = surface;
+    return launch_warp(into, motion.pan_lock && !poses.keep, *packed);
   });
 }
 
