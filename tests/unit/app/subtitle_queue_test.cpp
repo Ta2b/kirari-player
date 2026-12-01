@@ -1,13 +1,13 @@
 // File des sous-titres rendus : chaque image présentée garde les siens (clignotement du
 // 19 octobre, quand les réponses en avance chassaient celle de l'image à l'écran).
-#include "app/play/subtitle_queue.h"
+#include "app/play/session/subtitle_queue.h"
 
 #include <cstdint>
 #include <memory>
 
 #include <catch2/catch_test_macros.hpp>
 
-#include "app/play/session.h"
+#include "app/play/session/session.h"
 #include "core/frame.h"
 
 namespace kirari::app::play {

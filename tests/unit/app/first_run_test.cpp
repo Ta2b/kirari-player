@@ -1,4 +1,4 @@
-#include "app/play/first_run.h"
+#include "app/play/ui/first_run.h"
 
 #include <algorithm>
 #include <array>
@@ -6,7 +6,7 @@
 
 #include <catch2/catch_test_macros.hpp>
 
-#include "app/play/engine_install.h"
+#include "app/play/engines/engine_install.h"
 #include "core/settings.h"
 #include "french_ui.h"
 

@@ -18,7 +18,7 @@ void put(std::vector<std::uint32_t>& push, const Desc4& d);
 void put_f(std::vector<std::uint32_t>& push, float value);
 
 // Un refus nommé par l'opérateur et le nœud.
-std::unexpected<Refusal> refuse_node(RefusalCode code, const ir::Node& node, std::string_view detail);
+std::unexpected<Refusal> refuse_node(RefusalCode code, const lower::Node& node, std::string_view detail);
 std::uint32_t count_of(const Desc4& d);
 std::array<std::uint32_t, 4> dims_of(const Desc4& d);
 
@@ -66,8 +66,8 @@ std::vector<std::uint32_t> conv_constants(const Desc4& x, std::uint32_t tx, cons
                                           const Window& w, std::uint32_t groups, const ConvConstants& e);
 // La forme calculée par une Conv avant son DepthToSpace fondu : le rangement (disposition, canaux rangés)
 // reste celui de la sortie y.
-Desc4 result_desc(const Desc4& y, const ir::Epilogue& e);
+Desc4 result_desc(const Desc4& y, const lower::Epilogue& e);
 // Constantes du DepthToSpace fondu : taille des blocs (0 sans), ordre CRD.
-std::array<std::uint32_t, 2> space_constants(const ir::Epilogue& e);
+std::array<std::uint32_t, 2> space_constants(const lower::Epilogue& e);
 
 }  // namespace kirari::gpu::vk::net::detail

@@ -1,3 +1,5 @@
+// La présélection des moteurs (engines.h) : Vulkan partout, TensorRT en plus sur une RTX sous Linux et
+// Windows.
 #include "core/engines.h"
 
 namespace kirari::core {
@@ -30,7 +32,6 @@ std::vector<EngineOffer> recommend_engines(const SystemInfo& system) {
                                .relevant = true,
                                .preselected = true});
 
-  // TensorRT seulement sur une RTX sous Linux et Windows ; ailleurs Vulkan seul.
   if (rtx && system.os != Os::MacOs)
     offers.push_back(vendor_engine(EngineId::TensorRt, Badge::NvidiaOnly, rtx));
 

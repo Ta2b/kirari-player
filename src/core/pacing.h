@@ -5,7 +5,7 @@
 //     la vitesse de lecture rattrapant l'écart : x5 ou 5/3 à 120 Hz, 5/2 à 60 Hz,
 //     x3 ou x6 à 144 Hz, tous à la vitesse 1,001 pour 23,976 im/s ;
 //   - sinon la fraction exacte : 11011/3200 à 165 Hz pour k = 2 (82,5 im/s).
-// L'Auto (core/auto_rate.h) choisit k ; ce fichier donne le facteur et la vitesse.
+// Un facteur fixe choisit k ; ce fichier donne le facteur et la vitesse.
 #pragma once
 
 #include <cstdint>

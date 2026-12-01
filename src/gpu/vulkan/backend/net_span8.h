@@ -17,18 +17,18 @@
 namespace kirari::gpu::vk::net {
 
 // La version du graphe d'un paquet : à augmenter à chaque changement de package_model ; elle entre dans
-// BackendCaps::span_fp8_kernels (les reçus d'un autre graphe se refont, app/play/span_int8.cpp).
+// BackendCaps::span_fp8_kernels (les reçus d'un autre graphe se refont, app/play/engines/span_int8.cpp).
 inline constexpr int kSpan8GraphVersion = 1;
 
 // L'extension d'un paquet : « .span8 ».
 bool is_span8(const std::filesystem::path& path);
 
 // Le graphe importé d'un paquet lu (formes encore à inférer). Refus : ceux de package_model et de l'import.
-std::expected<ir::Graph, Refusal> span8_graph(const span_fp8::Package& package,
-                                              const span_fp8::ModelOptions& options = {});
+std::expected<lower::Graph, Refusal> span8_graph(const span_fp8::Package& package,
+                                                 const span_fp8::ModelOptions& options = {});
 
 // Le graphe d'un fichier de réseau : un paquet « .span8 » (lu, vérifié par span_fp8::parse), sinon un ONNX
-// (ir::load_onnx_file). Refus FileUnreadable : paquet illisible ; ceux de parse et de l'import.
-std::expected<ir::Graph, Refusal> load_network_graph(const std::filesystem::path& path);
+// (lower::load_onnx_file). Refus FileUnreadable : paquet illisible ; ceux de parse et de l'import.
+std::expected<lower::Graph, Refusal> load_network_graph(const std::filesystem::path& path);
 
 }  // namespace kirari::gpu::vk::net

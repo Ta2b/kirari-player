@@ -22,24 +22,24 @@
 
 using namespace kirari::gpu;
 using namespace kirari::gpu::vk::test;
-using ir::test::attr_float;
-using ir::test::attr_int;
-using ir::test::attr_ints;
-using ir::test::attr_string;
-using ir::test::ModelBuilder;
+using kirari::lower::test::attr_float;
+using kirari::lower::test::attr_int;
+using kirari::lower::test::attr_ints;
+using kirari::lower::test::attr_string;
+using kirari::lower::test::ModelBuilder;
 
 namespace {
 
-ir::Graph build(const ModelBuilder& model) {
-  ir::Graph graph = require_value(ir::load_onnx(model.bytes()));
-  require_ok(ir::infer_shapes(graph));
-  (void)require_value(ir::optimize(graph));
+kirari::lower::Graph build(const ModelBuilder& model) {
+  kirari::lower::Graph graph = require_value(kirari::lower::load_onnx(model.bytes()));
+  require_ok(kirari::lower::infer_shapes(graph));
+  (void)require_value(kirari::lower::optimize(graph));
   return graph;
 }
 
 // Chaque nœud de convolution essaie chacune de ses variantes, les autres gardant la leur.
-void check_all_variants(NetRig& rig, const ir::Graph& graph, std::span<const ir::NamedValue> inputs,
-                        Tolerance tolerance) {
+void check_all_variants(NetRig& rig, const kirari::lower::Graph& graph,
+                        std::span<const kirari::lower::NamedValue> inputs, Tolerance tolerance) {
   const std::vector<vk::net::KernelChoice> defaults =
       require_value(vk::net::default_choices(graph, rig.target));
   check_graph(rig, graph, inputs, tolerance, defaults);
@@ -63,20 +63,20 @@ struct ConvCase {
   std::int64_t h = 9;
   std::int64_t w = 11;
   std::vector<std::int64_t> kernel{3, 3};
-  std::vector<ir::test::ProtoWriter> attrs;
+  std::vector<kirari::lower::test::ProtoWriter> attrs;
   bool bias = true;
   std::int64_t group = 1;
 };
 
 ModelBuilder conv_model(const ConvCase& c, bool half) {
   ModelBuilder m;
-  const std::int32_t type = half ? ir::onnx::kFloat16 : ir::onnx::kFloat;
+  const std::int32_t type = half ? kirari::lower::onnx::kFloat16 : kirari::lower::onnx::kFloat;
   m.input("x", {c.n, c.cin, c.h, c.w}, type);
   add_weight(m, "w", {c.cout, c.cin / c.group, c.kernel[0], c.kernel[1]}, half, 11);
   if (c.bias) add_weight(m, "b", {c.cout}, half, 12);
-  std::vector<ir::test::ProtoWriter> attrs = c.attrs;
+  std::vector<kirari::lower::test::ProtoWriter> attrs = c.attrs;
   attrs.push_back(attr_int("group", c.group));
-  ir::test::ProtoWriter node;
+  kirari::lower::test::ProtoWriter node;
   node.bytes(1, "x").bytes(1, "w");
   if (c.bias) node.bytes(1, "b");
   node.bytes(2, "y").bytes(3, "conv").bytes(4, "Conv");
@@ -90,7 +90,7 @@ ModelBuilder conv_model(const ConvCase& c, bool half) {
 // internes en Nhwc16, épilogues fondus par les passes.
 ModelBuilder chain_model(bool half, std::int64_t cin, std::int64_t mid) {
   ModelBuilder m;
-  const std::int32_t type = half ? ir::onnx::kFloat16 : ir::onnx::kFloat;
+  const std::int32_t type = half ? kirari::lower::onnx::kFloat16 : kirari::lower::onnx::kFloat;
   m.input("x", {1, cin, 13, 17}, type);
   add_weight(m, "w1", {mid, cin, 3, 3}, half, 21);
   add_weight(m, "b1", {mid}, half, 22);
@@ -134,10 +134,10 @@ TEST_CASE("Réseau : Conv directe, toutes géométries, toutes variantes", "[vk_
   };
   for (std::size_t k = 0; k < cases.size(); ++k) {
     INFO("cas " << k);
-    const ir::Graph graph = build(conv_model(cases[k], false));
+    const kirari::lower::Graph graph = build(conv_model(cases[k], false));
     const ConvCase& c = cases[k];
-    const std::vector<ir::NamedValue> inputs{
-        {"x", test_values(ir::DataType::F32, {c.n, c.cin, c.h, c.w}, k)}};
+    const std::vector<kirari::lower::NamedValue> inputs{
+        {"x", test_values(kirari::lower::DataType::F32, {c.n, c.cin, c.h, c.w}, k)}};
     check_all_variants(rig, graph, inputs, kFp32);
   }
 }
@@ -147,24 +147,26 @@ TEST_CASE("Réseau : Conv découpée sur K, en float16 aussi", "[vk_backend][net
   const ConvCase c{.cin = 48, .cout = 16, .h = 6, .w = 10, .attrs = {attr_ints("pads", {1, 1, 1, 1})}};
   for (const bool half : {false, true}) {
     if (half && !rig.target.f16_storage) SKIP("pas de stockage 16 bits");
-    const ir::Graph graph = build(conv_model(c, half));
+    const kirari::lower::Graph graph = build(conv_model(c, half));
     std::size_t splits = 0;
     for (std::size_t k = 0; k < graph.nodes.size(); ++k) {
       for (const auto& option : require_value(vk::net::candidates(graph, k, rig.target)))
         if (option.tuning.size() == 5 && option.tuning[4] > 1) ++splits;
     }
     CHECK(splits >= 2);  // 2 et 4 tranches (48 canaux : 6 par tranche à 8, écartée)
-    const auto type = half ? ir::DataType::F16 : ir::DataType::F32;
-    const std::vector<ir::NamedValue> inputs{{"x", test_values(type, {c.n, c.cin, c.h, c.w}, 91)}};
+    const auto type = half ? kirari::lower::DataType::F16 : kirari::lower::DataType::F32;
+    const std::vector<kirari::lower::NamedValue> inputs{{"x", test_values(type, {c.n, c.cin, c.h, c.w}, 91)}};
     check_all_variants(rig, graph, inputs, half ? kFp16 : kFp32);
   }
 }
 
 TEST_CASE("Réseau : chaîne de Conv en Nhwc16 avec épilogues fondus", "[vk_backend][net][conv]") {
   NetRig rig = make_net_rig();
-  const ir::Graph graph = build(chain_model(false, 5, 16));
-  CHECK(std::ranges::count(graph.tensors, ir::Layout::Nhwc16, &ir::Tensor::layout) >= 3);
-  const std::vector<ir::NamedValue> inputs{{"x", test_values(ir::DataType::F32, {1, 5, 13, 17}, 31)}};
+  const kirari::lower::Graph graph = build(chain_model(false, 5, 16));
+  CHECK(std::ranges::count(graph.tensors, kirari::lower::Layout::Nhwc16, &kirari::lower::Tensor::layout) >=
+        3);
+  const std::vector<kirari::lower::NamedValue> inputs{
+      {"x", test_values(kirari::lower::DataType::F32, {1, 5, 13, 17}, 31)}};
   check_all_variants(rig, graph, inputs, kFp32);
 }
 
@@ -175,8 +177,9 @@ TEST_CASE("Réseau : Conv en float16, variantes fp16, Winograd et matrices coop�
   require_f16(rig);
   for (const auto& [cin, mid] : {std::pair<std::int64_t, std::int64_t>{5, 16}, {12, 48}, {16, 20}, {7, 13}}) {
     INFO("cin " << cin << ", mid " << mid);
-    const ir::Graph graph = build(chain_model(true, cin, mid));
-    const std::vector<ir::NamedValue> inputs{{"x", test_values(ir::DataType::F16, {1, cin, 13, 17}, 32)}};
+    const kirari::lower::Graph graph = build(chain_model(true, cin, mid));
+    const std::vector<kirari::lower::NamedValue> inputs{
+        {"x", test_values(kirari::lower::DataType::F16, {1, cin, 13, 17}, 32)}};
     check_all_variants(rig, graph, inputs, kFp16);
   }
   if (!rig.target.matrix_units) {
@@ -191,7 +194,7 @@ TEST_CASE("Réseau : ConvTranspose", "[vk_backend][net][conv]") {
     std::int64_t cin;
     std::int64_t cout;
     std::int64_t group;
-    std::vector<ir::test::ProtoWriter> attrs;
+    std::vector<kirari::lower::test::ProtoWriter> attrs;
   };
   const std::vector<Case> cases{
       {6, 4, 1, {attr_ints("strides", {2, 2}), attr_ints("pads", {1, 1, 1, 1})}},
@@ -207,16 +210,17 @@ TEST_CASE("Réseau : ConvTranspose", "[vk_backend][net][conv]") {
     m.input("x", {2, c.cin, 5, 6});
     add_weight(m, "w", {c.cin, c.cout / c.group, 4, 4}, false, 40 + k);
     add_weight(m, "b", {c.cout}, false, 50 + k);
-    std::vector<ir::test::ProtoWriter> attrs = c.attrs;
+    std::vector<kirari::lower::test::ProtoWriter> attrs = c.attrs;
     attrs.push_back(attr_int("group", c.group));
-    ir::test::ProtoWriter node;
+    kirari::lower::test::ProtoWriter node;
     node.bytes(1, "x").bytes(1, "w").bytes(1, "b").bytes(2, "y").bytes(3, "deconv").bytes(4, "ConvTranspose");
     for (const auto& a : attrs) node.message(5, a);
     m.graph().message(1, node);
     m.output("y");
     INFO("cas " << k);
-    const ir::Graph graph = build(m);
-    const std::vector<ir::NamedValue> inputs{{"x", test_values(ir::DataType::F32, {2, c.cin, 5, 6}, k)}};
+    const kirari::lower::Graph graph = build(m);
+    const std::vector<kirari::lower::NamedValue> inputs{
+        {"x", test_values(kirari::lower::DataType::F32, {2, c.cin, 5, 6}, k)}};
     check_all_variants(rig, graph, inputs, kFp32);
   }
 }
@@ -226,27 +230,30 @@ TEST_CASE("Réseau : ConvTranspose", "[vk_backend][net][conv]") {
 TEST_CASE("Réseau : Conv en auto_pad SAME suivie d'un DepthToSpace fondu", "[vk_backend][net][conv]") {
   NetRig rig = make_net_rig();
   ModelBuilder m;
-  m.input("x", {1, 8, 10, 14}, ir::onnx::kFloat);
+  m.input("x", {1, 8, 10, 14}, kirari::lower::onnx::kFloat);
   add_weight(m, "w", {4, 8, 3, 3}, false, 31);
   add_weight(m, "b", {4}, false, 32);
   m.node("Conv", {"x", "w", "b"}, {"c"}, {attr_string("auto_pad", "SAME_UPPER")});
   m.node("DepthToSpace", {"c"}, {"y"}, {attr_int("blocksize", 2), attr_string("mode", "DCR")})
-      .output("y", ir::onnx::kFloat);
-  const ir::Graph graph = build(m);
-  const std::vector<ir::NamedValue> inputs{{"x", test_values(ir::DataType::F32, {1, 8, 10, 14}, 33)}};
+      .output("y", kirari::lower::onnx::kFloat);
+  const kirari::lower::Graph graph = build(m);
+  const std::vector<kirari::lower::NamedValue> inputs{
+      {"x", test_values(kirari::lower::DataType::F32, {1, 8, 10, 14}, 33)}};
   check_all_variants(rig, graph, inputs, kFp32);
 }
 
 TEST_CASE("Réseau : graphe façon SPAN de bout en bout", "[vk_backend][net][graph]") {
   NetRig rig = make_net_rig();
   {
-    const ir::Graph graph = build(span_like(false));
-    const std::vector<ir::NamedValue> inputs{{"x", test_values(ir::DataType::F32, {1, 3, 24, 32}, 81)}};
+    const kirari::lower::Graph graph = build(span_like(false));
+    const std::vector<kirari::lower::NamedValue> inputs{
+        {"x", test_values(kirari::lower::DataType::F32, {1, 3, 24, 32}, 81)}};
     check_graph(rig, graph, inputs, kFp32);
   }
   if (!rig.target.f16_storage) SKIP("pas de stockage 16 bits : SPAN en float16 non vérifié");
-  const ir::Graph graph = build(span_like(true));
-  const std::vector<ir::NamedValue> inputs{{"x", test_values(ir::DataType::F16, {1, 3, 24, 32}, 82)}};
+  const kirari::lower::Graph graph = build(span_like(true));
+  const std::vector<kirari::lower::NamedValue> inputs{
+      {"x", test_values(kirari::lower::DataType::F16, {1, 3, 24, 32}, 82)}};
   check_all_variants(rig, graph, inputs, kFp16);
 }
 
@@ -259,8 +266,8 @@ TEST_CASE("Réseau : Conv à entrée et sortie arrondies en FP8 E4M3", "[vk_back
   add_weight(m, "w1", {8, 6, 3, 3}, false, 71, 0.3F);
   add_weight(m, "b1", {8}, false, 72);
   add_weight(m, "w2", {8, 8, 1, 1}, false, 73, 0.3F);
-  m.initializer(ir::test::tensor_f32("s1", {}, std::vector<float>{0.02F}));
-  m.initializer(ir::test::tensor_f32("s2", {}, std::vector<float>{0.05F}));
+  m.initializer(kirari::lower::test::tensor_f32("s1", {}, std::vector<float>{0.02F}));
+  m.initializer(kirari::lower::test::tensor_f32("s2", {}, std::vector<float>{0.05F}));
   m.node("FakeQuantE4M3", {"x", "s1"}, {"xq"});
   m.node("Conv", {"xq", "w1", "b1"}, {"t1"}, {attr_ints("pads", {1, 1, 1, 1})});
   m.node("FakeQuantE4M3", {"t1", "s2"}, {"t1q"});
@@ -268,21 +275,23 @@ TEST_CASE("Réseau : Conv à entrée et sortie arrondies en FP8 E4M3", "[vk_back
   m.node("Add", {"t2", "t1q"}, {"sum"});
   m.node("Relu", {"sum"}, {"y"});
   m.output("y");
-  const ir::Graph graph = build(m);
+  const kirari::lower::Graph graph = build(m);
   std::size_t quantized = 0;
-  for (const ir::Node& node : graph.nodes) {
-    const auto* attrs = std::get_if<ir::ConvAttrs>(&node.attrs);
+  for (const kirari::lower::Node& node : graph.nodes) {
+    const auto* attrs = std::get_if<kirari::lower::ConvAttrs>(&node.attrs);
     if (attrs != nullptr && (attrs->in_quant > 0.0F || attrs->out_quant > 0.0F)) ++quantized;
   }
   REQUIRE(quantized == 1);
-  const std::vector<ir::NamedValue> inputs{{"x", test_values(ir::DataType::F32, {1, 6, 10, 12}, 74)}};
+  const std::vector<kirari::lower::NamedValue> inputs{
+      {"x", test_values(kirari::lower::DataType::F32, {1, 6, 10, 12}, 74)}};
   check_all_variants(rig, graph, inputs, kFp32);
 }
 
 TEST_CASE("Réseau : graphe façon RIFE de bout en bout", "[vk_backend][net][graph]") {
   NetRig rig = make_net_rig();
-  const ir::Graph graph = build(rife_like());
-  const std::vector<ir::NamedValue> inputs{{"x", test_values(ir::DataType::F32, {1, 6, 16, 24}, 91)}};
+  const kirari::lower::Graph graph = build(rife_like());
+  const std::vector<kirari::lower::NamedValue> inputs{
+      {"x", test_values(kirari::lower::DataType::F32, {1, 6, 16, 24}, 91)}};
   check_all_variants(rig, graph, inputs, kFp32);
 }
 
@@ -316,7 +325,7 @@ TEST_CASE("Réseau : mémoire partagée de la variante coopmat comme le noyau la
 TEST_CASE("Réseau : épilogue en registres de la variante coopmat, proposé et rangé",
           "[vk_backend][net][conv]") {
   NetRig rig = make_net_rig();
-  const ir::Graph graph = build(chain_model(true, 16, 16));
+  const kirari::lower::Graph graph = build(chain_model(true, 16, 16));
   vk::net::Target target = rig.target;
   target.matrix_units = true;
   target.matrix_first = true;
@@ -326,7 +335,7 @@ TEST_CASE("Réseau : épilogue en registres de la variante coopmat, proposé et 
   std::size_t conv = 0;
   std::vector<vk::net::KernelChoice> options;
   for (std::size_t k = 0, seen = 0; k < graph.nodes.size(); ++k) {
-    if (graph.nodes[k].op == ir::OpKind::Conv && ++seen == 2) {
+    if (graph.nodes[k].op == kirari::lower::OpKind::Conv && ++seen == 2) {
       conv = k;
       options = require_value(vk::net::candidates(graph, k, target));
       break;
@@ -367,7 +376,7 @@ TEST_CASE("Réseau : épilogue en registres de la variante coopmat, proposé et 
 TEST_CASE("Réseau : tuiles à halo de la variante coopmat, proposées et abaissées",
           "[vk_backend][net][conv]") {
   NetRig rig = make_net_rig();
-  const ir::Graph graph = build(chain_model(true, 16, 16));
+  const kirari::lower::Graph graph = build(chain_model(true, 16, 16));
   vk::net::Target target = rig.target;
   target.matrix_units = true;
   target.matrix_first = true;
@@ -377,7 +386,7 @@ TEST_CASE("Réseau : tuiles à halo de la variante coopmat, proposées et abaiss
   std::size_t conv = 0;
   std::vector<vk::net::KernelChoice> options;
   for (std::size_t k = 0, seen = 0; k < graph.nodes.size(); ++k) {
-    if (graph.nodes[k].op == ir::OpKind::Conv && ++seen == 2) {
+    if (graph.nodes[k].op == kirari::lower::OpKind::Conv && ++seen == 2) {
       conv = k;
       options = require_value(vk::net::candidates(graph, k, target));
       break;
@@ -414,7 +423,7 @@ TEST_CASE("Réseau : tuiles à halo de la variante coopmat, proposées et abaiss
 // par groupe, avec des tuiles de pixels plus hautes ; abaissée, la grille en z double.
 TEST_CASE("Réseau : canaux découpés sur la grille de la variante coopmat", "[vk_backend][net][conv]") {
   NetRig rig = make_net_rig();
-  const ir::Graph graph = build(chain_model(true, 16, 64));
+  const kirari::lower::Graph graph = build(chain_model(true, 16, 64));
   vk::net::Target target = rig.target;
   target.matrix_units = true;
   target.matrix_first = true;
@@ -423,7 +432,7 @@ TEST_CASE("Réseau : canaux découpés sur la grille de la variante coopmat", "[
   std::size_t conv = 0;
   std::vector<vk::net::KernelChoice> options;
   for (std::size_t k = 0, seen = 0; k < graph.nodes.size(); ++k) {
-    if (graph.nodes[k].op == ir::OpKind::Conv && ++seen == 2) {
+    if (graph.nodes[k].op == kirari::lower::OpKind::Conv && ++seen == 2) {
       conv = k;
       options = require_value(vk::net::candidates(graph, k, target));
       break;
@@ -463,13 +472,15 @@ TEST_CASE("Réseau : ConvTranspose en une Conv sans zéros par phase", "[vk_back
     m.node("ConvTranspose", {"x", "w", "b"}, {"t"},
            {attr_ints("strides", {2, 2}), attr_ints("pads", {1, 1, 1, 1})});
     m.node("Relu", {"t"}, {"y"}).output("y");
-    ir::Graph graph = require_value(ir::load_onnx(m.bytes()));
-    require_ok(ir::infer_shapes(graph));
-    const auto stats =
-        require_value(ir::optimize(graph, {.transpose_conv_channels = 256, .transpose_phases = true}));
+    kirari::lower::Graph graph = require_value(kirari::lower::load_onnx(m.bytes()));
+    require_ok(kirari::lower::infer_shapes(graph));
+    const auto stats = require_value(
+        kirari::lower::optimize(graph, {.transpose_conv_channels = 256, .transpose_phases = true}));
     CHECK(stats.transposes == 1);
-    CHECK(std::ranges::count(graph.nodes, ir::OpKind::Conv, &ir::Node::op) == (cout < 16 ? 1 : 4));
-    const std::vector<ir::NamedValue> inputs{{"x", test_values(ir::DataType::F32, {1, 16, 5, 6}, 63)}};
+    CHECK(std::ranges::count(graph.nodes, kirari::lower::OpKind::Conv, &kirari::lower::Node::op) ==
+          (cout < 16 ? 1 : 4));
+    const std::vector<kirari::lower::NamedValue> inputs{
+        {"x", test_values(kirari::lower::DataType::F32, {1, 16, 5, 6}, 63)}};
     check_all_variants(rig, graph, inputs, kFp32);
   }
 }

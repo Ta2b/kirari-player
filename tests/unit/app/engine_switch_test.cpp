@@ -1,4 +1,4 @@
-#include "app/play/engine_switch.h"
+#include "app/play/engines/engine_switch.h"
 
 #include <array>
 #include <filesystem>
@@ -8,7 +8,7 @@
 
 #include <catch2/catch_test_macros.hpp>
 
-#include "app/play/backend_library.h"
+#include "app/play/engines/backend_library.h"
 #include "core/settings.h"
 
 using namespace kirari;

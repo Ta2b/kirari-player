@@ -114,18 +114,19 @@ std::expected<std::unique_ptr<RifeFusedEngine>, Refusal> RifeFusedEngine::create
   const int h = key.height;
   const int w = key.width;
   // Chaque morceau : une entrée et une sortie FP16 de la forme du découpage.
-  const auto expect = [](VulkanEngine& piece, std::string_view what, const ir::Dims& in,
-                         const ir::Dims& out) -> std::expected<void, Refusal> {
-    const ir::Graph& g = piece.net().graph();
+  const auto expect = [](VulkanEngine& piece, std::string_view what, const lower::Dims& in,
+                         const lower::Dims& out) -> std::expected<void, Refusal> {
+    const lower::Graph& g = piece.net().graph();
     if (g.inputs.size() != 1 || g.outputs.size() != 1)
       return refuse(RefusalCode::InputMismatch,
                     std::format("RIFE fusionné : {} sans une entrée et une sortie", what));
-    const ir::Tensor& x = g.tensors[g.inputs[0]];
-    const ir::Tensor& y = g.tensors[g.outputs[0]];
-    if (x.type != ir::DataType::F16 || y.type != ir::DataType::F16 || x.dims != in || y.dims != out) {
-      return refuse(RefusalCode::InputMismatch,
-                    std::format("RIFE fusionné : {} {} → {}, {} → {} attendu", what, ir::format_dims(x.dims),
-                                ir::format_dims(y.dims), ir::format_dims(in), ir::format_dims(out)));
+    const lower::Tensor& x = g.tensors[g.inputs[0]];
+    const lower::Tensor& y = g.tensors[g.outputs[0]];
+    if (x.type != lower::DataType::F16 || y.type != lower::DataType::F16 || x.dims != in || y.dims != out) {
+      return refuse(
+          RefusalCode::InputMismatch,
+          std::format("RIFE fusionné : {} {} → {}, {} → {} attendu", what, lower::format_dims(x.dims),
+                      lower::format_dims(y.dims), lower::format_dims(in), lower::format_dims(out)));
     }
     return {};
   };

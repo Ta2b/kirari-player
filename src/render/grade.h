@@ -54,10 +54,10 @@ class Grade {
   std::optional<OutputTune> output() const;
 
   // Le look : jusqu'à kLookSlots LUT 3D enchaînées dans le shader d'anime-hdr-look.hook, chacune lue telle
-  // quelle et mélangée à son intensité (A41-01 : la pile n'est plus réduite à une table, qui s'en écartait
-  // jusqu'à 18 codes PQ). nullptr : emplacement sauté. Deux emplacements de même contenu partagent leur
-  // texture. Refait le hook du look, donc à n'appeler qu'au changement de LUT ; les intensités passent par
-  // set_params, sans rien refaire. Refus si libplacebo ne lit pas une texture : l'ancien hook reste.
+  // quelle et mélangée à son intensité (A41-01 : réduite à une table de 65 points, la pile s'en
+  // écarterait jusqu'à 18 codes PQ). nullptr : emplacement sauté. Deux emplacements de même contenu partagent
+  // leur texture. Refait le hook du look, donc à n'appeler qu'au changement de LUT ; les intensités passent
+  // par set_params, sans rien refaire. Refus si libplacebo ne lit pas une texture : l'ancien hook reste.
   std::expected<void, Refusal> set_looks(const std::array<const CubeLut*, kLookSlots>& luts);
   // Les mêmes, partagées sans copie (la rampe du vrai noir reprend la pile de l'écran, C41-05).
   std::expected<void, Refusal> set_looks(const std::array<std::shared_ptr<const CubeLut>, kLookSlots>& luts);

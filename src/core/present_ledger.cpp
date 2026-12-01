@@ -1,3 +1,4 @@
+// Le registre des présentations en vol et le recalage des domaines de temps (present_ledger.h).
 #include "core/present_ledger.h"
 
 #include <algorithm>

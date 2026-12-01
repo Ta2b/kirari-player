@@ -4,7 +4,7 @@
 
 namespace kirari::prepare {
 
-namespace onnx = gpu::ir::onnx;
+namespace onnx = lower::onnx;
 
 OnnxView::OnnxView(const onnx::Model& model) {
   for (const onnx::Tensor& tensor : model.graph.initializers) constants_.emplace(tensor.name, &tensor);

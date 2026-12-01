@@ -6,7 +6,7 @@
 #include <span>
 #include <vector>
 
-#include "app/play/display_edid.h"
+#include "app/play/screen/display_edid.h"
 #include "fuzz_check.h"
 #include "fuzz_targets.h"
 

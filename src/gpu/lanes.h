@@ -21,7 +21,7 @@ namespace kirari::gpu {
 // slot. Interpolation : RIFE, DistilDRBA, warp et l'écriture des images intermédiaires. Paire : le graphe
 // « paire » de GMFSS (FeatureNet, GMFlow, MetricNet, 14 à 32 ms à 1280x768 sur une RTX 4070 Ti), sur sa
 // propre file et sa propre zone d'activations, pour que la paire suivante tourne pendant les fusions de la
-// paire en cours (app/play/upscale_gmfss.cpp) ; au rang de l'interpolation.
+// paire en cours (app/play/chain/run/upscale_gmfss.cpp) ; au rang de l'interpolation.
 enum class Lane : std::uint8_t { Measure, Upscale, Interpolate, Pair };
 inline constexpr std::size_t kLanes = 4;
 

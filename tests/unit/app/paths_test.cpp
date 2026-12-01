@@ -1,6 +1,6 @@
 // Les emplacements du lecteur (paths.h) : deux racines, des noms fixes, un dossier aux caractères non ASCII
 // gardé tel quel. Les séparateurs sont ceux du système : le test tourne sur les trois.
-#include "app/play/paths.h"
+#include "app/play/settings/paths.h"
 
 #include <filesystem>
 
@@ -28,7 +28,6 @@ TEST_CASE("Chemins : le dossier des données et celui des réglages", "[app][pat
   CHECK(paths::user_keys(root).filename() == "user.toml");
   CHECK(paths::bench(root).filename() == "bench.toml");
   CHECK(paths::resume(root).filename() == "resume.tsv");
-  CHECK(paths::auto_memory(root).filename() == "auto_memory.toml");
   CHECK(paths::update_state(root) == root / "update.toml");
 }
 

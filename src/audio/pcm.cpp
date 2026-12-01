@@ -1,3 +1,5 @@
+// Échantillons décodés (pcm.h) : bornes du format, conversions entre trames et microsecondes, découpe d'un
+// bloc.
 #include "audio/pcm.h"
 
 #include <algorithm>

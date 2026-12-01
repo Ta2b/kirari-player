@@ -13,7 +13,7 @@
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/interfaces/catch_interfaces_capture.hpp>
 
-#include "app/play/span_int8.h"
+#include "app/play/engines/span_int8.h"
 #include "french_ui.h"
 #include "prepare/sha256.h"
 

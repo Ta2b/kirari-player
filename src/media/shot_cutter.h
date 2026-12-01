@@ -103,7 +103,7 @@ struct Shot {
   // cours de vidéo (le début du fichier, ou un saut).
   bool cut_before = true;
   ShotMeta meta;
-  ShotRhythm rhythm;  // le rythme du plan, pour l'Auto plan par plan (app/play/shot_plan.h)
+  ShotRhythm rhythm;  // le rythme du plan, pour l'Auto plan par plan (app/play/chain/plan/shot_plan.h)
 };
 
 // Les mesures d'une image à pts_us, tirées de l'analyse (kernels/spec/frame_stats.h).
@@ -112,8 +112,8 @@ ShotFrame shot_frame_of(std::int64_t pts_us, const kernels::FrameStats& stats,
 
 // Les seize zones d'une image en cd/m², pour le limiteur de flashs (media/flash_guard.h) : la luma moyenne de
 // chaque zone passée en lumière par le transfert de la source (gamma 2,4 en SDR, ST 2084 en PQ, OETF inverse
-// et OOTF en HLG : C42-04, une source HDR voyait ses écarts entre zones écrasés), le tout ramené à la
-// luminance moyenne mesurée de l'image.
+// et OOTF en HLG : C42-04, sans quoi une source HDR verrait ses écarts entre zones écrasés), le tout ramené à
+// la luminance moyenne mesurée de l'image.
 std::array<float, kShotGrid * kShotGrid> zone_nits_of(const ShotFrame& frame);
 
 // Une séquence de flashs dangereux trouvée par la pré-analyse : le plafond tient de from_us à until_us.
@@ -144,7 +144,7 @@ class ShotCutter {
 
  private:
   // Les sommes d'un plan (ou d'un de ses bords) : le plan en cours ne garde pas ses images, un flux sans
-  // coupe de deux heures tenait 88 Mo.
+  // coupe de deux heures en tiendrait 88 Mo.
   struct Totals {
     std::size_t count = 0;
     std::array<double, kShotBins> histogram{};

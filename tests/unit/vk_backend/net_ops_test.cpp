@@ -23,25 +23,26 @@
 
 using namespace kirari::gpu;
 using namespace kirari::gpu::vk::test;
-using ir::test::attr_float;
-using ir::test::attr_int;
-using ir::test::attr_ints;
-using ir::test::attr_string;
-using ir::test::ModelBuilder;
-using ir::test::tensor_f32;
-using ir::test::tensor_i64;
+using kirari::lower::test::attr_float;
+using kirari::lower::test::attr_int;
+using kirari::lower::test::attr_ints;
+using kirari::lower::test::attr_string;
+using kirari::lower::test::ModelBuilder;
+using kirari::lower::test::tensor_f32;
+using kirari::lower::test::tensor_i64;
 
 namespace {
 
-ir::Graph build(const ModelBuilder& model, bool passes = true) {
-  ir::Graph graph = require_value(ir::load_onnx(model.bytes()));
-  require_ok(ir::infer_shapes(graph));
-  if (passes) (void)require_value(ir::optimize(graph));
+kirari::lower::Graph build(const ModelBuilder& model, bool passes = true) {
+  kirari::lower::Graph graph = require_value(kirari::lower::load_onnx(model.bytes()));
+  require_ok(kirari::lower::infer_shapes(graph));
+  if (passes) (void)require_value(kirari::lower::optimize(graph));
   return graph;
 }
 
-std::size_t nhwc_count(const ir::Graph& graph) {
-  return static_cast<std::size_t>(std::ranges::count(graph.tensors, ir::Layout::Nhwc16, &ir::Tensor::layout));
+std::size_t nhwc_count(const kirari::lower::Graph& graph) {
+  return static_cast<std::size_t>(
+      std::ranges::count(graph.tensors, kirari::lower::Layout::Nhwc16, &kirari::lower::Tensor::layout));
 }
 
 // Le modèle à une opération op(x, constantes...) -> y, puis la même entourée de LeakyRelu.
@@ -49,7 +50,7 @@ struct OpCase {
   std::string op;
   std::vector<std::int64_t> x;
   std::vector<std::string> extra_inputs;  // noms d'initialiseurs déjà posés par setup
-  std::vector<ir::test::ProtoWriter> attrs;
+  std::vector<kirari::lower::test::ProtoWriter> attrs;
   std::function<void(ModelBuilder&)> setup;
 };
 
@@ -60,7 +61,7 @@ ModelBuilder single(const OpCase& c, bool wrapped) {
   std::vector<std::string_view> inputs{wrapped ? "wrap_in" : "x"};
   for (const std::string& name : c.extra_inputs) inputs.emplace_back(name);
   if (wrapped) m.node("LeakyRelu", {"x"}, {"wrap_in"}, {attr_float("alpha", 0.5F)});
-  ir::test::ProtoWriter node;
+  kirari::lower::test::ProtoWriter node;
   for (const std::string_view in : inputs) node.bytes(1, in);
   node.bytes(2, wrapped ? "wrap_out" : "y");
   node.bytes(3, c.op + "_case");
@@ -72,12 +73,12 @@ ModelBuilder single(const OpCase& c, bool wrapped) {
   return m;
 }
 
-void check_op(const OpCase& c, ir::DataType type = ir::DataType::F32) {
+void check_op(const OpCase& c, kirari::lower::DataType type = kirari::lower::DataType::F32) {
   NetRig rig = make_net_rig();
   for (const bool wrapped : {false, true}) {
-    const ir::Graph graph = build(single(c, wrapped));
+    const kirari::lower::Graph graph = build(single(c, wrapped));
     INFO(c.op << (wrapped ? " entouré" : " seul") << ", tenseurs Nhwc16 : " << nhwc_count(graph));
-    const std::vector<ir::NamedValue> inputs{{"x", test_values(type, c.x, 1)}};
+    const std::vector<kirari::lower::NamedValue> inputs{{"x", test_values(type, c.x, 1)}};
     check_graph(rig, graph, inputs, kFp32);
   }
 }
@@ -124,9 +125,10 @@ TEST_CASE("Réseau : deux entrées de même forme", "[vk_backend][net]") {
   ModelBuilder m;
   m.input("x", {1, 4, 6, 5}).input("z", {1, 4, 6, 5});
   m.node("Mul", {"x", "z"}, {"p"}).node("Sub", {"p", "x"}, {"q"}).node("Add", {"q", "z"}, {"y"}).output("y");
-  const ir::Graph graph = build(m);
-  const std::vector<ir::NamedValue> inputs{{"x", test_values(ir::DataType::F32, {1, 4, 6, 5}, 2)},
-                                           {"z", test_values(ir::DataType::F32, {1, 4, 6, 5}, 3)}};
+  const kirari::lower::Graph graph = build(m);
+  const std::vector<kirari::lower::NamedValue> inputs{
+      {"x", test_values(kirari::lower::DataType::F32, {1, 4, 6, 5}, 2)},
+      {"z", test_values(kirari::lower::DataType::F32, {1, 4, 6, 5}, 3)}};
   check_graph(rig, graph, inputs, kFp32);
 }
 
@@ -159,8 +161,9 @@ TEST_CASE("Réseau : copies à pas (Concat, Split, Slice, Transpose, Reshape)", 
   ModelBuilder m;
   m.input("x", {1, 7, 4, 6}).ints("split", {2, 4, 1});
   m.node("Split", {"x", "split"}, {"a", "b", "c"}, {attr_int("axis", 1)}).output("a").output("b").output("c");
-  const ir::Graph graph = build(m);
-  const std::vector<ir::NamedValue> inputs{{"x", test_values(ir::DataType::F32, {1, 7, 4, 6}, 4)}};
+  const kirari::lower::Graph graph = build(m);
+  const std::vector<kirari::lower::NamedValue> inputs{
+      {"x", test_values(kirari::lower::DataType::F32, {1, 7, 4, 6}, 4)}};
   check_graph(rig, graph, inputs, kFp32);
 }
 
@@ -188,9 +191,10 @@ TEST_CASE("Réseau : SpaceToDepth CRD (pixel_unshuffle)", "[vk_backend][net]") {
   NetRig rig = make_net_rig();
   ModelBuilder m;
   m.input("x", {1, 3, 6, 8}).node("SpaceToDepth", {"x"}, {"y"}, {attr_int("blocksize", 2)}).output("y");
-  ir::Graph graph = build(m, false);
-  std::get<ir::BlockAttrs>(graph.nodes[0].attrs).mode = ir::BlockMode::Crd;
-  const std::vector<ir::NamedValue> inputs{{"x", test_values(ir::DataType::F32, {1, 3, 6, 8}, 5)}};
+  kirari::lower::Graph graph = build(m, false);
+  std::get<kirari::lower::BlockAttrs>(graph.nodes[0].attrs).mode = kirari::lower::BlockMode::Crd;
+  const std::vector<kirari::lower::NamedValue> inputs{
+      {"x", test_values(kirari::lower::DataType::F32, {1, 3, 6, 8}, 5)}};
   check_graph(rig, graph, inputs, kFp32);
 }
 
@@ -220,11 +224,11 @@ TEST_CASE("Réseau : échantillonnage (Resize, GridSample)", "[vk_backend][net]"
                {attr_string("mode", mode), attr_string("padding_mode", padding),
                 attr_int("align_corners", align)});
         m.output("y");
-        const ir::Graph graph = build(m);
+        const kirari::lower::Graph graph = build(m);
         INFO(mode << " " << padding << " align " << align);
-        const std::vector<ir::NamedValue> inputs{
-            {"x", test_values(ir::DataType::F32, {2, 3, 7, 9}, 6)},
-            {"g", test_values(ir::DataType::F32, {2, 5, 6, 2}, 7, -1.2F, 1.2F)}};
+        const std::vector<kirari::lower::NamedValue> inputs{
+            {"x", test_values(kirari::lower::DataType::F32, {2, 3, 7, 9}, 6)},
+            {"g", test_values(kirari::lower::DataType::F32, {2, 5, 6, 2}, 7, -1.2F, 1.2F)}};
         check_graph(rig, graph, inputs, kFp32);
       }
     }
@@ -252,13 +256,13 @@ TEST_CASE("Réseau : Cast vers float16 et calcul en float16", "[vk_backend][net]
   require_f16(rig);
   ModelBuilder m;
   m.input("x", {1, 3, 5, 7});
-  m.node("Cast", {"x"}, {"h"}, {attr_int("to", ir::onnx::kFloat16)});
+  m.node("Cast", {"x"}, {"h"}, {attr_int("to", kirari::lower::onnx::kFloat16)});
   m.node("Sigmoid", {"h"}, {"s"});
-  m.node("Cast", {"s"}, {"y"}, {attr_int("to", ir::onnx::kFloat)});
+  m.node("Cast", {"s"}, {"y"}, {attr_int("to", kirari::lower::onnx::kFloat)});
   m.output("y");
-  const ir::Graph graph = build(m);
-  const std::vector<ir::NamedValue> inputs{
-      {"x", test_values(ir::DataType::F32, {1, 3, 5, 7}, 8, -4.0F, 4.0F)}};
+  const kirari::lower::Graph graph = build(m);
+  const std::vector<kirari::lower::NamedValue> inputs{
+      {"x", test_values(kirari::lower::DataType::F32, {1, 3, 5, 7}, 8, -4.0F, 4.0F)}};
   check_graph(rig, graph, inputs, kFp16);
 }
 
@@ -270,14 +274,14 @@ TEST_CASE("Réseau : un tenseur float16 qui déborde se plafonne au lieu de deve
   require_f16(rig);
   ModelBuilder m;
   m.input("x", {1, 2, 2, 2});
-  m.node("Cast", {"x"}, {"h"}, {attr_int("to", ir::onnx::kFloat16)});
+  m.node("Cast", {"x"}, {"h"}, {attr_int("to", kirari::lower::onnx::kFloat16)});
   m.node("Add", {"h", "h"}, {"s"});
-  m.node("Cast", {"s"}, {"y"}, {attr_int("to", ir::onnx::kFloat)});
+  m.node("Cast", {"s"}, {"y"}, {attr_int("to", kirari::lower::onnx::kFloat)});
   m.output("y");
-  const ir::Graph graph = build(m);
-  ir::Value x{.type = ir::DataType::F32, .dims = {1, 2, 2, 2}};
+  const kirari::lower::Graph graph = build(m);
+  kirari::lower::Value x{.type = kirari::lower::DataType::F32, .dims = {1, 2, 2, 2}};
   x.f = {40000.0F, -40000.0F, 1.0F, -2.0F, 32000.0F, 0.0F, 60000.0F, -60000.0F};
-  const std::vector<ir::NamedValue> inputs{{"x", x}};
+  const std::vector<kirari::lower::NamedValue> inputs{{"x", x}};
   const auto got = run_on_device(rig, graph, inputs);
   REQUIRE(got.size() == 1);
   REQUIRE(got[0].f.size() == x.f.size());
@@ -290,8 +294,8 @@ TEST_CASE("Réseau : un tenseur float16 qui déborde se plafonne au lieu de deve
 
 TEST_CASE("Réseau : opérateur sans noyau refusé à l'abaissement", "[vk_backend][net]") {
   ModelBuilder m;
-  m.input("x", {1, 3, 4, 4}).node("Shape", {"x"}, {"y"}).output("y", ir::onnx::kInt64);
-  const ir::Graph graph = build(m, false);
+  m.input("x", {1, 3, 4, 4}).node("Shape", {"x"}, {"y"}).output("y", kirari::lower::onnx::kInt64);
+  const kirari::lower::Graph graph = build(m, false);
   const auto refused = vk::net::candidates(graph, 0, {});
   require_refusal(refused, kirari::RefusalCode::OperatorUnknown);
 }
@@ -305,7 +309,7 @@ TEST_CASE("Réseau : un tampon détruit fait oublier son jeu", "[vk_backend][net
   m.input("x", {1, 3, 8, 8});
   m.node("LeakyRelu", {"x"}, {"y"}, {attr_float("alpha", 0.5F)});
   m.output("y");
-  const ir::Graph graph = build(m);
+  const kirari::lower::Graph graph = build(m);
   const std::vector<vk::net::KernelChoice> choices =
       require_value(vk::net::default_choices(graph, rig.target));
   vk::net::Program program = require_value(vk::net::lower(graph, choices, rig.target));
@@ -332,7 +336,7 @@ TEST_CASE("Réseau : un tampon détruit fait oublier son jeu", "[vk_backend][net
   run(again);
   CHECK(engine->recordings() == 2);
   // Le jeu refait sur le nouveau tampon calcule juste.
-  const ir::Value x = test_values(ir::DataType::F32, {1, 3, 8, 8}, 7);
-  const std::vector<ir::NamedValue> inputs{{"x", x}};
+  const kirari::lower::Value x = test_values(kirari::lower::DataType::F32, {1, 3, 8, 8}, 7);
+  const std::vector<kirari::lower::NamedValue> inputs{{"x", x}};
   check_graph(rig, graph, inputs, kFp32);
 }

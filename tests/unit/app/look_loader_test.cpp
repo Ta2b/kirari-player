@@ -8,7 +8,7 @@
 
 #include <catch2/catch_test_macros.hpp>
 
-#include "app/play/chain.h"
+#include "app/play/chain/run/chain.h"
 
 namespace kirari::app::play {
 namespace {

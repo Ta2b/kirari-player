@@ -1,4 +1,4 @@
-#include "app/play/machine_calibration.h"
+#include "app/play/bench/machine_calibration.h"
 
 #include <filesystem>
 #include <map>
@@ -123,7 +123,6 @@ TEST_CASE("les réglages d'une chaîne : Personnalisé, Hermite, modèles du niv
   CHECK(s.downscale == Downscale::Hermite);
   CHECK(s.rife_model == "rife_v4.22_lite.onnx");
   CHECK(s.rife_auto);
-  CHECK(s.auto_free);
   CHECK(s.rife_factor == 2);
   CHECK(s.true_hdr_peak == 800);                       // le reste des réglages de l'utilisateur
   CHECK(s.model.empty());                              // SPAN par défaut (Performance Sharp)
@@ -175,7 +174,6 @@ TEST_CASE("un essai joue la chaîne que l'Auto calibré écrira, pas les réglag
   CHECK(trial.motion_precision == played.motion_precision);
   CHECK(trial.rife_model == played.rife_model);
   CHECK(trial.keep_poses == played.keep_poses);
-  CHECK(trial.auto_free == played.auto_free);
   CHECK(trial.rife_factor == played.rife_factor);  // 60 Hz sur 24 i/s : ×2, comme l'essai
 }
 

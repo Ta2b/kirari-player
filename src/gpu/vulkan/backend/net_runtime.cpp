@@ -136,7 +136,7 @@ std::expected<void, Refusal> copy_converted(const std::byte* from, TensorType fr
 std::expected<IoNames, Refusal> onnx_io_names(const std::filesystem::path& onnx) {
   auto bytes = read_file(onnx);
   if (!bytes) return std::unexpected(bytes.error());
-  auto model = ir::onnx::read_onnx(*bytes);
+  auto model = lower::onnx::read_onnx(*bytes);
   if (!model) return std::unexpected(model.error());
   // Avant l'IR 4, les poids figurent aussi parmi les entrées du graphe.
   std::unordered_set<std::string> weights;
@@ -153,7 +153,7 @@ std::expected<std::vector<DimOverride>, Refusal> symbolic_overrides(const std::f
                                                                     std::span<const InputShape> inputs) {
   auto bytes = read_file(onnx);
   if (!bytes) return std::unexpected(bytes.error());
-  auto model = ir::onnx::read_onnx(*bytes);
+  auto model = lower::onnx::read_onnx(*bytes);
   if (!model) return std::unexpected(model.error());
   std::vector<DimOverride> out;
   for (const InputShape& input : inputs) {
@@ -179,9 +179,9 @@ std::expected<std::vector<DimOverride>, Refusal> symbolic_overrides(const std::f
 std::expected<bool, Refusal> onnx_uses_op(const std::filesystem::path& onnx, std::string_view op_type) {
   auto bytes = read_file(onnx);
   if (!bytes) return std::unexpected(bytes.error());
-  auto model = ir::onnx::read_onnx(*bytes);
+  auto model = lower::onnx::read_onnx(*bytes);
   if (!model) return std::unexpected(model.error());
-  return std::ranges::any_of(model->graph.nodes, [&](const ir::onnx::Node& node) {
+  return std::ranges::any_of(model->graph.nodes, [&](const lower::onnx::Node& node) {
     return node.op_type == op_type && (node.domain.empty() || node.domain == "ai.onnx");
   });
 }

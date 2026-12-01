@@ -125,16 +125,17 @@ TEST_CASE("Familles : variante matricielle choisie ou écartée selon l'appareil
   require_f16(rig);
   const DeviceProfile profile = profile_device(*rig.context);
   INFO(rig.context->caps().device_name << " : famille " << name(profile.family));
-  ir::test::ModelBuilder m;
-  m.input("x", {1, 16, 12, 12}, ir::onnx::kFloat16);
-  m.initializer(ir::test::tensor_f16("w", {16, 16, 3, 3}, std::vector<float>(16 * 16 * 9, 0.01F)));
+  kirari::lower::test::ModelBuilder m;
+  m.input("x", {1, 16, 12, 12}, kirari::lower::onnx::kFloat16);
+  m.initializer(kirari::lower::test::tensor_f16("w", {16, 16, 3, 3}, std::vector<float>(16 * 16 * 9, 0.01F)));
   m.node("Relu", {"x"}, {"r"});
-  m.node("Conv", {"r", "w"}, {"c"}, {ir::test::attr_ints("pads", {1, 1, 1, 1})});
-  m.node("Relu", {"c"}, {"y"}).output("y", ir::onnx::kFloat16);
-  ir::Graph graph = require_value(ir::load_onnx(m.bytes()));
-  require_ok(ir::infer_shapes(graph));
-  (void)require_value(ir::optimize(graph));
-  const auto conv = std::ranges::find(graph.nodes, ir::OpKind::Conv, &ir::Node::op) - graph.nodes.begin();
+  m.node("Conv", {"r", "w"}, {"c"}, {kirari::lower::test::attr_ints("pads", {1, 1, 1, 1})});
+  m.node("Relu", {"c"}, {"y"}).output("y", kirari::lower::onnx::kFloat16);
+  kirari::lower::Graph graph = require_value(kirari::lower::load_onnx(m.bytes()));
+  require_ok(kirari::lower::infer_shapes(graph));
+  (void)require_value(kirari::lower::optimize(graph));
+  const auto conv = std::ranges::find(graph.nodes, kirari::lower::OpKind::Conv, &kirari::lower::Node::op) -
+                    graph.nodes.begin();
   const auto options = require_value(net::candidates(graph, static_cast<std::size_t>(conv), profile.target));
   const bool any_matrix =
       std::ranges::any_of(options, [](const net::KernelChoice& c) { return c.variant == "coopmat"; });
@@ -163,13 +164,13 @@ TEST_CASE("Familles : variante matricielle choisie ou écartée selon l'appareil
 TEST_CASE("Autotuner : mesure, cache par appareil et relecture", "[vk_backend][autotune]") {
   NetRig rig = make_net_rig();
   const DeviceProfile profile = profile_device(*rig.context);
-  ir::test::ModelBuilder m;
+  kirari::lower::test::ModelBuilder m;
   m.input("x", {1, 8, 16, 16});
   m.weight("w", {16, 8, 3, 3}, std::vector<float>(16 * 8 * 9, 0.02F));
-  m.node("Conv", {"x", "w"}, {"y"}, {ir::test::attr_ints("pads", {1, 1, 1, 1})}).output("y");
-  ir::Graph graph = require_value(ir::load_onnx(m.bytes()));
-  require_ok(ir::infer_shapes(graph));
-  (void)require_value(ir::optimize(graph));
+  m.node("Conv", {"x", "w"}, {"y"}, {kirari::lower::test::attr_ints("pads", {1, 1, 1, 1})}).output("y");
+  kirari::lower::Graph graph = require_value(kirari::lower::load_onnx(m.bytes()));
+  require_ok(kirari::lower::infer_shapes(graph));
+  (void)require_value(kirari::lower::optimize(graph));
   const auto options = require_value(net::candidates(graph, 0, profile.target));
   REQUIRE(options.size() > 1);
   const std::filesystem::path file =
@@ -242,13 +243,13 @@ TEST_CASE("Autotuner : mesure, cache par appareil et relecture", "[vk_backend][a
 TEST_CASE("Autotuner : table pré-réglée de la famille", "[vk_backend][autotune]") {
   NetRig rig = make_net_rig();
   const DeviceProfile profile = profile_device(*rig.context);
-  ir::test::ModelBuilder m;
+  kirari::lower::test::ModelBuilder m;
   m.input("x", {1, 8, 16, 16});
   m.weight("w", {16, 8, 3, 3}, std::vector<float>(16 * 8 * 9, 0.02F));
-  m.node("Conv", {"x", "w"}, {"y"}, {ir::test::attr_ints("pads", {1, 1, 1, 1})}).output("y");
-  ir::Graph graph = require_value(ir::load_onnx(m.bytes()));
-  require_ok(ir::infer_shapes(graph));
-  (void)require_value(ir::optimize(graph));
+  m.node("Conv", {"x", "w"}, {"y"}, {kirari::lower::test::attr_ints("pads", {1, 1, 1, 1})}).output("y");
+  kirari::lower::Graph graph = require_value(kirari::lower::load_onnx(m.bytes()));
+  require_ok(kirari::lower::infer_shapes(graph));
+  (void)require_value(kirari::lower::optimize(graph));
   const auto options = require_value(net::candidates(graph, 0, profile.target));
   REQUIRE(options.size() > 1);
   // Le dernier candidat aux sommes en float, souvent à trois ou quatre réglages : la table les porte tous.
@@ -308,8 +309,8 @@ TEST_CASE("Autotuner : table pré-réglée de la famille", "[vk_backend][autotun
 }
 
 TEST_CASE("Autotuner : motif d'entrée pseudo-aléatoire et périodique", "[vk_backend][autotune]") {
-  for (const auto& [type, period] : {std::pair{ir::DataType::F16, net::kPatternPeriodF16},
-                                     std::pair{ir::DataType::F32, net::kPatternPeriodF32}}) {
+  for (const auto& [type, period] : {std::pair{kirari::lower::DataType::F16, net::kPatternPeriodF16},
+                                     std::pair{kirari::lower::DataType::F32, net::kPatternPeriodF32}}) {
     std::set<float> distinct;
     double mean = 0.0;
     for (std::uint64_t i = 0; i < period; ++i) {
@@ -333,9 +334,9 @@ TEST_CASE("Autotuner : motif d'entrée pseudo-aléatoire et périodique", "[vk_b
     }
     CHECK(same < 64);
   }
-  const float h = net::tuning_input(ir::DataType::F16, 7);
+  const float h = net::tuning_input(kirari::lower::DataType::F16, 7);
   CHECK(kernels::ref::half_to_float(kernels::ref::float_to_half(h)) == h);
-  CHECK(net::tuning_input(ir::DataType::I64, 3) == 0.0F);
+  CHECK(net::tuning_input(kirari::lower::DataType::I64, 3) == 0.0F);
 }
 
 // Chaque candidat d'une Conv 3 × 3 sur les entrées de tuning_input, contre le même calcul sur
@@ -353,20 +354,20 @@ TEST_CASE("Autotuner : chaque candidat contre l'hôte, entrées pseudo-aléatoir
   std::vector<float> weights(kOut * kIn * 9);
   for (std::size_t k = 0; k < weights.size(); ++k)
     weights[k] = static_cast<float>(static_cast<int>((k * 7) % 11) - 5) * 0.0625F;
-  ir::test::ModelBuilder m;
-  m.input("x", {1, kIn, kH, kW}, f16 ? ir::onnx::kFloat16 : ir::onnx::kFloat);
+  kirari::lower::test::ModelBuilder m;
+  m.input("x", {1, kIn, kH, kW}, f16 ? kirari::lower::onnx::kFloat16 : kirari::lower::onnx::kFloat);
   if (f16) {
-    m.initializer(ir::test::tensor_f16("w", {kOut, kIn, 3, 3}, weights));
+    m.initializer(kirari::lower::test::tensor_f16("w", {kOut, kIn, 3, 3}, weights));
   } else {
     m.weight("w", {kOut, kIn, 3, 3}, weights);
   }
-  m.node("Conv", {"x", "w"}, {"y"}, {ir::test::attr_ints("pads", {1, 1, 1, 1})})
-      .output("y", f16 ? ir::onnx::kFloat16 : ir::onnx::kFloat);
-  ir::Graph graph = require_value(ir::load_onnx(m.bytes()));
-  require_ok(ir::infer_shapes(graph));
-  (void)require_value(ir::optimize(graph));
+  m.node("Conv", {"x", "w"}, {"y"}, {kirari::lower::test::attr_ints("pads", {1, 1, 1, 1})})
+      .output("y", f16 ? kirari::lower::onnx::kFloat16 : kirari::lower::onnx::kFloat);
+  kirari::lower::Graph graph = require_value(kirari::lower::load_onnx(m.bytes()));
+  require_ok(kirari::lower::infer_shapes(graph));
+  (void)require_value(kirari::lower::optimize(graph));
   REQUIRE(graph.nodes.size() == 1);
-  const ir::DataType type = f16 ? ir::DataType::F16 : ir::DataType::F32;
+  const kirari::lower::DataType type = f16 ? kirari::lower::DataType::F16 : kirari::lower::DataType::F32;
   std::vector<float> expected(static_cast<std::size_t>(kOut * kH * kW), 0.0F);
   float peak = 0.0F;
   for (std::int64_t o = 0; o < kOut; ++o) {

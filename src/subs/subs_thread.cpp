@@ -1,3 +1,4 @@
+// Thread subs (subs_thread.h) : la boucle sur la boîte, et la route qui y ramène les atlas relâchés.
 #include "subs/subs_thread.h"
 
 #include <exception>

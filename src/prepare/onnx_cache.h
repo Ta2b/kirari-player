@@ -1,6 +1,6 @@
-// Garder la sortie d'un encodeur d'une passe à l'autre (TemporalFix, app/play/temporal_fix.h) : le graphe
-// encode chacune de ses sept images (un lot de sept, convolutions image par image) avant de les aligner.
-// Une image lue par sept passes de suite était encodée sept fois. La découpe en fait deux modèles :
+// Garder la sortie d'un encodeur d'une passe à l'autre (TemporalFix, app/play/chain/run/temporal_fix.h) : le
+// graphe encode chacune de ses sept images (un lot de sept, convolutions image par image) avant de les
+// aligner. Une image lue par sept passes de suite était encodée sept fois. La découpe en fait deux modèles :
 //
 // - l'encodeur, une image 1 × 3 × H × W → ses traits 1 × C × H × W, lancé une fois par image ingérée ;
 // - la fenêtre, le graphe d'origine où la sortie de l'encodeur est remplacée par la concaténation (axe 0) de
@@ -9,9 +9,9 @@
 // Idée reprise de libaji (the-database/animejanai-inference, src/native/tfix.cpp, commit 1fea490 : « chaque
 // image est encodée une fois »), écrite ici sur nos propres découpes ONNX ; aucune ligne reprise.
 //
-// Demi-taille (app/play/temporal_fix_model.h) : l'encodeur moyenne d'abord son image 2 × 2, et ses traits à
-// demi-taille sont rangés en DepthToSpace (C / 4 canaux à pleine taille) ; la fenêtre les remet en place
-// par SpaceToDepth. Toutes les entrées gardent ainsi les dimensions H et W des images : le profil de
+// Demi-taille (app/play/engines/temporal_fix_model.h) : l'encodeur moyenne d'abord son image 2 × 2, et ses
+// traits à demi-taille sont rangés en DepthToSpace (C / 4 canaux à pleine taille) ; la fenêtre les remet en
+// place par SpaceToDepth. Toutes les entrées gardent ainsi les dimensions H et W des images : le profil de
 // construction les donne à toutes (ModelSource::twins).
 #pragma once
 

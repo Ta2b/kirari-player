@@ -1,3 +1,4 @@
+// Raccourcis clavier (keys.h) : noms des touches, carte des raccourcis, lecture de la section [keys].
 #include "core/keys.h"
 
 #include <algorithm>
@@ -11,6 +12,8 @@
 
 namespace kirari::core {
 namespace {
+
+// --- Noms des touches et des actions ---
 
 char lower(char c) {
   return (c >= 'A' && c <= 'Z') ? static_cast<char>(c - 'A' + 'a') : c;
@@ -106,6 +109,8 @@ std::size_t index(Action action) {
 
 }  // namespace
 
+// --- Raccourcis et commandes ---
+
 std::string_view action_name(Action action) {
   return kActionNames[index(action)];
 }
@@ -177,6 +182,8 @@ Command command_for(Action action) {
   return cmd::TogglePause{};  // inatteignable : le switch couvre chaque action
 }
 
+// --- La carte des raccourcis ---
+
 KeyMap KeyMap::defaults() {
   KeyMap map;
   map.chords_[index(Action::TogglePause)] = Chord{.key = Key::Space};
@@ -221,6 +228,8 @@ std::expected<KeyMap, Refusal> KeyMap::rebind(Action action, std::optional<Chord
   return map;
 }
 
+// --- Lecture stricte de [keys] ---
+
 std::expected<KeyMap, Refusal> parse_keys(std::string_view profile_toml) {
   auto root = fields::parse(profile_toml, RefusalCode::ProfileUnreadable, "profil");
   if (!root) return std::unexpected(root.error());
@@ -262,6 +271,8 @@ std::expected<KeyMap, Refusal> parse_keys(std::string_view profile_toml) {
   return map;
 }
 
+// --- Touches gardées par le lecteur ---
+
 bool fixed_key(Key key) {
   constexpr std::array fixed{Key::Q, Key::F,      Key::Escape,   Key::M,  Key::J,
                              Key::Z, Key::X,      Key::A,        Key::P,  Key::N,
@@ -274,6 +285,8 @@ bool fixed_chord(const Chord& chord) {
   // Ctrl + « - » et Ctrl + « + » règlent le délai audio, avec ou sans Maj (B38-10).
   return chord.ctrl && !chord.alt && !chord.meta && (chord.key == Key::Minus || chord.key == Key::Equals);
 }
+
+// --- Lecture tolérante de [keys] ---
 
 namespace {
 

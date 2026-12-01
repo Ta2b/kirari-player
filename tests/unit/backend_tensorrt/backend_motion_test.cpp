@@ -472,7 +472,7 @@ TEST_CASE("Backend TensorRT : le vrai SPAN d'AnimeJaNai face à l'interpréteur 
 
   // L'entrée arrondie en FP16 une fois : TensorRT et l'interpréteur lisent les mêmes valeurs.
   std::vector<std::uint16_t> halves(static_cast<std::size_t>(3 * w * h));
-  gpu::ir::Value value{.type = gpu::ir::DataType::F16, .dims = {1, 3, h, w}};
+  kirari::lower::Value value{.type = kirari::lower::DataType::F16, .dims = {1, 3, h, w}};
   value.f.resize(halves.size());
   for (int c = 0; c < 3; ++c) {
     for (int y = 0; y < h; ++y) {
@@ -491,15 +491,16 @@ TEST_CASE("Backend TensorRT : le vrai SPAN d'AnimeJaNai face à l'interpréteur 
   const auto got = download((*output)->tensor());
 
   // Référence : le même ONNX dans l'interpréteur CPU de l'IR, en FP32.
-  auto graph = gpu::ir::load_onnx_file(model);
+  auto graph = kirari::lower::load_onnx_file(model);
   REQUIRE(graph);
   REQUIRE(graph->inputs.size() == 1);
-  const std::array named{gpu::ir::NamedValue{.name = graph->tensors[graph->inputs[0]].name, .value = value}};
-  auto reference = gpu::ir::run(*graph, named);
+  const std::array named{
+      kirari::lower::NamedValue{.name = graph->tensors[graph->inputs[0]].name, .value = value}};
+  auto reference = kirari::lower::run(*graph, named);
   REQUIRE(reference);
   REQUIRE(reference->size() == 1);
-  const gpu::ir::Value& want = reference->front().value;
-  REQUIRE(want.dims == gpu::ir::Dims{1, 3, 2 * h, 2 * w});
+  const kirari::lower::Value& want = reference->front().value;
+  REQUIRE(want.dims == kirari::lower::Dims{1, 3, 2 * h, 2 * w});
   REQUIRE(got.size() == want.f.size());
 
   // Par canal : PSNR sur [0, 1] et écart le plus grand.

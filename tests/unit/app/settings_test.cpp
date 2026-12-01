@@ -1,6 +1,6 @@
 // Réglages du menu des paramètres : plages, play.toml aller-retour, ligne de commande, et ce
 // qu'un changement demande (direct ou réouverture de la chaîne).
-#include "app/play/settings.h"
+#include "app/play/settings/settings.h"
 
 #include <algorithm>
 #include <array>
@@ -17,12 +17,12 @@
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
-#include "app/play/chain.h"
-#include "app/play/export_job.h"
-#include "app/play/free_engines.h"
-#include "app/play/host_facts.h"
-#include "app/play/live_settings.h"
-#include "app/play/settings_sound.h"
+#include "app/play/chain/plan/free_engines.h"
+#include "app/play/chain/plan/host_facts.h"
+#include "app/play/chain/run/chain.h"
+#include "app/play/chain/run/live_settings.h"
+#include "app/play/export/export_job.h"
+#include "app/play/ui/menu/settings_sound.h"
 
 namespace kirari::app::play {
 namespace {
@@ -615,26 +615,18 @@ TEST_CASE("play.toml garde le plafond du mode auto et refuse un plafond absurde"
   CHECK(live_part(running, wanted, true).auto_cap == 60);
 }
 
-TEST_CASE("play.toml garde le mode d'Auto (Rapide par défaut) et refuse une valeur inconnue",
+TEST_CASE("play.toml : l'ancien mode d'Auto se relit sans erreur et n'est plus écrit (ADR 0017)",
           "[settings][auto][libre]") {
   using namespace kirari::app::play;
-  PlaySettings s;
-  CHECK(s.auto_free);  // C6 : Rapide est l'Auto ; Stable reste au choix
-  CHECK(parse_settings("version = 1\n")->auto_free);
-  CHECK_FALSE(parse_settings("version = 1\n[interpolation]\nauto_mode = \"recommande\"\n")->auto_free);
-  const std::string text = format_settings(s);
-  CHECK(text.find("auto_mode") != std::string::npos);
-  const auto read = parse_settings(text);
-  REQUIRE(read);
-  CHECK(read->auto_free);
-  CHECK(parse_settings(format_settings(PlaySettings{}))->auto_free);
-  CHECK_FALSE(parse_settings("version = 1\n[interpolation]\nauto_mode = \"fou\"\n").has_value());
-  // Le mode se change en direct, sans rouvrir la lecture.
-  PlaySettings running;
-  running.auto_free = false;
-  PlaySettings wanted;
-  wanted.auto_free = true;
-  CHECK(live_part(running, wanted, true).auto_free);
+  // Un ancien play.toml qui choisissait l'Auto Stable à paliers (« recommande ») : lu sans erreur, l'Auto
+  // reste l'Auto (Instantané) et la cadence garde son défaut (Stable, steady_pacing).
+  const auto old = parse_settings("version = 1\n[interpolation]\nauto = true\nauto_mode = \"recommande\"\n");
+  REQUIRE(old);
+  CHECK(old->rife_auto);
+  CHECK(old->steady_pacing);
+  CHECK(parse_settings("version = 1\n[interpolation]\nauto_mode = \"libre\"\n").has_value());
+  CHECK(parse_settings("version = 1\n[interpolation]\nauto_mode = \"fou\"\n").has_value());
+  CHECK(format_settings(PlaySettings{}).find("auto_mode") == std::string::npos);
 }
 
 TEST_CASE("mode Rapide : instants par paire acceptés par chaque moteur", "[settings][auto][libre]") {

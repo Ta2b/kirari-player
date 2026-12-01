@@ -1,13 +1,13 @@
 // La veille et les gels vus de la boucle (A29-02, A33-03), et l'économiseur d'écran (A33-02).
-#include "app/play/sleep_watch.h"
+#include "app/play/player/sleep_watch.h"
 
 #include <filesystem>
 #include <system_error>
 
 #include <catch2/catch_test_macros.hpp>
 
-#include "app/play/player_machine.h"
-#include "app/play/relaunch_target.h"
+#include "app/play/player/player_machine.h"
+#include "app/play/player/relaunch_target.h"
 
 namespace kirari::app::play {
 namespace {

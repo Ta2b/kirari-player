@@ -1,7 +1,7 @@
 // Le rythme d'un plan, lu en avance par la pré-analyse (media/shot_probe.h) : combien de ses images
 // apportent un dessin nouveau (anime en un, en deux, en trois), quelle part de l'image bouge, le
-// grain des zones immobiles. L'Auto plan par plan (app/play/shot_plan.h) en tire le moteur d'interpolation
-// et la stabilisation temporelle de chaque plan. Pur calcul, sans FFmpeg ni thread.
+// grain des zones immobiles. L'Auto plan par plan (app/play/chain/plan/shot_plan.h) en tire le moteur
+// d'interpolation et la stabilisation temporelle de chaque plan. Pur calcul, sans FFmpeg ni thread.
 //
 // La luma de la grille de l'analyse (kernels/spec/frame_stats.h, 128 × 72 points) donne, par blocs de 8 × 8
 // points, la part des blocs qui changent et le grain des autres.
@@ -15,14 +15,14 @@
 
 namespace kirari::media {
 
-// Seuils du rythme. Non mesurés : la séance du PC (docs/auto-par-plan.md) les règle.
+// Seuils du rythme. Non mesurés : la mesure qui les règlera est décrite dans docs/auto-par-plan.md.
 namespace rhythm {
 inline constexpr int kBlockPoints = 8;        // côté d'un bloc, en points de la grille
 inline constexpr float kMoveCodes = 6.0F;     // écart moyen |b − a| d'un bloc qui change, codes 8 bits
 inline constexpr float kHeldChanged = 0.02F;  // part de blocs qui changent d'une paire sans dessin nouveau
 // Un bloc noir dans les deux images (bandes noires, noir d'un fondu), luma moyenne sous ce seuil en codes 8
-// bits : ni mobile ni immobile, hors des parts et du grain. Compté immobile, il diluait le grain d'une
-// source en 2,39:1 d'un quart et faisait sauter TemporalFix sur ses plans qui scintillent.
+// bits : ni mobile ni immobile, hors des parts et du grain. Compté immobile, il diluerait d'un quart le grain
+// d'une source en 2,39:1 et ferait sauter TemporalFix sur ses plans qui scintillent.
 inline constexpr float kBlackCodes = 3.0F;
 // Une paire forte : une grande part de l'image change.
 inline constexpr float kStrongChanged = 0.35F;

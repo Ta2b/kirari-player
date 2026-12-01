@@ -24,10 +24,10 @@ using detail::put_f;
 using detail::refuse_node;
 
 std::expected<void, Refusal> Lowerer::concat(std::size_t index) {
-  const ir::Node& n = graph_.nodes[index];
+  const lower::Node& n = graph_.nodes[index];
   auto y = bind(n.outputs[0]);
   if (!y) return std::unexpected(y.error());
-  const auto* attrs = std::get_if<ir::AxisAttrs>(&n.attrs);
+  const auto* attrs = std::get_if<lower::AxisAttrs>(&n.attrs);
   if (attrs == nullptr) return refuse_node(RefusalCode::GraphInvalid, n, "attributs absents");
   auto axis = axis4(n, attrs->axis, y->tensor->dims.size());
   if (!axis) return std::unexpected(axis.error());
@@ -35,7 +35,7 @@ std::expected<void, Refusal> Lowerer::concat(std::size_t index) {
   const auto logical = static_cast<std::size_t>(attrs->axis < 0 ? attrs->axis + rank : attrs->axis);
   std::uint32_t offset = 0;
   std::int64_t start = 0;
-  for (const ir::TensorId id : n.inputs) {
+  for (const lower::TensorId id : n.inputs) {
     auto x = bind(id);
     if (!x) return std::unexpected(x.error());
     CopyPush c{.iter = dims_of(x->desc)};
@@ -48,7 +48,7 @@ std::expected<void, Refusal> Lowerer::concat(std::size_t index) {
     // Entrée Nhwc16 écrite en place par sa Conv, dans sa tranche de canaux.
     if (*axis == 1 &&
         channel_slab_of(aliases_, id, n.outputs[0],
-                        static_cast<std::uint64_t>(c.out_offset[1]) * ir::element_size(x->tensor->type))) {
+                        static_cast<std::uint64_t>(c.out_offset[1]) * lower::element_size(x->tensor->type))) {
       continue;
     }
     const std::array tensors{*x, *y};
@@ -61,15 +61,15 @@ std::expected<void, Refusal> Lowerer::concat(std::size_t index) {
 }
 
 std::expected<void, Refusal> Lowerer::split(std::size_t index) {
-  const ir::Node& n = graph_.nodes[index];
+  const lower::Node& n = graph_.nodes[index];
   auto x = bind(n.inputs[0]);
   if (!x) return std::unexpected(x.error());
-  const auto* attrs = std::get_if<ir::SplitAttrs>(&n.attrs);
+  const auto* attrs = std::get_if<lower::SplitAttrs>(&n.attrs);
   if (attrs == nullptr) return refuse_node(RefusalCode::GraphInvalid, n, "attributs absents");
   auto axis = axis4(n, attrs->axis, x->tensor->dims.size());
   if (!axis) return std::unexpected(axis.error());
   std::int32_t offset = 0;
-  for (const ir::TensorId id : n.outputs) {
+  for (const lower::TensorId id : n.outputs) {
     auto y = bind(id);
     if (!y) return std::unexpected(y.error());
     CopyPush c{.iter = dims_of(y->desc)};
@@ -86,7 +86,7 @@ std::expected<void, Refusal> Lowerer::split(std::size_t index) {
 }
 
 std::expected<void, Refusal> Lowerer::slice(std::size_t index) {
-  const ir::Node& n = graph_.nodes[index];
+  const lower::Node& n = graph_.nodes[index];
   if (viewed(n)) return {};
   auto x = bind(n.inputs[0]);
   if (!x) return std::unexpected(x.error());
@@ -109,14 +109,14 @@ std::expected<void, Refusal> Lowerer::slice(std::size_t index) {
 }
 
 std::expected<void, Refusal> Lowerer::transpose(std::size_t index) {
-  const ir::Node& n = graph_.nodes[index];
+  const lower::Node& n = graph_.nodes[index];
   auto x = bind(n.inputs[0]);
   if (!x) return std::unexpected(x.error());
   auto y = bind(n.outputs[0]);
   if (!y) return std::unexpected(y.error());
   const std::size_t rank = x->tensor->dims.size();
-  ir::Dims perm;
-  if (const auto* attrs = std::get_if<ir::TransposeAttrs>(&n.attrs)) perm = attrs->perm;
+  lower::Dims perm;
+  if (const auto* attrs = std::get_if<lower::TransposeAttrs>(&n.attrs)) perm = attrs->perm;
   if (perm.empty()) {
     for (std::size_t k = rank; k-- > 0;) perm.push_back(static_cast<std::int64_t>(k));
   }
@@ -138,16 +138,16 @@ std::expected<void, Refusal> Lowerer::transpose(std::size_t index) {
 }
 
 std::expected<void, Refusal> Lowerer::depth_space(std::size_t index) {
-  const ir::Node& n = graph_.nodes[index];
+  const lower::Node& n = graph_.nodes[index];
   auto x = bind(n.inputs[0]);
   if (!x) return std::unexpected(x.error());
   auto y = bind(n.outputs[0]);
   if (!y) return std::unexpected(y.error());
-  const auto* attrs = std::get_if<ir::BlockAttrs>(&n.attrs);
+  const auto* attrs = std::get_if<lower::BlockAttrs>(&n.attrs);
   if (attrs == nullptr || attrs->blocksize < 1)
     return refuse_node(RefusalCode::GraphInvalid, n, "blocksize absent");
-  const std::uint32_t crd = attrs->mode == ir::BlockMode::Crd ? 1 : 0;
-  const std::uint32_t mode = (n.op == ir::OpKind::SpaceToDepth ? 2U : 0U) + crd;
+  const std::uint32_t crd = attrs->mode == lower::BlockMode::Crd ? 1 : 0;
+  const std::uint32_t mode = (n.op == lower::OpKind::SpaceToDepth ? 2U : 0U) + crd;
   const std::array tensors{*x, *y};
   auto name = shader("net_depth_space", tensors);
   if (!name) return std::unexpected(name.error());
@@ -160,7 +160,7 @@ std::expected<void, Refusal> Lowerer::depth_space(std::size_t index) {
 }
 
 std::expected<void, Refusal> Lowerer::pad(std::size_t index) {
-  const ir::Node& n = graph_.nodes[index];
+  const lower::Node& n = graph_.nodes[index];
   auto x = bind(n.inputs[0]);
   if (!x) return std::unexpected(x.error());
   auto y = bind(n.outputs[0]);
@@ -168,8 +168,8 @@ std::expected<void, Refusal> Lowerer::pad(std::size_t index) {
   auto begins = pad_begins(graph_, n);
   if (!begins) return std::unexpected(begins.error());
   std::uint32_t mode = 0;
-  if (const auto* attrs = std::get_if<ir::PadAttrs>(&n.attrs)) {
-    mode = attrs->mode == ir::PadMode::Reflect ? 1U : (attrs->mode == ir::PadMode::Edge ? 2U : 0U);
+  if (const auto* attrs = std::get_if<lower::PadAttrs>(&n.attrs)) {
+    mode = attrs->mode == lower::PadMode::Reflect ? 1U : (attrs->mode == lower::PadMode::Edge ? 2U : 0U);
   }
   const std::array tensors{*x, *y};
   auto name = shader("net_pad", tensors);

@@ -1,3 +1,5 @@
+// Le look en une table (look_table.h, docs/hdr-anime.md « Le look en une table ») : la passe de calcul
+// qui évalue le GLSL de la pile aux nœuds de la table 3D, et le passage du look qui la lit.
 #include "render/look_table.h"
 
 #include <cmath>
@@ -11,6 +13,8 @@
 
 namespace kirari::render {
 namespace {
+
+// --- Texte du hook et descripteurs ---
 
 // Le nom d'un //!PARAM ou d'une texture du `slot`-ième emplacement (0 : le premier, sans numéro), comme
 // grade.cpp les écrit dans le hook.
@@ -68,6 +72,8 @@ pl_shader_var float_var(const char* name, const float* value) {
 }
 
 }  // namespace
+
+// --- Construction et passage du look ---
 
 struct LookTable::Impl {
   pl_gpu gpu = nullptr;
@@ -213,6 +219,8 @@ pl_hook_res LookTable::Impl::run(const pl_hook_params& params) {
   res.rect = {sx * params.rect.x0, sy * params.rect.y0, sx * params.rect.x1, sy * params.rect.y1};
   return res;
 }
+
+// --- Création et réglages ---
 
 std::expected<std::unique_ptr<LookTable>, Refusal> LookTable::create(pl_gpu gpu, pl_hook_stage stage) {
   auto impl = std::make_unique<Impl>();

@@ -6,7 +6,7 @@
   interdit de modifier les polices dans un éditeur de polices et de les vendre ou louer. Le texte est repris dans
   `THIRD_PARTY_NOTICES.md`, livré avec le lecteur.
 - Usage : la police par défaut des sous-titres (SRT, WebVTT, et ASS dont la police manque), embarquée octet pour octet
-  (`src/app/play/subtitle_fonts.h`, `src/app/CMakeLists.txt`). C'est la police de dialogue la plus répandue des
+  (`src/app/play/session/subtitle_fonts.h`, `src/app/CMakeLists.txt`). C'est la police de dialogue la plus répandue des
   sous-titres d'anime de fansub. Aucun fichier n'est modifié.
 - SHA-256 :
   - `GandhiSans-Regular.otf` : `4ccebba2069fe34f97c2c531e4134c9218465df010cf229bc0d8a4d63188eff3`

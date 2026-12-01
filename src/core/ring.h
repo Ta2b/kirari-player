@@ -40,7 +40,7 @@ namespace kirari {
 
 // Rgba16Unorm par défaut ; Rgb10a2Unorm (VK_FORMAT_A2B10G10R10_UNORM_PACK32, moitié moins de mémoire) sous
 // TensorRT avec --ring-rgb10a2 (étape 5.5a) ; Yuv444p16 reste réservé au contrat des slots, sans chemin qui
-// l'écrive. Ajouté en fin d'énumération : les valeurs d'avant ne changent pas.
+// l'écrive. Rgb10a2Unorm vient en dernier : les valeurs des deux autres restent celles qu'elles ont.
 enum class RingFormat : std::uint8_t { Rgba16Unorm, Yuv444p16, Rgb10a2Unorm };
 
 // Disposition d'un slot quand il passe de main à gpu ou de gpu à main : VK_IMAGE_LAYOUT_GENERAL.
@@ -102,13 +102,13 @@ struct RingFrame {
   std::int64_t planned_gap_us = 0;
   // Les sources de l'image ont été débandées avant SPAN (KernelOps::deband) : l'écran ne débande plus.
   bool debanded = false;
-  // Les sources de l'image ont été gradées à leur sortie de SPAN (app/play/source_grade.h) : l'écran la
-  // montre telle quelle, dans l'espace de couleur de sa sortie, sans repasser par le grade.
+  // Les sources de l'image ont été gradées à leur sortie de SPAN (app/play/chain/run/source_grade.h) :
+  // l'écran la montre telle quelle, dans l'espace de couleur de sa sortie, sans repasser par le grade.
   bool graded = false;
   std::uint32_t epoch = 0;        // d'une époque passée : main ne la présente pas, mais rend le slot
   std::uint64_t ready_value = 0;  // valeur du sémaphore du slot à attendre avant lecture
   // Instant hôte (host_now_us) où gpu a soumis l'écriture du slot ; 0 : inconnu. main en tire le
-  // retard des images (app/play/frame_latency.h).
+  // retard des images (app/play/session/frame_latency.h).
   std::int64_t submitted_us = 0;
 };
 

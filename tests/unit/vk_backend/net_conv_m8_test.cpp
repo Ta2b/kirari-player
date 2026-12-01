@@ -35,19 +35,19 @@
 
 using namespace kirari::gpu;
 using namespace kirari::gpu::vk::test;
-using ir::test::attr_float;
-using ir::test::attr_ints;
-using ir::test::ModelBuilder;
 using kirari::RefusalCode;
+using kirari::lower::test::attr_float;
+using kirari::lower::test::attr_ints;
+using kirari::lower::test::ModelBuilder;
 
 namespace {
 
 constexpr std::string_view kM8 = "coopmat_m8";
 
-ir::Graph build(const ModelBuilder& model) {
-  ir::Graph graph = require_value(ir::load_onnx(model.bytes()));
-  require_ok(ir::infer_shapes(graph));
-  (void)require_value(ir::optimize(graph));
+kirari::lower::Graph build(const ModelBuilder& model) {
+  kirari::lower::Graph graph = require_value(kirari::lower::load_onnx(model.bytes()));
+  require_ok(kirari::lower::infer_shapes(graph));
+  (void)require_value(kirari::lower::optimize(graph));
   return graph;
 }
 
@@ -55,7 +55,7 @@ ir::Graph build(const ModelBuilder& model) {
 // deuxième et la troisième Conv lisent du Nhwc16.
 ModelBuilder chain_model(std::int64_t cin, std::int64_t mid) {
   ModelBuilder m;
-  m.input("x", {1, cin, 13, 17}, ir::onnx::kFloat16);
+  m.input("x", {1, cin, 13, 17}, kirari::lower::onnx::kFloat16);
   add_weight(m, "w1", {mid, cin, 3, 3}, true, 21);
   add_weight(m, "b1", {mid}, true, 22);
   add_weight(m, "w2", {mid, mid, 3, 3}, true, 23, 0.1F);
@@ -66,7 +66,7 @@ ModelBuilder chain_model(std::int64_t cin, std::int64_t mid) {
   m.node("Conv", {"x", "w1", "b1"}, {"c1"}, {same}).node("Relu", {"c1"}, {"r1"});
   m.node("Conv", {"r1", "w2", "b2"}, {"c2"}, {same}).node("Add", {"c2", "r1"}, {"s2"});
   m.node("Conv", {"s2", "w3", "b3"}, {"c3"}).node("Sigmoid", {"c3"}, {"g3"});
-  m.node("LeakyRelu", {"g3"}, {"y"}, {attr_float("alpha", 0.2F)}).output("y", ir::onnx::kFloat16);
+  m.node("LeakyRelu", {"g3"}, {"y"}, {attr_float("alpha", 0.2F)}).output("y", kirari::lower::onnx::kFloat16);
   return m;
 }
 
@@ -83,9 +83,9 @@ vk::net::Target xe2_target() {
 }
 
 // Le nth-ième nœud Conv du graphe, à partir de 1.
-std::size_t nth_conv(const ir::Graph& graph, std::size_t nth) {
+std::size_t nth_conv(const kirari::lower::Graph& graph, std::size_t nth) {
   for (std::size_t k = 0, seen = 0; k < graph.nodes.size(); ++k) {
-    if (graph.nodes[k].op == ir::OpKind::Conv && ++seen == nth) return k;
+    if (graph.nodes[k].op == kirari::lower::OpKind::Conv && ++seen == nth) return k;
   }
   FAIL("pas de Conv numéro " << nth);
   return 0;
@@ -95,7 +95,7 @@ bool is_m8(const vk::net::KernelChoice& c) {
   return c.variant == kM8;
 }
 
-std::vector<vk::net::KernelChoice> options_of(const ir::Graph& graph, std::size_t node,
+std::vector<vk::net::KernelChoice> options_of(const kirari::lower::Graph& graph, std::size_t node,
                                               const vk::net::Target& target) {
   return require_value(vk::net::candidates(graph, node, target));
 }
@@ -221,7 +221,7 @@ TEST_CASE("Profil : tuiles 8 × 16 × 16 lues dans les propriétés du pilote", 
 
 TEST_CASE("Réseau : variante coopmat_m8 jamais proposée sans ses tuiles ni des sous-groupes de 16",
           "[vk_backend][conv][m8]") {
-  const ir::Graph graph = build(chain_model(16, 16));
+  const kirari::lower::Graph graph = build(chain_model(16, 16));
   vk::net::Target target = xe2_target();
   const std::size_t conv = nth_conv(graph, 2);
   REQUIRE(std::ranges::any_of(options_of(graph, conv, target), is_m8));
@@ -255,7 +255,7 @@ TEST_CASE("Réseau : variante coopmat_m8 jamais proposée sans ses tuiles ni des
 
 TEST_CASE("Réseau : variante coopmat_m8 derrière le noyau direct, abaissée en sous-groupes de 16",
           "[vk_backend][conv][m8]") {
-  const ir::Graph graph = build(chain_model(16, 16));
+  const kirari::lower::Graph graph = build(chain_model(16, 16));
   vk::net::Target target = xe2_target();
   const std::size_t conv = nth_conv(graph, 2);
   for (const bool first : {false, true}) {
@@ -283,7 +283,7 @@ TEST_CASE("Réseau : variante coopmat_m8 derrière le noyau direct, abaissée en
 
 TEST_CASE("Réseau : coopmat_m8 range ses poids comme coopmat et refuse ce que son noyau n'a pas",
           "[vk_backend][conv][m8]") {
-  const ir::Graph graph = build(chain_model(16, 32));
+  const kirari::lower::Graph graph = build(chain_model(16, 32));
   const vk::net::Target target = xe2_target();
   const std::size_t conv = nth_conv(graph, 2);
   std::vector<vk::net::KernelChoice> choices = require_value(vk::net::default_choices(graph, target));
@@ -332,7 +332,7 @@ TEST_CASE("Réseau : coopmat_m8 range ses poids comme coopmat et refuse ce que s
 // _m8.
 TEST_CASE("Réseau : coopmat_m8 sur un SPAN en petit, PRelu et DepthToSpace fondus",
           "[vk_backend][conv][m8]") {
-  const ir::Graph graph = build(span_like(true));
+  const kirari::lower::Graph graph = build(span_like(true));
   const vk::net::Target target = xe2_target();
   std::vector<vk::net::KernelChoice> choices = require_value(vk::net::default_choices(graph, target));
   std::vector<std::size_t> chosen;
@@ -406,8 +406,9 @@ TEST_CASE("Réseau : coopmat_m8 contre l'interpréteur sur l'appareil", "[vk_bac
   }
   for (const auto& [cin, mid] : {std::pair<std::int64_t, std::int64_t>{16, 16}, {12, 48}, {16, 20}}) {
     INFO("cin " << cin << ", mid " << mid);
-    const ir::Graph graph = build(chain_model(cin, mid));
-    const std::vector<ir::NamedValue> inputs{{"x", test_values(ir::DataType::F16, {1, cin, 13, 17}, 32)}};
+    const kirari::lower::Graph graph = build(chain_model(cin, mid));
+    const std::vector<kirari::lower::NamedValue> inputs{
+        {"x", test_values(kirari::lower::DataType::F16, {1, cin, 13, 17}, 32)}};
     const std::vector<vk::net::KernelChoice> defaults =
         require_value(vk::net::default_choices(graph, rig.target));
     for (std::size_t k = 0; k < graph.nodes.size(); ++k) {

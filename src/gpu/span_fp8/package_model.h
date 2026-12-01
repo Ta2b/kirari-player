@@ -4,8 +4,8 @@
 // quantifie passe par un FakeQuantE4M3 (l'arrondi à la grille E4M3 de son échelle, lower/onnx_fp8.h) devant
 // la convolution qui le lit, et les poids des convolutions de bloc sont ramenés sur la grille E4M3 de leur
 // canal de sortie (quantize.h, reconstruct) : le moteur y reconnaît les convolutions FP8
-// (ConvAttrs::in_quant, ir::recover_fp8_weights) et les passe à ses matrices coopératives FP8 quand la carte
-// en a.
+// (ConvAttrs::in_quant, lower::recover_fp8_weights) et les passe à ses matrices coopératives FP8 quand la
+// carte en a.
 //
 // Ce qui diffère des noyaux CUTLASS du backend TensorRT (span_fp8_body.cuh) : le saut de chaque bloc
 // (x + c3) lit x tel quel, pas son arrondi E4M3 (le graphe d'ONNX, et un tenseur de moins à arrondir) ; les
@@ -47,7 +47,7 @@ std::vector<std::string> peak_names(std::size_t blocks);
 
 // Refus FormatUnsupported : nombre de blocs ou de canaux hors de ceux que parse accepte, échelle non
 // positive ou non finie quand le graphe quantifie.
-std::expected<ir::onnx::Model, Refusal> package_model(const Package& package,
-                                                      const ModelOptions& options = {});
+std::expected<lower::onnx::Model, Refusal> package_model(const Package& package,
+                                                         const ModelOptions& options = {});
 
 }  // namespace kirari::gpu::span_fp8

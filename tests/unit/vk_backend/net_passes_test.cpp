@@ -27,8 +27,8 @@ using namespace kirari::gpu::vk::test;
 namespace {
 
 // Dégradés sinusoïdaux dans [0,1 ; 0,9], un par canal, décalés de deux pixels toutes les trois couches.
-ir::Value smooth_input(const ir::Tensor& tensor) {
-  ir::Value value = ir::make_value(tensor.type, tensor.dims);
+kirari::lower::Value smooth_input(const kirari::lower::Tensor& tensor) {
+  kirari::lower::Value value = kirari::lower::make_value(tensor.type, tensor.dims);
   const auto width = static_cast<std::size_t>(tensor.dims[3]);
   const std::size_t plane = width * static_cast<std::size_t>(tensor.dims[2]);
   for (std::size_t k = 0; k < value.f.size(); ++k) {
@@ -36,7 +36,7 @@ ir::Value smooth_input(const ir::Tensor& tensor) {
     const auto x = static_cast<float>((k % width) + (c >= 3 ? 2U : 0U));
     const auto y = static_cast<float>((k % plane) / width);
     const float v = 0.5F + (0.4F * std::sin((0.21F * x) + (0.17F * y) + static_cast<float>(c % 3)));
-    value.f[k] = tensor.type == ir::DataType::F16 ? kernels::ref::round_to_half(v) : v;
+    value.f[k] = tensor.type == kirari::lower::DataType::F16 ? kernels::ref::round_to_half(v) : v;
   }
   return value;
 }
@@ -52,17 +52,17 @@ double psnr_db(const std::vector<float>& got, const std::vector<float>& want) {
 }
 
 // La concordance, en dB, entre le graphe importé et celui que le moteur abaisse pour cette cible.
-double passes_fidelity(const ir::test::ModelBuilder& model, bool half, bool matrices) {
-  const ir::Graph before = ir::test::build(model);
-  ir::Graph after = before;
+double passes_fidelity(const kirari::lower::test::ModelBuilder& model, bool half, bool matrices) {
+  const kirari::lower::Graph before = kirari::lower::test::build(model);
+  kirari::lower::Graph after = before;
   const vk::net::Target target{.f16_storage = true, .matrix_units = matrices};
   require_ok(vk::net::engine_passes(after, "essai", half, target));
-  require_ok(ir::validate(after));
-  std::vector<ir::NamedValue> inputs;
-  for (const ir::TensorId id : before.inputs)
+  require_ok(kirari::lower::validate(after));
+  std::vector<kirari::lower::NamedValue> inputs;
+  for (const kirari::lower::TensorId id : before.inputs)
     inputs.push_back({.name = before.tensors[id].name, .value = smooth_input(before.tensors[id])});
-  const std::vector<ir::Value> want = run_reference(before, inputs);
-  const std::vector<ir::Value> got = run_reference(after, inputs);
+  const std::vector<kirari::lower::Value> want = run_reference(before, inputs);
+  const std::vector<kirari::lower::Value> got = run_reference(after, inputs);
   REQUIRE(got.size() == want.size());
   REQUIRE(got[0].dims == want[0].dims);
   return psnr_db(got[0].f, want[0].f);
@@ -70,9 +70,9 @@ double passes_fidelity(const ir::test::ModelBuilder& model, bool half, bool matr
 
 // Le bloc résiduel de RIFE : Conv, Mul par une constante par canal, Add de l'entrée, LeakyRelu, deux fois.
 // Le Mul se fond dans les poids de la Conv (fuse_conv_bias), arrondis en float16 dans un modèle float16.
-ir::test::ModelBuilder scaled_blocks(bool half, int channels = 8) {
-  ir::test::ModelBuilder m(17);
-  const std::int32_t type = half ? ir::onnx::kFloat16 : ir::onnx::kFloat;
+kirari::lower::test::ModelBuilder scaled_blocks(bool half, int channels = 8) {
+  kirari::lower::test::ModelBuilder m(17);
+  const std::int32_t type = half ? kirari::lower::onnx::kFloat16 : kirari::lower::onnx::kFloat;
   m.input("x", {1, channels, 12, 16}, type);
   std::string from = "x";
   for (std::size_t block = 0; block < 2; ++block) {
@@ -80,10 +80,12 @@ ir::test::ModelBuilder scaled_blocks(bool half, int channels = 8) {
     add_weight(m, "w" + tag, {channels, channels, 3, 3}, half, 81 + (3 * block), 0.15F);
     add_weight(m, "b" + tag, {channels}, half, 82 + (3 * block), 0.1F);
     add_weight(m, "beta" + tag, {1, channels, 1, 1}, half, 83 + (3 * block), 0.4F);
-    m.node("Conv", {from, "w" + tag, "b" + tag}, {"c" + tag}, {ir::test::attr_ints("pads", {1, 1, 1, 1})});
+    m.node("Conv", {from, "w" + tag, "b" + tag}, {"c" + tag},
+           {kirari::lower::test::attr_ints("pads", {1, 1, 1, 1})});
     m.node("Mul", {"c" + tag, "beta" + tag}, {"s" + tag});
     m.node("Add", {"s" + tag, from}, {"r" + tag});
-    m.node("LeakyRelu", {"r" + tag}, {block == 1 ? "y" : "l" + tag}, {ir::test::attr_float("alpha", 0.2F)});
+    m.node("LeakyRelu", {"r" + tag}, {block == 1 ? "y" : "l" + tag},
+           {kirari::lower::test::attr_float("alpha", 0.2F)});
     from = "l" + tag;
   }
   m.output("y", type);
@@ -119,19 +121,19 @@ TEST_CASE("Réseau : les passes du moteur gardent la sortie de RIFE et de SPAN e
 
 TEST_CASE("Réseau : les passes du moteur réécrivent la ConvTranspose pour les matrices coopératives",
           "[vk_backend][net][passes]") {
-  ir::Graph graph = ir::test::build(rife_like(false));
+  kirari::lower::Graph graph = kirari::lower::test::build(rife_like(false));
   require_ok(vk::net::engine_passes(graph, "essai", false, {.f16_storage = true, .matrix_units = true}));
-  CHECK(ir::test::count_ops(graph, ir::OpKind::ConvTranspose) == 0);
-  ir::Graph plain = ir::test::build(rife_like(false));
+  CHECK(kirari::lower::test::count_ops(graph, kirari::lower::OpKind::ConvTranspose) == 0);
+  kirari::lower::Graph plain = kirari::lower::test::build(rife_like(false));
   require_ok(vk::net::engine_passes(plain, "essai", false, {.f16_storage = true, .matrix_units = false}));
-  CHECK(ir::test::count_ops(plain, ir::OpKind::ConvTranspose) == 1);
+  CHECK(kirari::lower::test::count_ops(plain, kirari::lower::OpKind::ConvTranspose) == 1);
 }
 
 TEST_CASE(
     "RIFE Vulkan : les poids et le calcul passent en float avant les passes, interfaces FP16 inchangées",
     "[vk_backend][net][passes]") {
   const auto model = scaled_blocks(true, 11);
-  const auto before = ir::test::build(model);
+  const auto before = kirari::lower::test::build(model);
   auto stable = before;
   const vk::net::Target target{.f16_storage = true, .matrix_units = true};
   require_ok(vk::net::engine_passes(stable, "rife_v4.25", true, target));
@@ -141,15 +143,15 @@ TEST_CASE(
   const auto out = stable.outputs.front();
   CHECK(stable.tensors[in].name == before.tensors[before.inputs.front()].name);
   CHECK(stable.tensors[out].name == before.tensors[before.outputs.front()].name);
-  CHECK(stable.tensors[in].type == ir::DataType::F16);
-  CHECK(stable.tensors[out].type == ir::DataType::F16);
+  CHECK(stable.tensors[in].type == kirari::lower::DataType::F16);
+  CHECK(stable.tensors[out].type == kirari::lower::DataType::F16);
   for (std::size_t k = 0; k < stable.tensors.size(); ++k) {
-    if (k != in && k != out) CHECK(stable.tensors[k].type != ir::DataType::F16);
+    if (k != in && k != out) CHECK(stable.tensors[k].type != kirari::lower::DataType::F16);
   }
   // Le même réseau d'une autre famille ne change pas de politique.
   auto other = before;
   require_ok(vk::net::engine_passes(other, "autre", true, target));
-  CHECK(std::ranges::any_of(other.tensors, [](const ir::Tensor& t) {
-    return t.kind == ir::TensorKind::Constant && t.type == ir::DataType::F16;
+  CHECK(std::ranges::any_of(other.tensors, [](const kirari::lower::Tensor& t) {
+    return t.kind == kirari::lower::TensorKind::Constant && t.type == kirari::lower::DataType::F16;
   }));
 }

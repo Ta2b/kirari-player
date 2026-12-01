@@ -28,14 +28,14 @@ inline constexpr std::uint32_t kLoweringVersion = 12;
 
 // Variantes candidates d'un nœud, la première étant celle par défaut ; une seule pour les
 // opérations sans réglage. Refus OperatorUnknown : opérateur sans noyau Vulkan.
-std::expected<std::vector<KernelChoice>, Refusal> candidates(const ir::Graph& graph, std::size_t node,
+std::expected<std::vector<KernelChoice>, Refusal> candidates(const lower::Graph& graph, std::size_t node,
                                                              const Target& target);
 
 // Construit un programme nœud par nœud ; sert à lower() et à l'autotuner, qui chronomètre un
 // nœud seul. Avec des alias (net_alias.h), les copies qu'ils rendent inutiles ne sont pas émises.
 class Lowerer {
  public:
-  Lowerer(const ir::Graph& graph, const Target& target, std::vector<ir::Alias> aliases = {})
+  Lowerer(const lower::Graph& graph, const Target& target, std::vector<lower::Alias> aliases = {})
       : graph_(graph), target_(target), aliases_(std::move(aliases)) {}
 
   // Ajoute les dispatchs et les blobs du nœud. Refus : OperatorUnknown (opérateur sans
@@ -56,12 +56,12 @@ class Lowerer {
     Binding binding;
     Desc4 desc;
     std::uint32_t type = 0;
-    const ir::Tensor* tensor = nullptr;
+    const lower::Tensor* tensor = nullptr;
   };
 
-  std::expected<Bound, Refusal> bind(ir::TensorId id);
+  std::expected<Bound, Refusal> bind(lower::TensorId id);
   // La sortie du nœud est-elle une vue de sa première entrée (rien à émettre) ?
-  bool viewed(const ir::Node& node) const;
+  bool viewed(const lower::Node& node) const;
   std::uint32_t add_blob(std::vector<std::byte> bytes);
   std::expected<std::string, Refusal> shader(std::string_view base, std::span<const Bound> tensors) const;
   void emit(std::size_t node, std::string shader, std::vector<std::uint32_t> constants,
@@ -88,20 +88,20 @@ class Lowerer {
   std::expected<void, Refusal> conv_matrix_m8(std::size_t index, const KernelChoice& choice);
   std::expected<void, Refusal> conv_transpose(std::size_t index, const KernelChoice& choice);
 
-  const ir::Graph& graph_;
+  const lower::Graph& graph_;
   Target target_;
-  std::vector<ir::Alias> aliases_;
+  std::vector<lower::Alias> aliases_;
   Program program_;
-  std::map<ir::TensorId, std::uint32_t> constants_;  // constantes déjà rangées en blob
+  std::map<lower::TensorId, std::uint32_t> constants_;  // constantes déjà rangées en blob
 };
 
 // Le programme entier : un choix par nœud, dans l'ordre du graphe, avec les alias que
 // target.storage_alignment permet.
-std::expected<Program, Refusal> lower(const ir::Graph& graph, std::span<const KernelChoice> choices,
+std::expected<Program, Refusal> lower(const lower::Graph& graph, std::span<const KernelChoice> choices,
                                       const Target& target);
 
 // Les choix par défaut (premier candidat de chaque nœud).
-std::expected<std::vector<KernelChoice>, Refusal> default_choices(const ir::Graph& graph,
+std::expected<std::vector<KernelChoice>, Refusal> default_choices(const lower::Graph& graph,
                                                                   const Target& target);
 
 }  // namespace kirari::gpu::vk::net

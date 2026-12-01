@@ -4,7 +4,6 @@
 #include <cstdint>
 #include <string>
 
-#include "lower/gpu_ir_alias.h"
 #include "lower/ir.h"
 #include "lower/memory_plan.h"
 #include "lower/passes.h"

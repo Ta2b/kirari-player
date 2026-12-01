@@ -1,6 +1,6 @@
-// Les touches du lecteur (app/play/input.h) : chaque touche de core::Key se lit d'un code SDL (A24-04), et le
-// délai audio se lit aussi par la touche physique (A24-05).
-#include "app/play/input.h"
+// Les touches du lecteur (app/play/session/input.h) : chaque touche de core::Key se lit d'un code SDL
+// (A24-04), et le délai audio se lit aussi par la touche physique (A24-05).
+#include "app/play/session/input.h"
 
 #include <array>
 #include <set>

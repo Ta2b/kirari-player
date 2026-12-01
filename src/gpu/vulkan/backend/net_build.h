@@ -27,9 +27,9 @@ struct BuildRequest {
   std::filesystem::path onnx;
   std::string model_id;
   std::string model_sha256;
-  ir::Dims input_shape;  // NCHW de l'entrée d'un modèle à une entrée ; ceux à plusieurs sont figés
-  bool fp16 = true;      // false : tous les tenseurs en float
-  bool strict = false;   // la porte stricte (BackendOptions::strict_precision) : un autre artefact
+  lower::Dims input_shape;  // NCHW de l'entrée d'un modèle à une entrée ; ceux à plusieurs sont figés
+  bool fp16 = true;         // false : tous les tenseurs en float
+  bool strict = false;      // la porte stricte (BackendOptions::strict_precision) : un autre artefact
 };
 
 using BuildReport = std::function<void(float fraction, const std::string& stage)>;
@@ -41,7 +41,7 @@ std::expected<ArtifactData, Refusal> build_network(const BuildRequest& request, 
                                                    Autotuner* tuner, const BuildReport& report,
                                                    const std::stop_token& stop);
 // build_network sur un graphe déjà importé (prepare_imported).
-std::expected<ArtifactData, Refusal> build_imported(ir::Graph imported, const BuildRequest& request,
+std::expected<ArtifactData, Refusal> build_imported(lower::Graph imported, const BuildRequest& request,
                                                     const DeviceProfile& profile, Autotuner* tuner,
                                                     const BuildReport& report, const std::stop_token& stop);
 
@@ -50,16 +50,16 @@ std::expected<ArtifactData, Refusal> build_imported(ir::Graph imported, const Bu
 // retirés, réductions remontées. Ce que prepare_graph joue après l'inférence des formes ; kirari_onnx_info
 // --vulkan l'appelle aussi, pour décrire le graphe qui tourne (A44-10). fold_casts = false garde les Cast
 // entre flottants : le graphe reste exécutable par l'interpréteur, qui exige des types égaux (C44-01).
-std::expected<void, Refusal> engine_passes(ir::Graph& graph, const std::string& model_id, bool fp16,
+std::expected<void, Refusal> engine_passes(lower::Graph& graph, const std::string& model_id, bool fp16,
                                            const Target& target, bool fold_casts = true);
 
 // Le graphe d'un modèle importé, à cette forme, optimisé, dans la précision demandée. request.onnx est un
 // ONNX ou un paquet « .span8 » (net_span8.h, load_network_graph).
-std::expected<ir::Graph, Refusal> prepare_graph(const BuildRequest& request, const Target& target);
+std::expected<lower::Graph, Refusal> prepare_graph(const BuildRequest& request, const Target& target);
 // La même chose sur un graphe déjà importé (request.onnx n'est pas lu) : la dérivation du SPAN FP8 construit
 // ainsi les graphes d'un paquet en mémoire (vulkan_span_derive.cpp).
-std::expected<ir::Graph, Refusal> prepare_imported(ir::Graph imported, const BuildRequest& request,
-                                                   const Target& target);
+std::expected<lower::Graph, Refusal> prepare_imported(lower::Graph imported, const BuildRequest& request,
+                                                      const Target& target);
 
 // Hachages SPIR-V des shaders que le programme utilise, un par nom.
 std::vector<ShaderHash> shader_hashes(std::span<const Dispatch> dispatches);
@@ -67,7 +67,7 @@ std::vector<ShaderHash> shader_hashes(std::span<const Dispatch> dispatches);
 // Ce qui se vérifie sans ranger un seul poids : versions, appareil, shaders, graphe valide, un
 // choix par nœud parmi ses candidats d'aujourd'hui. Refus : DeviceMismatch (artefact d'un autre
 // appareil ou pilote), FormatVersion (autre abaissement, autres shaders, choix inconnu), ceux de
-// ir::validate et de candidates.
+// lower::validate et de candidates.
 std::expected<void, Refusal> check_artifact(const ArtifactData& data, const DeviceProfile& profile);
 
 // check_artifact, puis l'abaissement, qui doit refaire les dispatchs à l'identique. Refus : ceux

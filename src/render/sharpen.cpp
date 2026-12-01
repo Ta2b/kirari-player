@@ -1,3 +1,5 @@
+// Netteté (sharpen.h) : sharpen.hook lu par libplacebo, et les deux //!PARAM que le lecteur y règle
+// (sharpness, sharpen_linear).
 #include "render/sharpen.h"
 
 #include <algorithm>

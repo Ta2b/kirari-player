@@ -1,6 +1,6 @@
 // Le tour de boucle après un trou dans le temps (audit 3, C12-09) : veille annoncée, veille vue, gel de la
 // boucle sans pause, GPU refusé ou perdu au réveil.
-#include "app/play/after_gap.h"
+#include "app/play/player/after_gap.h"
 
 #include <cstdint>
 #include <expected>
@@ -10,8 +10,8 @@
 
 #include <catch2/catch_test_macros.hpp>
 
-#include "app/play/controls.h"
-#include "app/play/session.h"
+#include "app/play/session/session.h"
+#include "app/play/ui/controls.h"
 #include "doubles.h"
 #include "french_ui.h"
 

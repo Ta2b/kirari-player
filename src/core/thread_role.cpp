@@ -1,3 +1,5 @@
+// La place d'un thread face à la lecture (thread_role.h) : MMCSS sous Windows, nice et rtkit sous Linux,
+// classes de qualité de service sous macOS, et le nom de chaque thread pour le système.
 #include "core/thread_role.h"
 
 #include <array>
@@ -27,6 +29,8 @@
 
 namespace kirari {
 
+// --- Crochets et état partagé ---
+
 namespace {
 // Posé une fois au démarrage.
 // NOLINTNEXTLINE(cppcoreguidelines-avoid-non-const-global-variables)
@@ -41,8 +45,8 @@ std::array<std::atomic<bool>, 3> g_refusal_told{};
 #if defined(__linux__)
 // Le nice du thread principal avant sa hausse (C34-01) : sous Linux, la priorité est propre à chaque thread
 // mais un thread ou un processus créé l'hérite de son créateur. Sans cette valeur rendue à chaque thread de
-// module, la hausse du principal (nice -10, par SDL ou rtkit) passait à tous les threads créés ensuite et à
-// leurs enfants (trtexec, curl) : la hiérarchie lecture > reste > fond n'existait que sous Windows, où
+// module, la hausse du principal (nice -10, par SDL ou rtkit) passerait à tous les threads créés ensuite et
+// à leurs enfants (trtexec, curl) : la hiérarchie lecture > reste > fond n'existerait que sous Windows, où
 // MMCSS ne s'hérite pas. INT_MIN : pas de hausse posée, rien à rendre.
 // NOLINTNEXTLINE(cppcoreguidelines-avoid-non-const-global-variables)
 std::atomic<int> g_base_nice{INT_MIN};
@@ -74,6 +78,8 @@ bool refused(ThreadRole role, const char* what) noexcept {
   return false;
 }
 }  // namespace
+
+// --- Rôle et priorité ---
 
 void set_role_refusal_reporter(RoleRefusalReporter reporter) noexcept {
   g_refusal_reporter.store(reporter, std::memory_order_release);
@@ -156,6 +162,8 @@ void reserve_crash_stack() noexcept {
   SetThreadStackGuarantee(&guarantee);
 #endif
 }
+
+// --- Début de chaque thread de module ---
 
 namespace {
 

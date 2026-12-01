@@ -1,3 +1,5 @@
+// Empaquetage en étagères des pièces d'une image de sous-titres (atlas_packer.h) : les plus hautes
+// d'abord, l'atlas élargi jusqu'à ce que tout tienne.
 #include "subs/atlas_packer.h"
 
 #include <algorithm>

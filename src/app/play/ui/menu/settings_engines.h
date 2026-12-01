@@ -1,0 +1,35 @@
+// L'onglet Moteurs du menu des paramètres : le moteur de SPAN et RIFE parmi ceux installés
+// (engine_switch.h), l'écran des moteurs rouvert sans relancer le lecteur, les moteurs construits.
+#pragma once
+
+#include <optional>
+#include <string>
+#include <string_view>
+#include <vector>
+
+#include "app/play/session/input.h"
+#include "app/play/ui/menu/settings_panel.h"
+#include "core/engines.h"
+
+namespace kirari::app::play {
+
+// Le chemin tel que l'Explorateur le donne (« Copier comme chemin » met des guillemets) : blancs et
+// guillemets doubles de part et d'autre retirés (C23-08).
+std::string clean_folder_text(std::string_view typed);
+
+// Vidéo > Général, l'encadré Moteur : le moteur des réseaux (draft : choisi et pas encore appliqué, rien :
+// celui en service ; le pied du panneau pousse UseEngine à « Appliquer »), la carte de la lecture (gpu) et
+// « Installer d'autres moteurs » (OpenEngineScreen).
+void engine_section(const SettingsChoices& choices, std::optional<core::EngineId>& draft,
+                    std::vector<Input>& actions, std::string& gpu);
+// Vidéo > Général > Avancé : « Vitesse avant précision » (play.toml, engines.fast_precision), le dossier
+// d'installation (engines.install_dir ; folder, son champ de saisie) et les moteurs construits.
+void engines_advanced(const SettingsChoices& choices, std::string& engines_dir, FolderField& folder,
+                      bool& fast_precision);
+
+// En tête de Vidéo > Général : les étages que la chaîne joue sans eux (SPAN, interpolation refusés ou
+// annulés, cran ramené à Équilibre), l'interpolation coupée faute de carte (motion_cut.h) et « Réessayer »,
+// qui pousse RetryStages. Rien quand la chaîne demandée tourne.
+void stages_note(const SettingsChoices& choices, std::vector<Input>& actions);
+
+}  // namespace kirari::app::play

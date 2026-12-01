@@ -26,28 +26,28 @@
 using namespace kirari;
 using namespace kirari::gpu;
 using namespace kirari::gpu::vk::test;
-using ir::test::attr_int;
-using ir::test::attr_ints;
-using ir::test::attr_string;
-using ir::test::ModelBuilder;
+using kirari::lower::test::attr_int;
+using kirari::lower::test::attr_ints;
+using kirari::lower::test::attr_string;
+using kirari::lower::test::ModelBuilder;
 
 namespace {
 
 // SPAN en petit, en float16 : conv 3x3 + Relu, conv 3x3, résiduel, pixel shuffle x2.
 std::vector<std::byte> span_model(bool half) {
   ModelBuilder m;
-  const std::int32_t type = half ? ir::onnx::kFloat16 : ir::onnx::kFloat;
+  const std::int32_t type = half ? kirari::lower::onnx::kFloat16 : kirari::lower::onnx::kFloat;
   m.input("input", {1, 3, -1, -1}, type);
   const auto weight = [&](const std::string& name, std::vector<std::int64_t> dims, std::size_t seed,
                           float scale) {
     std::size_t count = 1;
     for (const std::int64_t d : dims) count *= static_cast<std::size_t>(d);
     const std::vector<float> v =
-        test_values(ir::DataType::F32, {static_cast<std::int64_t>(count)}, seed, -scale, scale).f;
+        test_values(kirari::lower::DataType::F32, {static_cast<std::int64_t>(count)}, seed, -scale, scale).f;
     if (half) {
-      m.initializer(ir::test::tensor_f16(name, dims, v));
+      m.initializer(kirari::lower::test::tensor_f16(name, dims, v));
     } else {
-      m.initializer(ir::test::tensor_f32(name, dims, v));
+      m.initializer(kirari::lower::test::tensor_f32(name, dims, v));
     }
   };
   weight("w1", {16, 3, 3, 3}, 1, 0.3F);
@@ -130,7 +130,8 @@ TEST_CASE("Backend : construction, chargement et enqueue d'un SPAN contre l'inte
   CHECK(engine->input_names()[0] == "input");
   CHECK(engine->output_names()[0] == "output");
 
-  const ir::Value x = test_values(half ? ir::DataType::F16 : ir::DataType::F32, {1, 3, 20, 28}, 7);
+  const kirari::lower::Value x =
+      test_values(half ? kirari::lower::DataType::F16 : kirari::lower::DataType::F32, {1, 3, 20, 28}, 7);
   auto in = require_value(backend->alloc_tensor(type, Shape{{1, 3, 20, 28}}));
   auto out = require_value(backend->alloc_tensor(type, Shape{{1, 3, 40, 56}}));
   kernels::RgbImage image(28, 20);
@@ -152,10 +153,11 @@ TEST_CASE("Backend : construction, chargement et enqueue d'un SPAN contre l'inte
   // La référence : l'interpréteur sur le même graphe optimisé.
   const vk::net::BuildRequest request{
       .onnx = model.onnx_path, .model_id = model.id, .input_shape = {1, 3, 20, 28}, .fp16 = half};
-  const ir::Graph graph = require_value(vk::net::prepare_graph(request, backend->profile().target));
-  const std::vector<ir::NamedValue> named{{"input", x}};
-  const std::vector<ir::Value> want = run_reference(graph, named);
-  ir::Value got_value{.type = want[0].type, .dims = want[0].dims};
+  const kirari::lower::Graph graph =
+      require_value(vk::net::prepare_graph(request, backend->profile().target));
+  const std::vector<kirari::lower::NamedValue> named{{"input", x}};
+  const std::vector<kirari::lower::Value> want = run_reference(graph, named);
+  kirari::lower::Value got_value{.type = want[0].type, .dims = want[0].dims};
   for (const auto& p : got.planes) got_value.f.insert(got_value.f.end(), p.data.begin(), p.data.end());
   require_close(got_value, want[0], half ? kFp16 : kFp32, "SPAN");
 
@@ -181,21 +183,23 @@ TEST_CASE("Backend : enqueue d'un graphe à onze sorties", "[vk_backend][backend
   auto backend = make_backend(dir.path() / "cache");
   constexpr int kOutputs = 11;
   ModelBuilder m;
-  m.input("input", {1, 3, -1, -1}, ir::onnx::kFloat);
+  m.input("input", {1, 3, -1, -1}, kirari::lower::onnx::kFloat);
   for (int k = 0; k < kOutputs; ++k) {
     const std::string w = std::format("w{}", k);
     const std::string b = std::format("b{}", k);
     const auto seed = static_cast<std::size_t>(k);
-    m.initializer(ir::test::tensor_f32(w, {3, 3, 1, 1}, test_values(ir::DataType::F32, {9}, 10 + seed).f));
-    m.initializer(ir::test::tensor_f32(b, {3}, test_values(ir::DataType::F32, {3}, 40 + seed).f));
+    m.initializer(kirari::lower::test::tensor_f32(
+        w, {3, 3, 1, 1}, test_values(kirari::lower::DataType::F32, {9}, 10 + seed).f));
+    m.initializer(
+        kirari::lower::test::tensor_f32(b, {3}, test_values(kirari::lower::DataType::F32, {3}, 40 + seed).f));
     m.node("Conv", {"input", w, b}, {std::format("out{}", k)});
-    m.output(std::format("out{}", k), ir::onnx::kFloat);
+    m.output(std::format("out{}", k), kirari::lower::onnx::kFloat);
   }
   const ModelSpec model = write_model(dir.path(), "wide_test", m.bytes(), TensorType::F32);
   auto engine = require_value(backend->load(build(*backend, model, shapes(6, 10))));
   REQUIRE(engine->output_names().size() == kOutputs);
 
-  const ir::Value x = test_values(ir::DataType::F32, {1, 3, 6, 10}, 3);
+  const kirari::lower::Value x = test_values(kirari::lower::DataType::F32, {1, 3, 6, 10}, 3);
   auto in = require_value(backend->alloc_tensor(TensorType::F32, Shape{{1, 3, 6, 10}}));
   kernels::RgbImage image(10, 6);
   for (std::size_t c = 0; c < 3; ++c) {
@@ -214,14 +218,15 @@ TEST_CASE("Backend : enqueue d'un graphe à onze sorties", "[vk_backend][backend
 
   const vk::net::BuildRequest request{
       .onnx = model.onnx_path, .model_id = model.id, .input_shape = {1, 3, 6, 10}, .fp16 = false};
-  const ir::Graph graph = require_value(vk::net::prepare_graph(request, backend->profile().target));
-  const std::vector<ir::NamedValue> named{{"input", x}};
-  const std::vector<ir::Value> want = run_reference(graph, named);
+  const kirari::lower::Graph graph =
+      require_value(vk::net::prepare_graph(request, backend->profile().target));
+  const std::vector<kirari::lower::NamedValue> named{{"input", x}};
+  const std::vector<kirari::lower::Value> want = run_reference(graph, named);
   REQUIRE(want.size() == kOutputs);
   for (std::size_t k = 0; k < want.size(); ++k) {
     const kernels::RgbImage got =
         rgb_from(read_tensor(*backend, outputs[k], 4U * 3 * 6 * 10), 10, 6, TensorType::F32);
-    ir::Value got_value{.type = want[k].type, .dims = want[k].dims};
+    kirari::lower::Value got_value{.type = want[k].type, .dims = want[k].dims};
     for (const auto& p : got.planes) got_value.f.insert(got_value.f.end(), p.data.begin(), p.data.end());
     require_close(got_value, want[k], kFp32, std::format("sortie {}", k));
   }

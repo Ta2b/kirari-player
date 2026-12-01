@@ -1,8 +1,8 @@
-// Le grade avant le warp (app/play/source_grade.h) face au grade de l'image affichée, sur le GPU : une image
-// intermédiaire est un mélange de pixels voisins de ses deux sources (lectures bilinéaires du warp, masque de
-// RIFE) ; le grade d'un mélange n'est pas le mélange des grades. L'écart se mesure ici en codes PQ 10 bits
-// sur des plans en mouvement : un panoramique, un zoom, et le fantôme d'un mouvement que le flot n'a pas
-// suivi (flot nul, deux images différentes mêlées à moitié), le pire cas.
+// Le grade avant le warp (app/play/chain/run/source_grade.h) face au grade de l'image affichée, sur le GPU :
+// une image intermédiaire est un mélange de pixels voisins de ses deux sources (lectures bilinéaires du warp,
+// masque de RIFE) ; le grade d'un mélange n'est pas le mélange des grades. L'écart se mesure ici en codes PQ
+// 10 bits sur des plans en mouvement : un panoramique, un zoom, et le fantôme d'un mouvement que le flot n'a
+// pas suivi (flot nul, deux images différentes mêlées à moitié), le pire cas.
 #include <algorithm>
 #include <array>
 #include <cmath>

@@ -1,0 +1,87 @@
+#include "app/play/session/chapters.h"
+
+#include <algorithm>
+#include <cctype>
+#include <format>
+#include <string_view>
+#include <vector>
+
+#include "app/play/i18n/i18n.h"
+#include "core/text.h"
+
+namespace kirari::app::play {
+
+std::optional<std::size_t> chapter_at(std::span<const ChapterMark> chapters, std::int64_t position_us) {
+  std::optional<std::size_t> found;
+  for (std::size_t k = 0; k < chapters.size(); ++k) {
+    if (chapters[k].start_us <= position_us) found = k;
+  }
+  return found;
+}
+
+std::optional<std::size_t> chapter_step(std::span<const ChapterMark> chapters, std::int64_t position_us,
+                                        int direction) {
+  if (chapters.empty()) return std::nullopt;
+  const std::optional<std::size_t> here = chapter_at(chapters, position_us);
+  if (direction > 0) {
+    const std::size_t next = here ? *here + 1 : 0;
+    return next < chapters.size() ? std::optional(next) : std::nullopt;
+  }
+  if (!here) return std::size_t{0};
+  if (position_us - chapters[*here].start_us > kChapterRestartUs || *here == 0) return here;
+  return *here - 1;
+}
+
+bool is_credits_chapter(const ChapterMark& chapter) {
+  std::string title = chapter.title;
+  title = core::ascii_lower(title);
+  // Le É capital (U+00C9) en é : la mise en minuscules ASCII le laisse, et « GÉNÉRIQUE » doit se reconnaître.
+  for (std::size_t at = title.find("\xC3\x89"); at != std::string::npos; at = title.find("\xC3\x89", at + 2))
+    title.replace(at, 2, "\xC3\xA9");
+  // Les mots du titre : lettres seules, « OP2 » donne « op ».
+  std::vector<std::string_view> words;
+  std::size_t at = 0;
+  while (at < title.size()) {
+    while (at < title.size() && std::isalpha(static_cast<unsigned char>(title[at])) == 0) ++at;
+    std::size_t end = at;
+    while (end < title.size() && std::isalpha(static_cast<unsigned char>(title[end])) != 0) ++end;
+    if (end > at) words.emplace_back(title.data() + at, end - at);
+    at = end;
+  }
+  // « Avant-générique », « Pre-credits », « Preview » : ce qui précède un générique n'en est pas un. « Pré »
+  // s'écrit « pr » une fois le é écarté du découpage en lettres ASCII (C14-03).
+  constexpr std::string_view kBefore[] = {"avant", "pre", "pr", "preview", "recap"};
+  // Les titres japonais (P3.82) : アバン (avant-générique) et 予告 (aperçu) n'en sont pas ; オープニング,
+  // エンディング et スタッフ (générique des crédits) en sont.
+  constexpr std::string_view kBeforeJa[] = {"アバン", "予告"};
+  constexpr std::string_view kCreditsJa[] = {"オープニング", "エンディング", "スタッフ"};
+  const auto contains = [&](std::string_view part) { return title.contains(part); };
+  if (std::ranges::any_of(
+          words,
+          [&](std::string_view word) { return std::ranges::find(kBefore, word) != std::end(kBefore); }) ||
+      std::ranges::any_of(kBeforeJa, contains))
+    return false;
+  constexpr std::string_view kWords[] = {"op",    "ed",      "opening", "ending",   "intro",
+                                         "outro", "credits", "credit",  "generique"};
+  return std::ranges::any_of(
+             words,
+             [&](std::string_view word) { return std::ranges::find(kWords, word) != std::end(kWords); }) ||
+         title.contains("générique") || std::ranges::any_of(kCreditsJa, contains);
+}
+
+std::optional<std::int64_t> credits_skip_target(std::span<const ChapterMark> chapters,
+                                                std::int64_t position_us, std::int64_t duration_us) {
+  const std::optional<std::size_t> here = chapter_at(chapters, position_us);
+  if (!here || !is_credits_chapter(chapters[*here])) return std::nullopt;
+  if (*here + 1 < chapters.size()) return chapters[*here + 1].start_us;
+  return duration_us > 0 ? std::optional(duration_us) : std::nullopt;
+}
+
+i18n::Translated chapter_label(std::span<const ChapterMark> chapters, std::size_t index) {
+  i18n::Translated label = i18n::ui_tr_format("Chapter {}/{}", index + 1, chapters.size());
+  if (index < chapters.size() && !chapters[index].title.empty())
+    label = label + i18n::Translated::data(" · " + chapters[index].title);
+  return label;
+}
+
+}  // namespace kirari::app::play

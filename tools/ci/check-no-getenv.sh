@@ -18,7 +18,7 @@ hits=$(git ls-files -z -- 'src/*' | KIRARI_ENV_NAMES="$names" xargs -0 perl -ne 
   if (/\/\/ env: banc\s*$/) {
     $scan =~ s{\bstd::getenv\(\s*"KIRARI_AB_[A-Z0-9_]+"\s*\)}{""};
   }
-  my $smooth = $ARGV =~ m{\Asrc/app/(?:main\.cpp|play/placebo_open\.cpp)\z}
+  my $smooth = $ARGV =~ m{\Asrc/app/(?:main\.cpp|play/screen/placebo_open\.cpp)\z}
             && /\/\/ env: pilote NVIDIA\s*$/;
   (my $code = $scan) =~ s{\x27(?:\\.|[^\x27\\])\x27}{}g;
   $code =~ s{"(?:\\.|[^"\\])*"}{""}g;

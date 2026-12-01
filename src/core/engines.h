@@ -1,4 +1,4 @@
-// Choix des moteurs au premier lancement, et depuis Paramètres > Moteurs.
+// Choix des moteurs au premier lancement, et depuis Paramètres > Moteurs (docs/moteurs.md).
 //
 // Seul Vulkan est livré partout ; les autres moteurs s'installent à la demande.
 // recommend_engines() rend la présélection, les badges et la raison de chaque
@@ -36,6 +36,9 @@ struct SystemInfo {
   std::vector<GpuInfo> gpus;  // le premier est le GPU de rendu
 };
 
+// Vulkan, livré partout, et TensorRT, le moteur NVIDIA hybride avec nos noyaux CUDA.
+// Les anciens moteurs sont reconnus et écartés sans bruit (retired_engine, model_index.h).
+// Tout GPU hors RTX passe par Vulkan (docs/moteurs.md).
 enum class EngineId : std::uint8_t {
   Vulkan,
   TensorRt,
@@ -56,10 +59,6 @@ enum class Badge : std::uint8_t {
   WindowsOnly,
   LinuxOnly,
 };
-
-// Vulkan, livré partout, et TensorRT, le moteur NVIDIA hybride avec nos noyaux CUDA.
-// Les anciens moteurs sont reconnus et écartés sans bruit (retired_engine, model_index.h).
-// Tout GPU hors RTX passe par Vulkan (docs/moteurs.md).
 
 // Pourquoi une ligne est présélectionnée, proposée ou grisée.
 enum class Reason : std::uint8_t {

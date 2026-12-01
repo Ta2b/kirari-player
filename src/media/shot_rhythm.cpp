@@ -1,3 +1,5 @@
+// Le rythme d'un plan (shot_rhythm.h) : par blocs de la grille, la part qui change d'une image à l'autre et
+// le grain de ce qui ne bouge pas, puis les moyennes du plan.
 #include "media/shot_rhythm.h"
 
 #include <algorithm>

@@ -1,4 +1,4 @@
-#include "app/play/i18n.h"
+#include "app/play/i18n/i18n.h"
 
 #include <algorithm>
 #include <filesystem>
@@ -14,7 +14,7 @@
 
 #include <catch2/catch_test_macros.hpp>
 
-#include "app/play/visible_error.h"
+#include "app/play/ui/visible_error.h"
 #include "french_ui.h"
 
 namespace kirari::app::play {

@@ -58,12 +58,13 @@ void require_f16(const NetRig& rig);
 
 // Le graphe exécuté sur l'appareil avec ces choix (ceux par défaut si vide), entrées dans
 // l'ordre de graph.inputs ; sorties en float dans l'ordre de graph.outputs.
-std::vector<ir::Value> run_on_device(NetRig& rig, const ir::Graph& graph,
-                                     std::span<const ir::NamedValue> inputs,
-                                     std::span<const net::KernelChoice> choices = {});
+std::vector<kirari::lower::Value> run_on_device(NetRig& rig, const kirari::lower::Graph& graph,
+                                                std::span<const kirari::lower::NamedValue> inputs,
+                                                std::span<const net::KernelChoice> choices = {});
 
 // L'interpréteur sur le même graphe.
-std::vector<ir::Value> run_reference(const ir::Graph& graph, std::span<const ir::NamedValue> inputs);
+std::vector<kirari::lower::Value> run_reference(const kirari::lower::Graph& graph,
+                                                std::span<const kirari::lower::NamedValue> inputs);
 
 // Écart toléré : |gpu − ref| ≤ atol + rtol × |ref| pour chaque élément ; le pire est rapporté.
 struct Tolerance {
@@ -74,14 +75,16 @@ inline constexpr Tolerance kFp32{.rtol = 1e-4F, .atol = 1e-5F};
 // float16 : chaque tenseur rangé arrondit à 2^-11 près ; quelques arrondis s'accumulent.
 inline constexpr Tolerance kFp16{.rtol = 8e-3F, .atol = 4e-3F};
 
-void require_close(const ir::Value& got, const ir::Value& want, Tolerance tolerance, const std::string& what);
+void require_close(const kirari::lower::Value& got, const kirari::lower::Value& want, Tolerance tolerance,
+                   const std::string& what);
 
 // Exécute et compare chaque sortie à l'interpréteur.
-void check_graph(NetRig& rig, const ir::Graph& graph, std::span<const ir::NamedValue> inputs,
-                 Tolerance tolerance, std::span<const net::KernelChoice> choices = {});
+void check_graph(NetRig& rig, const kirari::lower::Graph& graph,
+                 std::span<const kirari::lower::NamedValue> inputs, Tolerance tolerance,
+                 std::span<const net::KernelChoice> choices = {});
 
 // Valeurs déterministes de la forme donnée, dans [lo, hi[, arrondies en float16 si type F16.
-ir::Value test_values(ir::DataType type, const ir::Dims& dims, std::size_t seed, float lo = -1.0F,
-                      float hi = 1.0F);
+kirari::lower::Value test_values(kirari::lower::DataType type, const kirari::lower::Dims& dims,
+                                 std::size_t seed, float lo = -1.0F, float hi = 1.0F);
 
 }  // namespace kirari::gpu::vk::test

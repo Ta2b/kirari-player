@@ -12,8 +12,8 @@
 #include <string_view>
 #include <vector>
 
-#include "app/play/options.h"
-#include "app/play/updater.h"
+#include "app/play/player/options.h"
+#include "app/play/system/updater.h"
 #include "core/inflate.h"
 #include "core/model_index.h"
 #include "core/update_manifest.h"
@@ -43,7 +43,7 @@ std::string text_of(const std::uint8_t* data, std::size_t size) {
 int kirari::fuzz::onnx(const std::uint8_t* data, std::size_t size) {
   const std::vector<std::byte> bytes(reinterpret_cast<const std::byte*>(data),
                                      reinterpret_cast<const std::byte*>(data) + size);
-  (void)kirari::gpu::ir::load_onnx(bytes);
+  (void)kirari::lower::load_onnx(bytes);
   return 0;
 }
 

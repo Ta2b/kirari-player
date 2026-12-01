@@ -54,9 +54,9 @@ numéro de vblank. Chaque pièce se coupe seule (`--no-ring-watcher`, `--no-prec
 Les modules :
 - `core/present_ledger.h` : identifiants, appariement des retours (désordre, partiels), suspension sur file
   pleine, domaine de temps recalé toutes les 2 s quand le pilote ne date pas en CLOCK_MONOTONIC ;
-- `app/play/placebo_feedback.h` : la partie Vulkan (file de retour de 16, VkPresentTimingInfoEXT, relecture
+- `app/play/screen/placebo_feedback.h` : la partie Vulkan (file de retour de 16, VkPresentTimingInfoEXT, relecture
   par `vkGetPastPresentationTimingEXT` sans attente, `vkWaitForPresent2KHR` sondé à délai 0 au niveau Wait) ;
-- `app/play/placebo_wayland.h` : `wp_presentation` sur une file d'événements à nous, lecture sans attente ;
+- `app/play/screen/placebo_wayland.h` : `wp_presentation` sur une file d'événements à nous, lecture sans attente ;
   compilé seulement avec wayland-client et wayland-scanner.
 
 `--stats` gagne les colonnes `present_id`, `feedback_id`, `target_us`, `visible_us`, `vsync_k` et `level`
@@ -88,7 +88,7 @@ pour mise en file, mais ces pilotes ne rendent plus l'image. La date n'est plus 
 pleine (`PresentFeedback::wants_timing`) ; confirmé sur la RTX 4050 Laptop.
 
 Les essais `--debug --present=bare|poll|timing-plain` (`present_level.h`) ajoutent chacun une pièce à open, pour
-isoler la prochaine pièce fautive. Un garde (`src/app/play/present_watch.h`) surveille l'acquisition, la présentation et
+isoler la prochaine pièce fautive. Un garde (`src/app/play/session/present_watch.h`) surveille l'acquisition, la présentation et
 `swap_buffers` quand un retour de présentation est actif : un appel qui ne revient pas en 4 s se dit au
 journal (l'étape figée), `present-stall.txt` (à côté de `shaders.cache`) garde la carte et le pilote, une boîte
 prévient et le lecteur sort. Le lancement suivant présente comme `--present=open` sur cette carte et ce pilote ;

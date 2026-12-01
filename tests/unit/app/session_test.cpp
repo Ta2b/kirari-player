@@ -1,6 +1,6 @@
 // Session du thread main avec des doublures : amorce, horloge, images en retard, seek,
 // pause, sous-titres, fin de flux.
-#include "app/play/session.h"
+#include "app/play/session/session.h"
 
 #include <algorithm>
 #include <memory>

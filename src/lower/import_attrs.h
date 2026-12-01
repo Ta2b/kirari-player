@@ -7,7 +7,6 @@
 #include <string_view>
 
 #include "core/types.h"
-#include "lower/gpu_ir_alias.h"
 #include "lower/ir.h"
 #include "lower/onnx_model.h"
 

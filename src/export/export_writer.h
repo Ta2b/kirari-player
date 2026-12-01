@@ -1,7 +1,8 @@
 // L'écriture d'un export : les images converties par le rendu (YUV 4:2:0 en mémoire hôte, ou en
-// mémoire CUDA pour NVENC), encodées par l'encodeur matériel du GPU (encoder_choice.h) et écrites
-// en MKV avec tout ce que la source porte d'autre, copié tel quel : pistes audio et de sous-titres,
-// polices jointes, chapitres et métadonnées. FFmpeg reste hors de cet en-tête.
+// mémoire CUDA pour NVENC), encodées par le premier encodeur qui s'ouvre (encoder_choice.h : le matériel
+// du GPU d'abord), puis écrites dans un MKV, un MP4 ou un MOV (container.h) avec ce que la source porte
+// d'autre et que le conteneur accepte, copié tel quel : pistes audio et de sous-titres, polices jointes,
+// chapitres et métadonnées. FFmpeg reste hors de cet en-tête.
 //
 // Un thread « export » encode et écrit : push() lui confie une image sans la copier (l'encodeur lit
 // la mémoire de l'appelant, puis appelle release), finish() vide l'encodeur et clôt le fichier.
@@ -40,6 +41,8 @@ namespace kirari::exporter {
 class FrameEncoder;
 class Muxer;
 
+// --- Configuration ---
+
 // Profondeur de la file d'écriture par défaut (WriterConfig::queue_depth).
 inline constexpr std::size_t kDefaultQueueDepth = 4;
 
@@ -62,7 +65,7 @@ struct WriterConfig {
   // chaque image depuis l'hôte. nullptr : son propre appareil.
   AVBufferRef* vulkan_device = nullptr;
   // Images confiées et pas encore encodées : try_push refuse au-delà. 8 au profil « débit » de
-  // l'export (app/play/export_depth.h).
+  // l'export (app/play/export/export_depth.h).
   std::size_t queue_depth = kDefaultQueueDepth;
   // Images de l'encodeur (cuda_frames()) que l'appelant tient à la fois, rendues et pas encore
   // confiées (FrameExport : ses tampons) : le pool CUDA les compte en plus de la file.
@@ -73,6 +76,8 @@ struct WriterConfig {
   bool constant_rate = true;
 };
 
+// --- Cadence fixe ---
+
 // Plus longue suite de répétitions comblée (cinq minutes à 120 i/s) : un écart plus grand est un
 // saut d'horodatage de la source, pas une image tenue, et reste tel quel.
 inline constexpr std::int64_t kMaxRepeatRun = 36'000;
@@ -82,6 +87,8 @@ inline constexpr std::int64_t kMaxRepeatRun = 36'000;
 // plus proche : un écart de moins d'une période et demie ne répète rien. La k-ième répétition
 // tombe à previous_us + k × (next_us − previous_us) / (n + 1).
 std::int64_t repeats_between(std::int64_t previous_us, std::int64_t next_us, int fps_num, int fps_den);
+
+// --- Images et progression ---
 
 // Une image convertie, dans la disposition de l'encodeur ouvert (layout()). La mémoire reste à
 // l'appelant jusqu'à release, appelé une fois quand l'encodeur ne la lit plus, depuis n'importe
@@ -105,6 +112,8 @@ struct WriterProgress {
   std::int64_t repeated = 0;  // dont répétitions de la cadence fixe
   std::int64_t bytes = 0;     // octets écrits
 };
+
+// --- L'écriture ---
 
 class ExportWriter {
  public:

@@ -1,7 +1,7 @@
 // Rectangles salis de l'interface gardée (C24-01) : un titre en haut et une barre en bas restent deux bandes.
 #include <catch2/catch_test_macros.hpp>
 
-#include "app/play/placebo_imgui.h"
+#include "app/play/screen/placebo_imgui.h"
 
 namespace kirari::app::play {
 namespace {

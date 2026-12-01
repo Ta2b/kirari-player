@@ -59,7 +59,7 @@ struct TrackInfo {
 
   int width = 0;  // vidéo : taille logique du flux, sans recadrage ni arrondi
   int height = 0;
-  // Taille des pixels remis à la chaîne par wrap_frame (frame_data.cpp), éventuellement recadrés.
+  // Taille des pixels remis à la chaîne par to_decoded_frame (frame_data.cpp), éventuellement recadrés.
   constexpr int decoded_width() const { return chain_dimension(width); }
   constexpr int decoded_height() const { return chain_dimension(height); }
   constexpr bool decoded_crop() const { return decoded_width() != width || decoded_height() != height; }

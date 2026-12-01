@@ -1,5 +1,5 @@
 // Annuler / rétablir du panneau (settings_history.h) : ce que le lecteur change seul n'y entre pas.
-#include "app/play/settings_history.h"
+#include "app/play/ui/menu/settings_history.h"
 
 #include <catch2/catch_test_macros.hpp>
 

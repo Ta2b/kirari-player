@@ -15,6 +15,8 @@
 
 namespace kirari {
 
+// --- Horodatage ---
+
 // Horodatage inconnu, partout où un pts tient dans un std::int64_t (DecodedFrame, ring,
 // paquets). media traduit AV_NOPTS_VALUE de FFmpeg en kNoPts ; un module qui préfère
 // std::optional (core/cadence) passe par known_pts et pts_or_unknown, les deux seules
@@ -29,6 +31,8 @@ constexpr std::optional<std::int64_t> known_pts(std::int64_t pts_us) {
 constexpr std::int64_t pts_or_unknown(std::optional<std::int64_t> pts_us) {
   return pts_us.value_or(kNoPts);
 }
+
+// --- Format et couleur ---
 
 enum class PixelFormat : std::uint8_t {
   Nv12,       // 8 bits, chroma entrelacée
@@ -66,6 +70,8 @@ struct ColorInfo {
   ChromaSiting siting = ChromaSiting::Left;
   std::optional<HdrMetadata> hdr;
 };
+
+// --- Mémoire des pixels ---
 
 // Où vivent les pixels d'une image.
 enum class FrameMemory : std::uint8_t { Host, Cuda, Vulkan, D3d11, VaApi, VideoToolbox };
@@ -138,6 +144,8 @@ class FrameData {
   virtual std::shared_ptr<const void> native_pool() const { return nullptr; }
 };
 
+// --- Image décodée et livraison ---
+
 // Le repli de décodage travaille sur des dimensions paires (chroma 4:2:0, noyaux Vulkan et CUDA) : une
 // source impaire perd sa dernière colonne ou ligne à l'ingestion. TrackInfo garde sa dimension logique ;
 // seule la géométrie des pixels traités utilise cette conversion, dont le lecteur signale le recadrage.
@@ -156,7 +164,7 @@ struct DecodedFrame {
   std::uint32_t epoch = 0;       // incrémenté à chaque Flush ; une image d'une époque passée est jetée
   std::shared_ptr<const FrameData> data;
   // Abîmée au décodage (AV_FRAME_FLAG_CORRUPT, decode_error_flags) : montrée, mais ni reprise ni ancre de la
-  // reprise de SPAN (app/play/upscale_reuse.h).
+  // reprise de SPAN (app/play/chain/run/upscale_reuse.h).
   bool corrupt = false;
 };
 

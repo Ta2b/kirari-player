@@ -1,3 +1,5 @@
+// Lecture des fichiers SRT et en-tête ASS des pistes texte (srt.h). Le découpage suit le démultiplexeur
+// SRT de FFmpeg (libavformat/srtdec.c), celui de mpv : les horodatages délimitent les cues.
 #include "subs/srt.h"
 
 #include <format>
@@ -8,6 +10,8 @@
 
 namespace kirari::subs {
 namespace {
+
+// --- Lignes ---
 
 std::unexpected<Refusal> refuse_line(std::size_t line, std::string_view what, std::string_view text) {
   return std::unexpected(
@@ -46,6 +50,8 @@ std::vector<std::string_view> split_lines(std::string_view text) {
   }
   return lines;
 }
+
+// --- Horodatages ---
 
 // Entre min_digits et max_digits chiffres décimaux, consommés en tête de s.
 std::optional<int> take_number(std::string_view& s, std::size_t min_digits, std::size_t max_digits) {
@@ -98,6 +104,8 @@ std::optional<Timing> parse_timing(std::string_view line) {
   return Timing{*start, *end};
 }
 
+// --- Début d'une cue ---
+
 // Une ligne qui se donne pour un horodatage : un chiffre en tête et une flèche.
 // Bien ou mal formée, elle ouvre une cue ; mal formée, elle est refusée.
 bool looks_like_timing(std::string_view line) {
@@ -113,6 +121,8 @@ bool starts_cue(std::span<const std::string_view> lines, std::size_t i) {
 
 }  // namespace
 
+// --- En-tête des pistes texte ---
+
 std::string_view text_track_header() {
   return "[Script Info]\n"
          "ScriptType: v4.00+\n"
@@ -127,8 +137,8 @@ std::string_view text_track_header() {
          "Shadow, Alignment, MarginL, MarginR, MarginV, Encoding\n"
          // Le style des sous-titres français de Crunchyroll (script cr_fr : Trebuchet MS 22 sur 360 lignes,
          // gras, contour et ombre noirs de 1, marge basse de 25), avec Gandhi Sans élargie de 5 % à la place
-         // de Trebuchet MS, propriétaire. Le lecteur joint la police (app/play/subtitle_fonts.h) ; sans elle,
-         // libass prend sa police par défaut.
+         // de Trebuchet MS, propriétaire. Le lecteur joint la police (app/play/session/subtitle_fonts.h) ;
+         // sans elle, libass prend sa police par défaut.
          "Style: Default,Gandhi Sans,22,&H00FFFFFF,&H000000FF,&H00000000,&H00000000,"
          "-1,0,0,0,105,100,0,0,1,1,1,2,2,2,25,1\n"
          "\n"
@@ -136,14 +146,15 @@ std::string_view text_track_header() {
          "Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n";
 }
 
+// --- Découpage du fichier ---
+
 std::expected<std::vector<SrtCue>, Refusal> parse_srt(std::string_view file,
                                                       std::vector<std::string>* skipped) {
   if (file.starts_with("\xEF\xBB\xBF")) file.remove_prefix(3);
   const std::vector<std::string_view> lines = split_lines(file);
 
-  // Comme le démultiplexeur SRT de FFmpeg, que le lecteur actuel utilise : les
-  // horodatages délimitent les cues. Le texte court jusqu'à la cue suivante,
-  // même sans ligne vide avant son numéro ; ses lignes vides sont écartées.
+  // Le texte d'une cue court jusqu'à la cue suivante, même sans ligne vide avant son numéro ; ses
+  // lignes vides sont écartées.
   std::vector<SrtCue> cues;
   std::vector<std::string> skipped_lines;
   std::size_t i = 0;

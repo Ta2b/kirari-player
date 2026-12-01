@@ -1,3 +1,4 @@
+// Dernier étage avant le matériel (shaper.h) : rampe de gain, fondu d'entrée, limiteur doux.
 #include "audio/shaper.h"
 
 #include <algorithm>

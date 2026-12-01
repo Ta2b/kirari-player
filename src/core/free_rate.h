@@ -15,7 +15,7 @@
 //   image perdue, au plus × 2) ; elle ne se relâche qu'après 1 s sans perte, puis lentement (3 s).
 // - Aucun repli : une paire que l'écart réduit à sa source laisse l'image d'origine à l'écran, et l'image
 //   interpolée revient dès que le GPU suit. Couper RIFE qui ne suit plus du tout est l'affaire du lecteur
-//   (app/play/motion_cut.h).
+//   (app/play/chain/run/motion_cut.h).
 // - Mouvement fort anticipé : une paire en mouvement fort coûte bien plus par image (RIFE à chaque instant au
 //   lieu du milieu et des poses). Son temps de service se mesure à part, et le lecteur, qui sait une paire à
 //   l'avance qu'elle sera lourde, planifie son écart sur ce temps-là, avant que la chaîne ne décroche. Sans
@@ -50,8 +50,9 @@ class FreeRate {
   static constexpr std::int64_t kSettleUs = 1'200'000;  // après seek ou reprise : mesures ignorées
   // Le démarrage, après l'activation du mode (moteurs qui chauffent) : pertes et paires affamées ignorées ;
   // le temps de service y suit chaque mesure à moitié dans les deux sens (kStartFollow), une mesure bornée à
-  // kStartCapUs par image. Ignorées comme après un seek, les mesures laissaient 5 s à deux images par paire :
-  // 48 i/s au plancher du VRR au lieu de 165, une dizaine d'images par seconde de moins sur une minute.
+  // kStartCapUs par image. Ignorées comme après un seek, les mesures laisseraient 5 s à deux images par
+  // paire : 48 i/s au plancher du VRR au lieu de 165, une dizaine d'images par seconde de moins sur une
+  // minute.
   static constexpr std::int64_t kStartUs = 5'000'000;
   static constexpr double kStartFollow = 0.5;
   static constexpr std::int64_t kStartCapUs = 20'000;  // l'écart d'une demi-paire à 24 i/s, comme sans mesure

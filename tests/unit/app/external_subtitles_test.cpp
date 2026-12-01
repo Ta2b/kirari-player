@@ -1,4 +1,4 @@
-#include "app/play/external_subtitles.h"
+#include "app/play/session/external_subtitles.h"
 
 #include <algorithm>
 #include <fstream>

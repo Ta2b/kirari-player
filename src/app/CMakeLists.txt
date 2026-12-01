@@ -6,17 +6,95 @@
 # threads source, gpu, audio et subs, horloge audio maîtresse).
 kirari_add_module(app
   SOURCES
-    play/prebuilt_bundle.cpp
-    play/auto_bench.cpp play/auto_bench_run.cpp play/machine_calibration.cpp play/settings_bench_results.cpp play/bench_steps.cpp play/span_auto.cpp play/auto_config.cpp play/auto_watch.cpp play/backend_library.cpp play/bench_events.cpp play/pumped_task.cpp play/single_instance.cpp play/bridges.cpp play/subtitle_lead.cpp play/edition_plan.cpp play/build_progress.cpp play/chain.cpp play/chain_hdr.cpp play/chain_shots.cpp play/chain_setup.cpp play/chain_half.cpp play/chain_rife.cpp play/chain_gmfss.cpp play/chain_temporal.cpp play/chain_shot_plan.cpp play/temporal_fix_model.cpp play/chain_stats.cpp play/look_catalog.cpp play/model_choice.cpp play/anime4k_choice.cpp play/chain_upscaler.cpp play/chapters.cpp play/controls.cpp play/controls_draw.cpp play/controls_icons.cpp play/crash_dump.cpp play/problem_report.cpp play/settings_changes.cpp play/chain_shape.cpp play/default_player.cpp play/data_dirs.cpp play/legacy_dirs.cpp play/derived_model.cpp play/span_derive.cpp play/span_commit.cpp play/span_fp16_engine.cpp play/span_int8.cpp play/display_edid.cpp play/drba_model.cpp play/gmfss_model.cpp play/engine_build.cpp play/episodes.cpp play/engine_downloads.cpp play/engine_install.cpp play/engine_cuda_arch.cpp play/engine_space.cpp play/engine_retry.cpp play/engine_vendor.cpp play/engine_versions.cpp play/engine_online.cpp play/engine_screen.cpp play/engine_switch.cpp play/ed25519.cpp play/engine_tools.cpp play/updater.cpp play/updater_state.cpp play/export_job.cpp play/export_run.cpp play/export_sink.cpp play/first_run.cpp play/first_run_wizard.cpp play/wizard.cpp play/gpu_tier.cpp "${CMAKE_CURRENT_BINARY_DIR}/gpu_tiers_data.cpp" play/home_screen.cpp play/host_choices.cpp play/i18n.cpp play/i18n_fr.cpp play/i18n_fr_settings.cpp play/i18n_fr_image.cpp play/i18n_fr_sound.cpp play/i18n_fr_menu.cpp play/i18n_fr_system.cpp play/i18n_fr_wizard.cpp play/i18n_fr_messages.cpp play/i18n_fr_stats.cpp play/i18n_fr_visible.cpp play/home_view.cpp play/host_facts.cpp play/window_vrr.cpp play/system_peak.cpp play/system_language.cpp play/release_refresh.cpp play/resource_usage.cpp play/display_probe.cpp play/display_follow.cpp play/display_gpu.cpp play/player_probe.cpp play/invalid_copies.cpp play/chain_retreat.cpp play/player_notices.cpp
-
-
-    play/external_subtitles.cpp play/frame_queue.cpp play/frame_stats.cpp play/gpu_telemetry.cpp play/input.cpp play/motion_model.cpp play/motion_cut.cpp play/options.cpp play/options_usage.cpp play/osd_text.cpp play/pipeline.cpp
-    play/placebo_export.cpp play/placebo_export_vulkan.cpp play/placebo_grade.cpp play/placebo_imgui.cpp play/placebo_open.cpp play/placebo_cache.cpp play/placebo_present.cpp play/placebo_feedback.cpp play/placebo_wayland.cpp play/wayland_activation.cpp play/wayland_output.cpp play/ring_watcher.cpp play/placebo_overlays.cpp play/placebo_ring.cpp play/placebo_source_grade.cpp play/placebo_offscreen.cpp play/placebo_screen.cpp
-    play/placebo_snapshot.cpp play/present_watch.cpp play/player.cpp play/player_engines.cpp play/player_run.cpp play/player_after.cpp play/latest_writer.cpp play/loop_wait.cpp
-
-    play/anime_shots.cpp play/gpu_profile_out.cpp play/display_contract.cpp play/cut_book.cpp play/shot_plan.cpp play/pair_marks.cpp play/user_keys.cpp play/resume.cpp
-    play/present_stats.cpp play/ring_stage.cpp play/drba_fused_choice.cpp play/rife_fused_choice.cpp play/rife_plan.cpp play/scripted_input.cpp play/session.cpp play/session_steps.cpp play/sleep_watch.cpp play/relaunch_target.cpp play/update_thread.cpp play/stage_fallback.cpp play/chain_choices.cpp play/session_subtitles.cpp play/session_osd.cpp play/session_display.cpp play/settings.cpp play/settings_options.cpp play/settings_toml.cpp play/interp_retired.cpp play/settings_format.cpp play/settings_history.cpp play/settings_toml_lenient.cpp play/settings_merge.cpp play/panel_tip.cpp play/loading_settings.cpp play/settings_pages.cpp play/settings_motion_tab.cpp play/settings_chain_tabs.cpp play/settings_upscale_level.cpp play/settings_color_tabs.cpp play/settings_engines.cpp play/settings_export.cpp play/settings_languages.cpp play/card_advice.cpp play/panel_size.cpp play/settings_panel.cpp play/settings_sound.cpp play/settings_system.cpp play/subtitle_queue.cpp play/tracks.cpp play/ui.cpp play/ui_fonts.cpp "${CMAKE_CURRENT_BINARY_DIR}/ui_font_data.cpp" play/subtitle_fonts.cpp "${CMAKE_CURRENT_BINARY_DIR}/gandhi_sans_regular.cpp" "${CMAKE_CURRENT_BINARY_DIR}/gandhi_sans_italic.cpp" "${CMAKE_CURRENT_BINARY_DIR}/gandhi_sans_bold.cpp" "${CMAKE_CURRENT_BINARY_DIR}/gandhi_sans_bold_italic.cpp" play/mapped_file.cpp play/relaunch_args.cpp play/launch_data.cpp
-    play/upscale_ahead.cpp play/upscale_gmfss.cpp play/upscale_half.cpp play/upscale_drba.cpp play/upscale_early.cpp play/upscale_late.cpp play/upscale_fate.cpp play/upscale_motion.cpp play/upscale_smooth.cpp play/upscale_temporal.cpp play/upscale_shot.cpp play/temporal_window.cpp play/upscale_stage.cpp play/upscale_start.cpp play/upscale_span.cpp play/upscale_reuse.cpp play/upscale_tiles.cpp play/vulkan_share.cpp play/wiring.cpp play/sleep_notice.cpp play/after_gap.cpp play/player_machine.cpp play/cadence_watch.cpp
+    # player/ : le processus et ses fils (lancement, options, câblage, boucle)
+    play/player/after_gap.cpp play/player/bridges.cpp play/player/crash_dump.cpp play/player/gpu_profile_out.cpp
+    play/player/gpu_telemetry.cpp play/player/latest_writer.cpp play/player/launch_data.cpp
+    play/player/mapped_file.cpp play/player/options.cpp play/player/options_usage.cpp play/player/pipeline.cpp
+    play/player/player.cpp play/player/player_after.cpp play/player/player_engines.cpp
+    play/player/player_machine.cpp play/player/player_notices.cpp play/player/player_probe.cpp
+    play/player/player_run.cpp play/player/problem_report.cpp play/player/pumped_task.cpp
+    play/player/relaunch_args.cpp play/player/relaunch_target.cpp play/player/resource_usage.cpp
+    play/player/single_instance.cpp play/player/sleep_notice.cpp play/player/sleep_watch.cpp
+    play/player/wiring.cpp
+    # session/ : la lecture vue du fil main (images, présentation, pistes, entrées)
+    play/session/cadence_watch.cpp play/session/chapters.cpp play/session/edition_plan.cpp
+    play/session/episodes.cpp play/session/external_subtitles.cpp play/session/frame_queue.cpp
+    play/session/frame_stats.cpp play/session/input.cpp play/session/loop_wait.cpp play/session/osd_text.cpp
+    play/session/present_stats.cpp play/session/present_watch.cpp play/session/resume.cpp
+    play/session/scripted_input.cpp play/session/session.cpp play/session/session_display.cpp
+    play/session/session_osd.cpp play/session/session_steps.cpp play/session/session_subtitles.cpp
+    play/session/subtitle_fonts.cpp play/session/subtitle_lead.cpp play/session/subtitle_queue.cpp
+    play/session/tracks.cpp play/session/user_keys.cpp "${CMAKE_CURRENT_BINARY_DIR}/gandhi_sans_bold.cpp"
+    "${CMAKE_CURRENT_BINARY_DIR}/gandhi_sans_bold_italic.cpp" "${CMAKE_CURRENT_BINARY_DIR}/gandhi_sans_italic.cpp"
+    "${CMAKE_CURRENT_BINARY_DIR}/gandhi_sans_regular.cpp"
+    # chain/plan/ : la chaîne décidée (moteurs, modèles, choix selon la source et la carte)
+    play/chain/plan/anime4k_choice.cpp play/chain/plan/anime_shots.cpp play/chain/plan/auto_config.cpp
+    play/chain/plan/card_advice.cpp play/chain/plan/chain_choices.cpp play/chain/plan/chain_shape.cpp
+    play/chain/plan/cut_book.cpp play/chain/plan/drba_fused_choice.cpp play/chain/plan/gpu_tier.cpp
+    play/chain/plan/host_choices.cpp play/chain/plan/host_facts.cpp play/chain/plan/interp_retired.cpp
+    play/chain/plan/model_choice.cpp play/chain/plan/motion_model.cpp play/chain/plan/rife_fused_choice.cpp
+    play/chain/plan/shot_plan.cpp "${CMAKE_CURRENT_BINARY_DIR}/gpu_tiers_data.cpp"
+    # chain/run/ : la chaîne qui tourne image par image (étages, anneaux, interpolation)
+    play/chain/run/chain.cpp play/chain/run/chain_gmfss.cpp play/chain/run/chain_half.cpp
+    play/chain/run/chain_hdr.cpp play/chain/run/chain_retreat.cpp play/chain/run/chain_rife.cpp
+    play/chain/run/chain_setup.cpp play/chain/run/chain_shot_plan.cpp play/chain/run/chain_shots.cpp
+    play/chain/run/chain_stats.cpp play/chain/run/chain_temporal.cpp play/chain/run/chain_upscaler.cpp
+    play/chain/run/motion_cut.cpp play/chain/run/pair_marks.cpp play/chain/run/rife_plan.cpp
+    play/chain/run/ring_stage.cpp play/chain/run/ring_watcher.cpp play/chain/run/stage_fallback.cpp
+    play/chain/run/temporal_window.cpp play/chain/run/upscale_ahead.cpp play/chain/run/upscale_drba.cpp
+    play/chain/run/upscale_early.cpp play/chain/run/upscale_fate.cpp play/chain/run/upscale_gmfss.cpp
+    play/chain/run/upscale_half.cpp play/chain/run/upscale_late.cpp play/chain/run/upscale_motion.cpp
+    play/chain/run/upscale_reuse.cpp play/chain/run/upscale_shot.cpp play/chain/run/upscale_smooth.cpp
+    play/chain/run/upscale_span.cpp play/chain/run/upscale_stage.cpp play/chain/run/upscale_start.cpp
+    play/chain/run/upscale_temporal.cpp play/chain/run/upscale_tiles.cpp
+    # screen/ : l'écran (libplacebo, Wayland, écran physique, VRR)
+    play/screen/display_contract.cpp play/screen/display_edid.cpp play/screen/display_follow.cpp
+    play/screen/display_gpu.cpp play/screen/display_probe.cpp play/screen/look_catalog.cpp
+    play/screen/placebo_cache.cpp play/screen/placebo_feedback.cpp play/screen/placebo_grade.cpp
+    play/screen/placebo_imgui.cpp play/screen/placebo_offscreen.cpp play/screen/placebo_open.cpp
+    play/screen/placebo_overlays.cpp play/screen/placebo_present.cpp play/screen/placebo_ring.cpp
+    play/screen/placebo_screen.cpp play/screen/placebo_snapshot.cpp play/screen/placebo_source_grade.cpp
+    play/screen/placebo_wayland.cpp play/screen/system_peak.cpp play/screen/vulkan_share.cpp
+    play/screen/wayland_activation.cpp play/screen/wayland_output.cpp play/screen/window_vrr.cpp
+    # ui/ : ce qu'on dessine (contrôles, accueil, assistant, erreurs visibles)
+    play/ui/build_progress.cpp play/ui/controls.cpp play/ui/controls_draw.cpp play/ui/controls_icons.cpp
+    play/ui/engine_screen.cpp play/ui/first_run.cpp play/ui/first_run_wizard.cpp play/ui/home_screen.cpp
+    play/ui/home_view.cpp play/ui/loading_settings.cpp play/ui/ui.cpp play/ui/ui_fonts.cpp play/ui/wizard.cpp
+    "${CMAKE_CURRENT_BINARY_DIR}/ui_font_data.cpp"
+    # ui/menu/ : le menu des paramètres
+    play/ui/menu/panel_size.cpp play/ui/menu/panel_tip.cpp play/ui/menu/settings_bench_results.cpp
+    play/ui/menu/settings_chain_tabs.cpp play/ui/menu/settings_color_tabs.cpp play/ui/menu/settings_engines.cpp
+    play/ui/menu/settings_export.cpp play/ui/menu/settings_history.cpp play/ui/menu/settings_languages.cpp
+    play/ui/menu/settings_motion_tab.cpp play/ui/menu/settings_pages.cpp play/ui/menu/settings_panel.cpp
+    play/ui/menu/settings_sound.cpp play/ui/menu/settings_system.cpp play/ui/menu/settings_upscale_level.cpp
+    # i18n/ : les traductions
+    play/i18n/i18n.cpp play/i18n/i18n_fr.cpp play/i18n/i18n_fr_image.cpp play/i18n/i18n_fr_menu.cpp
+    play/i18n/i18n_fr_messages.cpp play/i18n/i18n_fr_settings.cpp play/i18n/i18n_fr_sound.cpp
+    play/i18n/i18n_fr_stats.cpp play/i18n/i18n_fr_system.cpp play/i18n/i18n_fr_visible.cpp
+    play/i18n/i18n_fr_wizard.cpp play/i18n/system_language.cpp
+    # settings/ : play.toml et les dossiers
+    play/settings/data_dirs.cpp play/settings/invalid_copies.cpp play/settings/legacy_dirs.cpp
+    play/settings/settings.cpp play/settings/settings_changes.cpp play/settings/settings_format.cpp
+    play/settings/settings_merge.cpp play/settings/settings_options.cpp play/settings/settings_toml.cpp
+    play/settings/settings_toml_lenient.cpp
+    # engines/ : installer, construire et dériver les moteurs
+    play/engines/backend_library.cpp play/engines/derived_model.cpp play/engines/drba_model.cpp
+    play/engines/engine_build.cpp play/engines/engine_cuda_arch.cpp play/engines/engine_downloads.cpp
+    play/engines/engine_install.cpp play/engines/engine_online.cpp play/engines/engine_retry.cpp
+    play/engines/engine_space.cpp play/engines/engine_switch.cpp play/engines/engine_tools.cpp
+    play/engines/engine_vendor.cpp play/engines/engine_versions.cpp play/engines/gmfss_model.cpp
+    play/engines/prebuilt_bundle.cpp play/engines/release_refresh.cpp play/engines/span_auto.cpp
+    play/engines/span_commit.cpp play/engines/span_derive.cpp play/engines/span_fp16_engine.cpp
+    play/engines/span_int8.cpp play/engines/temporal_fix_model.cpp
+    # bench/ : la calibration
+    play/bench/auto_bench.cpp play/bench/auto_bench_run.cpp play/bench/bench_events.cpp play/bench/bench_steps.cpp
+    play/bench/machine_calibration.cpp
+    # export/ : l'export
+    play/export/export_job.cpp play/export/export_run.cpp play/export/export_sink.cpp
+    play/export/placebo_export.cpp play/export/placebo_export_vulkan.cpp
+    # system/ : lecteur par défaut et mises à jour
+    play/system/default_player.cpp play/system/ed25519.cpp play/system/update_thread.cpp play/system/updater.cpp
+    play/system/updater_state.cpp
   DEPS kirari::core kirari::core_log kirari::core_os kirari::media kirari::gpu kirari::gpu_span_fp8 kirari::gpu_span_fp8_onnx kirari::prepare kirari::audio kirari::subs
        kirari::render kirari::export
   PRIVATE_DEPS kirari::av kirari::dep::ffmpeg kirari::dep::placebo kirari::dep::sdl3 kirari::dep::spdlog kirari::dep::vulkan
@@ -26,7 +104,7 @@ add_custom_command(
   OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/gpu_tiers_data.cpp"
   COMMAND "${CMAKE_COMMAND}" "-DOUTPUT=${CMAKE_CURRENT_BINARY_DIR}/gpu_tiers_data.cpp"
           "-DINPUT=${PROJECT_SOURCE_DIR}/data/gpu_tiers.toml" -DNAME=kGpuTiersToml -DNAMESPACE=kirari::app::play
-          "-DHEADER=app/play/gpu_tier.h" -P "${CMAKE_CURRENT_SOURCE_DIR}/play/embed_text.cmake"
+          "-DHEADER=app/play/chain/plan/gpu_tier.h" -P "${CMAKE_CURRENT_SOURCE_DIR}/play/embed_text.cmake"
   DEPENDS "${PROJECT_SOURCE_DIR}/data/gpu_tiers.toml" "${CMAKE_CURRENT_SOURCE_DIR}/play/embed_text.cmake"
   COMMENT "Embarque data/gpu_tiers.toml"
   VERBATIM)
@@ -35,7 +113,7 @@ add_custom_command(
   OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/ui_font_data.cpp"
   COMMAND "${CMAKE_COMMAND}" "-DOUTPUT=${CMAKE_CURRENT_BINARY_DIR}/ui_font_data.cpp"
           "-DINPUT=${PROJECT_SOURCE_DIR}/third_party/inter/Inter-Regular.ttf" -DNAME=kUiFontTtf
-          -DNAMESPACE=kirari::app::play "-DHEADER=app/play/ui_fonts.h" -P "${CMAKE_CURRENT_SOURCE_DIR}/play/embed_text.cmake"
+          -DNAMESPACE=kirari::app::play "-DHEADER=app/play/ui/ui_fonts.h" -P "${CMAKE_CURRENT_SOURCE_DIR}/play/embed_text.cmake"
   DEPENDS "${PROJECT_SOURCE_DIR}/third_party/inter/Inter-Regular.ttf" "${CMAKE_CURRENT_SOURCE_DIR}/play/embed_text.cmake"
   COMMENT "Embarque third_party/inter/Inter-Regular.ttf"
   VERBATIM)
@@ -47,7 +125,7 @@ foreach(kirari_style IN ITEMS "regular;Regular" "italic;Italic" "bold;Bold" "bol
     OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/gandhi_sans_${kirari_file}.cpp"
     COMMAND "${CMAKE_COMMAND}" "-DOUTPUT=${CMAKE_CURRENT_BINARY_DIR}/gandhi_sans_${kirari_file}.cpp"
             "-DINPUT=${PROJECT_SOURCE_DIR}/third_party/gandhi-sans/GandhiSans-${kirari_name}.otf"
-            -DNAME=kGandhiSans${kirari_name} -DNAMESPACE=kirari::app::play "-DHEADER=app/play/subtitle_fonts.h"
+            -DNAME=kGandhiSans${kirari_name} -DNAMESPACE=kirari::app::play "-DHEADER=app/play/session/subtitle_fonts.h"
             -P "${CMAKE_CURRENT_SOURCE_DIR}/play/embed_text.cmake"
     DEPENDS "${PROJECT_SOURCE_DIR}/third_party/gandhi-sans/GandhiSans-${kirari_name}.otf"
             "${CMAKE_CURRENT_SOURCE_DIR}/play/embed_text.cmake"
@@ -61,7 +139,7 @@ if(WIN32)
   target_link_libraries(kirari_app PRIVATE setupapi dxgi advapi32 shell32 shlwapi winmm user32 dbghelp winhttp ole32)
 endif()
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
-  target_sources(kirari_app PRIVATE play/engine_vendor_deb.cpp)
+  target_sources(kirari_app PRIVATE play/engines/engine_vendor_deb.cpp)
   target_link_libraries(kirari_app PRIVATE kirari::dep::lzma)
 endif()
 # wp_presentation (placebo_wayland.cpp) et xdg_activation_v1 (wayland_activation.cpp, C34-15) : le code

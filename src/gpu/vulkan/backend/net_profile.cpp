@@ -66,7 +66,7 @@ std::string format_profile(const ProfileReport& report) {
   return text;
 }
 
-std::vector<NodeTime> summarize_nodes(const ir::Graph& graph, std::span<const Dispatch> dispatches,
+std::vector<NodeTime> summarize_nodes(const lower::Graph& graph, std::span<const Dispatch> dispatches,
                                       std::span<const ProfileRun> runs) {
   std::vector<NodeTime> nodes;
   if (runs.empty()) return nodes;
@@ -79,8 +79,8 @@ std::vector<NodeTime> summarize_nodes(const ir::Graph& graph, std::span<const Di
     if (fresh) {
       NodeTime row{.node = d.node};
       if (d.node < graph.nodes.size()) {
-        const ir::Node& n = graph.nodes[d.node];
-        row.op = std::string(ir::name(n.op));
+        const lower::Node& n = graph.nodes[d.node];
+        row.op = std::string(lower::name(n.op));
         if (!n.outputs.empty() && n.outputs[0] < graph.tensors.size()) {
           row.output = graph.tensors[n.outputs[0]].name;
           row.dims = graph.tensors[n.outputs[0]].dims;
@@ -112,24 +112,24 @@ std::string format_node_profile(std::span<const NodeTime> nodes) {
                       "ms", "part");
   for (const NodeTime& n : nodes) {
     text += std::format("{:>5} {:<13} {:<20} {:<44} {:>10.3f} {:>6.1f}%  {}\n", n.node, n.op,
-                        ir::format_dims(n.dims), n.shaders, n.ms, 100.0 * n.share, n.output);
+                        lower::format_dims(n.dims), n.shaders, n.ms, 100.0 * n.share, n.output);
   }
   return text;
 }
 
-std::vector<ShaderCount> static_count(const ir::Graph& graph, const Program& program) {
+std::vector<ShaderCount> static_count(const lower::Graph& graph, const Program& program) {
   std::map<std::string, ShaderCount> by_shader;
   for (const Dispatch& d : program.dispatches) {
     ShaderCount& row = by_shader[d.shader];
     row.shader = d.shader;
     ++row.dispatches;
-    const std::vector<ir::TensorId>* outputs =
+    const std::vector<lower::TensorId>* outputs =
         d.node < graph.nodes.size() ? &graph.nodes[d.node].outputs : nullptr;
     for (const Binding& b : d.bindings) {
       switch (b.kind) {
         case BindingKind::Tensor: {
           if (b.index >= graph.tensors.size()) break;
-          const std::uint64_t bytes = ir::storage_bytes(graph.tensors[b.index]);
+          const std::uint64_t bytes = lower::storage_bytes(graph.tensors[b.index]);
           const bool written = outputs != nullptr && std::ranges::contains(*outputs, b.index);
           (written ? row.written_bytes : row.read_bytes) += bytes;
           break;

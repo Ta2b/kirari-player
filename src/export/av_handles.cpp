@@ -1,3 +1,5 @@
+// Outils FFmpeg de l'export (av_handles.h) : chemins UTF-8, refus nommés, couleurs vers FFmpeg, et
+// couleur d'une source, devinée comme mpv quand ses étiquettes manquent.
 #include "export/av_handles.h"
 
 #include <array>
@@ -14,6 +16,8 @@ extern "C" {
 }
 
 namespace kirari::exporter {
+
+// --- Chemins, refus et formats ---
 
 std::string utf8(const std::filesystem::path& path) {
   return core::to_utf8(path);
@@ -34,6 +38,8 @@ AVPixelFormat pixel_format(Layout layout) {
   }
   return AV_PIX_FMT_NONE;
 }
+
+// --- Couleur vers FFmpeg ---
 
 AvColor av_color(const ColorInfo& color) {
   AvColor out;
@@ -97,6 +103,8 @@ AvColor av_color(const ColorInfo& color) {
   }
   return out;
 }
+
+// --- Couleur de la source ---
 
 ColorInfo color_of(const AVCodecParameters& video) {
   ColorInfo out;  // niveaux vidéo, BT.709, BT.1886, chroma à gauche

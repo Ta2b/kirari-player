@@ -1,8 +1,8 @@
 // Couper l'entrée d'un graphe ONNX en plusieurs images, au niveau du format protobuf, sans dépendance onnx :
-// TemporalFix (app/play/temporal_fix.h) lit 7 images RGB empilées en une entrée 1 × 21 × H × W ; le lecteur
-// garde ses images à part, dans 7 tenseurs 1 × 3 × H × W qui tournent d'une image à l'autre. Le modèle dérivé
-// prend ces 7 tenseurs, et un Concat ajouté en tête du graphe refait l'entrée d'origine : ni copie côté
-// lecteur, ni noyau de plus dans les backends. Les poids sont recopiés octet pour octet.
+// TemporalFix (app/play/chain/run/temporal_fix.h) lit 7 images RGB empilées en une entrée 1 × 21 × H × W ; le
+// lecteur garde ses images à part, dans 7 tenseurs 1 × 3 × H × W qui tournent d'une image à l'autre. Le
+// modèle dérivé prend ces 7 tenseurs, et un Concat ajouté en tête du graphe refait l'entrée d'origine : ni
+// copie côté lecteur, ni noyau de plus dans les backends. Les poids sont recopiés octet pour octet.
 //
 // Les dimensions H et W restent libres : figées (with_fixed_dims), les grilles que TemporalFix calcule depuis
 // la forme (ConstantOfShape, CumSum, Expand) deviennent des constantes que TensorRT range comme des poids,

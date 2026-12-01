@@ -28,7 +28,7 @@ inline CubeLut shipped_lut(const std::string& name) {
   return *lut;
 }
 
-// La pile du look HDR anime, comme app/play/look_catalog.cpp la construit : la base, 3/7 des LUT de
+// La pile du look HDR anime, comme app/play/screen/look_catalog.cpp la construit : la base, 3/7 des LUT de
 // contraste, les éclats, « skin fix », puis 4/7 du contraste. Les curseurs « LUT contrast intensity » et «
 // LUT highlight intensity » (-100 à 100) donnent 7 × (1 + c / 100) LUT de contraste et 1,5 × (1 + h / 100)
 // d'éclats, chaque unité entière dans son emplacement et le reste à son intensité. Curseurs à 0 : 11 LUT, la

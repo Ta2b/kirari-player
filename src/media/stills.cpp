@@ -1,3 +1,5 @@
+// Images fixes tirées d'une vidéo (stills.h) : conversion d'une image décodée en RGB 8 bits, réduction par le
+// filtre de la chaîne, découpe centrale, choix des images claires et contrastées.
 #include "media/stills.h"
 
 #include <algorithm>
@@ -25,6 +27,8 @@ using yuv::sample;
 std::uint8_t to_byte(double v) {
   return static_cast<std::uint8_t>(std::lround(std::clamp(v, 0.0, 1.0) * 255.0));
 }
+
+// --- Découpe et réduction ---
 
 // La découpe centrale de spec (origine paire), mean et spread repris. Refus si rien n'en reste.
 std::expected<Still, Refusal> crop_still(const Still& in, const StillsSpec& spec) {
@@ -158,6 +162,8 @@ Still reduce_still(const Still& in, const StillReduce& to) {
   return out;
 }
 
+// --- Conversion d'une image décodée ---
+
 namespace {
 
 // A15-12 : la chroma rééchantillonnée en bilinéaire à sa position (siting), comme l'ingestion de la lecture
@@ -201,7 +207,6 @@ struct BilinearChroma {
 std::expected<Still, Refusal> still_from_frame(const DecodedFrame& frame, const StillsSpec& spec) {
   if (spec.reduce.width > 0 && spec.reduce.height > 0 &&
       (frame.width > spec.reduce.width || frame.height > spec.reduce.height)) {
-    // L'image entière, réduite, puis la découpe centrale de spec.
     StillsSpec whole = spec;
     whole.reduce = {};
     whole.max_width = frame.width;
@@ -298,12 +303,13 @@ std::expected<Still, Refusal> still_from_frame(const DecodedFrame& frame, const 
   return still;
 }
 
+// --- Choix et extraction ---
+
 std::vector<std::size_t> pick_stills(std::span<const Still> stills, const StillsSpec& spec) {
   std::vector<std::size_t> usable;
   for (std::size_t i = 0; i < stills.size(); ++i)
     if (stills[i].mean >= spec.min_mean && stills[i].spread >= spec.min_spread) usable.push_back(i);
   if (usable.size() < static_cast<std::size_t>(spec.minimum)) return {};
-  // Les plus contrastées d'abord, puis remises dans l'ordre du temps.
   std::ranges::stable_sort(usable,
                            [&](std::size_t a, std::size_t b) { return stills[a].spread > stills[b].spread; });
   usable.resize(std::min(usable.size(), static_cast<std::size_t>(spec.count)));

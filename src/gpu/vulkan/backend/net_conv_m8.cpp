@@ -17,10 +17,10 @@ namespace {
 constexpr std::uint32_t kSubgroup = 16;
 constexpr std::uint32_t kMaxGroups = 65535;
 
-const ir::Tensor* constant_input(const ir::Graph& graph, const ir::Node& node, std::size_t k) {
+const lower::Tensor* constant_input(const lower::Graph& graph, const lower::Node& node, std::size_t k) {
   if (!has_input(node, k)) return nullptr;
-  const ir::Tensor& t = graph.tensors[node.inputs[k]];
-  return t.kind == ir::TensorKind::Constant ? &t : nullptr;
+  const lower::Tensor& t = graph.tensors[node.inputs[k]];
+  return t.kind == lower::TensorKind::Constant ? &t : nullptr;
 }
 
 // Le réglage tient-il dans l'appareil ? Au plus 16 tuiles de sommes par sous-groupe (tm × tiles), les groupes
@@ -61,24 +61,24 @@ std::uint32_t matrix_m8_shared_bytes(std::uint32_t subgroups, std::uint32_t tm, 
          (2 * b_quads * 16);
 }
 
-bool matrix_m8_eligible(const ir::Graph& graph, const ir::Node& node, const Target& target) {
-  const auto* attrs = std::get_if<ir::ConvAttrs>(&node.attrs);
-  if (node.op != ir::OpKind::Conv || attrs == nullptr || !target.matrix_m8 ||
+bool matrix_m8_eligible(const lower::Graph& graph, const lower::Node& node, const Target& target) {
+  const auto* attrs = std::get_if<lower::ConvAttrs>(&node.attrs);
+  if (node.op != lower::OpKind::Conv || attrs == nullptr || !target.matrix_m8 ||
       matrix_m8_subgroup(target) == 0 || attrs->group != 1 || attrs->in_quant > 0.0F ||
-      attrs->out_quant > 0.0F || constant_input(graph, node, ir::kConvW) == nullptr)
+      attrs->out_quant > 0.0F || constant_input(graph, node, lower::kConvW) == nullptr)
     return false;
-  const ir::Tensor& x = graph.tensors[node.inputs[ir::kConvX]];
-  const ir::Tensor& y = graph.tensors[node.outputs[0]];
+  const lower::Tensor& x = graph.tensors[node.inputs[lower::kConvX]];
+  const lower::Tensor& y = graph.tensors[node.outputs[0]];
   if (!x.known || !y.known || y.dims.size() != 4) return false;
-  const ir::Dims result = ir::conv_result_dims(y.dims, attrs->epilogue);
-  return x.type == ir::DataType::F16 && x.layout == ir::Layout::Nhwc16 && (result[1] + 15) / 16 <= 16;
+  const lower::Dims result = lower::conv_result_dims(y.dims, attrs->epilogue);
+  return x.type == lower::DataType::F16 && x.layout == lower::Layout::Nhwc16 && (result[1] + 15) / 16 <= 16;
 }
 
-void add_matrix_m8_candidates(const ir::Graph& graph, const ir::Node& node, const Target& target,
+void add_matrix_m8_candidates(const lower::Graph& graph, const lower::Node& node, const Target& target,
                               std::vector<KernelChoice>& out) {
   if (!matrix_m8_eligible(graph, node, target)) return;
-  const auto& attrs = std::get<ir::ConvAttrs>(node.attrs);
-  const ir::Dims result = ir::conv_result_dims(graph.tensors[node.outputs[0]].dims, attrs.epilogue);
+  const auto& attrs = std::get<lower::ConvAttrs>(node.attrs);
+  const lower::Dims result = lower::conv_result_dims(graph.tensors[node.outputs[0]].dims, attrs.epilogue);
   const auto tiles = static_cast<std::uint32_t>((result[1] + 15) / 16);
   const std::uint64_t pixels = static_cast<std::uint64_t>(result[2]) * static_cast<std::uint64_t>(result[3]);
   for (const std::uint32_t subgroups : {4U, 2U, 8U}) {
@@ -94,7 +94,7 @@ void add_matrix_m8_candidates(const ir::Graph& graph, const ir::Node& node, cons
 }  // namespace detail
 
 std::expected<void, Refusal> Lowerer::conv_matrix_m8(std::size_t index, const KernelChoice& choice) {
-  const ir::Node& n = graph_.nodes[index];
+  const lower::Node& n = graph_.nodes[index];
   if (choice.variant != detail::kMatrixM8 || choice.tuning.size() < 2 || choice.tuning.size() > 3)
     return detail::refuse_node(RefusalCode::InputMismatch, n, "réglage coopmat_m8 incomplet");
   if (!detail::matrix_m8_eligible(graph_, n, target_)) {
@@ -104,8 +104,8 @@ std::expected<void, Refusal> Lowerer::conv_matrix_m8(std::size_t index, const Ke
   const std::uint32_t tm = choice.tuning[0];
   const std::uint32_t subgroups = choice.tuning[1];
   const std::uint32_t shared_b = choice.tuning.size() == 3 ? choice.tuning[2] : 0;  // B en mémoire partagée
-  const auto& attrs = std::get<ir::ConvAttrs>(n.attrs);
-  auto x = bind(n.inputs[ir::kConvX]);
+  const auto& attrs = std::get<lower::ConvAttrs>(n.attrs);
+  auto x = bind(n.inputs[lower::kConvX]);
   if (!x) return std::unexpected(x.error());
   auto y = bind(n.outputs[0]);
   if (!y) return std::unexpected(y.error());
@@ -126,7 +126,7 @@ std::expected<void, Refusal> Lowerer::conv_matrix_m8(std::size_t index, const Ke
                           .hi = attrs.epilogue.hi};
   Binding residual{};
   if (attrs.epilogue.residual || attrs.epilogue.gate) {
-    auto r = bind(n.inputs[ir::kConvResidual]);
+    auto r = bind(n.inputs[lower::kConvResidual]);
     if (!r) return std::unexpected(r.error());
     e.tr = r->type;
     e.lr = r->desc.order;
@@ -135,8 +135,8 @@ std::expected<void, Refusal> Lowerer::conv_matrix_m8(std::size_t index, const Ke
     residual = r->binding;
   }
   Binding slope{};
-  if (attrs.epilogue.act == ir::Activation::PRelu) {
-    const ir::Tensor* s = detail::constant_input(graph_, n, ir::kConvSlope);
+  if (attrs.epilogue.act == lower::Activation::PRelu) {
+    const lower::Tensor* s = detail::constant_input(graph_, n, lower::kConvSlope);
     if (s == nullptr) return detail::refuse_node(RefusalCode::ShapeInvalid, n, "pente PRelu non constante");
     slope = {.kind = BindingKind::Blob, .index = add_blob(channel_floats(s, yc.c))};
   }
@@ -156,9 +156,9 @@ std::expected<void, Refusal> Lowerer::conv_matrix_m8(std::size_t index, const Ke
   constants.push_back(0);
   const Binding w{
       .kind = BindingKind::Blob,
-      .index = add_blob(matrix_weights(graph_.tensors[n.inputs[ir::kConvW]], ckp(x->desc), tiles * 16))};
+      .index = add_blob(matrix_weights(graph_.tensors[n.inputs[lower::kConvW]], ckp(x->desc), tiles * 16))};
   const Binding b{.kind = BindingKind::Blob,
-                  .index = add_blob(channel_floats(detail::constant_input(graph_, n, ir::kConvB), yc.c))};
+                  .index = add_blob(channel_floats(detail::constant_input(graph_, n, lower::kConvB), yc.c))};
   const std::uint64_t bm = static_cast<std::uint64_t>(subgroups) * tm * detail::kMatrixM8Pixels;
   emit(index, std::string(detail::kMatrixM8Shader), std::move(constants),
        {x->binding, w, b, slope, residual, y->binding}, {},

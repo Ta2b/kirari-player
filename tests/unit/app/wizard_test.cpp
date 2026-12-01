@@ -1,11 +1,11 @@
-#include "app/play/wizard.h"
+#include "app/play/ui/wizard.h"
 
 #include <algorithm>
 #include <vector>
 
 #include <catch2/catch_test_macros.hpp>
 
-#include "app/play/engine_screen.h"
+#include "app/play/ui/engine_screen.h"
 #include "french_ui.h"
 
 using namespace kirari::app::play;

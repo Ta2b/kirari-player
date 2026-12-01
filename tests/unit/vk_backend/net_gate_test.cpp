@@ -28,10 +28,10 @@ using namespace kirari::gpu::vk::test;
 
 namespace {
 
-ir::Graph build(bool half) {
-  ir::Graph graph = require_value(ir::load_onnx(span_like(half).bytes()));
-  require_ok(ir::infer_shapes(graph));
-  (void)require_value(ir::optimize(graph));
+kirari::lower::Graph build(bool half) {
+  kirari::lower::Graph graph = require_value(kirari::lower::load_onnx(span_like(half).bytes()));
+  require_ok(kirari::lower::infer_shapes(graph));
+  (void)require_value(kirari::lower::optimize(graph));
   return graph;
 }
 
@@ -41,7 +41,7 @@ TEST_CASE("Porte de bout en bout : les noyaux de référence n'ont aucun écart,
           "[vk_backend][net][gate]") {
   NetRig rig = make_net_rig();
   const bool half = rig.target.f16_storage;
-  const ir::Graph graph = build(half);
+  const kirari::lower::Graph graph = build(half);
   const auto reference = require_value(vk::net::reference_choices(graph, rig.target));
   REQUIRE(reference.size() == graph.nodes.size());
   for (std::size_t k = 0; k < graph.nodes.size(); ++k) {
@@ -108,12 +108,12 @@ TEST_CASE("Porte de bout en bout : le jumeau en float et la fidélité des noyau
           "[vk_backend][net][gate]") {
   NetRig rig = make_net_rig();
   require_f16(rig);
-  const ir::Graph graph = build(true);
-  const ir::Graph twin = vk::net::float_twin(graph);
+  const kirari::lower::Graph graph = build(true);
+  const kirari::lower::Graph twin = vk::net::float_twin(graph);
   REQUIRE(twin.tensors.size() == graph.tensors.size());
-  for (const ir::Tensor& t : twin.tensors) {
-    CHECK(t.type != ir::DataType::F16);
-    CHECK(t.value.type != ir::DataType::F16);
+  for (const kirari::lower::Tensor& t : twin.tensors) {
+    CHECK(t.type != kirari::lower::DataType::F16);
+    CHECK(t.value.type != kirari::lower::DataType::F16);
   }
   const auto reference = require_value(vk::net::reference_choices(graph, rig.target));
   std::vector<vk::net::KernelChoice> low = reference;
@@ -224,16 +224,16 @@ namespace {
 
 // Un Conv 3×3 en float dont les poids débordent le float32 : sa sortie est infinie, jumeau et référence
 // compris.
-ir::Graph overflowing_graph() {
+kirari::lower::Graph overflowing_graph() {
   using namespace kirari::lower::test;
   ModelBuilder m;
   m.input("x", {1, 4, 8, 8})
       .weight("w", {4, 4, 3, 3}, std::vector<float>(4 * 4 * 3 * 3, 3.0e38F))
       .node("Conv", {"x", "w"}, {"y"}, {attr_ints("pads", {1, 1, 1, 1})})
       .output("y");
-  ir::Graph graph = require_value(ir::load_onnx(m.bytes()));
-  require_ok(ir::infer_shapes(graph));
-  (void)require_value(ir::optimize(graph));
+  kirari::lower::Graph graph = require_value(kirari::lower::load_onnx(m.bytes()));
+  require_ok(kirari::lower::infer_shapes(graph));
+  (void)require_value(kirari::lower::optimize(graph));
   return graph;
 }
 
@@ -243,7 +243,7 @@ ir::Graph overflowing_graph() {
 TEST_CASE("Porte de bout en bout : un calcul de référence non fini refuse la construction",
           "[vk_backend][net][gate]") {
   NetRig rig = make_net_rig();
-  const ir::Graph graph = overflowing_graph();
+  const kirari::lower::Graph graph = overflowing_graph();
   std::vector<vk::net::KernelChoice> other;
   bool differs = false;
   const auto reference = require_value(vk::net::reference_choices(graph, rig.target));
@@ -267,7 +267,7 @@ TEST_CASE("Porte de bout en bout : l'arrêt est lu entre deux rejeux, la progres
           "[vk_backend][net][gate]") {
   NetRig rig = make_net_rig();
   const bool half = rig.target.f16_storage;
-  const ir::Graph graph = build(half);
+  const kirari::lower::Graph graph = build(half);
   std::vector<vk::net::KernelChoice> other;
   for (std::size_t k = 0; k < graph.nodes.size(); ++k) {
     const auto options = require_value(vk::net::candidates(graph, k, rig.target));

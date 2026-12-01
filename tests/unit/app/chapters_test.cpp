@@ -1,5 +1,5 @@
 // Chapitres : chapitre courant, pas vers le suivant et le précédent, libellé du message bref.
-#include "app/play/chapters.h"
+#include "app/play/session/chapters.h"
 
 #include <vector>
 

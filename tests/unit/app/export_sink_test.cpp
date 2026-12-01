@@ -1,7 +1,7 @@
 // L'export par puits CUDA (export_sink.h) sans GPU : le puits sur des images hôte NV12 tenues comme
 // celles du pool de NVENC, ce qui l'empêche, et l'étage gpu qui écrit ses sorties en YUV dans les
 // images des slots au lieu du ring.
-#include "app/play/export_sink.h"
+#include "app/play/export/export_sink.h"
 
 #include <atomic>
 #include <cstdint>
@@ -17,8 +17,8 @@ extern "C" {
 #include <libavutil/frame.h>
 }
 
-#include "app/play/live_settings.h"
-#include "app/play/options.h"
+#include "app/play/chain/run/live_settings.h"
+#include "app/play/player/options.h"
 #include "stage_rig.h"
 
 namespace kirari::app::play {

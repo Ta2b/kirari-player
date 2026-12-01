@@ -1,3 +1,5 @@
+// Conversion des trames décodées au format de la file (converter.h), par libswresample ; limiteur doux et
+// disposition des canaux de SDL3.
 #include "audio/converter.h"
 
 #include <algorithm>
@@ -142,8 +144,9 @@ std::expected<void, Refusal> PcmConverter::configure(const AVFrame& frame) {
   av_channel_layout_uninit(&out_layout);
   swr_.reset(swr);
   // A16-08 : un downmix (5.1 vers stéréo) garde les niveaux de libswresample (centre et surround à −3 dB),
-  // sans normaliser la matrice, qui mettait les dialogues à −10,7 dB (comme mpv, audio-normalize-downmix=no).
-  // Ce qui dépasse le seuil passe par le limiteur doux de append, au lieu de l'écrêtage de SDL (P3.79).
+  // sans normaliser la matrice, qui mettrait les dialogues à −10,7 dB
+  // (comme mpv, audio-normalize-downmix=no). Ce qui dépasse le seuil passe par le limiteur doux de append,
+  // au lieu de l'écrêtage de SDL (P3.79).
   downmix_ = frame.ch_layout.nb_channels > output_.channels;
   if (error >= 0) error = swr_init(swr_.get());
   if (error < 0) {

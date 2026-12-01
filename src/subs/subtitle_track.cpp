@@ -1,3 +1,5 @@
+// Pistes de sous-titres libass (subtitle_track.h) : lecture des scripts et des SRT, paquets des
+// conteneurs, remplacement des polices dans les styles.
 #include "subs/subtitle_track.h"
 
 #include <algorithm>
@@ -21,6 +23,8 @@
 
 namespace kirari::subs {
 namespace {
+
+// --- Lecture des scripts ---
 
 std::string lowercase_extension(const std::filesystem::path& path) {
   std::string extension = core::to_utf8(path.extension());
@@ -67,6 +71,8 @@ std::expected<std::string, Refusal> read_script(const std::filesystem::path& pat
 }
 
 }  // namespace
+
+// --- Création des pistes ---
 
 void SubtitleTrack::Free::operator()(ass_track* track) const {
   ass_free_track(track);
@@ -143,6 +149,8 @@ std::expected<SubtitleTrack, Refusal> SubtitleTrack::load(const AssLibrary& libr
   return extension == ".srt" ? from_srt(library, *script) : from_ass(library, *script);
 }
 
+// --- Paquets ---
+
 std::expected<void, Refusal> SubtitleTrack::add_packet(const SubtitlePacket& packet) {
   if (!timestamp_in_range(packet.start_us) || packet.duration_us < 0 ||
       packet.duration_us > kMaxEventDurationUs || packet.data.size() > kMaxPacketBytes) {
@@ -175,6 +183,8 @@ std::expected<void, Refusal> SubtitleTrack::add_packet(const SubtitlePacket& pac
   ass_process_chunk(track_.get(), line.data(), static_cast<int>(line.size()), start_ms, duration_ms);
   return {};
 }
+
+// --- Styles et en-tête du script ---
 
 int SubtitleTrack::substitute_font(std::string_view family, std::string_view replacement, double scale_x) {
   int count = 0;

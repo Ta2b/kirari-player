@@ -1,14 +1,14 @@
 // RIFE fusionné : quand la lecture l'essaie (rife_fused_choice.h), le réglage « rife_fused » de play.toml et
 // ce que son changement en cours de lecture coûte.
-#include "app/play/rife_fused_choice.h"
+#include "app/play/chain/plan/rife_fused_choice.h"
 
 #include <filesystem>
 #include <optional>
 
 #include <catch2/catch_test_macros.hpp>
 
-#include "app/play/model_choice.h"
-#include "app/play/settings.h"
+#include "app/play/chain/plan/model_choice.h"
+#include "app/play/settings/settings.h"
 #include "kernels/spec/rife.h"
 
 namespace kirari::app::play {

@@ -1,3 +1,5 @@
+// Outils FFmpeg du module (av_util.h) : refus nommés, horodatages en microsecondes calculés aux bornes de
+// int64, chroma d'une piste.
 #include "media/av_util.h"
 
 #include <algorithm>
@@ -32,8 +34,8 @@ std::int64_t add_saturated(std::int64_t a, std::int64_t b) {
   return a + b;
 }
 
-// P2.29 : av_rescale_q rend INT64_MIN (AV_NOPTS_VALUE) quand le résultat déborde ; la soustraction qui
-// suivait était alors indéfinie. Un débordement reste « sans horodatage », le décalage est saturé.
+// P2.29 : av_rescale_q rend INT64_MIN (AV_NOPTS_VALUE) quand le résultat déborde, et en soustraire le
+// décalage serait indéfini. Un débordement reste « sans horodatage », le décalage est saturé.
 std::int64_t to_us(std::int64_t ts, AVRational time_base, std::int64_t start_us) {
   if (ts == AV_NOPTS_VALUE) return kNoPts;
   const std::int64_t us = av_rescale_q(ts, time_base, kMicroseconds);

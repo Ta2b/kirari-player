@@ -1,11 +1,11 @@
 // Les choix d'interpolation retirés du menu (interp_retired.h) : un play.toml d'avant novembre 2026 se relit
 // et tombe sur le plus proche des trois modèles du menu.
-#include "app/play/interp_retired.h"
+#include "app/play/chain/plan/interp_retired.h"
 
 #include <catch2/catch_test_macros.hpp>
 
-#include "app/play/chain_setup.h"
-#include "app/play/settings.h"
+#include "app/play/chain/run/chain_setup.h"
+#include "app/play/settings/settings.h"
 
 namespace kirari::app::play {
 

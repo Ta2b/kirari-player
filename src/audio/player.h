@@ -2,7 +2,7 @@
 // horloge et synchronisation. AudioThread la nourrit depuis sa boîte, un
 // message à la fois ; les tests l'appellent directement.
 //
-// Deux horloges possibles (qui mène : host_must_lead, app/play/wiring.h) :
+// Deux horloges possibles (qui mène : host_must_lead, app/play/player/wiring.h) :
 // - Le cas courant, sur tout écran (VRR ou fixe) : l'audio est maître à
 //   vitesse 1. Chaque mesure du périphérique publie la position entendue dans
 //   clock(), que present et gpu lisent.
@@ -57,7 +57,7 @@ struct PlayerConfig {
   std::int64_t resync_us = 50'000;         // écart à l'écran au-delà duquel on recale franchement
   DriftGains drift;
   // L'horloge publiée filtrée par une PLL du second ordre (core/clock_pll.h) : la gigue des relevés du
-  // périphérique ne passe plus dans l'horloge maîtresse. C'est l'état livré ; --no-audio-pll (essai, avec
+  // périphérique ne passe pas dans l'horloge maîtresse. C'est l'état livré ; --no-audio-pll (essai, avec
   // --debug) ne sert qu'à comparer avec l'horloge brute. Les tests passent par le chemin livré (A16-13).
   bool pll = true;
   // Le délai mémorisé de la sortie du système, repris quand l'appareil choisi disparaît et que le son y passe

@@ -70,7 +70,7 @@ TEST_CASE("Profil des dispatchs : les parts utilisent les médianes du même tab
     CHECK(shader.ms == 10.0);
     CHECK(shader.share == 0.5);
   }
-  const auto nodes = net::summarize_nodes(ir::Graph{}, dispatches, runs);
+  const auto nodes = net::summarize_nodes(kirari::lower::Graph{}, dispatches, runs);
   REQUIRE(nodes.size() == 2);
   for (const net::NodeTime& node : nodes) {
     CHECK(node.ms == 10.0);
@@ -81,9 +81,9 @@ TEST_CASE("Profil des dispatchs : les parts utilisent les médianes du même tab
 TEST_CASE("Profil des dispatchs : un graphe mesuré par shader", "[vk_backend][net_profile]") {
   NetRig rig = make_net_rig();
   require_f16(rig);
-  ir::Graph graph = require_value(ir::load_onnx(span_like(true).bytes()));
-  require_ok(ir::infer_shapes(graph));
-  (void)require_value(ir::optimize(graph));
+  kirari::lower::Graph graph = require_value(kirari::lower::load_onnx(span_like(true).bytes()));
+  require_ok(kirari::lower::infer_shapes(graph));
+  (void)require_value(kirari::lower::optimize(graph));
   const std::vector<net::KernelChoice> choices = require_value(net::default_choices(graph, rig.target));
   net::Program program = require_value(net::lower(graph, choices, rig.target));
   const std::size_t dispatches = program.dispatches.size();
@@ -146,9 +146,9 @@ TEST_CASE("Profil des dispatchs : un graphe mesuré par shader", "[vk_backend][n
 TEST_CASE("Profil des dispatchs : désactivé, rien n'est mesuré", "[vk_backend][net_profile]") {
   NetRig rig = make_net_rig();
   require_f16(rig);
-  ir::Graph graph = require_value(ir::load_onnx(span_like(true).bytes()));
-  require_ok(ir::infer_shapes(graph));
-  (void)require_value(ir::optimize(graph));
+  kirari::lower::Graph graph = require_value(kirari::lower::load_onnx(span_like(true).bytes()));
+  require_ok(kirari::lower::infer_shapes(graph));
+  (void)require_value(kirari::lower::optimize(graph));
   const std::vector<net::KernelChoice> choices = require_value(net::default_choices(graph, rig.target));
   net::Program program = require_value(net::lower(graph, choices, rig.target));
   auto engine = require_value(
@@ -176,12 +176,12 @@ TEST_CASE("Profil des dispatchs : RIFE v4.25 en 1x11x768x1280", "[.rife_profil]"
                                   .model_sha256 = "",
                                   .input_shape = {1, 11, 768, 1280},
                                   .fp16 = true};
-  ir::Graph graph = require_value(net::prepare_graph(request, rig.target));
+  kirari::lower::Graph graph = require_value(net::prepare_graph(request, rig.target));
   const std::vector<net::KernelChoice> choices = require_value(net::default_choices(graph, rig.target));
   net::Program program = require_value(net::lower(graph, choices, rig.target));
 
   std::cout << std::format("\n== RIFE v4.25, entrée {}, {} : {} nœuds, {} dispatchs ==\n",
-                           ir::format_dims(request.input_shape), rig.context->caps().device_name,
+                           kirari::lower::format_dims(request.input_shape), rig.context->caps().device_name,
                            graph.nodes.size(), program.dispatches.size());
   std::cout << "\n-- décompte statique (net::lower) --\n";
   std::cout << std::format("{:<40} {:>9} {:>12} {:>12}\n", "shader", "dispatchs", "lu (Mo)", "écrit (Mo)");
@@ -201,24 +201,27 @@ TEST_CASE("Profil des dispatchs : RIFE v4.25 en 1x11x768x1280", "[.rife_profil]"
   for (const net::Dispatch& d : program.dispatches) {
     if (d.shader != "net_copy_f16" || std::ranges::count(listed, d.node) != 0) continue;
     listed.push_back(d.node);
-    const ir::Node& node = graph.nodes[d.node];
-    const auto describe = [&](ir::TensorId t) {
-      const ir::Tensor& tensor = graph.tensors[t];
+    const kirari::lower::Node& node = graph.nodes[d.node];
+    const auto describe = [&](kirari::lower::TensorId t) {
+      const kirari::lower::Tensor& tensor = graph.tensors[t];
       std::string maker = "entrée";
-      for (const ir::Node& other : graph.nodes) {
-        if (std::ranges::count(other.outputs, t) != 0) maker = std::string(ir::name(other.op));
+      for (const kirari::lower::Node& other : graph.nodes) {
+        if (std::ranges::count(other.outputs, t) != 0) maker = std::string(kirari::lower::name(other.op));
       }
-      const bool in_place = t < program.aliases.size() && program.aliases[t].parent != ir::kNoTensor;
-      return std::format("{}{}<{}{}> ", ir::format_dims(tensor.dims),
-                         tensor.layout == ir::Layout::Nchw ? "" : "*", maker, in_place ? ",alias" : "");
+      const bool in_place =
+          t < program.aliases.size() && program.aliases[t].parent != kirari::lower::kNoTensor;
+      return std::format("{}{}<{}{}> ", kirari::lower::format_dims(tensor.dims),
+                         tensor.layout == kirari::lower::Layout::Nchw ? "" : "*", maker,
+                         in_place ? ",alias" : "");
     };
     std::string line;
-    for (const ir::TensorId t : node.inputs) {
-      if (t != ir::kNoTensor && graph.tensors[t].kind == ir::TensorKind::Activation) line += describe(t);
+    for (const kirari::lower::TensorId t : node.inputs) {
+      if (t != kirari::lower::kNoTensor && graph.tensors[t].kind == kirari::lower::TensorKind::Activation)
+        line += describe(t);
     }
     line += "-> ";
-    for (const ir::TensorId t : node.outputs) line += describe(t);
-    std::cout << std::format("{:>4} {:<8} {}\n", d.node, ir::name(node.op), line);
+    for (const kirari::lower::TensorId t : node.outputs) line += describe(t);
+    std::cout << std::format("{:>4} {:<8} {}\n", d.node, kirari::lower::name(node.op), line);
   }
   auto engine = require_value(net::NetEngine::create(
       *rig.context, *rig.memory, *rig.pipelines, std::move(graph), std::move(program),
@@ -257,24 +260,24 @@ TEST_CASE("Moteur de réseau : les poids d'origine ne restent pas deux fois en m
   // le graphe garde ses formes, ses types et ses noms.
   NetRig rig = make_net_rig();
   require_f16(rig);
-  ir::Graph graph = require_value(ir::load_onnx(span_like(true).bytes()));
-  require_ok(ir::infer_shapes(graph));
-  (void)require_value(ir::optimize(graph));
+  kirari::lower::Graph graph = require_value(kirari::lower::load_onnx(span_like(true).bytes()));
+  require_ok(kirari::lower::infer_shapes(graph));
+  (void)require_value(kirari::lower::optimize(graph));
   const std::size_t weights =
-      static_cast<std::size_t>(std::ranges::count_if(graph.tensors, [](const ir::Tensor& t) {
-        return t.kind == ir::TensorKind::Constant && !t.value.f.empty();
+      static_cast<std::size_t>(std::ranges::count_if(graph.tensors, [](const kirari::lower::Tensor& t) {
+        return t.kind == kirari::lower::TensorKind::Constant && !t.value.f.empty();
       }));
   REQUIRE(weights > 0);
   const std::vector<net::KernelChoice> choices = require_value(net::default_choices(graph, rig.target));
   net::Program program = require_value(net::lower(graph, choices, rig.target));
   auto engine = require_value(
       net::NetEngine::create(*rig.context, *rig.memory, *rig.pipelines, graph, std::move(program)));
-  const ir::Graph& kept = engine->graph();
+  const kirari::lower::Graph& kept = engine->graph();
   REQUIRE(kept.tensors.size() == graph.tensors.size());
   for (std::size_t k = 0; k < kept.tensors.size(); ++k) {
     CHECK(kept.tensors[k].dims == graph.tensors[k].dims);
     CHECK(kept.tensors[k].name == graph.tensors[k].name);
-    if (kept.tensors[k].kind == ir::TensorKind::Constant) CHECK(kept.tensors[k].value.f.empty());
+    if (kept.tensors[k].kind == kirari::lower::TensorKind::Constant) CHECK(kept.tensors[k].value.f.empty());
   }
 }
 
@@ -283,9 +286,9 @@ TEST_CASE("Moteur de réseau : l'éviction d'un jeu de tenseurs enregistré se d
           "[vk_backend][net_profile]") {
   NetRig rig = make_net_rig();
   require_f16(rig);
-  ir::Graph graph = require_value(ir::load_onnx(span_like(true).bytes()));
-  require_ok(ir::infer_shapes(graph));
-  (void)require_value(ir::optimize(graph));
+  kirari::lower::Graph graph = require_value(kirari::lower::load_onnx(span_like(true).bytes()));
+  require_ok(kirari::lower::infer_shapes(graph));
+  (void)require_value(kirari::lower::optimize(graph));
   const std::vector<net::KernelChoice> choices = require_value(net::default_choices(graph, rig.target));
   net::Program program = require_value(net::lower(graph, choices, rig.target));
   std::vector<std::string> lines;

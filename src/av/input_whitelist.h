@@ -1,8 +1,9 @@
-// C35-01 : les seuls conteneurs et décodeurs de FFmpeg qu'une vidéo ouverte par le lecteur peut atteindre. Le
-// fichier, l'entrée la plus exposée (épisode tiré d'un torrent), était sondé contre tous les démultiplexeurs
-// et décodeurs de FFmpeg, y compris ceux de formats qu'aucun anime n'utilise et où tombent la plupart des
-// failles, et « concat », qui ouvre d'autres fichiers du dossier. Listes passées à FFmpeg (format_whitelist,
-// codec_whitelist) : un nom absent fait refuser le fichier ou la piste, comme un format inconnu.
+// Les seuls conteneurs et décodeurs de FFmpeg qu'une vidéo ouverte par le lecteur peut atteindre (C35-01).
+// Sans ces listes, le fichier, l'entrée la plus exposée (épisode tiré d'un torrent), serait sondé contre tous
+// les démultiplexeurs et décodeurs de FFmpeg, y compris ceux de formats qu'aucun anime n'utilise et où
+// tombent la plupart des failles, et « concat », qui ouvre d'autres fichiers du dossier. Listes passées à
+// FFmpeg (format_whitelist, codec_whitelist) : un nom absent fait refuser le fichier ou la piste, comme un
+// format inconnu.
 //
 // Ajouter un nom ici, c'est ouvrir ce démultiplexeur ou ce décodeur à tout fichier : seulement pour un format
 // que de vrais épisodes portent.

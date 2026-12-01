@@ -10,7 +10,6 @@
 #include <vector>
 
 #include "core/types.h"
-#include "lower/gpu_ir_alias.h"
 #include "lower/onnx_model.h"
 #include "lower/protobuf.h"
 

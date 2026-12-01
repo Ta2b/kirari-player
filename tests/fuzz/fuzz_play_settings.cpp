@@ -4,7 +4,7 @@
 #include <cstdint>
 #include <string_view>
 
-#include "app/play/settings.h"
+#include "app/play/settings/settings.h"
 #include "fuzz_check.h"
 #include "fuzz_targets.h"
 

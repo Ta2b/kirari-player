@@ -1,3 +1,6 @@
+// Choix des pistes à l'ouverture (selection.h) : les préréglages d'abord, puis les listes de langues, chaque
+// piste classée par un rang.
+//
 // Règles reprises de the-database-mpv player/loadfile.c:561-604 (compare_track)
 // et 653-733 (select_default_track), réduites aux pistes internes d'un fichier
 // et aux options par défaut de mpv (subs-fallback=default, subs-fallback-forced=yes).

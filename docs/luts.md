@@ -1,7 +1,7 @@
 # LUT 3D (.cube) du grade HDR anime
 
 Le grade HDR anime (`docs/hdr-anime.md`) passe l'image par une pile de LUT 3D d'HDR (`anime_look_layers`,
-`src/app/play/look_catalog.cpp`), appliquée par `anime-hdr-look.hook` après le grade et avant le vrai noir
+`src/app/play/screen/look_catalog.cpp`), appliquée par `anime-hdr-look.hook` après le grade et avant le vrai noir
 OLED. Le shader parcourt la pile LUT par LUT, chacune lue telle quelle et mélangée à son intensité (19
 emplacements fixes : 11 LUT servent par défaut, 19 aux curseurs à 100, les autres sont à intensité 0 et sautés ;
 quatre textures, une par fichier). Jusqu'en novembre 2026 la pile était réduite

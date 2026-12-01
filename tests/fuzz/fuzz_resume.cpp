@@ -11,7 +11,7 @@
 #include <system_error>
 #include <unistd.h>
 
-#include "app/play/resume.h"
+#include "app/play/session/resume.h"
 #include "fuzz_check.h"
 #include "fuzz_targets.h"
 

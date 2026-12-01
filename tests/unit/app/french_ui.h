@@ -1,6 +1,6 @@
 #pragma once
 
-#include "app/play/i18n.h"
+#include "app/play/i18n/i18n.h"
 
 namespace kirari::app::play {
 

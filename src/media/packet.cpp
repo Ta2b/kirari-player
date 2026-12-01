@@ -1,3 +1,4 @@
+// Paquets des pistes annexes et leur file bornée en durée et en octets (packet.h).
 #include "media/packet.h"
 
 #include <algorithm>

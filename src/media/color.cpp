@@ -1,3 +1,6 @@
+// La couleur des images et des pistes (color.h) : format de pixel, matrice, primaires, transfert, siting et
+// HDR10 de FFmpeg traduits vers core/frame.h, rapprochés avec un avertissement ou refusés.
+//
 // Les règles de devinette des champs non renseignés sont reprises de
 // the-database-mpv video/mp_image.c:998-1019 (matrice, plage, primaires,
 // transfert), 1054-1058 (HDR10 ignoré en SDR), 1060-1069 (siting de chroma) et
@@ -26,6 +29,8 @@ extern "C" {
 
 namespace kirari::media {
 namespace {
+
+// --- Matrice, primaires, transfert, siting ---
 
 std::string name_or_number(const char* name, int value) {
   return name != nullptr ? std::string(name) : std::to_string(value);
@@ -222,6 +227,8 @@ bool within(float value, float lo, float hi) {
 
 }  // namespace
 
+// --- Couleur d'une image ---
+
 std::expected<PixelFormat, Refusal> map_pixel_format(AVPixelFormat format) {
   switch (format) {
     case AV_PIX_FMT_NV12:
@@ -290,6 +297,8 @@ std::expected<ColorInfo, Refusal> color_info(const AVFrame& frame, AVPixelFormat
   return color;
 }
 
+// --- Métadonnées HDR10 ---
+
 std::expected<std::optional<HdrMetadata>, Refusal> hdr_metadata(const AVFrame& frame) {
   const AVFrameSideData* mastering = av_frame_get_side_data(&frame, AV_FRAME_DATA_MASTERING_DISPLAY_METADATA);
   const AVFrameSideData* light = av_frame_get_side_data(&frame, AV_FRAME_DATA_CONTENT_LIGHT_LEVEL);
@@ -336,6 +345,8 @@ std::expected<std::optional<HdrMetadata>, Refusal> hdr_metadata(const AVFrame& f
   }
   return hdr;
 }
+
+// --- Couleur d'une piste ---
 
 namespace {
 

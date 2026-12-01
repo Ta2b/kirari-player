@@ -1,14 +1,14 @@
-// « Couper l'interpolation si la carte ne suit pas » (app/play/motion_cut.h) : le seuil d'une image
+// « Couper l'interpolation si la carte ne suit pas » (app/play/chain/run/motion_cut.h) : le seuil d'une image
 // interpolée par paire, la dizaine de secondes de suite, ce qui ne compte pas (seek, pause, plan presque
 // fixe), et l'option dans play.toml, lisible dans un ancien fichier.
-#include "app/play/motion_cut.h"
+#include "app/play/chain/run/motion_cut.h"
 
 #include <cstdint>
 #include <string>
 
 #include <catch2/catch_test_macros.hpp>
 
-#include "app/play/settings.h"
+#include "app/play/settings/settings.h"
 
 namespace kirari::app::play {
 namespace {
@@ -93,9 +93,6 @@ TEST_CASE("motion cut : le choix d'interpolation qui garde la coupure", "[app][m
   changed.auto_off = false;  // décochée : RIFE continue quoi qu'il arrive
   CHECK_FALSE(interpolation_choice(changed) == cut);
   changed = s;
-  changed.auto_free = false;  // Stable choisi à la main
-  CHECK_FALSE(interpolation_choice(changed) == cut);
-  changed = s;
   changed.auto_cap = 60;  // une cadence plus basse peut tenir avec la même carte
   CHECK_FALSE(interpolation_choice(changed) == cut);
   changed = s;
@@ -112,7 +109,6 @@ TEST_CASE("play.toml : « Couper l'interpolation si la carte ne suit pas », abs
   const auto read = parse_settings(old);
   REQUIRE(read);
   CHECK(read->auto_off);
-  CHECK(read->auto_free);
   PlaySettings off;
   off.auto_off = false;
   const std::string text = format_settings(off);

@@ -5,14 +5,14 @@
 
 namespace kirari::gpu::vk::test {
 
-using ir::test::attr_float;
-using ir::test::attr_int;
-using ir::test::attr_ints;
-using ir::test::attr_string;
-using ir::test::ModelBuilder;
+using kirari::lower::test::attr_float;
+using kirari::lower::test::attr_int;
+using kirari::lower::test::attr_ints;
+using kirari::lower::test::attr_string;
+using kirari::lower::test::ModelBuilder;
 
 std::vector<float> weights(std::size_t count, std::size_t seed, float scale) {
-  return test_values(ir::DataType::F32, {static_cast<std::int64_t>(count)}, seed, -scale, scale).f;
+  return test_values(kirari::lower::DataType::F32, {static_cast<std::int64_t>(count)}, seed, -scale, scale).f;
 }
 
 void add_weight(ModelBuilder& m, const std::string& name, const std::vector<std::int64_t>& dims, bool half,
@@ -21,15 +21,15 @@ void add_weight(ModelBuilder& m, const std::string& name, const std::vector<std:
   for (const std::int64_t d : dims) count *= static_cast<std::size_t>(d);
   const std::vector<float> values = weights(count, seed, scale);
   if (half) {
-    m.initializer(ir::test::tensor_f16(name, dims, values));
+    m.initializer(kirari::lower::test::tensor_f16(name, dims, values));
   } else {
-    m.initializer(ir::test::tensor_f32(name, dims, values));
+    m.initializer(kirari::lower::test::tensor_f32(name, dims, values));
   }
 }
 
 ModelBuilder span_like(bool half) {
   ModelBuilder m;
-  const std::int32_t type = half ? ir::onnx::kFloat16 : ir::onnx::kFloat;
+  const std::int32_t type = half ? kirari::lower::onnx::kFloat16 : kirari::lower::onnx::kFloat;
   m.input("x", {1, 3, 24, 32}, type);
   add_weight(m, "w1", {16, 3, 3, 3}, half, 61);
   add_weight(m, "b1", {16}, half, 62);
@@ -50,7 +50,7 @@ ModelBuilder span_like(bool half) {
 
 ModelBuilder rife_like(bool half) {
   ModelBuilder m(16);
-  const std::int32_t type = half ? ir::onnx::kFloat16 : ir::onnx::kFloat;
+  const std::int32_t type = half ? kirari::lower::onnx::kFloat16 : kirari::lower::onnx::kFloat;
   m.input("x", {1, 6, 16, 24}, type);
   m.ints("split", {3, 3});
   m.weight("scales", {4}, {1.0F, 1.0F, 0.5F, 0.5F});  // les échelles d'un Resize restent en float

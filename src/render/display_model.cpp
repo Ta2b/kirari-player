@@ -1,3 +1,5 @@
+// Modèle et contrat de l'écran (display_model.h) : échelle de KWin, courbe du limiteur relevée par RTINGS
+// sur une QD-OLED, métadonnées HDR10 annoncées.
 #include "render/display_model.h"
 
 #include <algorithm>

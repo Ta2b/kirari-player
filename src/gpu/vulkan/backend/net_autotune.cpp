@@ -55,7 +55,7 @@ class Signature {
     for (const std::int64_t v : values) add(v);
     return *this;
   }
-  Signature& add(const ir::Dims& dims) {
+  Signature& add(const lower::Dims& dims) {
     add(static_cast<std::int64_t>(dims.size()));
     for (const std::int64_t d : dims) add(d);
     return *this;
@@ -76,21 +76,21 @@ double deviation(const std::vector<double>& values) {
 }
 
 // Octets du motif de tuning_input : une période du type, 0 hors float16 et float.
-std::size_t pattern_bytes(ir::DataType type) {
-  if (type == ir::DataType::F16) return std::size_t{kPatternPeriodF16} * 2;
-  return type == ir::DataType::F32 ? std::size_t{kPatternPeriodF32} * 4 : 0;
+std::size_t pattern_bytes(lower::DataType type) {
+  if (type == lower::DataType::F16) return std::size_t{kPatternPeriodF16} * 2;
+  return type == lower::DataType::F32 ? std::size_t{kPatternPeriodF32} * 4 : 0;
 }
 
-std::vector<float> as_floats(std::span<const std::byte> bytes, ir::DataType type) {
+std::vector<float> as_floats(std::span<const std::byte> bytes, lower::DataType type) {
   std::vector<float> out;
-  if (type == ir::DataType::F16) {
+  if (type == lower::DataType::F16) {
     out.resize(bytes.size() / 2);
     for (std::size_t i = 0; i < out.size(); ++i) {
       std::uint16_t bits = 0;
       std::memcpy(&bits, bytes.data() + (2 * i), 2);
       out[i] = kernels::ref::half_to_float(bits);
     }
-  } else if (type == ir::DataType::F32) {
+  } else if (type == lower::DataType::F32) {
     out.resize(bytes.size() / 4);
     std::memcpy(out.data(), bytes.data(), out.size() * 4);
   }
@@ -167,34 +167,34 @@ std::optional<KernelChoice> preset_choice(std::span<const PresetTable> presets, 
 
 }  // namespace
 
-float tuning_input(ir::DataType type, std::uint64_t index) {
-  if (type != ir::DataType::F16 && type != ir::DataType::F32) return 0.0F;
+float tuning_input(lower::DataType type, std::uint64_t index) {
+  if (type != lower::DataType::F16 && type != lower::DataType::F32) return 0.0F;
   // splitmix64 de l'index dans la période, 24 bits gardés : exacts en float.
-  std::uint64_t z =
-      (index % (type == ir::DataType::F16 ? kPatternPeriodF16 : kPatternPeriodF32)) + 0x9E3779B97F4A7C15ULL;
+  std::uint64_t z = (index % (type == lower::DataType::F16 ? kPatternPeriodF16 : kPatternPeriodF32)) +
+                    0x9E3779B97F4A7C15ULL;
   z = (z ^ (z >> 30U)) * 0xBF58476D1CE4E5B9ULL;
   z = (z ^ (z >> 27U)) * 0x94D049BB133111EBULL;
   z ^= z >> 31U;
   const float v = (static_cast<float>(z >> 40U) / 8388608.0F) - 1.0F;
-  return type == ir::DataType::F16 ? kernels::ref::half_to_float(kernels::ref::float_to_half(v)) : v;
+  return type == lower::DataType::F16 ? kernels::ref::half_to_float(kernels::ref::float_to_half(v)) : v;
 }
 
-std::uint64_t layer_signature(const ir::Graph& graph, std::size_t node) {
-  const ir::Node& n = graph.nodes[node];
+std::uint64_t layer_signature(const lower::Graph& graph, std::size_t node) {
+  const lower::Node& n = graph.nodes[node];
   Signature s;
   s.add(static_cast<std::int64_t>(n.op));
-  const auto tensor = [&](ir::TensorId id) {
-    if (id == ir::kNoTensor) {
+  const auto tensor = [&](lower::TensorId id) {
+    if (id == lower::kNoTensor) {
       s.add(std::int64_t{-1});
       return;
     }
-    const ir::Tensor& t = graph.tensors[id];
+    const lower::Tensor& t = graph.tensors[id];
     s.add(static_cast<std::int64_t>(t.kind)).add(static_cast<std::int64_t>(t.type));
     s.add(static_cast<std::int64_t>(t.layout)).add(t.dims);
   };
-  for (const ir::TensorId id : n.inputs) tensor(id);
-  for (const ir::TensorId id : n.outputs) tensor(id);
-  if (const auto* a = std::get_if<ir::ConvAttrs>(&n.attrs)) {
+  for (const lower::TensorId id : n.inputs) tensor(id);
+  for (const lower::TensorId id : n.outputs) tensor(id);
+  if (const auto* a = std::get_if<lower::ConvAttrs>(&n.attrs)) {
     s.add(a->kernel).add(a->strides).add(a->dilations).add(a->pads);
     s.add(static_cast<std::int64_t>(a->auto_pad)).add(a->group);
     s.add(static_cast<std::int64_t>(a->epilogue.residual)).add(static_cast<std::int64_t>(a->epilogue.act));
@@ -202,7 +202,7 @@ std::uint64_t layer_signature(const ir::Graph& graph, std::size_t node) {
     s.add(static_cast<std::int64_t>(a->epilogue.gate)).add(a->epilogue.space);
     s.add(static_cast<std::int64_t>(a->epilogue.space_mode));
     s.add(a->in_quant).add(a->out_quant).add(static_cast<std::int64_t>(a->quant_grid));
-  } else if (const auto* t = std::get_if<ir::ConvTransposeAttrs>(&n.attrs)) {
+  } else if (const auto* t = std::get_if<lower::ConvTransposeAttrs>(&n.attrs)) {
     s.add(t->kernel).add(t->strides).add(t->dilations).add(t->pads).add(t->output_padding);
     s.add(t->output_shape).add(static_cast<std::int64_t>(t->auto_pad)).add(t->group);
   }
@@ -292,7 +292,7 @@ std::string candidate_set(const Target& target) {
 }
 
 // NOLINTNEXTLINE(readability-function-cognitive-complexity)
-std::expected<KernelChoice, Refusal> Autotuner::choose(const ir::Graph& graph, std::size_t node,
+std::expected<KernelChoice, Refusal> Autotuner::choose(const lower::Graph& graph, std::size_t node,
                                                        std::span<const KernelChoice> candidates,
                                                        std::string_view scope, const std::stop_token& stop) {
   if (candidates.empty()) return std::unexpected(Refusal{RefusalCode::InputMismatch, "aucun candidat"});
@@ -435,7 +435,7 @@ std::expected<KernelChoice, Refusal> Autotuner::choose(const ir::Graph& graph, s
   return best->choice;
 }
 
-std::expected<bool, Refusal> Autotuner::agrees_with_direct(const ir::Graph& graph, std::size_t node,
+std::expected<bool, Refusal> Autotuner::agrees_with_direct(const lower::Graph& graph, std::size_t node,
                                                            const KernelChoice& choice,
                                                            std::span<const KernelChoice> candidates) {
   if (choice.variant == "direct") return true;
@@ -449,13 +449,13 @@ std::expected<bool, Refusal> Autotuner::agrees_with_direct(const ir::Graph& grap
   return agrees(mine->output, reference->output, low_precision(choice));
 }
 
-std::expected<const Buffer*, Refusal> Autotuner::pattern(ir::DataType type) {
+std::expected<const Buffer*, Refusal> Autotuner::pattern(lower::DataType type) {
   const std::size_t bytes = pattern_bytes(type);
   if (bytes == 0) return nullptr;
-  std::optional<Buffer>& slot = type == ir::DataType::F16 ? pattern_f16_ : pattern_f32_;
+  std::optional<Buffer>& slot = type == lower::DataType::F16 ? pattern_f16_ : pattern_f32_;
   if (!slot) {
     std::vector<std::byte> host(bytes);
-    if (type == ir::DataType::F16) {
+    if (type == lower::DataType::F16) {
       for (std::size_t i = 0; i < bytes / 2; ++i) {
         const std::uint16_t bits = kernels::ref::float_to_half(tuning_input(type, i));
         std::memcpy(host.data() + (2 * i), &bits, 2);
@@ -474,13 +474,13 @@ std::expected<const Buffer*, Refusal> Autotuner::pattern(ir::DataType type) {
   return &*slot;
 }
 
-std::expected<Measured, Refusal> Autotuner::measure(const ir::Graph& graph, std::size_t node,
+std::expected<Measured, Refusal> Autotuner::measure(const lower::Graph& graph, std::size_t node,
                                                     const KernelChoice& choice) {
   return measure_with(graph, node, choice, options_);
 }
 
 // NOLINTNEXTLINE(readability-function-cognitive-complexity,readability-function-size)
-std::expected<Measured, Refusal> Autotuner::measure_with(const ir::Graph& graph, std::size_t node,
+std::expected<Measured, Refusal> Autotuner::measure_with(const lower::Graph& graph, std::size_t node,
                                                          const KernelChoice& choice,
                                                          const TunerOptions& options) {
   Lowerer lowerer(graph, profile_.target);
@@ -523,7 +523,7 @@ std::expected<Measured, Refusal> Autotuner::measure_with(const ir::Graph& graph,
   for (const Dispatch& d : program.dispatches) {
     for (const Binding& b : d.bindings) {
       if (b.kind != BindingKind::Tensor || tensors.contains(b.index)) continue;
-      const std::uint64_t bytes = (ir::storage_bytes(graph.tensors[b.index]) + 3) / 4 * 4;
+      const std::uint64_t bytes = (lower::storage_bytes(graph.tensors[b.index]) + 3) / 4 * 4;
       auto buffer = Buffer::create(context_, memory_, bytes, MemoryUse::Device);
       if (!buffer) return std::unexpected(buffer.error());
       tensors.emplace(b.index, std::move(*buffer));
@@ -548,11 +548,11 @@ std::expected<Measured, Refusal> Autotuner::measure_with(const ir::Graph& graph,
   // Le motif de chaque entrée, nullptr pour les tenseurs remplis de zéros : une entrée non
   // initialisée pourrait porter des NaN, et la sortie doit pouvoir se comparer d'un candidat à
   // l'autre.
-  const ir::Node& n = graph.nodes[node];
+  const lower::Node& n = graph.nodes[node];
   std::map<std::uint32_t, const Buffer*> sources;
   for (const auto& [id, buffer] : tensors) {
     const Buffer* source = nullptr;
-    if (std::ranges::contains(n.inputs, static_cast<ir::TensorId>(id))) {
+    if (std::ranges::contains(n.inputs, static_cast<lower::TensorId>(id))) {
       auto found = pattern(graph.tensors[id].type);
       if (!found) return std::unexpected(found.error());
       source = *found;
@@ -678,7 +678,7 @@ std::expected<Measured, Refusal> Autotuner::measure_with(const ir::Graph& graph,
   }
   Measured result{.choice = choice, .median_us = median(samples), .spread_us = deviation(samples)};
   if (const auto out = tensors.find(n.outputs[0]); out != tensors.end()) {
-    std::vector<std::byte> bytes(ir::storage_bytes(graph.tensors[n.outputs[0]]));
+    std::vector<std::byte> bytes(lower::storage_bytes(graph.tensors[n.outputs[0]]));
     if (auto ok = download(context_, memory_, out->second, 0, bytes); !ok) return std::unexpected(ok.error());
     result.output = as_floats(bytes, graph.tensors[n.outputs[0]].type);
   }

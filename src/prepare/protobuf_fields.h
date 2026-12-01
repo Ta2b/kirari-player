@@ -37,11 +37,11 @@ class Fields {
       return false;
     }
     if (!*read) return false;
-    const gpu::ir::proto::Field& got = **read;
-    const bool delimited = got.wire == gpu::ir::proto::WireType::Length;
+    const lower::proto::Field& got = **read;
+    const bool delimited = got.wire == lower::proto::WireType::Length;
     field = RawField{.number = got.number,
                      .delimited = delimited,
-                     .scalar = got.wire == gpu::ir::proto::WireType::Varint ? got.scalar : 0,
+                     .scalar = got.wire == lower::proto::WireType::Varint ? got.scalar : 0,
                      .payload = delimited ? got.bytes : Bytes{},
                      .raw = got.raw};
     return true;
@@ -49,7 +49,7 @@ class Fields {
   bool ok() const { return ok_; }
 
  private:
-  gpu::ir::proto::Reader reader_;
+  lower::proto::Reader reader_;
   bool ok_ = true;
 };
 

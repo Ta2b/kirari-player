@@ -1,5 +1,6 @@
-// Le niveau de retour de présentation (chantier 6.2, app/play/present_level.h) : la table des niveaux.
-#include "app/play/present_level.h"
+// Le niveau de retour de présentation (chantier 6.2, app/play/session/present_level.h) : la table des
+// niveaux.
+#include "app/play/session/present_level.h"
 
 #include <chrono>
 #include <cstdint>
@@ -10,8 +11,8 @@
 
 #include <catch2/catch_test_macros.hpp>
 
-#include "app/play/present_watch.h"
-#include "app/play/queue_lanes.h"
+#include "app/play/screen/queue_lanes.h"
+#include "app/play/session/present_watch.h"
 
 namespace kirari::app::play {
 

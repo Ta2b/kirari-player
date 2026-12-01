@@ -11,13 +11,13 @@
 
 #include <catch2/catch_test_macros.hpp>
 
-#include "app/play/chain_setup.h"
-#include "app/play/chain_shape.h"
-#include "app/play/gmfss_model.h"
-#include "app/play/interp_retired.h"
-#include "app/play/model_choice.h"
-#include "app/play/player.h"
-#include "app/play/settings.h"
+#include "app/play/chain/plan/chain_shape.h"
+#include "app/play/chain/plan/interp_retired.h"
+#include "app/play/chain/plan/model_choice.h"
+#include "app/play/chain/run/chain_setup.h"
+#include "app/play/engines/gmfss_model.h"
+#include "app/play/player/player.h"
+#include "app/play/settings/settings.h"
 #include "prepare/onnx_build.h"
 
 namespace kirari::app::play {
@@ -249,9 +249,10 @@ TEST_CASE("GMFSS : la cadence Auto plafonnée à ×2 de la source (×2,5 au demi
 
 }  // namespace kirari::app::play
 
-TEST_CASE("GMFSS : l'Auto Rapide reste au choix", "[app][gmfss]") {
-  CHECK(kirari::app::play::free_refusal(kirari::app::play::MotionEngine::Rife, true, true).empty());
-  CHECK(kirari::app::play::free_refusal(kirari::app::play::MotionEngine::Gmfss, true, true).empty());
+TEST_CASE("GMFSS : l'Auto tourne avec tous les moteurs sauf Apple", "[app][gmfss]") {
+  CHECK(kirari::app::play::free_refusal(kirari::app::play::MotionEngine::Rife).empty());
+  CHECK(kirari::app::play::free_refusal(kirari::app::play::MotionEngine::Gmfss).empty());
+  CHECK_FALSE(kirari::app::play::free_refusal(kirari::app::play::MotionEngine::Apple).empty());
 }
 
 TEST_CASE("GMFSS : toujours seul ou désactivé", "[app][gmfss]") {

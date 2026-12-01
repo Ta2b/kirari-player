@@ -59,7 +59,7 @@ CubeLut compose_luts(std::span<const CubeLut* const> luts, std::span<const doubl
 // parse_cube à 1e-6 près.
 std::string write_cube(const CubeLut& lut);
 
-// Le texte d'un bloc //!TEXTURE libplacebo (rgba16hf, linéaire, bords tenus) nommé `name`, données comprises.
+// Le texte d'un bloc //!TEXTURE libplacebo (rgba32f, linéaire, bords tenus) nommé `name`, données comprises.
 std::string lut_texture_block(const CubeLut& lut, std::string_view name);
 
 // Les entrées d'une LUT qui ne servent jamais : certaines LUT d'HDR rendent (0, 0, 0) pour les couleurs hors

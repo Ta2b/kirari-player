@@ -10,7 +10,7 @@
 
 #include <catch2/catch_test_macros.hpp>
 
-#include "app/play/span_derive.h"
+#include "app/play/engines/span_derive.h"
 #include "french_ui.h"
 #include "prepare/sha256.h"
 #include "span_derive_rig.h"
