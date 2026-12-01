@@ -265,29 +265,30 @@ TEST_CASE("le lecteur stable ne reprend jamais le SPAN FP8 d'un ancien play.toml
   PlaySettings saved;
   saved.preset = Preset::Custom;
   saved.span_precision = PrecisionTier::Performance;
-  saved.experimental.span_fp8_native_blocks = true;
-  const auto reloaded = parse_settings(format_settings(saved));
+  // Un ancien play.toml qui demandait les blocs FP8 natifs : la clé retirée est ignorée.
+  std::string text = format_settings(saved);
+  text.insert(text.find("[experimental]\n") + 15, "span_fp8_native_blocks = true\n");
+  const auto reloaded = parse_settings(text);
   REQUIRE(reloaded);
   // La compatibilité du TOML reste ; c'est la politique d'exécution qui neutralise ses anciens choix.
   CHECK(reloaded->span_precision == PrecisionTier::Performance);
   auto options = PlayOptions{};
   CHECK(settings_for(*reloaded, options).span_precision == PrecisionTier::Balanced);
-  CHECK_FALSE(settings_for(*reloaded, options).experimental.span_fp8_native_blocks);
+  CHECK_FALSE(span_package_research(options));
   options.bench_out = "essai.json";
   CHECK(settings_for(*reloaded, options).span_precision == PrecisionTier::Balanced);
-  CHECK_FALSE(settings_for(*reloaded, options).experimental.span_fp8_native_blocks);
   // Seul l'essai explicite des blocs natifs est encore possible au banc.
   options.span_fp8_native_blocks = true;
-  CHECK_FALSE(settings_for(*reloaded, options).experimental.span_fp8_native_blocks);
+  CHECK_FALSE(span_package_research(options));
   options.debug = true;
-  CHECK_FALSE(settings_for(*reloaded, options).experimental.span_fp8_native_blocks);
+  CHECK_FALSE(span_package_research(options));
   options.model = "paquet.span8";
-  CHECK_FALSE(settings_for(*reloaded, options).experimental.span_fp8_native_blocks);
+  CHECK_FALSE(span_package_research(options));
   options.given.emplace_back("--model");
   CHECK(settings_for(*reloaded, options).span_precision == PrecisionTier::Balanced);
-  CHECK(settings_for(*reloaded, options).experimental.span_fp8_native_blocks);
+  CHECK(span_package_research(options));
   options.bench_out.reset();
-  CHECK_FALSE(settings_for(*reloaded, options).experimental.span_fp8_native_blocks);
+  CHECK_FALSE(span_package_research(options));
   saved.span_precision = PrecisionTier::Quality;
   CHECK(settings_for(saved, options).span_precision == PrecisionTier::Quality);
 }

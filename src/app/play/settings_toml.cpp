@@ -307,8 +307,8 @@ void read_experimental(const toml::table& root, ExperimentalSettings& t,
   reads.push_back(read(table, "experimental", "gmfss_direct_splats", t.gmfss_direct_splats));
   reads.push_back(read(table, "experimental", "packed_warp", t.packed_warp));
   reads.push_back(read(table, "experimental", "pose_field", t.pose_field));
-  // Les anciens essais NVOF sont ignorés en version stable.
-  reads.push_back(read(table, "experimental", "span_fp8_native_blocks", t.span_fp8_native_blocks));
+  // span_fp8_native_blocks, nvof_layer_guard et les autres essais retirés : clés ignorées (la recherche des
+  // blocs FP8 passe par --span-fp8-native-blocks au banc, jamais par play.toml).
   reads.push_back(read(table, "experimental", "effect_glow", t.effect_glow));
 }
 

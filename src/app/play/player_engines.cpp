@@ -595,9 +595,7 @@ gpu::BackendInit chain_backend_init(Player& p, const PlaySettings& settings, int
                     warp_trials(p.options, settings, order_factor) |
                     (p.options.rife_hwc8 ? gpu::kTrialRifeHwc8 : 0U) |
                     (p.options.span_native_edges ? gpu::kTrialSpanNative : 0U) |
-                    (trials.span_fp8_native_blocks && span_package_research(p.options)
-                         ? gpu::kTrialSpanFp8NativeBlocks
-                         : 0U) |
+                    (span_package_research(p.options) ? gpu::kTrialSpanFp8NativeBlocks : 0U) |
                     (p.options.rife_native ? gpu::kTrialRifeNative : 0U) |
                     (trials.rife_cuda_direct ? gpu::kRifeCudaDirect : 0U) |
                     (p.options.gmfss_native ? gpu::kTrialGmfssNative : 0U) |
