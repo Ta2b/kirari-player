@@ -1,6 +1,6 @@
 // TemporalFix natif (--tfix-native, docs/tfix-natif.md) : les cinq morceaux de convolutions de TemporalFix
 // fusionné (prepare/tfix_split.h : l'encodeur, les blocs 0 à 2, la tête de confiance) par les noyaux de
-// rife_native_kernels.cuh, à la place des cinq moteurs TensorRT. La colle, les warps et le mélange restent
+// nets/rife/native.cuh, à la place des cinq moteurs TensorRT. La colle, les warps et le mélange restent
 // ceux de tfix_fused_kernels.h, qui écrivent et lisent alors X, Y et la tête par pixel (TfixShape::native).
 //
 // - L'encodeur lit les trois plans d'une image du réseau, et écrit ses quatre plans de traits à la même
@@ -17,7 +17,7 @@
 #include <string>
 #include <vector>
 
-#include "gpu/nvidia/rife_native_net.h"
+#include "gpu/nvidia/nets/rife/net.h"
 
 namespace kirari::gpu::cuda {
 

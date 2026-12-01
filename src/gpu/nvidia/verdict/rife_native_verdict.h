@@ -15,7 +15,7 @@
 #include <string_view>
 #include <vector>
 
-#include "gpu/nvidia/rife_native_tuning.h"
+#include "gpu/nvidia/nets/rife/tuning.h"
 
 namespace kirari::gpu::cuda::rife_verdict {
 
@@ -32,7 +32,7 @@ struct Verdict {
   std::vector<RifeNativeTuned> tuned;
 };
 
-// L'option la plus haute : les quatre crans de l'échelle des précisions (rife_native_mix.cpp).
+// L'option la plus haute : les quatre crans de l'échelle des précisions (nets/rife/native.cpp).
 inline constexpr int kOptionsMax = 4;
 
 // TensorRT garde-t-il toute la chaîne ?

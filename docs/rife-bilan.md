@@ -298,7 +298,7 @@ e. **nsys refait** avec `--delay=15` pour l'occupation, après l'essai.
    natif faux retombe sur l'ancienne règle, un TensorRT bruité laisse passer un natif juste. Le choix de 4.25 ne
    peut que rester le même ou devenir plus rapide en tenant 45 dB contre le calcul exact ; DistilDRBA n'a pas de
    natif. Vérification au PC dans la séance du point 8.
-   **Fait** (arbre `wip-porte`, commits fa6ba5f et 1ede233, PR après #961) : `rife_mix_choice.h/.cpp` (module
+   **Fait** (arbre `wip-porte`, commits fa6ba5f et 1ede233, PR après #961) : `nets/rife/mix_choice.h/.cpp` (module
    `cuda_rife_mix`, C++ pur) et `tests/unit/gpu/rife_mix_choice_test.cpp` (8 cas : TensorRT bruité et natif juste,
    natif faux que seule la garde des morceaux voit, 4.25 à 44 dB refusé, NaN, variante mouvement à deux barres,
    rôle le plus bas, tailles incohérentes). Une mutation qui retire la garde des morceaux fait échouer le test du
@@ -307,8 +307,8 @@ e. **nsys refait** avec `--delay=15` pour l'occupation, après l'essai.
    pic. Le plancher de la chaîne est monté de 40 à 42 dB (43,6 mesurés sur le lite). Risque connu : les morceaux
    par rôle sont plus sévères que les 61,9 dB mesurés sur tout le tenseur ; un refus à tort ne fait que revenir à
    l'ancienne règle, la séance PC le dira (ligne « référence du mélange » du journal).
-3. **La fin fondue** (cloud). Écrit : `rife_finish.cuh` (la fin au point, partagée par fused_finish et le nouveau
-   noyau, SASS de fused_finish inchangée), `rife_native_finish.cu` (neuf noyaux, 80 à 163 registres, sans
+3. **La fin fondue** (cloud). Écrit : `nets/rife/fused.cuh` (la fin au point, partagée par fused_finish et le nouveau
+   noyau, SASS de fused_finish inchangée), `nets/rife/finish.cu` (neuf noyaux, 80 à 163 registres, sans
    débordement), `conv_sums` sorti de `conv_kernel` (mêmes opérations). Reste : le branchement (réseau, moteur,
    essai : les fusions du dernier bloc en un masque, l'essai chronomètre chaque jeu), le test au bit près sur
    l'émulateur contre « transposée puis fused_finish », les dB contre onnxruntime, relecture, PR.
@@ -323,7 +323,7 @@ e. **nsys refait** avec `--delay=15` pour l'occupation, après l'essai.
    Relecture sévère faite et corrigée (essai à NaN, A/B fondue contre à part, forme vérifiée, 48 Ko). PR après #961.
 4. **La colle de X_3 à la volée** (cloud), puis le flot recalculé dans la fin.
 5. **Les blocs grossiers fondus**, puis l'encodeur fondu (cloud pour la justesse, PC pour le temps).
-6. **DistilDRBA natif** (cloud) : `In::kPlanes` et `Out::kPhasePlanes` dans `rife_native_kernels.cuh`,
+6. **DistilDRBA natif** (cloud) : `In::kPlanes` et `Out::kPhasePlanes` dans `nets/rife/native.cuh`,
    `RifeNativeNet::create_planar`, `DrbaFusedEngine::try_native`, `--drba-native` (fiche `drba-natif.md`).
 7. **La passe entière en un noyau** (cloud), une fois les morceaux fondus.
 8. **Une seule séance PC, chronométrage seulement**, après #961, la porte et la fin fondue, et après les chantiers
@@ -377,7 +377,7 @@ kirari --debug play --rife-native --rife-model=rife_v4.22_lite.onnx --rife=2 --n
 - **Porte et fin fondue** : sur la branche de #961 depuis e05a3a5 (3f812cc, cabb619, af27407 la porte,
   0c549e5 la fin fondue, e05a3a5 la fusion de main). #961 se fusionne quand ci.yml est vert sur e05a3a5.
 - **Fichiers** : `src/gpu/nvidia/rife_native_*.cu|h|cuh` (noyaux, réseau, réglage, essai, mélange),
-  `rife_glue.cuh` (la colle au point), `rife_fused_native.cpp` (la chaîne de l'essai), `rife_fused_engine.*`
+  `nets/rife/fused.cuh` (la colle au point), `nets/rife/native.cpp` (la chaîne de l'essai), `rife_fused_engine.*`
   (aiguillage), `src/prepare/rife_native.h` (lecture des poids) ; DistilDRBA : `drba_fused_engine.*`,
   `kernels/spec/drba_fused.h`, `prepare/drba_split.h`.
 - **Émulateur** : `/mnt/project-files/chantier-natif/rife-natif-emu/` (le code CUDA du dépôt tel quel sur

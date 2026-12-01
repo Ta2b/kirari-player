@@ -17,7 +17,7 @@
 #include <utility>
 
 #include "gpu/nvidia/cuda_status.h"
-#include "gpu/nvidia/rife_mix_choice.h"
+#include "gpu/nvidia/nets/rife/mix_choice.h"
 #include "gpu/nvidia/verdict/fused_trial_refusal.h"
 
 namespace kirari::gpu::cuda {

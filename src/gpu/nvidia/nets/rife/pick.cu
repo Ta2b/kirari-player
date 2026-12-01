@@ -1,4 +1,4 @@
-// Les noyaux du RIFE natif que le réglage au chargement peut choisir (rife_native_plan.h) : une instance de
+// Les noyaux du RIFE natif que le réglage au chargement peut choisir (nets/rife/plan.h) : une instance de
 // conv_kernel par forme (tranche, tuile, lignes par warp, poids à l'avance) et par sommes. Les formes d'une
 // ligne par warp (tuile de 4 × 32 pixels) et celles des poids à l'avance n'existent qu'en sommes f16 et
 // mixtes, en pas 1 (les poids à l'avance : tranche de 32 ou 64 seulement) : le f32 ne sert qu'aux têtes et au
@@ -12,8 +12,8 @@
 #include <vector>
 
 #include "gpu/nvidia/conv_stream_kernels.cuh"
-#include "gpu/nvidia/rife_native_plan.h"
-#include "gpu/nvidia/rife_native_resident.cuh"
+#include "gpu/nvidia/nets/rife/native.cuh"
+#include "gpu/nvidia/nets/rife/plan.h"
 
 namespace kirari::gpu::cuda::rife_native {
 namespace {

@@ -3,7 +3,7 @@
 morceaux et réglage »).
 
 Refait en PyTorch le GridNet de la fusion (prepare/gmfss_native.cpp), le FeatureNet et le MetricNet de la paire
-(prepare/gmfss_pair_native.cpp), avec les arrondis FP16 des noyaux de rife_native_kernels.cuh : poids en FP16,
+(prepare/gmfss_pair_native.cpp), avec les arrondis FP16 des noyaux de nets/rife/native.cuh : poids en FP16,
 PReLU de l'entrée arrondi au chargement de la tuile, somme et biais arrondis (stage), résiduel puis PReLU de
 sortie arrondis (finish8). Les sommes suivent l'accumulateur des noyaux, dans leur ordre (tranche de Kc canaux,
 prise, pas de 16 canaux) :

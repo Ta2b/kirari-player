@@ -1,11 +1,11 @@
-// Le banc du réglage du RIFE et du GMFSS natifs (rife_native_layer.h) : chaque forme d'une couche est lancée
+// Le banc du réglage du RIFE et du GMFSS natifs (nets/rife/plan.h) : chaque forme d'une couche est lancée
 // sur une entrée variée, sa sortie comparée à celle de la forme de référence, puis chronométrée en graphe.
 #include <algorithm>
 #include <bit>
 #include <cmath>
 #include <cstdint>
 
-#include "gpu/nvidia/rife_native_layer.h"
+#include "gpu/nvidia/nets/rife/plan.h"
 
 namespace kirari::gpu::cuda::rife_native {
 namespace {

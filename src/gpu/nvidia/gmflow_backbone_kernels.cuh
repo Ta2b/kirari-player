@@ -1,5 +1,5 @@
 #pragma once
-// Noyaux du squelette CNN de GMFlow natif (docs/gmflow-natif.md), sur la famille de rife_native_kernels.cuh :
+// Noyaux du squelette CNN de GMFlow natif (docs/gmflow-natif.md), sur la famille de nets/rife/native.cuh :
 // mêmes tuiles (4 warps, Rows lignes par warp sur 32 colonnes), mêmes tranches de Kc canaux d'entrée, mêmes
 // fragments et poids rangés, mêmes sommes du mma (accumulate) et même arrondi du biais (stage).
 //
@@ -23,7 +23,7 @@
 #include <cuda_fp16.h>
 #include <cuda_runtime_api.h>
 
-#include "gpu/nvidia/rife_native_kernels.cuh"
+#include "gpu/nvidia/nets/rife/native.cuh"
 
 namespace kirari::gpu::cuda::gmflow_backbone {
 

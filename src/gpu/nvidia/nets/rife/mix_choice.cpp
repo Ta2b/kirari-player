@@ -1,5 +1,5 @@
-// Le choix du mélange du RIFE natif, en C++ pur (rife_mix_choice.h).
-#include "gpu/nvidia/rife_mix_choice.h"
+// Le choix du mélange du RIFE natif, en C++ pur (nets/rife/mix_choice.h).
+#include "gpu/nvidia/nets/rife/mix_choice.h"
 
 #include <algorithm>
 #include <array>

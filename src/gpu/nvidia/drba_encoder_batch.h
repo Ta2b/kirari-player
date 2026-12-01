@@ -1,7 +1,7 @@
 // Encodeur DistilDRBA en lots de trois, pour le plan 1920×1088 à réduction 4.
 #pragma once
 
-#include "gpu/nvidia/rife_native_net.h"
+#include "gpu/nvidia/nets/rife/net.h"
 
 namespace kirari::gpu::cuda {
 

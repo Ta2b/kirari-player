@@ -1,5 +1,5 @@
 // RIFE fusionné vu comme gpu::Engine (kernels/spec/rife_fused.h) : six petits moteurs TensorRT (l'encodeur et
-// les blocs, des convolutions à basse résolution) reliés par les noyaux CUDA de rife_fused_kernels.h, le tout
+// les blocs, des convolutions à basse résolution) reliés par les noyaux CUDA de nets/rife/kernels.h, le tout
 // enfilé sur le flux du backend et capturé dans un seul graphe CUDA. L'interface est celle du moteur RIFE
 // entier : une entrée 1 × 11 × H × W (rife_input) et une sortie 1 × 3 × H × W, ou, pour la variante
 // mouvement, le flot 1 × 4 × H × W et le masque 1 × 1 × H × W. Les tampons intermédiaires vivent dans la zone
@@ -26,7 +26,7 @@
 #include "gpu/backend.h"
 #include "gpu/nvidia/fused_graphs.h"
 #include "gpu/nvidia/fused_keys.h"
-#include "gpu/nvidia/rife_native_net.h"
+#include "gpu/nvidia/nets/rife/net.h"
 #include "gpu/nvidia/trt_engine.h"
 #include "gpu/nvidia/verdict/rife_native_verdict.h"
 #include "kernels/spec/rife_fused.h"

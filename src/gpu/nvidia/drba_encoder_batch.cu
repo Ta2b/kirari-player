@@ -4,7 +4,7 @@
 
 #include "gpu/nvidia/drba_encoder_batch.h"
 #include "gpu/nvidia/drba_encoder_projection.cuh"
-#include "gpu/nvidia/rife_native_layer.h"
+#include "gpu/nvidia/nets/rife/plan.h"
 
 namespace kirari::gpu::cuda {
 namespace {
