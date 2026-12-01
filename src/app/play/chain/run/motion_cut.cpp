@@ -1,3 +1,4 @@
+// La garde de l'interpolation pendant la lecture : le contrat est dans motion_cut.h.
 #include "app/play/chain/run/motion_cut.h"
 
 #include "app/play/chain/run/chain.h"
@@ -24,7 +25,7 @@ bool MotionGuard::held(Chain& chain) {
 // GMFSS choisi qui ne tient pas une image interpolée par paire pendant environ 10 s (la même règle que la
 // coupure, comptée même quand « Couper si la carte ne suit pas » est éteint) : le dire une fois par vidéo,
 // sans rien couper ni changer le choix. GMFSS sort encore quelques images interpolées en perdant des images
-// à l'écran : la coupure, qui attend qu'il n'en sorte plus, ne se déclenchait pas.
+// à l'écran : la coupure, qui attend qu'il n'en sorte plus, ne se déclencherait pas.
 void MotionGuard::watch_gmfss(Chain& chain, bool counting, std::int64_t now_us) {
   if (gmfss_told_ || chain.running.motion_engine != MotionEngine::Gmfss) return;
   if (!gmfss_watch_.note(now_us, chain.live.motion_tally(), counting)) return;

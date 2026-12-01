@@ -1,8 +1,7 @@
 // Les polices de l'interface. La principale est embarquée dans le lecteur (Inter, third_party/inter) : le
 // menu, la barre et le compteur de FPS ont le même dessin sous Linux, Windows et macOS, quelle que soit la
-// police du bureau. Avant, sous Linux, c'était celle de fontconfig (Noto Sans sous Fedora), plus large que
-// Segoe UI, et l'OSD prenait « sans-serif » par libass. Les polices du système ne servent plus qu'aux glyphes
-// qu'Inter n'a pas : japonais, chinois, coréen, symboles.
+// police du bureau (Noto Sans sous Fedora, plus large que Segoe UI). Les polices du système ne servent qu'aux
+// glyphes qu'Inter n'a pas : japonais, chinois, coréen, symboles.
 #pragma once
 
 #include <array>
@@ -23,7 +22,7 @@ extern const std::string_view kUiFontTtf;
 // Son nom de famille, pour libass (osd_text.cpp).
 inline constexpr std::string_view kUiFontFamily = "Inter";
 // Pixels à l'échelle 1, multipliés par l'échelle de l'écran. Inter a un œil plus grand que Segoe UI
-// (hauteur d'x 0,546 em contre 0,500) : 16 px d'Inter ont la taille de 17 px de Segoe UI, celle d'avant.
+// (hauteur d'x 0,546 em contre 0,500) : 16 px d'Inter ont la taille de 17 px de Segoe UI.
 inline constexpr float kUiFontSize = 16.0F;
 
 // Une police du système, lue en mémoire : son fichier et son numéro dans une collection (.ttc).
@@ -53,7 +52,7 @@ struct WindowsFontGroup {
 // - Yu Gothic pour le japonais des titres de pistes (Meiryo ou MS Gothic à défaut), avant le chinois : les
 //   idéogrammes communs gardent leur dessin japonais ;
 // - Malgun Gothic pour le coréen et Microsoft YaHei pour le chinois, sans lesquelles une piste « 한국어 »
-//   ou un titre chinois s'affichaient en carrés (A24-23) ;
+//   ou un titre chinois s'afficheraient en carrés (A24-23) ;
 // - Segoe UI Symbol pour les symboles (▶, filets).
 // Hors Windows la table ne sert qu'au test.
 inline constexpr std::array<WindowsFontGroup, 5> kWindowsFonts{{

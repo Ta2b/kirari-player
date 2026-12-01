@@ -23,6 +23,9 @@
 #include "kernels/spec/rife.h"
 
 namespace kirari::app::play {
+
+// --- Tenseurs nommés et splats ---
+
 namespace {
 
 // Les plans [first, first + count) d'un tenseur F16 1 × c × h × w : les plans se suivent en mémoire, la
@@ -202,6 +205,8 @@ std::expected<void, Refusal> enqueue_pair(const UpscaleSetup& setup, GmfssBuffer
 
 }  // namespace
 
+// --- Allocation et graphe « paire » ---
+
 std::expected<void, Refusal> UpscaleStage::allocate_gmfss() {
   if (auto ok = allocate_half(); !ok) return ok;  // appelé à la fin d'allocate, après l'échelle par paire
   gmfss_.early_t.fill(-1.0F);
@@ -258,6 +263,8 @@ std::expected<void, Refusal> UpscaleStage::run_gmfss_pair() {
   ++gmfss_.pairs;
   return {};
 }
+
+// --- Paire en avance ---
 
 bool UpscaleStage::gmfss_ahead_expired() const {
   if (!gmfss_only() || setup_.clock == nullptr || (setup_.live && setup_.live->free_active())) return false;
@@ -334,6 +341,8 @@ void UpscaleStage::adopt_gmfss_ahead(const DecodedFrame& frame, bool taken) {
   ++gmfss_.ahead_used;
 }
 
+// --- Fusion d'un instant ---
+
 std::expected<void, Refusal> UpscaleStage::fuse_gmfss(float t, const gpu::Tensor& padded) {
   gpu::KernelOps& ops = *setup_.backend->kernels();
   if (!gmfss_.pair_ready) {  // le graphe « paire » sert toutes les images de la paire
@@ -373,10 +382,12 @@ std::expected<void, Refusal> UpscaleStage::fuse_gmfss(float t, const gpu::Tensor
   return {};
 }
 
+// --- Fusions à l'arrivée de la paire ---
+
 std::expected<void, Refusal> UpscaleStage::run_gmfss_early() {
-  // Comme les passes à l'arrivée de RIFE (upscale_early.cpp) : sans elles, une fusion partait à chaque slot
-  // rendu par l'écran et le GPU attendait entre elles. Les splats et la fusion d'un instant se suivent sur la
-  // voie d'interpolation, dans l'ordre : warped et time servent à tour de rôle sans se marcher dessus.
+  // Comme les passes à l'arrivée de RIFE (upscale_early.cpp) : sans elles, une fusion partirait à chaque slot
+  // rendu par l'écran et le GPU attendrait entre elles. Les splats et la fusion d'un instant se suivent sur
+  // la voie d'interpolation, dans l'ordre : warped et time servent à tour de rôle sans se marcher dessus.
   gmfss_.early_t.fill(-1.0F);
   // En Instantané, fate peut abandonner l'instant pendant l'attente du slot. La fusion à la demande
   // garde le même instant et les mêmes entrées, et ne lance rien avant le verdict.

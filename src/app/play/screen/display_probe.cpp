@@ -1,3 +1,5 @@
+// La sonde de l'écran (interface dans display_probe.h) : son fil, et les relevés pas encore pris qui se
+// complètent.
 #include "app/play/screen/display_probe.h"
 
 #include <utility>

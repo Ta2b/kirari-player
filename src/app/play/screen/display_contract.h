@@ -23,8 +23,8 @@ struct SDL_Window;
 namespace kirari::app::play {
 
 // sdr_white_nits (A11-06) : le blanc SDR que le système dit, quand il le dit (sous Windows, le curseur
-// « luminosité du contenu SDR »). La marge de SDL est relative à lui : le pic vaut marge × ce blanc. Avant,
-// toujours marge × 203, donc un pic faux dès que le curseur quittait sa valeur par défaut. 0 : inconnu.
+// « luminosité du contenu SDR »). La marge de SDL est relative à lui : le pic vaut marge × ce blanc ;
+// marge × 203 serait faux dès que le curseur quitte sa valeur par défaut. 0 : inconnu.
 // system_peak (B11-10) : sous Windows, le pic que le grade vise (content_peak, MaxLuminance de DXGI réglé par
 // l'application « Étalonnage HDR », sinon son estimation), avec sa source (C11-09) ; il passe devant marge ×
 // blanc, pour qu'une seule source dise le pic de l'écran. Rien ailleurs.
@@ -59,7 +59,7 @@ class ContractWatch {
   };
   std::optional<render::DisplayContract> tick();
   // La fenêtre est passée sur un autre écran (A11-01) : son connecteur et son EDID remplacent ceux de
-  // l'ouverture, et le contrat est relu au prochain tick. Sans cela, KWin restait lu pour l'ancien
+  // l'ouverture, et le contrat est relu au prochain tick. Sans cela, KWin serait lu pour l'ancien
   // connecteur, avec les primaires, le noir, l'OLED et le pic de repli de l'ancien écran.
   void set_display(std::optional<DisplayFacts> facts) {
     facts_ = std::move(facts);
@@ -71,7 +71,7 @@ class ContractWatch {
   // coûteuses sous Windows, A11-02) se fait alors tout de suite, au lieu d'un sondage toutes les 2 s.
   bool take_peak_change() { return peak_changed_.exchange(false, std::memory_order_relaxed); }
   const std::optional<render::DisplayContract>& current() const { return contract_; }
-  // Sous Windows, le pic relu par la sonde de l'écran (display_probe.h) : le contrat ne fait plus lui-même
+  // Sous Windows, le pic relu par la sonde de l'écran (display_probe.h) : le contrat ne fait pas lui-même
   // l'énumération DXGI et la lecture du registre sur le thread qui présente (C11-06). Relu s'il change.
   void set_system_peak(std::optional<ContentPeak> peak);
 

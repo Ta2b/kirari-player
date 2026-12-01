@@ -42,7 +42,7 @@ ReuseKind SpanReuse::decide(const ReuseFacts& facts) {
       if (in_row_ > 0) ++stopped_anchor_;  // à 0, la mesure est celle de la paire
       return compute();
     }
-  } else if (in_row_ >= kPairOnlyInRow) {  // la paire seule : la règle d'avant
+  } else if (in_row_ >= kPairOnlyInRow) {  // la paire seule : deux de suite au plus
     ++stopped_limit_;
     return compute();
   }

@@ -1,4 +1,5 @@
-// Ce que la session montre hors de l'image : les lignes de l'OSD et l'état de la barre de lecture.
+// Ce que la session montre hors de l'image : les lignes de l'OSD, la demande de présentation (sous-titres,
+// interface, teinte des paires) et l'état de la barre de lecture.
 #include <format>
 
 #include "app/play/i18n/i18n.h"
@@ -58,7 +59,7 @@ std::vector<std::string> Session::osd_lines() const {
                                 paused_ ? i18n::tr(" · paused") : ""));
   }
   // Les refus (nom d'étage, code interne, détail en français) sont pour les statistiques et le journal :
-  // incrustés sur l'image, un refus passager y restait jusqu'à la fin de l'épisode.
+  // incrustés sur l'image, un refus passager y resterait jusqu'à la fin de l'épisode.
   if (show.all) lines.insert(lines.end(), refusals_.begin(), refusals_.end());
   return lines;
 }
@@ -74,7 +75,7 @@ std::optional<PairTint> Session::pair_tint_now() const {
 
 // La cadence fixe ou le plancher du VRR représentent l'image telle quelle : l'écran garde alors sa
 // composition pour n'en refaire qu'une copie. Quand les images neuves viennent au rythme de l'écran
-// (interpolation à sa fréquence), aucune ne se représente et garder la composition coûtait une copie plein
+// (interpolation à sa fréquence), aucune ne se représente et garder la composition coûterait une copie plein
 // écran par image, pour rien. Elle reste gardée si la cadence de sortie est inconnue ou plus lente, et
 // pendant une seconde après toute représentation (image manquée, interface) : une représentation sans elle
 // referait tout le grade.

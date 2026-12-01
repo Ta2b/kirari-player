@@ -26,6 +26,8 @@ namespace kirari::app::play {
 
 class SubtitleLead;
 
+// --- Horloges ---
+
 // Horloge maître sans piste audio, ou quand l'écran mène : le temps hôte, mis en marche et arrêté
 // par la session, à la vitesse qui cale la sortie sur les vsyncs (1 sinon).
 class HostClock final : public MasterClock {
@@ -65,6 +67,8 @@ class LeadClock final : public MasterClock {
   std::atomic<bool> host_leads_{false};
 };
 
+// --- Courrier vers main ---
+
 // Ce que les autres threads envoient à main, depuis leur thread, dans sa boîte.
 class MainMail final : public RingSink, public subs::SubtitleSink, public media::SourceListener {
  public:
@@ -90,6 +94,8 @@ class MainMail final : public RingSink, public subs::SubtitleSink, public media:
   VideoStage* video_ = nullptr;
 };
 
+// --- Ordres vers les threads ---
+
 struct StageLinks {
   media::SourceInbox* source = nullptr;
   VideoStage* video = nullptr;
@@ -99,8 +105,8 @@ struct StageLinks {
   // Toujours : maître sans audio ; avec audio, prête à mener quand l'écran se cale (lead).
   std::shared_ptr<HostClock> host_clock;
   LeadClock* lead = nullptr;  // avec audio : qui mène, l'audio ou l'horloge hôte
-  // nullptr : pas de piste de sous-titres du conteneur. Suit les seeks et les demandes de rendu (A17-05,
-  // A17-06).
+  // nullptr : pas de piste de sous-titres du conteneur. Suit les seeks et les demandes de rendu
+  // (A17-05, A17-06).
   SubtitleLead* subs_lead = nullptr;
 };
 

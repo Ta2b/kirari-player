@@ -1,4 +1,4 @@
-// Les images, les mesures de paires et les tenseurs de DistilDRBA dans l'étage GPU.
+// Les images, les mesures de paires et les tenseurs de DistilDRBA dans l'étage GPU (upscale_drba.cpp).
 #pragma once
 
 #include <cstdint>

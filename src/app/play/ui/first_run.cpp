@@ -1,3 +1,5 @@
+// L'écran des moteurs (first_run.h) : lignes des moteurs et leur dessin, faits de la carte et du pilote,
+// réglages qui découlent du choix, libellés et résumé de l'assistant.
 #include "app/play/ui/first_run.h"
 
 #include <algorithm>
@@ -22,6 +24,9 @@
 #include "core/text.h"
 
 namespace kirari::app::play {
+
+// --- Dessin partagé ---
+
 namespace {
 
 constexpr ImVec4 kNote{0.66F, 0.68F, 0.74F, 1.0F};
@@ -114,6 +119,8 @@ void engine_row(EngineRow& row) {
   ImGui::PopID();
 }
 
+// --- Moteurs proposés et choisis ---
+
 namespace {
 
 // Une ligne d'un moteur téléchargeable : installé ici (arbre de construction, ou extrait), à
@@ -172,6 +179,8 @@ std::vector<std::filesystem::path> backends_within(std::span<const std::filesyst
   }
   return out;
 }
+
+// --- La carte et son pilote ---
 
 bool amd_matrix_cores(std::string_view gpu_name) {
   const std::string name = core::ascii_lower(gpu_name);
@@ -248,6 +257,8 @@ std::string tensorrt_driver_problem(const GpuFacts& gpu) {
                          version->first, version->second, kTensorRtDriverMinimum.first,
                          kTensorRtDriverMinimum.second);
 }
+
+// --- Vue de l'écran et réglages qui en découlent ---
 
 FirstRunView first_run_view(const GpuFacts& gpu, const EnginesHere& here, const core::Settings& current) {
   FirstRunView view{.gpu = gpu_line(gpu)};
@@ -340,6 +351,8 @@ std::string chosen_line(const core::Settings& engines) {
   return line;
 }
 
+// --- Libellés et résumé ---
+
 std::string_view engine_label(core::EngineId id) {
   switch (id) {
     case core::EngineId::Vulkan:
@@ -421,6 +434,8 @@ std::vector<std::string> engines_summary(const std::vector<EngineRow>& rows) {
   out.insert(out.end(), refused.begin(), refused.end());
   return out;
 }
+
+// --- Dessin de l'écran ---
 
 void draw_first_run(FirstRunView& view, float scale) {
   if (!view.revisit && !view.wizard.steps.empty()) {

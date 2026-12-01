@@ -1,3 +1,4 @@
+// L'attente de la boucle d'affichage ; le contrat est dans loop_wait.h.
 #include "app/play/session/loop_wait.h"
 
 #include <algorithm>
@@ -25,7 +26,7 @@
 namespace kirari::app::play {
 namespace {
 
-// Une fois, sur le thread qui attend (main) : ses minuteurs ne glissent plus de 50 µs par défaut.
+// Une fois, sur le thread qui attend (main) : ses minuteurs ne glissent pas des 50 µs du défaut.
 void tighten_timer_slack() {
 #ifdef __linux__
   thread_local const bool done = [] {
@@ -38,8 +39,9 @@ void tighten_timer_slack() {
 
 // L'attente absolue précise jusqu'à until_us (horloge hôte). Sous Linux, sleep_until donne clock_nanosleep,
 // au slack près (1 ns). Sous Windows, sleep_until finit en Sleep à la milliseconde, même avec
-// timeBeginPeriod(1) : le réveil glissait de 1 à 2 ms, un tiers de période à 165 Hz (B12-08). Là, un minuteur
-// haute résolution (Windows 10 1803 et après) jusqu'à kSpinUs de l'échéance, puis une attente active.
+// timeBeginPeriod(1) : le réveil glisserait de 1 à 2 ms, un tiers de période à 165 Hz (B12-08). D'où un
+// minuteur haute résolution (Windows 10 1803 et après) jusqu'à kSpinUs de l'échéance, puis une attente
+// active.
 void sleep_until_precise(std::int64_t until_us) {
 #ifdef _WIN32
   constexpr std::int64_t kSpinUs = 200;

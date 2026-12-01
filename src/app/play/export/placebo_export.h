@@ -9,11 +9,10 @@
 // Trois chemins. Pour NVENC, des tampons d'appareil exportés vers CUDA : les plans y sont copiés
 // sur le GPU, puis d'une copie CUDA dans une image du pool de l'encodeur, et le tampon repart
 // aussitôt ; rien ne repasse par l'hôte. (L'encodeur garde chaque image le temps de son
-// anticipation, des dizaines : lue en place, la poignée de tampons s'épuisait et l'export se
-// figeait.) Pour Vulkan Video sur
-// l'appareil de l'écran, le rendu se fait directement dans les plans des images de l'encodeur,
-// synchronisé par leur sémaphore (placebo_export_vulkan.cpp). Sinon, des tampons hôte relus par le
-// GPU, que l'encodeur lit (FFV1) ou charge sur ses surfaces (VA-API, Vulkan sans partage).
+// anticipation, des dizaines : lue en place, la poignée de tampons s'épuiserait et l'export se
+// figerait.) Pour Vulkan Video sur l'appareil de l'écran, le rendu se fait directement dans les plans
+// des images de l'encodeur, synchronisé par leur sémaphore (placebo_export_vulkan.cpp). Sinon, des tampons
+// hôte relus par le GPU, que l'encodeur lit (FFV1) ou charge sur ses surfaces (VA-API, Vulkan sans partage).
 //
 // Le slot repart au thread gpu dès le rendu soumis : la copie lit les textures de sortie, pas le
 // ring. Les tampons tournent : rendu et copie → prêt → lu par l'encodeur → libre.

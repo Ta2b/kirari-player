@@ -9,7 +9,7 @@
 // couper.
 //
 // - Le seuil suit la cadence de la source : une paire due par paire de sources qui bouge. Une coupe de scène
-//   ou un dessin tenu ne s'interpolent pas à dessein ; ils ne sont pas dus (UpscaleStage::count_owed).
+//   ou un dessin tenu ne s'interpolent pas à dessein ; ils ne sont pas dus (UpscaleStage::count_free).
 // - Les seeks, (re)chargements, pauses et fenêtres cachées ne comptent pas : ni retard ni rattrapage, et
 //   kSettleUs de plus après eux, le temps que la file se remplisse et que les moteurs repartent.
 // - Une seconde trop pauvre en paires dues (moins de kMinOwed, un plan presque fixe) ne compte pas non plus.
@@ -123,7 +123,7 @@ class MotionGuard {
   bool watch(Chain& chain, double room_hz, double source_fps, std::int64_t now_us);
 
  private:
-  // GMFSS qui ne tient pas la cadence (GmfssWatch) : un message par vidéo, le choix gardé.
+  // GMFSS qui ne tient pas la cadence (gmfss_watch_) : un message par vidéo, le choix gardé.
   void watch_gmfss(Chain& chain, bool counting, std::int64_t now_us);
   MotionWatch watch_;
   std::optional<InterpolationChoice> cut_;

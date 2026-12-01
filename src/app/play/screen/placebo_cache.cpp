@@ -49,9 +49,9 @@ void write_cache(pl_cache cache, const std::filesystem::path& file, spdlog::logg
     channel.warn("cache des shaders non écrit : {}", written.error().detail);
 }
 
-// Le cache est aussi gardé en cours de séance (C10-05) : il ne l'était qu'à la fermeture normale, et un arrêt
-// brutal (plantage, exit_stuck, fin de session Windows, kill) perdait tout ce qui avait été compilé ; la
-// séance suivante recompilait encore le grade, la pile de LUT et Anime4K pendant ses premières images.
+// Le cache est aussi gardé en cours de séance (C10-05) : gardé seulement à la fermeture normale, un arrêt
+// brutal (plantage, exit_stuck, fin de session Windows, kill) perdrait tout ce qui a été compilé, et la
+// séance suivante recompilerait le grade, la pile de LUT et Anime4K pendant ses premières images.
 // Toutes les kKeepEveryUs de présentation, s'il a changé, sur un thread à part : rien sur le chemin de
 // l'image qu'un relevé de sa signature.
 constexpr std::int64_t kKeepEveryUs = 20'000'000;

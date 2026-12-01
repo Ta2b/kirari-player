@@ -1,3 +1,5 @@
+// Anime4K à la place de SPAN, au départ de la chaîne (prepare_chain_once, chain_setup.cpp) : son choix, ses
+// shaders sur l'écran et la liste des modèles du menu.
 #include <optional>
 #include <utility>
 #include <vector>
@@ -7,8 +9,6 @@
 #include "app/play/chain/run/chain_setup.h"
 #include "core/log.h"
 
-// Anime4K à la place de SPAN, au départ de la chaîne (prepare_chain_once, chain_setup.cpp) : son choix, ses
-// shaders sur l'écran et la liste des modèles du menu.
 namespace kirari::app::play {
 namespace {
 

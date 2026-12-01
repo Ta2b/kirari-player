@@ -1,3 +1,4 @@
+// Le lancement des essais du banc et du comparateur A/B ; le contrat est dans auto_bench_run.h.
 #include "app/play/bench/auto_bench_run.h"
 
 #include <algorithm>
@@ -19,6 +20,9 @@
 #include "prepare/utf8.h"
 
 namespace kirari::app::play {
+
+// --- Lignes de commande des essais ---
+
 namespace {
 
 // Ce qu'un essai a donné : sa lecture, ou pourquoi il n'en a pas donné.
@@ -79,11 +83,13 @@ std::vector<std::string> variant_child_args(const BenchPlan& plan, const Variant
   return args;
 }
 
+// --- Un essai ---
+
 namespace {
 
-// Les réglages de l'essai n'ont pas pu se copier dans son dossier jetable (disque plein, fichier verrouillé)
-// : l'essai ne se joue pas, il aurait mesuré les réglages par défaut sous le nom de la chaîne demandée
-// (A07-10).
+// Les réglages de l'essai n'ont pas pu se copier dans son dossier jetable (disque plein, fichier
+// verrouillé) : l'essai ne se joue pas, il aurait mesuré les réglages par défaut sous le nom de la chaîne
+// demandée (A07-10).
 Trial unprepared(const std::string& what, const std::error_code& error) {
   const auto log = log_channel("app");
   log->warn("essai {} : réglages non copiés ({})", what, error.message());
@@ -108,9 +114,9 @@ Trial play_one(const BenchPlan& plan, const std::optional<Tier>& level, const Va
   // variante.
   std::filesystem::create_directories(dir / "reglages", error);
   if (!plan.data.empty() && std::filesystem::exists(plan.data / "settings.toml", error)) {
-    std::filesystem::copy_file(plan.data / "settings.toml", dir / "reglages" / "settings.toml", error);
     // Le moteur choisi par l'utilisateur, celui auquel l'Auto compare la calibration (calibration_host) :
     // imposer TensorRT quand il a choisi Vulkan rendrait une mesure que l'Auto ne suit jamais (B07-05).
+    std::filesystem::copy_file(plan.data / "settings.toml", dir / "reglages" / "settings.toml", error);
     if (error) return unprepared(what, error);
   } else {
     std::ofstream(dir / "reglages" / "settings.toml")
@@ -222,6 +228,8 @@ std::expected<BenchReading, Refusal> play_variant(const BenchPlan& plan, const V
   return std::move(*trial.reading);
 }
 
+// --- Comparateur A/B ---
+
 std::expected<CompareOutcome, Refusal> run_compare(const BenchPlan& plan, const Variant& a, const Variant& b,
                                                    const std::stop_token& stop,
                                                    const std::function<void(const std::string&)>& progress) {
@@ -274,6 +282,8 @@ std::string format_compare_report(const CompareOutcome& outcome) {
   }
   return out;
 }
+
+// --- Évaluation de la machine ---
 
 // NOLINTNEXTLINE(readability-function-cognitive-complexity)
 std::expected<BenchOutcome, Refusal> run_bench(const BenchPlan& plan, const std::stop_token& stop,

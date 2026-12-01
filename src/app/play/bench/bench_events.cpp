@@ -1,3 +1,4 @@
+// Les événements de l'enfant d'un banc, en JSON minimal ; le contrat est dans bench_events.h.
 #include "app/play/bench/bench_events.h"
 
 #include <array>

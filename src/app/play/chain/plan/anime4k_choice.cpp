@@ -1,3 +1,4 @@
+// Anime4K dans la liste des modèles ; le contrat est dans anime4k_choice.h.
 #include "app/play/chain/plan/anime4k_choice.h"
 
 namespace kirari::app::play {

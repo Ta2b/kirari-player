@@ -1,3 +1,4 @@
+// Les polices livrées pour les sous-titres ; le contrat est dans subtitle_fonts.h.
 #include "app/play/session/subtitle_fonts.h"
 
 #include <cstddef>

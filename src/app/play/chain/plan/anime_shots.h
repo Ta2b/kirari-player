@@ -1,9 +1,8 @@
-// Méga plan A2 (--anime-shots, actif par défaut ; la sortie SDR seule, la sortie HDR garde la marge entière :
-// render::steady_hdr) : la méthode « HDR anime » décide par plan. Sa marge des éclats (la luminance moyenne
-// de la scène, fs_apl) est fixée par la pré-analyse, une fois par plan, et change à l'image de coupe (audit
-// F3 : un glissé après la coupe se voyait, un changement à la coupe est masqué par elle). Les surfaces
-// gardent le même relèvement d'un plan à l'autre : l'exposition par plan est retirée (C41-01,
-// render::kAnimeLift).
+// La méthode « HDR anime » par plan (--anime-shots, actif par défaut ; la sortie SDR seule, la sortie HDR
+// garde la marge entière : render::steady_hdr). Sa marge des éclats (la luminance moyenne de la scène,
+// fs_apl) est fixée par la pré-analyse, une fois par plan, et change à l'image de coupe (audit F3 : un glissé
+// après la coupe se voit, un changement à la coupe est masqué par elle). Les surfaces gardent le même
+// relèvement d'un plan à l'autre, sans exposition par plan (C41-01, render::kAnimeLift).
 #pragma once
 
 #include <cstdint>

@@ -1,3 +1,4 @@
+// Les colonnes de --stats et leur écriture par paquets ; le contrat est dans present_stats.h.
 #include "app/play/session/present_stats.h"
 
 #include <array>

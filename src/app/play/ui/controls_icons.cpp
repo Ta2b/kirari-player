@@ -1,3 +1,4 @@
+// Couleurs et icônes au trait de la barre de lecture (controls_icons.h).
 #include "app/play/ui/controls_icons.h"
 
 #include <algorithm>

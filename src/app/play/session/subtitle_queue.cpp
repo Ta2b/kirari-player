@@ -1,3 +1,4 @@
+// La file des sous-titres rendus ; le contrat est dans subtitle_queue.h.
 #include "app/play/session/subtitle_queue.h"
 
 #include <algorithm>

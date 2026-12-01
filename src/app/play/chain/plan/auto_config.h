@@ -32,7 +32,7 @@ inline constexpr bool kDistilDrbaInAuto = false;
 inline constexpr bool kLightSpanInAuto = false;
 
 // Anime4K Fast (anime4k_choice.h) dans la tranche Économe, préréglage et Auto : faux tant que le banc des
-// petites cartes (tools/bench/petits-gpu.sh, docs/anime4k.md) n'a pas montré, sur un iGPU, une image
+// petites cartes (tools/bench/petits_gpu.py, docs/anime4k.md) n'a pas montré, sur un iGPU, une image
 // meilleure qu'Économe sans agrandissement, tenue sans image perdue. Vrai, Économe agrandit avec lui depuis
 // la moitié de l'écran ; il y prime sur ArtCNN (aucun moteur de réseau à construire). Le choix manuel dans la
 // liste des modèles reste ouvert.
@@ -50,7 +50,7 @@ std::optional<Priority> priority_from_key(std::string_view text);
 // Les modèles d'un niveau, en FP16 : le SPAN Balanced Sharp (b8f64) et RIFE 4.25 aux niveaux Qualité et Ultra
 // (Tier::Quality et Tier::Ultra), le SPAN par défaut (Performance Sharp, b5f48 ; rendu vide) et RIFE 4.22
 // lite en dessous. La calibration joue ces mêmes modèles (machine_calibration.h), puis ceux de Qualité quand
-// la chaîne tient au plus haut palier : calibrer ne fait plus baisser le modèle (A49-01, A38-02) et peut le
+// la chaîne tient au plus haut palier : calibrer ne baisse jamais le modèle (A49-01, A38-02) et peut le
 // monter (C07-03). Le b8f64 FP16 est mesuré à 14,25 ms en 1088 × 1920 sur une RTX 4070 Ti
 // (docs/span-fp8-cutlass.md), pour un seul SPAN par image source (41,7 ms à 24 i/s), avec RIFE 4.25.
 inline constexpr std::string_view kQualitySpanModel =
@@ -74,7 +74,7 @@ struct Machine {
   std::string explored_rife_model;
   std::optional<CalibratedChain> calibrated;  // Auto calibré : prime sur l'exploration et le niveau
   int display_width = 0;  // 0 : inconnue, l'image prend alors toute la hauteur de l'écran (A37-06)
-  // Capacité FP8 présumée ; elle ne change plus le modèle ni la précision du préréglage stable.
+  // Capacité FP8 présumée ; elle ne change ni le modèle ni la précision du préréglage stable.
   bool span_fp8 = false;
 };
 

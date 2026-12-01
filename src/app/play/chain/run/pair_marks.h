@@ -44,9 +44,10 @@ class PairMarks {
   std::size_t next_ = 0;
 };
 
-// La ligne d'kirari.log d'une paire notée : « paire tenue 12.345 s → 12.387 s, pire bloc 0.41 (tenue ≤ 0.70),
-// score 0.031 (coupe > 0.120), plans : même plan ». known_cut : la réponse des plans de la pré-analyse, rien
-// hors de leur chronologie. useful_area : la part de l'image hors bandes noires (le score y est rapporté).
+// La ligne de kirari.log d'une paire notée : « paire tenue 12.345 s → 12.387 s, pire bloc 0.41 (tenue ≤
+// 0.70), score 0.031 (coupe > 0.120), plans : même plan ». known_cut : la réponse des plans de la
+// pré-analyse, rien hors de leur chronologie. useful_area : la part de l'image hors bandes noires (le score y
+// est rapporté).
 std::string pair_mark_line(const PairMark& mark, const gpu::PairScores& scores, std::optional<bool> known_cut,
                            double useful_area);
 

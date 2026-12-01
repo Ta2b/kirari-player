@@ -1,3 +1,4 @@
+// La décision de « Calibrer cette machine » et ses fichiers ; le contrat est dans auto_bench.h.
 #include "app/play/bench/auto_bench.h"
 
 #include <algorithm>
@@ -24,6 +25,8 @@ namespace {
 constexpr std::int64_t kDefaultPeriodUs = 16'667;  // 60 Hz
 
 }  // namespace
+
+// --- Décision ---
 
 bool holds(const BenchRun& run) {
   if (run.short_of_target || run.presents < kMinPresents) return false;
@@ -58,8 +61,8 @@ std::optional<Tier> next_level(const std::vector<BenchRun>& runs, Tier estimated
     if (at + 1 >= kTierCount || tried(static_cast<Tier>(at + 1))) return std::nullopt;
     return static_cast<Tier>(at + 1);
   }
-  if (at == 0 || tried(static_cast<Tier>(at - 1))) return std::nullopt;
   // Un niveau plus bas qui tient déjà (essayé avant) : rien de plus à chercher.
+  if (at == 0 || tried(static_cast<Tier>(at - 1))) return std::nullopt;
   return static_cast<Tier>(at - 1);
 }
 
@@ -70,6 +73,8 @@ Tier best_level(const std::vector<BenchRun>& runs) {
   }
   return best;
 }
+
+// --- bench.toml ---
 
 std::string format_bench(const BenchResult& result) {
   toml::table root;
@@ -92,8 +97,8 @@ std::expected<BenchResult, Refusal> parse_bench(std::string_view text) {
     return refuse(RefusalCode::ProfileUnreadable,
                   std::format("bench.toml : {}", parsed.error().description()));
   const toml::table& root = parsed.table();
-  // B07-06 : une mesure d'avant les chaînes d'aujourd'hui ne décide plus de la tranche ni de la hauteur
-  // explorée ; l'estimation de la carte la remplace jusqu'au prochain « kirari bench ».
+  // B07-06 : une mesure faite avec d'autres chaînes (version plus ancienne) ne décide pas de la tranche ni de
+  // la hauteur explorée ; l'estimation de la carte la remplace jusqu'au prochain « kirari bench ».
   const bool tensorrt = root["engine"].value_or(std::string()) == "tensorrt";
   if (const std::int64_t version = root["version"].value_or(std::int64_t{0});
       version < (tensorrt ? kTensorRtBenchVersion : kBenchVersion))
@@ -128,6 +133,8 @@ std::expected<BenchResult, Refusal> load_bench(const std::filesystem::path& file
 std::expected<void, Refusal> save_bench(const std::filesystem::path& file, const BenchResult& result) {
   return core::write_text_atomically(file, format_bench(result));
 }
+
+// --- Mesures d'un essai ---
 
 std::string format_reading(const BenchReading& reading) {
   toml::table root;
@@ -221,6 +228,8 @@ std::expected<BenchReading, Refusal> load_reading(const std::filesystem::path& f
 std::expected<void, Refusal> save_reading(const std::filesystem::path& file, const BenchReading& reading) {
   return core::write_text_atomically(file, format_reading(reading));
 }
+
+// --- Carte, pilote et moteur ---
 
 namespace {
 

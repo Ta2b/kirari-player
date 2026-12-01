@@ -64,8 +64,8 @@ std::optional<std::filesystem::path> dropped_file(const SDL_Event& event);
 
 // Les vidéos déposées sur la fenêtre, ou transmises par un second lancement, pendant une attente qui n'en
 // ouvre aucune (assistant, installation des moteurs, calibration) : elles sont gardées et rendues à la file
-// de SDL à la fin, d'où la boucle suivante les lit comme un dépôt. Sans cela, l'événement était consommé et
-// perdu alors que le second lancement avait répondu « ok » et s'était fermé (B29-04). La fenêtre passe devant
+// de SDL à la fin, d'où la boucle suivante les lit comme un dépôt. Sans cela, l'événement serait consommé et
+// perdu alors que le second lancement a répondu « ok » et s'est fermé (B29-04). La fenêtre passe devant
 // dans tous les cas.
 class DeferredDrops {
  public:

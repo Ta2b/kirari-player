@@ -1,3 +1,5 @@
+// Le prêt de l'appareil Vulkan à FFmpeg (interface dans vulkan_share.h) : l'AVVulkanDeviceContext rempli
+// avec l'instance, l'appareil, les files et les extensions de libplacebo.
 #include "app/play/screen/vulkan_share.h"
 
 #include <algorithm>

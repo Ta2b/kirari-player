@@ -1,3 +1,5 @@
+// La vérification Ed25519 (interface dans ed25519.h). Les noms du corps et de la courbe (car25519,
+// pack25519, scalarmult…) suivent TweetNaCl.
 #include "app/play/system/ed25519.h"
 
 #include <array>
@@ -10,6 +12,8 @@ extern "C" {
 
 namespace kirari::app::play {
 namespace {
+
+// --- Corps GF(2^255 - 19), seize limbes de 16 bits ---
 
 using i64 = std::int64_t;
 using gf = std::array<i64, 16>;
@@ -124,6 +128,8 @@ int parity(const gf& a) {
   return d[0] & 1;
 }
 
+// --- Courbe et points ---
+
 // Les constantes de la courbe, calculées : d = -121665 / 121666, 2d, sqrt(-1) = 2^((p-1)/4), la base (4/5, x
 // pair).
 struct Curve {
@@ -231,6 +237,8 @@ bool unpack_negated(Point& r, const std::uint8_t* p, const Curve& c) {
   return true;
 }
 
+// --- Scalaires modulo L ---
+
 constexpr std::array<std::uint8_t, 32> kL{0xed, 0xd3, 0xf5, 0x5c, 0x1a, 0x63, 0x12, 0x58, 0xd6, 0x9c, 0xf7,
                                           0xa2, 0xde, 0xf9, 0xde, 0x14, 0,    0,    0,    0,    0,    0,
                                           0,    0,    0,    0,    0,    0,    0,    0,    0,    0x10};
@@ -277,6 +285,8 @@ bool canonical_s(const std::uint8_t* s) {
   return false;  // S == L
 }
 
+// --- Condensat et hexadécimal ---
+
 // Rien si libavutil ne donne pas de contexte : la vérification échoue alors fermée (un condensat nul
 // réduirait la vérification à R == S·B, qu'on fabrique pour tout S).
 std::optional<std::array<std::uint8_t, 64>> sha512(
@@ -302,6 +312,8 @@ int hex_value(char c) {
 }
 
 }  // namespace
+
+// --- Vérification ---
 
 bool ed25519_verify(std::span<const std::uint8_t, 32> public_key, std::span<const std::uint8_t> message,
                     std::span<const std::uint8_t, 64> signature) {

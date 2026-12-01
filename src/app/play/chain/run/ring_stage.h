@@ -3,9 +3,6 @@
 // Le contrôle de flux et le protocole des slots (core/ring.h) sont ici ; ce que deviennent les
 // images (interpolation, agrandissement, simple copie) est l'affaire d'une sous-classe.
 //
-// Il tient la place du thread du module gpu (Program, ordonnancements S0 à S3) le temps qu'il
-// arrive.
-//
 // Contrôle de flux : au plus kMaxFrames images en vol (dans la boîte ou en attente d'un slot), plus celles
 // qu'une sous-classe lit en avance au-delà de la suivante (extra_frames) ; try_push refuse au-delà, et chaque
 // image sortie rend un Credit au thread source.
@@ -120,7 +117,7 @@ class RingStage : public VideoStage, public FrameSink {
   virtual std::expected<Output, Refusal> produce(const DecodedFrame& frame, std::uint32_t output,
                                                  std::uint32_t slot, std::uint64_t wait_value,
                                                  std::uint64_t signal_value) = 0;
-  // Les attentes d'un slot libre avant une écriture (l'écran ne rendait pas assez vite) : nombre, total et
+  // Les attentes d'un slot libre avant une écriture (l'écran ne rend pas assez vite) : nombre, total et
   // plus longue, pour le journal de fin. Lues par le thread gpu seulement.
   struct SlotWaits {
     std::uint64_t count = 0;

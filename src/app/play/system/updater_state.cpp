@@ -29,6 +29,8 @@ namespace fs = std::filesystem;
 
 }  // namespace
 
+// --- Format et lecture ---
+
 std::string format_update_state(const UpdateState& state) {
   toml::table root;
   root.insert("last_check_unix", state.last_check_unix);
@@ -101,7 +103,7 @@ void forget_installed_announce(UpdateState& state, std::string_view installed) {
 }
 
 std::expected<UpdateState, Refusal> read_update_state(const fs::path& file) {
-  // Absent n'est pas illisible (C36-03) : un fichier tenu par un antivirus ne passe plus pour un état neuf,
+  // Absent n'est pas illisible (C36-03) : un fichier tenu par un antivirus ne passe pas pour un état neuf,
   // dont la sauvegarde effacerait les clés révoquées.
   auto read = core::read_text_file_if_present(file);
   if (!read) return std::unexpected(std::move(read.error()));
@@ -123,6 +125,8 @@ UpdateState load_update_state(const fs::path& file) {
   log_channel("app")->warn("update.toml ne se lit pas : {}", state.error().detail);  // i18n-ok : journal
   return {};
 }
+
+// --- Réécriture sous verrou ---
 
 namespace {
 
@@ -180,6 +184,8 @@ std::expected<void, Refusal> change_update_state(const fs::path& file,
   if (state == before) return {};
   return save_update_state(file, state);
 }
+
+// --- Vérifications ---
 
 namespace {
 

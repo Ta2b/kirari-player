@@ -1,3 +1,5 @@
+// Les réglages d'une lecture face aux options de la ligne de commande : ce qu'elles remplacent et ce que
+// play.toml garde ; le contrat est dans settings.h.
 #include <array>
 #include <string_view>
 
@@ -13,6 +15,8 @@ struct ExperimentalFlag {
   bool value = true;
 };
 
+// Les essais qu'une option met à value (true : allumé, false : coupé) pour cette lecture seulement :
+// settings_to_save rend au fichier ce que le menu n'a pas changé.
 constexpr std::array kExperimentalFlags{
     ExperimentalFlag{&PlayOptions::gmflow_fast, &ExperimentalSettings::gmflow_fast},
     ExperimentalFlag{&PlayOptions::gmfss_direct_splats, &ExperimentalSettings::gmfss_direct_splats},
@@ -76,8 +80,8 @@ PlaySettings settings_to_save(const PlaySettings& running, const PlaySettings& f
   keep("--rife", &PlaySettings::rife_factor_den);
   keep("--rife", &PlaySettings::rife_auto);  // l'option la coupe pour cette lecture seulement (A22-05)
   keep("--truehdr-peak", &PlaySettings::true_hdr_peak);
-  // --smooth-drawings est un drapeau (absent de `given`) : l'essai de la ligne de commande ne s'enregistre
-  // pas.
+  // --smooth-drawings est un drapeau (absent de `given`) : l'essai de la ligne de commande ne
+  // s'enregistre pas.
   if (options.smooth_drawings && running.smooth_drawings == started.smooth_drawings)
     out.smooth_drawings = from_file.smooth_drawings;
   for (const auto& flag : kExperimentalFlags)

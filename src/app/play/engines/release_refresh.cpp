@@ -1,3 +1,4 @@
+// Le catalogue des moteurs au lancement ; le contrat est dans release_refresh.h.
 #include "app/play/engines/release_refresh.h"
 
 #include <chrono>

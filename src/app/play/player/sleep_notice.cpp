@@ -1,3 +1,5 @@
+// L'annonce de la veille : le contrat et les sources par système sont dans sleep_notice.h ; ici, la porte
+// SleepGate, puis l'écoute de logind (Linux) ou de powrprof (Windows).
 #include "app/play/player/sleep_notice.h"
 
 #include <algorithm>
@@ -22,6 +24,8 @@
 #endif
 
 namespace kirari::app::play {
+
+// --- Porte entre le système et la boucle ---
 
 bool SleepGate::announce(std::chrono::milliseconds limit) {
   std::unique_lock lock(mutex_);
@@ -72,6 +76,8 @@ constexpr std::chrono::milliseconds kPauseLimit{1500};
 
 }  // namespace
 #endif
+
+// --- Linux : logind ---
 
 #if defined(__linux__)
 
@@ -177,7 +183,7 @@ struct SleepNotice::Listener {
 
   // Le fil d'écoute. Une erreur du bus (logind ou D-Bus redémarré, mise à jour de systemd sur une
   // distribution en publication continue) ne le tue pas : il se reconnecte, avec un délai qui double jusqu'à
-  // une demi-minute, et le dit au journal. Sans cela plus aucune veille n'était annoncée, sans un mot.
+  // une demi-minute, et le dit au journal. Sans cela, plus aucune veille ne serait annoncée, sans un mot.
   void run(const std::stop_token& stop) {
     constexpr std::uint64_t kWaitUs = 200'000;  // le fil revoit stop à ce rythme
     constexpr std::chrono::seconds kFirstRetry{1};
@@ -259,6 +265,8 @@ struct SleepNotice::Listener {
 };
 
 #elif defined(_WIN32)
+
+// --- Windows : powrprof ---
 
 namespace {
 
@@ -376,6 +384,8 @@ struct SleepNotice::Listener {
 };
 
 #endif
+
+// --- SleepNotice ---
 
 SleepNotice::SleepNotice(void (*wake)(void*), void* context)
     : gate_(wake, context), listener_(std::make_unique<Listener>(gate_)) {}

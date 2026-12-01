@@ -1,3 +1,5 @@
+// L'interface Dear ImGui dessinée par libplacebo (interface dans placebo_imgui.h) : textures d'ImGui, dessin
+// direct ou interface gardée dans une texture (B32-05).
 #include "app/play/screen/placebo_imgui.h"
 
 #include <algorithm>
@@ -38,6 +40,8 @@ pl_rect2d clip_rect(const ImDrawCmd& cmd, pl_tex target) {
 }
 
 }  // namespace
+
+// --- Textures d'ImGui ---
 
 ImGuiLayer::ImGuiLayer(pl_gpu gpu, pl_log log) : gpu_(gpu), dispatch_(pl_dispatch_create(log, gpu)) {}
 
@@ -131,6 +135,8 @@ std::expected<void, Refusal> ImGuiLayer::update_texture(ImTextureData& texture) 
   return {};
 }
 
+// --- Interface gardée ---
+
 std::expected<void, Refusal> ImGuiLayer::draw(const ImDrawData& data, const pl_frame& target,
                                               float white_nits, std::uint64_t serial) {
   pl_dispatch_reset_frame(dispatch_);
@@ -177,7 +183,7 @@ std::expected<void, Refusal> ImGuiLayer::draw(const ImDrawData& data, const pl_f
       params.blit_dst = true;  // pl_tex_clear
       params.debug_tag = "kirari interface gardée";
       if (params.format != nullptr) cache_ = pl_tex_create(gpu_, &params);
-      // Sans texture gardée, le dessin direct d'avant.
+      // Sans texture gardée, le dessin direct.
       if (cache_ == nullptr) return draw_lists(data, target, target_tex, white_nits, nullptr);
     }
     pl_tex_clear(gpu_, cache_, std::array<float, 4>{0.0F, 0.0F, 0.0F, 0.0F}.data());
@@ -275,6 +281,8 @@ void add_dirty_rect(std::vector<pl_rect2d>& rects, pl_rect2d added) {
     rects.erase(rects.begin() + static_cast<std::ptrdiff_t>(best_b));
   }
 }
+
+// --- Listes de commandes ---
 
 std::expected<void, Refusal> ImGuiLayer::draw_lists(const ImDrawData& data, const pl_frame& target,
                                                     pl_tex into, float white_nits,

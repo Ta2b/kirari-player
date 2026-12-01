@@ -1,7 +1,7 @@
 // Ce que placebo_open.cpp demande à Vulkan pour le retour de présentation (chantier 6.2) et ce qu'il en
 // relit : les extensions et fonctionnalités de present_id2, present_wait2, present_timing et des horodatages
 // calibrés, les capacités de la surface, les drapeaux de la swapchain. Le choix lui-même est pur
-// (present_level.h). Rien n'est demandé à --present=open : l'appareil est créé comme avant.
+// (present_level.h). Rien n'est demandé à --present=open : l'appareil est créé sans elles.
 #pragma once
 
 #include <vector>

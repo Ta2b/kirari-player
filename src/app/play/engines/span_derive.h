@@ -4,14 +4,12 @@
 //
 //   1. les poids et le graphe du SPAN choisi sont lus dans son ONNX (le b8f64 de 64 canaux seulement) ;
 //   2. douze images SDR sont tirées de la vidéo ouverte par le décodeur du lecteur (media/stills.h), quatre
-//   mises
-//      de côté pour la validation, aucune gardée ensuite ;
+//      mises de côté pour la validation, aucune gardée ensuite ;
 //   3. le backend (Backend::derive_span_fp8) relève les maxima des 25 tenseurs sur les huit autres par une
 //      référence FP16, en tire les échelles, puis juge le réseau FP8 contre la même référence sur les quatre
 //      mises de côté ;
 //   4. le paquet « .span8 » et son reçu « .toml » (mêmes formats que l'outil Python, aux mêmes garde-fous)
-//   sont
-//      écrits dans le dossier des modèles, par renommage : un fichier n'existe jamais à moitié écrit.
+//      sont écrits dans le dossier des modèles, par renommage : un fichier n'existe jamais à moitié écrit.
 //
 // Le chemin FP16 par défaut ne change pas tant que le reçu n'existe pas ou est refusé (span_int8.h) ; en cas
 // d'échec technique, rien n'est écrit. Un échec des garde-fous écrit le reçu « passed = false » (le paquet

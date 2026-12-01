@@ -28,10 +28,10 @@ struct ModelChoice {
   std::string default_name;            // celui qu'un nom vide désigne
 };
 
-// Les modèles SPAN que le menu propose (v0.6 : plus de modèle « legacy » du dossier d'AnimeJaNai, comme le
-// Compact SD 1.x de l'ancien lecteur) : AnimeJaNai HD V3.1, Performance ou Balanced, avec ou sans Sharp1,
+// Les modèles SPAN que le menu propose (aucun modèle « legacy » du dossier d'AnimeJaNai, comme le Compact
+// SD 1.x) : AnimeJaNai HD V3.1, Performance ou Balanced, avec ou sans Sharp1,
 // et ArtCNN (P6.7), bien plus léger, pour les petites cartes : C4F32 (32 canaux) et C4F16 (16 canaux, environ
-// quatre fois moins de calcul, pour les iGPU les plus faibles). --model lit encore tout autre fichier, pour
+// quatre fois moins de calcul, pour les iGPU les plus faibles). --model lit tout autre fichier, pour
 // les essais ; un réglage de play.toml qui nomme un autre modèle retombe sur le défaut.
 inline constexpr std::string_view kLightSpanModel = "2x_ArtCNN_C4F32_rgb_fp16.onnx";
 inline constexpr std::string_view kLightestSpanModel = "2x_ArtCNN_C4F16_rgb_fp16.onnx";
@@ -58,14 +58,14 @@ std::expected<ModelChoice, Refusal> choose_model(const PlayOptions& options,
                                                  const std::filesystem::path& bundled = {});
 // Les versions de RIFE que le lecteur connaît. Le menu n'en nomme que deux, RIFE 4.25 (le plus précis : 7,1
 // ms par passe à 720p sur une 4070 Ti) et RIFE 4.22 lite (le plus léger, aux traits fins). 4.26 et 4.25 lite
-// ont quitté le menu (interp_retired.h) : un ancien play.toml qui les nomme tombe sur le plus proche, et ils
-// ne servent plus que par --rife-model, pour les essais. Les exports ONNX de vs-mlrt à 11 plans d'entrée,
+// sont hors du menu (interp_retired.h) : un ancien play.toml qui les nomme tombe sur le plus proche, et ils
+// ne servent que par --rife-model, pour les essais. Les exports ONNX de vs-mlrt à 11 plans d'entrée,
 // en FP16 : 4.26, 4.25 et 4.22 lite tels que convertis par animejanai-inference
 // (tools/release/fetch-models.sh), 4.25 lite par tools/rife/convert_rife_fp16.py. Chez animejanai, la grille
 // est en FP32 et une partie des Resize lit du FP16. Perte mesurée (docs/banc-qualite.md, B09-06) : 0,9 dB
 // contre la vraie image en 720p, 1,2 dB en 1024 lignes, face au même graphe tout en FP32 ; ces Resize passés
-// en FP32 n'en rendent rien (47,56 dB des deux côtés), la perte est ailleurs. --rife-model lit encore tout
-// autre fichier, pour les essais.
+// en FP32 n'en rendent rien (47,56 dB des deux côtés), la perte est ailleurs. --rife-model lit aussi tout
+// autre fichier.
 inline constexpr std::array<std::string_view, 4> kRifeCatalogue{
     "rife_v4.26.onnx", "rife_v4.25.onnx", "rife_v4.22_lite.onnx", "rife_v4.25_lite.onnx"};
 

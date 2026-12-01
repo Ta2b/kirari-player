@@ -1,7 +1,7 @@
 // L'écran des moteurs (first_run.h) dans la fenêtre du lecteur : au premier lancement, avec
-// --first-run, ou rouvert pendant la lecture depuis l'onglet Moteurs ; puis les moteurs cochés
-// téléchargés, settings.toml écrit. Et la bibliothèque du
-// backend qui en découle, le moteur préféré des réseaux essayé en premier (engine_switch.h).
+// --first-run, ou rouvert pendant la lecture depuis l'encadré Moteur ; puis les moteurs cochés
+// téléchargés, settings.toml écrit. Et la bibliothèque du backend qui en découle, le moteur préféré
+// des réseaux essayé en premier (engine_switch.h).
 #pragma once
 
 #include <cstddef>
@@ -39,7 +39,7 @@ struct EngineScreen {
 };
 
 // L'écran jusqu'à « Commencer », puis les téléchargements et settings.toml. revisit : rouvert pendant la
-// lecture (« Annuler » n'y change rien, et le moteur des réseaux choisi à l'onglet Moteurs reste tant
+// lecture (« Annuler » n'y change rien, et le moteur des réseaux choisi à l'encadré Moteur reste tant
 // qu'aucun moteur n'est ajouté). false : l'utilisateur a fermé la fenêtre.
 std::expected<bool, Refusal> run_engine_screen(const EngineScreen& s, core::Settings& engines, bool revisit,
                                                std::size_t& next_key, SnapshotPlan& snapshot);
@@ -57,7 +57,7 @@ std::optional<PlaySettings> calibrate_on_screen(PlaceboScreen& screen, PlayerUi&
 // livrées ou de l'arbre de construction (présentes ou non).
 std::vector<std::filesystem::path> backend_candidates(const EngineCatalog& catalog, const PlayerPaths& paths);
 
-// Les moteurs des réseaux dont la bibliothèque est sur le poste, pour l'onglet Moteurs.
+// Les moteurs des réseaux dont la bibliothèque est sur le poste, pour l'encadré Moteur.
 std::vector<core::EngineId> installed_switchable(const EngineCatalog& catalog, const PlayerPaths& paths);
 
 // La bibliothèque pour les moteurs choisis, celle du moteur préféré essayée en premier ; Vulkan
@@ -67,7 +67,7 @@ std::expected<std::shared_ptr<BackendLibrary>, Refusal> open_backend(const Engin
                                                                      const core::Settings& engines,
                                                                      const gpu::BackendInit& probe);
 
-// Ce que l'onglet Moteurs a demandé, entre deux ouvertures de la chaîne : le moteur des réseaux
+// Ce que l'encadré Moteur a demandé, entre deux ouvertures de la chaîne : le moteur des réseaux
 // changé, ou l'écran des moteurs rouvert ; puis la bibliothèque rouverte (l'ancienne reste si
 // aucune ne s'ouvre) et p.notice dit le résultat. false : l'utilisateur a fermé la fenêtre.
 std::expected<bool, Refusal> handle_engine_change(Player& p, const EngineChange& request);

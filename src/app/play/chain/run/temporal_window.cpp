@@ -1,3 +1,4 @@
+// La fenêtre de la stabilisation temporelle : le contrat est dans temporal_window.h.
 #include "app/play/chain/run/temporal_window.h"
 
 #include <algorithm>

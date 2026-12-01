@@ -1,6 +1,6 @@
 // Les relevés de l'écran faits hors du thread qui présente (B11-05, B11-06, B32-02, B08-09). Sous Windows, la
 // fréquence passe par QueryDisplayConfig, le pic par une fabrique DXGI et l'énumération des sorties, le VRR
-// armé par NVAPI : des millisecondes, parfois des dizaines sur un portable hybride, qui faisaient manquer des
+// armé par NVAPI : des millisecondes, parfois des dizaines sur un portable hybride, qui feraient manquer des
 // présentations à 144 Hz deux fois par seconde et toutes les 10 s ; l'EDID et NVAPI de l'écran
 // (window_display) à chaque bascule du plein écran (C11-06). Le thread main lit ce que seuls les appels vidéo
 // de SDL disent (display_sdl, quelques µs), un fil les complète, et la boucle prend le résultat au tour où il

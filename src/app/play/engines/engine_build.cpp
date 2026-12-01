@@ -1,3 +1,4 @@
+// La construction d'un moteur sur son fil ; le contrat est dans engine_build.h.
 #include "app/play/engines/engine_build.h"
 
 #include <cmath>

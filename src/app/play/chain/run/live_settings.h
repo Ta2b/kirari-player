@@ -1,7 +1,7 @@
 // Réglages que main change pendant la lecture et que le thread gpu lit à chaque image (facteur
-// RIFE, filtre de réduction), et les compteurs de RIFE que main lit pour les
-// statistiques. Tout est atomique ou sous un verrou court : ni main ni gpu n'attendent l'autre
-// plus que la copie d'un réglage.
+// RIFE, filtre de réduction), les compteurs de RIFE que main lit pour les statistiques, et le registre
+// des paires où le mode Rapide mesure son coût de service. Tout est atomique ou sous un verrou court : ni
+// main ni gpu n'attendent l'autre plus que la copie d'un réglage.
 #pragma once
 
 #include <algorithm>
@@ -96,6 +96,8 @@ class LiveSettings {
     return {.num = static_cast<int>(packed >> 8U), .den = static_cast<int>(packed & 0xffU)};
   }
 
+  // --- Mesure du mode Rapide ---
+
   // Seek, saut d'époque, (re)chargement : la mesure de l'Auto repart.
   void auto_settle(std::int64_t now_us) {
     const std::scoped_lock lock(mutex_);
@@ -113,8 +115,9 @@ class LiveSettings {
     ledger_[ledger_next_++ % ledger_.size()] =
         Expected{.id = id, .images = images, .lead_us = lead_us, .heavy = heavy, .lone = lone};
   }
-  // gpu : un coût fixe de la paire de l'image `id`, payé une fois quel que soit le nombre de ses images (les
-  // clés GMFSS du mélange) ; le mode Rapide l'ôte du temps de service par image, qu'il ne gonfle plus.
+  // gpu : un coût fixe de la paire de l'image `id`, payé une fois quel que soit le nombre de ses images ; le
+  // mode Rapide l'ôte du temps de service par image, qu'il ne gonfle pas. Sans appelant depuis le retrait du
+  // mélange RIFE/GMFSS (docs/interpolation.md).
   void auto_fixed(std::uint32_t id, std::int64_t us) {
     const std::scoped_lock lock(mutex_);
     for (Expected& e : ledger_) {
@@ -229,8 +232,8 @@ class LiveSettings {
       // Les dates de la grille sont celles de l'affichage : le délai de présentation y est déjà. La session
       // choisit alors par numéro de vblank (VsyncPicker) : l'image d'un vblank est celle dont le pts tombe au
       // plus près de sa date. L'ancre est donc le vblank lui-même, où l'arrondi tranche sans hésiter ; à
-      // mi-chemin de deux vblanks, chaque instant tombait dans la bande d'hystérésis, et une gigue de plus de
-      // 0,15 période faisait viser deux fois le même vblank (une image sautée).
+      // mi-chemin de deux vblanks, chaque instant tomberait dans la bande d'hystérésis, et une gigue de plus
+      // de 0,15 période ferait viser deux fois le même vblank (une image sautée).
       const double index = std::round(measured_->index_of(static_cast<double>(host_us)));
       return {.period_us = std::llround(measured_->period_us),
               .anchor_host_us = std::llround(measured_->at(static_cast<std::int64_t>(index)))};
@@ -244,6 +247,8 @@ class LiveSettings {
     const std::scoped_lock lock(mutex_);
     return free_.info(now_us);
   }
+
+  // --- Réglages lus par gpu ---
 
   // Débogage des paires (pair_marks.h), posé par main depuis le menu Statistiques : gpu note alors chaque
   // paire tenue ou coupée. Éteint, les notes passées s'effacent.
@@ -274,6 +279,8 @@ class LiveSettings {
     return reduction_;
   }
 
+  // --- Compteurs et mesures ---
+
   // Compteurs de RIFE, écrits par gpu.
   void count_pair() { pairs_.fetch_add(1, std::memory_order_relaxed); }
   void count_interpolated() { interpolated_.fetch_add(1, std::memory_order_relaxed); }
@@ -298,11 +305,11 @@ class LiveSettings {
   // Coupes de scène vues par RIFE sur les images (tant qu'il interpole) : la pré-analyse des plans s'y
   // recale.
   std::uint64_t scene_cuts() const { return cuts_.load(std::memory_order_relaxed); }
-  // Le grade tourne à l'écran (posé par main avec lui) : gpu débande alors les sources avant SPAN, une fois
-  // par source à sa taille, au lieu que l'écran le fasse sur chaque image agrandie.
-  // P4.2 : la fenêtre ne se voit pas ; le fil du GPU n'interpole plus.
+  // P4.2 : la fenêtre ne se voit pas ; le fil du GPU n'interpole pas.
   void set_hidden(bool hidden) { hidden_.store(hidden, std::memory_order_relaxed); }
   bool hidden() const { return hidden_.load(std::memory_order_relaxed); }
+  // Le grade tourne à l'écran (posé par main avec lui) : gpu débande alors les sources avant SPAN, une fois
+  // par source à sa taille, au lieu que l'écran le fasse sur chaque image agrandie.
   void set_deband_source(bool on) { deband_source_.store(on, std::memory_order_relaxed); }
   bool deband_source() const { return deband_source_.load(std::memory_order_relaxed); }
   // Retard des images de sortie, mesuré par main (Session), lu par gpu.
@@ -370,8 +377,8 @@ class LiveSettings {
       // redescendre l'estimation, que plus rien ne mesurerait (A12-12).
       const int made = e.images - e.repeats;
       if (made >= 2 || (made == 1 && e.lone == LonePair::Interpolated)) {
-        // Le coût fixe de la paire ne se répartit pas sur ses images : il fixerait l'écart de chacune au
-        // prix d'une clé GMFSS. Au moins le quart du temps mesuré, si l'estimation du coût fixe est trop
+        // Le coût fixe de la paire ne se répartit pas sur ses images : il fixerait l'écart de chacune à
+        // son prix. Au moins le quart du temps mesuré, si l'estimation du coût fixe est trop
         // haute.
         const std::int64_t whole = e.busy_us + e.lead_us;
         free_.cost(made, std::max(whole - e.fixed_us, whole / 4), done_us, e.heavy);

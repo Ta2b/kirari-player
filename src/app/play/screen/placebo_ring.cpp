@@ -1,5 +1,6 @@
-// Le ring de PlaceboScreen : textures RGBA16 exportées vers CUDA (descripteurs, HANDLE sous Windows), passage
-// des slots en disposition GENERAL par VK_QUEUE_FAMILY_EXTERNAL (core/ring.h : kRingLayout).
+// Le ring de PlaceboScreen : textures RGBA16 (ou RGB10A2) exportées vers CUDA (descripteurs, HANDLE sous
+// Windows), passage des slots en disposition GENERAL par VK_QUEUE_FAMILY_EXTERNAL (core/ring.h :
+// kRingLayout).
 #include <algorithm>
 #include <format>
 #include <string_view>
@@ -16,6 +17,8 @@
 
 namespace kirari::app::play {
 namespace {
+
+// --- Poignées, cession et format ---
 
 constexpr VkImageLayout kLayout = VK_IMAGE_LAYOUT_GENERAL;
 
@@ -96,6 +99,8 @@ std::expected<pl_fmt, Refusal> ring_format(pl_gpu gpu, RingFormat wanted, bool r
 }
 
 }  // namespace
+
+// --- Création ---
 
 std::uint32_t PlaceboRing::family() const {
   return external_ ? VK_QUEUE_FAMILY_EXTERNAL : VK_QUEUE_FAMILY_IGNORED;
@@ -208,6 +213,8 @@ std::expected<std::vector<RingSlotDesc>, Refusal> PlaceboRing::create(pl_gpu gpu
   return descs;
 }
 
+// --- Prise et retour des slots ---
+
 std::expected<pl_tex, Refusal> PlaceboRing::slot_of(const RingFrame& frame) {
   if (frame.generation != generation_ || frame.slot >= slots_.size()) {
     return refuse(RefusalCode::SequenceOrder,
@@ -238,7 +245,7 @@ bool PlaceboRing::ready(const RingFrame& frame) const {
   std::uint64_t value = 0;
   const VkResult read = counter_(device_, slot.semaphore, &value);
   // Appareil perdu : l'image ne sera jamais écrite, libplacebo l'attendrait sans fin (A31-13) ; l'écran le
-  // dit à la session (Screen::device_lost). Une autre erreur laisse acquire en décider, comme avant.
+  // dit à la session (Screen::device_lost). Une autre erreur laisse acquire en décider.
   if (read == VK_ERROR_DEVICE_LOST) {
     lost_ = true;
     return false;

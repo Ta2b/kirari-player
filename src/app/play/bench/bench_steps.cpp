@@ -1,3 +1,4 @@
+// Les étapes du banc, sa barre et ses phrases d'échec ; le contrat est dans bench_steps.h.
 #include "app/play/bench/bench_steps.h"
 
 #include <algorithm>

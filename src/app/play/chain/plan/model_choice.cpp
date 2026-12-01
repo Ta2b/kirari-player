@@ -1,3 +1,4 @@
+// Le choix des modèles SPAN et RIFE d'une lecture ; le contrat est dans model_choice.h.
 #include "app/play/chain/plan/model_choice.h"
 
 #include <algorithm>
@@ -58,7 +59,7 @@ std::expected<ModelChoice, Refusal> choose_model(const PlayOptions& options,
   auto found = find_model(defaults, default_model_candidates(home, bundled));
   if (!found) return std::unexpected(std::move(found.error()));
   note_outside_bundle(*found, bundled.empty() ? bundled : bundled / "onnx", options.was_given("--model"));
-  // Le catalogue réduit : un modèle hors catalogue (hérité) ne se choisit plus et n'entre pas au menu ;
+  // Le catalogue réduit : un modèle hors catalogue (hérité) ne se choisit pas et n'entre pas au menu ;
   // --model reste libre.
   const std::string chosen = std::ranges::contains(kSpanCatalogue, settings.model) ? settings.model : "";
   ModelChoice choice = choose_in(*found, "2x_", chosen, options.was_given("--model"));
@@ -133,7 +134,8 @@ std::vector<std::filesystem::path> motion_model_dirs(const PlayerPaths& paths,
   // Hors du paquet : les modèles rangés dans le dossier des données (~/.local/share/kirari/models/rife, ou
   // rife comme tools/fp8/build_interp_fp8.sh), puis celui que tools/release/fetch-models.sh remplit pour les
   // tests de moteurs (~/kirari/models/rife, tests/CMakeLists.txt). Un lecteur lancé depuis l'arbre de
-  // construction n'a pas de models/ à côté de lui : il trouvait RIFE chez AnimeJaNai, jamais DistilDRBA.
+  // construction n'a pas de models/ à côté de lui : sans eux, il trouverait RIFE chez AnimeJaNai, jamais
+  // DistilDRBA.
   if (const std::filesystem::path data = paths::data_root(paths); !data.empty()) {
     add(data / "models" / "rife");
     add(data / "rife");

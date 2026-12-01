@@ -33,6 +33,8 @@
 namespace kirari::app::play {
 namespace {
 
+// --- Espaces de couleur et grade d'une cible ---
+
 // Nits d'un code PQ (ST 2084).
 double pq_nits(double e) {
   const double p = std::pow(std::clamp(e, 0.0, 1.0), 1.0 / 78.84375);
@@ -112,6 +114,8 @@ pl_color_space color_space_of(const ColorInfo& color) {
 
 }  // namespace
 
+// --- Source, finition et Anime4K ---
+
 void PlaceboScreen::set_source_color(const ColorInfo& color) {
   const pl_color_space space = color_space_of(color);
   if (!pl_color_space_equal(&space, &impl_->source)) ++impl_->grade_serial;
@@ -146,6 +150,8 @@ std::span<const pl_hook* const> PlaceboScreen::anime4k_hooks() const {
   if (!impl_->anime4k) return {};
   return impl_->anime4k->hooks();
 }
+
+// --- Choix du grade ---
 
 void PlaceboScreen::set_grade(const render::GradeChoice& choice) {
   impl_->grade_next.reset();
@@ -202,8 +208,8 @@ void PlaceboScreen::Impl::select_grade(const pl_color_space& target) {
 }
 
 // Le chemin du look au journal, à chaque changement : la table de 129³ points (une lecture par pixel) ou la
-// pile LUT par LUT, et pourquoi. Le profil de fin ne le disait que par le nom de la passe : la séance du
-// 19/11 à 165 Hz passait par la pile, 3,2 ms par image en 4K sur les 3,7 du grade.
+// pile LUT par LUT, et pourquoi. Le profil de fin ne le dit que par le nom de la passe, et la pile coûte cher
+// (mesuré à 165 Hz : 3,2 ms par image en 4K sur les 3,7 du grade).
 void PlaceboScreen::Impl::note_look_path(const render::GradeParams& params) {
   if (std::ranges::none_of(params.look_mixes, [](double mix) { return mix > 0.0; })) return;
   const bool wanted = params.look_table > 0.5;
@@ -221,6 +227,8 @@ void PlaceboScreen::Impl::note_look_path(const render::GradeParams& params) {
         "fois plus chère)");
   }
 }
+
+// --- Passe « kwin » et métadonnées HDR10 ---
 
 // La luminosité SDR de KDE que la passe « kwin » imite : celle du contrat d'écran (lue dans KDE) quand
 // --hdr-metadata n'a pas de valeur et que KDE la donne, sinon celle de l'option.
@@ -261,8 +269,8 @@ void PlaceboScreen::Impl::match_kwin() {
   const double reference = sdr_reference();
   const render::KwinHint hint = render::kwin_hint(peak, reference);
   // B41-03 : sous le plafond des flashs, la dernière passe va vers 250 nits, mais l'annonce garde le pic de
-  // l'écran. Sinon les métadonnées HDR10 changeaient à chaque entrée et sortie de flash, et certains écrans
-  // ou compositeurs refaisaient leur compression à chaque fois : l'image pompait au pire moment.
+  // l'écran. Sinon les métadonnées HDR10 changeraient à chaque entrée et sortie de flash, et certains écrans
+  // ou compositeurs referaient leur compression à chaque fois : l'image pomperait au pire moment.
   const double announced_peak = std::max(params.uncapped_peak, peak);
   const render::KwinHint announced = render::kwin_hint(announced_peak, reference);
   const std::optional<render::Grade::KwinMatch> match =
@@ -272,15 +280,15 @@ void PlaceboScreen::Impl::match_kwin() {
   if (match != kwin_applied) ++grade_serial;
   kwin_applied = match;
   grade->set_kwin_match(match);
-  // A41-08 : sans grade sur une sortie HDR10 (source déjà HDR, ou grade coupé), rien n'était annoncé :
-  // libplacebo croyait la cible à 10 000 nits et laissait l'écran écrêter une source masterisée plus haut que
-  // lui. Le pic du contrat d'écran est annoncé, libplacebo ramène la source à ce pic.
+  // A41-08 : sans grade sur une sortie HDR10 (source déjà HDR, ou grade coupé), et sans annonce, libplacebo
+  // croirait la cible à 10 000 nits et laisserait l'écran écrêter une source masterisée plus haut que lui.
+  // Le pic du contrat d'écran est donc annoncé, et libplacebo ramène la source à ce pic.
   const bool bare = !on && kwin_metadata() && hdr_output && grade_loaded_pq != true && contract.has_value();
   const double max_nits = on ? announced.max_content_nits : bare ? contract->content_peak_nits() : 0.0;
   // MaxFALL (P3.59, A41-02) : celui du contrat d'écran quand il le connaît (le plein écran du limiteur),
   // sinon la moyenne réelle d'une image toute blanche : le blanc des surfaces que la dernière passe rend, en
   // unités du contenu (au relèvement fixe, pas celui du plan : l'annonce ne bouge pas à chaque coupe).
-  // Avant, 233 nits étaient annoncés pour un blanc rendu à 695. Sans la dernière passe (`on` faux), rien.
+  // Sans la dernière passe (`on` faux), rien.
   const double max_fall = on ? announced_fall(max_nits, reference, announced.panel_peak_nits) : 0.0;
   if (max_nits == hinted_max_nits && max_fall == hinted_max_fall) return;
   hinted_max_nits = max_nits;
@@ -319,6 +327,8 @@ double PlaceboScreen::Impl::announced_fall(double max_nits, double reference, do
   return std::min(max_nits, tune ? tune->white * render::kContentReferenceNits / reference : max_nits);
 }
 
+// --- Grade de chaque présentation ---
+
 void PlaceboScreen::Impl::ready_grade(const RingFrame* frame) {
   take_next_grade(frame);
   select_grade(target_color);
@@ -355,10 +365,12 @@ bool PlaceboScreen::Impl::graded(const pl_color_space& target) const {
   return grade && grade_loaded_pq == pq && (pq || sdr_gamma(target).has_value());
 }
 
+// --- Rampe du vrai noir ---
+
 namespace {
 // Les nits d'un code SDR lu en sortie de la rampe. Sortie SDR de la méthode anime : le vrai noir travaille
 // sur l'image en PQ, que la dernière passe divise par tm_white ; un code y vaut donc code^gamma × tm_white
-// (A41-07 : le pic HDR servait d'échelle).
+// (A41-07). Sans cette passe (sdr_tm éteint), l'échelle est le pic.
 double sdr_code_nits(const render::GradeParams& params, double code) {
   return std::pow(code, params.sdr_gamma) * (params.sdr_tm > 0.5 ? params.tm_white : params.peak);
 }
@@ -380,7 +392,7 @@ std::expected<std::vector<double>, Refusal> PlaceboScreen::grade_ramp(std::span<
   params.black_hi = 0.0;
   params.fx_view = 0.0;  // la vue du masque n'est pas l'image que le vrai noir mesure
   // P3.61 : la rampe passe aussi par la pile de LUT, que le vrai noir suit à l'écran ; mesurée sans elle, ses
-  // seuils écrasaient une seconde fois les huit premières marches. Les mêmes LUT, aux mêmes intensités.
+  // seuils écraseraient une seconde fois les huit premières marches. Les mêmes LUT, aux mêmes intensités.
   // Partagées avec l'écran et comparées par identité (C41-05) : ni copie ni comparaison de 8 Mo à chaque
   // rampe.
   std::array<std::shared_ptr<const render::CubeLut>, render::kLookSlots> looks = s.grade->shared_looks();

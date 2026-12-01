@@ -1,3 +1,5 @@
+// L'onglet Export (settings_export.h) : tailles et codecs proposés, vérification du fichier de sortie,
+// chaîne et encodage, puis l'onglet.
 #include "app/play/ui/menu/settings_export.h"
 
 #include <algorithm>
@@ -25,6 +27,8 @@ using panel::note;
 using panel::section;
 
 namespace {
+
+// --- Tailles et codecs ---
 
 // Au-delà, l'arrondi du MKV à la milliseconde se voit dans les écarts entre images.
 constexpr int kExactRateFps = 100;
@@ -54,6 +58,8 @@ const char* codec_note(exporter::Codec codec) {
   }
   return "";
 }
+
+// --- Fichier de sortie ---
 
 void copy_path(std::array<char, 4096>& to, const std::string& text) {
   copy_text(to, text);
@@ -92,6 +98,8 @@ const ExportDraft::PathCheck& checked_path(ExportDraft& draft, const std::filesy
   }
   return seen;
 }
+
+// --- Chaîne et encodage ---
 
 // La chaîne de l'export : les onglets Agrandissement et Interpolation, sans les limites de l'écran.
 void chain_headers(ExportJob& job, const SettingsChoices& choices) {
@@ -146,6 +154,8 @@ void encoding_section(ExportJob& job, double source_fps) {
 }
 
 }  // namespace
+
+// --- L'onglet ---
 
 void export_experimental_note() {
   note(i18n::tr("The export is not finished yet: a file can come out wrong or the export can stop."));

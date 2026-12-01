@@ -16,6 +16,8 @@
 
 namespace kirari::app::play {
 
+// --- Faits tenus pendant la séance ---
+
 // Retient un fait pour le rapport (« Carte », « Pilote »…). Un même nom remplace sa valeur, l'ordre
 // d'arrivée est gardé. Utilisable de tout thread.
 void note_report_fact(std::string_view name, std::string_view value);
@@ -35,6 +37,8 @@ void note_engine_facts(std::string_view engine, std::string_view passed_over);
 void note_build_failure(std::string_view code, std::string_view detail);
 std::vector<std::pair<std::string, std::string>> report_facts();
 void clear_report_facts();
+
+// --- Système, chemins et composition du rapport ---
 
 // Le système en une ligne : « Arch Linux · noyau 6.12 », « Windows 10.0.26100 », « macOS (Darwin 24.1) ».
 std::string os_description();
@@ -64,7 +68,7 @@ std::string latest_dump_name(const std::filesystem::path& dir);
 struct ReportParts {
   std::vector<std::pair<std::string, std::string>> facts;
   std::string
-      previous_log;  // la fin d'kirari.log.1, si la séance d'avant s'est mal terminée ou s'est relancée
+      previous_log;  // la fin de kirari.log.1, si la séance d'avant s'est mal terminée ou s'est relancée
   std::string previous_title;  // vide : « arrêtée brutalement » ; sinon le titre de la séance d'avant
   std::string current_log;
   std::string dump_name;  // le dernier minidump du dossier crashes ; vide : aucun
@@ -78,6 +82,7 @@ struct ReportParts {
 std::string compose_report(const ReportParts& parts, std::size_t max_bytes);
 
 // --- La séance ouverte ---
+
 enum class RelaunchedFor : std::uint8_t;
 void start_diagnostics(const std::filesystem::path& settings_dir, const std::filesystem::path& log_file,
                        RelaunchedFor relaunched, bool scripted);
@@ -88,8 +93,9 @@ bool begin_session(const std::filesystem::path& dir);
 void end_session();
 // Le résultat de begin_session, relu pendant la séance.
 bool previous_session_crashed();
-// Cette séance vient d'une relance voulue (why : « gpu-lost », « engine-updated ») : end_session a retiré la
-// marque, mais kirari.log.1 porte la cause (la perte du GPU) et se joint au rapport aussi (B39-01).
+// Cette séance vient d'une relance voulue (why : « gpu-lost », « engine-updated », « settings ») :
+// end_session a retiré la marque, mais kirari.log.1 porte la cause (la perte du GPU) et se joint au rapport
+// aussi (B39-01).
 void note_previous_session_relaunched(std::string_view why);
 std::string previous_session_relaunched();
 

@@ -1,3 +1,5 @@
+// Les bibliothèques de backend ; le contrat est dans backend_library.h. Les plans préconstruits ne passent
+// au module TensorRT qu'après la vérification de leur manifeste signé (prebuilt_bundle.h).
 #include "app/play/engines/backend_library.h"
 
 #include <cstdint>
@@ -17,6 +19,8 @@
 
 namespace kirari::app::play {
 namespace {
+
+// --- Bibliothèques gardées ouvertes ---
 
 // Le point d'entrée name, ou nullptr. F est un pointeur de fonction (gpu/backend.h).
 template <class F>
@@ -53,6 +57,8 @@ void BackendLibrary::keep_open(std::shared_ptr<BackendLibrary> library) {
   const std::scoped_lock lock(k.mutex);
   k.libraries.push_back(std::move(library));
 }
+
+// --- Ouverture et remplacement sur le disque ---
 
 std::expected<std::shared_ptr<BackendLibrary>, Refusal> BackendLibrary::open(
     std::span<const std::filesystem::path> candidates) {
@@ -115,7 +121,7 @@ BackendLibrary::~BackendLibrary() = default;
 
 bool BackendLibrary::replaced_on_disk() const {
   // La date seule ne suffit pas (C21-03) : tar remet celle de l'archive, et deux modules de même date
-  // passaient pour le même. La taille s'y ajoute ; deux modules de même date et de même taille restent
+  // passeraient pour le même. La taille s'y ajoute ; deux modules de même date et de même taille restent
   // possibles, mais il y faut deux constructions datées pareil et de la même longueur à l'octet.
   std::error_code error;
   const auto now = std::filesystem::last_write_time(path_, error);
@@ -127,6 +133,8 @@ bool BackendLibrary::replaced_on_disk() const {
 void BackendLibrary::Destroy::operator()(gpu::Backend* backend) const {
   if (backend != nullptr) destroy(backend);
 }
+
+// --- Choix du backend et instances ---
 
 std::expected<std::shared_ptr<BackendLibrary>, Refusal> BackendLibrary::choose(
     std::span<const std::filesystem::path> candidates, const gpu::BackendInit& init,

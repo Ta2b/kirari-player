@@ -1,7 +1,7 @@
 // Un relevé périodique qui ne tourne que tant qu'on le lit (A24-22) : le relevé de la mémoire vidéo et de la
-// charge du GPU sert l'OSD, et continuait toutes les 500 ms jusqu'à la fin de l'épisode une fois l'OSD
-// caché. Le fil du relevé attend ici entre deux tours ; sans lecture depuis idle_after, il dort jusqu'à la
-// suivante, qui le réveille aussitôt.
+// charge du GPU sert l'OSD, et continuerait sinon toutes les 500 ms jusqu'à la fin de l'épisode une fois
+// l'OSD caché. Le fil du relevé attend ici entre deux tours ; sans lecture depuis idle_after, il dort jusqu'à
+// la suivante, qui le réveille aussitôt.
 #pragma once
 
 #include <chrono>

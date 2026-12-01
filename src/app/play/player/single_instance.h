@@ -1,7 +1,7 @@
 // Un seul lecteur par dossier de réglages (P2.13). Le premier lancement tient le canal : un canal nommé
 // sous Windows (FILE_FLAG_FIRST_PIPE_INSTANCE, la prise est atomique), un socket Unix ailleurs. Un
 // lancement suivant lui passe sa vidéo, attend son accusé et se ferme : la vidéo s'ouvre dans la fenêtre
-// déjà là, comme glissée dessus. Deux lecteurs n'écrivent plus play.toml, resume.tsv et le journal en même
+// déjà là, comme glissée dessus. Deux lecteurs n'écrivent pas play.toml, resume.tsv et le journal en même
 // temps, ni n'appliquent la même mise à jour.
 //
 // Protocole : une ligne UTF-8 par fichier, puis une ligne vide ; le premier répond « ok ».

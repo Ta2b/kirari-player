@@ -1,6 +1,6 @@
 // Raccords entre media et les modules qui ne le connaissent pas : audio et subs. Ils
-// traduisent les paquets du thread source dans les messages de ces modules (protocole des
-// w1-results : audio.AudioPacket, subs.TrackPacket et AttachFont).
+// traduisent les paquets du thread source dans les messages de ces modules (audio::AudioPacket,
+// subs::TrackPacket et subs::AttachFont).
 #pragma once
 
 #include <atomic>
@@ -63,7 +63,7 @@ class AudioBridge final : public media::PacketSink {
 std::expected<subs::SelectTrack, Refusal> subtitle_track(const media::TrackInfo& track, std::uint32_t id);
 
 // Plafond total des polices jointes (A17-09) : chacune existe en trois copies (FFmpeg, TrackInfo, libass).
-// C35-02 : 256 Mio, deux fois les plus gros packs de fansub vus (polices CJK comprises), au lieu de 512.
+// C35-02 : 256 Mio, deux fois les plus gros packs de fansub vus (polices CJK comprises).
 inline constexpr std::size_t kMaxAttachedFontBytes = std::size_t{256} << 20;
 
 struct AttachedFonts {

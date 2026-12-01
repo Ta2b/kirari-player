@@ -13,7 +13,7 @@
 namespace kirari::app::play {
 
 // Sans image neuve depuis ce temps, la lecture ne coule plus : l'interface présente seule. Deux images à
-// 23,976 i/s tiennent dedans ; une source sous 10 i/s garde l'interface d'avant.
+// 23,976 i/s tiennent dedans ; sous 10 i/s, l'interface présente seule entre deux images.
 inline constexpr std::int64_t kOverlayHoldUs = 100'000;
 
 class OverlayHold {

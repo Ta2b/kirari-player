@@ -1,3 +1,5 @@
+// Un seul lecteur par dossier de réglages : le contrat et le protocole sont dans single_instance.h ; ici, le
+// message, sa remise à SDL, puis le canal nommé (Windows) ou le socket Unix (ailleurs).
 #include "app/play/player/single_instance.h"
 
 #include <algorithm>
@@ -38,6 +40,9 @@
 #include "prepare/utf8.h"
 
 namespace kirari::app::play {
+
+// --- Message et remise à SDL ---
+
 namespace {
 
 constexpr std::size_t kMaxMessage = std::size_t{64} * 1024;
@@ -53,8 +58,6 @@ bool message_complete(std::string_view message) {
 
 }  // namespace
 
-// Les fichiers reçus vont dans la file de SDL comme un glisser-déposer ; SDL garde le pointeur jusqu'à la
-// lecture de l'événement, les textes restent donc ici (quelques chemins par session).
 namespace {
 
 // Le dernier jeton d'activation reçu, pris par la fenêtre (raise_for_forwarded) : état du processus, sous
@@ -69,6 +72,8 @@ std::string take_forwarded_activation() {
   return std::exchange(g_activation, {});
 }
 
+// Les fichiers reçus vont dans la file de SDL comme un glisser-déposer ; SDL garde le pointeur jusqu'à la
+// lecture de l'événement, les textes restent donc ici (quelques chemins par session).
 bool push_forwarded_files(const std::vector<std::string>& files, std::string_view activation_token) {
   if (!activation_token.empty()) {
     const std::scoped_lock lock(g_activation_mutex);
@@ -184,6 +189,8 @@ std::vector<std::string> instance_message_files(std::string_view message) {
   return files;
 }
 
+// --- Windows : canal nommé ---
+
 #ifdef _WIN32
 
 namespace {
@@ -272,7 +279,7 @@ class InstanceListener {
   }
 
   // Le message d'un client, lu sans ReadFile bloquant : seulement ce que PeekNamedPipe dit disponible, au
-  // plus kReadLimit, comme sous Linux. Un client connecté qui se tait ne bloque plus ce thread, ni la
+  // plus kReadLimit, comme sous Linux. Un client connecté qui se tait ne bloque pas ce thread, ni la
   // destruction qui le joint (A30-06).
   std::string read_message(const std::stop_token& stop) const {
     std::string message;
@@ -372,6 +379,8 @@ InstanceClaim claim_instance(const std::filesystem::path& /*channel_dir*/, std::
 }
 
 #else
+
+// --- POSIX : socket Unix ---
 
 namespace {
 
@@ -573,7 +582,7 @@ InstanceClaim claim_instance(const std::filesystem::path& channel_dir, std::stri
         return {.forwarded = false, .listener = std::move(listener)};
       }
       // Système de fichiers sans sockets (exFAT, NTFS monté), quota, droits : sans trace, deux fenêtres
-      // s'ouvraient sans que rien au journal n'explique pourquoi.
+      // s'ouvriraient sans que rien au journal n'explique pourquoi.
       const int failure = errno;
       if (failure != EADDRINUSE) {
         log_channel("app")->warn("instance : socket {} impossible ({}), pas d'instance unique",

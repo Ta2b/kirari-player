@@ -127,8 +127,8 @@ bool span_native_presumed(std::string_view gpu_name);
 // les noyaux CUTLASS (Linux ; sous Windows nvcc 13.4 s'arrête sur span_fp8_ref.cu, ADR 0007).
 bool span_fp8_default(std::string_view gpu_name, bool tensorrt);
 // Celle qu'on installe : lue par nvidia-smi, sinon d'après le nom, sinon « ptx » (aucun fichier propre à une
-// architecture). Jamais vide : une architecture inconnue ne fait plus tirer celles de toutes les cartes
-// (0.5.0 : 2 Go tirés, 3,3 écrits).
+// architecture). Jamais vide : une architecture vide ferait tirer les fichiers de toutes les cartes (2 Go
+// tirés, 3,3 Go écrits).
 std::string effective_cuda_arch(std::string_view detected, std::string_view gpu_name);
 
 // Les octets que l'installation transfère : le paquet, plus les fichiers tiers de l'architecture
@@ -136,25 +136,25 @@ std::string effective_cuda_arch(std::string_view detected, std::string_view gpu_
 std::uint64_t download_bytes(const EngineCatalog& catalog, const core::EnginePackage& package,
                              std::string_view arch);
 
-// Un fichier de VendorFile : la plage de ses octets dans l'archive (curl --range), décompressée
-// vers `dest`, taille et SHA-256 vérifiés. Rien n'est laissé à `dest` sur échec. Refus : ceux de
-// install_package.
-// P3.8 : un fichier tiers de même nom, taille et SHA-256 dans un autre dossier de engines_root (une autre
-// version installée du moteur) est lié en dur à dest (copié si le lien échoue) ; vrai s'il a servi.
 // Retire de downloads/ ce que le catalogue ne nomme plus (« <sha256>.part », « <sha256>.morceau ») : un
 // téléchargement coupé d'une version remplacée (A06-04). keep (le paquet en cours d'installation) reste
 // toujours. Rend le nombre d'entrées retirées.
 int purge_stale_downloads(const EngineCatalog& catalog, std::string_view keep = {});
+// P3.8 : un fichier tiers de même nom, taille et SHA-256 dans un autre dossier de engines_root (une autre
+// version installée du moteur) est lié en dur à dest (copié si le lien échoue) ; vrai s'il a servi.
 bool reuse_vendor_file(const core::VendorFile& file, const std::filesystem::path& dest,
                        const std::filesystem::path& engines_root, const std::stop_token& stop);
+// Un fichier de VendorFile : la plage de ses octets dans l'archive (curl --range), décompressée
+// vers `dest`, taille et SHA-256 vérifiés. Rien n'est laissé à `dest` sur échec. Refus : ceux de
+// install_package.
 std::expected<void, Refusal> fetch_vendor_file(const core::VendorFile& file,
                                                const std::filesystem::path& dest,
                                                const std::filesystem::path& scratch,
                                                const InstallProgress& progress);
 
-// Télécharge (en reprenant un .part), vérifie et extrait le paquet ; rend la bibliothèque du
-// backend. Refus : LibraryUnavailable (curl ou tar
-// absents), DecodeFailed (transfert), HashMismatch, FileUnwritable, Cancelled.
+// Télécharge (en reprenant un .part), vérifie et extrait le paquet ; rend la bibliothèque du backend.
+// Refus : LibraryUnavailable (curl ou tar absents), DecodeFailed (transfert), HashMismatch, FileUnwritable,
+// Cancelled.
 std::expected<std::filesystem::path, Refusal> install_package(const EngineCatalog& catalog,
                                                               const core::EnginePackage& package,
                                                               const InstallProgress& progress);

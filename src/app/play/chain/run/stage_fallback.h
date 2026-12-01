@@ -1,4 +1,4 @@
-// Les étages de la chaîne qu'un refus n'arrête plus (décisions 6 et 10) : un SPAN ou une
+// Les étages de la chaîne qu'un refus n'arrête pas (décisions 6 et 10) : un SPAN ou une
 // interpolation qui ne se construit pas, ne se charge pas ou dont la construction est annulée (« Annuler et
 // regarder ») laisse la vidéo jouer sans lui, avec un avis et « Réessayer ».
 //
@@ -26,7 +26,7 @@ namespace kirari::app::play {
 enum class ChainStage : std::uint8_t { Upscale, Motion };
 
 // Un refus de la préparation de la chaîne, avec l'étage qui l'a rendu ; rien : la chaîne entière (backend
-// refusé), qui arrête la lecture comme avant.
+// refusé), qui arrête la lecture.
 struct StageFailure {
   Refusal refusal;
   std::optional<ChainStage> stage;
@@ -142,6 +142,10 @@ std::optional<StagePlan> plan_stages(const PlaySettings& wanted, const StageMemo
                                      const std::filesystem::path& file, bool allow_drop,
                                      const StageRates& rates = {});
 
+// C31-05 : un refus de l'affichage qui peut venir de la mémoire vidéo prise par les étages (allocation ou
+// appel refusé par libplacebo, Vulkan ou le pilote), sans clé d'étage : il retire un étage comme l'anneau
+// refusé (l'interpolation d'abord) quand l'appareil reste sain.
+bool display_retreats(const Refusal& refusal);
 // B31-02 : un refus venu après la préparation retire un étage comme un refus de la préparation, s'il en nomme
 // un (C09-01, links.h) : l'anneau refusé à l'ouverture du pipeline (kRingRefusalKey : l'interpolation
 // d'abord, l'anneau le plus profond et le moteur le plus lourd, puis SPAN), ou le refus d'un réseau pendant
@@ -150,10 +154,6 @@ std::optional<StagePlan> plan_stages(const PlaySettings& wanted, const StageMemo
 // chaîne. played : les réglages que la chaîne jouait ; motion et upscale : les étages chargés. Rend l'étage
 // retenu dans memory, rien quand il n'y a rien à retirer ou que le refus n'est pas celui d'un étage (appareil
 // perdu, source qui change de taille, annulation).
-// C31-05 : un refus de l'affichage qui peut venir de la mémoire vidéo prise par les étages (allocation ou
-// appel refusé par libplacebo, Vulkan ou le pilote), sans clé d'étage : il retire un étage comme l'anneau
-// refusé (l'interpolation d'abord) quand l'appareil reste sain.
-bool display_retreats(const Refusal& refusal);
 std::optional<ChainStage> retreat_stage(StageMemory* memory, const Refusal& refusal,
                                         const PlaySettings& played, bool motion, bool upscale,
                                         int source_width, int source_height, std::string_view library,

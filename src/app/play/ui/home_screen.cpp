@@ -1,3 +1,5 @@
+// L'écran d'accueil (home_screen.h) : boîte « Ouvrir une vidéo », ce que le menu propose sans vidéo,
+// fichiers déposés sur la fenêtre, et la boucle de l'accueil.
 #include "app/play/ui/home_screen.h"
 
 #include <algorithm>
@@ -58,14 +60,15 @@
 #include "prepare/utf8.h"
 
 namespace kirari::app::play {
+
+// --- Boîte « Ouvrir une vidéo » ---
+
 namespace {
 
 template <class... F>
 struct Overloaded : F... {
   using F::operator()...;
 };
-
-// L'accueil suit la souris : ~60 images par seconde.
 
 constexpr std::size_t usage(core::Usage u) {
   return static_cast<std::size_t>(u);
@@ -130,6 +133,8 @@ class FilePick {
   std::optional<std::filesystem::path> chosen_;
   std::string start_in_;
 };
+
+// --- Réglages et menu sans vidéo ---
 
 // Les réglages que l'accueil prend, et leur langue tout de suite : l'image suivante est dans la nouvelle. Par
 // valeur : une référence au paramètre rendue survivrait mal à un temporaire.
@@ -236,8 +241,8 @@ bool home_busy(const HomeScreen& h, const HomeView& view) {
   return scripted || view.dialog_open || h.ui.controls().toast(host_now_us()).has_value();
 }
 
-// L'écran des moteurs depuis l'accueil, ou l'assistant en entier pour « Relancer l'assistant » (A24-24 :
-// avant, l'accueil n'ouvrait que les moteurs). L'assistant écrit play.toml : st.saved le relit, sans quoi
+// L'écran des moteurs depuis l'accueil, ou l'assistant en entier pour « Relancer l'assistant »
+// (A24-24). L'assistant écrit play.toml : st.saved le relit, sans quoi
 // l'accueil réécrirait par-dessus ses réglages d'avant. Rend faux quand la fenêtre se ferme.
 bool home_engines(const HomeScreen& h, HomeState& st, bool wizard, LatestWriter& writer) {
   writer.flush();  // l'écran qui s'ouvre lit et écrit play.toml : la dernière écriture de l'accueil d'abord
@@ -266,6 +271,8 @@ void keep_engine(const HomeScreen& h, HomeState& st, core::EngineId id) {
 }
 
 }  // namespace
+
+// --- Fichiers déposés ---
 
 std::optional<std::filesystem::path> dropped_file(const SDL_Event& event) {
   auto drop = dropped(event);
@@ -335,7 +342,7 @@ std::optional<Dropped> dropped(const SDL_Event& event) {
   // Un dossier ou un fichier qui n'est pas une vidéo (image, texte, PDF) ne ferme pas la lecture en cours :
   // il ne se lirait pas, et la vidéo serait perdue pour rien.
   // C24-11 : le tri se fait par l'extension, sans toucher le disque (un partage réseau ou un disque
-  // endormi bloquait la boucle d'événements) ; seul un « fichier vidéo » est vérifié, car il va être lu
+  // endormi bloquerait la boucle d'événements) ; seul un « fichier vidéo » est vérifié, car il va être lu
   // tout de suite et qu'un dossier nommé « x.mkv » ne doit pas fermer la lecture.
   const DropKind kind = drop_kind(path);
   if (kind == DropKind::Video) {
@@ -344,6 +351,8 @@ std::optional<Dropped> dropped(const SDL_Event& event) {
   }
   return Dropped{.path = std::move(path), .kind = kind};
 }
+
+// --- Boucle de l'accueil ---
 
 // NOLINTNEXTLINE(readability-function-cognitive-complexity)
 std::expected<std::optional<std::filesystem::path>, Refusal> run_home(const HomeScreen& h, HomeState& st,
@@ -380,7 +389,7 @@ std::expected<std::optional<std::filesystem::path>, Refusal> run_home(const Home
   std::vector<Input> actions;
   std::optional<std::filesystem::path> chosen;
   bool quit = false;
-  std::int64_t last_event = opened;  // A24-17 : au repos, l'accueil ne redessine plus 60 fois par seconde
+  std::int64_t last_event = opened;  // A24-17 : au repos, l'accueil ralentit (home_idle.h)
   while (!chosen && !quit) {
     for (; st.next_key < h.options.keys.size() && host_now_us() - opened >= h.options.keys[st.next_key].first;
          ++st.next_key)

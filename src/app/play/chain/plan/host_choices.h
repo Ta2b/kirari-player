@@ -1,3 +1,4 @@
+// Les champs du menu des paramètres qui ne dépendent que du poste, remplis à l'accueil comme en lecture.
 #pragma once
 
 #include <filesystem>

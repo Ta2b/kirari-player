@@ -1,4 +1,5 @@
-// Les tuiles qui bougent (upscale_tiles.h).
+// Les tuiles qui bougent : la règle et ses gardes sont dans upscale_tiles.h ; ici, l'état par tuile et par
+// bloc, le plan de chaque image calculée et le bilan au journal.
 #include "app/play/chain/run/upscale_tiles.h"
 
 #include <algorithm>
@@ -10,6 +11,9 @@
 #include <utility>
 
 namespace kirari::app::play {
+
+// --- Outils ---
+
 namespace {
 
 // La somme d'un bloc et de l'écart d'une paire, bornée. La mesure tronque l'écart au 1/256 de niveau
@@ -38,6 +42,8 @@ std::vector<std::uint8_t> eroded(const std::vector<std::uint8_t>& mask, const ke
 }
 
 }  // namespace
+
+// --- Grille et géométrie de la mesure ---
 
 void SpanTiles::set_grid(const kernels::SpanTileGrid& grid) {
   grid_ = grid;
@@ -82,6 +88,8 @@ void SpanTiles::tiles_under(std::size_t b, Visit&& visit) const {
     for (int c = bounds.first_col; c <= bounds.last_col; ++c)
       visit(static_cast<std::size_t>(r) * static_cast<std::size_t>(grid_.cols) + static_cast<std::size_t>(c));
 }
+
+// --- État des tuiles et des blocs ---
 
 TilePlan SpanTiles::full(const PairBlocks& blocks) {
   std::ranges::fill(age_, 0);
@@ -144,6 +152,8 @@ std::pair<int, int> SpanTiles::reach(int spread_px) const {
   };
   return {along(grid_.reach_cols, grid_.tile_w), along(grid_.reach_rows, grid_.tile_h)};
 }
+
+// --- Plan d'une image ---
 
 TilePlan SpanTiles::plan(const TileFacts& facts) {
   if (!active()) return TilePlan{};
@@ -227,6 +237,8 @@ void SpanTiles::refused() {
   known_ = true;
   unmeasured_ = false;
 }
+
+// --- Contrôle et bilan ---
 
 void SpanTiles::checked(std::uint32_t worst_block, double mean_levels) {
   ++checks_;

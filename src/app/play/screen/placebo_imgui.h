@@ -1,7 +1,6 @@
 // Dessin de l'interface Dear ImGui par libplacebo (pl_dispatch_vertex), en dernier, par-dessus
 // l'image composée. Le contexte ImGui et l'interface appartiennent à ui.cpp : cette couche ne fait
 // que le « renderer backend », textures comprises (ImGuiBackendFlags_RendererHasTextures, 1.92).
-// Reprise de render/imgui_layer (pc/render), le jour où render remplace l'écran provisoire.
 //
 // Les couleurs d'ImGui sont du sRGB 8 bits en alpha droit ; dans une cible HDR, leur blanc vaut
 // white_nits. Le mélange se fait dans l'encodage de la cible, comme le fait ImGui partout.
@@ -39,9 +38,9 @@ class ImGuiLayer {
   static void configure(ImGuiIO& io);
 
   // Honore les demandes de textures de data, puis dessine ses listes sur target.planes[0], avec
-  // les rectangles de découpe. FormatUnsupported : cible non mélangeable ou format de sommet
-  // absent ; VendorCallFailed : texture ou passe refusées ; InputMismatch : DisplayPos ou échelle
-  // autres que (0, 0) et 1 (l'interface travaille en pixels de la sortie).
+  // les rectangles de découpe. FeatureUnavailable (C24-09) : cible non mélangeable, format de texture ou de
+  // sommet absent, ou DisplayPos et échelle autres que (0, 0) et 1 (l'interface travaille en pixels de la
+  // sortie) ; VendorCallFailed : texture ou passe refusées.
   //
   // serial non nul (UiFrame::serial) : l'interface de ce numéro est gardée dans une texture (B32-05). Tant
   // que ni elle ni la cible (taille, couleurs) ne changent, elle se mélange d'un seul passage, sur le

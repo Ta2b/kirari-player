@@ -1,3 +1,4 @@
+// Le profil GPU de fin de lecture et la mesure du banc : le contrat est dans gpu_profile_out.h.
 #include "app/play/player/gpu_profile_out.h"
 
 #include <vector>

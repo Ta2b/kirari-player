@@ -1,3 +1,4 @@
+// Les versions installées d'un moteur ; le contrat est dans engine_versions.h.
 #include "app/play/engines/engine_versions.h"
 
 #include <algorithm>
@@ -17,6 +18,8 @@ namespace kirari::app::play {
 namespace {
 
 namespace fs = std::filesystem;
+
+// --- Dossiers de version et note du paquet ---
 
 // Un dossier de remplacement en cours (« 11.partiel », « 11.ancien ») n'est jamais une version.
 bool transient(const fs::path& dir) {
@@ -68,6 +71,8 @@ std::optional<InstalledPackage> read_package_note(const fs::path& dir) {
   if (found.sha256.empty()) return std::nullopt;
   return found;
 }
+
+// --- État installé ---
 
 InstalledState installed_state(const EngineCatalog& catalog, const core::EnginePackage& package,
                                std::string_view arch) {
@@ -150,6 +155,8 @@ int remove_other_versions(const EngineCatalog& catalog, const core::EnginePackag
   }
   return removed;
 }
+
+// --- Installation coupée ---
 
 namespace {
 
