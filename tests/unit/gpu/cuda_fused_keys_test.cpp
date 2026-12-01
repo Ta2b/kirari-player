@@ -107,6 +107,13 @@ TEST_CASE("TemporalFix fusionné (TensorRT) : la clé d'artefact se relit, une c
   CHECK(parsed->height == 540);
   CHECK(parsed->engines == key.engines);
   CHECK(tfix_fused_artifact_key_parse("tfix-fused:encoder:1080x1920:0:enc"));
+  // Les moteurs de la fenêtre en HWC8 : un dernier champ, absent des clés d'avant.
+  const auto hwc8 = tfix_fused_artifact_key_parse("tfix-fused:window:540x960:0:b0,b1,b2,c:hwc8");
+  REQUIRE(hwc8);
+  CHECK(hwc8->hwc8);
+  CHECK(tfix_fused_artifact_key(*hwc8) == "tfix-fused:window:540x960:0:b0,b1,b2,c:hwc8");
+  CHECK_FALSE(tfix_fused_artifact_key_parse("tfix-fused:window:540x960:0:b0,b1,b2,c")->hwc8);
+  CHECK_FALSE(tfix_fused_artifact_key_parse("tfix-fused:window:540x960:0:b0,b1,b2,c:hwc4"));
   CHECK_FALSE(tfix_fused_artifact_key_parse("tfix-fused:encoder:1080x1920:0:enc,b0"));   // un moteur de trop
   CHECK_FALSE(tfix_fused_artifact_key_parse("tfix-fused:window:541x960:0:b0,b1,b2,c"));  // impaire
   CHECK_FALSE(tfix_fused_artifact_key_parse("tfix-fused:window:540x960:2:b0,b1,b2,c"));  // demi-taille

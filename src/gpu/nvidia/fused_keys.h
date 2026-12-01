@@ -44,14 +44,16 @@ std::string drba_fused_artifact_key(const DrbaFusedKey& key);
 std::optional<DrbaFusedKey> drba_fused_artifact_key_parse(std::string_view text);
 
 // La clé d'un Artifact de TemporalFix fusionné (kernels/spec/tfix_fused.h) : « tfix-fused:<encoder|window>:
-// <h>x<w>:<half 0|1>:<moteur0>,… », la taille étant celle du réseau, les moteurs les fichiers du cache dans
-// l'ordre du manifeste (encodeur ; ou blocs 0 à 2 et tête de confiance).
+// <h>x<w>:<half 0|1>:<moteur0>,…[:hwc8] », la taille étant celle du réseau, les moteurs les fichiers du cache
+// dans l'ordre du manifeste (encodeur ; ou blocs 0 à 2 et tête de confiance). « hwc8 » : les moteurs de la
+// fenêtre ont leurs E/S par pixel ; une clé d'avant, sans lui, reste lisible (moteurs en plans).
 struct TfixFusedKey {
   bool window = true;
   int height = 0;
   int width = 0;
   bool half = false;
   std::vector<std::string> engines;
+  bool hwc8 = false;
 };
 std::string tfix_fused_artifact_key(const TfixFusedKey& key);
 std::optional<TfixFusedKey> tfix_fused_artifact_key_parse(std::string_view text);
