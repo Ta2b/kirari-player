@@ -182,33 +182,6 @@ std::vector<std::filesystem::path> backends_within(std::span<const std::filesyst
 
 // --- La carte et son pilote ---
 
-bool amd_matrix_cores(std::string_view gpu_name) {
-  const std::string name = core::ascii_lower(gpu_name);
-  // RADV nomme la puce : NAVI3x pour RDNA3, GFX1200 et GFX1201 pour RDNA4 (Mesa ne leur donne
-  // pas de nom de code).
-  constexpr std::array kWmmaChips{"navi31", "navi32", "navi33", "gfx11", "gfx12"};
-  if (name.contains("(radv ")) {
-    return std::ranges::any_of(kWmmaChips, [&](std::string_view chip) { return name.contains(chip); });
-  }
-  if (name.contains("pro w7") || name.contains("r9700")) return true;
-  // Le pilote AMD ne donne que le produit : toutes les RX 7000 (portables comprises) et 9000.
-  for (std::size_t at = name.find("rx "); at != std::string::npos; at = name.find("rx ", at + 1)) {
-    const std::string_view model = std::string_view(name).substr(at + 3);
-    if (model.size() >= 4 && (model[0] == '7' || model[0] == '9') &&
-        std::isdigit(static_cast<unsigned char>(model[1])))
-      return true;
-  }
-  return false;
-}
-
-core::SystemInfo system_of(const GpuFacts& gpu, core::Os os) {
-  return core::SystemInfo{.os = os,
-                          .gpus = {core::GpuInfo{.vendor = gpu.vendor,
-                                                 .name = gpu.name,
-                                                 .vram_bytes = gpu.vram_bytes,
-                                                 .tensor_cores = gpu.tensor_cores}}};
-}
-
 std::string rebar_text(const GpuFacts& gpu) {
   constexpr std::uint64_t kDedicated = 3 * kGiB;  // en dessous, mémoire partagée ou carte sans intérêt
   if ((gpu.vendor != GpuVendor::Nvidia && gpu.vendor != GpuVendor::Amd) || gpu.vram_bytes < kDedicated ||
@@ -233,18 +206,6 @@ std::string gpu_line(const GpuFacts& gpu) {
   if (gpu.tensor_cores) line += i18n::tr(" · Tensor cores");
   if (gpu.wmma) line += i18n::tr(" · matrix units (WMMA)");
   return line;
-}
-
-std::optional<std::pair<int, int>> nvidia_driver(const GpuFacts& gpu) {
-  if (gpu.vendor != GpuVendor::Nvidia || gpu.mesa_nvk || gpu.driver.empty()) return std::nullopt;
-  std::uint64_t raw = 0;
-  for (const char c : gpu.driver) {
-    if (c < '0' || c > '9') return std::nullopt;
-    raw = (raw * 10) + static_cast<std::uint64_t>(c - '0');
-    if (raw > 0xffffffffULL) return std::nullopt;
-  }
-  // NVIDIA code driverVersion en 10.8.8.6 bits : 580.82 vaut (580 << 22) | (82 << 14).
-  return std::pair{static_cast<int>(raw >> 22U), static_cast<int>((raw >> 14U) & 0xffU)};
 }
 
 std::string tensorrt_driver_problem(const GpuFacts& gpu) {
