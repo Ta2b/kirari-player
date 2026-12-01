@@ -18,7 +18,8 @@ machine, et ce qu'il reste à mesurer.
 
 ## Construire la voie TensorRT sur la machine
 
-Prérequis : kit CUDA 12.x, TensorRT 10 ou 11 (paquets NVIDIA), pilote récent.
+Prérequis : kit CUDA 13.5 (13.5.0 épinglé pour le paquet), TensorRT 11.5.0.63 et pilote récent. Les archives,
+les roues et le constructeur brut exacts sont épinglés dans `tools/release/versions.env` et les locks NVIDIA.
 
 ```
 export KIRARI_DEPS_PREFIX=...                       # préfixe des dépendances (tools/deps/linux-from-source.sh)

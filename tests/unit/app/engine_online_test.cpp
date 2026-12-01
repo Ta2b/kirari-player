@@ -108,34 +108,31 @@ TEST_CASE("Catalogue : seules les URL exactes constructeur sont admises", "[app]
   constexpr std::string_view linux_url =
       "https://developer.download.nvidia.com/compute/cuda/repos/ubuntu2404/"
       "x86_64/"
-      "libnvinfer-bin_11.3.0.99-1+cuda13.4_amd64.deb";
+      "libnvinfer-bin_11.5.0.63-1+cuda13.5_amd64.deb";
   constexpr std::string_view windows_url =
       "https://developer.nvidia.com/downloads/compute/machine-learning/"
-      "tensorrt/11.3.0/zip/"
-      "TensorRT-Enterprise-11.3.0.99-Windows-amd64-cuda-13.4-Release-external."
+      "tensorrt/11.5.0/zip/"
+      "TensorRT-Enterprise-11.5.0.63-Windows-amd64-cuda-13.5-Release-external."
       "zip";
   const auto entry = [&](core::Os os) {
     if (os == core::Os::Linux)
       return std::format(
           "\n[[vendor_file]]\nid = \"tensorrt\"\nplatform = "
           "\"linux\"\nurl = \"{}\"\nname = \"trtexec\"\n"
-          "data_offset = 0\npacked_size = 805470\nsize = "
-          "2446792\nmethod = \"deb-trtexec\"\n"
+          "data_offset = 0\npacked_size = 903518\nsize = "
+          "2747640\nmethod = \"deb-trtexec\"\n"
           "sha256 = "
-          "\"d49f72d015be669c1ba584a3ed3bd02b245414f8b13073841c3"
-          "d625daab56ac2\"\n"
+          "\"af9ed937b357eef04f7ce050f2a89cb8689ff407dc820ccb8653c5192b8ebb85\"\n"
           "archive_sha256 = "
-          "\"7e8ca0e614318edeeda5ac511f0084081fbfed566b5883c2eea"
-          "f83d60a41b05f\"\n",
+          "\"6f29eaff8bfc658dd917c31701f09991e5fed6593781c32a9c5cbeb07a5289de\"\n",
           linux_url);
     return std::format(
         "\n[[vendor_file]]\nid = \"tensorrt\"\nplatform = "
         "\"windows\"\nurl = \"{}\"\nname = \"trtexec.exe\"\n"
-        "data_offset = 1174183655\npacked_size = 436628\nsize = "
-        "956528\nmethod = \"deflate\"\n"
+        "data_offset = 277928189\npacked_size = 458969\nsize = "
+        "1005680\nmethod = \"deflate\"\n"
         "sha256 = "
-        "\"d32899c4a9fcd254e626092a34ab83631222c1d7904bb61da6a18"
-        "01feef62139\"\n",
+        "\"1cedc1738d4af0f3b4a5b517d019476a89a5b37ded0a725f6304395f8df4433f\"\n",
         windows_url);
   };
   for (const auto os : {core::Os::Linux, core::Os::Windows}) {

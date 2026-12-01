@@ -214,7 +214,10 @@ void clear_strike(const fs::path& timing_cache) {
 // Seule la nouvelle voie Linux change les clés locales. L'empreinte attendue est disponible même sans
 // constructeur installé, contrairement à celle relevée à l'ouverture.
 std::string builder_namespace(const TrtexecConfig& config) {
-  return config.raw_vendor ? "\nraw-vendor:" + config.prebuilt_builder_sha256 : "";
+  std::string result = config.raw_vendor ? "\nraw-vendor:" + config.prebuilt_builder_sha256 : "";
+  if (config.certified_recipe == CertifiedRecipe::GmfssFusion115) result += "\ngmfss-fusion115-certified-v1";
+  if (config.certified_recipe == CertifiedRecipe::Drba4k115) result += "\ndrba4k115-certified-v1";
+  return result;
 }
 
 std::filesystem::path timing_cache_for(const TrtexecConfig& config, std::string_view suffix) {
@@ -349,6 +352,9 @@ std::expected<bool, Refusal> import_prebuilt(const TrtexecConfig& config, const 
 std::expected<gpu::Artifact, Refusal> TrtexecBuilder::build(const gpu::ModelSpec& model,
                                                             const gpu::ShapeSet& shapes,
                                                             gpu::Progress& progress) const {
+  const bool certified = config_.certified_recipe != CertifiedRecipe::None;
+  if (certified && !import_check_)
+    return refuse(RefusalCode::FieldMissing, "recette certifiée : garde d'import absente");
   if (config_.runtime.major < 11) {
     return std::unexpected(Refusal{RefusalCode::FieldOutOfRange,
                                    "TensorRT " + config_.runtime.token() + " : trtexec 11 ou plus attendu"});
@@ -370,7 +376,7 @@ std::expected<gpu::Artifact, Refusal> TrtexecBuilder::build(const gpu::ModelSpec
       .max_wait = std::chrono::duration_cast<std::chrono::milliseconds>(
           kMaxLockWait + config_.maximum_build_attempts() * config_.timeout + std::chrono::minutes(1)),
       .on_wait = [&progress] { report(progress, 0.0F, "Waiting for another build of this engine"); },
-      .require_digest = config_.classic_prewarm};
+      .require_digest = config_.classic_prewarm || certified};
   bool built_locally = false;
   auto produced = produce_once(
       entry,
@@ -401,6 +407,10 @@ std::expected<gpu::Artifact, Refusal> TrtexecBuilder::build(const gpu::ModelSpec
     return std::unexpected(produced.error());
   }
   if (*produced == Production::Reused) {
+    if (certified) {
+      if (auto checked = import_check_(plan->engine); !checked)
+        return std::unexpected(std::move(checked.error()));
+    }
     log_->info("{} {} : moteur en cache {}", model.id, plan->label, plan->engine_file);
     report(progress, 1.0F, "Engine in cache");
   }
@@ -765,8 +775,9 @@ std::expected<void, Refusal> TrtexecBuilder::run(const BuildPlan& plan, const gp
         !warm)
       return warm;
   }
-  if (check_) {
-    if (auto usable = check_(output); !usable) return usable;
+  const auto& guard = config_.certified_recipe == CertifiedRecipe::None ? check_ : import_check_;
+  if (guard) {
+    if (auto usable = guard(output); !usable) return usable;
   }
   finish_timing_cache(timing_cache, staged_cache, cached, cache_suspect, replace_cache, model.id, plan,
                       *log_);

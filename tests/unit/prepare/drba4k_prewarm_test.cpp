@@ -48,12 +48,72 @@ TEST_CASE("DistilDRBA 4K : recette classique réservée au graphe et à l'appare
   bad = cfg;
   bad.runtime.minor = 5;
   CHECK_FALSE(drba4k_prefers_classic(model, bad, shape));
+  bad.runtime.headers_build = 63;
+  bad.runtime.cuda_runtime = 13050;
+  bad.prebuilt_runtime_build = 63;
+  CHECK_FALSE(drba4k_prefers_classic(model, bad, shape));  // certificat 11.3, pas celui du candidat 11.5
   bad = cfg;
   bad.prebuilt_runtime_build = 63;
   CHECK_FALSE(drba4k_prefers_classic(model, bad, shape));
   bad = cfg;
   bad.device.sm_minor = 6;
   CHECK_FALSE(drba4k_prefers_classic(model, bad, shape));
+}
+
+TEST_CASE("DistilDRBA 4K : périmètre 11.5 distinct de la provenance certifiée",
+          "[prepare][builder][drba4k-115]") {
+  TrtexecConfig cfg;
+  cfg.runtime = {.major = 11, .minor = 5, .patch = 0, .headers_build = 63, .cuda_runtime = 13050};
+  cfg.prebuilt_runtime_build = 63;
+  cfg.raw_vendor = true;
+  cfg.prebuilt_builder_sha256 = "af9ed937b357eef04f7ce050f2a89cb8689ff407dc820ccb8653c5192b8ebb85";
+  cfg.device = {.name = "NVIDIA GeForce RTX 4070 Ti", .sm_major = 8, .sm_minor = 9};
+  kirari::gpu::ModelSpec model{.sha256 = "33943bec3fbaf2624673a7311e2ec52a300f2d5dd6e24c2a8ca0e0cee9764648"};
+  const auto shape = fixed(7, 2176, 3840);
+#if defined(__linux__)
+  CHECK(drba4k_requires_certified_115(model, cfg, shape));
+#else
+  CHECK_FALSE(drba4k_requires_certified_115(model, cfg, shape));
+#endif
+  CHECK(certified_115_raw_identity(cfg));
+  CHECK_FALSE(drba4k_prefers_classic(model, cfg, shape));
+  CHECK_FALSE(drba4k_requires_certified_115(model, cfg, fixed(7, 1088, 1920)));
+  const auto in_scope = drba4k_requires_certified_115(model, cfg, shape);
+  auto bad = cfg;
+  bad.raw_vendor = false;
+  CHECK(drba4k_requires_certified_115(model, bad, shape) == in_scope);
+  CHECK_FALSE(certified_115_raw_identity(bad));
+  bad = cfg;
+  bad.prebuilt_builder_sha256[0] = '0';
+  CHECK(drba4k_requires_certified_115(model, bad, shape) == in_scope);
+  CHECK_FALSE(certified_115_raw_identity(bad));
+  bad = cfg;
+  bad.runtime.cuda_runtime = 13040;
+  CHECK(drba4k_requires_certified_115(model, bad, shape) == in_scope);
+  CHECK_FALSE(certified_115_raw_identity(bad));
+  bad = cfg;
+  bad.prebuilt_runtime_build = 99;
+  CHECK(drba4k_requires_certified_115(model, bad, shape) == in_scope);
+  CHECK_FALSE(certified_115_raw_identity(bad));
+  bad = cfg;
+  bad.runtime.headers_build = 99;
+  CHECK(drba4k_requires_certified_115(model, bad, shape) == in_scope);
+  CHECK_FALSE(certified_115_raw_identity(bad));
+  bad = cfg;
+  bad.runtime.patch = 1;
+  CHECK(drba4k_requires_certified_115(model, bad, shape) == in_scope);
+  CHECK_FALSE(certified_115_raw_identity(bad));
+  bad = cfg;
+  bad.device.name = "NVIDIA GeForce RTX 4090";
+  CHECK_FALSE(drba4k_requires_certified_115(model, bad, shape));
+  bad = cfg;
+  bad.hwc8_io = true;
+  CHECK_FALSE(drba4k_requires_certified_115(model, bad, shape));
+  bad = cfg;
+  bad.runtime.minor = 3;
+  CHECK_FALSE(drba4k_requires_certified_115(model, bad, shape));
+  model.sha256[0] = '0';
+  CHECK_FALSE(drba4k_requires_certified_115(model, cfg, shape));
 }
 
 #if defined(__linux__)
@@ -384,5 +444,181 @@ TEST_CASE("Recette brute : le repli compact historique n'importe pas un plan por
   CHECK(checks == 0);
   CHECK_FALSE(test::fs::exists(old.engine));
   CHECK(bench.builder_calls() == 0);
+}
+
+namespace {
+
+void certified_drba_115(Bench& bench) {
+  bench.config.runtime = {.major = 11, .minor = 5, .patch = 0, .headers_build = 63, .cuda_runtime = 13050};
+  bench.config.prebuilt_runtime_build = 63;
+  bench.config.raw_vendor = true;
+  bench.config.prebuilt_builder_sha256 = "af9ed937b357eef04f7ce050f2a89cb8689ff407dc820ccb8653c5192b8ebb85";
+  bench.config.device = {.name = "NVIDIA GeForce RTX 4070 Ti", .sm_major = 8, .sm_minor = 9};
+}
+
+BuildPlan certified_drba_plan(const Bench& bench) {
+  auto config = bench.config;
+  config.classic_prewarm = config.prewarm_cache = true;
+  config.certified_recipe = CertifiedRecipe::Drba4k115;
+  return plan_build(config, bench.model, read_model(bench.model, "input").value(), kCompactShape).value();
+}
+
+}  // namespace
+
+TEST_CASE("DistilDRBA 4K 11.5 : absence du certificat, jamais de construction ni de plan 5/3",
+          "[prepare][builder][drba4k-115]") {
+  Bench bench("ok", kCompactGraph);
+  certified_drba_115(bench);
+  const auto generic = bench.plan(kCompactShape);
+  publish_compact(generic);
+  const auto certified = certified_drba_plan(bench);
+  CHECK(generic.engine != certified.engine);
+  CHECK(generic.prebuilt_file != certified.prebuilt_file);
+  auto legacy = bench.config;
+  legacy.runtime.minor = 3;
+  legacy.runtime.headers_build = legacy.prebuilt_runtime_build = 99;
+  const auto historical = compact_plan(bench, legacy);
+  publish_compact(historical);
+  CHECK(certified.engine != historical.engine);
+  CHECK(certified.prebuilt_file != historical.prebuilt_file);
+  Steps steps;
+  auto progress = steps.progress();
+  const auto missing = build_certified_drba4k_115(bench.config, bench.model, kCompactShape, progress,
+                                                  [](const auto&) -> std::expected<void, kirari::Refusal> {
+                                                    FAIL("plan non certifié présenté à la garde");
+                                                    return {};
+                                                  });
+  CHECK(test::refusal(missing) == RefusalCode::FieldMissing);
+  CHECK(bench.builder_calls() == 0);
+  CHECK_FALSE(test::fs::exists(certified.engine));
+  CHECK(test::fs::exists(generic.engine));
+  CHECK(test::fs::exists(historical.engine));
+}
+
+TEST_CASE("DistilDRBA 4K 11.5 : provenance inconnue refusée sans consultation du cache",
+          "[prepare][builder][drba4k-115]") {
+  Bench bench("ok", kCompactGraph);
+  certified_drba_115(bench);
+  const auto generic = bench.plan(kCompactShape);
+  publish_compact(generic);
+  const auto certified = certified_drba_plan(bench);
+  publish_compact(certified);
+  const auto variant = GENERATE(0, 1, 2, 3, 4, 5);
+  switch (variant) {
+    case 0:
+      bench.config.raw_vendor = false;
+      break;
+    case 1:
+      bench.config.prebuilt_builder_sha256[0] = '0';
+      break;
+    case 2:
+      bench.config.runtime.cuda_runtime = 13040;
+      break;
+    case 3:
+      bench.config.prebuilt_runtime_build = 99;
+      break;
+    case 4:
+      bench.config.runtime.headers_build = 99;
+      break;
+    case 5:
+      bench.config.runtime.patch = 1;
+      break;
+  }
+  Steps steps;
+  auto progress = steps.progress();
+  const auto rejected = build_certified_drba4k_115(bench.config, bench.model, kCompactShape, progress,
+                                                   [](const auto&) -> std::expected<void, kirari::Refusal> {
+                                                     FAIL("provenance inconnue présentée à la garde");
+                                                     return {};
+                                                   });
+  CHECK(test::refusal(rejected) == RefusalCode::ModelMismatch);
+  CHECK(bench.builder_calls() == 0);
+  CHECK(test::fs::exists(generic.engine));
+  CHECK(test::fs::exists(certified.engine));
+}
+
+TEST_CASE("DistilDRBA 4K 11.5 : import signé certifié, reçu et revalidation locale, sans build",
+          "[prepare][builder][drba4k-115]") {
+  Bench bench("ok", kCompactGraph);
+  certified_drba_115(bench);
+  const auto plan = certified_drba_plan(bench);
+  REQUIRE_FALSE(plan.prebuilt_file.empty());
+  constexpr std::string_view bytes = "plan autorisé de la recette 11.5";
+  const auto package = bench.dir_ / "paquet/prebuilt" / plan.prebuilt_file;
+  test::write_file(package, bytes);
+  bench.config.prebuilt_plans =
+      std::make_shared<const std::vector<kirari::gpu::PrebuiltPlan>>(std::vector<kirari::gpu::PrebuiltPlan>{
+          {.name = plan.prebuilt_file, .path = package, .size = bytes.size(), .sha256 = sha256_hex(bytes)}});
+  Steps steps;
+  auto progress = steps.progress();
+  int checks = 0;
+  const EngineCheck check = [&](const auto& path) -> std::expected<void, kirari::Refusal> {
+    CHECK(sha256_file(path) == sha256_hex(bytes));
+    ++checks;
+    return {};
+  };
+  const auto imported = build_certified_drba4k_115(bench.config, bench.model, kCompactShape, progress, check);
+  REQUIRE(imported);
+  CHECK(imported->path == plan.engine);
+  CHECK(checks == 1);
+  CHECK(test::fs::exists(CacheEntry{.destination = plan.engine}.digest_file()));
+  auto again = steps.progress();
+  const auto reused = build_certified_drba4k_115(bench.config, bench.model, kCompactShape, again, check);
+  REQUIRE(reused);
+  CHECK(reused->reused);
+  CHECK(checks == 2);
+  CHECK(bench.builder_calls() == 0);
+}
+
+TEST_CASE("DistilDRBA 4K 11.5 : garde refusée sans publication et sans repli constructeur",
+          "[prepare][builder][drba4k-115]") {
+  Bench bench("ok", kCompactGraph);
+  certified_drba_115(bench);
+  const auto plan = certified_drba_plan(bench);
+  constexpr std::string_view bytes = "plan autorisé mais tactiques non certifiées";
+  const auto package = bench.dir_ / "paquet/prebuilt" / plan.prebuilt_file;
+  test::write_file(package, bytes);
+  bench.config.prebuilt_plans =
+      std::make_shared<const std::vector<kirari::gpu::PrebuiltPlan>>(std::vector<kirari::gpu::PrebuiltPlan>{
+          {.name = plan.prebuilt_file, .path = package, .size = bytes.size(), .sha256 = sha256_hex(bytes)}});
+  auto code = GENERATE(RefusalCode::ModelMismatch, RefusalCode::Cancelled, RefusalCode::DeviceLost);
+  Steps steps;
+  auto progress = steps.progress();
+  const auto rejected = build_certified_drba4k_115(bench.config, bench.model, kCompactShape, progress,
+                                                   [&](const auto&) -> std::expected<void, kirari::Refusal> {
+                                                     return kirari::refuse(code, "certificat refusé");
+                                                   });
+  CHECK(test::refusal(rejected) == code);
+  CHECK(bench.builder_calls() == 0);
+  CHECK_FALSE(test::fs::exists(plan.engine));
+  CHECK_FALSE(test::fs::exists(CacheEntry{.destination = plan.engine}.digest_file()));
+}
+
+TEST_CASE("DistilDRBA 4K 11.5 : taille excessive refusée avant désérialisation",
+          "[prepare][builder][drba4k-115]") {
+  Bench bench("ok", kCompactGraph);
+  certified_drba_115(bench);
+  const auto plan = certified_drba_plan(bench);
+  REQUIRE_FALSE(plan.prebuilt_file.empty());
+  const auto package = bench.dir_ / "paquet/prebuilt" / plan.prebuilt_file;
+  test::write_file(package, "plan oversized");
+  constexpr std::uint64_t oversized = 24'000'001;
+  test::fs::resize_file(package, oversized);
+  bench.config.prebuilt_plans = std::make_shared<const std::vector<kirari::gpu::PrebuiltPlan>>(
+      std::vector<kirari::gpu::PrebuiltPlan>{{.name = plan.prebuilt_file,
+                                              .path = package,
+                                              .size = oversized,
+                                              .sha256 = sha256_file(package).value()}});
+  Steps steps;
+  auto progress = steps.progress();
+  const auto rejected = build_certified_drba4k_115(bench.config, bench.model, kCompactShape, progress,
+                                                   [](const auto&) -> std::expected<void, kirari::Refusal> {
+                                                     FAIL("plan trop grand présenté à la garde CUDA");
+                                                     return {};
+                                                   });
+  CHECK(test::refusal(rejected) == RefusalCode::ModelMismatch);
+  CHECK(bench.builder_calls() == 0);
+  CHECK_FALSE(test::fs::exists(plan.engine));
+  CHECK_FALSE(test::fs::exists(CacheEntry{.destination = plan.engine}.digest_file()));
 }
 #endif

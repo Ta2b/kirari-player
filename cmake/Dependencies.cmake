@@ -40,10 +40,10 @@ find_package(spdlog 1.17 CONFIG REQUIRED)
 kirari_alias_dep(spdlog spdlog::spdlog)
 target_compile_definitions(kirari_dep_spdlog INTERFACE SPDLOG_USE_STD_FORMAT)
 
-# CUDA 13.4 (au moins ; la version exacte livrée est épinglée dans tools/release/versions.env), seulement avec KIRARI_WITH_CUDA (backend TensorRT et ses noyaux). Le runtime statique
+# CUDA 13.5 (au moins ; la version exacte livrée est épinglée dans tools/release/versions.env), seulement avec KIRARI_WITH_CUDA (backend TensorRT et ses noyaux). Le runtime statique
 # charge le pilote (libcuda) à l'exécution : sans pilote, un binaire démarre et refuse proprement.
 if(KIRARI_WITH_CUDA)
-  find_package(CUDAToolkit 13.4 REQUIRED)
+  find_package(CUDAToolkit 13.5 REQUIRED)
   kirari_alias_dep(cudart CUDA::cudart_static)
   # NVTX3 (en-têtes seuls, kit CUDA) : plages de src/core/trace.h pour Nsight Systems.
   if(TARGET CUDA::nvtx3)
@@ -204,7 +204,7 @@ else()
   kirari_alias_dep(imgui kirari_imgui)
 endif()
 
-# TensorRT 11.3, seulement avec KIRARI_WITH_CUDA : en-têtes publics et libnvinfer. Sous Linux,
+# TensorRT 11.5, seulement avec KIRARI_WITH_CUDA : en-têtes publics et libnvinfer. Sous Linux,
 # KIRARI_TENSORRT_ROOT pointe un dossier include/ lib/ bin/ (sur le PC de référence ~/kirari-sdk/tensorrt :
 # bibliothèques du paquet PyPI tensorrt-cu13-libs, en-têtes de NVIDIA/TensorRT, trtexec).
 # libnvonnxparser et trtexec ne servent qu'aux tests, qui construisent leurs propres moteurs.
@@ -224,8 +224,8 @@ if(KIRARI_WITH_CUDA)
       set(KIRARI_TRT_MINOR "${CMAKE_MATCH_1}")
     endif()
   endforeach()
-  if(NOT KIRARI_TRT_MAJOR STREQUAL "11" OR NOT KIRARI_TRT_MINOR STREQUAL "3")
-    message(FATAL_ERROR "TensorRT 11.3 exigé, les en-têtes de ${KIRARI_TENSORRT_INCLUDE_DIR} sont en "
+  if(NOT KIRARI_TRT_MAJOR STREQUAL "11" OR NOT KIRARI_TRT_MINOR STREQUAL "5")
+    message(FATAL_ERROR "TensorRT 11.5 exigé, les en-têtes de ${KIRARI_TENSORRT_INCLUDE_DIR} sont en "
                         "'${KIRARI_TRT_MAJOR}.${KIRARI_TRT_MINOR}' (KIRARI_TENSORRT_ROOT)")
   endif()
   message(STATUS "TensorRT ${KIRARI_TRT_MAJOR}.${KIRARI_TRT_MINOR} (${KIRARI_TENSORRT_INCLUDE_DIR})")

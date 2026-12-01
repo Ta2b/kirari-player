@@ -6,6 +6,9 @@ par architecture) se tirent de chez NVIDIA par lien direct (entrées `[[vendor_f
 `tools/release/nvidia-vendor/tensorrt-windows-x64.lock`), après l'acceptation de la licence à l'écran du lecteur, et sont
 vérifiées par leur SHA-256.
 
+Le paquet est construit contre CUDA 13.5.0 et TensorRT 11.5.0.63 (`tools/release/versions.env`) ; le
+constructeur et les bibliothèques obtenus chez NVIDIA correspondent à ces mêmes versions.
+
 ## Construire et joindre (sur le poste Windows NVIDIA)
 
 ```powershell
