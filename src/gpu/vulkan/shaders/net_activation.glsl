@@ -1,8 +1,8 @@
 // Activations des réseaux, dans l'ordre de gpu::ir::Activation et des calculs de l'interpréteur
-// (gpu/ir/op_window.cpp, epilogue ; op_elementwise.cpp) : 0 aucune, 1 Relu, 2 LeakyRelu,
+// (lower/op_window.cpp, epilogue ; op_elementwise.cpp) : 0 aucune, 1 Relu, 2 LeakyRelu,
 // 3 PRelu, 4 Sigmoid, 5 Tanh, 6 Clip, puis, pour net_unary seulement, 7 Reciprocal, 8 FakeQuantE4M3
-// (arrondi à la grille FP8 E4M3 de l'échelle alpha, gpu/ir/fp8.h) et 9 FakeQuantInt8 (grille INT8,
-// gpu/ir/int8.h). NaN suit fmin et fmax de C pour Clip.
+// (arrondi à la grille FP8 E4M3 de l'échelle alpha, lower/fp8.h) et 9 FakeQuantInt8 (grille INT8,
+// lower/int8.h). NaN suit fmin et fmax de C pour Clip.
 #ifndef KIRARI_NET_ACTIVATION_GLSL
 #define KIRARI_NET_ACTIVATION_GLSL
 
@@ -18,7 +18,7 @@ const uint kActFakeE4m3 = 8u;
 const uint kActFakeInt8 = 9u;
 
 // x arrondi à la grille FP8 E4M3 (au plus proche pair, saturant à 448), comme round_to_e4m3 de
-// gpu/ir/fp8.h : pas 2^-9 sous 2^-6, sinon 2^(e - 3) pour x dans [2^e, 2^(e+1)[.
+// lower/fp8.h : pas 2^-9 sous 2^-6, sinon 2^(e - 3) pour x dans [2^e, 2^(e+1)[.
 float round_e4m3(float x) {
   if (isnan(x)) return x;
   float a = abs(x);
@@ -33,7 +33,7 @@ float round_e4m3(float x) {
 }
 
 // x arrondi à l'entier le plus proche (pair au milieu), saturé à [-128, 127], comme round_to_int8 de
-// gpu/ir/int8.h ; NaN donne 0 (clamp de GLSL ne dit rien de NaN).
+// lower/int8.h ; NaN donne 0 (clamp de GLSL ne dit rien de NaN).
 float round_int8(float x) {
   if (isnan(x)) return 0.0;
   return clamp(roundEven(x), -128.0, 127.0);

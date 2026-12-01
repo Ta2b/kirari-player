@@ -13,10 +13,10 @@
 
 #include <catch2/catch_test_macros.hpp>
 
-#include "gpu/ir/import.h"
-#include "gpu/ir/interpreter.h"
 #include "gpu/span_fp8/onnx_weights.h"
 #include "kernels/ref/half.h"
+#include "lower/import.h"
+#include "lower/interpreter.h"
 
 namespace kirari::gpu::span_fp8 {
 namespace {

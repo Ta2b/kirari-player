@@ -4,12 +4,12 @@
 #include <cmath>
 #include <cstring>
 
-#include "gpu/ir/graph.h"
 #include "gpu/vulkan/backend/device_profile.h"
 #include "gpu/vulkan/backend/net_engine.h"
 #include "gpu/vulkan/backend/net_lower.h"
 #include "gpu/vulkan/compute/buffer.h"
 #include "kernels/ref/half.h"
+#include "lower/graph.h"
 #include "vulkan_validation.h"
 
 namespace kirari::gpu::vk::test {

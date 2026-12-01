@@ -18,8 +18,6 @@
 #include "backend_frames.h"
 #include "core/utf8_path.h"
 #include "gpu/backend.h"
-#include "gpu/ir/import.h"
-#include "gpu/ir/interpreter.h"
 #include "gpu/rife_trials.h"
 #include "kernels/ref/color.h"
 #include "kernels/ref/half.h"
@@ -29,6 +27,8 @@
 #include "kernels/spec/resample.h"
 #include "kernels/spec/rife.h"
 #include "kernels/spec/tolerance.h"
+#include "lower/import.h"
+#include "lower/interpreter.h"
 #include "node_parity.h"
 #include "prepare/sha256.h"
 

@@ -24,7 +24,6 @@
 #include <vector>
 
 #include "core/types.h"
-#include "gpu/ir/ir.h"
 #include "gpu/vulkan/backend/device_profile.h"
 #include "gpu/vulkan/backend/family.h"
 #include "gpu/vulkan/backend/net_program.h"
@@ -32,6 +31,7 @@
 #include "gpu/vulkan/compute/context.h"
 #include "gpu/vulkan/compute/memory.h"
 #include "gpu/vulkan/compute/pipeline.h"
+#include "lower/ir.h"
 
 namespace kirari::gpu::vk::net {
 

@@ -1,6 +1,6 @@
 # vk_backend : le backend Vulkan (gpu/backend.h, ABI 2) et ses noyaux de la chaîne
 # (gpu/kernel_ops.h) sur le socle vk_compute, plus le moteur de réseaux : abaissement des graphes
-# gpu_ir vers les shaders de ../shaders, artefacts, autotuner. Bibliothèque statique, testée
+# lower vers les shaders de ../shaders, artefacts, autotuner. Bibliothèque statique, testée
 # directement ; kirari_backend_vulkan l'enveloppe en bibliothèque chargée à l'exécution.
 include(KirariSpirv)
 
@@ -47,7 +47,7 @@ kirari_add_module(vk_backend
     vulkan_rife_fused.cpp
     vulkan_span8.cpp
     vulkan_span_derive.cpp
-  DEPS kirari::vk_compute kirari::gpu kirari::gpu_ir kirari::core_types
+  DEPS kirari::vk_compute kirari::gpu kirari::lower kirari::core_types
   PRIVATE_DEPS kirari::core kirari::kernels kirari::prepare kirari::gpu_span_fp8_onnx kirari::dep::spdlog)
 
 set(shaders "${PROJECT_SOURCE_DIR}/src/gpu/vulkan/shaders")
@@ -108,12 +108,12 @@ kirari_add_spirv(kirari_vk_backend
 
 # La bibliothèque chargée à l'exécution lie ces bibliothèques statiques : code indépendant de
 # la position.
-set_target_properties(kirari_vk_backend kirari_vk_compute kirari_gpu_ir kirari_kernels kirari_core_log kirari_core_os kirari_core
+set_target_properties(kirari_vk_backend kirari_vk_compute kirari_lower kirari_kernels kirari_core_log kirari_core_os kirari_core
   kirari_gpu_span_fp8 kirari_gpu_span_fp8_onnx PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
 # La bibliothèque chargée à l'exécution : kirari_backend_vulkan.so (kirari_backend_<nom>, sans
 # préfixe lib), qui n'exporte que les points d'entrée de gpu/backend.h. Les bibliothèques
-# statiques liées (spdlog, vk_compute, gpu_ir…) restent privées à la bibliothèque.
+# statiques liées (spdlog, vk_compute, lower…) restent privées à la bibliothèque.
 add_library(kirari_backend_vulkan MODULE entry.cpp)
 target_link_libraries(kirari_backend_vulkan PRIVATE kirari::vk_backend kirari::core_log kirari::dep::spdlog)
 set_target_properties(kirari_backend_vulkan PROPERTIES
@@ -126,7 +126,7 @@ endif()
 kirari_set_warnings(kirari_backend_vulkan)
 
 # Inspection d'un modèle : opérateurs, formes et mémoire après les passes ; --vulkan décrit le graphe que
-# le moteur Vulkan abaisse (prepare_graph), d'où sa place ici plutôt que dans gpu_ir (A44-10).
+# le moteur Vulkan abaisse (prepare_graph), d'où sa place ici plutôt que dans lower (A44-10).
 add_executable(kirari_onnx_info onnx_info_main.cpp)
-target_link_libraries(kirari_onnx_info PRIVATE kirari::vk_backend kirari::gpu_ir kirari::kernels)
+target_link_libraries(kirari_onnx_info PRIVATE kirari::vk_backend kirari::lower kirari::kernels)
 kirari_set_warnings(kirari_onnx_info)

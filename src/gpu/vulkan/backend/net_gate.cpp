@@ -9,13 +9,13 @@
 #include <memory>
 #include <ranges>
 
-#include "gpu/ir/graph.h"
 #include "gpu/vulkan/backend/net_autotune.h"
 #include "gpu/vulkan/backend/net_engine.h"
 #include "gpu/vulkan/backend/net_lower.h"
 #include "gpu/vulkan/compute/buffer.h"
 #include "kernels/ref/half.h"
 #include "kernels/spec/rife.h"
+#include "lower/graph.h"
 
 namespace kirari::gpu::vk::net {
 namespace {

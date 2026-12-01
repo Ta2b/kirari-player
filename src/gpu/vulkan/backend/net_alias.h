@@ -10,8 +10,8 @@
 #include <optional>
 #include <vector>
 
-#include "gpu/ir/ir.h"
-#include "gpu/ir/memory_plan.h"
+#include "lower/ir.h"
+#include "lower/memory_plan.h"
 
 namespace kirari::gpu::vk::net {
 

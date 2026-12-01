@@ -8,7 +8,7 @@
 #include <string_view>
 #include <utility>
 
-#include "gpu/ir/onnx_model.h"
+#include "lower/onnx_model.h"
 
 namespace kirari::prepare {
 namespace {

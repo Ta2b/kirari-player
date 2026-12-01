@@ -2,7 +2,7 @@
 // Copie à pas : Slice, Split, Concat et Transpose. On parcourt une boîte iter de coordonnées o ;
 // l'élément va en sortie à o + out_offset, et vient de l'entrée à la coordonnée k telle que
 // in[perm[k]] = start[k] + o[k] × step[k] (pas négatifs de Slice compris). perm range quatre
-// axes sur deux bits chacun. Références : gpu/ir/op_slice.cpp, op_shape.cpp (eval_transpose).
+// axes sur deux bits chacun. Références : lower/op_slice.cpp, op_shape.cpp (eval_transpose).
 #extension GL_GOOGLE_include_directive : require
 #include "net_tensor.glsl"
 

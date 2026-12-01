@@ -1,5 +1,5 @@
 // Construction et rechargement des réseaux du moteur Vulkan. build_network importe l'ONNX,
-// fixe la forme d'entrée, applique les passes de gpu_ir, choisit un noyau par nœud (autotuner
+// fixe la forme d'entrée, applique les passes de lower, choisit un noyau par nœud (autotuner
 // ou choix par défaut) et abaisse le graphe : tout refus arrive ici, jamais à l'exécution.
 // check_artifact dit sans rien abaisser si un artefact relu a été fait pour cet appareil, ces
 // shaders et cette version de l'abaissement ; verify_artifact rend en plus son programme.
@@ -15,11 +15,11 @@
 #include <string>
 
 #include "core/types.h"
-#include "gpu/ir/ir.h"
 #include "gpu/vulkan/backend/device_profile.h"
 #include "gpu/vulkan/backend/net_artifact.h"
 #include "gpu/vulkan/backend/net_autotune.h"
 #include "gpu/vulkan/backend/net_program.h"
+#include "lower/ir.h"
 
 namespace kirari::gpu::vk::net {
 
@@ -34,7 +34,7 @@ struct BuildRequest {
 
 using BuildReport = std::function<void(float fraction, const std::string& stage)>;
 
-// Refus : ceux de gpu_ir (import, formes, passes), InputMismatch (modèle à plusieurs entrées),
+// Refus : ceux de lower (import, formes, passes), InputMismatch (modèle à plusieurs entrées),
 // FeatureUnavailable (float16 sans stockage 16 bits), OperatorUnknown et ShapeInvalid de
 // l'abaissement, Cancelled (stop demandé), ceux de l'autotuner. tuner nul : choix par défaut.
 std::expected<ArtifactData, Refusal> build_network(const BuildRequest& request, const DeviceProfile& profile,
@@ -45,7 +45,7 @@ std::expected<ArtifactData, Refusal> build_imported(ir::Graph imported, const Bu
                                                     const DeviceProfile& profile, Autotuner* tuner,
                                                     const BuildReport& report, const std::stop_token& stop);
 
-// Les passes du moteur sur un graphe aux formes connues : grille des GridSample en float, passes de gpu_ir
+// Les passes du moteur sur un graphe aux formes connues : grille des GridSample en float, passes de lower
 // (ConvTranspose réécrites pour les matrices coopératives), précision demandée, Cast entre flottants
 // retirés, réductions remontées. Ce que prepare_graph joue après l'inférence des formes ; kirari_onnx_info
 // --vulkan l'appelle aussi, pour décrire le graphe qui tourne (A44-10). fold_casts = false garde les Cast

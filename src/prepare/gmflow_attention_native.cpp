@@ -10,7 +10,7 @@
 #include <utility>
 #include <vector>
 
-#include "gpu/ir/onnx_model.h"
+#include "lower/onnx_model.h"
 #include "prepare/gmflow_attention_mask.h"
 #include "prepare/gmflow_onnx_view.h"
 

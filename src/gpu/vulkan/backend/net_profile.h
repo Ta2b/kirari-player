@@ -15,8 +15,8 @@
 #include <string>
 #include <vector>
 
-#include "gpu/ir/ir.h"
 #include "gpu/vulkan/backend/net_program.h"
+#include "lower/ir.h"
 
 namespace kirari::gpu::vk::net {
 

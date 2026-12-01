@@ -1,7 +1,5 @@
 # gpu : exécution du Plan, ring de sortie, flux de calcul. Thread gpu.
 # Les moteurs TensorRT (CUDA) et Vulkan sont des bibliothèques chargées à l'exécution.
-# ir/ est la représentation interne du moteur Vulkan.
-add_subdirectory(ir)
 # Paquet de poids du SPAN entier en FP8 (C++ pur) ; ses noyaux CUTLASS sont dans cuda/backend.
 add_subdirectory(span_fp8)
 if(KIRARI_WITH_CUDA)

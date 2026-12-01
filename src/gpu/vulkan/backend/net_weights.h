@@ -5,7 +5,7 @@
 #include <cstdint>
 #include <vector>
 
-#include "gpu/ir/ir.h"
+#include "lower/ir.h"
 
 namespace kirari::gpu::vk::net {
 

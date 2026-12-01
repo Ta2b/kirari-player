@@ -1,6 +1,6 @@
 #version 450
 // Pad, marges éventuellement négatives (découpe), modes constant, reflect et edge, sur les
-// quatre axes. Référence : gpu/ir/op_slice.cpp (eval_pad, pad_source).
+// quatre axes. Référence : lower/op_slice.cpp (eval_pad, pad_source).
 #extension GL_GOOGLE_include_directive : require
 #include "net_tensor.glsl"
 

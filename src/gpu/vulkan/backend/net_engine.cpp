@@ -4,8 +4,8 @@
 #include <cstring>
 #include <format>
 
-#include "gpu/ir/graph.h"
 #include "kirari_vk_backend_spirv.h"
+#include "lower/graph.h"
 
 namespace kirari::gpu::vk::net {
 namespace {

@@ -10,9 +10,9 @@
 #include <filesystem>
 
 #include "core/types.h"
-#include "gpu/ir/ir.h"
 #include "gpu/span_fp8/package.h"
 #include "gpu/span_fp8/package_model.h"
+#include "lower/ir.h"
 
 namespace kirari::gpu::vk::net {
 

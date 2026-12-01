@@ -1,6 +1,6 @@
 // Les poids du SPAN lus dans son ONNX, rangés comme le paquet « .span8 » les veut : ce que
 // tools/span/derive_span_fp8.py fait avec numpy et onnx (weights_from_onnx, krsc, build_package), en C++ et
-// sur le lecteur ONNX du module gpu_ir. Sans GPU : les échelles d'activation viennent de la calibration.
+// sur le lecteur ONNX du module lower. Sans GPU : les échelles d'activation viennent de la calibration.
 #pragma once
 
 #include <expected>
@@ -8,8 +8,8 @@
 #include <span>
 
 #include "core/types.h"
-#include "gpu/ir/onnx_model.h"
 #include "gpu/span_fp8/package.h"
+#include "lower/onnx_model.h"
 
 namespace kirari::gpu::span_fp8 {
 

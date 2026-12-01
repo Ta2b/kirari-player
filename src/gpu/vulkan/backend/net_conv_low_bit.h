@@ -10,8 +10,8 @@
 #include <string_view>
 #include <vector>
 
-#include "gpu/ir/graph.h"
 #include "gpu/vulkan/backend/net_program.h"
+#include "lower/graph.h"
 
 namespace kirari::gpu::vk::net::detail {
 

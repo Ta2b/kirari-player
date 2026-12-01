@@ -6,12 +6,12 @@
 #include <limits>
 #include <variant>
 
-#include "gpu/ir/graph.h"
-#include "gpu/ir/ops.h"
 #include "gpu/vulkan/backend/net_alias.h"
 #include "gpu/vulkan/backend/net_lower.h"
 #include "gpu/vulkan/backend/net_lower_detail.h"
 #include "gpu/vulkan/backend/net_params.h"
+#include "lower/graph.h"
+#include "lower/ops.h"
 
 namespace kirari::gpu::vk::net {
 

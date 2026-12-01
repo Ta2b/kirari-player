@@ -1,4 +1,4 @@
-// Programme d'un réseau : un graphe gpu_ir abaissé vers les noyaux GLSL du moteur Vulkan.
+// Programme d'un réseau : un graphe lower abaissé vers les noyaux GLSL du moteur Vulkan.
 //
 // Chaque nœud de l'IR reçoit un choix de noyau (KernelChoice : variante et réglages, choisis par
 // défaut ou par l'autotuner), puis devient un ou plusieurs dispatchs : shader embarqué,
@@ -14,7 +14,7 @@
 #include <string>
 #include <vector>
 
-#include "gpu/ir/memory_plan.h"
+#include "lower/memory_plan.h"
 
 namespace kirari::gpu::vk::net {
 

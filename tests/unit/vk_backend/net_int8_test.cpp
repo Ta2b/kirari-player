@@ -1,4 +1,4 @@
-// Graphes INT8 (paires Q/DQ INT8 fusionnées, gpu/ir/onnx_fp8.h) sous le moteur de réseaux : le noyau direct
+// Graphes INT8 (paires Q/DQ INT8 fusionnées, lower/onnx_fp8.h) sous le moteur de réseaux : le noyau direct
 // en float arrondit à la grille INT8 comme l'interpréteur ; la variante coopmat_int8
 // (net_conv_coopmat_int8.glsl) est proposée là où le pilote annonce des tuiles s8 → s32, abaissée avec ses
 // entiers et ses échelles, et, sur un appareil qui les a, rend ce que rend le noyau direct sur la même entrée
@@ -13,15 +13,15 @@
 
 #include <catch2/catch_test_macros.hpp>
 
-#include "../gpu_ir/onnx_builder.h"
-#include "gpu/ir/fp8_weights.h"
-#include "gpu/ir/graph.h"
-#include "gpu/ir/import.h"
-#include "gpu/ir/int8.h"
-#include "gpu/ir/passes.h"
-#include "gpu/ir/shape.h"
+#include "../lower/onnx_builder.h"
 #include "gpu/vulkan/backend/net_lower.h"
 #include "kernels/ref/half.h"
+#include "lower/fp8_weights.h"
+#include "lower/graph.h"
+#include "lower/import.h"
+#include "lower/int8.h"
+#include "lower/passes.h"
+#include "lower/shape.h"
 #include "net_rig.h"
 #include "test_models.h"
 

@@ -68,7 +68,7 @@ struct SourceId {
   X(VendorCallFailed)   /* un appel d'un SDK constructeur a renvoyé une erreur */                            \
   X(InputMismatch)      /* image ou tampon hors du contrat d'entrée (taille, format, tramage) */             \
   X(IoFailed)           /* lecture, copie ou écriture de fichier impossible */                               \
-  /* gpu/ir : lecture ONNX et IR de graphes */                                                               \
+  /* lower : lecture ONNX et IR de graphes */                                                                \
   X(OnnxMalformed)    /* octets qui ne forment pas un ModelProto lisible */                                  \
   X(OnnxExternalData) /* poids hors du fichier ONNX, refusés */                                              \
   X(OnnxUnsupported)  /* type, opset ou construction ONNX hors du sous-ensemble lu */                        \
