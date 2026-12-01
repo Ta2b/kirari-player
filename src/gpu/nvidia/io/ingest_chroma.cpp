@@ -5,7 +5,7 @@
 
 #include "gpu/nvidia/cuda_status.h"
 #include "gpu/nvidia/cuda_warn.h"
-#include "gpu/nvidia/slice_kernels.h"
+#include "gpu/nvidia/io/slice_kernels.h"
 #include "gpu/nvidia/tensorrt_backend.h"
 #include "kernels/ref/resample.h"
 

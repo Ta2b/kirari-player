@@ -29,10 +29,10 @@
 #include <format>
 #include <vector>
 
+#include "gpu/nvidia/sched/span_timing.h"
 #include "gpu/nvidia/span_fp8_engine.h"
 #include "gpu/nvidia/span_fp8_net.h"
 #include "gpu/nvidia/span_fp8_ref.h"
-#include "gpu/nvidia/span_timing.h"
 #include "gpu/nvidia/tensorrt_backend.h"
 #include "gpu/nvidia/trt_engine.h"
 #include "gpu/span_fp8/derive.h"

@@ -29,9 +29,9 @@
 #include "gpu/backend.h"
 #include "gpu/kernel_ops.h"
 #include "gpu/lanes.h"
-#include "gpu/nvidia/gpu_timing.h"
-#include "gpu/nvidia/host_upload.h"
-#include "gpu/nvidia/ring_slot.h"
+#include "gpu/nvidia/io/host_upload.h"
+#include "gpu/nvidia/io/ring_slot.h"
+#include "gpu/nvidia/sched/gpu_timing.h"
 #include "prepare/builder.h"
 
 namespace nvinfer1 {

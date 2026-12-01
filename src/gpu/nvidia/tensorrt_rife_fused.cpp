@@ -12,9 +12,9 @@
 
 #include "core/file_sync.h"
 #include "core/utf8_path.h"
-#include "gpu/nvidia/fused_trial_refusal.h"
 #include "gpu/nvidia/rife_fused_engine.h"
 #include "gpu/nvidia/tensorrt_backend.h"
+#include "gpu/nvidia/verdict/fused_trial_refusal.h"
 #include "prepare/derived_files.h"
 #include "prepare/model_source.h"
 #include "prepare/onnx_split.h"

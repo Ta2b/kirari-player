@@ -6,7 +6,7 @@
 #include "core/log.h"
 #include "gpu/nvidia/cuda_status.h"
 #include "gpu/nvidia/cuda_warn.h"
-#include "gpu/nvidia/fused_trial_refusal.h"
+#include "gpu/nvidia/verdict/fused_trial_refusal.h"
 
 namespace kirari::gpu::cuda {
 
