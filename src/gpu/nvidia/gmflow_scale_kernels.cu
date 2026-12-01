@@ -3,7 +3,7 @@
 #include <limits>
 
 #include "gpu/nvidia/gmflow_scale_kernels.h"
-#include "gpu/nvidia/tfix_fused.cuh"
+#include "gpu/nvidia/nets/tfix/tfix_fused.cuh"
 #include "prepare/gmflow_attention.h"
 
 namespace kirari::gpu::cuda {

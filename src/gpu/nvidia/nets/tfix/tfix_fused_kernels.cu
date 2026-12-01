@@ -1,7 +1,7 @@
 // TemporalFix fusionné (kernels/spec/tfix_fused.h) : l'encodeur fusionné (moyenne 2 × 2, pyramide) et les
 // entrées des blocs (X0, puis la colle de X1 et X2). La tête de confiance et le mélange :
 // tfix_blend_kernels.cu. Référence de chaque pas : tools/temporalfix/fused_reference.py.
-#include "gpu/nvidia/tfix_fused.cuh"
+#include "gpu/nvidia/nets/tfix/tfix_fused.cuh"
 
 namespace kirari::gpu::cuda {
 namespace {
