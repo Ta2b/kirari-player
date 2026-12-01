@@ -1,4 +1,4 @@
-#include "gpu/cuda/backend/fused_trial_refusal.h"
+#include "gpu/nvidia/fused_trial_refusal.h"
 
 #include <memory>
 

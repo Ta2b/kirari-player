@@ -22,7 +22,7 @@
 // l'image ; diff : Σ |b − a| ; signed_diff : Σ (b − a)). Tout est sommé en entiers (vecteurs en S10.5,
 // codes), puis rendu en float : sum_x et sum_y ÷ 32, sum_xx et sum_yy ÷ 1024 ; le résultat ne dépend donc pas
 // de l'ordre de la réduction. Référence :
-// ref::scene_tile_sums ; port : gpu/cuda/backend/scene_flow_kernels.cu.
+// ref::scene_tile_sums ; port : gpu/nvidia/scene_flow_kernels.cu.
 //
 // Carte (ref::scene_motion_of, code du lecteur) : voir SceneMotion plus bas et kernels/ref/scene_flow.cpp.
 #pragma once

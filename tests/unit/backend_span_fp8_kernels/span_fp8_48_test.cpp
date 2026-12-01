@@ -21,9 +21,9 @@
 #include <catch2/generators/catch_generators.hpp>
 
 #include "../../support/span_fp8_synthetic.h"
-#include "gpu/cuda/backend/span_fp8_net.h"
-#include "gpu/cuda/backend/span_fp8_ref.h"
-#include "gpu/cuda/backend/span_fp8_view.h"
+#include "gpu/nvidia/span_fp8_net.h"
+#include "gpu/nvidia/span_fp8_ref.h"
+#include "gpu/nvidia/span_fp8_view.h"
 #include "gpu/span_fp8/acc16_policy.h"
 #include "gpu/span_fp8/derive.h"
 #include "gpu/span_fp8/package.h"

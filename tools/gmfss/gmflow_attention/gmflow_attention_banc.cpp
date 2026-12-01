@@ -36,7 +36,7 @@
 #include <string_view>
 #include <vector>
 
-#include "gpu/cuda/backend/gmflow_attention_net.h"
+#include "gpu/nvidia/gmflow_attention_net.h"
 #include "kernels/ref/half.h"
 #include "prepare/gmflow_attention_native.h"
 

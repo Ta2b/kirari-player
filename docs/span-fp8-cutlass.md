@@ -93,12 +93,12 @@ le même résultat ; (B) garde le plus simple, et la seule chose à écrire pour
 | Fichier | Rôle |
 |---|---|
 | `src/gpu/span_fp8/package.{h,cpp}` | format du paquet, lecture, vérifications, tailles prises (C++ pur, testé sans GPU) |
-| `src/gpu/cuda/backend/span_fp8_kernels.cuh` | noyaux CUTLASS et épilogue (repris du banc) |
-| `src/gpu/cuda/backend/span_fp8_net.{h,cu}` | le réseau : poids FP8 sur l'appareil, zone de travail, lancements. Sans `std::expected` ni `<format>` dans l'interface : nvcc ne les lit pas |
-| `src/gpu/cuda/backend/span_fp8_net_none.cpp` | version vide quand CUTLASS n'est pas construit |
-| `src/gpu/cuda/backend/span_fp8_engine.{h,cpp}` | `SpanFp8Engine : gpu::Engine`, clé d'artefact, essai au chargement |
-| `src/gpu/cuda/backend/tensorrt_span_fp8.cpp` | `TensorRtBackend::build / load / enqueue` pour un paquet |
-| `src/gpu/cuda/backend/span_fp8_run.cpp` | `kirari_span_fp8_run`, l'outil de contrôle de `derive_span_fp8.py` |
+| `src/gpu/nvidia/span_fp8_kernels.cuh` | noyaux CUTLASS et épilogue (repris du banc) |
+| `src/gpu/nvidia/span_fp8_net.{h,cu}` | le réseau : poids FP8 sur l'appareil, zone de travail, lancements. Sans `std::expected` ni `<format>` dans l'interface : nvcc ne les lit pas |
+| `src/gpu/nvidia/span_fp8_net_none.cpp` | version vide quand CUTLASS n'est pas construit |
+| `src/gpu/nvidia/span_fp8_engine.{h,cpp}` | `SpanFp8Engine : gpu::Engine`, clé d'artefact, essai au chargement |
+| `src/gpu/nvidia/tensorrt_span_fp8.cpp` | `TensorRtBackend::build / load / enqueue` pour un paquet |
+| `src/gpu/nvidia/span_fp8_run.cpp` | `kirari_span_fp8_run`, l'outil de contrôle de `derive_span_fp8.py` |
 | `src/app/play/span_int8.{h,cpp}` | variante `-fp8c-` : reçu, garde-fous |
 | `src/app/play/chain/run/chain_setup.cpp` | l'ordre des variantes et le repli |
 | `tools/span/derive_span_fp8.py` | calibration, paquet, reçu |
@@ -220,7 +220,7 @@ pas, et vit dans le dossier « modeles » des données du lecteur à côté des 
 ```
 ~/.animejanai-tools/venv-gpu/bin/python3 -I tools/span/derive_span_fp8.py MODELE.onnx \
     --corpus images/ --out ~/.cache/kirari/modeles \
-    --runner build/linux-prefix-cuda/src/gpu/cuda/backend/kirari_span_fp8_run \
+    --runner build/linux-prefix-cuda/src/gpu/nvidia/kirari_span_fp8_run \
     --gpu-prefix ~/kirari-tools/bin/kirari-gpu --trtexec ~/kirari-sdk/tensorrt/bin/trtexec
 ```
 

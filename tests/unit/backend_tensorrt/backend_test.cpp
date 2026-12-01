@@ -21,8 +21,8 @@
 
 #include "backend_fixture.h"
 #include "backend_frames.h"
-#include "gpu/cuda/backend/deband_kernels.h"
-#include "gpu/cuda/backend/slice_kernels.h"
+#include "gpu/nvidia/deband_kernels.h"
+#include "gpu/nvidia/slice_kernels.h"
 #include "kernels/ref/color.h"
 #include "kernels/ref/half.h"
 #include "kernels/ref/warp.h"

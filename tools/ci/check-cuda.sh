@@ -2,7 +2,7 @@
 # Compile la partie CUDA sans GPU, comme la tâche `cuda` de ci.yml : toutes les cibles (noyaux .cu, noyaux CUTLASS
 # du SPAN FP8, backend TensorRT, leurs tests) et les architectures que la CI livre (sm_75 à sm_120), pas la seule
 # carte locale. La CI ne peut pas les lancer faute de GPU NVIDIA. Ce script sert en local, avant une poussée qui
-# touche src/gpu/cuda, src/kernels ou les contrats du backend, là où le kit CUDA et TensorRT sont installés ; il
+# touche src/gpu/nvidia, src/kernels ou les contrats du backend, là où le kit CUDA et TensorRT sont installés ; il
 # n'est vert que si la CI le sera. Sous Windows (windows-rtx), les architectures du préréglage restent celles de
 # CMakeLists.txt : seule la liste de CI de Linux est passée.
 # Usage : tools/ci/check-cuda.sh [préréglage] [architectures]

@@ -1,11 +1,11 @@
-// La forme en flux des convolutions natives (gpu/cuda/backend/conv_stream.h), sans CUDA. Le calendrier de
+// La forme en flux des convolutions natives (gpu/nvidia/conv_stream.h), sans CUDA. Le calendrier de
 // l'anneau : la bande suivante se charge hors de la fenêtre lue, la sortie se range hors de ce qui reste à
 // lire, chaque ligne d'entrée n'est chargée qu'une fois par colonne de bandes. Puis le noyau rejoué sur
 // l'hôte, ses adresses en éléments comme en mémoire partagée (un anneau rempli de NaN au départ), ses sommes
 // arrondies en FP16 dans l'ordre des noyaux : sa sortie est celle de la tuile d'une seule tranche
 // (conv_kernel), au bit près, en sommes f16 et mixtes (les noyaux en flux construits), avec ou sans PReLU de
 // l'entrée, résiduel et activation, sur des bords d'image, des bandes et des colonnes de bandes incomplètes.
-#include "gpu/cuda/backend/conv_stream.h"
+#include "gpu/nvidia/conv_stream.h"
 
 #include <algorithm>
 #include <cmath>

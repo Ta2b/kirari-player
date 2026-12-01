@@ -3,7 +3,7 @@
 // d'avant (à travers des blocs FP16, tout changement en amont redistribue ses arrondis) ; celui d'un morceau
 // natif ne dépend que de lui. Les dB de chaque morceau f32 contre TensorRT sur la même entrée (pieces_db)
 // se mesurent ailleurs : le test les donne.
-#include "gpu/cuda/backend/rife_mix_choice.h"
+#include "gpu/nvidia/rife_mix_choice.h"
 
 #include <cmath>
 #include <cstddef>
