@@ -9,6 +9,7 @@
 #include <utility>
 
 #include "app/play/i18n/i18n.h"
+#include "app/play/player/trial_options.h"
 #include "app/play/settings/settings.h"
 #include "core/charconv.h"
 #include "core/utf8_path.h"
@@ -137,27 +138,6 @@ std::expected<std::optional<std::string_view>, Refusal> valued(std::span<const s
   if (!rest.empty()) return std::nullopt;  // « --modelX » n'est pas « --model »
   if (i + 1 >= args.size()) return refuse(RefusalCode::FieldMissing, std::format("{}: missing value", name));
   return args[++i];
-}
-
-// Les options d'essai (P2.35) : bascules des chantiers et mesures, acceptées avec --debug seulement.
-// clang-format off
-constexpr std::string_view kTrialOptions[]{
-    "--rife-image", "--ring-rgb10a2", "--no-ring-rgb10a2", "--hdr-metadata", "--no-hdr-metadata",
-    "--no-probe-nvdec", "--no-shot-cuts", "--one-lane", "--lanes",
-    "--skip-held", "--no-anime-shots", "--smooth-drawings",
-    "--no-ring-watcher", "--no-precise-wait", "--no-audio-pll",
-    "--no-vsync-index", "--present", "--no-present", "--no-vrr", "--rife-calm-model",
-    "--rife-warm", "--profile-dispatches", "--rife-encode-all", "--rife-at-slot", "--span-b-ahead",
-    "--packed-warp", "--no-rife-hwc8", "--no-tfix-cache", "--no-tfix-fused",
-    "--no-effect-highlights", "--no-pose-field", "--shot-plan", "--no-span-reuse", "--no-span-tiles",
-    "--span-tiles-check", "--no-gmfss-native", "--no-span-native", "--span-native-edges",
-    "--effect-mask-view", "--pause-at", "--tfix-native", "--no-rife-native",
-    "--span-fp8-native-blocks", "--no-gmfss-feature-reuse", "--gmfss-budget", "--trt-cache-only"};
-// clang-format on
-
-bool is_trial(std::string_view arg) {
-  const std::string_view name = arg.substr(0, arg.find('='));
-  return std::ranges::find(kTrialOptions, name) != std::ranges::end(kTrialOptions);
 }
 
 bool asks_debug(std::span<const std::string_view> args) {

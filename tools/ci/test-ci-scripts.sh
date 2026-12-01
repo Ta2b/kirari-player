@@ -75,4 +75,20 @@ dir="$(pr_repo mo "Accélère le noyau : 1,42 → 1,15 ms au banc")"
 expect 0 "check-pr-mesure : une mesure citée passe" "" bash -c "cd '$dir' && KIRARI_BASE_REF=main tools/ci/check-pr-mesure.sh"
 dir="$(pr_repo mt "Déplace le noyau : témoin identique au bit sur deux clips")"
 expect 0 "check-pr-mesure : un témoin cité passe" "" bash -c "cd '$dir' && KIRARI_BASE_REF=main tools/ci/check-pr-mesure.sh"
+# Le registre des essais : une date passée échoue, une date à venir passe, une case du menu oubliée échoue.
+trials_repo() {  # nom date champ-de-ExperimentalSettings
+  local dir="$work/$1"
+  mkdir -p "$dir/tools/ci" "$dir/src/app/play/player" "$dir/src/app/play/settings" "$dir/docs"
+  cp "$here/check-trial-options.py" "$dir/tools/ci/"
+  : > "$dir/docs/a.md"
+  printf '{"--essai", Trial::Essai, "%s", "docs/a.md"},\n' "$2" > "$dir/src/app/play/player/trial_options.h"
+  printf 'struct ExperimentalSettings {\n  bool %s = true;\n};\n' "$3" > "$dir/src/app/play/settings/settings.h"
+  echo "$dir/tools/ci/check-trial-options.py"
+}
+expect 1 "check-trial-options : date passée refusée" "décision attendue" \
+  python3 -I "$(trials_repo tp 2026-12-01 effect_glow)" --today=2026-12-02
+expect 0 "check-trial-options : date à venir acceptée" "" \
+  python3 -I "$(trials_repo tf 2026-12-31 effect_glow)" --today=2026-12-02
+expect 1 "check-trial-options : case du menu hors registre refusée" "absente du registre" \
+  python3 -I "$(trials_repo tc 2026-12-31 nouvel_essai)" --today=2026-12-02
 exit "$fail"
