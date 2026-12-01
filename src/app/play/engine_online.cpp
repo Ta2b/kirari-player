@@ -28,10 +28,10 @@ namespace {
 constexpr std::string_view kVendorPrefix = "https://pypi.nvidia.com/";
 constexpr std::string_view kLinuxBuilderUrl =
     "https://developer.download.nvidia.com/compute/cuda/repos/ubuntu2404/x86_64/"
-    "libnvinfer-bin_11.3.0.99-1+cuda13.4_amd64.deb";
+    "libnvinfer-bin_11.5.0.63-1+cuda13.5_amd64.deb";
 constexpr std::string_view kWindowsBuilderUrl =
-    "https://developer.nvidia.com/downloads/compute/machine-learning/tensorrt/11.3.0/zip/"
-    "TensorRT-Enterprise-11.3.0.99-Windows-amd64-cuda-13.4-Release-external.zip";
+    "https://developer.nvidia.com/downloads/compute/machine-learning/tensorrt/11.5.0/zip/"
+    "TensorRT-Enterprise-11.5.0.63-Windows-amd64-cuda-13.5-Release-external.zip";
 
 bool allowed_vendor_file(const core::VendorFile& file) {
   const bool builder_name = file.platform == core::Os::Windows
@@ -40,15 +40,15 @@ bool allowed_vendor_file(const core::VendorFile& file) {
   if (!builder_name && !file.deb_trtexec) return file.url.starts_with(kVendorPrefix);
   if (file.engine != core::EngineId::TensorRt || !file.arch.empty()) return false;
   if (file.platform == core::Os::Linux) {
-    return core::valid_deb_trtexec(file) && file.url == kLinuxBuilderUrl && file.packed_size == 805470 &&
-           file.size == 2446792 &&
-           file.archive_sha256 == "7e8ca0e614318edeeda5ac511f0084081fbfed566b5883c2eeaf83d60a41b05f" &&
-           file.sha256 == "d49f72d015be669c1ba584a3ed3bd02b245414f8b13073841c3d625daab56ac2";
+    return core::valid_deb_trtexec(file) && file.url == kLinuxBuilderUrl && file.packed_size == 903518 &&
+           file.size == 2747640 &&
+           file.archive_sha256 == "6f29eaff8bfc658dd917c31701f09991e5fed6593781c32a9c5cbeb07a5289de" &&
+           file.sha256 == "af9ed937b357eef04f7ce050f2a89cb8689ff407dc820ccb8653c5192b8ebb85";
   }
   return file.platform == core::Os::Windows && file.name == "trtexec.exe" && file.url == kWindowsBuilderUrl &&
-         file.deflated && !file.deb_trtexec && file.data_offset == 1174183655 && file.packed_size == 436628 &&
-         file.size == 956528 &&
-         file.sha256 == "d32899c4a9fcd254e626092a34ab83631222c1d7904bb61da6a1801feef62139";
+         file.deflated && !file.deb_trtexec && file.data_offset == 277928189 && file.packed_size == 458969 &&
+         file.size == 1005680 &&
+         file.sha256 == "1cedc1738d4af0f3b4a5b517d019476a89a5b37ded0a725f6304395f8df4433f";
 }
 // Relu au plus une fois par jour : une copie gardée de cette version, fraîche, ne se redemande pas.
 constexpr auto kFreshFor = std::chrono::hours(24);

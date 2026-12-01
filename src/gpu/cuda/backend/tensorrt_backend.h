@@ -286,6 +286,9 @@ class TensorRtBackend final : public Backend, public KernelOps {
   static constexpr double kGmfssNativeMinDb = 45.0;
   // Les réglages de trtexec de cet appareil (build, build_rife_fused, build_drba_fused).
   prepare::TrtexecConfig trtexec_config(std::string_view model_sha = {}) const;
+  bool certified_runtime_wheel() const;
+  std::expected<void, Refusal> certify_gmfss_fusion(const TrtEngine& engine,
+                                                    const std::stop_token& stop) const;
   // La voie lane le temps d'une portée.
   class LaneScope {
    public:

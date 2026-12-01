@@ -224,8 +224,8 @@ TEST_CASE("Fichiers tiers d'un moteur : lus avec leur architecture, choisis pour
            kSha + "\"\n" + extra;
   };
   const std::string lock = head + file("libnvinfer.so.11", "") +
-                           file("libnvinfer_builder_resource_sm89.so.11.3.0", "arch = \"sm89\"\n") +
-                           file("libnvinfer_builder_resource_sm120.so.11.3.0", "arch = \"sm120\"\n");
+                           file("libnvinfer_builder_resource_sm89.so.11.5.0", "arch = \"sm89\"\n") +
+                           file("libnvinfer_builder_resource_sm120.so.11.5.0", "arch = \"sm120\"\n");
   auto index = read_engine_index(lock);
   REQUIRE(index);
   CHECK(index->skipped.empty());
@@ -264,10 +264,10 @@ TEST_CASE("Index : aucun modèle ONNX ni backend tiers dans les fichiers du mote
     CHECK(index->vendor_files.empty());
     CHECK(vendor_file_skipped(*index, EngineId::TensorRt, Os::Linux));
   }
-  const auto correct = read_engine_index(file("libnvinfer_builder_resource_sm89.so.11.3.0", "linux", "sm89"));
+  const auto correct = read_engine_index(file("libnvinfer_builder_resource_sm89.so.11.5.0", "linux", "sm89"));
   REQUIRE(correct);
   CHECK(correct->vendor_files.size() == 1);
-  const auto wrong = read_engine_index(file("libnvinfer_builder_resource_sm89.so.11.3.0", "linux", "sm120"));
+  const auto wrong = read_engine_index(file("libnvinfer_builder_resource_sm89.so.11.5.0", "linux", "sm120"));
   REQUIRE(wrong);
   CHECK(wrong->vendor_files.empty());
   const auto windows = read_engine_index(file("nvinfer_11.dll", "windows"));
@@ -281,14 +281,14 @@ TEST_CASE("Constructeur Linux : archive officielle bornée", "[model_index][buil
       "url = "
       "\"https://developer.download.nvidia.com/compute/cuda/repos/ubuntu2404/"
       "x86_64/"
-      "libnvinfer-bin_11.3.0.99-1+cuda13.4_amd64.deb\"\n"
-      "name = \"trtexec\"\ndata_offset = 0\npacked_size = 805470\nsize = "
-      "2446792\n"
+      "libnvinfer-bin_11.5.0.63-1+cuda13.5_amd64.deb\"\n"
+      "name = \"trtexec\"\ndata_offset = 0\npacked_size = 903518\nsize = "
+      "2747640\n"
       "method = \"deb-trtexec\"\n"
       "sha256 = "
-      "\"d49f72d015be669c1ba584a3ed3bd02b245414f8b13073841c3d625daab56ac2\"\n"
+      "\"af9ed937b357eef04f7ce050f2a89cb8689ff407dc820ccb8653c5192b8ebb85\"\n"
       "archive_sha256 = "
-      "\"7e8ca0e614318edeeda5ac511f0084081fbfed566b5883c2eeaf83d60a41b05f\"\n";
+      "\"6f29eaff8bfc658dd917c31701f09991e5fed6593781c32a9c5cbeb07a5289de\"\n";
   SECTION("membre Linux valable pour toutes les architectures") {
     const auto index = read_engine_index(entry);
     REQUIRE(index);
@@ -296,11 +296,11 @@ TEST_CASE("Constructeur Linux : archive officielle bornée", "[model_index][buil
     const auto ada = vendor_files_for(index->vendor_files, EngineId::TensorRt, Os::Linux, "sm89");
     REQUIRE(ada.size() == 1);
     CHECK(ada.front().name == "trtexec");
-    CHECK(ada.front().packed_size == 805470);
-    CHECK(ada.front().size == 2446792);
+    CHECK(ada.front().packed_size == 903518);
+    CHECK(ada.front().size == 2747640);
     CHECK(ada.front().data_offset == 0);
     CHECK(ada.front().arch.empty());
-    CHECK(ada.front().sha256 == "d49f72d015be669c1ba584a3ed3bd02b245414f8b13073841c3d625daab56ac2");
+    CHECK(ada.front().sha256 == "af9ed937b357eef04f7ce050f2a89cb8689ff407dc820ccb8653c5192b8ebb85");
     CHECK_FALSE(vendor_file_skipped(*index, EngineId::TensorRt, Os::Linux));
   }
   SECTION("champs incohérents écartés") {
@@ -315,14 +315,14 @@ TEST_CASE("Constructeur Linux : archive officielle bornée", "[model_index][buil
       return text.replace(text.find(old), old.size(), replacement);
     };
     rejected(entry.substr(0, entry.find("archive_sha256")));
-    rejected(changed("7e8ca0e614318edeeda5ac511f0084081fbfed566b5883c2eeaf83d60a41b05f", "abc"));
+    rejected(changed("6f29eaff8bfc658dd917c31701f09991e5fed6593781c32a9c5cbeb07a5289de", "abc"));
     rejected(changed("data_offset = 0", "data_offset = 1"));
     rejected(changed("name = \"trtexec\"", "name = \"autre\""));
     rejected(changed("platform = \"linux\"", "platform = \"windows\""), Os::Windows);
     rejected(changed("id = \"tensorrt\"", "id = \"vulkan\""), Os::Linux, EngineId::Vulkan);
     rejected(entry + "arch = \"sm89\"\n");
-    rejected(changed("packed_size = 805470", "packed_size = 8388609"));
-    rejected(changed("size = 2446792", "size = 8388609"));
+    rejected(changed("packed_size = 903518", "packed_size = 8388609"));
+    rejected(changed("size = 2747640", "size = 8388609"));
   }
 }
 
