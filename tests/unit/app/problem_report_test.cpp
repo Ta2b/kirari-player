@@ -1,6 +1,6 @@
 // « Signaler un problème » : nettoyage des chemins, composition du rapport, marque de séance (A39-01 à
 // A39-03, A38-01).
-#include "app/play/problem_report.h"
+#include "app/play/player/problem_report.h"
 
 #include <algorithm>
 #include <filesystem>
@@ -9,7 +9,7 @@
 
 #include <catch2/catch_test_macros.hpp>
 
-#include "app/play/settings.h"
+#include "app/play/settings/settings.h"
 
 using namespace kirari::app::play;
 namespace fs = std::filesystem;

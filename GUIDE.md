@@ -28,7 +28,7 @@ Principes ([ADR 0012](docs/adr/0012-lecteur-simple.md)) :
 | Dossier | Contenu |
 |---|---|
 | `src/core` | cadence, choix des moteurs, raccourcis, écriture atomique, chemins UTF-8, infos de source |
-| `src/app/play` | lecteur : boucle, chaîne en direct, menu, réglages et `play.toml`, assistant, traductions |
+| `src/app/play` | lecteur, rangé par rôle : `player` (processus, options), `session` (lecture), `chain/plan` et `chain/run` (futur `src/chain`), `screen`, `ui` et `ui/menu`, `i18n`, `settings` (`play.toml`), `engines`, `bench`, `export`, `system` |
 | `src/render` | libplacebo, grade, shaders `.hook`, LUT |
 | `src/gpu` | backends chargés à l'exécution : `vulkan`, `cuda` (natif et TensorRT) |
 | `src/kernels` | références processeur, vérité des tests de parité |

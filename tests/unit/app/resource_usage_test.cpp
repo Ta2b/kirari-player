@@ -1,5 +1,5 @@
 // B33-05 : la ligne des ressources du journal dit la dérive et la mémoire vidéo de la chaîne ouverte.
-#include "app/play/resource_usage.h"
+#include "app/play/player/resource_usage.h"
 
 #include <catch2/catch_test_macros.hpp>
 

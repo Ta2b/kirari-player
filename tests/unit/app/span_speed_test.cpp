@@ -20,8 +20,8 @@
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
-#include "app/play/span_derive.h"
-#include "app/play/span_int8.h"
+#include "app/play/engines/span_derive.h"
+#include "app/play/engines/span_int8.h"
 #include "french_ui.h"
 #include "gpu/span_fp8/derive.h"
 #include "span_derive_rig.h"

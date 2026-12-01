@@ -803,7 +803,7 @@ Linux. Il ne se fait que sur demande de Tatoub, comme toute release.
 | `src/gpu/cuda/backend/gmfss_trial.cpp`, `gmfss_mix.*`, `native_mix.*` | L'essai au chargement et le mélange par morceau |
 | `src/gpu/cuda/backend/gmfss_kernels.cu` | Les splats |
 | `src/prepare/gmfss_native.cpp` | La coupe de la fusion et les morceaux du GridNet |
-| `src/app/play/gmfss_model.cpp`, `chain_gmfss.cpp` | Le choix des graphes, la paire périmée qui cède |
+| `src/app/play/engines/gmfss_model.cpp`, `chain_gmfss.cpp` | Le choix des graphes, la paire périmée qui cède |
 | `tools/gmfss/` | `export_gmfss.py`, les émulations (`emul_mix_native.py`, `emul_pair_native.py`, `gmflow_natif_*.py`) et `plafond_gmfss.py` |
 | [`gmfss-natif.md`](gmfss-natif.md), [`gmflow-natif.md`](gmflow-natif.md) | Le détail technique et les résultats |
 

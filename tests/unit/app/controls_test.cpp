@@ -1,11 +1,11 @@
 // État de la barre de lecture, sans ImGui ni fenêtre : visibilité, glissement sur la barre,
 // volume, clics sur l'image, messages brefs et choix de recomposer l'interface.
-#include "app/play/controls.h"
+#include "app/play/ui/controls.h"
 
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
 
-#include "app/play/input.h"
+#include "app/play/session/input.h"
 
 namespace kirari::app::play {
 namespace {

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Banc des petites cartes (P6.7, docs/phase6-a-tester.md) : ce que coûte et ce que rend chaque agrandissement léger,
-# pour décider de kLightSpanInAuto (src/app/play/auto_config.h). Cinq variantes, sans interpolation, à la même
+# pour décider de kLightSpanInAuto (src/app/play/chain/plan/auto_config.h). Cinq variantes, sans interpolation, à la même
 # hauteur de travail :
 #
 #   econome         la source telle quelle, sans réseau (la tranche Économe d'aujourd'hui)

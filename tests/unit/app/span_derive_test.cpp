@@ -1,7 +1,7 @@
-// La dérivation native du paquet « .span8 » (app/play/span_derive.h) : découpe des images, écriture par
-// renommage, reçu relu par le lecteur, refus sans effet de bord. Le backend et la vidéo sont des doublures :
-// rien ici ne touche au GPU.
-#include "app/play/span_derive.h"
+// La dérivation native du paquet « .span8 » (app/play/engines/span_derive.h) : découpe des images, écriture
+// par renommage, reçu relu par le lecteur, refus sans effet de bord. Le backend et la vidéo sont des
+// doublures : rien ici ne touche au GPU.
+#include "app/play/engines/span_derive.h"
 
 #include <algorithm>
 #include <chrono>
@@ -19,10 +19,10 @@
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators.hpp>
 
-#include "app/play/auto_bench.h"
-#include "app/play/model_choice.h"
-#include "app/play/settings_system.h"
-#include "app/play/span_int8.h"
+#include "app/play/bench/auto_bench.h"
+#include "app/play/chain/plan/model_choice.h"
+#include "app/play/engines/span_int8.h"
+#include "app/play/ui/menu/settings_system.h"
 #include "french_ui.h"
 #include "gpu/span_fp8/package.h"
 #include "media/stills.h"

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Banc des petites cartes (docs/anime4k.md) : ce qu'Économe peut agrandir sur un iGPU ou une carte sans unités
-matricielles. Il décide kAnime4kInAuto et kLightSpanInAuto (src/app/play/auto_config.h).
+matricielles. Il décide kAnime4kInAuto et kLightSpanInAuto (src/app/play/chain/plan/auto_config.h).
 
 Deux mesures, sur le poste à mesurer (binaire livré, pas linux-prefix en Debug) :
 

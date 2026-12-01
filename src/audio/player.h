@@ -2,7 +2,7 @@
 // horloge et synchronisation. AudioThread la nourrit depuis sa boîte, un
 // message à la fois ; les tests l'appellent directement.
 //
-// Deux horloges possibles (qui mène : host_must_lead, app/play/wiring.h) :
+// Deux horloges possibles (qui mène : host_must_lead, app/play/player/wiring.h) :
 // - Le cas courant, sur tout écran (VRR ou fixe) : l'audio est maître à
 //   vitesse 1. Chaque mesure du périphérique publie la position entendue dans
 //   clock(), que present et gpu lisent.

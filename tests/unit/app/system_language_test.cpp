@@ -1,13 +1,13 @@
 // La langue du système : KDE Plasma (plasma-localerc, kdeglobals), le choix d'une langue des menus et les
 // préférences de langue par défaut.
-#include "app/play/system_language.h"
+#include "app/play/i18n/system_language.h"
 
 #include <string>
 #include <vector>
 
 #include <catch2/catch_test_macros.hpp>
 
-#include "app/play/settings.h"
+#include "app/play/settings/settings.h"
 
 TEST_CASE("langue du système : KDE Plasma la range dans plasma-localerc, sinon dans kdeglobals",
           "[app][language]") {

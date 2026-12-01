@@ -13,7 +13,7 @@ struct Marker {
   std::string_view stage;
 };
 
-// Les noms d'étape sont des clés anglaises : l'interface les traduit (app/play/build_progress.h,
+// Les noms d'étape sont des clés anglaises : l'interface les traduit (app/play/ui/build_progress.h,
 // build_stage_text). Dans l'ordre d'apparition. Le choix des tactiques occupe l'essentiel du temps (22 s pour
 // RIFE 4.26, 53 à 64 s pour SPAN sur la 4070 Ti).
 constexpr std::array kMarkers = {

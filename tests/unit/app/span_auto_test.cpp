@@ -1,4 +1,4 @@
-#include "app/play/span_auto.h"
+#include "app/play/engines/span_auto.h"
 
 #include <filesystem>
 #include <fstream>
@@ -8,9 +8,9 @@
 
 #include <catch2/catch_test_macros.hpp>
 
-#include "app/play/engine_install.h"
-#include "app/play/model_choice.h"
-#include "app/play/span_int8.h"
+#include "app/play/chain/plan/model_choice.h"
+#include "app/play/engines/engine_install.h"
+#include "app/play/engines/span_int8.h"
 #include "french_ui.h"
 
 using namespace kirari;

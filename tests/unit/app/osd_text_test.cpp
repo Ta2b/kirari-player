@@ -1,6 +1,6 @@
 // Le script ASS de l'OSD (osd_script) : les lignes, même vides, séparées par \N, et ce qu'ASS
 // interpréterait (balises, échappements, fins de ligne) neutralisé dans le texte de dialogue.
-#include "app/play/osd_text.h"
+#include "app/play/session/osd_text.h"
 
 #include <cstddef>
 #include <string>

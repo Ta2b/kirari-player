@@ -1,5 +1,5 @@
 // Rapport de plantage (P2.2) : sous Windows, un minidump lisible par WinDbg ; ailleurs, aucun.
-#include "app/play/crash_dump.h"
+#include "app/play/player/crash_dump.h"
 
 #include <filesystem>
 #include <fstream>

@@ -1,5 +1,5 @@
 // La clé de la composition gardée : elle change avec ce que l'image composée montre, pas avec l'OSD.
-#include "app/play/compose_key.h"
+#include "app/play/session/compose_key.h"
 
 #include <memory>
 

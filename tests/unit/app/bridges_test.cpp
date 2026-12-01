@@ -1,5 +1,5 @@
 // Les sous-titres texte d'un MP4 (mov_text) et d'un WebVTT passent au module de sous-titres (A18-15).
-#include "app/play/bridges.h"
+#include "app/play/player/bridges.h"
 
 #include <array>
 #include <cstddef>

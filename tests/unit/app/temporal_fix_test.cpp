@@ -11,9 +11,9 @@
 
 #include <catch2/catch_test_macros.hpp>
 
-#include "app/play/settings.h"
-#include "app/play/temporal_fix_model.h"
-#include "app/play/temporal_window.h"
+#include "app/play/chain/run/temporal_window.h"
+#include "app/play/engines/temporal_fix_model.h"
+#include "app/play/settings/settings.h"
 #include "stage_rig.h"
 
 namespace kirari::app::play {

@@ -1,4 +1,4 @@
-#include "app/play/updater.h"
+#include "app/play/system/updater.h"
 
 #include <algorithm>
 #include <atomic>
@@ -14,8 +14,8 @@
 
 #include <catch2/catch_test_macros.hpp>
 
-#include "app/play/data_dirs.h"
-#include "app/play/machine_calibration.h"
+#include "app/play/bench/machine_calibration.h"
+#include "app/play/settings/data_dirs.h"
 
 using namespace kirari::app::play;
 namespace fs = std::filesystem;

@@ -1,5 +1,5 @@
 // Les calculs purs de l'export : chaîne, taille encodée, fréquence, nom du fichier, profondeur.
-#include "app/play/export_job.h"
+#include "app/play/export/export_job.h"
 
 #include <filesystem>
 #include <format>
@@ -9,8 +9,8 @@
 
 #include <catch2/catch_test_macros.hpp>
 
-#include "app/play/export_depth.h"
-#include "app/play/scripted_input.h"
+#include "app/play/export/export_depth.h"
+#include "app/play/session/scripted_input.h"
 #include "french_ui.h"
 #include "prepare/utf8.h"
 

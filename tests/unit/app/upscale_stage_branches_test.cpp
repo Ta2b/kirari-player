@@ -12,7 +12,7 @@
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators.hpp>
 
-#include "app/play/pair_marks.h"
+#include "app/play/chain/run/pair_marks.h"
 #include "doubles.h"
 #include "upscale_rig.h"
 

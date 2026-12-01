@@ -1,10 +1,10 @@
-#include "app/play/auto_config.h"
+#include "app/play/chain/plan/auto_config.h"
 
 #include <string>
 
 #include <catch2/catch_test_macros.hpp>
 
-#include "app/play/options.h"
+#include "app/play/player/options.h"
 
 using namespace kirari;
 using namespace kirari::app::play;

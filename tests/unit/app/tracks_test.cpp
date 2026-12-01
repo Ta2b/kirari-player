@@ -1,11 +1,11 @@
 // Libellés et ordre des pistes que la barre de lecture propose.
-#include "app/play/tracks.h"
+#include "app/play/session/tracks.h"
 
 #include <vector>
 
 #include <catch2/catch_test_macros.hpp>
 
-#include "app/play/i18n.h"
+#include "app/play/i18n/i18n.h"
 
 namespace kirari::app::play {
 namespace {

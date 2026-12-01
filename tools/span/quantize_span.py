@@ -14,7 +14,7 @@ mesure. Le FP32 (cran Qualité) ne cherche pas la vitesse : pas de contrôle.
 TensorRT 11 est fortement typé : l'INT8 vient des nœuds QuantizeLinear/DequantizeLinear du graphe,
 le reste en FP16, entrée et sortie comprises (le lecteur refuse d'autres E/S). Le lecteur prend la
 variante d'un modèle sous TensorRT quand elle est dans son dossier « modeles » avec un reçu qui
-passe ses garde-fous (src/app/play/span_int8.h) ; supprimer les deux fichiers ramène le FP16.
+passe ses garde-fous (src/app/play/engines/span_int8.h) ; supprimer les deux fichiers ramène le FP16.
 
 Les garde-fous du FP8 par Q/DQ (30 dB en moyenne, 26 au pire, SSIM 0,93) sont plus lâches que ceux de l'INT8 :
 c'est le choix du cran Performance, la perte se juge à l'œil. Le script l'annonce, avec le gain mesuré.

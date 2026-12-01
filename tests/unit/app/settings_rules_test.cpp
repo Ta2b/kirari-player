@@ -3,9 +3,9 @@
 
 #include <catch2/catch_test_macros.hpp>
 
-#include "app/play/settings.h"
-#include "app/play/settings_engines.h"
-#include "app/play/settings_sound.h"
+#include "app/play/settings/settings.h"
+#include "app/play/ui/menu/settings_engines.h"
+#include "app/play/ui/menu/settings_sound.h"
 
 namespace kirari::app::play {
 

@@ -1,10 +1,10 @@
 // DistilDRBA fusionné : quand la lecture l'essaie (drba_fused_choice.h), le réglage « drba_fused » de
 // play.toml et ce que son changement en cours de lecture coûte.
-#include "app/play/drba_fused_choice.h"
+#include "app/play/chain/plan/drba_fused_choice.h"
 
 #include <catch2/catch_test_macros.hpp>
 
-#include "app/play/settings.h"
+#include "app/play/settings/settings.h"
 
 namespace kirari::app::play {
 

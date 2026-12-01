@@ -1,6 +1,6 @@
 // Pourcentage de la préparation d'un moteur : au temps écoulé, planchers des repères de trtexec,
 // durée attendue lue dans les journaux du cache.
-#include "app/play/build_progress.h"
+#include "app/play/ui/build_progress.h"
 
 #include <chrono>
 #include <filesystem>

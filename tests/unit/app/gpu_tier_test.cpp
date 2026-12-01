@@ -1,11 +1,11 @@
-#include "app/play/gpu_tier.h"
+#include "app/play/chain/plan/gpu_tier.h"
 
 #include <algorithm>
 #include <array>
 
 #include <catch2/catch_test_macros.hpp>
 
-#include "app/play/engine_install.h"
+#include "app/play/engines/engine_install.h"
 #include "french_ui.h"
 
 using namespace kirari;

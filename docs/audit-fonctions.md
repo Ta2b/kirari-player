@@ -180,8 +180,8 @@ Relu seulement, jamais exécuté :
 
 ## Fichiers sensibles touchés
 
-`src/app/main.cpp` (démarrage, relance Windows), `src/app/play/wiring.h/.cpp` (qui mène l'horloge),
-`src/app/play/player.cpp` (ouverture), `src/media/av_util.cpp` (messages), `src/app/play/options.cpp` (aide
+`src/app/main.cpp` (démarrage, relance Windows), `src/app/play/player/wiring.h/.cpp` (qui mène l'horloge),
+`src/app/play/player/player.cpp` (ouverture), `src/media/av_util.cpp` (messages), `src/app/play/player/options.cpp` (aide
 seulement). Aucun fichier de l'UI (`settings_panel*`, `settings_chain_tabs`, `first_run`, `controls*`) ni du
 benchmark (`settings_system`, `player_run`) n'a été modifié.
 

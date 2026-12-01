@@ -23,7 +23,7 @@ choisit, plan par plan, entre ce qu'elle a déjà.
    paires d'un plan trop court fondu dans son voisin. Le rythme va au cache des plans (signature `AJPSHOT7`,
    version d'analyse 6 : un cache plus ancien se refait).
 
-2. **Le choix d'un plan** (`src/app/play/shot_plan.h`) :
+2. **Le choix d'un plan** (`src/app/play/chain/plan/shot_plan.h`) :
    - DistilDRBA si le plan est en deux ou plus lent (au moins 1,6 image par dessin) et que moins de 15 % de
      ses paires sont fortes : animation limitée, dialogue ;
    - RIFE sinon : sakuga, animation en un ;
@@ -31,7 +31,7 @@ choisit, plan par plan, entre ce qu'elle a déjà.
    - un plan de moins de 6 paires, ou qui commence sans coupe connue (reprise d'une analyse), garde le choix
      du plan d'avant.
 
-3. **La bascule dans l'étage gpu** (`src/app/play/upscale_shot.cpp`). DistilDRBA est chargé en plus de RIFE
+3. **La bascule dans l'étage gpu** (`src/app/play/chain/run/upscale_shot.cpp`). DistilDRBA est chargé en plus de RIFE
    (`chain_shot_plan.cpp`), les deux en variante mouvement, warp après SPAN, à la même taille d'estimation :
    les tampons et l'ordre du warp sont les mêmes. Le moteur ne change qu'à une coupe connue des plans ou au
    début d'une époque ; ce que le moteur quitté avait lancé en avance est relu et oublié. Un plan pas encore

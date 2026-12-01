@@ -290,7 +290,8 @@ TEST_CASE("KernelOps : écriture d'un slot du ring", "[vk_backend][kernels]") {
                   RefusalCode::FieldOutOfRange);
 }
 
-// Le grade avant le warp (app/play/source_grade.h) : le slot écrit est relu dans un tenseur, au code près.
+// Le grade avant le warp (app/play/chain/run/source_grade.h) : le slot écrit est relu dans un tenseur, au
+// code près.
 TEST_CASE("KernelOps : relecture d'un slot du ring", "[vk_backend][kernels]") {
   TempDir dir("ring_read");
   auto backend = make_backend(dir.path());

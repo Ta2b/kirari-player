@@ -64,7 +64,7 @@ if [ -z "$publish" ]; then
 fi
 gh release view "$tag" -R "$repo" >/dev/null 2>&1 || gh release create "$tag" -R "$repo" --prerelease --latest=false --title "$tag" --notes "$tag"
 # Les moteurs d'un autre système déjà joints à cette release (TensorRT Windows) restent dans l'index : le lecteur
-# relit engines-nvidia.lock de sa release au lancement (src/app/play/engine_online.h).
+# relit engines-nvidia.lock de sa release au lancement (src/app/play/engines/engine_online.h).
 previous="$(mktemp)"
 if gh release download "$tag" -R "$repo" -p engines-nvidia.lock -O "$previous" --clobber 2>/dev/null; then
   awk '

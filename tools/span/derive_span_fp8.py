@@ -3,7 +3,7 @@
 échelles d'activation par maximum et le reçu à garde-fous, sur le modèle de tools/span/quantize_span.py.
 
 Le lecteur prend ce paquet au cran « Performance » de SPAN, sur une RTX 40 (sm 8.9), à la place du SPAN en
-TensorRT, quand son reçu passe les garde-fous (src/app/play/span_int8.h) ; sinon, ou si quoi que ce soit ne va
+TensorRT, quand son reçu passe les garde-fous (src/app/play/engines/span_int8.h) ; sinon, ou si quoi que ce soit ne va
 pas (autre GPU, taille non prise, erreur CUDA), il reste sur TensorRT FP16. Le SPAN « b8f64 » (8 blocs de 64
 canaux) et le « Performance » b5f48 (5 blocs de 48 canaux, rangé en 64 canaux remplis de zéros, étape 3.2c)
 sont pris.

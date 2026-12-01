@@ -98,7 +98,7 @@ Ce que le cloud ne peut pas mesurer (la dalle, son limiteur, le compositeur) res
 | Étape | Drapeau | Ce qui change | État |
 | --- | --- | --- | --- |
 | A1 | `--hdr-anime` | La carte des émetteurs, portes tirées des gains réels de `decide_grade` | fait |
-| A2 | `--anime-shots` | Marge des éclats fixée par plan (pré-analyse, sortie SDR), posée à l'image de coupe, sans glissé (un changement à la coupe ne se voit pas ; `app/play/anime_shots.h`) | codé, à mesurer |
+| A2 | `--anime-shots` | Marge des éclats fixée par plan (pré-analyse, sortie SDR), posée à l'image de coupe, sans glissé (un changement à la coupe ne se voit pas ; `app/play/chain/plan/anime_shots.h`) | codé, à mesurer |
 | A3 | `--anime-guided` | Carte locale lue par un sur-échantillonnage bilatéral joint guidé par le pixel : le halo ne déborde plus | codé, à mesurer |
 | A4 | aucun | Visages : cascade LBP (lbpcascade_animeface), doublons, palette de peau par plan (`media/faces.h`, `media/face_cascade.h`) | branché derrière `face_skin`, éteint par défaut (« Peau des visages ») |
 | A6 | aucun | Réseau des émetteurs : étiquettes (port numpy de A5), jeu de données, entraînement et export ONNX (`tools/grade/emitters/`) | scripts écrits, entraînement plus tard |
@@ -185,7 +185,7 @@ TemporalFix, qui lisent les sources de travail : l'écran grade alors chaque ima
 
 L'étage d'agrandissement écrit le tenseur dans une image au protocole du ring, libplacebo la grade hors écran
 avec les paramètres que l'écran applique à cet instant (son propre renderer et sa propre copie du grade,
-`app/play/placebo_source_grade.cpp`), et le backend la relit dans le même tenseur (`KernelOps::read_ring`,
+`app/play/screen/placebo_source_grade.cpp`), et le backend la relit dans le même tenseur (`KernelOps::read_ring`,
 `ring_load.comp`). Les images marquées gradées (`RingFrame::graded`) passent l'écran
 sans grade ni débandage ; la netteté y reste, sur l'image agrandie par l'affichage, après le grade et en
 valeurs PQ comme pour toute source HDR. Les lissages du grade suivent la cadence de la source : ils gardent leur durée en
@@ -549,7 +549,7 @@ monter comme une lumière. Sous NVDEC réduit, la recherche décode à 512 × 28
 
 Sous la méthode HDR anime, le curseur « Noirs profonds » est le maximum, atteint dans un épisode très clair :
 la clé est la médiane des luminances moyennes des plans déjà analysés de l'épisode (`series_apl_of`,
-`src/app/play/anime_shots.cpp`), ≥ 40 % du blanc SDR. L'effet descend en douceur jusqu'à 0 dans un épisode
+`src/app/play/chain/plan/anime_shots.cpp`), ≥ 40 % du blanc SDR. L'effet descend en douceur jusqu'à 0 dans un épisode
 très sombre (≤ 3 %). La clé est celle de l'épisode, pas celle du plan : elle ne bouge pas aux coupes, pour
 que les mêmes cheveux sombres sortent au même niveau d'un plan à l'autre (P3.52). Une scène de nuit dans un
 épisode clair reçoit donc l'effet entier ; ses détails sont gardés par le pied adouci de la pile (voir
@@ -560,7 +560,7 @@ l'effet 64 % du curseur.
 
 Demande de Tatoub : plus de bouton HDR. La « Méthode HDR » du menu, l'écran HDR de l'assistant et la clé
 `hdr.engine` de `play.toml` sont retirés (un ancien fichier se lit encore, la clé est ignorée). À chaque
-ouverture, `player_run.cpp` décide avec `system_hdr` (`src/app/play/host_facts.h`) :
+ouverture, `player_run.cpp` décide avec `system_hdr` (`src/app/play/chain/plan/host_facts.h`) :
 
 | Situation | Sortie |
 |---|---|
@@ -578,7 +578,7 @@ Une source déjà HDR (PQ ou HLG) n'est jamais gradée : `render::decide_grade` 
 
 ## Le grade à l'export (11/2026)
 
-Demande de Tatoub : l'export garde le grade de la lecture. `export_grade` (`src/app/play/export_job.h`) décide :
+Demande de Tatoub : l'export garde le grade de la lecture. `export_grade` (`src/app/play/export/export_job.h`) décide :
 
 | Export | Fichier |
 |---|---|

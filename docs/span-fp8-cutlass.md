@@ -100,7 +100,7 @@ le même résultat ; (B) garde le plus simple, et la seule chose à écrire pour
 | `src/gpu/cuda/backend/tensorrt_span_fp8.cpp` | `TensorRtBackend::build / load / enqueue` pour un paquet |
 | `src/gpu/cuda/backend/span_fp8_run.cpp` | `kirari_span_fp8_run`, l'outil de contrôle de `derive_span_fp8.py` |
 | `src/app/play/span_int8.{h,cpp}` | variante `-fp8c-` : reçu, garde-fous |
-| `src/app/play/chain_setup.cpp` | l'ordre des variantes et le repli |
+| `src/app/play/chain/run/chain_setup.cpp` | l'ordre des variantes et le repli |
 | `tools/span/derive_span_fp8.py` | calibration, paquet, reçu |
 | `third_party/cutlass/` | CUTLASS 4.8.1, BSD-3-Clause, en-têtes seulement (259 fichiers, avec `LICENSE.txt`) |
 
@@ -265,7 +265,7 @@ vers TensorRT n'y changerait rien, et rien de ce qui est dans le chemin chaud n'
 
 Avec la précision Performance de SPAN, le lecteur prépare ce mode seul pour la vidéo ouverte (environ une minute, FP16
 en attendant). Vidéo > Agrandissement > Avancé, encadré **« Mode Performance de SPAN (FP8) »** : « Préparer de nouveau
-pour cette vidéo » le refait à la main (`src/app/play/span_derive.h`, `span_prepare_section`), grisé hors FP8. Visible
+pour cette vidéo » le refait à la main (`src/app/play/engines/span_derive.h`, `span_prepare_section`), grisé hors FP8. Visible
 quand le moteur annonce `span_fp8_cutlass` (sm 8.9) et qu'une vidéo est ouverte ; sinon une note dit pourquoi. Tâche de
 fond (`std::async`, barre de progression, bouton Annuler). L'ancienne case « Préparer en tâche de fond »
 (`[span_prepare] background`) est retirée ; un ancien `play.toml` qui la porte se lit sans elle.

@@ -4,8 +4,8 @@
 
 #include <catch2/catch_test_macros.hpp>
 
-#include "app/play/session.h"
-#include "app/play/visible_error.h"
+#include "app/play/session/session.h"
+#include "app/play/ui/visible_error.h"
 #include "doubles.h"
 #include "french_ui.h"
 

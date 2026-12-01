@@ -1,7 +1,7 @@
 // Des images fixes tirées d'une vidéo, en RGB 8 bits : le corpus de la dérivation du SPAN FP8
-// (app/play/span_derive.h, docs/span-fp8-cutlass.md). Le lecteur calibre sur la vidéo que l'utilisateur
-// regarde, pas sur un dossier d'images : douze images espacées sur la durée, les noires et les quasi
-// uniformes écartées. Rien n'est gardé : les images ne vivent que dans la mémoire de l'appelant.
+// (app/play/engines/span_derive.h, docs/span-fp8-cutlass.md). Le lecteur calibre sur la vidéo que
+// l'utilisateur regarde, pas sur un dossier d'images : douze images espacées sur la durée, les noires et les
+// quasi uniformes écartées. Rien n'est gardé : les images ne vivent que dans la mémoire de l'appelant.
 #pragma once
 
 #include <cstdint>
@@ -51,7 +51,7 @@ struct StillsSpec {
   // La découpe : au plus max_width × max_height, au centre, ramenée à un multiple de align_width ×
   // align_height (ce que les noyaux du SPAN FP8 prennent : toute taille paire, étape 3.1). La préparation
   // passe span_fp8::kCropMaxWidth et kCropMaxHeight (gpu/span_fp8/derive.h, C02-11) ; ces valeurs par défaut
-  // les recopient, un static_assert de app/play/span_derive.cpp les tient égales.
+  // les recopient, un static_assert de app/play/engines/span_derive.cpp les tient égales.
   int max_width = 1920;
   int max_height = 1088;
   int align_width = 2;

@@ -1,4 +1,4 @@
-#include "app/play/options.h"
+#include "app/play/player/options.h"
 
 #include <array>
 #include <filesystem>
@@ -11,7 +11,7 @@
 
 #include <catch2/catch_test_macros.hpp>
 
-#include "app/play/frame_stats.h"
+#include "app/play/session/frame_stats.h"
 #include "doubles.h"
 #include "french_ui.h"
 

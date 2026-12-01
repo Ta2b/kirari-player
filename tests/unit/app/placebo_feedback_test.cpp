@@ -1,6 +1,6 @@
-// Le retour de présentation (app/play/placebo_feedback.h) sans GPU (C10-11) : une source de retours
+// Le retour de présentation (app/play/screen/placebo_feedback.h) sans GPU (C10-11) : une source de retours
 // wp_presentation simulée, et present timing sans appareil, qui retombe aussitôt.
-#include "app/play/placebo_feedback.h"
+#include "app/play/screen/placebo_feedback.h"
 
 #include <cstdint>
 #include <memory>
@@ -11,8 +11,8 @@
 #include <catch2/catch_test_macros.hpp>
 #include <spdlog/logger.h>
 
-#include "app/play/placebo_wayland.h"
-#include "app/play/present_level.h"
+#include "app/play/screen/placebo_wayland.h"
+#include "app/play/session/present_level.h"
 
 namespace kirari::app::play {
 namespace {

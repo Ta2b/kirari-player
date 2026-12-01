@@ -1,4 +1,4 @@
-#include "app/play/display_edid.h"
+#include "app/play/screen/display_edid.h"
 
 #include <array>
 #include <cstdint>
@@ -10,11 +10,11 @@
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
 #include <spdlog/spdlog.h>
 
-#include "app/play/display_contract.h"
-#include "app/play/display_gpu.h"
-#include "app/play/host_facts.h"
-#include "app/play/system_peak.h"
-#include "app/play/wayland_output.h"
+#include "app/play/chain/plan/host_facts.h"
+#include "app/play/screen/display_contract.h"
+#include "app/play/screen/display_gpu.h"
+#include "app/play/screen/system_peak.h"
+#include "app/play/screen/wayland_output.h"
 #include "french_ui.h"
 
 using namespace kirari::app::play;

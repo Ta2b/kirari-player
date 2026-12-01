@@ -2,7 +2,7 @@
 // comme un https) : le paquet complet, le SHA-256 faux, l'archive sans bibliothèque, la reprise
 // d'un .part et le .part complet mais faux, puis le paquet RTX HDR importé dans le magasin des
 // SDK. Sans curl ni tar sur le système, les cas sont sautés.
-#include "app/play/engine_install.h"
+#include "app/play/engines/engine_install.h"
 
 #include <algorithm>
 #include <chrono>
@@ -19,8 +19,8 @@
 
 #include <catch2/catch_test_macros.hpp>
 
-#include "app/play/engine_tools.h"
-#include "app/play/engine_versions.h"
+#include "app/play/engines/engine_tools.h"
+#include "app/play/engines/engine_versions.h"
 #include "core/model_index.h"
 #include "french_ui.h"
 

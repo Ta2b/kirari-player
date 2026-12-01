@@ -1,4 +1,4 @@
-# tuiles_rejeu : les tuiles de SPAN du lecteur (app/play/upscale_tiles.cpp) et sa reprise entière
+# tuiles_rejeu : les tuiles de SPAN du lecteur (app/play/chain/run/upscale_tiles.cpp) et sa reprise entière
 # (upscale_reuse.cpp) rejouées sur processeur, sur la carte de la scène tirée des flux NVOF de carte_rejeu.
 # Hors du lecteur, sans GPU ni dépendance : oracle historique du flux dans oracle/, aucun lien au produit.
 #
@@ -8,7 +8,7 @@ cmake_minimum_required(VERSION 3.24)
 project(tuiles_rejeu LANGUAGES CXX)
 set(KIRARI_SRC "${CMAKE_CURRENT_SOURCE_DIR}/../../../../src")
 add_executable(tuiles_rejeu tuiles_rejeu.cpp ancre_tuiles.cpp
-               "${KIRARI_SRC}/app/play/upscale_tiles.cpp" "${KIRARI_SRC}/app/play/upscale_reuse.cpp"
+               "${KIRARI_SRC}/app/play/chain/run/upscale_tiles.cpp" "${KIRARI_SRC}/app/play/chain/run/upscale_reuse.cpp"
                oracle/kernels/ref/scene_flow.cpp oracle/kernels/ref/scene_camera.cpp
                oracle/kernels/ref/scene_fit.cpp "${KIRARI_SRC}/kernels/ref/color.cpp"
                "${KIRARI_SRC}/kernels/ref/resample.cpp")

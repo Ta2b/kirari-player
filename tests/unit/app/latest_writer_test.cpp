@@ -1,5 +1,5 @@
 // Le thread d'écriture (latest_writer.h) : par fichier, la dernière version demandée ; flush attend tout.
-#include "app/play/latest_writer.h"
+#include "app/play/player/latest_writer.h"
 
 #include <algorithm>
 #include <atomic>
@@ -13,7 +13,7 @@
 
 #include <catch2/catch_test_macros.hpp>
 
-#include "app/play/save_failure.h"
+#include "app/play/settings/save_failure.h"
 
 namespace kirari::app::play {
 

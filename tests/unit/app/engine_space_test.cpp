@@ -5,8 +5,8 @@
 
 #include <catch2/catch_test_macros.hpp>
 
-#include "app/play/engine_build.h"
-#include "app/play/visible_error.h"
+#include "app/play/engines/engine_build.h"
+#include "app/play/ui/visible_error.h"
 
 namespace kirari::app::play {
 namespace {

@@ -65,7 +65,7 @@ struct WriterConfig {
   // chaque image depuis l'hôte. nullptr : son propre appareil.
   AVBufferRef* vulkan_device = nullptr;
   // Images confiées et pas encore encodées : try_push refuse au-delà. 8 au profil « débit » de
-  // l'export (app/play/export_depth.h).
+  // l'export (app/play/export/export_depth.h).
   std::size_t queue_depth = kDefaultQueueDepth;
   // Images de l'encodeur (cuda_frames()) que l'appelant tient à la fois, rendues et pas encore
   // confiées (FrameExport : ses tampons) : le pool CUDA les compte en plus de la file.

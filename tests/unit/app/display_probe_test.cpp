@@ -1,6 +1,6 @@
 // B11-05, B11-06, B32-02, B08-09 : les relevés de l'écran se font sur le fil de DisplayProbe ; le thread main
 // demande et prend sans attendre.
-#include "app/play/display_probe.h"
+#include "app/play/screen/display_probe.h"
 
 #include <atomic>
 #include <chrono>

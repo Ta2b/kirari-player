@@ -8,7 +8,7 @@
 #include <string_view>
 #include <vector>
 
-#include "app/play/osd_text.h"
+#include "app/play/session/osd_text.h"
 #include "fuzz_check.h"
 #include "fuzz_targets.h"
 

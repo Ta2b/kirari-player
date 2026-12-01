@@ -1,6 +1,6 @@
 // Horloges du câblage : l'horloge hôte à la vitesse qui cale l'écran, sa reprise de la position
 // de l'audio, et l'horloge que lisent la session et le thread gpu (l'audio ou l'hôte).
-#include "app/play/wiring.h"
+#include "app/play/player/wiring.h"
 
 #include <memory>
 
