@@ -12,6 +12,7 @@
 #include "app/play/player/relaunch_target.h"
 #include "app/play/screen/host_facts.h"
 #include "app/play/session/resume.h"
+#include "app/play/settings/settings_options.h"
 #include "core/log.h"
 
 namespace kirari::app::play {

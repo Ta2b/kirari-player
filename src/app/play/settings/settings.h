@@ -20,11 +20,12 @@
 #include <utility>
 #include <vector>
 
+#include "app/play/chain/plan/factor.h"
 #include "app/play/chain/plan/precision.h"
+#include "app/play/chain/plan/work_size.h"
 #include "app/play/chain/run/temporal_fix.h"
 #include "app/play/i18n/i18n.h"
 #include "app/play/i18n/system_language.h"
-#include "app/play/player/options.h"
 #include "app/play/screen/final_scaler.h"
 #include "app/play/system/update_choice.h"
 #include "core/profile.h"
@@ -513,16 +514,6 @@ std::expected<void, Refusal> save_settings(const std::filesystem::path& path, co
 // L'avis des valeurs fautives que load_settings a écartées : les clés (« work_height, peak »), pour
 // l'accueil. Vide s'il n'y en a pas (B22-05).
 std::string ignored_values_note(const std::vector<std::string>& ignored);
-
-// Les réglages de cette lecture : ceux de play.toml, remplacés par les options données.
-PlaySettings settings_for(const PlaySettings& saved, const PlayOptions& options);
-// Ce que play.toml doit garder : les réglages en cours, sauf ceux qu'une option a donnés pour cette
-// lecture et que le menu n'a pas changés depuis (started : ceux du début de la lecture) ; ceux-là
-// gardent la valeur du fichier. Une option d'essai n'y entre jamais.
-PlaySettings settings_to_save(const PlaySettings& running, const PlaySettings& from_file,
-                              const PlaySettings& started, const PlayOptions& options);
-// Les options de lecture qui en découlent (modèle, hauteur, RIFE, HDR).
-PlayOptions options_for(const PlayOptions& options, const PlaySettings& settings);
 
 // --- Coût d'un changement ---
 

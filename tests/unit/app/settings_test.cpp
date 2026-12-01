@@ -22,6 +22,7 @@
 #include "app/play/chain/run/chain.h"
 #include "app/play/chain/run/live_settings.h"
 #include "app/play/export/export_job.h"
+#include "app/play/settings/settings_options.h"
 #include "app/play/ui/menu/settings_sound.h"
 
 namespace kirari::app::play {
