@@ -91,4 +91,8 @@ expect 0 "check-trial-options : date à venir acceptée" "" \
   python3 -I "$(trials_repo tf 2026-12-31 effect_glow)" --today=2026-12-02
 expect 1 "check-trial-options : case du menu hors registre refusée" "absente du registre" \
   python3 -I "$(trials_repo tc 2026-12-31 nouvel_essai)" --today=2026-12-02
+banc="$(trials_repo tb 2026-12-31 effect_glow)"
+printf 'const char* v = std::getenv("KIRARI_AB_NOUVEAU");  // env: banc\n' > "$work/tb/src/banc.cpp"
+expect 1 "check-trial-options : variable de banc hors registre refusée" "variable de banc absente" \
+  python3 -I "$banc" --today=2026-12-02
 exit "$fail"

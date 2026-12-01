@@ -77,7 +77,8 @@ sans écran : `xvfb-run kirari --software-gpu --mute --no-upscale --keys=1:p --s
 
 ## CI et releases
 
-- `rules.yml` : `clang-format-20`, aucun `getenv` (exceptions `APPIMAGE` et `CUDA_DEVICE_MAX_CONNECTIONS`), les
+- `rules.yml` : `clang-format-20`, aucun `getenv` (exceptions `APPIMAGE`, `CUDA_DEVICE_MAX_CONNECTIONS`,
+  `XDG_*` du système et les variables de banc `KIRARI_AB_*`, datées au registre des essais), les
   `path::string()` de `src/` ne font que diminuer (`core::to_utf8`), shaders compilés, `-Werror`.
 - `ci.yml` ne se lance qu'à la main, entière ou par parties (`coeur`, `lecteur_linux`, `windows`, `cuda`). Une PR
   se fusionne sur ses vérifications locales : `rules.yml` en local, tests des modules touchés, témoin identique au

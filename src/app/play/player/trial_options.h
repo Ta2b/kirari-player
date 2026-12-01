@@ -1,9 +1,9 @@
-// Le registre des essais : les options de ligne de commande acceptées avec --debug seulement (P2.35) et les
-// cases « (test) » du menu (PlaySettings::experimental), chacun avec sa nature, sa date de décision et
-// l'endroit où il se décide. Règle de CLAUDE.md : pas d'essai sans date, mesure et décision.
-// tools/ci/check-trial-options.py lit ces tableaux et fait échouer les règles quand une date est passée : on
-// décide alors (garder par défaut, garder en secours, supprimer) ou on repousse la date en le justifiant dans
-// la PR.
+// Le registre des essais : les options de ligne de commande acceptées avec --debug seulement (P2.35), les
+// cases « (test) » du menu (PlaySettings::experimental) et les variables de banc KIRARI_AB_, chacun avec sa
+// nature, sa date de décision et l'endroit où il se décide. Règle de CLAUDE.md : pas d'essai sans date,
+// mesure et décision. tools/ci/check-trial-options.py lit ces tableaux et fait échouer les règles quand une
+// date est passée : on décide alors (garder par défaut, garder en secours, supprimer) ou on repousse la date
+// en le justifiant dans la PR.
 #pragma once
 
 #include <algorithm>
@@ -101,6 +101,36 @@ inline constexpr TrialOption kTrialSettings[]{
     {"experimental.gmfss_folded_tail",   Trial::Secours, "2027-01-05", "docs/gmfss-natif.md"},
     {"experimental.gmflow_fast",         Trial::Essai,   "2027-01-05", "docs/gmflow-natif.md"},
     {"experimental.gmfss_direct_splats", Trial::Essai,   "2027-01-05", "docs/gmfss-bilan.md"},
+};
+
+// Les variables d'environnement des essais A/B (marque « env: banc », tools/ci/check-no-getenv.sh) : la seule
+// entorse à la règle « aucun getenv », tenue au même registre et aux mêmes dates.
+inline constexpr TrialOption kTrialEnv[]{
+    // SPAN, RIFE et DistilDRBA : décidés à leur migration.
+    {"KIRARI_AB_SPAN_GATE_CAT",               Trial::Essai, "2026-12-22", "docs/span-native16.md"},
+    {"KIRARI_AB_SPAN_L1_INPUT",               Trial::Essai, "2026-12-22", "docs/span-native16.md"},
+    {"KIRARI_AB_SPAN_SHARP1_WINOGRAD",        Trial::Essai, "2026-12-22", "docs/banc-qualite.md"},
+    {"KIRARI_AB_RIFE_RESIDENT",               Trial::Essai, "2026-12-22", "docs/rife-natif.md"},
+    {"KIRARI_AB_DRBA_NATIVE_TAIL",            Trial::Essai, "2026-12-22", "docs/drba-natif.md"},
+    // GMFSS et GMFlow.
+    {"KIRARI_AB_GMFLOW_ATTN_PADDING",         Trial::Essai, "2027-01-05", "docs/gmflow-natif.md"},
+    {"KIRARI_AB_GMFLOW_ATTN_STRICT_QUARTER",  Trial::Essai, "2027-01-05", "docs/gmflow-natif.md"},
+    {"KIRARI_AB_GMFLOW_GLOBAL_PREFETCH",      Trial::Essai, "2027-01-05", "docs/gmflow-natif.md"},
+    {"KIRARI_AB_GMFLOW_MLP_COMPACT96",        Trial::Essai, "2027-01-05", "docs/gmflow-natif.md"},
+    {"KIRARI_AB_GMFLOW_MLP_PAIRS",            Trial::Essai, "2027-01-05", "docs/gmflow-natif.md"},
+    {"KIRARI_AB_GMFLOW_MLP_STRICT64",         Trial::Essai, "2027-01-05", "docs/gmflow-natif.md"},
+    {"KIRARI_AB_GMFSS_FEATURE_WIDTH",         Trial::Essai, "2027-01-05", "docs/gmfss-bilan.md"},
+    {"KIRARI_AB_GMFSS_FOLDED_TAIL",           Trial::Essai, "2027-01-05", "docs/gmfss-bilan.md"},
+    {"KIRARI_AB_GMFSS_GRID_RING",             Trial::Essai, "2027-01-05", "docs/gmfss-bilan.md"},
+    {"KIRARI_AB_GMFSS_GRID_TAIL",             Trial::Essai, "2027-01-05", "docs/gmfss-bilan.md"},
+    {"KIRARI_AB_GMFSS_JOIN_PHASES",           Trial::Essai, "2027-01-05", "docs/gmfss-bilan.md"},
+    {"KIRARI_AB_GMFSS_PACKED_SPLATS",         Trial::Essai, "2027-01-05", "docs/gmfss-bilan.md"},
+    {"KIRARI_AB_GMFSS_PLANAR_RING",           Trial::Essai, "2027-01-05", "docs/gmfss-bilan.md"},
+    {"KIRARI_AB_GMFSS_SPLAT_CROP",            Trial::Essai, "2027-01-05", "docs/gmfss-bilan.md"},
+    {"KIRARI_AB_GMFSS_UP192_GROUPED",         Trial::Essai, "2027-01-05", "docs/gmfss-bilan.md"},
+    // La présentation.
+    {"KIRARI_AB_GRADED_PQ_PEAK",              Trial::Essai, "2026-12-31", "docs/auto-libre.md"},
+    {"KIRARI_AB_SWAP_DEPTH",                  Trial::Essai, "2026-12-31", "docs/auto-libre.md"},
 };
 // clang-format on
 
