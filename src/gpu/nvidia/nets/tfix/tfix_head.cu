@@ -1,6 +1,6 @@
 // La tête de confiance de TemporalFix natif fondue (tfix_head.h). Couche par couche, ses deux activations du
 // milieu (32 canaux à la moitié du réseau, six appuis) s'écrivaient puis se relisaient : 200 des 390 Mo de la
-// fenêtre en demi-taille (/mnt/project-files/chantier-natif/tfix-plafonds.md). Ici, un bloc calcule une tuile
+// fenêtre en demi-taille (docs/tfix-natif.md). Ici, un bloc calcule une tuile
 // de 16 × 8 points de sortie : l'entrée, halo de trois points compris, est copiée une fois en mémoire
 // partagée ; la première convolution en tire 20 × 12 points, la deuxième 18 × 10 (dans le tampon de
 // l'entrée, lue jusqu'au bout avant), la dernière les 16 × 8. Hors de l'image, les activations du milieu
@@ -19,8 +19,8 @@
 #include <utility>
 #include <vector>
 
+#include "gpu/nvidia/nets/tfix/tfix_head.h"
 #include "gpu/nvidia/rife_native_kernels.cuh"
-#include "gpu/nvidia/tfix_head.h"
 
 namespace kirari::gpu::cuda {
 namespace {
