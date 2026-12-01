@@ -1,5 +1,5 @@
 // L'essai du RIFE natif morceau par morceau (rife_native_trial.h).
-#include "gpu/nvidia/rife_native_trial.h"
+#include "gpu/nvidia/verdict/rife_native_trial.h"
 
 #include <algorithm>
 #include <array>
@@ -17,8 +17,8 @@
 #include <utility>
 
 #include "gpu/nvidia/cuda_status.h"
-#include "gpu/nvidia/fused_trial_refusal.h"
 #include "gpu/nvidia/rife_mix_choice.h"
+#include "gpu/nvidia/verdict/fused_trial_refusal.h"
 
 namespace kirari::gpu::cuda {
 namespace {

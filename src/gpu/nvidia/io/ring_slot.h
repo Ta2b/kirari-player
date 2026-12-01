@@ -13,7 +13,7 @@
 
 #include "core/ring.h"
 #include "core/types.h"
-#include "gpu/nvidia/ring_surface.h"
+#include "gpu/nvidia/io/ring_surface.h"
 
 namespace kirari::gpu::cuda {
 

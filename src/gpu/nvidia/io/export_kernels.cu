@@ -1,8 +1,8 @@
 // Sortie YUV de l'export par puits CUDA (voir export_kernels.h).
 #include <cuda_fp16.h>
 
-#include "gpu/nvidia/export_kernels.h"
-#include "gpu/nvidia/pixel_kernels.cuh"
+#include "gpu/nvidia/io/export_kernels.h"
+#include "gpu/nvidia/io/pixel_kernels.cuh"
 
 namespace kirari::gpu::cuda {
 namespace {

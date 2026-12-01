@@ -1,6 +1,6 @@
 #version 450
 // Débandage de l'image RGB d'une source avant SPAN (KernelOps::deband) : l'algorithme de libplacebo
-// (pl_shader_deband, une itération, sans grain), comme le noyau CUDA (gpu/nvidia/deband_kernels.cuh).
+// (pl_shader_deband, une itération, sans grain), comme le noyau CUDA (gpu/nvidia/io/deband_kernels.cuh).
 // Référence : kernels/ref/deband.cpp ; le décalage passe par sin et cos, qu'un pilote ne fixe pas au bit près
 // (ref/deband.h, kDebandSpread). En place en deux passes : COPY = 0 débande src dans dst (le tampon de
 // travail), COPY = 1 recopie dst dans l'image.

@@ -22,8 +22,8 @@
 #include <cuda_runtime_api.h>
 #include <vector>
 
-#include "gpu/nvidia/pixel_kernels.cuh"
-#include "gpu/nvidia/ring_surface.h"
+#include "gpu/nvidia/io/pixel_kernels.cuh"
+#include "gpu/nvidia/io/ring_surface.h"
 
 namespace kirari::gpu::cuda::span_native {
 

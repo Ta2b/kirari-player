@@ -3,9 +3,9 @@
 #include <cstdint>
 #include <cuda_fp16.h>
 
-#include "gpu/nvidia/deband_kernels.cuh"
-#include "gpu/nvidia/deband_kernels.h"
-#include "gpu/nvidia/pixel_kernels.cuh"
+#include "gpu/nvidia/io/deband_kernels.cuh"
+#include "gpu/nvidia/io/deband_kernels.h"
+#include "gpu/nvidia/io/pixel_kernels.cuh"
 
 namespace kirari::gpu::cuda {
 namespace {

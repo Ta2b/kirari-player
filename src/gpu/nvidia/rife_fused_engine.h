@@ -27,8 +27,8 @@
 #include "gpu/nvidia/fused_graphs.h"
 #include "gpu/nvidia/fused_keys.h"
 #include "gpu/nvidia/rife_native_net.h"
-#include "gpu/nvidia/rife_native_verdict.h"
 #include "gpu/nvidia/trt_engine.h"
+#include "gpu/nvidia/verdict/rife_native_verdict.h"
 #include "kernels/spec/rife_fused.h"
 #include "kernels/spec/warp.h"
 

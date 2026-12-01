@@ -1,4 +1,4 @@
-#include "gpu/nvidia/rife_native_verdict.h"
+#include "gpu/nvidia/verdict/rife_native_verdict.h"
 
 #include <algorithm>
 #include <charconv>

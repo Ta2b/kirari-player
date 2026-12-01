@@ -15,11 +15,11 @@
 
 #include "core/utf8_path.h"
 #include "gpu/nvidia/cuda_status.h"
-#include "gpu/nvidia/fused_trial_refusal.h"
 #include "gpu/nvidia/gmfss_fused_engine.h"
 #include "gpu/nvidia/gmfss_pair_engine.h"
-#include "gpu/nvidia/gmfss_trial.h"
 #include "gpu/nvidia/tensorrt_backend.h"
+#include "gpu/nvidia/verdict/fused_trial_refusal.h"
+#include "gpu/nvidia/verdict/gmfss_trial.h"
 #include "prepare/gmfss_fused.h"
 #include "prepare/gmfss_fusion_certified.h"
 #include "prepare/gmfss_native.h"
