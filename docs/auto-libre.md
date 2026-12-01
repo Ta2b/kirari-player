@@ -118,7 +118,7 @@ autres, et à 165 Hz quelques pertes de ce genre par seconde tenaient la contre-
 s'ôte désormais des sautées comme des manquées avant la contre-pression (`pressure_losses`,
 `app/play/session/cadence_watch.h`) ; les autres pertes comptent comme avant.
 
-Interrupteurs, pour comparer en lecture :
+Interrupteurs, pour comparer en lecture (options d'essai : avec `--debug`) :
 
 - `--display-loss-pressure` : l'ancien compte, toutes les pertes dans la contre-pression ;
 - `--swap-mode=fifo|mailbox|immediate|relaxed` : le mode de présentation de la swapchain (FIFO par défaut ;
