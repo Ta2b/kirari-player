@@ -107,7 +107,9 @@ std::string motion_description(const InterpChoice& choice) {
           "RTX.");
     case InterpLevel::GmfssUnion:
       return i18n::tr(
-          "Uses GMFSS for every interpolated frame. Heavier than RIFE. NVIDIA RTX (TensorRT) only.");
+          "Uses GMFSS for every interpolated frame. Heavier than RIFE: on a mid-range card it may not keep "
+          "up in "
+          "real time (a message says so); DistilDRBA does. NVIDIA RTX (TensorRT) only.");
   }
   return {};
 }
