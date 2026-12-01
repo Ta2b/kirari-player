@@ -46,8 +46,8 @@ std::expected<void, Refusal> PlaceboScreen::Impl::save_snapshot(const pl_frame* 
   for (int c = 0; c < 4; ++c) sdr.planes[0].component_mapping[c] = c;
   sdr.repr = pl_color_repr_rgb;
   // A10-18 : une fenêtre SDR donne l'instantané dans son propre espace (primaires et courbe de la surface),
-  // ce que l'écran reçoit ; avant, toujours sRGB, donc une image qui n'était pas celle de la fenêtre dès que
-  // la surface n'était pas en sRGB. Une fenêtre HDR sans « .pq.ppm » reste rendue en sRGB.
+  // ce que l'écran reçoit, même quand la surface n'est pas en sRGB. Une fenêtre HDR sans « .pq.ppm » reste
+  // rendue en sRGB.
   sdr.color = snapshot_keeps_target(pq, pl_color_transfer_is_hdr(target.color.transfer))
                   ? target.color
                   : pl_color_space_srgb;

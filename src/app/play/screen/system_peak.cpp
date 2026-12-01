@@ -1,3 +1,5 @@
+// Le pic calibré par le système (interface dans system_peak.h) : une lecture minimale du JSON de KWin, sans
+// bibliothèque, et l'énumération des sorties DXGI.
 #include "app/play/screen/system_peak.h"
 
 #include <charconv>
@@ -21,6 +23,8 @@
 
 namespace kirari::app::play {
 namespace {
+
+// --- JSON de KWin ---
 
 // Le nombre qui suit « "key": » dans text ; rien s'il n'y est pas (ou s'il vaut null, 0).
 std::optional<double> number_after(std::string_view text, std::string_view key) {
@@ -127,10 +131,12 @@ std::optional<KwinOutput> parse_kwin_output(std::string_view json, std::string_v
   return hdr ? hdr : first;
 }
 
+// --- Pic du système ---
+
 namespace {
 
-// Le pic se relit toutes les deux secondes (l'écran peut changer) : la ligne n'entre au journal que quand
-// elle change, plus 1 800 fois par heure (P2.43).
+// Le pic se relit souvent (l'écran peut changer) : la ligne n'entre au journal que quand elle change, et
+// non à chaque relevé (P2.43).
 [[maybe_unused]] void tell_peak(const std::string& line) {
   static std::mutex mutex;
   static std::string last;
@@ -150,8 +156,8 @@ std::optional<double> dxgi_peak(HMONITOR monitor, double* full_frame_nits) {
   std::optional<double> best;
   double full_frame = 0.0;
   // Toute erreur arrête l'énumération (C11-02) : seul S_OK rend un objet. Pendant une réinitialisation du
-  // pilote, DXGI_ERROR_NOT_CURRENTLY_AVAILABLE ou E_FAIL laissaient entrer dans la boucle avec un pointeur
-  // nul (ou celui, déjà libéré, du tour d'avant), et le relevé plantait le lecteur.
+  // pilote, DXGI_ERROR_NOT_CURRENTLY_AVAILABLE ou E_FAIL laisseraient entrer dans la boucle avec un pointeur
+  // nul (ou celui, déjà libéré, du tour d'avant), et le relevé planterait le lecteur.
   IDXGIAdapter1* adapter = nullptr;
   for (UINT a = 0; SUCCEEDED(factory->EnumAdapters1(a, &adapter)) && adapter != nullptr; ++a) {
     IDXGIOutput* output = nullptr;
@@ -228,6 +234,8 @@ std::optional<double> system_peak_nits([[maybe_unused]] std::string_view connect
   return std::nullopt;
 #endif
 }
+
+// --- Fichier de KWin ---
 
 namespace {
 

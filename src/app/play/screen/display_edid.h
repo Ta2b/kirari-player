@@ -7,7 +7,7 @@
 //      mini-LED peut annoncer un noir quasi nul ; le réglage « vrai noir » du menu reste maître) ;
 //   4. sinon, inconnu.
 // Le pic vient de CTA, sinon de DisplayID ; le noir, du même bloc que le pic quand il le donne.
-// Sans dépendance (libdisplay-info n'est pas dans le préfixe de la tranche verticale).
+// Sans dépendance : libdisplay-info n'est pas dans le préfixe des dépendances.
 #pragma once
 
 #include <cstdint>
@@ -83,9 +83,6 @@ std::string describe(const DisplayFacts& display);
 std::string luminance_sources(const DisplayFacts& display);
 // La ligne du journal : describe, puis luminance_sources.
 std::string describe_for_log(const DisplayFacts& display);
-// L'écran branché (Linux : /sys/class/drm/*-*/status = connected ; Windows : présent) ; s'il y en a
-// plusieurs, celui dont le nom se retrouve dans wanted (nom de l'écran selon SDL). Rien si aucun
-// EDID ne se lit, et toujours rien sur macOS.
 // Le VRR armé à cet instant pour ce connecteur (« card1-DP-1 »), sans relire l'EDID : connector_id dans
 // sysfs, puis /dev/dri/cardN, GETCONNECTOR, GETENCODER et la propriété VRR_ENABLED du CRTC
 // (B34-14). Rien hors Linux ou si le système ne le dit pas.
@@ -101,16 +98,18 @@ constexpr std::optional<bool> vrr_armed_from(std::uint32_t crtc, std::optional<s
 
 // L'écran de `found` que nomme `wanted` (le nom que SDL donne à l'écran de la fenêtre). Pur (A11-03).
 // Dans l'ordre : le connecteur nommé en toutes lettres (« DP-2 » pour « card1-DP-2 »), puis le nom de
-// l'EDID. Deux écrans du même modèle portent le même nom : avant, le premier gagnait et son connecteur
-// passait pour celui de la fenêtre (VRR armé et réglages KWin de l'autre écran). L'EDID commun est rendu,
-// sans connecteur ni état propre à une sortie : inconnu plutôt que faux. Sans aucun nom reconnu, le premier.
+// l'EDID. Deux écrans du même modèle portent le même nom : si le premier gagnait, son connecteur passerait
+// pour celui de la fenêtre (VRR armé et réglages KWin de l'autre écran). L'EDID commun est rendu, sans
+// connecteur ni état propre à une sortie : inconnu plutôt que faux. Sans aucun nom reconnu, le premier.
 //
 // instance (Windows, B34-02) : le chemin d'interface du moniteur de la fenêtre (EnumDisplayDevices,
 // EDD_GET_DEVICE_INTERFACE_NAME), ou son identifiant d'instance. L'écran dont le connecteur (l'identifiant
 // d'instance de SetupAPI) lui correspond passe devant les noms : deux écrans du même modèle, un nom SDL
-// générique (« Generic PnP Monitor ») ou un EDID sans nom ne font plus lire l'EDID d'un autre écran.
+// générique (« Generic PnP Monitor ») ou un EDID sans nom ne font pas lire l'EDID d'un autre écran.
 std::optional<DisplayFacts> pick_display(const std::vector<DisplayFacts>& found, std::string_view wanted,
                                          std::string_view instance = {});
+// L'écran branché (Linux : /sys/class/drm/*-*/status = connected ; Windows : présent) que pick_display
+// retient parmi tous. Rien si aucun EDID ne se lit, et toujours rien sur macOS.
 std::optional<DisplayFacts> read_display(std::string_view wanted, std::string_view instance = {});
 
 // « \\?\DISPLAY#GSM5B08#5&2a0b3e4c&0&UID4352#{e6f07b5f-…} » (chemin d'interface) ou

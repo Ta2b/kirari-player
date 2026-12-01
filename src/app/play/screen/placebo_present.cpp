@@ -1,3 +1,4 @@
+// Les extensions, fonctionnalités et capacités du retour de présentation (interface dans placebo_present.h).
 #include "app/play/screen/placebo_present.h"
 
 #include <cstdint>

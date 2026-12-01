@@ -1,3 +1,4 @@
+// Les LUT du look (interface dans look_catalog.h) : lecture des fichiers .cube et pile du look HDR anime.
 #include "app/play/screen/look_catalog.h"
 
 #include <algorithm>
@@ -50,8 +51,8 @@ std::expected<render::CubeLut, Refusal> load_look(const std::string& key,
     lut.error().detail = key + " : " + lut.error().detail;
     return std::unexpected(std::move(lut.error()));
   }
-  // Les entrees noires d'un gamut d'entree sans usage ne doivent pas assombrir le bord de la zone utile :
-  // cela vaut pour les LUT livrees, que l'on connait ; celle de l'utilisateur reste telle qu'il l'a faite
+  // Les entrées noires d'un gamut d'entrée sans usage ne doivent pas assombrir le bord de la zone utile :
+  // cela vaut pour les LUT livrées, que l'on connaît ; celle de l'utilisateur reste telle qu'il l'a faite
   // (P3.69).
   const bool shipped = path.parent_path() == shipped_luts_dir();
   if (const std::size_t filled = shipped ? render::fill_unreachable(*lut) : 0; filled > 0)

@@ -1,3 +1,5 @@
+// Le suivi de l'écran pendant la lecture (interface dans display_follow.h) : ce qui découle de chaque relevé
+// de la sonde, sur le thread main.
 #include "app/play/screen/display_follow.h"
 
 #include <cmath>
@@ -18,14 +20,14 @@ namespace {
 
 // Le pic et le HDR du système se relisent sur événement (ContractWatch::take_peak_change) ; ce sondage n'est
 // que le filet, pour un système qui ne dit rien. Sous Windows, SDL ne voit pas toujours le HDR avec Vulkan :
-// la bascule Win+Alt+B n'y était vue qu'au sondage, jusqu'à 10 s d'une sortie HDR10 sur un bureau SDR
-// (C11-05). Le relevé tourne sur le fil de la sonde : 2 s n'y coûtent rien au thread qui présente.
+// la bascule Win+Alt+B n'y est vue qu'au sondage, et 10 s laisseraient autant une sortie HDR10 sur un
+// bureau SDR (C11-05). Le relevé tourne sur le fil de la sonde : 2 s n'y coûtent rien au thread qui présente.
 #if defined(_WIN32)
 constexpr std::int64_t kHdrPollUs = 2'000'000;
 #else
 constexpr std::int64_t kHdrPollUs = 10'000'000;
 #endif
-// Un relevé de l'écran plus long que cela est dit au journal (il ne retient plus la présentation, mais il
+// Un relevé de l'écran plus long que cela est dit au journal (il ne retient pas la présentation, mais il
 // dit ce que coûtent QueryDisplayConfig, DXGI ou NVAPI sur la machine).
 constexpr std::int64_t kSlowReadingUs = 5'000;
 
@@ -56,7 +58,8 @@ DisplayFollow::DisplayFollow(Player& p, Chain& chain, Session& session, DisplayS
 void DisplayFollow::poll() {
   PlaceboScreen& out = p_.screen;
   if (const auto contract = contract_watch_.tick()) out.set_contract(*contract);  // 8.2
-  // Le HDR et le pic suivent le système et l'écran (Windows, KDE) : relus sur événement, sinon à 10 s.
+  // Le HDR et le pic suivent le système et l'écran (Windows, KDE) : relus sur événement, sinon au sondage
+  // (kHdrPollUs).
   const bool changed = contract_watch_.take_peak_change();
   const bool peak = !p_.options.sdr && (changed || host_now_us() - hdr_polled_at_ >= kHdrPollUs);
   if (peak) hdr_polled_at_ = host_now_us();
@@ -118,8 +121,8 @@ void DisplayFollow::follow_peak(std::optional<double> peak_now) {
   } else {
     follow_display(chain_, peak_now);  // P3.58
   }
-  // B08-04 : la page Sortie suit le HDR du système et le pic de l'écran ; décocher « pic automatique » ne
-  // fige plus le pic de l'ouverture.
+  // B08-04 : la section Sortie du menu suit le HDR du système et le pic de l'écran ; décocher « pic : auto »
+  // ne fige pas le pic de l'ouverture.
   p_.ui.set_display_output(p_.screen.hdr_output(), chain_.auto_peak);
 }
 
@@ -167,8 +170,8 @@ void DisplayFollow::follow_window(const DisplaySdl& sdl, bool display_changed) {
   vrr_fullscreen_ = fullscreen;
   session_.set_composited(!fullscreen);
   // L'EDID, le registre et NVAPI se lisent sur le fil de la sonde (C11-06) : sous Windows, à chaque bascule
-  // du plein écran, ils retenaient le thread qui présente. Au changement d'écran, son pic avec lui, en SDR
-  // aussi (A08-07).
+  // du plein écran, ils retiendraient sinon le thread qui présente. Au changement d'écran, son pic avec lui,
+  // en SDR aussi (A08-07).
   display_moved_ = display_moved_ || display_changed;
   const bool vrr = p_.display.has_value();
   probe_.ask(sdl, display_changed, vrr, vrr ? p_.display->connector : std::string(), true);
@@ -182,7 +185,7 @@ void DisplayFollow::follow_display_facts(const std::optional<DisplayFacts>& disp
   if (moved) contract_watch_.set_display(p_.display = display);
   if (p_.display && display->vrr.value_or(false)) p_.display->vrr = true;  // capable (B11-03)
   log_->info("VRR : {}", display->vrr.value_or(false) ? "capable" : "non capable");
-  // L'armement passe par VrrWatch (C11-08) : une lecture isolée de NVAPI ou de DRM ne bascule plus le
+  // L'armement passe par VrrWatch (C11-08) : une lecture isolée de NVAPI ou de DRM ne bascule pas le
   // plancher et l'Auto, la présentation datée reste prioritaire.
   p_.ui.set_display_vrr(display->vrr.value_or(false), vrr_watch_.armed(), fullscreen_of(p_.screen.window()));
   follow_vrr(display->vrr_armed);

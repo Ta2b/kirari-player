@@ -109,8 +109,8 @@ std::expected<void, Refusal> Overlays::add_tint(const PairTint& tint, OutputSize
     params.host_writable = true;
     const std::uint8_t full = 255;
     params.initial_data = &full;
-    // pl_tex_create, pas pl_tex_recreate : libplacebo refuse initial_data à recreate, et ce refus arrêtait la
-    // lecture dès qu'on allumait le débogage des paires.
+    // pl_tex_create, pas pl_tex_recreate : libplacebo refuse initial_data à recreate, et ce refus arrêterait
+    // la lecture dès le débogage des paires allumé.
     tint_.tex = pl_tex_create(gpu_, &params);
     if (tint_.tex == nullptr)
       return std::unexpected(Refusal{RefusalCode::VendorCallFailed, "teinte des paires : pl_tex_create"});

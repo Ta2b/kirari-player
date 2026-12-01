@@ -1,3 +1,6 @@
+// Le retour de présentation (interface dans placebo_feedback.h) : les fonctions de VK_EXT_present_timing et
+// de VK_KHR_present_wait2, chargées à l'exécution ; sans leurs en-têtes (KIRARI_PRESENT_FEEDBACK absent),
+// seul le niveau Wayland reste.
 #include "app/play/screen/placebo_feedback.h"
 
 #include <algorithm>
@@ -20,6 +23,8 @@ namespace {
 constexpr std::uint32_t kQueueSize = 16;     // dates en attente de relecture dans le pilote
 constexpr std::int64_t kMaxLeadUs = 25'000;  // avance au plus d'une date visée (6.6)
 }  // namespace
+
+// --- Chargement et préparation de chaque présentation ---
 
 struct PresentFeedback::Api {
 #ifdef KIRARI_PRESENT_FEEDBACK
@@ -155,7 +160,7 @@ void PresentFeedback::drop_if_silent() {
 // la file de retour du pilote : une présentation dans une file pleine échoue
 // (VK_ERROR_PRESENT_TIMING_QUEUE_FULL_EXT). La spécification la tient pour mise en file, mais ce chemin
 // d'erreur est le moins sûr des pilotes (NVIDIA 615 sous Linux : sa barrière ne se signale jamais, voir le
-// correctif de libplacebo) ; il n'est plus emprunté. Seules les présentations datées sont en vol dans le
+// correctif de libplacebo) ; il n'est donc pas emprunté. Seules les présentations datées sont en vol dans le
 // registre.
 bool PresentFeedback::wants_timing(bool timing) const {
   if (!timing) return true;
@@ -172,6 +177,8 @@ void PresentFeedback::submitted(VkResult result) {
   (void)result;
 #endif
 }
+
+// --- Swapchain, propriétés et domaine de temps ---
 
 void PresentFeedback::new_swapchain(VkSwapchainKHR swapchain, std::int64_t now_us) {
   clock_.reset();  // P3.44 : d'un mode à l'autre (60 puis 144 Hz), les dates d'avant fausseraient la grille
@@ -221,9 +228,8 @@ void PresentFeedback::read_properties(VkSwapchainKHR swapchain) {
 #ifdef KIRARI_PRESENT_FEEDBACK
 namespace {
 
-// L'horloge de host_now_us vue par Vulkan (A10-07). Avant, le calage demandait CLOCK_MONOTONIC partout : sous
-// Windows ce domaine n'existe pas, l'appel échouait, le domaine local restait inconnu et le niveau timing ne
-// datait jamais rien.
+// L'horloge de host_now_us vue par Vulkan (A10-07) : sous Windows, CLOCK_MONOTONIC n'existe pas ; le
+// demander ferait échouer le calage, et le niveau Timing ne daterait jamais rien.
 struct HostDomain {
   VkTimeDomainKHR kind;
   std::uint64_t ticks_per_second;
@@ -330,6 +336,8 @@ std::uint64_t PresentFeedback::target_time(std::int64_t target_us) const {
 }
 #endif
 
+// --- Relecture aux niveaux Timing et Wait ---
+
 void PresentFeedback::read_back(VkSwapchainKHR swapchain, std::int64_t now_us) {
 #ifdef KIRARI_PRESENT_FEEDBACK
   if (ledger_.in_flight() == 0) return;
@@ -384,6 +392,8 @@ void PresentFeedback::poll_wait(VkSwapchainKHR swapchain, std::int64_t now_us) {
 #endif
 }
 
+// --- Niveau Wayland ---
+
 void PresentFeedback::record_stamps(const std::filesystem::path& file) {
   if (!wayland_ || file.empty()) return;
   stamps_.open(file, std::ios::binary | std::ios::trunc);
@@ -413,8 +423,8 @@ void PresentFeedback::read_wayland() {
       if (ledger_.report(done.id, 0)) ++discarded_;
       continue;
     }
-    // Chaque retour dit l'état de la sortie, 0 compris (C10-01) : avant, une période non nulle restait après
-    // le passage en VRR (KWin plein écran), et la grille des vblanks d'une fréquence fixe périmée choisissait
+    // Chaque retour dit l'état de la sortie, 0 compris (C10-01) : sinon une période non nulle resterait après
+    // le passage en VRR (KWin plein écran), et la grille des vblanks d'une fréquence fixe périmée choisirait
     // encore les images.
     refresh_duration_ = done.refresh_ns;
     if (const RefreshState state = wayland_refresh_state(done.refresh_ns, done.flags);
@@ -426,6 +436,8 @@ void PresentFeedback::read_wayland() {
     accept(done.id, done.visible_us, true);
   }
 }
+
+// --- Retour apparié à sa présentation ---
 
 void PresentFeedback::accept(std::uint64_t id, std::int64_t visible_us, bool dated) {
   const auto sample = ledger_.report(id, visible_us);

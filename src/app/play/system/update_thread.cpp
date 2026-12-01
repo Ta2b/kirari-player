@@ -1,3 +1,4 @@
+// Le fil des mises à jour (interface dans update_thread.h).
 #include "app/play/system/update_thread.h"
 
 #include <chrono>

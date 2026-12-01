@@ -3,7 +3,8 @@
 // suivant, ou, au niveau Wait, la fin de chaque présentation sondée (vkWaitForPresent2KHR, délai 0). Les
 // dates relues nourrissent core::VblankClock ; le registre (core/present_ledger.h) apparie chaque retour à
 // sa présentation. Tout se passe sur main, entre pl_swapchain_start_frame et la soumission, seul moment où
-// la VkSwapchainKHR de libplacebo est sûre. Rien n'est créé au niveau Open : la présentation d'aujourd'hui.
+// la VkSwapchainKHR de libplacebo est sûre. Rien n'est créé au niveau Open, la présentation ordinaire. Le
+// niveau Wayland passe par wp_presentation (placebo_wayland.h).
 #pragma once
 
 #include <cstdint>

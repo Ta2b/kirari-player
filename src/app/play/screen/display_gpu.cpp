@@ -1,3 +1,4 @@
+// La carte de l'écran (interface dans display_gpu.h) : DXGI sous Windows, sysfs sous Linux.
 #include "app/play/screen/display_gpu.h"
 
 #include <cstring>
