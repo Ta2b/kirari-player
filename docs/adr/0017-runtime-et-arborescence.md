@@ -1,0 +1,157 @@
+# 0017 — Runtime et arborescence de la refonte
+
+Statut : accepté (1er décembre 2026). Remplace, pour l'organisation de `src/gpu`, `src/kernels` et de la chaîne du
+lecteur, les décisions dispersées dans les documents de chaque réseau. Inventaire de départ :
+inventaire du 1er décembre (hors dépôt).
+
+## Contexte
+
+En deux mois, chaque réseau (SPAN, RIFE, DistilDRBA, TemporalFix, GMFSS, GMFlow) a reçu son chemin natif, écrit pour
+lui : neuf familles de convolutions, sept ingestions, quatre warps, six réductions, sept essais au chargement, 66
+options d'essai. Le backend CUDA compte 209 fichiers (52 000 lignes avec `src/kernels`), dont 15 n'ont lancé aucun
+noyau dans les 21 captures nsys du 1er décembre. La chaîne du lecteur (`src/app/play/chain_*`, `upscale_*`,
+`auto_*`) mêle les décisions (quel réseau, quelle taille, quelle cadence) et leur exécution.
+
+mpv-AnimeJaNai sépare nettement trois étages : mpv joue, VapourSynth porte le graphe, vs-mlrt fait l'inférence ;
+ses chaînes sont déclaratives (conditions de taille et de cadence) et ses moteurs se mettent en cache sous une clé
+complète. On reprend cette séparation et ces deux idées. On va plus loin là où VapourSynth le limite : un seul
+graphe GPU du décodage à l'affichage, sans recopie entre filtres ; un plan déduit de la source et de la carte, sans
+profil ; des noyaux natifs jugés au chargement sans TensorRT ; une cadence pensée pour l'interpolation en direct.
+
+## Décision
+
+### 1. Quatre étages, des dépendances qui ne descendent que dans un sens
+
+```
+app/play  →  chain  →  gpu (interface)  →  gpu/nvidia, gpu/vulkan  →  lower (neutre, sans GPU)
+                                            gpu/nvidia/kernels (exécution CUDA de ce que lower décrit)
+kernels (références processeur) : tests seulement
+```
+
+`check-module-graph.py` garde déjà l'absence de cycle ; chaque nouveau dossier est un module CMake qu'il vérifie.
+
+### 2. Arborescence
+
+```
+src/
+  core/            types, horloge, cadence de base, chemins, écriture atomique (inchangé)
+  media/ av/ audio/ subs/ render/ export/ prepare/   (inchangés par cette ADR)
+  chain/
+    plan/          décisions pures, sans GPU, testées sans carte : ce que la source demande (source_fit),
+                   la taille de travail, le choix des réseaux et du moteur de chaque nœud par architecture,
+                   l'Auto (auto_config, motion_model), la grille de cadence (free_grid, steady)
+    run/           l'exécution du plan image par image : étapes d'agrandissement et d'interpolation
+                   (upscale_*), fenêtre temporelle, anneau, garde de mouvement, retraits
+  gpu/             l'interface des moteurs (backend.h, tensor.h, kernel_ops.h) ; rien d'exécutable
+    nvidia/        (ex gpu/cuda/backend) le backend chargé à l'exécution
+      backend.*    point d'entrée, une seule classe, sans calcul
+      sched/       flux par voie, événements, minutage, retraits différés : un seul ordonnanceur
+      io/          ingestion (filtre, débandage, réduction), écriture vers l'anneau, YUV d'export
+      verdict/     le contrôle au chargement, unique : natif contre référence processeur, cache par identité
+      nets/        l'assemblage de chaque réseau à partir de kernels/ (décrit par lower/ à terme) : span/ rife/ drba/ tfix/ gmfss/ gmflow/
+      trt/         TensorRT : construction, chargement, cache des moteurs ; repli hors Ada et oracle des tests
+      kernels/     l'exécution CUDA des calculs communs, une seule version de chacun :
+        conv/      directe, Winograd F(2,3), transposée, groupée ; sommes f16 ou f32 ; épilogues fondus
+        layout/    NHWC f16 de bout en bout, regroupement, DepthToSpace, conversions
+        warp/      échantillonnage bilinéaire et Catmull-Rom, warp exact, champ de poses
+        reduce/    différences, statistiques, maximum, histogrammes ; relecture hôte asynchrone commune
+    vulkan/        (inchangé dans un premier temps)
+  lower/           (ex gpu/ir, sans CUDA ni Vulkan, testé sur processeur) : lecture ONNX, IR, passes (fusion
+                   conv + épilogue, disposition, unshuffle, DepthToSpace, quantification), plan mémoire,
+                   interpréteur ; cible : la description d'un nœud et le choix des tuiles, que gpu/nvidia/kernels
+                   exécute. Vulkan et prepare s'en servent déjà ; nets/ s'y branche pendant la migration.
+  kernels/         références processeur en double : la vérité des tests de parité (à renommer `reference/`
+                   pour ne pas le confondre avec gpu/nvidia/kernels)
+tools/bench/       les bancs sortis de src (span_tile_bench, rife_native_bench, dérivation FP8)
+```
+
+Deux moitiés : ce qui ne dépend d'aucun GPU (lire le graphe, reconnaître les motifs, décrire un nœud, choisir les
+tuiles) va dans `lower/`, testable sans carte ; l'exécution CUDA va dans `gpu/nvidia/kernels/`. Aujourd'hui, les
+réseaux natifs CUDA décrivent leurs couches à la main dans chaque `nets/` : les faire passer par `lower/` est une
+cible de la migration, pas un préalable. La porte reste ouverte à Vulkan sans rien coder pour lui.
+
+### 3. Les interfaces
+
+- **Nœud** : un calcul nommé (`span.bloc3`, `warp.poses.flot`), ses tenseurs d'entrée et de sortie (NHWC f16 sauf
+  exception écrite), `enqueue(flux)`, et l'identifiant de sa référence processeur. La parité par nœud
+  (`node_parity.h`, `ctest -L parite`) teste chaque nœud.
+- **Réseau** : une suite de nœuds assemblée dans `nets/<réseau>` ; chaque nœud est natif ou TensorRT.
+- **Moteur par architecture** : natif par défaut sur Ada (sm 8.9) seulement ; RTX 20, 30 et 50 gardent TensorRT
+  par défaut, le natif y est une option explicite. À vitesse et image égales le natif gagne (pas de construction
+  de moteur au premier lancement) ; TensorRT ne reste par défaut que s'il bat le natif d'au moins 10 % sur trois
+  séries ABBA. Pas de variante RTX 20 sans `cp.async`, pas de location de cartes.
+- **Verdict** : un seul mécanisme remplace les sept essais. Il compare la sortie native à la référence processeur
+  sur une petite image (comme SPAN natif aujourd'hui) ou à des sorties de référence livrées avec le modèle ; jamais
+  à TensorRT, pour ne pas construire de moteur. Refus : TensorRT prend le relais et le journal dit pourquoi. Le
+  verdict se garde par identité (carte, pilote, version des noyaux, forme).
+- **Réglage** : le choix par couche (tuile, directe ou Winograd, sommes) se fait sur la carte au premier lancement,
+  borné en temps (cible : moins de 2 s pour une chaîne ; au-delà, des tables par génération figées servent de
+  repli), se garde avec le verdict et ne se rejoue que si l'identité change.
+- **Ordonnanceur** : le seul endroit qui crée flux et événements, mesure le temps et diffère les libérations.
+
+### 4. Règles de calcul
+
+- Winograd F(2,3) par défaut pour les convolutions 3×3 au pas 1 quand le réglage le trouve plus rapide ; jamais
+  F(4,3) en f16 (précision).
+- Épilogues fondus par défaut (activation, addition, regroupement, conversion) ; une passe séparée se justifie par
+  une mesure (registres, mémoire partagée).
+- NHWC f16 de bout en bout ; une conversion de disposition est un défaut à supprimer, pas une étape.
+
+### 5. Options d'essai
+
+Un registre unique (un fichier) liste chaque option d'essai avec sa date d'arrivée, sa mesure et sa date
+d'expiration ; la CI échoue sur une option expirée. À l'expiration : défaut, réglage du menu ou suppression. Une
+option retirée laisse un ancien `play.toml` et une ancienne ligne de commande lisibles (avertissement dans le
+journal), avec un test qui relit un ancien fichier.
+
+### 6. Écriture du code
+
+Français ; une tête de fichier qui dit le rôle et la référence (papier, réseau, mesure) ; des commentaires sur le
+pourquoi, pas sur le quoi ; des sections nommées dans l'ordre de lecture ; `clang-format-20` fait foi ; une
+responsabilité par fichier, sans limite de longueur.
+
+### 7. Infrastructure
+
+- **Construction** : une seule image de construction (Linux, CUDA, TensorRT, dépendances) pour la CI et les postes ;
+  la même recette produit `linux-release`.
+- **Workflows** : 16 → 6 : `rules.yml` (règles), `ci.yml` (à la main, par parties), `release.yml` (Linux, Windows,
+  paquet TensorRT, garde et rapide en entrées ; remplace release-*, trt-package, release-guard), `veille.yml`
+  (deps-watch, vendor-watch, resign-manifest, CodeQL et fuzz en planifié), `qualite.yml` (GPU), et
+  `export-interpolation-models.yml` jusqu'à ce que l'export des modèles passe dans `tools/`. La garde de release
+  et les tâches de veille restent, regroupées et non supprimées.
+- **GPU en CI** : un runner auto-hébergé, seulement en `workflow_dispatch` ou `schedule`, jamais sur `pull_request`
+  (dépôt public : un fork ne doit jamais exécuter de code sur le poste).
+- **Témoin** : captures nsys des quatre chaînes types (SPAN + RIFE, SPAN + TemporalFix + DistilDRBA, GMFSS,
+  export) sur les clips de `tools/bench/clips.toml`, rejouées à la fin de chaque étape : ni temps ni image ne
+  changent sans que la PR le dise.
+- **Postes** : `~/kirari/{wt,build,rapports}` (arbres de travail, constructions, rapports hors dépôt).
+
+### 8. Cibles du plan (sans calendrier)
+
+- **Un graphe CUDA par image entière** (`sched/`) : une seule capture rejouée par image au lieu de lancements un à un.
+- **Une carte des changements partagée** (`chain/run`) : calculée une fois sur l'image brute, servie à la reprise
+  de SPAN, aux tuiles, aux dessins tenus et aux coupes, au lieu de quatre mesures séparées.
+- **Un calcul en avance à budget glissant** (`chain/plan` et `sched/`) : planifié sur le coût de la chaîne entière,
+  pas réseau par réseau (le défaut constaté avec GMFSS, qui attend l'anneau).
+- **Des bords fusionnés** (`io/` et `kernels/`) : le NV12 lu par la première convolution, la fin du réseau écrite
+  directement dans l'anneau.
+
+## Migration
+
+0. Témoin. 1. Retrait du mort (options et chemins, bancs, règle de longueur). 2. Cette ADR. 3. Le renommage
+`gpu/ir` → `lower/`, mécanique, dans une PR à part sans autre changement, avec la CI complète (Vulkan et prepare en
+dépendent) ; puis les squelettes `gpu/nvidia/kernels/*`, `sched/`, `verdict/`, testés par la parité. 4. Un réseau par PR (warp, SPAN, RIFE, DistilDRBA,
+TemporalFix, GMFSS et GMFlow), nettoyé en entrant : code mort, doublons, commentaires. Chaque PR vise moins de 2 000
+lignes de diff, dit combien de fichiers et de lignes elle supprime, passe la parité, `rules.yml` et la CI complète.
+Le déplacement de `chain/` se fait en dernier, une fois le backend stable.
+
+## Conséquences
+
+- Environ 35 à 45 % de fichiers CUDA en moins, 15 000 à 20 000 lignes supprimées ou fusionnées (estimation).
+- Le premier lancement sur Ada ne construit plus de moteur TensorRT dès que tous les nœuds d'une chaîne sont natifs.
+- Les autres générations ne gagnent rien en vitesse : elles gardent TensorRT, qui reste maintenu.
+- Pendant la migration, les deux arborescences coexistent ; aucune fonction ne disparaît sans mesure.
+- Une option ou une clé retirée laisse un ancien `play.toml` et une ancienne ligne de commande lisibles
+  (avertissement dans le journal), avec un test.
+- Chaque étape qui touche `src/core`, `src/gpu`, `src/kernels` ou `src/prepare` change l'empreinte du module
+  TensorRT ; le paquet ne se refait qu'à la release, sur demande de Tatoub.

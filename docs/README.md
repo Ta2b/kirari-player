@@ -8,7 +8,7 @@ comment construire et tester, les pièges). Ensuite, selon le sujet :
 | Document | Sujet |
 |---|---|
 | [`ARCHITECTURE.md`](ARCHITECTURE.md) | Modules, threads, graphe des cibles, règles de dépendance |
-| [`adr/`](adr/README.md) | Décisions d'architecture, une page chacune |
+| [`adr/`](adr/README.md) | Décisions d'architecture, une page chacune ; la refonte en cours suit l'[ADR 0017](adr/0017-runtime-et-arborescence.md) |
 | [`moteurs.md`](moteurs.md) | Moteurs des réseaux : Vulkan et TensorRT hybride CUDA ; livraison de TensorRT et migration des anciens choix |
 | [`interpolation.md`](interpolation.md) | Les quatre modèles : DistilDRBA v2 lite, RIFE 4.22 lite, RIFE 4.25 et GMFSS Fortuna Union seul (TensorRT) |
 | [`auto-libre.md`](auto-libre.md) | Mode Auto de l'interpolation : Rapide et Stable (le § 3, mesures d'octobre 2026, est historique) |
