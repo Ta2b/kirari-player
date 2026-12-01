@@ -19,9 +19,9 @@
 #include <imgui.h>
 #include <imgui_internal.h>
 
-#include "app/play/chain/plan/host_choices.h"
 #include "app/play/screen/placebo_imgui.h"
 #include "app/play/screen/placebo_screen.h"
+#include "app/play/ui/menu/host_choices.h"
 #include "app/play/ui/ui_fonts.h"
 #include "app/play/ui/ui_scale.h"
 #include "core/log.h"

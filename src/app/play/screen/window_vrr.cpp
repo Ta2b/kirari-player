@@ -8,7 +8,7 @@
 
 #include <SDL3/SDL_properties.h>
 
-#include "app/play/chain/plan/host_facts.h"
+#include "app/play/screen/host_facts.h"
 #include "app/play/screen/vrr_watch.h"
 #include "core/log.h"
 

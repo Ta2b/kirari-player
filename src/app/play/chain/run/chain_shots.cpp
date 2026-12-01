@@ -11,7 +11,7 @@
 #include <utility>
 #include <vector>
 
-#include "app/play/chain/plan/host_facts.h"
+#include "app/play/chain/plan/hdr_output.h"
 #include "app/play/chain/run/chain.h"
 #include "app/play/player/latest_writer.h"
 #include "app/play/player/options.h"

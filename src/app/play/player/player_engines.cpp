@@ -18,7 +18,7 @@
 
 #include "app/play/chain/plan/chain_shape.h"
 #include "app/play/chain/plan/fused_choice.h"
-#include "app/play/chain/plan/host_facts.h"
+#include "app/play/chain/plan/hdr_output.h"
 #include "app/play/chain/run/chain_setup.h"
 #include "app/play/engines/derived_model.h"
 #include "app/play/engines/engine_build.h"

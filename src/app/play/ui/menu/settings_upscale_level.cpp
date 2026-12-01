@@ -8,9 +8,9 @@
 #include <imgui.h>
 
 #include "app/play/chain/plan/anime4k_choice.h"
-#include "app/play/chain/plan/card_advice.h"
 #include "app/play/chain/plan/model_choice.h"
 #include "app/play/i18n/i18n.h"
+#include "app/play/ui/menu/card_advice.h"
 #include "app/play/ui/menu/panel_style.h"
 
 namespace kirari::app::play {

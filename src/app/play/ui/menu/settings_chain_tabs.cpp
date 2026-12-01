@@ -10,8 +10,8 @@
 #include <imgui.h>
 
 #include "app/play/chain/plan/anime4k_choice.h"
-#include "app/play/chain/plan/card_advice.h"
 #include "app/play/chain/plan/model_choice.h"
+#include "app/play/ui/menu/card_advice.h"
 #include "app/play/ui/menu/panel_style.h"
 #include "app/play/ui/menu/settings_upscale_level.h"
 

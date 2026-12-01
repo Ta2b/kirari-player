@@ -7,8 +7,8 @@
 #include <SDL3/SDL_properties.h>
 #include <SDL3/SDL_video.h>
 
-#include "app/play/chain/plan/host_facts.h"
 #include "app/play/player/gpu_telemetry.h"
+#include "app/play/screen/host_facts.h"
 #include "core/log.h"
 
 #if defined(_WIN32)

@@ -1,5 +1,5 @@
 // Les champs du menu tirés du poste ; le contrat est dans host_choices.h.
-#include "app/play/chain/plan/host_choices.h"
+#include "app/play/ui/menu/host_choices.h"
 
 #include <optional>
 #include <string>
@@ -7,9 +7,9 @@
 
 #include "app/play/bench/auto_bench.h"
 #include "app/play/bench/machine_calibration.h"
-#include "app/play/chain/plan/host_facts.h"
 #include "app/play/engines/engine_install.h"
 #include "app/play/i18n/i18n.h"
+#include "app/play/screen/host_facts.h"
 #include "app/play/screen/placebo_screen.h"
 #include "app/play/settings/paths.h"
 #include "app/play/system/default_player.h"

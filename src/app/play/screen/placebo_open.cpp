@@ -29,9 +29,9 @@
 #include <libplacebo/swapchain.h>
 #include <libplacebo/vulkan.h>
 
-#include "app/play/chain/plan/host_facts.h"
 #include "app/play/player/close_watch.h"
 #include "app/play/player/relaunch_target.h"
+#include "app/play/screen/host_facts.h"
 #include "app/play/screen/placebo_impl.h"
 #include "app/play/screen/placebo_present.h"
 #include "app/play/screen/placebo_screen.h"
