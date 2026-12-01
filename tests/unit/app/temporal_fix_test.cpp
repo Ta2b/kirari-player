@@ -85,6 +85,32 @@ TEST_CASE("Stabilisation : un seek oublie l'époque d'avant, le plus petit pts p
   CHECK_FALSE(w.find(frame(20, 1), other));
 }
 
+TEST_CASE("Stabilisation : les mesures de la paire retrouvent l'image brute derrière une sortie",
+          "[app][temporal]") {
+  TemporalBuffers t;
+  t.window = TemporalWindow(3);
+  const gpu::Tensor out_a{.handle = 0x1000};
+  const gpu::Tensor out_b{.handle = 0x2000};
+  const std::size_t raw1 = t.window.claim(frame(1), {}, false);
+  const std::size_t raw2 = t.window.claim(frame(2), {}, false);
+  t.note_origin(out_a, raw1, frame(1));
+  t.note_origin(out_b, raw2, frame(2));
+  CHECK(t.origin_of(out_a) == raw1);
+  CHECK(t.origin_of(out_b) == raw2);
+  CHECK_FALSE(t.origin_of(gpu::Tensor{.handle = 0x3000}));  // pas une sortie de la stabilisation
+  // La même sortie reçoit une autre image : seule la dernière compte.
+  const std::size_t raw3 = t.window.claim(frame(3), {}, false);
+  t.note_origin(out_a, raw3, frame(3));
+  CHECK(t.origin_of(out_a) == raw3);
+  // Le tampon brut reçoit une autre image (fenêtre pleine, puis un seek) : l'origine est perdue, la mesure
+  // revient à la sortie elle-même.
+  t.window.claim(frame(4), {}, false);  // l'image 1 cède sa place, pas les 2 et 3
+  CHECK(t.origin_of(out_b) == raw2);
+  t.window.claim(frame(30, 1), {}, false);
+  CHECK_FALSE(t.origin_of(out_b));
+  CHECK_FALSE(t.origin_of(out_a));
+}
+
 TEST_CASE("play.toml : la stabilisation temporelle, absente d'un ancien fichier, s'enregistre",
           "[app][settings][temporal]") {
   const std::filesystem::path path = std::filesystem::temp_directory_path() / "kirari-play-temporal.toml";
