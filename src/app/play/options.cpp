@@ -144,7 +144,7 @@ std::expected<std::optional<std::string_view>, Refusal> valued(std::span<const s
 constexpr std::string_view kTrialOptions[]{
     "--rife-image", "--ring-rgb10a2", "--no-ring-rgb10a2", "--hdr-metadata", "--no-hdr-metadata",
     "--no-probe-nvdec", "--no-shot-cuts", "--one-lane", "--lanes",
-    "--skip-held", "--no-anime-shots", "--fast-steady", "--smooth-drawings",
+    "--skip-held", "--no-anime-shots", "--smooth-drawings",
     "--no-ring-watcher", "--no-precise-wait", "--no-audio-pll",
     "--no-vsync-index", "--present", "--no-present", "--no-vrr", "--rife-calm-model",
     "--rife-warm", "--profile-dispatches", "--rife-encode-all", "--rife-at-slot", "--span-b-ahead", "--filtered-warp",
@@ -221,7 +221,6 @@ constexpr Flag kFlags[]{
     {"--no-span-reuse", &PlayOptions::span_reuse, false},
     {"--no-span-tiles", &PlayOptions::span_tiles, false},
     {"--span-tiles-check", &PlayOptions::span_tiles_check, true},
-    {"--fast-steady", &PlayOptions::fast_steady, true},
     {"--smooth-drawings", &PlayOptions::smooth_drawings, true},
     {"--no-tfix-cache", &PlayOptions::temporal_fix_whole, true},
     {"--no-ring-watcher", &PlayOptions::ring_watcher, false},
@@ -275,7 +274,7 @@ constexpr std::string_view kRetiredFlags[]{
     "--scene-map", "--no-scene-map", "--nvof-roundtrip", "--nvof-layer-guard", "--pair-triage",
     "--probe-nvdec", "--shot-cuts", "--anime-shots", "--rife-hwc8", "--span-native", "--rife-native",
     "--gmfss-native", "--gmfss-feature-reuse", "--span-tiles", "--ring-watcher", "--precise-wait",
-    "--audio-pll", "--vsync-index"};
+    "--audio-pll", "--vsync-index", "--fast-steady"};
 // clang-format on
 
 bool set_flag(std::string_view arg, PlayOptions& options) {
