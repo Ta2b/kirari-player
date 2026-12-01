@@ -26,7 +26,7 @@
 #include "gpu/backend.h"
 #include "gpu/nvidia/fused_graphs.h"
 #include "gpu/nvidia/fused_keys.h"
-#include "gpu/nvidia/tfix_native_net.h"
+#include "gpu/nvidia/nets/tfix/tfix_native_net.h"
 #include "gpu/nvidia/trt_engine.h"
 #include "kernels/spec/tfix_fused.h"
 

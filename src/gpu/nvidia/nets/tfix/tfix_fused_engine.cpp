@@ -1,4 +1,6 @@
-#include "gpu/nvidia/tfix_fused_engine.h"
+// TemporalFix fusionné vu comme deux gpu::Engine (tfix_fused_engine.h) : le chargement des morceaux
+// TensorRT ou natifs, puis l'encodeur et la fenêtre mis en file, chacun en un graphe CUDA rejoué.
+#include "gpu/nvidia/nets/tfix/tfix_fused_engine.h"
 
 #include <algorithm>
 #include <format>
@@ -6,7 +8,7 @@
 
 #include "core/utf8_path.h"
 #include "gpu/nvidia/cuda_status.h"
-#include "gpu/nvidia/tfix_fused_kernels.h"
+#include "gpu/nvidia/nets/tfix/tfix_fused_kernels.h"
 #include "gpu/nvidia/verdict/fused_trial_refusal.h"
 #include "prepare/onnx_cache.h"
 #include "prepare/onnx_frames.h"
