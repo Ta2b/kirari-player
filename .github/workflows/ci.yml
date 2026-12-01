@@ -484,7 +484,7 @@ jobs:
           BASE: ${{ github.ref != 'refs/heads/main' && 'origin/main' || '' }}
         run: |
           if [ -z "$BASE" ] || ! git cat-file -e "$BASE^{commit}" 2>/dev/null; then echo "run=true" >>"$GITHUB_OUTPUT"; exit 0; fi
-          # Le second build compile tout le préréglage windows-rtx, tests compris.
+          # Le second build compile le module NVIDIA et ce dont il dépend (core, lower, prepare…), avec ses tests.
           if git diff --name-only "$BASE...HEAD" | grep -E '^(src/|tests/|third_party/cutlass/|cmake/|CMakeLists\.txt|CMakePresets\.json|vcpkg\.json|ports/|tools/deps/windows-tensorrt\.ps1|tools/release/versions\.env|tools/ci/check-hardware-tests\.sh|\.github/workflows/ci\.yml)'; then
             echo "run=true" >>"$GITHUB_OUTPUT"
           else
@@ -555,7 +555,10 @@ jobs:
         run: |
           cmake --build --preset windows-rtx --target kirari_backend_tensorrt -- -k 0
           if ($LASTEXITCODE -ne 0) { throw "construction du backend TensorRT sans CUTLASS" }
-      - name: Construction du projet avec CUTLASS
+      # Seulement ce qui dépend de CUDA : le module NVIDIA, SPAN FP8 et leurs tests. Le lecteur et ses autres tests ne
+      # changent pas avec KIRARI_WITH_CUDA (aucune garde dans src/app ni tests/unit/app) : la tâche `windows` les
+      # construit déjà sous MSVC. Les dossiers « <chemin>/all » sont les cibles de Ninja par dossier.
+      - name: Construction du module NVIDIA avec CUTLASS
         if: steps.touched.outputs.run == 'true'
         shell: pwsh
         run: |
@@ -563,7 +566,12 @@ jobs:
           $env:VCPKG_ROOT = $env:KIRARI_VCPKG
           cmake --preset windows-rtx -DKIRARI_WITH_SPAN_FP8=ON
           if ($LASTEXITCODE -ne 0) { throw "configuration avec CUTLASS" }
-          cmake --build --preset windows-rtx -- -k 0  # toutes les erreurs de MSVC et de nvcc en une passe
+          $targets = @('src/gpu/nvidia/all', 'src/gpu/span_fp8/all')
+          foreach ($dir in 'backend_tensorrt', 'backend_span_fp8_kernels', 'gpu_span_fp8') {
+            if (Test-Path "build/windows-rtx/tests/unit/$dir") { $targets += "tests/unit/$dir/all" }
+          }
+          # toutes les erreurs de MSVC et de nvcc en une passe
+          cmake --build --preset windows-rtx --target @targets -- -k 0
           if ($LASTEXITCODE -ne 0) { throw "construction avec CUTLASS" }
       - if: steps.touched.outputs.run == 'true'
         run: sccache --stop-server; exit 0
