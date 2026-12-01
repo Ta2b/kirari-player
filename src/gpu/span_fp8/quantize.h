@@ -2,7 +2,7 @@
 // [sortie][ligne][colonne][entrée] (package.h) : le canal de sortie c tient les éléments
 // [c·per_channel, (c + 1)·per_channel). Échelle = maximum de |poids| du canal / 448 (1 pour un canal nul) ;
 // le noyau multiplie l'accumulateur de la colonne c par (échelle de l'activation × échelle du canal).
-// channel_scales est celle du lecteur : span_fp8_net.cu l'appelle (A02-09).
+// channel_scales est celle du lecteur : nets/span/fp8_64.cu l'appelle (A02-09).
 #pragma once
 
 #include <cstddef>

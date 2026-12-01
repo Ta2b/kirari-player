@@ -7,7 +7,7 @@
 // (ConvAttrs::in_quant, lower::recover_fp8_weights) et les passe à ses matrices coopératives FP8 quand la
 // carte en a.
 //
-// Ce qui diffère des noyaux CUTLASS du backend TensorRT (span_fp8_body.cuh) : le saut de chaque bloc
+// Ce qui diffère des noyaux CUTLASS du backend TensorRT (nets/span/fp8_body.cuh) : le saut de chaque bloc
 // (x + c3) lit x tel quel, pas son arrondi E4M3 (le graphe d'ONNX, et un tenseur de moins à arrondir) ; les
 // biais sont en FP16 comme dans l'ONNX. La porte de la dérivation juge le moteur qui joue, pas les noyaux
 // CUTLASS : l'écart ne compte que pour la comparaison des reçus d'un moteur à l'autre, qui ne se fait pas

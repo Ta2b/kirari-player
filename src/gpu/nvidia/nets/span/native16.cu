@@ -1,5 +1,5 @@
 // Le SPAN FP16 natif (lot C du chantier AnimeJaNai, docs/span-native16.md) derrière SpanFp8Body : les
-// noyaux de span_native16_kernels.cuh, sans CUTLASS. 3 · blocs + 3 lancements par image, comme le corps
+// noyaux de nets/span/native.cuh, sans CUTLASS. 3 · blocs + 3 lancements par image, comme le corps
 // CUTLASS, mais :
 //   - le dégroupage est fondu au chargement de conv_1 (un lancement de moins) ;
 //   - la concaténation n'existe plus : conv_cat lit les quatre tenseurs là où leurs convolutions les ont
@@ -19,11 +19,9 @@
 #include <utility>
 #include <vector>
 
-#include "gpu/nvidia/span_fp8_body.h"
-#include "gpu/nvidia/span_native_conv.cuh"
-#include "gpu/nvidia/span_native_gate_cat.cuh"
-#include "gpu/nvidia/span_native_wino.cuh"
-#include "gpu/nvidia/span_native_wino_vertical.cuh"
+#include "gpu/nvidia/nets/span/native.cuh"
+#include "gpu/nvidia/nets/span/net.h"
+#include "gpu/nvidia/nets/span/wino.cuh"
 
 namespace kirari::gpu::cuda {
 namespace {

@@ -8,7 +8,7 @@
 #include <vector>
 
 #include "gpu/nvidia/cuda_status.h"
-#include "gpu/nvidia/span_fp8_net.h"
+#include "gpu/nvidia/nets/span/net.h"
 #include "gpu/nvidia/trt_engine.h"
 
 namespace kirari::gpu::cuda {

@@ -1,9 +1,9 @@
-// SpanFp8Reference sans son noyau (span_fp8_ref.cu) : un backend construit sans CUTLASS, ou sous Windows, où
-// nvcc 13.4 s'arrête sous MSVC sur span_fp8_ref.cu (« Internal Compiler Error (codegen): unexpected
+// SpanFp8Reference sans son noyau (nets/span/ref.cu) : un backend construit sans CUTLASS, ou sous Windows, où
+// nvcc 13.4 s'arrête sous MSVC sur nets/span/ref.cu (« Internal Compiler Error (codegen): unexpected
 // expression with aggregate type! »). La référence ne sert qu'à la dérivation du SPAN FP8 : ici, la
 // dérivation est refusée et la chaîne garde TensorRT ; les noyaux du SPAN (span_fp8_net*.cu) restent
 // construits.
-#include "gpu/nvidia/span_fp8_ref.h"
+#include "gpu/nvidia/nets/span/ref.h"
 
 namespace kirari::gpu::cuda {
 
