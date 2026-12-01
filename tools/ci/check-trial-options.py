@@ -7,7 +7,9 @@ Lit le registre src/app/play/player/trial_options.h (options d'essai et cases «
   le justifiant dans la PR ;
 - un document de référence absent ;
 - un champ de ExperimentalSettings (src/app/play/settings/settings.h) qui n'est pas au registre, sauf les
-  réglages nommés dans NOT_TRIALS.
+  réglages nommés dans NOT_TRIALS ;
+- une variable KIRARI_AB_ lue dans src/ (« env: banc ») absente du registre, ou une variable du registre que
+  plus rien ne lit.
 Une date dans les sept jours est signalée sans échec. --today=AAAA-MM-JJ fixe le jour (essais du script).
 """
 import datetime
@@ -19,6 +21,7 @@ ROOT = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)),
 REGISTRY = "src/app/play/player/trial_options.h"
 SETTINGS = "src/app/play/settings/settings.h"
 NOT_TRIALS = {"effect_glow"}  # « Enhance local glows » : un réglage du menu Couleur, pas un essai
+BENCH_ENV = re.compile(r'getenv\("(KIRARI_AB_\w+)"\)')
 ENTRY = re.compile(r'\{"([^"]+)",\s*Trial::(\w+),\s*"([^"]*)",\s*"([^"]*)"\}')
 
 
@@ -30,6 +33,16 @@ def read(path):
 def experimental_fields(text):
     block = re.search(r"struct ExperimentalSettings \{(.*?)\n\};", text, re.S)
     return re.findall(r"^\s*bool (\w+) =", block.group(1), re.M) if block else []
+
+
+def bench_envs():
+    found = set()
+    for base, _, files in os.walk(os.path.join(ROOT, "src")):
+        for name in files:
+            if name.endswith((".h", ".cpp", ".cu", ".cuh")):
+                with open(os.path.join(base, name), encoding="utf-8") as f:
+                    found.update(BENCH_ENV.findall(f.read()))
+    return found
 
 
 def main(argv):
@@ -60,6 +73,11 @@ def main(argv):
     for field in experimental_fields(read(SETTINGS)):
         if field not in NOT_TRIALS and f"experimental.{field}" not in names:
             errors.append(f"experimental.{field} : case du menu absente du registre ({REGISTRY})")
+    read_envs = bench_envs()
+    for env in sorted(read_envs - names):
+        errors.append(f"{env} : variable de banc absente du registre ({REGISTRY}, kTrialEnv)")
+    for env in sorted(n for n in names if n.startswith("KIRARI_AB_") and n not in read_envs):
+        errors.append(f"{env} : au registre mais plus lue dans src/ : retirer la ligne")
     for line in warnings:
         print(f"::warning::{line}")
     for line in errors:
