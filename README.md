@@ -1,10 +1,14 @@
-<img src="tools/release/linux/kirari.png" alt="Logo Kirari Lumière" width="96" align="right">
+<p align="center">
+  <img src="tools/release/linux/kirari.png" alt="Logo Kirari Lumière" width="128" height="128">
+</p>
 
-# Kirari Player
+<h1 align="center">Kirari Player</h1>
 
-[![Licence : MPL 2.0](https://img.shields.io/badge/licence-MPL%202.0-blue.svg)](LICENSE)
-![Version 0.13.0](https://img.shields.io/badge/version-0.13.0-informational.svg)
-![Linux · Windows](https://img.shields.io/badge/plateformes-Linux%20%C2%B7%20Windows-lightgrey.svg)
+<p align="center">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/licence-MPL%202.0-blue.svg" alt="Licence MPL 2.0"></a>
+  <img src="https://img.shields.io/badge/version-0.13.0-informational.svg" alt="Version 0.13.0">
+  <img src="https://img.shields.io/badge/plateformes-Linux%20%C2%B7%20Windows-lightgrey.svg" alt="Linux et Windows">
+</p>
 
 Un lecteur vidéo fait **uniquement pour l'anime**. Il agrandit l'image, ajoute des images intermédiaires et
 convertit l'anime SDR en HDR, **en temps réel**, pendant la lecture, sur la carte graphique de votre PC. Il
