@@ -69,6 +69,7 @@
 #include "app/play/session/user_keys.h"
 #include "app/play/settings/paths.h"
 #include "app/play/settings/save_failure.h"
+#include "app/play/settings/settings_options.h"
 #include "app/play/system/default_player.h"
 #include "app/play/system/updater.h"
 #include "app/play/ui/build_progress.h"

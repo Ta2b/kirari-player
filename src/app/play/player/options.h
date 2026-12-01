@@ -43,15 +43,11 @@ inline constexpr std::string_view kDefaultModelFile =
 inline constexpr int kSpanFactor = 2;
 // RIFE par défaut : RIFE 4.22 lite, lu en place comme SPAN.
 inline constexpr std::string_view kDefaultRifeFile = "rife_v4.22_lite.onnx";
-// Interpolation par défaut : ×3. Sur la RTX 4070 Ti, une paire qui bouge coûte 2 RIFE à 720p et
-// 3 SPAN, environ 31 ms sur 41,7 : 8 images sautées sur 25 s d'ouverture, contre 304 à ×4.
-inline constexpr int kDefaultRifeFactor = 3;
 inline constexpr int kMaxSnapshotFrames = 240;
 
 namespace limits {
 inline constexpr core::Range<int> kWindowSide{64, 16384};
 inline constexpr core::Range<std::int64_t> kSeconds{0, std::int64_t{24} * 3600};
-inline constexpr core::Range<int> kWorkHeight{0, 4320};
 }  // namespace limits
 
 // --- Options de « kirari play » ---
