@@ -19,8 +19,8 @@ AnimeJaNai.
 
 ## Ce que font les nouveaux noyaux
 
-`src/gpu/nvidia/span_native16_kernels.cuh` (outils des noyaux), `span_native_conv.cuh` (la
-convolution), `span_native16.cu` (le réseau, derrière `SpanFp8Body`, à la place de l'ancien
+`src/gpu/nvidia/span_native16_kernels.cuh` (outils des noyaux), `nets/span/native.cuh` (la
+convolution), `nets/span/native16.cu` (le réseau, derrière `SpanFp8Body`, à la place de l'ancien
 `span_fp8_net16.cu`). Une seule famille de convolutions :
 
 - **mma.sync m16n8k16 FP16, sommes en f16** (`Frag<true>`) ; en f32 au cran Qualité (`SpanFp8Weights::acc32`,
@@ -131,7 +131,7 @@ des tranches où le SPAN tourne.
 
 Sous `--debug --span-native-edges` (essai, pas encore mesuré), le SPAN FP8 (cran Performance) prend aussi ses
 bords à ces noyaux
-(`span_native16_edges.cuh`, `SpanFp8Weights::native_edges`, bit `kTrialSpanNative`) : conv_1 lit l'image et
+(`nets/span/fp8_body.cuh`, `SpanFp8Weights::native_edges`, bit `kTrialSpanNative`) : conv_1 lit l'image et
 écrit en une passe l'entrée E4M3 du premier bloc et la tranche 0 de la concaténation (le noyau de dégroupage
 disparaît), conv_cat lit les quatre tranches par la tuile en mémoire partagée, to_pixel écrit la sortie et
 l'anneau ; sommes en f16 quand le paquet est en acc16 (et que la politique de débordement le garde), sinon en
@@ -201,7 +201,7 @@ pour la tuile d'entrée : 87 % de ce qu'une tuile lit vient des poids, et le mê
 C'est l'hypothèse ; le banc la tranche.
 
 La variante (`SpanFp8Weights::shared_weights`, `kirari_span_fp8_run --shared-weights`,
-`accumulate_shared` dans `span_native_conv.cuh`) copie les poids de chaque pas k (16 canaux d'entrée × Cout,
+`accumulate_shared` dans `nets/span/native.cuh`) copie les poids de chaque pas k (16 canaux d'entrée × Cout,
 2 Ko à 64 canaux) une fois par bloc en mémoire partagée, par `cp.async`, en double tampon : le pas suivant
 arrive pendant les mma du pas courant, une barrière de bloc par pas (36 pour une 3×3 à 64 canaux). Les warps
 lisent leurs fragments B dans la mémoire partagée au lieu du L2 : 74 Ko par tuile au lieu de 295.
@@ -294,7 +294,7 @@ inclut la taille de cette grille. Le lecteur demande donc un backend recompilé.
 
 Les 3×3 carrées des blocs (trois par bloc, 85 % du calcul du b8f64) passent par Winograd F(2×2, 3×3) :
 Y = Aᵀ [U ⊙ V] A, seize produits par sortie 2×2 au lieu de trente-six, soit 2,25 fois moins de mma. Le
-plafond des seuls mma du b8f64 tombe de 6,3 à 3,0 ms. `span_native_wino.cuh` (`wino_kernel`), derrière
+plafond des seuls mma du b8f64 tombe de 6,3 à 3,0 ms. `nets/span/wino.cuh` (`wino_kernel`), derrière
 `SpanFp8Weights::winograd` (`kirari_span_fp8_run --winograd`), éteint par défaut : il a perdu au banc
 (ci-dessous) ; 64 canaux et sommes f16 seulement (le cran Qualité garde la convolution directe ; à 48
 canaux, les 12 sorties par warp ne tombent pas sur les tuiles n16).

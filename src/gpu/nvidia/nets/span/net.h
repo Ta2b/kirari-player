@@ -1,11 +1,12 @@
 // Le SPAN entier en FP8 (noyaux CUTLASS, docs/span-fp8-cutlass.md), vu de l'extérieur : aucun en-tête CUTLASS
-// ici, ils restent dans span_fp8_net.cu. Dégroupage, conv_1 (FP16), huit blocs SPAB en FP8 E4M3,
+// ici, ils restent dans nets/span/fp8_64.cu. Dégroupage, conv_1 (FP16), huit blocs SPAB en FP8 E4M3,
 // concaténation des quatre tenseurs, conv_cat, to_pixel (FP16, DepthToSpace fondu à son épilogue), lancés
 // l'un après l'autre sur le flux donné. Entrée 1×3×H×W et sortie 1×3×2H×2W en FP16 NCHW, comme le SPAN en
 // ONNX.
 //
 // Cette interface n'emploie ni std::expected ni <format> : nvcc (EDG) ne les lit pas, et le .cu qui
-// l'implémente est compilé par lui. span_fp8_engine.cpp la convertit en Refusal.
+// l'implémente est compilé par lui. nets/span/engine.cpp la convertit en Refusal.
+
 #pragma once
 
 #include <cstdint>
@@ -15,6 +16,8 @@
 
 #include "gpu/nvidia/io/ring_surface.h"
 #include "kernels/spec/span_tiles.h"
+
+// --- fp8_net ---
 
 namespace kirari::gpu::cuda {
 
@@ -31,7 +34,7 @@ struct SpanFp8ConvView {
 // calcul en 64 canaux dont 16 nuls. Les deux derniers ne servent qu'à la mesure (kirari_span_fp8_run).
 enum class SpanFp8Width : std::uint8_t { Native, PerTap, Padded };
 
-// Les sommes du SPAN FP16 natif (span_native16_kernels.cuh, Acc) : en f16 ; en f32, au débit moitié des
+// Les sommes du SPAN FP16 natif (nets/span/native.cuh, Acc) : en f16 ; en f32, au débit moitié des
 // tensor cores des GeForce. Les sommes promues (16 produits en f16 par mma, total en f32) ont perdu au banc
 // (docs/span-native16.md, « Sommes promues »).
 enum class SpanNativeSums : std::uint8_t { F16, F32 };
@@ -84,7 +87,7 @@ struct SpanFp8Weights {
   SpanNativeSums sums = SpanNativeSums::F16;
   // FP16 natif seulement : le corps en bandes de band lignes de demi-résolution (docs/span-native16.md,
   // « Bandes ») ; ce qu'une couche lit tient encore en L2. 0 : chaque couche sur l'image entière ;
-  // kBandAuto : 128 lignes si le L2 de la carte les tient, 64 sinon (auto_band, span_native16.cu) ;
+  // kBandAuto : 128 lignes si le L2 de la carte les tient, 64 sinon (auto_band, nets/span/native16.cu) ;
   // kirari_span_fp8_run --band N au banc. Les bandes ne changent aucune somme, seulement l'ordre des tuiles.
   static constexpr int kBandAuto = -1;
   int band = kBandAuto;
@@ -97,7 +100,7 @@ struct SpanFp8Weights {
   // Sans essai du moteur, Auto lance les convolutions directes.
   SpanWinograd winograd = SpanWinograd::Auto;
   // FP8 seulement : conv_1 (dégroupage fondu), conv_cat et to_pixel par les noyaux du FP16 natif
-  // (span_native16_edges.cuh) au lieu de CUTLASS ; les blocs restent en CUTLASS FP8. --span-native-edges.
+  // (nets/span/fp8_body.cuh) au lieu de CUTLASS ; les blocs restent en CUTLASS FP8. --span-native-edges.
   bool native_edges = false;
   // FP8 C64 ou C48 en K à plat : c1 et c2 en E4M3 natif, ainsi que c3 en C48 à sommes f32.
   bool native_relu = false;
@@ -191,5 +194,58 @@ class SpanFp8Net {
   explicit SpanFp8Net(std::unique_ptr<Impl> impl);
   std::unique_ptr<Impl> impl_;
 };
+
+}  // namespace kirari::gpu::cuda
+
+// --- fp8_body ---
+
+// Le réseau SPAN FP8 d'une largeur donnée (64 canaux, ou 48 sans rembourrage), derrière SpanFp8Net. Les
+// largeurs sont des instanciations d'un même gabarit (nets/span/fp8_body.cuh) réparties sur deux unités de
+// compilation (nets/span/fp8_64.cu pour 64, nets/span/fp8_48.cu pour 48) : chacune reste sous la taille visée
+// et se compile en parallèle. Comme nets/span/net.h, sans std::expected ni <format> (nvcc).
+
+namespace kirari::gpu::cuda {
+
+class SpanFp8Body {
+ public:
+  SpanFp8Body() = default;
+  virtual ~SpanFp8Body() = default;
+  SpanFp8Body(const SpanFp8Body&) = delete;
+  SpanFp8Body& operator=(const SpanFp8Body&) = delete;
+
+  // Envoie les poids (déjà réduits à la largeur du corps) ; faux avec status et error si un envoi échoue.
+  virtual bool upload(const SpanFp8Weights& weights, SpanFp8Status& status, std::string& error) = 0;
+  virtual std::int64_t workspace_bytes() const = 0;
+  virtual void bind(void* workspace) = 0;
+  virtual bool launch_body(cudaStream_t stream, const void* input, std::string& error) = 0;
+  virtual bool launch_tail(cudaStream_t stream, void* output, const SpanFp8Ring& ring,
+                           std::string& error) = 0;
+  virtual SpanFp8AccChange poll_accumulator() = 0;  // SpanFp8Net::poll_accumulator
+  virtual int overflow_frames() const = 0;
+  // Tuiles qui bougent (kernels/spec/span_tiles.h). Un corps qui ne sait calculer que l'image entière
+  // (CUTLASS) garde ces défauts.
+  virtual kernels::SpanTileGrid tile_grid() const { return {}; }
+  // Masques d'appareil (kSpanTileMaskWords mots chacun) des lancements suivants : region pour le corps, core
+  // pour la queue ; nuls : l'image entière. Sans appel CUDA.
+  virtual void pack_tile_layers(std::span<const std::uint8_t> /*core*/, std::uint32_t* /*body*/) const {}
+  virtual void set_tile_masks(const std::uint32_t* /*region*/, const std::uint32_t* /*core*/,
+                              bool /*layered*/) {}
+  // La sortie FP16 NCHW (3 × 4fh × 4fw) from copiée dans to, décalée de (dx, dy) pixels de sortie : to(x, y)
+  // = from(x − dx, y − dy) là où ce point est dans l'image, rien ailleurs. from et to distincts.
+  virtual bool shift_output(cudaStream_t /*stream*/, const void* /*from*/, void* /*to*/, int /*dx*/,
+                            int /*dy*/, std::string& error) {
+    error = "ce corps ne décale pas sa sortie";
+    return false;
+  }
+};
+
+// height, width : l'image d'entrée, déjà jugée par span_fp8::size_refusal.
+std::unique_ptr<SpanFp8Body> make_span_fp8_body64(int height, int width);
+// flat : K mis à plat (kFewChannels, sans queue masquée par position du filtre) ; sinon K par position
+// (kOptimized : seules les colonnes de sortie sont réduites à 48). La mesure sur la carte tranche.
+std::unique_ptr<SpanFp8Body> make_span_fp8_body48(int height, int width, bool flat);
+// Le SPAN FP16 natif (nets/span/native16.cu, noyaux écrits sans CUTLASS) : 64 ou 48 canaux ; sommes en f16,
+// ou en f32 (SpanNativeSums).
+std::unique_ptr<SpanFp8Body> make_span_fp8_body16(int height, int width, int channels, SpanNativeSums sums);
 
 }  // namespace kirari::gpu::cuda

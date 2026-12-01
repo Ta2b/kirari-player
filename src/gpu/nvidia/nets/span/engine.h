@@ -1,5 +1,5 @@
-// Le SPAN entier en FP8 (noyaux CUTLASS, span_fp8_net.h) vu comme gpu::Engine : le backend TensorRT le charge
-// à la place d'un moteur TensorRT quand la variante du modèle est un paquet « .span8 »
+// Le SPAN entier en FP8 (noyaux CUTLASS, nets/span/net.h) vu comme gpu::Engine : le backend TensorRT le
+// charge à la place d'un moteur TensorRT quand la variante du modèle est un paquet « .span8 »
 // (docs/span-fp8-cutlass.md). Les noyaux tournent sur le flux du backend ; leurs tampons intermédiaires
 // vivent dans la zone d'activation de la voie (SharedActivations), comme ceux d'un moteur TensorRT. Étape 3.3
 // : le corps du réseau est capturé en graphe CUDA par adresse d'entrée (kMaxGraphs au plus par mode
@@ -23,8 +23,8 @@
 
 #include "gpu/backend.h"
 #include "gpu/graph_book.h"
-#include "gpu/nvidia/span_fp8_net.h"
-#include "gpu/nvidia/span_fp8_view.h"
+#include "gpu/nvidia/nets/span/net.h"
+#include "gpu/nvidia/nets/span/view.h"
 #include "gpu/nvidia/trt_engine.h"
 #include "gpu/span_fp8/package.h"
 
@@ -77,7 +77,7 @@ class SpanFp8Engine final : public Engine {
                                             std::span<const Tensor> inputs, std::span<const Tensor> outputs,
                                             bool ring = false);
 
-  // Tuiles qui bougent (gpu::Engine, span_fp8_tiles.cpp) : seul le SPAN FP16 natif les calcule.
+  // Tuiles qui bougent (gpu::Engine, nets/span/engine.cpp) : seul le SPAN FP16 natif les calcule.
   kernels::SpanTileGrid span_tile_grid() const override;
   bool next_span_tiles(std::span<const std::uint8_t> core, int shift_x, int shift_y,
                        const Tensor* previous) override;

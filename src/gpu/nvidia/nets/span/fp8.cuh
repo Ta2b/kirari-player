@@ -1,4 +1,3 @@
-#pragma once
 // Noyaux du SPAN entier en FP8 (docs/span-fp8-cutlass.md), prototypés dans tools/bench/fp8/cutlass : une
 // seule boucle principale CUTLASS (convolution implicit GEMM, entrée FP8 E4M3 ou FP16) et un épilogue écrit à
 // la main qui sait :
@@ -9,10 +8,16 @@
 //            et/ou sur la surface d'un emplacement de l'anneau (store_ring)
 // Le warp porte les colonnes de sortie complètes (64, ou 48 pour un modèle à 48 canaux natifs) :
 // l'accumulateur m16n8 de deux tuiles voisines est l'opérande A d'un mma m16n8k16 f16 pour la conv 1x1.
+
+#pragma once
+
+#include <cstddef>
 #include <cstdint>
 #include <cuda_fp16.h>
 #include <cuda_fp8.h>
+#include <cuda_runtime_api.h>
 #include <type_traits>
+#include <utility>
 
 #include "cutlass/conv/conv2d_problem_size.h"
 #include "cutlass/conv/kernel/default_conv2d_fprop.h"
@@ -21,6 +26,8 @@
 #include "cutlass/numeric_types.h"
 #include "gpu/nvidia/io/pixel_kernels.cuh"
 #include "gpu/nvidia/io/ring_surface.h"
+
+// --- fp8_kernels ---
 
 namespace kirari::gpu::cuda::span_fp8_kernels {
 
@@ -387,3 +394,79 @@ struct Launcher {
 };
 
 }  // namespace kirari::gpu::cuda::span_fp8_kernels
+
+// --- fp8_layout ---
+
+// Le noyau de mise en page du SPAN entier en FP8, commun au réseau FP8 (nets/span/fp8_64.cu) et au réseau de
+// référence FP16 (nets/span/ref.cu) : dégroupage 2×2. DepthToSpace est fondu à l'épilogue de to_pixel dans le
+// premier (étape 3.4a) et reste un noyau à part dans la seconde. Dans un espace de noms anonyme, pour
+// que chaque unité de compilation garde les siens.
+
+namespace kirari::gpu::cuda {
+namespace {
+
+// Mémoire d'appareil possédée.
+class Device {
+ public:
+  Device() = default;
+  Device(const Device&) = delete;
+  Device& operator=(const Device&) = delete;
+  Device(Device&& other) noexcept : ptr_(std::exchange(other.ptr_, nullptr)) {}
+  Device& operator=(Device&& other) noexcept {
+    if (this != &other) {
+      reset();
+      ptr_ = std::exchange(other.ptr_, nullptr);
+    }
+    return *this;
+  }
+  ~Device() { reset(); }
+  void reset() {
+    if (ptr_ != nullptr) cudaFree(ptr_);
+    ptr_ = nullptr;
+  }
+  cudaError_t reserve(std::size_t bytes) {
+    reset();
+    const cudaError_t error = cudaMalloc(&ptr_, bytes);
+    if (error != cudaSuccess) ptr_ = nullptr;
+    return error;
+  }
+  cudaError_t upload(const void* host, std::size_t bytes) {
+    const cudaError_t error = reserve(bytes);
+    return error != cudaSuccess ? error : cudaMemcpy(ptr_, host, bytes, cudaMemcpyHostToDevice);
+  }
+  template <class T>
+  const T* as() const {
+    return static_cast<const T*>(ptr_);
+  }
+  void* get() const { return ptr_; }
+
+ private:
+  void* ptr_ = nullptr;
+};
+
+// Dégroupage : NCHW FP16 3×H×W -> NHWC 16 canaux à demi-résolution (canal = c·4 + a·2 + b ; 12 à 15 nuls).
+__global__ void unshuffle_kernel(const __half* in, __half* out, int height, int width) {
+  const int w = width / 2;
+  const int idx = static_cast<int>(blockIdx.x * blockDim.x + threadIdx.x);
+  if (idx >= (height / 2) * w) return;
+  const int y = idx / w, x = idx % w;
+  __half v[16];
+#pragma unroll
+  for (int c = 0; c < 3; ++c)
+#pragma unroll
+    for (int a = 0; a < 2; ++a)
+#pragma unroll
+      for (int b = 0; b < 2; ++b)
+        v[c * 4 + a * 2 + b] =
+            in[(static_cast<size_t>(c) * static_cast<size_t>(height) + static_cast<size_t>(2 * y + a)) *
+                   static_cast<size_t>(width) +
+               static_cast<size_t>(2 * x + b)];
+#pragma unroll
+  for (int i = 12; i < 16; ++i) v[i] = __float2half(0.F);
+  uint4* o = reinterpret_cast<uint4*>(out + static_cast<size_t>(idx) * 16);
+  o[0] = *reinterpret_cast<uint4*>(&v[0]);
+  o[1] = *reinterpret_cast<uint4*>(&v[8]);
+}
+
+}  // namespace
+}  // namespace kirari::gpu::cuda
