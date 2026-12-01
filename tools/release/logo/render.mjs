@@ -1,26 +1,18 @@
 // Rend kirari.svg en kirari.png (256 px, Linux) et kirari.ico (16 à 256 px, Windows, images PNG dedans).
-// Demande Playwright avec son Chromium : node tools/release/logo/render.mjs
-import { readFileSync, writeFileSync } from "node:fs";
+// Demande rsvg-convert. Lancer node tools/release/logo/render.mjs.
+import { execFileSync } from "node:child_process";
+import { writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { createRequire } from "node:module";
 
-const { chromium } = createRequire(import.meta.url)("playwright");
 const ici = dirname(fileURLToPath(import.meta.url));
 const release = dirname(ici);
 const tailles = [16, 24, 32, 48, 64, 128, 256];
-const svg = readFileSync(join(ici, "kirari.svg"), "utf8");
-
-const navigateur = await chromium.launch();
-const page = await navigateur.newPage();
-const images = [];
-for (const t of tailles) {
-  await page.setViewportSize({ width: t, height: t });
-  await page.setContent(
-    "<style>html,body{margin:0;background:transparent}svg{display:block;width:100vw;height:100vh}</style>" + svg);
-  images.push(await page.screenshot({ omitBackground: true }));
-}
-await navigateur.close();
+const svg = join(ici, "kirari.svg");
+const images = tailles.map((t) =>
+  execFileSync("rsvg-convert", ["--width", String(t), "--height", String(t), svg], {
+    stdio: ["ignore", "pipe", "inherit"],
+  }));
 
 writeFileSync(join(release, "linux", "kirari.png"), images.at(-1));
 
