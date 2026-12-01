@@ -24,7 +24,6 @@
 #include "app/play/shot_plan.h"
 #include "core/auto_rate.h"
 #include "core/free_rate.h"
-#include "core/steady_rate.h"
 #include "core/vblank_clock.h"
 #include "core/vsync_phase.h"
 #include "gpu/kernel_ops.h"
@@ -145,7 +144,6 @@ class LiveSettings {
     const std::scoped_lock lock(mutex_);
     if (auto_on_) auto_.settle(now_us);
     if (free_on_) free_.settle(now_us);
-    if (steady_on_) steady_.settle(now_us);
     restarts_.fetch_add(1, std::memory_order_relaxed);  // motion_cut.h : ni retard ni rattrapage
   }
   // gpu : la paire de l'image `id` crée `images` images ; `lead_us` : l'attente de ses mesures avant
@@ -250,39 +248,6 @@ class LiveSettings {
     const std::scoped_lock lock(mutex_);
     return free_on_;
   }
-  // Rapide à pas constant (--fast-steady, chantier 7.7, core/steady_rate.h) : dans le mode Rapide, N images
-  // par source, constant dans un plan, à la place de la grille libre. `display` : l'écran (VRR ou fréquence
-  // fixe, sa fréquence ou le plafond) ; sans a priori, N part de 1 et s'amorce sur les premières paires.
-  // `prior` : la droite a priori t(n) = a + b·n (banc, profil) ; nulle : l'amorçage sur les premières paires.
-  void set_steady(bool on, const core::FreeDisplay& display, double source_fps, core::CostLine prior = {}) {
-    const std::scoped_lock lock(mutex_);
-    if (on && (!steady_on_ || display.vrr != steady_display_.vrr || display.hz != steady_display_.hz ||
-               display.cap_hz != steady_display_.cap_hz || source_fps != steady_fps_)) {
-      steady_.configure({}, display, source_fps);
-      if (prior.a > 0.0 || prior.b > 0.0) steady_.prior(prior);
-      steady_display_ = display;
-      steady_fps_ = source_fps;
-    }
-    steady_on_ = on;
-  }
-  bool steady_active() const {
-    const std::scoped_lock lock(mutex_);
-    return free_on_ && steady_on_;
-  }
-  // gpu : N pour la paire préparée maintenant.
-  core::Ratio steady_factor() const {
-    const std::scoped_lock lock(mutex_);
-    return steady_on_ ? steady_.factor() : core::Ratio{1, 1};
-  }
-  // gpu : une coupe de scène vue sur la paire ; N repart de l'a priori corrigé.
-  void free_cut(std::int64_t now_us) {
-    const std::scoped_lock lock(mutex_);
-    if (free_on_ && steady_on_) steady_.scene_cut(now_us);
-  }
-  core::SteadyInfo steady_info() const {
-    const std::scoped_lock lock(mutex_);
-    return steady_.info();
-  }
   // gpu : les images planifiées par la paire préparée.
   void free_produced(int images, std::int64_t now_us) {
     const std::scoped_lock lock(mutex_);
@@ -292,8 +257,6 @@ class LiveSettings {
   void free_missed(std::int64_t now_us, std::int64_t lost) {
     const std::scoped_lock lock(mutex_);
     if (free_on_) free_.missed(now_us, lost);
-    if (free_on_ && steady_on_ && lost > 0)
-      steady_.lost(now_us, static_cast<int>(std::min<std::int64_t>(lost, 1000)));
   }
   // gpu : l'écart de service de la prochaine paire, en temps réel (0 : pas de mesure), et l'écart minimal.
   // `heavy` : la paire est annoncée en mouvement fort.
@@ -315,16 +278,12 @@ class LiveSettings {
   }
   // measured : la grille des vblanks du retour de présentation (Screen::vblank_grid, 6.8), qui prime sur la
   // phase estimée des présentations.
-  // `display_gpu_us` (7.3) : le temps GPU de toutes les passes de l'écran pour cette image (0 : inconnu),
-  // le d du Rapide à pas constant, lissé à 0,1 (core/steady_rate.h).
   // `vsync_us` : un vsync vu à cette présentation (ScreenTiming::vsync_us) ; 0 : aucun, la phase estimée ne
   // bouge pas.
-  void vsync_note(std::int64_t vsync_us, std::optional<core::VblankGrid> measured = std::nullopt,
-                  std::int64_t display_gpu_us = 0) {
+  void vsync_note(std::int64_t vsync_us, std::optional<core::VblankGrid> measured = std::nullopt) {
     const std::scoped_lock lock(mutex_);
     if (free_on_ && vsync_us > 0) vsync_.note(vsync_us);
     measured_ = measured;
-    if (steady_on_ && display_gpu_us > 0) steady_.display_cost(display_gpu_us);
   }
   // gpu : la période de l'écran et un instant hôte où l'image choisie au vsync le plus proche de `host_us`
   // est celle dont le pts tombe pile sur la grille (période 0 : pas de grille ou phase inconnue).
@@ -462,10 +421,6 @@ class LiveSettings {
   std::int64_t vsync_delay_us_ = 0;
   std::optional<core::VblankGrid> measured_;
   core::FreeRate free_;
-  bool steady_on_ = false;
-  core::SteadyRate steady_;
-  core::FreeDisplay steady_display_;
-  double steady_fps_ = 0.0;
   std::int64_t frame_done_us_ = 0;
   struct Expected {
     std::uint32_t id = 0;
@@ -499,7 +454,6 @@ class LiveSettings {
         free_.starved(done_us, e.heavy);
       }
     }
-    if (free_on_ && steady_on_) steady_.pair_cost(computed, e.busy_us + e.lead_us, done_us);
     previous_done_us_ = done_us;
     e = Expected{};
   }

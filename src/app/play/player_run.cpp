@@ -493,9 +493,6 @@ std::expected<std::optional<Reopen>, Refusal> run_chain(Player& p, PlaySettings 
             ? std::llround(1e6 / (vsync ? limit_hz : limit_hz * (1.0 - p.options.vrr_margin_pct / 100.0)))
             : 0,
         host_now_us());
-    chain.live.set_steady(free && p.options.fast_steady,
-                          {.vrr = vrr_armed, .hz = vrr_armed ? limit_hz : known_hz, .cap_hz = cap_hz},
-                          fps_of(video.frame_rate));
     chain.live.set_vsync(vsync ? refresh_us : 0, session.visible_delay_us());
   };
   apply_auto();
@@ -683,8 +680,7 @@ std::expected<std::optional<Reopen>, Refusal> run_chain(Player& p, PlaySettings 
     }
     // La phase des vsyncs ne se nourrit que d'un vsync vu (acquisition qui a attendu l'écran), jamais de
     // l'heure de la présentation, que la boucle a elle-même choisie (A12-03).
-    if (*record && (*record)->fresh)
-      chain.live.vsync_note((*record)->vsync_us, out.vblank_grid(), (*record)->display_gpu_us);
+    if (*record && (*record)->fresh) chain.live.vsync_note((*record)->vsync_us, out.vblank_grid());
     if (*record && stats_sink) stats_sink->add(**record, host_now_us());
     // Rien de présenté (rien n'a changé, ou fenêtre cachée) : la FIFO n'impose pas le rythme. En
     // lecture, la boucle dort jusqu'à l'échéance de l'image suivante (Session::idle_wait_us) ; en pause,

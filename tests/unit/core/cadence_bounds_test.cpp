@@ -9,8 +9,6 @@
 #include "core/free_grid.h"
 #include "core/free_rate.h"
 #include "core/pacing.h"
-#include "core/steady_grid.h"
-#include "core/steady_rate.h"
 
 using namespace kirari;
 using namespace kirari::core;
@@ -46,20 +44,6 @@ TEST_CASE("B12-02 : sur la fréquence mesurée, le facteur exact se cale", "[cor
     INFO("facteur " << factor.num << "/" << factor.den);
     CHECK(vsync_lock(164.78, kFps * factor.value()).has_value());
   }
-}
-
-TEST_CASE("B12-03 : le pas constant ne propose rien que la grille refuse", "[core][cadence_bounds]") {
-  SteadyRate rate;
-  rate.configure(FreeParams{}, FreeDisplay{.vrr = true, .hz = 360.0}, kFps);
-  rate.prior(CostLine{.a = 500.0, .b = 1000.0});  // GPU rapide : tout tient dans le budget
-  INFO("facteur choisi " << rate.factor().num << "/" << rate.factor().den);
-  CHECK(rate.factor().value() > 1.0);
-  CHECK(rate.factor().value() <= static_cast<double>(kMaxInstantsPerPair));
-  SteadyGrid grid;
-  std::size_t images = 0;
-  for (std::uint32_t i = 0; i < 20; ++i)
-    images += grid.push(src(i + 1, static_cast<std::int64_t>(i) * 41'708), rate.factor()).instants().size();
-  CHECK(images > 150);  // 19 paires à 10 images ; 20 (la source seule) avant la correction
 }
 
 TEST_CASE("B12-04 : sur écran fixe, une source juste avant un vsync est montrée telle quelle",

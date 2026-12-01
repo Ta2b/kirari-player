@@ -1,5 +1,8 @@
 # 0010 — Rapide à pas constant par plan
 
+**Remplacée** (1er décembre 2026) : la cadence Stable de la grille libre (#1015) tient le même rôle sans grille à
+part ; l'essai `--fast-steady` et son code sont retirés ([ADR 0017](0017-runtime-et-arborescence.md)).
+
 ## Contexte
 Le mode Rapide (ADR 0003, `docs/auto-libre.md`) place chaque instant de sortie là où le GPU sera prêt
 (`core/free_grid.h`). Le débit suit le GPU au plus près, mais les intervalles entre images varient d'une paire à

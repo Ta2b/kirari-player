@@ -22,11 +22,10 @@ std::int64_t planned_gap(std::int64_t before_us, std::int64_t pts_us) {
 
 }  // namespace
 
-void UpscaleStage::resync_grids(bool unrun, bool free_mode, bool steady) {
+void UpscaleStage::resync_grids(bool unrun, bool free_mode) {
   if (!unrun) return;
   if (cadence_) cadence_->resync();
   if (free_mode) free_grid_.resync();
-  if (steady) steady_grid_.resync();
 }
 
 // Rapide libre : main compte un instant sauté ou jeté comme manqué, jamais l'écart voulu par la grille (un
@@ -77,10 +76,9 @@ bool UpscaleStage::instant_late(const DecodedFrame& frame, std::uint32_t output,
 // Une paire du Rapide à une image. Réduite à sa source par le pas seul (FreeGrid::starved), elle fait
 // redescendre l'estimation du temps de service, que plus rien ne mesure. Une image interpolée et calculée se
 // mesure. Toute autre image seule (coupe, dessin tenu, copie d'une pose) ne dit rien.
-void UpscaleStage::expect_pair(std::uint32_t id, int written, std::int64_t lead_us, bool free, bool steady,
-                               bool runs) {
+void UpscaleStage::expect_pair(std::uint32_t id, int written, std::int64_t lead_us, bool free, bool runs) {
   LonePair lone = LonePair::Source;
-  if (free && !steady && free_grid_.starved()) {
+  if (free && free_grid_.starved()) {
     lone = LonePair::Starved;
   } else if (runs && outputs_ == 1 && intermediates_ == 1 && !copy_pair_) {
     lone = LonePair::Interpolated;
