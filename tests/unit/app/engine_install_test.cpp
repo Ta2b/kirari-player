@@ -507,8 +507,8 @@ TEST_CASE("Paquet TensorRT du script : installation réelle en lien direct", "[.
   CHECK(fs::exists(target / "libnvinfer.so.11"));
   CHECK(fs::exists(target / "libnvinfer_plugin.so.11"));
   CHECK(fs::exists(target / "libnvonnxparser.so.11"));
-  CHECK(fs::exists(target / "libnvinfer_builder_resource_sm89.so.11.3.0"));
-  CHECK_FALSE(fs::exists(target / "libnvinfer_builder_resource_sm120.so.11.3.0"));
+  CHECK(fs::exists(target / "libnvinfer_builder_resource_sm89.so.11.5.0"));
+  CHECK_FALSE(fs::exists(target / "libnvinfer_builder_resource_sm120.so.11.5.0"));
   CHECK(fs::exists(target / "libnvrtc.so.13"));
   CHECK(fs::exists(target / "trtexec"));
   if (const std::string keep = env_text("KIRARI_PACKAGE_KEEP"); !keep.empty())

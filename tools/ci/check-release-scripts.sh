@@ -22,7 +22,8 @@ expect() {  # attendu (0|1) description message-attendu commande…   (message v
     echo "ok : $what"
   fi
 }
-engine() { printf '\n[[engine]]\nid = "tensorrt"\nplatform = "%s"\nurl = "https://github.com/o/r/releases/download/%s/m.tar.gz"\nsha256 = "%s"\nsize = %s\n' "$1" "$2" "$3" "$4"; cat "$R/nvidia-vendor/tensorrt-$1-x64.lock"; }
+trt_version="$(sed -n 's/^TENSORRT_LIBS_VERSION=//p' "$R/versions.env")"
+engine() { printf '\n[[engine]]\nid = "tensorrt"\nplatform = "%s"\nurl = "https://github.com/o/r/releases/download/%s/m.tar.gz"\nsha256 = "%s"\nsize = %s\nversion = "%s"\n' "$1" "$2" "$3" "$4" "$trt_version"; cat "$R/nvidia-vendor/tensorrt-$1-x64.lock"; }
 
 # B51-01 : l'index du jour nomme les paquets embarqués ; un ancien index joint ne passe plus devant.
 { echo 'version = 1'; engine linux trt-NEW aaa 1; } > linux.lock
@@ -37,7 +38,7 @@ expect 0 "index d'après les paquets embarqués" "" env KIRARI_RELEASE_REPO=o/r 
 grep -qx 'tag = "v1.0.0"' index.lock && echo "ok : l'index porte son étiquette" || { echo "ÉCHEC : étiquette absente de l'index" >&2; fail=1; }
 "$R/nvidia-index.sh" stale.lock joint.lock linux.lock windows.lock >/dev/null
 expect 1 "un ancien index joint qui gagnerait est refusé" "ne nomme pas le paquet TensorRT" env KIRARI_RELEASE_REPO=o/r "$R/check-nvidia-index.sh" stale.lock linux.lock windows.lock
-sed 's/packed_size = 805470/packed_size = 805471/' index.lock > bad-builder.lock
+sed '0,/packed_size = 903518/s//packed_size = 903519/' index.lock > bad-builder.lock
 expect 1 "l'index signé ne peut substituer le constructeur" "constructeur trtexec absent ou différent" env KIRARI_RELEASE_REPO=o/r "$R/check-nvidia-index.sh" bad-builder.lock linux.lock windows.lock
 
 # B51-16 : la lecture par plage des roues de NVIDIA, sans réseau.
@@ -131,10 +132,10 @@ tar -C deb-root -cJf data.tar.xz ./usr/bin/trtexec
 ar r preflight.deb data.tar.xz >/dev/null 2>&1
 raw_sha="$(sha256sum deb-root/usr/bin/trtexec | cut -d' ' -f1)"
 deb_sha="$(sha256sum preflight.deb | cut -d' ' -f1)"
-printf 'TENSORRT_LIBS_VERSION=11.3.0.99\nCUDA_REDIST_SERIES=13.4\nTENSORRT_LINUX_BUILDER_URL=https://example.invalid/raw.deb\nTENSORRT_LINUX_BUILDER_ARCHIVE_SIZE=%s\nTENSORRT_LINUX_BUILDER_ARCHIVE_SHA256=%s\nTENSORRT_LINUX_BUILDER_SHA256=%s\n' \
+printf 'TENSORRT_LIBS_VERSION=11.5.0.63\nCUDA_REDIST_SERIES=13.5\nTENSORRT_LINUX_BUILDER_URL=https://example.invalid/raw.deb\nTENSORRT_LINUX_BUILDER_ARCHIVE_SIZE=%s\nTENSORRT_LINUX_BUILDER_ARCHIVE_SHA256=%s\nTENSORRT_LINUX_BUILDER_SHA256=%s\n' \
   "$(stat -c %s preflight.deb)" "$deb_sha" "$raw_sha" > preflight-repo/tools/release/versions.env
-printf '#define TRT_MAJOR_ENTERPRISE 11\n#define TRT_MINOR_ENTERPRISE 3\n#define TRT_PATCH_ENTERPRISE 0\n' > historical-sdk/include/NvInferVersion.h
-printf '#!/bin/bash\necho "Cuda compilation tools, release 13.4, V13.4.3"\n' > dummy-cuda/bin/nvcc
+printf '#define TRT_MAJOR_ENTERPRISE 11\n#define TRT_MINOR_ENTERPRISE 5\n#define TRT_PATCH_ENTERPRISE 0\n' > historical-sdk/include/NvInferVersion.h
+printf '#!/bin/bash\necho "Cuda compilation tools, release 13.5, V13.5.37"\n' > dummy-cuda/bin/nvcc
 printf '#!/bin/bash\nwhile [ "$#" -gt 0 ]; do if [ "$1" = -o ]; then cp "$PREFLIGHT_DEB" "$2"; exit; fi; shift; done\nexit 1\n' > preflight-bin/curl
 printf '#!/bin/bash\nfor arg in "$@"; do case "$arg" in *:/trtexec:ro) raw=${arg%%:/trtexec:ro}; [ "$(sha256sum "$raw" | cut -d\x27 \x27 -f1)" = "$PREFLIGHT_SHA" ] || exit 1; mounted=1;; KIRARI_TRTEXEC=/trtexec) configured=1;; esac; done\nif [ "${mounted:-0}" = 1 ] && [ "${configured:-0}" = 1 ]; then touch "$PREFLIGHT_MARKER"; fi\n' > preflight-bin/docker
 chmod +x dummy-cuda/bin/nvcc preflight-bin/{curl,docker}

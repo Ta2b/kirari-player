@@ -22,9 +22,10 @@ function New-Package([string]$Name, [string[]]$Files, [switch]$NoBuilder) {
   $sha = (Get-FileHash $archive -Algorithm SHA256).Hash.ToLower()
   $size = (Get-Item $archive).Length
   $url = "https://github.com/o/r/releases/download/v1.0.0/kirari-engine-tensorrt-windows-x64.tar.gz"
+  $version = (Select-String -Path "$PSScriptRoot/versions.env" -Pattern '^TENSORRT_LIBS_VERSION=(.+)$').Matches[0].Groups[1].Value
   Set-Content -Path (Join-Path $dir "engines.lock") -Value @(
     "version = 1", "", "[[engine]]", 'id = "tensorrt"', 'platform = "windows"', "url = `"$url`"", "sha256 = `"$sha`"",
-    "size = $size")
+    "size = $size", "version = `"$version`"")
   if (-not $NoBuilder) {
     Add-Content -Path (Join-Path $dir "engines.lock") -Value (@("") + (Get-Content "$PSScriptRoot/nvidia-vendor/tensorrt-windows-x64.lock"))
   }
@@ -59,7 +60,8 @@ function Expect-PlayerDependency([string]$Name, [string]$Import, [string]$Mode, 
   $trtexec = Join-Path $fixture "trtexec.exe"
   Set-Content $trtexec "constructeur fixture"
   $sha = (Get-FileHash $trtexec -Algorithm SHA256).Hash.ToLower()
-  Set-Content "$release/versions.env" @("TENSORRT_WINDOWS_BUILDER_SHA256=$sha", "TENSORRT_LIBS_VERSION=11.3.0.99")
+  $version = (Select-String -Path "$PSScriptRoot/versions.env" -Pattern '^TENSORRT_LIBS_VERSION=(.+)$').Matches[0].Groups[1].Value
+  Set-Content "$release/versions.env" @("TENSORRT_WINDOWS_BUILDER_SHA256=$sha", "TENSORRT_LIBS_VERSION=$version")
   Set-Content "$release/nvidia-vendor/tensorrt-windows-x64.lock" @('name = "trtexec.exe"', "sha256 = `"$sha`"")
   Set-Content "$backend/kirari_backend_tensorrt.dll" $sha
   Set-Content "$system/System32/kernel32.dll" "système"

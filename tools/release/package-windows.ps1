@@ -192,7 +192,7 @@ if ($Cuda -eq "ON") {
     python "$Root/tools/release/make_prebuilt_bundle.py" stage --source $env:KIRARI_PREBUILT_BUNDLE_DIR --tag "v$Version$Suffix" --out (Join-Path $dir "prebuilt")
     if ($LASTEXITCODE -ne 0) { throw "paquet de plans TensorRT préconstruits" }
   }
-  # La version entière de TensorRT (11.3.0.99), celle de versions.env : jamais le seul numéro majeur, ni la version
+  # La version entière de TensorRT (11.5.0.63), celle de versions.env : jamais le seul numéro majeur, ni la version
   # du lecteur par défaut (A28-09). Elle nomme le dossier d'installation.
   $trtVersion = (Select-String -Path "$PSScriptRoot/versions.env" -Pattern '^TENSORRT_LIBS_VERSION=(.+)$').Matches[0].Groups[1].Value
   if (-not $trtVersion) { throw "TENSORRT_LIBS_VERSION absent de versions.env" }
