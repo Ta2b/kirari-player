@@ -4,7 +4,7 @@
 
 #include <cstddef>
 
-#include "gpu/nvidia/span_fp8_net.h"
+#include "gpu/nvidia/nets/span/net.h"
 #include "gpu/span_fp8/package.h"
 
 namespace kirari::gpu::cuda {

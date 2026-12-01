@@ -1,5 +1,5 @@
 // Backend construit sans noyaux SPAN personnalisés. La chaîne choisit les autres voies TensorRT.
-#include "gpu/nvidia/span_fp8_net.h"
+#include "gpu/nvidia/nets/span/net.h"
 
 namespace kirari::gpu::cuda {
 

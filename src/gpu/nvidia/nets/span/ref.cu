@@ -1,7 +1,7 @@
-// Le SPAN entier en FP16 : voir span_fp8_ref.h. Le graphe est celui de span_fp8_net.cu, sans quantification :
-// les convolutions sont les mêmes lancements CUTLASS (entrée FP16, accumulation FP32), la fin de bloc est un
-// noyau simple (convolution 1×1 d'attention, tanh, saut, produit), et chaque tenseur à calibrer a son noyau
-// de maximum.
+// Le SPAN entier en FP16 : voir nets/span/ref.h. Le graphe est celui de nets/span/fp8_64.cu, sans
+// quantification : les convolutions sont les mêmes lancements CUTLASS (entrée FP16, accumulation FP32), la
+// fin de bloc est un noyau simple (convolution 1×1 d'attention, tanh, saut, produit), et chaque tenseur à
+// calibrer a son noyau de maximum.
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -12,9 +12,8 @@
 #include <string>
 #include <utility>
 
-#include "gpu/nvidia/span_fp8_kernels.cuh"
-#include "gpu/nvidia/span_fp8_layout.cuh"
-#include "gpu/nvidia/span_fp8_ref.h"
+#include "gpu/nvidia/nets/span/fp8.cuh"
+#include "gpu/nvidia/nets/span/ref.h"
 
 namespace kirari::gpu::cuda {
 namespace {
