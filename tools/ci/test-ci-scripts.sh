@@ -55,4 +55,22 @@ script="$(repo cd check-comments.sh '// le 12/11/2026')"
 expect 1 "check-comments : jj/mm/aaaa refusé" "commentaire avec un nom ou une date" "$script"
 script="$(repo cn check-comments.sh '// exemple de format : 2027-02-27')"
 expect 0 "check-comments : un exemple de format passe" "" "$script"
+# Une branche qui touche src/gpu cite une mesure dans un message de commit.
+pr_repo() {  # nom message-du-commit-de-branche
+  local dir="$work/$1"
+  mkdir -p "$dir/tools/ci" "$dir/src/gpu"
+  cp "$here/check-pr-mesure.sh" "$dir/tools/ci/"
+  git -C "$dir" init -q -b main
+  printf 'int a;\n' > "$dir/src/gpu/k.cpp"
+  git -C "$dir" add -A && git -C "$dir" -c user.name=t -c user.email=t@t commit -q -m base
+  git -C "$dir" checkout -q -b essai
+  printf 'int b;\n' > "$dir/src/gpu/k.cpp"
+  git -C "$dir" -c user.name=t -c user.email=t@t commit -q -am "$2"
+  echo "$dir"
+}
+dir="$(pr_repo ms "Accélère le noyau")"
+expect 1 "check-pr-mesure : src/gpu sans mesure refusé" "sans mesure citée" \
+  bash -c "cd '$dir' && KIRARI_BASE_REF=main tools/ci/check-pr-mesure.sh"
+dir="$(pr_repo mo "Accélère le noyau : 1,42 → 1,15 ms au banc")"
+expect 0 "check-pr-mesure : une mesure citée passe" "" bash -c "cd '$dir' && KIRARI_BASE_REF=main tools/ci/check-pr-mesure.sh"
 exit "$fail"
