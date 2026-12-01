@@ -1,4 +1,4 @@
-<img src="tools/release/linux/kirari.png" alt="" width="96" align="right">
+<img src="tools/release/linux/kirari.png" alt="Logo Kirari Lumière" width="96" align="right">
 
 # Kirari Player
 
