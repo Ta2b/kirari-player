@@ -16,13 +16,15 @@
 
 #include "gpu/nvidia/cuda_status.h"
 #include "gpu/nvidia/gmfss_mix.h"
-#include "gpu/nvidia/tfix_fused_engine.h"
-#include "gpu/nvidia/tfix_fused_kernels.h"
+#include "gpu/nvidia/nets/tfix/tfix_fused_engine.h"
+#include "gpu/nvidia/nets/tfix/tfix_fused_kernels.h"
 #include "gpu/nvidia/verdict/fused_trial_refusal.h"
 #include "gpu/nvidia/verdict/gmfss_trial.h"
 
 namespace kirari::gpu::cuda {
 namespace {
+
+// --- Tailles et sommes ---
 
 int work(int net, bool half) {
   return half ? 2 * net : net;
@@ -50,6 +52,8 @@ const char* sums_name(RifeNativeSums sums) {
 // Le temps d'une passe, TensorRT puis natif ; pass(0) met en file une passe TensorRT, pass(1) une native.
 // La marge que le natif doit prendre sur TensorRT, en pour cent, pour le journal.
 constexpr double kGainPercent = gmfss_mix::kMinGain * 100.0;
+
+// --- Chronométrage ---
 
 struct Speed {
   double trt = 0.0;
@@ -88,6 +92,8 @@ std::expected<Speed, Refusal> window_speed(cudaStream_t stream,
 }
 
 // Le canal c de l'image r de la fenêtre au point (x, y), de 0 à 1.
+// --- Entrée de test ---
+
 float drawing(int x, int y, int c, int r) {
   const auto fx = static_cast<float>(x - 2 * (r - kernels::kTfixCenter));
   const auto fy = static_cast<float>(y - (r - kernels::kTfixCenter));
@@ -133,6 +139,8 @@ double psnr(const std::vector<float>& want, const std::vector<float>& got, std::
   const double mse = sum / static_cast<double>(std::max<std::size_t>(end - begin, 1));
   return mse == 0.0 ? 200.0 : 10.0 * std::log10(peak * peak / mse);
 }
+
+// --- Relectures et fenêtre d'essai ---
 
 std::unexpected<Refusal> failed(cudaError_t error, const char* step) {
   return std::unexpected(trial_cuda_refusal(error, std::format("TemporalFix natif : essai ({})", step)));
@@ -221,6 +229,8 @@ std::expected<TrialWindow, Refusal> trial_window(FusedScratch& scratch, int h, i
 }  // namespace
 
 // --- L'encodeur ---
+
+// --- L'essai de l'encodeur ---
 
 std::expected<std::vector<float>, Refusal> TfixEncoderEngine::trial_traits(
     cudaStream_t stream, const std::shared_ptr<SharedActivations>& shared, const Tensor& input,
@@ -328,6 +338,8 @@ std::expected<std::string, Refusal> TfixEncoderEngine::try_native(
 }
 
 // --- La fenêtre ---
+
+// --- L'essai de la fenêtre ---
 
 std::expected<void, Refusal> TfixWindowEngine::use_native(bool on,
                                                           const std::shared_ptr<SharedActivations>& shared) {

@@ -8,8 +8,8 @@
 #include <iterator>
 
 #include "core/utf8_path.h"
+#include "gpu/nvidia/nets/tfix/tfix_fused_engine.h"
 #include "gpu/nvidia/tensorrt_backend.h"
-#include "gpu/nvidia/tfix_fused_engine.h"
 #include "gpu/nvidia/verdict/fused_trial_refusal.h"
 #include "prepare/model_source.h"
 #include "prepare/onnx_split.h"
@@ -20,7 +20,7 @@
 namespace kirari::gpu::cuda {
 namespace {
 
-// Le seuil de l'essai de TemporalFix natif contre TensorRT FP16 (docs/tfix-natif.md) ; la séance vise 50 dB.
+// Le seuil de l'essai de TemporalFix natif contre TensorRT FP16 (docs/tfix-natif.md).
 constexpr double kNativeMinDb = 45.0;
 
 // Les couches des morceaux que nomme le manifeste (le même découpage que les moteurs TensorRT), vérifiés par
