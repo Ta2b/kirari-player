@@ -6,7 +6,7 @@
 #include <optional>
 #include <span>
 
-#include "gpu/nvidia/ring_slot.h"
+#include "gpu/nvidia/io/ring_slot.h"
 #include "gpu/nvidia/span_fp8_engine.h"
 #include "gpu/nvidia/tensorrt_backend.h"
 #include "gpu/span_fp8/package.h"

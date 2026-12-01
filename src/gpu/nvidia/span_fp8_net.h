@@ -13,7 +13,7 @@
 #include <memory>
 #include <string>
 
-#include "gpu/nvidia/ring_surface.h"
+#include "gpu/nvidia/io/ring_surface.h"
 #include "kernels/spec/span_tiles.h"
 
 namespace kirari::gpu::cuda {

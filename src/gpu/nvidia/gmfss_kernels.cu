@@ -9,7 +9,7 @@
 #include <string_view>
 
 #include "gpu/nvidia/gmfss_kernels.h"
-#include "gpu/nvidia/pixel_kernels.cuh"
+#include "gpu/nvidia/io/pixel_kernels.cuh"
 #include "gpu/nvidia/warp_lib.cuh"
 #include "kernels/spec/gmfss.h"
 

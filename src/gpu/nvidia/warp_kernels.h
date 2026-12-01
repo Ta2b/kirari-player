@@ -8,7 +8,7 @@
 #include <cstddef>
 #include <cuda_runtime_api.h>
 
-#include "gpu/nvidia/ring_surface.h"
+#include "gpu/nvidia/io/ring_surface.h"
 
 namespace kirari::gpu::cuda {
 

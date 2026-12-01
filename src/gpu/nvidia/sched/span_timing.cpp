@@ -1,4 +1,4 @@
-#include "gpu/nvidia/span_timing.h"
+#include "gpu/nvidia/sched/span_timing.h"
 
 #include <algorithm>
 #include <array>

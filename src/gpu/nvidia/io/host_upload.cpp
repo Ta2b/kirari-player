@@ -1,10 +1,10 @@
-#include "gpu/nvidia/host_upload.h"
+#include "gpu/nvidia/io/host_upload.h"
 
 #include <cstring>
 #include <format>
 
 #include "gpu/nvidia/cuda_status.h"
-#include "gpu/nvidia/gpu_timing.h"
+#include "gpu/nvidia/sched/gpu_timing.h"
 
 namespace kirari::gpu::cuda {
 namespace {

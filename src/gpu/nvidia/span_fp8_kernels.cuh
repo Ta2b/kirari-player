@@ -19,8 +19,8 @@
 #include "cutlass/cutlass.h"
 #include "cutlass/epilogue/thread/linear_combination.h"
 #include "cutlass/numeric_types.h"
-#include "gpu/nvidia/pixel_kernels.cuh"
-#include "gpu/nvidia/ring_surface.h"
+#include "gpu/nvidia/io/pixel_kernels.cuh"
+#include "gpu/nvidia/io/ring_surface.h"
 
 namespace kirari::gpu::cuda::span_fp8_kernels {
 

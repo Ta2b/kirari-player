@@ -1,17 +1,17 @@
 # kirari_backend_tensorrt.so : le backend TensorRT (gpu/backend.h), chargé à l'exécution.
 # Il emporte prepare (constructeur trtexec) et sa propre copie de spdlog ; ses symboles
 # restent cachés, sauf les trois points d'entrée.
-add_library(kirari_backend_tensorrt_kernels STATIC deband_kernels.cu drba_fused_kernels.cu drba_tail_native.cu drba_coarse_native.cu drba_encoder_batch.cu export_kernels.cu
+add_library(kirari_backend_tensorrt_kernels STATIC io/deband_kernels.cu drba_fused_kernels.cu drba_tail_native.cu drba_coarse_native.cu drba_encoder_batch.cu io/export_kernels.cu
   gmflow_attention_net.cu gmflow_backbone_net.cu gmflow_convex_kernels.cu gmflow_convex_net.cu gmflow_global_kernels.cu gmflow_local_kernels.cu
   gmflow_mlp_net.cu gmflow_scale_kernels.cu gmfss_conv_plan.cu gmfss_conv_tune.cu gmfss_kernels.cu gmfss_splat_indexed.cu
   gmfss_ifnet_native.cu gmfss_native_net.cu gmfss_pair_flow_glue.cu gmfss_pair_native_net.cu rife_fused_kernels.cu rife_kernels.cu
   rife_native_bench.cu rife_native_finish.cu rife_native_glue.cu rife_native_net.cu rife_native_pick.cu
-  rife_native_weights.cu slice_kernels.cu stats_kernels.cu
+  rife_native_weights.cu io/slice_kernels.cu stats_kernels.cu
   tfix_blend_kernels.cu tfix_fused_kernels.cu tfix_head.cu tfix_native_net.cu warp_kernels.cu warp_lib.cu)
 target_include_directories(kirari_backend_tensorrt_kernels PRIVATE "${PROJECT_SOURCE_DIR}/src")
 target_link_libraries(kirari_backend_tensorrt_kernels PRIVATE kirari::dep::cudart)
 # -lineinfo pour ncu ; ptxas donne les registres de chaque noyau au journal de build, et un
-# débordement de registres en mémoire locale est une erreur (pixel_kernels.cuh) sous Linux, où le
+# débordement de registres en mémoire locale est une erreur (io/pixel_kernels.cuh) sous Linux, où le
 # PC de référence et la CI le vérifient ; le code de l'appareil est le même sous Windows, où les
 # en-têtes de MSVC que lit nvcc ne doivent pas arrêter la release.
 # Les avertissements du compilateur hôte : GCC et Clang sous Linux, MSVC sous Windows.
@@ -89,11 +89,11 @@ if(kirari_span_fp16)
 endif()
 
 add_library(kirari_backend_tensorrt MODULE
-  drba4k_guard.cpp drba_fused_engine.cpp drba_fused_native.cpp entry.cpp fused_graphs.cpp gmflow_pair_flow_net.cpp gmflow_transformer_net.cpp gmfss_fused_engine.cpp gmfss_fused_trial.cpp gmfss_pair_engine.cpp gmfss_pair_trial.cpp gmfss_trial.cpp gpu_timing.cpp host_upload.cpp ring_slot.cpp rife_fused_engine.cpp rife_fused_native.cpp
-  rife_native_mix.cpp rife_native_trial.cpp
-  ingest_chroma.cpp shared_activations.cpp span_fp8_check.cpp span_fp8_engine.cpp span_fp8_tiles.cpp tensorrt_backend.cpp tensorrt_export.cpp tensorrt_kernels.cpp
-  tensorrt_gmfss.cpp tensorrt_gmfss_fused.cpp tensorrt_gmfss_pair.cpp tensorrt_lanes.cpp tensorrt_drba_fused.cpp tensorrt_rife.cpp tensorrt_rife_fused.cpp tensorrt_span_derive.cpp
-  span_timing.cpp tensorrt_span_fp8.cpp tensorrt_stats.cpp tensorrt_tfix_fused.cpp tensorrt_warp.cpp tfix_fused_engine.cpp tfix_fused_native.cpp
+  drba4k_guard.cpp drba_fused_engine.cpp drba_fused_native.cpp entry.cpp fused_graphs.cpp gmflow_pair_flow_net.cpp gmflow_transformer_net.cpp gmfss_fused_engine.cpp verdict/gmfss_fused_trial.cpp gmfss_pair_engine.cpp verdict/gmfss_pair_trial.cpp verdict/gmfss_trial.cpp sched/gpu_timing.cpp io/host_upload.cpp io/ring_slot.cpp rife_fused_engine.cpp rife_fused_native.cpp
+  rife_native_mix.cpp verdict/rife_native_trial.cpp
+  io/ingest_chroma.cpp shared_activations.cpp verdict/span_fp8_check.cpp span_fp8_engine.cpp span_fp8_tiles.cpp tensorrt_backend.cpp tensorrt_export.cpp tensorrt_kernels.cpp
+  tensorrt_gmfss.cpp tensorrt_gmfss_fused.cpp tensorrt_gmfss_pair.cpp sched/tensorrt_lanes.cpp tensorrt_drba_fused.cpp tensorrt_rife.cpp tensorrt_rife_fused.cpp tensorrt_span_derive.cpp
+  sched/span_timing.cpp tensorrt_span_fp8.cpp tensorrt_stats.cpp tensorrt_tfix_fused.cpp tensorrt_warp.cpp tfix_fused_engine.cpp tfix_fused_native.cpp
   trt_engine.cpp)
 target_include_directories(kirari_backend_tensorrt PRIVATE "${PROJECT_SOURCE_DIR}/src")
 target_link_libraries(kirari_backend_tensorrt PRIVATE
@@ -182,9 +182,9 @@ if(kirari_tensorrt_commands)
   add_dependencies(kirari_backend_tensorrt kirari_tensorrt_local_assets)
 endif()
 # L'empreinte des sources du RIFE natif (noyaux, réseau, essai) entre dans l'identité du verdict gardé de son
-# essai (rife_native_verdict.h) : des noyaux changés refont l'essai. Une source modifiée refait la configuration.
+# essai (verdict/rife_native_verdict.h) : des noyaux changés refont l'essai. Une source modifiée refait la configuration.
 file(GLOB kirari_rife_native_files CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/rife_*"
-  "${CMAKE_CURRENT_SOURCE_DIR}/warp_lib*")
+  "${CMAKE_CURRENT_SOURCE_DIR}/verdict/rife_*" "${CMAKE_CURRENT_SOURCE_DIR}/warp_lib*")
 list(SORT kirari_rife_native_files)
 set(kirari_rife_native_digest "")
 foreach(file ${kirari_rife_native_files})
@@ -200,6 +200,7 @@ set_property(SOURCE tensorrt_rife_fused.cpp APPEND PROPERTY
 file(GLOB kirari_gmfss_native_files CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/gmfss_*"
   "${CMAKE_CURRENT_SOURCE_DIR}/gmflow_*" "${CMAKE_CURRENT_SOURCE_DIR}/native_mix*"
   "${CMAKE_CURRENT_SOURCE_DIR}/native_sums*" "${CMAKE_CURRENT_SOURCE_DIR}/rife_native*"
+  "${CMAKE_CURRENT_SOURCE_DIR}/verdict/gmfss_*" "${CMAKE_CURRENT_SOURCE_DIR}/verdict/rife_native*"
   "${CMAKE_CURRENT_SOURCE_DIR}/conv_stream*" "${CMAKE_CURRENT_SOURCE_DIR}/tensorrt_gmfss_*"
   "${PROJECT_SOURCE_DIR}/src/prepare/gmfss_*")
 list(SORT kirari_gmfss_native_files)
@@ -214,7 +215,7 @@ foreach(file ${kirari_gmfss_native_files})
   set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${file}")
 endforeach()
 string(SHA256 kirari_gmfss_native_digest "${kirari_gmfss_native_digest}")
-set_property(SOURCE gmfss_trial.cpp APPEND PROPERTY
+set_property(SOURCE verdict/gmfss_trial.cpp APPEND PROPERTY
   COMPILE_DEFINITIONS KIRARI_GMFSS_NATIVE_SOURCES="${kirari_gmfss_native_digest}"
     KIRARI_GMFSS_NATIVE_CONFIG="$<CONFIG>")
 set_target_properties(kirari_backend_tensorrt PROPERTIES

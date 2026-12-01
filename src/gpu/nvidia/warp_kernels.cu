@@ -5,7 +5,7 @@
 #include <type_traits>
 
 #include "gpu/nvidia/bilinear.cuh"
-#include "gpu/nvidia/pixel_kernels.cuh"
+#include "gpu/nvidia/io/pixel_kernels.cuh"
 #include "gpu/nvidia/warp_kernels.h"
 #include "kernels/spec/poses.h"
 #include "kernels/spec/warp.h"
