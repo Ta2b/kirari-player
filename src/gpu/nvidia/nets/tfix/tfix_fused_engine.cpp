@@ -63,9 +63,12 @@ TfixPieceShapes tfix_piece_shapes(bool window, int piece, int h, int w) {
 }
 
 bool tfix_piece_matches(const TrtEngine& engine, const TfixPieceShapes& shapes) {
+  const auto pitch = [&](const Shape& shape) {
+    return shapes.hwc8 ? static_cast<int>((shape.dims[1] + 7) / 8 * 8) : 0;
+  };
   return engine.input_names().size() == 1 && engine.output_names().size() == 1 && engine.static_inputs() &&
          engine.input_shape(0) == shapes.input && engine.output_shape(0) == shapes.output &&
-         engine.input_pitch(0) == 0 && engine.output_pitch(0) == 0;
+         engine.input_pitch(0) == pitch(shapes.input) && engine.output_pitch(0) == pitch(shapes.output);
 }
 
 // --- L'encodeur ---
@@ -169,18 +172,25 @@ std::expected<std::unique_ptr<TfixWindowEngine>, Refusal> TfixWindowEngine::load
   for (int r = 0; r < kernels::kTfixFrames; ++r)
     engine->inputs_.push_back(prepare::feature_input_name(kFeatures, r));
   std::int64_t activation = 0;
+  // Les moteurs de la fenêtre, en plans (anciens moteurs, plans préconstruits) ou en HWC8 : la clé le dit.
+  engine->hwc8_ = key.hwc8;
+  const auto shapes = [&](int piece) {
+    TfixPieceShapes s = tfix_piece_shapes(true, piece, h, w);
+    s.hwc8 = key.hwc8;
+    return s;
+  };
   for (int b = 0; b < kernels::kTfixLevels; ++b) {
     const auto i = static_cast<std::size_t>(b);
-    auto block = load_piece(runtime, cache_dir, key.engines[i], tfix_piece_shapes(true, b, h, w), shared);
+    auto block = load_piece(runtime, cache_dir, key.engines[i], shapes(b), shared);
     if (!block) return std::unexpected(std::move(block.error()));
     activation = std::max(activation, (*block)->activation_bytes());
     engine->blocks_[i] = std::move(*block);
   }
-  auto conf = load_piece(runtime, cache_dir, key.engines[3], tfix_piece_shapes(true, 3, h, w), shared);
+  auto conf = load_piece(runtime, cache_dir, key.engines[3], shapes(3), shared);
   if (!conf) return std::unexpected(std::move(conf.error()));
   activation = std::max(activation, (*conf)->activation_bytes());
   engine->conf_ = std::move(*conf);
-  engine->layout_ = kernels::tfix_layout(h, w, key.half);
+  engine->layout_ = kernels::tfix_layout(h, w, key.half, engine->pixel());
   engine->trt_activation_ = activation;
   engine->own_activation_ = activation;
   engine->scratch_offset_ = engine->scratch_offset_for(*shared);
@@ -272,7 +282,7 @@ std::expected<void, Refusal> TfixWindowEngine::run(cudaStream_t stream,
   const auto at = [base](std::size_t elements) {
     return reinterpret_cast<std::uintptr_t>(base) + elements * 2U;
   };
-  const TfixShape shape = tfix_shape(h, w, half_, base, native_on_);
+  const TfixShape shape = tfix_shape(h, w, half_, base, pixel());
   const auto block = [&](int b) -> std::expected<void, Refusal> {
     const auto i = static_cast<std::size_t>(b);
     if (native_on_)
@@ -348,7 +358,7 @@ std::expected<void, Refusal> TfixWindowEngine::enqueue(cudaStream_t stream,
   const FusedGraphs::Key key{reinterpret_cast<std::uintptr_t>(arena->data()),
                              static_cast<std::uintptr_t>(arena->generation()),
                              scratch_offset_,
-                             native_on_ ? 1U : 0U,  // la disposition des tampons en dépend
+                             (native_on_ ? 1U : 0U) | (hwc8_ ? 2U : 0U),  // les noyaux et la disposition
                              0,
                              0,
                              0};

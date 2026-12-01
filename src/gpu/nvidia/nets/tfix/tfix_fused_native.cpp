@@ -344,7 +344,7 @@ std::expected<std::string, Refusal> TfixEncoderEngine::try_native(
 std::expected<void, Refusal> TfixWindowEngine::use_native(bool on,
                                                           const std::shared_ptr<SharedActivations>& shared) {
   native_on_ = on && native_ != nullptr;
-  layout_ = kernels::tfix_layout(height_, width_, half_, native_on_);
+  layout_ = kernels::tfix_layout(height_, width_, half_, pixel());
   // La zone de travail des noyaux s'ajoute aux activations : les tampons de la fenêtre montent au-dessus.
   own_activation_ = native_on_ ? std::max(trt_activation_, native_->workspace_bytes()) : trt_activation_;
   graphs_.clear();  // capturés sur l'autre disposition
@@ -377,8 +377,8 @@ std::expected<std::vector<float>, Refusal> TfixWindowEngine::trial_output(
     int channels;
     int ld;
     std::int64_t plane;
-  } parts[] = {{layout_.y[2], kernels::kTfixY, kernels::tfix_out_ld(kernels::kTfixY, native_on_), y2.plane()},
-               {layout_.conf_out, 1, kernels::tfix_out_ld(1, native_on_), l2.plane()}};
+  } parts[] = {{layout_.y[2], kernels::kTfixY, kernels::tfix_out_ld(kernels::kTfixY, pixel()), y2.plane()},
+               {layout_.conf_out, 1, kernels::tfix_out_ld(1, pixel()), l2.plane()}};
   for (const auto& part : parts) {
     const auto plane = static_cast<std::size_t>(part.plane);
     const auto ld = static_cast<std::size_t>(part.ld);
@@ -388,7 +388,7 @@ std::expected<std::vector<float>, Refusal> TfixWindowEngine::trial_output(
     for (std::size_t c = 0; c < size(part.channels); ++c)
       for (std::size_t k = 0; k < supports; ++k)
         for (std::size_t p = 0; p < plane; ++p)
-          result->push_back((*raw)[k * ld * plane + (native_on_ ? p * ld + c : c * plane + p)]);
+          result->push_back((*raw)[k * ld * plane + (pixel() ? p * ld + c : c * plane + p)]);
   }
   return result;
 }
