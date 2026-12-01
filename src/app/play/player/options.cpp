@@ -217,7 +217,7 @@ std::expected<RelaunchedFor, Refusal> relaunched_reason(std::string_view arg) {
   for (const RelaunchedFor known :
        {RelaunchedFor::GpuLost, RelaunchedFor::EngineUpdated, RelaunchedFor::Settings})
     if (reason == relaunched_name(known)) return known;
-  return refuse(RefusalCode::FieldOutOfRange, std::format("{}: gpu-lost or engine-updated", arg));
+  return refuse(RefusalCode::FieldOutOfRange, std::format("{}: gpu-lost, engine-updated or settings", arg));
 }
 
 // Les réglages fins : le peps du grade (--anime-*, en %) et la cadence haute (cadence_watch.h).
