@@ -3,7 +3,7 @@
 // sans tampon pleine taille entre les deux : une fois par tuile en mémoire partagée pour la tête (son flou
 // réduit à demi-résolution), une fois au pixel pour le mélange. Référence :
 // tools/temporalfix/fused_reference.py.
-#include "gpu/nvidia/tfix_fused.cuh"
+#include "gpu/nvidia/nets/tfix/tfix_fused.cuh"
 
 namespace kirari::gpu::cuda {
 namespace {

@@ -6,7 +6,7 @@
 #include <cuda_fp16.h>
 #include <cuda_runtime.h>
 
-#include "gpu/nvidia/tfix_fused_kernels.h"
+#include "gpu/nvidia/nets/tfix/tfix_fused_kernels.h"
 #include "gpu/nvidia/warp_lib.cuh"
 
 namespace kirari::gpu::cuda::tfix {

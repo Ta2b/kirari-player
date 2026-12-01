@@ -13,17 +13,19 @@
 #include <utility>
 #include <vector>
 
+#include "gpu/nvidia/nets/tfix/tfix_fused.cuh"
+#include "gpu/nvidia/nets/tfix/tfix_head.h"
+#include "gpu/nvidia/nets/tfix/tfix_native_net.h"
 #include "gpu/nvidia/rife_native_kernels.cuh"
 #include "gpu/nvidia/rife_native_plan.h"
-#include "gpu/nvidia/tfix_fused.cuh"
-#include "gpu/nvidia/tfix_head.h"
-#include "gpu/nvidia/tfix_native_net.h"
 #include "kernels/spec/tfix_fused.h"
 
 namespace kirari::gpu::cuda {
 namespace {
 
 namespace rn = rife_native;
+
+// --- Tampons et tailles ---
 
 constexpr int pad16(int c) {
   return (c + 15) / 16 * 16;
@@ -65,6 +67,8 @@ class Buffer {
 enum class Kind : std::uint8_t { kSame, kHalf, kImage };
 
 using Launch = void (*)(dim3 grid, int smem, cudaStream_t stream, const rn::BatchParams& p);
+
+// --- Choix et lancement des convolutions ---
 
 template <int Kc, int CT, int S, int Rows, rn::In I, rn::Acc A>
 void launch_one(dim3 grid, int smem, cudaStream_t stream, const rn::BatchParams& p) {
@@ -121,6 +125,8 @@ void launch_reduce(int width, int batch, cudaStream_t stream, const rn::BatchPar
 
 // Les traits de l'encodeur : sa dernière convolution (par pixel au pas 8, 4 canaux, ih × iw) agrandie à
 // h × w, Resize linéaire demi-pixel du graphe, en quatre plans.
+// --- Noyaux propres à TemporalFix ---
+
 __global__ void traits_kernel(const __half* in, int ih, int iw, __half* out, int h, int w) {
   const int x = static_cast<int>(blockIdx.x * blockDim.x + threadIdx.x);
   const int y = static_cast<int>(blockIdx.y * blockDim.y + threadIdx.y);
@@ -191,6 +197,8 @@ __global__ void __launch_bounds__(kSingleRow* kSingleRows)
                             (static_cast<long>(y) * width + x) * 8) = point;
 }
 
+// --- Couches et morceaux ---
+
 struct Layer {
   Kind kind = Kind::kSame;
   Launch launch = nullptr;
@@ -255,6 +263,8 @@ bool build_single(const Folded& folded, Layer& layer, std::string& error) {
     for (int c = 0; c < cin; ++c) taps[static_cast<std::size_t>(tap) * cin + c] = folded.weight(0, tap, c);
   return uploaded(layer.w.upload(taps.data(), taps.size() * sizeof(float)), error);
 }
+
+// --- Le réseau ---
 
 class Net final : public TfixNativeNet {
  public:
