@@ -114,11 +114,13 @@ responsabilité par fichier, sans limite de longueur.
 
 - **Construction** : une seule image de construction (Linux, CUDA, TensorRT, dépendances) pour la CI et les postes ;
   la même recette produit `linux-release`.
-- **Workflows** : 16 → 6 : `rules.yml` (règles), `ci.yml` (à la main, par parties), `release.yml` (Linux, Windows,
-  paquet TensorRT, garde et rapide en entrées ; remplace release-*, trt-package, release-guard), `veille.yml`
-  (deps-watch, vendor-watch, resign-manifest, CodeQL et fuzz en planifié), `qualite.yml` (GPU), et
-  `export-interpolation-models.yml` jusqu'à ce que l'export des modèles passe dans `tools/`. La garde de release
-  et les tâches de veille restent, regroupées et non supprimées.
+- **Workflows** : 16 → 12. `veille.yml` regroupe deps-watch, vendor-watch, resign-manifest, CodeQL et fuzz, une tâche
+  par job ; CodeQL et fuzz restent à la main. La famille de release garde ses fichiers (`release.yml` et
+  `release-rapide.yml` en entrées, `release-guard.yml`, `release-linux.yml`, `release-windows.yml`,
+  `trt-package.yml`, `release-macos.yml` en sommeil) : chacun est un workflow réutilisable à une seule
+  responsabilité, et aucun ne se vérifie sans release ; les fondre ne gagnerait qu'un risque sur la prochaine
+  release (révisé le 1er décembre 2026, première cible : 6). Restent `rules.yml`, `ci.yml`, `qualite.yml` et
+  `export-interpolation-models.yml` jusqu'à ce que l'export des modèles passe dans `tools/`.
 - **GPU en CI** : un runner auto-hébergé, seulement en `workflow_dispatch` ou `schedule`, jamais sur `pull_request`
   (dépôt public : un fork ne doit jamais exécuter de code sur le poste).
 - **Témoin** : captures nsys des quatre chaînes types (SPAN + RIFE, SPAN + TemporalFix + DistilDRBA, GMFSS,
