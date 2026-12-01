@@ -4,12 +4,13 @@
 // anneau trop court ou avec un SPAN par image créée (A08-03).
 #pragma once
 
+#include <cstddef>
 #include <cstdint>
 #include <optional>
 #include <string>
 
+#include "app/play/chain/plan/factor.h"
 #include "app/play/i18n/i18n.h"
-#include "app/play/player/options.h"
 #include "app/play/settings/settings.h"
 #include "core/types.h"
 #include "gpu/backend.h"
@@ -32,6 +33,8 @@ int order_factor(const PlaySettings& settings, double display_hz, double source_
 // mémoire vidéo d'une sortie 4K), 8 quand l'écran est inconnu. factor : Factor{} sans interpolation chargée.
 // Avec GMFSS, kGmfssRingSlots au moins.
 inline constexpr std::uint32_t kGmfssRingSlots = 10;
+// Slots du ring au plus : la borne des RingFrame dans la boîte de main (player/links.h).
+inline constexpr std::size_t kMaxRingSlots = 16;
 std::uint32_t ring_depth(const PlaySettings& settings, Factor factor, double display_hz, double source_fps);
 
 struct ChainShape {
@@ -83,14 +86,6 @@ struct OpenedChain {
 
 // Les réglages de l'ouverture que le moteur d'interpolation a chargés (OpenedChain::loaded).
 OpenedChain::Loaded loaded_by(const PlaySettings& settings);
-
-// L'avis de l'ouverture quand un moteur fusionné a été refusé ; vide sinon.
-i18n::Translated fused_refusal_notice(const OpenedChain& opened);
-
-// L'avis d'une perte de précision consentie à la vitesse (repli Vulkan, C45-01) : le nombre de couches, la
-// perte contre le calcul en float et le gain de vitesse, chacun dit « non mesuré » quand il l'est. Vide sans
-// couche.
-i18n::Translated reduced_precision_notice(const std::string& engine, const gpu::PrecisionNotice& reduced);
 
 // La forme que ces réglages demandent pour l'écran et la source de at.
 ChainShape chain_shape(const PlaySettings& settings, const OpenedChain& at);

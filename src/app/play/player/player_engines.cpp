@@ -33,6 +33,7 @@
 #include "app/play/session/user_keys.h"
 #include "app/play/settings/paths.h"
 #include "app/play/ui/build_progress.h"
+#include "app/play/ui/chain_notices.h"
 #include "app/play/ui/controls.h"
 #include "app/play/ui/home_screen.h"
 #include "core/log.h"

@@ -445,7 +445,7 @@ std::string_view relaunched_name(RelaunchedFor reason) {
   return {};
 }
 
-// --- PlayOptions et taille de travail ---
+// --- PlayOptions ---
 
 bool PlayOptions::was_given(std::string_view name) const {
   return std::ranges::find(given, name) != given.end();
@@ -454,40 +454,6 @@ bool PlayOptions::was_given(std::string_view name) const {
 bool span_package_research(const PlayOptions& options) {
   return options.debug && options.bench_out.has_value() && options.span_fp8_native_blocks &&
          options.was_given("--model") && options.model && options.model->extension() == ".span8";
-}
-
-bool span_runs(bool upscale, bool restore_lines, int source_height, int work_height) {
-  if (!upscale) return false;
-  return restore_lines || work_height <= 0 || source_height <= work_height;
-}
-
-WorkSize work_size(int width, int height, int work_height) {
-  if (work_height <= 0 || height <= work_height || width <= 0 || height <= 0) return {width, height};
-  const auto scaled = static_cast<int>(std::lround(static_cast<double>(width) * work_height / height));
-  return {std::max(2, scaled + (scaled % 2)), work_height};
-}
-
-int span_height_cap(int width, int height) {
-  constexpr int kHalfWidth = kMaxOutputWidth / 2;
-  constexpr int kHalfHeight = kMaxOutputHeight / 2;
-  if (width <= 0 || height <= 0) return kHalfHeight;
-  // La source tient déjà dans la moitié de la 4K. Le plafond ne doit pas la réduire d'une ligne
-  // quand sa hauteur est impaire ; les contraintes des réseaux se vérifient séparément.
-  if (width <= kHalfWidth && height <= kHalfHeight) return kHalfHeight;
-  int lines = std::min(kHalfHeight, static_cast<int>(static_cast<long long>(kHalfWidth) * height / width));
-  lines -= lines % 2;
-  // work_size arrondit la largeur puis la rend paire : une ligne de moins tant qu'elle dépasse.
-  while (lines > 2 && work_size(width, height, lines).width > kHalfWidth) lines -= 2;
-  return std::max(2, lines);
-}
-
-WorkSize chain_work_size(bool upscale, bool restore_lines, int width, int height, int work_height) {
-  const bool runs = span_runs(upscale, restore_lines, height, work_height);
-  if (upscale && !runs) return work_size(width, height, 0);
-  if (!runs) return work_size(width, height, work_height);
-  const int cap = span_height_cap(width, height);
-  const int lines = work_height > 0 ? std::min(work_height, cap) : cap;
-  return work_size(width, height, lines);
 }
 
 // --- Lecture de « bench » et « compare » ---
@@ -597,37 +563,6 @@ std::vector<std::filesystem::path> default_model_candidates(const std::filesyste
       "Documents/mpv-AnimeJaNai-HDR/BuildMpvUpscale2xAnimeJaNai/mpv-upscale-2x_animejanai/animejanai/onnx" /
       kDefaultModelFile);
   return candidates;
-}
-
-bool valid_factor(Factor factor) {
-  if (factor.den == 1) return limits::kRifeFactor.contains(factor.num);
-  return factor.den == 2 && factor.num % 2 == 1 && factor.num >= 3 && factor.num < 2 * limits::kRifeFactor.hi;
-}
-
-std::optional<Factor> parse_factor(std::string_view text) {
-  Factor factor;
-  const std::size_t point = text.find_first_of(".,");
-  if (point == std::string_view::npos) {
-    const auto whole = number<int>(text);
-    if (!whole) return std::nullopt;
-    factor.num = *whole;
-  } else {
-    const auto whole = number<int>(text.substr(0, point));
-    const std::string_view fraction = text.substr(point + 1);
-    if (!whole || (fraction != "5" && fraction != "0")) return std::nullopt;
-    factor = fraction == "5" ? Factor{.num = 2 * *whole + 1, .den = 2} : Factor{.num = *whole, .den = 1};
-  }
-  if (!valid_factor(factor)) return std::nullopt;
-  return factor;
-}
-
-std::string factor_text(Factor factor) {
-  if (factor.den == 2) return std::format("×{}{}5", factor.num / 2, i18n::decimal_point());
-  if (factor.den <= 1 || factor.num % factor.den == 0)
-    return std::format("×{}", factor.num / std::max(factor.den, 1));
-  // Un facteur de l'Auto (palier fin ou fraction exacte d'un écran fixe) : deux décimales, « ×3,44 ».
-  const long centi = std::lround(100.0 * factor.num / factor.den);
-  return std::format("×{}{}{:02}", centi / 100, i18n::decimal_point(), centi % 100);
 }
 
 std::vector<std::filesystem::path> default_rife_candidates(const std::filesystem::path& home,

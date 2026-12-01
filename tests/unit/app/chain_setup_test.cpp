@@ -7,6 +7,7 @@
 
 #include "app/play/chain/plan/source_fit.h"
 #include "app/play/chain/run/chain.h"
+#include "app/play/ui/chain_notices.h"
 #include "app/play/ui/visible_error.h"
 #include "stage_rig.h"
 

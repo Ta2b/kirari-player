@@ -4,8 +4,6 @@
 #include <algorithm>
 
 #include "app/play/chain/plan/free_engines.h"
-#include "app/play/player/links.h"
-#include "app/play/ui/visible_error.h"
 #include "core/auto_limits.h"
 
 namespace kirari::app::play {
@@ -67,28 +65,6 @@ bool fits(const OpenedChain& opened, const PlaySettings& wanted) {
   if (wanted.rife_factor < 2) return true;
   const ChainShape shape = chain_shape(wanted, opened);
   return shape.ring <= opened.shape.ring && shape.warp_after_span == opened.shape.warp_after_span;
-}
-
-i18n::Translated fused_refusal_notice(const OpenedChain& opened) {
-  if (opened.drba_fused_refused)
-    return i18n::ui_tr_format("Fused DistilDRBA unavailable ({}): the whole network runs, slower",
-                              visible_error(Refusal{*opened.drba_fused_refused, ""}));
-  if (opened.rife_fused_refused)
-    return i18n::ui_tr_format("Fused RIFE unavailable ({}): the whole network runs, slower",
-                              visible_error(Refusal{*opened.rife_fused_refused, ""}));
-  return {};
-}
-
-i18n::Translated reduced_precision_notice(const std::string& engine, const gpu::PrecisionNotice& reduced) {
-  if (reduced.layers == 0) return {};
-  const i18n::Translated loss = reduced.loss_measured
-                                    ? i18n::ui_tr_format("{:.1f} dB against float", reduced.loss_db)
-                                    : i18n::ui_tr("loss not measured");
-  const i18n::Translated gain = reduced.gain_measured
-                                    ? i18n::ui_tr_format("speed {:+.0f} %", reduced.gain_percent)
-                                    : i18n::ui_tr("speed gain not measured");
-  return i18n::ui_tr_format("{} engine: reduced precision on {} layer(s) for speed ({}, {})", engine,
-                            reduced.layers, loss.str(), gain.str());
 }
 
 std::string free_refusal(MotionEngine engine) {

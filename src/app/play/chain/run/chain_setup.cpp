@@ -19,6 +19,7 @@
 #include "app/play/screen/display_gpu.h"
 #include "app/play/screen/host_facts.h"
 #include "app/play/settings/paths.h"
+#include "app/play/ui/chain_notices.h"
 #include "app/play/ui/first_run.h"
 #include "app/play/ui/visible_error.h"
 #include "core/auto_limits.h"
