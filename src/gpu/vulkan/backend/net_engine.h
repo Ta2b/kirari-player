@@ -52,8 +52,8 @@ class NetEngine {
   // cache de pipelines.
   static std::expected<std::unique_ptr<NetEngine>, Refusal> create(VkContext& context,
                                                                    MemoryAllocator& memory,
-                                                                   PipelineCache& pipelines, ir::Graph graph,
-                                                                   Program program,
+                                                                   PipelineCache& pipelines,
+                                                                   lower::Graph graph, Program program,
                                                                    NetEngineOptions options = {});
 
   NetEngine(const NetEngine&) = delete;
@@ -62,7 +62,7 @@ class NetEngine {
   NetEngine& operator=(NetEngine&&) = delete;
   ~NetEngine();
 
-  const ir::Graph& graph() const { return graph_; }
+  const lower::Graph& graph() const { return graph_; }
   // Le programme sans ses blobs, envoyés à l'appareil au chargement.
   const Program& program() const { return program_; }
   std::span<const std::string> input_names() const { return input_names_; }
@@ -101,7 +101,7 @@ class NetEngine {
     std::uint64_t collected = 0;  // exécutions de recording déjà lues
   };
 
-  NetEngine(VkContext& context, MemoryAllocator& memory, ir::Graph graph, Program program,
+  NetEngine(VkContext& context, MemoryAllocator& memory, lower::Graph graph, Program program,
             NetEngineOptions options)
       : context_(context),
         memory_(memory),
@@ -113,7 +113,7 @@ class NetEngine {
   std::expected<BufferView, Refusal> resolve(const Binding& binding, std::span<const BufferView> inputs,
                                              std::span<const BufferView> outputs) const;
   // La place d'un tenseur qui n'est rangé dans aucun autre.
-  std::expected<BufferView, Refusal> root_view(ir::TensorId id, std::span<const BufferView> inputs,
+  std::expected<BufferView, Refusal> root_view(lower::TensorId id, std::span<const BufferView> inputs,
                                                std::span<const BufferView> outputs) const;
   std::expected<std::unique_ptr<Recording>, Refusal> record(std::span<const BufferView> inputs,
                                                             std::span<const BufferView> outputs,
@@ -127,13 +127,13 @@ class NetEngine {
 
   VkContext& context_;
   MemoryAllocator& memory_;
-  ir::Graph graph_;
+  lower::Graph graph_;
   Program program_;
-  ir::MemoryPlan plan_;
+  lower::MemoryPlan plan_;
   std::vector<std::string> input_names_;
   std::vector<std::string> output_names_;
-  std::vector<const Pipeline*> pipelines_;             // un par dispatch
-  std::vector<std::optional<ir::Allocation>> places_;  // par tenseur : sa place dans l'arène
+  std::vector<const Pipeline*> pipelines_;                // un par dispatch
+  std::vector<std::optional<lower::Allocation>> places_;  // par tenseur : sa place dans l'arène
   std::vector<VkDeviceSize> blob_offsets_;
   std::vector<VkDeviceSize> blob_sizes_;
   std::optional<Buffer> arena_;

@@ -13,7 +13,7 @@
 namespace kirari::prepare {
 namespace {
 
-namespace onnx = gpu::ir::onnx;
+namespace onnx = lower::onnx;
 constexpr int kD = kGmflowModel;
 constexpr std::string_view kPrefix = "/flownet/feature_flow_attn/";
 

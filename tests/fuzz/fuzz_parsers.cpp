@@ -43,7 +43,7 @@ std::string text_of(const std::uint8_t* data, std::size_t size) {
 int kirari::fuzz::onnx(const std::uint8_t* data, std::size_t size) {
   const std::vector<std::byte> bytes(reinterpret_cast<const std::byte*>(data),
                                      reinterpret_cast<const std::byte*>(data) + size);
-  (void)kirari::gpu::ir::load_onnx(bytes);
+  (void)kirari::lower::load_onnx(bytes);
   return 0;
 }
 

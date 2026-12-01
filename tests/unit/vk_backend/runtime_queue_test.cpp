@@ -152,7 +152,7 @@ Seen run_adopted(vk::VulkanBackend& owner, const std::filesystem::path& dir, boo
       vk::VulkanBackend::create(BackendInit{.render = &render, .cache_dir = dir}, std::move(options)));
   CHECK(backend->context().shares_queue() == shared);
 
-  ir::test::ModelBuilder m;
+  kirari::lower::test::ModelBuilder m;
   m.input("x", {1, 3, 8, 8}).node("Relu", {"x"}, {"y"}).output("y");
   const ModelSpec model = write_model(dir, shared ? "partagee" : "propre", m.bytes(), TensorType::F32);
   Progress progress;

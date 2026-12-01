@@ -32,10 +32,10 @@ inline std::uint32_t ckp(const Desc4& x) {
 }
 
 // Refus ShapeInvalid : forme inconnue, rang au-delà de 4, ou entier I64 qui atteindrait un noyau.
-std::expected<Desc4, Refusal> desc_of(const ir::Graph& graph, ir::TensorId id);
-std::uint32_t type_code(const ir::Graph& graph, ir::TensorId id);  // 0 float, 1 float16
+std::expected<Desc4, Refusal> desc_of(const lower::Graph& graph, lower::TensorId id);
+std::uint32_t type_code(const lower::Graph& graph, lower::TensorId id);  // 0 float, 1 float16
 // Rang de l'axe logique dans la vue de rang 4 d'un tenseur de rang rank ; refus hors de [0, rank).
-std::expected<std::uint32_t, Refusal> axis4(const ir::Node& node, std::int64_t axis, std::size_t rank);
+std::expected<std::uint32_t, Refusal> axis4(const lower::Node& node, std::int64_t axis, std::size_t rank);
 
 // Fenêtre d'une convolution ou d'un pooling, marges du début résolues.
 struct Window {
@@ -49,12 +49,13 @@ struct Window {
   std::uint32_t pl = 0;
 };
 
-std::expected<Window, Refusal> conv_window(const ir::Graph& graph, const ir::Node& node);
-std::expected<Window, Refusal> conv_transpose_window(const ir::Graph& graph, const ir::Node& node);
-std::expected<Window, Refusal> pool_window(const ir::Graph& graph, const ir::Node& node);
+std::expected<Window, Refusal> conv_window(const lower::Graph& graph, const lower::Node& node);
+std::expected<Window, Refusal> conv_transpose_window(const lower::Graph& graph, const lower::Node& node);
+std::expected<Window, Refusal> pool_window(const lower::Graph& graph, const lower::Node& node);
 
 // Échelles (hauteur, largeur) de Resize, calculées comme l'interpréteur.
-std::expected<std::array<float, 2>, Refusal> resize_scales(const ir::Graph& graph, const ir::Node& node);
+std::expected<std::array<float, 2>, Refusal> resize_scales(const lower::Graph& graph,
+                                                           const lower::Node& node);
 
 struct SliceAxis {
   std::int64_t start = 0;
@@ -62,21 +63,22 @@ struct SliceAxis {
   std::int64_t length = 0;
 };
 // Une entrée par axe de l'entrée (rang logique).
-std::expected<std::vector<SliceAxis>, Refusal> slice_plan(const ir::Graph& graph, const ir::Node& node);
+std::expected<std::vector<SliceAxis>, Refusal> slice_plan(const lower::Graph& graph, const lower::Node& node);
 
 // Marges du début de chaque axe de l'entrée (négatives : découpe) et valeur de remplissage.
-std::expected<std::vector<std::int64_t>, Refusal> pad_begins(const ir::Graph& graph, const ir::Node& node);
-float pad_value(const ir::Graph& graph, const ir::Node& node);
+std::expected<std::vector<std::int64_t>, Refusal> pad_begins(const lower::Graph& graph,
+                                                             const lower::Node& node);
+float pad_value(const lower::Graph& graph, const lower::Node& node);
 
 // Axes réduits par ReduceMean, un drapeau par axe de l'entrée ; vide quand le nœud ne fait rien
 // (noop_with_empty_axes).
-std::expected<std::vector<bool>, Refusal> reduced_axes(const ir::Graph& graph, const ir::Node& node);
+std::expected<std::vector<bool>, Refusal> reduced_axes(const lower::Graph& graph, const lower::Node& node);
 
 // Entiers ou flottants d'une entrée constante du nœud.
-std::expected<std::vector<std::int64_t>, Refusal> const_ints(const ir::Graph& graph, const ir::Node& node,
-                                                             std::size_t input);
-std::expected<std::vector<float>, Refusal> const_floats(const ir::Graph& graph, const ir::Node& node,
+std::expected<std::vector<std::int64_t>, Refusal> const_ints(const lower::Graph& graph,
+                                                             const lower::Node& node, std::size_t input);
+std::expected<std::vector<float>, Refusal> const_floats(const lower::Graph& graph, const lower::Node& node,
                                                         std::size_t input);
-bool has_input(const ir::Node& node, std::size_t input);
+bool has_input(const lower::Node& node, std::size_t input);
 
 }  // namespace kirari::gpu::vk::net

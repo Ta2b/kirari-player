@@ -30,7 +30,7 @@ namespace {
 
 struct ReferenceModel {
   ModelSpec spec;
-  ir::Dims input;  // NCHW de l'entrée unique
+  kirari::lower::Dims input;  // NCHW de l'entrée unique
   std::size_t seed = 0;
 };
 
@@ -54,13 +54,13 @@ std::vector<ReferenceModel> reference_models(const TempDir& dir) {
   return out;
 }
 
-std::size_t count_of(const ir::Dims& dims) {
+std::size_t count_of(const kirari::lower::Dims& dims) {
   std::size_t count = 1;
   for (const std::int64_t d : dims) count *= static_cast<std::size_t>(d);
   return count;
 }
 
-std::string dims_text(const ir::Dims& dims) {
+std::string dims_text(const kirari::lower::Dims& dims) {
   std::string out;
   for (const std::int64_t d : dims) out += std::format("{}{}", out.empty() ? "" : "x", d);
   return out;
@@ -69,9 +69,9 @@ std::string dims_text(const ir::Dims& dims) {
 // La référence d'un modèle : son graphe préparé comme le backend le prépare, l'entrée
 // déterministe dans [0, 1[, et la sortie de l'interpréteur, enregistrée ou relue.
 struct Reference {
-  ir::Graph graph;
-  ir::Value input;
-  ir::Value output;
+  kirari::lower::Graph graph;
+  kirari::lower::Value input;
+  kirari::lower::Value output;
   bool recorded = false;  // calculée et écrite par cet appel
 };
 
@@ -93,11 +93,11 @@ Reference reference_for(const ReferenceModel& m, const vk::net::Target& target) 
   Reference ref{.graph = require_value(std::move(prepared))};
   REQUIRE(ref.graph.inputs.size() == 1);
   REQUIRE(ref.graph.outputs.size() == 1);
-  const ir::Tensor& in = ref.graph.tensors[ref.graph.inputs[0]];
-  const ir::Tensor& out = ref.graph.tensors[ref.graph.outputs[0]];
+  const kirari::lower::Tensor& in = ref.graph.tensors[ref.graph.inputs[0]];
+  const kirari::lower::Tensor& out = ref.graph.tensors[ref.graph.outputs[0]];
   REQUIRE(out.known);
   ref.input = test_values(in.type, m.input, m.seed, 0.0F, 1.0F);
-  ref.output = ir::Value{.type = out.type, .dims = out.dims};
+  ref.output = kirari::lower::Value{.type = out.type, .dims = out.dims};
   const std::size_t count = count_of(out.dims);
   const std::filesystem::path path = reference_path(m);
   if (auto bytes = vk::net::read_file(path); bytes && bytes->size() == count * sizeof(float)) {
@@ -105,7 +105,7 @@ Reference reference_for(const ReferenceModel& m, const vk::net::Target& target) 
     std::memcpy(ref.output.f.data(), bytes->data(), bytes->size());
     return ref;
   }
-  const std::vector<ir::NamedValue> inputs{{in.name, ref.input}};
+  const std::vector<kirari::lower::NamedValue> inputs{{in.name, ref.input}};
   ref.output = run_reference(ref.graph, inputs)[0];
   REQUIRE(ref.output.f.size() == count);
   std::error_code error;
@@ -132,9 +132,9 @@ TEST_CASE("Référence : le moteur Vulkan retrouve la sortie enregistrée de cha
     const Reference again = reference_for(m, rig.target);
     CHECK_FALSE(again.recorded);
     CHECK(again.output.f == ref.output.f);
-    const ir::Tensor& in = ref.graph.tensors[ref.graph.inputs[0]];
-    const std::vector<ir::NamedValue> inputs{{in.name, ref.input}};
-    const std::vector<ir::Value> got = run_on_device(rig, ref.graph, inputs);
+    const kirari::lower::Tensor& in = ref.graph.tensors[ref.graph.inputs[0]];
+    const std::vector<kirari::lower::NamedValue> inputs{{in.name, ref.input}};
+    const std::vector<kirari::lower::Value> got = run_on_device(rig, ref.graph, inputs);
     require_close(got[0], ref.output, kFp16, m.spec.id);
   }
 }

@@ -28,25 +28,25 @@ namespace kirari::gpu::vk::test {
 inline std::vector<kernels::PlaneF> interpreter_planes(
     const std::filesystem::path& onnx, const std::vector<std::vector<kernels::PlaneF>>& inputs, int h, int w,
     std::size_t planes) {
-  auto graph = ir::load_onnx_file(onnx);
+  auto graph = kirari::lower::load_onnx_file(onnx);
   REQUIRE(graph);
   REQUIRE(graph->inputs.size() == inputs.size());
-  std::vector<ir::InputShape> shapes;
-  std::vector<ir::NamedValue> values;
+  std::vector<kirari::lower::InputShape> shapes;
+  std::vector<kirari::lower::NamedValue> values;
   for (std::size_t k = 0; k < inputs.size(); ++k) {
-    const ir::Tensor& tensor = graph->tensors[graph->inputs[k]];
-    const ir::Dims dims{1, static_cast<std::int64_t>(inputs[k].size()), h, w};
+    const kirari::lower::Tensor& tensor = graph->tensors[graph->inputs[k]];
+    const kirari::lower::Dims dims{1, static_cast<std::int64_t>(inputs[k].size()), h, w};
     shapes.push_back({.name = tensor.name, .dims = dims});
-    ir::Value value = ir::make_value(tensor.type, dims);
+    kirari::lower::Value value = kirari::lower::make_value(tensor.type, dims);
     std::size_t at = 0;
     for (const kernels::PlaneF& plane : inputs[k]) {
       for (const float v : plane.data)
-        value.f[at++] = tensor.type == ir::DataType::F16 ? kernels::ref::round_to_half(v) : v;
+        value.f[at++] = tensor.type == kirari::lower::DataType::F16 ? kernels::ref::round_to_half(v) : v;
     }
     values.push_back({.name = tensor.name, .value = std::move(value)});
   }
-  REQUIRE(ir::infer_shapes(*graph, shapes));
-  auto outputs = ir::run(*graph, values);
+  REQUIRE(kirari::lower::infer_shapes(*graph, shapes));
+  auto outputs = kirari::lower::run(*graph, values);
   REQUIRE(outputs);
   const std::vector<float>& f = outputs->front().value.f;
   const std::size_t area = static_cast<std::size_t>(h) * static_cast<std::size_t>(w);

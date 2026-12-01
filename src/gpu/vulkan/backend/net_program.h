@@ -52,7 +52,7 @@ struct KernelChoice {
 struct Program {
   std::vector<Dispatch> dispatches;
   std::vector<std::vector<std::byte>> blobs;  // poids rangés, biais, constantes lues par les noyaux
-  std::vector<ir::Alias> aliases;             // un par tenseur (net_alias.h), ou vide : aucun
+  std::vector<lower::Alias> aliases;          // un par tenseur (net_alias.h), ou vide : aucun
   std::uint64_t scratch_bytes = 0;            // tampon de travail (BindingKind::Scratch) ; 0 : aucun
 };
 

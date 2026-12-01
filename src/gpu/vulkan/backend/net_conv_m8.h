@@ -36,11 +36,11 @@ std::uint32_t matrix_m8_shared_bytes(std::uint32_t subgroups, std::uint32_t tm, 
 // La variante convient-elle au nœud ? Tuiles annoncées, sous-groupes de 16 permis, Conv à groupe unique et
 // sans arrondi FP8 ni INT8, entrée float16 en Nhwc16, au plus 16 tuiles de 16 canaux de sortie, poids
 // constants.
-bool matrix_m8_eligible(const ir::Graph& graph, const ir::Node& node, const Target& target);
+bool matrix_m8_eligible(const lower::Graph& graph, const lower::Node& node, const Target& target);
 
 // Les candidats de la variante, ajoutés à out (derrière le noyau direct) : tuning {tm, sous-groupes} ou
 // {tm, sous-groupes, 1} pour B en mémoire partagée.
-void add_matrix_m8_candidates(const ir::Graph& graph, const ir::Node& node, const Target& target,
+void add_matrix_m8_candidates(const lower::Graph& graph, const lower::Node& node, const Target& target,
                               std::vector<KernelChoice>& out);
 
 }  // namespace kirari::gpu::vk::net::detail

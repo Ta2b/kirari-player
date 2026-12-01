@@ -53,7 +53,7 @@ struct NodeTime {
   std::uint32_t node = 0;
   std::string op;       // « Conv », « Concat »…
   std::string output;   // nom de la première sortie
-  ir::Dims dims;        // sa forme
+  lower::Dims dims;     // sa forme
   std::string shaders;  // « net_conv_coopmat_f16 », plusieurs séparés par « + »
   std::uint32_t dispatches = 0;
   double ms = 0.0;
@@ -61,7 +61,7 @@ struct NodeTime {
 };
 
 // Par nœud, dans l'ordre du programme. Vide sans exécution.
-std::vector<NodeTime> summarize_nodes(const ir::Graph& graph, std::span<const Dispatch> dispatches,
+std::vector<NodeTime> summarize_nodes(const lower::Graph& graph, std::span<const Dispatch> dispatches,
                                       std::span<const ProfileRun> runs);
 
 // Le tableau pour le journal : une ligne par nœud (rang, opérateur, forme, shaders, ms, part).
@@ -78,6 +78,6 @@ struct ShaderCount {
 };
 
 // Par nombre de dispatchs décroissant.
-std::vector<ShaderCount> static_count(const ir::Graph& graph, const Program& program);
+std::vector<ShaderCount> static_count(const lower::Graph& graph, const Program& program);
 
 }  // namespace kirari::gpu::vk::net

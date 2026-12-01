@@ -4,7 +4,6 @@
 
 #include <span>
 
-#include "lower/gpu_ir_alias.h"
 #include "lower/ops.h"
 
 namespace kirari::lower::detail {

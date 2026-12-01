@@ -147,12 +147,13 @@ TEST_CASE("le SPAN du processeur rend ce que l'interpréteur de l'IR rend du vra
     SKIP("-DKIRARI_SPAN_B5F48_MODEL=… (SPAN b5f48 d'AnimeJaNai)");
   const auto package = package_from_onnx_file(path);
   REQUIRE(package);
-  const auto graph = ir::load_onnx_file(path);
+  const auto graph = kirari::lower::load_onnx_file(path);
   REQUIRE(graph);
   constexpr int kH = 24, kW = 40;
   const std::vector<float> rgb = pattern(kH, kW);
-  ir::Value input{.type = ir::DataType::F16, .dims = {1, 3, kH, kW}, .f = rgb, .i = {}};
-  const auto ran = ir::run(*graph, std::vector<ir::NamedValue>{{.name = "input", .value = input}});
+  kirari::lower::Value input{.type = kirari::lower::DataType::F16, .dims = {1, 3, kH, kW}, .f = rgb, .i = {}};
+  const auto ran =
+      kirari::lower::run(*graph, std::vector<kirari::lower::NamedValue>{{.name = "input", .value = input}});
   REQUIRE(ran);
   const std::vector<float>& theirs = (*ran)[0].value.f;
   const std::vector<float> mine = forward(*package, rgb, kH, kW);

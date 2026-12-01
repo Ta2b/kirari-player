@@ -31,23 +31,23 @@ bool broadcastable(const Desc4& in, const Desc4& out) {
   return fits(in.n, out.n) && fits(in.c, out.c) && fits(in.h, out.h) && fits(in.w, out.w);
 }
 
-std::uint32_t activation_code(ir::OpKind op) {
+std::uint32_t activation_code(lower::OpKind op) {
   switch (op) {
-    case ir::OpKind::Relu:
+    case lower::OpKind::Relu:
       return 1;
-    case ir::OpKind::LeakyRelu:
+    case lower::OpKind::LeakyRelu:
       return 2;
-    case ir::OpKind::Sigmoid:
+    case lower::OpKind::Sigmoid:
       return 4;
-    case ir::OpKind::Tanh:
+    case lower::OpKind::Tanh:
       return 5;
-    case ir::OpKind::Clip:
+    case lower::OpKind::Clip:
       return 6;
-    case ir::OpKind::Reciprocal:
+    case lower::OpKind::Reciprocal:
       return 7;
-    case ir::OpKind::FakeQuantE4M3:
+    case lower::OpKind::FakeQuantE4M3:
       return 8;
-    case ir::OpKind::FakeQuantInt8:
+    case lower::OpKind::FakeQuantInt8:
       return 9;
     default:
       return 0;
@@ -55,21 +55,21 @@ std::uint32_t activation_code(ir::OpKind op) {
 }
 
 // Les opérations du noyau net_unary (une entrée, valeur par valeur, ou une simple vue).
-bool unary_kernel(ir::OpKind op) {
+bool unary_kernel(lower::OpKind op) {
   switch (op) {
-    case ir::OpKind::Relu:
-    case ir::OpKind::LeakyRelu:
-    case ir::OpKind::Sigmoid:
-    case ir::OpKind::Tanh:
-    case ir::OpKind::Clip:
-    case ir::OpKind::Reciprocal:
-    case ir::OpKind::FakeQuantE4M3:
-    case ir::OpKind::FakeQuantInt8:
-    case ir::OpKind::Cast:
-    case ir::OpKind::Identity:
-    case ir::OpKind::Reshape:
-    case ir::OpKind::Unsqueeze:
-    case ir::OpKind::Squeeze:
+    case lower::OpKind::Relu:
+    case lower::OpKind::LeakyRelu:
+    case lower::OpKind::Sigmoid:
+    case lower::OpKind::Tanh:
+    case lower::OpKind::Clip:
+    case lower::OpKind::Reciprocal:
+    case lower::OpKind::FakeQuantE4M3:
+    case lower::OpKind::FakeQuantInt8:
+    case lower::OpKind::Cast:
+    case lower::OpKind::Identity:
+    case lower::OpKind::Reshape:
+    case lower::OpKind::Unsqueeze:
+    case lower::OpKind::Squeeze:
       return true;
     default:
       return false;
@@ -80,9 +80,9 @@ bool unary_kernel(ir::OpKind op) {
 
 namespace detail {
 
-std::unexpected<Refusal> refuse_node(RefusalCode code, const ir::Node& node, std::string_view detail) {
+std::unexpected<Refusal> refuse_node(RefusalCode code, const lower::Node& node, std::string_view detail) {
   return std::unexpected(
-      Refusal{.code = code, .detail = std::format("{} {} : {}", ir::name(node.op), node.name, detail)});
+      Refusal{.code = code, .detail = std::format("{} {} : {}", lower::name(node.op), node.name, detail)});
 }
 
 std::uint32_t count_of(const Desc4& d) {
@@ -115,15 +115,15 @@ void put_f(std::vector<std::uint32_t>& push, float value) {
 
 }  // namespace detail
 
-std::expected<Lowerer::Bound, Refusal> Lowerer::bind(ir::TensorId id) {
-  if (id == ir::kNoTensor || id >= graph_.tensors.size()) {
+std::expected<Lowerer::Bound, Refusal> Lowerer::bind(lower::TensorId id) {
+  if (id == lower::kNoTensor || id >= graph_.tensors.size()) {
     return std::unexpected(Refusal{RefusalCode::GraphInvalid, "tenseur absent"});
   }
   auto desc = desc_of(graph_, id);
   if (!desc) return std::unexpected(desc.error());
-  const ir::Tensor& t = graph_.tensors[id];
+  const lower::Tensor& t = graph_.tensors[id];
   Binding binding{.kind = BindingKind::Tensor, .index = id};
-  if (t.kind == ir::TensorKind::Constant) {
+  if (t.kind == lower::TensorKind::Constant) {
     auto found = constants_.find(id);
     if (found == constants_.end()) found = constants_.emplace(id, add_blob(constant_blob(t))).first;
     binding = {.kind = BindingKind::Blob, .index = found->second};
@@ -176,13 +176,13 @@ void Lowerer::emit_linear(std::size_t node, std::string shader, std::vector<std:
 }
 
 std::expected<void, Refusal> Lowerer::node(std::size_t index, const KernelChoice& choice) {
-  const ir::Node& n = graph_.nodes[index];
+  const lower::Node& n = graph_.nodes[index];
   const bool plain = choice.variant == "default";
   switch (n.op) {
-    case ir::OpKind::Conv:
+    case lower::OpKind::Conv:
       if (choice.variant == detail::kMatrixM8) return conv_matrix_m8(index, choice);
       return choice.variant.starts_with("coopmat") ? conv_matrix(index, choice) : conv(index, choice);
-    case ir::OpKind::ConvTranspose:
+    case lower::OpKind::ConvTranspose:
       return conv_transpose(index, choice);
     default:
       break;
@@ -191,56 +191,56 @@ std::expected<void, Refusal> Lowerer::node(std::size_t index, const KernelChoice
     return refuse_node(RefusalCode::InputMismatch, n, std::format("variante {} inconnue", choice.variant));
   if (unary_kernel(n.op)) return unary(index);
   switch (n.op) {
-    case ir::OpKind::Add:
-    case ir::OpKind::Sub:
-    case ir::OpKind::Mul:
-    case ir::OpKind::Div:
-    case ir::OpKind::Mod:
-    case ir::OpKind::PRelu:
+    case lower::OpKind::Add:
+    case lower::OpKind::Sub:
+    case lower::OpKind::Mul:
+    case lower::OpKind::Div:
+    case lower::OpKind::Mod:
+    case lower::OpKind::PRelu:
       return binary(index);
-    case ir::OpKind::Concat:
+    case lower::OpKind::Concat:
       return concat(index);
-    case ir::OpKind::Split:
+    case lower::OpKind::Split:
       return split(index);
-    case ir::OpKind::Slice:
+    case lower::OpKind::Slice:
       return slice(index);
-    case ir::OpKind::Transpose:
+    case lower::OpKind::Transpose:
       return transpose(index);
-    case ir::OpKind::DepthToSpace:
-    case ir::OpKind::SpaceToDepth:
+    case lower::OpKind::DepthToSpace:
+    case lower::OpKind::SpaceToDepth:
       return depth_space(index);
-    case ir::OpKind::Pad:
+    case lower::OpKind::Pad:
       return pad(index);
-    case ir::OpKind::Resize:
+    case lower::OpKind::Resize:
       return resize(index);
-    case ir::OpKind::GridSample:
+    case lower::OpKind::GridSample:
       return grid_sample(index);
-    case ir::OpKind::ReduceMean:
+    case lower::OpKind::ReduceMean:
       return reduce_mean(index);
-    case ir::OpKind::AveragePool:
+    case lower::OpKind::AveragePool:
       return average_pool(index);
     default:
       return refuse_node(RefusalCode::OperatorUnknown, n, "aucun noyau Vulkan pour cet opérateur");
   }
 }
 
-bool Lowerer::viewed(const ir::Node& node) const {
+bool Lowerer::viewed(const lower::Node& node) const {
   switch (node.op) {
-    case ir::OpKind::Reshape:
-    case ir::OpKind::Squeeze:
-    case ir::OpKind::Unsqueeze:
-    case ir::OpKind::Identity:
-    case ir::OpKind::Slice:
+    case lower::OpKind::Reshape:
+    case lower::OpKind::Squeeze:
+    case lower::OpKind::Unsqueeze:
+    case lower::OpKind::Identity:
+    case lower::OpKind::Slice:
       break;
     default:
       return false;
   }
-  const ir::TensorId out = node.outputs[0];
+  const lower::TensorId out = node.outputs[0];
   return out < aliases_.size() && aliases_[out].parent == node.inputs[0];
 }
 
 std::expected<void, Refusal> Lowerer::unary(std::size_t index) {
-  const ir::Node& n = graph_.nodes[index];
+  const lower::Node& n = graph_.nodes[index];
   if (viewed(n)) return {};  // Reshape et ses semblables, vus dans leur entrée
   auto x = bind(n.inputs[0]);
   if (!x) return std::unexpected(x.error());
@@ -255,8 +255,8 @@ std::expected<void, Refusal> Lowerer::unary(std::size_t index) {
   float alpha = 0.0F;
   float lo = -std::numeric_limits<float>::infinity();
   float hi = std::numeric_limits<float>::infinity();
-  if (const auto* leaky = std::get_if<ir::LeakyReluAttrs>(&n.attrs)) alpha = leaky->alpha;
-  if (n.op == ir::OpKind::Clip) {
+  if (const auto* leaky = std::get_if<lower::LeakyReluAttrs>(&n.attrs)) alpha = leaky->alpha;
+  if (n.op == lower::OpKind::Clip) {
     for (const std::size_t k : {std::size_t{1}, std::size_t{2}}) {
       if (!has_input(n, k)) continue;
       auto bound = const_floats(graph_, n, k);
@@ -265,7 +265,7 @@ std::expected<void, Refusal> Lowerer::unary(std::size_t index) {
       (k == 1 ? lo : hi) = (*bound)[0];
     }
   }
-  if (n.op == ir::OpKind::FakeQuantE4M3 || n.op == ir::OpKind::FakeQuantInt8) {
+  if (n.op == lower::OpKind::FakeQuantE4M3 || n.op == lower::OpKind::FakeQuantInt8) {
     auto scale = const_floats(graph_, n, 1);
     if (!scale || scale->size() != 1 || !((*scale)[0] > 0.0F))
       return refuse_node(RefusalCode::ShapeInvalid, n, "échelle non constante");
@@ -287,7 +287,7 @@ std::expected<void, Refusal> Lowerer::unary(std::size_t index) {
 }
 
 std::expected<void, Refusal> Lowerer::binary(std::size_t index) {
-  const ir::Node& n = graph_.nodes[index];
+  const lower::Node& n = graph_.nodes[index];
   auto a = bind(n.inputs[0]);
   if (!a) return std::unexpected(a.error());
   auto b = bind(n.inputs[1]);
@@ -299,23 +299,23 @@ std::expected<void, Refusal> Lowerer::binary(std::size_t index) {
   }
   std::uint32_t op = 0;
   switch (n.op) {
-    case ir::OpKind::Sub:
+    case lower::OpKind::Sub:
       op = 1;
       break;
-    case ir::OpKind::Mul:
+    case lower::OpKind::Mul:
       op = 2;
       break;
-    case ir::OpKind::Div:
+    case lower::OpKind::Div:
       op = 3;
       break;
-    case ir::OpKind::Mod: {
-      const auto* attrs = std::get_if<ir::ModAttrs>(&n.attrs);
+    case lower::OpKind::Mod: {
+      const auto* attrs = std::get_if<lower::ModAttrs>(&n.attrs);
       if (attrs == nullptr || !attrs->fmod)
         return refuse_node(RefusalCode::ShapeInvalid, n, "Mod flottant sans fmod");
       op = 4;
       break;
     }
-    case ir::OpKind::PRelu:
+    case lower::OpKind::PRelu:
       op = 5;
       break;
     default:
@@ -334,12 +334,12 @@ std::expected<void, Refusal> Lowerer::binary(std::size_t index) {
 }
 
 std::expected<void, Refusal> Lowerer::resize(std::size_t index) {
-  const ir::Node& n = graph_.nodes[index];
+  const lower::Node& n = graph_.nodes[index];
   auto x = bind(n.inputs[0]);
   if (!x) return std::unexpected(x.error());
   auto y = bind(n.outputs[0]);
   if (!y) return std::unexpected(y.error());
-  const auto* attrs = std::get_if<ir::ResizeAttrs>(&n.attrs);
+  const auto* attrs = std::get_if<lower::ResizeAttrs>(&n.attrs);
   if (attrs == nullptr) return refuse_node(RefusalCode::GraphInvalid, n, "attributs absents");
   auto scales = resize_scales(graph_, n);
   if (!scales) return std::unexpected(scales.error());
@@ -351,7 +351,7 @@ std::expected<void, Refusal> Lowerer::resize(std::size_t index) {
   put(push, y->desc);
   put_f(push, (*scales)[0]);
   put_f(push, (*scales)[1]);
-  const std::uint32_t linear = attrs->mode == ir::ResizeMode::Linear ? 1 : 0;
+  const std::uint32_t linear = attrs->mode == lower::ResizeMode::Linear ? 1 : 0;
   emit_linear(index, *name,
               {x->type, y->type, linear, static_cast<std::uint32_t>(attrs->coord),
                static_cast<std::uint32_t>(attrs->nearest)},
@@ -360,14 +360,14 @@ std::expected<void, Refusal> Lowerer::resize(std::size_t index) {
 }
 
 std::expected<void, Refusal> Lowerer::grid_sample(std::size_t index) {
-  const ir::Node& n = graph_.nodes[index];
+  const lower::Node& n = graph_.nodes[index];
   auto x = bind(n.inputs[0]);
   if (!x) return std::unexpected(x.error());
   auto g = bind(n.inputs[1]);
   if (!g) return std::unexpected(g.error());
   auto y = bind(n.outputs[0]);
   if (!y) return std::unexpected(y.error());
-  const auto* attrs = std::get_if<ir::GridSampleAttrs>(&n.attrs);
+  const auto* attrs = std::get_if<lower::GridSampleAttrs>(&n.attrs);
   if (attrs == nullptr) return refuse_node(RefusalCode::GraphInvalid, n, "attributs absents");
   const std::array tensors{*x, *g, *y};
   auto name = shader("net_grid_sample", tensors);
@@ -377,15 +377,15 @@ std::expected<void, Refusal> Lowerer::grid_sample(std::size_t index) {
   put(push, g->desc);
   put(push, y->desc);
   emit_linear(index, *name,
-              {x->type, g->type, y->type, attrs->mode == ir::GridMode::Nearest ? 1U : 0U,
-               attrs->padding == ir::GridPadding::Border ? 1U : 0U, attrs->align_corners ? 1U : 0U,
+              {x->type, g->type, y->type, attrs->mode == lower::GridMode::Nearest ? 1U : 0U,
+               attrs->padding == lower::GridPadding::Border ? 1U : 0U, attrs->align_corners ? 1U : 0U,
                attrs->grid_nchw ? 1U : 0U},
               {x->binding, g->binding, y->binding}, push, count_of(y->desc));
   return {};
 }
 
 std::expected<void, Refusal> Lowerer::reduce_mean(std::size_t index) {
-  const ir::Node& n = graph_.nodes[index];
+  const lower::Node& n = graph_.nodes[index];
   auto reduced = reduced_axes(graph_, n);
   if (!reduced) return std::unexpected(reduced.error());
   if (reduced->empty()) return unary(index);  // noop_with_empty_axes : une copie
@@ -416,14 +416,14 @@ std::expected<void, Refusal> Lowerer::reduce_mean(std::size_t index) {
 }
 
 std::expected<void, Refusal> Lowerer::average_pool(std::size_t index) {
-  const ir::Node& n = graph_.nodes[index];
+  const lower::Node& n = graph_.nodes[index];
   auto x = bind(n.inputs[0]);
   if (!x) return std::unexpected(x.error());
   auto y = bind(n.outputs[0]);
   if (!y) return std::unexpected(y.error());
   auto win = pool_window(graph_, n);
   if (!win) return std::unexpected(win.error());
-  const auto* attrs = std::get_if<ir::PoolAttrs>(&n.attrs);
+  const auto* attrs = std::get_if<lower::PoolAttrs>(&n.attrs);
   const std::array tensors{*x, *y};
   auto name = shader("net_avg_pool", tensors);
   if (!name) return std::unexpected(name.error());
@@ -436,7 +436,7 @@ std::expected<void, Refusal> Lowerer::average_pool(std::size_t index) {
   return {};
 }
 
-std::expected<Program, Refusal> lower(const ir::Graph& graph, std::span<const KernelChoice> choices,
+std::expected<Program, Refusal> lower(const lower::Graph& graph, std::span<const KernelChoice> choices,
                                       const Target& target) {
   if (choices.size() != graph.nodes.size()) {
     return std::unexpected(
@@ -451,7 +451,7 @@ std::expected<Program, Refusal> lower(const ir::Graph& graph, std::span<const Ke
   return lowerer.take();
 }
 
-std::expected<std::vector<KernelChoice>, Refusal> default_choices(const ir::Graph& graph,
+std::expected<std::vector<KernelChoice>, Refusal> default_choices(const lower::Graph& graph,
                                                                   const Target& target) {
   std::vector<KernelChoice> choices;
   choices.reserve(graph.nodes.size());

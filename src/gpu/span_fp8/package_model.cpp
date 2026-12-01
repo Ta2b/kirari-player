@@ -12,10 +12,10 @@
 namespace kirari::gpu::span_fp8 {
 namespace {
 
-using ir::onnx::Attribute;
-using ir::onnx::AttributeType;
-using ir::onnx::Node;
-using ir::onnx::Tensor;
+using lower::onnx::Attribute;
+using lower::onnx::AttributeType;
+using lower::onnx::Node;
+using lower::onnx::Tensor;
 
 std::unexpected<Refusal> refuse(std::string detail) {
   return std::unexpected(
@@ -67,11 +67,11 @@ Attribute text(std::string name, std::string value) {
 
 class Builder {
  public:
-  explicit Builder(ir::onnx::Model& model) : graph_(model.graph) {}
+  explicit Builder(lower::onnx::Model& model) : graph_(model.graph) {}
 
   void constant(const std::string& name, std::vector<std::int64_t> dims, std::vector<float> values,
-                std::int32_t type = ir::onnx::kFloat16) {
-    if (type == ir::onnx::kFloat16)
+                std::int32_t type = lower::onnx::kFloat16) {
+    if (type == lower::onnx::kFloat16)
       for (float& v : values) v = half_round(v);
     graph_.initializers.push_back(
         Tensor{.name = name, .data_type = type, .dims = std::move(dims), .floats = std::move(values)});
@@ -101,17 +101,17 @@ class Builder {
   // x arrondi à la grille E4M3 de son échelle, une constante float scalaire.
   std::string quant(const std::string& x, float scale) {
     const std::string name = std::format("{}_scale_{}", x, ++count_);
-    constant(name, {}, {scale}, ir::onnx::kFloat);
+    constant(name, {}, {scale}, lower::onnx::kFloat);
     return node("FakeQuantE4M3", {x, name}, x + "_q");
   }
 
  private:
-  ir::onnx::Graph& graph_;
+  lower::onnx::Graph& graph_;
   int count_ = 0;
 };
 
 // Les poids d'un bloc sur la grille E4M3 de leur canal de sortie (étape 10.3) : les valeurs que les
-// matrices FP8 calculent, retrouvées par ir::recover_fp8_weights.
+// matrices FP8 calculent, retrouvées par lower::recover_fp8_weights.
 std::vector<float> on_e4m3_grid(std::vector<float> weights, int outs) {
   const std::vector<float> scales = channel_scales(weights, static_cast<std::size_t>(outs));
   return reconstruct(weights, scales);
@@ -130,7 +130,8 @@ std::vector<std::string> peak_names(std::size_t blocks) {
 }
 
 // NOLINTNEXTLINE(readability-function-cognitive-complexity)
-std::expected<ir::onnx::Model, Refusal> package_model(const Package& package, const ModelOptions& options) {
+std::expected<lower::onnx::Model, Refusal> package_model(const Package& package,
+                                                         const ModelOptions& options) {
   const std::size_t blocks = package.blocks.size();
   if (blocks < static_cast<std::size_t>(kMinBlocks) || blocks > static_cast<std::size_t>(kBlocks))
     return refuse(std::format("{} blocs, {} à {} attendus", blocks, kMinBlocks, kBlocks));
@@ -144,14 +145,14 @@ std::expected<ir::onnx::Model, Refusal> package_model(const Package& package, co
     }
   }
 
-  ir::onnx::Model model{.ir_version = 8,
-                        .producer_name = "kirari-span8",
-                        .producer_version = "1",
-                        .opsets = {{.domain = "", .version = 17}},
-                        .graph = {}};
+  lower::onnx::Model model{.ir_version = 8,
+                           .producer_name = "kirari-span8",
+                           .producer_version = "1",
+                           .opsets = {{.domain = "", .version = 17}},
+                           .graph = {}};
   model.graph.name = "span8";
   model.graph.inputs.push_back({.name = kModelInput,
-                                .elem_type = ir::onnx::kFloat16,
+                                .elem_type = lower::onnx::kFloat16,
                                 .has_shape = true,
                                 .dims = {1, 3, -1, -1},
                                 .symbols = {"", "", "height", "width"}});
@@ -205,10 +206,10 @@ std::expected<ir::onnx::Model, Refusal> package_model(const Package& package, co
              kPixelChannels, ch, 3, package.pixel.bias);
   g.node("DepthToSpace", {pixel}, kModelOutput, {integer("blocksize", 4), text("mode", "CRD")});
 
-  model.graph.outputs.push_back({.name = kModelOutput, .elem_type = ir::onnx::kFloat16});
+  model.graph.outputs.push_back({.name = kModelOutput, .elem_type = lower::onnx::kFloat16});
   if (options.peaks)
     for (const std::string& name : peaks)
-      model.graph.outputs.push_back({.name = name, .elem_type = ir::onnx::kFloat16});
+      model.graph.outputs.push_back({.name = name, .elem_type = lower::onnx::kFloat16});
   return model;
 }
 

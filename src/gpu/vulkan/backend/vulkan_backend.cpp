@@ -550,7 +550,7 @@ std::expected<void, Refusal> VulkanBackend::enqueue(Engine& engine, std::span<co
   auto* vulkan = dynamic_cast<VulkanEngine*>(&engine);
   if (vulkan == nullptr) return refuse_backend(RefusalCode::InputMismatch, "moteur d'un autre backend");
   net::NetEngine& net = vulkan->net();
-  const ir::Graph& graph = net.graph();
+  const lower::Graph& graph = net.graph();
   if (inputs.size() != graph.inputs.size() || outputs.size() != graph.outputs.size()) {
     return refuse_backend(RefusalCode::InputMismatch,
                           std::format("{} entrées et {} sorties, {} et {} attendues", inputs.size(),
@@ -559,19 +559,20 @@ std::expected<void, Refusal> VulkanBackend::enqueue(Engine& engine, std::span<co
   // Chaque tenseur a le type et la forme NCHW de son entrée ou de sa sortie dans le graphe.
   const std::span<BufferView> views = vulkan->io_views();
   std::size_t at = 0;
-  const auto check = [&](const Tensor& t, ir::TensorId id) -> std::expected<void, Refusal> {
-    const ir::Tensor& want = graph.tensors[id];
-    const TensorType type = want.type == ir::DataType::F16 ? TensorType::F16 : TensorType::F32;
+  const auto check = [&](const Tensor& t, lower::TensorId id) -> std::expected<void, Refusal> {
+    const lower::Tensor& want = graph.tensors[id];
+    const TensorType type = want.type == lower::DataType::F16 ? TensorType::F16 : TensorType::F32;
     const bool shape_ok = want.dims.size() == 4 && std::ranges::equal(want.dims, t.shape.dims);
     if (t.type != type || !shape_ok || t.handle == 0) {
-      return refuse_backend(RefusalCode::InputMismatch,
-                            std::format("{} : tenseur {} {}, {} {} attendu", want.name,
-                                        t.type == TensorType::F16 ? "F16" : "F32",
-                                        ir::format_dims(ir::Dims(t.shape.dims.begin(), t.shape.dims.end())),
-                                        type == TensorType::F16 ? "F16" : "F32", ir::format_dims(want.dims)));
+      return refuse_backend(
+          RefusalCode::InputMismatch,
+          std::format("{} : tenseur {} {}, {} {} attendu", want.name,
+                      t.type == TensorType::F16 ? "F16" : "F32",
+                      lower::format_dims(lower::Dims(t.shape.dims.begin(), t.shape.dims.end())),
+                      type == TensorType::F16 ? "F16" : "F32", lower::format_dims(want.dims)));
     }
     views[at++] = {
-        .buffer = detail::to_buffer(t.handle), .offset = t.offset, .size = ir::storage_bytes(want)};
+        .buffer = detail::to_buffer(t.handle), .offset = t.offset, .size = lower::storage_bytes(want)};
     return {};
   };
   for (std::size_t k = 0; k < inputs.size(); ++k) {
