@@ -573,12 +573,11 @@ PipelineConfig pipeline_config(Player& p, const PlaySettings& settings, const st
 
 namespace {
 
-std::uint32_t warp_trials(const PlayOptions& options, const PlaySettings& settings, int order_factor) {
+std::uint32_t warp_trials(const PlaySettings& settings, int order_factor) {
   const bool packed_warp =
       settings.experimental.packed_warp && settings.motion_engine == MotionEngine::Rife && order_factor >= 3;
   const bool pose_field = settings.experimental.pose_field && settings.motion_engine == MotionEngine::Rife;
-  return (options.warp_l2 ? gpu::kTrialWarpL2 : 0U) | (packed_warp ? gpu::kTrialPackedWarp : 0U) |
-         (pose_field ? gpu::kTrialPoseField : 0U);
+  return (packed_warp ? gpu::kTrialPackedWarp : 0U) | (pose_field ? gpu::kTrialPoseField : 0U);
 }
 
 }  // namespace
@@ -590,10 +589,7 @@ gpu::BackendInit chain_backend_init(Player& p, const PlaySettings& settings, int
           .cache_dir = p.paths.engines,
           .log = backend_log(),
           .profile_dispatches = p.options.profile_dispatches,
-          .filtered_warp = p.options.filtered_warp,
-          .trials = (p.options.l2_keep ? gpu::kTrialL2Keep : 0U) |
-                    warp_trials(p.options, settings, order_factor) |
-                    (p.options.rife_hwc8 ? gpu::kTrialRifeHwc8 : 0U) |
+          .trials = warp_trials(settings, order_factor) | (p.options.rife_hwc8 ? gpu::kTrialRifeHwc8 : 0U) |
                     (p.options.span_native_edges ? gpu::kTrialSpanNative : 0U) |
                     (span_package_research(p.options) ? gpu::kTrialSpanFp8NativeBlocks : 0U) |
                     (p.options.rife_native ? gpu::kTrialRifeNative : 0U) |
