@@ -222,6 +222,40 @@ Chacune relit et réécrit des images 4K. L'architecture se joue sur ces passes,
 - CuTe DSL (CUTLASS 4) : rien de mesuré sur Ada pour nos convolutions ; on garde le CUDA C++ écrit à la main.
 - Ordonnanceur d'opérateurs à la Holoscan : fait pour plusieurs capteurs ; un flux unique n'en a pas besoin.
 
+### 11. Vision : un lecteur qui connaît l'avenir (ajouté le 1er décembre 2026)
+
+Un jeu ne connaît pas l'image suivante, un flux en direct non plus, et mpv ne voit qu'un filtre à la fois. Le lecteur
+a le fichier entier sur le disque. Les piliers ci-dessous partent de là. Ce sont des paris, pas des gains mesurés ;
+chacun dit ce qui le fera tomber.
+
+- **A. Lecture en avance.** Pendant les plans faciles, la carte calcule en avance et range les images dans la
+  réserve (§9), compressée sans perte par NVENC (M6). Les plans durs y puisent. Le budget devient la moyenne d'une
+  scène, plus son pic : une carte qui tient en moyenne fait tourner des crans plus lourds qu'en temps réel.
+  S'y ajoutent une pré-analyse à basse résolution sur NVDEC (coupes, panoramiques, mouvement, rythme des dessins)
+  qui fixe le plan de chaque scène à l'avance ; un cache des épisodes revus ; l'opening et l'ending rendus une
+  fois (empreinte audio, §9) ; l'épisode suivant pré-rendu pendant le générique. Tombe si NVENC sans perte ne suit
+  pas le débit 4K (M6), ou si la réserve ne tient pas en mémoire ni sur disque.
+- **B. Décor reconstruit.** Un plan d'anime est un décor peint, fixe ou en panoramique, sous des personnages. Le
+  décor du plan est reconstruit en mosaïque (le panoramique global est déjà estimé), agrandi une fois, puis
+  rééchantillonné à chaque image ; seuls les personnages passent par SPAN. Les décalages sous-pixel d'un
+  panoramique, combinés comme dans le suréchantillonnage temporel des jeux, donnent du détail qu'aucun agrandissement
+  image par image ne voit. Le fond devient stable sans TemporalFix et s'interpole exactement. Tombe sur la
+  parallaxe, les zooms, les effets et le découpage personnages / décor : prototype hors ligne d'abord, sur des
+  plans de panoramique (M10).
+- **C. Aplats.** Ciels, murs, aplats : un masque de détail (à la manière de SkipSR) envoie les tuiles plates vers
+  un chemin bon marché, débandage compris. Sparsité spatiale, différente de M1. À mesurer (M9 : part des tuiles où
+  un agrandissement simple tient la parité contre SPAN).
+- **D. Toute la puce.** NVDEC (décodage, pré-analyse), l'accélérateur de flot optique (flot pour le panoramique,
+  les cartes de changement, TemporalFix), NVENC (réserve), moteurs de copie, en plus des SM. L'ordonnanceur
+  partage les SM en voies (§9) par green contexts (M7) : échéance (warp à chaque vsync), avance (réserve), fond
+  (analyse).
+- **E. Nos réseaux.** Un réseau TemporalFix + SPAN distillé sur nos sorties, élagué en sparsité 2:4 (débit
+  doublé sur les tensor cores qui la prennent en charge, à vérifier sur Ada) et en FP8. Demande une infrastructure
+  d'entraînement : à garder en vue, après le reste.
+
+Ordre : les migrations avec le graphe de chaîne (§10) ; A ; le warp à l'affichage (§10) ; M9, M6, M7, puis le
+prototype de B ; E en dernier.
+
 ## Migration
 
 0. Témoin. 1. Retrait du mort (options et chemins, bancs, règle de longueur). 2. Cette ADR. 3. Le renommage
