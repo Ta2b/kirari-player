@@ -180,6 +180,48 @@ code.
 | **Identité de média** : identité de l'épisode et empreintes de ses segments | `media/`, pré-analyse | l'identité du fichier (cache de `prepare/`) | empreinte audio des génériques (chromaprint), pré-rendu de l'épisode suivant |
 | **Fenêtre temporelle** : sa taille vient de la déclaration du réseau | `chain/run/` | la fenêtre de TemporalFix actuelle | plus d'images futures si le réseau l'accepte (à vérifier) |
 
+### 10. Au-delà de mpv-AnimeJaNai (ajouté le 1er décembre 2026)
+
+On ne copie pas l'architecture de mpv-AnimeJaNai ; on lui prend trois pratiques : décider séparé d'exécuter, des
+chaînes déclaratives, un cache sous une clé complète. Le reste de son architecture tient aux contraintes de
+VapourSynth (filtres fermés, une image à la fois, une recopie à chaque frontière, aucune notion du vsync). Les pistes
+qui suivent vont ailleurs ; chacune attend sa mesure.
+
+**Ce que le profil dit.** Export RIFE du fondu sous nsys (RTX 4070 Ti, 1er décembre) : les réseaux font environ 20 %
+du temps GPU, la colle au pixel le reste. Le warp final 40 %, l'écriture vers l'anneau 10 %, l'ingestion 5 %,
+l'empaquetage RVB 4 %, la pyramide 4 %, le champ de poses 3,5 %, la différence de paire 2,4 %, l'entrée de RIFE 2 %.
+Chacune relit et réécrit des images 4K. L'architecture se joue sur ces passes, plus que sur les convolutions.
+
+1. **La chaîne compilée en un graphe.** Réseaux et opérations au pixel sont des nœuds décrits par `lower/`. Une passe
+   fixe une disposition par arête et fond chaque opération au pixel dans son producteur ou son consommateur (SPAN
+   écrit l'anneau et l'empaquetage du warp ; l'ingestion entre dans la première couche). Toute combinaison se
+   compile ainsi sans travail par chaîne. Les jonctions écrites à la main (fin de SPAN vers RIFE, flot partagé) ne
+   valent que pour les chaînes recommandées. Un graphe CUDA par chaîne et par taille ; les cas variables (coupe,
+   paire tenue, nombre d'images interpolées) en nœuds conditionnels (CUDA 12.4 et plus), sans recapture ni retour
+   au processeur.
+2. **Le warp à l'affichage.** RIFE en variante « mouvement » estime le mouvement une fois par paire, au milieu ; le
+   warp sait en tirer n'importe quel instant (`from_middle`, loi de mélange). La piste : le réseau une fois par paire
+   de la source, le warp dans la passe d'affichage, à l'instant exact de chaque vsync (le principe de l'ASW).
+   Attendu : cadence exacte à toute fréquence (165 Hz, VRR), plus d'image interpolée écrite puis relue, latence
+   minimale. Limites : loin de t = 0,5, le mouvement du milieu est moins juste aux grands déplacements (la passe
+   directe de `rife_plan.h` reste) ; DistilDRBA, réseau à instant direct, ne s'y prête pas tel quel. Prototype sur
+   la chaîne principale avant toute décision.
+3. **Deux chaînes recommandées**, les seules à recevoir des jonctions à la main : principale, SPAN Équilibre +
+   TemporalFix moyen + RIFE 4.25 (variante mouvement) ; petites cartes, SPAN Performance + TemporalFix bas +
+   DistilDRBA v2 lite. GMFSS reste hors des chaînes recommandées tant qu'il n'est pas assez rapide seul.
+4. **Verdict sans chrono.** L'essai minuté du mélange RIFE change d'avis d'un essai à l'autre (bruit jusqu'à 10 %
+   entre deux crans voisins, RTX 4070 Ti) ; un seuil d'égalité à 15 % n'a pas suffi. Réglages fixés par architecture
+   au banc et livrés ; au chargement, une passe de parité contre une référence et le refus des NaN.
+
+**Écarté pour l'instant.**
+
+- Calcul différentiel comme levier principal : M1 donne 1 % de gain exact, 11 à 26 % avec tolérance (changement
+  d'image). Il reste une option derrière le masque de travail du §9.
+- Mégakernel persistant (Mirage MPK, OSDI 26) : il gagne sur des noyaux minuscules et nombreux. Les nôtres pèsent
+  0,1 à 8 ms à la 4K et tournent déjà en graphes CUDA. À revoir pour les seuls petits blocs de RIFE.
+- CuTe DSL (CUTLASS 4) : rien de mesuré sur Ada pour nos convolutions ; on garde le CUDA C++ écrit à la main.
+- Ordonnanceur d'opérateurs à la Holoscan : fait pour plusieurs capteurs ; un flux unique n'en a pas besoin.
+
 ## Migration
 
 0. Témoin. 1. Retrait du mort (options et chemins, bancs, règle de longueur). 2. Cette ADR. 3. Le renommage
