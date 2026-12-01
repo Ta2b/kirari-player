@@ -1,3 +1,5 @@
+// Une ouverture de la chaîne : le contrat est dans player_run.h. run_chain se lit dans l'ordre : moteurs,
+// HDR, fichier et threads, session, boucle de main, écritures de fin, démontage.
 #include "app/play/player/player_run.h"
 
 #include <algorithm>
@@ -89,6 +91,9 @@
 #include "prepare/utf8.h"
 
 namespace kirari::app::play {
+
+// --- Petits pas de run_chain ---
+
 namespace {
 
 // L'Auto sur un écran de fréquence inconnue : 60 Hz supposés, sans grille de vsync.
@@ -185,9 +190,12 @@ UpscaleSetup graded(UpscaleSetup setup, const ChainEngines& c, Player& p) {
   return setup;
 }
 
+// --- run_chain ---
+
 // NOLINTNEXTLINE(readability-function-cognitive-complexity,readability-function-size)
 std::expected<std::optional<Reopen>, Refusal> run_chain(Player& p, PlaySettings settings,
                                                         std::int64_t start_us, bool start_paused) {
+  // --- Préparation des moteurs ---
   const auto log = log_channel("app");
   // B31-03 : une perte du GPU pendant la préparation relance au départ demandé, pas à 0:00.
   p.stop_at(start_us, start_paused);
@@ -228,6 +236,7 @@ std::expected<std::optional<Reopen>, Refusal> run_chain(Player& p, PlaySettings 
 
   settings.stats.all = p.details;  // Tab pendant la préparation
 
+  // --- HDR et couleur de la source ---
   log->info("{}", describe_hdr(p.screen.window()));
   const std::optional<double> peak_seen = content_peak_nits(p.screen.window());
   const int auto_peak = auto_peak_nits(peak_seen);
@@ -254,11 +263,13 @@ std::expected<std::optional<Reopen>, Refusal> run_chain(Player& p, PlaySettings 
   live->set_reduction(reduction_of(settings.downscale));
   set_live_motion(*live, settings);
   live->set_pair_marks(settings.stats.pairs);
+
+  // --- Fichier et threads ---
   const PipelineConfig config = pipeline_config(p, settings, options.file, c);
   PlaceboScreen& out = p.screen;
   LoopWake wake{.event = loop_wake_event()};  // vit plus longtemps que la chaîne, qui l'appelle
   // C08-07 : le démuxeur, la mesure du télécinéma et les sous-titres du dossier hors du thread de la fenêtre,
-  // bornés comme la sonde : un partage réseau endormi ne gèle plus la fenêtre.
+  // bornés comme la sonde : un partage réseau endormi ne gèle pas la fenêtre.
   auto read = run_pumped_for<Pipeline::SourceRead>("source-open", kSourceOpenLimit, true,
                                                    [config] { return Pipeline::read_source(config); });
   if (!read &&
@@ -319,6 +330,7 @@ std::expected<std::optional<Reopen>, Refusal> run_chain(Player& p, PlaySettings 
   (*pipeline)->inbox().set_waker(&LoopWake::push, &wake);
   const WriteWatch watching(out, p.options.ring_watcher ? &LoopWake::push : nullptr, &wake);  // 6.5
 
+  // --- Session et chaîne ---
   const LateTelemetry telemetry(p.screen.device());  // ouverte sur son fil (C11-13)
   ChainStats chain_stats(*live, *c.backend->kernels(), rife_loaded, std::string(c.motion_name()),
                          fps_of(video.frame_rate), &telemetry);
@@ -391,6 +403,7 @@ std::expected<std::optional<Reopen>, Refusal> run_chain(Player& p, PlaySettings 
   carry_session(chain, p.stages, p.dropped_subtitles, p.subtitle_track, p.manual_tracks);
   apply_oled_care(chain, settings);
 
+  // --- Avant la boucle : écritures, Auto, écran, veille ---
   std::ofstream stats;
   if (options.stats) {
     stats.open(*options.stats);
@@ -399,7 +412,7 @@ std::expected<std::optional<Reopen>, Refusal> run_chain(Player& p, PlaySettings 
   const core::KeyMap& keys = configured_keys();
   std::optional<Refusal> failure;
   if (p.began_us == 0) p.began_us = host_now_us();
-  std::vector<Input> actions;  // vidée à chaque tour en s'appliquant (la 0.10.0 la rejouait sans fin)
+  std::vector<Input> actions;  // vidée à chaque tour en s'appliquant, sinon rejouée sans fin
   // Les réglages en direct changés pendant la préparation (loading_settings.h).
   if (auto later = std::exchange(p.loading.live, {})) actions.emplace_back(ApplySettings{.settings = *later});
   session.begin(host_now_us());
@@ -451,8 +464,8 @@ std::expected<std::optional<Reopen>, Refusal> run_chain(Player& p, PlaySettings 
   const double& known_hz = screen_state.known_hz;
   const std::int64_t& known_period_us = screen_state.known_period_us;
   const bool& vrr_armed = screen_state.vrr_armed;
-  std::string free_note;  // pourquoi le mode Rapide ne tourne pas alors qu'il est choisi (vide : il tourne ou
-                          // n'est pas voulu)
+  // Pourquoi le mode Rapide ne tourne pas alors qu'il est choisi (vide : il tourne ou n'est pas voulu).
+  std::string free_note;
   // B31-12 : la taille du fichier hors du thread de la fenêtre, bornée (un partage réseau muet).
   const std::uintmax_t file_bytes =
       p.options.file.empty()
@@ -517,6 +530,8 @@ std::expected<std::optional<Reopen>, Refusal> run_chain(Player& p, PlaySettings 
   bool lost_paused = false;          // C31-01 : la veille a mis en pause avant la perte du GPU
   const WindowEvents window_events;  // B31-13 : la barre de titre tenue sous Windows n'est pas une veille
   ScreenSaverHold screen_saver;      // coupé seulement pendant qu'une vidéo avance (A33-02)
+
+  // --- Boucle de main ---
   while (!session.finished() && !chain.reopen) {
     if (sleep_notice.take()) {
       // Pause avant la veille : le son s'arrête, le GPU finit ce qu'il a en vol, puis la veille suit.
@@ -628,6 +643,8 @@ std::expected<std::optional<Reopen>, Refusal> run_chain(Player& p, PlaySettings 
       wait_loop(wait_us, p.options.precise_wait);  // --precise-wait : à la microseconde (6.7)
     }
   }
+
+  // --- Fin de la boucle : écritures, mesures, refus ---
   screen_saver.want(false);
   if (chain.dirty) {
     writer.post("play.toml", save_job(p.settings_path, saved_settings()));
@@ -691,6 +708,8 @@ std::expected<std::optional<Reopen>, Refusal> run_chain(Player& p, PlaySettings 
     p.audio_track = (*pipeline)->tracks().audio_selected;
     p.subtitle_track = (*pipeline)->tracks().subtitle_selected;
   }
+
+  // --- Démontage ---
   // Ordre d'arrêt : slots, threads, moteur, backend (imports du ring), puis le ring (ring_release).
   p.stop_at(session.view().position_us, session.paused() || lost_paused);  // C31-01 : la relance en pause
   // B31-04, B30-07 : ce démontage attend le GPU sans délai (jointure des fils, cudaStreamSynchronize,

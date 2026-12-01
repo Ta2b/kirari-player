@@ -1,3 +1,4 @@
+// Projection d'un fichier en mémoire, Windows et POSIX : le contrat est dans mapped_file.h.
 #include "app/play/player/mapped_file.h"
 
 #include <cstdint>

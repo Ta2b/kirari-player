@@ -1,3 +1,5 @@
+// La vidéo à rouvrir après une relance, et la sortie d'une fermeture bloquée : le contrat et le format de
+// relaunch.txt sont dans relaunch_target.h.
 #include "app/play/player/relaunch_target.h"
 
 #include <atomic>

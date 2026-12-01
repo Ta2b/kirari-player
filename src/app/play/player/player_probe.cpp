@@ -1,3 +1,5 @@
+// La sonde d'une vidéo avant sa lecture : le contrat est dans player_probe.h ; ici, les refus d'avance
+// (audio seul, Dolby Vision 5, format que la chaîne refuserait).
 #include "app/play/player/player_probe.h"
 
 #include <format>

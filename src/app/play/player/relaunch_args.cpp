@@ -1,3 +1,4 @@
+// Les arguments et le programme de la relance : le contrat est dans relaunch_args.h.
 #include "app/play/player/relaunch_args.h"
 
 #include <cstdlib>

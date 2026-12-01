@@ -8,7 +8,7 @@
 // machine virtuelle). La lecture se met alors en pause à l'image d'avant le trou et recale ses horloges par
 // un seek exact ; l'appareil est vérifié avant de reprendre.
 //
-// Et l'économiseur d'écran : SDL le coupe pour toute la vie du processus (A33-02). Il ne l'est plus que
+// Et l'économiseur d'écran : SDL le coupe pour toute la vie du processus (A33-02) ; ici, il n'est coupé que
 // pendant qu'une vidéo avance.
 #pragma once
 
@@ -30,7 +30,7 @@ enum class GapKind : std::uint8_t { Sleep, Freeze };
 // la boucle modale de Windows (déplacement, redimensionnement), la machine ne dormait pas.
 inline constexpr std::int64_t kHeldAfterUs = 250'000;
 // window_held : un tel événement ; clocks_split : steady s'arrête pendant la veille et l'horloge de veille
-// non, la veille se reconnaît alors à leur écart (partout depuis C11-11 : sleep_unaware_now_us). Sans cet
+// non, la veille se reconnaît alors à leur écart (partout, C11-11 : sleep_unaware_now_us). Sans cet
 // écart, un trou sans fenêtre tenue reste une veille. Pur.
 constexpr GapKind gap_kind(std::int64_t steady_gap_us, std::int64_t aware_gap_us, bool window_held,
                            bool clocks_split) {
@@ -43,8 +43,8 @@ constexpr GapKind gap_kind(std::int64_t steady_gap_us, std::int64_t aware_gap_us
 std::int64_t suspend_aware_now_us();
 // Microsecondes d'une horloge qui s'arrête pendant la veille : host_now_us sous Linux et macOS ; sous
 // Windows, où le compteur de performance compte la veille, QueryUnbiasedInterruptTime (C11-11 : sans elle, un
-// gel de plus de 5 s sans événement de fenêtre, barre de titre tenue immobile ou pilote bloqué, passait pour
-// une veille, avec pause et recalage).
+// gel de plus de 5 s sans événement de fenêtre, barre de titre tenue immobile ou pilote bloqué, passerait
+// pour une veille, avec pause et recalage).
 std::int64_t sleep_unaware_now_us();
 
 class SleepWatch {
@@ -86,8 +86,8 @@ constexpr bool must_stay_awake(bool playing, bool paused, bool finished) {
 }
 
 // L'écran reste éveillé le temps d'une attente sans touche ni image qui avance : construction d'un moteur,
-// téléchargement, calibration (jusqu'à vingt minutes). Sans lui l'écran s'éteignait, la session se
-// verrouillait, et Windows mettait le portable en veille pendant que le GPU travaillait.
+// téléchargement, calibration (jusqu'à vingt minutes). Sans lui, l'écran s'éteindrait, la session se
+// verrouillerait, et Windows mettrait le portable en veille pendant que le GPU travaille.
 class AwakeWhile {
  public:
   AwakeWhile();

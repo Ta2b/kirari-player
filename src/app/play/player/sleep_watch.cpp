@@ -1,3 +1,5 @@
+// La veille et les gels vus de la boucle : le contrat et le choix des horloges sont dans sleep_watch.h ; ici,
+// les horloges de chaque système, le veilleur d'événements de la fenêtre et l'économiseur d'écran.
 #include "app/play/player/sleep_watch.h"
 
 #include <algorithm>

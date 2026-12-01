@@ -1,3 +1,6 @@
+// Les moteurs d'une lecture : le contrat est dans player_engines.h ; ici, l'attente d'une construction avec
+// la fenêtre vivante, le chargement et ses replis, et la préparation de SPAN FP8, RIFE fusionné et
+// DistilDRBA.
 #include "app/play/player/player_engines.h"
 
 #include <algorithm>
@@ -46,6 +49,9 @@
 #include "prepare/utf8.h"
 
 namespace kirari::app::play {
+
+// --- Attente d'une construction ---
+
 namespace {
 
 // Une construction plus courte ne montre rien : un moteur du cache revient tout de suite.
@@ -174,6 +180,8 @@ std::string readable_trt_version(std::string_view message) {
 
 }  // namespace
 
+// --- Refus, journal du backend, écran de chargement ---
+
 Refusal dropped_video_refusal() {
   return Refusal{.code = RefusalCode::Cancelled,
                  .detail = "préparation arrêtée : une autre vidéo a été glissée",
@@ -189,8 +197,7 @@ Refusal settings_changed_refusal() {
 namespace {
 
 // TensorRT ouvert avec une seule voie de calcul, faute de mémoire vidéo libre (C37-04) : dit à l'écran une
-// fois, au début de la lecture suivante.
-// État du processus, atomique : posé par une préparation, lu une fois à la lecture suivante.
+// fois, au début de la lecture suivante. État du processus, atomique : posé par une préparation.
 std::atomic<bool> g_single_lane{false};  // NOLINT(cppcoreguidelines-avoid-non-const-global-variables)
 
 }  // namespace
@@ -231,6 +238,8 @@ void show_loading(PlaceboScreen& screen, PlayerUi& ui, i18n::Translated label) {
     log_channel("app")->warn("préparation : {}", shown.error().detail);
 }
 
+// --- Construction et chargement d'un moteur ---
+
 namespace {
 
 gpu::Shape loosened(gpu::Shape shape, int loose_width) {
@@ -252,7 +261,7 @@ std::expected<std::optional<std::unique_ptr<gpu::Engine>>, Refusal> prepare_engi
   label.expected_s = expected_build_seconds(p.paths.engines, onnx, std::int64_t{label.width} * label.height,
                                             label.first_build_s);
   // Un moteur repris du cache que le runtime refuse au chargement (pilote mis à jour ou changé, plan abîmé
-  // sans changer de taille) est mis de côté et reconstruit une fois : sans cela, « Réessayer » rendait le
+  // sans changer de taille) est mis de côté et reconstruit une fois : sans cela, « Réessayer » rendrait le
   // même fichier à chaque ouverture, jusqu'à un effacement du cache à la main (C05-01).
   for (int attempt = 0;; ++attempt) {
     LoopWake ready{.event = loop_wake_event()};  // B08-03 : le résultat réveille l'attente ; vit après build
@@ -305,6 +314,8 @@ std::expected<std::optional<std::unique_ptr<gpu::Engine>>, Refusal> prepare_engi
     return std::optional(std::move(*loaded));
   }
 }
+
+// --- SPAN : variantes offertes et préparation du FP8 ---
 
 SpanVariantCaps span_loading_caps(const Player& p, const gpu::BackendCaps& caps, const ModelChoice& model,
                                   WorkSize work, bool direct_package) {
@@ -400,6 +411,8 @@ std::expected<std::optional<bool>, Refusal> prepare_span_fp8(Player& p, const gp
   return !note.refused;
 }
 
+// --- RIFE fusionné et DistilDRBA ---
+
 std::expected<std::optional<std::unique_ptr<gpu::Engine>>, Refusal> prepare_rife_fused(
     Player& p, const gpu::BackendInit& init, gpu::Backend& backend, const std::filesystem::path& rife_onnx,
     const std::filesystem::path& models_dir, const kernels::RifeGeometry& geometry,
@@ -492,8 +505,7 @@ std::expected<std::optional<std::unique_ptr<gpu::Engine>>, Refusal> prepare_dist
   const kernels::RifeGeometry g = kernels::rife_geometry(work_width, work_height, found->align);
   const gpu::Shape shape{.dims = {1, kernels::kDistilDrbaInputPlanes, g.padded_height, g.padded_width}};
   // La durée annoncée à la première construction du graphe entier, tant qu'aucune construction passée ne la
-  // donne : 147 s mesurées à 1920x1088 sur une RTX 4070 Ti (séance du 19 novembre, variante mouvement),
-  // ramenées à 1280x720 ; le défaut de 60 s en annonçait 115.
+  // donne : 147 s mesurées à 1920x1088 sur une RTX 4070 Ti (variante mouvement), ramenées à 1280x720.
   constexpr double kDrbaFirstBuildS = 76.0;
   const EngineLabel label{.name = "DistilDRBA",
                           .model = core::to_utf8(found->path.stem()),
@@ -555,6 +567,8 @@ std::expected<std::optional<std::unique_ptr<gpu::Engine>>, Refusal> prepare_dist
   if (!fixed) return std::unexpected(std::move(fixed.error()));
   return prepare_engine(p, init, backend, *fixed, shape, label, gpu::Lane::Interpolate);
 }
+
+// --- Lecture du fichier et init du backend ---
 
 // La lecture du fichier : décodeur du moteur, langues, sortie audio et pistes gardées d'une réouverture.
 PipelineConfig pipeline_config(Player& p, const PlaySettings& settings, const std::filesystem::path& file,

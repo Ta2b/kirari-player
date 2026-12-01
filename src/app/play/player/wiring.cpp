@@ -1,3 +1,4 @@
+// Câblage des threads de la lecture vus du thread main : le contrat est dans wiring.h.
 #include "app/play/player/wiring.h"
 
 #include <tuple>
@@ -7,6 +8,8 @@
 #include "core/log.h"
 
 namespace kirari::app::play {
+
+// --- Horloge hôte ---
 
 ClockSnapshot HostClock::snapshot() const {
   const std::scoped_lock lock(mutex_);
@@ -58,6 +61,8 @@ void HostClock::flush(std::uint32_t epoch) {
   snapshot_ = {.epoch = epoch, .valid = false};
 }
 
+// --- Courrier vers main ---
+
 void MainMail::end_of_stream(std::uint32_t epoch) {
   if (audio_ != nullptr) audio_->post(audio::EndOfStream{.epoch = epoch});
   if (video_ != nullptr) video_->post(StreamEnd{.epoch = epoch});
@@ -82,6 +87,8 @@ void MainMail::report(std::string stage, const Refusal& refusal, bool fatal) {
   if (!inbox_.try_push(StageRefusal{.stage = stage, .refusal = refusal, .fatal = fatal}, fatal))
     log_channel("app")->warn("{}: refusal lost, inbox full: {}", stage, refusal.detail);
 }
+
+// --- Ordres vers les threads ---
 
 bool ThreadStages::flush(std::uint32_t epoch) {
   flushed_epoch_ = epoch;

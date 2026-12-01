@@ -1,5 +1,5 @@
 // Un travail long du thread de la fenêtre (chargement de TensorRT, nvidia-smi) passé sur un thread, la
-// fenêtre pompée pendant l'attente (P2.12) : Windows ne la marque plus « Ne répond pas » au bout de cinq
+// fenêtre pompée pendant l'attente (P2.12) : Windows ne la marque pas « Ne répond pas » au bout de cinq
 // secondes. Les événements restent dans la file de SDL, lus ensuite par la boucle qui les attend.
 #pragma once
 
@@ -23,6 +23,8 @@
 
 namespace kirari::app::play {
 
+// --- Fenêtre pompée et threads abandonnés ---
+
 // SDL_PumpEvents : la fenêtre répond au système, ses événements restent en file.
 void pump_window_events();
 
@@ -30,7 +32,7 @@ void pump_window_events();
 // rendu la main. Au-delà de kMaxAbandonedThreads sondes encore bloquées, une nouvelle sonde est refusée tout
 // de suite au lieu d'ajouter un thread et un descripteur bloqués de plus (A33-07). C30-02, C33-05 : le
 // plafond ne compte que les sondes ; un fil de fond abandonné (sous-titres en avance, pré-analyse des plans,
-// question du lecteur par défaut) ne fait plus refuser la sonde d'un fichier local ni celle de l'épisode
+// question du lecteur par défaut) ne fait pas refuser la sonde d'un fichier local ni celle de l'épisode
 // suivant.
 enum class Abandoned : std::uint8_t { Probe, Background };
 inline constexpr std::size_t kMaxAbandonedThreads = 2;
@@ -82,12 +84,14 @@ bool window_close_requested();
 inline constexpr std::string_view kWindowClosedKey = "window.closed";
 
 // C30-01 : la fenêtre fermée pendant un travail sans délai (run_pumped). Ce travail lit des objets de son
-// appelant (backend TensorRT, artefact, chemins) : il n'est plus laissé à son sort. Les fenêtres se cachent
+// appelant (backend TensorRT, artefact, chemins) : il n'est pas laissé à son sort. Les fenêtres se cachent
 // (la croix répond tout de suite), puis l'attente continue, pompée, jusqu'à ce que finished soit vrai. Un
 // travail qui ne rend jamais la main (cuInit après un TDR) est borné par kCloseWaitLimit : la sortie du
 // processus par exit_stuck, comme une fermeture bloquée sur le GPU.
 inline constexpr std::chrono::seconds kCloseWaitLimit{60};
 void finish_after_close(std::string_view name, const std::function<bool()>& finished);
+
+// --- PumpedTask ---
 
 // Un travail lancé sur un thread, attendu plus tard par le thread de la fenêtre. C18-01 : la sonde du fichier
 // donné part avant l'ouverture de la fenêtre et s'attend une fois la fenêtre ouverte, pompée.
@@ -211,6 +215,8 @@ class PumpedTask {
   std::jthread thread_;
 };
 
+// --- run_pumped et ses variantes ---
+
 namespace detail {
 
 template <class T, class Fn>
@@ -232,9 +238,9 @@ std::expected<T, Refusal> run_pumped(std::string_view name, Fn fn) {
   return detail::run_pumped_until<T>(name, std::nullopt, true, true, std::move(fn));
 }
 
-// Un travail qui lit des objets de l'appelant (un backend, un artefact). Depuis C30-01, run_pumped attend
-// déjà tout travail sans délai après la croix (fenêtre cachée, au plus kCloseWaitLimit) : les deux se
-// confondent, le nom dit l'intention au site d'appel.
+// Un travail qui lit des objets de l'appelant (un backend, un artefact). run_pumped attend tout travail sans
+// délai après la croix (C30-01 ; fenêtre cachée, au plus kCloseWaitLimit) : les deux se confondent, le nom
+// dit l'intention au site d'appel.
 template <class T, class Fn>
 std::expected<T, Refusal> run_pumped_borrowing(std::string_view name, Fn fn) {
   return run_pumped<T>(name, std::move(fn));

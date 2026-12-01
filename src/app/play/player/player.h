@@ -1,6 +1,6 @@
-// « kirari play » : la tranche verticale de bout en bout sur ce poste.
+// « kirari play » : la lecture de bout en bout, du lancement à la fermeture de la fenêtre.
 //
-//   fichier ─▶ media (NVDEC) ─▶ gpu (SPAN ×2, TensorRT) ─▶ ring ─▶ écran (libplacebo, Vulkan)
+//   fichier ─▶ media (décodage) ─▶ gpu (SPAN ×2, interpolation) ─▶ ring ─▶ écran (libplacebo, Vulkan)
 //                 ├─▶ audio (SDL3, horloge maîtresse)
 //                 └─▶ subs (libass) ─▶ calque des sous-titres
 //
