@@ -1,3 +1,4 @@
+// Régulateur de dérive de l'audio sur l'horloge maître (drift.h) : proportionnel-intégral borné.
 #include "audio/drift.h"
 
 #include <algorithm>

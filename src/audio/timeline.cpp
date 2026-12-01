@@ -1,3 +1,4 @@
+// Temps média des trames poussées dans la file du périphérique (timeline.h).
 #include "audio/timeline.h"
 
 #include <algorithm>

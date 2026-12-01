@@ -1,3 +1,5 @@
+// Sortie audio (output.h) : ce qui est poussé dans la file, sa position entendue, sa réouverture sur un
+// autre appareil.
 #include "audio/output.h"
 
 #include <algorithm>

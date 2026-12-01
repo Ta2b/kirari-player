@@ -1,3 +1,4 @@
+// Lecture d'un fichier texte entier (text_file.h) : seul un fichier ordinaire est lu.
 #include "core/text_file.h"
 
 #include <format>

@@ -32,6 +32,8 @@
 namespace kirari::audio {
 namespace {
 
+// --- Sous-système audio ---
+
 std::unexpected<Refusal> refuse_sdl(std::string_view call) {
   return refuse(RefusalCode::AudioDeviceUnavailable, std::format("{} : {}", call, SDL_GetError()));
 }
@@ -62,6 +64,8 @@ class AudioSubsystem {
 
 // Format de la file quand ni la demande ni l'appareil n'en disent un (file dormante, B16-01).
 constexpr PcmFormat kDormantFormat{.sample_rate = 48'000, .channels = 2};
+
+// --- La file SDL ---
 
 class SdlSink final : public AudioSink {
  public:
@@ -142,6 +146,8 @@ class SdlSink final : public AudioSink {
   std::function<void()> returned_;
 };
 
+// --- Rappels de SDL ---
+
 void SdlSink::call_locked(const std::function<void()>& callback) {
   if (!callback) return;
   try {
@@ -189,6 +195,8 @@ void SdlSink::shape(const SDL_AudioSpec& spec, float* buffer, int bytes) {
                    .fade_in = fade_in_.exchange(false),
                    .force_limit = spec.channels != format_.channels});
 }
+
+// --- Ouverture et réouverture ---
 
 // Journal : la file dormante dit pourquoi, une fois ; le lecteur l'annonce et réessaie (B16-01).
 std::expected<void, Refusal> SdlSink::open(const OutputRequest& request) {
@@ -244,7 +252,7 @@ std::expected<void, Refusal> SdlSink::open_stream(SDL_AudioDeviceID device_id) {
   fade_in_.store(true);  // un flux neuf entre en fondu
   postmix_ = SDL_SetAudioPostmixCallback(logical, &on_postmix, this);
   if (!postmix_) {
-    // Sans rappel postmix : gain de SDL, écrêtage dur au-delà de 1 (le comportement d'avant).
+    // Sans rappel postmix : gain de SDL, écrêtage dur au-delà de 1.
     SDL_SetAudioStreamGain(stream_, gain_.load());
     make_logger()->warn("SDL_SetAudioPostmixCallback : {} (gain sans limiteur ni rampe)", SDL_GetError());
   }
@@ -313,6 +321,8 @@ std::expected<void, Refusal> SdlSink::reopen_chosen() {
   }
   return reopen(found->id);
 }
+
+// --- Écriture, mesure et vidage ---
 
 std::expected<void, Refusal> SdlSink::put(std::span<const float> samples) {
   if (samples.empty()) return {};

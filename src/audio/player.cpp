@@ -1,3 +1,5 @@
+// Logique du thread audio (player.h) : messages reçus, remplissage de la file du périphérique, horloge
+// publiée (PLL, core/clock_pll.h) ou suivie quand l'hôte mène, sortie perdue et retrouvée.
 #include "audio/player.h"
 
 #include <algorithm>
@@ -20,6 +22,9 @@ extern "C" {
 #include "core/types.h"
 
 namespace kirari::audio {
+
+// --- Bornes de la configuration ---
+
 namespace {
 
 constexpr std::int64_t kMinQueueTargetUs = 20'000;
@@ -59,6 +64,8 @@ std::expected<PlayerConfig, Refusal> checked(const PlayerConfig& config) {
   }
   return config;
 }
+
+// --- Messages reçus ---
 
 AudioPlayer::AudioPlayer(std::unique_ptr<AudioOutput> output, const PlayerConfig& config, PlayerEvents events)
     : output_(std::move(output)),
@@ -221,6 +228,8 @@ void AudioPlayer::handle(const SyncTo& sync) {
   pump();
 }
 
+// --- Époques, sortie perdue et retrouvée ---
+
 void AudioPlayer::start_epoch(std::uint32_t epoch) {
   epoch_ = epoch;
   release(held_.size());
@@ -248,7 +257,7 @@ void AudioPlayer::lose_output(const Refusal& why) {
   output_retry_us_ = host_now_us() + config_.reopen_retry_us;
   log_->warn("aucune sortie audio ({}) : lecture sans son, nouvel essai toutes les {} ms", why.detail,
              config_.reopen_retry_us / 1000);
-  // Un refus, pas un par bloc : l'OSD le dit une fois (avant : une ligne par bloc, 47 par seconde).
+  // Un refus, pas un par bloc : l'OSD le dit une fois (sinon une ligne par bloc, 47 par seconde).
   if (events_.refused)
     events_.refused(Refusal{RefusalCode::AudioDeviceUnavailable, "aucune sortie audio : lecture sans son"});
   release(held_.size());
@@ -277,6 +286,8 @@ bool AudioPlayer::output_back() {
   log_->info("sortie audio retrouvée : le son reprend sur la sortie par défaut");
   return true;
 }
+
+// --- Décodage et remplissage de la file ---
 
 // Garde la file du périphérique remplie jusqu'à sa cible, sans plus. Sans sortie, ce qui arrive part sans
 // être joué : le thread source n'attend pas une file que rien ne vide.
@@ -395,6 +406,8 @@ bool AudioPlayer::align(PcmBlock& block) {
   return true;
 }
 
+// --- Horloge publiée et suivi du maître ---
+
 void AudioPlayer::publish(std::int64_t heard_us, const DeviceReading& reading) {
   const bool starving = reading.consumed_frames >= output_->pushed_frames();
   if (starving && ended_) {
@@ -415,7 +428,7 @@ void AudioPlayer::publish(std::int64_t heard_us, const DeviceReading& reading) {
   std::int64_t media_us = heard_us;
   double rate = starving ? 0.0 : output_->ratio();
   if (config_.pll && !starving) {
-    // L'écart entendu − hôte filtré : la gigue de l'instant du relevé ne passe plus dans l'horloge ; la
+    // L'écart entendu − hôte filtré : la gigue de l'instant du relevé ne passe pas dans l'horloge ; la
     // dérive suivie corrige la vitesse publiée, à ±0,05 % au plus.
     const double interval = last_publish_us_ ? static_cast<double>(reading.host_us - *last_publish_us_) : 0.0;
     const core::ClockPll::Out filtered =
@@ -474,6 +487,8 @@ void AudioPlayer::realign() {
   regulator_.restart();
   last_follow_us_.reset();
 }
+
+// --- Pause, délai et vitesse ---
 
 void AudioPlayer::pause() {
   restart_pll();  // l'horloge s'arrête : l'écart entendu − hôte repartira d'ailleurs

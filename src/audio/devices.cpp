@@ -1,3 +1,4 @@
+// Les appareils de sortie du système (devices.h), lus par SDL3.
 #include "audio/devices.h"
 
 #include <SDL3/SDL_audio.h>

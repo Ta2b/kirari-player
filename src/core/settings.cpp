@@ -1,3 +1,5 @@
+// Réglages de l'application (settings.h) : lecture tolérante de settings.toml (P2.21), validation, et
+// réécriture qui garde les clés et les moteurs inconnus (B22-07).
 #include "core/settings.h"
 
 #include <algorithm>
@@ -12,6 +14,9 @@
 #include "core/toml_fields.h"
 
 namespace kirari::core {
+
+// --- Lecture tolérante ---
+
 namespace {
 
 constexpr std::array<std::string_view, kUsageCount> kUsageNames{"upscale", "interpolate"};
@@ -125,6 +130,8 @@ void read_rest(const toml::table& root, Settings& settings, const Reader& reader
   }
 }
 
+// --- Moteurs inconnus à la réécriture ---
+
 // Les noms des moteurs, suivis de ceux du fichier que cette version ne connaît pas : le moteur d'une version
 // plus récente reste à la réécriture (B22-07).
 toml::array names_of(const std::vector<EngineId>& engines, const toml::array* on_disk = nullptr) {
@@ -142,6 +149,8 @@ toml::array names_of(const std::vector<EngineId>& engines, const toml::array* on
 }
 
 }  // namespace
+
+// --- Validation et lecture ---
 
 std::string_view usage_name(Usage usage) {
   return kUsageNames[static_cast<std::size_t>(usage)];
@@ -173,7 +182,7 @@ std::expected<Settings, Refusal> parse_settings(std::string_view toml_text,
                                                 std::vector<std::string>* skipped) {
   auto root = fields::parse(toml_text, RefusalCode::FileUnreadable, "settings.toml");
   if (!root) return std::unexpected(root.error());
-  // Une version plus récente se lit avec ce que celle-ci en connaît (A22-07) : le lecteur ne perd plus ses
+  // Une version plus récente se lit avec ce que celle-ci en connaît (A22-07) : le lecteur ne perd pas ses
   // moteurs choisis pour un numéro ; ses clés inconnues restent à la réécriture. Une version absente ou
   // inférieure à 1 reste refusée.
   const auto version = fields::required<std::int64_t>(*root, "version", "settings.toml");
@@ -199,6 +208,8 @@ std::expected<Settings, Refusal> load_settings(const std::filesystem::path& path
   if (!*text) return Settings{};
   return parse_settings(**text, skipped);
 }
+
+// --- Écriture ---
 
 std::expected<std::string, Refusal> format_settings(const Settings& settings,
                                                     std::string_view existing_toml) {

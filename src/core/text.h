@@ -1,9 +1,8 @@
-#pragma once
-
 // Les petits outils de texte partagés (P5.13) : un seul trim, une seule mise en minuscules. ASCII seulement,
 // sans dépendre de la locale (std::isspace et std::tolower la lisent) : ce qu'on compare ici, ce sont des
 // clés, des balises de langue, des extensions et des lignes de journal.
 // tools/ci/check-utilities.sh refuse une copie locale.
+#pragma once
 
 #include <cstddef>
 #include <string>

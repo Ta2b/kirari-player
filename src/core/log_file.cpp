@@ -1,3 +1,5 @@
+// Le fichier du journal (log_file.h, B33-06) : un puits spdlog ouvert par son chemin, ses parts et leur
+// rotation d'une séance à l'autre.
 #include "core/log_file.h"
 
 #include <chrono>

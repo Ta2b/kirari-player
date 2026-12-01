@@ -1,3 +1,5 @@
+// Décodage audio par libavcodec (decoder.h) : description du flux, paquets et données annexes, trames
+// converties au format de la file.
 #include "audio/decoder.h"
 
 #include <bit>

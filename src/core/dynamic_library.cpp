@@ -1,3 +1,5 @@
+// Bibliothèque chargée à l'exécution (dynamic_library.h) : dlopen, ou LoadLibraryExW et ses dossiers de
+// recherche sous Windows.
 #include "core/dynamic_library.h"
 
 #ifdef _WIN32
@@ -19,7 +21,7 @@ std::string utf8(const std::filesystem::path& path) {
 
 #ifdef _WIN32
 // Chaque dossier une fois dans la recherche du processus (B20-03) : AddDllDirectory ajoute une entrée à
-// chaque appel, la liste grossissait d'un doublon par bibliothèque ouverte.
+// chaque appel, la liste grossirait d'un doublon par bibliothèque ouverte.
 void add_dll_directory_once(const std::filesystem::path& dir) {
   static std::mutex mutex;
   static std::set<std::filesystem::path> added;
@@ -51,7 +53,7 @@ std::string not_found_note(DWORD code, const std::filesystem::path& path) {
 std::expected<DynamicLibrary, Refusal> DynamicLibrary::open(const std::filesystem::path& given,
                                                             SymbolScope scope) {
   // « C:\x\engines/trt/nvinfer_10.dll » : des séparateurs mêlés trompent le chargeur sur le dossier de la
-  // DLL, ses voisines ne se trouvent plus (C20-05).
+  // DLL, et ses voisines ne se trouvent pas (C20-05).
   const std::filesystem::path path = std::filesystem::path(given).lexically_normal().make_preferred();
   const std::string shown = utf8(path.filename());
   // Un nom seul ferait chercher le système (LD_LIBRARY_PATH, dossiers de Windows) : jamais.

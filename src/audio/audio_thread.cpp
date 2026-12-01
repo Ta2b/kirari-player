@@ -1,3 +1,5 @@
+// Thread audio (audio_thread.h) : bornes de sa boîte, crédits rendus au producteur, boucle qui passe chaque
+// message au lecteur.
 #include "audio/audio_thread.h"
 
 #include <exception>

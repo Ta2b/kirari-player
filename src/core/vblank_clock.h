@@ -9,7 +9,7 @@
 // Le pas qui numérote les vblanks est la période annoncée de l'écran (set_nominal_period : la durée de
 // rafraîchissement de la swapchain ou du compositeur), jamais le plus petit écart vu : un lecteur qui ne
 // présente qu'à l'image neuve (23,976 i/s sur 144 Hz, tous les 6 ou 7 vblanks) n'a aucun écart d'un seul
-// vblank, et la grille apprenait alors la cadence du contenu (A12-01). Une date qui ne tombe pas près d'un
+// vblank, et la grille apprendrait alors la cadence du contenu (A12-01). Une date qui ne tombe pas près d'un
 // multiple entier de la période est écartée. Sans période annoncée (VRR, fréquence inconnue), aucune grille :
 // rien ne dirait si un écart vu compte un vblank ou plusieurs.
 #pragma once

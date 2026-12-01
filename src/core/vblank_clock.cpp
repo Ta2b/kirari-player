@@ -1,3 +1,4 @@
+// L'horloge des vblanks (vblank_clock.h) : numérotation des dates vues, régression de la grille.
 #include "core/vblank_clock.h"
 
 #include <algorithm>
