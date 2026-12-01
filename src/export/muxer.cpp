@@ -3,8 +3,6 @@
 #include "export/muxer.h"
 
 #include <algorithm>
-#include <atomic>
-#include <chrono>
 #include <filesystem>
 #include <format>
 #include <fstream>
@@ -24,6 +22,7 @@ extern "C" {
 
 #include "av/input_whitelist.h"
 #include "core/log.h"
+#include "export/partial_file.h"
 
 namespace kirari::exporter {
 namespace {
@@ -37,13 +36,6 @@ std::string file_url(const std::filesystem::path& path) {
   std::error_code error;
   const auto absolute = std::filesystem::absolute(path, error);
   return "file:" + utf8(error ? path : absolute);
-}
-
-std::filesystem::path partial_path_for(const std::filesystem::path& output) {
-  static std::atomic<std::uint64_t> sequence = 0;
-  const auto ticks = std::chrono::steady_clock::now().time_since_epoch().count();
-  return output.parent_path() / std::format(".kirari-export-{:x}-{:x}.partial", ticks,
-                                            sequence.fetch_add(1, std::memory_order_relaxed));
 }
 
 std::int64_t to_us(std::int64_t ts, AVRational time_base) {
@@ -106,24 +98,7 @@ bool carried(Container container, const AVCodecParameters& par, const AVOutputFo
   }
 }
 
-// --- Fichiers partiels et chapitres ---
-
-// P3.88 : les .partial d'un export interrompu (plantage, coupure) de plus d'un jour, dans le dossier de
-// destination. Seuls les noms que propose le lecteur (« [kirari … ».partial) sont retirés.
-void purge_stale_partials(const std::filesystem::path& dir) {
-  std::error_code error;
-  const auto now = std::filesystem::file_time_type::clock::now();
-  for (std::filesystem::directory_iterator it(dir.empty() ? "." : dir, error), end; !error && it != end;
-       it.increment(error)) {
-    const std::filesystem::path& path = it->path();
-    if (path.extension() != ".partial" || utf8(path.filename()).find("[kirari ") == std::string::npos)
-      continue;
-    std::error_code ignored;
-    const auto written = std::filesystem::last_write_time(path, ignored);
-    if (!ignored && now - written > std::chrono::hours(24) && std::filesystem::remove(path, ignored))
-      log_channel("export")->info("export interrompu retiré : {}", utf8(path));
-  }
-}
+// --- Chapitres ---
 
 std::expected<void, Refusal> copy_chapters(const AVFormatContext& in, AVFormatContext& out) {
   if (in.nb_chapters == 0) return {};

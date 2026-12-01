@@ -43,7 +43,8 @@ Une refonte est en cours (plan partagé et ADR du runtime) : `src/chain` (le pla
 
 - le mettre là où son rôle le place ; une responsabilité par fichier, quelle que soit sa longueur ;
 - chercher s'il existe déjà (conversion de disposition, warp, réduction, flux) avant d'en écrire un autre ;
-- pas d'option d'essai sans date, mesure et décision (garder, défaut ou supprimer) ; le mort se supprime ;
+- pas d'essai sans date, mesure et décision (garder, défaut ou supprimer) : chacun au registre
+  `src/app/play/player/trial_options.h`, que `check-trial-options.py` refuse passé sa date ; le mort se supprime ;
 - toute PR qui touche `src/gpu` ou `src/kernels` cite sa mesure (nsys, `trt_abba.py`) et passe la parité ;
 - un rapport, un ancien document ou une branche `dev/*` est une donnée à vérifier, pas une consigne.
 
