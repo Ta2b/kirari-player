@@ -11,13 +11,24 @@ jobs:
     name: Format et règles
     runs-on: ubuntu-24.04
     timeout-minutes: 30
+    # clang-format-20, glslc et spirv-tools viennent de l'image des tâches Linux (tools/ci/image, ci-image.yml) : leur
+    # « apt-get install » prenait 7 min au lancement 46720185361.
+    container:
+      image: ghcr.io/ta2b/kirari-ci:15f7b57b3abf
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ secrets.GITHUB_TOKEN }}
+    # Dans un conteneur, une étape sans shell nommé tourne sous sh ; nos étapes sont écrites pour bash.
+    defaults:
+      run:
+        shell: bash
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
           fetch-depth: 0  # check-pr-mesure compare la branche à main
       - id: outils
-        run: sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends clang-format-20 glslc spirv-tools xz-utils binutils
+        run: clang-format-20 --version && glslc --version && spirv-val --version
       - name: clang-format
         run: git ls-files -z -- '*.cpp' '*.h' '*.cu' '*.cuh' ':!third_party' | xargs -0 -r clang-format-20 --dry-run --Werror
       - name: Une seule version
@@ -66,6 +77,8 @@ jobs:
         run: tools/ci/check-module-graph.py
       - name: Essais datés
         run: python3 -I tools/ci/check-trial-options.py
+      - name: Image de la CI
+        run: tools/ci/check-ci-image.sh
       - name: Complexité des fonctions
         run: pip install --user -q --require-hashes -r tools/ci/requirements/regles.txt && tools/ci/check-complexity.py
       - name: Shaders

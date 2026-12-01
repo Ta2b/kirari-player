@@ -375,7 +375,6 @@ std::expected<void, Refusal> play(const PlayOptions& launch_options, const Playe
   std::size_t next_key = 0;
 
   // --- Moteurs : assistant et mise à jour ---
-
   // Les moteurs : settings.toml, choisis à l'écran de bienvenue au premier lancement.
   const std::filesystem::path engines_path = paths::engine_settings(settings_path.parent_path());
   std::vector<std::string> engines_skipped;  // les valeurs écartées une à une (P2.21)
@@ -432,7 +431,6 @@ std::expected<void, Refusal> play(const PlayOptions& launch_options, const Playe
   }
 
   // --- Vidéos, une à une ---
-
   // Lancé sans fichier, l'accueil choisit la vidéo, et il revient à la fin de chacune. Une vidéo
   // glissée sur la fenêtre pendant la lecture prend la place de celle en cours.
   const bool from_home = !given || (reopened_after && launch_options.file.empty());
@@ -528,8 +526,7 @@ std::expected<void, Refusal> play(const PlayOptions& launch_options, const Playe
     // Personnalisé laisse les réglages tels quels.
     Tier tier = effective_tier(here, measured_tier, host.tensorrt);
     if (file_options.bench_level) {
-      // Un essai du benchmark : la chaîne du niveau demandé (ou de l'estimé), sans le préréglage ni la
-      // priorité de play.toml.
+      // Un essai du benchmark : la chaîne du niveau demandé (ou de l'estimé), sans réglage de play.toml.
       if (*file_options.bench_level >= 0) tier = static_cast<Tier>(*file_options.bench_level);
       file_options.bench_level = static_cast<int>(tier);
       chosen.preset = Preset::Auto;
@@ -709,8 +706,7 @@ std::expected<void, Refusal> play(const PlayOptions& launch_options, const Playe
       player.unsaved = settings;  // écrits quand la chaîne rouverte est ouverte (run_chain)
       log->info("réouverture à {}", format_position(start_us));
     }
-    // La jointure que ferait le destructeur de player est avancée ici, pour ne pas perdre un DeviceLost
-    // survenu à la fin de la préparation SPAN en arrière-plan.
+    // Jointure du destructeur avancée : un DeviceLost de la préparation SPAN en arrière-plan ne se perd pas.
     stop_and_wait(*player.span_job.note);
     if (auto lost = span_device_loss(*player.span_job.note);
         lost && (result || result.error().code != RefusalCode::DeviceLost))
