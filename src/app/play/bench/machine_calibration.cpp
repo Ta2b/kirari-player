@@ -12,8 +12,8 @@
 
 #include <SDL3/SDL_power.h>
 
-#include "app/play/chain/plan/host_facts.h"
 #include "app/play/i18n/i18n.h"
+#include "app/play/screen/host_facts.h"
 #include "core/log.h"
 #include "core/text_file.h"
 #include "core/utf8_path.h"

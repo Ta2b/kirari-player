@@ -1,6 +1,6 @@
 // Les faits du poste et de l'écran ; le contrat est dans host_facts.h. Sous Windows, la configuration
 // d'affichage (QueryDisplayConfig) donne le mode exact de l'écran et le HDR que SDL ne voit pas toujours.
-#include "app/play/chain/plan/host_facts.h"
+#include "app/play/screen/host_facts.h"
 
 #include <algorithm>
 #include <cmath>
@@ -344,26 +344,6 @@ std::optional<ContentPeak> content_peak(SDL_Window* window, const DisplaySdl& sd
   if (display) facts.system_peak = system_peak_nits(display->connector, headroom, nullptr, edid);
 #endif
   return peak_of(facts);
-}
-
-static_assert(limits::kTrueHdrPeak.lo == static_cast<int>(kMinHdrPeakNits));  // un seul seuil (P3.66)
-
-bool system_hdr(std::optional<double> peak_nits) {
-  return peak_nits && std::isfinite(*peak_nits) && *peak_nits >= kMinHdrPeakNits;
-}
-
-bool hdr_wanted(HdrMode mode, bool forced_sdr, std::optional<double> peak_nits) {
-  if (forced_sdr || mode == HdrMode::Off) return false;
-  if (mode == HdrMode::On) return peak_nits && std::isfinite(*peak_nits) && *peak_nits > 0.0;
-  return system_hdr(peak_nits);
-}
-
-int auto_peak_nits(std::optional<double> detected) {
-  constexpr double kUnknown = 1000.0;
-  constexpr double kLow = 200.0;
-  constexpr double kHigh = static_cast<double>(limits::kTrueHdrPeak.hi);  // B37-09 : 4000
-  if (!detected || !std::isfinite(*detected) || *detected <= 0.0) return static_cast<int>(kUnknown);
-  return static_cast<int>(std::lround(std::clamp(*detected, kLow, kHigh)));
 }
 
 std::string describe_hdr(SDL_Window* window) {

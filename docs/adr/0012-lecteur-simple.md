@@ -12,7 +12,7 @@ arbre de douze pages en cinq catégories. Chaque chemin devait être tenu, test�
 - **Pas de profils** (PR #531) : `play.toml` garde la dernière chaîne jouée ; `user.toml` ne fournit plus que
   les raccourcis `[keys]` (`src/app/play/session/user_keys.h`). Les anciennes clés `profile_N` sont ignorées. Ctrl+0
   (sans traitement) reste.
-- **Le HDR suit le système, sans bouton** (PR #532) : `system_hdr` (`src/app/play/chain/plan/host_facts.h`) met la sortie
+- **Le HDR suit le système, sans bouton** (PR #532) : `system_hdr` (`src/app/play/screen/host_facts.h`) met la sortie
   en HDR10 quand le système envoie du HDR et que la crête de l'écran atteint 350 nits ; sinon SDR gradée. L'état
   est relu toutes les 2 s pendant la lecture. `--sdr` force le SDR. Le pic visé reste un réglage avancé.
 - **Trois catégories** (PR #533) : Vidéo (Post-traitement, Couleurs, Affichage), Audio et lecture (Son,

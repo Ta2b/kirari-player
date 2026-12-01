@@ -21,6 +21,7 @@
 #include <string_view>
 #include <utility>
 
+#include "app/play/chain/plan/chain_shape.h"
 #include "app/play/chain/run/pair_marks.h"
 #include "app/play/session/present_level.h"
 #include "core/inbox.h"
@@ -83,9 +84,6 @@ struct StageRefusal {
   Refusal refusal;
   bool fatal = false;
 };
-
-// Slots du ring au plus : la borne des RingFrame dans la boîte de main.
-inline constexpr std::size_t kMaxRingSlots = 16;
 
 using MainInbox = Inbox<RingFrame, subs::SubtitleFrame, StreamEnded, StageRefusal>;
 inline constexpr MainInbox::Bounds kMainInboxBounds{kMaxRingSlots, subs::kMaxPendingRequests, 4, 64};

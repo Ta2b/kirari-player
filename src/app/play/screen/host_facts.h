@@ -11,6 +11,7 @@
 
 #include <SDL3/SDL_video.h>
 
+#include "app/play/chain/plan/hdr_output.h"
 #include "app/play/engines/engine_install.h"
 #include "app/play/player/options.h"
 #include "app/play/player/player.h"
@@ -67,18 +68,7 @@ struct PeakFacts {
 // uncalibrated_peak_nits.
 std::optional<ContentPeak> peak_of(const PeakFacts& facts);
 std::optional<double> uncalibrated_peak_nits(const PeakFacts& facts);
-// La crête « automatique » du grade : celle de l'écran bornée à 200-4000 nits (un écran HDR de 310 nits ne
-// reçoit pas une cible de 400 ; un téléviseur de 3000 nits est exploité, B37-09) ; 1000 si inconnue.
-int auto_peak_nits(std::optional<double> detected);
-// Le HDR suit le système, sans réglage : la sortie est en HDR10 quand l'écran en reçoit (Windows ou le
-// compositeur l'a activé) et que sa crête atteint kMinHdrPeakNits. En dessous, un écran qui se dit HDR mais
-// n'a pas la lumière pour les éclats (300 nits) : l'image reste en SDR, gradée. HDR coupé dans le système sur
-// un écran HDR : SDR aussi. --sdr force le SDR.
-inline constexpr double kMinHdrPeakNits = 350.0;
-bool system_hdr(std::optional<double> peak_nits);
-// La sortie HDR voulue (Vidéo > Général) : Auto suit system_hdr ; Activé prend le HDR dès que le système en
-// reçoit (peak_nits connu), même sous kMinHdrPeakNits ; Désactivé et --sdr (forced_sdr) gardent le SDR.
-bool hdr_wanted(HdrMode mode, bool forced_sdr, std::optional<double> peak_nits);
+// La sortie HDR et la crête du grade qui se déduisent de ces relevés : chain/plan/hdr_output.h.
 
 // Un portable débranché (SDL_GetPowerInfo) : la carte y est bridée (P3.12), le banc le note. L'Auto n'y est
 // pas plafonné : son plafond reste le maximum de l'écran (décision 11).

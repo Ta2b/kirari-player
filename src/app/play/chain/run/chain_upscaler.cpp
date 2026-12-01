@@ -7,6 +7,7 @@
 #include "app/play/chain/plan/anime4k_choice.h"
 #include "app/play/chain/plan/model_choice.h"
 #include "app/play/chain/run/chain_setup.h"
+#include "app/play/player/model_lookup.h"
 #include "core/log.h"
 
 namespace kirari::app::play {

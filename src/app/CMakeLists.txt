@@ -29,10 +29,10 @@ kirari_add_module(app
     "${CMAKE_CURRENT_BINARY_DIR}/gandhi_sans_regular.cpp"
     # chain/plan/ : la chaîne décidée (moteurs, modèles, choix selon la source et la carte)
     play/chain/plan/anime4k_choice.cpp play/chain/plan/anime_shots.cpp play/chain/plan/auto_config.cpp
-    play/chain/plan/card_advice.cpp play/chain/plan/chain_choices.cpp play/chain/plan/chain_shape.cpp
+    play/ui/menu/card_advice.cpp play/ui/menu/chain_choices.cpp play/chain/plan/chain_shape.cpp
     play/chain/plan/cut_book.cpp play/chain/plan/gpu_tier.cpp
-    play/chain/plan/host_choices.cpp play/chain/plan/host_facts.cpp play/chain/plan/interp_retired.cpp
-    play/chain/plan/model_choice.cpp play/chain/plan/motion_model.cpp play/chain/plan/fused_choice.cpp play/chain/plan/gpu_facts.cpp
+    play/ui/menu/host_choices.cpp play/screen/host_facts.cpp play/chain/plan/interp_retired.cpp
+    play/chain/plan/model_choice.cpp play/player/model_lookup.cpp play/chain/plan/motion_model.cpp play/chain/plan/fused_choice.cpp play/chain/plan/gpu_facts.cpp play/chain/plan/hdr_output.cpp play/chain/plan/factor.cpp play/chain/plan/work_size.cpp
     play/chain/plan/shot_plan.cpp "${CMAKE_CURRENT_BINARY_DIR}/gpu_tiers_data.cpp"
     # chain/run/ : la chaîne qui tourne image par image (étages, anneaux, interpolation)
     play/chain/run/chain.cpp play/chain/run/chain_gmfss.cpp play/chain/run/chain_half.cpp
@@ -57,7 +57,7 @@ kirari_add_module(app
     play/screen/placebo_wayland.cpp play/screen/system_peak.cpp play/screen/vulkan_share.cpp
     play/screen/wayland_activation.cpp play/screen/wayland_output.cpp play/screen/window_vrr.cpp
     # ui/ : ce qu'on dessine (contrôles, accueil, assistant, erreurs visibles)
-    play/ui/build_progress.cpp play/ui/controls.cpp play/ui/controls_draw.cpp play/ui/controls_icons.cpp
+    play/ui/build_progress.cpp play/ui/chain_notices.cpp play/ui/controls.cpp play/ui/controls_draw.cpp play/ui/controls_icons.cpp
     play/ui/engine_screen.cpp play/ui/first_run.cpp play/ui/first_run_wizard.cpp play/ui/home_screen.cpp
     play/ui/home_view.cpp play/ui/loading_settings.cpp play/ui/ui.cpp play/ui/ui_fonts.cpp play/ui/wizard.cpp
     "${CMAKE_CURRENT_BINARY_DIR}/ui_font_data.cpp"

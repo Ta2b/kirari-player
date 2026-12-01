@@ -14,13 +14,11 @@
 
 #include "app/play/chain/plan/gpu_facts.h"
 #include "app/play/chain/plan/precision.h"
-#include "app/play/player/options.h"
+#include "app/play/chain/plan/work_size.h"
 #include "app/play/settings/settings.h"
 #include "core/types.h"
 
 namespace kirari::app::play {
-
-struct PlayerPaths;
 
 struct ModelChoice {
   std::filesystem::path path;
@@ -49,13 +47,6 @@ constexpr bool span_unshuffle_fits(std::string_view filename, WorkSize work) {
   return !filename.contains("_unshuffle") || even_dimensions(work.width, work.height);
 }
 
-// SPAN : --model, sinon settings.model s'il est au catalogue, sinon le modèle par défaut ; le menu propose le
-// catalogue présent dans le dossier. bundled : les modèles livrés avec le lecteur (default_model_candidates),
-// cherchés en dernier.
-std::expected<ModelChoice, Refusal> choose_model(const PlayOptions& options,
-                                                 const std::filesystem::path& home,
-                                                 const PlaySettings& settings,
-                                                 const std::filesystem::path& bundled = {});
 // Les versions de RIFE que le lecteur connaît. Le menu n'en nomme que deux, RIFE 4.25 (le plus précis : 7,1
 // ms par passe à 720p sur une 4070 Ti) et RIFE 4.22 lite (le plus léger, aux traits fins). 4.26 et 4.25 lite
 // sont hors du menu (interp_retired.h) : un ancien play.toml qui les nomme tombe sur le plus proche, et ils
@@ -76,11 +67,6 @@ inline constexpr std::array<std::string_view, 2> kRifeForRtx{"rife_v4.25.onnx", 
 inline constexpr std::array<std::string_view, 2> kRifeForOthers{"rife_v4.22_lite.onnx", "rife_v4.25.onnx"};
 std::span<const std::string_view> rife_preference(const GpuFacts& gpu);
 
-// RIFE : --rife-model, sinon settings.rife_model s'il est au catalogue, sinon le premier de
-// preference présent. Un choix absent du dossier est signalé au journal et le défaut le remplace.
-std::expected<ModelChoice, Refusal> choose_rife_model(
-    const PlayOptions& options, const std::filesystem::path& home, const PlaySettings& settings,
-    std::span<const std::string_view> preference = kRifeForRtx, const std::filesystem::path& bundled = {});
 // Le graphe du cran tier à côté de model : « rife_v4.25_fp8.onnx » (Performance), « rife_v4.25_fp32.onnx »
 // (Qualité). model lui-même pour Équilibre ou si le fichier du cran manque.
 std::filesystem::path tier_variant(const std::filesystem::path& model, PrecisionTier tier);
@@ -97,12 +83,5 @@ struct RifeEntry {
 // La liste du menu : le catalogue seul, présent ou non ; les autres fichiers du dossier (les
 // modèles d'AnimeJaNai pour mpv) n'y entrent pas.
 std::vector<RifeEntry> rife_menu(const std::vector<std::string>& available);
-
-// Où chercher les graphes de DistilDRBA et de GMFSS : le dossier donné (--gmfss-dir), à côté du modèle RIFE
-// choisi, dans les dossiers RIFE, puis dans ceux des modèles rangés hors du paquet (dossier des données,
-// ~/kirari/models/rife). GMFSS cherche aussi le voisin « gmfss » de chacun (gmfss_places).
-std::vector<std::filesystem::path> motion_model_dirs(const PlayerPaths& paths,
-                                                     const std::optional<ModelChoice>& rife,
-                                                     const std::optional<std::filesystem::path>& given = {});
 
 }  // namespace kirari::app::play
