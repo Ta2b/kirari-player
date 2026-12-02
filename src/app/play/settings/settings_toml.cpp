@@ -302,8 +302,6 @@ void read_experimental(const toml::table& root, ExperimentalSettings& t,
   reads.push_back(read(table, "experimental", "drba_native_tail", t.drba_native_tail));
   reads.push_back(read(table, "experimental", "gmfss_folded_tail", t.gmfss_folded_tail));
   reads.push_back(read(table, "experimental", "gmflow_fast", t.gmflow_fast));
-  reads.push_back(read(table, "experimental", "gmfss_direct_splats", t.gmfss_direct_splats));
-  reads.push_back(read(table, "experimental", "packed_warp", t.packed_warp));
   reads.push_back(read(table, "experimental", "pose_field", t.pose_field));
   // span_fp8_native_blocks, nvof_layer_guard et les autres essais retirés : clés ignorées (la recherche des
   // blocs FP8 passe par --span-fp8-native-blocks au banc, jamais par play.toml).

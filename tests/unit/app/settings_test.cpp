@@ -780,3 +780,15 @@ TEST_CASE("Smooth Motion retiré : un ancien play.toml qui l'allumait se relit",
   CHECK(old->rife_factor == 3);
   CHECK(format_settings(*old).find("smooth_motion") == std::string::npos);
 }
+
+TEST_CASE("Warp compact et splats directs retirés des essais : un ancien play.toml se relit",
+          "[app][settings]") {
+  using namespace kirari::app::play;
+  const auto old = parse_settings(
+      "version = 1\n[interpolation]\nrife = 3\n[experimental]\npacked_warp = true\n"
+      "gmfss_direct_splats = true\n");
+  REQUIRE(old);
+  CHECK(old->rife_factor == 3);
+  CHECK(format_settings(*old).find("packed_warp") == std::string::npos);
+  CHECK(format_settings(*old).find("gmfss_direct_splats") == std::string::npos);
+}

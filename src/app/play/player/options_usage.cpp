@@ -147,7 +147,6 @@ std::string trial_usage() {
          "  --effect-mask-view     trial: the grade shows lights in red and local glows in green\n"
          "  --pause-at=S           pauses on the first source image at S seconds or later, the same\n"
          "                         image from one run to the next (to compare two --snapshot runs)\n"
-         "  --packed-warp          trial: reuse packed RGB sources for the cubic 4K RIFE warp on RTX 40\n"
          "  --no-pose-field        trial: kept-pose timing computed at every output pixel (slower warp)\n"
          "  --no-rife-hwc8         trial: fused RIFE blocks built with planar inputs and outputs under\n"
          "                         TensorRT, with reformat copies (default: HWC8, same output)\n"

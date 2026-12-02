@@ -154,8 +154,7 @@ struct PlayOptions {
   // --profile-dispatches : temps GPU et nombre de dispatchs par shader des réseaux Vulkan, au journal
   // quand un réseau se décharge (BackendInit::profile_dispatches).
   bool profile_dispatches = false;
-  bool pose_field = true;    // --no-pose-field : l'instant des poses recalculé à chaque pixel de sortie
-  bool packed_warp = false;  // --packed-warp : sources RVB groupées pour le warp cubique RIFE 4K
+  bool pose_field = true;  // --no-pose-field : l'instant des poses recalculé à chaque pixel de sortie
   // Les blocs du RIFE fusionné en E/S HWC8 sous TensorRT (gpu::kTrialRifeHwc8) : même image, −19 % par passe
   // RIFE mesuré dans le lecteur sur la RTX 4070 Ti (docs/interpolation.md) ; allumé par défaut,
   // --no-rife-hwc8 (essai) revient aux E/S en plans.
@@ -180,7 +179,6 @@ struct PlayOptions {
   // le retire du menu.
   bool gmfss_native = true;
   bool gmflow_fast = false;
-  bool gmfss_direct_splats = false;
   bool gmfss_feature_reuse = true;  // reprend FeatureNet quand deux paires partagent la même source
   // Les convolutions de TemporalFix fusionné par nos noyaux CUDA (docs/temporalfix.md,
   // gpu::kTrialTfixNative), gardées à 45 dB de TensorRT et plus rapides que lui, sinon TensorRT les garde.

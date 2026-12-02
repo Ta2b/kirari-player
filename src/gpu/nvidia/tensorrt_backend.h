@@ -368,7 +368,7 @@ class TensorRtBackend final : public Backend, public KernelOps {
   int runtime_version_ = 0;
   int driver_version_ = 0;
   std::filesystem::path cache_dir_;
-  bool packed_warp_ = false;
+  bool packed_warp_ = false;  // RTX 4070 Ti seulement : le lecteur ne l'allume que là (reference_card.h)
   struct PackedWarpSource {
     std::uintptr_t handle = 0;
     std::uint64_t offset = 0;
@@ -387,7 +387,7 @@ class TensorRtBackend final : public Backend, public KernelOps {
   bool gmfss_native_ = false;  // GridNet de la fusion de GMFSS par les noyaux natifs (kTrialGmfssNative)
   bool gmfss_feature_reuse_ = false;
   bool gmflow_fast_ = false;
-  bool gmfss_direct_splats_ = false;
+  bool gmfss_direct_splats_ = false;  // RTX 4070 Ti seulement, comme packed_warp_
   bool sharp1_winograd_ = true;
   bool drba_native_tail_ = true;
   bool gmfss_folded_tail_ = true;
