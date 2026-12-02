@@ -11,7 +11,7 @@ file(GLOB kirari_kernel_spec_headers RELATIVE "${CMAKE_CURRENT_LIST_DIR}/.."
      "${CMAKE_CURRENT_LIST_DIR}/../src/kernels/spec/*.h")
 list(SORT kirari_kernel_spec_headers)
 set(KIRARI_BOUNDARY_HEADERS
-  src/core/frame.h src/core/gpu_device.h src/core/messages.h src/core/moving_area.h src/core/ring.h
+  src/core/film_grain.h src/core/frame.h src/core/gpu_device.h src/core/messages.h src/core/moving_area.h src/core/ring.h
   src/core/types.h
   src/gpu/backend.h src/gpu/gpu_profile.h src/gpu/kernel_ops.h src/gpu/lanes.h src/gpu/tensor.h
   src/kernels/spec.h ${kirari_kernel_spec_headers})
