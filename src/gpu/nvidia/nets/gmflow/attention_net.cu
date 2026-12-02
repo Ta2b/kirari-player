@@ -61,7 +61,7 @@ class Buffer {
 
 // Les poids [n][128] (lignes rows0.. de w, [sortie][entrée]) en FP16 dans l'ordre des fragments B du mma
 // m16n8k16, celui que lisent qkv_kernel et la fusion : pas k (16 entrées), paire de tuiles n8, lane ; b0 =
-// entrées 2t et 2t + 1 de la sortie 8 · tuile + g, b1 = entrées 2t + 8 et 2t + 9 (le rangement de rife_native
+// entrées 2t et 2t + 1 de la sortie 8 · tuile + g, b1 = entrées 2t + 8 et 2t + 9 (le rangement de conv_native
 // et du squelette).
 void pack(const std::vector<float>& w, int row0, int n, std::vector<std::uint32_t>& out) {
   const auto bits = [&](int row, int k) -> std::uint32_t {

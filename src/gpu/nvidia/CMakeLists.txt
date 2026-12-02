@@ -5,7 +5,7 @@ add_library(kirari_backend_tensorrt_kernels STATIC io/deband_kernels.cu nets/drb
   nets/gmflow/attention_net.cu nets/gmflow/backbone_net.cu nets/gmflow/convex_kernels.cu nets/gmflow/convex_net.cu nets/gmflow/global_kernels.cu nets/gmflow/local_kernels.cu
   nets/gmflow/mlp_net.cu nets/gmflow/scale_kernels.cu nets/gmfss/conv_plan.cu nets/gmfss/conv_tune.cu nets/gmfss/kernels.cu nets/gmfss/splat.cu
   nets/gmfss/ifnet_native.cu nets/gmfss/native_net.cu nets/gmfss/pair_flow_glue.cu nets/gmfss/pair_native_net.cu nets/rife/fused_kernels.cu nets/rife/v1_kernels.cu
-  nets/rife/bench.cu nets/rife/finish.cu nets/rife/glue.cu nets/rife/net.cu kernels/conv/pick.cu
+  kernels/conv/bench.cu nets/rife/finish.cu nets/rife/glue.cu nets/rife/net.cu kernels/conv/pick.cu
   kernels/conv/weights.cu io/slice_kernels.cu io/stats_kernels.cu
   nets/tfix/tfix_blend_kernels.cu nets/tfix/tfix_fused_kernels.cu nets/tfix/tfix_head.cu nets/tfix/tfix_native_net.cu kernels/warp/warp.cu)
 target_include_directories(kirari_backend_tensorrt_kernels PRIVATE "${PROJECT_SOURCE_DIR}/src")
@@ -211,7 +211,7 @@ set_property(SOURCE nets/rife/backend.cpp APPEND PROPERTY
 # Le choix de précision GMFSS est un indice local, spécifique aux sources de ses noyaux et essais.
 file(GLOB kirari_gmfss_native_files CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/nets/gmfss/*"
   "${CMAKE_CURRENT_SOURCE_DIR}/nets/gmflow/*" "${CMAKE_CURRENT_SOURCE_DIR}/verdict/mix.*"
-  "${CMAKE_CURRENT_SOURCE_DIR}/kernels/conv/*" "${CMAKE_CURRENT_SOURCE_DIR}/nets/rife/plan.h" "${CMAKE_CURRENT_SOURCE_DIR}/nets/rife/net.h" "${CMAKE_CURRENT_SOURCE_DIR}/nets/rife/net.cu" "${CMAKE_CURRENT_SOURCE_DIR}/kernels/conv/pick.cu" "${CMAKE_CURRENT_SOURCE_DIR}/kernels/conv/weights.cu" "${CMAKE_CURRENT_SOURCE_DIR}/nets/rife/glue.cu" "${CMAKE_CURRENT_SOURCE_DIR}/nets/rife/finish.cu" "${CMAKE_CURRENT_SOURCE_DIR}/nets/rife/bench.cu" "${CMAKE_CURRENT_SOURCE_DIR}/nets/rife/native.cpp"
+  "${CMAKE_CURRENT_SOURCE_DIR}/kernels/conv/*" "${CMAKE_CURRENT_SOURCE_DIR}/nets/rife/plan.h" "${CMAKE_CURRENT_SOURCE_DIR}/nets/rife/net.h" "${CMAKE_CURRENT_SOURCE_DIR}/nets/rife/net.cu" "${CMAKE_CURRENT_SOURCE_DIR}/kernels/conv/pick.cu" "${CMAKE_CURRENT_SOURCE_DIR}/kernels/conv/weights.cu" "${CMAKE_CURRENT_SOURCE_DIR}/nets/rife/glue.cu" "${CMAKE_CURRENT_SOURCE_DIR}/nets/rife/finish.cu" "${CMAKE_CURRENT_SOURCE_DIR}/nets/rife/native.cpp"
   "${CMAKE_CURRENT_SOURCE_DIR}/verdict/gmfss_*" "${CMAKE_CURRENT_SOURCE_DIR}/verdict/rife_native*"
  
   "${PROJECT_SOURCE_DIR}/src/prepare/gmfss_*")

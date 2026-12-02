@@ -1,12 +1,13 @@
-// Les poids du RIFE natif (nets/rife/plan.h) : lus par prepare::RifeNativeLayer en flottants, le bêta d'un
-// ResConv replié, arrondis en FP16 puis rangés dans l'ordre des fragments B du mma pour une tuile de sorties.
+// Les poids des convolutions natives (kernels/conv/plan.h) : lus par prepare::RifeNativeLayer en flottants,
+// le bêta d'un ResConv replié, arrondis en FP16 puis rangés dans l'ordre des fragments B du mma pour une
+// tuile de sorties.
 #include <cstddef>
 #include <cstdint>
 #include <vector>
 
 #include "gpu/nvidia/nets/rife/plan.h"
 
-namespace kirari::gpu::cuda::rife_native {
+namespace kirari::gpu::cuda::conv_native {
 namespace {
 
 constexpr int pad16(int c) {
@@ -118,4 +119,4 @@ std::vector<std::uint32_t> packed_weights(const Dense& dense, int ct) {
   return out;
 }
 
-}  // namespace kirari::gpu::cuda::rife_native
+}  // namespace kirari::gpu::cuda::conv_native
