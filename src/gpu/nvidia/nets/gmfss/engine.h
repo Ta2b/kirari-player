@@ -36,6 +36,14 @@ namespace kirari::gpu::cuda {
 
 class SharedActivations;
 
+// Les noms et les formes que l'appelant lie : ceux du moteur TensorRT entier, gardés quand il part
+// (drop_tensorrt), ou ceux de l'ordre canonique en CUDA direct.
+struct GmfssContract {
+  std::vector<std::string> inputs, outputs;
+  std::vector<Shape> input_shapes, output_shapes;
+  static GmfssContract of(const TrtEngine& engine);
+};
+
 class GmfssFusedEngine final : public Engine {
  public:
   // Contrat de liaison de la fusion entière ou de l'IFNet. map reçoit les indices d'entrée :
@@ -55,8 +63,11 @@ class GmfssFusedEngine final : public Engine {
 
   std::span<const std::string> input_names() const override;
   std::span<const std::string> output_names() const override;
-  bool direct() const { return full_ == nullptr; }
+  bool direct() const { return direct_; }
   bool direct_tail() const { return direct() && native_->tail_ready(); }
+  // Le natif retenu, le moteur entier (et l'IFNet de TensorRT si le natif le remplace) ne servait plus qu'à
+  // l'essai : sa mémoire vidéo est rendue (environ 1,9 Go en 1080p).
+  void drop_tensorrt();
 
   // Les entrées dans l'ordre de input_names(), la sortie 1 × 3 × 2h × 2w.
   std::expected<void, Refusal> enqueue(cudaStream_t stream, const std::shared_ptr<SharedActivations>& shared,
@@ -111,6 +122,8 @@ class GmfssFusedEngine final : public Engine {
   std::unique_ptr<TrtEngine> ifnet_;
   std::unique_ptr<GmfssIfnetNative> native_ifnet_;
   std::unique_ptr<GmfssNativeNet> native_;
+  GmfssContract contract_;
+  bool direct_ = false;
   bool native_on_ = false;
   bool features_c8_ = false;
   bool direct_splats_ = false;
@@ -163,7 +176,10 @@ class GmfssPairEngine final : public Engine {
 
   std::span<const std::string> input_names() const override;
   std::span<const std::string> output_names() const override;
-  bool direct() const { return full_ == nullptr; }
+  bool direct() const { return direct_; }
+  // Le natif retenu, la paire entière (et le flot de TensorRT si GMFlow natif le remplace) ne servait plus
+  // qu'à l'essai : sa mémoire vidéo est rendue (environ 1 Go en 1080p).
+  void drop_tensorrt();
   bool next_gmfss_pair(bool follows) override {
     reuse_next_ = follows && feature_reuse_ && native_on_ && right_features_.front().handle != 0;
     return reuse_next_;
@@ -226,6 +242,8 @@ class GmfssPairEngine final : public Engine {
   std::unique_ptr<TrtEngine> flow_;
   std::unique_ptr<GmfssPairNativeNet> native_;
   std::unique_ptr<GmflowPairFlowNet> gmflow_;
+  GmfssContract contract_;
+  bool direct_ = false;
   bool native_on_ = false;
   bool feature_reuse_ = false;
   bool reuse_next_ = false;
