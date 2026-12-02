@@ -1,3 +1,5 @@
+// Sections : Noyaux de convolution ; Poids résidents.
+//
 // Noyaux du RIFE natif (--rife-native, docs/rife-natif.md) : une famille de convolutions mma.sync FP16, de la
 // même facture que celle du SPAN natif (nets/span/native.cuh) mais aux formes de RIFE : canaux d'entrée
 // pris par tranches de Kc (la tuile d'entrée et son halo tiennent sous 48 Ko), canaux de sortie par tuiles de
@@ -21,7 +23,7 @@
 #include <cuda_runtime_api.h>
 #include <type_traits>
 
-// --- rife_native_kernels ---
+// --- Noyaux de convolution ---
 
 namespace kirari::gpu::cuda::rife_native {
 
@@ -618,7 +620,7 @@ __global__ void __launch_bounds__(kThreads, 2) conv_kernel(ParamsOf<Batch> p) {
 
 }  // namespace kirari::gpu::cuda::rife_native
 
-// --- rife_native_resident ---
+// --- Poids résidents ---
 
 // Le résiduel C32 est le pixel central de l'entrée déjà chargée pour chaque MMA.
 

@@ -1,10 +1,12 @@
+// Sections : Noyaux du réseau grossier ; Réseau grossier natif.
+//
 #include <array>
 #include <cstddef>
 
 #include "gpu/nvidia/nets/drba/net.h"
 #include "gpu/nvidia/nets/rife/plan.h"
 
-// --- drba_coarse_kernels ---
+// --- Noyaux du réseau grossier ---
 
 namespace kirari::gpu::cuda::drba_coarse_kernels {
 namespace rn = kirari::gpu::cuda::rife_native;
@@ -279,7 +281,7 @@ __global__ void __launch_bounds__(rn::kThreads, 2) project_planar(rn::Params p) 
 
 }  // namespace kirari::gpu::cuda::drba_coarse_kernels
 
-// --- drba_coarse_native ---
+// --- Réseau grossier natif ---
 
 namespace kirari::gpu::cuda {
 namespace {

@@ -1,3 +1,5 @@
+// Sections : Relais de la colle ; Colle native.
+//
 #include <cstddef>
 #include <cstdint>
 #include <span>
@@ -7,7 +9,7 @@
 #include "gpu/nvidia/nets/rife/native.cuh"
 #include "gpu/nvidia/nets/rife/plan.h"
 
-// --- rife_native_glue_relay ---
+// --- Relais de la colle ---
 
 namespace kirari::gpu::cuda::rife_native::relay {
 // Disposition CRD pour lire les quatre composantes du flot, ou les huit attributs, avec
@@ -148,7 +150,7 @@ __device__ __forceinline__ void relay_attributes(const RelayCrd& src, const warp
 
 }  // namespace kirari::gpu::cuda::rife_native::relay
 
-// --- rife_native_glue ---
+// --- Colle native ---
 
 // La première convolution d'un bloc du RIFE natif, entrée calculée à la volée (nets/rife/plan.h,
 // pick_glue) : le dernier bloc en pleine résolution (D = 1), ou l'avant-dernier à moitié (D = 2, chaque point

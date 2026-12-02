@@ -1,3 +1,5 @@
+// Sections : Bords en FP16 ; 3×3 avec ReLU en FP8 ; Corps du réseau.
+//
 // Les bords du SPAN FP8 (conv_1, conv_cat, to_pixel, tous en FP16) par les noyaux du SPAN FP16 natif
 // (docs/span-native16.md, « Le FP8 ») : le dégroupage fondu dans le chargement de conv_1, qui écrit en une
 // passe l'entrée E4M3 du premier bloc et la tranche 0 de la concaténation ; conv_cat qui lit les quatre
@@ -18,7 +20,7 @@
 #include "gpu/span_fp8/acc16_policy.h"
 #include "gpu/span_fp8/quantize.h"
 
-// --- native16_edges ---
+// --- Bords en FP16 ---
 
 namespace kirari::gpu::cuda {
 namespace {
@@ -119,7 +121,7 @@ class NativeEdges {
 }  // namespace
 }  // namespace kirari::gpu::cuda
 
-// --- native8_relu ---
+// --- 3×3 avec ReLU en FP8 ---
 
 // Les 3×3 C48 et C64 avec ReLU du SPAN FP8 natif (c1/c2). Le K aplati de la convolution est
 // celui du kFewChannels de CUTLASS. L'épilogue partage l'écriture E4M3 et FP16 du lecteur.
@@ -382,7 +384,7 @@ void launch_gate(cudaStream_t stream, const Params& p) {
 
 }  // namespace kirari::gpu::cuda::span_native8
 
-// --- fp8_body ---
+// --- Corps du réseau ---
 
 // Le gabarit du réseau SPAN FP8 (nets/span/net.h) : Ch canaux (64, ou 48 sans rembourrage) et l'algorithme
 // des convolutions 3×3 à Ch canaux d'entrée (BlockAlg : kOptimized, K par position du filtre, ou

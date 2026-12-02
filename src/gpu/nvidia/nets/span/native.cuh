@@ -1,3 +1,5 @@
+// Sections : Noyaux et paramètres ; Convolution ; Porte et concaténation ; Concaténation verticale.
+//
 // Noyaux du SPAN FP16 natif (lot C du chantier AnimeJaNai, docs/span-native16.md), écrits sans CUTLASS : une
 // seule famille de convolutions, mma.sync m16n8k16 FP16 avec sommes en f16 ou en f32 (Acc).
 //
@@ -28,7 +30,7 @@
 #include "gpu/nvidia/io/pixel_kernels.cuh"
 #include "gpu/nvidia/io/ring_surface.h"
 
-// --- native16_kernels ---
+// --- Noyaux et paramètres ---
 
 namespace kirari::gpu::cuda::span_native {
 
@@ -502,7 +504,7 @@ inline std::vector<std::uint32_t> pack(const std::uint16_t* w, int cout, int tap
 
 }  // namespace kirari::gpu::cuda::span_native
 
-// --- native_conv ---
+// --- Convolution ---
 
 // La convolution des noyaux natifs du SPAN (docs/span-native16.md) : conv_kernel, sur les aides de
 // nets/span/native.cuh, et sa boucle à poids partagés (accumulate_shared, « Poids partagés »).
@@ -669,7 +671,7 @@ __global__ void __launch_bounds__(kThreads) conv_kernel(Params p) {
 
 }  // namespace kirari::gpu::cuda::span_native
 
-// --- native_gate_cat ---
+// --- Porte et concaténation ---
 
 namespace kirari::gpu::cuda::span_native {
 
@@ -761,7 +763,7 @@ __global__ void __launch_bounds__(kThreads) gate_cat_kernel(Params last, Params 
 
 }  // namespace kirari::gpu::cuda::span_native
 
-// --- native_vertical_cat ---
+// --- Concaténation verticale ---
 
 namespace kirari::gpu::cuda::span_native::vertical {
 

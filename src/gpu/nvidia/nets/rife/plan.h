@@ -1,3 +1,5 @@
+// Sections : Plan des lancements ; Couches.
+//
 // Ce que partagent le réseau du RIFE natif (nets/rife/net.cu), ses lancements (nets/rife/pick.cu) et le
 // rangement de ses poids (nets/rife/weights.cu) : les façons de lancer une couche, la forme qu'un réglage
 // au chargement choisit pour chacune, et ses poids en FP16. Les convolutions du GMFSS natif
@@ -23,7 +25,7 @@
 #include "gpu/nvidia/nets/rife/native.cuh"
 #include "gpu/nvidia/nets/rife/net.h"
 
-// --- rife_native_plan ---
+// --- Plan des lancements ---
 
 namespace kirari::gpu::cuda::rife_native {
 
@@ -161,7 +163,7 @@ std::vector<std::uint32_t> packed_weights(const Dense& dense, int ct);
 
 }  // namespace kirari::gpu::cuda::rife_native
 
-// --- rife_native_layer ---
+// --- Couches ---
 
 // Une couche du RIFE natif telle que le réseau (nets/rife/net.cu) la lance, et le banc qui règle sa forme
 // au chargement (nets/rife/bench.cu). Lu par nvcc seulement (C++20).

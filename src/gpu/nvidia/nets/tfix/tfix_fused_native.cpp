@@ -1,3 +1,6 @@
+// Sections : Tailles et sommes ; Chronométrage ; Entrée de test ; Relectures et fenêtre d'essai ; L'encodeur
+// ; L'essai de l'encodeur ; La fenêtre ; L'essai de la fenêtre.
+//
 // L'essai au chargement de TemporalFix natif (--tfix-native, docs/tfix-natif.md) : l'encodeur et la fenêtre
 // passent une entrée de test avec leurs moteurs TensorRT, puis avec les noyaux natifs (sommes f16, mixtes,
 // puis f32). Chacun des deux garde le natif seulement si sa sortie tient le seuil contre celle de TensorRT et

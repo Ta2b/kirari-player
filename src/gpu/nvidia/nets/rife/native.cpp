@@ -1,3 +1,5 @@
+// Sections : Bascule vers le natif ; Essai et mélange natifs.
+//
 // La chaîne du RIFE fusionné pour l'essai du natif (RifeFusedEngine::try_native, nets/rife/native.cpp) : la
 // sortie de la chaîne entière sur la paire de test, le temps d'une passe de lecture de plusieurs aiguillages
 // en tours intercalés, l'aiguillage de chaque morceau vers un réseau natif ou vers TensorRT, et un morceau
@@ -21,7 +23,7 @@
 #include "gpu/nvidia/verdict/fused_trial_refusal.h"
 #include "gpu/nvidia/verdict/rife_native_trial.h"
 
-// --- rife_fused_native ---
+// --- Bascule vers le natif ---
 
 namespace kirari::gpu::cuda {
 namespace {
@@ -243,7 +245,7 @@ std::expected<void, Refusal> RifeFusedEngine::run_piece(cudaStream_t stream,
 
 }  // namespace kirari::gpu::cuda
 
-// --- rife_native_mix ---
+// --- Essai et mélange natifs ---
 
 // L'essai au chargement du RIFE natif (RifeFusedEngine::try_native, docs/rife-natif.md). Quatre réseaux
 // natifs (sommes f16 ; f16 et tête f32 ; mixtes et tête f32 ; f32), chacun réglé couche par couche sur cette

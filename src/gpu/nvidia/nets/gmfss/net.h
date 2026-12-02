@@ -1,3 +1,5 @@
+// Sections : Réseau natif fusionné ; Réseau natif par paire ; IFNet natif.
+//
 // Le GridNet de la fusion de GMFSS Fortuna Union par les noyaux de nets/rife/native.cuh (--gmfss-native,
 // docs/gmfss-natif.md), à la place de sa part du moteur TensorRT de la fusion ; l'IFNet (RIFE 4.26) reste un
 // moteur TensorRT et lui donne son image. Les entrées sont celles de la fusion, en plans FP16 ; la sortie,
@@ -16,7 +18,7 @@
 #include "prepare/gmfss_grid.h"
 #include "prepare/gmfss_pair_grid.h"
 
-// --- gmfss_native_net ---
+// --- Réseau natif fusionné ---
 
 namespace kirari::gpu::cuda {
 
@@ -65,7 +67,7 @@ class GmfssNativeNet : public GmfssNativeParts {
 
 }  // namespace kirari::gpu::cuda
 
-// --- gmfss_pair_native_net ---
+// --- Réseau natif par paire ---
 
 // Le FeatureNet et le MetricNet natifs de GMFSS (--gmfss-native, docs/gmfss-natif.md), à la place de leur
 // part du moteur TensorRT de la paire ; GMFlow et l'entrée du MetricNet restent le moteur du « flot »
@@ -115,7 +117,7 @@ class GmfssPairNativeNet : public GmfssNativeParts {
 
 }  // namespace kirari::gpu::cuda
 
-// --- gmfss_ifnet_native ---
+// --- IFNet natif ---
 
 namespace kirari::gpu::cuda {
 

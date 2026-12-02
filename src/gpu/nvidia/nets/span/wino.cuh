@@ -1,3 +1,5 @@
+// Sections : Winograd carré ; Winograd vertical.
+//
 // Les 3×3 carrées des blocs du SPAN natif par Winograd F(2×2, 3×3) (Lavin et Gray ; docs/span-native16.md,
 // « Winograd ») : Y = Aᵀ [U ⊙ V] A, U = G g Gᵀ (les poids, rangés une fois à l'envoi, pack_wino), V = Bᵀ d B
 // (chaque tuile 4×4 d'entrée). Seize produits par sortie 2×2 au lieu de trente-six : 2,25 fois moins de
@@ -17,7 +19,7 @@
 
 #include "gpu/nvidia/nets/span/native.cuh"
 
-// --- native_wino ---
+// --- Winograd carré ---
 
 namespace kirari::gpu::cuda::span_native {
 
@@ -328,7 +330,7 @@ inline std::vector<std::uint32_t> pack_wino(const std::uint16_t* w, int cout, in
 
 }  // namespace kirari::gpu::cuda::span_native
 
-// --- native_wino_vertical ---
+// --- Winograd vertical ---
 
 // Winograd F(2,3) sur les lignes des 3×3 du SPAN FP16 C48 et C64. Chaque paire requiert quatre produits de
 // matrices par prise horizontale, au lieu de six. Les deux couches ReLU conservent leurs biais et c3
