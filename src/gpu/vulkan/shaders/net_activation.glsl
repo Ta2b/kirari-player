@@ -41,7 +41,7 @@ float round_int8(float x) {
 
 // L'arrondi des Conv quantifiées (ConvAttrs::in_quant et out_quant, gpu::ir::quant_round) : q > 0, la
 // grille E4M3 d'échelle q ; q < 0, la grille INT8 d'échelle -q (ConvAttrs::quant_grid, signe posé par
-// net_lower_conv.cpp) ; 0, rien.
+// net/lower_conv.cpp) ; 0, rien.
 float net_quant(float v, float q) {
   if (q > 0.0) return round_e4m3(v / q) * q;
   if (q < 0.0) return round_int8(v / -q) * -q;

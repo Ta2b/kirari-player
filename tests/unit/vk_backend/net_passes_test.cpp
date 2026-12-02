@@ -12,7 +12,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include "../lower/test_util.h"
-#include "gpu/vulkan/backend/net_build.h"
+#include "gpu/vulkan/backend/net/build.h"
 #include "kernels/ref/half.h"
 #include "lower/graph.h"
 #include "lower/onnx_model.h"

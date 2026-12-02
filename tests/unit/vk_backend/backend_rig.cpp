@@ -7,7 +7,7 @@
 #include <format>
 #include <fstream>
 
-#include "gpu/vulkan/backend/kernel_ops_detail.h"
+#include "gpu/vulkan/backend/io/kernel_ops_detail.h"
 #include "gpu/vulkan/compute/buffer.h"
 #include "kernels/ref/half.h"
 #include "net_rig.h"

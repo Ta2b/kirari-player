@@ -1,8 +1,8 @@
-// Le paquet « .span8 » sous le moteur Vulkan (net_span8.h, vulkan_span_derive.cpp), sur l'appareil du système
-// (lavapipe en CI, sans matrices FP8 : le noyau direct y calcule l'arrondi E4M3 en float) : construit comme
-// un ONNX, il rend ce que l'interpréteur de l'IR rend de son graphe ; tensor_peaks relève les maxima d'une
-// fenêtre ; la dérivation calibre, juge et chronomètre, et ses maxima par tuiles égalent ceux de l'image
-// entière.
+// Le paquet « .span8 » sous le moteur Vulkan (nets/span/span8.h, nets/span/derive.cpp), sur l'appareil du
+// système (lavapipe en CI, sans matrices FP8 : le noyau direct y calcule l'arrondi E4M3 en float) : construit
+// comme un ONNX, il rend ce que l'interpréteur de l'IR rend de son graphe ; tensor_peaks relève les maxima
+// d'une fenêtre ; la dérivation calibre, juge et chronomètre, et ses maxima par tuiles égalent ceux de
+// l'image entière.
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
@@ -19,7 +19,7 @@
 #include "gpu/span_fp8/metrics.h"
 #include "gpu/span_fp8/package.h"
 #include "gpu/span_fp8/package_model.h"
-#include "gpu/vulkan/backend/kernel_ops.h"
+#include "gpu/vulkan/backend/io/kernel_ops.h"
 #include "gpu/vulkan/compute/buffer.h"
 #include "kernels/ref/half.h"
 #include "lower/import.h"

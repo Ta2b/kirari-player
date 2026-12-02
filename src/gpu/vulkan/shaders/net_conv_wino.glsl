@@ -3,7 +3,7 @@
 // pixels et par paire (cin, cout) au lieu de 36, soit 2,25 fois moins. Chaque invocation calcule
 // une tuile de sortie pour QUADS × 4 canaux : la tuile d'entrée 4 × 4 de deux canaux à la fois
 // (un uint, deux float16), V = Bᵀ d B, puis M += U ⊙ V avec U = G g Gᵀ calculé par l'hôte
-// (net_weights.cpp, winograd_weights, rangé [bloc][cin][position][quad] en vec4, lu à l'identique
+// (net/weights.cpp, winograd_weights, rangé [bloc][cin][position][quad] en vec4, lu à l'identique
 // par tout le groupe de travail), enfin Y = Aᵀ M A et l'épilogue de net_conv.glsl (biais,
 // résiduel ou porte de SPAN, activation, DepthToSpace fondu). Entrée float16 en Nhwc16, groupe
 // unique ; les canaux de bourrage ne sont pas lus. L'autotuner compare sa sortie au noyau direct.

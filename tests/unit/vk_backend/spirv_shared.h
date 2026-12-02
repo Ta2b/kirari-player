@@ -1,7 +1,7 @@
 // La mémoire partagée que déclare un module SPIR-V embarqué, ses constantes de spécialisation données : la
 // somme des tailles de ses variables Workgroup, longueurs de tableaux évaluées comme le ferait le pilote
 // (OpSpecConstantOp sur les constantes de spécialisation). Sert à comparer le compte de l'hôte
-// (matrix_shared_bytes et ses voisins, net_lower_detail.h, net_conv_m8.h) à ce que le noyau déclare vraiment.
+// (matrix_shared_bytes et ses voisins, net/lower_detail.h, net/conv_m8.h) à ce que le noyau déclare vraiment.
 #pragma once
 
 #include <cstdint>

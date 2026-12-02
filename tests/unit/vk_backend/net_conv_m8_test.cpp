@@ -1,11 +1,9 @@
-// La variante coopmat_m8 (tuiles 8 × 16 × 16 des Intel Xe2, net_conv_m8.h) : tuiles lues dans les propriétés
+// La variante coopmat_m8 (tuiles 8 × 16 × 16 des Intel Xe2, net/conv_m8.h) : tuiles lues dans les propriétés
 // du pilote, proposée seulement là où elles sont annoncées et où des sous-groupes de 16 s'exigent, toujours
 // derrière le noyau direct ; abaissée avec son noyau, ses constantes, ses poids rangés comme la variante
 // coopmat et des sous-groupes de 16 exigés ; mémoire partagée comptée par l'hôte égale à celle que déclare le
 // module SPIR-V (évalué avec les constantes du dispatch). Sur un appareil qui annonce ces tuiles, ses sorties
 // contre l'interpréteur ; ailleurs (lavapipe), elle n'est pas exécutée.
-#include "gpu/vulkan/backend/net_conv_m8.h"
-
 #include <algorithm>
 #include <array>
 #include <cstdint>
@@ -19,11 +17,12 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include "../lower/onnx_builder.h"
-#include "gpu/vulkan/backend/device_profile.h"
-#include "gpu/vulkan/backend/net_autotune.h"
-#include "gpu/vulkan/backend/net_build.h"
-#include "gpu/vulkan/backend/net_lower.h"
-#include "gpu/vulkan/backend/net_lower_detail.h"
+#include "gpu/vulkan/backend/device/profile.h"
+#include "gpu/vulkan/backend/net/build.h"
+#include "gpu/vulkan/backend/net/conv_m8.h"
+#include "gpu/vulkan/backend/net/lower.h"
+#include "gpu/vulkan/backend/net/lower_detail.h"
+#include "gpu/vulkan/backend/tune/autotune.h"
 #include "kirari_vk_backend_spirv.h"
 #include "lower/graph.h"
 #include "lower/import.h"

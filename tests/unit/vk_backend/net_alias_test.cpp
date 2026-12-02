@@ -1,11 +1,9 @@
-// Copies et conversions que le moteur de réseaux évite. Tenseurs sans copie (net_alias.h) :
+// Copies et conversions que le moteur de réseaux évite. Tenseurs sans copie (net/alias.h) :
 // Concat écrit en place par ses producteurs, Split et Reshape lus dans leur source, sortie du
 // graphe comme racine ; chaque cas est comparé à l'interpréteur, puis refait avec un alignement
 // que rien ne tient, où les copies reviennent et le résultat ne change pas. Cast retirés
 // (fold_float_casts) : l'appareil sur le graphe sans eux, contre l'interpréteur sur le graphe
 // d'origine.
-#include "gpu/vulkan/backend/net_alias.h"
-
 #include <algorithm>
 #include <cstdint>
 #include <vector>
@@ -13,7 +11,8 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include "../lower/onnx_builder.h"
-#include "gpu/vulkan/backend/net_lower.h"
+#include "gpu/vulkan/backend/net/alias.h"
+#include "gpu/vulkan/backend/net/lower.h"
 #include "lower/import.h"
 #include "lower/passes.h"
 #include "lower/shape.h"

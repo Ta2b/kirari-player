@@ -14,7 +14,7 @@
 
 #include <catch2/catch_test_macros.hpp>
 
-#include "gpu/vulkan/backend/rife_fused_engine.h"
+#include "gpu/vulkan/backend/nets/rife/fused_engine.h"
 #include "gpu/vulkan/compute/buffer.h"
 #include "gpu/vulkan/compute/recording.h"
 #include "kernels/ref/half.h"

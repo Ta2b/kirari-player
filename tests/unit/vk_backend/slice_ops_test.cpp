@@ -16,8 +16,8 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include "backend_rig.h"
-#include "gpu/vulkan/backend/kernel_ops.h"
-#include "gpu/vulkan/backend/reduce_weights.h"
+#include "gpu/vulkan/backend/io/kernel_ops.h"
+#include "gpu/vulkan/backend/io/reduce_weights.h"
 #include "kernels/ref/frame_stats.h"
 #include "kernels/ref/resample.h"
 #include "kernels/ref/rife.h"
