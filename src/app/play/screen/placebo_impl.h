@@ -41,6 +41,7 @@
 #include "core/ring.h"
 #include "core/sample_reservoir.h"
 #include "render/anime4k.h"
+#include "render/film_grain.h"
 #include "render/grade.h"
 #include "render/sharpen.h"
 #include "subs/subtitle_frame.h"
@@ -290,6 +291,11 @@ struct PlaceboScreen::Impl {
   bool deband = false;
   bool frame_debanded = false;  // l'image montrée a été débandée avant SPAN (RingFrame::debanded, P3.56)
   bool frame_graded = false;    // l'image montrée a été gradée avant le warp (RingFrame::graded)
+  // Le grain AV1 de l'image montrée (RingFrame::grain), resynthétisé avant le grade (render/film_grain.h).
+  std::shared_ptr<const Av1Grain> frame_grain;
+  std::uint64_t frame_grain_salt = 0;
+  std::unique_ptr<render::FilmGrain> film_grain = std::make_unique<render::FilmGrain>();
+  mutable bool grain_noted = false;  // la resynthèse dite une fois au journal
   // Le grade que l'écran applique, publié à chaque présentation pour le grade avant le warp (source_grade.h).
   std::shared_ptr<SourceGradeShare> source_grade_share = std::make_shared<SourceGradeShare>();
   void publish_source_grade(const pl_color_space& target);
@@ -302,6 +308,12 @@ struct PlaceboScreen::Impl {
   void take_frame_marks(const RingFrame* frame) {
     frame_debanded = frame != nullptr && frame->debanded;
     frame_graded = frame != nullptr && frame->graded;
+    frame_grain = frame != nullptr ? frame->grain : nullptr;
+    // Une image intermédiaire reçoit un grain neuf, le même pour le même instant de la même paire.
+    frame_grain_salt =
+        frame != nullptr && frame->t_num != 0
+            ? (static_cast<std::uint64_t>(frame->t_num) << 32U) ^ static_cast<std::uint64_t>(frame->t_den)
+            : 0;
     shown_pts = frame != nullptr ? frame->pts_us : kNoPts;
     shown_source = frame != nullptr && frame->t_num == 0;
   }

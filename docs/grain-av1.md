@@ -1,7 +1,7 @@
 # Grain AV1 : décoder sans, resynthétiser à l'affichage
 
-Étude du point d'accroche « Grain » (ADR 0017 §9, phase 4 du plan). Rien n'est codé ; ce document fixe la forme et
-les mesures qui décideront.
+Point d'accroche « Grain » (ADR 0017 §9, phase 4 du plan) : la forme, ce qui est codé et les mesures qui
+décideront. Essai `--grain-split` (avec `--debug`), étapes 1 et 2 codées ; l'export garde le grain du décodeur.
 
 ## Le problème
 
@@ -49,8 +49,8 @@ touchée (99,4 % des trois façons) : le grain y est moyenné. Le temps GPU et l
 2. **Synthétiser l'écart à la taille de la source** : libplacebo applique le grain à l'image source propre, en
    YCbCr, comme le ferait le décodeur ; l'écart `grainée − propre` est le grain seul, déjà modulé par la luma
    d'origine. Une passe à 1080p, par image source.
-3. **L'ajouter après SPAN** : l'écart, agrandi ×2 bilinéaire et converti en RVB par la matrice de la source
-   (l'écart est dans le même domaine gamma, la conversion est linéaire), s'ajoute à l'image agrandie. Le grain
+3. **L'ajouter après SPAN** : l'écart, converti en RVB par la matrice de la source (l'écart est dans le même
+   domaine gamma, la conversion est linéaire) et agrandi, s'ajoute à l'image agrandie. Le grain
    garde la taille voulue par l'encodeur.
 4. **Images interpolées** : chacune prend l'écart de la source la plus proche, ou une graine nouvelle (à juger :
    un grain figé sur deux images d'affichage peut se voir à 165 Hz).
@@ -81,8 +81,14 @@ On garde si les tenues reconnues montent et si l'image proposée est jugée au m
 
 ## Étapes
 
-1. L'export des paramètres et leur transport dans `DecodedFrame`, derrière un essai daté
-   (`--grain-split`, registre des essais), sans effet sans l'étape 2.
-2. La synthèse de l'écart et son ajout après SPAN dans le lecteur.
-3. Les mesures ci-dessus, puis la décision : défaut ou suppression.
+1. **Fait** : l'export des paramètres et leur transport dans `DecodedFrame` puis `RingFrame`
+   (`core/film_grain.h`, `media/film_grain_av.h`), derrière l'essai daté `--grain-split`.
+2. **Fait** : la resynthèse à l'affichage (`render/film_grain.h`), un hook de libplacebo sur `RGB_INPUT`, avant
+   Anime4K, la netteté et le grade. L'image montrée est réduite à la taille de la source et repassée en YCbCr,
+   libplacebo y synthétise le grain, l'écart en RVB est agrandi (Catmull-Rom) et ajouté. Le grade avant le
+   warp se coupe sous grain (l'écran grade alors lui-même, après le grain). Les images intermédiaires reçoivent
+   un grain neuf. Jugé contre libplacebo (`tests/unit/render/film_grain_gpu_test.cpp`, lavapipe) : à la taille
+   de la source, 0,05 code d'écart pour un grain de 2,9 codes ; sur une image ×2 réduite de nouveau, 28 % de
+   la force du grain (le bilinéaire en perdait 47 %).
+3. Les mesures ci-dessus, au PC, puis la décision : défaut ou suppression.
 4. L'export.
