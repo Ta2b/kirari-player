@@ -1,4 +1,4 @@
-// La configuration automatique (docs/ux-parametres.md, 4.7) : un préréglage (Auto, Économe, Rapide,
+// La configuration automatique (docs/ARCHITECTURE.md, 4.7) : un préréglage (Auto, Économe, Rapide,
 // Normal, Qualité, Ultra, Personnalisé) donne la chaîne (réduction, SPAN, interpolation) selon la
 // tranche de la carte (gpu_tier.h), l'écran et la vidéo. « Personnalisé » ne touche à rien : c'est
 // l'état des réglages faits à la main, jamais écrasé. Seule la chaîne est écrite ; le HDR, les
@@ -18,14 +18,14 @@
 namespace kirari::app::play {
 
 // DistilDRBA dans l'Auto (tranches Qualité et Ultra) : faux tant que sa porte de qualité n'est pas passée. La
-// porte (décision 8 de docs/audits/SYNTHESE.md, A07-13) : au banc de qualité (docs/banc-qualite.md), sur des
+// porte (décision 8 de docs/decisions.md, A07-13) : au banc de qualité (docs/bancs.md), sur des
 // fenêtres d'un vrai épisode, DistilDRBA doit faire au moins aussi bien que RIFE 4.25 contre l'image vraie,
 // et tenir son temps sur la carte. D'ici là ces tranches prennent RIFE 4.25 (level_rife_model). Le choix
 // manuel de DistilDRBA reste ouvert.
 inline constexpr bool kDistilDrbaInAuto = false;
 
 // ArtCNN (P6.7) dans les tranches Économe et Léger : faux tant que le banc sur petite carte
-// (tools/bench/banc_leger.sh, docs/phase6-a-tester.md) n'a pas montré une meilleure image qu'Économe (sans
+// (tools/bench/banc_leger.sh, docs/moteurs.md) n'a pas montré une meilleure image qu'Économe (sans
 // agrandissement) au même coût. Vrai, Économe agrandit avec ArtCNN C4F16 au lieu de jouer la source telle
 // quelle, et Léger prend ArtCNN C4F32 à la place de SPAN (kEconomySpanModel et kLightTierSpanModel,
 // auto_config.cpp). Le choix manuel dans la liste des modèles reste ouvert.
@@ -49,7 +49,7 @@ std::optional<Preset> preset_from_key(std::string_view text);
 // lite en dessous. La calibration joue ces mêmes modèles (machine_calibration.h), puis ceux de Qualité quand
 // la chaîne tient au plus haut palier : calibrer ne baisse jamais le modèle (A49-01, A38-02) et peut le
 // monter (C07-03). Le b8f64 FP16 est mesuré à 14,25 ms en 1088 × 1920 sur une RTX 4070 Ti
-// (docs/span-fp8-cutlass.md), pour un seul SPAN par image source (41,7 ms à 24 i/s), avec RIFE 4.25.
+// (docs/moteurs.md), pour un seul SPAN par image source (41,7 ms à 24 i/s), avec RIFE 4.25.
 inline constexpr std::string_view kQualitySpanModel =
     "2x_AnimeJaNai_HD_V3.1Sharp1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx";
 inline constexpr std::string_view kQualityRifeModel = "rife_v4.25.onnx";

@@ -1,5 +1,5 @@
 // Le GridNet de la fusion de GMFSS Fortuna Union, tel que les noyaux natifs le font (--gmfss-native,
-// docs/gmfss-natif.md) : des tenseurs à quatre tailles et une liste de convolutions qui les lient, lue dans
+// docs/moteurs.md) : des tenseurs à quatre tailles et une liste de convolutions qui les lient, lue dans
 // l'ONNX de la fusion par prepare/gmfss_native.h. En-tête sans std::expected : nvcc le lit en C++20.
 #pragma once
 
@@ -51,7 +51,7 @@ struct GmfssGrid {
   bool folded_tail_verified = false;  // la fusion exacte de models-interp-1 validée à 960 × 576
 };
 
-// Les morceaux du GridNet, dont l'essai au chargement choisit les sommes à part (docs/gmfss-natif.md) : les
+// Les morceaux du GridNet, dont l'essai au chargement choisit les sommes à part (docs/moteurs.md) : les
 // lignes 0, 1 et 2 (le niveau du tenseur qu'écrit la convolution), puis la queue, de la convolution qui
 // nourrit le PixelShuffle jusqu'à la fin. La coupe ne lit que la structure du plan, aucun nom de l'export.
 inline constexpr int kGmfssQueuePiece = 3;

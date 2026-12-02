@@ -1,4 +1,4 @@
-// La dérivation native du paquet « .span8 » sous Vulkan (Backend::derive_span_fp8, docs/span-fp8-cutlass.md)
+// La dérivation native du paquet « .span8 » sous Vulkan (Backend::derive_span_fp8, docs/moteurs.md)
 // : ce que nets/span/backend.cpp fait par les noyaux CUTLASS, ici par les réseaux du moteur Vulkan, sur le
 // graphe du paquet (net_span8.h). Pour une carte à matrices coopératives FP8 (RDNA 4, Target::matrix_f8).
 //

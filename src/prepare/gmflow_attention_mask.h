@@ -1,5 +1,5 @@
 // Le masque des fenêtres décalées d'une échelle du transformeur de GMFlow, lu dans l'ONNX exporté pour
-// l'attention native (prepare/gmflow_attention_native.h, docs/gmflow-natif.md).
+// l'attention native (prepare/gmflow_attention_native.h, docs/moteurs.md).
 #pragma once
 
 #include <array>

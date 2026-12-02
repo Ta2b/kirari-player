@@ -1,6 +1,6 @@
 // La tête de confiance de TemporalFix natif fondue (tfix_head.h). Couche par couche, ses deux activations du
 // milieu (32 canaux à la moitié du réseau, six appuis) s'écrivaient puis se relisaient : 200 des 390 Mo de la
-// fenêtre en demi-taille (docs/tfix-natif.md). Ici, un bloc calcule une tuile
+// fenêtre en demi-taille (docs/temporalfix.md). Ici, un bloc calcule une tuile
 // de 16 × 8 points de sortie : l'entrée, halo de trois points compris, est copiée une fois en mémoire
 // partagée ; la première convolution en tire 20 × 12 points, la deuxième 18 × 10 (dans le tampon de
 // l'entrée, lue jusqu'au bout avant), la dernière les 16 × 8. Hors de l'image, les activations du milieu

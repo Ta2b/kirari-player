@@ -1,4 +1,4 @@
-// Grille libre du mode Rapide (free_grid.h, docs/auto-libre.md) : les instants de sortie de chaque paire.
+// Grille libre du mode Rapide (free_grid.h, docs/interpolation.md) : les instants de sortie de chaque paire.
 #include "core/free_grid.h"
 
 #include <algorithm>

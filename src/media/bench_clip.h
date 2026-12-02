@@ -1,6 +1,6 @@
 // La séquence de l'évaluation de la machine (« Évaluer ma machine », kirari bench) : un court clip
 // synthétique, écrit une fois par le lecteur lui-même, pour que l'évaluation n'ait besoin d'aucune vidéo
-// (docs/plan-v0.6.md). Version 4 (bench-clip-v4.mkv) : des plans de deux secondes, calme puis combat rapide
+// (docs/decisions.md). Version 4 (bench-clip-v4.mkv) : des plans de deux secondes, calme puis combat rapide
 // puis combat sombre, en boucle ; fond qui défile (40 px par image en combat), personnages qui traversent
 // l'écran en une seconde et se masquent, lame qui tourne, hachures fines, dégradés sombres et grain sur toute
 // l'image.

@@ -1,5 +1,5 @@
 #pragma once
-// Noyaux des couches d'attention du transformeur de GMFlow natif (docs/gmflow-natif.md, PR 2), sur les
+// Noyaux des couches d'attention du transformeur de GMFlow natif (docs/moteurs.md, PR 2), sur les
 // fragments de nets/rife/native.cuh (mma.sync m16n8k16, deux m16n8k8 sur sm_75 ; ldmatrix ; cp.async dès
 // sm_80).
 //

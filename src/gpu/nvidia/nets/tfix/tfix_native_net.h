@@ -1,4 +1,4 @@
-// TemporalFix natif (--tfix-native, docs/tfix-natif.md) : les cinq morceaux de convolutions de TemporalFix
+// TemporalFix natif (--tfix-native, docs/temporalfix.md) : les cinq morceaux de convolutions de TemporalFix
 // fusionné (prepare/tfix_split.h : l'encodeur, les blocs 0 à 2, la tête de confiance) par les noyaux de
 // nets/rife/native.cuh, à la place des cinq moteurs TensorRT. La colle, les warps et le mélange restent
 // ceux de tfix_fused_kernels.h, qui écrivent et lisent alors X, Y et la tête par pixel (TfixShape::native).

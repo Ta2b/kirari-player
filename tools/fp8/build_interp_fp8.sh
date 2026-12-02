@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Produit les graphes FP8 de l'interpolation (docs/fp8-interpolation.md) depuis une vidéo d'anime :
+# Produit les graphes FP8 de l'interpolation (docs/moteurs.md) depuis une vidéo d'anime :
 #   tools/fp8/build_interp_fp8.sh VIDEO.mkv SORTIE_DIR
 # Variables : GUARD_VIDEO (un second titre, d'une autre série : ses instants s'ajoutent aux gardes, C46-25), RIFE_DIR (rife_v4.25.onnx, rife_v4.22_lite.onnx), INTERP_DIR (distil_drba_v2_lite*.onnx), PYTHON (python3 avec numpy, onnx, onnxruntime, ml_dtypes, pillow).
 # Étapes : 11 instants de la vidéo en 1920x1080 (10 images consécutives chacun, les 2 couples qui bougent le plus) ;
@@ -10,7 +10,7 @@
 # Sortie : SORTIE_DIR/models/{distil_drba_v2_lite_fp8,distil_drba_v2_lite_s05_fp8}.onnx, quality.txt et
 #   SHA256SUMS.fp8 : seulement les DRBA dont les gardes sont tenues. rejected/ : RIFE (écarté d'office) et tout
 #   DRBA dont une garde échoue (pas d'empreinte, code de sortie 3). GMFSS est retiré du lecteur (0.10.0).
-# Les durées (ABAB) se mesurent à part : tools/fp8/abab_trt.sh (docs/fp8-interpolation.md).
+# Les durées (ABAB) se mesurent à part : tools/fp8/abab_trt.sh (docs/moteurs.md).
 set -euo pipefail
 VIDEO="$1"; OUT="$2"
 HERE="$(cd "$(dirname "$0")" && pwd)"

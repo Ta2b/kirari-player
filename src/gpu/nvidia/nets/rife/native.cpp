@@ -247,7 +247,7 @@ std::expected<void, Refusal> RifeFusedEngine::run_piece(cudaStream_t stream,
 
 // --- Essai et mélange natifs ---
 
-// L'essai au chargement du RIFE natif (RifeFusedEngine::try_native, docs/rife-natif.md). Quatre réseaux
+// L'essai au chargement du RIFE natif (RifeFusedEngine::try_native, docs/moteurs.md). Quatre réseaux
 // natifs (sommes f16 ; f16 et tête f32 ; mixtes et tête f32 ; f32), chacun réglé couche par couche sur cette
 // carte. Une paire de test passe par la chaîne avec les moteurs TensorRT ; chaque morceau (l'encodeur, chaque
 // bloc) est ensuite chronométré puis jugé seul, par TensorRT et par chaque réseau (rife_native_trial.h). La

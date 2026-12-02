@@ -1,4 +1,4 @@
-// Banc du MLP natif de GMFlow (docs/gmflow-natif.md, « MLP natif (PR 3) ») : la lecture du lecteur sur la
+// Banc du MLP natif de GMFlow (docs/moteurs.md, « MLP natif (PR 3) ») : la lecture du lecteur sur la
 // paire ONNX, le noyau de nets/gmflow/mlp_net.cu, et deux mesures.
 //
 // --check DOSSIER : les entrées réelles qu'écrit gmflow_mlp_emule.py --banc DOSSIER (x et message FP16 d'une

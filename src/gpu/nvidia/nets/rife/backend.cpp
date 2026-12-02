@@ -360,7 +360,7 @@ std::expected<PairScores, Refusal> TensorRtBackend::pair_read(const PairRead& sl
 namespace kirari::gpu::cuda {
 namespace {
 
-// Le seuil de l'essai du RIFE natif contre TensorRT FP16 (docs/rife-natif.md) ; la séance finale vise 50 dB.
+// Le seuil de l'essai du RIFE natif contre TensorRT FP16 (docs/moteurs.md) ; la séance finale vise 50 dB.
 constexpr double kNativeMinDb = 45.0;
 
 std::expected<prepare::RifeFusedManifest, Refusal> read_manifest(const std::filesystem::path& path) {

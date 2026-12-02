@@ -279,7 +279,7 @@ class TensorRtBackend final : public Backend, public KernelOps {
   // Contrat des pièces fusionnées à une entrée et une sortie, y compris les rangements spécialisés.
   prepare::EngineCheck make_single_piece_check(ModelSpec piece, std::string input_name, std::string label,
                                                std::function<bool(const TrtEngine&)> matches);
-  // Le seuil de l'essai des réseaux natifs de GMFSS contre TensorRT FP16 (docs/gmfss-natif.md) ; la séance
+  // Le seuil de l'essai des réseaux natifs de GMFSS contre TensorRT FP16 (docs/moteurs.md) ; la séance
   // finale vise 50 dB.
   static constexpr double kGmfssNativeMinDb = 45.0;
   // Les réglages de trtexec de cet appareil (build, build_rife_fused, build_drba_fused).

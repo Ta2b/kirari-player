@@ -107,7 +107,7 @@ class RifeFusedEngine final : public Engine {
     return {.both = encodes_[0], .second = encodes_[1], .none = encodes_[2]};
   }
 
-  // --rife-native (docs/rife-natif.md) : chaque morceau (pieces : l'encodeur puis les blocs) passe aux
+  // --rife-native (docs/moteurs.md) : chaque morceau (pieces : l'encodeur puis les blocs) passe aux
   // noyaux natifs ou reste au moteur TensorRT déjà chargé, au plus rapide d'après son temps seul, tant que la
   // sortie de la chaîne, sur une paire de test, tient min_db contre celle de TensorRT : sinon le morceau le
   // moins juste monte d'un cran (f16, f16 et tête f32, mixtes et tête f32, f32, TensorRT). Le mélange n'est

@@ -6,7 +6,7 @@ passage, A puis B, et l'écart des médianes de B contre A.
   python3 -I tools/bench/banc_gpu_resume.py DOSSIER
 
 Avec --one-lane, chaque étape a sa file : la médiane d'une étape est alors le coût propre de son moteur
-(docs/rife-fusionne.md, docs/rife-candidats.md). Le nom d'une étape porte le modèle chargé, donc A et B n'ont pas
+(docs/moteurs.md, docs/interpolation.md). Le nom d'une étape porte le modèle chargé, donc A et B n'ont pas
 le même nom pour RIFE : les étapes se rangent par famille, le texte avant « · ».
 """
 import glob

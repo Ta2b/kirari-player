@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Le MLP natif de GMFlow rejoué tel que le C++ le lit, contre ONNX Runtime (docs/gmflow-natif.md, PR 3).
+"""Le MLP natif de GMFlow rejoué tel que le C++ le lit, contre ONNX Runtime (docs/moteurs.md, PR 3).
 
 Les couches (poids rangés, ε) et leurs douze emplois (échelle, couche, noms ONNX de x, du message et de la sortie)
 viennent de gmflow_mlp_vide (tools/gmfss/gmflow_mlp), qui appelle la lecture du lecteur (prepare/gmflow_mlp.h) sur

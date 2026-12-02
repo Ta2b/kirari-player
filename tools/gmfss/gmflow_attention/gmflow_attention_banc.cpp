@@ -1,4 +1,4 @@
-// Le banc d'une couche d'attention native de GMFlow (docs/gmflow-natif.md, « Attention native (PR 2) ») : la
+// Le banc d'une couche d'attention native de GMFlow (docs/moteurs.md, « Attention native (PR 2) ») : la
 // couche lue dans la paire par le lecteur (prepare/gmflow_attention_native.h), exécutée par
 // GmflowAttentionNet (la GEMM QKV, puis l'attention fondue), et deux mesures.
 //
