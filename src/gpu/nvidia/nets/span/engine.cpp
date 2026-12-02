@@ -1,3 +1,5 @@
+// Sections : Moteur ; Tuiles qui bougent.
+//
 #include "gpu/nvidia/nets/span/engine.h"
 
 #include <algorithm>
@@ -21,7 +23,7 @@
 #include "gpu/span_fp8/package.h"
 #include "kernels/ref/half.h"
 
-// --- fp8_engine ---
+// --- Moteur ---
 
 namespace kirari::gpu::cuda {
 namespace {
@@ -752,7 +754,7 @@ std::expected<void, Refusal> SpanFp8Engine::body(cudaStream_t stream, const void
 
 }  // namespace kirari::gpu::cuda
 
-// --- fp8_tiles ---
+// --- Tuiles qui bougent ---
 
 // Les tuiles qui bougent du SPAN FP16 natif (kernels/spec/span_tiles.h, nets/span/engine.h) : la demande du
 // lecteur, le décalage de la sortie d'avant et l'envoi des masques de chaque couche puis du cœur. Les masques

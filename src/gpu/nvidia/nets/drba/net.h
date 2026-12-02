@@ -1,3 +1,5 @@
+// Sections : Réseau grossier ; Encodeur par lot ; Queue.
+//
 #pragma once
 
 #include <memory>
@@ -5,7 +7,7 @@
 
 #include "gpu/nvidia/nets/rife/net.h"
 
-// --- drba_coarse_native ---
+// --- Réseau grossier ---
 
 namespace kirari::gpu::cuda {
 
@@ -23,7 +25,7 @@ class DrbaCoarseNative {
 
 }  // namespace kirari::gpu::cuda
 
-// --- drba_encoder_batch ---
+// --- Encodeur par lot ---
 
 // Encodeur DistilDRBA en lots de trois, pour le plan 1920×1088 à réduction 4.
 
@@ -46,7 +48,7 @@ class DrbaBatchEncoder {
 
 }  // namespace kirari::gpu::cuda
 
-// --- drba_tail_native ---
+// --- Queue ---
 
 // Dernier bloc du DistilDRBA v2 lite, du X2 HWC8 au flot et au masque HWC8.
 

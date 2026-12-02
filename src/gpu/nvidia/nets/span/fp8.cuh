@@ -1,3 +1,5 @@
+// Sections : Noyaux FP8 ; Mise en page.
+//
 // Noyaux du SPAN entier en FP8 (docs/span-fp8-cutlass.md), prototypés dans tools/bench/fp8/cutlass : une
 // seule boucle principale CUTLASS (convolution implicit GEMM, entrée FP8 E4M3 ou FP16) et un épilogue écrit à
 // la main qui sait :
@@ -27,7 +29,7 @@
 #include "gpu/nvidia/io/pixel_kernels.cuh"
 #include "gpu/nvidia/io/ring_surface.h"
 
-// --- fp8_kernels ---
+// --- Noyaux FP8 ---
 
 namespace kirari::gpu::cuda::span_fp8_kernels {
 
@@ -395,7 +397,7 @@ struct Launcher {
 
 }  // namespace kirari::gpu::cuda::span_fp8_kernels
 
-// --- fp8_layout ---
+// --- Mise en page ---
 
 // Le noyau de mise en page du SPAN entier en FP8, commun au réseau FP8 (nets/span/fp8_64.cu) et au réseau de
 // référence FP16 (nets/span/ref.cu) : dégroupage 2×2. DepthToSpace est fondu à l'épilogue de to_pixel dans le

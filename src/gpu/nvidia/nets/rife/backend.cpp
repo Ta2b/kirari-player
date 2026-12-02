@@ -1,3 +1,5 @@
+// Sections : RIFE v1 sous TensorRT ; RIFE fusionné.
+//
 // RIFE dans le backend TensorRT de la tranche verticale : entrée remplie (rife_input, puis son
 // instant seul par rife_time, les paires suivantes sans le maillage par rife_pair), recadrage de
 // la sortie (rife_crop, du contrat) et mesures d'une paire (scores_start, scores_take).
@@ -34,7 +36,7 @@
 #include "prepare/rife_split.h"
 #include "prepare/sha256.h"
 
-// --- tensorrt_rife ---
+// --- RIFE v1 sous TensorRT ---
 
 namespace kirari::gpu::cuda {
 namespace {
@@ -348,7 +350,7 @@ std::expected<PairScores, Refusal> TensorRtBackend::pair_read(const PairRead& sl
 
 }  // namespace kirari::gpu::cuda
 
-// --- tensorrt_rife_fused ---
+// --- RIFE fusionné ---
 
 // RIFE fusionné dans le backend TensorRT (kernels/spec/rife_fused.h) : « construire » un manifeste «
 // .rifefused » lance trtexec sur chacun des six morceaux qu'il nomme ; « charger » les charge ensemble et
