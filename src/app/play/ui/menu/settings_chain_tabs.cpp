@@ -10,6 +10,7 @@
 #include <imgui.h>
 
 #include "app/play/ui/menu/card_advice.h"
+#include "app/play/ui/menu/panel_controls.h"
 #include "app/play/ui/menu/panel_style.h"
 #include "app/play/ui/menu/settings_upscale_level.h"
 #include "chain/plan/anime4k_choice.h"
@@ -23,6 +24,9 @@ using panel::section;
 // --- Hauteur de travail et stabilisation ---
 
 namespace {
+
+// Les valeurs par défaut : un réglage qui s'en écarte s'écrit en gras (panel::check).
+const PlaySettings kDefaults{};
 
 struct HeightChoice {
   int lines;
@@ -123,16 +127,16 @@ void image_tab(PlaySettings& d, const SettingsChoices& choices) {
     panel::cell();
     upscale_combo(d, choices);
     panel::cell();
-    ImGui::BeginDisabled(!upscale_on(d, choices));
-    ImGui::Checkbox(i18n::tr("Restore line art"), &d.restore_lines);
-    ImGui::EndDisabled();
-    panel::tip(
-        i18n::tr("Restore line art"),
-        i18n::tr("Videos sharper than the working resolution (a 1080p video with 720p work) get cleaner, "
-                 "firmer lines, redrawn by the upscaler. Off: such a video is shown as is, with its grain "
-                 "and textures, and the card rests. Speed: about 2× less work than upscaling such a video at "
-                 "full size. Quality impact: modest (cleaner lines, less grain). Recommended: on."),
-        panel::Apply::Reload);
+    panel::check(
+        i18n::tr("Restore line art"), d.restore_lines, kDefaults.restore_lines,
+        {.body = i18n::tr(
+             "Videos sharper than the working resolution (a 1080p video with 720p work) get cleaner, "
+             "firmer lines, redrawn by the upscaler. Off: such a video is shown as is, with its "
+             "grain and textures, and the card rests. Speed: about 2× less work than upscaling such "
+             "a video at full size. Quality impact: modest (cleaner lines, less grain). "
+             "Recommended: on."),
+         .apply = panel::Apply::Reload,
+         .unavailable = panel::unless(upscale_on(d, choices), i18n::tr("upscaling is off"))});
     panel::cell();
     sharp_checkbox(d, choices);
     panel::end_grid();
@@ -215,14 +219,14 @@ void upscale_advanced(PlaySettings& d, const SettingsChoices& choices) {
   panel::tip(i18n::tr("Downscaler"),
              i18n::tr("How the video is shrunk before upscaling. Hermite keeps lines clean, with no halos; "
                       "Spline36 keeps a little more detail. Quality impact: minor. Recommended: Hermite."));
-  ImGui::BeginDisabled(d.temporal_fix == TemporalFix::Off);
-  ImGui::Checkbox(i18n::tr("Full-size stabilization"), &d.temporal_fix_full);
-  ImGui::EndDisabled();
-  panel::tip(i18n::tr("Full-size stabilization"),
-             i18n::tr("Runs the temporal stabilization on the full working picture instead of half size: it "
-                      "also steadies the finest grain and lines, for about four times the cost (about twice "
-                      "upscaling). Recommended: off, except on a high-end RTX card with interpolation low."),
-             panel::Apply::Reload);
+  panel::check(
+      i18n::tr("Full-size stabilization"), d.temporal_fix_full, kDefaults.temporal_fix_full,
+      {.body =
+           i18n::tr("Runs the temporal stabilization on the full working picture instead of half size: it "
+                    "also steadies the finest grain and lines, for about four times the cost (about twice "
+                    "upscaling). Recommended: off, except on a high-end RTX card with interpolation low."),
+       .apply = panel::Apply::Reload,
+       .unavailable = panel::unless(d.temporal_fix != TemporalFix::Off, i18n::tr("stabilization is off"))});
   if (choices.span_tiers.quality && !anime4k_size(d.model)) {
     TierSupport tiers = choices.span_tiers;
     // Les recettes quantifiées ne sont pas des options du lecteur stable.
