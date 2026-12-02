@@ -1,5 +1,5 @@
 // L'onglet Vidéo > Interpolation du menu des paramètres (settings_chain_tabs.h) : le multiplicateur,
-// l'Auto, le niveau et ses options ; en avancé, GMFSS, les essais et Smooth Motion. L'onglet Export le
+// l'Auto, le niveau et ses options ; en avancé, GMFSS et les essais. L'onglet Export le
 // reprend (exporting) pour la chaîne de l'export.
 #include <algorithm>
 #include <array>
@@ -217,7 +217,7 @@ void level_items(PlaySettings& d, const SettingsChoices& choices, bool exporting
   }
 }
 
-// --- Liste Interpolation, GMFSS et Smooth Motion ---
+// --- Liste Interpolation et GMFSS ---
 
 // L'interpolation : Désactivée ou un niveau, en tête de l'onglet. Un niveau allume l'Auto en lecture (un
 // facteur fixe à l'export) ; Désactivée garde le niveau pour la fois suivante.
@@ -274,39 +274,6 @@ void gmfss_options(PlaySettings& d, const SettingsChoices& choices) {
       i18n::tr(
           "GMFlow measures motion at half size to save GPU time. Very small movements can be less precise."),
       panel::Apply::Reload);
-}
-
-// Smooth Motion est une couche de l'écran, absente du fichier, et du seul pilote NVIDIA. Le lecteur ne sait
-// la demander qu'au pilote Linux (NVPRESENT_ENABLE_SMOOTH_MOTION) : sous Windows, elle se règle par profil
-// dans l'application NVIDIA, et la case n'y ferait rien (B34-06).
-void smooth_motion_section([[maybe_unused]] PlaySettings& d,
-                           [[maybe_unused]] const SettingsChoices& choices) {
-#if defined(__linux__)
-  section(i18n::tr("Smooth Motion (NVIDIA driver)"));
-  // Sans RIFE la lecture cale (16 images neuves en 8 s contre 192) : l'option reste éteinte.
-  // Le choix reste tel quel, grisé : l'interpolation éteinte puis rallumée ne le perd pas, et le lancement
-  // ne le prend que si RIFE tourne (player.cpp). Sans modèle d'interpolation, la case est grisée aussi
-  // (B23-12).
-  const bool without_rife =
-      !smooth_motion_rife(d) || choices.rife_models.empty() || motion_off_for_rate(d, choices.source_fps);
-  // C37-03 : hors RTX 40 et 50, ou sous le pilote 580.82.07, le pilote n'ajoute rien ; la case le dit au
-  // lieu d'être cochée pour rien.
-  const SmoothMotionBlock block = smooth_motion_block(choices.gpu_name, choices.driver_version);
-  ImGui::BeginDisabled(!d.smooth_motion && (without_rife || block != SmoothMotionBlock::None));
-  ImGui::Checkbox(i18n::tr("Frame generation (NVIDIA driver)"), &d.smooth_motion);
-  panel::tip(i18n::tr("Frame generation (NVIDIA driver)"),
-             i18n::tr("The NVIDIA driver can add intermediate frames on compatible GPUs. The gain depends "
-                      "on the display refresh rate and frames can look rougher. Recommended: off."),
-             panel::Apply::Restart);
-  panel::badge(std::string(badge_text(Badge::Experimental)).c_str(), panel::kExperimental);
-  ImGui::EndDisabled();
-  if (block == SmoothMotionBlock::Gpu)
-    note(i18n::tr("Greyed out: this graphics card is not an RTX 40 or 50."));
-  else if (block == SmoothMotionBlock::Driver)
-    note(i18n::tr("Update the NVIDIA driver to use Smooth Motion on this GPU."));
-  else if (without_rife)
-    note(i18n::tr("Smooth Motion needs RIFE at ×2 or more in Kirari."));
-#endif
 }
 
 // --- Limite, VRR et cadence ---
@@ -559,7 +526,7 @@ void fluidity_tab(PlaySettings& d, const SettingsChoices& choices, bool exportin
 
 // --- L'Avancé ---
 
-// L'Avancé de l'onglet : GMFSS et les essais côte à côte, puis Smooth Motion. Les moteurs fusionnés, la
+// L'Avancé de l'onglet : GMFSS et les essais côte à côte. Les moteurs fusionnés, la
 // précision et l'ordre du warp n'ont pas de place au menu : leur réglage par défaut est le bon partout, et
 // play.toml les garde (fused, motion_precision, span_order).
 void motion_advanced(PlaySettings& d, const SettingsChoices& choices, bool exporting) {
@@ -576,11 +543,6 @@ void motion_advanced(PlaySettings& d, const SettingsChoices& choices, bool expor
     panel::tip(i18n::tr("Fast GMFlow (test)"),
                i18n::tr("Tries the faster motion estimator for GMFSS. Motion can differ slightly. "
                         "Turning it off restores the stricter quality check."),
-               panel::Apply::Reload);
-    ImGui::Checkbox(i18n::tr("Direct GMFSS splats (test)"), &d.experimental.gmfss_direct_splats);
-    panel::tip(i18n::tr("Direct GMFSS splats (test)"),
-               i18n::tr("Writes the warped features directly into GridNet on compatible NVIDIA RTX 40 "
-                        "cards at 1080p. Turning it off restores the separate layout conversion."),
                panel::Apply::Reload);
     panel::end_group();
     ImGui::EndDisabled();
@@ -599,19 +561,8 @@ void motion_advanced(PlaySettings& d, const SettingsChoices& choices, bool expor
                "RIFE only; Smooth held drawings replaces it."));
   pair_scale_checkbox(d);
   strong_middle_checkbox(d);
-  if (choices.tensor_cores && d.motion_engine == MotionEngine::Rife) {
-    ImGui::Checkbox(i18n::tr("Packed 4K RIFE warp (test)"), &d.experimental.packed_warp);
-    panel::tip(i18n::tr("Packed 4K RIFE warp (test)"),
-               i18n::tr("Speeds up cubic 4K warping with RIFE at ×3 and above on RTX 40 GPUs. "
-                        "Uses up to 127 MiB of extra video memory and keeps the same pixels."),
-               panel::Apply::Reload);
-  }
   panel::end_group();
   ImGui::EndDisabled();
-  if (!exporting && choices.nvidia) {
-    panel::next_box();
-    smooth_motion_section(d, choices);
-  }
   panel::end_boxes();
 }
 

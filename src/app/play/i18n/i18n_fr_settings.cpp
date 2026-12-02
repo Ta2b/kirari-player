@@ -173,11 +173,6 @@ constexpr std::array kSettingsPages{
           "Turning it off restores the stricter quality check.",
           "Essaie l’estimateur de mouvement rapide de GMFSS. Le mouvement peut différer légèrement. "
           "Décocher rétablit le contrôle de qualité strict."},
-    Entry{"Direct GMFSS splats (test)", "Projections GMFSS directes (essai)"},
-    Entry{"Writes the warped features directly into GridNet on compatible NVIDIA RTX 40 "
-          "cards at 1080p. Turning it off restores the separate layout conversion.",
-          "Écrit les caractéristiques déformées directement dans GridNet sur les NVIDIA RTX 40 "
-          "compatibles en 1080p. Décocher rétablit la conversion séparée de leur disposition."},
     Entry{"Always use native CUDA", "Toujours utiliser CUDA natif"},
     Entry{
         "RIFE, DistilDRBA and GMFSS already run on our own CUDA kernels. Without this option, "
@@ -196,11 +191,6 @@ constexpr std::array kSettingsPages{
         "attente au premier lancement, mais plus de secours TensorRT. DistilDRBA demande le cran Équilibre "
         "et "
         "une entrée de 1920×1088 ; sur une vidéo 1080p, désactivez l’estimation du mouvement en 720p."},
-    Entry{"Packed 4K RIFE warp (test)", "Warp RIFE 4K compact (essai)"},
-    Entry{"Speeds up cubic 4K warping with RIFE at ×3 and above on RTX 40 GPUs. "
-          "Uses up to 127 MiB of extra video memory and keeps the same pixels.",
-          "Accélère le warp cubique 4K avec RIFE à partir de ×3 sur les RTX 40. "
-          "Utilise jusqu’à 127 Mio de mémoire vidéo supplémentaire et conserve les mêmes pixels."},
     Entry{"Surface white", "Blanc des surfaces"},
     Entry{"Saturation", "Saturation"},
     Entry{"Scaler", "Filtre"},

@@ -67,8 +67,7 @@ std::string format_settings(const PlaySettings& s) {
                             {"auto", s.rife_auto},
                             {"auto_cap", s.auto_cap},
                             {"auto_off", s.auto_off},
-                            {"span_order", std::string(name(s.span_order))},
-                            {"smooth_motion", s.smooth_motion}};
+                            {"span_order", std::string(name(s.span_order))}};
   if (s.rife_factor_den == 2) {
     interpolation.insert("rife", static_cast<double>(s.rife_factor) / 2.0);
   } else {

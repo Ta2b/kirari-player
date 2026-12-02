@@ -13,10 +13,9 @@ namespace kirari::app::play {
 void image_tab(PlaySettings& d, const SettingsChoices& choices);
 // Le filtre de réduction et la précision de SPAN.
 void upscale_advanced(PlaySettings& d, const SettingsChoices& choices);
-// exporting : la chaîne d'un export, sans ce qui ne vaut qu'à l'écran (limites de l'écran et du direct,
-// Smooth Motion).
+// exporting : la chaîne d'un export, sans ce qui ne vaut qu'à l'écran (limites de l'écran et du direct).
 void fluidity_tab(PlaySettings& d, const SettingsChoices& choices, bool exporting = false);
-// GMFSS, les essais et Smooth Motion.
+// GMFSS et les essais.
 void motion_advanced(PlaySettings& d, const SettingsChoices& choices, bool exporting = false);
 // Le cran de précision d'un réseau, parmi ceux que ce poste rend ; rien quand Équilibre est le seul. Vrai si
 // le choix a changé.

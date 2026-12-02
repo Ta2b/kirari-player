@@ -56,10 +56,7 @@ struct ScreenOptions {
   // --hdr-metadata : la luminosité SDR de KDE (nits). La sortie HDR10 annonce alors son vrai maximum, et le
   // grade fait lui-même la compression que KWin ferait sans métadonnées (render::Grade::set_kwin_match).
   std::optional<double> kde_sdr_nits;
-  bool kde_sdr_auto = false;  // la luminosité SDR du contrat d'écran (KDE), kde_sdr_nits en repli
-  // Smooth Motion du pilote NVIDIA : sa couche implicite VK_LAYER_NV_present s'active par
-  // NVPRESENT_ENABLE_SMOOTH_MOTION=1, posé avant la création de l'instance Vulkan.
-  bool smooth_motion = false;
+  bool kde_sdr_auto = false;    // la luminosité SDR du contrat d'écran (KDE), kde_sdr_nits en repli
   bool allow_software = false;  // appareil Vulkan logiciel (lavapipe) accepté : essais sans GPU
   std::string
       device_name;  // la carte demandée (play.toml, engines.gpu) ; absente ou vide : libplacebo choisit

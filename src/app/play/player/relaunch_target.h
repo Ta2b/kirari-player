@@ -18,7 +18,7 @@
 
 namespace kirari::app::play {
 
-// Settings : un réglage posé au lancement (carte, moteurs, Smooth Motion), appliqué depuis le menu.
+// Settings : un réglage posé au lancement (carte, moteurs), appliqué depuis le menu.
 enum class RelaunchReason : std::uint8_t { GpuLost, EngineUpdated, Settings };
 
 struct RelaunchTarget {

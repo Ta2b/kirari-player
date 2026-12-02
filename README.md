@@ -60,7 +60,7 @@ Téléchargez la dernière version sur la page des [releases](https://github.com
 | Windows 10 et 11 (x64) | `kirari-windows-x64-setup.exe` (installeur), ou `kirari-windows-x64.zip` |
 | Linux (x64) | `kirari-linux-x86_64.AppImage`, ou `kirari-linux-x64.tar.gz` |
 
-Mettez à jour le pilote de votre carte graphique avant le premier lancement. Kirari Player s'appelait ajp jusqu'à la
+Mettez à jour le pilote de votre carte graphique avant le premier lancement. TensorRT et les noyaux CUDA (NVIDIA RTX) demandent le pilote NVIDIA 580.65 ou plus récent sous Linux, 580.88 sous Windows (le minimum de CUDA 13). Kirari Player s'appelait ajp jusqu'à la
 0.11 : il reprend tout seul vos réglages et vos moteurs déjà construits. macOS n'est plus publié pour
 l'instant.
 
