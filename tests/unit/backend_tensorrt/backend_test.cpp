@@ -230,6 +230,60 @@ TEST_CASE("Backend TensorRT : l'écriture de l'anneau en RGB10A2 suit kernels/sp
   cudaFree(device);
 }
 
+TEST_CASE("Backend TensorRT : la copie vers l'anneau hors des tuiles calculées laisse celles-ci intactes",
+          "[backend_tensorrt][cuda][ring]") {
+  // SPAN par tuiles vers un emplacement : la queue écrit ses tuiles, launch_write_rgba16_untiled le reste,
+  // au code de write_rgba16.
+  if (!has_cuda()) SKIP("pas de GPU NVIDIA");
+  constexpr int w = 96, h = 40, tile_w = 32, tile_h = 16, cols = 3, rows = 3;  // la dernière ligne déborde
+  const std::size_t plane = static_cast<std::size_t>(w) * h;
+  std::vector<std::uint16_t> rgb(3 * plane);
+  for (std::size_t i = 0; i < rgb.size(); ++i)
+    rgb[i] = kernels::ref::float_to_half(static_cast<float>(i % 997) / 996.0F);
+  void* device = nullptr;
+  REQUIRE(cudaMalloc(&device, rgb.size() * 2) == cudaSuccess);
+  REQUIRE(cudaMemcpy(device, rgb.data(), rgb.size() * 2, cudaMemcpyHostToDevice) == cudaSuccess);
+  // Les tuiles 1 et 5 (colonne, ligne : (1, 0) et (2, 1)) sont « calculées ».
+  const std::uint32_t mask = (1U << 1U) | (1U << 5U);
+  std::uint32_t* core = nullptr;
+  REQUIRE(cudaMalloc(&core, sizeof(mask)) == cudaSuccess);
+  REQUIRE(cudaMemcpy(core, &mask, sizeof(mask), cudaMemcpyHostToDevice) == cudaSuccess);
+  cudaArray_t array = nullptr;
+  const cudaChannelFormatDesc format = cudaCreateChannelDesc<ushort4>();
+  REQUIRE(cudaMallocArray(&array, &format, w, h, cudaArraySurfaceLoadStore) == cudaSuccess);
+  const std::vector<std::uint64_t> sentinel(plane, 0x0123012301230123ULL);
+  REQUIRE(cudaMemcpy2DToArray(array, 0, 0, sentinel.data(), w * 8, w * 8, h, cudaMemcpyHostToDevice) ==
+          cudaSuccess);
+  cudaResourceDesc resource{};
+  resource.resType = cudaResourceTypeArray;
+  resource.res.array.array = array;
+  cudaSurfaceObject_t surface = 0;
+  REQUIRE(cudaCreateSurfaceObject(&surface, &resource) == cudaSuccess);
+  const gpu::cuda::WriteParams params{.rgb = device, .width = w, .height = h, .surface = {.object = surface}};
+  REQUIRE(gpu::cuda::launch_write_rgba16_untiled(params, core, tile_w, tile_h, cols, rows, nullptr) ==
+          cudaSuccess);
+  std::vector<std::uint64_t> got(plane);
+  REQUIRE(cudaMemcpy2DFromArray(got.data(), w * 8, array, 0, 0, w * 8, h, cudaMemcpyDeviceToHost) ==
+          cudaSuccess);
+  // La référence : la copie entière de write_rgba16.
+  REQUIRE(gpu::cuda::launch_write_rgba16(params, nullptr) == cudaSuccess);
+  std::vector<std::uint64_t> whole(plane);
+  REQUIRE(cudaMemcpy2DFromArray(whole.data(), w * 8, array, 0, 0, w * 8, h, cudaMemcpyDeviceToHost) ==
+          cudaSuccess);
+  std::size_t wrong = 0;
+  for (std::size_t i = 0; i < plane; ++i) {
+    const int x = static_cast<int>(i % w), y = static_cast<int>(i / w);
+    const int t = (y / tile_h) * cols + x / tile_w;
+    const bool computed = ((mask >> static_cast<unsigned>(t)) & 1U) != 0U;
+    wrong += got[i] != (computed ? sentinel[i] : whole[i]);
+  }
+  CHECK(wrong == 0);
+  cudaDestroySurfaceObject(surface);
+  cudaFreeArray(array);
+  cudaFree(core);
+  cudaFree(device);
+}
+
 TEST_CASE("Backend TensorRT : ingestion des images du décodage logiciel, comme celles de NVDEC",
           "[backend_tensorrt][cuda][host]") {
   if (!has_cuda()) SKIP("pas de GPU NVIDIA");
