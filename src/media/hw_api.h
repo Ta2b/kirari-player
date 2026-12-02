@@ -76,6 +76,10 @@ struct DecoderOptions {
   // de points. Vide, ou décodeur cuvid absent ou refusé (pas de GPU NVIDIA) : le décodeur logiciel ordinaire,
   // le repli journalisé.
   std::string cuvid_resize;
+  // --grain-split, essai : le grain AV1 n'est pas appliqué au décodage mais exporté (DecodedFrame::grain),
+  // pour que la chaîne travaille sur l'image propre (docs/grain-av1.md). Sans la resynthèse, le grain est
+  // perdu.
+  bool grain_split = false;
 };
 
 inline constexpr int kMaxExtraHwFrames = 32;

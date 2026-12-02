@@ -11,6 +11,7 @@
 #include <optional>
 #include <span>
 
+#include "core/film_grain.h"
 #include "core/types.h"
 
 namespace kirari {
@@ -166,6 +167,8 @@ struct DecodedFrame {
   // Abîmée au décodage (AV_FRAME_FLAG_CORRUPT, decode_error_flags) : montrée, mais ni reprise ni ancre de la
   // reprise de SPAN (chain/run/upscale_reuse.h).
   bool corrupt = false;
+  // Le grain AV1 que le décodeur n'a pas appliqué (DecoderOptions::grain_split) : rien sinon.
+  std::shared_ptr<const Av1Grain> grain;
 };
 
 // Ce que media appelle pour livrer une image ; gpu l'implémente par sa boîte.

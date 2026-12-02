@@ -24,6 +24,7 @@ extern "C" {
 
 #include "media/av_util.h"
 #include "media/color.h"
+#include "media/film_grain_av.h"
 
 namespace kirari::media {
 namespace {
@@ -444,6 +445,7 @@ std::expected<DecodedFrame, Refusal> to_decoded_frame(FramePtr frame, std::int64
       .pts_us = pts_us,
       .duration_us = duration_us,
       .corrupt = (frame->flags & AV_FRAME_FLAG_CORRUPT) != 0 || frame->decode_error_flags != 0,
+      .grain = exported_grain(*frame),
   };
   decoded.data = std::make_shared<const AvFrameData>(std::move(frame), *memory, sw_format, std::move(ready));
   return decoded;

@@ -574,9 +574,11 @@ std::expected<std::optional<std::unique_ptr<gpu::Engine>>, Refusal> prepare_dist
 // La lecture du fichier : décodeur du moteur, langues, sortie audio et pistes gardées d'une réouverture.
 PipelineConfig pipeline_config(Player& p, const PlaySettings& settings, const std::filesystem::path& file,
                                const ChainEngines& engines) {
+  media::DecoderOptions decoder = decoder_options(engines.backend_name, p.screen.device(),
+                                                  p.screen.shared_devices(), engines.held_extras());
+  decoder.grain_split = p.options.grain_split;
   return {.file = file,
-          .decoder = decoder_options(engines.backend_name, p.screen.device(), p.screen.shared_devices(),
-                                     engines.held_extras()),
+          .decoder = std::move(decoder),
           .languages = {.presets = settings.language_presets},
           .audio_device = settings.audio_device,
           .audio_fallback_delay_us = audio_fallback_delay_us(settings),
