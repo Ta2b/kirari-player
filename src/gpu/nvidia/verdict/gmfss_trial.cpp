@@ -149,7 +149,7 @@ std::vector<std::string> piece_names(const GmfssNativeParts& parts) {
   return names;
 }
 
-// Le mélange fixé d'Ada et des RTX 50 (mesures du 1er et du 2 décembre 2026, RTX 4070 Ti) : tout en f16,
+// Le mélange fixé d'Ada et des RTX 50 (mesuré sur RTX 4070 Ti, docs/gmfss-bilan.md) : tout en f16,
 // sauf la tête de la fusion en f32 (68,5 dB contre 63,2 face au natif f32, au même temps). La porte de
 // justesse seule (db au plancher) : la mesure du chargement décide, comme pour un verdict gardé.
 std::optional<gmfss_mix::Hint> fixed_hint(std::string_view unit, const std::vector<bool>& heads) {
@@ -259,6 +259,56 @@ std::filesystem::path mix_hint_path(const std::filesystem::path& cache, const cu
   return cache / ("gmfss-mix-" + prepare::sha256_hex(identity) + ".verdict");
 }
 
+// --- Mélange gardé ou fixé ---
+
+// Un mélange à contrôler (verdict gardé, ou fixé par l'architecture) : retenu, le verdict est gardé.
+struct HintCheck {
+  gmfss_mix::Hint hint;
+  bool fixed = false;
+  double min_db = 0.0;
+  std::filesystem::path path;
+  std::chrono::steady_clock::time_point started;
+};
+
+// Le contrôle du mélange c : vrai s'il est retenu (out le dit), faux s'il faut l'essai complet.
+std::expected<bool, Refusal> try_hint(const Unit& u, const HintCheck& c, const Planes& reference,
+                                      Outcome& out) {
+  GmfssNativeParts& parts = *u.parts;
+  parts.use(gmfss_mix::precisions(c.hint.options));
+  if (auto ok = settled(u, true); !ok) return std::unexpected(std::move(ok.error()));
+  double db = 200.0;
+  for (std::size_t i = 0; i < u.outputs; ++i) {
+    auto got = u.fetch(i);
+    if (!got) return std::unexpected(std::move(got.error()));
+    db = std::min(db, output_db(reference[i], *got));
+  }
+  if (gmfss_mix::hint_quality_holds(c.hint, c.min_db, db)) {
+    auto pass_ms = times(u.stream, 2, [&](std::size_t v) { return u.pass(v == 1); });
+    if (!pass_ms) return std::unexpected(std::move(pass_ms.error()));
+    if (gmfss_mix::hint_holds(c.hint, c.min_db, db, (*pass_ms)[0], (*pass_ms)[1])) {
+      parts.trim();
+      out.keep = true;
+      if (c.fixed && !c.path.empty()) {
+        if (auto saved = core::write_text_atomically(c.path, gmfss_mix::hint_text({c.hint.options, db}));
+            !saved)
+          out.lines.push_back("GMFSS natif : mélange fixé non gardé : " + saved.error().detail);
+      }
+      out.lines.push_back(
+          std::format("GMFSS natif retenu pour la {} : mélange {} ({} ; {:.1f} dB, "
+                      "précédemment {:.1f} ; "
+                      "TensorRT {:.2f} ms, natif {:.2f} ms ; contrôle {:.2f} s)",
+                      u.name, c.fixed ? "fixé de l'architecture" : "repris du verdict",
+                      gmfss_mix::mix_name(piece_names(parts), c.hint.options), db, c.hint.db, (*pass_ms)[0],
+                      (*pass_ms)[1],
+                      std::chrono::duration<double>(std::chrono::steady_clock::now() - c.started).count()));
+      return true;
+    }
+  }
+  out.lines.push_back(std::format("GMFSS natif, {} : {} non confirmé ({:.1f} dB), nouvel essai complet",
+                                  u.name, c.fixed ? "mélange fixé" : "verdict", db));
+  return false;
+}
+
 std::expected<Outcome, Refusal> try_mix(const Unit& u, double min_db, double tuning,
                                         const std::filesystem::path& hint_path) {
   const auto started = std::chrono::steady_clock::now();
@@ -283,38 +333,11 @@ std::expected<Outcome, Refusal> try_mix(const Unit& u, double min_db, double tun
   std::optional<gmfss_mix::Hint> hint = read_hint(hint_path, heads);
   const bool fixed = !hint && (hint = fixed_hint(u.name, heads)).has_value();
   if (hint) {
-    parts.use(gmfss_mix::precisions(hint->options));
-    if (auto ok = settled(u, true); !ok) return std::unexpected(std::move(ok.error()));
-    double db = 200.0;
-    for (std::size_t i = 0; i < u.outputs; ++i) {
-      auto got = u.fetch(i);
-      if (!got) return std::unexpected(std::move(got.error()));
-      db = std::min(db, output_db((*reference)[i], *got));
-    }
-    if (gmfss_mix::hint_quality_holds(*hint, min_db, db)) {
-      auto pass_ms = times(u.stream, 2, [&](std::size_t v) { return u.pass(v == 1); });
-      if (!pass_ms) return std::unexpected(std::move(pass_ms.error()));
-      if (gmfss_mix::hint_holds(*hint, min_db, db, (*pass_ms)[0], (*pass_ms)[1])) {
-        parts.trim();
-        out.keep = true;
-        if (fixed && !hint_path.empty()) {
-          if (auto saved = core::write_text_atomically(hint_path, gmfss_mix::hint_text({hint->options, db}));
-              !saved)
-            out.lines.push_back("GMFSS natif : mélange fixé non gardé : " + saved.error().detail);
-        }
-        out.lines.push_back(
-            std::format("GMFSS natif retenu pour la {} : mélange {} ({} ; {:.1f} dB, "
-                        "précédemment {:.1f} ; "
-                        "TensorRT {:.2f} ms, natif {:.2f} ms ; contrôle {:.2f} s)",
-                        u.name, fixed ? "fixé de l'architecture" : "repris du verdict",
-                        gmfss_mix::mix_name(piece_names(parts), hint->options), db, hint->db, (*pass_ms)[0],
-                        (*pass_ms)[1],
-                        std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count()));
-        return out;
-      }
-    }
-    out.lines.push_back(std::format("GMFSS natif, {} : {} non confirmé ({:.1f} dB), nouvel essai complet",
-                                    u.name, fixed ? "mélange fixé" : "verdict", db));
+    auto kept =
+        try_hint(u, {.hint = *hint, .fixed = fixed, .min_db = min_db, .path = hint_path, .started = started},
+                 *reference, out);
+    if (!kept) return std::unexpected(std::move(kept.error()));
+    if (*kept) return out;
   }
   parts.use(gmfss_mix::precisions(gmfss_mix::uniform(pieces, gmfss_mix::kF32)));
   if (auto ok = settled(u, true); !ok) return std::unexpected(std::move(ok.error()));
