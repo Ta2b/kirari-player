@@ -120,10 +120,10 @@ struct PlaySettings : ChainSettings {
   // Netteté après SPAN (render/sharpen.h), de 0 à 100 % ; 0 : l'image n'est pas touchée. En direct,
   // [picture] sharpness de play.toml.
   int sharpness = 0;
-  // Le grain AV1 des sources (docs/grain-av1.md), de 0 à 100 % ; 0 : le décodeur l'applique comme avant. Plus
-  // haut, il est retiré avant la chaîne et resynthétisé à l'écran à cette intensité (render/film_grain.h) ;
-  // [picture] grain de play.toml, au rechargement de la vidéo.
-  int grain = 0;
+  // Le grain AV1 des sources (docs/grain-av1.md), de 0 à 100 %. Il est toujours retiré au décodage, la
+  // chaîne travaille sur l'image propre ; l'écran le remet à cette intensité (render/film_grain.h). 0 : aucun
+  // grain ; 100 : celui de l'encodeur, le défaut. [picture] grain de play.toml, en direct.
+  int grain = 100;
   // Mises à jour du lecteur (updater.h) : une notification, « notify » (Me prévenir, le défaut) ou
   // « never » ; la fréquence « launch », « daily », « weekly ».
   UpdateMode update_mode = UpdateMode::Notify;

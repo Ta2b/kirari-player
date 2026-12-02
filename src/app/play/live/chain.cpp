@@ -167,6 +167,10 @@ void apply_finish(Chain& to, const PlaySettings& wanted, std::int64_t now_us) {
   const PlaySettings& r = to.running;
   const bool sharpness = wanted.sharpness != r.sharpness;
   const bool filter = wanted.final_scaler != r.final_scaler || wanted.deband != r.deband;
+  if (wanted.grain != r.grain) {
+    to.screen.set_grain(wanted.grain);
+    to.ui.controls().notify(i18n::ui_tr_format("Film grain: {} %", wanted.grain), now_us);
+  }
   if (!sharpness && !filter) return;
   to.screen.set_finish(wanted.final_scaler, wanted.deband, wanted.sharpness);
   Controls& controls = to.ui.controls();
@@ -303,7 +307,7 @@ void apply_live(Chain& to, const PlaySettings& wanted, std::int64_t now_us) {
   // Grade et finition agissent sur l'image tenue : sans cette demande, en pause (ou entre deux
   // images neuves) rien ne la recomposerait et le réglage n'apparaîtrait qu'au mouvement suivant.
   if (grade_moved || wanted.final_scaler != r.final_scaler || wanted.deband != r.deband ||
-      wanted.sharpness != r.sharpness)
+      wanted.sharpness != r.sharpness || wanted.grain != r.grain)
     to.session.request_present();
   r = wanted;
   r.volume = controls.volume();

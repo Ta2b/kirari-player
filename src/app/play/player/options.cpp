@@ -172,7 +172,6 @@ constexpr Flag kFlags[]{
     {"--no-probe-nvdec", &PlayOptions::probe_nvdec, false},
     {"--no-shot-cuts", &PlayOptions::shot_cuts, false},  // les coupes de l'interpolation par RIFE seul
     {"--shot-plan", &PlayOptions::shot_plan, true},
-    {"--grain-split", &PlayOptions::grain_split, true},
     // Le relèvement fixe, la lumière de la scène mesurée en direct.
     {"--no-anime-shots", &PlayOptions::anime_shots, false},
     {"--no-effect-highlights", &PlayOptions::effect_highlights, false},
@@ -258,7 +257,7 @@ constexpr std::string_view kRetiredFlags[]{
     "--probe-nvdec", "--shot-cuts", "--anime-shots", "--rife-hwc8", "--span-native", "--rife-native",
     "--gmfss-native", "--gmfss-feature-reuse", "--span-tiles", "--ring-watcher", "--precise-wait",
     "--audio-pll", "--vsync-index", "--fast-steady", "--filtered-warp", "--l2-keep", "--warp-l2",
-    "--skip-held"};
+    "--skip-held", "--grain-split"};
 // clang-format on
 
 bool set_flag(std::string_view arg, PlayOptions& options) {
