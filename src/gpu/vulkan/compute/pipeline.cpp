@@ -29,6 +29,8 @@ Pipeline::~Pipeline() {
   destroy();
 }
 
+// --- Cache des pipelines sur disque ---
+
 namespace {
 
 constexpr std::size_t kSumBytes = sizeof(std::uint64_t);
@@ -114,6 +116,8 @@ PipelineCache::~PipelineCache() {
   destroy();
 }
 
+// --- Échantillonneur et modules ---
+
 std::expected<VkSampler, Refusal> PipelineCache::sampler() {
   if (sampler_ != VK_NULL_HANDLE) return sampler_;
   const VkSamplerCreateInfo info{.sType = VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO,
@@ -153,6 +157,8 @@ std::expected<VkShaderModule, Refusal> PipelineCache::module(std::string_view sh
   readonly_.emplace(std::string(shader), spirv_readonly_bindings(words));
   return module;
 }
+
+// --- Construction des pipelines ---
 
 std::expected<std::unique_ptr<Pipeline>, Refusal> PipelineCache::build(const PipelineDesc& desc,
                                                                        VkShaderModule module) {

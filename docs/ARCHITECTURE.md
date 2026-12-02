@@ -26,6 +26,12 @@ Sous `src/gpu/nvidia` : `nets/` (un dossier par réseau : span, rife, drba, gmfs
 (le moteur de convolution commun, `conv_native`) et `kernels/warp`, `io/` (ingestion, anneau, export),
 `sched/`, `verdict/`, `trt/`.
 
+Sous `src/gpu/vulkan` : `compute/` (le socle : appareil, mémoire, pipelines, enregistrements, file), `shaders/`, et
+`backend/`, rangé comme `nvidia` : `nets/` (span, rife, drba), `net/` (abaissement d'un graphe `lower` en passes,
+programme, poids, artefact), `tune/` (autotuner, tables pré-réglées, porte de qualité), `io/` (ingestion, anneau,
+tranche, statistiques), `sched/` (file, étapes différées, horloge), `device/` (famille et profil de la carte),
+`tools/`.
+
 ## Threads
 
 Un thread se lance par `start_thread()` (`core/thread.h`) ; une exception qui s'en échappe devient `ThreadFailed`

@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
 """Tables pré-réglées du moteur Vulkan depuis le cache de l'autotuner d'un PC de référence.
 
-L'autotuner (src/gpu/vulkan/backend/net_autotune.cpp) écrit, à chaque construction,
+L'autotuner (src/gpu/vulkan/backend/tune/autotune.cpp) écrit, à chaque construction,
 « <cache>/vulkan/autotune.tsv » : une ligne par couche tranchée, « clé \\t variante \\t réglages
 \\t version du pilote », la clé valant « carte|portée|signature|version des candidats ». Ce script
 relit un ou plusieurs de ces caches, garde les lignes de la version des candidats en cours (lue
-dans net_autotune.cpp : une ligne tranchée sous une autre liste de candidats serait remesurée), et
-écrit src/gpu/vulkan/backend/net_presets.cpp : par famille, le choix de chaque signature de couche.
+dans tune/autotune.cpp : une ligne tranchée sous une autre liste de candidats serait remesurée), et
+écrit src/gpu/vulkan/backend/tune/presets.cpp : par famille, le choix de chaque signature de couche.
 Une signature tranchée différemment selon le modèle ou la résolution garde le choix le plus
 fréquent (le premier dans l'ordre, à égalité) ; elle est signalée.
 
@@ -23,7 +23,7 @@ pilote : RADV et le pilote AMD classent différemment les variantes matricielles
   cp autotune.tsv tools/vk/presets/AmdRdna4-radv-rx9070xt-1.tsv
   python3 tools/vk/presets_from_cache.py
   python3 tools/vk/presets_from_cache.py --family NvidiaAda a.tsv --family AmdRdna4 b.tsv
-  clang-format-20 -i src/gpu/vulkan/backend/net_presets.cpp
+  clang-format-20 -i src/gpu/vulkan/backend/tune/presets.cpp
 """
 
 from __future__ import annotations
@@ -36,20 +36,20 @@ import sys
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 BACKEND = ROOT / "src" / "gpu" / "vulkan" / "backend"
-OUT = BACKEND / "net_presets.cpp"
+OUT = BACKEND / "tune" / "presets.cpp"
 KEPT = ROOT / "tools" / "vk" / "presets"
 
 
 def candidate_set() -> str:
-    text = (BACKEND / "net_autotune.cpp").read_text(encoding="utf-8")
+    text = (BACKEND / "tune" / "autotune.cpp").read_text(encoding="utf-8")
     found = re.search(r'kCandidateSet = "([^"]+)"', text)
     if not found:
-        sys.exit("kCandidateSet introuvable dans net_autotune.cpp")
+        sys.exit("kCandidateSet introuvable dans tune/autotune.cpp")
     return found.group(1)
 
 
 def families() -> set[str]:
-    text = (BACKEND / "family.h").read_text(encoding="utf-8")
+    text = (BACKEND / "device" / "family.h").read_text(encoding="utf-8")
     body = re.search(r"enum class GpuFamily[^{]*\{(.*?)\};", text, re.S)
     if not body:
         sys.exit("GpuFamily introuvable dans family.h")
@@ -72,7 +72,7 @@ def read_cache(path: pathlib.Path, wanted_set: str) -> tuple[dict[int, collectio
             print(f"{path}:{number} : clé illisible, ignorée", file=sys.stderr)
             continue
         prefix, signature, cset = parts
-        # « m8 » : la même version sur un appareil à tuiles 8 × 16 × 16 (candidate_set, net_autotune.cpp).
+        # « m8 » : la même version sur un appareil à tuiles 8 × 16 × 16 (candidate_set, tune/autotune.cpp).
         if cset not in (wanted_set, wanted_set + "m8"):
             stale += 1
             continue
@@ -139,7 +139,7 @@ def main() -> int:
         sources[(family, driver)] |= cards
 
     out = [
-        "// Tables pré-réglées du moteur Vulkan (net_autotune.h : PresetTable), générées par",
+        "// Tables pré-réglées du moteur Vulkan (tune/autotune.h : PresetTable), générées par",
         "// tools/vk/presets_from_cache.py depuis le cache de l'autotuner d'un PC de référence : ne pas",
         "// modifier à la main. Version des candidats : " + wanted_set + ".",
     ]
@@ -151,7 +151,7 @@ def main() -> int:
         "#include <array>",
         "#include <span>",
         "",
-        '#include "gpu/vulkan/backend/net_autotune.h"',
+        '#include "gpu/vulkan/backend/tune/autotune.h"',
         "",
         "namespace kirari::gpu::vk::net {",
     ]

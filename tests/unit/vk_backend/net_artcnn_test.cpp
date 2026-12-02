@@ -14,8 +14,8 @@
 
 #include <catch2/catch_test_macros.hpp>
 
-#include "gpu/vulkan/backend/net_build.h"
-#include "gpu/vulkan/backend/net_lower.h"
+#include "gpu/vulkan/backend/net/build.h"
+#include "gpu/vulkan/backend/net/lower.h"
 #include "lower/graph.h"
 #include "lower/import.h"
 #include "lower/shape.h"

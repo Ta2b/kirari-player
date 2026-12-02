@@ -1,0 +1,61 @@
+// Artefact du moteur Vulkan : ce que build() écrit dans le dossier de cache et que load() relit.
+// Format binaire versionné, petit-boutiste, terminé par une somme FNV-1a 64 de tout ce qui
+// précède : l'IR optimisée (tenseurs, constantes, nœuds et attributs), le choix de noyau de
+// chaque nœud, les dispatchs (shaders, constantes de spécialisation, liaisons, push, groupes)
+// et le hachage du SPIR-V de chaque shader utilisé. Un artefact d'une autre version du format,
+// de l'abaissement ou des shaders est refusé au chargement : il se reconstruit.
+#pragma once
+
+#include <cstddef>
+#include <cstdint>
+#include <expected>
+#include <span>
+#include <string>
+#include <string_view>
+#include <vector>
+
+#include "core/types.h"
+#include "gpu/backend.h"
+#include "gpu/vulkan/backend/net/program.h"
+#include "lower/ir.h"
+
+namespace kirari::gpu::vk::net {
+
+// 2 : GridSampleAttrs::grid_nchw ; 3 : Dispatch::subgroup ; 4 : Epilogue::gate et space ;
+// 5 : ConvAttrs::in_quant et out_quant (FP8 E4M3) ; 6 : porte de bout en bout à 1 % (P2.45), les artefacts
+// passés à 10 % se reconstruisent ; 7 : porte à 0,5 dB (B45-01), les artefacts passés à 3 dB de perte se
+// reconstruisent ; 8 : l'avis de précision réduite (ArtifactData::notice, C45-01), les artefacts d'avant se
+// reconstruisent pour le recevoir ; 9 : une perte gardée au-dessus de 60 dB contre le float
+// (kGateInvisibleDb), les artefacts repassés en sommes float par la seule règle des 0,5 dB se reconstruisent
+// ; 10 : ConvAttrs::quant_grid et l'opération FakeQuantInt8 (INT8 sous Vulkan)
+inline constexpr std::uint32_t kArtifactVersion = 10;
+
+struct ShaderHash {
+  std::string shader;
+  std::uint64_t hash = 0;  // FNV-1a 64 des mots SPIR-V
+  friend bool operator==(const ShaderHash&, const ShaderHash&) = default;
+};
+
+struct ArtifactData {
+  std::uint32_t lowering = 0;  // kLoweringVersion à la construction
+  std::string model_id;
+  std::string model_sha256;
+  std::string device_key;  // DeviceProfile::key
+  bool fp16 = true;        // précision demandée (ModelSpec::precision)
+  lower::Graph graph;
+  std::vector<KernelChoice> choices;  // un par nœud
+  std::vector<Dispatch> dispatches;   // le programme sans ses blobs
+  std::vector<ShaderHash> shaders;
+  PrecisionNotice notice;  // la précision réduite gardée, montrée à l'écran à chaque lancement (C45-01)
+};
+
+std::uint64_t fnv1a(std::span<const std::byte> bytes, std::uint64_t hash = 0xCBF29CE484222325ULL);
+std::uint64_t spirv_hash(std::span<const std::uint32_t> words);
+
+std::vector<std::byte> serialize(const ArtifactData& data);
+
+// Refus : HashMismatch (somme fausse), FormatVersion (autre version du format), CacheIo (octets
+// tronqués ou valeur hors de son énumération). Dans tous les cas l'artefact se reconstruit.
+std::expected<ArtifactData, Refusal> deserialize(std::span<const std::byte> bytes);
+
+}  // namespace kirari::gpu::vk::net

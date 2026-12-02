@@ -12,8 +12,8 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include "../lower/onnx_builder.h"
-#include "gpu/vulkan/backend/net_engine.h"
-#include "gpu/vulkan/backend/net_lower.h"
+#include "gpu/vulkan/backend/net/engine.h"
+#include "gpu/vulkan/backend/net/lower.h"
 #include "gpu/vulkan/compute/buffer.h"
 #include "lower/graph.h"
 #include "lower/import.h"
