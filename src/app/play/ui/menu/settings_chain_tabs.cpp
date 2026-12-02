@@ -179,6 +179,16 @@ void image_tab(PlaySettings& d, const SettingsChoices& choices) {
   panel::tip(i18n::tr("Sharpness"),
              i18n::tr("Makes lines crisper after upscaling, without halos. Too high makes the picture look "
                       "harsh. Speed: imperceptible cost. Recommended: 0 %, to taste."));
+  panel::cell();
+  const std::string grain_id = panel::left(i18n::tr("Film grain"));
+  panel::slider_int(grain_id.c_str(), &d.grain, limits::kGrain.lo, limits::kGrain.hi,
+                    std::format("{} %", d.grain));
+  panel::tip(i18n::tr("Film grain"),
+             i18n::tr("For AV1 sources that carry film grain: the grain is removed before upscaling and "
+                      "interpolation, then drawn again on every displayed frame at this strength (100 %: as "
+                      "the encoder meant it). Off (0 %), the chain smooths it away. Other sources are not "
+                      "affected. Speed: about 0.3 ms per 4K frame."),
+             panel::Apply::Reload);
   panel::end_grid();
   // La taille que la chaîne joue vraiment (chain_work_size) : la hauteur choisie, ou moins pour rester en 4K.
   const int work = chain_work_size(d, choices.source_width, choices.source_height).height;
