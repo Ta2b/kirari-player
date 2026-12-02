@@ -86,6 +86,10 @@ Ce que cette forme couvre, et ne couvre pas :
 2. La lecture d'un fichier qui grandit (le démultiplexeur attend au lieu de finir à la fin provisoire).
 3. La bascule de source sans couture : de la chaîne en direct au fichier de réserve et retour, à un pts donné.
 4. La politique : quand lancer, quel cran, quand s'arrêter ; les étages RAM puis disque.
+   Le choix du cran est écrit (`src/chain/plan/reserve_policy.h`, règles pures et testées) : sous une seconde
+   prête, le cran qui tient en direct, tout de suite ; sinon le cran ne change qu'aux coupes, gardé s'il tient
+   encore 4 s avant ce minimum, monté d'un seul cran s'il en tient 8. Seuils déduits de la simulation, à régler
+   en lecture quand la réserve sera branchée.
 5. Le cache des épisodes revus et des génériques.
 
 ## Questions ouvertes
