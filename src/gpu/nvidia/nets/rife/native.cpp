@@ -445,6 +445,52 @@ std::expected<std::vector<std::unique_ptr<RifeNativeNet>>, Refusal> ladder_nets(
   return nets;
 }
 
+// --- Verdict gardé ou fixé : route et journal ---
+
+// Les seuls crans du mélange, dans l'ordre de kLadder ; la route renvoie chaque morceau à son réseau.
+struct MixRoute {
+  std::vector<std::size_t> rungs;
+  std::vector<int> route;
+};
+MixRoute mix_route(const std::vector<int>& options) {
+  MixRoute out;
+  for (const int o : options)
+    if (o > 0 && std::ranges::find(out.rungs, static_cast<std::size_t>(o - 1)) == out.rungs.end())
+      out.rungs.push_back(static_cast<std::size_t>(o - 1));
+  std::ranges::sort(out.rungs);
+  out.route.assign(options.size(), -1);
+  for (std::size_t p = 0; p < out.route.size(); ++p)
+    if (const int o = options[p]; o > 0)
+      out.route[p] =
+          static_cast<int>(std::ranges::find(out.rungs, static_cast<std::size_t>(o - 1)) - out.rungs.begin());
+  return out;
+}
+
+struct CachedReport {
+  bool fixed = false;
+  bool held = false;
+  int w = 0;
+  int h = 0;
+  double db = 0.0;
+  double seconds = 0.0;
+  std::size_t rungs = 0;
+};
+std::vector<std::string> cached_lines(const rife_verdict::Verdict& verdict, std::size_t tuned,
+                                      const CachedReport& r) {
+  std::vector<std::string> lines{std::format("RIFE natif : {} formes {}, colle {}", tuned,
+                                             r.fixed ? "réglées" : "gardées",
+                                             verdict.staged ? "16 × 4" : "32 × 4 ou à part")};
+  const char* what =
+      r.held ? (r.fixed ? "au mélange fixé de l'architecture" : "repris du verdict gardé")
+             : (r.fixed ? "au mélange fixé rejeté, essai refait" : "du verdict gardé rejeté, essai refait");
+  lines.push_back(
+      std::format("RIFE natif {} ({}×{}, {}, fin {} ; chaîne contre TensorRT {:.1f} dB, {:.1f} au "
+                  "verdict ; {} réseau(x) réglé(s), {:.1f} s)",
+                  what, r.w, r.h, mix_name(verdict.options), verdict.fused_end ? "fondue" : "à part", r.db,
+                  verdict.trt_db, r.rungs, r.seconds));
+  return lines;
+}
+
 }  // namespace
 
 std::expected<std::string, Refusal> RifeFusedEngine::try_hybrid_encoder(
@@ -637,16 +683,7 @@ std::expected<RifeFusedEngine::CachedTrial, Refusal> RifeFusedEngine::try_cached
                                              "garde la chaîne",
                                              w, h)}};
   const auto started = std::chrono::steady_clock::now();
-  // Les seuls crans du mélange, dans l'ordre de kLadder ; la route renvoie chaque morceau à son réseau.
-  std::vector<std::size_t> rungs;
-  for (const int o : verdict.options)
-    if (o > 0 && std::ranges::find(rungs, static_cast<std::size_t>(o - 1)) == rungs.end())
-      rungs.push_back(static_cast<std::size_t>(o - 1));
-  std::ranges::sort(rungs);
-  std::vector<int> route(verdict.options.size(), -1);
-  for (std::size_t p = 0; p < route.size(); ++p)
-    if (const int o = verdict.options[p]; o > 0)
-      route[p] = static_cast<int>(std::ranges::find(rungs, static_cast<std::size_t>(o - 1)) - rungs.begin());
+  const auto [rungs, route] = mix_route(verdict.options);
   Pair pair;
   if (auto ok = make_pair(pair, h, w, motion_); !ok) return std::unexpected(std::move(ok.error()));
   cudaStream_t stream = pair.scratch.stream;
@@ -695,17 +732,10 @@ std::expected<RifeFusedEngine::CachedTrial, Refusal> RifeFusedEngine::try_cached
   rife_verdict::Verdict kept = verdict;
   kept.tuned = tuned;
   if (fixed) kept.trt_db = db;
-  std::vector<std::string> lines{std::format("RIFE natif : {} formes {}, colle {}", tuned.size(),
-                                             fixed ? "réglées" : "gardées",
-                                             verdict.staged ? "16 × 4" : "32 × 4 ou à part")};
-  lines.push_back(std::format(
-      "RIFE natif {} ({}×{}, {}, fin {} ; chaîne contre TensorRT {:.1f} dB, {:.1f} au "
-      "verdict ; {} réseau(x) réglé(s), {:.1f} s)",
-      held ? (fixed ? "au mélange fixé de l'architecture" : "repris du verdict gardé")
-           : (fixed ? "au mélange fixé rejeté, essai refait" : "du verdict gardé rejeté, essai refait"),
-      w, h, mix_name(verdict.options), verdict.fused_end ? "fondue" : "à part", db, verdict.trt_db,
-      rungs.size(), seconds));
-  return CachedTrial{.held = held, .lines = std::move(lines), .verdict = std::move(kept)};
+  const CachedReport report{
+      .fixed = fixed, .held = held, .w = w, .h = h, .db = db, .seconds = seconds, .rungs = rungs.size()};
+  return CachedTrial{
+      .held = held, .lines = cached_lines(verdict, tuned.size(), report), .verdict = std::move(kept)};
 }
 
 std::optional<rife_verdict::Verdict> RifeFusedEngine::fixed_verdict(int major, int minor,
