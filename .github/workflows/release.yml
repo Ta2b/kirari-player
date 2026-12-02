@@ -37,6 +37,7 @@ on:
 permissions:
   contents: read
   actions: read
+  packages: read  # release-linux.yml appelle rules.yml, qui tourne dans l'image de la CI (ghcr.io)
 
 # Une seule release par étiquette à la fois, jamais annulée en cours (A28-15).
 concurrency:
