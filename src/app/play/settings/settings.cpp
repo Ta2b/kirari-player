@@ -302,13 +302,14 @@ std::expected<PlaySettings, Refusal> validate(const PlaySettings& s) {
                       std::format(" : {}/{} hors de 0 à {} (entier ou moitié)", s.rife_factor,
                                   s.rife_factor_den, limits::kRifeFactor.hi));
   }
-  const std::array<std::expected<void, Refusal>, 7> checks{
+  const std::array<std::expected<void, Refusal>, 8> checks{
       check("image.work_height", s.work_height, limits::kWorkHeight),
       check("audio.delay_ms", s.audio_delay_ms, limits::kAudioDelayMs),
       check("sync.video_latency_ms", s.video_latency_ms, limits::kVideoLatencyMs),
       check("audio.volume", s.volume, limits::kVolume),
       check("subtitles.scale", s.subtitle_scale, limits::kSubtitleScale),
       check("picture.sharpness", s.sharpness, limits::kSharpness),
+      check("picture.grain", s.grain, limits::kGrain),
       check_ui_scale(s.ui_scale),
   };
   for (const auto& checked : checks) {
@@ -673,6 +674,8 @@ Change change_between(const PlaySettings& running, const PlaySettings& wanted, b
   else if (running.work_height != wanted.work_height)
     reopen.emplace_back(i18n::tr("the working resolution changes"));
   if (running.audio_device != wanted.audio_device) reopen.emplace_back(i18n::tr("the output device changes"));
+  // Le grain se retire au décodage : au rechargement (docs/grain-av1.md).
+  if (running.grain != wanted.grain) reopen.emplace_back(i18n::tr("the film grain changes"));
   if (wanted.rife_factor >= 2 && running.rife_factor < 2 && !rife_loaded)
     reopen.emplace_back(i18n::tr("the interpolation engine loads (built the first time for this size)"));
   if (wanted.rife_factor >= 2 && base.motion_engine != wanted.motion_engine)

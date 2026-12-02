@@ -121,6 +121,8 @@ constexpr std::array kSettingsPages{
     Entry{"Frames", "Images"},
     Entry{"From the file", "Selon le fichier"},
     Entry{"Sharpness", "Netteté"},
+    Entry{"Film grain", "Grain"},
+    Entry{"the film grain changes", "le grain change"},
     Entry{"Sharpness: {} %", "Netteté : {} %"},
     Entry{"Video", "Vidéo"},
     Entry{"Display", "Affichage"},

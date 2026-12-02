@@ -192,6 +192,7 @@ TEST_CASE("Chaque réglage du menu est appliqué ou annoncé", "[app][settings]"
       {"final_scaler", [](PlaySettings& s) { s.final_scaler = FinalScaler::EwaLanczos; }},
       {"deband", [](PlaySettings& s) { s.deband = !s.deband; }},
       {"sharpness", [](PlaySettings& s) { s.sharpness = 40; }},
+      {"grain", [](PlaySettings& s) { s.grain = 60; }},
       {"engines_dir", [](PlaySettings& s) { s.engines_dir = "/srv/moteurs"; }},
       {"gpu", [](PlaySettings& s) { s.gpu = "Une carte"; }},
       {"fast_precision", [](PlaySettings& s) { s.fast_precision = !s.fast_precision; }},
