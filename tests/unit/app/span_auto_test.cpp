@@ -8,9 +8,9 @@
 
 #include <catch2/catch_test_macros.hpp>
 
-#include "app/play/chain/plan/model_choice.h"
 #include "app/play/engines/engine_install.h"
 #include "app/play/engines/span_int8.h"
+#include "chain/plan/model_choice.h"
 #include "french_ui.h"
 
 using namespace kirari;

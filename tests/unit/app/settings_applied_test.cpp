@@ -8,9 +8,9 @@
 
 #include <catch2/catch_test_macros.hpp>
 
-#include "app/play/chain/run/chain.h"
 #include "app/play/settings/settings.h"
 #include "app/play/settings/settings_options.h"
+#include "chain/run/chain.h"
 
 namespace kirari::app::play {
 

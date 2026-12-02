@@ -3,9 +3,9 @@
 #include <string>
 #include <string_view>
 
-#include "app/play/chain/plan/auto_config.h"
 #include "app/play/player/problem_report.h"
 #include "app/play/settings/settings.h"
+#include "chain/plan/auto_config.h"
 
 namespace kirari::app::play {
 namespace {

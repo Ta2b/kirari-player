@@ -7,8 +7,8 @@
 
 #include <catch2/catch_test_macros.hpp>
 
-#include "app/play/chain/run/upscale_stage.h"
 #include "app/play/player/links.h"
+#include "chain/run/upscale_stage.h"
 #include "stage_rig.h"
 #include "upscale_rig.h"
 

@@ -102,7 +102,7 @@ struct RingFrame {
   std::int64_t planned_gap_us = 0;
   // Les sources de l'image ont été débandées avant SPAN (KernelOps::deband) : l'écran ne débande plus.
   bool debanded = false;
-  // Les sources de l'image ont été gradées à leur sortie de SPAN (app/play/chain/run/source_grade.h) :
+  // Les sources de l'image ont été gradées à leur sortie de SPAN (chain/run/source_grade.h) :
   // l'écran la montre telle quelle, dans l'espace de couleur de sa sortie, sans repasser par le grade.
   bool graded = false;
   std::uint32_t epoch = 0;        // d'une époque passée : main ne la présente pas, mais rend le slot

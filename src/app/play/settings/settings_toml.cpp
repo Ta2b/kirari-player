@@ -24,12 +24,12 @@
 #include <utility>
 #include <vector>
 
-#include "app/play/chain/plan/auto_config.h"
-#include "app/play/chain/plan/interp_retired.h"
 #include "app/play/settings/invalid_copies.h"
 #include "app/play/settings/settings.h"
 #include "app/play/settings/settings_refuse.h"
 #include "app/play/settings/settings_toml_lenient.h"
+#include "chain/plan/auto_config.h"
+#include "chain/plan/interp_retired.h"
 #include "core/log.h"
 #include "core/text_file.h"
 #include "core/utf8_path.h"

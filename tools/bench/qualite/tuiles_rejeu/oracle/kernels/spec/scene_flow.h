@@ -126,7 +126,7 @@ struct SceneTile {
   float dy = 0.0F;
   float change = 0.0F;  // écart moyen |b − a| de la luma du flux, codes 8 bits (grain compris)
   // Glissement moyen (b − a) de la luma du flux, codes 8 bits, brut : le grain s'y annule, un fondu ou une
-  // lueur locale s'y voit (les tuiles qui bougent l'additionnent, app/play/chain/run/upscale_tiles.h).
+  // lueur locale s'y voit (les tuiles qui bougent l'additionnent, chain/run/upscale_tiles.h).
   float shift = 0.0F;
   // La tuile a changé, sans compter le grain : vecteur moyen d'au moins kStillMotion, vecteurs épars,
   // un quart de vecteurs sans correspondance, un écart moyen d'au moins kChangeDiff, ou (caméra affinée) des

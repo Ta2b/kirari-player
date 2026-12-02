@@ -10,7 +10,7 @@
 #include <sstream>
 #include <utility>
 
-#include "app/play/chain/plan/auto_config.h"
+#include "chain/plan/auto_config.h"
 #include "core/text_file.h"
 #include "core/utf8_path.h"
 

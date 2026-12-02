@@ -5,10 +5,6 @@
 #include <utility>
 #include <vector>
 
-#include "app/play/chain/plan/model_choice.h"
-#include "app/play/chain/run/chain.h"
-#include "app/play/chain/run/chain_stats.h"
-#include "app/play/chain/run/stage_fallback.h"
 #include "app/play/engines/drba_model.h"
 #include "app/play/engines/engine_switch.h"
 #include "app/play/engines/gmfss_model.h"
@@ -22,6 +18,10 @@
 #include "app/play/settings/settings.h"
 #include "app/play/ui/engine_screen.h"
 #include "app/play/ui/first_run.h"
+#include "chain/plan/model_choice.h"
+#include "chain/run/chain.h"
+#include "chain/run/chain_stats.h"
+#include "chain/run/stage_fallback.h"
 #include "core/utf8_path.h"
 
 namespace kirari::app::play {

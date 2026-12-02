@@ -1,11 +1,11 @@
 #include <catch2/catch_test_macros.hpp>
 
-#include "app/play/chain/plan/model_choice.h"
 #include "app/play/engines/temporal_fix_model.h"
 #include "app/play/export/export_job.h"
 #include "app/play/player/options.h"
 #include "app/play/settings/settings.h"
 #include "app/play/ui/visible_error.h"
+#include "chain/plan/model_choice.h"
 
 using namespace kirari::app::play;
 

@@ -34,7 +34,8 @@ target_compile_definitions(kirari_app_tests PRIVATE
   KIRARI_SPAN_DERIVE_VIDEO="${KIRARI_SPAN_DERIVE_VIDEO}" KIRARI_SPAN_DERIVE_OUT="${KIRARI_SPAN_DERIVE_OUT}"
   KIRARI_SPAN_DERIVE_REJECT_IMAGE="${KIRARI_SPAN_DERIVE_REJECT_IMAGE}"
   KIRARI_SPAN_FP8_MODEL="${KIRARI_SPAN_FP8_MODEL}" KIRARI_SPAN_FP8_PYTHON_PACKAGE="${KIRARI_SPAN_FP8_PYTHON_PACKAGE}")
-target_compile_definitions(kirari_app_tests PRIVATE KIRARI_APP_SOURCE_DIR="${CMAKE_SOURCE_DIR}/src/app")
+target_compile_definitions(kirari_app_tests PRIVATE KIRARI_APP_SOURCE_DIR="${CMAKE_SOURCE_DIR}/src/app"
+                                                    KIRARI_CHAIN_SOURCE_DIR="${CMAKE_SOURCE_DIR}/src/chain")
 target_compile_definitions(kirari_app_tests PRIVATE KIRARI_MEDIA_CLIP_DIR="${CMAKE_CURRENT_BINARY_DIR}/clips")
 
 # De bout en bout (P2.38) : le vrai lecteur, sous Vulkan logiciel et Xvfb (job lavapipe). Le cas Catch est caché

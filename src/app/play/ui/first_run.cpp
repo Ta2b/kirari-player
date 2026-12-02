@@ -14,12 +14,12 @@
 #include <imgui.h>
 
 #include "app/play/bench/machine_calibration.h"
-#include "app/play/chain/plan/anime4k_choice.h"
-#include "app/play/chain/plan/auto_config.h"
 #include "app/play/engines/engine_install.h"
 #include "app/play/engines/engine_switch.h"
 #include "app/play/ui/first_run_draw.h"
 #include "app/play/ui/menu/panel_style.h"
+#include "chain/plan/anime4k_choice.h"
+#include "chain/plan/auto_config.h"
 #include "core/engines.h"
 #include "core/text.h"
 

@@ -13,7 +13,6 @@
 
 #include <imgui.h>
 
-#include "app/play/chain/plan/auto_config.h"
 #include "app/play/i18n/i18n.h"
 #include "app/play/ui/first_run.h"
 #include "app/play/ui/menu/panel_style.h"
@@ -27,6 +26,7 @@
 #include "app/play/ui/menu/settings_sound.h"
 #include "app/play/ui/menu/settings_upscale_level.h"
 #include "app/play/ui/text_fit.h"
+#include "chain/plan/auto_config.h"
 #include "core/engines.h"
 
 namespace kirari::app::play {

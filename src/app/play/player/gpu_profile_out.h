@@ -8,9 +8,9 @@
 #include <span>
 #include <string>
 
-#include "app/play/chain/plan/gpu_tier.h"
 #include "app/play/session/frame_stats.h"
 #include "app/play/ui/first_run.h"
+#include "chain/plan/gpu_tier.h"
 #include "gpu/gpu_profile.h"
 
 namespace kirari::app::play {

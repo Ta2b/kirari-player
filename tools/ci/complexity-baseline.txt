@@ -1,9 +1,9 @@
 # fichier	fonction	CCN	lignes : fonctions au-delà de CCN 25 ou 120 lignes, qui ne peuvent que baisser (check-complexity.py)
 src/app/main.cpp	run_player	41	191
 src/app/play/bench/auto_bench_run.cpp	kirari::app::play::run_bench	34	103
-src/app/play/chain/run/chain.cpp	kirari::app::play::apply	26	158
-src/app/play/chain/run/chain.cpp	kirari::app::play::apply_live	32	70
-src/app/play/chain/run/chain_setup.cpp	kirari::app::play::prepare_chain_once	46	125
+src/chain/run/chain.cpp	kirari::app::play::apply	26	158
+src/chain/run/chain.cpp	kirari::app::play::apply_live	32	70
+src/chain/run/chain_setup.cpp	kirari::app::play::prepare_chain_once	46	125
 src/app/play/ui/controls_draw.cpp	kirari::app::play::draw_controls	57	197
 src/app/play/engines/engine_install.cpp	kirari::app::play::install_steps	25	131
 src/app/play/ui/engine_screen.cpp	kirari::app::play::run_engine_screen	31	72
@@ -18,10 +18,10 @@ src/app/play/player/player_run.cpp	kirari::app::play::run_chain	157	616
 src/app/play/session/session.cpp	kirari::app::play::Session::tick	35	81
 src/app/play/ui/menu/settings_export.cpp	kirari::app::play::export_tab	34	134
 src/app/play/settings/settings_toml.cpp	kirari::app::play::settings_from_table	39	152
-src/app/play/chain/run/upscale_stage.cpp	kirari::app::play::UpscaleStage::outputs	142	234
-src/app/play/chain/run/upscale_stage.cpp	kirari::app::play::UpscaleStage::produce	37	88
-src/app/play/chain/run/upscale_start.cpp	kirari::app::play::UpscaleStage::allocate	48	73
-src/app/play/chain/run/upscale_start.cpp	kirari::app::play::UpscaleStage::start	39	62
+src/chain/run/upscale_stage.cpp	kirari::app::play::UpscaleStage::outputs	142	234
+src/chain/run/upscale_stage.cpp	kirari::app::play::UpscaleStage::produce	37	88
+src/chain/run/upscale_start.cpp	kirari::app::play::UpscaleStage::allocate	48	73
+src/chain/run/upscale_start.cpp	kirari::app::play::UpscaleStage::start	39	62
 src/export/av_handles.cpp	kirari::exporter::color_of	34	105
 src/export/muxer.cpp	kirari::exporter::Muxer::begin	39	122
 src/gpu/nvidia/io/ring_slot.cpp	kirari::gpu::cuda::ImportedSlot::import	27	115

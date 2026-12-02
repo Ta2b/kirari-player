@@ -28,25 +28,25 @@ kirari_add_module(app
     "${CMAKE_CURRENT_BINARY_DIR}/gandhi_sans_bold_italic.cpp" "${CMAKE_CURRENT_BINARY_DIR}/gandhi_sans_italic.cpp"
     "${CMAKE_CURRENT_BINARY_DIR}/gandhi_sans_regular.cpp"
     # chain/plan/ : la chaîne décidée (moteurs, modèles, choix selon la source et la carte)
-    play/chain/plan/anime4k_choice.cpp play/chain/plan/anime_shots.cpp play/chain/plan/auto_config.cpp
-    play/ui/menu/card_advice.cpp play/ui/menu/chain_choices.cpp play/chain/plan/chain_shape.cpp
-    play/chain/plan/cut_book.cpp play/chain/plan/gpu_tier.cpp
-    play/ui/menu/host_choices.cpp play/screen/host_facts.cpp play/chain/plan/interp_retired.cpp
-    play/chain/plan/model_choice.cpp play/player/model_lookup.cpp play/engines/motion_model.cpp play/chain/plan/fused_choice.cpp play/chain/plan/gpu_facts.cpp play/chain/plan/hdr_output.cpp play/chain/plan/factor.cpp play/chain/plan/work_size.cpp
-    play/chain/plan/shot_plan.cpp "${CMAKE_CURRENT_BINARY_DIR}/gpu_tiers_data.cpp"
+    ../chain/plan/anime4k_choice.cpp ../chain/plan/anime_shots.cpp ../chain/plan/auto_config.cpp
+    play/ui/menu/card_advice.cpp play/ui/menu/chain_choices.cpp ../chain/plan/chain_shape.cpp
+    ../chain/plan/cut_book.cpp ../chain/plan/gpu_tier.cpp
+    play/ui/menu/host_choices.cpp play/screen/host_facts.cpp ../chain/plan/interp_retired.cpp
+    ../chain/plan/model_choice.cpp play/player/model_lookup.cpp play/engines/motion_model.cpp ../chain/plan/fused_choice.cpp ../chain/plan/gpu_facts.cpp ../chain/plan/hdr_output.cpp ../chain/plan/factor.cpp ../chain/plan/work_size.cpp
+    ../chain/plan/shot_plan.cpp "${CMAKE_CURRENT_BINARY_DIR}/gpu_tiers_data.cpp"
     # chain/run/ : la chaîne qui tourne image par image (étages, anneaux, interpolation)
-    play/chain/run/chain.cpp play/chain/run/chain_gmfss.cpp play/chain/run/chain_half.cpp
-    play/chain/run/chain_hdr.cpp play/chain/run/chain_retreat.cpp play/chain/run/chain_rife.cpp
-    play/chain/run/chain_setup.cpp play/chain/run/chain_shot_plan.cpp play/chain/run/chain_shots.cpp
-    play/chain/run/chain_stats.cpp play/chain/run/chain_temporal.cpp play/chain/run/chain_upscaler.cpp
-    play/chain/run/motion_cut.cpp play/chain/run/pair_marks.cpp play/chain/run/rife_plan.cpp
-    play/chain/run/ring_stage.cpp play/chain/run/ring_watcher.cpp play/chain/run/stage_fallback.cpp
-    play/chain/run/temporal_window.cpp play/chain/run/upscale_ahead.cpp play/chain/run/upscale_drba.cpp
-    play/chain/run/upscale_early.cpp play/chain/run/upscale_fate.cpp play/chain/run/upscale_gmfss.cpp
-    play/chain/run/upscale_half.cpp play/chain/run/upscale_late.cpp play/chain/run/upscale_motion.cpp
-    play/chain/run/upscale_reuse.cpp play/chain/run/upscale_shot.cpp play/chain/run/upscale_smooth.cpp
-    play/chain/run/upscale_span.cpp play/chain/run/upscale_stage.cpp play/chain/run/upscale_start.cpp
-    play/chain/run/upscale_temporal.cpp play/chain/run/upscale_tiles.cpp
+    ../chain/run/chain.cpp ../chain/run/chain_gmfss.cpp ../chain/run/chain_half.cpp
+    ../chain/run/chain_hdr.cpp ../chain/run/chain_retreat.cpp ../chain/run/chain_rife.cpp
+    ../chain/run/chain_setup.cpp ../chain/run/chain_shot_plan.cpp ../chain/run/chain_shots.cpp
+    ../chain/run/chain_stats.cpp ../chain/run/chain_temporal.cpp ../chain/run/chain_upscaler.cpp
+    ../chain/run/motion_cut.cpp ../chain/run/pair_marks.cpp ../chain/run/rife_plan.cpp
+    ../chain/run/ring_stage.cpp ../chain/run/ring_watcher.cpp ../chain/run/stage_fallback.cpp
+    ../chain/run/temporal_window.cpp ../chain/run/upscale_ahead.cpp ../chain/run/upscale_drba.cpp
+    ../chain/run/upscale_early.cpp ../chain/run/upscale_fate.cpp ../chain/run/upscale_gmfss.cpp
+    ../chain/run/upscale_half.cpp ../chain/run/upscale_late.cpp ../chain/run/upscale_motion.cpp
+    ../chain/run/upscale_reuse.cpp ../chain/run/upscale_shot.cpp ../chain/run/upscale_smooth.cpp
+    ../chain/run/upscale_span.cpp ../chain/run/upscale_stage.cpp ../chain/run/upscale_start.cpp
+    ../chain/run/upscale_temporal.cpp ../chain/run/upscale_tiles.cpp
     # screen/ : l'écran (libplacebo, Wayland, écran physique, VRR)
     play/screen/display_contract.cpp play/screen/display_edid.cpp play/screen/display_follow.cpp
     play/screen/display_gpu.cpp play/screen/display_probe.cpp play/screen/look_catalog.cpp
@@ -104,7 +104,7 @@ add_custom_command(
   OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/gpu_tiers_data.cpp"
   COMMAND "${CMAKE_COMMAND}" "-DOUTPUT=${CMAKE_CURRENT_BINARY_DIR}/gpu_tiers_data.cpp"
           "-DINPUT=${PROJECT_SOURCE_DIR}/data/gpu_tiers.toml" -DNAME=kGpuTiersToml -DNAMESPACE=kirari::app::play
-          "-DHEADER=app/play/chain/plan/gpu_tier.h" -P "${CMAKE_CURRENT_SOURCE_DIR}/play/embed_text.cmake"
+          "-DHEADER=chain/plan/gpu_tier.h" -P "${CMAKE_CURRENT_SOURCE_DIR}/play/embed_text.cmake"
   DEPENDS "${PROJECT_SOURCE_DIR}/data/gpu_tiers.toml" "${CMAKE_CURRENT_SOURCE_DIR}/play/embed_text.cmake"
   COMMENT "Embarque data/gpu_tiers.toml"
   VERBATIM)

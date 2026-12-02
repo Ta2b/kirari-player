@@ -1,5 +1,5 @@
 // Plan d'interpolation d'une paire : quand RIFE tourne.
-#include "app/play/chain/run/rife_plan.h"
+#include "chain/run/rife_plan.h"
 
 #include <catch2/catch_test_macros.hpp>
 

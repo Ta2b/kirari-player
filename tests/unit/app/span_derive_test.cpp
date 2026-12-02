@@ -20,9 +20,9 @@
 #include <catch2/generators/catch_generators.hpp>
 
 #include "app/play/bench/auto_bench.h"
-#include "app/play/chain/plan/model_choice.h"
 #include "app/play/engines/span_int8.h"
 #include "app/play/ui/menu/settings_system.h"
+#include "chain/plan/model_choice.h"
 #include "french_ui.h"
 #include "gpu/span_fp8/package.h"
 #include "media/stills.h"

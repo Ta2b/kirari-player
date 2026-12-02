@@ -5,9 +5,9 @@
 #include <sstream>
 #include <string>
 
-#include "app/play/chain/plan/auto_config.h"
 #include "app/play/settings/settings.h"
 #include "app/play/settings/settings_toml_lenient.h"
+#include "chain/plan/auto_config.h"
 
 #ifndef TOML_EXCEPTIONS
 #define TOML_EXCEPTIONS 0
