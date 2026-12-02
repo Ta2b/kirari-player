@@ -223,13 +223,6 @@ void upscale_advanced(PlaySettings& d, const SettingsChoices& choices) {
                       "also steadies the finest grain and lines, for about four times the cost (about twice "
                       "upscaling). Recommended: off, except on a high-end RTX card with interpolation low."),
              panel::Apply::Reload);
-  if (choices.tensor_cores) {
-    ImGui::Checkbox(i18n::tr("Sharp1 Performance Winograd (test)"), &d.experimental.sharp1_winograd);
-    panel::tip(i18n::tr("Sharp1 Performance Winograd (test)"),
-               i18n::tr("Tries selective Winograd for the verified Sharp1 Performance FP16 model at 1080p. "
-                        "Turning it off restores direct convolution."),
-               panel::Apply::Reload);
-  }
   if (choices.span_tiers.quality && !anime4k_size(d.model)) {
     TierSupport tiers = choices.span_tiers;
     // Les recettes quantifiées ne sont pas des options du lecteur stable.
