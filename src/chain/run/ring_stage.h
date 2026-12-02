@@ -16,7 +16,6 @@
 #include <thread>
 #include <vector>
 
-#include "app/play/player/pipeline.h"
 #include "chain/run/video_stage.h"
 #include "core/cadence.h"
 #include "core/frame.h"

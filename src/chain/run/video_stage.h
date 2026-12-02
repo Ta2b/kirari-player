@@ -2,14 +2,22 @@
 // envoie chaque RingFrame au thread main.
 //
 // L'étage réel est UpscaleStage (ring_stage.h, upscale_stage.h), fabriqué par la VideoStageFactory
-// de player/pipeline.h ; les tests le remplacent par une doublure (tests/unit/app/doubles.h).
+// de video_stage.h (VideoStageFactory, player.cpp) ; les tests le remplacent par une doublure
+// (tests/unit/app/doubles.h).
 #pragma once
 
 #include <cstdint>
+#include <expected>
+#include <functional>
+#include <memory>
 
+#include "core/clock.h"
 #include "core/frame.h"
 #include "core/messages.h"
 #include "core/ring.h"
+#include "core/thread.h"
+#include "core/types.h"
+#include "media/track.h"
 
 namespace kirari::app::play {
 
@@ -36,5 +44,15 @@ class VideoStage {
   // export. Une doublure sans file d'attente l'est toujours.
   virtual bool idle() const { return true; }
 };
+
+// Ce que reçoit la fabrique du thread gpu.
+struct VideoStageInit {
+  const media::TrackInfo* track = nullptr;  // la piste vidéo choisie
+  RingSink* ring = nullptr;                 // boîte de main
+  std::function<void()> credit;             // rend une place au thread source
+  ThreadReport report;                      // refus et arrêt du thread
+  const MasterClock* clock = nullptr;       // horloge maître de la lecture ; vit plus longtemps que le thread
+};
+using VideoStageFactory = std::function<std::expected<std::unique_ptr<VideoStage>, Refusal>(VideoStageInit)>;
 
 }  // namespace kirari::app::play

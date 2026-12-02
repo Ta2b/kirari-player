@@ -8,8 +8,8 @@
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
+#include "app/play/live/chain.h"
 #include "app/play/settings/settings.h"
-#include "chain/run/chain.h"
 #include "render/grade_params.h"
 
 namespace kirari::app::play {

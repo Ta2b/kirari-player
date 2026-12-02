@@ -12,6 +12,7 @@
 #include "app/play/i18n/i18n.h"
 #include "app/play/settings/data_dirs.h"
 #include "app/play/settings/paths.h"
+#include "app/play/ui/chain_labels.h"
 #include "app/play/ui/visible_error.h"
 #include "core/log.h"
 #include "core/text.h"

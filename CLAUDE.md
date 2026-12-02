@@ -29,9 +29,9 @@ Principes ([ADR 0012](docs/adr/0012-lecteur-simple.md)) :
 | Dossier | Contenu |
 |---|---|
 | `src/core` | cadence, choix des moteurs, raccourcis, écriture atomique, chemins UTF-8, infos de source |
-| `src/app/play` | lecteur, rangé par rôle : `player` (processus, options), `session` (lecture), `screen`, `ui` et `ui/menu`, `i18n`, `settings` (`play.toml`), `engines`, `bench`, `export`, `system` |
+| `src/app/play` | lecteur, rangé par rôle : `player` (processus, options), `session` (lecture), `live` (la chaîne dans le lecteur : ouverture, bascule, retraits, statistiques), `screen`, `ui` et `ui/menu`, `i18n`, `settings` (`play.toml`), `engines`, `bench`, `export`, `system` |
 | `src/render` | libplacebo, grade, shaders `.hook`, LUT |
-| `src/chain` | la chaîne : `plan` (règles pures : moteurs, tailles, choix selon la source et la carte) et `run` (étages image par image) ; compilée dans `kirari_app` jusqu'à son découplage du lecteur |
+| `src/chain` | la chaîne : `plan` (règles pures : moteurs, tailles, choix selon la source et la carte) et `run` (étages image par image) ; `plan` est la bibliothèque `kirari::chain_plan`, `run` reste compilé dans `kirari_app` jusqu'à son découplage (`links.h`, `pipeline.h`, `options.h`) |
 | `src/gpu` | backends chargés à l'exécution : `vulkan`, `nvidia` (noyaux natifs et TensorRT) |
 | `src/kernels` | références processeur, vérité des tests de parité |
 | autres `src/*` | voir `docs/ARCHITECTURE.md` |

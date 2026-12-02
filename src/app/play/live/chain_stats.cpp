@@ -1,6 +1,6 @@
 // Ce que la chaîne ouverte montre d'elle-même : le contrat est dans chain_stats.h. Ici, en plus : les relevés
 // de la mémoire vidéo et du GPU, sur un fil à part qui dort quand l'OSD ne les lit pas.
-#include "chain/run/chain_stats.h"
+#include "app/play/live/chain_stats.h"
 
 #include <algorithm>
 #include <cctype>
@@ -16,6 +16,7 @@
 #include "app/play/player/resource_usage.h"
 #include "app/play/settings/settings.h"
 #include "app/play/ui/build_progress.h"
+#include "app/play/ui/chain_labels.h"
 #include "core/clock.h"
 #include "core/log.h"
 #include "core/text.h"

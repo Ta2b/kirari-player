@@ -16,17 +16,18 @@
 #include <utility>
 #include <vector>
 
-#include "app/play/session/frame_latency.h"
-#include "app/play/settings/settings.h"
+#include "chain/plan/chain_settings.h"
 #include "chain/plan/cut_book.h"
 #include "chain/plan/shot_plan.h"
-#include "chain/run/motion_cut.h"
+#include "chain/run/frame_latency.h"
+#include "chain/run/motion_tally.h"
 #include "chain/run/pair_marks.h"
 #include "core/free_rate.h"
 #include "core/vblank_clock.h"
 #include "core/vsync_phase.h"
 #include "gpu/kernel_ops.h"
 #include "media/live_scenes.h"
+#include "render/grade_params.h"
 
 namespace kirari::app::play {
 
@@ -377,7 +378,7 @@ class LiveSettings {
 };
 
 // Les choix de l'interpolation qui passent en direct, posés au lancement (lecture, export).
-inline void set_live_motion(LiveSettings& live, const PlaySettings& s) {
+inline void set_live_motion(LiveSettings& live, const ChainSettings& s) {
   live.set_keep_poses(poses_kept(s));
   live.set_steady_pacing(s.steady_pacing);
   live.set_strong_middle(s.strong_middle);

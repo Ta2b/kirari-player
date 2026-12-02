@@ -102,7 +102,7 @@ s'arrêtait pour la séance (A12-12, `tests/unit/core/free_starved_test.cpp`). P
    d'origine à l'écran, et l'image interpolée revient dès que le GPU suit. Quand RIFE ne produit plus au moins une
    image interpolée par paire de la source pendant une dizaine de secondes (seeks, pauses, coupes et dessins tenus
    hors du compte), la lecture le coupe pour la vidéo en cours et rend la carte à SPAN, avec un message bref
-   (`MotionWatch`, `chain/run/motion_cut.h`). L'option « Couper l'interpolation si la carte ne suit pas »
+   (`MotionWatch`, `app/play/live/motion_cut.h`). L'option « Couper l'interpolation si la carte ne suit pas »
    (`interpolation.auto_off`, cochée par défaut) le décide ; décochée, RIFE continue quoi qu'il arrive.
    L'interpolation revient à la vidéo suivante, avec « Réessayer » (Vidéo > Général) ou dès qu'un
    réglage de l'interpolation change.

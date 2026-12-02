@@ -4,10 +4,10 @@
 #include <utility>
 #include <vector>
 
+#include "app/play/live/chain_setup.h"
 #include "app/play/player/model_lookup.h"
 #include "chain/plan/anime4k_choice.h"
 #include "chain/plan/model_choice.h"
-#include "chain/run/chain_setup.h"
 #include "core/log.h"
 
 namespace kirari::app::play {

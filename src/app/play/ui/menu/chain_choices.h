@@ -6,9 +6,9 @@
 #include <string>
 
 #include "app/play/engines/gmfss_model.h"
+#include "app/play/live/chain_setup.h"
 #include "app/play/player/player_engines.h"
 #include "app/play/ui/menu/settings_panel.h"
-#include "chain/run/chain_setup.h"
 
 namespace kirari::app::play {
 

@@ -20,12 +20,6 @@ namespace kirari::app::play {
 enum class Tier : std::uint8_t { Economy, Fast, Normal, Quality, Ultra };
 inline constexpr int kTierCount = 5;
 
-// Les noms du menu : « Economy », « Fast », « Normal », « Quality », « Ultra » (en français Économe, Rapide,
-// Normal, Qualité, Ultra), ceux des valeurs. Les fichiers gardent l'entier (0 à 4), inchangé.
-std::string_view tier_label(Tier tier);
-// Ce que le préréglage Auto de la tranche règle, en une phrase (l'écran Prêt de l'assistant).
-std::string_view tier_summary(Tier tier);
-
 struct TierRule {
   GpuVendor vendor = GpuVendor::Other;
   std::vector<std::string> contains;  // en minuscules, toutes requises

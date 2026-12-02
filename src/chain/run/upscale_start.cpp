@@ -6,7 +6,9 @@
 #include <string_view>
 #include <utility>
 
-#include "app/play/player/options.h"
+#include "app/play/ui/chain_labels.h"
+#include "chain/plan/chain_shape.h"
+#include "chain/plan/work_size.h"
 #include "chain/run/rife_plan.h"
 #include "chain/run/upscale_stage.h"
 #include "core/log.h"

@@ -34,6 +34,9 @@
 #include "app/play/engines/release_refresh.h"
 #include "app/play/export/export_run.h"
 #include "app/play/i18n/i18n.h"
+#include "app/play/live/chain.h"
+#include "app/play/live/chain_setup.h"
+#include "app/play/live/chain_stats.h"
 #include "app/play/player/crash_dump.h"
 #include "app/play/player/pipeline.h"
 #include "app/play/player/player_engines.h"
@@ -66,9 +69,6 @@
 #include "app/play/ui/visible_error.h"
 #include "chain/plan/auto_config.h"
 #include "chain/plan/model_choice.h"
-#include "chain/run/chain.h"
-#include "chain/run/chain_setup.h"
-#include "chain/run/chain_stats.h"
 #include "chain/run/upscale_stage.h"
 #include "core/clock.h"
 #include "core/log.h"
@@ -541,7 +541,7 @@ std::expected<void, Refusal> play(const PlayOptions& launch_options, const Playe
           (*screen)->window(), tier, explored, host,
           file_options.bench_level ? std::nullopt : calibrated_chain(settings_path.parent_path(), host));
     };
-    chosen = apply_preset(chosen, machine_now(), source);
+    chosen = with_chain(chosen, apply_preset(chosen, machine_now(), source));
     PlaySettings settings = settings_for(chosen, file_options);
     if (auto valid = validate(settings); !valid) return std::unexpected(std::move(valid.error()));
     static_cast<void>((*ui)->controls().set_volume(settings.volume));

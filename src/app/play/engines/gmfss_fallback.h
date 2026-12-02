@@ -2,8 +2,8 @@
 // laisse une chance aux deux ONNX entiers, jamais après une interruption de la lecture.
 #pragma once
 
+#include "app/play/live/stage_fallback.h"
 #include "app/play/player/player_engines.h"
-#include "chain/run/stage_fallback.h"
 
 namespace kirari::app::play {
 
