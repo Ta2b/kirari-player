@@ -88,7 +88,8 @@ Ce que cette forme couvre, et ne couvre pas :
 4. La politique : quand lancer, quel cran, quand s'arrêter ; les étages RAM puis disque.
    Le choix du cran est écrit (`src/chain/plan/reserve_policy.h`, règles pures et testées) : sous une seconde
    prête, le cran qui tient en direct, tout de suite ; sinon le cran ne change qu'aux coupes, gardé s'il tient
-   encore 4 s avant ce minimum, monté d'un seul cran s'il en tient 8. Seuils déduits de la simulation, à régler
+   encore 4 s avant ce minimum (ou la durée du plan qui s'ouvre, lue par la pré-analyse, à sa part de dessins
+   tenus), monté d'un seul cran s'il tient 4 s de plus. Seuils déduits de la simulation, à régler
    en lecture quand la réserve sera branchée.
 5. Le cache des épisodes revus et des génériques.
 
