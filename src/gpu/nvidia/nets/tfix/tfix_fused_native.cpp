@@ -21,6 +21,7 @@
 #include "gpu/nvidia/nets/gmfss/mix.h"
 #include "gpu/nvidia/nets/tfix/tfix_fused_engine.h"
 #include "gpu/nvidia/nets/tfix/tfix_fused_kernels.h"
+#include "gpu/nvidia/verdict/fixed_choice.h"
 #include "gpu/nvidia/verdict/fused_trial_refusal.h"
 #include "gpu/nvidia/verdict/gmfss_trial.h"
 
@@ -309,6 +310,17 @@ std::expected<std::string, Refusal> TfixEncoderEngine::try_native(
     const double db = psnr(*reference, *got, 0, got->size());
     tried += std::format("{}sommes {} : {:.1f} dB", tried.empty() ? "" : ", ", sums_name(sums), db);
     if (db < min_db) continue;
+    if (native_choice_fixed()) {
+      if (auto ok = shared->reserve(native_->encoder_workspace_bytes()); !ok) {
+        back_to_trt();
+        return std::unexpected(std::move(ok.error()));
+      }
+      return std::format(
+          "TemporalFix natif retenu pour l'encodeur ({}×{}, {} contre TensorRT, seuil {:.0f} dB ; choix fixé "
+          "de "
+          "l'architecture, sans chrono)",
+          width_, height_, tried, min_db);
+    }
     auto timed = checked(speed(scratch.stream, [&](std::size_t v) {
       native_on_ = v == 1;
       return enqueue(scratch.stream, v == 1 ? own : shared, std::span(&input, 1), std::span(&output, 1));
@@ -469,6 +481,14 @@ std::expected<std::string, Refusal> TfixWindowEngine::try_native(
     }
     tried += std::format("{}sommes {} : {:.1f} dB", tried.empty() ? "" : ", ", sums_name(sums), db);
     if (db < min_db) continue;
+    if (native_choice_fixed()) {
+      if (auto ok = use_native(true, shared); !ok) return reject(std::move(ok.error()));
+      return std::format(
+          "TemporalFix natif retenu pour la fenêtre ({}×{}, {} contre TensorRT, seuil {:.0f} dB ; choix fixé "
+          "de "
+          "l'architecture, sans chrono)",
+          w, h, tried, min_db);
+    }
     auto timed = checked(time_native());
     if (!timed) return reject(std::move(timed.error()));
     if (!timed->native_wins()) {
