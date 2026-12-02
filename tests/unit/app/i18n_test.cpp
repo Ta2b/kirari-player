@@ -166,6 +166,7 @@ TEST_CASE("i18n: aucune chaîne française en dur dans les fichiers traduits", "
                                         "chain_hdr.cpp",
                                         "chain_shots.cpp",
                                         "chain_setup.cpp",
+                                        "chain_facts.cpp",
                                         "chain_temporal.cpp",
                                         "layer_plan.cpp",
                                         "layer_stage.cpp",
