@@ -620,6 +620,18 @@ std::expected<void, Refusal> TensorRtBackend::settle_rife_native(RifeFusedEngine
       log(cached->held ? BackendLogLevel::Info : BackendLogLevel::Warn, line);
     if (cached->held) return finish();
   }
+  // Ada et RTX 50 : le mélange fixé de l'architecture, sans chrono ; gardé ensuite comme verdict.
+  if (const auto fixed = engine.fixed_verdict(properties_.major, properties_.minor, kNativeMinDb)) {
+    auto tried = engine.try_cached(*pieces, arena(), *fixed);
+    if (!tried) return std::unexpected(std::move(tried.error()));
+    for (const std::string& line : tried->lines)
+      log(tried->held ? BackendLogLevel::Info : BackendLogLevel::Warn, line);
+    if (tried->held) {
+      if (auto saved = core::write_text_atomically(file, rife_verdict::text_of(tried->verdict)); !saved)
+        log(BackendLogLevel::Warn, "RIFE natif : verdict non gardé : " + saved.error().detail);
+      return finish();
+    }
+  }
   auto trial = engine.try_native(*pieces, arena(), kNativeMinDb);
   if (!trial) return std::unexpected(std::move(trial.error()));
   // Les temps et la justesse de chaque morceau, le profil des couches, puis le verdict.

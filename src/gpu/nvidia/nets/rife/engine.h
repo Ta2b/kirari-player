@@ -130,7 +130,15 @@ class RifeFusedEngine final : public Engine {
   struct CachedTrial {
     bool held = false;
     std::vector<std::string> lines;
+    rife_verdict::Verdict verdict;  // tenu : le verdict repris, formes des couches et justesse comprises
   };
+  // Le mélange fixé d'une architecture (Ada, RTX 50), sans chrono : l'encodeur en f32, chaque bloc d'au moins
+  // kFixedNativePixels pixels de travail en f16 et tête f32, les autres à TensorRT (mesuré le 1er décembre
+  // 2026 sur RTX 4070 Ti : le natif gagne au-delà, TensorRT en deçà). Ses formes de couches restent à régler
+  // (exact au bit), sa justesse à mesurer : try_cached le prend comme un verdict gardé. Rien hors de ces
+  // architectures : l'essai minuté décide.
+  static constexpr long kFixedNativePixels = 256L * 1024L;
+  std::optional<rife_verdict::Verdict> fixed_verdict(int major, int minor, double min_db) const;
   std::expected<CachedTrial, Refusal> try_cached(const std::vector<RifeNativePiece>& pieces,
                                                  const std::shared_ptr<SharedActivations>& shared,
                                                  const rife_verdict::Verdict& verdict);
