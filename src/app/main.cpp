@@ -221,27 +221,6 @@ int relaunch_failed(const std::filesystem::path& log_file, const std::string& ca
   return 1;
 }
 
-#if defined(__linux__)
-// Smooth Motion modifie l'environnement du processus pour le pilote. Garder la valeur reçue au
-// lancement, pour que le lecteur relancé puisse aussi bien décocher la case que la cocher.
-char** relaunch_environment(std::vector<char*>& env, std::string& original) {
-  SDL_Environment* inherited = SDL_GetEnvironment();  // env: pilote NVIDIA
-  if (inherited == nullptr) return environ;           // env: hérité
-  constexpr char name[] = "NVPRESENT_ENABLE_SMOOTH_MOTION";
-  constexpr std::string_view prefix = "NVPRESENT_ENABLE_SMOOTH_MOTION=";
-  for (char** entry = environ; *entry != nullptr; ++entry) {  // env: pilote NVIDIA
-    if (!std::string_view(*entry).starts_with(prefix)) env.push_back(*entry);
-  }
-  const char* value = SDL_GetEnvironmentVariable(inherited, name);  // env: pilote NVIDIA
-  if (value != nullptr) {
-    original = std::string(prefix) + value;
-    env.push_back(original.data());
-  }
-  env.push_back(nullptr);
-  return env.data();
-}
-#endif
-
 // Relance le lecteur avec les mêmes arguments, après la mise à jour d'un moteur ou la perte du GPU : il
 // remplace ce processus (POSIX) ou démarre à sa place (Windows). fresh (POSIX) : un processus neuf par
 // posix_spawn, l'appelant sortant ensuite ; une fermeture figée ne peut pas faire execv, qui attendrait la
@@ -274,13 +253,7 @@ int relaunch(const std::filesystem::path& executable, int argc, char** argv,
   std::vector<char*> arguments{const_cast<char*>(program.c_str())};
   for (const std::string& argument : kept) arguments.push_back(const_cast<char*>(argument.c_str()));
   arguments.push_back(nullptr);
-#if defined(__linux__)
-  std::vector<char*> entries;
-  std::string original;
-  char** env = relaunch_environment(entries, original);
-#else
   char** env = environ;  // env: hérité
-#endif
   if (fresh) {
     pid_t child = 0;
     const int spawned = posix_spawn(&child, program.c_str(), nullptr, nullptr, arguments.data(), env);

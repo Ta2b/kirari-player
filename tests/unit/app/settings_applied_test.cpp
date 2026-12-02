@@ -212,7 +212,6 @@ TEST_CASE("Chaque réglage du menu est appliqué ou annoncé", "[app][settings]"
       {"surface_white", [](PlaySettings& s) { s.surface_white = 70; }},
       {"hdr_mode", [](PlaySettings& s) { s.hdr_mode = HdrMode::Off; }},
       {"stats.fps", [](PlaySettings& s) { s.stats.fps = !s.stats.fps; }},
-      {"smooth_motion", [](PlaySettings& s) { s.smooth_motion = !s.smooth_motion; }},
       {"oled_care", [](PlaySettings& s) { s.oled_care = !s.oled_care; }},
       {"autoplay_next", [](PlaySettings& s) { s.autoplay_next = !s.autoplay_next; }},
       {"update_mode", [](PlaySettings& s) { s.update_mode = UpdateMode::Never; }},

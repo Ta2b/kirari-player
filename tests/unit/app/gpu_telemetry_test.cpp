@@ -24,17 +24,6 @@ TEST_CASE("Raisons d'écrêtage : puissance et chaleur comptent, le ralenti non"
   CHECK(throttle_text(0x40 | 0x80) == "chaleur + frein de puissance");
 }
 
-TEST_CASE("Version du pilote : plus ancien que, et prudence si illisible", "[app][telemetry]") {
-  kirari::app::play::FrenchUi french;
-  CHECK(nvidia_driver_older_than("535.104.05", 550));
-  CHECK_FALSE(nvidia_driver_older_than("615.78.08", 550));
-  CHECK(nvidia_driver_older_than("580.65.06", 580, 82, 7));
-  CHECK_FALSE(nvidia_driver_older_than("580.82.07", 580, 82, 7));
-  CHECK_FALSE(nvidia_driver_older_than("580.82.09", 580, 82, 7));
-  CHECK_FALSE(nvidia_driver_older_than("Mesa 25.1.4", 550));
-  CHECK_FALSE(nvidia_driver_older_than("", 550));
-}
-
 TEST_CASE("Ligne de l'OSD et avertissement de sous-cadencement", "[app][telemetry]") {
   kirari::app::play::FrenchUi french;
   GpuSample s{.sm_mhz = 2520,
@@ -118,23 +107,4 @@ TEST_CASE("Énergie : millijoules par image neuve, compteur absent ou qui recule
   CHECK_FALSE(millijoules_per_frame(3400, 1000, 100));  // il recule
   CHECK_FALSE(millijoules_per_frame(1000, 1000, 100));
   CHECK_FALSE(millijoules_per_frame(1000, 3400, 0));
-}
-
-TEST_CASE("Smooth Motion : grisé hors RTX 40 et 50 et sous le pilote 580.82.07 (C37-03)", "[app][gpu]") {
-  using kirari::app::play::smooth_motion_block;
-  using kirari::app::play::SmoothMotionBlock;
-  CHECK(smooth_motion_block("NVIDIA GeForce RTX 4070 Ti", "580.82.07") == SmoothMotionBlock::None);
-  CHECK(smooth_motion_block("NVIDIA GeForce RTX 5090", "590.44.01") == SmoothMotionBlock::None);
-  CHECK(smooth_motion_block("NVIDIA GeForce RTX 5090", "580.65.06") == SmoothMotionBlock::None);
-  CHECK(smooth_motion_block("NVIDIA GeForce RTX 5090", "580.65.05") == SmoothMotionBlock::Driver);
-  CHECK(smooth_motion_block("NVIDIA GeForce RTX 4070 Ti", "580.65.06") == SmoothMotionBlock::Driver);
-  CHECK(smooth_motion_block("NVIDIA RTX 2000 Ada Generation", "580.95.05") == SmoothMotionBlock::None);
-  CHECK(smooth_motion_block("NVIDIA RTX PRO 6000 Blackwell", "580.95.05") == SmoothMotionBlock::None);
-  CHECK(smooth_motion_block("NVIDIA GeForce RTX 3060", "580.95.05") == SmoothMotionBlock::Gpu);
-  CHECK(smooth_motion_block("NVIDIA GeForce GTX 1660 SUPER", "580.95.05") == SmoothMotionBlock::Gpu);
-  CHECK(smooth_motion_block("NVIDIA GeForce RTX 2080", "580.95.05") == SmoothMotionBlock::Gpu);
-  CHECK(smooth_motion_block("NVIDIA RTX A4000", "580.95.05") == SmoothMotionBlock::Gpu);
-  CHECK(smooth_motion_block("NVIDIA GeForce RTX 4080", "575.64.05") == SmoothMotionBlock::Driver);
-  // Pilote inconnu : rien n'est grisé pour lui.
-  CHECK(smooth_motion_block("NVIDIA GeForce RTX 4080", "") == SmoothMotionBlock::None);
 }

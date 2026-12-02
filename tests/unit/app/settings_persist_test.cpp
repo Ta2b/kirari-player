@@ -287,7 +287,7 @@ TEST_CASE("C36-01 : play.toml illisible au lancement puis libéré, les changeme
   // Libéré une seconde plus tard : le fichier d'avant, avec ses choix à lui.
   std::filesystem::remove_all(path);
   PlaySettings before_launch;
-  before_launch.smooth_motion = !PlaySettings{}.smooth_motion;
+  before_launch.oled_care = !PlaySettings{}.oled_care;
   REQUIRE(save_settings(dir / "autre.toml", before_launch));
   std::filesystem::rename(dir / "autre.toml", path);
   // La séance, partie des défauts, change le volume : écrit (avant : « illisible au lancement » sans fin).
@@ -298,7 +298,7 @@ TEST_CASE("C36-01 : play.toml illisible au lancement puis libéré, les changeme
   REQUIRE(reread);
   CHECK(reread->volume == 0.5F);
   // Ce que la séance n'a pas changé reste celui du fichier.
-  CHECK(reread->smooth_motion == before_launch.smooth_motion);
+  CHECK(reread->oled_care == before_launch.oled_care);
   std::filesystem::remove_all(dir);
 }
 

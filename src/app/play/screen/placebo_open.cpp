@@ -413,27 +413,7 @@ GpuDevice describe_device(pl_vulkan vk, const VulkanDevice& description) {
 
 }  // namespace
 
-// --- Smooth Motion ---
-
 namespace {
-// Smooth Motion : le chargeur Vulkan lit la variable à la création de l'instance ; le thread main est encore
-// seul à toucher l'environnement à ce moment. B34-06 : c'est la voie du pilote Linux ; sous Windows, Smooth
-// Motion se règle par profil dans l'application NVIDIA, et le réglage reste lu (play.toml) sans rien
-// demander.
-void request_smooth_motion(spdlog::logger& log) {
-#if defined(__linux__)
-  // Le pilote lit l'environnement C. En garder la copie SDL telle que reçue pour la relance.
-  if (SDL_GetEnvironment() == nullptr ||                          // env: pilote NVIDIA
-      ::setenv("NVPRESENT_ENABLE_SMOOTH_MOTION", "1", 1) != 0) {  // env: pilote NVIDIA
-    log.warn("Smooth Motion : impossible de demander la couche du pilote NVIDIA");
-    return;
-  }
-  log.info("Smooth Motion : couche du pilote NVIDIA demandée (NVPRESENT_ENABLE_SMOOTH_MOTION=1)");
-#else
-  log.info("Smooth Motion : réglé par l'application NVIDIA sous Windows, rien n'est demandé ici");
-#endif
-}
-
 // --- Fermeture ---
 
 // Le profil GPU d'une passe à la fermeture : médiane et p95 en temps linéaire (C10-07 : le tri complet de
@@ -577,7 +557,6 @@ std::expected<std::unique_ptr<PlaceboScreen>, Refusal> PlaceboScreen::open(const
     return refuse(RefusalCode::LibraryUnavailable,
                   std::format("SDL_Vulkan_GetInstanceExtensions : {}", SDL_GetError()));
   }
-  if (options.smooth_motion) request_smooth_motion(*impl->channel);
 #if defined(__linux__)
   // Le pilote Intel de Mesa (ANV) n'expose qu'une file graphique, que l'affichage et les moteurs
   // partageraient : deux, chacune son contexte sur le moteur de rendu, que le GPU alterne par

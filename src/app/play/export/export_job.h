@@ -41,9 +41,9 @@ struct ExportJob {
 Factor export_factor(const PlaySettings& s);
 Factor export_factor(const PlaySettings& s, double source_fps);
 
-// La chaîne d'un export : celle des réglages sans HDR ni grade, sans Smooth Motion
-// (une couche de l'écran) : l'image de la chaîne telle quelle, comme la lecture la donne en SDR. L'Auto
-// devient ×2, qui ne dépend pas de l'écran (P3.87). Le grade se pose au rendu de l'export (export_grade).
+// La chaîne d'un export : celle des réglages sans HDR ni grade : l'image de la chaîne telle quelle, comme la
+// lecture la donne en SDR. L'Auto devient ×2, qui ne dépend pas de l'écran (P3.87). Le grade se pose au rendu
+// de l'export (export_grade).
 PlaySettings export_chain(const PlaySettings& s);
 
 // Le grade HDR anime à l'export : rien quand il est coupé (case de l'onglet Export, à part de la lecture) ou

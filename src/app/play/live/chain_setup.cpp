@@ -707,7 +707,7 @@ Prepared prepare_chain_once(Player& p, const PlaySettings& settings) {
   log->info("GPU : {}", gpu_line(gpu));
   note_gpu_facts(gpu, settings, p.screen.device());
   if (auto told = note_render_device(p.screen.window(), p.display ? p.display->connector : std::string(),
-                                     p.screen.device(), settings.smooth_motion);
+                                     p.screen.device());
       told && p.notice.empty())
     p.notice = std::move(*told);
   const std::span<const std::string_view> rife_order = rife_preference(gpu);
