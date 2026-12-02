@@ -5,6 +5,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include "app/play/player/options.h"
+#include "app/play/settings/settings.h"
 
 using namespace kirari;
 using namespace kirari::app::play;
@@ -22,7 +23,8 @@ PlaySettings with(Preset preset, Priority priority = Priority::Balance) {
 
 PlaySettings applied(Preset preset, Tier tier, int display_height, double hz,
                      const core::SourceInfo& source = k1080p24, Priority priority = Priority::Balance) {
-  return apply_preset(with(preset, priority), Machine{tier, display_height, hz}, source);
+  const PlaySettings s = with(preset, priority);
+  return with_chain(s, apply_preset(s, Machine{tier, display_height, hz}, source));
 }
 
 }  // namespace
@@ -118,7 +120,7 @@ TEST_CASE("l'Auto calibré joue ce que la calibration a mesuré (A49-03, A38-02,
                                  .rife_model = "rife_v4.25.onnx"};
   const Machine machine{
       .tier = Tier::Ultra, .display_height = 1440, .display_hz = 144.0, .calibrated = measured};
-  const PlaySettings s = apply_preset(with(Preset::Auto), machine, k1080p24);
+  const ChainSettings s = apply_preset(with(Preset::Auto), machine, k1080p24);
   CHECK(s.upscale);
   CHECK(s.work_height == 1080);  // calibrer ne fait plus baisser la hauteur sous l'Auto estimé
   CHECK(s.model == kQualitySpanModel);
@@ -135,14 +137,14 @@ TEST_CASE("l'Auto calibré joue ce que la calibration a mesuré (A49-03, A38-02,
   // Une calibration sans RIFE coupe l'interpolation ; sans SPAN, l'agrandissement.
   Machine no_rife = machine;
   no_rife.calibrated->rife = false;
-  const PlaySettings still = apply_preset(with(Preset::Auto), no_rife, k1080p24);
+  const ChainSettings still = apply_preset(with(Preset::Auto), no_rife, k1080p24);
   CHECK_FALSE(still.rife_auto);
   CHECK(still.rife_factor == 0);
   Machine no_span = machine;
   no_span.calibrated->span = false;
   CHECK_FALSE(apply_preset(with(Preset::Auto), no_span, k1080p24).upscale);
   // Sans SPAN, la source n'est pas réduite : la calibration l'a mesurée à sa taille (B07-01).
-  const PlaySettings rife_only = apply_preset(with(Preset::Auto), no_span, k1080p24);
+  const ChainSettings rife_only = apply_preset(with(Preset::Auto), no_span, k1080p24);
   CHECK(chain_work_size(rife_only, 1920, 1080) == WorkSize{1920, 1080});
   Machine weak = no_span;
   weak.tier = Tier::Economy;
@@ -211,8 +213,8 @@ TEST_CASE("l'application est idempotente et ne touche pas au reste", "[auto_conf
   base.true_hdr_peak = 800;
   base.language_presets = {{"jpn", "eng"}};
   const Machine machine{Tier::Quality, 1440, 144.0};
-  const PlaySettings once = apply_preset(base, machine, k1080p24);
-  CHECK(apply_preset(once, machine, k1080p24) == once);
+  const PlaySettings once = with_chain(base, apply_preset(base, machine, k1080p24));
+  CHECK(with_chain(once, apply_preset(once, machine, k1080p24)) == once);
   CHECK(once.volume == 0.3F);
   CHECK(once.true_hdr_peak == 800);
   CHECK(once.language_presets == base.language_presets);
@@ -285,10 +287,10 @@ TEST_CASE("auto : ce que l'exploration a trouvé relève la chaîne du niveau, s
   Machine machine{.tier = Tier::Normal, .display_height = 1080, .display_hz = 165.0};
   PlaySettings settings;
   settings.preset = Preset::Auto;
-  const PlaySettings plain = apply_preset(settings, machine, source);
+  const ChainSettings plain = apply_preset(settings, machine, source);
   machine.explored_work_height = 900;
   machine.explored_rife_model = "rife_v4.25.onnx";
-  const PlaySettings explored = apply_preset(settings, machine, source);
+  const ChainSettings explored = apply_preset(settings, machine, source);
   CHECK(explored.work_height == 900);
   CHECK(explored.work_height > plain.work_height);
   CHECK(explored.rife_model == "rife_v4.25.onnx");
@@ -366,11 +368,11 @@ TEST_CASE("C07-02 : une source à 60 i/s ne garde pas la hauteur mesurée à 24 
                                                    .height = 1080,
                                                    .span_model = std::string(kQualitySpanModel),
                                                    .rife_model = std::string(kQualityRifeModel)}};
-  const PlaySettings out = apply_preset(with(Preset::Auto), fast, k1080p60);
+  const ChainSettings out = apply_preset(with(Preset::Auto), fast, k1080p60);
   CHECK(out.upscale);
   CHECK(out.work_height == 720);  // 1080² × 24 × 1,25 : 763 lignes au plus, le palier mesuré en dessous
   // Même règle sans calibration : Qualité garde la source à 24 i/s, pas à 60.
-  const PlaySettings quality =
+  const ChainSettings quality =
       apply_preset(with(Preset::Quality), Machine{Tier::Quality, 1440, 144.0}, k1080p60);
   CHECK(quality.work_height == 720);
   CHECK(apply_preset(with(Preset::Quality), Machine{Tier::Quality, 1440, 144.0}, k1080p24).work_height ==
@@ -390,18 +392,18 @@ TEST_CASE("C07-04 : sous l'Auto calibré, la priorité Image prend le plus haut 
       .display_height = 1080,
       .display_hz = 60.0,
       .calibrated = CalibratedChain{.span = true, .rife = true, .height = 480, .span_height = 1080}};
-  const PlaySettings balance = apply_preset(with(Preset::Auto, Priority::Balance), machine, k1080p24);
+  const ChainSettings balance = apply_preset(with(Preset::Auto, Priority::Balance), machine, k1080p24);
   CHECK(balance.work_height == 480);
-  const PlaySettings image = apply_preset(with(Preset::Auto, Priority::Image), machine, k1080p24);
+  const ChainSettings image = apply_preset(with(Preset::Auto, Priority::Image), machine, k1080p24);
   CHECK(image.upscale);
   CHECK(image.work_height == 1080);
   CHECK(image.rife_auto);  // l'Auto, qui ne garde que les images que la carte a le temps de faire
   // RIFE seul recommandé (SPAN + RIFE ne tient nulle part) : Image rend SPAN seul à son palier.
   Machine rife_only = machine;
   rife_only.calibrated = CalibratedChain{.span = false, .rife = true, .height = 0, .span_height = 720};
-  const PlaySettings no_span = apply_preset(with(Preset::Auto, Priority::Balance), rife_only, k1080p24);
+  const ChainSettings no_span = apply_preset(with(Preset::Auto, Priority::Balance), rife_only, k1080p24);
   CHECK_FALSE(no_span.upscale);
-  const PlaySettings span_back = apply_preset(with(Preset::Auto, Priority::Image), rife_only, k1080p24);
+  const ChainSettings span_back = apply_preset(with(Preset::Auto, Priority::Image), rife_only, k1080p24);
   CHECK(span_back.upscale);
   CHECK(span_back.work_height == 720);
 }
@@ -409,10 +411,10 @@ TEST_CASE("C07-04 : sous l'Auto calibré, la priorité Image prend le plus haut 
 TEST_CASE("un préréglage restaure les traits, comme la calibration les mesure (B07-08)", "[auto_config]") {
   PlaySettings s = with(Preset::Normal);
   s.restore_lines = false;
-  const PlaySettings out = apply_preset(s, Machine{Tier::Normal, 1080, 60.0}, k1080p24);
+  const ChainSettings out = apply_preset(s, Machine{Tier::Normal, 1080, 60.0}, k1080p24);
   CHECK(out.restore_lines);
   CHECK(span_runs(out, 1080));
-  PlaySettings moved = out;
+  ChainSettings moved = out;
   moved.restore_lines = false;
   CHECK(preset_chain_differs(out, moved));
 }
@@ -421,7 +423,7 @@ TEST_CASE("Ada aux noyaux FP8 : le lecteur stable garde le modèle FP16 du nivea
   // Ne pas promouvoir un b8f64 pour un mode FP8 qui ne fait plus partie de la lecture stable.
   for (const Tier tier : {Tier::Fast, Tier::Normal}) {
     const Machine ada{.tier = tier, .display_height = 1080, .display_hz = 60.0, .span_fp8 = true};
-    const PlaySettings s = apply_preset(with(Preset::Auto), ada, k1080p24);
+    const ChainSettings s = apply_preset(with(Preset::Auto), ada, k1080p24);
     CHECK(s.model.empty());
     CHECK(s.span_precision == PrecisionTier::Balanced);
     CHECK(applied(Preset::Auto, tier, 1080, 60.0).model.empty());  // ailleurs, le modèle par défaut

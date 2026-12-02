@@ -10,8 +10,8 @@
 #include <string>
 #include <string_view>
 
-#include "app/play/settings/settings.h"
 #include "chain/plan/calibrated_chain.h"
+#include "chain/plan/chain_settings.h"
 #include "chain/plan/gpu_tier.h"
 #include "core/source_info.h"
 
@@ -84,12 +84,12 @@ std::optional<Tier> chain_level(Preset preset, Tier detected);
 
 // settings avec la chaîne du préréglage pour cette machine et cette source ; settings.preset ==
 // Custom : inchangé. Idempotente.
-PlaySettings apply_preset(const PlaySettings& settings, const Machine& machine,
-                          const core::SourceInfo& source);
+ChainSettings apply_preset(const ChainSettings& settings, const Machine& machine,
+                           const core::SourceInfo& source);
 
 // La chaîne (celle que apply_preset écrit) diffère-t-elle entre a et b ? Un réglage de chaîne fait à la main
 // pendant qu'un préréglage est choisi bascule les réglages en Personnalisé.
-bool preset_chain_differs(const PlaySettings& a, const PlaySettings& b);
+bool preset_chain_differs(const ChainSettings& a, const ChainSettings& b);
 
 // P3.21 : la fenêtre passée sur un écran d'une autre hauteur rouvre la chaîne d'un préréglage (la hauteur de
 // travail suit l'écran courant) ; Personnalisé garde la sienne. A37-07 : un écran d'une autre fréquence

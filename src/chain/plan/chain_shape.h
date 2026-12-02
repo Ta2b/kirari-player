@@ -10,7 +10,7 @@
 #include <string>
 
 #include "app/play/i18n/i18n.h"
-#include "app/play/settings/settings.h"
+#include "chain/plan/chain_settings.h"
 #include "chain/plan/factor.h"
 #include "core/types.h"
 #include "gpu/backend.h"
@@ -20,14 +20,14 @@ namespace kirari::app::play {
 // Le plus haut facteur d'interpolation que la lecture peut prendre : celui choisi à la main, ou en Auto le
 // palier entier le plus haut que l'écran affiche (core/auto_ceiling), jusqu'à rife_factor ; 1 sans
 // interpolation ou écran inconnu en Auto. C'est le plafond que le menu affiche (« Auto va jusqu'à ×N »).
-int top_factor(const PlaySettings& settings, double display_hz, double source_fps);
+int top_factor(const ChainSettings& settings, double display_hz, double source_fps);
 // Le facteur qui décide l'ordre du warp et de SPAN : celui choisi à la main, ou en Auto le plus haut qu'il
 // peut prendre sur cet écran (top_factor, sans le plafond choisi, qui se change en lecture sans rouvrir la
 // chaîne). L'ordre ne bouge donc pas avec la charge. Contre la vraie image, les deux ordres sont à 0,1 dB
 // l'un de l'autre (tools/bench/qualite/ordre.py, docs/banc-qualite.md) ; un facteur 0 en Auto (B22-03) ferait
 // passer par SPAN chaque image créée, six fois de plus par source sur un écran 1080p à 144 ou 165 Hz
 // (C32-01). Écran ou cadence inconnus en Auto : 1, seule la hauteur décide.
-int order_factor(const PlaySettings& settings, double display_hz, double source_fps);
+int order_factor(const ChainSettings& settings, double display_hz, double source_fps);
 // Emplacements du ring : 4 images, 6 de ×3 à ×4, 8 au-delà. En Rapide, le facteur suit l'écran : l'anneau
 // se taille sur top_factor de l'écran de l'ouverture (B08-08 : 4 sur 60 Hz au lieu de 8, la moitié de la
 // mémoire vidéo d'une sortie 4K), 8 quand l'écran est inconnu. factor : Factor{} sans interpolation chargée.
@@ -35,7 +35,7 @@ int order_factor(const PlaySettings& settings, double display_hz, double source_
 inline constexpr std::uint32_t kGmfssRingSlots = 10;
 // Slots du ring au plus : la borne des RingFrame dans la boîte de main (player/links.h).
 inline constexpr std::size_t kMaxRingSlots = 16;
-std::uint32_t ring_depth(const PlaySettings& settings, Factor factor, double display_hz, double source_fps);
+std::uint32_t ring_depth(const ChainSettings& settings, Factor factor, double display_hz, double source_fps);
 
 struct ChainShape {
   std::uint32_t ring = 4;
@@ -85,14 +85,14 @@ struct OpenedChain {
 };
 
 // Les réglages de l'ouverture que le moteur d'interpolation a chargés (OpenedChain::loaded).
-OpenedChain::Loaded loaded_by(const PlaySettings& settings);
+OpenedChain::Loaded loaded_by(const ChainSettings& settings);
 
 // La forme que ces réglages demandent pour l'écran et la source de at.
-ChainShape chain_shape(const PlaySettings& settings, const OpenedChain& at);
+ChainShape chain_shape(const ChainSettings& settings, const OpenedChain& at);
 // Ces réglages tournent-ils dans la chaîne ouverte ? Sans interpolation, toujours. Un anneau plus profond que
 // demandé convient ; l'ordre du warp doit être le même, dans les deux sens (avant SPAN est le choix de
 // qualité sous ×3, le garder après serait une baisse de qualité sans mesure).
-bool fits(const OpenedChain& opened, const PlaySettings& wanted);
+bool fits(const OpenedChain& opened, const ChainSettings& wanted);
 
 // Pourquoi l'Auto (core/free_grid.h) ne peut pas tourner : il lui faut un moteur qui calcule à un instant
 // libre (pas le moteur Apple). Vide : il le peut ; sinon l'interpolation reste à ×1. Un écran de fréquence

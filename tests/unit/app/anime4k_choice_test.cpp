@@ -88,7 +88,7 @@ TEST_CASE("Anime4K : hors de l'Auto et du préréglage Économe tant que le banc
   STATIC_CHECK_FALSE(kAnime4kInAuto);
   PlaySettings s;
   s.preset = Preset::Economy;
-  const PlaySettings economy =
+  const ChainSettings economy =
       apply_preset(s, Machine{.tier = Tier::Economy, .display_height = 1080, .display_hz = 60.0},
                    core::SourceInfo{.width = 1920, .height = 1080, .fps = 23.976});
   CHECK_FALSE(economy.upscale);
