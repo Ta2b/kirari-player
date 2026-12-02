@@ -22,7 +22,7 @@ endfunction()
 include("${CMAKE_CURRENT_LIST_DIR}/TomlFixes.cmake")
 # Les minimums disent ce que le dépôt fixe (DEPS de tools/deps/linux-from-source.sh, overrides de vcpkg.json), pas
 # « n'importe quelle version » (C27-03). tools/ci/check-deps-versions.sh recoupe ces nombres avec DEPS.
-find_package(tomlplusplus 3.4 CONFIG REQUIRED)
+find_package(tomlplusplus 3.5 CONFIG REQUIRED)
 get_target_property(kirari_toml_include tomlplusplus::tomlplusplus INTERFACE_INCLUDE_DIRECTORIES)
 kirari_toml_fixed_include("${kirari_toml_include}" kirari_toml_fixed)
 add_library(kirari_toml_headers INTERFACE)
@@ -81,7 +81,7 @@ endforeach()
 list(JOIN kirari_lib_versions ", " KIRARI_SYSTEM_LIBS_TEXT)
 message(STATUS "Bibliothèques du système : ${KIRARI_SYSTEM_LIBS_TEXT}")
 
-# FFmpeg 9.0.2 (libavformat 63.1), LGPL partagée.
+# FFmpeg 9.1 (libavformat 63.1 au moins), LGPL partagée.
 pkg_check_modules(KIRARI_FFMPEG REQUIRED IMPORTED_TARGET
   libavformat>=63.1 libavcodec>=63.1 libavfilter>=12.1 libavutil>=61.1 libswresample>=7.1 libswscale>=10.1)
 kirari_alias_dep(ffmpeg PkgConfig::KIRARI_FFMPEG)
