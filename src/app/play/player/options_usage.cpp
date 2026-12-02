@@ -113,6 +113,7 @@ std::string trial_usage() {
          "                         sakuga, TemporalFix only on grainy still shots (pre-analysis rhythm)\n"
          "  --grain-split          trial: AV1 film grain left out at decoding, the chain works on the\n"
          "                         clean picture, the grain is added back at display (source size)\n"
+         "  --grain=N              trial: as --grain-split, the grain added back at N % of its strength\n"
          "  --one-lane             a single compute queue (the default): the GPU profile gives each\n"
          "                         engine's own cost\n"
          "  --lanes                three compute queues instead of one\n"
