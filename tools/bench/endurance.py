@@ -6,7 +6,7 @@ la VRAM, les poignées et le journal sont relevés chaque minute. Linux et Windo
                                    [--intervalle=60] [-- OPTIONS DU LECTEUR]
 
 Le dossier de sortie reçoit 400 liens vers la même vidéo (ep001.mkv, ep002.mkv...) : la lecture enchaîne
-l'épisode suivant (réglage autoplay_next dans un play.toml propre au banc), donc la chaîne se rouvre à chaque
+l'épisode suivant (réglage next_episode dans un play.toml propre au banc), donc la chaîne se rouvre à chaque
 épisode, comme une soirée de série. Le lecteur est arrêté au bout des heures demandées.
 
 Sortie : releves.tsv (une ligne par relevé), rapport.md (pentes après la première heure et verdict), et le
@@ -100,7 +100,7 @@ def main() -> int:
     reglages = sortie / "reglages"
     lier(args.video.resolve(), episodes)
     reglages.mkdir(parents=True, exist_ok=True)
-    (reglages / "play.toml").write_text("[playlist]\nautoplay_next = true\n", encoding="utf-8")
+    (reglages / "play.toml").write_text("version = 2\n[general]\nnext_episode = true\n", encoding="utf-8")
 
     commande = [args.kirari, "play", str(episodes / f"ep001{args.video.suffix}"), "--fullscreen", "--no-resume",
                 f"--data-dir={reglages}", *args.options]

@@ -299,20 +299,19 @@ TEST_CASE("Un dossier d'installation absurde est refusé à l'écriture (A22-09)
   CHECK(validate(s));
 }
 
-// « Vitesse avant précision » : cochée par défaut et dans un fichier d'avant elle ; décochée, elle s'écrit.
-TEST_CASE("play.toml : « Vitesse avant précision », absente d'un ancien fichier", "[app][settings]") {
+// « Vitesse avant précision » : cochée par défaut et sans la clé ; décochée, elle s'écrit.
+TEST_CASE("play.toml : « Vitesse avant précision », absente du fichier", "[app][settings]") {
   CHECK(PlaySettings{}.fast_precision);
-  const auto old = parse_settings("version = 1\n[engines]\ngpu = \"Une carte\"\n");
+  const auto old = parse_settings("version = 2\n[video]\ngpu = \"Une carte\"\n");
   REQUIRE(old);
   CHECK(old->fast_precision);
   PlaySettings strict;
   strict.fast_precision = false;
   const std::string text = format_settings(strict);
-  CHECK(text.find("fast_precision = false") != std::string::npos);
+  CHECK(text.find("speed_before_precision = false") != std::string::npos);
   const auto reread = parse_settings(text);
   REQUIRE(reread);
   CHECK_FALSE(reread->fast_precision);
-  CHECK(format_settings(PlaySettings{}).find("fast_precision") == std::string::npos);
 }
 
 }  // namespace

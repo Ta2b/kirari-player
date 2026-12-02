@@ -1,6 +1,6 @@
 // Les noms et libellés des choix, la validation des réglages et ce que coûte un changement (live_part,
 // change_between) ; le contrat est dans settings.h, la lecture et l'écriture de play.toml dans
-// settings_toml.cpp et settings_format.cpp.
+// settings_toml.cpp et settings_schema.cpp.
 #include "app/play/settings/settings.h"
 
 #include <algorithm>
@@ -57,7 +57,7 @@ std::expected<void, Refusal> check(std::string_view key, T value, core::Range<T>
 // La taille de l'interface : 0 (automatique) ou kUiScalePercent.
 std::expected<void, Refusal> check_ui_scale(int percent) {
   if (percent == 0) return {};
-  return check("interface.ui_scale", percent, kUiScalePercent);
+  return check("general.interface_size", percent, kUiScalePercent);
 }
 
 // Des balises de langue : lettres et tirets (« fre », « en-US »).
@@ -298,18 +298,18 @@ std::string resolution_text(int height) {
 
 std::expected<PlaySettings, Refusal> validate(const PlaySettings& s) {
   if (!valid_factor(factor_of(s))) {
-    return refuse_key(RefusalCode::FieldOutOfRange, "interpolation.rife",
+    return refuse_key(RefusalCode::FieldOutOfRange, "interpolation.rife_model",
                       std::format(" : {}/{} hors de 0 à {} (entier ou moitié)", s.rife_factor,
                                   s.rife_factor_den, limits::kRifeFactor.hi));
   }
   const std::array<std::expected<void, Refusal>, 8> checks{
-      check("image.work_height", s.work_height, limits::kWorkHeight),
+      check("upscaling.work_height", s.work_height, limits::kWorkHeight),
       check("audio.delay_ms", s.audio_delay_ms, limits::kAudioDelayMs),
-      check("sync.video_latency_ms", s.video_latency_ms, limits::kVideoLatencyMs),
+      check("audio.display_latency_ms", s.video_latency_ms, limits::kVideoLatencyMs),
       check("audio.volume", s.volume, limits::kVolume),
-      check("subtitles.scale", s.subtitle_scale, limits::kSubtitleScale),
-      check("picture.sharpness", s.sharpness, limits::kSharpness),
-      check("picture.grain", s.grain, limits::kGrain),
+      check("languages.subtitle_size", s.subtitle_scale, limits::kSubtitleScale),
+      check("upscaling.sharpness", s.sharpness, limits::kSharpness),
+      check("upscaling.film_grain", s.grain, limits::kGrain),
       check_ui_scale(s.ui_scale),
   };
   for (const auto& checked : checks) {
@@ -317,23 +317,23 @@ std::expected<PlaySettings, Refusal> validate(const PlaySettings& s) {
   }
   if (s.auto_cap != 0 && (s.auto_cap < kAutoCapMin || s.auto_cap > kAutoCapMax))
     return refuse_key(
-        RefusalCode::FieldOutOfRange, "interpolation.auto_cap",
+        RefusalCode::FieldOutOfRange, "interpolation.fps_limit",
         std::format(" : {} hors de {} à {} (0 : l'écran)", s.auto_cap, kAutoCapMin, kAutoCapMax));
   if (s.language_presets.size() > limits::kLanguagePresets)
     return refuse_key(
         RefusalCode::FieldOutOfRange, "languages.presets",
         std::format(" : {} préréglages, {} au plus", s.language_presets.size(), limits::kLanguagePresets));
-  // La clé du fichier, « languages.audio_2 » : la lecture tolérante écarte celle-là seule, les autres langues
-  // valides restent (B22-06).
+  // Une langue fautive écarte la liste des préférences seule (lecture tolérante) : la langue et la version
+  // restent.
   if (auto ok = check_languages("languages.own", {s.own_language}); !ok) return std::unexpected(ok.error());
   for (std::size_t i = 0; i < s.language_presets.size(); ++i) {
     const media::LanguagePreset& preset = s.language_presets[i];
     const auto tags = [](const std::string& tag) {
       return tag.empty() ? std::vector<std::string>{} : std::vector{tag};
     };
-    if (auto ok = check_languages(std::format("languages.audio_{}", i + 1), tags(preset.audio)); !ok)
+    if (auto ok = check_languages("languages.presets", tags(preset.audio)); !ok)
       return std::unexpected(ok.error());
-    if (auto ok = check_languages(std::format("languages.subtitles_{}", i + 1), tags(preset.subtitles)); !ok)
+    if (auto ok = check_languages("languages.presets", tags(preset.subtitles)); !ok)
       return std::unexpected(ok.error());
   }
   if (s.true_hdr_peak != 0) {
@@ -342,27 +342,27 @@ std::expected<PlaySettings, Refusal> validate(const PlaySettings& s) {
   }
   if (auto grade = render::check_grade_settings(s.grade_values); !grade)
     return std::unexpected(grade.error());
-  if (auto steps = check("grade.oled_black_steps", s.oled_black_steps, render::grade_limits::kBlackSteps);
+  if (auto steps = check("video.true_black_threshold", s.oled_black_steps, render::grade_limits::kBlackSteps);
       !steps)
     return std::unexpected(steps.error());
   constexpr core::Range<int> kLookSlider{-100, 100};
-  for (const auto& [field, value, range] : {std::tuple{"grade.look_contrast", s.look_contrast, kLookSlider},
-                                            {"grade.look_highlight", s.look_highlight, kLookSlider},
-                                            {"grade.surface_level", s.surface_white, kSurfaceWhite}}) {
+  for (const auto& [field, value, range] : {std::tuple{"colors.lut_contrast", s.look_contrast, kLookSlider},
+                                            {"colors.lut_highlights", s.look_highlight, kLookSlider},
+                                            {"hdr.surface_white", s.surface_white, kSurfaceWhite}}) {
     if (auto in = check(field, value, range); !in) return std::unexpected(in.error());
   }
-  for (const auto& [field, value] : {std::pair{"grade.anime_contrast", s.grade_values.anime_contrast},
-                                     std::pair{"grade.anime_saturation", s.grade_values.anime_saturation},
-                                     std::pair{"grade.anime_highlights", s.grade_values.anime_highlights}}) {
+  for (const auto& [field, value] : {std::pair{"colors.contrast", s.grade_values.anime_contrast},
+                                     std::pair{"colors.saturation", s.grade_values.anime_saturation},
+                                     std::pair{"colors.highlights", s.grade_values.anime_highlights}}) {
     if (auto in = check(field, value, render::grade_limits::kAnimePercent); !in)
       return std::unexpected(in.error());
   }
   // Un dossier d'installation sans retour à la ligne ni octet nul, d'une longueur de chemin (A22-09).
   if (s.engines_dir.size() > kMaxEnginesDirBytes ||
       s.engines_dir.find_first_of(std::string_view("\0\n\r", 3)) != std::string::npos)
-    return refuse_key(RefusalCode::FieldOutOfRange, "engines.install_dir", " : pas un chemin de dossier");
+    return refuse_key(RefusalCode::FieldOutOfRange, "video.engines_dir", " : pas un chemin de dossier");
   if (s.model.find('/') != std::string::npos || s.model.find('\\') != std::string::npos)
-    return refuse_key(RefusalCode::FieldOutOfRange, "image.model",
+    return refuse_key(RefusalCode::FieldOutOfRange, "upscaling.model",
                       std::format(" : « {} » n'est pas un nom de fichier", s.model));
   return s;
 }

@@ -88,7 +88,7 @@ TEST_CASE("Le grain AV1 se garde dans play.toml, borné de 0 à 100 %, en direct
   const auto back = parse_settings(format_settings(s));
   REQUIRE(back);
   CHECK(back->grain == 60);
-  CHECK_FALSE(parse_settings("[picture]\ngrain = 150\n"));
+  CHECK_FALSE(parse_settings("[upscaling]\nfilm_grain = 150\n"));
   CHECK(parse_settings("")->grain == 100);  // un ancien play.toml : le grain de l'encodeur
   const PlaySettings running;
   CHECK(change_between(running, s, true).cost == ChangeCost::Live);
@@ -100,7 +100,7 @@ TEST_CASE("La netteté se garde dans play.toml, bornée de 0 à 100 %, en direct
   const auto back = parse_settings(format_settings(s));
   REQUIRE(back);
   CHECK(back->sharpness == 40);
-  CHECK_FALSE(parse_settings("[picture]\nsharpness = 150\n"));
+  CHECK_FALSE(parse_settings("[upscaling]\nsharpness = 150\n"));
   CHECK(parse_settings("")->sharpness == 0);
   const PlaySettings running;
   CHECK(change_between(running, s, true).cost == ChangeCost::Live);
@@ -131,19 +131,9 @@ TEST_CASE("Le mode HDR n'est plus un réglage : seul le pic se lit, les fichiers
   CHECK(written.find("[rtx_hdr]") == std::string::npos);
   CHECK(written.find("engine = \"adaptive\"") == std::string::npos);
   CHECK_FALSE(parse_settings(written)->hdr_native);  // jamais écrit dans play.toml
-  // Un play.toml d'avant : section rtx_hdr, seul son pic compte.
-  const auto rtx = parse_settings("[rtx_hdr]\nenabled = true\ncontrast = 200\npeak = 700\n");
-  REQUIRE(rtx);
-  CHECK_FALSE(rtx->hdr_native);
-  CHECK(rtx->true_hdr_peak == 700);
-  // La nouvelle section l'emporte sur l'ancienne.
-  const auto both = parse_settings("[rtx_hdr]\npeak = 700\n[hdr]\npeak = 900\n");
-  REQUIRE(both);
-  CHECK(both->true_hdr_peak == 900);
 }
 
-TEST_CASE("Warp et SPAN : Auto passe après SPAN au-dessus de 1080p ; les fichiers d'avant",
-          "[app][settings]") {
+TEST_CASE("Warp et SPAN : Auto passe après SPAN au-dessus de 1080p", "[app][settings]") {
   CHECK(PlaySettings{}.span_order == SpanOrder::Auto);
   CHECK(PlaySettings{}.span_precision == PrecisionTier::Balanced);
   CHECK(PlaySettings{}.autoplay_next);  // P3.84
@@ -162,12 +152,7 @@ TEST_CASE("Warp et SPAN : Auto passe après SPAN au-dessus de 1080p ; les fichie
     s.span_order = order;
     CHECK(parse_settings(format_settings(s))->span_order == order);
   }
-  // warp_after_span = false, le défaut d'avant écrit partout, laisse Auto ; vrai donne Après.
-  CHECK(parse_settings("[interpolation]\nwarp_after_span = false\n")->span_order == SpanOrder::Auto);
-  CHECK(parse_settings("[interpolation]\nwarp_after_span = true\n")->span_order == SpanOrder::After);
-  CHECK(parse_settings("[interpolation]\nwarp_after_span = true\nspan_order = \"before\"\n")->span_order ==
-        SpanOrder::Before);
-  CHECK_FALSE(parse_settings("[interpolation]\nspan_order = \"milieu\"\n"));
+  CHECK_FALSE(parse_settings("[interpolation]\nwarp_order = \"milieu\"\n"));
 }
 
 TEST_CASE("Grade : plus de préréglages, les clés retirées sont ignorées", "[app][settings]") {
@@ -176,16 +161,18 @@ TEST_CASE("Grade : plus de préréglages, les clés retirées sont ignorées", "
   CHECK(defaults.grade_values.shadows == 0.50);
   // preset, gamut_p3, vibrance, adaptive : des clés d'avant, lues sans effet.
   const auto old = parse_settings(
-      "[grade]\npreset = \"naturel\"\nshadows = 0.7\ngamut_p3 = true\nvibrance = 0.4\nadaptive = true\n");
+      "[grade]\npreset = \"naturel\"\ngamut_p3 = true\nvibrance = 0.4\nadaptive = "
+      "true\n[colors]\ndeep_blacks = 0.7\n");
   REQUIRE(old);
   CHECK(old->grade_values.shadows == 0.7);  // le préréglage ne réécrit plus les valeurs
   CHECK(*parse_settings(format_settings(*old)) == *old);
   CHECK(parse_settings("[grade]\npreset = \"criard\"\n"));
-  CHECK_FALSE(parse_settings("[grade]\noled_black = \"peut-etre\"\n"));
-  CHECK_FALSE(parse_settings("[grade]\noled_black_steps = 20.0\n"));
+  CHECK_FALSE(parse_settings("[video]\ntrue_black = \"peut-etre\"\n"));
+  CHECK_FALSE(parse_settings("[video]\ntrue_black_threshold = 20.0\n"));
   CHECK(defaults.oled_black == OledBlack::Auto);
-  CHECK(parse_settings("[grade]\npreset = \"perso\"\nshadows = 2.0\n").error().detail.find("shadows") !=
-        std::string::npos);
+  CHECK(parse_settings("[grade]\npreset = \"perso\"\n[colors]\ndeep_blacks = 2.0\n")
+            .error()
+            .detail.find("shadows") != std::string::npos);
 }
 
 TEST_CASE("Une clé absente garde son défaut, une clé inconnue est ignorée", "[app][settings]") {
@@ -210,49 +197,47 @@ TEST_CASE("Hors plage, type faux ou TOML invalide : refus nommé", "[app][settin
   REQUIRE_FALSE(out);
   CHECK(out.error().code == RefusalCode::FieldOutOfRange);
   CHECK(out.error().detail.find("audio.delay_ms") != std::string::npos);
-  const auto peak = parse_settings("[rtx_hdr]\npeak = 300\n");
+  const auto peak = parse_settings("[hdr]\npeak = 300\n");
   REQUIRE_FALSE(peak);
   CHECK(peak.error().detail.find("hdr.peak") != std::string::npos);
-  const auto type = parse_settings("[interpolation]\nrife = \"trois\"\n");
+  const auto type = parse_settings("[interpolation]\nfactor = \"trois\"\n");
   REQUIRE_FALSE(type);
   CHECK(type.error().code == RefusalCode::FieldType);
-  CHECK(type.error().detail == "interpolation.rife");
-  const auto quarter = parse_settings("[interpolation]\nrife = 1.25\n");
+  CHECK(type.error().detail == "interpolation.factor");
+  const auto quarter = parse_settings("[interpolation]\nfactor = 1.25\n");
   REQUIRE_FALSE(quarter);
   CHECK(quarter.error().code == RefusalCode::FieldOutOfRange);
-  const auto half = parse_settings("[interpolation]\nrife = 1.5\n");
+  const auto half = parse_settings("[interpolation]\nfactor = 1.5\n");
   REQUIRE(half);
   CHECK(factor_of(*half) == Factor{.num = 3, .den = 2});
   CHECK(parse_settings(format_settings(*half)).value().rife_factor_den == 2);
-  const auto filter = parse_settings("[image]\ndownscale = \"lanczos\"\n");
+  const auto filter = parse_settings("[upscaling]\ndownscaler = \"lanczos\"\n");
   REQUIRE_FALSE(filter);
   CHECK(filter.error().code == RefusalCode::FieldOutOfRange);
-  const auto path = parse_settings("[image]\nmodel = \"../x.onnx\"\n");
+  const auto path = parse_settings("[upscaling]\nmodel = \"../x.onnx\"\n");
   REQUIRE_FALSE(path);
-  CHECK(parse_settings("[subtitles]\nscale = 3.0\n").error().detail.find("subtitles.scale") !=
+  CHECK(parse_settings("[languages]\nsubtitle_size = 3.0\n").error().detail.find("languages.subtitle_size") !=
         std::string::npos);
-  // L'ancien format (deux listes) devient deux préférences.
-  const auto languages =
-      parse_settings("[audio]\nlanguages = [\"eng\", \"jpn\"]\n[subtitles]\nlanguages = [\"fre\"]\n");
-  REQUIRE(languages);
-  CHECK(languages->language_presets ==
-        std::vector<kirari::media::LanguagePreset>{{"eng", "fre"}, {"jpn", ""}});
-  const auto written =
-      parse_settings("[languages]\naudio_1 = \"jpn\"\nsubtitles_1 = \"fre\"\naudio_2 = \"fre\"\n");
-  REQUIRE(written);
-  // Les deux préférences par défaut d'avant le choix simple : la VO sous-titrée en français, refaite.
-  CHECK(written->language_version == LanguageVersion::Original);
-  CHECK(written->own_language == "fre");
-  CHECK(written->language_presets == language_presets_for("fre", LanguageVersion::Original));
-  const auto dubbed = parse_settings("[languages]\nown = \"ger\"\nversion = \"dubbed\"\naudio_1 = \"jpn\"\n");
+  // Hors de Custom, les préférences se refont depuis la langue et la version ; en Custom, la liste du
+  // fichier.
+  const auto custom = parse_settings(
+      "[languages]\nown = \"fre\"\nversion = \"custom\"\n"
+      "presets = [{ audio = \"jpn\", subtitles = \"fre\" }, { audio = \"fre\", subtitles = \"\" }]\n");
+  REQUIRE(custom);
+  CHECK(custom->language_presets == std::vector<kirari::media::LanguagePreset>{{"jpn", "fre"}, {"fre", ""}});
+  CHECK(parse_settings(format_settings(*custom)).value() == *custom);
+  const auto dubbed = parse_settings(
+      "[languages]\nown = \"ger\"\nversion = \"dubbed\"\npresets = [{ audio = \"jpn\", subtitles = \"\" "
+      "}]\n");
   REQUIRE(dubbed);
   CHECK(dubbed->language_presets == language_presets_for("ger", LanguageVersion::Dubbed));
   CHECK(parse_settings(format_settings(*dubbed)).value() == *dubbed);
   CHECK(parse_settings("[languages]\nversion = \"vf\"\n").error().code == RefusalCode::FieldOutOfRange);
-  CHECK(parse_settings("[languages]\naudio_1 = 3\n").error().code == RefusalCode::FieldType);
-  CHECK(parse_settings("[languages]\naudio_1 = \"fr/../x\"\n").error().code == RefusalCode::FieldOutOfRange);
-  CHECK(parse_settings("[subtitles]\nlanguages = \"fre\"\n").error().code == RefusalCode::FieldType);
-  const auto broken = parse_settings("[image\n");
+  CHECK(parse_settings("[languages]\npresets = 3\n").error().code == RefusalCode::FieldType);
+  CHECK(parse_settings("[languages]\nversion = \"custom\"\npresets = [{ audio = \"fr/../x\" }]\n")
+            .error()
+            .code == RefusalCode::FieldOutOfRange);
+  const auto broken = parse_settings("[video\n");
   REQUIRE_FALSE(broken);
   CHECK(broken.error().code == RefusalCode::ProfileUnreadable);
 }
@@ -279,7 +264,7 @@ TEST_CASE("le lecteur stable ne reprend jamais le SPAN FP8 d'un ancien play.toml
   saved.span_precision = PrecisionTier::Performance;
   // Un ancien play.toml qui demandait les blocs FP8 natifs : la clé retirée est ignorée.
   std::string text = format_settings(saved);
-  text.insert(text.find("[experimental]\n") + 15, "span_fp8_native_blocks = true\n");
+  text.insert(text.find("[upscaling]\n") + 12, "span_fp8_native_blocks = true\n");
   const auto reloaded = parse_settings(text);
   REQUIRE(reloaded);
   // La compatibilité du TOML reste ; c'est la politique d'exécution qui neutralise ses anciens choix.
@@ -517,13 +502,13 @@ TEST_CASE("crans de précision : play.toml ; les clés de GMFSS d'avant se lisen
   CHECK(format_settings(s).find("gmfss_quality") == std::string::npos);
   CHECK(format_settings(s).find("gmfss_precision") == std::string::npos);
   const auto legacy = parse_settings(
-      "version = 1\n[interpolation]\ngmfss_quality = true\ngmfss_fused = true\ngmfss_precision = "
+      "version = 2\n[interpolation]\ngmfss_quality = true\ngmfss_fused = true\ngmfss_precision = "
       "\"quality\"\n");
   REQUIRE(legacy);
   CHECK(legacy->motion_precision == PrecisionTier::Balanced);
   // Un cran inconnu est refusé, sans changer les autres réglages.
-  CHECK_FALSE(parse_settings("version = 1\n[image]\nspan_precision = \"fp4\"\n"));
-  CHECK_FALSE(parse_settings("version = 1\n[interpolation]\nmotion_precision = 3\n"));
+  CHECK_FALSE(parse_settings("version = 2\n[upscaling]\nprecision = \"fp4\"\n"));
+  CHECK_FALSE(parse_settings("version = 2\n[interpolation]\nprecision = 3\n"));
 }
 
 TEST_CASE("TierSupport : Équilibre toujours, les autres selon les graphes", "[app][settings]") {
@@ -541,17 +526,14 @@ TEST_CASE("TierSupport : Équilibre toujours, les autres selon les graphes", "[a
 }
 
 TEST_CASE("mises à jour : mode et fréquence lus et écrits par leur nom (P5.29)", "[settings]") {
-  // Un play.toml d'avant la simple notification : « auto » se lit « notify », le canal est ignoré.
-  const auto read =
-      parse_settings("[updates]\nmode = \"auto\"\nchannel = \"preview\"\nfrequency = \"weekly\"\n");
+  const auto read = parse_settings("[general]\nupdate_mode = \"notify\"\nupdate_frequency = \"weekly\"\n");
   REQUIRE(read);
   CHECK(read->update_mode == UpdateMode::Notify);
   CHECK(read->update_frequency == UpdateFrequency::Weekly);
   const std::string written = format_settings(*read);
-  CHECK(written.find("channel") == std::string::npos);
   CHECK(parse_settings(written)->update_frequency == UpdateFrequency::Weekly);
-  CHECK(parse_settings("[updates]\nmode = \"never\"\n")->update_mode == UpdateMode::Never);
-  CHECK_FALSE(parse_settings("[updates]\nfrequency = \"hourly\"\n"));
+  CHECK(parse_settings("[general]\nupdate_mode = \"never\"\n")->update_mode == UpdateMode::Never);
+  CHECK_FALSE(parse_settings("[general]\nupdate_frequency = \"hourly\"\n"));
 }
 
 }  // namespace
@@ -577,7 +559,7 @@ TEST_CASE("audio : l'appareil fait l'aller-retour, les anciennes clés du son so
   CHECK(read->audio_device == "Casque USB");
   // Le traitement du son a été retiré : un play.toml d'avant se relit sans perdre le reste.
   const auto old = parse_settings(
-      "version = 1\n[audio]\ndevice = \"A\"\nlistening = \"headphones\"\nprofile = \"night\"\n"
+      "version = 2\n[audio]\ndevice = \"A\"\nlistening = \"headphones\"\nprofile = \"night\"\n"
       "anime_sound = \"strong\"\nhrir = \"bundled:atmos\"\n");
   REQUIRE(old);
   CHECK(old->audio_device == "A");
@@ -610,7 +592,7 @@ TEST_CASE("play.toml garde le plafond du mode auto et refuse un plafond absurde"
   using namespace kirari::app::play;
   PlaySettings s;
   CHECK(s.auto_cap == 0);  // maximum : l'écran
-  CHECK(parse_settings("version = 1\n")->auto_cap == 0);
+  CHECK(parse_settings("version = 2\n")->auto_cap == 0);
   s.auto_cap = 120;
   const auto read = parse_settings(format_settings(s));
   REQUIRE(read);
@@ -632,12 +614,12 @@ TEST_CASE("play.toml : l'ancien mode d'Auto se relit sans erreur et n'est plus �
   using namespace kirari::app::play;
   // Un ancien play.toml qui choisissait l'Auto Stable à paliers (« recommande ») : lu sans erreur, l'Auto
   // reste l'Auto (Instantané) et la cadence garde son défaut (Stable, steady_pacing).
-  const auto old = parse_settings("version = 1\n[interpolation]\nauto = true\nauto_mode = \"recommande\"\n");
+  const auto old = parse_settings("version = 2\n[interpolation]\nauto = true\nauto_mode = \"recommande\"\n");
   REQUIRE(old);
   CHECK(old->rife_auto);
   CHECK(old->steady_pacing);
-  CHECK(parse_settings("version = 1\n[interpolation]\nauto_mode = \"libre\"\n").has_value());
-  CHECK(parse_settings("version = 1\n[interpolation]\nauto_mode = \"fou\"\n").has_value());
+  CHECK(parse_settings("version = 2\n[interpolation]\nauto_mode = \"libre\"\n").has_value());
+  CHECK(parse_settings("version = 2\n[interpolation]\nauto_mode = \"fou\"\n").has_value());
   CHECK(format_settings(PlaySettings{}).find("auto_mode") == std::string::npos);
 }
 
@@ -650,25 +632,13 @@ TEST_CASE("mode Rapide : instants par paire acceptés par chaque moteur", "[sett
   CHECK(free_instants_limit(MotionEngine::Apple) == 0);  // pas de tau arbitraire : Auto
 }
 
-TEST_CASE("play.toml : les clés de l'ancienne pile de LUT se lisent et ne sont plus écrites",
-          "[app][settings]") {
-  const auto old = kirari::app::play::parse_settings(
-      "[grade]\nlook = '../x.cube'\nlook_mix = 1.5\nlooks = ['a/b.cube']\nlooks_mix = [-0.1]\nlook_contrast "
-      "= 20\n");
-  REQUIRE(old.has_value());
-  CHECK(old->look_contrast == 20);
-  const std::string written = kirari::app::play::format_settings(kirari::app::play::PlaySettings{});
-  CHECK(written.find("look_mix") == std::string::npos);
-  CHECK(written.find("looks") == std::string::npos);
-}
-
 TEST_CASE("play.toml : le limiteur de flashs, activé par défaut et dans un fichier d'avant, se coupe",
           "[app][settings]") {
   CHECK(kirari::app::play::PlaySettings{}.flash_guard);
-  const auto old = kirari::app::play::parse_settings("[grade]\nlook_contrast = 20\n");
+  const auto old = kirari::app::play::parse_settings("[colors]\nlut_contrast = 20\n");
   REQUIRE(old.has_value());
   CHECK(old->flash_guard);
-  const auto off = kirari::app::play::parse_settings("[grade]\nflash_guard = false\n");
+  const auto off = kirari::app::play::parse_settings("[hdr]\nlimit_rapid_flashes = false\n");
   REQUIRE(off.has_value());
   CHECK_FALSE(off->flash_guard);
 }
@@ -678,7 +648,8 @@ TEST_CASE("play.toml : le look en une table et le grade avant le warp, sans clé
   // Toujours pris depuis novembre 2026 : les clés d'avant (look_table de la rc.12, look_one_table,
   // grade_before_warp), même éteintes, se lisent sans refus et ne sont plus écrites.
   const auto old = kirari::app::play::parse_settings(
-      "[grade]\nlook_table = false\nlook_one_table = false\ngrade_before_warp = false\nflash_guard = "
+      "[grade]\nlook_table = false\nlook_one_table = false\ngrade_before_warp = "
+      "false\n[hdr]\nlimit_rapid_flashes = "
       "false\n");
   REQUIRE(old.has_value());
   CHECK_FALSE(old->flash_guard);
@@ -690,10 +661,10 @@ TEST_CASE("play.toml : le look en une table et le grade avant le warp, sans clé
 TEST_CASE("play.toml : la peau des visages, éteinte par défaut et dans un fichier d'avant, s'allume",
           "[app][settings]") {
   CHECK_FALSE(kirari::app::play::PlaySettings{}.face_skin);
-  const auto old = kirari::app::play::parse_settings("[grade]\nflash_guard = true\n");
+  const auto old = kirari::app::play::parse_settings("[hdr]\nlimit_rapid_flashes = true\n");
   REQUIRE(old.has_value());
   CHECK_FALSE(old->face_skin);
-  const auto on = kirari::app::play::parse_settings("[grade]\nface_skin = true\n");
+  const auto on = kirari::app::play::parse_settings("[hdr]\nskin_from_faces = true\n");
   REQUIRE(on.has_value());
   CHECK(on->face_skin);
 }
@@ -704,7 +675,7 @@ TEST_CASE("play.toml : blanc des surfaces à 60 %, ancienne clé ignorée, born�
   const auto before = kirari::app::play::parse_settings("[grade]\nsurface_white = 70\n");
   REQUIRE(before.has_value());
   CHECK(before->surface_white == 60);
-  const auto lower = kirari::app::play::parse_settings("[grade]\nsurface_level = 40\n");
+  const auto lower = kirari::app::play::parse_settings("[hdr]\nsurface_white = 40\n");
   REQUIRE(lower.has_value());
   CHECK(lower->surface_white == 40);
   kirari::app::play::PlaySettings s;
@@ -720,7 +691,8 @@ TEST_CASE("play.toml : une version plus récente garde ses clés à la réécrit
   const std::filesystem::path path = std::filesystem::temp_directory_path() / "kirari-play-future.toml";
   {
     std::ofstream out(path, std::ios::binary | std::ios::trunc);
-    out << "version = 2\nfuture_option = 7\n[image]\nupscale = false\nfuture_filter = \"x\"\n[nouveau]\na = "
+    out << "version = 2\nfuture_option = 7\n[upscaling]\nenabled = false\n[image]\nfuture_filter = "
+           "\"x\"\n[nouveau]\na = "
            "1\n";
   }
   auto loaded = kirari::app::play::load_settings(path);
@@ -775,7 +747,7 @@ TEST_CASE("Délai audio mémorisé par appareil, relu de play.toml (P2.7)", "[ap
 
 TEST_CASE("Smooth Motion retiré : un ancien play.toml qui l'allumait se relit", "[app][settings]") {
   using namespace kirari::app::play;
-  const auto old = parse_settings("version = 1\n[interpolation]\nrife = 3\nsmooth_motion = true\n");
+  const auto old = parse_settings("version = 2\n[interpolation]\nfactor = 3\nsmooth_motion = true\n");
   REQUIRE(old);
   CHECK(old->rife_factor == 3);
   CHECK(format_settings(*old).find("smooth_motion") == std::string::npos);
@@ -785,7 +757,7 @@ TEST_CASE("Warp compact et splats directs retirés des essais : un ancien play.t
           "[app][settings]") {
   using namespace kirari::app::play;
   const auto old = parse_settings(
-      "version = 1\n[interpolation]\nrife = 3\n[experimental]\npacked_warp = true\n"
+      "version = 2\n[interpolation]\nfactor = 3\n[experimental]\npacked_warp = true\n"
       "gmfss_direct_splats = true\n");
   REQUIRE(old);
   CHECK(old->rife_factor == 3);

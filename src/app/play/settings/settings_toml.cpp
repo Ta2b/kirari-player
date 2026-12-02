@@ -1,5 +1,5 @@
 // Le fichier play.toml des réglages : lecture (parse_settings, load_settings) et écriture (save_settings) ;
-// la mise en forme (format_settings) est dans settings_format.cpp. Les valeurs lues passent par validate()
+// la mise en forme (format_settings) est dans settings_schema.cpp. Les valeurs lues passent par validate()
 // (settings.cpp).
 #include <algorithm>
 #include <array>
@@ -27,6 +27,7 @@
 #include "app/play/settings/invalid_copies.h"
 #include "app/play/settings/settings.h"
 #include "app/play/settings/settings_refuse.h"
+#include "app/play/settings/settings_schema_toml.h"
 #include "app/play/settings/settings_toml_lenient.h"
 #include "chain/plan/auto_config.h"
 #include "chain/plan/interp_retired.h"
@@ -40,190 +41,8 @@
 #include <toml++-kirari/toml.hpp>
 
 namespace kirari::app::play {
-namespace {
-
-// --- Lecture des valeurs ---
-
-// Lit table[key] s'il existe, du type de out (entier, booléen, réel, texte) ; FieldType sinon.
-template <class T>
-std::expected<void, Refusal> read(const toml::table& table, std::string_view section, std::string_view key,
-                                  T& out) {
-  const toml::node* node = table.get(key);
-  if (node == nullptr) return {};
-  if constexpr (std::is_same_v<T, bool>) {
-    if (auto v = node->value_exact<bool>()) {
-      out = *v;
-      return {};
-    }
-  } else if constexpr (std::is_same_v<T, int>) {
-    if (auto v = node->value_exact<std::int64_t>(); v && *v >= INT32_MIN && *v <= INT32_MAX) {
-      out = static_cast<int>(*v);
-      return {};
-    }
-  } else if constexpr (std::is_same_v<T, float>) {
-    if (auto v = node->value<double>()) {  // « 1 » se lit comme 1.0
-      out = static_cast<float>(*v);
-      return {};
-    }
-  } else if constexpr (std::is_same_v<T, double>) {
-    if (auto v = node->value<double>()) {
-      out = *v;
-      return {};
-    }
-  } else {
-    if (auto v = node->value_exact<std::string>()) {
-      out = *v;
-      return {};
-    }
-  }
-  return refuse_key(RefusalCode::FieldType, std::format("{}.{}", section, key));
-}
-
-// Un énuméré lu par son nom (name(valeur)) : la valeur du texte, ou FieldOutOfRange pour un autre. Les noms
-// retirés (retired) donnent retired_as sans plainte.
-template <class E>
-std::expected<void, Refusal> read_named(const toml::table& table, std::string_view section,
-                                        std::string_view key, E& out, int count,
-                                        std::span<const std::string_view> retired = {}, E retired_as = E{}) {
-  std::string text(name(out));
-  if (auto ok = read(table, section, key, text); !ok) return ok;
-  if (std::ranges::contains(retired, text)) {
-    out = retired_as;
-    return {};
-  }
-  for (int i = 0; i < count; ++i) {
-    if (name(static_cast<E>(i)) == text) {
-      out = static_cast<E>(i);
-      return {};
-    }
-  }
-  return refuse_key(RefusalCode::FieldOutOfRange, std::format("{}.{}", section, key),
-                    std::format(" : « {} »", text));
-}
-
-// [languages] : audio_N et subtitles_N (N de 1 à kLanguagePresets ; un ancien fichier n'en a que deux), la
-// langue de l'utilisateur (own) et la version (version). Hors de Custom, les préférences se refont depuis own
-// et version. Sans version (avant le choix simple) : les deux préférences par défaut d'alors se lisent comme
-// l'originale dans leur langue, d'autres préférences comme Custom.
-void read_languages(const toml::table& table, PlaySettings& s,
-                    std::vector<std::expected<void, Refusal>>& reads) {
-  // Une clé absente (ou écartée par la lecture tolérante) vaut vide : selon le fichier, ou aucun sous-titre.
-  std::vector<media::LanguagePreset> presets(limits::kLanguagePresets);
-  std::size_t count = 0;
-  for (std::size_t i = 0; i < limits::kLanguagePresets; ++i) {
-    const std::string audio = std::format("audio_{}", i + 1);
-    const std::string subtitles = std::format("subtitles_{}", i + 1);
-    if (table.contains(audio) || table.contains(subtitles)) count = i + 1;
-    reads.push_back(read(table, "languages", audio, presets[i].audio));
-    reads.push_back(read(table, "languages", subtitles, presets[i].subtitles));
-  }
-  if (count > 0) {
-    presets.resize(std::max<std::size_t>(count, 2));  // un ancien fichier les écrit toujours par deux
-    s.language_presets = std::move(presets);
-  }
-  reads.push_back(read(table, "languages", "own", s.own_language));
-  std::string version;
-  reads.push_back(read(table, "languages", "version", version));
-  if (!version.empty()) {
-    const std::optional<LanguageVersion> known = version_from_name(version);
-    if (!known) {
-      reads.emplace_back(
-          refuse_key(RefusalCode::FieldOutOfRange, "languages.version", std::format(" : « {} »", version)));
-      return;
-    }
-    s.language_version = *known;
-  } else if (count > 0) {
-    const std::optional<std::string> legacy = legacy_default_language(s.language_presets);
-    s.language_version = legacy ? LanguageVersion::Original : LanguageVersion::Custom;
-    if (legacy) s.own_language = *legacy;
-  }
-  if (s.language_version != LanguageVersion::Custom)
-    s.language_presets = language_presets_for(s.own_language, s.language_version);
-}
-
-// L'ancienne liste de langues : un tableau de balises (« ["fre", "eng"] ») ; FieldType sinon.
-std::expected<void, Refusal> read_legacy_languages(const toml::table& table, std::string_view section,
-                                                   std::vector<std::string>& out) {
-  const toml::node* node = table.get("languages");
-  if (node == nullptr) return {};
-  const toml::array* list = node->as_array();
-  if (list == nullptr) return refuse_key(RefusalCode::FieldType, std::format("{}.languages", section));
-  std::vector<std::string> languages;
-  for (const toml::node& item : *list) {
-    const std::optional<std::string> tag = item.value_exact<std::string>();
-    if (!tag) return refuse_key(RefusalCode::FieldType, std::format("{}.languages", section));
-    languages.push_back(*tag);
-  }
-  out = std::move(languages);
-  return {};
-}
-
-// auto_off, « Couper l'interpolation si la carte ne suit pas », cochée dans un fichier d'avant elle.
-// interpolation.auto_mode (« recommande », l'ancien Auto Stable à paliers, ou « libre ») est ignorée :
-// l'Auto n'a qu'un mode, Instantané (ADR 0003).
-void read_auto_mode(const toml::table& table, PlaySettings& s,
-                    std::vector<std::expected<void, Refusal>>& reads) {
-  reads.push_back(read(table, "interpolation", "auto_off", s.auto_off));
-}
-
-// Les essais RIFE et le demi-flot de GMFSS.
-void read_motion_trials(const toml::table& table, PlaySettings& s,
-                        std::vector<std::expected<void, Refusal>>& reads) {
-  reads.push_back(read(table, "interpolation", "pair_scale", s.pair_scale));
-  reads.push_back(read(table, "interpolation", "strong_middle", s.strong_middle));
-  reads.push_back(read(table, "interpolation", "motion_720p", s.motion_720p));
-  reads.push_back(read(table, "interpolation", "gmfss_half_flow", s.gmfss_half_flow));
-}
-
-// Flux optique des RTX et GMFSS base retirés : RIFE ; « gmfss_union » : GMFSS seul.
-void read_motion_engine(const toml::table& table, PlaySettings& s,
-                        std::vector<std::expected<void, Refusal>>& reads) {
-  constexpr std::array<std::string_view, 2> kRetiredMotion{"optical_flow", "gmfss"};
-  reads.push_back(read_named(table, "interpolation", "engine", s.motion_engine, kMotionEngineCount,
-                             kRetiredMotion, MotionEngine::Rife));
-  // Ancien RIFE + GMFSS : RIFE 4.25 seul, même si le fichier nommait un autre modèle RIFE.
-  // L'ancien GMFSS union hybride reste GMFSS, seul. Toutes ses autres clés sont ignorées.
-  if (s.motion_engine == MotionEngine::Rife && table["gmfss_middle"].value_or(false))
-    s.rife_model = kRife425File;
-}
-
-// interpolation.rife : un entier (×3), ou un réel en moitié (×1.5).
-std::expected<void, Refusal> read_factor(const toml::table& table, PlaySettings& s) {
-  const toml::node* node = table.get("rife");
-  if (node == nullptr) return {};
-  if (auto whole = node->value_exact<std::int64_t>(); whole && *whole >= INT32_MIN && *whole <= INT32_MAX) {
-    s.rife_factor = static_cast<int>(*whole);
-    s.rife_factor_den = 1;
-    return {};
-  }
-  if (auto real = node->value_exact<double>()) {
-    const double halves = *real * 2.0;
-    if (halves != std::floor(halves) || halves < 0.0 || halves > 1000.0) {
-      return refuse_key(RefusalCode::FieldOutOfRange, "interpolation.rife",
-                        std::format(" : {} n'est pas une moitié", *real));
-    }
-    const int count = static_cast<int>(halves);
-    s.rife_factor = count % 2 == 0 ? count / 2 : count;
-    s.rife_factor_den = count % 2 == 0 ? 1 : 2;
-    return {};
-  }
-  return refuse_key(RefusalCode::FieldType, "interpolation.rife");
-}
-
-const toml::table* section(const toml::table& root, std::string_view name) {
-  const toml::node* node = root.get(name);
-  return node != nullptr ? node->as_table() : nullptr;
-}
-
-}  // namespace
 
 // --- Lecture de play.toml ---
-
-namespace {
-
-std::expected<PlaySettings, Refusal> settings_from_table(const toml::table& root);
-
-}  // namespace
 
 std::expected<PlaySettings, Refusal> parse_settings(std::string_view toml_text) {
   toml::parse_result parsed = toml::parse(toml_text);
@@ -234,233 +53,6 @@ std::expected<PlaySettings, Refusal> parse_settings(std::string_view toml_text) 
   }
   return settings_from_table(parsed.table());
 }
-
-namespace {
-
-// [engines] ; fast_precision, absente d'un fichier d'avant elle, reste cochée.
-void read_engines(const toml::table& engines, PlaySettings& s,
-                  std::vector<std::expected<void, Refusal>>& reads) {
-  reads.push_back(read(engines, "engines", "install_dir", s.engines_dir));
-  reads.push_back(read(engines, "engines", "gpu", s.gpu));
-  reads.push_back(read(engines, "engines", "fast_precision", s.fast_precision));
-}
-
-// [updates], lu par son nom (P5.29) ; un nom inconnu refuse la clé.
-void read_updates(const toml::table& updates, PlaySettings& s,
-                  std::vector<std::expected<void, Refusal>>& reads) {
-  const auto choice = [&](std::string_view key, auto& value, const auto& names) {
-    std::string text(name(value));
-    reads.push_back(read(updates, "updates", key, text));
-    using Choice = std::remove_reference_t<decltype(value)>;
-    if (const auto known = choice_named<Choice>(names, text))
-      value = *known;
-    else
-      reads.emplace_back(refuse_key(RefusalCode::FieldOutOfRange, std::format("updates.{}", key),
-                                    std::format(" : « {} »", text)));
-  };
-  // « auto », d'avant la simple notification, se lit « notify » ; channel (canal Préversions retiré) est
-  // ignoré.
-  if (updates["mode"].value_or(std::string()) == "auto")
-    s.update_mode = UpdateMode::Notify;
-  else
-    choice("mode", s.update_mode, kUpdateModeNames);
-  choice("frequency", s.update_frequency, kUpdateFrequencyNames);
-}
-
-// [grade] : le grade, la pile de LUT, le limiteur de flashs et le vrai noir.
-void read_grade(const toml::table& grade, PlaySettings& s, std::vector<std::expected<void, Refusal>>& reads) {
-  std::string preset;  // l'ancienne clé « preset » : lue, puis ignorée
-  render::GradeSettings& v = s.grade_values;
-  reads.push_back(read(grade, "grade", "enabled", s.grade));
-  reads.push_back(read(grade, "grade", "preset", preset));
-  reads.push_back(read(grade, "grade", "shadows", v.shadows));
-  reads.push_back(read(grade, "grade", "highlights_rtx", v.highlights_rtx));
-  reads.push_back(read(grade, "grade", "area_rtx", v.area_rtx));
-  reads.push_back(read(grade, "grade", "look_contrast", s.look_contrast));
-  reads.push_back(read(grade, "grade", "look_highlight", s.look_highlight));
-  reads.push_back(read(grade, "grade", "flash_guard", s.flash_guard));
-  reads.push_back(read(grade, "grade", "face_skin", s.face_skin));
-  reads.push_back(read(grade, "grade", "surface_level", s.surface_white));
-  reads.push_back(read(grade, "grade", "anime_contrast", v.anime_contrast));
-  reads.push_back(read(grade, "grade", "anime_saturation", v.anime_saturation));
-  reads.push_back(read(grade, "grade", "anime_highlights", v.anime_highlights));
-  reads.push_back(read_named(grade, "grade", "oled_black", s.oled_black, kOledBlackCount));
-  reads.push_back(read(grade, "grade", "oled_black_steps", s.oled_black_steps));
-  // Le grade n'a pas de préréglage : les valeurs du fichier font foi.
-  // Écrits au centième (format_settings) : relus au centième, la réécriture rend les mêmes réglages.
-  const auto hundredth = [](double& x) { x = std::round(x * 100.0) / 100.0; };
-  for (double* x : {&v.shadows, &v.highlights_rtx, &v.area_rtx, &s.oled_black_steps}) hundredth(*x);
-}
-
-void read_experimental(const toml::table& root, ExperimentalSettings& t,
-                       std::vector<std::expected<void, Refusal>>& reads) {
-  const auto* section_table = section(root, "experimental");
-  if (section_table == nullptr) return;
-  const auto& table = *section_table;
-  reads.push_back(read(table, "experimental", "sharp1_winograd", t.sharp1_winograd));
-  reads.push_back(read(table, "experimental", "rife_cuda_direct", t.rife_cuda_direct));
-  reads.push_back(read(table, "experimental", "drba_native_tail", t.drba_native_tail));
-  reads.push_back(read(table, "experimental", "gmfss_folded_tail", t.gmfss_folded_tail));
-  reads.push_back(read(table, "experimental", "gmflow_fast", t.gmflow_fast));
-  reads.push_back(read(table, "experimental", "pose_field", t.pose_field));
-  // span_fp8_native_blocks, nvof_layer_guard et les autres essais retirés : clés ignorées (la recherche des
-  // blocs FP8 passe par --span-fp8-native-blocks au banc, jamais par play.toml).
-  reads.push_back(read(table, "experimental", "effect_glow", t.effect_glow));
-}
-
-// La table [image] : l'agrandissement et la stabilisation temporelle.
-void read_image(const toml::table& image, PlaySettings& s, std::vector<std::expected<void, Refusal>>& reads) {
-  reads.push_back(read(image, "image", "upscale", s.upscale));
-  reads.push_back(read(image, "image", "restore_lines", s.restore_lines));
-  reads.push_back(read(image, "image", "model", s.model));
-  reads.push_back(read(image, "image", "work_height", s.work_height));
-  reads.push_back(read_named(image, "image", "downscale", s.downscale, kDownscaleCount));
-  reads.push_back(read_named(image, "image", "span_precision", s.span_precision, kPrecisionTierCount));
-  reads.push_back(read_named(image, "image", "temporal_fix", s.temporal_fix, kTemporalFixCount));
-  reads.push_back(read(image, "image", "temporal_fix_full", s.temporal_fix_full));
-}
-
-// NOLINTNEXTLINE(readability-function-cognitive-complexity,readability-function-size)
-std::expected<PlaySettings, Refusal> settings_from_table(const toml::table& root) {
-  PlaySettings s;
-  std::vector<std::string> legacy_audio;
-  std::vector<std::string> legacy_subtitles;
-  std::vector<std::expected<void, Refusal>> reads;
-  const toml::table* automatic = section(root, "auto");
-  if (automatic == nullptr && !root.empty()) s.preset = Preset::Custom;  // play.toml d'avant [auto]
-  if (automatic != nullptr) {
-    std::string preset(key(s.preset));
-    reads.push_back(read(*automatic, "auto", "preset", preset));
-    if (const auto found = preset_from_key(preset)) {
-      s.preset = *found;
-    } else {
-      reads.emplace_back(
-          refuse_key(RefusalCode::FieldOutOfRange, "auto.preset", std::format(" : « {} »", preset)));
-    }
-  }
-  if (const toml::table* image = section(root, "image")) read_image(*image, s, reads);
-  read_experimental(root, s.experimental, reads);
-  if (const toml::table* interpolation = section(root, "interpolation")) {
-    reads.push_back(read_factor(*interpolation, s));
-    reads.push_back(read(*interpolation, "interpolation", "model", s.rife_model));
-    reads.push_back(read(*interpolation, "interpolation", "keep_poses", s.keep_poses));
-    reads.push_back(read(*interpolation, "interpolation", "steady_pacing", s.steady_pacing));
-    reads.push_back(read(*interpolation, "interpolation", "smooth_drawings", s.smooth_drawings));
-    // layers et background_plate : expériences NVOF, clés retirées.
-    read_motion_trials(*interpolation, s, reads);
-    reads.push_back(read(*interpolation, "interpolation", "rife_fused", s.rife_fused));
-    reads.push_back(read(*interpolation, "interpolation", "cubic_warp", s.cubic_warp));
-    reads.push_back(read(*interpolation, "interpolation", "pan_lock", s.pan_lock));
-    reads.push_back(read(*interpolation, "interpolation", "drba_fused", s.drba_fused));
-    // gmfss_fused, gmfss_quality et gmfss_precision : GMFSS retiré (0.10.0), clés ignorées.
-    reads.push_back(read_named(*interpolation, "interpolation", "motion_precision", s.motion_precision,
-                               kPrecisionTierCount));
-    reads.push_back(read(*interpolation, "interpolation", "auto", s.rife_auto));
-    reads.push_back(read(*interpolation, "interpolation", "auto_cap", s.auto_cap));
-    read_auto_mode(*interpolation, s, reads);
-    // span_order ; les fichiers d'avant portent warp_after_span, qui ne compte que s'il est vrai (faux
-    // était le défaut, écrit partout : il laisse Auto).
-    bool legacy_after = false;
-    reads.push_back(read(*interpolation, "interpolation", "warp_after_span", legacy_after));
-    if (legacy_after) s.span_order = SpanOrder::After;
-    reads.push_back(read_named(*interpolation, "interpolation", "span_order", s.span_order, kSpanOrderCount));
-    read_motion_engine(*interpolation, s, reads);
-  }
-  // Le pic du grade HDR et la sortie voulue ; hdr.engine, rtx_hdr (sauf son pic) et le HDR adaptatif :
-  // ignorés.
-  if (const toml::table* hdr = section(root, "hdr")) {
-    reads.push_back(read(*hdr, "hdr", "peak", s.true_hdr_peak));
-    reads.push_back(read_named(*hdr, "hdr", "output", s.hdr_mode, kHdrModeCount));
-  } else if (const toml::table* rtx = section(root, "rtx_hdr")) {
-    reads.push_back(read(*rtx, "rtx_hdr", "peak", s.true_hdr_peak));
-  }
-  if (const toml::table* audio = section(root, "audio")) {
-    reads.push_back(read(*audio, "audio", "delay_ms", s.audio_delay_ms));
-    reads.push_back(read(*audio, "audio", "volume", s.volume));
-    reads.push_back(read(*audio, "audio", "device", s.audio_device));
-    if (const toml::table* delays = (*audio)["delays"].as_table()) {  // une entrée fautive est écartée seule
-      for (const auto& [device, value] : *delays) {
-        const auto ms = value.value_exact<std::int64_t>();
-        if (ms && *ms >= limits::kAudioDelayMs.lo && *ms <= limits::kAudioDelayMs.hi)
-          s.audio_device_delays_ms[std::string(device.str())] = static_cast<int>(*ms);
-      }
-    }
-    // listening, faithful, profile, anime, hrir… : le traitement du son retiré, ces clés sont ignorées.
-    reads.push_back(read_legacy_languages(*audio, "audio", legacy_audio));
-  }
-  if (const toml::table* sync = section(root, "sync")) {
-    reads.push_back(read(*sync, "sync", "display", s.display_sync));
-    reads.push_back(read(*sync, "sync", "video_latency_ms", s.video_latency_ms));
-  }
-  if (const toml::table* picture = section(root, "picture")) {
-    reads.push_back(read(*picture, "picture", "deband", s.deband));
-    reads.push_back(read(*picture, "picture", "sharpness", s.sharpness));
-    reads.push_back(read(*picture, "picture", "grain", s.grain));
-    std::string scaler(name(s.final_scaler));
-    reads.push_back(read(*picture, "picture", "scaler", scaler));
-    bool scaler_known = false;
-    for (int i = 0; i < kFinalScalerCount; ++i) {
-      if (name(static_cast<FinalScaler>(i)) == scaler) {
-        s.final_scaler = static_cast<FinalScaler>(i);
-        scaler_known = true;
-      }
-    }
-    if (!scaler_known)
-      reads.emplace_back(
-          refuse_key(RefusalCode::FieldOutOfRange, "picture.scaler", std::format(" : « {} »", scaler)));
-  }
-  if (const toml::table* interface = section(root, "interface")) {
-    reads.push_back(read(*interface, "interface", "language", s.language));
-    reads.push_back(read(*interface, "interface", "ui_scale", s.ui_scale));
-    if (!known_interface_language(s.language))
-      reads.emplace_back(refuse_key(RefusalCode::FieldOutOfRange, "interface.language",
-                                    std::format(" : « {} »", s.language)));
-  }
-  if (const toml::table* engines = section(root, "engines")) read_engines(*engines, s, reads);
-  if (const toml::table* updates = section(root, "updates")) read_updates(*updates, s, reads);
-  // [span_prepare] background et [default_player] dismissed, d'avant 0.10, ne servaient à rien : ignorés.
-  if (const toml::table* playlist = section(root, "playlist"))
-    reads.push_back(read(*playlist, "playlist", "autoplay_next", s.autoplay_next));
-  if (const toml::table* subtitles = section(root, "subtitles")) {
-    reads.push_back(read(*subtitles, "subtitles", "scale", s.subtitle_scale));
-    reads.push_back(read_legacy_languages(*subtitles, "subtitles", legacy_subtitles));
-  }
-  if (const toml::table* languages = section(root, "languages")) {
-    read_languages(*languages, s, reads);
-  } else if (!legacy_audio.empty() || !legacy_subtitles.empty()) {
-    // Le format d'avant : deux listes, converties en deux préréglages (rang 1, puis rang 2).
-    const auto rank = [](const std::vector<std::string>& list, std::size_t i) {
-      return i < list.size() ? list[i] : std::string{};
-    };
-    s.language_presets = {
-        {rank(legacy_audio, 0), rank(legacy_subtitles, 0)},
-        {legacy_audio.size() > 1 ? legacy_audio[1] : rank(legacy_audio, 0), rank(legacy_subtitles, 1)}};
-    s.language_version = LanguageVersion::Custom;
-  }
-  if (const toml::table* oled = section(root, "oled")) {
-    reads.push_back(read(*oled, "oled", "care", s.oled_care));
-    reads.push_back(read(*oled, "oled", "steady_cadence", s.steady_cadence));
-  }
-  if (const toml::table* grade = section(root, "grade")) read_grade(*grade, s, reads);
-  if (const toml::table* stats = section(root, "stats")) {
-    reads.push_back(read(*stats, "stats", "all", s.stats.all));
-    reads.push_back(read(*stats, "stats", "chain", s.stats.chain));
-    reads.push_back(read(*stats, "stats", "frames", s.stats.frames));
-    reads.push_back(read(*stats, "stats", "fps", s.stats.fps));
-    reads.push_back(read(*stats, "stats", "rife", s.stats.rife));
-    reads.push_back(read(*stats, "stats", "tracks", s.stats.tracks));
-    reads.push_back(read(*stats, "stats", "output", s.stats.output));
-    reads.push_back(read(*stats, "stats", "position", s.stats.position));
-    reads.push_back(read(*stats, "stats", "memory", s.stats.memory));
-  }
-  for (const auto& done : reads) {
-    if (!done) return std::unexpected(done.error());
-  }
-  retire_interpolation(s);  // un choix retiré du menu tombe sur le plus proche
-  return validate(s);
-}
-
-}  // namespace
 
 // --- Lecture lâche ---
 
@@ -507,6 +99,14 @@ std::expected<PlaySettings, Refusal> read_settings_lenient(toml::table& root,
 // --- Fichiers lus et écrits par ce processus ---
 
 namespace {
+
+// La version écrite dans le fichier ; 0 sans version (avant 2). Un TOML invalide compte comme la version
+// actuelle : sa copie est gardée à la réécriture (keep_invalid_copy).
+std::int64_t file_version(std::string_view text) {
+  const toml::parse_result parsed = toml::parse(text);
+  if (!parsed) return kSettingsVersion;
+  return parsed.table()["version"].value_or(std::int64_t{0});
+}
 
 // Ce que ce processus a lu ou écrit en dernier pour chaque fichier, mis en forme (P2.14) : la base de la
 // fusion à la réécriture, quand un autre lancement a réécrit le fichier entre-temps.
@@ -619,6 +219,14 @@ std::expected<PlaySettings, Refusal> load_settings(const std::filesystem::path& 
   set_unreadable(path, false);
   if (!*read_text) return PlaySettings{};  // absent
   const std::string& text = **read_text;
+  // Un fichier d'avant la version 2 (sections et clés d'alors) est supprimé : les défauts le remplacent.
+  if (const auto version = file_version(text); version < kSettingsVersion) {
+    std::error_code removed;
+    std::filesystem::remove(path, removed);
+    log_channel("app")->info("{} : ancienne version {}, supprimé ; réglages par défaut",
+                             core::to_utf8(path.filename()), version);
+    return PlaySettings{};
+  }
   std::vector<std::string> dropped;
   auto settings = parse_settings_lenient(text, &dropped);
   if (const toml::parse_result parsed = toml::parse(text); parsed) {
@@ -650,7 +258,7 @@ std::expected<core::Settings, Refusal> load_engine_settings(const std::filesyste
 std::expected<PlaySettings, Refusal> peek_settings(const std::filesystem::path& path) {
   auto text = core::read_text_file_if_present(path);
   if (!text) return std::unexpected(text.error());
-  if (!*text) return PlaySettings{};
+  if (!*text || file_version(**text) < kSettingsVersion) return PlaySettings{};
   return parse_settings_lenient(**text);
 }
 
@@ -700,16 +308,6 @@ std::expected<void, Refusal> save_settings(const std::filesystem::path& path, co
 
 namespace {
 
-// Ces anciennes clés ne sont pas des extensions inconnues : leur réapparition pourrait annuler
-// un nouveau choix du moteur au chargement suivant (gmfss_middle).
-void drop_retired_mix_keys(toml::table& merged) {
-  if (auto* interpolation = merged.get_as<toml::table>("interpolation")) {
-    for (const auto key : {"gmfss_middle", "gmfss_motion", "gmfss_compose", "gmfss_every_instant",
-                           "gmfss_light", "gmfss_key_floor"})
-      interpolation->erase(key);
-  }
-}
-
 std::expected<void, Refusal> save_settings_locked(const std::filesystem::path& path,
                                                   const PlaySettings& settings) {
   if (auto valid = validate(settings); !valid) return std::unexpected(valid.error());
@@ -738,7 +336,8 @@ std::expected<void, Refusal> save_settings_locked(const std::filesystem::path& p
   auto existing = read_file(path);
   if (!existing) return std::unexpected(existing.error());
   set_unreadable(path, false);
-  if (*existing) {
+  // Un ancien fichier (avant la version 2) ne se fusionne pas : il est remplacé.
+  if (*existing && file_version(**existing) >= kSettingsVersion) {
     toml::parse_result old = toml::parse(**existing);
     if (!old) {
       if (auto copy = keep_invalid_copy(path); !copy) return copy;
@@ -760,14 +359,11 @@ std::expected<void, Refusal> save_settings_locked(const std::filesystem::path& p
         // La valeur écartée revient telle quelle tant que ce processus ne l'a pas changée (A22-06).
         if (disk) keep_rejected_values(merged, old.table(), pruned, disk.table());
       }
-      drop_retired_mix_keys(merged);
       // Jamais abaissée : la version récente, relancée, sait qu'un lecteur plus ancien est passé (A36-01).
       if (const auto version = old.table()["version"].value<std::int64_t>();
           version && *version > kSettingsVersion)
         merged.insert_or_assign("version", *version);
-      std::ostringstream out;
-      out << "# Réglages de « kirari play », écrits par le menu des paramètres.\n" << merged << '\n';
-      text = out.str();
+      text = ordered_text(merged);
     }
   }
   auto written = core::write_text_atomically(path, text);

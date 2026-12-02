@@ -59,8 +59,9 @@ Une refonte est en cours (plan partagé et ADR du runtime) : `src/chain` (le pla
 - **Sections** : un fichier long se découpe en sections nommées (`// --- Chargement des tuiles ---`), dans l'ordre
   où on le lit ; indentation et alinéas par `clang-format-20`, qui fait foi.
 - **Shaders `.hook`** : libplacebo prend tout `//!` pour une directive, même en commentaire.
-- **Compatibilité** : `play.toml` et `user.toml` ignorent les clés inconnues ; une option retirée laisse un ancien
-  fichier lisible, avec un test qui le relit.
+- **Compatibilité** : `play.toml` (version 2, une ligne par réglage dans `settings_schema.cpp`, dans l'ordre du
+  menu) et `user.toml` ignorent les clés inconnues ; une option retirée laisse un fichier v2 lisible, avec un test
+  qui le relit. Un fichier d'avant la version 2 est supprimé au chargement (choix de Tatoub, décembre 2026).
 
 ## Construire et tester
 

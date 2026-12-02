@@ -27,45 +27,11 @@ std::string read_text(const std::filesystem::path& path) {
   return {std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
 }
 
+// Un play.toml de la version actuelle : sans « version », le fichier serait un ancien, supprimé au
+// chargement.
 void write_text(const std::filesystem::path& path, const std::string& text) {
   std::ofstream out(path, std::ios::binary | std::ios::trunc);
-  out << text;
-}
-
-TEST_CASE("play.toml : les anciens mélanges ne reviennent pas après un nouveau choix",
-          "[app][settings][gmfss][retired_persist]") {
-  for (const auto engine : {MotionEngine::Rife, MotionEngine::Gmfss}) {
-    CAPTURE(engine);
-    const auto path =
-        std::filesystem::temp_directory_path() /
-        (engine == MotionEngine::Rife ? "kirari-retired-rife-mix.toml" : "kirari-retired-union-mix.toml");
-    write_text(path,
-               std::format("future_option = 7\n[interpolation]\nengine = \"{}\"\n"
-                           "model = \"rife_v4.25.onnx\"\ngmfss_middle = true\ngmfss_motion = 15\n"
-                           "gmfss_compose = true\ngmfss_every_instant = false\ngmfss_light = true\n"
-                           "gmfss_key_floor = 0\ngmfss_half_flow = false\nfuture_interpolation = true\n",
-                           name(engine)));
-    auto settings = load_settings(path);
-    REQUIRE(settings);
-    CHECK(settings->motion_engine == engine);
-    settings->motion_engine = MotionEngine::Rife;
-    settings->rife_model = kRife422LiteFile;
-    REQUIRE(save_settings(path, *settings));
-    const auto saved = read_text(path);
-    for (const std::string_view key : {"gmfss_middle", "gmfss_motion", "gmfss_compose", "gmfss_every_instant",
-                                       "gmfss_light", "gmfss_key_floor"}) {
-      CAPTURE(key);
-      CHECK_FALSE(saved.contains(key));
-    }
-    CHECK(saved.contains("future_option = 7"));
-    CHECK(saved.contains("future_interpolation = true"));
-    CHECK(saved.contains("gmfss_half_flow = false"));
-    const auto back = load_settings(path);
-    REQUIRE(back);
-    CHECK(back->motion_engine == MotionEngine::Rife);
-    CHECK(back->rife_model == kRife422LiteFile);
-    std::filesystem::remove(path);
-  }
+  out << (text.contains("version =") ? text : "version = 2\n" + text);
 }
 
 TEST_CASE("play.toml : une écriture refusée est reportée par la suivante (A22-02)", "[app][settings]") {
@@ -97,7 +63,7 @@ TEST_CASE("play.toml : une valeur inconnue d'une version récente reste, et ses 
           "[app][settings]") {
   const std::filesystem::path path = std::filesystem::temp_directory_path() / "kirari-play-newer.toml";
   write_text(path,
-             "version = 2\nfuture_option = 7\n[image]\nupscale = false\nsharpen_lines = true\n"
+             "version = 3\nfuture_option = 7\n[upscaling]\nenabled = false\n[image]\nsharpen_lines = true\n"
              "[interpolation]\nengine = \"rife425_fused\"\n");
   auto loaded = load_settings(path);
   REQUIRE(loaded);
@@ -109,7 +75,7 @@ TEST_CASE("play.toml : une valeur inconnue d'une version récente reste, et ses 
   CHECK(text.contains("future_option = 7"));
   CHECK(text.contains("sharpen_lines = true"));
   CHECK(text.contains("engine = 'rife425_fused'"));
-  CHECK(text.contains("version = 2"));
+  CHECK(text.contains("version = 3"));
   auto reread = load_settings(path);
   REQUIRE(reread);
   CHECK(*reread == *loaded);
@@ -126,140 +92,6 @@ TEST_CASE("play.toml : une valeur inconnue d'une version récente reste, et ses 
 }
 
 // B22-02 : un play.toml qui ne se lit pas n'est ni pris pour absent ni remplacé par les défauts de la séance.
-// Un play.toml d'avant « Lisser les dessins tenus » se lit, l'option éteinte ; allumée, elle se relit.
-TEST_CASE("play.toml : « Lisser les dessins tenus », absent d'un ancien fichier, s'enregistre",
-          "[app][settings][smooth]") {
-  const std::filesystem::path path = std::filesystem::temp_directory_path() / "kirari-play-smooth.toml";
-  REQUIRE(save_settings(path, PlaySettings{}));
-  std::string text = read_text(path);
-  const std::size_t line = text.find("smooth_drawings = false\n");
-  REQUIRE(line != std::string::npos);
-  text.erase(line, std::string("smooth_drawings = false\n").size());
-  write_text(path, text);
-  auto old = load_settings(path);
-  REQUIRE(old);
-  CHECK_FALSE(old->smooth_drawings);  // absent : le défaut, éteint
-  CHECK(old->keep_poses);
-  old->smooth_drawings = true;
-  REQUIRE(save_settings(path, *old));
-  CHECK(read_text(path).find("smooth_drawings = true") != std::string::npos);
-  const auto reread = load_settings(path);
-  REQUIRE(reread);
-  CHECK(reread->smooth_drawings);
-  std::filesystem::remove(path);
-}
-
-// Un play.toml d'avant le warp de Catmull-Rom se lit, l'option au défaut (allumée) ; éteinte, elle se relit.
-TEST_CASE("play.toml : le warp de Catmull-Rom, absent d'un ancien fichier, s'enregistre",
-          "[app][settings][cubic]") {
-  const std::filesystem::path path = std::filesystem::temp_directory_path() / "kirari-play-cubic.toml";
-  REQUIRE(save_settings(path, PlaySettings{}));
-  std::string text = read_text(path);
-  const std::size_t line = text.find("cubic_warp = true\n");
-  REQUIRE(line != std::string::npos);
-  text.erase(line, std::string("cubic_warp = true\n").size());
-  write_text(path, text);
-  auto old = load_settings(path);
-  REQUIRE(old);
-  CHECK(old->cubic_warp);
-  old->cubic_warp = false;
-  REQUIRE(save_settings(path, *old));
-  const auto reread = load_settings(path);
-  REQUIRE(reread);
-  CHECK_FALSE(reread->cubic_warp);
-  std::filesystem::remove(path);
-}
-
-// Un play.toml d'avant l'échelle par paire se lit, l'option éteinte ; allumée, elle se relit.
-TEST_CASE("play.toml : l'échelle par paire, absente d'un ancien fichier, s'enregistre",
-          "[app][settings][pair_scale]") {
-  const std::filesystem::path path = std::filesystem::temp_directory_path() / "kirari-play-pair-scale.toml";
-  REQUIRE(save_settings(path, PlaySettings{}));
-  std::string text = read_text(path);
-  const std::size_t line = text.find("pair_scale = false\n");
-  REQUIRE(line != std::string::npos);
-  text.erase(line, std::string("pair_scale = false\n").size());
-  write_text(path, text);
-  auto old = load_settings(path);
-  REQUIRE(old);
-  CHECK_FALSE(old->pair_scale);
-  old->pair_scale = true;
-  REQUIRE(save_settings(path, *old));
-  const auto reread = load_settings(path);
-  REQUIRE(reread);
-  CHECK(reread->pair_scale);
-  std::filesystem::remove(path);
-}
-
-// Un play.toml d'avant « moins de passes RIFE sur les mouvements rapides » se lit, l'option éteinte ;
-// allumée, elle se relit.
-TEST_CASE("play.toml : moins de passes sur les paires fortes, absent d'un ancien fichier, s'enregistre",
-          "[app][settings][strong_middle]") {
-  const std::filesystem::path path =
-      std::filesystem::temp_directory_path() / "kirari-play-strong-middle.toml";
-  REQUIRE(save_settings(path, PlaySettings{}));
-  std::string text = read_text(path);
-  const std::size_t line = text.find("strong_middle = false\n");
-  REQUIRE(line != std::string::npos);
-  text.erase(line, std::string("strong_middle = false\n").size());
-  write_text(path, text);
-  auto old = load_settings(path);
-  REQUIRE(old);
-  CHECK_FALSE(old->strong_middle);
-  old->strong_middle = true;
-  REQUIRE(save_settings(path, *old));
-  const auto reread = load_settings(path);
-  REQUIRE(reread);
-  CHECK(reread->strong_middle);
-  std::filesystem::remove(path);
-}
-
-// Un play.toml d'avant le choix de la cadence de l'Instantané se lit : Stable ; Maximale se relit.
-TEST_CASE("play.toml : la cadence de l'Instantané, absente d'un ancien fichier, s'enregistre",
-          "[app][settings][pacing]") {
-  const std::filesystem::path path = std::filesystem::temp_directory_path() / "kirari-play-pacing.toml";
-  REQUIRE(save_settings(path, PlaySettings{}));
-  std::string text = read_text(path);
-  const std::size_t line = text.find("steady_pacing = true\n");
-  REQUIRE(line != std::string::npos);
-  text.erase(line, std::string("steady_pacing = true\n").size());
-  write_text(path, text);
-  auto old = load_settings(path);
-  REQUIRE(old);
-  CHECK(old->steady_pacing);
-  old->steady_pacing = false;
-  REQUIRE(save_settings(path, *old));
-  const auto reread = load_settings(path);
-  REQUIRE(reread);
-  CHECK_FALSE(reread->steady_pacing);
-  std::filesystem::remove(path);
-}
-
-// Un play.toml d'avant le choix de la taille du mouvement se lit : le flot à la taille de travail ; le 720p
-// coché se relit.
-TEST_CASE("play.toml : mouvement estimé en 720p, absent d'un ancien fichier, s'enregistre",
-          "[app][settings][motion_720p]") {
-  const std::filesystem::path path = std::filesystem::temp_directory_path() / "kirari-play-motion-720p.toml";
-  REQUIRE(save_settings(path, PlaySettings{}));
-  std::string text = read_text(path);
-  const std::size_t line = text.find("motion_720p = false\n");
-  REQUIRE(line != std::string::npos);
-  text.erase(line, std::string("motion_720p = false\n").size());
-  write_text(path, text);
-  auto old = load_settings(path);
-  REQUIRE(old);
-  CHECK_FALSE(old->motion_720p);
-  CHECK_FALSE(rife_motion_reduced(WorkSize{1920, 1080}, old->motion_720p));
-  old->motion_720p = true;
-  REQUIRE(save_settings(path, *old));
-  const auto reread = load_settings(path);
-  REQUIRE(reread);
-  CHECK(reread->motion_720p);
-  CHECK(rife_motion_reduced(WorkSize{1920, 1080}, reread->motion_720p));
-  CHECK_FALSE(rife_motion_reduced(WorkSize{1280, 720}, reread->motion_720p));
-  std::filesystem::remove(path);
-}
-
 TEST_CASE("play.toml illisible : refusé à la lecture, jamais écrasé ensuite (B22-02)", "[app][settings]") {
   const std::filesystem::path dir = std::filesystem::temp_directory_path() / "kirari-play-unreadable";
   std::filesystem::remove_all(dir);
@@ -372,7 +204,7 @@ TEST_CASE("play.toml invalide : une copie est gardée avant la réécriture (B22
   std::filesystem::remove_all(dir);
   std::filesystem::create_directories(dir);
   const std::filesystem::path path = dir / "play.toml";
-  const std::string broken = "version = 1\n[image\nwork_height = 540\n";
+  const std::string broken = "version = 2\n[image\nwork_height = 540\n";
   write_text(path, broken);
   PlaySettings changed;
   changed.volume = 0.5F;
@@ -408,13 +240,13 @@ TEST_CASE("play.toml invalide : une copie identique déjà gardée suffit, six a
   changed.volume = 0.5F;
   // Le même contenu invalide, trois fois de suite (l'écriture suivante le remet à l'identique) : une copie.
   for (int round = 0; round < 3; ++round) {
-    write_text(path, "version = 1\n[image\nwork_height = 540\n");
+    write_text(path, "version = 2\n[image\nwork_height = 540\n");
     REQUIRE(save_settings(path, changed));
   }
   CHECK(count() == 1);
   // Des contenus invalides différents : les plus anciennes copies partent, cinq restent.
   for (int round = 0; round < 6; ++round) {
-    write_text(path, std::format("version = 1\n[image\nwork_height = {}\n", 100 + round));
+    write_text(path, std::format("version = 2\n[image\nwork_height = {}\n", 100 + round));
     REQUIRE(save_settings(path, changed));
     std::this_thread::sleep_for(std::chrono::milliseconds(1050));  // l'horodatage est à la seconde
   }
@@ -428,7 +260,7 @@ TEST_CASE("play.toml : plus d'un Mo est refusé, et le fichier n'est pas écras�
   std::filesystem::remove_all(dir);
   std::filesystem::create_directories(dir);
   const std::filesystem::path path = dir / "play.toml";
-  write_text(path, "version = 1\n" + std::string(std::size_t{1} << 21, '#') + "\n");
+  write_text(path, "version = 2\n" + std::string(std::size_t{1} << 21, '#') + "\n");
   const auto loaded = load_settings(path);
   REQUIRE_FALSE(loaded);
   CHECK(loaded.error().code == RefusalCode::FileUnreadable);
@@ -456,9 +288,8 @@ TEST_CASE("settings.toml : lu par la boucle de réessais, absent = défauts (C22
 
 TEST_CASE("une valeur fautive n'invalide que sa clé", "[settings][lenient]") {
   const std::string text =
-      "version = 1\n[image]\nupscale = false\nwork_height = 99999\n[audio]\nvolume = "
-      "0.5\n[sync]\nvideo_latency_ms = "
-      "\"oups\"\n";
+      "version = 2\n[upscaling]\nenabled = false\nwork_height = 99999\n[audio]\nvolume = 0.5\n"
+      "display_latency_ms = \"oups\"\n";
   CHECK_FALSE(parse_settings(text).has_value());  // le mode strict refuse tout le fichier
   std::vector<std::string> dropped;
   const auto lenient = parse_settings_lenient(text, &dropped);
@@ -469,48 +300,41 @@ TEST_CASE("une valeur fautive n'invalide que sa clé", "[settings][lenient]") {
   CHECK(lenient->work_height == PlaySettings{}.work_height);  // la clé fautive retombe au défaut
   CHECK(lenient->video_latency_ms == PlaySettings{}.video_latency_ms);
   CHECK(dropped.size() == 2);
-  CHECK_FALSE(parse_settings_lenient("[image\nbroken").has_value());  // un TOML illisible reste refusé
+  CHECK_FALSE(parse_settings_lenient("[video\nbroken").has_value());  // un TOML illisible reste refusé
 }
 
-TEST_CASE("un refus qui ne nomme pas sa clé n'efface pas le reste, grade compris", "[settings][lenient]") {
-  // « languages.audio » ne nomme pas audio_1 : avant, tout le fichier était mis de côté.
+TEST_CASE("une langue fautive n'écarte que les préférences, grade compris", "[settings][lenient]") {
   const std::string text =
-      "version = 1\n[grade]\nenabled = true\nshadows = 0.42\narea_rtx = 0.31\n[languages]\naudio_1 = \"pas "
-      "une "
-      "langue !\"\n";
+      "version = 2\n[colors]\ngrade = true\ndeep_blacks = 0.42\nbright_areas = 0.31\n[languages]\n"
+      "own = \"fre\"\nversion = \"custom\"\n"
+      "presets = [{ audio = \"pas une langue !\", subtitles = \"eng\" }]\n";
   std::vector<std::string> dropped;
   const auto lenient = parse_settings_lenient(text, &dropped);
   if (!lenient) UNSCOPED_INFO(lenient.error().detail);
   REQUIRE(lenient.has_value());
   CHECK(lenient->grade_values.area_rtx == 0.31);
   CHECK(lenient->grade_values.shadows == 0.42);
+  CHECK(lenient->own_language == "fre");
   CHECK(dropped.size() == 1);
 }
 
-// B22-05 et B22-06 : une valeur fautive est écartée seule, et dite ; une langue fautive ne prend pas les
-// autres.
-TEST_CASE("play.toml : valeurs écartées dites, langues écartées une à une (B22-05, B22-06)",
-          "[app][settings]") {
+// B22-05 : une valeur fautive est écartée seule, et dite.
+TEST_CASE("play.toml : valeurs écartées dites (B22-05)", "[app][settings]") {
   const std::filesystem::path dir = std::filesystem::temp_directory_path() / "kirari-play-ignored";
   std::filesystem::remove_all(dir);
   std::filesystem::create_directories(dir);
   const std::filesystem::path path = dir / "play.toml";
-  write_text(path,
-             "version = 1\n[image]\nwork_height = 5000\n[hdr]\npeak = 300\n"
-             "[languages]\naudio_1 = \"ja_JP\"\naudio_2 = \"fr_FR\"\nsubtitles_1 = \"fre\"\n");
+  write_text(path, "version = 2\n[upscaling]\nwork_height = 5000\n[hdr]\npeak = 300\nsurface_white = 70\n");
   std::vector<std::string> ignored;
   const auto loaded = load_settings(path, &ignored);
   REQUIRE(loaded);
   CHECK(loaded->work_height == PlaySettings{}.work_height);
   CHECK(loaded->true_hdr_peak == 0);
-  REQUIRE(loaded->language_presets.size() >= 2);
-  CHECK(loaded->language_presets[0].subtitles == "fre");  // les sous-titres valides restent
-  CHECK(loaded->language_presets[0].audio.empty());       // écartée : selon le fichier
-  CHECK(loaded->language_presets[1].audio.empty());
-  CHECK(ignored.size() == 4);
+  CHECK(loaded->surface_white == 70);
+  CHECK(ignored.size() == 2);
   const std::string note = ignored_values_note(ignored);
-  CHECK(note.find("image.work_height") != std::string::npos);
-  CHECK(note.find("languages.audio_2") != std::string::npos);
+  CHECK(note.find("upscaling.work_height") != std::string::npos);
+  CHECK(note.find("hdr.peak") != std::string::npos);
   CHECK(ignored_values_note({}).empty());
   std::filesystem::remove_all(dir);
 }
@@ -574,47 +398,10 @@ TEST_CASE("C36-10 : seules les trois dernières copies mises de côté restent",
 namespace kirari::app::play {
 namespace {
 
-std::string text_of(const std::filesystem::path& path) {
-  std::ifstream in(path, std::ios::binary);
-  return {std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
-}
-
-// Un play.toml d'avant la sortie HDR choisie et « Afficher les FPS » se lit : Auto et éteint ; changés, ils
-// se relisent.
-TEST_CASE("play.toml : la sortie HDR et les FPS, absents d'un ancien fichier, s'enregistrent",
-          "[app][settings][hdr]") {
-  const std::filesystem::path path = std::filesystem::temp_directory_path() / "kirari-play-hdr-mode.toml";
-  REQUIRE(save_settings(path, PlaySettings{}));
-  std::string text = text_of(path);
-  const std::size_t at = text.find("output = ", text.find("[hdr]"));  // la sortie HDR, en tête de [hdr]
-  REQUIRE(at != std::string::npos);
-  text.erase(at, text.find('\n', at) + 1 - at);
-  const std::size_t fps = text.find("fps = ");
-  REQUIRE(fps != std::string::npos);
-  text.erase(fps, text.find('\n', fps) + 1 - fps);
-  {
-    std::ofstream out(path, std::ios::binary | std::ios::trunc);
-    out << text;
-  }
-  auto old = load_settings(path);
-  REQUIRE(old);
-  CHECK(old->hdr_mode == HdrMode::Auto);
-  CHECK_FALSE(old->stats.fps);
-  old->hdr_mode = HdrMode::Off;
-  old->stats.fps = true;
-  REQUIRE(save_settings(path, *old));
-  const auto reread = load_settings(path);
-  REQUIRE(reread);
-  CHECK(reread->hdr_mode == HdrMode::Off);
-  CHECK(reread->stats.fps);
-  std::filesystem::remove(path);
-}
-
-TEST_CASE("play.toml : la taille de l'interface s'enregistre, automatique dans un ancien fichier",
-          "[app][settings]") {
+TEST_CASE("play.toml : la taille de l'interface s'enregistre, automatique sans la clé", "[app][settings]") {
   const std::filesystem::path path = std::filesystem::temp_directory_path() / "kirari-play-ui-scale.toml";
   std::filesystem::remove_all(path);
-  write_text(path, "[interface]\nlanguage = \"fr\"\n");
+  write_text(path, "[general]\ninterface_language = \"fr\"\n");
   auto old = load_settings(path);
   REQUIRE(old);
   CHECK(old->ui_scale == 0);
@@ -654,25 +441,4 @@ TEST_CASE("play.toml : deux lancements, chacun ne réécrit que les clés qu'il 
 }
 
 }  // namespace
-// Un play.toml d'avant l'instant des poses au flot se lit : activé ; false (le couper) se relit.
-TEST_CASE("play.toml : l'instant des poses au flot, absent d'un ancien fichier, est activé",
-          "[app][settings][pose_field]") {
-  const std::filesystem::path path = std::filesystem::temp_directory_path() / "kirari-play-pose-field.toml";
-  REQUIRE(save_settings(path, PlaySettings{}));
-  std::string text = read_text(path);
-  const std::size_t line = text.find("pose_field = true\n");
-  REQUIRE(line != std::string::npos);
-  text.erase(line, std::string("pose_field = true\n").size());
-  write_text(path, text);
-  auto old = load_settings(path);
-  REQUIRE(old);
-  CHECK(old->experimental.pose_field);
-  old->experimental.pose_field = false;
-  REQUIRE(save_settings(path, *old));
-  const auto reread = load_settings(path);
-  REQUIRE(reread);
-  CHECK_FALSE(reread->experimental.pose_field);
-  std::filesystem::remove(path);
-}
-
 }  // namespace kirari::app::play

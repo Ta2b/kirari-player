@@ -68,8 +68,8 @@ TEST_CASE("langue de l'interface : « system » suit celle du système, l'anglai
   set_system_language("fre");
   CHECK(interface_language(PlaySettings{}.language) == i18n::Language::French);
   CHECK(interface_language("en") == i18n::Language::English);  // un choix gardé l'emporte
-  CHECK(parse_settings("[interface]\nlanguage = \"en\"\n")->language == "en");
-  CHECK(parse_settings("[interface]\nlanguage = \"system\"\n")->language == "system");
+  CHECK(parse_settings("[general]\ninterface_language = \"en\"\n")->language == "en");
+  CHECK(parse_settings("[general]\ninterface_language = \"system\"\n")->language == "system");
   CHECK(parse_settings(format_settings(PlaySettings{}))->language == "system");
   set_system_language("jpn");  // une langue que l'interface n'a pas : l'anglais
   CHECK(interface_language("system") == i18n::Language::English);

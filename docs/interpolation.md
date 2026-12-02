@@ -2,13 +2,13 @@
 
 Le lecteur crée des images entre deux images de la source pour suivre la fréquence de l'écran.
 
-| Moteur du mouvement | Clé `play.toml` | Moteur de calcul |
+| Moteur du mouvement | `[interpolation] engine` de `play.toml` | Moteur de calcul |
 |---|---|---|
 | RIFE 4.25, RIFE 4.22 lite | `rife` | TensorRT (natif), Vulkan |
 | DistilDRBA v2 lite | `distil_drba` | TensorRT (natif), Vulkan |
 | GMFSS Fortuna Union, seul | `gmfss_union` | TensorRT seulement |
 
-RIFE 4.26 et 4.25 lite ont quitté le menu : un ancien `play.toml` tombe sur le plus proche
+RIFE 4.26 et 4.25 lite ont quitté le menu : un `rife_model` retiré tombe sur le plus proche
 (`src/chain/plan/interp_retired.h`). Les mélanges RIFE/GMFSS sont abandonnés (cadence variable, 29 novembre 2026).
 
 ## Quand elle tourne
