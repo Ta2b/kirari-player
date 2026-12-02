@@ -26,6 +26,7 @@
 #include "core/file_sync.h"
 #include "core/utf8_path.h"
 #include "gpu/nvidia/nets/gmfss/mix.h"
+#include "gpu/nvidia/verdict/fixed_choice.h"
 #include "gpu/nvidia/verdict/fused_trial_refusal.h"
 #include "gpu/nvidia/verdict/mix.h"
 #include "prepare/sha256.h"
@@ -283,9 +284,16 @@ std::expected<bool, Refusal> try_hint(const Unit& u, const HintCheck& c, const P
     db = std::min(db, output_db(reference[i], *got));
   }
   if (gmfss_mix::hint_quality_holds(c.hint, c.min_db, db)) {
-    auto pass_ms = times(u.stream, 2, [&](std::size_t v) { return u.pass(v == 1); });
-    if (!pass_ms) return std::unexpected(std::move(pass_ms.error()));
-    if (gmfss_mix::hint_holds(c.hint, c.min_db, db, (*pass_ms)[0], (*pass_ms)[1])) {
+    // Sur une architecture fixée (fixed_choice.h), le mélange ne se rechronomètre pas : NaN dans le journal.
+    const bool timed = !native_choice_fixed();
+    std::vector<double> pass_ms{std::numeric_limits<double>::quiet_NaN(),
+                                std::numeric_limits<double>::quiet_NaN()};
+    if (timed) {
+      auto measured = times(u.stream, 2, [&](std::size_t v) { return u.pass(v == 1); });
+      if (!measured) return std::unexpected(std::move(measured.error()));
+      pass_ms = std::move(*measured);
+    }
+    if (!timed || gmfss_mix::hint_holds(c.hint, c.min_db, db, pass_ms[0], pass_ms[1])) {
       parts.trim();
       out.keep = true;
       if (c.fixed && !c.path.empty()) {
@@ -293,14 +301,15 @@ std::expected<bool, Refusal> try_hint(const Unit& u, const HintCheck& c, const P
             !saved)
           out.lines.push_back("GMFSS natif : mélange fixé non gardé : " + saved.error().detail);
       }
-      out.lines.push_back(
-          std::format("GMFSS natif retenu pour la {} : mélange {} ({} ; {:.1f} dB, "
-                      "précédemment {:.1f} ; "
-                      "TensorRT {:.2f} ms, natif {:.2f} ms ; contrôle {:.2f} s)",
-                      u.name, c.fixed ? "fixé de l'architecture" : "repris du verdict",
-                      gmfss_mix::mix_name(piece_names(parts), c.hint.options), db, c.hint.db, (*pass_ms)[0],
-                      (*pass_ms)[1],
-                      std::chrono::duration<double>(std::chrono::steady_clock::now() - c.started).count()));
+      const std::string speed =
+          timed ? std::format("TensorRT {:.2f} ms, natif {:.2f} ms", pass_ms[0], pass_ms[1])
+                : std::string("sans chrono");
+      out.lines.push_back(std::format(
+          "GMFSS natif retenu pour la {} : mélange {} ({} ; {:.1f} dB, précédemment {:.1f} ; {} ; contrôle "
+          "{:.2f} s)",
+          u.name, c.fixed ? "fixé de l'architecture" : "repris du verdict",
+          gmfss_mix::mix_name(piece_names(parts), c.hint.options), db, c.hint.db, speed,
+          std::chrono::duration<double>(std::chrono::steady_clock::now() - c.started).count()));
       return true;
     }
   }

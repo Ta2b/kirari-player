@@ -9,6 +9,7 @@
 
 #include "gpu/nvidia/cuda_status.h"
 #include "gpu/nvidia/nets/drba/engine.h"
+#include "gpu/nvidia/verdict/fixed_choice.h"
 #include "gpu/nvidia/verdict/fused_trial_refusal.h"
 #include "gpu/nvidia/verdict/gmfss_trial.h"
 
@@ -175,7 +176,10 @@ std::expected<std::string, Refusal> DrbaFusedEngine::try_native_tail(
       gmfss_trial::kPieceRounds);
   if (!timed) return reject(timed.error());
   const double trt = (*timed)[0], cold = (*timed)[1], reused = (*timed)[2];
-  const bool keep = graphs.counters().captures == 3 && cold <= 1.03 * trt && reused <= 0.95 * trt;
+  // Sur une architecture fixée (verdict/fixed_choice.h), les temps ne décident plus : seuls la justesse
+  // et la capture des graphes comptent, pour que l'image ne change pas d'un lancement à l'autre.
+  const bool fast = native_choice_fixed() || (cold <= 1.03 * trt && reused <= 0.95 * trt);
+  const bool keep = graphs.counters().captures == 3 && fast;
   if (keep) tail_ = std::move(native);
   return std::format(
       "DistilDRBA : bloc natif {}, {:.2f} dB, écarts flot {:.5f} et masque {:.5f}, "
