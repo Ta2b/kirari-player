@@ -41,12 +41,25 @@ s'affiche (gbrp10 ou YUV 4:4:4 10 bits sans perte) : identique à l'écran. Par 
 - **Partage du GPU** : la lecture garde la priorité (voie `echeance`) ; l'export court sur la voie `avance` ou
   `fond`, et s'arrête quand la lecture manque de marge.
 
+## Ce que le code fait déjà (vérifié le 2 décembre 2026)
+
+- L'export tourne déjà en même temps que la lecture (`--keys=…:export-lossless`, les témoins de la refonte) :
+  deux chaînes sur le même GPU, c'est le cas d'aujourd'hui.
+- Il écrit progressivement un fichier temporaire caché, renommé à la fin (`src/export/partial_file.h`).
+- FFV1 sans perte sort ~41 images 4K par seconde (504 en 12,1 s), mais sur tous les cœurs du processeur ;
+  NVENC HEVC sans perte en P010 est exact au bit, sur le GPU, processeur libre.
+
+D'où la forme la plus simple : la réserve est un export lancé à la position de lecture vers un fichier en
+mémoire (tmpfs, `$XDG_RUNTIME_DIR`) ; quand il est assez en avance, la lecture bascule sa source vers ce fichier,
+traitements éteints (l'image est déjà faite), l'audio restant celui de l'original. La bascule sans couture est
+le point délicat : elle vit dans le lecteur (`src/app/play`).
+
 ## Étapes (une PR chacune, mesurée)
 
-1. Le flux de réserve : écrire et relire des images 10 bits sans perte en mémoire (NVENC, NVDEC), test d'aller-
-   retour au bit sur GPU.
-2. L'export vers ce flux (un puits mémoire pour `export_run`), lancé à une position.
-3. La lecture depuis la réserve : la source d'images qui lit le flux quand il est en avance.
+1. Le job de réserve : un export lancé à une position, vers un fichier de tmpfs, encodeur sans perte (NVENC sur
+   NVIDIA pour laisser le processeur à la lecture, FFV1 sinon), arrêté et relancé à chaque saut.
+2. La lecture d'un fichier qui grandit (le démultiplexeur attend au lieu de finir à la fin provisoire).
+3. La bascule de source sans couture : de la chaîne en direct au fichier de réserve et retour, à un pts donné.
 4. La politique : quand lancer, quel cran, quand s'arrêter ; les étages RAM puis disque.
 5. Le cache des épisodes revus et des génériques.
 
