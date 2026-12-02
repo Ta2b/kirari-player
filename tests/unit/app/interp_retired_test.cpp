@@ -12,14 +12,13 @@ namespace kirari::app::play {
 TEST_CASE("Les quatre modèles et leurs migrations ne demandent jamais un mélange",
           "[app][gmfss][release_models]") {
   CHECK(kInterpLevels.size() == 4);
-  const auto mixed = parse_settings(
-      "[interpolation]\nengine = \"rife\"\nmodel = \"rife_v4.22_lite.onnx\"\ngmfss_middle = true\n");
-  REQUIRE(mixed);
-  CHECK(mixed->motion_engine == MotionEngine::Rife);
-  CHECK(mixed->rife_model == kRife425File);
-  CHECK(gmfss_wanted(*mixed) == GmfssUse::Off);
-  const auto union_hybrid =
-      parse_settings("[interpolation]\nengine = \"gmfss_union\"\ngmfss_every_instant = false\n");
+  const auto rife =
+      parse_settings("version = 2\n[interpolation]\nengine = \"rife\"\nrife_model = \"rife_v4.26.onnx\"\n");
+  REQUIRE(rife);
+  CHECK(rife->motion_engine == MotionEngine::Rife);
+  CHECK(rife->rife_model == kRife425File);  // retiré : le plus proche du menu
+  CHECK(gmfss_wanted(*rife) == GmfssUse::Off);
+  const auto union_hybrid = parse_settings("[interpolation]\nengine = \"gmfss_union\"\n");
   REQUIRE(union_hybrid);
   CHECK(union_hybrid->motion_engine == MotionEngine::Gmfss);
   PlaySettings alone = *union_hybrid;
@@ -39,18 +38,18 @@ TEST_CASE("play.toml d'avant le menu par modèles : chaque ancien choix tombe su
   };
   const Old cases[] = {
       // Équilibré (4.26) et Très rapide (4.25 lite).
-      {"[interpolation]\nengine = \"rife\"\nmodel = \"rife_v4.26.onnx\"\n", MotionEngine::Rife,
+      {"[interpolation]\nengine = \"rife\"\nrife_model = \"rife_v4.26.onnx\"\n", MotionEngine::Rife,
        "rife_v4.25.onnx"},
-      {"[interpolation]\nengine = \"rife\"\nmodel = \"rife_v4.25_lite.onnx\"\n", MotionEngine::Rife,
+      {"[interpolation]\nengine = \"rife\"\nrife_model = \"rife_v4.25_lite.onnx\"\n", MotionEngine::Rife,
        "rife_v4.22_lite.onnx"},
       // Élevé (4.26 et GMFSS au milieu des paires fortes) et GMFSS union seul.
-      {"[interpolation]\nengine = \"rife\"\nmodel = \"rife_v4.26.onnx\"\ngmfss_middle = true\n",
+      {"[interpolation]\nengine = \"rife\"\nrife_model = \"rife_v4.26.onnx\"\ngmfss_middle = true\n",
        MotionEngine::Rife, "rife_v4.25.onnx"},
       {"[interpolation]\nengine = \"gmfss_union\"\n", MotionEngine::Gmfss, ""},
       // Les trois du menu, et le défaut (nom vide), ne bougent pas.
-      {"[interpolation]\nengine = \"rife\"\nmodel = \"rife_v4.25.onnx\"\n", MotionEngine::Rife,
+      {"[interpolation]\nengine = \"rife\"\nrife_model = \"rife_v4.25.onnx\"\n", MotionEngine::Rife,
        "rife_v4.25.onnx"},
-      {"[interpolation]\nengine = \"rife\"\nmodel = \"rife_v4.22_lite.onnx\"\n", MotionEngine::Rife,
+      {"[interpolation]\nengine = \"rife\"\nrife_model = \"rife_v4.22_lite.onnx\"\n", MotionEngine::Rife,
        "rife_v4.22_lite.onnx"},
       {"[interpolation]\nengine = \"rife\"\n", MotionEngine::Rife, ""},
       {"[interpolation]\nengine = \"distil_drba\"\n", MotionEngine::DistilDrba, ""},

@@ -100,19 +100,19 @@ TEST_CASE("motion cut : le choix d'interpolation qui garde la coupure", "[app][m
   CHECK_FALSE(interpolation_choice(changed) == cut);
 }
 
-// L'option se garde dans play.toml ; un fichier d'avant elle se lit, cochée (le défaut).
-TEST_CASE("play.toml : « Couper l'interpolation si la carte ne suit pas », absente d'un ancien fichier",
+// L'option se garde dans play.toml ; sans la clé, cochée (le défaut).
+TEST_CASE("play.toml : « Couper l'interpolation si la carte ne suit pas », absente du fichier",
           "[app][settings][motion_cut]") {
   CHECK(PlaySettings{}.auto_off);
   const std::string old =
-      "version = 1\n[interpolation]\nauto = true\nauto_mode = \"libre\"\nauto_cap = 0\nrife = 2\n";
+      "version = 2\n[interpolation]\nauto = true\nauto_mode = \"libre\"\nfps_limit = 0\nfactor = 2\n";
   const auto read = parse_settings(old);
   REQUIRE(read);
   CHECK(read->auto_off);
   PlaySettings off;
   off.auto_off = false;
   const std::string text = format_settings(off);
-  CHECK(text.find("auto_off = false") != std::string::npos);
+  CHECK(text.find("turn_off_if_behind = false") != std::string::npos);
   const auto reread = parse_settings(text);
   REQUIRE(reread);
   CHECK_FALSE(reread->auto_off);

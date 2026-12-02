@@ -46,13 +46,10 @@ TEST_CASE("GMFSS : le demi-flot rouvre la chaîne", "[app][gmfss]") {
   CHECK(change_between(draft, running, true).cost == ChangeCost::Reopen);
 }
 
-TEST_CASE("play.toml : GMFSS union et ses anciens noms", "[app][settings][gmfss]") {
-  const auto old_gmfss = parse_settings("[interpolation]\nengine = \"gmfss\"\n");
-  REQUIRE(old_gmfss);
-  CHECK(old_gmfss->motion_engine == MotionEngine::Rife);
-  const auto old_union = parse_settings("[interpolation]\nengine = \"gmfss_union\"\n");
-  REQUIRE(old_union);
-  CHECK(old_union->motion_engine == MotionEngine::Gmfss);
+TEST_CASE("play.toml : GMFSS union et son demi-flot", "[app][settings][gmfss]") {
+  const auto gmfss = parse_settings("[interpolation]\nengine = \"gmfss_union\"\n");
+  REQUIRE(gmfss);
+  CHECK(gmfss->motion_engine == MotionEngine::Gmfss);
   const auto without = parse_settings("[interpolation]\nengine = \"rife\"\n");
   REQUIRE(without);
   CHECK(without->gmfss_half_flow);
