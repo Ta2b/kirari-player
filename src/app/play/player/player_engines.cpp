@@ -576,7 +576,9 @@ PipelineConfig pipeline_config(Player& p, const PlaySettings& settings, const st
                                const ChainEngines& engines) {
   media::DecoderOptions decoder = decoder_options(engines.backend_name, p.screen.device(),
                                                   p.screen.shared_devices(), engines.held_extras());
-  decoder.grain_split = grain_percent(p.options, settings) > 0;
+  // Le grain AV1 sort toujours de la chaîne : 0 % le laisse de côté, 100 % le rend en entier
+  // (docs/grain-av1.md).
+  decoder.grain_split = true;
   return {.file = file,
           .decoder = std::move(decoder),
           .languages = {.presets = settings.language_presets},

@@ -262,8 +262,8 @@ std::expected<std::optional<std::unique_ptr<gpu::Engine>>, Refusal> prepare_dist
 // réouverture.
 struct ChainEngines;
 // Le grain AV1 voulu, en % (docs/grain-av1.md) : --grain=N, sinon 100 sous l'essai --grain-split, sinon le
-// réglage Grain. Plus que 0, le décodeur l'exporte au lieu de l'appliquer, et l'écran le resynthétise à cette
-// intensité (facteur de la passe 3).
+// réglage Grain. Le décodeur l'exporte toujours au lieu de l'appliquer : la chaîne travaille sur l'image
+// propre, l'écran le resynthétise à cette intensité (facteur de la passe 3) ; 0 : aucun grain.
 inline int grain_percent(const PlayOptions& options, const PlaySettings& settings) {
   if (options.grain_percent >= 0) return options.grain_percent;
   return options.grain_split ? 100 : settings.grain;

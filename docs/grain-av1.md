@@ -1,7 +1,7 @@
 # Grain AV1 : décoder sans, resynthétiser à l'affichage
 
 Point d'accroche « Grain » (ADR 0017 §9, phase 4 du plan) : la forme, ce qui est codé et les mesures qui
-décideront. Réglage **Grain** (Vidéo, 0 à 100 %, `[picture] grain` de `play.toml`, 0 par défaut) ; l'essai
+décideront. Réglage **Grain** (Vidéo, 0 à 100 %, `[picture] grain` de `play.toml`, 100 par défaut) : le grain AV1 est toujours retiré avant la chaîne, 0 % n'en remet aucun, 100 % le remet en entier ; l'essai
 `--grain-split` (avec `--debug`) vaut 100 %. L'export garde le grain du décodeur.
 
 ## Le problème
@@ -91,9 +91,12 @@ On garde si les tenues reconnues montent et si l'image proposée est jugée au m
    un grain neuf. Jugé contre libplacebo (`tests/unit/render/film_grain_gpu_test.cpp`, lavapipe) : à la taille
    de la source, 0,05 code d'écart pour un grain de 2,9 codes ; sur une image ×2 réduite de nouveau, 28 % de
    la force du grain (le bilinéaire en perdait 47 %).
-3. **Fait** : le réglage Grain. À 0 % (le défaut, et tout ancien `play.toml`), le décodeur applique le grain
-   comme avant ; au-dessus, il l'exporte et l'écran le redessine à cette intensité (l'écart ajouté est multiplié
-   par elle, `FilmGrain::set_strength`). Un changement recharge la vidéo, puisque le décodeur change.
+3. **Fait** : le réglage Grain (2 décembre, décision de Tatoub). Le décodeur exporte toujours le grain AV1 au
+   lieu de l'appliquer (AV1 seulement : le grain H.274 d'une H.264 ou HEVC reste appliqué). L'écran le
+   redessine à l'intensité du réglage : l'écart ajouté est multiplié par elle (`FilmGrain::set_strength`). À
+   0 %, il n'y a aucun grain, et le grade avant le warp reste en place. À 100 %, le défaut (tout ancien
+   `play.toml` compris), il y a tout le grain de l'encodeur. `--grain=N` passe devant le réglage. Un changement
+   recharge la vidéo.
 4. Les mesures ci-dessus, au PC, et le jugement à l'œil de Tatoub, puis la décision : défaut à 100 % ou
    suppression. Une synthèse CUDA écrite à part (PR #1103, non fusionnée) mesurait 0,29 ms par image 4K sur
    RTX 4070 Ti, un grain neutre et 0,75 de l'amplitude de FFmpeg ; la version libplacebo, seule pour toutes les

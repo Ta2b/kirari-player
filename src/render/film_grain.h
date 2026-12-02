@@ -40,6 +40,7 @@ class FilmGrain {
   // L'intensité du grain ajouté, de 0 (aucun : hook_for rend nullptr) à 1 (celui de l'encodeur) ; le réglage
   // Grain du menu, en %.
   void set_strength(double strength);
+  double strength() const { return strength_; }
 
   // Passes réussies et échouées, pour le journal.
   std::uint64_t applied() const { return applied_; }
